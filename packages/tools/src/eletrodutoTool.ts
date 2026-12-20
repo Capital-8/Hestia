@@ -1,5 +1,5 @@
 import { LIMITE_CURVAS_ENTRE_CAIXAS, tipoSemConexoes, trechosAcimaDoLimite, type TrechoEncontro } from '@hestia/engine';
-import { isComponent, type Id, type Project } from '@hestia/model';
+import { familiaDaBiblioteca, isComponent, newId, type Id, type Project } from '@hestia/model';
 import { planejarLigacao } from './ligarRota.ts';
 import { planejarCadeiaFlexivel, planejarFlexivel } from './eletrodutoFlexivel.ts';
 import { pontosParedeCurva } from './tuboEixoHospedeiro.ts';
@@ -22,7 +22,19 @@ import type { PointerInfo, ToolEnv } from './types.ts';
 export const FAMILIA_ELETRODUTO = 'fam_eletrica_tubo_corte';
 
 /** Ajustes que o painel `EletrodutoProperties` edita: DN em mm (20, 25 ou 32 do catálogo), altura (z) em m, declividade em % e modo de cota. */
-export const opcoesEletroduto: OpcoesTraco = { dn: 20, z: 0, declividade: 0, modoCota: 'subir_primeiro', familiaId: FAMILIA_ELETRODUTO, embutido: true };
+export const opcoesEletroduto: OpcoesTraco = { dn: 20, z: 0, declividade: 0, modoCota: 'subir_primeiro', familiaId: FAMILIA_ELETRODUTO, embutido: true, mostrarConexoes: false };
+
+/** Famílias reais novas de eletroduto reto (lista do painel do Eletroduto) e auxiliar de reconhecimento. */
+export const FAMILIAS_CONDUTOR_REAL = [
+  'fam_eletroduto_rigido_pvc_cinza',
+  'fam_eletroduto_rigido_pvc_preto',
+  'fam_eletroduto_rigido_aco',
+  'fam_eletroduto_corrugado_amarelo_real',
+  'fam_eletroduto_corrugado_laranja_real',
+] as const;
+export function ehCondutorReal(id: string): boolean {
+  return (FAMILIAS_CONDUTOR_REAL as readonly string[]).includes(id);
+}
 
 /** Distância (m) até a qual uma ponta aberta de eletroduto perto de uma entrada aberta de caixa é apontada como "quase ligada". */
 const PERTO_DA_CAIXA = 0.02;
@@ -196,9 +208,53 @@ export class EletrodutoTool extends TuboTool {
 
   /** Corrugado: a ponta liga DIRETO ao que há no ponto (trecho anterior, caixa ou dispositivo); sem peça, sem recuo. */
   protected override ligarPonta(ctx: ContextoTraco, id: Id, ponta: 'a' | 'b', pt: PontoTubo, novo: TrechoEncontro, avisos: string[]): void {
-    if (!tipoSemConexoes(ctx.familia.id)) return super.ligarPonta(ctx, id, ponta, pt, novo, avisos);
+    if (!tipoSemConexoes(ctx.familia.id)) {
+      super.ligarPonta(ctx, id, ponta, pt, novo, avisos);
+      this.inserirConexaoDeCaixa(ctx, id, ponta, pt);
+      return;
+    }
     if (!pt.alvo) return;
     const minha = ponta === 'a' ? ctx.pontas.inicio.id : ctx.pontas.fim.id;
     this.env.exec({ type: 'connectComponents', a: id, ligacaoA: minha, b: pt.alvo.componentId, ligacaoB: pt.alvo.ligacaoId });
+    this.inserirConexaoDeCaixa(ctx, id, ponta, pt);
+  }
+
+  /**
+   * "Mostrar conexões" ligado: no ponto de ligação com caixa ou quadro, a bucha/arruela/conector (família de conector de caixa)
+   * aparece como peça no ponto, na orientação do eletroduto. É aditiva e só roda quando a opção está ligada; o padrão é desligado.
+   */
+  private inserirConexaoDeCaixa(ctx: ContextoTraco, id: Id, ponta: 'a' | 'b', pt: PontoTubo): void {
+    if (this.opc.mostrarConexoes !== true || !pt.alvo) return;
+    const p = this.env.project();
+    const alvo = p.elements[pt.alvo.componentId];
+    const famAlvo = isComponent(alvo) ? p.componentFamilies?.[alvo.familyId] : undefined;
+    const ehCaixa = famAlvo !== undefined && (famAlvo.categoria === 'dispositivo_eletrico' || famAlvo.id.startsWith('fam_quadro'));
+    const c = p.elements[id];
+    const minha = ponta === 'a' ? ctx.pontas.inicio.id : ctx.pontas.fim.id;
+    if (!ehCaixa || !isComponent(c) || c.ligacoes?.[minha]?.componenteId !== pt.alvo.componentId) return;
+    const famId = 'fam_eletroduto_conector_caixa';
+    if (!p.componentFamilies?.[famId]) {
+      const fam = familiaDaBiblioteca(famId);
+      if (!fam) return;
+      this.env.exec({ type: 'upsertFamily', family: structuredClone(fam) });
+    }
+    this.env.exec({
+      type: 'addComponent',
+      component: {
+        id: newId('cm'),
+        kind: 'component',
+        familyId: famId,
+        typeId: null,
+        levelId: this.env.levelId(),
+        x: pt.xyz[0],
+        y: pt.xyz[1],
+        z: pt.xyz[2],
+        rotation: c.rotation,
+        inclinacao: c.inclinacao,
+        mirrored: false,
+        values: {},
+        mark: '',
+      },
+    });
   }
 }

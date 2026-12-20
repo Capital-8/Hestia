@@ -387,6 +387,7 @@ fn main() {
         live: &live,
         on_sample: &mut on_sample_d1,
         on_prepare: &mut |_| {},
+        checkpoint: None,
     };
     let res_d1 = renderer
         .render_capture(LARGURA, ALTURA, &scene, &cam_parada, &settings, &mut ctrl_d1)
@@ -426,6 +427,7 @@ fn main() {
         live: &live,
         on_sample: &mut on_sample_d2,
         on_prepare: &mut |_| {},
+        checkpoint: None,
     };
     let _ = renderer_4k
         .render_capture(w_4k, h_4k, &scene, &cam_parada, &settings, &mut ctrl_d2)

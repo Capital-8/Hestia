@@ -1,0 +1,178 @@
+import type { CircuitoEletrico } from './circuitosEletricos.ts';
+import { totalDoCircuito } from './circuitosEletricos.ts';
+import type { Id, Project } from './types.ts';
+import type { CurvaDisjuntor, FaseModulo, ModuloQuadro, TipoModuloQuadro } from './quadroModulos.ts';
+import { calcularEquilibrioFases, dimensoesMontagemDoQuadro, polosOcupados, polosPelaTensao } from './quadroMontagem.ts';
+import { tabelasDoProjeto } from './tabelasDimensionamentoPadrao.ts';
+
+/*
+ * Auto-montagem do quadro de distribuição (ficha elet-quadro-montagem): proposta pura a partir dos circuitos do
+ * projeto, separada de `quadroMontagem.ts` para manter o módulo pequeno.
+ */
+
+export interface ResumoAutoMontagem {
+  circuitos: number;
+  disjuntores: number;
+  drs: number;
+  dps: number;
+  geral: number;
+  reservas: number;
+  polosUsados: number;
+  polosReserva: number;
+  posicoesLivres: number;
+  faseR: number;
+  faseS: number;
+  faseT: number;
+  trilhosUsados: number;
+}
+
+export interface ResultadoAutoMontagem {
+  quadroId: Id;
+  modulos: ModuloQuadro[];
+  resumo: ResumoAutoMontagem;
+  avisos: string[];
+}
+
+function correnteDoCircuito(p: Project, cir: CircuitoEletrico, tabela: readonly number[]): number {
+  const escolhida = p.dimensionamentoEletrico?.escolhas?.[cir.id]?.disjuntorA;
+  if (typeof escolhida === 'number' && Number.isFinite(escolhida) && escolhida > 0) return escolhida;
+  const va = totalDoCircuito(cir);
+  const ib = cir.tensao > 0 ? va / cir.tensao : 0;
+  const lista = [...tabela].filter((x) => Number.isFinite(x) && x > 0).sort((a, b) => a - b);
+  const achado = lista.find((x) => x >= ib - 1e-9);
+  if (achado !== undefined) return achado;
+  return lista[lista.length - 1] ?? Math.max(16, Math.ceil(ib));
+}
+
+function circuitoEhTomadaOuMolhado(cir: CircuitoEletrico): boolean {
+  if (cir.tipo === 'tomadas_uso_geral' || cir.tipo === 'tomadas_uso_especifico') return true;
+  const nome = cir.nome.toLowerCase();
+  return /(banho|banheiro|cozinha|servi|lavand|area molhada|área molhada|chuveiro|torneira|pia|tanque|maquina|máquina|wc)/.test(nome);
+}
+
+/**
+ * Gera a montagem automática a partir dos circuitos do quadro: um disjuntor por circuito (corrente e polos pela tensão),
+ * geral à esquerda, DPS, DR agrupando tomadas/áreas molhadas, reserva de 20% em blocos cegos, equilíbrio de fases
+ * (R/S/T) e preenchimento dos trilhos em ordem. Devolve só a proposta; aplicar é papel do comando/interface.
+ */
+export function gerarAutoMontagem(p: Project, quadroId: Id): ResultadoAutoMontagem {
+  const componente = p.elements[quadroId];
+  if (componente?.kind !== 'component') throw new Error(`Quadro inexistente: ${quadroId}`);
+  const d = dimensoesMontagemDoQuadro(p, componente);
+  const circuitos = Object.values(p.circuitosEletricos ?? {})
+    .filter((c) => c.quadroId === quadroId)
+    .sort((a, b) => a.nome.localeCompare(b.nome) || (a.id < b.id ? -1 : 1));
+  const tabela = tabelasDoProjeto(p).disjuntoresA;
+  const avisos: string[] = [];
+  const modulos: ModuloQuadro[] = [];
+  let seq = 0;
+  const novoId = (): string => `m${++seq}`;
+
+  // Geral à esquerda: tripolar por padrão; corrente suficiente para a soma dos circuitos (mínimo 40 A, tabela comercial).
+  const cargaTotal = circuitos.reduce((s, c) => s + totalDoCircuito(c), 0);
+  const tensaoGeral = circuitos.find((c) => c.tensao > 0)?.tensao ?? 127;
+  const ibGeral = tensaoGeral > 0 ? cargaTotal / tensaoGeral : 0;
+  const correnteGeral = [...tabela].filter((x) => x > 0).sort((a, b) => a - b).find((x) => x >= Math.max(ibGeral, 40) - 1e-9) ?? [...tabela].sort((a, b) => b - a)[0] ?? 63;
+  modulos.push({ id: novoId(), tipo: 'GERAL', polos: 3, corrente: correnteGeral, curva: 'C', ligado: true, fase: 'R', rotulo: 'Geral' });
+
+  // DPS de 2 polos (proteção de entrada) quando há circuitos.
+  if (circuitos.length > 0) modulos.push({ id: novoId(), tipo: 'DPS', polos: 2, corrente: 20, curva: 'C', ligado: true, rotulo: 'DPS' });
+
+  // Disjuntores por circuito, com curva B para iluminação/alarme/emergência e C para tomadas.
+  const cargaFase: Record<FaseModulo, number> = { R: 0, S: 0, T: 0 };
+  let disjuntores = 0;
+  const circuitosElegiveisDr: CircuitoEletrico[] = [];
+  for (const cir of circuitos) {
+    const polos = polosPelaTensao(cir.tensao);
+    const corrente = correnteDoCircuito(p, cir, tabela);
+    const curva: CurvaDisjuntor = cir.tipo === 'iluminacao' || cir.tipo === 'alarme' || cir.tipo === 'emergencia' ? 'B' : 'C';
+    const va = Math.max(0, totalDoCircuito(cir));
+    let fase: FaseModulo;
+    if (polos >= 3) {
+      fase = 'R';
+      cargaFase.R += va / 3;
+      cargaFase.S += va / 3;
+      cargaFase.T += va / 3;
+    } else {
+      fase = (['R', 'S', 'T'] as const).reduce((menor, f) => (cargaFase[f] < cargaFase[menor] ? f : menor), 'R');
+      cargaFase[fase] += va;
+    }
+    modulos.push({
+      id: novoId(), tipo: `${polos}P` as TipoModuloQuadro, polos, corrente, curva,
+      ligado: true, fase, circuitoId: cir.id, rotulo: cir.nome,
+    });
+    disjuntores += 1;
+    if (circuitoEhTomadaOuMolhado(cir)) circuitosElegiveisDr.push(cir);
+  }
+
+  // DR agrupando tomadas/áreas molhadas em grupos de até 4 circuitos (2P até 2 circuitos, 4P acima).
+  const drs: ModuloQuadro[] = [];
+  for (let i = 0; i < circuitosElegiveisDr.length; i += 4) {
+    const grupo = circuitosElegiveisDr.slice(i, i + 4);
+    const polosDr = grupo.length <= 2 ? 2 : 4;
+    const maxCorrente = Math.max(...grupo.map((c) => correnteDoCircuito(p, c, tabela)));
+    drs.push({
+      id: novoId(), tipo: polosDr === 2 ? 'DR2P' : 'DR4P', polos: polosDr,
+      corrente: [...tabela].filter((x) => x > 0).sort((a, b) => a - b).find((x) => x >= maxCorrente - 1e-9) ?? maxCorrente,
+      curva: 'C', ligado: true, fase: 'R', circuitoId: grupo[0]!.id, circuitosIds: grupo.map((c) => c.id),
+      rotulo: grupo.map((c) => c.nome).join(' / '),
+    });
+  }
+  // Insere os DR depois do DPS e antes dos disjuntores.
+  const posDps = modulos.findIndex((m) => m.tipo === 'DPS');
+  modulos.splice(posDps >= 0 ? posDps + 1 : 1, 0, ...drs);
+
+  // Posiciona em ordem nos trilhos, respeitando a capacidade.
+  const posicionados: ModuloQuadro[] = [];
+  let trilho = 1;
+  let slot = 0;
+  const cabe = (polos: number): boolean => {
+    if (slot + polos > d.posicoesPorTrilho) { trilho += 1; slot = 0; }
+    return trilho <= d.trilhos && slot + polos <= d.posicoesPorTrilho;
+  };
+  for (const m of modulos) {
+    const polos = polosOcupados(m);
+    if (!cabe(polos)) {
+      avisos.push(`O módulo "${m.rotulo ?? m.id}" ficou de fora: o quadro de ${d.posicoes} posições não tem mais espaço.`);
+      continue;
+    }
+    posicionados.push({ ...m, trilho, slot });
+    slot += polos;
+  }
+
+  // Reserva de 20% em blocos cegos (módulos vazios), limitada ao espaço livre.
+  const polosUsados = posicionados.reduce((s, m) => s + polosOcupados(m), 0);
+  const reservaAlvo = polosUsados > 0 ? Math.ceil(polosUsados * 0.2) : 0;
+  const livres = Math.max(0, d.posicoes - polosUsados);
+  let polosReserva = Math.min(reservaAlvo, livres);
+  const reservas: ModuloQuadro[] = [];
+  while (polosReserva > 0) {
+    const polos = Math.min(4, polosReserva);
+    if (!cabe(polos)) break;
+    const bloco: ModuloQuadro = { id: novoId(), tipo: 'CEGO', polos, corrente: 16, curva: 'C', ligado: true, trilho, slot, rotulo: 'Reserva' };
+    posicionados.push(bloco);
+    reservas.push(bloco);
+    slot += polos;
+    polosReserva -= polos;
+  }
+  if (reservaAlvo > polosReserva && polosReserva > 0) avisos.push('A reserva de 20% não coube inteira no quadro; complete com um quadro maior.');
+
+  const usadosTrilhos = new Set(posicionados.map((m) => m.trilho));
+  const eq = calcularEquilibrioFases(p, posicionados);
+  const polosReservaFinal = reservas.reduce((s, m) => s + polosOcupados(m), 0);
+  const polosEquipamentos = posicionados.reduce((s, m) => s + polosOcupados(m), 0) - polosReservaFinal;
+  const resumo: ResumoAutoMontagem = {
+    circuitos: circuitos.length,
+    disjuntores,
+    drs: drs.length,
+    dps: posicionados.filter((m) => m.tipo === 'DPS').length,
+    geral: posicionados.filter((m) => m.tipo === 'GERAL').length,
+    reservas: reservas.length,
+    polosUsados: polosEquipamentos,
+    polosReserva: polosReservaFinal,
+    posicoesLivres: Math.max(0, d.posicoes - polosEquipamentos - polosReservaFinal),
+    faseR: eq.porFase.R, faseS: eq.porFase.S, faseT: eq.porFase.T,
+    trilhosUsados: usadosTrilhos.size,
+  };
+  return { quadroId, modulos: posicionados, resumo, avisos };
+}

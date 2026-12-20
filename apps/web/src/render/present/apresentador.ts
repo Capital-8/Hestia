@@ -8,13 +8,15 @@
  */
 
 import { criarApresentadorCanvas2d, type ApresentadorPrevia, type CanvasDesenho } from './frame.ts';
-import { ApresentadorWebgl, ATRIBUTOS_GL, type CanvasGl, type ContextoGl, type OpcoesApresentadorGl } from './webgl.ts';
+import { ApresentadorWebgl, ATRIBUTOS_GL, type CanvasGl, type ContextoGl, type EstadoContextoGl, type OpcoesApresentadorGl } from './webgl.ts';
 
 export interface OpcoesCriarApresentador {
   /** Canvas2D substituto para perda irreversível do contexto WebGL (ver `webgl.ts`). */
   criarFallback?: () => ApresentadorPrevia | null;
   /** Quadros perdidos antes do fallback; repassado ao apresentador WebGL. */
   tentativasRestauro?: number;
+  /** Avisa a interface quando o contexto cai, volta ou cai para o modo simples. */
+  aoPerdaContexto?: (estado: EstadoContextoGl) => void;
 }
 
 function contexto(
@@ -44,6 +46,7 @@ export function criarApresentadorPrevia(
     const opcoesGl: OpcoesApresentadorGl = { gl2 };
     if (opcoes.criarFallback) opcoesGl.criarFallback = opcoes.criarFallback;
     if (opcoes.tentativasRestauro !== undefined) opcoesGl.tentativasRestauro = opcoes.tentativasRestauro;
+    if (opcoes.aoPerdaContexto) opcoesGl.aoPerdaContexto = opcoes.aoPerdaContexto;
     const apresentador = ApresentadorWebgl.criar(alvo, gl, opcoesGl);
     // O canvas já recebeu um contexto WebGL: não há como voltar ao 2D no mesmo elemento.
     return apresentador;

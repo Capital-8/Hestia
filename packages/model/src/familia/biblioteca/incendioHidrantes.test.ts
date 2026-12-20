@@ -149,7 +149,7 @@ describe('hidrantes e chuveiro automático (ficha M91): números dos tipos padr�
     expect(numero('DN', env)).toBe(65);
     expect(numero('L', env)).toBe(600);
     expect(numero('A', env)).toBe(900);
-    expect(numero('P', env)).toBe(170);
+    expect(numero('P', env)).toBe(200);
     expect(numero('hInst', env)).toBe(700);
     expect(numero('hReg', env)).toBe(1300);
 
@@ -166,20 +166,20 @@ describe('hidrantes e chuveiro automático (ficha M91): números dos tipos padr�
     expect(numero(passagem.diametro ?? '0', env)).toBe(65);
   });
 
-  it('abrigo: caixa de 600 × 170 × 900 encostada na parede (y = −170..0) e porta de 600 × 10 × 900 à frente', () => {
+  it('abrigo: caixa de 600 × 200 × 900 encostada na parede (y = −200..0) e porta de 600 × 10 × 900 à frente', () => {
     const f = porId('fam_inc_hidrante_abrigo');
     const env = ambiente(f, 'hid_65');
 
     const caixa = f.pecas.find((p) => p.id === 'caixa');
     if (!caixa) throw new Error('abrigo sem caixa');
-    expect(caixa.origem.map((e) => numero(e, env))).toEqual([0, -170, 700]);
-    expect(caixa.tamanho.map((e) => numero(e, env))).toEqual([600, 170]);
+    expect(caixa.origem.map((e) => numero(e, env))).toEqual([0, -200, 700]);
+    expect(caixa.tamanho.map((e) => numero(e, env))).toEqual([600, 200]);
     expect(numero(caixa.espessura, env)).toBe(900);
     expect(caixa.material).toBe('mat_metal');
 
     const porta = f.pecas.find((p) => p.id === 'porta');
     if (!porta) throw new Error('abrigo sem porta');
-    expect(porta.origem.map((e) => numero(e, env))).toEqual([0, -180, 700]);
+    expect(porta.origem.map((e) => numero(e, env))).toEqual([0, -210, 700]);
     expect(porta.tamanho.map((e) => numero(e, env))).toEqual([600, 10]);
     expect(numero(porta.espessura, env)).toBe(900);
     expect(porta.material).toBe('mat_metal');
@@ -307,7 +307,7 @@ describe('hidrantes e chuveiro automático (ficha M91): símbolo de planta', () 
     const env = ambiente(f, 'hid_65');
     const texto = f.simbolos?.[0]?.primitivos.find((p) => p.tipo === 'texto');
     if (!texto || texto.tipo !== 'texto') throw new Error('abrigo sem texto');
-    expect(numero(texto.altura, env)).toBeCloseTo(136, 9);
+    expect(numero(texto.altura, env)).toBeCloseTo(160, 9);
   });
 
   it('chuveiro: círculo de raio L / 2 em (30, 30) e duas diagonais', () => {

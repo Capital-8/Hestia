@@ -71,6 +71,7 @@ export * from './pasteLevels/command.ts';
 export * from './lengthEdit.ts';
 export * from './hostedLoss.ts';
 export * from './hospedagemInsercao.ts';
+export * from './encaixeSoquete.ts';
 export * from './hostedGuard.ts';
 export * from './selectionFilters.ts';
 export { registrarAlcasDeElemento, type GripHold, type GripProvider } from './selectGrips.ts';

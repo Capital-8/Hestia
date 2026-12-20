@@ -22,7 +22,9 @@ function ehEletrica(f: Familia): boolean {
  * Exceções: família elétrica SEM ponto de eletroduto, com o motivo. Vazia de propósito: eletrodutos retos, curvas e luvas já têm duas
  * pontas (ligações `eletroduto`), eletrocalhas têm as pontas como ligação `eletrocalha`, e todo ponto, caixa e quadro tem entrada.
  */
-const EXCECOES: Record<string, string> = {};
+const EXCECOES: Record<string, string> = {
+  fam_lampada: 'Lâmpada avulsa tem só a ligação de soquete na base; sem eletroduto próprio (o eletroduto entra pela luminária que a recebe).',
+};
 
 const ELETRICAS = TODAS.filter(ehEletrica);
 const portas = (f: Familia) => (f.ligacoes ?? []).filter((l) => l.dominio === 'eletroduto' || l.dominio === 'eletrocalha');
@@ -49,6 +51,7 @@ describe('pontos de saída de eletroduto em toda família elétrica (F3)', () =>
 
   it('todo ponto, luminária, caixa e quadro tem ligação de eletroduto com diâmetro e direção axial', () => {
     for (const f of ELETRICAS.filter((x) => x.categoria === 'dispositivo_eletrico' || x.categoria === 'luminaria' || /^fam_(tomada|interruptor|luminaria_teto|quadro_distribuicao)$/.test(x.id))) {
+      if (EXCECOES[f.id]) continue;
       const ls = f.ligacoes?.filter((l) => l.dominio === 'eletroduto') ?? [];
       expect(ls.length, f.id).toBeGreaterThanOrEqual(1);
       for (const l of ls) {

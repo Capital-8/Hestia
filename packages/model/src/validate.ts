@@ -27,6 +27,7 @@ import { planViewIssues, planViewsOf } from './planView.ts';
 import { planAnnotationsOf } from './areaPlan.ts';
 import { genericIssue, isComponent, isGeneric, isOpening, isWall, type Element, type Id, type Level, type Opening, type Project, type Wall } from './types.ts';
 import { modulosCabemNoQuadro, parametrosDeMontagemDoQuadro, problemasDosModulosQuadro } from './quadroModulos.ts';
+import { validarMontagemQuadro } from './quadroMontagem.ts';
 import { openingTypeById } from './openingNominal.ts';
 import { formatQuantity } from './unitsFormat.ts';
 import { unitsOf } from './units.ts';
@@ -386,6 +387,19 @@ function quadroModulosProblems(p: Project): ValidationIssue[] {
     const modulosValidos = modulos.filter((m): m is typeof m & { polos: number } => m !== null && typeof m === 'object' && typeof m.polos === 'number');
     if (modulosValidos.length === modulos.length && !modulosCabemNoQuadro(modulosValidos, modulosDIN)) {
       out.push({ severity: 'error', code: 'quadro-modulos-excedem', message: `Quadro ${rotulo}: os módulos não cabem em ${modulosDIN} posições DIN.`, elementId: e.id });
+    }
+    // Validações da montagem profissional (trilho, colisão, pente, circuitos e fases), sem duplicar os códigos básicos.
+    const basicos = new Set(problemasDosModulosQuadro(modulos).map((x) => x.codigo));
+    const temCircuitos = !!p.circuitosEletricos && Object.keys(p.circuitosEletricos).length > 0;
+    for (const prob of validarMontagemQuadro(p, e)) {
+      if (basicos.has(prob.codigo)) continue;
+      // Projeto sem circuitos: a aceitação de módulos sem circuito não gera avisos novos (compatibilidade com a validação anterior).
+      if (!temCircuitos && (prob.codigo === 'quadro-modulo-sem-circuito' || prob.codigo === 'quadro-circuito-sem-modulo')) continue;
+      if (prob.codigo === 'quadro-trilho-excede' && !modulosCabemNoQuadro(modulosValidos, modulosDIN) && modulosValidos.length === modulos.length) {
+        // O código legado `quadro-modulos-excedem` já avisa; mantém a mensagem adicional só quando há trilho explícito.
+        if (!modulos.some((m) => m && typeof m === 'object' && ('trilho' in m || 'slot' in m))) continue;
+      }
+      out.push({ severity: prob.severidade === 'erro' ? 'error' : 'warning', code: prob.codigo, message: `Quadro ${rotulo}: ${prob.mensagem}`, elementId: e.id });
     }
   }
   return out;

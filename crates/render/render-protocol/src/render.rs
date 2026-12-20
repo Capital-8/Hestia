@@ -1308,6 +1308,10 @@ pub struct Stats {
     pub backend: Backend,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preset: Option<CapturePreset>,
+    /// Perfil de tempo por etapa da captura/vídeo (aditivo): objeto com `schema`, `totalMs`,
+    /// `etapas` e, no vídeo, `quadros`. Ausente em clientes/versões antigas.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub perfil_etapas: Option<Value>,
 }
 
 /// `render.job.done` (terminal, plugin → host).

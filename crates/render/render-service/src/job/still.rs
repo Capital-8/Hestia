@@ -24,6 +24,7 @@ use crate::frame_graph::{CaptureAccumulation, CapturePrepStage, Frame, FrameErro
 use crate::job::output::{write_png_atomic_bytes, write_png_cancellable, OutputPolicy, OutputTarget};
 use crate::job::state::{JobPhase, JobState};
 use crate::job::{CancelToken, LiveOutput, StillError, StopToken};
+use crate::perfil_etapas::RegistrarEtapas;
 
 /// Alvo de amostras da captura (W35a).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,6 +82,8 @@ pub struct CaptureControl<'a> {
     pub on_sample: &'a mut dyn FnMut(CaptureTick),
     /// W75: etapas da preparação (pipelines, nuvens, luz indireta) antes da 1ª amostra.
     pub on_prepare: &'a mut dyn FnMut(CapturePrepTick),
+    /// Ficha render-estabilidade item 2: pasta temporária do job para checkpoint dos blocos.
+    pub checkpoint: Option<&'a std::path::Path>,
 }
 
 /// Faixa da fase `preparing` no still (W75): a preparação ocupa `0,08..0,20` e as amostras
@@ -203,6 +206,10 @@ pub trait StillRenderer {
     fn denoise_report(&self) -> DenoiseReport {
         DenoiseReport::NotRequested
     }
+
+    /// Junta ao destino o perfil de etapas coletado por este renderer na captura corrente.
+    /// Renderers de teste que só implementam `render` herdam o default vazio.
+    fn anexar_perfil(&self, _destino: &mut RegistrarEtapas) {}
 }
 
 /// Amostras já acumuladas pelo repouso estacionário na mesma resolução do pedido (G-repouso-2).
@@ -250,6 +257,8 @@ pub struct GpuStillRenderer {
     pending_oidn: Option<PendingTiledOidn>,
     /// Resultado do OIDN da captura corrente (`done.stats.denoised`).
     denoise_report: DenoiseReport,
+    /// Perfil de tempo por etapa da captura corrente (preparação, traçado, ruído, pós).
+    perfil: RegistrarEtapas,
 }
 
 impl std::fmt::Debug for GpuStillRenderer {
@@ -294,6 +303,7 @@ impl GpuStillRenderer {
             last_frozen_ev: None,
             pending_oidn: None,
             denoise_report: DenoiseReport::NotRequested,
+            perfil: RegistrarEtapas::novo(),
         }
     }
 
@@ -322,6 +332,7 @@ impl GpuStillRenderer {
             last_frozen_ev: None,
             pending_oidn: None,
             denoise_report: DenoiseReport::NotRequested,
+            perfil: RegistrarEtapas::novo(),
         }
     }
 
@@ -351,6 +362,7 @@ impl StillRenderer for GpuStillRenderer {
             live: &LiveOutput::default(),
             on_sample: &mut on_sample,
             on_prepare: &mut on_prepare,
+            checkpoint: None,
         };
         let mut frame = self.render_capture(width, height, scene, camera, settings, &mut control)?;
         if self.will_denoise_capture(settings) {
@@ -371,6 +383,7 @@ impl StillRenderer for GpuStillRenderer {
         if self.state.is_some() {
             return Ok(());
         }
+        self.perfil = RegistrarEtapas::novo();
         let cancel = control.cancel;
         if cancel.is_cancelled() {
             return Err(StillError::Cancelled);
@@ -385,6 +398,7 @@ impl StillRenderer for GpuStillRenderer {
         });
         let (coarse_w, coarse_h) = coarse_dimensions(width, height);
         // Nunca redimensiona o grafo para 4K: Pass 0 usa resolução `<= 960×540` e Pass 1 roda em blocos 64×64.
+        let pipelines_t0 = Instant::now();
         let mut graph = match self.handoff_graph.take().or_else(|| self.warm_graph.take()) {
             Some(mut graph) => {
                 if graph.dimensions() != (coarse_w, coarse_h) {
@@ -394,6 +408,8 @@ impl StillRenderer for GpuStillRenderer {
             }
             None => FrameGraph::new(coarse_w, coarse_h).map_err(|error| StillError::from_gpu(error.to_string()))?,
         };
+        self.perfil
+            .registrar("pipelines", pipelines_t0.elapsed().as_secs_f64() * 1000.0);
         if control.deadline_at.is_some_and(|at| Instant::now() >= at) {
             self.graph = Some(graph);
             return Err(StillError::Timeout);
@@ -412,7 +428,10 @@ impl StillRenderer for GpuStillRenderer {
         let mut report = |stage: CapturePrepStage, progress: f64| {
             (control.on_prepare)(CapturePrepTick { stage, progress });
         };
+        graph.reiniciar_perfil();
         let begun = graph.begin_capture_with_progress_and_deadline(scene, camera, settings, &|| cancel.is_cancelled(), control.deadline_at, &mut report);
+        let perfil_grafo = graph.tomar_perfil();
+        self.perfil.fundir(&perfil_grafo);
         let state = match begun {
             Ok(state) => state.seeded(self.seed.as_ref().map_or(0, |seed| seed.samples)),
             Err(error) => {
@@ -467,6 +486,7 @@ impl StillRenderer for GpuStillRenderer {
             DenoiseReport::NotRequested
         };
         let run_final_oidn = !self.will_denoise_capture(settings);
+        graph.set_capture_checkpoint_dir(control.checkpoint.map(std::path::Path::to_path_buf));
         let tiled = {
             let mut progress_cb = |done: u32, total: u32| {
                 on_sample(CaptureTick {
@@ -488,6 +508,9 @@ impl StillRenderer for GpuStillRenderer {
             };
             graph.run_tiled_capture(scene, camera, settings, &mut opts)
         };
+        let perfil_grafo = graph.tomar_perfil();
+        self.perfil.fundir(&perfil_grafo);
+        graph.set_capture_checkpoint_dir(None);
         self.graph = Some(graph);
         let result = tiled.map_err(map_frame_error)?;
         if cancel.is_cancelled() {
@@ -506,6 +529,10 @@ impl StillRenderer for GpuStillRenderer {
         self.denoise_report
     }
 
+    fn anexar_perfil(&self, destino: &mut RegistrarEtapas) {
+        destino.fundir(&self.perfil);
+    }
+
     fn denoise_capture(&mut self, settings: &CoreSettings, frame: &mut Frame, cancel: &CancelToken, deadline_at: Option<Instant>) -> Result<bool, StillError> {
         let Some(mut pending) = self.pending_oidn.take() else {
             if let Some(graph) = self.graph.as_mut() {
@@ -521,7 +548,9 @@ impl StillRenderer for GpuStillRenderer {
         }
         let mut graph = self.graph.take().ok_or_else(|| StillError::Internal("grafo da captura ausente".to_owned()))?;
         let oidn_started = Instant::now();
+        let denoise_t0 = Instant::now();
         let mut ran_oidn = false;
+        let mut fallback_ran = false;
         if self.will_denoise_capture(settings) {
             self.denoise_report = DenoiseReport::Failed;
             match render_post::oidn::OidnSession::open(Some(render_post::oidn::oidn_burst_threads_here())) {
@@ -544,22 +573,28 @@ impl StillRenderer for GpuStillRenderer {
             }
         }
         if !ran_oidn && settings.quality.ai_denoise_enabled() && render_post::denoise_simples::denoise_guided_hdr(&mut pending.buffers) {
+            fallback_ran = true;
             // Reserva: sem o OIDN (ausente ou com falha) a captura não sai crua; o relatório continua dizendo a verdade.
             eprintln!("[hestia-render] aviso: filtro simples de reserva aplicado no lugar do OIDN");
         }
-        let pixels = graph
-            .tonemap_hdr_rgb32_lightweight(
-                pending.width,
-                pending.height,
-                &pending.buffers.color_rgb,
-                settings,
-                pending.frozen_ev.or(self.last_frozen_ev),
-                pending.awb_bytes.as_ref(),
-            )
-            .map_err(map_frame_error);
+        if ran_oidn || fallback_ran {
+            self.perfil
+                .registrar("reducao_ruido", denoise_t0.elapsed().as_secs_f64() * 1000.0);
+        }
+        let tm_t0 = Instant::now();
+        let pixels = graph.tonemap_hdr_rgb32_lightweight(
+            pending.width,
+            pending.height,
+            &pending.buffers.color_rgb,
+            settings,
+            pending.frozen_ev.or(self.last_frozen_ev),
+            pending.awb_bytes.as_ref(),
+        );
+        self.perfil
+            .registrar("pos_processamento", tm_t0.elapsed().as_secs_f64() * 1000.0);
         graph.clear_still_hdr_accum();
         self.graph = Some(graph);
-        let pixels = pixels?;
+        let pixels = pixels.map_err(map_frame_error)?;
         if cancel.is_cancelled() {
             return Err(StillError::Cancelled);
         }
@@ -864,9 +899,12 @@ pub fn run_still_with(
     progress(&state);
     let deadline = Duration::from_millis(u64::from(request.deadline_ms));
     let mut target: Option<OutputTarget> = None;
+    let checkpoint = crate::job::checkpoint::JobCheckpoint::novo(&request.job_id, "still");
 
     let result = (|| -> Result<JobDoneMsg, StillError> {
+        let mut perfil = RegistrarEtapas::novo();
         // 1. `preparing`: valida forma/paths antes de tocar em GPU.
+        let cena_t0 = Instant::now();
         target = Some(policy.resolve(&request.output)?);
         let settings = to_core_settings(&request.settings)?;
         let camera = to_core_camera(&request.camera)?;
@@ -874,6 +912,8 @@ pub fn run_still_with(
             return Err(StillError::InvalidSettings(format!("{}: {}", issue.field, issue.message)));
         }
         camera.validate().map_err(|error| StillError::InvalidScene(format!("camera: {error}")))?;
+        perfil
+            .registrar("cena", cena_t0.elapsed().as_secs_f64() * 1000.0);
         check_deadline(started, deadline)?;
         if cancel.is_cancelled() {
             return Err(StillError::Cancelled);
@@ -904,6 +944,7 @@ pub fn run_still_with(
                 live,
                 on_sample: &mut nenhuma_amostra,
                 on_prepare: &mut on_prepare,
+                checkpoint: Some(checkpoint.dir()),
             };
             renderer.prepare_capture(request.output.width, request.output.height, scene, &camera, &settings, &mut control_prep)?;
         }
@@ -943,6 +984,7 @@ pub fn run_still_with(
             live,
             on_sample: &mut on_sample,
             on_prepare: &mut ignora_preparo,
+            checkpoint: Some(checkpoint.dir()),
         };
         let mut frame = renderer.render_capture(request.output.width, request.output.height, scene, &camera, &settings, &mut control)?;
         if frame.width != request.output.width || frame.height != request.output.height {
@@ -968,6 +1010,8 @@ pub fn run_still_with(
             enter(&mut state, JobPhase::Denoising, 0.91, progress)?;
         }
 
+        renderer.anexar_perfil(&mut perfil);
+
         // 3. `encoding`: PNG 8-bit sRGB fora do frame time. O tonemap já entregou sRGB com dither
         // (W36); o encode só empacota — nada de OETF aplicada duas vezes.
         enter(&mut state, JobPhase::Encoding, 0.92, progress)?;
@@ -975,6 +1019,7 @@ pub fn run_still_with(
         let png = render_post::encode_png_srgb_with_alpha(frame.width, frame.height, &frame.pixels, request.output.alpha)
             .map_err(|error| StillError::Png(error.to_string()))?;
         let encode_ms = encode_started.elapsed().as_secs_f64() * 1000.0;
+        perfil.registrar("codificacao", encode_ms);
         if cancel.is_cancelled() {
             return Err(StillError::Cancelled);
         }
@@ -987,11 +1032,15 @@ pub fn run_still_with(
         let bytes = write_png_cancellable(target, &png, cancel)?;
         let hash = blake3_tagged(&png);
         let write_ms = write_started.elapsed().as_secs_f64() * 1000.0;
+        perfil.registrar("gravacao", write_ms);
 
         let thumb_started = Instant::now();
         let thumbnail = write_still_thumbnail(target, &frame, request.output.alpha, cancel);
         let thumbnail_ms = thumb_started.elapsed().as_secs_f64() * 1000.0;
+        perfil.registrar("miniatura", thumbnail_ms);
         let wall_ms = started.elapsed().as_secs_f64() * 1000.0;
+        eprintln!("[hestia-render] perfil da captura:\n{}", perfil.tabela());
+        let perfil_json = perfil.json();
 
         state.finish_done().map_err(StillError::State)?;
         progress(&state);
@@ -1044,15 +1093,23 @@ pub fn run_still_with(
                 peak_vram_mb: Some(frame.stats.working_set_mib as f64),
                 backend: map_backend(&frame.stats.adapter.backend),
                 preset: Some(map_preset(settings.quality.capture)),
+                perfil_etapas: Some(perfil_json),
             },
         })
     })();
 
     match result {
-        Ok(done) => StillOutcome::Done(Box::new(done)),
+        Ok(done) => {
+            checkpoint.limpar();
+            StillOutcome::Done(Box::new(done))
+        }
         Err(error) => {
             if let Some(target) = &target {
                 crate::job::output::remove_part(&target.part);
+            }
+            // Perda de GPU/OOM no meio mantém o checkpoint para a retomada; o terminal limpa.
+            if !matches!(&error, StillError::Gpu(_) | StillError::OutOfMemory(_)) {
+                checkpoint.limpar();
             }
             let code = error.code();
             let failed_phase = state.phase();
@@ -1719,6 +1776,64 @@ mod tests {
         for forbidden in ["pixels", "data:image", "base64"] {
             assert!(!wire.contains(forbidden), "nao pode vazar {forbidden}");
         }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn still_inclui_perfil_de_etapas_no_done_e_no_json() {
+        struct PerfilStub;
+        impl StillRenderer for PerfilStub {
+            fn render(
+                &mut self,
+                width: u32,
+                height: u32,
+                _scene: &SceneSnapshot,
+                _camera: &CoreCamera,
+                _settings: &CoreSettings,
+                _cancel: &CancelToken,
+            ) -> Result<Frame, StillError> {
+                Ok(Frame::test(width, height, vec![100_u8; (width as usize) * (height as usize) * 4]))
+            }
+
+            fn anexar_perfil(&self, destino: &mut RegistrarEtapas) {
+                destino.registrar("traçado", 12.5);
+                destino.registrar("traçado", 7.5);
+            }
+        }
+
+        let (snapshot, _, _) = reference();
+        let dir = temp_dir("perfil-etapas");
+        let req = request(&dir.display().to_string(), 1, false);
+        let policy = OutputPolicy::new([dir.clone()]);
+        let outcome = run_still_with(
+            &req,
+            &snapshot,
+            &policy,
+            &mut PerfilStub,
+            &CancelToken::new(),
+            &StopToken::new(),
+            &LiveOutput::default(),
+            &mut |_| {},
+        );
+        let StillOutcome::Done(done) = outcome else {
+            panic!("esperava done: {:?}", outcome.to_value());
+        };
+        let perfil = done.stats.perfil_etapas.as_ref().expect("perfilEtapas no done");
+        assert_eq!(perfil["schema"], "hestia.perfil-etapas/1");
+        let etapas = perfil["etapas"].as_array().expect("lista de etapas");
+        let nomes: Vec<&str> = etapas.iter().filter_map(|etapa| etapa["nome"].as_str()).collect();
+        for esperado in ["cena", "traçado", "codificacao", "gravacao", "miniatura"] {
+            assert!(nomes.contains(&esperado), "faltou {esperado} em {nomes:?}");
+        }
+        let tracado = etapas
+            .iter()
+            .find(|etapa| etapa["nome"] == "traçado")
+            .expect("etapa traçado");
+        assert_eq!(tracado["vezes"], 2);
+        assert_eq!(tracado["totalMs"], 20.0);
+        assert_eq!(tracado["maiorMs"], 12.5);
+        let wire = serde_json::to_string(&*done).expect("serializa done");
+        assert!(wire.contains("\"perfilEtapas\""), "campo aditivo no fio: {wire}");
         let _ = std::fs::remove_dir_all(dir);
     }
 

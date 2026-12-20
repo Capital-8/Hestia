@@ -47,3 +47,35 @@
 /* Seção Porta e espelho (ficha elet-quadro-porta): botões de um clique e deslizantes 0–120° / 0–100°, só tokens do tema. */
 .qp-acoes { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 8px 8px; box-sizing: border-box; }
 .qp-range { width: 100%; min-width: 0; accent-color: var(--accent); }
+/* Modo Montagem (ficha elet-quadro-montagem): vista frontal 2D, catálogo e edição; só tokens do tema. */
+.qp-vista { display: block; width: 100%; max-height: 320px; background: var(--sheet); border: 1px solid var(--line); border-radius: var(--r, 3px); margin: 4px 0 6px; }
+.qm-fundo { fill: var(--panel); stroke: var(--line-strong); stroke-width: 2; }
+.qm-trilho { fill: color-mix(in srgb, var(--fg-soft) 30%, var(--sheet)); stroke: var(--line-strong); stroke-width: 1; }
+.qm-trilho-rotulo { fill: var(--fg-soft); font-size: 7px; }
+.qm-pente { fill: var(--warn); stroke: var(--accent); stroke-width: 0.6; }
+.qm-barra-neutro { fill: var(--accent); stroke: var(--line-strong); stroke-width: 0.8; }
+.qm-barra-terra { fill: var(--ok); stroke: var(--line-strong); stroke-width: 0.8; }
+.qm-barra-rotulo { fill: var(--accent-fg); font-size: 7px; font-weight: 600; }
+.qm-modulo { cursor: pointer; }
+.qm-modulo .qm-corpo { fill: var(--sheet); stroke: var(--line-strong); stroke-width: 1; }
+.qm-modulo.qm-tipo-DR2P .qm-corpo, .qm-modulo.qm-tipo-DR4P .qm-corpo { fill: color-mix(in srgb, var(--line) 55%, var(--sheet)); }
+.qm-modulo.qm-tipo-DPS .qm-corpo { fill: color-mix(in srgb, var(--accent) 14%, var(--sheet)); }
+.qm-modulo.qm-tipo-GERAL .qm-corpo, .qm-modulo.qm-tipo-SECCIONADOR .qm-corpo, .qm-modulo.qm-tipo-CONTATOR .qm-corpo { fill: color-mix(in srgb, var(--fg) 22%, var(--sheet)); }
+.qm-modulo.qm-tipo-CEGO .qm-corpo { fill: color-mix(in srgb, var(--line) 35%, var(--sheet)); stroke-dasharray: 3 2; }
+.qm-modulo.sel .qm-corpo { stroke: var(--accent); stroke-width: 2.5; }
+.qm-alavanca { fill: var(--danger); stroke: var(--line-strong); stroke-width: 0.5; }
+.qm-modulo.off .qm-alavanca { fill: var(--fg-faint); }
+.qm-etiqueta { fill: var(--sheet); stroke: var(--line); stroke-width: 0.5; }
+.qm-etiqueta-txt { fill: var(--fg); font-size: 5.5px; pointer-events: none; }
+.qm-teste { fill: var(--accent); stroke: var(--sheet); stroke-width: 0.6; }
+.qm-janela { fill: var(--fg); stroke: var(--line-strong); stroke-width: 0.5; }
+.qm-borne { fill: var(--fg-soft); stroke: var(--sheet); stroke-width: 0.5; }
+.qm-fase-marca { fill: var(--fg-faint); }
+.qm-modulo.qm-fase-R .qm-fase-marca { fill: var(--danger); }
+.qm-modulo.qm-fase-S .qm-fase-marca { fill: var(--accent); }
+.qm-modulo.qm-fase-T .qm-fase-marca { fill: var(--ok); }
+.qp-catalogo { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0 8px; }
+.qp-cat-item { display: inline-flex; }
+.qp-cat-item .btn { cursor: grab; }
+.qp-edit { border: 1px solid var(--line); border-radius: var(--r, 3px); padding: 6px; margin: 4px 0 8px; background: var(--panel); }
+.qp-previa { border-left: 3px solid var(--accent); padding: 4px 6px; margin: 4px 0 8px; background: var(--sheet); }

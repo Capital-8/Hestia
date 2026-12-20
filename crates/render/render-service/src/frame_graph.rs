@@ -91,6 +91,7 @@ use crate::ddgi_link::{DdgiLink, DdgiSceneLighting};
 use crate::gi_plan::{gi_run_plan, shadow_denoise_enabled};
 use crate::ground::{ground_plane, GROUND_ENTITY_ID};
 use crate::orcamento_quadro::Economia;
+use crate::perfil_etapas::RegistrarEtapas;
 use crate::post_plan::{bloom_plan_for_hdr, dof_params, grade_params, motion_blur_settings, passes_de_pos, sharpen_params};
 use crate::repouso::PlanoRepouso;
 use crate::rt_bvh_async::AsyncBvhBuilder;
@@ -1464,6 +1465,9 @@ pub struct FrameGraph {
     atmosphere_key: Option<SkyTablesKey>,
     /// Sol na tela do último quadro/captura (`sun_screen_fx`): alimenta os efeitos de lente dependentes do ângulo.
     lens_sun: Option<([f32; 2], f32)>,
+    /// Registrador de tempo por etapa das capturas que rodam neste grafo (sem custo na prévia:
+    /// só grava nas chamadas de captura/vídeo).
+    perfil: RegistrarEtapas,
     /// Instantâneo opcional de tempo/vento das nuvens da prévia fixado para captura still (W31 item 1).
     capture_cloud_snapshot: Option<CloudPreviewSnapshot>,
     /// W65: EV da exposição automática que a prévia estava aplicando no instante do clique. Vira o
@@ -1533,6 +1537,12 @@ pub struct FrameGraph {
     repouso: PlanoRepouso,
     /// F6b (FP-30): orçamento efetivo da máquina na prévia (captura still nunca lê isto).
     preview_orcamento_nivel: Option<render_core::niveis::OrcamentoNivel>,
+    /// Ficha render-estabilidade item 3: teto automático do lado das texturas vindo do orçamento
+    /// de memória (mip) quando a cena não cabe na estimativa da GPU.
+    memoria_texture_max_side: Option<u32>,
+    /// Ficha render-estabilidade item 2: pasta temporária do job para checkpoint dos blocos já
+    /// traçados; `None` = sem checkpoint (execução avulsa/bench).
+    capture_checkpoint_dir: Option<std::path::PathBuf>,
     /// F6b (FP-31): nitidez RCAS do FSR 1 em stops quando aplicável na apresentação.
     last_fsr1_rcas_stops: Option<f32>,
     /// EV da exposição automática congelado durante a acumulação em repouso para não oscilar brilho.
@@ -2136,6 +2146,7 @@ impl FrameGraph {
             atmosphere_bytes: 0,
             atmosphere_key: None,
             lens_sun: None,
+            perfil: RegistrarEtapas::novo(),
             capture_cloud_snapshot: None,
             capture_exposure_ev: None,
             preview_exposure_ev: None,
@@ -2176,6 +2187,8 @@ impl FrameGraph {
             economia: Economia::CHEIO,
             repouso: PlanoRepouso::inativo(),
             preview_orcamento_nivel: None,
+            memoria_texture_max_side: None,
+            capture_checkpoint_dir: None,
             last_fsr1_rcas_stops: render_post::fsr1_rcas_stops_from_sharpness(true, render_core::settings::SHARPNESS_STRENGTH_DEFAULT as f32),
             idle_frozen_ev: None,
             shadow_cache_key: None,
@@ -2291,6 +2304,17 @@ impl FrameGraph {
         self.preview_orcamento_nivel = orc;
     }
 
+    /// Ficha render-estabilidade: limita o lado máximo das texturas (mip) conforme o plano de
+    /// memória da cena; `None` devolve o teto do preset.
+    pub fn set_memoria_texture_max_side(&mut self, lado: Option<u32>) {
+        self.memoria_texture_max_side = lado;
+    }
+
+    /// Ficha render-estabilidade: pasta temporária do job para checkpoint dos blocos de captura.
+    pub fn set_capture_checkpoint_dir(&mut self, dir: Option<std::path::PathBuf>) {
+        self.capture_checkpoint_dir = dir;
+    }
+
     /// Aplica os tetos de [`render_core::niveis::OrcamentoNivel`] em um [`QualityPlan`] de prévia.
     #[must_use]
     pub fn aplicar_orcamento_no_plano_preview(mut plan: QualityPlan, orc: render_core::niveis::OrcamentoNivel) -> QualityPlan {
@@ -2303,6 +2327,23 @@ impl FrameGraph {
     #[must_use]
     pub fn adapter(&self) -> &GpuInfo {
         &self.gpu.info
+    }
+
+    /// Zera o registrador de etapas deste grafo (início de uma captura/vídeo medido).
+    pub fn reiniciar_perfil(&mut self) {
+        self.perfil = RegistrarEtapas::novo();
+    }
+
+    /// Toma o registrador de etapas acumulado neste grafo, deixando-o vazio.
+    #[must_use]
+    pub fn tomar_perfil(&mut self) -> RegistrarEtapas {
+        std::mem::take(&mut self.perfil)
+    }
+
+    /// Referência ao registrador de etapas atual (diagnóstico).
+    #[must_use]
+    pub fn perfil(&self) -> &RegistrarEtapas {
+        &self.perfil
     }
 
     /// Estado exato das nuvens exibido pela prévia no último quadro (W31 item 1).
@@ -2889,14 +2930,22 @@ impl FrameGraph {
             self.preview_exposure_ev,
         );
         let guard = CapturePrepGuard { cancel, deadline_at };
-        self.prepare_capture_clouds(scene, camera, settings, &plan, &guard, &mut |fraction| {
+        let clouds_t0 = Instant::now();
+        let clouds_result = self.prepare_capture_clouds(scene, camera, settings, &plan, &guard, &mut |fraction| {
             progress(CapturePrepStage::Clouds, fraction);
-        })?;
+        });
+        self.perfil
+            .registrar("nuvens", clouds_t0.elapsed().as_secs_f64() * 1000.0);
+        clouds_result?;
         // W37: o volume DDGI converge antes das amostras; em modo path tracing não é necessário.
         if !settings.quality.pathtrace_enabled() && !self.path_tracer_override.unwrap_or(false) {
-            self.prepare_capture_gi(scene, camera, settings, &plan, &guard, &mut |fraction| {
+            let gi_t0 = Instant::now();
+            let gi_result = self.prepare_capture_gi(scene, camera, settings, &plan, &guard, &mut |fraction| {
                 progress(CapturePrepStage::IndirectLight, fraction);
-            })?;
+            });
+            self.perfil
+                .registrar("luz indireta", gi_t0.elapsed().as_secs_f64() * 1000.0);
+            gi_result?;
         }
         Ok(CaptureAccumulation { plan, frozen_ev, samples: 0 })
     }
@@ -2943,9 +2992,17 @@ impl FrameGraph {
         );
         if opts.warm_resources {
             let guard = CapturePrepGuard { cancel, deadline_at: None };
-            self.prepare_capture_clouds(scene, camera, settings, &plan, &guard, &mut |_| {})?;
+            let clouds_t0 = Instant::now();
+            let clouds_result = self.prepare_capture_clouds(scene, camera, settings, &plan, &guard, &mut |_| {});
+            self.perfil
+                .registrar("nuvens", clouds_t0.elapsed().as_secs_f64() * 1000.0);
+            clouds_result?;
             if !opts.fast_plan && !settings.quality.pathtrace_enabled() && !self.path_tracer_override.unwrap_or(false) {
-                self.prepare_capture_gi(scene, camera, settings, &plan, &guard, &mut |_| {})?;
+                let gi_t0 = Instant::now();
+                let gi_result = self.prepare_capture_gi(scene, camera, settings, &plan, &guard, &mut |_| {});
+                self.perfil
+                    .registrar("luz indireta", gi_t0.elapsed().as_secs_f64() * 1000.0);
+                gi_result?;
             }
         }
         Ok(CaptureAccumulation { plan, frozen_ev, samples: 0 })
@@ -3291,11 +3348,14 @@ impl FrameGraph {
         plan: &QualityPlan,
         readback: Readback,
     ) -> Result<Frame, FrameError> {
-        let (orc_taa, capped_plan) = if let Some(orc) = self.preview_orcamento_nivel {
+        let (orc_taa, mut capped_plan) = if let Some(orc) = self.preview_orcamento_nivel {
             (orc.taa, Self::aplicar_orcamento_no_plano_preview(*plan, orc))
         } else {
             (true, *plan)
         };
+        if let Some(lado) = self.memoria_texture_max_side {
+            capped_plan.texture_max_side = capped_plan.texture_max_side.min(lado);
+        }
         let progressive = self.repouso.acumulando && ((settings.quality.temporal_aa && orc_taa) || self.repouso.use_path_tracer);
         let taa_on = (taa_enabled(settings, &capped_plan) && orc_taa) || progressive;
         let upscaling_moving = taa_on && (self.width < self.display_width || self.height < self.display_height) && !self.repouso.em_repouso();
@@ -6864,6 +6924,27 @@ impl FrameGraph {
         let (coarse_w, coarse_h) = crate::captura_blocos::coarse_dimensions(target_w, target_h);
         let (preview_w, preview_h) = crate::captura_blocos::preview_canvas_dimensions(target_w, target_h);
         let orig_size = (self.width, self.height);
+        // Ficha render-estabilidade item 2: checkpoint em disco dos blocos já traçados. A
+        // assinatura amarra o checkpoint à cena/câmera/settings/resolução deste job.
+        let checkpoint = self.capture_checkpoint_dir.clone().map(|dir| {
+            let cp = crate::job::checkpoint::JobCheckpoint::em_dir(dir);
+            let assinatura = format!(
+                "{}|{}|{}x{}|{}|{:08x},{:08x},{:08x}|{:08x},{:08x},{:08x}",
+                scene.revision,
+                scene.scene_hash.value,
+                target_w,
+                target_h,
+                settings.settings_hash(),
+                camera.position.x.to_bits(),
+                camera.position.y.to_bits(),
+                camera.position.z.to_bits(),
+                camera.target.x.to_bits(),
+                camera.target.y.to_bits(),
+                camera.target.z.to_bits()
+            );
+            cp.sincronizar_assinatura(&assinatura);
+            cp
+        });
 
         let usable_base = opts.base.filter(|b| {
             b.width > 0
@@ -6893,6 +6974,7 @@ impl FrameGraph {
         };
         let initial_ev = state_prep.frozen_ev();
         self.capture_fog = None;
+        let coarse_t0 = Instant::now();
         let coarse_res = self.render_once_cancellable(
             scene,
             camera,
@@ -6909,6 +6991,8 @@ impl FrameGraph {
             },
             opts.cancel,
         );
+        self.perfil
+            .registrar("prévia granulada", coarse_t0.elapsed().as_secs_f64() * 1000.0);
         self.path_tracer_override = prev_pt_override;
         self.pt_spp_override = prev_spp_override;
         let coarse_frame = coarse_res?;
@@ -7023,6 +7107,7 @@ impl FrameGraph {
             extra_materials_buf = mats;
             (extra_entities_buf.as_slice(), extra_materials_buf.as_slice())
         };
+        let malhas_t0 = Instant::now();
         let lamp_emissive_scale = settings.lamp_brightness() * frame_sky.pre_exp_scale;
         let tex_cfg = settings.effective_textures();
         let upload_cfg = render_raster::MaterialUploadConfig {
@@ -7092,7 +7177,10 @@ impl FrameGraph {
             }
             self.lights.stamp_ies(&self.gpu.queue, &mut light_packs, &self.ies_pack);
         }
+        self.perfil
+            .registrar("texturas e malhas", malhas_t0.elapsed().as_secs_f64() * 1000.0);
 
+        let bvh_t0 = Instant::now();
         let (mut pt_world, mut pt_surfs, hg) = self.world_cache.pathtrace_triangles_and_surfaces_with_lamps(
             scene,
             &self.lamp_entities,
@@ -7138,6 +7226,8 @@ impl FrameGraph {
                 rt.portals = Some(extracted);
             }
         }
+        self.perfil
+            .registrar("bvh", bvh_t0.elapsed().as_secs_f64() * 1000.0);
         let Some(rt_scene) = self.rt_scene.as_ref().filter(|rt| rt.tri_surfaces.is_some()) else {
             // Cena sem triângulos (ex.: projeto vazio só com céu/chão): renderiza no tamanho alvo via raster limpo.
             let frame_res = if (coarse_w, coarse_h) == (target_w, target_h) {
@@ -7338,12 +7428,38 @@ impl FrameGraph {
 
                 let mut last_publish = Instant::now();
                 'tiles: for tile in tiles.iter().copied() {
+                    let tile_t0 = Instant::now();
                     if let Err(err) = check_guard(opts.cancel, opts.deadline_at) {
                         tile_loop_err = Some(err);
                         break;
                     }
                     if tiles_completed > 0 && (opts.stop)() {
                         break;
+                    }
+                    if let Some(bloco) = checkpoint.as_ref().and_then(|cp| cp.carregar_bloco(tile)) {
+                        // Bloco já concluído em tentativa anterior: copia para os buffers finais
+                        // sem voltar a traçar; o `.part` nunca é checkpoint.
+                        let w = tile.width as usize;
+                        for ly in 0..tile.height {
+                            for lx in 0..tile.width {
+                                let s = (ly as usize) * w + lx as usize;
+                                let d = (((tile.y + ly) * target_w + (tile.x + lx)) * 3) as usize;
+                                let sa = s * 4;
+                                let hdr = [
+                                    if bloco.accum[sa].is_finite() { bloco.accum[sa].clamp(0.0, 65_504.0) } else { 0.0 },
+                                    if bloco.accum[sa + 1].is_finite() { bloco.accum[sa + 1].clamp(0.0, 65_504.0) } else { 0.0 },
+                                    if bloco.accum[sa + 2].is_finite() { bloco.accum[sa + 2].clamp(0.0, 65_504.0) } else { 0.0 },
+                                ];
+                                full_hdr_rgb[d..d + 3].copy_from_slice(&hdr);
+                                let s3 = s * 3;
+                                full_albedo_rgb[d..d + 3].copy_from_slice(&bloco.albedo[s3..s3 + 3]);
+                                full_normal_rgb[d..d + 3].copy_from_slice(&bloco.normal[s3..s3 + 3]);
+                            }
+                        }
+                        spp_sum += u64::from(bloco.samples);
+                        tiles_completed = tiles_completed.saturating_add(1);
+                        (opts.on_progress)(tiles_completed, total_tiles);
+                        continue 'tiles;
                     }
 
                     tile_pt.reset();
@@ -7945,6 +8061,9 @@ impl FrameGraph {
                     if let Some(fog) = fog_layer.as_ref() {
                         fog.apply_to_tile(tile, tile_cap, (target_w, target_h), &mut tile_accum);
                     }
+                    if let Some(cp) = checkpoint.as_ref() {
+                        let _ = cp.salvar_bloco(tile, samples_done, &tile_accum, tile_cap, &tile_albedo_rgb, &tile_normal_rgb);
+                    }
                     let worker_copy = crate::captura_blocos::extract_tile_to_full_buffers(
                         tile,
                         tile_cap,
@@ -8003,6 +8122,8 @@ impl FrameGraph {
                     if profile_on {
                         prof_extract_ms += ext_t0.elapsed().as_secs_f64() * 1000.0;
                     }
+                    self.perfil
+                        .registrar("traçado", tile_t0.elapsed().as_secs_f64() * 1000.0);
                 }
 
                 if tile_loop_err.is_some() {
@@ -8109,17 +8230,25 @@ impl FrameGraph {
             } else {
                 Vec::new()
             };
+            let denoise_t0 = Instant::now();
+            let mut denoise_ran = false;
             if use_ai_denoise {
                 let oidn_started = Instant::now();
                 let ok = OidnSession::open(Some(render_post::oidn::oidn_burst_threads_here()))
                     .ok()
                     .is_some_and(|mut session| session.denoise_hdr(&mut oidn_buffers).is_ok());
                 if ok {
+                    denoise_ran = true;
                     stats.oidn_ms = Some(oidn_started.elapsed().as_secs_f64() * 1000.0);
                 } else if render_post::denoise_simples::denoise_guided_hdr(&mut oidn_buffers) {
                     // Reserva: o OIDN não carregou ou falhou; a imagem não sai crua.
+                    denoise_ran = true;
                     stats.oidn_ms = None;
                 }
+            }
+            if denoise_ran {
+                self.perfil
+                    .registrar("reducao_ruido", denoise_t0.elapsed().as_secs_f64() * 1000.0);
             }
             for &(idx, rgb) in &sky_backup {
                 oidn_buffers.color_rgb[idx] = rgb[0];
@@ -8127,7 +8256,10 @@ impl FrameGraph {
                 oidn_buffers.color_rgb[idx + 2] = rgb[2];
             }
             let tm_t0 = Instant::now();
-            let pixels = self.tonemap_hdr_rgb32_lightweight(target_w, target_h, &oidn_buffers.color_rgb, settings, frozen_ev, awb_bytes.as_ref())?;
+            let pixels_res = self.tonemap_hdr_rgb32_lightweight(target_w, target_h, &oidn_buffers.color_rgb, settings, frozen_ev, awb_bytes.as_ref());
+            self.perfil
+                .registrar("pos_processamento", tm_t0.elapsed().as_secs_f64() * 1000.0);
+            let pixels = pixels_res?;
             if profile_on {
                 let prof_oidn_ms = stats.oidn_ms.unwrap_or(0.0);
                 let prof_tonemap_ms = tm_t0.elapsed().as_secs_f64() * 1000.0;

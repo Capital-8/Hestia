@@ -30,7 +30,7 @@ import {
   type Project,
   type ProjectStore,
 } from '@hestia/model';
-import { hospedeiroDaPecaNoPonto } from '@hestia/tools';
+import { ajustarLampadaAoSoquete, hospedeiroDaPecaNoPonto } from '@hestia/tools';
 import type { Vec2 } from '@hestia/geom';
 import { create } from 'zustand';
 import { editor } from '../../editor/controller.ts';
@@ -401,6 +401,8 @@ export function moverInsercaoBloco(ponto: Vec2, opcoes: OpcoesMoverInsercao): In
       if (pose.status) status = pose.status;
     }
   }
+  // Lâmpada avulsa: com um soquete de luminária próximo, a base coincide com ele (senão fica solta no ponto).
+  proximo.rascunho = ajustarLampadaAoSoquete(cur.store?.project ?? cur.projetoPrevia, cur.familia, proximo.rascunho, { levelId: cur.levelId });
   useInsercaoBloco.setState({ ativo: proximo });
   useUi.setState((s) => ({ status, previewTick: s.previewTick + 1 }));
   return proximo;

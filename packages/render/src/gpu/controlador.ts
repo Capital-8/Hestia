@@ -7,6 +7,7 @@ import {
   GuardaDeRecuperacao,
   ordemDeFallback,
   preferenciaDaAcao,
+  recuoGpuMs,
   registrarTentativaGpu,
   type PreferenciaGpu,
 } from './backend.ts';
@@ -176,7 +177,15 @@ export function criarControladorGpu(opcoes: OpcoesControladorGpu): ControladorGp
         if (!ativo || meu !== seq) return;
         const plano = planejarRecuperacao(res.gpu.backend === 'webgpu' ? 'webgpu' : 'webgl2', motivo, guarda, lang);
         opcoes.aoStatus(plano.status);
-        void boot(plano.prefer);
+        // Recuo exponencial antes de recriar o dispositivo/contexto; a câmera e o projeto vivem
+        // no estado do app e voltam intactos quando o novo backend monta.
+        const recuo = recuoGpuMs(guarda.resumo.perdas);
+        const agendar = (): void => {
+          if (!ativo || meu !== seq) return;
+          void boot(plano.prefer);
+        };
+        if (typeof setTimeout === 'function' && recuo > 0) setTimeout(agendar, recuo);
+        else agendar();
       });
       res.gpu.onRestored(() => {
         if (!ativo || meu !== seq) return;

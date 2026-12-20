@@ -1,4 +1,4 @@
-import type { Component, Id } from './types.ts';
+import type { Component, Id, Project } from './types.ts';
 import type { Familia, Valor } from './familia/tipos.ts';
 
 /*
@@ -8,7 +8,16 @@ import type { Familia, Valor } from './familia/tipos.ts';
  */
 
 export const TIPOS_MODULO_QUADRO = ['1P', '2P', '3P', 'DR2P', 'DR4P', 'DPS', 'GERAL'] as const;
-export type TipoModuloQuadro = (typeof TIPOS_MODULO_QUADRO)[number];
+/** Tipos acrescentados pela montagem profissional (ficha elet-quadro-montagem). A lista antiga fica intacta para quem a lê. */
+export const TIPOS_MODULO_QUADRO_MONTAGEM = ['SECCIONADOR', 'CONTATOR', 'RELE_IMPULSO', 'TOMADA_DIN', 'CEGO'] as const;
+export const TIPOS_MODULO_QUADRO_TODOS = [...TIPOS_MODULO_QUADRO, ...TIPOS_MODULO_QUADRO_MONTAGEM] as const;
+export type TipoModuloQuadro = (typeof TIPOS_MODULO_QUADRO_TODOS)[number];
+/** Curva de disparo do disjuntor (B, C ou D; as curvas usuais de mercado). */
+export const CURVAS_DISJUNTOR = ['B', 'C', 'D'] as const;
+export type CurvaDisjuntor = (typeof CURVAS_DISJUNTOR)[number];
+/** Fase de alimentação do módulo (R, S ou T). */
+export const FASES_MODULO = ['R', 'S', 'T'] as const;
+export type FaseModulo = (typeof FASES_MODULO)[number];
 
 export const MODULOS_DIN = [4, 8, 12, 18, 24, 36, 54] as const;
 export type ModulosDin = (typeof MODULOS_DIN)[number];
@@ -38,6 +47,19 @@ export interface ModuloQuadro {
   corrente: number;
   /** Circuito elétrico alimentado por este módulo, quando já atribuído. */
   circuitoId?: Id;
+  /** Circuitos agrupados pelo módulo (ex.: DR que protege vários circuitos). Aditivo. */
+  circuitosIds?: Id[];
+  /** Curva de disparo (B, C ou D); ausente = C. */
+  curva?: CurvaDisjuntor;
+  /** Alavanca ligada (true) ou desligada (false); ausente = ligada. */
+  ligado?: boolean;
+  /** Fase de alimentação (R, S ou T); ausente = não definida. */
+  fase?: FaseModulo;
+  /** Etiqueta legível do módulo; ausente = nome do circuito atribuído. */
+  rotulo?: string;
+  /** Posição explícita no trilho (1-based) e no slot (0-based, em módulos DIN); ausente = sequencial. */
+  trilho?: number;
+  slot?: number;
 }
 
 export interface DimensoesTipicasQuadro {
@@ -97,6 +119,11 @@ export function polosPadraoDoTipo(tipo: TipoModuloQuadro): number {
     case 'DR4P': return 4;
     case 'DPS': return 1;
     case 'GERAL': return 3;
+    case 'SECCIONADOR': return 2;
+    case 'CONTATOR': return 3;
+    case 'RELE_IMPULSO': return 1;
+    case 'TOMADA_DIN': return 1;
+    case 'CEGO': return 1;
   }
 }
 
@@ -110,7 +137,12 @@ export function polosValidosDoTipo(tipo: TipoModuloQuadro, polos: number): boole
     case 'DR2P': return polos === 2;
     case 'DR4P': return polos === 4;
     case 'DPS':
-    case 'GERAL': return polos >= 1 && polos <= 4;
+    case 'GERAL':
+    case 'SECCIONADOR':
+    case 'CONTATOR':
+    case 'RELE_IMPULSO':
+    case 'TOMADA_DIN':
+    case 'CEGO': return polos >= 1 && polos <= 4;
   }
 }
 
@@ -125,8 +157,20 @@ export interface DimensoesModuloQuadro {
 
 /** Dimensões do módulo DIN a partir do tipo e dos polos. CONFERIR: valores típicos de mercado. */
 export function dimensoesModuloQuadro(tipo: TipoModuloQuadro, polos: number): DimensoesModuloQuadro {
-  const alturaMm = tipo === 'GERAL' ? 100 : tipo === 'DR2P' || tipo === 'DR4P' || tipo === 'DPS' ? 90 : ALTURA_MODULO_PADRAO_MM;
+  const alturaMm = tipo === 'GERAL' ? 100
+    : tipo === 'DR2P' || tipo === 'DR4P' || tipo === 'DPS' || tipo === 'SECCIONADOR' || tipo === 'CONTATOR' ? 90
+      : ALTURA_MODULO_PADRAO_MM;
   return { larguraMm: polos * LARGURA_MODULO_DIN_MM, alturaMm, profundidadeMm: PROFUNDIDADE_MODULO_MM };
+}
+
+/** Curva efetiva do módulo (ausente = C). */
+export function curvaDoModulo(m: Pick<ModuloQuadro, 'curva'>): CurvaDisjuntor {
+  return m.curva === 'B' || m.curva === 'D' ? m.curva : 'C';
+}
+
+/** Alavanca efetiva do módulo (ausente = ligada). */
+export function moduloLigado(m: Pick<ModuloQuadro, 'ligado'>): boolean {
+  return m.ligado !== false;
 }
 
 export interface ProblemaModuloQuadro {
@@ -149,32 +193,68 @@ export function problemasDosModulosQuadro(modulos: unknown): ProblemaModuloQuadr
     if (typeof m.id !== 'string' || m.id.trim() === '') out.push({ codigo: 'quadro-modulo-id', mensagem: `Módulo ${rotulo} do quadro precisa de um id.` });
     else if (vistos.has(m.id)) out.push({ codigo: 'quadro-modulo-id-duplicado', mensagem: `Id de módulo repetido no quadro: ${m.id}.` });
     else vistos.add(m.id);
-    const tipo = typeof m.tipo === 'string' && (TIPOS_MODULO_QUADRO as readonly string[]).includes(m.tipo) ? (m.tipo as TipoModuloQuadro) : null;
+    const tipo = typeof m.tipo === 'string' && (TIPOS_MODULO_QUADRO_TODOS as readonly string[]).includes(m.tipo) ? (m.tipo as TipoModuloQuadro) : null;
     if (tipo === null) out.push({ codigo: 'quadro-modulo-tipo', mensagem: `Módulo ${rotulo}: tipo de disjuntor inválido.` });
     if (typeof m.polos !== 'number' || !Number.isInteger(m.polos) || m.polos < 1 || m.polos > 4) out.push({ codigo: 'quadro-modulo-polos', mensagem: `Módulo ${rotulo}: os polos precisam ser um inteiro de 1 a 4.` });
     else if (tipo !== null && !polosValidosDoTipo(tipo, m.polos)) out.push({ codigo: 'quadro-modulo-polos', mensagem: `Módulo ${rotulo}: o tipo ${tipo} não aceita ${m.polos} polo(s).` });
     if (typeof m.corrente !== 'number' || !Number.isFinite(m.corrente) || m.corrente <= 0) out.push({ codigo: 'quadro-modulo-corrente', mensagem: `Módulo ${rotulo}: a corrente precisa ser um número maior que zero.` });
     if (m.circuitoId !== undefined && (typeof m.circuitoId !== 'string' || m.circuitoId.trim() === '')) out.push({ codigo: 'quadro-modulo-circuito', mensagem: `Módulo ${rotulo}: o circuito precisa ser um id.` });
+    if (m.circuitosIds !== undefined && (!Array.isArray(m.circuitosIds) || m.circuitosIds.some((x) => typeof x !== 'string' || x.trim() === ''))) out.push({ codigo: 'quadro-modulo-circuitos', mensagem: `Módulo ${rotulo}: a lista de circuitos precisa de ids.` });
+    if (m.curva !== undefined && !CURVAS_DISJUNTOR.includes(m.curva as CurvaDisjuntor)) out.push({ codigo: 'quadro-modulo-curva', mensagem: `Módulo ${rotulo}: a curva precisa ser B, C ou D.` });
+    if (m.ligado !== undefined && typeof m.ligado !== 'boolean') out.push({ codigo: 'quadro-modulo-ligado', mensagem: `Módulo ${rotulo}: o estado da alavanca precisa ser booleano.` });
+    if (m.fase !== undefined && !FASES_MODULO.includes(m.fase as FaseModulo)) out.push({ codigo: 'quadro-modulo-fase', mensagem: `Módulo ${rotulo}: a fase precisa ser R, S ou T.` });
+    if (m.rotulo !== undefined && typeof m.rotulo !== 'string') out.push({ codigo: 'quadro-modulo-rotulo', mensagem: `Módulo ${rotulo}: a etiqueta precisa ser texto.` });
+    if (m.trilho !== undefined && (typeof m.trilho !== 'number' || !Number.isInteger(m.trilho) || m.trilho < 1)) out.push({ codigo: 'quadro-modulo-trilho', mensagem: `Módulo ${rotulo}: o trilho precisa ser um inteiro a partir de 1.` });
+    if (m.slot !== undefined && (typeof m.slot !== 'number' || !Number.isInteger(m.slot) || m.slot < 0)) out.push({ codigo: 'quadro-modulo-slot', mensagem: `Módulo ${rotulo}: o slot precisa ser um inteiro maior ou igual a zero.` });
   });
   return out;
 }
 
 /** Os módulos cabem nas posições DIN do quadro (com quebra para o trilho seguinte)? */
-export function modulosCabemNoQuadro(modulos: readonly Pick<ModuloQuadro, 'polos'>[], modulosDIN: number): boolean {
+export function modulosCabemNoQuadro(modulos: readonly (Pick<ModuloQuadro, 'polos'> & { trilho?: number; slot?: number })[], modulosDIN: number): boolean {
   const trilhos = trilhosPorModulosDin(modulosDIN);
   const porTrilho = posicoesPorTrilhoDe(modulosDIN);
   const totalMaximo = Math.max(0, Math.round(modulosDIN));
   let total = 0;
+  const ocupados = new Set<string>();
+  const chave = (trilho: number, slot: number): string => `${trilho}:${slot}`;
+  const ocupa = (trilho: number, slot: number, polos: number): boolean => {
+    for (let k = 0; k < polos; k++) {
+      const c = chave(trilho, slot + k);
+      if (ocupados.has(c)) return false;
+    }
+    for (let k = 0; k < polos; k++) ocupados.add(chave(trilho, slot + k));
+    return true;
+  };
   let trilho = 1;
   let slot = 0;
   for (const m of modulos) {
     if (!Number.isInteger(m.polos) || m.polos < 1 || m.polos > porTrilho) return false;
     total += m.polos;
     if (total > totalMaximo) return false;
+    if (m.trilho !== undefined || m.slot !== undefined) {
+      if (m.trilho === undefined || m.slot === undefined) return false;
+      if (!Number.isInteger(m.trilho) || !Number.isInteger(m.slot) || m.trilho < 1 || m.slot < 0) return false;
+      if (m.trilho > trilhos || m.slot + m.polos > porTrilho) return false;
+      if (!ocupa(m.trilho, m.slot, m.polos)) return false;
+      continue;
+    }
     if (slot + m.polos > porTrilho) {
       trilho += 1;
       slot = 0;
       if (trilho > trilhos) return false;
+    }
+    // Procura o próximo lugar livre (para listas antigas sem posição explícita o cursor anda sempre).
+    let guarda = 0;
+    while (!ocupa(trilho, slot, m.polos)) {
+      slot += 1;
+      guarda += 1;
+      if (guarda > trilhos * porTrilho) return false;
+      if (slot + m.polos > porTrilho) {
+        trilho += 1;
+        slot = 0;
+        if (trilho > trilhos) return false;
+      }
     }
     slot += m.polos;
   }
@@ -237,6 +317,13 @@ export interface DisposicaoModuloQuadro {
   tipo: TipoModuloQuadro;
   polos: number;
   corrente: number;
+  /** Campos aditivos da montagem profissional. */
+  circuitoId?: Id;
+  circuitosIds?: Id[];
+  curva: CurvaDisjuntor;
+  ligado: boolean;
+  fase?: FaseModulo;
+  rotulo?: string;
   /** Posição na lista de módulos do quadro (0-based). */
   ordem: number;
   /** Trilho do módulo (1-based). */
@@ -273,20 +360,50 @@ export function disporModulosQuadro(modulos: readonly ModuloQuadro[], o: OpcoesD
   const xBase = (o.L - porTrilho * LARGURA_MODULO_DIN_MM) / 2;
   const yFrontal = Math.max(8, (o.P - PROFUNDIDADE_MODULO_MM) / 2);
   const saida: DisposicaoModuloQuadro[] = [];
+  const ocupados = new Set<string>();
+  const chave = (t: number, s: number): string => `${t}:${s}`;
+  const livre = (t: number, s: number, polos: number): boolean => {
+    if (t < 1 || t > trilhos || s < 0 || s + polos > porTrilho) return false;
+    for (let k = 0; k < polos; k++) if (ocupados.has(chave(t, s + k))) return false;
+    return true;
+  };
+  const marcar = (t: number, s: number, polos: number): void => {
+    for (let k = 0; k < polos; k++) ocupados.add(chave(t, s + k));
+  };
   let trilho = 1;
   let slot = 0;
-  let indice = 0;
+  const porTrilhoIndice = new Map<number, number>();
   modulos.forEach((m, ordem) => {
     const dim = dimensoesModuloQuadro(m.tipo, m.polos);
     const larguraModulos = Math.max(1, Math.ceil(dim.larguraMm / LARGURA_MODULO_DIN_MM));
-    if (slot + larguraModulos > porTrilho && trilho < trilhos) {
-      trilho += 1;
-      slot = 0;
-      indice = 0;
+    let t: number;
+    let s: number;
+    if (m.trilho !== undefined && m.slot !== undefined && Number.isInteger(m.trilho) && Number.isInteger(m.slot)) {
+      t = Math.min(trilhos, Math.max(1, m.trilho));
+      s = Math.max(0, m.slot);
+    } else {
+      if (slot + larguraModulos > porTrilho && trilho < trilhos) {
+        trilho += 1;
+        slot = 0;
+      }
+      let guarda = 0;
+      while (!livre(trilho, slot, larguraModulos)) {
+        slot += 1;
+        guarda += 1;
+        if (guarda > trilhos * porTrilho) break;
+        if (slot + larguraModulos > porTrilho) {
+          if (trilho < trilhos) { trilho += 1; slot = 0; } else break;
+        }
+      }
+      t = trilho;
+      s = slot;
     }
-    const xInicioMm = xBase + slot * LARGURA_MODULO_DIN_MM;
+    marcar(t, s, larguraModulos);
+    const indice = porTrilhoIndice.get(t) ?? 0;
+    porTrilhoIndice.set(t, indice + 1);
+    const xInicioMm = xBase + s * LARGURA_MODULO_DIN_MM;
     const xCentroMm = xInicioMm + dim.larguraMm / 2;
-    const zCentroMm = centroDoTrilhoQuadro(o.A, trilho);
+    const zCentroMm = centroDoTrilhoQuadro(o.A, t);
     const zTopo = zCentroMm + dim.alturaMm / 2;
     const zBase = zCentroMm - dim.alturaMm / 2;
     const yCentro = yFrontal + dim.profundidadeMm / 2;
@@ -295,10 +412,16 @@ export function disporModulosQuadro(modulos: readonly ModuloQuadro[], o: OpcoesD
       tipo: m.tipo,
       polos: m.polos,
       corrente: m.corrente,
+      ...(m.circuitoId !== undefined ? { circuitoId: m.circuitoId } : {}),
+      ...(m.circuitosIds !== undefined ? { circuitosIds: [...m.circuitosIds] } : {}),
+      curva: curvaDoModulo(m),
+      ligado: moduloLigado(m),
+      ...(m.fase !== undefined ? { fase: m.fase } : {}),
+      ...(m.rotulo !== undefined ? { rotulo: m.rotulo } : {}),
       ordem,
-      trilho,
+      trilho: t,
       indice,
-      slot,
+      slot: s,
       larguraMm: dim.larguraMm,
       alturaMm: dim.alturaMm,
       profundidadeMm: dim.profundidadeMm,
@@ -319,8 +442,8 @@ export function disporModulosQuadro(modulos: readonly ModuloQuadro[], o: OpcoesD
         direcao: [0, 0, -1],
       },
     });
-    slot += larguraModulos;
-    indice += 1;
+    if (m.trilho === undefined || m.slot === undefined) slot += larguraModulos;
+    else { trilho = t; slot = s + larguraModulos; }
   });
   return saida;
 }
@@ -328,4 +451,27 @@ export function disporModulosQuadro(modulos: readonly ModuloQuadro[], o: OpcoesD
 /** Pontos de saída (borne inferior) nomeados dos módulos, na ordem da disposição. */
 export function pontosDeSaidaDosModulos(disposicao: readonly DisposicaoModuloQuadro[]): PontoNomeadoQuadro[] {
   return disposicao.map((d) => d.borneSaida);
+}
+
+/** Normaliza os módulos DIN de quadros antigos (ficha elet-quadro-montagem): curva C e alavanca ligada por leitura. */
+export function normalizarModulosDosQuadros(p: Project): Project {
+  let mudou = false;
+  const elements = { ...p.elements };
+  for (const [id, el] of Object.entries(elements)) {
+    if (el.kind !== 'component' || !Array.isArray(el.modulos)) continue;
+    let mexeu = false;
+    const modulos = el.modulos.map((m) => {
+      if (!m || typeof m !== 'object') return m;
+      const curva = curvaDoModulo(m);
+      const ligado = moduloLigado(m);
+      if (m.curva === curva && m.ligado === ligado) return m;
+      mexeu = true;
+      return { ...m, curva, ligado } as ModuloQuadro;
+    });
+    if (mexeu) {
+      mudou = true;
+      elements[id] = { ...el, modulos };
+    }
+  }
+  return mudou ? { ...p, elements } : p;
 }

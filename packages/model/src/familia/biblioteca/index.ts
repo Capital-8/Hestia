@@ -17,13 +17,17 @@ import { ELETRICA } from './eletrica.ts';
 import { ELETRODUTOS_REDUCAO } from './eletricaEletrodutos.ts';
 import { FOSSAS_SEPTICAS } from './fossasSeptica.ts';
 import { LUMINARIAS, LUMINARIAS_NOVAS } from './luminarias.ts';
+import { LAMPADAS } from './lampadas.ts';
 import { CAIXAS_LUMINARIA } from './luminariasTeto.ts';
+import { LUMINARIAS_EXTRAS_031 } from './luminariasExtras031.ts';
 import { HVAC } from './hvac.ts';
 import { KRONA_ESGOTO_FAMILIAS } from './kronaEsgoto.ts';
 import { KRONA_ESGOTO_ESPECIAIS } from './kronaEsgotoEspeciais.ts';
 import { KRONA_SOLDAVEL_FAMILIAS } from './kronaSoldavel.ts';
 import { ELETRICA_CATALOGO_FAMILIAS } from './eletricaCatalogo.ts';
 import { ELETRICA_CORRUGADO_FAMILIAS } from './eletricaCorrugado.ts';
+import { ELETRODUTOS_CONEXOES_REAIS } from './eletricaEletrodutosReais.ts';
+import { CALHAS_REAIS } from './eletricaCalhasReais.ts';
 import { QUADROS_ELETRICOS } from './quadroDistribuicao.ts';
 import { APARELHOS_COZINHA_SERVICO } from './aparelhosCozinhaServico.ts';
 import { APARELHOS_BANHO } from './aparelhosBanho.ts';
@@ -40,6 +44,8 @@ import { TUBULACAO_GAS } from './tuboGas.ts';
 import { TUBULACAO_INCENDIO } from './tuboIncendio.ts';
 import { PONTOS_ELETRICOS, PONTOS_LUZ_TETO } from './pontosEletricos.ts';
 import { PECAS_ELETRICAS } from './pecasEletricas.ts';
+import { MEDICAO_ELETRICA_031 } from './medicao031.ts';
+import { PECAS_ELETRICAS_MODULOS } from './pecasEletricasModulos.ts';
 import { INCENDIO_EXTINTORES } from './incendioExtintores.ts';
 import { INCENDIO_HIDRANTES } from './incendioHidrantes.ts';
 import { INCENDIO_DETECCAO } from './incendioDeteccao.ts';
@@ -62,6 +68,7 @@ export * from './geradores.ts';
 export * from './geradoresCortina.ts';
 export * from './incendioPlanoEmergencia.ts';
 export { ILUMINACAO };
+export { ID_LAMPADA, LAMPADAS } from './lampadas.ts';
 export { DISCIPLINAS_EXEMPLO };
 /*
  * Tubulação de esgoto (ficha F1): exportada aqui, mas FORA de BIBLIOTECA_BASE de propósito. O teste de conectores da biblioteca
@@ -73,7 +80,10 @@ export { TUBULACAO_ESGOTO };
 export { PERFIS_METALICOS };
 export { FAMILIA_QUADRO_ELETRICO, ID_QUADRO_ELETRICO } from './quadroDistribuicao.ts';
 export { corposDosModulosDoQuadro } from './mepCorposEletrica.ts';
+export { MATERIAL_MODULO_DIN, MATERIAL_ALAVANCA_POR_COR, MATERIAL_FASE_POR_VALOR, materialDaAlavanca, materialDaFase, type CorAlavancaDin, type OpcoesModulosDin, type PosicaoAlavancaDin, type ValorFaseDin } from './moduloDinMateriais.ts';
+export { LUMINARIAS_EXTRAS_031, MATERIAIS_LUMINARIAS_EXTRAS_031 } from './luminariasExtras031.ts';
 export { PECAS_ELETRICAS };
+export { PECAS_ELETRICAS_MODULOS };
 export const BIBLIOTECA_BASE: readonly Familia[] = [FAMILIA_ARMARIO, FAMILIA_GAVETA, ...COZINHA, ...DORMITORIO, ...SALA_AREAS, ...GERAL, ...ALTO_PADRAO, ...NOVAS, ...ILUMINACAO, ...DISCIPLINAS_EXEMPLO];
 
 /*
@@ -91,6 +101,7 @@ export const BIBLIOTECA_MEP: readonly Familia[] = [
   ...FOSSAS_SEPTICAS,
   ...LUMINARIAS,
   ...LUMINARIAS_NOVAS,
+  ...LUMINARIAS_EXTRAS_031,
   ...PONTOS_LUZ_TETO,
   ...CAIXAS_LUMINARIA,
   ...HVAC,
@@ -99,6 +110,8 @@ export const BIBLIOTECA_MEP: readonly Familia[] = [
   ...KRONA_SOLDAVEL_FAMILIAS,
   ...ELETRICA_CATALOGO_FAMILIAS,
   ...ELETRICA_CORRUGADO_FAMILIAS,
+  ...ELETRODUTOS_CONEXOES_REAIS,
+  ...CALHAS_REAIS,
   ...QUADROS_ELETRICOS,
   ...APARELHOS_COZINHA_SERVICO,
   ...APARELHOS_BANHO,
@@ -115,6 +128,8 @@ export const BIBLIOTECA_MEP: readonly Familia[] = [
   ...TUBULACAO_INCENDIO,
   ...PONTOS_ELETRICOS,
   ...PECAS_ELETRICAS,
+  ...MEDICAO_ELETRICA_031,
+  ...PECAS_ELETRICAS_MODULOS,
   ...INCENDIO_EXTINTORES,
   ...INCENDIO_HIDRANTES,
   ...INCENDIO_DETECCAO,
@@ -122,6 +137,7 @@ export const BIBLIOTECA_MEP: readonly Familia[] = [
   ...INCENDIO_GAS,
   ...INCENDIO_SUPORTES,
   ...INCENDIO_PLANO_EMERGENCIA,
+  ...LAMPADAS,
 ];
 
 /** Ids que cada grupo TEM de conter (o teste confere). */

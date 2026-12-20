@@ -14,7 +14,7 @@ import { INCENDIO_EXTINTORES } from './incendioExtintores.ts';
 const IDS = ['fam_inc_extintor_pqs', 'fam_inc_extintor_co2', 'fam_inc_extintor_agua'];
 
 /** Altura do cilindro (H, mm) de cada tipo, literal da tabela da ficha. */
-const ALTURA_H: Readonly<Record<string, number>> = { pqs4: 430, pqs6: 500, pqs12: 600, co2_4: 600, co2_6: 700, agua10: 600 };
+const ALTURA_H: Readonly<Record<string, number>> = { pqs4: 445, pqs6: 590, pqs12: 600, co2_4: 470, co2_6: 620, agua10: 600 };
 
 /** Sigla que sai no símbolo de planta de cada família. */
 const SIGLA: Readonly<Record<string, string>> = { fam_inc_extintor_pqs: 'PQS', fam_inc_extintor_co2: 'CO2', fam_inc_extintor_agua: 'AP' };
@@ -107,35 +107,35 @@ describe('extintores (ficha M90): altura da alça por tipo', () => {
     }
   }
 
-  it('pqs6: hBase 150 e H 500 dão a alça em 650', () => {
+  it('pqs6: hBase 150 e H 590 dão a alça em 740', () => {
     const env = ambiente(porId('fam_inc_extintor_pqs'), 'pqs6');
-    expect(numero('D', env)).toBe(140);
-    expect(numero('H', env)).toBe(500);
+    expect(numero('D', env)).toBe(137);
+    expect(numero('H', env)).toBe(590);
     expect(numero('hBase', env)).toBe(150);
-    expect(numero('hAlca', env)).toBe(650);
+    expect(numero('hAlca', env)).toBe(740);
   });
 
-  it('pqs6: hBase 1200 e H 500 dão a alça em 1700 (aviso da M94 acima de 1600)', () => {
+  it('pqs6: hBase 1200 e H 590 dão a alça em 1790 (aviso da M94 acima de 1600)', () => {
     const env = ambiente(porId('fam_inc_extintor_pqs'), 'pqs6', { hBase: 1200 });
-    expect(numero('hAlca', env)).toBe(1700);
+    expect(numero('hAlca', env)).toBe(1790);
   });
 });
 
 describe('extintores (ficha M90): peças e símbolo', () => {
-  it('pqs6: cilindro de 140 × 140 × 400 a partir de z = 150 e cabeça de 70 × 70 × 100 no topo', () => {
+  it('pqs6: cilindro de 137 × 137 × 490 a partir de z = 150 e cabeça de 68,5 × 68,5 × 100 no topo', () => {
     const f = porId('fam_inc_extintor_pqs');
     const env = ambiente(f, 'pqs6');
 
     const cilindro = peca(f, 'cilindro');
     expect(cilindro.origem.map((e) => numero(e, env))).toEqual([0, 0, 150]);
-    expect(cilindro.tamanho.map((e) => numero(e, env))).toEqual([140, 140]);
-    expect(numero(cilindro.espessura, env)).toBe(400);
+    expect(cilindro.tamanho.map((e) => numero(e, env))).toEqual([137, 137]);
+    expect(numero(cilindro.espessura, env)).toBe(490);
     expect(cilindro.material).toBe('mat_metal');
     expect(cilindro.contorno?.tipo).toBe('poligono');
 
     const cabeca = peca(f, 'cabeca');
-    expect(cabeca.origem.map((e) => numero(e, env))).toEqual([35, 35, 550]);
-    expect(cabeca.tamanho.map((e) => numero(e, env))).toEqual([70, 70]);
+    expect(cabeca.origem.map((e) => numero(e, env))).toEqual([34.25, 34.25, 640]);
+    expect(cabeca.tamanho.map((e) => numero(e, env))).toEqual([68.5, 68.5]);
     expect(numero(cabeca.espessura, env)).toBe(100);
     expect(cabeca.material).toBe('mat_preto');
   });

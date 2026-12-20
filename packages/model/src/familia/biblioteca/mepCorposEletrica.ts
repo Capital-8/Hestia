@@ -1,6 +1,9 @@
-/* eslint-disable max-lines -- builders paramétricos de quadro, caixas e acessórios elétricos (muitos corpos declarativos). */
 import type { Corpo, FormaCorpo, Ponto3 } from '../tiposCorpo.ts';
 import type { DisposicaoModuloQuadro } from '../../quadroModulos.ts';
+import { corposDosModulosDin } from './moduloDinCorpos.ts';
+import { corposExtrasInteriorDin } from './moduloDinAcessorios.ts';
+import { MATERIAL_MODULO_DIN, type OpcoesModulosDin } from './moduloDinMateriais.ts';
+import { corposComunicacaoPlaca, corposInterruptorPlaca, corposTomadaPlaca } from './pecasEletricasModulosCorpos.ts';
 
 /*
  * Builders paramétricos realistas para quadros elétricos, tomadas, interruptores, placas e caixas (ficha F7).
@@ -270,12 +273,12 @@ export function corposQuadroRealista(profExpr = 'P', comInterior = false, opcoes
       tipo: 'extrusao',
       perfil: { tipo: 'retangulo', largura: 'max(40, L - 36)', altura: '35', raioCanto: '1.5' },
       comprimento: '7.5',
-    }, ['L / 2', y(yTrilho), z('A - 70')], CR, FACE)),
+    }, ['L / 2', y(yTrilho), z('A - 70')], MATERIAL_MODULO_DIN.trilho, FACE)),
     { ...mostrar(corpo('trilho2', 'Trilho DIN 2 (35 mm)', 'perfil', {
       tipo: 'extrusao',
       perfil: { tipo: 'retangulo', largura: 'max(40, L - 36)', altura: '35', raioCanto: '1.5' },
       comprimento: '7.5',
-    }, ['L / 2', y(yTrilho), z('A - 190')], CR, FACE)), quando: `${INTERIOR} && trilhos > 1` },
+    }, ['L / 2', y(yTrilho), z('A - 190')], MATERIAL_MODULO_DIN.trilho, FACE)), quando: `${INTERIOR} && trilhos > 1` },
     trilhoExtra(3),
     trilhoExtra(4),
     trilhoExtra(5),
@@ -283,12 +286,12 @@ export function corposQuadroRealista(profExpr = 'P', comInterior = false, opcoes
       tipo: 'extrusao',
       perfil: { tipo: 'retangulo', largura: 'barraLargura', altura: '10', raioCanto: '1.5' },
       comprimento: '8',
-    }, ['xBarraNeutro', y(yBarra), z('zBarramento')], CZ, FACE)),
+    }, ['xBarraNeutro', y(yBarra), z('zBarramento')], MATERIAL_MODULO_DIN.barraNeutro, FACE)),
     mostrar(corpo('barramentoTerra', 'Barramento de terra', 'perfil', {
       tipo: 'extrusao',
       perfil: { tipo: 'retangulo', largura: 'barraLargura', altura: '10', raioCanto: '1.5' },
       comprimento: '8',
-    }, ['xBarraTerra', y(yBarra), z('zBarramento')], CZ, FACE)),
+    }, ['xBarraTerra', y(yBarra), z('zBarramento')], MATERIAL_MODULO_DIN.barraTerra, FACE)),
     { ...mostrar(corpo('terminaisNeutro', 'Terminais do neutro', 'generico', {
       tipo: 'extrusao',
       perfil: { tipo: 'circulo', diametro: '6', segmentos: '8' },
@@ -302,138 +305,41 @@ export function corposQuadroRealista(profExpr = 'P', comInterior = false, opcoes
     espelhoRecortes,
     ...fios,
     ...corposDosKnockouts(profExpr, BR, y, z),
+    // Pente, fases (terminais) e demais acessórios do interior vêm de elet-modulos-visual (uma fonte por peça).
+    ...corposExtrasInteriorDin(profExpr, { y, z }),
     ...vao,
   ];
 }
 
-/** Arredonda para 0,01 mm e imprime sem sufixo; as fórmulas do corpo do módulo recebem literais já resolvidos. */
-const mmTexto = (v: number): string => String(Math.round(v * 100) / 100);
-/** Fator numérico positivo do formato de texto (para não perder precisão em arquivos). */
-const mmLitro = (v: number): string => String(Math.round(v * 1e6) / 1e6);
-
 /**
- * Um corpo por módulo DIN da instância (o motor expande e compartilha a malha pela resolução): perfil lateral extrudado
- * pela largura total (polos × 18 mm), com degrau da alavanca na frente e blocos dos bornes no topo e na base. Altura e
- * profundidade vêm da referência (83/90/100 × 70 mm). A porta aberta e o parâmetro `mostrarInterior` são do quadro.
+ * Geometria própria dos módulos DIN da instância (ficha elet-modulos-visual): disjuntores, DR, DPS, geral/seccionador,
+ * reserva e demais peças do catálogo, com alavanca, etiqueta, bornes, garra e cores do catálogo único. O corpo principal
+ * mantém `modulo_<id>` e a caixa envolvente de 18 mm por polo × altura × profundidade; as peças visuais usam `din_<id>_*`.
  */
-export function corposDosModulosDoQuadro(disposicao: readonly DisposicaoModuloQuadro[], deslocamento: { yMm?: number; zMm?: number } = {}): Corpo[] {
-  const yMm = deslocamento.yMm ?? 0;
-  const zMm = deslocamento.zMm ?? 0;
-  return disposicao.map((d) => {
-    const { larguraMm: W, alturaMm: H, profundidadeMm: D, moduloId } = d;
-    const t = 5;
-    const termF = 20;
-    const termB = 55;
-    const casaF = 8;
-    const alavanca0 = H * 0.58;
-    const alavanca1 = H * 0.72;
-    const ponto = (zRel: number, v: number): [string, string] => [mmTexto(-zRel), mmTexto(v)];
-    const pontos: [string, string][] = [
-      ponto(0, termF), ponto(0, termB), ponto(t, termB), ponto(t, D), ponto(H - t, D),
-      ponto(H - t, termB), ponto(H, termB), ponto(H, termF), ponto(H - t, termF), ponto(H - t, casaF),
-      ponto(alavanca1, casaF), ponto(alavanca1, 0), ponto(alavanca0, 0), ponto(alavanca0, casaF),
-      ponto(t, casaF), ponto(t, termF),
-    ];
-    return corpo(`modulo_${moduloId}`, `Módulo DIN ${moduloId} (${d.tipo})`, 'corpo', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'poligono', pontos },
-      comprimento: mmLitro(W),
-    }, [mmLitro(d.xInicioMm), mmLitro(d.yFrontalMm + yMm), mmLitro(d.zCentroMm - H / 2 + zMm)], EL, ['0', '90', '0']);
-  });
+export function corposDosModulosDoQuadro(disposicao: readonly DisposicaoModuloQuadro[], opcoes: OpcoesModulosDin = {}): Corpo[] {
+  return corposDosModulosDin(disposicao, opcoes);
 }
 
-/** Espelho chanfrado + caixa traseira embutida comuns a tomadas, interruptores e placas de pontos. */
-function espelhoBase(hBase: string): Corpo[] {
-  // O espelho fica 6 mm à frente da face da parede (y = −6..4): o dispositivo colocado no ponto elétrico (frente em y = 0)
-  // não pode ficar coplanar com o reboco, senão a placa some no z-fighting e só sobra o contorno da caixa.
-  return [
-    corpo('caixaFundo', 'Caixa traseira', 'corpo', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'retangulo', largura: 'max(24, L - 22)', altura: 'max(24, A - 22)', raioCanto: '4' },
-      comprimento: 'max(10, P - 4)',
-    }, ['L / 2', '4', `(${hBase}) + A / 2`], PR, FACE),
-    corpo('espelho', 'Espelho chanfrado', 'tampa', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'retangulo', largura: 'L', altura: 'A', raioCanto: '6' },
-      comprimento: '10',
-      arredondarArestas: '3',
-    }, ['L / 2', '-6', `(${hBase}) + A / 2`], EL, FACE),
-    corpo('mioloMoldura', 'Suporte central', 'tampa', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'retangulo', largura: 'L * 0.56', altura: 'A * 0.60', raioCanto: '3' },
-      comprimento: '4',
-    }, ['L / 2', '-8', `(${hBase}) + A / 2`], EL, FACE),
-  ];
+/*
+ * Espelho + caixa traseira comuns a tomadas, interruptores e placas de pontos: a geometria real (placa branca fosca com
+ * cantos arredondados e chanfro, módulos encaixados e caixa 4×2/4×4) vive em `pecasEletricasPlacas.ts`. As funções
+ * abaixo mantêm a assinatura usada pelas famílias e pelos exemplos; `moderno` liga a cor por tensão e o LED opcional.
+ */
+
+/** Tomada 2P+T (10 A) ou dupla 2×(2P+T) realista; `moderno` usa os parâmetros `tensao` e `led`. */
+export function corposTomadaRealista(dupla: boolean, moderno = false, corrente: 10 | 20 = 10): Corpo[] {
+  return corposTomadaPlaca({ dupla, corrente, moderno });
 }
 
-/** Módulo sextavado de tomada 2P+T com os 3 pinos/orifícios característicos. */
-function moduloTomada(idPrefix: string, x: string, yFace: string, z: string, diametro: string): Corpo[] {
-  return [
-    corpo(`${idPrefix}_poco`, 'Poço da tomada', 'tampa', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'circulo', diametro, segmentos: '8' },
-      comprimento: '5',
-    }, [x, yFace, z], EL, FACE),
-    corpo(`${idPrefix}_p1`, 'Polo esquerdo', 'generico', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'circulo', diametro: '5', segmentos: '8' },
-      comprimento: '3',
-    }, [`(${x}) - 9`, `(${yFace}) - 1`, z], PR, FACE),
-    corpo(`${idPrefix}_p2`, 'Polo direito', 'generico', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'circulo', diametro: '5', segmentos: '8' },
-      comprimento: '3',
-    }, [`(${x}) + 9`, `(${yFace}) - 1`, z], PR, FACE),
-    corpo(`${idPrefix}_t`, 'Pino terra', 'generico', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'circulo', diametro: '5', segmentos: '8' },
-      comprimento: '3',
-    }, [x, `(${yFace}) - 1`, `(${z}) - 7`], PR, FACE),
-  ];
+/** Interruptor realista com espelho branco fosco e teclas inclinadas com fenda; `moderno` usa `tensao` e `led`. */
+export function corposInterruptorRealista(moderno = false): Corpo[] {
+  return corposInterruptorPlaca(moderno);
 }
 
-/** Tomada simples (2P+T) ou dupla 2×(2P+T) realista. */
-export function corposTomadaRealista(dupla: boolean): Corpo[] {
-  const base = espelhoBase('hInst');
-  if (!dupla) return [...base, ...moduloTomada('t1', 'L / 2', '-10', 'hInst + A / 2', 'min(L, A) * 0.42')];
-  return [
-    ...base,
-    ...moduloTomada('t1', 'L * 0.32', '-10', 'hInst + A / 2', 'min(L * 0.35, A * 0.42)'),
-    ...moduloTomada('t2', 'L * 0.68', '-10', 'hInst + A / 2', 'min(L * 0.35, A * 0.42)'),
-  ];
-}
-
-/** Interruptor realista com espelho chanfrado e teclas largas salientes. */
-export function corposInterruptorRealista(): Corpo[] {
-  return [
-    ...espelhoBase('hInst'),
-    corpo('teclaMod', 'Tecla do interruptor', 'tampa', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'retangulo', largura: 'L * 0.42', altura: 'A * 0.48', raioCanto: '3' },
-      comprimento: '8',
-      arredondarArestas: '2',
-    }, ['L / 2', '-12', 'hInst + A / 2'], EL, FACE),
-  ];
-}
-
-/** Placas de comunicação / sensor de parede realistas. */
-export function corposPontoComunicacaoRealista(ehSensor = false): Corpo[] {
-  const base = espelhoBase('hInst');
-  if (ehSensor) {
-    base.push(corpo('lenteFresnel', 'Lente do sensor', 'visor', {
-      tipo: 'revolucao',
-      perfil: { tipo: 'poligono', pontos: [['0', '0'], ['L * 0.26', '0'], ['L * 0.22', '14'], ['0', '18']] },
-      angulo: '360',
-      segmentos: '16',
-    }, ['L / 2', '-8', 'hInst + A / 2'], EL, ['90', '0', '0']));
-  } else {
-    base.push(corpo('conectorModulo', 'Módulo RJ/Coaxial', 'generico', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'retangulo', largura: '18', altura: '18', raioCanto: '2' },
-      comprimento: '6',
-    }, ['L / 2', '-10', 'hInst + A / 2'], PR, FACE));
-  }
-  return base;
+/** Placas de comunicação / sensor de parede realistas (TV, dados, telefone ou sensor). */
+export function corposPontoComunicacaoRealista(ehSensor: boolean | 'tv' | 'dados' | 'telefone' | 'sensor' = false, moderno = false): Corpo[] {
+  const tipo = typeof ehSensor === 'boolean' ? (ehSensor ? 'sensor' : 'tv') : ehSensor;
+  return corposComunicacaoPlaca(tipo, moderno);
 }
 
 /** Complementos realistas para caixas elétricas 4×2 / 4×4 (orelhas de fixação + nocautes), mantendo `parede` exato. */

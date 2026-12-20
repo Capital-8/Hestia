@@ -4,6 +4,7 @@ import type { Simbolo2D } from '../tiposRepresentacao.ts';
 import { deEletrico, dimensao, familiaEletrica, ligacaoEletrica, parametroDnEletrico, parametroPotencia, parametroTensao, tiposDn } from './eletricaApoio.ts';
 import { diametroEntradaEletroduto, entradasDeEletroduto } from './eletricaEntradas.ts';
 import { corposInterruptorRealista, corposTomadaRealista } from './mepCorposEletrica.ts';
+import { parametroLed } from './pecasEletricasPlacas.ts';
 import { simboloInterruptorEsquematico, simboloTomadaEsquematico } from './mepSimbolosEletrica.ts';
 import { comprimento } from './novosApoio.ts';
 
@@ -35,13 +36,13 @@ export const FAMILIA_TOMADA_2P_T: Familia = familiaEletrica({
   id: 'fam_tomada_2p_t',
   nome: 'Tomada 2P+T',
   categoria: 'dispositivo_eletrico',
-  descricao: 'Tomada de parede 2P+T: bloco na face da parede a partir da altura de instalação hInst (0,30 m padrão). Símbolo de planta com os dois polos e o terra. Ponto de força e eletroduto saem do fundo. Potência e tensão vão às propriedades do ponto. CONFERIR dimensões e potência.',
+  descricao: 'Tomada de parede 2P+T 10 A em placa 4×2 branca fosca (80 × 125 mm típicos, conferir), com módulo de 25 mm, furos redondos dos dois polos e do terra e caixa traseira embutida 4×2. A altura de instalação vai em hInst (0,30 m padrão). Símbolo de planta com os dois polos e o terra. Ponto de força e eletroduto saem do fundo. Potência e tensão vão às propriedades do ponto; o módulo fica vermelho em 220 V e aceita LED laranja opcional. CONFERIR dimensões e potência.',
   hospedagem: 'parede',
-  parametros: [parametroDnEletrico([20, 25], 20), deEletrico(), dimensao('L', 'Largura', 80), dimensao('A', 'Altura', 80), dimensao('P', 'Profundidade', 50), HINST_TOMADA, parametroPotencia(1000), parametroTensao()],
-  corpos: corposTomadaRealista(false),
+  parametros: [parametroDnEletrico([20, 25], 20), deEletrico(), dimensao('L', 'Largura', 80), dimensao('A', 'Altura', 125), dimensao('P', 'Profundidade', 50), HINST_TOMADA, parametroPotencia(1000), parametroTensao(), parametroLed()],
+  corpos: corposTomadaRealista(false, true),
   ligacoes: ligacoesDispositivo(),
   ifc: { classe: 'IFCOUTLET' },
-  tipos: tiposDn([20, 25], () => ({ L: 80, A: 80, P: 50, hInst: 300 })),
+  tipos: tiposDn([20, 25], () => ({ L: 80, A: 125, P: 50, hInst: 300 })),
   tipoPadrao: 'dn20',
   simbolos: [SIMBOLO_TOMADA],
 });
@@ -56,10 +57,10 @@ export const FAMILIA_INTERRUPTOR_SIMPLES: Familia = familiaEletrica({
   id: 'fam_interruptor_simples',
   nome: 'Interruptor simples',
   categoria: 'dispositivo_eletrico',
-  descricao: 'Interruptor de parede (1, 2 ou 3 teclas nos tipos simples, duplo e triplo) em bloco na face da parede, com a altura de instalação hInst (1,30 m padrão). Símbolo de planta com S. Ponto de força e eletroduto saem do fundo. CONFERIR dimensões e potência.',
+  descricao: 'Interruptor de parede (1, 2 ou 3 teclas nos tipos simples, duplo e triplo) em placa branca fosca com cantos arredondados e chanfro, teclas separadas por fenda e levemente inclinadas, caixa traseira embutida e altura de instalação hInst (1,30 m padrão). Símbolo de planta com S. Ponto de força e eletroduto saem do fundo. O módulo fica vermelho em 220 V e aceita LED laranja opcional. CONFERIR dimensões e potência.',
   hospedagem: 'parede',
-  parametros: [parametroDnEletrico([20, 25], 20), deEletrico(), dimensao('L', 'Largura', 80), dimensao('A', 'Altura', 80), dimensao('P', 'Profundidade', 50), HINST_INTERRUPTOR, parametroPotencia(0), parametroTensao()],
-  corpos: corposInterruptorRealista(),
+  parametros: [parametroDnEletrico([20, 25], 20), deEletrico(), dimensao('L', 'Largura', 80), dimensao('A', 'Altura', 80), dimensao('P', 'Profundidade', 50), HINST_INTERRUPTOR, parametroPotencia(0), parametroTensao(), parametroLed()],
+  corpos: corposInterruptorRealista(true),
   ligacoes: ligacoesDispositivo(),
   ifc: { classe: 'IFCSWITCHINGDEVICE' },
   tipos: TIPOS_INTERRUPTOR,

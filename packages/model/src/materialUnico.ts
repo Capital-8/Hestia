@@ -340,6 +340,8 @@ export function deMaterialDoProjeto(m: Material): MaterialUnico {
 /** Adaptador (3): material da biblioteca de componentes (`MATERIAIS_DE_COMPONENTE`), mesma leitura de um `Material`. */
 export function deMaterialDeComponente(m: Material): MaterialUnico {
   const t = texturaDoMaterial(m);
+  const em = m.aparencia?.emissivo;
+  const emissivo = em && HEX.test(em.cor) && finito(em.forca) && em.forca >= 0 ? { cor: em.cor, forca: Math.min(1000, em.forca) } : undefined;
   return {
     nome: m.name,
     cor: m.color,
@@ -347,6 +349,7 @@ export function deMaterialDeComponente(m: Material): MaterialUnico {
     ...(finito(m.aparencia?.rugosidade) ? { rugosidade: m.aparencia!.rugosidade! } : {}),
     metal: metalDoMaterial(m),
     opacidade: m.opacity,
+    ...(emissivo ? { emissivo } : {}),
     duplaFace: m.aparencia?.duplaFace === true,
     normalEscala: 1,
     ...pbrEstendido(m, m.color, m.aparencia),

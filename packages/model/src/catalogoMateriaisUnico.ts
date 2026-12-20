@@ -2,6 +2,7 @@ import type { Lang } from './i18n.ts';
 import type { MaterialAparencia, MaterialTipoRender } from './materialBlocks.ts';
 import type { HatchKind, Material } from './types.ts';
 import { CORES_PLACA } from './familia/biblioteca/placaFaceCores.ts';
+import { MATERIAIS_LAMPADA } from './familia/biblioteca/lampadasMateriais.ts';
 
 /**
  * Catálogo ÚNICO de materiais de peça (0.2.9, regra do dono de 13/12): o mesmo registro serve o gerenciador de
@@ -31,6 +32,10 @@ export interface NomesMaterialUnico {
   pt: string;
   en: string;
   es: string;
+  de?: string;
+  fr?: string;
+  it?: string;
+  pl?: string;
   classePt?: string;
   classeEn?: string;
   classeEs?: string;
@@ -62,7 +67,7 @@ export interface DefinicaoMaterialUnico {
   /** 0.2.9: folha fina desenhada dos dois lados (voil, blackout). */
   duplaFace?: boolean;
   tipo?: MaterialTipoRender;
-  /** Brilho próprio (emissivo): cor `#rrggbb` + força 0..1000 (difusor aceso). */
+  /** Brilho próprio (emissivo): cor `#rrggbb` + força 0..1000 (difusor ou lâmpada acesa). */
   emissivo?: { cor: string; forca: number };
   /** Receita/imagem da textura de cor: id `comp_*` (gerador procedural do 3D) ou `basica:*`. */
   texturaId?: string;
@@ -74,6 +79,68 @@ export interface DefinicaoMaterialUnico {
   /** Id com que o material aparece no catálogo do projeto (`DEFAULT_MATERIALS`). */
   idCatalogoProjeto?: string;
 }
+
+/** Material de instalação do catálogo único com nome nos sete idiomas (usado nos módulos DIN e seus acessórios). */
+function materialDin(
+  id: string,
+  nomes: readonly [string, string, string, string, string, string, string],
+  cor: string,
+  gloss: number,
+  rugosidade: number,
+  extra: { grupo?: GrupoInstalacao; categoria?: string; metal?: number; tipo?: MaterialTipoRender; hachura?: HatchKind } = {},
+): DefinicaoMaterialUnico {
+  return {
+    id,
+    apelidos: [],
+    nomes: { pt: nomes[0], en: nomes[1], es: nomes[2], de: nomes[3], fr: nomes[4], it: nomes[5], pl: nomes[6] },
+    fonte: 'instalacao',
+    grupoInstalacao: extra.grupo ?? 'plastico',
+    hachura: extra.hachura ?? 'solid',
+    categoria: extra.categoria ?? 'plastic',
+    cor,
+    gloss,
+    opacidade: 1,
+    rugosidade,
+    ...(extra.metal !== undefined ? { metal: extra.metal } : {}),
+    ...(extra.tipo !== undefined ? { tipo: extra.tipo } : {}),
+  };
+}
+
+const MATERIAIS_MODULO_DIN: readonly DefinicaoMaterialUnico[] = [
+  materialDin('comp_disjuntor_branco_acizentado', ['Corpo de disjuntor branco acinzentado', 'Grayish-white breaker body', 'Cuerpo de disyuntor blanco grisáceo', 'Grauweißes Schutzschaltergehäuse', 'Corps de disjoncteur blanc grisâtre', 'Corpo interruttore bianco grigiastro', 'Korpus wyłącznika biało-szary'], '#d9dcd7', 0.32, 0.72),
+  materialDin('comp_dr_cinza_claro', ['Corpo de DR cinza claro', 'Light gray RCD body', 'Cuerpo de diferencial gris claro', 'Hellgraues FI-Gehäuse', 'Corps de différentiel gris clair', 'Corpo differenziale grigio chiaro', 'Korpus wyłącznika różnicowego jasnoszary'], '#c7cccb', 0.34, 0.7),
+  materialDin('comp_dps_cinza_claro', ['Corpo de DPS cinza claro', 'Light gray SPD body', 'Cuerpo de protector gris claro', 'Hellgraues Überspannungsschutzgehäuse', 'Corps de parafoudre gris clair', 'Corpo scaricatore grigio chiaro', 'Korpus ochronnika jasnoszary'], '#ced2cf', 0.36, 0.68),
+  materialDin('comp_tampa_cega_cinza_claro', ['Tampa cega cinza claro', 'Light gray blank cover', 'Tapa ciega gris claro', 'Hellgraue Blindabdeckung', 'Cache aveugle gris clair', 'Tappo cieco grigio chiaro', 'Zaślepka jasnoszara'], '#d2d5d2', 0.34, 0.7),
+  materialDin('comp_geral_grafite_fosco', ['Caixa moldada grafite fosca', 'Matte graphite molded case', 'Caja moldeada grafito mate', 'Mattes Graphitgehäuse', 'Boîtier moulé graphite mat', 'Cassa stampata grafite opaca', 'Matowa obudowa grafitowa'], '#33363a', 0.22, 0.82),
+  materialDin('comp_alavanca_vermelha', ['Alavanca vermelha', 'Red lever', 'Palanca roja', 'Roter Hebel', 'Levier rouge', 'Leva rossa', 'Czerwona dźwignia'], '#cf231d', 0.48, 0.46),
+  materialDin('comp_alavanca_vermelho_escuro', ['Alavanca vermelho-escura', 'Dark red lever', 'Palanca rojo oscuro', 'Dunkelroter Hebel', 'Levier rouge foncé', 'Leva rosso scuro', 'Ciemnoczerwona dźwignia'], '#8f2024', 0.45, 0.5),
+  materialDin('comp_alavanca_preta', ['Alavanca preta', 'Black lever', 'Palanca negra', 'Schwarzer Hebel', 'Levier noir', 'Leva nera', 'Czarna dźwignia'], '#24272b', 0.32, 0.66),
+  materialDin('comp_alavanca_cinza', ['Alavanca cinza', 'Gray lever', 'Palanca gris', 'Grauer Hebel', 'Levier gris', 'Leva grigia', 'Szara dźwignia'], '#9aa0a5', 0.36, 0.62),
+  materialDin('comp_botao_teste_vermelho', ['Botão de teste vermelho', 'Red test button', 'Botón de prueba rojo', 'Roter Prüfknopf', 'Bouton de test rouge', 'Pulsante di test rosso', 'Czerwony przycisk testu'], '#c7211c', 0.52, 0.42),
+  materialDin('comp_etiqueta_modulo_branca', ['Etiqueta branca de módulo', 'White module label', 'Etiqueta blanca de módulo', 'Weißes Moduletikett', 'Étiquette blanche de module', 'Etichetta bianca del modulo', 'Biała etykieta modułu'], '#f7f7f2', 0.35, 0.68),
+  materialDin('comp_janela_borne_escura', ['Janela escura de borne', 'Dark terminal window', 'Ventana oscura de borne', 'Dunkles Klemmenfenster', 'Fenêtre sombre de borne', 'Finestra scura del morsetto', 'Ciemne okno zacisku'], '#3b3f42', 0.2, 0.8),
+  materialDin('comp_fenda_borne_escura', ['Fenda escura de parafuso', 'Dark screw slot', 'Ranura oscura de tornillo', 'Dunkler Schraubenschlitz', 'Fente sombre de vis', 'Fessura scura della vite', 'Ciemny nacięcie śruby'], '#191b1d', 0.2, 0.7),
+  materialDin('comp_garra_trilho_acizentada', ['Garra cinza de fixação', 'Gray mounting clip', 'Garra gris de fijación', 'Graue Befestigungsklemme', 'Griffe grise de fixation', 'Aggancio grigio di fissaggio', 'Szary zatrzask montażowy'], '#8f9598', 0.4, 0.55, { grupo: 'metal', categoria: 'metal', metal: 0.25 }),
+  materialDin('comp_indicador_dps_ok_verde', ['Indicador verde de operação', 'Green operation indicator', 'Indicador verde de operación', 'Grüne Betriebsanzeige', 'Indicateur vert de fonctionnement', 'Indicatore verde di funzionamento', 'Zielony wskaźnik pracy'], '#2e9b4e', 0.55, 0.34),
+  materialDin('comp_indicador_dps_falha_vermelho', ['Indicador vermelho de falha', 'Red failure indicator', 'Indicador rojo de falla', 'Rote Störungsanzeige', 'Indicateur rouge de défaut', 'Indicatore rosso di guasto', 'Czerwony wskaźnik awarii'], '#c62a24', 0.55, 0.34),
+  materialDin('comp_impressao_tecnica_escura', ['Impressão técnica escura', 'Dark technical print', 'Impresión técnica oscura', 'Dunkler technischer Aufdruck', 'Impression technique sombre', 'Stampa tecnica scura', 'Ciemny nadruk techniczny'], '#4a4e51', 0.25, 0.75),
+  materialDin('comp_aco_zincado_trilho', ['Aço zincado do trilho', 'Zinc-plated rail steel', 'Acero zincado del riel', 'Verzinkter Schienenstahl', 'Acier zingué du rail', 'Acciaio zincato della guida', 'Stal ocynkowana szyny'], '#aab0b4', 0.72, 0.34, { grupo: 'metal', categoria: 'metal', metal: 0.75, tipo: 'metal' }),
+  materialDin('comp_rasgo_trilho_escuro', ['Rasgo escuro do trilho', 'Dark rail slot', 'Ranura oscura del riel', 'Dunkler Schienenschlitz', 'Fente sombre du rail', 'Fessura scura della guida', 'Ciemny otwór szyny'], '#4e5357', 0.25, 0.7),
+  materialDin('comp_cobre_barramento_pente', ['Cobre do barramento pente', 'Copper comb busbar', 'Cobre de la barra peinada', 'Kupfer der Kamm-Schiene', 'Cuivre du peigne de raccordement', 'Rame della barra a pettine', 'Miedź szyny grzebieniowej'], '#c87a3a', 0.72, 0.32, { grupo: 'metal', categoria: 'metal', metal: 0.7, tipo: 'metal' }),
+  materialDin('comp_barramento_neutro_azul_claro', ['Barramento de neutro azul-claro', 'Light blue neutral bar', 'Barra de neutro azul claro', 'Hellblaue Neutralleiterschiene', 'Barre de neutre bleu clair', 'Barra neutro azzurra', 'Jasnoniebieska szyna neutralna'], '#7fb6d9', 0.6, 0.4, { grupo: 'metal', categoria: 'metal', metal: 0.3 }),
+  materialDin('comp_barramento_terra_verde', ['Barramento de terra verde', 'Green earth bar', 'Barra de tierra verde', 'Grüne Erdungsschiene', 'Barre de terre verte', 'Barra terra verde', 'Zielona szyna uziemienia'], '#3f9a54', 0.55, 0.45, { grupo: 'metal', categoria: 'metal', metal: 0.3 }),
+  materialDin('comp_barramento_terra_faixa_amarela', ['Faixa amarela do barramento de terra', 'Yellow earth bar stripe', 'Franja amarilla de barra de tierra', 'Gelber Streifen der Erdungsschiene', 'Bande jaune de barre de terre', 'Fascia gialla della barra terra', 'Żółty pas szyny uziemienia'], '#e0c62e', 0.55, 0.45, { grupo: 'metal', categoria: 'metal', metal: 0.3 }),
+  materialDin('comp_terminal_fase_vermelho', ['Terminal de fase vermelho', 'Red phase terminal', 'Borne de fase rojo', 'Rote Phasenklemme', 'Borne de phase rouge', 'Morsetto di fase rosso', 'Czerwony zacisk fazy'], '#c8312b', 0.55, 0.42),
+  materialDin('comp_terminal_fase_branco', ['Terminal de fase branco', 'White phase terminal', 'Borne de fase blanco', 'Weiße Phasenklemme', 'Borne de phase blanc', 'Morsetto di fase bianco', 'Biały zacisk fazy'], '#f1f1ec', 0.45, 0.58),
+  materialDin('comp_terminal_fase_preto', ['Terminal de fase preto', 'Black phase terminal', 'Borne de fase negro', 'Schwarze Phasenklemme', 'Borne de phase noir', 'Morsetto di fase nero', 'Czarny zacisk fazy'], '#232629', 0.32, 0.66),
+  materialDin('comp_terminal_fase_marrom', ['Terminal de fase marrom', 'Brown phase terminal', 'Borne de fase marrón', 'Braune Phasenklemme', 'Borne de phase marron', 'Morsetto di fase marrone', 'Brązowy zacisk fazy'], '#7b4a2c', 0.42, 0.54),
+  materialDin('comp_terminal_fase_azul', ['Terminal de fase azul', 'Blue phase terminal', 'Borne de fase azul', 'Blaue Phasenklemme', 'Borne de phase bleu', 'Morsetto di fase blu', 'Niebieski zacisk fazy'], '#2b5fa8', 0.45, 0.52),
+  materialDin('comp_contator_corpo_cinza', ['Corpo de contator cinza', 'Gray contactor body', 'Cuerpo de contactor gris', 'Graues Schützgehäuse', 'Corps de contacteur gris', 'Corpo contattore grigio', 'Szary korpus stycznika'], '#c7cbc9', 0.34, 0.7),
+  materialDin('comp_bobina_preta', ['Bobina preta', 'Black coil', 'Bobina negra', 'Schwarze Spule', 'Bobine noire', 'Bobina nera', 'Czarna cewka'], '#23262a', 0.3, 0.68),
+  materialDin('comp_botao_azul', ['Botão azul', 'Blue button', 'Botón azul', 'Blauer Knopf', 'Bouton bleu', 'Pulsante blu', 'Niebieski przycisk'], '#2563b8', 0.48, 0.46),
+  materialDin('comp_tomada_din_corpo_branco', ['Corpo de tomada para trilho branco', 'White rail outlet body', 'Cuerpo de tomacorriente de riel blanco', 'Weißes Steckdosengehäuse für Schiene', 'Corps de prise sur rail blanc', 'Corpo presa su guida bianco', 'Biały korpus gniazda szynowego'], '#eef0ec', 0.42, 0.6),
+  materialDin('comp_tomada_din_contato_escuro', ['Contato escuro de tomada', 'Dark outlet contact', 'Contacto oscuro de tomacorriente', 'Dunkler Steckdosenkontakt', 'Contact sombre de prise', 'Contatto scuro della presa', 'Ciemny styk gniazda'], '#303336', 0.3, 0.7),
+];
 
 const COMP: readonly DefinicaoMaterialUnico[] = [
   // Marcenaria / pedra / vidro / metal (mesmos valores do catálogo de acabamentos e do gerador procedural do 3D).
@@ -122,6 +189,7 @@ const COMP: readonly DefinicaoMaterialUnico[] = [
   { id: 'comp_pvc_marrom', apelidos: ['mat_pvc_marrom'], nomes: { pt: 'PVC marrom (água fria soldável)', en: 'Brown PVC (cold water)', es: 'PVC marrón (agua fría)' }, fonte: 'instalacao', grupoInstalacao: 'plastico', hachura: 'solid', categoria: 'plastic', cor: '#a8592e', gloss: 0.4, opacidade: 1, rugosidade: 0.44, texturaId: 'comp_pvc_marrom', escalaMetros: ESCALA_MATERIAL_PROCEDURAL_M },
   { id: 'comp_pvc_azul', apelidos: ['mat_pvc_azul'], nomes: { pt: 'PVC azul (água fria)', en: 'Blue PVC (cold water)', es: 'PVC azul (agua fría)' }, fonte: 'instalacao', grupoInstalacao: 'plastico', hachura: 'solid', categoria: 'plastic', cor: '#2f6db0', gloss: 0.4, opacidade: 1, rugosidade: 0.42, texturaId: 'comp_pvc_azul', escalaMetros: ESCALA_MATERIAL_PROCEDURAL_M },
   { id: 'comp_pvc_cinza', apelidos: ['mat_pvc_cinza'], nomes: { pt: 'PVC cinza (eletroduto, ventilação)', en: 'Gray PVC (conduit)', es: 'PVC gris (conducto)' }, fonte: 'instalacao', grupoInstalacao: 'plastico', hachura: 'solid', categoria: 'plastic', cor: '#8d9399', gloss: 0.35, opacidade: 1, rugosidade: 0.46, texturaId: 'comp_pvc_cinza', escalaMetros: ESCALA_MATERIAL_PROCEDURAL_M },
+  { id: 'comp_pvc_preto', apelidos: ['mat_pvc_preto'], nomes: { pt: 'PVC preto (eletroduto)', en: 'Black PVC (conduit)', es: 'PVC negro (conducto)' }, fonte: 'instalacao', grupoInstalacao: 'plastico', hachura: 'solid', categoria: 'plastic', cor: '#24272b', gloss: 0.36, opacidade: 1, rugosidade: 0.45, texturaId: 'comp_pvc_preto', escalaMetros: ESCALA_MATERIAL_PROCEDURAL_M },
   { id: 'comp_pvc_amarelo', apelidos: ['mat_pvc_amarelo'], nomes: { pt: 'PVC amarelo (eletroduto corrugado, CONFERIR)', en: 'Yellow PVC (corrugated conduit, CHECK)', es: 'PVC amarillo (conducto corrugado, CONFERIR)' }, fonte: 'instalacao', grupoInstalacao: 'plastico', hachura: 'solid', categoria: 'plastic', cor: '#e8c21c', gloss: 0.38, opacidade: 1, rugosidade: 0.44, texturaId: 'comp_pvc_amarelo', escalaMetros: ESCALA_MATERIAL_PROCEDURAL_M },
   { id: 'comp_pvc_laranja', apelidos: ['mat_pvc_laranja'], nomes: { pt: 'PVC laranja (eletroduto corrugado reforçado, CONFERIR)', en: 'Orange PVC (reinforced conduit, CHECK)', es: 'PVC naranja (conducto reforzado, CONFERIR)' }, fonte: 'instalacao', grupoInstalacao: 'plastico', hachura: 'solid', categoria: 'plastic', cor: '#e07a1f', gloss: 0.38, opacidade: 1, rugosidade: 0.44, texturaId: 'comp_pvc_laranja', escalaMetros: ESCALA_MATERIAL_PROCEDURAL_M },
   // 0.3.1 (elet-luz-visual): acabamentos opacos das caixas e luminárias, na biblioteca única (sem cor solta).
@@ -136,10 +204,22 @@ const COMP: readonly DefinicaoMaterialUnico[] = [
   { id: 'comp_cromado', apelidos: ['mat_cromado'], nomes: { pt: 'Metal cromado', en: 'Chrome', es: 'Metal cromado' }, fonte: 'instalacao', grupoInstalacao: 'metal', hachura: 'diagonal', categoria: 'metal', cor: '#d2d6dc', gloss: 0.9, opacidade: 1, rugosidade: 0.33, metal: 0.95, tipo: 'metal' },
   { id: 'comp_latao', apelidos: ['mat_latao'], nomes: { pt: 'Latão', en: 'Brass', es: 'Latón' }, fonte: 'instalacao', grupoInstalacao: 'metal', hachura: 'diagonal', categoria: 'metal', cor: '#c8a24b', gloss: 0.78, opacidade: 1, rugosidade: 0.42, metal: 0.85, tipo: 'metal' },
   { id: 'comp_vermelho_incendio', apelidos: ['mat_vermelho_incendio'], nomes: { pt: 'Esmalte vermelho (incêndio)', en: 'Red enamel (fire)', es: 'Esmalte rojo (incendio)' }, fonte: 'instalacao', grupoInstalacao: 'metal', hachura: 'solid', categoria: 'paint', cor: '#c4221d', gloss: 0.55, opacidade: 1, rugosidade: 0.59 },
+  { id: 'comp_vidro_ampola_vermelho', apelidos: ['mat_vidro_ampola_vermelho'], nomes: { pt: 'Vidro vermelho (ampola)', en: 'Red glass (bulb)', es: 'Vidrio rojo (ampolla)' }, fonte: 'instalacao', grupoInstalacao: 'plastico', hachura: 'solid', categoria: 'glass', cor: '#d32f2f', gloss: 0.85, opacidade: 0.8, rugosidade: 0.08, tipo: 'vidro' },
   { id: 'comp_preto_fosco', apelidos: ['mat_preto'], nomes: { pt: 'Polímero preto fosco', en: 'Matte black polymer', es: 'Polímero negro mate' }, fonte: 'instalacao', grupoInstalacao: 'plastico', hachura: 'solid', categoria: 'plastic', cor: '#2b2e33', gloss: 0.25, opacidade: 1, rugosidade: 0.81 },
   { id: 'comp_branco_eletrico', apelidos: ['mat_eletro'], nomes: { pt: 'Termoplástico branco', en: 'White thermoplastic', es: 'Termoplástico blanco' }, fonte: 'instalacao', grupoInstalacao: 'plastico', hachura: 'solid', categoria: 'plastic', cor: '#f3f2ed', gloss: 0.45, opacidade: 1, rugosidade: 0.66 },
+  { id: 'comp_placa_branca_fosca', apelidos: ['mat_placa_branca_fosca'], nomes: { pt: 'Placa branca fosca', en: 'Matte white plate', es: 'Placa blanca mate' }, fonte: 'instalacao', grupoInstalacao: 'plastico', hachura: 'solid', categoria: 'plastic', cor: '#f2f0ea', gloss: 0.3, opacidade: 1, rugosidade: 0.78 },
+  { id: 'comp_modulo_vermelho', apelidos: ['mat_modulo_vermelho'], nomes: { pt: 'Módulo vermelho', en: 'Red module', es: 'Módulo rojo' }, fonte: 'instalacao', grupoInstalacao: 'plastico', hachura: 'solid', categoria: 'plastic', cor: '#b32a22', gloss: 0.36, opacidade: 1, rugosidade: 0.7 },
+  { id: 'comp_led_laranja', apelidos: ['mat_led_laranja'], nomes: { pt: 'Luz de sinalização laranja', en: 'Orange indicator light', es: 'Luz de señalización naranja' }, fonte: 'instalacao', grupoInstalacao: 'plastico', hachura: 'solid', categoria: 'plastic', cor: '#ff8a00', gloss: 0.65, opacidade: 1, rugosidade: 0.3 },
   { id: 'comp_cinza_quadro', apelidos: ['mat_cinza_quadro'], nomes: { pt: 'Chapa pintada cinza', en: 'Painted gray sheet', es: 'Chapa pintada gris' }, fonte: 'instalacao', grupoInstalacao: 'metal', hachura: 'solid', categoria: 'metal', cor: '#c6cbd0', gloss: 0.45, opacidade: 1, rugosidade: 0.66, metal: 0.4, tipo: 'metal' },
+  { id: 'comp_cinza_medidor', apelidos: ['mat_cinza_medidor'], nomes: { pt: 'Termoplástico cinza claro (medidor)', en: 'Light gray thermoplastic (meter)', es: 'Termoplástico gris claro (medidor)' }, fonte: 'instalacao', grupoInstalacao: 'plastico', hachura: 'solid', categoria: 'plastic', cor: '#c9cdd0', gloss: 0.42, opacidade: 1, rugosidade: 0.48 },
+  { id: 'comp_lcd', apelidos: ['mat_lcd'], nomes: { pt: 'Visor LCD (opaco)', en: 'LCD display (opaque)', es: 'Visor LCD (opaco)' }, fonte: 'instalacao', grupoInstalacao: 'plastico', hachura: 'solid', categoria: 'plastic', cor: '#3f4a45', gloss: 0.62, opacidade: 1, rugosidade: 0.22 },
   { id: 'comp_cinza_neutro', apelidos: [], nomes: { pt: 'Neutro (sem material)', en: 'Neutral (no material)', es: 'Neutro (sin material)' }, fonte: 'instalacao', grupoInstalacao: 'neutro', hachura: 'solid', categoria: 'other', cor: '#a9adb2', gloss: 0.3, opacidade: 1, rugosidade: 0.78 },
+  ...MATERIAIS_MODULO_DIN,
+
+  // Lâmpadas: vidros e materiais emissivos por temperatura de cor (na biblioteca única, sem cor solta).
+  ...MATERIAIS_LAMPADA,
+  { id: 'comp_difusor_branco_aceso', apelidos: ['mat_difusor_branco_aceso'], nomes: { pt: 'Difusor branco aceso', en: 'Lit white diffuser', es: 'Difusor blanco encendido', de: 'Weißer beleuchteter Diffusor', fr: 'Diffuseur blanc allumé', it: 'Diffusore bianco acceso', pl: 'Biały podświetlany dyfuzor' }, fonte: 'instalacao', grupoInstalacao: 'plastico', hachura: 'solid', categoria: 'plastic', cor: '#f7f5ef', gloss: 0.35, opacidade: 1, rugosidade: 0.55 },
+  { id: 'comp_difusor_prismatico', apelidos: ['mat_difusor_prismatico'], nomes: { pt: 'Difusor prismático branco', en: 'White prismatic diffuser', es: 'Difusor prismático blanco', de: 'Weißer Prismendiffusor', fr: 'Diffuseur prismatique blanc', it: 'Diffusore prismatico bianco', pl: 'Biały dyfuzor pryzmatyczny' }, fonte: 'instalacao', grupoInstalacao: 'plastico', hachura: 'solid', categoria: 'plastic', cor: '#f4f6f5', gloss: 0.4, opacidade: 1, rugosidade: 0.48 },
 
   // Faces das placas de sinalização: as cores são as constantes únicas da face (verde, vermelho, branco, amarelo,
   // preto e os dois claros). Fonte própria `placa`: não entra na lista de instalações nem no mapa de componentes.
@@ -179,11 +259,14 @@ export const MAPA_MATERIAL_PECA: Readonly<Record<string, string>> = Object.freez
   Object.fromEntries(COMP.flatMap((d) => d.apelidos.map((a) => [a, d.id] as const))),
 );
 
-/** Nome do material no idioma pedido (PT/EN/ES; demais idiomas caem no EN, como o resto do catálogo). */
+/** Nome do material no idioma pedido (PT/EN/ES e os nomes próprios DE/FR/IT/PL quando existirem; senão EN). */
 export function nomeDoMaterialUnico(id: string, lang: Lang = 'pt'): string | undefined {
   const d = definicaoMaterialUnico(id);
   if (!d) return undefined;
-  return lang === 'pt' ? d.nomes.pt : lang === 'es' ? d.nomes.es : d.nomes.en;
+  if (lang === 'pt') return d.nomes.pt;
+  if (lang === 'es') return d.nomes.es;
+  if (lang === 'en') return d.nomes.en;
+  return d.nomes[lang] ?? d.nomes.en;
 }
 
 function classeDoMaterial(d: DefinicaoMaterialUnico, lang: Lang): string | undefined {
@@ -198,6 +281,7 @@ export function aparenciaDoCatalogoUnico(id: string): MaterialAparencia | undefi
   if (!d) return undefined;
   const ap: MaterialAparencia = {};
   if (d.tipo !== undefined) ap.tipo = d.tipo;
+  if (d.emissivo !== undefined) ap.emissivo = { ...d.emissivo };
   if (d.rugosidade !== undefined) ap.rugosidade = d.rugosidade;
   if (d.metal !== undefined) ap.metal = d.metal;
   if (d.opacidade !== 1) ap.opacidade = d.opacidade;

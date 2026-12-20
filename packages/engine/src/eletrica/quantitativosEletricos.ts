@@ -1,10 +1,12 @@
 import {
   isComponent,
+  materiaisDosQuadrosDoProjeto,
   listarQuadros,
   posicoesDoQuadro,
   ROTULO_TIPO_CIRCUITO,
   totalDoCircuito,
   type CircuitoEletrico,
+  type MateriaisQuadroProjeto,
   type Component,
   type Id,
   type Project,
@@ -136,6 +138,8 @@ export interface QuantitativosEletricos {
   /** Peças sem família reconhecida. */
   outros: LinhaTipo[];
   circuitos: QuantitativosCircuito[];
+  /** Lista de materiais dos quadros (módulos por tipo/corrente), presente quando há quadros montados. */
+  materiaisQuadros?: MateriaisQuadroProjeto[];
 }
 
 const VAZIO_PONTOS = (): ContagemPontos => ({ tomadas: 0, interruptores: 0, luminarias: 0, outros: 0 });
@@ -278,7 +282,9 @@ export function quantitativosEletricosDoProjeto(p: Project): QuantitativosEletri
     .sort((x, y) => x.nome.localeCompare(y.nome) || (x.id < y.id ? -1 : 1))
     .map((c) => quantitativosDoCircuito(p, c, quadros));
 
+  const materiaisQuadros = materiaisDosQuadrosDoProjeto(p);
   return {
+    ...(materiaisQuadros.length > 0 ? { materiaisQuadros } : {}),
     eletrodutos: listaEletrodutos(geral.eletrodutos),
     ...(geral.corrugados.size > 0 ? { corrugados: listaCorrugados(geral.corrugados) } : {}),
     ...(geral.cortes.size > 0 ? barrasSeHouver(p, geral.cortes) : {}),

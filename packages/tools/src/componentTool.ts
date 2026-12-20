@@ -4,6 +4,7 @@ import { KITS, inclinacaoNoTeto, levelElevation, newId, poseDaPecaHospedada, zIn
 import { ToolBase } from './base.ts';
 import { pegadaPreviewItems } from './componentGhost.ts';
 import { hospedeiroDaPecaNoPonto } from './hospedagemInsercao.ts';
+import { ajustarLampadaAoSoquete } from './encaixeSoquete.ts';
 import { ServicoSnap3D, type ResultadoSnap3D } from './servicoSnap3d.ts';
 import { pontoDaVista } from './planoVista.ts';
 import { quadroAtivo } from './tuboCorteHelper.ts';
@@ -139,9 +140,14 @@ export class ComponentTool extends ToolBase {
       mark: '',
       order: 0,
     };
-    if (zRelOverride !== undefined) return this.comHospedeiro(familia, base);
+    if (zRelOverride !== undefined) return this.encaixarNoSoquete(familia, this.comHospedeiro(familia, base));
     const z = zInicialNoNivel(this.env.project(), familia, base.levelId, resolverComponente(this.env.project(), base).env);
-    return this.comHospedeiro(familia, z === null ? base : { ...base, z });
+    return this.encaixarNoSoquete(familia, this.comHospedeiro(familia, z === null ? base : { ...base, z }));
+  }
+
+  /** Lâmpada avulsa: encaixa no soquete de luminária próximo; as demais famílias passam direto. */
+  private encaixarNoSoquete(familia: Familia, c: Component): Component {
+    return ajustarLampadaAoSoquete(this.env.project(), familia, c, { levelId: c.levelId });
   }
 
   /** Peça de parede/teto nasce ligada ao hospedeiro sob o ponto (0.2.9); sem hospedeiro, segue solta. */

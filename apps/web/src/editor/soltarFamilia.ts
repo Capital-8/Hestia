@@ -13,6 +13,7 @@ import {
   type ResultadoArrasto,
 } from '@hestia/engine';
 import { familiaDaBiblioteca, levelElevation, newId, zInicialNoNivel, type Component, type Familia, type Id, type Project, type ProjectStore } from '@hestia/model';
+import { ajustarLampadaAoSoquete } from '@hestia/tools';
 import { screenToWorld, type Viewport } from '@hestia/render';
 import type { Camera } from 'three';
 import { t as traduzir, useI18n, type Dict } from './i18n.ts';
@@ -212,6 +213,10 @@ export function soltarFamilia({ store, familiaId, levelId, ponto, paredeAlvo, ca
   // Luminária de teto nasce presa ao forro do nível (ficha W57): o `z` é local ao nível, como no `ComponentTool`.
   const zTeto = zInicialNoNivel(projetoDaPose, familia, levelId, resolverComponente(projetoDaPose, rascunho).env);
   if (zTeto !== null) componente.z = zTeto;
+  const comSoquete = ajustarLampadaAoSoquete(projetoDaPose, familia, componente, { levelId });
+  componente.x = comSoquete.x;
+  componente.y = comSoquete.y;
+  componente.z = comSoquete.z;
 
   try {
     store.transaction('mov_undo_soltar', () => {
