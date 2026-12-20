@@ -60,7 +60,7 @@ function caixaEmPapel(strokes: readonly StrokeOp[], escala: number): { largura: 
 
 describe('D5: peças citadas com o mesmo mm de papel em 1:50 e 1:100', () => {
   const PECAS = [
-    { nome: 'extintor', familiaId: 'fam_inc_extintor_pqs', tipoId: 'pqs6', larguraMm: 3, alturaMm: 3 },
+    { nome: 'extintor', familiaId: 'fam_inc_extintor_pqs', tipoId: 'pqs6', larguraMm: 4.6, alturaMm: 4.6 },
     { nome: 'hidrante', familiaId: 'fam_inc_hidrante_abrigo', tipoId: 'hid_65', larguraMm: 12, alturaMm: 3.4 },
     { nome: 'mangotinho', familiaId: 'fam_inc_hidrante_mangotinho', tipoId: 'mgt25', larguraMm: 10, alturaMm: 5 },
     { nome: 'recalque', familiaId: 'fam_inc_hidrante_recalque', tipoId: 'rec65', larguraMm: 8, alturaMm: 6 },

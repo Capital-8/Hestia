@@ -19,15 +19,15 @@ import { GroupContent } from '../ui/sheet/SheetGroupContent.tsx';
  */
 
 const ITENS = [
-  { sigla: 'PQS', familyId: 'fam_inc_extintor_pqs', typeId: 'pqs6', papelMm: 0.679 },
-  { sigla: 'H', familyId: 'fam_inc_hidrante_abrigo', typeId: 'hid_65', papelMm: 1.7 },
+  { sigla: 'PQS', familyId: 'fam_inc_extintor_pqs', typeId: 'pqs6', papelMm: 1.62 },
+  { sigla: 'H', familyId: 'fam_inc_hidrante_abrigo', typeId: 'hid_65', papelMm: 2 },
   { sigla: 'M', familyId: 'fam_inc_hidrante_mangotinho', typeId: 'mgt25', papelMm: 2 },
-  { sigla: 'CA', familyId: 'fam_inc_central_alarme', typeId: 'dn20', papelMm: 1 },
-  { sigla: 'AV', familyId: 'fam_inc_avisador_sonoro', typeId: 'dn20', papelMm: 0.6 },
-  { sigla: 'BE', familyId: 'fam_inc_bloco_emergencia', typeId: 'dn20', papelMm: 0.6 },
-  { sigla: 'DF', familyId: 'fam_inc_detector_fumaca', typeId: 'dn20', papelMm: 0.631 },
-  { sigla: 'DT', familyId: 'fam_inc_detector_temperatura', typeId: 'dn20', papelMm: 0.631 },
-  { sigla: 'AM', familyId: 'fam_inc_acionador_manual', typeId: 'dn20', papelMm: 0.4 },
+  { sigla: 'CA', familyId: 'fam_inc_central_alarme', typeId: 'dn20', papelMm: 1.66 },
+  { sigla: 'AV', familyId: 'fam_inc_avisador_sonoro', typeId: 'dn20', papelMm: 1.64 },
+  { sigla: 'BE', familyId: 'fam_inc_bloco_emergencia', typeId: 'dn20', papelMm: 1.66 },
+  { sigla: 'DF', familyId: 'fam_inc_detector_fumaca', typeId: 'dn20', papelMm: 1.53 },
+  { sigla: 'DT', familyId: 'fam_inc_detector_temperatura', typeId: 'dn20', papelMm: 1.53 },
+  { sigla: 'AM', familyId: 'fam_inc_acionador_manual', typeId: 'dn20', papelMm: 1.64 },
 ] as const;
 
 const ELETRICO = 'fam_eletroduto_rigido';
