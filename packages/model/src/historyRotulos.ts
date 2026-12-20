@@ -271,6 +271,10 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
       return 'Família de rótulo de ambiente padrão';
     case 'setMarks':
       return 'Numerar marcas';
+    case 'setMarcasEstruturais':
+      return 'Numerar marcas';
+    case 'setElementArmadura':
+      return 'Editar armadura do elemento';
     case 'setDxfLayerStyle':
       return 'Editar camada do DXF';
     case 'resetDxfLayers':

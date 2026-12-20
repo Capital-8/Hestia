@@ -1,5 +1,5 @@
 import { produce } from 'immer';
-import { validarArmadura } from './armadura.ts';
+import { checkStructuralFields } from './camposEstruturais.ts';
 import { applyCommand, type Command } from './commands.ts';
 import { footingOutlineIssue } from './footing.ts';
 import type { ProjectStore } from './history.ts';
@@ -240,17 +240,6 @@ const STRUCTURAL_TYPE_COMMANDS = new Set([
 ]);
 const STRUCTURAL_ELEMENT_COMMANDS = new Set(['addWall', 'addFloor', 'addSlab', 'addColumn', 'addBeam', 'addFooting']);
 
-/** Campos estruturais aditivos (`estrutural`, `armadura`) aceitos por plugins: JSON puro e regras válidas. */
-function checkStructuralFields(o: Record<string, unknown>, what: string): void {
-  if (o.estrutural !== undefined && typeof o.estrutural !== 'boolean') {
-    throw new Error(`Campo "estrutural" de ${what} deve ser booleano.`);
-  }
-  if (o.armadura !== undefined) {
-    const issues = validarArmadura(o.armadura, `Armadura de ${what}`);
-    if (issues.length > 0) throw new Error(issues[0]);
-  }
-}
-
 function checkCommand(sc: Scope, c: Record<string, unknown>): void {
   const type = c.type as string;
   if (ADD_ELEMENT[type]) {
@@ -273,6 +262,13 @@ function checkCommand(sc: Scope, c: Record<string, unknown>): void {
   } else if (UPDATE_ONE.has(type)) {
     existing(sc, c.id);
     checkPatch(c.patch);
+  } else if (type === 'updateElements') {
+    checkIds(sc, c.ids);
+    checkPatch(c.patch);
+    const patch = c.patch;
+    if (isObj(patch) && ['estrutural', 'armadura', 'recobrimentoMm', 'marca'].some((k) => k in patch)) {
+      checkStructuralFields(patch, 'patch do elemento');
+    }
   } else if (ID_ONLY.has(type)) {
     existing(sc, c.id);
   } else if (type === 'relinkCeilingRoom') {
@@ -291,9 +287,6 @@ function checkCommand(sc: Scope, c: Record<string, unknown>): void {
     if (STRUCTURAL_TYPE_COMMANDS.has(type)) checkStructuralFields(o, `tipo ${String(o.id)}`);
   } else if (DELETE_TYPE.has(type)) {
     ownTypeId(sc, c.id);
-  } else if (type === 'updateElements') {
-    checkIds(sc, c.ids);
-    checkPatch(c.patch);
   } else if (type === 'deleteElements') {
     checkIds(sc, c.ids);
   } else if (type === 'transform') {

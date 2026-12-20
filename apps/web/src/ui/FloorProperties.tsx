@@ -11,6 +11,7 @@ import { LevelField } from './LevelField.tsx';
 import { OutlineGroup } from './OutlineGroup.tsx';
 import { TypeSelector } from './TypeSelector.tsx';
 import { ArmaduraResumoLinha } from './ArmaduraResumoLinha.tsx';
+import { SecaoArmaduraElemento } from './SecaoArmaduraElemento.tsx';
 import { floorOptions } from './typeOptions.ts';
 
 
@@ -101,6 +102,7 @@ export function FloorProperties({ floors }: { floors: Floor[] }): ReactElement {
         )}
         <ArmaduraResumoLinha elementos={floors} />
       </Group>
+      <SecaoArmaduraElemento elementos={floors} />
       <Group title={t('prd_pgrp_identity')} open={false}>
         <Row label={t('prd_fld_mark')} htmlFor="p-fmark"><TextField id="p-fmark" value={mark.value} mixed={mark.mixed} onCommit={(v) => patch(ids, { mark: v })} /></Row>
         <Row label={t('prd_fld_comments')} htmlFor="p-fcomm"><TextField id="p-fcomm" value={comments.value} mixed={comments.mixed} onCommit={(v) => patch(ids, { comments: v })} /></Row>

@@ -1,6 +1,9 @@
 import {
+  armaduraEfetiva,
   findPileType,
   gerarArmaduraEstrutural,
+  type ArmaduraDef,
+  type ArmaduraElemento,
   type ArmaduraTipo,
   type Element,
   type FootingType,
@@ -16,7 +19,7 @@ import {
 
 const TIPOS_ESTRUTURAIS: readonly TipoElementoArmadura[] = ['column', 'beam', 'footing', 'wall', 'slab', 'floor'];
 
-function tipoDoElemento(project: Project, element: Element): { estrutural?: boolean; armadura?: unknown } | undefined {
+function tipoDoElemento(project: Project, element: Element): { estrutural?: boolean; armadura?: ArmaduraDef[] } | undefined {
   switch (element.kind) {
     case 'column':
       return project.columnTypes?.[element.typeId];
@@ -35,8 +38,9 @@ function tipoDoElemento(project: Project, element: Element): { estrutural?: bool
   }
 }
 
-function tipoTemArmadura(project: Project, element: Element, tipo: { estrutural?: boolean; armadura?: unknown }): boolean {
-  if (Array.isArray(tipo.armadura) && tipo.armadura.length > 0) return true;
+function tipoTemArmadura(project: Project, element: Element, tipo: { estrutural?: boolean; armadura?: ArmaduraDef[] }): boolean {
+  const regras = armaduraEfetiva(element as unknown as ArmaduraElemento, tipo as ArmaduraTipo);
+  if (Array.isArray(regras) && regras.length > 0) return true;
   if (element.kind !== 'footing') return false;
   const ft = tipo as Partial<FootingType>;
   if (ft.shape !== 'blocoEstaca') return false;

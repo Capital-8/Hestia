@@ -1,0 +1,31 @@
+/* Seção de armadura do elemento nas propriedades: marca, cópia entre elementos e editor reutilizado. Só tokens do tema. */
+.arm-el-cab,
+.arm-el-origem {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: end;
+}
+
+.arm-el-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 6px;
+}
+
+.arm-el-origem {
+  margin-bottom: 6px;
+}
+
+.arm-el-vazio {
+  color: var(--fg-soft);
+  font-size: 11.5px;
+}
+
+.arm-sem-secao {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}

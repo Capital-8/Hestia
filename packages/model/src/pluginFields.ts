@@ -26,7 +26,7 @@ import { isBeam, isColumn, isFooting, isOpening, isWall, type Element, type Proj
 
 /** Campos consultáveis por origem, para a documentação e para a tela de ajuda (a ordem é a de exibição). */
 export const PLUGIN_FIELDS: Readonly<Record<string, readonly string[]>> = {
-  common: ['id', 'kind', 'mark', 'levelId', 'levelName'],
+  common: ['id', 'kind', 'mark', 'marca', 'levelId', 'levelName'],
   wall: ['typeId', 'typeName', 'length', 'height', 'thickness', 'area', 'volume', 'material', 'materials', 'cost', 'thermalU', 'acousticRw'],
   opening: ['typeId', 'typeName', 'typeCode', 'hostId', 'width', 'height', 'sill', 'area', 'leaves'],
   floor: ['typeId', 'typeName', 'area', 'material', 'materials'],
@@ -67,7 +67,8 @@ function levelOf(p: Project, e: Element): { levelId: ExprValue; levelName: ExprV
 /** Campos do elemento. Nunca lança: dado ausente vira `null` (a expressão trata `null` sem erro). */
 export function pluginFieldsOf(p: Project, e: Element): ExprVars {
   const out: Record<string, ExprValue> = {
-    id: e.id, kind: e.kind, mark: 'mark' in e && typeof e.mark === 'string' ? e.mark : '', ...levelOf(p, e),
+    id: e.id, kind: e.kind, mark: 'mark' in e && typeof e.mark === 'string' ? e.mark : '',
+    marca: 'marca' in e && typeof e.marca === 'string' ? e.marca : '', ...levelOf(p, e),
   };
   if (isWall(e)) {
     const t = p.wallTypes[e.typeId];

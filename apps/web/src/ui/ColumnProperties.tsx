@@ -8,6 +8,7 @@ import { Group, NumField, Row, TextField } from './fields.tsx';
 import { LevelField } from './LevelField.tsx';
 import { TypeSelector } from './TypeSelector.tsx';
 import { ArmaduraResumoLinha } from './ArmaduraResumoLinha.tsx';
+import { SecaoArmaduraElemento } from './SecaoArmaduraElemento.tsx';
 import { columnOptions } from './typeOptions.ts';
 import { useFormat } from './useUnits.ts';
 
@@ -110,6 +111,7 @@ export function ColumnProperties({ items }: { items: Column[] }): ReactElement {
         )}
         <ArmaduraResumoLinha elementos={items} />
       </Group>
+      <SecaoArmaduraElemento elementos={items} />
       <Group title={t('prd_pgrp_identity')} open={false}>
         <Row label={t('prd_fld_mark')} htmlFor="col-mark"><TextField id="col-mark" value={mark.value} mixed={mark.mixed} onCommit={(v) => patch(ids, { mark: v })} /></Row>
         <Row label={t('prd_fld_comments')} htmlFor="col-comm"><TextField id="col-comm" value={comments.value} mixed={comments.mixed} onCommit={(v) => patch(ids, { comments: v })} /></Row>

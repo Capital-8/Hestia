@@ -97,6 +97,7 @@ import { ColumnProperties } from './ColumnProperties.tsx';
 import { BeamProperties } from './BeamProperties.tsx';
 import { FootingProperties } from './FootingProperties.tsx';
 import { ArmaduraResumoLinha } from './ArmaduraResumoLinha.tsx';
+import { SecaoArmaduraElemento } from './SecaoArmaduraElemento.tsx';
 import { ComponentProperties } from './ComponentProperties.tsx';
 import { NovoCircuitoComSelecao } from './circuitos/NovoCircuitoComSelecao.tsx';
 import { FurnitureProps } from './FurnitureProps.tsx';
@@ -356,6 +357,7 @@ function WallProps({ walls }: { walls: Wall[] }): ReactElement {
         )}
         <ArmaduraResumoLinha elementos={walls} />
       </Group>
+      <SecaoArmaduraElemento elementos={walls} />
       {single && (
         <Group title={t('prc_pgrp_joins')} stateKey="joins">
           <JoinRows wall={single} />

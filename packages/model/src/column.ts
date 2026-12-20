@@ -44,6 +44,12 @@ export interface Column {
   mark: string;
   comments: string;
   order: number;
+  /** Marca estrutural opcional do elemento (ex.: P1, V2), única por tipo de elemento. Ausente = sem marca estrutural. */
+  marca?: string;
+  /** Armadura própria do elemento (substitui a do tipo quando presente; `[]` = sem barras). Ausente = usa a do tipo. */
+  armadura?: ArmaduraDef[];
+  /** Recobrimento padrão próprio (mm) para as regras deste elemento; substitui o do tipo quando presente. Ausente = usa o do tipo. */
+  recobrimentoMm?: number;
   /** Base anexada ao piso ou laje do nível (face superior no ponto do pilar). Ausente = false. */
   attachBottomToFloor?: boolean;
   /** Topo anexado ao piso/laje do nível de topo (face inferior no ponto do pilar). Ausente = false. */

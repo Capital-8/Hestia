@@ -2,18 +2,20 @@ import { applyTransform, dist, type Transform, type Vec2 } from '@hestia/geom';
 import type { Command } from './commands.ts';
 import { t, type Lang } from './i18n.ts';
 import { levelElevation } from './queries.ts';
-import {
-  isBeam,
-  isColumn,
-  isFooting,
-  type Id,
-  type Project,
-} from './types.ts';
-import { validarArmadura } from './armadura.ts';
+import { isBeam, isColumn, isFooting, type Id, type Project } from './types.ts';
+import { ARMADURA_LIMITS, validarArmadura, type ArmaduraDef } from './armadura.ts';
 import { columnTypeMap, type Column, type ColumnType } from './column.ts';
 import { beamTypeMap, type Beam, type BeamType } from './beam.ts';
 import { footingOutlineIssue, footingTypeMap, pileTypeMap, type Footing, type FootingType, type PileType } from './footing.ts';
+import {
+  clonarRegrasArmadura,
+  isElementoEstrutural,
+  validarCamposInstancia,
+  type MarcaEstruturalAtribuicao,
+} from './camposEstruturais.ts';
 import type { ValidationIssue } from './validate.ts';
+
+export * from './camposEstruturais.ts';
 
 export type StructuralCommand =
   | { type: 'addColumn'; column: Omit<Column, 'order'> }
@@ -26,7 +28,9 @@ export type StructuralCommand =
   | { type: 'upsertFootingType'; footingType: FootingType }
   | { type: 'deleteFootingType'; id: Id }
   | { type: 'upsertPileType'; pileType: PileType }
-  | { type: 'deletePileType'; id: Id };
+  | { type: 'deletePileType'; id: Id }
+  | { type: 'setMarcasEstruturais'; assignments: MarcaEstruturalAtribuicao[] }
+  | { type: 'setElementArmadura'; ids: Id[]; armadura: ArmaduraDef[] | null; recobrimentoMm?: number | null };
 
 export function applyStructuralCommand(p: Project, c: Command, lang: Lang = 'pt'): boolean {
   switch (c.type) {
@@ -39,6 +43,7 @@ export function applyStructuralCommand(p: Project, c: Command, lang: Lang = 'pt'
       if (!p.columnTypes[c.column.typeId]) {
         throw new Error(lang === 'pt' ? 'Tipo de pilar inexistente' : 'Column type not found');
       }
+      validarCamposInstancia(c.column, `pilar ${c.column.id}`, lang);
       p.elements[c.column.id] = { ...c.column, order: p.nextOrder++ };
       return true;
     }
@@ -64,6 +69,7 @@ export function applyStructuralCommand(p: Project, c: Command, lang: Lang = 'pt'
       if (!p.beamTypes[c.beam.typeId]) {
         throw new Error(lang === 'pt' ? 'Tipo de viga inexistente' : 'Beam type not found');
       }
+      validarCamposInstancia(c.beam, `viga ${c.beam.id}`, lang);
       p.elements[c.beam.id] = { ...c.beam, order: p.nextOrder++ };
       return true;
     }
@@ -93,6 +99,7 @@ export function applyStructuralCommand(p: Project, c: Command, lang: Lang = 'pt'
         const outlineIssue = footingOutlineIssue(c.footing.outline);
         if (outlineIssue) throw new Error(outlineIssue);
       }
+      validarCamposInstancia(c.footing, `sapata ${c.footing.id}`, lang);
       p.elements[c.footing.id] = { ...c.footing, order: p.nextOrder++ };
       return true;
     }
@@ -126,6 +133,38 @@ export function applyStructuralCommand(p: Project, c: Command, lang: Lang = 'pt'
         throw new Error(lang === 'pt' ? 'O projeto precisa de ao menos um tipo de estaca' : 'The project needs at least one pile type');
       }
       if (p.pileTypes) delete p.pileTypes[c.id];
+      return true;
+    }
+    case 'setMarcasEstruturais': {
+      for (const a of c.assignments) {
+        const e = p.elements[a.id];
+        if (!isElementoEstrutural(e)) continue;
+        if (typeof a.marca !== 'string') throw new Error('Marca estrutural deve ser texto.');
+        e.marca = a.marca;
+      }
+      return true;
+    }
+    case 'setElementArmadura': {
+      if (c.armadura !== null) {
+        const issues = validarArmadura(c.armadura, 'Armadura do elemento');
+        if (issues.length > 0) throw new Error(issues[0]);
+      }
+      if (c.recobrimentoMm !== undefined && c.recobrimentoMm !== null) {
+        const v = c.recobrimentoMm;
+        if (typeof v !== 'number' || !Number.isFinite(v) || v < ARMADURA_LIMITS.recobrimentoMinMm || v > ARMADURA_LIMITS.recobrimentoMaxMm) {
+          throw new Error(`RecobrimentoMm deve estar entre ${ARMADURA_LIMITS.recobrimentoMinMm} e ${ARMADURA_LIMITS.recobrimentoMaxMm} mm.`);
+        }
+      }
+      for (const id of c.ids) {
+        const e = p.elements[id];
+        if (!isElementoEstrutural(e)) continue;
+        if (c.armadura === null) delete e.armadura;
+        else e.armadura = clonarRegrasArmadura(c.armadura);
+        if (c.recobrimentoMm !== undefined) {
+          if (c.recobrimentoMm === null) delete e.recobrimentoMm;
+          else e.recobrimentoMm = c.recobrimentoMm;
+        }
+      }
       return true;
     }
     default:
@@ -264,6 +303,32 @@ export function structuralIssues(p: Project): ValidationIssue[] {
   }
 
   for (const e of Object.values(p.elements)) {
+    if (isElementoEstrutural(e)) {
+      if (e.marca !== undefined && typeof (e as { marca?: unknown }).marca !== 'string') {
+        issues.push({
+          severity: 'error',
+          code: 'marca-invalid',
+          message: `Marca estrutural do elemento ${e.id} deve ser texto`,
+          elementId: e.id,
+        });
+      }
+      if ((e as { armadura?: unknown }).armadura !== undefined) {
+        for (const msg of validarArmadura((e as { armadura?: unknown }).armadura, `Armadura do elemento ${e.id}`)) {
+          issues.push({ severity: 'error', code: 'armadura-invalid', message: msg, elementId: e.id });
+        }
+      }
+      const rec = (e as { recobrimentoMm?: unknown }).recobrimentoMm;
+      if (rec !== undefined) {
+        if (typeof rec !== 'number' || !Number.isFinite(rec) || rec < ARMADURA_LIMITS.recobrimentoMinMm || rec > ARMADURA_LIMITS.recobrimentoMaxMm) {
+          issues.push({
+            severity: 'error',
+            code: 'recobrimento-invalid',
+            message: `RecobrimentoMm do elemento ${e.id} deve estar entre ${ARMADURA_LIMITS.recobrimentoMinMm} e ${ARMADURA_LIMITS.recobrimentoMaxMm} mm`,
+            elementId: e.id,
+          });
+        }
+      }
+    }
     if (isColumn(e)) {
       if (!colTypes[e.typeId]) {
         issues.push({
