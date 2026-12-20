@@ -3,7 +3,7 @@ import type { Ponto3 } from '../tiposCorpo.ts';
 import type { Corpo } from '../tiposCorpo.ts';
 import type { ClasseIfc, Primitivo2D, Simbolo2D } from '../tiposRepresentacao.ts';
 import type { FluxoLigacao, Ligacao } from '../tiposLigacao.ts';
-import { corposAbrigoHidranteRealista, corposRecalqueRealista } from './mepCorposIncendio.ts';
+import { corposAbrigoHidranteRealista, corposRecalqueRealista, corposSprinklerRealista } from './incendioRealistaCorpos.ts';
 import { simboloComMascara } from './mepCorposLoucas.ts';
 import { bloco, comprimento, contornoElipse, nova } from './novosApoio.ts';
 
@@ -72,7 +72,7 @@ export const FAMILIA_INC_HIDRANTE_ABRIGO: Familia = comMep(
       dnEnum([40, 65], 65),
       comprimento('L', 'Largura', 600, 400, 900, 10), // CONFERIR: valor típico de mercado (conferir)
       comprimento('A', 'Altura', 900, 600, 1200, 10), // CONFERIR: valor típico de mercado (conferir)
-      comprimento('P', 'Profundidade', 170, 120, 300, 5), // CONFERIR: valor típico de mercado (conferir)
+      comprimento('P', 'Profundidade', 200, 120, 300, 5), // CONFERIR: valor típico de mercado (conferir)
       comprimento('hInst', 'Altura da base', 700, 0, 1500, 10), // CONFERIR: valor típico de mercado (conferir)
       comprimento('hReg', 'Altura do registro', 1300, 800, 1600, 10), // CONFERIR: valor típico de mercado (conferir) — nota incendio.hidrante.alturaRegistro
     ],
@@ -81,8 +81,8 @@ export const FAMILIA_INC_HIDRANTE_ABRIGO: Familia = comMep(
       bloco('porta', 'Porta', '0', '-P - 10', 'hInst', 'L', '10', 'A', ME),
     ],
     tipos: [
-      { id: 'hid_65', nome: 'Abrigo de hidrante DN 65 (600 × 170 × 900)', valores: { DN: 65, L: 600, A: 900, P: 170, hInst: 700, hReg: 1300 } },
-      { id: 'hid_40', nome: 'Abrigo de hidrante DN 40 (600 × 170 × 900)', valores: { DN: 40, L: 600, A: 900, P: 170, hInst: 700, hReg: 1300 } },
+      { id: 'hid_65', nome: 'Abrigo de hidrante DN 65 (600 × 200 × 900)', valores: { DN: 65, L: 600, A: 900, P: 200, hInst: 700, hReg: 1300 } },
+      { id: 'hid_40', nome: 'Abrigo de hidrante DN 40 (600 × 200 × 900)', valores: { DN: 40, L: 600, A: 900, P: 200, hInst: 700, hReg: 1300 } },
     ],
     tipoPadrao: 'hid_65',
   }),
@@ -209,6 +209,7 @@ export const FAMILIA_INC_SPRINKLER_PENDENTE: Familia = comMep(
         { tipo: 'linha', de: ['0', 'P'], ate: ['L', '0'] },
       ]),
     ],
+    corpos: corposSprinklerRealista(),
     ifc: 'IFCFIRESUPPRESSIONTERMINAL',
   },
 );

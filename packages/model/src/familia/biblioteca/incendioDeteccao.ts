@@ -3,7 +3,7 @@ import type { Ligacao } from '../tiposLigacao.ts';
 import type { Simbolo2D } from '../tiposRepresentacao.ts';
 import { deEletrico, dimensao, familiaEletrica, ligacaoEletrica, parametroDnEletrico, parametroPotencia, parametroTensao, tiposDn } from './eletricaApoio.ts';
 import { diametroEntradaEletroduto, entradasDeEletroduto } from './eletricaEntradas.ts';
-import { corposAlarmeParedeRealista, corposBlocoEmergenciaRealista, corposDetectorRealista } from './mepCorposIncendio.ts';
+import { corposAlarmeParedeRealista, corposDetectorRealista } from './incendioRealistaCorpos.ts';
 import { simboloCircularComMascara, simboloComMascara } from './mepCorposLoucas.ts';
 import { comprimento } from './novosApoio.ts';
 import { NIVEL_ILUMINACAO_PADRAO_LX } from './emergenciaAnotacao.ts';
@@ -49,21 +49,22 @@ function parametrosParede(L: number, A: number, P: number, hInst: number, potenc
 
 /** Família de detector de teto: corpo cilíndrico de diâmetro L e altura A, com símbolo de planta circular e sigla. */
 function familiaDetector(id: string, nome: string, sigla: string, descricao: string): Familia {
+  const tipoCorpo = id === 'fam_inc_detector_temperatura' ? 'temperatura' : 'fumaca';
   return familiaEletrica({
     id,
     nome,
     categoria: 'dispositivo_eletrico',
     descricao,
     hospedagem: 'nivel',
-    parametros: [parametroDnEletrico([20, 25], 20), deEletrico(), dimensao('L', 'Diâmetro', 100), dimensao('A', 'Altura', 40), dimensao('P', 'Diâmetro (= L)', 100), comprimento('hInst', 'Altura de instalação (piso → base)', 2600, 1500, 4000, 10), parametroPotencia(0), parametroTensao()], // CONFERIR: valor típico de mercado (conferir)
-    corpos: corposDetectorRealista(),
+    parametros: [parametroDnEletrico([20, 25], 20), deEletrico(), dimensao('L', 'Diâmetro', 100), dimensao('A', 'Altura', 45), dimensao('P', 'Diâmetro (= L)', 100), comprimento('hInst', 'Altura de instalação (piso → base)', 2600, 1500, 4000, 10), parametroPotencia(0), parametroTensao()], // CONFERIR: valor típico de mercado (conferir)
+    corpos: corposDetectorRealista(tipoCorpo),
     ligacoes: [
       ligacaoEletrica('forca', 'Ponto de força', 'eletrica_forca', ['L / 2', 'P / 2', 'hInst + A'], ['0', '0', '1']),
       ligacaoEletrica('eletroduto', 'Eletroduto de alimentação', 'eletroduto', ['L / 2', 'P', 'hInst + A / 2'], ['0', '1', '0'], { diametro: diametroEntradaEletroduto() }),
       ...entradasDeEletroduto(['esq', 'dir', 'frente'], 'hInst + A / 2', 'hInst', 'hInst + A'),
     ],
     ifc: { classe: 'IFCSENSOR' },
-    tipos: tiposDn([20, 25], () => ({ L: 100, A: 40, P: 100, hInst: 2600 })), // CONFERIR: valor típico de mercado (conferir)
+    tipos: tiposDn([20, 25], () => ({ L: 100, A: 45, P: 100, hInst: 2600 })), // CONFERIR: valor típico de mercado (conferir)
     tipoPadrao: 'dn20',
     simbolos: [
       simboloCircularComMascara('L / 2', 'P / 2', 'L / 2', 'L / 2', [
@@ -82,7 +83,7 @@ function familiaParede(id: string, nome: string, sigla: string, descricao: strin
     descricao,
     hospedagem: 'parede',
     parametros: parametrosParede(L, A, P, hInst, potencia),
-    corpos: id === 'fam_inc_bloco_emergencia' ? corposBlocoEmergenciaRealista() : corposAlarmeParedeRealista(id === 'fam_inc_central_alarme' ? 'central' : id === 'fam_inc_avisador_sonoro' ? 'avisador' : 'acionador'),
+    corpos: corposAlarmeParedeRealista(id === 'fam_inc_bloco_emergencia' ? 'bloco' : id === 'fam_inc_central_alarme' ? 'central' : id === 'fam_inc_avisador_sonoro' ? 'avisador' : 'acionador'),
     ligacoes: ligacoesDispositivo(),
     ifc: { classe: 'IFCALARM' },
     tipos: tiposDn([20, 25], () => ({ L, A, P, hInst })), // CONFERIR: valor típico de mercado (conferir)
@@ -115,7 +116,7 @@ export const FAMILIA_ACIONADOR_MANUAL: Familia = familiaParede(
   'Acionador manual de alarme em bloco na face da parede, com altura de instalação hInst. Ponto de força e eletroduto saem do fundo. Símbolo de planta AM. CONFERIR dimensões e potência.',
   90,
   90,
-  40,
+  50,
   1200,
   0,
 );
@@ -152,9 +153,9 @@ const BLOCO_EMERGENCIA_BASE: Familia = familiaParede(
   'Bloco de iluminação de emergência',
   'BE',
   'Bloco de iluminação de emergência em bloco na face da parede, com altura de instalação hInst, nível de iluminação (NI, lx), potência (P, W) e altura (H, m) anotados junto ao item na planta. Ponto de força e eletroduto saem do fundo. Símbolo de planta BE. CONFERIR dimensões, nível e potência.',
-  300,
-  120,
-  60,
+  275,
+  260,
+  70,
   2200,
   6,
 );

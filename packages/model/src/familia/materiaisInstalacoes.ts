@@ -77,6 +77,7 @@ export const APELIDOS_MATERIAL_CORPO: Readonly<Record<string, string>> = {
   mat_cromado: 'comp_cromado',
   mat_latao: 'comp_latao',
   mat_vermelho_incendio: 'comp_vermelho_incendio',
+  mat_vidro_ampola_vermelho: 'comp_vidro_ampola_vermelho',
   mat_preto: 'comp_preto_fosco',
   mat_eletro: 'comp_branco_eletrico',
   mat_placa_branca_fosca: 'comp_placa_branca_fosca',
