@@ -21,6 +21,7 @@ use render_protocol::render::{JobDoneMsg, OutputFile, Stats, VideoQualityMode};
 use render_protocol::{Envelope, JobErrorCode, JobErrorMsg, JobKind, Phase, VideoRequest};
 
 use crate::frame_graph::{Frame, FrameGraph, OidnRawBuffers};
+use crate::job::checkpoint::JobCheckpoint;
 use crate::job::output::{remove_part, video_frame_filename, write_png_cancellable, OutputPolicy, OutputTarget};
 use crate::job::state::{JobPhase, JobState};
 use crate::job::still::{check_deadline, enter, map_backend, map_preset, to_core_camera, to_core_settings};
@@ -213,6 +214,8 @@ fn run_sequential_loop(
     state: &mut JobState,
     progress: &mut dyn FnMut(&JobState),
     active_part: &mut Option<PathBuf>,
+    checkpoint: &JobCheckpoint,
+    concluidos: &std::collections::BTreeSet<u32>,
 ) -> Result<PipelineSummary, StillError> {
     let mut locked_ev: Option<f32> = None;
     let mut total_bytes = 0_u64;
@@ -226,6 +229,18 @@ fn run_sequential_loop(
             return Err(StillError::Cancelled);
         }
         check_deadline(started, deadline)?;
+        if concluidos.contains(&frame_idx) {
+            // Retomada: o quadro já está no arquivo final (o `.part` nunca entra no checkpoint).
+            let filename = video_frame_filename(frame_idx + 1);
+            if let Ok(bytes) = std::fs::read(frames_dir.join(&filename)) {
+                total_bytes = total_bytes.saturating_add(bytes.len() as u64);
+                if frame_idx == 0 {
+                    first_hash = Some(blake3_tagged(&bytes));
+                }
+            }
+            emit_frame_progress(state, started, frame_idx + 1, total, progress);
+            continue;
+        }
 
         let time_s = if total <= 1 {
             0.0
@@ -316,6 +331,7 @@ fn run_sequential_loop(
             cpu_esperando_gpu_ms: cpu_esperando_ms,
             gpu_ociosa_esperando_cpu_ms: gpu_ociosa_ms,
         });
+        let _ = checkpoint.marcar_quadro(frame_idx);
         total_bytes = total_bytes.saturating_add(bytes);
         if first_hash.is_none() {
             first_hash = Some(hash);
@@ -472,6 +488,8 @@ fn run_parallel_pipeline_loop(
     state: &mut JobState,
     progress: &mut dyn FnMut(&JobState),
     active_part: &mut Option<PathBuf>,
+    checkpoint: &JobCheckpoint,
+    concluidos: &std::collections::BTreeSet<u32>,
 ) -> Result<PipelineSummary, StillError> {
     let use_split_oidn = !fast_plan && denoiser.is_enabled() && renderer.supports_async_oidn(fast_plan, base_settings);
 
@@ -479,7 +497,7 @@ fn run_parallel_pipeline_loop(
     let mut total_bytes = 0_u64;
     let mut first_hash: Option<String> = None;
     let mut last_frame: Option<Frame> = None;
-    let mut done_frames = 0_u32;
+    let mut done_frames = concluidos.len() as u32;
     let mut perfil = PerfilVideo::novo();
     let mut quadros: Vec<QuadroVideoPerfil> = (0..total)
         .map(|indice| QuadroVideoPerfil {
@@ -487,6 +505,15 @@ fn run_parallel_pipeline_loop(
             ..QuadroVideoPerfil::default()
         })
         .collect();
+    for frame_idx in concluidos.iter().copied() {
+        let filename = video_frame_filename(frame_idx + 1);
+        if let Ok(bytes) = std::fs::read(frames_dir.join(&filename)) {
+            total_bytes = total_bytes.saturating_add(bytes.len() as u64);
+            if frame_idx == 0 {
+                first_hash = Some(blake3_tagged(&bytes));
+            }
+        }
+    }
 
     std::thread::scope(|scope| {
         let (encode_tx, encode_rx) = mpsc::sync_channel::<EncodeJob>(VIDEO_PIPELINE_QUEUE_CAPACITY);
@@ -495,6 +522,7 @@ fn run_parallel_pipeline_loop(
         let frames_dir_owned = frames_dir.to_path_buf();
         let cancel_enc = cancel.clone();
         let report_tx_enc = report_tx.clone();
+        let checkpoint_enc = checkpoint.clone();
         let encode_handle = scope.spawn(move || {
             let mut local_part: Option<PathBuf> = None;
             while let Ok(job) = encode_rx.recv() {
@@ -512,6 +540,7 @@ fn run_parallel_pipeline_loop(
                     &mut local_part,
                 ) {
                     Ok((bytes, png_hash, encode_ms, write_ms)) => {
+                        let _ = checkpoint_enc.marcar_quadro(job.frame_index);
                         if report_tx_enc
                             .send(Ok(EncodeReport {
                                 frame_index: job.frame_index,
@@ -582,6 +611,10 @@ fn run_parallel_pipeline_loop(
                     return Err(StillError::Cancelled);
                 }
                 check_deadline(started, deadline)?;
+                if concluidos.contains(&frame_idx) {
+                    emit_frame_progress(state, started, frame_idx + 1, total, progress);
+                    continue;
+                }
                 drain_encode_reports(
                     &report_rx,
                     started,
@@ -831,6 +864,7 @@ pub fn run_video_with_mode(
     progress(&state);
     let deadline = Duration::from_millis(u64::from(request.deadline_ms));
     let mut active_part: Option<PathBuf> = None;
+    let checkpoint = JobCheckpoint::novo(&request.job_id, "video");
 
     let result = (|| -> Result<JobDoneMsg, StillError> {
         let frames_dir = preflight_video(request, policy)?;
@@ -844,6 +878,22 @@ pub fn run_video_with_mode(
         if total == 0 {
             return Err(StillError::InvalidSettings("video has zero frames".to_owned()));
         }
+        JobCheckpoint::limpar_parciais(&frames_dir);
+        let assinatura = format!(
+            "{}|{}|{}|{}|{}|{}",
+            request.job_id,
+            frames_dir.display(),
+            total,
+            request.output.width,
+            request.output.height,
+            base_settings.settings_hash()
+        );
+        checkpoint.sincronizar_assinatura(&assinatura);
+        let concluidos: std::collections::BTreeSet<u32> = checkpoint
+            .quadros_concluidos()
+            .into_iter()
+            .filter(|index| *index < total && frames_dir.join(video_frame_filename(index + 1)).is_file())
+            .collect();
 
         enter(&mut state, JobPhase::Preparing, 0.08, progress)?;
         check_deadline(started, deadline)?;
@@ -880,6 +930,8 @@ pub fn run_video_with_mode(
                 &mut state,
                 progress,
                 &mut active_part,
+                &checkpoint,
+                &concluidos,
             )?,
             VideoExecutionMode::Sequential => run_sequential_loop(
                 request,
@@ -900,6 +952,8 @@ pub fn run_video_with_mode(
                 &mut state,
                 progress,
                 &mut active_part,
+                &checkpoint,
+                &concluidos,
             )?,
         };
 
@@ -966,10 +1020,17 @@ pub fn run_video_with_mode(
     })();
 
     match result {
-        Ok(done) => StillOutcome::Done(Box::new(done)),
+        Ok(done) => {
+            checkpoint.limpar();
+            StillOutcome::Done(Box::new(done))
+        }
         Err(error) => {
             if let Some(part) = &active_part {
                 remove_part(part);
+            }
+            // Perda de GPU/OOM no meio mantém o checkpoint para a retomada; o terminal limpa.
+            if !matches!(&error, StillError::Gpu(_) | StillError::OutOfMemory(_)) {
+                checkpoint.limpar();
             }
             let code = error.code();
             let failed_phase = state.phase();
@@ -1102,6 +1163,37 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(self.delay_ms));
             }
             Some(raw.hdr_bytes.iter().map(|b| b.saturating_add(11)).collect())
+        }
+    }
+
+    struct CountingRenderer {
+        renderizados: Arc<std::sync::Mutex<Vec<u32>>>,
+    }
+
+    impl VideoFrameRenderer for CountingRenderer {
+        fn render_video_frame(
+            &mut self,
+            req: VideoFrameRequest<'_>,
+            locked_ev: &mut Option<f32>,
+            _live: &LiveOutput,
+            cancel: &CancelToken,
+        ) -> Result<Frame, StillError> {
+            if cancel.is_cancelled() {
+                return Err(StillError::Cancelled);
+            }
+            if locked_ev.is_none() {
+                *locked_ev = Some(0.0);
+            }
+            self.renderizados.lock().unwrap().push(req.frame_index);
+            let npx = (req.width as usize) * (req.height as usize);
+            let mut pixels = vec![0_u8; npx * 4];
+            for (i, px) in pixels.chunks_exact_mut(4).enumerate() {
+                px[0] = ((req.frame_index * 31 + i as u32) % 251) as u8;
+                px[1] = (req.frame_index % 251) as u8;
+                px[2] = 77;
+                px[3] = 255;
+            }
+            Ok(Frame::test(req.width, req.height, pixels))
         }
     }
 
@@ -1410,5 +1502,95 @@ mod tests {
             assert_eq!(b_seq, b_pipe, "frame {i} divergiu entre sequencial e pipeline");
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn video_retoma_do_quadro_concluido_sem_repetir_e_sem_parcial_como_final() {
+        for (modo, basename) in [
+            (VideoExecutionMode::Sequential, "retoma_seq"),
+            (VideoExecutionMode::Pipeline, "retoma_pipe"),
+        ] {
+            let raiz = std::env::temp_dir().join(format!("hestia_vid_resume_{basename}_{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&raiz);
+            std::fs::create_dir_all(&raiz).unwrap();
+            let policy = OutputPolicy::new(vec![raiz.clone()]);
+            let scene = sample_scene();
+            // Gera os PNGs de referência numa pasta irmã para simular os 3 primeiros quadros já prontos.
+            let prep = make_req(&raiz, "prep", 6);
+            let mut prep_renderer = MockOidnStageRenderer {
+                in_flight: Arc::new(AtomicUsize::new(0)),
+                max_in_flight: Arc::new(AtomicUsize::new(0)),
+                render_delay_ms: 0,
+                cancel_after_frame: None,
+            };
+            let prep_out = run_video_with_mode(
+                &prep,
+                &scene,
+                &policy,
+                &mut prep_renderer,
+                &DeterministicMockDenoiser { delay_ms: 0 },
+                VideoExecutionMode::Sequential,
+                &CancelToken::new(),
+                &PauseToken::new(),
+                &LiveOutput::default(),
+                &mut |_| {},
+            );
+            assert!(matches!(prep_out, StillOutcome::Done(_)));
+
+            let req = make_req(&raiz, basename, 6);
+            let frames_dir = raiz.canonicalize().unwrap().join(basename);
+            std::fs::create_dir_all(&frames_dir).unwrap();
+            for i in 1..=3 {
+                let nome = video_frame_filename(i);
+                std::fs::copy(raiz.join("prep").join(&nome), frames_dir.join(&nome)).unwrap();
+            }
+            // `.part` de um quadro não concluído não pode ser confundido com final.
+            std::fs::write(frames_dir.join("frame_00004.png.part"), b"parcial").unwrap();
+
+            let settings_hash = to_core_settings(&req.settings).unwrap().settings_hash();
+            let checkpoint = JobCheckpoint::novo(&req.job_id, "video");
+            let assinatura = format!(
+                "{}|{}|{}|{}|{}|{}",
+                req.job_id,
+                frames_dir.display(),
+                6,
+                req.output.width,
+                req.output.height,
+                settings_hash
+            );
+            checkpoint.sincronizar_assinatura(&assinatura);
+            for index in 0..3 {
+                checkpoint.marcar_quadro(index).unwrap();
+            }
+
+            let renderizados = Arc::new(std::sync::Mutex::new(Vec::new()));
+            let mut renderer = CountingRenderer {
+                renderizados: Arc::clone(&renderizados),
+            };
+            let out = run_video_with_mode(
+                &req,
+                &scene,
+                &policy,
+                &mut renderer,
+                &DeterministicMockDenoiser { delay_ms: 0 },
+                modo,
+                &CancelToken::new(),
+                &PauseToken::new(),
+                &LiveOutput::default(),
+                &mut |_| {},
+            );
+            assert!(matches!(out, StillOutcome::Done(_)), "retomada conclui o vídeo em {modo:?}");
+            let mut feitos = renderizados.lock().unwrap().clone();
+            feitos.sort_unstable();
+            assert_eq!(feitos, vec![3, 4, 5], "os 3 primeiros quadros não são traçados de novo ({modo:?})");
+            for i in 1..=6 {
+                assert!(frames_dir.join(video_frame_filename(i)).is_file(), "quadro {i} final em {modo:?}");
+            }
+            assert!(!frames_dir.join("frame_00004.png.part").exists(), ".part antigo é removido");
+            let entradas = std::fs::read_dir(&frames_dir).unwrap().filter_map(Result::ok).collect::<Vec<_>>();
+            assert!(!entradas.iter().any(|e| e.file_name().to_string_lossy().ends_with(".part")));
+            assert!(!checkpoint.dir().exists(), "a pasta temporária do job é limpa no terminal");
+            let _ = std::fs::remove_dir_all(&raiz);
+        }
     }
 }

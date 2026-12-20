@@ -37,6 +37,7 @@ use crate::material_preview::{render_studio_png, take_preview_extras, MaterialPr
 use crate::params::HANDSHAKE_TIMEOUT_MS;
 use crate::pick::{pick_scene_pixel, PickHit};
 use crate::preview_render::{camera_to_core, PreviewInput, PreviewRenderer};
+use crate::recuperacao_gpu::{AcaoRecuperacao, RecuperacaoGpu};
 use crate::scene_channel::{SceneChannel, SceneResponse};
 use crate::settings_class::classificar_atualizacao_material;
 use crate::state::{ApplyError, JobOutcome, SceneState};
@@ -249,6 +250,7 @@ fn run_connection_inner(
     // desliga o loop nesta conexão (não derruba a sessão); os frames são transientes.
     let mut preview_off = false;
     let mut preview_errors = 0_u64;
+    let mut preview_recovery = RecuperacaoGpu::nova();
     // W35a: no tique seguinte ao terminal do still, rearma a janela da prévia para o quadro
     // normal substituir a imagem acumulada (o gate rejeitaria a mesma chave).
     let mut capture_was_active = false;
@@ -443,6 +445,7 @@ fn run_connection_inner(
                 preview_warmup,
                 &mut preview_off,
                 &mut preview_errors,
+                &mut preview_recovery,
                 scene,
                 dispatch,
                 logger,
@@ -486,6 +489,7 @@ fn render_preview(
     preview_warmup: &mut Option<Aquecimento<FrameGraph>>,
     off: &mut bool,
     errors: &mut u64,
+    recovery: &mut RecuperacaoGpu,
     scene: &SceneState,
     dispatch: &Dispatch,
     logger: &Arc<Logger>,
@@ -513,6 +517,15 @@ fn render_preview(
         return None;
     }
     if preview.is_none() {
+        match recovery.pode_reabrir(peer.now_ms()) {
+            AcaoRecuperacao::Aguardar { .. } => return None,
+            AcaoRecuperacao::CairParaPreviaSimples => {
+                *off = true;
+                logger.warn("preview", "prévia nativa indisponível após as tentativas; usando a prévia simples do app");
+                return None;
+            }
+            AcaoRecuperacao::Reabrir => {}
+        }
         if let Some(link) = &native {
             // Sem retângulo da interface ainda: espera (não é falha, só não há onde desenhar).
             if link.shared.is_closed() || link.shared.size() == (0, 0) {
@@ -536,13 +549,19 @@ fn render_preview(
                     ),
                 );
                 emit_prepare_stage(peer, PrepareStage::Iluminacao, Some(hit), None);
+                recovery.registrar_sucesso();
                 *preview = Some(renderer);
             }
             Err(reason) => {
-                // Sem GPU ou canal desligado: a sessão continua (controle/cena/still), só sem
-                // prévia — o sintoma é o mesmo canvas parado, agora com causa no log.
-                logger.warn("preview", &format!("prévia desativada: {reason}"));
-                *off = true;
+                // Perda de GPU/canal na abertura: agenda uma nova tentativa com recuo; depois do
+                // limite, cai para a prévia simples do app em vez de ficar tentando a cada tique.
+                let acao = recovery.registrar_falha(peer.now_ms());
+                if acao == AcaoRecuperacao::CairParaPreviaSimples {
+                    logger.warn("preview", &format!("prévia desativada após o limite de tentativas ({reason}); usando a prévia simples do app"));
+                    *off = true;
+                } else {
+                    logger.warn("preview", &format!("prévia falhou ao abrir ({reason}); nova tentativa com recuo"));
+                }
                 return None;
             }
         }
@@ -641,6 +660,14 @@ fn render_preview(
             if *errors <= 3 {
                 logger.warn("preview", &format!("frame da prévia falhou: {reason}"));
             }
+            let acao = recovery.registrar_falha(peer.now_ms());
+            if acao == AcaoRecuperacao::CairParaPreviaSimples {
+                logger.warn("preview", "limite de recuperação da prévia esgotado; usando a prévia simples do app");
+                *off = true;
+            }
+            // Recria device/pipelines/cena na próxima tentativa: o grafo antigo pode estar inválido.
+            *preview = None;
+            return None;
         }
     }
     None

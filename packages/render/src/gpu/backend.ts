@@ -47,6 +47,20 @@ export const MAX_REINICIOS_WEBGL2 = 1;
 export const MAX_PERDAS_JANELA = 6;
 /** Passada a janela, o orçamento de recuperação volta ao zero (uma perda isolada por hora é normal). */
 export const JANELA_RECUPERACAO_MS = 60_000;
+/** Recuo inicial antes de recriar a GPU depois de uma perda (ms). */
+export const RECUO_GPU_BASE_MS = 250;
+/** Teto do recuo exponencial da recuperação da GPU (ms). */
+export const RECUO_GPU_MAX_MS = 4_000;
+
+/**
+ * Recuo exponencial (ms) antes de tentar recriar o dispositivo/contexto: 250, 500, 1 s, 2 s, 4 s.
+ * `perdas` é o contador da janela; zero/negativo devolve o recuo inicial e o teto limita a espera.
+ */
+export function recuoGpuMs(perdas: number): number {
+  const n = Number.isFinite(perdas) ? Math.max(0, Math.trunc(perdas)) : 0;
+  const exp = Math.min(16, Math.max(0, n - 1));
+  return Math.min(RECUO_GPU_MAX_MS, RECUO_GPU_BASE_MS * 2 ** exp);
+}
 
 /** Camadas a tentar, na ordem, para uma preferência. `auto` = WebGPU primeiro (usado por `?gpu=webgpu`). */
 export function ordemDeFallback(preferencia: PreferenciaGpu): CamadaGpu[] {

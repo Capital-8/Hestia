@@ -7,6 +7,7 @@
 //! independente (`PROTOCOLO §6.2`).
 
 pub mod cancel;
+pub mod checkpoint;
 pub mod output;
 pub mod state;
 pub mod still;
@@ -31,6 +32,10 @@ pub use still::{
 };
 pub use video::{apply_easing, frame_count, interpolate_hour, interpolate_video_frame, preflight_video, run_video_with, GpuVideoRenderer, VideoFrameRenderer};
 pub use video_pipeline::{run_video_with_mode, OidnCpuDenoiser, VideoExecutionMode, VideoFrameDenoiser, VIDEO_PIPELINE_QUEUE_CAPACITY};
+
+/// Tentativas totais de um job de captura quando a GPU se perde no meio: a primeira mais uma
+/// retomada a partir do checkpoint em disco (ficha render-estabilidade item 2).
+pub const MAX_TENTATIVAS_GPU_CAPTURA: u32 = 2;
 
 /// Quadro ao vivo da captura (W35a): acumulado até agora, já reduzido à resolução da prévia.
 /// Trafega **só** no canal da prévia; nunca no protocolo de controle.
@@ -245,31 +250,57 @@ impl ActiveJob {
         let worker_job = job_id.clone();
         let spawn_handoff = handoff.take();
         let spawned = std::thread::Builder::new().name(format!("hestia-still-{worker_job}")).spawn(move || {
-            let mut renderer = GpuStillRenderer::new_with_handoff(cloud_snapshot, exposure_ev, spawn_handoff, warm_graph);
-            let outcome = run_still_with(
-                &request,
-                &scene,
-                &policy,
-                &mut renderer,
-                &worker_cancel,
-                &worker_stop,
-                &worker_live,
-                &mut |state| {
-                    let _ = sender.send(JobProgressEvent {
-                        job_id: state.job_id().to_owned(),
-                        phase: state.phase().as_str(),
-                        fraction: state.fraction(),
-                        done: state.samples_done(),
-                        total: state.samples_total(),
-                        eta_ms: state.eta_ms(),
-                        samples_done: state.samples_done(),
-                        stage: state.stage(),
-                        frame: None,
-                        total_frames: None,
-                    });
-                },
-            );
-            (outcome, renderer.take_graph())
+            let mut handoff_atual = Some(spawn_handoff);
+            let mut warm_atual = warm_graph;
+            let mut tentativa = 0_u32;
+            loop {
+                tentativa = tentativa.saturating_add(1);
+                let mut renderer = GpuStillRenderer::new_with_handoff(
+                    cloud_snapshot,
+                    exposure_ev,
+                    if tentativa == 1 { handoff_atual.take().flatten() } else { None },
+                    if tentativa == 1 { warm_atual.take() } else { None },
+                );
+                let outcome = run_still_with(
+                    &request,
+                    &scene,
+                    &policy,
+                    &mut renderer,
+                    &worker_cancel,
+                    &worker_stop,
+                    &worker_live,
+                    &mut |state| {
+                        let _ = sender.send(JobProgressEvent {
+                            job_id: state.job_id().to_owned(),
+                            phase: state.phase().as_str(),
+                            fraction: state.fraction(),
+                            done: state.samples_done(),
+                            total: state.samples_total(),
+                            eta_ms: state.eta_ms(),
+                            samples_done: state.samples_done(),
+                            stage: state.stage(),
+                            frame: None,
+                            total_frames: None,
+                        });
+                    },
+                );
+                let pode_retomar = matches!(
+                    &outcome,
+                    StillOutcome::Failed(error) if error.code == JobErrorCode::GpuLost || error.code == JobErrorCode::OutOfMemory
+                ) && tentativa < MAX_TENTATIVAS_GPU_CAPTURA
+                    && !worker_cancel.is_cancelled();
+                if pode_retomar {
+                    std::thread::sleep(std::time::Duration::from_millis(crate::recuperacao_gpu::recuo_ms(tentativa)));
+                    continue;
+                }
+                if matches!(
+                    &outcome,
+                    StillOutcome::Failed(error) if error.code == JobErrorCode::GpuLost || error.code == JobErrorCode::OutOfMemory
+                ) {
+                    crate::job::checkpoint::JobCheckpoint::limpar_job(&request.job_id, "still");
+                }
+                return (outcome, renderer.take_graph());
+            }
         });
         let handle = match spawned {
             Ok(h) => h,
@@ -316,31 +347,55 @@ impl ActiveJob {
         let worker_live = live.clone();
         let worker_job = job_id.clone();
         let spawned = std::thread::Builder::new().name(format!("hestia-video-{worker_job}")).spawn(move || {
-            let mut renderer = GpuVideoRenderer::new(cloud_snapshot, exposure_ev, handoff_graph);
-            let outcome = run_video_with(
-                &request,
-                &scene,
-                &policy,
-                &mut renderer,
-                &worker_cancel,
-                &worker_pause,
-                &worker_live,
-                &mut |state| {
-                    let _ = sender.send(JobProgressEvent {
-                        job_id: state.job_id().to_owned(),
-                        phase: state.phase().as_str(),
-                        fraction: state.fraction(),
-                        done: state.frame(),
-                        total: state.total_frames(),
-                        eta_ms: state.eta_ms(),
-                        samples_done: None,
-                        stage: state.stage(),
-                        frame: state.frame(),
-                        total_frames: state.total_frames(),
-                    });
-                },
-            );
-            (outcome, renderer.take_graph())
+            let mut graph_atual = handoff_graph;
+            let mut tentativa = 0_u32;
+            loop {
+                tentativa = tentativa.saturating_add(1);
+                let mut renderer = GpuVideoRenderer::new(
+                    cloud_snapshot,
+                    exposure_ev,
+                    if tentativa == 1 { graph_atual.take() } else { None },
+                );
+                let outcome = run_video_with(
+                    &request,
+                    &scene,
+                    &policy,
+                    &mut renderer,
+                    &worker_cancel,
+                    &worker_pause,
+                    &worker_live,
+                    &mut |state| {
+                        let _ = sender.send(JobProgressEvent {
+                            job_id: state.job_id().to_owned(),
+                            phase: state.phase().as_str(),
+                            fraction: state.fraction(),
+                            done: state.frame(),
+                            total: state.total_frames(),
+                            eta_ms: state.eta_ms(),
+                            samples_done: None,
+                            stage: state.stage(),
+                            frame: state.frame(),
+                            total_frames: state.total_frames(),
+                        });
+                    },
+                );
+                let pode_retomar = matches!(
+                    &outcome,
+                    StillOutcome::Failed(error) if error.code == JobErrorCode::GpuLost || error.code == JobErrorCode::OutOfMemory
+                ) && tentativa < MAX_TENTATIVAS_GPU_CAPTURA
+                    && !worker_cancel.is_cancelled();
+                if pode_retomar {
+                    std::thread::sleep(std::time::Duration::from_millis(crate::recuperacao_gpu::recuo_ms(tentativa)));
+                    continue;
+                }
+                if matches!(
+                    &outcome,
+                    StillOutcome::Failed(error) if error.code == JobErrorCode::GpuLost || error.code == JobErrorCode::OutOfMemory
+                ) {
+                    crate::job::checkpoint::JobCheckpoint::limpar_job(&request.job_id, "video");
+                }
+                return (outcome, renderer.take_graph());
+            }
         });
         let handle = match spawned {
             Ok(h) => h,
