@@ -83,7 +83,7 @@ export type ArmaduraPapel =
   | 'pele'
   | 'estriboVertical'
   | 'diagonalX';
-export type ArmaduraDirecao = 'axial' | 'transversal' | 'vertical' | 'horizontal' | 'x' | 'y' | 'normal';
+export type ArmaduraDirecao = 'axial' | 'transversal' | 'vertical' | 'horizontal' | 'x' | 'y' | 'normal' | 'diagonalA' | 'diagonalB' | 'diagonalAmbas';
 export type ArmaduraFace =
   | 'A'
   | 'B'
@@ -238,7 +238,7 @@ const PAPEIS: readonly ArmaduraPapel[] = [
   'longitudinal', 'estribo', 'malha', 'borda', 'abertura', 'conector', 'arranque', 'pele',
   'estriboVertical', 'diagonalX',
 ];
-const DIRECOES: readonly ArmaduraDirecao[] = ['axial', 'transversal', 'vertical', 'horizontal', 'x', 'y', 'normal'];
+const DIRECOES: readonly ArmaduraDirecao[] = ['axial', 'transversal', 'vertical', 'horizontal', 'x', 'y', 'normal', 'diagonalA', 'diagonalB', 'diagonalAmbas'];
 const FACES: readonly ArmaduraFace[] = ['A', 'B', 'C', 'D', 'ambas', 'inferior', 'superior', 'faces', 'cantos', 'lateralA', 'lateralB', 'laterais'];
 const FORMAS: readonly ArmaduraForma[] = ['reta', 'estribo', 'fechado', 'fechada', 'aberto', 'aberta', 'u', 'z', 'l', 'malha', 'dobra', 'gancho', 'retangular', 'circular', 'espiral'];
 
@@ -4241,10 +4241,10 @@ function generateFooting(project: Project, e: Footing, type: FootingType, regras
         sink.avisos.push(`Elemento ${e.id}: estribo diagonal só é suportado em bloco sob estaca; regra ignorada.`);
         continue;
       }
-      // Estribo vertical fechado (mesma geometria de `estriboVertical`), mas em plano vertical que atravessa o eixo do
-      // bloco na direção da diagonal em planta: os dois ramos verticais ficam em extremidades opostas (cantos) e os
-      // ramos superior/inferior correm ao longo da diagonal. Sem distribuição, um único laço central passando pelo eixo;
-      // com quantidade/espaçamento, laços paralelos na direção perpendicular à diagonal.
+      // Estribo vertical fechado em plano vertical que atravessa o eixo do bloco por uma das duas diagonais em planta:
+      // `diagonalA` = canto (-X,-Y) ↔ (+X,+Y); `diagonalB` = canto (-X,+Y) ↔ (+X,-Y); ausente/`diagonalAmbas` gera as
+      // duas direções (formando o X em planta). Sem quantidade/espaçamento, um laço central por direção; com
+      // quantidade/espaçamento, laços paralelos na perpendicular de cada diagonal.
       const c = cover + rad;
       const ix = dims.width / 2 - c;
       const iy = dims.length / 2 - c;
@@ -4255,51 +4255,56 @@ function generateFooting(project: Project, e: Footing, type: FootingType, regras
         continue;
       }
       const D = Math.hypot(dims.width, dims.length);
-      const ux = dims.width / D;
-      const uy = dims.length / D;
-      const nx = -uy;
-      const ny = ux;
-      const maxS = ix * Math.abs(nx) + iy * Math.abs(ny);
-      const sHalf = maxS * 0.85;
-      const temDistribuicao = regra.quantidade !== undefined || regra.espacamentoCm !== undefined;
-      const offsets = temDistribuicao && sHalf > 1e-6 ? estacoesNaFaixa(-sHalf, sHalf, regra, 20) : [0];
+      const direcoesDiag: Array<'A' | 'B'> =
+        regra.direcao === 'diagonalA' ? ['A'] : regra.direcao === 'diagonalB' ? ['B'] : ['A', 'B'];
       const R = raioDobraCentroM(regra.bitolaMm, materialOf(regra));
       const ang = anguloUnicoEstribo(regra, ARMADURA_PADROES.ganchoEstriboGraus);
       const hookLen = ang > 0 ? parametrosGancho(regra, ang, 'fim').reto : 0;
       const Hplano = (zHi - zLo) / 2;
       const zMid = (zLo + zHi) / 2;
-      for (let k = 0; k < offsets.length; k++) {
-        const s = offsets[k]!;
-        let tLo = -Infinity;
-        let tHi = Infinity;
-        let valido = true;
-        const clipEixo = (p0: number, d: number, lim: number): void => {
-          if (Math.abs(d) < 1e-12) {
-            if (Math.abs(p0) > lim + 1e-7) valido = false;
-            return;
-          }
-          const a = (-lim - p0) / d;
-          const b = (lim - p0) / d;
-          const lo = Math.min(a, b);
-          const hi = Math.max(a, b);
-          if (lo > tLo) tLo = lo;
-          if (hi < tHi) tHi = hi;
-        };
-        clipEixo(s * nx, ux, ix);
-        clipEixo(s * ny, uy, iy);
-        if (!valido || !(tHi - tLo > 1e-5)) continue;
-        const halfLen = (tHi - tLo) / 2;
-        const midT = (tLo + tHi) / 2;
-        const midX = s * nx + midT * ux;
-        const midY = s * ny + midT * uy;
-        const est = estriboRetangular2D(halfLen, Hplano, R, k % 2 === 0 ? 0 : 3, ang, hookLen, R);
-        const pts: P3[] = est.pontos.map((p) => {
-          const lx = midX + p.x * ux;
-          const ly = midY + p.x * uy;
-          const w = footingLocalToWorld(e, lx, ly);
-          return [w.x, w.y, zMid + p.y];
-        });
-        if (!pushBar(sink, regra, regra.papel, undefined, pts, { ganchos: est.ganchos.map((g) => ({ ...g })) })) return;
+      let seqLaco = 0;
+      for (const dirDiag of direcoesDiag) {
+        const ux = dims.width / D;
+        const uy = (dirDiag === 'A' ? 1 : -1) * (dims.length / D);
+        const nx = -uy;
+        const ny = ux;
+        const maxS = ix * Math.abs(nx) + iy * Math.abs(ny);
+        const sHalf = maxS * 0.85;
+        const temDistribuicao = regra.quantidade !== undefined || regra.espacamentoCm !== undefined;
+        const offsets = temDistribuicao && sHalf > 1e-6 ? estacoesNaFaixa(-sHalf, sHalf, regra, 20) : [0];
+        for (const s of offsets) {
+          let tLo = -Infinity;
+          let tHi = Infinity;
+          let valido = true;
+          const clipEixo = (p0: number, d: number, lim: number): void => {
+            if (Math.abs(d) < 1e-12) {
+              if (Math.abs(p0) > lim + 1e-7) valido = false;
+              return;
+            }
+            const a = (-lim - p0) / d;
+            const b = (lim - p0) / d;
+            const lo = Math.min(a, b);
+            const hi = Math.max(a, b);
+            if (lo > tLo) tLo = lo;
+            if (hi < tHi) tHi = hi;
+          };
+          clipEixo(s * nx, ux, ix);
+          clipEixo(s * ny, uy, iy);
+          if (!valido || !(tHi - tLo > 1e-5)) continue;
+          const halfLen = (tHi - tLo) / 2;
+          const midT = (tLo + tHi) / 2;
+          const midX = s * nx + midT * ux;
+          const midY = s * ny + midT * uy;
+          const est = estriboRetangular2D(halfLen, Hplano, R, seqLaco % 2 === 0 ? 0 : 3, ang, hookLen, R);
+          seqLaco += 1;
+          const pts: P3[] = est.pontos.map((p) => {
+            const lx = midX + p.x * ux;
+            const ly = midY + p.x * uy;
+            const w = footingLocalToWorld(e, lx, ly);
+            return [w.x, w.y, zMid + p.y];
+          });
+          if (!pushBar(sink, regra, regra.papel, undefined, pts, { ganchos: est.ganchos.map((g) => ({ ...g })) })) return;
+        }
       }
     } else {
       sink.avisos.push(`Elemento ${e.id}: papel "${regra.papel}" não suportado para sapata.`);

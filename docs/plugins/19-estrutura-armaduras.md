@@ -36,7 +36,7 @@ Exportação/desenho de armadura (IFC, PDF, DXF, pranchas) está **fora de escop
 ```ts
 type ArmaduraPapel =
   | 'longitudinal' | 'estribo' | 'malha' | 'borda' | 'abertura' | 'conector' | 'arranque' | 'pele'
-  | 'estriboVertical' | 'diagonalX'; // bloco sob estaca (gaiola vertical XZ/YZ e estribo vertical diagonal pelo eixo)
+  | 'estriboVertical' | 'diagonalX'; // bloco sob estaca (gaiola vertical XZ/YZ e estribo vertical diagonal pelo eixo, nas duas diagonais)
 type ArmaduraDobraModo = 'auto' | 'ateFaceOposta' | 'fixo';
 type ArmaduraDirecao = 'axial' | 'transversal' | 'vertical' | 'horizontal' | 'x' | 'y' | 'normal';
 type ArmaduraFace =
@@ -451,14 +451,18 @@ bloco) e adiciona:
     cantos arredondados e ganchos 135° (ou 0/90/135/180) num canto, usando `estacoesNaFaixa` no eixo perpendicular
     (default 20 cm). Regras de `estriboVertical` são empilhadas por camada explícita/automática (`camada`/`folgaCamadaMm`),
     recuando o laço interno para não coincidir no cruzamento dos laços XZ/YZ.
-  - `papel:'diagonalX'` (estribo vertical diagonal): é um **estribo vertical fechado** (mesma construção de
+  - `papel:'diagonalX'` (exibido como **Diagonal**): é um **estribo vertical fechado** (mesma construção de
     `estriboVertical` — retângulo de cantos arredondados com ganchos 90/135/180° ou `0` fechado, trecho reto/raio de
-    dobra pela bitola/aço), mas em plano vertical que **atravessa o eixo do bloco na direção da diagonal em planta**:
-    os dois ramos verticais ficam em extremidades opostas (junto aos cantos opostos, recuados por `cob+Ø/2`) e os ramos
-    superior/inferior correm ao longo da diagonal. Sem `quantidade`/`espacamentoCm`, gera **um único laço central**
-    atravessando o eixo; com `quantidade`/`espacamentoCm`, distribui laços verticais paralelos na direção perpendicular
-    à diagonal (faixa útil ~85% do apoio da seção interna, recortando cada laço pelo retângulo interno do bloco).
+    dobra pela bitola/aço), mas em plano vertical que **atravessa o eixo do bloco na direção da diagonal em planta**.
+    `direcao` escolhe a orientação: `'diagonalA'` = canto `(-X,-Y) ↔ (+X,+Y)`, `'diagonalB'` = canto `(-X,+Y) ↔
+    (+X,-Y)` e `'diagonalAmbas'` (ou ausente = padrão) gera **as duas direções**, formando o X em planta com dois
+    estribos passando pelo eixo; cada direção tem ramos verticais em extremidades opostas (junto aos cantos, recuados
+    por `cob+Ø/2`) e ramos superior/inferior ao longo da diagonal. Sem `quantidade`/`espacamentoCm`, gera um laço
+    central por direção; com `quantidade`/`espacamentoCm`, distribui laços verticais paralelos na perpendicular de cada
+    diagonal (faixa útil ~85% do apoio da seção interna, recortando cada laço pelo retângulo interno do bloco).
     `gancho`/`ganchoInicio`/`ganchoFim` definem o ângulo dos dois ganchos no canto (padrão 135°; `0` fecha o laço).
+    Regras separadas com `direcao:'diagonalA'` e `direcao:'diagonalB'` permitem bitola/quantidade/ganchos próprios por
+    direção. A direção `'diagonalAmbas'` com quantidade N gera N laços em cada diagonal.
   - As margens de malhas/arranques no bloco seguem a regra do estribo perimetral quando `papel:'estribo'` existir.
 - **Validação**: `footingTypeError` (UI) e comandos/plugin recusam geometria piramidal inválida e estacas com raio ≤ 0,
   penetração fora de `[0, thickness]`, trecho abaixo ≤ 0, centro fora do bloco (`|x|+raio > width/2` ou
@@ -588,7 +592,7 @@ armadura quadrada:
       { "papel": "estribo", "bitolaMm": 8, "quantidade": 2, "gancho": 135 },
       { "papel": "estriboVertical", "direcao": "x", "bitolaMm": 8, "quantidade": 2, "gancho": 135 },
       { "papel": "estriboVertical", "direcao": "y", "bitolaMm": 8, "quantidade": 2, "gancho": 135 },
-      { "papel": "diagonalX", "bitolaMm": 8, "quantidade": 1, "gancho": 135 }
+      { "papel": "diagonalX", "direcao": "diagonalAmbas", "bitolaMm": 8, "quantidade": 1, "gancho": 135 }
     ]
   },
   "PileType": {
@@ -716,7 +720,8 @@ barras vazias, resumo zerado e avisos legíveis.
   arbitrário); ganchos de malha em pontos de espessura local insuficiente são encurtados/ignorados com aviso. O
   cobrimento perpendicular é aplicado às faces inclinadas e aos ganchos; malhas muito próximas das bordas inclinadas
   podem encurtar/ignorar o gancho em vez de sair do concreto.
-- Estaca/bloco: `diagonalX` é um estribo vertical fechado em plano diagonal através do eixo do bloco (um laço central
-  por padrão; `quantidade`/`espacamentoCm` geram laços paralelos na perpendicular da diagonal); o longitudinal da estaca
-  pode terminar no topo do bloco menos recobrimento ou em `estacaAlturaM` (altura acima da base do bloco, limitada ao
-  topo menos recobrimento/raio).
+- Estaca/bloco: `diagonalX` (Diagonal) é um estribo vertical fechado em plano diagonal através do eixo do bloco, com
+  duas direções configuráveis (`diagonalA`, `diagonalB` ou `diagonalAmbas`/ausente = ambas, um laço central por direção
+  por padrão; `quantidade`/`espacamentoCm` geram laços paralelos na perpendicular de cada diagonal); o longitudinal da
+  estaca pode terminar no topo do bloco menos recobrimento ou em `estacaAlturaM` (altura acima da base do bloco,
+  limitada ao topo menos recobrimento/raio).

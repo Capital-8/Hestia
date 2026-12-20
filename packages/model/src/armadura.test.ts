@@ -3190,26 +3190,31 @@ describe('armadura: dobras configuráveis, sapata piramidal, bloco/gaiola e esta
     }
 
     const diag = r.barras.filter((b) => b.papel === 'diagonalX');
-    // Um estribo vertical fechado (laço retangular com cantos arredondados e 2 ganchos) no plano vertical que
-    // atravessa o eixo do bloco na diagonal em planta (no bloco quadrado, plano y=x).
-    expect(diag).toHaveLength(1);
-    const dLoop = diag[0]!;
-    expect(dLoop.pontos.length).toBeGreaterThan(20);
-    expect(dLoop.ganchos).toHaveLength(2);
-    expect(dLoop.ganchos!.every((g) => g.anguloGraus === 135)).toBe(true);
+    // Por padrão (ambas as direções): dois estribos verticais fechados, um em cada plano diagonal (y=x e y=-x no
+    // bloco quadrado), cada um com 2 ganchos no canto.
+    expect(diag).toHaveLength(2);
     const inner = 1.2 / 2 - 0.025 - 0.004;
-    for (const q of dLoop.pontos) {
-      expect(q[0]).toBeCloseTo(q[1], 6); // plano diagonal y=x passando pelo centro
-      expect(Math.abs(q[0])).toBeLessThanOrEqual(inner + 1e-5);
-      expect(Math.abs(q[1])).toBeLessThanOrEqual(inner + 1e-5);
-      expect(q[2]).toBeGreaterThanOrEqual(-0.6 + 0.025 + 0.004 - 1e-5);
-      expect(q[2]).toBeLessThanOrEqual(-0.025 - 0.004 + 1e-5);
+    const planos = new Set<string>();
+    for (const dLoop of diag) {
+      expect(dLoop.pontos.length).toBeGreaterThan(20);
+      expect(dLoop.ganchos).toHaveLength(2);
+      expect(dLoop.ganchos!.every((g) => g.anguloGraus === 135)).toBe(true);
+      const emYIgualX = dLoop.pontos.every((q) => Math.abs(q[0] - q[1]) < 1e-5);
+      const emYIgualMenosX = dLoop.pontos.every((q) => Math.abs(q[0] + q[1]) < 1e-5);
+      expect(emYIgualX || emYIgualMenosX).toBe(true);
+      planos.add(emYIgualX ? 'A' : 'B');
+      for (const q of dLoop.pontos) {
+        expect(Math.abs(q[0])).toBeLessThanOrEqual(inner + 1e-5);
+        expect(Math.abs(q[1])).toBeLessThanOrEqual(inner + 1e-5);
+        expect(q[2]).toBeGreaterThanOrEqual(-0.6 + 0.025 + 0.004 - 1e-5);
+        expect(q[2]).toBeLessThanOrEqual(-0.025 - 0.004 + 1e-5);
+      }
+      expect(Math.min(...dLoop.pontos.map((q) => q[0]))).toBeCloseTo(-inner, 4);
+      expect(Math.max(...dLoop.pontos.map((q) => q[0]))).toBeCloseTo(inner, 4);
+      expect(Math.min(...dLoop.pontos.map((q) => q[2]))).toBeCloseTo(-0.6 + 0.025 + 0.004, 4);
+      expect(Math.max(...dLoop.pontos.map((q) => q[2]))).toBeCloseTo(-0.025 - 0.004, 4);
     }
-    // O laço tem dois ramos verticais nas extremidades opostas (cantos) e toca a altura útil de topo e base.
-    expect(Math.min(...dLoop.pontos.map((q) => q[0]))).toBeCloseTo(-inner, 4);
-    expect(Math.max(...dLoop.pontos.map((q) => q[0]))).toBeCloseTo(inner, 4);
-    expect(Math.min(...dLoop.pontos.map((q) => q[2]))).toBeCloseTo(-0.6 + 0.025 + 0.004, 4);
-    expect(Math.max(...dLoop.pontos.map((q) => q[2]))).toBeCloseTo(-0.025 - 0.004, 4);
+    expect(planos).toEqual(new Set(['A', 'B']));
 
     // Estacas: redonda tem 6 long + estribos circulares; quadrada tem 4 long + estribos quadrados.
     const long = r.barras.filter((b) => b.papel === 'longitudinal');
@@ -3438,7 +3443,7 @@ describe('armadura: dobras configuráveis, sapata piramidal, bloco/gaiola e esta
   });
 
 
-  it('estribo diagonal: quantidade/espaçamento geram laços verticais paralelos atravessando a diagonal; gancho 0 fecha o laço', () => {
+  it('estribo diagonal: duas direções configuráveis, quantidade/espaçamento e gancho 0', () => {
     const p = createEmptyProject();
     const base = p.footingTypes!['ft_bloco_80x80']!;
     const tipo = (extra: Partial<ArmaduraDef>): FootingType => ({
@@ -3454,31 +3459,50 @@ describe('armadura: dobras configuráveis, sapata piramidal, bloco/gaiola e esta
       p.footingTypes!['ft_bloco_80x80'] = t;
       return gerarArmaduraEstrutural(p, ft, t);
     };
-    const um = gerar({ quantidade: 1, gancho: 135 });
-    expect(um.avisos).toEqual([]);
-    expect(um.barras).toHaveLength(1);
-    const tres = gerar({ quantidade: 3, gancho: 135 });
-    expect(tres.avisos).toEqual([]);
-    expect(tres.barras).toHaveLength(3);
-    for (const b of tres.barras) {
-      expect(b.ganchos).toHaveLength(2);
-      expect(b.pontos.length).toBeGreaterThan(20);
-    }
-    // Laços paralelos: cada laço tem um deslocamento constante na perpendicular da diagonal (retângulo não quadrado).
     const D = Math.hypot(1.2, 0.8);
-    const nx = -(0.8 / D);
-    const ny = 1.2 / D;
-    const offsets = tres.barras.map((b) => {
-      const q = b.pontos[0]!;
-      return q[0] * nx + q[1] * ny;
-    }).sort((a, b) => a - b);
-    expect(offsets[0]).toBeLessThan(-0.05);
-    expect(offsets[1]).toBeCloseTo(0, 1);
-    expect(offsets[2]).toBeGreaterThan(0.05);
-    const reto = gerar({ quantidade: 1, gancho: 0 });
-    expect(reto.avisos).toEqual([]);
-    expect(reto.barras).toHaveLength(1);
-    expect(reto.barras[0]!.ganchos).toEqual([]);
-  });
+    const nA = { x: -0.8 / D, y: 1.2 / D };
+    const nB = { x: 0.8 / D, y: 1.2 / D };
+    const deslocamentos = (b: ArmaduraBarra, n: { x: number; y: number }): number[] =>
+      b.pontos.map((q) => q[0]! * n.x + q[1]! * n.y);
+    const constante = (b: ArmaduraBarra, n: { x: number; y: number }): boolean => {
+      const vals = deslocamentos(b, n);
+      return Math.max(...vals) - Math.min(...vals) < 1e-5;
+    };
+    const duas = gerar({ quantidade: 1, gancho: 135 });
+    expect(duas.avisos).toEqual([]);
+    expect(duas.barras).toHaveLength(2);
+    // Um laço em cada direção, ambos atravessando o eixo (deslocamento 0 na perpendicular).
+    for (const b of duas.barras) {
+      const emA = constante(b, nA);
+      const emB = constante(b, nB);
+      expect(emA !== emB).toBe(true);
+      const n = emA ? nA : nB;
+      expect(Math.abs(deslocamentos(b, n)[0]!)).toBeLessThan(1e-5);
+      expect(b.ganchos).toHaveLength(2);
+    }
+    expect(constante(duas.barras[0]!, nA)).toBe(true);
+    expect(constante(duas.barras[1]!, nB)).toBe(true);
 
+    const a3 = gerar({ direcao: 'diagonalA', quantidade: 3, gancho: 135 });
+    expect(a3.avisos).toEqual([]);
+    expect(a3.barras).toHaveLength(3);
+    for (const b of a3.barras) expect(constante(b, nA)).toBe(true);
+    const offA = a3.barras.map((b) => deslocamentos(b, nA)[0]!).sort((a, b) => a - b);
+    expect(offA[0]).toBeLessThan(-0.05);
+    expect(offA[1]).toBeCloseTo(0, 1);
+    expect(offA[2]).toBeGreaterThan(0.05);
+    for (const b of a3.barras) expect(b.ganchos).toHaveLength(2);
+
+    const b1 = gerar({ direcao: 'diagonalB', quantidade: 1, gancho: 0 });
+    expect(b1.avisos).toEqual([]);
+    expect(b1.barras).toHaveLength(1);
+    expect(b1.barras[0]!.ganchos).toEqual([]);
+    expect(constante(b1.barras[0]!, nB)).toBe(true);
+    expect(Math.abs(deslocamentos(b1.barras[0]!, nB)[0]!)).toBeLessThan(1e-5);
+
+    // Validação aceita as novas direções.
+    expect(validarArmadura([{ papel: 'diagonalX', direcao: 'diagonalA', bitolaMm: 8 }])).toEqual([]);
+    expect(validarArmadura([{ papel: 'diagonalX', direcao: 'diagonalB', bitolaMm: 8 }])).toEqual([]);
+    expect(validarArmadura([{ papel: 'diagonalX', direcao: 'diagonalAmbas', bitolaMm: 8 }])).toEqual([]);
+  });
 });

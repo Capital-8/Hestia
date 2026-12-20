@@ -1076,7 +1076,7 @@ describe('SecaoArmadura: bloco sob estaca (papéis, presets) e forma da sapata',
     });
     const diag = especificacaoPapel('footing', 'diagonalX');
     expect(diag).toMatchObject({
-      direcoes: [],
+      direcoes: ['diagonalAmbas', 'diagonalA', 'diagonalB'],
       faces: [],
       ganchos: ['', '0', '90', '135', '180'],
       distribuicao: true,
@@ -1124,8 +1124,14 @@ describe('SecaoArmadura: bloco sob estaca (papéis, presets) e forma da sapata',
       [regraBase({ papel: 'diagonalX', bitolaMm: 8, quantidade: 1, gancho: 135 })],
       { formaSapata: 'blocoEstaca' },
     );
-    expect(contem(diag, 'id="ctx-0-direcao"')).toBe(false);
+    expect(contem(diag, 'id="ctx-0-direcao"')).toBe(true);
     expect(contem(diag, 'data-direcao-fixa')).toBe(false);
+    expect(opcoesDeSelect(diag, 'ctx-0-direcao')).toEqual(['diagonalAmbas', 'diagonalA', 'diagonalB']);
+    expect(textosDeSelect(diag, 'ctx-0-direcao')).toEqual([
+      t('pt', 'arm_dir_diagonalAmbas'),
+      t('pt', 'arm_dir_diagonalA'),
+      t('pt', 'arm_dir_diagonalB'),
+    ]);
     expect(contem(diag, 'id="ctx-0-face"')).toBe(false);
     expect(contem(diag, 'id="ctx-0-camada"')).toBe(false);
     expect(contem(diag, 'id="ctx-0-folga"')).toBe(false);
@@ -1431,10 +1437,11 @@ describe('ArmaduraPrevia: piramidal, bloco sob estaca, armadura quadrada e ganch
     expect(preview).toContain('data-secao-armadura="quadrada"');
     expect(preview).toMatch(/data-papel="estriboVertical"[^>]*data-direcao="x"[^>]*data-estacoes="2"[^>]*data-quantidade="2"[^>]*data-gancho="135"/);
     expect(preview).toMatch(/data-papel="estriboVertical"[^>]*data-direcao="y"[^>]*data-estacoes="3"[^>]*data-quantidade="3"[^>]*data-gancho="135"/);
-    expect(preview).toMatch(/data-papel="diagonalX"[^>]*data-plano="diagonal"[^>]*data-loops="1"[^>]*data-gancho="135"/);
-    const blocoDiagPaths = /data-papel="diagonalX"[^>]*>([\s\S]*?)<\/g>/.exec(preview)?.[1] ?? '';
-    expect((blocoDiagPaths.match(/<rect/g) ?? []).length).toBe(1);
-    expect(blocoDiagPaths).toContain('arm-svg-gancho');
+    expect(preview).toMatch(/data-papel="diagonalX"[^>]*data-plano="diagonal"[^>]*data-direcao="diagonalAmbas"[^>]*data-loops="2"[^>]*data-gancho="135"/);
+    expect((preview.match(/data-laco-direcao="A"/g) ?? []).length).toBe(1);
+    expect((preview.match(/data-laco-direcao="B"/g) ?? []).length).toBe(1);
+    expect(preview).toContain('arm-svg-c-diagonalX');
+    expect(preview).toMatch(/data-laco-direcao="A"[^>]*><rect[^>]*class="[^"]*arm-svg-c-diagonalX/);
     expect((preview.match(/data-estribo="perimetral"/g) ?? []).length).toBe(2);
     // Grupos dos novos papéis são selecionáveis (role=button no grupo externo).
     const blocoVertical = /<g role="button"[^>]*>[\s\S]*?data-papel="estriboVertical"/.exec(preview);

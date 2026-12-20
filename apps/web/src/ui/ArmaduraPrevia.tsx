@@ -149,6 +149,7 @@ const ESPEC_POR_TIPO: Record<TipoArmaduraUI, Partial<Record<ArmaduraPapel, Espec
       distribuicao: true,
     }),
     diagonalX: spec({
+      direcoes: ['diagonalAmbas', 'diagonalA', 'diagonalB'],
       ganchos: GANCHOS_COMPLETOS,
       distribuicao: true,
     }),
@@ -2004,30 +2005,36 @@ function FormaSapata({
           );
         }
         if (r.papel === 'diagonalX') {
-          // Estribo vertical fechado em plano vertical que atravessa o eixo do bloco na diagonal em planta: na elevação
-          // aparece como um laço retangular vertical (dois ramos verticais em extremidades opostas + ramos ao longo da
-          // diagonal); com quantidade/espaçamento são gerados laços paralelos na perpendicular da diagonal.
+          // Estribo vertical fechado em plano vertical que atravessa o eixo do bloco pela diagonal em planta. Direções:
+          // diagonal A (canto -X,-Y ↔ +X,+Y), diagonal B (canto -X,+Y ↔ +X,-Y) ou ambas (padrão, formando X em planta).
           const c = cover + rad;
           const ix = larguraM / 2 - c;
           const iy = comprimentoM / 2 - c;
           if (!(ix > 1e-4 && iy > 1e-4)) return null;
           const D = Math.hypot(larguraM, comprimentoM);
-          const ux = larguraM / D;
-          const uy = comprimentoM / D;
-          const nx = -uy;
-          const ny = ux;
-          const maxS = ix * Math.abs(nx) + iy * Math.abs(ny);
-          const sHalf = maxS * 0.85;
-          const temDist = r.quantidade !== undefined || r.espacamentoCm !== undefined;
-          const estacoes = temDist && sHalf > 1e-6 ? estacoesFaixa(-sHalf, sHalf, r, 20, 30) : [0];
+          const direcao = r.direcao === 'diagonalA' || r.direcao === 'diagonalB' ? r.direcao : 'diagonalAmbas';
+          const dirs: Array<'A' | 'B'> = direcao === 'diagonalA' ? ['A'] : direcao === 'diagonalB' ? ['B'] : ['A', 'B'];
           const insetV = clamp(c * pxPorMetroZ, 2, Math.max(2, footH / 2 - 1));
           const yT = footY + insetV;
           const yB = footBottom - insetV;
           if (!(yB > yT)) return null;
           const R = raioDobraCentroM(r.bitolaMm, materialDe(r));
           const ang = anguloGanchoPreview(r.gancho, ARMADURA_PADROES.ganchoEstriboGraus);
-          const loops = estacoes
-            .map((sOffset, k) => {
+          const temDist = r.quantidade !== undefined || r.espacamentoCm !== undefined;
+          const loops: ReactElement[] = [];
+          let seq = 0;
+          for (const dir of dirs) {
+            const ux = larguraM / D;
+            const uy = (dir === 'A' ? 1 : -1) * (comprimentoM / D);
+            const nx = -uy;
+            const ny = ux;
+            const maxS = ix * Math.abs(nx) + iy * Math.abs(ny);
+            const sHalf = maxS * 0.85;
+            const estacoes = temDist && sHalf > 1e-6 ? estacoesFaixa(-sHalf, sHalf, r, 20, 30) : [0];
+            // Com as duas direções, desloca levemente cada família em X na elevação para evidenciar os dois estribos
+            // (eles se projetam no mesmo plano de frente, mas cruzam o bloco em diagonais opostas em planta).
+            const offX = dirs.length > 1 ? (dir === 'A' ? -1.1 : 1.1) : 0;
+            for (const sOffset of estacoes) {
               let tLo = -Infinity;
               let tHi = Infinity;
               let valido = true;
@@ -2045,15 +2052,16 @@ function FormaSapata({
               };
               clipEixo(sOffset * nx, ux, ix);
               clipEixo(sOffset * ny, uy, iy);
-              if (!valido || !(tHi - tLo > 1e-5)) return null;
+              if (!valido || !(tHi - tLo > 1e-5)) continue;
               const xA = sOffset * nx + tLo * ux;
               const xB = sOffset * nx + tHi * ux;
-              const x0 = 80 + Math.min(xA, xB) * pxPorMetroX;
-              const x1 = 80 + Math.max(xA, xB) * pxPorMetroX;
-              if (!(x1 > x0 + 1)) return null;
+              const x0 = 80 + Math.min(xA, xB) * pxPorMetroX + offX;
+              const x1 = 80 + Math.max(xA, xB) * pxPorMetroX + offX;
+              if (!(x1 > x0 + 1)) continue;
               const rx = clamp(R * pxPorMetroX, 0, Math.min(x1 - x0, yB - yT) / 2);
-              return (
-                <g key={k} data-laco={k}>
+              const idx = seq++;
+              loops.push(
+                <g key={idx} data-laco={idx} data-laco-direcao={dir}>
                   <rect
                     x={x0}
                     y={yT}
@@ -2064,10 +2072,10 @@ function FormaSapata({
                     className={classeLinha('diagonalX', sel, 'arm-svg-estribo')}
                   />
                   {ang > 0 && ganchoRetangular(x0, yT, x1, yB, ang)}
-                </g>
+                </g>,
               );
-            })
-            .filter((x): x is ReactElement => x !== null);
+            }
+          }
           if (loops.length === 0) return null;
           return (
             <g key={i} {...ev} data-indice={i} className={`arm-svg-grupo${sel ? ' arm-svg-sel' : ''}`}>
@@ -2075,6 +2083,7 @@ function FormaSapata({
                 data-papel="diagonalX"
                 data-indice={i}
                 data-plano="diagonal"
+                data-direcao={direcao}
                 data-loops={loops.length}
                 data-estacoes={loops.length}
                 data-quantidade={r.quantidade ?? loops.length}

@@ -218,7 +218,7 @@ export const ARMADURA_PRESETS_BLOCO_ESTACA: readonly PresetArmadura[] = [
     id: 'footing-diagonal-x',
     tipo: 'footing',
     labelKey: 'arm_preset_footing_diagonal_x',
-    regra: regra({ papel: 'diagonalX', bitolaMm: 8, quantidade: 1, gancho: 135 }),
+    regra: regra({ papel: 'diagonalX', direcao: 'diagonalAmbas', bitolaMm: 8, quantidade: 1, gancho: 135 }),
   },
 ];
 
@@ -243,6 +243,9 @@ const DIRECAO_KEY: Record<ArmaduraDirecao, keyof Dict> = {
   x: 'arm_dir_x',
   y: 'arm_dir_y',
   normal: 'arm_dir_normal',
+  diagonalA: 'arm_dir_diagonalA',
+  diagonalB: 'arm_dir_diagonalB',
+  diagonalAmbas: 'arm_dir_diagonalAmbas',
 };
 
 const FACE_KEY: Record<ArmaduraFace, keyof Dict> = {
@@ -645,8 +648,11 @@ export function resumoRegra(
   const direcao = regraAtual.direcao ? t(DIRECAO_KEY[regraAtual.direcao] ?? 'arm_nenhuma') : '';
   partes.push(direcao && regraAtual.direcao ? `${papel} ${direcao}` : papel);
   if (typeof regraAtual.bitolaMm === 'number') partes.push(`Ø${fmtValor(regraAtual.bitolaMm, lang)}`);
+  const fatorDiagonais =
+    regraAtual.papel === 'diagonalX' && regraAtual.direcao !== 'diagonalA' && regraAtual.direcao !== 'diagonalB' ? 2 : 1;
   if (regraAtual.quantidade !== undefined) {
-    partes.push(regraAtual.quantidade === 1 ? t('arm_barras_um') : t('arm_barras_varias', { n: regraAtual.quantidade }));
+    const qtd = regraAtual.quantidade * fatorDiagonais;
+    partes.push(qtd === 1 ? t('arm_barras_um') : t('arm_barras_varias', { n: qtd }));
   } else if (regraAtual.espacamentoCm !== undefined) {
     partes.push(t('arm_dist_espacamento', { v: fmtValor(regraAtual.espacamentoCm, lang) }));
   }
