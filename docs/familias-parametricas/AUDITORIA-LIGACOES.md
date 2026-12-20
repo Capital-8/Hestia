@@ -7,7 +7,7 @@ Ficha `elet-ligacoes-auditoria` (fase 1: auditoria + portão permanente). Regra 
 - Escopo: **171 famílias** da biblioteca nas disciplinas elétrica (força, dados, iluminação, comando/proteção), eletrodutos/eletrocalhas/leitos e preventivo (alarme/detecção/sinalização/emergência/hidrantes/chuveiro automático e rede de incêndio), incluindo o chuveiro elétrico misto. Módulos de proteção/comando de trilho ainda não são famílias próprias (vivem como corpos do quadro); a regra de borne em cima/embaixo fica no portão para quando virarem família. Barramentos, bornes e acessórios internos do quadro (trilho, pente, neutro/terra) também não têm família própria hoje: quando virarem família, o portão exige um terminal por furo com entrada de alimentação de ponte, e bornes de entrada (cima) e saída (baixo) por polo nos módulos.
 - Geometria: caixa envolvente da geometria resolvida (peças + corpos paramétricos, com repetições e condições do tipo padrão/todos os tipos), calculada sem tesselação e uma única vez por módulo no teste. Tolerância de posição: 2 mm; a direção de cada ligação precisa apontar para fora de uma face que contém o ponto (ou para fora do centro quando o ponto é interno).
 - Portão permanente: `packages/model/src/familia/biblioteca/auditoriaLigacoes.test.ts`. Ele exige entrada (ou ambos) e saída (ou ambos) nos papéis que pedem, ids estáveis e únicos, domínio coerente, fluxo coerente (entrada em cima e saída embaixo nos aparelhos de trilho), posição/direção na caixa envolvente e ausência de ligações coincidentes duplicadas. Famílias novas fora de `EXENTAS_DE_LIGACAO` e `LACUNAS_CONHECIDAS` reprovam; família listada em `LACUNAS_CONHECIDAS` que passar a cumprir também reprova (a lista só diminui).
-- Resumo de hoje: **138 aprovadas**, **8 isentas explícitas** e **25 lacunas conhecidas**.
+- Resumo depois da ficha `elet-ligacoes-corrige`: **163 aprovadas**, **8 isentas explícitas** e **0 lacunas conhecidas**.
 
 ## Isenções explícitas (`EXENTAS_DE_LIGACAO`)
 
@@ -22,33 +22,7 @@ Ficha `elet-ligacoes-auditoria` (fase 1: auditoria + portão permanente). Regra 
 
 ## Lacunas conhecidas de hoje (`LACUNAS_CONHECIDAS`)
 
-Estas famílias falham no portão e estão registradas para a ficha irmã `elet-ligacoes-corrige`; não falham nesta fase.
-
-- `fam_chuveiro_eletrico`: forca e eletroduto em z = 2000 mm, fora da caixa envolvente do corpo (2080..2164 mm).
-- `fam_disjuntor_entrada`: ligações coincidentes duplicadas nos bornes/cabos: cabo_entrada × eletroduto_topo e cabo_saida × eletroduto_base.
-- `fam_haste_aterramento`: ligações coincidentes duplicadas no conector do topo: cabo × eletroduto.
-- `fam_inc_placa_alarme`: sem ligações: falta alimentação na variante iluminada (a fotoluminescente é passiva).
-- `fam_inc_placa_extintor`: sem ligações: falta alimentação na variante iluminada (a fotoluminescente é passiva).
-- `fam_inc_placa_hidrante`: sem ligações: falta alimentação na variante iluminada (a fotoluminescente é passiva).
-- `fam_inc_placa_saida`: sem ligações: falta alimentação na variante iluminada (a fotoluminescente é passiva).
-- `fam_inc_placa_seta`: sem ligações: falta alimentação na variante iluminada (a fotoluminescente é passiva).
-- `fam_inc_detector_fumaca`: falta borne de laço/sinal no domínio incêndio (só tem alimentação e eletroduto).
-- `fam_inc_detector_temperatura`: falta borne de laço/sinal no domínio incêndio (só tem alimentação e eletroduto).
-- `fam_inc_acionador_manual`: falta borne de laço/sinal no domínio incêndio (só tem alimentação e eletroduto).
-- `fam_inc_avisador_sonoro`: falta borne de laço/sinal no domínio incêndio (só tem alimentação e eletroduto).
-- `fam_inc_central_alarme`: falta borne de laço/sinal no domínio incêndio (só tem alimentação e eletroduto).
-- `fam_inc_bloco_emergencia`: falta borne de laço/sinal no domínio incêndio (só tem alimentação e eletroduto).
-- `fam_luminaria_linear`: ligações coincidentes duplicadas: eletroduto_esq × forca (mesma posição e sentido).
-- `fam_luminaria_teto`: ligações coincidentes duplicadas: eletroduto × forca (mesma posição e sentido).
-- `fam_luz_arandela`: falta alimentação elétrica (domínio eletrica_forca): só tem entrada de eletroduto.
-- `fam_luz_fita_led`: falta alimentação elétrica (domínio eletrica_forca): só tem entrada de eletroduto.
-- `fam_luz_lustre`: falta alimentação elétrica (domínio eletrica_forca): só tem entrada de eletroduto.
-- `fam_luz_painel_led`: falta alimentação elétrica (domínio eletrica_forca): só tem entrada de eletroduto.
-- `fam_luz_pendente`: falta alimentação elétrica (domínio eletrica_forca): só tem entrada de eletroduto.
-- `fam_luz_piso`: falta alimentação elétrica (domínio eletrica_forca): só tem entrada de eletroduto.
-- `fam_luz_plafon`: falta alimentação elétrica (domínio eletrica_forca): só tem entrada de eletroduto.
-- `fam_luz_spot_embutir`: falta alimentação elétrica (domínio eletrica_forca): só tem entrada de eletroduto.
-- `fam_quadro_distribuicao`: sem ligação de saída/ambos: só tem uma entrada de eletroduto.
+Nenhuma: as 25 lacunas registradas pela auditoria inicial foram corrigidas pela ficha `elet-ligacoes-corrige` e removidas de `LACUNAS_CONHECIDAS`. A tabela abaixo mantém o registro da auditoria inicial (o que faltava em cada família); todas as famílias não isentas cumprem o portão.
 
 ## Tabela família × ligações
 

@@ -1,4 +1,5 @@
 import type { Familia, Parametro, Tipo } from '../tipos.ts';
+import type { Ligacao } from '../tiposLigacao.ts';
 import type { ClasseIfc, Primitivo2D, Simbolo2D } from '../tiposRepresentacao.ts';
 import { bloco, comprimento, derivado, enumerado, nova } from './novosApoio.ts';
 import { CONTEUDOS_PLACA, FACES_PLACA, MONTAGENS_PLACA, MODOS_FACE, TECNOLOGIAS_FACE, type ConteudoPlaca, type ModoFace } from './placaFaceTipos.ts';
@@ -63,10 +64,27 @@ function simboloPlaca(texto: string): Simbolo2D {
   ]);
 }
 
-/** Acrescenta o símbolo, a lista vazia de ligações e a classe IFC a uma família de `nova`. */
+/** Ligações da placa: a variante iluminada recebe alimentação e entrada de eletroduto; a fotoluminescente é passiva. */
+function ligacoesPlaca(): Ligacao[] {
+  const quando = 'tecnologia == "iluminada"';
+  return [
+    {
+      id: 'forca', nome: 'Ponto de força (placa iluminada)', dominio: 'eletrica_forca', sistema: 'Elétrica', secao: 'redonda',
+      posicao: ['montagem == "bandeira" ? 0 : L / 2', 'montagem == "bandeira" ? 0 : Eface', 'hInst + A / 2'],
+      direcao: ['0', '1', '0'], diametro: '20', fluxo: 'entrada', quando,
+    },
+    {
+      id: 'eletroduto', nome: 'Entrada de eletroduto: topo (placa iluminada)', dominio: 'eletroduto', sistema: 'Eletrodutos', secao: 'redonda',
+      posicao: ['montagem == "bandeira" ? 0 : L / 2', 'montagem == "bandeira" ? -L / 2 : Eface / 2', 'hInst + A'],
+      direcao: ['0', '0', '1'], diametro: '20', fluxo: 'ambos', quando,
+    },
+  ];
+}
+
+/** Acrescenta o símbolo e as ligações condicionais da placa iluminada à família de `nova`. */
 function comSinalizacao(f: Familia, simbolos: Simbolo2D[]): Familia {
   const ifc: ClasseIfc = 'IFCBUILDINGELEMENTPROXY';
-  return { ...f, ligacoes: [], simbolos, ifc: { classe: ifc } };
+  return { ...f, ligacoes: ligacoesPlaca(), simbolos, ifc: { classe: ifc } };
 }
 
 function parametroTexto(id: string, nome: string): Parametro {
@@ -145,7 +163,7 @@ function familiaPlaca(d: DadosPlaca): Familia {
 export const FAMILIA_INC_PLACA_SAIDA: Familia = familiaPlaca({
   id: 'fam_inc_placa_saida',
   nome: 'Placa de saída de emergência',
-  descricao: 'Placa de parede de saída de emergência com face paramétrica (figura, texto ou figura e texto), fotoluminescente ou iluminada, face simples ou dupla e montagem em parede, sobre porta, bandeira ou suspensa. A altura de instalação (piso → base) vai em hInst; 1,80 m é o padrão da nota incendio.placa.altura. Não tem ligação de rede.',
+  descricao: 'Placa de parede de saída de emergência com face paramétrica (figura, texto ou figura e texto), fotoluminescente ou iluminada, face simples ou dupla e montagem em parede, sobre porta, bandeira ou suspensa. A altura de instalação (piso → base) vai em hInst; 1,80 m é o padrão da nota incendio.placa.altura. A ligação de força e a entrada de eletroduto só existem na variante iluminada; a fotoluminescente é passiva.',
   L: 300,
   A: 150,
   hInst: 1800, // CONFERIR: valor típico de mercado (conferir) — nota incendio.placa.altura
@@ -164,7 +182,7 @@ export const FAMILIA_INC_PLACA_SAIDA: Familia = familiaPlaca({
 export const FAMILIA_INC_PLACA_EXTINTOR: Familia = familiaPlaca({
   id: 'fam_inc_placa_extintor',
   nome: 'Placa de extintor',
-  descricao: 'Placa de parede de extintor com face paramétrica (figura, texto ou figura e texto), fotoluminescente ou iluminada, face simples ou dupla e montagem escolhida. A altura de instalação (piso → base) vai em hInst; 1,80 m é o padrão. Não tem ligação de rede.',
+  descricao: 'Placa de parede de extintor com face paramétrica (figura, texto ou figura e texto), fotoluminescente ou iluminada, face simples ou dupla e montagem escolhida. A altura de instalação (piso → base) vai em hInst; 1,80 m é o padrão. A ligação de força e a entrada de eletroduto só existem na variante iluminada; a fotoluminescente é passiva.',
   L: 200,
   A: 200,
   hInst: 1800, // CONFERIR: valor típico de mercado (conferir)
@@ -178,7 +196,7 @@ export const FAMILIA_INC_PLACA_EXTINTOR: Familia = familiaPlaca({
 export const FAMILIA_INC_PLACA_HIDRANTE: Familia = familiaPlaca({
   id: 'fam_inc_placa_hidrante',
   nome: 'Placa de hidrante',
-  descricao: 'Placa de parede de hidrante com face paramétrica (figura, texto ou figura e texto), fotoluminescente ou iluminada, face simples ou dupla e montagem escolhida. A altura de instalação (piso → base) vai em hInst; 1,80 m é o padrão. Não tem ligação de rede.',
+  descricao: 'Placa de parede de hidrante com face paramétrica (figura, texto ou figura e texto), fotoluminescente ou iluminada, face simples ou dupla e montagem escolhida. A altura de instalação (piso → base) vai em hInst; 1,80 m é o padrão. A ligação de força e a entrada de eletroduto só existem na variante iluminada; a fotoluminescente é passiva.',
   L: 200,
   A: 200,
   hInst: 1800, // CONFERIR: valor típico de mercado (conferir)
@@ -192,7 +210,7 @@ export const FAMILIA_INC_PLACA_HIDRANTE: Familia = familiaPlaca({
 export const FAMILIA_INC_PLACA_ALARME: Familia = familiaPlaca({
   id: 'fam_inc_placa_alarme',
   nome: 'Placa de acionador de alarme',
-  descricao: 'Placa de parede de acionador manual de alarme com face paramétrica (figura, texto ou figura e texto), fotoluminescente ou iluminada, face simples ou dupla e montagem escolhida. A altura de instalação (piso → base) vai em hInst; 1,80 m é o padrão. Não tem ligação de rede.',
+  descricao: 'Placa de parede de acionador manual de alarme com face paramétrica (figura, texto ou figura e texto), fotoluminescente ou iluminada, face simples ou dupla e montagem escolhida. A altura de instalação (piso → base) vai em hInst; 1,80 m é o padrão. A ligação de força e a entrada de eletroduto só existem na variante iluminada; a fotoluminescente é passiva.',
   L: 200,
   A: 280,
   hInst: 1800, // CONFERIR: valor típico de mercado (conferir)
@@ -208,7 +226,7 @@ export const FAMILIA_INC_PLACA_ALARME: Familia = familiaPlaca({
 export const FAMILIA_INC_PLACA_SETA: Familia = familiaPlaca({
   id: 'fam_inc_placa_seta',
   nome: 'Placa de seta de rota de fuga',
-  descricao: 'Placa de parede de seta de rota de fuga com face paramétrica (figura, texto ou figura e texto), fotoluminescente ou iluminada, face simples ou dupla e montagem escolhida. A altura de instalação (piso → base) vai em hInst; 1,80 m é o padrão. Não tem ligação de rede.',
+  descricao: 'Placa de parede de seta de rota de fuga com face paramétrica (figura, texto ou figura e texto), fotoluminescente ou iluminada, face simples ou dupla e montagem escolhida. A altura de instalação (piso → base) vai em hInst; 1,80 m é o padrão. A ligação de força e a entrada de eletroduto só existem na variante iluminada; a fotoluminescente é passiva.',
   L: 300,
   A: 150,
   hInst: 1800, // CONFERIR: valor típico de mercado (conferir) — nota incendio.placa.altura

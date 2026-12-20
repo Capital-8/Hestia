@@ -143,7 +143,7 @@ describe('aparelhos de banho (ficha M41): por tipo', () => {
 });
 
 describe('aparelhos de banho (ficha M41): números da ficha', () => {
-  it('chuveiro elétrico padrão: água fria (80, 300, 2112) DN 20 e força (80, 300, 2000) DN 20', () => {
+  it('chuveiro elétrico padrão: água fria (80, 300, 2112) DN 20 e força (80, 300, 2144) DN 20', () => {
     const f = porId('fam_chuveiro_eletrico');
     expect(f.pecas.map((p) => p.id)).toEqual(['braco', 'crina', 'corpo']);
     const env = ambiente(f, 'padrao');
@@ -154,7 +154,7 @@ describe('aparelhos de banho (ficha M41): números da ficha', () => {
     expect([fria.dominio, fria.sistema, fria.fluxo]).toEqual(['agua_fria', 'Água fria', 'entrada']);
 
     const forca = ligacao(f, 'forca');
-    expect(vetor(forca.posicao, env)).toEqual([80, 300, 2000]);
+    expect(vetor(forca.posicao, env)).toEqual([80, 300, 2144]);
     expect(numero(forca.diametro ?? '0', env)).toBe(20);
     expect([forca.dominio, forca.sistema, forca.fluxo]).toEqual(['eletrica_forca', 'Elétrica', 'entrada']);
 

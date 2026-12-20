@@ -207,20 +207,36 @@ describe('entrada de energia e medição: ligações nos pontos reais (valores l
     expect(ligacaoEm(f, env, 'eletroduto_dir')).toMatchObject({ pos: [300, 60, 450], dir: [1, 0, 0] });
   });
 
-  it('disjuntor de entrada: topo e base para eletroduto e cabo', () => {
+  it('disjuntor de entrada: eletroduto no topo/base e cabos nos bornes frontais superior/inferior', () => {
     const f = familia('fam_disjuntor_entrada');
     const env = ambiente(f, 'bi');
     expect(ligacaoEm(f, env, 'eletroduto_topo')).toMatchObject({ pos: [18, -35, 1183], dir: [0, 0, 1] });
     expect(ligacaoEm(f, env, 'eletroduto_base')).toMatchObject({ pos: [18, -35, 1100], dir: [0, 0, -1] });
-    expect(ligacaoEm(f, env, 'cabo_entrada')).toMatchObject({ pos: [18, -35, 1183], dir: [0, 0, 1], dominio: 'eletrica_forca' });
-    expect(ligacaoEm(f, env, 'cabo_saida')).toMatchObject({ pos: [18, -35, 1100], dir: [0, 0, -1], dominio: 'eletrica_forca' });
+    const entrada = ligacaoEm(f, env, 'cabo_entrada');
+    expect(entrada).toMatchObject({ dir: [0, 1, 0], dominio: 'eletrica_forca' });
+    expect(entrada.pos[0]).toBe(18);
+    expect(entrada.pos[1]).toBe(0);
+    expect(entrada.pos[2]).toBeCloseTo(1173.04, 6);
+    const saida = ligacaoEm(f, env, 'cabo_saida');
+    expect(saida).toMatchObject({ dir: [0, 1, 0], dominio: 'eletrica_forca' });
+    expect(saida.pos[0]).toBe(18);
+    expect(saida.pos[1]).toBe(0);
+    expect(saida.pos[2]).toBeCloseTo(1109.96, 6);
   });
 
-  it('haste de aterramento: cabo e eletroduto no conector do topo; haste vertical de 2,4 m', () => {
+  it('haste de aterramento: cabo e eletroduto separados no conector do topo; haste vertical de 2,4 m', () => {
     const f = familia('fam_haste_aterramento');
     const env = ambiente(f, 'padrao');
-    expect(ligacaoEm(f, env, 'cabo')).toMatchObject({ pos: [8, 8, 2400], dir: [0, 0, 1], dominio: 'eletrica_forca' });
-    expect(ligacaoEm(f, env, 'eletroduto')).toMatchObject({ pos: [8, 8, 2400], dir: [0, 0, 1], dominio: 'eletroduto' });
+    const cabo = ligacaoEm(f, env, 'cabo');
+    expect(cabo).toMatchObject({ dir: [0, 0, 1], dominio: 'eletrica_forca' });
+    expect(cabo.pos[0]).toBeCloseTo(3.2, 6);
+    expect(cabo.pos[1]).toBe(8);
+    expect(cabo.pos[2]).toBe(2400);
+    const eletroduto = ligacaoEm(f, env, 'eletroduto');
+    expect(eletroduto).toMatchObject({ dir: [0, 0, 1], dominio: 'eletroduto' });
+    expect(eletroduto.pos[0]).toBeCloseTo(12.8, 6);
+    expect(eletroduto.pos[1]).toBe(8);
+    expect(eletroduto.pos[2]).toBe(2400);
     const haste = corpo(f, 'haste');
     expect(haste.forma.tipo).toBe('extrusao');
     if (haste.forma.tipo === 'extrusao') expect(num(haste.forma.comprimento, env)).toBe(2340);

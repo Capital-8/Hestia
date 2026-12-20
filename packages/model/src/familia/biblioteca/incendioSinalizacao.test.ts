@@ -94,14 +94,17 @@ describe('sinalização de emergência (ficha M93): cadastro', () => {
   });
 
   for (const f of INCENDIO_SINALIZACAO) {
-    it(`${f.id}: valida sem erro, equipamento de hidrossanitário, de parede, sem ligações e IFC proxy`, () => {
+    it(`${f.id}: valida sem erro, equipamento de hidrossanitário, de parede, ligação condicional à placa iluminada e IFC proxy`, () => {
       expect(validarFamilia(f).filter((p) => p.nivel === 'erro')).toEqual([]);
       expect(f.categoria).toBe('equipamento');
       expect(f.disciplina).toBe('hidrossanitario');
       // A etiqueta 'equipamento' entra em `nova` e sai nos conectores (a `Familia` não guarda a etiqueta).
       expect(f.conectores?.every((c) => c.etiqueta === 'equipamento')).toBe(true);
       expect(f.hospedagem).toBe('parede');
-      expect(f.ligacoes).toEqual([]);
+      expect((f.ligacoes ?? []).map((l) => l.id)).toEqual(['forca', 'eletroduto']);
+      expect(f.ligacoes?.every((l) => l.quando === 'tecnologia == "iluminada"')).toBe(true);
+      expect(f.ligacoes?.map((l) => l.dominio)).toEqual(['eletrica_forca', 'eletroduto']);
+      expect(f.ligacoes?.map((l) => l.fluxo)).toEqual(['entrada', 'ambos']);
       expect(f.ifc?.classe).toBe('IFCBUILDINGELEMENTPROXY');
     });
   }

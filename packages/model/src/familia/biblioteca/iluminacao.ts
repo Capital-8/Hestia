@@ -47,7 +47,10 @@ interface DadosIluminacao {
  * família elétrica da biblioteca tem (a posição é modelagem, CONFERIR).
  */
 function ligacaoDeEletroduto(): Ligacao[] {
-  return [ligacaoEletrica('eletroduto', 'Entrada de eletroduto: topo (CONFERIR)', 'eletroduto', ['L / 2', 'P / 2', 'A'], ['0', '0', '1'], { diametro: '20' })];
+  return [
+    ligacaoEletrica('eletroduto', 'Entrada de eletroduto: topo (CONFERIR)', 'eletroduto', ['L / 2', 'P / 2', 'A'], ['0', '0', '1'], { diametro: '20' }),
+    ligacaoEletrica('forca', 'Ponto de força (bornes no topo)', 'eletrica_forca', ['L / 2 + 10', 'P / 2', 'A'], ['0', '0', '1'], { diametro: '20', fluxo: 'entrada' }),
+  ];
 }
 
 /**

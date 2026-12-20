@@ -40,33 +40,7 @@ const EXENTAS_DE_LIGACAO: Readonly<Record<string, string>> = {
 };
 
 /** Lacunas conhecidas de hoje: não falham ainda; a lista só diminui quando a ficha irmã corrigir. */
-const LACUNAS_CONHECIDAS: Readonly<Record<string, string>> = {
-  fam_chuveiro_eletrico: 'forca e eletroduto em z = 2000 mm, fora da caixa envolvente do corpo (2080..2164 mm).',
-  fam_disjuntor_entrada: 'ligações coincidentes duplicadas nos bornes/cabos: cabo_entrada × eletroduto_topo e cabo_saida × eletroduto_base.',
-  fam_haste_aterramento: 'ligações coincidentes duplicadas no conector do topo: cabo × eletroduto.',
-  fam_inc_placa_alarme: 'sem ligações: falta alimentação na variante iluminada (a fotoluminescente é passiva).',
-  fam_inc_placa_extintor: 'sem ligações: falta alimentação na variante iluminada (a fotoluminescente é passiva).',
-  fam_inc_placa_hidrante: 'sem ligações: falta alimentação na variante iluminada (a fotoluminescente é passiva).',
-  fam_inc_placa_saida: 'sem ligações: falta alimentação na variante iluminada (a fotoluminescente é passiva).',
-  fam_inc_placa_seta: 'sem ligações: falta alimentação na variante iluminada (a fotoluminescente é passiva).',
-  fam_inc_detector_fumaca: 'falta borne de laço/sinal no domínio incêndio (só tem alimentação e eletroduto).',
-  fam_inc_detector_temperatura: 'falta borne de laço/sinal no domínio incêndio (só tem alimentação e eletroduto).',
-  fam_inc_acionador_manual: 'falta borne de laço/sinal no domínio incêndio (só tem alimentação e eletroduto).',
-  fam_inc_avisador_sonoro: 'falta borne de laço/sinal no domínio incêndio (só tem alimentação e eletroduto).',
-  fam_inc_central_alarme: 'falta borne de laço/sinal no domínio incêndio (só tem alimentação e eletroduto).',
-  fam_inc_bloco_emergencia: 'falta borne de laço/sinal no domínio incêndio (só tem alimentação e eletroduto).',
-  fam_luminaria_linear: 'ligações coincidentes duplicadas: eletroduto_esq × forca (mesma posição e sentido).',
-  fam_luminaria_teto: 'ligações coincidentes duplicadas: eletroduto × forca (mesma posição e sentido).',
-  fam_luz_arandela: 'falta alimentação elétrica (domínio eletrica_forca): só tem entrada de eletroduto.',
-  fam_luz_fita_led: 'falta alimentação elétrica (domínio eletrica_forca): só tem entrada de eletroduto.',
-  fam_luz_lustre: 'falta alimentação elétrica (domínio eletrica_forca): só tem entrada de eletroduto.',
-  fam_luz_painel_led: 'falta alimentação elétrica (domínio eletrica_forca): só tem entrada de eletroduto.',
-  fam_luz_pendente: 'falta alimentação elétrica (domínio eletrica_forca): só tem entrada de eletroduto.',
-  fam_luz_piso: 'falta alimentação elétrica (domínio eletrica_forca): só tem entrada de eletroduto.',
-  fam_luz_plafon: 'falta alimentação elétrica (domínio eletrica_forca): só tem entrada de eletroduto.',
-  fam_luz_spot_embutir: 'falta alimentação elétrica (domínio eletrica_forca): só tem entrada de eletroduto.',
-  fam_quadro_distribuicao: 'sem ligação de saída/ambos: só tem uma entrada de eletroduto.',
-};
+const LACUNAS_CONHECIDAS: Readonly<Record<string, string>> = {};
 
 /** Famílias que só recebem alimentação (carga terminal), sem saída física. */
 const SO_ENTRADA = new Set([
@@ -134,10 +108,10 @@ const FAMILIAS: readonly Familia[] = [...new Map([...BIBLIOTECA_BASE, ...BIBLIOT
   .sort((a, b) => a.id.localeCompare(b.id));
 
 /** Ambiente do tipo: valores do tipo (ou padrão) e fórmulas avaliadas até estabilizar. */
-function ambiente(f: Familia, tipoId: string | undefined): Record<string, Valor> {
+function ambiente(f: Familia, tipoId: string | undefined, extra: Record<string, Valor> = {}): Record<string, Valor> {
   const tipo = f.tipos.find((t) => t.id === (tipoId ?? f.tipoPadrao)) ?? f.tipos.find((t) => t.id === f.tipoPadrao);
   const env: Record<string, Valor> = {};
-  for (const p of f.parametros) env[p.id] = tipo?.valores[p.id] ?? p.padrao;
+  for (const p of f.parametros) env[p.id] = extra[p.id] ?? tipo?.valores[p.id] ?? p.padrao;
   for (let rodada = 0; rodada <= f.parametros.length + 2; rodada++) {
     let mudou = false;
     for (const p of f.parametros) {
@@ -563,22 +537,20 @@ function analisarFamilia(f: Familia): ResultadoFamilia {
 
   const tipos = f.tipos.length > 0 ? f.tipos.map((t) => t.id) : [undefined];
   const resolvidasPorId = new Map<string, LigacaoResolvida>();
-  for (const tipoId of tipos) {
-    let env: Record<string, Valor>;
+  const processarAmbiente = (env: Record<string, Valor>): void => {
     let caixa: Caixa | null;
     let ligs: LigacaoResolvida[];
     try {
-      env = ambiente(f, tipoId);
       caixa = caixaDaFamilia(f, env);
       ligs = ligacoesResolvidas(f, env);
     } catch (erro) {
       problemas.add(`fórmula inválida: ${erro instanceof Error ? erro.message : String(erro)}`);
-      continue;
+      return;
     }
     for (const l of ligs) if (!resolvidasPorId.has(l.id)) resolvidasPorId.set(l.id, l);
     if (caixa === null) {
       problemas.add('sem geometria resolvida');
-      continue;
+      return;
     }
     for (const l of ligs) {
       const fora: string[] = [];
@@ -632,6 +604,46 @@ function analisarFamilia(f: Familia): ResultadoFamilia {
         }
         if (baixo.length > 0 && !baixo.some((l) => l.fluxo === 'saida' || l.fluxo === 'ambos')) {
           problemas.add('proteção/comando sem saída na parte de baixo');
+        }
+      }
+    }
+  };
+  const envsVistos = new Set<string>();
+  for (const tipoId of tipos) {
+    let env: Record<string, Valor>;
+    try {
+      env = ambiente(f, tipoId);
+    } catch (erro) {
+      problemas.add(`fórmula inválida: ${erro instanceof Error ? erro.message : String(erro)}`);
+      continue;
+    }
+    processarAmbiente(env);
+    envsVistos.add(`${tipoId ?? ''}|${JSON.stringify(env)}`);
+    for (const l of f.ligacoes ?? []) {
+      if (l.quando === undefined) continue;
+      let ativo: boolean;
+      try {
+        ativo = quandoVerdadeiro(l.quando, env, `${f.id}/${l.id}.quando`);
+      } catch {
+        continue;
+      }
+      if (ativo) continue;
+      for (const p of f.parametros) {
+        if (p.tipo !== 'enum' || p.opcoes === undefined || !l.quando.includes(p.id)) continue;
+        for (const opt of p.opcoes) {
+          let candidato: Record<string, Valor>;
+          let ativa = false;
+          try {
+            candidato = ambiente(f, tipoId, { [p.id]: opt.valor });
+            ativa = quandoVerdadeiro(l.quando, candidato, `${f.id}/${l.id}.quando`);
+          } catch {
+            continue;
+          }
+          if (!ativa) continue;
+          const chave = `${tipoId ?? ''}|${JSON.stringify(candidato)}`;
+          if (envsVistos.has(chave)) continue;
+          envsVistos.add(chave);
+          processarAmbiente(candidato);
         }
       }
     }
@@ -720,42 +732,13 @@ describe('auditoria das ligações elétricas e preventivas', () => {
     const problemasGeometricos = ANALISE.filter((r) => !EXENTAS_DE_LIGACAO[r.id] && r.problemas.some((p) => /fora da caixa|direção|coincidentes/.test(p)));
     const naoLacunas = problemasGeometricos.filter((r) => LACUNAS_CONHECIDAS[r.id] === undefined).map((r) => r.id);
     expect(naoLacunas).toEqual([]);
-    expect(problemasGeometricos.map((r) => r.id).sort()).toEqual([
-      'fam_chuveiro_eletrico',
-      'fam_disjuntor_entrada',
-      'fam_haste_aterramento',
-      'fam_luminaria_linear',
-      'fam_luminaria_teto',
-    ]);
+    expect(problemasGeometricos.map((r) => r.id).sort()).toEqual([]);
   });
 
   it('domínio e fluxo são coerentes; entrada em cima e saída embaixo nos aparelhos de trilho', () => {
     const problemasDeFluxoOuDominio = ANALISE.filter(
       (r) => !EXENTAS_DE_LIGACAO[r.id] && r.problemas.some((p) => /domínio|fluxo|entrada na parte de cima|saída na parte de baixo|entrada\/ambos|saída\/ambos|laço\/sinal|alimentação elétrica|sem ligações/.test(p)),
     ).map((r) => r.id);
-    expect(problemasDeFluxoOuDominio.sort()).toEqual(
-      [
-        'fam_inc_acionador_manual',
-        'fam_inc_avisador_sonoro',
-        'fam_inc_bloco_emergencia',
-        'fam_inc_central_alarme',
-        'fam_inc_detector_fumaca',
-        'fam_inc_detector_temperatura',
-        'fam_inc_placa_alarme',
-        'fam_inc_placa_extintor',
-        'fam_inc_placa_hidrante',
-        'fam_inc_placa_saida',
-        'fam_inc_placa_seta',
-        'fam_luz_arandela',
-        'fam_luz_fita_led',
-        'fam_luz_lustre',
-        'fam_luz_painel_led',
-        'fam_luz_pendente',
-        'fam_luz_piso',
-        'fam_luz_plafon',
-        'fam_luz_spot_embutir',
-        'fam_quadro_distribuicao',
-      ].sort(),
-    );
+    expect(problemasDeFluxoOuDominio.sort()).toEqual([]);
   });
 });
