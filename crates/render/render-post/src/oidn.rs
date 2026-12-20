@@ -89,6 +89,44 @@ pub fn oidn_burst_threads_here() -> i32 {
     oidn_burst_threads(cores, std::env::var(OIDN_THREADS_ENV).ok().as_deref())
 }
 
+/// Reserva mínima de threads lógicas livres para manter a interface do aplicativo responsiva.
+pub const CPU_UI_RESERVE_THREADS: usize = 4;
+
+/// Orçamento de threads de CPU para trabalho paralelo de render, sempre deixando `reserve_ui`
+/// threads livres quando a máquina possui mais núcleos que a reserva (ex.: 28 → 24).
+#[must_use]
+pub fn cpu_worker_budget(available_cores: usize, reserve_ui: usize) -> usize {
+    if available_cores <= reserve_ui {
+        (available_cores / 2).max(1)
+    } else {
+        available_cores - reserve_ui
+    }
+}
+
+/// Threads para o filtro de IA por faixas na captura: aproveita até `total - 4` núcleos na
+/// máquina dedicada (em vez do teto antigo de 8/16), mantendo sempre >= 4 livres para a interface.
+#[must_use]
+pub fn oidn_capture_band_threads(available_cores: usize, interactive_stream: bool, env_override: Option<&str>) -> i32 {
+    if let Some(parsed) = env_override.and_then(|s| s.trim().parse::<i32>().ok()).filter(|&n| n > 0) {
+        return parsed.min(i32::try_from(available_cores.max(1)).unwrap_or(24)).max(1);
+    }
+    let budget = cpu_worker_budget(available_cores, CPU_UI_RESERVE_THREADS);
+    let target = if interactive_stream {
+        // Durante a captura com prévia ao vivo em andamento, mantém margem extra sem cair para 8 em máquinas grandes.
+        (budget * 3 / 4).max(budget.saturating_sub(4)).max(1)
+    } else {
+        budget
+    };
+    i32::try_from(target.clamp(1, 24)).unwrap_or(4)
+}
+
+/// [`oidn_capture_band_threads`] para esta máquina.
+#[must_use]
+pub fn oidn_capture_band_threads_here(interactive_stream: bool) -> i32 {
+    let cores = std::thread::available_parallelism().map(std::num::NonZeroUsize::get).unwrap_or(2);
+    oidn_capture_band_threads(cores, interactive_stream, std::env::var(OIDN_THREADS_ENV).ok().as_deref())
+}
+
 /// Calcula o limite de memória scratch (`maxMemoryMB`) para o filtro OIDN.
 #[must_use]
 pub fn oidn_memory_limit_mb(env_override: Option<&str>) -> i32 {
@@ -1111,6 +1149,21 @@ mod tests {
         assert_eq!(oidn_memory_limit_mb(Some("1024")), 1024);
         assert_eq!(oidn_memory_limit_mb(Some("99999")), 4096);
         assert_eq!(oidn_memory_limit_mb(Some("abc")), OIDN_DEFAULT_MAX_MEMORY_MB);
+    }
+
+    #[test]
+    fn orcamento_de_threads_cpu_reserva_quatro_para_interface() {
+        assert_eq!(cpu_worker_budget(2, CPU_UI_RESERVE_THREADS), 1);
+        assert_eq!(cpu_worker_budget(4, CPU_UI_RESERVE_THREADS), 2);
+        assert_eq!(cpu_worker_budget(8, CPU_UI_RESERVE_THREADS), 4);
+        assert_eq!(cpu_worker_budget(16, CPU_UI_RESERVE_THREADS), 12);
+        assert_eq!(cpu_worker_budget(28, CPU_UI_RESERVE_THREADS), 24);
+        assert_eq!(cpu_worker_budget(64, CPU_UI_RESERVE_THREADS), 60);
+
+        assert_eq!(oidn_capture_band_threads(28, false, None), 24);
+        assert_eq!(oidn_capture_band_threads(28, true, None), 20);
+        assert_eq!(oidn_capture_band_threads(28, true, Some("12")), 12);
+        assert_eq!(oidn_capture_band_threads(4, true, Some("12")), 4);
     }
 
     #[cfg(not(target_arch = "wasm32"))]

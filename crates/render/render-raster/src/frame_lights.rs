@@ -70,8 +70,8 @@ use crate::area_lights::{resolve_area_lights, AreaLightPack, AreaLightsCount, Gp
 use crate::culling::{Frustum, CULL_EPSILON};
 use crate::gpu::GpuContext;
 use crate::ies_lights::{self, IesPack};
-use crate::light_tree::{build_light_tree, GpuLightTreeNode, GPU_LIGHT_TREE_NODE_BYTES, PT_MAX_AREA_LIGHTS, PT_MAX_POINT_LIGHTS};
-use crate::lights::{derived_range, resolve_lights, LightPack, LightsCount, GPU_LIGHT_BYTES};
+use crate::light_tree::{build_light_tree, GpuLightTreeNode, GPU_LIGHT_TREE_NODE_BYTES, LIGHT_TREE_MIN_LIGHTS, PT_MAX_AREA_LIGHTS, PT_MAX_POINT_LIGHTS};
+use crate::lights::{derived_range, resolve_lights, GpuLight, LightPack, LightsCount, GPU_LIGHT_BYTES};
 use crate::params::{IES_PROFILE_MAX, IES_TEXTURE_HEIGHT, IES_TEXTURE_WIDTH, RT_AREA_SHADOW_MAX, RT_LIGHT_SHADOW_MAX};
 use crate::rt::area_shadow::{assign_area_shadow_layers, select_area_shadow_lights, RT_AREA_SHADOW_FORMAT};
 use crate::rt::light_shadow::RT_LIGHT_SHADOW_FORMAT;
@@ -231,6 +231,10 @@ pub struct FrameLights {
     /// Árvore binária de luzes por importância (`GpuLightTreeNode`, 64 B por nó) para o traceador.
     light_tree_storage: wgpu::Buffer,
     light_tree_capacity: u32,
+    /// Assinatura da última árvore enviada à GPU (`None` = árvore vazia); pula rebuild/upload quando inalterada.
+    last_light_tree_sig: std::cell::Cell<Option<u64>>,
+    /// Indica se o último upload teve alguma luz local (pontual, spot ou área).
+    last_has_local_lights: std::cell::Cell<bool>,
     /// Máscara `R32Float` em array, uma camada por luz com sombra; vive aqui porque o grupo 3 é um só.
     /// Mantida viva junto do `mask_view` (o view sozinho não é dono do recurso).
     _mask: wgpu::Texture,
@@ -251,6 +255,23 @@ impl std::fmt::Debug for FrameLights {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("FrameLights").field("capacity", &self.capacity).finish_non_exhaustive()
     }
+}
+
+/// Assinatura determinística rápida dos buffers de luz enviados à árvore binária.
+#[must_use]
+pub fn light_tree_signature(points: &[GpuLight], areas: &[GpuAreaLight]) -> u64 {
+    let mut h = 0xcbf2_9ce4_8422_2325_u64;
+    let mix = |h: &mut u64, bytes: &[u8]| {
+        for &b in bytes {
+            *h ^= u64::from(b);
+            *h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    };
+    mix(&mut h, &(points.len() as u64).to_le_bytes());
+    mix(&mut h, &(areas.len() as u64).to_le_bytes());
+    mix(&mut h, bytemuck::cast_slice(points));
+    mix(&mut h, bytemuck::cast_slice(areas));
+    h
 }
 
 /// Entrada de storage somente leitura de um array de luzes.
@@ -366,6 +387,8 @@ impl FrameLights {
             area_shadow_storage,
             light_tree_storage,
             light_tree_capacity,
+            last_light_tree_sig: std::cell::Cell::new(None),
+            last_has_local_lights: std::cell::Cell::new(false),
             _mask: mask,
             mask_view,
             _area_mask: area_mask,
@@ -436,6 +459,12 @@ impl FrameLights {
     #[must_use]
     pub fn light_tree_buffer(&self) -> &wgpu::Buffer {
         &self.light_tree_storage
+    }
+
+    /// `true` se o último upload continha pelo menos uma luz pontual, spot ou de área.
+    #[must_use]
+    pub fn has_local_lights(&self) -> bool {
+        self.last_has_local_lights.get()
     }
 
     /// Bind group do grupo 3 (contagens, storages das luzes, máscaras e perfis IES).
@@ -542,14 +571,29 @@ impl FrameLights {
         // z = 0: nenhuma camada de área publicada; o passe de sombra chama `set_area_shadow_layers`.
         queue.write_buffer(&self.area_count, 0, bytemuck::bytes_of(&area.counts()));
 
-        // Atualiza a árvore binária de importância (sem tocar em `LightsCount.count.w`, usado pelo filtro de sombra).
-        let tree_nodes = build_light_tree(&point.lights, &area.lights);
-        if tree_nodes.is_empty() {
-            queue.write_buffer(&self.light_tree_storage, 0, bytemuck::bytes_of(&GpuLightTreeNode::empty()));
+        // Atualiza a árvore binária de importância apenas acima do limiar (> 12 luzes) e quando mudou.
+        // Sem luzes ou em cenas pequenas, a árvore nunca é construída nem consultada pelo shader.
+        let total_lights = point.lights.len() + area.lights.len();
+        self.last_has_local_lights.set(total_lights > 0);
+        if total_lights <= LIGHT_TREE_MIN_LIGHTS {
+            if self.last_light_tree_sig.get().is_some() {
+                queue.write_buffer(&self.light_tree_storage, 0, bytemuck::bytes_of(&GpuLightTreeNode::empty()));
+                self.last_light_tree_sig.set(None);
+            }
         } else {
-            let max_nodes = self.light_tree_capacity as usize;
-            let upload_slice = &tree_nodes[..tree_nodes.len().min(max_nodes)];
-            queue.write_buffer(&self.light_tree_storage, 0, bytemuck::cast_slice(upload_slice));
+            let tree_sig = light_tree_signature(&point.lights, &area.lights);
+            if self.last_light_tree_sig.get() != Some(tree_sig) {
+                let tree_nodes = build_light_tree(&point.lights, &area.lights);
+                if tree_nodes.is_empty() {
+                    queue.write_buffer(&self.light_tree_storage, 0, bytemuck::bytes_of(&GpuLightTreeNode::empty()));
+                    self.last_light_tree_sig.set(None);
+                } else {
+                    let max_nodes = self.light_tree_capacity as usize;
+                    let upload_slice = &tree_nodes[..tree_nodes.len().min(max_nodes)];
+                    queue.write_buffer(&self.light_tree_storage, 0, bytemuck::cast_slice(upload_slice));
+                    self.last_light_tree_sig.set(Some(tree_sig));
+                }
+            }
         }
 
         FrameLightPacks {
@@ -1132,5 +1176,19 @@ mod tests {
         // Com alcance inválido na visível, só a válida entra.
         visivel.range = Some(0.0);
         assert_eq!(select_shadow_lights_ranked(&[atras, visivel], [0.0, 0.0, 1.7], Some(&frustum), 1), vec![0]);
+    }
+
+    #[test]
+    fn assinatura_da_arvore_de_luzes_e_estavel_e_sensivel_a_mudancas() {
+        let mut p1: GpuLight = bytemuck::Zeroable::zeroed();
+        p1.pos_range = [1.0, 2.0, 3.0, 10.0];
+        p1.color_int = [1.0, 0.9, 0.8, 50.0];
+        let mut p2 = p1;
+        let s1 = light_tree_signature(&[p1], &[]);
+        let s2 = light_tree_signature(&[p2], &[]);
+        assert_eq!(s1, s2);
+        p2.color_int[3] = 75.0;
+        let s3 = light_tree_signature(&[p2], &[]);
+        assert_ne!(s1, s3);
     }
 }
