@@ -221,7 +221,7 @@ export const ARMADURA_PADROES = {
 } as const;
 
 /**
- * Constantes didáticas de dobra/gancho (NBR 6118 simplificada).
+ * Constantes didáticas de dobra/gancho (regra simplificada).
  * `fatorPino` é o diâmetro interno do pino (mandril) em múltiplos de Ø; o raio da LINHA DO EIXO é
  * `(fatorPino + 1) × Ø / 2` (pino 4Ø → eixo 2,5Ø). `fatorReto` é o trecho reto do gancho em múltiplos de Ø.
  */
@@ -483,7 +483,7 @@ export function pesoAcoKgPorMetro(bitolaMm: number): number {
 }
 
 /**
- * Raio da LINHA DO EIXO da dobra (m) em função da bitola e do aço, pela regra didática da NBR 6118:
+ * Raio da LINHA DO EIXO da dobra (m) em função da bitola e do aço, pela regra didática simplificada:
  * CA-50 ≤20 mm: pino 4Ø → eixo 2,5Ø; CA-50 >20: pino 5Ø → 3Ø; CA-60 ≤20: pino 5Ø → 3Ø; CA-60 >20: pino 6Ø → 3,5Ø.
  * Demais aços: pino 4Ø (eixo 2,5Ø).
  */

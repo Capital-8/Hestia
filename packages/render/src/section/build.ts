@@ -27,7 +27,8 @@ import { estiloMepNoCorte, halosLigacaoNoCorte } from './sectionMep.ts';
 import { sectionStyleOf } from './style.ts';
 import { silhuetasPlantaNoCorte } from './vegetacao.ts';
 import { LEVEL_HEAD_RADIUS_MM, LEVEL_TEXT_GAP_MM, sectionLevelHeadLayout, sectionLevelHeadShape, sectionLevelLine } from './levelSelection.ts';
-import { ALPHA_CONTORNO_ISOLADO, opsDeArmadurasDaSecao, type SectionArmadurasOptions } from './armaduras.ts';
+import type { SectionArmadurasOptions } from './armaduras.ts';
+import { aplicarArmadurasNaSecao } from './armadurasAplicar.ts';
 
 export interface SectionInput {
   project: Project;
@@ -547,38 +548,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
     if (s.plano) { const h = halosLigacaoNoCorte(p, s.plano, input.highlight, v.zoom, theme, hidden); strokes.push(...h.strokes); labels.push(...h.labels); }
   }
 
-  // Armaduras 2D (docs/plugins/22-armaduras-cortes.md): mesmas barras paramétricas do 3D/coleta projetadas em (t,z) da
-  // vista. `off`/ausente não entra aqui (zero regressão). Em `isolar`, o desenho normal sai inteiro e ficam só as
-  // armaduras com um contorno tênue da silhueta; em `sobrepor`, as barras entram por cima do desenho normal.
-  const modoArmaduras = input.armaduras?.modo;
-  if (modoArmaduras && modoArmaduras !== 'off') {
-    const hiddenArmadura = new Set<Id>(input.hidden ?? []);
-    for (const id of input.armaduras?.hidden ?? []) hiddenArmadura.add(id);
-    if (hasCategoryHidden) {
-      for (const el of Object.values(p.elements)) {
-        const cat = categoriaDoElemento(el, p) ?? 'component';
-        if (!paint[cat].visible) hiddenArmadura.add(el.id);
-      }
-    }
-    const ops = opsDeArmadurasDaSecao({
-      project: p,
-      section: s,
-      view: input.view,
-      opts: { ...input.armaduras!, hidden: hiddenArmadura },
-      scale: style.scale,
-      zoom: v.zoom,
-    });
-    if (modoArmaduras === 'isolar') {
-      fills.length = 0;
-      strokes.length = 0;
-      labels.length = 0;
-      for (const ring of ringsOf(s.silhouette)) {
-        strokes.push({ pts: ring, closed: true, widthPx: 1, color: theme.inkSoft, alpha: ALPHA_CONTORNO_ISOLADO });
-      }
-    }
-    fills.push(...ops.fills);
-    strokes.push(...ops.strokes);
-  }
+  aplicarArmadurasNaSecao({ project: p, section: s, view: input.view, armaduras: input.armaduras, hidden: input.hidden, paint, hasCategoryHidden, scale: style.scale, zoom: v.zoom, theme, fills, strokes, labels });
 
   return { background: theme.bg, fills, strokes, labels };
 }

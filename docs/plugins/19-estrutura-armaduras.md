@@ -184,7 +184,7 @@ apenas os cantos ficam retos e a região útil é o retângulo `±Lx0, ±Ly0`; b
 continuam cabendo normalmente. Só é rejeitada a seção sem espaço para cobrimento + estribo + barra (`Lx0 ≤ 0` ou
 `Ly0 ≤ 0`, ou raio interno `≤ 0` no pilar circular).
 
-### 3.2 Dobras, raio mínimo e ganchos (didático, NBR 6118 simplificada)
+### 3.2 Dobras, raio mínimo e ganchos (didático, regra simplificada)
 
 O raio da **linha do eixo** da dobra é `(fatorPino + 1) × Ø / 2` (o pino/mandril tem diâmetro interno `fatorPino × Ø`,
 então o diâmetro da linha do eixo é `(fatorPino + 1) × Ø`):
@@ -693,7 +693,7 @@ barras vazias, resumo zerado e avisos legíveis.
 
 - Não substitui projeto/detalhamento normativo: não verifica taxa mínima/máxima de armadura, ELU/ELS, ancoragem,
   emendas/traspasse, comprimento de ancoragem por aderência, classes de agressividade, flambagem ou espaçamento mínimo
-  normativo entre barras por agregado. As tabelas de dobra/gancho são didáticas (NBR 6118 simplificada) e configuráveis
+  normativo entre barras por agregado. As tabelas de dobra/gancho são didáticas (regra simplificada) e configuráveis
   no código por `ARMADURA_DOBRAS`.
 - Barras são linhas/polilinhas no eixo com raio nominal em metadados (`raioM`/`diametroM`), não malhas 3D de seção.
 - Pilar: `rect` e `round` têm geometria própria; `i-section` é aproximada pelo retângulo externo (`width × depth`).
