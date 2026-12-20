@@ -4,7 +4,7 @@ import { KITS, inclinacaoNoTeto, levelElevation, newId, poseDaPecaHospedada, zIn
 import { ToolBase } from './base.ts';
 import { pegadaPreviewItems } from './componentGhost.ts';
 import { hospedeiroDaPecaNoPonto } from './hospedagemInsercao.ts';
-import { ajustarLampadaAoSoquete } from './encaixeSoquete.ts';
+import { ajustarLampadaAoSoqueteDetalhado } from './encaixeSoquete.ts';
 import { ServicoSnap3D, type ResultadoSnap3D } from './servicoSnap3d.ts';
 import { pontoDaVista } from './planoVista.ts';
 import { quadroAtivo } from './tuboCorteHelper.ts';
@@ -48,6 +48,8 @@ export class ComponentTool extends ToolBase {
   private giro3d = estadoGiroInicial();
   private mirrored = false;
   private lastPointer: PointerInfo | null = null;
+  /** Aviso da última prévia/inserção de lâmpada quando o soquete próximo é de outro tipo (ex.: GU10). */
+  private avisoSoquete: string | null = null;
   private ultimo3d: [number, number, number] | null = null;
   /** Snaps/inferência 3D compartilhados com o traçado MEP (extremidade, meio, interseção, face). */
   private readonly snap3d = new ServicoSnap3D();
@@ -66,6 +68,7 @@ export class ComponentTool extends ToolBase {
     this.items = [];
     this.inf = null;
     this.lastPointer = null;
+    this.avisoSoquete = null;
     this.giro3d = estadoGiroInicial();
     this.mirrored = false;
     this.ultimo3d = null;
@@ -148,9 +151,18 @@ export class ComponentTool extends ToolBase {
     return this.encaixarNoSoquete(familia, this.comHospedeiro(familia, z === null ? baseCentrada : { ...baseCentrada, z }));
   }
 
-  /** Lâmpada avulsa: encaixa no soquete de luminária próximo; as demais famílias passam direto. */
+  /** Lâmpada avulsa: encaixa no soquete compatível próximo; avisa o tipo exigido quando o soquete é de outro tipo. */
   private encaixarNoSoquete(familia: Familia, c: Component): Component {
-    return ajustarLampadaAoSoquete(this.env.project(), familia, c, { levelId: c.levelId });
+    const r = ajustarLampadaAoSoqueteDetalhado(this.env.project(), familia, c, { levelId: c.levelId });
+    this.avisoSoquete = r.situacao === 'soquete_incompativel' && r.tipoNecessario !== undefined
+      ? this.t('tl_msg_soquete_incompativel', { tipo: r.tipoNecessario })
+      : null;
+    return r.componente;
+  }
+
+  /** Mostra na barra de status o aviso da última lâmpada avaliada (soquete de outro tipo), quando houver. */
+  private avisarSoquete(): void {
+    if (this.avisoSoquete !== null) this.env.say(this.avisoSoquete);
   }
 
   /** Peça de parede/teto nasce ligada ao hospedeiro sob o ponto (0.2.9); sem hospedeiro, segue solta. */
@@ -196,11 +208,13 @@ export class ComponentTool extends ToolBase {
       const pt = pontoDaVista(this.env, inf.point);
       const zRel = pt.z - levelElevation(this.env.project(), this.env.levelId());
       const c = this.draft(familia, { x: pt.x, y: pt.y }, 'preview', zRel);
+      this.avisarSoquete();
       this.items.push(...previaCorteDoComponente(this.env.project(), c, q));
       return;
     }
     if (p.ray3d || p.hitZ !== undefined) {
       const { c, r } = this.instancia3d(familia, p, 'preview');
+      this.avisarSoquete();
       this.ultimo3d = r.ponto;
       this.segs3d = [...previa3dDoComponente(this.env.project(), c), ...this.previaCaixaDeTeto(c), ...r.guias.filter((g) => g.label)];
       this.items.push(...pegadaPreviewItems(this.env.project(), c), { kind: 'point', at: { x: r.x, y: r.y } });
@@ -209,6 +223,7 @@ export class ComponentTool extends ToolBase {
     this.ultimo3d = null;
     this.segs3d = [];
     const c = this.draft(familia, inf.point, 'preview');
+    this.avisarSoquete();
     this.items.push(...pegadaPreviewItems(this.env.project(), c), { kind: 'point', at: inf.point });
   }
 
@@ -276,7 +291,8 @@ export class ComponentTool extends ToolBase {
       this.env.say(e instanceof Error ? e.message : String(e));
       return;
     }
-    this.env.say(`${familia.nome} inserido. Clique para inserir outro; Esc sai.`);
+    const aviso = this.avisoSoquete !== null ? ` ${this.avisoSoquete}` : '';
+    this.env.say(`${familia.nome} inserido.${aviso} Clique para inserir outro; Esc sai.`);
   }
 
   /**

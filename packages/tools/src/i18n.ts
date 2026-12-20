@@ -1190,6 +1190,7 @@ const PT = {
   tl_msg_brise_no_type: 'O projeto não tem tipo de brise.',
   tl_undo_create_brise: 'Criar brise',
 
+  tl_msg_soquete_incompativel: 'Soquete incompatível: use lâmpada {tipo}.',
 } as const;
 
 export type Dict = typeof PT;
@@ -2350,6 +2351,7 @@ const EN: Record<DictKey, string> = {
   tl_msg_brise_no_type: 'The project has no brise type.',
   tl_undo_create_brise: 'Create brise',
 
+  tl_msg_soquete_incompativel: 'Incompatible socket: use a {tipo} lamp.',
 };
 
 /** Texto da chave no idioma pedido, com interpolação `{nome}`. EN ausente cai em PT; nunca devolve `undefined`. */
@@ -3601,6 +3603,7 @@ const ES: Record<DictKey, string> = {
   tl_msg_brise_no_type: 'El proyecto no tiene tipo de brise.',
   tl_undo_create_brise: 'Crear brise',
 
+  tl_msg_soquete_incompativel: 'Portalámparas incompatible: use una lámpara {tipo}.',
 };
 
 const DE: Record<DictKey, string> = {
@@ -4758,6 +4761,7 @@ const DE: Record<DictKey, string> = {
   tl_msg_brise_no_type: 'Das Projekt hat keinen Brise-Typ.',
   tl_undo_create_brise: 'Brise erstellen',
 
+  tl_msg_soquete_incompativel: 'Unpassende Fassung: verwenden Sie eine Lampe {tipo}.',
 };
 
 /** Dicionário do idioma, com fallback EN→PT aplicado em 	. */
@@ -5954,6 +5958,7 @@ const FR: Record<DictKey, string> = {
   tl_msg_brise_no_type: 'Le projet n’a pas de type de brise.',
   tl_undo_create_brise: 'Créer un brise',
 
+  tl_msg_soquete_incompativel: 'Douille incompatible : utilisez une ampoule {tipo}.',
 };
 
 const IT: Record<DictKey, string> = {
@@ -7137,6 +7142,7 @@ const IT: Record<DictKey, string> = {
   tl_msg_brise_no_type: 'Il progetto non ha un tipo di brise.',
   tl_undo_create_brise: 'Crea brise',
 
+  tl_msg_soquete_incompativel: 'Portalampade incompatibile: usare una lampadina {tipo}.',
 };
 
 const PL: Record<DictKey, string> = {
@@ -8320,4 +8326,5 @@ const PL: Record<DictKey, string> = {
   tl_msg_brise_no_type: 'Projekt nie ma typu brise.',
   tl_undo_create_brise: 'Utwórz brise',
 
+  tl_msg_soquete_incompativel: 'Nieodpowiednie gniazdo: użyj żarówki {tipo}.',
 };

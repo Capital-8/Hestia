@@ -31,7 +31,7 @@ import {
   type Project,
   type ProjectStore,
 } from '@hestia/model';
-import { ajustarLampadaAoSoquete, hospedeiroDaPecaNoPonto } from '@hestia/tools';
+import { ajustarLampadaAoSoqueteDetalhado, hospedeiroDaPecaNoPonto } from '@hestia/tools';
 import type { Vec2 } from '@hestia/geom';
 import { create } from 'zustand';
 import { editor } from '../../editor/controller.ts';
@@ -134,6 +134,8 @@ export interface InsercaoBlocoAtiva {
   ultimaAlturaMm?: number;
   /** A peça de parede não coube no trecho entre quinas (aviso na barra de status). */
   naoCoube?: boolean;
+  /** Lâmpada avulsa sobre soquete de outro tipo: aviso do tipo de lâmpada necessário. */
+  avisoSoquete?: string;
 }
 
 export interface OpcoesMoverInsercao {
@@ -405,8 +407,16 @@ export function moverInsercaoBloco(ponto: Vec2, opcoes: OpcoesMoverInsercao): In
       if (pose.status) status = pose.status;
     }
   }
-  // Lâmpada avulsa: com um soquete de luminária próximo, a base coincide com ele (senão fica solta no ponto).
-  proximo.rascunho = ajustarLampadaAoSoquete(cur.store?.project ?? cur.projetoPrevia, cur.familia, proximo.rascunho, { levelId: cur.levelId });
+  // Lâmpada avulsa: encaixa no soquete compatível próximo; sem alvo, usa a cota apontada ou a altura padrão do tipo.
+  // Soquete de outro tipo não recebe a lâmpada e mostra ao usuário qual tipo ele aceita.
+  const encaixe = ajustarLampadaAoSoqueteDetalhado(cur.store?.project ?? cur.projetoPrevia, cur.familia, proximo.rascunho, { levelId: cur.levelId });
+  proximo.rascunho = encaixe.componente;
+  if (encaixe.situacao === 'soquete_incompativel' && encaixe.tipoNecessario !== undefined) {
+    proximo.avisoSoquete = traduzir(useI18n.getState().lang, 'mep_lampada_soquete_incompativel', { tipo: encaixe.tipoNecessario });
+    status = proximo.avisoSoquete;
+  } else {
+    delete proximo.avisoSoquete;
+  }
   useInsercaoBloco.setState({ ativo: proximo });
   useUi.setState((s) => ({ status, previewTick: s.previewTick + 1 }));
   return proximo;
@@ -595,12 +605,13 @@ export function confirmarInsercaoBloco(manterAtivo = true, store: ProjectStore =
   }
 
   const aviso = cur.naoCoube ? `${traduzir(useI18n.getState().lang, 'm44_insercao_nao_cabe')} · ` : '';
+  const avisoSoquete = cur.avisoSoquete ? `${cur.avisoSoquete} · ` : '';
   useUi.setState((s) => ({
     selection: [componente.id],
     selectedLevel: null,
     status: manterAtivo
-      ? `${aviso}${cur.familia.nome} inserido · clique para colocar outro ou Esc para concluir`
-      : `${aviso}${cur.familia.nome} inserido.`,
+      ? `${aviso}${avisoSoquete}${cur.familia.nome} inserido · clique para colocar outro ou Esc para concluir`
+      : `${aviso}${avisoSoquete}${cur.familia.nome} inserido.`,
     previewTick: s.previewTick + 1,
   }));
 

@@ -130,7 +130,7 @@ describe('lâmpada avulsa nas ferramentas do Modificar', () => {
     const solta = componentes(ctx.store.project).filter((c) => c.familyId === FAMILIA).find((c) => c.x === 10)!;
     expect(solta).toBeDefined();
     expect(solta.y).toBeCloseTo(10, 6);
-    expect(solta.z).toBe(0);
+    expect(solta.z).toBe(2.2);
   });
 
   it('selecionar, ativar/desativar, mover ou inserir um não recalcula os outros; teto de tempo folgado', () => {

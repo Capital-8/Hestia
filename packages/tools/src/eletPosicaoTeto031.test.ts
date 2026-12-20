@@ -160,22 +160,31 @@ describe('elet-posicao-teto: lâmpada A60 e T8 encaixam no soquete da luminária
     expect(bboxMundo(ctx, lampada).min[2]).toBeGreaterThan(2);
   });
 
-  it('T8 clicada sobre a calha T8 coincide com o soquete da calha e fica acima do piso', () => {
+  it('T8 clicada sobre a calha T8 coincide com o soquete da ponta, fica deitada ao longo da calha e acima do piso', () => {
     const ctx = makeEnv();
     const calha = adicionar(ctx, 'calha', 'fam_luminaria_calha_t8', 't8_1x1200', 3, 4, 2.4);
     const soqueteCalha = direcaoSoquete(ctx.store.project, calha);
-    expect(soqueteCalha.posicaoMundo).toEqual([3.6, 4.06, 2.4]);
-    expect(soqueteCalha.direcaoMundo).toEqual([0, 0, -1]);
+    expect(soqueteCalha.posicaoMundo[0]).toBeCloseTo(3, 6);
+    expect(soqueteCalha.posicaoMundo[1]).toBeCloseTo(4.06, 6);
+    expect(soqueteCalha.posicaoMundo[2]).toBeCloseTo(2.4301, 6);
+    expect(soqueteCalha.direcaoMundo).toEqual([-1, 0, 0]);
 
     escolher(ctx, 'fam_lampada', 't8_600');
-    tool('component', ctx.env).click(P(3.6, 4.06));
+    tool('component', ctx.env).click(P(3, 4.06));
     const lampada = todos(ctx, 'fam_lampada')[0]!;
     const soqueteLamp = direcaoSoquete(ctx.store.project, lampada);
     expect(soqueteLamp.posicaoMundo[0]).toBeCloseTo(soqueteCalha.posicaoMundo[0], 9);
     expect(soqueteLamp.posicaoMundo[1]).toBeCloseTo(soqueteCalha.posicaoMundo[1], 9);
     expect(soqueteLamp.posicaoMundo[2]).toBeCloseTo(soqueteCalha.posicaoMundo[2], 9);
-    expect(lampada.z).toBeCloseTo(2.4, 6);
-    expect(bboxMundo(ctx, lampada).min[2]).toBeGreaterThan(1);
+    expect(lampada.z).toBeCloseTo(2.4301, 6);
+    const m = matrizDoComponente(lampada);
+    expect(m[8]).toBeCloseTo(1, 6);
+    expect(m[9]).toBeCloseTo(0, 6);
+    expect(m[10]).toBeCloseTo(0, 6);
+    const caixa = bboxMundo(ctx, lampada);
+    expect(caixa.min[2]).toBeGreaterThan(1);
+    expect(caixa.min[0]).toBeGreaterThanOrEqual(3 - 1e-6);
+    expect(caixa.max[0]).toBeLessThanOrEqual(3.6 + 1e-6);
   });
 
   it('a orientação acompanha um soquete de parede (arandela): eixo +Z da lâmpada segue para fora da parede', () => {

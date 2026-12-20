@@ -14,7 +14,7 @@ import {
   type ResultadoArrasto,
 } from '@hestia/engine';
 import { familiaDaBiblioteca, levelElevation, newId, zInicialNoNivel, type Component, type Familia, type Id, type Project, type ProjectStore } from '@hestia/model';
-import { ajustarLampadaAoSoquete } from '@hestia/tools';
+import { ajustarLampadaAoSoqueteDetalhado } from '@hestia/tools';
 import { screenToWorld, type Viewport } from '@hestia/render';
 import type { Camera } from 'three';
 import { t as traduzir, useI18n, type Dict } from './i18n.ts';
@@ -217,12 +217,13 @@ export function soltarFamilia({ store, familiaId, levelId, ponto, paredeAlvo, ca
   // Luminária de teto nasce presa ao forro do nível (ficha W57): o `z` é local ao nível, como no `ComponentTool`.
   const zTeto = zInicialNoNivel(projetoDaPose, familia, levelId, resolverComponente(projetoDaPose, rascunho).env);
   if (zTeto !== null) componente.z = zTeto;
-  const comSoquete = ajustarLampadaAoSoquete(projetoDaPose, familia, componente, { levelId });
-  componente.x = comSoquete.x;
-  componente.y = comSoquete.y;
-  componente.z = comSoquete.z;
-  componente.rotation = comSoquete.rotation;
-  if (comSoquete.inclinacao !== undefined) componente.inclinacao = comSoquete.inclinacao;
+  const encaixe = ajustarLampadaAoSoqueteDetalhado(projetoDaPose, familia, componente, { levelId });
+  const posicionado = encaixe.componente;
+  componente.x = posicionado.x;
+  componente.y = posicionado.y;
+  componente.z = posicionado.z;
+  componente.rotation = posicionado.rotation;
+  if (posicionado.inclinacao !== undefined) componente.inclinacao = posicionado.inclinacao;
 
   try {
     store.transaction('mov_undo_soltar', () => {
@@ -242,7 +243,11 @@ export function soltarFamilia({ store, familiaId, levelId, ponto, paredeAlvo, ca
   }
 
   d.selecionar([id]);
-  d.avisar(mensagemDeInsercao(familia, resultado));
+  const avisoSoquete = encaixe.situacao === 'soquete_incompativel' && encaixe.tipoNecessario !== undefined
+    ? tm('mep_lampada_soquete_incompativel', { tipo: encaixe.tipoNecessario })
+    : undefined;
+  const mensagem = mensagemDeInsercao(familia, resultado);
+  d.avisar(avisoSoquete !== undefined ? `${mensagem} ${avisoSoquete}` : mensagem);
   return {
     ok: true,
     id,

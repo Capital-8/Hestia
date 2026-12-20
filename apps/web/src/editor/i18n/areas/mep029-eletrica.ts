@@ -157,6 +157,7 @@ export const PT_MEP029_ELETRICA = {
   s_hosped_trocar_face: 'Trocar de face',
   s_hosped_face_trocada: 'Peça movida para a outra face.',
   s_hosped_status_soltas: '{n} peça(s) hospedada(s) ficaram soltas ao apagar o hospedeiro.',
+  mep_lampada_soquete_incompativel: 'Soquete incompatível: use lâmpada {tipo}.',
 };
 
 export const EN_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string> = {
@@ -316,6 +317,7 @@ export const EN_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string>
   s_hosped_trocar_face: 'Switch face',
   s_hosped_face_trocada: 'Piece moved to the other face.',
   s_hosped_status_soltas: '{n} hosted piece(s) were left loose when the host was deleted.',
+  mep_lampada_soquete_incompativel: 'Incompatible socket: use a {tipo} lamp.',
 };
 
 export const ES_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string> = {
@@ -470,6 +472,7 @@ export const ES_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string>
   s_hosped_trocar_face: 'Cambiar de cara',
   s_hosped_face_trocada: 'Pieza movida a la otra cara.',
   s_hosped_status_soltas: '{n} pieza(s) anfitrionada(s) quedaron sueltas al borrar el anfitrión.',
+  mep_lampada_soquete_incompativel: 'Portalámparas incompatible: use una lámpara {tipo}.',
 };
 
 export const DE_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string> = {
@@ -624,6 +627,7 @@ export const DE_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string>
   s_hosped_trocar_face: 'Fläche wechseln',
   s_hosped_face_trocada: 'Bauteil auf die andere Fläche verschoben.',
   s_hosped_status_soltas: '{n} gehostete(s) Bauteil(e) wurden beim Löschen des Wirts lose gelassen.',
+  mep_lampada_soquete_incompativel: 'Unpassende Fassung: verwenden Sie eine Lampe {tipo}.',
 };
 
 export const FR_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string> = {
@@ -778,6 +782,7 @@ export const FR_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string>
   s_hosped_trocar_face: 'Changer de face',
   s_hosped_face_trocada: 'Pièce déplacée vers l’autre face.',
   s_hosped_status_soltas: '{n} pièce(s) hébergée(s) ont été laissées libres lors de la suppression de l’hôte.',
+  mep_lampada_soquete_incompativel: 'Douille incompatible : utilisez une ampoule {tipo}.',
 };
 
 export const IT_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string> = {
@@ -932,6 +937,7 @@ export const IT_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string>
   s_hosped_trocar_face: 'Cambia faccia',
   s_hosped_face_trocada: 'Pezzo spostato sull’altra faccia.',
   s_hosped_status_soltas: '{n} pezzi ospitati sono rimasti liberi quando l’ospite è stato eliminato.',
+  mep_lampada_soquete_incompativel: 'Portalampade incompatibile: usare una lampadina {tipo}.',
 };
 
 export const PL_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string> = {
@@ -1086,4 +1092,5 @@ export const PL_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string>
   s_hosped_trocar_face: 'Zmień ścianę',
   s_hosped_face_trocada: 'Element przeniesiony na drugą ścianę.',
   s_hosped_status_soltas: '{n} element(y) hostowane pozostały luźne po usunięciu gospodarza.',
+  mep_lampada_soquete_incompativel: 'Nieodpowiednie gniazdo: użyj żarówki {tipo}.',
 };
