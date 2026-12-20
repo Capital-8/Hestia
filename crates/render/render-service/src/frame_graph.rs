@@ -4287,7 +4287,9 @@ impl FrameGraph {
         if reset {
             self.idle_rt_valid = false;
             self.idle_ao_valid = false;
-            self.volumetric_frame = 0;
+            if !still || scene_cut {
+                self.volumetric_frame = 0;
+            }
             self.ssr_frame = 0;
             if !self.idle_ddgi_frozen {
                 self.idle_ddgi_lock_frame = None;

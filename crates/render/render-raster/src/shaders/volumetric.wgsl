@@ -74,7 +74,9 @@ fn vol_sun_visibility(p: vec3<f32>, view_dist: f32) -> f32 {
         return 1.0;
     }
     let d_map = textureLoad(shadow_map, vec2<i32>(uv), i32(c), 0);
-    return select(0.0, 1.0, clip.z >= d_map);
+    // Compensa o slope bias do caster em `shadow.wgsl` (reverse-Z) para não vazar sol por tetos/paredes finas.
+    let air_bias = (3.0 * data.info.y) / max(data.info.z, 1.0);
+    return select(0.0, 1.0, clip.z > d_map + air_bias);
 }
 
 struct VolVsOut {
@@ -111,7 +113,12 @@ fn fs_volumetric(in: VolVsOut) -> @location(0) vec4<f32> {
         return neutral;
     }
     let dir = delta / scene_dist;
-    let dist = min(scene_dist, vol.params.z);
+    // Recua o fim da marcha para dentro do ar à frente da superfície (evita atravessar paredes finas/cubos para o sol).
+    let surface_margin = select(0.0, max(0.05, 0.005 * scene_dist), depth > 0.0);
+    let dist = max(min(scene_dist - surface_margin, vol.params.z), 0.0);
+    if (!(dist > 1e-3)) {
+        return neutral;
+    }
     let sun = normalize(vol.sun_dir.xyz);
     let phase = vol_hg(dot(dir, sun), vol.params.y);
     let dt = dist / f32(VOL_STEPS);
