@@ -14,12 +14,12 @@ import { ajustarLampadaAoSoqueteDetalhado } from './encaixeSoquete.ts';
 import { makeEnv, P, tool } from './testEnv.ts';
 
 /*
- * Ficha elet-fix-soquete (0.3.1), testes de CPU:
- * 1) lâmpada avulsa sem soquete usa a altura apontada ou a altura padrão do tipo (A60 2,20 m; T8 2,40 m), nunca z = 0;
- * 2) soquete GU10 de spot não recebe A60 (avisa GU10) e recebe GU10; A60 continua no padrão E27;
+ * Ficha elet-fix-soquete (0.3.1), atualizada pela elet-fix-soquete2 (0.3.1):
+ * 1) lâmpada avulsa sem soquete fica apoiada no forro/superfície apontada (A60 base na face, T8 deitada), nunca flutuando;
+ * 2) soquete GU10 de spot não recebe A60 (avisa GU10 e apoia no forro/piso) e recebe GU10 dentro do spot; A60 continua no padrão E27;
  * 3) calha T8 tem bocais G13 nas duas pontas: a T8 encaixa deitada ao longo da calha;
- * 4) lâmpada no plafon fica abaixo da face inferior (eixo +Z da lâmpada para baixo), sem invadir o corpo;
- * 5) forro modular embutido fica com a face inferior rente à face inferior do forro (sem o recuo de 18 mm).
+ * 4) lâmpada no plafon fica deitada dentro do bojo (soquete horizontal no centro);
+ * 5) forro modular fica rente ao forro, com o topo na face inferior, sem atravessar o topo do forro.
  * Medidas esperadas são literais escritos à mão; nada é calculado pelo código testado.
  */
 
@@ -69,26 +69,29 @@ const caixaMundo = (ctx: Ctx, c: Component) => {
 };
 
 describe('elet-fix-soquete: lâmpada avulsa solta e superfície apontada', () => {
-  it('A60 sem soquete nasce a 2,20 m (nunca no piso)', () => {
+  it('A60 sem soquete fica apoiada no piso do nível (0 a 0,108 m), sem flutuar', () => {
     const ctx = makeEnv();
     escolher(ctx, 'fam_lampada', 'a60_led');
     tool('component', ctx.env).click(P(5, 1.5));
     const [lampada] = todos(ctx, 'fam_lampada');
     expect(lampada).toBeDefined();
-    expect(lampada!.z).toBe(2.2);
-    expect(caixaMundo(ctx, lampada!).min[2]).toBeCloseTo(2.2, 6);
-    expect(caixaMundo(ctx, lampada!).max[2]).toBeCloseTo(2.308, 6);
+    expect(lampada!.z).toBe(0);
+    expect(caixaMundo(ctx, lampada!).min[2]).toBeCloseTo(0, 6);
+    expect(caixaMundo(ctx, lampada!).max[2]).toBeCloseTo(0.108, 6);
   });
 
-  it('T8 600 sem soquete nasce a 2,40 m (nunca no piso)', () => {
+  it('T8 600 sem soquete fica deitada no piso (0 a 0,03 m), centrada no clique', () => {
     const ctx = makeEnv();
     escolher(ctx, 'fam_lampada', 't8_600');
     tool('component', ctx.env).click(P(6, 3));
     const [lampada] = todos(ctx, 'fam_lampada');
     expect(lampada).toBeDefined();
-    expect(lampada!.z).toBe(2.4);
-    expect(caixaMundo(ctx, lampada!).min[2]).toBeCloseTo(2.4, 6);
-    expect(caixaMundo(ctx, lampada!).max[2]).toBeCloseTo(3.0, 6);
+    expect(lampada!.z).toBeCloseTo(0.015, 6);
+    const b = caixaMundo(ctx, lampada!);
+    expect(b.min[2]).toBeCloseTo(0, 6);
+    expect(b.max[2]).toBeCloseTo(0.03, 6);
+    expect(b.min[0]).toBeCloseTo(5.7, 6);
+    expect(b.max[0]).toBeCloseTo(6.3, 6);
   });
 
   it('a cota apontada (superfície/ligação) prevalece sobre a altura padrão', () => {
@@ -107,7 +110,7 @@ describe('elet-fix-soquete: lâmpada avulsa solta e superfície apontada', () =>
 
 describe('elet-fix-soquete: soquete GU10 x A60 e aviso do tipo necessário', () => {
   const SPOTS = [
-    ['fam_luminaria_spot_embutido', 3.045, 2.045, 2.5],
+    ['fam_luminaria_spot_embutido', 3.045, 2.045, 2.554],
     ['fam_luminaria_spot_sobrepor', 3.045, 2.045, 2.5],
     ['fam_luminaria_spot_trilho', 3.03, 2.03, 2.5],
   ] as const;
@@ -131,7 +134,7 @@ describe('elet-fix-soquete: soquete GU10 x A60 e aviso do tipo necessário', () 
       expect(a60.situacao).toBe('soquete_incompativel');
       expect(a60.tipoNecessario).toBe('GU10');
       expect(a60.baseNecessaria).toBe('GU10');
-      expect(a60.componente.z).toBe(2.2);
+      expect(a60.componente.z).toBe(0);
 
       const gu10 = ajustarLampadaAoSoqueteDetalhado(ctx.store.project, familiaLampada, { ...base, typeId: 'gu10' }, { levelId: 'lv_0' });
       expect(gu10.situacao).toBe('encaixada');
@@ -155,7 +158,7 @@ describe('elet-fix-soquete: soquete GU10 x A60 e aviso do tipo necessário', () 
     t.click(P(soquete!.posicaoMundo[0], soquete!.posicaoMundo[1]));
     expect(falas.some((m) => /GU10/.test(m))).toBe(true);
     const [lampada] = todos(ctx, 'fam_lampada');
-    expect(lampada!.z).toBe(2.2);
+    expect(lampada!.z).toBe(0);
 
     // Com o tipo GU10 a mesma posição encaixa no soquete do spot.
     escolher(ctx, 'fam_lampada', 'gu10');
@@ -233,37 +236,44 @@ describe('elet-fix-soquete: calha T8 com soquetes nas duas pontas', () => {
 });
 
 describe('elet-fix-soquete: lâmpada no plafon e forro modular', () => {
-  it('A60 no plafon fica pendurada abaixo da face inferior (caixa 2,3695 a 2,4775), sem entrar no plafon', () => {
+  it('A60 no plafon fica deitada dentro do bojo (x 1,646–1,754; z 2,4875–2,5475)', () => {
     const ctx = makeEnv();
     const plafon = adicionar(ctx, 'plafon', 'fam_luz_plafon', null, 1.5, 1.8, 2.4775);
     const [soquete] = soqueteDe(ctx, plafon);
     expect(soquete).toBeDefined();
-    expect(soquete!.posicaoMundo[0]).toBeCloseTo(1.7, 6);
+    expect(soquete!.posicaoMundo[0]).toBeCloseTo(1.646, 6);
     expect(soquete!.posicaoMundo[1]).toBeCloseTo(2.0, 6);
-    expect(soquete!.posicaoMundo[2]).toBeCloseTo(2.4775, 6);
-    expect(soquete!.direcaoMundo).toEqual([0, 0, -1]);
+    expect(soquete!.posicaoMundo[2]).toBeCloseTo(2.5175, 6);
+    expect(soquete!.direcaoMundo).toEqual([1, 0, 0]);
 
     escolher(ctx, 'fam_lampada', 'a60_led');
     tool('component', ctx.env).click(P(1.7, 2.0));
     const [lampada] = todos(ctx, 'fam_lampada');
     expect(lampada).toBeDefined();
-    expect(lampada!.z).toBeCloseTo(2.4775, 6);
+    expect(lampada!.x).toBeCloseTo(1.646, 6);
+    expect(lampada!.y).toBeCloseTo(2.0, 6);
+    expect(lampada!.z).toBeCloseTo(2.5175, 6);
     const m = matrizDoComponente(lampada!);
-    expect(m[8]).toBeCloseTo(0, 6);
+    expect(m[8]).toBeCloseTo(1, 6);
     expect(m[9]).toBeCloseTo(0, 6);
-    expect(m[10]).toBeCloseTo(-1, 6);
+    expect(m[10]).toBeCloseTo(0, 6);
     const caixaLampada = caixaMundo(ctx, lampada!);
     const caixaPlafon = caixaMundo(ctx, plafon);
-    expect(caixaLampada.min[2]).toBeCloseTo(2.3695, 6);
-    expect(caixaLampada.max[2]).toBeCloseTo(2.4775, 6);
-    expect(caixaLampada.max[2]).toBeLessThanOrEqual(caixaPlafon.min[2] + 1e-9);
+    expect(caixaLampada.min[0]).toBeCloseTo(1.646, 6);
+    expect(caixaLampada.max[0]).toBeCloseTo(1.754, 6);
+    expect(caixaLampada.min[2]).toBeCloseTo(2.4875, 6);
+    expect(caixaLampada.max[2]).toBeCloseTo(2.5475, 6);
+    expect(caixaLampada.min[0]).toBeGreaterThanOrEqual(caixaPlafon.min[0] - 1e-6);
+    expect(caixaLampada.max[0]).toBeLessThanOrEqual(caixaPlafon.max[0] + 1e-6);
+    expect(caixaLampada.min[2]).toBeGreaterThanOrEqual(caixaPlafon.min[2] - 1e-6);
+    expect(caixaLampada.max[2]).toBeLessThanOrEqual(caixaPlafon.max[2] + 1e-6);
   });
 
-  it('forro modular embutido não recua 18 mm: face inferior rente à face inferior do forro', () => {
+  it('forro modular fica rente ao forro, com o topo na face inferior, sem atravessar o topo do forro', () => {
     const f = familiaDaBiblioteca('fam_luminaria_forro_modular')!;
-    expect(f.montagemTeto).toEqual({ modo: 'embutida', espessuraMm: 0 });
-    expect(deslocamentoAteOTetoMm(f, { A: 110 })).toBe(0);
-    // Projeto vazio: pé-direito 3,00 m => origem em 3,00 m (antes 2,982 m com o recuo de 18 mm).
-    expect(zInicialNoNivel(createEmptyProject('forro'), f, 'lv_0', { A: 110 })).toBe(3);
+    expect(f.montagemTeto).toEqual({ modo: 'sobreposta' });
+    expect(deslocamentoAteOTetoMm(f, { A: 110 })).toBe(110);
+    // Projeto vazio: pé-direito 3,00 m => origem em 2,89 m (topo em 3,00 m, rente ao forro).
+    expect(zInicialNoNivel(createEmptyProject('forro'), f, 'lv_0', { A: 110 })).toBe(2.89);
   });
 });

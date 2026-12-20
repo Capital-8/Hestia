@@ -245,7 +245,9 @@ export function soltarFamilia({ store, familiaId, levelId, ponto, paredeAlvo, ca
   d.selecionar([id]);
   const avisoSoquete = encaixe.situacao === 'soquete_incompativel' && encaixe.tipoNecessario !== undefined
     ? tm('mep_lampada_soquete_incompativel', { tipo: encaixe.tipoNecessario })
-    : undefined;
+    : encaixe.situacao === 'solta'
+      ? tm('mep_lampada_fora_soquete')
+      : undefined;
   const mensagem = mensagemDeInsercao(familia, resultado);
   d.avisar(avisoSoquete !== undefined ? `${mensagem} ${avisoSoquete}` : mensagem);
   return {

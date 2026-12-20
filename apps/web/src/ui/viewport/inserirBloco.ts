@@ -31,7 +31,7 @@ import {
   type Project,
   type ProjectStore,
 } from '@hestia/model';
-import { ajustarLampadaAoSoqueteDetalhado, hospedeiroDaPecaNoPonto } from '@hestia/tools';
+import { ajustarLampadaAoSoqueteDetalhado, ehLampadaAvulsa, hospedeiroDaPecaNoPonto } from '@hestia/tools';
 import type { Vec2 } from '@hestia/geom';
 import { create } from 'zustand';
 import { editor } from '../../editor/controller.ts';
@@ -407,12 +407,21 @@ export function moverInsercaoBloco(ponto: Vec2, opcoes: OpcoesMoverInsercao): In
       if (pose.status) status = pose.status;
     }
   }
-  // Lâmpada avulsa: encaixa no soquete compatível próximo; sem alvo, usa a cota apontada ou a altura padrão do tipo.
+  // Lâmpada avulsa: encaixa no soquete compatível próximo; sem alvo, apoia no forro/superfície (T8 deitada) e avisa.
+  // A pose ajustada da prévia não gruda nos movimentos seguintes: cada movimento parte da cota apontada (ou do plano do nível).
   // Soquete de outro tipo não recebe a lâmpada e mostra ao usuário qual tipo ele aceita.
+  if (ehLampadaAvulsa(cur.familia)) {
+    const semInclinacao = { ...proximo.rascunho };
+    delete semInclinacao.inclinacao;
+    proximo.rascunho = { ...semInclinacao, z: opcoes.zRel ?? 0, rotation: cur.rotacaoBase, mirrored: cur.mirrored };
+  }
   const encaixe = ajustarLampadaAoSoqueteDetalhado(cur.store?.project ?? cur.projetoPrevia, cur.familia, proximo.rascunho, { levelId: cur.levelId });
   proximo.rascunho = encaixe.componente;
   if (encaixe.situacao === 'soquete_incompativel' && encaixe.tipoNecessario !== undefined) {
     proximo.avisoSoquete = traduzir(useI18n.getState().lang, 'mep_lampada_soquete_incompativel', { tipo: encaixe.tipoNecessario });
+    status = proximo.avisoSoquete;
+  } else if (encaixe.situacao === 'solta') {
+    proximo.avisoSoquete = traduzir(useI18n.getState().lang, 'mep_lampada_fora_soquete');
     status = proximo.avisoSoquete;
   } else {
     delete proximo.avisoSoquete;

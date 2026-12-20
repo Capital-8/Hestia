@@ -248,7 +248,10 @@ export function encaixarLigacoes(
 
 function transformarLigacao(lig: LigacaoResolvida, m: readonly number[], dnNominal?: number): LigacaoNoMundo {
   const px = lig.posicao[0], py = lig.posicao[1], pz = lig.posicao[2];
-  const dx = lig.direcao[0], dy = lig.direcao[1], dz = lig.direcao[2];
+  // Ligação interna marcada como `corpoParaDentro` (ex.: soquete dentro do bojo/corpo): a direção da família aponta para
+  // fora da caixa (auditoria geométrica) e a direção efetiva no mundo é a oposta, que é por onde a lâmpada entra.
+  const sinal = (lig.propriedades?.corpoParaDentro ?? 0) > 0 ? -1 : 1;
+  const dx = lig.direcao[0] * sinal || 0, dy = lig.direcao[1] * sinal || 0, dz = lig.direcao[2] * sinal || 0;
   const g = (i: number): number => m[i] ?? 0;
   return {
     ...lig,

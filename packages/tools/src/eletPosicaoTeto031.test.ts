@@ -137,12 +137,12 @@ describe('elet-posicao-teto: lâmpada A60 e T8 encaixam no soquete da luminária
     return lig;
   };
 
-  it('A60 clicada sobre o plafon redondo coincide com o soquete, aponta para baixo e não cai no chão', () => {
+  it('A60 clicada sobre o plafon redondo coincide com o soquete, fica deitada ao longo de +X dentro do bojo', () => {
     const ctx = makeEnv();
     const lum = adicionar(ctx, 'lum', 'fam_luminaria_plafon_redondo', null, 2, 3, 0);
     const soqueteLum = direcaoSoquete(ctx.store.project, lum);
-    expect(soqueteLum.posicaoMundo).toEqual([2.15, 3.15, 2.5]);
-    expect(soqueteLum.direcaoMundo).toEqual([0, 0, -1]);
+    expect(soqueteLum.posicaoMundo).toEqual([2.096, 3.15, 2.55]);
+    expect(soqueteLum.direcaoMundo).toEqual([1, 0, 0]);
 
     escolher(ctx, 'fam_lampada', 'a60_led');
     tool('component', ctx.env).click(P(2.3, 3.3));
@@ -151,13 +151,18 @@ describe('elet-posicao-teto: lâmpada A60 e T8 encaixam no soquete da luminária
     expect(soqueteLamp.posicaoMundo[0]).toBeCloseTo(soqueteLum.posicaoMundo[0], 9);
     expect(soqueteLamp.posicaoMundo[1]).toBeCloseTo(soqueteLum.posicaoMundo[1], 9);
     expect(soqueteLamp.posicaoMundo[2]).toBeCloseTo(soqueteLum.posicaoMundo[2], 9);
-    // Eixo local +Z (bulbo) segue a direção do soquete da luminária; a ligação da lâmpada fica oposta.
+    // Eixo local +Z (bulbo) segue a direção do soquete da luminária (+X); a ligação da lâmpada fica oposta.
     const m = matrizDoComponente(lampada);
-    expect(m[8]).toBeCloseTo(0, 9);
+    expect(m[8]).toBeCloseTo(1, 9);
     expect(m[9]).toBeCloseTo(0, 9);
-    expect(m[10]).toBeCloseTo(-1, 9);
-    expect(soqueteLamp.direcaoMundo[2]).toBeCloseTo(1, 9);
-    expect(bboxMundo(ctx, lampada).min[2]).toBeGreaterThan(2);
+    expect(m[10]).toBeCloseTo(0, 9);
+    expect(soqueteLamp.direcaoMundo[0]).toBeCloseTo(-1, 9);
+    const caixaLampada = bboxMundo(ctx, lampada);
+    const caixaLum = bboxMundo(ctx, lum);
+    expect(caixaLampada.min[0]).toBeGreaterThanOrEqual(caixaLum.min[0] - 1e-6);
+    expect(caixaLampada.max[0]).toBeLessThanOrEqual(caixaLum.max[0] + 1e-6);
+    expect(caixaLampada.min[2]).toBeGreaterThanOrEqual(caixaLum.min[2] - 1e-6);
+    expect(caixaLampada.max[2]).toBeLessThanOrEqual(caixaLum.max[2] + 1e-6);
   });
 
   it('T8 clicada sobre a calha T8 coincide com o soquete da ponta, fica deitada ao longo da calha e acima do piso', () => {

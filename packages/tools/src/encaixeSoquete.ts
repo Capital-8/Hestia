@@ -1,15 +1,28 @@
 import { ligacoesDoComponenteNoMundo, resolverComponente, type LigacaoNoMundo } from '@hestia/engine';
-import type { Vec2 } from '@hestia/geom';
-import { ID_LAMPADA, isComponent, levelElevation, type Component, type Familia, type Id, type Project } from '@hestia/model';
+import { pointInPolygon, type Vec2 } from '@hestia/geom';
+import {
+  ceilingPolygon,
+  ceilingTypeThickness,
+  ceilingsOnLevel,
+  ID_LAMPADA,
+  isComponent,
+  levelElevation,
+  type Command,
+  type Component,
+  type Familia,
+  type Id,
+  type Project,
+} from '@hestia/model';
 
 /*
  * Encaixe da lâmpada avulsa no soquete de uma luminária: a ligação `soquete` da lâmpada (base no centro em z = 0, eixo −Z)
  * vai ao encontro da ligação `soquete` mais próxima no mesmo nível, com a base coincidindo com o soquete e o corpo da
  * lâmpada alinhado ao sentido para fora do soquete da luminária (o eixo local +Z da lâmpada segue essa direção). Sem alvo
- * dentro do alcance, a lâmpada fica solta: na altura apontada (superfície/ligação) ou na altura de instalação padrão do
- * tipo (A60 2,20 m, T8 2,40 m), nunca no piso. Soquete de outro tipo (ex.: GU10 num spot) não recebe a lâmpada e devolve o
- * tipo necessário para o aviso ao usuário. O tubular T8, preso pelas pontas, cresce para dentro da calha (sentido oposto
- * ao da boca externa do soquete horizontal).
+ * dentro do alcance, a lâmpada fica apoiada no forro (face inferior, corpo para baixo) ou na superfície apontada (base na
+ * superfície, corpo para cima), nunca flutuando nem atravessando o forro: o tubular T8 fica deitado na horizontal, centrado
+ * no clique. Soquete de outro tipo (ex.: GU10 num spot) não recebe a lâmpada, devolve o tipo necessário para o aviso e a
+ * lâmpada fica apoiada na superfície. O tubular T8, preso pelas pontas, cresce para dentro da calha (sentido oposto ao da
+ * boca externa do soquete horizontal).
  *
  * Consulta em índice por projeto/nível, montado uma vez. O índice guarda só as famílias hospedeiras que declaram `soquete`
  * e outra ligação (luminária, não lâmpada); a filtragem barata pelo alcance local evita resolver as luminárias distantes:
@@ -45,6 +58,7 @@ interface CacheProjeto {
   porNivel: Map<Id, Id[]>;
   portais: Map<Id, PortasDoComponente>;
   alcances: Map<Id, { componente: Component; alcance: number }>;
+  ceusPorNivel: Map<Id, Array<{ poligono: ReturnType<typeof ceilingPolygon>; base: number; topo: number }>>;
 }
 /** Cache por projeto, validado contra os elementos/famílias/tamanho atuais: nunca serve índice velho de um Project mutado. */
 const CACHE = new WeakMap<Project, CacheProjeto>();
@@ -84,13 +98,14 @@ function cacheDoProjeto(p: Project): CacheProjeto {
     porNivel: new Map(),
     portais: new Map(),
     alcances: new Map(),
+    ceusPorNivel: new Map(),
   };
   CACHE.set(p, cache);
   return cache;
 }
 
 /** A família inserida é uma lâmpada avulsa (só a ligação de soquete, ou a família própria de lâmpada). */
-function ehLampadaAvulsa(familia: Familia): boolean {
+export function ehLampadaAvulsa(familia: Familia): boolean {
   if (familia.id === ID_LAMPADA) return true;
   const ligs = familia.ligacoes ?? [];
   return ligs.length > 0 && ligs.every((l) => l.id === 'soquete');
@@ -146,6 +161,45 @@ function tipoNecessarioDoSoquete(diametroM: number): string {
   if (base === 'GU10') return 'GU10';
   if (base === 'G13') return 'T8 (G13)';
   return `${Math.round(diametroM * 1000)} mm`;
+}
+
+/** Forros do nível com o polígono e as cotas absolutas (face inferior `base`, topo `topo`), em cache por projeto. */
+function ceusDoNivel(p: Project, cache: CacheProjeto, levelId: Id): Array<{ poligono: ReturnType<typeof ceilingPolygon>; base: number; topo: number }> {
+  const existente = cache.ceusPorNivel.get(levelId);
+  if (existente) return existente;
+  const elevacao = levelElevation(p, levelId);
+  const lista = ceilingsOnLevel(p, levelId).map((ce) => {
+    const topo = elevacao + ce.heightOffset;
+    const tipo = p.ceilingTypes?.[ce.typeId];
+    const base = topo - (tipo ? ceilingTypeThickness(tipo) : 0);
+    return { poligono: ceilingPolygon(ce), base, topo };
+  });
+  cache.ceusPorNivel.set(levelId, lista);
+  return lista;
+}
+
+interface SuperficieDeApoio {
+  /** Cota relativa ao nível da superfície de apoio. */
+  zRel: number;
+  /** Verdadeiro quando a superfície é a face inferior de um forro (o corpo da lâmpada cresce para baixo). */
+  teto: boolean;
+}
+
+/**
+ * Superfície de apoio da lâmpada solta: a face inferior do forro sob o ponto (planta) ou a cota apontada no 3D
+ * (`c.z`); sem forro nem cota, o piso do nível. Com `usarAponada = false` ignora uma pose já ajustada (troca de tipo).
+ */
+function superficieDeApoio(p: Project, cache: CacheProjeto, levelId: Id, c: Component, usarAponada: boolean): SuperficieDeApoio {
+  const elevacao = levelElevation(p, levelId);
+  const ceus = ceusDoNivel(p, cache, levelId);
+  const ceu = ceus.find((x) => pointInPolygon({ x: c.x, y: c.y }, x.poligono));
+  if (usarAponada && Math.abs(c.z) > 1e-9) {
+    const absoluta = elevacao + c.z;
+    if (ceu && absoluta >= ceu.base - 0.02 && absoluta <= ceu.topo + 0.02) return { zRel: ceu.base - elevacao, teto: true };
+    return { zRel: c.z, teto: false };
+  }
+  if (ceu) return { zRel: ceu.base - elevacao, teto: true };
+  return { zRel: 0, teto: false };
 }
 
 function candidatosDoNivel(p: Project, cache: CacheProjeto, levelId: Id): Id[] {
@@ -300,34 +354,78 @@ export interface ResultadoEncaixeLampada {
   baseNecessaria?: string;
 }
 
-/** Lâmpada solta: mantém a cota apontada quando há uma; sem cota, usa a altura de instalação padrão do tipo (nunca z = 0). */
-function soltarLampada(familia: Familia, c: Component): Component {
-  if (Math.abs(c.z) > 1e-9) return c;
-  const z = Math.round((alturaPadraoLampadaMm(familia, c) / 1000) * 1e6) / 1e6;
-  return z === c.z ? c : { ...c, z };
+function inclinacaoIgual(a: readonly [number, number] | undefined, b: readonly [number, number] | undefined): boolean {
+  const x = a ?? [0, 0];
+  const y = b ?? [0, 0];
+  return Math.abs(x[0] - y[0]) < 1e-12 && Math.abs(x[1] - y[1]) < 1e-12;
+}
+
+function semMudanca(a: Component, b: Component): boolean {
+  return Math.abs(a.x - b.x) < 1e-12
+    && Math.abs(a.y - b.y) < 1e-12
+    && Math.abs(a.z - b.z) < 1e-12
+    && Math.abs(a.rotation - b.rotation) < 1e-12
+    && a.mirrored === b.mirrored
+    && inclinacaoIgual(a.inclinacao, b.inclinacao);
+}
+
+/**
+ * Lâmpada solta: apoia a base no forro (face inferior, corpo para baixo) ou na superfície apontada/piso (base na
+ * superfície, corpo para cima); o tubular T8 fica deitado na horizontal, centrado no clique, com o topo/base tangente
+ * à superfície. Nunca fica flutuando na altura padrão nem atravessa o forro.
+ */
+function soltarLampada(p: Project, cache: CacheProjeto, levelId: Id, familia: Familia, c: Component, usarAponada: boolean): Component {
+  const superficie = superficieDeApoio(p, cache, levelId, c, usarAponada);
+  if (ehTubularT8(familia, c)) {
+    const comprimento = valorBruto(familia, c, 'A');
+    const comprimentoM = typeof comprimento === 'number' && Number.isFinite(comprimento) && comprimento > 0 ? comprimento / 1000 : 0;
+    // Deitada ao longo da orientação atual em planta (giro 0 = +X), centrada no ponto clicado.
+    const ux = Math.cos(c.rotation);
+    const uy = Math.sin(c.rotation);
+    const orientacao = orientacaoParaDirecao(c, [ux, uy, 0]);
+    const raioM = 0.015; // bocal Ø 30 mm: metade da altura transversal apoiada na superfície
+    const z = superficie.teto ? superficie.zRel - raioM : superficie.zRel + raioM;
+    const next: Component = {
+      ...c,
+      x: c.x - ux * (comprimentoM / 2),
+      y: c.y - uy * (comprimentoM / 2),
+      z,
+      ...(orientacao ? { rotation: orientacao.rotation, inclinacao: orientacao.inclinacao } : {}),
+    };
+    return semMudanca(c, next) ? c : next;
+  }
+  const orientacao = orientacaoParaDirecao(c, superficie.teto ? [0, 0, -1] : [0, 0, 1]);
+  const next: Component = {
+    ...c,
+    z: superficie.zRel,
+    ...(orientacao ? { rotation: orientacao.rotation, inclinacao: orientacao.inclinacao } : {}),
+  };
+  return semMudanca(c, next) ? c : next;
 }
 
 /**
  * Ajusta a pose de uma lâmpada avulsa para a base coincidir com o soquete mais próximo e o corpo seguir a direção do
- * soquete da luminária; sem soquete compatível no alcance, mantém a altura apontada ou aplica a altura padrão do tipo.
+ * soquete da luminária; sem soquete compatível no alcance, apoia a lâmpada no forro/superfície apontada (T8 deitada).
  * Devolve também a situação e o tipo exigido quando havia um soquete de outro tipo perto.
  */
 export function ajustarLampadaAoSoqueteDetalhado(
   p: Project,
   familia: Familia,
   c: Component,
-  opts?: { levelId?: Id; raioM?: number },
+  opts?: { levelId?: Id; raioM?: number; ignorarCota?: boolean },
 ): ResultadoEncaixeLampada {
   if (!ehLampadaAvulsa(familia)) return { componente: c, situacao: 'nao_e_lampada' };
   const levelId = opts?.levelId ?? c.levelId;
   const baseMm = diametroBaseDaFamilia(familia, c);
   // Em planta o rascunho ainda não tem cota (z = 0): o clique é resolvido no plano XY. Com cota informada, a escolha usa 3D.
-  const at = Math.abs(c.z) > 1e-9 ? { x: c.x, y: c.y, z: c.z + levelElevation(p, levelId) } : { x: c.x, y: c.y };
+  const at = !opts?.ignorarCota && Math.abs(c.z) > 1e-9
+    ? { x: c.x, y: c.y, z: c.z + levelElevation(p, levelId) }
+    : { x: c.x, y: c.y };
   const busca = buscarSoqueteMaisProximo(p, levelId, at, opts?.raioM ?? RAIO_SOQUETE_M, { id: c.id, familyId: familia.id }, baseMm);
   if (busca.compativel) {
     const porta = busca.compativel.porta;
+    const corpo: [number, number, number] = porta.direcaoMundo;
     // Tubular T8 em soquete horizontal (ponta de calha): a base fica na ponta e o tubo cresce para dentro, contra a boca externa.
-    const corpo = porta.direcaoMundo;
     const horizontal = Math.abs(corpo[2]) < HORIZONTAL_EPS;
     const direcaoCorpo: [number, number, number] = ehTubularT8(familia, c) && horizontal ? [-corpo[0], -corpo[1], -corpo[2]] : corpo;
     const orientacao = orientacaoParaDirecao(c, direcaoCorpo);
@@ -340,7 +438,8 @@ export function ajustarLampadaAoSoqueteDetalhado(
     };
     return { componente, situacao: 'encaixada' };
   }
-  const livre = soltarLampada(familia, c);
+  const cache = cacheDoProjeto(p);
+  const livre = soltarLampada(p, cache, levelId, familia, c, !opts?.ignorarCota);
   if (busca.incompativel && baseMm !== null) {
     const base = baseDoSoquete(busca.incompativel.porta.diametro);
     if (base !== null) {
@@ -361,4 +460,40 @@ export function ajustarLampadaAoSoqueteDetalhado(
  */
 export function ajustarLampadaAoSoquete(p: Project, familia: Familia, c: Component, opts?: { levelId?: Id; raioM?: number }): Component {
   return ajustarLampadaAoSoqueteDetalhado(p, familia, c, opts).componente;
+}
+
+/**
+ * Derivação para troca de tipo de uma lâmpada já inserida (ex.: card Lâmpada entra como A60 e o usuário muda para T8
+ * na calha): reavalia o encaixe no soquete compatível ou o apoio no forro/superfície e devolve só os `updateComponent`
+ * necessários. Roda no mesmo passo de desfazer da troca e não olha os outros componentes (sem varredura do projeto).
+ */
+export function reencaixarLampadasPorTrocaDeTipo(
+  before: Project,
+  after: Project,
+  patches: readonly { path: readonly (string | number)[] }[],
+): Command[] {
+  const ids = new Set<Id>();
+  for (const patch of patches) {
+    if (patch.path[0] !== 'elements' || typeof patch.path[1] !== 'string') continue;
+    ids.add(patch.path[1]);
+  }
+  if (ids.size === 0) return [];
+  const out: Command[] = [];
+  for (const id of ids) {
+    const antes = before.elements[id];
+    const c = after.elements[id];
+    if (!isComponent(antes) || !isComponent(c) || antes.typeId === c.typeId) continue;
+    const familia = after.componentFamilies?.[c.familyId];
+    if (!familia || !ehLampadaAvulsa(familia)) continue;
+    const n = ajustarLampadaAoSoqueteDetalhado(after, familia, c, { levelId: c.levelId, ignorarCota: true }).componente;
+    if (n === c) continue;
+    const patch: { x?: number; y?: number; z?: number; rotation?: number; inclinacao?: [number, number] } = {};
+    if (Math.abs(n.x - c.x) > 1e-12) patch.x = n.x;
+    if (Math.abs(n.y - c.y) > 1e-12) patch.y = n.y;
+    if (Math.abs(n.z - c.z) > 1e-12) patch.z = n.z;
+    if (Math.abs(n.rotation - c.rotation) > 1e-12) patch.rotation = n.rotation;
+    if (!inclinacaoIgual(n.inclinacao, c.inclinacao) && n.inclinacao !== undefined) patch.inclinacao = [n.inclinacao[0], n.inclinacao[1]];
+    if (Object.keys(patch).length > 0) out.push({ type: 'updateComponent', id, patch });
+  }
+  return out;
 }

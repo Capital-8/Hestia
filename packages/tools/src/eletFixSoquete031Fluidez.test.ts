@@ -138,14 +138,14 @@ describe('fluidez da ficha elet-fix-soquete em cenário grande', () => {
     expect(espiao.novosResolvidos.filter((id) => id !== 'preview' && id !== 's0')).toEqual([]);
     expect(msPrevia).toBeLessThan(2000);
 
-    // Inserção no vazio (90; 90): A60 nasce a 2,20 m e nenhum outro componente é recalculado.
+    // Inserção no vazio (90; 90) sem forro: A60 fica apoiada no piso e nenhum outro componente é recalculado.
     const outrosAntes = ids.map((id) => structuredClone(comp(ctx.store.project, id)));
     zera();
     const tInserir = performance.now();
     t.click(P(90, 90));
     const msInserir = performance.now() - tInserir;
     const nova = componentes(ctx.store.project).find((c) => c.familyId === 'fam_lampada' && !ids.includes(c.id))!;
-    expect(nova.z).toBe(2.2);
+    expect(nova.z).toBe(0);
     expect(ids.map((id) => structuredClone(comp(ctx.store.project, id)))).toEqual(outrosAntes);
     for (const id of ids) expect(resolverComponente(ctx.store.project, comp(ctx.store.project, id))).toBe(referencias.get(id));
     expect(espiao.novosResolvidos.filter((id) => id !== 'preview' && id !== nova.id)).toEqual([]);

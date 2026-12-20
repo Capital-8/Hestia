@@ -114,7 +114,8 @@ const FORRO_MODULAR: Familia = familiaExtra({
     'Luminária de embutir em forro modular de 600 × 600 mm, com aro branco, caixa metálica, difusor prismático branco, quatro tubos T8 e aletas longitudinais. Driver interno e entradas de eletroduto no topo. CONFERIR dimensões e fotometria.',
   hospedagem: 'nivel',
   origem: 'centro',
-  montagemTeto: { modo: 'embutida', espessuraMm: 0 },
+  // Sem vão de forro maior que o corpo: fica com o topo rente à face inferior do forro (11 cm abaixo dela), sem atravessar o forro.
+  montagemTeto: { modo: 'sobreposta' },
   parametros: [
     ...parametrosComuns(),
     comprimento('L', 'Largura', 600, 300, 1200, 1),

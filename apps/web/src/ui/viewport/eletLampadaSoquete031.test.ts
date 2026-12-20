@@ -13,10 +13,10 @@ import { useUi } from '../../editor/state.ts';
 import { cancelarInsercaoBloco, confirmarInsercaoBloco, iniciarInsercaoBloco, moverInsercaoBloco } from './inserirBloco.ts';
 
 /*
- * Inserção pela Biblioteca dos itens da ficha elet-fix-soquete (0.3.1):
- * - lâmpada A60 perto de spot GU10 não encaixa, fica na altura padrão (2,20 m) e o status diz GU10;
+ * Inserção pela Biblioteca dos itens da ficha elet-fix-soquete (0.3.1), atualizada pela elet-fix-soquete2:
+ * - lâmpada A60 perto de spot GU10 não encaixa, fica apoiada no forro (base em 2,5575 m) e o status diz GU10;
  * - T8 600 clicada na calha encaixa deitada nos bocais das pontas;
- * - luminária de forro modular encosta a face inferior na face inferior do forro (sem recuo de 18 mm).
+ * - luminária de forro modular fica com o topo rente à face inferior do forro (base em 2,4475 m, topo em 2,5575 m).
  */
 
 function setupComForro(): ProjectStore {
@@ -52,7 +52,7 @@ function adicionar(store: ProjectStore, id: string, familiaId: string, tipoId: s
 describe('elet-fix-soquete pela inserção da Biblioteca', () => {
   beforeEach(() => cancelarInsercaoBloco());
 
-  it('A60 perto de spot GU10 fica em 2,20 m e o status informa o tipo GU10', () => {
+  it('A60 perto de spot GU10 fica apoiada no forro (2,5575 m) e o status informa o tipo GU10', () => {
     const store = setupComForro();
     adicionar(store, 'spot', 'fam_luminaria_spot_embutido', 'dn20', 3, 2, 0);
     const sx = 3.045;
@@ -61,11 +61,11 @@ describe('elet-fix-soquete pela inserção da Biblioteca', () => {
     iniciarInsercaoBloco('fam_lampada', 'clique', store, { tipoId: 'a60_led' });
     const mov = moverInsercaoBloco({ x: sx, y: sy }, { semEncaixe: true });
     expect(mov).not.toBeNull();
-    expect(mov!.rascunho.z).toBe(2.2);
+    expect(mov!.rascunho.z).toBe(2.5575);
     expect(String(useUi.getState().status)).toContain('GU10');
     const id = confirmarInsercaoBloco(false, store);
     expect(id).not.toBeNull();
-    expect(el(store, id!).z).toBe(2.2);
+    expect(el(store, id!).z).toBe(2.5575);
   });
 
   it('T8 600 clicada na calha encaixa no bocal da ponta, deitada ao longo da calha', () => {
@@ -89,15 +89,16 @@ describe('elet-fix-soquete pela inserção da Biblioteca', () => {
     expect(m[10]).toBeCloseTo(0, 6);
   });
 
-  it('forro modular fica com a face inferior na face inferior do forro (2,5575 m)', () => {
+  it('forro modular fica rente ao forro: topo em 2,5575 m e base em 2,4475 m, sem ultrapassar os 2,60 m', () => {
     const store = setupComForro();
     iniciarInsercaoBloco('fam_luminaria_forro_modular', 'clique', store);
     moverInsercaoBloco({ x: 3, y: 4 }, { semEncaixe: false });
     const id = confirmarInsercaoBloco(false, store)!;
     const c = el(store, id);
-    expect(c.z).toBeCloseTo(2.5575, 6);
+    expect(c.z).toBeCloseTo(2.4475, 6);
     const caixa = caixaDoComponente(store.project, c)!;
-    expect(caixa.min[2]).toBeCloseTo(2.5575, 6);
-    expect(caixa.max[2]).toBeCloseTo(2.6675, 6);
+    expect(caixa.min[2]).toBeCloseTo(2.4475, 6);
+    expect(caixa.max[2]).toBeCloseTo(2.5575, 6);
+    expect(caixa.max[2]).toBeLessThanOrEqual(2.6 + 1e-9);
   });
 });

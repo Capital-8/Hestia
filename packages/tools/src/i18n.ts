@@ -1204,6 +1204,7 @@ const PT = {
   tl_undo_create_brise: 'Criar brise',
 
   tl_msg_soquete_incompativel: 'Soquete incompatível: use lâmpada {tipo}.',
+  tl_msg_lampada_fora_soquete: 'Lâmpada fora de soquete: apoiada na superfície.',
 } as const;
 
 export type Dict = typeof PT;
@@ -2378,6 +2379,7 @@ const EN: Record<DictKey, string> = {
   tl_undo_create_brise: 'Create brise',
 
   tl_msg_soquete_incompativel: 'Incompatible socket: use a {tipo} lamp.',
+  tl_msg_lampada_fora_soquete: 'Lamp not in a socket: resting on the surface.',
 };
 
 /** Texto da chave no idioma pedido, com interpolação `{nome}`. EN ausente cai em PT; nunca devolve `undefined`. */
@@ -3643,6 +3645,7 @@ const ES: Record<DictKey, string> = {
   tl_undo_create_brise: 'Crear brise',
 
   tl_msg_soquete_incompativel: 'Portalámparas incompatible: use una lámpara {tipo}.',
+  tl_msg_lampada_fora_soquete: 'Lámpara fuera de portalámparas: apoyada en la superficie.',
 };
 
 const DE: Record<DictKey, string> = {
@@ -4814,6 +4817,7 @@ const DE: Record<DictKey, string> = {
   tl_undo_create_brise: 'Brise erstellen',
 
   tl_msg_soquete_incompativel: 'Unpassende Fassung: verwenden Sie eine Lampe {tipo}.',
+  tl_msg_lampada_fora_soquete: 'Lampe nicht in einer Fassung: liegt auf der Oberfläche.',
 };
 
 /** Dicionário do idioma, com fallback EN→PT aplicado em 	. */
@@ -6024,6 +6028,7 @@ const FR: Record<DictKey, string> = {
   tl_undo_create_brise: 'Créer un brise',
 
   tl_msg_soquete_incompativel: 'Douille incompatible : utilisez une ampoule {tipo}.',
+  tl_msg_lampada_fora_soquete: 'Ampoule hors douille : posée sur la surface.',
 };
 
 const IT: Record<DictKey, string> = {
@@ -7221,6 +7226,7 @@ const IT: Record<DictKey, string> = {
   tl_undo_create_brise: 'Crea brise',
 
   tl_msg_soquete_incompativel: 'Portalampade incompatibile: usare una lampadina {tipo}.',
+  tl_msg_lampada_fora_soquete: 'Lampadina fuori portalampada: appoggiata sulla superficie.',
 };
 
 const PL: Record<DictKey, string> = {
@@ -8418,4 +8424,5 @@ const PL: Record<DictKey, string> = {
   tl_undo_create_brise: 'Utwórz brise',
 
   tl_msg_soquete_incompativel: 'Nieodpowiednie gniazdo: użyj żarówki {tipo}.',
+  tl_msg_lampada_fora_soquete: 'Żarówka poza gniazdem: oparta na powierzchni.',
 };
