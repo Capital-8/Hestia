@@ -34,7 +34,7 @@ function geometriaVazia(): THREE.BufferGeometry {
  * reaproveita o buffer e envia só o trecho usado (bufferSubData, por faixa de atualização); senão, aloca com a folga.
  * Devolve se alocou.
  */
-export function escreverAtributo(g: THREE.BufferGeometry, nome: string, valores: readonly number[], itens: number): boolean {
+export function escreverAtributo(g: THREE.BufferGeometry, nome: string, valores: readonly number[] | Float32Array, itens: number): boolean {
   let attr = g.getAttribute(nome) as THREE.BufferAttribute | undefined;
   let alocou = false;
   if (!attr || attr.array.length < valores.length) {
@@ -101,6 +101,7 @@ export class CamadaGpu {
   private escrever(m: THREE.Mesh, lote: LoteGpu): void {
     escreverPosicoes(m.geometry, lote.pos);
     escreverIndices(m.geometry, lote.idx);
+    if (lote.corRgba) escreverAtributo(m.geometry, 'aCor', lote.corRgba, 4);
     if (lote.traco) {
       escreverAtributo(m.geometry, 'aExt', lote.traco.ext, 4);
       escreverAtributo(m.geometry, 'aDir', lote.traco.dir, 3);

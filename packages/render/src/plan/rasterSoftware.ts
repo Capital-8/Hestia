@@ -198,9 +198,11 @@ export function rasterizarMalhas(malhas: readonly THREE.Mesh[], cam: THREE.Ortho
     const tipo = tipoDoMaterial(m);
     const mat = m.material as THREE.MeshBasicMaterial & { uniforms?: Record<string, { value: unknown }> };
     const traco = tipo === 1 || tipo === 4 || tipo === 5;
-    const cor = tipo > 0 ? (mat.uniforms!.uCor!.value as THREE.Color) : mat.color;
-    const a = tipo > 0 ? (mat.uniforms!.uAlfa!.value as number) : mat.opacity;
-    const { r, g, b } = cor;
+    const corUniforme = mat.uniforms?.uCor?.value as THREE.Color | undefined;
+    const cor = corUniforme ?? mat.color;
+    const aUniforme = mat.uniforms?.uAlfa !== undefined ? (mat.uniforms.uAlfa.value as number) : mat.opacity;
+    const { r: corR, g: corG, b: corB } = cor;
+    const attrCor = mat.uniforms?.uCorPorVertice?.value === 1 ? geo.getAttribute('aCor') : undefined;
     const vs = [0, 1, 2].map(() => ({ x: 0, y: 0, wx: 0, wy: 0, dist: 0, meia: 0, padrao: [0, 0] as [number, number], lado: 1, zoomMin: 0 }));
     // Só a faixa de desenho conta: o buffer pode ter capacidade sobrando (e restos de uma versão anterior do lote).
     const n = Math.min(idx.count, geo.drawRange.count);
@@ -224,6 +226,12 @@ export function rasterizarMalhas(malhas: readonly THREE.Mesh[], cam: THREE.Ortho
       }
       // Abaixo do zoom mínimo o shader tira os vértices da tela: o triângulo não é desenhado.
       if (escondido) continue;
+      // Cor facetada: cada primitivo tem a mesma cor/alfa nos três vértices (lote agrupado guarda a cor por vértice).
+      const kCor = attrCor ? idx.getX(t) : 0;
+      const r = attrCor ? attrCor.getX(kCor) : corR;
+      const g = attrCor ? attrCor.getY(kCor) : corG;
+      const b = attrCor ? attrCor.getZ(kCor) : corB;
+      const a = attrCor ? attrCor.getW(kCor) : aUniforme;
       const [v0, v1, v2] = vs as [(typeof vs)[0], (typeof vs)[0], (typeof vs)[0]];
       const area = funcaoAresta(v0.x, v0.y, v1.x, v1.y, v2.x, v2.y);
       if (area === 0) continue;
