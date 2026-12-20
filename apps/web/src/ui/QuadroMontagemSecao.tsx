@@ -50,6 +50,7 @@ import { QuadroMontagemVista, TIPO_DRAG_CATALOGO } from './QuadroMontagemVista.t
 import { QuadroTrilhosSecao } from './QuadroTrilhosSecao.tsx';
 import { QuadroBarramentosSecao } from './QuadroBarramentosSecao.tsx';
 import { QuadroLigacoesSecao } from './QuadroLigacoesSecao.tsx';
+import { QuadroFiacaoSecao } from './QuadroFiacaoSecao.tsx';
 import {
   ligarPontosDoQuadro,
   moverBarramentoDoQuadro,
@@ -651,6 +652,7 @@ export function QuadroMontagemSecao({ projeto: p, componente, mostrarInterior, o
           destinoPonto={destinoPonto}
           onCancelarSelecao={() => { setOrigemPonto(null); setDestinoPonto(null); }}
         />
+        <QuadroFiacaoSecao projeto={p} componente={unica} moduloSelecionadoId={selecionadoId} />
       </>
     )}
     </>

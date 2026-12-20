@@ -48,20 +48,23 @@ function chaveDosModulos(modulos: Component['modulos']): string {
 /** Assinatura por objeto do componente para o interior configurável (trilhos/barramentos/ligações/pentes/cores). */
 const ASSINATURA_INTERIOR = new WeakMap<Component, string>();
 function chaveDoInterior(c: Component): string {
-  if (c.trilhosQuadro === undefined && c.barramentosQuadro === undefined && c.ligacoesQuadro === undefined && c.pentesQuadro === undefined && c.coresLigacoesQuadro === undefined) return '';
+  if (c.trilhosQuadro === undefined && c.barramentosQuadro === undefined && c.ligacoesQuadro === undefined && c.fiosQuadro === undefined && c.fios === undefined && c.configFiacaoQuadro === undefined && c.pentesQuadro === undefined && c.coresLigacoesQuadro === undefined) return '';
   const guardada = ASSINATURA_INTERIOR.get(c);
   if (guardada !== undefined) return guardada;
-  const s = JSON.stringify([c.trilhosQuadro, c.barramentosQuadro, c.ligacoesQuadro, c.pentesQuadro, c.coresLigacoesQuadro]);
+  const s = JSON.stringify([c.trilhosQuadro, c.barramentosQuadro, c.ligacoesQuadro, c.fiosQuadro, c.fios, c.configFiacaoQuadro, c.pentesQuadro, c.coresLigacoesQuadro]);
   ASSINATURA_INTERIOR.set(c, s);
   return s;
 }
 
 function interiorDaInstancia(c: Component) {
-  if (c.trilhosQuadro === undefined && c.barramentosQuadro === undefined && c.ligacoesQuadro === undefined && c.pentesQuadro === undefined && c.coresLigacoesQuadro === undefined) return undefined;
+  if (c.trilhosQuadro === undefined && c.barramentosQuadro === undefined && c.ligacoesQuadro === undefined && c.fiosQuadro === undefined && c.fios === undefined && c.configFiacaoQuadro === undefined && c.pentesQuadro === undefined && c.coresLigacoesQuadro === undefined) return undefined;
   return {
     ...(c.trilhosQuadro !== undefined ? { trilhosQuadro: c.trilhosQuadro } : {}),
     ...(c.barramentosQuadro !== undefined ? { barramentosQuadro: c.barramentosQuadro } : {}),
     ...(c.ligacoesQuadro !== undefined ? { ligacoesQuadro: c.ligacoesQuadro } : {}),
+    ...(c.fiosQuadro !== undefined ? { fiosQuadro: c.fiosQuadro } : {}),
+    ...(c.fios !== undefined ? { fios: c.fios } : {}),
+    ...(c.configFiacaoQuadro !== undefined ? { configFiacaoQuadro: c.configFiacaoQuadro } : {}),
     ...(c.pentesQuadro !== undefined ? { pentesQuadro: c.pentesQuadro } : {}),
     ...(c.coresLigacoesQuadro !== undefined ? { coresLigacoesQuadro: c.coresLigacoesQuadro } : {}),
   };
