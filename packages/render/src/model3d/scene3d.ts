@@ -1135,6 +1135,10 @@ export class ModelScene {
     this.projeto = p;
     this.semOcultos = p;
     this.soRevelados = p;
+    if (this.ultimaAtualizacao && this.ultimaAtualizacao.p === pAnt) {
+      const niveis = this.ultimaAtualizacao.levels.map((l) => (l.levelId === levelId ? lv : l));
+      this.ultimaAtualizacao = { p, levels: niveis, opt };
+    }
     this.sombra.marcar();
     this.realces.soltarTodos();
     this.detach();
@@ -1549,7 +1553,7 @@ export class ModelScene {
   private chavesPara(p: Project, opt: Scene3DOptions): Map<Id, string> {
     // A vista efetiva já traz o tom e a opacidade por categoria, que mudam o material e o picking: entram na chave do nível.
     const view = this.frame.view;
-    const chaves = chavesDeNivel(p, JSON.stringify([opt.dark, this.frame.edges, this.frame.shadows, view.style, genericosAcimaDoOrcamento(p.elements), this.versaoTexturas(), JSON.stringify(opt.toneCategories ?? {}), JSON.stringify(opt.apresentacoes ?? {})]), { ocultos: this.ocultos, revelados: this.revelados }, { semGuardaCorpo: true, semMassa: true, semPlacas: true });
+    const chaves = chavesDeNivel(p, JSON.stringify([opt.dark, this.frame.edges, this.frame.shadows, view.style, genericosAcimaDoOrcamento(p.elements), this.versaoTexturas(), JSON.stringify(opt.toneCategories ?? {}), JSON.stringify(opt.apresentacoes ?? {}), this.lodAssinatura]), { ocultos: this.ocultos, revelados: this.revelados }, { semGuardaCorpo: true, semMassa: true, semPlacas: true });
     this.moveis.chaves(p, chaves, this.ocultos);
     return chaves;
   }
