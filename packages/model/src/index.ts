@@ -52,6 +52,7 @@ export * from './history.ts';
 export * from './rascunho.ts';
 export * from './outlineCommands.ts';
 export * from './migrate.ts';
+export * from './origemCentro.ts';
 export * from './migrarIdsCatalogo.ts';
 export * from './meshArrays.ts';
 export * from './templates.ts';

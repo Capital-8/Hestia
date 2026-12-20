@@ -224,6 +224,8 @@ export interface DadosExtra {
   nome: string;
   descricao: string;
   hospedagem: 'nivel' | 'parede';
+  /** Ponto de inserção: `centro` centraliza a peça no ponto clicado (o insertor compensa o centro local). */
+  origem?: Familia['origem'];
   parametros: Parametro[];
   corpos: Corpo[];
   ligacoes: Ligacao[];
@@ -240,6 +242,7 @@ export function familiaExtra(d: DadosExtra): Familia {
     nome: d.nome,
     descricao: d.descricao,
     hospedagem: d.hospedagem,
+    origem: d.origem ?? 'canto',
     parametros: d.parametros,
     corpos: d.corpos,
     ligacoes: d.ligacoes,

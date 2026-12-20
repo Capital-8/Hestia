@@ -5,6 +5,7 @@ import {
   corpoLuminaria,
   corposLampadas,
   familiaLuminaria,
+  ligacaoSoquete,
   ligacoesLuminaria,
   parametroEspessura,
   parametroHInst,
@@ -41,7 +42,10 @@ export const FAMILIA_ARANDELA: Familia = familiaLuminaria({
       t8: { origem: ['0', 'P / 2', 'hInst + A / 2'] },
     }),
   ],
-  ligacoes: ligacoesLuminaria({ posicao: ['L / 2', 'P', 'hInst + A / 2'], direcao: ['0', '1', '0'] }, { posicao: ['L / 2', 'P', 'hInst'], direcao: ['0', '1', '0'] }, ['esq', 'dir', 'topo', 'base']),
+  ligacoes: [
+    ...ligacoesLuminaria({ posicao: ['L / 2', 'P', 'hInst + A / 2'], direcao: ['0', '1', '0'] }, { posicao: ['L / 2', 'P', 'hInst'], direcao: ['0', '1', '0'] }, ['esq', 'dir', 'topo', 'base']),
+    ligacaoSoquete(['L / 2', '0', 'hInst + A / 2'], ['0', '-1', '0']),
+  ],
   tipos: tiposLuminaria({ L: 120, A: 180, P: 100, hInst: 1900, E: 3, lampada: 'a60', potencia: 6, fluxoLuminoso: 300, temperaturaCor: 3000 }),
   simbolos: [simboloParede()],
 });
@@ -65,7 +69,10 @@ export const FAMILIA_LINEAR: Familia = familiaLuminaria({
       gu10: { origem: ['L / 2', 'P / 2', 'hInst + A - 12'], rotacao: ['180', '0', '0'] },
     }),
   ],
-  ligacoes: ligacoesLuminaria({ posicao: ['0', 'P / 2', 'hInst + A / 2'], direcao: ['-1', '0', '0'] }, { posicao: ['L', 'P / 2', 'hInst + A / 2'], direcao: ['1', '0', '0'] }, ['esq', 'frente']),
+  ligacoes: [
+    ...ligacoesLuminaria({ posicao: ['0', 'P / 2', 'hInst + A / 2'], direcao: ['-1', '0', '0'] }, { posicao: ['L', 'P / 2', 'hInst + A / 2'], direcao: ['1', '0', '0'] }, ['esq', 'frente']),
+    ligacaoSoquete(['L / 2', 'P / 2', 'hInst'], ['0', '0', '-1']),
+  ],
   tipos: tiposLuminaria({ L: 1200, A: 40, P: 60, hInst: 2500, E: 3, lampada: 't8', potencia: 36, fluxoLuminoso: 3600, temperaturaCor: 4000 }),
   simbolos: [simboloLinear()],
   montagemTeto: { modo: 'sobreposta' },

@@ -212,6 +212,7 @@ export const FAMILIA_PONTO_LUZ_TETO: Familia = familiaLuminaria({
   nome: 'Ponto de luz de teto',
   descricao: 'Caixa/ponto de luz de teto octogonal (Ø 102 × 50 mm, CONFERIR): parede octogonal com aba e fundo, orelhas de fixação com furo, face aberta na base (z = hInst) e knockouts em relevo. Entradas de eletroduto em todas as faces: laterais (esquerda, direita, frente e fundo +Y), topo e base; ponto de força e potência/tensão no topo. Símbolo de planta circular com cruz e raios. CONFERIR dimensões.',
   hospedagem: 'nivel',
+  origem: 'centro',
   parametros: [
     parametroDnEletrico([20, 25], 20),
     deEletrico(),

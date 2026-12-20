@@ -5,6 +5,7 @@ import {
   ehFamiliaPlaca,
   encaixarNaParede,
   facesDasParedes,
+  origemDaPecaCentradaNoPonto,
   planejarPlacaNoPonto,
   posarArrastado,
   resolverComponente,
@@ -330,13 +331,16 @@ export function moverInsercaoBloco(ponto: Vec2, opcoes: OpcoesMoverInsercao): In
     : atual;
 
   const elevacao = levelElevation(cur.projetoPrevia, cur.levelId);
+  // Peça com origem no centro nasce centrada no ponto do cursor (a caixa local e a geometria não mudam).
+  const rascunhoDaPose: Component = { ...cur.rascunho, x: 0, y: 0, rotation: cur.rotacaoBase, mirrored: cur.mirrored };
+  const origem = origemDaPecaCentradaNoPonto(cur.projetoPrevia, cur.familia, rascunhoDaPose, ponto, cur.caixa);
   // Seletor de encaixe da interface: `opcoes.semEncaixe` é só o Alt; o modo Livre e o vizinho vêm do seletor.
   const enc = opcoesDeEncaixeAtuais(opcoes.semEncaixe);
   const resultado = posarArrastado(
     {
       alvo: {
         id: cur.rascunho.id,
-        pose: { x: ponto.x, y: ponto.y, rotation: cur.rotacaoBase, mirrored: cur.mirrored, z: elevacao },
+        pose: { x: origem.x, y: origem.y, rotation: cur.rotacaoBase, mirrored: cur.mirrored, z: elevacao },
         caixa: cur.caixa,
       },
       outros: cur.outros,
