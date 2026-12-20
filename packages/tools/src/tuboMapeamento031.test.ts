@@ -27,7 +27,7 @@ import {
   TIPOS_TUBULACAO,
 } from '@hestia/engine';
 import { pontasDoTubo } from './tuboApoio.ts';
-import { opcoesTubo } from './tuboTool.ts';
+import { ehFamiliaDeTuboContinuo, opcoesTubo } from './tuboTool.ts';
 import { clickAt, makeEnv, P, tool } from './testEnv.ts';
 
 /*
@@ -106,7 +106,7 @@ function listarFamiliasDeTubo(): Familia[] {
     if (vistos.has(base.id)) continue;
     vistos.add(base.id);
     const f = familiaDaBiblioteca(base.id);
-    if (f && ehSegmento(f)) out.push(f);
+    if (f && ehSegmento(f) && ehFamiliaDeTuboContinuo(f.id)) out.push(f);
   }
   return out.sort((a, b) => a.id.localeCompare(b.id));
 }
@@ -810,6 +810,7 @@ function gerarDocumento(familias: Familia[], registros: Resultado[], inventario:
   linhas.push('Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele NÃO corrige o programa: fotografa o que cada família de tubo/duto/calha da biblioteca faz em cada cenário da ferramenta Tubo. Valores são o estado atual; nada aqui é norma nem recomendação de dimensionamento.');
   linhas.push('');
   linhas.push(`- Famílias varridas de \`BIBLIOTECA_MEP\` por \`familiaDaBiblioteca\` (categoria tubulação/eletroduto/duto, classe IFC de segmento, duas pontas): **${familias.length}**.`);
+  linhas.push('- Fora do conjunto de famílias da ferramenta Tubo: `fam_eletroduto_entrada_pontalete` (pontalete de entrada) NÃO é um tubo contínuo — é uma peça vertical acabada, com altura própria e abraçadeira, inserida como componente avulso; por isso não entra na varredura do traçado de tubos.');
   linhas.push(`- Cenários: **${CENARIOS.length}**; pares família × cenário: **${familias.length * CENARIOS.length}**.`);
   linhas.push('- Legenda da matriz: **OK** = gravou o esperado do cenário; **só tubo inclinado** = um tubo reto entre cotas diferentes; **sem peça** = gravou a geometria sem a conexão do cenário; **bloqueado** = recusou com motivo; **não suportado** = a família não atendeu (contexto/porta).');
   linhas.push('- Contagem na célula: `Nt` = trechos de tubo gerados; `+peça×N` = peças inseridas. O quantitativo é o hidráulico (`engine/src/componentes/quantitativosHidraulicos.ts`).');
@@ -988,6 +989,14 @@ describe('mapeamento dos tipos de tubulação na ferramenta Tubo (ficha 031)', (
   it('meta: nenhuma família com peças na biblioteca fica em "sem peça"', () => {
     const semPeca = registros.filter((r) => r.status === 'sem peça');
     expect(semPeca.map((r) => `${r.familiaId}.${r.cenarioId}`)).toEqual([]);
+  });
+
+  it('meta: nenhum par família × cenário fica bloqueado por comprimento máximo (0 bloqueados)', () => {
+    const bloqueados = registros.filter((r) => r.status === 'bloqueado' || r.bloqueios.some((m) => /comprimento máximo/i.test(m)));
+    expect(bloqueados.map((r) => `${r.familiaId}.${r.cenarioId}`)).toEqual([]);
+    expect(familias.some((f) => f.id === 'fam_eletroduto_entrada_pontalete')).toBe(false);
+    expect(documento).toContain('fam_eletroduto_entrada_pontalete');
+    expect(documento).toContain('NÃO é um tubo contínuo');
   });
 
   it('gera o documento com a matriz completa em docs/mep e a lista do que ainda não suporta no topo', () => {

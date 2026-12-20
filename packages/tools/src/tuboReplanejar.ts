@@ -41,7 +41,7 @@ function pontoDeFora(xyz: V3, v: Vizinho | undefined, familyId: string): PontoTu
 const idsDe = (s: Sequencia): Id[] => [...s.barras.map((b) => b.id), ...s.luvas.filter((l): l is Id => l !== null)];
 
 export type ResultadoReplanejar =
-  | { ok: true; antes: number; depois: number; cortes: number[]; emenda: 'luva' | 'bolsa_direta' | null; mantidas: Id[]; removidas: Id[]; criadas: number; avisos: string[] }
+  | { ok: true; antes: number; depois: number; cortes: number[]; emenda: 'luva' | 'bolsa_direta' | 'sem_peca' | null; mantidas: Id[]; removidas: Id[]; criadas: number; avisos: string[] }
   | { ok: false; motivo: string; sugestao: string | null };
 
 /**
@@ -64,7 +64,7 @@ export function replanejarBarras(p: Project, ids: readonly Id[], novoEixo?: { a:
   if (!v) return { ok: false, motivo: 'A família do trecho não tem as duas ligações esperadas.', sugestao: null };
   if (v.bloqueio) return { ok: false, motivo: v.bloqueio.motivo, sugestao: v.bloqueio.sugestao };
   const nos = v.pts.filter((q) => q.emenda);
-  const emenda = nos.length === 0 ? null : (nos[0] as PontoTubo).emenda === 'bolsa_direta' ? 'bolsa_direta' : 'luva';
+  const emenda = nos.length === 0 ? null : ((nos[0] as PontoTubo).emenda ?? 'luva');
   const rem = emenda === 'luva' ? (recuosDaEmenda(p, regrasDoTuboParaDn(c.familyId, t.tubo.a.dominio, t.tubo.dn, p), t.tubo.dn) ?? [0, 0]) : [0, 0];
   const bordas = [a.xyz, ...nos.map((q) => q.xyz), b.xyz];
   const cortes = bordas.slice(1).map((q, k) => mm(dist(bordas[k] as V3, q) - (k > 0 ? (rem[1] ?? 0) : 0) - (k < nos.length ? (rem[0] ?? 0) : 0)));
@@ -106,7 +106,7 @@ export function renormalizar(env: AmbienteReplanejar, repId: Id, reuso: readonly
   const pontas = familia ? pontasDoTubo(familia, t.tubo.dn) : null;
   if (familia && pontas) garantirFamilias(completo, { familia, pontas }, regrasDoTrecho(t.tubo, env.project()), true);
   const ok = ferramentaDeRota(completo, c, t.tubo).gravarRota(a, b, antigas);
-  if (ok) avisos.push(`Trecho lógico refeito em ${r.depois} barra(s)${r.depois > 1 ? ` (${r.cortes.map((x) => `${x} mm`).join(' + ')}) com ${r.emenda === 'bolsa_direta' ? 'bolsa direta' : 'luva'}` : ''}.`);
+  if (ok) avisos.push(`Trecho lógico refeito em ${r.depois} barra(s)${r.depois > 1 ? ` (${r.cortes.map((x) => `${x} mm`).join(' + ')}) ${r.emenda === 'luva' ? 'com luva' : r.emenda === 'bolsa_direta' ? 'com bolsa direta' : 'sem peça'}` : ''}.`);
   return ok;
 }
 

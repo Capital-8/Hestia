@@ -15,6 +15,15 @@ export const FAMILIA_TUBO_BIBLIOTECA = 'fam_tubo_esgoto';
  */
 export const opcoesTubo: OpcoesTraco = { dn: 50, z: 0, declividade: 0, modoCota: 'subir_primeiro' };
 
+/**
+ * Famílias da biblioteca que NÃO são trechos contínuos de tubo: o pontalete de entrada é uma peça vertical acabada (altura própria,
+ * abraçadeira) e entra como componente avulso, não pelo traçado da ferramenta Tubo.
+ */
+export const FAMILIAS_FORA_DO_TRACO_DE_TUBO: ReadonlySet<string> = new Set(['fam_eletroduto_entrada_pontalete']);
+
+/** A família pode ser traçada como trecho contínuo na ferramenta Tubo? (fora as peças acabadas como o pontalete). */
+export const ehFamiliaDeTuboContinuo = (id: string): boolean => !FAMILIAS_FORA_DO_TRACO_DE_TUBO.has(id);
+
 /** Ajustes do traçado (o painel edita): `familiaId` só vale para ferramentas com família própria (Eletroduto). */
 export interface OpcoesTraco { dn: number; z: number; declividade: number; modoCota: ModoCota; familiaId?: string; /** Eletroduto: mostra bucha/arruela/conector no ponto de ligação com a caixa ou quadro. */ mostrarConexoes?: boolean; /** Ficha M30: vale a declividade padrão do tipo (notas de projeto) no lugar de `declividade`. O painel liga; digitar um valor desliga. */ usarDeclividadePadrao?: boolean; /** Eletroduto (ficha fix-embutido): partindo de um ponto na parede, seguir embutido dentro da espessura. Padrão ligado no Eletroduto. */ embutido?: boolean }
 
