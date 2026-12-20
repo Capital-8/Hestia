@@ -74,7 +74,7 @@ describe('categoria Iluminação na paleta da Biblioteca', () => {
       fam_luz_spot_embutir: 3, // lente difusora (07/12)
       fam_luz_plafon: 2,
       fam_luz_pendente: 5,
-      fam_luz_arandela: 2,
+      fam_luz_arandela: 5, // placa, braço, tampas e difusor (ficha elet-fix-arandela-forma)
       fam_luz_piso: 3,
       fam_luz_painel_led: 2,
       fam_luz_fita_led: 1,

@@ -364,15 +364,16 @@ export function simboloTeto(): Simbolo2D {
  */
 export function simboloParede(): Simbolo2D {
   const cx = 'L / 2';
-  const cy = '0 - P * 0.55';
-  const r = 'min(L, P) * 0.22';
+  const cy = '0 - P * 0.60';
+  const r = 'min(L, P) * 0.24';
   const r0 = 'min(L, P) * 0.30';
-  const r1 = 'min(L, P) * 0.44';
+  const r1 = 'min(L, P) * 0.40';
   const meiaBarra = 'min(40, L * 0.35)';
+  const espPlaca = 'min(6, P * 0.08)';
   const xBarra = 'min(L, P) * 0.12';
   const primitivos: Primitivo2D[] = [
-    { tipo: 'linha', de: [`${cx} - ${meiaBarra}`, '0'], ate: [`${cx} + ${meiaBarra}`, '0'] },
-    { tipo: 'linha', de: [cx, '0'], ate: [cx, '0 - P * 0.30'] },
+    { tipo: 'mascara', pontos: [[`${cx} - ${meiaBarra}`, '0'], [`${cx} + ${meiaBarra}`, '0'], [`${cx} + ${meiaBarra}`, `0 - ${espPlaca}`], [`${cx} - ${meiaBarra}`, `0 - ${espPlaca}`]], borda: true },
+    { tipo: 'linha', de: [cx, `0 - ${espPlaca}`], ate: [cx, `(${cy}) + (${r})`] },
     { tipo: 'circulo', centro: [cx, cy], raio: r },
     { tipo: 'linha', de: [`${cx} - ${xBarra}`, `${cy} - ${xBarra}`], ate: [`${cx} + ${xBarra}`, `${cy} + ${xBarra}`] },
     { tipo: 'linha', de: [`${cx} - ${xBarra}`, `${cy} + ${xBarra}`], ate: [`${cx} + ${xBarra}`, `${cy} - ${xBarra}`] },

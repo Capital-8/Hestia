@@ -2,8 +2,8 @@ import { FAMILIA_FORMATO, FAMILIA_VERSAO, type Familia, type Hospedagem, type Mo
 import type { FonteDeLuz } from '../../fonteDeLuz.ts';
 import type { Ligacao } from '../tiposLigacao.ts';
 import { ligacaoEletrica } from './eletricaApoio.ts';
-import { parametroHInst } from './luminariasApoio.ts';
-import { bloco, chapaZ, comprimento, contornoElipse, enumerado } from './novosApoio.ts';
+import { parametroHInst, simboloParede } from './luminariasApoio.ts';
+import { bloco, chapaZ, comprimento, contornoElipse, enumerado, placaY } from './novosApoio.ts';
 
 /*
  * Grupo ILUMINAÇÃO da Biblioteca (LUMINARIA §4): oito famílias AUTORAIS do Hestia (ADR 0049), sem ativo de terceiros.
@@ -23,6 +23,10 @@ import { bloco, chapaZ, comprimento, contornoElipse, enumerado } from './novosAp
 /** Peça visível de corpo/difusor: `bloco` retangular ou `chapaZ` com contorno circular. */
 const MATERIAL_CORPO = 'mat_metal';
 const MATERIAL_DIFUSOR = 'mat_vidro_incolor';
+/** Acabamento claro da arandela (branco/cinza, nunca preto) e difusor leitoso de luz. */
+const MATERIAL_CORPO_ARANDELA = 'comp_pvc_branco_fosco';
+const MATERIAL_PLACA_ARANDELA = 'comp_branco_eletrico';
+const MATERIAL_DIFUSOR_ARANDELA = 'comp_difusor_branco';
 
 /** Parâmetro de comprimento com a medida de catálogo fixa (min = max = padrão). */
 const fixo = (id: string, nome: string, valor: number): Parametro => comprimento(id, nome, valor, valor, valor, 1);
@@ -38,6 +42,7 @@ interface DadosIluminacao {
   luz: FonteDeLuz;
   montagemTeto?: MontagemTeto;
   ligacoes?: Ligacao[];
+  simbolos?: Familia['simbolos'];
   tipos?: Tipo[];
   tipoPadrao?: string;
 }
@@ -78,6 +83,7 @@ function familia(d: DadosIluminacao): Familia {
     aninhados: [],
     ferragens: [],
     ligacoes: d.ligacoes ?? ligacaoDeEletroduto(),
+    ...(d.simbolos === undefined ? {} : { simbolos: d.simbolos }),
     luz: d.luz,
     ...(d.montagemTeto ? { montagemTeto: d.montagemTeto } : {}),
     tipos: d.tipos ?? [{ id: 'padrao', nome: 'Padrão', valores: {} }],
@@ -183,7 +189,7 @@ export const FAMILIA_LUZ_PENDENTE: Familia = familia({
 export const FAMILIA_LUZ_ARANDELA: Familia = familia({
   id: 'fam_luz_arandela',
   nome: 'Arandela de parede (com luz)',
-  descricao: 'Arandela de parede em caixa metálica de 120 × 200 × 80 mm projetando para o ambiente (y = −P..0, face da parede em y = 0), com difusor no topo e feixe de 40° a 80°, instalada a partir da altura de instalação hInst.',
+  descricao: 'Arandela de parede de 120 × 200 × 80 mm projetando para o ambiente (y = −P..0, face da parede em y = 0): placa de fixação fina contra a parede, braço curto, cúpula difusora oval em material de luz e tampas clara, com feixe de 40° a 80° e sentido para cima ou para baixo, instalada a partir da altura de instalação hInst.',
   hospedagem: 'parede',
   parametros: [
     fixo('L', 'Largura', 120),
@@ -193,10 +199,14 @@ export const FAMILIA_LUZ_ARANDELA: Familia = familia({
     enumerado('sentido', 'Sentido do feixe', 'cima', [['cima', 'Para cima'], ['baixo', 'Para baixo']]),
   ],
   pecas: [
-    bloco('corpo', 'Corpo da arandela', '0', '0 - P', 'hInst', 'L', 'P', 'A - 5', MATERIAL_CORPO),
-    chapaZ('difusor', 'Difusor superior', 'generica', '0', '0 - P', 'hInst + A - 5', 'L', 'P', '5', MATERIAL_DIFUSOR),
+    placaY('placa', 'Placa de fixação', 'base', 'L * 0.14', '-6', 'hInst + A * 0.16', 'L * 0.72', 'A * 0.68', '6', MATERIAL_PLACA_ARANDELA, { contorno: { tipo: 'retangulo', raioCanto: 'min(L, A) * 0.08' } }),
+    bloco('braco', 'Braço curto', 'L / 2 - 14', '-30', 'hInst + A / 2 - 14', '28', '24', '28', MATERIAL_CORPO_ARANDELA, { contorno: { tipo: 'retangulo', raioCanto: '8' } }),
+    chapaZ('tampaBase', 'Tampa inferior', 'base', '0', '0 - P', 'hInst', 'L', 'P - 20', '8', MATERIAL_CORPO_ARANDELA, { contorno: { tipo: 'retangulo', raioCanto: 'min(L, P - 20) * 0.30' } }),
+    chapaZ('tampaTopo', 'Tampa superior', 'topo', '0', '0 - P', 'hInst + A - 8', 'L', 'P - 20', '8', MATERIAL_CORPO_ARANDELA, { contorno: { tipo: 'retangulo', raioCanto: 'min(L, P - 20) * 0.30' } }),
+    placaY('difusor', 'Cúpula difusora', 'generica', '7', '0 - P', 'hInst + 8', 'L - 14', 'A - 16', 'P - 18', MATERIAL_DIFUSOR_ARANDELA, { contorno: { tipo: 'retangulo', raioCanto: 'min(L - 14, A - 16) * 0.42' } }),
   ],
   ligacoes: ligacaoDeEletroduto('0 - P / 2', 'hInst'),
+  simbolos: [simboloParede()],
   luz: {
     tipo: 'spot',
     cor: { modo: 'kelvin', kelvin: 2700 },

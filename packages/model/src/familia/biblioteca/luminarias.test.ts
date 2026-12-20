@@ -102,7 +102,7 @@ const ANALITICO: Record<string, (env: Env) => number> = {
     const r = numero('L', e) / 4;
     return (Math.PI * (numero('A', e) - numero('E', e)) * (R * R + R * r + r * r)) / 3 / 1e9;
   },
-  fam_luminaria_arandela: (e) => (numero('L', e) * numero('A', e) * (numero('P', e) - numero('E', e))) / 1e9,
+  fam_luminaria_arandela: (e) => (numero('L', e) * 0.72 * numero('A', e) * 0.76 * 6) / 1e9,
   fam_luminaria_linear: (e) => ((numero('A', e) - numero('E', e)) * numero('P', e) * numero('L', e)) / 1e9,
 };
 

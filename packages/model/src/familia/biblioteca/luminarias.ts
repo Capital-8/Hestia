@@ -18,6 +18,7 @@ import {
   tiposLuminaria,
 } from './luminariasApoio.ts';
 import { LUMINARIAS_TETO, LUMINARIAS_TETO_NOVAS } from './luminariasTeto.ts';
+import { blocoY, blocoZ } from './luminariasExtras031Apoio.ts';
 
 /*
  * Luminárias de parede e linear (ficha F6). A arandela é uma caixa que ocupa o ambiente (y = −P..0), com a face da parede
@@ -27,16 +28,19 @@ import { LUMINARIAS_TETO, LUMINARIAS_TETO_NOVAS } from './luminariasTeto.ts';
  * A arandela usa hospedagem `parede` (existe no contrato); a linear é `nivel` (teto), pela mesma lacuna das de teto.
  */
 
-/** Arandela de parede: caixa `L × A` de profundidade `P` em y = −P..0, difusor de espessura `E` na face da sala (y = −P). */
+/** Arandela de parede: placa fina na parede (y = −6..0), braço curto, tampas e cúpula difusora em material de luz (y = −P..−18). */
 export const FAMILIA_ARANDELA: Familia = familiaLuminaria({
   id: 'fam_luminaria_arandela',
   nome: 'Arandela de parede (por lâmpada)',
-  descricao: 'Arandela de parede: caixa de largura L e altura A projetando para o ambiente (y = −P..0), com difusor na face da sala, a partir da altura de instalação hInst. Alimentação saindo do fundo, na face da parede. CONFERIR dimensões e fotometria.',
+  descricao: 'Arandela de parede de largura L, altura A e profundidade P (y = −P..0): placa de fixação fina contra a parede, braço curto, tampas em acabamento claro e cúpula difusora leitosa em material de luz, a partir da altura de instalação hInst. Alimentação saindo do fundo, na face da parede. CONFERIR dimensões e fotometria.',
   hospedagem: 'parede',
   parametros: [...parametrosComuns(), dimensao('L', 'Largura', 120, 600), dimensao('A', 'Altura', 180, 600), dimensao('P', 'Profundidade', 100, 300), parametroHInst(1900, 2500), parametroEspessura(), parametroLampada('a60'), ...parametrosFotometria(6, 300, 3000)],
   corpos: [
-    corpoLuminaria('corpo', 'Caixa da arandela', { tipo: 'extrusao', perfil: retanguloPerfil('L', 'A'), comprimento: 'P - E' }, { origem: ['L / 2', 'E - P', 'hInst + A / 2'], rotacao: ['-90', '0', '0'] }),
-    corpoDifusor('difusor', 'Difusor da arandela', { tipo: 'extrusao', perfil: retanguloPerfil('L - 10', 'A - 10'), comprimento: 'E' }, { origem: ['L / 2', '0 - P', 'hInst + A / 2'], rotacao: ['-90', '0', '0'] }),
+    blocoY('placa', 'Placa de fixação', 'corpo', 'L * 0.72', 'A * 0.76', '6', 'L / 2', '-6', 'hInst + A / 2', 'comp_branco_eletrico', {}, 'min(L, A) * 0.12'),
+    blocoY('braco', 'Braço curto', 'corpo', 'min(L, P) * 0.24', 'min(L, P) * 0.24', '20', 'L / 2', '-26', 'hInst + A / 2', 'comp_pvc_branco_fosco', {}, 'min(L, P) * 0.06'),
+    blocoZ('tampaBase', 'Tampa inferior', 'corpo', 'L', 'P - 18', '8', 'L / 2', '0 - P + (P - 18) / 2', 'hInst', 'comp_pvc_branco_fosco', {}, 'min(L, P) * 0.16'),
+    blocoZ('tampaTopo', 'Tampa superior', 'corpo', 'L', 'P - 18', '8', 'L / 2', '0 - P + (P - 18) / 2', 'hInst + A - 8', 'comp_pvc_branco_fosco', {}, 'min(L, P) * 0.16'),
+    blocoZ('difusor', 'Cúpula difusora', 'visor', 'L - 16', 'P - 26', 'A - 16', 'L / 2', '0 - P + (P - 26) / 2 + 4', 'hInst + 8', 'comp_difusor_branco', {}, 'min(L, P) * 0.30'),
     ...corposLampadas('arandela', {
       a60: { origem: ['L / 2', '0 - P / 2', 'hInst + 8'] },
       gu10: { origem: ['L / 2', '0 - P / 2', 'hInst + A - 12'], rotacao: ['180', '0', '0'] },
