@@ -2,7 +2,7 @@ import { LIMITES, LIMITES_CORPO, ID_QUADRO_ELETRICO, corposDosModulosDoQuadro, c
 import { resolverCaminho } from './corposCaminho.ts';
 import { resolverLigacoes } from './corposLigacoes.ts';
 import { corposDaPlaca, type OpcoesPlacaCorpos } from './placaCorpos.ts';
-import { malhaDosCorpos } from './corposMalha.ts';
+import { malhaDosCorpos, marcarDetalhePequenoReduzido } from './corposMalha.ts';
 import { resolverPerfil } from './corposPerfil.ts';
 import { comporEspelho, resolverDeformadores, resolverEspelhoParaCopia, resolverMatriz } from './resolverTransformacoes.ts';
 import type { CaminhoResolvido, CorpoResolvido, FormaCorpoResolvida, LigacaoResolvida, PerfilResolvido } from './corposTipos.ts';
@@ -58,13 +58,20 @@ function positivo(src: string, env: Env, onde: string, erros: ErroResolucao[]): 
   return v;
 }
 
+const CATEGORIAS_DETALHE_REDUZIDO = new Set(['dispositivo_eletrico', 'luminaria', 'eletroduto']);
+
+/** Elétricas, preventivo e quadro aceitam a redução de detalhe pequeno; móveis e demais famílias preservam a malha exata. */
+function reduzirDetalhePequenoDaFamilia(f: Pick<Familia, 'id' | 'categoria'>): boolean {
+  return f.id.startsWith('fam_inc_') || f.id.startsWith('fam_quadro') || CATEGORIAS_DETALHE_REDUZIDO.has(f.categoria ?? '');
+}
+
 /**
  * Resultado com erro de fórmula já registrado em `erros` não gera uma segunda mensagem genérica: o gerador só acrescenta
  * a sua quando nenhuma fórmula falhou durante a chamada.
  */
-function perfilDoCorpo(perfil: Perfil, env: Env, onde: string, erros: ErroResolucao[]): PerfilResolvido | null {
+function perfilDoCorpo(perfil: Perfil, env: Env, onde: string, erros: ErroResolucao[], reduzirPequenos: boolean): PerfilResolvido | null {
   const antes = erros.length;
-  const r = resolverPerfil(perfil, (expr) => numero(expr, env, onde, erros) ?? Number.NaN);
+  const r = resolverPerfil(perfil, (expr) => numero(expr, env, onde, erros) ?? Number.NaN, { reduzirPequenos });
   if (r.ok) return r.perfil;
   if (erros.length === antes) erros.push({ onde, mensagem: r.erro });
   return null;
@@ -107,11 +114,11 @@ interface MalhaEditavelResolvida {
  */
 const MALHAS_EDITAVEIS = new WeakMap<object, MalhaEditavelResolvida>();
 
-function formaDoCorpo(forma: FormaCorpo, env: Env, id: string, erros: ErroResolucao[]): FormaCorpoResolvida | null {
+function formaDoCorpo(forma: FormaCorpo, env: Env, id: string, erros: ErroResolucao[], reduzirPequenos: boolean): FormaCorpoResolvida | null {
   const onde = (campo: string): string => `corpos[${id}].forma.${campo}`;
   switch (forma.tipo) {
     case 'extrusao': {
-      const perfil = perfilDoCorpo(forma.perfil, env, onde('perfil'), erros);
+      const perfil = perfilDoCorpo(forma.perfil, env, onde('perfil'), erros, reduzirPequenos);
       const comprimento = positivo(forma.comprimento, env, onde('comprimento'), erros);
       const arr = forma.arredondarArestas === undefined ? 0 : numero(forma.arredondarArestas, env, onde('arredondarArestas'), erros);
       const ch = forma.chanfrarArestas === undefined ? 0 : numero(forma.chanfrarArestas, env, onde('chanfrarArestas'), erros);
@@ -129,7 +136,7 @@ function formaDoCorpo(forma: FormaCorpo, env: Env, id: string, erros: ErroResolu
       };
     }
     case 'revolucao': {
-      const perfil = perfilDoCorpo(forma.perfil, env, onde('perfil'), erros);
+      const perfil = perfilDoCorpo(forma.perfil, env, onde('perfil'), erros, reduzirPequenos);
       const angulo = numero(forma.angulo, env, onde('angulo'), erros);
       if (perfil === null || angulo === null) return null;
       if (!(angulo > 0 && angulo <= 360)) { erros.push({ onde: onde('angulo'), mensagem: 'ângulo precisa estar entre 0 e 360 graus' }); return null; }
@@ -155,7 +162,7 @@ function formaDoCorpo(forma: FormaCorpo, env: Env, id: string, erros: ErroResolu
       };
     }
     case 'varredura': {
-      const perfil = perfilDoCorpo(forma.perfil, env, onde('perfil'), erros);
+      const perfil = perfilDoCorpo(forma.perfil, env, onde('perfil'), erros, reduzirPequenos);
       if (perfil === null) return null;
       const antes = erros.length;
       const r = resolverCaminho(forma.caminho, (e) => numero(e, env, onde('caminho'), erros));
@@ -167,8 +174,8 @@ function formaDoCorpo(forma: FormaCorpo, env: Env, id: string, erros: ErroResolu
       return { tipo: 'varredura', perfil, caminho };
     }
     case 'varreduraMesclada': {
-      const perfilA = perfilDoCorpo(forma.perfilA, env, onde('perfilA'), erros);
-      const perfilB = perfilDoCorpo(forma.perfilB, env, onde('perfilB'), erros);
+      const perfilA = perfilDoCorpo(forma.perfilA, env, onde('perfilA'), erros, reduzirPequenos);
+      const perfilB = perfilDoCorpo(forma.perfilB, env, onde('perfilB'), erros, reduzirPequenos);
       if (perfilA === null || perfilB === null) return null;
       const antes = erros.length;
       const r = resolverCaminho(forma.caminho, (e) => numero(e, env, onde('caminho'), erros));
@@ -180,8 +187,8 @@ function formaDoCorpo(forma: FormaCorpo, env: Env, id: string, erros: ErroResolu
       return { tipo: 'varreduraMesclada', perfilA, perfilB, caminho };
     }
     case 'transicao': {
-      const perfilA = perfilDoCorpo(forma.perfilA, env, onde('perfilA'), erros);
-      const perfilB = perfilDoCorpo(forma.perfilB, env, onde('perfilB'), erros);
+      const perfilA = perfilDoCorpo(forma.perfilA, env, onde('perfilA'), erros, reduzirPequenos);
+      const perfilB = perfilDoCorpo(forma.perfilB, env, onde('perfilB'), erros, reduzirPequenos);
       const comprimento = positivo(forma.comprimento, env, onde('comprimento'), erros);
       if (perfilA === null || perfilB === null || comprimento === null) return null;
       let desvio: [number, number] = [0, 0];
@@ -299,11 +306,12 @@ function corpoUnico(
   erros: ErroResolucao[],
   transformacao?: TransformacaoResolvida,
   deformar?: DeformadorResolvido[],
+  reduzirPequenos = false,
 ): CorpoResolvido | null {
   const onde = (campo: string): string => `corpos[${c.id}].quadro.${campo}`;
   const origem = c.quadro.origem.map((s, k) => numero(s, env, onde(`origem[${k}]`), erros));
   const graus = (c.quadro.rotacao ?? ['0', '0', '0']).map((s, k) => numero(s, env, onde(`rotacao[${k}]`), erros));
-  const forma = formaDoCorpo(c.forma, env, c.id, erros);
+  const forma = formaDoCorpo(c.forma, env, c.id, erros, reduzirPequenos);
   if (origem.includes(null) || graus.includes(null) || forma === null) return null;
   const [ox, oy, oz] = origem as [number, number, number];
   const [rx, ry, rz] = graus as [number, number, number];
@@ -340,7 +348,7 @@ function separarPorMaterial(corpo: CorpoResolvido, env: Env): CorpoResolvido[] {
 }
 
 /** `repetir`, `matriz` e `espelho` do corpo (mesma regra da `Peca`): devolve um corpo por cópia válida. */
-function corposDoItem(c: Corpo, env: Env, erros: ErroResolucao[]): CorpoResolvido[] {
+function corposDoItem(c: Corpo, env: Env, erros: ErroResolucao[], reduzirPequenos: boolean): CorpoResolvido[] {
   const numeroLocal = (src: string, onde: string): number | null => numero(src, env, onde, erros);
   const matriz = c.matriz === undefined ? null : resolverMatriz(c.matriz, { env, numero: numeroLocal }, `corpos[${c.id}].matriz`);
   if (c.matriz !== undefined && matriz === null) return [];
@@ -370,7 +378,7 @@ function corposDoItem(c: Corpo, env: Env, erros: ErroResolucao[]): CorpoResolvid
       if (resolvidos === null) continue;
       defs = resolvidos;
     }
-    const unico = corpoUnico(c, nome, i, e, erros, transformacao, defs);
+    const unico = corpoUnico(c, nome, i, e, erros, transformacao, defs, reduzirPequenos);
     if (unico === null) continue;
     // Malha editável com material por face: um corpo por material (mesma geometria, mesma biblioteca de materiais).
     for (const corpo of separarPorMaterial(unico, e)) {
@@ -444,31 +452,27 @@ export function resolverCorposDaFamilia(
   fluxoCorpos?: readonly Corpo[],
 ): ResultadoCorposDaFamilia {
   const erros: ErroResolucao[] = [];
+  const reduzirPequenos = reduzirDetalhePequenoDaFamilia(f);
   const declarados = f.corpos ?? [];
-  if (declarados.length > LIMITES_CORPO.corpos) {
-    erros.push({ onde: 'corpos', mensagem: `a família passa de ${LIMITES_CORPO.corpos} corpos` });
-  }
+  if (declarados.length > LIMITES_CORPO.corpos) erros.push({ onde: 'corpos', mensagem: `a família passa de ${LIMITES_CORPO.corpos} corpos` });
   let corpos: CorpoResolvido[] = [];
-  for (const c of declarados.slice(0, LIMITES_CORPO.corpos)) corpos.push(...corposDoItem(c, env, erros));
+  for (const c of declarados.slice(0, LIMITES_CORPO.corpos)) corpos.push(...corposDoItem(c, env, erros, reduzirPequenos));
   if (interiorQuadro) corpos = filtrarCorposInteriorLegado(corpos, interiorQuadro);
-  for (const c of corposDosModulosDaInstancia(f, env, modulosQuadro, interiorQuadro?.trilhosQuadro)) corpos.push(...corposDoItem(c, env, erros));
+  for (const c of corposDosModulosDaInstancia(f, env, modulosQuadro, interiorQuadro?.trilhosQuadro)) corpos.push(...corposDoItem(c, env, erros, reduzirPequenos));
   // Geometria própria do interior configurável (trilhos, barramentos, isoladores e fios): só com a porta aberta.
   if (interiorQuadro && f.id === ID_QUADRO_ELETRICO) {
     const interiorAberto = env.mostrarInterior === true || (typeof env.anguloPorta === 'number' && env.anguloPorta > 0) || (typeof env.anguloPorta === 'string' && Number(env.anguloPorta) > 0);
-    if (interiorAberto) {
-      for (const c of corposDoInteriorQuadroConfiguravel(f, env, modulosQuadro, interiorQuadro)) corpos.push(...corposDoItem(c, env, erros));
-    }
+    if (interiorAberto) for (const c of corposDoInteriorQuadroConfiguravel(f, env, modulosQuadro, interiorQuadro)) corpos.push(...corposDoItem(c, env, erros, reduzirPequenos));
   }
-  const gerados = corposDaPlaca(f, env, opcoesPlaca);
-  corpos.push(...gerados);
+  corpos.push(...corposDaPlaca(f, env, opcoesPlaca));
   // Fluxo dos circuitos do quadro (ficha elet-quadro-fluxo): cabos e trajeto externo já resolvidos no modelo.
-  if (fluxoCorpos && fluxoCorpos.length > 0) {
-    for (const c of fluxoCorpos) corpos.push(...corposDoItem(c, env, erros));
-  }
+  if (fluxoCorpos && fluxoCorpos.length > 0) for (const c of fluxoCorpos) corpos.push(...corposDoItem(c, env, erros, reduzirPequenos));
+
+  if (reduzirPequenos) marcarDetalhePequenoReduzido(corpos);
 
   let caixaCorpos: CaixaCorpos | null = null;
   if (corpos.length > 0) {
-    const malha = malhaDosCorpos(corpos, { semCortes: true });
+    const malha = malhaDosCorpos(corpos, { semCortes: true, reduzirPequenos });
     for (const mensagem of malha.erros) erros.push({ onde: 'corpos', mensagem });
     caixaCorpos = caixaDaMalha(malha.solidas.positions);
   }

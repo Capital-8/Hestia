@@ -12,14 +12,19 @@ import { cruzV, dotV, normV, somaV, subV, unitV, type V3 } from './corposQuadro.
 
 const mapaExtrusao: Mapa = (u, v, nu, nv, z) => ({ p: [u, v, z], n: [nu, nv, 0] });
 const PASSOS_ARESTA = 4;
+/** Peças pequenas (maior dimensão até 150 mm) usam um passo de filete: o quarto de círculo de 4 passos não se vê a 1 m e quadruplica os triângulos. */
+const PASSOS_ARESTA_PEQUENA = 1;
+const LIMITE_PEQUENO_M = 0.15;
 const COS_SUAVE = 0.5;
 
 export interface OpcoesExtrusao {
   arredondar?: number;
   chanfrar?: number;
+  /** Peças pequenas de famílias elétricas/preventivo/quadro usam um passo de filete; nas demais a malha exata é preservada. */
+  reduzirPequenos?: boolean;
 }
 
-function faixasComArestas(m: Malha, aneisOriginais: Pt2[][], comprimento: number, arredondar: number, chanfrar: number): boolean {
+function faixasComArestas(m: Malha, aneisOriginais: Pt2[][], comprimento: number, arredondar: number, chanfrar: number, passosAresta = PASSOS_ARESTA): boolean {
   const e = Math.min(chanfrar > 0 ? chanfrar : arredondar, comprimento * 0.45);
   if (!(e > 1e-6)) return false;
 
@@ -27,12 +32,12 @@ function faixasComArestas(m: Malha, aneisOriginais: Pt2[][], comprimento: number
   if (chanfrar > 0) {
     passos.push({ z: 0, recuo: e }, { z: e, recuo: 0 }, { z: comprimento - e, recuo: 0 }, { z: comprimento, recuo: e });
   } else {
-    for (let k = 0; k <= PASSOS_ARESTA; k++) {
-      const a = (Math.PI / 2) * (k / PASSOS_ARESTA);
+    for (let k = 0; k <= passosAresta; k++) {
+      const a = (Math.PI / 2) * (k / passosAresta);
       passos.push({ z: e * (1 - Math.cos(a)), recuo: e * (1 - Math.sin(a)) });
     }
-    for (let k = 0; k <= PASSOS_ARESTA; k++) {
-      const a = (Math.PI / 2) * (k / PASSOS_ARESTA);
+    for (let k = 0; k <= passosAresta; k++) {
+      const a = (Math.PI / 2) * (k / passosAresta);
       passos.push({ z: comprimento - e + e * Math.sin(a), recuo: e * (1 - Math.cos(a)) });
     }
   }
@@ -107,7 +112,12 @@ export function malhaExtrusao(perfil: PerfilResolvido, comprimento: number, opco
   const aneis = aneisDoPerfil(perfil);
   const arredondar = opcoes?.arredondar ?? 0;
   const chanfrar = opcoes?.chanfrar ?? 0;
-  if ((arredondar > 0 || chanfrar > 0) && faixasComArestas(m, aneis, comprimento, arredondar, chanfrar)) {
+  let maxExt = comprimento;
+  for (const anel of aneis) for (const [u, v] of anel) maxExt = Math.max(maxExt, Math.abs(u), Math.abs(v));
+  for (const anel of aneis) for (const [u, v] of anel) maxExt = Math.max(maxExt, Math.abs(u) + Math.abs(v));
+  const reduzir = opcoes?.reduzirPequenos !== false;
+  const passosAresta = reduzir && maxExt <= LIMITE_PEQUENO_M && arredondar >= 0.0008 ? PASSOS_ARESTA_PEQUENA : PASSOS_ARESTA;
+  if ((arredondar > 0 || chanfrar > 0) && faixasComArestas(m, aneis, comprimento, arredondar, chanfrar, passosAresta)) {
     return m;
   }
   const m2 = malhaVazia();

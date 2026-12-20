@@ -29,23 +29,33 @@ export interface MalhasDosCorpos extends MalhasDasPecas {
   erros: string[];
 }
 
+/** Corpos de famílias elétricas/preventivo/quadro que aceitam a redução de detalhe de peças pequenas (a malha de móveis fica exata). */
+const CORPOS_COM_DETALHE_REDUZIDO = new WeakSet<object>();
+
+/** Marca os corpos resolvidos de uma família elegível à redução de detalhe pequeno (sem alterar os dados do corpo). */
+export function marcarDetalhePequenoReduzido(corpos: readonly CorpoResolvido[]): void {
+  for (const c of corpos) CORPOS_COM_DETALHE_REDUZIDO.add(c);
+}
+
 type Resultado = { ok: true; malha: Malha } | { ok: false; erro: string };
 
-function malhaDoCorpo(corpo: CorpoResolvido): Resultado {
+function malhaDoCorpo(corpo: CorpoResolvido, reduzirPequenos: boolean): Resultado {
   const f = corpo.forma;
   switch (f.tipo) {
     case 'extrusao':
       return {
         ok: true,
-        malha: malhaExtrusao(f.perfil, f.comprimento, {
+        malha: malhaExtrusao(reduzirPequenos ? perfilPequenoReduzido(f.perfil) : f.perfil, f.comprimento, {
           ...(f.arredondarArestas ? { arredondar: f.arredondarArestas } : {}),
           ...(f.chanfrarArestas ? { chanfrar: f.chanfrarArestas } : {}),
+          reduzirPequenos,
         }),
       };
     case 'revolucao': {
       const p = posicionarPerfilRevolucao(f.perfil, f.afastamento ?? 0, f.centradoNoEixo ?? false);
       if (!p.ok) return { ok: false, erro: p.erro };
-      return { ok: true, malha: malhaRevolucao(p.perfil, f.angulo, f.segmentos) };
+      const segmentos = reduzirPequenos ? segmentosRevolucaoPequena(p.perfil, f.segmentos) : f.segmentos;
+      return { ok: true, malha: malhaRevolucao(p.perfil, f.angulo, segmentos) };
     }
     case 'varredura':
       return { ok: true, malha: malhaVarredura(f.perfil, f.caminho) };
@@ -60,9 +70,64 @@ function malhaDoCorpo(corpo: CorpoResolvido): Resultado {
   }
 }
 
+
+
+/**
+ * Peças pequenas (contorno circular de até 25 mm de diâmetro) com muitos lados: reduz o anel para 8 lados. O volume e a
+ * silhueta a 1 m continuam os mesmos; pinos, parafusos e nocautes deixam de gastar 12–16 lados. Perfis de porte (>= 25 mm)
+ * e polígonos não circulares ficam intactos.
+ */
+function perfilPequenoReduzido(perfil: { externo: number[]; furos: number[][] }): { externo: number[]; furos: number[][] } {
+  const n = perfil.externo.length / 2;
+  if (n <= 8 || n % 2 !== 0) return perfil;
+  const externo = perfil.externo;
+  let rMin = Infinity;
+  let rMax = 0;
+  for (let i = 0; i < externo.length; i += 2) {
+    const r = Math.hypot(externo[i]!, externo[i + 1]!);
+    if (r < rMin) rMin = r;
+    if (r > rMax) rMax = r;
+  }
+  if (!(rMax > 0) || rMax * 2 >= 0.025 || rMin / rMax < 0.97) return perfil;
+  if (perfil.furos.some((f) => f.length !== externo.length)) return perfil;
+  const alvo = 8;
+  const passo = n / alvo;
+  const reduzir = (plano: number[]): number[] => {
+    const out: number[] = [];
+    for (let k = 0; k < alvo; k++) {
+      const i = Math.round(k * passo) % n;
+      out.push(plano[i * 2]!, plano[i * 2 + 1]!);
+    }
+    return out;
+  };
+  const furos = perfil.furos.map((f) => {
+    if (f.length !== externo.length) return f;
+    let fMin = Infinity;
+    let fMax = 0;
+    for (let i = 0; i < f.length; i += 2) {
+      const r = Math.hypot(f[i]!, f[i + 1]!);
+      if (r < fMin) fMin = r;
+      if (r > fMax) fMax = r;
+    }
+    if (!(fMax > 0) || fMin / fMax < 0.97) return f;
+    return reduzir(f);
+  });
+  if (furos.some((f, i) => f !== perfil.furos[i] && f.length !== alvo * 2)) return perfil;
+  return { externo: reduzir(externo), furos };
+}
+
+/** Peças de revolução pequenas (diâmetro até 80 mm) não precisam de mais de 12–16 passos: lâmpadas, pinos e roscas mantêm a forma. */
+function segmentosRevolucaoPequena(perfil: { externo: number[] }, pedidos: number): number {
+  let maxU = 0;
+  for (let i = 0; i + 1 < perfil.externo.length; i += 2) maxU = Math.max(maxU, Math.abs(perfil.externo[i] ?? 0));
+  const diametro = maxU * 2;
+  if (diametro > 0 && diametro < 0.03) return Math.min(pedidos, 10);
+  return pedidos;
+}
+
 /** Malha do corpo no quadro DELE (sem origem, rotação, deformadores nem cortes): a base da conversão para malha editável. */
 export function malhaLocalDoCorpo(corpo: CorpoResolvido): Resultado {
-  return malhaDoCorpo(corpo);
+  return malhaDoCorpo(corpo, CORPOS_COM_DETALHE_REDUZIDO.has(corpo));
 }
 
 function acrescentarNoQuadro(destino: Malha, m: Malha, indice: number): void {
@@ -118,14 +183,14 @@ function noQuadro(origem: Malha, corpo: CorpoResolvido): Malha {
 }
 
 /** Sólidos dos vãos (um por furo do perfil) de um corpo de extrusão, já no quadro da família. Outras formas: nenhum. */
-function vaosDoCorpo(corpo: CorpoResolvido): Malha[] {
+function vaosDoCorpo(corpo: CorpoResolvido, reduzirPequenos: boolean): Malha[] {
   const f = corpo.forma;
   if (f.tipo !== 'extrusao') return [];
   return f.perfil.furos.map((furo) => {
     const pares: number[][] = [];
     for (let i = 0; i + 1 < furo.length; i += 2) pares.push([furo[i]!, furo[i + 1]!]);
     const externo = pares.reverse().flat();
-    return noQuadro(malhaExtrusao({ externo, furos: [] }, f.comprimento), corpo);
+    return noQuadro(malhaExtrusao({ externo, furos: [] }, f.comprimento, { reduzirPequenos }), corpo);
   });
 }
 
@@ -157,12 +222,13 @@ function submalhaPorIndice(m: Malha, indice: number): Malha {
 }
 
 /** Recorta uma malha composta de peças (em coordenadas locais da família) pelos corpos vazios; preserva `pecaDoTriangulo`. */
-export function recortarMalhaPorVazios(solidas: Malha, corpos: readonly CorpoResolvido[]): Malha {
+export function recortarMalhaPorVazios(solidas: Malha, corpos: readonly CorpoResolvido[], reduzirPequenos?: boolean): Malha {
   const vazios = corpos.filter((c) => c.vazio && c.vazioHospedeiro !== true);
   if (vazios.length === 0 || solidas.indices.length === 0) return solidas;
   const cortadores: Malha[] = [];
   for (const v of vazios) {
-    const r = malhaDoCorpo(v);
+    const reduzir = reduzirPequenos === true || (reduzirPequenos !== false && CORPOS_COM_DETALHE_REDUZIDO.has(v));
+    const r = malhaDoCorpo(v, reduzir);
     if (r.ok && r.malha.indices.length > 0) cortadores.push(noQuadro(r.malha, v));
   }
   if (cortadores.length === 0) return solidas;
@@ -182,6 +248,8 @@ export interface OpcoesMalhaDosCorpos {
    * desenho fino continua usando o padrão (com corte).
    */
   semCortes?: boolean;
+  /** Reduz o detalhe de peças pequenas (uso elétrico/preventivo/quadro); ausente segue a marca do corpo resolvido. */
+  reduzirPequenos?: boolean;
 }
 
 export function malhaDosCorpos(corpos: CorpoResolvido[], opcoes: OpcoesMalhaDosCorpos = {}): MalhasDosCorpos {
@@ -191,9 +259,11 @@ export function malhaDosCorpos(corpos: CorpoResolvido[], opcoes: OpcoesMalhaDosC
   const itens: Array<{ corpo: CorpoResolvido; indice: number; quadro: Malha }> = [];
   const cortadores: Malha[] = [];
   const semCortes = opcoes.semCortes === true;
+  const reduzirDe = (corpo: CorpoResolvido): boolean =>
+    opcoes.reduzirPequenos === true || (opcoes.reduzirPequenos !== false && CORPOS_COM_DETALHE_REDUZIDO.has(corpo));
 
   corpos.forEach((corpo, indice) => {
-    const r = malhaDoCorpo(corpo);
+    const r = malhaDoCorpo(corpo, reduzirDe(corpo));
     if (!r.ok) {
       erros.push(`corpos[${corpo.id}]: ${r.erro}`);
       return;
@@ -225,7 +295,7 @@ export function malhaDosCorpos(corpos: CorpoResolvido[], opcoes: OpcoesMalhaDosC
     if (!semCortes) {
       for (const id of corpo.furar ?? []) {
         const alvo = corpos.find((c) => c.id === id && c !== corpo);
-        for (const vao of alvo ? vaosDoCorpo(alvo) : []) atual = subtrairMalha(atual, vao);
+        for (const vao of alvo ? vaosDoCorpo(alvo, reduzirDe(alvo)) : []) atual = subtrairMalha(atual, vao);
       }
       if (cortadores.length > 0) atual = cortarPor(atual, cortadores);
     }

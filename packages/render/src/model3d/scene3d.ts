@@ -23,7 +23,7 @@ import { RealceSubelementoCortina } from './cortinaSub3d.ts';
 import { buildGenericSolids } from './genericSolids.ts';
 import { bordaTracejadaDeReserva, chaveDoTerreno, fonteDoServicoTerreno, materialDeCorTN, regioesPorTerreno, solidosDoTerreno, terrenosDoProjeto, type FonteTerreno } from './terreno3d.ts';
 import { COR_LINHA_LOTE_3D, linhasDosLotes3d } from './lote3d.ts';
-import { buildComponentSolids, MATERIAIS_DE_COMPONENTE } from './componentSolids.ts';
+import { buildComponentSolids, MATERIAIS_DE_COMPONENTE, planejarLodDoNivel, type PlanoLodNivel } from './componentSolids.ts';
 import { PlacasDaCena } from './placas3d.ts';
 import { PisoAntiderrapante3d } from './pisoAntiderrapante3d.ts';
 import { MoveisDaCena } from './furnitureCena.ts';
@@ -360,6 +360,12 @@ export class ModelScene {
   readonly pisoAntiderrapante = new PisoAntiderrapante3d();
   /** Última atualização (a cena se refaz sozinha quando uma versão leve de móvel fica pronta). */
   private ultimaAtualizacao: { p: Project; levels: ResolvedLevel[]; opt: Scene3DOptions } | null = null;
+  /** Plano de LOD simples dos componentes por nível (câmera, repetição e seleção) e sua assinatura na chave do cache. */
+  private lodPlanos = new Map<Id, PlanoLodNivel>();
+  private lodAssinatura = '';
+  private selecionadosLod: ReadonlySet<Id> = NADA;
+  private lodTimer: ReturnType<typeof setTimeout> | null = null;
+  private lodDistancia = 14;
   /** Níveis que a cena mostra agora, e o cache de malhas por nível (ver `update`). */
   private cenaNiveis: EntradaNivel[] = [];
   /** Lote 3D dos guarda-corpos, um grupo por nível, com chave própria (fora das entradas de nível e do cache por nível). */
@@ -554,6 +560,13 @@ export class ModelScene {
    * `aviso` (decisão 0044) é a parede em conflito, em amarelo, por cima dos dois.
    */
   highlight(selection: readonly Id[], hover: Id | null, aviso: readonly Id[] = []): void {
+    if (selection !== undefined) {
+      const antes = this.selecionadosLod;
+      if (selection.length !== antes.size || selection.some((id) => !antes.has(id))) {
+        this.selecionadosLod = new Set(selection);
+        this.agendarRevisaoLod();
+      }
+    }
     const color = this.frame.dark ? DARK.select : LIGHT.select;
     const hovIds = hover && !this.naSelecao(selection, hover) ? [hover] : [];
     const sel = { color, fill: 0.35, edges: 1 };
@@ -717,6 +730,49 @@ export class ModelScene {
     return this.conjuntoDaSelecao.ids.has(id);
   }
 
+  /** Câmera da decisão de LOD (posição no mundo, campo de visão vertical e altura da tela em px). */
+  private cameraLod() {
+    const cam = this.orbit.camera as THREE.PerspectiveCamera;
+    const fov = typeof cam.fov === 'number' && cam.fov > 0 ? cam.fov : 38;
+    const p = cam.position;
+    return { x: p.x, y: p.y, z: p.z, fovGraus: fov, alturaTelaPx: this.tamanhoTela.y > 0 ? this.tamanhoTela.y : 800 };
+  }
+
+  /** Recalcula os planos de LOD de todos os níveis dados e a assinatura que entra na chave do cache. */
+  private recalcularPlanosLod(p: Project, levels: readonly ResolvedLevel[]): void {
+    const camera = this.cameraLod();
+    const planos = new Map<Id, PlanoLodNivel>();
+    const assinaturas: string[] = [];
+    for (const lv of levels) {
+      const plano = planejarLodDoNivel(p, lv.levelId, { camera, selecionados: this.selecionadosLod, ocultos: this.ocultos });
+      planos.set(lv.levelId, plano);
+      assinaturas.push(`${lv.levelId}=${plano.assinatura}`);
+    }
+    this.lodPlanos = planos;
+    this.lodAssinatura = assinaturas.join('|');
+  }
+
+  /** Assinatura dos planos de LOD para a câmera/seleção atuais, sem alterar os planos em uso. */
+  private assinaturaDosPlanosLod(p: Project, levels: readonly ResolvedLevel[]): string {
+    const camera = this.cameraLod();
+    return levels
+      .map((lv) => `${lv.levelId}=${planejarLodDoNivel(p, lv.levelId, { camera, selecionados: this.selecionadosLod, ocultos: this.ocultos }).assinatura}`)
+      .join('|');
+  }
+
+  /** Depois que a câmera para (zoom/órbita) ou a seleção muda, refaz os níveis só se o plano de LOD mudou de verdade. */
+  private agendarRevisaoLod(atrasoMs = 180): void {
+    if (this.lodTimer) clearTimeout(this.lodTimer);
+    this.lodTimer = setTimeout(() => {
+      this.lodTimer = null;
+      const u = this.ultimaAtualizacao;
+      if (!u) return;
+      this.lodDistancia = this.orbit.distance;
+      if (this.assinaturaDosPlanosLod(u.p, u.levels) === this.lodAssinatura) return;
+      this.update(u.p, u.levels, u.opt);
+    }, atrasoMs);
+  }
+
   /**
    * Atualiza a cena. Cada nível tem a malha montada com a chave do seu conteúdo (ver `chaveNivel3d.ts`): nível com a mesma
    * chave é reaproveitado; o que mudou (o nível editado e os vizinhos por cota, pois a chave deles entra na dele) é montado
@@ -752,6 +808,8 @@ export class ModelScene {
     this.revelados = opt.revealed ?? NADA;
     this.semOcultos = this.ocultos.size ? projetoComElementos(p, (id) => !this.ocultos.has(id)) : p;
     this.soRevelados = this.revelados.size ? projetoComElementos(p, (id) => this.revelados.has(id) && !this.ocultos.has(id)) : p;
+    this.recalcularPlanosLod(p, levels);
+    this.lodDistancia = this.orbit.distance;
     const chaves = chavesDeNivel(
       p,
       JSON.stringify([
@@ -765,6 +823,7 @@ export class ModelScene {
         // O tom e a apresentação por categoria mudam material e picking: entram na chave para o nível não reusar a malha antiga.
         JSON.stringify(opt.toneCategories ?? {}),
         JSON.stringify(opt.apresentacoes ?? {}),
+        this.lodAssinatura,
       ]),
       // A visibilidade entra só na chave do nível que contém o elemento (e na dos vizinhos): ocultar uma parede não remonta o resto.
       { ocultos: this.ocultos, revelados: this.revelados },
@@ -1610,6 +1669,11 @@ export class ModelScene {
     this.layoutNiveis();
     this.atualizarNevoa();
     this.eixosOrigem.atualizar(this.orbit.camera, renderer.getSize?.(this.tamanhoTela).y ?? 800);
+    // Zoom mudou a escala o bastante para o LOD simples/detalhado mudar? Só revisa depois que a câmera para.
+    if (this.ultimaAtualizacao && Math.abs(this.orbit.distance - this.lodDistancia) > Math.max(0.05, this.lodDistancia * 0.12)) {
+      const u = this.ultimaAtualizacao;
+      if (this.assinaturaDosPlanosLod(u.p, u.levels) !== this.lodAssinatura) this.agendarRevisaoLod(180);
+    }
     if (!this.frame.shadows) return;
     prepararSombraDoQuadro({
       renderer,
@@ -1822,7 +1886,8 @@ export class ModelScene {
     // Componentes: cada lote já sai com a categoria da disciplina da família; só os visíveis nesta vista entram.
     // As placas têm camada própria (`placas3d.ts`) e não entram no lote do nível.
     const pComponentes = semComponentesPlaca(pGen);
-    const componentes = buildComponentSolids(pComponentes, lv.levelId).filter((b) => shown(b.category));
+    const planoLod = this.lodPlanos.get(lv.levelId);
+    const componentes = buildComponentSolids(pComponentes, lv.levelId, planoLod && planoLod.simples.size > 0 ? { lodSimples: planoLod.simples } : undefined).filter((b) => shown(b.category));
     if (shown('component')) this.moveis.montar(grupo, this.mats, p, lv.levelId, this.frame.shadows, this.ocultos);
     const batches: LoteSolido[] = [
       ...paredes.batches,

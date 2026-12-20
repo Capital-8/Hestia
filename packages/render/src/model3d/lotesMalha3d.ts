@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { GraphicsCategory, Id, Project } from '@hestia/model';
-import type { LoteSolido, SolidBatch } from './solids.ts';
+import type { BaseDeArestasLote, LoteSolido, SolidBatch } from './solids.ts';
 import { arestasDeParede, arestasPorAngulo } from './arestasRapidas3d.ts';
 
 /**
@@ -55,6 +55,7 @@ export function juntarLote(fontes: readonly LoteSolido[]): LoteSolido {
   const uvs = new Array<number>(comUvs ? (nPos / 3) * 2 : 0);
   const indices = new Array<number>(nIdx);
   const ids: SolidBatch['ids'] = [];
+  const arestasBase: NonNullable<LoteSolido['arestasBase']>[number][] = [];
   let p = 0;
   let n = 0;
   let u = 0;
@@ -67,8 +68,9 @@ export function juntarLote(fontes: readonly LoteSolido[]): LoteSolido {
     if (comUvs) for (let j = 0; j < f.uvs!.length; j++) uvs[u++] = f.uvs![j]!;
     for (let j = 0; j < f.indices.length; j++) indices[k++] = f.indices[j]! + vBase;
     for (const r of f.ids) ids.push({ id: r.id, start: r.start + iBase, count: r.count });
+    if (f.arestasBase) arestasBase.push(...f.arestasBase);
   }
-  return { materialId: fontes[0]!.materialId, category: fontes[0]!.category, positions, ...(comNormais ? { normals } : {}), ...(comUvs ? { uvs } : {}), indices, ids };
+  return { materialId: fontes[0]!.materialId, category: fontes[0]!.category, positions, ...(comNormais ? { normals } : {}), ...(comUvs ? { uvs } : {}), indices, ids, ...(arestasBase.length ? { arestasBase } : {}) };
 }
 
 /** Os lotes juntados por chave: um lote por grupo (ver `agruparLotes`). Lotes vazios saem. */
@@ -138,14 +140,47 @@ export const ANGULO_ARESTA_TELHADO = 8;
  * a decisão do PROJETO, `genericosAcimaDoOrcamento`). Quando omitido, a decisão é por chamada, pelo total de `lotes` (o
  * comportamento de antes, para quem chama com um conjunto só).
  */
+/** Contador de diagnóstico (testes): quantas vezes as arestas de uma malha base foram calculadas de fato. */
+export const estatisticasArestasBase = { calculos: 0 };
+
+/** Arestas da malha base local para o ângulo pedido, calculadas uma vez e guardadas na própria base. */
+function arestasDaBase(base: BaseDeArestasLote, limiar: number): number[] {
+  let a = base.cache.get(limiar);
+  if (!a) {
+    a = arestasPorAngulo(base.posicoes, base.indices ?? null, limiar);
+    base.cache.set(limiar, a);
+    estatisticasArestasBase.calculos++;
+  }
+  return a;
+}
+
+/** Empilha as arestas locais transformadas pela matriz 4×4 coluna-maior da instância (sem recalcular as arestas). */
+function empilharArestasTransformadas(pos: number[], a: readonly number[], m: ArrayLike<number>): void {
+  const m0 = m[0] ?? 1, m1 = m[1] ?? 0, m2 = m[2] ?? 0;
+  const m4 = m[4] ?? 0, m5 = m[5] ?? 1, m6 = m[6] ?? 0;
+  const m8 = m[8] ?? 0, m9 = m[9] ?? 0, m10 = m[10] ?? 1;
+  const m12 = m[12] ?? 0, m13 = m[13] ?? 0, m14 = m[14] ?? 0;
+  for (let i = 0; i + 2 < a.length; i += 3) {
+    const x = a[i]!;
+    const y = a[i + 1]!;
+    const z = a[i + 2]!;
+    pos.push(m0 * x + m4 * y + m8 * z + m12, m1 * x + m5 * y + m9 * z + m13, m2 * x + m6 * y + m10 * z + m14);
+  }
+}
+
 export function arestasDosLotes(lotes: readonly LoteSolido[], angulo: number, semGenericos?: boolean): THREE.BufferGeometry | null {
   const pos: number[] = [];
   const pularGenericos = semGenericos ?? trianguloDosGenericos(lotes) > ORCAMENTO_TRIANGULOS_GENERICOS;
   for (const b of lotes) {
     if (!comTriangulos(b)) continue;
     if (pularGenericos && b.category === 'generic') continue;
-    // Mesmo critério e mesma saída do `THREE.EdgesGeometry`, sem o texto por vértice (ver `arestasRapidas3d.ts`).
     const limiar = b.category === 'roof' ? Math.min(angulo, ANGULO_ARESTA_TELHADO) : angulo;
+    if (b.arestasBase && b.arestasBase.length > 0) {
+      // Peças de componente: arestas calculadas uma vez na malha base por tipo e aplicadas por matriz; nada de hash por instância.
+      for (const e of b.arestasBase) empilharArestasTransformadas(pos, arestasDaBase(e.base, limiar), e.matriz);
+      continue;
+    }
+    // Mesmo critério e mesma saída do `THREE.EdgesGeometry`, sem o texto por vértice (ver `arestasRapidas3d.ts`).
     for (const x of b.category === 'wall' ? arestasDeParede(b.positions, b.indices, limiar) : arestasPorAngulo(b.positions, b.indices, limiar)) pos.push(x);
   }
   if (!pos.length) return null;

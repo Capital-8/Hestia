@@ -22,6 +22,7 @@ const SEGMENTOS_MINIMO = 8;
 const SEGMENTOS_MAXIMO = LIMITES_CORPO.segmentosCirculo;
 /** Segmentos de cada canto arredondado do retângulo (CONTRATO §2.2). */
 const SEGMENTOS_CANTO = 6;
+const SEGMENTOS_CANTO_PEQUENO = 3;
 /** Área abaixo disto (em metros quadrados; 1 mm quadrado vale 1e-6) conta como polígono sem área. */
 const AREA_MINIMA = 1e-9;
 
@@ -42,8 +43,16 @@ const ERRO = {
   aba: 'perfil: espessura precisa ser menor que as duas abas',
 } as const;
 
+export interface OpcoesPerfil {
+  /**
+   * Reduz os cantos arredondados de peças pequenas (até 200 mm) a 3 trechos em vez de 6. Desligado nas famílias de
+   * mobiliário e nas demais que preservam a malha exata; ligado nas elétricas/preventivo/quadro e por padrão em chamadas diretas.
+   */
+  reduzirPequenos?: boolean;
+}
+
 /** Resolve um perfil. `avaliar` devolve o valor em mm de uma fórmula (ou a contagem, para `segmentos`). */
-export function resolverPerfil(perfil: Perfil, avaliar: Avaliar): ResultadoPerfil {
+export function resolverPerfil(perfil: Perfil, avaliar: Avaliar, opcoes: OpcoesPerfil = {}): ResultadoPerfil {
   const r = secao(perfil, avaliar);
   if (!r.ok) return { ok: false, erro: r.erro };
   let { externo, furos } = r.v;
@@ -53,8 +62,15 @@ export function resolverPerfil(perfil: Perfil, avaliar: Avaliar): ResultadoPerfi
     const ch = raio(avaliar, perfil.chanfroCanto, 'chanfro');
     if (!ch.ok) return ch;
     if (rc.v > 0 || ch.v > 0) {
-      externo = aplicarCantosNoPoligono(externo, rc.v, ch.v, SEGMENTOS_CANTO);
-      furos = furos.map((f) => aplicarCantosNoPoligono(f, rc.v, ch.v, SEGMENTOS_CANTO));
+      // Cantos de peças pequenas (até 200 mm) usam 3 trechos; peças de porte (móveis, esquadrias, bancadas) mantêm os 6.
+      let segsCanto = SEGMENTOS_CANTO;
+      if (opcoes.reduzirPequenos !== false) {
+        let maxDim = 0;
+        for (const [x, y] of externo) maxDim = Math.max(maxDim, Math.abs(x), Math.abs(y));
+        if (maxDim * 2 <= 0.2 && Math.max(rc.v, ch.v) >= 0.0008) segsCanto = SEGMENTOS_CANTO_PEQUENO;
+      }
+      externo = aplicarCantosNoPoligono(externo, rc.v, ch.v, segsCanto);
+      furos = furos.map((f) => aplicarCantosNoPoligono(f, rc.v, ch.v, segsCanto));
     }
   }
   return { ok: true, perfil: { externo: plano(externo), furos: furos.map(plano) } };
@@ -227,6 +243,7 @@ function segmentosDe(avaliar: Avaliar, expr: string | undefined): Res<number> {
   if (!Number.isFinite(n) || n < SEGMENTOS_MINIMO || n > SEGMENTOS_MAXIMO) return falha(ERRO.segmentos);
   return bem(n);
 }
+
 
 /** Regra comum de I, U e T (CONTRATO §2.2): mesa não pode ocupar a altura toda, e a alma cabe na largura. */
 function erroMesaAlma(h: number, b: number, tw: number, tf: number): string | null {

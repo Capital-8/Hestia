@@ -20,6 +20,20 @@ export interface ElementRange {
   count: number;
 }
 
+/** Malha base local (posições por vértice, com índices opcionais) e cache das arestas por ângulo, compartilhados pelas instâncias de um tipo. */
+export interface BaseDeArestasLote {
+  posicoes: ArrayLike<number>;
+  /** Sem índices, cada três vértices seguidos formam um triângulo (posições já expandidas por triângulo). */
+  indices?: ArrayLike<number> | null;
+  cache: Map<number, number[]>;
+}
+
+/** Uma instância de `BaseDeArestasLote` no mundo pela sua matriz 4×4 coluna-maior: as arestas saem da base, sem recalcular por instância. */
+export interface ArestasBaseLote {
+  base: BaseDeArestasLote;
+  matriz: ArrayLike<number>;
+}
+
 /** Malha de um material: vértices próprios por face (sombreamento chapado, arestas nítidas). */
 export interface SolidBatch {
   materialId: Id;
@@ -34,6 +48,8 @@ export interface SolidBatch {
   ids: ElementRange[];
   /** Peças do mesmo `group` formam uma peça física: as arestas internas do grupo não são desenhadas. */
   group?: string;
+  /** Arestas da malha base local por tipo (opcional): `arestasDosLotes` só aplica a matriz, sem recomputar arestas por instância. */
+  arestasBase?: ArestasBaseLote[];
 }
 
 /**
@@ -50,6 +66,8 @@ export interface LoteSolido {
   uvs?: ArrayLike<number>;
   ids: ElementRange[];
   group?: string;
+  /** Arestas da malha base local por tipo (opcional): `arestasDosLotes` só aplica a matriz. */
+  arestasBase?: readonly ArestasBaseLote[];
 }
 
 /** Registra as faixas de `indices` que `fn` acrescenta ao lote `b` como pertencentes ao elemento `id`. */
