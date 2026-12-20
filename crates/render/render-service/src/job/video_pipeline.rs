@@ -235,10 +235,12 @@ fn run_sequential_loop(
     let mut last_frame: Option<Frame> = None;
     let mut perfil = PerfilVideo::novo();
     let use_split_oidn = !fast_plan && denoiser.is_enabled() && renderer.supports_async_oidn(fast_plan, base_settings);
+    let adaptive_spp_on = !matches!(std::env::var("HESTIA_VIDEO_ADAPTIVE_SPP").as_deref(), Ok("0" | "false" | "off" | "no"));
     let mut temporal_acc = denoiser
         .temporal_enabled()
         .then(|| crate::video_temporal::VideoTemporalAccumulator::new(crate::video_temporal::VideoTemporalParams::default()));
     let mut prev_sig: Option<crate::video_reuse::VideoFrameSignature> = None;
+    let mut smooth_warmup_done = 0_u32;
 
     for frame_idx in 0..total {
         if !pause.wait_while_paused(cancel) {
@@ -274,7 +276,15 @@ fn run_sequential_loop(
             sun,
             fast_plan,
         );
-        let is_scene_cut = crate::video_reuse::decide_video_frame_reuse(prev_sig.as_ref(), &cur_sig).is_scene_cut;
+        let reuse = crate::video_reuse::decide_video_frame_reuse(prev_sig.as_ref(), &cur_sig);
+        let is_scene_cut = reuse.is_scene_cut;
+        let frame_samples = crate::video_reuse::adaptive_video_frame_samples(
+            samples_per_frame,
+            reuse,
+            adaptive_spp_on && (denoiser.temporal_enabled() || fast_plan),
+            smooth_warmup_done,
+        );
+        smooth_warmup_done = if is_scene_cut { 1 } else { smooth_warmup_done.saturating_add(1) };
         prev_sig = Some(cur_sig);
 
         let trace_t0 = Instant::now();
@@ -288,7 +298,7 @@ fn run_sequential_loop(
                     width: request.output.width,
                     height: request.output.height,
                     frame_index: frame_idx,
-                    samples_per_frame,
+                    samples_per_frame: frame_samples,
                     fast_plan,
                     scene,
                     camera: &sample_state.camera,
@@ -327,7 +337,7 @@ fn run_sequential_loop(
                     width: request.output.width,
                     height: request.output.height,
                     frame_index: frame_idx,
-                    samples_per_frame,
+                    samples_per_frame: frame_samples,
                     fast_plan,
                     scene,
                     camera: &sample_state.camera,
@@ -669,6 +679,8 @@ fn run_parallel_pipeline_loop(
 
         let mut in_flight_oidn = 0_usize;
         let mut prev_sig: Option<crate::video_reuse::VideoFrameSignature> = None;
+        let adaptive_spp_on = !matches!(std::env::var("HESTIA_VIDEO_ADAPTIVE_SPP").as_deref(), Ok("0" | "false" | "off" | "no"));
+        let mut smooth_warmup_done = 0_u32;
 
         let loop_res: Result<(), StillError> = (|| {
             for frame_idx in 0..total {
@@ -735,7 +747,15 @@ fn run_parallel_pipeline_loop(
                     sun,
                     fast_plan,
                 );
-                let is_scene_cut = crate::video_reuse::decide_video_frame_reuse(prev_sig.as_ref(), &cur_sig).is_scene_cut;
+                let reuse = crate::video_reuse::decide_video_frame_reuse(prev_sig.as_ref(), &cur_sig);
+                let is_scene_cut = reuse.is_scene_cut;
+                let frame_samples = crate::video_reuse::adaptive_video_frame_samples(
+                    samples_per_frame,
+                    reuse,
+                    adaptive_spp_on && (denoiser.temporal_enabled() || fast_plan),
+                    smooth_warmup_done,
+                );
+                smooth_warmup_done = if is_scene_cut { 1 } else { smooth_warmup_done.saturating_add(1) };
                 prev_sig = Some(cur_sig);
 
                 if let Some((ref oidn_tx, _, _)) = oidn_handles {
@@ -745,7 +765,7 @@ fn run_parallel_pipeline_loop(
                             width: request.output.width,
                             height: request.output.height,
                             frame_index: frame_idx,
-                            samples_per_frame,
+                            samples_per_frame: frame_samples,
                             fast_plan,
                             scene,
                             camera: &sample_state.camera,
@@ -801,7 +821,7 @@ fn run_parallel_pipeline_loop(
                             width: request.output.width,
                             height: request.output.height,
                             frame_index: frame_idx,
-                            samples_per_frame,
+                            samples_per_frame: frame_samples,
                             fast_plan,
                             scene,
                             camera: &sample_state.camera,
