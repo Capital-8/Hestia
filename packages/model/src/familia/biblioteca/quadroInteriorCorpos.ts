@@ -290,7 +290,10 @@ export function corposDoInteriorQuadroConfiguravel(
   const mostrarFiacao = env.mostrarFiacao !== false && env.mostrarFiacao !== 'false' && env.mostrarFiacao !== 0;
   // Fiação física (ficha elet-quadro-fiacao): tubos agrupados por cor + ponteiras, mesma rota do 2D.
   if (mostrarFiacao && (interior.fiosQuadro !== undefined || interior.fios !== undefined || interior.configFiacaoQuadro !== undefined)) {
-    saida.push(...corposDaFiacaoDoQuadro(fakeProject, fakeComponent, DESLOCAMENTO_BASE_INTERIOR_QUADRO_MM));
+    // A fiação física é roteada no plano do espelho (z 0..A, y local): leva o mesmo deslocamento de instância
+    // (hInst − A/2 e montagem) dos trilhos, barramentos e módulos.
+    const b = DESLOCAMENTO_BASE_INTERIOR_QUADRO_MM;
+    saida.push(...corposDaFiacaoDoQuadro(fakeProject, fakeComponent, [b[0] + base[0], b[1] + base[1], b[2] + base[2]]));
   }
   // Fiação interna antiga (ligações lógicas sem fios físicos): tubo fino com curva suave seguindo a rota ortogonal.
   if (mostrarFiacao && interior.ligacoesQuadro !== undefined && (interior.fiosQuadro === undefined && interior.fios === undefined)) {
