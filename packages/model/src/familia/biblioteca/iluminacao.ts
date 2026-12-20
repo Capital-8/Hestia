@@ -2,6 +2,7 @@ import { FAMILIA_FORMATO, FAMILIA_VERSAO, type Familia, type Hospedagem, type Mo
 import type { FonteDeLuz } from '../../fonteDeLuz.ts';
 import type { Ligacao } from '../tiposLigacao.ts';
 import { ligacaoEletrica } from './eletricaApoio.ts';
+import { parametroHInst } from './luminariasApoio.ts';
 import { bloco, chapaZ, comprimento, contornoElipse, enumerado } from './novosApoio.ts';
 
 /*
@@ -46,10 +47,11 @@ interface DadosIluminacao {
  * nasceu só com a luz; ao entrar na categoria elétrica ele passa a ter o ponto de snap/saída de tubulação que toda
  * família elétrica da biblioteca tem (a posição é modelagem, CONFERIR).
  */
-function ligacaoDeEletroduto(yCentro = 'P / 2'): Ligacao[] {
+function ligacaoDeEletroduto(yCentro = 'P / 2', zBase = '0'): Ligacao[] {
+  const zTopo = zBase === '0' ? 'A' : `${zBase} + A`;
   return [
-    ligacaoEletrica('eletroduto', 'Entrada de eletroduto: topo (CONFERIR)', 'eletroduto', ['L / 2', yCentro, 'A'], ['0', '0', '1'], { diametro: '20' }),
-    ligacaoEletrica('forca', 'Ponto de força (bornes no topo)', 'eletrica_forca', ['L / 2 + 10', yCentro, 'A'], ['0', '0', '1'], { diametro: '20', fluxo: 'entrada' }),
+    ligacaoEletrica('eletroduto', 'Entrada de eletroduto: topo (CONFERIR)', 'eletroduto', ['L / 2', yCentro, zTopo], ['0', '0', '1'], { diametro: '20' }),
+    ligacaoEletrica('forca', 'Ponto de força (bornes no topo)', 'eletrica_forca', ['L / 2 + 10', yCentro, zTopo], ['0', '0', '1'], { diametro: '20', fluxo: 'entrada' }),
   ];
 }
 
@@ -180,28 +182,29 @@ export const FAMILIA_LUZ_PENDENTE: Familia = familia({
 
 export const FAMILIA_LUZ_ARANDELA: Familia = familia({
   id: 'fam_luz_arandela',
-  nome: 'Arandela de parede',
-  descricao: 'Arandela de parede em caixa metálica de 120 × 200 × 80 mm projetando para o ambiente (y = −P..0, face da parede em y = 0), com difusor no topo e feixe de 40° a 80°.',
+  nome: 'Arandela de parede (com luz)',
+  descricao: 'Arandela de parede em caixa metálica de 120 × 200 × 80 mm projetando para o ambiente (y = −P..0, face da parede em y = 0), com difusor no topo e feixe de 40° a 80°, instalada a partir da altura de instalação hInst.',
   hospedagem: 'parede',
   parametros: [
     fixo('L', 'Largura', 120),
     fixo('A', 'Altura', 200),
     fixo('P', 'Profundidade', 80),
+    parametroHInst(1900, 2500),
     enumerado('sentido', 'Sentido do feixe', 'cima', [['cima', 'Para cima'], ['baixo', 'Para baixo']]),
   ],
   pecas: [
-    bloco('corpo', 'Corpo da arandela', '0', '0 - P', '0', 'L', 'P', 'A - 5', MATERIAL_CORPO),
-    chapaZ('difusor', 'Difusor superior', 'generica', '0', '0 - P', 'A - 5', 'L', 'P', '5', MATERIAL_DIFUSOR),
+    bloco('corpo', 'Corpo da arandela', '0', '0 - P', 'hInst', 'L', 'P', 'A - 5', MATERIAL_CORPO),
+    chapaZ('difusor', 'Difusor superior', 'generica', '0', '0 - P', 'hInst + A - 5', 'L', 'P', '5', MATERIAL_DIFUSOR),
   ],
-  ligacoes: ligacaoDeEletroduto('0 - P / 2'),
+  ligacoes: ligacaoDeEletroduto('0 - P / 2', 'hInst'),
   luz: {
     tipo: 'spot',
     cor: { modo: 'kelvin', kelvin: 2700 },
     fluxoLm: 400,
     conesGraus: { interno: 40, externo: 80 },
     projetaSombra: true,
-    // 10 mm à frente do difusor superior (z = A + 10); fora do volume da peça, no plano médio da profundidade (y = −P / 2).
-    posicaoLocalMm: { x: 60, y: -40, z: 210 },
+    // 10 mm acima do difusor superior no padrão hInst = 1900 (z = 1900 + A + 10 = 2110); fora do volume da peça, no plano médio da profundidade (y = −P / 2).
+    posicaoLocalMm: { x: 60, y: -40, z: 2110 },
     direcaoLocal: { x: 0, y: 0, z: 1 },
   },
 });

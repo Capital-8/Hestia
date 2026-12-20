@@ -1143,7 +1143,7 @@ const NOMES_SIMBOLOS_ELETRICOS: Record<string, Record<Lang, string>> = {
   fam_luminaria_painel_led_quadrado: { pt: 'Painel LED quadrado', en: 'Square LED panel', es: 'Panel LED cuadrado', de: 'Quadratisches LED-Panel', fr: 'Panneau LED carré', it: 'Pannello LED quadrato', pl: 'Kwadratowy panel LED' },
   fam_luminaria_linear: { pt: 'Luminária linear', en: 'Linear luminaire', es: 'Luminaria lineal', de: 'Lineare Leuchte', fr: 'Luminaire linéaire', it: 'Apparecchio lineare', pl: 'Oprawa liniowa' },
   fam_luminaria_painel_led_retangular: { pt: 'Painel LED retangular', en: 'Rectangular LED panel', es: 'Panel LED rectangular', de: 'Rechteckiges LED-Panel', fr: 'Panneau LED rectangulaire', it: 'Pannello LED rettangolare', pl: 'Prostokątny panel LED' },
-  fam_luminaria_arandela: { pt: 'Arandela', en: 'Wall sconce', es: 'Aplique', de: 'Wandleuchte', fr: 'Applique murale', it: 'Applique', pl: 'Kinkiet' },
+  fam_luminaria_arandela: { pt: 'Arandela de parede (por lâmpada)', en: 'Wall sconce (for lamp)', es: 'Aplique de pared (para lámpara)', de: 'Wandleuchte (für Lampe)', fr: 'Applique murale (pour lampe)', it: 'Applique a parete (per lampada)', pl: 'Kinkiet (na żarówkę)' },
   fam_luminaria_plafon_quadrado: { pt: 'Plafon quadrado', en: 'Square ceiling light', es: 'Plafón cuadrado', de: 'Quadratische Deckenleuchte', fr: 'Plafonnier carré', it: 'Plafoniera quadrata', pl: 'Kwadratowa lampa sufitowa' },
   fam_luminaria_painel_led_redondo: { pt: 'Painel LED redondo', en: 'Round LED panel', es: 'Panel LED redondo', de: 'Rundes LED-Panel', fr: 'Panneau LED rond', it: 'Pannello LED tondo', pl: 'Okrągły panel LED' },
   fam_luminaria_spot_sobrepor: { pt: 'Spot de sobrepor', en: 'Surface-mounted spotlight', es: 'Foco de superficie', de: 'Aufbau-Spot', fr: 'Spot en saillie', it: 'Faretto a superficie', pl: 'Reflektor natynkowy' },
@@ -1162,6 +1162,7 @@ const NOMES_SIMBOLOS_ELETRICOS: Record<string, Record<Lang, string>> = {
   fam_luminaria_ventilador_teto: { pt: 'Ventilador de teto com luminária', en: 'Ceiling fan with light', es: 'Ventilador de techo con luminaria', de: 'Deckenventilator mit Leuchte', fr: 'Ventilateur de plafond avec lumière', it: 'Ventilatore a soffitto con luce', pl: 'Wentylator sufitowy z oprawą' },
   fam_luminaria_trilho_eletrificado: { pt: 'Trilho eletrificado', en: 'Electrified track', es: 'Carril electrificado', de: 'Stromschiene', fr: 'Rail électrifié', it: 'Binario elettrificato', pl: 'Szyna elektryczna' },
   fam_luz_spot_embutir: { pt: 'Spot de embutir', en: 'Recessed spotlight', es: 'Foco empotrado', de: 'Einbau-Spot', fr: 'Spot encastré', it: 'Faretto incassato', pl: 'Reflektor wpuszczany' },
+  fam_luz_arandela: { pt: 'Arandela de parede (com luz)', en: 'Wall sconce (with light)', es: 'Aplique de pared (con luz)', de: 'Wandleuchte (mit Licht)', fr: 'Applique murale (avec lumière)', it: 'Applique a parete (con luce)', pl: 'Kinkiet (ze światłem)' },
   fam_luz_plafon: { pt: 'Plafon redondo', en: 'Round ceiling light', es: 'Plafón redondo', de: 'Runde Deckenleuchte', fr: 'Plafonnier rond', it: 'Plafoniera tonda', pl: 'Okrągła lampa sufitowa' },
   fam_luz_piso: { pt: 'Luminária de piso', en: 'Floor lamp', es: 'Luminaria de pie', de: 'Stehleuchte', fr: 'Lampadaire', it: 'Lampada da terra', pl: 'Lampa podłogowa' },
 
