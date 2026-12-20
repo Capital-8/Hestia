@@ -35,7 +35,7 @@ export * from './curtainTop.ts';
 // Esquadria na célula (fase 5): a ferramenta reconhece o erro pela chave e mostra a mensagem do modelo no idioma pedido.
 export { ErroEsquadriaCelula } from './curtainOpeningCommands.ts';
 export { curtainOpeningIssues, embutirNaCortina, folgaSobOTopo, folgasDaRegiao, folhaMinima, retanguloDaRegiao, type FolgasRegiao, type Retangulo } from './curtainOpening.ts';
-export { t as tDoModelo, type Key as ChaveModelo, type Lang } from './i18n.ts';
+export { t as tDoModelo, decimalSymbolFor, type Key as ChaveModelo, type Lang } from './i18n.ts';
 export * from './queries.ts';
 export * from './projetoDaPlanta.ts';
 export * from './semEsquadrias.ts';

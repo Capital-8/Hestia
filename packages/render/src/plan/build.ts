@@ -688,7 +688,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
   if (!input.modelOnly && planView) strokes.push(...roomSeparatorStrokes(pNotas, input.levelId, paint.annotation, paint.annotation.color ?? theme.ink, new Set(input.selection), theme.select));
   // As etiquetas de elemento da planta de disciplina já saem em `noteOps` (as dela); as do nível não entram.
   if (profile.elementTags && !planView) {
-    const tagged = elementTagOps(pNotas, input.levelId, paint.annotation, scale, { selection: input.selection, selectColor: theme.select, mostrarArmaduraChamadas });
+    const tagged = elementTagOps(pNotas, input.levelId, paint.annotation, scale, { selection: input.selection, selectColor: theme.select, paper: theme.bg, mostrarArmaduraChamadas });
     strokes.push(...tagged.strokes);
     labels.push(...tagged.labels);
   }

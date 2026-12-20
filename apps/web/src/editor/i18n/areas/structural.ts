@@ -333,6 +333,7 @@ export const PT_STRUCTURAL = {
   arm_chamadas_varias: '{n} chamadas de armadura criadas ({c} cotas).',
   arm_chamadas_undo: 'Etiquetar armaduras',
   arm_chamadas_prancha: 'Não vale para pranchas nem para a vista 3D.',
+  arm_chamadas_confirmar: 'Serão criadas {n} chamadas de armadura em {e} elemento(s) visíveis nesta vista. Continuar?',
   arm_prop_chamadas: 'Chamadas',
 } as const;
 
@@ -658,6 +659,7 @@ export const EN_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   arm_chamadas_varias: '{n} reinforcement callouts created ({c} dimensions).',
   arm_chamadas_undo: 'Tag reinforcement',
   arm_chamadas_prancha: 'Not available for sheets or the 3D view.',
+  arm_chamadas_confirmar: '{n} reinforcement callout(s) will be created on {e} visible element(s) in this view. Continue?',
   arm_prop_chamadas: 'Callouts',
 };
 
@@ -983,6 +985,7 @@ export const ES_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   arm_chamadas_varias: '{n} llamadas de armadura creadas ({c} cotas).',
   arm_chamadas_undo: 'Etiquetar armaduras',
   arm_chamadas_prancha: 'No válido para láminas ni para la vista 3D.',
+  arm_chamadas_confirmar: 'Se crearán {n} llamadas de armadura en {e} elemento(s) visibles en esta vista. ¿Continuar?',
   arm_prop_chamadas: 'Llamadas',
 };
 
@@ -1308,6 +1311,7 @@ export const DE_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   arm_chamadas_varias: '{n} Bewehrungsbeschriftungen erstellt ({c} Maße).',
   arm_chamadas_undo: 'Bewehrung beschriften',
   arm_chamadas_prancha: 'Nicht für Blätter oder die 3D-Ansicht.',
+  arm_chamadas_confirmar: 'Es werden {n} Bewehrungsbeschriftung(en) an {e} sichtbaren Element(en) in dieser Ansicht erstellt. Fortfahren?',
   arm_prop_chamadas: 'Beschriftungen',
 };
 
@@ -1633,6 +1637,7 @@ export const FR_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   arm_chamadas_varias: '{n} appels d’armature créés ({c} cotes).',
   arm_chamadas_undo: 'Étiqueter les armatures',
   arm_chamadas_prancha: 'Non disponible pour les feuilles ni la vue 3D.',
+  arm_chamadas_confirmar: '{n} appel(s) d’armature seront créés sur {e} élément(s) visibles dans cette vue. Continuer ?',
   arm_prop_chamadas: 'Appels',
 };
 
@@ -1958,6 +1963,7 @@ export const IT_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   arm_chamadas_varias: '{n} chiamate di armatura create ({c} quote).',
   arm_chamadas_undo: 'Etichetta armature',
   arm_chamadas_prancha: 'Non valido per fogli o vista 3D.',
+  arm_chamadas_confirmar: 'Verranno create {n} chiamate di armatura su {e} elemento/i visibili in questa vista. Continuare?',
   arm_prop_chamadas: 'Chiamate',
 };
 
@@ -2283,5 +2289,6 @@ export const PL_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   arm_chamadas_varias: 'Utworzono {n} opisów zbrojenia ({c} wymiarów).',
   arm_chamadas_undo: 'Oznacz zbrojenie',
   arm_chamadas_prancha: 'Nie dotyczy arkuszy ani widoku 3D.',
+  arm_chamadas_confirmar: 'Zostanie utworzonych {n} opis(ów) zbrojenia dla {e} widocznych elementów w tym widoku. Kontynuować?',
   arm_prop_chamadas: 'Opisy',
 };

@@ -125,9 +125,9 @@ describe('tabela de ferros: formas, cotas e comprimento desenvolvido', () => {
   });
 
   it('formata a chamada de barra em cm inteiros e aceita VAR e grupos simétricos', () => {
-    expect(formatarChamadaBarra({ quantidade: 10, posicao: 24, bitolaMm: 8, espacamentoCm: 20, comprimentoM: 2.364 })).toBe('10 N24 ø8.0 c/20 C=236');
-    expect(formatarChamadaBarra({ quantidade: 2, posicao: 35, bitolaMm: 10, comprimentoM: 10.04 })).toBe('2 N35 ø10.0 C=1004');
-    expect(formatarChamadaBarra({ quantidade: 10, posicao: 22, bitolaMm: 8, gruposSimetricos: 2, variavel: true, comprimentoM: 0 })).toBe('2x10 N22 ø8.0 VAR');
+    expect(formatarChamadaBarra({ quantidade: 10, posicao: 24, bitolaMm: 8, espacamentoCm: 20, comprimentoM: 2.364 })).toBe('10 N24 ø8,0 c/20 C=236');
+    expect(formatarChamadaBarra({ quantidade: 2, posicao: 35, bitolaMm: 10, comprimentoM: 10.04 })).toBe('2 N35 ø10,0 C=1004');
+    expect(formatarChamadaBarra({ quantidade: 10, posicao: 22, bitolaMm: 8, gruposSimetricos: 2, variavel: true, comprimentoM: 0 })).toBe('2x10 N22 ø8,0 VAR');
   });
 });
 
@@ -149,8 +149,8 @@ describe('tabela de ferros: agrupamento, numeração estável e sobrescrita manu
     expect(g.areaFormaM2).toBeCloseTo(7.2, 9);
     expect(t.linhas).toHaveLength(2);
     expect(t.linhas.every((l) => l.marca === 'P1' && l.pecas === 2)).toBe(true);
-    expect(g.posicoes[0]!.chamada).toBe('4 N1 ø12.5 C=294');
-    expect(g.posicoes[1]!.chamada).toBe('16 N2 ø5.0 c/20 C=105');
+    expect(g.posicoes[0]!.chamada).toBe('4 N1 ø12,5 C=294');
+    expect(g.posicoes[1]!.chamada).toBe('16 N2 ø5,0 c/20 C=105');
   });
 
   it('a numeração não muda ao editar outro elemento e a sobrescrita manual fica no elemento', () => {
@@ -220,14 +220,14 @@ describe('tabela de ferros: resumo de aço, volume/fôrma e CSV', () => {
     const pt = csvTabelaFerros(s.project, { lang: 'pt' });
     const linhas = pt.split('\n');
     expect(linhas[0]).toBe('Marca;Peças;Posição;Ø (mm);Quantidade;Comp. unitário (cm);Comp. total (m);Aço;Peso (kg)');
-    expect(linhas[1]).toBe('P1;2;N1;12.5;4;294;23,5;CA-50;22,638');
-    expect(linhas[2]).toBe('P1;2;N2;5.0;16;105;33,506;CA-50;5,164');
-    expect(linhas).toContain('TOTAL;;;5.0;;;33,506;;5,164');
-    expect(linhas).toContain('TOTAL;;;12.5;;;23,5;;22,638');
+    expect(linhas[1]).toBe('P1;2;N1;12,5;4;294;23,5;CA-50;22,638');
+    expect(linhas[2]).toBe('P1;2;N2;5,0;16;105;33,506;CA-50;5,164');
+    expect(linhas).toContain('TOTAL;;;5,0;;;33,506;;5,164');
+    expect(linhas).toContain('TOTAL;;;12,5;;;23,5;;22,638');
     const en = csvTabelaFerros(s.project, { lang: 'en' });
     expect(en.split('\n')[0]).toBe('Mark;Pieces;Position;Ø (mm);Quantity;Unit length (cm);Total length (m);Steel;Weight (kg)');
     expect(csvTabelaFerros(s.project, { lang: 'de' }).split('\n')[0]).toContain('Bezeichnung;Stücke;Position;Ø (mm);Menge;Einzellänge (cm);Gesamtlänge (m);Stahl;Gewicht (kg)');
-    expect(csvTabelaFerros(s.project, { lang: 'pt', perdaPct: 10 }).split('\n').at(-1)).toBe('TOTAL;;;12.5;;;23,5;;24,902');
+    expect(csvTabelaFerros(s.project, { lang: 'pt', perdaPct: 10 }).split('\n').at(-1)).toBe('TOTAL;;;12,5;;;23,5;;24,902');
   });
 });
 

@@ -21,8 +21,9 @@ export function TabelaFerrosPainel({ aberto: abertoProp }: { aberto?: boolean })
   return aberto ? <TabelaFerrosAberta /> : null;
 }
 
-function numero(v: number, casas = 2): string {
-  return (Math.round(v * 10 ** casas) / 10 ** casas).toFixed(casas).replace('.', ',');
+function numero(v: number, casas: number, lang: 'pt' | 'en' | 'es' | 'de' | 'fr' | 'it' | 'pl' = 'pt'): string {
+  const texto = (Math.round(v * 10 ** casas) / 10 ** casas).toFixed(casas);
+  return lang === 'en' ? texto : texto.replace('.', ',');
 }
 
 function TabelaFerrosAberta(): ReactElement {
@@ -159,12 +160,12 @@ function TabelaFerrosAberta(): ReactElement {
                         />
                         <span className={p.manual ? 'tf-selo tf-selo-manual' : 'tf-selo'}>{p.posicao}</span>
                       </td>
-                      <td className="num">{p.bitolaMm.toFixed(1)}</td>
+                      <td className="num">{numero(p.bitolaMm, 1, lang)}</td>
                       <td>{p.material}</td>
                       <td className="num">{p.quantidade}</td>
                       <td className="num">{p.comprimentoUnitarioCm}</td>
-                      <td className="num">{numero(p.comprimentoTotalM, 3)}</td>
-                      <td className="num">{numero(p.pesoTotalKg, 3)}</td>
+                      <td className="num">{numero(p.comprimentoTotalM, 3, lang)}</td>
+                      <td className="num">{numero(p.pesoTotalKg, 3, lang)}</td>
                     </tr>
                   ))}
                 </Fragment>
@@ -183,21 +184,21 @@ function TabelaFerrosAberta(): ReactElement {
             <tbody>
               {tabela.resumo.porBitola.map((b) => (
                 <tr key={b.bitolaMm}>
-                  <td className="num">{b.bitolaMm.toFixed(1)}</td>
-                  <td className="num">{numero(b.comprimentoTotalM, 3)}</td>
-                  <td className="num">{numero(b.pesoKg, 3)}</td>
+                  <td className="num">{numero(b.bitolaMm, 1, lang)}</td>
+                  <td className="num">{numero(b.comprimentoTotalM, 3, lang)}</td>
+                  <td className="num">{numero(b.pesoKg, 3, lang)}</td>
                 </tr>
               ))}
               <tr className="tf-total">
                 <td>{t('tf_total')}</td>
-                <td className="num">{numero(tabela.resumo.total.comprimentoTotalM, 3)}</td>
-                <td className="num">{numero(tabela.resumo.total.pesoKg, 3)}</td>
+                <td className="num">{numero(tabela.resumo.total.comprimentoTotalM, 3, lang)}</td>
+                <td className="num">{numero(tabela.resumo.total.pesoKg, 3, lang)}</td>
               </tr>
             </tbody>
           </table>
           <div className="tf-rodape-info">
-            <span>{t('tf_volume')}: {numero(tabela.volumeConcretoM3, 3)} m³</span>
-            <span>{t('tf_forma')}: {numero(tabela.areaFormaM2, 2)} m²</span>
+            <span>{t('tf_volume')}: {numero(tabela.volumeConcretoM3, 3, lang)} m³</span>
+            <span>{t('tf_forma')}: {numero(tabela.areaFormaM2, 2, lang)} m²</span>
           </div>
         </div>
       )}

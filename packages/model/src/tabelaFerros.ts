@@ -4,7 +4,7 @@
  * medem o comprimento desenvolvido e a forma desdobrada (cotas em mm), montam a tabela por elemento/geral, o resumo de
  * aço por bitola e por aço e exportam CSV. Nada aqui dimensiona nem verifica norma: só organiza o que o usuário montou.
  */
-import type { Lang } from './i18n.ts';
+import { decimalSymbolFor, type Lang } from './i18n.ts';
 import {
   isBeam,
   isColumn,
@@ -173,6 +173,8 @@ export interface OpcoesTabelaFerros {
   perdaPct?: number;
   /** Inclui a forma/cotas no CSV (desligado por padrão; a tabela não tem coluna de forma). */
   incluirForma?: boolean;
+  /** Idioma dos números das chamadas (padrão: o do projeto, ou português). */
+  lang?: Lang;
 }
 
 export interface OpcoesCsvTabelaFerros extends OpcoesTabelaFerros {
@@ -527,12 +529,18 @@ export function formaDaBarra(barra: Pick<ArmaduraBarra, 'pontos' | 'comprimentoM
 // Chamada de barra e chave de identidade
 // ---------------------------------------------------------------------------------------------------------------------
 
-const fmtBitola = (bitolaMm: number): string => (Number.isFinite(bitolaMm) ? bitolaMm.toFixed(1) : '0.0');
+const fmtBitola = (bitolaMm: number, lang: Lang = 'pt'): string => {
+  const texto = Number.isFinite(bitolaMm) ? bitolaMm.toFixed(1) : '0.0';
+  return decimalSymbolFor(lang) === ',' ? texto.replace('.', ',') : texto;
+};
 
-/** Quantidade no formato curto (inteiro ou vírgula decimal). */
-const fmtNum = (v: number, casas = 2): string => {
+/** Bitola com ponto fixo para a chave estável da posição (não depende do idioma). */
+const fmtBitolaChave = (bitolaMm: number): string => (Number.isFinite(bitolaMm) ? bitolaMm.toFixed(1) : '0.0');
+
+/** Quantidade no formato curto com o separador decimal do idioma. */
+const fmtNum = (v: number, casas = 2, lang: Lang = 'pt'): string => {
   const f = Number.isFinite(v) ? String(Math.round(v * 10 ** casas) / 10 ** casas) : '0';
-  return f.replace('.', ',');
+  return decimalSymbolFor(lang) === ',' ? f.replace('.', ',') : f;
 };
 
 export interface DadosChamadaBarra {
@@ -546,13 +554,16 @@ export interface DadosChamadaBarra {
   variavel?: boolean;
   /** Grupos simétricos (ex.: `2x10 N22 …`). */
   gruposSimetricos?: number;
+  /** Idioma do separador decimal (padrão português, vírgula). */
+  lang?: Lang;
 }
 
 /** Chamada de barra: `[qtd] N[pos] ø[bitola] [c/esp] C=[cm]` (comprimento em cm inteiro, sem unidade). */
 export function formatarChamadaBarra(d: DadosChamadaBarra): string {
+  const lang = d.lang ?? 'pt';
   const prefixo = d.gruposSimetricos && d.gruposSimetricos > 1 ? `${d.gruposSimetricos}x` : '';
-  const partes: string[] = [`${prefixo}${d.quantidade}`, `N${d.posicao}`, `ø${fmtBitola(d.bitolaMm)}`];
-  if (d.espacamentoCm !== undefined && Number.isFinite(d.espacamentoCm) && d.espacamentoCm > 0) partes.push(`c/${fmtNum(d.espacamentoCm, 2)}`);
+  const partes: string[] = [`${prefixo}${d.quantidade}`, `N${d.posicao}`, `ø${fmtBitola(d.bitolaMm, lang)}`];
+  if (d.espacamentoCm !== undefined && Number.isFinite(d.espacamentoCm) && d.espacamentoCm > 0) partes.push(`c/${fmtNum(d.espacamentoCm, 2, lang)}`);
   if (d.variavel) partes.push('VAR');
   else partes.push(`C=${Math.round(Math.max(0, d.comprimentoM) * 100)}`);
   return partes.join(' ');
@@ -568,7 +579,7 @@ export function chavePosicaoBarra(
   const f = forma ?? formaDaBarra(barra);
   const c = arredondarComprimentoChave(comprimentoDesenvolvidoM(barra));
   const material = typeof barra.material === 'string' ? barra.material.trim() : '';
-  return `${fmtBitola(barra.bitolaMm)}|${material}|${f.codigo}|${f.cotasMm.join('/')}|${c}`;
+  return `${fmtBitolaChave(barra.bitolaMm)}|${material}|${f.codigo}|${f.cotasMm.join('/')}|${c}`;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -798,7 +809,7 @@ function compararNaturais(a: ItemAgregado, b: ItemAgregado): number {
 
 const overrideValido = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && Number.isInteger(v) && v >= 1 && v <= 9999;
 
-function construirPosicoes(itens: readonly ItemAgregado[], overrides?: Record<string, number>): PosicaoBarra[] {
+function construirPosicoes(itens: readonly ItemAgregado[], overrides?: Record<string, number>, lang: Lang = 'pt'): PosicaoBarra[] {
   const ordenados = [...itens].sort(compararNaturais);
   const mapaOver = new Map<string, number>();
   if (overrides && typeof overrides === 'object' && !Array.isArray(overrides)) {
@@ -855,6 +866,7 @@ function construirPosicoes(itens: readonly ItemAgregado[], overrides?: Record<st
         bitolaMm: item.bitolaMm,
         ...(espacamentoCm !== undefined ? { espacamentoCm } : {}),
         comprimentoM: comprimentoUnitarioM,
+        lang,
       }),
       manual: manual.has(item.chave),
     };
@@ -871,7 +883,7 @@ export function posicoesDoElemento(project: Project, elemento: ElementoEstrutura
   if (calc.itens.length === 0) return [];
   const itens: ItemAgregado[] = calc.itens.map((i) => ({ ...i, quantidadeTotal: i.quantidade }));
   const over = overrides ?? element.armaduraPosicoes;
-  return construirPosicoes(itens, over);
+  return construirPosicoes(itens, over, project.lang ?? 'pt');
 }
 
 /** Posição da barra + uma barra representativa (para ancorar chamadas e desdobrar a forma no desenho). */
@@ -891,7 +903,7 @@ export function posicoesComBarrasDoElemento(project: Project, elemento: Elemento
   if (calc.itens.length === 0) return [];
   const itens: ItemAgregado[] = calc.itens.map((i) => ({ ...i, quantidadeTotal: i.quantidade }));
   const over = overrides ?? element.armaduraPosicoes;
-  const posicoes = construirPosicoes(itens, over);
+  const posicoes = construirPosicoes(itens, over, project.lang ?? 'pt');
   return posicoes.map((posicao) => ({ posicao, barra: calc.barrasPorChave.get(posicao.chave) }));
 }
 
@@ -909,7 +921,7 @@ export function posicaoDaChaveDoElemento(project: Project, elemento: ElementoEst
   const calc = calcularElemento(project, element);
   if (calc.itens.length === 0) return null;
   const itens: ItemAgregado[] = calc.itens.map((i) => ({ ...i, quantidadeTotal: i.quantidade }));
-  return construirPosicoes(itens, element.armaduraPosicoes).find((p) => p.chave === chave) ?? null;
+  return construirPosicoes(itens, element.armaduraPosicoes, project.lang ?? 'pt').find((p) => p.chave === chave) ?? null;
 }
 
 function ordenarElementos(a: ElementoEstrutural, b: ElementoEstrutural): number {
@@ -1001,7 +1013,7 @@ export function tabelaFerrosDoProjeto(project: Project, opts: OpcoesTabelaFerros
   let areaFormaM2 = 0;
 
   for (const g of gruposMap.values()) {
-    const posicoes = construirPosicoes([...g.itens.values()], g.temOverrides ? g.overrides : undefined);
+    const posicoes = construirPosicoes([...g.itens.values()], g.temOverrides ? g.overrides : undefined, opts.lang ?? project.lang ?? 'pt');
     const totaisMap = new Map<number, TotalBitolaGrupo>();
     for (const p of posicoes) {
       const t = totaisMap.get(p.bitolaMm) ?? { bitolaMm: p.bitolaMm, quantidadeTotal: 0, comprimentoTotalM: 0, pesoKg: 0 };
@@ -1103,7 +1115,10 @@ const CSV_TEXTOS: Record<Lang, {
 };
 
 const campoCsv = (valor: string): string => (/[;"\n\r]/.test(valor) ? `"${valor.replace(/"/g, '""')}"` : valor);
-const numeroCsv = (n: number, casas = 3): string => String(Math.round(n * 10 ** casas) / 10 ** casas).replace('.', ',');
+const numeroCsv = (n: number, casas = 3, lang: Lang = 'pt'): string => {
+  const f = String(Math.round(n * 10 ** casas) / 10 ** casas);
+  return decimalSymbolFor(lang) === ',' ? f.replace('.', ',') : f;
+};
 
 /** CSV da tabela de ferros: separador `;`, decimal com vírgula, cabeçalho no idioma pedido e TOTAL por bitola. */
 export function csvTabelaFerros(project: Project, opts: OpcoesCsvTabelaFerros = {}): string {
@@ -1118,18 +1133,18 @@ export function csvTabelaFerros(project: Project, opts: OpcoesCsvTabelaFerros = 
       l.marca,
       String(l.pecas),
       l.posicao,
-      fmtBitola(l.bitolaMm),
+      fmtBitola(l.bitolaMm, lang),
       String(l.quantidade),
       String(l.comprimentoUnitarioCm),
-      numeroCsv(l.comprimentoTotalM, 3),
+      numeroCsv(l.comprimentoTotalM, 3, lang),
       l.material,
-      numeroCsv(l.pesoTotalKg, 3),
+      numeroCsv(l.pesoTotalKg, 3, lang),
     ];
     if (opts.incluirForma) cols.push(l.forma.codigo, l.forma.cotasMm.join('/'));
     linhas.push(cols.map(campoCsv).join(';'));
   }
   for (const b of tabela.resumo.porBitola) {
-    const cols = [txt.total, '', '', fmtBitola(b.bitolaMm), '', '', numeroCsv(b.comprimentoTotalM, 3), '', numeroCsv(b.pesoKg, 3)];
+    const cols = [txt.total, '', '', fmtBitola(b.bitolaMm, lang), '', '', numeroCsv(b.comprimentoTotalM, 3, lang), '', numeroCsv(b.pesoKg, 3, lang)];
     if (opts.incluirForma) cols.push('', '');
     linhas.push(cols.map(campoCsv).join(';'));
   }

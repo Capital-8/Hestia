@@ -5,11 +5,13 @@
 import type { Vec2 } from '@hestia/geom';
 import {
   caixaChamadaMm,
+  decimalSymbolFor,
   geometriaDaForma,
   posicoesComBarrasDoElemento,
   type ArmaduraBarra,
   type ElementTag,
   type FormaBarra,
+  type Lang,
   type Project,
 } from '@hestia/model';
 import type { CaixaVista, PlanoDeVista } from './tipos.ts';
@@ -105,19 +107,36 @@ export function limparCacheAncorasChamadas(p: Project): void {
   cacheAncora.delete(p);
 }
 
-const fmtCotaForma = (mm: number): string => {
+const fmtCotaForma = (mm: number, lang: Lang = 'pt'): string => {
   const cm = Math.round(mm) / 10;
-  return Number.isInteger(cm) ? String(cm) : cm.toFixed(1).replace('.', ',');
+  const texto = Number.isInteger(cm) ? String(cm) : cm.toFixed(1);
+  return decimalSymbolFor(lang) === ',' ? texto.replace('.', ',') : texto;
 };
+
+/** Cache da geometria da forma por objeto `FormaBarra` (o cache da tabela devolve a mesma referência). */
+const cacheForma = new WeakMap<FormaBarra, ReturnType<typeof geometriaDaForma>>();
+function formaGeometria(forma: FormaBarra, ehEstribo: boolean): ReturnType<typeof geometriaDaForma> {
+  const hit = cacheForma.get(forma);
+  if (hit) return hit;
+  const geo = geometriaDaForma(forma, { ehEstribo });
+  cacheForma.set(forma, geo);
+  return geo;
+}
 
 export interface FormaDesenhadaOps {
   strokes: StrokeOp[];
   labels: LabelOp[];
 }
 
+/** Largura extra (mm de papel) que a forma desdobrada ocupa ao lado da chamada, incluindo cotas. */
+export const RESERVA_FORMA_MM = MAX_FORMA_MM.w + 8;
+/** Altura extra (mm de papel) que a forma desdobrada ocupa ao lado da chamada, incluindo cotas. */
+export const RESERVA_FORMA_ALTURA_MM = MAX_FORMA_MM.h + 8;
+
 /**
- * Operações da barra desdobrada ao lado da chamada: contorno da forma, cotas por trecho (em cm, letra A/B/C…) e
- * ângulos de gancho (90°/180°; 135° só quando o papel é estribo). Tudo em mm de papel (mesmo tamanho em 1:50 e 1:100).
+ * Operações da barra desdobrada ao lado da chamada: contorno fino da forma real (estribo retangular com gancho 135°,
+ * barra reta com ganchos 90°/180°, L/U...), cotas A/B/C nos lados (em cm, separador do idioma) e ângulos de gancho.
+ * A forma fica pequena, ao lado do texto, sem caixa de borda; tudo em mm de papel (mesmo tamanho em 1:50 e 1:100).
  */
 export function opsDaFormaDesdobrada(a: {
   forma: FormaBarra;
@@ -128,34 +147,40 @@ export function opsDaFormaDesdobrada(a: {
   ehEstribo: boolean;
   /** Cor de destaque (seleção/hover); ausente = `cor`. */
   corDestaque?: string;
+  /** Lado do texto onde a forma é desenhada (padrão: direita). */
+  lado?: 'direita' | 'esquerda';
+  /** Idioma dos números das cotas (padrão: português). */
+  lang?: Lang;
 }): FormaDesenhadaOps {
   const strokes: StrokeOp[] = [];
   const labels: LabelOp[] = [];
   const escala = Number.isFinite(a.escala) && a.escala > 0 ? a.escala : 100;
   const mPorMm = escala / 1000;
-  const geo = geometriaDaForma(a.forma, { ehEstribo: a.ehEstribo });
+  const geo = formaGeometria(a.forma, a.ehEstribo);
   const wMm = Math.max(geo.larguraMm, 1);
   const hMm = Math.max(geo.alturaMm, 1);
   const fator = Math.min(MAX_FORMA_MM.w / wMm, MAX_FORMA_MM.h / hMm);
   const larguraPapelMm = wMm * fator;
   const alturaPapelMm = hMm * fator;
   const chamadaBox = caixaChamadaMm(a.textoChamada, FONTE_CHAMADA_ARMADURA_MM);
-  // Forma logo abaixo do texto da chamada, centralizada com ele.
-  const origemX = a.at.x - (larguraPapelMm * mPorMm) / 2;
-  const origemY = a.at.y - (chamadaBox.h * mPorMm) / 2 - 1.6 * mPorMm - alturaPapelMm * mPorMm;
+  const gapMm = 1.4;
+  const cotaOffMm = 2.6;
+  const lado = a.lado ?? 'direita';
+  const leftMm = lado === 'direita'
+    ? chamadaBox.w / 2 + gapMm + cotaOffMm
+    : -(chamadaBox.w / 2 + gapMm + cotaOffMm + larguraPapelMm);
+  const origemX = a.at.x + leftMm * mPorMm;
+  const origemY = a.at.y - (alturaPapelMm * mPorMm) / 2;
   const conv = (p: Vec2): Vec2 => ({
     x: origemX + (p.x - geo.minX) * fator * mPorMm,
     y: origemY + (p.y - geo.minY) * fator * mPorMm,
   });
   const cor = a.corDestaque ?? a.cor;
-  const peso = { mm: 0.35, escala };
-  const pesoCota = { mm: 0.2, escala };
+  const peso = { mm: 0.3, escala };
+  const pesoCota = { mm: 0.16, escala };
   for (const s of geo.segmentos) {
-    const pa = conv(s.a);
-    const pb = conv(s.b);
-    strokes.push({ pts: [pa, pb], closed: false, widthPx: 1, papel: peso, color: cor, alpha: 1 });
+    strokes.push({ pts: [conv(s.a), conv(s.b)], closed: false, widthPx: 1, papel: peso, color: cor, alpha: 1 });
   }
-  // Centro da forma para decidir o lado externo das cotas.
   const centro = conv({ x: geo.minX + geo.larguraMm / 2, y: geo.minY + geo.alturaMm / 2 });
   for (const c of geo.cotas) {
     const pa = conv(c.a);
@@ -169,15 +194,36 @@ export function opsDaFormaDesdobrada(a: {
     const meio = { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2 };
     // Cota para fora da forma (lado oposto ao centro).
     if ((meio.x - centro.x) * nx + (meio.y - centro.y) * ny < 0) { nx = -nx; ny = -ny; }
-    const off = 3.2 * mPorMm;
+    const off = cotaOffMm * mPorMm;
     const ca = { x: pa.x + nx * off, y: pa.y + ny * off };
     const cb = { x: pb.x + nx * off, y: pb.y + ny * off };
-    strokes.push({ pts: [pa, ca], closed: false, widthPx: 1, papel: pesoCota, color: cor, alpha: 0.85 });
-    strokes.push({ pts: [pb, cb], closed: false, widthPx: 1, papel: pesoCota, color: cor, alpha: 0.85 });
+    // Linha de cota afastada com marcas curtas nas pontas (sem linhas de extensão compridas que viram uma caixa).
+    const tick = 0.8 * mPorMm;
     strokes.push({ pts: [ca, cb], closed: false, widthPx: 1, papel: pesoCota, color: cor, alpha: 0.85 });
+    for (const p of [pa, pb]) {
+      strokes.push({
+        pts: [{ x: p.x - nx * tick * 0.35, y: p.y - ny * tick * 0.35 }, { x: p.x + nx * tick, y: p.y + ny * tick }],
+        closed: false,
+        widthPx: 1,
+        papel: pesoCota,
+        color: cor,
+        alpha: 0.85,
+      });
+    }
+    for (const p of [ca, cb]) {
+      strokes.push({
+        pts: [{ x: p.x - ny * tick, y: p.y + nx * tick }, { x: p.x + ny * tick, y: p.y - nx * tick }],
+        closed: false,
+        widthPx: 1,
+        papel: pesoCota,
+        color: cor,
+        alpha: 0.85,
+      });
+    }
+    const desloc = FONTE_COTA_FORMA_MM * 1.0 * mPorMm;
     labels.push({
-      at: { x: (ca.x + cb.x) / 2, y: (ca.y + cb.y) / 2 + 1.1 * mPorMm },
-      text: `${c.rotulo}=${fmtCotaForma(c.valorMm)}`,
+      at: { x: (ca.x + cb.x) / 2 + nx * desloc, y: (ca.y + cb.y) / 2 + ny * desloc },
+      text: `${c.rotulo}=${fmtCotaForma(c.valorMm, a.lang)}`,
       center: true,
       color: cor,
       papel: { escala, fontMm: FONTE_COTA_FORMA_MM },
@@ -187,11 +233,21 @@ export function opsDaFormaDesdobrada(a: {
     // 135° só em estribo (a geometria já filtra), reforçado aqui na hora de desenhar.
     if (g.angulo === 135 && !a.ehEstribo) continue;
     const p = conv(g.at);
-    const r = 2.2 * mPorMm;
-    const dir = g.angulo === 90 ? 1 : -1;
-    strokes.push({ pts: [{ x: p.x - r, y: p.y + dir * r }, { x: p.x + r, y: p.y - dir * r }], closed: false, widthPx: 1, papel: peso, color: cor, alpha: 0.9 });
+    const r = 1.3 * mPorMm;
+    // Pequeno arco/ângulo no canto do gancho, sem cruzar o texto.
+    strokes.push({
+      pts: [
+        { x: p.x - r, y: p.y + r },
+        { x: p.x + r * 0.4, y: p.y - r * 0.4 },
+      ],
+      closed: false,
+      widthPx: 1,
+      papel: pesoCota,
+      color: cor,
+      alpha: 0.9,
+    });
     labels.push({
-      at: { x: p.x + 2.4 * mPorMm, y: p.y + 2.4 * mPorMm },
+      at: { x: p.x + 2.6 * mPorMm, y: p.y + 1.9 * mPorMm },
       text: `${g.angulo}°`,
       center: true,
       color: cor,
@@ -201,27 +257,88 @@ export function opsDaFormaDesdobrada(a: {
   return { strokes, labels };
 }
 
-/** Operações do líder da chamada: do texto até a barra, com pequeno cotovelo como as etiquetas existentes. */
+interface CaixaLider { x: number; y: number; hw: number; hh: number }
+
+function segmentoAtingeCaixa(a: Vec2, b: Vec2, c: CaixaLider, folga: number): boolean {
+  const minX = c.x - c.hw - folga, maxX = c.x + c.hw + folga;
+  const minY = c.y - c.hh - folga, maxY = c.y + c.hh + folga;
+  const esquerda = Math.min(a.x, b.x), direita = Math.max(a.x, b.x);
+  const baixo = Math.min(a.y, b.y), cima = Math.max(a.y, b.y);
+  if (direita < minX || esquerda > maxX || cima < minY || baixo > maxY) return false;
+  // Segmento ortogonal (horizontal/vertical) ou diagonal: checa os extremos/amostras.
+  const n = Math.max(2, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / Math.max(c.hw, c.hh, 1e-6) * 2));
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const x = a.x + (b.x - a.x) * t;
+    const y = a.y + (b.y - a.y) * t;
+    if (x > minX && x < maxX && y > minY && y < maxY) return true;
+  }
+  return false;
+}
+
+/**
+ * Líder ortogonal curto da chamada: sai da barra (com a cruz de referência), dobra em ângulo reto e termina na borda
+ * da caixa do texto (nunca por cima dele). Se `obstaculos` tem outras caixas de texto, escolhe a rota que não as cruza.
+ */
 export function liderDaChamadaOps(a: {
   ancora: Vec2;
   labelAt: Vec2;
   escala: number;
   cor: string;
+  /** Meia largura/altura da caixa do texto em coordenadas do modelo (para terminar na borda). */
+  raioCaixa?: { hw: number; hh: number };
+  /** Outras caixas de texto (modelo) que a linha deve evitar. */
+  obstaculos?: readonly CaixaLider[];
 }): StrokeOp[] {
   const escala = Number.isFinite(a.escala) && a.escala > 0 ? a.escala : 100;
   const mPorMm = escala / 1000;
-  const dx = a.labelAt.x - a.ancora.x;
-  const dy = a.labelAt.y - a.ancora.y;
-  const elbowMax = 3.5 * mPorMm;
-  const elbow = Math.min(elbowMax, Math.abs(dx) * 0.45);
-  const sinal = Math.sign(dx) || 1;
-  const pts: Vec2[] = Math.abs(dx) > 0.04 && Math.abs(dy) > 1e-6
-    ? [a.ancora, { x: a.labelAt.x - sinal * elbow, y: a.labelAt.y }, { x: a.labelAt.x - sinal * Math.max(0.01, Math.min(elbow, Math.abs(dx) * 0.5)), y: a.labelAt.y }]
-    : [a.ancora, a.labelAt];
-  const r = 0.9 * mPorMm;
+  const hw = a.raioCaixa?.hw ?? FONTE_CHAMADA_ARMADURA_MM * 2.5 * mPorMm;
+  const hh = a.raioCaixa?.hh ?? FONTE_CHAMADA_ARMADURA_MM * 0.9 * mPorMm;
+  const dx = a.ancora.x - a.labelAt.x;
+  const dy = a.ancora.y - a.labelAt.y;
+  const horizontal = Math.abs(dx) > hw || Math.abs(dy) <= hh;
+  const sinalX = Math.sign(dx) || -1;
+  const sinalY = Math.sign(dy) || -1;
+  let fim: Vec2;
+  if (horizontal) {
+    fim = { x: a.labelAt.x + sinalX * hw, y: a.labelAt.y + Math.max(-hh * 0.6, Math.min(hh * 0.6, a.ancora.y - a.labelAt.y)) };
+  } else {
+    fim = { x: a.labelAt.x + Math.max(-hw * 0.6, Math.min(hw * 0.6, a.ancora.x - a.labelAt.x)), y: a.labelAt.y + sinalY * hh };
+  }
+  const elbow = Math.min(3.0 * mPorMm, Math.max(0.6 * mPorMm, Math.abs(a.ancora.x - fim.x) * 0.35));
+  const rotas: Vec2[][] = [];
+  if (horizontal) {
+    const ex = fim.x - sinalX * elbow;
+    if (Math.abs(a.ancora.y - fim.y) > 1e-9) {
+      rotas.push([a.ancora, { x: ex, y: a.ancora.y }, { x: ex, y: fim.y }, fim]);
+      rotas.push([a.ancora, { x: a.ancora.x, y: fim.y }, fim]);
+    } else {
+      rotas.push([a.ancora, fim]);
+    }
+  } else {
+    const ey = fim.y - sinalY * elbow;
+    if (Math.abs(a.ancora.x - fim.x) > 1e-9) {
+      rotas.push([a.ancora, { x: a.ancora.x, y: ey }, { x: fim.x, y: ey }, fim]);
+      rotas.push([a.ancora, { x: fim.x, y: a.ancora.y }, fim]);
+    } else {
+      rotas.push([a.ancora, fim]);
+    }
+  }
+  const obstaculos = a.obstaculos ?? [];
+  const cruza = (pts: readonly Vec2[]): boolean => {
+    for (let i = 1; i < pts.length; i++) {
+      for (const o of obstaculos) {
+        if (o.x === a.labelAt.x && o.y === a.labelAt.y) continue;
+        if (segmentoAtingeCaixa(pts[i - 1]!, pts[i]!, o, 0.3 * mPorMm)) return true;
+      }
+    }
+    return false;
+  };
+  const pts = rotas.find((r) => !cruza(r)) ?? rotas[0]!;
+  const r = 0.85 * mPorMm;
   return [
-    { pts, closed: false, widthPx: 1, papel: { mm: 0.25, escala }, color: a.cor, alpha: 0.95 },
-    { pts: [{ x: a.ancora.x - r, y: a.ancora.y }, { x: a.ancora.x + r, y: a.ancora.y }], closed: false, widthPx: 1.2, papel: { mm: 0.35, escala }, color: a.cor, alpha: 1 },
-    { pts: [{ x: a.ancora.x, y: a.ancora.y - r }, { x: a.ancora.x, y: a.ancora.y + r }], closed: false, widthPx: 1.2, papel: { mm: 0.35, escala }, color: a.cor, alpha: 1 },
+    { pts, closed: false, widthPx: 1, papel: { mm: 0.22, escala }, color: a.cor, alpha: 0.95 },
+    { pts: [{ x: a.ancora.x - r, y: a.ancora.y }, { x: a.ancora.x + r, y: a.ancora.y }], closed: false, widthPx: 1.1, papel: { mm: 0.32, escala }, color: a.cor, alpha: 1 },
+    { pts: [{ x: a.ancora.x, y: a.ancora.y - r }, { x: a.ancora.x, y: a.ancora.y + r }], closed: false, widthPx: 1.1, papel: { mm: 0.32, escala }, color: a.cor, alpha: 1 },
   ];
 }

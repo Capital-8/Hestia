@@ -38,6 +38,8 @@ export interface NoteLook {
   mostrarArmaduraChamadas?: boolean;
   /** Âncoras já resolvidas das chamadas (corte/elevação); ausente = resolve na planta. */
   armaduraAnchors?: ReadonlyMap<Id, Vec2>;
+  /** Chave estável do cache de posicionamento das chamadas (ex.: anotações da vista). */
+  cacheKey?: object;
 }
 
 /** Espessura relativa das linhas de separação selecionadas (um pouco maior que a normal, traço mantido). */
@@ -182,8 +184,8 @@ export interface NoteOps {
  * caminho da planta, da planta de área, do corte e da elevação. A família gravada na cota (`Dimension.familyId`) entra
  * com o seu estilo e com a sua formatação; sem família, vale o estilo global da vista (comportamento antigo).
  */
-export function dimensionItems(p: Project, levelId: Id, dims: readonly Dimension[], style?: DimensionStyle): DimItem[] {
-  const units = unitsOf(p);
+export function dimensionItems(p: Project, levelId: Id, dims: readonly Dimension[], style?: DimensionStyle, lang?: Lang): DimItem[] {
+  const units = unitsOf(p, lang ?? p.lang ?? 'pt');
   const familyOf = (d: Dimension): DimensionStyle | undefined => (d.familyId ? dimensionStyleFor(p.settings, d) : undefined);
   const texto = (d: Dimension): string => {
     const fixo = d.text?.trim();
@@ -248,7 +250,7 @@ export function noteOps(p: Project, levelId: Id, pt: PlanPaint, look: NoteLook, 
   const corte = espessuraDeCorte(pt);
   const projecao = espessuraDeProjecao(pt);
   // Disposição das cotas da vista: o texto que não cabe sai com linha de chamada e os rótulos não se sobrepõem.
-  const layouts = layoutDimensions(dimensionItems(p, levelId, dimensions, look.dimStyle), { scale, style: look.dimStyle, v });
+  const layouts = layoutDimensions(dimensionItems(p, levelId, dimensions, look.dimStyle, look.lang ?? p.lang), { scale, style: look.dimStyle, v });
   const refTargets = (r: NonNullable<Dimension['refs']>['a'], targetId: Id): boolean =>
     !!r && (isElementRef(r) ? r.elementId === targetId : r.wallId === targetId);
   const singleSelectedId = look.selection.length === 1 ? look.selection[0]! : null;
@@ -350,8 +352,10 @@ export function noteOps(p: Project, levelId: Id, pt: PlanPaint, look: NoteLook, 
     const tags = elementTagOps(comTags, levelId, pt, scale, {
       selection: look.selection,
       selectColor: look.select,
+      ...(look.paper ? { paper: look.paper } : {}),
       ...(look.mostrarArmaduraChamadas !== undefined ? { mostrarArmaduraChamadas: look.mostrarArmaduraChamadas } : {}),
       ...(look.armaduraAnchors ? { armaduraAnchors: look.armaduraAnchors } : {}),
+      ...(look.cacheKey ? { cacheKey: look.cacheKey } : {}),
     });
     out.strokes.push(...tags.strokes);
     out.labels.push(...tags.labels);
@@ -386,7 +390,7 @@ export function alcasDaCotaSelecionadaOps(
   p: Project,
   levelId: Id,
   scale: number,
-  look: Pick<NoteLook, 'select' | 'dimStyle'>,
+  look: Pick<NoteLook, 'select' | 'dimStyle' | 'lang'>,
   selected: ReadonlySet<Id>,
   annotations: AreaPlanAnnotations,
   v?: Viewport,
@@ -394,7 +398,7 @@ export function alcasDaCotaSelecionadaOps(
   const out: NoteOps = { fills: [], strokes: [], labels: [] };
   const cotaUnica = selected.size === 1 ? annotations.dimensions.find((d) => selected.has(d.id) && !d.angular) : undefined;
   if (!cotaUnica) return out;
-  const l = layoutDimensions(dimensionItems(p, levelId, annotations.dimensions, look.dimStyle), { scale, style: look.dimStyle, v }).find((x) => x.item.d.id === cotaUnica.id);
+  const l = layoutDimensions(dimensionItems(p, levelId, annotations.dimensions, look.dimStyle, look.lang ?? p.lang), { scale, style: look.dimStyle, v }).find((x) => x.item.d.id === cotaUnica.id);
   if (!l?.g) return out;
   const [ini, fim] = l.g.line;
   const meio = { x: (ini!.x + fim!.x) / 2, y: (ini!.y + fim!.y) / 2 };
@@ -433,7 +437,7 @@ export function annotationHighlightOps(
   p: Project,
   levelId: Id,
   scale: number,
-  look: Pick<NoteLook, 'select' | 'paper' | 'hoverColor' | 'dimStyle'>,
+  look: Pick<NoteLook, 'select' | 'paper' | 'hoverColor' | 'dimStyle' | 'lang'>,
   target: NoteTarget,
   annotations?: AreaPlanAnnotations,
   v?: Viewport,
@@ -467,7 +471,7 @@ export function annotationHighlightOps(
   // Cotas: o hover destaca a cota INTEIRA (linha, chamadas, marcadores e texto) na cor de realce, mais grossa, e cerca o
   // valor com o realce leve; a cota selecionada já sai na cor de seleção em `noteOps`. A disposição é a de `noteOps`.
   if (a.dimensions.some((d) => hover === d.id && !selected.has(d.id))) {
-    const layouts = layoutDimensions(dimensionItems(p, levelId, a.dimensions, look.dimStyle), { scale, style: look.dimStyle, v });
+    const layouts = layoutDimensions(dimensionItems(p, levelId, a.dimensions, look.dimStyle, look.lang ?? p.lang), { scale, style: look.dimStyle, v });
     const fina = { widthPx: 1.1 };
     const marcador = { widthPx: 1.6 };
     for (const l of layouts) {

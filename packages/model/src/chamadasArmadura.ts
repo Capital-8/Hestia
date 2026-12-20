@@ -4,10 +4,10 @@
  * determinístico; não altera o projeto e não inventa armadura nenhuma.
  */
 import type { Vec2 } from '@hestia/geom';
-import { armaduraEfetiva, recobrimentoEfetivo, type ArmaduraBarra, type ArmaduraElemento, type ArmaduraTipo } from './armadura.ts';
+import type { ArmaduraBarra } from './armadura.ts';
 import { isElementoEstrutural, type ElementoEstrutural } from './camposEstruturais.ts';
-import { barrasDoElemento, posicoesComBarrasDoElemento, type FormaBarra, type PosicaoBarra } from './tabelaFerros.ts';
-import type { Dimension, Id, Project } from './types.ts';
+import { posicoesComBarrasDoElemento, type FormaBarra, type PosicaoBarra } from './tabelaFerros.ts';
+import type { Id, Project } from './types.ts';
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Forma desdobrada (barra isolada, coordenadas locais em mm)
@@ -77,6 +77,19 @@ export function geometriaDaForma(
     const v = c[i] ?? 0;
     cotas.push(cotaDe(forma.cotas[i]?.rotulo ?? String.fromCharCode(65 + (i % 26)), a, b, v));
   };
+  /** Arco (polilinha curta) de um gancho: centro, raio, ângulo inicial e final em radianos. */
+  const addArco = (cx: number, cy: number, r: number, a0: number, a1: number, passos = 8): void => {
+    let px = cx + r * Math.cos(a0);
+    let py = cy + r * Math.sin(a0);
+    for (let i = 1; i <= passos; i++) {
+      const a = a0 + ((a1 - a0) * i) / passos;
+      const nx = cx + r * Math.cos(a);
+      const ny = cy + r * Math.sin(a);
+      addSeg(px, py, nx, ny);
+      px = nx;
+      py = ny;
+    }
+  };
   const estriboPorCodigo = forma.codigo === 'estriboRetangular' || forma.codigo === 'estriboCircular';
   const pode135 = opts.ehEstribo ?? estriboPorCodigo;
 
@@ -108,23 +121,27 @@ export function geometriaDaForma(
       break;
     }
     case 'gancho90': {
-      const a = c[0] ?? 0, b = c[1] ?? 0;
-      addSeg(0, 0, a, 0);
-      addSeg(a, 0, a, b);
-      addCota(0, { x: 0, y: 0 }, { x: a, y: 0 });
-      addCota(1, { x: a, y: 0 }, { x: a, y: b });
-      ganchos.push({ angulo: 90, at: { x: a, y: 0 } });
+      // Barra reta com gancho de 90° numa ponta: cota A é o gancho e a B é o trecho reto.
+      const hook = c[0] ?? 0, main = c[1] ?? 0;
+      const r = Math.min(main * 0.08, Math.max(hook * 0.15, 1));
+      addSeg(0, 0, main - r, 0);
+      addArco(main - r, r, r, -Math.PI / 2, 0, 5);
+      addSeg(main, r, main, hook);
+      addCota(0, { x: main, y: 0 }, { x: main, y: hook });
+      addCota(1, { x: 0, y: 0 }, { x: main, y: 0 });
+      ganchos.push({ angulo: 90, at: { x: main, y: 0 } });
       break;
     }
     case 'gancho180': {
-      const a = c[0] ?? 0, b = c[1] ?? 0;
-      const gap = Math.max(16, Math.min(a * 0.25, 48));
-      addSeg(0, 0, a, 0);
-      addSeg(a, 0, a, -gap);
-      addSeg(a, -gap, a - b, -gap);
-      addCota(0, { x: 0, y: 0 }, { x: a, y: 0 });
-      addCota(1, { x: a, y: -gap }, { x: a - b, y: -gap });
-      ganchos.push({ angulo: 180, at: { x: a, y: 0 } });
+      // Barra reta com retorno de 180° numa ponta (U deitado com curva).
+      const main = c[0] ?? 0, hook = c[1] ?? 0;
+      const r = Math.min(Math.max(hook * 0.12, 4), Math.max(main * 0.05, 1));
+      addSeg(0, 0, main, 0);
+      addArco(main, -r, r, Math.PI / 2, -Math.PI / 2, 8);
+      addSeg(main, -2 * r, main - hook, -2 * r);
+      addCota(0, { x: 0, y: 0 }, { x: main, y: 0 });
+      addCota(1, { x: main - hook, y: -2 * r }, { x: main, y: -2 * r });
+      ganchos.push({ angulo: 180, at: { x: main, y: 0 } });
       break;
     }
     case 'gancho135': {
@@ -141,14 +158,22 @@ export function geometriaDaForma(
       break;
     }
     case 'estriboRetangular': {
+      // Estribo fechado retangular com gancho de 135° no canto superior direito (duas pontas paralelas para dentro).
       const a = c[0] ?? 0, b = c[1] ?? 0;
       addSeg(0, 0, a, 0);
       addSeg(a, 0, a, b);
       addSeg(a, b, 0, b);
       addSeg(0, b, 0, 0);
+      const t = Math.min(a, b) * 0.22;
+      if (pode135 && t > 0) {
+        const d = Math.SQRT1_2;
+        addSeg(a, b, a - t * d, b - t * d);
+        const off = t * 0.18;
+        addSeg(a - off, b, a - off - t * d, b - t * d);
+        ganchos.push({ angulo: 135, at: { x: a, y: b } });
+      }
       addCota(0, { x: 0, y: 0 }, { x: a, y: 0 });
       addCota(1, { x: a, y: 0 }, { x: a, y: b });
-      if (pode135) ganchos.push({ angulo: 135, at: { x: a, y: 0 } });
       break;
     }
     case 'estriboCircular': {
@@ -160,8 +185,14 @@ export function geometriaDaForma(
         const a1 = (2 * Math.PI * (i + 1)) / n;
         addSeg(r + r * Math.cos(a0), r + r * Math.sin(a0), r + r * Math.cos(a1), r + r * Math.sin(a1));
       }
+      if (pode135 && r > 0) {
+        const t = r * 0.35;
+        const d1 = Math.SQRT1_2;
+        addSeg(d, r, d - t * d1, r + t * d1);
+        addSeg(d - t * 0.2, r, d - t * d1 - t * 0.2, r + t * d1);
+        ganchos.push({ angulo: 135, at: { x: d, y: r } });
+      }
       addCota(0, { x: 0, y: r }, { x: d, y: r });
-      if (pode135) ganchos.push({ angulo: 135, at: { x: d, y: r } });
       break;
     }
     case 'espiral': {
@@ -234,26 +265,54 @@ export function caixaChamadaMm(texto: string, fontMm: number): { w: number; h: n
   return { w: chars * fontMm * 0.62 + fontMm * 0.6, h: fontMm * 1.35 };
 }
 
+export interface CaixaObstaculo {
+  x: number;
+  y: number;
+  hw: number;
+  hh: number;
+}
+
 export interface EntradaPosicaoChamada {
   id: Id;
   ancora: Vec2;
   texto: string;
   /** Fixa (arrastada pelo usuário): não é movida pelo afastamento; ainda é obstáculo para as automáticas. */
   fixa?: boolean;
-  /** Posição atual (quando já existe): é mantida para fixa e usada como base para automática. */
+  /** Posição atual (quando já existe): é mantida se estiver livre; senão o afastamento procura outra. */
   atual?: Vec2;
 }
 
 export interface OpcoesPosicionarChamadas {
   escala: number;
   fontMm: number;
-  /** Obstáculos fixos (caixas de outros textos) em coordenadas do modelo: `x`, `y`, meia largura e meia altura. */
-  obstaculos?: ReadonlyArray<{ x: number; y: number; hw: number; hh: number }>;
+  /** Obstáculos fixos (caixas de outros textos/desenhos) em coordenadas do modelo: `x`, `y`, meia largura e meia altura. */
+  obstaculos?: ReadonlyArray<CaixaObstaculo>;
+  /** Silhuetas do concreto: o posicionamento prefere lugar fora delas quando há espaço. */
+  silhuetas?: ReadonlyArray<CaixaObstaculo>;
+  /** Largura extra (mm de papel) reservada ao lado do texto para a forma desdobrada (0 = sem forma). */
+  formaExtraMm?: number;
+  /** Altura extra (mm de papel) reservada para a forma desdobrada ao lado do texto (0 = só a linha do texto). */
+  formaExtraAlturaMm?: number;
+  /** Passo vertical fixo entre chamadas empilhadas na mesma coluna (mm de papel); padrão: altura da linha + folga. */
+  passoYMm?: number;
+}
+
+/** Largura reservada da forma desdobrada ao lado da chamada (mm de papel). */
+export const FORMA_EXTRA_MM = 22;
+/** Altura reservada da forma desdobrada (mm de papel). */
+export const FORMA_ALTURA_MM = 16;
+
+/** Caixa da chamada (texto + forma ao lado) em mm de papel, usada no posicionamento e no fundo opaco. */
+export function caixaChamadaComFormaMm(texto: string, fontMm: number, formaExtraMm = 0, formaExtraAlturaMm = 0): { w: number; h: number } {
+  const box = caixaChamadaMm(texto, fontMm);
+  return { w: box.w + Math.max(0, formaExtraMm), h: Math.max(box.h, Math.max(0, formaExtraAlturaMm)) };
 }
 
 /**
- * Afastamento automático das chamadas de armadura: posiciona cada texto ao lado da âncora e o empurra em passos de
- * papel (mm) até não cobrir os já colocados nem os obstáculos. As fixas ficam onde estão. Determinístico.
+ * Afastamento automático das chamadas de armadura: posiciona cada texto numa coluna alinhada ao lado da âncora,
+ * empilhando em passos fixos de papel (mm) até não cobrir os já colocados, os obstáculos fixos nem as silhuetas do
+ * concreto. Prefere lugar fora da silhueta quando existe; as fixas (arrastadas pelo usuário) ficam onde estão.
+ * Determinístico e em coordenadas do modelo (m).
  */
 export function posicionarChamadasArmadura(
   entradas: readonly EntradaPosicaoChamada[],
@@ -262,179 +321,81 @@ export function posicionarChamadasArmadura(
   const escala = Number.isFinite(opts.escala) && opts.escala > 0 ? opts.escala : 100;
   const fontMm = Number.isFinite(opts.fontMm) && opts.fontMm > 0 ? opts.fontMm : 1.6;
   const mPorMm = escala / 1000;
-  const caixas: Array<{ x: number; y: number; hw: number; hh: number }> = [...(opts.obstaculos ?? [])];
+  const extra = Number.isFinite(opts.formaExtraMm) && (opts.formaExtraMm ?? 0) > 0 ? opts.formaExtraMm! : 0;
+  const extraAlt = Number.isFinite(opts.formaExtraAlturaMm) && (opts.formaExtraAlturaMm ?? 0) > 0 ? opts.formaExtraAlturaMm! : 0;
+  const passoY = (Number.isFinite(opts.passoYMm) && (opts.passoYMm ?? 0) > 0 ? opts.passoYMm! : Math.max(fontMm * 2.6, extraAlt + fontMm)) * mPorMm;
+  const gap = fontMm * 0.35 * mPorMm;
+  const gapX = fontMm * 2.2 * mPorMm;
+  const silhuetas = opts.silhuetas ?? [];
+  const caixas: CaixaObstaculo[] = [...(opts.obstaculos ?? [])];
   const saida = new Map<Id, Vec2>();
-  const dxBase = fontMm * 9 * mPorMm;
-  const dyBase = fontMm * 2.5 * mPorMm;
-  const passoX = fontMm * 8 * mPorMm;
-  const passoY = fontMm * 2.2 * mPorMm;
-  const colide = (x: number, y: number, hw: number, hh: number): boolean =>
-    caixas.some((b) => Math.abs(b.x - x) < b.hw + hw + fontMm * 0.4 * mPorMm && Math.abs(b.y - y) < b.hh + hh + fontMm * 0.2 * mPorMm);
-  for (const e of entradas) {
-    const box = caixaChamadaMm(e.texto, fontMm);
-    const hw = (box.w / 2) * mPorMm;
-    const hh = (box.h / 2) * mPorMm;
+  const caixasTexto = entradas.map((e) => caixaChamadaMm(e.texto, fontMm));
+  const maxTextW = caixasTexto.reduce((m, b) => Math.max(m, b.w), 0);
+  const colW = maxTextW * mPorMm + extra * mPorMm + gapX;
+  const offCentroX = (extra * mPorMm) / 2;
+  const colide = (x: number, y: number, hw: number, hh: number, lista: ReadonlyArray<CaixaObstaculo>): boolean =>
+    lista.some((b) => Math.abs(b.x - x) < b.hw + hw + gap && Math.abs(b.y - y) < b.hh + hh + gap);
+  const colideChamada = (atX: number, atY: number, colHw: number, colHh: number, lista: ReadonlyArray<CaixaObstaculo>): boolean =>
+    colide(atX + offCentroX, atY, colHw, colHh, lista);
+  for (let iEntrada = 0; iEntrada < entradas.length; iEntrada++) {
+    const e = entradas[iEntrada]!;
+    const boxTexto = caixasTexto[iEntrada]!;
+    const textoHw = (boxTexto.w / 2) * mPorMm;
+    const textoHh = (boxTexto.h / 2) * mPorMm;
+    const colHw = textoHw + (extra * mPorMm) / 2;
+    const colHh = Math.max(textoHh, (extraAlt * mPorMm) / 2);
+    const livre = (x: number, y: number): boolean =>
+      !colideChamada(x, y, colHw, colHh, caixas) && !colideChamada(x, y, colHw, colHh, silhuetas);
+    const dentroSilhueta = (x: number, y: number): boolean =>
+      silhuetas.length > 0 && colideChamada(x, y, colHw, colHh, silhuetas);
     if (e.fixa && e.atual) {
       saida.set(e.id, { ...e.atual });
-      caixas.push({ x: e.atual.x, y: e.atual.y, hw, hh });
+      caixas.push({ x: e.atual.x + offCentroX, y: e.atual.y, hw: colHw, hh: colHh });
       continue;
     }
-    const base = e.atual ?? { x: e.ancora.x + dxBase, y: e.ancora.y + dyBase };
-    let escolhida: Vec2 | null = null;
-    // Coluna à direita da âncora, subindo/descendo em passos; depois colunas mais afastadas.
-    for (let col = 0; col < 4 && !escolhida; col++) {
-      for (let k = 0; k < 24 && !escolhida; k++) {
-        const linha = k === 0 ? 0 : (k % 2 === 1 ? 1 : -1) * Math.ceil(k / 2);
-        const cand = { x: base.x + col * passoX, y: base.y + linha * passoY };
-        if (!colide(cand.x, cand.y, hw, hh)) escolhida = cand;
+    // A posição atual (salva) é mantida se estiver livre e fora da silhueta; senão procura-se a melhor vaga.
+    if (e.atual && livre(e.atual.x, e.atual.y)) {
+      saida.set(e.id, { ...e.atual });
+      caixas.push({ x: e.atual.x + offCentroX, y: e.atual.y, hw: colHw, hh: colHh });
+      continue;
+    }
+    const melhores: { fora: { p: Vec2; score: number } | null; dentro: { p: Vec2; score: number } | null } = { fora: null, dentro: null };
+    const considerar = (p: Vec2, bonus = 0): void => {
+      if (!livre(p.x, p.y)) return;
+      const score = Math.abs(p.x - e.ancora.x) + Math.abs(p.y - e.ancora.y) + bonus;
+      if (dentroSilhueta(p.x, p.y)) {
+        if (!melhores.dentro || score < melhores.dentro.score) melhores.dentro = { p, score };
+      } else if (!melhores.fora || score < melhores.fora.score) {
+        melhores.fora = { p, score };
+      }
+    };
+    const baseX = gapX + (maxTextW / 2) * mPorMm;
+    const esquerdaX = gapX + extra * mPorMm + (maxTextW / 2) * mPorMm;
+    for (let col = 0; col < 14; col++) {
+      for (const lado of [1, -1] as const) {
+        const x = e.ancora.x + (lado > 0 ? baseX + col * colW : -(esquerdaX + col * colW));
+        // O lado direito é o preferido (a forma fica à direita do texto); o esquerdo só entra com vantagem clara.
+        const bonus = lado < 0 ? colW * 0.55 : 0;
+        for (let k = 0; k < 31; k++) {
+          const linha = k === 0 ? 0 : (k % 2 === 1 ? 1 : -1) * Math.ceil(k / 2);
+          considerar({ x, y: e.ancora.y + linha * passoY }, bonus);
+        }
       }
     }
-    const pos = escolhida ?? base;
+    // Sem vaga na grade: empilha abaixo de tudo (garante que nenhum par de textos se sobreponha).
+    if (!melhores.fora && !melhores.dentro) {
+      let maxY = -Infinity;
+      for (const b of caixas) maxY = Math.max(maxY, b.y + b.hh);
+      for (let k = 0; k < 256 && !melhores.dentro; k++) {
+        const cand = { x: e.ancora.x + colW * (k % 8), y: (Number.isFinite(maxY) ? maxY + colHh + gap : e.ancora.y) + Math.floor(k / 8) * passoY };
+        if (!colideChamada(cand.x, cand.y, colHw, colHh, caixas)) melhores.dentro = { p: cand, score: 0 };
+      }
+    }
+    const pos = melhores.fora?.p ?? melhores.dentro?.p ?? { x: e.ancora.x + baseX, y: e.ancora.y };
     saida.set(e.id, pos);
-    caixas.push({ x: pos.x, y: pos.y, hw, hh });
+    caixas.push({ x: pos.x + offCentroX, y: pos.y, hw: colHw, hh: colHh });
   }
   return saida;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// Cotas de cobrimento e espaçamento
-// ---------------------------------------------------------------------------------------------------------------------
-
-export interface OpcoesCotasArmadura {
-  /** Modo da vista: seção horizontal do pilar (planta) ou corte/elevação vertical. */
-  modo: 'secaoPilar' | 'corte' | 'planta';
-  /** Projeção de um ponto 3D do modelo para as coordenadas da vista; ausente usa (x, y) da planta. */
-  projetar?: (p: readonly [number, number, number]) => Vec2 | null;
-  /** Prefixo dos ids das cotas (para não colidir com cotas do usuário). */
-  prefixoId?: string;
-}
-
-function tipoDoElemento(project: Project, element: ElementoEstrutural): ArmaduraTipo | undefined {
-  switch (element.kind) {
-    case 'column': return project.columnTypes?.[element.typeId];
-    case 'beam': return project.beamTypes?.[element.typeId];
-    case 'footing': return project.footingTypes?.[element.typeId];
-    case 'wall': return project.wallTypes[element.typeId] as ArmaduraTipo | undefined;
-    case 'slab': return project.slabTypes[element.typeId] as ArmaduraTipo | undefined;
-    case 'floor': return project.floorTypes[element.typeId] as ArmaduraTipo | undefined;
-  }
-}
-
-const cotaArmadura = (
-  id: Id, a: Vec2, b: Vec2, offset: number, mode: Dimension['mode'] = 'aligned',
-): Dimension => ({
-  id,
-  a,
-  b,
-  offset,
-  mode,
-  unit: 'cm',
-  precision: 1,
-  showUnit: false,
-  textHeight: 1.8,
-  leader: false,
-});
-
-/**
- * Cotas de cobrimento e espaçamento de um elemento estrutural, prontas para entrar como anotações da vista (o mesmo
- * tipo `Dimension` das cotas comuns, com unidade em cm e sem sufixo). Sem armadura gerada no elemento, devolve vazio.
- * Cobrimento = distância da face do concreto à superfície da barra mais externa; espaçamento = entre os eixos das
- * barras nos dois sentidos (no corte, o espaçamento vertical usa o da regra de estribo quando não há dois níveis).
- */
-export function cotasArmaduraDoElemento(
-  project: Project,
-  elementoId: Id,
-  opts: OpcoesCotasArmadura,
-): Dimension[] {
-  const element = project.elements[elementoId];
-  if (!element || !isElementoEstrutural(element)) return [];
-  const barras = barrasDoElemento(project, element);
-  if (barras.length === 0) return [];
-  const projetar = opts.projetar ?? ((p: readonly [number, number, number]) => ({ x: p[0], y: p[1] }));
-  const tipo = tipoDoElemento(project, element);
-  const regras = armaduraEfetiva(element as unknown as ArmaduraElemento, tipo as ArmaduraElemento | undefined);
-  const recRaw = recobrimentoEfetivo(element as unknown as ArmaduraElemento, tipo as ArmaduraElemento | undefined);
-  const rec = typeof recRaw === 'number' && Number.isFinite(recRaw) && recRaw > 0
-    ? Math.min(0.1, recRaw / 1000)
-    : (() => {
-        const r = regras.find((x) => typeof x.recobrimentoMm === 'number' && Number.isFinite(x.recobrimentoMm) && x.recobrimentoMm > 0)?.recobrimentoMm;
-        return typeof r === 'number' ? Math.min(0.1, r / 1000) : 0.025;
-      })();
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  let raioMax = 0;
-  for (const barra of barras) {
-    const raio = Number.isFinite(barra.bitolaMm) && barra.bitolaMm > 0 ? barra.bitolaMm / 2000 : 0;
-    raioMax = Math.max(raioMax, raio);
-    for (const p of barra.pontos) {
-      const q = projetar(p);
-      if (!q || !Number.isFinite(q.x) || !Number.isFinite(q.y)) continue;
-      minX = Math.min(minX, q.x); maxX = Math.max(maxX, q.x);
-      minY = Math.min(minY, q.y); maxY = Math.max(maxY, q.y);
-    }
-  }
-  if (!Number.isFinite(minX) || !Number.isFinite(minY)) return [];
-  const faceMinX = minX - raioMax - rec;
-  const faceMaxX = maxX + raioMax + rec;
-  const faceMinY = minY - raioMax - rec;
-  const faceMaxY = maxY + raioMax + rec;
-  const barraMinX = minX - raioMax;
-  const barraMinY = minY - raioMax;
-  const barraMaxY = maxY + raioMax;
-  const prefixo = opts.prefixoId ?? `arm_${elementoId}`;
-  const out: Dimension[] = [];
-  const minDim = 0.005;
-  const off = Math.max(0.02, Math.min(0.06, rec * 1.5));
-  const meioY = (faceMinY + faceMaxY) / 2;
-  const meioX = (faceMinX + faceMaxX) / 2;
-  // Cobrimento horizontal (face esquerda até a superfície da barra externa).
-  if (barraMinX - faceMinX >= minDim) {
-    out.push(cotaArmadura(`${prefixo}:cobX`, { x: faceMinX, y: meioY }, { x: barraMinX, y: meioY }, -off, 'horizontal'));
-  }
-  // Cobrimento vertical: em seção/planta, na face inferior; no corte, também na face superior.
-  const modoCorte = opts.modo === 'corte';
-  if (!modoCorte && barraMinY - faceMinY >= minDim) {
-    out.push(cotaArmadura(`${prefixo}:cobY`, { x: meioX, y: faceMinY }, { x: meioX, y: barraMinY }, -off, 'vertical'));
-  } else if (modoCorte) {
-    if (barraMinY - faceMinY >= minDim) {
-      out.push(cotaArmadura(`${prefixo}:cobY`, { x: meioX, y: faceMinY }, { x: meioX, y: barraMinY }, off, 'vertical'));
-    }
-    if (faceMaxY - barraMaxY >= minDim) {
-      out.push(cotaArmadura(`${prefixo}:cobYT`, { x: meioX, y: barraMaxY }, { x: meioX, y: faceMaxY }, -off, 'vertical'));
-    }
-  }
-  // Espaçamento horizontal entre os eixos das barras externas.
-  if (maxX - minX >= minDim) {
-    const y = Math.min(barraMaxY, meioY);
-    out.push(cotaArmadura(`${prefixo}:espX`, { x: minX, y }, { x: maxX, y }, off, 'horizontal'));
-  }
-  // Espaçamento vertical: entre eixos na seção/planta; no corte, o da regra de estribo (ou entre níveis de barras).
-  if (!modoCorte && maxY - minY >= minDim) {
-    out.push(cotaArmadura(`${prefixo}:espY`, { x: meioX, y: minY }, { x: meioX, y: maxY }, off, 'vertical'));
-  } else if (modoCorte) {
-    const espCm = regras.find((r) => typeof r.espacamentoCm === 'number' && Number.isFinite(r.espacamentoCm) && r.espacamentoCm > 0)?.espacamentoCm;
-    if (typeof espCm === 'number' && espCm >= 1) {
-      const passo = espCm / 100;
-      const x = meioX;
-      const y0 = Math.min(barraMinY + rec, meioY);
-      const y1 = y0 + passo;
-      if (y1 - y0 >= minDim && y1 <= faceMaxY + passo) {
-        out.push(cotaArmadura(`${prefixo}:espY`, { x, y: y0 }, { x, y: y1 }, off, 'vertical'));
-      }
-    } else if (maxY - minY >= minDim && maxY - minY <= 1.5) {
-      out.push(cotaArmadura(`${prefixo}:espY`, { x: meioX, y: minY }, { x: meioX, y: maxY }, off, 'vertical'));
-    }
-  }
-  return out;
-}
-
-/** Posições geradas no elemento: útil para testes e para o botão "Etiquetar armaduras" conferir o que já existe. */
-export function idsDeCotasArmadura(elementoId: Id): { cobX: string; cobY: string; cobYT: string; espX: string; espY: string } {
-  const prefixo = `arm_${elementoId}`;
-  return {
-    cobX: `${prefixo}:cobX`,
-    cobY: `${prefixo}:cobY`,
-    cobYT: `${prefixo}:cobYT`,
-    espX: `${prefixo}:espX`,
-    espY: `${prefixo}:espY`,
-  };
-}
+export * from './cotasArmadura.ts';
