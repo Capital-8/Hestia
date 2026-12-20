@@ -88,7 +88,7 @@ describe('luminárias extras: cadastro e validação', () => {
   it('montagens: teto com montagemTeto, parede com hInst 2,00 m e piso/poste sem montagemTeto', () => {
     const modos: ReadonlyArray<readonly [string, string | null, number | undefined]> = [
       ['fam_luminaria_calha_t8', 'sobreposta', undefined],
-      ['fam_luminaria_forro_modular', 'embutida', 18],
+      ['fam_luminaria_forro_modular', 'embutida', 0],
       ['fam_luminaria_refletor_led_externo', null, undefined],
       ['fam_luminaria_fita_led_perfil', 'sobreposta', undefined],
       ['fam_luminaria_pendente_cupula', 'pendurada', undefined],
@@ -225,7 +225,7 @@ describe('luminárias extras: cor pelo id do material no catálogo único', () =
 
 describe('luminárias extras: ligações nas posições reais', () => {
   const LIGACOES: Readonly<Record<string, readonly string[]>> = {
-    fam_luminaria_calha_t8: ['forca', 'eletroduto', 'eletroduto_dir', 'soquete'],
+    fam_luminaria_calha_t8: ['forca', 'eletroduto', 'eletroduto_dir', 'soquete', 'soquete_dir', 'soquete2', 'soquete2_dir'],
     fam_luminaria_forro_modular: ['forca', 'eletroduto', 'soquete'],
     fam_luminaria_refletor_led_externo: ['forca', 'eletroduto'],
     fam_luminaria_fita_led_perfil: ['forca', 'eletroduto'],

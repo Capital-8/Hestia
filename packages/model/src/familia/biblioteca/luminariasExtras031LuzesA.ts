@@ -59,7 +59,22 @@ const CALHA_T8: Familia = familiaExtra({
     ligacaoForca(['L / 2', 'P / 2', 'A'], ['0', '0', '1']),
     ligacaoEletroduto('eletroduto', 'Entrada de eletroduto: extremidade esquerda', ['0', 'P / 2', 'A / 2'], ['-1', '0', '0']),
     ligacaoEletroduto('eletroduto_dir', 'Entrada de eletroduto: extremidade direita', ['L', 'P / 2', 'A / 2'], ['1', '0', '0']),
-    ligacaoSoquete(['L / 2', 'P / 2', '0'], ['0', '0', '-1'], '30'),
+    // Soquetes G13 nas duas pontas, no eixo dos tubos (A × 0,43): a T8 encaixa deitada ao longo da calha. As bocas
+    // externas apontam para fora das extremidades; o tubo cresce para dentro da calha (ver encaixeSoquete).
+    ligacaoSoquete(['0', 'P / 2 - (nLampadas == 2 ? 25 : 0)', 'A * 0.43'], ['-1', '0', '0'], '30'),
+    { ...ligacaoSoquete(['L', 'P / 2 - (nLampadas == 2 ? 25 : 0)', 'A * 0.43'], ['1', '0', '0'], '30'), id: 'soquete_dir', nome: 'Soquete: ponta direita' },
+    {
+      ...ligacaoSoquete(['0', 'P / 2 + 25', 'A * 0.43'], ['-1', '0', '0'], '30'),
+      id: 'soquete2',
+      nome: 'Soquete: ponta esquerda (2ª lâmpada)',
+      quando: 'nLampadas == 2',
+    },
+    {
+      ...ligacaoSoquete(['L', 'P / 2 + 25', 'A * 0.43'], ['1', '0', '0'], '30'),
+      id: 'soquete2_dir',
+      nome: 'Soquete: ponta direita (2ª lâmpada)',
+      quando: 'nLampadas == 2',
+    },
   ],
   tipos: [
     tipoLuminaria('t8_1x600', 'T8 1 × 600 (1 lâmpada)', { L: 600, A: 70, P: 120, nLampadas: 1, potencia: 18, fluxoLuminoso: 1800, temperaturaCor: 4000 }),
@@ -99,7 +114,7 @@ const FORRO_MODULAR: Familia = familiaExtra({
     'Luminária de embutir em forro modular de 600 × 600 mm, com aro branco, caixa metálica, difusor prismático branco, quatro tubos T8 e aletas longitudinais. Driver interno e entradas de eletroduto no topo. CONFERIR dimensões e fotometria.',
   hospedagem: 'nivel',
   origem: 'centro',
-  montagemTeto: { modo: 'embutida', espessuraMm: 18 },
+  montagemTeto: { modo: 'embutida', espessuraMm: 0 },
   parametros: [
     ...parametrosComuns(),
     comprimento('L', 'Largura', 600, 300, 1200, 1),
