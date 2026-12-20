@@ -19,6 +19,8 @@ export interface SegmentoPrevia3DVisual {
   label?: string;
   /** Eixo do mundo que o segmento indica (inferência 3D): X vermelho, Y verde, Z azul. */
   eixo?: 'x' | 'y' | 'z';
+  /** Guia de eixo mais fina (opacidade menor) que o traço ativo. */
+  fina?: boolean;
   /** Linha da grade do plano de trabalho: traço fino e discreto. */
   grade?: boolean;
 }
@@ -130,6 +132,11 @@ export class PreviaTresD {
     y: new THREE.LineBasicMaterial({ color: COR_EIXO.y, depthTest: false, depthWrite: false, toneMapped: false }),
     z: new THREE.LineBasicMaterial({ color: COR_EIXO.z, depthTest: false, depthWrite: false, toneMapped: false }),
   };
+  private readonly matEixosFinos = {
+    x: new THREE.LineBasicMaterial({ color: COR_EIXO.x, transparent: true, opacity: 0.55, depthTest: false, depthWrite: false, toneMapped: false }),
+    y: new THREE.LineBasicMaterial({ color: COR_EIXO.y, transparent: true, opacity: 0.55, depthTest: false, depthWrite: false, toneMapped: false }),
+    z: new THREE.LineBasicMaterial({ color: COR_EIXO.z, transparent: true, opacity: 0.55, depthTest: false, depthWrite: false, toneMapped: false }),
+  };
   private readonly matGrade = new THREE.LineBasicMaterial({ color: COR_GRADE, transparent: true, opacity: 0.4, depthTest: false, depthWrite: false, toneMapped: false });
   private readonly matTracejada = new THREE.LineDashedMaterial({
     color: COR_GUIA,
@@ -147,14 +154,15 @@ export class PreviaTresD {
   }
 
   atualizar(segs: readonly SegmentoPrevia3DVisual[]): void {
-    const chave = segs.map((s) => `${s.a.map((v) => v.toFixed(4)).join(',')}>${s.b.map((v) => v.toFixed(4)).join(',')}${s.dashed ? 'd' : ''}${s.invalid ? 'x' : ''}${s.portKind ?? ''}${s.eixo ?? ''}${s.grade ? 'g' : ''}${s.point ? '@' + s.point.map((v) => v.toFixed(4)).join(',') : ''}`).join('|'); // units-ok: chave interna de cache
+    const chave = segs.map((s) => `${s.a.map((v) => v.toFixed(4)).join(',')}>${s.b.map((v) => v.toFixed(4)).join(',')}${s.dashed ? 'd' : ''}${s.invalid ? 'x' : ''}${s.portKind ?? ''}${s.eixo ?? ''}${s.fina ? 'f' : ''}${s.grade ? 'g' : ''}${s.point ? '@' + s.point.map((v) => v.toFixed(4)).join(',') : ''}`).join('|'); // units-ok: chave interna de cache
     if (chave === this.assinatura) return;
     this.assinatura = chave;
     this.limparMalhas();
     if (!segs.length) return;
 
     const grade = segs.filter((s) => s.grade && !s.portKind);
-    const eixos = segs.filter((s) => s.eixo && !s.grade && !s.portKind);
+    const eixos = segs.filter((s) => s.eixo && !s.grade && !s.portKind && !s.fina);
+    const eixosFinos = segs.filter((s) => s.eixo && !s.grade && !s.portKind && s.fina);
     const linhas = segs.filter((s) => !s.portKind && !s.grade && !s.eixo);
     const solidos = linhas.filter((s) => !s.invalid && !s.dashed);
     const tracejados = linhas.filter((s) => !s.invalid && s.dashed);
@@ -165,7 +173,10 @@ export class PreviaTresD {
     const portasAtivas = segs.filter((s) => s.portKind === 'ativa');
 
     this.adicionarLinhas(posicoesDeSegmentos(grade), this.matGrade, false);
-    for (const e of ['x', 'y', 'z'] as const) this.adicionarLinhas(posicoesDeSegmentos(eixos.filter((s) => s.eixo === e)), this.matEixos[e], false);
+    for (const e of ['x', 'y', 'z'] as const) {
+      this.adicionarLinhas(posicoesDeSegmentos(eixos.filter((s) => s.eixo === e)), this.matEixos[e], false);
+      this.adicionarLinhas(posicoesDeSegmentos(eixosFinos.filter((s) => s.eixo === e)), this.matEixosFinos[e], false);
+    }
     this.adicionarLinhas(posicoesDeSegmentos(solidos), this.matValida, false);
     this.adicionarLinhas(posicoesDeSegmentos(tracejados), this.matTracejada, true);
     this.adicionarLinhas(posicoesDeSegmentos(invalidos), this.matInvalida, false);
@@ -201,5 +212,6 @@ export class PreviaTresD {
     this.matTracejada.dispose();
     this.matGrade.dispose();
     for (const m of Object.values(this.matEixos)) m.dispose();
+    for (const m of Object.values(this.matEixosFinos)) m.dispose();
   }
 }

@@ -182,39 +182,128 @@ function cruzamento(a1: V3, b1: V3, a2: V3, b2: V3, tol: number): V3 | null {
   return dist(p1, p2) <= tol ? mul(add(p1, p2), 0.5) as V3 : null;
 }
 
-function referenciasProximas(p: Project, cursor: readonly [number, number, number], tol: number, lang: Lang): Referencia[] {
-  const out: Referencia[] = [];
-  const tubosPerto: Array<{ a: V3; b: V3 }> = [];
-  const raio = Math.max(2, tol * 20);
+interface TuboCache3d { a: V3; b: V3; mid: V3; }
+
+interface CandidatoCache3d {
+  dir: V3;
+  mid: V3;
+  rotuloParalelo: string;
+  eixo?: Eixo3D;
+  prioridade: number;
+}
+
+interface LinhaCache3d {
+  a: Vec2;
+  b: Vec2;
+  mid: Vec2;
+  tipo: 'parede' | 'viga';
+  paralelo: string;
+  perpendicular: string | null;
+}
+
+interface CacheTraco3d {
+  refs: Referencia[];
+  tubos: TuboCache3d[];
+  pontos: V3[];
+  linhas: LinhaCache3d[];
+  cands: CandidatoCache3d[];
+}
+
+const CACHE_TRAco3d = new WeakMap<Project, Map<string, CacheTraco3d>>();
+const ESTAT_CACHE_TRAco3d = { construcoes: 0, consultas: 0 };
+
+/** Contagem de construções/consultas do índice do traçado 3D (diagnóstico e teste de fluidez). */
+export const estatisticasCacheTraco3d = (): { construcoes: number; consultas: number } => ({ ...ESTAT_CACHE_TRAco3d });
+export const zerarEstatisticasCacheTraco3d = (): void => { ESTAT_CACHE_TRAco3d.construcoes = 0; ESTAT_CACHE_TRAco3d.consultas = 0; };
+
+/** Índice espacial do traçado 3D por projeto imutável e idioma: a geometria dos 300 tubos é resolvida UMA vez, não a cada movimento do mouse. */
+function indiceTraco3d(p: Project, lang: Lang): CacheTraco3d {
+  let porIdioma = CACHE_TRAco3d.get(p);
+  if (!porIdioma) { porIdioma = new Map(); CACHE_TRAco3d.set(p, porIdioma); }
+  const guardado = porIdioma.get(lang);
+  if (guardado) {
+    ESTAT_CACHE_TRAco3d.consultas++;
+    return guardado;
+  }
+  ESTAT_CACHE_TRAco3d.construcoes++;
+  const refs: Referencia[] = [];
+  const tubos: TuboCache3d[] = [];
+  const pontos: V3[] = [];
+  const linhas: LinhaCache3d[] = [];
+  const cands: CandidatoCache3d[] = [];
+  const rExtremidade = translate(lang, 'tl_3d_ref_endpoint');
+  const rMeio = translate(lang, 'tl_3d_ref_midpoint');
+  const nomeTubo = translate(lang, 'tl_3d_ref_pipe');
+  const nomeParede = translate(lang, 'tl_3d_ref_wall');
+  const rParTubo = translate(lang, 'tl_3d_ref_parallel', { nome: nomeTubo });
+  const rPerpTubo = translate(lang, 'tl_3d_ref_perpendicular', { nome: nomeTubo });
+  const rParParede = translate(lang, 'tl_3d_ref_parallel', { nome: nomeParede });
+  const rPerpParede = translate(lang, 'tl_3d_ref_perpendicular', { nome: nomeParede });
   for (const el of Object.values(p.elements)) {
     if (isComponent(el)) {
       const ext = extremosDoTuboAbs(p, el);
       if (ext) {
         const a: V3 = [ext.a[0], ext.a[1], ext.a[2]];
         const b: V3 = [ext.b[0], ext.b[1], ext.b[2]];
-        adicionarReferencia(out, { ponto: a, rotulo: translate(lang, 'tl_3d_ref_endpoint'), tipo: 'tubo', natureza: 'extremidade' });
-        adicionarReferencia(out, { ponto: b, rotulo: translate(lang, 'tl_3d_ref_endpoint'), tipo: 'tubo', natureza: 'extremidade' });
-        adicionarReferencia(out, { ponto: mul(add(a, b), 0.5) as V3, rotulo: translate(lang, 'tl_3d_ref_midpoint'), tipo: 'tubo', natureza: 'meio' });
-        if (dist(mul(add(a, b), 0.5), cursor) <= raio) tubosPerto.push({ a, b });
+        const mid = mul(add(a, b), 0.5) as V3;
+        tubos.push({ a, b, mid });
+        adicionarReferencia(refs, { ponto: a, rotulo: rExtremidade, tipo: 'tubo', natureza: 'extremidade' });
+        adicionarReferencia(refs, { ponto: b, rotulo: rExtremidade, tipo: 'tubo', natureza: 'extremidade' });
+        adicionarReferencia(refs, { ponto: mid, rotulo: rMeio, tipo: 'tubo', natureza: 'meio' });
+        const dir = norm(sub(b, a));
+        if (dir) {
+          cands.push({ dir, mid, rotuloParalelo: rParTubo, prioridade: 1 });
+          // Perpendicular no plano horizontal do tubo (o vertical tem os eixos do mundo).
+          const h = norm([-dir[1], dir[0], 0]);
+          if (h) cands.push({ dir: h, mid, rotuloParalelo: rPerpTubo, prioridade: 2 });
+        }
       } else {
-        const q: V3 = [el.x, el.y, el.z + levelElevation(p, el.levelId)];
-        if (dist(q, cursor) <= raio) adicionarReferencia(out, { ponto: q, rotulo: translate(lang, 'tl_3d_ref_point'), tipo: 'ponto', natureza: 'ponto' });
+        pontos.push([el.x, el.y, el.z + levelElevation(p, el.levelId)]);
       }
       continue;
     }
-    if (isWall(el)) {
-      const a: V3 = [el.a.x, el.a.y, cursor[2]];
-      const b: V3 = [el.b.x, el.b.y, cursor[2]];
-      adicionarReferencia(out, { ponto: a, rotulo: translate(lang, 'tl_3d_ref_endpoint'), tipo: 'parede', natureza: 'extremidade' });
-      adicionarReferencia(out, { ponto: b, rotulo: translate(lang, 'tl_3d_ref_endpoint'), tipo: 'parede', natureza: 'extremidade' });
-      adicionarReferencia(out, { ponto: mul(add(a, b), 0.5) as V3, rotulo: translate(lang, 'tl_3d_ref_midpoint'), tipo: 'parede', natureza: 'meio' });
-    } else if (isBeam(el)) {
-      const a: V3 = [el.a.x, el.a.y, cursor[2]];
-      const b: V3 = [el.b.x, el.b.y, cursor[2]];
-      adicionarReferencia(out, { ponto: mul(add(a, b), 0.5) as V3, rotulo: translate(lang, 'tl_3d_ref_midpoint'), tipo: 'ponto', natureza: 'meio' });
+    if (isWall(el) || isBeam(el)) {
+      const d = direcaoDeParede(el);
+      const h = d ? norm([-d[1], d[0], 0]) : null;
+      linhas.push({
+        a: { x: el.a.x, y: el.a.y },
+        b: { x: el.b.x, y: el.b.y },
+        mid: { x: (el.a.x + el.b.x) / 2, y: (el.a.y + el.b.y) / 2 },
+        tipo: isWall(el) ? 'parede' : 'viga',
+        paralelo: rParParede,
+        perpendicular: h ? rPerpParede : null,
+      });
+    }
+  }
+  const indice: CacheTraco3d = { refs, tubos, pontos, linhas, cands };
+  porIdioma.set(lang, indice);
+  return indice;
+}
+
+function referenciasProximas(p: Project, cursor: readonly [number, number, number], tol: number, lang: Lang): Referencia[] {
+  const idx = indiceTraco3d(p, lang);
+  const out: Referencia[] = [...idx.refs];
+  const raio = Math.max(2, tol * 20);
+  const rPonto = translate(lang, 'tl_3d_ref_point');
+  for (const q of idx.pontos) {
+    if (dist(q, cursor) <= raio) adicionarReferencia(out, { ponto: q, rotulo: rPonto, tipo: 'ponto', natureza: 'ponto' });
+  }
+  const rExtremidade = translate(lang, 'tl_3d_ref_endpoint');
+  const rMeio = translate(lang, 'tl_3d_ref_midpoint');
+  for (const l of idx.linhas) {
+    const a: V3 = [l.a.x, l.a.y, cursor[2]];
+    const b: V3 = [l.b.x, l.b.y, cursor[2]];
+    const mid: V3 = [(l.a.x + l.b.x) / 2, (l.a.y + l.b.y) / 2, cursor[2]];
+    if (l.tipo === 'parede') {
+      adicionarReferencia(out, { ponto: a, rotulo: rExtremidade, tipo: 'parede', natureza: 'extremidade' });
+      adicionarReferencia(out, { ponto: b, rotulo: rExtremidade, tipo: 'parede', natureza: 'extremidade' });
+      adicionarReferencia(out, { ponto: mid, rotulo: rMeio, tipo: 'parede', natureza: 'meio' });
+    } else {
+      adicionarReferencia(out, { ponto: mid, rotulo: rMeio, tipo: 'ponto', natureza: 'meio' });
     }
   }
   // Interseção entre eixos de tubos próximos: um ponto de referência que não é ponta nem meio.
+  const tubosPerto = idx.tubos.filter((t) => dist(t.mid, cursor) <= raio);
   for (let i = 0; i < tubosPerto.length; i++) {
     for (let j = i + 1; j < tubosPerto.length; j++) {
       const t1 = tubosPerto[i]!;
@@ -260,38 +349,29 @@ function direcaoDeParede(el: { a: Vec2; b: Vec2 }): V3 | null {
 }
 
 function candidatosDeElemento(p: Project, inicio: V3, cursor: V3, lang: Lang): Candidato[] {
+  const idx = indiceTraco3d(p, lang);
   const out: Candidato[] = EIXOS.map((e) => candidatoEixo(e.eixo, lang));
   const centro = mul(add(inicio, cursor), 0.5) as V3;
   const raio = Math.max(3, dist(inicio, cursor) * 2);
-  const nomeTubo = translate(lang, 'tl_3d_ref_pipe');
-  const nomeParede = translate(lang, 'tl_3d_ref_wall');
-  for (const el of Object.values(p.elements)) {
-    if (isComponent(el)) {
-      const ext = extremosDoTuboAbs(p, el);
-      if (!ext) continue;
-      const mid = mul(add(ext.a, ext.b), 0.5);
-      if (dist(mid, centro) > raio) continue;
-      const d = norm(sub(ext.b, ext.a));
-      if (!d) continue;
-      out.push({
-        dir: d,
-        rotulo: translate(lang, 'tl_3d_ref_parallel', { nome: nomeTubo }),
-        prioridade: 1,
-        relacao: 'paralelo',
-      });
-      // Perpendicular no plano horizontal do tubo (o vertical tem os eixos do mundo).
+  for (const c of idx.cands) {
+    if (dist(c.mid, centro) > raio) continue;
+    out.push({
+      dir: c.dir,
+      rotulo: c.rotuloParalelo,
+      prioridade: c.prioridade,
+      ...(c.eixo ? { eixo: c.eixo } : {}),
+      relacao: c.prioridade === 2 ? 'perpendicular' : 'paralelo',
+    });
+  }
+  for (const l of idx.linhas) {
+    const mid: V3 = [(l.a.x + l.b.x) / 2, (l.a.y + l.b.y) / 2, cursor[2]];
+    if (dist(mid, centro) > raio) continue;
+    const d = direcaoDeParede(l);
+    if (!d) continue;
+    out.push({ dir: d, rotulo: l.paralelo, prioridade: 1, relacao: 'paralelo' });
+    if (l.perpendicular) {
       const h = norm([-d[1], d[0], 0]);
-      if (h) out.push({ dir: h, rotulo: translate(lang, 'tl_3d_ref_perpendicular', { nome: nomeTubo }), prioridade: 2, relacao: 'perpendicular' });
-      continue;
-    }
-    if (isWall(el) || isBeam(el)) {
-      const d = direcaoDeParede(el);
-      if (!d) continue;
-      const mid: V3 = [(el.a.x + el.b.x) / 2, (el.a.y + el.b.y) / 2, cursor[2]];
-      if (dist(mid, centro) > raio) continue;
-      out.push({ dir: d, rotulo: translate(lang, 'tl_3d_ref_parallel', { nome: nomeParede }), prioridade: 1, relacao: 'paralelo' });
-      const h = norm([-d[1], d[0], 0]);
-      if (h) out.push({ dir: h, rotulo: translate(lang, 'tl_3d_ref_perpendicular', { nome: nomeParede }), prioridade: 2, relacao: 'perpendicular' });
+      if (h) out.push({ dir: h, rotulo: l.perpendicular, prioridade: 2, relacao: 'perpendicular' });
     }
   }
   return out;
@@ -369,7 +449,8 @@ export function inferirTraco3d(o: OpcoesInferenciaTraco3D): ResultadoInferenciaT
     const proj = dot(sub(cursor, inicio), eixo.dir);
     let ponto = add(inicio, mul(eixo.dir, proj)) as V3;
     if (dist(ponto, inicio) < 0.02) ponto = add(inicio, mul(eixo.dir, Math.max(tol, 0.2))) as V3;
-    if (face) ponto = projetarNoPlano(face, ponto);
+    // O eixo Z não pode ser achatado na face horizontal do primeiro clique: a vertical sai do ponto inicial.
+    if (face && o.forcar !== 'z') ponto = projetarNoPlano(face, ponto);
     return { ponto, rotulo: candidatoEixo(o.forcar, lang).rotulo, eixo: o.forcar, tipo: 'eixo', ...(face ? { face } : {}) };
   }
 

@@ -8,6 +8,7 @@ import { extremosDoTubo, type PontoTubo } from './tuboGeometria.ts';
 import { CONFIG_TUBO, type ConfigTraco, type OpcoesTraco } from './tuboToolConfig.ts';
 import { alertaDeAngulo, avisoComSugestao, itensDoBloqueio, type BloqueioTubo } from './tuboBloqueio.ts';
 import { faceDaSuperficie, type Eixo3D, type Face3D } from './traco3d.ts';
+import { guiasSegmentos3d, textoCotaAbsoluta3d } from './tuboEixo3dGuias.ts';
 import { eixoDaSeta, mensagemDoCampo, promptDoCampo, proximoCampo, resolverDigitacao3d, type CampoValor3D } from './tuboTraco3dDigitacao.ts';
 import { fantasmaDoTrecho, ligacaoProxima, ligacoesAbertas, podeEncaixeDnNaPorta, pontasDoTubo, regrasDoDominio, semOrigem, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
 import { itensDePortas } from './tuboPortas.ts';
@@ -59,6 +60,10 @@ export class TuboTool extends ToolBase {
   private ultimoEixo: Eixo3D | null = null;
   /** Eixo do mundo que a inferência do ponto atual escolheu (a prévia pinta a guia: X vermelho, Y verde, Z azul). */
   private eixoDaGuia: Eixo3D | null = null;
+  /** Travamento vertical (tecla V / botão Vertical): o ponto segue o eixo Z do início. */
+  private verticalTravado = false;
+  /** Último deslocamento vertical mostrado (m), para o campo Subir/Descer da barra de opções. */
+  private alturaVerticalAtual = 0;
   /** Face do primeiro clique: o traçado continua no plano dela enquanto o cursor não apontar outra face. */
   private face3d: Face3D | null = null;
   /** Dica da inferência 3D (eixo, face, referência) para a prévia. */
@@ -89,10 +94,59 @@ export class TuboTool extends ToolBase {
     this.campo = 'comprimento';
     this.eixoForcado = null;
     this.ultimoEixo = null;
+    this.verticalTravado = false;
+    this.alturaVerticalAtual = 0;
     this.face3d = null;
     this.rotulo3d = null;
     this.ultimoClique = null;
     this.ignorarCliqueAte = 0;
+  }
+
+  /** Há ponto inicial do trecho (habilita o campo Subir/Descer na barra de opções). */
+  temInicio(): boolean {
+    return this.inicio !== null;
+  }
+
+  /** Travamento no eixo Z está ativo? */
+  verticalAtivo(): boolean {
+    return this.verticalTravado;
+  }
+
+  /** Deslocamento vertical corrente (m) relativo ao ponto inicial, mostrado no campo numérico. */
+  alturaVerticalAtualM(): number {
+    return this.alturaVerticalAtual;
+  }
+
+  /** Tecla V / botão Vertical: alterna o travamento no eixo Z; com ele ativo, o mouse sobe/desce pela projeção do raio no eixo. */
+  alternarVertical(ativo?: boolean): boolean {
+    const novo = ativo ?? !this.verticalTravado;
+    this.verticalTravado = novo;
+    if (novo) this.eixoForcado = null;
+    this.env.say(this.t(novo ? 'tl_3d_vertical_on' : 'tl_3d_vertical_off'));
+    if (this.ultimoPonteiro) this.move(this.ultimoPonteiro);
+    return novo;
+  }
+
+  /** Campo Subir/Descer (m): aplica um deslocamento relativo ao ponto inicial (negativo desce) pelo mesmo motor do clique. */
+  aplicarAltura(delta: number): boolean {
+    if (!this.inicio || !Number.isFinite(delta) || Math.abs(delta) < 1e-6) return false;
+    const ctx = this.contexto();
+    if (!ctx) return false;
+    const de = this.inicio;
+    const alvo: PontoTubo = { xyz: [de.xyz[0], de.xyz[1], de.xyz[2] + delta], alvo: null };
+    const ok = this.criar(ctx, de, alvo);
+    if (ok) {
+      this.eixoForcado = null;
+      this.ultimoEixo = 'z';
+      this.alturaVerticalAtual = 0;
+      if (this.ultimoPonteiro) this.move(this.ultimoPonteiro);
+    }
+    return ok;
+  }
+
+  override start(): void {
+    this.reset();
+    this.env.say(this.t('tl_3d_pipe_hint'));
   }
 
   preview3d(): SegmentoPrevia3D[] {
@@ -126,6 +180,10 @@ export class TuboTool extends ToolBase {
    * nesse eixo; Shift trava o último eixo inferido.
    */
   onKey(tecla: string): boolean {
+    if (tecla === 'v' || tecla === 'V') {
+      this.alternarVertical();
+      return true;
+    }
     if (!this.inicio) return false;
     const eixo = eixoDaSeta(tecla, this.eixoForcado);
     if (!eixo) return false;
@@ -138,6 +196,10 @@ export class TuboTool extends ToolBase {
 
   /** Atalho contextual: tecla L dentro de Tubo ou Eletroduto abre a ferramenta Ligar sem roubar o L do perfil simples. */
   key(tecla: string, shift = false): boolean {
+    if (!shift && (tecla === 'v' || tecla === 'V')) {
+      this.alternarVertical();
+      return true;
+    }
     if (!shift && (tecla === 'l' || tecla === 'L') && this.env.trocarFerramenta) {
       this.env.trocarFerramenta('ligar');
       return true;
@@ -198,6 +260,7 @@ export class TuboTool extends ToolBase {
     this.eixoAtivo = null;
     this.eixoDaGuia = null;
     this.rotulo3d = null;
+    this.alturaVerticalAtual = 0;
     const q = quadroAtivo(this.env);
     if (q) {
       this.cursor3d = null;
@@ -214,10 +277,12 @@ export class TuboTool extends ToolBase {
         eixoForcado,
         face: this.face3d,
         lang: this.uiLang(),
+        travarVertical: this.verticalTravado,
       });
       this.porta = r.porta; this.meio = r.meio; this.cursor3d = r.cursor3d;
       this.rotulo3d = r.rotulo ?? null;
       this.eixoDaGuia = r.eixo ?? null;
+      if (this.inicio && (this.verticalTravado || r.eixo === 'z')) this.alturaVerticalAtual = r.pt.xyz[2] - this.inicio.xyz[2];
       if (r.eixo) this.ultimoEixo = r.eixo;
       if (r.face) this.face3d = r.face;
       if (r.rotuloEixo && this.inicio) {
@@ -313,6 +378,7 @@ export class TuboTool extends ToolBase {
   override move(p: PointerInfo): void {
     this.items = [];
     this.raw = p.raw;
+    this.ultimoPonteiro = p;
     const ctx = this.contexto();
     if (!ctx) return;
     const pt = this.ponto(p, ctx, this.inicio !== null);
@@ -336,11 +402,19 @@ export class TuboTool extends ToolBase {
         }),
       ];
       if (this.inicio) {
+        const projeto = this.env.project();
+        const nivel = this.env.levelId();
         const comprimento = Math.hypot(pt.xyz[0] - this.inicio.xyz[0], pt.xyz[1] - this.inicio.xyz[1], pt.xyz[2] - this.inicio.xyz[2]);
-        const medida = formatQuantity(unitsOf(this.env.project()), 'length', comprimento);
-        const ptAbs = paraAbsoluto(this.env.project(), this.env.levelId(), pt.xyz);
-        if (this.eixoDaGuia) this.segs3d.push({ a: paraAbsoluto(this.env.project(), this.env.levelId(), this.inicio.xyz), b: ptAbs, eixo: this.eixoDaGuia });
-        this.segs3d.push({ a: ptAbs, b: ptAbs, point: ptAbs, label: this.rotulo3d ? `${this.rotulo3d} · ${medida}` : medida });
+        const medida = formatQuantity(unitsOf(projeto), 'length', comprimento);
+        const inicioAbs = paraAbsoluto(projeto, nivel, this.inicio.xyz);
+        const ptAbs = paraAbsoluto(projeto, nivel, pt.xyz);
+        if (this.eixoDaGuia) this.segs3d.push({ a: inicioAbs, b: ptAbs, eixo: this.eixoDaGuia });
+        const vertical = Math.abs(ptAbs[2] - inicioAbs[2]) > 1e-4
+          && (this.verticalTravado || this.eixoDaGuia === 'z' || Math.hypot(ptAbs[0] - inicioAbs[0], ptAbs[1] - inicioAbs[1]) < 1e-4);
+        const cota = vertical ? ` · ${textoCotaAbsoluta3d(projeto, ptAbs[2], this.uiLang())}` : '';
+        this.segs3d.push({ a: ptAbs, b: ptAbs, point: ptAbs, label: `${this.rotulo3d ? `${this.rotulo3d} · ` : ''}${medida}${cota}` });
+        // Guias de eixo a partir do ponto inicial (Z azul para cima e para baixo, X vermelho, Y verde, mais finas).
+        this.segs3d.push(...guiasSegmentos3d(inicioAbs, this.uiLang()));
       }
     } else {
       this.segs3d = [];
@@ -392,7 +466,7 @@ export class TuboTool extends ToolBase {
       this.face3d = face ? faceDaSuperficie(this.env.project(), face) : null;
       this.ultimoClique = { xyz: [...pt.xyz], t: agora };
       const sobreFace = this.face3d ? ` ${this.t('tl_3d_on_face_hint')}` : '';
-      this.env.say(`${this.cfg.nome}: ${this.t('tl_3d_polyline_hint')}${sobreFace}`);
+      this.env.say(`${this.cfg.nome}: ${this.t('tl_3d_pipe_hint')}${sobreFace}`);
       return;
     }
     const criou = this.criar(ctx, this.inicio, pt);
@@ -559,6 +633,11 @@ export class TuboTool extends ToolBase {
     if (v.cadeia.some((c) => !c)) {
       this.env.say(`${this.cfg.nome}: os dois pontos coincidem; escolha um ponto final diferente.`);
       return false;
+    }
+    const vertical = Math.abs(b.xyz[2] - a.xyz[2]) > 1e-3 && Math.hypot(b.xyz[0] - a.xyz[0], b.xyz[1] - a.xyz[1]) < 1e-3;
+    if (vertical) {
+      const regras = regrasDoDominio(ctx, this.env.project(), this.opc.dn);
+      if (!regras || tipoSemConexoes(ctx.familia.id) !== undefined) avisos.push(this.t('tl_3d_vertical_no_piece'));
     }
     const { pts } = v;
     const dns = v.dns ?? pts.slice(1).map(() => this.opc.dn);

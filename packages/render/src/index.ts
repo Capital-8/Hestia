@@ -90,6 +90,7 @@ export {
 } from './model3d/texturasMobiliario.ts';
 export * from './model3d/pick3d.ts';
 export * from './model3d/previaTresD.ts';
+export * from './model3d/alcaVertical3d.ts';
 export * from './model3d/pickLigacao3d.ts';
 export * from './model3d/selecaoPorCaixa3d.ts';
 export * from './model3d/previaComponente3d.ts';

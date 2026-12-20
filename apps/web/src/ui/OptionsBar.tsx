@@ -31,6 +31,7 @@ import { TerrainOptionsBar } from './TerrainOptionsBar.tsx';
 import { StructuralOptionsBar } from './StructuralOptionsBar.tsx';
 import { FacePaintOptionsBar } from './FacePaintOptionsBar.tsx';
 import { ProfundidadeVistaCampo } from './ProfundidadeVistaCampo.tsx';
+import { TuboTraco3dOptions } from './TuboTraco3dOptions.tsx';
 import { AttachRoofOptionsBar } from './AttachRoofOptionsBar.tsx';
 import { AberturaOptionsBar } from './AberturaOptionsBar.tsx';
 import { LINE_STYLE_FINA, formatQuantity, openingFamilies, openingFamilyOf, DIM_FAMILY_PADRAO, defaultDimensionFamilyIdOf, dimensionFamiliesOf, defaultTagFamilyIdOf, tagFamiliesOf, type LocationLine } from '@hestia/model';
@@ -247,6 +248,7 @@ export function OptionsBar(): ReactElement {
     <div className="optbar" role="group" aria-label={t('pro_tool_options')}>
       <span className="tool-name">{toolLabel(tool, lang)}</span>
       {view === 'section' && ['tubo', 'eletroduto', 'ligar', 'pecaLinha', 'component'].includes(tool) && <ProfundidadeVistaCampo compacto />}
+      {(tool === 'tubo' || tool === 'eletroduto') && <TuboTraco3dOptions />}
       {areaPlan && <span style={{ color: 'var(--fg-soft)' }}>{t('pro_area_plan_note')}</span>}
       {areaPlan && <button className="btn small" onClick={() => useUi.setState({ dialog: 'cotasAuto' })} title={t('pro_auto_dim_title')}>{t('pro_auto_dim_btn')}</button>}
       {tool === 'wall' && (

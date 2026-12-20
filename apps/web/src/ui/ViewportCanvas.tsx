@@ -16,7 +16,7 @@ import { visibilityKeyOf, visibilityOf } from '../editor/viewVisibility.ts';
 import { usePerimeter } from '../editor/perimeter.ts';
 import { hoverSectionAt, pickSectionLigacaoAt, sectionPickAt } from '../editor/sectionPick.ts';
 import { iniciarTuboDaLigacao } from '../editor/tuboAqui.ts';
-import { alcaLigacao3dSob, ligacaoPuxavel, sincronizarLigacoes3d } from '../editor/ligacao3dSelecao.ts';
+import { alcaLigacao3dSob, alcaVerticalTubo3dSob, ligacaoPuxavel, sincronizarLigacoes3d } from '../editor/ligacao3dSelecao.ts';
 import { dicaSnap3dEmTela, montarPointer3d, pontoDeInsercao3d, previaDoPlano3d, sincronizarPrevia3d } from '../editor/tresDPlanoTrabalho.ts';
 import { configPlano3d, definirNivelDoPlano3d } from '../editor/plano3d.ts';
 import { ponteiroDaCotaEditada, publicarCotas3d } from '../editor/cotas3d.ts';
@@ -1089,7 +1089,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   /** Arrasto de componente armado no `down` da vista 3D (F3-arrasto3d). */
   const arrastoComp = useRef<ArrastoComponente3D | null>(null);
   /** Alça "+" da peça selecionada pressionada no 3D: só vira traçado depois do limiar de arrasto. */
-  const alcaArrasto = useRef<{ componentId: Id; ligacaoId: string; iniciada: boolean } | null>(null);
+  const alcaArrasto = useRef<{ componentId: Id; ligacaoId: string; iniciada: boolean; vertical?: boolean } | null>(null);
   /** Arrasto de alça do gizmo 3D do componente selecionado. */
   const gizmoDrag = useRef<ArrastoGizmo3D | null>(null);
   /** Retângulo da caixa de seleção do corte (DOM, atualizado sem re-render enquanto o botão está preso). */
@@ -1385,7 +1385,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   /**
    * Realce ao passar o cursor sobre o 3D. Um raio por quadro (não por evento de ponteiro): o último ponto ganha.
    */
-  const hover3d = useRef<{ at: Pt | null; mods: Mods; frame: number; gizmo: AlcaGizmoComponente | null; alca: { componentId: Id; ligacaoId: string } | null }>({ at: null, mods: { shift: false, ctrl: false, alt: false }, frame: 0, gizmo: null, alca: null });
+  const hover3d = useRef<{ at: Pt | null; mods: Mods; frame: number; gizmo: AlcaGizmoComponente | null; alca: { componentId: Id; ligacaoId: string; vertical?: boolean } | null }>({ at: null, mods: { shift: false, ctrl: false, alt: false }, frame: 0, gizmo: null, alca: null });
   const DICA_GIZMO: Record<AlcaGizmoComponente, string> = {
     mover_xy: 'Mover livre no piso/parede · R gira · Alt livre',
     mover_x: 'Deslizar lateralmente (Shift precisão 1 mm)',
@@ -1423,11 +1423,13 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       if (editor.activeTool.id === 'select' && stNow.selection.length === 1) {
         const r = host.current?.getBoundingClientRect();
         const vis = r ? visibilityOf(editor.project, stNow) : null;
-        const alca = r && vis ? alcaLigacao3dSob(editor.project, model.current.orbit.camera, r, at, { selection: stNow.selection, hidden: vis.hidden, bloqueados: vis.bloqueados }) : null;
+        const alcaVertical = r && vis ? alcaVerticalTubo3dSob(editor.project, model.current.orbit.camera, r, at, { selection: stNow.selection, hidden: vis.hidden, bloqueados: vis.bloqueados }) : null;
+        const alca = alcaVertical ?? (r && vis ? alcaLigacao3dSob(editor.project, model.current.orbit.camera, r, at, { selection: stNow.selection, hidden: vis.hidden, bloqueados: vis.bloqueados }) : null);
         const anterior = hover3d.current.alca;
-        const mudou = (anterior === null) !== (alca === null) || (anterior !== null && alca !== null && (anterior.componentId !== alca.componentId || anterior.ligacaoId !== alca.ligacaoId));
+        const vertical = alcaVertical !== null;
+        const mudou = (anterior === null) !== (alca === null) || (anterior !== null && alca !== null && (anterior.componentId !== alca.componentId || anterior.ligacaoId !== alca.ligacaoId || anterior.vertical !== vertical));
         if (mudou) {
-          hover3d.current.alca = alca ? { componentId: alca.componentId, ligacaoId: alca.ligacaoId } : null;
+          hover3d.current.alca = alca ? { componentId: alca.componentId, ligacaoId: alca.ligacaoId, ...(vertical ? { vertical: true } : {}) } : null;
           setAlcaHover(alca !== null);
           useUi.setState((st) => ({ previewTick: st.previewTick + 1 }));
         }
@@ -1606,6 +1608,14 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
           const stAlca = useUi.getState();
           if (stAlca.selection.length === 1) {
             const vis = visibilityOf(editor.project, paneState());
+            // Seta Z na ponta livre de tubo/eletroduto selecionado: arrasta/estende na vertical.
+            const alcaVert = alcaVerticalTubo3dSob(editor.project, model.current.orbit.camera, r, s, { selection: stAlca.selection, hidden: vis.hidden, bloqueados: vis.bloqueados });
+            if (alcaVert) {
+              alcaArrasto.current = { componentId: alcaVert.componentId, ligacaoId: alcaVert.ligacaoId, iniciada: false, vertical: true };
+              drag.current = { mode: 'alca', start: s, last: s, moved: false, pick: true };
+              useUi.setState({ hover: null, ligacaoSelecionada: null });
+              return;
+            }
             const alca = alcaLigacao3dSob(editor.project, model.current.orbit.camera, r, s, { selection: stAlca.selection, hidden: vis.hidden, bloqueados: vis.bloqueados });
             if (alca && ligacaoPuxavel(editor.project, stAlca.selection, alca.componentId, alca.ligacaoId)) {
               alcaArrasto.current = { componentId: alca.componentId, ligacaoId: alca.ligacaoId, iniciada: false };
@@ -1883,8 +1893,10 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         if (!d.moved && passouDoLimiar(Math.hypot(s.x - d.start.x, s.y - d.start.y))) {
           d.moved = true;
           if (a && !a.iniciada) {
-            if (iniciarTuboDaLigacao(editor, a.componentId, a.ligacaoId) === null) a.iniciada = true;
-            else alcaArrasto.current = null;
+            if (iniciarTuboDaLigacao(editor, a.componentId, a.ligacaoId) === null) {
+              a.iniciada = true;
+              if (a.vertical) (editor.activeTool as unknown as { alternarVertical?: (ativo?: boolean) => boolean }).alternarVertical?.(true);
+            } else alcaArrasto.current = null;
           }
         }
         if (d.moved && a?.iniciada) {
@@ -2364,6 +2376,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         const inf = infoDe(s, modsDe(e));
         editor.pointer('move', inf);
         editor.pointer('click', inf);
+        if (a.vertical) (editor.activeTool as unknown as { alternarVertical?: (ativo?: boolean) => boolean }).alternarVertical?.(false);
         drag.current = { mode: 'none', start: s, last: s, moved: false, pick: false };
         useUi.setState((st) => ({ previewTick: st.previewTick + 1 }));
         return;

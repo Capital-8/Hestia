@@ -47,7 +47,7 @@ const baixo = [0, 0, -1] as const;
 const comps = (p: Project): Component[] => Object.values(p.elements).filter(isComponent);
 const tubos = (p: Project, fam = TUBO): Component[] => comps(p).filter((c) => c.familyId === fam);
 const abs = (p: Project, c: Component, z = c.z): number => z + levelElevation(p, c.levelId);
-const zMaxDosSegs = (segs: ReadonlyArray<{ a: readonly number[]; b: readonly number[] }> | undefined): number[] => (segs ?? []).flatMap((s) => [s.a[2]!, s.b[2]!]);
+const zMaxDosSegs = (segs: ReadonlyArray<{ a: readonly number[]; b: readonly number[]; fina?: boolean }> | undefined): number[] => (segs ?? []).filter((s) => !s.fina).flatMap((s) => [s.a[2]!, s.b[2]!]);
 
 beforeEach(() => {
   opcoesTubo.dn = 25;
