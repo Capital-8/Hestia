@@ -118,7 +118,7 @@ describe('peças elétricas novas (0.3.0)', () => {
     const simples = familiaDaBiblioteca('fam_interruptor_simples')!;
     const paralelo = familiaDaBiblioteca('fam_interruptor_paralelo')!;
     expect(simples.tipos.map((t) => t.id)).toEqual(['simples', 'duplo', 'triplo']);
-    expect(simples.tipos.find((t) => t.id === 'triplo')?.valores).toMatchObject({ L: 120, A: 80, P: 50, hInst: 1300 });
+    expect(simples.tipos.find((t) => t.id === 'triplo')?.valores).toMatchObject({ L: 120, A: 80, P: 50, hInst: 1100 });
     expect(paralelo.tipos.map((t) => t.id)).toEqual(['paralelo', 'intermediario']);
     expect(DESENHOS_ELETRICOS_PADRAO['fam_interruptor_simples#duplo']).toBeDefined();
     expect(DESENHOS_ELETRICOS_PADRAO['fam_interruptor_simples#triplo']).toBeDefined();

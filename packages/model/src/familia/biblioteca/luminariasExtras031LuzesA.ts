@@ -173,17 +173,17 @@ const REFLETOR_EXTERNO: Familia = familiaExtra({
     ...parametrosFotometria(100, 9500, 5000),
   ],
   corpos: [
-    blocoZ('placaParede', 'Placa de fixação na parede', 'generico', 'min(L * 0.45, 120)', '8', 'A', 'L / 2', 'P - 4', 'hInst', METAL),
-    blocoY('corpo', 'Cabeça do refletor', 'corpo', 'L * 0.92', 'headH', 'max(20, headDepth - E)', 'L / 2', 'E', 'hInst + A / 2', ALUMINIO),
-    blocoY('lente', 'Lente difusora frontal', 'visor', 'max(20, L * 0.92 - 16)', 'max(20, headH - 16)', 'E', 'L / 2', '0', 'hInst + A / 2', DIFUSOR),
-    blocoZ('alcaBase', 'Barra da alça', 'generico', 'L * 0.86', 'min(P * 0.35, 60)', '12', 'L / 2', 'headDepth * 0.5', 'hInst + max(0, (A - headH) / 2 - 16)', METAL),
-    blocoZ('alcaLat', 'Braços laterais da alça', 'generico', '12', 'min(P * 0.3, 50)', 'min(A, headH + 20)', 'i == 1 ? 6 : L - 6', 'headDepth * 0.5', 'hInst + max(0, (A - (headH + 20)) / 2)', METAL, { repetir: '2' }),
-    blocoY('braco', 'Braço articulado', 'generico', 'max(20, min(L * 0.22, 70))', 'max(20, min(A * 0.28, 70))', 'max(10, P - 8 - headDepth)', 'L / 2', 'headDepth', 'hInst + A / 2', METAL),
-    cilindroY('prensas', 'Entradas na placa de parede', 'generico', '16', '6', 'L / 2', 'P - 6', 'i == 1 ? hInst + A / 2 : hInst + A * 0.25', PRETO, { repetir: '2' }),
+    blocoZ('placaParede', 'Placa de fixação na parede', 'generico', 'min(L * 0.45, 120)', '8', 'A', 'L / 2', '-4', 'hInst', METAL),
+    blocoY('corpo', 'Cabeça do refletor', 'corpo', 'L * 0.92', 'headH', 'max(20, headDepth - E)', 'L / 2', 'E - P', 'hInst + A / 2', ALUMINIO),
+    blocoY('lente', 'Lente difusora frontal', 'visor', 'max(20, L * 0.92 - 16)', 'max(20, headH - 16)', 'E', 'L / 2', '0 - P', 'hInst + A / 2', DIFUSOR),
+    blocoZ('alcaBase', 'Barra da alça', 'generico', 'L * 0.86', 'min(P * 0.35, 60)', '12', 'L / 2', 'headDepth * 0.5 - P', 'hInst + max(0, (A - headH) / 2 - 16)', METAL),
+    blocoZ('alcaLat', 'Braços laterais da alça', 'generico', '12', 'min(P * 0.3, 50)', 'min(A, headH + 20)', 'i == 1 ? 6 : L - 6', 'headDepth * 0.5 - P', 'hInst + max(0, (A - (headH + 20)) / 2)', METAL, { repetir: '2' }),
+    blocoY('braco', 'Braço articulado', 'generico', 'max(20, min(L * 0.22, 70))', 'max(20, min(A * 0.28, 70))', 'max(10, P - 8 - headDepth)', 'L / 2', 'headDepth - P', 'hInst + A / 2', METAL),
+    cilindroY('prensas', 'Entradas na placa de parede', 'generico', '16', '6', 'L / 2', '-6', 'i == 1 ? hInst + A / 2 : hInst + A * 0.25', PRETO, { repetir: '2' }),
   ],
   ligacoes: [
-    ligacaoForca(['L / 2', 'P', 'hInst + A / 2'], ['0', '1', '0']),
-    ligacaoEletroduto('eletroduto', 'Entrada de eletroduto: parede', ['L / 2', 'P', 'hInst + A * 0.25'], ['0', '1', '0']),
+    ligacaoForca(['L / 2', '0', 'hInst + A / 2'], ['0', '1', '0']),
+    ligacaoEletroduto('eletroduto', 'Entrada de eletroduto: parede', ['L / 2', '0', 'hInst + A * 0.25'], ['0', '1', '0']),
   ],
   tipos: [
     tipoLuminaria('ref10', 'Refletor 10 W', { L: 160, A: 200, P: 120, hInst: 2000, potencia: 10, fluxoLuminoso: 1000, temperaturaCor: 5000 }),
@@ -196,11 +196,11 @@ const REFLETOR_EXTERNO: Familia = familiaExtra({
   tipoPadrao: 'ref100',
   simbolos: [
     simboloPlanta('Refletor externo (planta)', [
-      mascaraRetangulo(),
-      mascaraRetangulo('L * 0.08', 'P * 0.04', 'L * 0.92', 'P * 0.48', true),
-      { tipo: 'linha', de: ['L * 0.12', 'P * 0.26'], ate: ['L * 0.42', 'P * 0.26'] },
-      { tipo: 'linha', de: ['L * 0.58', 'P * 0.26'], ate: ['L * 0.88', 'P * 0.26'] },
-      { tipo: 'linha', de: ['L / 2', 'P * 0.48'], ate: ['L / 2', 'P * 0.9'] },
+      mascaraRetangulo('0', '0 - P', 'L', '0'),
+      mascaraRetangulo('L * 0.08', '0 - P * 0.96', 'L * 0.92', '0 - P * 0.52', true),
+      { tipo: 'linha', de: ['L * 0.12', '0 - P * 0.74'], ate: ['L * 0.42', '0 - P * 0.74'] },
+      { tipo: 'linha', de: ['L * 0.58', '0 - P * 0.74'], ate: ['L * 0.88', '0 - P * 0.74'] },
+      { tipo: 'linha', de: ['L / 2', '0 - P * 0.52'], ate: ['L / 2', '0 - P * 0.10'] },
     ]),
   ],
   luz: {
@@ -210,7 +210,7 @@ const REFLETOR_EXTERNO: Familia = familiaExtra({
     conesGraus: { interno: 25, externo: 60 },
     projetaSombra: true,
     lampadaVisivel: true,
-    posicaoLocalMm: { x: 140, y: -5, z: 2130 },
+    posicaoLocalMm: { x: 140, y: -155, z: 2130 },
     direcaoLocal: { x: 0, y: -1, z: 0 },
   },
 });

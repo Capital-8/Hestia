@@ -59,12 +59,12 @@ export const PARAMETROS_QGBT_031: Parametro[] = [
 export function ligacoesMedidor031(): Ligacao[] {
   const dE = diametroEntradaEletroduto();
   return [
-    { ...ligacaoMedicao('forca', 'Ponto de força (bornes)', 'eletrica_forca', ['L / 2', 'P * 0.75', 'hInst'], ['0', '0', '-1'], 'De'), propriedades: { potencia: 'potencia', tensao: 'tensao' } },
-    ligacaoMedicao('eletroduto', 'Eletroduto de alimentação', 'eletroduto', ['L * 0.3', 'P / 2', 'hInst'], ['0', '0', '-1'], dE),
-    ligacaoMedicao('eletroduto_esq', 'Entrada de eletroduto: esquerda', 'eletroduto', ['0', 'P / 2', 'hInst + A / 2'], ['-1', '0', '0'], dE),
-    ligacaoMedicao('eletroduto_dir', 'Entrada de eletroduto: direita', 'eletroduto', ['L', 'P / 2', 'hInst + A / 2'], ['1', '0', '0'], dE),
-    ligacaoMedicao('eletroduto_topo', 'Entrada de eletroduto: topo', 'eletroduto', ['L / 2', 'P / 2', 'hInst + A'], ['0', '0', '1'], dE),
-    ligacaoMedicao('eletroduto_base', 'Entrada de eletroduto: base', 'eletroduto', ['L * 0.7', 'P / 2', 'hInst'], ['0', '0', '-1'], dE),
+    { ...ligacaoMedicao('forca', 'Ponto de força (bornes)', 'eletrica_forca', ['L / 2', '0 - P * 0.25', 'hInst'], ['0', '0', '-1'], 'De'), propriedades: { potencia: 'potencia', tensao: 'tensao' } },
+    ligacaoMedicao('eletroduto', 'Eletroduto de alimentação', 'eletroduto', ['L * 0.3', '0 - P / 2', 'hInst'], ['0', '0', '-1'], dE),
+    ligacaoMedicao('eletroduto_esq', 'Entrada de eletroduto: esquerda', 'eletroduto', ['0', '0 - P / 2', 'hInst + A / 2'], ['-1', '0', '0'], dE),
+    ligacaoMedicao('eletroduto_dir', 'Entrada de eletroduto: direita', 'eletroduto', ['L', '0 - P / 2', 'hInst + A / 2'], ['1', '0', '0'], dE),
+    ligacaoMedicao('eletroduto_topo', 'Entrada de eletroduto: topo', 'eletroduto', ['L / 2', '0 - P / 2', 'hInst + A'], ['0', '0', '1'], dE),
+    ligacaoMedicao('eletroduto_base', 'Entrada de eletroduto: base', 'eletroduto', ['L * 0.7', '0 - P / 2', 'hInst'], ['0', '0', '-1'], dE),
   ];
 }
 
@@ -145,10 +145,10 @@ export const FAMILIA_DISJUNTOR_ENTRADA: Familia = familiaEletrica({
   parametros: PARAMS_DISJUNTOR_ENTRADA,
   corpos: corposDisjuntorEntrada031(),
   ligacoes: [
-    ligacaoMedicao('eletroduto_topo', 'Entrada de eletroduto pelo topo', 'eletroduto', ['L / 2', 'P / 2', 'hInst + A'], ['0', '0', '1'], 'dEletroduto'),
-    ligacaoMedicao('eletroduto_base', 'Saída de eletroduto pela base', 'eletroduto', ['L / 2', 'P / 2', 'hInst'], ['0', '0', '-1'], 'dEletroduto'),
-    ligacaoMedicao('cabo_entrada', 'Cabo de entrada (topo)', 'eletrica_forca', ['L / 2', 'P / 2', 'hInst + A'], ['0', '0', '1'], 'dCabo'),
-    ligacaoMedicao('cabo_saida', 'Cabo de saída (base)', 'eletrica_forca', ['L / 2', 'P / 2', 'hInst'], ['0', '0', '-1'], 'dCabo'),
+    ligacaoMedicao('eletroduto_topo', 'Entrada de eletroduto pelo topo', 'eletroduto', ['L / 2', '0 - P / 2', 'hInst + A'], ['0', '0', '1'], 'dEletroduto'),
+    ligacaoMedicao('eletroduto_base', 'Saída de eletroduto pela base', 'eletroduto', ['L / 2', '0 - P / 2', 'hInst'], ['0', '0', '-1'], 'dEletroduto'),
+    ligacaoMedicao('cabo_entrada', 'Cabo de entrada (topo)', 'eletrica_forca', ['L / 2', '0 - P / 2', 'hInst + A'], ['0', '0', '1'], 'dCabo'),
+    ligacaoMedicao('cabo_saida', 'Cabo de saída (base)', 'eletrica_forca', ['L / 2', '0 - P / 2', 'hInst'], ['0', '0', '-1'], 'dCabo'),
   ],
   ifc: { classe: 'IFCPROTECTIVEDEVICE' },
   tipos: TIPOS_DISJUNTOR_ENTRADA,

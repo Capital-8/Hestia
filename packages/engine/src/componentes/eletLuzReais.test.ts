@@ -6,7 +6,7 @@ import { resolverFamilia } from './resolver.ts';
 /*
  * Luminárias e lâmpadas reais no motor: todas as famílias novas e alteradas resolvem sem erro, geram malha sólida
  * estanque e respeitam a origem e a face de fixação atuais (teto: caixa em z = hInst..hInst+A, x = 0..L, y = 0..P;
- * parede: y = 0..P). Também confere que o catálogo `lampada` troca os sub-corpos e que o driver externo é opcional.
+ * parede: y = −P..0). Também confere que o catálogo `lampada` troca os sub-corpos e que o driver externo é opcional.
  */
 
 const IDS = [
@@ -90,8 +90,8 @@ describe('luminárias e lâmpadas reais: malha e encaixe de teto/parede', () => 
           expect(caixa!.min[1], `${id}: y=0`).toBeCloseTo(0, 2);
           expect(caixa!.max[1], `${id}: y=P`).toBeCloseTo(P, 2);
         } else {
-          expect(caixa!.min[1], `${id}: parede y=0`).toBeCloseTo(0, 2);
-          expect(caixa!.max[1], `${id}: fundo y=P`).toBeCloseTo(P, 2);
+          expect(caixa!.max[1], `${id}: parede y=0`).toBeCloseTo(0, 2);
+          expect(caixa!.min[1], `${id}: frente y=−P`).toBeCloseTo(-P, 2);
         }
       }
     });

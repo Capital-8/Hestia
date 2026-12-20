@@ -1,4 +1,5 @@
 import type { Familia } from '../tipos.ts';
+import { ALTURAS_PADRAO_ELETRICA } from './alturasPadraoEletrica.ts';
 import { parametroLed } from './pecasEletricasPlacas.ts';
 import { corposTomadaInterruptorPlaca } from './pecasEletricasModulosCorpos.ts';
 import {
@@ -12,6 +13,7 @@ import {
   ligacoesCaixaPiso,
   ligacoesLuminariaParede,
   ligacoesParede,
+  ligacoesParedeSala,
   ligacoesPiso,
   ligacoesTeto,
   parametrosCaixaEletrica,
@@ -23,7 +25,9 @@ import {
   planoRetangulo,
   planoCirculo,
   simboloCircular,
+  simboloCircularParede,
   simboloRetangular,
+  simboloRetangularParede,
   tiposLuminariaNova,
   tiposPeca,
 } from './pecasEletricasApoio.ts';
@@ -34,7 +38,8 @@ import { corposMedidorEletronico031, corposQuadroGeralQGBT031 } from './medicaoE
  * Peças elétricas novas (0.3.0): interruptor + tomada, tomada e caixa de piso, botões e campainha, cigarra, quadro geral,
  * caixa de telefone, medidor, minuteria, saídas de som, relógios, ponto de luz de emergência, refletor e lâmpada de
  * sinalização. Cada uma tem tipo próprio com medidas e altura usuais (valor típico de mercado, conferir), corpos 3D simples,
- * ligações de força/eletroduto e símbolo de planta. Frente em -Y e fundo na parede em y = P nas peças de parede.
+ * ligações de força/eletroduto e símbolo de planta. Nas peças de parede a face da parede fica em y = 0 e o corpo ocupa o ambiente (y = −P..0);
+ * nas placas com caixa traseira embutida a frente fica em y < 0 e a caixa entra na parede até y = P.
  */
 
 const EL = MATERIAL_ELETRICO_PADRAO;
@@ -49,13 +54,13 @@ export const FAMILIA_INTERRUPTOR_TOMADA: Familia = criarPecaEletrica({
   nome: 'Interruptor + tomada',
   categoria: 'dispositivo_eletrico',
   descricao:
-    'Interruptor + tomada em placa 4×2 branca fosca (80 × 125 mm típicos, conferir) com dois módulos encaixados (tomada 2P+T 10 A e tecla), caixa traseira embutida e altura de instalação hInst (1,30 m padrão). Ponto de força e eletroduto saem do fundo. Símbolo de planta com tomada e comando; a face do módulo fica vermelha em 220 V e aceita LED laranja opcional. CONFERIR dimensões e potência.',
+    'Interruptor + tomada em placa 4×2 branca fosca (80 × 125 mm típicos, conferir) com dois módulos encaixados (tomada 2P+T 10 A e tecla), caixa traseira embutida e altura de instalação hInst (1,10 m padrão). Ponto de força e eletroduto saem do fundo. Símbolo de planta com tomada e comando; a face do módulo fica vermelha em 220 V e aceita LED laranja opcional. CONFERIR dimensões e potência.',
   hospedagem: 'parede',
-  parametros: [...parametrosDispositivo(80, 125, 50, 1300, 1000), parametroLed()],
+  parametros: [...parametrosDispositivo(80, 125, 50, ALTURAS_PADRAO_ELETRICA.interruptor, 1000), parametroLed()],
   corpos: corposTomadaInterruptorPlaca(true),
   ligacoes: ligacoesParede(),
   ifc: { classe: 'IFCSWITCHINGDEVICE' },
-  tipos: tiposPeca([20, 25], { L: 80, A: 125, P: 50, hInst: 1300 }),
+  tipos: tiposPeca([20, 25], { L: 80, A: 125, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.interruptor }),
   tipoPadrao: 'dn20',
   simbolos: [simboloRetangular('IT')],
 });
@@ -114,15 +119,15 @@ export const FAMILIA_BOTAO_CAMPAINHA_PAREDE: Familia = criarPecaEletrica({
   hospedagem: 'parede',
   parametros: parametrosDispositivo(80, 80, 30, 1200, 0),
   corpos: [
-    paredeRetangulo('caixa', 'Caixa do botão', 'corpo', 'L / 2', '0', 'hInst + A / 2', 'L', 'A', 'P', EL, '4'),
-    paredeRetangulo('espelho', 'Espelho do botão', 'tampa', 'L / 2', '-4', 'hInst + A / 2', 'L - 8', 'A - 8', '4', EL, '3'),
-    paredeCirculo('botao', 'Botão', 'tampa', 'L / 2', '-9', 'hInst + A / 2', 'min(L, A) * 0.45', '5', PR, '16'),
+    paredeRetangulo('caixa', 'Caixa do botão', 'corpo', 'L / 2', '0 - P', 'hInst + A / 2', 'L', 'A', 'P', EL, '4'),
+    paredeRetangulo('espelho', 'Espelho do botão', 'tampa', 'L / 2', '0 - P - 4', 'hInst + A / 2', 'L - 8', 'A - 8', '4', EL, '3'),
+    paredeCirculo('botao', 'Botão', 'tampa', 'L / 2', '0 - P - 9', 'hInst + A / 2', 'min(L, A) * 0.45', '5', PR, '16'),
   ],
-  ligacoes: ligacoesParede(),
+  ligacoes: ligacoesParedeSala(),
   ifc: { classe: 'IFCSWITCHINGDEVICE' },
   tipos: tiposPeca([20, 25], { L: 80, A: 80, P: 30, hInst: 1200 }),
   tipoPadrao: 'dn20',
-  simbolos: [simboloCircular('BC')],
+  simbolos: [simboloCircularParede('BC')],
 });
 
 /** Botão de campainha de piso: placa e botão no piso. */
@@ -156,15 +161,15 @@ export const FAMILIA_CAMPAINHA: Familia = criarPecaEletrica({
   hospedagem: 'parede',
   parametros: parametrosDispositivo(100, 100, 40, 2200, 5),
   corpos: [
-    paredeRetangulo('caixa', 'Caixa da campainha', 'corpo', 'L / 2', '0', 'hInst + A / 2', 'L', 'A', 'P', EL, '6'),
-    paredeCirculo('cupula', 'Cúpula da campainha', 'tampa', 'L / 2', '-6', 'hInst + A / 2', 'min(L, A) * 0.72', '6', CR, '20'),
-    paredeCirculo('badalo', 'Badalo', 'generico', 'L / 2', '-10', 'hInst + A / 2', 'min(L, A) * 0.22', '4', PR, '12'),
+    paredeRetangulo('caixa', 'Caixa da campainha', 'corpo', 'L / 2', '0 - P', 'hInst + A / 2', 'L', 'A', 'P', EL, '6'),
+    paredeCirculo('cupula', 'Cúpula da campainha', 'tampa', 'L / 2', '0 - P - 6', 'hInst + A / 2', 'min(L, A) * 0.72', '6', CR, '20'),
+    paredeCirculo('badalo', 'Badalo', 'generico', 'L / 2', '0 - P - 10', 'hInst + A / 2', 'min(L, A) * 0.22', '4', PR, '12'),
   ],
-  ligacoes: ligacoesParede(),
+  ligacoes: ligacoesParedeSala(),
   ifc: { classe: 'IFCALARM' },
   tipos: tiposPeca([20, 25], { L: 100, A: 100, P: 40, hInst: 2200 }),
   tipoPadrao: 'dn20',
-  simbolos: [simboloCircular('CA')],
+  simbolos: [simboloCircularParede('CA')],
 });
 
 /** Cigarra de parede: caixa com grade circular. */
@@ -177,15 +182,15 @@ export const FAMILIA_CIGARRA: Familia = criarPecaEletrica({
   hospedagem: 'parede',
   parametros: parametrosDispositivo(80, 80, 40, 2200, 5),
   corpos: [
-    paredeRetangulo('caixa', 'Caixa da cigarra', 'corpo', 'L / 2', '0', 'hInst + A / 2', 'L', 'A', 'P', EL, '6'),
-    paredeCirculo('grade', 'Grade da cigarra', 'tampa', 'L / 2', '-5', 'hInst + A / 2', 'min(L, A) * 0.7', '5', PR, '20'),
-    paredeCirculo('centro', 'Centro da cigarra', 'generico', 'L / 2', '-7', 'hInst + A / 2', 'min(L, A) * 0.26', '3', CR, '12'),
+    paredeRetangulo('caixa', 'Caixa da cigarra', 'corpo', 'L / 2', '0 - P', 'hInst + A / 2', 'L', 'A', 'P', EL, '6'),
+    paredeCirculo('grade', 'Grade da cigarra', 'tampa', 'L / 2', '0 - P - 5', 'hInst + A / 2', 'min(L, A) * 0.7', '5', PR, '20'),
+    paredeCirculo('centro', 'Centro da cigarra', 'generico', 'L / 2', '0 - P - 7', 'hInst + A / 2', 'min(L, A) * 0.26', '3', CR, '12'),
   ],
-  ligacoes: ligacoesParede(),
+  ligacoes: ligacoesParedeSala(),
   ifc: { classe: 'IFCALARM' },
   tipos: tiposPeca([20, 25], { L: 80, A: 80, P: 40, hInst: 2200 }),
   tipoPadrao: 'dn20',
-  simbolos: [simboloCircular('CG')],
+  simbolos: [simboloCircularParede('CG')],
 });
 
 /** Quadro geral de baixa tensão (QGBT): caixa de chapa, porta com visor, barramentos e disjuntores gerais. */
@@ -198,11 +203,11 @@ export const FAMILIA_QUADRO_GERAL: Familia = criarPecaEletrica({
   hospedagem: 'parede',
   parametros: [...parametrosDispositivo(600, 800, 160, 1200, 0, 4000, [20, 25, 32]), ...PARAMETROS_QGBT_031],
   corpos: corposQuadroGeralQGBT031(),
-  ligacoes: ligacoesParede(),
+  ligacoes: ligacoesParedeSala(),
   ifc: { classe: 'IFCELECTRICDISTRIBUTIONBOARD', tipoPredefinido: 'DISTRIBUTIONBOARD' },
   tipos: tiposPeca([20, 25, 32], { L: 600, A: 800, P: 160, hInst: 1200 }),
   tipoPadrao: 'dn20',
-  simbolos: [simboloRetangular('QG')],
+  simbolos: [simboloRetangularParede('QG')],
 });
 
 /** Caixa de telefone de parede: caixa com porta e painel frontal. */
@@ -215,15 +220,15 @@ export const FAMILIA_CAIXA_TELEFONE: Familia = criarPecaEletrica({
   hospedagem: 'parede',
   parametros: parametrosDispositivo(300, 400, 100, 1400, 0),
   corpos: [
-    paredeRetangulo('caixa', 'Caixa de telefone', 'corpo', 'L / 2', '0', 'hInst + A / 2', 'L', 'A', 'P', CZ, '6'),
-    paredeRetangulo('porta', 'Porta da caixa', 'tampa', 'L / 2', '-6', 'hInst + A / 2', 'L - 20', 'A - 20', '6', EL, '4'),
-    paredeRetangulo('painel', 'Painel de ligações', 'generico', 'L / 2', '-8', 'hInst + A * 0.55', 'L * 0.5', 'A * 0.24', '2', PR, '2'),
+    paredeRetangulo('caixa', 'Caixa de telefone', 'corpo', 'L / 2', '0 - P', 'hInst + A / 2', 'L', 'A', 'P', CZ, '6'),
+    paredeRetangulo('porta', 'Porta da caixa', 'tampa', 'L / 2', '0 - P - 6', 'hInst + A / 2', 'L - 20', 'A - 20', '6', EL, '4'),
+    paredeRetangulo('painel', 'Painel de ligações', 'generico', 'L / 2', '0 - P - 8', 'hInst + A * 0.55', 'L * 0.5', 'A * 0.24', '2', PR, '2'),
   ],
-  ligacoes: ligacoesParede(),
+  ligacoes: ligacoesParedeSala(),
   ifc: { classe: 'IFCJUNCTIONBOX', tipoPredefinido: 'POWER' },
   tipos: tiposPeca([20, 25], { L: 300, A: 400, P: 100, hInst: 1400 }),
   tipoPadrao: 'dn20',
-  simbolos: [simboloRetangular('CT')],
+  simbolos: [simboloRetangularParede('CT')],
 });
 
 /** Medidor eletrônico de parede: corpo cinza claro, mostrador LCD opaco, base com bornes e selo. */
@@ -240,7 +245,7 @@ export const FAMILIA_MEDIDOR: Familia = criarPecaEletrica({
   ifc: { classe: 'IFCELECTRICAPPLIANCE' },
   tipos: tiposPeca([20, 25], { L: 165, A: 230, P: 80, hInst: 1400 }),
   tipoPadrao: 'dn20',
-  simbolos: [simboloRetangular('Med')],
+  simbolos: [simboloRetangularParede('Med')],
 });
 
 /** Ponto de luz de emergência de teto: corpo com lente e módulo central. */
@@ -297,15 +302,15 @@ export const FAMILIA_LAMPADA_SINALIZACAO: Familia = criarPecaEletrica({
   hospedagem: 'parede',
   parametros: parametrosLuminariaParede(100, 100, 60, 2200, 5),
   corpos: [
-    paredeRetangulo('caixa', 'Caixa da lâmpada de sinalização', 'corpo', 'L / 2', '0', 'hInst + A / 2', 'L', 'A', 'P', EL, '6'),
-    paredeCirculo('lente', 'Lente da lâmpada de sinalização', 'visor', 'L / 2', '-6', 'hInst + A / 2', 'min(L, A) * 0.65', '6', VI, '20'),
-    paredeCirculo('nucleo', 'Núcleo', 'generico', 'L / 2', '-8', 'hInst + A / 2', 'min(L, A) * 0.22', '2', PR, '12'),
+    paredeRetangulo('caixa', 'Caixa da lâmpada de sinalização', 'corpo', 'L / 2', '0 - P', 'hInst + A / 2', 'L', 'A', 'P', EL, '6'),
+    paredeCirculo('lente', 'Lente da lâmpada de sinalização', 'visor', 'L / 2', '0 - P - 6', 'hInst + A / 2', 'min(L, A) * 0.65', '6', VI, '20'),
+    paredeCirculo('nucleo', 'Núcleo', 'generico', 'L / 2', '0 - P - 8', 'hInst + A / 2', 'min(L, A) * 0.22', '2', PR, '12'),
   ],
   ligacoes: ligacoesLuminariaParede(),
   ifc: { classe: 'IFCLIGHTFIXTURE' },
   tipos: tiposLuminariaNova({ L: 100, A: 100, P: 60, hInst: 2200, E: 3, potencia: 5 }),
   tipoPadrao: 'dn20',
-  simbolos: [simboloCircular('LS')],
+  simbolos: [simboloCircularParede('LS')],
 });
 
 /** Minuteria de parede: caixa com mostrador circular e indicador. */
@@ -318,15 +323,15 @@ export const FAMILIA_MINUTERIA: Familia = criarPecaEletrica({
   hospedagem: 'parede',
   parametros: parametrosDispositivo(100, 100, 40, 1300, 0),
   corpos: [
-    paredeRetangulo('caixa', 'Caixa da minuteria', 'corpo', 'L / 2', '0', 'hInst + A / 2', 'L', 'A', 'P', EL, '6'),
-    paredeCirculo('mostrador', 'Mostrador da minuteria', 'tampa', 'L / 2', '-5', 'hInst + A / 2', 'min(L, A) * 0.68', '5', PR, '20'),
-    paredeRetangulo('indicador', 'Indicador', 'generico', 'L / 2', '-7', 'hInst + A * 0.58', '4', 'A * 0.18', '2', CR, '1'),
+    paredeRetangulo('caixa', 'Caixa da minuteria', 'corpo', 'L / 2', '0 - P', 'hInst + A / 2', 'L', 'A', 'P', EL, '6'),
+    paredeCirculo('mostrador', 'Mostrador da minuteria', 'tampa', 'L / 2', '0 - P - 5', 'hInst + A / 2', 'min(L, A) * 0.68', '5', PR, '20'),
+    paredeRetangulo('indicador', 'Indicador', 'generico', 'L / 2', '0 - P - 7', 'hInst + A * 0.58', '4', 'A * 0.18', '2', CR, '1'),
   ],
-  ligacoes: ligacoesParede(),
+  ligacoes: ligacoesParedeSala(),
   ifc: { classe: 'IFCSWITCHINGDEVICE' },
   tipos: tiposPeca([20, 25], { L: 100, A: 100, P: 40, hInst: 1300 }),
   tipoPadrao: 'dn20',
-  simbolos: [simboloCircular('M')],
+  simbolos: [simboloCircularParede('M')],
 });
 
 /** Saída de som de teto: corpo circular com grade. */
@@ -360,15 +365,15 @@ export const FAMILIA_SAIDA_SOM_PAREDE: Familia = criarPecaEletrica({
   hospedagem: 'parede',
   parametros: parametrosDispositivo(140, 140, 40, 2200, 0),
   corpos: [
-    paredeRetangulo('caixa', 'Caixa da saída de som', 'corpo', 'L / 2', '0', 'hInst + A / 2', 'L', 'A', 'P', EL, '6'),
-    paredeCirculo('grade', 'Grade da saída de som', 'tampa', 'L / 2', '-5', 'hInst + A / 2', 'min(L, A) * 0.68', '5', PR, '20'),
-    paredeCirculo('centro', 'Centro da grade', 'generico', 'L / 2', '-7', 'hInst + A / 2', 'min(L, A) * 0.24', '3', CR, '12'),
+    paredeRetangulo('caixa', 'Caixa da saída de som', 'corpo', 'L / 2', '0 - P', 'hInst + A / 2', 'L', 'A', 'P', EL, '6'),
+    paredeCirculo('grade', 'Grade da saída de som', 'tampa', 'L / 2', '0 - P - 5', 'hInst + A / 2', 'min(L, A) * 0.68', '5', PR, '20'),
+    paredeCirculo('centro', 'Centro da grade', 'generico', 'L / 2', '0 - P - 7', 'hInst + A / 2', 'min(L, A) * 0.24', '3', CR, '12'),
   ],
-  ligacoes: ligacoesParede(),
+  ligacoes: ligacoesParedeSala(),
   ifc: { classe: 'IFCELECTRICAPPLIANCE' },
   tipos: tiposPeca([20, 25], { L: 140, A: 140, P: 40, hInst: 2200 }),
   tipoPadrao: 'dn20',
-  simbolos: [simboloCircular('SOM')],
+  simbolos: [simboloCircularParede('SOM')],
 });
 
 /** Relógio de teto: corpo circular com aro, visor e ponteiros. */
@@ -405,17 +410,17 @@ export const FAMILIA_RELOGIO_PAREDE: Familia = criarPecaEletrica({
   hospedagem: 'parede',
   parametros: parametrosDispositivo(300, 300, 50, 1800, 0),
   corpos: [
-    paredeRetangulo('caixa', 'Caixa do relógio', 'corpo', 'L / 2', '0', 'hInst + A / 2', 'L', 'A', 'P', EL, '10'),
-    paredeCirculo('aro', 'Aro do relógio', 'tampa', 'L / 2', '-8', 'hInst + A / 2', 'min(L, A) * 0.9', '8', CZ, '24'),
-    paredeCirculo('visor', 'Visor do relógio', 'visor', 'L / 2', '-10', 'hInst + A / 2', 'min(L, A) * 0.78', '2', VI, '24'),
-    paredeRetangulo('ponteiroH', 'Ponteiro das horas', 'generico', 'L * 0.55', '-12', 'hInst + A / 2', 'L * 0.22', '6', '2', PR, '1'),
-    paredeRetangulo('ponteiroV', 'Ponteiro dos minutos', 'generico', 'L / 2', '-12', 'hInst + A * 0.62', '6', 'A * 0.22', '2', PR, '1'),
+    paredeRetangulo('caixa', 'Caixa do relógio', 'corpo', 'L / 2', '0 - P', 'hInst + A / 2', 'L', 'A', 'P', EL, '10'),
+    paredeCirculo('aro', 'Aro do relógio', 'tampa', 'L / 2', '0 - P - 8', 'hInst + A / 2', 'min(L, A) * 0.9', '8', CZ, '24'),
+    paredeCirculo('visor', 'Visor do relógio', 'visor', 'L / 2', '0 - P - 10', 'hInst + A / 2', 'min(L, A) * 0.78', '2', VI, '24'),
+    paredeRetangulo('ponteiroH', 'Ponteiro das horas', 'generico', 'L * 0.55', '0 - P - 12', 'hInst + A / 2', 'L * 0.22', '6', '2', PR, '1'),
+    paredeRetangulo('ponteiroV', 'Ponteiro dos minutos', 'generico', 'L / 2', '0 - P - 12', 'hInst + A * 0.62', '6', 'A * 0.22', '2', PR, '1'),
   ],
-  ligacoes: ligacoesParede(),
+  ligacoes: ligacoesParedeSala(),
   ifc: { classe: 'IFCELECTRICAPPLIANCE' },
   tipos: tiposPeca([20, 25], { L: 300, A: 300, P: 50, hInst: 1800 }),
   tipoPadrao: 'dn20',
-  simbolos: [simboloCircular('REL')],
+  simbolos: [simboloCircularParede('REL')],
 });
 
 /** Peças elétricas novas que substituem os desenhos legados do conjunto padrão. */

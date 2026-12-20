@@ -13,6 +13,7 @@ import {
   simboloTomadaDuplaEsquematico,
   simboloTomadaEsquematico,
 } from './mepSimbolosEletrica.ts';
+import { ALTURAS_PADRAO_ELETRICA } from './alturasPadraoEletrica.ts';
 import { comprimento } from './novosApoio.ts';
 
 /*
@@ -26,11 +27,11 @@ import { comprimento } from './novosApoio.ts';
  * Caixa é física e circuito é lógico: uma caixa de parede pode receber dispositivos de circuitos diferentes.
  */
 
-const HINST_TOMADA = comprimento('hInst', 'Altura de instalação (piso → fundo)', 300, 0, 2000, 10); // CONFERIR: valor típico de mercado (conferir)
-const HINST_TOMADA_ESPECIFICA = comprimento('hInst', 'Altura de instalação (piso → fundo)', 300, 0, 2600, 10); // CONFERIR: valor típico de mercado (conferir)
-const HINST_INTERRUPTOR = comprimento('hInst', 'Altura de instalação (piso → fundo)', 1300, 0, 2000, 10); // CONFERIR: valor típico de mercado (conferir)
-const HINST_COMUNICACAO = comprimento('hInst', 'Altura de instalação (piso → fundo)', 300, 0, 2600, 10); // CONFERIR: valor típico de mercado (conferir)
-const HINST_SENSOR = comprimento('hInst', 'Altura de instalação (piso → fundo)', 2200, 0, 2600, 10); // CONFERIR: valor típico de mercado (conferir)
+const HINST_TOMADA = comprimento('hInst', 'Altura de instalação (piso → fundo)', ALTURAS_PADRAO_ELETRICA.baixa, 0, 2000, 10); // CONFERIR: valor típico de mercado (conferir)
+const HINST_TOMADA_ESPECIFICA = comprimento('hInst', 'Altura de instalação (piso → fundo)', ALTURAS_PADRAO_ELETRICA.baixa, 0, 2600, 10); // CONFERIR: valor típico de mercado (conferir)
+const HINST_INTERRUPTOR = comprimento('hInst', 'Altura de instalação (piso → fundo)', ALTURAS_PADRAO_ELETRICA.interruptor, 0, 2000, 10); // CONFERIR: valor típico de mercado (conferir)
+const HINST_COMUNICACAO = comprimento('hInst', 'Altura de instalação (piso → fundo)', ALTURAS_PADRAO_ELETRICA.baixa, 0, 2600, 10); // CONFERIR: valor típico de mercado (conferir)
+const HINST_SENSOR = comprimento('hInst', 'Altura de instalação (piso → fundo)', ALTURAS_PADRAO_ELETRICA.sensorPresenca, 0, 2600, 10); // CONFERIR: valor típico de mercado (conferir)
 
 /**
  * Ligações do dispositivo: ponto de força (a meia altura) e eletroduto do fundo (na base), ambos saindo para +Y, mais as
@@ -53,15 +54,15 @@ const SIMBOLO_PONTO_TELEFONE: Simbolo2D = simboloPontoComunicacaoEsquematico('te
 const SIMBOLO_SENSOR_PRESENCA: Simbolo2D = simboloPontoComunicacaoEsquematico('sensor');
 
 const TIPOS_TOMADA_ESPECIFICA: Tipo[] = [
-  { id: 'tue_127', nome: 'Tomada de uso específico 20 A, 127 V (0,30 m)', valores: { DN: 20, L: 80, A: 80, P: 50, hInst: 300, potencia: 1500, tensao: 127 } }, // CONFERIR: valor típico de mercado (conferir)
-  { id: 'tue_220', nome: 'Tomada de uso específico 20 A, 220 V (0,30 m)', valores: { DN: 20, L: 80, A: 80, P: 50, hInst: 300, potencia: 3000, tensao: 220 } }, // CONFERIR: valor típico de mercado (conferir)
-  { id: 'ar_condicionado', nome: 'Tomada de ar-condicionado, 220 V (2,20 m)', valores: { DN: 20, L: 80, A: 80, P: 50, hInst: 2200, potencia: 1800, tensao: 220 } }, // CONFERIR: valor típico de mercado (conferir)
-  { id: 'forno', nome: 'Tomada de forno, 220 V (1,10 m)', valores: { DN: 20, L: 80, A: 80, P: 50, hInst: 1100, potencia: 2500, tensao: 220 } }, // CONFERIR: valor típico de mercado (conferir)
+  { id: 'tue_127', nome: 'Tomada de uso específico 20 A, 127 V (0,30 m)', valores: { DN: 20, L: 80, A: 80, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.baixa, potencia: 1500, tensao: 127 } }, // CONFERIR: valor típico de mercado (conferir)
+  { id: 'tue_220', nome: 'Tomada de uso específico 20 A, 220 V (0,30 m)', valores: { DN: 20, L: 80, A: 80, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.baixa, potencia: 3000, tensao: 220 } }, // CONFERIR: valor típico de mercado (conferir)
+  { id: 'ar_condicionado', nome: 'Tomada de ar-condicionado, 220 V (2,20 m)', valores: { DN: 20, L: 80, A: 80, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.tomadaArCondicionado, potencia: 1800, tensao: 220 } }, // CONFERIR: valor típico de mercado (conferir)
+  { id: 'forno', nome: 'Tomada de forno, 220 V (1,10 m)', valores: { DN: 20, L: 80, A: 80, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.tomadaForno, potencia: 2500, tensao: 220 } }, // CONFERIR: valor típico de mercado (conferir)
 ];
 
 const TIPOS_INTERRUPTOR_PARALELO: Tipo[] = [
-  { id: 'paralelo', nome: 'Interruptor paralelo (S3) 80 × 50 × 80 (1,30 m)', valores: { DN: 20, L: 80, A: 80, P: 50, hInst: 1300 } }, // CONFERIR: valor típico de mercado (conferir)
-  { id: 'intermediario', nome: 'Interruptor intermediário (S4) 80 × 50 × 80 (1,30 m)', valores: { DN: 20, L: 80, A: 80, P: 50, hInst: 1300 } }, // CONFERIR: valor típico de mercado (conferir)
+  { id: 'paralelo', nome: 'Interruptor paralelo (S3) 80 × 50 × 80 (1,10 m)', valores: { DN: 20, L: 80, A: 80, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.interruptor } }, // CONFERIR: valor típico de mercado (conferir)
+  { id: 'intermediario', nome: 'Interruptor intermediário (S4) 80 × 50 × 80 (1,10 m)', valores: { DN: 20, L: 80, A: 80, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.interruptor } }, // CONFERIR: valor típico de mercado (conferir)
 ];
 
 /** Tomada dupla 2×(2P+T): dois pontos de tomada no mesmo espelho. */
@@ -76,7 +77,7 @@ export const FAMILIA_TOMADA_DUPLA: Familia = familiaEletrica({
   corpos: corposTomadaRealista(true, true),
   ligacoes: ligacoesDispositivo(),
   ifc: { classe: 'IFCOUTLET' },
-  tipos: tiposDn([20, 25], () => ({ L: 100, A: 80, P: 50, hInst: 300 })), // CONFERIR: valor típico de mercado (conferir)
+  tipos: tiposDn([20, 25], () => ({ L: 100, A: 80, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.baixa })), // CONFERIR: valor típico de mercado (conferir)
   tipoPadrao: 'dn20',
   simbolos: [SIMBOLO_TOMADA_DUPLA],
 });
@@ -104,7 +105,7 @@ export const FAMILIA_INTERRUPTOR_PARALELO: Familia = familiaEletrica({
   nome: 'Interruptor paralelo e intermediário',
   categoria: 'dispositivo_eletrico',
   descricao:
-    'Interruptor paralelo e intermediário de parede, em bloco na face da parede com hInst (1,30 m padrão). O tipo paralelo é o S3 e o intermediário é o S4, com o mesmo desenho de planta (S3). Ponto de força e eletroduto saem do fundo. CONFERIR dimensões e convenção do desenho.',
+    'Interruptor paralelo e intermediário de parede, em bloco na face da parede com hInst (1,10 m padrão). O tipo paralelo é o S3 e o intermediário é o S4, com o mesmo desenho de planta (S3). Ponto de força e eletroduto saem do fundo. CONFERIR dimensões e convenção do desenho.',
   hospedagem: 'parede',
   parametros: [parametroDnEletrico([20, 25], 20), deEletrico(), dimensao('L', 'Largura', 80), dimensao('A', 'Altura', 80), dimensao('P', 'Profundidade', 50), HINST_INTERRUPTOR, parametroPotencia(0), parametroTensao(), parametroLed()], // CONFERIR: valor típico de mercado (conferir)
   corpos: corposInterruptorRealista(true),
@@ -128,8 +129,8 @@ export const FAMILIA_PONTO_TV: Familia = familiaEletrica({
   ligacoes: ligacoesDispositivo(),
   ifc: { classe: 'IFCOUTLET' },
   tipos: [
-    { id: 'padrao', nome: 'Ponto de TV (0,30 m)', valores: { DN: 20, L: 80, A: 80, P: 50, hInst: 300 } }, // CONFERIR: valor típico de mercado (conferir)
-    { id: 'alto', nome: 'Ponto de TV alto (2,00 m)', valores: { DN: 20, L: 80, A: 80, P: 50, hInst: 2000 } }, // CONFERIR: valor típico de mercado (conferir)
+    { id: 'padrao', nome: 'Ponto de TV (0,30 m)', valores: { DN: 20, L: 80, A: 80, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.baixa } }, // CONFERIR: valor típico de mercado (conferir)
+    { id: 'alto', nome: 'Ponto de TV alto (2,00 m)', valores: { DN: 20, L: 80, A: 80, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.alta } }, // CONFERIR: valor típico de mercado (conferir)
   ],
   tipoPadrao: 'padrao',
   simbolos: [SIMBOLO_PONTO_TV],
@@ -148,8 +149,8 @@ export const FAMILIA_PONTO_DADOS: Familia = familiaEletrica({
   ligacoes: ligacoesDispositivo(),
   ifc: { classe: 'IFCOUTLET' },
   tipos: [
-    { id: 'padrao', nome: 'Ponto de dados (0,30 m)', valores: { DN: 20, L: 80, A: 80, P: 50, hInst: 300 } }, // CONFERIR: valor típico de mercado (conferir)
-    { id: 'alto', nome: 'Ponto de dados alto (2,00 m)', valores: { DN: 20, L: 80, A: 80, P: 50, hInst: 2000 } }, // CONFERIR: valor típico de mercado (conferir)
+    { id: 'padrao', nome: 'Ponto de dados (0,30 m)', valores: { DN: 20, L: 80, A: 80, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.baixa } }, // CONFERIR: valor típico de mercado (conferir)
+    { id: 'alto', nome: 'Ponto de dados alto (2,00 m)', valores: { DN: 20, L: 80, A: 80, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.alta } }, // CONFERIR: valor típico de mercado (conferir)
   ],
   tipoPadrao: 'padrao',
   simbolos: [SIMBOLO_PONTO_DADOS],
@@ -167,7 +168,7 @@ export const FAMILIA_PONTO_TELEFONE: Familia = familiaEletrica({
   corpos: corposPontoComunicacaoRealista('telefone', true),
   ligacoes: ligacoesDispositivo(),
   ifc: { classe: 'IFCOUTLET' },
-  tipos: [{ id: 'padrao', nome: 'Ponto de telefone (0,30 m)', valores: { DN: 20, L: 80, A: 80, P: 50, hInst: 300 } }], // CONFERIR: valor típico de mercado (conferir)
+  tipos: [{ id: 'padrao', nome: 'Ponto de telefone (0,30 m)', valores: { DN: 20, L: 80, A: 80, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.baixa } }], // CONFERIR: valor típico de mercado (conferir)
   tipoPadrao: 'padrao',
   simbolos: [SIMBOLO_PONTO_TELEFONE],
 });
@@ -184,7 +185,7 @@ export const FAMILIA_SENSOR_PRESENCA: Familia = familiaEletrica({
   corpos: corposPontoComunicacaoRealista('sensor', true),
   ligacoes: ligacoesDispositivo(),
   ifc: { classe: 'IFCSENSOR' },
-  tipos: [{ id: 'padrao', nome: 'Sensor de presença de parede (2,20 m)', valores: { DN: 20, L: 80, A: 80, P: 50, hInst: 2200 } }], // CONFERIR: valor típico de mercado (conferir)
+  tipos: [{ id: 'padrao', nome: 'Sensor de presença de parede (2,20 m)', valores: { DN: 20, L: 80, A: 80, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.sensorPresenca } }], // CONFERIR: valor típico de mercado (conferir)
   tipoPadrao: 'padrao',
   simbolos: [SIMBOLO_SENSOR_PRESENCA],
 });

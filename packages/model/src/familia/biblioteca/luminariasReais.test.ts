@@ -260,12 +260,12 @@ describe('luminárias e lâmpadas reais: cada entrada na face e posição descri
       { id: 'eletroduto_frente', face: 'frente', posicao: [30, 0, 2545], direcao: [0, -1, 0] },
     ],
     fam_luminaria_arandela: [
-      { id: 'forca', face: 'fundo', posicao: [60, 100, 1990], direcao: [0, 1, 0] },
-      { id: 'eletroduto', face: 'fundo', posicao: [60, 100, 1900], direcao: [0, 1, 0] },
-      { id: 'eletroduto_esq', face: 'esq', posicao: [0, 50, 1990], direcao: [-1, 0, 0] },
-      { id: 'eletroduto_dir', face: 'dir', posicao: [120, 50, 1990], direcao: [1, 0, 0] },
-      { id: 'eletroduto_topo', face: 'topo', posicao: [60, 50, 2080], direcao: [0, 0, 1] },
-      { id: 'eletroduto_base', face: 'base', posicao: [60, 50, 1900], direcao: [0, 0, -1] },
+      { id: 'forca', face: 'frente', posicao: [60, 0, 1990], direcao: [0, 1, 0] },
+      { id: 'eletroduto', face: 'frente', posicao: [60, 0, 1900], direcao: [0, 1, 0] },
+      { id: 'eletroduto_esq', face: 'esq', posicao: [0, -50, 1990], direcao: [-1, 0, 0] },
+      { id: 'eletroduto_dir', face: 'dir', posicao: [120, -50, 1990], direcao: [1, 0, 0] },
+      { id: 'eletroduto_topo', face: 'topo', posicao: [60, -50, 2080], direcao: [0, 0, 1] },
+      { id: 'eletroduto_base', face: 'base', posicao: [60, -50, 1900], direcao: [0, 0, -1] },
     ],
     fam_luminaria_linear: [
       { id: 'forca', face: 'esq', posicao: [0, 30, 2520], direcao: [-1, 0, 0] },

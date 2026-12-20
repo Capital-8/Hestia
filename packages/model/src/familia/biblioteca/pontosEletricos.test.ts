@@ -121,10 +121,10 @@ describe('pontos elétricos: tomada dupla e tomada de uso específico', () => {
 });
 
 describe('pontos elétricos: interruptor, comunicação e sensor', () => {
-  it('interruptor paralelo e intermediário: 2 tipos com o mesmo tamanho e altura 1,30 m', () => {
+  it('interruptor paralelo e intermediário: 2 tipos com o mesmo tamanho e altura 1,10 m', () => {
     const f = porId('fam_interruptor_paralelo');
     expect(f.tipos.map((t) => t.id)).toEqual(['paralelo', 'intermediario']);
-    for (const t of f.tipos) expect([t.valores['L'], t.valores['A'], t.valores['P'], t.valores['hInst']]).toEqual([80, 80, 50, 1300]);
+    for (const t of f.tipos) expect([t.valores['L'], t.valores['A'], t.valores['P'], t.valores['hInst']]).toEqual([80, 80, 50, 1100]);
   });
 
   it('sensor de presença usa IFCSENSOR', () => {

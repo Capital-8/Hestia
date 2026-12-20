@@ -1,6 +1,7 @@
 import type { Familia, Parametro, Tipo } from '../tipos.ts';
 import type { Simbolo2D } from '../tiposRepresentacao.ts';
 import { alturaInstalacao, criarPecaEletrica, ligacoesParede, simboloCircular, simboloRetangular } from './pecasEletricasApoio.ts';
+import { ALTURAS_PADRAO_ELETRICA } from './alturasPadraoEletrica.ts';
 import { deEletrico, dimensao, parametroDnEletrico, parametroPotencia, parametroTensao } from './eletricaApoio.ts';
 import { corposEspelhoBase, parametroLed, type OpcoesSlot } from './pecasEletricasPlacas.ts';
 import { corposModuloPorTipo, corposPlacaComModulo } from './pecasEletricasModulosCorpos.ts';
@@ -31,12 +32,12 @@ function parametrosPlaca(hInst: number, potencia = 0, ledPadrao = false): Parame
   ];
 }
 
-/** Tipos por altura padrão: baixa 0,30 m, média 1,10 m e alta 2,00 m (valores literais de referência). */
+/** Tipos por altura padrão da tabela única: baixa 0,30 m, média 1,10 m e alta 2,00 m. */
 function tiposAltura(): Tipo[] {
   const alturas: Array<[Tipo['id'], string, number]> = [
-    ['baixa', 'Baixa (0,30 m)', 300],
-    ['media', 'Média (1,10 m)', 1100],
-    ['alta', 'Alta (2,00 m)', 2000],
+    ['baixa', 'Baixa (0,30 m)', ALTURAS_PADRAO_ELETRICA.baixa],
+    ['media', 'Média (1,10 m)', ALTURAS_PADRAO_ELETRICA.media],
+    ['alta', 'Alta (2,00 m)', ALTURAS_PADRAO_ELETRICA.alta],
   ];
   return alturas.map(([id, nome, hInst]) => ({
     id,
@@ -60,7 +61,7 @@ export const FAMILIA_TOMADA_TV: Familia = criarPecaEletrica({
   descricao:
     'Tomada de TV em placa 4×2 branca fosca (80 × 125 mm típicos, conferir), com módulo de 25 mm, conector coaxial de aro metálico, caixa traseira 4×2 embutida e altura hInst (tipos baixa 0,30 m, média 1,10 m e alta 2,00 m). Face branca em 127 V e vermelha em 220 V; LED laranja opcional. Ponto de força e eletroduto saem do fundo; entradas laterais, topo e base. CONFERIR dimensões.',
   hospedagem: 'parede',
-  parametros: parametrosPlaca(300, 0),
+  parametros: parametrosPlaca(ALTURAS_PADRAO_ELETRICA.baixa, 0),
   corpos: corposPlacaComModulo('tv', true),
   ligacoes: ligacoesParede(),
   ifc: { classe: 'IFCOUTLET' },
@@ -77,7 +78,7 @@ export const FAMILIA_TOMADA_DADOS: Familia = criarPecaEletrica({
   descricao:
     'Tomada de dados RJ45 em placa 4×2 branca fosca (80 × 125 mm típicos, conferir), com módulo de 25 mm, janela escura com quatro contatos dourados visíveis, caixa traseira 4×2 embutida e altura hInst (baixa 0,30 m, média 1,10 m e alta 2,00 m). Face branca em 127 V e vermelha em 220 V; LED laranja opcional. Ponto de força e eletroduto saem do fundo; entradas laterais, topo e base. CONFERIR dimensões.',
   hospedagem: 'parede',
-  parametros: parametrosPlaca(300, 0),
+  parametros: parametrosPlaca(ALTURAS_PADRAO_ELETRICA.baixa, 0),
   corpos: corposPlacaComModulo('dados', true),
   ligacoes: ligacoesParede(),
   ifc: { classe: 'IFCOUTLET' },
@@ -94,7 +95,7 @@ export const FAMILIA_TOMADA_TELEFONE: Familia = criarPecaEletrica({
   descricao:
     'Tomada de telefone em placa 4×2 branca fosca (80 × 125 mm típicos, conferir), com módulo de 25 mm, janela e contatos, caixa traseira 4×2 embutida e altura hInst (baixa 0,30 m, média 1,10 m e alta 2,00 m). Face branca em 127 V e vermelha em 220 V; LED laranja opcional. Ponto de força e eletroduto saem do fundo; entradas laterais, topo e base. CONFERIR dimensões.',
   hospedagem: 'parede',
-  parametros: parametrosPlaca(300, 0),
+  parametros: parametrosPlaca(ALTURAS_PADRAO_ELETRICA.baixa, 0),
   corpos: corposPlacaComModulo('telefone', true),
   ligacoes: ligacoesParede(),
   ifc: { classe: 'IFCOUTLET' },
@@ -111,7 +112,7 @@ export const FAMILIA_TOMADA_CABO: Familia = criarPecaEletrica({
   descricao:
     'Saída de cabo em placa 4×2 branca fosca (80 × 125 mm típicos, conferir), com módulo de 25 mm, passa-cabo de anel metálico e furo central, caixa traseira 4×2 embutida e altura hInst (baixa 0,30 m, média 1,10 m e alta 2,00 m). Face branca em 127 V e vermelha em 220 V; LED laranja opcional. Ponto de força e eletroduto saem do fundo; entradas laterais, topo e base. CONFERIR dimensões.',
   hospedagem: 'parede',
-  parametros: parametrosPlaca(300, 0),
+  parametros: parametrosPlaca(ALTURAS_PADRAO_ELETRICA.baixa, 0),
   corpos: corposPlacaComModulo('cabo', true),
   ligacoes: ligacoesParede(),
   ifc: { classe: 'IFCOUTLET' },
@@ -128,7 +129,7 @@ export const FAMILIA_TOMADA_CEGO: Familia = criarPecaEletrica({
   descricao:
     'Módulo cego em placa 4×2 branca fosca (80 × 125 mm típicos, conferir): tampa lisa com friso discreto no lugar do mecanismo, módulo de 25 mm, caixa traseira 4×2 embutida e altura hInst (baixa 0,30 m, média 1,10 m e alta 2,00 m). A tampa recebe a cor do módulo pela tensão (branca em 127 V, vermelha em 220 V); LED laranja opcional. Ponto de força e eletroduto saem do fundo; entradas laterais, topo e base. CONFERIR dimensões.',
   hospedagem: 'parede',
-  parametros: parametrosPlaca(300, 0),
+  parametros: parametrosPlaca(ALTURAS_PADRAO_ELETRICA.baixa, 0),
   corpos: corposPlacaComModulo('cego', true),
   ligacoes: ligacoesParede(),
   ifc: { classe: 'IFCJUNCTIONBOX', tipoPredefinido: 'POWER' },
@@ -145,7 +146,7 @@ export const FAMILIA_TOMADA_CAMPAINHA: Familia = criarPecaEletrica({
   descricao:
     'Campainha (cigarra) modular em placa 4×2 branca fosca (80 × 125 mm típicos, conferir), com módulo de 25 mm, grade circular escura e três rasgos, caixa traseira 4×2 embutida e altura hInst (baixa 0,30 m, média 1,10 m e alta 2,00 m). Face branca em 127 V e vermelha em 220 V; LED laranja opcional. Ponto de força e eletroduto saem do fundo; entradas laterais, topo e base. CONFERIR dimensões.',
   hospedagem: 'parede',
-  parametros: parametrosPlaca(2000, 5),
+  parametros: parametrosPlaca(ALTURAS_PADRAO_ELETRICA.alta, 5),
   corpos: corposPlacaComModulo('campainha', true),
   ligacoes: ligacoesParede(),
   ifc: { classe: 'IFCALARM' },
@@ -162,7 +163,7 @@ export const FAMILIA_INTERRUPTOR_DIMMER: Familia = criarPecaEletrica({
   descricao:
     'Interruptor dimerizador em placa 4×2 branca fosca (80 × 125 mm típicos, conferir), com módulo de 25 mm, botão giratório com aro e marca de posição, caixa traseira 4×2 embutida e altura hInst (baixa 0,30 m, média 1,10 m e alta 2,00 m). Face branca em 127 V e vermelha em 220 V; LED laranja opcional. Ponto de força e eletroduto saem do fundo; entradas laterais, topo e base. CONFERIR dimensões.',
   hospedagem: 'parede',
-  parametros: parametrosPlaca(1100, 0),
+  parametros: parametrosPlaca(ALTURAS_PADRAO_ELETRICA.interruptor, 0),
   corpos: corposPlacaComModulo('dimmer', true),
   ligacoes: ligacoesParede(),
   ifc: { classe: 'IFCSWITCHINGDEVICE' },
@@ -179,7 +180,7 @@ export const FAMILIA_INTERRUPTOR_BIPOLAR: Familia = criarPecaEletrica({
   descricao:
     'Interruptor bipolar em placa 4×2 branca fosca (80 × 125 mm típicos, conferir), com módulo de 25 mm, tecla larga levemente inclinada e dois traços de polo, caixa traseira 4×2 embutida e altura hInst (baixa 0,30 m, média 1,10 m e alta 2,00 m). Tecla branca em 127 V e vermelha em 220 V; LED laranja opcional. Ponto de força e eletroduto saem do fundo; entradas laterais, topo e base. CONFERIR dimensões.',
   hospedagem: 'parede',
-  parametros: parametrosPlaca(1100, 0),
+  parametros: parametrosPlaca(ALTURAS_PADRAO_ELETRICA.interruptor, 0),
   corpos: corposPlacaComModulo('bipolar', true),
   ligacoes: ligacoesParede(),
   ifc: { classe: 'IFCSWITCHINGDEVICE' },
@@ -196,7 +197,7 @@ export const FAMILIA_INTERRUPTOR_PULSADOR: Familia = criarPecaEletrica({
   descricao:
     'Pulsador com luz em placa 4×2 branca fosca (80 × 125 mm típicos, conferir), com módulo de 25 mm, botão redondo, LED laranja de sinalização aceso por padrão (desligável em `led`), caixa traseira 4×2 embutida e altura hInst (baixa 0,30 m, média 1,10 m e alta 2,00 m). Botão branco em 127 V e vermelho em 220 V. Ponto de força e eletroduto saem do fundo; entradas laterais, topo e base. CONFERIR dimensões.',
   hospedagem: 'parede',
-  parametros: parametrosPlaca(1100, 0, true),
+  parametros: parametrosPlaca(ALTURAS_PADRAO_ELETRICA.interruptor, 0, true),
   corpos: corposPlacaComModulo('pulsador', true),
   ligacoes: ligacoesParede(),
   ifc: { classe: 'IFCSWITCHINGDEVICE' },
@@ -213,7 +214,7 @@ export const FAMILIA_SENSOR_PRESENCA_PLACA: Familia = criarPecaEletrica({
   descricao:
     'Sensor de presença em placa 4×2 branca fosca (80 × 125 mm típicos, conferir), com módulo de 25 mm, lente clara e núcleo óptico escuro, caixa traseira 4×2 embutida e altura hInst (baixa 0,30 m, média 1,10 m e alta 2,00 m). Face branca em 127 V e vermelha em 220 V; LED laranja opcional. Ponto de força e eletroduto saem do fundo; entradas laterais, topo e base. CONFERIR dimensões.',
   hospedagem: 'parede',
-  parametros: parametrosPlaca(2000, 0),
+  parametros: parametrosPlaca(ALTURAS_PADRAO_ELETRICA.alta, 0),
   corpos: corposPlacaComModulo('sensor', true),
   ligacoes: ligacoesParede(),
   ifc: { classe: 'IFCSENSOR' },
@@ -287,7 +288,7 @@ export const FAMILIA_PLACA_MODULAR: Familia = criarPecaEletrica({
     dimensao('L', 'Largura', 80),
     dimensao('A', 'Altura', 125),
     dimensao('P', 'Profundidade', 50),
-    alturaInstalacao(300),
+    alturaInstalacao(ALTURAS_PADRAO_ELETRICA.baixa),
     parametroPotencia(0),
     parametroTensao(),
     parametroLed(false),
@@ -302,7 +303,7 @@ export const FAMILIA_PLACA_MODULAR: Familia = criarPecaEletrica({
     return {
       id: `m${n}`,
       nome: `${n} módulo${n > 1 ? 's' : ''} (${n <= 3 ? '4×2' : '4×4'})`,
-      valores: { DN: 20, L: n <= 3 ? 80 : 125, A: 125, P: 50, hInst: 300, nModulos: n, modulos: exemplos[n - 1]! },
+      valores: { DN: 20, L: n <= 3 ? 80 : 125, A: 125, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.baixa, nModulos: n, modulos: exemplos[n - 1]! },
     };
   }),
   tipoPadrao: 'm1',

@@ -48,16 +48,16 @@ const ARANDELA_EXTERNA: Familia = familiaExtra({
     ...parametrosFotometria(15, 1200, 4000),
   ],
   corpos: [
-    blocoY('chapa', 'Chapa de fixação', 'generico', 'L * 0.72', 'A * 0.72', '8', 'L / 2', 'P - 8', 'hInst + A / 2', CINZA, {}, 'min(L, A) * 0.12'),
-    blocoY('corpo', 'Corpo arredondado', 'corpo', 'L', 'A', 'max(8, P - 8 - E)', 'L / 2', 'E', 'hInst + A / 2', BRANCO, {}, 'min(L, A) * 0.42'),
-    blocoY('difusor', 'Difusor frontal', 'visor', 'L - 16', 'A - 16', 'E', 'L / 2', '0', 'hInst + A / 2', DIFUSOR, {}, 'min(L, A) * 0.36'),
-    blocoY('gradeH', 'Barra horizontal da grade', 'generico', 'L * 0.88', '6', 'min(4, E)', 'L / 2', '0', 'hInst + A / 2', METAL),
-    blocoY('gradeV', 'Barras verticais da grade', 'generico', '6', 'A * 0.82', 'min(4, E)', 'i == 1 ? L * 0.35 : L * 0.65', '0', 'hInst + A / 2', METAL, { repetir: '2' }),
-    cilindroY('prensas', 'Entradas na parede', 'generico', '16', '6', 'L / 2', 'P - 6', 'i == 1 ? hInst + A / 2 : hInst + A * 0.25', PRETO, { repetir: '2' }),
+    blocoY('chapa', 'Chapa de fixação', 'generico', 'L * 0.72', 'A * 0.72', '8', 'L / 2', '-8', 'hInst + A / 2', CINZA, {}, 'min(L, A) * 0.12'),
+    blocoY('corpo', 'Corpo arredondado', 'corpo', 'L', 'A', 'max(8, P - 8 - E)', 'L / 2', 'E - P', 'hInst + A / 2', BRANCO, {}, 'min(L, A) * 0.42'),
+    blocoY('difusor', 'Difusor frontal', 'visor', 'L - 16', 'A - 16', 'E', 'L / 2', '0 - P', 'hInst + A / 2', DIFUSOR, {}, 'min(L, A) * 0.36'),
+    blocoY('gradeH', 'Barra horizontal da grade', 'generico', 'L * 0.88', '6', 'min(4, E)', 'L / 2', '0 - P', 'hInst + A / 2', METAL),
+    blocoY('gradeV', 'Barras verticais da grade', 'generico', '6', 'A * 0.82', 'min(4, E)', 'i == 1 ? L * 0.35 : L * 0.65', '0 - P', 'hInst + A / 2', METAL, { repetir: '2' }),
+    cilindroY('prensas', 'Entradas na parede', 'generico', '16', '6', 'L / 2', '-6', 'i == 1 ? hInst + A / 2 : hInst + A * 0.25', PRETO, { repetir: '2' }),
   ],
   ligacoes: [
-    ligacaoForca(['L / 2', 'P', 'hInst + A / 2'], ['0', '1', '0']),
-    ligacaoEletroduto('eletroduto', 'Entrada de eletroduto: parede', ['L / 2', 'P', 'hInst + A * 0.25'], ['0', '1', '0']),
+    ligacaoForca(['L / 2', '0', 'hInst + A / 2'], ['0', '1', '0']),
+    ligacaoEletroduto('eletroduto', 'Entrada de eletroduto: parede', ['L / 2', '0', 'hInst + A * 0.25'], ['0', '1', '0']),
   ],
   tipos: [
     tipoLuminaria('padrao', 'Arandela externa padrão', { L: 260, A: 200, P: 110, hInst: 2000, E: 5, potencia: 15, fluxoLuminoso: 1200, temperaturaCor: 4000 }),
@@ -65,12 +65,12 @@ const ARANDELA_EXTERNA: Familia = familiaExtra({
   tipoPadrao: 'padrao',
   simbolos: [
     simboloPlanta('Arandela externa (planta)', [
-      mascaraRetangulo(),
-      { tipo: 'linha', de: ['L * 0.3', 'P'], ate: ['L * 0.7', 'P'] },
-      { tipo: 'linha', de: ['L / 2', 'P'], ate: ['L / 2', 'P * 0.55'] },
-      { tipo: 'circulo', centro: ['L / 2', 'P * 0.5'], raio: 'min(L, P) * 0.25' },
-      { tipo: 'linha', de: ['L / 2 - min(L, P) * 0.17', 'P * 0.5 - min(L, P) * 0.17'], ate: ['L / 2 + min(L, P) * 0.17', 'P * 0.5 + min(L, P) * 0.17'] },
-      { tipo: 'linha', de: ['L / 2 - min(L, P) * 0.17', 'P * 0.5 + min(L, P) * 0.17'], ate: ['L / 2 + min(L, P) * 0.17', 'P * 0.5 - min(L, P) * 0.17'] },
+      mascaraRetangulo('0', '0 - P', 'L', '0'),
+      { tipo: 'linha', de: ['L * 0.3', '0'], ate: ['L * 0.7', '0'] },
+      { tipo: 'linha', de: ['L / 2', '0'], ate: ['L / 2', '0 - P * 0.45'] },
+      { tipo: 'circulo', centro: ['L / 2', '0 - P * 0.5'], raio: 'min(L, P) * 0.25' },
+      { tipo: 'linha', de: ['L / 2 - min(L, P) * 0.17', '0 - P * 0.5 - min(L, P) * 0.17'], ate: ['L / 2 + min(L, P) * 0.17', '0 - P * 0.5 + min(L, P) * 0.17'] },
+      { tipo: 'linha', de: ['L / 2 - min(L, P) * 0.17', '0 - P * 0.5 + min(L, P) * 0.17'], ate: ['L / 2 + min(L, P) * 0.17', '0 - P * 0.5 - min(L, P) * 0.17'] },
     ]),
   ],
   luz: {
@@ -80,7 +80,7 @@ const ARANDELA_EXTERNA: Familia = familiaExtra({
     conesGraus: { interno: 60, externo: 140 },
     projetaSombra: true,
     lampadaVisivel: true,
-    posicaoLocalMm: { x: 130, y: -5, z: 2100 },
+    posicaoLocalMm: { x: 130, y: -115, z: 2100 },
     direcaoLocal: { x: 0, y: -1, z: 0 },
   },
 });

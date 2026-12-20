@@ -237,7 +237,7 @@ describe('compatibilidade das famílias atuais (ids, tipos e ligações)', () =>
     expect(familia('fam_interruptor_simples').tipos.map((t) => t.id)).toEqual(['simples', 'duplo', 'triplo']);
     expect(familia('fam_interruptor_paralelo').tipos.map((t) => t.id)).toEqual(['paralelo', 'intermediario']);
     expect(familia('fam_tomada_2p_t').tipos[0]!.valores['hInst']).toBe(300);
-    expect(familia('fam_interruptor_simples').tipos[0]!.valores['hInst']).toBe(1300);
+    expect(familia('fam_interruptor_simples').tipos[0]!.valores['hInst']).toBe(1100);
     for (const id of ['fam_tomada_2p_t', 'fam_interruptor_simples', 'fam_tomada_dupla', 'fam_tomada_especifica', 'fam_interruptor_paralelo', 'fam_ponto_tv', 'fam_ponto_dados', 'fam_ponto_telefone', 'fam_sensor_presenca', 'fam_interruptor_tomada']) {
       const f = familia(id);
       const ids = (f.ligacoes ?? []).map((l) => l.id);
