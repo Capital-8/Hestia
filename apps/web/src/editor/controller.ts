@@ -87,6 +87,7 @@ import { abrirLocalizacao, abrirLocalizacaoComNorte } from '../ui/dialogs/locali
 import { aceitaCaractereNumerico } from './entradaNumerica.ts';
 import { ligarMassa } from './massaLigacao.ts';
 import { collabManager, useCollab } from '../collab/session.ts';
+import { definirPreviaFerramenta, marcarInteracao } from './interacaoAtiva.ts';
 import './curtainLineGrip.ts'; // alças da linha de grade da cortina (registra no select)
 
 
@@ -815,6 +816,7 @@ export class Editor {
     this.limparArrasteRotulo();
     (this.tool as { dispose?: () => void }).dispose?.(); // SUPLEMENTOS: ferramenta de suplemento descarta respostas atrasadas
     this.tool = ligarMassa(tool);
+    definirPreviaFerramenta(id !== 'select');
     useUi.setState({ tool: id, typed: '', prompt: null, hover: null });
     this.tool.start();
     this.bump();
@@ -875,6 +877,7 @@ export class Editor {
   }
 
   pointer(kind: 'move' | 'down' | 'drag' | 'up' | 'click', info: PointerInfo, extra?: Partial<UiState>): void {
+    marcarInteracao();
     const ui = useUi.getState();
     // Escolha de nova referência de cota (Shift+clique na alça): o próximo clique na planta define a ponta.
     if (kind === 'click' && ui.dimRefPick) { this.escolherReferenciaCota(ui.dimRefPick, info); this.bump(); return; }
@@ -962,6 +965,9 @@ export class Editor {
         t.click(info);
         break;
     }
+    // Depois de um clique que grava (a transação pode levar segundos num projeto grande), a folga recomeça daqui:
+    // o trabalho de fundo não volta no meio do gesto que acabou de terminar.
+    marcarInteracao();
     this.bump(extra);
   }
 

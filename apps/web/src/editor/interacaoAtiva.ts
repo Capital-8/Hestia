@@ -12,6 +12,8 @@ export const VALIDADE_GESTO_ABERTO_MS = 2000;
 let relogio: () => number = () => performance.now();
 let ultimo = Number.NEGATIVE_INFINITY;
 let aberto = false;
+/** Prévia de ferramenta/gesto (mover, girar, copiar, desenhar...): enquanto durar, o trabalho de fundo espera. */
+let previaFerramenta = false;
 
 /** Marca atividade de gesto agora (movimento de órbita/pan, roda do mouse, animação de câmera). */
 export function marcarInteracao(): void {
@@ -30,8 +32,29 @@ export function encerrarGesto(): void {
   marcarInteracao();
 }
 
+/**
+ * Liga/desliga a prévia viva de uma ferramenta (prévia ao vivo sob o cursor e os passos de mover/girar/copiar/etc.).
+ * Enquanto ativa, o preparo em segundo plano (montagem 3D, seleção, tarefas pesadas) cede a thread. Ao terminar,
+ * a folga de `FOLGA_GESTO_MS` continua valendo para o trabalho de fundo não voltar no meio do gesto.
+ */
+export function definirPreviaFerramenta(ativa: boolean): void {
+  if (previaFerramenta === ativa) {
+    if (ativa) marcarInteracao();
+    return;
+  }
+  previaFerramenta = ativa;
+  if (!ativa) marcarInteracao();
+  else ultimo = relogio();
+}
+
+/** Há prévia de ferramenta ativa agora? */
+export function previaFerramentaAtiva(): boolean {
+  return previaFerramenta;
+}
+
 /** Milissegundos até o trabalho de fundo poder voltar; 0 quando não há gesto ativo nem recente. */
 export function msAteLiberar(): number {
+  if (previaFerramenta) return FOLGA_GESTO_MS;
   const desde = relogio() - ultimo;
   const folga = aberto ? Math.max(FOLGA_GESTO_MS, VALIDADE_GESTO_ABERTO_MS) : FOLGA_GESTO_MS;
   return desde < folga ? folga - desde : 0;
@@ -65,4 +88,5 @@ export function reiniciarInteracaoParaTeste(novoRelogio?: () => number): void {
   relogio = novoRelogio ?? (() => performance.now());
   ultimo = Number.NEGATIVE_INFINITY;
   aberto = false;
+  previaFerramenta = false;
 }

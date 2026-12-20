@@ -457,6 +457,13 @@ export class Montagem3dProgressiva {
     const projeto = this.projeto;
     if (!worker || !projeto || geracao !== this.geracao) return;
     if (this.pendentes.length === 0) return;
+    // Resposta que já chegou e esperava a vez (ex.: duas respostas durante uma prévia/gesto): monta a próxima, uma
+    // por passo/tarefa. Sem isto, a segunda resposta ficaria presa e a cena não terminaria de atualizar.
+    if (this.pendentes.some((id) => this.recebidos.has(id))) {
+      if (this.emGesto()) this.pedirPasso(geracao, () => this.montarRecebido(geracao));
+      else this.montarRecebido(geracao);
+      return;
+    }
     // O segundo plano já entregou: monta um por tarefa, sem pedir ao worker (e sem duplicar o trabalho dele).
     const pronto = this.op.fonte.pronto;
     if (pronto) {

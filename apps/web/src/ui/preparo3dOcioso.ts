@@ -38,6 +38,10 @@ export interface OpcoesAgendaPreparo3d {
   atrasoMs?: number;
   /** Agendador ocioso injetável (teste); o padrão é `agendarOciosoPadrao`. */
   agendarOcioso?: (tarefa: () => void) => () => void;
+  /** Trabalho vivo agora (prévia de ferramenta/gesto): adia o preparo e tenta de novo depois. */
+  ocupado?: () => boolean;
+  /** Espera (ms) entre tentativas enquanto `ocupado` (padrão 200 ms). */
+  esperaOcupadoMs?: number;
 }
 
 /**
@@ -47,6 +51,7 @@ export interface OpcoesAgendaPreparo3d {
 export function criarAgendaPreparo3d(opcoes: OpcoesAgendaPreparo3d): AgendaPreparo3d {
   const agendarOcioso = opcoes.agendarOcioso ?? agendarOciosoPadrao;
   const atrasoMs = opcoes.atrasoMs ?? 1500;
+  const esperaOcupadoMs = opcoes.esperaOcupadoMs ?? 200;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let cancelarOcioso: (() => void) | null = null;
 
@@ -65,13 +70,25 @@ export function criarAgendaPreparo3d(opcoes: OpcoesAgendaPreparo3d): AgendaPrepa
     pedir: (): void => {
       limpar();
       if (!opcoes.pode()) return;
-      timer = setTimeout(() => {
-        timer = null;
+      const tentar = (): void => {
         if (!opcoes.pode()) return;
+        if (opcoes.ocupado?.()) {
+          timer = setTimeout(tentar, esperaOcupadoMs);
+          return;
+        }
         cancelarOcioso = agendarOcioso(() => {
           cancelarOcioso = null;
-          if (opcoes.pode()) opcoes.iniciar();
+          if (!opcoes.pode()) return;
+          if (opcoes.ocupado?.()) {
+            tentar();
+            return;
+          }
+          opcoes.iniciar();
         });
+      };
+      timer = setTimeout(() => {
+        timer = null;
+        tentar();
       }, atrasoMs);
     },
     cancelar: limpar,

@@ -580,6 +580,8 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         const st = useUi.getState();
         return podePreaquecer3d(st.seen3d, st.view, Object.keys(editor.project.elements).length);
       },
+      // Prévia viva (mover/girar/copiar/desenhar) ou gesto recente: o preparo 3D espera e tenta de novo depois.
+      ocupado: () => interacaoAtiva(),
       iniciar: () => { iniciarPreparo3d(); },
     });
     const cancelarAssinatura = editor.store.subscribe(() => agenda.pedir());
@@ -1840,6 +1842,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
 
   const onMove = (e: RPointerEvent): void => {
     if (!isActiveRef.current) return;
+    marcarInteracao();
     const s = local(e);
     if (pointers.current.has(e.pointerId)) pointers.current.set(e.pointerId, s);
     if (rightPress.current) { if (Math.hypot(s.x - rightPress.current.start.x, s.y - rightPress.current.start.y) > 4) rightPress.current.moved = true; return; }
@@ -2575,6 +2578,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   const onWheel = (e: WheelEvent): void => {
     e.preventDefault();
     if (!isActiveRef.current) return;
+    marcarInteracao();
     soltarPreviaPonteiro();
     const st = paneState();
     if (st.view === '3d') {
