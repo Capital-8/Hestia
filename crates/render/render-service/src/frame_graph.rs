@@ -924,6 +924,22 @@ impl ReadbackRing {
         Some((latest, dropped))
     }
 
+    /// Entrega o quadro pronto **mais antigo** (FIFO) ainda não publicado, preservando continuidade
+    /// em órbitas contínuas quando o anel satura. Não descarta os outros slots prontos.
+    pub fn take_oldest_ready(&mut self) -> Option<RingFrame> {
+        let oldest = self
+            .slots
+            .iter()
+            .enumerate()
+            .filter_map(|(slot, state)| match state {
+                RingSlot::Ready(seq) if Some(*seq) > self.last_published => Some(RingFrame { slot, seq: *seq }),
+                _ => None,
+            })
+            .min_by_key(|frame| frame.seq)?;
+        self.last_published = Some(oldest.seq);
+        Some(oldest)
+    }
+
     /// Libera o buffer depois de consumido (ou descartado).
     pub fn release(&mut self, slot: usize) {
         if let Some(state) = self.slots.get_mut(slot) {
@@ -1076,6 +1092,9 @@ struct PreviewReadback {
     exposure_buffers: Vec<wgpu::Buffer>,
     exposure_receivers: Vec<Option<MapReceiver>>,
     exposure_last: Option<ExposureSample>,
+    /// Quadros já lidos da GPU quando o anel saturou em `submit`, entregues em ordem FIFO em `poll_ready`
+    /// para evitar saltos `dseq = 3` em órbitas contínuas sem atrasar quadros isolados/edições.
+    pending_delivered: std::collections::VecDeque<ReadbackFrame>,
 }
 
 impl PreviewReadback {
@@ -1095,6 +1114,7 @@ impl PreviewReadback {
                 .collect(),
             exposure_receivers: (0..PREVIEW_READBACK_BUFFERS).map(|_| None).collect(),
             exposure_last: None,
+            pending_delivered: std::collections::VecDeque::new(),
         }
     }
 
@@ -1145,6 +1165,7 @@ impl PreviewReadback {
             self.exposure_buffers[slot].unmap();
         }
         self.exposure_ring.reset();
+        self.pending_delivered.clear();
     }
 
     /// Consulta o device sem bloquear e marca como prontos os mapeamentos concluídos. A exposição
@@ -1215,16 +1236,16 @@ impl PreviewReadback {
         Ok(())
     }
 
-    /// Entrega o quadro `ldr` pronto mais novo (descartando os velhos). `None` enquanto a GPU não
-    /// terminou o próximo — o laço de prévia segue sem esperar.
+    /// Entrega o próximo quadro `ldr` pronto em ordem FIFO (preservando suavidade em órbitas contínuas).
+    /// `None` enquanto a GPU não terminou o próximo — o laço de prévia segue sem esperar.
     fn poll_ready(&mut self, device: &wgpu::Device) -> Result<Option<ReadbackFrame>, FrameError> {
+        if let Some(frame) = self.pending_delivered.pop_front() {
+            return Ok(Some(frame));
+        }
         self.poll(device)?;
-        let Some((frame, dropped)) = self.ring.take_latest_ready() else {
+        let Some(frame) = self.ring.take_oldest_ready() else {
             return Ok(None);
         };
-        for slot in dropped {
-            self.buffers[slot].unmap();
-        }
         let (width, height) = self.sizes[frame.slot];
         match copy_rows(&self.buffers[frame.slot], width, height) {
             Ok(pixels) => {
@@ -1241,6 +1262,62 @@ impl PreviewReadback {
                 self.buffers[frame.slot].unmap();
                 self.ring.discard(frame.slot);
                 Err(error)
+            }
+        }
+    }
+
+    fn copy_and_queue_ready(&mut self, frame: RingFrame) -> Result<(), FrameError> {
+        let (width, height) = self.sizes[frame.slot];
+        let copied = copy_rows(&self.buffers[frame.slot], width, height);
+        self.buffers[frame.slot].unmap();
+        match copied {
+            Ok(pixels) => {
+                self.ring.release(frame.slot);
+                self.pending_delivered.push_back(ReadbackFrame {
+                    seq: frame.seq,
+                    width,
+                    height,
+                    pixels,
+                });
+                Ok(())
+            }
+            Err(error) => {
+                self.ring.discard(frame.slot);
+                Err(error)
+            }
+        }
+    }
+
+    fn acquire_ldr_preserving_fifo(&mut self, device: &wgpu::Device) -> Result<RingFrame, FrameError> {
+        loop {
+            if let Some(frame) = self.ring.try_acquire() {
+                return Ok(frame);
+            }
+            self.poll(device)?;
+            if let Some(ready) = self.ring.take_oldest_ready() {
+                self.copy_and_queue_ready(ready)?;
+                continue;
+            }
+            if let Some(frame) = self.ring.pending_oldest() {
+                let _ = device.poll(wgpu::PollType::wait_indefinitely());
+                if let Some(receiver) = self.receivers[frame.slot].take() {
+                    let _ = receiver.recv();
+                }
+                if self.ring.complete(frame) {
+                    if let Some(ready) = self.ring.take_oldest_ready() {
+                        self.copy_and_queue_ready(ready)?;
+                    } else {
+                        self.buffers[frame.slot].unmap();
+                        self.ring.discard(frame.slot);
+                    }
+                } else {
+                    self.buffers[frame.slot].unmap();
+                    self.ring.discard(frame.slot);
+                }
+            } else {
+                for slot in self.ring.discard_ready_all() {
+                    self.buffers[slot].unmap();
+                }
             }
         }
     }
@@ -1275,7 +1352,7 @@ impl PreviewReadback {
         height: u32,
         exposure: Option<&wgpu::Buffer>,
     ) -> Result<(), FrameError> {
-        let ldr = acquire_blocking(&mut self.ring, device, &self.buffers, &mut self.receivers);
+        let ldr = self.acquire_ldr_preserving_fifo(device)?;
         self.sizes[ldr.slot] = (width, height);
         let exposure_slot = exposure.map(|_| acquire_blocking(&mut self.exposure_ring, device, &self.exposure_buffers, &mut self.exposure_receivers));
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -1627,6 +1704,8 @@ pub struct FrameGraph {
         Vec<SceneWarning>,
         u64,
     )>,
+    /// Cache conservador de oclusão total do céu `(scene_hash, camera_pos_cm, occluded)`.
+    sky_occlusion_cache: Option<(SceneHash, [i32; 3], bool)>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2260,6 +2339,7 @@ impl FrameGraph {
             freeze_preview_cloud_clock: false,
             cached_upload_sig: None,
             cached_upload: None,
+            sky_occlusion_cache: None,
         }
     }
 
@@ -3280,6 +3360,23 @@ impl FrameGraph {
         }
     }
 
+    fn is_sky_completely_occluded(&mut self, scene: &SceneSnapshot, camera: &Camera) -> bool {
+        let pos_cm = [
+            (camera.position.x * 100.0).round() as i32,
+            (camera.position.y * 100.0).round() as i32,
+            (camera.position.z * 100.0).round() as i32,
+        ];
+        if let Some((ref hash, cached_pos, occluded)) = self.sky_occlusion_cache {
+            if hash == &scene.scene_hash && cached_pos == pos_cm {
+                return occluded;
+            }
+        }
+        let aspect = self.width.max(1) as f32 / self.height.max(1) as f32;
+        let occluded = crate::cloud_occlusion::scene_sky_completely_occluded(scene, camera, aspect);
+        self.sky_occlusion_cache = Some((scene.scene_hash.clone(), pos_cm, occluded));
+        occluded
+    }
+
     /// Enche o cache de direção das nuvens (e o mapa de sombra) só com os passes de nuvem, no mesmo relógio do still (o do
     /// projeto). Sem quadro completo, sem sombras e sem path tracer: o cache independe do quadro. Sem nuvens ligadas ou
     /// sem céu GPU, não há cache a esperar. A chave do cache é a mesma do quadro de captura (`still_cloud_job`), então o
@@ -3287,17 +3384,30 @@ impl FrameGraph {
     #[allow(clippy::too_many_arguments)]
     fn prepare_capture_clouds(
         &mut self,
-        _scene: &SceneSnapshot,
+        scene: &SceneSnapshot,
         camera: &Camera,
         settings: &RenderSettings,
         plan: &QualityPlan,
         guard: &CapturePrepGuard<'_>,
         progress: &mut dyn FnMut(f64),
     ) -> Result<(), FrameError> {
-        // Mapas que a imagem da captura usa: pular radiação (Draft sem path tracing) ou sombra
-        // (`shadows.cloudShadow = false`) não altera pixels e poupa trabalho na geração fria.
-        let work = crate::atmosphere_link::capture_cloud_work(settings, plan.tier, self.path_tracer_override);
-        if self.is_cloud_cache_warm(settings, plan) {
+        let profile_cloud = std::env::var_os("HESTIA_CAPTURE_PROFILE").is_some();
+        let occ_t0 = Instant::now();
+        let sky_occluded = self.is_sky_completely_occluded(scene, camera);
+        let occ_ms = occ_t0.elapsed().as_secs_f64() * 1000.0;
+        // Mapas que a imagem da captura usa: pular radiação (Draft sem path tracing ou sala fechada)
+        // ou sombra (`shadows.cloudShadow = false`). Em sala fechada, mantemos apenas o mapa de
+        // sombra (64 blocos) para preservar bit-exatidão se houver frestas sub-pixel em quinas.
+        let base_work = crate::atmosphere_link::capture_cloud_work(settings, plan.tier, self.path_tracer_override);
+        let work = if sky_occluded {
+            crate::atmosphere_link::CaptureCloudWork {
+                radiance: false,
+                shadow: base_work.shadow,
+            }
+        } else {
+            base_work
+        };
+        if !sky_occluded && self.is_cloud_cache_warm(settings, plan) {
             // "Pronto" não basta: com a hora/as nuvens mudadas depois da última geração, o cache pronto é do estado antigo.
             let snapshot = self.capture_cloud_snapshot;
             let atmosphere_plan = AtmospherePlan::from_settings(settings, plan.tier, true).for_production();
@@ -3324,6 +3434,19 @@ impl FrameGraph {
         let atmosphere_plan = AtmospherePlan::from_settings(settings, plan.tier, true).for_production();
         let camera_pos = [camera.position.x, camera.position.y, camera.position.z];
         let snapshot = self.capture_cloud_snapshot;
+        if sky_occluded && !work.busy() {
+            if let Some(link) = self.atmosphere.as_mut() {
+                link.set_capture_cloud_work(work);
+            }
+            if profile_cloud {
+                eprintln!("CLOUD_PREP skipped_enclosed=true ms={occ_ms:.1}");
+            }
+            progress(1.0);
+            return Ok(());
+        }
+        if profile_cloud {
+            eprintln!("CLOUD_PREP skipped_enclosed={sky_occluded} radiance={} shadow={} occ_ms={occ_ms:.1}", work.radiance, work.shadow);
+        }
         if !work.busy() {
             if let Some(link) = self.atmosphere.as_mut() {
                 link.set_capture_cloud_work(work);
@@ -3333,7 +3456,6 @@ impl FrameGraph {
         }
         // Blocos do cache que a câmera vê (com margem): marcha completa; o resto só alimenta ambiente e reflexos.
         let visible_blocks = self.cloud_visible_blocks_fn(camera);
-        let profile_cloud = std::env::var_os("HESTIA_CAPTURE_PROFILE").is_some();
         let cloud_prep_t0 = Instant::now();
         let disk_hit = if let Some(link) = self.atmosphere.as_mut() {
             link.set_still_cloud_snapshot(snapshot);
@@ -4251,7 +4373,11 @@ impl FrameGraph {
         let jittered_vp = apply_jitter(&view_projection, jitter);
         let prev_jittered_vp = self.prev_view_proj.unwrap_or(jittered_vp);
         let prev_jitter = self.prev_jitter.unwrap_or(jitter);
-        let shadow_temporal_frame = if taa_on || still { (rt_frame % 65_536) as f32 } else { 0.0 };
+        let shadow_temporal_frame = if taa_on || still {
+            (rt_frame % 65_536) as f32
+        } else {
+            0.0
+        };
         let mut uniforms = FrameUniforms {
             view_proj: mat4_to_uniform(&jittered_vp),
             inv_view_proj: mat4_to_uniform(&inv_view_projection),
@@ -4836,12 +4962,13 @@ impl FrameGraph {
             self.release_shadow_denoise();
             None
         };
+        let hdri_lit = hdri_state.as_ref().is_some_and(|h| h.use_as_lighting);
+        let preview_sky_occluded = !still && !cloud_capture_mode && !hdri_lit && self.is_sky_completely_occluded(scene, camera);
         // A híbrida `min(CSM, RT)` lê a máscara denoised quando existe; sem RT, a textura branca.
         let rt_view = rt_executed.then(|| self.rt.output_view());
         let rt_visibility_view = rt_denoised.as_ref().or(rt_view);
 
         // 3. sky-atmosphere (W20a): céu físico GPU + nuvens; HDRI 360 opcional; sem ligação, gradiente analítico.
-        let hdri_lit = hdri_state.as_ref().is_some_and(|h| h.use_as_lighting);
         ensure_atmosphere_link!(self, &frame_sky.atm_sky);
         let sky_backend = if hdri_lit {
             if let Some(hdri) = hdri_state.as_ref() {
@@ -4876,6 +5003,11 @@ impl FrameGraph {
             };
             let disk_exp_gain = (ToneParams::from_settings(settings).with_exposure_ev(disk_ev).exposure * frame_sky.sky_display_pre_exp).clamp(1e-6, 1e6);
             link.set_frame_exposure_gain(disk_exp_gain);
+            let mut sky_atm_plan = atmosphere_plan;
+            if preview_sky_occluded {
+                sky_atm_plan.clouds = false;
+                sky_atm_plan.cloud_shadow = false;
+            }
             let perfil_sky = std::time::Instant::now();
             link.encode_sky(
                 &self.gpu.device,
@@ -4886,7 +5018,7 @@ impl FrameGraph {
                 [camera.position.x, camera.position.y, camera.position.z],
                 &frame_sky.atm_sky,
                 settings,
-                &atmosphere_plan,
+                &sky_atm_plan,
                 cloud_capture_mode,
                 // W60/F6: metade dos passos das nuvens vivas a partir do nível 2 (ou economia de refino >= 1).
                 if cloud_capture_mode {
@@ -5664,7 +5796,18 @@ impl FrameGraph {
             let frame = VolumetricUniform {
                 inv_view_proj: mat4_to_uniform(&inv_view_projection),
                 camera_pos: [camera.position.x, camera.position.y, camera.position.z, 1.0],
-                sun_dir: [sky.sun_direction[0], sky.sun_direction[1], sky.sun_direction[2], if sun_up { 1.0 } else { 0.0 }],
+                sun_dir: [
+                    sky.sun_direction[0],
+                    sky.sun_direction[1],
+                    sky.sun_direction[2],
+                    if !sun_up {
+                        0.0
+                    } else if pt_ready {
+                        1.0
+                    } else {
+                        2.0
+                    },
+                ],
                 sun_color: [sky.sun_color[0], sky.sun_color[1], sky.sun_color[2], 0.0],
                 params: [density, VOLUMETRIC_ANISOTROPY_DEFAULT, VOLUMETRIC_MAX_DIST_M, vol_frame],
                 screen: [0.0; 4],
@@ -7197,6 +7340,12 @@ impl FrameGraph {
         let mut prof_aux_reads = 0_u32;
         let mut prof_pt_reads = 0_u32;
         let mut prof_aa_tiles = 0_u32;
+        let mut prof_sky_only_tiles = 0_u32;
+        let mut prof_mixed_tiles = 0_u32;
+        let mut prof_opaque_tiles = 0_u32;
+        let mut prof_spp_min = u32::MAX;
+        let mut prof_spp_max = 0_u32;
+        let mut prof_spps: Vec<u32> = Vec::new();
 
         let target_w = opts.target_w.max(2);
         let target_h = opts.target_h.max(2);
@@ -8399,6 +8548,18 @@ impl FrameGraph {
                     if needs_aa {
                         prof_aa_tiles += 1;
                     }
+                    if profile_on {
+                        if all_sky && tile_has_sky {
+                            prof_sky_only_tiles += 1;
+                        } else if tile_has_sky {
+                            prof_mixed_tiles += 1;
+                        } else {
+                            prof_opaque_tiles += 1;
+                        }
+                        prof_spp_min = prof_spp_min.min(samples_done);
+                        prof_spp_max = prof_spp_max.max(samples_done);
+                        prof_spps.push(samples_done);
+                    }
                     let ext_t0 = Instant::now();
 
                     let inv_batches = 1.0 / (aux_batches.max(1) as f32);
@@ -8648,6 +8809,40 @@ impl FrameGraph {
             albedo_rgb: Some(full_albedo_rgb),
             normal_rgb: Some(full_normal_rgb),
         };
+
+        if profile_on {
+            prof_spps.sort_unstable();
+            let spp_med = prof_spps.get(prof_spps.len() / 2).copied().unwrap_or(0);
+            let spp_min = if prof_spp_min == u32::MAX { 0 } else { prof_spp_min };
+            eprintln!(
+                "CAPTURE_TILES w={} h={} tiles={} sky_only={} mixed={} opaque={} aa={} batches={} sky_calls={} aux_reads={} pt_reads={} spp_min={} spp_med={} spp_max={} avg_spp={:.1} coarse_ms={:.0} scene_prep_ms={:.0} gbuffer_ms={:.0} sky_ms={:.0} gb_submit_ms={:.0} aux_read_ms={:.0} pt_dispatch_ms={:.0} pt_read_ms={:.0} extract_ms={:.0} total_pre_oidn_ms={:.0}",
+                target_w,
+                target_h,
+                tiles_completed,
+                prof_sky_only_tiles,
+                prof_mixed_tiles,
+                prof_opaque_tiles,
+                prof_aa_tiles,
+                prof_batches,
+                prof_sky_calls,
+                prof_aux_reads,
+                prof_pt_reads,
+                spp_min,
+                spp_med,
+                prof_spp_max,
+                if tiles_completed > 0 { spp_sum as f64 / f64::from(tiles_completed) } else { 0.0 },
+                prof_coarse_ms,
+                prof_scene_prep_ms,
+                prof_gbuffer_ms,
+                prof_sky_ms,
+                prof_gbuffer_submit_ms,
+                prof_aux_read_ms,
+                prof_pt_dispatch_ms,
+                prof_pt_read_ms,
+                prof_extract_ms,
+                started.elapsed().as_secs_f64() * 1000.0
+            );
+        }
 
         if opts.run_final_oidn {
             if band_denoise_complete {
@@ -9681,5 +9876,25 @@ mod casa_vitrine_v4_tests {
         assert_eq!(preview_stationary_ddgi_budget(0), (128, 64));
         assert_eq!(preview_stationary_ddgi_budget(12), (128, 64));
         assert_eq!(preview_stationary_ddgi_budget(120), (32, 64));
+    }
+
+    #[test]
+    fn readback_ring_take_oldest_ready_entrega_fifo_sem_descartar() {
+        let mut ring = ReadbackRing::new(3);
+        let f0 = ring.try_acquire().expect("f0");
+        let f1 = ring.try_acquire().expect("f1");
+        let f2 = ring.try_acquire().expect("f2");
+        assert!(ring.complete(f2));
+        assert!(ring.complete(f0));
+        assert!(ring.complete(f1));
+        assert_eq!(ring.take_oldest_ready(), Some(f0));
+        ring.release(f0.slot);
+        assert_eq!(ring.take_oldest_ready(), Some(f1));
+        ring.release(f1.slot);
+        assert_eq!(ring.take_oldest_ready(), Some(f2));
+        ring.release(f2.slot);
+        assert_eq!(ring.take_oldest_ready(), None);
+        assert_eq!(ring.dropped(), 0);
+        assert_eq!(ring.last_published(), Some(f2.seq));
     }
 }
