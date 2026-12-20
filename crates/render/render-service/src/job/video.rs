@@ -567,6 +567,7 @@ impl GpuVideoRenderer {
             deadline_at: None,
             seed: None,
             progressive_latest: !fast_plan && settings.quality.pathtrace_enabled(),
+            unbiased_rounding: true,
         };
         let frame_res = accumulate_capture_with_options(
             acc_opts,
