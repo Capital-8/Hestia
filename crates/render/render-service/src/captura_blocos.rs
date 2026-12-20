@@ -41,6 +41,173 @@ pub struct PendingTiledOidn {
     pub frozen_ev: Option<f32>,
     pub awb_bytes: Option<[u8; 16]>,
     pub stats_base: FrameStats,
+    /// `true` quando todas as faixas horizontais já foram limpas em paralelo durante o traçado.
+    pub already_denoised: bool,
+    /// Tempo total de redução de ruído contabilizado (espera pós-GPU + limpeza das faixas).
+    pub denoised_ms: Option<f64>,
+}
+
+/// Halo vertical (px) em torno de cada faixa horizontal para eliminar costuras entre blocos.
+pub const DENOISE_HALO_PX: u32 = 32;
+
+/// Trabalho enviado ao worker de redução de ruído por faixa horizontal com halo.
+pub struct BandDenoiseJob {
+    pub band_idx: usize,
+    pub band_y0: u32,
+    pub band_y1: u32,
+    pub halo_y0: u32,
+    pub halo_y1: u32,
+    pub buffers: OidnBuffers,
+}
+
+/// Resultado de uma faixa horizontal já limpa (contém o halo para recorte na composição).
+pub struct BandDenoiseDone {
+    pub band_idx: usize,
+    pub band_y0: u32,
+    pub band_y1: u32,
+    pub halo_y0: u32,
+    pub color_rgb: Vec<f32>,
+    pub cpu_ms: f64,
+}
+
+/// Extrai a faixa `[band_y0, band_y1)` expandida com `halo_px` acima e abaixo (recortada na imagem).
+#[must_use]
+#[allow(clippy::too_many_arguments)]
+pub fn extract_band_with_halo(
+    full_hdr: &[f32],
+    full_alb: &[f32],
+    full_nrm: &[f32],
+    width: u32,
+    height: u32,
+    band_idx: usize,
+    band_y0: u32,
+    band_y1: u32,
+    halo_px: u32,
+) -> BandDenoiseJob {
+    let y0 = band_y0.min(height);
+    let y1 = band_y1.min(height).max(y0);
+    let halo_y0 = y0.saturating_sub(halo_px);
+    let halo_y1 = y1.saturating_add(halo_px).min(height);
+    let row_elems = (width as usize).saturating_mul(3);
+    let start = (halo_y0 as usize).saturating_mul(row_elems);
+    let end = (halo_y1 as usize).saturating_mul(row_elems).min(full_hdr.len());
+    let alb_end = end.min(full_alb.len());
+    let nrm_end = end.min(full_nrm.len());
+    BandDenoiseJob {
+        band_idx,
+        band_y0: y0,
+        band_y1: y1,
+        halo_y0,
+        halo_y1,
+        buffers: OidnBuffers {
+            width,
+            height: halo_y1.saturating_sub(halo_y0),
+            color_rgb: full_hdr[start..end].to_vec(),
+            albedo_rgb: Some(full_alb[start..alb_end].to_vec()),
+            normal_rgb: Some(full_nrm[start..nrm_end].to_vec()),
+        },
+    }
+}
+
+/// Compõe a porção útil `[band_y0, band_y1)` de uma faixa limpa no buffer final, descartando o halo
+/// e preservando intactos os pixels de céu puro (`|normal|^2 < 1e-6`).
+pub fn composite_denoised_band(done: &BandDenoiseDone, width: u32, dst_hdr: &mut [f32], full_nrm: &[f32], raw_hdr: &[f32]) {
+    let row_elems = (width as usize).saturating_mul(3);
+    for y in done.band_y0..done.band_y1 {
+        let src_row = (y.saturating_sub(done.halo_y0) as usize).saturating_mul(row_elems);
+        let dst_row = (y as usize).saturating_mul(row_elems);
+        if src_row + row_elems > done.color_rgb.len() || dst_row + row_elems > dst_hdr.len() {
+            continue;
+        }
+        dst_hdr[dst_row..dst_row + row_elems].copy_from_slice(&done.color_rgb[src_row..src_row + row_elems]);
+        if dst_row + row_elems <= full_nrm.len() && dst_row + row_elems <= raw_hdr.len() {
+            for px in 0..(width as usize) {
+                let o = dst_row + px * 3;
+                let nx = full_nrm[o];
+                let ny = full_nrm[o + 1];
+                let nz = full_nrm[o + 2];
+                if nx * nx + ny * ny + nz * nz < 1e-6 {
+                    dst_hdr[o] = raw_hdr[o];
+                    dst_hdr[o + 1] = raw_hdr[o + 1];
+                    dst_hdr[o + 2] = raw_hdr[o + 2];
+                }
+            }
+        }
+    }
+}
+
+/// Escalonador de faixas horizontais: libera uma faixa `b` para o worker de CPU assim que todos os
+/// blocos de `b` e das faixas vizinhas necessárias para o halo (`b-1`, `b+1`) terminam na GPU.
+#[derive(Debug, Clone)]
+pub struct BandScheduler {
+    height: u32,
+    band_height: u32,
+    band_totals: Vec<u32>,
+    band_done: Vec<u32>,
+    dispatched: Vec<bool>,
+}
+
+impl BandScheduler {
+    /// Cria o escalonador contando quantos blocos pertencem a cada linha de faixa.
+    #[must_use]
+    pub fn new(tiles: &[BlocoCaptura], height: u32, band_height: u32) -> Self {
+        let bh = band_height.max(1);
+        let n_bands = height.max(1).div_ceil(bh) as usize;
+        let mut band_totals = vec![0_u32; n_bands];
+        for t in tiles {
+            let b = ((t.y / bh) as usize).min(n_bands.saturating_sub(1));
+            band_totals[b] = band_totals[b].saturating_add(1);
+        }
+        Self {
+            height,
+            band_height: bh,
+            band_totals,
+            band_done: vec![0_u32; n_bands],
+            dispatched: vec![false; n_bands],
+        }
+    }
+
+    /// Número total de faixas horizontais.
+    #[must_use]
+    pub fn band_count(&self) -> usize {
+        self.band_totals.len()
+    }
+
+    /// Intervalo vertical `[y0, y1)` da faixa `band_idx`.
+    #[must_use]
+    pub fn band_range(&self, band_idx: usize) -> (u32, u32) {
+        let y0 = (band_idx as u32).saturating_mul(self.band_height).min(self.height);
+        let y1 = y0.saturating_add(self.band_height).min(self.height);
+        (y0, y1)
+    }
+
+    /// Registra a conclusão de `tile` e devolve as faixas `(band_idx, y0, y1)` que acabaram de ficar
+    /// prontas (incluindo os vizinhos necessários para o halo).
+    pub fn mark_tile_done(&mut self, tile: BlocoCaptura) -> Vec<(usize, u32, u32)> {
+        let n = self.band_totals.len();
+        if n == 0 {
+            return Vec::new();
+        }
+        let b = ((tile.y / self.band_height) as usize).min(n - 1);
+        self.band_done[b] = self.band_done[b].saturating_add(1);
+        let mut ready = Vec::new();
+        let lo = b.saturating_sub(1);
+        let hi = (b + 1).min(n - 1);
+        for cand in lo..=hi {
+            if self.dispatched[cand] {
+                continue;
+            }
+            let row_ok = |idx: usize| self.band_done[idx] >= self.band_totals[idx];
+            let prev_ok = cand == 0 || row_ok(cand - 1);
+            let next_ok = cand + 1 >= n || row_ok(cand + 1);
+            if row_ok(cand) && prev_ok && next_ok {
+                self.dispatched[cand] = true;
+                let (y0, y1) = self.band_range(cand);
+                ready.push((cand, y0, y1));
+            }
+        }
+        ready
+    }
 }
 
 /// Parâmetros de execução da captura em blocos sobre [`crate::frame_graph::FrameGraph`].
@@ -771,6 +938,90 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn faixa_com_halo_extracao_e_composicao_preserva_identidade_e_ceu() {
+        let (w, h) = (8_u32, 96_u32);
+        let n = (w * h) as usize;
+        let mut raw_hdr = vec![0.0_f32; n * 3];
+        let mut full_alb = vec![0.5_f32; n * 3];
+        let mut full_nrm = vec![0.0_f32; n * 3];
+        for y in 0..h {
+            for x in 0..w {
+                let o = ((y * w + x) * 3) as usize;
+                raw_hdr[o] = y as f32 * 0.01;
+                raw_hdr[o + 1] = x as f32 * 0.02;
+                raw_hdr[o + 2] = 0.5;
+                full_alb[o] = 0.4;
+                // Primeiras 8 linhas simulam céu puro (normal nula).
+                if y >= 8 {
+                    full_nrm[o + 2] = 1.0;
+                }
+            }
+        }
+        let mut dst = vec![-1.0_f32; n * 3];
+        for (bi, (y0, y1)) in [(0, 32), (32, 64), (64, 96)].into_iter().enumerate() {
+            let mut job = extract_band_with_halo(&raw_hdr, &full_alb, &full_nrm, w, h, bi, y0, y1, DENOISE_HALO_PX);
+            assert_eq!(job.buffers.height, job.halo_y1 - job.halo_y0);
+            // Simula alteração nas bordas do halo (que devem ser descartadas) + valor limpo no miolo.
+            let row_e = (w * 3) as usize;
+            if job.halo_y0 < y0 {
+                job.buffers.color_rgb[..row_e].fill(99.0);
+            }
+            if job.halo_y1 > y1 {
+                let len = job.buffers.color_rgb.len();
+                job.buffers.color_rgb[len - row_e..].fill(99.0);
+            }
+            // No céu (primeiras linhas), mesmo que o filtro mexesse no pixel, a composição restaura raw_hdr.
+            if bi == 0 {
+                job.buffers.color_rgb[0] = 77.0;
+            }
+            let done = BandDenoiseDone {
+                band_idx: bi,
+                band_y0: y0,
+                band_y1: y1,
+                halo_y0: job.halo_y0,
+                color_rgb: job.buffers.color_rgb,
+                cpu_ms: 1.0,
+            };
+            composite_denoised_band(&done, w, &mut dst, &full_nrm, &raw_hdr);
+        }
+        assert_eq!(dst, raw_hdr, "composicao por faixas com halo deve reproduzir imagem exata sem costuras");
+    }
+
+    #[test]
+    fn escalonador_de_faixas_dispara_miolo_antes_das_bordas() {
+        // 5 faixas × 2 blocos cada (ordem simulada centro-para-fora).
+        let tiles: Vec<BlocoCaptura> = (0..5_u32)
+            .flat_map(|row| {
+                [0_u32, 1].into_iter().map(move |col| BlocoCaptura {
+                    id: row * 2 + col,
+                    x: col * 32,
+                    y: row * 32,
+                    width: 32,
+                    height: 32,
+                })
+            })
+            .collect();
+        let mut sched = BandScheduler::new(&tiles, 160, 32);
+        assert_eq!(sched.band_count(), 5);
+        // Fecha faixas 2, 1 e 3 (miolo): faixa 2 deve disparar ANTES de 0 e 4 terminarem!
+        assert!(sched.mark_tile_done(tiles[4]).is_empty());
+        assert!(sched.mark_tile_done(tiles[5]).is_empty());
+        assert!(sched.mark_tile_done(tiles[2]).is_empty());
+        assert!(sched.mark_tile_done(tiles[3]).is_empty());
+        assert!(sched.mark_tile_done(tiles[6]).is_empty());
+        let ready = sched.mark_tile_done(tiles[7]);
+        assert_eq!(ready, vec![(2, 64, 96)], "faixa central deve sair enquanto bordas ainda rendem");
+        // Fecha bordas 0 e 4: libera todas as restantes.
+        let r0 = sched.mark_tile_done(tiles[0]);
+        assert!(r0.is_empty());
+        let r1 = sched.mark_tile_done(tiles[1]);
+        assert_eq!(r1, vec![(0, 0, 32), (1, 32, 64)]);
+        assert!(sched.mark_tile_done(tiles[8]).is_empty());
+        let r2 = sched.mark_tile_done(tiles[9]);
+        assert_eq!(r2, vec![(3, 96, 128), (4, 128, 160)]);
+    }
 
     #[test]
     fn nevoa_da_captura_compoe_como_a_previa_e_preserva_o_quarto_canal() {

@@ -51,6 +51,8 @@ pub mod settings_class;
 pub mod shadow_denoise_link;
 pub mod sky_seen;
 pub mod state;
+pub mod video_reuse;
+pub mod video_temporal;
 
 #[cfg(feature = "native")]
 pub mod textures;

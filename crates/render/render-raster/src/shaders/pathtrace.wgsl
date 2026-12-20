@@ -76,11 +76,19 @@ struct PtSceneHit {
 @group(0) @binding(12) var pt_alpha_atlas: texture_2d_array<f32>;
 @group(0) @binding(13) var pt_alpha_sampler: sampler;
 
+struct GpuLightTreeNode {
+    bounds_min_power: vec4<f32>,
+    bounds_max_cose: vec4<f32>,
+    axis_coso: vec4<f32>,
+    links: vec4<u32>,
+};
+
 @group(1) @binding(0) var<uniform> lights_count: LightsCount;
 @group(1) @binding(1) var<storage, read> lights: array<GpuLight>;
 @group(1) @binding(2) var<uniform> area_lights_count: AreaLightsCount;
 @group(1) @binding(3) var<storage, read> area_lights: array<GpuAreaLight>;
 @group(1) @binding(4) var ies_profiles: texture_2d_array<f32>;
+@group(1) @binding(5) var<storage, read> light_tree: array<GpuLightTreeNode>;
 
 @group(2) @binding(0) var gbuffer_albedo: texture_2d<f32>;
 @group(2) @binding(1) var gbuffer_normal_rough: texture_2d<f32>;
@@ -136,8 +144,9 @@ const PT_LIGHT_SCALE_BASE: f32 = 7.5e-5;
 const PT_RR_MIN_BOUNCE: u32 = 2u;
 const PT_RR_MIN_PROB: f32 = 0.05;
 const PT_RR_MAX_PROB: f32 = 0.95;
-const PT_MAX_POINT_LIGHTS: u32 = 32u;
-const PT_MAX_AREA_LIGHTS: u32 = 8u;
+const PT_MAX_POINT_LIGHTS: u32 = 512u;
+const PT_MAX_AREA_LIGHTS: u32 = 128u;
+const PT_LIGHT_TREE_MIN_LIGHTS: u32 = 12u;
 const PT_SUN_FACING_FADE: f32 = 0.02;
 const PT_RAY_BIAS_M: f32 = 0.0012;
 const PT_INDIRECT_CLAMP: f32 = 4.0;
@@ -1189,6 +1198,89 @@ fn pt_cloud_shadow_vis(p: vec3<f32>) -> f32 {
     return mix(mix(t00, t10, frac.x), mix(t01, t11, frac.x), frac.y);
 }
 
+struct PtLightTreeSample {
+    valid: bool,
+    light_index: u32,
+    kind: u32,
+    pdf: f32,
+};
+
+fn pt_light_tree_node_importance(node: GpuLightTreeNode, p: vec3<f32>, n: vec3<f32>) -> f32 {
+    let power = node.bounds_min_power.w;
+    if (power <= 0.0) {
+        return 0.0;
+    }
+    let bmin = node.bounds_min_power.xyz;
+    let bmax = node.bounds_max_cose.xyz;
+    let furthest_n = vec3<f32>(
+        select(bmin.x, bmax.x, n.x >= 0.0),
+        select(bmin.y, bmax.y, n.y >= 0.0),
+        select(bmin.z, bmax.z, n.z >= 0.0),
+    );
+    if (dot(furthest_n - p, n) <= 0.0) {
+        return 0.0;
+    }
+    let center = 0.5 * (bmin + bmax);
+    let to_c = center - p;
+    let dist_c2 = dot(to_c, to_c);
+    let diag = bmax - bmin;
+    let diag2 = dot(diag, diag);
+    let d2_eff = max(dist_c2, 0.25 * diag2 + 0.25);
+
+    let inv_dc = inverseSqrt(max(dist_c2, 1e-6));
+    let dir_to_c = to_c * inv_dc;
+    let sin_u = clamp(0.5 * sqrt(diag2) * inv_dc, 0.0, 1.0);
+    let cos_n = clamp(dot(n, dir_to_c) + sin_u, 0.08, 1.0);
+
+    let cos_o = node.axis_coso.w;
+    var emit_term = 1.0;
+    if (cos_o > -0.999) {
+        let theta_o = acos(clamp(cos_o, -1.0, 1.0));
+        let theta_e = acos(clamp(node.bounds_max_cose.w, -1.0, 1.0));
+        let theta_u = asin(sin_u);
+        let cos_ax = clamp(dot(node.axis_coso.xyz, -dir_to_c), -1.0, 1.0);
+        let theta_rel = max(acos(cos_ax) - theta_o - theta_u, 0.0);
+        if (theta_rel >= theta_e && theta_e < PT_PI * 0.99) {
+            emit_term = 0.01;
+        } else {
+            emit_term = max(cos(theta_rel), 0.1);
+        }
+    }
+    return (power * cos_n * emit_term) / d2_eff;
+}
+
+fn pt_sample_light_tree(p: vec3<f32>, n: vec3<f32>, u_in: f32) -> PtLightTreeSample {
+    var u = clamp(u_in, 0.0, 0.9999999);
+    var node_idx = 0u;
+    var pdf = 1.0;
+    for (var depth = 0u; depth < 32u; depth = depth + 1u) {
+        let node = light_tree[node_idx];
+        if (node.links.z == 1u) {
+            return PtLightTreeSample(pdf > 0.0, node.links.x, node.links.y, pdf);
+        }
+        let left = node.links.x;
+        let right = node.links.y;
+        let wl = pt_light_tree_node_importance(light_tree[left], p, n);
+        let wr = pt_light_tree_node_importance(light_tree[right], p, n);
+        let wsum = wl + wr;
+        if (wsum <= 0.0) {
+            return PtLightTreeSample(false, 0u, 0u, 0.0);
+        }
+        let pl = wl / wsum;
+        if (u < pl) {
+            pdf = pdf * pl;
+            u = clamp(u / max(pl, 1e-7), 0.0, 0.9999999);
+            node_idx = left;
+        } else {
+            let pr = 1.0 - pl;
+            pdf = pdf * pr;
+            u = clamp((u - pl) / max(pr, 1e-7), 0.0, 0.9999999);
+            node_idx = right;
+        }
+    }
+    return PtLightTreeSample(false, 0u, 0u, 0.0);
+}
+
 fn pt_eval_direct_nee_foliage(
     p: vec3<f32>,
     n: vec3<f32>,
@@ -1278,11 +1370,108 @@ fn pt_eval_direct_nee_foliage(
         out = out + diffuse * sky_fill;
     }
 
-    // 2. Luzes pontuais e spot + perfil fotométrico com WRS estratificado (4 estratos no primário,
-    // 2 nos rebatimentos): garante que luzes ocluídas atrás de paredes não sufoquem luzes visíveis.
+    // 2. Luzes pontuais, spot e de área:
+    // - Cenas com muitas luzes (> 12) usam a árvore binária por importância em O(K log N).
+    // - Cenas pequenas (<= 12) mantêm o WRS estratificado original (4 estratos no primário, 2 nos rebatimentos).
     if (allow_local_lights) {
     let light_scale = PT_LIGHT_SCALE_BASE * (1.0 + pt.lighting.y);
     let n_pts = min(lights_count.count.x, PT_MAX_POINT_LIGHTS);
+    let n_area = min(area_lights_count.count.x, PT_MAX_AREA_LIGHTS);
+    let use_light_tree = (n_pts + n_area) > PT_LIGHT_TREE_MIN_LIGHTS && light_tree[0].links.w > 0u;
+    if (use_light_tree) {
+        let k_samples = select(4u, 12u, is_primary);
+        let inv_k = 1.0 / f32(k_samples);
+        for (var s_idx = 0u; s_idx < k_samples; s_idx = s_idx + 1u) {
+            let u_tree = (f32(s_idx) + pt_rand(rng)) * inv_k;
+            let pick = pt_sample_light_tree(p, n, u_tree);
+            if (!pick.valid || pick.pdf <= 1e-7) {
+                continue;
+            }
+            let inv_pdf = inv_k / pick.pdf;
+            if (pick.kind == 0u && pick.light_index < n_pts) {
+                let li = pick.light_index;
+                let l_rec = lights[li];
+                let to_l_pre = l_rec.pos_range.xyz - p;
+                let d2_pre = dot(to_l_pre, to_l_pre);
+                let r_eff_pre = select(derived_range(l_rec.color_int.w), l_rec.pos_range.w, l_rec.pos_range.w > 0.0);
+                if (d2_pre >= r_eff_pre * r_eff_pre || dot(to_l_pre, n) <= 0.0) {
+                    continue;
+                }
+                if ((l_rec.info.x & LIGHT_FLAG_SPOT) != 0u) {
+                    let inv_d_pre = inverseSqrt(max(d2_pre, 1e-12));
+                    if (!(dot(l_rec.dir_cone.xyz, -to_l_pre * inv_d_pre) > l_rec.dir_cone.w)) {
+                        continue;
+                    }
+                }
+                let s = light_incident(p, l_rec);
+                if (s.visible) {
+                    let nl = max(dot(n, s.l), 0.0);
+                    if (nl > 0.0) {
+                        var vis = vec3<f32>(1.0);
+                        if ((l_rec.info.x & LIGHT_FLAG_CAST_SHADOW) != 0u) {
+                            let dist_l = sqrt(d2_pre);
+                            if (dist_l > 0.03) {
+                                vis = pt_shadow_visibility(p_shadow, to_l_pre / dist_l, dist_l - 0.025);
+                            }
+                        }
+                        if (max(vis.r, max(vis.g, vis.b)) > 0.0) {
+                            let ies = ies_profile_factor(ies_profiles, s.l, l_rec.dir_cone.xyz, l_rec.info.w);
+                            let incident = s.radiance * ies * nl / PT_PI * light_scale;
+                            var local_spec = vec3<f32>(0.0);
+                            if (!skip_spec) {
+                                let h = normalize(s.l + v);
+                                let n_dot_h = max(dot(n, h), 0.0);
+                                let v_dot_h = max(dot(v, h), 0.0);
+                                let spec = pt_d_ggx(n_dot_h, alpha) * pt_v_smith_ggx(nl, n_dot_v, alpha) * pt_f_schlick(v_dot_h, f0);
+                                local_spec = min(incident * (PT_PI * spec), vec3<f32>(PT_HDR_F16_MAX));
+                            }
+                            var contrib = diffuse * incident + local_spec;
+                            if (sheen.x > 0.0) {
+                                let hl = normalize(s.l + v);
+                                let n_dot_hl = max(dot(n, hl), 0.0);
+                                contrib = contrib + incident * (PT_PI * pt_sheen_brdf(sheen.x, sheen.y, nl, n_dot_v, n_dot_hl)) * pt_sheen_color(albedo, sheen.z);
+                            }
+                            out = out + contrib * vis * inv_pdf;
+                        }
+                    }
+                }
+            } else if (pick.kind == 1u && pick.light_index < n_area) {
+                let ai = pick.light_index;
+                let a_rec = area_lights[ai];
+                let to_area = a_rec.pos_halfw.xyz - p;
+                let area_n = normalize(a_rec.dir_halfh.xyz);
+                if (dot(-to_area, area_n) <= 0.0) {
+                    continue;
+                }
+                let hw = a_rec.pos_halfw.w;
+                let hh = select(a_rec.dir_halfh.w, hw, a_rec.info.x == AREA_LIGHT_SHAPE_DISC);
+                let r_emit = sqrt(hw * hw + hh * hh);
+                if (dot(to_area, n) + r_emit <= 0.0 && dot(to_area, geom_n) + r_emit <= 0.0) {
+                    continue;
+                }
+                let s = area_light_sample(p, n, v, diffuse, f0, roughness, a_rec);
+                if (s.visible) {
+                    var vis = vec3<f32>(1.0);
+                    if ((a_rec.info.y & 1u) != 0u) {
+                        let basis = area_light_basis(area_n);
+                        let ju = (pt_rand(rng) * 2.0 - 1.0) * hw;
+                        let jv = (pt_rand(rng) * 2.0 - 1.0) * hh;
+                        let area_pt = a_rec.pos_halfw.xyz + basis.right * ju + basis.up * jv;
+                        let to_a = area_pt - p;
+                        let dist_a = length(to_a);
+                        if (dist_a > 0.04) {
+                            vis = pt_shadow_visibility(p_shadow, to_a / dist_a, dist_a - 0.03);
+                        }
+                    }
+                    if (max(vis.r, max(vis.g, vis.b)) > 0.0) {
+                        let ies = ies_profile_factor(ies_profiles, s.l, a_rec.dir_halfh.xyz, a_rec.info.w);
+                        let contrib = (s.diffuse + s.specular) * ies * light_scale;
+                        out = out + contrib * vis * inv_pdf;
+                    }
+                }
+            }
+        }
+    } else {
     let n_strata = select(2u, 4u, is_primary);
     var res_w_sum = array<f32, 4>(0.0, 0.0, 0.0, 0.0);
     var res_picked_w = array<f32, 4>(0.0, 0.0, 0.0, 0.0);
@@ -1363,7 +1552,6 @@ fn pt_eval_direct_nee_foliage(
     }
 
     // 3. Luzes de área (quad/disco) + perfil fotométrico + WRS estratificado (2 estratos no primário, 1 nos rebatimentos).
-    let n_area = min(area_lights_count.count.x, PT_MAX_AREA_LIGHTS);
     let n_area_strata = select(1u, 2u, is_primary);
     var area_w_sum = array<f32, 2>(0.0, 0.0);
     var area_picked_w = array<f32, 2>(0.0, 0.0);
@@ -1419,6 +1607,7 @@ fn pt_eval_direct_nee_foliage(
                 out = out + area_picked_contrib[slot] * vis * (area_w_sum[slot] / pick_w);
             }
         }
+    }
     }
     }
 

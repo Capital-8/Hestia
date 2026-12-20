@@ -558,7 +558,10 @@ impl StillRenderer for GpuStillRenderer {
         let denoise_t0 = Instant::now();
         let mut ran_oidn = false;
         let mut fallback_ran = false;
-        if self.will_denoise_capture(settings) {
+        if pending.already_denoised {
+            ran_oidn = true;
+            self.denoise_report = DenoiseReport::Applied;
+        } else if self.will_denoise_capture(settings) {
             self.denoise_report = DenoiseReport::Failed;
             match render_post::oidn::OidnSession::open(Some(render_post::oidn::oidn_burst_threads_here())) {
                 Ok(mut session) => match session.denoise_hdr_cancellable(&mut pending.buffers, &|| cancel.is_cancelled()) {
@@ -584,7 +587,7 @@ impl StillRenderer for GpuStillRenderer {
             // Reserva: sem o OIDN (ausente ou com falha) a captura não sai crua; o relatório continua dizendo a verdade.
             eprintln!("[hestia-render] aviso: filtro simples de reserva aplicado no lugar do OIDN");
         }
-        if ran_oidn || fallback_ran {
+        if !pending.already_denoised && (ran_oidn || fallback_ran) {
             self.perfil
                 .registrar("reducao_ruido", denoise_t0.elapsed().as_secs_f64() * 1000.0);
         }
@@ -610,7 +613,7 @@ impl StillRenderer for GpuStillRenderer {
         }
         frame.pixels = pixels;
         if ran_oidn {
-            frame.stats.oidn_ms = Some(oidn_started.elapsed().as_secs_f64() * 1000.0);
+            frame.stats.oidn_ms = pending.denoised_ms.or_else(|| Some(oidn_started.elapsed().as_secs_f64() * 1000.0));
         }
         Ok(ran_oidn)
     }

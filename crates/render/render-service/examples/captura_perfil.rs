@@ -7,7 +7,7 @@
 //! agregada e grava o JSON no caminho informado.
 //!
 //! Uso:
-//! `cargo run --release -p render-service --example captura_perfil -- <scene.snapshot> <nivel> <resolucao> <saida.json> [--repeticoes N] [--amostras N] [--modo frio|app]`
+//! `cargo run --release -p render-service --example captura_perfil -- <scene.snapshot> <nivel> <resolucao> <saida.json> [--repeticoes N] [--amostras N] [--modo frio|app] [--salvar-png caminho.png]`
 //!
 //! `--modo frio` (padrão) cria um grafo novo por repetição (captura fria). `--modo app` cria um
 //! único renderer/grafo reutilizado entre as capturas: antes roda alguns quadros de prévia, depois
@@ -81,6 +81,18 @@ impl Modo {
     }
 }
 
+/// Copia a imagem de uma captura medida para o caminho pedido em `--salvar-png`.
+fn salvar_captura_png(origem: &std::path::Path, destino: &std::path::Path) -> Result<(), String> {
+    if !origem.exists() {
+        return Ok(());
+    }
+    if let Some(parent) = destino.parent().filter(|p| !p.as_os_str().is_empty()) {
+        std::fs::create_dir_all(parent).map_err(|error| format!("{}: {error}", parent.display()))?;
+    }
+    std::fs::copy(origem, destino).map_err(|error| format!("{}: {error}", destino.display()))?;
+    Ok(())
+}
+
 fn modo_de_texto(texto: &str) -> Result<Modo, String> {
     match normalizar(texto).as_str() {
         "frio" => Ok(Modo::Frio),
@@ -100,6 +112,7 @@ struct Args {
     repeticoes: u32,
     amostras: u32,
     modo: Modo,
+    salvar_png: Option<PathBuf>,
 }
 
 fn ler_args() -> Result<Args, String> {
@@ -107,6 +120,7 @@ fn ler_args() -> Result<Args, String> {
     let mut repeticoes = 3_u32;
     let mut amostras = 0_u32;
     let mut modo = Modo::Frio;
+    let mut salvar_png: Option<PathBuf> = None;
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
         match arg.as_str() {
@@ -122,11 +136,15 @@ fn ler_args() -> Result<Args, String> {
                 let valor = it.next().ok_or_else(|| "--modo exige frio ou app".to_owned())?;
                 modo = modo_de_texto(&valor)?;
             }
+            "--salvar-png" => {
+                let valor = it.next().ok_or_else(|| "--salvar-png exige um caminho".to_owned())?;
+                salvar_png = Some(PathBuf::from(valor));
+            }
             outro => posicionais.push(outro.to_owned()),
         }
     }
     if posicionais.len() != 4 {
-        return Err("uso: captura_perfil <scene.snapshot> <Rascunho|Boa|Alta|Máxima> <1080p|QHD> <saida.json> [--repeticoes N] [--amostras N] [--modo frio|app]".to_owned());
+        return Err("uso: captura_perfil <scene.snapshot> <Rascunho|Boa|Alta|Máxima> <1080p|QHD> <saida.json> [--repeticoes N] [--amostras N] [--modo frio|app] [--salvar-png caminho.png]".to_owned());
     }
     let (nivel, nivel_rotulo) = nivel_de_captura(&posicionais[1])?;
     let (largura, altura, resolucao_rotulo) = resolucao(&posicionais[2])?;
@@ -141,6 +159,7 @@ fn ler_args() -> Result<Args, String> {
         repeticoes,
         amostras,
         modo,
+        salvar_png,
     })
 }
 
@@ -274,6 +293,11 @@ fn executar() -> Result<(), String> {
             );
             match outcome {
                 StillOutcome::Done(done) => {
+                    if indice == 1 {
+                        if let Some(destino) = args.salvar_png.as_ref() {
+                            salvar_captura_png(&dir_canon.join("captura_perfil_app_2.png"), destino)?;
+                        }
+                    }
                     let relatorio = done
                         .stats
                         .perfil_etapas
@@ -324,6 +348,11 @@ fn executar() -> Result<(), String> {
             drop(grafo);
             match outcome {
                 StillOutcome::Done(done) => {
+                    if execucao == 1 {
+                        if let Some(destino) = args.salvar_png.as_ref() {
+                            salvar_captura_png(&dir_canon.join("captura_perfil_1.png"), destino)?;
+                        }
+                    }
                     let relatorio = done
                         .stats
                         .perfil_etapas

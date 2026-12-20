@@ -70,6 +70,7 @@ use crate::area_lights::{resolve_area_lights, AreaLightPack, AreaLightsCount, Gp
 use crate::culling::{Frustum, CULL_EPSILON};
 use crate::gpu::GpuContext;
 use crate::ies_lights::{self, IesPack};
+use crate::light_tree::{build_light_tree, GpuLightTreeNode, GPU_LIGHT_TREE_NODE_BYTES, PT_MAX_AREA_LIGHTS, PT_MAX_POINT_LIGHTS};
 use crate::lights::{derived_range, resolve_lights, LightPack, LightsCount, GPU_LIGHT_BYTES};
 use crate::params::{IES_PROFILE_MAX, IES_TEXTURE_HEIGHT, IES_TEXTURE_WIDTH, RT_AREA_SHADOW_MAX, RT_LIGHT_SHADOW_MAX};
 use crate::rt::area_shadow::{assign_area_shadow_layers, select_area_shadow_lights, RT_AREA_SHADOW_FORMAT};
@@ -227,6 +228,9 @@ pub struct FrameLights {
     shadow_storage: wgpu::Buffer,
     /// Luzes de área com `castShadow` na ordem das camadas (`info.z`), lidas pelo compute `area-shadow`.
     area_shadow_storage: wgpu::Buffer,
+    /// Árvore binária de luzes por importância (`GpuLightTreeNode`, 64 B por nó) para o traceador.
+    light_tree_storage: wgpu::Buffer,
+    light_tree_capacity: u32,
     /// Máscara `R32Float` em array, uma camada por luz com sombra; vive aqui porque o grupo 3 é um só.
     /// Mantida viva junto do `mask_view` (o view sozinho não é dono do recurso).
     _mask: wgpu::Texture,
@@ -338,6 +342,9 @@ impl FrameLights {
         let area_count = create_uniform(device, "hestia.frame_lights.area.count", std::mem::size_of::<AreaLightsCount>() as u64);
         let shadow_storage = create_storage(device, "hestia.frame_lights.shadow", RT_LIGHT_SHADOW_MAX, GPU_LIGHT_BYTES);
         let area_shadow_storage = create_storage(device, "hestia.frame_lights.area_shadow", RT_AREA_SHADOW_MAX, GPU_AREA_LIGHT_BYTES);
+        let light_tree_capacity = ((PT_MAX_POINT_LIGHTS + PT_MAX_AREA_LIGHTS) * 2).max(1);
+        let light_tree_storage = create_storage(device, "hestia.frame_lights.light_tree", light_tree_capacity, GPU_LIGHT_TREE_NODE_BYTES);
+        gpu.queue.write_buffer(&light_tree_storage, 0, bytemuck::bytes_of(&GpuLightTreeNode::empty()));
         let bind = create_bind_group(
             device,
             layout,
@@ -357,6 +364,8 @@ impl FrameLights {
             area_count,
             shadow_storage,
             area_shadow_storage,
+            light_tree_storage,
+            light_tree_capacity,
             _mask: mask,
             mask_view,
             _area_mask: area_mask,
@@ -423,6 +432,12 @@ impl FrameLights {
         &self.area_storage
     }
 
+    /// Storage buffer da árvore binária de luzes por importância (`GpuLightTreeNode`).
+    #[must_use]
+    pub fn light_tree_buffer(&self) -> &wgpu::Buffer {
+        &self.light_tree_storage
+    }
+
     /// Bind group do grupo 3 (contagens, storages das luzes, máscaras e perfis IES).
     #[must_use]
     pub fn bind_group(&self) -> &wgpu::BindGroup {
@@ -472,6 +487,7 @@ impl FrameLights {
         u64::from(self.capacity) * (GPU_LIGHT_BYTES as u64 + GPU_AREA_LIGHT_BYTES as u64)
             + u64::from(RT_LIGHT_SHADOW_MAX) * GPU_LIGHT_BYTES as u64
             + u64::from(RT_AREA_SHADOW_MAX) * GPU_AREA_LIGHT_BYTES as u64
+            + u64::from(self.light_tree_capacity) * GPU_LIGHT_TREE_NODE_BYTES as u64
             + (std::mem::size_of::<LightsCount>() + std::mem::size_of::<AreaLightsCount>()) as u64
     }
 
@@ -525,6 +541,16 @@ impl FrameLights {
         }
         // z = 0: nenhuma camada de área publicada; o passe de sombra chama `set_area_shadow_layers`.
         queue.write_buffer(&self.area_count, 0, bytemuck::bytes_of(&area.counts()));
+
+        // Atualiza a árvore binária de importância (sem tocar em `LightsCount.count.w`, usado pelo filtro de sombra).
+        let tree_nodes = build_light_tree(&point.lights, &area.lights);
+        if tree_nodes.is_empty() {
+            queue.write_buffer(&self.light_tree_storage, 0, bytemuck::bytes_of(&GpuLightTreeNode::empty()));
+        } else {
+            let max_nodes = self.light_tree_capacity as usize;
+            let upload_slice = &tree_nodes[..tree_nodes.len().min(max_nodes)];
+            queue.write_buffer(&self.light_tree_storage, 0, bytemuck::cast_slice(upload_slice));
+        }
 
         FrameLightPacks {
             point,
