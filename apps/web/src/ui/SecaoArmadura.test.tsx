@@ -1476,7 +1476,7 @@ describe('ArmaduraPrevia: piramidal, bloco sob estaca, armadura quadrada e ganch
     expect(svgPrevia(circular)).not.toContain('data-estribo="retangular"');
   });
 
-  it('estribo circular usa fechamento por sobreposição (um arco contínuo, sem dois ganchos em U)', () => {
+  it('estribo circular usa anel com sobreposição curta e dois ganchos em U para dentro que se cruzam levemente', () => {
     const regras: ArmaduraDef[] = [
       regraBase({ papel: 'longitudinal', direcao: 'vertical', face: 'ambas', bitolaMm: 16, quantidade: 8 }),
       regraBase({ papel: 'estribo', direcao: 'horizontal', bitolaMm: 5, quantidade: 5 }),
@@ -1486,15 +1486,60 @@ describe('ArmaduraPrevia: piramidal, bloco sob estaca, armadura quadrada e ganch
     });
     const preview = svgPrevia(html);
     expect(preview).toContain('data-estribo="circular"');
-    const grupoEstribo = /data-papel="estribo"[^>]*data-estribo="circular"[^>]*>([\s\S]*?)<\/g>/.exec(preview)?.[1] ?? '';
+    const inicioGrupo = preview.search(/data-papel="estribo"[^>]*data-estribo="circular"/);
+    expect(inicioGrupo).toBeGreaterThanOrEqual(0);
+    const grupoEstribo = preview.slice(inicioGrupo);
     expect(grupoEstribo).toContain('data-gancho="135"');
-    const caminhos = [...grupoEstribo.matchAll(/<path[^>]*class="arm-svg-gancho"[^>]*data-gancho="135"[^>]*>/g)];
-    expect(caminhos).toHaveLength(1);
-    expect(caminhos[0]![0]).not.toContain('data-gancho-fechamento');
-    const d = /d="([^"]+)"/.exec(caminhos[0]![0])?.[1] ?? '';
-    // Um único traçado contínuo (um único M) — não há dois arcos em U ou "M...L...M...".
-    expect((d.match(/M/g) ?? []).length).toBe(1);
-    expect((d.match(/L/g) ?? []).length).toBeGreaterThan(20);
+    expect(grupoEstribo).toContain('data-gancho-fechamento="circular"');
+    const caminhos = [...grupoEstribo.matchAll(/<path[^>]*class="arm-svg-gancho"[^>]*data-gancho="135"[^>]*>/g)].map((m) => m[0]);
+    expect(caminhos).toHaveLength(2);
+    expect(caminhos.filter((tag) => tag.includes('data-gancho-ponta="inicio"'))).toHaveLength(1);
+    expect(caminhos.filter((tag) => tag.includes('data-gancho-ponta="fim"'))).toHaveLength(1);
+    const pontosDePath = (tag: string): Array<[number, number]> => {
+      const d = /d="([^"]+)"/.exec(tag)?.[1] ?? '';
+      const nums = (d.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number);
+      const pts: Array<[number, number]> = [];
+      for (let i = 0; i + 1 < nums.length; i += 2) pts.push([nums[i]!, nums[i + 1]!]);
+      return pts;
+    };
+    const cx = 80;
+    const cy = 72;
+    const rPx = (0.2 - 0.025 - 0.0025) * 215;
+    const hooks = caminhos.map(pontosDePath);
+    for (const pts of hooks) {
+      expect(pts.length).toBeGreaterThanOrEqual(7);
+      // Cada gancho nasce no anel e termina bem para dentro (dobra em U visível, não sobreposta ao anel).
+      const raioIni = Math.hypot(pts[0]![0] - cx, pts[0]![1] - cy);
+      const raioFim = Math.hypot(pts[pts.length - 1]![0] - cx, pts[pts.length - 1]![1] - cy);
+      expect(raioIni).toBeLessThanOrEqual(rPx + 0.5);
+      expect(raioFim).toBeLessThan(rPx * 0.7);
+    }
+    // Os trechos retos das duas dobras se cruzam perto das pontas.
+    const cruzam = (a: [number, number], b: [number, number], c: [number, number], d: [number, number]): boolean => {
+      const o = (p: [number, number], q: [number, number], r: [number, number]): number =>
+        (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+      return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
+    };
+    const h0 = hooks[0]!;
+    const h1 = hooks[1]!;
+    expect(
+      cruzam(
+        h0[h0.length - 2]!,
+        h0[h0.length - 1]!,
+        h1[h1.length - 2]!,
+        h1[h1.length - 1]!,
+      ),
+    ).toBe(true);
+    // O corpo do estribo é um traçado contínuo com anel + trecho final sobreposto por dentro.
+    const anel = [...grupoEstribo.matchAll(/<path[^>]*class="[^"]*arm-svg-estribo[^"]*"[^>]*>/g)]
+      .map((m) => m[0])
+      .find((tag) => tag.includes('d="M'));
+    expect(anel).toBeTruthy();
+    const ptsAnel = pontosDePath(anel!);
+    expect(ptsAnel.length).toBeGreaterThan(50);
+    const raiosAnel = ptsAnel.map(([x, y]) => Math.hypot(x - cx, y - cy));
+    expect(Math.max(...raiosAnel)).toBeGreaterThan(rPx - 0.7);
+    expect(Math.min(...raiosAnel)).toBeLessThan(rPx - 1);
   });
 });
 
@@ -1610,5 +1655,49 @@ describe('SecaoArmadura: término do longitudinal da estaca, penetração da est
       .map((tag) => Number(/y1="([\d.]+)"/.exec(tag)?.[1] ?? 'NaN'));
     expect(linhas).toHaveLength(1);
     expect(linhas[0]).toBeGreaterThan(24);
+  });
+});
+
+describe('SecaoArmadura: arranque igual ao pilar', () => {
+  it('oferece modo personalizado/igual ao pilar e oculta campos inertes quando igual ao pilar', () => {
+    const base = regraBase({ papel: 'arranque', direcao: 'vertical', bitolaMm: 12.5, quantidade: 4 });
+    const manual = renderArm('footing', [base]);
+    expect(contem(manual, 'data-modo-arranque="1"')).toBe(true);
+    const ariaMaterial = `aria-label="${t('pt', 'arm_material')} 1"`;
+    expect(contem(manual, `id="ctx-0-bitola"`)).toBe(true);
+    expect(contem(manual, 'id="ctx-0-modo"')).toBe(true);
+    expect(contem(manual, 'id="ctx-0-recobrimento"')).toBe(true);
+    expect(contem(manual, ariaMaterial)).toBe(true);
+    expect(contem(manual, 'data-arranque-igual-pilar-dica="1"')).toBe(false);
+
+    const igual = renderArm('footing', [{ ...base, arranqueIgualPilar: true }]);
+    expect(contem(igual, 'data-modo-arranque="1"')).toBe(true);
+    expect(contem(igual, 'data-arranque-igual-pilar-dica="1"')).toBe(true);
+    expect(contem(igual, t('pt', 'arm_arranque_igual_pilar_dica'))).toBe(true);
+    expect(contem(igual, 'id="ctx-0-bitola"')).toBe(false);
+    expect(contem(igual, 'id="ctx-0-modo"')).toBe(false);
+    expect(contem(igual, 'id="ctx-0-recobrimento"')).toBe(false);
+    expect(contem(igual, ariaMaterial)).toBe(false);
+    // Término e gancho continuam disponíveis.
+    expect(contem(igual, 'data-termino="arranque"')).toBe(true);
+    expect(contem(igual, 'id="ctx-0-gancho"')).toBe(true);
+    expect(resumoRegra({ ...base, arranqueIgualPilar: true }, (k, args) => t('pt', k, args), 'pt', 'footing')).toContain(
+      t('pt', 'arm_arranque_igual_pilar'),
+    );
+    expect(normalizarRegraParaPapel('footing', { ...base, arranqueIgualPilar: true }, 'malha')).not.toHaveProperty('arranqueIgualPilar');
+
+    // Em outro tipo de elemento o controle de modo de arranque não aparece.
+    const viga = renderArm('beam', [regraBase({ papel: 'estribo', direcao: 'transversal', bitolaMm: 5, quantidade: 2 })]);
+    expect(contem(viga, 'data-modo-arranque="1"')).toBe(false);
+  });
+
+  it('todas as chaves de i18n do arranque igual ao pilar existem nos 7 idiomas', () => {
+    const idiomas = ['pt', 'en', 'es', 'de', 'fr', 'it', 'pl'] as const;
+    for (const lang of idiomas) {
+      const dict = I18N[lang] as unknown as Record<string, string | undefined>;
+      for (const k of ['arm_arranque_modo', 'arm_arranque_personalizado', 'arm_arranque_igual_pilar', 'arm_arranque_igual_pilar_dica'] as const) {
+        expect(dict[k], `${lang}:${k}`).toBeTruthy();
+      }
+    }
   });
 });

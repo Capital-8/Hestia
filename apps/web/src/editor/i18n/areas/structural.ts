@@ -274,6 +274,10 @@ export const PT_STRUCTURAL = {
   arm_estaca_termino_altura: 'Altura personalizada',
   arm_estaca_altura: 'Altura acima da base do bloco',
   arm_estaca_altura_max: 'Máximo: topo do bloco menos recobrimento ({v} m)',
+  arm_arranque_modo: 'Arranque',
+  arm_arranque_personalizado: 'Personalizado (regra)',
+  arm_arranque_igual_pilar: 'Igual ao pilar',
+  arm_arranque_igual_pilar_dica: 'Gera uma barra de arranque para cada barra vertical do pilar, com a mesma bitola, aço, cobrimento e posição; as opções de término e gancho continuam valendo.',
 } as const;
 
 export const EN_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -539,6 +543,10 @@ export const EN_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   arm_estaca_termino_altura: 'Custom height',
   arm_estaca_altura: 'Height above block bottom',
   arm_estaca_altura_max: 'Maximum: block top less cover ({v} m)',
+  arm_arranque_modo: 'Starter bars',
+  arm_arranque_personalizado: 'Custom (rule)',
+  arm_arranque_igual_pilar: 'Same as column',
+  arm_arranque_igual_pilar_dica: 'Generates one starter bar for each vertical column bar, with the same diameter, steel, cover and position; termination and hook options still apply.',
 };
 
 export const ES_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -804,6 +812,10 @@ export const ES_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   arm_estaca_termino_altura: 'Altura personalizada',
   arm_estaca_altura: 'Altura sobre la base del bloque',
   arm_estaca_altura_max: 'Máximo: tope del bloque menos recubrimiento ({v} m)',
+  arm_arranque_modo: 'Arranque',
+  arm_arranque_personalizado: 'Personalizado (regla)',
+  arm_arranque_igual_pilar: 'Igual que el pilar',
+  arm_arranque_igual_pilar_dica: 'Genera una barra de arranque para cada barra vertical del pilar, con el mismo diámetro, acero, recubrimiento y posición; las opciones de término y gancho siguen valiendo.',
 };
 
 export const DE_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -1069,6 +1081,10 @@ export const DE_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   arm_estaca_termino_altura: 'Benutzerdefinierte Höhe',
   arm_estaca_altura: 'Höhe über Blockunterseite',
   arm_estaca_altura_max: 'Maximum: Blockoberseite abzüglich Betondeckung ({v} m)',
+  arm_arranque_modo: 'Stützenanschluss',
+  arm_arranque_personalizado: 'Benutzerdefiniert (Regel)',
+  arm_arranque_igual_pilar: 'Wie Stütze',
+  arm_arranque_igual_pilar_dica: 'Erzeugt einen Anschlussstab für jede vertikale Stützenbewehrung mit gleichem Durchmesser, Stahl, Betondeckung und Lage; Abschluss- und Hakenoptionen gelten weiter.',
 };
 
 export const FR_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -1334,6 +1350,10 @@ export const FR_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   arm_estaca_termino_altura: 'Hauteur personnalisée',
   arm_estaca_altura: 'Hauteur au-dessus de la base du massif',
   arm_estaca_altura_max: 'Maximum : haut du massif moins enrobage ({v} m)',
+  arm_arranque_modo: 'Ancrages',
+  arm_arranque_personalizado: 'Personnalisé (règle)',
+  arm_arranque_igual_pilar: 'Identique au poteau',
+  arm_arranque_igual_pilar_dica: 'Génère une barre d’ancrage pour chaque barre verticale du poteau, avec le même diamètre, acier, enrobage et position ; les options de fin et de crochet restent valables.',
 };
 
 export const IT_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -1599,6 +1619,10 @@ export const IT_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   arm_estaca_termino_altura: 'Altezza personalizzata',
   arm_estaca_altura: 'Altezza sopra la base del blocco',
   arm_estaca_altura_max: 'Massimo: sommità del blocco meno copriferro ({v} m)',
+  arm_arranque_modo: 'Ancoraggi',
+  arm_arranque_personalizado: 'Personalizzato (regola)',
+  arm_arranque_igual_pilar: 'Uguale alla colonna',
+  arm_arranque_igual_pilar_dica: 'Genera una barra di ancoraggio per ogni barra verticale della colonna, con lo stesso diametro, acciaio, copriferro e posizione; le opzioni di termine e gancio restano valide.',
 };
 
 export const PL_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -1864,4 +1888,8 @@ export const PL_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   arm_estaca_termino_altura: 'Niestandardowa wysokość',
   arm_estaca_altura: 'Wysokość nad spodem bloku',
   arm_estaca_altura_max: 'Maksimum: wierzch bloku bez otuliny ({v} m)',
+  arm_arranque_modo: 'Starty',
+  arm_arranque_personalizado: 'Niestandardowe (reguła)',
+  arm_arranque_igual_pilar: 'Jak słup',
+  arm_arranque_igual_pilar_dica: 'Generuje jeden pręt startowy dla każdego pionowego pręta słupa, z tą samą średnicą, stalą, otuliną i położeniem; opcje zakończenia i haka nadal obowiązują.',
 };

@@ -75,14 +75,16 @@ interface ArmaduraDef {
   arranqueNivelId?: string;       // nível de destino do topo do arranque (elevação do nível + deslocamento)
   arranqueDeslocamentoM?: number; // -1000..1000 m, padrão 0: somado à elevação de arranqueNivelId
   arranqueAlturaM?: number;       // 0..1000 m: altura fixa acima do topo da sapata (alternativa)
+  arranqueIgualPilar?: boolean;   // arranque de sapata: uma barra por longitudinal do pilar, com mesma bitola/aço/cobrimento/posição
   estacaAlturaM?: number;         // longitudinal de estaca: altura do topo acima da base do bloco (0..1000 m)
 }
 ```
 
 Limites em `ARMADURA_LIMITS`: até 32 regras por tipo, bitola 4..40 mm, espaçamento 5..50 cm, recobrimento 10..100 mm,
 até 20 zonas por regra, camada 0..50, folga entre camadas 0..200 mm, teto de 5000 barras geradas por elemento e
-densidade do aço 7850 kg/m³. `arranqueNivelId` (texto não vazio, máx. 100), `arranqueDeslocamentoM` (-1000..1000 m) e
-`arranqueAlturaM` (0..1000 m) também são validados por `validarArmadura` e preservados por `normalizarArmadura`.
+densidade do aço 7850 kg/m³. `arranqueNivelId` (texto não vazio, máx. 100), `arranqueDeslocamentoM` (-1000..1000 m),
+`arranqueAlturaM` (0..1000 m) e `arranqueIgualPilar` (booleano) também são validados por `validarArmadura` e preservados
+por `normalizarArmadura`.
 `quantidade` tem precedência sobre `espacamentoCm` quando ambos existem; zonas sobrescrevem a regra-mãe no trecho
 `de..ate` (m). `gancho`, `ganchoInicio`, `ganchoFim`, `forma` e `camada` são validados (valores/limites) e
 retrocompatíveis: regras antigas continuam válidas. `forma` é uma dica didática do schema; os defaults de geometria
@@ -228,6 +230,7 @@ interface ArmaduraBarra {
   comprimentoCorteM?: number; // = comprimentoM (caminho desenvolvido)
   ganchos?: ArmaduraGanchoAplicado[];
   camada?: number;            // camada adotada em malhas/vigas
+  recobrimentoMm?: number;    // recobrimento da regra que gerou a barra (mm), aditivo
 }
 ```
 
@@ -262,10 +265,13 @@ interface ArmaduraBarra {
   canto), sem sobrepor os ramos principais; cantos arredondados densificados. Em pilar circular/estaca redonda, o estribo é um anel
   circular de centro em `cob + Øest/2` e raio de eixo `Rc = largura/2 - cob - Øest/2`, com todas as barras/ganchos
   dentro do concreto (`raio ≤ Rc`) e os longitudinais envolvidos (seu eixo fica em `largura/2 - cob - Øest - Ølong/2`).
-  O fechamento é uma **amarração por pequena sobreposição**: o anel dá uma volta completa e a ponta final avança um
-  pequeno arco (proporcional ao trecho reto do gancho, alguns graus) por dentro da ponta inicial, com leve deslocamento
-  radial para dentro — sem os dois ganchos em "U" para dentro do círculo; é um laço único que "se atravessa um pouco e
-  se amarra", com `anguloGraus = 0` gerando anel fechado exato sem sobreposição. Estações
+  O fechamento é uma **amarração por pequena sobreposição com dois ganchos em "U" para dentro**: o anel dá uma volta
+  completa e a ponta final avança um pequeno arco por dentro da ponta inicial, com leve deslocamento radial para dentro;
+  cada ponta faz sua dobra/gancho para dentro com o ângulo configurado (90/135/180°, padrão 135°), raio de dobra e trecho
+  reto próprios. O ângulo da sobreposição acompanha o raio da dobra (`≈ 0,4·R/Rc` por lado, limitado a 0,12 rad), de modo
+  que os dois ganchos ficam próximos ao fechamento e suas pontas se cruzam/amarram levemente perto das extremidades,
+  formando um "U" claramente visível para dentro — não apenas um arco concêntrico sobreposto ao anel. Com
+  `anguloGraus = 0` o resultado é um anel fechado exato sem sobreposição. Estações
   seguem `zonas`/`espacamentoCm` ao longo da altura, com margem de superfície `cob + Øest/2`. O canto do gancho
   alterna entre estações (TR/TL) no estribo retangular.
 
@@ -367,8 +373,8 @@ interface ArmaduraBarra {
   do pé) ficam **por dentro** dele em planta, com margem/inset `max(cob, cobEst) + Øest + Øbarra/2` (análogo ao
   longitudinal dentro de estribo em pilar/viga), de modo que nenhum ponto de malha/gancho/arranque fique fora ou
   atravessando o estribo. Sem estribo perimetral, mantém-se a margem antiga `cob + Øbarra/2`.
-- **Arranques de sapata**: posições no contorno interno do pilar (`cob + raio` das faces do pilar), com pé horizontal
-  dobrado 90° para fora apoiado **acima** da malha inferior (centro em `zFoot = z0 + baseMalhaInferior + raio`, isto é,
+- **Arranques de sapata**: por padrão (modo personalizado) as posições ficam no contorno interno do pilar
+  (`cob + raio` das faces do pilar), com pé horizontal dobrado 90° para fora apoiado **acima** da malha inferior (centro em `zFoot = z0 + baseMalhaInferior + raio`, isto é,
   a superfície inferior da barra tangencia o topo da malha inferior; `baseMalhaInferior` é a profundidade máxima das
   camadas de malha `face` inferior/ambas, sem contar a malha superior; sem malha, `zFoot` fica em `cob + raio` do
   fundo). O pé é controlado por `ganchoInicio ?? gancho` (padrão 90°): `0`/`reta` gera barra vertical reta sem dobra, e
@@ -385,6 +391,15 @@ interface ArmaduraBarra {
   3. senão, modo legado: `zEnd = topoDoPilar - cobPilar - raio` (via `columnElevationSpan`).
   Se `zEnd <= zFoot + 1e-6`, avisa e ignora a regra de arranque. Com dobra de pé, o trecho vertical sobe de `zFoot`
   até `zEnd` (a dobra de 90° só é aplicada se `zEnd > zFoot + R`), mantendo todos os pontos dentro do concreto.
+- **Arranque igual ao pilar (`arranqueIgualPilar: true`)**: ignora bitola, quantidade, espaçamento, recobrimento e
+  material próprios da regra de arranque e gera **uma barra de arranque para cada longitudinal vertical do pilar
+  associado**, com a mesma bitola, aço, cobrimento e posição em planta (relativa ao centro/rotação do pilar). Funciona
+  para pilar retangular/circular e com regras longitudinais mistas (faces, cantos, camadas, bitolas diferentes): cada
+  barra gerada toma a bitola/aço/cobrimento da regra longitudinal do pilar que a originou (`ArmaduraBarra.recobrimentoMm`),
+  e o pé/zEnd/gancho continuam obedecendo ao término e ao gancho da regra de arranque (usando o raio e o trecho reto da
+  bitola efetiva de cada barra). Se o pilar não tiver longitudinal, avisa e ignora a regra; se alguma posição ficar fora
+  do contorno da sapata com cobrimento, avisa e ignora (como no modo personalizado). O resumo/UI mostram "Igual ao pilar"
+  e ocultam os campos inertes de bitola/distribuição/recobrimento/aço, mantendo término e gancho editáveis.
 
 ### 3.7 Sapata piramidal (tronco de pirâmide)
 

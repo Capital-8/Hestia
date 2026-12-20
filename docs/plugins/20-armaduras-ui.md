@@ -41,8 +41,9 @@ persistido é o mesmo contrato de `@hestia/model` (`ArmaduraDef` em `packages/mo
    - **prévia fiel à seção do 3D**: usa a geometria real do tipo (escala uniforme, cobrimento e bitola dos estribos);
      cada camada é posicionada pelo Δ real do modelo (espessura da camada anterior = maior bitola da camada + folga
      `folgaCamadaMm`, padrão 10 mm), sem inset fixo exagerado. Pilar/estaca circular (`shape: 'round'`) desenha concreto
-     circular; com `secaoArmadura: 'circular'` (padrão) mostra o **estribo circular** com o fechamento por pequena
-     sobreposição amarrada (uma ponta avança por dentro da outra, sem ganchos em "U") e longitudinais distribuídos no
+     circular; com `secaoArmadura: 'circular'` (padrão) mostra o **estribo circular** como um traçado contínuo com
+     anel + trecho final sobreposto por dentro e **dois ganchos em "U" para dentro** (dobra/raio/trecho próprios das
+     configurações do estribo) que se cruzam/amarram levemente junto ao fechamento, e longitudinais distribuídos no
      círculo interno (faces, cantos ou perímetro); com `secaoArmadura: 'quadrada'` (estaca com armadura quadrada) mostra
      o mesmo concreto circular com **estribo quadrado arredondado** de 4 cantos e 4 barras nos cantos. No pilar
      retangular, `ambas` distribui de forma simétrica/perimetral pelo contorno interno
@@ -107,6 +108,12 @@ persistido é o mesmo contrato de `@hestia/model` (`ArmaduraDef` em `packages/mo
    - **Distribuição**: seletor segmentado **Espaçamento**/**Quantidade**, campo com botões **− / +** e atalhos de
      espaçamento (10/15/20/30 cm), oculto para bordas/abertura que são geradas por aresta/vão;
    - **Recobrimento** (mm);
+   - **Modo do arranque** (somente sapata + arranque, seletor segmentado `data-modo-arranque`): **Personalizado
+     (regra)** (padrão, usa bitola/distribuição/recobrimento/aço da própria regra) ou **Igual ao pilar**
+     (`arranqueIgualPilar: true`, gera uma barra por longitudinal do pilar associado com mesma bitola/aço/cobrimento/
+     posição). No modo igual ao pilar os campos inertes (bitola, distribuição, recobrimento e aço) são ocultados e
+     aparece a dica `data-arranque-igual-pilar-dica`; término e gancho continuam editáveis e o resumo da regra mostra
+     “Igual ao pilar”;
    - **Término do arranque** (somente sapata + arranque): **Topo do pilar (legado)** (sem campos extras),
      **Nível + deslocamento** (`arranqueNivelId` via lista de níveis do projeto + campo `arranqueDeslocamentoM` em m)
      ou **Altura fixa** (`arranqueAlturaM` em m acima do topo da sapata). Trocar de modo limpa os campos dos outros

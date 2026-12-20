@@ -175,6 +175,11 @@ export interface ArmaduraDef {
   /** Arranque de sapata: altura fixa acima do topo da sapata (alternativa a `arranqueNivelId`). */
   arranqueAlturaM?: number;
   /**
+   * Arranque de sapata: gera uma barra para cada longitudinal vertical do pilar associado, com a mesma bitola, aço,
+   * cobrimento e posição (ignora bitola/quantidade/espaçamento/próprios do arranque; término e gancho continuam da regra).
+   */
+  arranqueIgualPilar?: boolean;
+  /**
    * Estaca (longitudinal em bloco sob estaca): altura personalizada do topo da barra acima da face inferior do bloco
    * (m). Ausente = até o topo do bloco descontado o recobrimento/raio. Máximo prático = topo do bloco menos
    * recobrimento (o gerador limita/avisa se exceder).
@@ -425,6 +430,9 @@ export function validarArmadura(lista: unknown, contexto = 'armadura'): string[]
     if (r.estacaAlturaM !== undefined && (!isNum(r.estacaAlturaM) || r.estacaAlturaM < 0 || r.estacaAlturaM > 1000)) {
       issues.push(msg(contexto, `${p}: estacaAlturaM deve estar entre 0 e 1000 m.`));
     }
+    if (r.arranqueIgualPilar !== undefined && typeof r.arranqueIgualPilar !== 'boolean') {
+      issues.push(msg(contexto, `${p}: arranqueIgualPilar deve ser booleano.`));
+    }
     if (r.zonas !== undefined) {
       if (!Array.isArray(r.zonas)) {
         issues.push(msg(contexto, `${p}: zonas deve ser uma lista.`));
@@ -536,6 +544,8 @@ export interface ArmaduraBarra {
   ganchos?: ArmaduraGanchoAplicado[];
   /** Camada adotada em malhas/vigas (0 = mais externa). Aditivo. */
   camada?: number;
+  /** Recobrimento da regra que gerou a barra (mm), aditivo. */
+  recobrimentoMm?: number;
 }
 
 export interface ArmaduraResumo {
@@ -1280,11 +1290,13 @@ function estriboRetangular2D(
 }
 
 /**
- * Estribo circular (pilar redondo/estaca): anel de raio de eixo `Rc = largura/2 − cob − Øest/2`. O fechamento é uma
- * amarração simples: o anel dá uma volta completa e a ponta final avança um pequeno arco por dentro da ponta inicial
- * (`lap`, sobreposição de ~poucos graus, deslocada radialmente para dentro), sem formar os dois ganchos em "U" para
- * dentro do círculo. `anguloGraus = 0` gera um anel fechado exato sem sobreposição. Os metadados de gancho continuam
- * sendo devolvidos para o resumo/prévia.
+ * Estribo circular (pilar redondo/estaca): anel de raio de eixo `Rc = largura/2 − cob − Øest/2`, com fechamento por
+ * transposição/amarração das pontas: o anel dá uma volta completa e a ponta final avança um pequeno arco por dentro da
+ * ponta inicial (sobreposição curta, deslocada radialmente) e cada ponta faz sua dobra/gancho para dentro com o ângulo
+ * configurado (90/135/180°; `0` = anel fechado exato), com raio de dobra e trecho reto próprios. O ângulo da
+ * sobreposição é proporcional ao raio da dobra (`≈ 0,4·R/Rc` por lado, limitado a 0,12 rad), de modo que os dois
+ * ganchos fiquem próximos junto ao fechamento e suas pontas se cruzem/amarrem levemente perto das extremidades —
+ * formando um "U" visível para dentro, sem ficar apenas sobrepostos ao próprio anel.
  */
 function estriboCircular2D(
   Rc: number,
@@ -1303,21 +1315,79 @@ function estriboCircular2D(
     }
     return { pontos: loop, ganchos: [] };
   }
-  // Comprimento de sobreposição (arco) pequeno e proporcional ao trecho reto do gancho; a ponta final corre por
-  // dentro do anel no mesmo sentido, apenas se atravessando/amarrando, sem dobra em U.
-  const delta = clamp((0.5 * Math.max(0, compReto)) / Math.max(Rc, 1e-6), 0.025, 0.22);
-  const offset = Math.min(Math.max(0.001, R * 0.7), Math.max(0.0005, Rc * 0.18));
-  const totalSweep = 2 * Math.PI + 2 * delta;
-  const N = Math.max(24, Math.round(40 * (totalSweep / (2 * Math.PI))));
-  const pts: Vec2[] = [];
+  const delta = Math.min(0.12, Math.max(0.002, (0.4 * R) / Rc));
+  const offset = Math.min(Math.max(0.0008, R * 0.5), Math.max(0.0005, Rc * 0.08));
+  const N = 48;
+  const ring: Vec2[] = [];
+  // Anel principal (volta completa a partir de -delta) + trecho final sobreposto por dentro até +delta.
   for (let i = 0; i <= N; i++) {
-    const f = i / N;
-    const theta = -delta + totalSweep * f;
-    // Primeira volta completa em Rc; o excesso final (2*delta) desce suavemente para dentro, sobrepondo o início.
-    const excess = Math.max(0, (theta - (2 * Math.PI - delta)) / (2 * delta));
-    const r = Rc - offset * excess;
-    pts.push({ x: r * Math.cos(theta), y: r * Math.sin(theta) });
+    const a = -delta + (2 * Math.PI * i) / N;
+    ring.push({ x: Rc * Math.cos(a), y: Rc * Math.sin(a) });
   }
+  const lapSteps = 6;
+  for (let i = 1; i <= lapSteps; i++) {
+    const a = -delta + 2 * Math.PI + (2 * delta * i) / lapSteps;
+    const r = Rc - offset * (i / lapSteps);
+    ring.push({ x: r * Math.cos(a), y: r * Math.sin(a) });
+  }
+  const arco2D = (
+    inicio: Vec2,
+    travel: [number, number],
+    turn: [number, number],
+  ): { pontos: Vec2[]; dirFim: [number, number] } => {
+    const segs = segmentosArco(A);
+    const aRad = (A * Math.PI) / 180;
+    const pontos: Vec2[] = [inicio];
+    for (let i = 1; i <= segs; i++) {
+      const th = (aRad * i) / segs;
+      pontos.push({
+        x: inicio.x + R * (1 - Math.cos(th)) * turn[0] + R * Math.sin(th) * travel[0],
+        y: inicio.y + R * (1 - Math.cos(th)) * turn[1] + R * Math.sin(th) * travel[1],
+      });
+    }
+    const dirFim: [number, number] = [
+      Math.sin(aRad) * turn[0] + Math.cos(aRad) * travel[0],
+      Math.sin(aRad) * turn[1] + Math.cos(aRad) * travel[1],
+    ];
+    return { pontos, dirFim };
+  };
+  const pStart = ring[0]!;
+  const pEnd = ring[ring.length - 1]!;
+  // Início do anel em -delta: a tangente CCW é (-sin(-delta), cos(-delta)); o gancho inicial é calculado para trás
+  // (tangente horária) dobrando para dentro (-radial).
+  const a0 = -delta;
+  const startArc = arco2D(
+    pStart,
+    [-(-Math.sin(a0)), -Math.cos(a0)],
+    [-Math.cos(a0), -Math.sin(a0)],
+  );
+  const startTip: Vec2 = {
+    x: startArc.pontos[startArc.pontos.length - 1]!.x + compReto * startArc.dirFim[0],
+    y: startArc.pontos[startArc.pontos.length - 1]!.y + compReto * startArc.dirFim[1],
+  };
+  // Fim do trecho sobreposto em +delta (raio interno): continua no sentido CCW e dobra para dentro.
+  const a1 = delta;
+  const endArc = arco2D(
+    pEnd,
+    [-Math.sin(a1), Math.cos(a1)],
+    [-Math.cos(a1), -Math.sin(a1)],
+  );
+  const endTip: Vec2 = {
+    x: endArc.pontos[endArc.pontos.length - 1]!.x + compReto * endArc.dirFim[0],
+    y: endArc.pontos[endArc.pontos.length - 1]!.y + compReto * endArc.dirFim[1],
+  };
+  const pts: Vec2[] = [];
+  const add = (p: Vec2): void => {
+    const last = pts[pts.length - 1];
+    if (last && Math.hypot(last.x - p.x, last.y - p.y) < 1e-9) return;
+    pts.push(p);
+  };
+  // Caminho contínuo: ponta livre do gancho inicial -> arco/gancho inicial -> anel + sobreposição -> gancho final.
+  add(startTip);
+  for (let i = startArc.pontos.length - 1; i >= 0; i--) add(startArc.pontos[i]!);
+  for (let i = 1; i < ring.length; i++) add(ring[i]!);
+  for (let i = 1; i < endArc.pontos.length; i++) add(endArc.pontos[i]!);
+  add(endTip);
   return {
     pontos: pts,
     ganchos: [
@@ -1491,6 +1561,7 @@ function pushBar(
     comprimentoCorteM: comprimentoM,
     ganchos: (opts.ganchos ?? []).map((g) => ({ ...g })),
     ...(opts.camada !== undefined ? { camada: opts.camada } : {}),
+    recobrimentoMm: regra.recobrimentoMm ?? ARMADURA_PADROES.recobrimentoMm,
   });
   return true;
 }
@@ -4019,64 +4090,101 @@ function generateFooting(project: Project, e: Footing, type: FootingType, regras
         sink.avisos.push(`Elemento ${e.id}: tipo do pilar "${col.typeId}" não encontrado para arranque.`);
         continue;
       }
-      const coverCol = cover;
-      const stay = colType.shape === 'round';
-      const hx = colType.width / 2 - coverCol - rad;
-      const hy = colType.depth / 2 - coverCol - rad;
-      const rInner = colType.width / 2 - coverCol - rad;
-      if (stay ? !(rInner > 1e-6) : !(hx > 1e-6 && hy > 1e-6)) {
-        sink.avisos.push(`Elemento ${e.id}: seção do pilar insuficiente para arranque Ø${regra.bitolaMm}mm; regra ignorada.`);
-        continue;
-      }
-      const innerPerim = stay ? 2 * Math.PI * rInner : 2 * (hx + hy);
-      let count = regra.quantidade !== undefined ? Math.max(1, Math.round(regra.quantidade)) : Math.max(stay ? 6 : 4, Math.ceil(innerPerim / Math.max(1e-3, (regra.espacamentoCm ?? 15) / 100)));
-      if (regra.quantidade === undefined && regra.espacamentoCm === undefined) {
-        sink.avisos.push(`Elemento ${e.id}: arranque sem espacamentoCm/quantidade; usando 15 cm.`);
-      }
-      const cap = stay ? Math.max(1, Math.floor((2 * Math.PI * rInner) / Math.max(1e-4, d * 1.05 + 0.002))) : Math.max(1, Math.floor((2 * Math.PI * Math.max(1e-4, Math.hypot(hx, hy))) / Math.max(1e-4, d * 1.05 + 0.002)));
-      if (count > cap) {
-        sink.avisos.push(`Elemento ${e.id}: quantidade ${count} de arranques não cabe sem sobreposição; limitada a ${cap}.`);
-        count = cap;
-      }
-      const locais = stay
-        ? filtrarSobreposicao(pontosCirculo(rInner, count), d * 1.02 + 0.002).pontos
-        : distribuirLongitudinaisRetangulo(hx, hy, 0, count, d).pontos;
+      const avisarArranque = (texto: string): void => {
+        if (!sink.avisos.includes(texto)) sink.avisos.push(texto);
+      };
+      const cos = Math.cos(col.rotation);
+      const sin = Math.sin(col.rotation);
       const colSpan = columnElevationSpan(project, col);
-      const zFoot = span.z0 + baseMalhaInferior + rad;
-      // Destino do topo do arranque: nível + deslocamento (precedência) > altura fixa acima da sapata > topo do pilar.
-      let zEnd: number;
-      if (regra.arranqueNivelId !== undefined) {
-        const nivel = project.levels?.find((l) => l.id === regra.arranqueNivelId);
-        if (nivel) {
-          zEnd = levelElevation(project, regra.arranqueNivelId) + (regra.arranqueDeslocamentoM ?? 0) - coverCol - rad;
-        } else {
-          sink.avisos.push(
-            `Elemento ${e.id}: nível "${regra.arranqueNivelId}" do arranque não encontrado; usando o topo do pilar.`,
-          );
-          zEnd = colSpan.z1 - coverCol - rad;
+      type ArranqueBarra = {
+        ptLocal: Vec2;
+        bitolaMm: number;
+        material: string;
+        recobrimentoMm: number;
+        face?: ArmaduraFace;
+      };
+      let arranques: ArranqueBarra[] = [];
+      if (regra.arranqueIgualPilar === true) {
+        // Igual ao pilar: uma barra de arranque para cada longitudinal vertical do pilar associado, na mesma posição
+        // local (relativa ao centro/rotação do pilar), mesma bitola, mesmo aço e mesmo cobrimento.
+        const colGerado = gerarArmaduraEstrutural(project, col, colType);
+        const longs = colGerado.barras.filter((b) => b.papel === 'longitudinal');
+        if (longs.length === 0) {
+          sink.avisos.push(`Elemento ${e.id}: pilar "${col.id}" não possui longitudinal para o arranque igual ao pilar; regra ignorada.`);
+          continue;
         }
-      } else if (regra.arranqueAlturaM !== undefined) {
-        zEnd = span.z1 + regra.arranqueAlturaM - coverCol - rad;
+        const zRef = colSpan.z0 + colSpan.height / 2;
+        arranques = longs.map((b) => {
+          let melhor = b.pontos[0]!;
+          let melhorDist = Infinity;
+          for (const p of b.pontos) {
+            const dd = Math.abs(p[2] - zRef);
+            if (dd < melhorDist) {
+              melhorDist = dd;
+              melhor = p;
+            }
+          }
+          const dx = melhor[0] - col.at.x;
+          const dy = melhor[1] - col.at.y;
+          return {
+            ptLocal: { x: dx * cos + dy * sin, y: -dx * sin + dy * cos },
+            bitolaMm: b.bitolaMm,
+            material: b.material,
+            recobrimentoMm: b.recobrimentoMm ?? regra.recobrimentoMm ?? ARMADURA_PADROES.recobrimentoMm,
+            face: b.face,
+          };
+        });
       } else {
-        zEnd = colSpan.z1 - coverCol - rad;
-      }
-      if (!(zEnd > zFoot + 1e-6)) {
-        sink.avisos.push(`Elemento ${e.id}: altura insuficiente para o arranque alcançar o destino (topo do pilar/nível/altura); regra ignorada.`);
-        continue;
+        const coverCol = cover;
+        const stay = colType.shape === 'round';
+        const hx = colType.width / 2 - coverCol - rad;
+        const hy = colType.depth / 2 - coverCol - rad;
+        const rInner = colType.width / 2 - coverCol - rad;
+        if (stay ? !(rInner > 1e-6) : !(hx > 1e-6 && hy > 1e-6)) {
+          sink.avisos.push(`Elemento ${e.id}: seção do pilar insuficiente para arranque Ø${regra.bitolaMm}mm; regra ignorada.`);
+          continue;
+        }
+        const innerPerim = stay ? 2 * Math.PI * rInner : 2 * (hx + hy);
+        let count = regra.quantidade !== undefined ? Math.max(1, Math.round(regra.quantidade)) : Math.max(stay ? 6 : 4, Math.ceil(innerPerim / Math.max(1e-3, (regra.espacamentoCm ?? 15) / 100)));
+        if (regra.quantidade === undefined && regra.espacamentoCm === undefined) {
+          sink.avisos.push(`Elemento ${e.id}: arranque sem espacamentoCm/quantidade; usando 15 cm.`);
+        }
+        const cap = stay ? Math.max(1, Math.floor((2 * Math.PI * rInner) / Math.max(1e-4, d * 1.05 + 0.002))) : Math.max(1, Math.floor((2 * Math.PI * Math.max(1e-4, Math.hypot(hx, hy))) / Math.max(1e-4, d * 1.05 + 0.002)));
+        if (count > cap) {
+          sink.avisos.push(`Elemento ${e.id}: quantidade ${count} de arranques não cabe sem sobreposição; limitada a ${cap}.`);
+          count = cap;
+        }
+        const locais = stay
+          ? filtrarSobreposicao(pontosCirculo(rInner, count), d * 1.02 + 0.002).pontos
+          : distribuirLongitudinaisRetangulo(hx, hy, 0, count, d).pontos;
+        arranques = locais.map((ptLocal) => ({
+          ptLocal,
+          bitolaMm: regra.bitolaMm,
+          material: materialOf(regra),
+          recobrimentoMm: regra.recobrimentoMm ?? ARMADURA_PADROES.recobrimentoMm,
+          face: regra.face,
+        }));
       }
       // O pé de 90° é controlado por `gancho` (legado); `ganchoInicio` sobrescreve o pé quando presente.
       const angPedido = ganchoEfetivo(regra, 'inicio', ARMADURA_PADROES.ganchoBordaGraus);
       const ang = angPedido > 0 ? 90 : 0;
-      const Rb = raioDobraCentroM(regra.bitolaMm, materialOf(regra));
-      const hookLen = comprimentoRetoGanchoM(regra.bitolaMm, 90);
-      const margemArranque = margemPlanta(cover, rad);
-      const cos = Math.cos(col.rotation);
-      const sin = Math.sin(col.rotation);
       let avisouDobra = false;
       let avisouFora = false;
-      for (const ptLocal of locais) {
+      for (const arq of arranques) {
+        const dBar = arq.bitolaMm / 1000;
+        const radBar = dBar / 2;
+        const coverBar = (arq.recobrimentoMm ?? ARMADURA_PADROES.recobrimentoMm) / 1000;
+        const materialBar = arq.material || materialOf(regra);
+        const regraBar: ArmaduraDef = {
+          ...regra,
+          bitolaMm: arq.bitolaMm,
+          material: materialBar,
+          recobrimentoMm: arq.recobrimentoMm ?? regra.recobrimentoMm ?? ARMADURA_PADROES.recobrimentoMm,
+        };
+        const ptLocal = arq.ptLocal;
         const wx = col.at.x + ptLocal.x * cos - ptLocal.y * sin;
         const wy = col.at.y + ptLocal.x * sin + ptLocal.y * cos;
+        const margemArranque = margemPlanta(coverBar, radBar);
         if (!pontoEmPoligonoComMargem({ x: wx, y: wy }, polygon, margemArranque)) {
           if (!avisouFora) {
             avisouFora = true;
@@ -4084,6 +4192,32 @@ function generateFooting(project: Project, e: Footing, type: FootingType, regras
           }
           continue;
         }
+        const zFoot = span.z0 + baseMalhaInferior + radBar;
+        // Destino do topo do arranque: nível + deslocamento (precedência) > altura fixa acima da sapata > topo do pilar.
+        let zEnd: number;
+        if (regra.arranqueNivelId !== undefined) {
+          const nivel = project.levels?.find((l) => l.id === regra.arranqueNivelId);
+          if (nivel) {
+            zEnd = levelElevation(project, regra.arranqueNivelId) + (regra.arranqueDeslocamentoM ?? 0) - coverBar - radBar;
+          } else {
+            avisarArranque(
+              `Elemento ${e.id}: nível "${regra.arranqueNivelId}" do arranque não encontrado; usando o topo do pilar.`,
+            );
+            zEnd = colSpan.z1 - coverBar - radBar;
+          }
+        } else if (regra.arranqueAlturaM !== undefined) {
+          zEnd = span.z1 + regra.arranqueAlturaM - coverBar - radBar;
+        } else {
+          zEnd = colSpan.z1 - coverBar - radBar;
+        }
+        if (!(zEnd > zFoot + 1e-6)) {
+          avisarArranque(
+            `Elemento ${e.id}: altura insuficiente para o arranque alcançar o destino (topo do pilar/nível/altura); regra ignorada.`,
+          );
+          continue;
+        }
+        const Rb = raioDobraCentroM(arq.bitolaMm, materialBar);
+        const hookLen = comprimentoRetoGanchoM(arq.bitolaMm, 90);
         // Direção radial para fora (para a dobra de pé) no plano da sapata.
         let dirOut: Vec2;
         const rl = Math.hypot(ptLocal.x, ptLocal.y);
@@ -4097,9 +4231,8 @@ function generateFooting(project: Project, e: Footing, type: FootingType, regras
         let aplicouDobra = false;
         if (ang > 0) {
           // Verifica espaço para a dobra de pé para fora dentro da sapata (margem externa/estribo).
-          const margem = margemArranque;
           const start = { x: wx, y: wy };
-          const maxOut = alcanceLivreNoPoligono(start, dirOut, polygon, margem);
+          const maxOut = alcanceLivreNoPoligono(start, dirOut, polygon, margemArranque);
           const Lh = Math.min(hookLen, Math.max(0, maxOut - Rb));
           if (maxOut >= Rb + 1e-6 && Lh > 1e-6 && zEnd > zFoot + Rb + 1e-6) {
             // Caminho: ponta livre do pé -> arco 90° -> coluna vertical até zEnd.
@@ -4113,7 +4246,7 @@ function generateFooting(project: Project, e: Footing, type: FootingType, regras
             if (zEnd > zFoot + Rb + 1e-6) pushPoint(pts, [start.x, start.y, zEnd]);
             // Confere se a ponta do pé permanece no concreto.
             const ponta = pts[0]!;
-            if (pontoEmPoligonoComMargem({ x: ponta[0], y: ponta[1] }, polygon, margem)) {
+            if (pontoEmPoligonoComMargem({ x: ponta[0], y: ponta[1] }, polygon, margemArranque)) {
               pontos = pts;
               ganchos = [{ anguloGraus: 90, comprimentoRetoM: Lh, raioDobraM: Rb }];
               aplicouDobra = true;
@@ -4131,7 +4264,7 @@ function generateFooting(project: Project, e: Footing, type: FootingType, regras
           ];
           ganchos = [];
         }
-        if (!pushBar(sink, regra, regra.papel, regra.face, pontos, { ganchos })) return;
+        if (!pushBar(sink, regraBar, regra.papel, arq.face ?? regra.face, pontos, { ganchos })) return;
       }
     } else if (regra.papel === 'estribo' || regra.papel === 'borda') {
       // Estribo perimetral fechado (inclusive legado `borda` em sapata): laço(s) horizontal(is) em XY ao redor do

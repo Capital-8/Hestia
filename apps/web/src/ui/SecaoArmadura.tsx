@@ -415,6 +415,7 @@ export function normalizarRegraParaPapel(
     }
   }
   if (novoPapel !== 'longitudinal') delete out.estacaAlturaM;
+  if (novoPapel !== 'arranque') delete out.arranqueIgualPilar;
   if (!s.camada) delete out.camada;
   if (!s.folga) delete out.folgaCamadaMm;
   if (!s.terminoArranque) {
@@ -647,10 +648,13 @@ export function resumoRegra(
       : papelKey ? t(papelKey) : String(regraAtual.papel);
   const direcao = regraAtual.direcao ? t(DIRECAO_KEY[regraAtual.direcao] ?? 'arm_nenhuma') : '';
   partes.push(direcao && regraAtual.direcao ? `${papel} ${direcao}` : papel);
-  if (typeof regraAtual.bitolaMm === 'number') partes.push(`Ø${fmtValor(regraAtual.bitolaMm, lang)}`);
+  const arranquePilar = regraAtual.papel === 'arranque' && regraAtual.arranqueIgualPilar === true;
+  if (!arranquePilar && typeof regraAtual.bitolaMm === 'number') partes.push(`Ø${fmtValor(regraAtual.bitolaMm, lang)}`);
   const fatorDiagonais =
     regraAtual.papel === 'diagonalX' && regraAtual.direcao !== 'diagonalA' && regraAtual.direcao !== 'diagonalB' ? 2 : 1;
-  if (regraAtual.quantidade !== undefined) {
+  if (arranquePilar) {
+    partes.push(t('arm_arranque_igual_pilar'));
+  } else if (regraAtual.quantidade !== undefined) {
     const qtd = regraAtual.quantidade * fatorDiagonais;
     partes.push(qtd === 1 ? t('arm_barras_um') : t('arm_barras_varias', { n: qtd }));
   } else if (regraAtual.espacamentoCm !== undefined) {
@@ -851,6 +855,8 @@ function CartaoRegra({
       ? Math.max(0, alturaBlocoM - capaEstaca - radEstaca)
       : 1000;
   const terminoEstacaAltura = regraAtual.estacaAlturaM !== undefined;
+  const ehArranqueSapata = tipo === 'footing' && regraAtual.papel === 'arranque';
+  const arranqueIgualPilar = ehArranqueSapata && regraAtual.arranqueIgualPilar === true;
   if (!materiaisOpcoes.includes(materialAtual)) materiaisOpcoes.push(materialAtual);
   const dobraOpcoes: Array<{ valor: string; rotulo: string }> = [
     { valor: '', rotulo: t('arm_dobra_auto') },
@@ -883,6 +889,33 @@ function CartaoRegra({
       {ativa && (
         <>
           <div className="arm-campos">
+            {ehArranqueSapata && (
+              <div className="arm-campo arm-largo" data-modo-arranque="1">
+                <span className="arm-campo-label">{t('arm_arranque_modo')}</span>
+                <Segmentado<'personalizado' | 'igualPilar'>
+                  value={arranqueIgualPilar ? 'igualPilar' : 'personalizado'}
+                  ariaLabel={`${t('arm_arranque_modo')} ${n}`}
+                  disabled={disabled}
+                  opcoes={[
+                    { valor: 'personalizado', rotulo: t('arm_arranque_personalizado') },
+                    { valor: 'igualPilar', rotulo: t('arm_arranque_igual_pilar') },
+                  ]}
+                  onChange={(v) => {
+                    if (v === 'igualPilar') {
+                      onUpdate({ ...regraAtual, arranqueIgualPilar: true });
+                    } else {
+                      const { arranqueIgualPilar: _ig, ...resto } = regraAtual;
+                      onUpdate(resto);
+                    }
+                  }}
+                />
+                {arranqueIgualPilar && (
+                  <span className="arm-dica" data-arranque-igual-pilar-dica="1">
+                    {t('arm_arranque_igual_pilar_dica')}
+                  </span>
+                )}
+              </div>
+            )}
             <div className="arm-campo">
               <label htmlFor={`${id}-papel`}>{t('arm_papel')}</label>
               <Lista
@@ -922,43 +955,45 @@ function CartaoRegra({
                 />
               </div>
             )}
-            <div className="arm-campo arm-largo">
-              <label htmlFor={`${id}-bitola`}>{t('arm_bitola')}</label>
-              <div className="arm-bitola-linha">
-                <div className="arm-bitola-opcoes" role="group" aria-label={t('arm_bitola')}>
-                  {BITOLAS_COMUNS.map((b) => (
-                    <Botao
-                      key={b}
-                      variante="small"
-                      ligado={regraAtual.bitolaMm === b}
+            {!arranqueIgualPilar && (
+              <div className="arm-campo arm-largo">
+                <label htmlFor={`${id}-bitola`}>{t('arm_bitola')}</label>
+                <div className="arm-bitola-linha">
+                  <div className="arm-bitola-opcoes" role="group" aria-label={t('arm_bitola')}>
+                    {BITOLAS_COMUNS.map((b) => (
+                      <Botao
+                        key={b}
+                        variante="small"
+                        ligado={regraAtual.bitolaMm === b}
+                        disabled={disabled}
+                        title={`${t('arm_bitola')} Ø${fmtBitola(b)} mm`}
+                        onClick={() => onUpdate({ ...regraAtual, bitolaMm: b })}
+                      >
+                        {fmtBitola(b)}
+                      </Botao>
+                    ))}
+                  </div>
+                  <span className="arm-bitola-custom">
+                    <NumField
+                      id={`${id}-bitola`}
+                      value={regraAtual.bitolaMm}
+                      decimals={1}
+                      unit="mm"
+                      min={ARMADURA_LIMITS.bitolaMinMm}
+                      max={ARMADURA_LIMITS.bitolaMaxMm}
                       disabled={disabled}
-                      title={`${t('arm_bitola')} Ø${fmtBitola(b)} mm`}
-                      onClick={() => onUpdate({ ...regraAtual, bitolaMm: b })}
-                    >
-                      {fmtBitola(b)}
-                    </Botao>
-                  ))}
+                      strictRange
+                      invalid={invalido}
+                      describedBy={desc}
+                      onInvalid={(_, motivo) => aoInvalidar(t('arm_bitola'), motivo)}
+                      onValid={aoValidar}
+                      onCommit={(v) => onUpdate({ ...regraAtual, bitolaMm: Math.round(v * 10) / 10 })}
+                    />
+                  </span>
                 </div>
-                <span className="arm-bitola-custom">
-                  <NumField
-                    id={`${id}-bitola`}
-                    value={regraAtual.bitolaMm}
-                    decimals={1}
-                    unit="mm"
-                    min={ARMADURA_LIMITS.bitolaMinMm}
-                    max={ARMADURA_LIMITS.bitolaMaxMm}
-                    disabled={disabled}
-                    strictRange
-                    invalid={invalido}
-                    describedBy={desc}
-                    onInvalid={(_, motivo) => aoInvalidar(t('arm_bitola'), motivo)}
-                    onValid={aoValidar}
-                    onCommit={(v) => onUpdate({ ...regraAtual, bitolaMm: Math.round(v * 10) / 10 })}
-                  />
-                </span>
               </div>
-            </div>
-            {spec.distribuicao && (
+            )}
+            {!arranqueIgualPilar && spec.distribuicao && (
               <div className="arm-campo arm-largo">
                 <label htmlFor={`${id}-modo`}>{t('arm_distribuicao')}</label>
                 <div className="arm-modo-linha" id={`${id}-modo`}>
@@ -1046,24 +1081,26 @@ function CartaoRegra({
                 </div>
               </div>
             )}
-            <div className="arm-campo">
-              <label htmlFor={`${id}-recobrimento`}>{t('arm_recobrimento')}</label>
-              <NumField
-                id={`${id}-recobrimento`}
-                value={regraAtual.recobrimentoMm ?? ARMADURA_PADROES.recobrimentoMm}
-                decimals={0}
-                unit="mm"
-                min={ARMADURA_LIMITS.recobrimentoMinMm}
-                max={ARMADURA_LIMITS.recobrimentoMaxMm}
-                disabled={disabled}
-                strictRange
-                invalid={invalido}
-                describedBy={desc}
-                onInvalid={(_, motivo) => aoInvalidar(t('arm_recobrimento'), motivo)}
-                onValid={aoValidar}
-                onCommit={(v) => onUpdate({ ...regraAtual, recobrimentoMm: Math.round(v) })}
-              />
-            </div>
+            {!arranqueIgualPilar && (
+              <div className="arm-campo">
+                <label htmlFor={`${id}-recobrimento`}>{t('arm_recobrimento')}</label>
+                <NumField
+                  id={`${id}-recobrimento`}
+                  value={regraAtual.recobrimentoMm ?? ARMADURA_PADROES.recobrimentoMm}
+                  decimals={0}
+                  unit="mm"
+                  min={ARMADURA_LIMITS.recobrimentoMinMm}
+                  max={ARMADURA_LIMITS.recobrimentoMaxMm}
+                  disabled={disabled}
+                  strictRange
+                  invalid={invalido}
+                  describedBy={desc}
+                  onInvalid={(_, motivo) => aoInvalidar(t('arm_recobrimento'), motivo)}
+                  onValid={aoValidar}
+                  onCommit={(v) => onUpdate({ ...regraAtual, recobrimentoMm: Math.round(v) })}
+                />
+              </div>
+            )}
           </div>
           {contextoEstaca && tipo === 'column' && regraAtual.papel === 'longitudinal' && (
             <div className="arm-termino" data-termino="estaca">
@@ -1293,16 +1330,18 @@ function CartaoRegra({
                   )}
                 </div>
               )}
-              <div className="arm-campo">
-                <label htmlFor={`${id}-material`}>{t('arm_material')}</label>
-                <Segmentado<string>
-                  value={materialAtual}
-                  ariaLabel={`${t('arm_material')} ${n}`}
-                  disabled={disabled}
-                  opcoes={materiaisOpcoes.map((m) => ({ valor: m, rotulo: m }))}
-                  onChange={(v) => onUpdate({ ...regraAtual, material: v })}
-                />
-              </div>
+              {!arranqueIgualPilar && (
+                <div className="arm-campo">
+                  <label htmlFor={`${id}-material`}>{t('arm_material')}</label>
+                  <Segmentado<string>
+                    value={materialAtual}
+                    ariaLabel={`${t('arm_material')} ${n}`}
+                    disabled={disabled}
+                    opcoes={materiaisOpcoes.map((m) => ({ valor: m, rotulo: m }))}
+                    onChange={(v) => onUpdate({ ...regraAtual, material: v })}
+                  />
+                </div>
+              )}
               {spec.camada && (
                 <div className="arm-campo">
                   <label htmlFor={`${id}-camada`}>{t('arm_camada')}</label>

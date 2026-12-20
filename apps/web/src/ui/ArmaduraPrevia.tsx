@@ -649,33 +649,68 @@ function ganchoRetangular(x0: number, y0: number, x1: number, y1: number, ang: n
 }
 
 /**
- * Fechamento do estribo circular (espelha `estriboCircular2D`): anel quase completo com uma ponta final curta que
- * avança por dentro da ponta inicial, levemente deslocada para dentro ("se atravessa um pouco, se amarrando"), sem
- * os dois ganchos em "U" para dentro do círculo.
+ * Estribo circular (espelha `estriboCircular2D`): anel de raio `r` com uma volta completa e trecho final curto
+ * sobreposto por dentro até o fechamento, mais duas dobras/ganchos para dentro (raio de dobra e trecho reto) nas
+ * pontas — o ângulo da sobreposição acompanha o raio da dobra para que os dois ganchos fiquem próximos ao fechamento
+ * e suas pontas se cruzem/amarrem levemente, formando um "U" visível para dentro. `ang = 0` = anel fechado.
  */
-function ganchoCircular(cx: number, cy: number, r: number, ang: number): ReactElement | null {
-  if (!(ang > 0)) return null;
-  const delta = clamp(0.14, 0.05, 0.22);
-  const offset = Math.min(Math.max(0.8, r * 0.14), Math.max(0.5, r * 0.2));
-  const totalSweep = 2 * Math.PI + 2 * delta;
-  const N = Math.max(40, Math.round(52 * (totalSweep / (2 * Math.PI))));
-  const pontos: Array<[number, number]> = [];
-  for (let i = 0; i <= N; i++) {
-    const f = i / N;
-    const theta = -delta + totalSweep * f;
-    const excess = clamp((theta - (2 * Math.PI - delta)) / (2 * delta), 0, 1);
-    const ri = r - offset * excess;
-    pontos.push([cx + ri * Math.cos(theta), cy + ri * Math.sin(theta)]);
+function estriboCirculoPreview(
+  r: number,
+  ang: number,
+): { anel: Array<[number, number]>; ganchos: Array<Array<[number, number]>> } {
+  const N = 64;
+  if (!(ang > 0)) {
+    const loop: Array<[number, number]> = [];
+    for (let i = 0; i <= N; i++) {
+      const a = (2 * Math.PI * i) / N;
+      loop.push([r * Math.cos(a), r * Math.sin(a)]);
+    }
+    return { anel: loop, ganchos: [] };
   }
-  const d = `M${pontos.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join(' L')}`;
-  return (
-    <path
-      d={d}
-      fill="none"
-      className="arm-svg-gancho"
-      data-gancho={ang}
-    />
-  );
+  const R = Math.max(2.2, r * 0.16);
+  const delta = Math.min(0.12, Math.max(0.002, (0.4 * R) / r));
+  const offset = Math.min(R * 0.5, Math.max(0.5, r * 0.08));
+  const tail = Math.max(3, r * 0.28);
+  const aRad = (Math.min(180, Math.max(30, ang)) * Math.PI) / 180;
+  const segs = 6;
+  const arco = (inicio: [number, number], travel: [number, number], turn: [number, number]): Array<[number, number]> => {
+    const out: Array<[number, number]> = [inicio];
+    for (let i = 1; i <= segs; i++) {
+      const th = (aRad * i) / segs;
+      out.push([
+        inicio[0] + R * (1 - Math.cos(th)) * turn[0] + R * Math.sin(th) * travel[0],
+        inicio[1] + R * (1 - Math.cos(th)) * turn[1] + R * Math.sin(th) * travel[1],
+      ]);
+    }
+    const dx = Math.sin(aRad) * turn[0] + Math.cos(aRad) * travel[0];
+    const dy = Math.sin(aRad) * turn[1] + Math.cos(aRad) * travel[1];
+    const fim = out[out.length - 1]!;
+    out.push([fim[0] + tail * dx, fim[1] + tail * dy]);
+    return out;
+  };
+  const s = Math.sin(delta);
+  const c = Math.cos(delta);
+  const pStart: [number, number] = [r * Math.cos(-delta), r * Math.sin(-delta)];
+  const pEnd: [number, number] = [(r - offset) * Math.cos(delta), (r - offset) * Math.sin(delta)];
+  const startPts = arco(pStart, [-s, -c], [-c, s]);
+  const endPts = arco(pEnd, [-s, c], [-c, -s]);
+  // Anel principal (volta completa a partir de -delta) + trecho final sobreposto por dentro até +delta.
+  const anel: Array<[number, number]> = [];
+  for (let i = 0; i <= N; i++) {
+    const a = -delta + (2 * Math.PI * i) / N;
+    anel.push([r * Math.cos(a), r * Math.sin(a)]);
+  }
+  const lapSteps = 6;
+  for (let i = 1; i <= lapSteps; i++) {
+    const a = -delta + 2 * Math.PI + (2 * delta * i) / lapSteps;
+    const ri = r - offset * (i / lapSteps);
+    anel.push([ri * Math.cos(a), ri * Math.sin(a)]);
+  }
+  return { anel, ganchos: [startPts, endPts] };
+}
+
+function caminhoCircular(cx: number, cy: number, pts: Array<[number, number]>): string {
+  return `M${pts.map(([x, y]) => `${(cx + x).toFixed(2)} ${(cy - y).toFixed(2)}`).join(' L')}`;
 }
 
 /**
@@ -840,6 +875,7 @@ function FormaColuna({
             const W = wM / 2 - cover - rad;
             if (!(W > 0)) return null;
             const rPx = W * scale;
+            const circ = estriboCirculoPreview(rPx, ang);
             return (
               <g
                 key={i}
@@ -848,8 +884,25 @@ function FormaColuna({
                 className={`arm-svg-grupo${sel ? ' arm-svg-sel' : ''}`}
               >
                 <g data-papel="estribo" data-indice={i} data-estribo="circular">
-                  <circle cx={cx} cy={cy} r={rPx} className={classeLinha('estribo', sel, 'arm-svg-estribo')} />
-                  {ganchoCircular(cx, cy, rPx, ang)}
+                  <path
+                    d={caminhoCircular(cx, cy, circ.anel)}
+                    fill="none"
+                    className={classeLinha('estribo', sel, 'arm-svg-estribo')}
+                  />
+                  {circ.ganchos.length > 0 && (
+                    <g data-gancho-fechamento="circular">
+                      {circ.ganchos.map((pts, k) => (
+                        <path
+                          key={k}
+                          d={caminhoCircular(cx, cy, pts)}
+                          fill="none"
+                          className="arm-svg-gancho"
+                          data-gancho={ang}
+                          data-gancho-ponta={k === 0 ? 'inicio' : 'fim'}
+                        />
+                      ))}
+                    </g>
+                  )}
                 </g>
               </g>
             );

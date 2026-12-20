@@ -80,6 +80,18 @@ const cruzarPlano = (pontos: readonly [number, number, number][], axisIndex: 0 |
 const distanciaEntre = (a: [number, number, number], b: [number, number, number]): number =>
   Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
+/** Dois segmentos 2D se cruzam propriamente (sem contar toque/adjacência). */
+const segmentosCruzam2D = (
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+  c: { x: number; y: number },
+  d: { x: number; y: number },
+): boolean => {
+  const orient = (p: { x: number; y: number }, q: { x: number; y: number }, r: { x: number; y: number }): number =>
+    (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+  return orient(a, b, c) * orient(a, b, d) < -1e-14 && orient(c, d, a) * orient(c, d, b) < -1e-14;
+};
+
 const facePts = (
   barras: readonly ArmaduraBarra[],
   face: string,
@@ -1531,20 +1543,32 @@ describe('armadura: validação, distribuição simétrica, pilar circular, matr
       expect(Math.max(...raios)).toBeCloseTo(Rc, 9);
       expect(raios.every((q) => q <= Rc + 1e-9)).toBe(true);
       expect(raios.filter((q) => Math.abs(q - Rc) < 1e-9).length).toBeGreaterThan(16);
-      // Fechamento por amarração: a ponta final avança um pouco por dentro do anel (sem ganchos em "U" para dentro).
+      // Fechamento por amarração + dois ganchos em "U" para dentro: as pontas livres ficam bem internas ao anel
+      // (não são apenas um arco concêntrico sobreposto) e as duas dobras se cruzam levemente junto ao fechamento.
       const minRaio = Math.min(...raios);
       expect(minRaio).toBeLessThan(Rc - 1e-5);
-      expect(minRaio).toBeGreaterThan(Rc - Math.max(0.012, 0.25 * Rc));
-      expect(est.comprimentoM).toBeGreaterThan(2 * Math.PI * Rc);
+      expect(minRaio).toBeLessThan(Rc - 2 * (2.5 * dEst));
+      const pontaIni = { x: est.pontos[0]![0] - 1, y: est.pontos[0]![1] - 2 };
+      const pontaFim = { x: est.pontos[est.pontos.length - 1]![0] - 1, y: est.pontos[est.pontos.length - 1]![1] - 2 };
+      expect(Math.hypot(pontaIni.x, pontaIni.y)).toBeLessThan(Rc - 2 * (2.5 * dEst));
+      expect(Math.hypot(pontaFim.x, pontaFim.y)).toBeLessThan(Rc - 2 * (2.5 * dEst));
+      const arcoFimIni = { x: est.pontos[1]![0] - 1, y: est.pontos[1]![1] - 2 };
+      const arcoFimFim = {
+        x: est.pontos[est.pontos.length - 2]![0] - 1,
+        y: est.pontos[est.pontos.length - 2]![1] - 2,
+      };
+      // Os trechos retos dos dois ganchos se cruzam perto das extremidades ("se atravessando/amarrando levemente").
+      expect(segmentosCruzam2D(pontaIni, arcoFimIni, arcoFimFim, pontaFim)).toBe(true);
+      expect(est.comprimentoM).toBeGreaterThan(2 * Math.PI * Rc + 0.12);
       expect(est.comprimentoM).toBeLessThan(2 * Math.PI * Rc + 0.25);
-      // A sobreposição ocorre junto ao fechamento (ângulo ~0): pontos por dentro e por fora no mesmo setor angular.
+      // Os dois ganchos ficam junto ao fechamento (ângulo ~0): pontos internos ao anel nesse setor angular.
       const noSetorFechamento = est.pontos.filter((q) => {
         const rx = q[0] - 1;
         const ry = q[1] - 2;
         const ang = Math.atan2(ry, rx);
         return Math.abs(ang) < 0.25 && Math.hypot(rx, ry) < Rc - 1e-6;
       });
-      expect(noSetorFechamento.length).toBeGreaterThan(0);
+      expect(noSetorFechamento.length).toBeGreaterThan(2);
       // Envolve todos os longitudinais: o centro de cada barra fica dentro do raio do estribo.
       for (const q of posLong) {
         expect(Math.hypot(q.x, q.y)).toBeCloseTo(rLong, 6);
@@ -3504,5 +3528,127 @@ describe('armadura: dobras configuráveis, sapata piramidal, bloco/gaiola e esta
     expect(validarArmadura([{ papel: 'diagonalX', direcao: 'diagonalA', bitolaMm: 8 }])).toEqual([]);
     expect(validarArmadura([{ papel: 'diagonalX', direcao: 'diagonalB', bitolaMm: 8 }])).toEqual([]);
     expect(validarArmadura([{ papel: 'diagonalX', direcao: 'diagonalAmbas', bitolaMm: 8 }])).toEqual([]);
+  });
+});
+
+describe('armadura: arranque igual ao pilar', () => {
+  it('gera uma barra de arranque por longitudinal do pilar com mesma bitola, aço, cobrimento e posição', () => {
+    const p = createEmptyProject();
+    const colType = {
+      ...p.columnTypes!['ct_conc_20x40']!,
+      width: 0.4,
+      depth: 0.4,
+      armadura: [
+        { papel: 'longitudinal', face: 'cantos', bitolaMm: 16, quantidade: 4, recobrimentoMm: 25, material: 'CA-50' },
+        { papel: 'longitudinal', face: 'A', bitolaMm: 10, quantidade: 2, recobrimentoMm: 35, material: 'CA-60' },
+        { papel: 'estribo', bitolaMm: 5, espacamentoCm: 15, recobrimentoMm: 25, material: 'CA-50' },
+      ] as ArmaduraDef[],
+    };
+    p.columnTypes!['ct_igual'] = colType;
+    const col = { ...makeColumn({ id: 'c_igual', typeId: 'ct_igual', levelId: 'lv_0', at: { x: 1, y: 2 }, height: 3, rotation: 0 }), order: 1 };
+    p.elements.c_igual = col;
+    const ftBase = p.footingTypes!['ft_iso_100x100']!;
+    const ftType: FootingType = {
+      ...ftBase,
+      width: 2, length: 2, thickness: 0.5,
+      armadura: [
+        { papel: 'arranque', bitolaMm: 10, quantidade: 4, arranqueIgualPilar: true, gancho: 0, recobrimentoMm: 25, material: 'CA-50' },
+      ],
+    };
+    p.footingTypes!['ft_iso_100x100'] = ftType;
+    const ft = { ...makeFooting({ id: 'f_igual', typeId: 'ft_iso_100x100', levelId: 'lv_0', at: { x: 1, y: 2 }, columnId: 'c_igual' }), order: 2 };
+    p.elements.f_igual = ft;
+
+    const rc = gerarArmaduraEstrutural(p, col, colType);
+    const longs = rc.barras.filter((b) => b.papel === 'longitudinal');
+    expect(longs).toHaveLength(6);
+    const rf = gerarArmaduraEstrutural(p, ft, ftType);
+    expect(rf.avisos).toEqual([]);
+    const arqs = rf.barras.filter((b) => b.papel === 'arranque');
+    expect(arqs).toHaveLength(longs.length);
+    const topo = (b: ArmaduraBarra): [number, number, number] => {
+      let melhor = b.pontos[0]!;
+      for (const q of b.pontos) if (q[2] > melhor[2]) melhor = q;
+      return melhor;
+    };
+    const assinatura = (b: ArmaduraBarra): string =>
+      `${b.bitolaMm}/${b.material}/${topo(b).map((v) => v.toFixed(4)).join(',')}`;
+    expect(arqs.map(assinatura).sort()).toEqual(longs.map(assinatura).sort());
+    expect(new Set(arqs.map((b) => b.bitolaMm))).toEqual(new Set([10, 16]));
+    expect(new Set(arqs.map((b) => b.material))).toEqual(new Set(['CA-50', 'CA-60']));
+    expect(arqs.every((b) => b.ganchos!.length === 0)).toBe(true);
+
+    // Opções de término continuam valendo; gancho de pé usa bitola/raio de cada barra do pilar.
+    const ftHook: FootingType = {
+      ...ftType,
+      armadura: [{ papel: 'arranque', bitolaMm: 8, quantidade: 1, arranqueIgualPilar: true, arranqueAlturaM: 0.5, material: 'CA-50', recobrimentoMm: 25 }],
+    };
+    p.footingTypes!['ft_iso_100x100'] = ftHook;
+    const rHook = gerarArmaduraEstrutural(p, ft, ftHook);
+    expect(rHook.avisos).toEqual([]);
+    const arqsHook = rHook.barras.filter((b) => b.papel === 'arranque');
+    expect(arqsHook).toHaveLength(6);
+    for (const b of arqsHook) {
+      expect(b.ganchos).toHaveLength(1);
+      expect(b.ganchos![0]!.raioDobraM).toBeCloseTo(raioDobraCentroM(b.bitolaMm, b.material), 9);
+      const coverBarra = (b.bitolaMm === 10 ? 35 : 25) / 1000;
+      const radBarra = b.bitolaMm / 2000;
+      expect(Math.max(...b.pontos.map((q) => q[2]))).toBeCloseTo(0.5 - coverBarra - radBarra, 4);
+    }
+
+    // Personalizado continua usando a própria bitola/quantidade da regra (não as do pilar).
+    const ftManual: FootingType = {
+      ...ftType,
+      armadura: [{ papel: 'arranque', bitolaMm: 12.5, quantidade: 3, gancho: 0, recobrimentoMm: 25, material: 'CA-50' }],
+    };
+    p.footingTypes!['ft_iso_100x100'] = ftManual;
+    const rManual = gerarArmaduraEstrutural(p, ft, ftManual);
+    expect(rManual.avisos).toEqual([]);
+    const arqsManual = rManual.barras.filter((b) => b.papel === 'arranque');
+    expect(arqsManual).toHaveLength(3);
+    expect(arqsManual.every((b) => b.bitolaMm === 12.5)).toBe(true);
+
+    // Validação do campo booleano.
+    expect(validarArmadura([{ papel: 'arranque', bitolaMm: 10, quantidade: 4, arranqueIgualPilar: true }])).toEqual([]);
+    expect(validarArmadura([{ papel: 'arranque', bitolaMm: 10, quantidade: 4, arranqueIgualPilar: 'sim' as never }]).join(' ')).toContain('arranqueIgualPilar');
+  });
+
+  it('arranque igual ao pilar funciona em pilar circular e com pilar sem longitudinal (aviso)', () => {
+    const p = createEmptyProject();
+    const colType = {
+      ...p.columnTypes!['ct_round_30']!,
+      armadura: [
+        { papel: 'longitudinal', bitolaMm: 12.5, quantidade: 6, material: 'CA-50', recobrimentoMm: 25 },
+        { papel: 'estribo', bitolaMm: 5, espacamentoCm: 15, recobrimentoMm: 25, material: 'CA-50' },
+      ] as ArmaduraDef[],
+    };
+    p.columnTypes!['ct_round_30'] = colType;
+    const col = { ...makeColumn({ id: 'c_red', typeId: 'ct_round_30', levelId: 'lv_0', at: { x: 0, y: 0 }, height: 3 }), order: 1 };
+    p.elements.c_red = col;
+    const ftType: FootingType = {
+      ...p.footingTypes!['ft_iso_100x100']!,
+      width: 2, length: 2, thickness: 0.5,
+      armadura: [{ papel: 'arranque', bitolaMm: 10, quantidade: 4, arranqueIgualPilar: true, gancho: 0 }],
+    };
+    p.footingTypes!['ft_iso_100x100'] = ftType;
+    const ft = { ...makeFooting({ id: 'f_red', typeId: 'ft_iso_100x100', levelId: 'lv_0', at: { x: 0, y: 0 }, columnId: 'c_red' }), order: 2 };
+    p.elements.f_red = ft;
+    const r = gerarArmaduraEstrutural(p, ft, ftType);
+    expect(r.avisos).toEqual([]);
+    const arqs = r.barras.filter((b) => b.papel === 'arranque');
+    expect(arqs).toHaveLength(6);
+    const raios = arqs.map((b) => Math.hypot(b.pontos[0]![0], b.pontos[0]![1]));
+    for (const raio of raios) expect(raio).toBeCloseTo(raios[0]!, 9);
+    expect(raios[0]).toBeGreaterThan(0.08);
+
+    // Pilar sem regras de armadura: aviso e nenhum arranque.
+    p.columnTypes!['ct_sem'] = { ...p.columnTypes!['ct_conc_20x40']!, id: 'ct_sem', armadura: undefined };
+    const colSem = { ...makeColumn({ id: 'c_sem', typeId: 'ct_sem', levelId: 'lv_0', at: { x: 0, y: 0 }, height: 3 }), order: 3 };
+    p.elements.c_sem = colSem;
+    const ftSem = { ...ft, id: 'f_sem', columnId: 'c_sem' };
+    p.elements.f_sem = ftSem;
+    const rSem = gerarArmaduraEstrutural(p, ftSem, ftType);
+    expect(rSem.barras).toEqual([]);
+    expect(rSem.avisos.join(' ')).toMatch(/não possui longitudinal para o arranque igual ao pilar/);
   });
 });
