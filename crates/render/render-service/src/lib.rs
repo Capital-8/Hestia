@@ -21,6 +21,7 @@ pub mod captura_blocos;
 #[cfg(feature = "native")]
 pub mod capture_warmup;
 pub mod ddgi_link;
+pub mod dirty_scene;
 pub mod dispatch;
 pub mod frame_graph;
 #[cfg(test)]

@@ -106,6 +106,10 @@ pub fn adaptive_resolution_override(valor: Option<&str>) -> bool {
 pub struct AdaptivePreview {
     base: Geometry,
     scale: f64,
+    /// Escala interativa dinâmica ajustada pelo tempo de quadro medido (`[0.35, 0.75]`).
+    moving_scale: f64,
+    /// Média exponencial do tempo de quadro em movimento (ms).
+    moving_frame_ema_ms: f64,
     /// Escala de repouso: 1,0, ou 0,75 no nível 3 do orçamento W60.
     escala_cheia: f64,
     last_key: Option<PreviewKey>,
@@ -118,6 +122,8 @@ impl AdaptivePreview {
         Self {
             base,
             scale: PREVIEW_FULL_SCALE,
+            moving_scale: PREVIEW_INTERACTION_SCALE,
+            moving_frame_ema_ms: 0.0,
             escala_cheia: PREVIEW_FULL_SCALE,
             last_key: None,
             last_interaction_ms: 0,
@@ -127,6 +133,31 @@ impl AdaptivePreview {
     #[must_use]
     pub fn scale(&self) -> f64 {
         self.scale
+    }
+
+    /// Escala recomendada durante movimento contínuo, ajustada pelo tempo de quadro medido.
+    /// Ao parar, `observe` volta sempre para `escala_cheia` (1,0 no padrão).
+    #[must_use]
+    pub fn moving_scale(&self) -> f64 {
+        self.moving_scale
+    }
+
+    /// Alimenta o tempo real de um quadro em movimento (ms) para ajustar `moving_scale` com
+    /// histerese dentro de `[0.35, 0.75]`, evitando travamentos ou oscilações.
+    pub fn observe_frame_time_ms(&mut self, frame_ms: f64) {
+        if !frame_ms.is_finite() || frame_ms <= 0.0 {
+            return;
+        }
+        self.moving_frame_ema_ms = if self.moving_frame_ema_ms <= 0.0 {
+            frame_ms
+        } else {
+            self.moving_frame_ema_ms * 0.7 + frame_ms * 0.3
+        };
+        if self.moving_frame_ema_ms > 70.0 {
+            self.moving_scale = (self.moving_scale - 0.05).max(0.35);
+        } else if self.moving_frame_ema_ms < 30.0 {
+            self.moving_scale = (self.moving_scale + 0.05).min(0.75);
+        }
     }
 
     /// Escala de repouso pedida pelo orçamento W60 (1,0 ou 0,75). Se a prévia já está em repouso,
@@ -1039,6 +1070,7 @@ impl PreviewRenderer {
         let amostra = pronto_seq.and_then(|seq| self.amostra_quadro(seq, input.now_ms));
         if let Some((ms, true, _, _)) = amostra {
             self.repouso.registrar_tempo_quadro(ms, f64::from(self.orcamento_nivel.ms_alvo_gpu));
+            self.adaptive.observe_frame_time_ms(ms);
         }
         let acao_repouso = self.repouso.observar(input.now_ms, camera_movel || mudanca_chave, &config_repouso);
         let plano_repouso = acao_repouso.plano;
@@ -1657,6 +1689,24 @@ mod tests {
         // Ligada: o banco de prova (W38) passou com ela (andar 81 fps, latência p50 31 ms).
         let adaptativa = PREVIEW_ADAPTIVE_RESOLUTION;
         assert!(adaptativa);
+    }
+
+    #[test]
+    fn escala_dinamica_em_movimento_reduz_em_quadro_lento_e_volta_em_rapido() {
+        let base = Geometry::preview_1080p();
+        let mut adaptive = AdaptivePreview::new(base);
+        assert_eq!(adaptive.moving_scale(), 0.5);
+        for _ in 0..12 {
+            adaptive.observe_frame_time_ms(120.0);
+        }
+        assert!(adaptive.moving_scale() <= 0.36 && adaptive.moving_scale() >= 0.35);
+        // Ao parar, `observe` continua devolvendo a escala cheia (1,0).
+        assert_eq!(adaptive.observe(0, key(1, 1, 1)), base);
+        assert_eq!(adaptive.observe(500, key(1, 1, 1)), base);
+        for _ in 0..30 {
+            adaptive.observe_frame_time_ms(12.0);
+        }
+        assert!(adaptive.moving_scale() >= 0.74 && adaptive.moving_scale() <= 0.75);
     }
 
     #[test]
