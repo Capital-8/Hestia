@@ -186,6 +186,10 @@ pub struct VideoFrameOpts {
     pub fast_plan: bool,
     pub warm_resources: bool,
     pub locked_ev: Option<f32>,
+    /// Reaproveita o cache de nuvens do quadro anterior quando o Sol e a cena não mudaram.
+    pub reuse_clouds: bool,
+    /// Reaproveita o cache de luz indireta (DDGI) quando a câmera se moveu pouco.
+    pub reuse_ddgi_cache: bool,
 }
 
 /// Estatísticas do frame (vão para o relatório de benchmark, nunca para o protocolo).
@@ -2990,14 +2994,20 @@ impl FrameGraph {
             opts.locked_ev.or(self.capture_exposure_ev),
             self.preview_exposure_ev,
         );
-        if opts.warm_resources {
+        if opts.warm_resources || !opts.reuse_clouds || !opts.reuse_ddgi_cache {
             let guard = CapturePrepGuard { cancel, deadline_at: None };
-            let clouds_t0 = Instant::now();
-            let clouds_result = self.prepare_capture_clouds(scene, camera, settings, &plan, &guard, &mut |_| {});
-            self.perfil
-                .registrar("nuvens", clouds_t0.elapsed().as_secs_f64() * 1000.0);
-            clouds_result?;
-            if !opts.fast_plan && !settings.quality.pathtrace_enabled() && !self.path_tracer_override.unwrap_or(false) {
+            if opts.warm_resources || !opts.reuse_clouds {
+                let clouds_t0 = Instant::now();
+                let clouds_result = self.prepare_capture_clouds(scene, camera, settings, &plan, &guard, &mut |_| {});
+                self.perfil
+                    .registrar("nuvens", clouds_t0.elapsed().as_secs_f64() * 1000.0);
+                clouds_result?;
+            }
+            if (opts.warm_resources || !opts.reuse_ddgi_cache)
+                && !opts.fast_plan
+                && !settings.quality.pathtrace_enabled()
+                && !self.path_tracer_override.unwrap_or(false)
+            {
                 let gi_t0 = Instant::now();
                 let gi_result = self.prepare_capture_gi(scene, camera, settings, &plan, &guard, &mut |_| {});
                 self.perfil
@@ -6887,8 +6897,8 @@ impl FrameGraph {
         use render_post::oidn::{is_oidn_available, unpack_normal_rgba16f_to_rgb32, unpack_rgba8_srgb_to_rgb32, OidnBuffers, OidnSession};
         use render_raster::pathtrace_cpu::{PATHTRACE_FLAG_HAS_GLASS, PATHTRACE_FLAG_SUB_FRUSTUM_TILE, PATHTRACE_SUN_ANGULAR_TAN};
         use render_raster::pathtrace_tile::{
-            avaliar_convergencia_bloco, gerar_blocos_centro_para_fora, orcamento_adaptativo, orcamento_adaptativo_denoise, CAPTURE_PT_TILE_SIZE,
-            COARSE_PASS_SPP,
+            avaliar_bloco_por_regiao, avaliar_convergencia_bloco, gerar_blocos_centro_para_fora, orcamento_adaptativo,
+            orcamento_adaptativo_denoise, CAPTURE_PT_TILE_SIZE, COARSE_PASS_SPP,
         };
 
         let check_guard = |cancel: &dyn Fn() -> bool, deadline: Option<Instant>| -> Result<(), FrameError> {
@@ -7384,6 +7394,22 @@ impl FrameGraph {
         let mut tile_loop_err: Option<FrameError> = None;
         let mut live_hdr = interactive_stream.then(|| crate::captura_blocos::LiveHdr::new(target_w, target_h));
         let mut chain_tiles_seen = 0_usize;
+        let band_denoise_enabled = use_ai_denoise && total_tiles > 1 && target_h > tile_cap;
+        let band_oidn_threads = if interactive_stream {
+            (render_post::oidn::oidn_burst_threads_here() / 2).clamp(2, 8)
+        } else {
+            render_post::oidn::oidn_burst_threads_here()
+        };
+        let mut band_scheduler = band_denoise_enabled.then(|| crate::captura_blocos::BandScheduler::new(&tiles, target_h, tile_cap));
+        let mut band_denoised_hdr = if band_denoise_enabled {
+            vec![0.0_f32; total_px * 3]
+        } else {
+            Vec::new()
+        };
+        let mut band_done_count = 0_usize;
+        let mut band_cpu_ms_total = 0.0_f64;
+        let mut band_wait_after_gpu_ms = 0.0_f64;
+        let mut band_failed = false;
 
         {
             let rt_owned = self.rt_scene.take().ok_or_else(|| FrameError::Gpu("BVH ausente".to_owned()))?;
@@ -7396,6 +7422,41 @@ impl FrameGraph {
             std::thread::scope(|scope| {
                 let (task_tx, task_rx) = std::sync::mpsc::sync_channel::<crate::captura_blocos::TileDenoiseTask>(4);
                 let (done_tx, done_rx) = std::sync::mpsc::sync_channel::<crate::captura_blocos::DenoisedTilePreview>(8);
+                let (band_tx, band_rx) = std::sync::mpsc::sync_channel::<crate::captura_blocos::BandDenoiseJob>(4);
+                let (band_done_tx, band_done_rx) = std::sync::mpsc::channel::<Result<crate::captura_blocos::BandDenoiseDone, ()>>();
+
+                let band_worker = if band_denoise_enabled {
+                    Some(scope.spawn(move || {
+                        let mut session = OidnSession::open(Some(band_oidn_threads)).ok();
+                        while let Ok(mut job) = band_rx.recv() {
+                            if abort_workers.load(std::sync::atomic::Ordering::Relaxed) {
+                                continue;
+                            }
+                            let bt0 = Instant::now();
+                            let ok = if let Some(sess) = session.as_mut() {
+                                sess.denoise_hdr(&mut job.buffers).is_ok()
+                            } else {
+                                false
+                            };
+                            if ok {
+                                let _ = band_done_tx.send(Ok(crate::captura_blocos::BandDenoiseDone {
+                                    band_idx: job.band_idx,
+                                    band_y0: job.band_y0,
+                                    band_y1: job.band_y1,
+                                    halo_y0: job.halo_y0,
+                                    color_rgb: job.buffers.color_rgb,
+                                    cpu_ms: bt0.elapsed().as_secs_f64() * 1000.0,
+                                }));
+                            } else {
+                                let _ = band_done_tx.send(Err(()));
+                            }
+                        }
+                    }))
+                } else {
+                    drop(band_rx);
+                    drop(band_done_tx);
+                    None
+                };
 
                 let worker = if interactive_stream {
                     Some(scope.spawn(move || {
@@ -7458,7 +7519,41 @@ impl FrameGraph {
                         }
                         spp_sum += u64::from(bloco.samples);
                         tiles_completed = tiles_completed.saturating_add(1);
-                        (opts.on_progress)(tiles_completed, total_tiles);
+                        if let Some(sched) = band_scheduler.as_mut() {
+                        for (band_idx, y0, y1) in sched.mark_tile_done(tile) {
+                            let job = crate::captura_blocos::extract_band_with_halo(
+                                &full_hdr_rgb,
+                                &full_albedo_rgb,
+                                &full_normal_rgb,
+                                target_w,
+                                target_h,
+                                band_idx,
+                                y0,
+                                y1,
+                                crate::captura_blocos::DENOISE_HALO_PX,
+                            );
+                            if band_tx.send(job).is_err() {
+                                band_failed = true;
+                            }
+                        }
+                        while let Ok(res) = band_done_rx.try_recv() {
+                            match res {
+                                Ok(done) => {
+                                    band_cpu_ms_total += done.cpu_ms;
+                                    crate::captura_blocos::composite_denoised_band(
+                                        &done,
+                                        target_w,
+                                        &mut band_denoised_hdr,
+                                        &full_normal_rgb,
+                                        &full_hdr_rgb,
+                                    );
+                                    band_done_count += 1;
+                                }
+                                Err(()) => band_failed = true,
+                            }
+                        }
+                    }
+                    (opts.on_progress)(tiles_completed, total_tiles);
                         continue 'tiles;
                     }
 
@@ -8019,7 +8114,8 @@ impl FrameGraph {
                                 };
                                 avaliar_convergencia_bloco(&valid_acc, samples_done, sky_orc, false)
                             } else {
-                                avaliar_convergencia_bloco(&valid_acc, samples_done, tile_orc, all_sky)
+                                let (conv, est) = avaliar_bloco_por_regiao(&valid_acc, samples_done, tile_orc, all_sky);
+                                (conv, est.rse_quantil)
                             };
                             let stop_tile = sky_tile_maxed || (converged && can_stop_now);
                             if profile_on {
@@ -8118,6 +8214,40 @@ impl FrameGraph {
                             self.present_rgba8_to_surface(preview_w, preview_h, &live_canvas);
                         }
                     }
+                    if let Some(sched) = band_scheduler.as_mut() {
+                        for (band_idx, y0, y1) in sched.mark_tile_done(tile) {
+                            let job = crate::captura_blocos::extract_band_with_halo(
+                                &full_hdr_rgb,
+                                &full_albedo_rgb,
+                                &full_normal_rgb,
+                                target_w,
+                                target_h,
+                                band_idx,
+                                y0,
+                                y1,
+                                crate::captura_blocos::DENOISE_HALO_PX,
+                            );
+                            if band_tx.send(job).is_err() {
+                                band_failed = true;
+                            }
+                        }
+                        while let Ok(res) = band_done_rx.try_recv() {
+                            match res {
+                                Ok(done) => {
+                                    band_cpu_ms_total += done.cpu_ms;
+                                    crate::captura_blocos::composite_denoised_band(
+                                        &done,
+                                        target_w,
+                                        &mut band_denoised_hdr,
+                                        &full_normal_rgb,
+                                        &full_hdr_rgb,
+                                    );
+                                    band_done_count += 1;
+                                }
+                                Err(()) => band_failed = true,
+                            }
+                        }
+                    }
                     (opts.on_progress)(tiles_completed, total_tiles);
                     if profile_on {
                         prof_extract_ms += ext_t0.elapsed().as_secs_f64() * 1000.0;
@@ -8130,8 +8260,30 @@ impl FrameGraph {
                     abort_workers.store(true, std::sync::atomic::Ordering::Relaxed);
                 }
                 drop(task_tx);
+                drop(band_tx);
                 if let Some(handle) = worker {
                     let _ = handle.join();
+                }
+                if let Some(handle) = band_worker {
+                    let wait_t0 = Instant::now();
+                    let _ = handle.join();
+                    band_wait_after_gpu_ms = wait_t0.elapsed().as_secs_f64() * 1000.0;
+                    while let Ok(res) = band_done_rx.try_recv() {
+                        match res {
+                            Ok(done) => {
+                                band_cpu_ms_total += done.cpu_ms;
+                                crate::captura_blocos::composite_denoised_band(
+                                    &done,
+                                    target_w,
+                                    &mut band_denoised_hdr,
+                                    &full_normal_rgb,
+                                    &full_hdr_rgb,
+                                );
+                                band_done_count += 1;
+                            }
+                            Err(()) => band_failed = true,
+                        }
+                    }
                 }
                 if tile_loop_err.is_none()
                     && interactive_stream
@@ -8200,6 +8352,26 @@ impl FrameGraph {
             stats.passes.push(PassRun::new("taa", PassStatus::NoOp("captura em blocos / path tracing")));
         }
 
+        let expected_bands = band_scheduler.as_ref().map_or(0, |s| s.band_count());
+        let band_denoise_complete = band_denoise_enabled && !band_failed && expected_bands > 0 && band_done_count == expected_bands;
+        let band_denoised_ms = if band_denoise_complete {
+            // Registra o tempo efetivo de espera pós-GPU (quanto do denoiser realmente bloqueou o quadro).
+            self.perfil.registrar("reducao_ruido", band_wait_after_gpu_ms);
+            if profile_on {
+                eprintln!(
+                    "CAPTURE_BAND_DENOISE bands={} cpu_total_ms={:.1} wait_after_gpu_ms={:.1} overlap_ms={:.1}",
+                    band_done_count,
+                    band_cpu_ms_total,
+                    band_wait_after_gpu_ms,
+                    (band_cpu_ms_total - band_wait_after_gpu_ms).max(0.0)
+                );
+            }
+            full_hdr_rgb = band_denoised_hdr;
+            Some(band_wait_after_gpu_ms)
+        } else {
+            None
+        };
+
         let mut oidn_buffers = OidnBuffers {
             width: target_w,
             height: target_h,
@@ -8209,51 +8381,55 @@ impl FrameGraph {
         };
 
         if opts.run_final_oidn {
-            // Preserva pixels de céu puro (sem normal de geometria) intactos durante o denoise, evitando
-            // que o OIDN borre bordas finas de nuvens, fiapos de cirros, estrelas e a Lua.
-            let sky_backup: Vec<(usize, [f32; 3])> = if use_ai_denoise {
-                let normal_ref = oidn_buffers.normal_rgb.as_deref().unwrap_or(&[]);
-                oidn_buffers
-                    .color_rgb
-                    .chunks_exact(3)
-                    .zip(normal_ref.chunks_exact(3))
-                    .enumerate()
-                    .filter_map(|(px, (col, nrm))| {
-                        let len2 = nrm[0] * nrm[0] + nrm[1] * nrm[1] + nrm[2] * nrm[2];
-                        if len2 < 1e-6 {
-                            Some((px * 3, [col[0], col[1], col[2]]))
-                        } else {
-                            None
-                        }
-                    })
-                    .collect()
+            if band_denoise_complete {
+                stats.oidn_ms = band_denoised_ms;
             } else {
-                Vec::new()
-            };
-            let denoise_t0 = Instant::now();
-            let mut denoise_ran = false;
-            if use_ai_denoise {
-                let oidn_started = Instant::now();
-                let ok = OidnSession::open(Some(render_post::oidn::oidn_burst_threads_here()))
-                    .ok()
-                    .is_some_and(|mut session| session.denoise_hdr(&mut oidn_buffers).is_ok());
-                if ok {
-                    denoise_ran = true;
-                    stats.oidn_ms = Some(oidn_started.elapsed().as_secs_f64() * 1000.0);
-                } else if render_post::denoise_simples::denoise_guided_hdr(&mut oidn_buffers) {
-                    // Reserva: o OIDN não carregou ou falhou; a imagem não sai crua.
-                    denoise_ran = true;
-                    stats.oidn_ms = None;
+                // Preserva pixels de céu puro (sem normal de geometria) intactos durante o denoise, evitando
+                // que o OIDN borre bordas finas de nuvens, fiapos de cirros, estrelas e a Lua.
+                let sky_backup: Vec<(usize, [f32; 3])> = if use_ai_denoise {
+                    let normal_ref = oidn_buffers.normal_rgb.as_deref().unwrap_or(&[]);
+                    oidn_buffers
+                        .color_rgb
+                        .chunks_exact(3)
+                        .zip(normal_ref.chunks_exact(3))
+                        .enumerate()
+                        .filter_map(|(px, (col, nrm))| {
+                            let len2 = nrm[0] * nrm[0] + nrm[1] * nrm[1] + nrm[2] * nrm[2];
+                            if len2 < 1e-6 {
+                                Some((px * 3, [col[0], col[1], col[2]]))
+                            } else {
+                                None
+                            }
+                        })
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+                let denoise_t0 = Instant::now();
+                let mut denoise_ran = false;
+                if use_ai_denoise {
+                    let oidn_started = Instant::now();
+                    let ok = OidnSession::open(Some(render_post::oidn::oidn_burst_threads_here()))
+                        .ok()
+                        .is_some_and(|mut session| session.denoise_hdr(&mut oidn_buffers).is_ok());
+                    if ok {
+                        denoise_ran = true;
+                        stats.oidn_ms = Some(oidn_started.elapsed().as_secs_f64() * 1000.0);
+                    } else if render_post::denoise_simples::denoise_guided_hdr(&mut oidn_buffers) {
+                        // Reserva: o OIDN não carregou ou falhou; a imagem não sai crua.
+                        denoise_ran = true;
+                        stats.oidn_ms = None;
+                    }
                 }
-            }
-            if denoise_ran {
-                self.perfil
-                    .registrar("reducao_ruido", denoise_t0.elapsed().as_secs_f64() * 1000.0);
-            }
-            for &(idx, rgb) in &sky_backup {
-                oidn_buffers.color_rgb[idx] = rgb[0];
-                oidn_buffers.color_rgb[idx + 1] = rgb[1];
-                oidn_buffers.color_rgb[idx + 2] = rgb[2];
+                if denoise_ran {
+                    self.perfil
+                        .registrar("reducao_ruido", denoise_t0.elapsed().as_secs_f64() * 1000.0);
+                }
+                for &(idx, rgb) in &sky_backup {
+                    oidn_buffers.color_rgb[idx] = rgb[0];
+                    oidn_buffers.color_rgb[idx + 1] = rgb[1];
+                    oidn_buffers.color_rgb[idx + 2] = rgb[2];
+                }
             }
             let tm_t0 = Instant::now();
             let pixels_res = self.tonemap_hdr_rgb32_lightweight(target_w, target_h, &oidn_buffers.color_rgb, settings, frozen_ev, awb_bytes.as_ref());
@@ -8301,6 +8477,8 @@ impl FrameGraph {
                 frozen_ev,
                 awb_bytes,
                 stats_base: stats,
+                already_denoised: band_denoise_complete,
+                denoised_ms: band_denoised_ms,
             }),
         })
     }
