@@ -166,7 +166,7 @@ describe('quadro: validações da montagem', () => {
   it('acusa soma de polos acima do trilho, colisão, pente curto, módulo sem circuito, circuito sem módulo e fase desbalanceada', () => {
     const circuitos = { c1: circ('c1', 'C1', 127, 1000), c2: circ('c2', 'C2', 127, 5000) };
     const p = projetoCom([
-      { id: 'a', tipo: '3P', polos: 3, corrente: 32, trilho: 1, slot: 0, fase: 'R', circuitoId: 'c1' },
+      { id: 'a', tipo: '2P', polos: 2, corrente: 20, trilho: 1, slot: 0, fase: 'R', circuitoId: 'c1' },
       { id: 'b', tipo: '2P', polos: 2, corrente: 20, trilho: 1, slot: 1, fase: 'R' },
     ], { modulosDIN: 12, penteModulos: 2, limiteDesbalanceamentoPct: 20 }, circuitos);
     const probs = validarMontagemQuadro(p, p.elements.qd as Component);

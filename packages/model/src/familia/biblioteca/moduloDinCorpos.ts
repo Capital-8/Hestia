@@ -4,7 +4,6 @@ import {
   MATERIAL_MODULO_DIN,
   materialDaAlavanca,
   type OpcoesModulosDin,
-  type PosicaoAlavancaDin,
 } from './moduloDinMateriais.ts';
 import { corpoModuloPotencia } from './moduloDinPotenciaCorpos.ts';
 
@@ -89,11 +88,8 @@ function caixa(
   z1: number,
   papel: Corpo['papel'] = 'generico',
 ): void {
-  const dx = pos(x1 - x0);
-  const dy = pos(y1 - y0);
-  const dz = pos(z1 - z0);
-  const cx = (x0 + x1) / 2;
-  const cz = (z0 + z1) / 2;
+  const dx = pos(x1 - x0), dy = pos(y1 - y0), dz = pos(z1 - z0);
+  const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
   c.out.push(corpo(
     `din_${c.id}_${chave}`, nome, papel,
     { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: mm(dx), altura: mm(dz) }, comprimento: mm(dy) },
@@ -172,6 +168,16 @@ function principal(c: Ctx, material: string, nomeTipo: string, pontos: readonly 
   ));
 }
 
+// Perfil frontal (planta XZ) extrudado na profundidade D: dá ao módulo um contorno próprio, com degraus de largura
+// ao longo da altura que a extrusão lateral de largura constante não consegue expressar.
+function principalFrontal(c: Ctx, material: string, nomeTipo: string, pontos: readonly [number, number][]): void {
+  c.out.push(corpo(
+    `modulo_${c.id}`, `Módulo DIN ${c.id} (${nomeTipo})`, 'corpo',
+    { tipo: 'extrusao', perfil: { tipo: 'poligono', pontos: pontos.map(([dx, dz]) => [mm(dx), mm(-dz)] as [string, string]) }, comprimento: mm(c.D) },
+    [mm(c.x0 + c.W / 2), mm(c.y0 + c.yMm), mm(c.z0 + c.H / 2 + c.zMm)], material, FACE,
+  ));
+}
+
 function pontosComDegrau(H: number, D: number, zDegrau: number, frenteCentral: number, frenteTerminal: number, comTrilha = true): [number, number][] {
   const notch = Math.min(8, D * 0.12);
   if (!comTrilha) {
@@ -234,8 +240,23 @@ function etiqueta(c: Ctx, texto: string, x0: number, x1: number, y0: number, y1:
   caixa(c, 'etiqueta', `Área de identificação: ${texto}${rotulo !== '' ? ` · ${rotulo}` : ''}`, MATERIAL_MODULO_DIN.etiqueta, x0, x1, y0, y1, z0, z1);
 }
 
-function zonaAlavanca(posicao: PosicaoAlavancaDin | undefined, H: number, ligada: number, desligada: number): number {
-  return (posicao === 'ligada' ? ligada : desligada) * H;
+/**
+ * Zona vertical efetiva da alavanca: o estado próprio do módulo (`ligado`) manda quando definido; senão vale o parâmetro
+ * do quadro (`alavancaPosicao`). Com o módulo definido, o parâmetro "ligada" continua mudando a geometria, subindo a
+ * alavanca um degrau a mais (o padrão "desligada" preserva o estado de cada módulo).
+ */
+function zonaAlavancaEfetiva(
+  opts: OpcoesModulosDin,
+  d: DisposicaoModuloQuadro,
+  H: number,
+  ligada: number,
+  desligada: number,
+): number {
+  const definido = d.ligadoDefinido === true;
+  if (!definido) return (opts.alavancaPosicao === 'ligada' ? ligada : desligada) * H;
+  let fracao = d.ligado ? ligada : desligada;
+  if (opts.alavancaPosicao === 'ligada') fracao += ligada - desligada;
+  return fracao * H;
 }
 
 function disjuntor(c: Ctx, opts: OpcoesModulosDin): void {
@@ -244,7 +265,7 @@ function disjuntor(c: Ctx, opts: OpcoesModulosDin): void {
   const material = MATERIAL_MODULO_DIN.disjuntorCorpo;
   principal(c, material, c.d.tipo, pontosComDegrau(H, D, Math.min(14, H * 0.17), 0, 15));
   etiqueta(c, `400 V~ · ${textoCorrente(c.d.corrente)} · curva C · ${polos}P`, 2, W - 2, -0.7, 0.1, H * 0.55, H * 0.78);
-  const zLever = zonaAlavanca(opts.alavancaPosicao, H, 0.46, 0.31);
+  const zLever = zonaAlavancaEfetiva(opts, c.d, H, 0.46, 0.31);
   // Alavanca desligada no próprio módulo (`ModuloQuadro.ligado === false`) usa a cor escura, como no desenho real.
   const matLever = c.d.ligado === false ? MATERIAL_MODULO_DIN.alavancaPreta : materialDaAlavanca(opts.alavancaCor);
   for (let p = 0; p < polos; p += 1) {
@@ -270,7 +291,7 @@ function dr(c: Ctx, opts: OpcoesModulosDin): void {
   caixa(c, 'pingoTeste', 'Botão de teste quadrado vermelho', MATERIAL_MODULO_DIN.botaoTesteVermelho, 4, 14, -1.8, 0.8, H * 0.74 - 5, H * 0.74 + 5);
   letraT(c, 'letraTeste', 'Letra T do botão de teste', MATERIAL_MODULO_DIN.etiqueta, 9, H * 0.74, -2.4, -1.8, 6, 6);
   caixa(c, 'esquemaLigacao', 'Esquema de ligação impresso em linhas finas', MATERIAL_MODULO_DIN.impressao, etiquetaX0, etiquetaX1, -0.6, 0.1, H * 0.47, H * 0.57);
-  const zLever = zonaAlavanca(opts.alavancaPosicao, H, 0.34, 0.24);
+  const zLever = zonaAlavancaEfetiva(opts, c.d, H, 0.34, 0.24);
   const leverW = Math.min(22, Math.max(14, W - 16));
   const cxLever = W / 2;
   caixa(c, 'alavanca', 'Alavanca vermelha-escura', MATERIAL_MODULO_DIN.alavancaVermelhoEscuro, cxLever - leverW / 2, cxLever + leverW / 2, -2.2, 4, zLever - 6.5, zLever + 6.5);
@@ -280,20 +301,39 @@ function dr(c: Ctx, opts: OpcoesModulosDin): void {
 }
 
 function dps(c: Ctx, opts: OpcoesModulosDin): void {
-  const { W, H, D } = c;
+  const { W, H } = c;
   const polos = Math.max(1, Math.round(c.d.polos));
   const material = MATERIAL_MODULO_DIN.dpsCorpo;
-  const notch = Math.min(8, D * 0.12);
-  principal(c, material, c.d.tipo, [
-    [0, 0], [0, D],
-    [H * 0.38, D], [H * 0.40, D - notch], [H * 0.60, D - notch], [H * 0.62, D],
-    [H, D], [H, 0],
-    [H - 16, 0], [H - 16, 10], [16, 10], [16, 0],
+  // Silhueta própria de DPS: terminais mais estreitos em cima/embaixo e corpo central mais largo, com degrau frontal.
+  const hw = W / 2;
+  const hn = Math.max(4, hw - 1.5);
+  const hh = H / 2;
+  principalFrontal(c, material, c.d.tipo, [
+    [-hn, -hh], [hn, -hh], [hn, -hh + 9], [hw, -hh + 14], [hw, hh - 14], [hn, hh - 9], [hn, hh],
+    [-hn, hh], [-hn, hh - 9], [-hw, hh - 14], [-hw, -hh + 14], [-hn, -hh + 9],
   ]);
-  caixa(c, 'blocoFrontal', 'Bloco frontal mais estreito (degrau)', material, 2, W - 2, 2, 10.5, 16, H - 16, 'corpo');
-  etiqueta(c, `Classe II · 275 V~ · ${textoCorrente(c.d.corrente)} · ${polos}P`, 3, W - 3, 1.2, 2.1, H * 0.58, H * 0.75);
+  const blocoW = Math.max(8, W - 2);
+  const blocoH = Math.max(24, H - 20);
+  const blocoCh = Math.min(2.4, blocoW / 4, blocoH / 4);
+  poligonoFrontal(
+    c, 'blocoFrontal', 'Bloco frontal mais largo e alto (degrau)', material, W / 2, H / 2, -2.2, 0.8,
+    [
+      [-blocoW / 2 + blocoCh, -blocoH / 2], [blocoW / 2 - blocoCh, -blocoH / 2], [blocoW / 2, -blocoH / 2 + blocoCh], [blocoW / 2, blocoH / 2 - blocoCh],
+      [blocoW / 2 - blocoCh, blocoH / 2], [-blocoW / 2 + blocoCh, blocoH / 2], [-blocoW / 2, blocoH / 2 - blocoCh], [-blocoW / 2, -blocoH / 2 + blocoCh],
+    ],
+  );
+  etiqueta(c, `Classe II · 275 V~ · ${textoCorrente(c.d.corrente)} · ${polos}P`, 3, W - 3, -2.8, -2.2, H * 0.55, H * 0.72);
   const matJanela = opts.dpsFalha ? MATERIAL_MODULO_DIN.indicadorFalha : MATERIAL_MODULO_DIN.indicadorOk;
-  cilindro(c, 'janelaIndicacao', opts.dpsFalha ? 'Janela de indicação em falha' : 'Janela de indicação em operação', matJanela, W / 2, 0.8, 2.4, H * 0.33, 9);
+  const janW = Math.max(5, Math.min(12, W - 8));
+  const janH = 11;
+  const zJanela = H * 0.27;
+  caixa(c, 'molduraIndicacao', 'Moldura escura da janela de indicação', MATERIAL_MODULO_DIN.janelaBorne,
+    W / 2 - (janW + 3) / 2, W / 2 + (janW + 3) / 2, -2.65, -2.45, zJanela - (janH + 3) / 2, zJanela + (janH + 3) / 2);
+  caixa(c, 'janelaIndicacao', opts.dpsFalha ? 'Janela de indicação em falha' : 'Janela de indicação em operação', matJanela,
+    W / 2 - janW / 2, W / 2 + janW / 2, -2.85, -2.65, zJanela - janH / 2, zJanela + janH / 2);
+  if (opts.dpsFalha) {
+    cilindro(c, 'ledFalha', 'LED vermelho de falha', MATERIAL_MODULO_DIN.indicadorFalha, W / 2, -2.95, -2.75, zJanela, Math.min(6, janW - 1));
+  }
   bornes(c, polos, 0, H - 8, 8);
   garra(c);
 }
@@ -301,24 +341,40 @@ function dps(c: Ctx, opts: OpcoesModulosDin): void {
 function geral(c: Ctx, opts: OpcoesModulosDin, seccionador = false): void {
   const { W, H, D } = c;
   const polos = Math.max(1, Math.round(c.d.polos));
-  const material = MATERIAL_MODULO_DIN.geralCorpo;
+  const material = seccionador ? MATERIAL_MODULO_DIN.disjuntorCorpo : MATERIAL_MODULO_DIN.geralCorpo;
   principal(c, material, seccionador ? 'seccionador' : c.d.tipo, pontosComDegrau(H, D, 18, 0, 18));
+  const cx = W / 2;
+  const bw = Math.max(8, W - 6);
+  const bh = Math.max(24, H - 42);
+  const ch = Math.min(3, bw / 4, bh / 4);
+  poligonoFrontal(
+    c, 'frente', seccionador ? 'Frente cinza do seccionador' : 'Frente cinza da caixa moldada',
+    seccionador ? MATERIAL_MODULO_DIN.drCorpo : MATERIAL_MODULO_DIN.disjuntorCorpo,
+    cx, H / 2, -1.6, 0.4,
+    [
+      [-bw / 2 + ch, -bh / 2], [bw / 2 - ch, -bh / 2], [bw / 2, -bh / 2 + ch], [bw / 2, bh / 2 - ch],
+      [bw / 2 - ch, bh / 2], [-bw / 2 + ch, bh / 2], [-bw / 2, bh / 2 - ch], [-bw / 2, -bh / 2 + ch],
+    ],
+  );
   etiqueta(
     c, `400 V~ · ${textoCorrente(c.d.corrente)} · ${polos}P`,
-    3, W - 3, -0.7, 0.1, H * 0.60, H * 0.78,
+    4, W - 4, -2.0, -1.6, H * 0.64, H * 0.78,
   );
-  const zLever = zonaAlavanca(opts.alavancaPosicao, H, 0.44, 0.30);
-  const leverW = Math.min(34, Math.max(16, W - 18));
-  const cx = W / 2;
-  caixa(c, 'alavanca', 'Alavanca preta larga central', MATERIAL_MODULO_DIN.alavancaPreta, cx - leverW / 2, cx + leverW / 2, -2.2, 4.5, zLever - 9, zLever + 9);
-  caixa(c, 'marcaPosicao', 'Marca de posição da alavanca', MATERIAL_MODULO_DIN.etiqueta, cx - Math.min(5, leverW / 2 - 1.5), cx + Math.min(5, leverW / 2 - 1.5), -2.8, -2.2, zLever + 4.2, zLever + 6.6);
+  const zLever = zonaAlavancaEfetiva(opts, c.d, H, 0.46, 0.30);
+  const leverW = Math.min(42, Math.max(10, W - 14));
+  const leverH = Math.min(26, H * 0.26);
+  caixa(c, 'molduraAlavanca', 'Moldura escura da alavanca', MATERIAL_MODULO_DIN.fendaBorne, cx - leverW / 2 - 2, cx + leverW / 2 + 2, -2.4, 0.1, zLever - leverH / 2 - 2, zLever + leverH / 2 + 2);
+  caixa(c, 'alavanca', 'Alavanca preta larga central', MATERIAL_MODULO_DIN.alavancaPreta, cx - leverW / 2, cx + leverW / 2, -3.0, 0.8, zLever - leverH / 2, zLever + leverH / 2);
+  caixa(c, 'marcaPosicao', 'Marca de posição da alavanca', MATERIAL_MODULO_DIN.etiqueta, cx - Math.min(5, leverW / 2 - 1.5), cx + Math.min(5, leverW / 2 - 1.5), -3.15, -2.95, zLever + leverH / 2 - 4.2, zLever + leverH / 2 - 1.6);
+  const bx = Math.min(W - 6, cx + bw / 2 - 5);
+  caixa(c, 'botaoTeste', 'Botão de teste vermelho', MATERIAL_MODULO_DIN.botaoTesteVermelho, bx, bx + 4, -2.0, -1.6, H * 0.25 - 2.5, H * 0.25 + 2.5);
   bornes(c, polos, 18, H - 9, 9, BORNE_GERAL);
   garra(c);
 }
 
 function reserva(c: Ctx): void {
   const { W, H, D } = c;
-  principal(c, MATERIAL_MODULO_DIN.reservaCorpo, c.d.tipo, [[0, 0], [0, D], [H, D], [H, 0]]);
+  principal(c, MATERIAL_MODULO_DIN.reservaCorpo, c.d.tipo, pontosComDegrau(H, D, Math.min(14, H * 0.17), 0, 15, false));
   caixa(c, 'ranhura', 'Ranhura da tampa cega', MATERIAL_MODULO_DIN.fendaBorne, W / 2 - Math.min(5, W / 2 - 2), W / 2 + Math.min(5, W / 2 - 2), -0.7, 0.1, H / 2 - 1.8, H / 2 + 1.8);
 }
 

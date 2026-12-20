@@ -360,6 +360,8 @@ export interface DisposicaoModuloQuadro extends CamposPotenciaModulo {
   circuitosIds?: Id[];
   curva: CurvaDisjuntor;
   ligado: boolean;
+  /** `true` quando o estado veio gravado no próprio módulo; ausente = módulo antigo sem `ligado`, vale o parâmetro da instância. */
+  ligadoDefinido?: boolean;
   fase?: FaseModulo;
   rotulo?: string;
   /** Posição na lista de módulos do quadro (0-based). */
@@ -467,6 +469,7 @@ export function disporModulosQuadro(modulos: readonly ModuloQuadro[], o: OpcoesD
     const diametro = diametroCaboDoModulo(m.tipo, m);
     saida.push({
       ...dadosComunsDaDisposicao(m, ordem),
+      ...(m.ligado !== undefined ? { ligadoDefinido: true } : {}),
       trilho: t,
       indice,
       slot: s,
