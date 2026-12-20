@@ -49,6 +49,7 @@ export const APELIDOS_MATERIAL_CORPO: Readonly<Record<string, string>> = {
   mat_pvc_marrom: 'comp_pvc_marrom',
   mat_pvc_azul: 'comp_pvc_azul',
   mat_pvc_cinza: 'comp_pvc_cinza',
+  mat_pvc_preto: 'comp_pvc_preto',
   mat_pvc_amarelo: 'comp_pvc_amarelo',
   mat_pvc_laranja: 'comp_pvc_laranja',
   mat_aco_galvanizado: 'comp_aco_galv',

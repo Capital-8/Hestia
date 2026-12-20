@@ -63,7 +63,14 @@ export function patchDoMembro(p: Project, c: Component, tr: Transform, dz = 0): 
       return [r.x, r.y, q[2] + dz];
     };
     const cmd = comandoDePose(p, t, mover(t.a), mover(t.b));
-    return cmd && cmd.type === 'updateComponent' ? cmd.patch : null;
+    if (cmd && cmd.type === 'updateComponent') {
+      // Trecho de eixo vertical em planta: os extremos não definem o giro em torno do eixo; giro e espelho vêm da pose rígida.
+      if ((tr.kind === 'rotate' || tr.kind === 'mirror') && Math.hypot(t.b[0] - t.a[0], t.b[1] - t.a[1]) < 1e-9) {
+        const n = transformComponent(c, tr);
+        return { ...cmd.patch, rotation: n.rotation, mirrored: n.mirrored };
+      }
+      return cmd.patch;
+    }
   }
   const n = transformComponent(c, tr);
   return { x: n.x, y: n.y, z: c.z + dz, rotation: n.rotation, mirrored: n.mirrored };

@@ -85,8 +85,16 @@ export function planejarAlinhamento(p: Project, alvo: { id: Id; at: Vec2 }, ref:
     const pt = planejarPonta(p, T.id, fim, { x: E[0], y: E[1] }, { cota: zRef, solta });
     return pt.bloqueado !== undefined && !pt.sugestao ? { ...pt, sugestao: 'Sugestão: alinhe a cota do trecho inteiro (sem Ctrl) ou desenhe a prumada com a ferramenta Tubo.' } : pt;
   }
-  if (h2(T) < 1e-3) return vermelho('O trecho é vertical: o alinhamento em planta não se aplica.');
-  const u: Vec2 = { x: (T.b[0] - T.a[0]) / h2(T), y: (T.b[1] - T.a[1]) / h2(T) };
+  const verticalEmPlanta = h2(T) < 1e-3;
+  const cAlvo = p.elements[alvo.id];
+  let u: Vec2;
+  if (verticalEmPlanta) {
+    if (!isComponent(cAlvo)) return vermelho('O trecho é vertical: o alinhamento em planta não se aplica.');
+    // Trecho de eixo vertical em planta (eletroduto, calha ou peça apoiada): alinha pelo eixo local X da instância, como no Alinhar de componentes.
+    u = { x: Math.cos(cAlvo.rotation), y: Math.sin(cAlvo.rotation) };
+  } else {
+    u = { x: (T.b[0] - T.a[0]) / h2(T), y: (T.b[1] - T.a[1]) / h2(T) };
+  }
   const linha = linhaDaReferencia(p, ref, u);
   if (!linha) return vermelho('Esta referência não tem eixo em planta: use outro tubo, uma peça ou uma parede.');
   const dl = Math.hypot(linha.d.x, linha.d.y);

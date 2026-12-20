@@ -24,6 +24,8 @@ import { KRONA_ESGOTO_ESPECIAIS } from './kronaEsgotoEspeciais.ts';
 import { KRONA_SOLDAVEL_FAMILIAS } from './kronaSoldavel.ts';
 import { ELETRICA_CATALOGO_FAMILIAS } from './eletricaCatalogo.ts';
 import { ELETRICA_CORRUGADO_FAMILIAS } from './eletricaCorrugado.ts';
+import { ELETRODUTOS_CONEXOES_REAIS } from './eletricaEletrodutosReais.ts';
+import { CALHAS_REAIS } from './eletricaCalhasReais.ts';
 import { QUADROS_ELETRICOS } from './quadroDistribuicao.ts';
 import { APARELHOS_COZINHA_SERVICO } from './aparelhosCozinhaServico.ts';
 import { APARELHOS_BANHO } from './aparelhosBanho.ts';
@@ -99,6 +101,8 @@ export const BIBLIOTECA_MEP: readonly Familia[] = [
   ...KRONA_SOLDAVEL_FAMILIAS,
   ...ELETRICA_CATALOGO_FAMILIAS,
   ...ELETRICA_CORRUGADO_FAMILIAS,
+  ...ELETRODUTOS_CONEXOES_REAIS,
+  ...CALHAS_REAIS,
   ...QUADROS_ELETRICOS,
   ...APARELHOS_COZINHA_SERVICO,
   ...APARELHOS_BANHO,

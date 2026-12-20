@@ -26,6 +26,17 @@ export const CONEXOES_POR_DOMINIO: Readonly<Record<string, RegrasConexao>> = {
     reducao: 'fam_esgoto_reducao',
     tampao: 'fam_esgoto_tampao',
   },
+  // Eletroduto real (ficha elet-duto-real): conexões automáticas dos cantos e entradas para as famílias reais novas.
+  eletroduto: {
+    tubo: 'fam_eletroduto_rigido_pvc_cinza',
+    curva90: 'fam_eletroduto_curva90_real',
+    curva45: 'fam_eletroduto_curva45_real',
+    te: 'fam_eletroduto_te_real',
+    juncao45: '',
+    luva: 'fam_eletroduto_luva_real',
+    reducao: 'fam_eletroduto_reducao_real',
+    tampao: '',
+  },
 };
 
 /** Família de tubo do primeiro domínio cujo tubo real existe no projeto; `undefined` se nenhum (a ferramenta usa o padrão). */
