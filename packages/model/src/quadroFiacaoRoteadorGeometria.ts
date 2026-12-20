@@ -87,7 +87,9 @@ export function simplificarPlan(pontos: Array<[number, number]>): Array<[number,
     const bcx = c[0] - b[0], bcz = c[1] - b[1];
     const cross = Math.abs(abx * bcz - abz * bcx);
     const dot = abx * bcx + abz * bcz;
-    if (cross < 1e-5 && dot >= 0) limpos.splice(i, 1);
+    if (cross < 1e-5) limpos.splice(i, 1);
+    // pontos colineares consecutivos (inclusive retorno) viram um único trecho reto
+    else if (dot < 0) { limpos.splice(i, 1); }
     else i += 1;
   }
   return limpos;
@@ -117,20 +119,7 @@ export function cruzamSegmentos(a: SegmentoRotaFiacao, b: SegmentoRotaFiacao): {
     return null;
   }
   if (aV && bH) return cruzamSegmentos(b, a);
-  if (aH && bH && Math.abs(a.z1 - b.z1) < 1e-5) {
-    const a0 = Math.min(a.x1, a.x2), a1 = Math.max(a.x1, a.x2);
-    const b0 = Math.min(b.x1, b.x2), b1 = Math.max(b.x1, b.x2);
-    const lo = Math.max(a0, b0), hi = Math.min(a1, b1);
-    if (hi - lo > 1e-3) return { x: (lo + hi) / 2, z: a.z1 };
-    return null;
-  }
-  if (aV && bV && Math.abs(a.x1 - b.x1) < 1e-5) {
-    const a0 = Math.min(a.z1, a.z2), a1 = Math.max(a.z1, a.z2);
-    const b0 = Math.min(b.z1, b.z2), b1 = Math.max(b.z1, b.z2);
-    const lo = Math.max(a0, b0), hi = Math.min(a1, b1);
-    if (hi - lo > 1e-3) return { x: a.x1, z: (lo + hi) / 2 };
-    return null;
-  }
+  // Trechos colineares sobrepostos são compartilhamento/reuso de pista, não cruzamento transversal.
   return null;
 }
 

@@ -1,14 +1,17 @@
 import {
-  r3, type AvisoRoteamentoFiacao, type CanalBase, type CanalRoteamentoFiacao, type ConexaoPonta,
+  r3, type AvisoRoteamentoFiacao, type CanalBase, type CanalRoteamentoFiacao,
   type OpcoesRoteamentoFiacao, type RetExp, type RetanguloObstaculoFiacao,
   type ResultadoRoteamentoFiacao, type RotaFioFisico,
 } from './quadroFiacaoRoteadorTipos.ts';
 import {
-  FilaFiacao, complemento, gerarPistas, idxIntervalo, pontoInteriorRect, pontosComoMapa,
+  complemento, gerarPistas, idxIntervalo, pontosComoMapa,
   criarRotaVaziaFiacao, rotuloCanalHorizontal, rotuloCanalVertical, segmentosDe, simplificarPlan, type OccupiedInterval,
 } from './quadroFiacaoRoteadorGeometria.ts';
 import { criarConexoesDoPonto, type AmbienteConexoesFiacao } from './quadroFiacaoRoteadorConexoes.ts';
-import { aplicarAvisosCapacidadeFiacao, detectarCruzamentosFiacao } from './quadroFiacaoRoteadorPos.ts';
+import {
+  TOL_SEG, criarMotorBuscaFiacao, montarPontos3d, raiosDosPontos3d, type AmbienteBuscaFiacao,
+} from './quadroFiacaoRoteadorBusca.ts';
+import { aplicarAvisosCapacidadeFiacao, detectarCruzamentosFiacao, marcarRotasEmCanalExcedido } from './quadroFiacaoRoteadorPos.ts';
 
 export type {
   AvisoRoteamentoFiacao, CanalRoteamentoFiacao, CruzamentoFiacao, FioRoteavelFiacao, FileiraParaRotuloFiacao,
@@ -17,13 +20,13 @@ export type {
 } from './quadroFiacaoRoteadorTipos.ts';
 
 /*
- * Roteador físico da fiação interna do quadro (ficha elet-quadro-fiacao): função PURA e determinística que trabalha
- * no plano do espelho (x, z em mm). Obstáculos são as caixas dos módulos, dos barramentos e dos trilhos ocupados,
- * todas com margem. O plano livre é discretizado em pistas (tracks) paralelas com passo >= diâmetro externo + folga;
- * cada fio sai do terminal em linha reta curta na direção do borne, entra numa pista livre, faz curvas ortogonais com
- * raio >= fator × diâmetro e entra no destino em linha reta. A capacidade dos canais gera aviso com a medida que
- * falta e sugestão; cruzamentos inevitáveis recebem deslocamento de camada e são contados. Medidas em mm; valores
- * típicos de mercado (conferir).
+ * Roteador físico da fiação interna do quadro (fichas elet-quadro-fiacao e elet-quadro-fiacao-ortogonal): função PURA
+ * e determinística no plano do espelho (x, z em mm). Obstáculos são as caixas dos módulos, dos barramentos e dos
+ * trilhos ocupados, todas com margem. O plano livre é discretizado em pistas paralelas com passo >= diâmetro + folga;
+ * cada fio sai do terminal em trecho reto curto (em qualquer das quatro direções ortogonais quando a do borne está
+ * bloqueada), entra numa pista livre, faz curvas ortogonais com raio >= fator × diâmetro e entra no destino em linha
+ * reta. A rota 3D desloca a profundidade (y) num trecho reto próprio, nunca em diagonal, e os cruzamentos inevitáveis
+ * recebem camada separada de um diâmetro e são contados. Medidas em mm; valores típicos de mercado (conferir).
  */
 
 /** Roteia todos os fios no plano do espelho. Puro: mesma entrada devolve sempre a mesma saída. */
@@ -42,38 +45,71 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
   const zMin = margemBorda;
   const zMax = A - margemBorda;
 
+  const obstaculosReais: RetExp[] = [];
   const obstaculos: RetExp[] = [];
   for (const o of opcoes.obstaculos) {
     if (!o || !(Number.isFinite(o.x) && Number.isFinite(o.z) && Number.isFinite(o.largura) && Number.isFinite(o.altura))) continue;
     if (!(o.largura > 0 && o.altura > 0)) continue;
+    const tipo = (o as RetanguloObstaculoFiacao).tipo ?? 'obstaculo';
+    obstaculosReais.push({ x0: o.x, x1: o.x + o.largura, z0: o.z, z1: o.z + o.altura, tipo });
     obstaculos.push({
       x0: o.x - margemObstaculo,
       x1: o.x + o.largura + margemObstaculo,
       z0: o.z - margemObstaculo,
       z1: o.z + o.altura + margemObstaculo,
-      tipo: (o as RetanguloObstaculoFiacao).tipo ?? 'obstaculo',
+      tipo,
     });
   }
 
   const maxDiametro = Math.max(1, ...opcoes.fios.map((f) => (Number.isFinite(f.diametroMm) ? f.diametroMm : 1)));
   const passo = Math.max(0.8, maxDiametro + folga);
   // Pistas (tracks) horizontais e verticais: cada faixa entre bordas de obstáculo recebe pistas com passo >= diâmetro+folga.
-  const hz = gerarPistas(obstaculos.map((o) => [o.z0, o.z1] as [number, number]), zMin, zMax, passo);
-  const vx = gerarPistas(obstaculos.map((o) => [o.x0, o.x1] as [number, number]), xMin, xMax, passo);
+  const hzBrutos = gerarPistas(obstaculos.map((o) => [o.z0, o.z1] as [number, number]), zMin, zMax, passo);
+  const vxBrutos = gerarPistas(obstaculos.map((o) => [o.x0, o.x1] as [number, number]), xMin, xMax, passo);
+  const hzTodos: Array<{ z: number; free: Array<[number, number]> }> = [];
+  for (const z of hzBrutos) {
+    const bloq: Array<[number, number]> = [];
+    for (const o of obstaculos) if (z >= o.z0 - 1e-7 && z <= o.z1 + 1e-7) bloq.push([o.x0, o.x1]);
+    const free = complemento(bloq, xMin, xMax);
+    if (free.some(([a, b]) => b - a > 1e-3)) hzTodos.push({ z, free });
+  }
+  const vxTodos: Array<{ x: number; free: Array<[number, number]> }> = [];
+  for (const x of vxBrutos) {
+    const bloq: Array<[number, number]> = [];
+    for (const o of obstaculos) if (x >= o.x0 - 1e-7 && x <= o.x1 + 1e-7) bloq.push([o.z0, o.z1]);
+    const free = complemento(bloq, zMin, zMax);
+    if (free.some(([a, b]) => b - a > 1e-3)) vxTodos.push({ x, free });
+  }
+  // Mantém pistas com trecho livre útil (canaletas entre fileiras/laterais e faixas parciais largas); descarta pistas
+  // que só existiriam dentro da projeção de módulos, reduzindo a grade e o tempo sem perder corredores reais.
+  const minLivreH = Math.max(passo, (xMax - xMin) * 0.45);
+  const minLivreV = Math.max(passo, (zMax - zMin) * 0.45);
+  const hzUteis = hzTodos.filter((t) => t.free.some(([a, b]) => b - a >= minLivreH));
+  const vxUteis = vxTodos.filter((t) => t.free.some(([a, b]) => b - a >= minLivreV));
+  const separarPistas = <T extends { z?: number; x?: number }>(lista: readonly T[], coordenada: (t: T) => number): T[] => {
+    const out: T[] = [];
+    let ultimo = -Infinity;
+    for (const t of lista) {
+      const c = coordenada(t);
+      if (c - ultimo < passo - 1e-6) continue;
+      out.push(t);
+      ultimo = c;
+    }
+    return out;
+  };
+  const hzSeparados = separarPistas(hzUteis.length > 0 ? hzUteis : hzTodos, (t) => t.z);
+  const vxSeparados = separarPistas(vxUteis.length > 0 ? vxUteis : vxTodos, (t) => t.x);
+  const usarHz = hzSeparados.length > 0 ? hzSeparados : hzTodos;
+  const usarVx = vxSeparados.length > 0 ? vxSeparados : vxTodos;
+  const hz: number[] = usarHz.map((t) => t.z);
+  const hFreeX: Array<Array<[number, number]>> = usarHz.map((t) => t.free);
+  const vx: number[] = usarVx.map((t) => t.x);
+  const vFreeZ: Array<Array<[number, number]>> = usarVx.map((t) => t.free);
   const nx = vx.length;
   const nz = hz.length;
   const totalNos = nx * nz;
+  const totalEstados = totalNos * 2;
 
-  const hFreeX: Array<Array<[number, number]>> = hz.map((z) => {
-    const bloq: Array<[number, number]> = [];
-    for (const o of obstaculos) if (z >= o.z0 - 1e-7 && z <= o.z1 + 1e-7) bloq.push([o.x0, o.x1]);
-    return complemento(bloq, xMin, xMax);
-  });
-  const vFreeZ: Array<Array<[number, number]>> = vx.map((x) => {
-    const bloq: Array<[number, number]> = [];
-    for (const o of obstaculos) if (x >= o.x0 - 1e-7 && x <= o.x1 + 1e-7) bloq.push([o.z0, o.z1]);
-    return complemento(bloq, zMin, zMax);
-  });
   const hInter = new Int16Array(totalNos).fill(-1);
   const vInter = new Int16Array(totalNos).fill(-1);
   const valido = new Uint8Array(totalNos);
@@ -109,6 +145,13 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
   // Ocupação das pistas pelos fios já roteados (vários fios podem usar a mesma pista em trechos disjuntos no eixo).
   const ocupH: OccupiedInterval[][] = hz.map(() => []);
   const ocupV: OccupiedInterval[][] = vx.map(() => []);
+  // Ocupação por nó da grade para penalizar cruzamentos perpendiculares entre fios (cada nó recebe o sentido do fio).
+  const hNos = new Uint16Array(totalNos);
+  const vNos = new Uint16Array(totalNos);
+  const nxE = Math.max(0, nx - 1);
+  const nzE = Math.max(0, nz - 1);
+  const ocupHEdge = new Uint16Array(nz * nxE);
+  const ocupVEdge = new Uint16Array(nzE * nx);
   const hTrackIndex = (z: number): number => {
     for (let i = 0; i < hz.length; i++) if (Math.abs(hz[i]! - z) < 0.02) return i;
     return -1;
@@ -124,7 +167,7 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
   };
 
   const ambienteConexoes: AmbienteConexoesFiacao = {
-    obstaculos, hz, vx, hFreeX, vFreeZ, hInter, vInter, valido, nx, nz, A,
+    obstaculos, obstaculosReais, hz, vx, hFreeX, vFreeZ, hInter, vInter, valido, nx, nz, A,
   };
 
   const avisos: AvisoRoteamentoFiacao[] = [];
@@ -134,6 +177,10 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
   const yBaseGlobal = Number.isFinite(opcoes.yFioMm) ? (opcoes.yFioMm as number) : Math.max(4, P - 10);
   const passoCamada = maxDiametro + folga;
 
+  const posicaoDe = (id: string): [number, number, number] | null => {
+    const p = pontos.get(id);
+    return p ? p.posicao : null;
+  };
   const fiosOrdenados = [...opcoes.fios].map((f, i) => ({ f, i })).sort((a, b) => {
     const oa = Number.isFinite(a.f.ordem) ? (a.f.ordem as number) : Number.MAX_SAFE_INTEGER;
     const ob = Number.isFinite(b.f.ordem) ? (b.f.ordem as number) : Number.MAX_SAFE_INTEGER;
@@ -141,14 +188,27 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
     const ga = a.f.grupo ?? '';
     const gb = b.f.grupo ?? '';
     if (ga !== gb) return ga.localeCompare(gb);
+    // Ordena pela posição do borne (origem e depois destino): feixes paralelos sem cruzar quando possível.
+    const pa = posicaoDe(a.f.de);
+    const pb = posicaoDe(b.f.de);
+    if (pa && pb) {
+      if (Math.abs(pa[0] - pb[0]) > 1e-6) return pa[0] - pb[0];
+      if (Math.abs(pa[2] - pb[2]) > 1e-6) return pa[2] - pb[2];
+    }
+    const da = posicaoDe(a.f.para);
+    const db = posicaoDe(b.f.para);
+    if (da && db) {
+      if (Math.abs(da[0] - db[0]) > 1e-6) return da[0] - db[0];
+      if (Math.abs(da[2] - db[2]) > 1e-6) return da[2] - db[2];
+    }
     return a.i - b.i || a.f.id.localeCompare(b.f.id);
   }).map((x) => x.f);
 
-  const gScore = new Float64Array(totalNos);
-  const parent = new Int32Array(totalNos);
-  const startOf = new Int16Array(totalNos);
-  const vis = new Uint32Array(totalNos);
-  let stamp = 0;
+  const motorBusca = criarMotorBuscaFiacao(totalEstados);
+  const ambBusca: AmbienteBuscaFiacao = {
+    hz, vx, nx, nz, hInter, vInter, valido, hNos, vNos, ocupH, ocupV, ocupHEdge, ocupVEdge,
+    hTrackIndex, vTrackIndex, sobrepoe,
+  };
 
   for (const fio of fiosOrdenados) {
     const pDe = pontos.get(fio.de);
@@ -167,10 +227,8 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
       avisos.push({ codigo: 'fio-sem-origem', severidade: 'erro', mensagem: `O fio "${fio.id}" não tem origem válida (${fio.de || 'vazio'}).`, fioId: fio.id });
       continue;
     }
-    const ignDe = obstaculos.filter((o) => pontoInteriorRect(pDe.posicao[0], pDe.posicao[2], o));
-    const ignPara = obstaculos.filter((o) => pontoInteriorRect(pPara.posicao[0], pPara.posicao[2], o));
-    const conDe = criarConexoesDoPonto(pDe, ignDe, ambienteConexoes);
-    const conPara = criarConexoesDoPonto(pPara, ignPara, ambienteConexoes);
+    const conDe = criarConexoesDoPonto(pDe, ambienteConexoes);
+    const conPara = criarConexoesDoPonto(pPara, ambienteConexoes);
     if (conDe.length === 0 || conPara.length === 0) {
       const rota = criarRotaVaziaFiacao(fio, true, fatorRaio);
       rotas.set(fio.id, rota);
@@ -182,161 +240,16 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
       });
       continue;
     }
-    // Rota direta na mesma pista (quando origem e destino entram na mesma pista e o trecho está livre).
-    let melhorPlano: Array<[number, number]> | null = null;
-    let melhorCusto = Infinity;
-    for (const cd of conDe) {
-      for (const cp of conPara) {
-        if (cd.eixo !== cp.eixo || cd.trackId !== cp.trackId || cd.intervalo !== cp.intervalo) continue;
-        const alongDe = cd.eixo === 'h' ? pDe.posicao[0] : pDe.posicao[2];
-        const alongPara = cp.eixo === 'h' ? pPara.posicao[0] : pPara.posicao[2];
-        const custo = cd.stubMm + cp.stubMm + Math.abs(alongDe - alongPara);
-        if (custo < melhorCusto - 1e-9) {
-          melhorCusto = custo;
-          melhorPlano = [
-            [pDe.posicao[0], pDe.posicao[2]],
-            [cd.entryX, cd.entryZ],
-            [cp.entryX, cp.entryZ],
-            [pPara.posicao[0], pPara.posicao[2]],
-          ];
-        }
-      }
-    }
-    const alvoMap = new Map<number, { custo: number; con: ConexaoPonta }>();
-    for (const cp of conPara) {
-      for (const no of cp.nos) {
-        const custo = cp.stubMm + no.custo;
-        const atual = alvoMap.get(no.id);
-        if (!atual || custo < atual.custo - 1e-9) alvoMap.set(no.id, { custo, con: cp });
-      }
-    }
-    // Busca A* na grade de pistas.
-    const fila = new FilaFiacao();
-    stamp += 1;
-    let melhorAStar = Infinity;
-    let melhorEnd = -1;
-    let melhorStart = -1;
-    let melhorConPara: ConexaoPonta | null = null;
-    for (let ci = 0; ci < conDe.length; ci++) {
-      const cd = conDe[ci]!;
-      for (const no of cd.nos) {
-        const g = cd.stubMm + no.custo;
-        if (vis[no.id] !== stamp || g < gScore[no.id]! - 1e-9) {
-          vis[no.id] = stamp;
-          gScore[no.id] = g;
-          parent[no.id] = -1;
-          startOf[no.id] = ci;
-          fila.push(g, no.id, no.id);
-        }
-      }
-    }
-    const destX = pPara.posicao[0];
-    const destZ = pPara.posicao[2];
-    while (!fila.vazia) {
-      const top = fila.pop()!;
-      const id = top.valor;
-      if (top.custo !== gScore[id]! || vis[id] !== stamp) continue;
-      if (top.custo >= melhorCusto) break;
-      const alvo = alvoMap.get(id);
-      if (alvo) {
-        const total = top.custo + alvo.custo;
-        if (total < melhorCusto - 1e-9) {
-          melhorCusto = total;
-          melhorAStar = total;
-          melhorEnd = id;
-          melhorStart = startOf[id]!;
-          melhorConPara = alvo.con;
-          melhorPlano = null;
-        }
-      }
-      const iz = Math.floor(id / nx);
-      const ix = id - iz * nx;
-      const xAt = vx[ix]!;
-      const zAt = hz[iz]!;
-      const relaxar = (id2: number, custoExtra: number): void => {
-        if (!valido[id2]) return;
-        const iz2 = Math.floor(id2 / nx);
-        const ix2 = id2 - iz2 * nx;
-        const h = Math.abs(vx[ix2]! - destX) + Math.abs(hz[iz2]! - destZ);
-        const g2 = top.custo + custoExtra;
-        const f2 = g2 + h;
-        if (f2 >= melhorCusto) return;
-        if (vis[id2] !== stamp || g2 < gScore[id2]! - 1e-9) {
-          vis[id2] = stamp;
-          gScore[id2] = g2;
-          parent[id2] = id;
-          startOf[id2] = startOf[id]!;
-          fila.push(f2, id2, id2);
-        }
-      };
-      // Horizontal (direita / esquerda) na pista H iz.
-      if (ix + 1 < nx) {
-        const id2 = id + 1;
-        if (valido[id2] && hInter[id2] === hInter[id] && hInter[id]! >= 0) {
-          const x2 = vx[ix + 1]!;
-          const pen = sobrepoe(ocupH[iz]!, xAt, x2) ? 1e5 : 0;
-          relaxar(id2, x2 - xAt + pen);
-        }
-      }
-      if (ix > 0) {
-        const id2 = id - 1;
-        if (valido[id2] && hInter[id2] === hInter[id] && hInter[id]! >= 0) {
-          const x2 = vx[ix - 1]!;
-          const pen = sobrepoe(ocupH[iz]!, x2, xAt) ? 1e5 : 0;
-          relaxar(id2, xAt - x2 + pen);
-        }
-      }
-      // Vertical (cima / baixo) na pista V ix.
-      if (iz + 1 < nz) {
-        const id2 = id + nx;
-        if (valido[id2] && vInter[id2] === vInter[id] && vInter[id]! >= 0) {
-          const z2 = hz[iz + 1]!;
-          const pen = sobrepoe(ocupV[ix]!, zAt, z2) ? 1e5 : 0;
-          relaxar(id2, z2 - zAt + pen);
-        }
-      }
-      if (iz > 0) {
-        const id2 = id - nx;
-        if (valido[id2] && vInter[id2] === vInter[id] && vInter[id]! >= 0) {
-          const z2 = hz[iz - 1]!;
-          const pen = sobrepoe(ocupV[ix]!, z2, zAt) ? 1e5 : 0;
-          relaxar(id2, zAt - z2 + pen);
-        }
-      }
-    }
-    if (melhorEnd < 0 && !melhorPlano) {
+
+    const melhorPlano = motorBusca.buscar(ambBusca, pDe, pPara, conDe, conPara);
+    if (!melhorPlano) {
       const rota = criarRotaVaziaFiacao(fio, true, fatorRaio);
       rotas.set(fio.id, rota);
       lista.push(rota);
       avisos.push({ codigo: 'fio-sem-canal', severidade: 'aviso', mensagem: `Sem caminho livre de pistas para o fio "${fio.id}".`, fioId: fio.id, sugestao: 'mais um canal lateral ou aumente o espaçamento dos trilhos' });
       continue;
     }
-    let plano: Array<[number, number]>;
-    if (melhorAStar < Infinity && melhorEnd >= 0 && melhorConPara) {
-      const nos: Array<[number, number]> = [];
-      let cur = melhorEnd;
-      let guarda = 0;
-      while (cur >= 0 && guarda <= totalNos) {
-        const iz = Math.floor(cur / nx);
-        const ix = cur - iz * nx;
-        nos.push([vx[ix]!, hz[iz]!]);
-        cur = parent[cur]!;
-        guarda += 1;
-      }
-      nos.reverse();
-      const cd = conDe[melhorStart]!;
-      const cp = melhorConPara;
-      plano = [
-        [pDe.posicao[0], pDe.posicao[2]],
-        [cd.entryX, cd.entryZ],
-        ...nos,
-        [cp.entryX, cp.entryZ],
-        [pPara.posicao[0], pPara.posicao[2]],
-      ];
-    } else {
-      plano = melhorPlano!;
-    }
-    const planLimpo = simplificarPlan(plano);
+    const planLimpo = simplificarPlan(melhorPlano);
     if (planLimpo.length < 2) {
       const rota = criarRotaVaziaFiacao(fio, false, fatorRaio);
       rota.pontos = [[pDe.posicao[0], pDe.posicao[1], pDe.posicao[2]]];
@@ -350,12 +263,12 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
     for (let i = 0; i + 1 < planLimpo.length; i++) {
       const a = planLimpo[i]!;
       const b = planLimpo[i + 1]!;
-      if (Math.abs(a[1] - b[1]) < 1e-5) {
+      if (Math.abs(a[1] - b[1]) < TOL_SEG) {
         const ti = hTrackIndex(a[1]);
         if (ti >= 0) {
           if (sobrepoe(ocupH[ti]!, Math.min(a[0], b[0]), Math.max(a[0], b[0]))) reusouPista = true;
         }
-      } else if (Math.abs(a[0] - b[0]) < 1e-5) {
+      } else if (Math.abs(a[0] - b[0]) < TOL_SEG) {
         const ti = vTrackIndex(a[0]);
         if (ti >= 0) {
           if (sobrepoe(ocupV[ti]!, Math.min(a[1], b[1]), Math.max(a[1], b[1]))) reusouPista = true;
@@ -365,12 +278,34 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
     for (let i = 0; i + 1 < planLimpo.length; i++) {
       const a = planLimpo[i]!;
       const b = planLimpo[i + 1]!;
-      if (Math.abs(a[1] - b[1]) < 1e-5) {
+      if (Math.abs(a[1] - b[1]) < TOL_SEG) {
         const ti = hTrackIndex(a[1]);
-        if (ti >= 0) ocupH[ti]!.push({ a: Math.min(a[0], b[0]), b: Math.max(a[0], b[0]), fio: fio.id });
-      } else if (Math.abs(a[0] - b[0]) < 1e-5) {
+        if (ti >= 0) {
+          const lo = Math.min(a[0], b[0]), hi = Math.max(a[0], b[0]);
+          ocupH[ti]!.push({ a: lo, b: hi, fio: fio.id });
+          for (let ix = 0; ix < nx; ix++) {
+            const xv = vx[ix]!;
+            if (xv >= lo - 1e-5 && xv <= hi + 1e-5) hNos[ti * nx + ix]! += 1;
+            if (ix + 1 < nx) {
+              const x2 = vx[ix + 1]!;
+              if (Math.min(x2, hi) - Math.max(xv, lo) > 1e-4) ocupHEdge[ti * nxE + ix]! += 1;
+            }
+          }
+        }
+      } else if (Math.abs(a[0] - b[0]) < TOL_SEG) {
         const ti = vTrackIndex(a[0]);
-        if (ti >= 0) ocupV[ti]!.push({ a: Math.min(a[1], b[1]), b: Math.max(a[1], b[1]), fio: fio.id });
+        if (ti >= 0) {
+          const lo = Math.min(a[1], b[1]), hi = Math.max(a[1], b[1]);
+          ocupV[ti]!.push({ a: lo, b: hi, fio: fio.id });
+          for (let iz = 0; iz < nz; iz++) {
+            const zv = hz[iz]!;
+            if (zv >= lo - 1e-5 && zv <= hi + 1e-5) vNos[iz * nx + ti]! += 1;
+            if (iz + 1 < nz) {
+              const z2 = hz[iz + 1]!;
+              if (Math.min(z2, hi) - Math.max(zv, lo) > 1e-4) ocupVEdge[iz * nx + ti]! += 1;
+            }
+          }
+        }
       }
     }
     let camada = 0;
@@ -387,26 +322,12 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
       }
     }
     const yCamada = Math.max(2, yBaseGlobal - camada * passoCamada);
-    const pts3: Array<[number, number, number]> = planLimpo.map(([x, z], i) => {
-      if (i === 0) return [pDe.posicao[0], pDe.posicao[1], pDe.posicao[2]];
-      if (i === planLimpo.length - 1) return [pPara.posicao[0], pPara.posicao[1], pPara.posicao[2]];
-      return [r3(x), r3(yCamada), r3(z)];
-    });
-    const pontos3: Array<[number, number, number]> = [];
-    for (let i = 0; i < pts3.length; i++) {
-      const p = pts3[i]!;
-      const u = pontos3[pontos3.length - 1];
-      const ehUltimo = i === pts3.length - 1;
-      if (u && Math.hypot(p[0] - u[0], p[1] - u[1], p[2] - u[2]) < 1e-5) {
-        if (ehUltimo) pontos3[pontos3.length - 1] = p;
-        continue;
-      }
-      pontos3.push(p);
-    }
-    if (pontos3.length < 2) {
-      pontos3.length = 0;
-      pontos3.push([pDe.posicao[0], pDe.posicao[1], pDe.posicao[2]], [pPara.posicao[0], pPara.posicao[1], pPara.posicao[2]]);
-    }
+    const pontos3 = montarPontos3d(
+      planLimpo,
+      [pDe.posicao[0], pDe.posicao[1], pDe.posicao[2]],
+      [pPara.posicao[0], pPara.posicao[1], pPara.posicao[2]],
+      yCamada,
+    );
     let comprimento = 0;
     for (let i = 0; i + 1 < pontos3.length; i++) {
       const a = pontos3[i]!;
@@ -414,19 +335,7 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
       comprimento += Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
     }
     const raioPreferido = fatorRaio * fio.diametroMm;
-    const raios: number[] = [];
-    for (let i = 1; i < pontos3.length - 1; i++) {
-      const a = pontos3[i - 1]!;
-      const b = pontos3[i]!;
-      const c = pontos3[i + 1]!;
-      const l1 = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-      const l2 = Math.hypot(c[0] - b[0], c[1] - b[1], c[2] - b[2]);
-      const dot = ((b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]) + (b[2] - a[2]) * (c[2] - b[2])) / Math.max(1e-9, l1 * l2);
-      if (Math.abs(dot) >= 0.999) { raios.push(0); continue; }
-      const limite = Math.min(l1, l2) * 0.45;
-      const r = Math.min(raioPreferido, limite);
-      raios.push(r > 0.05 ? r3(r) : 0);
-    }
+    const raios = raiosDosPontos3d(pontos3, raioPreferido);
     const rota: RotaFioFisico = {
       fioId: fio.id, de: fio.de, para: fio.para, pontos: pontos3, pontos2d: planLimpo, raios,
       comprimentoMm: r3(comprimento), diametroMm: fio.diametroMm, raioMinimoMm: r3(raioPreferido),
@@ -439,9 +348,10 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
 
   // Avisos de capacidade dos canais: medida necessária x largura disponível e sugestão.
   aplicarAvisosCapacidadeFiacao(canais, rotas, folga, avisos);
+  marcarRotasEmCanalExcedido(canais, rotas);
 
   // Cruzamentos inevitáveis: detecta após construir todas as rotas e atribui camada (um diâmetro por camada).
-  const cruzamentos = detectarCruzamentosFiacao(lista, yBaseGlobal, passoCamada);
+  const cruzamentos = detectarCruzamentosFiacao(lista, yBaseGlobal, passoCamada, folga);
 
   const canaisSaida: CanalRoteamentoFiacao[] = canais.map((c) => ({
     id: c.id, eixo: c.eixo, rotulo: c.rotulo, min: r3(c.min), max: r3(c.max), largura: r3(c.max - c.min), centro: r3(c.centro),
