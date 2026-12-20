@@ -33,15 +33,16 @@ const IDS_LUMINARIA = [
   'fam_ponto_luz_emergencia',
   'fam_refletor',
   'fam_lampada_sinalizacao',
+  'fam_lampada',
 ] as const;
 
 describe('categoria Iluminação na paleta da Biblioteca', () => {
   const itens = montarItensDaPaleta(createEmptyProject());
 
-  // premissa atualizada: liberado pelo dono 11/12; 18 em 18/12 pelas 3 peças elétricas novas; 23 nas luminárias reais
-  it('lista exatamente as 23 famílias da categoria, na ordem do catálogo', () => {
+  // premissa atualizada: liberado pelo dono 11/12; 18 em 18/12 pelas 3 peças elétricas novas; 23 nas luminárias reais; 24 com a lâmpada avulsa
+  it('lista exatamente as 24 famílias da categoria, na ordem do catálogo', () => {
     const familiares = filtrarItensDaPaleta(itens, 'luminaria', '');
-    expect(familiares).toHaveLength(23);
+    expect(familiares).toHaveLength(24);
     expect(familiares.map((i) => i.familia.id)).toEqual([...IDS_LUMINARIA]);
     expect(familiares.every((i) => i.doProjeto === false)).toBe(true);
   });
@@ -80,6 +81,7 @@ describe('categoria Iluminação na paleta da Biblioteca', () => {
       fam_ponto_luz_emergencia: 1,
       fam_refletor: 1,
       fam_lampada_sinalizacao: 1,
+      fam_lampada: 1,
     };
     for (const item of filtrarItensDaPaleta(itens, 'luminaria', '')) {
       const mini = miniaturaDaFamilia(item.familia, 120, 64);

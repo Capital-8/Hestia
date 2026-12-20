@@ -2,6 +2,7 @@ import type { Lang } from './i18n.ts';
 import type { MaterialAparencia, MaterialTipoRender } from './materialBlocks.ts';
 import type { HatchKind, Material } from './types.ts';
 import { CORES_PLACA } from './familia/biblioteca/placaFaceCores.ts';
+import { MATERIAIS_LAMPADA } from './familia/biblioteca/lampadasMateriais.ts';
 
 /**
  * Catálogo ÚNICO de materiais de peça (0.2.9, regra do dono de 13/12): o mesmo registro serve o gerenciador de
@@ -62,6 +63,8 @@ export interface DefinicaoMaterialUnico {
   /** 0.2.9: folha fina desenhada dos dois lados (voil, blackout). */
   duplaFace?: boolean;
   tipo?: MaterialTipoRender;
+  /** Brilho próprio (emissivo): cor `#rrggbb` + força 0..1000 (lâmpada acesa). */
+  emissivo?: { cor: string; forca: number };
   /** Receita/imagem da textura de cor: id `comp_*` (gerador procedural do 3D) ou `basica:*`. */
   texturaId?: string;
   escalaMetros?: number;
@@ -133,6 +136,9 @@ const COMP: readonly DefinicaoMaterialUnico[] = [
   { id: 'comp_cinza_quadro', apelidos: ['mat_cinza_quadro'], nomes: { pt: 'Chapa pintada cinza', en: 'Painted gray sheet', es: 'Chapa pintada gris' }, fonte: 'instalacao', grupoInstalacao: 'metal', hachura: 'solid', categoria: 'metal', cor: '#c6cbd0', gloss: 0.45, opacidade: 1, rugosidade: 0.66, metal: 0.4, tipo: 'metal' },
   { id: 'comp_cinza_neutro', apelidos: [], nomes: { pt: 'Neutro (sem material)', en: 'Neutral (no material)', es: 'Neutro (sin material)' }, fonte: 'instalacao', grupoInstalacao: 'neutro', hachura: 'solid', categoria: 'other', cor: '#a9adb2', gloss: 0.3, opacidade: 1, rugosidade: 0.78 },
 
+  // Lâmpadas: vidros e materiais emissivos por temperatura de cor (na biblioteca única, sem cor solta).
+  ...MATERIAIS_LAMPADA,
+
   // Faces das placas de sinalização: as cores são as constantes únicas da face (verde, vermelho, branco, amarelo,
   // preto e os dois claros). Fonte própria `placa`: não entra na lista de instalações nem no mapa de componentes.
   { id: 'comp_placa_verde', apelidos: ['mat_placa_verde'], nomes: { pt: 'Placa verde', en: 'Green sign', es: 'Placa verde' }, fonte: 'placa', hachura: 'solid', categoria: 'paint', cor: CORES_PLACA.verde, gloss: 0.25, opacidade: 1, rugosidade: 0.75 },
@@ -190,6 +196,7 @@ export function aparenciaDoCatalogoUnico(id: string): MaterialAparencia | undefi
   if (!d) return undefined;
   const ap: MaterialAparencia = {};
   if (d.tipo !== undefined) ap.tipo = d.tipo;
+  if (d.emissivo !== undefined) ap.emissivo = { ...d.emissivo };
   if (d.rugosidade !== undefined) ap.rugosidade = d.rugosidade;
   if (d.metal !== undefined) ap.metal = d.metal;
   if (d.opacidade !== 1) ap.opacidade = d.opacidade;
