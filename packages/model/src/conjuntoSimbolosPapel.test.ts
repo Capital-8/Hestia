@@ -35,6 +35,10 @@ function pontosDoPrimitivo(p: PrimitivoDesenhoSimbolo): P[] {
     case 'arco': return [[p.centro[0] - p.raio, p.centro[1] - p.raio], [p.centro[0] + p.raio, p.centro[1] + p.raio]];
     case 'texto': return [p.posicao];
     case 'preenchimento': return p.pontos;
+    case 'elipse': return [[p.centro[0] - p.raioX, p.centro[1] - p.raioY], [p.centro[0] + p.raioX, p.centro[1] + p.raioY]];
+    case 'poligono': return p.pontos;
+    case 'hachura': return p.pontos;
+    default: return [];
   }
 }
 

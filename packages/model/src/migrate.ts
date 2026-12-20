@@ -19,6 +19,7 @@ import { migrarIdsHidraulica } from './migrarIdsHidraulica.ts';
 import { migrarMesasSeparadas } from './migrarMesasMoveis.ts';
 import { migrarOpticaDoCatalogo } from './materialOpticaMigracao.ts';
 import { SCHEMA_VERSION, type PlanSymbol, type Project } from './types.ts';
+import { migrarConjuntosSimbolosDoArquivo } from './simbolosMigracao.ts';
 import { DEFAULT_VIEW_RANGE } from './viewRange.ts';
 import { compositionOfType } from './openingCompositionOf.ts';
 import { defaultOpeningProfiles } from './openingProfiles.ts';
@@ -501,6 +502,7 @@ export function migrateProject(raw: unknown): Project {
   // Ids neutros dos catálogos (rampas, perfis de norma do guarda-corpo, cotas e seta norte): troca os antigos pelos novos.
   obj = migrarIdsCatalogo(obj);
   obj = migrarIdsHidraulica(obj);
+  obj = migrarConjuntosSimbolosDoArquivo(obj);
   // Moveis importados (`Project.furniture`, `elements` com kind 'furniture'): campo opcional e aditivo, sem reescrita de
   // dados; o bump para 30 (migracao 29 → 30) e o que faz um programa antigo recusar o arquivo. Projeto antigo nao o tem
   // e abre igual (os arrays ja estao em base64 no JSON).

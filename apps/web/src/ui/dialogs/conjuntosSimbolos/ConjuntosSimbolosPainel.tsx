@@ -1,17 +1,18 @@
 import { useMemo, useRef, useState, type ReactElement } from 'react';
 import {
-  CONJUNTO_PADRAO_ID, comDesenho, comPrimitivo, comPrimitivoNovo, conjuntoPorId, conjuntoSimbolosAtivo, conjuntosDoProjeto,
+  CONJUNTO_PADRAO_ID, comDesenho, conjuntoPorId, conjuntoSimbolosAtivo, conjuntosDoProjeto,
   criarConjuntoSimbolos, desenhoDoConjunto, exportarConjuntoSimbolos, importarConjuntoSimbolos, newId,
-  primitivoPadrao, semPrimitivo, type ConjuntoSimbolos, type DesenhoSimbolo, type EscalaSimboloConjunto, type PrimitivoDesenhoSimbolo,
+  type ConjuntoSimbolos, type DesenhoSimbolo, type EscalaSimboloConjunto,
 } from '@hestia/model';
 import { copiarDesenhoDaFamilia } from '@hestia/engine';
 import { editor, useProject } from '../../../editor/controller.ts';
 import { useT } from '../../../editor/i18n.ts';
-import { Alternar, Aviso, Botao, CampoNumero, CampoTexto, Dica, Lista, Secao, Vazio } from '../../kit/index.ts';
+import { Alternar, Aviso, Botao, CampoTexto, Dica, Lista, Secao, Vazio } from '../../kit/index.ts';
 import {
-  alternarVistaDoDesenho, chavesDeDesenhoDaFamilia, comAncoraDoDesenho, comPontoDoPreenchimento, copiarConjunto, familiasDoProjeto, idDeCopia,
+  alternarVistaDoDesenho, chavesDeDesenhoDaFamilia, comAncoraDoDesenho, copiarConjunto, familiasDoProjeto, idDeCopia,
   listaComConjunto, listaSemConjunto, nomeDeCopia, varianteDaChave,
 } from './edicaoConjunto.ts';
+import { EditorSimbolo } from './EditorSimbolo.tsx';
 import './conjuntosSimbolos.css';
 
 /** Select com o vazio = "usar o do projeto"; as opções do projeto e do programa entram depois. */
@@ -19,90 +20,6 @@ const opcoesDeConjunto = (programa: string, lista: readonly ConjuntoSimbolos[]):
   { valor: CONJUNTO_PADRAO_ID, rotulo: programa },
   ...lista.map((c) => ({ valor: c.id, rotulo: c.nome })),
 ];
-
-/** Número curto do editor (mm e graus), sem unidade de projeto: o desenho do símbolo é sempre em milímetros. */
-function Numero({ rotulo, valor, onChange, desabilitado }: { rotulo: string; valor: number; onChange: (v: number) => void; desabilitado?: boolean }): ReactElement {
-  return (
-    <label className="cs-campo">
-      <span className="cs-rotulo">{rotulo}</span>
-      <CampoNumero value={valor} decimals={3} onCommit={onChange} disabled={desabilitado} />
-    </label>
-  );
-}
-
-function Texto({ rotulo, valor, onChange, desabilitado }: { rotulo: string; valor: string; onChange: (v: string) => void; desabilitado?: boolean }): ReactElement {
-  return (
-    <label className="cs-campo">
-      <span className="cs-rotulo">{rotulo}</span>
-      <CampoTexto value={valor} onCommit={onChange} disabled={desabilitado} />
-    </label>
-  );
-}
-
-/** Um primitivo: linha (4 números), arco (centro, raio e ângulos), texto ou preenchimento (pontos). */
-function EditorPrimitivo({ primitivo, indice, onChange, onExcluir, t, desabilitado }: {
-  primitivo: PrimitivoDesenhoSimbolo;
-  indice: number;
-  onChange: (p: PrimitivoDesenhoSimbolo) => void;
-  onExcluir: () => void;
-  t: ReturnType<typeof useT>['t'];
-  desabilitado?: boolean;
-}): ReactElement {
-  const [x0, y0] = primitivo.tipo === 'texto' ? primitivo.posicao : primitivo.tipo === 'arco' ? primitivo.centro : primitivo.tipo === 'linha' ? primitivo.de : [0, 0];
-  const chaveTitulo = primitivo.tipo === 'linha' ? 'sim_adicionar_linha' : primitivo.tipo === 'arco' ? 'sim_adicionar_arco' : primitivo.tipo === 'texto' ? 'sim_adicionar_texto' : 'sim_adicionar_preenchimento';
-  return (
-    <div className="cs-primitivo">
-      <div className="cs-primitivo-titulo">
-        <strong>{t(chaveTitulo)} {indice + 1}</strong>
-        <Botao variante="small" onClick={onExcluir} disabled={desabilitado}>{t('sim_excluir_primitivo')}</Botao>
-      </div>
-      {primitivo.tipo === 'linha' && (
-        <div className="cs-grade">
-          <Numero rotulo={`${t('sim_de')} X`} valor={x0} onChange={(v) => onChange({ ...primitivo, de: [v, primitivo.de[1]] })} desabilitado={desabilitado} />
-          <Numero rotulo={`${t('sim_de')} Y`} valor={y0} onChange={(v) => onChange({ ...primitivo, de: [primitivo.de[0], v] })} desabilitado={desabilitado} />
-          <Numero rotulo={`${t('sim_ate')} X`} valor={primitivo.ate[0]} onChange={(v) => onChange({ ...primitivo, ate: [v, primitivo.ate[1]] })} desabilitado={desabilitado} />
-          <Numero rotulo={`${t('sim_ate')} Y`} valor={primitivo.ate[1]} onChange={(v) => onChange({ ...primitivo, ate: [primitivo.ate[0], v] })} desabilitado={desabilitado} />
-        </div>
-      )}
-      {primitivo.tipo === 'arco' && (
-        <div className="cs-grade">
-          <Numero rotulo={`${t('sim_centro')} X`} valor={x0} onChange={(v) => onChange({ ...primitivo, centro: [v, primitivo.centro[1]] })} desabilitado={desabilitado} />
-          <Numero rotulo={`${t('sim_centro')} Y`} valor={y0} onChange={(v) => onChange({ ...primitivo, centro: [primitivo.centro[0], v] })} desabilitado={desabilitado} />
-          <Numero rotulo={t('sim_raio')} valor={primitivo.raio} onChange={(v) => onChange({ ...primitivo, raio: Math.max(0.001, v) })} desabilitado={desabilitado} />
-          <Numero rotulo={t('sim_de_graus')} valor={primitivo.deGraus} onChange={(v) => onChange({ ...primitivo, deGraus: v })} desabilitado={desabilitado} />
-          <Numero rotulo={t('sim_ate_graus')} valor={primitivo.ateGraus} onChange={(v) => onChange({ ...primitivo, ateGraus: v })} desabilitado={desabilitado} />
-        </div>
-      )}
-      {primitivo.tipo === 'texto' && (
-        <div className="cs-grade">
-          <Numero rotulo={`${t('sim_posicao')} X`} valor={x0} onChange={(v) => onChange({ ...primitivo, posicao: [v, primitivo.posicao[1]] })} desabilitado={desabilitado} />
-          <Numero rotulo={`${t('sim_posicao')} Y`} valor={y0} onChange={(v) => onChange({ ...primitivo, posicao: [primitivo.posicao[0], v] })} desabilitado={desabilitado} />
-          <Texto rotulo={t('sim_texto')} valor={primitivo.texto} onChange={(v) => onChange({ ...primitivo, texto: v })} desabilitado={desabilitado} />
-          <Numero rotulo={t('sim_altura')} valor={primitivo.altura} onChange={(v) => onChange({ ...primitivo, altura: Math.max(0.01, v) })} desabilitado={desabilitado} />
-        </div>
-      )}
-      {primitivo.tipo === 'preenchimento' && (
-        <div className="cs-grade">
-          {primitivo.pontos.map((ponto, i) => (
-            <div key={i} className="cs-grade">
-              <strong className="cs-rotulo">{t('sim_ponto', { n: i + 1 })}</strong>
-              <Numero rotulo="X" valor={ponto[0]} desabilitado={desabilitado} onChange={(v) => onChange(comPontoDoPreenchimento(primitivo, i, [v, ponto[1]]))} />
-              <Numero rotulo="Y" valor={ponto[1]} desabilitado={desabilitado} onChange={(v) => onChange(comPontoDoPreenchimento(primitivo, i, [ponto[0], v]))} />
-              {primitivo.pontos.length > 3 && (
-                <Botao variante="small" disabled={desabilitado} onClick={() => onChange({ tipo: 'preenchimento', pontos: primitivo.pontos.filter((_, j) => j !== i) })}>
-                  {t('sim_remover_ponto')}
-                </Botao>
-              )}
-            </div>
-          ))}
-          <Botao variante="small" disabled={desabilitado} onClick={() => onChange({ tipo: 'preenchimento', pontos: [...primitivo.pontos, [0, 0] as [number, number]] })}>
-            {t('sim_adicionar_ponto')}
-          </Botao>
-        </div>
-      )}
-    </div>
-  );
-}
 
 /**
  * Painel "Conjuntos de símbolos" da 0.2.9 (ideia da comparação, sem código de terceiros): conjunto do escritório com desenho
@@ -124,6 +41,10 @@ export function ConjuntosSimbolosPainel(): ReactElement {
   const chave = chaveEstado !== null && chaves.includes(chaveEstado) ? chaveEstado : (chaves[0] ?? familiaId ?? '');
   const desenho = chave === '' ? undefined : desenhoDoConjunto(selecionado, chave);
   const editavel = selecionado.origem === 'escritorio';
+  const tiposDaFamilia = useMemo(() => {
+    const familia = familiaId === null ? undefined : project.componentFamilies?.[familiaId];
+    return (familia?.tipos ?? []).map((x) => x.id);
+  }, [project.componentFamilies, familiaId]);
   const [aviso, setAviso] = useState<string | null>(null);
   const [confirmar, setConfirmar] = useState(false);
   const arquivo = useRef<HTMLInputElement>(null);
@@ -334,27 +255,19 @@ export function ConjuntosSimbolosPainel(): ReactElement {
                         </Alternar>
                       ))}
                     </div>
-                    <div className="cs-linha">
-                      <span className="cs-rotulo">{t('sim_primitivos')}</span>
-                    </div>
-                    {desenho.primitivos.map((p, i) => (
-                      <EditorPrimitivo
-                        key={`${p.tipo}-${i}`}
-                        primitivo={p}
-                        indice={i}
-                        t={t}
-                        desabilitado={!editavel}
-                        onChange={(novo) => gravarDesenho(comPrimitivo(desenho, i, novo))}
-                        onExcluir={() => gravarDesenho(semPrimitivo(desenho, i))}
-                      />
-                    ))}
-                    <div className="cs-acoes">
-                      {(['linha', 'arco', 'texto', 'preenchimento'] as const).map((tipo) => (
-                        <Botao key={tipo} variante="small" disabled={!editavel} onClick={() => gravarDesenho(comPrimitivoNovo(desenho, primitivoPadrao(tipo)))}>
-                          {t(tipo === 'linha' ? 'sim_adicionar_linha' : tipo === 'arco' ? 'sim_adicionar_arco' : tipo === 'texto' ? 'sim_adicionar_texto' : 'sim_adicionar_preenchimento')}
-                        </Botao>
-                      ))}
-                    </div>
+                    <EditorSimbolo
+                      key={`${selecionado.id}:${chave}`}
+                      desenho={desenho}
+                      familiaId={familiaId ?? ''}
+                      conjunto={selecionado}
+                      chaveAtual={chave}
+                      familias={familias}
+                      tipos={tiposDaFamilia}
+                      desabilitado={!editavel}
+                      aoMudarDesenho={gravarDesenho}
+                      aoMudarConjunto={editavel ? (novo) => gravarLista(listaComConjunto(lista, novo)) : undefined}
+                      aoSelecionarChave={editavel ? (nova) => { setChaveEstado(nova); } : undefined}
+                    />
                   </>
                 ) : (
                   <Aviso nivel="info">{t('sim_sem_desenho')}</Aviso>

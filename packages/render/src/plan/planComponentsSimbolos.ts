@@ -1,6 +1,6 @@
 import { pointInRing, ringArea, type Vec2 } from '@hestia/geom';
 import { resolverComponente, simbolosDoComponenteNoConjunto, type DetalhePlanta, type PrimitivoResolvido, type SimboloResolvido } from '@hestia/engine';
-import { CONJUNTO_PADRAO_ID, type Component, type ConjuntoSimbolos, type NivelDetalhe, type Project } from '@hestia/model';
+import { CONJUNTO_PADRAO_ID, PALETA_SIMBOLOS, type Component, type ConjuntoSimbolos, type CorSimbolo, type NivelDetalhe, type Project } from '@hestia/model';
 import { pontoNoMundo } from './planComponentsGeo.ts';
 import type { FillOp, LabelOp, StrokeOp } from './types.ts';
 
@@ -33,11 +33,16 @@ export function detalheDoSimbolo(p: Project, c: Component, id: string): NivelDet
 }
 
 /** Resultado da conversão de um símbolo para o desenho: máscaras, traços e textos em coordenadas do destino. */
+export interface EstiloGeometriaSimbolo {
+  tracoMm?: number;
+  corPaleta?: CorSimbolo;
+}
+
 export interface GeometriaSimbolo {
-  mascaras: Array<{ pts: Vec2[]; cor?: string; borda: boolean; tracejado: boolean; preenchimento?: boolean }>;
-  strokes: Array<{ pts: Vec2[]; closed: boolean; tracejado: boolean }>;
+  mascaras: Array<{ pts: Vec2[]; cor?: string; borda: boolean; tracejado: boolean; preenchimento?: boolean } & EstiloGeometriaSimbolo>;
+  strokes: Array<{ pts: Vec2[]; closed: boolean; tracejado: boolean } & EstiloGeometriaSimbolo>;
   /** `alturaMaxima` (m de modelo) é o maior texto que ainda cabe no contorno do símbolo, quando há contorno. */
-  textos: Array<{ at: Vec2; texto: string; altura: number; alturaMaxima?: number }>;
+  textos: Array<{ at: Vec2; texto: string; altura: number; alturaMaxima?: number; corPaleta?: CorSimbolo }>;
 }
 
 /** Largura média de um caractere em relação à altura do texto: caixa conservadora para o ajuste ao contorno. */
@@ -131,6 +136,13 @@ export function geometriaDoSimbolo(
   return saida;
 }
 
+function estiloDe(prim: PrimitivoResolvido): EstiloGeometriaSimbolo {
+  return {
+    ...(prim.tracoMm !== undefined ? { tracoMm: prim.tracoMm } : {}),
+    ...(prim.corPaleta !== undefined ? { corPaleta: prim.corPaleta } : {}),
+  };
+}
+
 function aplicarPrimitivo(
   prim: PrimitivoResolvido,
   saida: GeometriaSimbolo,
@@ -139,12 +151,13 @@ function aplicarPrimitivo(
   escala?: number,
   papelDaEscala = false,
 ): void {
+  const estilo = estiloDe(prim);
   switch (prim.tipo) {
     case 'linha':
-      saida.strokes.push({ pts: aplicar([prim.de, prim.ate]), closed: false, tracejado: prim.tracejado === true });
+      saida.strokes.push({ pts: aplicar([prim.de, prim.ate]), closed: false, tracejado: prim.tracejado === true, ...estilo });
       return;
     case 'polilinha':
-      saida.strokes.push({ pts: aplicar(prim.pontos), closed: prim.fechada, tracejado: prim.tracejado === true });
+      saida.strokes.push({ pts: aplicar(prim.pontos), closed: prim.fechada, tracejado: prim.tracejado === true, ...estilo });
       return;
     case 'circulo': {
       const pts: Array<[number, number]> = [];
@@ -152,12 +165,12 @@ function aplicarPrimitivo(
         const a = (2 * Math.PI * i) / PONTOS_CIRCULO;
         pts.push([prim.centro[0] + prim.raio * Math.cos(a), prim.centro[1] + prim.raio * Math.sin(a)]);
       }
-      saida.strokes.push({ pts: aplicar(pts), closed: true, tracejado: prim.tracejado === true });
+      saida.strokes.push({ pts: aplicar(pts), closed: true, tracejado: prim.tracejado === true, ...estilo });
       return;
     }
     case 'arco': {
       const locais = pontosDoArco(prim.centro[0], prim.centro[1], prim.raio, prim.inicioRad, prim.fimRad);
-      saida.strokes.push({ pts: aplicar(locais.map((q) => [q.x, q.y])), closed: false, tracejado: prim.tracejado === true });
+      saida.strokes.push({ pts: aplicar(locais.map((q) => [q.x, q.y])), closed: false, tracejado: prim.tracejado === true, ...estilo });
       return;
     }
     case 'mascara': {
@@ -169,6 +182,7 @@ function aplicarPrimitivo(
         borda: prim.borda,
         tracejado: prim.tracejado === true,
         ...(prim.preenchimento ? { preenchimento: true } : {}),
+        ...estilo,
       });
       return;
     }
@@ -182,7 +196,7 @@ function aplicarPrimitivo(
         : 0;
       const desejada = escala !== undefined && escala > 1 ? (alvoPapelMm * escalaTeto) / 1000 : 0;
       const alturaMaxima = alturaMaximaDoTexto(prim, aneis, Math.max(prim.altura, desejada));
-      if (at) saida.textos.push({ at, texto: prim.texto, altura: prim.altura, ...(alturaMaxima !== undefined ? { alturaMaxima } : {}) });
+      if (at) saida.textos.push({ at, texto: prim.texto, altura: prim.altura, ...(alturaMaxima !== undefined ? { alturaMaxima } : {}), ...(prim.corPaleta !== undefined ? { corPaleta: prim.corPaleta } : {}) });
       return;
     }
   }
@@ -317,18 +331,37 @@ export function simbolosDePlanta(p: Project, c: Component, cor: string, detalhe:
   const strokes: StrokeOp[] = [];
   const labels: LabelOp[] = [];
   const rotacaoGraus = (c.rotation * 180) / Math.PI;
+  const escalaPapel = escala !== undefined && escala > 0 ? escala : 100;
+  const corDe = (paleta: CorSimbolo | undefined, padrao: string): string => {
+    if (paleta === undefined || paleta === 'tinta') return padrao;
+    if (paleta === 'fundo') return corFundo;
+    return PALETA_SIMBOLOS[paleta];
+  };
+  const pesoDe = (tracoMm: number | undefined): Pick<StrokeOp, 'widthPx' | 'papel'> =>
+    tracoMm !== undefined ? { widthPx: 1, papel: { mm: tracoMm, escala: escalaPapel } } : { widthPx: 1 };
   for (const s of visiveis) {
     const g = geometriaDoSimbolo(s, (u, v) => pontoNoMundo(c, u, v), escala, papelDaEscala);
     for (const m of g.mascaras) {
-      if (m.pts.length >= 3) fills.push({ polygons: [[m.pts]], color: m.preenchimento ? cor : (m.cor ?? corFundo), alpha: 1, simbolo: true });
+      if (m.pts.length >= 3) fills.push({
+        polygons: [[m.pts]],
+        color: m.preenchimento ? corDe(m.corPaleta, cor) : (m.cor ?? corFundo),
+        alpha: 1,
+        simbolo: true,
+      });
       if (m.borda) {
-        strokes.push({ pts: m.pts, closed: true, widthPx: 1, color: cor, alpha: 1, ...(m.tracejado ? { dash: DASH_TRACEJADO } : {}) });
+        strokes.push({
+          pts: m.pts, closed: true, ...pesoDe(m.tracoMm), color: corDe(m.corPaleta, cor), alpha: 1,
+          ...(m.tracejado ? { dash: DASH_TRACEJADO } : {}),
+        });
       }
     }
     for (const traco of g.strokes) {
-      strokes.push({ pts: traco.pts, closed: traco.closed, widthPx: 1, color: cor, alpha: 1, ...(traco.tracejado ? { dash: DASH_TRACEJADO } : {}) });
+      strokes.push({
+        pts: traco.pts, closed: traco.closed, ...pesoDe(traco.tracoMm), color: corDe(traco.corPaleta, cor), alpha: 1,
+        ...(traco.tracejado ? { dash: DASH_TRACEJADO } : {}),
+      });
     }
-    for (const t of g.textos) labels.push(rotuloDeTexto(t.at, t.texto, t.altura, corTexto, rotacaoGraus, escala, t.alturaMaxima, papelDaEscala));
+    for (const t of g.textos) labels.push(rotuloDeTexto(t.at, t.texto, t.altura, corDe(t.corPaleta, corTexto), rotacaoGraus, escala, t.alturaMaxima, papelDaEscala));
   }
   const resultado = { fills, strokes, labels, substituiGeometria: visiveis.some((s) => s.substituiGeometria) };
   const porChave = guardado && guardado.familias === familias ? guardado.porChave : new Map<string, SimbolosDePlanta>();
