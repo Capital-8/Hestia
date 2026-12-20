@@ -2259,7 +2259,16 @@ impl AtmosphereLink {
                 if still {
                     let work = self.still_cloud_work;
                     let (frame, key, layer_m) = still_cloud_job(settings, plan, &lighting, current, seconds, center, work);
-                    self.cloud_run = clouds.encode_with_features(queue, encoder, &frame, key, work.features());
+                    self.cloud_run = clouds.encode_with_budget_features_accum(
+                        queue,
+                        encoder,
+                        &frame,
+                        key,
+                        CLOUD_CACHE_BLOCKS_PER_FRAME,
+                        CLOUD_SHADOW_BLOCKS_PER_FRAME,
+                        Self::capture_cloud_accum_samples(),
+                        work.features(),
+                    );
                     cloud_layer_m = layer_m;
                     // 0.2.9: na captura final traça TODAS as nuvens (em camadas ou padrão) POR PIXEL do bloco
                     // (≥ 1 texel por pixel final; o cache octaédrico fica só para sombra, IBL e prévia).
@@ -2677,6 +2686,15 @@ impl AtmosphereLink {
 
     /// Preparo da captura: avança o cache de direção das nuvens (e o mapa de sombra) em UM passo de 16 blocos, só com os
     /// passes de nuvem (sem quadro, céu, sombras nem path tracer). Devolve `None` sem nuvens ligadas ou sem cache.
+    fn capture_cloud_accum_samples() -> u32 {
+        if matches!(std::env::var("HESTIA_CLOUDS_FAST").as_deref(), Ok("1" | "true" | "on" | "yes")) {
+            2
+        } else {
+            CLOUD_CACHE_ACCUM_SAMPLES
+        }
+    }
+
+    /// Captura: assa um único lote do cache de nuvens (usado em `prepare_capture_clouds`).
     /// Cada chamada vai num `encoder` próprio: o buffer de uniformes do cache é reescrito a cada passo.
     #[allow(clippy::too_many_arguments)]
     pub fn encode_still_cloud_cache_step(
@@ -2702,8 +2720,18 @@ impl AtmosphereLink {
         let center = shadow_center(camera_pos);
         let work = self.still_cloud_work;
         let (frame, key, _) = still_cloud_job(settings, plan, &lighting, current, seconds, center, work);
+        let accum = Self::capture_cloud_accum_samples();
         let clouds = self.clouds.as_mut()?;
-        let run = clouds.encode_with_features(queue, encoder, &frame, key, work.features());
+        let run = clouds.encode_with_budget_features_accum(
+            queue,
+            encoder,
+            &frame,
+            key,
+            CLOUD_CACHE_BLOCKS_PER_FRAME,
+            render_atmosphere::clouds_cache::CLOUD_SHADOW_BLOCKS_PER_FRAME,
+            accum,
+            work.features(),
+        );
         if run.completed {
             // Igual ao quadro de captura: uma geração fechada invalida o pré-filtro do IBL e arma o fade de entrada.
             self.cloud_generation = self.cloud_generation.wrapping_add(1);
@@ -2732,7 +2760,7 @@ impl AtmosphereLink {
         let (seconds, current) = resolve_cloud_clock(settings, true, 0.0, self.still_cloud_snapshot, self.last_preview_cloud);
         let lighting = cloud_lighting_for_frame(settings);
         let (_, key, _) = still_cloud_job(settings, plan, &lighting, current, seconds, shadow_center(camera_pos), work);
-        clouds.is_current_for_features(key, CLOUD_CACHE_ACCUM_SAMPLES, work.features())
+        clouds.is_current_for_features(key, Self::capture_cloud_accum_samples(), work.features())
     }
 
     /// Tenta carregar o cache de nuvens da captura direto do disco (sem assar em GPU).
@@ -2777,14 +2805,14 @@ impl AtmosphereLink {
             cw,
             ch,
             clouds.shadow_size(),
-            CLOUD_CACHE_ACCUM_SAMPLES,
+            Self::capture_cloud_accum_samples(),
             work.features(),
             vis_hash,
         );
         let Some(payload) = render_atmosphere::cloud_cache_disk::load_from_dir(&dir, &id) else {
             return false;
         };
-        clouds.load_disk_cache(queue, key, CLOUD_CACHE_ACCUM_SAMPLES, work.features(), &payload);
+        clouds.load_disk_cache(queue, key, Self::capture_cloud_accum_samples(), work.features(), &payload);
         self.cloud_generation = self.cloud_generation.wrapping_add(1);
         self.cloud_open_fade.start();
         true
@@ -2824,7 +2852,7 @@ impl AtmosphereLink {
             cw,
             ch,
             clouds.shadow_size(),
-            CLOUD_CACHE_ACCUM_SAMPLES,
+            Self::capture_cloud_accum_samples(),
             work.features(),
             vis_hash,
         );
