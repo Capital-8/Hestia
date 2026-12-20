@@ -96,6 +96,7 @@ import { CadProps } from './CadProps.tsx';
 import { ColumnProperties } from './ColumnProperties.tsx';
 import { BeamProperties } from './BeamProperties.tsx';
 import { FootingProperties } from './FootingProperties.tsx';
+import { ArmaduraResumoLinha } from './ArmaduraResumoLinha.tsx';
 import { ComponentProperties } from './ComponentProperties.tsx';
 import { NovoCircuitoComSelecao } from './circuitos/NovoCircuitoComSelecao.tsx';
 import { FurnitureProps } from './FurnitureProps.tsx';
@@ -353,6 +354,7 @@ function WallProps({ walls }: { walls: Wall[] }): ReactElement {
         ) : (
           <Row label={t('prc_fld_total_length')}><span className="val">{fmt('length', walls.reduce((s, w) => s + wallLength(w), 0))}</span></Row>
         )}
+        <ArmaduraResumoLinha elementos={walls} />
       </Group>
       {single && (
         <Group title={t('prc_pgrp_joins')} stateKey="joins">

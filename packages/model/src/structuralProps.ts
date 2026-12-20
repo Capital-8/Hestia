@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- propriedades estruturais e extrato do projeto no mesmo módulo. */
 /**
  * Dados de engenharia/estruturais puros (sem solver, sem engine/THREE): propriedades de seção de pilares, vigas e
  * sapatas, leitura normalizada do bloco `Material.fisico` e um extrato estrutural do projeto (nós, barras e placas).
@@ -21,7 +22,7 @@ import type { Vec2 } from '@hestia/geom';
 import { beamElevationSpan, beamLength, beamProfileDims, findBeamType, type BeamType } from './beam.ts';
 import { columnElevationSpan, findColumnType, type ColumnType } from './column.ts';
 import { floorArea, floorTypeThickness } from './floor.ts';
-import { findFootingType, footingElevationSpan, type FootingType } from './footing.ts';
+import { findFootingType, footingElevationSpan, footingShapeDims, type FootingType } from './footing.ts';
 import { levelElevation, wallBaseElevation, wallHeight, wallLength, wallType as typeOfWall } from './queries.ts';
 import { slabArea, slabTypeThickness } from './slab.ts';
 import {
@@ -176,17 +177,26 @@ export function beamSectionPerimeter(
 
 /** Propriedades da sapata/bloco vistas em planta (base retangular `width` × `length`) e volume. */
 export function footingProperties(
-  t: Pick<FootingType, 'width' | 'length' | 'thickness'>,
+  t: Pick<FootingType, 'width' | 'length' | 'thickness' | 'shape' | 'topWidth' | 'topLength' | 'baseHeight'>,
 ): FootingProperties {
-  const b = pos(t.width);
-  const l = pos(t.length);
-  const thickness = pos(t.thickness);
+  const dims = footingShapeDims(t);
+  const b = dims.width;
+  const l = dims.length;
+  const thickness = dims.thickness;
   const area = b * l;
   const ix = (b * l ** 3) / 12;
   const iy = (l * b ** 3) / 12;
+  let volume = area * thickness;
+  if (dims.shape === 'piramidal') {
+    const aBase = b * l;
+    const aTop = dims.topWidth * dims.topLength;
+    volume =
+      aBase * dims.baseHeight +
+      (dims.slopedHeight / 3) * (aBase + aTop + Math.sqrt(Math.max(0, aBase * aTop)));
+  }
   return {
     area,
-    volume: area * thickness,
+    volume,
     thickness,
     ix,
     iy,
@@ -280,6 +290,8 @@ export interface StructuralBar {
   rotation: number;
   /** Flecha do eixo da viga (m); 0 em pilares. */
   sag: number;
+  /** O elemento ou seu tipo está marcado como estrutural. */
+  estrutural: boolean;
 }
 
 interface StructuralPlateBase {
@@ -303,6 +315,8 @@ interface StructuralPlateBase {
   z1: number;
   mark: string;
   order: number;
+  /** O tipo do elemento está marcado como estrutural. */
+  estrutural: boolean;
 }
 
 export interface StructuralWallPlate extends StructuralPlateBase {
@@ -348,6 +362,8 @@ export interface StructuralFooting {
   props: FootingProperties;
   mark: string;
   order: number;
+  /** A instância está marcada como estrutural. */
+  estrutural: boolean;
 }
 
 export interface StructuralModel {
@@ -396,6 +412,7 @@ function wallPlate(p: Project, w: Wall): StructuralWallPlate {
     z0, z1: z0 + height,
     a: { x: w.a.x, y: w.a.y, z: z0 }, b: { x: w.b.x, y: w.b.y, z: z0 },
     height, sag: w.sag, mark: w.mark, order: w.order,
+    estrutural: type?.estrutural === true,
   };
 }
 
@@ -417,6 +434,7 @@ function surfacePlate(p: Project, e: Slab | Floor): StructuralSurfacePlate {
     boundary: e.boundary, holes: e.holes,
     slope: e.kind === 'slab' ? e.slope : null,
     mark: e.mark, order: e.order,
+    estrutural: type?.estrutural === true,
   };
 }
 
@@ -459,6 +477,7 @@ export function collectStructuralModel(p: Project): StructuralModel {
         typeName: type.name ?? null, typeCode: type.code ?? null,
         ...mat, section, mark: e.mark, order: e.order,
         rotation: e.rotation, sag: 0,
+        estrutural: e.estrutural === true,
       });
     } else if (isBeam(e)) {
       const type = findBeamType(p, e.typeId);
@@ -476,6 +495,7 @@ export function collectStructuralModel(p: Project): StructuralModel {
         typeName: type.name ?? null, typeCode: type.code ?? null,
         ...mat, section, mark: e.mark, order: e.order,
         rotation: 0, sag: e.sag ?? 0,
+        estrutural: e.estrutural === true,
       });
     } else if (isFooting(e)) {
       const type = findFootingType(p, e.typeId);
@@ -493,6 +513,7 @@ export function collectStructuralModel(p: Project): StructuralModel {
         eccentricityX: ex, eccentricityY: ey, columnId: e.columnId ?? null,
         typeId: e.typeId, typeName: type.name ?? null, typeCode: type.code ?? null,
         ...mat, props, mark: e.mark, order: e.order,
+        estrutural: e.estrutural === true,
       });
     } else if (isWall(e)) {
       plates.push(wallPlate(p, e));

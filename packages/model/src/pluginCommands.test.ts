@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { makeBeam } from './beam.ts';
 import { makeColumn } from './column.ts';
+import { makeSlab } from './slab.ts';
 import { createEmptyProject } from './defaults.ts';
+import { makeFloor } from './floor.ts';
 import { makeFooting } from './footing.ts';
 import { ProjectStore } from './history.ts';
 import { serializeProject } from './meshArrays.ts';
@@ -415,6 +417,85 @@ describe('applyPluginBatch: comandos estruturais', () => {
     const falha = run([{ type: 'addColumn', column: makeColumn({ id: cid, typeId: `${PID}:nao_existe`, levelId: 'lv_0', at: { x: 0, y: 0 } }) }]);
     expect(falha.ok).toBe(false);
     expect(store.project).toBe(before);
+  });
+
+  it('aceita e preserva estrutural, armadura e outline em upsert* e add*', () => {
+    const { store, issuer, run } = setupStructural();
+    const base = store.project;
+    const wtId = `${PID}:parede`;
+    const flId = `${PID}:piso`;
+    const slId = `${PID}:laje`;
+    const ctId = `${PID}:pilar`;
+    const btId = `${PID}:viga`;
+    const ftId = `${PID}:sapata`;
+    const armMalha = [{ papel: 'malha', direcao: 'x', face: 'inferior', bitolaMm: 8, espacamentoCm: 20 }];
+    const wallType = {
+      ...base.wallTypes['wt_conc15']!, id: wtId, estrutural: true,
+      armadura: [{ papel: 'malha', direcao: 'vertical', face: 'A', bitolaMm: 8, espacamentoCm: 20 }],
+    };
+    const floorType = { ...base.floorTypes['ft_laje12']!, id: flId, estrutural: true, armadura: armMalha };
+    const slabType = { ...base.slabTypes['ls_mac12']!, id: slId, estrutural: true, armadura: armMalha };
+    const columnType = { ...base.columnTypes!['ct_conc_20x40']!, id: ctId, armadura: [{ papel: 'longitudinal', bitolaMm: 12.5, quantidade: 4 }] };
+    const beamType = { ...base.beamTypes!['bt_conc_15x40']!, id: btId, armadura: [{ papel: 'estribo', bitolaMm: 8, espacamentoCm: 20 }] };
+    const footingType = { ...base.footingTypes!['ft_iso_100x100']!, id: ftId, armadura: armMalha };
+    const ids = {
+      w: issuer.issue(PID, 'w'), fl: issuer.issue(PID, 'fl'), sl: issuer.issue(PID, 'sl'),
+      c: issuer.issue(PID, 'c'), b: issuer.issue(PID, 'b'), f: issuer.issue(PID, 'f'),
+    };
+    const boundary = [{ x: 0, y: 0 }, { x: 2, y: 0 }, { x: 2, y: 2 }, { x: 0, y: 2 }];
+    const outline = [{ x: -0.5, y: -0.4 }, { x: 0.5, y: -0.4 }, { x: 0.4, y: 0.5 }, { x: -0.5, y: 0.4 }];
+    const r = run([
+      { type: 'upsertWallType', wallType },
+      { type: 'upsertFloorType', floorType },
+      { type: 'upsertSlabType', slabType },
+      { type: 'upsertColumnType', columnType },
+      { type: 'upsertBeamType', beamType },
+      { type: 'upsertFootingType', footingType },
+      { type: 'addWall', wall: makeWall({ id: ids.w, typeId: wtId, levelId: 'lv_0', a: { x: 0, y: 0 }, b: { x: 3, y: 0 }, height: 3, estrutural: true } as never) },
+      { type: 'addFloor', floor: makeFloor({ id: ids.fl, typeId: flId, levelId: 'lv_0', boundary, estrutural: true } as never) },
+      { type: 'addSlab', slab: makeSlab({ id: ids.sl, typeId: slId, levelId: 'lv_0', boundary, estrutural: true } as never) },
+      { type: 'addColumn', column: makeColumn({ id: ids.c, typeId: ctId, levelId: 'lv_0', at: { x: 0, y: 0 }, estrutural: true }) },
+      { type: 'addBeam', beam: makeBeam({ id: ids.b, typeId: btId, levelId: 'lv_0', a: { x: 0, y: 0 }, b: { x: 3, y: 0 }, estrutural: true }) },
+      { type: 'addFooting', footing: makeFooting({ id: ids.f, typeId: ftId, levelId: 'lv_0', at: { x: 0, y: 0 }, estrutural: true, outline }) },
+    ]);
+    expect(r).toEqual({ ok: true, applied: 12 });
+    expect(store.project.wallTypes[wtId]).toMatchObject({ estrutural: true, armadura: wallType.armadura });
+    expect(store.project.floorTypes[flId]).toMatchObject({ estrutural: true, armadura: armMalha });
+    expect(store.project.slabTypes[slId]).toMatchObject({ estrutural: true, armadura: armMalha });
+    expect(store.project.columnTypes![ctId]).toMatchObject({ armadura: columnType.armadura });
+    expect(store.project.beamTypes![btId]).toMatchObject({ armadura: beamType.armadura });
+    expect(store.project.footingTypes![ftId]).toMatchObject({ armadura: armMalha });
+    expect(store.project.elements[ids.f]).toMatchObject({ estrutural: true, outline });
+    expect(store.project.elements[ids.c]).toMatchObject({ estrutural: true });
+    expect(validateProject(store.project).filter((i) => i.severity === 'error')).toEqual([]);
+  });
+
+  it('recusa armadura inválida, estrutural não booleano e outline inválido', () => {
+    const { store, issuer, run } = setupStructural();
+    const base = store.project;
+    const ctId = `${PID}:pilar`;
+    const badColumn = {
+      ...base.columnTypes!['ct_conc_20x40']!, id: ctId,
+      armadura: [{ papel: 'longitudinal', bitolaMm: 3, quantidade: 4 }],
+    };
+    const r1 = run([{ type: 'upsertColumnType', columnType: badColumn }]);
+    expect(r1.ok).toBe(false);
+    if (!r1.ok) expect(r1.error).toMatch(/bitolaMm/);
+
+    const badWall = { ...base.wallTypes['wt_conc15']!, id: `${PID}:parede`, estrutural: 'sim' };
+    const r2 = run([{ type: 'upsertWallType', wallType: badWall }]);
+    expect(r2.ok).toBe(false);
+    if (!r2.ok) expect(r2.error).toMatch(/estrutural/);
+
+    const fid = issuer.issue(PID, 'f');
+    const bow = [{ x: 0, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }, { x: 1, y: 0 }];
+    const r3 = run([{ type: 'addFooting', footing: makeFooting({ id: fid, typeId: 'ft_iso_100x100', levelId: 'lv_0', at: { x: 0, y: 0 }, outline: bow }) }]);
+    expect(r3.ok).toBe(false);
+    if (!r3.ok) expect(r3.error).toMatch(/cruza/);
+
+    const fid2 = issuer.issue(PID, 'f');
+    const r4 = run([{ type: 'addFooting', footing: makeFooting({ id: fid2, typeId: 'ft_iso_100x100', levelId: 'lv_0', at: { x: 0, y: 0 }, outline: [{ x: 0, y: 0 }, { x: 1, y: 0 }] }) }]);
+    expect(r4.ok).toBe(false);
   });
 });
 

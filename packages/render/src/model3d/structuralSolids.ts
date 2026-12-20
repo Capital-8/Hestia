@@ -9,9 +9,15 @@ import {
   findBeamType,
   findColumnType,
   findFootingType,
+  findPileType,
+  footingCenteredRectWorld,
   footingElevationSpan,
+  footingPileWorld,
   footingPolygon,
+  footingShapeDims,
   footingsOnLevel,
+  type Footing,
+  type FootingType,
   type Beam,
   type BeamType,
   type GraphicsCategory,
@@ -106,6 +112,84 @@ function batchOf(byMat: Map<string, SolidBatch>, m: Id, cat: GraphicsCategory): 
   return b;
 }
 
+/** Emite uma face quadrilateral plana `p0→p1→p2→p3` com normal voltada para `hint` (sentido anti-horário em relação a ela). */
+function emitQuad(b: SolidBatch, p0: number[], p1: number[], p2: number[], p3: number[], hint: [number, number, number]): void {
+  const ux = p1[0]! - p0[0]!;
+  const uy = p1[1]! - p0[1]!;
+  const uz = p1[2]! - p0[2]!;
+  const vx = p2[0]! - p0[0]!;
+  const vy = p2[1]! - p0[1]!;
+  const vz = p2[2]! - p0[2]!;
+  let nx = uy * vz - uz * vy;
+  let ny = uz * vx - ux * vz;
+  let nz = ux * vy - uy * vx;
+  const nl = Math.hypot(nx, ny, nz);
+  if (!(nl > 1e-12)) return;
+  nx /= nl;
+  ny /= nl;
+  nz /= nl;
+  const flip = nx * hint[0] + ny * hint[1] + nz * hint[2] < 0;
+  const n: [number, number, number] = [nx, ny, nz];
+  const verts = [...p0, ...p1, ...p2, ...p3];
+  const tris = flip ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3];
+  push(b, verts, n, tris);
+}
+
+/** Tampas superior e inferior de um prisma/frustum a partir dos anéis (base e topo) com a mesma ordem de vértices. */
+function emitLids(b: SolidBatch, base: readonly Vec2[], top: readonly Vec2[], z0: number, z1: number): void {
+  const bottom = base.map((p) => ({ x: p.x, y: p.y }));
+  const upper = top.map((p) => ({ x: p.x, y: p.y }));
+  emitFace(b, [[bottom]], (u, v) => [u, v, z0], [0, 0, -1]);
+  emitFace(b, [[upper]], (u, v) => [u, v, z1], [0, 0, 1]);
+}
+
+/** Frustum de base `base` (z0) para topo `top` (z1), com laterais retas (tronco de pirâmide). */
+function emitFrustum(b: SolidBatch, base: readonly Vec2[], top: readonly Vec2[], z0: number, z1: number): void {
+  if (base.length < 3 || top.length !== base.length) return;
+  const cBase = base.reduce((a, p) => ({ x: a.x + p.x, y: a.y + p.y }), { x: 0, y: 0 });
+  cBase.x /= base.length;
+  cBase.y /= base.length;
+  emitLids(b, base, top, z0, z1);
+  for (let i = 0; i < base.length; i++) {
+    const j = (i + 1) % base.length;
+    const p = base[i]!;
+    const q = base[j]!;
+    const r = top[j]!;
+    const s = top[i]!;
+    const mx = (p.x + q.x + r.x + s.x) / 4 - cBase.x;
+    const my = (p.y + q.y + r.y + s.y) / 4 - cBase.y;
+    emitQuad(b, [p.x, p.y, z0], [q.x, q.y, z0], [r.x, r.y, z1], [s.x, s.y, z1], [mx, my, 0]);
+  }
+}
+
+/** Cilindro vertical fechado (estaca) centrado em (cx,cy), raio `r`, de z0 a z1. */
+function emitCylinder(b: SolidBatch, cx: number, cy: number, r: number, z0: number, z1: number, segs = 28): void {
+  if (!(r > 1e-6) || !(z1 - z0 > 1e-6)) return;
+  const ring: Vec2[] = [];
+  for (let i = 0; i < segs; i++) {
+    const a = (2 * Math.PI * i) / segs;
+    ring.push({ x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) });
+  }
+  extrudePolygon(b, [ring], z0, z1);
+}
+
+function emitFootingSolid(b: SolidBatch, p: Project, f: Footing, type: FootingType): void {
+  const dims = footingShapeDims(type);
+  const span = footingElevationSpan(p, f, type);
+  if (dims.shape === 'piramidal') {
+    const base = footingCenteredRectWorld(f, dims.width, dims.length);
+    const top = footingCenteredRectWorld(f, dims.topWidth, dims.topLength);
+    if (dims.baseHeight > 1e-6) {
+      extrudePolygon(b, [base.map((p) => ({ x: p.x, y: p.y }))], span.z0, span.z0 + dims.baseHeight);
+      emitFrustum(b, base, top, span.z0 + dims.baseHeight, span.z1);
+    } else {
+      emitFrustum(b, base, top, span.z0, span.z1);
+    }
+    return;
+  }
+  extrudePolygon(b, [footingPolygon(f, type)], span.z0, span.z1);
+}
+
 /**
  * Constrói os sólidos 3D dos elementos estruturais (pilares, vigas e sapatas) do nível. A categoria de cada peça vem de
  * `categoriaDoElemento` (uma regra só, no modelo): pilar, viga e sapata têm categoria própria e não acompanham a parede
@@ -146,18 +230,29 @@ export function buildStructuralSolids(
     });
   }
 
-  // Sapatas: extrusão de z0 a z1.
+  // Sapatas/blocos: prisma retangular, tronco piramidal ou bloco com estacas cilíndricas abaixo da base.
   for (const f of footingsOnLevel(p, levelId)) {
     if (oculto?.(f.id)) continue;
     const type = findFootingType(p, f.typeId);
     const span = footingElevationSpan(p, f, type);
-    const poly = footingPolygon(f, type);
     const cat = categoriaDoElemento(f, p);
     if (!cat) continue;
     const batch = batchOf(byMat, type.materialId, cat);
     ofElement(batch, f.id, () => {
-      extrudePolygon(batch, [poly], span.z0, span.z1);
+      emitFootingSolid(batch, p, f, type);
     });
+    if (type.shape === 'blocoEstaca' && Array.isArray(type.piles)) {
+      for (const pile of type.piles) {
+        if (!(pile.trechoAbaixoM > 0)) continue;
+        const pileType = findPileType(p, pile.pileTypeId);
+        const batchPile = batchOf(byMat, pileType.materialId, cat);
+        const center = footingPileWorld(f, pile);
+        ofElement(batchPile, f.id, () => {
+          const topoEstaca = span.z0 + Math.min(span.thickness, Math.max(0, pile.penetracaoM));
+          emitCylinder(batchPile, center.x, center.y, pileType.radiusM, span.z0 - pile.trechoAbaixoM, topoEstaca);
+        });
+      }
+    }
   }
 
   return [...byMat.values()];

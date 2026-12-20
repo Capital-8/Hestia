@@ -6,6 +6,7 @@ import { pedirAlerta } from '../../../editor/alertaPrompt.ts';
 import { editor } from '../../../editor/controller.ts';
 import { t as translate, useI18n } from '../../../editor/i18n.ts';
 import { useUi } from '../../../editor/state.ts';
+import { alternarArmaduras, alternarIsolamentoArmaduras, getModoArmaduras } from '../../../editor/armadurasVisiveis.ts';
 import { acompanharInclinacao, definirTransicaoDaCadeia } from '../../../editor/wallTiltActions.ts';
 import { t } from '../model.ts';
 import { ctxNow, type ActionDef } from './ctx.ts';
@@ -155,6 +156,21 @@ export const structureActions = {
       return hasStructural ? false : t('Selecione pilares ou sapatas para girar.', 'Select columns or footings to rotate.');
     },
   },
+  armaduras: {
+    label: t('Mostrar armaduras', 'Show reinforcement'),
+    labelOn: t('Ocultar armaduras', 'Hide reinforcement'),
+    icon: 'rebar',
+    hint: t('Liga ou desliga a visualização nativa das armaduras no 3D e nos cortes/elevações 2D (sobreposta ao desenho).', 'Turns the native reinforcement preview on or off in 3D and 2D sections/elevations (overlaid on the drawing).'),
+    run: () => { alternarArmaduras(); },
+    pressed: () => getModoArmaduras() !== 'off',
+  },
+  isolarArmaduras: {
+    label: t('Isolar armaduras', 'Isolate reinforcement'),
+    icon: 'isolate',
+    hint: t('Mostra só as barras de armadura no 3D e nos cortes/elevações 2D, escondendo o desenho normal (sem alterar o projeto).', 'Shows only the reinforcement bars in 3D and 2D sections/elevations, hiding the normal drawing (without changing the project).'),
+    run: () => { alternarIsolamentoArmaduras(); },
+    pressed: () => getModoArmaduras() === 'isolar',
+  },
   footingAtColumns: {
     label: t('Nos pilares', 'At Columns'),
     icon: 'footing',
@@ -176,6 +192,6 @@ export const structureActions = {
   },
 } satisfies Record<
   'stairSketch' | 'stairTypes' | 'rampTypes' | 'wallTilt' | 'tiltFollow' | 'tiltWedge' | 'railingForHost' | 'column'
-  | 'beam' | 'footing' | 'structuralEditType' | 'structuralRotate90' | 'footingAtColumns',
+  | 'beam' | 'footing' | 'structuralEditType' | 'structuralRotate90' | 'footingAtColumns' | 'armaduras' | 'isolarArmaduras',
   ActionDef
 >;

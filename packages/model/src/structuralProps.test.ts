@@ -12,6 +12,7 @@ import {
   footingProperties,
   makeBeam,
   makeColumn,
+  makeFloor,
   makeFooting,
   makeSlab,
   makeWall,
@@ -407,5 +408,27 @@ describe('collectStructuralModel', () => {
     };
     expect(semFisico.fisico).toBeUndefined();
     expect(materialMechanical(semFisico).informado).toBe(false);
+  });
+
+  it('expõe a flag `estrutural` em barras, placas e sapatas (elemento ou tipo)', () => {
+    const p = createEmptyProject();
+    p.wallTypes['wt_alv14'] = { ...p.wallTypes['wt_alv14']!, estrutural: true };
+    p.slabTypes['ls_mac12'] = { ...p.slabTypes['ls_mac12']!, estrutural: true };
+    p.floorTypes['ft_laje12'] = { ...p.floorTypes['ft_laje12']!, estrutural: true };
+    Object.assign(p.elements, {
+      c: { ...makeColumn({ id: 'c', typeId: 'ct_conc_20x40', levelId: 'lv_0', at: { x: 0, y: 0 } }), order: 1, estrutural: true },
+      b: { ...makeBeam({ id: 'b', typeId: 'bt_conc_15x40', levelId: 'lv_0', a: { x: 0, y: 0 }, b: { x: 3, y: 0 } }), order: 2 },
+      f: { ...makeFooting({ id: 'f', typeId: 'ft_iso_100x100', levelId: 'lv_0', at: { x: 0, y: 0 } }), order: 3, estrutural: true },
+      w: { ...makeWall({ id: 'w', typeId: 'wt_alv14', levelId: 'lv_0', a: { x: 0, y: 0 }, b: { x: 3, y: 0 } }), order: 4 },
+      s: { ...makeSlab({ id: 's', typeId: 'ls_mac12', levelId: 'lv_0', boundary: [{ x: 0, y: 0 }, { x: 2, y: 0 }, { x: 2, y: 2 }, { x: 0, y: 2 }] }), order: 5 },
+      fl: { ...makeFloor({ id: 'fl', typeId: 'ft_laje12', levelId: 'lv_0', boundary: [{ x: 0, y: 0 }, { x: 2, y: 0 }, { x: 2, y: 2 }, { x: 0, y: 2 }] }), order: 6 },
+    });
+    const m = collectStructuralModel(p);
+    expect(m.bars.find((x) => x.id === 'c')?.estrutural).toBe(true);
+    expect(m.bars.find((x) => x.id === 'b')?.estrutural).toBe(false);
+    expect(m.footings.find((x) => x.id === 'f')?.estrutural).toBe(true);
+    expect(m.plates.find((x) => x.elementId === 'w')?.estrutural).toBe(true);
+    expect(m.plates.find((x) => x.elementId === 's')?.estrutural).toBe(true);
+    expect(m.plates.find((x) => x.elementId === 'fl')?.estrutural).toBe(true);
   });
 });

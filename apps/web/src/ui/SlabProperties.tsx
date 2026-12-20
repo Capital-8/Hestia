@@ -10,6 +10,7 @@ import { useFormat } from './useUnits.ts';
 import { LevelField } from './LevelField.tsx';
 import { OutlineGroup } from './OutlineGroup.tsx';
 import { TypeSelector } from './TypeSelector.tsx';
+import { ArmaduraResumoLinha } from './ArmaduraResumoLinha.tsx';
 import { slabOptions } from './typeOptions.ts';
 
 
@@ -138,6 +139,7 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
             <Row label={t('prd_fld_perimeter_total')}><span className="val">{fmt('length', perimeter)}</span></Row>
           </>
         )}
+        <ArmaduraResumoLinha elementos={slabs} />
       </Group>
       <Group title={t('prd_pgrp_identity')} open={false}>
         <Row label={t('prd_fld_mark')} htmlFor="p-smark"><TextField id="p-smark" value={mark.value} mixed={mark.mixed} onCommit={(v) => patch(ids, { mark: v })} /></Row>

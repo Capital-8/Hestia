@@ -6,6 +6,7 @@ import { apresentacoesDaDisciplinaNoDesenho, tonsDaDisciplinaNoDesenho } from '.
 import { annotationsOfLevel } from '../plan/notes.ts';
 import { LIGHT } from '../plan/types.ts';
 import { buildSectionDrawList, sectionBox } from '../section/build.ts';
+import type { SectionArmadurasOptions } from '../section/armaduras.ts';
 import { partsOf, toPaper, viewMappingOf } from './convert.ts';
 import { computeSectionCached } from './partsCache.ts';
 import { paperTableHeightMm, paperTablePartsOf, type PaperTableRow } from './paperTable.ts';
@@ -308,8 +309,14 @@ export function areaTablePartsOf(p: Project, vp: SheetViewport, lang: Lang = 'pt
   return out;
 }
 
-/** Corte ou elevação de uma vista de seção do projeto na escala da vista, centrada na caixa do corte. */
-export function sectionPartsOf(p: Project, sectionId: Id, vp: SheetViewport, lang: Lang = 'pt'): ViewportParts {
+/**
+ * Corte ou elevação de uma vista de seção do projeto na escala da vista, centrada na caixa do corte.
+ *
+ * `armaduras` é opcional e desligado por padrão (pranchas/PDF/DXF seguem sem armaduras até uma opção de prancha ser
+ * exposta); quem chamar com `{ modo: 'sobrepor' | 'isolar' }` recebe as barras já em mm de papel (o mesmo pipeline da
+ * tela). O cache de `viewportPartsCached` não conhece essa opção — chame `sectionPartsOf` direto ao habilitar.
+ */
+export function sectionPartsOf(p: Project, sectionId: Id, vp: SheetViewport, lang: Lang = 'pt', armaduras?: SectionArmadurasOptions): ViewportParts {
   prepararKernelEmNode();
   const view = p.views.find((v) => v.id === sectionId);
   if (!view) return emptyParts();
@@ -335,6 +342,8 @@ export function sectionPartsOf(p: Project, sectionId: Id, vp: SheetViewport, lan
     levelExtents: view.levelExtents,
     levelHeads: view.levelHeads,
     lang,
+    view,
+    ...(armaduras && armaduras.modo !== 'off' ? { armaduras } : {}),
   });
   return partsOf(list, toPaper(vp, m), LIGHT);
 }

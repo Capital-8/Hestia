@@ -2,6 +2,7 @@ import type { Vec2 } from '@hestia/geom';
 import type { Lang } from './i18n.ts';
 import { criarCachePorNivel } from './nivelCache.ts';
 import { levelElevation } from './queries.ts';
+import type { ArmaduraDef } from './armadura.ts';
 import { isColumn, type Id, type Project } from './types.ts';
 
 export type ColumnShape = 'rect' | 'round' | 'i-section';
@@ -18,6 +19,10 @@ export interface ColumnType {
   webThickness?: number;
   materialId: string;
   cost: number;
+  /** Regras paramétricas de armadura do tipo. Ausente = sem regras. */
+  armadura?: ArmaduraDef[];
+  /** Recobrimento padrão do tipo (mm) usado quando a regra não define `recobrimentoMm`. Ausente = 25 mm. */
+  recobrimentoMm?: number;
 }
 
 /** Corte do pilar no alvo anexado (comando Anexar topo/base): corta o pilar, corta o alvo ou não corta. */
@@ -53,6 +58,8 @@ export interface Column {
   attachJustify?: ColumnAttachJustify;
   /** Afastamento (m) do topo/base até a face de referência do alvo. Positivo afasta para dentro do pilar. */
   attachOffset?: number;
+  /** Marca a instância como estrutural. Ausente = herda do tipo (que não possui flag) / false. */
+  estrutural?: boolean;
 }
 
 export function columnTypes(lang: Lang = 'pt'): ColumnType[] {

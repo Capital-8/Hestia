@@ -4,7 +4,7 @@ import { terrenoCorteOps, terrenoCorteRealce } from './terreno.ts';
 import { loteCorteOps } from './lote.ts';
 import { massaCorteOps } from './massa.ts';
 import { CLOSED, corposNoCorte, openingLinePaths, roofDrawingsOf, semFrestas, type ProjectedRing, type SectionBeyond, type SectionOpening, type SectionOrigin, type SectionResult } from '@hestia/engine';
-import { categoriaDoElemento, conjuntoSimbolosAtivo, cotaExibida, dimensionStyleOf, formatQuantity, GRAPHICS_CATEGORIES, MAPA_ACABAMENTOS, materialDoAcabamento, materialDoCatalogoUnico, SECTION_TEXT_MM, unitsOf, type Apresentacao, type GraphicsCategory, type HatchKind, type Id, type Material, type OpeningGlassKind, type Project, type ResolvedUnits, type Tone } from '@hestia/model';
+import { categoriaDoElemento, conjuntoSimbolosAtivo, cotaExibida, dimensionStyleOf, formatQuantity, GRAPHICS_CATEGORIES, MAPA_ACABAMENTOS, materialDoAcabamento, materialDoCatalogoUnico, SECTION_TEXT_MM, unitsOf, type Apresentacao, type GraphicsCategory, type HatchKind, type Id, type Material, type OpeningGlassKind, type Project, type ResolvedUnits, type SectionView, type Tone } from '@hestia/model';
 import { MATERIAIS_DE_COMPONENTE } from '../model3d/componentSolids.ts';
 import { APARENCIA_VIDRO, materialDoVidro, materialNoProjeto } from '../model3d/glassAppearance.ts';
 import { mix } from '../plan/color.ts';
@@ -27,6 +27,7 @@ import { estiloMepNoCorte, halosLigacaoNoCorte } from './sectionMep.ts';
 import { sectionStyleOf } from './style.ts';
 import { silhuetasPlantaNoCorte } from './vegetacao.ts';
 import { LEVEL_HEAD_RADIUS_MM, LEVEL_TEXT_GAP_MM, sectionLevelHeadLayout, sectionLevelHeadShape, sectionLevelLine } from './levelSelection.ts';
+import { ALPHA_CONTORNO_ISOLADO, opsDeArmadurasDaSecao, type SectionArmadurasOptions } from './armaduras.ts';
 
 export interface SectionInput {
   project: Project;
@@ -59,6 +60,13 @@ export interface SectionInput {
   visual?: PlanVisual;
   /** Idioma dos textos do desenho (marca da divisa do lote); ausente = português. */
   lang?: Lang;
+  /** Vista de corte/elevação desta lista (dá a linha/plano e o tipo para projetar as armaduras 2D). */
+  view?: SectionView;
+  /**
+   * Armaduras 2D (docs/plugins/22-armaduras-cortes.md): `off`/ausente não muda nada; `sobrepor` acrescenta as barras ao
+   * desenho normal; `isolar` esconde o desenho normal e deixa só as barras (com um contorno tênue da silhueta).
+   */
+  armaduras?: SectionArmadurasOptions;
 }
 
 /** Reserva de cor do vidro e da folha de porta quando o material não está no projeto (a cor real vem do material). */
@@ -537,6 +545,39 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   if (input.highlight) {
     highlightOps(s, input.highlight, theme, fills, strokes);
     if (s.plano) { const h = halosLigacaoNoCorte(p, s.plano, input.highlight, v.zoom, theme, hidden); strokes.push(...h.strokes); labels.push(...h.labels); }
+  }
+
+  // Armaduras 2D (docs/plugins/22-armaduras-cortes.md): mesmas barras paramétricas do 3D/coleta projetadas em (t,z) da
+  // vista. `off`/ausente não entra aqui (zero regressão). Em `isolar`, o desenho normal sai inteiro e ficam só as
+  // armaduras com um contorno tênue da silhueta; em `sobrepor`, as barras entram por cima do desenho normal.
+  const modoArmaduras = input.armaduras?.modo;
+  if (modoArmaduras && modoArmaduras !== 'off') {
+    const hiddenArmadura = new Set<Id>(input.hidden ?? []);
+    for (const id of input.armaduras?.hidden ?? []) hiddenArmadura.add(id);
+    if (hasCategoryHidden) {
+      for (const el of Object.values(p.elements)) {
+        const cat = categoriaDoElemento(el, p) ?? 'component';
+        if (!paint[cat].visible) hiddenArmadura.add(el.id);
+      }
+    }
+    const ops = opsDeArmadurasDaSecao({
+      project: p,
+      section: s,
+      view: input.view,
+      opts: { ...input.armaduras!, hidden: hiddenArmadura },
+      scale: style.scale,
+      zoom: v.zoom,
+    });
+    if (modoArmaduras === 'isolar') {
+      fills.length = 0;
+      strokes.length = 0;
+      labels.length = 0;
+      for (const ring of ringsOf(s.silhouette)) {
+        strokes.push({ pts: ring, closed: true, widthPx: 1, color: theme.inkSoft, alpha: ALPHA_CONTORNO_ISOLADO });
+      }
+    }
+    fills.push(...ops.fills);
+    strokes.push(...ops.strokes);
   }
 
   return { background: theme.bg, fills, strokes, labels };

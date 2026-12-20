@@ -41,6 +41,7 @@ import type { DimensionSettings } from './dimensionSettings.ts';
 import type { UnitsSettings } from './units.ts';
 import type { AreaPlan, ColorScheme, RoomCategory } from './areaPlan.ts';
 import type { ProjectRender } from './renderSettings.ts';
+import type { ArmaduraDef } from './armadura.ts';
 import type { Discipline, PlanView } from './planView.ts';
 import type { PlanProjection } from './projections.ts';
 import type { View3DView } from './view3dViews.ts';
@@ -53,7 +54,7 @@ import type { FacePaintEntry } from './facePaint.ts';
 import type { CurtainInstance, CurtainPanelType, CurtainSpec, MullionType } from './wallCurtainTypes.ts';
 import type { Column, ColumnType } from './column.ts';
 import type { Beam, BeamType } from './beam.ts';
-import type { Footing, FootingType } from './footing.ts';
+import type { Footing, FootingType, PileType } from './footing.ts';
 import type { MaterialAparencia, MaterialFisico, MaterialGraficos, MaterialIdentidade, MaterialTermico } from './materialBlocks.ts';
 import type { Furniture, FurnitureProjectData } from './furniture/types.ts';
 import type { SobreposicoesDe } from './sobreposicoes.ts';
@@ -77,7 +78,7 @@ export const SCHEMA_VERSION = 37;
 
 export type { Column, ColumnType, ColumnShape } from './column.ts';
 export type { Beam, BeamType, BeamShape, BeamJustify } from './beam.ts';
-export type { Footing, FootingType } from './footing.ts';
+export type { Footing, FootingType, PileType } from './footing.ts';
 export type { Stair, StairCurve, StairGenerator, StairLanding, StairRun, StairRunStyle, StairSpiralParams, StairType, StairUndersideStyle } from './stairTypes.ts';
 export type { Pool, PoolInternal, PoolInternalKind, PoolMepKind, PoolMepPoint, PoolShape, PoolShapeParams, PoolSide, PoolSpaLink, PoolTrough, PoolType } from './poolTypes.ts';
 export type { BorrachaEspalhamento, Espalhamento, FormaEspalhamento, HospedeiroPlanta, ItemMisturaVegetacao, Planta, PortePlanta, Trepadeira, VentoCena } from './vegetacaoTypes.ts';
@@ -228,6 +229,12 @@ export interface WallType {
   fireRating: number | null;
   /** Fabricante ou sistema construtivo de referência. Texto livre. */
   manufacturer: string;
+  /** Marca o tipo como estrutural (parede de concreto, alvenaria estrutural etc.). Ausente = false. */
+  estrutural?: boolean;
+  /** Regras paramétricas de armadura do tipo (ver `armadura.ts`). Ausente = sem regras. */
+  armadura?: ArmaduraDef[];
+  /** Recobrimento padrão do tipo (mm) usado quando a regra não define `recobrimentoMm`. Ausente = 25 mm. */
+  recobrimentoMm?: number;
 }
 
 export type LocationLine =
@@ -585,6 +592,12 @@ export interface FloorType {
   layers: Layer[];
   /** Custo por metro quadrado (em reais), informativo. */
   cost: number;
+  /** Marca o tipo como estrutural (laje/piso de concreto armado). Ausente = false. */
+  estrutural?: boolean;
+  /** Regras paramétricas de armadura do tipo (ver `armadura.ts`). Ausente = sem regras. */
+  armadura?: ArmaduraDef[];
+  /** Recobrimento padrão do tipo (mm) usado quando a regra não define `recobrimentoMm`. Ausente = 25 mm. */
+  recobrimentoMm?: number;
 }
 
 /**
@@ -654,6 +667,12 @@ export interface SlabType {
   description: string;
   layers: Layer[];
   cost: number;
+  /** Marca o tipo como estrutural (laje de concreto armado). Ausente = false. */
+  estrutural?: boolean;
+  /** Regras paramétricas de armadura do tipo (ver `armadura.ts`). Ausente = sem regras. */
+  armadura?: ArmaduraDef[];
+  /** Recobrimento padrão do tipo (mm) usado quando a regra não define `recobrimentoMm`. Ausente = 25 mm. */
+  recobrimentoMm?: number;
 }
 
 /** Inclinação da face superior: cota = topZ + percent/100 × distância de `origin` ao longo de `dir` (unitário). */
@@ -1436,6 +1455,8 @@ export interface Project {
   beamTypes?: Record<Id, BeamType>;
   /** Catálogo de tipos de sapata/bloco de fundação (decisão estrutural). */
   footingTypes?: Record<Id, FootingType>;
+  /** Catálogo opcional de tipos reutilizáveis de estaca (blocos sob estaca). Ausente = padrões em memória. */
+  pileTypes?: Record<Id, PileType>;
   elements: Record<Id, Element>;
   /** Deslocamento para a coordenada real, altitude da cota zero e norte verdadeiro (A.3). Ausente = tudo zero. */
   localizacao?: Localizacao;

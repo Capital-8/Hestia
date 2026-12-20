@@ -30,7 +30,8 @@ export const TAB_ESTRUTURA: RibbonTab = {
     panel(
       'est-armadura',
       t('Armadura', 'Reinforcement'),
-      soon(t('Vergalhão', 'Rebar'), 'rebar'),
+      act('armaduras', 'large', t('Mostrar armaduras', 'Show reinforcement')),
+      act('isolarArmaduras', 'large', t('Isolar armaduras', 'Isolate reinforcement')),
       stack(
         soonS(t('Área', 'Area'), 'soon'),
         soonS(t('Caminho', 'Path'), 'soon'),

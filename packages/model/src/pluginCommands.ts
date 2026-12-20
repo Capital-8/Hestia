@@ -1,5 +1,7 @@
 import { produce } from 'immer';
+import { validarArmadura } from './armadura.ts';
 import { applyCommand, type Command } from './commands.ts';
+import { footingOutlineIssue } from './footing.ts';
 import type { ProjectStore } from './history.ts';
 import { newId } from './ids.ts';
 import { assertPlainJson } from './pluginData.ts';
@@ -49,14 +51,14 @@ const UPSERT_TYPE: Record<string, string> = {
   upsertWallType: 'wallType', upsertCeilingType: 'ceilingType', upsertRoofType: 'roofType', upsertStairType: 'stairType',
   upsertRampType: 'rampType', upsertSlabType: 'slabType', upsertFloorType: 'floorType', upsertOpeningType: 'openingType',
   upsertTipoGuardaCorpo: 'tipo', upsertMullionType: 'mullionType', upsertCurtainPanelType: 'panelType', upsertMaterial: 'material',
-  upsertColumnType: 'columnType', upsertBeamType: 'beamType', upsertFootingType: 'footingType',
+  upsertColumnType: 'columnType', upsertBeamType: 'beamType', upsertFootingType: 'footingType', upsertPileType: 'pileType',
   upsertPerfilNorma: 'perfil', upsertTerrainType: 'tipo',
 };
 const DELETE_TYPE = new Set([
   'deleteWallType', 'deleteCeilingType', 'deleteRoofType', 'deleteStairType', 'deleteRampType', 'deleteSlabType',
   'deleteFloorType', 'deleteTipoGuardaCorpo', 'deleteMullionType', 'deleteCurtainPanelType',
   'deleteOpeningType', 'deleteMaterial', // SUPLEMENTOS:
-  'deleteColumnType', 'deleteBeamType', 'deleteFootingType', 'deletePerfilNorma', 'removeTerrainType',
+  'deleteColumnType', 'deleteBeamType', 'deleteFootingType', 'deletePileType', 'deletePerfilNorma', 'removeTerrainType',
 ]);
 /** Anotações de planta/corte: comando de criação -> campo que carrega o objeto com `id` novo. */
 const ADD_ANNOTATION: Record<string, string> = {
@@ -233,12 +235,33 @@ function checkCurtainCommand(sc: Scope, c: Record<string, unknown>): void {
   }
 }
 
+const STRUCTURAL_TYPE_COMMANDS = new Set([
+  'upsertWallType', 'upsertFloorType', 'upsertSlabType', 'upsertColumnType', 'upsertBeamType', 'upsertFootingType',
+]);
+const STRUCTURAL_ELEMENT_COMMANDS = new Set(['addWall', 'addFloor', 'addSlab', 'addColumn', 'addBeam', 'addFooting']);
+
+/** Campos estruturais aditivos (`estrutural`, `armadura`) aceitos por plugins: JSON puro e regras válidas. */
+function checkStructuralFields(o: Record<string, unknown>, what: string): void {
+  if (o.estrutural !== undefined && typeof o.estrutural !== 'boolean') {
+    throw new Error(`Campo "estrutural" de ${what} deve ser booleano.`);
+  }
+  if (o.armadura !== undefined) {
+    const issues = validarArmadura(o.armadura, `Armadura de ${what}`);
+    if (issues.length > 0) throw new Error(issues[0]);
+  }
+}
+
 function checkCommand(sc: Scope, c: Record<string, unknown>): void {
   const type = c.type as string;
   if (ADD_ELEMENT[type]) {
     const el = c[ADD_ELEMENT[type]!];
     if (!isObj(el)) throw new Error('Elemento ausente no comando.');
     newElementId(sc, el.id);
+    if (STRUCTURAL_ELEMENT_COMMANDS.has(type)) checkStructuralFields(el, `elemento ${String(el.id)}`);
+    if (type === 'addFooting' && el.outline !== undefined) {
+      const issue = footingOutlineIssue(el.outline);
+      if (issue) throw new Error(issue);
+    }
     if (type === 'addGeneric') {
       if ('order' in el) throw new Error('O objeto genérico não pode informar "order".');
       const issue = genericIssue(el, sc.project.levels);
@@ -265,6 +288,7 @@ function checkCommand(sc: Scope, c: Record<string, unknown>): void {
     const o = c[UPSERT_TYPE[type]!];
     if (!isObj(o)) throw new Error('Objeto do tipo ausente.');
     ownTypeId(sc, o.id);
+    if (STRUCTURAL_TYPE_COMMANDS.has(type)) checkStructuralFields(o, `tipo ${String(o.id)}`);
   } else if (DELETE_TYPE.has(type)) {
     ownTypeId(sc, c.id);
   } else if (type === 'updateElements') {

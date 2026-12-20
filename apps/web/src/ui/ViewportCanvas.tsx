@@ -103,6 +103,9 @@ import { cotasComTextoOculto } from './dims/dimsView.ts';
 import { tamanhoDoQuadro } from './tamanhoDoQuadro.ts';
 import { mesmaEstruturaDeRotulos, mesmoQuadroDaVista } from './rotulosEstrutura.ts';
 import { overlayStore } from '../plugins/overlayBridge.ts';
+import { useArmadurasVisiveis } from '../editor/armadurasVisiveis.ts';
+import { dadosArmadurasDoProjeto } from '../editor/armadurasDoProjeto.ts';
+import { ArmadurasHud } from './ArmadurasHud.tsx';
 
 interface Pt {
   x: number;
@@ -223,6 +226,8 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   const modelKey = useRef('');
   /** Chave da última atualização da camada de sobreposições de plugins (store/versão/modelo/montagem). */
   const overlayKey = useRef('');
+  /** Chave da última atualização da camada nativa de armaduras (modo/versão/modelo/montagem). */
+  const armaduraKey = useRef('');
   const geracaoMontagem = useRef(0);
   /** Redesenho agendado para refazer a sombra depois do gesto de câmera (ver `renderQuadro`). */
   const sombraAdiada = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -686,6 +691,14 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         overlayKey.current = chaveOverlay;
         m.setPluginOverlays(overlayStore.entries());
       }
+      // Visualização nativa das armaduras (fora do overlay de plugins): memoizada por projeto (WeakMap) e por modo.
+      const modoArmaduras = useArmadurasVisiveis.getState().modo;
+      const chaveArmadura = `${modoArmaduras}|${editor.store.contentVersion}|${modelKey.current}|${montagem.current?.montados ?? 0}`;
+      if (chaveArmadura !== armaduraKey.current) {
+        armaduraKey.current = chaveArmadura;
+        if (modoArmaduras === 'off') m.setArmaduras(null, 'off');
+        else m.setArmaduras(dadosArmadurasDoProjeto(p), modoArmaduras);
+      }
       // Montagem concluída em segundo plano (preparo do projeto, com a planta na tela): o enquadramento inicial fica para
       // a primeira vez que a aba 3D aparece.
       if (!st.seen3d && montagem.current && montagem.current.total > 0 && montagem.current.montados >= montagem.current.total) {
@@ -787,7 +800,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         blocoAtivo ? blocoAtivo.projetoPrevia : null,
         blocoAtivo && blocoAtivo.ultimoPonto ? blocoAtivo.rascunho : null,
       );
-      safeRender(g, m.scene, m.orbit.camera);
+      m.renderizarComArmaduras(() => safeRender(g, m.scene, m.orbit.camera));
       publish(NO_LABELS, null);
       return;
     }
@@ -1027,12 +1040,13 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     const offPanes = usePanes.subscribe(sched);
     const offPreventivo = usePreventivoUi.subscribe(sched);
     const offOverlay = overlayStore.subscribe(sched);
-    return () => { off(); offPanes(); offPreventivo(); offOverlay(); cancelAnimationFrame(frame.current); };
+    const offArmaduras = useArmadurasVisiveis.subscribe(sched);
+    return () => { off(); offPanes(); offPreventivo(); offOverlay(); offArmaduras(); cancelAnimationFrame(frame.current); };
   }, [render, visible]);
   // Desmontou a vista: tira a camada de sobreposições de plugins do ModelScene (geometrias/materiais liberados).
   useEffect(() => {
     const m = model.current;
-    return () => { m.clearPluginOverlays(); overlayKey.current = ''; };
+    return () => { m.clearPluginOverlays(); m.clearArmaduras(); overlayKey.current = ''; armaduraKey.current = ''; };
   }, []);
 
   // Entrou na prévia do Colar alinhado: o realce do cursor não fica preso ao elemento de antes.
@@ -2689,6 +2703,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       <PlanLabels ref={labelLayer} labels={ui.view !== '3d' && labelView ? labels : NO_LABELS} v={labelView} />
       <ViewportOverlays host={host} model={model.current} selection={selection} ui={ui} paneId={pane.paneId} />
       <NivelCotaEditor ref={cotaRef} />
+      {(ui.view === '3d' || ui.view === 'section') && <ArmadurasHud />}
       {ui.view === '3d' && <PlanoBarra niveis={editor.project.levels} />}
       {ui.view === '3d' && <ContaGotas3D scene={model.current.scene} />}
       {ui.view === '3d' && (

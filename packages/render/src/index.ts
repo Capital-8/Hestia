@@ -23,6 +23,57 @@ export * from './model3d/facePick3d.ts';
 export * from './model3d/faceHighlight.ts';
 export * from './model3d/orbit.ts';
 export * from './model3d/scene3d.ts';
+export * from './model3d/armaduraOverlay.ts';
+// Projeção 2D pura das armaduras (cortes/elevações, docs/plugins/22-armaduras-cortes.md). Os símbolos de paleta/papel
+// que já existem no overlay 3D (`PAPEIS_ARMADURA`, `CORES_PAPEL_ARMADURA`, `corDoPapelArmadura`) ficam os do 3D para
+// não colidir; o restante da API 2D entra pelo nome próprio.
+export {
+  EPS_PROJECAO_ARMADURA,
+  MAX_BARRAS_PROJECAO_ARMADURA,
+  corDaPrimitivaArmadura,
+  validarPlanoDeVista,
+  quadroDaVista,
+  projetarPontoNoPlano,
+  projetarComQuadro,
+  pontoNaCaixa,
+  recortarSegmentoNaCaixa,
+  planoDaLinhaDeCorte,
+  planoDaSecaoView,
+  planosDaSecaoView,
+  coletarBarrasEstruturais,
+  projetarBarrasArmadura,
+  projetarArmaduras,
+  projetarArmadurasDeElementos,
+  projetarArmadurasDaVista,
+  recortarPrimitivas,
+  primitivaNoPonto,
+  resumoVazio,
+  type MapaCoresPapelArmadura,
+  type CaixaVista,
+  type ModoVista,
+  type PontoVista,
+  type EstadoPrimitiva,
+  type MotivoPrimitiva,
+  type PrimitivaArmaduraBase,
+  type PrimitivaDot,
+  type PrimitivaLinha,
+  type PrimitivaArmadura,
+  type TipoElementoArmadura,
+  type BarraComElemento,
+  type OpcoesColetaArmaduras,
+  type ColetaArmaduras,
+  type OpcoesProjecaoArmadura,
+  type ResumoPapelArmadura as ResumoPapelArmaduraProjecao,
+  type ResumoProjecaoArmaduras,
+  type ResultadoProjecaoArmaduras,
+  type OpcoesPickingArmadura,
+  type PlanoDeVista,
+  type QuadroDeVista,
+  type PontoProjetado,
+  type OpcoesPlanoDaVista,
+  type OpcoesProjecaoDaVista,
+} from './armaduras/index.ts';
+export * from './section/armaduras.ts';
 export * from './model3d/texturas3d.ts';
 // PNG determinístico (B3.4): texturas procedurais viram bytes sem depender do motor.
 export { codificarPngRgba } from './model3d/pngDeterministico.ts';
