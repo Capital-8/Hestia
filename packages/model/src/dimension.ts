@@ -91,7 +91,7 @@ export function dimensionPoints(p: Pick<Project, 'elements'>, d: Dimension): { a
  * Estilo efetivo de uma cota: o estilo global com os campos da própria cota (tickStyle, textHeight, precision,
  * prefix, suffix, unit) sobrepondo quando presentes.
  */
-export function effectiveDimStyle(style: DimensionStyle, d: Pick<Dimension, 'tickStyle' | 'textHeight' | 'precision' | 'prefix' | 'suffix' | 'unit'>): DimensionStyle {
+export function effectiveDimStyle(style: DimensionStyle, d: Pick<Dimension, 'tickStyle' | 'textHeight' | 'precision' | 'prefix' | 'suffix' | 'unit' | 'showUnit'>): DimensionStyle {
   return {
     ...style,
     ...(d.tickStyle !== undefined ? { tick: d.tickStyle } : {}),
@@ -100,6 +100,7 @@ export function effectiveDimStyle(style: DimensionStyle, d: Pick<Dimension, 'tic
     ...(d.prefix !== undefined ? { prefix: d.prefix } : {}),
     ...(d.suffix !== undefined ? { suffix: d.suffix } : {}),
     ...(d.unit !== undefined ? { unit: d.unit } : {}),
+    ...(d.showUnit !== undefined ? { showUnit: d.showUnit } : {}),
   };
 }
 
@@ -127,8 +128,9 @@ export function formatDimension(d: Dimension, meters: number, units = defaultUni
   }
   const dUnit = d.unit ?? style?.unit;
   const unit = dUnit && dUnit !== 'project' ? dUnit : undefined;
+  const showUnit = d.showUnit ?? style?.showUnit;
   // `showUnit: false` tira só a unidade métrica ("3,50"); ft-in já traz ′ e ″ no próprio texto (formatQuantity ignora withUnit).
-  const text = formatQuantity(units, 'length', meters, { unit, decimals: d.precision ?? style?.precision, withUnit: !suffix && style?.showUnit !== false });
+  const text = formatQuantity(units, 'length', meters, { unit, decimals: d.precision ?? style?.precision, withUnit: !suffix && showUnit !== false });
   return `${prefix}${text}${suffix}`;
 }
 

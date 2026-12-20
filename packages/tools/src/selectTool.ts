@@ -896,7 +896,11 @@ export class SelectTool extends ToolBase {
       }
       case 'eltagmove': {
         const planId = this.planId();
-        if (this.tagGrip && this.tagAt) this.env.exec({ type: 'updateTag', levelId: this.env.levelId(), id: this.tagGrip, patch: { at: this.tagAt }, ...(planId ? { planId } : {}) });
+        if (this.tagGrip && this.tagAt) {
+          const tagAtual = viewAnnotationsOf(pr, this.env.levelId(), planId).tags.find((x) => x.id === this.tagGrip);
+          const patch = { at: this.tagAt, ...(tagAtual?.armadura ? { armadura: { ...tagAtual.armadura, manual: true } } : {}) };
+          this.env.exec({ type: 'updateTag', levelId: this.env.levelId(), id: this.tagGrip, patch, ...(planId ? { planId } : {}) });
+        }
         this.tagGrip = null;
         this.tagAt = null;
         break;

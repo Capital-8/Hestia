@@ -4,6 +4,7 @@ import { expandTagFormat, tagFamilyFor, type TagToken } from './tagFamily.ts';
 import { unitsOf } from './units.ts';
 import { wallThicknessOf } from './wallType.ts';
 import { formatQuantity } from './unitsFormat.ts';
+import { posicaoDaChaveDoElemento } from './tabelaFerros.ts';
 import type { ElementTag, Id, Project } from './types.ts';
 
 /** Valores dos parâmetros de um elemento, já formatados: a matéria-prima do modelo de rótulo da família. */
@@ -33,7 +34,8 @@ export function elementTagValues(p: Project, hostId: Id, withUnit = false): Part
   return {
     type: componentFamily?.nome ?? ((type && 'code' in type ? type.code : '') || (type && 'name' in type ? type.name : '') || e.kind),
     name: e.kind === 'room' ? e.name : componentFamily?.nome ?? (type && 'name' in type ? type.name : e.kind),
-    mark: 'mark' in e ? e.mark : '',
+    // Marca estrutural (`marca`) entra no token {mark}; portas, janelas e componentes continuam com `mark`.
+    mark: 'mark' in e && typeof e.mark === 'string' && e.mark !== '' ? e.mark : 'marca' in e && typeof e.marca === 'string' ? e.marca : '',
     level: p.levels.find((l) => l.id === levelId)?.name ?? '',
     width: opening ? formatQuantity(units, 'length', openingType(p, e).width, { withUnit })
       : e.kind === 'wall' ? formatQuantity(units, 'smallLength', wallThicknessOf(wallType(p, e)), { withUnit })
@@ -55,6 +57,9 @@ export function elementTagValues(p: Project, hostId: Id, withUnit = false): Part
  */
 export function elementTagText(p: Project, tag: ElementTag): string {
   if (!p.elements[tag.hostId]) return '';
+  // Chamada de armadura: o texto é a chamada da posição N (quantidade, bitola, espaçamento e comprimento em cm),
+  // resolvida do modelo pelo dono e pela chave estável; a família de etiqueta não interfere.
+  if (tag.armadura) return posicaoDaChaveDoElemento(p, tag.hostId, tag.armadura.chave)?.chamada ?? '';
   const family = tagFamilyFor(p.settings, tag);
   return expandTagFormat(family.format, elementTagValues(p, tag.hostId, !tag.familyId));
 }

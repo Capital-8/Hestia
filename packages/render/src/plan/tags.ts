@@ -1,10 +1,12 @@
 import { levelFrames, pointAt } from '@hestia/engine';
-import { elementTagText, elementTagValues, openingTypeById, projetoDaPlanta, tagFamilyFor, wallType, type ElementTag, type Id, type Project } from '@hestia/model';
+import { ehEstriboPorPapel, elementTagText, elementTagValues, openingTypeById, posicaoDaChaveDoElemento, projetoDaPlanta, tagFamilyFor, wallType, type ElementTag, type Id, type Project } from '@hestia/model';
 export { elementTagText, elementTagValues };
 import type { Vec2 } from '@hestia/geom';
 import { aberturasDaParede } from './resolucao.ts';
 import type { LabelOp, StrokeOp } from './types.ts';
 import { espessuraDeProjecao, type PlanPaint } from './style.ts';
+import { separateAutoLabels } from './labelCollision.ts';
+import { ancoraDaChamadaArmadura, FONTE_CHAMADA_ARMADURA_MM, liderDaChamadaOps, opsDaFormaDesdobrada } from '../armaduras/chamadas.ts';
 
 /** Medidas em mm de papel (anotação, decisão 0019). */
 const TAG_TEXT_MM = 1.6;
@@ -89,6 +91,10 @@ export interface TagOpsLook {
   selection?: readonly Id[];
   hover?: Id | null;
   selectColor?: string;
+  /** Âncoras já resolvidas das chamadas de armadura (corte/elevação); ausente = resolve na planta. */
+  armaduraAnchors?: ReadonlyMap<Id, Vec2>;
+  /** Visibilidade "Chamadas": `false` não desenha as chamadas de armadura (as demais etiquetas continuam). */
+  mostrarArmaduraChamadas?: boolean;
 }
 
 /** Etiquetas persistentes da vista: rótulo e líder acompanham a posição do elemento associado, com destaque na seleção. */
@@ -107,12 +113,29 @@ export function elementTagOps(
   const selected = new Set(look.selection ?? []);
   const mPerMm = scale / 1000;
   const elbowMax = 3.5 * mPerMm;
+  interface ChamadaPendente {
+    tag: ElementTag;
+    text: string;
+    isSel: boolean;
+    isHover: boolean;
+    color: string;
+    label: LabelOp;
+  }
+  const chamadas: ChamadaPendente[] = [];
   for (const tag of p.levels.find((l) => l.id === levelId)?.tags ?? []) {
+    if (tag.armadura && look.mostrarArmaduraChamadas === false) continue;
     const text = elementTagText(p, tag);
     if (!text) continue;
     const isSel = selected.has(tag.id);
     const isHover = !isSel && look.hover === tag.id;
     const color = isSel || isHover ? selectColor : baseColor;
+    if (tag.armadura) {
+      const label = noteLabel(tag.at, text, FONTE_CHAMADA_ARMADURA_MM, scale, 0);
+      // Afastamento automático: só as chamadas ainda não arrastadas pelo usuário se movem; as fixas ficam.
+      const labelAuto: LabelOp = { ...label, auto: tag.armadura.manual !== true };
+      chamadas.push({ tag, text, isSel, isHover, color, label: isSel || isHover ? { ...labelAuto, color: selectColor, selected: isSel } : labelAuto });
+      continue;
+    }
     const anchor = tagAnchor(p, tag);
     const family = tagFamilyFor(p.settings, tag);
     if (tag.leader && anchor) {
@@ -146,6 +169,52 @@ export function elementTagOps(
     const label = noteLabel(tag.at, text, family.textMm, scale, tag.orientation === 'vertical' ? 90 : 0);
     const styled = isSel || isHover ? { ...label, color: selectColor, selected: isSel } : label;
     labels.push(family.shape === 'none' ? styled : { ...styled, align: 'center', badge: { shape: family.shape, fill: family.fill === true } });
+  }
+  // Chamadas de armadura: afastamento automático entre elas e depois líder, barra desdobrada e caixa de seleção.
+  if (chamadas.length > 0) {
+    const labelsAuto = chamadas.map((c) => c.label).filter((l) => l.auto === true);
+    if (labelsAuto.length > 1) separateAutoLabels(labelsAuto, scale);
+    for (const c of chamadas) {
+      const { tag, text, isSel, isHover, color, label } = c;
+      const at = label.at;
+      const anchor = look.armaduraAnchors?.get(tag.id) ?? ancoraDaChamadaArmadura(p, tag);
+      if (anchor) strokes.push(...liderDaChamadaOps({ ancora: anchor, labelAt: at, escala: scale, cor: color }));
+      const pos = posicaoDaChaveDoElemento(p, tag.hostId, tag.armadura!.chave);
+      if (pos && tag.armadura!.forma !== false) {
+        const ops = opsDaFormaDesdobrada({
+          forma: pos.forma,
+          textoChamada: text,
+          at,
+          escala: scale,
+          cor: color,
+          ehEstribo: ehEstriboPorPapel(pos.papel),
+          ...(isSel || isHover ? { corDestaque: selectColor } : {}),
+        });
+        strokes.push(...ops.strokes);
+        labels.push(...ops.labels);
+      }
+      if (isSel || isHover) {
+        const hw = Math.max(FONTE_CHAMADA_ARMADURA_MM * 1.6, (text.length * FONTE_CHAMADA_ARMADURA_MM * 0.62) / 2 + 1.2) * mPerMm;
+        const hh = Math.max(FONTE_CHAMADA_ARMADURA_MM * 1.05, FONTE_CHAMADA_ARMADURA_MM * 0.72 + 1.0) * mPerMm;
+        strokes.push({
+          pts: [
+            { x: at.x - hw, y: at.y - hh },
+            { x: at.x + hw, y: at.y - hh },
+            { x: at.x + hw, y: at.y + hh },
+            { x: at.x - hw, y: at.y + hh },
+          ],
+          closed: true,
+          widthPx: isSel ? 2.2 : 1.2,
+          color: selectColor,
+          alpha: isSel ? 1 : 0.65,
+          dash: isSel ? undefined : [4, 3],
+        });
+      }
+      // Já passou pelo afastamento aqui; não deixa o afastamento global mover de novo (o líder ficaria solto).
+      const { auto: _auto, ...final } = label;
+      void _auto;
+      labels.push(final);
+    }
   }
   return { labels, strokes };
 }

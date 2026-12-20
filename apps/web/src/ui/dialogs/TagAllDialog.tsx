@@ -60,7 +60,12 @@ export function TagAllDialog(): ReactElement {
 
   const [familiesByCategory, setFamiliesByCategory] = useState<Record<string, Id>>(() => {
     const init: Record<string, Id> = {};
-    for (const c of CATEGORIES) init[c.kind] = c.kind === 'door' || c.kind === 'window' ? openingFam : defaultFam;
+    const markFam = families.some((f) => f.id === 'tagfam_marca') ? 'tagfam_marca' : defaultFam;
+    for (const c of CATEGORIES) {
+      init[c.kind] = c.kind === 'door' || c.kind === 'window' || c.kind === 'column' || c.kind === 'beam' || c.kind === 'footing'
+        ? (c.kind === 'door' || c.kind === 'window' ? openingFam : markFam)
+        : defaultFam;
+    }
     return init;
   });
 

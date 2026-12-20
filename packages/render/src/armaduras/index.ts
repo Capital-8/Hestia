@@ -8,3 +8,4 @@ export * from './coleta.ts';
 export * from './projecao.ts';
 export * from './selecao.ts';
 export { resumoVazio } from './resumo.ts';
+export * from './chamadas.ts';

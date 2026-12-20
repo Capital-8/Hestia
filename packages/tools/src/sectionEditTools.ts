@@ -58,7 +58,13 @@ export function moveSectionAnnotations(env: ToolEnv, selection: readonly string[
   }
   for (const tag of a.tags) {
     if (!want.has(tag.id)) continue;
-    out.push({ type: 'updateTag', levelId, sectionId, id: tag.id, patch: { at: move(tag.at) } });
+    out.push({
+      type: 'updateTag',
+      levelId,
+      sectionId,
+      id: tag.id,
+      patch: { at: move(tag.at), ...(tag.armadura ? { armadura: { ...tag.armadura, manual: true } } : {}) },
+    });
   }
   return out;
 }

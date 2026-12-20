@@ -3142,5 +3142,29 @@
     "fr": "Ouvre la liste des positions N par élément, la synthèse de l’acier, l’export CSV et le placement du tableau sur la feuille.",
     "it": "Apre l’elenco delle posizioni N per elemento, il riepilogo dell’acciaio, l’esportazione CSV e la collocazione della tabella sul foglio.",
     "pl": "Otwiera listę pozycji N na element, podsumowanie stali, eksport CSV i umieszczenie zestawienia na arkuszu."
+  },
+  {
+    "pt": "Etiquetar armaduras",
+    "es": "Etiquetar armaduras",
+    "de": "Bewehrung beschriften",
+    "fr": "Étiqueter les armatures",
+    "it": "Etichetta armature",
+    "pl": "Oznacz zbrojenie"
+  },
+  {
+    "pt": "Cria as chamadas de cada posição N (quantidade, bitola, espaçamento e comprimento) e as cotas de cobrimento e espaçamento na vista ativa. Etiqueta os elementos selecionados ou, sem seleção estrutural, todas as armaduras da vista.",
+    "es": "Crea las llamadas de cada posición N (cantidad, diámetro, separación y longitud) y las cotas de recubrimiento y separación en la vista activa. Etiqueta los elementos seleccionados o, sin selección estructural, todas las armaduras de la vista.",
+    "de": "Erstellt die Beschriftungen jeder N-Position (Menge, Durchmesser, Abstand und Länge) sowie die Betondeckungs- und Abstandsmaße in der aktiven Ansicht. Beschriftet die ausgewählten Elemente oder, ohne strukturelle Auswahl, die gesamte Bewehrung der Ansicht.",
+    "fr": "Crée les appels de chaque position N (quantité, diamètre, espacement et longueur) ainsi que les cotes d’enrobage et d’espacement dans la vue active. Étiquette les éléments sélectionnés ou, sans sélection structurelle, toutes les armatures de la vue.",
+    "it": "Crea le chiamate di ogni posizione N (quantità, diametro, interasse e lunghezza) e le quote di copriferro e interasse nella vista attiva. Etichetta gli elementi selezionati o, senza selezione strutturale, tutte le armature della vista.",
+    "pl": "Tworzy opisy każdej pozycji N (ilość, średnica, rozstaw i długość) oraz wymiary otuliny i rozstawu w aktywnej widoku. Oznacza wybrane elementy lub, bez wyboru konstrukcyjnego, całe zbrojenie widoku."
+  },
+  {
+    "pt": "Não vale para pranchas nem para a vista 3D.",
+    "es": "No válido para láminas ni para la vista 3D.",
+    "de": "Nicht für Blätter oder die 3D-Ansicht.",
+    "fr": "Non disponible pour les feuilles ni la vue 3D.",
+    "it": "Non valido per fogli o vista 3D.",
+    "pl": "Nie dotyczy arkuszy ani widoku 3D."
   }
 ]

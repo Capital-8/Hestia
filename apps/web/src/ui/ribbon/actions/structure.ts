@@ -8,6 +8,7 @@ import { t as translate, useI18n } from '../../../editor/i18n.ts';
 import { useUi } from '../../../editor/state.ts';
 import { alternarArmaduras, alternarIsolamentoArmaduras, getModoArmaduras } from '../../../editor/armadurasVisiveis.ts';
 import { abrirTabelaFerros } from '../../../ui/tabelaFerros/tabelaFerrosStore.ts';
+import { acaoEtiquetarArmaduras } from '../../../editor/armaduraChamadas.ts';
 import { acompanharInclinacao, definirTransicaoDaCadeia } from '../../../editor/wallTiltActions.ts';
 import { t } from '../model.ts';
 import { ctxNow, type ActionDef } from './ctx.ts';
@@ -178,6 +179,16 @@ export const structureActions = {
     hint: t('Abre a lista de posições N por elemento, o resumo de aço, a exportação CSV e a colocação da tabela na prancha.', 'Opens the N position list per element, the steel summary, CSV export and placing the schedule on a sheet.'),
     run: () => { abrirTabelaFerros(); },
   },
+  etiquetarArmaduras: {
+    label: t('Etiquetar armaduras', 'Tag reinforcement'),
+    icon: 'rebar',
+    hint: t(
+      'Cria as chamadas de cada posição N (quantidade, bitola, espaçamento e comprimento) e as cotas de cobrimento e espaçamento na vista ativa. Etiqueta os elementos selecionados ou, sem seleção estrutural, todas as armaduras da vista.',
+      'Creates the callouts for each N position (quantity, bar size, spacing and length) and the cover and spacing dimensions in the active view. Tags the selected elements or, with no structural selection, every reinforcement in the view.',
+    ),
+    run: () => { acaoEtiquetarArmaduras(); },
+    disabled: (c) => (c.view === 'sheet' || c.view === '3d' || c.view === 'face' ? t('Não vale para pranchas nem para a vista 3D.', 'Not available for sheets or the 3D view.') : false),
+  },
   footingAtColumns: {
     label: t('Nos pilares', 'At Columns'),
     icon: 'footing',
@@ -199,6 +210,6 @@ export const structureActions = {
   },
 } satisfies Record<
   'stairSketch' | 'stairTypes' | 'rampTypes' | 'wallTilt' | 'tiltFollow' | 'tiltWedge' | 'railingForHost' | 'column'
-  | 'beam' | 'footing' | 'structuralEditType' | 'structuralRotate90' | 'footingAtColumns' | 'armaduras' | 'isolarArmaduras' | 'tabelaFerros',
+  | 'beam' | 'footing' | 'structuralEditType' | 'structuralRotate90' | 'footingAtColumns' | 'armaduras' | 'isolarArmaduras' | 'tabelaFerros' | 'etiquetarArmaduras',
   ActionDef
 >;

@@ -607,6 +607,10 @@ interface ItemElemento {
 
 interface ResultadoElemento {
   itens: ItemElemento[];
+  /** Primeira barra de cada chave (amostra para ancorar chamadas e formas no desenho). */
+  barrasPorChave: Map<string, ArmaduraBarra>;
+  /** Todas as barras geradas do elemento (cache compartilhado com a tabela, para cotas e âncoras). */
+  barrasTodas: ArmaduraBarra[];
   totalBarras: number;
   volumeConcretoM3: number;
   areaFormaM2: number;
@@ -707,7 +711,10 @@ function elemComArmadura(element: ElementoEstrutural, project: Project, tipo: Ar
 }
 
 function depsDoElemento(project: Project, element: ElementoEstrutural, tipo: ArmaduraTipo | undefined): readonly unknown[] {
-  const deps: unknown[] = [element, tipo, project.levels, project.columnTypes, project.beamTypes, project.footingTypes, project.pileTypes];
+  // Depende só do que a geração lê dos níveis (id + cota), não do array `levels` inteiro: acrescentar uma etiqueta ou
+  // uma cota na vista cria um novo array de níveis e não pode invalidar o cache de armadura de todos os elementos.
+  const cotasDosNiveis = project.levels.map((l) => `${l.id}:${l.elevation}`).join('|');
+  const deps: unknown[] = [element, tipo, cotasDosNiveis, project.columnTypes, project.beamTypes, project.footingTypes, project.pileTypes];
   if (element.kind === 'footing' && element.columnId) deps.push(project.elements[element.columnId]);
   return deps;
 }
@@ -733,6 +740,7 @@ function calcularElemento(project: Project, element: ElementoEstrutural): Result
     barras = gerado.barras;
   }
   const porChave = new Map<string, ItemElemento>();
+  const barrasPorChave = new Map<string, ArmaduraBarra>();
   for (const barra of barras) {
     const forma = formaDaBarra(barra);
     const chave = chavePosicaoBarra(barra, forma);
@@ -752,11 +760,14 @@ function calcularElemento(project: Project, element: ElementoEstrutural): Result
           ? { espacamentoCm: (barra as { espacamentoCm: number }).espacamentoCm }
           : {}),
       });
+      barrasPorChave.set(chave, barra);
     }
   }
   const geo = geometriaDoElemento(project, element, tipo);
   const valor: ResultadoElemento = {
     itens: [...porChave.values()],
+    barrasPorChave,
+    barrasTodas: barras,
     totalBarras: barras.length,
     volumeConcretoM3: geo.volume,
     areaFormaM2: geo.forma,
@@ -861,6 +872,44 @@ export function posicoesDoElemento(project: Project, elemento: ElementoEstrutura
   const itens: ItemAgregado[] = calc.itens.map((i) => ({ ...i, quantidadeTotal: i.quantidade }));
   const over = overrides ?? element.armaduraPosicoes;
   return construirPosicoes(itens, over);
+}
+
+/** Posição da barra + uma barra representativa (para ancorar chamadas e desdobrar a forma no desenho). */
+export interface PosicaoComBarra {
+  posicao: PosicaoBarra;
+  barra: ArmaduraBarra | undefined;
+}
+
+/**
+ * Posições do elemento com a barra representativa de cada chave. Reaproveita o mesmo cache por elemento da tabela de
+ * ferros: consultar chamadas no desenho não força geração extra de armadura.
+ */
+export function posicoesComBarrasDoElemento(project: Project, elemento: ElementoEstrutural | Id, overrides?: Record<string, number>): PosicaoComBarra[] {
+  const element = typeof elemento === 'string' ? project.elements[elemento] : elemento;
+  if (!element || !isElementoEstrutural(element)) return [];
+  const calc = calcularElemento(project, element);
+  if (calc.itens.length === 0) return [];
+  const itens: ItemAgregado[] = calc.itens.map((i) => ({ ...i, quantidadeTotal: i.quantidade }));
+  const over = overrides ?? element.armaduraPosicoes;
+  const posicoes = construirPosicoes(itens, over);
+  return posicoes.map((posicao) => ({ posicao, barra: calc.barrasPorChave.get(posicao.chave) }));
+}
+
+/** Todas as barras geradas do elemento, pelo mesmo cache da tabela (sem regenerar em cada desenho). */
+export function barrasDoElemento(project: Project, elemento: ElementoEstrutural | Id): ArmaduraBarra[] {
+  const element = typeof elemento === 'string' ? project.elements[elemento] : elemento;
+  if (!element || !isElementoEstrutural(element)) return [];
+  return calcularElemento(project, element).barrasTodas;
+}
+
+/** Posição (N) de uma chave de barra no elemento; `null` quando o elemento/chave não existe ou não tem armadura. */
+export function posicaoDaChaveDoElemento(project: Project, elemento: ElementoEstrutural | Id, chave: string): PosicaoBarra | null {
+  const element = typeof elemento === 'string' ? project.elements[elemento] : elemento;
+  if (!element || !isElementoEstrutural(element)) return null;
+  const calc = calcularElemento(project, element);
+  if (calc.itens.length === 0) return null;
+  const itens: ItemAgregado[] = calc.itens.map((i) => ({ ...i, quantidadeTotal: i.quantidade }));
+  return construirPosicoes(itens, element.armaduraPosicoes).find((p) => p.chave === chave) ?? null;
 }
 
 function ordenarElementos(a: ElementoEstrutural, b: ElementoEstrutural): number {
