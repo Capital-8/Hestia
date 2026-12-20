@@ -9,6 +9,7 @@ import {
   isWall,
   levelElevation,
   slabTypeThickness,
+  unitsOf,
   wallHeight,
   wallThicknessOf,
   wallType,
@@ -27,6 +28,7 @@ import { type MeioDeTubo } from './tuboMeio.ts';
 import { DOMINIOS_DE_TUBO } from './tuboOrigem.ts';
 import { planoHorizontalDoNivel, snapComoNaPlanta3d } from './snapPlano3d.ts';
 import { faceDaSuperficie, inferirTraco3d, type Eixo3D, type Face3D } from './traco3d.ts';
+import { encaixarNaGuia3d, projetarRaioNoEixo, textoGuiaSnap } from './tuboEixo3dGuias.ts';
 import type { Lang } from './i18n.ts';
 import type { PointerInfo, Raio3DInfo, SegmentoPrevia3D, Superficie3DInfo, ToolEnv } from './types.ts';
 import type { Verificacao } from './tuboRota.ts';
@@ -74,6 +76,8 @@ export interface OpcoesTraco3D {
   eixoForcado?: Eixo3D | null;
   face?: Face3D | null;
   lang?: Lang;
+  /** Trava vertical (tecla V / botão Vertical): o ponto segue a projeção do raio no eixo Z a partir do início. */
+  travarVertical?: boolean;
 }
 
 const EPS = 1e-9;
@@ -314,6 +318,20 @@ export function resolvePontoTubo3d(
   // Quadro: `PontoTubo.xyz` e `padraoZ` são relativos ao nível de gravação (o ativo); o cálculo abaixo é todo em z ABSOLUTO.
   const nivel = env.levelId();
   const inicioAbs: V3 | undefined = inicio ? paraAbsoluto(proj, nivel, inicio.xyz) : undefined;
+  const lang = opcoes.lang ?? 'pt';
+  // Travamento vertical (V): o mouse sobe/desce pela projeção do raio no eixo Z do ponto inicial, sem depender de face ou superfície.
+  if (ehFim && inicio && inicioAbs && opcoes.travarVertical) {
+    const projZ = projetarRaioNoEixo(raio, inicioAbs, 'z');
+    const pontoAbs: V3 = [inicioAbs[0], inicioAbs[1], projZ.ponto[2]];
+    return {
+      porta: null,
+      meio: null,
+      cursor3d: pontoAbs,
+      pt: { xyz: paraRelativo(proj, nivel, pontoAbs), alvo: null },
+      rotulo: textoGuiaSnap('z', projZ.parametro, lang, unitsOf(proj)),
+      eixo: 'z',
+    };
+  }
   const pontaAlvo = ehFim ? ctx.pontas.fim : ctx.pontas.inicio;
   const aceitarPorta = (ab: LigacaoAberta): boolean =>
     DOMINIOS_DE_TUBO.has(ab.lig.dominio) && portaCompativelCom(pontaAlvo, ab, bitolaLivre, proj);
@@ -353,6 +371,22 @@ export function resolvePontoTubo3d(
   // Derivação só em tubo do próprio nível de gravação: o motor confere `meio` no quadro do nível do tubo.
   if (!p.alt && podeDerivar && res.origem === 'tubo' && res.meio && res.meio.c.familyId === ctx.familia.id && res.meio.c.levelId === nivel) {
     return { porta: null, meio: res.meio, cursor3d: res.ponto, pt: { xyz: res.meio.xyz, alvo: null, derivacao: true } };
+  }
+
+  // Encaixe em tela nas guias de eixo: se o cursor está a até 10 px da guia projetada, o ponto vira o ponto da guia mais
+  // próximo do raio (mínima distância raio↔eixo). Vale para os três eixos; empate fica com Z.
+  if (ehFim && inicio && inicioAbs && p.tela3d && !p.shift && !opcoes.eixoForcado) {
+    const guia = encaixarNaGuia3d({ inicioAbs, raio, tela: p.tela3d, lang, units: unitsOf(proj) });
+    if (guia) {
+      return {
+        porta: null,
+        meio: null,
+        cursor3d: guia.pontoAbs,
+        pt: { xyz: paraRelativo(proj, nivel, guia.pontoAbs), alvo: null },
+        rotulo: guia.rotulo,
+        eixo: guia.eixo,
+      };
+    }
   }
 
   let rx = res.ponto[0];

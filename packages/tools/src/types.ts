@@ -554,6 +554,8 @@ export interface SegmentoPrevia3D {
   label?: string;
   /** Eixo do mundo que o segmento indica (inferência 3D): a vista pinta X vermelho, Y verde, Z azul. */
   eixo?: 'x' | 'y' | 'z';
+  /** Guia de eixo mais fina (opacidade menor) que o traço ativo. */
+  fina?: boolean;
   /** Linha da grade do plano de trabalho (traço fino e discreto, sem tracejado azul). */
   grade?: boolean;
 }
