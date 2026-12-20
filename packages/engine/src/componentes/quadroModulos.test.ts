@@ -47,11 +47,11 @@ function projetoCom(modulos?: ModuloQuadro[], values?: Component['values']): { p
 }
 
 describe('quadro: interior visível e knockouts', () => {
-  it('com mostrarInterior desligado resolve só a casca externa (5 corpos)', () => {
+  it('com mostrarInterior desligado resolve só a casca externa (porta fechada, visor, fecho e dobradiças)', () => {
     const r = resolverFamilia(f()!, { tipoId: 'dn20' });
     expect(r.erros).toEqual([]);
     expect(r.env.mostrarInterior).toBe(false);
-    expect((r.corpos ?? []).map((c) => c.id)).toEqual(['caixa', 'moldura', 'portaRebaixo', 'visorFume', 'fecho']);
+    expect((r.corpos ?? []).map((c) => c.id)).toEqual(['caixa', 'moldura', 'portaRebaixo', 'visorFume', 'fecho', 'dobradica1', 'dobradica2']);
     expect((r.corpos ?? []).some((c) => c.id === 'trilho1' || c.id.startsWith('modulo_'))).toBe(false);
   });
 
