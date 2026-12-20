@@ -282,7 +282,7 @@ describe('fluidez da aparência do quadro em cenário grande (100 quadros + 20 q
       } else {
         expect(interior, id).toBe(false);
         expect((res.corpos ?? []).filter((c) => c.id === 'nocauteTopo')).toHaveLength(4);
-        const trilhos = (comp(ctx.store.project, id).values?.modulosDIN ?? 12) === 54 ? 5 : (comp(ctx.store.project, id).values?.modulosDIN ?? 12) === 24 ? 2 : 1;
+        const trilhos = (comp(ctx.store.project, id).values?.modulosDIN ?? 12) === 54 ? 3 : (comp(ctx.store.project, id).values?.modulosDIN ?? 12) === 24 ? 2 : 1;
         const portaId = comp(ctx.store.project, id).values?.portaTransparente ? 'portaVidroFechada' : 'portaRebaixo';
         expect((res.corpos ?? []).filter((c) => c.id === portaId)).toHaveLength(trilhos);
       }

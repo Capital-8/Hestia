@@ -2,10 +2,10 @@ import type { Component, Project } from './types.ts';
 import {
   CENTRO_PRIMEIRO_TRILHO_MM,
   ESPACAMENTO_TRILHOS_MM,
-  LARGURA_MODULO_DIN_MM,
   disporModulosQuadro,
   type DisposicaoModuloQuadro,
 } from './quadroModulos.ts';
+import { LARGURA_MODULO_DIN_MM } from './quadroCapacidade.ts';
 import { infoDoBarramento } from './quadroBarramentos.ts';
 import { dimensoesMontagemDoQuadro, rotuloDoModulo } from './quadroMontagem.ts';
 

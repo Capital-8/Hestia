@@ -6,6 +6,7 @@ import {
   ehModuloDePotencia,
   gerarAutoMontagem,
   isComponent,
+  moduloInvadeBarramento,
   normalizarPosicoesDosModulos,
   novoModuloDoCatalogo,
   ocupacaoDosModulos,
@@ -15,6 +16,7 @@ import {
   posicaoLivreParaPotencia,
   primeiroSlotLivre,
   proximoIdModuloQuadro,
+  reacomodarModulosNoQuadro,
   type Component,
   type Id,
   type ModuloQuadro,
@@ -116,6 +118,10 @@ export function inserirModuloDoCatalogo(
       d,
     );
     if (!check.ok && !(ehPot && posAutoForaDoEspelho)) return falha(check.codigo, check.mensagem);
+    if (!ehPot) {
+      const invasao = moduloInvadeBarramento(store.project, c, { id: '__novo__', tipo: item.tipo, polos }, trilho, slot);
+      if (invasao) return falha('quadro-modulo-invade-barramento', invasao);
+    }
     const modulo = novoModuloDoCatalogo(
       catalogoId,
       proximoIdModuloQuadro(atuais),
@@ -165,6 +171,8 @@ export function moverModuloDoQuadro(store: ProjectStore, quadroId: Id, moduloId:
     const d = dimensoesMontagemDoQuadro(store.project, c);
     const check = podeColocarModulo(atuais, { tipo: alvo.tipo, polos: alvo.polos, trilho, slot, ...(alvo.fusivel !== undefined ? { fusivel: alvo.fusivel } : {}) }, d, alvo.id);
     if (!check.ok) return check;
+    const invasao = moduloInvadeBarramento(store.project, c, alvo, trilho, slot, alvo.id);
+    if (invasao) return { ok: false, codigo: 'quadro-modulo-invade-barramento', mensagem: invasao };
     const explicitos = normalizarPosicoesDosModulos(atuais, d);
     const novos = explicitos.map((m) => (m.id === moduloId ? { ...m, trilho, slot } : m));
     store.exec({ type: 'setModulosQuadro', quadroId, modulos: novos });
@@ -203,6 +211,8 @@ export function atualizarModuloDoQuadro(store: ProjectStore, quadroId: Id, modul
     if (temPosicao && (patch.tipo !== undefined || patch.polos !== undefined)) {
       const check = podeColocarModulo(atuais, { tipo: novo.tipo, polos: novo.polos, trilho: alvo.trilho!, slot: alvo.slot! }, d, alvo.id);
       if (!check.ok) return check;
+      const invasao = moduloInvadeBarramento(store.project, c, { ...alvo, tipo: novo.tipo, polos: novo.polos }, alvo.trilho!, alvo.slot!, alvo.id);
+      if (invasao) return { ok: false, codigo: 'quadro-modulo-invade-barramento', mensagem: invasao };
     }
     if (temPosicao && (patch.tipo !== undefined || patch.polos !== undefined)) {
       // Normaliza os demais para que a posição explícita do alvo não colida com módulos legados.
@@ -299,6 +309,19 @@ export function aplicarAutoMontagem(store: ProjectStore, quadroId: Id): Resultad
   const resultado = gerarAutoMontagem(store.project, quadroId);
   store.exec({ type: 'setModulosQuadro', quadroId, modulos: resultado.modulos });
   return resultado;
+}
+
+/** Reacomoda automaticamente os módulos nos trilhos atuais (um passo de desfazer); não apaga os que não couberem. */
+export function reacomodarModulosDoQuadro(store: ProjectStore, quadroId: Id): ResultadoAcaoModulo<{ naoCabem: number }> {
+  try {
+    const c = quadroDe(store, quadroId);
+    const d = dimensoesMontagemDoQuadro(store.project, c);
+    const r = reacomodarModulosNoQuadro(c.modulos ?? [], d);
+    store.exec({ type: 'setModulosQuadro', quadroId, modulos: r.modulos });
+    return { ok: true, valor: { naoCabem: r.naoCabem.length } };
+  } catch (e) {
+    return falha(undefined, e instanceof Error ? e.message : String(e));
+  }
 }
 
 /** Marca/desmarca a alavanca de um módulo (um passo de desfazer). */

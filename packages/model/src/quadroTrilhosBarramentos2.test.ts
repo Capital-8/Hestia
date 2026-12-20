@@ -54,12 +54,14 @@ const modulo = (id: string, extra: Partial<ModuloQuadro> = {}): ModuloQuadro => 
 });
 
 describe('trilhos distribuídos na altura útil e posição editável', () => {
-  it('distribui 1, 2, 3 e 5 trilhos por igual na altura útil, com margem de topo e faixa de base', () => {
+  it('distribui 1, 2, 3 e 4 trilhos por igual na altura útil, com margem de topo e faixa de base', () => {
     const casos = [
       [12, 210, 1],
       [24, 360, 2],
       [36, 460, 3],
-      [54, 680, 5],
+      [54, 460, 3],
+      [72, 610, 4],
+      [96, 610, 4],
     ] as const;
     for (const [din, A, n] of casos) {
       const { p, c } = projetoCom({}, { modulosDIN: din });
@@ -71,7 +73,7 @@ describe('trilhos distribuídos na altura útil e posição editável', () => {
       if (n > 1) {
         const passos = alturas.slice(1).map((z, i) => alturas[i]! - z);
         for (const passo of passos) {
-          expect(passo, `${din} espaçamento`).toBeGreaterThanOrEqual(100);
+          expect(passo, `${din} espaçamento`).toBeGreaterThanOrEqual(143);
           expect(Math.abs(passo - passos[0]!), `${din} equilíbrio`).toBeLessThan(1e-6);
         }
       }
@@ -290,7 +292,7 @@ describe('conversão de projetos antigos e ligações pela lista', () => {
       { ...barramentoPadraoNoLado({ L: 600, A: 680 }, 'neutro', 'n1', 'livre', 4), xMm: 250, zMm: 250 },
       { ...barramentoPadraoNoLado({ L: 600, A: 680 }, 'neutro', 'n2', 'livre', 4), xMm: 560, zMm: 250 },
       { ...barramentoPadraoNoLado({ L: 600, A: 680 }, 'terra', 't1', 'livre', 8), xMm: 150, zMm: 100 },
-      { ...barramentoPadraoNoLado({ L: 600, A: 680 }, 'terra', 't2', 'livre', 8), xMm: 500, zMm: 100 },
+      { ...barramentoPadraoNoLado({ L: 600, A: 680 }, 'terra', 't2', 'livre', 8), xMm: 350, zMm: 100 },
       { ...barramentoPadraoNoLado({ L: 600, A: 680 }, 'ponte', 'p1', 'livre', 4), xMm: 300, zMm: 600 },
     ];
     const comBarras = { ...c, barramentosQuadro: barras };

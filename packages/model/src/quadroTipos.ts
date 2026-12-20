@@ -5,6 +5,7 @@
  * continuam válidos e recebem os padrões distribuídos na leitura.
  * Medidas em milímetros, valores típicos de mercado (conferir), sem marcas nem nomes de normas.
  */
+import { passoMinimoEntreFileiras } from './quadroCapacidade.ts';
 
 /** Tipos de trilho: perfil DIN 35 mm padrão, DIN alto e barra de montagem lisa. */
 export const TIPOS_TRILHO_QUADRO = ['din35', 'din35alto', 'barraLisa'] as const;
@@ -149,8 +150,8 @@ export interface CoresLigacoesQuadro {
 
 /** Espessura da margem interna considerada para caber trilhos/barramentos na caixa, em mm (CONFERIR). */
 export const MARGEM_CAIXA_QUADRO_MM = 4;
-/** Distância mínima entre eixos de trilhos, em mm (CONFERIR: altura do módulo + folga dos bornes, 100 a 150 típico). */
-export const ESPACAMENTO_MIN_TRILHOS_QUADRO_MM = 100;
+/** Distância mínima entre eixos de trilhos, em mm: altura do módulo + canal de fio acima e abaixo (83 + 30 + 30). */
+export const ESPACAMENTO_MIN_TRILHOS_QUADRO_MM = passoMinimoEntreFileiras();
 /** Distância típica máxima de referência entre eixos, em mm (informativa). */
 export const ESPACAMENTO_TIPICO_TRILHOS_QUADRO_MM = 150;
 /** Limite de condutores por terminal antes do aviso, em unidades. */

@@ -87,12 +87,15 @@ describe('quadro montagem: interior 3D profissional', () => {
   });
 
   it('horário: quadro cheio de 54 módulos aberto e 100 quadros fechados resolvem com folga', () => {
-    const mods = Array.from({ length: 54 }, (_, i) => ({ id: `m${i}`, tipo: i === 0 ? 'GERAL' as const : '1P' as const, polos: i === 0 ? 3 : 1, corrente: i === 0 ? 63 : 16 }));
+    const mods = [
+      { id: 'm0', tipo: 'GERAL' as const, polos: 3, corrente: 63 },
+      ...Array.from({ length: 51 }, (_, i) => ({ id: `m${i + 1}`, tipo: '1P' as const, polos: 1, corrente: 16 })),
+    ];
     const t0 = performance.now();
     const um = projetoCom(mods, { modulosDIN: 54, mostrarInterior: true, anguloEspelho: 90 });
     const r = resolverFamilia(f(), { tipoId: 'dn20', valores: { modulosDIN: 54, mostrarInterior: true, anguloEspelho: 90 }, modulosQuadro: mods });
     expect(r.erros).toEqual([]);
-    expect((r.corpos ?? []).filter((q) => q.id.startsWith('modulo_'))).toHaveLength(54);
+    expect((r.corpos ?? []).filter((q) => q.id.startsWith('modulo_'))).toHaveLength(52);
     const msCheio = performance.now() - t0;
     expect(msCheio).toBeLessThan(4000);
     expect(um.p.elements.qd).toBeDefined();

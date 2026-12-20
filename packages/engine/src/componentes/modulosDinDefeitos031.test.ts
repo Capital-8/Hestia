@@ -54,7 +54,7 @@ function bboxMm(corpos: Corpos): { min: [number, number, number]; max: [number, 
 }
 
 const corDoMaterial = (id: string | null | undefined): string | undefined => definicaoMaterialUnico(id)?.cor;
-const VALORES: Component['values'] = { mostrarInterior: true, modulosDIN: 18, montagem: 'embutir', L: 341, A: 320, P: 95 };
+const VALORES: Component['values'] = { mostrarInterior: true, modulosDIN: 18, montagem: 'embutir', L: 380, A: 320, P: 95 };
 
 describe('módulos DIN: defeitos restantes (ELET-3)', () => {
   it('a alavanca muda de geometria pelo estado ligado/desligado do próprio módulo e pelo parâmetro da instância', () => {
@@ -142,19 +142,19 @@ describe('porta do quadro: tiras horizontais e visor por tira (24 e 54 DIN)', ()
     expect(tiras.filter((t) => contem(t, fecho[0]!))).toHaveLength(1);
   });
 
-  it('54 DIN tem 5 tiras, 5 visores contidos cada um na sua tira e a dobradiça central do quadro alto', () => {
+  it('54 DIN tem 3 tiras, 3 visores contidos cada um na sua tira e sem a dobradiça central do quadro de 5 tiras', () => {
     const { p, c } = projetoCom([], { modulosDIN: 54, montagem: 'embutir', mostrarInterior: false });
     const r = resolverComponente(p, c);
     expect(r.erros).toEqual([]);
     const tiras = (r.corpos ?? []).filter((q) => q.id === 'portaRebaixo').map((q) => bboxMm([q])).sort((a, b) => a.min[2] - b.min[2]);
     const visores = (r.corpos ?? []).filter((q) => q.id === 'visorFume').map((q) => bboxMm([q])).sort((a, b) => a.min[2] - b.min[2]);
-    expect(tiras).toHaveLength(5);
-    expect(visores).toHaveLength(5);
+    expect(tiras).toHaveLength(3);
+    expect(visores).toHaveLength(3);
     for (const v of visores) {
       const dentro = tiras.filter((t) => v.min[2] >= t.min[2] - 1e-6 && v.max[2] <= t.max[2] + 1e-6);
       expect(dentro).toHaveLength(1);
     }
-    expect((r.corpos ?? []).some((q) => q.id === 'dobradica3')).toBe(true);
+    expect((r.corpos ?? []).some((q) => q.id === 'dobradica3')).toBe(false);
 
     const familia = structuredClone(FAMILIA_QUADRO_ELETRICO);
     expect(familia.id).toBe(QUADRO);

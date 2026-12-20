@@ -1,10 +1,10 @@
 import {
   CENTRO_PRIMEIRO_TRILHO_MM,
   ESPACAMENTO_TRILHOS_MM,
-  LARGURA_MODULO_DIN_MM,
   posicoesPorTrilhoDe,
   trilhosPorModulosDin,
 } from './quadroModulos.ts';
+import { LARGURA_MODULO_DIN_MM, passoMinimoEntreFileiras } from './quadroCapacidade.ts';
 import {
   ALTURA_TRILHO_POR_TIPO_MM,
   ESPACAMENTO_MIN_TRILHOS_QUADRO_MM,
@@ -31,9 +31,17 @@ export interface DimensoesParaTrilhos {
   L: number;
   A: number;
   modulosDIN?: number;
+  /** Número de fileiras configurado/derivado; ausente = tabela típica. */
+  trilhos?: number;
+  /** Posições por fileira configuradas/derivadas; ausente = tabela típica. */
+  posicoesPorTrilho?: number;
 }
 
-/** Alturas dos eixos dos trilhos (mm a partir da base do espelho), do mais alto para o mais baixo. */
+/**
+ * Alturas dos eixos dos trilhos (mm a partir da base do espelho), do mais alto para o mais baixo. Mantém o layout
+ * tradicional quando o passo entre eixos já respeita o passo mínimo entre fileiras; quando fica apertado, distribui
+ * com o passo mínimo dentro dos limites do espelho (nunca deixa duas fileiras abaixo do mínimo).
+ */
 export function distribuirAlturasDosTrilhos(A: number, quantidade: number): number[] {
   const n = Math.max(1, Math.round(Number.isFinite(quantidade) ? quantidade : 1));
   if (!(Number.isFinite(A) && A > 0)) return Array.from({ length: n }, () => 0);
@@ -54,17 +62,42 @@ export function distribuirAlturasDosTrilhos(A: number, quantidade: number): numb
     const z = (base + topo) / 2;
     return [Math.round(z * 1000) / 1000];
   }
+  const minimoEntreEixos = passoMinimoEntreFileiras();
+  const passoAtual = (topo - base) / (n - 1);
+  if (passoAtual + 1e-6 < minimoEntreEixos) {
+    const spanNecessario = (n - 1) * minimoEntreEixos;
+    const centro = (base + topo) / 2;
+    const minimoCentro = MARGEM_CAIXA_QUADRO_MM + meia;
+    const maximoCentro = A - MARGEM_CAIXA_QUADRO_MM - meia;
+    let novoBase = centro - spanNecessario / 2;
+    let novoTopo = centro + spanNecessario / 2;
+    if (novoBase < minimoCentro) {
+      novoBase = minimoCentro;
+      novoTopo = Math.min(maximoCentro, novoBase + spanNecessario);
+    }
+    if (novoTopo > maximoCentro) {
+      novoTopo = maximoCentro;
+      novoBase = Math.max(minimoCentro, novoTopo - spanNecessario);
+    }
+    if (novoTopo >= novoBase) {
+      const topoArredondado = Math.round(novoTopo * 1000) / 1000;
+      return Array.from({ length: n }, (_, i) => {
+        const z = topoArredondado - i * minimoEntreEixos;
+        return Math.round(z * 1000) / 1000;
+      });
+    }
+  }
   return Array.from({ length: n }, (_, i) => {
     const z = topo - ((topo - base) * i) / (n - 1);
     return Math.round(z * 1000) / 1000;
   });
 }
 
-/** Trilhos padrão distribuídos na altura útil do espelho (mesmos ids t1..tn e comprimento útil da tabela típica). */
+/** Trilhos padrão distribuídos na altura útil do espelho (mesmos ids t1..tn e comprimento útil da tabela típica/configurado). */
 export function trilhosDistribuidosDoQuadro(dim: DimensoesParaTrilhos): TrilhoQuadro[] {
   const modulosDIN = dim.modulosDIN ?? 12;
-  const n = Math.max(1, Math.round(trilhosPorModulosDin(modulosDIN)));
-  const porTrilho = posicoesPorTrilhoDe(modulosDIN);
+  const n = Math.max(1, Math.round(Number.isFinite(dim.trilhos) ? (dim.trilhos as number) : trilhosPorModulosDin(modulosDIN)));
+  const porTrilho = Math.max(1, Math.round(Number.isFinite(dim.posicoesPorTrilho) ? (dim.posicoesPorTrilho as number) : posicoesPorTrilhoDe(modulosDIN)));
   const recuo = Math.max(0, (dim.L - porTrilho * LARGURA_MODULO_DIN_MM) / 2);
   const alturas = distribuirAlturasDosTrilhos(dim.A, n);
   return alturas.map((z, i) => ({
@@ -78,11 +111,26 @@ export function trilhosDistribuidosDoQuadro(dim: DimensoesParaTrilhos): TrilhoQu
   }));
 }
 
+/** Largura útil do trilho em mm (comprimento em módulos × 18 mm). */
+export function larguraUtilDoTrilhoMm(t: Pick<TrilhoQuadro, 'comprimentoModulos'>): number {
+  return Math.max(0, Math.round(t.comprimentoModulos)) * LARGURA_MODULO_DIN_MM;
+}
+
+/** Início útil do trilho na caixa, em mm: recuo esquerdo (a caixa tem origem em x = 0). */
+export function xInicioDoTrilhoMm(t: Pick<TrilhoQuadro, 'recuoEsquerdo'>): number {
+  return t.recuoEsquerdo;
+}
+
+/** Posição idêntica à disposição antiga para os trilhos padrão (x centralizado). */
+export function recuoCentralDoTrilhoMm(L: number, comprimentoModulos: number): number {
+  return Math.max(0, (L - comprimentoModulos * LARGURA_MODULO_DIN_MM) / 2);
+}
+
 /** Layout antigo dos trilhos (primeiro em A − 70, segundo em A − 190…), usado só para reconhecer quadros antigos na leitura. */
 export function trilhosNoLayoutLegado(dim: DimensoesParaTrilhos): TrilhoQuadro[] {
   const modulosDIN = dim.modulosDIN ?? 12;
-  const n = Math.max(1, Math.round(trilhosPorModulosDin(modulosDIN)));
-  const porTrilho = posicoesPorTrilhoDe(modulosDIN);
+  const n = Math.max(1, Math.round(Number.isFinite(dim.trilhos) ? (dim.trilhos as number) : trilhosPorModulosDin(modulosDIN)));
+  const porTrilho = Math.max(1, Math.round(Number.isFinite(dim.posicoesPorTrilho) ? (dim.posicoesPorTrilho as number) : posicoesPorTrilhoDe(modulosDIN)));
   const recuo = Math.max(0, (dim.L - porTrilho * LARGURA_MODULO_DIN_MM) / 2);
   return Array.from({ length: n }, (_, i) => ({
     id: `t${i + 1}`,

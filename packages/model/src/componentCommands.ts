@@ -145,15 +145,16 @@ function modulosQuadroValidos(p: Project, e: Component, modulos: ModuloQuadro[])
   if (temPosicaoExplicita) {
     for (const problema of validarMontagemQuadro(p, { ...e, modulos })) {
       if (problema.severidade !== 'erro') continue;
-      if (problema.codigo === 'quadro-colisao-modulo' || problema.codigo === 'quadro-trilho-excede') throw new Error(problema.mensagem);
+      if (problema.codigo === 'quadro-colisao-modulo' || problema.codigo === 'quadro-trilho-excede' || problema.codigo === 'quadro-modulo-invade-barramento') throw new Error(problema.mensagem);
     }
   }
   const { modulosDIN } = parametrosDeMontagemDoQuadro(p, e);
+  const d = dimensoesMontagemDoQuadro(p, e);
   if (Array.isArray(e.trilhosQuadro)) {
-    const capacidade = e.trilhosQuadro.reduce((soma, t) => soma + Math.max(0, Math.round(Number(t.comprimentoModulos) || 0)), 0);
+    const capacidade = d.trilhosConfig!.reduce((soma, t) => soma + Math.max(0, Math.round(Number(t.comprimentoModulos) || 0)), 0);
     const usados = modulos.reduce((soma, m) => soma + Math.max(1, Math.ceil(dimensoesModuloQuadro(m.tipo, m.polos).larguraMm / 18)), 0);
     if (usados > capacidade) throw new Error(`Os módulos não cabem nas ${capacidade} posições DIN dos trilhos do quadro.`);
-  } else if (!modulosCabemNoQuadro(modulos, modulosDIN)) {
+  } else if (!modulosCabemNoQuadro(modulos, modulosDIN, { L: d.L, A: d.A, trilhos: d.trilhos, posicoesPorTrilho: d.posicoesPorTrilho })) {
     throw new Error(`Os módulos não cabem nas ${modulosDIN} posições DIN do quadro.`);
   }
 }

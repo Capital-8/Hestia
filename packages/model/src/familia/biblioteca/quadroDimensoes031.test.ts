@@ -9,22 +9,24 @@ import {
 } from '../../index.ts';
 
 /*
- * Proporção do quadro (ficha elet-quadro-visual, E5): fileiras de no máximo 12 módulos; 12 é deitado (275 × 210),
- * 24 tem 2 trilhos de 12 (330 × 360), 36 tem 3 trilhos e 54 usa 5 trilhos de 11 posições.
+ * Proporção do quadro (ficha elet-quadro-visual, E5; revisada pela ficha elet-trilhos-capacidade): tabela gerada por
+ * (fileiras × posições por fileira) + folgas; 18 é 1×18, 54 é 3×18, 72 é 4×18 e 96 é 4×24.
  */
 
 const ESPERADO: ReadonlyArray<readonly [number, number, number, number, number, number]> = [
   [4, 136, 221, 1, 4, 4],
   [8, 200, 250, 1, 8, 8],
   [12, 275, 210, 1, 12, 12],
-  [18, 275, 330, 2, 9, 18],
+  [18, 380, 210, 1, 18, 18],
   [24, 330, 360, 2, 12, 24],
   [36, 330, 460, 3, 12, 36],
-  [54, 330, 680, 5, 11, 54],
+  [54, 380, 460, 3, 18, 54],
+  [72, 380, 610, 4, 18, 72],
+  [96, 490, 610, 4, 24, 96],
 ];
 
 describe('quadro: E5 proporção e trilhos da tabela típica', () => {
-  it('a tabela tem 12 deitado, 24 em duas fileiras de 12, 36 em três e 54 em cinco fileiras de 11', () => {
+  it('a tabela tem 12 deitado, 24 em duas fileiras de 12, 36 em três de 12, 54 em três de 18 e 72/96 em quatro', () => {
     for (const [n, L, A, trilhos, porTrilho, posicoes] of ESPERADO) {
       const tip = dimensoesTipicasQuadro(n, 'embutir');
       expect(tip, `${n}`).toEqual({ L, A, P: 95, trilhos, posicoesPorTrilho: porTrilho, posicoes });
@@ -40,11 +42,15 @@ describe('quadro: E5 proporção e trilhos da tabela típica', () => {
     expect(DIMENSOES_TIPICAS_QUADRO[24].posicoesPorTrilho).toBe(12);
   });
 
-  it('nenhuma fileira passa de 12 posições e 54 módulos cabem nos cinco trilhos de 11', () => {
-    for (const n of MODULOS_DIN) expect(posicoesPorTrilhoDe(n), `${n}`).toBeLessThanOrEqual(12);
+  it('nenhuma fileira passa de 24 posições e 54 módulos cabem nos três trilhos de 18', () => {
+    for (const n of MODULOS_DIN) expect(posicoesPorTrilhoDe(n), `${n}`).toBeLessThanOrEqual(24);
     const cinquentaEQuatro = Array.from({ length: 54 }, () => ({ polos: 1 }));
     expect(modulosCabemNoQuadro(cinquentaEQuatro, 54)).toBe(true);
     expect(modulosCabemNoQuadro([...cinquentaEQuatro, { polos: 1 }], 54)).toBe(false);
     expect(modulosCabemNoQuadro(Array.from({ length: 36 }, () => ({ polos: 1 })), 36)).toBe(true);
+    expect(trilhosPorModulosDin(18)).toBe(1);
+    expect(posicoesPorTrilhoDe(18)).toBe(18);
+    expect(trilhosPorModulosDin(54)).toBe(3);
+    expect(posicoesPorTrilhoDe(54)).toBe(18);
   });
 });

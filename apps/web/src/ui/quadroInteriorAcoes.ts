@@ -17,6 +17,7 @@ import {
   podeColocarModulo,
   pontosDeConexaoDoQuadro,
   polosOcupadosDoModulo,
+  redimensionarTrilhosDoQuadro,
   removerTrilhoQuadro,
   secaoSugeridaPorCorrenteA,
   temTrilhosConfigurados,
@@ -89,6 +90,41 @@ export function atualizarTrilhoDoQuadro(store: ProjectStore, quadroId: Id, trilh
 
 export function moverTrilhoDoQuadro(store: ProjectStore, quadroId: Id, trilhoId: string, z: number): ResultadoAcaoInterior<TrilhoQuadro[]> {
   return atualizarTrilhoDoQuadro(store, quadroId, trilhoId, { z });
+}
+
+/**
+ * Edita a capacidade do quadro pela instância: L/A em `values` e a lista de trilhos (quantidade e posições por
+ * trilho), dentro dos limites calculados de largura/altura. Módulos não são apagados; os que deixarem de caber
+ * aparecem na validação e podem ser reacomodados pelo painel.
+ */
+export function redimensionarCapacidadeDoQuadro(
+  store: ProjectStore,
+  quadroId: Id,
+  pedido: { L?: number; A?: number; trilhos?: number; posicoesPorTrilho?: number },
+): ResultadoAcaoInterior<{ trilhos: TrilhoQuadro[] }> {
+  return executar(() => {
+    const c = quadroDe(store, quadroId);
+    const dim = dimensoesBasicasDoQuadro(store.project, c);
+    const atuais = trilhosDoQuadro(store.project, c);
+    const L = Number.isFinite(pedido.L) ? Math.max(1, pedido.L as number) : dim.L;
+    const A = Number.isFinite(pedido.A) ? Math.max(1, pedido.A as number) : dim.A;
+    const trilhosAtuais = atuais.length;
+    const posicoesAtuais = atuais[0]?.comprimentoModulos ?? dim.posicoesPorTrilho;
+    const n = Number.isFinite(pedido.trilhos) ? Math.max(1, Math.round(pedido.trilhos as number)) : trilhosAtuais;
+    const p = Number.isFinite(pedido.posicoesPorTrilho) ? Math.max(1, Math.round(pedido.posicoesPorTrilho as number)) : posicoesAtuais;
+    const mexeTrilhos = pedido.trilhos !== undefined || pedido.posicoesPorTrilho !== undefined;
+    const novos = mexeTrilhos ? redimensionarTrilhosDoQuadro(atuais, { L, A }, { trilhos: n, posicoesPorTrilho: p }) : atuais;
+    const values = { ...(c.values ?? {}) };
+    if (pedido.L !== undefined) values.L = L;
+    if (pedido.A !== undefined) values.A = A;
+    store.transaction('Redimensionar capacidade do quadro', () => {
+      if (pedido.L !== undefined || pedido.A !== undefined) {
+        store.exec({ type: 'updateComponent', id: quadroId, patch: { values } });
+      }
+      if (mexeTrilhos) store.exec({ type: 'setTrilhosQuadro', quadroId, trilhos: novos });
+    });
+    return { trilhos: novos };
+  });
 }
 
 export function redimensionarTrilhoDoQuadro(

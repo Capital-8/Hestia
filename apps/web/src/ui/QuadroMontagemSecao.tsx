@@ -9,13 +9,17 @@ import {
   TAMANHOS_CARCACA,
   TIPOS_MODULO_QUADRO_TODOS,
   capacidadeInterrupcaoPadraoKa,
+  capacidadeTotal,
+  conferirCapacidadeGeometricaQuadro,
   correntesDoTipoModulo,
   correntePadraoDoTipo,
   dimensoesMontagemDoQuadro,
   ehModuloDePotencia,
+  fileirasQueCabemNaAltura,
   materiaisDoQuadro,
   ocupacaoDosModulos,
   polosPadraoDoTipo,
+  posicoesQueCabemNoTrilho,
   problemasDoInteriorQuadro,
   trilhosDoQuadro,
   tamanhoCarcacaPorCorrente,
@@ -40,6 +44,7 @@ import {
   inserirModuloNoPrimeiroLivre,
   moverModuloDoQuadro,
   preverAutoMontagem,
+  reacomodarModulosDoQuadro,
 } from './quadroMontagemAcoes.ts';
 import { QuadroMontagemVista, TIPO_DRAG_CATALOGO } from './QuadroMontagemVista.tsx';
 import { QuadroTrilhosSecao } from './QuadroTrilhosSecao.tsx';
@@ -50,6 +55,7 @@ import {
   moverBarramentoDoQuadro,
   moverModuloParaTrilhoDoQuadro,
   moverTrilhoDoQuadro,
+  redimensionarCapacidadeDoQuadro,
 } from './quadroInteriorAcoes.ts';
 import { aplicarValorDeParametro } from './componentPropAcoes.ts';
 
@@ -75,6 +81,18 @@ export function QuadroMontagemSecao({ projeto: p, componente, mostrarInterior, o
   const [origemPonto, setOrigemPonto] = useState<string | null>(null);
   const [destinoPonto, setDestinoPonto] = useState<string | null>(null);
   const unica = componente;
+  const dimensoesCapacidade = useMemo(() => (unica ? dimensoesMontagemDoQuadro(p, unica) : null), [p, unica]);
+  const geometriaCapacidade = useMemo(() => (dimensoesCapacidade
+    ? conferirCapacidadeGeometricaQuadro({
+      L: dimensoesCapacidade.L,
+      A: dimensoesCapacidade.A,
+      trilhos: dimensoesCapacidade.trilhos,
+      posicoesPorTrilho: dimensoesCapacidade.posicoesPorTrilho,
+    })
+    : null), [dimensoesCapacidade]);
+  const capacidadeFisica = useMemo(() => (dimensoesCapacidade
+    ? capacidadeTotal(dimensoesCapacidade.L, dimensoesCapacidade.A, dimensoesCapacidade.trilhos)
+    : 0), [dimensoesCapacidade]);
   const modulos = useMemo(() => unica?.modulos ?? [], [unica]);
   const circuitos = useMemo(() => Object.values(p.circuitosEletricos ?? {}).sort((a, b) => a.nome.localeCompare(b.nome)), [p]);
   const problemas = useMemo(() => {
@@ -265,6 +283,33 @@ export function QuadroMontagemSecao({ projeto: p, componente, mostrarInterior, o
     const r = moverBarramentoDoQuadro(editor.store, unica.id, barramentoId, patch);
     if (!r.ok) mostrarErro(r.erro);
     else setErro(null);
+  };
+
+  const redimensionarCapacidade = (pedido: { L?: number; A?: number; trilhos?: number; posicoesPorTrilho?: number }): void => {
+    if (!unica) return;
+    const r = redimensionarCapacidadeDoQuadro(editor.store, unica.id, pedido);
+    if (!r.ok) mostrarErro(r.erro);
+    else setErro(null);
+  };
+
+  const aplicarSugestaoCapacidade = (): void => {
+    if (!unica || !geometriaCapacidade || geometriaCapacidade.ok) return;
+    redimensionarCapacidade({
+      L: geometriaCapacidade.sugestao.L,
+      A: geometriaCapacidade.sugestao.A,
+      trilhos: dimensoesCapacidade?.trilhos,
+      posicoesPorTrilho: dimensoesCapacidade?.posicoesPorTrilho,
+    });
+  };
+
+  const reacomodarModulos = (): void => {
+    if (!unica) return;
+    const r = reacomodarModulosDoQuadro(editor.store, unica.id);
+    if (!r.ok) mostrarErro(r.erro);
+    else {
+      setErro(null);
+      useUi.setState({ status: r.valor.naoCabem > 0 ? t('qcap_reacomodar_parcial', { n: r.valor.naoCabem }) : t('qcap_reacomodar_ok') });
+    }
   };
 
   return (
@@ -533,6 +578,68 @@ export function QuadroMontagemSecao({ projeto: p, componente, mostrarInterior, o
         </>
       )}
     </Secao>
+    {unica && dimensoesCapacidade && geometriaCapacidade && (
+      <Secao titulo={t('qcap_titulo')} recolhivel aberta estadoId="quadro.capacidade">
+        <div className="qp-resumo">{t('qcap_resumo', { capacidade: capacidadeFisica, fileiras: dimensoesCapacidade.trilhos, posicoes: dimensoesCapacidade.posicoesPorTrilho })}</div>
+        <div className="qtr-campos">
+          <LinhaCampo rotulo={t('qcap_L')} unidade="mm">
+            {(idCampo) => (
+              <CampoNumero id={idCampo} value={dimensoesCapacidade.L} decimals={0} min={1} max={10000} onCommit={(v) => redimensionarCapacidade({ L: v })} />
+            )}
+          </LinhaCampo>
+          <LinhaCampo rotulo={t('qcap_A')} unidade="mm">
+            {(idCampo) => (
+              <CampoNumero id={idCampo} value={dimensoesCapacidade.A} decimals={0} min={1} max={10000} onCommit={(v) => redimensionarCapacidade({ A: v })} />
+            )}
+          </LinhaCampo>
+          <LinhaCampo rotulo={t('qcap_trilhos')}>
+            {(idCampo) => (
+              <CampoNumero
+                id={idCampo}
+                value={dimensoesCapacidade.trilhos}
+                decimals={0}
+                min={1}
+                max={Math.max(dimensoesCapacidade.trilhos, fileirasQueCabemNaAltura(dimensoesCapacidade.A))}
+                onCommit={(v) => redimensionarCapacidade({ trilhos: v })}
+              />
+            )}
+          </LinhaCampo>
+          <LinhaCampo rotulo={t('qcap_posicoes')}>
+            {(idCampo) => (
+              <CampoNumero
+                id={idCampo}
+                value={dimensoesCapacidade.posicoesPorTrilho}
+                decimals={0}
+                min={1}
+                max={Math.max(dimensoesCapacidade.posicoesPorTrilho, posicoesQueCabemNoTrilho(dimensoesCapacidade.L))}
+                onCommit={(v) => redimensionarCapacidade({ posicoesPorTrilho: v })}
+              />
+            )}
+          </LinhaCampo>
+        </div>
+        {!geometriaCapacidade.ok && (
+          <>
+            <Aviso nivel="aviso">
+              {t('qcap_geometria_aviso', {
+                fileiras: dimensoesCapacidade.trilhos,
+                posicoes: dimensoesCapacidade.posicoesPorTrilho,
+                L: Math.round(dimensoesCapacidade.L),
+                A: Math.round(dimensoesCapacidade.A),
+                Lmin: geometriaCapacidade.sugestao.L,
+                Amin: geometriaCapacidade.sugestao.A,
+              })}
+            </Aviso>
+            <div className="qp-acoes">
+              <Botao variante="secondary" onClick={aplicarSugestaoCapacidade}>{t('qcap_aplicar_sugestao')}</Botao>
+            </div>
+          </>
+        )}
+        <div className="qp-acoes">
+          <Botao variante="secondary" onClick={reacomodarModulos}>{t('qcap_reacomodar')}</Botao>
+        </div>
+        <Dica>{t('qcap_dica')}</Dica>
+      </Secao>
+    )}
     {unica && (
       <>
         <QuadroTrilhosSecao projeto={p} componente={unica} selecionadoId={selecionado?.id ?? null} onSelecionarModulo={setSelecionadoId} />
