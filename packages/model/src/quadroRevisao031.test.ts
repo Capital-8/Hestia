@@ -110,7 +110,7 @@ describe('revisão 031: remoção e duplicação de trilhos', () => {
     expect(semDestino).toMatchObject({ ok: false, codigo: 'trilho-com-barramentos' });
   });
 
-  it('duplica trilho só dentro da caixa e a 100 mm dos existentes, sem esmagar contra o teto', () => {
+  it('duplica trilho só dentro da caixa e a 143 mm dos existentes, sem esmagar contra o teto', () => {
     const { p, c } = projetoCom({}, { modulosDIN: 24 });
     const dim = dimensoesBasicasDoQuadro(p, c);
     expect(dim.L).toBe(330);
@@ -123,15 +123,18 @@ describe('revisão 031: remoção e duplicação de trilhos', () => {
     const dimBaixa = { ...dim, A: 210 };
     expect(duplicarTrilhoQuadro([trilho('t1', 120)], 't1', dimBaixa)).toBeNull();
 
-    // Abaixo colide com o trilho existente, mas acima há faixa livre: usa a faixa livre.
-    const duplicado = duplicarTrilhoQuadro([trilho('t1', 200), trilho('t2', 80)], 't1', dim);
+    // Abaixo colide com o trilho existente, mas acima há faixa livre de um passo mínimo: usa a faixa livre.
+    const dimAlta = { ...dim, A: 460 };
+    const duplicado = duplicarTrilhoQuadro([trilho('t1', 250), trilho('t2', 100)], 't1', dimAlta);
     expect(duplicado).not.toBeNull();
-    expect(duplicado!.z).toBe(300);
+    expect(duplicado!.z).toBe(393);
+    expect(duplicado!.z - 250).toBe(143);
     expect(duplicado!.id).toBe('t3');
 
-    // Caso simples: copia dados e desce uma fileira mínima.
+    // Caso simples: copia dados e desce um passo mínimo entre fileiras (143 mm).
     const normal = duplicarTrilhoQuadro([trilho('t1', 280)], 't1', dim);
-    expect(normal).toMatchObject({ id: 't2', z: 180, recuoEsquerdo: 93, recuoDireito: 93, comprimentoModulos: 8, tipo: 'din35' });
+    expect(normal).toMatchObject({ id: 't2', z: 137, recuoEsquerdo: 93, recuoDireito: 93, comprimentoModulos: 8, tipo: 'din35' });
+    expect(280 - normal!.z).toBe(143);
   });
 });
 
