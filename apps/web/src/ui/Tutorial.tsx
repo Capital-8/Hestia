@@ -31,10 +31,14 @@ export function temCircuito(paredes: Wall[]): boolean {
   return false;
 }
 
+/** Tutorial fechado: não assina o projeto nem recalcula os passos. */
 export function Tutorial(): ReactElement | null {
-  const { t } = useT();
-  // Fechado uma vez (Dispensar ou Concluir, ou quando os 5 passos se cumprem), não volta nos próximos projetos em branco (localStorage, ver markTutorialSeen).
   const on = useUi((s) => s.tutorial) && !tutorialSeen();
+  return on ? <TutorialAtivo /> : null;
+}
+
+function TutorialAtivo(): ReactElement | null {
+  const { t } = useT();
   const seen3d = useUi((s) => s.seen3d);
   const view = useUi((s) => s.view);
   const p = useProject();
@@ -53,11 +57,11 @@ export function Tutorial(): ReactElement | null {
   const feito = now === -1;
   // Cumpridos os 5 passos, a faixa some e fica marcada como vista (igual a Concluir).
   useEffect(() => {
-    if (!on || !feito) return;
+    if (!feito) return;
     markTutorialSeen();
     useUi.setState({ tutorial: false });
-  }, [on, feito]);
-  if (!on || feito) return null;
+  }, [feito]);
+  if (feito) return null;
   const close = (): void => {
     markTutorialSeen();
     useUi.setState({ tutorial: false });

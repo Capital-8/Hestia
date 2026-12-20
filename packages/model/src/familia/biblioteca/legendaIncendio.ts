@@ -1,6 +1,6 @@
 import type { Lang } from '../../i18n.ts';
-import type { Component, Id, Project } from '../../types.ts';
-import { FAMILIA_PISO_ANTIDERRAPANTE, ITEM_LEGENDA_PISO_ANTIDERRAPANTE, classePisoAntiderrapanteDe, elementosPisoAntiderrapante, idsPisoAntiderrapante, rotuloPisoAntiderrapante } from './pisoAntiderrapante.ts';
+import { isRamp, isRoom, isStair, type Component, type Id, type Project } from '../../types.ts';
+import { FAMILIA_PISO_ANTIDERRAPANTE, ITEM_LEGENDA_PISO_ANTIDERRAPANTE, classePisoAntiderrapanteDe, elementosPisoAntiderrapante, idsPisoAntiderrapante, rotuloPisoAntiderrapante, temPisoAntiderrapante } from './pisoAntiderrapante.ts';
 import { combinacoesPlaca, ehFamiliaPlacaDePlanta, rotuloLegendaPlaca, type CombinacaoPlaca } from './placaDesenho.ts';
 import { nomeDoTipoPreventivo, PREFIXO_PLACA } from './nomeTipoPreventivo.ts';
 export { nomeDoTipoPreventivo };
@@ -89,6 +89,38 @@ interface EntradaQuantitativoCache {
 /** Cache por versão do projeto (referência imutável de `elements`) e opções: redesenhar/mover a vista não renumera. */
 const CACHE_LEGENDA_PREVENTIVO = new WeakMap<object, Map<string, EntradaLegendaCache>>();
 const CACHE_QUANTITATIVO_PREVENTIVO = new WeakMap<object, Map<string, EntradaQuantitativoCache>>();
+const CACHE_LEGENDA_CONTEUDO = new Map<string, { fontes: readonly unknown[]; entrada: EntradaLegendaCache }>();
+const CACHE_QUANTITATIVO_CONTEUDO = new Map<string, { fontes: readonly unknown[]; entrada: EntradaQuantitativoCache }>();
+
+function mesmasFontesPreventivo(a: readonly unknown[], b: readonly unknown[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+/**
+ * Fontes das legendas e do quantitativo do preventivo: os campos do projeto que não são elementos e os componentes e
+ * elementos de piso marcado do escopo pedido. Editar parede, móvel de marcenaria ou outro elemento não ligado ao
+ * preventivo não muda essas referências; a legenda e o quantitativo anteriores são reaproveitados.
+ */
+function fontesPreventivo(p: Project, levelId?: Id): readonly unknown[] {
+  const fontes: unknown[] = [];
+  for (const k of Object.keys(p).sort()) {
+    if (k === 'elements' || k === 'name' || k === 'thumbnail' || k === 'nextOrder') continue;
+    fontes.push((p as unknown as Record<string, unknown>)[k]);
+  }
+  for (const id of Object.keys(p.elements)) {
+    const e = p.elements[id];
+    if (!e) continue;
+    const relevante = e.kind === 'component'
+      || ((isRoom(e) || isStair(e) || isRamp(e)) && temPisoAntiderrapante(e));
+    if (!relevante) continue;
+    if (levelId !== undefined && (e as { levelId?: Id }).levelId !== levelId) continue;
+    fontes.push(e);
+  }
+  return fontes;
+}
+
 const estatisticasPreventivo = { calculos: 0, acertos: 0, quantitativos: 0, acertosQuantitativo: 0 };
 
 /** Contadores para os testes de fluidez: legendas e quantitativos efetivamente calculados. */
@@ -115,6 +147,13 @@ function entradaLegendaPreventivo(p: Project, opcoes: OpcoesLegendaPreventivo): 
   if (guardada && guardada.familias === p.componentFamilies) {
     estatisticasPreventivo.acertos += 1;
     return guardada;
+  }
+  const fontes = fontesPreventivo(p, opcoes.levelId);
+  const hitConteudo = CACHE_LEGENDA_CONTEUDO.get(chave);
+  if (hitConteudo && mesmasFontesPreventivo(hitConteudo.fontes, fontes)) {
+    estatisticasPreventivo.acertos += 1;
+    porChave.set(chave, hitConteudo.entrada);
+    return hitConteudo.entrada;
   }
   estatisticasPreventivo.calculos += 1;
   const componentes = componentesOrdenados(p, opcoes.levelId);
@@ -197,6 +236,7 @@ function entradaLegendaPreventivo(p: Project, opcoes: OpcoesLegendaPreventivo): 
   for (const item of linhas) for (const id of item.componentes) porComponente.set(id, item.numero);
   const entrada: EntradaLegendaCache = { familias: p.componentFamilies, itens: linhas, porComponente };
   porChave.set(chave, entrada);
+  CACHE_LEGENDA_CONTEUDO.set(chave, { fontes, entrada });
   return entrada;
 }
 
@@ -287,6 +327,13 @@ export function linhasQuantitativoPreventivo(p: Project, lang: Lang = 'pt', opco
     estatisticasPreventivo.acertosQuantitativo += 1;
     return guardado.linhas;
   }
+  const fontes = fontesPreventivo(p, opcoes.levelId);
+  const hitConteudo = CACHE_QUANTITATIVO_CONTEUDO.get(chaveCache);
+  if (hitConteudo && mesmasFontesPreventivo(hitConteudo.fontes, fontes)) {
+    estatisticasPreventivo.acertosQuantitativo += 1;
+    porChave.set(chaveCache, hitConteudo.entrada);
+    return hitConteudo.entrada.linhas;
+  }
   estatisticasPreventivo.quantitativos += 1;
   const opcoesLegenda: OpcoesLegendaPreventivo = { ...opcoes, lang };
   const legenda = itensLegendaPreventivo(p, opcoesLegenda);
@@ -369,7 +416,9 @@ export function linhasQuantitativoPreventivo(p: Project, lang: Lang = 'pt', opco
     }));
 
   const linhas = [...itens, ...placas, ...tubos];
-  porChave.set(chaveCache, { familias: p.componentFamilies, linhas });
+  const entrada: EntradaQuantitativoCache = { familias: p.componentFamilies, linhas };
+  porChave.set(chaveCache, entrada);
+  CACHE_QUANTITATIVO_CONTEUDO.set(chaveCache, { fontes, entrada });
   return linhas;
 }
 

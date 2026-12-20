@@ -122,6 +122,38 @@ function chaveProjetoRelatorio(levelId?: Id): string {
 }
 
 const cacheRelatorio = new WeakMap<Project, Map<string, RelatorioPisoAntiderrapante>>();
+const cacheRelatorioConteudo = new Map<string, { fontes: readonly unknown[]; valor: RelatorioPisoAntiderrapante }>();
+
+function mesmasFontesRelatorio(a: readonly unknown[], b: readonly unknown[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+/**
+ * Fontes do relatório: os elementos marcados (ambiente, escada ou rampa), os campos do projeto que não são elementos e,
+ * quando há ambiente marcado, os demais elementos (o contorno da área lê paredes e vãos). Mover um componente ou um
+ * elemento de outro tipo não muda essas referências: o relatório anterior é reaproveitado.
+ */
+function fontesDoRelatorioPiso(
+  p: Project,
+  levelId: Id | undefined,
+  marcados: ReadonlyArray<Room | Stair | Ramp>,
+): readonly unknown[] {
+  const fontes: unknown[] = [levelId ?? '*'];
+  for (const k of Object.keys(p).sort()) {
+    if (k === 'elements' || k === 'name' || k === 'thumbnail' || k === 'nextOrder') continue;
+    fontes.push((p as unknown as Record<string, unknown>)[k]);
+  }
+  fontes.push(...marcados);
+  if (marcados.some(isRoom)) {
+    for (const id of Object.keys(p.elements)) {
+      const e = p.elements[id];
+      if (e && e.kind !== 'component') fontes.push(e);
+    }
+  }
+  return fontes;
+}
 
 /** Relatório do piso antiderrapante do projeto (ou de um nível), na ordem dos níveis e de criação. */
 export function relatorioPisoAntiderrapante(p: Project, levelId?: Id): RelatorioPisoAntiderrapante {
@@ -134,53 +166,73 @@ export function relatorioPisoAntiderrapante(p: Project, levelId?: Id): Relatorio
   const guardado = porChave.get(chave);
   if (guardado !== undefined) return guardado;
 
+  const marcados = Object.values(p.elements)
+    .filter((e): e is Room | Stair | Ramp => (isRoom(e) || isStair(e) || isRamp(e)) && (levelId === undefined || e.levelId === levelId) && classePisoAntiderrapanteDe(e) !== undefined)
+    .sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const fontes = fontesDoRelatorioPiso(p, levelId, marcados);
+  const hitConteudo = cacheRelatorioConteudo.get(chave);
+  if (hitConteudo && mesmasFontesRelatorio(hitConteudo.fontes, fontes)) {
+    porChave.set(chave, hitConteudo.valor);
+    return hitConteudo.valor;
+  }
+
   estatisticas.relatorios += 1;
   const linhas: LinhaPisoAntiderrapante[] = [];
-  const porNivel = new Map<Id, { vistos: WeakMap<object, true> }>();
-  for (const nivel of p.levels) {
-    if (levelId !== undefined && nivel.id !== levelId) continue;
-    const elementos = Object.values(p.elements)
-      .filter((e): e is Room | Stair | Ramp => (isRoom(e) || isStair(e) || isRamp(e)) && e.levelId === nivel.id && classePisoAntiderrapanteDe(e) !== undefined)
-      .sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-    let estado = porNivel.get(nivel.id);
-    if (!estado) {
-      estado = { vistos: new WeakMap() };
-      porNivel.set(nivel.id, estado);
+  if (marcados.length > 0) {
+    const porNivel = new Map<Id, { rooms: Room[]; stairs: Stair[]; ramps: Ramp[] }>();
+    for (const el of marcados) {
+      let grupo = porNivel.get(el.levelId);
+      if (!grupo) {
+        grupo = { rooms: [], stairs: [], ramps: [] };
+        porNivel.set(el.levelId, grupo);
+      }
+      if (isRoom(el)) grupo.rooms.push(el);
+      else if (isStair(el)) grupo.stairs.push(el);
+      else grupo.ramps.push(el);
     }
-    // Mantém a ordem de desenho do relatório: ambientes, escadas e rampas.
-    for (const tipo of ['room', 'stair', 'ramp'] as const) {
-      for (const el of elementos) {
-        const classe = classePisoAntiderrapanteDe(el);
-        if (classe === undefined) continue;
-        if (isRoom(el)) {
-          if (tipo !== 'room') continue;
-          const dado = areaDoElemento(el, chaveRoom(p, el), () => {
-            const point = pontoDoRoom(el);
-            if (!point) return null;
-            const r = roomRegionAt(p, nivel.id, point);
-            if (r.problem !== null || r.polygon === null) return null;
-            return { area: polygonArea(r.polygon), polygon: r.polygon };
-          });
-          if (!dado || !dado.polygon) continue;
-          if (estado.vistos.has(dado.polygon)) continue;
-          estado.vistos.set(dado.polygon, true);
-          linhas.push({ elementId: el.id, tipo: 'room', nome: el.name || el.number || el.id, nivelId: nivel.id, nivelNome: nivel.name, classe, areaM2: dado.area });
-        } else if (isStair(el)) {
-          if (tipo !== 'stair') continue;
-          const dado = areaDoElemento(el, chaveStair(p, el), () => {
-            const rs = resolveStairOne(p, el, 'pt');
-            return rs ? { area: stairQuantities(rs).planArea } : null;
-          });
-          if (!dado) continue;
-          linhas.push({ elementId: el.id, tipo: 'stair', nome: el.mark || p.stairTypes[el.typeId]?.name || el.id, nivelId: nivel.id, nivelNome: nivel.name, classe, areaM2: dado.area });
-        } else {
-          if (tipo !== 'ramp') continue;
-          const dado = areaDoElemento(el, chaveRamp(p, el), () => {
-            const rr = resolveRampOne(p, el, 'pt');
-            return rr ? { area: rampQuantities(rr).surfaceArea } : null;
-          });
-          if (!dado) continue;
-          linhas.push({ elementId: el.id, tipo: 'ramp', nome: el.mark || p.rampTypes[el.typeId]?.name || el.id, nivelId: nivel.id, nivelNome: nivel.name, classe, areaM2: dado.area });
+    const porNivelEstado = new Map<Id, { vistos: WeakMap<object, true> }>();
+    for (const nivel of p.levels) {
+      if (levelId !== undefined && nivel.id !== levelId) continue;
+      const grupo = porNivel.get(nivel.id);
+      if (!grupo) continue;
+      let estado = porNivelEstado.get(nivel.id);
+      if (!estado) {
+        estado = { vistos: new WeakMap() };
+        porNivelEstado.set(nivel.id, estado);
+      }
+      // Mantém a ordem de desenho do relatório: ambientes, escadas e rampas.
+      for (const tipo of ['room', 'stair', 'ramp'] as const) {
+        const elementos: ReadonlyArray<Room | Stair | Ramp> = tipo === 'room' ? grupo.rooms : tipo === 'stair' ? grupo.stairs : grupo.ramps;
+        for (const el of elementos) {
+          const classe = classePisoAntiderrapanteDe(el);
+          if (classe === undefined) continue;
+          if (isRoom(el)) {
+            const dado = areaDoElemento(el, chaveRoom(p, el), () => {
+              const point = pontoDoRoom(el);
+              if (!point) return null;
+              const r = roomRegionAt(p, nivel.id, point);
+              if (r.problem !== null || r.polygon === null) return null;
+              return { area: polygonArea(r.polygon), polygon: r.polygon };
+            });
+            if (!dado || !dado.polygon) continue;
+            if (estado.vistos.has(dado.polygon)) continue;
+            estado.vistos.set(dado.polygon, true);
+            linhas.push({ elementId: el.id, tipo: 'room', nome: el.name || el.number || el.id, nivelId: nivel.id, nivelNome: nivel.name, classe, areaM2: dado.area });
+          } else if (isStair(el)) {
+            const dado = areaDoElemento(el, chaveStair(p, el), () => {
+              const rs = resolveStairOne(p, el, 'pt');
+              return rs ? { area: stairQuantities(rs).planArea } : null;
+            });
+            if (!dado) continue;
+            linhas.push({ elementId: el.id, tipo: 'stair', nome: el.mark || p.stairTypes[el.typeId]?.name || el.id, nivelId: nivel.id, nivelNome: nivel.name, classe, areaM2: dado.area });
+          } else {
+            const dado = areaDoElemento(el, chaveRamp(p, el), () => {
+              const rr = resolveRampOne(p, el, 'pt');
+              return rr ? { area: rampQuantities(rr).surfaceArea } : null;
+            });
+            if (!dado) continue;
+            linhas.push({ elementId: el.id, tipo: 'ramp', nome: el.mark || p.rampTypes[el.typeId]?.name || el.id, nivelId: nivel.id, nivelNome: nivel.name, classe, areaM2: dado.area });
+          }
         }
       }
     }
@@ -197,6 +249,7 @@ export function relatorioPisoAntiderrapante(p: Project, levelId?: Id): Relatorio
   }
   const relatorio = { linhas, porClasse, totalM2: linhas.reduce((s, l) => s + l.areaM2, 0) };
   porChave.set(chave, relatorio);
+  cacheRelatorioConteudo.set(chave, { fontes, valor: relatorio });
   return relatorio;
 }
 

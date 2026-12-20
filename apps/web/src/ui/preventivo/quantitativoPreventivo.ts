@@ -1,4 +1,4 @@
-import { nomeDoTipoPreventivo, unidadesPisoAntiderrapante, type Lang, type LinhaQuantitativoPreventivo, type Project } from '@hestia/model';
+import { classePisoAntiderrapanteDe, nomeDoTipoPreventivo, unidadesPisoAntiderrapante, type Lang, type LinhaQuantitativoPreventivo, type Project } from '@hestia/model';
 import { linhasQuantitativoPreventivoCompleto } from '@hestia/engine';
 import { I18N } from '../../editor/i18n.ts';
 
@@ -9,8 +9,59 @@ import { I18N } from '../../editor/i18n.ts';
 
 export type { LinhaQuantitativoPreventivo };
 
+const CACHE_LINHAS = new Map<string, { fontes: readonly unknown[]; valor: LinhaQuantitativoPreventivo[] }>();
+const estatisticasLinhas = { calculos: 0, acertos: 0 };
+
+/** Contadores do quantitativo do painel: cálculos efetivos e reaproveitamentos por fontes iguais. */
+export function estatisticasLinhasPreventivoPainel(): { calculos: number; acertos: number } {
+  return { ...estatisticasLinhas };
+}
+
+export function zerarEstatisticasLinhasPreventivoPainel(): void {
+  estatisticasLinhas.calculos = 0;
+  estatisticasLinhas.acertos = 0;
+}
+
+function mesmasFontes(a: readonly unknown[], b: readonly unknown[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+function fontesDoQuantitativo(p: Project, lang: Lang): readonly unknown[] {
+  const out: unknown[] = [lang];
+  for (const k of Object.keys(p).sort()) {
+    if (k === 'elements' || k === 'name' || k === 'thumbnail' || k === 'nextOrder') continue;
+    out.push((p as unknown as Record<string, unknown>)[k]);
+  }
+  let temPiso = false;
+  for (const id of Object.keys(p.elements)) {
+    const e = p.elements[id];
+    if (!e) continue;
+    if (e.kind === 'component') out.push(e);
+    else if ((e.kind === 'room' || e.kind === 'stair' || e.kind === 'ramp') && classePisoAntiderrapanteDe(e) !== undefined) temPiso = true;
+  }
+  // Com piso antiderrapante marcado o relatório lê também paredes, vãos e ambientes (contorno das áreas).
+  if (temPiso) {
+    for (const id of Object.keys(p.elements)) {
+      const e = p.elements[id];
+      if (e && e.kind !== 'component') out.push(e);
+    }
+  }
+  return out;
+}
+
 export function linhasDoPreventivo(p: Project, lang: Lang = 'pt'): LinhaQuantitativoPreventivo[] {
-  return linhasQuantitativoPreventivoCompleto(p, lang);
+  const fontes = fontesDoQuantitativo(p, lang);
+  const guardado = CACHE_LINHAS.get(lang);
+  if (guardado && mesmasFontes(guardado.fontes, fontes)) {
+    estatisticasLinhas.acertos += 1;
+    return guardado.valor;
+  }
+  estatisticasLinhas.calculos += 1;
+  const valor = linhasQuantitativoPreventivoCompleto(p, lang);
+  CACHE_LINHAS.set(lang, { fontes, valor });
+  return valor;
 }
 
 function campoCsv(valor: string): string {
