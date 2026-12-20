@@ -1,9 +1,11 @@
 /* eslint-disable max-lines -- camada nativa de armaduras: coleta no projeto, conversão barra→segmentos e desenho 3D sólido no mesmo módulo. */
 import * as THREE from 'three';
 import {
+  findPileType,
   gerarArmaduraEstrutural,
   type ArmaduraBarra,
   type ArmaduraPapel,
+  type FootingType,
   type Project,
 } from '@hestia/model';
 import {
@@ -134,7 +136,7 @@ const zeroDados = (): DadosArmadurasProjeto => ({
   truncado: false,
 });
 
-function tipoDoElemento(project: Project, element: { kind: string; typeId: string }): { estrutural?: boolean; armadura?: unknown } | undefined {
+function tipoDoElemento(project: Project, element: { kind: string; typeId: string }): { estrutural?: boolean; armadura?: unknown; shape?: string; piles?: Array<{ pileTypeId: string }> } | undefined {
   switch (element.kind) {
     case 'column':
       return project.columnTypes?.[element.typeId];
@@ -151,6 +153,14 @@ function tipoDoElemento(project: Project, element: { kind: string; typeId: strin
     default:
       return undefined;
   }
+}
+
+function tipoTemArmadura(project: Project, element: { kind: string }, tipo: { estrutural?: boolean; armadura?: unknown; shape?: string; piles?: Array<{ pileTypeId: string }> }): boolean {
+  if (Array.isArray(tipo.armadura) && tipo.armadura.length > 0) return true;
+  if (element.kind !== 'footing') return false;
+  const ft = tipo as Partial<FootingType>;
+  if (ft.shape !== 'blocoEstaca') return false;
+  return (ft.piles ?? []).some((pl) => (findPileType(project, pl.pileTypeId).armadura?.length ?? 0) > 0);
 }
 
 /**
@@ -177,7 +187,7 @@ export function coletarArmadurasDoProjeto(project: Project, opts: { maxBarras?: 
       continue;
     }
     const tipo = tipoDoElemento(project, element);
-    if (!tipo || !Array.isArray(tipo.armadura) || tipo.armadura.length === 0) continue;
+    if (!tipo || !tipoTemArmadura(project, element, tipo)) continue;
     if ((element.kind === 'wall' || element.kind === 'slab' || element.kind === 'floor') && tipo.estrutural !== true) continue;
     const gerado = gerarArmaduraEstrutural(project, element);
     const elementoKind = element.kind as TipoElementoArmadura;

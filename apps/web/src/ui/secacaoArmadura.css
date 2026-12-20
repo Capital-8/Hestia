@@ -64,6 +64,8 @@
 .arm-svg-c-arranque { --arm-c: color-mix(in srgb, var(--ok) 55%, var(--accent)); }
 .arm-svg-c-abertura { --arm-c: color-mix(in srgb, var(--danger) 55%, var(--warn)); }
 .arm-svg-c-pele { --arm-c: var(--fg-soft); }
+.arm-svg-c-estriboVertical { --arm-c: color-mix(in srgb, var(--warn) 55%, var(--accent)); }
+.arm-svg-c-diagonalX { --arm-c: color-mix(in srgb, var(--danger) 45%, var(--warn)); }
 
 .arm-mini { width: 34px; height: 26px; }
 

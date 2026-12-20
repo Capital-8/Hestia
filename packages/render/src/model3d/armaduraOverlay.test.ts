@@ -154,9 +154,9 @@ describe('coleta de armaduras do projeto', () => {
 
 describe('conversão barra → segmentos e cores por papel', () => {
   it('tem cor distinta para todos os papéis e fallback seguro', () => {
-    expect(PAPEIS_ARMADURA).toHaveLength(8);
+    expect(PAPEIS_ARMADURA).toHaveLength(10);
     const cores = new Set(PAPEIS_ARMADURA.map((p) => CORES_PAPEL_ARMADURA[p]));
-    expect(cores.size).toBe(8);
+    expect(cores.size).toBe(10);
     for (const p of PAPEIS_ARMADURA) expect(corDoPapelArmadura(p)).toMatch(/^#[0-9a-f]{6}$/);
     expect(corDoPapelArmadura('longitudinal')).toBe(CORES_PAPEL_ARMADURA.longitudinal);
   });

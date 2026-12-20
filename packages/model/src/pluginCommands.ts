@@ -51,14 +51,14 @@ const UPSERT_TYPE: Record<string, string> = {
   upsertWallType: 'wallType', upsertCeilingType: 'ceilingType', upsertRoofType: 'roofType', upsertStairType: 'stairType',
   upsertRampType: 'rampType', upsertSlabType: 'slabType', upsertFloorType: 'floorType', upsertOpeningType: 'openingType',
   upsertTipoGuardaCorpo: 'tipo', upsertMullionType: 'mullionType', upsertCurtainPanelType: 'panelType', upsertMaterial: 'material',
-  upsertColumnType: 'columnType', upsertBeamType: 'beamType', upsertFootingType: 'footingType',
+  upsertColumnType: 'columnType', upsertBeamType: 'beamType', upsertFootingType: 'footingType', upsertPileType: 'pileType',
   upsertPerfilNorma: 'perfil', upsertTerrainType: 'tipo',
 };
 const DELETE_TYPE = new Set([
   'deleteWallType', 'deleteCeilingType', 'deleteRoofType', 'deleteStairType', 'deleteRampType', 'deleteSlabType',
   'deleteFloorType', 'deleteTipoGuardaCorpo', 'deleteMullionType', 'deleteCurtainPanelType',
   'deleteOpeningType', 'deleteMaterial', // SUPLEMENTOS:
-  'deleteColumnType', 'deleteBeamType', 'deleteFootingType', 'deletePerfilNorma', 'removeTerrainType',
+  'deleteColumnType', 'deleteBeamType', 'deleteFootingType', 'deletePileType', 'deletePerfilNorma', 'removeTerrainType',
 ]);
 /** Anotações de planta/corte: comando de criação -> campo que carrega o objeto com `id` novo. */
 const ADD_ANNOTATION: Record<string, string> = {

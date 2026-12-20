@@ -12,7 +12,7 @@ import {
 import { validarArmadura } from './armadura.ts';
 import { columnTypeMap, type Column, type ColumnType } from './column.ts';
 import { beamTypeMap, type Beam, type BeamType } from './beam.ts';
-import { footingOutlineIssue, footingTypeMap, type Footing, type FootingType } from './footing.ts';
+import { footingOutlineIssue, footingTypeMap, pileTypeMap, type Footing, type FootingType, type PileType } from './footing.ts';
 import type { ValidationIssue } from './validate.ts';
 
 export type StructuralCommand =
@@ -24,7 +24,9 @@ export type StructuralCommand =
   | { type: 'deleteBeamType'; id: Id }
   | { type: 'addFooting'; footing: Omit<Footing, 'order'> }
   | { type: 'upsertFootingType'; footingType: FootingType }
-  | { type: 'deleteFootingType'; id: Id };
+  | { type: 'deleteFootingType'; id: Id }
+  | { type: 'upsertPileType'; pileType: PileType }
+  | { type: 'deletePileType'; id: Id };
 
 export function applyStructuralCommand(p: Project, c: Command, lang: Lang = 'pt'): boolean {
   switch (c.type) {
@@ -108,6 +110,22 @@ export function applyStructuralCommand(p: Project, c: Command, lang: Lang = 'pt'
         throw new Error(lang === 'pt' ? 'O projeto precisa de ao menos um tipo de sapata' : 'The project needs at least one footing type');
       }
       delete p.footingTypes[c.id];
+      return true;
+    }
+    case 'upsertPileType': {
+      if (!p.pileTypes) p.pileTypes = {};
+      p.pileTypes[c.pileType.id] = c.pileType;
+      return true;
+    }
+    case 'deletePileType': {
+      const usada = Object.values(footingTypeMap(p)).some((ft) => (ft.piles ?? []).some((pl) => pl.pileTypeId === c.id));
+      if (usada) {
+        throw new Error(lang === 'pt' ? 'Tipo de estaca em uso por um bloco sob estaca' : 'Pile type is used by a pile cap');
+      }
+      if (Object.keys(pileTypeMap(p)).length <= 1) {
+        throw new Error(lang === 'pt' ? 'O projeto precisa de ao menos um tipo de estaca' : 'The project needs at least one pile type');
+      }
+      if (p.pileTypes) delete p.pileTypes[c.id];
       return true;
     }
     default:

@@ -20,6 +20,7 @@ import {
   modoTerminoArranque,
   rotuloFaceDaRegra,
   valorGanchoUI,
+  type FormaSapataPrev,
   type GeometriaPreviaArmadura,
   type ModoTerminoArranque,
   type NivelPreviaArmadura,
@@ -199,6 +200,28 @@ export const ARMADURA_PRESETS: Record<TipoArmaduraUI, readonly PresetArmadura[]>
   slab: SURFACE_PRESETS.map((p) => ({ ...p, tipo: 'slab' as const })),
 };
 
+/** Modelos adicionais oferecidos apenas em bloco sob estaca (gaiolas verticais e diagonais em X). */
+export const ARMADURA_PRESETS_BLOCO_ESTACA: readonly PresetArmadura[] = [
+  {
+    id: 'footing-cage-x',
+    tipo: 'footing',
+    labelKey: 'arm_preset_footing_cage_x',
+    regra: regra({ papel: 'estriboVertical', direcao: 'x', bitolaMm: 8, quantidade: 2, gancho: 135 }),
+  },
+  {
+    id: 'footing-cage-y',
+    tipo: 'footing',
+    labelKey: 'arm_preset_footing_cage_y',
+    regra: regra({ papel: 'estriboVertical', direcao: 'y', bitolaMm: 8, quantidade: 2, gancho: 135 }),
+  },
+  {
+    id: 'footing-diagonal-x',
+    tipo: 'footing',
+    labelKey: 'arm_preset_footing_diagonal_x',
+    regra: regra({ papel: 'diagonalX', face: 'laterais', bitolaMm: 8, quantidade: 1, gancho: 0 }),
+  },
+];
+
 const PAPEL_KEY: Record<ArmaduraPapel, keyof Dict> = {
   longitudinal: 'arm_papel_longitudinal',
   estribo: 'arm_papel_estribo',
@@ -208,6 +231,8 @@ const PAPEL_KEY: Record<ArmaduraPapel, keyof Dict> = {
   conector: 'arm_papel_conector',
   arranque: 'arm_papel_arranque',
   pele: 'arm_papel_pele',
+  estriboVertical: 'arm_papel_estribo_vertical',
+  diagonalX: 'arm_papel_diagonal_x',
 };
 
 const DIRECAO_KEY: Record<ArmaduraDirecao, keyof Dict> = {
@@ -235,8 +260,19 @@ const FACE_KEY: Record<ArmaduraFace, keyof Dict> = {
   laterais: 'arm_face_laterais',
 };
 
-/** Modelos prontos do tipo, na ordem exibida. */
-export function presetsDoTipo(tipo: TipoArmaduraUI): readonly PresetArmadura[] {
+/** Papéis aceitos por tipo+forma da sapata (bloco sob estaca inclui gaiola vertical e diagonais em X). */
+export function papeisDoTipo(tipo: TipoArmaduraUI, formaSapata?: FormaSapataPrev): readonly ArmaduraPapel[] {
+  if (tipo === 'footing' && formaSapata === 'blocoEstaca') {
+    return ['malha', 'arranque', 'estribo', 'estriboVertical', 'diagonalX'];
+  }
+  return PAPEIS_POR_TIPO[tipo];
+}
+
+/** Modelos prontos do tipo, na ordem exibida (bloco sob estaca acrescenta os modelos de gaiola/diagonais). */
+export function presetsDoTipo(tipo: TipoArmaduraUI, formaSapata?: FormaSapataPrev): readonly PresetArmadura[] {
+  if (tipo === 'footing' && formaSapata === 'blocoEstaca') {
+    return [...ARMADURA_PRESETS.footing, ...ARMADURA_PRESETS_BLOCO_ESTACA];
+  }
   return ARMADURA_PRESETS[tipo];
 }
 
@@ -328,6 +364,7 @@ export function facePadraoPara(tipo: TipoArmaduraUI, papel: ArmaduraPapel, faces
   if (tipo === 'beam' && papel === 'pele') return faces.includes('laterais') ? 'laterais' : faces[0]!;
   if (tipo === 'wall') return faces.includes('A') ? 'A' : faces[0]!;
   if (tipo === 'footing' || tipo === 'floor' || tipo === 'slab') {
+    if (tipo === 'footing' && papel === 'diagonalX' && faces.includes('laterais')) return 'laterais';
     if (papel === 'borda') return 'ambas';
     return faces.includes('inferior') ? 'inferior' : faces[0]!;
   }
@@ -381,6 +418,14 @@ export function normalizarRegraParaPapel(
     delete out.arranqueDeslocamentoM;
     delete out.arranqueAlturaM;
   }
+  if (!s.dobra) {
+    delete out.dobraInicioModo;
+    delete out.dobraFimModo;
+    delete out.dobraInicioMm;
+    delete out.dobraFimMm;
+    delete out.dobraInicioDiametros;
+    delete out.dobraFimDiametros;
+  }
   return out;
 }
 
@@ -418,6 +463,126 @@ export function definirGanchoExtremo(
   }
   const numero = Number(v);
   return { ...regraAtual, [campo]: (v === '0' ? 0 : numero) as ArmaduraDef['gancho'] };
+}
+
+export type ModoDobraUI = '' | 'ateFaceOposta' | 'fixo';
+export type PontaDobra = 'inicio' | 'fim' | 'ambas';
+
+/** Modo de dobra exposto na UI ('' = automático; ausente/`auto` no modelo também viram ''). */
+export function modoDobraUI(
+  regraAtual: Pick<ArmaduraDef, 'dobraInicioModo' | 'dobraFimModo'>,
+  ponta: PontaDobra = 'inicio',
+): ModoDobraUI {
+  const ler = (v: ArmaduraDef['dobraInicioModo']): ModoDobraUI =>
+    v === 'ateFaceOposta' || v === 'fixo' ? v : '';
+  if (ponta === 'inicio') return ler(regraAtual.dobraInicioModo);
+  if (ponta === 'fim') return ler(regraAtual.dobraFimModo);
+  const inicio = ler(regraAtual.dobraInicioModo);
+  return inicio !== '' ? inicio : ler(regraAtual.dobraFimModo);
+}
+
+/** Trecho reto da dobra exibido em mm (converte `dobra*Diametros` existente para mm; default seguro 10Ø). */
+export function comprimentoDobraMm(regraAtual: ArmaduraDef, ponta: PontaDobra = 'inicio'): number {
+  const ler = (p: 'inicio' | 'fim'): number | undefined => {
+    const mm = p === 'inicio' ? regraAtual.dobraInicioMm : regraAtual.dobraFimMm;
+    if (typeof mm === 'number' && Number.isFinite(mm)) return mm;
+    const diam = p === 'inicio' ? regraAtual.dobraInicioDiametros : regraAtual.dobraFimDiametros;
+    if (typeof diam === 'number' && Number.isFinite(diam)) {
+      return Math.round(diam * (Number.isFinite(regraAtual.bitolaMm) ? regraAtual.bitolaMm : 0) * 10) / 10;
+    }
+    return undefined;
+  };
+  if (ponta === 'inicio') return ler('inicio') ?? Math.round((Number.isFinite(regraAtual.bitolaMm) ? regraAtual.bitolaMm : 10) * 10);
+  if (ponta === 'fim') return ler('fim') ?? Math.round((Number.isFinite(regraAtual.bitolaMm) ? regraAtual.bitolaMm : 10) * 10);
+  return ler('inicio') ?? ler('fim') ?? Math.round((Number.isFinite(regraAtual.bitolaMm) ? regraAtual.bitolaMm : 10) * 10);
+}
+
+/**
+ * Define o modo da dobra de uma ponta (ou das duas). Ao sair de `auto`, garante gancho > 0 (90° quando ausente/0);
+ * em `fixo`, mantém um trecho reto válido (mm ou múltiplos de Ø, nunca ambos). Em `auto`/`ateFaceOposta` limpa
+ * os trechos fixos (mm/Ø só valem com `fixo`).
+ */
+export function definirModoDobra(
+  regraAtual: ArmaduraDef,
+  modo: ModoDobraUI,
+  ponta: PontaDobra = 'inicio',
+): ArmaduraDef {
+  const out: ArmaduraDef = { ...regraAtual };
+  const pontas: Array<'inicio' | 'fim'> = ponta === 'ambas' ? ['inicio', 'fim'] : [ponta];
+  if (modo === '') {
+    for (const p of pontas) {
+      if (p === 'inicio') {
+        delete out.dobraInicioModo;
+        delete out.dobraInicioMm;
+        delete out.dobraInicioDiametros;
+      } else {
+        delete out.dobraFimModo;
+        delete out.dobraFimMm;
+        delete out.dobraFimDiametros;
+      }
+    }
+    return out;
+  }
+  const precisaGancho = (p: 'inicio' | 'fim'): boolean => {
+    if (ponta === 'ambas') {
+      const ui = valorGanchoUI(out.gancho);
+      return ui === '' || ui === '0';
+    }
+    const campo = p === 'inicio' ? 'ganchoInicio' : 'ganchoFim';
+    const info = valorGanchoExtremoUI(out, campo);
+    return info.valor === '' || info.valor === '0';
+  };
+  for (const p of pontas) {
+    const modoKey = p === 'inicio' ? 'dobraInicioModo' : 'dobraFimModo';
+    const mmKey = p === 'inicio' ? 'dobraInicioMm' : 'dobraFimMm';
+    const diamKey = p === 'inicio' ? 'dobraInicioDiametros' : 'dobraFimDiametros';
+    out[modoKey] = modo;
+    if (precisaGancho(p)) {
+      if (ponta === 'ambas') out.gancho = 90;
+      else if (p === 'inicio') out.ganchoInicio = 90;
+      else out.ganchoFim = 90;
+    }
+    if (modo === 'fixo') {
+      const temMm = typeof out[mmKey] === 'number' && Number.isFinite(out[mmKey]);
+      const temDiam = typeof out[diamKey] === 'number' && Number.isFinite(out[diamKey]);
+      if (temMm && temDiam) {
+        delete out[diamKey];
+      } else if (!temMm && !temDiam) {
+        const bitola = Number.isFinite(out.bitolaMm) ? out.bitolaMm : 10;
+        out[mmKey] = Math.max(0, Math.round(bitola * 10));
+      }
+    } else {
+      delete out[mmKey];
+      delete out[diamKey];
+    }
+  }
+  return out;
+}
+
+/** Grava o trecho reto fixo em mm (limpa `dobra*Diametros` correspondente para manter a validação válida). */
+export function definirComprimentoDobra(
+  regraAtual: ArmaduraDef,
+  valorMm: number,
+  ponta: PontaDobra = 'inicio',
+): ArmaduraDef {
+  const out: ArmaduraDef = { ...regraAtual };
+  const mm = Math.max(0, Math.round(Number.isFinite(valorMm) ? valorMm : 0));
+  const aplicar = (p: 'inicio' | 'fim'): void => {
+    if (p === 'inicio') {
+      out.dobraInicioMm = mm;
+      delete out.dobraInicioDiametros;
+    } else {
+      out.dobraFimMm = mm;
+      delete out.dobraFimDiametros;
+    }
+  };
+  if (ponta === 'ambas') {
+    aplicar('inicio');
+    aplicar('fim');
+  } else {
+    aplicar(ponta);
+  }
+  return out;
 }
 
 /** Define o modo de término do arranque de sapata, limpando campos dos outros modos. */
@@ -467,12 +632,15 @@ export function resumoRegra(
   t: (key: keyof Dict, args?: Record<string, string | number>) => string,
   lang: Lang,
   tipo?: TipoArmaduraUI,
+  formaSapata?: FormaSapataPrev,
 ): string {
   const partes: string[] = [];
   const papelKey = PAPEL_KEY[regraAtual.papel];
-  const papel = tipo === 'footing' && (regraAtual.papel === 'estribo' || regraAtual.papel === 'borda')
-    ? t('arm_papel_estribo_perimetral')
-    : papelKey ? t(papelKey) : String(regraAtual.papel);
+  const papel = tipo === 'footing' && regraAtual.papel === 'estribo'
+    ? t(formaSapata === 'blocoEstaca' ? 'arm_papel_estribo_horizontal' : 'arm_papel_estribo_perimetral')
+    : tipo === 'footing' && regraAtual.papel === 'borda'
+      ? t('arm_papel_estribo_perimetral')
+      : papelKey ? t(papelKey) : String(regraAtual.papel);
   const direcao = regraAtual.direcao ? t(DIRECAO_KEY[regraAtual.direcao] ?? 'arm_nenhuma') : '';
   partes.push(direcao && regraAtual.direcao ? `${papel} ${direcao}` : papel);
   if (typeof regraAtual.bitolaMm === 'number') partes.push(`Ø${fmtValor(regraAtual.bitolaMm, lang)}`);
@@ -497,16 +665,26 @@ interface SecaoArmaduraProps {
   idPrefix?: string;
   /** Geometria real do tipo em edição (m) para a prévia fiel (seção, espessura etc.). */
   geometria?: GeometriaPreviaArmadura;
+  /** Forma da sapata/bloco em edição (contextualiza papéis, modelos e rótulos). */
+  formaSapata?: FormaSapataPrev;
   /** Níveis do projeto para representar o término do arranque (nível + deslocamento). */
   niveis?: readonly NivelPreviaArmadura[];
 }
 
 const rotuloPapel = (t: (key: keyof Dict) => string, v: string): string =>
   v in PAPEL_KEY ? t(PAPEL_KEY[v as ArmaduraPapel]) : v;
-const rotuloPapelNoTipo = (t: (key: keyof Dict) => string, tipo: TipoArmaduraUI, v: string): string =>
-  tipo === 'footing' && (v === 'estribo' || v === 'borda')
-    ? t('arm_papel_estribo_perimetral')
-    : rotuloPapel(t, v);
+const rotuloPapelNoTipo = (
+  t: (key: keyof Dict) => string,
+  tipo: TipoArmaduraUI,
+  v: string,
+  formaSapata?: FormaSapataPrev,
+): string => {
+  if (tipo === 'footing' && v === 'estribo') {
+    return t(formaSapata === 'blocoEstaca' ? 'arm_papel_estribo_horizontal' : 'arm_papel_estribo_perimetral');
+  }
+  if (tipo === 'footing' && v === 'borda') return t('arm_papel_estribo_perimetral');
+  return rotuloPapel(t, v);
+};
 const rotuloDirecao = (t: (key: keyof Dict) => string, v: string): string =>
   v in DIRECAO_KEY ? t(DIRECAO_KEY[v as ArmaduraDirecao]) : v;
 function opcoesDe<T extends string>(
@@ -529,6 +707,7 @@ interface CartaoRegraProps {
   baseId: string;
   disabled: boolean;
   ativa: boolean;
+  formaSapata?: FormaSapataPrev;
   niveis?: readonly NivelPreviaArmadura[];
   onSelecionar: () => void;
   onUpdate: (regra: ArmaduraDef) => void;
@@ -545,6 +724,7 @@ function CartaoRegra({
   baseId,
   disabled,
   ativa,
+  formaSapata,
   niveis,
   onSelecionar,
   onUpdate,
@@ -558,7 +738,7 @@ function CartaoRegra({
   const modo = modoDistribuicao(regraAtual);
   const n = indice + 1;
   const spec = especificacaoPapel(tipo, regraAtual.papel);
-  const papelOpcoes = opcoesDe(PAPEIS_POR_TIPO[tipo], regraAtual.papel, (v) => rotuloPapelNoTipo(t, tipo, v));
+  const papelOpcoes = opcoesDe(papeisDoTipo(tipo, formaSapata), regraAtual.papel, (v) => rotuloPapelNoTipo(t, tipo, v, formaSapata));
   const direcaoFixa = spec.direcoes.length === 1 ? spec.direcoes[0]! : null;
   const direcaoMultipla = spec.direcoes.length > 1;
   const direcaoAtual = direcaoMultipla
@@ -650,6 +830,15 @@ function CartaoRegra({
   const materialAtual = (regraAtual.material ?? ARMADURA_PADROES.material).trim() || ARMADURA_PADROES.material;
   const materiaisOpcoes = ['CA-50', 'CA-60'];
   if (!materiaisOpcoes.includes(materialAtual)) materiaisOpcoes.push(materialAtual);
+  const dobraOpcoes: Array<{ valor: string; rotulo: string }> = [
+    { valor: '', rotulo: t('arm_dobra_auto') },
+    { valor: 'ateFaceOposta', rotulo: t('arm_dobra_face_oposta') },
+    { valor: 'fixo', rotulo: t('arm_dobra_fixo') },
+  ];
+  const mostraDobra = spec.dobra;
+  const dobraExtremos = mostraDobra && spec.ganchosExtremos;
+  const dobraUnica = mostraDobra && !spec.ganchosExtremos;
+  const modoDobraUnica = modoDobraUI(regraAtual, 'ambas');
 
   return (
     <li className={`arm-card${ativa ? ' arm-card-ativa' : ''}`}>
@@ -662,7 +851,7 @@ function CartaoRegra({
           onClick={onSelecionar}
         >
           <span className={`arm-card-cor arm-svg-c-${regraAtual.papel}`} aria-hidden="true" />
-          <span className="arm-card-resumo">{resumoRegra(regraAtual, t, lang, tipo)}</span>
+          <span className="arm-card-resumo">{resumoRegra(regraAtual, t, lang, tipo, formaSapata)}</span>
           {erros.length > 0 && <span className="arm-card-alerta" aria-hidden="true">!</span>}
         </button>
         <Botao variante="small" disabled={disabled} aria-label={t('arm_remover_regra', { n })} onClick={onRemove}>
@@ -974,6 +1163,66 @@ function CartaoRegra({
                     />
                   </div>
                 )}
+              {dobraExtremos && extremosGancho.map(({ campo }) => {
+                const ponta: 'inicio' | 'fim' = campo === 'ganchoInicio' ? 'inicio' : 'fim';
+                const idModo = `${id}-dobra-${ponta}`;
+                const idValor = `${id}-dobra-${ponta}-valor`;
+                const modoDobraPonta = modoDobraUI(regraAtual, ponta);
+                return (
+                  <div key={`dobra-${ponta}`} className="arm-campo" data-dobra-campo={ponta}>
+                    <label htmlFor={idModo}>{ponta === 'inicio' ? t('arm_dobra_inicio') : t('arm_dobra_fim')}</label>
+                    <Lista
+                      id={idModo}
+                      value={modoDobraPonta}
+                      opcoes={dobraOpcoes}
+                      disabled={disabled}
+                      onChange={(v) => onUpdate(definirModoDobra(regraAtual, v as ModoDobraUI, ponta))}
+                    />
+                    {modoDobraPonta === 'fixo' && (
+                      <div className="arm-campo">
+                        <label htmlFor={idValor}>{t('arm_dobra_trecho_mm')}</label>
+                        <NumField
+                          id={idValor}
+                          value={comprimentoDobraMm(regraAtual, ponta)}
+                          decimals={0}
+                          unit="mm"
+                          min={ARMADURA_LIMITS.dobraFixaMinMm}
+                          max={ARMADURA_LIMITS.dobraFixaMaxMm}
+                          disabled={disabled}
+                          onCommit={(v) => onUpdate(definirComprimentoDobra(regraAtual, Math.round(v), ponta))}
+                        />
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+              {dobraUnica && (
+                <div className="arm-campo" data-dobra-campo="ambas">
+                  <label htmlFor={`${id}-dobra`}>{t('arm_dobra')}</label>
+                  <Lista
+                    id={`${id}-dobra`}
+                    value={modoDobraUnica}
+                    opcoes={dobraOpcoes}
+                    disabled={disabled}
+                    onChange={(v) => onUpdate(definirModoDobra(regraAtual, v as ModoDobraUI, 'ambas'))}
+                  />
+                  {modoDobraUnica === 'fixo' && (
+                    <div className="arm-campo">
+                      <label htmlFor={`${id}-dobra-valor`}>{t('arm_dobra_trecho_mm')}</label>
+                      <NumField
+                        id={`${id}-dobra-valor`}
+                        value={comprimentoDobraMm(regraAtual, 'ambas')}
+                        decimals={0}
+                        unit="mm"
+                        min={ARMADURA_LIMITS.dobraFixaMinMm}
+                        max={ARMADURA_LIMITS.dobraFixaMaxMm}
+                        disabled={disabled}
+                        onCommit={(v) => onUpdate(definirComprimentoDobra(regraAtual, Math.round(v), 'ambas'))}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="arm-campo">
                 <label htmlFor={`${id}-material`}>{t('arm_material')}</label>
                 <Segmentado<string>
@@ -1029,13 +1278,26 @@ function CartaoRegra({
 }
 
 /** Seção nativa "Armadura" dos diálogos de Editar tipo (pilar, viga, sapata, parede, piso e laje). */
-export function SecaoArmadura({ tipo, regras, onChange, disabled = false, idPrefix, geometria, niveis }: SecaoArmaduraProps): ReactElement {
+export function SecaoArmadura({
+  tipo,
+  regras,
+  onChange,
+  disabled = false,
+  idPrefix,
+  geometria,
+  formaSapata,
+  niveis,
+}: SecaoArmaduraProps): ReactElement {
   const { t, lang } = useT();
   const autoId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const baseId = idPrefix ?? `arm-${autoId || 'secao'}`;
   const lista = Array.isArray(regras) ? regras : [];
   const cheio = lista.length >= ARMADURA_LIMITS.maxRegras;
-  const presets = presetsDoTipo(tipo);
+  const formaEf = formaSapata ?? geometria?.shapeSapata;
+  const geometriaPrevia = geometria
+    ? { ...geometria, ...(formaEf ? { shapeSapata: formaEf } : {}) }
+    : undefined;
+  const presets = presetsDoTipo(tipo, formaEf);
   const [selecionada, setSelecionada] = useState(0);
   const selecionadaEf = lista.length > 0 ? Math.min(Math.max(selecionada, 0), lista.length - 1) : 0;
   useEffect(() => {
@@ -1049,8 +1311,8 @@ export function SecaoArmadura({ tipo, regras, onChange, disabled = false, idPref
   const errosPorRegra = lista.map((r) => problemasDaRegra(r));
   const temErrosRegra = errosPorRegra.some((e) => e.length > 0);
   const materiais = materiaisDasRegras(lista).join(', ');
-  const resumos = lista.map((r) => resumoRegra(r, t, lang, tipo));
-  const papeisOrdem = PAPEIS_POR_TIPO[tipo];
+  const resumos = lista.map((r) => resumoRegra(r, t, lang, tipo, formaEf));
+  const papeisOrdem = papeisDoTipo(tipo, formaEf);
   const papeisPresentes = lista.map((r) => r.papel);
   const ordemGrupos = [...papeisOrdem, ...papeisPresentes.filter((p) => !papeisOrdem.includes(p))];
   const vistos = new Set<ArmaduraPapel>();
@@ -1093,7 +1355,8 @@ export function SecaoArmadura({ tipo, regras, onChange, disabled = false, idPref
             onSelecionar={setSelecionada}
             onFace={mudarFaceRapida}
             onCamada={mudarCamadaRapida}
-            geometria={geometria}
+            geometria={geometriaPrevia}
+            formaSapata={formaEf}
             niveis={niveis}
           />
           {temErrosRegra && (
@@ -1150,7 +1413,7 @@ export function SecaoArmadura({ tipo, regras, onChange, disabled = false, idPref
                 <li key={grupo.papel} className="arm-grupo" data-grupo={grupo.papel}>
                   <div className="arm-grupo-cab">
                     <span className={`arm-grupo-cor arm-svg-c-${grupo.papel}`} aria-hidden="true" />
-                    <span className="arm-grupo-nome">{rotuloPapelNoTipo(t, tipo, grupo.papel)}</span>
+                    <span className="arm-grupo-nome">{rotuloPapelNoTipo(t, tipo, grupo.papel, formaEf)}</span>
                     <span className="arm-grupo-contagem">{grupo.itens.length}</span>
                   </div>
                   <ul className="arm-grupo-lista">
@@ -1163,6 +1426,7 @@ export function SecaoArmadura({ tipo, regras, onChange, disabled = false, idPref
                         baseId={baseId}
                         disabled={disabled}
                         ativa={i === selecionadaEf}
+                        formaSapata={formaEf}
                         niveis={niveis}
                         onSelecionar={() => setSelecionada(i)}
                         onUpdate={(nova) => onChange(substituirRegra(lista, i, nova))}

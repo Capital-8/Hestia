@@ -1,7 +1,9 @@
 import {
+  findPileType,
   gerarArmaduraEstrutural,
   type ArmaduraTipo,
   type Element,
+  type FootingType,
   type Id,
   type Project,
 } from '@hestia/model';
@@ -33,6 +35,14 @@ function tipoDoElemento(project: Project, element: Element): { estrutural?: bool
   }
 }
 
+function tipoTemArmadura(project: Project, element: Element, tipo: { estrutural?: boolean; armadura?: unknown }): boolean {
+  if (Array.isArray(tipo.armadura) && tipo.armadura.length > 0) return true;
+  if (element.kind !== 'footing') return false;
+  const ft = tipo as Partial<FootingType>;
+  if (ft.shape !== 'blocoEstaca') return false;
+  return (ft.piles ?? []).some((pl) => (findPileType(project, pl.pileTypeId).armadura?.length ?? 0) > 0);
+}
+
 function conjuntoDeIds(v: ReadonlySet<Id> | readonly Id[] | undefined): ReadonlySet<Id> | null {
   if (!v) return null;
   return v instanceof Set ? v : new Set(v);
@@ -60,7 +70,7 @@ export function coletarBarrasEstruturais(project: Project, opts: OpcoesColetaArm
     if (opts.hidden?.has(element.id)) continue;
     if (levelIds && !levelIds.has((element as { levelId?: Id }).levelId ?? '')) continue;
     const tipo = tipoDoElemento(project, element);
-    if (!tipo || !Array.isArray(tipo.armadura) || tipo.armadura.length === 0) continue;
+    if (!tipo || !tipoTemArmadura(project, element, tipo)) continue;
     if ((element.kind === 'wall' || element.kind === 'slab' || element.kind === 'floor') && tipo.estrutural !== true) continue;
     const gerado = gerarArmaduraEstrutural(project, element, tipo as ArmaduraTipo);
     if (gerado.avisos.length > 0) out.avisos.push(...gerado.avisos);

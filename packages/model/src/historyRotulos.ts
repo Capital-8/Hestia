@@ -501,6 +501,10 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
       return 'Editar tipo de sapata';
     case 'deleteFootingType':
       return 'Excluir tipo de sapata';
+    case 'upsertPileType':
+      return 'Editar tipo de estaca';
+    case 'deletePileType':
+      return 'Excluir tipo de estaca';
     case 'upsertTextFamily':
       return 'Editar família de texto';
     case 'removeTextFamily':

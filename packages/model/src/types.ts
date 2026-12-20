@@ -51,7 +51,7 @@ import type { FacePaintEntry } from './facePaint.ts';
 import type { CurtainInstance, CurtainPanelType, CurtainSpec, MullionType } from './wallCurtainTypes.ts';
 import type { Column, ColumnType } from './column.ts';
 import type { Beam, BeamType } from './beam.ts';
-import type { Footing, FootingType } from './footing.ts';
+import type { Footing, FootingType, PileType } from './footing.ts';
 import type { MaterialAparencia, MaterialFisico, MaterialGraficos, MaterialIdentidade, MaterialTermico } from './materialBlocks.ts';
 import type { Furniture, FurnitureProjectData } from './furniture/types.ts';
 import type { SobreposicoesDe } from './sobreposicoes.ts';
@@ -73,7 +73,7 @@ export const SCHEMA_VERSION = 37;
 
 export type { Column, ColumnType, ColumnShape } from './column.ts';
 export type { Beam, BeamType, BeamShape, BeamJustify } from './beam.ts';
-export type { Footing, FootingType } from './footing.ts';
+export type { Footing, FootingType, PileType } from './footing.ts';
 export type { Stair, StairCurve, StairGenerator, StairLanding, StairRun, StairRunStyle, StairSpiralParams, StairType, StairUndersideStyle } from './stairTypes.ts';
 export type { Pool, PoolInternal, PoolInternalKind, PoolMepKind, PoolMepPoint, PoolShape, PoolShapeParams, PoolSide, PoolSpaLink, PoolTrough, PoolType } from './poolTypes.ts';
 export type { Brise, EstruturaBrise, ModulosBrise, SecaoRipaBrise, SentidoRipasBrise, TipoBrise, TipoModuloBrise } from './briseTypes.ts';
@@ -1393,6 +1393,8 @@ export interface Project {
   beamTypes?: Record<Id, BeamType>;
   /** Catálogo de tipos de sapata/bloco de fundação (decisão estrutural). */
   footingTypes?: Record<Id, FootingType>;
+  /** Catálogo opcional de tipos reutilizáveis de estaca (blocos sob estaca). Ausente = padrões em memória. */
+  pileTypes?: Record<Id, PileType>;
   elements: Record<Id, Element>;
   /** Deslocamento para a coordenada real, altitude da cota zero e norte verdadeiro (A.3). Ausente = tudo zero. */
   localizacao?: Localizacao;

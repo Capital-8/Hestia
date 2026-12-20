@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- propriedades estruturais e extrato do projeto no mesmo módulo. */
 /**
  * Dados de engenharia/estruturais puros (sem solver, sem engine/THREE): propriedades de seção de pilares, vigas e
  * sapatas, leitura normalizada do bloco `Material.fisico` e um extrato estrutural do projeto (nós, barras e placas).
@@ -21,7 +22,7 @@ import type { Vec2 } from '@hestia/geom';
 import { beamElevationSpan, beamLength, beamProfileDims, findBeamType, type BeamType } from './beam.ts';
 import { columnElevationSpan, findColumnType, type ColumnType } from './column.ts';
 import { floorArea, floorTypeThickness } from './floor.ts';
-import { findFootingType, footingElevationSpan, type FootingType } from './footing.ts';
+import { findFootingType, footingElevationSpan, footingShapeDims, type FootingType } from './footing.ts';
 import { levelElevation, wallBaseElevation, wallHeight, wallLength, wallType as typeOfWall } from './queries.ts';
 import { slabArea, slabTypeThickness } from './slab.ts';
 import {
@@ -176,17 +177,26 @@ export function beamSectionPerimeter(
 
 /** Propriedades da sapata/bloco vistas em planta (base retangular `width` × `length`) e volume. */
 export function footingProperties(
-  t: Pick<FootingType, 'width' | 'length' | 'thickness'>,
+  t: Pick<FootingType, 'width' | 'length' | 'thickness' | 'shape' | 'topWidth' | 'topLength' | 'baseHeight'>,
 ): FootingProperties {
-  const b = pos(t.width);
-  const l = pos(t.length);
-  const thickness = pos(t.thickness);
+  const dims = footingShapeDims(t);
+  const b = dims.width;
+  const l = dims.length;
+  const thickness = dims.thickness;
   const area = b * l;
   const ix = (b * l ** 3) / 12;
   const iy = (l * b ** 3) / 12;
+  let volume = area * thickness;
+  if (dims.shape === 'piramidal') {
+    const aBase = b * l;
+    const aTop = dims.topWidth * dims.topLength;
+    volume =
+      aBase * dims.baseHeight +
+      (dims.slopedHeight / 3) * (aBase + aTop + Math.sqrt(Math.max(0, aBase * aTop)));
+  }
   return {
     area,
-    volume: area * thickness,
+    volume,
     thickness,
     ix,
     iy,

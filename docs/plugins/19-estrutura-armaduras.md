@@ -14,6 +14,8 @@ Exportação/desenho de armadura (IFC, PDF, DXF, pranchas) está **fora de escop
 | `ColumnType`, `BeamType`, `FootingType` | `armadura?: ArmaduraDef[]`, `recobrimentoMm?: number` |
 | `Column`, `Beam`, `Footing` | `estrutural?: boolean` (instância) |
 | `Footing` | `outline?: Vec2[]` — contorno livre em planta, relativo a `at` (+ excentricidade) **antes** de `rotation` |
+| `FootingType` | `shape?: 'retangular'|'piramidal'|'blocoEstaca'`, `topWidth?`, `topLength?`, `baseHeight?`, `piles?: FootingPilePlacement[]` |
+| `Project` | `pileTypes?: Record<Id, PileType>` — catálogo opcional de estacas reutilizáveis (padrões em memória via `pileTypeMap/findPileType`; `DEFAULT_PILE_TYPES` = `pt_conc_30`) |
 
 - `recobrimentoMm` do TIPO (opcional, mm) é o recobrimento padrão usado quando a regra não define o seu. Ausente = 25 mm.
   A regra (`ArmaduraDef.recobrimentoMm`) sempre tem precedência.
@@ -33,7 +35,9 @@ Exportação/desenho de armadura (IFC, PDF, DXF, pranchas) está **fora de escop
 
 ```ts
 type ArmaduraPapel =
-  | 'longitudinal' | 'estribo' | 'malha' | 'borda' | 'abertura' | 'conector' | 'arranque' | 'pele';
+  | 'longitudinal' | 'estribo' | 'malha' | 'borda' | 'abertura' | 'conector' | 'arranque' | 'pele'
+  | 'estriboVertical' | 'diagonalX'; // bloco sob estaca (gaiola vertical XZ/YZ e diagonais em X nas faces)
+type ArmaduraDobraModo = 'auto' | 'ateFaceOposta' | 'fixo';
 type ArmaduraDirecao = 'axial' | 'transversal' | 'vertical' | 'horizontal' | 'x' | 'y' | 'normal';
 type ArmaduraFace =
   | 'A' | 'B' | 'C' | 'D' | 'ambas' | 'inferior' | 'superior' | 'faces'
@@ -60,6 +64,13 @@ interface ArmaduraDef {
         | 'malha' | 'dobra' | 'gancho' | 'retangular' | 'circular' | 'espiral';
   camada?: number;           // inteiro 0..50 (0 = mais externa); ordena camadas (malhas, longitudinais, pele, vigas)
   folgaCamadaMm?: number;    // 0..200 mm (padrão 10): folga livre entre camadas empilhadas (pilar/viga)
+  // Dobras/ganchos configuráveis por ponta (opcionais; ver §3.2):
+  dobraInicioModo?: 'auto' | 'ateFaceOposta' | 'fixo';
+  dobraFimModo?: 'auto' | 'ateFaceOposta' | 'fixo';
+  dobraInicioMm?: number;          // trecho reto fixo (mm), 0..100000; só com modo 'fixo'
+  dobraFimMm?: number;
+  dobraInicioDiametros?: number;   // alternativa em múltiplos de Ø (0..1000); só com modo 'fixo'
+  dobraFimDiametros?: number;
   // Arranque de sapata (opcionais; ver §3.6):
   arranqueNivelId?: string;       // nível de destino do topo do arranque (elevação do nível + deslocamento)
   arranqueDeslocamentoM?: number; // -1000..1000 m, padrão 0: somado à elevação de arranqueNivelId
@@ -82,6 +93,23 @@ em pilares, a extremidade A (primeiro ponto/`t0`) em vigas e o primeiro ponto do
 a extremidade B e o último ponto. `gancho` legado continua aplicando o mesmo ângulo às duas pontas quando os campos
 por extremidade não são informados. Cada gancho usa o raio de dobra mínimo da bitola/aço (`ARMADURA_DOBRAS`) e o
 trecho reto por ângulo (90° → 10Ø, 135° → 5Ø, 180° → 10Ø), inclusive quando os ângulos diferem entre as pontas.
+
+Dobras configuráveis por ponta (`dobraInicioModo`/`dobraFimModo`, aditivas):
+- `auto` (ausente): trecho reto automático pela norma (90°=10Ø, 135°=5Ø, 180°=10Ø), exatamente como antes.
+- `ateFaceOposta`: o trecho reto cresce até alcançar o alvo oposto, sempre dentro do concreto/cobrimento:
+  - em **malhas** (laje/piso/sapata), a ponta para junto da **malha oposta** mais próxima do interior: eixo da ponta
+    encosta na superfície da barra oposta (`z_alvo = z_eixo_oposto − (r_oposto + r_próprio)` para a face inferior subindo;
+    simetricamente para a superior descendo). Se não existir malha na face oposta (ou, na sapata piramidal, fora do
+    retângulo do topo), a ponta para na face de concreto oposta descontado cobrimento/raio; na piramidal usa a altura
+    local do tronco no ponto da ponta;
+  - em **longitudinais de pilar/viga**, o trecho reto vai até a face de concreto oposta (descontado cobrimento/raio),
+    na direção da dobra (para 90°/135°; em 180° não há direção para a face oposta: avisa e usa o comprimento
+    automático);
+- `fixo`: usa exatamente `dobra*Mm` **ou** `dobra*Diametros` como trecho reto **depois da dobra** (o arco/raio continua
+  sendo o da bitola/aço). Se não couber no concreto, o trecho é encurtado/ignorado com aviso, nunca sai do concreto.
+Validação: modo inválido, valores negativos/fora de faixa, `fixo` sem valor ou com mm e ×Ø simultâneos, valores de
+comprimento sem modo `fixo`, ou modo `fixo`/`ateFaceOposta` com gancho efetivo 0 são erros de `validarArmadura`.
+Regras sem campos novos continuam idênticas; os campos são preservados por `normalizarArmadura`.
 
 Defaults de gancho por papel (`gancho`/`ganchoInicio`/`ganchoFim` ausentes):
 
@@ -224,12 +252,13 @@ interface ArmaduraBarra {
     girada no plano da seção antes de encurtar (ex.: barra no meio da face curta).
 - **Estribos**: retângulo de cantos arredondados (raio centerline `R`), centro em `cob + Øest/2`; laço aberto com dois
   ganchos de 135° no mesmo canto, com dois trechos retos paralelos inclinados para dentro (abraçando o longitudinal de
-  canto), sem sobrepor os ramos principais; cantos arredondados densificados. Em pilar circular, o estribo é um anel
+  canto), sem sobrepor os ramos principais; cantos arredondados densificados. Em pilar circular/estaca redonda, o estribo é um anel
   circular de centro em `cob + Øest/2` e raio de eixo `Rc = largura/2 - cob - Øest/2`, com todas as barras/ganchos
-  dentro do concreto (`raio ≤ Rc`) e os longitudinais envolvidos (seu eixo fica em `largura/2 - cob - Øest - Ølong/2`);
-  dois ganchos de 90/135/180° com raio de dobra `R` e trecho reto `5Ø` (135°); no fechamento as duas curvas avançam
-  para dentro e se cruzam/sobrepõem (pequena abertura angular `2β ≈ 11,5°` no anel), formando visualmente um laço único
-  fechado, sem sair do círculo/cobrimento. Estações
+  dentro do concreto (`raio ≤ Rc`) e os longitudinais envolvidos (seu eixo fica em `largura/2 - cob - Øest - Ølong/2`).
+  O fechamento é uma **amarração por pequena sobreposição**: o anel dá uma volta completa e a ponta final avança um
+  pequeno arco (proporcional ao trecho reto do gancho, alguns graus) por dentro da ponta inicial, com leve deslocamento
+  radial para dentro — sem os dois ganchos em "U" para dentro do círculo; é um laço único que "se atravessa um pouco e
+  se amarra", com `anguloGraus = 0` gerando anel fechado exato sem sobreposição. Estações
   seguem `zonas`/`espacamentoCm` ao longo da altura, com margem de superfície `cob + Øest/2`. O canto do gancho
   alterna entre estações (TR/TL) no estribo retangular.
 
@@ -350,6 +379,74 @@ interface ArmaduraBarra {
   Se `zEnd <= zFoot + 1e-6`, avisa e ignora a regra de arranque. Com dobra de pé, o trecho vertical sobe de `zFoot`
   até `zEnd` (a dobra de 90° só é aplicada se `zEnd > zFoot + R`), mantendo todos os pontos dentro do concreto.
 
+### 3.7 Sapata piramidal (tronco de pirâmide)
+
+`FootingType.shape = 'piramidal'` usa `width`/`length` como base em `z0`, `thickness` como altura total e os opcionais
+`topWidth`/`topLength` (largura/comprimento do topo; default metade da base) e `baseHeight` (altura do prisma reto
+inferior antes do tronco; default 0, deve ser `< thickness`). `footingShapeDims` normaliza a geometria;
+`footingSectionAtZ`/`footingPyramidLocalTopZ` dão a seção horizontal e a altura local do concreto. O volume em
+`footingProperties` é `base×base×baseHeight + slantedHeight/3 × (A_base + A_topo + √(A_base×A_topo))`; a área em planta
+continua a da base. Geometria 3D: prisma inferior (se `baseHeight > 0`) + tronco de pirâmide (4 faces inclinadas).
+Armaduras:
+- **Malha inferior** recortada na base (`width×length`); **malha superior** recortada no retângulo do topo
+  (`topWidth×topLength`), com o mesmo cobrimento/camadas e camadas validadas pela espessura total.
+- **Ganchos de malha** usam a espessura local: `limitesZ(pt) = [z0 + cob + r, topoLocal(pt) − cob − r]`, onde
+  `topoLocal` é a superfície inclinada do tronco no ponto; `ateFaceOposta` para junto da malha superior apenas onde ela
+  existe (dentro do retângulo do topo), senão na face inclinada local. Se a espessura local no canto/perímetro não
+  comportar o gancho, ele é encurtado/ignorado com aviso.
+- **Estribo perimetral** (horizontal, `papel:'estribo'`/`borda`): em cada estação Z o contorno é o retângulo
+  interpolado da seção horizontal em Z (e limitado ao prisma, se `baseHeight > 0`), com o mesmo offset/cantos/ganchos
+  no canto convexo do retangular; a largura/comprimento do laço acompanham o tronco (menores em cima).
+- **Arranque** continua ancorado no topo (`z1`), com os modos de término por nível+deslocamento/altura fixa/legado.
+- Em `outline` livre o modelo continua tratando o contorno da base; sapata piramidal é pensada para base retangular.
+
+### 3.8 Bloco sob estaca: gaiola de estribos e estacas
+
+`FootingType.shape = 'blocoEstaca'` mantém `width×length×thickness` como o bloco retangular (altura = profundidade do
+bloco) e adiciona:
+- **`piles?: FootingPilePlacement[]`** — cada estaca com `{ id?, pileTypeId, x, y, penetracaoM, trechoAbaixoM }`:
+  `x`/`y` relativos ao centro do bloco (antes de excentricidade/rotação, transformados por `footingPileWorld`), `penetracaoM`
+  é o trecho dentro do bloco e `trechoAbaixoM` é o trecho abaixo da face inferior do bloco. O topo da estaca fica em
+  `z0 + penetracaoM` e a ponta em `z0 − trechoAbaixoM` (a estaca é cilindro de raio `radiusM`; penetração entre 0 e
+  `thickness`; trecho abaixo > 0). No 3D o bloco é extrudado e cada estaca vira cilindro sólido abaixo da base.
+- **`PileType` reutilizável** (`Project.pileTypes`, padrões em `DEFAULT_PILE_TYPES`/`findPileType`): `radiusM`,
+  `materialId`, `cost?`, `secaoArmadura?: 'circular'|'quadrada'` e `armadura?: ArmaduraDef[]`. A armadura da estaca usa
+  o mesmo schema de pilar (papéis `longitudinal` e `estribo`); o fuste é sempre circular, mas a gaiola pode ser:
+  - **circular**: longitudinais distribuídos no círculo interno (quantidade ou espaçamento; mínimo 6 se omitido) e
+    estribo circular (`estriboCircular2D`) com fechamento por sobreposição amarrada;
+  - **quadrada**: 4 barras nos cantos de um quadrado inscrito no fuste circular + estribo quadrado arredondado
+    (`estriboRetangular2D`); dimensões calculadas com cobrimento/cobrimento do estribo para caber no círculo.
+  Longitudinais da estaca sobem da ponta (`z0 − trechoAbaixoM + cob + r`) até o topo do bloco menos cobrimento/raio
+  (ancoragem no bloco), com ganchos `ganchoInicio`/`ganchoFim` opcionais (dobras fixa/até face oposta suportadas);
+  os estribos da estaca são distribuídos no trecho abaixo do bloco (`z0 − trechoAbaixoM + cob + r` até
+  `z0 − cob − r`) por `quantidade`/`espacamentoCm` (padrão 20 cm). `zonas` não são aplicadas na estaca.
+  Um bloco sem regras próprias ainda gera a armadura das estacas se os tipos de estaca tiverem regras (o wrapper
+  valida as regras das estacas e injeta no resumo/coleta; o coletor 3D/2D considera o elemento quando há armadura no
+  bloco **ou** nas estacas).
+- **Gaiola do bloco** (papéis novos, válidos só em `blocoEstaca`; avisam/ignoram em retangular/piramidal):
+  - `papel:'estribo'` (horizontal; na UI “Estribo horizontal”): laços fechados em XY distribuídos na altura por
+    `quantidade`/`espacamentoCm`, ganchos no canto convexo (mesma geometria do estribo perimetral de sapata).
+  - `papel:'estriboVertical'` (em pé, estilo estribo de viga): `direcao:'x'` = laço retangular fechado no plano **XZ**
+    (largura do bloco × altura útil), distribuído ao longo de Y; `direcao:'y'` = laço no plano **YZ**, distribuído ao
+    longo de X; com as duas direções (ou duas regras) os laços se cruzam formando a gaiola. Cada laço é contínuo, com
+    cantos arredondados e ganchos 135° (ou 0/90/135/180) num canto, usando `estacoesNaFaixa` no eixo perpendicular
+    (default 20 cm). Regras de `estriboVertical` são empilhadas por camada explícita/automática (`camada`/`folgaCamadaMm`),
+    recuando o laço interno para não coincidir no cruzamento dos laços XZ/YZ.
+  - `papel:'diagonalX'` (estribo vertical em X): em cada face selecionada (`face: 'A'|'B'|'C'|'D'|'laterais'`; `laterais`
+    ou ausente = 4 faces) gera pares de barras diagonais unindo os vértices opostos do retângulo interno da face
+    (A/B = planos YZ em x=∓W/2; C/D = planos XZ em y=∓L/2), recuadas por `cob + Ø/2`. `quantidade` (ou `espacamentoCm`)
+    divide a face em baias ao longo da horizontal, cada baia com um X (2 barras); `quantidade: 1` = X de canto a canto do
+    bloco. `gancho`/`ganchoInicio`/`ganchoFim` opcionais dobram as pontas para dentro do bloco (normal à face) com
+    raio/trecho próprio, encurtando/ignorando com aviso se não couber; `ateFaceOposta` não se aplica (usa automático).
+  - As margens de malhas/arranques no bloco seguem a regra do estribo perimetral quando `papel:'estribo'` existir.
+- **Validação**: `footingTypeError` (UI) e comandos/plugin recusam geometria piramidal inválida e estacas com raio ≤ 0,
+  penetração fora de `[0, thickness]`, trecho abaixo ≤ 0, centro fora do bloco (`|x|+raio > width/2` ou
+  `|y|+raio > length/2`) ou estacas sobrepostas (`distância < r1+r2`). `deletePileType` é bloqueado quando o tipo está
+  em uso por qualquer bloco; os padrões não podem ser excluídos (duplique para personalizar).
+- **Preview/UI**: o diálogo do tipo de sapata permite escolher o Modelo, editar a geometria piramidal, escolher/criar/
+  duplicar/excluir tipos de estaca (raio, material, seção da armadura circular/quadrada, armadura pelo próprio editor
+  interativo) e posicionar as estacas com presets de 1–6 unidades ou coordenadas/penetração/trecho abaixo manuais.
+
 ## 4. Exemplos de regras por elemento
 
 Pilar (`ColumnType.armadura`):
@@ -445,12 +542,52 @@ sapata. Sem esses campos vale o topo do pilar associado (`columnId`). O pé dobr
 `ganchoInicio ?? gancho` (padrão 90°); `0`/`reta` gera barra vertical reta e o pé continua apoiado acima da malha
 inferior.
 
+Exemplo de dobras configuráveis em malha de sapata (inferior sobe até a malha superior; superior desce com trecho fixo):
+
+```json
+[
+  { "papel": "malha", "direcao": "x", "face": "inferior", "bitolaMm": 10, "espacamentoCm": 15,
+    "ganchoInicio": 90, "dobraInicioModo": "ateFaceOposta", "ganchoFim": 90, "dobraFimModo": "ateFaceOposta" },
+  { "papel": "malha", "direcao": "x", "face": "superior", "bitolaMm": 8, "espacamentoCm": 15,
+    "ganchoInicio": 90, "dobraInicioModo": "fixo", "dobraInicioMm": 100 }
+]
+```
+
+Exemplo de bloco sob estaca com gaiola de estribos (horizontal, verticais XZ/YZ e diagonais em X) e uma estaca de
+armadura quadrada:
+
+```json
+{
+  "FootingType": {
+    "shape": "blocoEstaca", "width": 1.2, "length": 1.2, "thickness": 0.6,
+    "piles": [{ "pileTypeId": "pt_quadrado", "x": 0, "y": 0, "penetracaoM": 0.08, "trechoAbaixoM": 4 }],
+    "armadura": [
+      { "papel": "estribo", "bitolaMm": 8, "quantidade": 2, "gancho": 135 },
+      { "papel": "estriboVertical", "direcao": "x", "bitolaMm": 8, "quantidade": 2, "gancho": 135 },
+      { "papel": "estriboVertical", "direcao": "y", "bitolaMm": 8, "quantidade": 2, "gancho": 135 },
+      { "papel": "diagonalX", "face": "laterais", "bitolaMm": 8, "quantidade": 1, "gancho": 0 }
+    ]
+  },
+  "PileType": {
+    "id": "pt_quadrado", "name": "Estaca quadrada", "radiusM": 0.15, "materialId": "mat_concreto",
+    "secaoArmadura": "quadrada",
+    "armadura": [
+      { "papel": "longitudinal", "bitolaMm": 12.5, "quantidade": 4, "ganchoFim": 90 },
+      { "papel": "estribo", "bitolaMm": 5, "espacamentoCm": 20 }
+    ]
+  }
+}
+```
+
 ## 5. API exportada (`@hestia/model` — `armadura.ts`)
 
 ```ts
 const ARMADURA_LIMITS: { maxRegras: 32; maxZonas: 20; bitolaMinMm: 4; bitolaMaxMm: 40;
   espacamentoMinCm: 5; espacamentoMaxCm: 50; recobrimentoMinMm: 10; recobrimentoMaxMm: 100;
-  quantidadeMax: 1000; camadaMax: 50; maxBarrasPorRegra: 5000; densidadeAcoKgM3: 7850 };
+  quantidadeMax: 1000; camadaMax: 50; maxBarrasPorRegra: 5000; densidadeAcoKgM3: 7850;
+  dobraFixaMinMm: 0; dobraFixaMaxMm: 100000; dobraFixaMaxDiametros: 1000 };
+// Novos exports úteis: ARMADURA_DOBRA_MODOS, footingShapeDims, footingSectionAtZ, footingPyramidLocalTopZ,
+// footingPileWorld, footingCenteredRectWorld, pileTypeMap, findPileType, DEFAULT_PILE_TYPES.
 const ARMADURA_PADROES: { recobrimentoMm: 25; material: 'CA-50'; ganchoEstriboGraus: 135; ganchoBordaGraus: 90 };
 const ARMADURA_DOBRAS: { pinos: {...}; fatorReto: Record<number, number>; segmentosArco: Record<number, number> };
 
@@ -481,9 +618,12 @@ barras vazias, resumo zerado e avisos legíveis.
 ## 6. Validações e avisos de geração
 
 - `validarArmadura` valida `gancho`, `ganchoInicio` e `ganchoFim` (0/90/135/180 ou textos `reta`/`nenhum`/números
-  com `°`), `forma` (conjunto didático), `camada` (inteiro 0..50), `folgaCamadaMm` (0..200 mm) e os campos de arranque
+  com `°`), `forma` (conjunto didático), `camada` (inteiro 0..50), `folgaCamadaMm` (0..200 mm), os campos de arranque
   (`arranqueNivelId` texto não vazio até 100 caracteres; `arranqueDeslocamentoM` -1000..1000 m; `arranqueAlturaM`
-  0..1000 m), além dos campos e limites já existentes; `normalizarArmadura` preserva esses campos opcionais.
+  0..1000 m) e as dobras (`dobraInicioModo`/`dobraFimModo`, `dobra*Mm` 0..100000, `dobra*Diametros` 0..1000; regras de
+  combinação/gancho>0 descritas em §3.2), além dos campos e limites já existentes; `normalizarArmadura` preserva esses
+  campos opcionais. Papéis `estriboVertical` e `diagonalX` são aceitos e gerados apenas em `shape:'blocoEstaca'` (nos
+  demais modelos geram aviso e são ignorados). As regras das estacas são validadas com contexto próprio antes de gerar.
 - Avisos em `gerarArmaduraEstrutural` (nunca lança): seção/espessura insuficiente para cobrimento + estribo +
   longitudinais/estribo (ex.: seção retangular `<= 2×cob + 2×Øest + 2×Ølong`, ou pilar circular sem raio interno
   positivo), estribo/longitudinal ignorado — **não** há mais rejeição global por `ρ ≤ 0` no longitudinal: a dobra só
@@ -513,7 +653,7 @@ barras vazias, resumo zerado e avisos legíveis.
   Faces `A/B/C/D` cobrem as quatro faces do retângulo; `cantos` é uma família própria de 4 barras; `ambas`/`faces`/
   ausente distribui pelo perímetro interno arredondado de forma simétrica e uniforme (igual espaçamento de arco a
   partir do meio da face D; `4` nos cantos, `2` nos meios de A/B, `1` no centro). Em pilar `round` a face é só
-  metadado; o estribo é circular com os ganchos de fechamento cruzando/sobrepondo-se para formar um laço único.
+  metadado; o estribo é circular com fechamento por pequena sobreposição amarrada (uma ponta avança por dentro da outra, sem ganchos em U).
   `ρ = Rst - Øest/2 - Ølong/2` pode ser `≤ 0`: nesse caso o contorno útil é um retângulo de cantos retos (só os cantos
   perdem o arco; as faces retas continuam disponíveis). Camadas além da primeira reduzem `hx`/`hy` por Δ e o raio de
   canto para `max(0, ρ - Δ)`.
@@ -544,3 +684,10 @@ barras vazias, resumo zerado e avisos legíveis.
   inferior (as malhas superior/borda não alteram essa base).
 - `zonas` valem para estribos (pilar/viga) e malhas de parede; em laje/piso/sapata são ignoradas com aviso.
 - Exportação/desenhos de armadura (IFC/PDF/DXF/pranchas) não fazem parte desta geração.
+
+- Bloco sob estaca: a armadura das estacas (longitudinal/estribos) é didática como a de pilar; a gaiola do bloco não
+  simula colisão barra–barra com a armadura das estacas nem exige taxa mínima/ancoragem normativa; `zonas` não são
+  aplicadas nas estacas; o bloco considera apenas penetração geométrica e a ancoragem padrão do longitudinal até o topo
+  do bloco.
+- Sapata piramidal: `outline` livre continua sendo a base retangular da sapata piramidal (não há tronco poligonal
+  arbitrário); ganchos de malha em pontos de espessura local insuficiente são encurtados/ignorados com aviso.

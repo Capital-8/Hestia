@@ -74,7 +74,11 @@ export function ArmadurasHud(): ReactElement | null {
                       ? `${t('arm_papel_longitudinal')} (${t('tool_column')})`
                       : g.categoria === 'longitudinal:beam'
                         ? `${t('arm_papel_longitudinal')} (${t('tool_beam')})`
-                        : t(`arm_papel_${g.papel}`)}
+                        : g.papel === 'estriboVertical'
+                          ? t('arm_papel_estribo_vertical')
+                          : g.papel === 'diagonalX'
+                            ? t('arm_papel_diagonal_x')
+                            : t(`arm_papel_${g.papel}`)}
                   </span>
                   <b>{g.barras}</b>
                   <em>{fmtNum(g.pesoKg, 2, lang)} kg</em>

@@ -12,6 +12,20 @@ import { useT, type Dict } from '../editor/i18n.ts';
 import { Botao } from './kit/index.ts';
 import type { TipoArmaduraUI } from './SecaoArmadura.tsx';
 
+export type FormaSapataPrev = 'retangular' | 'piramidal' | 'blocoEstaca';
+export type SecaoArmaduraPrev = 'circular' | 'quadrada';
+
+/** Estaca configurada no bloco sob estaca (valores em m, posição local relativa ao centro do bloco). */
+export interface EstacaPreviaArmadura {
+  radiusM: number;
+  x: number;
+  y: number;
+  penetracaoM: number;
+  trechoAbaixoM: number;
+  secaoArmadura?: SecaoArmaduraPrev;
+  pileTypeId?: string;
+}
+
 /** Geometria real do tipo em edição (m). Sem ela, a prévia usa proporções didáticas de fallback. */
 export interface GeometriaPreviaArmadura {
   /** Forma da seção do pilar (`round` = circular). */
@@ -21,6 +35,17 @@ export interface GeometriaPreviaArmadura {
   thicknessM?: number;
   lengthM?: number;
   heightM?: number;
+  /** Forma da sapata/bloco (default `retangular`). */
+  shapeSapata?: FormaSapataPrev;
+  /** Sapata piramidal: largura/comprimento do topo (m). */
+  topWidthM?: number;
+  topLengthM?: number;
+  /** Sapata piramidal: altura do prisma reto inferior antes do tronco (m). */
+  baseHeightM?: number;
+  /** Pilar/estaca com concreto redondo: forma da gaiola de armadura (default `circular`). */
+  secaoArmadura?: SecaoArmaduraPrev;
+  /** Bloco sob estaca: estacas configuradas. */
+  piles?: EstacaPreviaArmadura[];
 }
 
 /** Nível do projeto para representar o término do arranque por nível + deslocamento. */
@@ -45,6 +70,8 @@ export interface EspecArmaduraUI {
   folga: boolean;
   distribuicao: boolean;
   terminoArranque: boolean;
+  /** Quando verdadeiro, o papel aceita configuração de trecho reto da dobra (`dobra*Modo`/mm/Ø). */
+  dobra: boolean;
 }
 
 const GANCHOS_COMPLETOS: readonly ValorGanchoUI[] = ['', '0', '90', '135', '180'];
@@ -57,6 +84,7 @@ const spec = (s: Partial<EspecArmaduraUI>): EspecArmaduraUI => ({
   folga: false,
   distribuicao: true,
   terminoArranque: false,
+  dobra: false,
   ...s,
 });
 const SPEC_FALLBACK = spec({});
@@ -70,6 +98,7 @@ const ESPEC_POR_TIPO: Record<TipoArmaduraUI, Partial<Record<ArmaduraPapel, Espec
       ganchosExtremos: true,
       camada: true,
       folga: true,
+      dobra: true,
     }),
     estribo: spec({ direcoes: ['horizontal'], ganchos: GANCHOS_COMPLETOS }),
   },
@@ -81,6 +110,7 @@ const ESPEC_POR_TIPO: Record<TipoArmaduraUI, Partial<Record<ArmaduraPapel, Espec
       ganchosExtremos: true,
       camada: true,
       folga: true,
+      dobra: true,
     }),
     estribo: spec({ direcoes: ['transversal'], ganchos: GANCHOS_COMPLETOS }),
     pele: spec({
@@ -96,6 +126,7 @@ const ESPEC_POR_TIPO: Record<TipoArmaduraUI, Partial<Record<ArmaduraPapel, Espec
       faces: ['inferior', 'superior', 'ambas'],
       ganchos: GANCHOS_COMPLETOS,
       camada: true,
+      dobra: true,
     }),
     arranque: spec({
       direcoes: ['vertical'],
@@ -107,6 +138,16 @@ const ESPEC_POR_TIPO: Record<TipoArmaduraUI, Partial<Record<ArmaduraPapel, Espec
       distribuicao: true,
     }),
     borda: spec({
+      ganchos: GANCHOS_COMPLETOS,
+      distribuicao: true,
+    }),
+    estriboVertical: spec({
+      direcoes: ['x', 'y'],
+      ganchos: GANCHOS_COMPLETOS,
+      distribuicao: true,
+    }),
+    diagonalX: spec({
+      faces: ['A', 'B', 'C', 'D', 'laterais'],
       ganchos: GANCHOS_COMPLETOS,
       distribuicao: true,
     }),
@@ -133,16 +174,16 @@ const ESPEC_POR_TIPO: Record<TipoArmaduraUI, Partial<Record<ArmaduraPapel, Espec
     }),
   },
   floor: {
-    malha: spec({ direcoes: ['x', 'y'], faces: ['inferior', 'superior', 'ambas'], ganchos: GANCHOS_COMPLETOS, camada: true }),
+    malha: spec({ direcoes: ['x', 'y'], faces: ['inferior', 'superior', 'ambas'], ganchos: GANCHOS_COMPLETOS, camada: true, dobra: true }),
     borda: spec({ faces: ['inferior', 'superior', 'ambas'], distribuicao: false }),
   },
   slab: {
-    malha: spec({ direcoes: ['x', 'y'], faces: ['inferior', 'superior', 'ambas'], ganchos: GANCHOS_COMPLETOS, camada: true }),
+    malha: spec({ direcoes: ['x', 'y'], faces: ['inferior', 'superior', 'ambas'], ganchos: GANCHOS_COMPLETOS, camada: true, dobra: true }),
     borda: spec({ faces: ['inferior', 'superior', 'ambas'], distribuicao: false }),
   },
 };
 
-/** Papéis aceitos por tipo, na ordem de exibição (lista e desenho). */
+/** Papéis aceitos por tipo, na ordem de exibição (lista e desenho). Legado: sapata sem forma contextual. */
 export const PAPEIS_POR_TIPO: Record<TipoArmaduraUI, readonly ArmaduraPapel[]> = {
   column: ['longitudinal', 'estribo'],
   beam: ['longitudinal', 'estribo', 'pele'],
@@ -151,6 +192,14 @@ export const PAPEIS_POR_TIPO: Record<TipoArmaduraUI, readonly ArmaduraPapel[]> =
   floor: ['malha', 'borda'],
   slab: ['malha', 'borda'],
 };
+
+const PAPEIS_BLOCO_ESTACA: readonly ArmaduraPapel[] = ['malha', 'arranque', 'estribo', 'estriboVertical', 'diagonalX'];
+
+/** Papéis aceitos por tipo+forma da sapata (bloco sob estaca inclui gaiola vertical e diagonais em X). */
+export function papeisPorTipo(tipo: TipoArmaduraUI, formaSapata?: FormaSapataPrev): readonly ArmaduraPapel[] {
+  if (tipo === 'footing' && formaSapata === 'blocoEstaca') return PAPEIS_BLOCO_ESTACA;
+  return PAPEIS_POR_TIPO[tipo];
+}
 
 /** Especificação contextual de opções para tipo+papel (sem opções inertes). */
 export function especificacaoPapel(tipo: TipoArmaduraUI, papel: ArmaduraPapel): EspecArmaduraUI {
@@ -221,6 +270,15 @@ function anguloGanchoPreview(v: ArmaduraDef['gancho'], padrao: number): number {
   if (ui === '0') return 0;
   if (ui === '') return padrao;
   return Number(ui);
+}
+
+/** Modo de dobra exposto nos atributos da prévia (`auto` quando ausente/legado). */
+function modoDobraPreview(
+  r: ArmaduraDef,
+  campo: 'dobraInicioModo' | 'dobraFimModo',
+): 'auto' | 'ateFaceOposta' | 'fixo' {
+  const v = r[campo];
+  return v === 'ateFaceOposta' || v === 'fixo' ? v : 'auto';
 }
 
 function qtyDe(r: ArmaduraDef, fallback: number, max = 60): number {
@@ -474,8 +532,9 @@ function estacoesFaixa(inicio: number, fim: number, def: ArmaduraDef, defaultSpa
 function regrasEmOrdem(
   tipo: TipoArmaduraUI,
   regras: readonly ArmaduraDef[],
+  formaSapata?: FormaSapataPrev,
 ): Array<{ r: ArmaduraDef; i: number }> {
-  const ordem = PAPEIS_POR_TIPO[tipo];
+  const ordem = papeisPorTipo(tipo, formaSapata);
   const rank = (p: ArmaduraPapel): number => {
     const k = ordem.indexOf(p);
     return k < 0 ? ordem.length : k;
@@ -531,6 +590,7 @@ interface FormaProps {
   onFace: (indice: number, face: ArmaduraFace) => void;
   geometria?: GeometriaPreviaArmadura;
   niveis?: readonly NivelPreviaArmadura[];
+  formaSapata?: FormaSapataPrev;
 }
 
 function eventosFace(
@@ -580,39 +640,25 @@ function ganchoRetangular(x0: number, y0: number, x1: number, y1: number, ang: n
 }
 
 /**
- * Ganchos circulares (fechamento): duas curvas simétricas a partir dos extremos do anel que avançam para dentro e se
- * cruzam/sobrepõem no ponto de fechamento, como no gerador (`estriboCircular2D`), formando um laço único.
+ * Fechamento do estribo circular (espelha `estriboCircular2D`): anel quase completo com uma ponta final curta que
+ * avança por dentro da ponta inicial, levemente deslocada para dentro ("se atravessa um pouco, se amarrando"), sem
+ * os dois ganchos em "U" para dentro do círculo.
  */
 function ganchoCircular(cx: number, cy: number, r: number, ang: number): ReactElement | null {
   if (!(ang > 0)) return null;
-  const beta = 0.1;
-  const rb = Math.max(2.2, r * 0.16);
-  const tail = Math.max(3, r * 0.28);
-  const aRad = (Math.min(180, Math.max(30, ang)) * Math.PI) / 180;
-  const segs = 8;
-  const arco = (px: number, py: number, travel: [number, number], turn: [number, number]): Array<[number, number]> => {
-    const out: Array<[number, number]> = [[px, py]];
-    for (let i = 1; i <= segs; i++) {
-      const th = (aRad * i) / segs;
-      out.push([
-        px + rb * (1 - Math.cos(th)) * turn[0] + rb * Math.sin(th) * travel[0],
-        py + rb * (1 - Math.cos(th)) * turn[1] + rb * Math.sin(th) * travel[1],
-      ]);
-    }
-    const dx = Math.sin(aRad) * turn[0] + Math.cos(aRad) * travel[0];
-    const dy = Math.sin(aRad) * turn[1] + Math.cos(aRad) * travel[1];
-    const fim = out[out.length - 1]!;
-    out.push([fim[0] + tail * dx, fim[1] + tail * dy]);
-    return out;
-  };
-  const s = Math.sin(beta);
-  const c = Math.cos(beta);
-  const pS: [number, number] = [r * c, r * s];
-  const pE: [number, number] = [r * c, -r * s];
-  const startPts = arco(pS[0], pS[1], [s, -c], [-c, -s]);
-  const endPts = arco(pE[0], pE[1], [s, c], [-c, s]);
-  const pontos = [...startPts, ...endPts];
-  const d = `M${pontos.map(([x, y]) => `${(cx + x).toFixed(2)} ${(cy - y).toFixed(2)}`).join(' L')}`;
+  const delta = clamp(0.14, 0.05, 0.22);
+  const offset = Math.min(Math.max(0.8, r * 0.14), Math.max(0.5, r * 0.2));
+  const totalSweep = 2 * Math.PI + 2 * delta;
+  const N = Math.max(40, Math.round(52 * (totalSweep / (2 * Math.PI))));
+  const pontos: Array<[number, number]> = [];
+  for (let i = 0; i <= N; i++) {
+    const f = i / N;
+    const theta = -delta + totalSweep * f;
+    const excess = clamp((theta - (2 * Math.PI - delta)) / (2 * delta), 0, 1);
+    const ri = r - offset * excess;
+    pontos.push([cx + ri * Math.cos(theta), cy + ri * Math.sin(theta)]);
+  }
+  const d = `M${pontos.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join(' L')}`;
   return (
     <path
       d={d}
@@ -702,6 +748,7 @@ function FormaColuna({
   geometria,
 }: FormaProps): ReactElement {
   const round = geometria?.shape === 'round';
+  const secaoArmaduraQuadrada = round && geometria?.secaoArmadura === 'quadrada';
   const diamM = positive(geometria?.widthM) || positive(geometria?.depthM) || 0.3;
   const fitRect = fitSection(geometria?.widthM, geometria?.depthM, 0.3, 0.4);
   const scale = round ? Math.min(SECAO.maxW, SECAO.maxH) / diamM : fitRect.scale;
@@ -755,6 +802,31 @@ function FormaColuna({
           const cover = coverM(r);
           const R = raioDobraCentroM(r.bitolaMm, materialDe(r));
           const ang = anguloGanchoPreview(r.gancho, ARMADURA_PADROES.ganchoEstriboGraus);
+          if (round && secaoArmaduraQuadrada) {
+            // Gaiola quadrada inscrita no concreto circular (mesma construção do gerador): quadrado arredondado
+            // com cantos sobre o raio interno disponível (`W = R + (maxRad - R)/√2`).
+            const maxRadCenter = Math.max(0, wM / 2 - cover - rad);
+            const W = maxRadCenter > R ? R + (maxRadCenter - R) / Math.SQRT2 : maxRadCenter;
+            if (!(W > 0)) return null;
+            const x0 = px(-W);
+            const x1 = px(W);
+            const y0 = py(W);
+            const y1 = py(-W);
+            const rx = clamp(R * scale, 0, Math.min(x1 - x0, y1 - y0) / 2);
+            return (
+              <g
+                key={i}
+                {...ev}
+                data-indice={i}
+                className={`arm-svg-grupo${sel ? ' arm-svg-sel' : ''}`}
+              >
+                <g data-papel="estribo" data-indice={i} data-estribo="retangular" data-secao-armadura="quadrada">
+                  <rect x={x0} y={y0} width={x1 - x0} height={y1 - y0} rx={rx} className={classeLinha('estribo', sel, 'arm-svg-estribo')} />
+                  {ganchoRetangular(x0, y0, x1, y1, ang)}
+                </g>
+              </g>
+            );
+          }
           if (round) {
             const W = wM / 2 - cover - rad;
             if (!(W > 0)) return null;
@@ -804,7 +876,24 @@ function FormaColuna({
         const delta = camadaInfo.delta;
         const faceEfetiva = columnFaceKey(r.face);
         const pontos: Array<{ x: number; y: number }> = [];
-        if (round) {
+        if (round && secaoArmaduraQuadrada) {
+          // 4 barras nos cantos da gaiola quadrada inscrita no círculo (espelha `generatePileArmor`/pilar quadrado):
+          // o canto respeita o estribo quadrado e o cobrimento radial (`aCanto = min(aStirMax, aBarMax)`).
+          const radEst = estD / 2;
+          const Rst = estD > 0 ? raioDobraCentroM(estD * 1000, enc.estMaterial) : 0;
+          const maxRadCenter = Math.max(0, wM / 2 - enc.estCover - radEst);
+          const Wcage = maxRadCenter > Rst ? Rst + (maxRadCenter - Rst) / Math.SQRT2 : maxRadCenter;
+          const aStirMax = Wcage - rad - radEst;
+          const aBarMax = Math.max(0, (wM / 2 - cover - rad) / Math.SQRT2);
+          const aCanto = Math.min(aStirMax, aBarMax) - delta;
+          if (!(aCanto > 1e-6)) return null;
+          pontos.push(
+            { x: px(-aCanto), y: py(-aCanto) },
+            { x: px(aCanto), y: py(-aCanto) },
+            { x: px(aCanto), y: py(aCanto) },
+            { x: px(-aCanto), y: py(aCanto) },
+          );
+        } else if (round) {
           const rInner = wM / 2 - coverInside - estD - rad;
           const rLayer = rInner - delta;
           if (!(rLayer > rad)) return null;
@@ -882,7 +971,10 @@ function FormaColuna({
               data-face={faceEfetiva}
               data-camada={camadaInfo.camada}
               data-indice={i}
-              data-forma={round ? 'round' : 'rect'}
+              data-forma={secaoArmaduraQuadrada ? 'quadrada' : round ? 'round' : 'rect'}
+              data-secao-armadura={secaoArmaduraQuadrada ? 'quadrada' : undefined}
+              data-dobra-inicio={modoDobraPreview(r, 'dobraInicioModo')}
+              data-dobra-fim={modoDobraPreview(r, 'dobraFimModo')}
             >
               {pontos.map((p, k) => (
                 <circle
@@ -1069,6 +1161,8 @@ function FormaViga({
                     data-camada={g.camada}
                     data-indice={i}
                     data-regra-face={r.face ?? 'inferior'}
+                    data-dobra-inicio={modoDobraPreview(r, 'dobraInicioModo')}
+                    data-dobra-fim={modoDobraPreview(r, 'dobraFimModo')}
                   >
                     {g.pontos.map((p, k) => (
                       <circle key={k} cx={p.x} cy={p.y} r={sel ? 3.1 : 2.5} className={classeDot('longitudinal', sel)} />
@@ -1185,7 +1279,15 @@ function FormaParede({
                 const off = (layer * 1.2 + (side === 'A' ? -sep / 2 : sep / 2)) * 0.6;
                 const classe = side === 'B' ? 'arm-svg-f-B' : '';
                 return (
-                  <g key={side} data-papel="malha" data-face={side} data-camada={layer} data-direcao={vertical ? 'vertical' : 'horizontal'}>
+                  <g
+                    key={side}
+                    data-papel="malha"
+                    data-face={side}
+                    data-camada={layer}
+                    data-direcao={vertical ? 'vertical' : 'horizontal'}
+                    data-dobra-inicio={modoDobraPreview(r, 'dobraInicioModo')}
+                    data-dobra-fim={modoDobraPreview(r, 'dobraFimModo')}
+                  >
                     {Array.from({ length: n }, (_, k) => {
                       if (vertical) {
                         const pos = x + pad + ((w - 2 * pad) * k) / Math.max(1, n - 1) + off;
@@ -1325,7 +1427,15 @@ function FormaSuperficie({
                 const ang = anguloGanchoPreview(r.gancho, 0);
                 const dirY = face === 'inferior' ? -1 : 1;
                 return (
-                  <g key={face} data-papel="malha" data-face={face} data-camada={info.camada} data-direcao={dirX ? 'x' : 'y'}>
+                  <g
+                    key={face}
+                    data-papel="malha"
+                    data-face={face}
+                    data-camada={info.camada}
+                    data-direcao={dirX ? 'x' : 'y'}
+                    data-dobra-inicio={modoDobraPreview(r, 'dobraInicioModo')}
+                    data-dobra-fim={modoDobraPreview(r, 'dobraFimModo')}
+                  >
                     {dirX ? (
                       <line x1={x + margin} y1={py} x2={x + w - margin} y2={py} className={classeLinha('malha', sel, 'arm-svg-malha-fio')} />
                     ) : (
@@ -1423,24 +1533,56 @@ function FormaSapata({
   onFace,
   geometria,
   niveis,
+  formaSapata: formaProp,
 }: FormaProps): ReactElement {
+  const forma: FormaSapataPrev = formaProp ?? geometria?.shapeSapata ?? 'retangular';
+  const isPiramidal = forma === 'piramidal';
+  const isBloco = forma === 'blocoEstaca';
   const larguraM = positive(geometria?.widthM) || positive(geometria?.lengthM) || 1.5;
+  const comprimentoM = positive(geometria?.lengthM) || larguraM;
   const thickReal = positive(geometria?.thicknessM);
   const thickM = thickReal || 0.5;
+  const topWidthM = clamp(
+    typeof geometria?.topWidthM === 'number' && Number.isFinite(geometria.topWidthM) && geometria.topWidthM > 0
+      ? geometria.topWidthM
+      : larguraM * 0.5,
+    0.01,
+    larguraM,
+  );
+  const baseHeightM = clamp(
+    typeof geometria?.baseHeightM === 'number' && Number.isFinite(geometria.baseHeightM) ? geometria.baseHeightM : 0,
+    0,
+    thickM,
+  );
   const maxW = 126;
   const scale = maxW / Math.max(0.5, larguraM);
   const footW = Math.min(maxW, Math.max(70, larguraM * scale));
   const footH = clamp(thickM * scale, 16, 44);
   const footX = 80 - footW / 2;
-  const footBottom = 136;
+  const footBottom = isBloco ? 100 : 136;
   const footY = footBottom - footH;
-  const colW = clamp(footW * 0.24, 16, 34);
+  const topWpx = isPiramidal ? clamp(footW * (topWidthM / larguraM), 8, footW) : footW;
+  const colWBase = clamp(footW * 0.24, 16, 34);
+  const colW = isPiramidal ? clamp(Math.min(colWBase, topWpx * 0.86), 8, 34) : colWBase;
   const colX = 80 - colW / 2;
   const colTop = 16;
   const colBottom = footY + 1;
   const alturaRefM = positive(geometria?.heightM) || 3;
   const fatura = thickM;
   const camadas = planejarCamadasSuperficiePrev(regras, fatura);
+  const pxPorMetroX = footW / Math.max(0.05, larguraM);
+  const pxPorMetroZ = footH / Math.max(0.05, thickM);
+  /** Largura da seção horizontal da sapata piramidal a `zRelM` acima da base (m) — mesma fórmula do modelo. */
+  const larguraMEmZ = (zRelM: number): number => {
+    if (!isPiramidal) return larguraM;
+    if (zRelM <= baseHeightM) return larguraM;
+    const denom = thickM - baseHeightM;
+    const f = denom > 1e-9 ? clamp((zRelM - baseHeightM) / denom, 0, 1) : 1;
+    return larguraM + (topWidthM - larguraM) * f;
+  };
+  const meiaLarguraPxEmZ = (zRelM: number): number => (larguraMEmZ(zRelM) / larguraM) * (footW / 2);
+  const hPrismaPx = footH * (baseHeightM / thickM);
+  const yTroncoIni = footBottom - hPrismaPx;
   let baseMalhaInferior = 0;
   for (let ri = 0; ri < regras.length; ri++) {
     const regra = regras[ri]!;
@@ -1456,17 +1598,107 @@ function FormaSapata({
     const d = clamp(depthM, 0.001, fatura);
     return face === 'inferior' ? footBottom - d * scale : footY + d * scale;
   };
+  const estacas = isBloco ? (geometria?.piles ?? []) : [];
+  const estacaMaxAbaixo = Math.max(
+    0.001,
+    ...estacas.map((p) => (Number.isFinite(p.trechoAbaixoM) && p.trechoAbaixoM > 0 ? p.trechoAbaixoM : 0)),
+  );
+  const renderEstacas = (): ReactElement | null => {
+    if (!isBloco || estacas.length === 0) return null;
+    const available = Math.max(8, 146 - footBottom);
+    return (
+      <g data-estacas={estacas.length}>
+        {estacas.map((p, k) => {
+          const pxC = 80 + (Number.isFinite(p.x) ? p.x : 0) * pxPorMetroX;
+          const raioM = positive(p.radiusM) || 0.15;
+          const wPx = clamp(2 * raioM * pxPorMetroX, 5, Math.max(8, footW * 0.7));
+          const frac = clamp((Number.isFinite(p.trechoAbaixoM) && p.trechoAbaixoM > 0 ? p.trechoAbaixoM : 0) / estacaMaxAbaixo, 0, 1);
+          const hBelow = 10 + frac * Math.max(6, available - 10);
+          const xL = pxC - wPx / 2;
+          const xR = pxC + wPx / 2;
+          const penM = clamp(Number.isFinite(p.penetracaoM) ? p.penetracaoM : 0, 0, thickM);
+          const penPx = penM * pxPorMetroZ;
+          const secao = p.secaoArmadura === 'quadrada' ? 'quadrada' : 'circular';
+          const nHoop = clamp(Math.floor(hBelow / 14), 1, 4);
+          return (
+            <g
+              key={k}
+              data-pile="1"
+              data-estaca={k + 1}
+              data-pile-index={k}
+              data-pile-type={p.pileTypeId ?? undefined}
+              data-secao-armadura={secao}
+            >
+              {penPx > 1.5 && (
+                <line
+                  x1={pxC}
+                  y1={footBottom - penPx}
+                  x2={pxC}
+                  y2={footBottom}
+                  className="arm-svg-nivel"
+                  data-pile-penetracao="1"
+                />
+              )}
+              <rect x={xL} y={footBottom} width={wPx} height={hBelow} className="arm-svg-concreto" data-forma="estaca" />
+              <line
+                x1={xL + wPx * 0.26}
+                y1={footBottom + 2}
+                x2={xL + wPx * 0.26}
+                y2={footBottom + hBelow - 2}
+                className="arm-svg-line arm-svg-c-arranque"
+              />
+              <line
+                x1={xR - wPx * 0.26}
+                y1={footBottom + 2}
+                x2={xR - wPx * 0.26}
+                y2={footBottom + hBelow - 2}
+                className="arm-svg-line arm-svg-c-arranque"
+              />
+              {Array.from({ length: nHoop }, (_, hi) => {
+                const yy = footBottom + ((hi + 0.5) * hBelow) / nHoop;
+                return secao === 'quadrada'
+                  ? <rect key={hi} x={xL + wPx * 0.2} y={yy - 1.5} width={wPx * 0.6} height={3} rx={0} fill="none" className="arm-svg-line arm-svg-c-estribo" />
+                  : <ellipse key={hi} cx={pxC} cy={yy} rx={wPx * 0.3} ry={1.5} fill="none" className="arm-svg-line arm-svg-c-estribo" />;
+              })}
+            </g>
+          );
+        })}
+      </g>
+    );
+  };
+
   return (
-    <>
+    <g data-forma-sapata={forma}>
       <rect x={colX} y={colTop} width={colW} height={Math.max(1, colBottom - colTop)} className="arm-svg-concreto" data-forma="pilar" />
-      <rect x={footX} y={footY} width={footW} height={footH} rx={2} className="arm-svg-concreto" data-forma="sapata" />
+      {isPiramidal ? (
+        <>
+          {baseHeightM > 1e-9 && (
+            <rect
+              x={footX}
+              y={yTroncoIni}
+              width={footW}
+              height={Math.max(0.5, footBottom - yTroncoIni)}
+              className="arm-svg-concreto"
+              data-forma="sapata"
+            />
+          )}
+          <polygon
+            points={`${footX},${yTroncoIni} ${footX + footW},${yTroncoIni} ${80 + topWpx / 2},${footY} ${80 - topWpx / 2},${footY}`}
+            className="arm-svg-concreto"
+            data-forma="sapata"
+          />
+        </>
+      ) : (
+        <rect x={footX} y={footY} width={footW} height={footH} rx={2} className="arm-svg-concreto" data-forma="sapata" />
+      )}
+      {renderEstacas()}
       <g {...faceEv('superior', 'S')}>
         <text x={footX - 8} y={footY + 8} className="arm-svg-face-label">S</text>
       </g>
       <g {...faceEv('inferior', 'I')}>
         <text x={footX - 8} y={footBottom - 8} className="arm-svg-face-label">I</text>
       </g>
-      {regrasEmOrdem('footing', regras).map(({ r, i }) => {
+      {regrasEmOrdem('footing', regras, forma).map(({ r, i }) => {
         const ev = eventosSelecao(i, disabled, onSelecionar, resumos?.[i]);
         const sel = selecionada === i;
         const d = bitolaM(r);
@@ -1476,28 +1708,40 @@ function FormaSapata({
           const dirX = r.direcao !== 'y' && r.direcao !== 'vertical';
           const faces = surfaceFacesPreview(r.face);
           const sp = Math.max(0.05, (r.espacamentoCm ?? 15) / 100);
-          const nEst = r.quantidade !== undefined
-            ? clamp(Math.round(r.quantidade), 2, 9)
-            : clamp(Math.round((footW / scale) / sp) + 1, 2, 9);
           return (
             <g key={i} {...ev} data-indice={i} className={`arm-svg-grupo${sel ? ' arm-svg-sel' : ''}`}>
               {faces.map((face) => {
                 const info = camadas.get(`${i}:${face}`) ?? { camada: r.camada ?? 0, centerDepth: cover + rad };
                 const py = pyFace(face, info.centerDepth);
-                const margin = Math.max(4, (cover + rad) * scale);
+                const isTopPiramidal = isPiramidal && face === 'superior';
+                const xa = isTopPiramidal ? 80 - topWpx / 2 : footX;
+                const xb = isTopPiramidal ? 80 + topWpx / 2 : footX + footW;
+                const larguraFaceM = isTopPiramidal ? topWidthM : larguraM;
+                const nEst = r.quantidade !== undefined
+                  ? clamp(Math.round(r.quantidade), 2, 9)
+                  : clamp(Math.round(larguraFaceM / sp) + 1, 2, 9);
+                const margin = Math.min(Math.max(4, (cover + rad) * scale), Math.max(1, (xb - xa) / 2 - 1));
                 const ang = anguloGanchoPreview(r.gancho, 0);
                 const dirY = face === 'inferior' ? -1 : 1;
                 return (
-                  <g key={face} data-papel="malha" data-face={face} data-camada={info.camada} data-direcao={dirX ? 'x' : 'y'}>
+                  <g
+                    key={face}
+                    data-papel="malha"
+                    data-face={face}
+                    data-camada={info.camada}
+                    data-direcao={dirX ? 'x' : 'y'}
+                    data-dobra-inicio={modoDobraPreview(r, 'dobraInicioModo')}
+                    data-dobra-fim={modoDobraPreview(r, 'dobraFimModo')}
+                  >
                     {dirX ? (
-                      <line x1={footX + margin} y1={py} x2={footX + footW - margin} y2={py} className={classeLinha('malha', sel, 'arm-svg-malha-fio')} />
+                      <line x1={xa + margin} y1={py} x2={xb - margin} y2={py} className={classeLinha('malha', sel, 'arm-svg-malha-fio')} />
                     ) : (
                       Array.from({ length: nEst }, (_, k) => {
-                        const px = footX + margin + ((footW - 2 * margin) * k) / Math.max(1, nEst - 1);
+                        const px = xa + margin + ((xb - xa - 2 * margin) * k) / Math.max(1, nEst - 1);
                         return <circle key={k} cx={px} cy={py} r={sel ? 2.1 : 1.7} className={classeDot('malha', sel)} />;
                       })
                     )}
-                    {marcasGanchoMalha(footX + margin, footX + footW - margin, py, dirY, ang, 'arm-svg-c-malha')}
+                    {marcasGanchoMalha(xa + margin, xb - margin, py, dirY, ang, 'arm-svg-c-malha')}
                   </g>
                 );
               })}
@@ -1596,14 +1840,16 @@ function FormaSapata({
           const insetBase = Number.isFinite(minMargemMalha)
             ? Math.min(insetNatural, Math.max(1.2, minMargemMalha - 1.5))
             : insetNatural;
-          const ix = Math.min(Math.max(0, footW / 2 - 4), insetBase);
-          const x0 = footX + ix;
-          const x1 = footX + footW - ix;
-          if (!(x1 > x0) || estacoes.length === 0) return null;
+          if (estacoes.length === 0) return null;
           return (
             <g key={i} {...ev} data-indice={i} className={`arm-svg-grupo${sel ? ' arm-svg-sel' : ''}`}>
               {estacoes.map((zRel, k) => {
                 const py = footBottom - (clamp(zRel, 0.001, thickM) / Math.max(1e-6, thickM)) * footH;
+                const halfPx = isPiramidal ? meiaLarguraPxEmZ(zRel) : footW / 2;
+                const ix = Math.min(Math.max(0, halfPx - 4), insetBase);
+                const x0 = 80 - halfPx + ix;
+                const x1 = 80 + halfPx - ix;
+                if (!(x1 > x0)) return null;
                 return (
                   <g
                     key={k}
@@ -1630,9 +1876,165 @@ function FormaSapata({
             </g>
           );
         }
+        if (r.papel === 'estriboVertical') {
+          const ang = anguloGanchoPreview(r.gancho, ARMADURA_PADROES.ganchoEstriboGraus);
+          const dirY = r.direcao === 'y';
+          const R = raioDobraCentroM(r.bitolaMm, materialDe(r));
+          const insetX = Math.max(1, (cover + rad) * pxPorMetroX);
+          const insetV = clamp((cover + rad) * pxPorMetroZ, 1, Math.max(1, footH / 2 - 1));
+          const xa = footX + insetX;
+          const xb = footX + footW - insetX;
+          const yT = footY + insetV;
+          const yB = footBottom - insetV;
+          const perpM = dirY ? larguraM : comprimentoM;
+          const perpHalf = Math.max(0.01, perpM / 2 - cover - rad);
+          const estacoes = estacoesFaixa(-perpHalf, perpHalf, r, 20, 30);
+          const nEst = estacoes.length;
+          const quantidadeEf = r.quantidade ?? nEst;
+          if (!dirY) {
+            if (!(xb > xa) || !(yB > yT)) return null;
+            const rx = clamp(R * pxPorMetroX, 0, Math.min(xb - xa, yB - yT) / 2);
+            return (
+              <g key={i} {...ev} data-indice={i} className={`arm-svg-grupo${sel ? ' arm-svg-sel' : ''}`}>
+                <g
+                  data-papel="estriboVertical"
+                  data-indice={i}
+                  data-direcao="x"
+                  data-estacoes={nEst}
+                  data-quantidade={quantidadeEf}
+                  data-gancho={ang}
+                >
+                  <rect
+                    x={xa}
+                    y={yT}
+                    width={xb - xa}
+                    height={yB - yT}
+                    rx={rx}
+                    className={classeLinha('estriboVertical', sel, 'arm-svg-estribo')}
+                  />
+                  {ang > 0 && ganchoRetangular(xa, yT, xb, yB, ang)}
+                  {Array.from({ length: Math.min(3, Math.max(0, nEst - 1)) }, (_, k) => {
+                    const off = ((k + 1) / (Math.min(3, nEst - 1) + 1)) * (xb - xa) * 0.18;
+                    return (
+                      <line
+                        key={k}
+                        x1={xa + off}
+                        y1={yT + 2}
+                        x2={xa + off}
+                        y2={yB - 2}
+                        className="arm-svg-line arm-svg-c-estriboVertical"
+                        data-estacao-visual={k + 1}
+                      />
+                    );
+                  })}
+                </g>
+              </g>
+            );
+          }
+          return (
+            <g key={i} {...ev} data-indice={i} className={`arm-svg-grupo${sel ? ' arm-svg-sel' : ''}`}>
+              <g
+                data-papel="estriboVertical"
+                data-indice={i}
+                data-direcao="y"
+                data-estacoes={nEst}
+                data-quantidade={quantidadeEf}
+                data-gancho={ang}
+              >
+                {estacoes.map((station, k) => {
+                  const px = 80 + station * pxPorMetroX;
+                  return (
+                    <g key={k} data-estacao={k}>
+                      <line
+                        x1={px}
+                        y1={yT}
+                        x2={px}
+                        y2={yB}
+                        className={classeLinha('estriboVertical', sel, 'arm-svg-estribo')}
+                      />
+                      {ang > 0 && k === 0 && ganchoRetangular(px - 1, yT, px + 1, yB, ang)}
+                    </g>
+                  );
+                })}
+              </g>
+            </g>
+          );
+        }
+        if (r.papel === 'diagonalX') {
+          const ang = anguloGanchoPreview(r.gancho, 0);
+          const face: 'A' | 'B' | 'C' | 'D' | 'laterais' =
+            r.face === 'A' || r.face === 'B' || r.face === 'C' || r.face === 'D' || r.face === 'laterais'
+              ? r.face
+              : 'laterais';
+          const insetX = Math.max(2, (cover + rad) * pxPorMetroX);
+          const insetV = clamp((cover + rad) * pxPorMetroZ, 2, Math.max(2, footH / 2 - 1));
+          const yT = footY + insetV;
+          const yB = footBottom - insetV;
+          let xa = footX + insetX;
+          let xb = footX + footW - insetX;
+          if (face === 'A' || face === 'B') {
+            const strip = Math.max(14, (xb - xa) * 0.24);
+            if (face === 'A') xb = xa + strip;
+            else xa = xb - strip;
+          }
+          if (!(xb > xa) || !(yB > yT)) return null;
+          const baiasNum = r.quantidade !== undefined
+            ? clamp(Math.round(r.quantidade), 1, 20)
+            : r.espacamentoCm !== undefined
+              ? clamp(Math.ceil(larguraM / Math.max(0.05, r.espacamentoCm / 100)), 1, 20)
+              : 1;
+          const dx = (xb - xa) / baiasNum;
+          return (
+            <g key={i} {...ev} data-indice={i} className={`arm-svg-grupo${sel ? ' arm-svg-sel' : ''}`}>
+              <g
+                data-papel="diagonalX"
+                data-indice={i}
+                data-face={face}
+                data-baias={baiasNum}
+                data-quantidade={baiasNum}
+                data-gancho={ang}
+              >
+                {Array.from({ length: baiasNum }, (_, k) => {
+                  const x0 = xa + k * dx;
+                  const x1 = x0 + dx;
+                  return (
+                    <g key={k} data-baia={k}>
+                      <path
+                        d={`M${x0.toFixed(2)} ${yT.toFixed(2)} L${x1.toFixed(2)} ${yB.toFixed(2)}`}
+                        fill="none"
+                        className={classeLinha('diagonalX', sel)}
+                      />
+                      <path
+                        d={`M${x0.toFixed(2)} ${yB.toFixed(2)} L${x1.toFixed(2)} ${yT.toFixed(2)}`}
+                        fill="none"
+                        className={classeLinha('diagonalX', sel)}
+                      />
+                      {ang > 0 && (
+                        <>
+                          <path
+                            d={`M${(x0 + 2).toFixed(2)} ${yT.toFixed(2)} v5`}
+                            fill="none"
+                            className="arm-svg-gancho arm-svg-c-diagonalX"
+                            data-gancho={ang}
+                          />
+                          <path
+                            d={`M${(x1 - 2).toFixed(2)} ${yB.toFixed(2)} v-5`}
+                            fill="none"
+                            className="arm-svg-gancho arm-svg-c-diagonalX"
+                            data-gancho={ang}
+                          />
+                        </>
+                      )}
+                    </g>
+                  );
+                })}
+              </g>
+            </g>
+          );
+        }
         return null;
       })}
-    </>
+    </g>
   );
 }
 
@@ -1644,6 +2046,7 @@ interface ArmaduraPreviaProps {
   disabled?: boolean;
   geometria?: GeometriaPreviaArmadura;
   niveis?: readonly NivelPreviaArmadura[];
+  formaSapata?: FormaSapataPrev;
   onSelecionar: (indice: number) => void;
   onFace: (indice: number, face: ArmaduraFace) => void;
   onCamada?: (indice: number, camada: number) => void;
@@ -1657,6 +2060,7 @@ export function ArmaduraPrevia({
   disabled,
   geometria,
   niveis,
+  formaSapata,
   onSelecionar,
   onFace,
   onCamada,
@@ -1667,6 +2071,7 @@ export function ArmaduraPrevia({
   const camadaVisivel = ativa ? especificacaoPapel(tipo, ativa.papel).camada : false;
   const camadasVisiveis = ativa && camadaVisivel && onCamada ? [0, 1, 2, 3] : [];
   const forma = geometria?.shape === 'round' ? 'round' : geometria ? 'real' : 'fallback';
+  const formaSapataEf = formaSapata ?? geometria?.shapeSapata ?? 'retangular';
   return (
     <div className={`arm-previa${tipo === 'column' ? ' arm-previa--column' : ''}`}>
       <div className="arm-previa-topo">
@@ -1681,6 +2086,7 @@ export function ArmaduraPrevia({
           className="arm-previa-svg"
           data-tipo={tipo}
           data-geometria={forma}
+          data-forma-sapata={tipo === 'footing' ? formaSapataEf : undefined}
         >
           {tipo === 'column' && (
             <FormaColuna regras={regras} selecionada={selecionada} resumos={resumos} disabled={disabled} onSelecionar={onSelecionar} onFace={onFace} geometria={geometria} />
@@ -1695,7 +2101,7 @@ export function ArmaduraPrevia({
             <FormaSuperficie regras={regras} selecionada={selecionada} resumos={resumos} disabled={disabled} onSelecionar={onSelecionar} onFace={onFace} geometria={geometria} tipoSuperficie={tipo} />
           )}
           {tipo === 'footing' && (
-            <FormaSapata regras={regras} selecionada={selecionada} resumos={resumos} disabled={disabled} onSelecionar={onSelecionar} onFace={onFace} geometria={geometria} niveis={niveis} />
+            <FormaSapata regras={regras} selecionada={selecionada} resumos={resumos} disabled={disabled} onSelecionar={onSelecionar} onFace={onFace} geometria={geometria} niveis={niveis} formaSapata={formaSapataEf} />
           )}
         </svg>
       </div>
@@ -1826,6 +2232,21 @@ export function MiniaturaPreset({ tipo, regra }: { tipo: TipoArmaduraUI; regra: 
             <>
               <path d="M20 7 V27 H17" fill="none" className={`arm-svg-line arm-svg-c-${papel}`} />
               <path d="M24 7 V27 H27" fill="none" className={`arm-svg-line arm-svg-c-${papel}`} />
+            </>
+          ) : papel === 'estriboVertical' ? (
+            regra.direcao === 'y' ? (
+              <>
+                <line x1={14} y1={20} x2={14} y2={27} className={`arm-svg-line arm-svg-c-${papel}`} />
+                <line x1={22} y1={20} x2={22} y2={27} className={`arm-svg-line arm-svg-c-${papel}`} />
+                <line x1={30} y1={20} x2={30} y2={27} className={`arm-svg-line arm-svg-c-${papel}`} />
+              </>
+            ) : (
+              <rect x={9} y={19} width={26} height={9} rx={2} fill="none" className={`arm-svg-line arm-svg-c-${papel}`} />
+            )
+          ) : papel === 'diagonalX' ? (
+            <>
+              <path d="M9 20 L35 27" fill="none" className={`arm-svg-line arm-svg-c-${papel}`} />
+              <path d="M35 20 L9 27" fill="none" className={`arm-svg-line arm-svg-c-${papel}`} />
             </>
           ) : papel === 'estribo' || papel === 'borda' ? (
             <>

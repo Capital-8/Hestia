@@ -20,6 +20,8 @@ export const PAPEIS_ARMADURA: readonly ArmaduraPapel[] = [
   'arranque',
   'abertura',
   'pele',
+  'estriboVertical',
+  'diagonalX',
 ];
 
 /** Cor especial da armadura longitudinal de pilar (vertical), distinta do vermelho das vigas. */
@@ -35,6 +37,8 @@ export const CORES_PAPEL_ARMADURA: Record<ArmaduraPapel, string> = {
   arranque: '#06b6d4',
   abertura: '#ec4899',
   pele: '#a3e635',
+  estriboVertical: '#f97316',
+  diagonalX: '#d946ef',
 };
 
 export const COR_FALLBACK_ARMADURA = '#94a3b8';
@@ -58,6 +62,8 @@ export const CATEGORIAS_COR_ARMADURA: readonly CategoriaCorArmadura[] = [
   'arranque',
   'abertura',
   'pele',
+  'estriboVertical',
+  'diagonalX',
 ];
 
 /** Mapa opcional papel → cor (`#rrggbb` ou nome CSS), para a UI sobrescrever a paleta sugerida. */

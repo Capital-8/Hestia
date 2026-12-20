@@ -4,6 +4,7 @@ import { previewMiniatureSvg } from './dialogs/openingType/previewViews.ts';
 import {
   ceilingTypeThickness,
   floorTypeThickness,
+  footingShapeDims,
   roofTypeThickness,
   slabTypeThickness,
   wallThicknessOf,
@@ -377,12 +378,49 @@ function BeamDrawing({ t }: { t: BeamType }): ReactElement {
 }
 
 function FootingDrawing({ t }: { t: FootingType }): ReactElement {
+  const dims = footingShapeDims(t);
   const maxDim = Math.max(t.width, t.length, 0.1);
   const s = 64 / maxDim;
   const w = t.width * s;
   const l = t.length * s;
   const x0 = 100 - w / 2;
   const y0 = 60 - l / 2;
+  if (dims.shape === 'blocoEstaca') {
+    const r = Math.max(2.5, Math.min(0.15 * s, Math.min(w, l) * 0.45));
+    const piles = t.piles ?? [];
+    return (
+      <svg viewBox="0 0 200 120" preserveAspectRatio="xMidYMid meet" role="img">
+        <rect x={x0} y={y0} width={w} height={l} fill="#e2e8f0" stroke="#475569" strokeWidth={1.5} />
+        {piles.map((pl, i) => (
+          <circle
+            key={pl.id ?? i}
+            cx={100 + pl.x * s}
+            cy={60 + pl.y * s}
+            r={r}
+            fill="#94a3b8"
+            stroke="#334155"
+            strokeWidth={1}
+          />
+        ))}
+      </svg>
+    );
+  }
+  if (dims.shape === 'piramidal') {
+    const tw = dims.topWidth * s;
+    const tl = dims.topLength * s;
+    const tx0 = 100 - tw / 2;
+    const ty0 = 60 - tl / 2;
+    return (
+      <svg viewBox="0 0 200 120" preserveAspectRatio="xMidYMid meet" role="img">
+        <rect x={x0} y={y0} width={w} height={l} fill="#e2e8f0" stroke="#475569" strokeWidth={1.5} />
+        <rect x={tx0} y={ty0} width={tw} height={tl} fill="#cbd5e1" stroke="#334155" strokeWidth={1} />
+        <line x1={x0} y1={y0} x2={tx0} y2={ty0} stroke="#64748b" strokeWidth={0.8} strokeDasharray="3 2" />
+        <line x1={x0 + w} y1={y0} x2={tx0 + tw} y2={ty0} stroke="#64748b" strokeWidth={0.8} strokeDasharray="3 2" />
+        <line x1={x0 + w} y1={y0 + l} x2={tx0 + tw} y2={ty0 + tl} stroke="#64748b" strokeWidth={0.8} strokeDasharray="3 2" />
+        <line x1={x0} y1={y0 + l} x2={tx0} y2={ty0 + tl} stroke="#64748b" strokeWidth={0.8} strokeDasharray="3 2" />
+      </svg>
+    );
+  }
   const pw = w * 0.35;
   const pl = l * 0.35;
   const px0 = 100 - pw / 2;

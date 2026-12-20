@@ -18,7 +18,9 @@ persistido é o mesmo contrato de `@hestia/model` (`ArmaduraDef` em `packages/mo
 - Diálogos:
   - `ColumnTypeDialog.tsx`, `BeamTypeDialog.tsx`, `FootingTypeDialog.tsx`: a seção aparece depois dos campos
     existentes (pilar, viga e sapata já são estruturais por natureza) e recebe a geometria do rascunho
-    (`shape/width/depth`, `width/length/thickness`) e, na sapata, os níveis do projeto (`niveis`).
+    (`shape/width/depth`, `width/length/thickness`) e, na sapata, os níveis do projeto (`niveis`). O diálogo de sapata
+    oferece o seletor **Modelo da sapata** (`Retangular`/`Piramidal`/`Bloco sob estaca`), campos do topo/base reta na
+    piramidal e, no bloco sob estaca, a seção `SecaoEstacas` (estacas reutilizáveis + posicionamento).
   - `WallTypeDialog.tsx` (aba **Estrutura**), `FloorTypeDialog.tsx` e `SlabTypeDialog.tsx`: a seção aparece quando a
     caixa **Elemento estrutural** (`estrutural`) está marcada; sem a marcação, um texto curto explica como ativá-la.
     Recebem a espessura real do tipo (`wallThicknessOf`/`floorTypeThickness`/`slabTypeThickness`). Sem geometria (por
@@ -30,15 +32,20 @@ persistido é o mesmo contrato de `@hestia/model` (`ArmaduraDef` em `packages/mo
 1. Abra **Editar tipo** do elemento. A seção **Armadura** mostra a **prévia interativa** à esquerda e o editor compacto
    à direita (em telas estreitas empilha):
    - **cartões agrupados por papel** (na ordem de `PAPEIS_POR_TIPO` do tipo), com cabeçalho e contagem em cada grupo:
-     pilar (`Longitudinal`, `Estribo`), viga (`Longitudinal`, `Estribo`, `Pele`), sapata (`Malha`, `Arranque`,
-     `Estribo perimetral`), parede (`Malha`, `Conector`, `Borda`, `Abertura`), piso/laje (`Malha`, `Borda`). Regras
+     pilar (`Longitudinal`, `Estribo`), viga (`Longitudinal`, `Estribo`, `Pele`), sapata retangular/piramidal (`Malha`,
+     `Arranque`, `Estribo perimetral`), sapata em bloco sob estaca (`Malha`, `Arranque`, `Estribo horizontal`,
+     `Estribo vertical`, `Diagonal em X`), parede (`Malha`, `Conector`, `Borda`, `Abertura`), piso/laje (`Malha`,
+     `Borda`). Regras
      antigas de sapata com `papel: 'borda'` continuam abrindo no seletor e equivalem ao estribo perimetral. Só as
      regras do grupo aparecem nele; ids (`${baseId}-${indice}-...`) e seleção usam sempre o índice original da regra;
    - **prévia fiel à seção do 3D**: usa a geometria real do tipo (escala uniforme, cobrimento e bitola dos estribos);
      cada camada é posicionada pelo Δ real do modelo (espessura da camada anterior = maior bitola da camada + folga
-     `folgaCamadaMm`, padrão 10 mm), sem inset fixo exagerado. Pilar circular (`shape: 'round'`) desenha concreto
-     circular, **estribo circular** com indicador de gancho e longitudinais distribuídos no círculo interno (faces,
-     cantos ou perímetro). No pilar retangular, `ambas` distribui de forma simétrica/perimetral pelo contorno interno
+     `folgaCamadaMm`, padrão 10 mm), sem inset fixo exagerado. Pilar/estaca circular (`shape: 'round'`) desenha concreto
+     circular; com `secaoArmadura: 'circular'` (padrão) mostra o **estribo circular** com o fechamento por pequena
+     sobreposição amarrada (uma ponta avança por dentro da outra, sem ganchos em "U") e longitudinais distribuídos no
+     círculo interno (faces, cantos ou perímetro); com `secaoArmadura: 'quadrada'` (estaca com armadura quadrada) mostra
+     o mesmo concreto circular com **estribo quadrado arredondado** de 4 cantos e 4 barras nos cantos. No pilar
+     retangular, `ambas` distribui de forma simétrica/perimetral pelo contorno interno
      arredondado (cantos para quantidade múltipla de 4/4 cantos); na viga, `ambas` repete a quantidade em superior e
      inferior e a pele fica nas laterais na posição real da camada; a armadura longitudinal de **pilar** aparece em
      **azul** (classe `.arm-previa--column` + token `--reveal`), distinta do vermelho das vigas;
@@ -48,7 +55,12 @@ persistido é o mesmo contrato de `@hestia/model` (`ArmaduraDef` em `packages/mo
      externo em relação às malhas/ganchos/arranques, com dois ganchos no canto quando `gancho > 0`
      (`gancho: 0` fecha o laço sem ganchos); e arranque com término desenhado conforme o modo (topo do pilar legado,
      nível + deslocamento ou altura fixa, usando `geometria`/`niveis`); paredes, pisos e lajes usam a espessura real
-     para posicionar as camadas das faces e também mostram os ganchos de malha quando configurados;
+     para posicionar as camadas das faces e também mostram os ganchos de malha quando configurados. Na **sapata
+     piramidal**, a prévia desenha a elevação trapezoidal real (prisma base + tronco): malha superior limitada ao
+     retângulo do topo, malha inferior na base e estribo perimetral com largura interpolada em cada estação de altura.
+     No **bloco sob estaca**, a prévia mostra as estacas abaixo do bloco (fustes cilíndricos nas posições configuradas)
+     e desenha a gaiola: `estribo` horizontal em linhas/laços por estação, `estriboVertical` `x` como laço vertical XZ
+     e `y` como estações verticais YZ, e `diagonalX` como X nas faces selecionadas (clicáveis como as demais barras);
    - **clicar numa barra/desenho** seleciona a regra correspondente e abre os campos dela (as demais regras ficam em
      cartões compactos). O desenho também respeita cores e ordem por papel;
    - **rótulos de face** no desenho e botões de face abaixo da prévia trocam a face da regra selecionada;
@@ -68,8 +80,10 @@ persistido é o mesmo contrato de `@hestia/model` (`ArmaduraDef` em `packages/mo
 | Viga | Pele | `vertical` (fixa) | `laterais`, `lateralA`, `lateralB` | — (reta) | sim | sim | sim |
 | Sapata | Malha | `x`, `y` | `inferior`, `superior`, `ambas` | auto/reta/90/135/180° (ambas as pontas) | sim | — | sim |
 | Sapata | Arranque | `vertical` (fixa) | — | auto (90°)/reta | — | — | sim + término |
-| Sapata | Estribo perimetral | — | — (ignorada com distribuição; fallback legado inferior/superior/ambas sem distribuição) | auto (135°)/reta/90/135/180° (`0` = laço fechado) | — | — | sim (ao longo da altura/espessura: quantidade ou espaçamento) |
+| Sapata | Estribo perimetral / horizontal | — | — (ignorada com distribuição; fallback legado inferior/superior/ambas sem distribuição) | auto (135°)/reta/90/135/180° (`0` = laço fechado) | — | — | sim (ao longo da altura/espessura: quantidade ou espaçamento) |
 | Sapata | Borda (legado) | — | — | equivalente ao estribo perimetral | — | — | sim (igual ao estribo perimetral) |
+| Bloco sob estaca | Estribo vertical (gaiola) | `x` (plano XZ) / `y` (plano YZ) | — | auto/reta/90/135/180° | — | — | sim (quantidade ou espaçamento no eixo perpendicular) |
+| Bloco sob estaca | Diagonal em X | — | `A`, `B`, `C`, `D`, `laterais` (ou ausente) | auto/reta/90/135/180° (ganchos para dentro do bloco) | — | — | sim (quantidade = nº de baias/X ao longo da face; ou espaçamento) |
 | Parede | Malha | `vertical`, `horizontal` | `A`, `B`, `ambas`, `faces` | auto/reta/90/135/180° | sim | — | sim |
 | Parede | Conector | `normal` (fixa) | — | auto/reta/90° | — | — | sim |
 | Parede | Borda | `vertical` (fixa) | `A`, `B`, `ambas`, `faces` | auto/reta/90/135/180° | — | — | — |
@@ -97,9 +111,16 @@ persistido é o mesmo contrato de `@hestia/model` (`ArmaduraDef` em `packages/mo
    - **Avançado** (recolhível): **Gancho** (somente quando suportado, com opções contextuais; no pilar longitudinal e na
      viga longitudinal são dois seletores independentes — topo/pé e extremidade A/B — com opções automático/herda,
      reta 0°, 90°, 135° e 180°; nas malhas de sapata/piso/laje/parede e no estribo perimetral da sapata é um seletor
-     único que aplica o gancho às duas pontas, padrão automático = 135° no estribo perimetral), **Aço** (CA-50/CA-60),
-     **Camada** (índice 0 = mais externa; somente quando aplicável) e **Folga entre camadas** (mm, padrão 10; somente
-     pilar/viga longitudinal/viga pele).
+     único que aplica o gancho às duas pontas, padrão automático = 135° no estribo perimetral), **Dobra** (somente onde
+     o gerador suporta: longitudinal de pilar/viga e malhas de sapata/piso/laje): por ponta (`dobraInicio`/`dobraFim`
+     nos longitudinais; um controle único nas malhas que grava início e fim juntos) com opções **Automático (norma)**,
+     **Até a face/malha oposta** e **Trecho reto fixo** (campo em mm, 0..100000; ao escolher um modo que exige gancho
+     ele é fixado em 90° se ainda não houver ângulo; ao voltar para automático os campos de comprimento são limpos),
+     **Aço** (CA-50/CA-60), **Camada** (índice 0 = mais externa; somente quando aplicável) e **Folga entre camadas**
+     (mm, padrão 10; somente pilar/viga longitudinal/viga pele). Para malhas de sapata o modo “até a malha oposta” para
+     a ponta junto da malha da face oposta (ou da face de concreto/altura local no tronco piramidal, se não houver
+     malha oposta no ponto); nos longitudinais vai até a face de concreto oposta. O trecho fixo é sempre depois da
+     dobra (o arco/raio continua sendo o da bitola/aço).
 4. O resumo no topo de cada cartão acompanha a edição (ex.: `Longitudinal vertical · Ø12,5 · 4 barras · face A`). O
    rodapé da prévia mostra a contagem de regras e o material usado (`aço CA-50` por padrão).
 5. **Aplicar** / **OK** ficam desabilitados enquanto `validarArmadura` apontar algum problema; os erros aparecem no
@@ -114,10 +135,32 @@ persistido é o mesmo contrato de `@hestia/model` (`ArmaduraDef` em `packages/mo
 | Parede | Malha vertical/horizontal faces A e B (Ø8 · c/15 cm), Conector entre faces (Ø6 · c/30 cm), Barra de borda (Ø10 · 2 barras) |
 | Piso / Laje | Malha inferior/superior X e Y (Ø8 · c/15 cm) |
 | Sapata | Malha inferior X e Y (Ø10 · c/15 cm), Malha superior X e Y (Ø10 · c/15 cm), Arranque do pilar (Ø12,5 · 4 barras), Estribo perimetral (Ø10 · 2 laços ao longo da altura, papel `estribo`, laços fechados com gancho de 135° por padrão) |
+| Bloco sob estaca | Modelos de sapata + Gaiola vertical XZ (Ø8 · 2 laços), Gaiola vertical YZ (Ø8 · 2 laços), Diagonais em X (Ø8 · 1 X nas faces, reto) — os três novos aparecem só no modelo Bloco sob estaca |
 
 Os limites são os de `ARMADURA_LIMITS` (até 32 regras por tipo, bitola 4–40 mm, espaçamento 5–50 cm, recobrimento
 10–100 mm, quantidade 1–1000). Tipos já existentes sem `armadura` continuam abrindo e salvando sem criar a chave; ao
 remover todas as regras de um tipo, a chave `armadura` também é omitida.
+
+### Bloco sob estaca e estacas (diálogo de tipo)
+
+- **Modelo da sapata**: `Retangular` (comportamento histórico), `Piramidal` (campos Topo largura/comprimento e Altura da
+  base reta) ou `Bloco sob estaca` (dimensões do bloco + `SecaoEstacas`). A troca de modelo preserva campos opcionais não
+  visíveis; ao entrar em piramidal são sugeridos metade da base no topo e base reta 0; ao entrar em bloco sob estaca sem
+  estacas é criada uma estaca central de 8 cm de penetração e 4 m abaixo do bloco (editável).
+- **Tipo de estaca reutilizável**: lista de tipos do projeto (padrões em memória via `pileTypeMap`, incluindo
+  `pt_conc_30`), botões **Nova estaca**, **Duplicar** e **Excluir estaca** (padrões e tipos em uso por blocos ficam
+  bloqueados com explicação; a exclusão de tipo personalizado é persistida junto com o bloco ao aplicar). Campos: nome,
+  código, **Raio da estaca (m)**, material, **Seção da armadura** (`Circular` ou `Quadrada (4 cantos)`) e a própria
+  **Armadura da estaca** editada pelo mesmo `SecaoArmadura` interativo (tipo pilar: longitudinal e estribo; a prévia
+  mostra o fuste circular com gaiola circular ou quadrada conforme a escolha). Ao salvar, os tipos tocados são gravados
+  por `upsertPileType`, os removidos por `deletePileType` e o tipo de sapata por `upsertFootingType`.
+- **Estacas do bloco**: botões de disposição rápida `1 — central`, `2`…`6` estacas (posições calculadas dentro do bloco
+  com margem `raio + 5 cm`, clamp no centro se o bloco for pequeno), botão **Adicionar estaca** e lista editável com
+  tipo, `x`, `y`, **Penetração no bloco (m)** e **Trecho abaixo do bloco (m)**, além de remover. A validação bloqueia
+  salvar com raio/trecho ≤ 0, penetração fora de `[0, espessura]`, estaca fora do bloco (`|x|+raio > largura/2` ou
+  `|y|+raio > comprimento/2`) ou estacas sobrepostas (`distância < r1+r2`); a geometria piramidal também é validada.
+- **Prévia do tipo** (`TypePreview`): no modelo piramidal o topo é desenhado com a proporção real `topWidth × topLength`;
+  no bloco sob estaca aparecem as estacas como círculos nas posições configuradas; o retangular permanece igual.
 
 ## Limitações atuais
 
@@ -125,9 +168,11 @@ remover todas as regras de um tipo, a chave `armadura` também é omitida.
   modelo/plugin ou por comandos que gravem o tipo. Material, gancho, camada, folga e término de arranque já são
   editáveis.
 - A prévia usa a geometria do **tipo** em edição (seção do pilar/viga, espessura da parede/piso/laje, dimensões e
-  espessura da sapata) em escala uniforme, sem cotas nem comprimento/altura do elemento: no arranque, os modos
-  **nível + deslocamento** e **altura fixa** são representados por marcador/barra proporcional à altura de referência
-  do desenho. A geometria/quantitativos oficiais continuam em `gerarArmaduraEstrutural`/`resumoArmaduraProjeto` e a
+  espessura da sapata, tronco piramidal, estacas do bloco) em escala uniforme, sem cotas nem comprimento/altura do
+  elemento: no arranque, os modos **nível + deslocamento** e **altura fixa** são representados por marcador/barra
+  proporcional à altura de referência do desenho; as estacas são desenhadas com compressão vertical para caber no
+  quadro e os ganchos de malha nos cortes não mudam de comprimento visual (o modo de dobra fica indicado nos dados da
+  regra). A geometria/quantitativos oficiais continuam em `gerarArmaduraEstrutural`/`resumoArmaduraProjeto` e a
   visualização 3D/2D real na aba Estrutura (ver `21-visualizar-armaduras.md` e `22-armaduras-cortes.md`).
 - Borda (parede/piso/laje) e abertura (parede) são geradas por aresta/vão/face e ignoram quantidade/espaçamento no
   gerador; por isso a seção não oferece o controle de distribuição para esses papéis (regras antigas com esses campos
