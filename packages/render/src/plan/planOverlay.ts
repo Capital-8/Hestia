@@ -27,6 +27,7 @@ import { terrenoEdicaoOps } from './terrenoEdicaoOverlay.ts';
 import { massaSelectionOps } from './massa.ts';
 import { contornoDaCortina, destaqueSubelementoPlanta } from './cortina.ts';
 import { AVISO, AVISO_ALPHA } from '../aviso.ts';
+import { destaquesDoFluxoSelecionado } from './planCircuitos.ts';
 import { areaPlanProfile, FLOOR_PLAN_PROFILE, type FillOp, type PlanOps } from './types.ts';
 
 const ringsOf = (m: MultiPolygon): Ring[] => m.flatMap((p) => p);
@@ -262,6 +263,12 @@ export function buildPlanSelectionOverlay(input: PlanInput): PlanOps {
       }
     }
   }
+  // Fluxo selecionado (disjuntor/circuito): realce do circuito inteiro na planta.
+  if (input.circuitoDestaque || input.moduloDestaque) {
+    const fluxo = destaquesDoFluxoSelecionado(p, input.levelId, hidden, { circuitoDestaque: input.circuitoDestaque ?? null, moduloDestaque: input.moduloDestaque ?? null }, theme.select);
+    out.fills.push(...fluxo.fills);
+    out.strokes.push(...fluxo.strokes);
+  }
   // Anotações (textos e cotas): caixa de seleção, alça do texto e realce leve do hover em camada própria.
   comAnotacoes(out, input, style.scale, { selection, hover: null });
   // Modo Reveal: os ocultos voltam ao desenho (geometria) e ganham esta borda azul, uma vez só, na camada de seleção.
@@ -399,6 +406,11 @@ export function buildPlanOverlay(input: PlanInput): PlanOps {
     }
   }
 
+  if (input.circuitoDestaque || input.moduloDestaque) {
+    const fluxo = destaquesDoFluxoSelecionado(p, input.levelId, hidden, { circuitoDestaque: input.circuitoDestaque ?? null, moduloDestaque: input.moduloDestaque ?? null }, theme.select);
+    out.fills.push(...fluxo.fills);
+    out.strokes.push(...fluxo.strokes);
+  }
   // Anotações (textos e cotas): caixa de seleção, alça do texto e realce leve do hover.
   // Subelemento da cortina selecionada (Tab ou clique, ADR 0056 fase 2): traço ou contorno realçado sobre a parede.
   if (input.subelemento && !hidden?.has(input.subelemento.wallId)) out.strokes.push(...destaqueSubelementoPlanta(p, input.subelemento, theme.select));

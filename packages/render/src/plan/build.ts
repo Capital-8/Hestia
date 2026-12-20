@@ -126,6 +126,9 @@ export interface PlanInput {
   theme: PlanTheme;
   dark: boolean;
   selection: Id[];
+  /** Fluxo selecionado (ficha elet-quadro-fluxo): circuito ou disjuntor destacado em planta. */
+  circuitoDestaque?: Id | null;
+  moduloDestaque?: { quadroId: Id; moduloId: Id } | null;
   hover: Id | null;
   /** Parede em conflito (decisão 0044): realçada em amarelo na camada de hover. */
   aviso?: Id | null;

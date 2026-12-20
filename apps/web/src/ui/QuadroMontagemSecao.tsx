@@ -25,6 +25,7 @@ import {
   tamanhoCarcacaPorCorrente,
   tipoAceitaCapacidadeInterrupcao,
   validarMontagemQuadro,
+  circuitoDoModuloNoQuadro,
   type Component,
   type ModuloQuadro,
   type Project,
@@ -51,6 +52,7 @@ import { QuadroTrilhosSecao } from './QuadroTrilhosSecao.tsx';
 import { QuadroBarramentosSecao } from './QuadroBarramentosSecao.tsx';
 import { QuadroLigacoesSecao } from './QuadroLigacoesSecao.tsx';
 import { QuadroFiacaoSecao } from './QuadroFiacaoSecao.tsx';
+import { QuadroFluxoSecao } from './QuadroFluxoSecao.tsx';
 import {
   ligarPontosDoQuadro,
   moverBarramentoDoQuadro,
@@ -82,6 +84,18 @@ export function QuadroMontagemSecao({ projeto: p, componente, mostrarInterior, o
   const [origemPonto, setOrigemPonto] = useState<string | null>(null);
   const [destinoPonto, setDestinoPonto] = useState<string | null>(null);
   const unica = componente;
+  const moduloDestaqueUi = useUi((s) => s.moduloDestaque);
+  const circuitoDestaqueUi = useUi((s) => s.circuitoDestaque);
+  const selecionarModulo = (id: string | null): void => {
+    setSelecionadoId(id);
+    if (!unica || !id) {
+      useUi.setState({ moduloDestaque: null, circuitoDestaque: null });
+      return;
+    }
+    const modulo = (unica.modulos ?? []).find((m) => m.id === id);
+    const circuitoId = modulo ? circuitoDoModuloNoQuadro(modulo) ?? null : null;
+    useUi.setState({ moduloDestaque: { quadroId: unica.id, moduloId: id }, circuitoDestaque: circuitoId });
+  };
   const dimensoesCapacidade = useMemo(() => (unica ? dimensoesMontagemDoQuadro(p, unica) : null), [p, unica]);
   const geometriaCapacidade = useMemo(() => (dimensoesCapacidade
     ? conferirCapacidadeGeometricaQuadro({
@@ -126,7 +140,7 @@ export function QuadroMontagemSecao({ projeto: p, componente, mostrarInterior, o
     if (!r.ok) mostrarErro(r.erro);
     else {
       setErro(null);
-      setSelecionadoId(r.valor.id);
+      selecionarModulo(r.valor.id);
     }
   };
 
@@ -143,7 +157,7 @@ export function QuadroMontagemSecao({ projeto: p, componente, mostrarInterior, o
     if (!r.ok) mostrarErro(r.erro);
     else {
       setErro(null);
-      setSelecionadoId(r.valor.id);
+      selecionarModulo(r.valor.id);
     }
   };
 
@@ -160,7 +174,7 @@ export function QuadroMontagemSecao({ projeto: p, componente, mostrarInterior, o
     if (!r.ok) mostrarErro(r.erro);
     else {
       setErro(null);
-      setSelecionadoId(r.valor.id);
+      selecionarModulo(r.valor.id);
     }
   };
 
@@ -170,7 +184,7 @@ export function QuadroMontagemSecao({ projeto: p, componente, mostrarInterior, o
     if (!r.ok) mostrarErro(r.mensagem);
     else {
       setErro(null);
-      setSelecionadoId(null);
+      selecionarModulo(null);
     }
   };
 
@@ -211,7 +225,7 @@ export function QuadroMontagemSecao({ projeto: p, componente, mostrarInterior, o
     try {
       const r = aplicarAutoMontagem(editor.store, unica.id);
       setPrevia(r);
-      setSelecionadoId(null);
+      selecionarModulo(null);
       setErro(null);
     } catch (e) {
       mostrarErro(e instanceof Error ? e.message : String(e));
@@ -329,8 +343,9 @@ export function QuadroMontagemSecao({ projeto: p, componente, mostrarInterior, o
             projeto={p}
             componente={unica}
             selecionadoId={selecionadoId}
+            moduloDestaqueId={moduloDestaqueUi?.quadroId === unica.id ? moduloDestaqueUi.moduloId : (circuitoDestaqueUi ? (unica.modulos ?? []).find((m) => m.circuitoId === circuitoDestaqueUi || (m.circuitosIds ?? []).includes(circuitoDestaqueUi))?.id ?? null : null)}
             origemLigacao={origemPonto}
-            onSelecionar={setSelecionadoId}
+            onSelecionar={(id) => selecionarModulo(id)}
             onSoltarCatalogo={soltarCatalogo}
             onSoltarModulo={soltarModulo}
             onPontoClick={clicarPonto}
@@ -643,7 +658,7 @@ export function QuadroMontagemSecao({ projeto: p, componente, mostrarInterior, o
     )}
     {unica && (
       <>
-        <QuadroTrilhosSecao projeto={p} componente={unica} selecionadoId={selecionado?.id ?? null} onSelecionarModulo={setSelecionadoId} />
+        <QuadroTrilhosSecao projeto={p} componente={unica} selecionadoId={selecionado?.id ?? null} onSelecionarModulo={(id) => selecionarModulo(id)} />
         <QuadroBarramentosSecao projeto={p} componente={unica} />
         <QuadroLigacoesSecao
           projeto={p}
@@ -653,6 +668,7 @@ export function QuadroMontagemSecao({ projeto: p, componente, mostrarInterior, o
           onCancelarSelecao={() => { setOrigemPonto(null); setDestinoPonto(null); }}
         />
         <QuadroFiacaoSecao projeto={p} componente={unica} moduloSelecionadoId={selecionadoId} />
+        <QuadroFluxoSecao projeto={p} componente={unica} />
       </>
     )}
     </>

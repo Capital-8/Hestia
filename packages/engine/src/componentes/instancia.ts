@@ -4,6 +4,7 @@ import type { Malha, MalhasDasPecas } from './malha.ts';
 import { malhaDasPecas } from './malha.ts';
 import { recortarMalhaPorVazios } from './corposMalha.ts';
 import { resolverFamilia } from './resolver.ts';
+import { fluxoDoComponente3d } from './quadroFluxo3d.ts';
 import type { PecaResolvida, ResolucaoFamilia } from './pecas.ts';
 
 /*
@@ -126,12 +127,16 @@ export function resolverComponente(p: Project, c: Component): ResolucaoFamilia {
   const tetoMm = Math.round(p.defaults.wallHeight * 1000 * 1000) / 1000;
   const modulosChave = chaveDosModulos(c.modulos);
   const interiorChave = chaveDoInterior(c);
-  const chave = `${c.familyId}|${c.typeId ?? ''}|${lang}|${tetoMm}|${chaveDosValores(valores)}|${modulosChave}|${interiorChave}`;
+  // Fluxo dos circuitos do quadro (ficha elet-quadro-fluxo): só é construído com o interior aberto e a opção ligada.
+  const fluxo = fluxoDoComponente3d(p, c);
+  const fluxoChave = fluxo.chave;
+  const chave = `${c.familyId}|${c.typeId ?? ''}|${lang}|${tetoMm}|${chaveDosValores(valores)}|${modulosChave}|${interiorChave}|${fluxoChave}`;
   const guardada = porChave.get(chave);
   if (guardada) return guardada;
   // Família sem aninhados resolve só pelo próprio conteúdo: reaproveita entre projetos com cópias iguais (abrir, duplicar,
-  // cenas de níveis diferentes). A chave inclui o conteúdo inteiro, o tipo e os valores — edição muda a chave.
-  const porConteudo = familia && familia.aninhados.length === 0
+  // cenas de níveis diferentes). A chave inclui o conteúdo inteiro, o tipo e os valores — edição muda a chave. Com fluxo de
+  // circuito (depende das ligações e dos pontos do projeto) a resolução fica só na memória do projeto.
+  const porConteudo = familia && familia.aninhados.length === 0 && fluxoChave === ''
     ? `${assinaturaDaFamilia(familia)}|${c.typeId ?? ''}|${lang}|${tetoMm}|${chaveDosValores(valores)}|${modulosChave}|${interiorChave}`
     : null;
   const doConteudo = porConteudo === null ? undefined : RESOLUCOES_POR_CONTEUDO.get(porConteudo);
@@ -148,6 +153,7 @@ export function resolverComponente(p: Project, c: Component): ResolucaoFamilia {
       tetoMm,
       ...(c.modulos ? { modulosQuadro: c.modulos } : {}),
       ...(interiorDaInstancia(c) !== undefined ? { interiorQuadro: interiorDaInstancia(c)! } : {}),
+      ...(fluxo.corpos.length > 0 ? { fluxoCorpos: fluxo.corpos } : {}),
     })
     : { pecas: [], ferragens: [], env: {}, erros: [{ onde: 'familia', mensagem: 'Família do componente não existe no projeto.' }] };
   porChave.set(chave, resultado);

@@ -87,6 +87,7 @@ export interface UiState {
   /** Hide/isolate/reveal temporários por vista (sessão; não vai para o projeto). */
   viewTemp: Record<string, TempViewVisibility>;
   selection: Id[];
+  /** Fluxo destacado (circuito ou disjuntor do quadro), só de sessão. */ circuitoDestaque?: Id | null; moduloDestaque?: { quadroId: Id; moduloId: Id } | null;
   /** Modo "Editar terreno" (T2): terreno em edição, ou null fora do modo. Vale só com a ferramenta `terrainEdit` ativa (ver `terrenoEdicao.ts`). */
   terrenoEdicao: { terrenoId: Id } | null;
   /**
@@ -439,6 +440,7 @@ export const useUi = create<UiState>(() => ({
   facePaint: { active: false, mode: 'paint', materialId: 'mat_tinta', layerMode: 'all', eraseMode: false, hoverHit: null },
   faceStudio: { tool: 'select', shape: 'rect', activeMaterialId: 'mat_tinta', bandWidth: 0.15, asBand: false, snapGrid: false, selection: { kind: 'base' } },
   selection: [],
+  circuitoDestaque: null, moduloDestaque: null,
   terrenoEdicao: null,
   edicaoSistema: null,
   resumoSistema: null,

@@ -27,6 +27,8 @@ export interface QuadroMontagemVistaProps {
   projeto: Project;
   componente: Component;
   selecionadoId?: string | null;
+  /** Módulo destacado pelo fluxo do circuito selecionado (mesmo realce da seleção local). */
+  moduloDestaqueId?: string | null;
   origemLigacao?: string | null;
   onSelecionar?: (moduloId: string) => void;
   onSoltarCatalogo?: (catalogoId: string, trilho: number, slot: number) => void;
@@ -105,6 +107,7 @@ export function QuadroMontagemVista({
   projeto,
   componente,
   selecionadoId = null,
+  moduloDestaqueId = null,
   origemLigacao = null,
   onSelecionar,
   onSoltarCatalogo,
@@ -302,7 +305,7 @@ export function QuadroMontagemVista({
         if (!m) return null;
         const r = retangulo(d.xInicioMm, d.zCentroMm - d.alturaMm / 2, d.larguraMm, d.alturaMm, vista.A);
         const etiqueta = rotuloDoModulo(projeto, m);
-        const selecionado = selecionadoId === m.id;
+        const selecionado = selecionadoId === m.id || moduloDestaqueId === m.id;
         const classe = `qm-modulo qm-tipo-${m.tipo}${selecionado ? ' sel' : ''} qm-curva-${d.curva} ${d.ligado ? 'on' : 'off'}${d.fase ? ` qm-fase-${d.fase}` : ''}`;
         const larAlav = Math.max(4, d.larguraMm - 6);
         const top = r.y;

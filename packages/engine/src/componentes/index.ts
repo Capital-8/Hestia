@@ -117,3 +117,4 @@ export {
 export * from './dimensionamentoHidraulicoRede.ts';
 export * from './dimensionamentoHidraulico.ts';
 export * from './uvCaixa.ts';
+export * from './quadroFluxo3d.ts';

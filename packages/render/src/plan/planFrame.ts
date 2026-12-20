@@ -46,6 +46,9 @@ export interface PlanViewState {
   showRoofProjection: boolean;
   thinLines: boolean;
   selection: Id[];
+  /** Fluxo dos circuitos do quadro (ficha elet-quadro-fluxo): circuito/disjuntor destacado. */
+  circuitoDestaque?: Id | null;
+  moduloDestaque?: { quadroId: Id; moduloId: Id } | null;
   hover: Id | null;
   /** Parede em conflito (decisão 0044), realçada em amarelo na camada de hover. */
   aviso?: Id | null;
@@ -106,7 +109,7 @@ export function planFrameUpdateOf(s: PlanViewState): PlanFrameUpdate {
   // A planta de área usa as MESMAS sobreposições da planta de piso. Ela bloqueia as ferramentas de modelo
   // (`AREA_PLAN_TOOLS`), mas o `select` ainda move o elemento selecionado; por isso mantém destaque, alças e fantasmas
   // iguais aos do piso. Se o select virar somente leitura, suprimir as alças de modelo aqui.
-  const base = { project: p, levelId, viewport: v, theme, dark, showGrid: s.showGrid, thinLines: s.thinLines, showRoofProjection: s.showRoofProjection, roofPlanMode: rp, areaPlan: s.areaPlan, planId, tagGhost: s.tagGhost, hidden: s.hidden, halftone: s.halftone, revealed: s.revealed, apresentacoes: s.apresentacoes, lang, subelemento: s.subelemento ?? null, textoCotaOculto: s.textoCotaOculto };
+  const base = { project: p, levelId, viewport: v, theme, dark, showGrid: s.showGrid, thinLines: s.thinLines, showRoofProjection: s.showRoofProjection, roofPlanMode: rp, areaPlan: s.areaPlan, planId, tagGhost: s.tagGhost, hidden: s.hidden, halftone: s.halftone, revealed: s.revealed, apresentacoes: s.apresentacoes, lang, subelemento: s.subelemento ?? null, textoCotaOculto: s.textoCotaOculto, circuitoDestaque: s.circuitoDestaque ?? null, moduloDestaque: s.moduloDestaque ?? null };
   // A apresentação por categoria muda cores e alphas do desenho (clareamento/opacidade): entra nas chaves das camadas.
   const apsKey = s.apresentacoes ? JSON.stringify(s.apresentacoes) : '';
   // Guarda-corpo e massa têm camada e chave próprias: os ocultos/revelados deles ficam fora da chave do resto da planta, e a versão do projeto
@@ -146,7 +149,7 @@ export function planFrameUpdateOf(s: PlanViewState): PlanFrameUpdate {
     massaKey,
     // Três chaves de sobreposição: a seleção, o alvo do cursor e a camada viva (prévia, guias e captura). Cursor e
     // pré-visualização não refazem os destaques da seleção, e o hover não refaz a geometria do nível.
-    overlayKey: `${s.version}|${levelId}|${modo}|${dark}|${lang}|${s.selection.join(',')}|${areaKey}|${visKey}|${JSON.stringify(s.subelemento ?? null)}|${s.subelemento ? servicoCortina().pronto() : ''}`,
+    overlayKey: `${s.version}|${levelId}|${modo}|${dark}|${lang}|${s.selection.join(',')}|${s.circuitoDestaque ?? ''}|${s.moduloDestaque ? `${s.moduloDestaque.quadroId}:${s.moduloDestaque.moduloId}` : ''}|${areaKey}|${visKey}|${JSON.stringify(s.subelemento ?? null)}|${s.subelemento ? servicoCortina().pronto() : ''}`,
     hoverKey: `${s.version}|${levelId}|${modo}|${dark}|${lang}|${s.selection.join(',')}|${s.hover ?? ''}|${s.aviso ?? ''}|${areaKey}|${visKey}`,
     liveKey: `${JSON.stringify(s.preview)}|${JSON.stringify(s.inference)}|${sketchKey(s.sketch, v.zoom)}|${JSON.stringify(s.tagGhost ?? null)}|${areaKey}|${lang}`,
     // Só a geometria lê o nível de baixo: as referências são resolvidas apenas quando ela é refeita.
