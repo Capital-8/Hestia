@@ -126,7 +126,7 @@ describe('M51/M55: troca da caixa com eletrodutos ligados', () => {
   function caixa(id: string, familiaId: string, x: number, z: number, L: number, A: number, ligacoes?: Component['ligacoes']): Component {
     return {
       id, kind: 'component', familyId: familiaId, typeId: 'dn20', levelId: 'lv_0', order: 0,
-      x, y: 0.07, z, rotation: Math.PI, mirrored: false, values: { L, A }, mark: id, ...(ligacoes ? { ligacoes } : {}),
+      x, y: 0.07, z, rotation: Math.PI, mirrored: false, values: { L, A, hInst: 0 }, mark: id, ...(ligacoes ? { ligacoes } : {}),
     };
   }
 

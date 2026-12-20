@@ -254,6 +254,8 @@ export const FAMILIA_PONTO_LUZ_TETO: Familia = familiaLuminaria({
   ],
   tipos: tiposDn([20, 25], () => ({ L: 102, A: 50, P: 102, dFuro: 4.5, hInst: 2500, potencia: 0, tensao: 127, fluxoLuminoso: 0, temperaturaCor: 3000 })),
   simbolos: [simboloTeto()],
+  montagemTeto: { modo: 'embutida', espessuraMm: 0 },
+  aberturaVertical: {},
 });
 
 /** Pontos de luz de teto (caixa/ponto com todas as entradas) da frente de luminárias reais. */

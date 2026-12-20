@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- builders paramétricos de quadro, caixas e acessórios elétricos (muitos corpos declarativos). */
 import type { Corpo, FormaCorpo, Ponto3 } from '../tiposCorpo.ts';
 import type { DisposicaoModuloQuadro } from '../../quadroModulos.ts';
 import { corposDosModulosDin } from './moduloDinCorpos.ts';
@@ -37,28 +36,33 @@ function corpo(id: string, nome: string, papel: Corpo['papel'], forma: FormaCorp
 }
 
 /** Knockouts em relevo (discos rebaixados) no topo, no fundo e nas duas laterais: 4 definições repetidas, visíveis fechado e aberto. */
-function corposDosKnockouts(profExpr: string, material: string): Corpo[] {
+function corposDosKnockouts(
+  profExpr: string,
+  material: string,
+  y: (expr: string) => string,
+  z: (expr: string) => string,
+): Corpo[] {
   return [
     { ...corpo('nocauteTopo', 'Entradas de eletroduto no topo', 'generico', {
       tipo: 'extrusao',
       perfil: { tipo: 'circulo', diametro: 'i == 1 || i == 4 ? 25 : 32', segmentos: '12' },
       comprimento: '2',
-    }, ['i == 1 ? L / 5 : i == 2 ? 2 * L / 5 : i == 3 ? 3 * L / 5 : 4 * L / 5', `(${profExpr}) / 2`, 'max(0, A - 2)'], material), repetir: '4' },
+    }, ['i == 1 ? L / 5 : i == 2 ? 2 * L / 5 : i == 3 ? 3 * L / 5 : 4 * L / 5', y(`(${profExpr}) / 2`), z('max(0, A - 2)')], material), repetir: '4' },
     { ...corpo('nocauteFundo', 'Entradas de eletroduto no fundo', 'generico', {
       tipo: 'extrusao',
       perfil: { tipo: 'circulo', diametro: 'i == 1 || i == 4 ? 25 : 32', segmentos: '12' },
       comprimento: '2',
-    }, ['i == 1 ? L / 5 : i == 2 ? 2 * L / 5 : i == 3 ? 3 * L / 5 : 4 * L / 5', `(${profExpr}) / 2`, '0'], material), repetir: '4' },
+    }, ['i == 1 ? L / 5 : i == 2 ? 2 * L / 5 : i == 3 ? 3 * L / 5 : 4 * L / 5', y(`(${profExpr}) / 2`), z('0')], material), repetir: '4' },
     { ...corpo('nocauteLateralEsq', 'Entradas de eletroduto na lateral esquerda', 'generico', {
       tipo: 'extrusao',
       perfil: { tipo: 'circulo', diametro: 'i == 1 ? 25 : 32', segmentos: '12' },
       comprimento: '2',
-    }, ['0', `(${profExpr}) / 2`, 'i == 1 ? A * 0.70 : A * 0.35'], material, ['0', '90', '0']), repetir: '2' },
+    }, ['0', y(`(${profExpr}) / 2`), z('i == 1 ? A * 0.70 : A * 0.35')], material, ['0', '90', '0']), repetir: '2' },
     { ...corpo('nocauteLateralDir', 'Entradas de eletroduto na lateral direita', 'generico', {
       tipo: 'extrusao',
       perfil: { tipo: 'circulo', diametro: 'i == 1 ? 25 : 32', segmentos: '12' },
       comprimento: '2',
-    }, ['L - 2', `(${profExpr}) / 2`, 'i == 1 ? A * 0.70 : A * 0.35'], material, ['0', '90', '0']), repetir: '2' },
+    }, ['L - 2', y(`(${profExpr}) / 2`), z('i == 1 ? A * 0.70 : A * 0.35')], material, ['0', '90', '0']), repetir: '2' },
   ];
 }
 
@@ -71,36 +75,56 @@ function corposDosKnockouts(profExpr: string, material: string): Corpo[] {
  * os disjuntores e a fiação só aparecem com o espelho aberto (`anguloEspelho > 0`) ou no modo legado `mostrarInterior`.
  * Sem `comInterior`, a geometria externa é a mesma de sempre para famílias antigas.
  */
-export function corposQuadroRealista(profExpr = 'P', comInterior = false): Corpo[] {
+export interface OpcoesCorposQuadro {
+  /** Geometria a partir de `hInst` (piso → centro) em vez de z = 0. */
+  hInst?: boolean;
+  /** Montagem embutir/sobrepor: embutir com moldura 1 mm à frente; sobrepor inteiro à frente da face. */
+  montagem?: boolean;
+}
+
+export function corposQuadroRealista(profExpr = 'P', comInterior = false, opcoes: OpcoesCorposQuadro = {}): Corpo[] {
+  const baseZ = opcoes.hInst ? 'hInst - A / 2' : null;
+  const deslocY = opcoes.montagem ? '(montagem == "sobrepor" ? -P : 0)' : null;
+  const z = (expr: string): string => (baseZ === null ? expr : expr === '0' ? baseZ : `(${expr}) + (${baseZ})`);
+  const y = (expr: string): string => (deslocY === null ? expr : `(${expr}) + (${deslocY})`);
+  const yMoldura = opcoes.montagem ? '((montagem == "sobrepor" ? -P : 0) - 1)' : '0';
+  const vao: Corpo[] = opcoes.montagem
+    ? [{ ...corpo('vazioInterno', 'Vão na parede (embutir)', 'generico', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'retangulo', largura: 'L - 16', altura: 'A - 16', raioCanto: '6' },
+      comprimento: profExpr,
+    }, ['L / 2', y('0'), z('A / 2')], CZ, FACE), quando: 'montagem != "sobrepor"', vazio: true, vazioHospedeiro: true }]
+    : [];
+
   const caixa = corpo('caixa', 'Caixa do quadro', 'corpo', {
     tipo: 'extrusao',
     perfil: { tipo: 'retangulo', largura: 'L - 16', altura: 'A - 16', raioCanto: '12' },
     comprimento: `max(20, (${profExpr}) - 12)`,
-  }, ['L / 2', '12', 'A / 2'], BR, FACE);
+  }, ['L / 2', y('12'), z('A / 2')], BR, FACE);
   const moldura = corpo('moldura', 'Moldura frontal', 'tampa', {
     tipo: 'extrusao',
     perfil: { tipo: 'retangulo', largura: 'L', altura: 'A', raioCanto: '16' },
     comprimento: '14',
     arredondarArestas: '4',
-  }, ['L / 2', '0', 'A / 2'], BR, FACE);
+  }, ['L / 2', yMoldura, z('A / 2')], BR, FACE);
   if (!comInterior) {
     const portaRebaixo = corpo('portaRebaixo', 'Porta recuada', 'tampa', {
       tipo: 'extrusao',
       perfil: { tipo: 'retangulo', largura: 'L * 0.78', altura: 'A * 0.80', raioCanto: '10' },
       comprimento: '8',
       arredondarArestas: '2',
-    }, ['L / 2', '-4', 'A / 2'], BR, FACE);
+    }, ['L / 2', y('-4'), z('A / 2')], BR, FACE);
     const visorFume = corpo('visorFume', 'Visor frontal', 'visor', {
       tipo: 'extrusao',
       perfil: { tipo: 'retangulo', largura: 'L * 0.56', altura: 'A * 0.24', raioCanto: '4' },
       comprimento: '6',
-    }, ['L / 2', '-5', 'A * 0.58'], VF, FACE);
+    }, ['L / 2', y('-5'), z('A * 0.58')], VF, FACE);
     const fecho = corpo('fecho', 'Fecho da porta', 'generico', {
       tipo: 'extrusao',
       perfil: { tipo: 'retangulo', largura: '8', altura: '28', raioCanto: '3' },
       comprimento: '4',
-    }, ['L * 0.85', '-6', 'A * 0.48'], BR, FACE);
-    return [caixa, moldura, portaRebaixo, visorFume, fecho, ...corposDosKnockouts(profExpr, BR)];
+    }, ['L * 0.85', y('-6'), z('A * 0.48')], BR, FACE);
+    return [caixa, moldura, portaRebaixo, visorFume, fecho, ...corposDosKnockouts(profExpr, BR, y, z), ...vao];
   }
   const INTERIOR = '(mostrarInterior || anguloPorta > 0)';
   const FECHADA = '!mostrarInterior && anguloPorta == 0';
@@ -117,7 +141,7 @@ export function corposQuadroRealista(profExpr = 'P', comInterior = false): Corpo
     tipo: 'extrusao',
     perfil: { tipo: 'retanguloOco', largura: 'L', altura: 'A', espessura: '16', raioCanto: '16' },
     comprimento: '14',
-  }, ['L / 2', '0', 'A / 2'], BR, FACE), quando: INTERIOR };
+  }, ['L / 2', yMoldura, z('A / 2')], BR, FACE), quando: INTERIOR };
 
   // Porta articulada: origem na dobradiça (x = 0 à esquerda, x = L à direita; eixo vertical em z = A / 2). O perfil
   // estende-se da dobradiça até a borda livre; cada cópia é uma tira horizontal (uma por fileira de módulos) com fenda
@@ -143,7 +167,7 @@ export function corposQuadroRealista(profExpr = 'P', comInterior = false): Corpo
       perfil: perfilPorta(portaU0, portaU1, baseFaixa, topoFaixa, raioFaixa),
       comprimento: '8',
       arredondarArestas: '1',
-    }, [hxPorta, '-2', 'A / 2'], BR, ['-90', '0', rotZPorta]),
+    }, [hxPorta, y('-2'), z('A / 2')], BR, ['-90', '0', rotZPorta]),
     repetir: 'trilhos',
   });
   const portaVidro = (id: string): Corpo => ({
@@ -151,7 +175,7 @@ export function corposQuadroRealista(profExpr = 'P', comInterior = false): Corpo
       tipo: 'extrusao',
       perfil: perfilPorta(portaU0, portaU1, baseFaixa, topoFaixa, raioFaixa),
       comprimento: '4',
-    }, [hxPorta, '-2', 'A / 2'], VF, ['-90', '0', rotZPorta]),
+    }, [hxPorta, y('-2'), z('A / 2')], VF, ['-90', '0', rotZPorta]),
     repetir: 'trilhos',
   });
   const portaRebaixo = { ...portaOpaque('portaRebaixo'), nome: 'Porta fechada', quando: `${FECHADA} && !portaTransparente` };
@@ -168,7 +192,7 @@ export function corposQuadroRealista(profExpr = 'P', comInterior = false): Corpo
       tipo: 'extrusao',
       perfil: perfilPorta(visorU0, visorU1, '-A * 0.20', 'A * 0.04', '4'),
       comprimento: '2',
-    }, [hxPorta, '-3', 'A / 2'], VF, ['-90', '0', rotZPorta]),
+    }, [hxPorta, y('-3'), z('A / 2')], VF, ['-90', '0', rotZPorta]),
     quando: '!portaTransparente',
   };
   const cabU0 = 'ladoDobradica == "direita" ? -L + 12 : L - 20';
@@ -178,7 +202,7 @@ export function corposQuadroRealista(profExpr = 'P', comInterior = false): Corpo
     perfil: perfilPorta(cabU0, cabU1, '0.02 * A - 14', '0.02 * A + 14', '3'),
     comprimento: '2',
     arredondarArestas: '1',
-  }, [hxPorta, '-3', 'A / 2'], BR, ['-90', '0', rotZPorta]);
+  }, [hxPorta, y('-3'), z('A / 2')], BR, ['-90', '0', rotZPorta]);
 
   // Dobradiças visíveis (2): cilindros verticais no eixo da dobradiça, um perto do topo e outro perto da base.
   const zDobradica = (f: string): string => `A * ${f} - 15`;
@@ -186,7 +210,7 @@ export function corposQuadroRealista(profExpr = 'P', comInterior = false): Corpo
     tipo: 'extrusao',
     perfil: { tipo: 'circulo', diametro: '9', segmentos: '10' },
     comprimento: '30',
-  }, [hxPorta, '-2', zDobradica(f)], CR));
+  }, [hxPorta, y('-2'), z(zDobradica(f))], CR));
 
   // Espelho interno articulado: uma peça só, com origem na dobradiça lateral (borda esquerda) ou superior (topo), perfil
   // condicional e rotação por expressão de `anguloEspelho`. A altura acompanha o número de trilhos (até 5).
@@ -204,7 +228,7 @@ export function corposQuadroRealista(profExpr = 'P', comInterior = false): Corpo
     tipo: 'extrusao',
     perfil: { tipo: 'poligono', pontos: [[mu0, mv0], [mu1, mv0], [mu1, mv1], [mu0, mv1]], raioCanto: '4' },
     comprimento: 'max(1, e)',
-  }, [xEspelho, '8', zEspelho], BR, [rxEspelho, '0', rzEspelho]));
+  }, [xEspelho, y('8'), z(zEspelho)], BR, [rxEspelho, '0', rzEspelho]));
 
   // Fiação visível com o espelho aberto (3 condutores verticais entre os bornes e os barramentos).
   const fios: Corpo[] = [0.07, 0.11, 0.15].map((f, i) => ({
@@ -212,7 +236,7 @@ export function corposQuadroRealista(profExpr = 'P', comInterior = false): Corpo
       tipo: 'extrusao',
       perfil: { tipo: 'circulo', diametro: '3', segmentos: '8' },
       comprimento: 'max(30, A * 0.22)',
-    }, [`L * ${f}`, 'max(14, ' + profExpr + ' - 40)', 'max(20, A - 145)'], i === 1 ? PR : EL),
+    }, [`L * ${f}`, y('max(14, ' + profExpr + ' - 40)'), z('max(20, A - 145)')], i === 1 ? PR : EL),
     quando: `${INTERIOR} && ${VAO_ESPELHO}`,
   }));
   const trilhoExtra = (n: number): Corpo => ({
@@ -220,7 +244,7 @@ export function corposQuadroRealista(profExpr = 'P', comInterior = false): Corpo
       tipo: 'extrusao',
       perfil: { tipo: 'retangulo', largura: 'max(40, L - 36)', altura: '35', raioCanto: '1.5' },
       comprimento: '7.5',
-    }, ['L / 2', yTrilho, `A - ${70 + (n - 1) * 120}`], CR, FACE)),
+    }, ['L / 2', y(yTrilho), z(`A - ${70 + (n - 1) * 120}`)], CR, FACE)),
     quando: `${INTERIOR} && trilhos > ${n - 1}`,
   });
 
@@ -239,22 +263,22 @@ export function corposQuadroRealista(profExpr = 'P', comInterior = false): Corpo
       tipo: 'extrusao',
       perfil: { tipo: 'retanguloOco', largura: 'L - 16', altura: 'A - 16', espessura: 'max(1, e)', raioCanto: '6' },
       comprimento: `max(8, (${profExpr}) - 12)`,
-    }, ['L / 2', '12', 'A / 2'], BR, FACE)),
+    }, ['L / 2', y('12'), z('A / 2')], BR, FACE)),
     mostrar(corpo('fundoCaixa', 'Fundo da caixa', 'corpo', {
       tipo: 'extrusao',
       perfil: { tipo: 'retangulo', largura: 'L - 16', altura: 'A - 16', raioCanto: '6' },
       comprimento: 'max(1, e)',
-    }, ['L / 2', yFundo, 'A / 2'], BR, FACE)),
+    }, ['L / 2', y(yFundo), z('A / 2')], BR, FACE)),
     mostrar(corpo('trilho1', 'Trilho DIN 1 (35 mm)', 'perfil', {
       tipo: 'extrusao',
       perfil: { tipo: 'retangulo', largura: 'max(40, L - 36)', altura: '35', raioCanto: '1.5' },
       comprimento: '7.5',
-    }, ['L / 2', yTrilho, 'A - 70'], MATERIAL_MODULO_DIN.trilho, FACE)),
+    }, ['L / 2', y(yTrilho), z('A - 70')], MATERIAL_MODULO_DIN.trilho, FACE)),
     { ...mostrar(corpo('trilho2', 'Trilho DIN 2 (35 mm)', 'perfil', {
       tipo: 'extrusao',
       perfil: { tipo: 'retangulo', largura: 'max(40, L - 36)', altura: '35', raioCanto: '1.5' },
       comprimento: '7.5',
-    }, ['L / 2', yTrilho, 'A - 190'], MATERIAL_MODULO_DIN.trilho, FACE)), quando: `${INTERIOR} && trilhos > 1` },
+    }, ['L / 2', y(yTrilho), z('A - 190')], MATERIAL_MODULO_DIN.trilho, FACE)), quando: `${INTERIOR} && trilhos > 1` },
     trilhoExtra(3),
     trilhoExtra(4),
     trilhoExtra(5),
@@ -262,27 +286,28 @@ export function corposQuadroRealista(profExpr = 'P', comInterior = false): Corpo
       tipo: 'extrusao',
       perfil: { tipo: 'retangulo', largura: 'barraLargura', altura: '10', raioCanto: '1.5' },
       comprimento: '8',
-    }, ['xBarraNeutro', yBarra, 'zBarramento'], MATERIAL_MODULO_DIN.barraNeutro, FACE)),
+    }, ['xBarraNeutro', y(yBarra), z('zBarramento')], MATERIAL_MODULO_DIN.barraNeutro, FACE)),
     mostrar(corpo('barramentoTerra', 'Barramento de terra', 'perfil', {
       tipo: 'extrusao',
       perfil: { tipo: 'retangulo', largura: 'barraLargura', altura: '10', raioCanto: '1.5' },
       comprimento: '8',
-    }, ['xBarraTerra', yBarra, 'zBarramento'], MATERIAL_MODULO_DIN.barraTerra, FACE)),
+    }, ['xBarraTerra', y(yBarra), z('zBarramento')], MATERIAL_MODULO_DIN.barraTerra, FACE)),
     { ...mostrar(corpo('terminaisNeutro', 'Terminais do neutro', 'generico', {
       tipo: 'extrusao',
       perfil: { tipo: 'circulo', diametro: '6', segmentos: '8' },
       comprimento: '7',
-    }, ['xBarraNeutro - barraLargura / 2 + (i - 0.5) * barraLargura / nTerminais', yTerminal, 'zBarramento'], LT, FACE)), repetir: 'nTerminais' },
+    }, ['xBarraNeutro - barraLargura / 2 + (i - 0.5) * barraLargura / nTerminais', y(yTerminal), z('zBarramento')], LT, FACE)), repetir: 'nTerminais' },
     { ...mostrar(corpo('terminaisTerra', 'Terminais do terra', 'generico', {
       tipo: 'extrusao',
       perfil: { tipo: 'circulo', diametro: '6', segmentos: '8' },
       comprimento: '7',
-    }, ['xBarraTerra - barraLargura / 2 + (i - 0.5) * barraLargura / nTerminais', yTerminal, 'zBarramento'], LT, FACE)), repetir: 'nTerminais' },
+    }, ['xBarraTerra - barraLargura / 2 + (i - 0.5) * barraLargura / nTerminais', y(yTerminal), z('zBarramento')], LT, FACE)), repetir: 'nTerminais' },
     espelhoRecortes,
     ...fios,
-    ...corposDosKnockouts(profExpr, BR),
+    ...corposDosKnockouts(profExpr, BR, y, z),
     // Pente, fases (terminais) e demais acessórios do interior vêm de elet-modulos-visual (uma fonte por peça).
-    ...corposExtrasInteriorDin(profExpr),
+    ...corposExtrasInteriorDin(profExpr, { y, z }),
+    ...vao,
   ];
 }
 
@@ -291,7 +316,7 @@ export function corposQuadroRealista(profExpr = 'P', comInterior = false): Corpo
  * reserva e demais peças do catálogo, com alavanca, etiqueta, bornes, garra e cores do catálogo único. O corpo principal
  * mantém `modulo_<id>` e a caixa envolvente de 18 mm por polo × altura × profundidade; as peças visuais usam `din_<id>_*`.
  */
-export function corposDosModulosDoQuadro(disposicao: readonly DisposicaoModuloQuadro[], opcoes?: OpcoesModulosDin): Corpo[] {
+export function corposDosModulosDoQuadro(disposicao: readonly DisposicaoModuloQuadro[], opcoes: OpcoesModulosDin = {}): Corpo[] {
   return corposDosModulosDin(disposicao, opcoes);
 }
 

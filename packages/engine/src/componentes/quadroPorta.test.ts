@@ -15,6 +15,7 @@ import { corposNoCorte } from './cortarCorpos.ts';
  * Quadro de distribuição com porta articulada e espelho interno (ficha elet-quadro-porta): interior só construído com
  * a porta aberta (ou mostrarInterior), dobradiças visíveis, espelho girando por expressão, disjuntores e fiação com o
  * espelho aberto, porta transparente/opaca e geometria da porta respeitando o lado da dobradiça.
+ * Junção elet-hosp: a lista de corpos fechados inclui o vão declarativo `vazioInterno` (embutir abre furo na parede).
  */
 
 const QUADRO = 'fam_quadro_distribuicao_eletrico';
@@ -61,7 +62,7 @@ describe('quadro: porta articulada e interior condicional', () => {
       'caixa', 'moldura', 'portaRebaixo', 'visorFume', 'fecho', 'dobradica1', 'dobradica2',
       'nocauteTopo', 'nocauteTopo', 'nocauteTopo', 'nocauteTopo',
       'nocauteFundo', 'nocauteFundo', 'nocauteFundo', 'nocauteFundo',
-      'nocauteLateralEsq', 'nocauteLateralEsq', 'nocauteLateralDir', 'nocauteLateralDir',
+      'nocauteLateralEsq', 'nocauteLateralEsq', 'nocauteLateralDir', 'nocauteLateralDir', 'vazioInterno',
     ]);
     for (const id of ['caixaParede', 'fundoCaixa', 'trilho1', 'barramentoNeutro', 'espelhoRecortes', 'fiacao1', 'portaAberta']) {
       expect(ids, id).not.toContain(id);
@@ -150,7 +151,7 @@ describe('quadro: espelho interno articulado, disjuntores e fiação', () => {
       'caixa', 'moldura', 'portaRebaixo', 'visorFume', 'fecho', 'dobradica1', 'dobradica2',
       'nocauteTopo', 'nocauteTopo', 'nocauteTopo', 'nocauteTopo',
       'nocauteFundo', 'nocauteFundo', 'nocauteFundo', 'nocauteFundo',
-      'nocauteLateralEsq', 'nocauteLateralEsq', 'nocauteLateralDir', 'nocauteLateralDir',
+      'nocauteLateralEsq', 'nocauteLateralEsq', 'nocauteLateralDir', 'nocauteLateralDir', 'vazioInterno',
     ]);
 
     const legado = projetoCom(MODULOS, { mostrarInterior: true });

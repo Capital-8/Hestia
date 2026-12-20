@@ -54,6 +54,10 @@ export interface OpcoesModulosDin {
   dpsFalha?: boolean;
   /** Convenção de cor do terminal de fase (padrão: R, vermelho). */
   fase?: ValorFaseDin;
+  /** Deslocamento de montagem no quadro em mm (sobrepor recua em Y). */
+  yMm?: number;
+  /** Deslocamento vertical em mm (altura de instalação até o centro menos A / 2). */
+  zMm?: number;
 }
 
 export const MATERIAL_ALAVANCA_POR_COR: Readonly<Record<CorAlavancaDin, string>> = {

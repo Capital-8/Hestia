@@ -46,6 +46,12 @@ function projetoCom(modulos?: ModuloQuadro[], values?: Component['values']): { p
   return { p, c };
 }
 
+/*
+ * Junção elet-hosp (hInst): a geometria do quadro passou a partir da altura de instalação padrão (hInst = 1500 mm até o
+ * centro), então as cotas esperadas em z dos knockouts e dos módulos DIN incluem baseZ = 1500 − A / 2; a lista de corpos
+ * fechados ganhou ainda o vão declarativo `vazioInterno` (embutir) junto com os novos corpos de integra/030.
+ */
+
 describe('quadro: interior visível e knockouts', () => {
   it('com mostrarInterior desligado resolve só a casca externa (porta fechada, visor, fecho e dobradiças)', () => {
     const r = resolverFamilia(f()!, { tipoId: 'dn20' });
@@ -55,7 +61,7 @@ describe('quadro: interior visível e knockouts', () => {
       'caixa', 'moldura', 'portaRebaixo', 'visorFume', 'fecho', 'dobradica1', 'dobradica2',
       'nocauteTopo', 'nocauteTopo', 'nocauteTopo', 'nocauteTopo',
       'nocauteFundo', 'nocauteFundo', 'nocauteFundo', 'nocauteFundo',
-      'nocauteLateralEsq', 'nocauteLateralEsq', 'nocauteLateralDir', 'nocauteLateralDir',
+      'nocauteLateralEsq', 'nocauteLateralEsq', 'nocauteLateralDir', 'nocauteLateralDir', 'vazioInterno',
     ]);
     expect((r.corpos ?? []).some((c) => c.id === 'trilho1' || c.id.startsWith('modulo_'))).toBe(false);
   });
@@ -103,6 +109,7 @@ describe('quadro: interior visível e knockouts', () => {
     for (const [n, L, A, P] of [[12, 275, 210, 95], [36, 330, 460, 95]] as const) {
       const r = resolverFamilia(f()!, { tipoId: 'dn20', valores: { mostrarInterior: true, modulosDIN: n } });
       const corpos = r.corpos ?? [];
+      const baseZ = 1500 - A / 2;
       const topo = corpos.filter((c) => c.id === 'nocauteTopo').sort((a, b) => a.indice - b.indice);
       expect(topo).toHaveLength(4);
       for (let i = 0; i < 4; i++) {
@@ -112,7 +119,7 @@ describe('quadro: interior visível e knockouts', () => {
         const centroZ = (b.min[2] + b.max[2]) / 2;
         expect(centroX, `topo ${i + 1} x`).toBeCloseTo(L * (i + 1) / 5, 3);
         expect(centroY, `topo ${i + 1} y`).toBeCloseTo(P / 2, 3);
-        expect(centroZ, `topo ${i + 1} z`).toBeCloseTo(A - 1, 3);
+        expect(centroZ, `topo ${i + 1} z`).toBeCloseTo(baseZ + A - 1, 3);
         expect(b.max[0] - b.min[0], `topo ${i + 1} Ø`).toBeCloseTo(i === 0 || i === 3 ? 25 : 32, 2);
       }
       const fundo = corpos.filter((c) => c.id === 'nocauteFundo').sort((a, b) => a.indice - b.indice);
@@ -121,7 +128,7 @@ describe('quadro: interior visível e knockouts', () => {
         const b = bboxMm([fundo[i]!]);
         expect((b.min[0] + b.max[0]) / 2).toBeCloseTo(L * (i + 1) / 5, 3);
         expect((b.min[1] + b.max[1]) / 2).toBeCloseTo(P / 2, 3);
-        expect((b.min[2] + b.max[2]) / 2).toBeCloseTo(1, 3);
+        expect((b.min[2] + b.max[2]) / 2).toBeCloseTo(baseZ + 1, 3);
         expect(b.max[0] - b.min[0]).toBeCloseTo(i === 0 || i === 3 ? 25 : 32, 2);
       }
       const esq = corpos.filter((c) => c.id === 'nocauteLateralEsq').sort((a, b) => a.indice - b.indice);
@@ -133,7 +140,7 @@ describe('quadro: interior visível e knockouts', () => {
           const centroX = (b.min[0] + b.max[0]) / 2;
           expect(centroX, `lateral ${lado} x`).toBeCloseTo(lado === 0 ? 1 : L - 1, 3);
           expect((b.min[1] + b.max[1]) / 2).toBeCloseTo(P / 2, 3);
-          expect((b.min[2] + b.max[2]) / 2).toBeCloseTo(i === 0 ? A * 0.70 : A * 0.35, 3);
+          expect((b.min[2] + b.max[2]) / 2).toBeCloseTo(baseZ + (i === 0 ? A * 0.70 : A * 0.35), 3);
           expect(b.max[2] - b.min[2]).toBeCloseTo(i === 0 ? 25 : 32, 2);
         }
       }
@@ -215,12 +222,13 @@ describe('quadro: módulos DIN resolvidos e bornes nomeados', () => {
     const corposMod = (r.corpos ?? []).filter((q) => q.id.startsWith('modulo_'));
     expect(corposMod).toHaveLength(modulos.length);
     const disp = disporModulosQuadro(modulos, { L: 200, A: 250, P: 95, trilhos: 1, posicoesPorTrilho: 8 });
+    const baseZ = 1500 - 250 / 2;
     for (const d of disp) {
       const corpo = (r.corpos ?? []).find((q) => q.id === `modulo_${d.moduloId}`)!;
       const b = bboxMm([corpo]);
       expect((b.min[0] + b.max[0]) / 2).toBeCloseTo(d.xCentroMm, 2);
       expect((b.min[1] + b.max[1]) / 2).toBeCloseTo(d.yFrontalMm + d.profundidadeMm / 2, 2);
-      expect((b.min[2] + b.max[2]) / 2).toBeCloseTo(d.zCentroMm, 2);
+      expect((b.min[2] + b.max[2]) / 2).toBeCloseTo(baseZ + d.zCentroMm, 2);
     }
   });
 

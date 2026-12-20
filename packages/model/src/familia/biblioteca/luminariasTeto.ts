@@ -71,6 +71,7 @@ export const FAMILIA_PLAFON_REDONDO: Familia = familiaLuminaria({
   ligacoes: ligacoesLuminaria({ posicao: ['L / 2', 'P / 2', 'hInst + A'], direcao: ['0', '0', '1'] }, { posicao: ['L / 2', 'P', 'hInst + A / 2'], direcao: ['0', '1', '0'] }, LADOS_TETO),
   tipos: tiposLuminaria({ L: 300, A: 100, P: 300, hInst: 2500, E: 3, lampada: 'a60', potencia: 18, fluxoLuminoso: 1600, temperaturaCor: 4000 }),
   simbolos: [simboloTeto()],
+  montagemTeto: { modo: 'sobreposta' },
 });
 
 /** Plafon quadrado de sobrepor: caixa de largura L e profundidade P com difusor, base e glândulas nas faces. */
@@ -95,6 +96,7 @@ export const FAMILIA_PLAFON_QUADRADO: Familia = familiaLuminaria({
   ligacoes: ligacoesLuminaria({ posicao: ['L / 2', 'P / 2', 'hInst + A'], direcao: ['0', '0', '1'] }, { posicao: ['L / 2', 'P', 'hInst + A / 2'], direcao: ['0', '1', '0'] }, LADOS_TETO),
   tipos: tiposLuminaria({ L: 300, A: 100, P: 300, hInst: 2500, E: 3, lampada: 'a60', potencia: 18, fluxoLuminoso: 1600, temperaturaCor: 4000 }),
   simbolos: [simboloTeto()],
+  montagemTeto: { modo: 'sobreposta' },
 });
 
 /** Corpo e difusor de um painel de embutir: caixa `L × P` de `A − E` acima do difusor `(L − 10) × (P − 10)` de espessura `E`. */
@@ -125,6 +127,8 @@ export const FAMILIA_PAINEL_LED_QUADRADO: Familia = familiaLuminaria({
   ligacoes: ligacoesPainel(),
   tipos: tiposLuminaria({ L: 600, A: 40, P: 600, hInst: 2500, E: 3, recorte: 580, driverExterno: false, potencia: 40, fluxoLuminoso: 4000, temperaturaCor: 4000 }),
   simbolos: [simboloTeto()],
+  montagemTeto: { modo: 'embutida', espessuraMm: 0 },
+  aberturaVertical: {},
 });
 
 /** Painel LED retangular de embutir (1200 × 300, recorte 1180 × 280), com difusor, aro, molas e driver externo opcional. */
@@ -138,6 +142,8 @@ export const FAMILIA_PAINEL_LED_RETANGULAR: Familia = familiaLuminaria({
   ligacoes: ligacoesPainel(),
   tipos: tiposLuminaria({ L: 1200, A: 40, P: 300, hInst: 2500, E: 3, recorte: 1180, driverExterno: false, potencia: 36, fluxoLuminoso: 3600, temperaturaCor: 4000 }),
   simbolos: [simboloTeto()],
+  montagemTeto: { modo: 'embutida', espessuraMm: 0 },
+  aberturaVertical: {},
 });
 
 /** Painel LED redondo de embutir (Ø 200, recorte 180), com difusor, aro, molas e driver externo opcional. */
@@ -157,6 +163,8 @@ export const FAMILIA_PAINEL_LED_REDONDO: Familia = familiaLuminaria({
   ligacoes: ligacoesPainel(),
   tipos: tiposLuminaria({ L: 200, A: 40, P: 200, hInst: 2500, E: 3, recorte: 180, driverExterno: false, potencia: 18, fluxoLuminoso: 1600, temperaturaCor: 4000 }),
   simbolos: [simboloTeto()],
+  montagemTeto: { modo: 'embutida', espessuraMm: 0 },
+  aberturaVertical: {},
 });
 
 /** Spot embutido: cilindro de diâmetro L, difusor circular, aro, refletor, soquete e lâmpada do catálogo. */
@@ -183,6 +191,8 @@ export const FAMILIA_SPOT_EMBUTIDO: Familia = familiaLuminaria({
   ligacoes: ligacoesLuminaria({ posicao: ['L / 2', 'P / 2', 'hInst + A'], direcao: ['0', '0', '1'] }, { posicao: ['L / 2', 'P', 'hInst + A / 2'], direcao: ['0', '1', '0'] }, LADOS_TETO),
   tipos: tiposLuminaria({ L: 90, A: 62, P: 90, aba: 120, hInst: 2500, E: 3, recorte: 75, lampada: 'gu10', potencia: 7, fluxoLuminoso: 600, temperaturaCor: 3000 }),
   simbolos: [simboloTeto()],
+  montagemTeto: { modo: 'embutida', espessuraMm: 0 },
+  aberturaVertical: {},
 });
 
 /** Spot de sobrepor redondo: corpo cilíndrico Ø 90 × 62 com base, aro, refletor, soquete e lâmpada do catálogo. */
@@ -208,6 +218,7 @@ export const FAMILIA_SPOT_SOBREPOR: Familia = familiaLuminaria({
   ligacoes: ligacoesLuminaria({ posicao: ['L / 2', 'P / 2', 'hInst + A'], direcao: ['0', '0', '1'] }, { posicao: ['L / 2', 'P', 'hInst + A / 2'], direcao: ['0', '1', '0'] }, LADOS_TETO),
   tipos: tiposLuminaria({ L: 90, A: 62, P: 90, hInst: 2500, E: 3, lampada: 'gu10', potencia: 7, fluxoLuminoso: 600, temperaturaCor: 3000 }),
   simbolos: [simboloTeto()],
+  montagemTeto: { modo: 'sobreposta' },
 });
 
 /** Cabeça do spot de trilho: cilindro Ø L, aro/refletor em alumínio, difusor branco aceso e lâmpada do catálogo. */
@@ -238,7 +249,9 @@ export const FAMILIA_SPOT_TRILHO: Familia = familiaLuminaria({
   hospedagem: 'nivel',
   parametros: [...parametrosComuns(), dimensao('L', 'Diâmetro da cabeça', 60, 300), dimensao('A', 'Comprimento total da cabeça e adaptador', 90, 400), dimensao('P', 'Profundidade (igual ao diâmetro)', 60, 300), comprimento('comprimentoTrilho', 'Comprimento do trilho', 1000, 200, 5000, 10), inteiro('cabecas', 'Número de cabeças (1 a 3)', 3, 1, 3), parametroHInst(2500), parametroEspessura(), parametroLampada('gu10'), ...parametrosFotometria(7, 600, 3000)],
   corpos: [
-    corpoLuminaria('trilho', 'Trilho eletrificado', { tipo: 'extrusao', perfil: retanguloPerfil('22', '16', '2'), comprimento: 'comprimentoTrilho' }, { origem: ['L / 2 - comprimentoTrilho / 2', 'P / 2', 'hInst + A - 8'], rotacao: ['0', '90', '0'] }),
+    // O perfil 22 × 16 gira 90° em Y (a largura de 22 mm fica vertical, ±11 mm): o centro fica em A − 11 para o trilho
+    // encostar no topo nominal hInst + A sem ultrapassar o forro.
+    corpoLuminaria('trilho', 'Trilho eletrificado', { tipo: 'extrusao', perfil: retanguloPerfil('22', '16', '2'), comprimento: 'comprimentoTrilho' }, { origem: ['L / 2 - comprimentoTrilho / 2', 'P / 2', 'hInst + A - 11'], rotacao: ['0', '90', '0'] }),
     ...corposCabecaSpotTrilho('', 'L / 2'),
     ...corposCabecaSpotTrilho('2', 'L / 2 - comprimentoTrilho * 0.25', 'cabecas >= 2'),
     ...corposCabecaSpotTrilho('3', 'L / 2 + comprimentoTrilho * 0.25', 'cabecas >= 3'),
@@ -246,6 +259,7 @@ export const FAMILIA_SPOT_TRILHO: Familia = familiaLuminaria({
   ligacoes: ligacoesLuminaria({ posicao: ['L / 2', 'P / 2', 'hInst + A'], direcao: ['0', '0', '1'] }, { posicao: ['L / 2', 'P', 'hInst + A / 2'], direcao: ['0', '1', '0'] }, LADOS_TETO),
   tipos: tiposLuminaria({ L: 60, A: 90, P: 60, comprimentoTrilho: 1000, cabecas: 3, hInst: 2500, E: 3, lampada: 'gu10', potencia: 7, fluxoLuminoso: 600, temperaturaCor: 3000 }),
   simbolos: [simboloTeto()],
+  montagemTeto: { modo: 'sobreposta' },
 });
 
 /**
@@ -271,6 +285,7 @@ export const FAMILIA_PENDENTE: Familia = familiaLuminaria({
   ligacoes: ligacoesLuminaria({ posicao: ['L / 2', 'P / 2', 'hInst + A + HC'], direcao: ['0', '0', '1'] }, { posicao: ['L / 2 + De / 2', 'P / 2', 'hInst + A + HC'], direcao: ['0', '0', '1'] }, ['esq', 'dir']),
   tipos: tiposLuminaria({ L: 300, A: 150, P: 300, HC: 600, hInst: 1800, E: 3, lampada: 'a60', potencia: 12, fluxoLuminoso: 1100, temperaturaCor: 3000 }),
   simbolos: [simboloTeto()],
+  montagemTeto: { modo: 'pendurada' },
 });
 
 /**
@@ -330,6 +345,7 @@ export const FAMILIA_CAIXA_LUMINARIA: Familia = {
     tipoPadrao: 'dn20',
   }),
   montagemTeto: { modo: 'embutida', espessuraMm: 0 },
+  aberturaVertical: {},
 };
 
 /** Caixas de luminária (ficha elet-caixas), registradas à parte de LUMINARIAS_TETO, que tem ids fechados por teste. */

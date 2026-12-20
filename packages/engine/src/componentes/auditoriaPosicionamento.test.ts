@@ -27,6 +27,9 @@ import { ehFamiliaPlaca, planejarPlacaNoPonto } from './placaPosicionamento.ts';
  * níveis, e mede: contato com a face (< 1 mm, sem penetrar mais que o previsto), altura/rotação, ligações sobre o
  * corpo e apontando para fora, caixa dentro do hospedeiro/espaço, símbolo 2D sobre o corpo 3D e posição nos dois
  * níveis. O quadro de saída é a fonte do relatório de auditoria.
+ *
+ * Junção elet-hosp (hInst): as cotas de posição das entradas das caixas 4×2, 4×4 e de passagem passam a incluir a altura de
+ * instalação padrão da família (0,30 m, 1,10 m e 2,00 m); os valores literais abaixo refletem só esse deslocamento.
  */
 
 const CONEXOES_INCENDIO = new Set(['fam_inc_joelho45', 'fam_inc_joelho90', 'fam_inc_luva', 'fam_inc_reducao', 'fam_inc_registro_gaveta', 'fam_inc_te', 'fam_inc_uniao']);
@@ -197,10 +200,10 @@ function checarSimbolo(res: ReturnType<typeof resolverComponente>, box: CaixaLoc
   const oy = Math.min(s.maxY, box.max[1]) - Math.max(s.minY, box.min[1]);
   const ox = Math.min(s.maxX, box.max[0]) - Math.max(s.minX, box.min[0]);
   if (sobrepor) {
-    // Sobrepor: o símbolo está na linha da face (minY) e o corpo encostado nela (maxY); compara a linha de inserção do símbolo
-    // com a face de encosto do corpo, aceitando a sobreposição de espessura zero.
-    const contato = Math.abs(s.minY - box.max[1]);
-    if (!(ox > 0) || contato > 0.0015) return [`símbolo 2D fora do corpo 3D (sobreposição ${(ox * 1000).toFixed(1)} × ${(oy * 1000).toFixed(1)} mm, contato ${(contato * 1000).toFixed(1)} mm)`];
+    // Sobrepor (junção elet-hosp): o símbolo acompanha o corpo do lado −Y, com a linha da face da parede em maxY; confere
+    // que o símbolo cobre o corpo em x, fica do lado do corpo em y e a face do símbolo coincide com a face do corpo.
+    const contato = Math.abs(s.maxY - box.max[1]);
+    if (!(ox > 0) || !(oy > 0) || contato > 0.0015) return [`símbolo 2D fora do corpo 3D (sobreposição ${(ox * 1000).toFixed(1)} × ${(oy * 1000).toFixed(1)} mm, contato ${(contato * 1000).toFixed(1)} mm)`];
     return [];
   }
   if (!(ox > 0 && oy > 0)) return [`símbolo 2D fora do corpo 3D (sobreposição ${(ox * 1000).toFixed(1)} × ${(oy * 1000).toFixed(1)} mm)`];
@@ -281,7 +284,10 @@ function medirNivel(s: ProjectStore, f: Familia, levelId: string, situacao: 'pis
     const baseRel = elev + c.z + box.min[2];
     const topoRel = elev + c.z + box.max[2];
     if (EMBUTIDAS_NO_PISO.has(f.id)) {
-      if (Math.abs(topoRel - elev) > 0.001) motivos.push(`topo ${((topoRel - elev) * 1000).toFixed(1)} mm ≠ 0 mm`);
+      // Caixa de piso (hInst = 0): a tampa fica rente ao piso; o corpo desce abaixo da face.
+      const esperado = elev + baseMm / 1000;
+      if (Math.abs(topoRel - esperado) > 0.001) motivos.push(`topo ${((topoRel - elev) * 1000).toFixed(1)} mm ≠ ${baseMm} mm`);
+      if (box.max[2] > 0.001) motivos.push('passa acima do piso');
     } else {
       const esperado = elev + baseMm / 1000;
       if (Math.abs(baseRel - esperado) > 0.001) motivos.push(`base ${((baseRel - elev) * 1000).toFixed(1)} mm ≠ ${baseMm} mm`);
@@ -462,21 +468,21 @@ const SEMELHANCA: ReadonlyArray<{ id: string; tipo: string; ref: { L: number; A:
   {
     id: 'fam_caixa_4x2', tipo: 'dn20', ref: { L: 101.6, A: 50.8, P: 50 },
     entradas: [
-      { id: 'a', face: 'esquerda', posicaoMm: [0, 25, 25], direcao: [-1, 0, 0] },
-      { id: 'b', face: 'direita', posicaoMm: [100, 25, 25], direcao: [1, 0, 0] },
-      { id: 'c', face: 'topo', posicaoMm: [50, 25, 50], direcao: [0, 0, 1] },
-      { id: 'd', face: 'base', posicaoMm: [50, 25, 0], direcao: [0, 0, -1] },
-      { id: 'e', face: 'fundo', posicaoMm: [50, 50, 25], direcao: [0, 1, 0] },
+      { id: 'a', face: 'esquerda', posicaoMm: [0, 25, 325], direcao: [-1, 0, 0] },
+      { id: 'b', face: 'direita', posicaoMm: [100, 25, 325], direcao: [1, 0, 0] },
+      { id: 'c', face: 'topo', posicaoMm: [50, 25, 350], direcao: [0, 0, 1] },
+      { id: 'd', face: 'base', posicaoMm: [50, 25, 300], direcao: [0, 0, -1] },
+      { id: 'e', face: 'fundo', posicaoMm: [50, 50, 325], direcao: [0, 1, 0] },
     ],
   },
   {
     id: 'fam_caixa_4x4', tipo: 'dn20', ref: { L: 102, A: 102, P: 50 },
     entradas: [
-      { id: 'a', face: 'esquerda', posicaoMm: [0, 25, 50], direcao: [-1, 0, 0] },
-      { id: 'b', face: 'direita', posicaoMm: [100, 25, 50], direcao: [1, 0, 0] },
-      { id: 'c', face: 'topo', posicaoMm: [50, 25, 100], direcao: [0, 0, 1] },
-      { id: 'd', face: 'base', posicaoMm: [50, 25, 0], direcao: [0, 0, -1] },
-      { id: 'e', face: 'fundo', posicaoMm: [50, 50, 50], direcao: [0, 1, 0] },
+      { id: 'a', face: 'esquerda', posicaoMm: [0, 25, 1150], direcao: [-1, 0, 0] },
+      { id: 'b', face: 'direita', posicaoMm: [100, 25, 1150], direcao: [1, 0, 0] },
+      { id: 'c', face: 'topo', posicaoMm: [50, 25, 1200], direcao: [0, 0, 1] },
+      { id: 'd', face: 'base', posicaoMm: [50, 25, 1100], direcao: [0, 0, -1] },
+      { id: 'e', face: 'fundo', posicaoMm: [50, 50, 1150], direcao: [0, 1, 0] },
     ],
   },
   {
@@ -492,11 +498,11 @@ const SEMELHANCA: ReadonlyArray<{ id: string; tipo: string; ref: { L: number; A:
   {
     id: 'fam_caixa_passagem', tipo: 'dn25', ref: { L: 150, A: 150, P: 60 },
     entradas: [
-      { id: 'a', face: 'esquerda', posicaoMm: [0, -30, 75], direcao: [-1, 0, 0] },
-      { id: 'b', face: 'direita', posicaoMm: [150, -30, 75], direcao: [1, 0, 0] },
-      { id: 'c', face: 'topo', posicaoMm: [75, -30, 150], direcao: [0, 0, 1] },
-      { id: 'd', face: 'base', posicaoMm: [75, -30, 0], direcao: [0, 0, -1] },
-      { id: 'e', face: 'fundo', posicaoMm: [75, 0, 75], direcao: [0, 1, 0] },
+      { id: 'a', face: 'esquerda', posicaoMm: [0, -30, 2075], direcao: [-1, 0, 0] },
+      { id: 'b', face: 'direita', posicaoMm: [150, -30, 2075], direcao: [1, 0, 0] },
+      { id: 'c', face: 'topo', posicaoMm: [75, -30, 2150], direcao: [0, 0, 1] },
+      { id: 'd', face: 'base', posicaoMm: [75, -30, 2000], direcao: [0, 0, -1] },
+      { id: 'e', face: 'fundo', posicaoMm: [75, 0, 2075], direcao: [0, 1, 0] },
     ],
   },
   {

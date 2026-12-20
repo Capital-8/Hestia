@@ -316,6 +316,7 @@ function corpoUnico(
     origem: [metros(ox), metros(oy), metros(oz)],
     rotacao: matrizRotacao([rx, ry, rz]),
     vazio: c.vazio === true,
+    ...(c.vazioHospedeiro === true ? { vazioHospedeiro: true } : {}),
     ...(c.furar !== undefined && c.furar.length > 0 ? { furar: [...c.furar] } : {}),
     material: materialDoCorpo(c, env),
     detalhe3d: c.detalhe3d !== undefined ? [...c.detalhe3d] : null,
@@ -418,13 +419,15 @@ function corposDosModulosDaInstancia(
   const posicoesPorTrilho = trilhosConfig
     ? Math.max(1, ...trilhosConfig.map((t) => Math.max(0, Math.round(t.comprimentoModulos))))
     : num(env.posicoesPorTrilho, Math.ceil(modulosDIN / Math.max(1, trilhos)));
+  const hInst = num(env.hInst, 1500);
+  const yMm = env.montagem === 'sobrepor' ? -P : 0;
   const corBruta = env.alavancaCor;
   const alavancaCor = corBruta === 'preto' || corBruta === 'cinza' ? corBruta : 'vermelho';
   const alavancaPosicao = env.alavancaPosicao === 'ligada' ? 'ligada' : 'desligada';
   const dpsFalha = env.dpsFalha === true;
   const faseBruta = typeof env.fase === 'string' ? env.fase : 'R';
   const fase = faseBruta === 'S_branco' || faseBruta === 'S_preto' || faseBruta === 'T_marrom' || faseBruta === 'T_azul' ? faseBruta : 'R';
-  const opcoes: OpcoesModulosDin = { alavancaCor, alavancaPosicao, dpsFalha, fase };
+  const opcoes: OpcoesModulosDin = { alavancaCor, alavancaPosicao, dpsFalha, fase, yMm, zMm: hInst - A / 2 };
   return corposDosModulosDoQuadro(disporModulosQuadro(modulos, {
     L, A, P, trilhos, posicoesPorTrilho,
     ...(trilhosConfig ? { trilhosConfig } : {}),

@@ -70,6 +70,8 @@ interface Ctx {
   x0: number;
   y0: number;
   z0: number;
+  yMm: number;
+  zMm: number;
   out: Corpo[];
 }
 
@@ -94,7 +96,7 @@ function caixa(
   c.out.push(corpo(
     `din_${c.id}_${chave}`, nome, papel,
     { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: mm(dx), altura: mm(dz) }, comprimento: mm(dy) },
-    [mm(c.x0 + cx), mm(c.y0 + y0), mm(c.z0 + cz)], material, FACE,
+    [mm(c.x0 + cx), mm(c.y0 + y0 + c.yMm), mm(c.z0 + cz + c.zMm)], material, FACE,
   ));
 }
 
@@ -113,7 +115,7 @@ function cilindro(
   c.out.push(corpo(
     `din_${c.id}_${chave}`, nome, 'generico',
     { tipo: 'extrusao', perfil: { tipo: 'circulo', diametro: mm(diametro), segmentos: '10' }, comprimento: mm(dy) },
-    [mm(c.x0 + cx), mm(c.y0 + y0), mm(c.z0 + cz)], material, FACE,
+    [mm(c.x0 + cx), mm(c.y0 + y0 + c.yMm), mm(c.z0 + cz + c.zMm)], material, FACE,
   ));
 }
 
@@ -132,7 +134,7 @@ function poligonoFrontal(
   c.out.push(corpo(
     `din_${c.id}_${chave}`, nome, 'generico',
     { tipo: 'extrusao', perfil: { tipo: 'poligono', pontos: pontos.map(([dx, dz]) => [mm(dx), mm(-dz)] as [string, string]) }, comprimento: mm(dy) },
-    [mm(c.x0 + cx), mm(c.y0 + y0), mm(c.z0 + cz)], material, FACE,
+    [mm(c.x0 + cx), mm(c.y0 + y0 + c.yMm), mm(c.z0 + cz + c.zMm)], material, FACE,
   ));
 }
 
@@ -165,7 +167,7 @@ function principal(c: Ctx, material: string, nomeTipo: string, pontos: readonly 
   c.out.push(corpo(
     `modulo_${c.id}`, `Módulo DIN ${c.id} (${nomeTipo})`, 'corpo',
     { tipo: 'extrusao', perfil: lateral(pontos), comprimento: mm(c.W) },
-    [mm(c.x0), mm(c.y0), mm(c.z0)], material, LATERAL_X,
+    [mm(c.x0), mm(c.y0 + c.yMm), mm(c.z0 + c.zMm)], material, LATERAL_X,
   ));
 }
 
@@ -343,7 +345,7 @@ function tomadaDin(c: Ctx): void {
 
 const normTipo = (tipo: string): string => tipo.trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_');
 
-function contexto(d: DisposicaoModuloQuadro, out: Corpo[]): Ctx {
+function contexto(d: DisposicaoModuloQuadro, out: Corpo[], opcoes: OpcoesModulosDin): Ctx {
   return {
     d,
     id: String(d.moduloId),
@@ -353,6 +355,8 @@ function contexto(d: DisposicaoModuloQuadro, out: Corpo[]): Ctx {
     x0: d.xInicioMm,
     y0: d.yFrontalMm,
     z0: d.zCentroMm - d.alturaMm / 2,
+    yMm: opcoes.yMm ?? 0,
+    zMm: opcoes.zMm ?? 0,
     out,
   };
 }
@@ -365,7 +369,7 @@ function contexto(d: DisposicaoModuloQuadro, out: Corpo[]): Ctx {
 export function corposDosModulosDin(disposicao: readonly DisposicaoModuloQuadro[], opcoes: OpcoesModulosDin = {}): Corpo[] {
   const saida: Corpo[] = [];
   for (const d of disposicao) {
-    const c = contexto(d, saida);
+    const c = contexto(d, saida, opcoes);
     const tipo = normTipo(String(d.tipo));
     switch (tipo) {
       case '1P':

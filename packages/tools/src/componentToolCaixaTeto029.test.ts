@@ -21,20 +21,22 @@ function familia(ctx: Ctx, id: string): string {
 }
 
 describe('caixa octogonal nasce no forro (A5)', () => {
-  it('a caixa octogonal de embutir de 100 mm fica a 2,9 m num pé-direito de 3,0 m', () => {
+  it('a caixa octogonal de embutir de 100 mm fica com a face inferior em 3,0 m (cota do nível), eixo vertical', () => {
     const ctx = makeEnv();
     familia(ctx, 'fam_caixa_octogonal');
     tool('component', ctx.env).click(P(1, 2));
     expect(componentes(ctx)).toHaveLength(1);
-    expect(componentes(ctx)[0]!.z).toBe(2.9);
+    expect(componentes(ctx)[0]!.z).toBe(3);
+    expect(componentes(ctx)[0]!.inclinacao).toEqual([Math.PI / 2, Math.PI / 2]);
   });
 
-  it('a caixa octogonal do catálogo Krona (91,4 mm de altura) fica a 2,9086 m', () => {
+  it('a caixa octogonal do catálogo (91,4 mm de altura) também fica com a face inferior em 3,0 m e eixo vertical', () => {
     const ctx = makeEnv();
     familia(ctx, 'fam_eletrica_caixa_octogonal');
     const t = tool('component', ctx.env);
     t.move(P(1, 2));
     t.click(P(1, 2));
-    expect(componentes(ctx)[0]!.z).toBe(2.9086);
+    expect(componentes(ctx)[0]!.z).toBe(3);
+    expect(componentes(ctx)[0]!.inclinacao).toEqual([Math.PI / 2, Math.PI / 2]);
   });
 });

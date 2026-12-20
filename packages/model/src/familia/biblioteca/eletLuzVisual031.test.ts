@@ -12,6 +12,8 @@ import { familiaDaBiblioteca } from './index.ts';
  * Ficha elet-luz-visual (0.3.1): aparência e forma de luminárias, lâmpadas e caixas. Cada caso confere o defeito
  * apontado na conferência visual (E12, E16, E17, E18, E19, E20 e proporção) com medidas e materiais literais da
  * biblioteca única, sem depender do código testado para os valores de referência.
+ * Junção elet-hosp (hInst): a cota em z dos parafusos da caixa de passagem inclui a altura de instalação padrão
+ * (2,00 m); só essa cota esperada mudou.
  */
 
 function ambiente(f: Familia, extra: Record<string, Valor> = {}): Env {
@@ -167,7 +169,7 @@ describe('E12 — caixas 4×2/4×4 e caixa de passagem', () => {
     expect(parafusos.map((c) => c.id).sort()).toEqual(['p1', 'p2']);
     for (const p of parafusos) {
       const origem = p.quadro.origem.map((s) => numero(s, env));
-      expect(origem[2], `${p.id} a meia altura`).toBeCloseTo(numero('A', env) / 2, 6);
+      expect(origem[2], `${p.id} a meia altura sobre hInst`).toBeCloseTo(numero('hInst + A / 2', env), 6);
     }
     for (const b of ['esq', 'dir', 'topo', 'base', 'fundo']) {
       const disco = corpo(f, `bucha_${b}`);

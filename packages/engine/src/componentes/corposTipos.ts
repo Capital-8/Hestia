@@ -61,6 +61,8 @@ export interface CorpoResolvido {
   origem: [number, number, number];
   rotacao: number[];
   vazio: boolean;
+  /** Vazio declarativo do hospedeiro (abre vão na parede/forro sem recortar o próprio componente). */
+  vazioHospedeiro?: boolean;
   /** Ids de corpos de extrusão cujo vão é subtraído deste corpo (D2); ausente = sem subtração. */
   furar?: string[];
   material: string | null;

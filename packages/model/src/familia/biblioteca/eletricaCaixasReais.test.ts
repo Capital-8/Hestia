@@ -113,7 +113,9 @@ describe('semelhança das caixas reais: medidas dentro de ±5% da referência es
 });
 
 describe('caixas 4×2 e 4×4: estrutura, orelhas, conicidade e knockouts com ligação no furo', () => {
-  for (const [id, material] of [['fam_caixa_4x2', 'comp_pvc_amarelo_opaco'], ['fam_caixa_4x4', 'comp_pvc_laranja_opaco']] as const) {
+  // Junção elet-hosp (hInst): o envelope das caixas sobe pela altura de instalação padrão da família (0,30 m e 1,10 m);
+  // só as cotas esperadas mudam por isso.
+  for (const [id, material, hInst] of [['fam_caixa_4x2', 'comp_pvc_amarelo_opaco', 300], ['fam_caixa_4x4', 'comp_pvc_laranja_opaco', 1100]] as const) {
     it(`${id}: parede, fundo, paredes cônicas, orelhas e knockouts de 1/2, 3/4 e 1 polegada`, () => {
       const f = familia(id);
       const env = ambiente(f);
@@ -138,8 +140,8 @@ describe('caixas 4×2 e 4×4: estrutura, orelhas, conicidade e knockouts com lig
       const L = num('L', env);
       const A = num('A', env);
       const P = num('P', env);
-      const min = [0, 0, 0];
-      const max = [L, P, A];
+      const min = [0, 0, hInst];
+      const max = [L, P, hInst + A];
       const diametros = new Set<number>();
       for (const l of f.ligacoes ?? []) {
         const pos = vetor(l.posicao, env);
@@ -204,7 +206,7 @@ describe('caixas de passagem: tampa parafusada, buchas e entradas nas 4 laterais
     const L = num('L', env);
     const A = num('A', env);
     const P = num('P', env);
-    for (const l of f.ligacoes ?? []) conferirLigacaoNaSuperficie(vetor(l.posicao, env), vetor(l.direcao, env), [0, -P, 0], [L, 0, A]);
+    for (const l of f.ligacoes ?? []) conferirLigacaoNaSuperficie(vetor(l.posicao, env), vetor(l.direcao, env), [0, -P, 2000], [L, 0, 2000 + A]);
   });
 
   it('piso: tampa no piso (z = hInst), corpo embutido abaixo, 5 buchas, 4 parafusos e entradas nas 4 laterais e no fundo', () => {

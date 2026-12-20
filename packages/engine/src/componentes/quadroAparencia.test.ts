@@ -13,6 +13,8 @@ import { resolverFamilia } from './resolver.ts';
 /*
  * Aparência e proporção do quadro (ficha elet-quadro-visual): moldura inteira fechada e aro no modo interior (E1),
  * knockouts visíveis com a porta fechada (E6), acabamento branco fosco, porta em tiras horizontais e fumê (E7).
+ * Junção elet-hosp (hInst): a geometria parte da altura de instalação padrão (hInst = 1500 mm até o centro), então as
+ * cotas em z dos knockouts e das tiras da porta incluem baseZ = 1500 − A / 2; só esses literais de cota mudaram.
  */
 
 const QUADRO = 'fam_quadro_distribuicao_eletrico';
@@ -88,15 +90,16 @@ describe('quadro: E6 knockouts visíveis com a porta fechada', () => {
     expect(corpos.filter((c) => c.id === 'nocauteFundo')).toHaveLength(4);
     expect(corpos.filter((c) => c.id === 'nocauteLateralEsq')).toHaveLength(2);
     expect(corpos.filter((c) => c.id === 'nocauteLateralDir')).toHaveLength(2);
-    const L = 400, A = 500, P = 120;
+    const L = 400, P = 120;
     for (let i = 0; i < 4; i++) {
       const topo = bboxMm([corpos.filter((c) => c.id === 'nocauteTopo').sort((a, b) => a.indice - b.indice)[i]!]);
       expect((topo.min[0] + topo.max[0]) / 2).toBeCloseTo(L * (i + 1) / 5, 3);
       expect((topo.min[1] + topo.max[1]) / 2).toBeCloseTo(P / 2, 3);
-      expect((topo.min[2] + topo.max[2]) / 2).toBeCloseTo(A - 1, 3);
+      // hInst 1500 com A 500: baseZ = 1250 mm.
+      expect((topo.min[2] + topo.max[2]) / 2).toBeCloseTo(1749, 3);
       expect(topo.max[0] - topo.min[0]).toBeCloseTo(i === 0 || i === 3 ? 25 : 32, 2);
       const fundo = bboxMm([corpos.filter((c) => c.id === 'nocauteFundo').sort((a, b) => a.indice - b.indice)[i]!]);
-      expect((fundo.min[2] + fundo.max[2]) / 2).toBeCloseTo(1, 3);
+      expect((fundo.min[2] + fundo.max[2]) / 2).toBeCloseTo(1251, 3);
     }
     const esq = bboxMm(corpos.filter((c) => c.id === 'nocauteLateralEsq'));
     const dir = bboxMm(corpos.filter((c) => c.id === 'nocauteLateralDir'));
@@ -133,8 +136,9 @@ describe('quadro: E7 acabamento branco fosco, porta em tiras, fumê, cantos e fe
     const tiras = (r.corpos ?? []).filter((q) => q.id === 'portaRebaixo');
     expect(tiras).toHaveLength(2);
     const caixas = tiras.map((t) => bboxMm([t])).sort((a, b) => a.min[2] - b.min[2]);
-    expect(caixas[0]!.min[2]).toBeCloseTo(0, 3);
-    expect(caixas[1]!.max[2]).toBeCloseTo(360, 3);
+    // hInst 1500 com A 360 (24 módulos): as tiras vão de 1320 a 1680 mm.
+    expect(caixas[0]!.min[2]).toBeCloseTo(1320, 3);
+    expect(caixas[1]!.max[2]).toBeCloseTo(1680, 3);
     const fenda = caixas[1]!.min[2] - caixas[0]!.max[2];
     expect(fenda).toBeGreaterThan(1);
     expect(fenda).toBeLessThanOrEqual(3);

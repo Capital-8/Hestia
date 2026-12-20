@@ -1,6 +1,6 @@
 import { comandosDoKit, planejarCaixaDeTeto, planejarKit, resolverComponente, retangulosDoKit, type PlanoKit } from '@hestia/engine';
 import type { Vec2 } from '@hestia/geom';
-import { KITS, levelElevation, newId, poseDaPecaHospedada, zInicialNoNivel, type Component, type Familia, type Id, type Kit } from '@hestia/model';
+import { KITS, inclinacaoNoTeto, levelElevation, newId, poseDaPecaHospedada, zInicialNoNivel, type Component, type Familia, type Id, type Kit } from '@hestia/model';
 import { ToolBase } from './base.ts';
 import { pegadaPreviewItems } from './componentGhost.ts';
 import { hospedeiroDaPecaNoPonto } from './hospedagemInsercao.ts';
@@ -123,6 +123,7 @@ export class ComponentTool extends ToolBase {
    */
   private draft(familia: Familia, at: Vec2, id: string, zRelOverride?: number, levelId: Id = this.env.levelId()): Component {
     const ori = decomporParaComponente(this.giro3d.matriz);
+    const inclinacaoTeto = inclinacaoNoTeto(familia);
     const base: Component = {
       id,
       kind: 'component',
@@ -133,7 +134,7 @@ export class ComponentTool extends ToolBase {
       y: at.y,
       z: zRelOverride ?? 0,
       rotation: ori.rotation,
-      ...(ori.inclinacao ? { inclinacao: ori.inclinacao } : {}),
+      ...(ori.inclinacao ? { inclinacao: ori.inclinacao } : inclinacaoTeto ? { inclinacao: inclinacaoTeto } : {}),
       mirrored: this.mirrored,
       values: undefined,
       mark: '',
@@ -155,7 +156,13 @@ export class ComponentTool extends ToolBase {
     if (!h) return base;
     const comHost = { ...base, hospedeiro: h };
     const pose = poseDaPecaHospedada(this.env.project(), comHost);
-    return pose?.z === undefined ? comHost : { ...comHost, z: pose.z };
+    if (!pose) return comHost;
+    const z = h.tipo === 'parede' && familia.montagemTeto ? 0 : pose.z;
+    return {
+      ...comHost,
+      ...(z === undefined ? {} : { z }),
+      ...(pose.inclinacao ? { inclinacao: pose.inclinacao } : {}),
+    };
   }
 
   /** Redesenha a prévia na última posição do ponteiro (depois de girar ou espelhar). */
