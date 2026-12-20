@@ -42,6 +42,8 @@ vi.mock('@hestia/engine', async (orig) => {
  * Montagem profissional do quadro (ficha elet-quadro-montagem) nas ferramentas do Modificar e em cenário grande:
  * 100 quadros de 54 módulos com curva/alavanca/fase/etiqueta/posição explícita. Cada ferramenta altera só o alvo,
  * preserva esses campos e não recalcula os outros 99 quadros; teto de tempo folgado e números medidos no console.
+ * Reconciliação 0.3.1: com a proporção de elet-quadro-visual (relatório visual: 24 DIN em 2 filas), 54 DIN usa
+ * 5 trilhos de 11 posições; o cenário passou de 2 trilhos de 27 para 5 de 11 (último módulo no trilho 5, slot 9).
  */
 
 const FASES = ['R', 'S', 'T'] as const;
@@ -54,8 +56,8 @@ const MODULOS_54: ModuloQuadro[] = Array.from({ length: 54 }, (_, i) => ({
   ligado: i % 5 !== 4,
   fase: FASES[i % 3]!,
   rotulo: `C${i + 1}`,
-  trilho: i < 27 ? 1 : 2,
-  slot: i % 27,
+  trilho: Math.floor(i / 11) + 1,
+  slot: i % 11,
 }));
 
 type Ctx = ReturnType<typeof makeEnv>;
@@ -221,7 +223,7 @@ describe('fluidez do quadro na montagem profissional (100 quadros de 54 módulos
       const mods = comp(s.project, alvo).modulos!;
       expect(mods).toHaveLength(54);
       expect(mods[0]).toMatchObject({ tipo: '1P', corrente: 10, curva: 'B', ligado: true, fase: 'R', rotulo: 'C1', trilho: 1, slot: 0 });
-      expect(mods[53]).toMatchObject({ rotulo: 'C54', trilho: 2, slot: 26 });
+      expect(mods[53]).toMatchObject({ rotulo: 'C54', trilho: 5, slot: 9 });
     };
 
     ctx.env.setSelection([alvo]);

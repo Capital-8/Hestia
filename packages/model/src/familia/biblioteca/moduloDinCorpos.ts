@@ -227,7 +227,8 @@ function bornes(
 }
 
 function etiqueta(c: Ctx, texto: string, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): void {
-  caixa(c, 'etiqueta', `Área de identificação: ${texto}`, MATERIAL_MODULO_DIN.etiqueta, x0, x1, y0, y1, z0, z1);
+  const rotulo = typeof c.d.rotulo === 'string' ? c.d.rotulo.trim() : '';
+  caixa(c, 'etiqueta', `Área de identificação: ${texto}${rotulo !== '' ? ` · ${rotulo}` : ''}`, MATERIAL_MODULO_DIN.etiqueta, x0, x1, y0, y1, z0, z1);
 }
 
 function zonaAlavanca(posicao: PosicaoAlavancaDin | undefined, H: number, ligada: number, desligada: number): number {
@@ -241,7 +242,8 @@ function disjuntor(c: Ctx, opts: OpcoesModulosDin): void {
   principal(c, material, c.d.tipo, pontosComDegrau(H, D, Math.min(14, H * 0.17), 0, 15));
   etiqueta(c, `400 V~ · ${textoCorrente(c.d.corrente)} · curva C · ${polos}P`, 2, W - 2, -0.7, 0.1, H * 0.55, H * 0.78);
   const zLever = zonaAlavanca(opts.alavancaPosicao, H, 0.46, 0.31);
-  const matLever = materialDaAlavanca(opts.alavancaCor);
+  // Alavanca desligada no próprio módulo (`ModuloQuadro.ligado === false`) usa a cor escura, como no desenho real.
+  const matLever = c.d.ligado === false ? MATERIAL_MODULO_DIN.alavancaPreta : materialDaAlavanca(opts.alavancaCor);
   for (let p = 0; p < polos; p += 1) {
     const cx = (p + 0.5) * 18;
     caixa(c, `alavanca${p + 1}`, `Alavanca do polo ${p + 1}`, matLever, cx - 5, cx + 5, -2.2, 4, zLever - 6.5, zLever + 6.5);

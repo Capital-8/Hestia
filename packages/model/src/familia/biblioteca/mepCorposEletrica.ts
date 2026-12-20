@@ -281,44 +281,8 @@ export function corposQuadroRealista(profExpr = 'P', comInterior = false): Corpo
     espelhoRecortes,
     ...fios,
     ...corposDosKnockouts(profExpr, BR),
-    // Barramento pente (em cobre) sobre os bornes superiores de cada trilho, com os dentes por posição DIN.
-    mostrar(corpo('barramentoPente1', 'Barramento pente em cobre do trilho 1', 'perfil', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'retangulo', largura: 'max(40, L - 64)', altura: '6', raioCanto: '1' },
-      comprimento: '5',
-    }, ['L / 2', `max(10, (${profExpr}) - 74)`, 'A - 32'], 'mat_cobre', FACE)),
-    mostrar(corpo('pente1', 'Base dos dentes do barramento pente 1', 'perfil', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'retangulo', largura: 'max(30, L - 80)', altura: '3', raioCanto: '1' },
-      comprimento: '4',
-    }, ['L / 2', `max(10, (${profExpr}) - 71)`, 'A - 32'], 'mat_cobre', FACE)),
-    { ...mostrar(corpo('barramentoPente2', 'Barramento pente em cobre do trilho 2', 'perfil', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'retangulo', largura: 'max(40, L - 64)', altura: '6', raioCanto: '1' },
-      comprimento: '5',
-    }, ['L / 2', `max(10, (${profExpr}) - 74)`, 'A - 152'], 'mat_cobre', FACE)), quando: `${INTERIOR} && trilhos > 1` },
-    { ...mostrar(corpo('pente2', 'Base dos dentes do barramento pente 2', 'perfil', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'retangulo', largura: 'max(30, L - 80)', altura: '3', raioCanto: '1' },
-      comprimento: '4',
-    }, ['L / 2', `max(10, (${profExpr}) - 71)`, 'A - 152'], 'mat_cobre', FACE)), quando: `${INTERIOR} && trilhos > 1` },
-    // Identificação das fases R, S e T por cor (marcadores no lado esquerdo do espelho).
-    mostrar(corpo('faseR', 'Identificação da fase R', 'generico', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'retangulo', largura: '8', altura: '6', raioCanto: '1' },
-      comprimento: '4',
-    }, ['18', `max(8, (${profExpr}) - 30)`, 'A - 52'], 'mat_vermelho_incendio', FACE)),
-    mostrar(corpo('faseS', 'Identificação da fase S', 'generico', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'retangulo', largura: '8', altura: '6', raioCanto: '1' },
-      comprimento: '4',
-    }, ['18', `max(8, (${profExpr}) - 30)`, 'A - 62'], 'mat_pvc_azul', FACE)),
-    mostrar(corpo('faseT', 'Identificação da fase T', 'generico', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'retangulo', largura: '8', altura: '6', raioCanto: '1' },
-      comprimento: '4',
-    }, ['18', `max(8, (${profExpr}) - 30)`, 'A - 72'], 'mat_placa_verde', FACE)),
-      ...corposExtrasInteriorDin(profExpr),
+    // Pente, fases (terminais) e demais acessórios do interior vêm de elet-modulos-visual (uma fonte por peça).
+    ...corposExtrasInteriorDin(profExpr),
   ];
 }
 

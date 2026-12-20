@@ -41,8 +41,11 @@ export const MATERIAIS_INSTALACOES: readonly MaterialInstalacao[] = definicoesPo
 
 const POR_ID: Readonly<Record<string, MaterialInstalacao>> = Object.fromEntries(MATERIAIS_INSTALACOES.map((m) => [m.id, m]));
 
-/** Apelidos de material usados nas famílias (`corpo.material`) → id visual. `mat_pvc` antigo vira PVC branco. */
-export const APELIDOS_MATERIAL_CORPO: Readonly<Record<string, string>> = {
+/**
+ * Apelidos de material usados nas famílias (`corpo.material`) → id visual. `mat_pvc` antigo vira PVC branco.
+ * Todo id canônico do catálogo de instalações (`comp_*`) também é aceito como está (módulos DIN, lâmpadas, etc.).
+ */
+const APELIDOS_MATERIAL_CORPO_BASE: Readonly<Record<string, string>> = {
   mat_pvc: 'comp_pvc_branco',
   mat_pvc_branco: 'comp_pvc_branco',
   mat_pvc_bege: 'comp_pvc_bege',
@@ -74,6 +77,7 @@ export const APELIDOS_MATERIAL_CORPO: Readonly<Record<string, string>> = {
   mat_cobre: 'comp_cobre',
   mat_concreto: 'comp_concreto',
   mat_vidro: 'comp_vidro_incolor',
+  mat_vidro_fume: 'comp_vidro_fume',
   mat_ceramica: 'comp_branco',
   mat_cromado: 'comp_cromado',
   mat_latao: 'comp_latao',
@@ -105,6 +109,11 @@ export const APELIDOS_MATERIAL_CORPO: Readonly<Record<string, string>> = {
   comp_placa_claro_foto: 'comp_placa_claro_foto',
   comp_placa_claro_ilum: 'comp_placa_claro_ilum',
   mat_estofado: 'comp_offwhite',
+};
+
+export const APELIDOS_MATERIAL_CORPO: Readonly<Record<string, string>> = {
+  ...Object.fromEntries(MATERIAIS_INSTALACOES.map((m) => [m.id, m.id] as const)),
+  ...APELIDOS_MATERIAL_CORPO_BASE,
 };
 
 /** Opções do seletor de material do corpo no editor: apelido de família, nome e cor (para a amostra). */
