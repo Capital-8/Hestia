@@ -670,8 +670,9 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
   const annotations = areaPlan
     ? anotacoesSemOcultos(drawnAnnotations(p, input.levelId, areaPlan), hidden)
     : planView ? anotacoesSemOcultos(drawnAnnotations(p, input.levelId, undefined, planView.id), hidden) : undefined;
+  const mostrarArmaduraChamadas = areaPlan ? true : planGraphicsOf(p, input.levelId, input.planId).showArmaduraChamadas !== false;
   if (!input.modelOnly) {
-    const notes = noteOps(pNotas, input.levelId, paint.annotation, { ink: theme.ink, select: theme.select, paper: theme.bg, selection: input.selection, dimStyle: dimensionStyleOf(p.settings), textoOculto: input.textoCotaOculto, lang: input.lang }, scale, v, annotations);
+    const notes = noteOps(pNotas, input.levelId, paint.annotation, { ink: theme.ink, select: theme.select, paper: theme.bg, selection: input.selection, dimStyle: dimensionStyleOf(p.settings), textoOculto: input.textoCotaOculto, lang: input.lang, mostrarArmaduraChamadas }, scale, v, annotations);
     // Região preenchida atrás do modelo: o preenchimento e o contorno entram antes de tudo o que já foi montado.
     if (notes.atras) {
       fills.unshift(...notes.atras.fills);
@@ -687,7 +688,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
   if (!input.modelOnly && planView) strokes.push(...roomSeparatorStrokes(pNotas, input.levelId, paint.annotation, paint.annotation.color ?? theme.ink, new Set(input.selection), theme.select));
   // As etiquetas de elemento da planta de disciplina já saem em `noteOps` (as dela); as do nível não entram.
   if (profile.elementTags && !planView) {
-    const tagged = elementTagOps(pNotas, input.levelId, paint.annotation, scale, { selection: input.selection, selectColor: theme.select });
+    const tagged = elementTagOps(pNotas, input.levelId, paint.annotation, scale, { selection: input.selection, selectColor: theme.select, mostrarArmaduraChamadas });
     strokes.push(...tagged.strokes);
     labels.push(...tagged.labels);
   }

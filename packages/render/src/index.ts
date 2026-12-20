@@ -73,6 +73,17 @@ export {
   type OpcoesPlanoDaVista,
   type OpcoesProjecaoDaVista,
 } from './armaduras/index.ts';
+export {
+  FONTE_CHAMADA_ARMADURA_MM,
+  FONTE_COTA_FORMA_MM,
+  MAX_FORMA_MM,
+  ancoraDaChamadaArmadura,
+  limparCacheAncorasChamadas,
+  opsDaFormaDesdobrada,
+  liderDaChamadaOps,
+  type ContextoAncoraChamada,
+  type FormaDesenhadaOps,
+} from './armaduras/chamadas.ts';
 export * from './section/armaduras.ts';
 export * from './model3d/texturas3d.ts';
 // PNG determinístico (B3.4): texturas procedurais viram bytes sem depender do motor.

@@ -319,6 +319,14 @@ export const PT_STRUCTURAL = {
   tf_exportar_falhou: 'Não foi possível exportar o CSV.',
   tf_na_prancha: 'Tabela de ferros colocada na prancha.',
   tf_sem_prancha: 'Nenhuma prancha no projeto: foi criada uma prancha nova com a tabela de ferros.',
+  arm_chamadas_btn: 'Etiquetar armaduras',
+  arm_chamadas_dica: 'Cria as chamadas de cada posição N (quantidade, bitola, espaçamento e comprimento) e as cotas de cobrimento e espaçamento na vista ativa. Etiqueta os elementos selecionados ou, sem seleção estrutural, todas as armaduras da vista.',
+  arm_chamadas_nenhuma: 'Nenhuma armadura nova para etiquetar nesta vista.',
+  arm_chamadas_uma: '{n} chamada de armadura criada ({c} cotas).',
+  arm_chamadas_varias: '{n} chamadas de armadura criadas ({c} cotas).',
+  arm_chamadas_undo: 'Etiquetar armaduras',
+  arm_chamadas_prancha: 'Não vale para pranchas nem para a vista 3D.',
+  arm_prop_chamadas: 'Chamadas',
 } as const;
 
 export const EN_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -629,6 +637,14 @@ export const EN_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   tf_exportar_falhou: 'Could not export the CSV.',
   tf_na_prancha: 'Rebar schedule placed on the sheet.',
   tf_sem_prancha: 'No sheet in the project: a new sheet was created with the rebar schedule.',
+  arm_chamadas_btn: 'Tag reinforcement',
+  arm_chamadas_dica: 'Creates the callouts for each N position (quantity, bar size, spacing and length) and the cover and spacing dimensions in the active view. Tags the selected elements or, with no structural selection, every reinforcement in the view.',
+  arm_chamadas_nenhuma: 'No new reinforcement to tag in this view.',
+  arm_chamadas_uma: '{n} reinforcement callout created ({c} dimensions).',
+  arm_chamadas_varias: '{n} reinforcement callouts created ({c} dimensions).',
+  arm_chamadas_undo: 'Tag reinforcement',
+  arm_chamadas_prancha: 'Not available for sheets or the 3D view.',
+  arm_prop_chamadas: 'Callouts',
 };
 
 export const ES_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -939,6 +955,14 @@ export const ES_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   tf_exportar_falhou: 'No fue posible exportar el CSV.',
   tf_na_prancha: 'Tabla de armaduras colocada en la lámina.',
   tf_sem_prancha: 'No hay láminas en el proyecto: se creó una lámina nueva con la tabla de armaduras.',
+  arm_chamadas_btn: 'Etiquetar armaduras',
+  arm_chamadas_dica: 'Crea las llamadas de cada posición N (cantidad, diámetro, separación y longitud) y las cotas de recubrimiento y separación en la vista activa. Etiqueta los elementos seleccionados o, sin selección estructural, todas las armaduras de la vista.',
+  arm_chamadas_nenhuma: 'No hay armaduras nuevas para etiquetar en esta vista.',
+  arm_chamadas_uma: '{n} llamada de armadura creada ({c} cotas).',
+  arm_chamadas_varias: '{n} llamadas de armadura creadas ({c} cotas).',
+  arm_chamadas_undo: 'Etiquetar armaduras',
+  arm_chamadas_prancha: 'No válido para láminas ni para la vista 3D.',
+  arm_prop_chamadas: 'Llamadas',
 };
 
 export const DE_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -1249,6 +1273,14 @@ export const DE_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   tf_exportar_falhou: 'CSV konnte nicht exportiert werden.',
   tf_na_prancha: 'Bewehrungsliste auf dem Blatt platziert.',
   tf_sem_prancha: 'Kein Blatt im Projekt: Ein neues Blatt mit der Bewehrungsliste wurde erstellt.',
+  arm_chamadas_btn: 'Bewehrung beschriften',
+  arm_chamadas_dica: 'Erstellt die Beschriftungen jeder N-Position (Menge, Durchmesser, Abstand und Länge) sowie die Betondeckungs- und Abstandsmaße in der aktiven Ansicht. Beschriftet die ausgewählten Elemente oder, ohne strukturelle Auswahl, die gesamte Bewehrung der Ansicht.',
+  arm_chamadas_nenhuma: 'Keine neue Bewehrung zum Beschriften in dieser Ansicht.',
+  arm_chamadas_uma: '{n} Bewehrungsbeschriftung erstellt ({c} Maße).',
+  arm_chamadas_varias: '{n} Bewehrungsbeschriftungen erstellt ({c} Maße).',
+  arm_chamadas_undo: 'Bewehrung beschriften',
+  arm_chamadas_prancha: 'Nicht für Blätter oder die 3D-Ansicht.',
+  arm_prop_chamadas: 'Beschriftungen',
 };
 
 export const FR_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -1559,6 +1591,14 @@ export const FR_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   tf_exportar_falhou: 'Impossible d’exporter le CSV.',
   tf_na_prancha: 'Tableau des aciers placé sur la feuille.',
   tf_sem_prancha: 'Aucune feuille dans le projet : une nouvelle feuille avec le tableau des aciers a été créée.',
+  arm_chamadas_btn: 'Étiqueter les armatures',
+  arm_chamadas_dica: 'Crée les appels de chaque position N (quantité, diamètre, espacement et longueur) ainsi que les cotes d’enrobage et d’espacement dans la vue active. Étiquette les éléments sélectionnés ou, sans sélection structurelle, toutes les armatures de la vue.',
+  arm_chamadas_nenhuma: 'Aucune nouvelle armature à étiqueter dans cette vue.',
+  arm_chamadas_uma: '{n} appel d’armature créé ({c} cotes).',
+  arm_chamadas_varias: '{n} appels d’armature créés ({c} cotes).',
+  arm_chamadas_undo: 'Étiqueter les armatures',
+  arm_chamadas_prancha: 'Non disponible pour les feuilles ni la vue 3D.',
+  arm_prop_chamadas: 'Appels',
 };
 
 export const IT_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -1869,6 +1909,14 @@ export const IT_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   tf_exportar_falhou: 'Impossibile esportare il CSV.',
   tf_na_prancha: 'Tabella armature posizionata sul foglio.',
   tf_sem_prancha: 'Nessun foglio nel progetto: è stato creato un nuovo foglio con la tabella armature.',
+  arm_chamadas_btn: 'Etichetta armature',
+  arm_chamadas_dica: 'Crea le chiamate di ogni posizione N (quantità, diametro, interasse e lunghezza) e le quote di copriferro e interasse nella vista attiva. Etichetta gli elementi selezionati o, senza selezione strutturale, tutte le armature della vista.',
+  arm_chamadas_nenhuma: 'Nessuna nuova armatura da etichettare in questa vista.',
+  arm_chamadas_uma: '{n} chiamata di armatura creata ({c} quote).',
+  arm_chamadas_varias: '{n} chiamate di armatura create ({c} quote).',
+  arm_chamadas_undo: 'Etichetta armature',
+  arm_chamadas_prancha: 'Non valido per fogli o vista 3D.',
+  arm_prop_chamadas: 'Chiamate',
 };
 
 export const PL_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -2179,4 +2227,12 @@ export const PL_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   tf_exportar_falhou: 'Nie udało się wyeksportować CSV.',
   tf_na_prancha: 'Zestawienie zbrojenia umieszczono na arkuszu.',
   tf_sem_prancha: 'Brak arkuszy w projekcie: utworzono nowy arkusz z zestawieniem zbrojenia.',
+  arm_chamadas_btn: 'Oznacz zbrojenie',
+  arm_chamadas_dica: 'Tworzy opisy każdej pozycji N (ilość, średnica, rozstaw i długość) oraz wymiary otuliny i rozstawu w aktywnej widoku. Oznacza wybrane elementy lub, bez wyboru konstrukcyjnego, całe zbrojenie widoku.',
+  arm_chamadas_nenhuma: 'Brak nowego zbrojenia do oznaczenia w tym widoku.',
+  arm_chamadas_uma: 'Utworzono {n} opis zbrojenia ({c} wymiarów).',
+  arm_chamadas_varias: 'Utworzono {n} opisów zbrojenia ({c} wymiarów).',
+  arm_chamadas_undo: 'Oznacz zbrojenie',
+  arm_chamadas_prancha: 'Nie dotyczy arkuszy ani widoku 3D.',
+  arm_prop_chamadas: 'Opisy',
 };

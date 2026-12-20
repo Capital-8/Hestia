@@ -1,4 +1,9 @@
-import { dimensionStyleOf, type AreaPlanAnnotations, type Dimension, type DimensionStyle, type Id, type Project, type SectionAnnotations } from '@hestia/model';
+import { dimensionStyleOf, sectionGraphicsOf, type AreaPlanAnnotations, type Dimension, type DimensionStyle, type Id, type Project, type SectionAnnotations, type SectionView } from '@hestia/model';
+import type { Vec2 } from '@hestia/geom';
+import { ancoraDaChamadaArmadura } from '../armaduras/chamadas.ts';
+import { planosDaSecaoView } from '../armaduras/plano.ts';
+import type { CaixaVista, PlanoDeVista } from '../armaduras/tipos.ts';
+import { janelaPadraoDaSecao } from './armaduras.ts';
 import { alcasDaCotaSelecionadaOps, noteOps, type NoteOps } from '../plan/notes.ts';
 import { defaultPaint, type PlanPaint } from '../plan/style.ts';
 import type { SectionInput } from './build.ts';
@@ -93,6 +98,25 @@ export interface SectionAnnotationOptions {
   selectedIds?: readonly Id[];
   /** Cotas cujo texto não sai (campo de valor aberto no canvas ao vivo); linhas e marcas ficam. */
   textoOculto?: ReadonlySet<Id>;
+  /** Visibilidade "Chamadas" da vista; ausente usa os gráficos da seção. */
+  mostrarArmaduraChamadas?: boolean;
+}
+
+/** Planos da vista de corte/elevação para ancorar as chamadas de armadura (reaproveita a mesma convenção das barras). */
+function planosParaChamadas(project: Project, view: SectionView | undefined, section: SectionInput['section'], janela: CaixaVista): PlanoDeVista[] {
+  if (view) return planosDaSecaoView(project, view, { janela });
+  const line = section.plano;
+  if (!line) return [];
+  const pseudo: SectionView = {
+    id: '__secao_chamadas__',
+    name: '',
+    kind: 'section',
+    a: { ...line.a },
+    b: { ...line.b },
+    depth: line.depth,
+    ...(line.vertices && line.vertices.length > 0 ? { vertices: line.vertices.map((q) => ({ ...q })) } : {}),
+  };
+  return planosDaSecaoView(project, pseudo, { janela });
 }
 
 export function sectionAnnotationOps(input: SectionInput, opts: SectionAnnotationOptions = {}): NoteOps {
@@ -127,6 +151,17 @@ export function sectionAnnotationOps(input: SectionInput, opts: SectionAnnotatio
   const paint: PlanPaint = opts.paint
     ? { ...opts.paint, color: opts.paint.color ?? input.theme.ink }
     : { ...defaultPaint('annotation', input.viewport.zoom), color: input.theme.ink };
+  const mostrarArmaduraChamadas = opts.mostrarArmaduraChamadas ?? sectionGraphicsOf(input.project).showArmaduraChamadas !== false;
+  const armaduraAnchors = new Map<Id, Vec2>();
+  if (mostrarArmaduraChamadas && listOf(a.tags).some((t) => t.armadura)) {
+    const janela = janelaPadraoDaSecao(input.section);
+    const planos = planosParaChamadas(input.project, input.view, input.section, janela);
+    for (const t of listOf(a.tags)) {
+      if (!t.armadura) continue;
+      const anc = ancoraDaChamadaArmadura(input.project, t, { planos, janela });
+      if (anc) armaduraAnchors.set(t.id, anc);
+    }
+  }
   const look = {
     ink: input.theme.ink,
     select: input.theme.select,
@@ -137,6 +172,8 @@ export function sectionAnnotationOps(input: SectionInput, opts: SectionAnnotatio
     dimStyle: opts.style ?? dimensionStyleOf(input.project.settings),
     isSection: true,
     textoOculto: opts.textoOculto,
+    mostrarArmaduraChamadas,
+    armaduraAnchors,
   };
   // `annotations` sempre definido: além de substituir as do nível, impede as linhas de separação de ambiente (que são da
   // planta) de entrarem no corte. Sem nível de referência (projeto sem níveis), as cotas/textos/detalhes ainda saem;

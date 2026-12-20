@@ -34,6 +34,10 @@ export interface NoteLook {
   textoOculto?: ReadonlySet<Id>;
   /** Idioma dos textos gerados (rótulo da região preenchida); ausente = pt. */
   lang?: Lang;
+  /** Visibilidade "Chamadas" da vista; `false` omite as chamadas de armadura sem esconder as demais etiquetas. */
+  mostrarArmaduraChamadas?: boolean;
+  /** Âncoras já resolvidas das chamadas (corte/elevação); ausente = resolve na planta. */
+  armaduraAnchors?: ReadonlyMap<Id, Vec2>;
 }
 
 /** Espessura relativa das linhas de separação selecionadas (um pouco maior que a normal, traço mantido). */
@@ -343,7 +347,12 @@ export function noteOps(p: Project, levelId: Id, pt: PlanPaint, look: NoteLook, 
   // Só entram quando a vista traz as suas anotações; sem elas, `build.ts` desenha as do nível à parte (como antes).
   if (annotations) {
     const comTags: Project = { ...p, levels: p.levels.map((x) => (x.id === levelId ? { ...x, tags: annotations.tags } : x)) };
-    const tags = elementTagOps(comTags, levelId, pt, scale, { selection: look.selection, selectColor: look.select });
+    const tags = elementTagOps(comTags, levelId, pt, scale, {
+      selection: look.selection,
+      selectColor: look.select,
+      ...(look.mostrarArmaduraChamadas !== undefined ? { mostrarArmaduraChamadas: look.mostrarArmaduraChamadas } : {}),
+      ...(look.armaduraAnchors ? { armaduraAnchors: look.armaduraAnchors } : {}),
+    });
     out.strokes.push(...tags.strokes);
     out.labels.push(...tags.labels);
   }

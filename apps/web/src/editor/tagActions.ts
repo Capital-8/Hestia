@@ -1,4 +1,4 @@
-import { areaPlanOf, defaultTagFamilyIdOf, duplicateMarks, isOpening, isWall, markAssignments, mepTagCategoryOf, newId, planAnnotationsOf, sectionAnnotationsOf, TAG_FAMILY_PADRAO, tagFamiliesOf, type Element, type ElementTag, type Id, type Project } from '@hestia/model';
+import { areaPlanOf, beamMidPoint, caixaChamadaMm, defaultTagFamilyIdOf, duplicateMarks, elementTagText, isBeam, isColumn, isElementoEstrutural, isFooting, isOpening, isWall, markAssignments, mepTagCategoryOf, newId, planAnnotationsOf, posicionarChamadasArmadura, sectionAnnotationsOf, TAG_FAMILY_PADRAO, tagFamiliesOf, type Element, type ElementTag, type Id, type Project } from '@hestia/model';
 import { levelFrames, openingTagPoint, pointAt } from '@hestia/engine';
 import { editor } from './controller.ts';
 import { useUi } from './state.ts';
@@ -28,6 +28,9 @@ function center(p: Project, element: Element): { x: number; y: number } {
   }
   if (element.kind === 'room') return element.point;
   if (element.kind === 'component') return { x: element.x, y: element.y };
+  // Estruturais: centro real do elemento (antes caíam todos em 0,0 e as etiquetas empilhavam na origem).
+  if (isColumn(element) || isFooting(element)) return { x: element.at.x, y: element.at.y };
+  if (isBeam(element)) return beamMidPoint(element);
   if ('boundary' in element && (element.boundary?.length ?? 0) > 0) {
     const b = element.boundary!;
     return { x: b.reduce((s, q) => s + q.x, 0) / b.length, y: b.reduce((s, q) => s + q.y, 0) / b.length };
@@ -98,19 +101,54 @@ export function tagAllNotTagged(opts?: TagAllOptions): number {
   const baseFamilyId = st.options.tagFamilyId ?? defaultTagFamilyIdOf(p.settings);
   const fams = tagFamiliesOf(p.settings);
   const openingFallback = fams.some((f) => f.id === 'tagfam_marca') ? 'tagfam_marca' : baseFamilyId;
-  const items: ElementTag[] = Object.values(p.elements)
+  const markFamily = fams.find((f) => f.id === 'tagfam_marca')?.id;
+  const alvos = Object.values(p.elements)
     .filter((e) => {
       if (e.kind === 'room' || levelOf(p, e) !== levelId || existing.has(e.id)) return false;
       const key = e.kind === 'component' ? categoriaMepDe(p, e) : e.kind;
       return key !== null && (!opts?.categories || opts.categories.has(key));
-    })
-    .map((e) => {
-      const key = e.kind === 'component' ? categoriaMepDe(p, e) : e.kind;
-      const familyId = opts?.familiesByCategory?.[key ?? '']
-        ?? (isOpening(e) && baseFamilyId === TAG_FAMILY_PADRAO ? openingFallback : baseFamilyId);
-      return { id: newId('tag'), hostId: e.id, at: tagStart(p, e), property, familyId, orientation, leader };
     });
-  if (!items.length) { useUi.setState({ status: { key: 'edc_all_tagged' } }); return 0; }
+  const itemsParciais = alvos.map((e) => {
+    const key = e.kind === 'component' ? categoriaMepDe(p, e) : e.kind;
+    const estrutural = isElementoEstrutural(e);
+    let familyId = opts?.familiesByCategory?.[key ?? '']
+      ?? (isOpening(e) && baseFamilyId === TAG_FAMILY_PADRAO ? openingFallback : baseFamilyId);
+    // Estrutural mostra a MARCA estrutural (não o código do tipo): usa a família com {mark} ou o token `mark`.
+    if (estrutural) {
+      const escolhida = fams.find((f) => f.id === familyId);
+      if (!escolhida || !escolhida.format.includes('{mark}')) familyId = markFamily ?? '';
+    }
+    const propertyItem: ElementTag['property'] = estrutural ? 'mark' : property;
+    return { id: newId('tag'), hostId: e.id, at: tagStart(p, e), property: propertyItem, ...(familyId ? { familyId } : {}), orientation, leader };
+  });
+  if (!itemsParciais.length) { useUi.setState({ status: { key: 'edc_all_tagged' } }); return 0; }
+  // Espalha as etiquetas novas (afastamento em passos de papel) para não empilharem sobre o mesmo ponto nem sobre
+  // as etiquetas já existentes na vista.
+  const planViewAtiva = planId ? (p.planViews ?? []).find((x) => x.id === planId && x.levelId === levelId) : undefined;
+  const existentesTags = sectionId
+    ? sectionAnnotationsOf(p.views.find((v) => v.id === sectionId)).tags
+    : planViewAtiva
+      ? planAnnotationsOf(planViewAtiva).tags
+      : planId
+        ? (areaPlanOf(p, planId) ? planAnnotationsOf(areaPlanOf(p, planId)!).tags : [])
+        : (p.levels.find((x) => x.id === levelId)?.tags ?? []);
+  const escala = editor.viewScale();
+  const obstaculos = existentesTags
+    .filter((tg) => !itemsParciais.some((it) => it.id === tg.id))
+    .map((tg) => {
+      const texto = elementTagText(p, tg) || ' ';
+      const box = caixaChamadaMm(texto, 1.6);
+      const mPorMm = escala / 1000;
+      return { x: tg.at.x, y: tg.at.y, hw: (box.w / 2) * mPorMm, hh: (box.h / 2) * mPorMm };
+    });
+  const posicoes = posicionarChamadasArmadura(
+    itemsParciais.map((it) => {
+      const texto = elementTagText(p, { ...it, at: { x: 0, y: 0 } } as ElementTag) || ' ';
+      return { id: it.id, ancora: it.at, texto };
+    }),
+    { escala, fontMm: 1.6, obstaculos },
+  );
+  const items: ElementTag[] = itemsParciais.map((it) => ({ ...it, at: posicoes.get(it.id) ?? it.at }));
   editor.store.transaction('edc_undo_tag_all', () => {
     for (const item of items) editor.store.exec({ type: 'addTag', levelId, ...(planId ? { planId } : {}), ...(sectionId ? { sectionId } : {}), item });
   });

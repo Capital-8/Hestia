@@ -54,6 +54,7 @@ export function LevelGraphicsGroup({ levelId, planViewId }: { levelId: Id; planV
         <Lista id="lg-partial" value={g.partialStructure} opcoes={opcoesParcial} onChange={(v) => edit({ partialStructure: v as ViewGraphics['partialStructure'] })} />
       </Row>
       <Row label={t('prd_fld_thin_lines_screen')}><Check id="lg-thin" checked={g.thinLines === true} onChange={(x) => edit({ thinLines: x })} /></Row>
+      <Row label={t('arm_prop_chamadas')}><Check id="lg-arm-calls" checked={g.showArmaduraChamadas !== false} onChange={(x) => edit({ showArmaduraChamadas: x })} /></Row>
       <Row label={t('prd_fld_elevation_lines')}><Check id="lg-elev-lines" checked={g.elevationLines !== false} onChange={(x) => edit({ elevationLines: x })} /></Row>
       <Row label={t('prd_fld_plates_plan')}>
         <Segmentado
@@ -112,6 +113,7 @@ export function SectionGraphicsGroup(): ReactElement {
         <Lista id="sg-partial" value={g.partialStructure} opcoes={opcoesParcial} onChange={(v) => edit({ partialStructure: v as ViewGraphics['partialStructure'] })} />
       </Row>
       <Row label={t('prd_fld_thin_lines_screen')}><Check id="sg-thin" checked={g.thinLines === true} onChange={(x) => edit({ thinLines: x })} /></Row>
+      <Row label={t('arm_prop_chamadas')}><Check id="sg-arm-calls" checked={g.showArmaduraChamadas !== false} onChange={(x) => edit({ showArmaduraChamadas: x })} /></Row>
       <div className="hint">{t('prd_msg_plot_keeps_line_weights')}</div>
       {error && <div className="vr-error" role="alert">{error}</div>}
       <div className="prow"><span /><button className="btn small" onClick={() => useUi.setState({ dialog: 'graphicsVisibility', dialogArg: 'section' })}>{t('prd_btn_visibility_graphics')}</button></div>

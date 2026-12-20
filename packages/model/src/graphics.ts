@@ -175,6 +175,11 @@ export interface ViewGraphics {
   estiloPrancha?: boolean;
   /** Placas de sinalização na planta: face rebatida no plano (padrão) ou símbolo com código. Aditivo, ausente = 'deitada'. */
   modoPlaca?: ModoPlantaPlaca;
+  /**
+   * Mostra as chamadas de armadura da vista (rótulos, líderes, forma desdobrada e cotas ligadas). Ausente = ligado,
+   * como nos arquivos antigos; `false` oculta só as chamadas, sem apagar as anotações.
+   */
+  showArmaduraChamadas?: boolean;
 }
 
 /** Gráficos do modelo 3D (o app tem uma vista 3D). */
@@ -573,6 +578,7 @@ function viewIssues(g: ViewGraphics, lang: Lang): string[] {
   if (!PLAN_VISUAL_STYLES.includes(g.style)) out.push(t(lang, 'md_gfx_plan_style'));
   if (!PARTIAL_STRUCTURES.includes(g.partialStructure)) out.push(t(lang, 'md_gfx_partial'));
   if (g.thinLines !== undefined && typeof g.thinLines !== 'boolean') out.push(t(lang, 'md_gfx_thin_lines'));
+  if (g.showArmaduraChamadas !== undefined && typeof g.showArmaduraChamadas !== 'boolean') out.push(t(lang, 'md_gfx_armadura_calls'));
   return [...out, ...overrideIssues(g.overrides, lang)];
 }
 

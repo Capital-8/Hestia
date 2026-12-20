@@ -376,6 +376,8 @@ export interface Dimension {
   /** Formatação opcional da leitura, em metros por padrão. */
   /** Unidade da cota: 'project' (ou ausente) segue as unidades do projeto; valores antigos m/cm/mm são mantidos. */
   unit?: 'm' | 'cm' | 'mm' | 'project';
+  /** Mostra a unidade depois do valor; ausente segue o estilo da cota. Aditivo: `false` imprime só o número. */
+  showUnit?: boolean;
   precision?: 0 | 1 | 2 | 3;
   prefix?: string;
   suffix?: string;
@@ -453,6 +455,16 @@ export interface DetailRegion {
   mask?: boolean;
 }
 
+/** Vínculo opcional de uma etiqueta com uma posição de armadura (chamada de barra/grupo da tabela de ferros). */
+export interface ArmaduraChamadaInfo {
+  /** Chave estável da posição (`PosicaoBarra.chave`). */
+  chave: string;
+  /** Verdadeiro depois que o usuário arrastou: o afastamento automático para de mover o rótulo. */
+  manual?: boolean;
+  /** Mostra o desenho da barra desdobrada ao lado da chamada; ausente = sim (automático para barras dobradas). */
+  forma?: boolean;
+}
+
 /** Etiqueta vinculada ao elemento: o valor é consultado no modelo e se atualiza junto com ele. */
 export interface ElementTag {
   id: Id;
@@ -464,6 +476,8 @@ export interface ElementTag {
   familyId?: Id;
   leader?: boolean;
   orientation?: 'horizontal' | 'vertical';
+  /** Chamada de armadura (opcional, aditivo): quando presente, o texto é a chamada da posição e o líder vai até a barra. */
+  armadura?: ArmaduraChamadaInfo;
 }
 
 /** Cota de elevação ou coordenada de ponto (Revit: Spot Elevation / Spot Coordinate). */
