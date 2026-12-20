@@ -61,8 +61,8 @@ persistido é o mesmo contrato de `@hestia/model` (`ArmaduraDef` em `packages/mo
      No **bloco sob estaca**, a prévia mostra as estacas penetrando no bloco (fustes cilíndricos nas posições configuradas,
      entrando pela penetração)
      e desenha a gaiola: `estribo` horizontal em linhas/laços por estação, `estriboVertical` `x` como laço vertical XZ
-     e `y` como estações verticais YZ, e `diagonalX` como um único X de canto a canto pelo centro (duas barras, clicável
-     como as demais);
+     e `y` como estações verticais YZ, e `diagonalX` como estribo vertical fechado em plano diagonal que atravessa o
+     eixo (retângulo vertical com ganchos no canto; clicável como as demais);
    - **clicar numa barra/desenho** seleciona a regra correspondente e abre os campos dela (as demais regras ficam em
      cartões compactos). O desenho também respeita cores e ordem por papel;
    - **rótulos de face** no desenho e botões de face abaixo da prévia trocam a face da regra selecionada;
@@ -85,7 +85,7 @@ persistido é o mesmo contrato de `@hestia/model` (`ArmaduraDef` em `packages/mo
 | Sapata | Estribo perimetral / horizontal | — | — (ignorada com distribuição; fallback legado inferior/superior/ambas sem distribuição) | auto (135°)/reta/90/135/180° (`0` = laço fechado) | — | — | sim (ao longo da altura/espessura: quantidade ou espaçamento) |
 | Sapata | Borda (legado) | — | — | equivalente ao estribo perimetral | — | — | sim (igual ao estribo perimetral) |
 | Bloco sob estaca | Estribo vertical (gaiola) | `x` (plano XZ) / `y` (plano YZ) | — | auto/reta/90/135/180° | — | — | sim (quantidade ou espaçamento no eixo perpendicular) |
-| Bloco sob estaca | Diagonal em X | — | — | — (duas barras retas em X, de canto a canto pelo centro do bloco; sem distribuição/face) | — | — | — |
+| Bloco sob estaca | Diagonal em X | — | — | auto/reta/90/135/180° (estribo vertical fechado em plano diagonal pelo eixo; 2 ganchos no canto) | — | — | sim (um laço central por padrão; quantidade/espaçamento geram laços paralelos na perpendicular da diagonal) |
 | Parede | Malha | `vertical`, `horizontal` | `A`, `B`, `ambas`, `faces` | auto/reta/90/135/180° | sim | — | sim |
 | Parede | Conector | `normal` (fixa) | — | auto/reta/90° | — | — | sim |
 | Parede | Borda | `vertical` (fixa) | `A`, `B`, `ambas`, `faces` | auto/reta/90/135/180° | — | — | — |
@@ -161,6 +161,9 @@ remover todas as regras de um tipo, a chave `armadura` também é omitida.
 - A malha de sapata/piramidal respeita o cobrimento perpendicular nas faces inclinadas; na prévia, quantidade 1 aparece
   no centro e quantidade/espaçamento 2+ sempre incluem as duas extremidades (a distribuição usa as bordas úteis também
   quando há inclinação/rotação).
+- **Estribo diagonal** (`Diagonal em X`): é um estribo vertical fechado igual aos demais (retângulo arredondado com
+  ganchos configuráveis, bitola/recobrimento/aço, quantidade ou espaçamento), mas orientado em plano vertical que cruza
+  o eixo do bloco na diagonal em planta; sem distribuição definida gera 1 laço central atravessando o eixo.
 
 ### Bloco sob estaca e estacas (diálogo de tipo)
 

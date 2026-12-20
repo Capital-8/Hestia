@@ -4238,42 +4238,68 @@ function generateFooting(project: Project, e: Footing, type: FootingType, regras
       }
     } else if (regra.papel === 'diagonalX') {
       if (!isBloco) {
-        sink.avisos.push(`Elemento ${e.id}: estribo diagonal em X só é suportado em bloco sob estaca; regra ignorada.`);
+        sink.avisos.push(`Elemento ${e.id}: estribo diagonal só é suportado em bloco sob estaca; regra ignorada.`);
         continue;
       }
-      // Duas barras em X cruzando o bloco de canto a canto, passando pelo eixo/centro do bloco: uma sai de um canto
-      // inferior para o canto superior oposto e a outra cruza no sentido inverso (diagonal do plano diagonal vertical).
-      const hxIn = dims.width / 2 - cover - rad;
-      const hyIn = dims.length / 2 - cover - rad;
-      const zLoIn = span.z0 + cover + rad;
-      const zHiIn = span.z1 - cover - rad;
-      if (!(hxIn > 1e-6 && hyIn > 1e-6 && zHiIn - zLoIn > 1e-6)) {
+      // Estribo vertical fechado (mesma geometria de `estriboVertical`), mas em plano vertical que atravessa o eixo do
+      // bloco na direção da diagonal em planta: os dois ramos verticais ficam em extremidades opostas (cantos) e os
+      // ramos superior/inferior correm ao longo da diagonal. Sem distribuição, um único laço central passando pelo eixo;
+      // com quantidade/espaçamento, laços paralelos na direção perpendicular à diagonal.
+      const c = cover + rad;
+      const ix = dims.width / 2 - c;
+      const iy = dims.length / 2 - c;
+      const zLo = span.z0 + c;
+      const zHi = span.z1 - c;
+      if (!(ix > 1e-6 && iy > 1e-6 && zHi - zLo > 1e-6)) {
         sink.avisos.push(`Elemento ${e.id}: dimensões insuficientes para estribo diagonal Ø${regra.bitolaMm}mm; regra ignorada.`);
         continue;
       }
-      if (ganchoEfetivo(regra, 'inicio', 0) > 0 || ganchoEfetivo(regra, 'fim', 0) > 0) {
-        avisarMalha(`Elemento ${e.id}: estribo diagonal Ø${regra.bitolaMm}mm é reto de canto a canto; ganchos ignorados.`);
-      }
-      const toWorldPts = (P0: P3, P1: P3): [number, number, number][] => {
-        const w0 = footingLocalToWorld(e, P0[0], P0[1]);
-        const w1 = footingLocalToWorld(e, P1[0], P1[1]);
-        return [
-          [w0.x, w0.y, P0[2]],
-          [w1.x, w1.y, P1[2]],
-        ];
-      };
-      const pares: Array<[P3, P3]> = [
-        [
-          [-hxIn, -hyIn, zLoIn],
-          [hxIn, hyIn, zHiIn],
-        ],
-        [
-          [-hxIn, hyIn, zHiIn],
-          [hxIn, -hyIn, zLoIn],
-        ],
-      ];
-      for (const [P0, P1] of pares) {
-        if (!pushBar(sink, regra, regra.papel, undefined, toWorldPts(P0, P1), {})) return;
+      const D = Math.hypot(dims.width, dims.length);
+      const ux = dims.width / D;
+      const uy = dims.length / D;
+      const nx = -uy;
+      const ny = ux;
+      const maxS = ix * Math.abs(nx) + iy * Math.abs(ny);
+      const sHalf = maxS * 0.85;
+      const temDistribuicao = regra.quantidade !== undefined || regra.espacamentoCm !== undefined;
+      const offsets = temDistribuicao && sHalf > 1e-6 ? estacoesNaFaixa(-sHalf, sHalf, regra, 20) : [0];
+      const R = raioDobraCentroM(regra.bitolaMm, materialOf(regra));
+      const ang = anguloUnicoEstribo(regra, ARMADURA_PADROES.ganchoEstriboGraus);
+      const hookLen = ang > 0 ? parametrosGancho(regra, ang, 'fim').reto : 0;
+      const Hplano = (zHi - zLo) / 2;
+      const zMid = (zLo + zHi) / 2;
+      for (let k = 0; k < offsets.length; k++) {
+        const s = offsets[k]!;
+        let tLo = -Infinity;
+        let tHi = Infinity;
+        let valido = true;
+        const clipEixo = (p0: number, d: number, lim: number): void => {
+          if (Math.abs(d) < 1e-12) {
+            if (Math.abs(p0) > lim + 1e-7) valido = false;
+            return;
+          }
+          const a = (-lim - p0) / d;
+          const b = (lim - p0) / d;
+          const lo = Math.min(a, b);
+          const hi = Math.max(a, b);
+          if (lo > tLo) tLo = lo;
+          if (hi < tHi) tHi = hi;
+        };
+        clipEixo(s * nx, ux, ix);
+        clipEixo(s * ny, uy, iy);
+        if (!valido || !(tHi - tLo > 1e-5)) continue;
+        const halfLen = (tHi - tLo) / 2;
+        const midT = (tLo + tHi) / 2;
+        const midX = s * nx + midT * ux;
+        const midY = s * ny + midT * uy;
+        const est = estriboRetangular2D(halfLen, Hplano, R, k % 2 === 0 ? 0 : 3, ang, hookLen, R);
+        const pts: P3[] = est.pontos.map((p) => {
+          const lx = midX + p.x * ux;
+          const ly = midY + p.x * uy;
+          const w = footingLocalToWorld(e, lx, ly);
+          return [w.x, w.y, zMid + p.y];
+        });
+        if (!pushBar(sink, regra, regra.papel, undefined, pts, { ganchos: est.ganchos.map((g) => ({ ...g })) })) return;
       }
     } else {
       sink.avisos.push(`Elemento ${e.id}: papel "${regra.papel}" não suportado para sapata.`);

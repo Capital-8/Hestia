@@ -3127,7 +3127,7 @@ describe('armadura: dobras configuráveis, sapata piramidal, bloco/gaiola e esta
     expect(larguras[0]).toBeLessThan(1.2);
   });
 
-  it('bloco sob estaca: gaiola de estribos horizontais/verticais XZ+YZ, duas diagonais em X pelo centro e estacas reutilizáveis', () => {
+  it('bloco sob estaca: gaiola de estribos horizontais/verticais XZ+YZ, estribo vertical diagonal pelo eixo e estacas reutilizáveis', () => {
     const p = createEmptyProject();
     const base = p.footingTypes!['ft_bloco_80x80']!;
     p.pileTypes = {
@@ -3160,7 +3160,7 @@ describe('armadura: dobras configuráveis, sapata piramidal, bloco/gaiola e esta
         { papel: 'estribo', bitolaMm: 8, quantidade: 2, gancho: 135 },
         { papel: 'estriboVertical', direcao: 'x', bitolaMm: 8, quantidade: 2, gancho: 135 },
         { papel: 'estriboVertical', direcao: 'y', bitolaMm: 8, quantidade: 3, gancho: 135 },
-        { papel: 'diagonalX', bitolaMm: 8 },
+        { papel: 'diagonalX', bitolaMm: 8, quantidade: 1, gancho: 135 },
       ],
     };
     p.footingTypes!['ft_bloco_80x80'] = tipo;
@@ -3190,23 +3190,26 @@ describe('armadura: dobras configuráveis, sapata piramidal, bloco/gaiola e esta
     }
 
     const diag = r.barras.filter((b) => b.papel === 'diagonalX');
-    // Sempre duas barras formando um X tridimensional de canto a canto, passando pelo centro/eixo do bloco.
-    expect(diag).toHaveLength(2);
-    for (const b of diag) {
-      expect(b.pontos).toHaveLength(2);
-      expect(b.ganchos).toEqual([]);
-      const [p0, p1] = b.pontos;
-      expect((p0![0] + p1![0]) / 2).toBeCloseTo(0, 9);
-      expect((p0![1] + p1![1]) / 2).toBeCloseTo(0, 9);
-      expect((p0![2] + p1![2]) / 2).toBeCloseTo(-0.3, 9);
-      expect(Math.abs(Math.abs(p0![0]) - (1.2 / 2 - 0.025 - 0.004))).toBeCloseTo(0, 6);
-      expect(Math.abs(Math.abs(p0![1]) - (1.2 / 2 - 0.025 - 0.004))).toBeCloseTo(0, 6);
-      expect(Math.min(p0![2]!, p1![2]!)).toBeCloseTo(-0.6 + 0.025 + 0.004, 6);
-      expect(Math.max(p0![2]!, p1![2]!)).toBeCloseTo(0 - 0.025 - 0.004, 6);
+    // Um estribo vertical fechado (laço retangular com cantos arredondados e 2 ganchos) no plano vertical que
+    // atravessa o eixo do bloco na diagonal em planta (no bloco quadrado, plano y=x).
+    expect(diag).toHaveLength(1);
+    const dLoop = diag[0]!;
+    expect(dLoop.pontos.length).toBeGreaterThan(20);
+    expect(dLoop.ganchos).toHaveLength(2);
+    expect(dLoop.ganchos!.every((g) => g.anguloGraus === 135)).toBe(true);
+    const inner = 1.2 / 2 - 0.025 - 0.004;
+    for (const q of dLoop.pontos) {
+      expect(q[0]).toBeCloseTo(q[1], 6); // plano diagonal y=x passando pelo centro
+      expect(Math.abs(q[0])).toBeLessThanOrEqual(inner + 1e-5);
+      expect(Math.abs(q[1])).toBeLessThanOrEqual(inner + 1e-5);
+      expect(q[2]).toBeGreaterThanOrEqual(-0.6 + 0.025 + 0.004 - 1e-5);
+      expect(q[2]).toBeLessThanOrEqual(-0.025 - 0.004 + 1e-5);
     }
-    // As duas diagonais se cruzam no centro: partem de lados opostos em Y e sobem/descem em sentidos opostos.
-    expect(Math.sign(diag[0]!.pontos[0]![1])).toBe(-Math.sign(diag[1]!.pontos[0]![1]));
-    expect(Math.sign(diag[0]!.pontos[1]![2]! - diag[0]!.pontos[0]![2]!)).toBe(-Math.sign(diag[1]!.pontos[1]![2]! - diag[1]!.pontos[0]![2]!));
+    // O laço tem dois ramos verticais nas extremidades opostas (cantos) e toca a altura útil de topo e base.
+    expect(Math.min(...dLoop.pontos.map((q) => q[0]))).toBeCloseTo(-inner, 4);
+    expect(Math.max(...dLoop.pontos.map((q) => q[0]))).toBeCloseTo(inner, 4);
+    expect(Math.min(...dLoop.pontos.map((q) => q[2]))).toBeCloseTo(-0.6 + 0.025 + 0.004, 4);
+    expect(Math.max(...dLoop.pontos.map((q) => q[2]))).toBeCloseTo(-0.025 - 0.004, 4);
 
     // Estacas: redonda tem 6 long + estribos circulares; quadrada tem 4 long + estribos quadrados.
     const long = r.barras.filter((b) => b.papel === 'longitudinal');
@@ -3432,6 +3435,50 @@ describe('armadura: dobras configuráveis, sapata piramidal, bloco/gaiola e esta
     expect(xs[0]).toBeLessThan(0);
     expect(xs[2]).toBeGreaterThan(0);
     expect(xs[0]).toBeCloseTo(-xs[2]!, 6);
+  });
+
+
+  it('estribo diagonal: quantidade/espaçamento geram laços verticais paralelos atravessando a diagonal; gancho 0 fecha o laço', () => {
+    const p = createEmptyProject();
+    const base = p.footingTypes!['ft_bloco_80x80']!;
+    const tipo = (extra: Partial<ArmaduraDef>): FootingType => ({
+      ...base,
+      shape: 'blocoEstaca', width: 1.2, length: 0.8, thickness: 0.6,
+      piles: [],
+      armadura: [{ papel: 'diagonalX', bitolaMm: 8, ...extra }],
+    });
+    const ft = { ...makeFooting({ id: 'f_diag', typeId: 'ft_bloco_80x80', levelId: 'lv_0', at: { x: 0, y: 0 } }), order: 1 };
+    p.elements.f_diag = ft;
+    const gerar = (extra: Partial<ArmaduraDef>) => {
+      const t = tipo(extra);
+      p.footingTypes!['ft_bloco_80x80'] = t;
+      return gerarArmaduraEstrutural(p, ft, t);
+    };
+    const um = gerar({ quantidade: 1, gancho: 135 });
+    expect(um.avisos).toEqual([]);
+    expect(um.barras).toHaveLength(1);
+    const tres = gerar({ quantidade: 3, gancho: 135 });
+    expect(tres.avisos).toEqual([]);
+    expect(tres.barras).toHaveLength(3);
+    for (const b of tres.barras) {
+      expect(b.ganchos).toHaveLength(2);
+      expect(b.pontos.length).toBeGreaterThan(20);
+    }
+    // Laços paralelos: cada laço tem um deslocamento constante na perpendicular da diagonal (retângulo não quadrado).
+    const D = Math.hypot(1.2, 0.8);
+    const nx = -(0.8 / D);
+    const ny = 1.2 / D;
+    const offsets = tres.barras.map((b) => {
+      const q = b.pontos[0]!;
+      return q[0] * nx + q[1] * ny;
+    }).sort((a, b) => a - b);
+    expect(offsets[0]).toBeLessThan(-0.05);
+    expect(offsets[1]).toBeCloseTo(0, 1);
+    expect(offsets[2]).toBeGreaterThan(0.05);
+    const reto = gerar({ quantidade: 1, gancho: 0 });
+    expect(reto.avisos).toEqual([]);
+    expect(reto.barras).toHaveLength(1);
+    expect(reto.barras[0]!.ganchos).toEqual([]);
   });
 
 });

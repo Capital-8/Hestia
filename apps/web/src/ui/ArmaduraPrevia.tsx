@@ -149,7 +149,8 @@ const ESPEC_POR_TIPO: Record<TipoArmaduraUI, Partial<Record<ArmaduraPapel, Espec
       distribuicao: true,
     }),
     diagonalX: spec({
-      distribuicao: false,
+      ganchos: GANCHOS_COMPLETOS,
+      distribuicao: true,
     }),
   },
   wall: {
@@ -2003,28 +2004,83 @@ function FormaSapata({
           );
         }
         if (r.papel === 'diagonalX') {
-          // Duas barras em X cruzando o bloco de canto a canto pelo centro (diagonais espaciais). Na elevação da
-          // frente aparecem como as duas diagonais do retângulo interno do bloco.
-          const insetX = Math.max(2, (cover + rad) * pxPorMetroX);
-          const insetV = clamp((cover + rad) * pxPorMetroZ, 2, Math.max(2, footH / 2 - 1));
+          // Estribo vertical fechado em plano vertical que atravessa o eixo do bloco na diagonal em planta: na elevação
+          // aparece como um laço retangular vertical (dois ramos verticais em extremidades opostas + ramos ao longo da
+          // diagonal); com quantidade/espaçamento são gerados laços paralelos na perpendicular da diagonal.
+          const c = cover + rad;
+          const ix = larguraM / 2 - c;
+          const iy = comprimentoM / 2 - c;
+          if (!(ix > 1e-4 && iy > 1e-4)) return null;
+          const D = Math.hypot(larguraM, comprimentoM);
+          const ux = larguraM / D;
+          const uy = comprimentoM / D;
+          const nx = -uy;
+          const ny = ux;
+          const maxS = ix * Math.abs(nx) + iy * Math.abs(ny);
+          const sHalf = maxS * 0.85;
+          const temDist = r.quantidade !== undefined || r.espacamentoCm !== undefined;
+          const estacoes = temDist && sHalf > 1e-6 ? estacoesFaixa(-sHalf, sHalf, r, 20, 30) : [0];
+          const insetV = clamp(c * pxPorMetroZ, 2, Math.max(2, footH / 2 - 1));
           const yT = footY + insetV;
           const yB = footBottom - insetV;
-          const xa = footX + insetX;
-          const xb = footX + footW - insetX;
-          if (!(xb > xa) || !(yB > yT)) return null;
+          if (!(yB > yT)) return null;
+          const R = raioDobraCentroM(r.bitolaMm, materialDe(r));
+          const ang = anguloGanchoPreview(r.gancho, ARMADURA_PADROES.ganchoEstriboGraus);
+          const loops = estacoes
+            .map((sOffset, k) => {
+              let tLo = -Infinity;
+              let tHi = Infinity;
+              let valido = true;
+              const clipEixo = (p0: number, d: number, lim: number): void => {
+                if (Math.abs(d) < 1e-12) {
+                  if (Math.abs(p0) > lim + 1e-7) valido = false;
+                  return;
+                }
+                const a = (-lim - p0) / d;
+                const b = (lim - p0) / d;
+                const lo = Math.min(a, b);
+                const hi = Math.max(a, b);
+                if (lo > tLo) tLo = lo;
+                if (hi < tHi) tHi = hi;
+              };
+              clipEixo(sOffset * nx, ux, ix);
+              clipEixo(sOffset * ny, uy, iy);
+              if (!valido || !(tHi - tLo > 1e-5)) return null;
+              const xA = sOffset * nx + tLo * ux;
+              const xB = sOffset * nx + tHi * ux;
+              const x0 = 80 + Math.min(xA, xB) * pxPorMetroX;
+              const x1 = 80 + Math.max(xA, xB) * pxPorMetroX;
+              if (!(x1 > x0 + 1)) return null;
+              const rx = clamp(R * pxPorMetroX, 0, Math.min(x1 - x0, yB - yT) / 2);
+              return (
+                <g key={k} data-laco={k}>
+                  <rect
+                    x={x0}
+                    y={yT}
+                    width={x1 - x0}
+                    height={yB - yT}
+                    rx={rx}
+                    fill="none"
+                    className={classeLinha('diagonalX', sel, 'arm-svg-estribo')}
+                  />
+                  {ang > 0 && ganchoRetangular(x0, yT, x1, yB, ang)}
+                </g>
+              );
+            })
+            .filter((x): x is ReactElement => x !== null);
+          if (loops.length === 0) return null;
           return (
             <g key={i} {...ev} data-indice={i} className={`arm-svg-grupo${sel ? ' arm-svg-sel' : ''}`}>
-              <g data-papel="diagonalX" data-indice={i} data-barras="2">
-                <path
-                  d={`M${xa.toFixed(2)} ${yT.toFixed(2)} L${xb.toFixed(2)} ${yB.toFixed(2)}`}
-                  fill="none"
-                  className={classeLinha('diagonalX', sel)}
-                />
-                <path
-                  d={`M${xa.toFixed(2)} ${yB.toFixed(2)} L${xb.toFixed(2)} ${yT.toFixed(2)}`}
-                  fill="none"
-                  className={classeLinha('diagonalX', sel)}
-                />
+              <g
+                data-papel="diagonalX"
+                data-indice={i}
+                data-plano="diagonal"
+                data-loops={loops.length}
+                data-estacoes={loops.length}
+                data-quantidade={r.quantidade ?? loops.length}
+                data-gancho={ang}
+              >
+                {loops}
               </g>
             </g>
           );
@@ -2241,10 +2297,7 @@ export function MiniaturaPreset({ tipo, regra }: { tipo: TipoArmaduraUI; regra: 
               <rect x={9} y={19} width={26} height={9} rx={2} fill="none" className={`arm-svg-line arm-svg-c-${papel}`} />
             )
           ) : papel === 'diagonalX' ? (
-            <>
-              <path d="M9 20 L35 27" fill="none" className={`arm-svg-line arm-svg-c-${papel}`} />
-              <path d="M35 20 L9 27" fill="none" className={`arm-svg-line arm-svg-c-${papel}`} />
-            </>
+            <rect x={9} y={18} width={26} height={10} rx={2} fill="none" className={`arm-svg-line arm-svg-c-${papel}`} />
           ) : papel === 'estribo' || papel === 'borda' ? (
             <>
               <rect x={8} y={20} width={28} height={7} rx={1.5} fill="none" className="arm-svg-line arm-svg-c-estribo" />

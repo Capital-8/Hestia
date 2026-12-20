@@ -218,7 +218,7 @@ export const ARMADURA_PRESETS_BLOCO_ESTACA: readonly PresetArmadura[] = [
     id: 'footing-diagonal-x',
     tipo: 'footing',
     labelKey: 'arm_preset_footing_diagonal_x',
-    regra: regra({ papel: 'diagonalX', bitolaMm: 8 }),
+    regra: regra({ papel: 'diagonalX', bitolaMm: 8, quantidade: 1, gancho: 135 }),
   },
 ];
 

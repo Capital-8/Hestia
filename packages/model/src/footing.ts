@@ -161,7 +161,7 @@ export function footingTypes(lang: Lang = 'pt'): FootingType[] {
         { papel: 'estribo', bitolaMm: 8, quantidade: 2, gancho: 135, recobrimentoMm: 25, material: 'CA-50' },
         { papel: 'estriboVertical', direcao: 'x', bitolaMm: 8, quantidade: 2, gancho: 135, recobrimentoMm: 25, material: 'CA-50' },
         { papel: 'estriboVertical', direcao: 'y', bitolaMm: 8, quantidade: 2, gancho: 135, recobrimentoMm: 25, material: 'CA-50' },
-        { papel: 'diagonalX', bitolaMm: 8, recobrimentoMm: 25, material: 'CA-50' },
+        { papel: 'diagonalX', bitolaMm: 8, quantidade: 1, gancho: 135, recobrimentoMm: 25, material: 'CA-50' },
       ],
     },
   ];

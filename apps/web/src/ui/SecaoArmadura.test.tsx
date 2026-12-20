@@ -1055,7 +1055,7 @@ describe('SecaoArmadura: bloco sob estaca (papéis, presets) e forma da sapata',
     ]);
     expect(extras[0]!.regra).toMatchObject({ papel: 'estriboVertical', direcao: 'x', bitolaMm: 8, quantidade: 2, gancho: 135 });
     expect(extras[1]!.regra).toMatchObject({ papel: 'estriboVertical', direcao: 'y', bitolaMm: 8, quantidade: 2, gancho: 135 });
-    expect(extras[2]!.regra).toMatchObject({ papel: 'diagonalX', bitolaMm: 8 });
+    expect(extras[2]!.regra).toMatchObject({ papel: 'diagonalX', bitolaMm: 8, quantidade: 1, gancho: 135 });
     for (const p of extras) {
       expect(validarArmadura([p.regra], p.id), p.id).toEqual([]);
       expect(p.regra.material).toBe(ARMADURA_PADROES.material);
@@ -1078,8 +1078,8 @@ describe('SecaoArmadura: bloco sob estaca (papéis, presets) e forma da sapata',
     expect(diag).toMatchObject({
       direcoes: [],
       faces: [],
-      ganchos: [],
-      distribuicao: false,
+      ganchos: ['', '0', '90', '135', '180'],
+      distribuicao: true,
       camada: false,
       folga: false,
       dobra: false,
@@ -1121,7 +1121,7 @@ describe('SecaoArmadura: bloco sob estaca (papéis, presets) e forma da sapata',
 
     const diag = renderArm(
       'footing',
-      [regraBase({ papel: 'diagonalX', bitolaMm: 8 })],
+      [regraBase({ papel: 'diagonalX', bitolaMm: 8, quantidade: 1, gancho: 135 })],
       { formaSapata: 'blocoEstaca' },
     );
     expect(contem(diag, 'id="ctx-0-direcao"')).toBe(false);
@@ -1129,8 +1129,9 @@ describe('SecaoArmadura: bloco sob estaca (papéis, presets) e forma da sapata',
     expect(contem(diag, 'id="ctx-0-face"')).toBe(false);
     expect(contem(diag, 'id="ctx-0-camada"')).toBe(false);
     expect(contem(diag, 'id="ctx-0-folga"')).toBe(false);
-    expect(contem(diag, 'id="ctx-0-gancho"')).toBe(false);
-    expect(contem(diag, 'id="ctx-0-modo"')).toBe(false);
+    expect(contem(diag, 'id="ctx-0-gancho"')).toBe(true);
+    expect(opcoesDeSelect(diag, 'ctx-0-gancho')).toEqual(['', '0', '90', '135', '180']);
+    expect(contem(diag, 'id="ctx-0-modo"')).toBe(true);
     expect(contem(diag, 'id="ctx-0-dobra"')).toBe(false);
     expect(diag).toContain(t('pt', 'arm_papel_diagonal_x'));
   });
@@ -1404,7 +1405,7 @@ describe('ArmaduraPrevia: piramidal, bloco sob estaca, armadura quadrada e ganch
       regraBase({ papel: 'estribo', bitolaMm: 10, quantidade: 2 }),
       regraBase({ papel: 'estriboVertical', direcao: 'x', bitolaMm: 8, quantidade: 2, gancho: 135 }),
       regraBase({ papel: 'estriboVertical', direcao: 'y', bitolaMm: 8, quantidade: 3, gancho: 135 }),
-      regraBase({ papel: 'diagonalX', bitolaMm: 8 }),
+      regraBase({ papel: 'diagonalX', bitolaMm: 8, quantidade: 1, gancho: 135 }),
     ];
     const html = renderArm('footing', regras, {
       formaSapata: 'blocoEstaca',
@@ -1430,9 +1431,10 @@ describe('ArmaduraPrevia: piramidal, bloco sob estaca, armadura quadrada e ganch
     expect(preview).toContain('data-secao-armadura="quadrada"');
     expect(preview).toMatch(/data-papel="estriboVertical"[^>]*data-direcao="x"[^>]*data-estacoes="2"[^>]*data-quantidade="2"[^>]*data-gancho="135"/);
     expect(preview).toMatch(/data-papel="estriboVertical"[^>]*data-direcao="y"[^>]*data-estacoes="3"[^>]*data-quantidade="3"[^>]*data-gancho="135"/);
-    expect(preview).toMatch(/data-papel="diagonalX"[^>]*data-barras="2"/);
+    expect(preview).toMatch(/data-papel="diagonalX"[^>]*data-plano="diagonal"[^>]*data-loops="1"[^>]*data-gancho="135"/);
     const blocoDiagPaths = /data-papel="diagonalX"[^>]*>([\s\S]*?)<\/g>/.exec(preview)?.[1] ?? '';
-    expect((blocoDiagPaths.match(/<path/g) ?? []).length).toBe(2);
+    expect((blocoDiagPaths.match(/<rect/g) ?? []).length).toBe(1);
+    expect(blocoDiagPaths).toContain('arm-svg-gancho');
     expect((preview.match(/data-estribo="perimetral"/g) ?? []).length).toBe(2);
     // Grupos dos novos papéis são selecionáveis (role=button no grupo externo).
     const blocoVertical = /<g role="button"[^>]*>[\s\S]*?data-papel="estriboVertical"/.exec(preview);
