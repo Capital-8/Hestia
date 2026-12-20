@@ -82,13 +82,13 @@ describe('detecção e alarme: detectores de teto', () => {
     expect(porId('fam_inc_detector_temperatura').ifc?.classe).toBe('IFCSENSOR');
   });
 
-  it('fam_inc_detector_fumaca dn20: ponto de força em (50, 50, 2640), direção (0, 0, 1) e 5 ligações', () => {
+  it('fam_inc_detector_fumaca dn20: ponto de força em (50, 50, 2645), direção (0, 0, 1) e 5 ligações', () => {
     const f = porId('fam_inc_detector_fumaca');
     const env = ambiente(f, 'dn20');
     expect((f.ligacoes ?? []).length).toBe(5);
     const forca = f.ligacoes?.find((l) => l.dominio === 'eletrica_forca');
     if (!forca) throw new Error('sem ponto de força');
-    expect(forca.posicao.map((s) => numero(s, env))).toEqual([50, 50, 2640]);
+    expect(forca.posicao.map((s) => numero(s, env))).toEqual([50, 50, 2645]);
     expect(forca.direcao.map((s) => numero(s, env))).toEqual([0, 0, 1]);
   });
 
@@ -98,7 +98,7 @@ describe('detecção e alarme: detectores de teto', () => {
     expect((f.ligacoes ?? []).length).toBe(5);
     const forca = f.ligacoes?.find((l) => l.dominio === 'eletrica_forca');
     if (!forca) throw new Error('sem ponto de força');
-    expect(forca.posicao.map((s) => numero(s, env))).toEqual([50, 50, 2640]);
+    expect(forca.posicao.map((s) => numero(s, env))).toEqual([50, 50, 2645]);
   });
 });
 

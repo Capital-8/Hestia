@@ -268,8 +268,9 @@ export class MoveTool extends SelectionTool {
       return;
     }
     const els = this.movables();
-    // Sem `ignore`: os vértices do próprio elemento (escada/rampa inclusive) servem de ponto-base e de destino.
-    const inf = this.snap(p, { from: this.base ?? undefined });
+    const comps = this.componentesSel();
+    // Componentes da seleção não capturam o próprio ponto-base (como no Selecionar); as escadas/rampas seguem com os vértices.
+    const inf = this.snap(p, { from: this.base ?? undefined, ...(comps.length ? { ignore: new Set(comps) } : {}) });
     this.cursor = inf.point;
     if (!this.base) {
       this.items.push({ kind: 'point', at: inf.point });
@@ -280,7 +281,7 @@ export class MoveTool extends SelectionTool {
     const t = { kind: 'translate' as const, d };
     this.items.push(...ghostBands(this.env.project(), els, t), ...ghostOpenings(this.env.project(), els, t), ...ghostViews(this.env.project(), this.env.selection(), t), ...gridGhosts(this.env.project(), selectedGrids(this.env.project(), this.env.selection()), d));
     if (!this.copy) this.items.push(...separatorGhostItems(this.env.project(), this.env.levelId(), movableSeparatorIds(this.env, this.copy), d));
-    if (this.componentesSel().length) this.items.push(...this.compMov().previa(d, p.alt));
+    if (comps.length) this.items.push(...this.compMov().previa(d, p.alt));
     if (this.copy) this.items.push(...previaMep(this.env, [t], { copiar: true }));
     this.items.push({ kind: 'label', at: inf.point, text: fmtDisplacement(unitsOf(this.env.project()), d) });
   }
@@ -348,7 +349,8 @@ export class MoveTool extends SelectionTool {
       this.edgeClick(p);
       return;
     }
-    const inf = this.snap(p, { from: this.base ?? undefined });
+    const comps = this.componentesSel();
+    const inf = this.snap(p, { from: this.base ?? undefined, ...(comps.length ? { ignore: new Set(comps) } : {}) });
     if (!this.base) {
       this.base = inf.point;
       return;

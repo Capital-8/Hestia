@@ -2,7 +2,7 @@ import type { Familia, Valor } from '../tipos.ts';
 import type { ClasseIfc, Simbolo2D } from '../tiposRepresentacao.ts';
 import type { Corpo } from '../tiposCorpo.ts';
 import type { Ligacao } from '../tiposLigacao.ts';
-import { corposExtintorRealista } from './mepCorposIncendio.ts';
+import { corposExtintorRealista } from './incendioRealistaCorpos.ts';
 import { simboloCircularComMascara } from './mepCorposLoucas.ts';
 import { bloco, comprimento, contornoElipse, derivado, nova } from './novosApoio.ts';
 
@@ -82,7 +82,7 @@ function familiaExtintor(d: DadosExtintor): Familia {
           { tipo: 'texto', posicao: ['D / 2', 'D / 2'], texto: `"${d.sigla}"`, altura: 'D * 0.35' },
         ], false),
       ],
-      corpos: corposExtintorRealista(d.id === 'fam_inc_extintor_co2'),
+      corpos: corposExtintorRealista(d.id === 'fam_inc_extintor_co2' ? 'co2' : d.id === 'fam_inc_extintor_agua' ? 'agua' : 'pqs'),
       ifc: 'IFCFIRESUPPRESSIONTERMINAL',
     },
   );
@@ -94,8 +94,8 @@ export const FAMILIA_INC_EXTINTOR_PQS: Familia = familiaExtintor({
   descricao: 'Extintor de pó químico (ABC) de piso: cilindro metálico com a cabeça e a válvula em cima. Símbolo de planta: círculo com a sigla PQS. Sem ligação de rede.',
   sigla: 'PQS',
   tipos: [
-    { id: 'pqs4', nome: 'Extintor PQS 4 kg (Ø120 × 430)', D: 120, H: 430 }, // CONFERIR: valor típico de mercado (conferir)
-    { id: 'pqs6', nome: 'Extintor PQS 6 kg (Ø140 × 500)', D: 140, H: 500 }, // CONFERIR: valor típico de mercado (conferir)
+    { id: 'pqs4', nome: 'Extintor PQS 4 kg (Ø137 × 445)', D: 137, H: 445 }, // CONFERIR: valor típico de mercado (conferir)
+    { id: 'pqs6', nome: 'Extintor PQS 6 kg (Ø137 × 590)', D: 137, H: 590 }, // CONFERIR: valor típico de mercado (conferir)
     { id: 'pqs12', nome: 'Extintor PQS 12 kg (Ø180 × 600)', D: 180, H: 600 }, // CONFERIR: valor típico de mercado (conferir)
   ],
 });
@@ -106,8 +106,8 @@ export const FAMILIA_INC_EXTINTOR_CO2: Familia = familiaExtintor({
   descricao: 'Extintor de CO2 de piso: cilindro metálico alto com a cabeça e a válvula em cima. Símbolo de planta: círculo com a sigla CO2. Sem ligação de rede.',
   sigla: 'CO2',
   tipos: [
-    { id: 'co2_4', nome: 'Extintor CO2 4 kg (Ø140 × 600)', D: 140, H: 600 }, // CONFERIR: valor típico de mercado (conferir)
-    { id: 'co2_6', nome: 'Extintor CO2 6 kg (Ø160 × 700)', D: 160, H: 700 }, // CONFERIR: valor típico de mercado (conferir)
+    { id: 'co2_4', nome: 'Extintor CO2 4 kg (Ø165 × 470)', D: 165, H: 470 }, // CONFERIR: valor típico de mercado (conferir)
+    { id: 'co2_6', nome: 'Extintor CO2 6 kg (Ø165 × 620)', D: 165, H: 620 }, // CONFERIR: valor típico de mercado (conferir)
   ],
 });
 
@@ -116,7 +116,7 @@ export const FAMILIA_INC_EXTINTOR_AGUA: Familia = familiaExtintor({
   nome: 'Extintor de água pressurizada',
   descricao: 'Extintor de água pressurizada de piso: cilindro metálico com a cabeça e a válvula em cima. Símbolo de planta: círculo com a sigla AP. Sem ligação de rede.',
   sigla: 'AP',
-  tipos: [{ id: 'agua10', nome: 'Extintor de água 10 L (Ø170 × 600)', D: 170, H: 600 }], // CONFERIR: valor típico de mercado (conferir)
+  tipos: [{ id: 'agua10', nome: 'Extintor de água 10 L (Ø200 × 600)', D: 200, H: 600 }], // CONFERIR: valor típico de mercado (conferir)
 });
 
 /** Extintores (ficha M90): pó químico, CO2 e água pressurizada, nesta ordem. */

@@ -6,13 +6,13 @@ import { LIGHT } from './types.ts';
 
 /*
  * S3 (recaptura): o piso de legibilidade do papel (2 mm em 1:50/1:100) não pode estourar o contorno do símbolo. O
- * extintor tem círculo de diâmetro D (120/140/170 mm) e a sigla no centro; antes do ajuste, a letra saía com 100 mm
+ * extintor tem círculo de diâmetro D (137/165/200 mm) e a sigla no centro; antes do ajuste, a letra saía com 100 mm
  * (1:50) e 200 mm (1:100) de modelo, muito além do círculo. Este teste fixa o resultado: a caixa do texto cabe no
  * contorno do próprio símbolo.
  */
 
 /** Diâmetro (mm) do primeiro tipo de cada extintor (literal da tabela da ficha M90). */
-const D: Readonly<Record<string, number>> = { fam_inc_extintor_pqs: 120, fam_inc_extintor_co2: 140, fam_inc_extintor_agua: 170 };
+const D: Readonly<Record<string, number>> = { fam_inc_extintor_pqs: 137, fam_inc_extintor_co2: 165, fam_inc_extintor_agua: 200 };
 
 /** Largura média de um caractere em relação à altura do texto (a mesma caixa conservadora do desenho). */
 const LARGURA_CARACTERE = 0.6;
