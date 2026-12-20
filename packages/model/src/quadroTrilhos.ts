@@ -24,14 +24,11 @@ import {
 export { larguraUtilDoTrilhoMm, recuoCentralDoTrilhoMm, xInicioDoTrilhoMm } from './quadroTrilhosDistribuicao.ts';
 import {
   ALTURA_TRILHO_POR_TIPO_MM,
-  ESPACAMENTO_MIN_TRILHOS_QUADRO_MM,
   TIPOS_TRILHO_QUADRO,
-  type BarramentoQuadro,
-  type PenteQuadro,
   type TipoTrilhoQuadro,
   type TrilhoQuadro,
 } from './quadroTipos.ts';
-import { alocarItensNoTrilhoDestino } from './quadroTrilhosRealocacao.ts';
+export { removerTrilhoQuadro, type ResultadoRemocaoTrilho } from './quadroTrilhosRealocacao.ts';
 
 /*
  * Trilhos configuráveis do quadro de distribuição (ficha elet-quadro-trilhos). A lista de trilhos é dado da instância
@@ -377,7 +374,10 @@ export function redimensionarTrilhosDoQuadro(
   return lista;
 }
 
-/** Duplica um trilho: copia posição/recuos/comprimento/tipo e desloca o eixo em uma fileira típica quando couber. */
+/**
+ * Duplica um trilho: copia posição/recuos/comprimento/tipo e desloca o eixo em um passo mínimo entre fileiras
+ * (`passoMinimoEntreFileiras`), só dentro da caixa e sem encostar nos trilhos existentes.
+ */
 export function duplicarTrilhoQuadro(
   trilhos: readonly TrilhoQuadro[],
   id: string,
@@ -385,126 +385,25 @@ export function duplicarTrilhoQuadro(
 ): TrilhoQuadro | null {
   const origem = trilhos.find((t) => t.id === id);
   if (!origem) return null;
-  const base = novoTrilhoPadrao(trilhos, dim, {
-    id: proximoIdTrilhoQuadro(trilhos),
-    comprimentoModulos: origem.comprimentoModulos,
-    rotulo: origem.rotulo,
-  });
-  const candidato = (z: number): TrilhoQuadro => ({
-    ...origem,
-    ...base,
-    z,
-    recuoEsquerdo: origem.recuoEsquerdo,
-    recuoDireito: origem.recuoDireito,
-    comprimentoModulos: origem.comprimentoModulos,
-    tipo: origem.tipo,
-    rotulo: origem.rotulo,
-  });
+  const idNovo = proximoIdTrilhoQuadro(trilhos);
+  const candidato = (z: number): TrilhoQuadro => ({ ...origem, id: idNovo, z });
   const caixa = limitesDaCaixaParaTrilho(dim.A, origem.tipo);
+  const passo = passoMinimoEntreFileiras();
   const livre = (z: number): boolean => {
     if (!Number.isFinite(z) || z < caixa.min - 1e-6 || z > caixa.max + 1e-6) return false;
-    if (trilhos.some((t) => Number.isFinite(t.z) && Math.abs(z - t.z) < ESPACAMENTO_MIN_TRILHOS_QUADRO_MM - 1e-6)) return false;
+    if (trilhos.some((t) => Number.isFinite(t.z) && Math.abs(z - t.z) < passo - 1e-6)) return false;
     return trilhoCabeNaCaixa(candidato(z), dim);
   };
-  const preferidas = [origem.z - ESPACAMENTO_MIN_TRILHOS_QUADRO_MM, origem.z + ESPACAMENTO_MIN_TRILHOS_QUADRO_MM];
-  for (const z of preferidas) {
+  const candidatosZ = [
+    origem.z - passo,
+    origem.z + passo,
+    ...distribuirAlturasDosTrilhos(dim.A, trilhos.length + 1),
+    caixa.min,
+    caixa.max,
+  ];
+  for (const z of candidatosZ) {
     if (livre(z)) return candidato(z);
   }
-  if (livre(base.z)) return candidato(base.z);
   return null;
 }
 
-export type ResultadoRemocaoTrilho = {
-  ok: true;
-  trilhos: TrilhoQuadro[];
-  modulos: ModuloQuadro[];
-  barramentos: BarramentoQuadro[];
-  pentes: PenteQuadro[];
-  aviso?: string;
-} | { ok: false; codigo: string; mensagem: string };
-
-/**
- * Remove um trilho (por id): só quando vazio, ou movendo todos os módulos/barras para outro trilho (número antigo
- * `moverPara`), realocando-os nos próximos slots livres do destino. Renumera referências numéricas (módulo.trilho,
- * barramento.trilho, pente.trilho) das fileiras seguintes; pentes do trilho removido saem da lista e o aviso informa
- * quantos. Devolve listas novas; a camada de comando grava em um só passo de desfazer.
- */
-export function removerTrilhoQuadro(
-  trilhos: readonly TrilhoQuadro[],
-  id: string,
-  dados: {
-    modulos?: readonly ModuloQuadro[];
-    barramentos?: readonly BarramentoQuadro[];
-    pentes?: readonly PenteQuadro[];
-  },
-  moverPara?: number,
-): ResultadoRemocaoTrilho {
-  const idx = trilhos.findIndex((t) => t.id === id);
-  if (idx < 0) return { ok: false, codigo: 'trilho-inexistente', mensagem: `Trilho inexistente: ${id}` };
-  if (trilhos.length <= 1) return { ok: false, codigo: 'ultimo-trilho', mensagem: 'O quadro precisa de ao menos um trilho.' };
-  const numero = idx + 1;
-  const modulos = [...(dados.modulos ?? [])];
-  const barramentos = [...(dados.barramentos ?? [])];
-  const pentes = [...(dados.pentes ?? [])];
-  const noTrilho = modulos.filter((m) => (m.trilho ?? 0) === numero);
-  const barrasNoTrilho = barramentos.filter((b) => b.montagem === 'trilho' && b.trilho === numero);
-  const temItensParaMover = noTrilho.length > 0 || barrasNoTrilho.length > 0;
-  if (temItensParaMover) {
-    if (moverPara === undefined) {
-      if (noTrilho.length > 0) {
-        return { ok: false, codigo: 'trilho-com-modulos', mensagem: `O trilho ${numero} tem ${noTrilho.length} módulo(s): mova os módulos para outro trilho antes de removê-lo.` };
-      }
-      return { ok: false, codigo: 'trilho-com-barramentos', mensagem: `O trilho ${numero} tem ${barrasNoTrilho.length} barramento(s) clipado(s): mova-os para outro trilho antes de removê-lo.` };
-    }
-    if (!Number.isInteger(moverPara) || moverPara < 1 || moverPara > trilhos.length || moverPara === numero) {
-      return { ok: false, codigo: 'trilho-destino-invalido', mensagem: `Destino inválido para os itens do trilho ${numero}.` };
-    }
-  }
-  const mapNum = (n: number): number => (n > numero ? n - 1 : n);
-  const destinoNumero = moverPara !== undefined ? mapNum(moverPara) : undefined;
-  const alocacao = moverPara !== undefined && destinoNumero !== undefined && temItensParaMover
-    ? alocarItensNoTrilhoDestino(numero, moverPara, destinoNumero, Math.max(0, Math.round(trilhos[moverPara - 1]!.comprimentoModulos)), modulos, barramentos)
-    : { ok: true as const, slotModulo: new Map<number, number>(), slotBarra: new Map<number, number>() };
-  if (!alocacao.ok) return alocacao;
-  const { slotModulo: slotModuloMovido, slotBarra: slotBarraMovido } = alocacao;
-  const novosModulos = modulos.map((m, i) => {
-    const slot = slotModuloMovido.get(i);
-    if (slot !== undefined && m.trilho === numero && destinoNumero !== undefined) {
-      return { ...m, trilho: destinoNumero, slot };
-    }
-    if (m.trilho === undefined || m.trilho === numero) return m;
-    return { ...m, trilho: mapNum(m.trilho) };
-  });
-  const novosBarramentos = barramentos.map((b, i) => {
-    const slot = slotBarraMovido.get(i);
-    if (slot !== undefined && b.trilho === numero && destinoNumero !== undefined) {
-      return { ...b, trilho: destinoNumero, slot };
-    }
-    if (b.trilho === undefined || b.montagem !== 'trilho' || b.trilho === numero) return b;
-    return { ...b, trilho: mapNum(b.trilho) };
-  });
-  const pentesRemovidos = pentes.filter((p) => p.trilho === numero).length;
-  const novosPentes = pentes
-    .filter((p) => p.trilho !== numero)
-    .map((p) => ({ ...p, trilho: p.trilho > numero ? p.trilho - 1 : p.trilho }));
-  const novosTrilhos = trilhos.filter((_, i) => i !== idx);
-  const partesAviso: string[] = [];
-  if (noTrilho.length > 0 && destinoNumero !== undefined) {
-    partesAviso.push(`Os ${noTrilho.length} módulo(s) do trilho ${numero} foram movidos para o trilho ${destinoNumero}.`);
-  }
-  if (barrasNoTrilho.length > 0 && destinoNumero !== undefined) {
-    partesAviso.push(`Os ${barrasNoTrilho.length} barramento(s) do trilho ${numero} foram movidos para o trilho ${destinoNumero}.`);
-  }
-  if (pentesRemovidos > 0) {
-    partesAviso.push(`${pentesRemovidos} pente(s) do trilho ${numero} foram removidos.`);
-  }
-  const aviso = partesAviso.length > 0 ? partesAviso.join(' ') : undefined;
-  return {
-    ok: true,
-    trilhos: novosTrilhos,
-    modulos: novosModulos,
-    barramentos: novosBarramentos,
-    pentes: novosPentes,
-    ...(aviso ? { aviso } : {}),
-  };
-}
