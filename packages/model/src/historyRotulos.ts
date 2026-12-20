@@ -565,6 +565,8 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
     case 'addModuloQuadro':
     case 'removeModuloQuadro':
     case 'moveModuloQuadro':
+    case 'updateModuloQuadro':
+    case 'setModulosQuadro':
     case 'connectComponents':
     case 'disconnectComponents':
     case 'setSistemaDasConexoes':

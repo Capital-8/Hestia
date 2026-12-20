@@ -1,5 +1,5 @@
 import type { Corpo, FormaCorpo, Ponto3 } from '../tiposCorpo.ts';
-import type { DisposicaoModuloQuadro } from '../../quadroModulos.ts';
+export { corposDosModulosDoQuadro } from '../../quadroModulosCorpos.ts';
 
 /*
  * Builders paramétricos realistas para quadros elétricos, tomadas, interruptores, placas e caixas (ficha F7).
@@ -233,41 +233,44 @@ export function corposQuadroRealista(profExpr = 'P', comInterior = false): Corpo
       perfil: { tipo: 'circulo', diametro: 'i == 1 ? 25 : 32', segmentos: '12' },
       comprimento: '2',
     }, ['L - 2', `(${profExpr}) / 2`, 'i == 1 ? A * 0.70 : A * 0.35'], CZ, ['0', '90', '0'])), repetir: '2' },
-  ];
-}
-
-/** Arredonda para 0,01 mm e imprime sem sufixo; as fórmulas do corpo do módulo recebem literais já resolvidos. */
-const mmTexto = (v: number): string => String(Math.round(v * 100) / 100);
-/** Fator numérico positivo do formato de texto (para não perder precisão em arquivos). */
-const mmLitro = (v: number): string => String(Math.round(v * 1e6) / 1e6);
-
-/**
- * Um corpo por módulo DIN da instância (o motor expande e compartilha a malha pela resolução): perfil lateral extrudado
- * pela largura total (polos × 18 mm), com degrau da alavanca na frente e blocos dos bornes no topo e na base. Altura e
- * profundidade vêm da referência (83/90/100 × 70 mm). A porta aberta e o parâmetro `mostrarInterior` são do quadro.
- */
-export function corposDosModulosDoQuadro(disposicao: readonly DisposicaoModuloQuadro[]): Corpo[] {
-  return disposicao.map((d) => {
-    const { larguraMm: W, alturaMm: H, profundidadeMm: D, moduloId } = d;
-    const t = 5;
-    const termF = 20;
-    const termB = 55;
-    const casaF = 8;
-    const alavanca0 = H * 0.58;
-    const alavanca1 = H * 0.72;
-    const ponto = (zRel: number, v: number): [string, string] => [mmTexto(-zRel), mmTexto(v)];
-    const pontos: [string, string][] = [
-      ponto(0, termF), ponto(0, termB), ponto(t, termB), ponto(t, D), ponto(H - t, D),
-      ponto(H - t, termB), ponto(H, termB), ponto(H, termF), ponto(H - t, termF), ponto(H - t, casaF),
-      ponto(alavanca1, casaF), ponto(alavanca1, 0), ponto(alavanca0, 0), ponto(alavanca0, casaF),
-      ponto(t, casaF), ponto(t, termF),
-    ];
-    return corpo(`modulo_${moduloId}`, `Módulo DIN ${moduloId} (${d.tipo})`, 'corpo', {
+    // Barramento pente (em cobre) sobre os bornes superiores de cada trilho, com os dentes por posição DIN.
+    mostrar(corpo('barramentoPente1', 'Barramento pente em cobre do trilho 1', 'perfil', {
       tipo: 'extrusao',
-      perfil: { tipo: 'poligono', pontos },
-      comprimento: mmLitro(W),
-    }, [mmLitro(d.xInicioMm), mmLitro(d.yFrontalMm), mmLitro(d.zCentroMm - H / 2)], EL, ['0', '90', '0']);
-  });
+      perfil: { tipo: 'retangulo', largura: 'max(40, L - 64)', altura: '6', raioCanto: '1' },
+      comprimento: '5',
+    }, ['L / 2', `max(10, (${profExpr}) - 74)`, 'A - 32'], 'mat_cobre', FACE)),
+    mostrar(corpo('pente1', 'Base dos dentes do barramento pente 1', 'perfil', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'retangulo', largura: 'max(30, L - 80)', altura: '3', raioCanto: '1' },
+      comprimento: '4',
+    }, ['L / 2', `max(10, (${profExpr}) - 71)`, 'A - 32'], 'mat_cobre', FACE)),
+    { ...mostrar(corpo('barramentoPente2', 'Barramento pente em cobre do trilho 2', 'perfil', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'retangulo', largura: 'max(40, L - 64)', altura: '6', raioCanto: '1' },
+      comprimento: '5',
+    }, ['L / 2', `max(10, (${profExpr}) - 74)`, 'A - 152'], 'mat_cobre', FACE)), quando: `${INTERIOR} && trilhos > 1` },
+    { ...mostrar(corpo('pente2', 'Base dos dentes do barramento pente 2', 'perfil', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'retangulo', largura: 'max(30, L - 80)', altura: '3', raioCanto: '1' },
+      comprimento: '4',
+    }, ['L / 2', `max(10, (${profExpr}) - 71)`, 'A - 152'], 'mat_cobre', FACE)), quando: `${INTERIOR} && trilhos > 1` },
+    // Identificação das fases R, S e T por cor (marcadores no lado esquerdo do espelho).
+    mostrar(corpo('faseR', 'Identificação da fase R', 'generico', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'retangulo', largura: '8', altura: '6', raioCanto: '1' },
+      comprimento: '4',
+    }, ['18', `max(8, (${profExpr}) - 30)`, 'A - 52'], 'mat_vermelho_incendio', FACE)),
+    mostrar(corpo('faseS', 'Identificação da fase S', 'generico', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'retangulo', largura: '8', altura: '6', raioCanto: '1' },
+      comprimento: '4',
+    }, ['18', `max(8, (${profExpr}) - 30)`, 'A - 62'], 'mat_pvc_azul', FACE)),
+    mostrar(corpo('faseT', 'Identificação da fase T', 'generico', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'retangulo', largura: '8', altura: '6', raioCanto: '1' },
+      comprimento: '4',
+    }, ['18', `max(8, (${profExpr}) - 30)`, 'A - 72'], 'mat_placa_verde', FACE)),
+  ];
 }
 
 /** Espelho chanfrado + caixa traseira embutida comuns a tomadas, interruptores e placas de pontos. */

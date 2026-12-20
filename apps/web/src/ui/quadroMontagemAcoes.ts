@@ -1,0 +1,204 @@
+import {
+  CATALOGO_MODULOS_QUADRO,
+  dimensoesMontagemDoQuadro,
+  gerarAutoMontagem,
+  isComponent,
+  normalizarPosicoesDosModulos,
+  novoModuloDoCatalogo,
+  ocupacaoDosModulos,
+  podeColocarModulo,
+  polosOcupados,
+  primeiroSlotLivre,
+  proximoIdModuloQuadro,
+  type Component,
+  type Id,
+  type ModuloQuadro,
+  type ProjectStore,
+  type ResultadoAutoMontagem,
+  type ResultadoPosicaoModulo,
+} from '@hestia/model';
+
+/*
+ * Ações do modo "Montagem" do quadro de distribuição (ficha elet-quadro-montagem). Cada ação é pura sobre o
+ * `ProjectStore`: valida antes, grava por UM comando e entra no desfazer/refazer como qualquer edição.
+ */
+
+function quadroDe(store: ProjectStore, quadroId: Id): Component {
+  const e = store.project.elements[quadroId];
+  if (!isComponent(e)) throw new Error(`Quadro inexistente: ${quadroId}`);
+  return e;
+}
+
+export type ResultadoAcaoModulo<T = undefined> = { ok: true; valor: T } | { ok: false; erro: string; codigo?: string };
+
+function falha(codigo: string | undefined, erro: string): ResultadoAcaoModulo<never> {
+  return { ok: false, erro, ...(codigo ? { codigo } : {}) };
+}
+
+/** Insere um item do catálogo no trilho/slot com encaixe por polo; recusa colisão ou estouro sem alterar nada. */
+export function inserirModuloDoCatalogo(
+  store: ProjectStore,
+  quadroId: Id,
+  catalogoId: string,
+  trilho: number,
+  slot: number,
+  extra: Partial<Omit<ModuloQuadro, 'id' | 'tipo' | 'polos' | 'trilho' | 'slot'>> = {},
+): ResultadoAcaoModulo<ModuloQuadro> {
+  try {
+    const c = quadroDe(store, quadroId);
+    const item = CATALOGO_MODULOS_QUADRO.find((x) => x.id === catalogoId);
+    if (!item) return falha('catalogo', `Item de catálogo desconhecido: ${catalogoId}`);
+    const atuais = c.modulos ?? [];
+    const d = dimensoesMontagemDoQuadro(store.project, c);
+    const check = podeColocarModulo(atuais, { tipo: item.tipo, polos: item.polos, trilho, slot }, d);
+    if (!check.ok) return falha(check.codigo, check.mensagem);
+    const modulo = novoModuloDoCatalogo(catalogoId, proximoIdModuloQuadro(atuais), { ...extra, trilho, slot });
+    store.exec({ type: 'addModuloQuadro', quadroId, modulo });
+    return { ok: true, valor: modulo };
+  } catch (e) {
+    return falha(undefined, e instanceof Error ? e.message : String(e));
+  }
+}
+
+/** Insere o item no primeiro lugar livre do quadro (clique no catálogo). */
+export function inserirModuloNoPrimeiroLivre(
+  store: ProjectStore,
+  quadroId: Id,
+  catalogoId: string,
+  extra: Partial<Omit<ModuloQuadro, 'id' | 'tipo' | 'polos' | 'trilho' | 'slot'>> = {},
+): ResultadoAcaoModulo<ModuloQuadro> {
+  try {
+    const c = quadroDe(store, quadroId);
+    const item = CATALOGO_MODULOS_QUADRO.find((x) => x.id === catalogoId);
+    if (!item) return falha('catalogo', `Item de catálogo desconhecido: ${catalogoId}`);
+    const atuais = c.modulos ?? [];
+    const d = dimensoesMontagemDoQuadro(store.project, c);
+    const livre = primeiroSlotLivre(atuais, item.tipo, item.polos, d);
+    if (!livre) return falha('quadro-cheio', 'Não há posição livre no quadro para este módulo.');
+    return inserirModuloDoCatalogo(store, quadroId, catalogoId, livre.trilho, livre.slot, extra);
+  } catch (e) {
+    return falha(undefined, e instanceof Error ? e.message : String(e));
+  }
+}
+
+/** Move um módulo existente para outro trilho/slot; converte os demais para posições explícitas para não perder o arranjo. */
+export function moverModuloDoQuadro(store: ProjectStore, quadroId: Id, moduloId: Id, trilho: number, slot: number): ResultadoPosicaoModulo {
+  try {
+    const c = quadroDe(store, quadroId);
+    const atuais = c.modulos ?? [];
+    const alvo = atuais.find((m) => m.id === moduloId);
+    if (!alvo) return { ok: false, codigo: 'inexistente', mensagem: `Módulo inexistente no quadro: ${moduloId}` };
+    const d = dimensoesMontagemDoQuadro(store.project, c);
+    const check = podeColocarModulo(atuais, { tipo: alvo.tipo, polos: alvo.polos, trilho, slot }, d, alvo.id);
+    if (!check.ok) return check;
+    const explicitos = normalizarPosicoesDosModulos(atuais, d);
+    const novos = explicitos.map((m) => (m.id === moduloId ? { ...m, trilho, slot } : m));
+    store.exec({ type: 'setModulosQuadro', quadroId, modulos: novos });
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, codigo: 'erro', mensagem: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** Edita tipo, polos, corrente, curva, alavanca, fase, etiqueta ou circuito de um módulo; se mudar a largura, confere colisão/estouro. */
+export function atualizarModuloDoQuadro(store: ProjectStore, quadroId: Id, moduloId: Id, patch: Partial<Omit<ModuloQuadro, 'id'>>): ResultadoPosicaoModulo {
+  try {
+    const c = quadroDe(store, quadroId);
+    const atuais = c.modulos ?? [];
+    const alvo = atuais.find((m) => m.id === moduloId);
+    if (!alvo) return { ok: false, codigo: 'inexistente', mensagem: `Módulo inexistente no quadro: ${moduloId}` };
+    const novo: ModuloQuadro = { ...alvo, ...patch, id: alvo.id };
+    const d = dimensoesMontagemDoQuadro(store.project, c);
+    const temPosicao = alvo.trilho !== undefined && alvo.slot !== undefined;
+    if (temPosicao && (patch.tipo !== undefined || patch.polos !== undefined)) {
+      const check = podeColocarModulo(atuais, { tipo: novo.tipo, polos: novo.polos, trilho: alvo.trilho!, slot: alvo.slot! }, d, alvo.id);
+      if (!check.ok) return check;
+    }
+    if (temPosicao && (patch.tipo !== undefined || patch.polos !== undefined)) {
+      // Normaliza os demais para que a posição explícita do alvo não colida com módulos legados.
+      const explicitos = normalizarPosicoesDosModulos(atuais, d);
+      const existente = explicitos.find((m) => m.id === alvo.id);
+      const check = podeColocarModulo(explicitos, { tipo: novo.tipo, polos: novo.polos, trilho: alvo.trilho!, slot: alvo.slot! }, d, alvo.id);
+      if (!check.ok) return check;
+      const novos = explicitos.map((m) => (m.id === alvo.id ? { ...novo, trilho: alvo.trilho, slot: alvo.slot } : m));
+      void existente;
+      store.exec({ type: 'setModulosQuadro', quadroId, modulos: novos });
+      return { ok: true };
+    }
+    store.exec({ type: 'updateModuloQuadro', quadroId, moduloId, patch });
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, codigo: 'erro', mensagem: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** Duplica o módulo no primeiro slot livre (ou logo após a origem, se couber). */
+export function duplicarModuloDoQuadro(store: ProjectStore, quadroId: Id, moduloId: Id): ResultadoAcaoModulo<ModuloQuadro> {
+  try {
+    const c = quadroDe(store, quadroId);
+    const atuais = c.modulos ?? [];
+    const origem = atuais.find((m) => m.id === moduloId);
+    if (!origem) return falha('inexistente', `Módulo inexistente no quadro: ${moduloId}`);
+    const d = dimensoesMontagemDoQuadro(store.project, c);
+    const largura = polosOcupados(origem);
+    const ocupacao = ocupacaoDosModulos(atuais, d);
+    const pos = ocupacao.get(origem.id);
+    const candidatos: Array<{ trilho: number; slot: number }> = [];
+    if (pos) {
+      // Procura o próximo lugar livre à direita no mesmo trilho e depois nos outros.
+      for (let t = pos.trilho; t <= d.trilhos; t++) {
+        const inicio = t === pos.trilho ? pos.slot + pos.polos : 0;
+        for (let s = inicio; s + largura <= d.posicoesPorTrilho; s++) candidatos.push({ trilho: t, slot: s });
+      }
+    }
+    const livre = candidatos.find((p) => podeColocarModulo(atuais, { tipo: origem.tipo, polos: origem.polos, trilho: p.trilho, slot: p.slot }, d).ok)
+      ?? primeiroSlotLivre(atuais, origem.tipo, origem.polos, d);
+    if (!livre) return falha('quadro-cheio', 'Não há posição livre no quadro para duplicar este módulo.');
+    const copia: ModuloQuadro = {
+      ...structuredClone(origem),
+      id: proximoIdModuloQuadro(atuais),
+      trilho: livre.trilho,
+      slot: livre.slot,
+    };
+    store.exec({ type: 'addModuloQuadro', quadroId, modulo: copia });
+    return { ok: true, valor: copia };
+  } catch (e) {
+    return falha(undefined, e instanceof Error ? e.message : String(e));
+  }
+}
+
+/** Apaga o módulo do quadro (um passo de desfazer). */
+export function apagarModuloDoQuadro(store: ProjectStore, quadroId: Id, moduloId: Id): ResultadoPosicaoModulo {
+  try {
+    const c = quadroDe(store, quadroId);
+    if (!(c.modulos ?? []).some((m) => m.id === moduloId)) return { ok: false, codigo: 'inexistente', mensagem: `Módulo inexistente no quadro: ${moduloId}` };
+    store.exec({ type: 'removeModuloQuadro', quadroId, moduloId });
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, codigo: 'erro', mensagem: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** Prévia da auto-montagem (não altera o projeto). */
+export function preverAutoMontagem(store: ProjectStore, quadroId: Id): ResultadoAutoMontagem {
+  return gerarAutoMontagem(store.project, quadroId);
+}
+
+/** Aplica a auto-montagem em UM comando (um passo de desfazer); devolve o resultado mostrado na prévia. */
+export function aplicarAutoMontagem(store: ProjectStore, quadroId: Id): ResultadoAutoMontagem {
+  const resultado = gerarAutoMontagem(store.project, quadroId);
+  store.exec({ type: 'setModulosQuadro', quadroId, modulos: resultado.modulos });
+  return resultado;
+}
+
+/** Marca/desmarca a alavanca de um módulo (um passo de desfazer). */
+export function alternarAlavancaDoModulo(store: ProjectStore, quadroId: Id, moduloId: Id): ResultadoPosicaoModulo {
+  try {
+    const c = quadroDe(store, quadroId);
+    const alvo = (c.modulos ?? []).find((m) => m.id === moduloId);
+    if (!alvo) return { ok: false, codigo: 'inexistente', mensagem: `Módulo inexistente no quadro: ${moduloId}` };
+    return atualizarModuloDoQuadro(store, quadroId, moduloId, { ligado: alvo.ligado === false });
+  } catch (e) {
+    return { ok: false, codigo: 'erro', mensagem: e instanceof Error ? e.message : String(e) };
+  }
+}

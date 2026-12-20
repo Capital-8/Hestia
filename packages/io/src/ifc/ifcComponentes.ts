@@ -88,6 +88,9 @@ function propriedadesDoComponente(p: Project, comp: Component, res: ResolucaoFam
     ['Marca', comp.mark],
     ['Pecas', res.pecas.filter((q) => !q.vazio).length],
   ];
+  if (comp.modulos && comp.modulos.length > 0) {
+    props.push(['ModulosQuantidade', comp.modulos.length], ['ModulosJSON', JSON.stringify(comp.modulos)]);
+  }
   const caixa = caixaDoComponente(p, comp, res);
   if (caixa) {
     // A caixa vem em metros; o pset publica as três medidas em milímetros, como o resto da família.

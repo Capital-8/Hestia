@@ -232,3 +232,6 @@ export function alternarPortaDoQuadroNoElemento(store: ProjectStore, id: Id): bo
   alternarPortaDoQuadro(store, [id]);
   return true;
 }
+
+// Ações do modo Montagem do quadro (ficha elet-quadro-montagem), reexportadas para quem importa as ações do painel.
+export * from './quadroMontagemAcoes.ts';

@@ -7,6 +7,7 @@ import { limparMep029Excluidos } from './mep029Commands.ts';
 import { applyMepCommand, desconectarExcluidas, mepCommandLabel, type MepCommand } from './mepCommands.ts';
 import type { Component, ComponentGroup, Id, Project } from './types.ts';
 import { modulosCabemNoQuadro, parametrosDeMontagemDoQuadro, problemasDosModulosQuadro, type ModuloQuadro } from './quadroModulos.ts';
+import { dimensoesMontagemDoQuadro, podeColocarModulo, validarMontagemQuadro } from './quadroMontagem.ts';
 
 /*
  * Comandos de componentes, famílias e conjuntos do projeto (ADR 0049). Todo comando valida ANTES de alterar (lança `Error` em
@@ -32,10 +33,12 @@ export type ComponentCommand =
   | { type: 'rotateComponentGroup'; id: Id; centro: Vec2; angulo: number }
   /** Redes de MEP: conectar, desconectar e renomear sistema (ver `mepCommands.ts`). */
   | MepCommand
-  /** Módulos DIN do quadro de distribuição: adicionar, remover e mover (reordenar) um módulo. */
+  /** Módulos DIN do quadro de distribuição: adicionar, remover, mover (reordenar ou posicionar) e editar um módulo. */
   | { type: 'addModuloQuadro'; quadroId: Id; modulo: ModuloQuadro; indice?: number }
   | { type: 'removeModuloQuadro'; quadroId: Id; moduloId: Id }
-  | { type: 'moveModuloQuadro'; quadroId: Id; moduloId: Id; indice: number };
+  | { type: 'moveModuloQuadro'; quadroId: Id; moduloId: Id; indice?: number; trilho?: number; slot?: number }
+  | { type: 'updateModuloQuadro'; quadroId: Id; moduloId: Id; patch: Partial<Omit<ModuloQuadro, 'id'>> }
+  | { type: 'setModulosQuadro'; quadroId: Id; modulos: ModuloQuadro[] };
 
 /** Motivo pelo qual o conjunto não pode entrar no projeto, ou `null`. */
 function groupIssue(p: Project, g: ComponentGroup): string | null {
@@ -124,6 +127,19 @@ function componenteQuadro(p: Project, id: Id): Component {
 
 function modulosQuadroValidos(p: Project, e: Component, modulos: ModuloQuadro[]): void {
   for (const problema of problemasDosModulosQuadro(modulos)) throw new Error(problema.mensagem);
+  const ids = new Set<string>();
+  for (const m of modulos) {
+    if (ids.has(m.id)) throw new Error('Já existe um módulo com este id no quadro: ' + m.id);
+    ids.add(m.id);
+  }
+  // Colisão/estouro com posição explícita (trilho/slot): mensagem própria e bloqueio antes da mensagem genérica.
+  const temPosicaoExplicita = modulos.some((m) => m.trilho !== undefined || m.slot !== undefined);
+  if (temPosicaoExplicita) {
+    for (const problema of validarMontagemQuadro(p, { ...e, modulos })) {
+      if (problema.severidade !== 'erro') continue;
+      if (problema.codigo === 'quadro-colisao-modulo' || problema.codigo === 'quadro-trilho-excede') throw new Error(problema.mensagem);
+    }
+  }
   const { modulosDIN } = parametrosDeMontagemDoQuadro(p, e);
   if (!modulosCabemNoQuadro(modulos, modulosDIN)) throw new Error(`Os módulos não cabem nas ${modulosDIN} posições DIN do quadro.`);
 }
@@ -236,12 +252,46 @@ export function applyComponentCommand(p: Project, c: ComponentCommand): void {
     case 'moveModuloQuadro': {
       const e = componenteQuadro(p, c.quadroId);
       const atuais = e.modulos ?? [];
-      if (!atuais.some((m) => m.id === c.moduloId)) throw new Error('Módulo inexistente no quadro: ' + c.moduloId);
-      if (!Number.isInteger(c.indice) || c.indice < 0 || c.indice >= atuais.length) throw new Error('Posição inválida para mover o módulo no quadro.');
-      const alvo = atuais.find((m) => m.id === c.moduloId)!;
+      const alvo = atuais.find((m) => m.id === c.moduloId);
+      if (!alvo) throw new Error('Módulo inexistente no quadro: ' + c.moduloId);
+      if (c.trilho !== undefined || c.slot !== undefined) {
+        if (c.trilho === undefined || c.slot === undefined) throw new Error('Mover por posição exige trilho e slot.');
+        const d = dimensoesMontagemDoQuadro(p, e);
+        const r = podeColocarModulo(atuais, { tipo: alvo.tipo, polos: alvo.polos, trilho: c.trilho, slot: c.slot }, d, alvo.id);
+        if (!r.ok) throw new Error(r.mensagem);
+        const novos = atuais.map((m) => (m.id === alvo.id ? { ...m, trilho: c.trilho, slot: c.slot } : m));
+        modulosQuadroValidos(p, e, novos);
+        p.elements[c.quadroId] = { ...e, modulos: novos };
+        break;
+      }
+      if (!Number.isInteger(c.indice) || c.indice === undefined || c.indice < 0 || c.indice >= atuais.length) throw new Error('Posição inválida para mover o módulo no quadro.');
       const sem = atuais.filter((m) => m.id !== c.moduloId);
       const novos = [...sem.slice(0, c.indice), alvo, ...sem.slice(c.indice)];
+      modulosQuadroValidos(p, e, novos);
       p.elements[c.quadroId] = { ...e, modulos: novos };
+      break;
+    }
+    case 'updateModuloQuadro': {
+      const e = componenteQuadro(p, c.quadroId);
+      const atuais = e.modulos ?? [];
+      const alvo = atuais.find((m) => m.id === c.moduloId);
+      if (!alvo) throw new Error('Módulo inexistente no quadro: ' + c.moduloId);
+      const patch = { ...c.patch };
+      delete (patch as { id?: unknown }).id;
+      const atualizado: ModuloQuadro = { ...alvo, ...patch, id: alvo.id };
+      const novos = atuais.map((m) => (m.id === alvo.id ? atualizado : m));
+      modulosQuadroValidos(p, e, novos);
+      p.elements[c.quadroId] = { ...e, modulos: novos };
+      break;
+    }
+    case 'setModulosQuadro': {
+      const e = componenteQuadro(p, c.quadroId);
+      const novos = structuredClone(c.modulos);
+      modulosQuadroValidos(p, e, novos);
+      const next = { ...e };
+      if (novos.length === 0) delete next.modulos;
+      else next.modulos = novos;
+      p.elements[c.quadroId] = next;
       break;
     }
     case 'connectComponents':
@@ -267,6 +317,8 @@ export function componentCommandLabel(c: ComponentCommand): string {
     case 'addModuloQuadro': return 'Adicionar módulo ao quadro';
     case 'removeModuloQuadro': return 'Remover módulo do quadro';
     case 'moveModuloQuadro': return 'Mover módulo do quadro';
+    case 'updateModuloQuadro': return 'Alterar módulo do quadro';
+    case 'setModulosQuadro': return 'Montar módulos do quadro';
     case 'connectComponents':
     case 'disconnectComponents':
     case 'setSistemaDasConexoes':

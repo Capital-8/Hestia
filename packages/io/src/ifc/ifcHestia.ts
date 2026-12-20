@@ -191,6 +191,10 @@ function projectPset(sink: HestiaSink, p: Project, project: number): void {
     // Especificações e notas gerais do preventivo (0.3.0): dados de projeto sem entidade IFC própria.
     ...(p.preventivoEspecificacoes && Object.keys(p.preventivoEspecificacoes).length > 0 ? [property(sink, 'PreventivoEspecificacoesJSON', longText(JSON.stringify(p.preventivoEspecificacoes)))] : []),
     ...(Array.isArray(p.preventivoNotasGerais) ? [property(sink, 'PreventivoNotasGeraisJSON', longText(JSON.stringify(p.preventivoNotasGerais)))] : []),
+    // Famílias de componentes, circuitos e nomes de quadros: necessários para reconstruir os componentes e a montagem do quadro.
+    ...(p.componentFamilies && Object.keys(p.componentFamilies).length > 0 ? [property(sink, 'ComponentFamiliesJSON', longText(JSON.stringify(p.componentFamilies)))] : []),
+    ...(p.circuitosEletricos && Object.keys(p.circuitosEletricos).length > 0 ? [property(sink, 'CircuitosEletricosJSON', longText(JSON.stringify(p.circuitosEletricos)))] : []),
+    ...(p.quadrosEletricos && Object.keys(p.quadrosEletricos).length > 0 ? [property(sink, 'QuadrosEletricosJSON', longText(JSON.stringify(p.quadrosEletricos)))] : []),
   ];
   // Plantas de disciplina: a `PlanView` inteira (id, nível, nome, disciplina, gráficos, ocultação, tons e anotações).
   if (p.planViews && p.planViews.length > 0) props.push(property(sink, 'PlanViewsJSON', longText(JSON.stringify(p.planViews))));
