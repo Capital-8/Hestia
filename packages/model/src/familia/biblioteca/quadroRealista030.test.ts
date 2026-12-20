@@ -32,11 +32,11 @@ const QUADRO = 'fam_quadro_distribuicao_eletrico';
 const REFERENCIA: ReadonlyArray<readonly [number, number, number, number, number, number]> = [
   [4, 136, 221, 95, 1, 4],
   [8, 200, 250, 95, 1, 8],
-  [12, 260, 280, 95, 1, 12],
-  [18, 341, 320, 95, 1, 18],
-  [24, 450, 360, 95, 1, 24],
-  [36, 341, 505, 95, 2, 18],
-  [54, 505, 505, 95, 2, 27],
+  [12, 275, 210, 95, 1, 12],
+  [18, 275, 330, 95, 2, 9],
+  [24, 330, 360, 95, 2, 12],
+  [36, 330, 460, 95, 3, 12],
+  [54, 330, 680, 95, 5, 11],
 ];
 
 const comp = (id: string, extra: Partial<Component> = {}): Omit<Component, 'order'> => ({
