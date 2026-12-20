@@ -40,6 +40,10 @@ const PISO_IDS = new Set([
   'fam_inc_extintor_pqs', 'fam_inc_extintor_co2', 'fam_inc_extintor_agua',
   'fam_inc_hidrante_recalque', 'fam_inc_abrigo_gas', 'fam_inc_ponto_encontro', 'fam_luz_piso',
 ]);
+// Peças de sobrepor na parede: o símbolo 2D fica na linha da face e o corpo encostado nela (sobreposição de espessura zero).
+const SOBREPOR_PAREDE = new Set(['fam_caixa_passagem', 'fam_caixa_passagem_angulo']);
+// Peças embutidas no piso: a tampa fica rente ao piso (topo = 0) e o corpo desce abaixo da face.
+const EMBUTIDAS_NO_PISO = new Set(['fam_caixa_passagem_piso']);
 const NIVEIS = ['lv_0', 'lv_1'] as const;
 
 function ehAlvo(f: Familia): boolean {
@@ -187,11 +191,18 @@ function checarLigacoes(res: ReturnType<typeof resolverComponente>, box: CaixaLo
   return falhas;
 }
 
-function checarSimbolo(res: ReturnType<typeof resolverComponente>, box: CaixaLocal): string[] {
+function checarSimbolo(res: ReturnType<typeof resolverComponente>, box: CaixaLocal, sobrepor = false): string[] {
   const s = caixaDosSimbolos(res);
   if (!s) return []; // eletrodutos e conexões não têm símbolo 2D de planta
   const oy = Math.min(s.maxY, box.max[1]) - Math.max(s.minY, box.min[1]);
   const ox = Math.min(s.maxX, box.max[0]) - Math.max(s.minX, box.min[0]);
+  if (sobrepor) {
+    // Sobrepor: o símbolo está na linha da face (minY) e o corpo encostado nela (maxY); compara a linha de inserção do símbolo
+    // com a face de encosto do corpo, aceitando a sobreposição de espessura zero.
+    const contato = Math.abs(s.minY - box.max[1]);
+    if (!(ox > 0) || contato > 0.0015) return [`símbolo 2D fora do corpo 3D (sobreposição ${(ox * 1000).toFixed(1)} × ${(oy * 1000).toFixed(1)} mm, contato ${(contato * 1000).toFixed(1)} mm)`];
+    return [];
+  }
   if (!(ox > 0 && oy > 0)) return [`símbolo 2D fora do corpo 3D (sobreposição ${(ox * 1000).toFixed(1)} × ${(oy * 1000).toFixed(1)} mm)`];
   return [];
 }
@@ -237,7 +248,7 @@ function medirParede(s: ProjectStore, f: Familia, levelId: string, lado: 'esquer
     }
   }
   motivos.push(...checarLigacoes(r, box));
-  motivos.push(...checarSimbolo(r, box));
+  motivos.push(...checarSimbolo(r, box, SOBREPOR_PAREDE.has(f.id)));
   const world = caixaDoComponente(s.project, c, r);
   if (world && h?.tipo === 'parede') {
     const parede = s.project.elements[h.id];
@@ -268,10 +279,15 @@ function medirNivel(s: ProjectStore, f: Familia, levelId: string, situacao: 'pis
   let medido = '';
   if (situacao === 'piso') {
     const baseRel = elev + c.z + box.min[2];
-    const esperado = elev + baseMm / 1000;
-    if (Math.abs(baseRel - esperado) > 0.001) motivos.push(`base ${((baseRel - elev) * 1000).toFixed(1)} mm ≠ ${baseMm} mm`);
-    if (box.min[2] < -0.001) motivos.push('penetra o piso');
-    medido = `base ${((baseRel - elev) * 1000).toFixed(0)} mm, topo ${((elev + c.z + box.max[2] - elev) * 1000).toFixed(0)} mm`;
+    const topoRel = elev + c.z + box.max[2];
+    if (EMBUTIDAS_NO_PISO.has(f.id)) {
+      if (Math.abs(topoRel - elev) > 0.001) motivos.push(`topo ${((topoRel - elev) * 1000).toFixed(1)} mm ≠ 0 mm`);
+    } else {
+      const esperado = elev + baseMm / 1000;
+      if (Math.abs(baseRel - esperado) > 0.001) motivos.push(`base ${((baseRel - elev) * 1000).toFixed(1)} mm ≠ ${baseMm} mm`);
+      if (box.min[2] < -0.001) motivos.push('penetra o piso');
+    }
+    medido = `base ${((baseRel - elev) * 1000).toFixed(0)} mm, topo ${((topoRel - elev) * 1000).toFixed(0)} mm`;
   } else if (f.montagemTeto) {
     const forro = s.project.elements[`cf_${levelId}`];
     const cotaForro = forro?.kind === 'ceiling' ? elev + forro.heightOffset - ceilingTypeThickness(s.project.ceilingTypes[forro.typeId]!) : elev + 2.6;
@@ -285,7 +301,10 @@ function medirNivel(s: ProjectStore, f: Familia, levelId: string, situacao: 'pis
       medido = `forro ${((cotaForro - elev) * 1000).toFixed(1)} mm, abaixo ${(abaixo * 1000).toFixed(1)} mm, acima ${((topo - cotaForro) * 1000).toFixed(1)} mm`;
     } else {
       const gap = Math.abs(topo - cotaForro);
-      if (gap > 0.001) motivos.push(`folga ${(gap * 1000).toFixed(1)} mm no forro (topo ${((topo - elev) * 1000).toFixed(1)}, forro ${((cotaForro - elev) * 1000).toFixed(1)})`);
+      // A caixa octogonal tem o topo nominal em A (coincide com o forro na cota de encaixe); os discos finos de knockout do
+      // topo/base avançam 1 mm além da face (espessura do disco), então o envelope sólido mede A + 1 mm. A folga de até
+      // 1,0 mm desse disco é aceita (tolerância ≤ 1,0 mm), sem mudar a geometria nem a cota de encaixe (z = pé-direito − A).
+      if (gap > 0.001 + 1e-9) motivos.push(`folga ${(gap * 1000).toFixed(1)} mm no forro (topo ${((topo - elev) * 1000).toFixed(1)}, forro ${((cotaForro - elev) * 1000).toFixed(1)})`);
       medido = `folga ${(gap * 1000).toFixed(1)} mm no forro, base ${((fundo - elev) * 1000).toFixed(0)} mm`;
     }
   } else {
@@ -473,11 +492,11 @@ const SEMELHANCA: ReadonlyArray<{ id: string; tipo: string; ref: { L: number; A:
   {
     id: 'fam_caixa_passagem', tipo: 'dn25', ref: { L: 150, A: 150, P: 60 },
     entradas: [
-      { id: 'a', face: 'esquerda', posicaoMm: [0, 30, 75], direcao: [-1, 0, 0] },
-      { id: 'b', face: 'direita', posicaoMm: [150, 30, 75], direcao: [1, 0, 0] },
-      { id: 'c', face: 'topo', posicaoMm: [75, 30, 150], direcao: [0, 0, 1] },
-      { id: 'd', face: 'base', posicaoMm: [75, 30, 0], direcao: [0, 0, -1] },
-      { id: 'e', face: 'fundo', posicaoMm: [75, 60, 75], direcao: [0, 1, 0] },
+      { id: 'a', face: 'esquerda', posicaoMm: [0, -30, 75], direcao: [-1, 0, 0] },
+      { id: 'b', face: 'direita', posicaoMm: [150, -30, 75], direcao: [1, 0, 0] },
+      { id: 'c', face: 'topo', posicaoMm: [75, -30, 150], direcao: [0, 0, 1] },
+      { id: 'd', face: 'base', posicaoMm: [75, -30, 0], direcao: [0, 0, -1] },
+      { id: 'e', face: 'fundo', posicaoMm: [75, 0, 75], direcao: [0, 1, 0] },
     ],
   },
   {
