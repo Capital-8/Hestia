@@ -72,7 +72,9 @@ export const FAMILIA_PLAFON_REDONDO: Familia = familiaLuminaria({
   ],
   ligacoes: [
     ...ligacoesLuminaria({ posicao: ['L / 2', 'P / 2', 'hInst + A'], direcao: ['0', '0', '1'] }, { posicao: ['L / 2', 'P', 'hInst + A / 2'], direcao: ['0', '1', '0'] }, LADOS_TETO),
-    ligacaoSoquete(['L / 2', 'P / 2', 'hInst'], ['0', '0', '-1']),
+    // Lâmpada deitada dentro do bojo (A60 ao longo de +X, base à esquerda do centro): a ligação sai pela lateral
+    // esquerda do bojo e `corpoParaDentro` leva a lâmpada para o sentido oposto (+X), dentro de L × A.
+    { ...ligacaoSoquete(['max(0, min(L - 109, L / 2 - 54))', 'P / 2', 'hInst + A / 2'], ['-1', '0', '0']), propriedades: { corpoParaDentro: '1' } },
   ],
   tipos: tiposLuminaria({ L: 300, A: 100, P: 300, hInst: 2500, E: 3, lampada: 'a60', potencia: 18, fluxoLuminoso: 1600, temperaturaCor: 4000 }),
   simbolos: [simboloTeto()],
@@ -101,7 +103,9 @@ export const FAMILIA_PLAFON_QUADRADO: Familia = familiaLuminaria({
   ],
   ligacoes: [
     ...ligacoesLuminaria({ posicao: ['L / 2', 'P / 2', 'hInst + A'], direcao: ['0', '0', '1'] }, { posicao: ['L / 2', 'P', 'hInst + A / 2'], direcao: ['0', '1', '0'] }, LADOS_TETO),
-    ligacaoSoquete(['L / 2', 'P / 2', 'hInst'], ['0', '0', '-1']),
+    // Lâmpada deitada dentro do bojo (A60 ao longo de +X, base à esquerda do centro): a ligação sai pela lateral
+    // esquerda do bojo e `corpoParaDentro` leva a lâmpada para o sentido oposto (+X), dentro de L × A.
+    { ...ligacaoSoquete(['max(0, min(L - 109, L / 2 - 54))', 'P / 2', 'hInst + A / 2'], ['-1', '0', '0']), propriedades: { corpoParaDentro: '1' } },
   ],
   tipos: tiposLuminaria({ L: 300, A: 100, P: 300, hInst: 2500, E: 3, lampada: 'a60', potencia: 18, fluxoLuminoso: 1600, temperaturaCor: 4000 }),
   simbolos: [simboloTeto()],
@@ -202,7 +206,9 @@ export const FAMILIA_SPOT_EMBUTIDO: Familia = familiaLuminaria({
   ],
   ligacoes: [
     ...ligacoesLuminaria({ posicao: ['L / 2', 'P / 2', 'hInst + A'], direcao: ['0', '0', '1'] }, { posicao: ['L / 2', 'P', 'hInst + A / 2'], direcao: ['0', '1', '0'] }, LADOS_TETO),
-    ligacaoSoquete(['L / 2', 'P / 2', 'hInst'], ['0', '0', '-1']),
+    // Soquete no topo interno do corpo: a ligação sai pelo topo e `corpoParaDentro` faz a lâmpada descer a partir dele,
+    // de modo que a GU10 (53 mm) fique inteira dentro do spot.
+    { ...ligacaoSoquete(['L / 2', 'P / 2', 'hInst + A - 8'], ['0', '0', '1']), propriedades: { corpoParaDentro: '1' } },
   ],
   tipos: tiposLuminaria({ L: 90, A: 62, P: 90, aba: 120, hInst: 2500, E: 3, recorte: 75, lampada: 'gu10', potencia: 7, fluxoLuminoso: 600, temperaturaCor: 3000 }),
   simbolos: [simboloTeto()],

@@ -34,7 +34,7 @@ import {
   type SectionView,
   type TemplateId,
 } from '@hestia/model';
-import { annotationAt, roomTagAt, precisaAvisoNoTresD, DEFAULT_SNAP, createTool, execWithHostedLoss, idsByFilter, isStairTool, resetWallPlacementOptions, resolveSectionAnnotations, roofStepMessage, sectionInferContext, sectionSnapIndexDoProjeto, setPasteClip, type HostedApplyResult, type PointerInfo, type SelectionFilter, type ShortcutCommand, type Tool, type ToolEnv, type ToolId, pickRefCommands, PluginTool, type PluginToolBridge, type PluginToolSpec } from '@hestia/tools';
+import { annotationAt, roomTagAt, precisaAvisoNoTresD, DEFAULT_SNAP, createTool, execWithHostedLoss, idsByFilter, isStairTool, reencaixarLampadasPorTrocaDeTipo, resetWallPlacementOptions, resolveSectionAnnotations, roofStepMessage, sectionInferContext, sectionSnapIndexDoProjeto, setPasteClip, type HostedApplyResult, type PointerInfo, type SelectionFilter, type ShortcutCommand, type Tool, type ToolEnv, type ToolId, pickRefCommands, PluginTool, type PluginToolBridge, type PluginToolSpec } from '@hestia/tools';
 import { podeSelecionar } from '@hestia/tools/src/visibilidade.ts';
 import { ResolucaoCancelada } from '@hestia/engine/src/worker/protocolo.ts';
 import { agendarNovaTentativaDoCorte, ESPERAS_CORTE_MS, guardaResultadoDoCorte, resultadoDeCorteVazio } from './corteTentativa.ts';
@@ -212,7 +212,10 @@ export class Editor {
   constructor() {
     this.tool = createTool('select', this.env);
     // Elevações automáticas acompanham o edifício no mesmo passo de desfazer da edição (ver `autoElevationDerive`).
-    this.store.derive = (before, after, patches) => autoElevationDerive(before, after, patches, newId, useI18n.getState().lang);
+    this.store.derive = (before, after, patches) => [
+      ...reencaixarLampadasPorTrocaDeTipo(before, after, patches),
+      ...autoElevationDerive(before, after, patches, newId, useI18n.getState().lang),
+    ];
     // Modo Editar terreno: `terrenoEdicao` volta a null ao trocar para qualquer outra ferramenta (Esc, Concluir, outro botão).
     ligarSincroniaDaEdicao();
     // Kernel ficou pronto: os cortes calculados sem ele deixam de ser atuais (a geração muda) e as vistas abertas são

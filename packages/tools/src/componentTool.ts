@@ -151,12 +151,14 @@ export class ComponentTool extends ToolBase {
     return this.encaixarNoSoquete(familia, this.comHospedeiro(familia, z === null ? baseCentrada : { ...baseCentrada, z }));
   }
 
-  /** Lâmpada avulsa: encaixa no soquete compatível próximo; avisa o tipo exigido quando o soquete é de outro tipo. */
+  /** Lâmpada avulsa: encaixa no soquete compatível próximo; avisa o tipo exigido ou que ficou fora de soquete. */
   private encaixarNoSoquete(familia: Familia, c: Component): Component {
     const r = ajustarLampadaAoSoqueteDetalhado(this.env.project(), familia, c, { levelId: c.levelId });
     this.avisoSoquete = r.situacao === 'soquete_incompativel' && r.tipoNecessario !== undefined
       ? this.t('tl_msg_soquete_incompativel', { tipo: r.tipoNecessario })
-      : null;
+      : r.situacao === 'solta'
+        ? this.t('tl_msg_lampada_fora_soquete')
+        : null;
     return r.componente;
   }
 

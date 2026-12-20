@@ -88,7 +88,7 @@ describe('luminárias extras: cadastro e validação', () => {
   it('montagens: teto com montagemTeto, parede com hInst 2,00 m e piso/poste sem montagemTeto', () => {
     const modos: ReadonlyArray<readonly [string, string | null, number | undefined]> = [
       ['fam_luminaria_calha_t8', 'sobreposta', undefined],
-      ['fam_luminaria_forro_modular', 'embutida', 0],
+      ['fam_luminaria_forro_modular', 'sobreposta', undefined],
       ['fam_luminaria_refletor_led_externo', null, undefined],
       ['fam_luminaria_fita_led_perfil', 'sobreposta', undefined],
       ['fam_luminaria_pendente_cupula', 'pendurada', undefined],

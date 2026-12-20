@@ -136,7 +136,7 @@ describe('fluidez da ficha elet-posicao-teto em projeto grande', () => {
     const t = tool('component', ctx.env);
     zera();
     const t0 = performance.now();
-    // O alvo c0 é o plafon redondo em (2; 2), soquete em (2,15; 2,15; 2,5).
+    // O alvo c0 é o plafon redondo em (2; 2), soquete horizontal em (2,096; 2,15; 2,55).
     for (let k = 0; k < 20; k++) t.move(P(2.15 + (k % 5) * 0.01, 2.15));
     const msPrevia = performance.now() - t0;
     expect(espiao.novasResolucoes).toBeLessThanOrEqual(3);
@@ -144,9 +144,9 @@ describe('fluidez da ficha elet-posicao-teto em projeto grande', () => {
     expect(msPrevia).toBeLessThan(2000);
     t.click(P(2.15, 2.15));
     const lampada = componentes(ctx.store.project).find((c) => c.familyId === 'fam_lampada' && !ids.includes(c.id))!;
-    expect(lampada.x).toBeCloseTo(2.15, 6);
+    expect(lampada.x).toBeCloseTo(2.096, 6);
     expect(lampada.y).toBeCloseTo(2.15, 6);
-    expect(lampada.z).toBeCloseTo(2.5, 6);
+    expect(lampada.z).toBeCloseTo(2.55, 6);
     expect(ids.slice(1).map((id) => structuredClone(comp(ctx.store.project, id)))).toEqual(outrosAntes);
     for (const id of ids.slice(1)) expect(resolverComponente(ctx.store.project, comp(ctx.store.project, id))).toBe(referencias.get(id));
     // units-ok: medida de diagnóstico do teste de fluidez (ms)

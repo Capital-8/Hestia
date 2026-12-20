@@ -126,7 +126,9 @@ export const FAMILIA_LUZ_PLAFON: Familia = familia({
   ],
   ligacoes: [
     ...ligacaoDeEletroduto(),
-    ligacaoEletrica('soquete', 'Soquete', 'eletrica_forca', ['L / 2', 'P / 2', '0'], ['0', '0', '-1'], { sistema: 'Soquete', diametro: '27', fluxo: 'entrada' }),
+    // Lâmpada deitada dentro do bojo (A60 ao longo de +X, base à esquerda do centro): a ligação sai pela lateral
+    // esquerda e `corpoParaDentro` leva a lâmpada para o sentido oposto (+X), dentro de L × A.
+    ligacaoEletrica('soquete', 'Soquete', 'eletrica_forca', ['max(0, min(L - 109, L / 2 - 54))', 'P / 2', 'A / 2'], ['-1', '0', '0'], { sistema: 'Soquete', diametro: '27', fluxo: 'entrada', propriedades: { corpoParaDentro: '1' } }),
   ],
   luz: {
     tipo: 'area',
