@@ -184,8 +184,11 @@ fn executar() -> Result<(), String> {
 
     for execucao in 1..=args.repeticoes {
         let mut renderer = GpuStillRenderer::new(None);
+        // Cada repetição grava num arquivo próprio: a saída nunca sobrescreve uma existente.
+        let mut pedido = request.clone();
+        pedido.output.basename = format!("captura_perfil_{execucao}");
         let outcome = run_still_with(
-            &request,
+            &pedido,
             &snapshot,
             &policy,
             &mut renderer,

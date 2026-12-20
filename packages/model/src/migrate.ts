@@ -36,6 +36,7 @@ import {
 } from './filledRegionTypes.ts';
 import type { DetailRegion } from './types.ts';
 import { normalizarModulosDosQuadros } from './quadroModulos.ts';
+import { normalizarInteriorDosQuadros } from './quadroInterior.ts';
 
 type Migration = (raw: Record<string, unknown>) => Record<string, unknown>;
 
@@ -522,7 +523,7 @@ export function migrateProject(raw: unknown): Project {
   } as Project;
   // N2: latitude/longitude/norte antigos do render passam para a Localização na abertura (uma única fonte).
   const unificado = unificarLocalizacaoComRender(out);
-  const final = migrarMesasSeparadas(normalizarModulosDosQuadros(normalizarLuminariasDoProjeto(normalizarRegioesPreenchidas(normalizarLuzesDaInstancia(normalizarSobreposicoes(normalizeProjectMeshes(unificado)))))));
+  const final = migrarMesasSeparadas(normalizarInteriorDosQuadros(normalizarModulosDosQuadros(normalizarLuminariasDoProjeto(normalizarRegioesPreenchidas(normalizarLuzesDaInstancia(normalizarSobreposicoes(normalizeProjectMeshes(unificado))))))));
   comAliasesLegados(final.rampTypes);
   return final;
 }

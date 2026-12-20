@@ -32,6 +32,7 @@ import type { ProfilePreset } from './openingComposition.ts';
 import type { Familia } from './familia/tipos.ts';
 import type { ConexaoComponente, SistemaMep } from './sistemasMep.ts';
 import type { CircuitoEletrico, QuadroEletrico } from './circuitosEletricos.ts';
+import type { BarramentoQuadro, CoresLigacoesQuadro, LigacaoInternaQuadro, PenteQuadro, TrilhoQuadro } from './quadroTipos.ts';
 import type { ComandoEletrico, DimensionamentoEletrico, EdicaoTipoTubulacao, FiltroSistemasVista, NotaProjetoEditada, RotaFuga } from './mep029Tipos.ts';
 import type { EspecificacoesPreventivo } from './preventivoEspecificacoes.ts';
 import type { EtiquetasMep } from './etiquetasMep.ts';
@@ -1124,6 +1125,16 @@ export interface Component {
   ligacoes?: Record<string, ConexaoComponente>;
   /** Módulos DIN montados no quadro (disjuntores, DR, DPS e geral), na ordem dos trilhos; ausente = nenhum. Aditivo. */
   modulos?: ModuloQuadro[];
+  /** Trilhos configuráveis do quadro (ficha elet-quadro-trilhos); ausente = trilhos padrão derivados de modulosDIN. Aditivo. */
+  trilhosQuadro?: TrilhoQuadro[];
+  /** Barramentos de neutro, terra e fase da instância (ficha elet-quadro-trilhos); ausente = nenhum. Aditivo. */
+  barramentosQuadro?: BarramentoQuadro[];
+  /** Ligações internas (fiação do quadro) entre pontos nomeados; ausente = nenhuma. Aditivo. */
+  ligacoesQuadro?: LigacaoInternaQuadro[];
+  /** Barramentos pente configuráveis por trilho; ausente = pente cobrindo o trilho inteiro. Aditivo. */
+  pentesQuadro?: PenteQuadro[];
+  /** Cores dos condutores por função (fase/neutro/terra); ausente = padrões. Aditivo. */
+  coresLigacoesQuadro?: CoresLigacoesQuadro;
   /**
    * Peça hospedada numa parede, laje ou forro (0.2.9, campo aditivo, sem bump de esquema): a posição vem do hospedeiro e a
    * peça acompanha quando ele é movido, engrossado/afinado, dividido ou aparado. Ausente = peça solta.

@@ -79,3 +79,30 @@
 .qp-cat-item .btn { cursor: grab; }
 .qp-edit { border: 1px solid var(--line); border-radius: var(--r, 3px); padding: 6px; margin: 4px 0 8px; background: var(--panel); }
 .qp-previa { border-left: 3px solid var(--accent); padding: 4px 6px; margin: 4px 0 8px; background: var(--sheet); }
+/* Interior configurável do quadro (ficha elet-quadro-trilhos): trilhos, barramentos, fiação e pontos; só tokens do tema. */
+.qtr-lista { max-height: min(320px, 46vh); }
+.qtr-item { align-items: flex-start; }
+.qtr-campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 2px 8px; width: 100%; min-width: 0; box-sizing: border-box; }
+.qtr-terminais { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; width: 100%; }
+.qtr-terminal { display: inline-flex; flex-direction: column; gap: 1px; padding: 3px 6px; border: 1px solid var(--line); border-radius: var(--r, 3px); background: var(--panel); min-width: 0; max-width: 100%; box-sizing: border-box; }
+.qtr-terminal.ocupado { border-color: var(--accent); }
+.qtr-terminal-nome { font-size: 11px; font-weight: 600; color: var(--fg); overflow-wrap: anywhere; }
+.qtr-trilho-arrasto { cursor: ns-resize; }
+.qtr-barra-grupo { cursor: move; }
+.qm-barra-fase { fill: var(--warn); stroke: var(--line-strong); stroke-width: 0.8; }
+.qm-fio { stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.qm-fio-cor-vermelho { stroke: var(--danger); }
+.qm-fio-cor-azul { stroke: var(--accent); }
+.qm-fio-cor-verde { stroke: var(--ok); }
+.qm-fio-cor-amarelo { stroke: var(--warn); }
+.qm-fio-cor-verdeAmarelo { stroke: var(--ok); stroke-dasharray: 5 1.5; }
+.qm-fio-cor-preto { stroke: var(--fg); }
+.qm-fio-cor-branco { stroke: var(--sheet); }
+.qm-fio-cor-marrom { stroke: var(--warn); }
+.qm-fio-cor-cinza { stroke: var(--fg-soft); }
+.qm-ponto { fill: var(--sheet); stroke: var(--fg-soft); stroke-width: 0.6; cursor: crosshair; }
+.qm-ponto-fase { stroke: var(--danger); }
+.qm-ponto-neutro { stroke: var(--accent); }
+.qm-ponto-terra { stroke: var(--ok); }
+.qm-ponto.sel { fill: var(--accent); stroke: var(--accent-fg); stroke-width: 1; }
+.qint-pontos .qm-ponto:focus { outline: none; stroke-width: 1.4; }

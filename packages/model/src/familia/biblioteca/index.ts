@@ -82,6 +82,7 @@ export { FAMILIA_QUADRO_ELETRICO, ID_QUADRO_ELETRICO } from './quadroDistribuica
 export { corposDosModulosDoQuadro } from './mepCorposEletrica.ts';
 export { MATERIAL_MODULO_DIN, MATERIAL_ALAVANCA_POR_COR, MATERIAL_FASE_POR_VALOR, materialDaAlavanca, materialDaFase, type CorAlavancaDin, type OpcoesModulosDin, type PosicaoAlavancaDin, type ValorFaseDin } from './moduloDinMateriais.ts';
 export { LUMINARIAS_EXTRAS_031, MATERIAIS_LUMINARIAS_EXTRAS_031 } from './luminariasExtras031.ts';
+export { DESLOCAMENTO_BASE_INTERIOR_QUADRO_MM, corposDoInteriorQuadroConfiguravel, filtrarCorposInteriorLegado, temInteriorQuadroExplicito, corpoInteriorLegadoSubstituido, type InteriorInstanciaQuadro } from './quadroInteriorCorpos.ts';
 export { PECAS_ELETRICAS };
 export { PECAS_ELETRICAS_MODULOS };
 export const BIBLIOTECA_BASE: readonly Familia[] = [FAMILIA_ARMARIO, FAMILIA_GAVETA, ...COZINHA, ...DORMITORIO, ...SALA_AREAS, ...GERAL, ...ALTO_PADRAO, ...NOVAS, ...ILUMINACAO, ...DISCIPLINAS_EXEMPLO];

@@ -140,6 +140,10 @@ const MATERIAIS_MODULO_DIN: readonly DefinicaoMaterialUnico[] = [
   materialDin('comp_botao_azul', ['Botão azul', 'Blue button', 'Botón azul', 'Blauer Knopf', 'Bouton bleu', 'Pulsante blu', 'Niebieski przycisk'], '#2563b8', 0.48, 0.46),
   materialDin('comp_tomada_din_corpo_branco', ['Corpo de tomada para trilho branco', 'White rail outlet body', 'Cuerpo de tomacorriente de riel blanco', 'Weißes Steckdosengehäuse für Schiene', 'Corps de prise sur rail blanc', 'Corpo presa su guida bianco', 'Biały korpus gniazda szynowego'], '#eef0ec', 0.42, 0.6),
   materialDin('comp_tomada_din_contato_escuro', ['Contato escuro de tomada', 'Dark outlet contact', 'Contacto oscuro de tomacorriente', 'Dunkler Steckdosenkontakt', 'Contact sombre de prise', 'Contatto scuro della presa', 'Ciemny styk gniazda'], '#303336', 0.3, 0.7),
+  materialDin('comp_fio_neutro_azul_claro', ['Condutor de neutro azul-claro', 'Light blue neutral wire', 'Conductor de neutro azul claro', 'Hellblaue Neutralleiter-Ader', 'Conducteur de neutre bleu clair', 'Conduttore neutro azzurro', 'Jasnoniebieski przewód neutralny'], '#7fb6d9', 0.42, 0.52),
+  materialDin('comp_fio_terra_verde_amarelo', ['Condutor de terra verde-amarelo', 'Green-yellow earth wire', 'Conductor de tierra verde-amarillo', 'Grüngelbe Schutzleiter-Ader', 'Conducteur de terre vert-jaune', 'Conduttore terra giallo-verde', 'Żółto-zielony przewód ochronny'], '#8fbf45', 0.42, 0.52),
+  materialDin('comp_isolador_azul_claro', ['Isolador azul-claro', 'Light blue insulator', 'Aislador azul claro', 'Hellblauer Isolator', 'Isolateur bleu clair', 'Isolatore azzurro', 'Jasnoniebieski izolator'], '#b7d9ee', 0.45, 0.44),
+  materialDin('comp_isolador_cinza_claro', ['Isolador cinza-claro', 'Light gray insulator', 'Aislador gris claro', 'Hellgrauer Isolator', 'Isolateur gris clair', 'Isolatore grigio chiaro', 'Jasnoszary izolator'], '#cfd2d1', 0.42, 0.48),
 ];
 
 const COMP: readonly DefinicaoMaterialUnico[] = [

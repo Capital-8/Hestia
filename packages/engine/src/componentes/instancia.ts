@@ -45,6 +45,28 @@ function chaveDosModulos(modulos: Component['modulos']): string {
   return modulos && modulos.length > 0 ? JSON.stringify(modulos) : '';
 }
 
+/** Assinatura por objeto do componente para o interior configurável (trilhos/barramentos/ligações/pentes/cores). */
+const ASSINATURA_INTERIOR = new WeakMap<Component, string>();
+function chaveDoInterior(c: Component): string {
+  if (c.trilhosQuadro === undefined && c.barramentosQuadro === undefined && c.ligacoesQuadro === undefined && c.pentesQuadro === undefined && c.coresLigacoesQuadro === undefined) return '';
+  const guardada = ASSINATURA_INTERIOR.get(c);
+  if (guardada !== undefined) return guardada;
+  const s = JSON.stringify([c.trilhosQuadro, c.barramentosQuadro, c.ligacoesQuadro, c.pentesQuadro, c.coresLigacoesQuadro]);
+  ASSINATURA_INTERIOR.set(c, s);
+  return s;
+}
+
+function interiorDaInstancia(c: Component) {
+  if (c.trilhosQuadro === undefined && c.barramentosQuadro === undefined && c.ligacoesQuadro === undefined && c.pentesQuadro === undefined && c.coresLigacoesQuadro === undefined) return undefined;
+  return {
+    ...(c.trilhosQuadro !== undefined ? { trilhosQuadro: c.trilhosQuadro } : {}),
+    ...(c.barramentosQuadro !== undefined ? { barramentosQuadro: c.barramentosQuadro } : {}),
+    ...(c.ligacoesQuadro !== undefined ? { ligacoesQuadro: c.ligacoesQuadro } : {}),
+    ...(c.pentesQuadro !== undefined ? { pentesQuadro: c.pentesQuadro } : {}),
+    ...(c.coresLigacoesQuadro !== undefined ? { coresLigacoesQuadro: c.coresLigacoesQuadro } : {}),
+  };
+}
+
 function valorBrutoDoParametro(familia: Familia, c: Component, id: string): Valor | undefined {
   const param = familia.parametros.find((q) => q.id === id);
   if (!param) return undefined;
@@ -100,13 +122,14 @@ export function resolverComponente(p: Project, c: Component): ResolucaoFamilia {
   const lang = p.lang ?? 'pt';
   const tetoMm = Math.round(p.defaults.wallHeight * 1000 * 1000) / 1000;
   const modulosChave = chaveDosModulos(c.modulos);
-  const chave = `${c.familyId}|${c.typeId ?? ''}|${lang}|${tetoMm}|${chaveDosValores(valores)}|${modulosChave}`;
+  const interiorChave = chaveDoInterior(c);
+  const chave = `${c.familyId}|${c.typeId ?? ''}|${lang}|${tetoMm}|${chaveDosValores(valores)}|${modulosChave}|${interiorChave}`;
   const guardada = porChave.get(chave);
   if (guardada) return guardada;
   // Família sem aninhados resolve só pelo próprio conteúdo: reaproveita entre projetos com cópias iguais (abrir, duplicar,
   // cenas de níveis diferentes). A chave inclui o conteúdo inteiro, o tipo e os valores — edição muda a chave.
   const porConteudo = familia && familia.aninhados.length === 0
-    ? `${assinaturaDaFamilia(familia)}|${c.typeId ?? ''}|${lang}|${tetoMm}|${chaveDosValores(valores)}|${modulosChave}`
+    ? `${assinaturaDaFamilia(familia)}|${c.typeId ?? ''}|${lang}|${tetoMm}|${chaveDosValores(valores)}|${modulosChave}|${interiorChave}`
     : null;
   const doConteudo = porConteudo === null ? undefined : RESOLUCOES_POR_CONTEUDO.get(porConteudo);
   if (doConteudo) {
@@ -121,6 +144,7 @@ export function resolverComponente(p: Project, c: Component): ResolucaoFamilia {
       lang,
       tetoMm,
       ...(c.modulos ? { modulosQuadro: c.modulos } : {}),
+      ...(interiorDaInstancia(c) !== undefined ? { interiorQuadro: interiorDaInstancia(c)! } : {}),
     })
     : { pecas: [], ferragens: [], env: {}, erros: [{ onde: 'familia', mensagem: 'Família do componente não existe no projeto.' }] };
   porChave.set(chave, resultado);

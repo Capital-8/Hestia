@@ -6,8 +6,9 @@ import { limparCircuitosExcluidos } from './circuitosCommands.ts';
 import { limparMep029Excluidos } from './mep029Commands.ts';
 import { applyMepCommand, desconectarExcluidas, mepCommandLabel, type MepCommand } from './mepCommands.ts';
 import type { Component, ComponentGroup, Id, Project } from './types.ts';
-import { modulosCabemNoQuadro, parametrosDeMontagemDoQuadro, problemasDosModulosQuadro, type ModuloQuadro } from './quadroModulos.ts';
+import { dimensoesModuloQuadro, modulosCabemNoQuadro, parametrosDeMontagemDoQuadro, problemasDosModulosQuadro, type ModuloQuadro } from './quadroModulos.ts';
 import { dimensoesMontagemDoQuadro, podeColocarModulo, validarMontagemQuadro } from './quadroMontagem.ts';
+import type { BarramentoQuadro, CoresLigacoesQuadro, LigacaoInternaQuadro, PenteQuadro, TrilhoQuadro } from './quadroTipos.ts';
 
 /*
  * Comandos de componentes, famílias e conjuntos do projeto (ADR 0049). Todo comando valida ANTES de alterar (lança `Error` em
@@ -38,7 +39,13 @@ export type ComponentCommand =
   | { type: 'removeModuloQuadro'; quadroId: Id; moduloId: Id }
   | { type: 'moveModuloQuadro'; quadroId: Id; moduloId: Id; indice?: number; trilho?: number; slot?: number }
   | { type: 'updateModuloQuadro'; quadroId: Id; moduloId: Id; patch: Partial<Omit<ModuloQuadro, 'id'>> }
-  | { type: 'setModulosQuadro'; quadroId: Id; modulos: ModuloQuadro[] };
+  | { type: 'setModulosQuadro'; quadroId: Id; modulos: ModuloQuadro[] }
+  /** Interior configurável do quadro (ficha elet-quadro-trilhos): trilhos, barramentos, ligações internas, pentes e cores. */
+  | { type: 'setTrilhosQuadro'; quadroId: Id; trilhos: TrilhoQuadro[] }
+  | { type: 'setBarramentosQuadro'; quadroId: Id; barramentos: BarramentoQuadro[] }
+  | { type: 'setLigacoesQuadro'; quadroId: Id; ligacoes: LigacaoInternaQuadro[] }
+  | { type: 'setPentesQuadro'; quadroId: Id; pentes: PenteQuadro[] }
+  | { type: 'setCoresLigacoesQuadro'; quadroId: Id; cores?: CoresLigacoesQuadro };
 
 /** Motivo pelo qual o conjunto não pode entrar no projeto, ou `null`. */
 function groupIssue(p: Project, g: ComponentGroup): string | null {
@@ -141,7 +148,13 @@ function modulosQuadroValidos(p: Project, e: Component, modulos: ModuloQuadro[])
     }
   }
   const { modulosDIN } = parametrosDeMontagemDoQuadro(p, e);
-  if (!modulosCabemNoQuadro(modulos, modulosDIN)) throw new Error(`Os módulos não cabem nas ${modulosDIN} posições DIN do quadro.`);
+  if (Array.isArray(e.trilhosQuadro)) {
+    const capacidade = e.trilhosQuadro.reduce((soma, t) => soma + Math.max(0, Math.round(Number(t.comprimentoModulos) || 0)), 0);
+    const usados = modulos.reduce((soma, m) => soma + Math.max(1, Math.ceil(dimensoesModuloQuadro(m.tipo, m.polos).larguraMm / 18)), 0);
+    if (usados > capacidade) throw new Error(`Os módulos não cabem nas ${capacidade} posições DIN dos trilhos do quadro.`);
+  } else if (!modulosCabemNoQuadro(modulos, modulosDIN)) {
+    throw new Error(`Os módulos não cabem nas ${modulosDIN} posições DIN do quadro.`);
+  }
 }
 
 export function applyComponentCommand(p: Project, c: ComponentCommand): void {
@@ -294,6 +307,38 @@ export function applyComponentCommand(p: Project, c: ComponentCommand): void {
       p.elements[c.quadroId] = next;
       break;
     }
+    case 'setTrilhosQuadro': {
+      const e = componenteQuadro(p, c.quadroId);
+      if (!Array.isArray(c.trilhos)) throw new Error('A lista de trilhos do quadro precisa ser uma lista.');
+      p.elements[c.quadroId] = { ...e, trilhosQuadro: structuredClone(c.trilhos) };
+      break;
+    }
+    case 'setBarramentosQuadro': {
+      const e = componenteQuadro(p, c.quadroId);
+      if (!Array.isArray(c.barramentos)) throw new Error('A lista de barramentos do quadro precisa ser uma lista.');
+      p.elements[c.quadroId] = { ...e, barramentosQuadro: structuredClone(c.barramentos) };
+      break;
+    }
+    case 'setLigacoesQuadro': {
+      const e = componenteQuadro(p, c.quadroId);
+      if (!Array.isArray(c.ligacoes)) throw new Error('A lista de ligações internas do quadro precisa ser uma lista.');
+      p.elements[c.quadroId] = { ...e, ligacoesQuadro: structuredClone(c.ligacoes) };
+      break;
+    }
+    case 'setPentesQuadro': {
+      const e = componenteQuadro(p, c.quadroId);
+      if (!Array.isArray(c.pentes)) throw new Error('A lista de barramentos pente do quadro precisa ser uma lista.');
+      p.elements[c.quadroId] = { ...e, pentesQuadro: structuredClone(c.pentes) };
+      break;
+    }
+    case 'setCoresLigacoesQuadro': {
+      const e = componenteQuadro(p, c.quadroId);
+      const next = { ...e };
+      if (c.cores === undefined) delete next.coresLigacoesQuadro;
+      else next.coresLigacoesQuadro = structuredClone(c.cores);
+      p.elements[c.quadroId] = next;
+      break;
+    }
     case 'connectComponents':
     case 'disconnectComponents':
     case 'setSistemaDasConexoes':
@@ -319,6 +364,11 @@ export function componentCommandLabel(c: ComponentCommand): string {
     case 'moveModuloQuadro': return 'Mover módulo do quadro';
     case 'updateModuloQuadro': return 'Alterar módulo do quadro';
     case 'setModulosQuadro': return 'Montar módulos do quadro';
+    case 'setTrilhosQuadro': return 'Alterar trilhos do quadro';
+    case 'setBarramentosQuadro': return 'Alterar barramentos do quadro';
+    case 'setLigacoesQuadro': return 'Alterar ligações internas do quadro';
+    case 'setPentesQuadro': return 'Alterar barramento pente do quadro';
+    case 'setCoresLigacoesQuadro': return 'Alterar cores das ligações do quadro';
     case 'connectComponents':
     case 'disconnectComponents':
     case 'setSistemaDasConexoes':

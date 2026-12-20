@@ -390,6 +390,8 @@ export function corposDosModulosDin(disposicao: readonly DisposicaoModuloQuadro[
       case 'RESERVA':
       case 'BLOCO_CEGO':
       case 'CEGO':
+      case 'ESPACADOR':
+      case 'TAMPA':
         reserva(c);
         break;
       case 'CONTATOR':

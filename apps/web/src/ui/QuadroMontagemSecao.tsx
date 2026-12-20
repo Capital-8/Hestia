@@ -6,6 +6,8 @@ import {
   materiaisDoQuadro,
   ocupacaoDosModulos,
   polosPadraoDoTipo,
+  problemasDoInteriorQuadro,
+  trilhosDoQuadro,
   validarMontagemQuadro,
   type Component,
   type ModuloQuadro,
@@ -28,6 +30,14 @@ import {
   preverAutoMontagem,
 } from './quadroMontagemAcoes.ts';
 import { QuadroMontagemVista, TIPO_DRAG_CATALOGO } from './QuadroMontagemVista.tsx';
+import { QuadroTrilhosSecao } from './QuadroTrilhosSecao.tsx';
+import { QuadroLigacoesSecao } from './QuadroLigacoesSecao.tsx';
+import {
+  ligarPontosDoQuadro,
+  moverBarramentoDoQuadro,
+  moverModuloParaTrilhoDoQuadro,
+  moverTrilhoDoQuadro,
+} from './quadroInteriorAcoes.ts';
 
 /*
  * Seção "Montagem" do quadro de distribuição: vista frontal 2D com catálogo de arrastar, edição do módulo com
@@ -48,10 +58,18 @@ export function QuadroMontagemSecao({ projeto: p, componente, mostrarInterior, o
   const [selecionadoId, setSelecionadoId] = useState<string | null>(null);
   const [previa, setPrevia] = useState<ResultadoAutoMontagem | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const [origemPonto, setOrigemPonto] = useState<string | null>(null);
+  const [destinoPonto, setDestinoPonto] = useState<string | null>(null);
   const unica = componente;
   const modulos = useMemo(() => unica?.modulos ?? [], [unica]);
   const circuitos = useMemo(() => Object.values(p.circuitosEletricos ?? {}).sort((a, b) => a.nome.localeCompare(b.nome)), [p]);
-  const problemas = useMemo(() => (unica ? validarMontagemQuadro(p, unica) : []), [p, unica]);
+  const problemas = useMemo(() => {
+    if (!unica) return [];
+    const base = validarMontagemQuadro(p, unica);
+    const extras = problemasDoInteriorQuadro(p, unica).map((x) => ({ codigo: x.codigo, severidade: x.severidade, mensagem: x.mensagem }));
+    const vistos = new Set(base.map((x) => `${x.codigo}|${x.mensagem}`));
+    return [...base, ...extras.filter((x) => !vistos.has(`${x.codigo}|${x.mensagem}`))];
+  }, [p, unica]);
   const materiais = useMemo(() => materiaisDoQuadro(modulos), [modulos]);
   const selecionado = (selecionadoId ? modulos.find((m) => m.id === selecionadoId) : undefined) ?? modulos[0];
 
@@ -150,7 +168,74 @@ export function QuadroMontagemSecao({ projeto: p, componente, mostrarInterior, o
 
   const rotuloCatalogo = (id: string): string => t(`qx_cat_${id.replace(/-/g, '_')}` as keyof Dict);
 
+  const conectarPontos = (origem: string, destino: string): void => {
+    if (!unica) return;
+    const r = ligarPontosDoQuadro(editor.store, unica.id, origem, destino);
+    if (!r.ok) mostrarErro(r.erro);
+    else {
+      setErro(null);
+      setOrigemPonto(null);
+      setDestinoPonto(null);
+      useUi.setState({ status: t('qtr_ok') });
+    }
+  };
+
+  const clicarPonto = (pontoId: string): void => {
+    if (!unica) return;
+    if (origemPonto === null) {
+      setOrigemPonto(pontoId);
+      setDestinoPonto(null);
+      return;
+    }
+    if (origemPonto === pontoId) {
+      setOrigemPonto(null);
+      setDestinoPonto(null);
+      return;
+    }
+    setDestinoPonto(pontoId);
+    conectarPontos(origemPonto, pontoId);
+  };
+
+  const moverComTeclado = (moduloId: string, dTrilho: number, dSlot: number): void => {
+    if (!unica) return;
+    const modulo = modulos.find((m) => m.id === moduloId);
+    if (!modulo) return;
+    const trilhos = trilhosDoQuadro(p, unica);
+    const trilhoAtual = modulo.trilho ?? 1;
+    if (dTrilho !== 0) {
+      const destino = trilhoAtual + dTrilho;
+      if (destino < 1 || destino > trilhos.length) return;
+      const r = moverModuloParaTrilhoDoQuadro(editor.store, unica.id, moduloId, destino);
+      if (!r.ok) mostrarErro(r.erro);
+      else setErro(null);
+      return;
+    }
+    if (dSlot !== 0) {
+      const cap = trilhos[trilhoAtual - 1]?.comprimentoModulos ?? 1;
+      const slot = Math.max(0, Math.min(cap - 1, (modulo.slot ?? 0) + dSlot));
+      if (slot === (modulo.slot ?? 0)) return;
+      const r = moverModuloDoQuadro(editor.store, unica.id, moduloId, trilhoAtual, slot);
+      if (!r.ok) mostrarErro(r.mensagem);
+      else setErro(null);
+    }
+  };
+
+  const moverTrilho = (trilhoId: string, z: number): void => {
+    if (!unica) return;
+    const r = moverTrilhoDoQuadro(editor.store, unica.id, trilhoId, z);
+    if (!r.ok) mostrarErro(r.erro);
+    else setErro(null);
+  };
+
+  const moverBarramento = (barramentoId: string, patch: Parameters<typeof moverBarramentoDoQuadro>[3]): void => {
+    if (!unica) return;
+    const r = moverBarramentoDoQuadro(editor.store, unica.id, barramentoId, patch);
+    if (!r.ok) mostrarErro(r.erro);
+    else setErro(null);
+  };
+
   return (
+    <>
     <Secao titulo={t('qx_modo_montagem')} recolhivel aberta estadoId="quadro.modo-montagem">
       {!unica ? (
         <Dica>{t('qx_uma_instancia')}</Dica>
@@ -165,9 +250,14 @@ export function QuadroMontagemSecao({ projeto: p, componente, mostrarInterior, o
             projeto={p}
             componente={unica}
             selecionadoId={selecionadoId}
+            origemLigacao={origemPonto}
             onSelecionar={setSelecionadoId}
             onSoltarCatalogo={soltarCatalogo}
             onSoltarModulo={soltarModulo}
+            onPontoClick={clicarPonto}
+            onMoverTrilho={moverTrilho}
+            onMoverBarramento={moverBarramento}
+            onMoverModuloTeclado={moverComTeclado}
           />
           <Dica>{t('qx_arraste_dica')}</Dica>
           <div className="qp-catalogo" role="list" aria-label={t('qx_catalogo')}>
@@ -307,5 +397,18 @@ export function QuadroMontagemSecao({ projeto: p, componente, mostrarInterior, o
         </>
       )}
     </Secao>
+    {unica && (
+      <>
+        <QuadroTrilhosSecao projeto={p} componente={unica} selecionadoId={selecionado?.id ?? null} onSelecionarModulo={setSelecionadoId} />
+        <QuadroLigacoesSecao
+          projeto={p}
+          componente={unica}
+          origemPonto={origemPonto}
+          destinoPonto={destinoPonto}
+          onCancelarSelecao={() => { setOrigemPonto(null); setDestinoPonto(null); }}
+        />
+      </>
+    )}
+    </>
   );
 }

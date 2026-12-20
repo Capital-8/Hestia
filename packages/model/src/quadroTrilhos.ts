@@ -1,0 +1,434 @@
+import type { Component, Id, Project } from './types.ts';
+import type { Familia, Valor } from './familia/tipos.ts';
+import type { ModuloQuadro } from './quadroModulos.ts';
+import {
+  CENTRO_PRIMEIRO_TRILHO_MM,
+  ESPACAMENTO_TRILHOS_MM,
+  LARGURA_MODULO_DIN_MM,
+  MODULOS_DIN,
+  dimensoesModuloQuadro,
+  dimensoesTipicasQuadro,
+  parametrosDeMontagemDoQuadro,
+  posicoesPorTrilhoDe,
+  trilhosPorModulosDin,
+  valoresComTipicosDoQuadro,
+  type MontagemQuadro,
+} from './quadroModulos.ts';
+import {
+  ALTURA_TRILHO_POR_TIPO_MM,
+  ESPACAMENTO_MIN_TRILHOS_QUADRO_MM,
+  MARGEM_CAIXA_QUADRO_MM,
+  TIPOS_TRILHO_QUADRO,
+  type BarramentoQuadro,
+  type PenteQuadro,
+  type TipoTrilhoQuadro,
+  type TrilhoQuadro,
+} from './quadroTipos.ts';
+
+/*
+ * Trilhos configuráveis do quadro de distribuição (ficha elet-quadro-trilhos). A lista de trilhos é dado da instância
+ * (`Component.trilhosQuadro`); quadros antigos recebem a lista padrão por leitura, derivada do número de módulos DIN.
+ * As funções são puras e não alteram o projeto: medem, validam, sugerem e devolvem listas novas.
+ */
+
+export interface ProblemaInteriorQuadro {
+  codigo: string;
+  severidade: 'erro' | 'aviso';
+  mensagem: string;
+  trilho?: number;
+  barramentoId?: string;
+  ligacaoId?: string;
+  moduloId?: Id;
+}
+
+export interface DimensoesBasicasQuadro {
+  L: number;
+  A: number;
+  P: number;
+  modulosDIN: number;
+  montagem: MontagemQuadro;
+  trilhos: number;
+  posicoesPorTrilho: number;
+  posicoes: number;
+}
+
+function valorDe(familia: Familia | undefined, c: Component, id: string): unknown {
+  const tipo = familia?.tipos.find((t) => t.id === (c.typeId ?? familia.tipoPadrao));
+  return c.values?.[id] ?? tipo?.valores[id] ?? familia?.parametros.find((x) => x.id === id)?.padrao;
+}
+
+/** Dimensões efetivas do quadro lidas da instância (mesma regra de `dimensoesMontagemDoQuadro`, sem depender dele). */
+export function dimensoesBasicasDoQuadro(p: Pick<Project, 'componentFamilies'>, c: Component): DimensoesBasicasQuadro {
+  const { modulosDIN, montagem } = parametrosDeMontagemDoQuadro(p, c);
+  const familia = p.componentFamilies?.[c.familyId];
+  const tipicos = familia ? valoresComTipicosDoQuadro(familia, { typeId: c.typeId, values: c.values }) : c.values;
+  const tip = dimensoesTipicasQuadro(modulosDIN, montagem);
+  const n = (id: 'L' | 'A' | 'P', padrao: number): number => {
+    const bruto = tipicos?.[id] ?? valorDe(familia, c, id);
+    const v = typeof bruto === 'number' ? bruto : Number(bruto);
+    return Number.isFinite(v) ? v : padrao;
+  };
+  return {
+    L: n('L', tip.L),
+    A: n('A', tip.A),
+    P: n('P', tip.P),
+    modulosDIN,
+    montagem,
+    trilhos: trilhosPorModulosDin(modulosDIN),
+    posicoesPorTrilho: posicoesPorTrilhoDe(modulosDIN),
+    posicoes: (MODULOS_DIN as readonly number[]).includes(modulosDIN) ? modulosDIN : tip.posicoes,
+  };
+}
+
+/** Trilhos padrão para a quantidade de módulos DIN do quadro (mesma geometria da montagem anterior). */
+export function trilhosPadraoDoQuadro(dim: Pick<DimensoesBasicasQuadro, 'L' | 'A' | 'modulosDIN'>): TrilhoQuadro[] {
+  const n = Math.max(1, Math.round(trilhosPorModulosDin(dim.modulosDIN)));
+  const porTrilho = posicoesPorTrilhoDe(dim.modulosDIN);
+  const recuo = Math.max(0, (dim.L - porTrilho * LARGURA_MODULO_DIN_MM) / 2);
+  return Array.from({ length: n }, (_, i) => ({
+    id: `t${i + 1}`,
+    z: dim.A - CENTRO_PRIMEIRO_TRILHO_MM - i * ESPACAMENTO_TRILHOS_MM,
+    recuoEsquerdo: recuo,
+    recuoDireito: recuo,
+    comprimentoModulos: porTrilho,
+    tipo: 'din35' as const,
+    rotulo: '',
+  }));
+}
+
+/** Trilhos da instância: os gravados quando existem; senão a lista padrão derivada do quadro (leitura de quadro antigo). */
+export function trilhosDoQuadro(p: Pick<Project, 'componentFamilies'>, c: Pick<Component, 'trilhosQuadro'> & Component): TrilhoQuadro[] {
+  if (Array.isArray(c.trilhosQuadro)) return c.trilhosQuadro;
+  return trilhosPadraoDoQuadro(dimensoesBasicasDoQuadro(p, c));
+}
+
+/** Trilhos gravados na instância, sem gerar padrão (para validar e decidir geometria nova). */
+export function trilhosGravadosDoQuadro(c: Pick<Component, 'trilhosQuadro'>): TrilhoQuadro[] | undefined {
+  return Array.isArray(c.trilhosQuadro) ? c.trilhosQuadro : undefined;
+}
+
+/** O quadro tem trilhos configuráveis gravados na instância? */
+export function temTrilhosConfigurados(c: Pick<Component, 'trilhosQuadro'>): boolean {
+  return Array.isArray(c.trilhosQuadro);
+}
+
+export function trilhoPorNumero(trilhos: readonly TrilhoQuadro[], numero: number): TrilhoQuadro | undefined {
+  return Number.isInteger(numero) && numero >= 1 && numero <= trilhos.length ? trilhos[numero - 1] : undefined;
+}
+
+export function alturaDoTrilhoMm(tipo: TipoTrilhoQuadro | string | undefined): number {
+  return ALTURA_TRILHO_POR_TIPO_MM[(tipo ?? 'din35') as TipoTrilhoQuadro] ?? ALTURA_TRILHO_POR_TIPO_MM.din35;
+}
+
+/** Largura útil do trilho em mm (comprimento em módulos × 18 mm). */
+export function larguraUtilDoTrilhoMm(t: Pick<TrilhoQuadro, 'comprimentoModulos'>): number {
+  return Math.max(0, Math.round(t.comprimentoModulos)) * LARGURA_MODULO_DIN_MM;
+}
+
+/** Início útil do trilho na caixa, em mm: recuo esquerdo (a caixa tem origem em x = 0). */
+export function xInicioDoTrilhoMm(t: Pick<TrilhoQuadro, 'recuoEsquerdo'>): number {
+  return t.recuoEsquerdo;
+}
+
+/** Posição idêntica à disposição antiga para os trilhos padrão (x centralizado). */
+export function recuoCentralDoTrilhoMm(L: number, comprimentoModulos: number): number {
+  return Math.max(0, (L - comprimentoModulos * LARGURA_MODULO_DIN_MM) / 2);
+}
+
+export function proximoIdTrilhoQuadro(trilhos: readonly Pick<TrilhoQuadro, 'id'>[]): string {
+  const usados = new Set(trilhos.map((t) => t.id));
+  let n = 1;
+  while (usados.has(`t${n}`)) n += 1;
+  return `t${n}`;
+}
+
+export function polosOcupadosDoModulo(m: Pick<ModuloQuadro, 'tipo' | 'polos'>): number {
+  return Math.max(1, Math.ceil(dimensoesModuloQuadro(m.tipo, m.polos).larguraMm / LARGURA_MODULO_DIN_MM));
+}
+
+/** Trilho padrão para "adicionar trilho": abaixo do último quando cabe na caixa; senão acima do primeiro. */
+export function novoTrilhoPadrao(
+  trilhos: readonly TrilhoQuadro[],
+  dim: Pick<DimensoesBasicasQuadro, 'L' | 'A' | 'modulosDIN'>,
+  opcoes: { id?: string; rotulo?: string; comprimentoModulos?: number } = {},
+): TrilhoQuadro {
+  const porTrilho = opcoes.comprimentoModulos ?? (trilhos[trilhos.length - 1]?.comprimentoModulos ?? posicoesPorTrilhoDe(dim.modulosDIN));
+  const comprimentoModulos = Math.max(1, Math.min(54, Math.round(porTrilho)));
+  const recuo = recuoCentralDoTrilhoMm(dim.L, comprimentoModulos);
+  const existentes = trilhos.map((t) => t.z);
+  const menor = existentes.length > 0 ? Math.min(...existentes) : dim.A - CENTRO_PRIMEIRO_TRILHO_MM;
+  const maior = existentes.length > 0 ? Math.max(...existentes) : dim.A - CENTRO_PRIMEIRO_TRILHO_MM;
+  const minimo = MARGEM_CAIXA_QUADRO_MM + ALTURA_TRILHO_POR_TIPO_MM.din35 / 2;
+  const maximo = dim.A - MARGEM_CAIXA_QUADRO_MM - ALTURA_TRILHO_POR_TIPO_MM.din35 / 2;
+  const abaixo = menor - ESPACAMENTO_TRILHOS_MM;
+  const acima = maior + ESPACAMENTO_TRILHOS_MM;
+  let z: number;
+  if (existentes.length === 0) z = dim.A - CENTRO_PRIMEIRO_TRILHO_MM;
+  else if (abaixo >= minimo && abaixo <= maximo) z = abaixo;
+  else if (acima >= minimo) z = Math.min(maximo, acima);
+  else z = Math.max(minimo, abaixo);
+  return {
+    id: opcoes.id ?? proximoIdTrilhoQuadro(trilhos),
+    z,
+    recuoEsquerdo: recuo,
+    recuoDireito: recuo,
+    comprimentoModulos,
+    tipo: 'din35',
+    rotulo: opcoes.rotulo ?? '',
+  };
+}
+
+/** O trilho cabe na caixa? Chave, comprimento, recuos e eixo do perfil. */
+export function trilhoCabeNaCaixa(t: TrilhoQuadro, dim: Pick<DimensoesBasicasQuadro, 'L' | 'A'>): boolean {
+  if (!Number.isFinite(t.z) || !Number.isFinite(t.recuoEsquerdo) || !Number.isFinite(t.recuoDireito)) return false;
+  if (!Number.isInteger(t.comprimentoModulos) || t.comprimentoModulos < 1 || t.comprimentoModulos > 54) return false;
+  const largura = t.comprimentoModulos * LARGURA_MODULO_DIN_MM;
+  if (t.recuoEsquerdo < 0 || t.recuoDireito < 0) return false;
+  if (t.recuoEsquerdo + largura + t.recuoDireito > dim.L + 1e-6) return false;
+  const h = alturaDoTrilhoMm(t.tipo);
+  return t.z - h / 2 >= -1e-6 && t.z + h / 2 <= dim.A + 1e-6;
+}
+
+/** Validação dos trilhos configuráveis: dados, caixa, comprimento e distância mínima entre eixos. */
+export function validarTrilhosQuadro(p: Pick<Project, 'componentFamilies'>, c: Component, trilhos: readonly TrilhoQuadro[] = trilhosDoQuadro(p, c)): ProblemaInteriorQuadro[] {
+  const out: ProblemaInteriorQuadro[] = [];
+  if (!Array.isArray(trilhos)) {
+    return [{ codigo: 'quadro-trilhos-invalido', severidade: 'erro', mensagem: 'A lista de trilhos do quadro precisa ser uma lista.' }];
+  }
+  const dim = dimensoesBasicasDoQuadro(p, c);
+  if (trilhos.length === 0) {
+    out.push({ codigo: 'quadro-sem-trilhos', severidade: 'aviso', mensagem: 'O quadro está sem trilhos: adicione ao menos um trilho.' });
+    return out;
+  }
+  const ids = new Set<string>();
+  trilhos.forEach((t, i) => {
+    if (!t || typeof t !== 'object') {
+      out.push({ codigo: 'quadro-trilho-invalido', severidade: 'erro', mensagem: `Trilho ${i + 1} inválido.`, trilho: i + 1 });
+      return;
+    }
+    const nome = t.rotulo?.trim() || `trilho ${i + 1}`;
+    if (typeof t.id !== 'string' || t.id.trim() === '') {
+      out.push({ codigo: 'quadro-trilho-id', severidade: 'erro', mensagem: `${nome}: o trilho precisa de um id.`, trilho: i + 1 });
+    } else if (ids.has(t.id)) {
+      out.push({ codigo: 'quadro-trilho-id-duplicado', severidade: 'erro', mensagem: `${nome}: id de trilho repetido "${t.id}".`, trilho: i + 1 });
+    } else ids.add(t.id);
+    if (!TIPOS_TRILHO_QUADRO.includes(t.tipo as TipoTrilhoQuadro)) {
+      out.push({ codigo: 'quadro-trilho-tipo', severidade: 'erro', mensagem: `${nome}: tipo de trilho inválido.`, trilho: i + 1 });
+    }
+    if (typeof t.rotulo !== 'string') {
+      out.push({ codigo: 'quadro-trilho-rotulo', severidade: 'erro', mensagem: `${nome}: o rótulo do trilho precisa ser texto.`, trilho: i + 1 });
+    }
+    if (!Number.isInteger(t.comprimentoModulos) || t.comprimentoModulos < 1 || t.comprimentoModulos > 54) {
+      out.push({ codigo: 'quadro-trilho-comprimento', severidade: 'erro', mensagem: `${nome}: o comprimento útil precisa ser de 1 a 54 módulos DIN.`, trilho: i + 1 });
+    }
+    if (!Number.isFinite(t.z) || !Number.isFinite(t.recuoEsquerdo) || !Number.isFinite(t.recuoDireito) || t.recuoEsquerdo < 0 || t.recuoDireito < 0) {
+      out.push({ codigo: 'quadro-trilho-limites', severidade: 'erro', mensagem: `${nome}: posição e recuos precisam ser números não negativos.`, trilho: i + 1 });
+      return;
+    }
+    if (!trilhoCabeNaCaixa(t, dim)) {
+      out.push({
+        codigo: 'quadro-trilho-fora-caixa',
+        severidade: 'erro',
+        mensagem: `${nome} não cabe na caixa de ${Math.round(dim.L)} × ${Math.round(dim.A)} mm: parece ultrapassar a caixa.`,
+        trilho: i + 1,
+      });
+    }
+  });
+  // Distância entre eixos: mínimo de 100 mm (altura dos módulos + bornes). Compara os trilhos ordenados por z.
+  const validos = trilhos
+    .map((t, i) => ({ t, n: i + 1 }))
+    .filter((x) => x.t && Number.isFinite(x.t.z))
+    .sort((a, b) => a.t.z - b.t.z);
+  for (let i = 1; i < validos.length; i++) {
+    const a = validos[i - 1]!;
+    const b = validos[i]!;
+    const dist = Math.abs(b.t.z - a.t.z);
+    if (dist < ESPACAMENTO_MIN_TRILHOS_QUADRO_MM - 1e-6) {
+      out.push({
+        codigo: 'quadro-trilhos-proximos',
+        severidade: 'erro',
+        mensagem: `Os trilhos ${a.n} e ${b.n} ficam a ${Math.round(dist * 10) / 10} mm entre eixos; o mínimo é ${ESPACAMENTO_MIN_TRILHOS_QUADRO_MM} mm para a altura dos módulos e dos bornes.`,
+        trilho: b.n,
+      });
+    }
+  }
+  return out;
+}
+
+/** Próximo tamanho típico de quadro que comporta os trilhos atuais (para o botão de aumentar o quadro). */
+export interface ProximoQuadroTamanho {
+  modulosDIN: number;
+  L: number;
+  A: number;
+  P: number;
+  montagem: MontagemQuadro;
+}
+
+export function proximoQuadroQueComporta(
+  p: Pick<Project, 'componentFamilies'>,
+  c: Component,
+  trilhos: readonly TrilhoQuadro[] = trilhosDoQuadro(p, c),
+): ProximoQuadroTamanho | null {
+  const atual = dimensoesBasicasDoQuadro(p, c);
+  const inicio = MODULOS_DIN.findIndex((n) => n >= atual.modulosDIN);
+  const candidatos = inicio >= 0 ? MODULOS_DIN.slice(inicio) : [...MODULOS_DIN].reverse();
+  for (const n of candidatos) {
+    const tip = dimensoesTipicasQuadro(n, atual.montagem);
+    if (n === atual.modulosDIN && currentCabe(trilhos, { L: atual.L, A: atual.A })) {
+      return { modulosDIN: n, L: atual.L, A: atual.A, P: atual.P, montagem: atual.montagem };
+    }
+    if (n > atual.modulosDIN || (n === atual.modulosDIN && !currentCabe(trilhos, { L: atual.L, A: atual.A }))) {
+      if (currentCabe(trilhos, { L: tip.L, A: tip.A })) {
+        return { modulosDIN: n, L: tip.L, A: tip.A, P: tip.P, montagem: atual.montagem };
+      }
+    }
+  }
+  // Último recurso: maior quadro típico, mantendo as posições dos trilhos como estão.
+  const maior = dimensoesTipicasQuadro(54, atual.montagem);
+  if (currentCabe(trilhos, { L: maior.L, A: maior.A }) && atual.modulosDIN !== 54) {
+    return { modulosDIN: 54, L: maior.L, A: maior.A, P: maior.P, montagem: atual.montagem };
+  }
+  return null;
+}
+
+function currentCabe(trilhos: readonly TrilhoQuadro[], dim: { L: number; A: number }): boolean {
+  return trilhos.every((t) => trilhoCabeNaCaixa(t, dim));
+}
+
+/** O quadro não comporta o trilho? Devolve o próximo tamanho típico que comporta (ou null). */
+export function aumentoSugeridoParaTrilhos(
+  p: Pick<Project, 'componentFamilies'>,
+  c: Component,
+  trilhos: readonly TrilhoQuadro[] = trilhosDoQuadro(p, c),
+): ProximoQuadroTamanho | null {
+  const dim = dimensoesBasicasDoQuadro(p, c);
+  if (trilhos.every((t) => trilhoCabeNaCaixa(t, dim))) return null;
+  return proximoQuadroQueComporta(p, c, trilhos);
+}
+
+/** Valores de instância para aplicar o próximo tamanho típico do quadro (L/A/P só mudam se ainda eram o típico). */
+export function valoresDoProximoQuadroTamanho(
+  p: Pick<Project, 'componentFamilies'>,
+  c: Component,
+  destino: ProximoQuadroTamanho,
+): Record<string, Valor> {
+  const familia = p.componentFamilies?.[c.familyId];
+  const atual = dimensoesBasicasDoQuadro(p, c);
+  const antigo = dimensoesTipicasQuadro(atual.modulosDIN, atual.montagem);
+  const values: Record<string, Valor> = { ...(c.values ?? {}) };
+  values.modulosDIN = destino.modulosDIN;
+  for (const dim of ['L', 'A', 'P'] as const) {
+    const explicito = c.values?.[dim];
+    const eraTipico = explicito === undefined || (typeof explicito === 'number' && Math.abs(explicito - antigo[dim]) < 1e-6);
+    if (eraTipico) values[dim] = destino[dim];
+  }
+  const posExplicita = c.values?.posicoes;
+  if (posExplicita === undefined || (typeof posExplicita === 'number' && posExplicita === antigo.posicoes)) {
+    const tip = dimensoesTipicasQuadro(destino.modulosDIN, destino.montagem);
+    values.posicoes = tip.posicoes;
+  }
+  void familia;
+  return values;
+}
+
+/** Atualiza um trilho pelo id (lista nova; o histórico cuida do desfazer). */
+export function atualizarTrilhoQuadro(trilhos: readonly TrilhoQuadro[], id: string, patch: Partial<Omit<TrilhoQuadro, 'id'>>): TrilhoQuadro[] {
+  return trilhos.map((t) => (t.id === id ? { ...t, ...patch, id: t.id } : t));
+}
+
+/** Duplica um trilho: copia posição/recuos/comprimento/tipo e desloca o eixo em uma fileira típica quando couber. */
+export function duplicarTrilhoQuadro(
+  trilhos: readonly TrilhoQuadro[],
+  id: string,
+  dim: Pick<DimensoesBasicasQuadro, 'L' | 'A' | 'modulosDIN'>,
+): TrilhoQuadro | null {
+  const origem = trilhos.find((t) => t.id === id);
+  if (!origem) return null;
+  const base = novoTrilhoPadrao(trilhos, dim, {
+    id: proximoIdTrilhoQuadro(trilhos),
+    comprimentoModulos: origem.comprimentoModulos,
+    rotulo: origem.rotulo,
+  });
+  const abaixo = origem.z - ESPACAMENTO_TRILHOS_MM;
+  const acima = origem.z + ESPACAMENTO_TRILHOS_MM;
+  const escolhido = abaixo >= MARGEM_CAIXA_QUADRO_MM + alturaDoTrilhoMm(origem.tipo) / 2 ? abaixo : acima;
+  return {
+    ...origem,
+    ...base,
+    z: escolhido,
+    recuoEsquerdo: origem.recuoEsquerdo,
+    recuoDireito: origem.recuoDireito,
+    comprimentoModulos: origem.comprimentoModulos,
+    tipo: origem.tipo,
+    rotulo: origem.rotulo,
+  };
+}
+
+export type ResultadoRemocaoTrilho = {
+  ok: true;
+  trilhos: TrilhoQuadro[];
+  modulos: ModuloQuadro[];
+  barramentos: BarramentoQuadro[];
+  pentes: PenteQuadro[];
+  aviso?: string;
+} | { ok: false; codigo: string; mensagem: string };
+
+/**
+ * Remove um trilho (por id): só quando vazio, ou movendo todos os módulos/barras/pentes para outro trilho (número
+ * antigo `moverPara`). Renumera referências numéricas (módulo.trilho, barramento.trilho, pente.trilho) das fileiras
+ * seguintes. Devolve listas novas; a camada de comando grava em um só passo de desfazer.
+ */
+export function removerTrilhoQuadro(
+  trilhos: readonly TrilhoQuadro[],
+  id: string,
+  dados: {
+    modulos?: readonly ModuloQuadro[];
+    barramentos?: readonly BarramentoQuadro[];
+    pentes?: readonly PenteQuadro[];
+  },
+  moverPara?: number,
+): ResultadoRemocaoTrilho {
+  const idx = trilhos.findIndex((t) => t.id === id);
+  if (idx < 0) return { ok: false, codigo: 'trilho-inexistente', mensagem: `Trilho inexistente: ${id}` };
+  if (trilhos.length <= 1) return { ok: false, codigo: 'ultimo-trilho', mensagem: 'O quadro precisa de ao menos um trilho.' };
+  const numero = idx + 1;
+  const modulos = [...(dados.modulos ?? [])];
+  const noTrilho = modulos.filter((m) => (m.trilho ?? 0) === numero);
+  if (noTrilho.length > 0) {
+    if (moverPara === undefined) {
+      return { ok: false, codigo: 'trilho-com-modulos', mensagem: `O trilho ${numero} tem ${noTrilho.length} módulo(s): mova os módulos para outro trilho antes de removê-lo.` };
+    }
+    if (!Number.isInteger(moverPara) || moverPara < 1 || moverPara > trilhos.length || moverPara === numero) {
+      return { ok: false, codigo: 'trilho-destino-invalido', mensagem: `Destino inválido para os módulos do trilho ${numero}.` };
+    }
+  }
+  const mapNum = (n: number): number => {
+    if (n === numero) return moverPara ?? n;
+    return n > numero ? n - 1 : n;
+  };
+  const novosModulos = modulos.map((m) => {
+    if (m.trilho === undefined) return m;
+    if (m.trilho === numero && moverPara !== undefined) return { ...m, trilho: mapNum(numero) };
+    return { ...m, trilho: mapNum(m.trilho) };
+  });
+  const novosBarramentos = (dados.barramentos ?? []).map((b) => {
+    if (b.trilho === undefined || b.montagem !== 'trilho') return b;
+    if (b.trilho === numero) return moverPara !== undefined ? { ...b, trilho: mapNum(numero) } : b;
+    return { ...b, trilho: mapNum(b.trilho) };
+  });
+  const novosPentes = (dados.pentes ?? [])
+    .filter((p) => p.trilho !== numero)
+    .map((p) => ({ ...p, trilho: p.trilho > numero ? p.trilho - 1 : p.trilho }));
+  const novosTrilhos = trilhos.filter((_, i) => i !== idx);
+  const aviso = noTrilho.length > 0 && moverPara !== undefined
+    ? `Os ${noTrilho.length} módulo(s) do trilho ${numero} foram movidos para o trilho ${mapNum(moverPara)}.`
+    : undefined;
+  return {
+    ok: true,
+    trilhos: novosTrilhos,
+    modulos: novosModulos,
+    barramentos: novosBarramentos,
+    pentes: novosPentes,
+    ...(aviso ? { aviso } : {}),
+  };
+}
