@@ -6,6 +6,7 @@ import {
   isBeam,
   isColumn,
   isFooting,
+  isPile,
   newId,
   pileTypeMap,
   type BeamType,
@@ -361,7 +362,8 @@ export function pileTypeDeleteBlock(
   const usadaNoRascunho = draftFooting
     ? (draftFooting.piles ?? []).some((pl) => pl.pileTypeId === typeId)
     : false;
-  if (usadaEmOutro || usadaNoRascunho) return t(lang(), 'str_msg_pile_type_used');
+  const usadaEmEstacaIsolada = Object.values(p.elements).some((e) => isPile(e) && e.typeId === typeId);
+  if (usadaEmOutro || usadaNoRascunho || usadaEmEstacaIsolada) return t(lang(), 'str_msg_pile_type_used');
   return null;
 }
 

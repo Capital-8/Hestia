@@ -16,6 +16,7 @@ import {
   isColumn,
   isBeam,
   isFooting,
+  isPile,
   isPool,
   isBrise,
   isPlanta,
@@ -26,6 +27,7 @@ import {
   type Column,
   type Beam,
   type Footing,
+  type Pile,
   type Element,
   type Floor,
   type FloorType,
@@ -127,7 +129,7 @@ import { applySheetCommand, dropOrphanViewports, type SheetCommand } from './she
 import { applyPluginDataCommand, prunePluginElementData, type PluginDataCommand } from './pluginData.ts';
 import { applyView3DPointCommand, type View3DPointCommand } from './view3dPoints.ts';
 import { applyGridCommand, type GridCommand } from './grid.ts';
-import { applyStructuralCommand, aplicarMarcaEArmaduraDeCopia, syncLinkedFootingsOnColumnPatch, syncLinkedFootingsOnTransform, transformBeam, transformColumn, transformFooting, unlinkFootingsOfDeletedColumns, type StructuralCommand } from './structuralCommands.ts';
+import { applyStructuralCommand, aplicarMarcaEArmaduraDeCopia, syncLinkedFootingsOnColumnPatch, syncLinkedFootingsOnTransform, transformBeam, transformColumn, transformFooting, transformPile, unlinkFootingsOfDeletedColumns, type StructuralCommand } from './structuralCommands.ts';
 import { validarArmaduraPosicoes } from './camposEstruturais.ts';
 import { applyCircuitoCommand, type CircuitoCommand } from './circuitosCommands.ts';
 import { applyMep029Command, limparRotasDoNivel, type Mep029Command } from './mep029Commands.ts';
@@ -263,7 +265,7 @@ export type Command =
   | { type: 'deleteSlabType'; id: Id }
   | { type: 'upsertFloorType'; floorType: FloorType }
   | { type: 'deleteFloorType'; id: Id }
-  | { type: 'updateElements'; ids: Id[]; patch: Partial<Wall> | Partial<Opening> | Partial<Floor> | Partial<Slab> | Partial<Ceiling> | Partial<Roof> | Partial<Stair> | Partial<Ramp> | Partial<Room> | Partial<Column> | Partial<Beam> | Partial<Footing> | Partial<Pool> | Partial<Brise> }
+  | { type: 'updateElements'; ids: Id[]; patch: Partial<Wall> | Partial<Opening> | Partial<Floor> | Partial<Slab> | Partial<Ceiling> | Partial<Roof> | Partial<Stair> | Partial<Ramp> | Partial<Room> | Partial<Column> | Partial<Beam> | Partial<Footing> | Partial<Pile> | Partial<Pool> | Partial<Brise> }
   | { type: 'detachOutline'; id: Id }
   | { type: 'relinkOutline'; id: Id }
   | { type: 'detachCeilingRoom'; id: Id }
@@ -513,6 +515,7 @@ function applyTransformCmd(p: Project, c: Extract<Command, { type: 'transform' }
     transformFooting,
     idMap ? (f) => ({ ...f, columnId: f.columnId && idMap[f.columnId] ? idMap[f.columnId] : f.columnId }) : undefined,
   );
+  transformEach(p, cmd, isPile, transformPile);
   syncLinkedFootingsOnTransform(p, cmd);
   transformEach(p, cmd, isBrise, transformBrise);
   transformEach(p, cmd, isPlanta, transformPlanta);

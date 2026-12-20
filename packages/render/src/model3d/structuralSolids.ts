@@ -16,6 +16,8 @@ import {
   footingPolygon,
   footingShapeDims,
   footingsOnLevel,
+  pileElevationSpan,
+  pilesOnLevel,
   type Footing,
   type FootingType,
   type Beam,
@@ -253,6 +255,21 @@ export function buildStructuralSolids(
         });
       }
     }
+  }
+
+  // Estacas isoladas: cilindro do topo à ponta.
+  for (const pile of pilesOnLevel(p, levelId)) {
+    if (oculto?.(pile.id)) continue;
+    const type = findPileType(p, pile.typeId);
+    if (!(type.radiusM > 0)) continue;
+    const span = pileElevationSpan(p, pile);
+    if (!(span.length > 1e-6)) continue;
+    const cat = categoriaDoElemento(pile, p);
+    if (!cat) continue;
+    const batch = batchOf(byMat, type.materialId, cat);
+    ofElement(batch, pile.id, () => {
+      emitCylinder(batch, pile.at.x, pile.at.y, type.radiusM, span.z0, span.z1);
+    });
   }
 
   return [...byMat.values()];

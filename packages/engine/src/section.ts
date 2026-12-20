@@ -73,6 +73,7 @@ export interface SectionOrigin {
   columnId?: Id;
   beamId?: Id;
   footingId?: Id;
+  pileId?: Id;
   poolId?: Id;
   briseId?: Id;
 }

@@ -1,6 +1,6 @@
 import { apoioDoElemento, servicoGuardaCorpo, servicoMassa, servicoTerreno, type ApoioDoElemento } from '@hestia/engine';
 import { dist, type Vec2 } from '@hestia/geom';
-import { isBeam, isBrise, isColumn, isFooting, isGuardaCorpo, isMass, type Id, type Project, type Ramp, type Stair } from '@hestia/model';
+import { isBeam, isBrise, isColumn, isFooting, isPile, isGuardaCorpo, isMass, type Id, type Project, type Ramp, type Stair } from '@hestia/model';
 import { planComponentsInLevel } from './componentLevels.ts';
 import { rampEndpoints, rampPolylines } from './rampPick.ts';
 import { stairEndpoints, stairPolylines } from './stairPick.ts';
@@ -122,7 +122,7 @@ function partsOfLevel(p: Project, levelId: Id): ComponentSnapGeometry[] {
     if (e.kind === 'component' || e.kind === 'wall') continue;
     if (isColumn(e)) {
       if (e.levelId !== levelId && e.topLevelId !== levelId) continue;
-    } else if (isGuardaCorpo(e) || isBrise(e) || e.kind === 'lot' || e.kind === 'terrain' || e.kind === 'terrainRegion' || isBeam(e) || isFooting(e) || isMass(e)) {
+    } else if (isGuardaCorpo(e) || isBrise(e) || e.kind === 'lot' || e.kind === 'terrain' || e.kind === 'terrainRegion' || isBeam(e) || isFooting(e) || isPile(e) || isMass(e)) {
       if (e.levelId !== levelId) continue;
     } else {
       continue;

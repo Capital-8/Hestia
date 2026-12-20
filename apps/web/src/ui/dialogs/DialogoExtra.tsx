@@ -10,6 +10,7 @@ import { LotFamiliesDialog, TerrainTextFamiliesDialog } from './TerrainLotFamily
 import { TerrainTypeDialog } from './TerrainTypeDialog.tsx';
 import { FootingScheduleDialog } from './FootingScheduleDialog.tsx';
 import { FootingTypeDialog } from './FootingTypeDialog.tsx';
+import { PileTypeDialog } from './PileTypeDialog.tsx';
 import { TagAllDialog } from './TagAllDialog.tsx';
 import { TagFamiliesDialog } from './TagFamiliesDialog.tsx';
 import { RoomLabelFamiliesDialog } from './RoomLabelFamiliesDialog.tsx';
@@ -45,6 +46,8 @@ export function DialogoExtra({ kind, arg }: { kind: DialogKind; arg: string | nu
       return <BeamTypeDialog typeId={arg ?? undefined} />;
     case 'footingType':
       return <FootingTypeDialog typeId={arg ?? undefined} />;
+    case 'pileType':
+      return <PileTypeDialog typeId={arg ?? undefined} />;
     case 'columnSchedule':
       return <ColumnScheduleDialog />;
     case 'beamSchedule':

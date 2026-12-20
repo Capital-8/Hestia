@@ -80,8 +80,14 @@ const PT = {
   tl_tool_column: 'Pilar',
   tl_tool_beam: 'Viga',
   tl_tool_footing: 'Sapata',
+  tl_tool_pile: 'Estaca',
 
   // ---- dicas (barra de status) --------------------------------------------------------------------------
+  tl_hint_pile: 'Clique para posicionar a estaca isolada (o topo no nível e o fuste abaixo).',
+  tl_undo_pile: 'Criar estaca',
+  tl_msg_pile_created: 'Estaca criada.',
+  tl_af_pile_axis: 'eixo da estaca',
+  tl_af_pile_face: 'face da estaca',
   tl_hint_align: 'Alinhar: clique na referência e depois no que deseja alinhar. Ctrl+clique acumula vários; Tab alterna a feição sob o cursor; Esc volta um passo.',
   tl_hint_angdim: 'Cota angular: clique na primeira referência, depois na segunda. Mova o cursor para escolher o lado (interno = menor, externo = volta >180°) e o raio do arco; clique para criar. Tab alterna a referência.',
   tl_hint_attach_roof: 'Anexar topo: clique nas paredes (ou selecione-as antes) e depois Enter. Esc sai.',
@@ -1279,6 +1285,12 @@ const EN: Record<DictKey, string> = {
   tl_tool_column: 'Column',
   tl_tool_beam: 'Beam',
   tl_tool_footing: 'Footing',
+  tl_tool_pile: 'Pile',
+  tl_hint_pile: 'Click to place the standalone pile (top at the level and shaft below).',
+  tl_undo_pile: 'Create pile',
+  tl_msg_pile_created: 'Pile created.',
+  tl_af_pile_axis: 'pile axis',
+  tl_af_pile_face: 'pile face',
 
   tl_hint_align: 'Align: click the reference, then the item to align. Ctrl+click adds more; Tab cycles the feature under the cursor; Esc goes back one step.',
   tl_hint_angdim: 'Angular dimension: click the first reference, then the second. Move the cursor to pick the side (inner = smaller, outer = reflex over 180°) and the arc radius; click to create. Tab cycles the reference.',
@@ -2545,6 +2557,12 @@ const ES: Record<DictKey, string> = {
   tl_tool_column: 'Pilar',
   tl_tool_beam: 'Viga',
   tl_tool_footing: 'Zapata',
+  tl_tool_pile: 'Pilote',
+  tl_hint_pile: 'Haga clic para colocar el pilote aislado (cabeza en el nivel y fuste hacia abajo).',
+  tl_undo_pile: 'Crear pilote',
+  tl_msg_pile_created: 'Pilote creado.',
+  tl_af_pile_axis: 'eje del pilote',
+  tl_af_pile_face: 'cara del pilote',
 
   tl_hint_align: 'Alinear: haga clic en la referencia y luego en lo que desea alinear. Ctrl+clic acumula varios; Tab alterna la entidad bajo el cursor; Esc retrocede un paso.',
   tl_hint_angdim: 'Cota angular: haga clic en la primera referencia y luego en la segunda. Mueva el cursor para elegir el lado (interno = menor, externo = vuelta >180°) y el radio del arco; haga clic para crear. Tab alterna la referencia.',
@@ -3717,6 +3735,12 @@ const DE: Record<DictKey, string> = {
   tl_tool_column: 'Stütze',
   tl_tool_beam: 'Träger',
   tl_tool_footing: 'Einzelfundament',
+  tl_tool_pile: 'Pfahl',
+  tl_hint_pile: 'Klicken, um den freistehenden Pfahl zu setzen (Kopf auf dem Niveau und Schaft nach unten).',
+  tl_undo_pile: 'Pfahl erstellen',
+  tl_msg_pile_created: 'Pfahl erstellt.',
+  tl_af_pile_axis: 'Pfahlachse',
+  tl_af_pile_face: 'Pfahlfläche',
 
   tl_hint_align: 'Ausrichten: Klicken Sie die Referenz und dann das auszurichtende Objekt. Ctrl+Klick sammelt mehrere; Tab wechselt das Element unter dem Cursor; Esc geht einen Schritt zurück.',
   tl_hint_angdim: 'Winkelmaß: Klicken Sie die erste Referenz und dann die zweite. Bewegen Sie den Cursor für die Seite (innen = kleiner, außen = überstumpf >180°) und den Bogenradius; klicken Sie zum Erstellen. Tab wechselt die Referenz.',
@@ -4905,6 +4929,12 @@ const FR: Record<DictKey, string> = {
   tl_tool_column: 'Poteau',
   tl_tool_beam: 'Poutre',
   tl_tool_footing: 'Semelle',
+  tl_tool_pile: 'Pieu',
+  tl_hint_pile: 'Cliquez pour placer le pieu isolé (tête au niveau et fût vers le bas).',
+  tl_undo_pile: 'Créer un pieu',
+  tl_msg_pile_created: 'Pieu créé.',
+  tl_af_pile_axis: 'axe du pieu',
+  tl_af_pile_face: 'face du pieu',
 
   // ---- astuces (barre d'état) -----------------------------------------------------------------------------
   tl_hint_align: 'Aligner : cliquez sur la référence, puis sur l\'élément à aligner. Ctrl+clic en accumule plusieurs ; Tab fait défiler l\'entité sous le curseur ; Esc revient d\'une étape.',
@@ -6103,6 +6133,12 @@ const IT: Record<DictKey, string> = {
   tl_tool_column: 'Pilastro',
   tl_tool_beam: 'Trave',
   tl_tool_footing: 'Plinto',
+  tl_tool_pile: 'Palo',
+  tl_hint_pile: 'Fai clic per posizionare il palo isolato (testa al livello e fusto verso il basso).',
+  tl_undo_pile: 'Crea palo',
+  tl_msg_pile_created: 'Palo creato.',
+  tl_af_pile_axis: 'asse del palo',
+  tl_af_pile_face: 'faccia del palo',
 
   // ---- suggerimenti (barra di stato) -----------------------------------------------------------------------
   tl_hint_align: 'Allinea: fare clic sul riferimento e poi sull\'elemento da allineare. Ctrl+clic ne accumula diversi; Tab scorre l\'entità sotto il cursore; Esc torna indietro di un passo.',
@@ -7301,6 +7337,12 @@ const PL: Record<DictKey, string> = {
   tl_tool_column: 'Słup',
   tl_tool_beam: 'Belka',
   tl_tool_footing: 'Stopa fundamentowa',
+  tl_tool_pile: 'Pal',
+  tl_hint_pile: 'Kliknij, aby umieścić samodzielny pal (głowica na poziomie, trzon w dół).',
+  tl_undo_pile: 'Utwórz pal',
+  tl_msg_pile_created: 'Pal utworzony.',
+  tl_af_pile_axis: 'oś pala',
+  tl_af_pile_face: 'powierzchnia pala',
 
   // ---- podpowiedzi (pasek stanu) --------------------------------------------------------------------------
   tl_hint_align: 'Wyrównaj: kliknij odwołanie, a następnie element do wyrównania. Ctrl+klik zbiera kilka; Tab przełącza element pod kursorem; Esc cofa o krok.',

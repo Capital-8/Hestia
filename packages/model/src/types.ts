@@ -54,7 +54,7 @@ import type { FacePaintEntry } from './facePaint.ts';
 import type { CurtainInstance, CurtainPanelType, CurtainSpec, MullionType } from './wallCurtainTypes.ts';
 import type { Column, ColumnType } from './column.ts';
 import type { Beam, BeamType } from './beam.ts';
-import type { Footing, FootingType, PileType } from './footing.ts';
+import type { Footing, FootingType, Pile, PileType } from './footing.ts';
 import type { MaterialAparencia, MaterialFisico, MaterialGraficos, MaterialIdentidade, MaterialTermico } from './materialBlocks.ts';
 import type { Furniture, FurnitureProjectData } from './furniture/types.ts';
 import type { SobreposicoesDe } from './sobreposicoes.ts';
@@ -78,7 +78,7 @@ export const SCHEMA_VERSION = 37;
 
 export type { Column, ColumnType, ColumnShape } from './column.ts';
 export type { Beam, BeamType, BeamShape, BeamJustify } from './beam.ts';
-export type { Footing, FootingType, PileType } from './footing.ts';
+export type { Footing, FootingType, Pile, PileType } from './footing.ts';
 export type { Stair, StairCurve, StairGenerator, StairLanding, StairRun, StairRunStyle, StairSpiralParams, StairType, StairUndersideStyle } from './stairTypes.ts';
 export type { Pool, PoolInternal, PoolInternalKind, PoolMepKind, PoolMepPoint, PoolShape, PoolShapeParams, PoolSide, PoolSpaLink, PoolTrough, PoolType } from './poolTypes.ts';
 export type { BorrachaEspalhamento, Espalhamento, FormaEspalhamento, HospedeiroPlanta, ItemMisturaVegetacao, Planta, PortePlanta, Trepadeira, VentoCena } from './vegetacaoTypes.ts';
@@ -1072,7 +1072,7 @@ export function genericIssue(g: unknown, levels: readonly { id: string }[]): str
   return null;
 }
 
-export type Element = Wall | Opening | Floor | Slab | Ceiling | Roof | Stair | Ramp | GuardaCorpo | Brise | Mass | Terrain | TerrainRegion | Lot | Room | Generic | CadDrawing | Column | Beam | Footing | Component | Furniture | Pool | Planta | Espalhamento | Trepadeira;
+export type Element = Wall | Opening | Floor | Slab | Ceiling | Roof | Stair | Ramp | GuardaCorpo | Brise | Mass | Terrain | TerrainRegion | Lot | Room | Generic | CadDrawing | Column | Beam | Footing | Pile | Component | Furniture | Pool | Planta | Espalhamento | Trepadeira;
 
 /** Face de uma parede onde uma peça pode estar embutida (a face da esquerda de a→b, ou a da direita). */
 export type LadoDaFaceHospedeira = 'esquerda' | 'direita';
@@ -1616,5 +1616,6 @@ export const isGeneric = (e: Element | undefined): e is Generic => e?.kind === '
 export const isColumn = (e: Element | undefined): e is Column => e?.kind === 'column';
 export const isBeam = (e: Element | undefined): e is Beam => e?.kind === 'beam';
 export const isFooting = (e: Element | undefined): e is Footing => e?.kind === 'footing';
+export const isPile = (e: Element | undefined): e is Pile => e?.kind === 'pile';
 export const isComponent = (e: Element | undefined): e is Component => e?.kind === 'component';
 export const isPool = (e: Element | undefined): e is Pool => e?.kind === 'pool';

@@ -68,6 +68,7 @@ export const COBERTURA_IFC: Record<TipoElemento, Cobertura> = {
   column: ok(['IfcColumn'], 'ifcStructural.ts', ['column', 'col']),
   beam: ok(['IfcBeam'], 'ifcStructural.ts', ['beam']),
   footing: ok(['IfcFooting'], 'ifcStructural.ts', ['footing', 'foot']),
+  pile: { status: 'nao-exportado', motivo: 'A exportação IFC de estacas isoladas ainda não está implementada nesta versão.', decisao: 'pendente' },
   component: ok(['IfcFurniture', 'IfcLightFixture'], 'ifcComponentes.ts', ['component']),
   furniture: ok(['IfcFurniture'], 'ifcMovel.ts', ['movel']), // móvel importado: malha das peças do bloco no mundo; asset sem malha vira aviso
 };

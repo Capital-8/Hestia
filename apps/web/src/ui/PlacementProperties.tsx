@@ -22,7 +22,7 @@ import { GradeAmbienteProperties } from './GradeAmbienteProperties.tsx';
 import { ProfundidadeVistaCampo } from './ProfundidadeVistaCampo.tsx';
 import { avisoLimiteInclinacao, grauDeRad, radDeGrau, TILT_MAX_RAD } from '../editor/wallTiltActions.ts';
 
-const PLACE_TOOLS = new Set<ToolId>(['wall', 'door', 'window', 'floor', 'slab', 'slope', 'ceiling', 'roof', 'roofextrusion', 'stair', 'stairrun', 'ramp', 'railing', 'brise', 'room', 'roomsep', 'dimension', 'text', 'spotElevation', 'spotCoordinate', 'revisionCloud', 'northArrow', 'tag', 'detailLine', 'section', 'column', 'beam', 'footing', 'tubo', 'eletroduto', 'pecaLinha', 'gradeAmbiente']);
+const PLACE_TOOLS = new Set<ToolId>(['wall', 'door', 'window', 'floor', 'slab', 'slope', 'ceiling', 'roof', 'roofextrusion', 'stair', 'stairrun', 'ramp', 'railing', 'brise', 'room', 'roomsep', 'dimension', 'text', 'spotElevation', 'spotCoordinate', 'revisionCloud', 'northArrow', 'tag', 'detailLine', 'section', 'column', 'beam', 'footing', 'pile', 'tubo', 'eletroduto', 'pecaLinha', 'gradeAmbiente']);
 
 /** Linha de localização da parede: mesma lista de `LOCATION_LABEL`, traduzida pelo dicionário. */
 const LOCATION_KEY: Record<LocationLine, keyof Dict> = {
@@ -227,6 +227,16 @@ export function PlacementProperties({ tool }: { tool: ToolId }): ReactElement {
           </Row>
           <Row label={t('pra_fld_chain')} htmlFor="place-beam-chain">
             <Check id="place-beam-chain" checked={o.chain} onChange={(v) => set({ chain: v })} />
+          </Row>
+        </Group>
+      )}
+      {tool === 'pile' && (
+        <Group title={t('str_prop_type_pile')}>
+          <Row label={t('str_fld_pile_length')} htmlFor="place-pile-length">
+            <NumField id="place-pile-length" value={o.pileLengthM ?? 4} quantity="length" min={0.05} onCommit={(v) => set({ pileLengthM: v })} />
+          </Row>
+          <Row label={t('str_fld_pile_top_offset')} htmlFor="place-pile-topoff">
+            <NumField id="place-pile-topoff" value={o.pileTopOffset ?? 0} quantity="length" onCommit={(v) => set({ pileTopOffset: v })} />
           </Row>
         </Group>
       )}

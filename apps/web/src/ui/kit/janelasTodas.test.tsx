@@ -278,6 +278,7 @@ function casos(): Caso[] {
     { nome: 'columnType', el: () => h(DialogoExtra, { kind: 'columnType', arg: tipo(editor.project.columnTypes) }) },
     { nome: 'beamType', el: () => h(DialogoExtra, { kind: 'beamType', arg: tipo(editor.project.beamTypes) }) },
     { nome: 'footingType', el: () => h(DialogoExtra, { kind: 'footingType', arg: tipo(editor.project.footingTypes) }) },
+    { nome: 'pileType', el: () => h(DialogoExtra, { kind: 'pileType', arg: 'pt_conc_30' }) },
     // Editor de famílias: o roteador e cada janela (todas passam por FamiliaJanela).
     { nome: 'fam:parametros', el: () => h(DialogoParametros), prep: comFamilia('parametros') },
     { nome: 'fam:tipos', el: () => h(DialogoTipos), prep: comFamilia('tipos') },
@@ -312,7 +313,7 @@ const KINDS_DO_SWITCH = [
   'about', 'externalTools', 'pluginDialog', 'pluginManager', 'pluginResult', 'pluginBatchPreview', 'pluginSchedule', 'updatePrompt', 'moveLevel',
   'levelMoveConflict', 'cotasAuto', 'selectLevels', 'salvarSemPasta', 'tagFamilies', 'roomLabelFamilies', 'tagAll', 'textFamilies', 'spotFamilies',
   'revisionCloudFamilies', 'northArrowFamilies', 'terrainTypes', 'terrainContourFamilies', 'terrainSpotFamilies', 'lotFamilies', 'columnType',
-  'beamType', 'footingType', 'columnSchedule', 'beamSchedule', 'footingSchedule', 'collab', 'guia',
+  'beamType', 'footingType', 'pileType', 'columnSchedule', 'beamSchedule', 'footingSchedule', 'collab', 'guia',
   // MEP: janelas modais do kit e janelas flutuantes (ver NAO_RENDERIZAVEIS).
   'redeDiagnostico', 'quantitativosEletricos', 'quantitativosHidraulicos', 'quadroDeCargas', 'diagramaUnifilar', 'circuitos', 'sistemas', 'etiquetasMep',
   // MEP 0.2.9: notas de projeto.

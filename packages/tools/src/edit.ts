@@ -1,8 +1,8 @@
 import { add, applyTransform, dist, dot, norm, openingSymbolPaths, perp, sub, type Transform, type Vec2 } from '@hestia/geom';
 import { frameOfWall, openingGeometry } from '@hestia/engine';
 import {
-  beamPolygon, brisePecasMundo, columnPolygon, findBeamType, findColumnType, findFootingType, footingPolygon, isBeam, isBrise, isEspalhamento, isPlanta, isCad, isColumn,
-  isFloor, isFooting, isFurniture, isLot, isMass, isOpening, isRamp, isRoof, isRoom, isSlab, isStair, isTerrain, isTerrainRegion, isTrepadeira, isWall,
+  beamPolygon, brisePecasMundo, columnPolygon, findBeamType, findColumnType, findFootingType, findPileType, footingPolygon, pilePolygon, isBeam, isBrise, isEspalhamento, isPlanta, isCad, isColumn,
+  isFloor, isFooting, isPile, isFurniture, isLot, isMass, isOpening, isRamp, isRoof, isRoom, isSlab, isStair, isTerrain, isTerrainRegion, isTrepadeira, isWall,
   mapaDeIdsDeGuardaCorpos, newId,
   sectionLabelOf, sectionPath, viewIdsIn, viewTransformCommands, type Command, type Id, type Project,
 } from '@hestia/model';
@@ -23,11 +23,11 @@ import { ghostGuardaCorpos, selectedGuardaCorpos } from './guardaCorpoEdicao.ts'
 import { comandosCopiaTerreno, ghostTerreno, selectedTerrenosComRegioes } from './terrainHandles.ts';
 import { comandosCopiaRegioes, regioesSozinhas } from './terrainRegionHandles.ts';
 import { ghostLote, selectedLots } from './lotHandles.ts';
-import { selectedBeams, selectedColumns, selectedFootings } from './structuralPick.ts';
+import { selectedBeams, selectedColumns, selectedFootings, selectedPiles } from './structuralPick.ts';
 import type { PreviewItem, ToolEnv } from './types.ts';
 import { langOf, t as translate } from './i18n.ts';
 
-export { selectedBeams, selectedColumns, selectedFootings } from './structuralPick.ts';
+export { selectedBeams, selectedColumns, selectedFootings, selectedPiles } from './structuralPick.ts';
 
 /** Paredes dentro da seleção (aberturas selecionadas acompanham o anfitrião). */
 export const selectedWalls = (p: Project, ids: Id[]): Id[] => ids.filter((id) => isWall(p.elements[id]));
@@ -67,6 +67,7 @@ export const selectedMovables = (p: Project, ids: Id[]): Id[] => [
   ...selectedColumns(p, ids),
   ...selectedBeams(p, ids),
   ...selectedFootings(p, ids),
+  ...selectedPiles(p, ids),
   ...selectedMasses(p, ids),
   ...selectedTerrenosComRegioes(p, ids),
   ...regioesSozinhas(p, ids),
@@ -124,6 +125,7 @@ export function makeIdMap(p: Project, ids: Id[]): Record<Id, Id> {
     else if (isEspalhamento(e)) map[id] = newId('es');
     else if (isTrepadeira(e)) map[id] = newId('tr');
     else if (isFooting(e)) map[id] = newId('ft');
+    else if (isPile(e)) map[id] = newId('pe');
     else if (isMass(e)) map[id] = newId('ms');
   }
   for (const e of Object.values(p.elements)) {
@@ -222,6 +224,12 @@ export function ghostBands(p: Project, wallIds: Id[], t: Transform): PreviewItem
     if (isFooting(fl)) {
       const type = findFootingType(p, fl.typeId);
       const poly = footingPolygon(fl, type);
+      out.push({ kind: 'polygon', ring: poly.map((q) => applyTransform(t, q)), dashed: true });
+      continue;
+    }
+    if (isPile(fl)) {
+      const type = findPileType(p, fl.typeId);
+      const poly = pilePolygon(fl, type);
       out.push({ kind: 'polygon', ring: poly.map((q) => applyTransform(t, q)), dashed: true });
       continue;
     }

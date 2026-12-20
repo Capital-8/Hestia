@@ -3166,5 +3166,37 @@
     "fr": "Non disponible pour les feuilles ni la vue 3D.",
     "it": "Non valido per fogli o vista 3D.",
     "pl": "Nie dotyczy arkuszy ani widoku 3D."
+  },
+  {
+    "pt": "Bloco",
+    "es": "Cabezal",
+    "de": "Pfahlkopf",
+    "fr": "Massif",
+    "it": "Plinto su pali",
+    "pl": "Głowica palowa"
+  },
+  {
+    "pt": "Estaca",
+    "es": "Pilote",
+    "de": "Pfahl",
+    "fr": "Pieu",
+    "it": "Palo",
+    "pl": "Pal"
+  },
+  {
+    "pt": "Coloca um bloco sob estaca com o tipo de bloco e abre o editor do tipo.",
+    "es": "Coloca un cabezal con el tipo de cabezal y abre el editor del tipo.",
+    "de": "Setzt einen Pfahlkopf mit dem Pfahlkopftyp und öffnet den Typeditor.",
+    "fr": "Place un massif sur pieux avec le type de massif et ouvre l’éditeur du type.",
+    "it": "Posiziona un plinto su pali con il tipo di plinto e apre l’editor del tipo.",
+    "pl": "Umieszcza głowicę palową z jej typem i otwiera edytor typu."
+  },
+  {
+    "pt": "Coloca uma estaca isolada com o tipo de estaca e abre o editor do tipo.",
+    "es": "Coloca un pilote aislado con el tipo de pilote y abre el editor del tipo.",
+    "de": "Setzt einen freistehenden Pfahl mit dem Pfahltyp und öffnet den Typeditor.",
+    "fr": "Place un pieu isolé avec le type de pieu et ouvre l’éditeur du type.",
+    "it": "Posiziona un palo isolato con il tipo di palo e apre l’editor del tipo.",
+    "pl": "Umieszcza samodzielny pal z jego typem i otwiera edytor typu."
   }
 ]

@@ -23,6 +23,7 @@ import {
   makeColumn,
   makeFloor,
   makeFooting,
+  makePile,
   makeGuardaCorpo,
   makeLot,
   makeTerrain,
@@ -141,6 +142,11 @@ const CASOS: Record<Element['kind'], Caso> = {
     entra: true,
     projeto: () => com({ type: 'addFooting', footing: makeFooting({ id: 'ft1', typeId: 'ft_iso_100x100', levelId: 'lv_0', at: v(35, 35) }) }),
     alvo: [v(35, 35)],
+  },
+  pile: {
+    entra: true,
+    projeto: () => com({ type: 'addPile', pile: makePile({ id: 'pl1', typeId: 'pt_conc_30', levelId: 'lv_0', at: v(35, 35) }) }),
+    alvo: [v(35.15, 35), v(34.85, 35)],
   },
   component: {
     entra: true,

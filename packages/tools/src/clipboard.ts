@@ -1,8 +1,8 @@
 import {
-  guardaCorposDaCopia, hospedeiroDoGuardaCorpo, isBeam, isBrise, isEspalhamento, isFurniture, isCad, isCeiling, isColumn, isComponent, isFloor, isFooting, isGeneric,
+  guardaCorposDaCopia, hospedeiroDoGuardaCorpo, isBeam, isBrise, isEspalhamento, isFurniture, isCad, isCeiling, isColumn, isComponent, isFloor, isFooting, isPile, isGeneric,
   isGuardaCorpo, isLot, isMass, isOpening, isPlanta, isRamp, isRoof, isRoom, isSlab, isStair, isTerrain, isTerrainRegion, isTrepadeira, isWall,
   newId, type Beam, type Brise, type CadDrawing,
-  type Ceiling, type Column, type Command, type Component, type ComponentGroup, type Element, type Espalhamento, type Familia, type Floor, type Footing, type Furniture, type FurnitureAsset, type Generic, type GuardaCorpo,
+  type Ceiling, type Column, type Command, type Component, type ComponentGroup, type Element, type Espalhamento, type Familia, type Floor, type Footing, type Pile, type Furniture, type FurnitureAsset, type Generic, type GuardaCorpo,
   type Id, type Lot, type Mass, type Opening, type Planta, type Project, type Ramp, type Room, type Roof, type Slab, type Stair,
   type Terrain, type TerrainRegion, type Trepadeira, type Wall,
 } from '@hestia/model';
@@ -40,6 +40,8 @@ export interface ClipBuffer {
   beams?: Beam[];
   /** Sapatas estruturais. */
   footings?: Footing[];
+  /** Estacas isoladas. */
+  piles?: Pile[];
   /**
    * Guarda-corpos (ausente em buffers antigos = nenhum): os manuais selecionados e os hospedados nas escadas e rampas
    * copiadas. Hospedado sem o hospedeiro no buffer não entra (o caminho dele vem da escada ou rampa).
@@ -109,6 +111,7 @@ export function clipboardFrom(p: Project, idsIn: Id[]): ClipBuffer | null {
   const columns = ids.map((id) => p.elements[id]).filter(isColumn).map((c) => structuredClone(c));
   const beams = ids.map((id) => p.elements[id]).filter(isBeam).map((b) => structuredClone(b));
   const footings = ids.map((id) => p.elements[id]).filter(isFooting).map((f) => structuredClone(f));
+  const piles = ids.map((id) => p.elements[id]).filter(isPile).map((x) => structuredClone(x));
   const masses = ids.map((id) => p.elements[id]).filter(isMass).map((m) => structuredClone(m));
   const terrains = ids.map((id) => p.elements[id]).filter(isTerrain).map((t) => structuredClone(t));
   // Regiões do terreno copiado e as regiões SOZINHAS na seleção (essas ficam no terreno original ao colar).
@@ -137,6 +140,7 @@ export function clipboardFrom(p: Project, idsIn: Id[]): ClipBuffer | null {
     columns.length === 0 &&
     beams.length === 0 &&
     footings.length === 0 &&
+    piles.length === 0 &&
     railings.length === 0 &&
     brises.length === 0 &&
     masses.length === 0 &&
@@ -167,12 +171,12 @@ export function clipboardFrom(p: Project, idsIn: Id[]): ClipBuffer | null {
     .map((g) => structuredClone(g));
   // O bloco viaja na cópia (referência, sem clonar o texto base64): o projeto de destino pode não tê-lo.
   const furnitureAssets = [...new Set(furnitures.map((f) => f.assetId))].map((id) => p.furniture?.assets[id]).filter((a): a is FurnitureAsset => a !== undefined);
-  return { walls, openings, floors, slabs, ceilings, roofs, stairs, ramps, rooms, generics, cad, columns, beams, footings, railings, brises, masses, terrains, terrainRegions, lots, components, componentFamilies, groups, furnitures, furnitureAssets, plantas, espalhamentos, trepadeiras };
+  return { walls, openings, floors, slabs, ceilings, roofs, stairs, ramps, rooms, generics, cad, columns, beams, footings, piles, railings, brises, masses, terrains, terrainRegions, lots, components, componentFamilies, groups, furnitures, furnitureAssets, plantas, espalhamentos, trepadeiras };
 }
 
 /** Elemento que `clipboardFrom` leva por si só: parede, piso, laje, forro, telhado, escada, rampa, ambiente, genérico, CAD ou estrutural. */
 const isCopyableElement = (e: Element | undefined): boolean =>
-  isWall(e) || isFloor(e) || isSlab(e) || isCeiling(e) || isRoof(e) || isStair(e) || isRamp(e) || isRoom(e) || isGeneric(e) || isCad(e) || isColumn(e) || isBeam(e) || isFooting(e) || isBrise(e) || isMass(e) || isTerrain(e) || isTerrainRegion(e) || isLot(e) || isComponent(e) || isFurniture(e) || isPlanta(e) || isEspalhamento(e) || isTrepadeira(e);
+  isWall(e) || isFloor(e) || isSlab(e) || isCeiling(e) || isRoof(e) || isStair(e) || isRamp(e) || isRoom(e) || isGeneric(e) || isCad(e) || isColumn(e) || isBeam(e) || isFooting(e) || isPile(e) || isBrise(e) || isMass(e) || isTerrain(e) || isTerrainRegion(e) || isLot(e) || isComponent(e) || isFurniture(e) || isPlanta(e) || isEspalhamento(e) || isTrepadeira(e);
 
 /** Guarda-corpo que `clipboardFrom` leva: o manual ou o hospedado cujo hospedeiro também está na seleção. */
 const copyableRailing = (ids: readonly Id[], e: Element | undefined): boolean => {
@@ -232,6 +236,7 @@ export interface PasteAlignedResult {
   columnIds: Id[];
   beamIds: Id[];
   footingIds: Id[];
+  pileIds: Id[];
   railingIds: Id[];
   briseIds: Id[];
   /** Terreno e regiões colados (só no colar de um nível; ver `pasteAlignedToLevelsCommand`). */
@@ -283,6 +288,7 @@ export function pasteAlignedCommand(
     columnIds: ids.columns,
     beamIds: ids.beams,
     footingIds: ids.footings,
+    pileIds: ids.piles,
     railingIds: ids.railings,
     briseIds: ids.brises,
     terrainIds: ids.terrains,
@@ -302,7 +308,7 @@ function idsInPaste(ids: PasteIds): number {
   return (
     ids.walls.length + ids.openings.length + ids.floors.length + ids.slabs.length + ids.ceilings.length + ids.roofs.length +
     ids.stairs.length + ids.ramps.length + ids.rooms.length + ids.generics.length + ids.cad.length +
-    ids.columns.length + ids.beams.length + ids.footings.length + ids.railings.length + ids.brises.length + ids.masses.length +
+    ids.columns.length + ids.beams.length + ids.footings.length + ids.piles.length + ids.railings.length + ids.brises.length + ids.masses.length +
     ids.components.length + ids.terrains.length + ids.terrainRegions.length + ids.lots.length +
     ids.plantas.length + ids.espalhamentos.length + ids.trepadeiras.length
   );

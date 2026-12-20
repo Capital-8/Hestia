@@ -406,7 +406,8 @@ export function categoriaDoElemento(
     case 'floor': return 'floor';
     case 'slab': return 'slab';
     case 'beam': return 'beam';
-    case 'footing': return 'footing';
+    case 'footing':
+    case 'pile': return 'footing';
     case 'ceiling': return 'ceiling';
     case 'column': return 'column';
     case 'roof': return 'roof';

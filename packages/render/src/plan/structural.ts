@@ -11,8 +11,11 @@ import {
   findBeamType,
   findColumnType,
   findFootingType,
+  findPileType,
   footingsOnLevel,
   footingPolygon,
+  pilePolygon,
+  pilesOnLevel,
   isBeam,
   unitsOf,
   type DetailLevel,
@@ -60,6 +63,17 @@ export function structuralPlanParts(
     if (hidden?.has(f.id)) continue;
     const t = findFootingType(p, f.typeId);
     const poly = footingPolygon(f, t);
+    const m = p.materials[t.materialId];
+    const matColor = m?.color ?? '#b0a99f';
+    footings.fills.push({ polygons: [[poly]], color: matColor, alpha: 0.35 });
+    footings.strokes.push(...comPena({ pts: poly, closed: true, widthPx: 1, papel: { mm: penOuMm(pc, 'hidden', 0.18), escala: scale }, color: theme.inkSoft, alpha: 0.85, dash: [6, 3] }, 'hidden', pc));
+  }
+
+  // Estacas isoladas: círculo do fuste, contorno tracejado e preenchimento suave como a sapata.
+  for (const pile of pilesOnLevel(p, levelId)) {
+    if (hidden?.has(pile.id)) continue;
+    const t = findPileType(p, pile.typeId);
+    const poly = pilePolygon(pile, t);
     const m = p.materials[t.materialId];
     const matColor = m?.color ?? '#b0a99f';
     footings.fills.push({ polygons: [[poly]], color: matColor, alpha: 0.35 });
@@ -148,6 +162,7 @@ export function structuralSelectionOps(
   for (const c of columnsOnLevel(p, levelId)) parts.push({ id: c.id, polygon: [[columnPolygon(c, findColumnType(p, c.typeId))]] });
   for (const b of beamsOnLevel(p, levelId)) parts.push({ id: b.id, polygon: [[beamPolygon(b, findBeamType(p, b.typeId))]] });
   for (const f of footingsOnLevel(p, levelId)) parts.push({ id: f.id, polygon: [[footingPolygon(f, findFootingType(p, f.typeId))]] });
+  for (const pl of pilesOnLevel(p, levelId)) parts.push({ id: pl.id, polygon: [[pilePolygon(pl, findPileType(p, pl.typeId))]] });
 
   const out = outlineSelectionOps(parts, [...selection], hover, false, theme, unitsOf(p), viewport, false);
 
@@ -173,5 +188,6 @@ export function structuralPegadas(p: Project, levelId: Id): Map<Id, MultiPolygon
   for (const c of columnsOnLevel(p, levelId)) map.set(c.id, [[columnPolygon(c, findColumnType(p, c.typeId))]]);
   for (const b of beamsOnLevel(p, levelId)) map.set(b.id, [[beamPolygon(b, findBeamType(p, b.typeId))]]);
   for (const f of footingsOnLevel(p, levelId)) map.set(f.id, [[footingPolygon(f, findFootingType(p, f.typeId))]]);
+  for (const pl of pilesOnLevel(p, levelId)) map.set(pl.id, [[pilePolygon(pl, findPileType(p, pl.typeId))]]);
   return map;
 }

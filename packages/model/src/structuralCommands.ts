@@ -1,12 +1,13 @@
+/* eslint-disable max-lines -- comandos, transformações, validações e sincronização estrutural no mesmo módulo. */
 import { applyTransform, dist, type Transform, type Vec2 } from '@hestia/geom';
 import type { Command } from './commands.ts';
 import { t, type Lang } from './i18n.ts';
 import { levelElevation } from './queries.ts';
-import { isBeam, isColumn, isFooting, type Id, type Project } from './types.ts';
+import { isBeam, isColumn, isFooting, isPile, type Id, type Project } from './types.ts';
 import { ARMADURA_LIMITS, validarArmadura, type ArmaduraDef } from './armadura.ts';
 import { columnTypeMap, type Column, type ColumnType } from './column.ts';
 import { beamTypeMap, type Beam, type BeamType } from './beam.ts';
-import { footingOutlineIssue, footingTypeMap, pileTypeMap, type Footing, type FootingType, type PileType } from './footing.ts';
+import { footingOutlineIssue, footingTypeMap, pileTypeMap, type Footing, type FootingType, type Pile, type PileType } from './footing.ts';
 import {
   clonarRegrasArmadura,
   isElementoEstrutural,
@@ -26,6 +27,7 @@ export type StructuralCommand =
   | { type: 'upsertBeamType'; beamType: BeamType }
   | { type: 'deleteBeamType'; id: Id }
   | { type: 'addFooting'; footing: Omit<Footing, 'order'> }
+  | { type: 'addPile'; pile: Omit<Pile, 'order'> }
   | { type: 'upsertFootingType'; footingType: FootingType }
   | { type: 'deleteFootingType'; id: Id }
   | { type: 'upsertPileType'; pileType: PileType }
@@ -105,6 +107,18 @@ export function applyStructuralCommand(p: Project, c: Command, lang: Lang = 'pt'
       p.elements[c.footing.id] = { ...c.footing, order: p.nextOrder++ };
       return true;
     }
+    case 'addPile': {
+      if (!p.levels.some((l) => l.id === c.pile.levelId)) throw new Error(t(lang, 'md_level_missing'));
+      if (!pileTypeMap(p)[c.pile.typeId]) {
+        throw new Error(lang === 'pt' ? 'Tipo de estaca inexistente' : 'Pile type not found');
+      }
+      if (!Number.isFinite(c.pile.length) || c.pile.length <= 0) {
+        throw new Error(lang === 'pt' ? 'Comprimento da estaca deve ser maior que zero' : 'Pile length must be greater than zero');
+      }
+      validarCamposInstancia(c.pile, `estaca ${c.pile.id}`, lang);
+      p.elements[c.pile.id] = { ...c.pile, order: p.nextOrder++ };
+      return true;
+    }
     case 'upsertFootingType': {
       if (!p.footingTypes) p.footingTypes = { ...footingTypeMap(p) };
       p.footingTypes[c.footingType.id] = c.footingType;
@@ -127,9 +141,10 @@ export function applyStructuralCommand(p: Project, c: Command, lang: Lang = 'pt'
       return true;
     }
     case 'deletePileType': {
-      const usada = Object.values(footingTypeMap(p)).some((ft) => (ft.piles ?? []).some((pl) => pl.pileTypeId === c.id));
-      if (usada) {
-        throw new Error(lang === 'pt' ? 'Tipo de estaca em uso por um bloco sob estaca' : 'Pile type is used by a pile cap');
+      const usadaEmBloco = Object.values(footingTypeMap(p)).some((ft) => (ft.piles ?? []).some((pl) => pl.pileTypeId === c.id));
+      const usadaEmEstaca = Object.values(p.elements).some((e) => isPile(e) && e.typeId === c.id);
+      if (usadaEmBloco || usadaEmEstaca) {
+        throw new Error(lang === 'pt' ? 'Tipo de estaca em uso por um bloco sob estaca ou estaca isolada' : 'Pile type is used by a pile cap or standalone pile');
       }
       if (Object.keys(pileTypeMap(p)).length <= 1) {
         throw new Error(lang === 'pt' ? 'O projeto precisa de ao menos um tipo de estaca' : 'The project needs at least one pile type');
@@ -203,6 +218,21 @@ export function transformBeam(b: Beam, t: Transform): Beam {
     b: applyTransform(t, b.b),
     justify,
     ...(sag !== undefined ? { sag } : {}),
+  };
+}
+
+export function transformPile(pile: Pile, t: Transform): Pile {
+  let rotation = pile.rotation;
+  if (t.kind === 'rotate') {
+    rotation += t.angle;
+  } else if (t.kind === 'mirror') {
+    const phi = Math.atan2(t.b.y - t.a.y, t.b.x - t.a.x);
+    rotation = 2 * phi - pile.rotation;
+  }
+  return {
+    ...pile,
+    at: applyTransform(t, pile.at),
+    rotation,
   };
 }
 
@@ -291,6 +321,7 @@ export function structuralIssues(p: Project): ValidationIssue[] {
     ['pilar', p.columnTypes],
     ['viga', p.beamTypes],
     ['sapata', p.footingTypes],
+    ['estaca', p.pileTypes],
     ['parede', p.wallTypes],
     ['piso', p.floorTypes],
     ['laje', p.slabTypes],
@@ -427,6 +458,31 @@ export function structuralIssues(p: Project): ValidationIssue[] {
             elementId: e.id,
           });
         }
+      }
+    } else if (isPile(e)) {
+      if (!pileTypeMap(p)[e.typeId]) {
+        issues.push({
+          severity: 'error',
+          code: 'pile-missing-type',
+          message: `Estaca com tipo inexistente (${e.typeId})`,
+          elementId: e.id,
+        });
+      }
+      if (!levelIds.has(e.levelId)) {
+        issues.push({
+          severity: 'error',
+          code: 'pile-missing-level',
+          message: 'Estaca com nível inexistente',
+          elementId: e.id,
+        });
+      }
+      if (!Number.isFinite(e.length) || e.length <= 0) {
+        issues.push({
+          severity: 'error',
+          code: 'pile-invalid-length',
+          message: 'Comprimento da estaca deve ser maior que zero',
+          elementId: e.id,
+        });
       }
     }
   }

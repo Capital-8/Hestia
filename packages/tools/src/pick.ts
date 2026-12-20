@@ -468,12 +468,15 @@ export {
   pickColumnAt,
   pickBeamAt,
   pickFootingAt,
+  pickPileAt,
   columnIdsInBox,
   beamIdsInBox,
   footingIdsInBox,
+  pileIdsInBox,
   selectedColumns,
   selectedBeams,
   selectedFootings,
+  selectedPiles,
 } from './structuralPick.ts';
 
 

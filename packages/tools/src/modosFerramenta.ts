@@ -33,7 +33,7 @@ export const MODOS_DAS_FERRAMENTAS: Record<ToolId, ModosDaFerramenta> = {
   // Parede desenha na vista 3D (onda 2): plano de trabalho, snaps e prévia iguais ao clique.
   wall: P('sim'),
   // Pilar, viga e sapata inseridos direto na vista 3D (onda 2), pela base comum. A viga também desenha no corte/elevação.
-  column: P('sim'), beam: P('sim', true), footing: P('sim'),
+  column: P('sim'), beam: P('sim', true), footing: P('sim'), pile: P('sim'),
   // Porta e janela inseridas direto na vista 3D (onda 2), hospedadas na parede apontada; no corte/elevação, na parede vista de frente ou cortada.
   door: P('sim', true), window: P('sim', true),
   ramp: P('sim'), railing: P('sim'), brise: P('sim'), planta: P('sim'), pincel: P('sim'), trepadeira: P('sim'), room: P('sim'), roomsep: P('sim'), slope: P('comoSelecao'), mass: P('comoSelecao'),

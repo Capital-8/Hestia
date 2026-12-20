@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import {
   armaduraEfetiva,
   findPileType,
-  gerarArmaduraEstrutural,
+  pileTypeMap,
   type ArmaduraBarra,
   type ArmaduraDef,
   type ArmaduraElemento,
@@ -12,6 +12,7 @@ import {
   type FootingType,
   type Project,
 } from '@hestia/model';
+import { gerarArmaduraComCache } from '../armaduras/cache.ts';
 import {
   CATEGORIAS_COR_ARMADURA,
   COR_LONGITUDINAL_PILAR,
@@ -148,6 +149,8 @@ function tipoDoElemento(project: Project, element: { kind: string; typeId: strin
       return project.beamTypes?.[element.typeId];
     case 'footing':
       return project.footingTypes?.[element.typeId];
+    case 'pile':
+      return pileTypeMap(project)[element.typeId];
     case 'wall':
       return project.wallTypes[element.typeId];
     case 'slab':
@@ -185,6 +188,7 @@ export function coletarArmadurasDoProjeto(project: Project, opts: { maxBarras?: 
       element.kind !== 'column' &&
       element.kind !== 'beam' &&
       element.kind !== 'footing' &&
+      element.kind !== 'pile' &&
       element.kind !== 'wall' &&
       element.kind !== 'slab' &&
       element.kind !== 'floor'
@@ -194,7 +198,7 @@ export function coletarArmadurasDoProjeto(project: Project, opts: { maxBarras?: 
     const tipo = tipoDoElemento(project, element);
     if (!tipo || !tipoTemArmadura(project, element, tipo)) continue;
     if ((element.kind === 'wall' || element.kind === 'slab' || element.kind === 'floor') && tipo.estrutural !== true) continue;
-    const gerado = gerarArmaduraEstrutural(project, element);
+    const gerado = gerarArmaduraComCache(project, element, tipo as ArmaduraTipo);
     const elementoKind = element.kind as TipoElementoArmadura;
     for (const barra of gerado.barras) {
       if (dados.barras.length >= maxBarras) {
