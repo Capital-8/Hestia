@@ -139,6 +139,7 @@ export const PT_PROPS_ELEMENTS_B = {
   // Corte / elevação
   prb_view_elevation: 'Elevação',
   prb_view_section: 'Corte',
+  prb_view_column_section: 'Seção horizontal de pilar',
   prb_fld_type: 'Tipo',
   prb_fld_role: 'Papel',
   prb_role_north: 'Norte',
@@ -350,6 +351,7 @@ export const EN_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, strin
   // Section / elevation
   prb_view_elevation: 'Elevation',
   prb_view_section: 'Section',
+  prb_view_column_section: 'Horizontal column section',
   prb_fld_type: 'Type',
   prb_fld_role: 'Role',
   prb_role_north: 'North',
@@ -556,6 +558,7 @@ export const ES_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, strin
 
   prb_view_elevation: 'Alzado',
   prb_view_section: 'Sección',
+  prb_view_column_section: 'Sección horizontal de pilar',
   prb_fld_type: 'Tipo',
   prb_fld_role: 'Papel',
   prb_role_north: 'Norte',
@@ -761,6 +764,7 @@ export const DE_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, strin
 
   prb_view_elevation: 'Ansicht',
   prb_view_section: 'Schnitt',
+  prb_view_column_section: 'Horizontalschnitt Stütze',
   prb_fld_type: 'Typ',
   prb_fld_role: 'Rolle',
   prb_role_north: 'Norden',
@@ -966,6 +970,7 @@ export const FR_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, strin
 
   prb_view_elevation: 'Élévation',
   prb_view_section: 'Coupe',
+  prb_view_column_section: 'Coupe horizontale du poteau',
   prb_fld_type: 'Type',
   prb_fld_role: 'Rôle',
   prb_role_north: 'Nord',
@@ -1171,6 +1176,7 @@ export const IT_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, strin
 
   prb_view_elevation: 'Prospetto',
   prb_view_section: 'Sezione',
+  prb_view_column_section: 'Sezione orizzontale del pilastro',
   prb_fld_type: 'Tipo',
   prb_fld_role: 'Ruolo',
   prb_role_north: 'Nord',
@@ -1376,6 +1382,7 @@ export const PL_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, strin
 
   prb_view_elevation: 'Elewacja',
   prb_view_section: 'Przekrój',
+  prb_view_column_section: 'Przekrój poziomy słupa',
   prb_fld_type: 'Typ',
   prb_fld_role: 'Rola',
   prb_role_north: 'Północ',

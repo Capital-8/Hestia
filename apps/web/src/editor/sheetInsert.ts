@@ -26,7 +26,7 @@ import {
   type SheetViewport,
   type SheetViewSource,
 } from '@hestia/model';
-import { areaTableLevelsSizeMm, computeSectionCached, detalhePreventivoContentMm, escalaDoDetalhePreventivo, extensaoDaObra, familyDetailContentMm, mepSheetSizeMm, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, STAMP_H, STAMP_W } from '@hestia/render';
+import { areaTableLevelsSizeMm, caixaDaSecaoHorizontalPilar, computeSectionCached, detalhePreventivoContentMm, escalaDoDetalhePreventivo, extensaoDaObra, familyDetailContentMm, mepSheetSizeMm, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, STAMP_H, STAMP_W } from '@hestia/render';
 import { t, useI18n } from './i18n.ts';
 import { addSheetAction, defaultViewSize, freeSpot, newSheet, SCALE_OPTIONS } from './sheetActions.ts';
 
@@ -81,6 +81,13 @@ export function contentSizeMm(p: Project, view: SheetViewSource, scale: number):
   if (view.kind === 'section') {
     const section = p.views.find((v) => v.id === view.sectionId);
     if (!section) return fallbackSize(view);
+    if (section.kind === 'columnSection' && section.columnId) {
+      const box = caixaDaSecaoHorizontalPilar(p, section.columnId, { ...(section.cutOffsetM !== undefined ? { cutOffsetM: section.cutOffsetM } : {}) });
+      return {
+        w: (box.maxX - box.minX + SECTION_PADDING_M) * mmPerM,
+        h: (box.maxY - box.minY + SECTION_PADDING_M) * mmPerM,
+      };
+    }
     const result = computeSectionCached(p, sectionLineOf(p, section));
     if (result.cut.length === 0 && result.beyond.length === 0 && result.openings.length === 0) return fallbackSize(view);
     const box = sectionBox(result);

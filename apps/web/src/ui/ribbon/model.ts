@@ -29,7 +29,7 @@ export type ActionId =
   | 'schedWalls' | 'schedFloors' | 'schedSlabs' | 'schedCeilings' | 'schedRoofs' | 'schedStairs' | 'schedRooms' | 'schedOpenings'
   | 'schedColumns' | 'schedBeams' | 'schedFootings' | 'column' | 'beam' | 'footing' | 'structuralEditType' | 'structuralRotate90' | 'footingAtColumns'
   // 0.2.9: visualização nativa das armaduras no 3D (sobreposta ou isolada).
-  | 'armaduras' | 'isolarArmaduras'
+  | 'armaduras' | 'isolarArmaduras' | 'columnSection'
   | 'stairSketch' | 'stairTypes' | 'rampTypes' | 'schedRamps' | 'propsSide' | 'browserSide' | 'resetDock' | 'tagAll' | 'wallTags' | 'editPerimeter'
   | 'wallTilt' | 'tiltFollow' | 'tiltWedge' | 'attachWallsBelowRoof' | 'copySelection' | 'cutSelection' | 'pasteAligned' | 'pasteAlignedLevels' | 'syncLinked' | 'unlinkLinked' | 'createSimilar'
   | 'addViewSheet' | 'publishSheets' | 'sheetsPerLevel' | 'externalTools' | 'pluginManager' | 'railingForHost' | 'showMass' | 'schedMass' | 'pisosDaMassa' | 'paredesDaMassa' | 'tagFamilies' | 'numberMarks' | 'tagRoom'

@@ -26,6 +26,7 @@ import { belowStairOps, planFootprint, stairFills } from './stairs.ts';
 import { belowRampOps, rampFootprint, rampFills } from './ramps.ts';
 import { guardaCorpoOps } from './guardaCorpo.ts';
 import { structuralPlanParts } from './structural.ts';
+import { categoriasOcultasDePaint, opsDeArmadurasDaPlanta, type ArmadurasPlantaOptions } from './armadurasPlanta.ts';
 import { cortinaOps } from './cortina.ts';
 import { ocultosDoGuardaCorpo } from './guardaCorpoCamada.ts';
 import { loteOpsDaPlanta } from './loteCamada.ts';
@@ -160,6 +161,11 @@ export interface PlanInput {
   modelOnly?: boolean;
   /** `'off'` desliga as projeções da própria planta; a planta de origem de uma projeção não encadeia as dela. */
   projections?: 'off';
+  /**
+   * Armaduras na planta (`off`/ausente = desenho de sempre). `sobrepor` acrescenta as barras ao desenho normal; `isolar`
+   * esconde o desenho normal e deixa só as armaduras. Respeita `hidden`/categorias ocultas, escala e o plano de corte.
+   */
+  armaduras?: ArmadurasPlantaOptions;
 }
 
 const ringsOf = (m: MultiPolygon): Ring[] => m.flatMap((p) => p);
@@ -327,6 +333,24 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
   const { detail, paint } = style;
   // A escala da vista de área manda no papel das etiquetas e dos contornos claros.
   const scale = areaPlan && areaPlan.scale > 0 ? areaPlan.scale : style.scale;
+  const modoArmaduras = input.armaduras?.modo ?? 'off';
+  const armadurasDaPlanta = () =>
+    opsDeArmadurasDaPlanta({
+      project: p,
+      levelId: input.levelId,
+      ...(view ? { planoZ: view.cutZ } : {}),
+      escala: scale,
+      zoom: v.zoom,
+      ...(hidden ? { hidden } : {}),
+      categoriasOcultas: categoriasOcultasDePaint(paint),
+      ...(input.armaduras?.cores ? { cores: input.armaduras.cores } : {}),
+      theme,
+    });
+  // Isolar armaduras: só as barras (sem desenho normal). Fora disso o caminho é o de sempre (`off` idêntico ao original).
+  if (modoArmaduras === 'isolar') {
+    const a = armadurasDaPlanta();
+    return { fills: a.fills, strokes: a.strokes, labels: a.labels, limiares: limiares.lista() };
+  }
   // Arame: só contornos. Os preenchimentos de modelo somem (as faixas de contorno ficam); referências também.
   const wire = style.visual === 'wireframe';
   const surfaces = (fs: FillOp[]): FillOp[] => (wire ? [] : fs);
@@ -509,6 +533,12 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
     for (const o of partes) fills.push(...o.fills);
     for (const o of partes) strokes.push(...o.strokes);
     for (const o of partes) labels.push(...o.labels);
+    if (modoArmaduras === 'sobrepor') {
+      const a = armadurasDaPlanta();
+      fills.push(...a.fills);
+      strokes.push(...a.strokes);
+      labels.push(...a.labels);
+    }
   }
   // Massas (plano de massa): linhas do kernel no estilo da categoria `mass`. Pelo quadro saem à parte; aqui só na impressão, captura e testes.
   if (profile.stairs && input.massa !== 'sem' && !rp) addOps(massaOps(p, input.levelId, ocultosDaMassa(p, hidden, input.revealed, paint.mass.visible), theme, input.dark, paint.mass, view?.cutZ), paint.mass, true);

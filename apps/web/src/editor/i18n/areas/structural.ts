@@ -292,6 +292,9 @@ export const PT_STRUCTURAL = {
   arm_elem_recobrimento: 'Recobrimento padrão (mm)',
   arm_elem_dica_tipo: 'Este elemento usa a armadura do tipo. Para personalizar, escolha “Armadura própria deste elemento”.',
   arm_elem_dica_propria: 'A armadura própria substitui a do tipo apenas neste elemento; o tipo continua sendo o modelo inicial.',
+  str_column_section_none: 'Selecione um pilar para criar a seção horizontal.',
+  str_column_section_created: 'Seção horizontal de pilar criada.',
+  str_column_section_undo: 'Criar seção horizontal de pilar',
 } as const;
 
 export const EN_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -575,6 +578,9 @@ export const EN_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   arm_elem_recobrimento: 'Default cover (mm)',
   arm_elem_dica_tipo: 'This element uses the type reinforcement. To customize, choose “This element’s own reinforcement”.',
   arm_elem_dica_propria: 'The element’s own reinforcement replaces the type’s for this element only; the type remains the starting model.',
+  str_column_section_none: 'Select a column to create the horizontal section.',
+  str_column_section_created: 'Horizontal column section created.',
+  str_column_section_undo: 'Create horizontal column section',
 };
 
 export const ES_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -858,6 +864,9 @@ export const ES_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   arm_elem_recobrimento: 'Recubrimiento predeterminado (mm)',
   arm_elem_dica_tipo: 'Este elemento usa la armadura del tipo. Para personalizar, elija «Armadura propia de este elemento».',
   arm_elem_dica_propria: 'La armadura propia sustituye a la del tipo solo en este elemento; el tipo sigue siendo el modelo inicial.',
+  str_column_section_none: 'Seleccione un pilar para crear la sección horizontal.',
+  str_column_section_created: 'Sección horizontal de pilar creada.',
+  str_column_section_undo: 'Crear sección horizontal de pilar',
 };
 
 export const DE_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -1141,6 +1150,9 @@ export const DE_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   arm_elem_recobrimento: 'Standard-Überdeckung (mm)',
   arm_elem_dica_tipo: 'Dieses Element verwendet die Bewehrung des Typs. Zum Anpassen „Eigene Bewehrung dieses Elements“ wählen.',
   arm_elem_dica_propria: 'Die eigene Bewehrung ersetzt die des Typs nur für dieses Element; der Typ bleibt das Ausgangsmodell.',
+  str_column_section_none: 'Wählen Sie eine Stütze für den Horizontalschnitt.',
+  str_column_section_created: 'Horizontalschnitt der Stütze erstellt.',
+  str_column_section_undo: 'Horizontalschnitt der Stütze erstellen',
 };
 
 export const FR_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -1424,6 +1436,9 @@ export const FR_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   arm_elem_recobrimento: 'Enrobage par défaut (mm)',
   arm_elem_dica_tipo: 'Cet élément utilise l’armature du type. Pour personnaliser, choisissez « Armature propre de cet élément ».',
   arm_elem_dica_propria: 'L’armature propre remplace celle du type uniquement pour cet élément ; le type reste le modèle initial.',
+  str_column_section_none: 'Sélectionnez un poteau pour créer la coupe horizontale.',
+  str_column_section_created: 'Coupe horizontale du poteau créée.',
+  str_column_section_undo: 'Créer la coupe horizontale du poteau',
 };
 
 export const IT_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -1707,6 +1722,9 @@ export const IT_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   arm_elem_recobrimento: 'Copriferro predefinito (mm)',
   arm_elem_dica_tipo: 'Questo elemento usa l’armatura del tipo. Per personalizzare, scegli « Armatura propria di questo elemento ».',
   arm_elem_dica_propria: 'L’armatura propria sostituisce quella del tipo solo per questo elemento; il tipo resta il modello iniziale.',
+  str_column_section_none: 'Seleziona un pilastro per creare la sezione orizzontale.',
+  str_column_section_created: 'Sezione orizzontale del pilastro creata.',
+  str_column_section_undo: 'Crea sezione orizzontale del pilastro',
 };
 
 export const PL_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -1990,4 +2008,7 @@ export const PL_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   arm_elem_recobrimento: 'Otulina domyślna (mm)',
   arm_elem_dica_tipo: 'Ten element używa zbrojenia typu. Aby dostosować, wybierz „Własne zbrojenie tego elementu”.',
   arm_elem_dica_propria: 'Własne zbrojenie zastępuje zbrojenie typu tylko w tym elemencie; typ pozostaje modelem wyjściowym.',
+  str_column_section_none: 'Wybierz słup, aby utworzyć przekrój poziomy.',
+  str_column_section_created: 'Utworzono przekrój poziomy słupa.',
+  str_column_section_undo: 'Utwórz przekrój poziomy słupa',
 };

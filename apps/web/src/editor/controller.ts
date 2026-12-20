@@ -54,7 +54,7 @@ import { t, toolLabel, useI18n } from './i18n.ts';
 import { pedirConfirmacaoHostedLoss } from './hostedLossPrompt.ts';
 import { pedirConfirmacaoDegrauTelhado } from './roofStepPrompt.ts';
 import { pedirAlerta } from './alertaPrompt.ts';
-import { fitBox, levelFrameBox, linhasDoTerrenoNoCorte, panBy, referenceAt, roomTagLines, sectionBox, sectionItems, tagBoxModel, underlayIdOf, effectiveGridStep, zoomAt, type Viewport } from '@hestia/render';
+import { caixaDaSecaoHorizontalPilar, fitBox, levelFrameBox, linhasDoTerrenoNoCorte, panBy, referenceAt, roomTagLines, sectionBox, sectionItems, tagBoxModel, underlayIdOf, effectiveGridStep, zoomAt, type Viewport } from '@hestia/render';
 import { viewKeyOf, type ViewKeyFields } from './viewKey.ts';
 import { normalizaPlanViewId, planKey, planViewIdDe, viewKey as identityKey } from './viewIdentity.ts';
 import { opcoesDeEncaixeAtuais } from './encaixeComponente.ts';
@@ -515,6 +515,10 @@ export class Editor {
   frameBox(f?: ViewKeyFields & { sectionId: Id | null }): PlanBox | null {
     const st = f ?? useUi.getState();
     if (st.view === 'section') {
+      const view = st.sectionId ? this.project.views.find((v) => v.id === st.sectionId) : undefined;
+      if (view?.kind === 'columnSection' && view.columnId) {
+        return caixaDaSecaoHorizontalPilar(this.project, view.columnId, { ...(view.cutOffsetM !== undefined ? { cutOffsetM: view.cutOffsetM } : {}) });
+      }
       const r = this.sectionOf(st.sectionId);
       return r ? this.caixaDoCorte(r) : null;
     }

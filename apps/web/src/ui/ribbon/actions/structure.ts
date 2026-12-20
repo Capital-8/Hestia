@@ -1,4 +1,4 @@
-import { isColumn, isFooting, isRamp, isStair, isWall, type Id } from '@hestia/model';
+import { isColumn, isFooting, isRamp, isStair, isWall, makeColumnSectionView, type Id } from '@hestia/model';
 import {
   criarGuardaCorpoDeEscada, criarGuardaCorpoDeRampa, mensagensDeGuardaCorpo, placeFootingsAtColumns, type ToolEnv,
 } from '@hestia/tools';
@@ -171,6 +171,26 @@ export const structureActions = {
     run: () => { alternarIsolamentoArmaduras(); },
     pressed: () => getModoArmaduras() === 'isolar',
   },
+  columnSection: {
+    label: t('Seção horizontal de pilar', 'Horizontal column section'),
+    icon: 'column',
+    hint: t('Cria uma vista opcional de seção horizontal do pilar selecionado (detalhe 1:20 com cotas de cobrimento).', 'Creates an optional horizontal section view of the selected column (1:20 detail with cover dimensions).'),
+    run: () => {
+      const c = ctxNow();
+      const col = c.selection.map((id) => c.p.elements[id]).find(isColumn) ?? Object.values(c.p.elements).find(isColumn);
+      const lang = useI18n.getState().lang;
+      if (!col) {
+        useUi.setState({ status: translate(lang, 'str_column_section_none') });
+        return;
+      }
+      const view = makeColumnSectionView(c.p, col.id, { lang });
+      if (!view) return;
+      editor.store.exec({ type: 'addView', view }, translate(lang, 'str_column_section_undo'));
+      editor.openSection(view.id);
+      useUi.setState({ status: translate(lang, 'str_column_section_created') });
+    },
+    disabled: (c) => (c.view === 'sheet' ? t('Não vale para pranchas.', 'Not available for sheets.') : false),
+  },
   footingAtColumns: {
     label: t('Nos pilares', 'At Columns'),
     icon: 'footing',
@@ -192,6 +212,6 @@ export const structureActions = {
   },
 } satisfies Record<
   'stairSketch' | 'stairTypes' | 'rampTypes' | 'wallTilt' | 'tiltFollow' | 'tiltWedge' | 'railingForHost' | 'column'
-  | 'beam' | 'footing' | 'structuralEditType' | 'structuralRotate90' | 'footingAtColumns' | 'armaduras' | 'isolarArmaduras',
+  | 'beam' | 'footing' | 'structuralEditType' | 'structuralRotate90' | 'columnSection' | 'footingAtColumns' | 'armaduras' | 'isolarArmaduras',
   ActionDef
 >;

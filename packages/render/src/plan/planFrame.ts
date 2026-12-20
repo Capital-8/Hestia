@@ -20,6 +20,7 @@ import type { Lang } from '../i18n.ts';
 import { contadores } from '../perf/registro.ts';
 import { mapaCorteAterroLigado, servicoCortina, servicoGuardaCorpo, servicoMassa, servicoTerreno, ServicoGuardaCorpo, temCortina, temTerreno } from '@hestia/engine';
 import { versoesDaPlanta } from './versoesPlanta.ts';
+import type { ArmadurasPlantaOptions } from './armadurasPlanta.ts';
 
 /** Esboço do perímetro em edição (só na planta): o rascunho, a validação dele, a linha sob o cursor e a caixa de seleção. */
 export interface PlanSketch {
@@ -83,6 +84,8 @@ export interface PlanViewState {
   lang?: Lang;
   /** Cotas cujo texto some na planta enquanto a caixa de valor delas está aberta (repassado ao `PlanInput`). */
   textoCotaOculto?: ReadonlySet<Id>;
+  /** Armaduras na planta (mesmo modo global do 3D/cortes: `off`/`sobrepor`/`isolar`). */
+  armaduras?: ArmadurasPlantaOptions;
 }
 
 /** Resolução vazia do nível atual: a planta normal não a lê (ver `planFrameUpdateOf`). */
@@ -109,7 +112,8 @@ export function planFrameUpdateOf(s: PlanViewState): PlanFrameUpdate {
   // A planta de área usa as MESMAS sobreposições da planta de piso. Ela bloqueia as ferramentas de modelo
   // (`AREA_PLAN_TOOLS`), mas o `select` ainda move o elemento selecionado; por isso mantém destaque, alças e fantasmas
   // iguais aos do piso. Se o select virar somente leitura, suprimir as alças de modelo aqui.
-  const base = { project: p, levelId, viewport: v, theme, dark, showGrid: s.showGrid, thinLines: s.thinLines, showRoofProjection: s.showRoofProjection, roofPlanMode: rp, areaPlan: s.areaPlan, planId, tagGhost: s.tagGhost, hidden: s.hidden, halftone: s.halftone, revealed: s.revealed, apresentacoes: s.apresentacoes, lang, subelemento: s.subelemento ?? null, textoCotaOculto: s.textoCotaOculto, circuitoDestaque: s.circuitoDestaque ?? null, moduloDestaque: s.moduloDestaque ?? null };
+  const armKey = s.armaduras && s.armaduras.modo !== 'off' ? `${s.armaduras.modo}:${s.armaduras.cores ? JSON.stringify(s.armaduras.cores) : ''}` : '';
+  const base = { project: p, levelId, viewport: v, theme, dark, showGrid: s.showGrid, thinLines: s.thinLines, showRoofProjection: s.showRoofProjection, roofPlanMode: rp, areaPlan: s.areaPlan, planId, tagGhost: s.tagGhost, hidden: s.hidden, halftone: s.halftone, revealed: s.revealed, apresentacoes: s.apresentacoes, lang, subelemento: s.subelemento ?? null, textoCotaOculto: s.textoCotaOculto, circuitoDestaque: s.circuitoDestaque ?? null, moduloDestaque: s.moduloDestaque ?? null, ...(s.armaduras ? { armaduras: s.armaduras } : {}) };
   // A apresentação por categoria muda cores e alphas do desenho (clareamento/opacidade): entra nas chaves das camadas.
   const apsKey = s.apresentacoes ? JSON.stringify(s.apresentacoes) : '';
   // Guarda-corpo e massa têm camada e chave próprias: os ocultos/revelados deles ficam fora da chave do resto da planta, e a versão do projeto
@@ -144,7 +148,7 @@ export function planFrameUpdateOf(s: PlanViewState): PlanFrameUpdate {
     theme,
     gpu: s.gpu,
     showGrid: s.showGrid,
-    geometryKey: `${versoes.resto}|${temCortina(p) ? servicoCortina().pronto() : '-'}|${temTerreno(p) ? `${servicoTerreno().pronto()}${mapaCorteAterroLigado() ? 'm' : ''}` : '-'}|${levelId}|${modo}|${dark}|${lang}|${s.showUnderlay}|${s.underlayLevel ?? ''}|${s.showRoofProjection}|${s.sketch ? 'dim' : ''}|${geoSel.join(',')}|${s.tagGhost?.roomId ?? ''}|${areaKey}|${visKey}|${apsKey}|t:${idsDe(s.textoCotaOculto, () => true)}`,
+    geometryKey: `${versoes.resto}|${temCortina(p) ? servicoCortina().pronto() : '-'}|${temTerreno(p) ? `${servicoTerreno().pronto()}${mapaCorteAterroLigado() ? 'm' : ''}` : '-'}|${levelId}|${modo}|${dark}|${lang}|${s.showUnderlay}|${s.underlayLevel ?? ''}|${s.showRoofProjection}|${s.sketch ? 'dim' : ''}|${geoSel.join(',')}|${s.tagGhost?.roomId ?? ''}|${areaKey}|${visKey}|${apsKey}|t:${idsDe(s.textoCotaOculto, () => true)}|a:${armKey}`,
     guardaKey,
     massaKey,
     // Três chaves de sobreposição: a seleção, o alvo do cursor e a camada viva (prévia, guias e captura). Cursor e

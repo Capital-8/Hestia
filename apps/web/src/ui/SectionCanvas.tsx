@@ -74,12 +74,13 @@ export function SectionBadge(): ReactElement | null {
   const id = useUi((s) => s.sectionId);
   const view = p.views.find((x) => x.id === id);
   if (!view) return null;
-  const isSection = view.kind === 'section';
+  const isSection = view.kind !== 'elevation';
+  const kindKey = view.kind === 'columnSection' ? 'cvv_column_section_kind' : isSection ? 'cvv_section_kind' : 'cvv_elevation_kind';
   return (
     <div className="section-badge">
-      <Icon name={isSection ? 'section' : 'elevation'} size={14} />
+      <Icon name={view.kind === 'columnSection' ? 'column' : isSection ? 'section' : 'elevation'} size={14} />
       <span className="section-name">{view.name}</span>
-      <span className="section-kind">{isSection ? t('cvv_section_kind') : t('cvv_elevation_kind')}</span>
+      <span className="section-kind">{t(kindKey)}</span>
       <button className="ibtn" title={t('cvv_close_section')} aria-label={t('cvv_close_section')} onClick={() => editor.closeSection()}>
         <Icon name="close" size={14} />
       </button>

@@ -38,7 +38,7 @@ export function listPaneViews(p: Project, lang: Lang): PaneViewGroup[] {
     { id: 'roof', label: t(lang, 'pane_group_roof'), options: p.levels.flatMap((l) => opcao(p, { kind: 'plan', levelId: l.id, planKind: 'roof' })) },
     { id: 'area', label: t(lang, 'pane_group_area'), options: areaPlansOf(p).flatMap((a) => opcao(p, { kind: 'plan', levelId: a.levelId, planKind: 'area', areaPlanId: a.id })) },
     { id: '3d', label: t(lang, 'pane_group_3d'), options: [opcao(p, { kind: '3d' }), ...view3dViewsOf(p).flatMap((v) => opcao(p, { kind: '3d', viewId: v.id }))].flat() },
-    { id: 'section', label: t(lang, 'pane_group_section'), options: p.views.filter((v) => v.kind === 'section').flatMap((v) => opcao(p, { kind: 'section', viewId: v.id })) },
+    { id: 'section', label: t(lang, 'pane_group_section'), options: p.views.filter((v) => v.kind !== 'elevation').flatMap((v) => opcao(p, { kind: 'section', viewId: v.id })) },
     { id: 'elevation', label: t(lang, 'pane_group_elevation'), options: p.views.filter((v) => v.kind === 'elevation').flatMap((v) => opcao(p, { kind: 'section', viewId: v.id })) },
     { id: 'sheet', label: t(lang, 'pane_group_sheet'), options: projectSheets(p).flatMap((s) => opcao(p, { kind: 'sheet', sheetId: s.id })) },
   ];

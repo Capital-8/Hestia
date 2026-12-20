@@ -1,7 +1,6 @@
 import {
   armaduraEfetiva,
   findPileType,
-  gerarArmaduraEstrutural,
   type ArmaduraDef,
   type ArmaduraElemento,
   type ArmaduraTipo,
@@ -10,6 +9,7 @@ import {
   type Id,
   type Project,
 } from '@hestia/model';
+import { armaduraDoElementoCache } from './cache.ts';
 import {
   MAX_BARRAS_PROJECAO_ARMADURA,
   type ColetaArmaduras,
@@ -76,7 +76,7 @@ export function coletarBarrasEstruturais(project: Project, opts: OpcoesColetaArm
     const tipo = tipoDoElemento(project, element);
     if (!tipo || !tipoTemArmadura(project, element, tipo)) continue;
     if ((element.kind === 'wall' || element.kind === 'slab' || element.kind === 'floor') && tipo.estrutural !== true) continue;
-    const gerado = gerarArmaduraEstrutural(project, element, tipo as ArmaduraTipo);
+    const gerado = armaduraDoElementoCache(project, element);
     if (gerado.avisos.length > 0) out.avisos.push(...gerado.avisos);
     for (const barra of gerado.barras) {
       if (out.barras.length >= maxBarras) {
