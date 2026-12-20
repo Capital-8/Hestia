@@ -5,7 +5,7 @@ import { familiaDaBiblioteca, formatQuantity, isComponent, notaDe, unitsOf, type
 import { ToolBase } from './base.ts';
 import { contextoDeTraco } from './desenhoPolilinha.ts';
 import { extremosDoTubo, type PontoTubo } from './tuboGeometria.ts';
-import { CONFIG_TUBO, type ConfigTraco, type OpcoesTraco } from './tuboToolConfig.ts';
+import { CONFIG_TUBO, ehFamiliaDeTuboContinuo, type ConfigTraco, type OpcoesTraco } from './tuboToolConfig.ts';
 import { alertaDeAngulo, avisoComSugestao, itensDoBloqueio, type BloqueioTubo } from './tuboBloqueio.ts';
 import { faceDaSuperficie, type Eixo3D, type Face3D } from './traco3d.ts';
 import { guiasSegmentos3d, textoCotaAbsoluta3d } from './tuboEixo3dGuias.ts';
@@ -26,7 +26,7 @@ import type { PointerInfo, SegmentoPrevia3D, ToolEnv } from './types.ts';
 
 export { pontasDoTubo };
 
-export { CONFIG_TUBO, FAMILIA_TUBO_BIBLIOTECA, FAMILIA_TUBO_PADRAO, opcoesTubo, type ConfigTraco, type OpcoesTraco } from './tuboToolConfig.ts';
+export { CONFIG_TUBO, FAMILIA_TUBO_BIBLIOTECA, FAMILIA_TUBO_PADRAO, FAMILIAS_FORA_DO_TRACO_DE_TUBO, ehFamiliaDeTuboContinuo, opcoesTubo, type ConfigTraco, type OpcoesTraco } from './tuboToolConfig.ts';
 
 /** Tolerância mínima (m) da captura de ligação aberta; cresce com o zoom (8 px). */
 const TOLERANCIA_MINIMA = 0.05;
@@ -214,6 +214,10 @@ export class TuboTool extends ToolBase {
     const projeto = this.env.project();
     const fams = projeto.componentFamilies;
     const id = this.cfg.familiaInicial(fams, this.env.options().componentFamilyId);
+    if (!ehFamiliaDeTuboContinuo(id)) {
+      this.env.say(`${this.cfg.nome}: ${this.t('tl_msg_tubo_pontalete_nao_continuo', { nome: familiaDaBiblioteca(id)?.nome ?? id })}`);
+      return null;
+    }
     const chave = `${this.cfg.id}|${id}|${this.opc.dn}|${this.env.options().componentFamilyId ?? ''}|${fams?.[id] !== undefined ? 'p' : 'b'}`;
     const cache = this.contextoCache;
     if (cache && cache.projeto === projeto && cache.chave === chave) return cache.valor;
@@ -487,6 +491,10 @@ export class TuboTool extends ToolBase {
     }
     if (!pt.alvo) return;
     const direto = (): void => this.env.exec({ type: 'connectComponents', a: id, ligacaoA: minha, b: pt.alvo!.componentId, ligacaoB: pt.alvo!.ligacaoId });
+    if (pt.emenda === 'sem_peca') {
+      direto();
+      return;
+    }
     const outro = projeto.elements[pt.alvo.componentId];
     const ext = isComponent(outro) && outro.familyId === ctx.familia.id ? extremosDoTubo(projeto, outro) : null;
     if (!ext || !regras) {
@@ -549,7 +557,7 @@ export class TuboTool extends ToolBase {
 
   /** Entrada da conferência (ficha F5, `tuboRota.ts`): o que a ferramenta sabe agora, sem gravar nada. */
   private entrada(ctx: ContextoTraco): EntradaRota {
-    return { projeto: this.env.project(), ctx, regras: regrasDoDominio(ctx, this.env.project(), this.opc.dn), levelId: this.env.levelId(), dn: this.opc.dn, modo: this.opc.modoCota, declividade: this.declividade(ctx), luvaEmLinha: this.cfg.luvaEmLinha, respeitaEntradas: this.cfg.respeitaEntradas === true, embutido: this.opc.embutido !== false };
+    return { projeto: this.env.project(), ctx, regras: regrasDoDominio(ctx, this.env.project(), this.opc.dn), levelId: this.env.levelId(), dn: this.opc.dn, modo: this.opc.modoCota, declividade: this.declividade(ctx), luvaEmLinha: this.cfg.luvaEmLinha, respeitaEntradas: this.cfg.respeitaEntradas === true, embutido: this.opc.embutido !== false, lang: this.uiLang() };
   }
 
   /**

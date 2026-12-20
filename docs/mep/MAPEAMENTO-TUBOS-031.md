@@ -2,59 +2,47 @@
 
 Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele NÃO corrige o programa: fotografa o que cada família de tubo/duto/calha da biblioteca faz em cada cenário da ferramenta Tubo. Valores são o estado atual; nada aqui é norma nem recomendação de dimensionamento.
 
-- Famílias varridas de `BIBLIOTECA_MEP` por `familiaDaBiblioteca` (categoria tubulação/eletroduto/duto, classe IFC de segmento, duas pontas): **27**.
-- Cenários: **11**; pares família × cenário: **297**.
+- Famílias varridas de `BIBLIOTECA_MEP` por `familiaDaBiblioteca` (categoria tubulação/eletroduto/duto, classe IFC de segmento, duas pontas): **26**.
+- Fora do conjunto de famílias da ferramenta Tubo: `fam_eletroduto_entrada_pontalete` (pontalete de entrada) NÃO é um tubo contínuo — é uma peça vertical acabada, com altura própria e abraçadeira, inserida como componente avulso; por isso não entra na varredura do traçado de tubos.
+- Cenários: **11**; pares família × cenário: **286**.
 - Legenda da matriz: **OK** = gravou o esperado do cenário; **só tubo inclinado** = um tubo reto entre cotas diferentes; **sem peça** = gravou a geometria sem a conexão do cenário; **bloqueado** = recusou com motivo; **não suportado** = a família não atendeu (contexto/porta).
 - Contagem na célula: `Nt` = trechos de tubo gerados; `+peça×N` = peças inseridas. O quantitativo é o hidráulico (`engine/src/componentes/quantitativosHidraulicos.ts`).
-- Resultado: **bloqueado** 27; **não suportado** 7; **OK** 263.
+- Resultado: **não suportado** 7; **OK** 279.
 
 ## O que ainda não suporta (com motivo)
 
-- `fam_duto_redondo` — S7 (não suportado): família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem redução a inserir.; S9 (não suportado): rede: conexao_afastada; S10 (bloqueado): Bloqueado: trecho de 7000 mm passa da barra de 6000 mm e o tipo de tubulação não tem luva nem barra com bolsa: não há emenda possível entre as barras. Sugestão: clique um ponto in…
-- `fam_duto_retangular` — S7 (não suportado): família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem redução a inserir.; S9 (não suportado): porta: fam_difusor_quadrado.ar DN 100; conectou: false; tubos: x(5.00m); S10 (bloqueado): Bloqueado: trecho de 7000 mm passa da barra de 6000 mm e o tipo de tubulação não tem luva nem barra com bolsa: não há emenda possível entre as barras. Sugestão: clique um ponto in…
-- `fam_eletrica_tubo` — S10 (bloqueado): Bloqueado: trecho de 7000 mm passa do comprimento máximo da família (6000 mm). Clique um ponto intermediário para dividir o trecho.
-- `fam_eletrocalha_perfurada_reta` — S7 (não suportado): família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem redução a inserir.; S10 (bloqueado): Bloqueado: trecho de 7000 mm passa da barra de 6000 mm e o tipo de tubulação não tem luva nem barra com bolsa: não há emenda possível entre as barras. Sugestão: clique um ponto in…
-- `fam_eletrocalha_reta` — S7 (não suportado): família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem redução a inserir.; S10 (bloqueado): Bloqueado: trecho de 7000 mm passa da barra de 6000 mm e o tipo de tubulação não tem luva nem barra com bolsa: não há emenda possível entre as barras. Sugestão: clique um ponto in…
-- `fam_eletroduto_corrugado_amarelo` — S10 (bloqueado): Bloqueado: trecho de 7000 mm passa do comprimento máximo da família (6000 mm). Clique um ponto intermediário para dividir o trecho.
-- `fam_eletroduto_corrugado_amarelo_real` — S10 (bloqueado): Bloqueado: trecho de 7000 mm passa do comprimento máximo da família (6000 mm). Clique um ponto intermediário para dividir o trecho.
-- `fam_eletroduto_corrugado_laranja_real` — S10 (bloqueado): Bloqueado: trecho de 7000 mm passa do comprimento máximo da família (6000 mm). Clique um ponto intermediário para dividir o trecho.
-- `fam_eletroduto_corrugado_reforcado` — S10 (bloqueado): Bloqueado: trecho de 7000 mm passa do comprimento máximo da família (6000 mm). Clique um ponto intermediário para dividir o trecho.
-- `fam_eletroduto_entrada_pontalete` — S1 (bloqueado): Bloqueado: trecho de 3000 mm passa do comprimento máximo da família (200 mm). Clique um ponto intermediário para dividir o trecho.; S2 (bloqueado): Bloqueado: trecho de 1500 mm passa do comprimento máximo da família (200 mm). Clique um ponto intermediário para dividir o trecho.; S3 (bloqueado): Bloqueado: trecho de 3000 mm passa do comprimento máximo da família (200 mm). Clique um ponto intermediário para dividir o trecho.; S4 (bloqueado): Bloqueado: trecho de 2828 mm passa do comprimento máximo da família (200 mm). Clique um ponto intermediário para dividir o trecho.; S5 (bloqueado): Bloqueado: trecho de 3000 mm passa do comprimento máximo da família (200 mm). Clique um ponto intermediário para dividir o trecho.; S6 (bloqueado): Bloqueado: trecho de 1990 mm passa do comprimento máximo da família (200 mm). Clique um ponto intermediário para dividir o trecho.; S7 (bloqueado): Bloqueado: trecho de 2000 mm passa do comprimento máximo da família (200 mm). Clique um ponto intermediário para dividir o trecho.; S8 (bloqueado): Bloqueado: trecho de 3000 mm passa do comprimento máximo da família (200 mm). Clique um ponto intermediário para dividir o trecho.; S9 (bloqueado): Bloqueado: trecho de 950 mm passa do comprimento máximo da família (200 mm). Clique um ponto intermediário para dividir o trecho.; S10 (bloqueado): Bloqueado: trecho de 7000 mm passa do comprimento máximo da família (200 mm). Clique um ponto intermediário para dividir o trecho.; S11 (bloqueado): Bloqueado: trecho de 2000 mm passa do comprimento máximo da família (200 mm). Clique um ponto intermediário para dividir o trecho.
-- `fam_eletroduto_rigido` — S10 (bloqueado): Bloqueado: trecho de 7000 mm passa do comprimento máximo da família (6000 mm). Clique um ponto intermediário para dividir o trecho.
-- `fam_eletroduto_rigido_aco` — S10 (bloqueado): Bloqueado: trecho de 7000 mm passa do comprimento máximo da família (6000 mm). Clique um ponto intermediário para dividir o trecho.
-- `fam_eletroduto_rigido_pvc_cinza` — S10 (bloqueado): Bloqueado: trecho de 7000 mm passa do comprimento máximo da família (6000 mm). Clique um ponto intermediário para dividir o trecho.
-- `fam_eletroduto_rigido_pvc_preto` — S10 (bloqueado): Bloqueado: trecho de 7000 mm passa do comprimento máximo da família (6000 mm). Clique um ponto intermediário para dividir o trecho.
-- `fam_leito_cabos_reta` — S7 (não suportado): família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem redução a inserir.; S10 (bloqueado): Bloqueado: trecho de 7000 mm passa da barra de 6000 mm e o tipo de tubulação não tem luva nem barra com bolsa: não há emenda possível entre as barras. Sugestão: clique um ponto in…
-- `fam_pvc_esgoto_tubo` — S10 (bloqueado): Bloqueado: trecho de 7000 mm passa do comprimento máximo da família (6000 mm). Clique um ponto intermediário para dividir o trecho.
-- `fam_tubo_esgoto` — S10 (bloqueado): Bloqueado: trecho de 7000 mm passa do comprimento máximo da família (6000 mm). Clique um ponto intermediário para dividir o trecho.
+- `fam_duto_redondo` — S7 (não suportado): família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem redução a inserir.; S9 (não suportado): rede: conexao_afastada
+- `fam_duto_retangular` — S7 (não suportado): família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem redução a inserir.; S9 (não suportado): porta: fam_difusor_quadrado.ar DN 100; conectou: false; tubos: x(5.00m)
+- `fam_eletrocalha_perfurada_reta` — S7 (não suportado): família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem redução a inserir.
+- `fam_eletrocalha_reta` — S7 (não suportado): família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem redução a inserir.
+- `fam_leito_cabos_reta` — S7 (não suportado): família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem redução a inserir.
 
 ## Matriz família × cenário
 
 | Família | Tipo de tubulação | S1 | S2 | S3 | S4 | S5 | S6 | S7 | S8 | S9 | S10 | S11 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| `fam_duto_redondo` — Duto redondo | `duto_redondo` (Duto redondo) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | não suportado (1t) | OK (1t) | não suportado (2t+curva90×1) | bloqueado (0t) | OK (2t) |
-| `fam_duto_retangular` — Duto retangular | `duto_retangular` (Duto retangular) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | não suportado (1t) | OK (1t) | não suportado (1t) | bloqueado (0t) | OK (2t) |
-| `fam_eletrica_tubo` — Eletroduto rígido soldável com bolsa | sem tipo próprio | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | bloqueado (0t) | OK (2t) |
+| `fam_duto_redondo` — Duto redondo | `duto_redondo` (Duto redondo) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | não suportado (1t) | OK (1t) | não suportado (2t+curva90×1) | OK (2t) | OK (2t) |
+| `fam_duto_retangular` — Duto retangular | `duto_retangular` (Duto retangular) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | não suportado (1t) | OK (1t) | não suportado (1t) | OK (2t) | OK (2t) |
+| `fam_eletrica_tubo` — Eletroduto rígido soldável com bolsa | sem tipo próprio | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | OK (2t) | OK (2t) |
 | `fam_eletrica_tubo_corte` — Eletroduto rígido soldável cortado | `eletroduto_pvc_rigido` (Eletroduto PVC rígido soldável) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | OK (2t+luva×1) | OK (2t) |
-| `fam_eletrocalha_perfurada_reta` — Eletrocalha perfilada reta | `eletrocalha_perfurada` (Eletrocalha perfilada) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | não suportado (1t) | OK (1t) | OK (2t+curva90×1) | bloqueado (0t) | OK (2t) |
-| `fam_eletrocalha_reta` — Eletrocalha reta | `eletrocalha_metalica` (Eletrocalha metálica) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | não suportado (1t) | OK (1t) | OK (2t+curva90×1) | bloqueado (0t) | OK (2t) |
-| `fam_eletroduto_corrugado_amarelo` — Eletroduto corrugado amarelo | `eletroduto_corrugado` (Eletroduto corrugado amarelo) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | bloqueado (0t) | OK (2t) |
-| `fam_eletroduto_corrugado_amarelo_real` — Eletroduto corrugado amarelo ondulado | sem tipo próprio | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | bloqueado (0t) | OK (2t) |
-| `fam_eletroduto_corrugado_laranja_real` — Eletroduto corrugado laranja ondulado | sem tipo próprio | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | bloqueado (0t) | OK (2t) |
-| `fam_eletroduto_corrugado_reforcado` — Eletroduto corrugado reforçado | `eletroduto_corrugado_reforcado` (Eletroduto corrugado reforçado) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | bloqueado (0t) | OK (2t) |
-| `fam_eletroduto_entrada_pontalete` — Pontalete de entrada | sem tipo próprio | bloqueado (0t) | bloqueado (0t) | bloqueado (0t) | bloqueado (0t) | bloqueado (0t) | bloqueado (0t) | bloqueado (0t) | bloqueado (0t) | bloqueado (0t) | bloqueado (0t) | bloqueado (0t) |
-| `fam_eletroduto_rigido` — Eletroduto rígido de PVC | sem tipo próprio | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | bloqueado (0t) | OK (2t) |
-| `fam_eletroduto_rigido_aco` — Eletroduto rígido de aço galvanizado | sem tipo próprio | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | bloqueado (0t) | OK (2t) |
-| `fam_eletroduto_rigido_pvc_cinza` — Eletroduto rígido de PVC cinza | sem tipo próprio | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | bloqueado (0t) | OK (2t) |
-| `fam_eletroduto_rigido_pvc_preto` — Eletroduto rígido de PVC preto | sem tipo próprio | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | bloqueado (0t) | OK (2t) |
-| `fam_leito_cabos_reta` — Leito de cabos reto | `leito_cabos` (Leito de cabos) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | não suportado (1t) | OK (1t) | OK (2t+curva90×1) | bloqueado (0t) | OK (2t) |
-| `fam_pvc_esgoto_tubo` — Tubo de esgoto PVC (bolsa e ponta) | sem tipo próprio | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | bloqueado (0t) | OK (2t) |
+| `fam_eletrocalha_perfurada_reta` — Eletrocalha perfilada reta | `eletrocalha_perfurada` (Eletrocalha perfilada) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | não suportado (1t) | OK (1t) | OK (2t+curva90×1) | OK (2t) | OK (2t) |
+| `fam_eletrocalha_reta` — Eletrocalha reta | `eletrocalha_metalica` (Eletrocalha metálica) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | não suportado (1t) | OK (1t) | OK (2t+curva90×1) | OK (2t) | OK (2t) |
+| `fam_eletroduto_corrugado_amarelo` — Eletroduto corrugado amarelo | `eletroduto_corrugado` (Eletroduto corrugado amarelo) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | OK (2t+luva×1) | OK (2t) |
+| `fam_eletroduto_corrugado_amarelo_real` — Eletroduto corrugado amarelo ondulado | sem tipo próprio | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | OK (2t+luva×1) | OK (2t) |
+| `fam_eletroduto_corrugado_laranja_real` — Eletroduto corrugado laranja ondulado | sem tipo próprio | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | OK (2t+luva×1) | OK (2t) |
+| `fam_eletroduto_corrugado_reforcado` — Eletroduto corrugado reforçado | `eletroduto_corrugado_reforcado` (Eletroduto corrugado reforçado) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | OK (2t+luva×1) | OK (2t) |
+| `fam_eletroduto_rigido` — Eletroduto rígido de PVC | sem tipo próprio | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | OK (2t+luva×1) | OK (2t) |
+| `fam_eletroduto_rigido_aco` — Eletroduto rígido de aço galvanizado | sem tipo próprio | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | OK (2t+luva×1) | OK (2t) |
+| `fam_eletroduto_rigido_pvc_cinza` — Eletroduto rígido de PVC cinza | sem tipo próprio | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | OK (2t+luva×1) | OK (2t) |
+| `fam_eletroduto_rigido_pvc_preto` — Eletroduto rígido de PVC preto | sem tipo próprio | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | OK (2t+luva×1) | OK (2t) |
+| `fam_leito_cabos_reta` — Leito de cabos reto | `leito_cabos` (Leito de cabos) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | não suportado (1t) | OK (1t) | OK (2t+curva90×1) | OK (2t) | OK (2t) |
+| `fam_pvc_esgoto_tubo` — Tubo de esgoto PVC (bolsa e ponta) | sem tipo próprio | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | OK (2t) | OK (2t) |
 | `fam_pvc_esgoto_tubo_corte` — Tubo de esgoto PVC (trecho cortado) | `pvc_esgoto` (Esgoto PVC) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | OK (2t+luva×1) | OK (2t) |
 | `fam_pvc_soldavel_tubo` — Tubo de PVC soldável (bolsa e ponta) | `pvc_soldavel_bolsa` (Água fria soldável (bolsa e ponta)) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | OK (2t) | OK (2t) |
 | `fam_pvc_soldavel_tubo_corte` — Tubo de PVC soldável (trecho cortado) | `pvc_soldavel` (Água fria soldável) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | OK (2t+luva×1) | OK (2t) |
 | `fam_tubo_agua_fria` — Tubo de água fria PVC (reto) | `agua_fria_soldavel` (Água fria PVC soldável) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | OK (2t+luva×1) | OK (2t) |
 | `fam_tubo_aq` — Tubo de água quente CPVC (reto) | `agua_quente_cpvc` (Água quente CPVC) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | OK (2t+luva×1) | OK (2t) |
-| `fam_tubo_esgoto` — Tubo de esgoto PVC (reto) | sem tipo próprio | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | bloqueado (0t) | OK (2t) |
+| `fam_tubo_esgoto` — Tubo de esgoto PVC (reto) | sem tipo próprio | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | OK (2t+luva×1) | OK (2t) |
 | `fam_tubo_gas` — Tubo de gás (reto) | `gas_multicamada` (Gás multicamada) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | OK (2t+luva×1) | OK (2t) |
 | `fam_tubo_inc` — Tubo de incêndio (reto) | `incendio_aco` (Incêndio aço) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | OK (2t+luva×1) | OK (2t) |
 | `fam_tubo_pluvial` — Tubo de águas pluviais PVC (reto) | `pluvial_pvc` (Pluvial PVC) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | OK (2t+luva×1) | OK (2t) |
@@ -73,7 +61,7 @@ Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele 
 | `fam_duto_redondo` | S7 | não suportado | sim | 1 (1 tubos) | — | DN 100→100; tubos novos: 1; ligado ao anterior: true; família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem red… | família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem redução a inserir. | não | nenhum (projeção do corpo) |
 | `fam_duto_redondo` | S8 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(3.00m) | — | não | nenhum (projeção do corpo) |
 | `fam_duto_redondo` | S9 | não suportado | sim | 3 (2 tubos) | curva90×1 | porta: fam_difusor_redondo.ar DN 100; conectou: false; tubos: x(4.80m) + z(0.80m) | rede: conexao_afastada | não | nenhum (projeção do corpo) |
-| `fam_duto_redondo` | S10 | bloqueado | não | 0 (0 tubos) | — | tubos: 0; peças: {} | Bloqueado: trecho de 7000 mm passa da barra de 6000 mm e o tipo de tubulação não tem luva nem barra com bolsa: não há emenda possível entre as barras. Sugestão: clique um ponto intermediário para div… | não | nenhum (projeção do corpo) |
+| `fam_duto_redondo` | S10 | OK | sim | 2 (2 tubos) | — | tubos: 2; peças: {} | — | não | nenhum (projeção do corpo) |
 | `fam_duto_redondo` | S11 | OK | sim | 2 (2 tubos) | — | planta: OK (z(2.00m)); coluna 3D: OK (z(2.00m)) | — | não | nenhum (projeção do corpo) |
 | `fam_duto_retangular` | S1 | OK | sim | 1 (1 tubos) | — | tubos: x(3.00m) | — | não | nenhum (projeção do corpo) |
 | `fam_duto_retangular` | S2 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(2.70m) + z(1.20m) | — | não | nenhum (projeção do corpo) |
@@ -84,7 +72,7 @@ Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele 
 | `fam_duto_retangular` | S7 | não suportado | sim | 1 (1 tubos) | — | DN 100→100; tubos novos: 1; ligado ao anterior: true; família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem red… | família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem redução a inserir. | não | nenhum (projeção do corpo) |
 | `fam_duto_retangular` | S8 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(3.00m) | — | não | nenhum (projeção do corpo) |
 | `fam_duto_retangular` | S9 | não suportado | sim | 1 (1 tubos) | — | porta: fam_difusor_quadrado.ar DN 100; conectou: false; tubos: x(5.00m) | — | não | nenhum (projeção do corpo) |
-| `fam_duto_retangular` | S10 | bloqueado | não | 0 (0 tubos) | — | tubos: 0; peças: {} | Bloqueado: trecho de 7000 mm passa da barra de 6000 mm e o tipo de tubulação não tem luva nem barra com bolsa: não há emenda possível entre as barras. Sugestão: clique um ponto intermediário para div… | não | nenhum (projeção do corpo) |
+| `fam_duto_retangular` | S10 | OK | sim | 2 (2 tubos) | — | tubos: 2; peças: {} | — | não | nenhum (projeção do corpo) |
 | `fam_duto_retangular` | S11 | OK | sim | 2 (2 tubos) | — | planta: OK (z(2.00m)); coluna 3D: OK (z(2.00m)) | — | não | nenhum (projeção do corpo) |
 | `fam_eletrica_tubo` | S1 | OK | sim | 1 (1 tubos) | — | tubos: x(3.00m) | — | não | nenhum (projeção do corpo) |
 | `fam_eletrica_tubo` | S2 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(2.91m) + z(1.41m) | rede: conexao_afastada | não | Símbolo de planta |
@@ -95,7 +83,7 @@ Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele 
 | `fam_eletrica_tubo` | S7 | OK | sim | 2 (1 tubos) | reducao×1 | DN 20→25; tubos novos: 1; ligado ao anterior: true | rede: conexao_afastada, dn_incoerente | não | Redução (planta) |
 | `fam_eletrica_tubo` | S8 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(3.00m) | — | não | nenhum (projeção do corpo) |
 | `fam_eletrica_tubo` | S9 | OK | sim | 3 (2 tubos) | curva90×1 | porta: fam_caixa_4x2.c12 DN 20; conectou: true; tubos: x(4.91m) + z(0.86m) | rede: conexao_afastada, incompativel | não | Símbolo de planta |
-| `fam_eletrica_tubo` | S10 | bloqueado | não | 0 (0 tubos) | — | tubos: 0; peças: {} | Bloqueado: trecho de 7000 mm passa do comprimento máximo da família (6000 mm). Clique um ponto intermediário para dividir o trecho. | não | nenhum (projeção do corpo) |
+| `fam_eletrica_tubo` | S10 | OK | sim | 2 (2 tubos) | — | tubos: 2; peças: {} | rede: conexao_afastada | não | nenhum (projeção do corpo) |
 | `fam_eletrica_tubo` | S11 | OK | sim | 2 (2 tubos) | — | planta: OK (z(2.00m)); coluna 3D: OK (z(2.00m)) | — | não | nenhum (projeção do corpo) |
 | `fam_eletrica_tubo_corte` | S1 | OK | sim | 1 (1 tubos) | — | tubos: x(3.00m) | — | não | nenhum (projeção do corpo) |
 | `fam_eletrica_tubo_corte` | S2 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(2.92m) + z(1.44m) | — | não | nenhum (projeção do corpo) |
@@ -117,7 +105,7 @@ Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele 
 | `fam_eletrocalha_perfurada_reta` | S7 | não suportado | sim | 1 (1 tubos) | — | DN 100→100; tubos novos: 1; ligado ao anterior: true; família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem red… | família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem redução a inserir. | não | Símbolo de planta |
 | `fam_eletrocalha_perfurada_reta` | S8 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(3.00m) | — | não | Símbolo de planta |
 | `fam_eletrocalha_perfurada_reta` | S9 | OK | sim | 3 (2 tubos) | curva90×1 | porta: fam_eletrocalha_caixa_ligacao.a DN 100; conectou: true; tubos: x(4.80m) + z(0.80m) | rede: dn_incoerente | não | Símbolo de planta |
-| `fam_eletrocalha_perfurada_reta` | S10 | bloqueado | não | 0 (0 tubos) | — | tubos: 0; peças: {} | Bloqueado: trecho de 7000 mm passa da barra de 6000 mm e o tipo de tubulação não tem luva nem barra com bolsa: não há emenda possível entre as barras. Sugestão: clique um ponto intermediário para div… | não | nenhum (projeção do corpo) |
+| `fam_eletrocalha_perfurada_reta` | S10 | OK | sim | 2 (2 tubos) | — | tubos: 2; peças: {} | — | não | Símbolo de planta |
 | `fam_eletrocalha_perfurada_reta` | S11 | OK | sim | 2 (2 tubos) | — | planta: OK (z(2.00m)); coluna 3D: OK (z(2.00m)) | — | não | Símbolo de planta |
 | `fam_eletrocalha_reta` | S1 | OK | sim | 1 (1 tubos) | — | tubos: x(3.00m) | — | não | nenhum (projeção do corpo) |
 | `fam_eletrocalha_reta` | S2 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(2.80m) + z(1.30m) | — | não | nenhum (projeção do corpo) |
@@ -128,7 +116,7 @@ Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele 
 | `fam_eletrocalha_reta` | S7 | não suportado | sim | 1 (1 tubos) | — | DN 100→100; tubos novos: 1; ligado ao anterior: true; família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem red… | família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem redução a inserir. | não | nenhum (projeção do corpo) |
 | `fam_eletrocalha_reta` | S8 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(3.00m) | — | não | nenhum (projeção do corpo) |
 | `fam_eletrocalha_reta` | S9 | OK | sim | 3 (2 tubos) | curva90×1 | porta: fam_eletrocalha_caixa_ligacao.a DN 100; conectou: true; tubos: x(4.80m) + z(0.80m) | rede: dn_incoerente | não | nenhum (projeção do corpo) |
-| `fam_eletrocalha_reta` | S10 | bloqueado | não | 0 (0 tubos) | — | tubos: 0; peças: {} | Bloqueado: trecho de 7000 mm passa da barra de 6000 mm e o tipo de tubulação não tem luva nem barra com bolsa: não há emenda possível entre as barras. Sugestão: clique um ponto intermediário para div… | não | nenhum (projeção do corpo) |
+| `fam_eletrocalha_reta` | S10 | OK | sim | 2 (2 tubos) | — | tubos: 2; peças: {} | — | não | nenhum (projeção do corpo) |
 | `fam_eletrocalha_reta` | S11 | OK | sim | 2 (2 tubos) | — | planta: OK (z(2.00m)); coluna 3D: OK (z(2.00m)) | — | não | nenhum (projeção do corpo) |
 | `fam_eletroduto_corrugado_amarelo` | S1 | OK | sim | 1 (1 tubos) | — | tubos: x(3.00m) | — | não | nenhum (projeção do corpo) |
 | `fam_eletroduto_corrugado_amarelo` | S2 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(2.89m) + z(1.39m) | — | não | Símbolo de planta |
@@ -139,7 +127,7 @@ Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele 
 | `fam_eletroduto_corrugado_amarelo` | S7 | OK | sim | 2 (1 tubos) | reducao×1 | DN 25→20; tubos novos: 1; ligado ao anterior: true | rede: conexao_afastada, dn_incoerente | não | Redução (planta) |
 | `fam_eletroduto_corrugado_amarelo` | S8 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(3.00m) | — | não | nenhum (projeção do corpo) |
 | `fam_eletroduto_corrugado_amarelo` | S9 | OK | sim | 3 (2 tubos) | curva90×1 | porta: fam_tomada_2p_t.eletroduto DN 25; conectou: true; tubos: x(4.89m) + z(0.89m) | — | não | Símbolo de planta |
-| `fam_eletroduto_corrugado_amarelo` | S10 | bloqueado | não | 0 (0 tubos) | — | tubos: 0; peças: {} | Bloqueado: trecho de 7000 mm passa do comprimento máximo da família (6000 mm). Clique um ponto intermediário para dividir o trecho. | não | nenhum (projeção do corpo) |
+| `fam_eletroduto_corrugado_amarelo` | S10 | OK | sim | 3 (2 tubos) | luva×1 | tubos: 2; peças: {"luva":1} | — | não | Luva (planta) |
 | `fam_eletroduto_corrugado_amarelo` | S11 | OK | sim | 2 (2 tubos) | — | planta: OK (z(2.00m)); coluna 3D: OK (z(2.00m)) | — | não | nenhum (projeção do corpo) |
 | `fam_eletroduto_corrugado_amarelo_real` | S1 | OK | sim | 1 (1 tubos) | — | tubos: x(3.00m) | — | não | Eletroduto corrugado (planta) |
 | `fam_eletroduto_corrugado_amarelo_real` | S2 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(2.91m) + z(1.41m) | — | não | Eletroduto corrugado (planta), Símbolo de planta |
@@ -150,7 +138,7 @@ Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele 
 | `fam_eletroduto_corrugado_amarelo_real` | S7 | OK | sim | 2 (1 tubos) | reducao×1 | DN 20→25; tubos novos: 1; ligado ao anterior: true | rede: conexao_afastada, dn_incoerente | não | Eletroduto corrugado (planta), Redução (planta) |
 | `fam_eletroduto_corrugado_amarelo_real` | S8 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(3.00m) | — | não | Eletroduto corrugado (planta) |
 | `fam_eletroduto_corrugado_amarelo_real` | S9 | OK | sim | 3 (2 tubos) | curva90×1 | porta: fam_caixa_4x2.c12 DN 20; conectou: true; tubos: x(4.91m) + z(0.86m) | — | não | Eletroduto corrugado (planta), Símbolo de planta |
-| `fam_eletroduto_corrugado_amarelo_real` | S10 | bloqueado | não | 0 (0 tubos) | — | tubos: 0; peças: {} | Bloqueado: trecho de 7000 mm passa do comprimento máximo da família (6000 mm). Clique um ponto intermediário para dividir o trecho. | não | nenhum (projeção do corpo) |
+| `fam_eletroduto_corrugado_amarelo_real` | S10 | OK | sim | 3 (2 tubos) | luva×1 | tubos: 2; peças: {"luva":1} | — | não | Eletroduto corrugado (planta), Luva (planta) |
 | `fam_eletroduto_corrugado_amarelo_real` | S11 | OK | sim | 2 (2 tubos) | — | planta: OK (z(2.00m)); coluna 3D: OK (z(2.00m)) | — | não | Eletroduto corrugado (planta) |
 | `fam_eletroduto_corrugado_laranja_real` | S1 | OK | sim | 1 (1 tubos) | — | tubos: x(3.00m) | — | não | Eletroduto corrugado (planta) |
 | `fam_eletroduto_corrugado_laranja_real` | S2 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(2.91m) + z(1.41m) | — | não | Eletroduto corrugado (planta), Símbolo de planta |
@@ -161,7 +149,7 @@ Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele 
 | `fam_eletroduto_corrugado_laranja_real` | S7 | OK | sim | 2 (1 tubos) | reducao×1 | DN 20→25; tubos novos: 1; ligado ao anterior: true | rede: conexao_afastada, dn_incoerente | não | Eletroduto corrugado (planta), Redução (planta) |
 | `fam_eletroduto_corrugado_laranja_real` | S8 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(3.00m) | — | não | Eletroduto corrugado (planta) |
 | `fam_eletroduto_corrugado_laranja_real` | S9 | OK | sim | 3 (2 tubos) | curva90×1 | porta: fam_caixa_4x2.c12 DN 20; conectou: true; tubos: x(4.91m) + z(0.86m) | — | não | Eletroduto corrugado (planta), Símbolo de planta |
-| `fam_eletroduto_corrugado_laranja_real` | S10 | bloqueado | não | 0 (0 tubos) | — | tubos: 0; peças: {} | Bloqueado: trecho de 7000 mm passa do comprimento máximo da família (6000 mm). Clique um ponto intermediário para dividir o trecho. | não | nenhum (projeção do corpo) |
+| `fam_eletroduto_corrugado_laranja_real` | S10 | OK | sim | 3 (2 tubos) | luva×1 | tubos: 2; peças: {"luva":1} | — | não | Eletroduto corrugado (planta), Luva (planta) |
 | `fam_eletroduto_corrugado_laranja_real` | S11 | OK | sim | 2 (2 tubos) | — | planta: OK (z(2.00m)); coluna 3D: OK (z(2.00m)) | — | não | Eletroduto corrugado (planta) |
 | `fam_eletroduto_corrugado_reforcado` | S1 | OK | sim | 1 (1 tubos) | — | tubos: x(3.00m) | — | não | nenhum (projeção do corpo) |
 | `fam_eletroduto_corrugado_reforcado` | S2 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(2.89m) + z(1.39m) | — | não | Símbolo de planta |
@@ -172,19 +160,8 @@ Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele 
 | `fam_eletroduto_corrugado_reforcado` | S7 | OK | sim | 2 (1 tubos) | reducao×1 | DN 25→20; tubos novos: 1; ligado ao anterior: true | rede: conexao_afastada, dn_incoerente | não | Redução (planta) |
 | `fam_eletroduto_corrugado_reforcado` | S8 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(3.00m) | — | não | nenhum (projeção do corpo) |
 | `fam_eletroduto_corrugado_reforcado` | S9 | OK | sim | 3 (2 tubos) | curva90×1 | porta: fam_tomada_2p_t.eletroduto DN 25; conectou: true; tubos: x(4.89m) + z(0.89m) | — | não | Símbolo de planta |
-| `fam_eletroduto_corrugado_reforcado` | S10 | bloqueado | não | 0 (0 tubos) | — | tubos: 0; peças: {} | Bloqueado: trecho de 7000 mm passa do comprimento máximo da família (6000 mm). Clique um ponto intermediário para dividir o trecho. | não | nenhum (projeção do corpo) |
+| `fam_eletroduto_corrugado_reforcado` | S10 | OK | sim | 3 (2 tubos) | luva×1 | tubos: 2; peças: {"luva":1} | — | não | Luva (planta) |
 | `fam_eletroduto_corrugado_reforcado` | S11 | OK | sim | 2 (2 tubos) | — | planta: OK (z(2.00m)); coluna 3D: OK (z(2.00m)) | — | não | nenhum (projeção do corpo) |
-| `fam_eletroduto_entrada_pontalete` | S1 | bloqueado | não | 0 (0 tubos) | — | tubos:  | Bloqueado: trecho de 3000 mm passa do comprimento máximo da família (200 mm). Clique um ponto intermediário para dividir o trecho. | não | nenhum (projeção do corpo) |
-| `fam_eletroduto_entrada_pontalete` | S2 | bloqueado | não | 0 (0 tubos) | — | tubos:  | Bloqueado: trecho de 1500 mm passa do comprimento máximo da família (200 mm). Clique um ponto intermediário para dividir o trecho. | não | nenhum (projeção do corpo) |
-| `fam_eletroduto_entrada_pontalete` | S3 | bloqueado | não | 0 (0 tubos) | — | tubos:  | Bloqueado: trecho de 3000 mm passa do comprimento máximo da família (200 mm). Clique um ponto intermediário para dividir o trecho. | não | nenhum (projeção do corpo) |
-| `fam_eletroduto_entrada_pontalete` | S4 | bloqueado | não | 0 (0 tubos) | — | tubos:  | Bloqueado: trecho de 2828 mm passa do comprimento máximo da família (200 mm). Clique um ponto intermediário para dividir o trecho. | não | nenhum (projeção do corpo) |
-| `fam_eletroduto_entrada_pontalete` | S5 | bloqueado | não | 0 (0 tubos) | — | tubos: 0; peças: {} | Bloqueado: trecho de 3000 mm passa do comprimento máximo da família (200 mm). Clique um ponto intermediário para dividir o trecho. ; Bloqueado: trecho de 3606 mm passa do comprimento máximo da famíli… | não | nenhum (projeção do corpo) |
-| `fam_eletroduto_entrada_pontalete` | S6 | bloqueado | não | 0 (0 tubos) | — | tubos novos: 0 | Bloqueado: trecho de 1990 mm passa do comprimento máximo da família (200 mm). Clique um ponto intermediário para dividir o trecho. | não | nenhum (projeção do corpo) |
-| `fam_eletroduto_entrada_pontalete` | S7 | bloqueado | não | 0 (0 tubos) | — | DN 100→100; tubos novos: 0; ligado ao anterior: false; família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem re… | Bloqueado: trecho de 2000 mm passa do comprimento máximo da família (200 mm). Clique um ponto intermediário para dividir o trecho. ; família sem parâmetro DN (seção definida pelo tipo): não há mudanç… | não | nenhum (projeção do corpo) |
-| `fam_eletroduto_entrada_pontalete` | S8 | bloqueado | não | 0 (0 tubos) | — | tubos:  | Bloqueado: trecho de 3000 mm passa do comprimento máximo da família (200 mm). Clique um ponto intermediário para dividir o trecho. | não | nenhum (projeção do corpo) |
-| `fam_eletroduto_entrada_pontalete` | S9 | bloqueado | não | 0 (0 tubos) | — | porta: fam_caixa_4x2.c12 DN 100; conectou: false; tubos:  | Bloqueado: trecho de 950 mm passa do comprimento máximo da família (200 mm). Clique um ponto intermediário para dividir o trecho. | não | nenhum (projeção do corpo) |
-| `fam_eletroduto_entrada_pontalete` | S10 | bloqueado | não | 0 (0 tubos) | — | tubos: 0; peças: {} | Bloqueado: trecho de 7000 mm passa do comprimento máximo da família (200 mm). Clique um ponto intermediário para dividir o trecho. | não | nenhum (projeção do corpo) |
-| `fam_eletroduto_entrada_pontalete` | S11 | bloqueado | não | 0 (0 tubos) | — | planta: bloqueado (); coluna 3D: bloqueado () | Bloqueado: trecho de 2000 mm passa do comprimento máximo da família (200 mm). Clique um ponto intermediário para dividir o trecho. ; 3D: Bloqueado: trecho de 2000 mm passa do comprimento máximo da fa… | não | nenhum (projeção do corpo) |
 | `fam_eletroduto_rigido` | S1 | OK | sim | 1 (1 tubos) | — | tubos: x(3.00m) | — | não | nenhum (projeção do corpo) |
 | `fam_eletroduto_rigido` | S2 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(2.91m) + z(1.41m) | — | não | Símbolo de planta |
 | `fam_eletroduto_rigido` | S3 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(2.91m) + z(1.41m) | — | não | Símbolo de planta |
@@ -194,7 +171,7 @@ Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele 
 | `fam_eletroduto_rigido` | S7 | OK | sim | 2 (1 tubos) | reducao×1 | DN 20→25; tubos novos: 1; ligado ao anterior: true | rede: conexao_afastada, dn_incoerente | não | Redução (planta) |
 | `fam_eletroduto_rigido` | S8 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(3.00m) | — | não | nenhum (projeção do corpo) |
 | `fam_eletroduto_rigido` | S9 | OK | sim | 3 (2 tubos) | curva90×1 | porta: fam_caixa_4x2.a DN 20; conectou: true; tubos: x(4.91m) + z(0.91m) | — | não | Símbolo de planta |
-| `fam_eletroduto_rigido` | S10 | bloqueado | não | 0 (0 tubos) | — | tubos: 0; peças: {} | Bloqueado: trecho de 7000 mm passa do comprimento máximo da família (6000 mm). Clique um ponto intermediário para dividir o trecho. | não | nenhum (projeção do corpo) |
+| `fam_eletroduto_rigido` | S10 | OK | sim | 3 (2 tubos) | luva×1 | tubos: 2; peças: {"luva":1} | — | não | Luva (planta) |
 | `fam_eletroduto_rigido` | S11 | OK | sim | 2 (2 tubos) | — | planta: OK (z(2.00m)); coluna 3D: OK (z(2.00m)) | — | não | nenhum (projeção do corpo) |
 | `fam_eletroduto_rigido_aco` | S1 | OK | sim | 1 (1 tubos) | — | tubos: x(3.00m) | — | não | Eletroduto rígido (planta) |
 | `fam_eletroduto_rigido_aco` | S2 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(2.91m) + z(1.41m) | — | não | Eletroduto rígido (planta), Símbolo de planta |
@@ -205,7 +182,7 @@ Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele 
 | `fam_eletroduto_rigido_aco` | S7 | OK | sim | 2 (1 tubos) | reducao×1 | DN 20→25; tubos novos: 1; ligado ao anterior: true | rede: conexao_afastada, dn_incoerente | não | Eletroduto rígido (planta), Redução (planta) |
 | `fam_eletroduto_rigido_aco` | S8 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(3.00m) | — | não | Eletroduto rígido (planta) |
 | `fam_eletroduto_rigido_aco` | S9 | OK | sim | 3 (2 tubos) | curva90×1 | porta: fam_caixa_4x2.c12 DN 20; conectou: true; tubos: x(4.91m) + z(0.86m) | rede: incompativel | não | Eletroduto rígido (planta), Símbolo de planta |
-| `fam_eletroduto_rigido_aco` | S10 | bloqueado | não | 0 (0 tubos) | — | tubos: 0; peças: {} | Bloqueado: trecho de 7000 mm passa do comprimento máximo da família (6000 mm). Clique um ponto intermediário para dividir o trecho. | não | nenhum (projeção do corpo) |
+| `fam_eletroduto_rigido_aco` | S10 | OK | sim | 3 (2 tubos) | luva×1 | tubos: 2; peças: {"luva":1} | — | não | Eletroduto rígido (planta), Luva (planta) |
 | `fam_eletroduto_rigido_aco` | S11 | OK | sim | 2 (2 tubos) | — | planta: OK (z(2.00m)); coluna 3D: OK (z(2.00m)) | — | não | Eletroduto rígido (planta) |
 | `fam_eletroduto_rigido_pvc_cinza` | S1 | OK | sim | 1 (1 tubos) | — | tubos: x(3.00m) | — | não | Eletroduto rígido (planta) |
 | `fam_eletroduto_rigido_pvc_cinza` | S2 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(2.91m) + z(1.41m) | — | não | Eletroduto rígido (planta), Símbolo de planta |
@@ -216,7 +193,7 @@ Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele 
 | `fam_eletroduto_rigido_pvc_cinza` | S7 | OK | sim | 2 (1 tubos) | reducao×1 | DN 20→25; tubos novos: 1; ligado ao anterior: true | rede: conexao_afastada, dn_incoerente | não | Eletroduto rígido (planta), Redução (planta) |
 | `fam_eletroduto_rigido_pvc_cinza` | S8 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(3.00m) | — | não | Eletroduto rígido (planta) |
 | `fam_eletroduto_rigido_pvc_cinza` | S9 | OK | sim | 3 (2 tubos) | curva90×1 | porta: fam_caixa_4x2.c12 DN 20; conectou: true; tubos: x(4.91m) + z(0.86m) | rede: incompativel | não | Eletroduto rígido (planta), Símbolo de planta |
-| `fam_eletroduto_rigido_pvc_cinza` | S10 | bloqueado | não | 0 (0 tubos) | — | tubos: 0; peças: {} | Bloqueado: trecho de 7000 mm passa do comprimento máximo da família (6000 mm). Clique um ponto intermediário para dividir o trecho. | não | nenhum (projeção do corpo) |
+| `fam_eletroduto_rigido_pvc_cinza` | S10 | OK | sim | 3 (2 tubos) | luva×1 | tubos: 2; peças: {"luva":1} | — | não | Eletroduto rígido (planta), Luva (planta) |
 | `fam_eletroduto_rigido_pvc_cinza` | S11 | OK | sim | 2 (2 tubos) | — | planta: OK (z(2.00m)); coluna 3D: OK (z(2.00m)) | — | não | Eletroduto rígido (planta) |
 | `fam_eletroduto_rigido_pvc_preto` | S1 | OK | sim | 1 (1 tubos) | — | tubos: x(3.00m) | — | não | Eletroduto rígido (planta) |
 | `fam_eletroduto_rigido_pvc_preto` | S2 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(2.91m) + z(1.41m) | — | não | Eletroduto rígido (planta), Símbolo de planta |
@@ -227,7 +204,7 @@ Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele 
 | `fam_eletroduto_rigido_pvc_preto` | S7 | OK | sim | 2 (1 tubos) | reducao×1 | DN 20→25; tubos novos: 1; ligado ao anterior: true | rede: conexao_afastada, dn_incoerente | não | Eletroduto rígido (planta), Redução (planta) |
 | `fam_eletroduto_rigido_pvc_preto` | S8 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(3.00m) | — | não | Eletroduto rígido (planta) |
 | `fam_eletroduto_rigido_pvc_preto` | S9 | OK | sim | 3 (2 tubos) | curva90×1 | porta: fam_caixa_4x2.c12 DN 20; conectou: true; tubos: x(4.91m) + z(0.86m) | rede: incompativel | não | Eletroduto rígido (planta), Símbolo de planta |
-| `fam_eletroduto_rigido_pvc_preto` | S10 | bloqueado | não | 0 (0 tubos) | — | tubos: 0; peças: {} | Bloqueado: trecho de 7000 mm passa do comprimento máximo da família (6000 mm). Clique um ponto intermediário para dividir o trecho. | não | nenhum (projeção do corpo) |
+| `fam_eletroduto_rigido_pvc_preto` | S10 | OK | sim | 3 (2 tubos) | luva×1 | tubos: 2; peças: {"luva":1} | — | não | Eletroduto rígido (planta), Luva (planta) |
 | `fam_eletroduto_rigido_pvc_preto` | S11 | OK | sim | 2 (2 tubos) | — | planta: OK (z(2.00m)); coluna 3D: OK (z(2.00m)) | — | não | Eletroduto rígido (planta) |
 | `fam_leito_cabos_reta` | S1 | OK | sim | 1 (1 tubos) | — | tubos: x(3.00m) | — | não | Símbolo de planta |
 | `fam_leito_cabos_reta` | S2 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(2.80m) + z(1.30m) | — | não | Símbolo de planta |
@@ -238,7 +215,7 @@ Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele 
 | `fam_leito_cabos_reta` | S7 | não suportado | sim | 1 (1 tubos) | — | DN 100→100; tubos novos: 1; ligado ao anterior: true; família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem red… | família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem redução a inserir. | não | Símbolo de planta |
 | `fam_leito_cabos_reta` | S8 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(3.00m) | — | não | Símbolo de planta |
 | `fam_leito_cabos_reta` | S9 | OK | sim | 3 (2 tubos) | curva90×1 | porta: fam_eletrocalha_caixa_ligacao.a DN 100; conectou: true; tubos: x(4.80m) + z(0.80m) | rede: dn_incoerente | não | Símbolo de planta |
-| `fam_leito_cabos_reta` | S10 | bloqueado | não | 0 (0 tubos) | — | tubos: 0; peças: {} | Bloqueado: trecho de 7000 mm passa da barra de 6000 mm e o tipo de tubulação não tem luva nem barra com bolsa: não há emenda possível entre as barras. Sugestão: clique um ponto intermediário para div… | não | nenhum (projeção do corpo) |
+| `fam_leito_cabos_reta` | S10 | OK | sim | 2 (2 tubos) | — | tubos: 2; peças: {} | — | não | Símbolo de planta |
 | `fam_leito_cabos_reta` | S11 | OK | sim | 2 (2 tubos) | — | planta: OK (z(2.00m)); coluna 3D: OK (z(2.00m)) | — | não | Símbolo de planta |
 | `fam_pvc_esgoto_tubo` | S1 | OK | sim | 1 (1 tubos) | — | tubos: x(3.00m) | — | sim (1 trechos, 0 conex.) | nenhum (projeção do corpo) |
 | `fam_pvc_esgoto_tubo` | S2 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(2.90m) + z(1.40m) | — | sim (2 trechos, 1 conex.) | nenhum (projeção do corpo) |
@@ -249,7 +226,7 @@ Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele 
 | `fam_pvc_esgoto_tubo` | S7 | OK | sim | 2 (1 tubos) | reducao×1 | DN 100→75; tubos novos: 1; ligado ao anterior: true | rede: conexao_afastada | sim (2 trechos, 1 conex.) | nenhum (projeção do corpo) |
 | `fam_pvc_esgoto_tubo` | S8 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(3.00m) | — | sim (1 trechos, 0 conex.) | nenhum (projeção do corpo) |
 | `fam_pvc_esgoto_tubo` | S9 | OK | sim | 3 (2 tubos) | curva90×1 | porta: fam_caixa_inspecao_quadrada.entrada DN 40; conectou: true; tubos: x(4.96m) + z(0.96m) | — | sim (2 trechos, 1 conex.) | nenhum (projeção do corpo) |
-| `fam_pvc_esgoto_tubo` | S10 | bloqueado | não | 0 (0 tubos) | — | tubos: 0; peças: {} | Bloqueado: trecho de 7000 mm passa do comprimento máximo da família (6000 mm). Clique um ponto intermediário para dividir o trecho. | não | nenhum (projeção do corpo) |
+| `fam_pvc_esgoto_tubo` | S10 | OK | sim | 2 (2 tubos) | — | tubos: 2; peças: {} | rede: conexao_afastada | sim (2 trechos, 0 conex.) | nenhum (projeção do corpo) |
 | `fam_pvc_esgoto_tubo` | S11 | OK | sim | 2 (2 tubos) | — | planta: OK (z(2.00m)); coluna 3D: OK (z(2.00m)) | — | sim (1 trechos, 0 conex.) | nenhum (projeção do corpo) |
 | `fam_pvc_esgoto_tubo_corte` | S1 | OK | sim | 1 (1 tubos) | — | tubos: x(3.00m) | — | sim (1 trechos, 0 conex.) | nenhum (projeção do corpo) |
 | `fam_pvc_esgoto_tubo_corte` | S2 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(2.97m) + z(1.47m) | — | sim (2 trechos, 1 conex.) | nenhum (projeção do corpo) |
@@ -315,7 +292,7 @@ Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele 
 | `fam_tubo_esgoto` | S7 | OK | sim | 2 (1 tubos) | reducao×1 | DN 100→75; tubos novos: 1; ligado ao anterior: true | rede: conexao_afastada | sim (2 trechos, 1 conex.) | nenhum (projeção do corpo) |
 | `fam_tubo_esgoto` | S8 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(3.00m) | — | sim (1 trechos, 0 conex.) | nenhum (projeção do corpo) |
 | `fam_tubo_esgoto` | S9 | OK | sim | 3 (2 tubos) | curva90×1 | porta: fam_caixa_inspecao_quadrada.entrada DN 100; conectou: true; tubos: x(4.90m) + z(0.90m) | — | sim (2 trechos, 1 conex.) | nenhum (projeção do corpo) |
-| `fam_tubo_esgoto` | S10 | bloqueado | não | 0 (0 tubos) | — | tubos: 0; peças: {} | Bloqueado: trecho de 7000 mm passa do comprimento máximo da família (6000 mm). Clique um ponto intermediário para dividir o trecho. | não | nenhum (projeção do corpo) |
+| `fam_tubo_esgoto` | S10 | OK | sim | 3 (2 tubos) | luva×1 | tubos: 2; peças: {"luva":1} | rede: conexao_afastada | sim (2 trechos, 1 conex.) | nenhum (projeção do corpo) |
 | `fam_tubo_esgoto` | S11 | OK | sim | 2 (2 tubos) | — | planta: OK (z(2.00m)); coluna 3D: OK (z(2.00m)) | — | sim (1 trechos, 0 conex.) | nenhum (projeção do corpo) |
 | `fam_tubo_gas` | S1 | OK | sim | 1 (1 tubos) | — | tubos: x(3.00m) | — | sim (1 trechos, 0 conex.) | nenhum (projeção do corpo) |
 | `fam_tubo_gas` | S2 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(2.96m) + z(1.46m) | — | sim (2 trechos, 1 conex.) | nenhum (projeção do corpo) |
@@ -393,7 +370,7 @@ Cada item traz o custo: **ligar existente (barato)** quando a peça/família já
 7. **Cortes/elevações** — Sem símbolo próprio de corte/elevação (vistas: nenhuma); usar o corpo 3D existente. — _criar peça/família (caro)_
 8. **Quantitativo** — Fora do quantitativo hidráulico por categoria duto; usar o quantitativo do sistema (hvac). — _ligar existente (barato)_
 9. **Migração de ids** — Famílias do mesmo domínio (ar_insuflamento): fam_duto_retangular; tipos: duto_retangular→fam_duto_retangular, duto_redondo→fam_duto_redondo; já tem tipo: mapear/aliases das famílias antigas do domínio para o id canônico. — _ligar existente (barato)_
-10. **Cenários da matriz** — Cenários que não fecham OK: não suportado em S7, S9; bloqueado em S10. — _criar peça/família (caro)_
+10. **Cenários da matriz** — Cenários que não fecham OK: não suportado em S7, S9. — _criar peça/família (caro)_
 
 ### `fam_duto_retangular` — Duto retangular (tipo `duto_retangular`)
 
@@ -406,7 +383,7 @@ Cada item traz o custo: **ligar existente (barato)** quando a peça/família já
 7. **Cortes/elevações** — Sem símbolo próprio de corte/elevação (vistas: nenhuma); usar o corpo 3D existente. — _criar peça/família (caro)_
 8. **Quantitativo** — Fora do quantitativo hidráulico por categoria duto; usar o quantitativo do sistema (hvac). — _ligar existente (barato)_
 9. **Migração de ids** — Famílias do mesmo domínio (ar_insuflamento): fam_duto_redondo; tipos: duto_retangular→fam_duto_retangular, duto_redondo→fam_duto_redondo; já tem tipo: mapear/aliases das famílias antigas do domínio para o id canônico. — _ligar existente (barato)_
-10. **Cenários da matriz** — Cenários que não fecham OK: não suportado em S7, S9; bloqueado em S10. — _criar peça/família (caro)_
+10. **Cenários da matriz** — Cenários que não fecham OK: não suportado em S7, S9. — _criar peça/família (caro)_
 
 ### `fam_eletrica_tubo` — Eletroduto rígido soldável com bolsa (sem tipo próprio)
 
@@ -417,8 +394,7 @@ Cada item traz o custo: **ligar existente (barato)** quando a peça/família já
 5. **Símbolo em planta** — Sem símbolo próprio de planta; hoje depende da projeção do corpo/eixo. — _criar peça/família (caro)_
 6. **Cortes/elevações** — Sem símbolo próprio de corte/elevação (vistas: nenhuma); usar o corpo 3D existente. — _criar peça/família (caro)_
 7. **Quantitativo** — Fora do quantitativo hidráulico por categoria eletroduto; usar o quantitativo do sistema (eletrico). — _ligar existente (barato)_
-8. **Migração de ids** — Famílias do mesmo domínio (eletroduto): fam_eletrica_tubo_corte, fam_eletroduto_corrugado_amarelo, fam_eletroduto_corrugado_amarelo_real, fam_eletroduto_corrugado_laranja_real, fam_eletroduto_corrugado_reforcado, fam_eletroduto_entrada_pontalete, fam_eletroduto_rigido, fam_eletroduto_rigido_aco, fam_eletroduto_rigido_pvc_cinza, fam_eletroduto_rigido_pvc_preto; tipos: eletroduto_pvc_rigido→fam_eletrica_tubo_corte, eletroduto_corrugado→fam_eletroduto_corrugado_amarelo, eletroduto_corrugado_reforcado→fam_eletroduto_corrugado_reforcado; sem tipo próprio: decidir id canônico e mapear/aliases. — _ligar existente (barato)_
-9. **Cenários da matriz** — Cenários que não fecham OK: bloqueado em S10. — _criar peça/família (caro)_
+8. **Migração de ids** — Famílias do mesmo domínio (eletroduto): fam_eletrica_tubo_corte, fam_eletroduto_corrugado_amarelo, fam_eletroduto_corrugado_amarelo_real, fam_eletroduto_corrugado_laranja_real, fam_eletroduto_corrugado_reforcado, fam_eletroduto_rigido, fam_eletroduto_rigido_aco, fam_eletroduto_rigido_pvc_cinza, fam_eletroduto_rigido_pvc_preto; tipos: eletroduto_pvc_rigido→fam_eletrica_tubo_corte, eletroduto_corrugado→fam_eletroduto_corrugado_amarelo, eletroduto_corrugado_reforcado→fam_eletroduto_corrugado_reforcado; sem tipo próprio: decidir id canônico e mapear/aliases. — _ligar existente (barato)_
 
 ### `fam_eletrica_tubo_corte` — Eletroduto rígido soldável cortado (tipo `eletroduto_pvc_rigido`)
 
@@ -430,7 +406,7 @@ Cada item traz o custo: **ligar existente (barato)** quando a peça/família já
 6. **Símbolo em planta** — Sem símbolo próprio de planta; hoje depende da projeção do corpo/eixo. — _criar peça/família (caro)_
 7. **Cortes/elevações** — Sem símbolo próprio de corte/elevação (vistas: nenhuma); usar o corpo 3D existente. — _criar peça/família (caro)_
 8. **Quantitativo** — Fora do quantitativo hidráulico por categoria eletroduto; usar o quantitativo do sistema (eletrico). — _ligar existente (barato)_
-9. **Migração de ids** — Famílias do mesmo domínio (eletroduto): fam_eletrica_tubo, fam_eletroduto_corrugado_amarelo, fam_eletroduto_corrugado_amarelo_real, fam_eletroduto_corrugado_laranja_real, fam_eletroduto_corrugado_reforcado, fam_eletroduto_entrada_pontalete, fam_eletroduto_rigido, fam_eletroduto_rigido_aco, fam_eletroduto_rigido_pvc_cinza, fam_eletroduto_rigido_pvc_preto; tipos: eletroduto_pvc_rigido→fam_eletrica_tubo_corte, eletroduto_corrugado→fam_eletroduto_corrugado_amarelo, eletroduto_corrugado_reforcado→fam_eletroduto_corrugado_reforcado; já tem tipo: mapear/aliases das famílias antigas do domínio para o id canônico. — _ligar existente (barato)_
+9. **Migração de ids** — Famílias do mesmo domínio (eletroduto): fam_eletrica_tubo, fam_eletroduto_corrugado_amarelo, fam_eletroduto_corrugado_amarelo_real, fam_eletroduto_corrugado_laranja_real, fam_eletroduto_corrugado_reforcado, fam_eletroduto_rigido, fam_eletroduto_rigido_aco, fam_eletroduto_rigido_pvc_cinza, fam_eletroduto_rigido_pvc_preto; tipos: eletroduto_pvc_rigido→fam_eletrica_tubo_corte, eletroduto_corrugado→fam_eletroduto_corrugado_amarelo, eletroduto_corrugado_reforcado→fam_eletroduto_corrugado_reforcado; já tem tipo: mapear/aliases das famílias antigas do domínio para o id canônico. — _ligar existente (barato)_
 
 ### `fam_eletrocalha_perfurada_reta` — Eletrocalha perfilada reta (tipo `eletrocalha_perfurada`)
 
@@ -443,7 +419,7 @@ Cada item traz o custo: **ligar existente (barato)** quando a peça/família já
 7. **Cortes/elevações** — Sem símbolo próprio de corte/elevação (vistas: planta); usar o corpo 3D existente. — _criar peça/família (caro)_
 8. **Quantitativo** — Fora do quantitativo hidráulico por categoria eletroduto; usar o quantitativo do sistema (eletrico). — _ligar existente (barato)_
 9. **Migração de ids** — Famílias do mesmo domínio (eletrocalha): fam_eletrocalha_reta, fam_leito_cabos_reta; tipos: eletrocalha_metalica→fam_eletrocalha_reta, eletrocalha_perfurada→fam_eletrocalha_perfurada_reta, leito_cabos→fam_leito_cabos_reta; já tem tipo: mapear/aliases das famílias antigas do domínio para o id canônico. — _ligar existente (barato)_
-10. **Cenários da matriz** — Cenários que não fecham OK: não suportado em S7; bloqueado em S10. — _criar peça/família (caro)_
+10. **Cenários da matriz** — Cenários que não fecham OK: não suportado em S7. — _criar peça/família (caro)_
 
 ### `fam_eletrocalha_reta` — Eletrocalha reta (tipo `eletrocalha_metalica`)
 
@@ -456,7 +432,7 @@ Cada item traz o custo: **ligar existente (barato)** quando a peça/família já
 7. **Cortes/elevações** — Sem símbolo próprio de corte/elevação (vistas: nenhuma); usar o corpo 3D existente. — _criar peça/família (caro)_
 8. **Quantitativo** — Fora do quantitativo hidráulico por categoria eletroduto; usar o quantitativo do sistema (eletrico). — _ligar existente (barato)_
 9. **Migração de ids** — Famílias do mesmo domínio (eletrocalha): fam_eletrocalha_perfurada_reta, fam_leito_cabos_reta; tipos: eletrocalha_metalica→fam_eletrocalha_reta, eletrocalha_perfurada→fam_eletrocalha_perfurada_reta, leito_cabos→fam_leito_cabos_reta; já tem tipo: mapear/aliases das famílias antigas do domínio para o id canônico. — _ligar existente (barato)_
-10. **Cenários da matriz** — Cenários que não fecham OK: não suportado em S7; bloqueado em S10. — _criar peça/família (caro)_
+10. **Cenários da matriz** — Cenários que não fecham OK: não suportado em S7. — _criar peça/família (caro)_
 
 ### `fam_eletroduto_corrugado_amarelo` — Eletroduto corrugado amarelo (tipo `eletroduto_corrugado`)
 
@@ -467,8 +443,7 @@ Cada item traz o custo: **ligar existente (barato)** quando a peça/família já
 5. **Símbolo em planta** — Sem símbolo próprio de planta; hoje depende da projeção do corpo/eixo. — _criar peça/família (caro)_
 6. **Cortes/elevações** — Sem símbolo próprio de corte/elevação (vistas: nenhuma); usar o corpo 3D existente. — _criar peça/família (caro)_
 7. **Quantitativo** — Fora do quantitativo hidráulico por categoria eletroduto; usar o quantitativo do sistema (eletrico). — _ligar existente (barato)_
-8. **Migração de ids** — Famílias do mesmo domínio (eletroduto): fam_eletrica_tubo, fam_eletrica_tubo_corte, fam_eletroduto_corrugado_amarelo_real, fam_eletroduto_corrugado_laranja_real, fam_eletroduto_corrugado_reforcado, fam_eletroduto_entrada_pontalete, fam_eletroduto_rigido, fam_eletroduto_rigido_aco, fam_eletroduto_rigido_pvc_cinza, fam_eletroduto_rigido_pvc_preto; tipos: eletroduto_pvc_rigido→fam_eletrica_tubo_corte, eletroduto_corrugado→fam_eletroduto_corrugado_amarelo, eletroduto_corrugado_reforcado→fam_eletroduto_corrugado_reforcado; já tem tipo: mapear/aliases das famílias antigas do domínio para o id canônico. — _ligar existente (barato)_
-9. **Cenários da matriz** — Cenários que não fecham OK: bloqueado em S10. — _criar peça/família (caro)_
+8. **Migração de ids** — Famílias do mesmo domínio (eletroduto): fam_eletrica_tubo, fam_eletrica_tubo_corte, fam_eletroduto_corrugado_amarelo_real, fam_eletroduto_corrugado_laranja_real, fam_eletroduto_corrugado_reforcado, fam_eletroduto_rigido, fam_eletroduto_rigido_aco, fam_eletroduto_rigido_pvc_cinza, fam_eletroduto_rigido_pvc_preto; tipos: eletroduto_pvc_rigido→fam_eletrica_tubo_corte, eletroduto_corrugado→fam_eletroduto_corrugado_amarelo, eletroduto_corrugado_reforcado→fam_eletroduto_corrugado_reforcado; já tem tipo: mapear/aliases das famílias antigas do domínio para o id canônico. — _ligar existente (barato)_
 
 ### `fam_eletroduto_corrugado_amarelo_real` — Eletroduto corrugado amarelo ondulado (sem tipo próprio)
 
@@ -479,8 +454,7 @@ Cada item traz o custo: **ligar existente (barato)** quando a peça/família já
 5. **Símbolo em planta** — Símbolo de planta próprio (planta). — _ligar existente (barato)_
 6. **Cortes/elevações** — Sem símbolo próprio de corte/elevação (vistas: planta); usar o corpo 3D existente. — _criar peça/família (caro)_
 7. **Quantitativo** — Fora do quantitativo hidráulico por categoria eletroduto; usar o quantitativo do sistema (eletrico). — _ligar existente (barato)_
-8. **Migração de ids** — Famílias do mesmo domínio (eletroduto): fam_eletrica_tubo, fam_eletrica_tubo_corte, fam_eletroduto_corrugado_amarelo, fam_eletroduto_corrugado_laranja_real, fam_eletroduto_corrugado_reforcado, fam_eletroduto_entrada_pontalete, fam_eletroduto_rigido, fam_eletroduto_rigido_aco, fam_eletroduto_rigido_pvc_cinza, fam_eletroduto_rigido_pvc_preto; tipos: eletroduto_pvc_rigido→fam_eletrica_tubo_corte, eletroduto_corrugado→fam_eletroduto_corrugado_amarelo, eletroduto_corrugado_reforcado→fam_eletroduto_corrugado_reforcado; sem tipo próprio: decidir id canônico e mapear/aliases. — _ligar existente (barato)_
-9. **Cenários da matriz** — Cenários que não fecham OK: bloqueado em S10. — _criar peça/família (caro)_
+8. **Migração de ids** — Famílias do mesmo domínio (eletroduto): fam_eletrica_tubo, fam_eletrica_tubo_corte, fam_eletroduto_corrugado_amarelo, fam_eletroduto_corrugado_laranja_real, fam_eletroduto_corrugado_reforcado, fam_eletroduto_rigido, fam_eletroduto_rigido_aco, fam_eletroduto_rigido_pvc_cinza, fam_eletroduto_rigido_pvc_preto; tipos: eletroduto_pvc_rigido→fam_eletrica_tubo_corte, eletroduto_corrugado→fam_eletroduto_corrugado_amarelo, eletroduto_corrugado_reforcado→fam_eletroduto_corrugado_reforcado; sem tipo próprio: decidir id canônico e mapear/aliases. — _ligar existente (barato)_
 
 ### `fam_eletroduto_corrugado_laranja_real` — Eletroduto corrugado laranja ondulado (sem tipo próprio)
 
@@ -491,8 +465,7 @@ Cada item traz o custo: **ligar existente (barato)** quando a peça/família já
 5. **Símbolo em planta** — Símbolo de planta próprio (planta). — _ligar existente (barato)_
 6. **Cortes/elevações** — Sem símbolo próprio de corte/elevação (vistas: planta); usar o corpo 3D existente. — _criar peça/família (caro)_
 7. **Quantitativo** — Fora do quantitativo hidráulico por categoria eletroduto; usar o quantitativo do sistema (eletrico). — _ligar existente (barato)_
-8. **Migração de ids** — Famílias do mesmo domínio (eletroduto): fam_eletrica_tubo, fam_eletrica_tubo_corte, fam_eletroduto_corrugado_amarelo, fam_eletroduto_corrugado_amarelo_real, fam_eletroduto_corrugado_reforcado, fam_eletroduto_entrada_pontalete, fam_eletroduto_rigido, fam_eletroduto_rigido_aco, fam_eletroduto_rigido_pvc_cinza, fam_eletroduto_rigido_pvc_preto; tipos: eletroduto_pvc_rigido→fam_eletrica_tubo_corte, eletroduto_corrugado→fam_eletroduto_corrugado_amarelo, eletroduto_corrugado_reforcado→fam_eletroduto_corrugado_reforcado; sem tipo próprio: decidir id canônico e mapear/aliases. — _ligar existente (barato)_
-9. **Cenários da matriz** — Cenários que não fecham OK: bloqueado em S10. — _criar peça/família (caro)_
+8. **Migração de ids** — Famílias do mesmo domínio (eletroduto): fam_eletrica_tubo, fam_eletrica_tubo_corte, fam_eletroduto_corrugado_amarelo, fam_eletroduto_corrugado_amarelo_real, fam_eletroduto_corrugado_reforcado, fam_eletroduto_rigido, fam_eletroduto_rigido_aco, fam_eletroduto_rigido_pvc_cinza, fam_eletroduto_rigido_pvc_preto; tipos: eletroduto_pvc_rigido→fam_eletrica_tubo_corte, eletroduto_corrugado→fam_eletroduto_corrugado_amarelo, eletroduto_corrugado_reforcado→fam_eletroduto_corrugado_reforcado; sem tipo próprio: decidir id canônico e mapear/aliases. — _ligar existente (barato)_
 
 ### `fam_eletroduto_corrugado_reforcado` — Eletroduto corrugado reforçado (tipo `eletroduto_corrugado_reforcado`)
 
@@ -503,20 +476,7 @@ Cada item traz o custo: **ligar existente (barato)** quando a peça/família já
 5. **Símbolo em planta** — Sem símbolo próprio de planta; hoje depende da projeção do corpo/eixo. — _criar peça/família (caro)_
 6. **Cortes/elevações** — Sem símbolo próprio de corte/elevação (vistas: nenhuma); usar o corpo 3D existente. — _criar peça/família (caro)_
 7. **Quantitativo** — Fora do quantitativo hidráulico por categoria eletroduto; usar o quantitativo do sistema (eletrico). — _ligar existente (barato)_
-8. **Migração de ids** — Famílias do mesmo domínio (eletroduto): fam_eletrica_tubo, fam_eletrica_tubo_corte, fam_eletroduto_corrugado_amarelo, fam_eletroduto_corrugado_amarelo_real, fam_eletroduto_corrugado_laranja_real, fam_eletroduto_entrada_pontalete, fam_eletroduto_rigido, fam_eletroduto_rigido_aco, fam_eletroduto_rigido_pvc_cinza, fam_eletroduto_rigido_pvc_preto; tipos: eletroduto_pvc_rigido→fam_eletrica_tubo_corte, eletroduto_corrugado→fam_eletroduto_corrugado_amarelo, eletroduto_corrugado_reforcado→fam_eletroduto_corrugado_reforcado; já tem tipo: mapear/aliases das famílias antigas do domínio para o id canônico. — _ligar existente (barato)_
-9. **Cenários da matriz** — Cenários que não fecham OK: bloqueado em S10. — _criar peça/família (caro)_
-
-### `fam_eletroduto_entrada_pontalete` — Pontalete de entrada (sem tipo próprio)
-
-1. **Tipo com regras** — sem tipo próprio; cai nas regras fixas do domínio eletroduto (tubo=fam_eletroduto_rigido_pvc_cinza, curva90=fam_eletroduto_curva90_real, curva45=fam_eletroduto_curva45_real, te=fam_eletroduto_te_real, luva=fam_eletroduto_luva_real, reducao=fam_eletroduto_reducao_real); peças do domínio na biblioteca: curva45:fam_eletroduto_corrugado_curva45, curva45:fam_eletroduto_curva45, curva45:fam_eletroduto_curva45_real, curva90:fam_eletrica_curva90, curva90:fam_eletroduto_corrugado_curva90, curva90:fam_eletroduto_curva_variavel, curva90:fam_eletroduto_curva90, curva90:fam_eletroduto_curva90_real, curva90:fam_eletroduto_entrada_curva, luva:fam_eletrica_luva, luva:fam_eletrica_luva_pressao, luva:fam_eletroduto_caixa_luva, luva:fam_eletroduto_corrugado_luva, luva:fam_eletroduto_luva, luva:fam_eletroduto_luva_real, luva:fam_eletroduto_uniao, outra:fam_eletroduto_abracadeira_d, outra:fam_eletroduto_arruela, outra:fam_eletroduto_conector_caixa, outra:fam_eletroduto_entrada_ponteira, reducao:fam_eletroduto_bucha, reducao:fam_eletroduto_reducao, reducao:fam_eletroduto_reducao_real, te:fam_eletroduto_te_real; funções sem peça no domínio: juncao45, tampao; tê de redução na biblioteca: não. — _ligar existente (barato)_
-2. **Bitolas (DN)** — Sem restrição de DN no tipo; a família traz sem parâmetro DN (seção/dimensões definidas pelos tipos). — _ligar existente (barato)_
-3. **Declividade e ventilação** — Declividade e ventilação não se aplicam ao domínio eletroduto. — _ligar existente (barato)_
-4. **Pontos de ligação das peças** — Todas as peças ligadas nas regras têm as ligações físicas esperadas. — _ligar existente (barato)_
-5. **Símbolo em planta** — Símbolo de planta próprio (planta). — _ligar existente (barato)_
-6. **Cortes/elevações** — Sem símbolo próprio de corte/elevação (vistas: planta); usar o corpo 3D existente. — _criar peça/família (caro)_
-7. **Quantitativo** — Fora do quantitativo hidráulico por categoria eletroduto; usar o quantitativo do sistema (eletrico). — _ligar existente (barato)_
-8. **Migração de ids** — Famílias do mesmo domínio (eletroduto): fam_eletrica_tubo, fam_eletrica_tubo_corte, fam_eletroduto_corrugado_amarelo, fam_eletroduto_corrugado_amarelo_real, fam_eletroduto_corrugado_laranja_real, fam_eletroduto_corrugado_reforcado, fam_eletroduto_rigido, fam_eletroduto_rigido_aco, fam_eletroduto_rigido_pvc_cinza, fam_eletroduto_rigido_pvc_preto; tipos: eletroduto_pvc_rigido→fam_eletrica_tubo_corte, eletroduto_corrugado→fam_eletroduto_corrugado_amarelo, eletroduto_corrugado_reforcado→fam_eletroduto_corrugado_reforcado; sem tipo próprio: decidir id canônico e mapear/aliases. — _ligar existente (barato)_
-9. **Cenários da matriz** — Cenários que não fecham OK: bloqueado em S1, S2, S3, S4, S5, S6, S7, S8, S9, S10, S11. — _criar peça/família (caro)_
+8. **Migração de ids** — Famílias do mesmo domínio (eletroduto): fam_eletrica_tubo, fam_eletrica_tubo_corte, fam_eletroduto_corrugado_amarelo, fam_eletroduto_corrugado_amarelo_real, fam_eletroduto_corrugado_laranja_real, fam_eletroduto_rigido, fam_eletroduto_rigido_aco, fam_eletroduto_rigido_pvc_cinza, fam_eletroduto_rigido_pvc_preto; tipos: eletroduto_pvc_rigido→fam_eletrica_tubo_corte, eletroduto_corrugado→fam_eletroduto_corrugado_amarelo, eletroduto_corrugado_reforcado→fam_eletroduto_corrugado_reforcado; já tem tipo: mapear/aliases das famílias antigas do domínio para o id canônico. — _ligar existente (barato)_
 
 ### `fam_eletroduto_rigido` — Eletroduto rígido de PVC (sem tipo próprio)
 
@@ -527,8 +487,7 @@ Cada item traz o custo: **ligar existente (barato)** quando a peça/família já
 5. **Símbolo em planta** — Sem símbolo próprio de planta; hoje depende da projeção do corpo/eixo. — _criar peça/família (caro)_
 6. **Cortes/elevações** — Sem símbolo próprio de corte/elevação (vistas: nenhuma); usar o corpo 3D existente. — _criar peça/família (caro)_
 7. **Quantitativo** — Fora do quantitativo hidráulico por categoria eletroduto; usar o quantitativo do sistema (eletrico). — _ligar existente (barato)_
-8. **Migração de ids** — Famílias do mesmo domínio (eletroduto): fam_eletrica_tubo, fam_eletrica_tubo_corte, fam_eletroduto_corrugado_amarelo, fam_eletroduto_corrugado_amarelo_real, fam_eletroduto_corrugado_laranja_real, fam_eletroduto_corrugado_reforcado, fam_eletroduto_entrada_pontalete, fam_eletroduto_rigido_aco, fam_eletroduto_rigido_pvc_cinza, fam_eletroduto_rigido_pvc_preto; tipos: eletroduto_pvc_rigido→fam_eletrica_tubo_corte, eletroduto_corrugado→fam_eletroduto_corrugado_amarelo, eletroduto_corrugado_reforcado→fam_eletroduto_corrugado_reforcado; sem tipo próprio: decidir id canônico e mapear/aliases. — _ligar existente (barato)_
-9. **Cenários da matriz** — Cenários que não fecham OK: bloqueado em S10. — _criar peça/família (caro)_
+8. **Migração de ids** — Famílias do mesmo domínio (eletroduto): fam_eletrica_tubo, fam_eletrica_tubo_corte, fam_eletroduto_corrugado_amarelo, fam_eletroduto_corrugado_amarelo_real, fam_eletroduto_corrugado_laranja_real, fam_eletroduto_corrugado_reforcado, fam_eletroduto_rigido_aco, fam_eletroduto_rigido_pvc_cinza, fam_eletroduto_rigido_pvc_preto; tipos: eletroduto_pvc_rigido→fam_eletrica_tubo_corte, eletroduto_corrugado→fam_eletroduto_corrugado_amarelo, eletroduto_corrugado_reforcado→fam_eletroduto_corrugado_reforcado; sem tipo próprio: decidir id canônico e mapear/aliases. — _ligar existente (barato)_
 
 ### `fam_eletroduto_rigido_aco` — Eletroduto rígido de aço galvanizado (sem tipo próprio)
 
@@ -539,8 +498,7 @@ Cada item traz o custo: **ligar existente (barato)** quando a peça/família já
 5. **Símbolo em planta** — Símbolo de planta próprio (planta). — _ligar existente (barato)_
 6. **Cortes/elevações** — Sem símbolo próprio de corte/elevação (vistas: planta); usar o corpo 3D existente. — _criar peça/família (caro)_
 7. **Quantitativo** — Fora do quantitativo hidráulico por categoria eletroduto; usar o quantitativo do sistema (eletrico). — _ligar existente (barato)_
-8. **Migração de ids** — Famílias do mesmo domínio (eletroduto): fam_eletrica_tubo, fam_eletrica_tubo_corte, fam_eletroduto_corrugado_amarelo, fam_eletroduto_corrugado_amarelo_real, fam_eletroduto_corrugado_laranja_real, fam_eletroduto_corrugado_reforcado, fam_eletroduto_entrada_pontalete, fam_eletroduto_rigido, fam_eletroduto_rigido_pvc_cinza, fam_eletroduto_rigido_pvc_preto; tipos: eletroduto_pvc_rigido→fam_eletrica_tubo_corte, eletroduto_corrugado→fam_eletroduto_corrugado_amarelo, eletroduto_corrugado_reforcado→fam_eletroduto_corrugado_reforcado; sem tipo próprio: decidir id canônico e mapear/aliases. — _ligar existente (barato)_
-9. **Cenários da matriz** — Cenários que não fecham OK: bloqueado em S10. — _criar peça/família (caro)_
+8. **Migração de ids** — Famílias do mesmo domínio (eletroduto): fam_eletrica_tubo, fam_eletrica_tubo_corte, fam_eletroduto_corrugado_amarelo, fam_eletroduto_corrugado_amarelo_real, fam_eletroduto_corrugado_laranja_real, fam_eletroduto_corrugado_reforcado, fam_eletroduto_rigido, fam_eletroduto_rigido_pvc_cinza, fam_eletroduto_rigido_pvc_preto; tipos: eletroduto_pvc_rigido→fam_eletrica_tubo_corte, eletroduto_corrugado→fam_eletroduto_corrugado_amarelo, eletroduto_corrugado_reforcado→fam_eletroduto_corrugado_reforcado; sem tipo próprio: decidir id canônico e mapear/aliases. — _ligar existente (barato)_
 
 ### `fam_eletroduto_rigido_pvc_cinza` — Eletroduto rígido de PVC cinza (sem tipo próprio)
 
@@ -551,8 +509,7 @@ Cada item traz o custo: **ligar existente (barato)** quando a peça/família já
 5. **Símbolo em planta** — Símbolo de planta próprio (planta). — _ligar existente (barato)_
 6. **Cortes/elevações** — Sem símbolo próprio de corte/elevação (vistas: planta); usar o corpo 3D existente. — _criar peça/família (caro)_
 7. **Quantitativo** — Fora do quantitativo hidráulico por categoria eletroduto; usar o quantitativo do sistema (eletrico). — _ligar existente (barato)_
-8. **Migração de ids** — Famílias do mesmo domínio (eletroduto): fam_eletrica_tubo, fam_eletrica_tubo_corte, fam_eletroduto_corrugado_amarelo, fam_eletroduto_corrugado_amarelo_real, fam_eletroduto_corrugado_laranja_real, fam_eletroduto_corrugado_reforcado, fam_eletroduto_entrada_pontalete, fam_eletroduto_rigido, fam_eletroduto_rigido_aco, fam_eletroduto_rigido_pvc_preto; tipos: eletroduto_pvc_rigido→fam_eletrica_tubo_corte, eletroduto_corrugado→fam_eletroduto_corrugado_amarelo, eletroduto_corrugado_reforcado→fam_eletroduto_corrugado_reforcado; sem tipo próprio: decidir id canônico e mapear/aliases. — _ligar existente (barato)_
-9. **Cenários da matriz** — Cenários que não fecham OK: bloqueado em S10. — _criar peça/família (caro)_
+8. **Migração de ids** — Famílias do mesmo domínio (eletroduto): fam_eletrica_tubo, fam_eletrica_tubo_corte, fam_eletroduto_corrugado_amarelo, fam_eletroduto_corrugado_amarelo_real, fam_eletroduto_corrugado_laranja_real, fam_eletroduto_corrugado_reforcado, fam_eletroduto_rigido, fam_eletroduto_rigido_aco, fam_eletroduto_rigido_pvc_preto; tipos: eletroduto_pvc_rigido→fam_eletrica_tubo_corte, eletroduto_corrugado→fam_eletroduto_corrugado_amarelo, eletroduto_corrugado_reforcado→fam_eletroduto_corrugado_reforcado; sem tipo próprio: decidir id canônico e mapear/aliases. — _ligar existente (barato)_
 
 ### `fam_eletroduto_rigido_pvc_preto` — Eletroduto rígido de PVC preto (sem tipo próprio)
 
@@ -563,8 +520,7 @@ Cada item traz o custo: **ligar existente (barato)** quando a peça/família já
 5. **Símbolo em planta** — Símbolo de planta próprio (planta). — _ligar existente (barato)_
 6. **Cortes/elevações** — Sem símbolo próprio de corte/elevação (vistas: planta); usar o corpo 3D existente. — _criar peça/família (caro)_
 7. **Quantitativo** — Fora do quantitativo hidráulico por categoria eletroduto; usar o quantitativo do sistema (eletrico). — _ligar existente (barato)_
-8. **Migração de ids** — Famílias do mesmo domínio (eletroduto): fam_eletrica_tubo, fam_eletrica_tubo_corte, fam_eletroduto_corrugado_amarelo, fam_eletroduto_corrugado_amarelo_real, fam_eletroduto_corrugado_laranja_real, fam_eletroduto_corrugado_reforcado, fam_eletroduto_entrada_pontalete, fam_eletroduto_rigido, fam_eletroduto_rigido_aco, fam_eletroduto_rigido_pvc_cinza; tipos: eletroduto_pvc_rigido→fam_eletrica_tubo_corte, eletroduto_corrugado→fam_eletroduto_corrugado_amarelo, eletroduto_corrugado_reforcado→fam_eletroduto_corrugado_reforcado; sem tipo próprio: decidir id canônico e mapear/aliases. — _ligar existente (barato)_
-9. **Cenários da matriz** — Cenários que não fecham OK: bloqueado em S10. — _criar peça/família (caro)_
+8. **Migração de ids** — Famílias do mesmo domínio (eletroduto): fam_eletrica_tubo, fam_eletrica_tubo_corte, fam_eletroduto_corrugado_amarelo, fam_eletroduto_corrugado_amarelo_real, fam_eletroduto_corrugado_laranja_real, fam_eletroduto_corrugado_reforcado, fam_eletroduto_rigido, fam_eletroduto_rigido_aco, fam_eletroduto_rigido_pvc_cinza; tipos: eletroduto_pvc_rigido→fam_eletrica_tubo_corte, eletroduto_corrugado→fam_eletroduto_corrugado_amarelo, eletroduto_corrugado_reforcado→fam_eletroduto_corrugado_reforcado; sem tipo próprio: decidir id canônico e mapear/aliases. — _ligar existente (barato)_
 
 ### `fam_leito_cabos_reta` — Leito de cabos reto (tipo `leito_cabos`)
 
@@ -577,7 +533,7 @@ Cada item traz o custo: **ligar existente (barato)** quando a peça/família já
 7. **Cortes/elevações** — Sem símbolo próprio de corte/elevação (vistas: planta); usar o corpo 3D existente. — _criar peça/família (caro)_
 8. **Quantitativo** — Fora do quantitativo hidráulico por categoria eletroduto; usar o quantitativo do sistema (eletrico). — _ligar existente (barato)_
 9. **Migração de ids** — Famílias do mesmo domínio (eletrocalha): fam_eletrocalha_perfurada_reta, fam_eletrocalha_reta; tipos: eletrocalha_metalica→fam_eletrocalha_reta, eletrocalha_perfurada→fam_eletrocalha_perfurada_reta, leito_cabos→fam_leito_cabos_reta; já tem tipo: mapear/aliases das famílias antigas do domínio para o id canônico. — _ligar existente (barato)_
-10. **Cenários da matriz** — Cenários que não fecham OK: não suportado em S7; bloqueado em S10. — _criar peça/família (caro)_
+10. **Cenários da matriz** — Cenários que não fecham OK: não suportado em S7. — _criar peça/família (caro)_
 
 ### `fam_pvc_esgoto_tubo` — Tubo de esgoto PVC (bolsa e ponta) (sem tipo próprio)
 
@@ -589,7 +545,6 @@ Cada item traz o custo: **ligar existente (barato)** quando a peça/família já
 6. **Cortes/elevações** — Sem símbolo próprio de corte/elevação (vistas: nenhuma); usar o corpo 3D existente. — _criar peça/família (caro)_
 7. **Quantitativo** — Entra no quantitativo hidráulico (tubos e conexões contam). — _ligar existente (barato)_
 8. **Migração de ids** — Famílias do mesmo domínio (esgoto): fam_pvc_esgoto_tubo_corte, fam_tubo_esgoto; tipos: pvc_esgoto→fam_pvc_esgoto_tubo_corte; sem tipo próprio: decidir id canônico e mapear/aliases. — _ligar existente (barato)_
-9. **Cenários da matriz** — Cenários que não fecham OK: bloqueado em S10. — _criar peça/família (caro)_
 
 ### `fam_pvc_esgoto_tubo_corte` — Tubo de esgoto PVC (trecho cortado) (tipo `pvc_esgoto`)
 
@@ -660,7 +615,6 @@ Cada item traz o custo: **ligar existente (barato)** quando a peça/família já
 6. **Cortes/elevações** — Sem símbolo próprio de corte/elevação (vistas: nenhuma); usar o corpo 3D existente. — _criar peça/família (caro)_
 7. **Quantitativo** — Entra no quantitativo hidráulico (tubos e conexões contam). — _ligar existente (barato)_
 8. **Migração de ids** — Famílias do mesmo domínio (esgoto): fam_pvc_esgoto_tubo, fam_pvc_esgoto_tubo_corte; tipos: pvc_esgoto→fam_pvc_esgoto_tubo_corte; sem tipo próprio: decidir id canônico e mapear/aliases. — _ligar existente (barato)_
-9. **Cenários da matriz** — Cenários que não fecham OK: bloqueado em S10. — _criar peça/família (caro)_
 
 ### `fam_tubo_gas` — Tubo de gás (reto) (tipo `gas_multicamada`)
 

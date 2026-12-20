@@ -10,6 +10,7 @@ import { diametroExterno, viabilidadeDoTrecho } from './tuboViabilidade.ts';
 import { desvioEntrePontas } from './tuboDesvio.ts';
 import { emendarCadeia, recuosDaEmenda } from './tuboBarras.ts';
 import { dxMaximoDaReducao, trechosComExcentrica, type TrechoDeslocado } from './tuboExcentrica.ts';
+import type { Lang } from './i18n.ts';
 
 /*
  * Rota até o alvo e conferência da cadeia (fase 4, ficha F5; a parte de `planejar` e `verificar` que morava no `tuboTool.ts`).
@@ -43,6 +44,8 @@ export interface EntradaRota {
   respeitaEntradas: boolean;
   /** Ficha fix-embutido: entre pontos da mesma parede, correr embutido dentro da espessura (padrão do Eletroduto). */
   embutido?: boolean;
+  /** Idioma dos avisos da conferência (padrão pt). */
+  lang?: Lang;
 }
 
 /** Cadeia de pontos e o DN de cada trecho (`dns.length === pts.length - 1`). */
@@ -202,7 +205,7 @@ export function conferirCadeia(e: EntradaRota, plano0: PlanoCadeia, avisos: stri
   }
   const regras = e.regras;
   const derivando = a.derivacao === true || b.derivacao === true;
-  const joelhos = pts.map((q, k) => (k > 0 && k < pts.length - 1 ? (q.emenda === 'luva' ? (recuosDaEmenda(e.projeto, regras, dns[k - 1] as number) ?? ([0, 0] as [number, number])) : q.emenda === 'bolsa_direta' ? ([0, 0] as [number, number]) : recuosDoJoelho(e.projeto, regras, dns[k - 1] as number, (pts[k - 1] as PontoTubo).xyz, q.xyz, (pts[k + 1] as PontoTubo).xyz, dns[k])) : ([0, 0] as [number, number])));
+  const joelhos = pts.map((q, k) => (k > 0 && k < pts.length - 1 ? (q.emenda === 'luva' ? (recuosDaEmenda(e.projeto, regras, dns[k - 1] as number) ?? ([0, 0] as [number, number])) : q.emenda === 'bolsa_direta' || q.emenda === 'sem_peca' ? ([0, 0] as [number, number]) : recuosDoJoelho(e.projeto, regras, dns[k - 1] as number, (pts[k - 1] as PontoTubo).xyz, q.xyz, (pts[k + 1] as PontoTubo).xyz, dns[k])) : ([0, 0] as [number, number])));
   const viabilidade = (de: PontoTubo, para: PontoTubo, dn: number, recuos?: { a: number; b: number }) => viabilidadeDoTrecho(e.projeto, e.ctx.familia, e.ctx.pontas.inicio.dominio, regras, dn, de, para, recuos, e.luvaEmLinha);
   for (let k = 0; k < cadeia.length; k++) {
     const viab = viabilidade((trechos[k] as TrechoDeslocado).de, (trechos[k] as TrechoDeslocado).para, dns[k] as number, { a: (joelhos[k] as [number, number])[1], b: (joelhos[k + 1] as [number, number])[0] });

@@ -32,6 +32,10 @@ function ligarPontaDoPlano(
   }
   if (!pt.alvo) return;
   const direto = (): void => env.exec({ type: 'connectComponents', a: id, ligacaoA: minha, b: pt.alvo!.componentId, ligacaoB: pt.alvo!.ligacaoId });
+  if (pt.emenda === 'sem_peca') {
+    direto();
+    return;
+  }
   const outro = projeto.elements[pt.alvo.componentId];
   const ext = isComponent(outro) ? extremosDoTubo(projeto, outro) : null;
   if (!ext || !regras || !isComponent(outro) || outro.familyId !== ctx.familia.id) {

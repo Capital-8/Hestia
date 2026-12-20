@@ -84,8 +84,7 @@ export function motivoTrechoLongo(familia: Pick<Familia, 'id' | 'parametros'>, a
  * conferir além da declividade. Não grava nada e não lança.
  */
 export function viabilidadeDoTrecho(projeto: Project, familia: Familia, dominio: string, regras: RegrasConexao | null, dn: number, a: PontoTubo, b: PontoTubo, internos: { a: number; b: number } = { a: 0, b: 0 }, luvaEmLinha = false): ViabilidadeDoTrecho {
-  const longo = motivoTrechoLongo(familia, a.xyz, b.xyz, internos.a + internos.b);
-  if (longo) return { bloqueio: longo, avisos: [], codigo: null };
+  // O comprimento máximo da família é resolvido antes por `emendarCadeia` (divisão automática em segmentos); aqui só restam os recuos reais.
   const novo: TrechoEncontro = { a: a.xyz, b: b.xyz, dn };
   // `internos`: recuos (m) já impostos às pontas do trecho por joelhos da própria prumada (ficha B4), que ainda não estão no projeto.
   const recuoNovo = { ...internos };

@@ -289,6 +289,10 @@ const PT = {
   tl_3d_final_elevation: 'Cota {cota}',
   tl_3d_reached_level: 'Pavimento atingido: {nivel}',
   tl_3d_vertical_no_piece: 'Este tipo não tem peças de conexão para a vertical: o trecho segue reto, como antes.',
+  tl_msg_tubo_dividido_luva: 'Trecho de {eixo} mm emendado em {n} barras ({cortes}) com luva; trecho dividido em {n} segmentos.',
+  tl_msg_tubo_dividido_bolsa: 'Trecho de {eixo} mm emendado em {n} barras ({cortes}) com bolsa direta; trecho dividido em {n} segmentos.',
+  tl_msg_tubo_dividido_sem_peca: 'Trecho de {eixo} mm emendado em {n} barras ({cortes}) sem peça; trecho dividido em {n} segmentos.',
+  tl_msg_tubo_pontalete_nao_continuo: '{nome} não é um trecho contínuo de tubo; insira-a como componente.',
 
   // ---- mensagens de status/erro --------------------------------------------------------------------------
   tl_msg_level_section_only: 'Nível só funciona em corte/elevação. Abra um corte ou uma elevação.',
@@ -1491,6 +1495,10 @@ const EN: Record<DictKey, string> = {
   tl_3d_final_elevation: 'Elevation {cota}',
   tl_3d_reached_level: 'Reached level: {nivel}',
   tl_3d_vertical_no_piece: 'This type has no connection pieces for the vertical: the segment goes straight, as before.',
+  tl_msg_tubo_dividido_luva: 'Length {eixo} mm split into {n} lengths ({cortes}) with coupling; section divided into {n} segments.',
+  tl_msg_tubo_dividido_bolsa: 'Length {eixo} mm split into {n} lengths ({cortes}) with direct socket; section divided into {n} segments.',
+  tl_msg_tubo_dividido_sem_peca: 'Length {eixo} mm split into {n} lengths ({cortes}) without a fitting; section divided into {n} segments.',
+  tl_msg_tubo_pontalete_nao_continuo: '{nome} is not a continuous pipe run; insert it as a component.',
 
   tl_msg_level_section_only: 'Levels only work in section/elevation. Open a section or an elevation.',
   tl_msg_level_horizontal: 'The level line is horizontal: click the end at the same elevation as the start.',
@@ -2763,6 +2771,10 @@ const ES: Record<DictKey, string> = {
   tl_3d_final_elevation: 'Cota {cota}',
   tl_3d_reached_level: 'Nivel alcanzado: {nivel}',
   tl_3d_vertical_no_piece: 'Este tipo no tiene piezas de conexión para la vertical: el tramo sigue recto, como antes.',
+  tl_msg_tubo_dividido_luva: 'Tramo de {eixo} mm dividido en {n} barras ({cortes}) con manguito; tramo dividido en {n} segmentos.',
+  tl_msg_tubo_dividido_bolsa: 'Tramo de {eixo} mm dividido en {n} barras ({cortes}) con enchufe directo; tramo dividido en {n} segmentos.',
+  tl_msg_tubo_dividido_sem_peca: 'Tramo de {eixo} mm dividido en {n} barras ({cortes}) sin pieza; tramo dividido en {n} segmentos.',
+  tl_msg_tubo_pontalete_nao_continuo: '{nome} no es un tramo continuo de tubería; insértelo como componente.',
 
   tl_msg_level_section_only: 'El nivel solo funciona en sección/alzado. Abra una sección o un alzado.',
   tl_msg_level_horizontal: 'La línea de nivel es horizontal: haga clic en el final en la misma cota del inicio.',
@@ -3941,6 +3953,10 @@ const DE: Record<DictKey, string> = {
   tl_3d_final_elevation: 'Kote {cota}',
   tl_3d_reached_level: 'Erreichte Ebene: {nivel}',
   tl_3d_vertical_no_piece: 'Dieser Typ hat keine Verbindungsstücke für die Vertikale: das Segment verläuft gerade wie bisher.',
+  tl_msg_tubo_dividido_luva: 'Abschnitt von {eixo} mm in {n} Längen ({cortes}) mit Muffe geteilt; Abschnitt in {n} Segmente geteilt.',
+  tl_msg_tubo_dividido_bolsa: 'Abschnitt von {eixo} mm in {n} Längen ({cortes}) mit Direktmuffe geteilt; Abschnitt in {n} Segmente geteilt.',
+  tl_msg_tubo_dividido_sem_peca: 'Abschnitt von {eixo} mm in {n} Längen ({cortes}) ohne Formstück geteilt; Abschnitt in {n} Segmente geteilt.',
+  tl_msg_tubo_pontalete_nao_continuo: '{nome} ist kein durchgehendes Rohr; fügen Sie es als Bauteil ein.',
 
   tl_msg_level_section_only: 'Ebenen funktionieren nur in Schnitt/Ansicht. Öffnen Sie einen Schnitt oder eine Ansicht.',
   tl_msg_level_horizontal: 'Die Ebenenlinie ist horizontal: Klicken Sie das Ende auf derselben Höhe wie den Anfang.',
@@ -5137,6 +5153,10 @@ const FR: Record<DictKey, string> = {
   tl_3d_final_elevation: 'Cote {cota}',
   tl_3d_reached_level: 'Niveau atteint : {nivel}',
   tl_3d_vertical_no_piece: 'Ce type n’a pas de pièces de raccordement pour la verticale : le tronçon reste droit, comme avant.',
+  tl_msg_tubo_dividido_luva: 'Tronçon de {eixo} mm divisé en {n} barres ({cortes}) avec manchon ; tronçon divisé en {n} segments.',
+  tl_msg_tubo_dividido_bolsa: 'Tronçon de {eixo} mm divisé en {n} barres ({cortes}) à emboîtement direct ; tronçon divisé en {n} segments.',
+  tl_msg_tubo_dividido_sem_peca: 'Tronçon de {eixo} mm divisé en {n} barres ({cortes}) sans pièce ; tronçon divisé en {n} segments.',
+  tl_msg_tubo_pontalete_nao_continuo: '{nome} n’est pas un tronçon continu de tuyau ; insérez-le comme composant.',
 
   // ---- messages d'état/erreur -----------------------------------------------------------------------------
   tl_msg_level_section_only: 'Le niveau ne fonctionne qu\'en coupe/élévation. Ouvrez une coupe ou une élévation.',
@@ -6341,6 +6361,10 @@ const IT: Record<DictKey, string> = {
   tl_3d_final_elevation: 'Quota {cota}',
   tl_3d_reached_level: 'Livello raggiunto: {nivel}',
   tl_3d_vertical_no_piece: 'Questo tipo non ha pezzi di raccordo per la verticale: il tratto resta dritto, come prima.',
+  tl_msg_tubo_dividido_luva: 'Tratto di {eixo} mm diviso in {n} barre ({cortes}) con manicotto; tratto diviso in {n} segmenti.',
+  tl_msg_tubo_dividido_bolsa: 'Tratto di {eixo} mm diviso in {n} barre ({cortes}) con innesto diretto; tratto diviso in {n} segmenti.',
+  tl_msg_tubo_dividido_sem_peca: 'Tratto di {eixo} mm diviso in {n} barre ({cortes}) senza pezzo; tratto diviso in {n} segmenti.',
+  tl_msg_tubo_pontalete_nao_continuo: '{nome} non è un tratto continuo di tubo; inserirlo come componente.',
 
   // ---- messaggi di stato/errore ----------------------------------------------------------------------------
   tl_msg_level_section_only: 'Il livello funziona solo in sezione/prospetto. Aprire una sezione o un prospetto.',
@@ -7545,6 +7569,10 @@ const PL: Record<DictKey, string> = {
   tl_3d_final_elevation: 'Rzędna {cota}',
   tl_3d_reached_level: 'Osiągnięty poziom: {nivel}',
   tl_3d_vertical_no_piece: 'Ten typ nie ma łączników do pionu: odcinek biegnie prosto jak dotąd.',
+  tl_msg_tubo_dividido_luva: 'Odcinek {eixo} mm podzielony na {n} odcinki ({cortes}) z łącznikiem; odcinek podzielony na {n} segmentów.',
+  tl_msg_tubo_dividido_bolsa: 'Odcinek {eixo} mm podzielony na {n} odcinki ({cortes}) z kielichem bezpośrednim; odcinek podzielony na {n} segmentów.',
+  tl_msg_tubo_dividido_sem_peca: 'Odcinek {eixo} mm podzielony na {n} odcinki ({cortes}) bez kształtki; odcinek podzielony na {n} segmentów.',
+  tl_msg_tubo_pontalete_nao_continuo: '{nome} nie jest ciągłym odcinkiem rury; wstaw go jako element.',
 
   // ---- komunikaty stanu/błędu -----------------------------------------------------------------------------
   tl_msg_level_section_only: 'Poziom działa tylko w przekroju/elewacji. Otwórz przekrój lub elewację.',
