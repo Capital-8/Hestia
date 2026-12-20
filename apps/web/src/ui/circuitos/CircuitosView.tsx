@@ -21,6 +21,8 @@ export interface AcoesCircuitos {
   onPotencia: (circuitoId: Id, componenteId: Id, potenciaVA: number, fator?: number) => void;
   onTirar: (componenteId: Id) => void;
   onRenomearQuadro: (id: Id, nome: string) => void;
+  /** Seleciona o circuito no painel/desenho (realce do fluxo: circuito inteiro em planta e 3D e disjuntor no quadro). */
+  onSelecionar?: (id: Id) => void;
 }
 
 export interface PropsCircuitosView {
@@ -55,7 +57,7 @@ function LinhaPonto({ c, p, acoes }: { c: CircuitoConsultado; p: CircuitoConsult
 function CartaoCircuito({ c, quadros, selecionados, acoes, comprimento }: { c: CircuitoConsultado; quadros: ConsultaCircuitos['quadros']; selecionados: number; acoes: AcoesCircuitos; comprimento?: number | null }): ReactElement {
   return (
     <section className="circ-cartao" data-circuito={c.id} aria-label={`Circuito ${c.nome}`}>
-      <header className="circ-cab">
+      <header className="circ-cab" onClick={acoes.onSelecionar ? () => acoes.onSelecionar!(c.id) : undefined}>
         <input type="color" className="circ-cor" aria-label={`Cor do circuito ${c.nome}`} value={c.cor} onChange={(e) => acoes.onCor(c.id, e.target.value)} />
         <TextField value={c.nome} onCommit={(v) => acoes.onRenomear(c.id, v)} />
         <strong className="circ-total" data-total-circuito={c.id}>{textoVA(c.totalVA)}</strong>

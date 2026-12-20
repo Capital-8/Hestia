@@ -441,6 +441,7 @@ export function resolverCorposDaFamilia(
   opcoesPlaca: OpcoesPlacaCorpos = {},
   modulosQuadro?: readonly ModuloQuadro[],
   interiorQuadro?: InteriorInstanciaQuadro,
+  fluxoCorpos?: readonly Corpo[],
 ): ResultadoCorposDaFamilia {
   const erros: ErroResolucao[] = [];
   const declarados = f.corpos ?? [];
@@ -460,6 +461,10 @@ export function resolverCorposDaFamilia(
   }
   const gerados = corposDaPlaca(f, env, opcoesPlaca);
   corpos.push(...gerados);
+  // Fluxo dos circuitos do quadro (ficha elet-quadro-fluxo): cabos e trajeto externo já resolvidos no modelo.
+  if (fluxoCorpos && fluxoCorpos.length > 0) {
+    for (const c of fluxoCorpos) corpos.push(...corposDoItem(c, env, erros));
+  }
 
   let caixaCorpos: CaixaCorpos | null = null;
   if (corpos.length > 0) {

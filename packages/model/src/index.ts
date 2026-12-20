@@ -258,6 +258,7 @@ export * from './quadroFiacaoRoteador.ts';
 export * from './quadroFiacaoVista.ts';
 export * from './quadroFiacaoValidacao.ts';
 export * from './quadroFiacaoLista.ts';
+export * from './quadroFluxo.ts';
 export * from './familia/biblioteca/quadroFiacaoCorpos.ts';
 export * from './quadroInterior.ts';
 export * from './mep029Commands.ts';

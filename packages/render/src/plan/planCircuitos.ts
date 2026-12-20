@@ -1,5 +1,5 @@
 import { pegadaDoComponente } from '@hestia/engine';
-import { coresPorComponente, listarQuadros, vaDoPonto, type Component, type EtiquetasMep, type Lang, type Project } from '@hestia/model';
+import { coresPorComponente, destaqueDoCircuito, destaqueDoDisjuntor, listarQuadros, resolverFluxoDoCircuito, vaDoPonto, type Component, type EtiquetasMep, type Id, type Lang, type Project } from '@hestia/model';
 import { fmtNumLang } from '../i18n.ts';
 import { FONTE_ETIQUETA_MM, PRIORIDADE_ETIQUETA, separadorDecimalDoIdioma, type EtiquetaMep } from './planEtiquetasMep.ts';
 import type { FillOp, StrokeOp } from './types.ts';
@@ -131,4 +131,65 @@ export function etiquetasDeCircuitos(
     }
   }
   return out;
+}
+
+
+export interface SelecaoFluxoPlanta {
+  circuitoDestaque?: Id | null;
+  moduloDestaque?: { quadroId: Id; moduloId: Id } | null;
+}
+
+/**
+ * Realce do fluxo selecionado (ficha elet-quadro-fluxo): selecionar um disjuntor/módulo destaca o circuito inteiro
+ * (pontos, eletrodutos/caixas do trajeto, cabos e o trajeto externo) em planta; selecionar um circuito destaca o
+ * mesmo conjunto e o módulo/disjuntor fica realçado no painel do quadro. Puro e sem custo quando nada está selecionado.
+ */
+export function destaquesDoFluxoSelecionado(
+  p: Project,
+  levelId: string,
+  hidden: ReadonlySet<string> | undefined,
+  selecao: SelecaoFluxoPlanta,
+  corFallback = '#d9480f',
+): { fills: FillOp[]; strokes: StrokeOp[] } {
+  const fills: FillOp[] = [];
+  const strokes: StrokeOp[] = [];
+  const ids = new Set<string>();
+  const circuitoIds = new Set<Id>();
+  let quadroId: Id | undefined;
+  if (selecao.moduloDestaque?.quadroId && selecao.moduloDestaque.moduloId) {
+    const d = destaqueDoDisjuntor(p, selecao.moduloDestaque.quadroId, selecao.moduloDestaque.moduloId);
+    for (const id of d.idsElementos) ids.add(id);
+    for (const id of d.circuitoIds) circuitoIds.add(id);
+    if (d.circuitoIds.length > 0) quadroId = d.quadroId;
+  }
+  if (selecao.circuitoDestaque) {
+    const d = destaqueDoCircuito(p, selecao.circuitoDestaque);
+    for (const id of d.idsElementos) ids.add(id);
+    circuitoIds.add(selecao.circuitoDestaque);
+    if (d.quadroId) quadroId = d.quadroId;
+  }
+  if (ids.size === 0 && circuitoIds.size === 0) return { fills, strokes };
+  const primeiroCircuito = [...circuitoIds][0];
+  const corPrincipal = (primeiroCircuito ? p.circuitosEletricos?.[primeiroCircuito]?.cor : undefined) ?? corFallback;
+  for (const id of ids) {
+    const e = p.elements[id];
+    if (e?.kind !== 'component' || e.levelId !== levelId || hidden?.has(id)) continue;
+    const pegada = pegadaDoComponente(p, e);
+    if (pegada.length === 0) continue;
+    fills.push({ polygons: pegada, color: corPrincipal, alpha: 0.16 });
+    for (const poly of pegada) for (const ring of poly) strokes.push({ pts: ring, closed: true, widthPx: 3, color: corPrincipal, alpha: 1 });
+  }
+  const quadro = quadroId ? p.elements[quadroId] : undefined;
+  if (quadroId && quadro?.kind === 'component' && quadro.levelId === levelId && !hidden?.has(quadroId)) {
+    for (const circuitoId of circuitoIds) {
+      const circ = p.circuitosEletricos?.[circuitoId];
+      const cor = circ?.cor ?? corFallback;
+      const fluxo = resolverFluxoDoCircuito(p, quadroId, circuitoId);
+      const pts = fluxo?.trajetoExterno ?? [];
+      if (pts.length >= 2) {
+        strokes.push({ pts: pts.map((q) => ({ x: q[0], y: q[1] })), closed: false, widthPx: 3, color: cor, alpha: 1 });
+      }
+    }
+  }
+  return { fills, strokes };
 }

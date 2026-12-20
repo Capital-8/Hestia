@@ -1,0 +1,51 @@
+/* Fluxo dos circuitos do quadro (ficha elet-quadro-fluxo): só tokens do tema. */
+.qfl-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 4px 0 8px;
+  padding: 0;
+  list-style: none;
+}
+.qfl-item {
+  border: 1px solid var(--line);
+  border-radius: var(--r, 3px);
+  padding: 6px;
+  background: var(--panel);
+}
+.qfl-cab {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.qfl-nome {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+.qfl-meta {
+  font-size: 11px;
+  color: var(--fg-soft);
+  overflow-wrap: anywhere;
+}
+.qfl-aviso {
+  margin: 4px 0;
+}
+.qfl-cor {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--fg-soft);
+}
+.qfl-cor-marca {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  border: 1px solid var(--line);
+  display: inline-block;
+}

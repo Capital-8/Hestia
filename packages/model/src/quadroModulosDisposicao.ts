@@ -75,6 +75,8 @@ export interface PontoNomeadoQuadro {
   direcao: [number, number, number];
   /** Diâmetro típico do cabo (mm) aceito pelo borne; a caixa moldada tem bornes grandes. Aditivo. */
   diametroCaboMm?: number;
+  /** Circuito atribuído ao módulo dono deste borne (preenchido nos bornes inferiores); aditivo. */
+  circuitoId?: Id;
 }
 
 export interface DisposicaoModuloQuadro extends CamposPotenciaModulo {
@@ -249,6 +251,7 @@ export function disporModulosQuadro(modulos: readonly ModuloQuadro[], o: OpcoesD
         posicao: [xCentroMm, yCentro, zBase],
         direcao: [0, 0, -1],
         diametroCaboMm: diametro,
+        ...((m.circuitoId ?? m.circuitosIds?.[0]) !== undefined ? { circuitoId: (m.circuitoId ?? m.circuitosIds?.[0])! } : {}),
       },
     });
     if (m.trilho === undefined || m.slot === undefined) slot += larguraModulos;

@@ -57,6 +57,8 @@ export interface CircuitoEletrico {
   notas?: string;
   /** Verdadeiro quando a pessoa escolheu o tipo à mão: a sugestão pelo ponto nunca o sobrescreve (ficha C8b). */
   tipoManual?: boolean;
+  /** Entrada de eletroduto do quadro escolhida manualmente para o fluxo do circuito (id da ligação a…l); ausente = automática pelo lado do destino. Aditivo. */
+  entradaQuadroId?: string;
 }
 
 /** Quadro registrado: o `id` é o do COMPONENTE (instância da família do quadro); guarda só o nome dado pelo projetista. */
@@ -158,7 +160,7 @@ export function renomearCircuito(cs: MapaCircuitos, id: Id, nome: string): MapaC
 }
 
 /** Altera tipo, tensão, cor e notas (`notas: ''` apaga). */
-export function atualizarCircuito(cs: MapaCircuitos, id: Id, patch: Partial<Pick<CircuitoEletrico, 'tipo' | 'tensao' | 'cor' | 'notas'>>): MapaCircuitos {
+export function atualizarCircuito(cs: MapaCircuitos, id: Id, patch: Partial<Pick<CircuitoEletrico, 'tipo' | 'tensao' | 'cor' | 'notas' | 'entradaQuadroId'>>): MapaCircuitos {
   const c = existente(cs, id);
   const novo: CircuitoEletrico = {
     ...c,
@@ -166,6 +168,11 @@ export function atualizarCircuito(cs: MapaCircuitos, id: Id, patch: Partial<Pick
     ...(patch.tensao !== undefined ? { tensao: patch.tensao } : {}),
     ...(patch.cor !== undefined ? { cor: patch.cor } : {}),
   };
+  if (patch.entradaQuadroId !== undefined) {
+    const entrada = patch.entradaQuadroId.trim();
+    if (entrada === '') delete novo.entradaQuadroId;
+    else novo.entradaQuadroId = entrada;
+  }
   validarDados(novo);
   if (patch.notas !== undefined) {
     if (patch.notas.trim()) novo.notas = patch.notas;

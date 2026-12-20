@@ -1,4 +1,4 @@
-import type { Eixo, FacePeca, Familia, InteriorInstanciaQuadro, Lang, MapeamentoTexturaPeca, ModuloQuadro, NivelDetalhe, PapelPeca, Valor } from '@hestia/model';
+import type { Corpo, Eixo, FacePeca, Familia, InteriorInstanciaQuadro, Lang, MapeamentoTexturaPeca, ModuloQuadro, NivelDetalhe, PapelPeca, Valor } from '@hestia/model';
 import type { CorpoResolvido, LigacaoResolvida, SimboloResolvido } from './corposTipos.ts';
 import type { DeformadorResolvido, TransformacaoResolvida } from './transformacoesTipos.ts';
 
@@ -131,6 +131,8 @@ export interface EntradaResolucao {
   modulosQuadro?: readonly ModuloQuadro[];
   /** Trilhos, barramentos, pentes e ligações internas da instância do quadro (ficha elet-quadro-trilhos). */
   interiorQuadro?: InteriorInstanciaQuadro;
+  /** Corpos 3D do fluxo dos circuitos do quadro (ficha elet-quadro-fluxo), já na geometria local da família. */
+  fluxoCorpos?: readonly Corpo[];
 }
 
 export interface ResolucaoFamilia {
