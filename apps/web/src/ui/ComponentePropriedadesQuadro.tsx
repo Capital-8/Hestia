@@ -1,12 +1,16 @@
 import { useMemo, useState, type ReactElement } from 'react';
 import {
+  ANGULO_ESPELHO_QUADRO_MAX,
+  ANGULO_PORTA_QUADRO_MAX,
   ID_QUADRO_ELETRICO,
   MODULOS_DIN,
   TIPOS_MODULO_QUADRO,
+  colisaoDaPortaDoQuadro,
   parametrosDeMontagemDoQuadro,
   posicoesPorTrilhoDe,
   problemasDosModulosQuadro,
   trilhosPorModulosDin,
+  valoresDaPortaDoQuadro,
   type Component,
   type Familia,
   type ModuloQuadro,
@@ -15,7 +19,8 @@ import {
 import { editor, useProject } from '../editor/controller.ts';
 import { useT, type Dict } from '../editor/i18n.ts';
 import { useUi } from '../editor/state.ts';
-import { Aviso, Botao, CampoNumero, CampoTexto, Dica, LinhaCampo, Lista, Secao, Vazio } from './kit/index.ts';
+import { Alternar, Aviso, Botao, CampoNumero, CampoTexto, Deslizante, Dica, LinhaCampo, Lista, Secao, Vazio } from './kit/index.ts';
+import { aplicarValorDeParametro, alternarEspelhoDoQuadro, alternarPortaDoQuadro } from './componentPropAcoes.ts';
 import './quadroPropriedades.css';
 
 /*
@@ -30,6 +35,8 @@ interface Props {
 }
 
 const TIPOS: readonly TipoModuloQuadro[] = TIPOS_MODULO_QUADRO;
+const SESSAO_PORTA = { chave: 'quadro-porta-angulo' } as const;
+const SESSAO_ESPELHO = { chave: 'quadro-espelho-angulo' } as const;
 
 function proximoId(modulos: readonly ModuloQuadro[]): string {
   const usados = new Set(modulos.map((m) => m.id));
@@ -58,6 +65,8 @@ export function ComponentePropriedadesQuadro({ familia, components }: Props): Re
 
   if (familia.id !== ID_QUADRO_ELETRICO) return null;
   const modulos = unica?.modulos ?? [];
+  const porta = unica ? valoresDaPortaDoQuadro(p, unica) : null;
+  const colisao = unica ? colisaoDaPortaDoQuadro(p, unica) : null;
 
   const executar = (acao: () => void): void => {
     try {
@@ -102,7 +111,104 @@ export function ComponentePropriedadesQuadro({ familia, components }: Props): Re
 
   const rotuloTipo = (m: TipoModuloQuadro): string => t(`qx_tipo_${m}` as keyof Dict);
 
+  const gravarParametro = (paramId: string, valor: string | number | boolean, sessao?: object): void => {
+    if (!unica) return;
+    const r = aplicarValorDeParametro(editor.store, [unica.id], paramId, valor, sessao);
+    if (!r.ok) {
+      setErro(r.erro);
+      useUi.setState({ status: r.erro });
+    } else setErro(null);
+  };
+
+  const alternarPorta = (): void => {
+    if (!unica) return;
+    executar(() => alternarPortaDoQuadro(editor.store, [unica.id]));
+  };
+
+  const alternarEspelho = (): void => {
+    if (!unica) return;
+    executar(() => alternarEspelhoDoQuadro(editor.store, [unica.id]));
+  };
+
   return (
+    <>
+    <Secao titulo={t('qx_grp_porta')} recolhivel aberta estadoId="quadro.porta-espelho">
+      {!unica || !porta ? (
+        <Dica>{t('qx_uma_instancia')}</Dica>
+      ) : (
+        <>
+          <div className="qp-acoes">
+            <Botao variante="secondary" ligado={porta.anguloPorta > 0 || porta.mostrarInterior} onClick={alternarPorta}>
+              {porta.anguloPorta > 0 || porta.mostrarInterior ? t('qx_fechar_porta') : t('qx_abrir_porta')}
+            </Botao>
+            <Botao variante="secondary" ligado={porta.anguloEspelho > 0} onClick={alternarEspelho}>
+              {porta.anguloEspelho > 0 ? t('qx_fechar_espelho') : t('qx_abrir_espelho')}
+            </Botao>
+          </div>
+          <LinhaCampo rotulo={t('qx_angulo_porta')} unidade="°">
+            {(id) => (
+              <Deslizante
+                id={id}
+                className="qp-range"
+                min={0}
+                max={ANGULO_PORTA_QUADRO_MAX}
+                step={1}
+                value={porta.anguloPorta}
+                ariaLabel={t('qx_angulo_porta')}
+                onChange={(v) => gravarParametro('anguloPorta', v, SESSAO_PORTA)}
+              />
+            )}
+          </LinhaCampo>
+          <LinhaCampo rotulo={t('qx_lado_dobradica')}>
+            {(id) => (
+              <Lista
+                id={id}
+                value={porta.ladoDobradica}
+                opcoes={[
+                  { valor: 'esquerda', rotulo: t('qx_lado_esquerda') },
+                  { valor: 'direita', rotulo: t('qx_lado_direita') },
+                ]}
+                onChange={(v) => gravarParametro('ladoDobradica', v === 'direita' ? 'direita' : 'esquerda')}
+              />
+            )}
+          </LinhaCampo>
+          <LinhaCampo rotulo={t('qx_porta_transparente')}>
+            {(id) => (
+              <Alternar id={id} checked={porta.portaTransparente} ariaLabel={t('qx_porta_transparente')} onChange={(v) => gravarParametro('portaTransparente', v)} />
+            )}
+          </LinhaCampo>
+          <LinhaCampo rotulo={t('qx_angulo_espelho')} unidade="°">
+            {(id) => (
+              <Deslizante
+                id={id}
+                className="qp-range"
+                min={0}
+                max={ANGULO_ESPELHO_QUADRO_MAX}
+                step={1}
+                value={porta.anguloEspelho}
+                ariaLabel={t('qx_angulo_espelho')}
+                onChange={(v) => gravarParametro('anguloEspelho', v, SESSAO_ESPELHO)}
+              />
+            )}
+          </LinhaCampo>
+          <LinhaCampo rotulo={t('qx_lado_espelho')}>
+            {(id) => (
+              <Lista
+                id={id}
+                value={porta.ladoEspelho}
+                opcoes={[
+                  { valor: 'lateral', rotulo: t('qx_lado_espelho_lateral') },
+                  { valor: 'superior', rotulo: t('qx_lado_espelho_superior') },
+                ]}
+                onChange={(v) => gravarParametro('ladoEspelho', v === 'superior' ? 'superior' : 'lateral')}
+              />
+            )}
+          </LinhaCampo>
+          <Dica>{t('qx_dica_espelho')}</Dica>
+          {colisao?.colide && <Aviso nivel="aviso">{t('qx_colisao_porta')}</Aviso>}
+        </>
+      )}
+    </Secao>
     <Secao titulo={t('qx_grp_montagem')} recolhivel aberta estadoId="quadro.montagem-interna">
       {!unica ? (
         <Dica>{t('qx_uma_instancia')}</Dica>
@@ -163,5 +269,6 @@ export function ComponentePropriedadesQuadro({ familia, components }: Props): Re
         </>
       )}
     </Secao>
+    </>
   );
 }

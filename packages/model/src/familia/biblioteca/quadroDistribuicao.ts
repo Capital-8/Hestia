@@ -6,6 +6,7 @@ import { corposQuadroRealista } from './mepCorposEletrica.ts';
 import { simboloQuadroEsquematico } from './mepSimbolosEletrica.ts';
 import { comprimento, derivado } from './novosApoio.ts';
 import { MODULOS_DIN } from '../../quadroModulos.ts';
+import { ANGULO_ESPELHO_QUADRO_MAX, ANGULO_PORTA_QUADRO_MAX } from '../../quadroPorta.ts';
 
 /*
  * Quadro de distribuição elétrico (ficha C4). Caixa de chapa genérica: a face (porta) fica em y = 0 e o corpo cresce para +Y, como
@@ -33,6 +34,17 @@ const PARAM_MODULOS_DIN: Parametro = {
   opcoes: MODULOS_DIN.map((n) => ({ valor: n, rotulo: `${n} módulos` })),
 };
 const PARAM_MOSTRAR_INTERIOR: Parametro = { id: 'mostrarInterior', nome: 'Mostrar interior (porta aberta), CONFERIR', tipo: 'booleano', escopo: 'instancia', padrao: false, grupo: 'Montagem' };
+const PARAM_ANGULO_PORTA: Parametro = { id: 'anguloPorta', nome: 'Ângulo de abertura da porta (°)', tipo: 'numero', escopo: 'instancia', padrao: 0, min: 0, max: ANGULO_PORTA_QUADRO_MAX, passo: 1, grupo: 'Porta' };
+const PARAM_LADO_DOBRADICA: Parametro = {
+  id: 'ladoDobradica', nome: 'Lado da dobradiça', tipo: 'enum', escopo: 'instancia', padrao: 'esquerda', grupo: 'Porta',
+  opcoes: [{ valor: 'esquerda', rotulo: 'Esquerda' }, { valor: 'direita', rotulo: 'Direita' }],
+};
+const PARAM_PORTA_TRANSPARENTE: Parametro = { id: 'portaTransparente', nome: 'Porta transparente', tipo: 'booleano', escopo: 'instancia', padrao: false, grupo: 'Porta' };
+const PARAM_ANGULO_ESPELHO: Parametro = { id: 'anguloEspelho', nome: 'Ângulo de abertura do espelho (°)', tipo: 'numero', escopo: 'instancia', padrao: 0, min: 0, max: ANGULO_ESPELHO_QUADRO_MAX, passo: 1, grupo: 'Espelho' };
+const PARAM_LADO_ESPELHO: Parametro = {
+  id: 'ladoEspelho', nome: 'Lado da dobradiça do espelho', tipo: 'enum', escopo: 'instancia', padrao: 'lateral', grupo: 'Espelho',
+  opcoes: [{ valor: 'lateral', rotulo: 'Lateral' }, { valor: 'superior', rotulo: 'Superior' }],
+};
 
 const entrada = (id: string, nome: string, posicao: Ponto3, direcao: Ponto3): Ligacao => ({
   id, nome, dominio: 'eletroduto', sistema: 'Eletroduto', secao: 'redonda',
@@ -49,17 +61,17 @@ export const FAMILIA_QUADRO_ELETRICO: Familia = familiaEletrica({
   id: ID_QUADRO_ELETRICO,
   nome: 'Quadro de distribuição (genérico)',
   categoria: 'dispositivo_eletrico',
-  descricao: 'Quadro de distribuição genérico de chapa: embutir com fundo dentro da parede e moldura 1 mm à frente da face; sobrepor inteiro à frente da face, encostado nela. Largura, altura, profundidade e número de posições de disjuntor são EDITÁVEIS e genéricos (CONFERIR), não de fabricante. Altura de instalação padrão de 1,50 m até o centro. Doze entradas de eletroduto (uma por posição de disjuntor, seis em cima e seis embaixo) no DN do tipo (20, 25 ou 32). Aceita montagem embutir ou sobrepor, número de módulos DIN (4 a 54), disjuntores DIN por posição e o modo mostrar interior (porta aberta, fundo, trilhos, barramentos, espelho e knockouts).',
+  descricao: 'Quadro de distribuição genérico de chapa branca fosca: moldura inteira com a porta fechada e em aro com a porta aberta, porta articulada na dobradiça (ângulo 0 a 120°) em tiras horizontais por fileira de módulos (ou transparente de fumê), dobradiças visíveis e fecho embutido; knockouts em relevo no topo, fundo e laterais visíveis também com a porta fechada; espelho interno articulado (0 a 100°, dobradiça lateral ou superior) com recortes de módulo; interior com fundo, trilhos, barramentos, disjuntores DIN e fiação. Embutir com fundo dentro da parede e moldura 1 mm à frente da face; sobrepor inteiro à frente da face, encostado nela. Altura de instalação padrão de 1,50 m até o centro. Largura, altura, profundidade e número de posições de disjuntor são EDITÁVEIS e genéricos (CONFERIR), não de fabricante. Doze entradas de eletroduto (uma por posição de disjuntor, seis em cima e seis embaixo) no DN do tipo (20, 25 ou 32). Aceita montagem embutir ou sobrepor e número de módulos DIN (4 a 54). O interior só é construído com a porta aberta (anguloPorta > 0) ou com mostrarInterior.',
   hospedagem: 'parede',
   parametros: [
-    PARAM_DN, PARAM_MONTAGEM, PARAM_MODULOS_DIN, PARAM_MOSTRAR_INTERIOR,
+    PARAM_DN, PARAM_MONTAGEM, PARAM_MODULOS_DIN, PARAM_MOSTRAR_INTERIOR, PARAM_ANGULO_PORTA, PARAM_LADO_DOBRADICA, PARAM_PORTA_TRANSPARENTE, PARAM_ANGULO_ESPELHO, PARAM_LADO_ESPELHO,
     dimensao('L', 'Largura, CONFERIR', 400), dimensao('A', 'Altura, CONFERIR', 500), dimensao('P', 'Profundidade, CONFERIR', 120), PARAM_POSICOES, PARAM_HINST,
     derivado('e', 'Espessura da chapa, CONFERIR', ESPESSURA_CAIXA),
-    derivado('trilhos', 'Número de trilhos DIN', 'modulosDIN >= 36 ? 2 : 1'),
+    derivado('trilhos', 'Número de trilhos DIN', 'max(1, ceil(modulosDIN / 12))'),
     derivado('posicoesPorTrilho', 'Posições DIN por trilho', 'ceil(modulosDIN / trilhos)'),
     derivado('barraLargura', 'Largura do barramento', 'max(32, (L - 64) / 2 - 4)'),
     derivado('nTerminais', 'Terminais por barramento', 'clamp(floor(barraLargura / 12), 4, 12)'),
-    derivado('zBarramento', 'Altura dos barramentos', 'max(28, (trilhos > 1 ? A - 190 : A - 70) - 95)'),
+    derivado('zBarramento', 'Altura dos barramentos', 'max(28, (A - 70 - (trilhos - 1) * 120) - 95)'),
     derivado('xBarraNeutro', 'Centro do barramento de neutro', '32 + barraLargura / 2'),
     derivado('xBarraTerra', 'Centro do barramento de terra', 'L - 32 - barraLargura / 2'),
   ],

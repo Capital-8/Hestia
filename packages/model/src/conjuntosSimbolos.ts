@@ -1,6 +1,8 @@
 import type { Id, Project, SectionView } from './types.ts';
 import type { PlanoSimbolo, VistaSimbolo } from './familia/tiposRepresentacao.ts';
 import { DESENHOS_ELETRICOS_PADRAO } from './conjuntoEletricoPadrao.ts';
+import { normalizarAncorasSimbolo, normalizarPrimitivoSimbolo } from './simbolosPrimitivos.ts';
+import { normalizarRegrasVariantes, normalizarVinculos } from './simbolosVariantes.ts';
 
 /*
  * CONJUNTOS DE SÍMBOLOS (0.2.9): uma camada de desenho 2D independente da família, por cima dos símbolos que já existem
@@ -30,18 +32,81 @@ export type EscalaSimboloConjunto = 'modelo' | 'papel';
 
 export type PontoSimbolo = [number, number];
 
+/** Paleta do desenho do símbolo (as cores fixas da prancha saem daqui; a interface usa as classes da paleta). */
+export const CORES_SIMBOLO = ['tinta', 'meio-tom', 'vermelho-preventivo', 'destaque', 'fundo'] as const;
+export type CorSimbolo = (typeof CORES_SIMBOLO)[number];
+export const PALETA_SIMBOLOS: Readonly<Record<CorSimbolo, string>> = {
+  tinta: '#16181c',
+  'meio-tom': '#7a828c',
+  'vermelho-preventivo': '#c62828',
+  destaque: '#0f766e',
+  fundo: '#ffffff',
+};
+
+export const ALTURA_MINIMA_TEXTO_PAPEL_MM = 1.4;
+export const ESPESSURA_PADRAO_SIMBOLO_MM = 0.18;
+
+/** Campos opcionais de estilo/ordem que valem para qualquer primitivo do desenho. */
+export interface EstiloPrimitivoSimbolo {
+  tracejado?: boolean;
+  /** Espessura do traço em mm de PAPEL (não muda com a escala da vista). */
+  traco?: number;
+  /** Cor da paleta do símbolo; ausente = a cor do traço da vista. */
+  cor?: CorSimbolo;
+  /** Ordem de camada (menor desenha antes); ausente = posição na lista. */
+  camada?: number;
+  /** Grupo de edição: clicar num primitivo do grupo seleciona todos. */
+  grupo?: string;
+}
+
 /**
- * Primitivos aceitos pelo editor simples: linha, arco, texto e preenchimento. Ângulos em graus; medidas em milímetros.
- * O preenchimento pode ser só contorno (`borda: true`, `preenchimento: false`) ou área cheia (padrão).
+ * Primitivos aceitos pelo editor completo: linha, polilinha, retângulo, círculo, arco, elipse, polígono preenchido,
+ * texto, preenchimento e hachura simples. Ângulos em graus; medidas em milímetros de papel. O preenchimento pode ser
+ * só contorno (`borda: true`, `preenchimento: false`) ou área cheia (padrão).
  */
 export type PrimitivoDesenhoSimbolo =
-  | { tipo: 'linha'; de: PontoSimbolo; ate: PontoSimbolo }
-  | { tipo: 'arco'; centro: PontoSimbolo; raio: number; deGraus: number; ateGraus: number }
-  | { tipo: 'texto'; posicao: PontoSimbolo; texto: string; altura: number }
-  | { tipo: 'preenchimento'; pontos: PontoSimbolo[]; borda?: boolean; preenchimento?: boolean };
+  | ({ tipo: 'linha'; de: PontoSimbolo; ate: PontoSimbolo } & EstiloPrimitivoSimbolo)
+  | ({ tipo: 'polilinha'; pontos: PontoSimbolo[]; fechada?: boolean } & EstiloPrimitivoSimbolo)
+  | ({ tipo: 'retangulo'; de: PontoSimbolo; ate: PontoSimbolo } & EstiloPrimitivoSimbolo)
+  | ({ tipo: 'circulo'; centro: PontoSimbolo; raio: number } & EstiloPrimitivoSimbolo)
+  | ({ tipo: 'arco'; centro: PontoSimbolo; raio: number; deGraus: number; ateGraus: number } & EstiloPrimitivoSimbolo)
+  | ({ tipo: 'elipse'; centro: PontoSimbolo; raioX: number; raioY: number; rotacaoGraus?: number } & EstiloPrimitivoSimbolo)
+  | ({ tipo: 'poligono'; pontos: PontoSimbolo[]; borda?: boolean } & EstiloPrimitivoSimbolo)
+  | ({ tipo: 'texto'; posicao: PontoSimbolo; texto: string; altura: number } & EstiloPrimitivoSimbolo)
+  | ({ tipo: 'preenchimento'; pontos: PontoSimbolo[]; borda?: boolean; preenchimento?: boolean } & EstiloPrimitivoSimbolo)
+  | ({ tipo: 'hachura'; pontos: PontoSimbolo[]; espacamento?: number; anguloGraus?: number } & EstiloPrimitivoSimbolo);
 
 /** Origem do desenho no ponto de inserção da família. Ausente = origem local (0, 0). */
 export type AncoraDesenhoSimbolo = 'fundo-centro' | 'centro';
+
+/** Situações das variantes do mesmo símbolo (teto, parede, piso, emergência, teclas do interruptor). */
+export const SITUACOES_SIMBOLO = ['teto', 'parede', 'piso', 'emergencia', 'um-tecla', 'duas-teclas', 'tres-teclas'] as const;
+export type SituacaoSimbolo = (typeof SITUACOES_SIMBOLO)[number];
+
+/** Pontos de ancoragem editáveis do símbolo, em mm de papel: inserção, ligação com direção e chamada de etiqueta. */
+export interface PontosAncoraSimbolo {
+  insercao?: PontoSimbolo;
+  ligacao?: { ponto: PontoSimbolo; direcaoGraus: number };
+  etiqueta?: PontoSimbolo;
+}
+
+/** Vínculo de um desenho do usuário a outra família ou a um tipo dela. */
+export interface VinculoSimbolo {
+  familiaId: Id;
+  tipoId?: Id;
+}
+
+/** Regra que escolhe a variante desenhada pela situação, pelo tipo ou pela altura de instalação (mm). */
+export interface RegraVarianteSimbolo {
+  id: string;
+  familiaId: Id;
+  /** Sufixo da chave `familiaId#variante`. */
+  variante: string;
+  situacao?: SituacaoSimbolo;
+  tipoId?: Id;
+  alturaMinMm?: number;
+  alturaMaxMm?: number;
+}
 
 export interface DesenhoSimbolo {
   id: string;
@@ -53,6 +118,10 @@ export interface DesenhoSimbolo {
   ancora?: AncoraDesenhoSimbolo;
   /** `true` = o desenho manda e esconde a projeção automática do corpo nas mesmas vistas. */
   substituiGeometria?: boolean;
+  /** Pontos de ancoragem do editor (inserção, ligação com direção, etiqueta). */
+  ancoras?: PontosAncoraSimbolo;
+  /** Outras famílias/tipos que usam este mesmo desenho quando não têm desenho próprio. */
+  vinculos?: VinculoSimbolo[];
 }
 
 export interface ConjuntoSimbolos {
@@ -64,6 +133,8 @@ export interface ConjuntoSimbolos {
   escala: EscalaSimboloConjunto;
   /** Desenhos próprios por id de família. */
   desenhos: Record<Id, DesenhoSimbolo>;
+  /** Regras de escolha de variante do conjunto (situação, tipo ou altura). Aditivo. */
+  regrasVariantes?: RegraVarianteSimbolo[];
 }
 
 export interface AlvoConjuntoSimbolos {
@@ -142,6 +213,29 @@ export function varianteDeTipo(familiaId: Id, tipoId: string | null | undefined)
  * Procura o desenho na cadeia de fallback, sem repetir conjunto. Dentro de cada conjunto a chave `familiaId#variante`
  * é consultada antes de `familiaId`. Devolve `undefined` = usar o símbolo da família.
  */
+const INDICE_VINCULOS = new WeakMap<Record<Id, DesenhoSimbolo>, Map<string, DesenhoSimbolo>>();
+
+function desenhoVinculado(c: ConjuntoSimbolos, familiaId: Id, variante?: string): DesenhoSimbolo | undefined {
+  const desenhos = c.desenhos;
+  let mapa = INDICE_VINCULOS.get(desenhos);
+  if (!mapa) {
+    mapa = new Map();
+    for (const d of Object.values(desenhos)) {
+      for (const v of d.vinculos ?? []) {
+        const chave = `${v.familiaId}#${v.tipoId ?? ''}`;
+        if (!mapa.has(chave)) mapa.set(chave, d);
+        if (v.tipoId === undefined && !mapa.has(`${v.familiaId}#`)) mapa.set(`${v.familiaId}#`, d);
+      }
+    }
+    INDICE_VINCULOS.set(desenhos, mapa);
+  }
+  if (variante !== undefined && variante !== '') {
+    const exato = mapa.get(`${familiaId}#${variante}`);
+    if (exato) return exato;
+  }
+  return mapa.get(`${familiaId}#`);
+}
+
 export function desenhoDaFamilia(p: Pick<Project, 'conjuntosSimbolos'>, conjuntoId: Id | undefined, familiaId: Id, variante?: string): DesenhoSimbolo | undefined {
   const vistos = new Set<Id>();
   let id = conjuntoId ?? CONJUNTO_PADRAO_ID;
@@ -150,7 +244,9 @@ export function desenhoDaFamilia(p: Pick<Project, 'conjuntosSimbolos'>, conjunto
     vistos.add(id);
     const c = conjuntoPorId(p, id);
     if (!c) return undefined;
-    const d = (variante === undefined || variante === '' ? undefined : desenhoDoConjunto(c, chaveDeDesenho(familiaId, variante))) ?? desenhoDoConjunto(c, familiaId);
+    const d = (variante === undefined || variante === '' ? undefined : desenhoDoConjunto(c, chaveDeDesenho(familiaId, variante)))
+      ?? desenhoDoConjunto(c, familiaId)
+      ?? desenhoVinculado(c, familiaId, variante);
     if (d) return d;
     if (c.origem === 'programa') return undefined;
     id = c.fallbackId === undefined || c.fallbackId === '' ? CONJUNTO_PADRAO_ID : c.fallbackId;
@@ -188,49 +284,6 @@ export function escalaDoConjunto(c: ConjuntoSimbolos): EscalaSimboloConjunto {
   return c.escala === 'papel' ? 'papel' : 'modelo';
 }
 
-function numeroFinito(x: unknown): x is number {
-  return typeof x === 'number' && Number.isFinite(x);
-}
-
-function pontoValido(x: unknown): x is PontoSimbolo {
-  return Array.isArray(x) && x.length === 2 && numeroFinito(x[0]) && numeroFinito(x[1]);
-}
-
-function copiarPonto(p: PontoSimbolo): PontoSimbolo {
-  return [p[0], p[1]];
-}
-
-function primitivoNormalizado(bruto: unknown): PrimitivoDesenhoSimbolo | null {
-  if (bruto === null || typeof bruto !== 'object' || Array.isArray(bruto)) return null;
-  const p = bruto as Record<string, unknown>;
-  switch (p.tipo) {
-    case 'linha':
-      return pontoValido(p.de) && pontoValido(p.ate) ? { tipo: 'linha', de: copiarPonto(p.de), ate: copiarPonto(p.ate) } : null;
-    case 'arco':
-      if (!pontoValido(p.centro) || !numeroFinito(p.raio) || p.raio <= 0 || !numeroFinito(p.deGraus) || !numeroFinito(p.ateGraus)) return null;
-      return { tipo: 'arco', centro: copiarPonto(p.centro), raio: p.raio, deGraus: p.deGraus, ateGraus: p.ateGraus };
-    case 'texto': {
-      if (!pontoValido(p.posicao) || typeof p.texto !== 'string' || p.texto.trim() === '' || p.texto.length > LIMITES_CONJUNTO_SIMBOLOS.texto) return null;
-      if (!numeroFinito(p.altura) || p.altura <= 0) return null;
-      return { tipo: 'texto', posicao: copiarPonto(p.posicao), texto: p.texto, altura: p.altura };
-    }
-    case 'preenchimento': {
-      if (!Array.isArray(p.pontos) || p.pontos.length < 3) return null;
-      const pontos: PontoSimbolo[] = [];
-      for (const item of p.pontos) {
-        if (!pontoValido(item)) return null;
-        pontos.push(copiarPonto(item));
-      }
-      const out: Extract<PrimitivoDesenhoSimbolo, { tipo: 'preenchimento' }> = { tipo: 'preenchimento', pontos };
-      if (typeof p.borda === 'boolean') out.borda = p.borda;
-      if (typeof p.preenchimento === 'boolean') out.preenchimento = p.preenchimento;
-      return out;
-    }
-    default:
-      return null;
-  }
-}
-
 const VISTAS: readonly VistaSimbolo[] = ['planta', 'corte', 'elevacao'];
 const PLANOS: readonly PlanoSimbolo[] = ['xy', 'xz', 'yz'];
 const ANCHORAS: readonly AncoraDesenhoSimbolo[] = ['fundo-centro', 'centro'];
@@ -242,7 +295,7 @@ export function normalizarDesenho(bruto: unknown, familiaId: Id): DesenhoSimbolo
   if (!Array.isArray(d.primitivos) || d.primitivos.length === 0 || d.primitivos.length > LIMITES_CONJUNTO_SIMBOLOS.primitivos) return null;
   const primitivos: PrimitivoDesenhoSimbolo[] = [];
   for (const item of d.primitivos) {
-    const p = primitivoNormalizado(item);
+    const p = normalizarPrimitivoSimbolo(item);
     if (!p) return null;
     primitivos.push(p);
   }
@@ -253,10 +306,16 @@ export function normalizarDesenho(bruto: unknown, familiaId: Id): DesenhoSimbolo
   const id = typeof d.id === 'string' && d.id.trim() !== '' ? d.id.trim() : `desenho_${familiaId}`;
   const nome = typeof d.nome === 'string' && d.nome.trim() !== '' ? d.nome.trim().slice(0, LIMITES_CONJUNTO_SIMBOLOS.nome) : id;
   const ancora = ANCHORAS.includes(d.ancora as AncoraDesenhoSimbolo) ? (d.ancora as AncoraDesenhoSimbolo) : undefined;
+  const ancoras = d.ancoras === undefined ? undefined : normalizarAncorasSimbolo(d.ancoras);
+  if (ancoras === null) return null;
+  const vinculos = d.vinculos === undefined ? undefined : normalizarVinculos(d.vinculos);
+  if (vinculos === null) return null;
   return {
     id, nome, vistas: [...new Set(vistas)], plano, primitivos,
     ...(ancora ? { ancora } : {}),
     ...(d.substituiGeometria === true ? { substituiGeometria: true } : {}),
+    ...(ancoras !== undefined && Object.keys(ancoras).length > 0 ? { ancoras } : {}),
+    ...(vinculos !== undefined && vinculos.length > 0 ? { vinculos } : {}),
   };
 }
 
@@ -280,6 +339,8 @@ export function normalizarConjunto(bruto: unknown): ConjuntoSimbolos | null {
     desenhos[familiaId] = d;
   }
   const fallbackId = typeof c.fallbackId === 'string' && c.fallbackId.trim() !== '' ? c.fallbackId.trim() : undefined;
+  const regrasVariantes = c.regrasVariantes === undefined ? undefined : normalizarRegrasVariantes(c.regrasVariantes);
+  if (regrasVariantes === null) return null;
   return {
     id,
     nome,
@@ -287,6 +348,7 @@ export function normalizarConjunto(bruto: unknown): ConjuntoSimbolos | null {
     ...(fallbackId ? { fallbackId } : {}),
     escala: c.escala === 'papel' ? 'papel' : 'modelo',
     desenhos,
+    ...(regrasVariantes !== undefined && regrasVariantes.length > 0 ? { regrasVariantes } : {}),
   };
 }
 
@@ -339,9 +401,15 @@ export function semPrimitivo(d: DesenhoSimbolo, indice: number): DesenhoSimbolo 
 export function primitivoPadrao(tipo: PrimitivoDesenhoSimbolo['tipo']): PrimitivoDesenhoSimbolo {
   switch (tipo) {
     case 'linha': return { tipo, de: [-40, 0], ate: [40, 0] };
+    case 'polilinha': return { tipo, pontos: [[-40, -20], [0, 20], [40, -20]] };
+    case 'retangulo': return { tipo, de: [-30, -20], ate: [30, 20] };
+    case 'circulo': return { tipo, centro: [0, 0], raio: 30 };
     case 'arco': return { tipo, centro: [0, 0], raio: 40, deGraus: 0, ateGraus: 180 };
+    case 'elipse': return { tipo, centro: [0, 0], raioX: 40, raioY: 20 };
+    case 'poligono': return { tipo, pontos: [[-20, -20], [20, -20], [0, 20]] };
     case 'texto': return { tipo, posicao: [0, 0], texto: 'A', altura: 5 };
     case 'preenchimento': return { tipo, pontos: [[-20, -20], [20, -20], [0, 20]] };
+    case 'hachura': return { tipo, pontos: [[-20, -20], [20, -20], [20, 20], [-20, 20]], espacamento: 4, anguloGraus: 45 };
   }
 }
 

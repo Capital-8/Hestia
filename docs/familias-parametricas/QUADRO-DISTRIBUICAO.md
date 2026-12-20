@@ -12,19 +12,19 @@ geometria é própria e paramétrica, gerada a partir das medidas em `mepCorposE
 | Módulo DIN — largura por polo | 18 mm (17,5 a 18) | 18 mm × polos | Largura do disjuntor = polos × 18; DR 2P = 36, DR 4P = 72 |
 | Módulo DIN — altura | 83 mm (1P/2P/3P); ~90 mm DR/DPS; ~100 mm geral | 83 / 90 / 100 mm | `dimensoesModuloQuadro` |
 | Módulo DIN — profundidade | 70 mm | 70 mm | Medida instalada, alavanca inclusa no perfil lateral |
-| Trilho DIN | 35 mm de altura | 35 mm × 7,5 mm de profundidade | 1 trilho até 24 módulos; 2 trilhos em 36 e 54 |
-| Centro do 1º trilho / espaçamento | 60 a 80 mm do topo / 100 a 150 mm | 70 mm / 120 mm | `A - 70`; segundo trilho em `A - 190` |
+| Trilho DIN | 35 mm de altura | 35 mm × 7,5 mm de profundidade | Fileiras de no máximo 12 posições: 1 trilho (4, 8, 12), 2 (18, 24), 3 (36) e 5 (54) |
+| Centro do 1º trilho / espaçamento | 60 a 80 mm do topo / 100 a 150 mm | 70 mm / 120 mm | `A - 70`, `A - 190`, `A - 310`, `A - 430`, `A - 550` |
 | Quadro 4 módulos | L 136 · A 221 · P 95 (embutir) / 100 (sobrepor) | 136 · 221 · 95 / 100 | 1 trilho, 4 posições |
 | Quadro 8 módulos | L 200 · A 250 · P 95 / 100 | 200 · 250 · 95 / 100 | 1 trilho, 8 posições |
-| Quadro 12 módulos | L 260 · A 280 · P 95 / 100 | 260 · 280 · 95 / 100 | 1 trilho, 12 posições |
-| Quadro 18 módulos | L 341 · A 320 · P 95 / 100 | 341 · 320 · 95 / 100 | 1 trilho, 18 posições |
-| Quadro 24 módulos | L 450 · A 360 · P 95 / 100 | 450 · 360 · 95 / 100 | 1 trilho, 24 posições; largura > 341 mm porque 24 × 18 = 432 mm (divergência da faixa [D] registrada) |
-| Quadro 36 módulos | L 341 · A 505 · P 95 / 100 | 341 · 505 · 95 / 100 | 2 trilhos, 18 posições por trilho |
-| Quadro 54 módulos | L 505 · A 505 · P 95 / 100 | 505 · 505 · 95 / 100 | 2 trilhos, 27 posições por trilho; largura > 341 mm por 27 × 18 = 486 mm |
+| Quadro 12 módulos | L 275 · A 210 · P 95 / 100 (deitado) | 275 · 210 · 95 / 100 | 1 trilho, 12 posições |
+| Quadro 18 módulos | L 275 · A 330 · P 95 / 100 | 275 · 330 · 95 / 100 | 2 trilhos, 9 posições por trilho |
+| Quadro 24 módulos | L 330 · A 360 · P 95 / 100 (quase quadrado) | 330 · 360 · 95 / 100 | 2 trilhos de 12 posições |
+| Quadro 36 módulos | L 330 · A 460 · P 95 / 100 | 330 · 460 · 95 / 100 | 3 trilhos de 12 posições |
+| Quadro 54 módulos | L 330 · A 680 · P 95 / 100 | 330 · 680 · 95 / 100 | 5 trilhos de 11 posições |
 | Barramento de neutro e terra | kits de 8/16/24 polos; 12 polos típico | Largura `max(32, (L − 64)/2 − 4)`; 4 a 12 terminais (Ø 6 mm) | Sobre o fundo, abaixo do último trilho, um à esquerda (N) e outro à direita (PE) |
 | Espelho interno | recortes por módulo, fenda para alavanca | Moldura `L − 28` × 120 (1 trilho) ou 230 (2 trilhos), janela central de 8 mm de borda | O recorte é a janela emoldurada pelos trilhos; a alavanca aparece no perfil do módulo |
 | Entradas de eletroduto (knockouts) | topo 25 e 32 mm (2 a 4 furos); fundo e laterais [E] | Topo e fundo: 4 furos (25, 32, 32, 25 mm); laterais: 2 furos cada (25 e 32 mm) | Ver posições abaixo |
-| Caixa e porta | embutir ou sobrepor; porta transparente/opaca, dobradiça lateral | Montagem `embutir` P = 95 ou `sobrepor` P = 100; porta em y = 0; aberta gira 90° para a frente com `mostrarInterior` | Medidas de chapa `L/A/P` editáveis |
+| Caixa e porta | embutir ou sobrepor; porta branca em tiras horizontais (uma por fileira) ou transparente de fumê, dobradiça lateral, cantos arredondados e fecho embutido discreto | Montagem `embutir` P = 95 ou `sobrepor` P = 100; moldura branca fosca inteira com a porta fechada e em aro com vão central com a porta aberta/`mostrarInterior`; knockouts em relevo sempre visíveis no topo, fundo e laterais; porta em y = -2 mm; aberta gira 90° para a frente com `mostrarInterior` | Medidas de chapa `L/A/P` editáveis; material `comp_branco_eletrico` da biblioteca única |
 
 ## Silhueta por face
 
@@ -60,10 +60,40 @@ trilho, `slot` inicial em módulos DIN, `xInicioMm`, `xCentroMm` e `zCentroMm`, 
 
 | Critério | Nota | Justificativa |
 |---|---:|---|
-| Medidas gerais | 9 | L/A/P típicos por 4 a 54 módulos, trilho 35 mm, módulo 18 × 83 × 70 e alturas de DR/DPS/geral dentro de ±5 % da referência escolhida (teste automatizado). A largura de 24 e 54 módulos supera a faixa geral de 341 mm da referência por soma física dos módulos DIN. |
+| Medidas gerais | 9 | L/A/P típicos por 4 a 54 módulos com no máximo 12 posições por fileira (12 deitado 275 × 210; 24 em 2 trilhos de 12, 330 × 360; 36 em 3 trilhos; 54 em 5 trilhos de 11), trilho 35 mm, módulo 18 × 83 × 70 e alturas de DR/DPS/geral dentro de ±5 % da referência escolhida (teste automatizado). |
 | Silhueta (frente, laterais, topo/fundo) | 8 | Caixa, moldura, porta, visor e fecho mantidos; interior com fundo, trilhos, barramentos, espelho e porta aberta; módulo com perfil lateral de alavanca e bornes. A alavanca é um degrau contínuo na largura do módulo (estilizada), não uma peça separada de material distinto. |
 | Entradas e furos | 9 | Knockouts no topo, fundo e laterais nas faces e posições descritas, com os diâmetros 25 e 32 mm; as 12 ligações lógicas antigas ficam idênticas. |
 | Montagem e uso | 9 | `montagem` (embutir/sobrepor), `modulosDIN`, `mostrarInterior` (padrão desligado), lista de módulos validada, comandos com desfazer e painel próprio nos sete idiomas. |
+
+
+## Porta articulada, espelho interno e acessórios: item real × modelo (ficha elet-quadro-porta)
+
+Referência visual: fotos locais de quadro de embutir de 12 e 24 módulos (porta fumê, opaca e branca), quadro de sobrepor,
+interior com trilho e barramento, disjuntores monopolar/bipolar, DR, DPS e geral em caixa moldada. As fotos são frontais ou
+em perspectiva e não trazem cotas: as medidas continuam sendo valores típicos de mercado (conferir) e os ângulos/espessuras
+abaixo são parâmetros editáveis da família.
+
+| Critério | Item real (fotos de referência locais) | Modelo (`corposQuadroRealista('P', true)`) | Observação |
+|---|---|---|---|
+| Porta que abre | Porta frontal de abrir, dobradiça lateral, ângulo de abertura de 0 a cerca de 120° | `portaAberta` / `portaRebaixo` (opaca) ou `portaVidroAberta` / `portaVidroFechada` (transparente): largura `L`, altura `A`, espessura 8 mm (opaca) ou 4 mm (transparente); origem na dobradiça em x = 0 (esquerda) ou x = L (direita), y = 0, z = A / 2; rotação em Z por expressão de `anguloPorta` | `anguloPorta` 0–120°, padrão 0; `ladoDobradica` esquerda/direita, padrão esquerda; `portaTransparente` padrão falso. `mostrarInterior` legado abre 90° quando o ângulo está em 0 |
+| Dobradiças visíveis | 2 dobradiças laterais no encontro da porta com a moldura | `dobradica1` e `dobradica2`: cilindros Ø 9 mm × 30 mm no eixo da dobradiça, em z = 0,22 A e 0,78 A, y = −2 mm | Sempre visíveis, também com a porta fechada; acompanham o lado da dobradiça |
+| Fecho / puxador | Puxador/latch junto à borda livre da porta | `fecho`: 18 mm × 46 mm × 6 mm, material escuro, acompanha a rotação da porta | Fica na borda oposta à dobradiça |
+| Visor da porta opaca | Visor fumê / janela na porta | `visorFume`: janela de 0,56 L × 0,24 A, material de vidro, presa à dobradiça e girando com a porta | Oculto quando `portaTransparente` está ligado |
+| Espelho interno articulado | Tampa interna com recortes por módulo, dobradiça lateral ou superior | `espelhoRecortes`: largura `max(40, L − 28)` mm, altura 120 mm (1 trilho) ou 230 mm (2 trilhos), espessura `max(1, e)`; dobradiça lateral à esquerda em x = (L − largura)/2, y = 8 mm, z = A − 70 (1 trilho) ou A − 130 (2 trilhos); dobradiça superior em x = L/2, z = topo do espelho | `anguloEspelho` 0–100°, padrão 0; `ladoEspelho` lateral/superior, padrão lateral. Rotação em Z (lateral) ou em X (superior) por expressão do ângulo |
+| Disjuntores e fiação | Disjuntores lado a lado no trilho e condutores internos, visíveis com o espelho aberto | `modulo_<id>` (um corpo por módulo de `Component.modulos`, 18 mm × polos) e `fiacao1`–`fiacao3` (3 condutores verticais Ø 3 mm entre bornes e barramentos) | Só aparecem com o interior construído e o espelho aberto (`anguloEspelho > 0`) ou no modo legado `mostrarInterior` |
+| Interior condicional | Quadro fechado mostra só a casca externa (com knockouts em relevo); aberto mostra o interior | Corpos internos (`caixaParede`, `fundoCaixa`, trilhos, barramentos, terminais, espelho, fiação) têm `quando` `(mostrarInterior \|\| anguloPorta > 0)`; a moldura maciça dá lugar ao aro `molduraAro`; os knockouts ficam sempre visíveis | Fechado (padrão): casca externa + knockouts (4 definições repetidas em 12 discos); o interior não é construído |
+| Colisão simples da porta | Porta aberta não deve invadir parede/piso vizinhos | Leque de raios de raio `L` (mm convertidos para m) de 0 ao ângulo efetivo contra a linha central das paredes do mesmo nível, com tolerância da meia espessura; piso se a cota for negativa | Aviso apenas no painel (`qx_colisao_porta`), sem bloquear a edição |
+| Planta, corte e elevação | Planta mantém o símbolo convencional; corte/elevação refletem o estado atual | Planta: `simboloQuadroEsquematico` inalterado (vistas `planta`); corte/elevação: corpos resolvidos atuais (`corposNoCorte`) com a porta/espelho no ângulo vigente | Nada de geometria nova na planta |
+| Desempenho | Quadro cheio (54 módulos) e projetos com 100 quadros | Interior só resolvido com porta aberta/`mostrarInterior`; memória de resolução por conteúdo inclui os novos parâmetros e a lista de módulos; malhas locais compartilhadas | Mover, selecionar, inserir ou editar um quadro não recalcula os demais (teste de fluidez com contagem de `resolverComponente`) |
+
+### Controles e textos
+
+- Painel de propriedades (`ComponentePropriedadesQuadro`): seção "Porta e espelho" com botões de abrir/fechar porta e espelho
+  (um clique, com desfazer), deslizantes 0–120° e 0–100°, seleção do lado da dobradiça e do espelho, alternador de porta
+  transparente e aviso de colisão; todos os textos novos nos sete idiomas (`pt`, `en`, `es`, `de`, `fr`, `it`, `pl`).
+- Duplo clique no quadro na vista 3D (ferramenta Selecionar): alterna a porta aberta/fechada em um passo de desfazer.
+- Só tokens do tema no CSS (`apps/web/src/ui/quadroPropriedades.css`); controles do kit (botão, lista, alternador, seção,
+  aviso, dica).
 
 ## Testes que travam esta tabela
 
@@ -74,5 +104,15 @@ trilho, `slot` inicial em módulos DIN, `xInicioMm`, `xCentroMm` e `zCentroMm`, 
   desfazer/refazer e bordas nomeadas.
 - `packages/engine/src/componentes/quadroModulos.test.ts`: corpos resolvidos (um por módulo), sem interior por padrão e
   com interior no modo ligado.
-- `packages/tools/src/quadroModificarFluidez.test.ts` e `apps/web/src/ui/ComponentePropriedadesQuadro.render.test.tsx`:
-  ferramentas do Modificar em cenário grande e painel de montagem interna nos sete idiomas.
+- `packages/engine/src/componentes/quadroAparencia.test.ts` e `packages/model/src/familia/biblioteca/quadroDimensoes031.test.ts`:
+  moldura em aro no interior, knockouts fechados, acabamento branco fosco, porta em tiras/fumê, fecho e proporção.
+- `packages/tools/src/quadroAparenciaFluidez.test.ts`, `packages/tools/src/quadroModificarFluidez.test.ts` e
+  `apps/web/src/ui/ComponentePropriedadesQuadro.render.test.tsx` (e `QuadroMontagemEstreita.render.test.tsx`):
+  ferramentas do Modificar em cenário de 100 quadros e painel de montagem interna estreito nos sete idiomas.
+
+- `packages/model/src/quadroPorta.test.ts`: parâmetros, valores padrão, origem/rotação da porta, leitura do modo legado e
+  colisão simples com parede/piso.
+- `packages/engine/src/componentes/quadroPorta.test.ts`: interior condicional, porta aberta nas duas dobradiças, porta
+  transparente, espelho lateral/superior, disjuntores e fiação só com espelho aberto.
+- `packages/tools/src/quadroPortaModificarFluidez.test.ts` e `apps/web/src/ui/QuadroPorta.render.test.tsx`: 100 quadros
+  (54 módulos) com contagem de recálculos nas ferramentas do Modificar e painel/ações com desfazer.

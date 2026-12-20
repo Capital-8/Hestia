@@ -46,12 +46,23 @@ function projetoCom(modulos?: ModuloQuadro[], values?: Component['values']): { p
   return { p, c };
 }
 
+/*
+ * Junção elet-hosp (hInst): a geometria do quadro passou a partir da altura de instalação padrão (hInst = 1500 mm até o
+ * centro), então as cotas esperadas em z dos knockouts e dos módulos DIN incluem baseZ = 1500 − A / 2; a lista de corpos
+ * fechados ganhou ainda o vão declarativo `vazioInterno` (embutir) junto com os novos corpos de integra/030.
+ */
+
 describe('quadro: interior visível e knockouts', () => {
-  it('com mostrarInterior desligado resolve só a casca externa (5 corpos)', () => {
+  it('com mostrarInterior desligado resolve só a casca externa (porta fechada, visor, fecho e dobradiças)', () => {
     const r = resolverFamilia(f()!, { tipoId: 'dn20' });
     expect(r.erros).toEqual([]);
     expect(r.env.mostrarInterior).toBe(false);
-    expect((r.corpos ?? []).map((c) => c.id)).toEqual(['caixa', 'moldura', 'portaRebaixo', 'visorFume', 'fecho', 'vazioInterno']);
+    expect((r.corpos ?? []).map((c) => c.id)).toEqual([
+      'caixa', 'moldura', 'portaRebaixo', 'visorFume', 'fecho', 'dobradica1', 'dobradica2',
+      'nocauteTopo', 'nocauteTopo', 'nocauteTopo', 'nocauteTopo',
+      'nocauteFundo', 'nocauteFundo', 'nocauteFundo', 'nocauteFundo',
+      'nocauteLateralEsq', 'nocauteLateralEsq', 'nocauteLateralDir', 'nocauteLateralDir', 'vazioInterno',
+    ]);
     expect((r.corpos ?? []).some((c) => c.id === 'trilho1' || c.id.startsWith('modulo_'))).toBe(false);
   });
 
@@ -81,16 +92,21 @@ describe('quadro: interior visível e knockouts', () => {
     expect((r.corpos ?? []).filter((c) => c.id === 'nocauteLateralDir')).toHaveLength(2);
   });
 
-  it('36 e 54 módulos DIN têm dois trilhos', () => {
-    for (const n of [36, 54]) {
-      const r = resolverFamilia(f()!, { tipoId: 'dn20', valores: { mostrarInterior: true, modulosDIN: n } });
-      expect(r.erros).toEqual([]);
-      expect((r.corpos ?? []).some((c) => c.id === 'trilho2'), `${n}`).toBe(true);
-    }
+  it('36 e 54 módulos DIN têm três e cinco trilhos, respectivamente', () => {
+    const r36 = resolverFamilia(f()!, { tipoId: 'dn20', valores: { mostrarInterior: true, modulosDIN: 36 } });
+    const r54 = resolverFamilia(f()!, { tipoId: 'dn20', valores: { mostrarInterior: true, modulosDIN: 54 } });
+    expect(r36.erros).toEqual([]);
+    expect(r54.erros).toEqual([]);
+    expect(r36.env.trilhos).toBe(3);
+    expect(r36.env.posicoesPorTrilho).toBe(12);
+    expect((r36.corpos ?? []).filter((c) => c.id.startsWith('trilho')).map((c) => c.id)).toEqual(['trilho1', 'trilho2', 'trilho3']);
+    expect(r54.env.trilhos).toBe(5);
+    expect(r54.env.posicoesPorTrilho).toBe(11);
+    expect((r54.corpos ?? []).filter((c) => c.id.startsWith('trilho')).map((c) => c.id)).toEqual(['trilho1', 'trilho2', 'trilho3', 'trilho4', 'trilho5']);
   });
 
   it('knockouts nas faces e posições descritas, com diâmetros 25 e 32 mm', () => {
-    for (const [n, L, A, P] of [[12, 260, 280, 95], [36, 341, 505, 95]] as const) {
+    for (const [n, L, A, P] of [[12, 275, 210, 95], [36, 330, 460, 95]] as const) {
       const r = resolverFamilia(f()!, { tipoId: 'dn20', valores: { mostrarInterior: true, modulosDIN: n } });
       const corpos = r.corpos ?? [];
       const baseZ = 1500 - A / 2;
@@ -136,11 +152,11 @@ describe('quadro: medidas do modelo dentro de ±5% da referência escolhida', ()
   const REFERENCIA: ReadonlyArray<readonly [number, number, number, number]> = [
     [4, 136, 221, 95],
     [8, 200, 250, 95],
-    [12, 260, 280, 95],
-    [18, 341, 320, 95],
-    [24, 450, 360, 95],
-    [36, 341, 505, 95],
-    [54, 505, 505, 95],
+    [12, 275, 210, 95],
+    [18, 275, 330, 95],
+    [24, 330, 360, 95],
+    [36, 330, 460, 95],
+    [54, 330, 680, 95],
   ];
 
   it('L, A e P resolvidos ficam dentro de ±5% da tabela para todos os módulos DIN, embutir e sobrepor', () => {

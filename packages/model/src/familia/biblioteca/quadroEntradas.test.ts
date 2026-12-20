@@ -4,29 +4,31 @@ import { familiaDaBiblioteca } from './index.ts';
 /*
  * Ficha 0.2.9 (G1): o quadro precisa de uma entrada de eletroduto por posição de disjuntor, no topo e na base, como num quadro real.
  * As entradas `a`, `b`, `c` e `d` são as dos projetos antigos e não mudam; `e` a `l` completam as doze posições padrão.
+ * Junção elet-hosp (hInst): a cota z das entradas passou a ser relativa ao centro do quadro em hInst (1,50 m padrão),
+ * então os literais de posição incluem (hInst - A / 2); x, y e direção não mudaram.
  */
 
 const QUADRO = 'fam_quadro_distribuicao_eletrico';
 
 const ANTIGAS = [
-  { id: 'a', nome: 'Entrada superior esquerda', posicao: ['L / 3', 'P / 2', 'A'], direcao: ['0', '0', '1'] },
-  { id: 'b', nome: 'Entrada superior direita', posicao: ['2 * L / 3', 'P / 2', 'A'], direcao: ['0', '0', '1'] },
-  { id: 'c', nome: 'Entrada inferior esquerda', posicao: ['L / 3', 'P / 2', '0'], direcao: ['0', '0', '-1'] },
-  { id: 'd', nome: 'Entrada inferior direita', posicao: ['2 * L / 3', 'P / 2', '0'], direcao: ['0', '0', '-1'] },
+  { id: 'a', nome: 'Entrada superior esquerda', posicao: ['L / 3', 'P / 2', '(hInst - A / 2) + (A)'], direcao: ['0', '0', '1'] },
+  { id: 'b', nome: 'Entrada superior direita', posicao: ['2 * L / 3', 'P / 2', '(hInst - A / 2) + (A)'], direcao: ['0', '0', '1'] },
+  { id: 'c', nome: 'Entrada inferior esquerda', posicao: ['L / 3', 'P / 2', '(hInst - A / 2) + (0)'], direcao: ['0', '0', '-1'] },
+  { id: 'd', nome: 'Entrada inferior direita', posicao: ['2 * L / 3', 'P / 2', '(hInst - A / 2) + (0)'], direcao: ['0', '0', '-1'] },
 ] as const;
 
 const TOPO_NOVAS = [
-  { id: 'e', nome: 'Entrada superior 1', posicao: ['0', 'P / 2', 'A'] },
-  { id: 'f', nome: 'Entrada superior 2', posicao: ['L / 6', 'P / 2', 'A'] },
-  { id: 'g', nome: 'Entrada superior 3', posicao: ['L / 2', 'P / 2', 'A'] },
-  { id: 'h', nome: 'Entrada superior 4', posicao: ['5 * L / 6', 'P / 2', 'A'] },
+  { id: 'e', nome: 'Entrada superior 1', posicao: ['0', 'P / 2', '(hInst - A / 2) + (A)'] },
+  { id: 'f', nome: 'Entrada superior 2', posicao: ['L / 6', 'P / 2', '(hInst - A / 2) + (A)'] },
+  { id: 'g', nome: 'Entrada superior 3', posicao: ['L / 2', 'P / 2', '(hInst - A / 2) + (A)'] },
+  { id: 'h', nome: 'Entrada superior 4', posicao: ['5 * L / 6', 'P / 2', '(hInst - A / 2) + (A)'] },
 ] as const;
 
 const BASE_NOVAS = [
-  { id: 'i', nome: 'Entrada inferior 1', posicao: ['0', 'P / 2', '0'] },
-  { id: 'j', nome: 'Entrada inferior 2', posicao: ['L / 6', 'P / 2', '0'] },
-  { id: 'k', nome: 'Entrada inferior 3', posicao: ['L / 2', 'P / 2', '0'] },
-  { id: 'l', nome: 'Entrada inferior 4', posicao: ['5 * L / 6', 'P / 2', '0'] },
+  { id: 'i', nome: 'Entrada inferior 1', posicao: ['0', 'P / 2', '(hInst - A / 2) + (0)'] },
+  { id: 'j', nome: 'Entrada inferior 2', posicao: ['L / 6', 'P / 2', '(hInst - A / 2) + (0)'] },
+  { id: 'k', nome: 'Entrada inferior 3', posicao: ['L / 2', 'P / 2', '(hInst - A / 2) + (0)'] },
+  { id: 'l', nome: 'Entrada inferior 4', posicao: ['5 * L / 6', 'P / 2', '(hInst - A / 2) + (0)'] },
 ] as const;
 
 describe('quadro de distribuição: uma entrada por posição de disjuntor', () => {

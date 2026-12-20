@@ -40,6 +40,9 @@ export function copiarConjunto(c: ConjuntoSimbolos, id: string, nome: string): C
     ...(c.fallbackId ? { fallbackId: c.fallbackId } : {}),
     escala: c.escala === 'papel' ? 'papel' : 'modelo',
     desenhos: JSON.parse(JSON.stringify(c.desenhos ?? {})) as Record<string, DesenhoSimbolo>,
+    ...(c.regrasVariantes && c.regrasVariantes.length > 0
+      ? { regrasVariantes: JSON.parse(JSON.stringify(c.regrasVariantes)) as ConjuntoSimbolos['regrasVariantes'] }
+      : {}),
   };
 }
 

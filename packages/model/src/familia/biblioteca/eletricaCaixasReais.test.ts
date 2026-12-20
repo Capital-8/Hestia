@@ -113,7 +113,9 @@ describe('semelhança das caixas reais: medidas dentro de ±5% da referência es
 });
 
 describe('caixas 4×2 e 4×4: estrutura, orelhas, conicidade e knockouts com ligação no furo', () => {
-  for (const [id, material, hInst] of [['fam_caixa_4x2', 'mat_pvc_amarelo', 300], ['fam_caixa_4x4', 'mat_pvc_laranja', 1100]] as const) {
+  // Junção elet-hosp (hInst): o envelope das caixas sobe pela altura de instalação padrão da família (0,30 m e 1,10 m);
+  // só as cotas esperadas mudam por isso.
+  for (const [id, material, hInst] of [['fam_caixa_4x2', 'comp_pvc_amarelo_opaco', 300], ['fam_caixa_4x4', 'comp_pvc_laranja_opaco', 1100]] as const) {
     it(`${id}: parede, fundo, paredes cônicas, orelhas e knockouts de 1/2, 3/4 e 1 polegada`, () => {
       const f = familia(id);
       const env = ambiente(f);
@@ -192,12 +194,13 @@ describe('caixa octogonal: oito lados, fundo e tampa, orelhas e furo central', (
 });
 
 describe('caixas de passagem: tampa parafusada, buchas e entradas nas 4 laterais e no fundo', () => {
-  it('sobrepor: fundo em y = 0, corpo para −Y, 5 buchas, 4 parafusos e entradas a..e', () => {
+  it('sobrepor: fundo em y = 0, corpo para −Y, 5 entradas em relevo, 2 parafusos de 1/4 de volta e entradas a..e', () => {
     const f = familia('fam_caixa_passagem');
     const env = ambiente(f);
     expect(corpo(f, 'tampa').papel).toBe('tampa');
     expect(corpo(f, 'fundo').nome).toBe('Fundo');
-    for (const p of ['p1', 'p2', 'p3', 'p4']) expect(corpo(f, p).nome).toContain('Parafuso');
+    for (const p of ['p1', 'p2']) expect(corpo(f, p).nome).toContain('Parafuso');
+    expect((f.corpos ?? []).filter((c) => c.nome.includes('Parafuso'))).toHaveLength(2);
     for (const b of ['esq', 'dir', 'topo', 'base', 'fundo']) expect(corpo(f, `bucha_${b}`).forma.tipo).toBe('extrusao');
     expect((f.ligacoes ?? []).map((l) => l.id)).toEqual(['a', 'b', 'c', 'd', 'e']);
     const L = num('L', env);

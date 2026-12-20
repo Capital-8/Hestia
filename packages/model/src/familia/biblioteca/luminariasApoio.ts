@@ -15,18 +15,20 @@ import { booleano, comprimento, derivado, enumerado, nova } from './novosApoio.t
  * (teto) ou y = 0 (parede). O difusor é um corpo com papel `visor`.
  */
 
-/** Material do corpo da luminária (alumínio do projeto). CONFERIR: acabamento de catálogo. */
-export const MATERIAL_LUMINARIA = 'mat_aluminio';
-/** Material do difusor. CONFERIR: o catálogo ainda não tem material emissivo; vidro leitoso até lá. */
-export const MATERIAL_DIFUSOR = 'mat_vidro';
-/** Material do bulbo/refletor da lâmpada. CONFERIR. */
-export const MATERIAL_LAMPADA = 'mat_vidro';
-/** Material da rosca/base e dos pinos da lâmpada. CONFERIR. */
-export const MATERIAL_LAMPADA_METAL = 'mat_cromado';
-/** Material dos fixadores, molas e bocais. CONFERIR. */
-export const MATERIAL_FIXADOR = 'mat_metal';
-/** Material do soquete, do driver e das glândulas de entrada. CONFERIR. */
-export const MATERIAL_DRIVER = 'mat_preto';
+/** Material do corpo das luminárias e da caixa de passagem: PVC branco fosco do catálogo único. */
+export const MATERIAL_CORPO = 'comp_pvc_branco_fosco';
+/** Material de aros e refletores: alumínio escovado do catálogo único. */
+export const MATERIAL_LUMINARIA = 'comp_aluminio';
+/** Difusor branco leitoso emissivo/aceso do catálogo único (nunca vidro escuro). */
+export const MATERIAL_DIFUSOR = 'comp_difusor_branco';
+/** Vidro leitoso branco das lâmpadas A60 e T8. */
+export const MATERIAL_LAMPADA = 'comp_leitoso_branco';
+/** Material da rosca/base e dos pinos das lâmpadas: prateado. */
+export const MATERIAL_LAMPADA_METAL = 'comp_cromado';
+/** Material dos fixadores e molas. */
+export const MATERIAL_FIXADOR = 'comp_aco';
+/** Material do soquete, do driver, das glândulas e dos bocais: branco fosco (sem peças pretas). */
+export const MATERIAL_DRIVER = 'comp_pvc_branco_fosco';
 /** Espessura padrão do difusor (mm). CONFERIR. */
 export const ESPESSURA_DIFUSOR = 3;
 
@@ -46,6 +48,8 @@ export const LAMPADA_GU10 = {
   diametroPino: 5,
   comprimentoPino: 8,
   espacamentoPinos: 20,
+  comprimentoBase: 4,
+  espessuraLente: 2,
 } as const;
 
 export const LAMPADA_T8 = {
@@ -140,9 +144,9 @@ export function ligacoesPainel(): Ligacao[] {
   ];
 }
 
-/** Corpo da luminária com o material do alumínio (papel `corpo`). */
+/** Corpo da luminária em PVC branco fosco (papel `corpo`). */
 export function corpoLuminaria(id: string, nome: string, forma: Corpo['forma'], quadro: Corpo['quadro'], extra: Partial<Corpo> = {}): Corpo {
-  return { ...corpoEletrico(id, nome, 'corpo', forma, quadro), material: MATERIAL_LUMINARIA, ...extra };
+  return { ...corpoEletrico(id, nome, 'corpo', forma, quadro), material: MATERIAL_CORPO, ...extra };
 }
 
 /** Difusor (papel `visor`) com o material do difusor. */
@@ -175,10 +179,17 @@ function somaExpr(expr: string, valor: number): string {
   return valor === 0 ? expr : `(${expr}) + ${valor}`;
 }
 
-/** Quadro de uma das lâmpadas do catálogo. */
+/** Quadro de uma das lâmpadas do catálogo; `quando` opcional soma uma condição (ex.: cabeças extras do spot de trilho). */
 export interface QuadroLampada {
   origem: Ponto3;
   rotacao?: Ponto3;
+  quando?: string;
+}
+
+/** Condição final de um sub-corpo de lâmpada: a escolha do catálogo e, quando houver, a condição do chamador. */
+function condicaoLampada(catalogo: string, extra?: string): string {
+  const base = `lampada == "${catalogo}"`;
+  return extra === undefined ? base : `(${extra}) && ${base}`;
 }
 
 export interface OpcoesLampadas {
@@ -222,8 +233,8 @@ function perfilBaseA60(): Perfil {
   for (let k = 0; k < 4; k++) {
     const v1 = passo * k + passo * 0.25;
     const v2 = passo * k + passo * 0.75;
-    pontos.push([String(k % 2 === 0 ? r : re), v1.toFixed(2)]);
-    pontos.push([String(k % 2 === 0 ? re : r), v2.toFixed(2)]);
+    pontos.push([String(k % 2 === 0 ? r : re), v1.toFixed(2)]); // units-ok: expressão geométrica paramétrica
+    pontos.push([String(k % 2 === 0 ? re : r), v2.toFixed(2)]); // units-ok: expressão geométrica paramétrica
   }
   pontos.push([String(r), String(comprimentoBase)], ['0', String(comprimentoBase)]);
   return { tipo: 'poligono', pontos };
@@ -238,35 +249,54 @@ function perfilBaseA60(): Perfil {
 export function corposLampadas(prefixo: string, opts: OpcoesLampadas): Corpo[] {
   const out: Corpo[] = [];
   if (opts.a60) {
-    const { origem, rotacao } = opts.a60;
+    const { origem, rotacao, quando } = opts.a60;
     const quadro = { origem, ...(rotacao ? { rotacao } : {}) };
+    const q = condicaoLampada('a60', quando);
     out.push(
-      corpoAux(`${prefixo}_a60Bulbo`, 'Bulbo e pescoço da lâmpada A60', 'visor', { tipo: 'revolucao', perfil: perfilBulboA60(), angulo: '360', segmentos: '16' }, quadro, MATERIAL_LAMPADA, { quando: 'lampada == "a60"', detalhe3d: ['medio', 'fino'] }),
-      corpoAux(`${prefixo}_a60Base`, 'Base E27 roscada da lâmpada A60', 'generico', { tipo: 'revolucao', perfil: perfilBaseA60(), angulo: '360', segmentos: '16' }, quadro, MATERIAL_LAMPADA_METAL, { quando: 'lampada == "a60"', detalhe3d: ['medio', 'fino'] }),
+      corpoAux(`${prefixo}_a60Bulbo`, 'Bulbo e pescoço da lâmpada A60', 'visor', { tipo: 'revolucao', perfil: perfilBulboA60(), angulo: '360', segmentos: '16' }, quadro, MATERIAL_LAMPADA, { quando: q, detalhe3d: ['medio', 'fino'] }),
+      corpoAux(`${prefixo}_a60Base`, 'Base E27 roscada da lâmpada A60', 'generico', { tipo: 'revolucao', perfil: perfilBaseA60(), angulo: '360', segmentos: '16' }, quadro, MATERIAL_LAMPADA_METAL, { quando: q, detalhe3d: ['medio', 'fino'] }),
     );
   }
   if (opts.gu10) {
-    const { origem, rotacao } = opts.gu10;
-    const { diametro, comprimentoRefletor, diametroPino, comprimentoPino, espacamentoPinos } = LAMPADA_GU10;
+    const { origem, rotacao, quando } = opts.gu10;
+    const { diametro, comprimentoRefletor, diametroPino, comprimentoPino, espacamentoPinos, comprimentoBase, espessuraLente } = LAMPADA_GU10;
     const quadro = { origem, ...(rotacao ? { rotacao } : {}) };
     const [ox, oy, oz] = origem;
-    const frente = somaExpr(oz, comprimentoPino);
+    const q = condicaoLampada('gu10', quando);
+    // A origem é a face de encaixe (fundo do refletor). O refletor (base -> lente) cresce em +Z local; a base e os
+    // dois pinos ficam na FACE de encaixe, atrás dela, no eixo do soquete (nunca na lateral).
+    const baseFundo = somaExpr(oz, comprimentoBase);
+    const pinoFundo = somaExpr(baseFundo, comprimentoPino);
+    const lenteZ = `(${oz}) - ${comprimentoRefletor - espessuraLente}`;
     out.push(
-      corpoAux(`${prefixo}_gu10Refletor`, 'Refletor da lâmpada GU10/MR16', 'visor', { tipo: 'transicao', perfilA: circuloPerfil(String(diametro - 12), '16'), perfilB: circuloPerfil(String(diametro), '16'), comprimento: String(comprimentoRefletor) }, { ...quadro, origem: [ox, oy, frente] }, MATERIAL_LUMINARIA, { quando: 'lampada == "gu10"', detalhe3d: ['medio', 'fino'] }),
-      corpoAux(`${prefixo}_gu10Pino1`, 'Pino esquerdo da lâmpada GU10/MR16', 'generico', { tipo: 'extrusao', perfil: circuloPerfil(String(diametroPino), '12'), comprimento: String(comprimentoPino) }, { ...quadro, origem: [`(${ox}) - ${espacamentoPinos / 2}`, oy, oz] }, MATERIAL_LAMPADA_METAL, { quando: 'lampada == "gu10"', detalhe3d: ['medio', 'fino'] }),
-      corpoAux(`${prefixo}_gu10Pino2`, 'Pino direito da lâmpada GU10/MR16', 'generico', { tipo: 'extrusao', perfil: circuloPerfil(String(diametroPino), '12'), comprimento: String(comprimentoPino) }, { ...quadro, origem: [`(${ox}) + ${espacamentoPinos / 2}`, oy, oz] }, MATERIAL_LAMPADA_METAL, { quando: 'lampada == "gu10"', detalhe3d: ['medio', 'fino'] }),
+      corpoAux(`${prefixo}_gu10Refletor`, 'Refletor facetado da lâmpada GU10/MR16', 'visor', { tipo: 'transicao', perfilA: circuloPerfil(String(diametro - 12), '12'), perfilB: circuloPerfil(String(diametro), '12'), comprimento: String(comprimentoRefletor) }, quadro, MATERIAL_LUMINARIA, { quando: q, detalhe3d: ['medio', 'fino'] }),
+      corpoAux(`${prefixo}_gu10Lente`, 'Lente da lâmpada GU10/MR16', 'visor', { tipo: 'extrusao', perfil: circuloPerfil(String(diametro - 4), '16'), comprimento: String(espessuraLente) }, { ...quadro, origem: [ox, oy, lenteZ] }, MATERIAL_DIFUSOR, { quando: q, detalhe3d: ['medio', 'fino'] }),
+      corpoAux(`${prefixo}_gu10Base`, 'Base da lâmpada GU10/MR16', 'generico', { tipo: 'extrusao', perfil: circuloPerfil(String(diametro * 0.56), '12'), comprimento: String(comprimentoBase) }, { ...quadro, origem: [ox, oy, baseFundo] }, MATERIAL_CORPO, { quando: q, detalhe3d: ['medio', 'fino'] }),
+      corpoAux(`${prefixo}_gu10Pino1`, 'Pino esquerdo da lâmpada GU10/MR16', 'generico', { tipo: 'extrusao', perfil: circuloPerfil(String(diametroPino), '12'), comprimento: String(comprimentoPino) }, { ...quadro, origem: [`(${ox}) - ${espacamentoPinos / 2}`, oy, pinoFundo] }, MATERIAL_LAMPADA_METAL, { quando: q, detalhe3d: ['medio', 'fino'] }),
+      corpoAux(`${prefixo}_gu10Pino2`, 'Pino direito da lâmpada GU10/MR16', 'generico', { tipo: 'extrusao', perfil: circuloPerfil(String(diametroPino), '12'), comprimento: String(comprimentoPino) }, { ...quadro, origem: [`(${ox}) + ${espacamentoPinos / 2}`, oy, pinoFundo] }, MATERIAL_LAMPADA_METAL, { quando: q, detalhe3d: ['medio', 'fino'] }),
     );
   }
   if (opts.t8) {
-    const { origem, rotacao } = opts.t8;
+    const { origem, rotacao, quando } = opts.t8;
     const { diametroTubo, diametroBocal, comprimentoBocal } = LAMPADA_T8;
     const [ox, oy, oz] = origem;
     const rot: Ponto3 = rotacao ?? ['0', '90', '0'];
+    const q = condicaoLampada('t8', quando);
     const comprimentoTotal = 'L';
+    const comprimentoTuboExpr = `max(20, (${comprimentoTotal}) - ${2 * comprimentoBocal})`;
+    const xDir = `(${ox}) + ${comprimentoTuboExpr} + ${comprimentoBocal}`;
+    const xFim = `(${ox}) + (${comprimentoTotal})`;
+    const desloc = (expr: string, delta: number): string => (delta >= 0 ? `(${expr}) + ${delta}` : `(${expr}) - ${-delta}`);
+    const pinoPerfil = (): Perfil => circuloPerfil('3', '10');
+    const pinoComprimento = '4';
     out.push(
-      corpoAux(`${prefixo}_t8Tubo`, 'Tubo da lâmpada T8', 'visor', { tipo: 'extrusao', perfil: circuloPerfil(String(diametroTubo), '16'), comprimento: `max(20, (${comprimentoTotal}) - ${2 * comprimentoBocal})` }, { origem: [somaExpr(ox, comprimentoBocal), oy, oz], rotacao: rot }, MATERIAL_LAMPADA, { quando: 'lampada == "t8"', detalhe3d: ['medio', 'fino'] }),
-      corpoAux(`${prefixo}_t8BocalEsq`, 'Bocal esquerdo da lâmpada T8', 'generico', { tipo: 'extrusao', perfil: circuloPerfil(String(diametroBocal), '16'), comprimento: String(comprimentoBocal) }, { origem: [ox, oy, oz], rotacao: rot }, MATERIAL_DRIVER, { quando: 'lampada == "t8"', detalhe3d: ['medio', 'fino'] }),
-      corpoAux(`${prefixo}_t8BocalDir`, 'Bocal direito da lâmpada T8', 'generico', { tipo: 'extrusao', perfil: circuloPerfil(String(diametroBocal), '16'), comprimento: String(comprimentoBocal) }, { origem: [`(${ox}) + max(20, (${comprimentoTotal}) - ${2 * comprimentoBocal}) + ${comprimentoBocal}`, oy, oz], rotacao: rot }, MATERIAL_DRIVER, { quando: 'lampada == "t8"', detalhe3d: ['medio', 'fino'] }),
+      corpoAux(`${prefixo}_t8Tubo`, 'Tubo da lâmpada T8', 'visor', { tipo: 'extrusao', perfil: circuloPerfil(String(diametroTubo), '16'), comprimento: comprimentoTuboExpr }, { origem: [somaExpr(ox, comprimentoBocal), oy, oz], rotacao: rot }, MATERIAL_LAMPADA, { quando: q, detalhe3d: ['medio', 'fino'] }),
+      corpoAux(`${prefixo}_t8BocalEsq`, 'Bocal esquerdo da lâmpada T8', 'generico', { tipo: 'extrusao', perfil: circuloPerfil(String(diametroBocal), '16'), comprimento: String(comprimentoBocal) }, { origem: [ox, oy, oz], rotacao: rot }, MATERIAL_DRIVER, { quando: q, detalhe3d: ['medio', 'fino'] }),
+      corpoAux(`${prefixo}_t8BocalDir`, 'Bocal direito da lâmpada T8', 'generico', { tipo: 'extrusao', perfil: circuloPerfil(String(diametroBocal), '16'), comprimento: String(comprimentoBocal) }, { origem: [xDir, oy, oz], rotacao: rot }, MATERIAL_DRIVER, { quando: q, detalhe3d: ['medio', 'fino'] }),
+      corpoAux(`${prefixo}_t8PinoE1`, 'Pino esquerdo 1 da lâmpada T8', 'generico', { tipo: 'extrusao', perfil: pinoPerfil(), comprimento: pinoComprimento }, { origem: [ox, desloc(oy, 4.5), oz], rotacao: ['0', '-90', '0'] }, MATERIAL_LAMPADA_METAL, { quando: q, detalhe3d: ['medio', 'fino'] }),
+      corpoAux(`${prefixo}_t8PinoE2`, 'Pino esquerdo 2 da lâmpada T8', 'generico', { tipo: 'extrusao', perfil: pinoPerfil(), comprimento: pinoComprimento }, { origem: [ox, desloc(oy, -4.5), oz], rotacao: ['0', '-90', '0'] }, MATERIAL_LAMPADA_METAL, { quando: q, detalhe3d: ['medio', 'fino'] }),
+      corpoAux(`${prefixo}_t8PinoD1`, 'Pino direito 1 da lâmpada T8', 'generico', { tipo: 'extrusao', perfil: pinoPerfil(), comprimento: pinoComprimento }, { origem: [xFim, desloc(oy, 4.5), oz], rotacao: rot }, MATERIAL_LAMPADA_METAL, { quando: q, detalhe3d: ['medio', 'fino'] }),
+      corpoAux(`${prefixo}_t8PinoD2`, 'Pino direito 2 da lâmpada T8', 'generico', { tipo: 'extrusao', perfil: pinoPerfil(), comprimento: pinoComprimento }, { origem: [xFim, desloc(oy, -4.5), oz], rotacao: rot }, MATERIAL_LAMPADA_METAL, { quando: q, detalhe3d: ['medio', 'fino'] }),
     );
   }
   return out;
@@ -282,12 +312,19 @@ export function corposDriverExterno(): Corpo[] {
   ];
 }
 
-/** Molas de fixação dos painéis de embutir, nas bordas do recorte (usam `recorte` como medida). */
+/**
+ * Molas de fixação dos painéis de embutir, junto às quatro bordas do corpo (sobressaem 3 mm para fora do
+ * envelope nominal para ficarem visíveis no 3D; o recorte é usado no aro/difusor).
+ */
 export function corposMolasPainel(): Corpo[] {
   const perfil = retanguloPerfil('8', '14', '1');
+  const mola = (id: string, nome: string, origem: Ponto3): Corpo =>
+    corpoAux(id, nome, 'generico', { tipo: 'extrusao', perfil, comprimento: '20' }, { origem }, MATERIAL_FIXADOR, { detalhe3d: ['medio', 'fino'] });
   return [
-    corpoAux('molaEsq', 'Mola esquerda de fixação', 'generico', { tipo: 'extrusao', perfil, comprimento: '20' }, { origem: ['L / 2 - recorte / 2', 'P / 2', 'hInst + 2'] }, MATERIAL_FIXADOR, { detalhe3d: ['medio', 'fino'] }),
-    corpoAux('molaDir', 'Mola direita de fixação', 'generico', { tipo: 'extrusao', perfil, comprimento: '20' }, { origem: ['L / 2 + recorte / 2', 'P / 2', 'hInst + 2'] }, MATERIAL_FIXADOR, { detalhe3d: ['medio', 'fino'] }),
+    mola('molaEsq', 'Mola esquerda de fixação', ['1', 'P / 2', 'hInst + 2']),
+    mola('molaDir', 'Mola direita de fixação', ['L - 1', 'P / 2', 'hInst + 2']),
+    mola('molaFrente', 'Mola frontal de fixação', ['L / 2', '6', 'hInst + 2']),
+    mola('molaTras', 'Mola traseira de fixação', ['L / 2', 'P - 6', 'hInst + 2']),
   ];
 }
 

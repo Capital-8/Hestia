@@ -54,23 +54,23 @@ export interface DimensoesTipicasQuadro {
 }
 
 /*
- * CONFERIR: tabela de valores típicos de mercado por quantidade de módulos DIN. A faixa de referência geral é
- * L 136..341, A 221..505 e P 90..100 mm; a largura de 24 e 54 módulos fica maior que 341 mm porque 24 × 18 = 432 mm
- * em uma fila e 27 × 18 = 486 mm por fila em dois trilhos (divergência registrada em docs/familias-parametricas).
+ * CONFERIR: tabela de valores típicos de mercado por quantidade de módulos DIN. Cada fileira tem no máximo 12 módulos
+ * (216 mm de disjuntores + margens): 12 módulos é deitado (1 trilho), 24 tem 2 trilhos de 12, 36 tem 3 trilhos de 12 e
+ * 54 usa 5 trilhos de 11 posições; 18 cabe em 2 trilhos de 9. P é 95 mm (embutir) ou 100 mm (sobrepor).
  */
 export const DIMENSOES_TIPICAS_QUADRO: Readonly<Record<ModulosDin, Omit<DimensoesTipicasQuadro, 'posicoes'>>> = {
   4: { L: 136, A: 221, P: 95, trilhos: 1, posicoesPorTrilho: 4 },
   8: { L: 200, A: 250, P: 95, trilhos: 1, posicoesPorTrilho: 8 },
-  12: { L: 260, A: 280, P: 95, trilhos: 1, posicoesPorTrilho: 12 },
-  18: { L: 341, A: 320, P: 95, trilhos: 1, posicoesPorTrilho: 18 },
-  24: { L: 450, A: 360, P: 95, trilhos: 1, posicoesPorTrilho: 24 },
-  36: { L: 341, A: 505, P: 95, trilhos: 2, posicoesPorTrilho: 18 },
-  54: { L: 505, A: 505, P: 95, trilhos: 2, posicoesPorTrilho: 27 },
+  12: { L: 275, A: 210, P: 95, trilhos: 1, posicoesPorTrilho: 12 },
+  18: { L: 275, A: 330, P: 95, trilhos: 2, posicoesPorTrilho: 9 },
+  24: { L: 330, A: 360, P: 95, trilhos: 2, posicoesPorTrilho: 12 },
+  36: { L: 330, A: 460, P: 95, trilhos: 3, posicoesPorTrilho: 12 },
+  54: { L: 330, A: 680, P: 95, trilhos: 5, posicoesPorTrilho: 11 },
 };
 
-/** Quantos trilhos o quadro tem para a quantidade de módulos DIN. */
+/** Quantos trilhos o quadro tem para a quantidade de módulos DIN (no máximo 12 posições por fileira). */
 export function trilhosPorModulosDin(modulosDIN: number): number {
-  return modulosDIN >= 36 ? 2 : 1;
+  return Math.max(1, Math.ceil(Math.max(0, modulosDIN) / 12));
 }
 
 /** Posições DIN por trilho para a quantidade de módulos DIN (o total cabe nos trilhos). */
@@ -163,10 +163,14 @@ export function problemasDosModulosQuadro(modulos: unknown): ProblemaModuloQuadr
 export function modulosCabemNoQuadro(modulos: readonly Pick<ModuloQuadro, 'polos'>[], modulosDIN: number): boolean {
   const trilhos = trilhosPorModulosDin(modulosDIN);
   const porTrilho = posicoesPorTrilhoDe(modulosDIN);
+  const totalMaximo = Math.max(0, Math.round(modulosDIN));
+  let total = 0;
   let trilho = 1;
   let slot = 0;
   for (const m of modulos) {
     if (!Number.isInteger(m.polos) || m.polos < 1 || m.polos > porTrilho) return false;
+    total += m.polos;
+    if (total > totalMaximo) return false;
     if (slot + m.polos > porTrilho) {
       trilho += 1;
       slot = 0;

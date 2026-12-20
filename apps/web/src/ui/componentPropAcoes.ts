@@ -1,6 +1,9 @@
 import { resolverComponente, type ErroResolucao } from '@hestia/engine';
 import {
+  ANGULO_ESPELHO_ABERTO_PADRAO,
+  ANGULO_PORTA_ABERTA_PADRAO,
   dimensoesTipicasQuadro,
+  ehComponenteQuadroPorta,
   isComponent,
   normalizarAngulo,
   parametrosDeMontagemDoQuadro,
@@ -13,6 +16,7 @@ import {
   type Project,
   type ProjectStore,
   type Valor,
+  valoresDaPortaDoQuadro,
 } from '@hestia/model';
 import { alinharFrenteEProfundidade } from './viewport/gizmoComponenteOps.ts';
 import { garantirMateriaisDoPacoteNoStore } from '../editor/garantirMateriaisPacote.ts';
@@ -124,7 +128,7 @@ export type ResultadoDoValor = { ok: true } | { ok: false; erro: string };
  * Grava um parâmetro de instância (em mm) em um ou vários componentes. Antes de gravar, resolve cada candidato e
  * recusa tudo se a mudança criar erro de resolução (valor fora das opções, dimensão ≤ 0, fórmula quebrada...).
  */
-export function aplicarValorDeParametro(store: ProjectStore, ids: readonly Id[], paramId: string, valor: Valor | null): ResultadoDoValor {
+export function aplicarValorDeParametro(store: ProjectStore, ids: readonly Id[], paramId: string, valor: Valor | null, session?: object): ResultadoDoValor {
   const p = store.project;
   const candidatos: Component[] = [];
   const erros: ErroResolucao[] = [];
@@ -140,7 +144,7 @@ export function aplicarValorDeParametro(store: ProjectStore, ids: readonly Id[],
   if (candidatos.length > 0) {
     store.transaction('mov_undo_parametro', () => {
       for (const c of candidatos) store.exec({ type: 'updateComponent', id: c.id, patch: { values: c.values } });
-    });
+    }, session);
   }
   return { ok: true };
 }
@@ -182,4 +186,49 @@ export function aplicarAcabamentoComponentes(
     if (acabamentoId !== '') garantirMateriaisDoPacoteNoStore(store, [acabamentoId], useI18n.getState().lang);
     for (const c of candidatos) store.exec({ type: 'updateComponent', id: c.id, patch: { values: c.values } });
   });
+}
+
+
+function gravarValoresDoQuadro(store: ProjectStore, ids: readonly Id[], mudar: (c: Component) => Record<string, Valor> | null, rotulo: string, session?: object): void {
+  const p = store.project;
+  const patches: Array<{ id: Id; values: Component['values'] }> = [];
+  for (const id of ids) {
+    const c = p.elements[id];
+    if (!isComponent(c) || !ehComponenteQuadroPorta(p, c)) continue;
+    const mudanca = mudar(c);
+    if (!mudanca) continue;
+    const values = { ...(c.values ?? {}), ...mudanca };
+    patches.push({ id, values: Object.keys(values).length > 0 ? values : undefined });
+  }
+  if (patches.length === 0) return;
+  store.transaction(rotulo, () => {
+    for (const { id, values } of patches) store.exec({ type: 'updateComponent', id, patch: { values } });
+  }, session);
+}
+
+/** Abre (90°) ou fecha (0°) a porta do quadro com um clique; entra no desfazer. */
+export function alternarPortaDoQuadro(store: ProjectStore, ids: readonly Id[], session?: object): void {
+  gravarValoresDoQuadro(store, ids, (c) => {
+    const v = valoresDaPortaDoQuadro(store.project, c);
+    const aberta = v.anguloPorta > 0 || v.mostrarInterior;
+    const resultado: Record<string, Valor> = { anguloPorta: aberta ? 0 : ANGULO_PORTA_ABERTA_PADRAO };
+    if (aberta) resultado.mostrarInterior = false;
+    return resultado;
+  }, 'Abrir/fechar porta do quadro', session);
+}
+
+/** Abre (90°) ou fecha (0°) o espelho interno do quadro; entra no desfazer. */
+export function alternarEspelhoDoQuadro(store: ProjectStore, ids: readonly Id[], session?: object): void {
+  gravarValoresDoQuadro(store, ids, (c) => {
+    const v = valoresDaPortaDoQuadro(store.project, c);
+    return { anguloEspelho: v.anguloEspelho > 0 ? 0 : ANGULO_ESPELHO_ABERTO_PADRAO };
+  }, 'Abrir/fechar espelho do quadro', session);
+}
+
+/** Duplo clique no quadro 3D: alterna a porta do componente `id` se ele aceitar os parâmetros da porta. */
+export function alternarPortaDoQuadroNoElemento(store: ProjectStore, id: Id): boolean {
+  const c = store.project.elements[id];
+  if (!isComponent(c) || !ehComponenteQuadroPorta(store.project, c)) return false;
+  alternarPortaDoQuadro(store, [id]);
+  return true;
 }

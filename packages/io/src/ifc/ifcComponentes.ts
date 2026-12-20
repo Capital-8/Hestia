@@ -1,5 +1,7 @@
 import {
   classeIfcDaFamilia,
+  desenhoDaFamilia,
+  varianteDeTipo,
   dadosAnotacaoEmergencia,
   dadosPlacaDesenho,
   ehFamiliaPlacaDePlanta,
@@ -96,6 +98,11 @@ function propriedadesDoComponente(p: Project, comp: Component, res: ResolucaoFam
       ['Altura', (caixa.max[2] - caixa.min[2]) * 1000],
       ['Profundidade', (caixa.max[1] - caixa.min[1]) * 1000],
     );
+  }
+  const tipoId = comp.typeId ?? p.componentFamilies?.[comp.familyId]?.tipoPadrao;
+  const desenho = desenhoDaFamilia(p, p.settings.conjuntoSimbolosId, comp.familyId, varianteDeTipo(comp.familyId, tipoId));
+  if (desenho) {
+    props.push(['SimboloId', desenho.id], ['SimboloNome', desenho.nome]);
   }
   return props;
 }
