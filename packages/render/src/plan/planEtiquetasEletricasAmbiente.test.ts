@@ -152,7 +152,8 @@ describe('altura padrão do ponto inserido pelo clique', () => {
     const s = sala(8, 6);
     const id = inserirPadrao(s);
     const componente = s.project.elements[id] as Component;
-    expect(componente.values?.hInst).toBe(237.5);
+    // Ficha elet-fix-placa-aparencia: tomada 4×2 retrato 76 × 114 mm → centro em 300 mm dá hInst = 300 − 57 = 243 mm.
+    expect(componente.values?.hInst).toBe(243);
     expect(planta(s.project, SO('altura')).labels).toEqual([]);
     s.exec({ type: 'updateComponent', id, patch: { values: { ...(componente.values ?? {}), hInst: 400 } } });
     const ls = planta(s.project, SO('altura')).labels;

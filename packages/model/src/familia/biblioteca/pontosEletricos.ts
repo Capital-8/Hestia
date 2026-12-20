@@ -1,4 +1,4 @@
-import type { Familia, Tipo } from '../tipos.ts';
+import type { Familia, Parametro, Tipo } from '../tipos.ts';
 import type { Corpo, Ponto3 } from '../tiposCorpo.ts';
 import type { Ligacao } from '../tiposLigacao.ts';
 import type { Simbolo2D } from '../tiposRepresentacao.ts';
@@ -54,16 +54,18 @@ const SIMBOLO_PONTO_TELEFONE: Simbolo2D = simboloPontoComunicacaoEsquematico('te
 const SIMBOLO_SENSOR_PRESENCA: Simbolo2D = simboloPontoComunicacaoEsquematico('sensor');
 
 const TIPOS_TOMADA_ESPECIFICA: Tipo[] = [
-  { id: 'tue_127', nome: 'Tomada de uso específico 20 A, 127 V (0,30 m)', valores: { DN: 20, L: 80, A: 80, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.baixa, potencia: 1500, tensao: 127 } }, // CONFERIR: valor típico de mercado (conferir)
-  { id: 'tue_220', nome: 'Tomada de uso específico 20 A, 220 V (0,30 m)', valores: { DN: 20, L: 80, A: 80, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.baixa, potencia: 3000, tensao: 220 } }, // CONFERIR: valor típico de mercado (conferir)
-  { id: 'ar_condicionado', nome: 'Tomada de ar-condicionado, 220 V (2,20 m)', valores: { DN: 20, L: 80, A: 80, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.tomadaArCondicionado, potencia: 1800, tensao: 220 } }, // CONFERIR: valor típico de mercado (conferir)
-  { id: 'forno', nome: 'Tomada de forno, 220 V (1,10 m)', valores: { DN: 20, L: 80, A: 80, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.tomadaForno, potencia: 2500, tensao: 220 } }, // CONFERIR: valor típico de mercado (conferir)
+  { id: 'tue_127', nome: 'Tomada de uso específico 20 A, 127 V (0,30 m)', valores: { DN: 20, L: 76, A: 114, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.baixa, potencia: 1500, tensao: 127 } }, // CONFERIR: valor típico de mercado (conferir)
+  { id: 'tue_220', nome: 'Tomada de uso específico 20 A, 220 V (0,30 m)', valores: { DN: 20, L: 76, A: 114, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.baixa, potencia: 3000, tensao: 220 } }, // CONFERIR: valor típico de mercado (conferir)
+  { id: 'ar_condicionado', nome: 'Tomada de ar-condicionado, 220 V (2,20 m)', valores: { DN: 20, L: 76, A: 114, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.tomadaArCondicionado, potencia: 1800, tensao: 220 } }, // CONFERIR: valor típico de mercado (conferir)
+  { id: 'forno', nome: 'Tomada de forno, 220 V (1,10 m)', valores: { DN: 20, L: 76, A: 114, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.tomadaForno, potencia: 2500, tensao: 220 } }, // CONFERIR: valor típico de mercado (conferir)
 ];
 
 const TIPOS_INTERRUPTOR_PARALELO: Tipo[] = [
-  { id: 'paralelo', nome: 'Interruptor paralelo (S3) 80 × 50 × 80 (1,10 m)', valores: { DN: 20, L: 80, A: 80, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.interruptor } }, // CONFERIR: valor típico de mercado (conferir)
-  { id: 'intermediario', nome: 'Interruptor intermediário (S4) 80 × 50 × 80 (1,10 m)', valores: { DN: 20, L: 80, A: 80, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.interruptor } }, // CONFERIR: valor típico de mercado (conferir)
+  { id: 'paralelo', nome: 'Interruptor paralelo (S3) 76 × 114 (1,10 m)', valores: { DN: 20, L: 76, A: 114, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.interruptor, teclas: 1 } }, // CONFERIR: valor típico de mercado (conferir)
+  { id: 'intermediario', nome: 'Interruptor intermediário (S4) 76 × 114 (1,10 m)', valores: { DN: 20, L: 76, A: 114, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.interruptor, teclas: 1 } }, // CONFERIR: valor típico de mercado (conferir)
 ];
+
+const PARAM_TECLAS_PARALELO: Parametro = { id: 'teclas', nome: 'Número de teclas', tipo: 'inteiro', escopo: 'instancia', padrao: 1, min: 1, max: 3, passo: 1, grupo: 'Geometria' };
 
 /** Tomada dupla 2×(2P+T): dois pontos de tomada no mesmo espelho. */
 export const FAMILIA_TOMADA_DUPLA: Familia = familiaEletrica({
@@ -71,13 +73,13 @@ export const FAMILIA_TOMADA_DUPLA: Familia = familiaEletrica({
   nome: 'Tomada dupla 2×(2P+T)',
   categoria: 'dispositivo_eletrico',
   descricao:
-    'Tomada dupla 2×(2P+T): bloco na face da parede a partir da altura de instalação hInst (0,30 m padrão), com dois pontos de tomada no mesmo espelho. Símbolo de planta com quatro círculos. Ponto de força e eletroduto saem do fundo. CONFERIR dimensões e potência.',
+    'Tomada dupla 2×(2P+T) em placa 4×4 branca fosca (114 × 114 mm típicos, conferir), uma peça com janela central de ~70% da largura dividida em posições 3 × 2: duas posições recebem módulos de tomada 2P+T e as demais recebem tampa cega lisa, com caixa traseira 4×4 reaproveitada e altura de instalação hInst (0,30 m padrão). Símbolo de planta com quatro círculos. Ponto de força e eletroduto saem do fundo. CONFERIR dimensões e potência.',
   hospedagem: 'parede',
-  parametros: [parametroDnEletrico([20, 25], 20), deEletrico(), dimensao('L', 'Largura', 100), dimensao('A', 'Altura', 80), dimensao('P', 'Profundidade', 50), HINST_TOMADA, parametroPotencia(1000), parametroTensao(), parametroLed()], // CONFERIR: valor típico de mercado (conferir)
+  parametros: [parametroDnEletrico([20, 25], 20), deEletrico(), dimensao('L', 'Largura', 114), dimensao('A', 'Altura', 114), dimensao('P', 'Profundidade', 50), HINST_TOMADA, parametroPotencia(1000), parametroTensao(), parametroLed()], // CONFERIR: valor típico de mercado (conferir)
   corpos: corposTomadaRealista(true, true),
   ligacoes: ligacoesDispositivo(),
   ifc: { classe: 'IFCOUTLET' },
-  tipos: tiposDn([20, 25], () => ({ L: 100, A: 80, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.baixa })), // CONFERIR: valor típico de mercado (conferir)
+  tipos: tiposDn([20, 25], () => ({ L: 114, A: 114, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.baixa })), // CONFERIR: valor típico de mercado (conferir)
   tipoPadrao: 'dn20',
   simbolos: [SIMBOLO_TOMADA_DUPLA],
 });
@@ -88,9 +90,9 @@ export const FAMILIA_TOMADA_ESPECIFICA: Familia = familiaEletrica({
   nome: 'Tomada de uso específico (2P+T, 20 A)',
   categoria: 'dispositivo_eletrico',
   descricao:
-    'Tomada de uso específico 2P+T, 20 A: bloco na face da parede a partir de hInst (0,30 m padrão). Os tipos trazem potência, tensão e altura (127/220 V; ar-condicionado a 2,20 m; forno a 1,10 m). Símbolo de planta com círculo e a sigla TUE. Ponto de força e eletroduto saem do fundo. CONFERIR dimensões, potência e tensão.',
+    'Tomada de uso específico 2P+T, 20 A em placa 4×2 retrato branca fosca (76 × 114 mm típicos, conferir), uma peça com janela central de ~58% × 30% um pouco acima do meio, leve moldura rebaixada e três furos em triângulo, caixa traseira 4×2 reaproveitada e altura hInst (0,30 m padrão). Os tipos trazem potência, tensão e altura (127/220 V; ar-condicionado a 2,20 m; forno a 1,10 m). Símbolo de planta com círculo e a sigla TUE. Ponto de força e eletroduto saem do fundo. CONFERIR dimensões, potência e tensão.',
   hospedagem: 'parede',
-  parametros: [parametroDnEletrico([20, 25], 20), deEletrico(), dimensao('L', 'Largura', 80), dimensao('A', 'Altura', 80), dimensao('P', 'Profundidade', 50), HINST_TOMADA_ESPECIFICA, parametroPotencia(3000), parametroTensao(), parametroLed()], // CONFERIR: valor típico de mercado (conferir)
+  parametros: [parametroDnEletrico([20, 25], 20), deEletrico(), dimensao('L', 'Largura', 76), dimensao('A', 'Altura', 114), dimensao('P', 'Profundidade', 50), HINST_TOMADA_ESPECIFICA, parametroPotencia(3000), parametroTensao(), parametroLed()], // CONFERIR: valor típico de mercado (conferir)
   corpos: corposTomadaRealista(false, true, 20),
   ligacoes: ligacoesDispositivo(),
   ifc: { classe: 'IFCOUTLET' },
@@ -105,9 +107,9 @@ export const FAMILIA_INTERRUPTOR_PARALELO: Familia = familiaEletrica({
   nome: 'Interruptor paralelo e intermediário',
   categoria: 'dispositivo_eletrico',
   descricao:
-    'Interruptor paralelo e intermediário de parede, em bloco na face da parede com hInst (1,10 m padrão). O tipo paralelo é o S3 e o intermediário é o S4, com o mesmo desenho de planta (S3). Ponto de força e eletroduto saem do fundo. CONFERIR dimensões e convenção do desenho.',
+    'Interruptor paralelo e intermediário de parede em placa 4×2 retrato branca fosca (76 × 114 mm típicos, conferir), uma peça com janela central de ~57% × 57%, tecla de mesma altura preenchendo a janela, caixa traseira 4×2 reaproveitada e hInst (1,10 m padrão). O tipo paralelo é o S3 e o intermediário é o S4, com o mesmo desenho de planta (S3). Ponto de força e eletroduto saem do fundo. CONFERIR dimensões e convenção do desenho.',
   hospedagem: 'parede',
-  parametros: [parametroDnEletrico([20, 25], 20), deEletrico(), dimensao('L', 'Largura', 80), dimensao('A', 'Altura', 80), dimensao('P', 'Profundidade', 50), HINST_INTERRUPTOR, parametroPotencia(0), parametroTensao(), parametroLed()], // CONFERIR: valor típico de mercado (conferir)
+  parametros: [parametroDnEletrico([20, 25], 20), deEletrico(), dimensao('L', 'Largura', 76), dimensao('A', 'Altura', 114), dimensao('P', 'Profundidade', 50), HINST_INTERRUPTOR, parametroPotencia(0), parametroTensao(), parametroLed(), PARAM_TECLAS_PARALELO], // CONFERIR: valor típico de mercado (conferir)
   corpos: corposInterruptorRealista(true),
   ligacoes: ligacoesDispositivo(),
   ifc: { classe: 'IFCSWITCHINGDEVICE' },

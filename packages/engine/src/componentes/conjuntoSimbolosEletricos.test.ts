@@ -90,8 +90,9 @@ describe('desenhos elétricos do conjunto padrão: variantes, âncora e escala',
       const fundo = simbolosDoComponenteNoConjunto(p, componente(p), conjunto, escala)![0]!.primitivos[0]!;
       expect(fundo.tipo, `escala ${escala}`).toBe('linha');
       if (fundo.tipo === 'linha') {
-        expect(fundo.de).toEqual([0.04, 0.05]);
-        expect(fundo.ate[0]).toBeCloseTo(0.04 + (10 * escala) / 1000, 9);
+        // Ficha elet-fix-placa-aparencia: a placa 4×2 retrato tem L = 76 mm, então a âncora fundo-centro fica em 38 mm.
+        expect(fundo.de).toEqual([0.038, 0.05]);
+        expect(fundo.ate[0]).toBeCloseTo(0.038 + (10 * escala) / 1000, 9);
         expect(fundo.ate[1]).toBe(0.05);
       }
     }

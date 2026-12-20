@@ -7,9 +7,10 @@ import { BIBLIOTECA_BASE, BIBLIOTECA_MEP, familiaDaBiblioteca } from './index.ts
 import { PECAS_ELETRICAS_MODULOS } from './pecasEletricasModulos.ts';
 
 /*
- * Placas e módulos elétricos reais (ficha elet-placas-modulos). Valores literais de referência (mm): espelho 4×2 =
- * 80 × 125, espelho 4×4 = 125 × 125, passo de módulo = 25 mm (largura da face 24 mm, folga de 1 mm). Cores literais do
- * catálogo único: placa branca fosca #f2f0ea, módulo vermelho #b32a22, LED laranja #ff8a00.
+ * Placas e módulos elétricos reais (ficha elet-placas-modulos; dimensões atualizadas pela ficha elet-fix-placa-aparencia).
+ * Valores literais de referência (mm): placa 4×2 retrato = 76 × 114, placa 4×4 = 114 × 114, célula da grade 3 × 2 da
+ * janela 4×4 = 26,6 × 39,9 (janela de 70% da largura). Cores literais do catálogo único: placa branca fosca #f2f0ea,
+ * módulo vermelho #b32a22, LED laranja #ff8a00.
  */
 
 function ambiente(f: Familia, tipoId?: string, extra: Record<string, Valor> = {}): Env {
@@ -92,10 +93,11 @@ describe('placas e módulos elétricos reais: cadastro e medidas', () => {
       }
     });
 
-    it(`${f.id}: espelho 4×2 de 80 × 125 mm típicos (±5%) e tipos de altura 0,30 / 1,10 / 2,00 m`, () => {
+    it(`${f.id}: espelho 4×2 de 76 × 114 mm típicos (±5%) e tipos de altura 0,30 / 1,10 / 2,00 m`, () => {
       const env = ambiente(f);
-      dentroDe5PorCento(numero('L', env), 80);
-      dentroDe5PorCento(numero('A', env), 125);
+      // Ficha elet-fix-placa-aparencia: placa 4×2 retrato 76 × 114 mm (largura:altura ≈ 0,66).
+      dentroDe5PorCento(numero('L', env), 76);
+      dentroDe5PorCento(numero('A', env), 114);
       dentroDe5PorCento(numero('P', env), 50);
       if (f.id !== 'fam_placa_modular') {
         expect(f.tipos.map((t) => t.id)).toEqual(['baixa', 'media', 'alta']);
@@ -122,27 +124,29 @@ describe('placas e módulos elétricos reais: cadastro e medidas', () => {
       }
       const forca = (f.ligacoes ?? []).find((l) => l.id === 'forca')!;
       const posForca = forca.posicao.map((s) => numero(s, env));
-      expect(posForca[0]).toBeCloseTo(40, 9);
+      // Ficha elet-fix-placa-aparencia: centro da placa 76 × 114 (L / 2 = 38; hInst + A / 2 = h + 57).
+      expect(posForca[0]).toBeCloseTo(38, 9);
       expect(posForca[1]).toBeCloseTo(50, 9);
-      expect(posForca[2]).toBeCloseTo(h + 62.5, 9);
+      expect(posForca[2]).toBeCloseTo(h + 57, 9);
     });
   }
 
-  it('placa cresce com os módulos: 1 módulo em 4×2 (80 × 125 mm) e 2 a 6 módulos em 4×4 (125 × 125 mm)', () => {
+  it('placa cresce com os módulos: 1 módulo em 4×2 (76 × 114 mm) e 2 a 6 módulos em 4×4 (114 × 114 mm)', () => {
     const f = familia('fam_placa_modular');
     for (const n of [2, 3, 4, 5, 6]) {
       const env = ambiente(f, `m${n}`);
-      dentroDe5PorCento(numero('L', env), 125);
-      dentroDe5PorCento(numero('A', env), 125);
+      // Ficha elet-fix-placa-aparencia: placa 4×4 = 114 × 114 mm.
+      dentroDe5PorCento(numero('L', env), 114);
+      dentroDe5PorCento(numero('A', env), 114);
       dentroDe5PorCento(numero('P', env), 50);
       expect(env['nModulos']).toBe(n);
     }
     const um = ambiente(f, 'm1');
-    dentroDe5PorCento(numero('L', um), 80);
-    dentroDe5PorCento(numero('A', um), 125);
+    dentroDe5PorCento(numero('L', um), 76);
+    dentroDe5PorCento(numero('A', um), 114);
   });
 
-  it('módulos encaixados: parâmetro/lista modulos com até 6 escolhas e passo de 25 mm de largura', () => {
+  it('módulos encaixados: parâmetro/lista modulos com até 6 escolhas e célula de 26,6 mm de largura na janela 4×4', () => {
     const f = familia('fam_placa_modular');
     const modulos = f.parametros.find((p) => p.id === 'modulos')!;
     expect(modulos.tipo).toBe('texto');
@@ -159,13 +163,14 @@ describe('placas e módulos elétricos reais: cadastro e medidas', () => {
     expect(forma.tipo).toBe('extrusao');
     if (forma.tipo === 'extrusao') expect(forma.perfil.tipo).toBe('retangulo');
     if (forma.tipo === 'extrusao' && forma.perfil.tipo === 'retangulo') {
-      dentroDe5PorCento(numero(forma.perfil.largura, env), 25);
+      // Ficha elet-fix-placa-aparencia: janela 4×4 de 70% × 70% (79,8 mm) dividida em 3 colunas → célula de 26,6 mm.
+      dentroDe5PorCento(numero(forma.perfil.largura, env), 26.6);
     }
     const origem = face.quadro.origem;
     const e = { ...env, i: 1 };
     const x1 = numero(origem[0]!, e);
     const x2 = numero(origem[0]!, { ...env, i: 2 });
-    expect(Math.abs(x2 - x1)).toBeCloseTo(25, 9);
+    expect(Math.abs(x2 - x1)).toBeCloseTo(26.6, 9);
     const e2 = tentar('modulo("tomada10,tecla,tv", 2)', {});
     expect(e2.ok && e2.valor).toBe('tecla');
     expect(tentar('modulo(modulos, 3)', { modulos: 'tomada10,tecla,tv' })).toEqual({ ok: true, valor: 'tv' });
@@ -243,11 +248,12 @@ describe('compatibilidade das famílias atuais (ids, tipos e ligações)', () =>
     }
   });
 
-  it('a tomada 2P+T ganhou o espelho 4×2 de 80 × 125 mm (medida típica, ±5%)', () => {
+  it('a tomada 2P+T usa a placa 4×2 retrato de 76 × 114 mm (medida típica, ±5%)', () => {
     const f = familia('fam_tomada_2p_t');
     const env = ambiente(f, 'dn20');
-    dentroDe5PorCento(numero('L', env), 80);
-    dentroDe5PorCento(numero('A', env), 125);
+    // Ficha elet-fix-placa-aparencia: placa 4×2 retrato 76 × 114 mm.
+    dentroDe5PorCento(numero('L', env), 76);
+    dentroDe5PorCento(numero('A', env), 114);
     dentroDe5PorCento(numero('P', env), 50);
   });
 });

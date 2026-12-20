@@ -54,13 +54,13 @@ export const FAMILIA_INTERRUPTOR_TOMADA: Familia = criarPecaEletrica({
   nome: 'Interruptor + tomada',
   categoria: 'dispositivo_eletrico',
   descricao:
-    'Interruptor + tomada em placa 4×2 branca fosca (80 × 125 mm típicos, conferir) com dois módulos encaixados (tomada 2P+T 10 A e tecla), caixa traseira embutida e altura de instalação hInst (1,10 m padrão). Ponto de força e eletroduto saem do fundo. Símbolo de planta com tomada e comando; a face do módulo fica vermelha em 220 V e aceita LED laranja opcional. CONFERIR dimensões e potência.',
+    'Interruptor + tomada em placa 4×4 branca fosca (114 × 114 mm típicos, conferir), uma peça com janela central de ~70% da largura dividida em posições 3 × 2: tomada 2P+T 10 A e tecla em duas posições e as demais com tampa cega lisa, caixa traseira 4×4 reaproveitada e altura de instalação hInst (1,10 m padrão). Ponto de força e eletroduto saem do fundo. Símbolo de planta com tomada e comando; a face do módulo fica vermelha em 220 V e aceita LED laranja opcional. CONFERIR dimensões e potência.',
   hospedagem: 'parede',
-  parametros: [...parametrosDispositivo(80, 125, 50, ALTURAS_PADRAO_ELETRICA.interruptor, 1000), parametroLed()],
+  parametros: [...parametrosDispositivo(114, 114, 50, ALTURAS_PADRAO_ELETRICA.interruptor, 1000), parametroLed()],
   corpos: corposTomadaInterruptorPlaca(true),
   ligacoes: ligacoesParede(),
   ifc: { classe: 'IFCSWITCHINGDEVICE' },
-  tipos: tiposPeca([20, 25], { L: 80, A: 125, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.interruptor }),
+  tipos: tiposPeca([20, 25], { L: 114, A: 114, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.interruptor }),
   tipoPadrao: 'dn20',
   simbolos: [simboloRetangular('IT')],
 });

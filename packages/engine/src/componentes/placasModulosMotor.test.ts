@@ -69,15 +69,16 @@ describe('placas e módulos novos no motor: resolução, malha e materiais', () 
     });
   }
 
-  it('placa 4×2: caixa envolvente 80 × 125 mm típicos (±5%) e profundidade até 50 mm', () => {
+  it('placa 4×2: caixa envolvente 76 × 114 mm típicos (±5%) e profundidade até 50 mm', () => {
     const f = familia('fam_tomada_dados');
     const r = resolverFamilia(f, { tipoId: 'baixa' });
     expect(r.erros).toEqual([]);
     const b = r.caixaCorpos!;
     const L = (b.max[0] - b.min[0]) * 1000;
     const A = (b.max[2] - b.min[2]) * 1000;
-    expect(Math.abs(L - 80) / 80).toBeLessThanOrEqual(0.05);
-    expect(Math.abs(A - 125) / 125).toBeLessThanOrEqual(0.05);
+    // Ficha elet-fix-placa-aparencia: placa 4×2 retrato 76 × 114 mm.
+    expect(Math.abs(L - 76) / 76).toBeLessThanOrEqual(0.05);
+    expect(Math.abs(A - 114) / 114).toBeLessThanOrEqual(0.05);
     expect(b.max[1] * 1000).toBeLessThanOrEqual(50 + 1e-6);
     expect(b.min[2] * 1000).toBeCloseTo(300, 3);
   });
@@ -103,9 +104,10 @@ describe('placas e módulos novos no motor: resolução, malha e materiais', () 
     expect(tres.erros).toEqual([]);
     const b3 = tres.caixaCorpos!;
     const L3 = (b3.max[0] - b3.min[0]) * 1000;
-    expect(Math.abs(L3 - 125) / 125).toBeLessThanOrEqual(0.05);
+    // Ficha elet-fix-placa-aparencia: placa 4×4 = 114 × 114 mm.
+    expect(Math.abs(L3 - 114) / 114).toBeLessThanOrEqual(0.05);
     const A3 = (b3.max[2] - b3.min[2]) * 1000;
-    expect(Math.abs(A3 - 125) / 125).toBeLessThanOrEqual(0.05);
+    expect(Math.abs(A3 - 114) / 114).toBeLessThanOrEqual(0.05);
     expect((tres.corpos ?? []).some((c) => c.id.includes('cfg_tomada10'))).toBe(true);
     expect((tres.corpos ?? []).some((c) => c.id.includes('cfg_dados'))).toBe(true);
     expect((tres.corpos ?? []).some((c) => c.id.includes('cfg_tv'))).toBe(false);
@@ -114,17 +116,17 @@ describe('placas e módulos novos no motor: resolução, malha e materiais', () 
     expect(dois.erros).toEqual([]);
     const b2 = dois.caixaCorpos!;
     const L2 = (b2.max[0] - b2.min[0]) * 1000;
-    expect(Math.abs(L2 - 125) / 125).toBeLessThanOrEqual(0.05);
+    expect(Math.abs(L2 - 114) / 114).toBeLessThanOrEqual(0.05);
     const A2 = (b2.max[2] - b2.min[2]) * 1000;
-    expect(Math.abs(A2 - 125) / 125).toBeLessThanOrEqual(0.05);
+    expect(Math.abs(A2 - 114) / 114).toBeLessThanOrEqual(0.05);
 
     const seis = resolverFamilia(f, { tipoId: 'm6', valores: { modulos: 'tomada10,tomada20,tecla2,tecla3,tv,telefone', nModulos: 6, tensao: 220, led: true } });
     expect(seis.erros).toEqual([]);
     const b6 = seis.caixaCorpos!;
     const L6 = (b6.max[0] - b6.min[0]) * 1000;
     const A6 = (b6.max[2] - b6.min[2]) * 1000;
-    expect(Math.abs(L6 - 125) / 125).toBeLessThanOrEqual(0.05);
-    expect(Math.abs(A6 - 125) / 125).toBeLessThanOrEqual(0.05);
+    expect(Math.abs(L6 - 114) / 114).toBeLessThanOrEqual(0.05);
+    expect(Math.abs(A6 - 114) / 114).toBeLessThanOrEqual(0.05);
     expect((seis.corpos ?? []).some((c) => c.material === 'comp_modulo_vermelho')).toBe(true);
     expect((seis.corpos ?? []).some((c) => c.material === 'comp_led_laranja')).toBe(true);
     for (const id of ['cfg_tecla2_tecla1_vermelha', 'cfg_tecla2_tecla2_vermelha', 'cfg_tecla3_tecla1_vermelha', 'cfg_tecla3_tecla2_vermelha', 'cfg_tecla3_tecla3_vermelha']) {

@@ -6,9 +6,10 @@ import { BIBLIOTECA_MEP, familiaDaBiblioteca } from './index.ts';
 import { INTERRUPTORES_SIMPLES_031 } from './pecasEletricasInterruptores.ts';
 
 /*
- * Ficha elet-fix-placa-modular: a placa modular com 2 e 3 módulos cresce para 4×4 (125 × 125 mm) e os cartões prontos
- * Interruptor duplo e Interruptor triplo têm 2/3 teclas independentes com retornos elétricos próprios. Medidas literais
- * (mm) e alturas literais (mm) escritas à mão; as famílias atuais não mudam.
+ * Ficha elet-fix-placa-modular (dimensões atualizadas pela ficha elet-fix-placa-aparencia): a placa 4×2 retrato mede
+ * 76 × 114 mm e a placa 4×4 mede 114 × 114 mm, com janela única de ~70% da largura dividida em posições 3 × 2 (posições
+ * vagas recebem tampa cega lisa). Os cartões prontos Interruptor duplo e Interruptor triplo têm 2/3 teclas independentes
+ * com retornos elétricos próprios. Medidas literais (mm) e alturas literais (mm) escritas à mão.
  */
 
 function ambiente(f: Familia, tipoId?: string, extra: Record<string, Valor> = {}): Env {
@@ -38,41 +39,42 @@ const familia = (id: string): Familia => {
 };
 
 describe('placa modular com 2 e 3 módulos (ficha elet-fix-placa-modular)', () => {
-  it('1 módulo permanece 4×2 (80 × 125) e 2 a 6 módulos usam o espelho/caixa 4×4 (125 × 125), com altura 0,30 m', () => {
+  it('1 módulo é 4×2 retrato (76 × 114) e 2 a 6 módulos usam o espelho/caixa 4×4 (114 × 114), com altura 0,30 m', () => {
     const f = familia('fam_placa_modular');
     const um = f.tipos.find((t) => t.id === 'm1')!;
-    expect([um.valores['L'], um.valores['A'], um.valores['P'], um.valores['hInst']]).toEqual([80, 125, 50, 300]);
+    // Ficha elet-fix-placa-aparencia: placa 4×2 retrato 76 × 114 mm (largura:altura ≈ 0,66) e placa 4×4 114 × 114 mm.
+    expect([um.valores['L'], um.valores['A'], um.valores['P'], um.valores['hInst']]).toEqual([76, 114, 50, 300]);
     expect(um.nome).toBe('1 módulo (4×2)');
     for (const n of [2, 3, 4, 5, 6]) {
       const t = f.tipos.find((x) => x.id === `m${n}`)!;
-      expect([t.valores['L'], t.valores['A'], t.valores['P'], t.valores['hInst']], `m${n}`).toEqual([125, 125, 50, 300]);
+      expect([t.valores['L'], t.valores['A'], t.valores['P'], t.valores['hInst']], `m${n}`).toEqual([114, 114, 50, 300]);
       expect(t.nome, `m${n}`).toContain('4×4');
     }
     expect(f.parametros.find((p) => p.id === 'hInst')?.padrao).toBe(300);
   });
 
-  it('2 e 3 módulos ficam em uma fileira centrada na placa 4×4, sem sair da caixa e sem apertar as teclas', () => {
+  it('2 e 3 módulos ocupam a fileira superior da janela 3 × 2 da placa 4×4 (pitch 26,6 mm), sem sair da janela', () => {
     const f = familia('fam_placa_modular');
     for (const [tipoId, n, chaves] of [
       ['m2', 2, ['tecla', 'tecla2']],
       ['m3', 3, ['tecla', 'tecla2', 'tecla3']],
     ] as const) {
       const env = ambiente(f, tipoId, { nModulos: n, modulos: chaves.join(',') });
-      expect(numero('L', env)).toBe(125);
-      expect(numero('A', env)).toBe(125);
+      expect(numero('L', env)).toBe(114);
+      expect(numero('A', env)).toBe(114);
       const xs: number[] = [];
       for (let i = 1; i <= n; i++) {
-        const x = numero(`nModulos > 3 ? L / 2 + (((i - 1) - 3 * floor((i - 1) / 3)) - 1) * 25 : L / 2 + (i - (nModulos + 1) / 2) * 25`, { ...env, i });
-        const z = numero(`hInst + A / 2 + (nModulos > 3 ? (floor((i - 1) / 3) == 0 ? 28 : -28) : 0)`, { ...env, i });
-        expect(x, `${tipoId} posição ${i}`).toBeGreaterThanOrEqual(12);
-        expect(x, `${tipoId} posição ${i}`).toBeLessThanOrEqual(125 - 12);
-        expect(z, `${tipoId} posição ${i}`).toBe(300 + 125 / 2);
+        // Ficha elet-fix-placa-aparencia: janela única 70% × 70% em grade 3 × 2 (célula 26,6 × 39,9 mm), fileira de cima.
+        const x = numero(`L <= 80 ? L / 2 : L / 2 + (((i - 1) - 3 * floor((i - 1) / 3)) - 1) * (L * 0.70 / 3)`, { ...env, i });
+        const z = numero(`L <= 80 ? hInst + A / 2 : hInst + A / 2 + (floor((i - 1) / 3) == 0 ? A * 0.70 / 4 : -A * 0.70 / 4)`, { ...env, i });
+        expect(x, `${tipoId} posição ${i}`).toBeGreaterThanOrEqual(17.1);
+        expect(x, `${tipoId} posição ${i}`).toBeLessThanOrEqual(114 - 17.1);
+        expect(z, `${tipoId} posição ${i}`).toBeCloseTo(376.95, 9);
         xs.push(x);
       }
-      expect(xs.reduce((s, x) => s + x, 0) / xs.length).toBeCloseTo(125 / 2, 9);
       expect(new Set(xs).size).toBe(n);
-      if (n === 2) expect(xs.map((x) => Math.round(x * 10) / 10)).toEqual([50, 75]);
-      if (n === 3) expect(xs.map((x) => Math.round(x * 10) / 10)).toEqual([37.5, 62.5, 87.5]);
+      if (n === 2) expect(xs.map((x) => Math.round(x * 10) / 10)).toEqual([30.4, 57]);
+      if (n === 3) expect(xs.map((x) => Math.round(x * 10) / 10)).toEqual([30.4, 57, 83.6]);
     }
   });
 
@@ -99,8 +101,8 @@ describe('placa modular com 2 e 3 módulos (ficha elet-fix-placa-modular)', () =
       expect(validarFamilia(f).filter((p) => p.nivel === 'erro')).toEqual([]);
       for (const tipoId of ['m2', 'm3']) {
         const env = ambiente(f, tipoId);
-        expect(numero('L', env)).toBe(125);
-        expect(numero('A', env)).toBe(125);
+        expect(numero('L', env)).toBe(114);
+        expect(numero('A', env)).toBe(114);
         expect(numero('hInst', env)).toBe(300);
       }
     }
@@ -124,25 +126,27 @@ describe('cartões prontos Interruptor duplo e Interruptor triplo (ficha elet-fi
       expect(validarFamilia(f).filter((p) => p.nivel === 'erro'), f.id).toEqual([]);
       expect(f.parametros.find((p) => p.id === 'hInst')?.padrao).toBe(1100);
       expect(f.tipos.find((t) => t.id === f.tipoPadrao)?.valores['hInst']).toBe(1100);
-      expect(f.tipos.find((t) => t.id === f.tipoPadrao)?.valores['L']).toBe(80);
-      expect(f.tipos.find((t) => t.id === f.tipoPadrao)?.valores['A']).toBe(125);
+      // Dimensões literais da ficha elet-fix-placa-aparencia: 4×2 retrato 76 × 114 mm.
+      expect(f.tipos.find((t) => t.id === f.tipoPadrao)?.valores['L']).toBe(76);
+      expect(f.tipos.find((t) => t.id === f.tipoPadrao)?.valores['A']).toBe(114);
       expect(f.tipos.find((t) => t.id === f.tipoPadrao)?.valores['P']).toBe(50);
       expect(f.simbolos?.length).toBe(1);
       expect(f.simbolos?.[0]?.substituiGeometria).toBe(true);
     }
     const atual = familia('fam_interruptor_simples');
+    // Ficha elet-fix-placa-aparencia: os três tipos (1, 2 e 3 teclas) usam a mesma placa 4×2 retrato 76 × 114 mm.
     expect(atual.tipos.map((t) => [t.id, t.valores['L'], t.valores['A'], t.valores['hInst']])).toEqual([
-      ['simples', 80, 80, 1100],
-      ['duplo', 100, 80, 1100],
-      ['triplo', 120, 80, 1100],
+      ['simples', 76, 114, 1100],
+      ['duplo', 76, 114, 1100],
+      ['triplo', 76, 114, 1100],
     ]);
   });
 
   for (const [id, quantidade] of [['fam_interruptor_duplo', 2], ['fam_interruptor_triplo', 3]] as const) {
-    it(`${id}: placa 4×2 80 × 125 × 50, com ${quantidade} teclas independentes e um retorno próprio por tecla`, () => {
+    it(`${id}: placa 4×2 76 × 114 × 50, com ${quantidade} teclas independentes e um retorno próprio por tecla`, () => {
       const f = familia(id);
       const env = ambiente(f, 'padrao');
-      expect([numero('L', env), numero('A', env), numero('P', env)]).toEqual([80, 125, 50]);
+      expect([numero('L', env), numero('A', env), numero('P', env)]).toEqual([76, 114, 50]);
       expect(numero('hInst', env)).toBe(1100);
       const ids = new Set((f.corpos ?? []).map((c) => c.id));
       expect(ids.has('espelho')).toBe(true);
@@ -169,10 +173,10 @@ describe('cartões prontos Interruptor duplo e Interruptor triplo (ficha elet-fi
         expect(Object.keys(l.propriedades ?? {}).sort()).toEqual(['potencia', 'tensao']);
         const pos: [number, number, number] = [numero(l.posicao[0]!, env), numero(l.posicao[1]!, env), numero(l.posicao[2]!, env)];
         expect(pos[0]).toBeGreaterThanOrEqual(0);
-        expect(pos[0]).toBeLessThanOrEqual(80);
+        expect(pos[0]).toBeLessThanOrEqual(76);
         expect(pos[1]).toBe(50);
         expect(pos[2]).toBeGreaterThanOrEqual(1100);
-        expect(pos[2]).toBeLessThanOrEqual(1225);
+        expect(pos[2]).toBeLessThanOrEqual(1100 + 114);
         const dir = l.direcao.map((s) => numero(s, env));
         expect(dir).toEqual([0, 1, 0]);
         for (const outra of posicoes) {

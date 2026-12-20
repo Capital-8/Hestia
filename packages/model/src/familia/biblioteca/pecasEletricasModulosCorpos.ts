@@ -1,7 +1,11 @@
 import type { Corpo } from '../tiposCorpo.ts';
 import {
   FACE,
-  FACE_TECLA,
+  FRENTE_MODULO,
+  JANELA_4X4,
+  JANELA_CENTRAL_4X2,
+  JANELA_TECLAS_4X2,
+  JANELA_TOMADA_4X2,
   MAT_CONTATO,
   MAT_METAL,
   MAT_MODULO_VERMELHO,
@@ -10,7 +14,7 @@ import {
   MAT_BRANCO_MODULO,
   anelar,
   cond,
-  corposEspelhoBase,
+  corposChapaPlaca,
   faceModulo,
   furo,
   furosTomada,
@@ -20,50 +24,92 @@ import {
   retalho,
   teclasFixas,
   teclasRepetidas,
+  type JanelaPlaca,
   type OpcoesSlot,
 } from './pecasEletricasPlacas.ts';
 
 /*
- * Corpos dos módulos encaixados (um módulo = 25 mm de largura) e das placas com um módulo ou dois módulos: tomada 10 A
- * e 20 A, dupla, teclas 1/2/3, tomada com interruptor, bipolar, dimerizador, sensor, campainha, TV, dados, telefone,
- * saída de cabo, cego e pulsador com luz. A face é branca em 127 V e vermelha em 220 V; o LED laranja é opcional.
+ * Corpos dos módulos encaixados e das placas com um módulo ou dois módulos: tomada 10 A e 20 A, dupla, teclas 1/2/3, tomada
+ * com interruptor, bipolar, dimerizador, sensor, campainha, TV, dados, telefone, saída de cabo, cego e pulsador com luz.
+ * A face preenche a janela (ou a célula da grade 3 × 2 da placa 4×4) e avança até dentro da caixa; o detalhe visível fica
+ * ligeiramente à frente da face, recuado em relação à frente da placa. A face é branca em 127 V e vermelha em 220 V; o LED
+ * laranja é opcional.
  */
+
+const INTERRUPTOR_LIKE = new Set(['tecla', 'tecla2', 'tecla3', 'bipolar', 'dimmer', 'pulsador', 'sensor']);
+const TOMADA_LIKE = new Set(['tomada10', 'tomada20', 'tomada_dupla', 'tomada_interruptor']);
+
+/** Dimensões da célula 3 × 2 da janela 4×4 (70% da placa) e centro da posição `slot` (1 a 6). */
+export function celula4x4(slot: number): { x: string; z: string; largura: string; altura: string } {
+  const col = (slot - 1) % 3;
+  const linha = Math.floor((slot - 1) / 3);
+  const x = col === 1 ? 'L / 2' : `L / 2 + ${col - 1} * (L * 0.70 / 3)`;
+  const z = linha === 0 ? 'hInst + A / 2 + A * 0.70 / 4' : 'hInst + A / 2 - A * 0.70 / 4';
+  return { x, z, largura: 'L * 0.70 / 3', altura: 'A * 0.70 / 2' };
+}
+
+/** Janela da placa 4×2 de um só módulo conforme o tipo (teclas 57% × 57% ou tomada/comunicação 58% × 30%). */
+export function janelaDoModuloUnico(tipo: string): JanelaPlaca {
+  if (INTERRUPTOR_LIKE.has(tipo)) return JANELA_TECLAS_4X2;
+  if (TOMADA_LIKE.has(tipo)) return JANELA_TOMADA_4X2;
+  return JANELA_CENTRAL_4X2;
+}
+
+/** Detalhe sobre a face: `recuo` mm à frente do plano `frente` do módulo. */
+function ySobre(op: OpcoesSlot, recuo: number): string {
+  return `(${op.frente ?? FRENTE_MODULO}) - ${recuo}`;
+}
+
+/** Célula cega lisa (tampa) que preenche por inteiro uma posição sem módulo. */
+export function corposTampa4x4(slots: readonly number[], moderno: boolean): Corpo[] {
+  return slots.flatMap((slot) => {
+    const c = celula4x4(slot);
+    return faceModulo({ prefixo: `tampaPosicao${slot}`, ...c, moderno });
+  });
+}
 
 /** Módulo tomada 2P+T (10 A ou 20 A) ou tomada dupla dentro de um módulo. */
 export function corposModuloTomada(op: OpcoesSlot, corrente: 10 | 20, dupla = false): Corpo[] {
   const base = faceModulo(op);
   if (dupla) {
-    const alto = `(${op.z}) + 9`;
-    const baixo = `(${op.z}) - 9`;
+    const larg = op.largura ?? '24';
+    const alt = op.altura ?? '40';
+    const alto = `(${op.z}) + (${alt}) * 0.24`;
+    const baixo = `(${op.z}) - (${alt}) * 0.24`;
+    const dx = `(${larg}) * 0.16`;
+    const dz = `(${alt}) * 0.10`;
     return [
       ...base,
-      furo(op, 'pino1_e', `(${op.x}) - 5`, `(${alto}) + 3`, '3.2'),
-      furo(op, 'pino1_d', `(${op.x}) + 5`, `(${alto}) + 3`, '3.2'),
-      furo(op, 'terra1', op.x, `(${alto}) - 3`, '3.2'),
-      furo(op, 'pino2_e', `(${op.x}) - 5`, `(${baixo}) + 3`, '3.2'),
-      furo(op, 'pino2_d', `(${op.x}) + 5`, `(${baixo}) + 3`, '3.2'),
-      furo(op, 'terra2', op.x, `(${baixo}) - 3`, '3.2'),
+      furo(op, 'pino1_e', `(${op.x}) - (${dx})`, `(${alto}) + (${dz})`, '3.2'),
+      furo(op, 'pino1_d', `(${op.x}) + (${dx})`, `(${alto}) + (${dz})`, '3.2'),
+      furo(op, 'terra1', op.x, `(${alto}) - (${dz})`, '3.2'),
+      furo(op, 'pino2_e', `(${op.x}) - (${dx})`, `(${baixo}) + (${dz})`, '3.2'),
+      furo(op, 'pino2_d', `(${op.x}) + (${dx})`, `(${baixo}) + (${dz})`, '3.2'),
+      furo(op, 'terra2', op.x, `(${baixo}) - (${dz})`, '3.2'),
       ...led(op),
     ];
   }
   return [...base, ...furosTomada(op, corrente), ...led(op)];
 }
 
-/** Módulo interruptor com 1, 2 ou 3 teclas. */
+/** Módulo interruptor com 1, 2 ou 3 teclas (a face fica atrás das teclas e as teclas preenchem a janela). */
 export function corposModuloTeclas(op: OpcoesSlot, quantidade: 1 | 2 | 3): Corpo[] {
-  return [...faceModulo(op), ...teclasFixas(op, quantidade), ...led(op)];
+  const faceOp: OpcoesSlot = { ...op, frente: '-4.2' };
+  return [...faceModulo(faceOp), ...teclasFixas(op, quantidade), ...led(op)];
 }
 
 /** Módulo tomada com interruptor (tomada na parte superior e tecla na inferior). */
 export function corposModuloTomadaInterruptor(op: OpcoesSlot): Corpo[] {
   const base = faceModulo(op);
-  const zTomada = `(${op.z}) + 8`;
-  const teclaZ = `(${op.z}) - 10`;
+  const larg = op.largura ?? '24';
+  const alt = op.altura ?? '40';
+  const zTomada = `(${op.z}) + (${alt}) * 0.18`;
+  const teclaZ = `(${op.z}) - (${alt}) * 0.22`;
   const tecla = op.moderno === false
-    ? [retalho(`${op.prefixo}_tecla`, 'Tecla do interruptor', 'tampa', op.x, '-10', teclaZ, '18', '14', '4', MAT_PLACA_BRANCA, '2', FACE_TECLA, { arred: '1', ...(op.quando !== undefined ? { quando: op.quando } : {}), ...(op.repetir !== undefined ? { repetir: op.repetir } : {}) })]
+    ? [retalho(`${op.prefixo}_tecla`, 'Tecla do interruptor', 'tampa', op.x, ySobre(op, 0.4), teclaZ, `(${larg}) * 0.66`, `(${alt}) * 0.32`, '0.4', MAT_PLACA_BRANCA, '0', FACE, { ...(op.quando !== undefined ? { quando: op.quando } : {}), ...(op.repetir !== undefined ? { repetir: op.repetir } : {}) })]
     : [
-        retalho(`${op.prefixo}_tecla_clara`, 'Tecla do interruptor (127 V)', 'tampa', op.x, '-10', teclaZ, '18', '14', '4', MAT_PLACA_BRANCA, '2', FACE_TECLA, { arred: '1', quando: cond(op.quando, 'tensao == 127')!, ...(op.repetir !== undefined ? { repetir: op.repetir } : {}) }),
-        retalho(`${op.prefixo}_tecla_vermelha`, 'Tecla do interruptor (220 V)', 'tampa', op.x, '-10', teclaZ, '18', '14', '4', MAT_MODULO_VERMELHO, '2', FACE_TECLA, { arred: '1', quando: cond(op.quando, 'tensao == 220')!, ...(op.repetir !== undefined ? { repetir: op.repetir } : {}) }),
+        retalho(`${op.prefixo}_tecla_clara`, 'Tecla do interruptor (127 V)', 'tampa', op.x, ySobre(op, 0.4), teclaZ, `(${larg}) * 0.66`, `(${alt}) * 0.32`, '0.4', MAT_PLACA_BRANCA, '0', FACE, { quando: cond(op.quando, 'tensao == 127')!, ...(op.repetir !== undefined ? { repetir: op.repetir } : {}) }),
+        retalho(`${op.prefixo}_tecla_vermelha`, 'Tecla do interruptor (220 V)', 'tampa', op.x, ySobre(op, 0.4), teclaZ, `(${larg}) * 0.66`, `(${alt}) * 0.32`, '0.4', MAT_MODULO_VERMELHO, '0', FACE, { quando: cond(op.quando, 'tensao == 220')!, ...(op.repetir !== undefined ? { repetir: op.repetir } : {}) }),
       ];
   return [...base, ...furosTomada({ ...op, prefixo: `${op.prefixo}_t` }, 10, zTomada), ...tecla, ...led(op)];
 }
@@ -71,18 +117,21 @@ export function corposModuloTomadaInterruptor(op: OpcoesSlot): Corpo[] {
 /** Módulo interruptor bipolar: tecla larga com dois traços de polo. */
 export function corposModuloBipolar(op: OpcoesSlot): Corpo[] {
   const base = faceModulo(op);
-  const extra = { arred: '1' };
+  const larg = op.largura ?? '24';
+  const alt = op.altura ?? '40';
+  const w = `(${larg}) * 0.72`;
+  const h = `(${alt}) * 0.74`;
   const chave = op.moderno === false
-    ? [retalho(`${op.prefixo}_tecla`, 'Tecla bipolar', 'tampa', op.x, '-10', op.z, '18', '28', '4', MAT_PLACA_BRANCA, '2', FACE_TECLA, { ...extra, ...(op.quando !== undefined ? { quando: op.quando } : {}), ...(op.repetir !== undefined ? { repetir: op.repetir } : {}) })]
+    ? [retalho(`${op.prefixo}_tecla`, 'Tecla bipolar', 'tampa', op.x, ySobre(op, 0.35), op.z, w, h, '0.35', MAT_PLACA_BRANCA, '0', FACE, { ...(op.quando !== undefined ? { quando: op.quando } : {}), ...(op.repetir !== undefined ? { repetir: op.repetir } : {}) })]
     : [
-        retalho(`${op.prefixo}_tecla_clara`, 'Tecla bipolar (127 V)', 'tampa', op.x, '-10', op.z, '18', '28', '4', MAT_PLACA_BRANCA, '2', FACE_TECLA, { ...extra, quando: cond(op.quando, 'tensao == 127')!, ...(op.repetir !== undefined ? { repetir: op.repetir } : {}) }),
-        retalho(`${op.prefixo}_tecla_vermelha`, 'Tecla bipolar (220 V)', 'tampa', op.x, '-10', op.z, '18', '28', '4', MAT_MODULO_VERMELHO, '2', FACE_TECLA, { ...extra, quando: cond(op.quando, 'tensao == 220')!, ...(op.repetir !== undefined ? { repetir: op.repetir } : {}) }),
+        retalho(`${op.prefixo}_tecla_clara`, 'Tecla bipolar (127 V)', 'tampa', op.x, ySobre(op, 0.35), op.z, w, h, '0.35', MAT_PLACA_BRANCA, '0', FACE, { quando: cond(op.quando, 'tensao == 127')!, ...(op.repetir !== undefined ? { repetir: op.repetir } : {}) }),
+        retalho(`${op.prefixo}_tecla_vermelha`, 'Tecla bipolar (220 V)', 'tampa', op.x, ySobre(op, 0.35), op.z, w, h, '0.35', MAT_MODULO_VERMELHO, '0', FACE, { quando: cond(op.quando, 'tensao == 220')!, ...(op.repetir !== undefined ? { repetir: op.repetir } : {}) }),
       ];
   return [
     ...base,
     ...chave,
-    redondo(`${op.prefixo}_traco1`, 'Traço de polo 1', 'generico', `(${op.x}) - 3`, '-10', op.z, '1.2', '1', MAT_PRETO_FURO, '8', FACE, opDetalhe(op)),
-    redondo(`${op.prefixo}_traco2`, 'Traço de polo 2', 'generico', `(${op.x}) + 3`, '-10', op.z, '1.2', '1', MAT_PRETO_FURO, '8', FACE, opDetalhe(op)),
+    redondo(`${op.prefixo}_traco1`, 'Traço de polo 1', 'generico', `(${op.x}) - (${larg}) * 0.08`, ySobre(op, 0.5), op.z, '1.2', '0.15', MAT_PRETO_FURO, '8', FACE, opDetalhe(op)),
+    redondo(`${op.prefixo}_traco2`, 'Traço de polo 2', 'generico', `(${op.x}) + (${larg}) * 0.08`, ySobre(op, 0.5), op.z, '1.2', '0.15', MAT_PRETO_FURO, '8', FACE, opDetalhe(op)),
     ...led(op),
   ];
 }
@@ -90,11 +139,14 @@ export function corposModuloBipolar(op: OpcoesSlot): Corpo[] {
 /** Módulo dimerizador com botão giratório e aro. */
 export function corposModuloDimmer(op: OpcoesSlot): Corpo[] {
   const base = faceModulo(op);
+  const larg = op.largura ?? '24';
+  const alt = op.altura ?? '40';
+  const menor = `min(${larg}, ${alt})`;
   return [
     ...base,
-    anelar(`${op.prefixo}_aro`, 'Aro do botão giratório', op.x, '-10', op.z, '18', '14', '2', MAT_PRETO_FURO, FACE, opDetalhe(op)),
-    redondo(`${op.prefixo}_botao`, 'Botão giratório', 'tampa', op.x, '-12', op.z, '14', '4', MAT_BRANCO_MODULO, '20', FACE, opDetalhe(op)),
-    redondo(`${op.prefixo}_marca`, 'Marca do botão', 'generico', `(${op.x}) + 3`, '-13', `(${op.z}) + 2`, '1.4', '1', MAT_PRETO_FURO, '8', FACE, opDetalhe(op)),
+    anelar(`${op.prefixo}_aro`, 'Aro do botão giratório', op.x, ySobre(op, 0.25), op.z, `(${menor}) * 0.52`, `(${menor}) * 0.40`, '0.25', MAT_PRETO_FURO, FACE, opDetalhe(op)),
+    redondo(`${op.prefixo}_botao`, 'Botão giratório', 'tampa', op.x, ySobre(op, 0.42), op.z, `(${menor}) * 0.36`, '0.17', MAT_BRANCO_MODULO, '12', FACE, opDetalhe(op)),
+    redondo(`${op.prefixo}_marca`, 'Marca do botão', 'generico', `(${op.x}) + (${larg}) * 0.09`, ySobre(op, 0.5), `(${op.z}) + (${alt}) * 0.06`, '1.4', '0.08', MAT_PRETO_FURO, '8', FACE, opDetalhe(op)),
     ...led(op),
   ];
 }
@@ -102,10 +154,13 @@ export function corposModuloDimmer(op: OpcoesSlot): Corpo[] {
 /** Módulo sensor de presença com lente e núcleo óptico. */
 export function corposModuloSensor(op: OpcoesSlot): Corpo[] {
   const base = faceModulo(op);
+  const larg = op.largura ?? '24';
+  const alt = op.altura ?? '40';
+  const menor = `min(${larg}, ${alt})`;
   return [
     ...base,
-    redondo(`${op.prefixo}_lente`, 'Lente do sensor', 'visor', op.x, '-10', op.z, '16', '4', MAT_BRANCO_MODULO, '20', FACE, opDetalhe(op)),
-    redondo(`${op.prefixo}_nucleo`, 'Núcleo da lente', 'generico', op.x, '-11', `(${op.z}) - 2`, '5', '1', MAT_PRETO_FURO, '12', FACE, opDetalhe(op)),
+    redondo(`${op.prefixo}_lente`, 'Lente do sensor', 'visor', op.x, ySobre(op, 0.3), op.z, `(${menor}) * 0.38`, '0.3', MAT_BRANCO_MODULO, '12', FACE, opDetalhe(op)),
+    redondo(`${op.prefixo}_nucleo`, 'Núcleo da lente', 'generico', op.x, ySobre(op, 0.45), `(${op.z}) - (${alt}) * 0.04`, `(${menor}) * 0.14`, '0.15', MAT_PRETO_FURO, '8', FACE, opDetalhe(op)),
     ...led(op),
   ];
 }
@@ -113,12 +168,15 @@ export function corposModuloSensor(op: OpcoesSlot): Corpo[] {
 /** Módulo campainha (cigarra) com grade circular e três rasgos. */
 export function corposModuloCampainha(op: OpcoesSlot): Corpo[] {
   const base = faceModulo(op);
+  const larg = op.largura ?? '24';
+  const alt = op.altura ?? '40';
+  const menor = `min(${larg}, ${alt})`;
   return [
     ...base,
-    redondo(`${op.prefixo}_grade`, 'Grade da campainha', 'tampa', op.x, '-10', op.z, '16', '3', MAT_PRETO_FURO, '20', FACE, opDetalhe(op)),
-    retalho(`${op.prefixo}_rasgo1`, 'Rasgo da grade 1', 'generico', op.x, '-11', `(${op.z}) + 4`, '9', '1.2', '1', MAT_METAL, '0.5', FACE, opDetalhe(op)),
-    retalho(`${op.prefixo}_rasgo2`, 'Rasgo da grade 2', 'generico', op.x, '-11', op.z, '9', '1.2', '1', MAT_METAL, '0.5', FACE, opDetalhe(op)),
-    retalho(`${op.prefixo}_rasgo3`, 'Rasgo da grade 3', 'generico', op.x, '-11', `(${op.z}) - 4`, '9', '1.2', '1', MAT_METAL, '0.5', FACE, opDetalhe(op)),
+    redondo(`${op.prefixo}_grade`, 'Grade da campainha', 'tampa', op.x, ySobre(op, 0.22), op.z, `(${menor}) * 0.38`, '0.22', MAT_PRETO_FURO, '12', FACE, opDetalhe(op)),
+    retalho(`${op.prefixo}_rasgo1`, 'Rasgo da grade 1', 'generico', op.x, ySobre(op, 0.34), `(${op.z}) + (${alt}) * 0.10`, `(${menor}) * 0.22`, '1.2', '0.12', MAT_METAL, '0', FACE, opDetalhe(op)),
+    retalho(`${op.prefixo}_rasgo2`, 'Rasgo da grade 2', 'generico', op.x, ySobre(op, 0.34), op.z, `(${menor}) * 0.22`, '1.2', '0.12', MAT_METAL, '0', FACE, opDetalhe(op)),
+    retalho(`${op.prefixo}_rasgo3`, 'Rasgo da grade 3', 'generico', op.x, ySobre(op, 0.34), `(${op.z}) - (${alt}) * 0.10`, `(${menor}) * 0.22`, '1.2', '0.12', MAT_METAL, '0', FACE, opDetalhe(op)),
     ...led(op),
   ];
 }
@@ -126,11 +184,14 @@ export function corposModuloCampainha(op: OpcoesSlot): Corpo[] {
 /** Módulo tomada de TV: conector coaxial com aro metálico e pino central. */
 export function corposModuloTv(op: OpcoesSlot): Corpo[] {
   const base = faceModulo(op);
+  const larg = op.largura ?? '24';
+  const alt = op.altura ?? '40';
+  const menor = `min(${larg}, ${alt})`;
   return [
     ...base,
-    redondo(`${op.prefixo}_poco`, 'Poço do conector de TV', 'generico', op.x, '-10', op.z, '12', '1', MAT_PRETO_FURO, '16', FACE, opDetalhe(op)),
-    anelar(`${op.prefixo}_aro`, 'Aro metálico do conector de TV', op.x, '-10', op.z, '14', '10', '3', MAT_METAL, FACE, opDetalhe(op)),
-    redondo(`${op.prefixo}_pino`, 'Pino central do conector de TV', 'generico', op.x, '-11', op.z, '4', '2', MAT_CONTATO, '12', FACE, opDetalhe(op)),
+    redondo(`${op.prefixo}_poco`, 'Poço do conector de TV', 'generico', op.x, ySobre(op, 0.2), op.z, `(${menor}) * 0.28`, '0.2', MAT_PRETO_FURO, '12', FACE, opDetalhe(op)),
+    anelar(`${op.prefixo}_aro`, 'Aro metálico do conector de TV', op.x, ySobre(op, 0.35), op.z, `(${menor}) * 0.33`, `(${menor}) * 0.24`, '0.15', MAT_METAL, FACE, opDetalhe(op)),
+    redondo(`${op.prefixo}_pino`, 'Pino central do conector de TV', 'generico', op.x, ySobre(op, 0.5), op.z, `(${menor}) * 0.10`, '0.15', MAT_CONTATO, '8', FACE, opDetalhe(op)),
     ...led(op),
   ];
 }
@@ -138,14 +199,16 @@ export function corposModuloTv(op: OpcoesSlot): Corpo[] {
 /** Módulo tomada de dados RJ45: janela escura com quatro contatos dourados visíveis. */
 export function corposModuloDados(op: OpcoesSlot): Corpo[] {
   const base = faceModulo(op);
+  const larg = op.largura ?? '24';
+  const alt = op.altura ?? '40';
   const contatos: Corpo[] = [];
   for (let k = 0; k < 4; k++) {
-    const x = `(${op.x}) + (${-4.5 + k * 3})`;
-    contatos.push(retalho(`${op.prefixo}_contato${k + 1}`, `Contato ${k + 1}`, 'generico', x, '-10.5', `(${op.z}) - 4`, '1.4', '5', '1', MAT_CONTATO, '0.4', FACE, opDetalhe(op)));
+    const x = `(${op.x}) + (${larg}) * ${(-0.09 + k * 0.06).toFixed(2)}`;
+    contatos.push(retalho(`${op.prefixo}_contato${k + 1}`, `Contato ${k + 1}`, 'generico', x, ySobre(op, 0.35), `(${op.z}) - (${alt}) * 0.10`, `(${larg}) * 0.04`, `(${alt}) * 0.16`, '0.15', MAT_CONTATO, '0', FACE, opDetalhe(op)));
   }
   return [
     ...base,
-    retalho(`${op.prefixo}_janela`, 'Janela RJ45', 'generico', op.x, '-10', `(${op.z}) + 1`, '16', '12', '2', MAT_PRETO_FURO, '1.5', FACE, opDetalhe(op)),
+    retalho(`${op.prefixo}_janela`, 'Janela RJ45', 'generico', op.x, ySobre(op, 0.2), `(${op.z}) + (${alt}) * 0.03`, `(${larg}) * 0.62`, `(${alt}) * 0.34`, '0.2', MAT_PRETO_FURO, '0', FACE, opDetalhe(op)),
     ...contatos,
     ...led(op),
   ];
@@ -154,11 +217,13 @@ export function corposModuloDados(op: OpcoesSlot): Corpo[] {
 /** Módulo tomada de telefone: janela menor com contatos. */
 export function corposModuloTelefone(op: OpcoesSlot): Corpo[] {
   const base = faceModulo(op);
+  const larg = op.largura ?? '24';
+  const alt = op.altura ?? '40';
   return [
     ...base,
-    retalho(`${op.prefixo}_janela`, 'Janela de telefone', 'generico', op.x, '-10', `(${op.z}) + 1`, '12', '10', '2', MAT_PRETO_FURO, '1.5', FACE, opDetalhe(op)),
-    retalho(`${op.prefixo}_contato1`, 'Contato 1', 'generico', `(${op.x}) - 3`, '-10.5', `(${op.z}) - 3`, '1.4', '5', '1', MAT_CONTATO, '0.4', FACE, opDetalhe(op)),
-    retalho(`${op.prefixo}_contato2`, 'Contato 2', 'generico', `(${op.x}) + 1`, '-10.5', `(${op.z}) - 3`, '1.4', '5', '1', MAT_CONTATO, '0.4', FACE, opDetalhe(op)),
+    retalho(`${op.prefixo}_janela`, 'Janela de telefone', 'generico', op.x, ySobre(op, 0.2), `(${op.z}) + (${alt}) * 0.03`, `(${larg}) * 0.46`, `(${alt}) * 0.28`, '0.2', MAT_PRETO_FURO, '0', FACE, opDetalhe(op)),
+    retalho(`${op.prefixo}_contato1`, 'Contato 1', 'generico', `(${op.x}) - (${larg}) * 0.10`, ySobre(op, 0.35), `(${op.z}) - (${alt}) * 0.08`, `(${larg}) * 0.05`, `(${alt}) * 0.14`, '0.15', MAT_CONTATO, '0', FACE, opDetalhe(op)),
+    retalho(`${op.prefixo}_contato2`, 'Contato 2', 'generico', `(${op.x}) + (${larg}) * 0.04`, ySobre(op, 0.35), `(${op.z}) - (${alt}) * 0.08`, `(${larg}) * 0.05`, `(${alt}) * 0.14`, '0.15', MAT_CONTATO, '0', FACE, opDetalhe(op)),
     ...led(op),
   ];
 }
@@ -166,39 +231,49 @@ export function corposModuloTelefone(op: OpcoesSlot): Corpo[] {
 /** Módulo saída de cabo: passa-cabo com anel e furo central. */
 export function corposModuloCabo(op: OpcoesSlot): Corpo[] {
   const base = faceModulo(op);
+  const larg = op.largura ?? '24';
+  const alt = op.altura ?? '40';
+  const menor = `min(${larg}, ${alt})`;
   return [
     ...base,
-    anelar(`${op.prefixo}_anel`, 'Anel do passa-cabo', op.x, '-10', op.z, '16', '10', '3', MAT_METAL, FACE, opDetalhe(op)),
-    redondo(`${op.prefixo}_furo`, 'Furo do passa-cabo', 'generico', op.x, '-10.5', op.z, '10', '1', MAT_PRETO_FURO, '16', FACE, opDetalhe(op)),
+    anelar(`${op.prefixo}_anel`, 'Anel do passa-cabo', op.x, ySobre(op, 0.25), op.z, `(${menor}) * 0.36`, `(${menor}) * 0.24`, '0.25', MAT_METAL, FACE, opDetalhe(op)),
+    redondo(`${op.prefixo}_furo`, 'Furo do passa-cabo', 'generico', op.x, ySobre(op, 0.3), op.z, `(${menor}) * 0.22`, '0.2', MAT_PRETO_FURO, '8', FACE, opDetalhe(op)),
     ...led(op),
   ];
 }
 
-/** Módulo cego: tampa lisa com friso discreto. */
+/** Módulo cego: tampa lisa (sem relevo) que preenche a posição. */
 export function corposModuloCego(op: OpcoesSlot): Corpo[] {
-  const base = faceModulo(op);
-  return [
-    ...base,
-    retalho(`${op.prefixo}_friso`, 'Friso da tampa cega', 'generico', op.x, '-9', op.z, '14', '26', '1', MAT_PLACA_BRANCA, '2', FACE, opDetalhe(op)),
-  ];
+  return faceModulo(op);
 }
 
 /** Módulo pulsador com luz: botão redondo e LED laranja. */
 export function corposModuloPulsador(op: OpcoesSlot): Corpo[] {
   const base = faceModulo(op);
+  const larg = op.largura ?? '24';
+  const alt = op.altura ?? '40';
+  const menor = `min(${larg}, ${alt})`;
   const botao = op.moderno === false
-    ? [redondo(`${op.prefixo}_botao`, 'Botão pulsador', 'tampa', op.x, '-10', `(${op.z}) + 3`, '12', '4', MAT_BRANCO_MODULO, '16', FACE, opDetalhe(op))]
+    ? [redondo(`${op.prefixo}_botao`, 'Botão pulsador', 'tampa', op.x, ySobre(op, 0.4), `(${op.z}) + (${alt}) * 0.06`, `(${menor}) * 0.36`, '0.16', MAT_BRANCO_MODULO, '12', FACE, opDetalhe(op))]
     : [
-        redondo(`${op.prefixo}_botao_claro`, 'Botão pulsador (127 V)', 'tampa', op.x, '-11', `(${op.z}) + 3`, '12', '4', MAT_BRANCO_MODULO, '16', FACE, { ...opDetalhe(op), quando: cond(op.quando, 'tensao == 127')! }),
-        redondo(`${op.prefixo}_botao_vermelho`, 'Botão pulsador (220 V)', 'tampa', op.x, '-11', `(${op.z}) + 3`, '12', '4', MAT_MODULO_VERMELHO, '16', FACE, { ...opDetalhe(op), quando: cond(op.quando, 'tensao == 220')! }),
+        redondo(`${op.prefixo}_botao_claro`, 'Botão pulsador (127 V)', 'tampa', op.x, ySobre(op, 0.4), `(${op.z}) + (${alt}) * 0.06`, `(${menor}) * 0.36`, '0.16', MAT_BRANCO_MODULO, '12', FACE, { ...opDetalhe(op), quando: cond(op.quando, 'tensao == 127')! }),
+        redondo(`${op.prefixo}_botao_vermelho`, 'Botão pulsador (220 V)', 'tampa', op.x, ySobre(op, 0.4), `(${op.z}) + (${alt}) * 0.06`, `(${menor}) * 0.36`, '0.16', MAT_MODULO_VERMELHO, '12', FACE, { ...opDetalhe(op), quando: cond(op.quando, 'tensao == 220')! }),
       ];
   return [...base, ...botao, ...led(op)];
 }
 
-/** Placa 4×2/4×4 com um único módulo (tomada, interruptor ou ponto de comunicação) e caixa traseira reutilizada. */
+/** Placa 4×2 de um único módulo (tomada, interruptor ou ponto de comunicação) com a caixa traseira reaproveitada. */
 export function corposPlacaComModulo(tipo: string, moderno = true): Corpo[] {
-  const op: OpcoesSlot = { prefixo: 'modulo', x: 'L / 2', z: 'hInst + A / 2', moderno };
-  return [...corposEspelhoBase(), ...corposPorTipo(tipo, op)];
+  const janela = janelaDoModuloUnico(tipo);
+  const op: OpcoesSlot = {
+    prefixo: 'modulo',
+    x: 'L / 2',
+    z: `hInst + A / 2 + (${janela.dz})`,
+    largura: janela.largura,
+    altura: janela.altura,
+    moderno,
+  };
+  return [...corposChapaPlaca({ janela, barras: true }), ...corposPorTipo(tipo, op)];
 }
 
 function corposPorTipo(tipo: string, op: OpcoesSlot): Corpo[] {
@@ -229,37 +304,65 @@ export function corposModuloPorTipo(tipo: string, op: OpcoesSlot): Corpo[] {
   return corposPorTipo(tipo, op);
 }
 
-/** Tomada simples (10 A ou 20 A) ou dupla, com caixa traseira e face por tensão. */
+/** Tomada simples (10 A ou 20 A) em placa 4×2 ou tomada dupla em placa 4×4, com a caixa traseira reaproveitada. */
 export function corposTomadaPlaca(opcoes: { dupla: boolean; corrente: 10 | 20; moderno: boolean }): Corpo[] {
-  const base = corposEspelhoBase();
-  const moderno = opcoes.moderno;
-  if (!opcoes.dupla) {
-    return [...base, ...corposModuloTomada({ prefixo: 't1', x: 'L / 2', z: 'hInst + A / 2', moderno }, opcoes.corrente)];
+  const { dupla, corrente, moderno } = opcoes;
+  if (!dupla) {
+    const janela = JANELA_TOMADA_4X2;
+    const op: OpcoesSlot = {
+      prefixo: 't1',
+      x: 'L / 2',
+      z: `hInst + A / 2 + (${janela.dz})`,
+      largura: janela.largura,
+      altura: janela.altura,
+      moderno,
+    };
+    return [...corposChapaPlaca({ janela, barras: true }), ...corposModuloTomada(op, corrente)];
   }
+  const cel1 = celula4x4(1);
+  const cel2 = celula4x4(2);
   return [
-    ...base,
-    ...corposModuloTomada({ prefixo: 't1', x: 'L / 2 - 13', z: 'hInst + A / 2', moderno }, opcoes.corrente),
-    ...corposModuloTomada({ prefixo: 't2', x: 'L / 2 + 13', z: 'hInst + A / 2', moderno }, opcoes.corrente),
+    ...corposChapaPlaca({ janela: JANELA_4X4, barras: false }),
+    ...corposModuloTomada({ prefixo: 't1', ...cel1, moderno }, corrente),
+    ...corposModuloTomada({ prefixo: 't2', ...cel2, moderno }, corrente),
+    ...corposTampa4x4([3, 4, 5, 6], moderno),
   ];
 }
 
-/** Interruptor de 1 a 3 teclas (o número sai de L, como nos tipos legados simples/duplo/triplo). */
-export function corposInterruptorPlaca(moderno: boolean): Corpo[] {
-  const op: OpcoesSlot = { prefixo: 'interruptor', x: 'L / 2', z: 'hInst + A / 2', moderno };
-  const nTeclas = 'clamp(round((L - 60) / 20), 1, 3)';
-  return [...corposEspelhoBase(), ...faceModulo(op), ...teclasRepetidas(op, nTeclas), ...led(op)];
+/** Interruptor de 1 a 3 teclas na placa 4×2; o número de teclas vem do parâmetro `teclas` (ou de L nos legados). */
+export function corposInterruptorPlaca(moderno: boolean, teclasExpr?: string): Corpo[] {
+  const janela = JANELA_TECLAS_4X2;
+  const op: OpcoesSlot = {
+    prefixo: 'interruptor',
+    x: 'L / 2',
+    z: 'hInst + A / 2',
+    largura: janela.largura,
+    altura: janela.altura,
+    moderno,
+  };
+  const faceOp: OpcoesSlot = { ...op, frente: '-4.2' };
+  const nTeclas = teclasExpr ?? (moderno ? 'teclas' : 'clamp(round((L - 60) / 20), 1, 3)');
+  return [
+    ...corposChapaPlaca({ janela, barras: true }),
+    ...faceModulo(faceOp),
+    ...teclasRepetidas(op, nTeclas),
+    ...led(op),
+  ];
 }
 
-/** Tomada com interruptor em uma placa 4×2 (dois módulos encaixados). */
+/** Tomada com interruptor em placa 4×4 (duas posições preenchidas e as demais com tampa cega lisa). */
 export function corposTomadaInterruptorPlaca(moderno: boolean): Corpo[] {
+  const celTomada = celula4x4(1);
+  const celTecla = celula4x4(2);
   return [
-    ...corposEspelhoBase(),
-    ...corposModuloTomada({ prefixo: 't1', x: 'L / 2 - 13', z: 'hInst + A / 2', moderno }, 10),
-    ...corposModuloTeclas({ prefixo: 's1', x: 'L / 2 + 13', z: 'hInst + A / 2', moderno }, 1),
+    ...corposChapaPlaca({ janela: JANELA_4X4, barras: false }),
+    ...corposModuloTomada({ prefixo: 't1', ...celTomada, moderno }, 10),
+    ...corposModuloTeclas({ prefixo: 's1', ...celTecla, moderno }, 1),
+    ...corposTampa4x4([3, 4, 5, 6], moderno),
   ];
 }
 
-/** Ponto de comunicação: TV, dados, telefone ou sensor de presença. */
+/** Placas de comunicação/sensor de parede em placa 4×2 de um módulo. */
 export function corposComunicacaoPlaca(tipo: 'tv' | 'dados' | 'telefone' | 'sensor', moderno: boolean): Corpo[] {
   return corposPlacaComModulo(tipo, moderno);
 }
