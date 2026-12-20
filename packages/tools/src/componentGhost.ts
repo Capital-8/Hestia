@@ -48,6 +48,12 @@ export function componentGhostItemsNasPoses(
   for (const [id, pose] of poses) {
     const c = p.elements[id];
     if (!isComponent(c)) continue;
+    // Translação pura reaproveita a pegada em cache da instância original: a prévia da matriz/cópia de centenas de
+    // componentes não refaz a união de cada peça a cada movimento do cursor.
+    if (pose.rotation === c.rotation) {
+      out.push(...pegadaPreviewItems(p, c, { x: pose.x - c.x, y: pose.y - c.y }));
+      continue;
+    }
     out.push(...pegadaPreviewItems(p, { ...c, x: pose.x, y: pose.y, rotation: pose.rotation }));
   }
   return out;
