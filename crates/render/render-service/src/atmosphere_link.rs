@@ -418,9 +418,6 @@ pub const SKY_RADIANCE_TO_WORKING: f32 = LIGHT_TO_RASTER_SCALE;
 /// Passadas do cache direcional gravado com a prévia parada (o mapa é visto em reflexo, não direto).
 // fonte: calibração Casa Vitrine (2026-12-15) — 2 passadas de 16 quadros fecham dentro dos 64 quadros do repouso.
 pub const CLOUD_IDLE_CACHE_ACCUM: u32 = 2;
-/// Passadas do cache direcional de nuvens na geração fria da captura (alimenta só ambiente/reflexos;
-/// o céu visível da captura continua sendo traçado por pixel em `encode_sky`).
-pub const CLOUD_CAPTURE_ENV_ACCUM: u32 = 2;
 /// Irradiância física (lx) → unidades de radiação lambertiana do raster: `E/π · escala`.
 // spec: SPEC-ATMOSFERA-V2 §2.4 — a irradiância do céu alimenta o preenchimento difuso do raster.
 pub const SKY_IRRADIANCE_TO_WORKING: f32 = LIGHT_TO_RASTER_SCALE / std::f32::consts::PI;
@@ -2706,16 +2703,7 @@ impl AtmosphereLink {
         let work = self.still_cloud_work;
         let (frame, key, _) = still_cloud_job(settings, plan, &lighting, current, seconds, center, work);
         let clouds = self.clouds.as_mut()?;
-        let run = clouds.encode_with_budget_features_accum(
-            queue,
-            encoder,
-            &frame,
-            key,
-            render_atmosphere::clouds_cache::CLOUD_CACHE_BLOCKS_PER_FRAME,
-            render_atmosphere::clouds_cache::CLOUD_SHADOW_BLOCKS_PER_FRAME,
-            CLOUD_CAPTURE_ENV_ACCUM,
-            work.features(),
-        );
+        let run = clouds.encode_with_features(queue, encoder, &frame, key, work.features());
         if run.completed {
             // Igual ao quadro de captura: uma geração fechada invalida o pré-filtro do IBL e arma o fade de entrada.
             self.cloud_generation = self.cloud_generation.wrapping_add(1);
@@ -2744,7 +2732,7 @@ impl AtmosphereLink {
         let (seconds, current) = resolve_cloud_clock(settings, true, 0.0, self.still_cloud_snapshot, self.last_preview_cloud);
         let lighting = cloud_lighting_for_frame(settings);
         let (_, key, _) = still_cloud_job(settings, plan, &lighting, current, seconds, shadow_center(camera_pos), work);
-        clouds.is_current_for_features(key, CLOUD_CAPTURE_ENV_ACCUM, work.features())
+        clouds.is_current_for_features(key, CLOUD_CACHE_ACCUM_SAMPLES, work.features())
     }
 
     /// Captura: marca os blocos do cache que a câmera vê (marcha completa); os demais usam marcha reduzida na geração em

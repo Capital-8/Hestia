@@ -2,8 +2,6 @@
 // Concatenado após `rt_core.wgsl`, `lights.wgsl`, `area_lights.wgsl` e `ies.wgsl`.
 // Não redeclara structs nem constantes desses módulos.
 
-override PT_HAS_LOCAL_LIGHTS: bool = true;
-
 struct GpuTriSurface {
     albedo_metal: vec4<f32>,
     emissive_flags: vec4<f32>,
@@ -1375,7 +1373,7 @@ fn pt_eval_direct_nee_foliage(
     // 2. Luzes pontuais, spot e de área:
     // - Cenas com muitas luzes (> 12) usam a árvore binária por importância em O(K log N).
     // - Cenas pequenas (<= 12) mantêm o WRS estratificado original (4 estratos no primário, 2 nos rebatimentos).
-    if (PT_HAS_LOCAL_LIGHTS && allow_local_lights) {
+    if (allow_local_lights) {
     let light_scale = PT_LIGHT_SCALE_BASE * (1.0 + pt.lighting.y);
     let n_pts = min(lights_count.count.x, PT_MAX_POINT_LIGHTS);
     let n_area = min(area_lights_count.count.x, PT_MAX_AREA_LIGHTS);
