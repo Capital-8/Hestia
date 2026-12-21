@@ -6,6 +6,7 @@ import { deEletrico, dimensao, familiaEletrica, ligacaoEletrica, parametroDnElet
 import { diametroEntradaEletroduto, entradasDeEletroduto } from './eletricaEntradas.ts';
 import { anelPerfil, circuloPerfil, corpoAux, familiaLuminaria, parametroFluxo, parametroHInst, parametroTemperatura, simboloTeto } from './luminariasApoio.ts';
 import { corposInterruptorRealista, corposPontoComunicacaoRealista, corposTomadaRealista } from './mepCorposEletrica.ts';
+import { corposTomadaReferencia } from './pecasEletricasReferencia031.ts';
 import { parametroLed } from './pecasEletricasPlacas.ts';
 import {
   simboloInterruptorEsquematico,
@@ -93,7 +94,7 @@ export const FAMILIA_TOMADA_ESPECIFICA: Familia = familiaEletrica({
     'Tomada de uso específico 2P+T, 20 A em placa 4×2 retrato branca fosca (76 × 114 mm típicos, conferir), uma peça com janela central de ~58% × 30% um pouco acima do meio, leve moldura rebaixada e três furos em triângulo, caixa traseira 4×2 reaproveitada e altura hInst (0,30 m padrão). Os tipos trazem potência, tensão e altura (127/220 V; ar-condicionado a 2,20 m; forno a 1,10 m). Símbolo de planta com círculo e a sigla TUE. Ponto de força e eletroduto saem do fundo. CONFERIR dimensões, potência e tensão.',
   hospedagem: 'parede',
   parametros: [parametroDnEletrico([20, 25], 20), deEletrico(), dimensao('L', 'Largura', 76), dimensao('A', 'Altura', 114), dimensao('P', 'Profundidade', 50), HINST_TOMADA_ESPECIFICA, parametroPotencia(3000), parametroTensao(), parametroLed()], // CONFERIR: valor típico de mercado (conferir)
-  corpos: corposTomadaRealista(false, true, 20),
+  corpos: corposTomadaReferencia(20),
   ligacoes: ligacoesDispositivo(),
   ifc: { classe: 'IFCOUTLET' },
   tipos: TIPOS_TOMADA_ESPECIFICA,

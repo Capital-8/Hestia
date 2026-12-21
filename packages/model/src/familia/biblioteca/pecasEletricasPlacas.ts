@@ -74,7 +74,7 @@ export function cond(...termos: Array<string | undefined>): string | undefined {
   return ativos.length > 0 ? ativos.join(' && ') : undefined;
 }
 
-function corpo(
+export function corpo(
   id: string,
   nome: string,
   papel: PapelCorpo,
@@ -205,7 +205,7 @@ function medidaJanela(j: JanelaPlaca): { e: string; topo: string; base: string }
 }
 
 /** Espelho de uma peça só: retângulo oco com cantos quase retos (raio 2,5 mm), chanfro de 1 mm e a janela central. */
-function chapaEspelho(j: JanelaPlaca): Corpo {
+export function chapaEspelho(j: JanelaPlaca, raio = '2.5'): Corpo {
   const { e } = medidaJanela(j);
   return corpo(
     'espelho',
@@ -213,7 +213,7 @@ function chapaEspelho(j: JanelaPlaca): Corpo {
     'tampa',
     {
       tipo: 'extrusao',
-      perfil: { tipo: 'retanguloOco', largura: 'L', altura: 'A', espessura: e, raioCanto: '2.5' },
+      perfil: { tipo: 'retanguloOco', largura: 'L', altura: 'A', espessura: e, raioCanto: raio },
       comprimento: ESPESSURA_PLACA,
       chanfrarArestas: '1',
     },
@@ -224,7 +224,7 @@ function chapaEspelho(j: JanelaPlaca): Corpo {
 }
 
 /** Barras lisas do mesmo material que fecham a altura da janela até a abertura final (4×2 e posições estreitas). */
-function preenchimentosJanela(j: JanelaPlaca, quando?: string): Corpo[] {
+export function preenchimentosJanela(j: JanelaPlaca, quando?: string): Corpo[] {
   const { e, topo, base } = medidaJanela(j);
   const largura = `((${j.largura}) + 0.2)`;
   const extraTopo = { quando: cond(quando, `(${topo}) > 0.05`)! };
@@ -264,7 +264,7 @@ function preenchimentosJanela(j: JanelaPlaca, quando?: string): Corpo[] {
 }
 
 /** Caixa de embutir reaproveitada (4×2 retrato 50 × 100 ou 4×4 100 × 100, parede de 3 mm, fundo em P). */
-function corposCaixaReaproveitada(): Corpo[] {
+export function corposCaixaReaproveitada(): Corpo[] {
   const parede = (id: string, nome: string, largura: string, altura: string, material: string, quando: string): Corpo =>
     corpo(
       id,
