@@ -261,7 +261,7 @@ export function desenharLances(project: Project, pilha: readonly LancePilha[], r
   // Seções de cada lance (1:20): largura reservada à esquerda das linhas de nível.
   const secoes: DesenhoDetalhe[] = ctxs.flatMap((c, i) => {
     if (i !== alvo) return [];
-    const deBaixo: Vec2[] = i > 0 ? barras[i - 1]!.filter((b) => b.z1 >= faixas[i]!.z0 - ALCANCE_NIVEL).flatMap((b) => b.topoUV) : [];
+    const deBaixo: Vec2[] = i > 0 ? barras[i - 1]!.filter((b) => !b.trajeto && b.z1 >= faixas[i]!.z0 - ALCANCE_NIVEL).flatMap((b) => b.topoUV) : [];
     const d = desenharSecaoPilar(c, { titulo: false, deBaixo, setasVista: true });
     return [{ ...d, id: `secao-lance-${rec.numero}` }];
   });
