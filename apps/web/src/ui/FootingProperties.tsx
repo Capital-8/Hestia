@@ -9,6 +9,7 @@ import { FootingEccentricityRows, footingPresetOffset, matchingFootingPreset } f
 import { LevelField } from './LevelField.tsx';
 import { TypeSelector } from './TypeSelector.tsx';
 import { IndicadorArmaduraPropria } from './SecaoArmaduraElemento.tsx';
+import { MarcaEstruturalIdentity } from './MarcaEstruturalIdentity.tsx';
 import { footingOptions } from './typeOptions.ts';
 import { useFormat } from './useUnits.ts';
 
@@ -33,7 +34,6 @@ export function FootingProperties({ items }: { items: Footing[] }): ReactElement
   const ey = common(items, (f) => f.eccentricityY ?? 0);
   const eccentric = common(items, (f) => Math.hypot(f.eccentricityX ?? 0, f.eccentricityY ?? 0) > 1e-6);
   const columnId = common(items, (f) => f.columnId ?? null);
-  const marca = common(items, (f) => f.marca ?? '');
   const comments = common(items, (f) => f.comments);
   const single = items.length === 1 ? items[0]! : null;
 
@@ -146,7 +146,7 @@ export function FootingProperties({ items }: { items: Footing[] }): ReactElement
         )}
       </Group>
       <Group title={t('prd_pgrp_identity')} open={false}>
-        <Row label={t('prd_fld_mark')} htmlFor="ft-mark"><TextField id="ft-mark" value={marca.value} mixed={marca.mixed} onCommit={(v) => patch(ids, { marca: v })} /></Row>
+        <MarcaEstruturalIdentity items={items} fieldId="ft-mark" project={p} />
         <Row label={t('prd_fld_comments')} htmlFor="ft-comm"><TextField id="ft-comm" value={comments.value} mixed={comments.mixed} onCommit={(v) => patch(ids, { comments: v })} /></Row>
       </Group>
     </>

@@ -207,6 +207,7 @@ export function executaComandoDoMenu(id: string, view: MenuView, camera: Camera3
     case 'properties': useUi.setState((s) => ({ propsOpen: !s.propsOpen })); return;
     case 'delete': editor.deleteSelection(); return;
     case 'numerarMarcasEstruturais': numerarMarcasEstruturais(); return;
+    case 'renumerarMarcasEstruturais': useUi.setState({ dialog: 'renumerarMarcas', dialogArg: null }); return;
     case 'attachTopBase': editor.setTool('attachroof'); return;
     case 'detachTopBase': editor.setTool('detachroof'); return;
     case 'detachAll': editor.setTool('detachall'); return;

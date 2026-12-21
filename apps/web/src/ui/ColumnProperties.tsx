@@ -8,6 +8,7 @@ import { Group, NumField, Row, TextField } from './fields.tsx';
 import { LevelField } from './LevelField.tsx';
 import { TypeSelector } from './TypeSelector.tsx';
 import { IndicadorArmaduraPropria } from './SecaoArmaduraElemento.tsx';
+import { MarcaEstruturalIdentity } from './MarcaEstruturalIdentity.tsx';
 import { columnOptions } from './typeOptions.ts';
 import { useFormat } from './useUnits.ts';
 
@@ -30,7 +31,6 @@ export function ColumnProperties({ items }: { items: Column[] }): ReactElement {
   const topLevelId = common(items, (c) => c.topLevelId);
   const topOffset = common(items, (c) => c.topOffset);
   const height = common(items, (c) => c.height);
-  const marca = common(items, (c) => c.marca ?? '');
   const comments = common(items, (c) => c.comments);
   const rotation = common(items, (c) => c.rotation);
   const hasTopLevel = topLevelId.value !== null;
@@ -111,7 +111,7 @@ export function ColumnProperties({ items }: { items: Column[] }): ReactElement {
         )}
       </Group>
       <Group title={t('prd_pgrp_identity')} open={false}>
-        <Row label={t('prd_fld_mark')} htmlFor="col-mark"><TextField id="col-mark" value={marca.value} mixed={marca.mixed} onCommit={(v) => patch(ids, { marca: v })} /></Row>
+        <MarcaEstruturalIdentity items={items} fieldId="col-mark" project={p} />
         <Row label={t('prd_fld_comments')} htmlFor="col-comm"><TextField id="col-comm" value={comments.value} mixed={comments.mixed} onCommit={(v) => patch(ids, { comments: v })} /></Row>
       </Group>
     </>

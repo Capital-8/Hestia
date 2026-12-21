@@ -8,6 +8,7 @@ import { Group, NumField, Row, TextField } from './fields.tsx';
 import { LevelField } from './LevelField.tsx';
 import { TypeSelector } from './TypeSelector.tsx';
 import { IndicadorArmaduraPropria } from './SecaoArmaduraElemento.tsx';
+import { MarcaEstruturalIdentity } from './MarcaEstruturalIdentity.tsx';
 import { beamOptions } from './typeOptions.ts';
 import { useFormat } from './useUnits.ts';
 
@@ -28,7 +29,6 @@ export function BeamProperties({ items }: { items: Beam[] }): ReactElement {
   const typeId = common(items, (b) => b.typeId);
   const zOffset = common(items, (b) => b.zOffset);
   const justify = common(items, (b) => b.justify);
-  const marca = common(items, (b) => b.marca ?? '');
   const comments = common(items, (b) => b.comments);
   const single = items.length === 1 ? items[0]! : null;
 
@@ -99,7 +99,7 @@ export function BeamProperties({ items }: { items: Beam[] }): ReactElement {
         )}
       </Group>
       <Group title={t('prd_pgrp_identity')} open={false}>
-        <Row label={t('prd_fld_mark')} htmlFor="bm-mark"><TextField id="bm-mark" value={marca.value} mixed={marca.mixed} onCommit={(v) => patch(ids, { marca: v })} /></Row>
+        <MarcaEstruturalIdentity items={items} fieldId="bm-mark" project={p} />
         <Row label={t('prd_fld_comments')} htmlFor="bm-comm"><TextField id="bm-comm" value={comments.value} mixed={comments.mixed} onCommit={(v) => patch(ids, { comments: v })} /></Row>
       </Group>
     </>

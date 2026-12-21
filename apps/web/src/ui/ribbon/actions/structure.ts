@@ -232,6 +232,13 @@ export const structureActions = {
     run: () => { numerarMarcasEstruturais(); },
     disabled: (c) => (c.view === 'sheet' ? t('Não vale para pranchas.', 'Not available for sheets.') : false),
   },
+  renumerarMarcasEstruturais: {
+    label: t('Renumerar marcas…', 'Renumber marks…'),
+    icon: 'tag',
+    hint: t('Abre o diálogo de renumeração automática das marcas estruturais por convenção, com prévia e respeito às marcas fixas.', 'Opens the dialog to renumber structural marks by convention, with preview and fixed mark protection.'),
+    run: () => { useUi.setState({ dialog: 'renumerarMarcas', dialogArg: null }); },
+    disabled: (c) => (c.view === 'sheet' ? t('Não vale para pranchas.', 'Not available for sheets.') : false),
+  },
   tabelaFerros: {
     label: t('Tabela de ferros', 'Rebar schedule'),
     icon: 'rebar',
@@ -316,6 +323,6 @@ export const structureActions = {
   },
 } satisfies Record<
   'stairSketch' | 'stairTypes' | 'rampTypes' | 'wallTilt' | 'tiltFollow' | 'tiltWedge' | 'railingForHost' | 'lajeEstrutural' | 'column'
-  | 'beam' | 'footing' | 'bloco' | 'estaca' | 'structuralEditType' | 'structuralRotate90' | 'columnSection' | 'footingAtColumns' | 'armaduras' | 'isolarArmaduras' | 'numerarMarcasEstruturais' | 'tabelaFerros' | 'resumoAco' | 'pranchaDetalhamento' | 'etiquetarArmaduras',
+  | 'beam' | 'footing' | 'bloco' | 'estaca' | 'structuralEditType' | 'structuralRotate90' | 'columnSection' | 'footingAtColumns' | 'armaduras' | 'isolarArmaduras' | 'numerarMarcasEstruturais' | 'renumerarMarcasEstruturais' | 'tabelaFerros' | 'resumoAco' | 'pranchaDetalhamento' | 'etiquetarArmaduras',
   ActionDef
 >;

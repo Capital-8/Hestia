@@ -898,6 +898,8 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
     }
     case 'updateElements': {
       if ('armaduraPosicoes' in c.patch) validarArmaduraPosicoes((c.patch as { armaduraPosicoes?: unknown }).armaduraPosicoes, 'elemento');
+      const patchMarcaFixa = (c.patch as { marcaFixa?: unknown }).marcaFixa;
+      if (patchMarcaFixa !== undefined && typeof patchMarcaFixa !== 'boolean') throw new Error('Marca fixa deve ser booleana.');
       const patchW = c.patch as Partial<Wall>;
       if ('tilt' in patchW || 'topProfile' in patchW || 'sag' in patchW) {
         for (const id of c.ids) {

@@ -274,7 +274,7 @@ function casos(): Caso[] {
     { nome: 'pecasDoTipo', el: () => h(PecasDoTipoDialog) },
     { nome: 'aparelhoSanitario', el: () => h(PaletaAparelhos) },
     // DialogoExtra: famílias de anotação, terreno/lote, tríade estrutural, colaboração.
-    ...(['tagFamilies', 'roomLabelFamilies', 'tagAll', 'textFamilies', 'spotFamilies', 'revisionCloudFamilies', 'northArrowFamilies', 'terrainTypes', 'terrainContourFamilies', 'terrainSpotFamilies', 'lotFamilies', 'columnSchedule', 'beamSchedule', 'footingSchedule', 'collab'] as const).map((k): Caso => ({ nome: k, el: () => h(DialogoExtra, { kind: k, arg: null }) })),
+    ...(['tagFamilies', 'roomLabelFamilies', 'tagAll', 'renumerarMarcas', 'textFamilies', 'spotFamilies', 'revisionCloudFamilies', 'northArrowFamilies', 'terrainTypes', 'terrainContourFamilies', 'terrainSpotFamilies', 'lotFamilies', 'columnSchedule', 'beamSchedule', 'footingSchedule', 'collab'] as const).map((k): Caso => ({ nome: k, el: () => h(DialogoExtra, { kind: k, arg: null }) })),
     { nome: 'columnType', el: () => h(DialogoExtra, { kind: 'columnType', arg: tipo(editor.project.columnTypes) }) },
     { nome: 'beamType', el: () => h(DialogoExtra, { kind: 'beamType', arg: tipo(editor.project.beamTypes) }) },
     { nome: 'footingType', el: () => h(DialogoExtra, { kind: 'footingType', arg: tipo(editor.project.footingTypes) }) },
@@ -311,7 +311,7 @@ const KINDS_DO_SWITCH = [
   'shortcutsConfig', 'schedule', 'sheet', 'stampEditor', 'sheetTemplates', 'sheetLayout', 'addView', 'renumberSheets', 'wallTilt', 'publish', 'revision', 'graphicsVisibility',
   'disciplineConfig', 'lineWeights', 'lineStyles', 'penSets', 'dxfLayers', 'importCad', 'importFurniture', 'manageCad', 'experimentos', 'optionalComponents',
   'about', 'externalTools', 'pluginDialog', 'pluginManager', 'pluginResult', 'pluginBatchPreview', 'pluginSchedule', 'updatePrompt', 'moveLevel',
-  'levelMoveConflict', 'cotasAuto', 'selectLevels', 'salvarSemPasta', 'tagFamilies', 'roomLabelFamilies', 'tagAll', 'textFamilies', 'spotFamilies',
+  'levelMoveConflict', 'cotasAuto', 'selectLevels', 'salvarSemPasta', 'tagFamilies', 'roomLabelFamilies', 'tagAll', 'renumerarMarcas', 'textFamilies', 'spotFamilies',
   'revisionCloudFamilies', 'northArrowFamilies', 'terrainTypes', 'terrainContourFamilies', 'terrainSpotFamilies', 'lotFamilies', 'columnType',
   'beamType', 'footingType', 'pileType', 'columnSchedule', 'beamSchedule', 'footingSchedule', 'collab', 'guia',
   // MEP: janelas modais do kit e janelas flutuantes (ver NAO_RENDERIZAVEIS).
