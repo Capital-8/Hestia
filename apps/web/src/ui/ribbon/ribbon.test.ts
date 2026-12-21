@@ -76,6 +76,31 @@ describe('faixa guiada por dados', () => {
   });
 });
 
+describe('laje estrutural na faixa guiada por dados', () => {
+  const folhas = (items: RibbonItem[]): RibbonItem[] =>
+    items.flatMap((it) => (it.kind === 'stack' ? folhas(it.items) : it.kind === 'split' ? [it.main, ...folhas(it.menu)] : [it]));
+
+  it('a aba Estrutura tem o botão Laje estrutural e a Arquitetura mantém a ferramenta Laje', () => {
+    const estrutura = TABS.find((tb) => tb.id === 'estrutura')!;
+    const painel = estrutura.panels.find((p) => p.id === 'est-estrutura')!;
+    const itens = folhas(painel.items);
+    const acao = itens.find((it) => it.kind === 'action' && it.action === 'lajeEstrutural');
+    expect(acao).toMatchObject({ kind: 'action', action: 'lajeEstrutural', size: 'large' });
+    expect(txt(ACTIONS.lajeEstrutural.label, 'pt')).toBe('Laje estrutural');
+    expect(txt(ACTIONS.lajeEstrutural.label, 'en')).toBe('Structural slab');
+    expect(ACTIONS.lajeEstrutural.icon).toBe('slab');
+
+    const arquitetura = TABS.find((tb) => tb.id === 'arquitetura')!;
+    const construir = arquitetura.panels.find((p) => p.id === 'construir')!;
+    expect(folhas(construir.items).some((it) => it.kind === 'tool' && it.tool === 'slab')).toBe(true);
+  });
+
+  it('a busca de comandos encontra Laje estrutural', () => {
+    const cmd = allCommands('pt').find((c) => c.id === 'act:lajeEstrutural');
+    expect(cmd?.label).toBe('Laje estrutural');
+  });
+});
+
 describe('unidades do projeto na faixa', () => {
   it('ACTIONS.units abre o diálogo de unidades', () => {
     expect(ACTIONS.units).toBeDefined();

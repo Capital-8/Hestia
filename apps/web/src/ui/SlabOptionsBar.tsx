@@ -2,7 +2,10 @@ import type { ReactElement } from 'react';
 import { useProject } from '../editor/controller.ts';
 import { useUi } from '../editor/state.ts';
 import { useT } from '../editor/i18n.ts';
+import { registrarTipoLajeEstruturalEscolhido } from '../editor/lajeEstrutural.ts';
 import { NumField } from './fields.tsx';
+import { ListaSuspensa } from './kit/index.ts';
+import { slabOptions } from './typeOptions.ts';
 
 /**
  * Opções das ferramentas Laje (tipo e deslocamento do topo) e Inclinação (percentual). A inclinação só aparece na
@@ -28,15 +31,18 @@ export function SlabOptionsBar({ tool }: { tool: 'slab' | 'slope' }): ReactEleme
       </>
     );
   }
+  const tipos = slabOptions(p).map((tp) => ({ valor: tp.id, rotulo: tp.name }));
   return (
     <>
       <label>
         {t('pro_type')}
-        <select id="opt-slabtype" className="select" value={o.slabTypeId} onChange={(e) => set({ slabTypeId: e.target.value })}>
-          {Object.values(p.slabTypes).map((tp) => (
-            <option key={tp.id} value={tp.id}>{tp.name}</option>
-          ))}
-        </select>
+        <ListaSuspensa
+          id="opt-slabtype"
+          ariaLabel={t('pro_type')}
+          value={o.slabTypeId}
+          opcoes={tipos}
+          onChange={(v) => { set({ slabTypeId: v }); registrarTipoLajeEstruturalEscolhido(v); }}
+        />
       </label>
       <label>
         {t('pro_top_offset')}

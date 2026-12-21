@@ -14,6 +14,7 @@ import { criarPranchaDetalhamento } from '../../../editor/pranchaDetalhamento.ts
 import { activateView } from '../../../editor/viewTabActions.ts';
 import { numerarMarcasEstruturais } from '../../../editor/marcasEstruturais.ts';
 import { acompanharInclinacao, definirTransicaoDaCadeia } from '../../../editor/wallTiltActions.ts';
+import { escolherTipoLajeEstrutural } from '../../../editor/lajeEstrutural.ts';
 import { t } from '../model.ts';
 import { ctxNow, type ActionDef } from './ctx.ts';
 import { openDialog, rampsIn, stairsIn, typeDialogFor, wallsIn } from './helpers.ts';
@@ -97,6 +98,27 @@ export const structureActions = {
   },
   // Ferramentas interativas: o clique arma a colocação (pilar, viga, sapata). As ações `pilar.criar`,
   // `viga.criar` e `sapata.criar` são do agente e recebem a geometria pronta; não substituem o clique.
+  lajeEstrutural: {
+    label: t('Laje estrutural', 'Structural slab'),
+    icon: 'slab',
+    hint: t('Desenha uma laje estrutural com um tipo estrutural, no mesmo modo de contorno da ferramenta Laje.', 'Draws a structural slab with a structural type, in the same outline mode as the Slab tool.'),
+    shortcut: 'slab',
+    run: () => {
+      const ui = useUi.getState();
+      // Com um esboço aberto ou na planta de área, a mesma recusa das demais ferramentas vale antes de criar o tipo.
+      if (editor.perimetro.ativo || (ui.planKind === 'area' && ui.view !== '3d')) {
+        editor.setTool('slab');
+        return;
+      }
+      const lang = useI18n.getState().lang;
+      const escolhido = escolherTipoLajeEstrutural(editor.store, lang, ui.options.slabTypeId);
+      if (ui.options.slabTypeId !== escolhido.typeId) {
+        useUi.setState((s) => ({ options: { ...s.options, slabTypeId: escolhido.typeId } }));
+      }
+      editor.setTool('slab');
+    },
+    disabled: (c) => (c.view === 'sheet' ? t('Não vale para pranchas.', 'Not available for sheets.') : false),
+  },
   column: {
     label: t('Pilar', 'Column'),
     icon: 'column',
@@ -293,7 +315,7 @@ export const structureActions = {
     },
   },
 } satisfies Record<
-  'stairSketch' | 'stairTypes' | 'rampTypes' | 'wallTilt' | 'tiltFollow' | 'tiltWedge' | 'railingForHost' | 'column'
+  'stairSketch' | 'stairTypes' | 'rampTypes' | 'wallTilt' | 'tiltFollow' | 'tiltWedge' | 'railingForHost' | 'lajeEstrutural' | 'column'
   | 'beam' | 'footing' | 'bloco' | 'estaca' | 'structuralEditType' | 'structuralRotate90' | 'columnSection' | 'footingAtColumns' | 'armaduras' | 'isolarArmaduras' | 'numerarMarcasEstruturais' | 'tabelaFerros' | 'resumoAco' | 'pranchaDetalhamento' | 'etiquetarArmaduras',
   ActionDef
 >;
