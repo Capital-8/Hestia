@@ -1,7 +1,8 @@
 import type { ItemCatalogo } from '../catalogoMep.ts';
 import { CORRUGADO_AMARELO, CORRUGADO_REFORCADO } from '../catalogosMep/eletricaCorrugado.ts';
 import type { Familia } from '../tipos.ts';
-import { comMaterial, ELETRICA, familiaCatalogo, oco } from './kronaEsgotoApoio.ts';
+import { ELETRICA, familiaCatalogo } from './kronaEsgotoApoio.ts';
+import { corposCorrugados } from './eletricaReais031Apoio.ts';
 import { tuboCortado } from './kronaReceitas.ts';
 
 /*
@@ -10,7 +11,7 @@ import { tuboCortado } from './kronaReceitas.ts';
  * 20, 25 e 32, colunas DE, Di e e; estado CONFERIR). Nenhuma medida é escrita aqui: o diâmetro externo, o interno e a espessura vêm
  * por `busca(DN, ...)` do catálogo, e a bitola sem as três cotas ficaria de fora (as três têm).
  *
- * É o 'conduit sem conexões' do Revit: corpo reto (extrusão circular oca), sem curva nem luva; as duas pontas são `flexivel: true`
+ * É o 'conduit sem conexões' do Revit: corpo reto (revolução da parede externa ondulada sobre a interna lisa), sem curva nem luva; as duas pontas são `flexivel: true`
  * (aceitam qualquer direção de chegada, sujeitas ao raio mínimo de curvatura do tipo de tubulação) e encaixe `ponta` que aceita
  * qualquer outra ponta ou caixa, como o tubo cortado. O raio mínimo NÃO consta do catálogo: vive em `tiposTubulacao.ts` (CONFERIR).
  * COR: o catálogo não traz a cor. Amarelo para o amarelo e laranja para o reforçado são aparência PROVISÓRIA (CONFERIR).
@@ -51,7 +52,8 @@ function montar(s: SpecCorrugado): Familia {
     categoria: 'tubulacao', // familiaCatalogo só aceita categorias de tubulação; a real é sobrescrita abaixo
     descricao: s.descricao,
     item: itemDoCorrugado(s),
-    corpos: comMaterial([oco('tubo', 'Tubo', 'tubo', 'De', 'Di', 'L', ['0', '0', '0'])], s.material),
+    // Parede externa ondulada (anel a cada ~14 mm) e interna lisa; o De é o diâmetro das cristas, o Di o da parede interna.
+    corpos: corposCorrugados(s.material, 'De', 'Di', 'min(2.5, De / 10)'),
     ligacoes: base.ligacoes.map((l) => ({ ...l, flexivel: true })),
     ifc: IFC_TUBO,
     caixa: base.caixa,

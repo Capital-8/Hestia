@@ -19,7 +19,7 @@ import {
   paramDn,
   paramDn2,
   paramE,
-  perfilCorrugado,
+  corposCorrugados,
   simboloCaixa,
   simboloRedondo,
   TABELA_DI_CORR_AMARELO,
@@ -99,7 +99,7 @@ export const FAMILIA_ELETRODUTO_ACO = eletrodutoRigido(
   MAT_ACO_GALV,
 );
 
-/** Fábrica de um eletroduto corrugado real (parede ondulada senoidal visível ao longo de L). */
+/** Fábrica de um eletroduto corrugado real (parede externa em onda triangular visível ao longo de L). */
 function eletrodutoCorrugado(
   id: string,
   nome: string,
@@ -124,16 +124,7 @@ function eletrodutoCorrugado(
     nome,
     descricao,
     parametros,
-    corpos: [
-      corpo(
-        'tubo',
-        'Corrugado ondulado',
-        'tubo',
-        { tipo: 'revolucao', perfil: perfilCorrugado('L', 'nOndas', 'amp', 'De', 'e', 64), angulo: '360', segmentos: '12' },
-        ['0', '0', '0'],
-        material,
-      ),
-    ],
+    corpos: corposCorrugados(material, 'De', 'Di', 'amp', 'nOndas'),
     ligacoes: [
       lig('a', 'Ponta A', ['0', '0', '0'], ['0', '0', '-1'], 'De', { flexivel: true, encaixe: { tipo: 'ponta', aceitaMesmoTipo: true } }),
       lig('b', 'Ponta B', ['0', '0', 'L'], ['0', '0', '1'], 'De', { flexivel: true, encaixe: { tipo: 'ponta', aceitaMesmoTipo: true } }),
@@ -150,7 +141,7 @@ function eletrodutoCorrugado(
 export const FAMILIA_CORRUGADO_AMARELO_REAL = eletrodutoCorrugado(
   'fam_eletroduto_corrugado_amarelo_real',
   'Eletroduto corrugado amarelo ondulado',
-  'Eletroduto flexível corrugado amarelo, DN 20/25/32, com cristas onduladas visíveis (parede em perfil senoidal girado) e pontas flexíveis. Valor típico de mercado (conferir).',
+  'Eletroduto flexível corrugado amarelo, DN 20/25/32, com cristas onduladas visíveis (parede externa em onda triangular girada) e pontas flexíveis. Valor típico de mercado (conferir).',
   MAT_PVC_AMARELO,
   TABELA_DI_CORR_AMARELO,
   TABELA_E_CORR_AMARELO,
@@ -159,7 +150,7 @@ export const FAMILIA_CORRUGADO_AMARELO_REAL = eletrodutoCorrugado(
 export const FAMILIA_CORRUGADO_LARANJA_REAL = eletrodutoCorrugado(
   'fam_eletroduto_corrugado_laranja_real',
   'Eletroduto corrugado laranja ondulado',
-  'Eletroduto flexível corrugado laranja, DN 20/25/32, com cristas onduladas visíveis (parede em perfil senoidal girado) e pontas flexíveis. Valor típico de mercado (conferir).',
+  'Eletroduto flexível corrugado laranja, DN 20/25/32, com cristas onduladas visíveis (parede externa em onda triangular girada) e pontas flexíveis. Valor típico de mercado (conferir).',
   MAT_PVC_LARANJA,
   TABELA_DI_CORR_LARANJA,
   TABELA_E_CORR_LARANJA,

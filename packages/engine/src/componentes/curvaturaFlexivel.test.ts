@@ -66,14 +66,15 @@ describe('família do trecho corrugado (catálogo do corrugado)', () => {
       }
     }
   });
-  it('monta sem erro, passa na validação e o corpo é um tubo reto oco do comprimento L', () => {
+  it('monta sem erro, passa na validação e o corpo é um tubo oco corrugado (módulos de ondas ao longo de L)', () => {
     for (const id of [AMARELO, REFORCADO]) {
       const f = familia(id);
       expect(validarFamilia(f).filter((x) => x.nivel === 'erro')).toEqual([]);
       const r = resolverFamilia(f, { valores: { DN: 25, L: 750 } });
       expect(r.erros).toEqual([]);
       expect(f.corpos).toHaveLength(1);
-      expect(f.corpos?.[0]?.forma).toMatchObject({ tipo: 'extrusao', comprimento: 'L' });
+      expect(f.corpos?.[0]?.forma).toMatchObject({ tipo: 'revolucao' });
+      expect(String(f.corpos?.[0]?.repetir)).toContain('L');
     }
   });
   it('liga nas duas pontas: ligação flexível, encaixe ponta que aceita qualquer outra ponta, domínio eletroduto', () => {

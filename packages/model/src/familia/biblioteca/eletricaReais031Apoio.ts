@@ -135,8 +135,8 @@ export function lig(
   return ligacaoEletrica(id, nome, 'eletroduto', posicao, direcao, { diametro, ...extra });
 }
 
-export function ligEletrocalha(id: string, nome: string, posicao: Ponto3, direcao: Ponto3): Ligacao {
-  return ligacaoCalha(id, nome, posicao, direcao);
+export function ligEletrocalha(id: string, nome: string, posicao: Ponto3, direcao: Ponto3, extra: Partial<Ligacao> = {}): Ligacao {
+  return ligacaoCalha(id, nome, posicao, direcao, extra);
 }
 
 /** Símbolo 2D de planta (contorno retangular ou círculo) com o mesmo envelope do corpo. */
@@ -195,41 +195,36 @@ export function familiaReal(d: DadosReais): Familia {
   };
 }
 
-/** Perfil de tubo corrugado real: parede ondulada senoidal no plano (u = raio, v = z), girada 360° em torno do eixo Z. */
-export function perfilCorrugado(L: string, nOndas: string, amp: string, de: string, esp: string, N = 32): Perfil {
-  const pontos: Array<[string, string]> = [];
-  // Onda triangular (asin(sin) em graus, de −90 a +90): cristas e vales nítidos, que leem como anéis do corrugado.
-  const onda = (k: number): string => `(${amp} * asin(sin(360 * ${P(k)} / ${P(N)} * ${nOndas})) / 90)`;
-  for (let k = 0; k <= N; k++) pontos.push([`(${de} / 2 + ${onda(k)})`, `${P(k)} * ${L} / ${P(N)}`]);
-  for (let k = N; k >= 0; k--) pontos.push([`(${de} / 2 - ${esp} + ${onda(k)})`, `${P(k)} * ${L} / ${P(N)}`]);
-  return { tipo: 'poligono', pontos };
-}
-
-/** Perfil U de chapa dobrada (largura P em X, altura A em Y, chapa e; aberto em +Y). */
-export function perfilU(largura = 'P', altura = 'A', esp = 'e'): Perfil {
-  return {
-    tipo: 'poligono',
-    pontos: [
-      [`-${largura} / 2`, `${altura} / 2`],
-      [`-${largura} / 2`, `-${altura} / 2`],
-      [`${largura} / 2`, `-${altura} / 2`],
-      [`${largura} / 2`, `${altura} / 2`],
-      [`${largura} / 2 - ${esp}`, `${altura} / 2`],
-      [`${largura} / 2 - ${esp}`, `-${altura} / 2 + ${esp}`],
-      [`-${largura} / 2 + ${esp}`, `-${altura} / 2 + ${esp}`],
-      [`-${largura} / 2 + ${esp}`, `${altura} / 2`],
-    ],
-  };
-}
+/** Ondas por módulo do corrugado e passo alvo entre cristas (mm): o módulo repete até cobrir L com o passo constante. */
+const ONDAS_POR_MODULO = 16;
+const PASSO_CORRUGADO = 14;
 
 /**
- * Perfil U para VARREDURA (curvas): o varrimento põe o eixo X do perfil na altura e o Y na largura (seção girada de 90°
- * em relação à extrusão), por isso os pontos de `perfilU` vêm transpostos: largura P no Y, altura A no X, abertura em +X.
+ * Corpos do tubo corrugado: parede externa em onda triangular (crista no De, vale `amp` abaixo) e parede interna lisa (Di),
+ * em UM módulo de 16 ondas repetido ao longo de L. O número de módulos acompanha L (passo entre cristas ~14 mm, no mínimo
+ * `minOndas` ondas no trecho), então o anel aparece em qualquer comprimento sem pontos demais por corpo nem triângulos
+ * desperdiçados na parede interna. 10 segmentos na volta: a normal é suave e a silhueta de um tubo de 20–32 mm não revela o
+ * decágono. Cada módulo termina em crista, então a onda continua sem emenda no módulo seguinte.
  */
-export function perfilUVarredura(largura = 'P', altura = 'A', esp = 'e'): Perfil {
-  const base = perfilU(largura, altura, esp);
-  if (base.tipo !== 'poligono') return base;
-  return { tipo: 'poligono', pontos: base.pontos.map(([x, y]): [string, string] => [y, x]) };
+export function corposCorrugados(material: string, de: string, di: string, amp: string, minOndas = '0'): Corpo[] {
+  const modulos = `max(1, round(max(L / ${PASSO_CORRUGADO}, ${minOndas}) / ${ONDAS_POR_MODULO}))`;
+  const n = 2 * ONDAS_POR_MODULO;
+  const z = (k: number): string => `${k} * L / (${modulos}) / ${n}`;
+  const pontos: Array<[string, string]> = [];
+  for (let k = 0; k <= n; k++) pontos.push([`(${de} / 2 - ${k % 2 === 1 ? amp : '0'})`, z(k)]);
+  pontos.push([`(${di} / 2)`, z(n)], [`(${di} / 2)`, z(0)]);
+  return [
+    corpo(
+      'tubo',
+      'Corrugado ondulado',
+      'tubo',
+      { tipo: 'revolucao', perfil: { tipo: 'poligono', pontos }, angulo: '360', segmentos: '10' },
+      ['0', '0', `(i - 1) * L / (${modulos})`],
+      material,
+      undefined,
+      { repetir: modulos },
+    ),
+  ];
 }
 
 export { derivado } from './novosApoio.ts';
