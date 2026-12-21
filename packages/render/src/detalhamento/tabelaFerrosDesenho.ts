@@ -123,7 +123,7 @@ export function desenharTabelaFerros(d: DadosTabelaElemento, lang: Lang, perfil:
           { texto: String(q.comprimentoUnitarioCm), col: 4, alinhar: 'dir' },
           { texto: fmt(q.comprimentoTotalM, 2), col: 5, alinhar: 'dir' },
           { texto: fmt(q.pesoTotalKg, 2), col: 6, alinhar: 'dir' },
-          { texto: '', col: 7, desenho: (pp, caixa) => desenharFormaNaCelula(pp, forma, caixa) },
+          { texto: '', col: 7, desenho: (pp, caixa) => desenharFormaNaCelula(pp, forma, caixa, q.papel === 'arranque' ? 'barra-arranque' : q.papel === 'estribo' || q.papel === 'estriboVertical' ? 'estribo-corte' : 'barra') },
         ],
       });
     }

@@ -18,6 +18,7 @@ const FONTE_MM = 2.1;
 export function alturaDaForma(f: FormaTrechos | null): number {
   if (f?.anelRaioM) return 11.5;
   if (!f || f.trechos.length <= 1) return 5.2;
+  if (f.trechos.length >= 5) return 17;
   return f.trechos.length > 2 || f.dobras.some((d) => !d.desvio) ? 11.5 : 8;
 }
 
@@ -65,6 +66,7 @@ export function desenharFormaNaCelula(p: Pincel, f: FormaTrechos | null, box: Ca
   p.linha(papel, arredondar(pts.map((q) => ({ x: X(q.x), y: Y(q.y) })), p.m(0.8)));
   const centro = { x: (Math.min(...pts.map((q) => q.x)) + Math.max(...pts.map((q) => q.x))) / 2, y: (Math.min(...pts.map((q) => q.y)) + Math.max(...pts.map((q) => q.y))) / 2 };
   const fonte = FONTE_MM;
+  const feitos: { x: number; y: number; t: string }[] = [];
   for (let k = 0; k < n; k++) {
     const a = pts[k]!;
     const b = pts[k + 1]!;
@@ -88,8 +90,13 @@ export function desenharFormaNaCelula(p: Pincel, f: FormaTrechos | null, box: Ca
     const off = 1 + (Math.abs(nx) > 0.5 ? tw / 2 : fonte * 0.45);
     const cxT = mx + nx * off;
     const cyT = my + ny * off;
+    // Ganchos iguais sobrepostos: a cota sai uma vez só.
+    if (feitos.some((q) => q.t === txt && Math.hypot(q.x - cxT, q.y - cyT) < 4)) continue;
+    feitos.push({ x: cxT, y: cyT, t: txt });
     p.texto({ x: X(cxT - tw / 2), y: Y(cyT + fonte * 0.35) }, txt, { fontMm: fonte });
   }
+  // Barra com muitas dobras (estribo): na célula só as cotas dos trechos; os ângulos de cada dobra ficam no detalhe de dobramento da posição.
+  if (n >= 5) return;
   f.dobras.forEach((d, k) => {
     const v = pts[k + 1]!;
     const a = pts[k]!;
