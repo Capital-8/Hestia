@@ -52,6 +52,8 @@ describe('composição contínua do detalhamento: todo tipo de peça', () => {
         expect(Number(anel[2]) + Number(anel[3]), f.id).toBe(Number(anel[1]));
         continue;
       }
+      // Barra reta: um trecho só, sem soma a mostrar.
+      if (textos.some((t) => /^C = \d+ cm$/.test(t))) continue;
       // Trecho com meio centímetro (lados iguais dividindo 1 cm) sai com a vírgula do idioma: 34,5.
       const re = /^C = (\d+(?:[.,]5)?(?: \+ \d+(?:[.,]5)?)*) = (\d+) cm/;
       const soma = textos.find((t) => re.test(t));
