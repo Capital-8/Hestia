@@ -183,7 +183,7 @@ describe('paridade da faixa: rótulos, atalhos e composição', () => {
     expect(pt(ACTIONS.editPerimeter.label)).toBe('Editar perímetro');
   });
 
-  it('a composição por área mantém exatamente as 195 ações (nenhuma some nem duplica)', () => {
+  it('a composição por área mantém exatamente as 200 ações (nenhuma some nem duplica)', () => {
     expect(Object.keys(ACTIONS).sort()).toEqual([...IDS_DA_FAIXA, ...IDS_MEP029_FRENTE_D].sort());
     for (const [id, def] of Object.entries(ACTIONS)) {
       expect(def.label, id).toBeTruthy();
@@ -239,7 +239,7 @@ const IDS_DA_FAIXA = [
   'pontoTv', 'pontoDados', 'pontoTelefone', 'pontoSensor', 'pontoQuadro', 'conferirEletrica',
   'schedWalls', 'schedFloors', 'schedSlabs', 'schedCeilings', 'schedRoofs', 'schedStairs', 'schedRamps',
   'schedRooms', 'schedOpenings', 'schedMass',
-  'stairSketch', 'stairTypes', 'rampTypes', 'wallTilt', 'tiltFollow', 'tiltWedge', 'railingForHost', 'armaduras', 'isolarArmaduras', 'tabelaFerros', 'etiquetarArmaduras',
+  'stairSketch', 'stairTypes', 'rampTypes', 'wallTilt', 'tiltFollow', 'tiltWedge', 'railingForHost', 'armaduras', 'isolarArmaduras', 'tabelaFerros', 'etiquetarArmaduras', 'columnSection',
   'terrenoPontos', 'terrenoCurvas', 'regiaoSubdivisao', 'regiaoPlataforma', 'regiaoPlataformaElemento',
   'regiaoNivelada', 'loteDesenhar', 'lotePorTabela', 'indicesLote', 'importTerreno', 'editTerreno',
   'localizacao', 'corteAterro', 'mapaCorteAterro',

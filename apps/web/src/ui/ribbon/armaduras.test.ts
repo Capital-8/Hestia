@@ -12,11 +12,13 @@ beforeEach(() => {
 });
 
 describe('aba Estrutura ▸ Armadura', () => {
-  it('tem os comandos Mostrar/Ocultar armaduras e Isolar armaduras', () => {
+  it('tem os comandos Mostrar/Ocultar armaduras, Isolar armaduras e Seção horizontal de pilar', () => {
     const painel = TABS.find((t) => t.id === 'estrutura')?.panels.find((p) => p.id === 'est-armadura');
     expect(painel).toBeDefined();
     const acoes = folhas(painel!.items).flatMap((it) => (it.kind === 'action' ? [it.action] : []));
-    expect(acoes).toEqual(['armaduras', 'isolarArmaduras']);
+    // Inclusão deliberada de `columnSection` no painel Armadura (det-planta-armaduras); `tabelaFerros` e
+    // `etiquetarArmaduras` ficam no painel Detalhamento da mesma aba.
+    expect(acoes).toEqual(['armaduras', 'isolarArmaduras', 'columnSection']);
   });
 
   it('o botão Mostrar armaduras alterna rótulo e estado pressionado', () => {

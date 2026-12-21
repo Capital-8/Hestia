@@ -5004,11 +5004,35 @@ function gerarArmaduraEstruturalDireto(
 interface EntradaCacheArmadura {
   deps: unknown[];
   resultado: ArmaduraGerada;
+  /** Dono da geração: permite reaproveitar a mesma referência restaurada por desfazer/refazer. */
+  elemento: Element;
+  tipo: ArmaduraTipo;
 }
 
 const CACHE_ARMADURA = new WeakMap<object, EntradaCacheArmadura>();
+/** Índice por tipo + id: desfazer/refazer pode dar ao elemento uma nova referência estruturalmente igual. */
+const CACHE_ARMADURA_POR_TIPO = new WeakMap<object, Map<string, EntradaCacheArmadura>>();
 let calculosArmadura = 0;
 let acertosArmadura = 0;
+
+function igualEstruturalArmadura(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (!igualEstruturalArmadura(a[i], b[i])) return false;
+    return true;
+  }
+  const ka = Object.keys(a).filter((k) => (a as Record<string, unknown>)[k] !== undefined);
+  const kb = Object.keys(b).filter((k) => (b as Record<string, unknown>)[k] !== undefined);
+  if (ka.length !== kb.length) return false;
+  for (const k of ka) {
+    if (!Object.prototype.hasOwnProperty.call(b, k)) return false;
+    if (!igualEstruturalArmadura((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])) return false;
+  }
+  return true;
+}
 
 /** Contadores do cache de geração de armaduras (para testes de fluidez). */
 export function estatisticasCacheArmadura(): { calculos: number; acertos: number } {
@@ -5119,9 +5143,31 @@ export function gerarArmaduraEstrutural(
     acertosArmadura += 1;
     return existente.resultado;
   }
+  // Desfazer/refazer pode restaurar o elemento como uma nova referência estruturalmente igual: reaproveita a geração
+  // anterior do mesmo tipo/id sem regenerar, desde que as dependências também coincidam.
+  let porTipo = CACHE_ARMADURA_POR_TIPO.get(resolved as object);
+  const anterior = porTipo?.get(element.id);
+  if (
+    anterior &&
+    anterior.tipo === resolved &&
+    mesmasDependencias(anterior.deps, deps) &&
+    igualEstruturalArmadura(anterior.elemento, element)
+  ) {
+    acertosArmadura += 1;
+    const reaproveitada: EntradaCacheArmadura = { deps, resultado: anterior.resultado, elemento: element, tipo: resolved };
+    CACHE_ARMADURA.set(element, reaproveitada);
+    porTipo!.set(element.id, reaproveitada);
+    return anterior.resultado;
+  }
   calculosArmadura += 1;
   const resultado = gerarArmaduraEstruturalDireto(project, element, tipo, opts);
-  CACHE_ARMADURA.set(element, { deps, resultado });
+  const entrada: EntradaCacheArmadura = { deps, resultado, elemento: element, tipo: resolved };
+  CACHE_ARMADURA.set(element, entrada);
+  if (!porTipo) {
+    porTipo = new Map();
+    CACHE_ARMADURA_POR_TIPO.set(resolved as object, porTipo);
+  }
+  porTipo.set(element.id, entrada);
   return resultado;
 }
 

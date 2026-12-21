@@ -6,6 +6,7 @@ import { gridDotFills, gridStrokes } from './grid.ts';
 import { rasterizarCena } from './rasterSoftware.ts';
 import { DARK, LIGHT, type PlanTheme, type StrokeOp } from './types.ts';
 import { resolverZoom } from './zoomOps.ts';
+import { montarLotesCamada } from './lotesGpu.ts';
 
 const W = 320;
 const H = 240;
@@ -70,12 +71,13 @@ describe('grade (grid): mesma imagem e menos malhas', () => {
     const v: Viewport = { cx: 10, cy: 6.5, zoom: 60, width: 1200, height: 800 };
     const scene = new PlanScene();
     scene.setSlot('grid', [], gridStrokes(v, LIGHT), v);
-    const antiga = new PlanScene();
-    antiga.setSlot('grid', [], gradeAntiga(v, LIGHT), v);
+    // A cena da GPU agora agrupa por programa com cor por vértice (perf-planta-camadas): até a referência linha a linha
+    // vira uma malha só. A economia de malhas continua conferida contra os lotes do caminho antigo (um por troca de cor).
+    const antigos = montarLotesCamada([], gradeAntiga(v, LIGHT));
     expect(malhasDaGrade(scene).length).toBeLessThanOrEqual(5);
-    expect(malhasDaGrade(scene).length).toBeLessThan(malhasDaGrade(antiga).length);
+    expect(antigos.length).toBeGreaterThan(5);
+    expect(malhasDaGrade(scene).length).toBeLessThan(antigos.length);
     scene.dispose();
-    antiga.dispose();
   });
 });
 
