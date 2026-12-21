@@ -133,7 +133,7 @@ pub struct InstancedDrawList {
     pub batches: Vec<InstancedBatch>,
     pub instances: Vec<InstanceGpu>,
     pub instance_buffer: Option<wgpu::Buffer>,
-    pub material_set: MaterialSet,
+    pub material_set: Arc<MaterialSet>,
     pub bind_group: Option<wgpu::BindGroup>,
 }
 
@@ -151,6 +151,93 @@ pub struct InstancedRenderer {
     cached_instance_capacity: usize,
     cached_bind_group: Option<wgpu::BindGroup>,
     cached_instances_hash: u64,
+    cached_material_key: Option<u64>,
+    cached_material_set: Option<Arc<MaterialSet>>,
+    cached_material_lookup: HashMap<String, (u32, bool, bool, bool)>,
+}
+
+#[inline]
+fn fnv_bytes(h: &mut u64, bytes: &[u8]) {
+    for &b in bytes {
+        *h ^= u64::from(b);
+        *h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+}
+
+#[inline]
+fn fnv_str(h: &mut u64, s: &str) {
+    fnv_bytes(h, &(s.len() as u64).to_le_bytes());
+    fnv_bytes(h, s.as_bytes());
+}
+
+#[inline]
+fn fnv_f32(h: &mut u64, v: f32) {
+    fnv_bytes(h, &v.to_bits().to_le_bytes());
+}
+
+fn veg_materials_cache_key(
+    scene: &SceneSnapshot,
+    config: MaterialUploadConfig,
+    cpu_images_len: usize,
+    meshes: &HashMap<String, LocalAssetMesh>,
+) -> u64 {
+    let mut h = 0xcbf2_9ce4_8422_2325_u64;
+    fnv_str(&mut h, &scene.scene_hash.value);
+    fnv_bytes(&mut h, &config.texture_max_side.to_le_bytes());
+    fnv_f32(&mut h, config.normal_strength);
+    fnv_bytes(&mut h, &[u8::from(config.global_anti_tiling)]);
+    fnv_f32(&mut h, config.emissive_scale);
+    fnv_bytes(&mut h, &(cpu_images_len as u64).to_le_bytes());
+    fnv_bytes(&mut h, &(scene.textures.len() as u64).to_le_bytes());
+    for t in &scene.textures {
+        fnv_str(&mut h, &t.id);
+        fnv_str(&mut h, &t.hash);
+    }
+    fnv_bytes(&mut h, &(scene.materials.len() as u64).to_le_bytes());
+    for m in &scene.materials {
+        fnv_str(&mut h, &m.id);
+        fnv_str(&mut h, &m.color);
+        fnv_f32(&mut h, m.gloss);
+        fnv_f32(&mut h, m.opacity);
+        fnv_f32(&mut h, m.metalness);
+        fnv_f32(&mut h, m.normal_scale);
+        fnv_f32(&mut h, m.clearcoat);
+        fnv_f32(&mut h, m.clearcoat_roughness);
+        fnv_bytes(&mut h, &[m.alpha_mode as u8, u8::from(m.double_sided), m.uv_source as u8]);
+        if let Some(c) = m.alpha_cutoff {
+            fnv_bytes(&mut h, &[1]);
+            fnv_f32(&mut h, c);
+        } else {
+            fnv_bytes(&mut h, &[0]);
+        }
+        fnv_bytes(&mut h, &(m.textures.len() as u64).to_le_bytes());
+        for t in &m.textures {
+            fnv_bytes(&mut h, &[t.slot as u8]);
+            fnv_str(&mut h, &t.texture_id);
+        }
+        if let Some(sh) = &m.sheen {
+            fnv_bytes(&mut h, &[1]);
+            fnv_str(&mut h, &sh.color);
+            fnv_f32(&mut h, sh.roughness);
+            fnv_f32(&mut h, sh.intensity);
+        } else {
+            fnv_bytes(&mut h, &[0]);
+        }
+        if let Some(e) = &m.emissive {
+            fnv_bytes(&mut h, &[1]);
+            fnv_str(&mut h, &e.color);
+            fnv_f32(&mut h, e.intensity);
+        } else {
+            fnv_bytes(&mut h, &[0]);
+        }
+    }
+    let mut mesh_hashes: Vec<&str> = meshes.keys().map(String::as_str).collect();
+    mesh_hashes.sort_unstable();
+    fnv_bytes(&mut h, &(mesh_hashes.len() as u64).to_le_bytes());
+    for mh in mesh_hashes {
+        fnv_str(&mut h, mh);
+    }
+    h
 }
 
 impl InstancedRenderer {
@@ -304,6 +391,9 @@ impl InstancedRenderer {
             cached_instance_capacity: 0,
             cached_bind_group: None,
             cached_instances_hash: 0,
+            cached_material_key: None,
+            cached_material_set: None,
+            cached_material_lookup: HashMap::new(),
         }
     }
 
@@ -372,9 +462,49 @@ impl InstancedRenderer {
         self.sync_meshes(gpu, scene);
         gpu.queue.write_buffer(&self.wind_buffer, 0, bytemuck::bytes_of(&wind));
 
+        let mat_key = veg_materials_cache_key(scene, config, uploader.cpu_images().len(), &self.meshes);
+        if self.cached_material_key != Some(mat_key) || self.cached_material_set.is_none() {
+            let mut materials = vec![MaterialEntry::plain(MaterialGpu::neutral(), false)];
+            let mut lookup: HashMap<String, (u32, bool, bool, bool)> = HashMap::new();
+            let mut register_mat = |mat_id: &str, extents: [f32; 4]| {
+                if lookup.contains_key(mat_id) {
+                    return;
+                }
+                if let Some(mat) = scene.materials.iter().find(|m| m.id == mat_id) {
+                    let entry = uploader.material_entry(gpu, mat, config, extents);
+                    let idx = materials.len() as u32;
+                    let transparent = entry.transparent;
+                    let double_sided = entry.double_sided;
+                    let alpha_mask = entry.gpu.flags[0] == 1;
+                    materials.push(entry);
+                    lookup.insert(mat_id.to_owned(), (idx, transparent, double_sided, alpha_mask));
+                }
+            };
+            for entity in &scene.entities {
+                if !is_vegetation_entity_kind(&entity.kind) && !is_vegetation_asset_kind(&entity.kind) {
+                    continue;
+                }
+                let Some(mesh) = &entity.mesh else { continue };
+                let Some(asset) = self.meshes.get(&mesh.hash) else {
+                    continue;
+                };
+                let extents = world_extents(asset.gpu.bounds);
+                for mat_id in &entity.material_ids {
+                    register_mat(mat_id, extents);
+                }
+                for g in &asset.groups {
+                    if let Some(mat_id) = g.material_id.as_deref() {
+                        register_mat(mat_id, extents);
+                    }
+                }
+            }
+            self.cached_material_set = Some(Arc::new(pipelines.material_set(gpu, &materials)));
+            self.cached_material_lookup = lookup;
+            self.cached_material_key = Some(mat_key);
+        }
+        let material_set = Arc::clone(self.cached_material_set.as_ref().expect("cached_material_set preenchido acima"));
+
         let lod_map = collect_lod_map(scene);
-        let mut materials = vec![MaterialEntry::plain(MaterialGpu::neutral(), false)];
-        let mut mat_index_by_id: HashMap<String, u32> = HashMap::new();
 
         // Agrupa instâncias visíveis por (mesh_hash, group_idx)
         #[derive(Hash, PartialEq, Eq)]
@@ -462,30 +592,13 @@ impl InstancedRenderer {
                     .collect()
             };
 
-            let extents = world_extents(asset.gpu.bounds);
             for (gi, first_index, index_count, mat_id_opt) in groups {
-                let mat_idx = match mat_id_opt {
-                    Some(mat_id) => {
-                        if let Some(&idx) = mat_index_by_id.get(mat_id) {
-                            idx
-                        } else if let Some(mat) = scene.materials.iter().find(|m| m.id == mat_id) {
-                            let entry = uploader.material_entry(gpu, mat, config, extents);
-                            let idx = materials.len() as u32;
-                            materials.push(entry);
-                            mat_index_by_id.insert(mat_id.to_owned(), idx);
-                            idx
-                        } else {
-                            0
-                        }
-                    }
-                    None => 0,
-                };
-                let entry_ref = &materials[mat_idx as usize];
-                if entry_ref.transparent {
+                let (mat_idx, transparent, double_sided, alpha_mask) = mat_id_opt
+                    .and_then(|mat_id| self.cached_material_lookup.get(mat_id).copied())
+                    .unwrap_or((0, false, false, false));
+                if transparent {
                     continue;
                 }
-                let double_sided = entry_ref.double_sided;
-                let alpha_mask = entry_ref.gpu.flags[0] == 1;
                 let species = meta
                     .species_kind
                     .and_then(WindSpeciesKind::from_code)
@@ -515,7 +628,6 @@ impl InstancedRenderer {
         }
         self.lod_state.retain(|id, _| active_ids.contains(id));
 
-        let material_set = pipelines.material_set(gpu, &materials);
         let mut keys: Vec<BatchKey> = grouped.keys().map(|k| BatchKey { mesh_hash: k.mesh_hash.clone(), group_idx: k.group_idx }).collect();
         keys.sort_by(|a, b| a.mesh_hash.cmp(&b.mesh_hash).then_with(|| a.group_idx.cmp(&b.group_idx)));
 

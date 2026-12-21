@@ -589,7 +589,8 @@ fn save_png(path: &Path, w: u32, h: u32, rgba: &[u8]) -> Result<(), Box<dyn std:
     Ok(())
 }
 
-fn render_sequence(
+#[allow(clippy::too_many_arguments)]
+fn render_sequence_ext(
     renderer: &mut GpuVideoRenderer,
     scene: &SceneSnapshot,
     settings: &RenderSettings,
@@ -598,9 +599,10 @@ fn render_sequence(
     frames: u32,
     fps: u32,
     samples: u32,
+    fast_plan: bool,
     save_dir: Option<&Path>,
     save_loop_end_at: Option<f64>,
-) -> Result<(f64, u32), Box<dyn std::error::Error>> {
+) -> Result<(f64, u32, f64, f64), Box<dyn std::error::Error>> {
     if let Some(dir) = save_dir {
         fs::create_dir_all(dir)?;
     }
@@ -617,7 +619,7 @@ fn render_sequence(
                 height,
                 frame_index: 0,
                 samples_per_frame: samples,
-                fast_plan: true,
+                fast_plan,
                 time_s: (t_end - dt).max(0.0),
                 fps,
                 scene,
@@ -633,15 +635,18 @@ fn render_sequence(
         0_u32
     };
     let t0 = Instant::now();
+    let mut frame0_ms = 0.0_f64;
+    let mut steady_ms = 0.0_f64;
     for idx in 0..frames {
         let time_s = f64::from(idx) / f64::from(fps.max(1));
+        let ft0 = Instant::now();
         let frame = renderer.render_video_frame(
             VideoFrameRequest {
                 width,
                 height,
                 frame_index: idx + index_offset,
                 samples_per_frame: samples,
-                fast_plan: true,
+                fast_plan,
                 time_s,
                 fps,
                 scene,
@@ -652,9 +657,22 @@ fn render_sequence(
             &live,
             &cancel,
         )?;
+        let f_ms = ft0.elapsed().as_secs_f64() * 1000.0;
+        if idx == 0 {
+            frame0_ms = f_ms;
+        } else {
+            steady_ms += f_ms;
+        }
         if let Some(dir) = save_dir {
             save_png(&dir.join(format!("frame_{:05}.png", idx + 1)), frame.width, frame.height, &frame.pixels)?;
         }
+    }
+    let steady_avg = if frames > 1 { steady_ms / f64::from(frames - 1) } else { frame0_ms };
+    if save_dir.is_none() && frames > 1 {
+        eprintln!(
+            "  [seq] frame0={frame0_ms:.1} ms | steady_med_avg={steady_avg:.2} ms/q ({} quadros)",
+            frames - 1
+        );
     }
     if let (Some(dir), Some(t_end)) = (save_dir, save_loop_end_at) {
         let end_frame = renderer.render_video_frame(
@@ -663,7 +681,7 @@ fn render_sequence(
                 height,
                 frame_index: frames + index_offset,
                 samples_per_frame: samples,
-                fast_plan: true,
+                fast_plan,
                 time_s: t_end,
                 fps,
                 scene,
@@ -676,7 +694,24 @@ fn render_sequence(
         )?;
         save_png(&dir.join("frame_loop_end.png"), end_frame.width, end_frame.height, &end_frame.pixels)?;
     }
-    Ok((t0.elapsed().as_secs_f64() * 1000.0, frames))
+    Ok((t0.elapsed().as_secs_f64() * 1000.0, frames, frame0_ms, steady_avg))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_sequence(
+    renderer: &mut GpuVideoRenderer,
+    scene: &SceneSnapshot,
+    settings: &RenderSettings,
+    width: u32,
+    height: u32,
+    frames: u32,
+    fps: u32,
+    samples: u32,
+    save_dir: Option<&Path>,
+    save_loop_end_at: Option<f64>,
+) -> Result<(f64, u32), Box<dyn std::error::Error>> {
+    let (ms, done, _, _) = render_sequence_ext(renderer, scene, settings, width, height, frames, fps, samples, true, save_dir, save_loop_end_at)?;
+    Ok((ms, done))
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -689,6 +724,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut frames = 300_u32;
     let mut samples = 2_u32;
     let mut only: Option<String> = None;
+    let mut scene_path: Option<PathBuf> = None;
+    let mut wind_speed = 25.0_f32;
+    let mut wind_dir_deg = 25.0_f32;
+    let mut wind_gust = 0.35_f32;
+    let mut wind_loop = 0.0_f32;
+    let mut hour_override: Option<f64> = None;
+    let mut samples_explicit = false;
+    let mut is_final = false;
+    let mut no_oidn = false;
+    let mut extra_loop_frame = false;
+    let mut no_save = false;
 
     let mut i = 1;
     while i < args.len() {
@@ -696,6 +742,46 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "--mode" if i + 1 < args.len() => {
                 mode = args[i + 1].clone();
                 i += 2;
+            }
+            "--scene" if i + 1 < args.len() => {
+                scene_path = Some(PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
+            "--speed" if i + 1 < args.len() => {
+                wind_speed = args[i + 1].parse()?;
+                i += 2;
+            }
+            "--dir" if i + 1 < args.len() => {
+                wind_dir_deg = args[i + 1].parse()?;
+                i += 2;
+            }
+            "--gust" if i + 1 < args.len() => {
+                wind_gust = args[i + 1].parse()?;
+                i += 2;
+            }
+            "--loop" if i + 1 < args.len() => {
+                wind_loop = args[i + 1].parse()?;
+                i += 2;
+            }
+            "--hour" if i + 1 < args.len() => {
+                hour_override = Some(args[i + 1].parse()?);
+                i += 2;
+            }
+            "--final" => {
+                is_final = true;
+                i += 1;
+            }
+            "--no-oidn" => {
+                no_oidn = true;
+                i += 1;
+            }
+            "--extra-loop-frame" => {
+                extra_loop_frame = true;
+                i += 1;
+            }
+            "--no-save" => {
+                no_save = true;
+                i += 1;
             }
             "--only" if i + 1 < args.len() => {
                 only = Some(args[i + 1].clone());
@@ -723,6 +809,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             "--samples" if i + 1 < args.len() => {
                 samples = args[i + 1].parse()?;
+                samples_explicit = true;
                 i += 2;
             }
             _ => i += 1,
@@ -787,6 +874,75 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
         println!("{}", serde_json::to_string_pretty(&report)?);
         fs::write(out_dir.join("bench_parque_ultimo.json"), serde_json::to_string_pretty(&report)?)?;
+    } else if mode == "cena" {
+        let path = scene_path.ok_or("faltou --scene <json>")?;
+        let raw = fs::read_to_string(&path)?;
+        let val: Value = serde_json::from_str(&raw)?;
+        let snap_val = val.get("snapshot").cloned().unwrap_or_else(|| val.clone());
+        let mut scene: SceneSnapshot = serde_json::from_value(snap_val)?;
+        if let Some(cam_val) = val.get("camera") {
+            if let Ok(cam) = serde_json::from_value::<Camera>(cam_val.clone()) {
+                scene.camera = cam;
+            }
+        }
+        let enabled = wind_speed > 0.0;
+        let mut ov = wind_override(
+            enabled,
+            f64::from(wind_speed),
+            f64::from(wind_dir_deg),
+            f64::from(wind_gust),
+            f64::from(wind_loop),
+        );
+        if let Some(obj) = ov.params.as_mut() {
+            obj.insert("windMotionBlur".to_owned(), json!(is_final && enabled));
+        }
+        scene.overrides.insert("__hestia_wind".to_owned(), ov);
+
+        let mut scene_settings = default_settings();
+        scene_settings.atmosphere.time_of_day = hour_override.unwrap_or(15.2);
+        scene_settings.quality.ai_denoise = Some(is_final && !no_oidn);
+        let eff_samples = if samples_explicit { samples } else if is_final { 4 } else { 2 };
+        let loop_end = if extra_loop_frame && wind_loop > 0.0 {
+            Some(f64::from(wind_loop))
+        } else {
+            None
+        };
+        let save_target = (!no_save).then_some(out_dir.as_path());
+        let mut renderer = GpuVideoRenderer::new(None, None, None);
+        let (ms_total, done, frame0_ms, steady_avg_ms) = render_sequence_ext(
+            &mut renderer,
+            &scene,
+            &scene_settings,
+            width,
+            height,
+            frames,
+            fps,
+            eff_samples,
+            !is_final,
+            save_target,
+            loop_end,
+        )?;
+        let report = json!({
+            "mode": "cena",
+            "scene": path.display().to_string(),
+            "width": width,
+            "height": height,
+            "fps": fps,
+            "frames": done,
+            "samples": eff_samples,
+            "final": is_final,
+            "oidn": is_final && !no_oidn,
+            "wind_enabled": enabled,
+            "wind_speed_kmh": wind_speed,
+            "wind_gust": wind_gust,
+            "wind_loop_sec": wind_loop,
+            "ms_total": ms_total,
+            "ms_per_frame": ms_total / f64::from(done.max(1)),
+            "frame0_ms": frame0_ms,
+            "steady_avg_ms": steady_avg_ms,
+        });
+        println!("{}", serde_json::to_string_pretty(&report)?);
+        fs::write(out_dir.join("cena_ultimo.json"), serde_json::to_string_pretty(&report)?)?;
     } else {
         return Err(format!("modo desconhecido: {mode}").into());
     }
