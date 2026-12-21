@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use bytemuck::{Pod, Zeroable};
 use render_core::scene::{MeshGroup, SceneMesh, SceneSnapshot};
+use render_core::wind::WindSpeciesKind;
 use render_core::{
     collect_lod_map, is_vegetation_asset_kind, is_vegetation_entity_kind, parse_vegetation_instance_meta, Mat4, Vec3,
 };
@@ -477,16 +478,20 @@ impl InstancedRenderer {
                 }
                 let double_sided = entry_ref.double_sided;
                 let alpha_mask = entry_ref.gpu.flags[0] == 1;
+                let species = meta
+                    .species_kind
+                    .and_then(WindSpeciesKind::from_code)
+                    .unwrap_or_else(|| WindSpeciesKind::infer(meta.is_palm, meta.wind_amp, height * entity.transform.0[10].abs().max(0.1), None));
                 let inst_gpu = InstanceGpu {
                     model: model_cols,
                     normal_mat,
                     tint_phase: [tint_lin[0], tint_lin[1], tint_lin[2], meta.wind_phase],
                     extra: [meta.wind_amp, min_z, 1.0 / height, mat_idx as f32],
                     wind_flags: [
-                        if meta.is_palm { 1.0 } else { 0.0 },
+                        if meta.is_palm || species == WindSpeciesKind::Palm { 1.0 } else { 0.0 },
                         if chosen_lod >= 2 { 1.0 } else { 0.0 },
                         1.0,
-                        0.0,
+                        f32::from(species.code()),
                     ],
                 };
                 let key = BatchKey {

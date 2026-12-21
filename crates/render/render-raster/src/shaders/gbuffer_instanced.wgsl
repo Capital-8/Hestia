@@ -124,15 +124,40 @@ fn apply_wind_local(pos: vec3<f32>, weights: vec4<f32>, inst: InstanceGpu, w: ve
     let wpos = inst.model[3].xy + pos.xy;
     let gust = eval_gust_factor(wpos, dir, t, params.x, loop_sec);
 
-    let trunk_om = quantize_omega(0.85, loop_sec);
-    let branch_om = quantize_omega(2.10, loop_sec);
-    let branch_om_p = quantize_omega(1.75, loop_sec);
-    let leaf_om = quantize_omega(5.20, loop_sec);
-    let leaf_om_l = quantize_omega(4.70, loop_sec);
+    // Perfis físicos calibrados por espécie (espelho de `render_core::wind::SpeciesWindProfile`).
+    let species_code = u32(inst.wind_flags.w + 0.5);
+    var lean_scale = 0.14;
+    var trunk_amp = 0.045;
+    var trunk_base_om = 0.85;
+    var branch_amp = 0.032;
+    var branch_base_om = 2.10;
+    var leaf_amp = 0.018;
+    var leaf_base_om = 5.20;
+    var species_palm_fold = 0.0;
+    if (species_code == 1u) {
+        // Palmeira
+        lean_scale = 0.22; trunk_amp = 0.075; trunk_base_om = 0.72;
+        branch_amp = 0.052; branch_base_om = 1.55; leaf_amp = 0.024; leaf_base_om = 4.30;
+        species_palm_fold = 0.16;
+    } else if (species_code == 2u) {
+        // Arbusto
+        lean_scale = 0.09; trunk_amp = 0.028; trunk_base_om = 1.65;
+        branch_amp = 0.026; branch_base_om = 2.85; leaf_amp = 0.016; leaf_base_om = 6.10;
+    } else if (species_code == 3u) {
+        // Cerca viva / trepadeira
+        lean_scale = 0.03; trunk_amp = 0.008; trunk_base_om = 1.90;
+        branch_amp = 0.012; branch_base_om = 3.10; leaf_amp = 0.014; leaf_base_om = 6.40;
+    }
+
+    let trunk_om = quantize_omega(trunk_base_om, loop_sec);
+    let branch_om = quantize_omega(branch_base_om, loop_sec);
+    let branch_om_p = quantize_omega(branch_base_om * 0.83, loop_sec);
+    let leaf_om = quantize_omega(leaf_base_om, loop_sec);
+    let leaf_om_l = quantize_omega(leaf_base_om * 0.90, loop_sec);
 
     // Nível 1: inclinação constante proporcional a v² em vento forte + balanço lento do tronco.
-    let lean_mag = min(strength * strength * 0.14, 0.55) * gust;
-    let trunk_osc = sin(t * trunk_om + phase) * 0.045 * strength * gust;
+    let lean_mag = min(strength * strength * lean_scale, 0.55) * gust;
+    let trunk_osc = sin(t * trunk_om + phase) * trunk_amp * strength * gust;
     let trunk_along = (lean_mag + trunk_osc) * trunk_w;
 
     if (inst.wind_flags.y > 0.5) {
@@ -144,21 +169,22 @@ fn apply_wind_local(pos: vec3<f32>, weights: vec4<f32>, inst: InstanceGpu, w: ve
     // Nível 2: ondulação média de galhos/frondes; palmeiras dobram levemente a favor do vento forte.
     let branch_phase = phase + pos.x * 1.15 + pos.y * 0.95;
     let is_palm = step(0.5, inst.wind_flags.x);
-    let palm_fold = is_palm * clamp(strength * 0.55, 0.0, 0.85) * 0.16 * branch_w;
-    let branch_osc = sin(t * branch_om + branch_phase) * 0.032 * strength * gust * branch_w;
-    let branch_perp = cos(t * branch_om_p + branch_phase * 1.3) * 0.020 * strength * gust * branch_w;
+    let palm_fold_eff = max(species_palm_fold, is_palm * 0.16);
+    let palm_fold = clamp(strength * 0.55, 0.0, 0.85) * palm_fold_eff * branch_w;
+    let branch_osc = sin(t * branch_om + branch_phase) * branch_amp * strength * gust * branch_w;
+    let branch_perp = cos(t * branch_om_p + branch_phase * 1.3) * (branch_amp * 0.625) * strength * gust * branch_w;
 
     // Nível 3: tremulação rápida e assíncrona nas folhas e flores.
     let leaf_phase = phase + pos.x * 4.3 + pos.y * 3.7 + pos.z * 2.5;
-    let leaf_flutter = sin(t * leaf_om + leaf_phase) * 0.018 * strength * gust * leaf_w;
-    let leaf_lift = cos(t * leaf_om_l + leaf_phase * 1.17) * 0.008 * strength * leaf_w;
+    let leaf_flutter = sin(t * leaf_om + leaf_phase) * leaf_amp * strength * gust * leaf_w;
+    let leaf_lift = cos(t * leaf_om_l + leaf_phase * 1.17) * (leaf_amp * 0.44) * strength * gust * leaf_w;
 
     let total_along = trunk_along + branch_osc + palm_fold + 0.35 * lean_mag * branch_w;
     let total_perp = branch_perp + leaf_flutter;
     let dx = dir.x * total_along + perp.x * total_perp;
     let dy = dir.y * total_along + perp.y * total_perp;
     let horiz2 = dx * dx + dy * dy;
-    let palm_droop = -is_palm * clamp(strength * 0.45, 0.0, 0.6) * 0.08 * branch_w;
+    let palm_droop = -select(0.0, 1.0, palm_fold_eff > 0.0) * clamp(strength * 0.45, 0.0, 0.6) * 0.08 * branch_w;
     let dz = -0.35 * horiz2 / max(h, 0.25) + leaf_lift + palm_droop;
     return pos + vec3<f32>(dx, dy, dz);
 }
