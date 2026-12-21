@@ -1,15 +1,14 @@
 /**
- * Prancha de detalhamento automática (0.3.0, ficha det-prancha): monta uma folha A1 paisagem com as vistas de armadura
- * dos elementos/marcas escolhidos (escalas de convenção), o corte/seção de cada um, a tabela de ferros do elemento, o
- * resumo de aço por bitola no canto superior direito e o carimbo no inferior direito. Layout em grade, sem sobreposição,
- * num único passo de desfazer; depois a prancha é uma prancha comum, editável como as demais.
+ * Prancha de detalhamento automática (0.3.0, ficha det-prancha): monta folhas A1 paisagem com as vistas de armadura
+ * dos elementos/marcas escolhidos, o corte/seção de cada um, a tabela de ferros do elemento e o resumo de aço por
+ * bitola no canto superior direito, com o carimbo no inferior direito. A distribuição é a do distribuidor único de
+ * vistas (agrupada por elemento, maior escala padrão que cabe, folhas A-101/A-102... quando não cabe) e a prancha
+ * continua comum, editável como as demais; tudo num único passo de desfazer.
  */
 import {
   isElementoEstrutural,
   newViewportId,
   partesDoDetalheArmadura,
-  sheetInnerBox,
-  stampBoxOf,
   temArmaduraDefinida,
   type ArmaduraDetailKind,
   type ElementoEstrutural,
@@ -18,12 +17,18 @@ import {
   type ProjectStore,
   type Sheet,
   type SheetViewSource,
-  type SheetViewport,
 } from '@hestia/model';
-import { scheduleTableSizeMm } from '@hestia/render';
+import { scheduleTableSizeMm, type FolhaDistribuida, type ResultadoDistribuicao, type VistaDistribuivel } from '@hestia/render';
 import { t, useI18n } from './i18n.ts';
-import { contentSizeMm } from './sheetInsert.ts';
 import { newSheet } from './sheetActions.ts';
+import {
+  distribuirVistasDaPrancha,
+  folhaDaPrancha,
+  novaPranchaDoMolde,
+  vistaDeArmaduraDistribuivel,
+  vistaDeTabelaDistribuivel,
+  viewportDaVistaDistribuida,
+} from './distribuicaoVistasPrancha.ts';
 
 export interface OpcoesPranchaDetalhamento {
   /** Ids dos elementos escolhidos; ausente = seleção atual; sem seleção = todos os elementos com armadura definida. */
@@ -37,6 +42,10 @@ export interface ResultadoPranchaDetalhamento {
   viewports: number;
   elementos: number;
   grupos: number;
+  /** Todas as folhas usadas (a primeira é `sheetId`). */
+  sheetIds?: Id[];
+  /** Escala comum escolhida pelo distribuidor (as vistas podem ter sido ampliadas individualmente). */
+  escala?: number;
 }
 
 interface GrupoDetalhe {
@@ -47,9 +56,6 @@ interface GrupoDetalhe {
   representanteId: Id;
   elementoIds: Id[];
 }
-
-const GAP = 8;
-const TABLE_GAP = 8;
 
 function gruposDoDetalhamento(p: Project, ids: readonly Id[]): GrupoDetalhe[] {
   const escolhidos = ids
@@ -78,11 +84,11 @@ function gruposDoDetalhamento(p: Project, ids: readonly Id[]): GrupoDetalhe[] {
   return [...porChave.values()];
 }
 
-function viewsDoGrupo(g: GrupoDetalhe): { view: SheetViewSource; scale: number }[] {
+function vistasDoGrupo(g: GrupoDetalhe): { part: string; view: SheetViewSource }[] {
   const selector = g.marca !== undefined ? { marca: g.marca, elementKind: g.kind } : { elementId: g.elementoId };
   return partesDoDetalheArmadura(g.kind).map((pt) => ({
+    part: pt.part,
     view: { kind: 'armaduraDetail', ...selector, part: pt.part } as SheetViewSource,
-    scale: pt.scale,
   }));
 }
 
@@ -97,7 +103,7 @@ export function criarPranchaDetalhamento(store: ProjectStore, opts: OpcoesPranch
   if (grupos.length === 0) throw new Error(t(lang, 'dph_err_none'));
 
   const base = newSheet(p, opts.today);
-  const sheet: Sheet = {
+  const modelo: Sheet = {
     ...base,
     name: t(lang, 'dph_sheet_name'),
     size: 'A1',
@@ -106,9 +112,7 @@ export function criarPranchaDetalhamento(store: ProjectStore, opts: OpcoesPranch
     titleBlock: { ...base.titleBlock, project: p.name },
     viewports: [],
   };
-  const inner = sheetInnerBox(sheet);
-  const stamp = stampBoxOf(p, sheet);
-  const viewports: SheetViewport[] = [];
+  const folha = folhaDaPrancha(p, modelo);
 
   type ScheduleView = Extract<SheetViewSource, { kind: 'scheduleTable' }>;
   const todosIds = [...new Set(grupos.flatMap((g) => g.elementoIds))];
@@ -120,59 +124,57 @@ export function criarPranchaDetalhamento(store: ProjectStore, opts: OpcoesPranch
   );
   const resumoSize = scheduleTableSizeMm(p, resumo, lang);
   const tabelaSizes = tabelas.map((view) => scheduleTableSizeMm(p, view, lang));
-  const colW = Math.max(resumoSize.w, ...tabelaSizes.map((s) => s.w));
-  const colLeft = inner.x1 - colW;
 
-  // Coluna direita: resumo no canto superior direito e tabelas de ferros abaixo, sem invadir o carimbo.
-  let colX = colLeft;
-  let y = inner.y1;
-  {
-    const at = { x: colX + colW - resumoSize.w, y: y - resumoSize.h };
-    viewports.push({ id: newViewportId(), view: resumo, at, size: { w: resumoSize.w, h: resumoSize.h }, scale: 100 });
-    y -= resumoSize.h + TABLE_GAP;
-  }
-  for (const [i, view] of tabelas.entries()) {
-    const size = tabelaSizes[i]!;
-    const limiteBaixo = (xRange: { x: number; w: number }): number =>
-      xRange.x + xRange.w > stamp.x && xRange.x < stamp.x + stamp.w ? stamp.y + stamp.h + TABLE_GAP : inner.y0;
-    if (y - size.h < limiteBaixo({ x: colX, w: colW })) {
-      colX -= colW + GAP;
-      y = inner.y1;
+  const vistas: VistaDistribuivel[] = [];
+  const fontePorId = new Map<string, SheetViewSource>();
+  const add = (vista: VistaDistribuivel, view: SheetViewSource): void => {
+    vistas.push(vista);
+    fontePorId.set(vista.id, view);
+  };
+  // Resumo de aço primeiro: fica no topo da coluna direita de tabelas (canto superior direito).
+  add(vistaDeTabelaDistribuivel(resumoSize, 'resumo'), resumo);
+  for (const [i, g] of grupos.entries()) {
+    for (const item of vistasDoGrupo(g)) {
+      if (item.view.kind !== 'armaduraDetail') continue;
+      add(vistaDeArmaduraDistribuivel(p, item.view, `${g.chave}:${item.part}`, g.chave), item.view);
     }
-    if (colX < inner.x0) throw new Error(t(lang, 'dph_err_no_space'));
-    if (y - size.h < inner.y0) throw new Error(t(lang, 'dph_err_no_space'));
-    const at = { x: colX + (colW - size.w) / 2, y: y - size.h };
-    viewports.push({ id: newViewportId(), view, at, size: { w: size.w, h: size.h }, scale: 100 });
-    y -= size.h + TABLE_GAP;
+    add(vistaDeTabelaDistribuivel(tabelaSizes[i]!, `${g.chave}:ferros`, g.chave), tabelas[i]!);
   }
 
-  // Vistas de detalhe em grade na área à esquerda das tabelas, da esquerda para a direita e de cima para baixo.
-  const leftLimit = colX - GAP;
-  const areaW = leftLimit - inner.x0;
-  const items = grupos.flatMap((g) => viewsDoGrupo(g)).map((item) => ({ ...item, size: contentSizeMm(p, item.view, item.scale) }));
-  if (items.some((it) => it.size.w > areaW + 1e-6)) throw new Error(t(lang, 'dph_err_no_space'));
-  // Grade de colunas iguais (largura da vista mais larga), linha a linha de cima para baixo.
-  const maxW = Math.max(0, ...items.map((it) => it.size.w));
-  const cols = Math.max(1, Math.min(items.length, Math.floor((areaW + GAP) / (maxW + GAP))));
-  const rows = Math.ceil(items.length / cols);
-  const rowHeights = Array.from({ length: rows }, (_, r) =>
-    Math.max(0, ...items.slice(r * cols, (r + 1) * cols).map((it) => it.size.h)),
-  );
-  let rowY = inner.y1;
-  for (let r = 0; r < rows; r++) {
-    const rowH = rowHeights[r]!;
-    if (rowY - rowH < inner.y0 - 1e-6) throw new Error(t(lang, 'dph_err_no_space'));
-    for (let c = 0; c < cols; c++) {
-      const item = items[r * cols + c];
-      if (!item) continue;
-      viewports.push({ id: newViewportId(), view: item.view, at: { x: inner.x0 + c * (maxW + GAP), y: rowY - item.size.h }, size: item.size, scale: item.scale });
+  let distribuicao: ResultadoDistribuicao;
+  try {
+    distribuicao = distribuirVistasDaPrancha(vistas, folha);
+  } catch {
+    throw new Error(t(lang, 'dph_err_no_space'));
+  }
+
+  const sheetIds: Id[] = [];
+  let totalViewports = 0;
+  const viewportsDaFolha = (folhaDist: FolhaDistribuida) =>
+    folhaDist.vistas.map((vd) => viewportDaVistaDistribuida(vd, fontePorId.get(vd.id)!, newViewportId()));
+
+  store.transaction(t(lang, 'dph_undo_create'), () => {
+    for (const [i, folhaDist] of distribuicao.folhas.entries()) {
+      const viewports = viewportsDaFolha(folhaDist);
+      totalViewports += viewports.length;
+      let sheet: Sheet;
+      if (i === 0) {
+        sheet = { ...modelo, viewports };
+      } else {
+        const nova = newSheet(store.project, opts.today);
+        sheet = { ...novaPranchaDoMolde(modelo, nova), viewports };
+      }
+      store.exec({ type: 'addSheet', sheet }, t(lang, 'dph_undo_create'));
+      sheetIds.push(sheet.id);
     }
-    rowY -= rowH + GAP;
-  }
+  });
 
-  sheet.viewports = viewports;
-  store.exec({ type: 'addSheet', sheet }, t(lang, 'dph_undo_create'));
-  return { sheetId: sheet.id, viewports: viewports.length, elementos: todosIds.length, grupos: grupos.length };
+  return {
+    sheetId: sheetIds[0]!,
+    viewports: totalViewports,
+    elementos: todosIds.length,
+    grupos: grupos.length,
+    sheetIds,
+    escala: distribuicao.escala,
+  };
 }
-
-
