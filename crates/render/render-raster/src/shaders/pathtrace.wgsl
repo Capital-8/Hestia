@@ -1787,11 +1787,14 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
     if ((pt.flags.w & PT_FLAG_ADAPTIVE_STOP) != 0u && prior_n >= 16u && pt.flags.y == 0u && px_rse_thr > 0.0) {
         let prev_acc = accum[acc_base];
         let prev_luma = pt_luma(max(prev_acc.rgb, vec3<f32>(0.0)));
-        let req_n = select(select(32u, 22u, prev_luma > 0.025), 16u, prev_luma > 0.055);
+        let is_glass_px = accum[acc_base + 2u].a > 0.5;
+        let base_req = select(select(32u, 22u, prev_luma > 0.025), 16u, prev_luma > 0.055);
+        let req_n = select(base_req, max(base_req, 48u), is_glass_px);
+        let eff_thr = select(px_rse_thr, px_rse_thr * 0.70, is_glass_px);
         if (prior_n >= req_n) {
             let var_l = max(prev_acc.a, 0.0) / f32(prior_n - 1u);
             let px_rse = sqrt(var_l / f32(prior_n)) / max(prev_luma, 0.02);
-            if (px_rse <= px_rse_thr) {
+            if (px_rse <= eff_thr) {
                 textureStore(out_hdr, coord, vec4<f32>(min(prev_acc.rgb, vec3<f32>(PT_HDR_F16_MAX)), 1.0));
                 return;
             }
@@ -1886,9 +1889,15 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
         material_ao0 = material_ao0 * pt_micro_crevice_ao(coord, vec2<i32>(i32(w), i32(h)), p0, geom_n0);
     }
 
-    // Indireta difusa do ponto que o pixel vê em linha reta (direto ou através do vidro): coleta já filtrada.
+    // Guia suave do fundo opaco (usada para pixels de vidro quando o ramo transmitido domina, como vitrine_d).
+    var bg_alb0 = vec3<f32>(0.0);
+    var bg_nrm0 = vec3<f32>(0.0, 0.0, 1.0);
     var gather = vec4<f32>(0.0);
     if (depth > 0.0) {
+        if (primary_glass_prim != MISS) {
+            bg_alb0 = textureLoad(gbuffer_albedo, coord, 0).rgb;
+            bg_nrm0 = pt_safe_normalize(textureLoad(gbuffer_normal_rough, coord, 0).xyz, vec3<f32>(0.0, 0.0, 1.0));
+        }
         var gather_n = pt_oct_decode(textureLoad(gbuffer_geom_normal, coord, 0).xy);
         if (dot(gather_n, ray_d0) > 0.0) {
             gather_n = -gather_n;
@@ -1926,6 +1935,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
         var aux_set = primary_glass_prim == MISS;
         var aux_alb = albedo0;
         var aux_nrm = n0;
+        var first_branch_refl = false;
         var throughput = vec3<f32>(1.0);
         var cur_mat_ao = material_ao0;
         var p = p0;
@@ -2044,6 +2054,9 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                         throughput = throughput * clamp(branch_w2 / old_w, 0.0, 4.0);
                     }
                     if (pick_refl) {
+                        if (glass_steps == 1u) {
+                            first_branch_refl = true;
+                        }
                         primary_glass_refl = primary_glass_split;
                         next_dir = reflect(cur_ray_dir, h_g);
                         if (dot(next_dir, oriented_n) <= 0.0) {
@@ -2418,12 +2431,23 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
         }
         let sample_rad = pt_clamp_firefly(rad, max(pt.lighting.z * 8.0, 512.0));
         if (aux_set) {
-            let s_lum = min(pt_luma(sample_rad), 1.5);
-            let s_w = select(clamp(s_lum / (0.15 + s_lum), 0.05, 1.0), 1.0, primary_glass_prim == MISS);
-            aux_alb_sum = aux_alb_sum + clamp(pt_sanitize_rgb(aux_alb), vec3<f32>(0.0), vec3<f32>(1.0)) * s_w;
-            aux_nrm_sum = aux_nrm_sum + aux_nrm * s_w;
-            aux_w_sum = aux_w_sum + s_w;
-            if (primary_glass_prim != MISS) {
+            let is_lit_branch = pt_luma(sample_rad) >= 0.008;
+            if (primary_glass_prim == MISS) {
+                aux_alb_sum = aux_alb_sum + clamp(pt_sanitize_rgb(aux_alb), vec3<f32>(0.0), vec3<f32>(1.0));
+                aux_nrm_sum = aux_nrm_sum + aux_nrm;
+                aux_w_sum = aux_w_sum + 1.0;
+            } else {
+                // Em vidro com fundo opaco no G-buffer: ramo transmitido usa a guia texturizada/suave real do fundo;
+                // ramo refletido usa a superfície refletida apenas quando iluminada (evita ruído/manchas em janelas noturnas).
+                let use_bg = !first_branch_refl && depth > 0.0;
+                let g_alb = select(aux_alb, bg_alb0, use_bg);
+                let g_nrm = select(aux_nrm, bg_nrm0, use_bg);
+                let s_w = select(select(0.0, 1.0, is_lit_branch), select(0.15, 1.0, is_lit_branch), use_bg);
+                if (s_w > 0.0) {
+                    aux_alb_sum = aux_alb_sum + clamp(pt_sanitize_rgb(g_alb), vec3<f32>(0.0), vec3<f32>(1.0)) * s_w;
+                    aux_nrm_sum = aux_nrm_sum + g_nrm * s_w;
+                    aux_w_sum = aux_w_sum + s_w;
+                }
                 aux_glass_w = aux_glass_w + 1.0;
             }
         }
