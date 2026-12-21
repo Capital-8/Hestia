@@ -5,14 +5,14 @@ import type { Simbolo2D } from '../tiposRepresentacao.ts';
 import { alturaInstalacao, criarPecaEletrica, ligacoesParede } from './pecasEletricasApoio.ts';
 import { ALTURAS_PADRAO_ELETRICA } from './alturasPadraoEletrica.ts';
 import { deEletrico, dimensao, ligacaoEletrica, parametroDnEletrico, parametroPotencia, parametroTensao } from './eletricaApoio.ts';
-import { JANELA_TECLAS_4X2, corposChapaPlaca, parametroLed, type OpcoesSlot } from './pecasEletricasPlacas.ts';
-import { corposModuloTeclas } from './pecasEletricasModulosCorpos.ts';
+import { parametroLed } from './pecasEletricasPlacas.ts';
+import { PASSO_2_TECLAS_REF, PASSO_3_TECLAS_REF, corposTeclasReferencia } from './pecasEletricasReferencia031.ts';
 import { simboloInterruptorEsquematico } from './mepSimbolosEletrica.ts';
 
 /*
  * Cartões prontos de interruptor simples de 2 e 3 teclas (ficha elet-fix-placa-modular; forma refeita na ficha
  * elet-fix-placa-aparencia): placa 4×2 retrato branca fosca (76 × 114 mm típicos, conferir) de uma peça com janela central
- * (~57% × 57%), teclas de mesma altura com vãos de 1 mm preenchendo a janela e um retorno elétrico próprio por tecla
+ * (cada tecla 38 × 17,7 mm, separadas, com moldura própria), teclas separadas de mesma altura e um retorno elétrico próprio por tecla
  * (`retorno_tecla1`, `retorno_tecla2`, ...), para circuitos distintos. As famílias atuais (`fam_interruptor_simples` e
  * `fam_interruptor_paralelo`) mantêm ids e retornos; o interruptor duplo e o triplo nascem prontos na Biblioteca.
  * Medidas típicas de mercado (conferir): espelho 4×2 = 76 × 114 mm, caixa traseira 4×2 reaproveitada até P = 50 mm,
@@ -51,18 +51,12 @@ function tipoInterruptor(nome: string): Tipo[] {
   }];
 }
 
-/** Corpos da placa 4×2 com o módulo de 2 ou 3 teclas (teclas independentes, LED opcional e cor por tensão). */
+/**
+ * Corpos da placa 4×2 com 2 ou 3 teclas separadas (cada uma com a moldura e a janela do simples, sem faixa contínua).
+ * Passo de 46,8 mm (duplo) e 23,2 mm (triplo), medido nas fotos de referência.
+ */
 function corposInterruptorModular(quantidade: 2 | 3): Corpo[] {
-  const janela = JANELA_TECLAS_4X2;
-  const op: OpcoesSlot = {
-    prefixo: 'interruptor',
-    x: 'L / 2',
-    z: 'hInst + A / 2',
-    largura: janela.largura,
-    altura: janela.altura,
-    moderno: true,
-  };
-  return [...corposChapaPlaca({ janela, barras: true }), ...corposModuloTeclas(op, quantidade)];
+  return corposTeclasReferencia(quantidade, quantidade === 2 ? PASSO_2_TECLAS_REF : PASSO_3_TECLAS_REF);
 }
 
 /**
@@ -71,8 +65,7 @@ function corposInterruptorModular(quantidade: 2 | 3): Corpo[] {
  */
 function ligacoesInterruptorModular(quantidade: 2 | 3): Ligacao[] {
   const base = ligacoesParede();
-  const alturaTecla = quantidade === 2 ? '(A * 0.57 - 1) / 2' : '(A * 0.57 - 2) / 3';
-  const passo = `(${alturaTecla} + 1)`;
+  const passo = quantidade === 2 ? PASSO_2_TECLAS_REF : PASSO_3_TECLAS_REF;
   const retornos: Ligacao[] = [];
   for (let k = 1; k <= quantidade; k++) {
     const deslocamento = ((quantidade + 1) / 2 - k);
@@ -96,7 +89,7 @@ export const FAMILIA_INTERRUPTOR_DUPLO: Familia = criarPecaEletrica({
   nome: 'Interruptor duplo',
   categoria: 'dispositivo_eletrico',
   descricao:
-    'Interruptor simples de 2 teclas em placa 4×2 retrato branca fosca (76 × 114 mm típicos, conferir), uma peça com janela central de ~57% × 57% e duas teclas independentes de mesma altura com vão de 1 mm preenchendo a janela, caixa traseira 4×2 reaproveitada e altura hInst padrão de 1,10 m. Cada tecla tem um retorno elétrico próprio (`retorno_tecla1` e `retorno_tecla2`) no fundo, permitindo circuitos distintos por tecla; o ponto de força e o eletroduto saem do fundo e há entradas laterais, topo e base. A face e as teclas ficam brancas em 127 V e vermelhas em 220 V; LED laranja opcional em `led`. CONFERIR dimensões.',
+    'Interruptor simples de 2 teclas em placa 4×2 retrato branca fosca (76 × 114 mm típicos, conferir), uma peça com janela central de 38 × 17,7 mm por tecla e duas teclas independentes de mesma altura com vão de 1 mm preenchendo a janela, caixa traseira 4×2 reaproveitada e altura hInst padrão de 1,10 m. Cada tecla tem um retorno elétrico próprio (`retorno_tecla1` e `retorno_tecla2`) no fundo, permitindo circuitos distintos por tecla; o ponto de força e o eletroduto saem do fundo e há entradas laterais, topo e base. A face e as teclas ficam brancas em 127 V e vermelhas em 220 V; LED laranja opcional em `led`. CONFERIR dimensões.',
   hospedagem: 'parede',
   parametros: parametrosInterruptor(),
   corpos: corposInterruptorModular(2),
@@ -113,7 +106,7 @@ export const FAMILIA_INTERRUPTOR_TRIPLO: Familia = criarPecaEletrica({
   nome: 'Interruptor triplo',
   categoria: 'dispositivo_eletrico',
   descricao:
-    'Interruptor simples de 3 teclas em placa 4×2 retrato branca fosca (76 × 114 mm típicos, conferir), uma peça com janela central de ~57% × 57% e três teclas independentes de mesma altura com vãos de 1 mm preenchendo a janela, caixa traseira 4×2 reaproveitada e altura hInst padrão de 1,10 m. Cada tecla tem um retorno elétrico próprio (`retorno_tecla1`, `retorno_tecla2` e `retorno_tecla3`) no fundo, permitindo circuitos distintos por tecla; o ponto de força e o eletroduto saem do fundo e há entradas laterais, topo e base. A face e as teclas ficam brancas em 127 V e vermelhas em 220 V; LED laranja opcional em `led`. CONFERIR dimensões.',
+    'Interruptor simples de 3 teclas em placa 4×2 retrato branca fosca (76 × 114 mm típicos, conferir), uma peça com janela central de 38 × 17,7 mm por tecla e três teclas independentes de mesma altura com vãos de 1 mm preenchendo a janela, caixa traseira 4×2 reaproveitada e altura hInst padrão de 1,10 m. Cada tecla tem um retorno elétrico próprio (`retorno_tecla1`, `retorno_tecla2` e `retorno_tecla3`) no fundo, permitindo circuitos distintos por tecla; o ponto de força e o eletroduto saem do fundo e há entradas laterais, topo e base. A face e as teclas ficam brancas em 127 V e vermelhas em 220 V; LED laranja opcional em `led`. CONFERIR dimensões.',
   hospedagem: 'parede',
   parametros: parametrosInterruptor(),
   corpos: corposInterruptorModular(3),
