@@ -133,3 +133,15 @@ export async function carregarModeloVitrine(deps: VitrineDeps = vitrineDepsPadra
   if (!p) throw new Error('Modelo Casa vitrine indisponível');
   return p;
 }
+
+/**
+ * Modelo "Casa vitrine com estrutura" (`modelos/casa-vitrine-estrutural.hestia.json`): a mesma casa com a disciplina de
+ * estrutura, as plantas de formas e as pranchas de detalhamento. Só a cópia embutida (sem download nem cache).
+ */
+export async function carregarModeloVitrineEstrutural(deps: Pick<VitrineDeps, 'fetchFn'> = { fetchFn: (url, init) => fetch(url, init) }): Promise<Project> {
+  const url = new URL('modelos/casa-vitrine-estrutural.hestia.json', location.href).href;
+  const texto = await buscarTexto({ ...vitrineDepsPadrao(), ...deps }, url, 30000);
+  const v = texto === null ? null : validarModelo(texto);
+  if (!v) throw new Error('Modelo Casa vitrine com estrutura indisponível');
+  return v.projeto;
+}
