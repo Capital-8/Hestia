@@ -35,6 +35,7 @@ import { TitleBar } from './ui/TitleBar.tsx';
 import { FamilyEditor } from './ui/familia/FamilyEditor.tsx';
 import { OrcamentoProjeto } from './ui/OrcamentoProjeto.tsx';
 import { TabelaFerrosPainel } from './ui/tabelaFerros/TabelaFerrosPainel.tsx';
+import { ResumoAcoPainel } from './ui/resumoAco/ResumoAcoPainel.tsx';
 import { PaletaMoveis } from './ui/PaletaMoveis.tsx';
 import { MontarFila } from './ui/MontarFila.tsx';
 import { useFamilia } from './ui/familia/familiaStore.ts';
@@ -655,6 +656,7 @@ export function App(): ReactElement {
       <FamilyEditor />
       <OrcamentoProjeto />
       <TabelaFerrosPainel />
+      <ResumoAcoPainel />
       <PaletaMoveis />
       <MontarFila />
       {/* Visualizador de mídia em tela cheia (W35c): portal acima do app inteiro. */}

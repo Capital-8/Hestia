@@ -969,6 +969,7 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
       dropRoomTags(p, c.ids);
       for (const level of p.levels) if (level.tags?.length) level.tags = level.tags.filter((tag) => !c.ids.includes(tag.hostId));
       prunePlanElementTags(p);
+      dropOrphanViewports(p);
       break;
     case 'upsertWallType':
       // Decisão 0056 §4.1/§4.7: família fixada, camada-sombra da cortina regravada e tipo validado.

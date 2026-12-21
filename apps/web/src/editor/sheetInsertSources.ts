@@ -1,4 +1,4 @@
-import { DETALHES_PREVENTIVO, LEGENDA_INCENDIO, combinacoesPlaca, equipamentosUsadosNoProjeto, idsPisoAntiderrapante, isComponent, legendaDaVista, linhasQuantitativoPreventivo, planViewsOfLevel, projectSheets, projectView3DPoints, sectionTitleOf, temDisciplinaPreventivo, temTabelaFerros, tituloNotasGeraisPreventivo, tituloQuadroEspecificacao, type Project, type SheetViewSource } from '@hestia/model';
+import { DETALHES_PREVENTIVO, LEGENDA_INCENDIO, combinacoesPlaca, equipamentosUsadosNoProjeto, idsPisoAntiderrapante, isComponent, legendaDaVista, linhasQuantitativoPreventivo, planViewsOfLevel, projectSheets, projectView3DPoints, sectionTitleOf, temArmaduraDefinida, temDisciplinaPreventivo, temTabelaFerros, tituloNotasGeraisPreventivo, tituloQuadroEspecificacao, kindDoDetalheArmadura, type ArmaduraDetailKind, type ElementoEstrutural, type Project, type SheetViewSource } from '@hestia/model';
 import { listarOpcoesQuadroDeCargas } from '@hestia/engine';
 import { legendaSoDePlacas, nomeDoDetalhePreventivo } from '@hestia/render';
 import { t, type Lang } from './i18n.ts';
@@ -10,7 +10,7 @@ import { planKey, viewKey } from './viewIdentity.ts';
  * desenha o que sai daqui.
  */
 
-export type TipoFonteVista = 'plan' | 'section' | 'elevation' | '3d' | 'legend' | 'table' | 'schedule' | 'unifilar' | 'preventivoPlano' | 'preventivoDetalhe';
+export type TipoFonteVista = 'plan' | 'section' | 'elevation' | '3d' | 'legend' | 'table' | 'schedule' | 'armadura' | 'unifilar' | 'preventivoPlano' | 'preventivoDetalhe';
 
 export interface FonteVista {
   /** Chave estável da marcação: `plan:<nível>`, `section:<vista>`, `3d:<ponto>` ou `3d` (enquadramento padrão). */
@@ -44,6 +44,11 @@ export function chaveDaFonteDeVista(v: SheetViewSource): string | null {
   if (v.kind === 'preventivoNotes') return 'preventivo:notes';
   if (v.kind === 'areaTable') return v.scope === 'levels' ? 'sched:areas-levels' : 'sched:areas';
   if (v.kind === 'scheduleTable') return `sched:${v.table}`;
+  if (v.kind === 'armaduraDetail') {
+    if (v.elementId !== undefined) return `armadura:el:${v.elementId}`;
+    if (typeof v.marca === 'string' && v.marca.trim() !== '') return `armadura:m:${v.elementKind ?? ''}:${v.marca.trim()}`;
+    return null;
+  }
   if (v.kind === 'sheetList') return 'sched:sheetlist';
   if (v.kind === 'unifilar') return `unif:${v.quadroId ?? 'sem-quadro'}`;
   if (v.kind === 'planoEmergencia') return `emerg:${v.levelId}`;
@@ -139,7 +144,41 @@ export function gruposDeVistas(p: Project, lang: Lang): GrupoVistas[] {
   addTabela('ramps', 'cvn_br_sched_ramps', kinds.has('ramp'));
   addTabela('railings', 'cvs_ins_table_railings', kinds.has('railing'));
   addTabela('ferros', 'cvs_ins_table_rebar', temTabelaFerros(p));
+  const temArmadura = Object.values(p.elements).some((e) => temArmaduraDefinida(p, e));
+  addTabela('resumoAco', 'cvs_ins_table_steel_summary', temArmadura);
   if (projectSheets(p).length > 0) doPrograma.push({ key: 'sched:sheetlist', label: t(lang, 'cvs_ins_table_sheetlist'), view: { kind: 'sheetList' } });
+  // Detalhes de armadura (apresentação, sem cálculo): uma entrada por marca (elementos com marca) ou por elemento sem marca.
+  const detalhesArmadura: FonteVista[] = [];
+  const porMarca = new Map<string, { kind: ArmaduraDetailKind; marca: string; pecas: number }>();
+  const elementoDetalhe = (e: ElementoEstrutural, kind: ArmaduraDetailKind): void => {
+    if (!temArmaduraDefinida(p, e)) return;
+    const marca = typeof e.marca === 'string' ? e.marca.trim() : '';
+    if (marca !== '') {
+      const k = `${kind}|${marca}`;
+      const atual = porMarca.get(k);
+      if (atual) atual.pecas += 1;
+      else porMarca.set(k, { kind, marca, pecas: 1 });
+      return;
+    }
+    const nome = e.mark?.trim() || e.id;
+    detalhesArmadura.push({
+      key: `armadura:el:${e.id}`,
+      label: t(lang, 'cvs_ins_armadura_element', { nome }),
+      view: { kind: 'armaduraDetail', elementId: e.id },
+    });
+  };
+  for (const e of Object.values(p.elements)) {
+    const kind = kindDoDetalheArmadura(e);
+    if (kind) elementoDetalhe(e as ElementoEstrutural, kind);
+  }
+  for (const item of porMarca.values()) {
+    detalhesArmadura.push({
+      key: `armadura:m:${item.kind}:${item.marca}`,
+      label: t(lang, 'cvs_ins_armadura_mark', { marca: item.marca, n: item.pecas }),
+      view: { kind: 'armaduraDetail', marca: item.marca, elementKind: item.kind },
+    });
+  }
+  detalhesArmadura.sort((a, b) => a.label.localeCompare(b.label));
   const grupos: GrupoVistas[] = [
     { tipo: 'plan', titulo: t(lang, 'cvs_ins_group_plan'), fontes: plantas },
     { tipo: 'section', titulo: t(lang, 'cvs_ins_group_section'), fontes: porTipo('section') },
@@ -148,6 +187,7 @@ export function gruposDeVistas(p: Project, lang: Lang): GrupoVistas[] {
     { tipo: 'legend', titulo: t(lang, 'cvs_ins_group_legend'), fontes: legendas },
     { tipo: 'table', titulo: t(lang, 'cvs_ins_group_table'), fontes: tabelas },
     { tipo: 'schedule', titulo: t(lang, 'cvs_ins_group_schedule'), fontes: doPrograma },
+    { tipo: 'armadura', titulo: t(lang, 'cvs_ins_group_armadura'), fontes: detalhesArmadura },
     {
       tipo: 'unifilar',
       titulo: t(lang, 'm67_unifilar_node'),

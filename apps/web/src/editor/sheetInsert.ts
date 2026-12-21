@@ -17,6 +17,9 @@ import {
   stampBoxOf,
   viewSourceIssue,
   viewportIssue,
+  partesDoDetalheArmadura,
+  escalaDaParteDetalheArmadura,
+  kindDoSeletorDetalheArmadura,
   SHEET_TEMPLATE_PREVENTIVO_ID,
   type Id,
   type Lang,
@@ -26,7 +29,7 @@ import {
   type SheetViewport,
   type SheetViewSource,
 } from '@hestia/model';
-import { areaTableLevelsSizeMm, caixaDaSecaoHorizontalPilar, computeSectionCached, detalhePreventivoContentMm, escalaDoDetalhePreventivo, extensaoDaObra, familyDetailContentMm, mepSheetSizeMm, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, STAMP_H, STAMP_W } from '@hestia/render';
+import { areaTableLevelsSizeMm, armaduraDetailContentMm, caixaDaSecaoHorizontalPilar, computeSectionCached, detalhePreventivoContentMm, escalaDoDetalhePreventivo, extensaoDaObra, familyDetailContentMm, mepSheetSizeMm, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, STAMP_H, STAMP_W } from '@hestia/render';
 import { t, useI18n } from './i18n.ts';
 import { addSheetAction, defaultViewSize, freeSpot, newSheet, SCALE_OPTIONS } from './sheetActions.ts';
 
@@ -96,6 +99,7 @@ export function contentSizeMm(p: Project, view: SheetViewSource, scale: number):
       h: (box.maxY - box.minY + SECTION_PADDING_M) * mmPerM,
     };
   }
+  if (view.kind === 'armaduraDetail') return armaduraDetailContentMm(p, view, scale);
   if (view.kind === 'familyDetail') return familyDetailContentMm(p, view, scale) ?? fallbackSize(view);
   if (view.kind === 'detalhePreventivo') return detalhePreventivoContentMm(p, view, scale);
   if (view.kind === 'planoEmergencia') return planoEmergenciaContentMm(p, view, scale) ?? fallbackSize(view);
@@ -290,11 +294,20 @@ export function planViewsInsertion(p: Project, sheet: Sheet, reqs: readonly Inse
  * caiba é refluída em colunas e, se preciso, dividida em duas vistas. Se alguma não couber, lança erro no idioma ativo
  * antes de gravar qualquer coisa.
  */
+/** Expande um detalhe de armadura sem `part` nas partes do tipo, com as escalas de convenção. */
+export function expandirRequisicoesArmadura(p: Project, view: SheetViewSource, scale?: number): InsertRequest[] {
+  if (view.kind !== 'armaduraDetail' || view.part !== undefined) return [{ view, ...(scale !== undefined ? { scale } : {}) }];
+  const kind = kindDoSeletorDetalheArmadura(p, view);
+  const partes = kind ? partesDoDetalheArmadura(kind) : [];
+  return partes.map((pt) => ({ view: { ...view, part: pt.part }, scale: scale ?? pt.scale }));
+}
+
 export function addViewsAction(store: ProjectStore, sheetId: Id, reqs: InsertRequest[]): Id[] {
   const lang = useI18n.getState().lang;
   const sheet = sheetOf(store.project, sheetId);
   if (!sheet) throw new Error(t(lang, 'cvs_sheet_missing_err'));
-  const { planned, movida } = planViewsInsertion(store.project, sheet, reqs, lang);
+  const expandidos = reqs.flatMap((r) => expandirRequisicoesArmadura(store.project, r.view, r.scale));
+  const { planned, movida } = planViewsInsertion(store.project, sheet, expandidos, lang);
 
   store.transaction(t(lang, 'cvs_undo_add_views'), () => {
     if (movida) {
@@ -474,6 +487,10 @@ export function naturalScaleOf(p: Project, view: SheetViewSource): number {
   if (view.kind === 'plan') return planGraphicsOf(p, view.levelId, view.planId).scale;
   if (view.kind === 'areaPlan') return areaPlanOf(p, view.planId)?.scale ?? 100;
   if (view.kind === 'section') return sectionGraphicsOf(p).scale;
+  if (view.kind === 'armaduraDetail') {
+    const kind = kindDoSeletorDetalheArmadura(p, view);
+    return kind ? escalaDaParteDetalheArmadura(kind, view.part) : 25;
+  }
   if (view.kind === 'familyDetail') {
     const c = p.elements[view.componentId];
     const detalhe = c?.kind === 'component' ? p.componentFamilies?.[c.familyId]?.detalhes?.find((d) => d.id === view.detailId) : undefined;

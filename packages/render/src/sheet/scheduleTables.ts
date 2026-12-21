@@ -10,7 +10,7 @@ import {
   buildStairSchedule,
   buildWallSchedule,
 } from '@hestia/engine';
-import { formatQuantity, tabelaFerrosDoProjeto, unitsOf, type Project, type Quantity, type SheetScheduleTable, type SheetViewport, type SheetViewSource } from '@hestia/model';
+import { elementosDoDetalheArmadura, formatQuantity, tabelaFerrosDoProjeto, unitsOf, type ArmaduraDetailKind, type Id, type Project, type Quantity, type SheetViewport, type SheetViewSource } from '@hestia/model';
 import { t, type Lang } from '../i18n.ts';
 import { paperTableHeightMm, paperTablePartsOf, type PaperTableContent, type PaperTableRow } from './paperTable.ts';
 import type { ViewportParts } from './types.ts';
@@ -19,7 +19,35 @@ import type { ViewportParts } from './types.ts';
 const num = (p: Project, q: Quantity, v: number, decimals = 2): string =>
   formatQuantity(unitsOf(p), q, v, { decimals, withUnit: false });
 
-function conteudoDaTabela(p: Project, table: SheetScheduleTable, lang: Lang): PaperTableContent {
+type ScheduleView = Extract<SheetViewSource, { kind: 'scheduleTable' }>;
+
+/** Projeto restrito aos elementos escolhidos no quadro de ferros/resumo (ausente = projeto inteiro). */
+function projetoComEscopo(p: Project, view: ScheduleView): Project {
+  const temEscopo =
+    (Array.isArray(view.elementoIds) && view.elementoIds.length > 0) ||
+    view.elementId !== undefined ||
+    (typeof view.marca === 'string' && view.marca.trim() !== '');
+  if (!temEscopo) return p;
+  const ids = new Set<Id>();
+  if (Array.isArray(view.elementoIds) && view.elementoIds.length > 0) {
+    for (const id of view.elementoIds) ids.add(id);
+  } else if (view.elementId !== undefined) {
+    ids.add(view.elementId);
+  } else if (typeof view.marca === 'string' && view.marca.trim() !== '') {
+    for (const e of elementosDoDetalheArmadura(p, { marca: view.marca, ...(view.elementKind !== undefined ? { elementKind: view.elementKind as ArmaduraDetailKind } : {}) })) {
+      ids.add(e.id);
+    }
+  }
+  const elements: Project['elements'] = {};
+  for (const id of ids) {
+    const el = p.elements[id];
+    if (el) elements[id] = el;
+  }
+  return { ...p, elements };
+}
+
+function conteudoDaTabela(p: Project, view: ScheduleView, lang: Lang): PaperTableContent {
+  const table = view.table;
   const title = (key: Parameters<typeof t>[1]): string => t(lang, key);
   switch (table) {
     case 'openings': {
@@ -265,7 +293,7 @@ function conteudoDaTabela(p: Project, table: SheetScheduleTable, lang: Lang): Pa
       };
     }
     case 'ferros': {
-      const tf = tabelaFerrosDoProjeto(p);
+      const tf = tabelaFerrosDoProjeto(projetoComEscopo(p, view));
       const rows: PaperTableRow[] = [];
       for (const g of tf.grupos) {
         rows.push({ strong: true, cells: [g.pecas > 1 ? `${g.marca} x ${g.pecas} ${t(lang, 'rn_rebar_pieces')}` : g.marca, '', '', '', ''] });
@@ -300,17 +328,41 @@ function conteudoDaTabela(p: Project, table: SheetScheduleTable, lang: Lang): Pa
         rows,
       };
     }
+    case 'resumoAco': {
+      const tf = tabelaFerrosDoProjeto(projetoComEscopo(p, view));
+      const rows: PaperTableRow[] = tf.resumo.porBitola.map((b) => ({
+        cells: [`Ø${b.bitolaMm.toFixed(1)}`, num(p, 'length', b.comprimentoTotalM, 3), num2(b.pesoKg)],
+      }));
+      rows.push({
+        strong: true,
+        cells: [title('rn_sheet_schedule_total'), num(p, 'length', tf.resumo.total.comprimentoTotalM, 3), num2(tf.resumo.total.pesoKg)],
+      });
+      return {
+        title: title('rn_sheet_schedule_resumo_aco'),
+        widthMm: 165,
+        columns: [
+          { label: t(lang, 'rn_rebar_col_diameter'), weight: 0.26 },
+          { label: t(lang, 'rn_rebar_col_total_m'), weight: 0.4, right: true },
+          { label: t(lang, 'rn_rebar_col_weight'), weight: 0.34, right: true },
+        ],
+        rows,
+      };
+    }
   }
 }
 
+function num2(v: number): string {
+  return (Number.isFinite(v) ? v : 0).toFixed(3).replace('.', ',');
+}
+
 /** Tamanho (mm de papel) do quadro, contando as linhas: o mesmo usado na inserção e no desenho. */
-export function scheduleTableSizeMm(p: Project, view: Extract<SheetViewSource, { kind: 'scheduleTable' }>, lang: Lang = 'pt'): { w: number; h: number } {
-  const content = conteudoDaTabela(p, view.table, lang);
+export function scheduleTableSizeMm(p: Project, view: ScheduleView, lang: Lang = 'pt'): { w: number; h: number } {
+  const content = conteudoDaTabela(p, view, lang);
   return { w: content.widthMm, h: paperTableHeightMm(content.rows.length) };
 }
 
 /** Desenho do quadro na caixa da vista, em mm de papel. */
-export function scheduleTablePartsOf(p: Project, vp: SheetViewport, view: Extract<SheetViewSource, { kind: 'scheduleTable' }>, lang: Lang = 'pt'): ViewportParts {
-  return paperTablePartsOf(vp, conteudoDaTabela(p, view.table, lang), lang);
+export function scheduleTablePartsOf(p: Project, vp: SheetViewport, view: ScheduleView, lang: Lang = 'pt'): ViewportParts {
+  return paperTablePartsOf(vp, conteudoDaTabela(p, view, lang), lang);
 }
 

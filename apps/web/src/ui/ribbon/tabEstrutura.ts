@@ -21,6 +21,7 @@ export const TAB_ESTRUTURA: RibbonTab = {
       tool('footing', 'large', { label: t('Isolada', 'Isolated'), icon: 'footing' }),
       act('bloco', 'large', t('Bloco', 'Pile cap')),
       act('estaca', 'large', t('Estaca', 'Pile')),
+      tool('pile', 'large', { icon: 'footing' }),
       soon(t('Parede', 'Wall'), 'wall'),
       soon(t('Laje', 'Slab'), 'floor'),
     ),
@@ -45,6 +46,7 @@ export const TAB_ESTRUTURA: RibbonTab = {
       'est-detalhamento',
       t('Detalhamento', 'Detailing'),
       act('tabelaFerros', 'large', t('Tabela de ferros', 'Rebar schedule')),
+      act('pranchaDetalhamento', 'large'),
       act('etiquetarArmaduras', 'large', t('Etiquetar armaduras', 'Tag reinforcement')),
     ),
     panel(

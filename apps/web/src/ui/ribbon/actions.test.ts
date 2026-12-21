@@ -239,11 +239,11 @@ const IDS_DA_FAIXA = [
   'pontoTv', 'pontoDados', 'pontoTelefone', 'pontoSensor', 'pontoQuadro', 'conferirEletrica',
   'schedWalls', 'schedFloors', 'schedSlabs', 'schedCeilings', 'schedRoofs', 'schedStairs', 'schedRamps',
   'schedRooms', 'schedOpenings', 'schedMass',
-  'stairSketch', 'stairTypes', 'rampTypes', 'wallTilt', 'tiltFollow', 'tiltWedge', 'railingForHost', 'armaduras', 'isolarArmaduras', 'tabelaFerros', 'etiquetarArmaduras', 'columnSection',
+  'stairSketch', 'stairTypes', 'rampTypes', 'wallTilt', 'tiltFollow', 'tiltWedge', 'railingForHost', 'armaduras', 'isolarArmaduras', 'tabelaFerros', 'resumoAco', 'pranchaDetalhamento', 'etiquetarArmaduras', 'columnSection',
   'terrenoPontos', 'terrenoCurvas', 'regiaoSubdivisao', 'regiaoPlataforma', 'regiaoPlataformaElemento',
   'regiaoNivelada', 'loteDesenhar', 'lotePorTabela', 'indicesLote', 'importTerreno', 'editTerreno',
   'localizacao', 'corteAterro', 'mapaCorteAterro',
   'schedColumns', 'schedBeams', 'schedFootings', 'column', 'beam', 'footing', 'bloco', 'estaca',
-  'structuralEditType', 'structuralRotate90', 'footingAtColumns', 'paintFace3d', 'openFaceStudio',
+  'structuralEditType', 'structuralRotate90', 'columnSection', 'footingAtColumns', 'paintFace3d', 'openFaceStudio',
   'collabSession', 'collabShare', 'collabJoin', 'collabPeers', 'collabSync', 'collabActivity', 'collabWorksets',
 ] as const;

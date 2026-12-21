@@ -355,6 +355,17 @@ export const PT_STRUCTURAL = {
   str_column_section_none: 'Selecione um pilar para criar a seção horizontal.',
   str_column_section_created: 'Seção horizontal de pilar criada.',
   str_column_section_undo: 'Criar seção horizontal de pilar',
+  dph_sheet_name: 'Detalhamento estrutural',
+  dph_undo_create: 'Criar prancha de detalhamento',
+  dph_btn: 'Criar prancha de detalhamento',
+  dph_hint: 'Monta uma prancha A1 paisagem com as vistas de armadura dos elementos escolhidos, a tabela de ferros de cada um, o resumo de aço por bitola no canto superior direito e o carimbo no inferior direito. Sem cálculo nem verificação de norma.',
+  dph_err_none: 'Nenhum elemento estrutural com armadura definida para detalhar.',
+  dph_err_no_space: 'Os elementos escolhidos não cabem numa prancha A1; selecione menos elementos.',
+  dph_status_created: 'Prancha de detalhamento criada com {n} vista(s).',
+  resumo_aco_sub: 'Peso total e por bitola das armaduras definidas no projeto. Sem cálculo nem verificação de norma.',
+  resumo_aco_total: 'Peso total',
+  resumo_aco_vazio: 'Nenhuma armadura definida nos tipos ou nos elementos.',
+  resumo_aco_hint: 'Abre o resumo de aço do projeto: peso total e por bitola das armaduras que você montou.',
 } as const;
 
 export const EN_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -701,6 +712,17 @@ export const EN_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   str_column_section_none: 'Select a column to create the horizontal section.',
   str_column_section_created: 'Horizontal column section created.',
   str_column_section_undo: 'Create horizontal column section',
+  dph_sheet_name: 'Structural detailing',
+  dph_undo_create: 'Create detailing sheet',
+  dph_btn: 'Create detailing sheet',
+  dph_hint: 'Builds an A1 landscape sheet with the reinforcement views of the chosen elements, each element schedule, the steel summary by bar size at the top right and the title block at the bottom right. No calculation or code checking.',
+  dph_err_none: 'No structural element with defined reinforcement to detail.',
+  dph_err_no_space: 'The chosen elements do not fit on an A1 sheet; select fewer elements.',
+  dph_status_created: 'Detailing sheet created with {n} view(s).',
+  resumo_aco_sub: 'Total and per bar size weight of the reinforcement defined in the project. No calculation or code checking.',
+  resumo_aco_total: 'Total weight',
+  resumo_aco_vazio: 'No reinforcement defined in the types or elements.',
+  resumo_aco_hint: 'Opens the project steel summary: total and per bar size weight of the reinforcement you defined.',
 };
 
 export const ES_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -1047,6 +1069,17 @@ export const ES_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   str_column_section_none: 'Seleccione un pilar para crear la sección horizontal.',
   str_column_section_created: 'Sección horizontal de pilar creada.',
   str_column_section_undo: 'Crear sección horizontal de pilar',
+  dph_sheet_name: 'Detalle estructural',
+  dph_undo_create: 'Crear lámina de detalle',
+  dph_btn: 'Crear lámina de detalle',
+  dph_hint: 'Monta una lámina A1 apaisada con las vistas de armadura de los elementos elegidos, la tabla de armaduras de cada uno, el resumen de acero por diámetro arriba a la derecha y el cajetín abajo a la derecha. Sin cálculo ni verificación de norma.',
+  dph_err_none: 'Ningún elemento estructural con armadura definida para detallar.',
+  dph_err_no_space: 'Los elementos elegidos no caben en una lámina A1; elija menos elementos.',
+  dph_status_created: 'Lámina de detalle creada con {n} vista(s).',
+  resumo_aco_sub: 'Peso total y por diámetro de las armaduras definidas en el proyecto. Sin cálculo ni verificación de norma.',
+  resumo_aco_total: 'Peso total',
+  resumo_aco_vazio: 'No hay armadura definida en los tipos ni en los elementos.',
+  resumo_aco_hint: 'Abre el resumen de acero del proyecto: peso total y por diámetro de las armaduras que definió.',
 };
 
 export const DE_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -1393,6 +1426,17 @@ export const DE_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   str_column_section_none: 'Wählen Sie eine Stütze für den Horizontalschnitt.',
   str_column_section_created: 'Horizontalschnitt der Stütze erstellt.',
   str_column_section_undo: 'Horizontalschnitt der Stütze erstellen',
+  dph_sheet_name: 'Tragwerksdetailplan',
+  dph_undo_create: 'Detailblatt erstellen',
+  dph_btn: 'Detailblatt erstellen',
+  dph_hint: 'Erstellt ein A1-Querformat mit den Bewehrungsansichten der gewählten Elemente, der Bewehrungsliste je Element, der Stahlübersicht nach Durchmesser oben rechts und dem Schriftfeld unten rechts. Ohne Berechnung oder Normenprüfung.',
+  dph_err_none: 'Kein Tragwerkselement mit definierter Bewehrung zum Detaillieren.',
+  dph_err_no_space: 'Die gewählten Elemente passen nicht auf ein A1-Blatt; wählen Sie weniger Elemente.',
+  dph_status_created: 'Detailblatt mit {n} Ansicht(en) erstellt.',
+  resumo_aco_sub: 'Gesamt- und Gewicht je Durchmesser der im Projekt definierten Bewehrung. Ohne Berechnung oder Normenprüfung.',
+  resumo_aco_total: 'Gesamtgewicht',
+  resumo_aco_vazio: 'Keine Bewehrung in den Typen oder Elementen definiert.',
+  resumo_aco_hint: 'Öffnet die Stahlübersicht des Projekts: Gesamt- und Gewicht je Durchmesser der von Ihnen definierten Bewehrung.',
 };
 
 export const FR_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -1739,6 +1783,17 @@ export const FR_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   str_column_section_none: 'Sélectionnez un poteau pour créer la coupe horizontale.',
   str_column_section_created: 'Coupe horizontale du poteau créée.',
   str_column_section_undo: 'Créer la coupe horizontale du poteau',
+  dph_sheet_name: 'Détail structurel',
+  dph_undo_create: 'Créer la planche de détail',
+  dph_btn: 'Créer la planche de détail',
+  dph_hint: 'Assemble une planche A1 paysage avec les vues d’armature des éléments choisis, le tableau des aciers de chacun, le résumé des aciers par diamètre en haut à droite et le cartouche en bas à droite. Sans calcul ni vérification de norme.',
+  dph_err_none: 'Aucun élément structurel avec armature définie à détailler.',
+  dph_err_no_space: 'Les éléments choisis ne tiennent pas sur une planche A1 ; choisissez moins d’éléments.',
+  dph_status_created: 'Planche de détail créée avec {n} vue(s).',
+  resumo_aco_sub: 'Poids total et par diamètre des armatures définies dans le projet. Sans calcul ni vérification de norme.',
+  resumo_aco_total: 'Poids total',
+  resumo_aco_vazio: 'Aucune armature définie dans les types ou les éléments.',
+  resumo_aco_hint: 'Ouvre le résumé des aciers du projet : poids total et par diamètre des armatures que vous avez définies.',
 };
 
 export const IT_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -2085,6 +2140,17 @@ export const IT_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   str_column_section_none: 'Seleziona un pilastro per creare la sezione orizzontale.',
   str_column_section_created: 'Sezione orizzontale del pilastro creata.',
   str_column_section_undo: 'Crea sezione orizzontale del pilastro',
+  dph_sheet_name: 'Dettaglio strutturale',
+  dph_undo_create: 'Crea tavola di dettaglio',
+  dph_btn: 'Crea tavola di dettaglio',
+  dph_hint: 'Compone una tavola A1 orizzontale con le viste delle armature degli elementi scelti, la tabella armature di ciascuno, il riepilogo acciaio per diametro in alto a destra e il cartiglio in basso a destra. Senza calcolo né verifica di norma.',
+  dph_err_none: 'Nessun elemento strutturale con armatura definita da dettagliare.',
+  dph_err_no_space: 'Gli elementi scelti non entrano in una tavola A1; seleziona meno elementi.',
+  dph_status_created: 'Tavola di dettaglio creata con {n} vista/e.',
+  resumo_aco_sub: 'Peso totale e per diametro delle armature definite nel progetto. Senza calcolo né verifica di norma.',
+  resumo_aco_total: 'Peso totale',
+  resumo_aco_vazio: 'Nessuna armatura definita nei tipi o negli elementi.',
+  resumo_aco_hint: 'Apre il riepilogo acciaio del progetto: peso totale e per diametro delle armature definite.',
 };
 
 export const PL_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -2431,4 +2497,15 @@ export const PL_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   str_column_section_none: 'Wybierz słup, aby utworzyć przekrój poziomy.',
   str_column_section_created: 'Utworzono przekrój poziomy słupa.',
   str_column_section_undo: 'Utwórz przekrój poziomy słupa',
+  dph_sheet_name: 'Szczegół konstrukcyjny',
+  dph_undo_create: 'Utwórz arkusz szczegółów',
+  dph_btn: 'Utwórz arkusz szczegółów',
+  dph_hint: 'Tworzy arkusz A1 poziomo z widokami zbrojenia wybranych elementów, zestawieniem zbrojenia każdego z nich, podsumowaniem stali według średnicy w prawym górnym rogu i tabelką w prawym dolnym rogu. Bez obliczeń i sprawdzania norm.',
+  dph_err_none: 'Brak elementu konstrukcyjnego z określonym zbrojeniem do uszczegółowienia.',
+  dph_err_no_space: 'Wybrane elementy nie mieszczą się na arkuszu A1; wybierz mniej elementów.',
+  dph_status_created: 'Utworzono arkusz szczegółów z {n} widokiem/widokami.',
+  resumo_aco_sub: 'Masa całkowita i według średnicy zbrojenia określonego w projekcie. Bez obliczeń i sprawdzania norm.',
+  resumo_aco_total: 'Masa całkowita',
+  resumo_aco_vazio: 'Brak zbrojenia określonego w typach lub elementach.',
+  resumo_aco_hint: 'Otwiera podsumowanie stali projektu: masa całkowita i według średnicy zbrojenia określonego przez użytkownika.',
 };

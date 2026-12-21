@@ -1,5 +1,5 @@
 import { newSheetId, newViewportId, areaPlanOf, planViewFor, projectSheets, sectionLineOf, sheetDimsMm, sheetInnerBox, sheetIssue, sheetOf, stampBoxOf, viewportAnchor, viewportIssue, type Command, type Id, type Project, type ProjectStore, type Sheet, type SheetViewport, type SheetViewSource } from '@hestia/model';
-import { areaTableLevelsSizeMm, caixaDaSecaoHorizontalPilar, computeSectionCached, buildSheetDrawList, detalhePreventivoContentMm, extensaoDaObra, familyDetailContentMm, levelBox, mepSheetSizeMm, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, STAMP_W, stampHeightOf, type SheetDrawList } from '@hestia/render';
+import { areaTableLevelsSizeMm, armaduraDetailContentMm, caixaDaSecaoHorizontalPilar, computeSectionCached, buildSheetDrawList, detalhePreventivoContentMm, extensaoDaObra, familyDetailContentMm, levelBox, mepSheetSizeMm, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, STAMP_W, stampHeightOf, type SheetDrawList } from '@hestia/render';
 import { exportSheetsPdf } from '@hestia/io';
 import { pdfSheetOf } from './sheetImages.ts';
 import { fmtDate, t, useI18n, type Lang } from './i18n.ts';
@@ -12,7 +12,7 @@ import { fmtDate, t, useI18n, type Lang } from './i18n.ts';
 /** Passo da grade para procurar lugar livre (mm). */
 const SPOT_STEP = 10;
 /** Tamanho padrão de uma vista nova (mm de papel); encolhe se não couber na área de desenho. */
-const DEFAULT_SIZE: Record<SheetViewSource['kind'], { w: number; h: number }> = { plan: { w: 180, h: 130 }, areaPlan: { w: 180, h: 130 }, areaTable: { w: 120, h: 120 }, scheduleTable: { w: 200, h: 120 }, sheetList: { w: 180, h: 100 }, mepLegend: { w: 130, h: 60 }, loadSchedule: { w: 230, h: 120 }, mepTable: { w: 210, h: 140 }, preventivoTable: { w: 200, h: 60 }, preventivoNotes: { w: 200, h: 80 }, tabelaDimensionamentoHidraulico: { w: 180, h: 130 }, unifilar: { w: 160, h: 110 }, section: { w: 180, h: 100 }, familyDetail: { w: 180, h: 130 }, detalhePreventivo: { w: 180, h: 130 }, planoEmergencia: { w: 250, h: 170 }, '3d': { w: 180, h: 130 }, freeText: { w: 80, h: 30 }, freeImage: { w: 50, h: 50 } };
+const DEFAULT_SIZE: Record<SheetViewSource['kind'], { w: number; h: number }> = { plan: { w: 180, h: 130 }, areaPlan: { w: 180, h: 130 }, areaTable: { w: 120, h: 120 }, scheduleTable: { w: 200, h: 120 }, armaduraDetail: { w: 180, h: 130 }, sheetList: { w: 180, h: 100 }, mepLegend: { w: 130, h: 60 }, loadSchedule: { w: 230, h: 120 }, mepTable: { w: 210, h: 140 }, preventivoTable: { w: 200, h: 60 }, preventivoNotes: { w: 200, h: 80 }, tabelaDimensionamentoHidraulico: { w: 180, h: 130 }, unifilar: { w: 160, h: 110 }, section: { w: 180, h: 100 }, familyDetail: { w: 180, h: 130 }, detalhePreventivo: { w: 180, h: 130 }, planoEmergencia: { w: 250, h: 170 }, '3d': { w: 180, h: 130 }, freeText: { w: 80, h: 30 }, freeImage: { w: 50, h: 50 } };
 export const SCALE_OPTIONS = [5, 10, 20, 25, 50, 100, 200, 500] as const;
 
 /** Número seguinte da prancha: A-101, A-102, … a partir do que já existe. */
@@ -131,6 +131,7 @@ export function addViewAction(store: ProjectStore, sheetId: Id, view: SheetViewS
   const tamanhoDaVista = (): { w: number; h: number } => {
     if (view.kind === 'areaPlan') return areaPlanSheetSize(store.project, view.planId, vpScale);
     if (view.kind === 'plan' || view.kind === 'section') return fitSizeMm(store.project, view, vpScale, 15) ?? defaultViewSize(s, view);
+    if (view.kind === 'armaduraDetail') return armaduraDetailContentMm(store.project, view, vpScale);
     if (view.kind === 'familyDetail') return familyDetailContentMm(store.project, view, vpScale) ?? defaultViewSize(s, view);
     if (view.kind === 'detalhePreventivo') return detalhePreventivoContentMm(store.project, view, vpScale);
     if (view.kind === 'planoEmergencia') return planoEmergenciaContentMm(store.project, view, vpScale) ?? defaultViewSize(s, view);
@@ -244,6 +245,10 @@ export function viewContentBoxM(p: Project, view: SheetViewSource): { w: number;
 
 /** Tamanho de moldura (mm de papel) que enquadra o conteúdo na escala dada, com folga `padMm` de cada lado. */
 export function fitSizeMm(p: Project, view: SheetViewSource, scale: number, padMm = 8): { w: number; h: number } | null {
+  if (view.kind === 'armaduraDetail') {
+    const size = armaduraDetailContentMm(p, view, scale);
+    return { w: Math.max(20, size.w + padMm * 2), h: Math.max(20, size.h + padMm * 2) };
+  }
   const c = viewContentBoxM(p, view);
   if (!c) return null;
   // 1:50 → 1 m do mundo vale 20 mm de papel.
