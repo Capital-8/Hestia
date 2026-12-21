@@ -2,6 +2,7 @@ export * from './tipos.ts';
 export * from './construtivo/index.ts';
 export * from './perfis.ts';
 export * from './uso.ts';
+export * from './fluxoMatriz.ts';
 export { medirPoligono } from './geometria.ts';
 export { plantaAnalisavel, type EntradaGeometria } from './plantaAnalisavel.ts';
 export { analisarProjeto, analisarPlanta, notaDe as notaCriticaDe, PESO_SEVERIDADE } from './analisar.ts';

@@ -1,134 +1,88 @@
 import type { Lang } from '../../i18n.ts';
 import type { Id } from '../../types.ts';
 import type { Ambiente, PavimentoAnalisavel, ProblemaCritico, Regra } from '../tipos.ts';
-import { normalizarTexto } from '../uso.ts';
+import { analisarFluxo, type ArestaFluxo, type NoFluxo, type ViolacaoFluxo } from '../fluxoMatriz.ts';
 import { nomeDe, problema } from './util.ts';
 
-type Texto = { pt: string; en: string; es: string };
+type Texto = Record<Lang, string>;
 
 function escolher(lang: Lang | undefined, t: Texto): string {
-  if (lang === 'en') return t.en;
-  if (lang === 'es') return t.es;
-  return t.pt;
+  return t[lang ?? 'pt'] ?? t.pt;
 }
 
-const SOCIAIS = new Set(['sala', 'jantar', 'varanda']);
-const PRIVADOS_DE_PASSAGEM = new Set(['closet', 'banho']);
-const ORIGENS_PUBLICAS = new Set(['circulacao', 'escada']);
-const ORIGENS_DE_FALLBACK = new Set(['sala', 'jantar', 'cozinha', 'servico', 'despensa', 'varanda', 'garagem']);
+const ROTULOS_USO: Record<Lang, Record<string, string>> = {
+  pt: {
+    quarto: 'quarto', sala: 'sala', jantar: 'sala de jantar', cozinha: 'cozinha', banho: 'banheiro', lavabo: 'lavabo',
+    servico: 'serviço', despensa: 'despensa', closet: 'closet', escritorio: 'escritório', circulacao: 'circulação',
+    escada: 'escada', garagem: 'garagem', varanda: 'varanda', outro: 'outro uso',
+  },
+  en: {
+    quarto: 'bedroom', sala: 'living room', jantar: 'dining room', cozinha: 'kitchen', banho: 'bathroom', lavabo: 'powder room',
+    servico: 'service area', despensa: 'pantry', closet: 'closet', escritorio: 'office', circulacao: 'circulation',
+    escada: 'stair', garagem: 'garage', varanda: 'veranda', outro: 'other use',
+  },
+  es: {
+    quarto: 'dormitorio', sala: 'salón', jantar: 'comedor', cozinha: 'cocina', banho: 'baño', lavabo: 'aseo',
+    servico: 'área de servicio', despensa: 'despensa', closet: 'vestidor', escritorio: 'estudio', circulacao: 'circulación',
+    escada: 'escalera', garagem: 'garaje', varanda: 'terraza', outro: 'otro uso',
+  },
+  de: {
+    quarto: 'Schlafraum', sala: 'Wohnzimmer', jantar: 'Esszimmer', cozinha: 'Küche', banho: 'Bad', lavabo: 'WC',
+    servico: 'Wirtschaftsbereich', despensa: 'Speisekammer', closet: 'Ankleideraum', escritorio: 'Arbeitszimmer',
+    circulacao: 'Erschließung', escada: 'Treppe', garagem: 'Garage', varanda: 'Veranda', outro: 'andere Nutzung',
+  },
+  fr: {
+    quarto: 'chambre', sala: 'séjour', jantar: 'salle à manger', cozinha: 'cuisine', banho: 'salle de bain', lavabo: 'WC',
+    servico: 'zone de service', despensa: 'cellier', closet: 'dressing', escritorio: 'bureau', circulacao: 'circulation',
+    escada: 'escalier', garagem: 'garage', varanda: 'véranda', outro: 'autre usage',
+  },
+  it: {
+    quarto: 'camera', sala: 'soggiorno', jantar: 'sala da pranzo', cozinha: 'cucina', banho: 'bagno', lavabo: 'WC',
+    servico: 'area di servizio', despensa: 'dispensa', closet: 'cabina armadio', escritorio: 'studio', circulacao: 'circolazione',
+    escada: 'scala', garagem: 'garage', varanda: 'veranda', outro: 'altro uso',
+  },
+  pl: {
+    quarto: 'sypialnia', sala: 'salon', jantar: 'jadalnia', cozinha: 'kuchnia', banho: 'łazienka', lavabo: 'toaleta',
+    servico: 'strefa obsługi', despensa: 'spiżarnia', closet: 'garderoba', escritorio: 'gabinet', circulacao: 'komunikacja',
+    escada: 'schody', garagem: 'garaż', varanda: 'weranda', outro: 'inne przeznaczenie',
+  },
+};
 
-interface Grafo {
-  ambientes: Ambiente[];
-  porId: Map<Id, Ambiente>;
-  vizinhos: Map<Id, Set<Id>>;
-  origens: Set<Id>;
+function rotuloUsoLang(lang: Lang, uso: string): string {
+  const tab = ROTULOS_USO[lang] ?? ROTULOS_USO.pt;
+  return tab[uso] ?? uso;
 }
 
-function montarGrafo(ctx: Parameters<Regra['verifica']>[0]): Grafo {
-  const ambientes: Ambiente[] = [];
+function montarGrafo(ctx: Parameters<Regra['verifica']>[0]): { nos: NoFluxo[]; arestas: ArestaFluxo[]; porId: Map<Id, Ambiente> } {
   const porId = new Map<Id, Ambiente>();
+  const nos: NoFluxo[] = [];
   for (const pav of ctx.planta.pavimentos) {
     for (const a of pav.ambientes) {
-      ambientes.push(a);
       porId.set(a.id, a);
+      nos.push({ id: a.id, uso: a.uso, nome: a.nome, suite: a.suite, comum: a.comum, pavimentoId: a.pavimentoId });
     }
   }
-  const vizinhos = new Map<Id, Set<Id>>(ambientes.map((a) => [a.id, new Set<Id>()]));
-  const ligar = (a: Id, b: Id): void => {
+  const arestas: ArestaFluxo[] = [];
+  const ligar = (a: string, b: string, via?: string): void => {
     if (a === b || !porId.has(a) || !porId.has(b)) return;
-    vizinhos.get(a)!.add(b);
-    vizinhos.get(b)!.add(a);
+    arestas.push({ a, b, ...(via ? { via } : {}) });
   };
-  const origens = new Set<Id>();
   for (const pav of ctx.planta.pavimentos) {
     for (const c of pav.conexoes) {
       if (c.b === 'exterior') {
-        if (c.a !== 'exterior' && porId.has(c.a)) {
-          const a = porId.get(c.a)!;
-          if (!['closet', 'banho', 'lavabo'].includes(a.uso)) origens.add(a.id);
-        }
-      } else if (c.a !== 'exterior') ligar(c.a, c.b);
+        if (c.a !== 'exterior' && porId.has(c.a)) arestas.push({ a: c.a, b: 'exterior', via: c.via });
+      } else if (c.a === 'exterior') {
+        if (porId.has(c.b)) arestas.push({ a: c.b, b: 'exterior', via: c.via });
+      } else ligar(c.a, c.b, c.via);
     }
-    for (const a of pav.ambientes) if (a.comum || ORIGENS_PUBLICAS.has(a.uso)) origens.add(a.id);
     for (const e of pav.escadas) {
-      if (e.ambienteBaseId && e.ambienteTopoId) ligar(e.ambienteBaseId, e.ambienteTopoId);
+      if (e.ambienteBaseId && e.ambienteTopoId) ligar(e.ambienteBaseId, e.ambienteTopoId, 'escada');
     }
   }
   for (const l of ctx.planta.ligacoes) {
-    if (l.ambienteDe && l.ambientePara) ligar(l.ambienteDe, l.ambientePara);
+    if (l.ambienteDe && l.ambientePara) ligar(l.ambienteDe, l.ambientePara, 'escada');
   }
-  if (origens.size === 0) {
-    for (const a of ambientes) if (ORIGENS_DE_FALLBACK.has(a.uso)) origens.add(a.id);
-  }
-  if (origens.size === 0) {
-    for (const a of ambientes) if (!PRIVADOS_DE_PASSAGEM.has(a.uso) && a.uso !== 'lavabo') origens.add(a.id);
-  }
-  return { ambientes, porId, vizinhos, origens };
-}
-
-function alcancaveis(g: Grafo, bloqueados: ReadonlySet<Id> = new Set(), partida?: Id): Set<Id> {
-  const vistos = new Set<Id>();
-  const fila: Id[] = [];
-  const iniciais = partida ? [partida] : [...g.origens];
-  for (const id of iniciais) {
-    if (bloqueados.has(id) || !g.porId.has(id)) continue;
-    vistos.add(id);
-    fila.push(id);
-  }
-  while (fila.length > 0) {
-    const u = fila.shift()!;
-    for (const v of g.vizinhos.get(u) ?? []) {
-      if (vistos.has(v) || bloqueados.has(v)) continue;
-      vistos.add(v);
-      fila.push(v);
-    }
-  }
-  return vistos;
-}
-
-/** Caminho mais curto de uma origem pública até `alvo`, com os ids intermediários. */
-function caminhoDeOrigem(g: Grafo, alvo: Id): Id[] {
-  const pai = new Map<Id, Id | null>();
-  const fila: Id[] = [];
-  for (const id of g.origens) {
-    if (!g.porId.has(id)) continue;
-    pai.set(id, null);
-    fila.push(id);
-  }
-  while (fila.length > 0) {
-    const u = fila.shift()!;
-    if (u === alvo) break;
-    for (const v of g.vizinhos.get(u) ?? []) {
-      if (pai.has(v)) continue;
-      pai.set(v, u);
-      fila.push(v);
-    }
-  }
-  if (!pai.has(alvo)) return [];
-  const cam: Id[] = [];
-  let u: Id | null = alvo;
-  while (u !== null) {
-    cam.unshift(u);
-    u = pai.get(u) ?? null;
-  }
-  return cam;
-}
-
-function nomeLista(ambs: readonly Ambiente[]): string {
-  return ambs.map((a) => nomeDe(a)).join(', ');
-}
-
-function banheiroDeSuite(g: Grafo, b: Ambiente): boolean {
-  if (/suite|master|privativ/.test(normalizarTexto(b.nome))) return true;
-  for (const n of g.vizinhos.get(b.id) ?? []) {
-    const v = g.porId.get(n);
-    if (!v) continue;
-    if (v.uso === 'quarto') return true;
-    if (v.uso === 'closet') {
-      for (const m of g.vizinhos.get(v.id) ?? []) if (g.porId.get(m)?.uso === 'quarto') return true;
-    }
-  }
-  return false;
+  return { nos, arestas, porId };
 }
 
 function pavimentoDe(ctx: Parameters<Regra['verifica']>[0], a: Ambiente): PavimentoAnalisavel {
@@ -144,157 +98,194 @@ export const PASSAGEM_INDEVIDA: Regra = {
   verifica(ctx) {
     const lang = ctx.lang ?? 'pt';
     const g = montarGrafo(ctx);
-    const alcancaveisDeOrigens = alcancaveis(g);
-    const semClosetsEBanhos = alcancaveis(g, new Set(g.ambientes.filter((a) => PRIVADOS_DE_PASSAGEM.has(a.uso)).map((a) => a.id)));
+    const violacoes = analisarFluxo({ ambientes: g.nos, conexoes: g.arestas });
+    const ambienteDe = (id: Id): Ambiente | undefined => g.porId.get(id);
+    const nome = (id: Id): string => {
+      const a = ambienteDe(id);
+      return a ? nomeDe(a) : id;
+    };
+    const nomeLista = (ids: readonly Id[]): string => ids.map(nome).join(', ');
     const out: ProblemaCritico[] = [];
 
-    // 1. Quarto alcançado só passando por closet ou banho (grave).
-    for (const q of g.ambientes.filter((a) => a.uso === 'quarto')) {
-      if (!alcancaveisDeOrigens.has(q.id) || semClosetsEBanhos.has(q.id)) continue;
-      const cam = caminhoDeOrigem(g, q.id);
-      const intermediarios = cam
-        .slice(0, -1)
-        .map((id) => g.porId.get(id))
-        .filter((a): a is Ambiente => !!a && a.uso !== 'quarto' && PRIVADOS_DE_PASSAGEM.has(a.uso));
-      const passagem = intermediarios.length > 0 ? intermediarios : [...(g.vizinhos.get(q.id) ?? [])].map((id) => g.porId.get(id)).filter((a): a is Ambiente => !!a && PRIVADOS_DE_PASSAGEM.has(a.uso));
-      if (passagem.length === 0) continue;
-      out.push(
-        problema(PASSAGEM_INDEVIDA, pavimentoDe(ctx, q), {
-          nivel: 'grave',
-          ambienteIds: [q.id, ...passagem.map((a) => a.id)],
-          mensagem: escolher(lang, {
-            pt: `${nomeDe(q)} só é acessado passando por ${nomeLista(passagem)}: ambiente íntimo alcançado através de closet ou banho, sem acesso independente.`,
-            en: `${nomeDe(q)} is only reached through ${nomeLista(passagem)}: a private room entered through a closet or bathroom, with no independent access.`,
-            es: `${nomeDe(q)} solo se accede pasando por ${nomeLista(passagem)}: ambiente íntimo al que se llega a través de un vestidor o baño, sin acceso independiente.`,
-          }),
-          sugestao: escolher(lang, {
-            pt: 'Dar ao quarto acesso direto a partir de corredor, hall ou circulação; closet e banheiro não devem ser passagem.',
-            en: 'Give the bedroom direct access from a corridor, hall or circulation; closets and bathrooms must not be passages.',
-            es: 'Dar al dormitorio acceso directo desde un pasillo, hall o circulación; el vestidor y el baño no deben ser pasajes.',
-          }),
-        }),
-      );
-    }
-
-    // 2. Banho como passagem para outro ambiente; o banho terminal da suíte (closet → banho) não é passagem.
-    for (const b of g.ambientes.filter((a) => a.uso === 'banho')) {
-      if (!alcancaveisDeOrigens.has(b.id)) continue;
-      const semB = alcancaveis(g, new Set([b.id]));
-      const dependentes = g.ambientes.filter((a) => a.id !== b.id && alcancaveisDeOrigens.has(a.id) && !semB.has(a.id));
-      if (dependentes.length === 0) continue;
-      out.push(
-        problema(PASSAGEM_INDEVIDA, pavimentoDe(ctx, b), {
-          ambienteIds: [b.id, ...dependentes.map((a) => a.id)],
-          mensagem: escolher(lang, {
-            pt: `${nomeDe(b)} é passagem para ${nomeLista(dependentes)}: o banheiro não deve ser caminho entre ambientes.`,
-            en: `${nomeDe(b)} is a passage to ${nomeLista(dependentes)}: a bathroom must not be a route between rooms.`,
-            es: `${nomeDe(b)} es pasaje hacia ${nomeLista(dependentes)}: el baño no debe ser un camino entre ambientes.`,
-          }),
-          sugestao: escolher(lang, {
-            pt: 'Retirar a passagem pelo banheiro e abrir acesso próprio para os ambientes que dependem dele, a partir da circulação ou do ambiente que servem.',
-            en: 'Remove the route through the bathroom and give the rooms that depend on it their own access from circulation or from the room they serve.',
-            es: 'Eliminar el paso por el baño y abrir acceso propio para los ambientes que dependen de él, desde la circulación o desde el ambiente al que sirven.',
-          }),
-        }),
-      );
-    }
-
-    // 3. Lavabo como passagem.
-    for (const l of g.ambientes.filter((a) => a.uso === 'lavabo')) {
-      if (!alcancaveisDeOrigens.has(l.id)) continue;
-      const semL = alcancaveis(g, new Set([l.id]));
-      const dependentes = g.ambientes.filter((a) => a.id !== l.id && alcancaveisDeOrigens.has(a.id) && !semL.has(a.id));
-      if (dependentes.length === 0) continue;
-      out.push(
-        problema(PASSAGEM_INDEVIDA, pavimentoDe(ctx, l), {
-          ambienteIds: [l.id, ...dependentes.map((a) => a.id)],
-          mensagem: escolher(lang, {
-            pt: `${nomeDe(l)} é usado como passagem para ${nomeLista(dependentes)}: o lavabo não deve ligar dois ambientes.`,
-            en: `${nomeDe(l)} is used as a passage to ${nomeLista(dependentes)}: a powder room must not connect two rooms.`,
-            es: `${nomeDe(l)} se usa como pasaje hacia ${nomeLista(dependentes)}: el aseo no debe unir dos ambientes.`,
-          }),
-          sugestao: escolher(lang, {
-            pt: 'Dar aos ambientes vizinhos acesso próprio pela circulação e deixar o lavabo como ambiente terminal.',
-            en: 'Give neighboring rooms their own access from circulation and keep the powder room as a terminal room.',
-            es: 'Dar a los ambientes vecinos acceso propio por la circulación y dejar el aseo como ambiente terminal.',
-          }),
-        }),
-      );
-    }
-
-    // 4. Área de serviço como passagem ou alcançada só atravessando a zona social.
-    for (const s of g.ambientes.filter((a) => a.uso === 'servico')) {
-      if (!alcancaveisDeOrigens.has(s.id)) continue;
-      const semS = alcancaveis(g, new Set([s.id]));
-      const dependentes = g.ambientes.filter((a) => a.id !== s.id && alcancaveisDeOrigens.has(a.id) && !semS.has(a.id));
-      if (dependentes.length > 0) {
-        out.push(
-          problema(PASSAGEM_INDEVIDA, pavimentoDe(ctx, s), {
-            ambienteIds: [s.id, ...dependentes.map((a) => a.id)],
+    const problemasPorTipo = (v: ViolacaoFluxo): ProblemaCritico | null => {
+      const [principalId, ...outros] = v.ambienteIds;
+      const principal = principalId ? ambienteDe(principalId) : undefined;
+      if (!principal) return null;
+      switch (v.tipo) {
+        case 'quartoSoPorPrivado': {
+          const passagem = v.passagemIds && v.passagemIds.length > 0 ? v.passagemIds : outros;
+          return problema(PASSAGEM_INDEVIDA, pavimentoDe(ctx, principal), {
+            nivel: 'grave',
+            ambienteIds: [principal.id, ...passagem],
             mensagem: escolher(lang, {
-              pt: `${nomeDe(s)} é passagem para ${nomeLista(dependentes)}: a área de serviço não deve ser caminho para outros ambientes.`,
-              en: `${nomeDe(s)} is a passage to ${nomeLista(dependentes)}: the service area must not be a route to other rooms.`,
-              es: `${nomeDe(s)} es pasaje hacia ${nomeLista(dependentes)}: el área de servicio no debe ser camino hacia otros ambientes.`,
+              pt: `${nomeDe(principal)} só é acessado passando por ${nomeLista(passagem)}: ambiente íntimo alcançado através de closet ou banho, sem acesso independente.`,
+              en: `${nomeDe(principal)} is only reached through ${nomeLista(passagem)}: a private room entered through a closet or bathroom, with no independent access.`,
+              es: `${nomeDe(principal)} solo se accede pasando por ${nomeLista(passagem)}: ambiente íntimo al que se llega a través de un vestidor o baño, sin acceso independiente.`,
+              de: `${nomeDe(principal)} ist nur über ${nomeLista(passagem)} erreichbar: ein privater Raum, der durch einen Ankleideraum oder ein Bad betreten wird, ohne eigenen Zugang.`,
+              fr: `${nomeDe(principal)} n’est accessible qu’en passant par ${nomeLista(passagem)} : une pièce intime atteinte par un dressing ou une salle de bain, sans accès indépendant.`,
+              it: `${nomeDe(principal)} è raggiungibile solo passando per ${nomeLista(passagem)}: ambiente intimo raggiunto attraverso una cabina armadio o un bagno, senza accesso indipendente.`,
+              pl: `${nomeDe(principal)} jest dostępny tylko przez ${nomeLista(passagem)}: pomieszczenie prywatne dostępne przez garderobę lub łazienkę, bez niezależnego wejścia.`,
+            }),
+            sugestao: escolher(lang, {
+              pt: 'Dar ao quarto acesso direto a partir de corredor, hall ou circulação; closet e banheiro não devem ser passagem.',
+              en: 'Give the bedroom direct access from a corridor, hall or circulation; closets and bathrooms must not be passages.',
+              es: 'Dar al dormitorio acceso directo desde un pasillo, hall o circulación; el vestidor y el baño no deben ser pasajes.',
+              de: 'Dem Schlafraum direkten Zugang von Flur, Diele oder Erschließung geben; Ankleideraum und Bad dürfen keine Durchgänge sein.',
+              fr: 'Donner à la chambre un accès direct depuis un couloir, un hall ou une circulation ; le dressing et la salle de bain ne doivent pas être des passages.',
+              it: 'Dare alla camera accesso diretto da corridoio, hall o circolazione; cabina armadio e bagno non devono essere passaggi.',
+              pl: 'Zapewnić sypialni bezpośredni dostęp z korytarza, holu lub komunikacji; garderoba i łazienka nie mogą być przejściami.',
+            }),
+          });
+        }
+        case 'banhoPassagem': {
+          return problema(PASSAGEM_INDEVIDA, pavimentoDe(ctx, principal), {
+            ambienteIds: [principal.id, ...outros],
+            mensagem: escolher(lang, {
+              pt: `${nomeDe(principal)} é passagem para ${nomeLista(outros)}: o banheiro não deve ser caminho entre ambientes.`,
+              en: `${nomeDe(principal)} is a passage to ${nomeLista(outros)}: a bathroom must not be a route between rooms.`,
+              es: `${nomeDe(principal)} es pasaje hacia ${nomeLista(outros)}: el baño no debe ser un camino entre ambientes.`,
+              de: `${nomeDe(principal)} ist Durchgang zu ${nomeLista(outros)}: ein Bad darf kein Weg zwischen Räumen sein.`,
+              fr: `${nomeDe(principal)} est un passage vers ${nomeLista(outros)} : une salle de bain ne doit pas être un chemin entre pièces.`,
+              it: `${nomeDe(principal)} è un passaggio verso ${nomeLista(outros)}: un bagno non deve essere un percorso tra ambienti.`,
+              pl: `${nomeDe(principal)} jest przejściem do ${nomeLista(outros)}: łazienka nie może być drogą między pomieszczeniami.`,
+            }),
+            sugestao: escolher(lang, {
+              pt: 'Retirar a passagem pelo banheiro e abrir acesso próprio para os ambientes que dependem dele, a partir da circulação ou do ambiente que servem.',
+              en: 'Remove the route through the bathroom and give the rooms that depend on it their own access from circulation or from the room they serve.',
+              es: 'Eliminar el paso por el baño y abrir acceso propio para los ambientes que dependen de él, desde la circulación o desde el ambiente al que sirven.',
+              de: 'Den Durchgang durch das Bad entfernen und den abhängigen Räumen einen eigenen Zugang von der Erschließung oder dem versorgten Raum geben.',
+              fr: 'Supprimer le passage par la salle de bain et donner aux pièces qui en dépendent leur propre accès depuis la circulation ou depuis la pièce desservie.',
+              it: 'Eliminare il passaggio dal bagno e dare agli ambienti che ne dipendono un accesso proprio dalla circolazione o dall’ambiente servito.',
+              pl: 'Usunąć przejście przez łazienkę i zapewnić pomieszczeniom od niej zależnym własny dostęp z komunikacji albo z obsługiwanego pomieszczenia.',
+            }),
+          });
+        }
+        case 'lavaboPassagem': {
+          return problema(PASSAGEM_INDEVIDA, pavimentoDe(ctx, principal), {
+            ambienteIds: [principal.id, ...outros],
+            mensagem: escolher(lang, {
+              pt: `${nomeDe(principal)} é usado como passagem para ${nomeLista(outros)}: o lavabo não deve ligar dois ambientes.`,
+              en: `${nomeDe(principal)} is used as a passage to ${nomeLista(outros)}: a powder room must not connect two rooms.`,
+              es: `${nomeDe(principal)} se usa como pasaje hacia ${nomeLista(outros)}: el aseo no debe unir dos ambientes.`,
+              de: `${nomeDe(principal)} wird als Durchgang zu ${nomeLista(outros)} genutzt: ein WC darf keine zwei Räume verbinden.`,
+              fr: `${nomeDe(principal)} sert de passage vers ${nomeLista(outros)} : un WC ne doit pas relier deux pièces.`,
+              it: `${nomeDe(principal)} è usato come passaggio verso ${nomeLista(outros)}: un WC non deve unire due ambienti.`,
+              pl: `${nomeDe(principal)} służy jako przejście do ${nomeLista(outros)}: toaleta nie może łączyć dwóch pomieszczeń.`,
+            }),
+            sugestao: escolher(lang, {
+              pt: 'Dar aos ambientes vizinhos acesso próprio pela circulação e deixar o lavabo como ambiente terminal.',
+              en: 'Give neighboring rooms their own access from circulation and keep the powder room as a terminal room.',
+              es: 'Dar a los ambientes vecinos acceso propio por la circulación y dejar el aseo como ambiente terminal.',
+              de: 'Den Nachbarräumen eigenen Zugang über die Erschließung geben und das WC als Endraum belassen.',
+              fr: 'Donner aux pièces voisines leur propre accès par la circulation et laisser le WC comme pièce terminale.',
+              it: 'Dare agli ambienti vicini accesso proprio dalla circolazione e lasciare il WC come ambiente terminale.',
+              pl: 'Zapewnić sąsiednim pomieszczeniom własny dostęp z komunikacji i pozostawić toaletę jako pomieszczenie końcowe.',
+            }),
+          });
+        }
+        case 'servicoPassagem': {
+          return problema(PASSAGEM_INDEVIDA, pavimentoDe(ctx, principal), {
+            ambienteIds: [principal.id, ...outros],
+            mensagem: escolher(lang, {
+              pt: `${nomeDe(principal)} é passagem para ${nomeLista(outros)}: a área de serviço não deve ser caminho para outros ambientes.`,
+              en: `${nomeDe(principal)} is a passage to ${nomeLista(outros)}: the service area must not be a route to other rooms.`,
+              es: `${nomeDe(principal)} es pasaje hacia ${nomeLista(outros)}: el área de servicio no debe ser camino hacia otros ambientes.`,
+              de: `${nomeDe(principal)} ist Durchgang zu ${nomeLista(outros)}: der Wirtschaftsbereich darf kein Weg zu anderen Räumen sein.`,
+              fr: `${nomeDe(principal)} est un passage vers ${nomeLista(outros)} : la zone de service ne doit pas être un chemin vers d’autres pièces.`,
+              it: `${nomeDe(principal)} è un passaggio verso ${nomeLista(outros)}: l’area di servizio non deve essere un percorso verso altri ambienti.`,
+              pl: `${nomeDe(principal)} jest przejściem do ${nomeLista(outros)}: strefa obsługi nie może być drogą do innych pomieszczeń.`,
             }),
             sugestao: escolher(lang, {
               pt: 'Retirar a passagem pela área de serviço e dar acesso independente aos ambientes que dependem dela.',
               en: 'Remove the route through the service area and give the rooms that depend on it independent access.',
               es: 'Eliminar el paso por el área de servicio y dar acceso independiente a los ambientes que dependen de ella.',
+              de: 'Den Durchgang durch den Wirtschaftsbereich entfernen und den abhängigen Räumen eigenen Zugang geben.',
+              fr: 'Supprimer le passage par la zone de service et donner un accès indépendant aux pièces qui en dépendent.',
+              it: 'Eliminare il passaggio dall’area di servizio e dare accesso indipendente agli ambienti che ne dipendono.',
+              pl: 'Usunąć przejście przez strefę obsługi i zapewnić pomieszczeniom od niej zależnym niezależny dostęp.',
             }),
-          }),
-        );
-        continue;
+          });
+        }
+        case 'servicoSoSocial': {
+          return problema(PASSAGEM_INDEVIDA, pavimentoDe(ctx, principal), {
+            ambienteIds: [principal.id, ...outros],
+            mensagem: escolher(lang, {
+              pt: `${nomeDe(principal)} só se alcança atravessando a zona social (${nomeLista(outros)}) e não tem saída externa: roupa, lixo e serviço cruzam a sala.`,
+              en: `${nomeDe(principal)} can only be reached through the social zone (${nomeLista(outros)}) and has no outside exit: laundry, waste and service traffic cross the living area.`,
+              es: `${nomeDe(principal)} solo se alcanza atravesando la zona social (${nomeLista(outros)}) y no tiene salida exterior: ropa, residuos y servicio cruzan la sala.`,
+              de: `${nomeDe(principal)} ist nur über den Wohnbereich (${nomeLista(outros)}) erreichbar und hat keinen Ausgang nach außen: Wäsche, Abfall und Dienstwege kreuzen das Wohnzimmer.`,
+              fr: `${nomeDe(principal)} n’est accessible qu’en traversant la zone sociale (${nomeLista(outros)}) et n’a pas de sortie extérieure : linge, déchets et service traversent le séjour.`,
+              it: `${nomeDe(principal)} è raggiungibile solo attraversando la zona sociale (${nomeLista(outros)}) e non ha uscita esterna: biancheria, rifiuti e servizio attraversano il soggiorno.`,
+              pl: `${nomeDe(principal)} jest dostępny tylko przez strefę dzienną (${nomeLista(outros)}) i nie ma wyjścia na zewnątrz: pranie, odpady i obsługa przechodzą przez salon.`,
+            }),
+            sugestao: escolher(lang, {
+              pt: 'Ligar a área de serviço à cozinha ou a um corredor de serviço e prever saída para a área externa.',
+              en: 'Connect the service area to the kitchen or a service corridor and provide an exit to the outside.',
+              es: 'Conectar el área de servicio con la cocina o con un pasillo de servicio y prever salida al exterior.',
+              de: 'Den Wirtschaftsbereich mit der Küche oder einem Dienstflur verbinden und einen Ausgang nach außen vorsehen.',
+              fr: 'Relier la zone de service à la cuisine ou à un couloir de service et prévoir une sortie extérieure.',
+              it: 'Collegare l’area di servizio alla cucina o a un corridoio di servizio e prevedere un’uscita esterna.',
+              pl: 'Połączyć strefę obsługi z kuchnią lub korytarzem obsługowym i zapewnić wyjście na zewnątrz.',
+            }),
+          });
+        }
+        case 'banhoSuiteCirc': {
+          return problema(PASSAGEM_INDEVIDA, pavimentoDe(ctx, principal), {
+            ambienteIds: [principal.id, ...outros],
+            mensagem: escolher(lang, {
+              pt: `${nomeDe(principal)} é o banheiro da suíte e abre direto para ${nomeLista(outros)}: quem passa na circulação acessa e vê o banheiro da suíte.`,
+              en: `${nomeDe(principal)} is the suite bathroom and opens directly onto ${nomeLista(outros)}: people in the circulation can access and see the suite bathroom.`,
+              es: `${nomeDe(principal)} es el baño de la suite y abre directamente hacia ${nomeLista(outros)}: quien pasa por la circulación accede y ve el baño de la suite.`,
+              de: `${nomeDe(principal)} ist das Suitebad und öffnet direkt zur ${nomeLista(outros)}: Wer die Erschließung passiert, betritt und sieht das Suitebad.`,
+              fr: `${nomeDe(principal)} est la salle de bain de la suite et ouvre directement sur ${nomeLista(outros)} : les personnes dans la circulation accèdent et voient la salle de bain de la suite.`,
+              it: `${nomeDe(principal)} è il bagno della suite e apre direttamente su ${nomeLista(outros)}: chi passa nella circolazione accede e vede il bagno della suite.`,
+              pl: `${nomeDe(principal)} jest łazienką sypialni i otwiera się bezpośrednio na ${nomeLista(outros)}: osoby przechodzące korytarzem mają dostęp i widzą łazienkę.`,
+            }),
+            sugestao: escolher(lang, {
+              pt: 'Fechar a ligação do banheiro com a circulação e dar acesso apenas pelo quarto ou pelo closet da suíte.',
+              en: 'Close the bathroom opening to the circulation and give access only from the bedroom or the suite closet.',
+              es: 'Cerrar la conexión del baño con la circulación y dar acceso solo desde el dormitorio o el vestidor de la suite.',
+              de: 'Die Öffnung des Bades zur Erschließung schließen und Zugang nur vom Schlafraum oder Ankleideraum der Suite geben.',
+              fr: 'Fermer l’ouverture de la salle de bain sur la circulation et donner accès uniquement depuis la chambre ou le dressing de la suite.',
+              it: 'Chiudere l’apertura del bagno sulla circolazione e dare accesso solo dalla camera o dalla cabina armadio della suite.',
+              pl: 'Zamknąć otwarcie łazienki na komunikację i zapewnić dostęp tylko z sypialni lub garderoby.',
+            }),
+          });
+        }
+        case 'ligacaoProibida': {
+          const primeiroOutro = outros[0];
+          const outro = primeiroOutro ? ambienteDe(primeiroOutro) : undefined;
+          if (!outro) return null;
+          return problema(PASSAGEM_INDEVIDA, pavimentoDe(ctx, principal), {
+            ambienteIds: [principal.id, outro.id],
+            mensagem: escolher(lang, {
+              pt: `${nomeDe(principal)} e ${nomeDe(outro)} não podem ter ligação direta (${rotuloUsoLang(lang, principal.uso)} ↔ ${rotuloUsoLang(lang, outro.uso)}).`,
+              en: `${nomeDe(principal)} and ${nomeDe(outro)} cannot be directly connected (${rotuloUsoLang(lang, principal.uso)} ↔ ${rotuloUsoLang(lang, outro.uso)}).`,
+              es: `${nomeDe(principal)} y ${nomeDe(outro)} no pueden tener conexión directa (${rotuloUsoLang(lang, principal.uso)} ↔ ${rotuloUsoLang(lang, outro.uso)}).`,
+              de: `${nomeDe(principal)} und ${nomeDe(outro)} dürfen nicht direkt verbunden sein (${rotuloUsoLang(lang, principal.uso)} ↔ ${rotuloUsoLang(lang, outro.uso)}).`,
+              fr: `${nomeDe(principal)} et ${nomeDe(outro)} ne peuvent pas être reliés directement (${rotuloUsoLang(lang, principal.uso)} ↔ ${rotuloUsoLang(lang, outro.uso)}).`,
+              it: `${nomeDe(principal)} e ${nomeDe(outro)} non possono essere collegati direttamente (${rotuloUsoLang(lang, principal.uso)} ↔ ${rotuloUsoLang(lang, outro.uso)}).`,
+              pl: `${nomeDe(principal)} i ${nomeDe(outro)} nie mogą być bezpośrednio połączone (${rotuloUsoLang(lang, principal.uso)} ↔ ${rotuloUsoLang(lang, outro.uso)}).`,
+            }),
+            sugestao: escolher(lang, {
+              pt: 'Separar os ambientes e ligar cada um pelo acesso permitido: quarto pela circulação, closet e banho de suíte pelo quarto, lavabo e serviço como terminais.',
+              en: 'Separate the rooms and connect each through the allowed access: bedroom from circulation, suite closet and bathroom from the bedroom, powder room and service as terminals.',
+              es: 'Separar los ambientes y conectar cada uno por el acceso permitido: dormitorio por la circulación, vestidor y baño de suite por el dormitorio, aseo y servicio como terminales.',
+              de: 'Die Räume trennen und jeden über den zulässigen Zugang anbinden: Schlafraum an die Erschließung, Ankleideraum und Suitebad an den Schlafraum, WC und Wirtschaftsbereich als Endräume.',
+              fr: 'Séparer les pièces et relier chacune par l’accès autorisé : chambre depuis la circulation, dressing et salle de bain de suite depuis la chambre, WC et service comme pièces terminales.',
+              it: 'Separare gli ambienti e collegare ciascuno con l’accesso consentito: camera dalla circolazione, cabina armadio e bagno della suite dalla camera, WC e servizio come terminali.',
+              pl: 'Rozdzielić pomieszczenia i połączyć każde dozwolonym dostępem: sypialnię z komunikacji, garderobę i łazienkę z sypialni, toaletę i strefę obsługi jako pomieszczenia końcowe.',
+            }),
+          });
+        }
+        default:
+          return null;
       }
-      const temSaidaExterna = ctx.planta.pavimentos.some((p) => p.id === s.pavimentoId && p.conexoes.some((c) => (c.a === s.id && c.b === 'exterior') || (c.b === s.id && c.a === 'exterior')));
-      if (temSaidaExterna) continue;
-      // Só alcança o resto da casa atravessando uma sala/jantar/varanda? Procura saída sem passar por ambiente social.
-      const semSociais = new Set(g.ambientes.filter((a) => SOCIAIS.has(a.uso)).map((a) => a.id));
-      const vistos = alcancaveis(g, semSociais, s.id);
-      const chegouForaDoServico = [...vistos].some((id) => {
-        const a = g.porId.get(id);
-        return !!a && a.id !== s.id && a.uso !== 'servico' && a.uso !== 'despensa';
-      });
-      const sociaisVizinhos = [...(g.vizinhos.get(s.id) ?? [])].map((id) => g.porId.get(id)).filter((a): a is Ambiente => !!a && SOCIAIS.has(a.uso));
-      if (chegouForaDoServico || sociaisVizinhos.length === 0) continue;
-      out.push(
-        problema(PASSAGEM_INDEVIDA, pavimentoDe(ctx, s), {
-          ambienteIds: [s.id, ...sociaisVizinhos.map((a) => a.id)],
-          mensagem: escolher(lang, {
-            pt: `${nomeDe(s)} só se alcança atravessando a zona social (${nomeLista(sociaisVizinhos)}) e não tem saída externa: roupa, lixo e serviço cruzam a sala.`,
-            en: `${nomeDe(s)} can only be reached through the social zone (${nomeLista(sociaisVizinhos)}) and has no outside exit: laundry, waste and service traffic cross the living area.`,
-            es: `${nomeDe(s)} solo se alcanza atravesando la zona social (${nomeLista(sociaisVizinhos)}) y no tiene salida exterior: ropa, residuos y servicio cruzan la sala.`,
-          }),
-          sugestao: escolher(lang, {
-            pt: 'Ligar a área de serviço à cozinha ou a um corredor de serviço e prever saída para a área externa.',
-            en: 'Connect the service area to the kitchen or a service corridor and provide an exit to the outside.',
-            es: 'Conectar el área de servicio con la cocina o con un pasillo de servicio y prever salida al exterior.',
-          }),
-        }),
-      );
-    }
+    };
 
-    // 5. Banho de suíte acessível diretamente pela circulação.
-    for (const b of g.ambientes.filter((a) => a.uso === 'banho')) {
-      if (!banheiroDeSuite(g, b)) continue;
-      const dir = [...(g.vizinhos.get(b.id) ?? [])]
-        .map((id) => g.porId.get(id))
-        .filter((a): a is Ambiente => !!a && (a.uso === 'circulacao' || a.uso === 'escada'));
-      if (dir.length === 0) continue;
-      out.push(
-        problema(PASSAGEM_INDEVIDA, pavimentoDe(ctx, b), {
-          ambienteIds: [b.id, ...dir.map((a) => a.id)],
-          mensagem: escolher(lang, {
-            pt: `${nomeDe(b)} é o banheiro da suíte e abre direto para ${nomeLista(dir)}: quem passa na circulação acessa e vê o banheiro da suíte.`,
-            en: `${nomeDe(b)} is the suite bathroom and opens directly onto ${nomeLista(dir)}: people in the circulation can access and see the suite bathroom.`,
-            es: `${nomeDe(b)} es el baño de la suite y abre directamente hacia ${nomeLista(dir)}: quien pasa por la circulación accede y ve el baño de la suite.`,
-          }),
-          sugestao: escolher(lang, {
-            pt: 'Fechar a ligação do banheiro com a circulação e dar acesso apenas pelo quarto ou pelo closet da suíte.',
-            en: 'Close the bathroom opening to the circulation and give access only from the bedroom or the suite closet.',
-            es: 'Cerrar la conexión del baño con la circulación y dar acceso solo desde el dormitorio o el vestidor de la suite.',
-          }),
-        }),
-      );
+    for (const v of violacoes) {
+      const p = problemasPorTipo(v);
+      if (p) out.push(p);
     }
 
     return out;

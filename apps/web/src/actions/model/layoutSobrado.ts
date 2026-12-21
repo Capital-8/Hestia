@@ -7,12 +7,13 @@
 
 import { ActionError } from '@hestia/action-api';
 import type { Vec2 } from '@hestia/geom';
-import { defaultUnits, formatQuantity } from '@hestia/model';
+import { defaultUnits, formatQuantity, type Lang } from '@hestia/model';
 import {
   acharParedeEntre,
   distribuir,
   r4,
   subdividirParedes,
+  validarFluxoPlanejado,
   type AmbientePlanejado,
   type CelulaGrid,
   type PortaPlanejada,
@@ -45,6 +46,7 @@ export interface ProgramaSobrado {
   readonly piso: number;
   readonly largura?: number;
   readonly profundidade?: number;
+  readonly lang?: Lang;
 }
 
 export interface PlantaSobrado {
@@ -238,7 +240,8 @@ export function planejarSobrado(prog: ProgramaSobrado): PlantaSobrado {
   const celulasSup: CelulaGrid[] = [];
   const ambsSup: AmbientePlanejado[] = [];
   const frontSpan = xEnd - frontBathEnd;
-  const temClosetMaster = frontSpan >= 7.8;
+  // Closet é ligação interna da suíte: só nasce quando o quarto da frente é suíte (nunca ligado à sala íntima).
+  const temClosetMaster = prog.quartosSuperior >= 2 && prog.suites >= 1 && frontSpan >= 7.8;
   const closetEnd = temClosetMaster ? r4(frontBathEnd + Math.max(LARG_CLOSET, frontSpan - 7.3)) : frontBathEnd;
   const supFrontKey = prog.quartosSuperior === 1 ? 'sup_estar' : qDefs[0]!.chave;
   const supFrontNome = prog.quartosSuperior === 1 ? 'Sala Íntima' : qDefs[0]!.nome;
@@ -329,34 +332,38 @@ export function planejarSobrado(prog: ProgramaSobrado): PlantaSobrado {
   const lastRearBath = [...rearSupSlots].reverse().find((s) => s.uso === 'banho' && s.chave !== 'sup_br_extra')!;
   const brExtraBox = rearBoxes.get('sup_br_extra');
 
+  const terreo = planejarTerreoSobrado({
+    x0,
+    y0,
+    y2,
+    y3,
+    xEnd,
+    xEsc,
+    frontBathStart,
+    frontBathCount,
+    largBanho: LARG_BANHO,
+    formato,
+    lavabo: prog.lavabo,
+    lavanderia: prog.lavanderia,
+    quartosTerreo: prog.quartosTerreo,
+    banheirosSuperior: prog.banheirosSuperior,
+    xWetRearL: rearBoxes.get(firstRearBath.chave)!.x0,
+    xWetRearR: rearBoxes.get(lastRearBath.chave)!.x1,
+    brExtraBox: brExtraBox ? { x0: brExtraBox.x0, x1: brExtraBox.x1 } : undefined,
+  });
+  const superior: PlantaPavimento = {
+    ambientes: ambsSup,
+    paredes: paredesSup,
+    portas: portasSup,
+    janelas: paredesComJanelas(ambsSup, paredesSup, new Set([supFrontKey, eastRearSlot.chave])),
+  };
+  validarFluxoPlanejado(terreo, prog.lang, 'terreo');
+  validarFluxoPlanejado(superior, prog.lang, 'superior');
   return {
     largura: W,
     profundidade: D,
-    terreo: planejarTerreoSobrado({
-      x0,
-      y0,
-      y2,
-      y3,
-      xEnd,
-      xEsc,
-      frontBathStart,
-      frontBathCount,
-      largBanho: LARG_BANHO,
-      formato,
-      lavabo: prog.lavabo,
-      lavanderia: prog.lavanderia,
-      quartosTerreo: prog.quartosTerreo,
-      banheirosSuperior: prog.banheirosSuperior,
-      xWetRearL: rearBoxes.get(firstRearBath.chave)!.x0,
-      xWetRearR: rearBoxes.get(lastRearBath.chave)!.x1,
-      brExtraBox: brExtraBox ? { x0: brExtraBox.x0, x1: brExtraBox.x1 } : undefined,
-    }),
-    superior: {
-      ambientes: ambsSup,
-      paredes: paredesSup,
-      portas: portasSup,
-      janelas: paredesComJanelas(ambsSup, paredesSup, new Set([supFrontKey, eastRearSlot.chave])),
-    },
+    terreo,
+    superior,
     escada: montarPlanoEscadaSobrado({
       formato,
       x0,

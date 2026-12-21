@@ -56,14 +56,14 @@ const CASOS: readonly Caso[] = [
     acao: 'casa.criar',
     params: { levelId: 'lv_0', quartos: 2, suites: 1, banheiros: 2, cozinhaIntegrada: true, lavanderia: true, telhado: true, largura: 14, profundidade: 10 },
     desc: 'casa 2q 1su 2b, cozinha integrada, lavanderia, telhado, 14 × 10',
-    falhasConhecidas: [C.vergas, C.dobradica, C.externas, C.dims, C.servicoLav, C.gourmet, C.corredor, C.critPass],
+    falhasConhecidas: [C.vergas, C.dobradica, C.externas, C.dims, C.gourmet, C.corredor],
   },
   {
     id: 'C3',
     acao: 'casa.criar',
     params: { levelId: 'lv_0', quartos: 3, suites: 2, banheiros: 3, cozinhaIntegrada: false, lavanderia: true, telhado: false },
     desc: 'casa 3q 2su 3b, cozinha separada, lavanderia, sem telhado, dimensões automáticas',
-    falhasConhecidas: [C.cobertura, C.vergas, C.dobradica, C.externas, C.dims, C.servicoLav, C.gourmet],
+    falhasConhecidas: [C.cobertura, C.vergas, C.dobradica, C.externas, C.dims, C.gourmet],
   },
   {
     id: 'C4',
@@ -77,7 +77,7 @@ const CASOS: readonly Caso[] = [
     acao: 'casa.criar',
     params: { levelId: 'lv_0', quartos: 3, suites: 3, banheiros: 3, cozinhaIntegrada: false, lavanderia: true, telhado: true, largura: 13.8, profundidade: 8.2 },
     desc: 'casa 3q 3su 3b, cozinha separada, lavanderia, telhado, 13,8 × 8,2',
-    falhasConhecidas: [C.vergas, C.dobradica, C.externas, C.dims, C.servicoLav, C.gourmet],
+    falhasConhecidas: [C.vergas, C.dobradica, C.externas, C.dims, C.gourmet],
   },
   {
     id: 'S1',
@@ -119,7 +119,7 @@ const CASOS: readonly Caso[] = [
     acao: 'sobrado.criar',
     params: { terreoLevelId: 'lv_0', superiorLevelId: 'lv_1', quartosTerreo: 2, quartosSuperior: 3, suites: 0, banheirosSuperior: 1, cozinhaIntegrada: true, lavabo: false, lavanderia: false, telhado: false },
     desc: 'sobrado 5q (2 térreos + 3 superiores) 0su 1b, cozinha integrada, sem lavanderia, sem telhado, dimensões automáticas',
-    falhasConhecidas: [C.cobertura, C.chegada, C.vergas, C.dobradica, C.externas, C.guarda, C.dims, C.socialEntrada, C.quartoTerreo2, C.privacidade, C.gourmet, C.corredor],
+    falhasConhecidas: [C.cobertura, C.chegada, C.vergas, C.dobradica, C.externas, C.guarda, C.dims, C.socialEntrada, C.gourmet, C.corredor],
   },
   {
     id: 'S7',
