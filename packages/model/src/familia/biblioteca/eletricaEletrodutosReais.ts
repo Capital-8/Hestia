@@ -129,7 +129,7 @@ function eletrodutoCorrugado(
         'tubo',
         'Corrugado ondulado',
         'tubo',
-        { tipo: 'revolucao', perfil: perfilCorrugado('L', 'nOndas', 'amp', 'De', 'e', 32), angulo: '360', segmentos: '16' },
+        { tipo: 'revolucao', perfil: perfilCorrugado('L', 'nOndas', 'amp', 'De', 'e', 64), angulo: '360', segmentos: '12' },
         ['0', '0', '0'],
         material,
       ),

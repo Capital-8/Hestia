@@ -9,6 +9,8 @@ import {
   ligEletrocalha,
   numeroParam,
   perfilU,
+  perfilUVarredura,
+  retangulo,
   simboloCaixa,
   simboloPlanta,
   anel,
@@ -97,7 +99,7 @@ export const FAMILIA_ELETROCALHA_CURVA_REAL: Familia = familiaReal({
       'conexao',
       {
         tipo: 'varredura',
-        perfil: perfilU(),
+        perfil: perfilUVarredura('P', 'A', 'e'),
         caminho: { pontos: [['0', '0', '0'], ['0', '0', 'Rc'], ['Rc', '0', 'Rc']], raios: ['Rc'], segmentosPorCurva: '8' },
       },
       ['0', '0', '0'],
@@ -114,23 +116,23 @@ export const FAMILIA_ELETROCALHA_CURVA_REAL: Familia = familiaReal({
   simbolos: [simboloCaixa('0', '-P / 2', 'L', 'P / 2')],
 });
 
-/** Tê de eletrocalha perfilada: principal em X (pontas A e B) e ramal em +Y (ponta C). */
+/** Tê de eletrocalha perfilada: principal ao longo de Z (pontas A e B) e ramal em +X (ponta C), U aberto em cima. */
 export const FAMILIA_ELETROCALHA_TE_REAL: Familia = familiaReal({
   id: 'fam_eletrocalha_perfurada_te',
   nome: 'Tê de eletrocalha perfilada',
-  descricao: 'Tê de eletrocalha perfilada em U, padrão 50×50, 100×50, 150×50 e 200×100 mm: principal em X (pontas A e B) e ramal em +Y (ponta C). Três ligações retangulares de eletrocalha. Valor típico de mercado (conferir).',
+  descricao: 'Tê de eletrocalha perfilada em U, padrão 50×50, 100×50, 150×50 e 200×100 mm: principal ao longo de Z (pontas A e B) e ramal em +X (ponta C). Três ligações retangulares de eletrocalha. Valor típico de mercado (conferir).',
   parametros: [
     derivado('Ce', 'Distância do centro à ponta', '2 * P'),
     ...parametrosCalha({ lPadrao: 400 }),
   ],
   corpos: [
-    corpo('principal', 'Principal', 'conexao', { tipo: 'extrusao', perfil: { tipo: 'retanguloOco', largura: 'P', altura: 'A', espessura: 'e' }, comprimento: '2 * Ce' }, ['0 - Ce', '0', '0'], MAT, ['0', '90', '0']),
-    corpo('ramal', 'Ramal', 'conexao', { tipo: 'extrusao', perfil: { tipo: 'retanguloOco', largura: 'A', altura: 'P', espessura: 'e' }, comprimento: 'Ce' }, ['0', 'A / 2', '0'], MAT, ['-90', '0', '0']),
+    corpo('principal', 'Principal', 'conexao', { tipo: 'extrusao', perfil: perfilU('P', 'A', 'e'), comprimento: '2 * Ce' }, ['0', '0', '0 - Ce'], MAT),
+    corpo('ramal', 'Ramal', 'conexao', { tipo: 'extrusao', perfil: perfilU('P', 'A', 'e'), comprimento: 'Ce' }, ['0', '0', '0'], MAT, ['0', '90', '0']),
   ],
   ligacoes: [
-    ligEletrocalha('a', 'Ponta A', ['0 - Ce', '0', '0'], ['-1', '0', '0']),
-    ligEletrocalha('b', 'Ponta B', ['Ce', '0', '0'], ['1', '0', '0']),
-    ligEletrocalha('c', 'Ramal C', ['0', 'A / 2 + Ce', '0'], ['0', '1', '0']),
+    ligEletrocalha('a', 'Ponta A', ['0', '0', '0 - Ce'], ['0', '0', '-1']),
+    ligEletrocalha('b', 'Ponta B', ['0', '0', 'Ce'], ['0', '0', '1']),
+    ligEletrocalha('c', 'Ramal C', ['Ce', '0', '0'], ['1', '0', '0']),
   ],
   ifc: IFC_TE,
   tipos: tiposCalha((d) => ({ L: 4 * d.P, e: 1.5 })),
@@ -138,24 +140,24 @@ export const FAMILIA_ELETROCALHA_TE_REAL: Familia = familiaReal({
   simbolos: [simboloCaixa('0', '-P / 2', 'L', 'P / 2')],
 });
 
-/** Cruzamento de eletrocalha perfilada: quatro pontas (A/B em X, C/D em Y). */
+/** Cruzamento de eletrocalha perfilada: quatro pontas (A/B em Z, C/D em X), U aberto em cima. */
 export const FAMILIA_ELETROCALHA_CRUZAMENTO_REAL: Familia = familiaReal({
   id: 'fam_eletrocalha_perfurada_cruzamento',
   nome: 'Cruzamento de eletrocalha perfilada',
-  descricao: 'Cruzamento de eletrocalha perfilada em U, padrão 50×50, 100×50, 150×50 e 200×100 mm: corrida em X (pontas A e B) e travessa em Y (pontas C e D), com quatro ligações retangulares de eletrocalha. Valor típico de mercado (conferir).',
+  descricao: 'Cruzamento de eletrocalha perfilada em U, padrão 50×50, 100×50, 150×50 e 200×100 mm: corrida em Z (pontas A e B) e travessa em X (pontas C e D), com quatro ligações retangulares de eletrocalha. Valor típico de mercado (conferir).',
   parametros: [
     derivado('Ce', 'Distância do centro à ponta', '2 * P'),
     ...parametrosCalha({ lPadrao: 400 }),
   ],
   corpos: [
-    corpo('corridaX', 'Corrida em X', 'conexao', { tipo: 'extrusao', perfil: { tipo: 'retanguloOco', largura: 'P', altura: 'A', espessura: 'e' }, comprimento: '2 * Ce' }, ['0 - Ce', '0', '0'], MAT, ['0', '90', '0']),
-    corpo('corridaY', 'Corrida em Y', 'conexao', { tipo: 'extrusao', perfil: { tipo: 'retanguloOco', largura: 'P', altura: 'A', espessura: 'e' }, comprimento: '2 * Ce' }, ['0', '0 - Ce', '0'], MAT, ['-90', '0', '0']),
+    corpo('corridaZ', 'Corrida em Z', 'conexao', { tipo: 'extrusao', perfil: perfilU('P', 'A', 'e'), comprimento: '2 * Ce' }, ['0', '0', '0 - Ce'], MAT),
+    corpo('corridaX', 'Travessa em X', 'conexao', { tipo: 'extrusao', perfil: perfilU('P', 'A', 'e'), comprimento: '2 * Ce' }, ['0 - Ce', '0', '0'], MAT, ['0', '90', '0']),
   ],
   ligacoes: [
-    ligEletrocalha('a', 'Ponta A', ['0 - Ce', '0', '0'], ['-1', '0', '0']),
-    ligEletrocalha('b', 'Ponta B', ['Ce', '0', '0'], ['1', '0', '0']),
-    ligEletrocalha('c', 'Ponta C', ['0', '0 - Ce', '0'], ['0', '-1', '0']),
-    ligEletrocalha('d', 'Ponta D', ['0', 'Ce', '0'], ['0', '1', '0']),
+    ligEletrocalha('a', 'Ponta A', ['0', '0', '0 - Ce'], ['0', '0', '-1']),
+    ligEletrocalha('b', 'Ponta B', ['0', '0', 'Ce'], ['0', '0', '1']),
+    ligEletrocalha('c', 'Ponta C', ['0 - Ce', '0', '0'], ['-1', '0', '0']),
+    ligEletrocalha('d', 'Ponta D', ['Ce', '0', '0'], ['1', '0', '0']),
   ],
   ifc: IFC_CRUZ,
   tipos: tiposCalha((d) => ({ L: 4 * d.P, e: 1.5 })),
@@ -254,7 +256,7 @@ export const FAMILIA_LEITO_CABOS_RETA: Familia = familiaReal({
   corpos: [
     corpo('trilhoEsq', 'Trilho lateral esquerdo', 'corpo', { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: 'e', altura: 'A' }, comprimento: 'L' }, ['-(P / 2) + e / 2', '0', '0'], MAT),
     corpo('trilhoDir', 'Trilho lateral direito', 'corpo', { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: 'e', altura: 'A' }, comprimento: 'L' }, ['P / 2 - e / 2', '0', '0'], MAT),
-    corpo('travessa', 'Travessa do leito', 'corpo', { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: 'P', altura: 'e' }, comprimento: 'larguraTrav' }, ['0', '-A / 2 + e / 2', 'e + (i - 1) * passo'], MAT, undefined, { repetir: 'nTrav' }),
+    corpo('travessa', 'Travessa do leito', 'corpo', { tipo: 'extrusao', perfil: retangulo('P - e', 'A / 5'), comprimento: '4 * e' }, ['0', '-A / 2 + A / 10', 'e + (i - 1) * passo'], MAT, undefined, { repetir: 'nTrav' }),
   ],
   ligacoes: [
     ligEletrocalha('a', 'Ponta A', ['0', '0', '0'], ['0', '0', '-1']),
@@ -280,7 +282,7 @@ export const FAMILIA_LEITO_CABOS_CURVA: Familia = familiaReal({
       'trilhoEsq',
       'Trilho externo',
       'corpo',
-      { tipo: 'varredura', perfil: { tipo: 'retangulo', largura: 'e', altura: 'A' }, caminho: { pontos: [['0', '0', '0'], ['0', '0', 'Rc'], ['Rc', '0', 'Rc']], raios: ['Rc'], segmentosPorCurva: '8' } },
+      { tipo: 'varredura', perfil: { tipo: 'retangulo', largura: 'A', altura: 'e' }, caminho: { pontos: [['0', '0', '0'], ['0', '0', 'Rc'], ['Rc', '0', 'Rc']], raios: ['Rc'], segmentosPorCurva: '8' } },
       ['-(P / 2) + e / 2', '0', '0'],
       MAT,
     ),
@@ -288,9 +290,21 @@ export const FAMILIA_LEITO_CABOS_CURVA: Familia = familiaReal({
       'trilhoDir',
       'Trilho interno',
       'corpo',
-      { tipo: 'varredura', perfil: { tipo: 'retangulo', largura: 'e', altura: 'A' }, caminho: { pontos: [['0', '0', '0'], ['0', '0', 'Rc'], ['Rc', '0', 'Rc']], raios: ['Rc'], segmentosPorCurva: '8' } },
+      { tipo: 'varredura', perfil: { tipo: 'retangulo', largura: 'A', altura: 'e' }, caminho: { pontos: [['0', '0', '0'], ['0', '0', 'Rc'], ['Rc', '0', 'Rc']], raios: ['Rc'], segmentosPorCurva: '8' } },
       ['P / 2 - e / 2', '0', '0'],
       MAT,
+    ),
+    // Travessas radiais (9 posições, de 0° a 90° em passos de 11,25°): centradas no arco, girada em torno de Y, entre as
+    // laterais (comprimento P − e, até a linha de centro dos trilhos) e com altura de A/5 (espessura legível).
+    corpo(
+      'travessa',
+      'Travessa do leito',
+      'corpo',
+      { tipo: 'extrusao', perfil: retangulo('P - e', 'A / 5'), comprimento: '4 * e' },
+      ['Rc - Rc * cos((i - 1) * 11.25) - 2 * e * sin((i - 1) * 11.25)', '-A / 2 + A / 10', 'Rc * sin((i - 1) * 11.25) - 2 * e * cos((i - 1) * 11.25)'],
+      MAT,
+      ['0', '(i - 1) * 11.25', '0'],
+      { repetir: '9' },
     ),
   ],
   ligacoes: [
@@ -316,7 +330,7 @@ export const FAMILIA_ELETROCALHA_PERFURADA_CURVA45: Familia = familiaReal({
       'conexao',
       {
         tipo: 'varredura',
-        perfil: perfilU(),
+        perfil: perfilU('P', 'A', 'e'),
         caminho: { pontos: [['0', '0', '0'], ['0', '0', 'T45'], ['T45 * sin(45)', '0', 'T45 + T45 * cos(45)']], raios: ['Rc'], segmentosPorCurva: '8' },
       },
       ['0', '0', '0'],
@@ -344,7 +358,7 @@ export const FAMILIA_LEITO_CABOS_CURVA45: Familia = familiaReal({
       'trilhoEsq',
       'Trilho externo',
       'corpo',
-      { tipo: 'varredura', perfil: { tipo: 'retangulo', largura: 'e', altura: 'A' }, caminho: { pontos: [['0', '0', '0'], ['0', '0', 'T45'], ['T45 * sin(45)', '0', 'T45 + T45 * cos(45)']], raios: ['Rc'], segmentosPorCurva: '8' } },
+      { tipo: 'varredura', perfil: { tipo: 'retangulo', largura: 'A', altura: 'e' }, caminho: { pontos: [['0', '0', '0'], ['0', '0', 'T45'], ['T45 * sin(45)', '0', 'T45 + T45 * cos(45)']], raios: ['Rc'], segmentosPorCurva: '8' } },
       ['-(P / 2) + e / 2', '0', '0'],
       MAT,
     ),
@@ -352,7 +366,7 @@ export const FAMILIA_LEITO_CABOS_CURVA45: Familia = familiaReal({
       'trilhoDir',
       'Trilho interno',
       'corpo',
-      { tipo: 'varredura', perfil: { tipo: 'retangulo', largura: 'e', altura: 'A' }, caminho: { pontos: [['0', '0', '0'], ['0', '0', 'T45'], ['T45 * sin(45)', '0', 'T45 + T45 * cos(45)']], raios: ['Rc'], segmentosPorCurva: '8' } },
+      { tipo: 'varredura', perfil: { tipo: 'retangulo', largura: 'A', altura: 'e' }, caminho: { pontos: [['0', '0', '0'], ['0', '0', 'T45'], ['T45 * sin(45)', '0', 'T45 + T45 * cos(45)']], raios: ['Rc'], segmentosPorCurva: '8' } },
       ['P / 2 - e / 2', '0', '0'],
       MAT,
     ),
@@ -367,20 +381,24 @@ export const FAMILIA_LEITO_CABOS_CURVA45: Familia = familiaReal({
   simbolos: [simboloCaixa('0', '-P / 2', 'L', 'P / 2')],
 });
 
-/** Tê de leito de cabos (ficha 031): principal em X (pontas A e B) e ramal em +Y (ponta C). */
+/** Tê de leito de cabos (ficha 031): principal ao longo de Z (pontas A e B) e ramal em +X (ponta C), com trilhos e travessas. */
 export const FAMILIA_LEITO_CABOS_TE: Familia = familiaReal({
   id: 'fam_leito_cabos_te',
   nome: 'Tê de leito de cabos',
-  descricao: 'Tê de leito de cabos, padrão 50×50, 100×50, 150×50 e 200×100 mm: principal em X (pontas A e B) e ramal em +Y (ponta C). Três ligações retangulares de eletrocalha. Valor típico de mercado (conferir).',
+  descricao: 'Tê de leito de cabos, padrão 50×50, 100×50, 150×50 e 200×100 mm: principal ao longo de Z (pontas A e B) e ramal em +X (ponta C), cada ramo com dois trilhos e travessas repetidas. Três ligações retangulares de eletrocalha. Valor típico de mercado (conferir).',
   parametros: [derivado('Ce', 'Distância do centro à ponta', '2 * P'), ...parametrosCalha({ lPadrao: 400 })],
   corpos: [
-    corpo('principal', 'Principal', 'conexao', { tipo: 'extrusao', perfil: { tipo: 'retanguloOco', largura: 'P', altura: 'A', espessura: 'e' }, comprimento: '2 * Ce' }, ['0 - Ce', '0', '0'], MAT, ['0', '90', '0']),
-    corpo('ramal', 'Ramal', 'conexao', { tipo: 'extrusao', perfil: { tipo: 'retanguloOco', largura: 'A', altura: 'P', espessura: 'e' }, comprimento: 'Ce' }, ['0', 'A / 2', '0'], MAT, ['-90', '0', '0']),
+    corpo('trilhoEsqP', 'Trilho do principal (esquerdo)', 'corpo', { tipo: 'extrusao', perfil: retangulo('e', 'A'), comprimento: '2 * Ce' }, ['-(P / 2) + e / 2', '0', '0 - Ce'], MAT),
+    corpo('trilhoDirP', 'Trilho do principal (direito)', 'corpo', { tipo: 'extrusao', perfil: retangulo('e', 'A'), comprimento: '2 * Ce' }, ['P / 2 - e / 2', '0', '0 - Ce'], MAT),
+    corpo('travessaP', 'Travessa do principal', 'corpo', { tipo: 'extrusao', perfil: retangulo('P - e', 'A / 5'), comprimento: '4 * e' }, ['0', '-A / 2 + A / 10', '0 - Ce + e + (i - 1) * (2 * Ce - 4 * e) / 8'], MAT, undefined, { repetir: '9' }),
+    corpo('trilhoEsqR', 'Trilho do ramal (esquerdo)', 'conexao', { tipo: 'extrusao', perfil: retangulo('e', 'A'), comprimento: 'Ce' }, ['0', '0', '-(P / 2) + e / 2'], MAT, ['0', '90', '0']),
+    corpo('trilhoDirR', 'Trilho do ramal (direito)', 'conexao', { tipo: 'extrusao', perfil: retangulo('e', 'A'), comprimento: 'Ce' }, ['0', '0', 'P / 2 - e / 2'], MAT, ['0', '90', '0']),
+    corpo('travessaR', 'Travessa do ramal', 'conexao', { tipo: 'extrusao', perfil: retangulo('P - e', 'A / 5'), comprimento: '4 * e' }, ['e + (i - 1) * (Ce - 4 * e) / 8', '-A / 2 + A / 10', '0'], MAT, ['0', '90', '0'], { repetir: '9' }),
   ],
   ligacoes: [
-    ligEletrocalha('a', 'Ponta A', ['0 - Ce', '0', '0'], ['-1', '0', '0']),
-    ligEletrocalha('b', 'Ponta B', ['Ce', '0', '0'], ['1', '0', '0']),
-    ligEletrocalha('c', 'Ramal C', ['0', 'A / 2 + Ce', '0'], ['0', '1', '0']),
+    ligEletrocalha('a', 'Ponta A', ['0', '0', '0 - Ce'], ['0', '0', '-1']),
+    ligEletrocalha('b', 'Ponta B', ['0', '0', 'Ce'], ['0', '0', '1']),
+    ligEletrocalha('c', 'Ramal C', ['Ce', '0', '0'], ['1', '0', '0']),
   ],
   ifc: IFC_TE,
   tipos: tiposCalha((d) => ({ L: 4 * d.P, e: 1.5 })),

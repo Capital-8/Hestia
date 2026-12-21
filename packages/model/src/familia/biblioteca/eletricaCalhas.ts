@@ -1,13 +1,13 @@
 import type { Familia, Tipo } from '../tipos.ts';
 import { derivado } from './novosApoio.ts';
 import { corpoEletrico, dimensao, ESPESSURA_CALHA, familiaEletrica, ligacaoCalha } from './eletricaApoio.ts';
-import { simboloCaixa } from './eletricaReais031Apoio.ts';
+import { perfilU, perfilUVarredura, simboloCaixa } from './eletricaReais031Apoio.ts';
 
 /*
  * Eletrocalhas (ficha F5): reta, curva de 90° e tê. A seção é retangular: largura P (horizontal, em X ou no plano da curva),
- * altura A e chapa `e` (CONFERIR: a calha perfurada e o perfil U de catálogo não são modelados; aqui é um perfil fechado).
+ * altura A e chapa `e` (CONFERIR: a calha perfurada não é modelada aqui; a seção é um U sem tampa).
  * A reta vai de z = 0 a z = L, com ligações em A (0,0,0) e B (0,0,L). A curva é varredura de raio Rc = 2 P (CONFERIR).
- * O tê tem o principal de −Ce a +Ce em X e o ramal saindo para +Y da face do principal (Ce = 2 P, CONFERIR).
+ * O tê tem o principal de −Ce a +Ce em Z e o ramal saindo para +X (horizontal com o giro de 90° da pose de planta; Ce = 2 P, CONFERIR).
  */
 
 const ESPESSURA = derivado('e', 'Espessura da chapa', ESPESSURA_CALHA);
@@ -23,10 +23,10 @@ export const FAMILIA_ELETROCALHA_RETA: Familia = familiaEletrica({
   id: 'fam_eletrocalha_reta',
   nome: 'Eletrocalha reta',
   categoria: 'eletroduto',
-  descricao: 'Eletrocalha reta de chapa: perfil retangular fechado de largura P e altura A, ao longo do comprimento L (mm). Ligação retangular em cada ponta. CONFERIR: calha perfurada e perfil U.',
+  descricao: 'Eletrocalha reta de chapa: perfil em U aberto (chapa dobrada) de largura P e altura A, ao longo do comprimento L (mm). Ligação retangular em cada ponta. CONFERIR: calha perfurada e perfil U.',
   parametros: [dimensao('L', 'Comprimento', 2000), dimensao('A', 'Altura', 50), dimensao('P', 'Largura', 100), ESPESSURA],
   corpos: [
-    corpoEletrico('calha', 'Eletrocalha', 'tubo', { tipo: 'extrusao', perfil: { tipo: 'retanguloOco', largura: 'P', altura: 'A', espessura: 'e' }, comprimento: 'L' }, { origem: ['0', '0', '0'] }),
+    corpoEletrico('calha', 'Eletrocalha', 'tubo', { tipo: 'extrusao', perfil: perfilU('P', 'A', 'e'), comprimento: 'L' }, { origem: ['0', '0', '0'] }),
   ],
   ligacoes: [ligacaoCalha('a', 'Ponta A', ['0', '0', '0'], ['0', '0', '-1']), ligacaoCalha('b', 'Ponta B', ['0', '0', 'L'], ['0', '0', '1'])],
   ifc: { classe: 'IFCCABLECARRIERSEGMENT', tipoPredefinido: 'CABLELADDERSEGMENT' },
@@ -38,14 +38,14 @@ export const FAMILIA_ELETROCALHA_CURVA: Familia = familiaEletrica({
   id: 'fam_eletrocalha_curva',
   nome: 'Curva 90° de eletrocalha',
   categoria: 'eletroduto',
-  descricao: 'Curva de 90° de eletrocalha: varredura do perfil retangular de largura P e altura A sobre um arco de raio Rc = 2 P. Ponta A na origem (sai para −Z) e ponta B em (Rc, 0, Rc) (sai para +X). CONFERIR raio.',
+  descricao: 'Curva de 90° de eletrocalha: varredura do perfil em U aberto de largura P e altura A sobre um arco de raio Rc = 2 P. Ponta A na origem (sai para −Z) e ponta B em (Rc, 0, Rc) (sai para +X). CONFERIR raio.',
   parametros: [dimensao('L', 'Largura', 250), dimensao('A', 'Altura', 50), dimensao('P', 'Largura da calha', 100), ESPESSURA, RAIO_CALHA],
   corpos: [
     corpoEletrico(
       'curva',
       'Curva 90°',
       'conexao',
-      { tipo: 'varredura', perfil: { tipo: 'retanguloOco', largura: 'P', altura: 'A', espessura: 'e' }, caminho: { pontos: [['0', '0', '0'], ['0', '0', 'Rc'], ['Rc', '0', 'Rc']], raios: ['Rc'] } },
+      { tipo: 'varredura', perfil: perfilUVarredura('P', 'A', 'e'), caminho: { pontos: [['0', '0', '0'], ['0', '0', 'Rc'], ['Rc', '0', 'Rc']], raios: ['Rc'] } },
       { origem: ['0', '0', '0'] },
     ),
   ],
@@ -59,28 +59,16 @@ export const FAMILIA_ELETROCALHA_TE: Familia = familiaEletrica({
   id: 'fam_eletrocalha_te',
   nome: 'Tê de eletrocalha',
   categoria: 'eletroduto',
-  descricao: 'Tê de eletrocalha: principal em X (pontas A e B) e ramal saindo para +Y (ponta C) da face do principal. Seção retangular de largura P e altura A. CONFERIR dimensões.',
+  descricao: 'Tê de eletrocalha: principal ao longo de Z (pontas A e B) e ramal saindo em +X (ponta C) da face do principal. Seção em U aberto de largura P e altura A. CONFERIR dimensões.',
   parametros: [dimensao('L', 'Comprimento do principal', 400), dimensao('A', 'Altura', 50), dimensao('P', 'Largura', 100), ESPESSURA, DISTANCIA_CALHA],
   corpos: [
-    corpoEletrico(
-      'principal',
-      'Principal',
-      'conexao',
-      { tipo: 'extrusao', perfil: { tipo: 'retanguloOco', largura: 'P', altura: 'A', espessura: 'e' }, comprimento: '2 * Ce' },
-      { origem: ['0 - Ce', '0', '0'], rotacao: ['0', '90', '0'] },
-    ),
-    corpoEletrico(
-      'ramal',
-      'Ramal',
-      'conexao',
-      { tipo: 'extrusao', perfil: { tipo: 'retanguloOco', largura: 'A', altura: 'P', espessura: 'e' }, comprimento: 'Ce' },
-      { origem: ['0', 'A / 2', '0'], rotacao: ['-90', '0', '0'] },
-    ),
+    corpoEletrico('principal', 'Principal', 'conexao', { tipo: 'extrusao', perfil: perfilU('P', 'A', 'e'), comprimento: '2 * Ce' }, { origem: ['0', '0', '0 - Ce'] }),
+    corpoEletrico('ramal', 'Ramal', 'conexao', { tipo: 'extrusao', perfil: perfilU('P', 'A', 'e'), comprimento: 'Ce' }, { origem: ['0', '0', '0'], rotacao: ['0', '90', '0'] }),
   ],
   ligacoes: [
-    ligacaoCalha('a', 'Ponta A', ['0 - Ce', '0', '0'], ['-1', '0', '0']),
-    ligacaoCalha('b', 'Ponta B', ['Ce', '0', '0'], ['1', '0', '0']),
-    ligacaoCalha('c', 'Ramal C', ['0', 'A / 2 + Ce', '0'], ['0', '1', '0']),
+    ligacaoCalha('a', 'Ponta A', ['0', '0', '0 - Ce'], ['0', '0', '-1']),
+    ligacaoCalha('b', 'Ponta B', ['0', '0', 'Ce'], ['0', '0', '1']),
+    ligacaoCalha('c', 'Ramal C', ['Ce', '0', '0'], ['1', '0', '0']),
   ],
   ifc: { classe: 'IFCCABLECARRIERFITTING', tipoPredefinido: 'TEE' },
   tipos: tiposCalha((w) => 4 * w),
@@ -92,14 +80,14 @@ export const FAMILIA_ELETROCALHA_CURVA45: Familia = familiaEletrica({
   id: 'fam_eletrocalha_curva45',
   nome: 'Curva 45° de eletrocalha',
   categoria: 'eletroduto',
-  descricao: 'Curva de 45° de eletrocalha: varredura do perfil retangular de largura P e altura A sobre um arco de raio Rc = 2 P. Ponta A na origem (sai para −Z) e ponta B desviada 45° (sai na direção de 45°). CONFERIR raio.',
+  descricao: 'Curva de 45° de eletrocalha: varredura do perfil em U aberto de largura P e altura A sobre um arco de raio Rc = 2 P. Ponta A na origem (sai para −Z) e ponta B desviada 45° (sai na direção de 45°). CONFERIR raio.',
   parametros: [dimensao('L', 'Largura', 250), dimensao('A', 'Altura', 50), dimensao('P', 'Largura da calha', 100), ESPESSURA, RAIO_CALHA, derivado('T45', 'Tangente da curva de 45°', 'Rc * tan(22.5)')],
   corpos: [
     corpoEletrico(
       'curva',
       'Curva 45°',
       'conexao',
-      { tipo: 'varredura', perfil: { tipo: 'retanguloOco', largura: 'P', altura: 'A', espessura: 'e' }, caminho: { pontos: [['0', '0', '0'], ['0', '0', 'T45'], ['T45 * sin(45)', '0', 'T45 + T45 * cos(45)']], raios: ['Rc'] } },
+      { tipo: 'varredura', perfil: perfilU('P', 'A', 'e'), caminho: { pontos: [['0', '0', '0'], ['0', '0', 'T45'], ['T45 * sin(45)', '0', 'T45 + T45 * cos(45)']], raios: ['Rc'] } },
       { origem: ['0', '0', '0'] },
     ),
   ],

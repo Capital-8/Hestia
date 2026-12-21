@@ -198,7 +198,8 @@ export function familiaReal(d: DadosReais): Familia {
 /** Perfil de tubo corrugado real: parede ondulada senoidal no plano (u = raio, v = z), girada 360° em torno do eixo Z. */
 export function perfilCorrugado(L: string, nOndas: string, amp: string, de: string, esp: string, N = 32): Perfil {
   const pontos: Array<[string, string]> = [];
-  const onda = (k: number): string => `(${amp} * sin(360 * ${P(k)} / ${P(N)} * ${nOndas}))`;
+  // Onda triangular (asin(sin) em graus, de −90 a +90): cristas e vales nítidos, que leem como anéis do corrugado.
+  const onda = (k: number): string => `(${amp} * asin(sin(360 * ${P(k)} / ${P(N)} * ${nOndas})) / 90)`;
   for (let k = 0; k <= N; k++) pontos.push([`(${de} / 2 + ${onda(k)})`, `${P(k)} * ${L} / ${P(N)}`]);
   for (let k = N; k >= 0; k--) pontos.push([`(${de} / 2 - ${esp} + ${onda(k)})`, `${P(k)} * ${L} / ${P(N)}`]);
   return { tipo: 'poligono', pontos };
@@ -219,6 +220,16 @@ export function perfilU(largura = 'P', altura = 'A', esp = 'e'): Perfil {
       [`-${largura} / 2 + ${esp}`, `${altura} / 2`],
     ],
   };
+}
+
+/**
+ * Perfil U para VARREDURA (curvas): o varrimento põe o eixo X do perfil na altura e o Y na largura (seção girada de 90°
+ * em relação à extrusão), por isso os pontos de `perfilU` vêm transpostos: largura P no Y, altura A no X, abertura em +X.
+ */
+export function perfilUVarredura(largura = 'P', altura = 'A', esp = 'e'): Perfil {
+  const base = perfilU(largura, altura, esp);
+  if (base.tipo !== 'poligono') return base;
+  return { tipo: 'poligono', pontos: base.pontos.map(([x, y]): [string, string] => [y, x]) };
 }
 
 export { derivado } from './novosApoio.ts';
