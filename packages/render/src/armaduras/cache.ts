@@ -1,6 +1,8 @@
 import {
   armaduraEfetiva,
+  estatisticasCacheArmadura,
   gerarArmaduraEstrutural,
+  pileTypeMap,
   type ArmaduraBarra,
   type ArmaduraDef,
   type ArmaduraGerada,
@@ -10,93 +12,53 @@ import {
   type Project,
 } from '@hestia/model';
 
+/**
+ * Adaptador único sobre o cache por elemento de `gerarArmaduraEstrutural` (modelo).
+ *
+ * O modelo já guarda cada geração validada contra as dependências reais do elemento (tipo, regras efetivas, recobrimento,
+ * prefixo, cotas, aberturas, estacas e pilar vinculado). Manter outro cache aqui duplicava a checagem e, pior, podia
+ * reaproveitar um resultado velho quando uma dependência mudava. Este módulo só expõe a API e os contadores de fluidez
+ * usados pelo desenho 3D, pela projeção 2D e pela planta, sem guardar uma segunda geração.
+ */
 
 /** Contador opcional de gerações ([fluidez] e testes de CPU). */
 export const contagemGeracoesArmadura = { total: 0, porElemento: new Map<string, number>() };
 
-/**
- * Cache por identidade do elemento e do tipo (o projeto é imutável: cada edição troca só os objetos tocados).
- * Mover, selecionar ou inserir outro elemento reaproveita a geração já feita dos elementos intactos: não recalcula o projeto inteiro.
- * Desfazer/refazer cria uma nova referência para o elemento restaurado; o índice por tipo devolve a geração anterior
- * quando o elemento restaurado é estruturalmente igual, sem recalcular.
- */
-interface EntradaArmadura {
-  elemento: Element;
-  tipo: object;
-  pileTypes: object | undefined;
-  levels: object;
+interface ResultadoDaChamada {
   gerado: ArmaduraGerada;
+  /** Verdadeiro quando a chamada veio do cache (sem gerar). */
+  reuso: boolean;
 }
 
-const CACHE = new WeakMap<object, EntradaArmadura>();
-const POR_TIPO = new WeakMap<object, Map<string, EntradaArmadura>>();
-
-function igualEstrutural(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
-  if (Array.isArray(a) !== Array.isArray(b)) return false;
-  if (Array.isArray(a) && Array.isArray(b)) {
-    if (a.length !== b.length) return false;
-    for (let i = 0; i < a.length; i++) if (!igualEstrutural(a[i], b[i])) return false;
-    return true;
+/** Chama a geração única do modelo e classifica a chamada pela variação dos contadores do cache dele. */
+function gerarComCacheDoModelo(
+  project: Project,
+  element: Element,
+  tipo: ArmaduraTipo | undefined,
+  opts?: { prefixoId?: string },
+): ResultadoDaChamada {
+  const antes = estatisticasCacheArmadura();
+  const gerado = gerarArmaduraEstrutural(project, element, tipo, opts ?? {});
+  const depois = estatisticasCacheArmadura();
+  const reuso = depois.acertos > antes.acertos;
+  if (!reuso) {
+    contagemGeracoesArmadura.total += 1;
+    contagemGeracoesArmadura.porElemento.set(element.id, (contagemGeracoesArmadura.porElemento.get(element.id) ?? 0) + 1);
   }
-  const ka = Object.keys(a).filter((k) => (a as Record<string, unknown>)[k] !== undefined);
-  const kb = Object.keys(b).filter((k) => (b as Record<string, unknown>)[k] !== undefined);
-  if (ka.length !== kb.length) return false;
-  for (const k of ka) {
-    if (!Object.prototype.hasOwnProperty.call(b, k)) return false;
-    if (!igualEstrutural((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])) return false;
-  }
-  return true;
+  return { gerado, reuso };
 }
 
-/** Gera a armadura do elemento com cache por elemento + tipo; devolve o mesmo resultado enquanto nada nele mudar. */
+/** Gera a armadura do elemento com o cache único do modelo; devolve o mesmo resultado enquanto nada nele mudar. */
 export function gerarArmaduraComCache(project: Project, element: Element, tipo: ArmaduraTipo): ArmaduraGerada {
-  const guardada = CACHE.get(element);
-  if (guardada && guardada.tipo === (tipo as object) && guardada.pileTypes === project.pileTypes) return guardada.gerado;
-  const porTipo = POR_TIPO.get(tipo as object);
-  const anterior = porTipo?.get(element.id);
-  if (
-    anterior &&
-    anterior.tipo === (tipo as object) &&
-    anterior.pileTypes === project.pileTypes &&
-    anterior.levels === project.levels &&
-    igualEstrutural(anterior.elemento, element)
-  ) {
-    CACHE.set(element, { ...anterior, elemento: element });
-    return anterior.gerado;
-  }
-  const gerado = gerarArmaduraEstrutural(project, element, tipo);
-  contagemGeracoesArmadura.total += 1;
-  contagemGeracoesArmadura.porElemento.set(element.id, (contagemGeracoesArmadura.porElemento.get(element.id) ?? 0) + 1);
-  const entrada: EntradaArmadura = { elemento: element, tipo: tipo as object, pileTypes: project.pileTypes, levels: project.levels, gerado };
-  CACHE.set(element, entrada);
-  if (!porTipo) POR_TIPO.set(tipo as object, new Map([[element.id, entrada]]));
-  else porTipo.set(element.id, entrada);
-  return gerado;
+  return gerarComCacheDoModelo(project, element, tipo).gerado;
 }
 
-/**
- * Cache por elemento da geração paramétrica de armaduras (`gerarArmaduraEstrutural`).
- *
- * O projeto é imutável (immer): uma edição cria só os objetos novos dos elementos/tipos alterados e preserva a identidade
- * dos demais. A chave primária é a identidade do objeto do elemento; o contexto (elevações dos níveis e tipos de estaca)
- * e as dependências (pilar vinculado a uma sapata, para o arranque) são conferidos por identidade/valor. Assim mover,
- * selecionar ou inserir um elemento regenera só o que mudou, mesmo em projetos grandes.
- */
-
+/** Vista da geração para o desenho (barras + regras efetivas + tipo), reutilizada pelo objeto gerado do cache único. */
 export interface ArmaduraGeradaElemento {
   readonly barras: readonly ArmaduraBarra[];
   readonly avisos: readonly string[];
   readonly regras: readonly ArmaduraDef[];
   readonly tipo: ArmaduraTipo | undefined;
-}
-
-interface EntradaCache {
-  ctx: string;
-  tipo: unknown;
-  deps: readonly unknown[];
-  resultado: ArmaduraGeradaElemento;
 }
 
 export interface EstatisticasGeracaoArmadura {
@@ -106,8 +68,7 @@ export interface EstatisticasGeracaoArmadura {
   reusos: number;
 }
 
-const cacheElemento = new WeakMap<object, EntradaCache>();
-const cacheContexto = new WeakMap<Project, string>();
+const vistaDoGerado = new WeakMap<object, ArmaduraGeradaElemento>();
 let geracoes = 0;
 let reusos = 0;
 
@@ -122,28 +83,6 @@ export function estatisticasGeracaoArmadura(): EstatisticasGeracaoArmadura {
   return { geracoes, reusos };
 }
 
-/** Contexto global de geração do projeto: mudanças de cota dos níveis ou dos tipos de estaca invalidam o cache. */
-function contextoDoProjeto(project: Project): string {
-  const salvo = cacheContexto.get(project);
-  if (salvo !== undefined) return salvo;
-  let ctx = '';
-  try {
-    const niveis = (project.levels ?? []).map((l) => [l.id, l.elevation]);
-    const estacas = Object.values(project.pileTypes ?? {}).map((p) => [
-      p.id,
-      p.radiusM,
-      p.secaoArmadura ?? null,
-      p.recobrimentoMm ?? null,
-      p.armadura ?? null,
-    ]);
-    ctx = JSON.stringify([niveis, estacas]);
-  } catch {
-    ctx = '';
-  }
-  cacheContexto.set(project, ctx);
-  return ctx;
-}
-
 function tipoDoElemento(project: Project, element: Element): ArmaduraTipo | undefined {
   switch (element.kind) {
     case 'column':
@@ -152,6 +91,8 @@ function tipoDoElemento(project: Project, element: Element): ArmaduraTipo | unde
       return project.beamTypes?.[element.typeId];
     case 'footing':
       return project.footingTypes?.[element.typeId];
+    case 'pile':
+      return pileTypeMap(project)[element.typeId];
     case 'wall':
       return project.wallTypes?.[element.typeId];
     case 'slab':
@@ -163,20 +104,6 @@ function tipoDoElemento(project: Project, element: Element): ArmaduraTipo | unde
   }
 }
 
-/** Dependências externas ao objeto do elemento e ao seu tipo (pilar vinculado ao arranque da sapata). */
-function dependenciasDoElemento(project: Project, element: Element): readonly unknown[] {
-  if (element.kind !== 'footing') return [];
-  const col = element.columnId ? project.elements[element.columnId] : undefined;
-  const colType = col && col.kind === 'column' ? project.columnTypes?.[col.typeId] : undefined;
-  return [col, colType];
-}
-
-function mesmasDeps(a: readonly unknown[], b: readonly unknown[]): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
-  return true;
-}
-
 /** Regras efetivas (próprias da instância ou do tipo) sem normalizar — para chamadas e conferência de UI. */
 export function regrasEfetivasDoElemento(project: Project, element: Element): ArmaduraDef[] {
   const tipo = tipoDoElemento(project, element);
@@ -185,38 +112,40 @@ export function regrasEfetivasDoElemento(project: Project, element: Element): Ar
 }
 
 /**
- * Gera (ou reaproveita do cache) a armadura de um elemento estrutural. Nunca lança; devolve as regras efetivas e o tipo
- * resolvido junto das barras para o desenho poder montar chamadas e conferir cobrimento.
+ * Gera (ou reaproveita do cache único) a armadura de um elemento estrutural. Nunca lança; devolve as regras efetivas e o
+ * tipo resolvido junto das barras para o desenho poder montar chamadas e conferir cobrimento.
  */
 export function armaduraDoElementoCache(project: Project, element: Element): ArmaduraGeradaElemento {
   const tipo = tipoDoElemento(project, element);
-  const ctx = contextoDoProjeto(project);
-  const deps = dependenciasDoElemento(project, element);
-  const chave = element as unknown as object;
-  const salvo = cacheElemento.get(chave);
-  if (salvo && salvo.ctx === ctx && salvo.tipo === tipo && mesmasDeps(salvo.deps, deps)) {
-    reusos += 1;
-    return salvo.resultado;
-  }
-  geracoes += 1;
-  let gerado: ArmaduraGerada;
+  let resultadoDaChamada: ResultadoDaChamada;
   try {
-    gerado = gerarArmaduraEstrutural(project, element, tipo, { prefixoId: `${element.id}:arm` });
+    resultadoDaChamada = gerarComCacheDoModelo(project, element, tipo, { prefixoId: `${element.id}:arm` });
   } catch (err) {
-    gerado = {
+    const gerado: ArmaduraGerada = {
       barras: [],
       resumo: { pesoTotalKg: 0, porBitola: {}, porPapel: {} },
       avisos: [err instanceof Error ? err.message : String(err)],
     };
+    geracoes += 1;
+    return {
+      barras: gerado.barras,
+      avisos: gerado.avisos,
+      regras: regrasEfetivasDoElemento(project, element),
+      tipo,
+    };
   }
-  const regras = regrasEfetivasDoElemento(project, element);
+  if (resultadoDaChamada.reuso) reusos += 1;
+  else geracoes += 1;
+  const gerado = resultadoDaChamada.gerado;
+  const existente = vistaDoGerado.get(gerado as object);
+  if (existente) return existente;
   const resultado: ArmaduraGeradaElemento = {
     barras: gerado.barras,
     avisos: gerado.avisos,
-    regras,
+    regras: regrasEfetivasDoElemento(project, element),
     tipo,
   };
-  cacheElemento.set(chave, { ctx, tipo, deps, resultado });
+  vistaDoGerado.set(gerado as object, resultado);
   return resultado;
 }
 

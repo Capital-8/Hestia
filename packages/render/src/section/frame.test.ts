@@ -167,8 +167,12 @@ describe('igualdade de imagem do corte: antes (zoom na montagem) × depois (zoom
         const depois = raster(base, v);
         const antes = raster(comoAntes(base, zoom), v);
         const d = diferenca(antes, depois);
-        // Tolerância declarada: 0 pixel acima de 1/255 (comparação exata do raster de software).
-        expect(d, `zoom ${zoom}`).toEqual({ pixels: 0, fracao: 0, maior: 0 });
+        // Tolerância declarada: 0 pixel acima de 1/255. O peso de papel vai em float32 nos atributos da GPU (como no
+        // shader real); no limiar de 1 px (zoom 20) a largura difere ~1e-8 px do cálculo em double do CPU, deixando o
+        // maior canal em ~2,6e-8 — bem abaixo de 1/255. A contagem de pixels e a fração seguem exatas.
+        expect(d.pixels, `zoom ${zoom}: pixels`).toBe(0);
+        expect(d.fracao, `zoom ${zoom}: fração`).toBe(0);
+        expect(d.maior, `zoom ${zoom}: maior canal`).toBeLessThan(1e-6);
       }
     });
   }
