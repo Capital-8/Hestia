@@ -642,7 +642,7 @@ fn density_at_filtered_wr(p: vec3<f32>, h: f32, w: vec3<f32>, reg: vec2<f32>, wi
                 );
                 let s_hf = sample_cloud_detail(dh_pos);
                 let det_hf = CLOUD_DETAIL_WEIGHT_R * s_hf.r + CLOUD_DETAIL_WEIGHT_G * s_hf.g + CLOUD_DETAIL_WEIGHT_B * s_hf.b;
-                eroded = clamp(eroded + (det_hf - 0.5) * 0.085 * edge_w, 0.0, 1.0);
+                eroded = clamp(eroded + (det_hf - 0.5) * 0.045 * edge_w, 0.0, 1.0);
             }
         }
         let precip_gain = 1.0 + CLOUD_PRECIP_GAIN * clamp(w.z, 0.0, 1.0) * (1.0 - h);
@@ -692,7 +692,7 @@ fn density_at_filtered_wr(p: vec3<f32>, h: f32, w: vec3<f32>, reg: vec2<f32>, wi
             );
             let s_hf = sample_cloud_detail(dh_pos);
             let det_hf = CLOUD_DETAIL_WEIGHT_R * s_hf.r + CLOUD_DETAIL_WEIGHT_G * s_hf.g + CLOUD_DETAIL_WEIGHT_B * s_hf.b;
-            eroded = clamp(eroded + (det_hf - 0.5) * (0.085 + 0.08 * wisp * rw.w) * edge_w, 0.0, 1.0);
+            eroded = clamp(eroded + (det_hf - 0.5) * (0.045 + 0.04 * wisp * rw.w) * edge_w, 0.0, 1.0);
         }
     }
     let raw_sigma = rw.x + CLOUD_WISP_SIGMA_LACY * rw.y + CLOUD_WISP_SIGMA_STRATO * rw.z + CLOUD_WISP_SIGMA_SMOKY * rw.w;
@@ -1068,7 +1068,8 @@ fn march_clouds_jitter(eye: vec3<f32>, dir: vec3<f32>, jitter: f32) -> RayResult
             let fine_step = (interval.y - interval.x) / f32(max_fine_steps);
             let coarse_step = 2.0 * fine_step;
             let px_angle = max(frame.ground_light.w, 1e-4);
-            var t = interval.x + jitter * coarse_step;
+            let jitter_step = select(coarse_step, fine_step * 0.5, cloud_capture_detail);
+            var t = interval.x + jitter * jitter_step;
             var in_cloud = false;
             var empty_fine = 0u;
             var t_sum = 0.0;
@@ -1145,7 +1146,7 @@ fn march_clouds_jitter(eye: vec3<f32>, dir: vec3<f32>, jitter: f32) -> RayResult
                         } else {
                             let ls_lim = select(
                                 CLOUD_LIGHT_MAX_STEPS,
-                                select(CLOUD_WISP_LOW_RHO_LIGHT_STEPS, 3u, rho < 0.008),
+                                select(CLOUD_WISP_LOW_RHO_LIGHT_STEPS, select(3u, 4u, cloud_capture_detail), rho < 0.008),
                                 rho < CLOUD_WISP_LOW_RHO_LIGHT_CUTOFF,
                             );
                             tau = light_tau_with_reg(p, sun, reg_cache, wisp, ls_lim);
