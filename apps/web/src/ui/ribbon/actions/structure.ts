@@ -11,6 +11,7 @@ import { abrirTabelaFerros } from '../../../ui/tabelaFerros/tabelaFerrosStore.ts
 import { abrirResumoAco } from '../../../ui/resumoAco/resumoAcoStore.ts';
 import { acaoEtiquetarArmaduras } from '../../../editor/armaduraChamadas.ts';
 import { criarPranchaDetalhamento } from '../../../editor/pranchaDetalhamento.ts';
+import { abrirDetalhamentoDaSelecao, elementoDetalhavelDe } from '../../../editor/detalhamentoAcoes.ts';
 import { activateView } from '../../../editor/viewTabActions.ts';
 import { numerarMarcasEstruturais } from '../../../editor/marcasEstruturais.ts';
 import { acompanharInclinacao, definirTransicaoDaCadeia } from '../../../editor/wallTiltActions.ts';
@@ -251,6 +252,13 @@ export const structureActions = {
     hint: t('Abre o resumo de aço do projeto: peso total e por bitola das armaduras que você montou.', 'Opens the project steel summary: total and per bar size weight of the reinforcement you defined.'),
     run: () => { abrirResumoAco(); },
   },
+  abrirDetalhamento: {
+    label: t('Abrir detalhamento', 'Open detailing'),
+    icon: 'detail',
+    hint: t('Abre a aba de detalhamento da peça selecionada: elevação, seções, barras desdobradas e tabela de ferros.', 'Opens the detailing tab of the selected element: elevation, sections, bent bar shapes and bar schedule.'),
+    run: () => { abrirDetalhamentoDaSelecao(editor.project, useUi.getState().selection); },
+    disabled: (c) => (elementoDetalhavelDe(c.p, c.selection) ? false : t('Selecione um elemento estrutural.', 'Select a structural element.')),
+  },
   pranchaDetalhamento: {
     label: t('Criar prancha de detalhamento', 'Create detailing sheet'),
     icon: 'sheet',
@@ -323,6 +331,6 @@ export const structureActions = {
   },
 } satisfies Record<
   'stairSketch' | 'stairTypes' | 'rampTypes' | 'wallTilt' | 'tiltFollow' | 'tiltWedge' | 'railingForHost' | 'lajeEstrutural' | 'column'
-  | 'beam' | 'footing' | 'bloco' | 'estaca' | 'structuralEditType' | 'structuralRotate90' | 'columnSection' | 'footingAtColumns' | 'armaduras' | 'isolarArmaduras' | 'numerarMarcasEstruturais' | 'renumerarMarcasEstruturais' | 'tabelaFerros' | 'resumoAco' | 'pranchaDetalhamento' | 'etiquetarArmaduras',
+  | 'beam' | 'footing' | 'bloco' | 'estaca' | 'structuralEditType' | 'structuralRotate90' | 'columnSection' | 'footingAtColumns' | 'armaduras' | 'isolarArmaduras' | 'numerarMarcasEstruturais' | 'renumerarMarcasEstruturais' | 'tabelaFerros' | 'resumoAco' | 'pranchaDetalhamento' | 'etiquetarArmaduras' | 'abrirDetalhamento',
   ActionDef
 >;

@@ -77,8 +77,9 @@ function projetoGrande(): ProjectStore {
     el[x.id] = { ...(e as Element), order: ordem++ } as Element;
   };
   for (let i = 0; i < 100; i++) {
-    add(makeColumn({ id: `c${i}`, typeId: 'ct_conc_20x40', levelId: 'lv_0', at: { x: i % 10, y: Math.floor(i / 10) }, height: 3, marca: `P${i}` }));
-    add(makeBeam({ id: `v${i}`, typeId: 'bt_conc_15x40', levelId: 'lv_0', a: { x: i % 10, y: Math.floor(i / 10) }, b: { x: (i % 10) + 1, y: Math.floor(i / 10) }, marca: `V${i}` }));
+    // Todas diferentes entre si: o pior caso da árvore é não juntar nenhuma peça.
+    add(makeColumn({ id: `c${i}`, typeId: 'ct_conc_20x40', levelId: 'lv_0', at: { x: i % 10, y: Math.floor(i / 10) }, height: 3 + i * 0.01, marca: `P${i}` }));
+    add(makeBeam({ id: `v${i}`, typeId: 'bt_conc_15x40', levelId: 'lv_0', a: { x: i % 10, y: Math.floor(i / 10) }, b: { x: (i % 10) + 1 + i * 0.01, y: Math.floor(i / 10) }, marca: `V${i}` }));
   }
   for (let i = 0; i < 80; i++) add(makeFooting({ id: `s${i}`, typeId: 'ft_iso_100x100', levelId: 'lv_0', at: { x: i % 10, y: 20 + Math.floor(i / 10) }, marca: `S${i}` }));
   for (let i = 0; i < 60; i++) add(makePile({ id: `e${i}`, typeId: 'pt_conc_30', levelId: 'lv_0', at: { x: i % 10, y: 40 + Math.floor(i / 10) }, length: 4, marca: `E${i}` }));
@@ -248,9 +249,9 @@ describe('categoria Detalhamentos: 400 elementos e marcação', () => {
     const dtHtml = performance.now() - t1;
     expect(html).toContain('data-node="g:detalhamentos"');
     expect(html).toContain('Detalhamentos');
-    expect((html.match(/data-node="det:/g) ?? []).length).toBe(400);
-    expect(html).toContain('data-node="det:v0"');
-    expect(html).toContain('data-node="det:l59"');
+    // Grupos grandes começam fechados: só os cabeçalhos com contador são montados.
+    for (const g of ['g:det:fundacao', 'g:det:pilar', 'g:det:pilar:lv_0', 'g:det:viga', 'g:det:laje', 'g:det:resumos']) expect(html).toContain(`data-node="${g}"`);
+    expect(html).toContain('100 · 100 desatualizados');
     expect(estatisticasDetalhamento().geracoes).toBe(0);
     // Gerar um dos 400 (abrir a aba) conta uma geração só; selecionar ou editar outro não gera nem invalida os demais.
     gerarDetalhe(editor.store, 'v0', { lang: 'pt' });
@@ -265,7 +266,7 @@ describe('categoria Detalhamentos: 400 elementos e marcação', () => {
     expect(estatisticasDetalhamento().geracoes).toBe(1);
     console.log(`DETALHAMENTOS 400 itens: lista ${dtLista.toFixed(1)} ms, categoria ${dtHtml.toFixed(1)} ms, gerações ${estatisticasDetalhamento().geracoes}`);
     expect(dtLista).toBeLessThan(100);
-    expect(dtHtml).toBeLessThan(1500);
+    expect(dtHtml).toBeLessThan(400);
   });
 
   it('o item mostra marca, categoria e o indicador atualizado/desatualizado', () => {

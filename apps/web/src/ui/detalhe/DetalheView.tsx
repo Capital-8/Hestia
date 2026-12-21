@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
-import { projectSheets } from '@hestia/model';
+import { penTableOf, projectSheets } from '@hestia/model';
+import { ajustesDePenas, aplicarPenas, gruposDePecasIguais, marcasIguaisDoElemento, tituloDeIguais } from '@hestia/render';
 import { editor, useProject } from '../../editor/controller.ts';
 import { avisoDetalhamento, ehElementoDetalhavel, estadoDetalhe, gerarDetalhe, marcaDoElementoDetalhavel, notificarDetalhamento, tipoDetalhavelDoElemento, type EstadoDetalhe } from '../../editor/detalhamentoEstrutural.ts';
-import { colocarDetalheNaPrancha } from '../../editor/detalhamentoAcoes.ts';
-import { layoutDetalheEmPapel, type AlcaNoPapel, type DetalheEmPapel } from '../../editor/detalheLayout.ts';
+import { colocarDetalheNaPrancha, mostrarNoModelo } from '../../editor/detalhamentoAcoes.ts';
+import { gerarVirtual, lerVirtual, rotuloVirtual } from '../../editor/detalhamentoVirtual.ts';
+import { categoriaDePrancha, nomeDaPrancha } from '../../editor/pranchaComposicao.ts';
+import { criarPranchaDetalhamento } from '../../editor/pranchaDetalhamento.ts';
+import { layoutDetalheEmPapel, type AlcaNoPapel, type DesenhoNoPapel, type DetalheEmPapel } from '../../editor/detalheLayout.ts';
 import { editarNegativaDoApoio } from '../../editor/vaosApoios.ts';
 import { VaosApoiosPanel } from './VaosApoiosPanel.tsx';
 import { useT, type Dict } from '../../editor/i18n.ts';
@@ -12,7 +16,7 @@ import { activateView } from '../../editor/viewTabActions.ts';
 import { Botao, ListaSuspensa } from '../kit/index.ts';
 import { GroupContent } from '../sheet/SheetGroupContent.tsx';
 import { useSheetCamera } from '../sheet/useSheetCamera.ts';
-import { panBy, viewBoxOf, type SheetSize } from '../sheet/sheetCamera.ts';
+import { clampZoom, panBy, viewBoxOf, type SheetCamera, type SheetSize } from '../sheet/sheetCamera.ts';
 import './detalheView.css';
 
 const TIPO_CHAVE: Record<string, keyof Dict> = {
@@ -29,12 +33,70 @@ const ESTADO_CHAVE: Record<EstadoDetalhe, keyof Dict> = {
   desatualizado: 'det031_desatualizado',
 };
 
+/** Zoom mínimo (px por mm de papel) da primeira abertura: abaixo disso o texto do desenho não se lê. */
+const ZOOM_DE_LEITURA = 2.6;
+
+/** Primeira abertura: a largura toda (ou o zoom de leitura, o que for maior), a partir do canto superior esquerdo. */
+export function cameraDeLeitura(paper: SheetSize, view: SheetSize): SheetCamera {
+  const zoom = clampZoom(Math.max((view.w - 32) / Math.max(1, paper.w), ZOOM_DE_LEITURA));
+  return { cx: Math.min(paper.w / 2, view.w / (2 * zoom)), cy: Math.min(paper.h / 2, view.h / (2 * zoom)), zoom };
+}
+
+type Parte = keyof Dict;
+
+/** Parte do detalhamento a que um desenho pertence (a ordem das partes segue a da composição). */
+export function parteDoDesenho(d: Pick<DesenhoNoPapel, 'id' | 'tipo'>): Parte {
+  if (d.id.startsWith('planta') || d.id.startsWith('vista') || d.id.startsWith('nivel-')) return 'det031_parte_planta';
+  if (d.id.startsWith('resumo')) return 'det031_resumo_titulo';
+  switch (d.tipo) {
+    case 'elevacao': return 'det031_parte_elevacao';
+    case 'corte': return 'det031_parte_corte';
+    case 'forma': return 'det031_parte_forma';
+    case 'ganchos': return 'det031_parte_ganchos';
+    case 'simbologia': return 'det031_parte_simbologia';
+    case 'tabela': return 'det031_parte_tabela';
+  }
+}
+
+/** Coluna de partes: cada item leva a câmera ao desenho. */
+function ListaDePartes({ desenhos, aoIr, aoAjustar }: { desenhos: readonly DesenhoNoPapel[]; aoIr: (d: DesenhoNoPapel) => void; aoAjustar: () => void }): ReactElement {
+  const { t } = useT();
+  const partes = new Map<Parte, DesenhoNoPapel[]>();
+  for (const d of desenhos) {
+    const p = parteDoDesenho(d);
+    const g = partes.get(p);
+    if (g) g.push(d);
+    else partes.set(p, [d]);
+  }
+  return (
+    <nav className="detalhe-partes" aria-label={t('det031_partes')}>
+      <button type="button" className="detalhe-ajustar" onClick={aoAjustar}>{t('det031_ajustar')}</button>
+      {[...partes].map(([parte, ds]) => (
+        <div key={parte} className="detalhe-parte">
+          <button type="button" className="detalhe-parte-nome" onClick={() => aoIr(ds[0]!)}>{t(parte)}</button>
+          {ds.length > 1 ? (
+            <ul>
+              {ds.map((d) => (
+                <li key={d.id}>
+                  <button type="button" onClick={() => aoIr(d)} title={d.titulo}>{d.titulo}</button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ))}
+    </nav>
+  );
+}
+
 /** Palco do desenho: câmera de prancha (roda = zoom no cursor, arrastar = pan) e o mesmo renderizador 2D da folha. */
 function DetalheStage({ elementId, marca, layout, aoEditarNegativa }: { elementId: string; marca: string; layout: DetalheEmPapel; aoEditarNegativa?: (a: AlcaNoPapel, comprimentoM: number) => void }): ReactElement {
   const { t } = useT();
   const boxRef = useRef<HTMLDivElement>(null);
   const papel = useMemo<SheetSize>(() => ({ w: layout.widthMm, h: layout.heightMm }), [layout]);
-  const { view, camera, setCamera, fit } = useSheetCamera(`detalhe:${elementId}`, papel, boxRef);
+  const { view, camera, setCamera, fit, zoomTo } = useSheetCamera(`detalhe:${elementId}`, papel, boxRef, cameraDeLeitura);
+  // O papel da aba tem y para cima; a câmera, para baixo.
+  const irPara = (d: DesenhoNoPapel): void => zoomTo({ x: d.x - 3, y: layout.heightMm - d.y - d.h - 3, w: d.w + 6, h: d.h + 6 });
   const arraste = useRef<{ x: number; y: number } | null>(null);
   // Alça em arraste: comprimento provisório (m) mostrado na hora; só grava ao soltar (um passo de desfazer).
   const [alcaAtiva, setAlcaAtiva] = useState<{ alca: AlcaNoPapel; comprimentoM: number } | null>(null);
@@ -94,6 +156,8 @@ function DetalheStage({ elementId, marca, layout, aoEditarNegativa }: { elementI
   const vb = viewBoxOf(camera, papel, view);
   const viewBox = `${vb.x} ${vb.y} ${vb.w} ${vb.h}`;
   return (
+    <div className="detalhe-corpo">
+    <ListaDePartes desenhos={layout.desenhos} aoIr={irPara} aoAjustar={fit} />
     <div className="detalhe-stage" ref={boxRef}>
       <svg
         className="detalhe-svg"
@@ -131,13 +195,13 @@ function DetalheStage({ elementId, marca, layout, aoEditarNegativa }: { elementI
         })}
       </svg>
     </div>
+    </div>
   );
 }
 
 /**
- * Aba de desenho do detalhamento estrutural de um elemento. Gera o detalhe ao abrir e só de novo no botão "Atualizar":
- * pan, zoom e qualquer redesenho reaproveitam o detalhe e a folha virtual montados. O botão "Colocar na prancha"
- * reutiliza a vista "Detalhe de armadura" da prancha, com as escalas próprias de cada parte.
+ * Aba de desenho do detalhamento: de uma peça (ou grupo de peças iguais), de um resumo ou da planta de armação de um
+ * pavimento. Gera ao abrir e só de novo no botão "Atualizar": pan, zoom e redesenho reaproveitam a folha virtual.
  */
 export function DetalheView({ elementId }: { elementId: string }): ReactElement {
   const { t, lang } = useT();
@@ -146,22 +210,31 @@ export function DetalheView({ elementId }: { elementId: string }): ReactElement 
   const [erro, setErro] = useState<string | null>(null);
   // Perfil do desenho: colorido na tela; tinta preta (espessura por pena) para conferir o que sai impresso.
   const [perfil, setPerfil] = useState<'cor' | 'mono'>('cor');
-  const [destino, setDestino] = useState<string>(() => projectSheets(editor.project).at(-1)?.id ?? 'nova');
+  // "auto" = folha do tipo e do pavimento da peça.
+  const [destino, setDestino] = useState<string>('auto');
 
+  const virtual = lerVirtual(elementId);
   const el = project.elements[elementId];
-  const detalhavel = ehElementoDetalhavel(el) ? el : null;
+  const detalhavel = !virtual && ehElementoDetalhavel(el) ? el : null;
   const tipo = detalhavel ? tipoDetalhavelDoElemento(project, detalhavel) : null;
-  const marca = detalhavel ? marcaDoElementoDetalhavel(detalhavel) : elementId;
+  const marca = virtual ? (rotuloVirtual(project, elementId, lang) ?? elementId) : detalhavel ? marcaDoElementoDetalhavel(detalhavel) : elementId;
+  const iguais = detalhavel ? gruposDePecasIguais(project).porId.get(elementId) : undefined;
 
   // Gera ao abrir (uma vez por idioma/elemento) e ao pedir Atualizar; nunca depende do projeto nem da câmera.
-  const detalhe = useMemo(() => gerarDetalhe(editor.store, elementId, { lang, perfil }, refresh > 0), [elementId, lang, refresh, perfil]);
+  const detalhe = useMemo(() => {
+    if (lerVirtual(elementId)) {
+      const d = gerarVirtual(editor.project, elementId, { lang, perfil });
+      return d ? aplicarPenas(d, ajustesDePenas(penTableOf(editor.project), perfil)) : null;
+    }
+    return gerarDetalhe(editor.store, elementId, { lang, perfil, marcasIguais: marcasIguaisDoElemento(editor.project, elementId) }, refresh > 0);
+  }, [elementId, lang, refresh, perfil]);
   const layout = useMemo(() => (detalhe ? layoutDetalheEmPapel(detalhe) : null), [detalhe]);
-  const estado = estadoDetalhe(project, elementId);
+  const estado = detalhavel ? estadoDetalhe(project, elementId) : null;
   useEffect(() => {
     notificarDetalhamento();
   }, [detalhe]);
 
-  if (!detalhavel || !tipo) {
+  if (!virtual && (!detalhavel || !tipo)) {
     return (
       <div className="detalhe-view">
         <p className="detalhe-vazio">{t('det031_erro_missing')}</p>
@@ -169,12 +242,18 @@ export function DetalheView({ elementId }: { elementId: string }): ReactElement 
     );
   }
 
-  const pranchas = projectSheets(project);
+  const pecasDaAba = virtual?.tipo === 'nivel'
+    ? Object.values(project.elements).filter((e) => e.kind === 'slab' && e.levelId === virtual.levelId).map((e) => e.id)
+    : detalhavel ? (iguais?.ids ?? [elementId]) : [];
+  const automatica = detalhavel
+    ? nomeDaPrancha(project, categoriaDePrancha(detalhavel), (detalhavel as { levelId: string }).levelId, lang)
+    : virtual?.tipo === 'nivel' ? nomeDaPrancha(project, 'laje', virtual.levelId, lang) : '';
   const opcoesPrancha = [
-    ...pranchas.map((s) => ({ valor: s.id, rotulo: `${s.number} — ${s.name}` })),
+    { valor: 'auto', rotulo: t('det031_prancha_auto', { nome: automatica }) },
+    ...projectSheets(project).map((s) => ({ valor: s.id, rotulo: `${s.number} — ${s.name}` })),
     { valor: 'nova', rotulo: t('det031_nova_prancha') },
   ];
-  const valorPrancha = opcoesPrancha.some((o) => o.valor === destino) ? destino : opcoesPrancha[0]!.valor;
+  const valorPrancha = opcoesPrancha.some((o) => o.valor === destino) ? destino : 'auto';
 
   const atualizar = (): void => {
     setErro(null);
@@ -183,8 +262,15 @@ export function DetalheView({ elementId }: { elementId: string }): ReactElement 
   const colocar = (): void => {
     setErro(null);
     try {
+      // A planta de armação vai pela prancha automática das lajes do pavimento.
+      if (virtual) {
+        const r = criarPranchaDetalhamento(editor.store, { ids: pecasDaAba });
+        useUi.setState({ status: r.viewports > 0 ? t('det031_prancha_colocado') : t('det031_ja_na_prancha') });
+        activateView({ kind: 'sheet', sheetId: r.sheetId });
+        return;
+      }
       const r = colocarDetalheNaPrancha(editor.store, elementId, {
-        sheetId: valorPrancha === 'nova' ? null : valorPrancha,
+        ...(valorPrancha === 'auto' || valorPrancha === 'nova' ? {} : { sheetId: valorPrancha }),
         nova: valorPrancha === 'nova',
       });
       const varias = (r.sheetIds?.length ?? 1) > 1;
@@ -199,22 +285,25 @@ export function DetalheView({ elementId }: { elementId: string }): ReactElement 
     }
   };
 
+  const titulo = virtual ? marca : `${tituloDeIguais(marca, marcasIguaisDoElemento(project, elementId))} · ${t(TIPO_CHAVE[tipo!]!)}`;
   return (
     <div className="detalhe-view">
       <div className="detalhe-barra">
-        <span className="detalhe-titulo">{marca} · {t(TIPO_CHAVE[tipo]!)}</span>
-        <span className="detalhe-estado" data-estado={estado}>{t(ESTADO_CHAVE[estado])}</span>
+        <span className="detalhe-titulo">{titulo}</span>
+        {estado ? <span className="detalhe-estado" data-estado={estado}>{t(ESTADO_CHAVE[estado])}</span> : null}
         <span className="detalhe-espaco" />
-        <div className="detalhe-escolha">
-          <span>{t('det031_prancha')}</span>
-          <ListaSuspensa
-            className="detalhe-select"
-            ariaLabel={t('det031_prancha')}
-            value={valorPrancha}
-            opcoes={opcoesPrancha}
-            onChange={(v) => { setDestino(v); setErro(null); }}
-          />
-        </div>
+        {detalhavel ? (
+          <div className="detalhe-escolha">
+            <span>{t('det031_prancha')}</span>
+            <ListaSuspensa
+              className="detalhe-select"
+              ariaLabel={t('det031_prancha')}
+              value={valorPrancha}
+              opcoes={opcoesPrancha}
+              onChange={(v) => { setDestino(v); setErro(null); }}
+            />
+          </div>
+        ) : null}
         <div className="detalhe-escolha">
           <span>{t('det031_perfil')}</span>
           <ListaSuspensa
@@ -226,7 +315,8 @@ export function DetalheView({ elementId }: { elementId: string }): ReactElement 
           />
         </div>
         <Botao variante="secondary" onClick={atualizar}>{t('det031_atualizar')}</Botao>
-        <Botao variante="primary" onClick={colocar}>{t('det031_colocar_prancha')}</Botao>
+        {pecasDaAba.length > 0 ? <Botao variante="secondary" onClick={() => { mostrarNoModelo(pecasDaAba); }}>{t('det031_mostrar_modelo')}</Botao> : null}
+        {virtual?.tipo === 'resumo' ? null : <Botao variante="primary" onClick={colocar}>{t('det031_colocar_prancha')}</Botao>}
       </div>
       {detalhe && detalhe.avisos.length > 0 ? (
         <div className="detalhe-avisos" role="status" data-avisos={detalhe.avisos.join(',')}>
@@ -237,6 +327,7 @@ export function DetalheView({ elementId }: { elementId: string }): ReactElement 
       {tipo === 'viga' ? <VaosApoiosPanel beamId={elementId} onMudou={atualizar} /> : null}
       {layout && detalhe && detalhe.desenhos.length > 0 ? (
         <DetalheStage
+          key={elementId}
           elementId={elementId}
           marca={marca}
           layout={layout}

@@ -4,6 +4,7 @@ import { editor, useProject, useProjectVersion } from '../editor/controller.ts';
 import { openProjectFile } from '../editor/fileActions.ts';
 import { resolveText, t, useT, type Lang } from '../editor/i18n.ts';
 import { toggleFileMenu, useUi } from '../editor/state.ts';
+import { rotuloVirtual } from '../editor/detalhamentoVirtual.ts';
 import type { PlanKind } from '../editor/openViews.ts';
 import { Icon } from './Icon.tsx';
 import { InfoCenter } from './InfoCenter.tsx';
@@ -21,6 +22,8 @@ function viewTitle(p: Project, view: string, levelId: string, sectionId: string 
   if (view === '3d') return t(lang, 'shc_title_view_3d');
   if (view === 'face') return `Face · ${faceView?.face ?? ''}`;
   if (view === 'detalhe') {
+    const virtual = detalheElementId ? rotuloVirtual(p, detalheElementId, lang) : null;
+    if (virtual) return t(lang, 'det031_aba', { marca: virtual });
     const el = detalheElementId ? p.elements[detalheElementId] : undefined;
     const marca = el && typeof (el as { marca?: unknown }).marca === 'string' && (el as { marca: string }).marca.trim() !== '' ? (el as { marca: string }).marca.trim() : (detalheElementId ?? '');
     return t(lang, 'det031_aba', { marca });
