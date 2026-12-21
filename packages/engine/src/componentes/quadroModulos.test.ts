@@ -58,7 +58,7 @@ describe('quadro: interior visível e knockouts', () => {
     expect(r.erros).toEqual([]);
     expect(r.env.mostrarInterior).toBe(false);
     expect((r.corpos ?? []).map((c) => c.id)).toEqual([
-      'caixa', 'moldura', 'portaRebaixo', 'visorFume', 'fecho', 'dobradica1', 'dobradica2',
+      'caixa', 'moldura', 'portaRebaixo', 'visorFume', 'fecho', 'dobradica1', 'dobradica2', 'abaSuperior',
       'nocauteTopo', 'nocauteTopo', 'nocauteTopo', 'nocauteTopo',
       'nocauteFundo', 'nocauteFundo', 'nocauteFundo', 'nocauteFundo',
       'nocauteLateralEsq', 'nocauteLateralEsq', 'nocauteLateralDir', 'nocauteLateralDir', 'vazioInterno',

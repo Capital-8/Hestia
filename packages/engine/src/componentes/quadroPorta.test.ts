@@ -59,7 +59,7 @@ describe('quadro: porta articulada e interior condicional', () => {
     expect(r.erros).toEqual([]);
     const ids = (r.corpos ?? []).map((c) => c.id);
     expect(ids).toEqual([
-      'caixa', 'moldura', 'portaRebaixo', 'visorFume', 'fecho', 'dobradica1', 'dobradica2',
+      'caixa', 'moldura', 'portaRebaixo', 'visorFume', 'fecho', 'dobradica1', 'dobradica2', 'abaSuperior',
       'nocauteTopo', 'nocauteTopo', 'nocauteTopo', 'nocauteTopo',
       'nocauteFundo', 'nocauteFundo', 'nocauteFundo', 'nocauteFundo',
       'nocauteLateralEsq', 'nocauteLateralEsq', 'nocauteLateralDir', 'nocauteLateralDir', 'vazioInterno',
@@ -148,7 +148,7 @@ describe('quadro: espelho interno articulado, disjuntores e fiação', () => {
     const rs = resolverComponente(soEspelho.p, soEspelho.c);
     expect(rs.erros).toEqual([]);
     expect((rs.corpos ?? []).map((c) => c.id)).toEqual([
-      'caixa', 'moldura', 'portaRebaixo', 'visorFume', 'fecho', 'dobradica1', 'dobradica2',
+      'caixa', 'moldura', 'portaRebaixo', 'visorFume', 'fecho', 'dobradica1', 'dobradica2', 'abaSuperior',
       'nocauteTopo', 'nocauteTopo', 'nocauteTopo', 'nocauteTopo',
       'nocauteFundo', 'nocauteFundo', 'nocauteFundo', 'nocauteFundo',
       'nocauteLateralEsq', 'nocauteLateralEsq', 'nocauteLateralDir', 'nocauteLateralDir', 'vazioInterno',

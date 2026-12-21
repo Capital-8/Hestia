@@ -3,6 +3,7 @@ import type { DisposicaoModuloQuadro } from '../../quadroModulos.ts';
 import { corposDosModulosDin } from './moduloDinCorpos.ts';
 import { corposExtrasInteriorDin } from './moduloDinAcessorios.ts';
 import { MATERIAL_MODULO_DIN, type OpcoesModulosDin } from './moduloDinMateriais.ts';
+import { corposEspelhoJanelas } from './mepEspelhoJanelas.ts';
 import { corposComunicacaoPlaca, corposInterruptorPlaca, corposTomadaPlaca } from './pecasEletricasModulosCorpos.ts';
 
 /*
@@ -18,6 +19,8 @@ const CZ = 'mat_cinza_quadro';
 const PR = 'mat_preto';
 const CR = 'mat_cromado';
 const VF = 'mat_vidro_fume';
+/** Visor translúcido claro (o fumê escuro não lê como a tampa real); só o visor da porta fechada usa este. */
+const VIDRO_CLARO = 'comp_vidro_incolor';
 const PZ = 'mat_pvc_amarelo';
 const LT = 'mat_latao';
 const FACE: Ponto3 = ['-90', '0', '0'];
@@ -185,10 +188,10 @@ export function corposQuadroRealista(profExpr = 'P', comInterior = false, opcoes
 
   // Visor fumê e fecho embutido discretos presos à porta: mesmo eixo de dobradiça e mesma rotação. O visor acompanha
   // cada tira horizontal (nunca atravessa a fenda entre as tiras) e o fecho fica numa tira só, na margem livre.
-  const visorU0 = 'ladoDobradica == "direita" ? -L * 0.78 : L * 0.22';
-  const visorU1 = 'ladoDobradica == "direita" ? -L * 0.22 : L * 0.78';
+  const visorU0 = 'ladoDobradica == "direita" ? -L * 0.70 : L * 0.30';
+  const visorU1 = 'ladoDobradica == "direita" ? -L * 0.30 : L * 0.70';
   const centroFaixa = `(${baseFaixa} + ${altFaixa} / 2)`;
-  const altVisor = `min(120, ${altFaixa} * 0.46)`;
+  const altVisor = `min(80, ${altFaixa} * 0.30)`;
   const visorV0 = `(${centroFaixa} - ${altVisor} / 2)`;
   const visorV1 = `(${centroFaixa} + ${altVisor} / 2)`;
   const visorFume: Corpo = {
@@ -196,10 +199,17 @@ export function corposQuadroRealista(profExpr = 'P', comInterior = false, opcoes
       tipo: 'extrusao',
       perfil: perfilPorta(visorU0, visorU1, visorV0, visorV1, '4'),
       comprimento: '2',
-    }, [hxPorta, y('-3'), z('A / 2')], VF, ['-90', '0', rotZPorta]),
+    }, [hxPorta, y('-3'), z('A / 2')], VIDRO_CLARO, ['-90', '0', rotZPorta]),
     repetir: 'trilhos',
     quando: '!portaTransparente',
   };
+  // Aba superior saliente da porta fechada: faixa clara sobre a borda de cima, como a tampa real (só com a porta fechada).
+  const abaSuperior: Corpo = { ...corpo('abaSuperior', 'Aba superior da porta', 'tampa', {
+    tipo: 'extrusao',
+    perfil: { tipo: 'retangulo', largura: 'L * 0.9', altura: '9', raioCanto: '3' },
+    comprimento: '6',
+    arredondarArestas: '1',
+  }, ['L / 2', y('-7'), z('A - 3')], BR, FACE), quando: `${FECHADA} && !portaTransparente` };
   const cabU0 = 'ladoDobradica == "direita" ? -L + 12 : L - 20';
   const cabU1 = 'ladoDobradica == "direita" ? -L + 20 : L - 12';
   const centroFecho = `(-A / 2 + (max(1, ceil(trilhos / 2)) - 1) * (${altFaixa} + ${fendaPorta}) + ${altFaixa} / 2)`;
@@ -250,22 +260,7 @@ export function corposQuadroRealista(profExpr = 'P', comInterior = false, opcoes
     perfil: { tipo: 'poligono', pontos: [[mu0, mv0], [mu1, mv0], [mu1, mv1], [mu0, mv1]], raioCanto: '4' },
     comprimento: 'max(1, e)',
   }, [xEspelho, y('8'), z(zEspelho)], BR, [rxEspelho, '0', rzEspelho]), quando: `${INTERIOR} && (!espelhoInterno || anguloEspelho > 0)` };
-  // Espelho fechado com janelas: cada posição DIN (passo de 18 mm) tem duas peças, uma acima e outra abaixo da janela da
-  // alavanca; a faixa entre elas é o recorte retangular do módulo. Fixo na face (não articula), só com `anguloEspelho` 0.
-  const PASSO_DIN = '18';
-  const janelaLinha = '(floor((i - 1) / posicoesPorTrilho))';
-  const janelaX = `(L / 2 - posicoesPorTrilho * ${PASSO_DIN} / 2 + ((i - 1) - ${janelaLinha} * posicoesPorTrilho + 0.5) * ${PASSO_DIN})`;
-  const janelaZ = `(${janelaLinha} * -120)`;
-  const janelaPeca = (id: string, nome: string, deslocZ: number): Corpo => ({
-    ...corpo(id, nome, 'tampa', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'retangulo', largura: `${PASSO_DIN} - 2`, altura: '30', raioCanto: '1' },
-      comprimento: 'max(1, e)',
-    }, [janelaX, y('8'), z(`A - 70 + ${janelaZ} + (${deslocZ})`)], BR, FACE),
-    repetir: 'trilhos * posicoesPorTrilho',
-    quando: `${INTERIOR} && espelhoInterno && anguloEspelho == 0`,
-  });
-  const espelhoJanelas: Corpo[] = [janelaPeca('espelhoJanelaTopo', 'Espelho: faixa acima da janela', 45), janelaPeca('espelhoJanelaBase', 'Espelho: faixa abaixo da janela', -45)];
+  const espelhoJanelas = corposEspelhoJanelas({ corpo, y, z, quando: `${INTERIOR} && espelhoInterno && anguloEspelho == 0`, material: BR, face: FACE });
 
   // Fiação visível com o espelho aberto (3 condutores verticais entre os bornes e os barramentos).
   const fios: Corpo[] = [0.07, 0.11, 0.15].map((f, i) => ({
@@ -296,6 +291,7 @@ export function corposQuadroRealista(profExpr = 'P', comInterior = false, opcoes
     visorFume,
     fecho,
     ...dobradicas,
+    abaSuperior,
     mostrar(corpo('caixaParede', 'Parede da caixa', 'corpo', {
       tipo: 'extrusao',
       perfil: { tipo: 'retanguloOco', largura: 'L - 16', altura: 'A - 16', espessura: 'max(1, e)', raioCanto: '6' },
