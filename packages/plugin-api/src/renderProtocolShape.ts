@@ -81,6 +81,25 @@ export function cleanVec3(value: unknown): unknown {
   return isObj(value) ? pick(value, VEC3) : value;
 }
 
+/** Parâmetros escalares de um override (o `serde` recusa objetos/arrays dentro de `params`). */
+function cleanOverrideParams(value: unknown): unknown {
+  if (!isObj(value)) return value;
+  const out: WireObject = {};
+  for (const [key, raw] of Object.entries(value)) {
+    if (typeof raw === 'boolean' || typeof raw === 'string') out[key] = raw;
+    else if (typeof raw === 'number' && Number.isFinite(raw)) out[key] = raw;
+  }
+  return out;
+}
+
+function cleanViewOverride(value: unknown): unknown {
+  if (!isObj(value)) return value;
+  const out = pick(value, ['color', 'opacity', 'gloss', 'textureMapping', 'params']);
+  mapChild(out, 'textureMapping', (m) => (isObj(m) ? pick(m, ['scaleMeters', 'rotationDeg', 'offsetMeters', 'repeat']) : m));
+  mapChild(out, 'params', cleanOverrideParams);
+  return out;
+}
+
 export function cleanCamera(value: unknown): WireObject {
   const out = pick(value, ['projection', 'position', 'target', 'up', 'fovY', 'orthoHeight', 'near', 'far']);
   for (const key of ['position', 'target', 'up'] as const) mapChild(out, key, cleanVec3);
@@ -384,6 +403,15 @@ export function projectRenderMessage(raw: unknown): WireObject {
       return withEnvelope(raw, pick(raw, ['hash', 'size', 'material', 'textures', 'studio']));
     case 'render.materialPreview.result':
       return withEnvelope(raw, pick(raw, ['hash', 'size', 'mime', 'thumbBase64', 'cached', 'error']));
+    case 'overrides.set': {
+      const body = pick(raw, ['materialId', 'override']);
+      mapChild(body, 'override', cleanViewOverride);
+      return withEnvelope(raw, body);
+    }
+    case 'overrides.clear':
+      return withEnvelope(raw, pick(raw, ['materialId']));
+    case 'overrides.state':
+      return withEnvelope(raw, pick(raw, ['overrides']));
     case 'ack':
       return withEnvelope(raw, pick(raw, ['ack']));
     case 'ping':
