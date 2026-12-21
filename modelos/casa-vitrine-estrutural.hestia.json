@@ -8453,9 +8453,9 @@
  "rampTypes": {
   "rmt_concreto_padrao": {
    "id": "rmt_concreto_padrao",
-   "name": "Rampa de concreto (NBR 9050)",
+   "name": "Rampa de concreto",
    "code": "RP-01",
-   "description": "Rampa monolítica de concreto, face lisa, limites da NBR 9050 (a conferir)",
+   "description": "Rampa monolítica de concreto, face lisa, limites de acessibilidade (a conferir)",
    "materialId": "mat_concreto",
    "structuralDepth": 0.15,
    "landingThickness": 0.15,
@@ -9603,7 +9603,7 @@
    "id": "gct_corrimao_parede",
    "name": "Corrimão de parede",
    "code": "GC-07",
-   "description": "Só corrimão fixado na parede, sem preenchimento; duas alturas, 0,92 e 0,70 m (NBR 9050, a conferir).",
+   "description": "Só corrimão fixado na parede, sem preenchimento; duas alturas, 0,92 e 0,70 m (a conferir).",
    "altura": 0.92,
    "deslocamento": 0.035,
    "ajusteAlturaPatamar": 0,
