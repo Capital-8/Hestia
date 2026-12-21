@@ -39,7 +39,7 @@ export function planificar(pts: readonly (readonly [number, number, number])[]):
       melhor = o;
     }
   }
-  const e2 = dist > 1e-6 ? [melhor[0]! / dist, melhor[1]! / dist, melhor[2]! / dist] : [0, 0, 0];
+  const e2: [number, number, number] = dist > 1e-6 ? [melhor[0]! / dist, melhor[1]! / dist, melhor[2]! / dist] : [0, 0, 0];
   const out = pts.map((q) => {
     const r = [q[0] - a[0], q[1] - a[1], q[2] - a[2]];
     return { x: r[0]! * e1[0] + r[1]! * e1[1] + r[2]! * e1[2], y: r[0]! * e2[0] + r[1]! * e2[1] + r[2]! * e2[2] };

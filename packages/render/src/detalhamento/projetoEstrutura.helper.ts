@@ -66,7 +66,7 @@ export function projetoEstrutural(): ProjetoEstrutura {
       arranque,
     ],
   } as never;
-  p.footingTypes!['ft_s2'] = { ...p.footingTypes!['ft_s1']!, id: 'ft_s2', shape: 'piramidal', width: 1.6, length: 1.6, thickness: 0.7, topWidth: 0.5, topLength: 0.5, baseHeight: 0.25 } as never;
+  p.footingTypes!['ft_s2'] = { ...(p.footingTypes!['ft_s1'] as object), id: 'ft_s2', shape: 'piramidal', width: 1.6, length: 1.6, thickness: 0.7, topWidth: 0.5, topLength: 0.5, baseHeight: 0.25 } as never;
   PILARES_TESTE.forEach((t, i) => add(makeFooting({ id: `s_${t.id}`, typeId: i === 2 ? 'ft_s2' : 'ft_s1', levelId: 'lv_0', at: { x: i * 6, y: 0 }, columnId: t.id, marca: `S${i + 1}`, heightOffset: -0.5 } as never)));
   p.pileTypes = { ...(p.pileTypes ?? {}), pt_e1: { id: 'pt_e1', name: 'Estaca 30', code: 'E', description: '', radiusM: 0.15, materialId: 'mat_concreto', secaoArmadura: 'circular', armadura: [{ papel: 'longitudinal', bitolaMm: 12.5, quantidade: 6 }, ESTRIBO(20)] } } as never;
   p.footingTypes!['ft_b2'] = {
