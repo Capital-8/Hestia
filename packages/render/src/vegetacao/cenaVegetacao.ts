@@ -107,8 +107,16 @@ export function malhaAglomeradoTrepadeira(lod: 0 | 1 | 2): GeometriaMalhaVegetac
   };
 }
 
+function classeVentoDaEspecie(sp: EspecieVegetacao): 'palm' | 'tree' | 'shrub' | 'hedge' {
+  if (sp.grupo === 'palmeiras') return 'palm';
+  if (sp.grupo === 'arvores') return 'tree';
+  if (sp.grupo === 'trepadeiras' || sp.grupo === 'cercas') return 'hedge';
+  return 'shrub';
+}
+
 function nomeInstancia(sp: EspecieVegetacao): string {
-  return `veg|t=ffffff|w=0.17|a=${sp.pesoVento.toFixed(2)}${sp.grupo === 'palmeiras' ? '|p=1' : ''}`;
+  const k = classeVentoDaEspecie(sp);
+  return `veg|t=ffffff|w=0.17|a=${sp.pesoVento.toFixed(2)}${sp.grupo === 'palmeiras' ? '|p=1' : ''}|k=${k}`;
 }
 
 /**

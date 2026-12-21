@@ -162,24 +162,37 @@ fn render_preview_and_capture(
     settings: &RenderSettings,
     w: u32,
     h: u32,
+    expect_preview_clouds: bool,
 ) -> (Vec<u8>, Vec<u8>) {
-    let t0 = std::time::Instant::now();
-    while t0.elapsed() < std::time::Duration::from_secs(20) {
-        let _ = graph.run_frame(scene, cam, settings).expect("warm frame");
-        if graph.cloud_preview_snapshot().is_some() {
-            break;
+    let pf = if expect_preview_clouds {
+        let t0 = std::time::Instant::now();
+        while t0.elapsed() < std::time::Duration::from_secs(20) {
+            let _ = graph.run_frame(scene, cam, settings).expect("warm frame");
+            if graph.cloud_preview_snapshot().is_some() {
+                break;
+            }
         }
-    }
-    assert!(graph.cloud_preview_snapshot().is_some(), "nuvens da prévia devem carregar dentro do aquecimento");
-    // Aguarda o fade-in (500 ms) + 32 quadros para fechar o rodízio Bayer 4×4 e a exposição automática.
-    let t_fade = std::time::Instant::now();
-    let mut prev = None;
-    let mut n_frames = 0_u32;
-    while t_fade.elapsed() < std::time::Duration::from_millis(1200) || n_frames < 32 {
-        prev = Some(graph.run_frame(scene, cam, settings).expect("preview frame"));
-        n_frames += 1;
-    }
-    let pf = prev.expect("prev");
+        assert!(graph.cloud_preview_snapshot().is_some(), "nuvens da prévia devem carregar dentro do aquecimento");
+        // Aguarda o fade-in (500 ms) + 32 quadros para fechar o rodízio Bayer 4×4 e a exposição automática.
+        let t_fade = std::time::Instant::now();
+        let mut prev = None;
+        let mut n_frames = 0_u32;
+        while t_fade.elapsed() < std::time::Duration::from_millis(1200) || n_frames < 32 {
+            prev = Some(graph.run_frame(scene, cam, settings).expect("preview frame"));
+            n_frames += 1;
+        }
+        prev.expect("prev")
+    } else {
+        let mut prev = None;
+        for _ in 0..4 {
+            prev = Some(graph.run_frame(scene, cam, settings).expect("preview frame"));
+        }
+        assert!(
+            graph.cloud_preview_snapshot().is_none(),
+            "sala fechada sem céu visível não deve aquecer nuvens na prévia"
+        );
+        prev.expect("prev")
+    };
     let snap = graph.cloud_preview_snapshot();
     graph.set_capture_cloud_snapshot(snap);
     let mut prog = |_, _| {};
@@ -227,7 +240,7 @@ fn captura_nuvens_coerente_mais_nitida_deterministica_e_interior_zero_custo() {
         s.atmosphere.clouds.style = style.map(str::to_owned);
         s.atmosphere.clouds.density = density;
         s.atmosphere.clouds.cirrus = cirrus;
-        let (prev, cap1) = render_preview_and_capture(&mut graph, &outdoor, &cam, &s, w, h);
+        let (prev, cap1) = render_preview_and_capture(&mut graph, &outdoor, &cam, &s, w, h, true);
         // Captura com exatamente a mesma fotografia de nuvens deve ser determinística.
         let mut prog2 = |_, _| {};
         let mut opts2 = TiledCaptureOptions {
@@ -279,8 +292,8 @@ fn captura_nuvens_coerente_mais_nitida_deterministica_e_interior_zero_custo() {
     s_int.atmosphere.time_of_day = 15.0;
     s_int.atmosphere.clouds.density = 0.7;
     s_int.atmosphere.clouds.style = Some("layered".to_owned());
-    let (_, int_clouds) = render_preview_and_capture(&mut graph, &closed, &cam_int, &s_int, 256, 256);
+    let (_, int_clouds) = render_preview_and_capture(&mut graph, &closed, &cam_int, &s_int, 256, 256, false);
     s_int.atmosphere.clouds.density = 0.0;
-    let (_, int_clear) = render_preview_and_capture(&mut graph, &closed, &cam_int, &s_int, 256, 256);
+    let (_, int_clear) = render_preview_and_capture(&mut graph, &closed, &cam_int, &s_int, 256, 256, false);
     assert_eq!(int_clouds, int_clear, "sala fechada sem céu visível não deve pagar nem variar com nuvens");
 }

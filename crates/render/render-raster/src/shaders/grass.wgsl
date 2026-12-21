@@ -25,6 +25,8 @@ struct GrassUniform {
     fade: vec4<f32>,
     // x: fade_end_m, y: roughness, z: subsurface, w: unused
     misc: vec4<f32>,
+    // x: gust (0..1), y: loop_sec (0 = contínuo), zw: reservado
+    wind_extra: vec4<f32>,
 };
 
 struct GrassBladeGpu {
@@ -92,15 +94,39 @@ fn blade_vertex_uv(vid: u32) -> vec2<f32> {
     }
 }
 
-fn grass_wind_disp(root: vec3<f32>, t_h: f32, h: f32, w: vec4<f32>) -> vec3<f32> {
+fn quantize_omega(base_omega: f32, loop_sec: f32) -> f32 {
+    if (loop_sec > 1e-4) {
+        let cycles = max(round(base_omega * loop_sec / GRASS_TAU), 1.0);
+        return GRASS_TAU * cycles / loop_sec;
+    }
+    return base_omega;
+}
+
+fn eval_gust_factor(world_xy: vec2<f32>, dir: vec2<f32>, t: f32, gust_amount: f32, loop_sec: f32) -> f32 {
+    let g = clamp(gust_amount, 0.0, 1.0);
+    if (g <= 1e-5) {
+        return 1.0;
+    }
+    let perp = vec2<f32>(-dir.y, dir.x);
+    let along = dot(world_xy, dir);
+    let cross_v = dot(world_xy, perp);
+    let omega_t = quantize_omega(0.95, loop_sec);
+    let omega_c = quantize_omega(0.42, loop_sec);
+    let wave = sin(along * 0.14 - t * omega_t + sin(cross_v * 0.09 + t * omega_c) * 0.8);
+    return 1.0 + g * 0.70 * wave;
+}
+
+fn grass_wind_disp(root: vec3<f32>, t_h: f32, h: f32, w: vec4<f32>, extra: vec4<f32>) -> vec3<f32> {
     if (w.z <= 1e-4 || t_h <= 0.02) {
         return vec3<f32>(0.0);
     }
+    let loop_sec = extra.y;
     let proj = dot(root.xy, w.xy);
-    let perp_xy = dot(root.xy, vec2<f32>(-w.y, w.x));
-    let gust = 0.72 + 0.28 * sin(proj * 0.28 - w.w * 1.15 + sin(perp_xy * 0.19 + w.w * 0.45) * 0.7);
-    let wave = 0.65 * sin(proj * GRASS_WIND_SPATIAL_K1 - w.w * GRASS_WIND_FREQ_MAIN)
-        + 0.35 * cos(root.x * GRASS_WIND_SPATIAL_K2 - root.y * 1.4 + w.w * GRASS_WIND_FREQ_GUST);
+    let gust = eval_gust_factor(root.xy, w.xy, w.w, extra.x, loop_sec);
+    let om1 = quantize_omega(GRASS_WIND_FREQ_MAIN, loop_sec);
+    let om2 = quantize_omega(GRASS_WIND_FREQ_GUST, loop_sec);
+    let wave = 0.65 * sin(proj * GRASS_WIND_SPATIAL_K1 - w.w * om1)
+        + 0.35 * cos(root.x * GRASS_WIND_SPATIAL_K2 - root.y * 1.4 + w.w * om2);
     // Vento forte deita a grama em ondas na direção predominante.
     let lean = min(w.z * w.z * 0.22, 0.55) * gust;
     let osc = (0.35 + 0.65 * wave) * w.z * GRASS_WIND_SWAY_SCALE * gust;
@@ -152,8 +178,11 @@ fn vs_grass(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) 
         t_h * h * (1.0 - 0.22 * b.geom.z * (t_h * t_h)),
     );
 
-    let w_cur = grass_wind_disp(b.pos_h.xyz, t_h, h, grass_u.wind);
-    let w_prev = grass_wind_disp(b.pos_h.xyz, t_h, h, grass_u.prev_wind);
+    let w_cur = grass_wind_disp(b.pos_h.xyz, t_h, h, grass_u.wind, grass_u.wind_extra);
+    var w_prev = w_cur;
+    if (!all(grass_u.prev_wind == grass_u.wind)) {
+        w_prev = grass_wind_disp(b.pos_h.xyz, t_h, h, grass_u.prev_wind, grass_u.wind_extra);
+    }
 
     let world = b.pos_h.xyz + base_local + w_cur;
     let prev_world = b.pos_h.xyz + base_local + w_prev;

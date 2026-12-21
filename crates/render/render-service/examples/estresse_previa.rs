@@ -107,9 +107,13 @@ fn percentil(valores: &mut [f64], q: f64) -> f64 {
 
 struct Resumo {
     quadros: u64,
+    aquecimento_ms: f64,
+    quadro0_ms: f64,
     tempo_max_ms: f64,
+    tempo_max_pos_q0_ms: f64,
     tempo_p50_ms: f64,
     tempo_p95_ms: f64,
+    tempo_p99_ms: f64,
     memoria_inicio_mib: f64,
     memoria_fim_mib: f64,
     memoria_pico_mib: f64,
@@ -127,6 +131,9 @@ fn executar(cfg: &Config) -> Resumo {
     if adaptador.is_software {
         eprintln!("aviso: adaptador de software; os números não valem como orçamento de GPU");
     }
+    let warm_t0 = Instant::now();
+    graph.warm_preview_resources(&snapshot, &base_camera, &settings);
+    let aquecimento_ms = warm_t0.elapsed().as_secs_f64() * 1_000.0;
     let mut tempos = Vec::with_capacity(passos.min(100_000) as usize);
     let mut reinicios = 0_u64;
     let mut memoria_inicio = 0.0_f64;
@@ -176,10 +183,13 @@ fn executar(cfg: &Config) -> Resumo {
         }
     }
 
+    let quadro0_ms = tempos.first().copied().unwrap_or(0.0);
     let tempo_max_ms = tempos.iter().copied().fold(0.0_f64, f64::max);
+    let tempo_max_pos_q0_ms = tempos.iter().skip(1).copied().fold(0.0_f64, f64::max);
     let mut ordenados = tempos.clone();
     let tempo_p50_ms = percentil(&mut ordenados, 0.50);
     let tempo_p95_ms = percentil(&mut ordenados, 0.95);
+    let tempo_p99_ms = percentil(&mut ordenados, 0.99);
     let crescimento_memoria_pct = if memoria_inicio > 0.0 {
         ((memoria_fim - memoria_inicio) / memoria_inicio * 100.0).max(0.0)
     } else {
@@ -187,9 +197,13 @@ fn executar(cfg: &Config) -> Resumo {
     };
     Resumo {
         quadros: tempos.len() as u64,
+        aquecimento_ms,
+        quadro0_ms,
         tempo_max_ms,
+        tempo_max_pos_q0_ms,
         tempo_p50_ms,
         tempo_p95_ms,
+        tempo_p99_ms,
         memoria_inicio_mib: memoria_inicio,
         memoria_fim_mib: memoria_fim,
         memoria_pico_mib: memoria_pico,
@@ -203,8 +217,12 @@ fn main() {
     let resumo = executar(&cfg);
     println!("estresse_previa: {} minutos simulados ({} quadros, {}×{})", cfg.minutos, resumo.quadros, cfg.largura, cfg.altura);
     println!(
-        "quadro: p50 {:.2} ms · p95 {:.2} ms · pior {:.2} ms (limite {:.0} ms)",
-        resumo.tempo_p50_ms, resumo.tempo_p95_ms, resumo.tempo_max_ms, LIMITE_QUADRO_MS
+        "aquecimento pré-laço: {:.2} ms · quadro 0: {:.2} ms",
+        resumo.aquecimento_ms, resumo.quadro0_ms
+    );
+    println!(
+        "quadro: p50 {:.2} ms · p95 {:.2} ms · p99 {:.2} ms · pior {:.2} ms · pior após q0 {:.2} ms (limite {:.0} ms)",
+        resumo.tempo_p50_ms, resumo.tempo_p95_ms, resumo.tempo_p99_ms, resumo.tempo_max_ms, resumo.tempo_max_pos_q0_ms, LIMITE_QUADRO_MS
     );
     println!(
         "memória de GPU: início {:.1} MiB · fim {:.1} MiB · pico {:.1} MiB · crescimento {:.1} % (limite {:.0} %)",

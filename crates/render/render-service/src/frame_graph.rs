@@ -62,7 +62,7 @@ use render_raster::params::{
     RT_ORIGIN_OFFSET_BASE_M, RT_ORIGIN_OFFSET_PER_DEPTH, RT_ORIGIN_OFFSET_PER_DIST, RT_T_MIN_BASE_M, RT_T_MIN_PER_DEPTH,
     SHADOW_PCSS_CAPTURE_BLOCKER_TAPS, SHADOW_PCSS_CAPTURE_FILTER_TAPS, SKY_IRRADIANCE_SIDE, SSR_MAX_RADIANCE,
 };
-use render_raster::grass::{append_grass_capture_geometry, GrassFieldCache, GrassGpuState, GrassPass};
+use render_raster::grass::{append_grass_capture_geometry, append_grass_capture_geometry_with_wind, GrassFieldCache, GrassGpuState, GrassPass};
 use render_raster::idle_rt::{IdleRtCompile, IdleRtPass, IdleRtPipelines};
 use render_raster::instanced::{InstancedDrawList, InstancedRenderer, InstancedWindUniform};
 use render_raster::pathtrace::{PathTraceUniform, PathTracerInputs, PathTracerPass};
@@ -72,7 +72,7 @@ use render_raster::pathtrace_cpu::{
 };
 #[cfg(feature = "native")]
 use render_raster::pathtrace_cpu::{capture_batch_spp, extract_window_portals, CAPTURE_AA_SUBPIXEL_BATCHES, PATHTRACE_FLAG_HAS_PORTALS};
-use render_raster::rt::tlas::{build_tlas_cpu, TlasGpu};
+use render_raster::rt::tlas::{build_tlas_cpu, build_tlas_cpu_with_dynamic, build_tlas_cpu_with_wind, TlasDynamicState, TlasGpu};
 use render_raster::rt::{
     cone_cos_for_light_tan, upload_tri_surfaces, GpuBvh, RtLightShadowInputs, RtLightShadowParams, RtLightShadowPass, RtShadowInputs, RtShadowParams,
     RtShadowPass, WorldTriCache,
@@ -149,9 +149,12 @@ macro_rules! ensure_atmosphere_link {
         }
         if $self.atmosphere.is_none() && !$self.atmosphere_tried {
             $self.atmosphere_tried = true;
-            if let Ok(link) =
+            if let Ok(mut link) =
                 AtmosphereLink::new_with_pipeline_cache(&$self.gpu.device, &$self.gpu.queue, $self.width, $self.height, $self.gpu.pipeline_cache())
             {
+                if $self.freeze_preview_cloud_clock {
+                    link.set_freeze_preview_cloud_clock(true);
+                }
                 $self.gpu.texture_bytes += link.texture_bytes();
                 $self.atmosphere_bytes = link.texture_bytes();
                 $self.atmosphere = Some(link);
@@ -159,6 +162,17 @@ macro_rules! ensure_atmosphere_link {
             }
         }
     }};
+}
+
+/// Orçamento de sondas/raios por quadro durante o aquecimento da prévia parada (evita picos p95 > 100 ms
+/// sem alterar a convergência final nem os tetos de captura).
+#[must_use]
+const fn preview_stationary_ddgi_budget(light_count: usize) -> (u32, u32) {
+    if light_count > 12 {
+        (32, 64)
+    } else {
+        (128, 64)
+    }
 }
 
 /// Quadros de preparo da captura (still) para o cache das nuvens fechar antes da foto (W32).
@@ -190,6 +204,12 @@ pub struct VideoFrameOpts {
     pub reuse_clouds: bool,
     /// Reaproveita o cache de luz indireta (DDGI) quando a câmera se moveu pouco.
     pub reuse_ddgi_cache: bool,
+    /// Instante de tempo do quadro de vídeo para animação de vento (`None` = cenas sem vegetação/vento estático).
+    pub wind_time_sec: Option<f32>,
+    /// Duração de um quadro de vídeo em segundos (`1.0 / fps`) para sub-instantes de desfoque de movimento.
+    pub wind_frame_dt_sec: f32,
+    /// Amostras por quadro do vídeo (usado para subdividir o obturador em `windMotionBlur`).
+    pub samples_per_frame: u32,
 }
 
 /// Estatísticas do frame (vão para o relatório de benchmark, nunca para o protocolo).
@@ -292,6 +312,21 @@ struct FrameSkyState {
     auto_ev_bias: f32,
     has_lamps: bool,
     ibl_dir: [f32; 3],
+}
+
+fn settings_with_scene_wind<'a>(
+    scene: &SceneSnapshot,
+    settings: &'a RenderSettings,
+    wind_cfg: &render_core::WindParams,
+    wind_dir: [f32; 2],
+) -> std::borrow::Cow<'a, RenderSettings> {
+    if !scene.overrides.contains_key("__hestia_wind") || !wind_cfg.enabled {
+        return std::borrow::Cow::Borrowed(settings);
+    }
+    let mut s = settings.clone();
+    s.atmosphere.wind.strength = f64::from(render_core::wind::kmh_to_cloud_wind_strength(wind_cfg.speed_kmh));
+    s.atmosphere.wind.direction = f64::from(wind_dir[1].atan2(wind_dir[0]).to_degrees().rem_euclid(360.0));
+    std::borrow::Cow::Owned(s)
 }
 
 fn compute_frame_sky(settings: &RenderSettings, scene_lights: &[render_core::scene::SceneLight]) -> FrameSkyState {
@@ -910,6 +945,22 @@ impl ReadbackRing {
         Some((latest, dropped))
     }
 
+    /// Entrega o quadro pronto **mais antigo** (FIFO) ainda não publicado, preservando continuidade
+    /// em órbitas contínuas quando o anel satura. Não descarta os outros slots prontos.
+    pub fn take_oldest_ready(&mut self) -> Option<RingFrame> {
+        let oldest = self
+            .slots
+            .iter()
+            .enumerate()
+            .filter_map(|(slot, state)| match state {
+                RingSlot::Ready(seq) if Some(*seq) > self.last_published => Some(RingFrame { slot, seq: *seq }),
+                _ => None,
+            })
+            .min_by_key(|frame| frame.seq)?;
+        self.last_published = Some(oldest.seq);
+        Some(oldest)
+    }
+
     /// Libera o buffer depois de consumido (ou descartado).
     pub fn release(&mut self, slot: usize) {
         if let Some(state) = self.slots.get_mut(slot) {
@@ -1062,6 +1113,9 @@ struct PreviewReadback {
     exposure_buffers: Vec<wgpu::Buffer>,
     exposure_receivers: Vec<Option<MapReceiver>>,
     exposure_last: Option<ExposureSample>,
+    /// Quadros já lidos da GPU quando o anel saturou em `submit`, entregues em ordem FIFO em `poll_ready`
+    /// para evitar saltos `dseq = 3` em órbitas contínuas sem atrasar quadros isolados/edições.
+    pending_delivered: std::collections::VecDeque<ReadbackFrame>,
 }
 
 impl PreviewReadback {
@@ -1081,6 +1135,7 @@ impl PreviewReadback {
                 .collect(),
             exposure_receivers: (0..PREVIEW_READBACK_BUFFERS).map(|_| None).collect(),
             exposure_last: None,
+            pending_delivered: std::collections::VecDeque::new(),
         }
     }
 
@@ -1131,6 +1186,7 @@ impl PreviewReadback {
             self.exposure_buffers[slot].unmap();
         }
         self.exposure_ring.reset();
+        self.pending_delivered.clear();
     }
 
     /// Consulta o device sem bloquear e marca como prontos os mapeamentos concluídos. A exposição
@@ -1201,16 +1257,16 @@ impl PreviewReadback {
         Ok(())
     }
 
-    /// Entrega o quadro `ldr` pronto mais novo (descartando os velhos). `None` enquanto a GPU não
-    /// terminou o próximo — o laço de prévia segue sem esperar.
+    /// Entrega o próximo quadro `ldr` pronto em ordem FIFO (preservando suavidade em órbitas contínuas).
+    /// `None` enquanto a GPU não terminou o próximo — o laço de prévia segue sem esperar.
     fn poll_ready(&mut self, device: &wgpu::Device) -> Result<Option<ReadbackFrame>, FrameError> {
+        if let Some(frame) = self.pending_delivered.pop_front() {
+            return Ok(Some(frame));
+        }
         self.poll(device)?;
-        let Some((frame, dropped)) = self.ring.take_latest_ready() else {
+        let Some(frame) = self.ring.take_oldest_ready() else {
             return Ok(None);
         };
-        for slot in dropped {
-            self.buffers[slot].unmap();
-        }
         let (width, height) = self.sizes[frame.slot];
         match copy_rows(&self.buffers[frame.slot], width, height) {
             Ok(pixels) => {
@@ -1227,6 +1283,62 @@ impl PreviewReadback {
                 self.buffers[frame.slot].unmap();
                 self.ring.discard(frame.slot);
                 Err(error)
+            }
+        }
+    }
+
+    fn copy_and_queue_ready(&mut self, frame: RingFrame) -> Result<(), FrameError> {
+        let (width, height) = self.sizes[frame.slot];
+        let copied = copy_rows(&self.buffers[frame.slot], width, height);
+        self.buffers[frame.slot].unmap();
+        match copied {
+            Ok(pixels) => {
+                self.ring.release(frame.slot);
+                self.pending_delivered.push_back(ReadbackFrame {
+                    seq: frame.seq,
+                    width,
+                    height,
+                    pixels,
+                });
+                Ok(())
+            }
+            Err(error) => {
+                self.ring.discard(frame.slot);
+                Err(error)
+            }
+        }
+    }
+
+    fn acquire_ldr_preserving_fifo(&mut self, device: &wgpu::Device) -> Result<RingFrame, FrameError> {
+        loop {
+            if let Some(frame) = self.ring.try_acquire() {
+                return Ok(frame);
+            }
+            self.poll(device)?;
+            if let Some(ready) = self.ring.take_oldest_ready() {
+                self.copy_and_queue_ready(ready)?;
+                continue;
+            }
+            if let Some(frame) = self.ring.pending_oldest() {
+                let _ = device.poll(wgpu::PollType::wait_indefinitely());
+                if let Some(receiver) = self.receivers[frame.slot].take() {
+                    let _ = receiver.recv();
+                }
+                if self.ring.complete(frame) {
+                    if let Some(ready) = self.ring.take_oldest_ready() {
+                        self.copy_and_queue_ready(ready)?;
+                    } else {
+                        self.buffers[frame.slot].unmap();
+                        self.ring.discard(frame.slot);
+                    }
+                } else {
+                    self.buffers[frame.slot].unmap();
+                    self.ring.discard(frame.slot);
+                }
+            } else {
+                for slot in self.ring.discard_ready_all() {
+                    self.buffers[slot].unmap();
+                }
             }
         }
     }
@@ -1261,7 +1373,7 @@ impl PreviewReadback {
         height: u32,
         exposure: Option<&wgpu::Buffer>,
     ) -> Result<(), FrameError> {
-        let ldr = acquire_blocking(&mut self.ring, device, &self.buffers, &mut self.receivers);
+        let ldr = self.acquire_ldr_preserving_fifo(device)?;
         self.sizes[ldr.slot] = (width, height);
         let exposure_slot = exposure.map(|_| acquire_blocking(&mut self.exposure_ring, device, &self.exposure_buffers, &mut self.exposure_receivers));
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -1555,6 +1667,8 @@ pub struct FrameGraph {
     shadow_cache_key: Option<ShadowCacheKey>,
     /// F6b: estado da última CSM em movimento para escalonar cascatas distantes (1..N) mantendo a 0 viva.
     last_shadow_frame: Option<(ShadowMotionKey, ShadowFrame)>,
+    /// Contador de quadros de vídeo com vento ativo para alternar cascatas distantes da CSM.
+    wind_shadow_frame: u64,
     /// Estágio 4 (`use_capture_plan`) já travou o DDGI convergido sem misturar amostras antigas.
     idle_ddgi_frozen: bool,
     /// F6: índice de amostra em que o DDGI convergiu e travou durante o refino atual.
@@ -1597,10 +1711,17 @@ pub struct FrameGraph {
     /// TLAS/BLAS + atlas de máscaras alpha para vegetação no RT e path tracing.
     tlas: Option<TlasGpu>,
     tlas_key: Option<(SceneHash, u64)>,
+    /// Estado dinâmico (banco de 8 poses) para atualização in-place do TLAS em vídeo.
+    tlas_dynamic: Option<TlasDynamicState>,
+    tlas_dynamic_built: bool,
+    /// Estado de tempo de vento do quadro de vídeo atual `(t_base_s, frame_dt_s, spp)`.
+    video_wind_time: Option<(f32, f32, u32)>,
     /// Relógio do vento para vegetação e gramado (congelado no repouso e na captura still).
     wind_time_s: f32,
     prev_wind_time_s: f32,
     last_wind_instant: Option<Instant>,
+    /// Congela o relógio de nuvens na prévia (usado apenas por benchmarks determinísticos).
+    freeze_preview_cloud_clock: bool,
     /// Cache incremental de upload de cena e `MaterialSet` para evitar realocações por quadro.
     cached_upload_sig: Option<crate::dirty_scene::SceneUploadSignature>,
     cached_upload: Option<(
@@ -1611,6 +1732,8 @@ pub struct FrameGraph {
         Vec<SceneWarning>,
         u64,
     )>,
+    /// Cache conservador de oclusão total do céu `(scene_hash, camera_pos_cm, occluded)`.
+    sky_occlusion_cache: Option<(SceneHash, [i32; 3], bool)>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2207,6 +2330,7 @@ impl FrameGraph {
             idle_frozen_ev: None,
             shadow_cache_key: None,
             last_shadow_frame: None,
+            wind_shadow_frame: 0,
             idle_ddgi_frozen: false,
             idle_ddgi_lock_frame: None,
             idle_rt_valid: false,
@@ -2238,11 +2362,16 @@ impl FrameGraph {
             grass_state: None,
             tlas: None,
             tlas_key: None,
+            tlas_dynamic: None,
+            tlas_dynamic_built: false,
+            video_wind_time: None,
             wind_time_s: 0.0,
             prev_wind_time_s: 0.0,
             last_wind_instant: None,
+            freeze_preview_cloud_clock: false,
             cached_upload_sig: None,
             cached_upload: None,
+            sky_occlusion_cache: None,
         }
     }
 
@@ -2373,6 +2502,19 @@ impl FrameGraph {
     /// Fixa o estado de nuvens da prévia a ser reproduzido nas capturas still (W31 item 1).
     pub fn set_capture_cloud_snapshot(&mut self, snap: Option<CloudPreviewSnapshot>) {
         self.capture_cloud_snapshot = snap;
+    }
+
+    /// Congela o relógio das nuvens e do vento na prévia para medições bit a bit (padrão `false`).
+    pub fn set_freeze_preview_cloud_clock(&mut self, freeze: bool) {
+        self.freeze_preview_cloud_clock = freeze;
+        if freeze {
+            self.wind_time_s = 0.0;
+            self.prev_wind_time_s = 0.0;
+            self.last_wind_instant = None;
+        }
+        if let Some(link) = self.atmosphere.as_mut() {
+            link.set_freeze_preview_cloud_clock(freeze);
+        }
     }
 
     /// EV da auto-exposição que a prévia aplicou no último quadro lido (W65). É o valor passado ao
@@ -2577,6 +2719,12 @@ impl FrameGraph {
     #[must_use]
     pub fn idle_rt_frames(&self) -> u32 {
         self.idle_rt.as_ref().map_or(0, IdleRtPass::frames)
+    }
+
+    /// Verdadeiro enquanto os pipelines da indireta em repouso ainda compilam em segundo plano.
+    #[must_use]
+    pub fn idle_rt_compiling(&self) -> bool {
+        self.idle_rt_compile.is_some()
     }
 
     fn idle_scene_key(opaque_key: u64, lamp_cache_key: u64, lamp_emissive_scale: f32) -> u64 {
@@ -2937,6 +3085,7 @@ impl FrameGraph {
     ) -> Result<CaptureAccumulation, FrameError> {
         self.still_hdr_accum = None;
         self.still_last_pt_ready = false;
+        self.video_wind_time = None;
         if self.width != self.display_width || self.height != self.display_height {
             self.set_render_scale(render_post::upscale_cpu::MOVING_RENDER_SCALE_MAX_PCT);
         }
@@ -2997,6 +3146,10 @@ impl FrameGraph {
     ) -> Result<CaptureAccumulation, FrameError> {
         self.still_hdr_accum = None;
         self.still_last_pt_ready = false;
+        self.video_wind_time = opts
+            .wind_time_sec
+            .filter(|t| t.is_finite())
+            .map(|t| (t, opts.wind_frame_dt_sec.max(1e-4), opts.samples_per_frame.max(1)));
         if self.width != self.display_width || self.height != self.display_height {
             self.set_render_scale(render_post::upscale_cpu::MOVING_RENDER_SCALE_MAX_PCT);
         }
@@ -3083,6 +3236,25 @@ impl FrameGraph {
     /// Libera o buffer temporário do acumulador HDR linear (por exemplo, em erro ou cancelamento).
     pub fn clear_still_hdr_accum(&mut self) {
         self.still_hdr_accum = None;
+    }
+
+    /// Aquece antecipadamente os recursos e pipelines da prévia ao vivo (sombra, atmosfera, volume
+    /// indireto e uploads iniciais da cena) enquanto a sessão carrega, evitando que o quadro 0 pague
+    /// a compilação dos shaders.
+    pub fn warm_preview_resources(&mut self, scene: &SceneSnapshot, camera: &Camera, settings: &RenderSettings) {
+        let plan = QualityPlan::for_preview(settings);
+        if plan.shadow.cascades > 0 {
+            self.shadow.ensure(&mut self.gpu, &self.pipelines, plan.shadow.resolution, plan.shadow.cascades);
+        }
+        let gi = self.effective_gi_plan(plan.tier);
+        self.ensure_ddgi(gi.enabled);
+        let (frame_sky, _) = self.resolve_frame_sky(settings, &[]);
+        let sky = frame_sky.atm_sky;
+        ensure_atmosphere_link!(self, &sky);
+        // Submete um quadro inicial de aquecimento descartado para compilar pipelines e subir a cena.
+        let _ = self.run_preview_frame(scene, camera, settings);
+        let _ = self.gpu.device.poll(wgpu::PollType::wait_indefinitely());
+        while let Ok(Some(_)) = self.poll_preview_readback() {}
     }
 
     /// W75: cria em segundo plano, sem renderizar nem convergir, os recursos que **só** a captura
@@ -3231,6 +3403,23 @@ impl FrameGraph {
         }
     }
 
+    fn is_sky_completely_occluded(&mut self, scene: &SceneSnapshot, camera: &Camera) -> bool {
+        let pos_cm = [
+            (camera.position.x * 100.0).round() as i32,
+            (camera.position.y * 100.0).round() as i32,
+            (camera.position.z * 100.0).round() as i32,
+        ];
+        if let Some((ref hash, cached_pos, occluded)) = self.sky_occlusion_cache {
+            if hash == &scene.scene_hash && cached_pos == pos_cm {
+                return occluded;
+            }
+        }
+        let aspect = self.width.max(1) as f32 / self.height.max(1) as f32;
+        let occluded = crate::cloud_occlusion::scene_sky_completely_occluded(scene, camera, aspect);
+        self.sky_occlusion_cache = Some((scene.scene_hash.clone(), pos_cm, occluded));
+        occluded
+    }
+
     /// Enche o cache de direção das nuvens (e o mapa de sombra) só com os passes de nuvem, no mesmo relógio do still (o do
     /// projeto). Sem quadro completo, sem sombras e sem path tracer: o cache independe do quadro. Sem nuvens ligadas ou
     /// sem céu GPU, não há cache a esperar. A chave do cache é a mesma do quadro de captura (`still_cloud_job`), então o
@@ -3238,17 +3427,34 @@ impl FrameGraph {
     #[allow(clippy::too_many_arguments)]
     fn prepare_capture_clouds(
         &mut self,
-        _scene: &SceneSnapshot,
+        scene: &SceneSnapshot,
         camera: &Camera,
         settings: &RenderSettings,
         plan: &QualityPlan,
         guard: &CapturePrepGuard<'_>,
         progress: &mut dyn FnMut(f64),
     ) -> Result<(), FrameError> {
-        // Mapas que a imagem da captura usa: pular radiação (Draft sem path tracing) ou sombra
-        // (`shadows.cloudShadow = false`) não altera pixels e poupa trabalho na geração fria.
-        let work = crate::atmosphere_link::capture_cloud_work(settings, plan.tier, self.path_tracer_override);
-        if self.is_cloud_cache_warm(settings, plan) {
+        let profile_cloud = std::env::var_os("HESTIA_CAPTURE_PROFILE").is_some();
+        let occ_t0 = Instant::now();
+        let sky_occluded = self.is_sky_completely_occluded(scene, camera);
+        let occ_ms = occ_t0.elapsed().as_secs_f64() * 1000.0;
+        let wind_cfg = render_core::wind_params_from_scene(scene);
+        let wind_dir = wind_cfg.dir;
+        let cloud_settings = settings_with_scene_wind(scene, settings, &wind_cfg, wind_dir);
+        let settings = cloud_settings.as_ref();
+        // Mapas que a imagem da captura usa: pular radiação (Draft sem path tracing ou sala fechada)
+        // ou sombra (`shadows.cloudShadow = false`). Em sala fechada, mantemos apenas o mapa de
+        // sombra (64 blocos) para preservar bit-exatidão se houver frestas sub-pixel em quinas.
+        let base_work = crate::atmosphere_link::capture_cloud_work(settings, plan.tier, self.path_tracer_override);
+        let work = if sky_occluded {
+            crate::atmosphere_link::CaptureCloudWork {
+                radiance: false,
+                shadow: base_work.shadow,
+            }
+        } else {
+            base_work
+        };
+        if !sky_occluded && self.is_cloud_cache_warm(settings, plan) {
             // "Pronto" não basta: com a hora/as nuvens mudadas depois da última geração, o cache pronto é do estado antigo.
             let snapshot = self.capture_cloud_snapshot;
             let atmosphere_plan = AtmospherePlan::from_settings(settings, plan.tier, true).for_production();
@@ -3275,6 +3481,19 @@ impl FrameGraph {
         let atmosphere_plan = AtmospherePlan::from_settings(settings, plan.tier, true).for_production();
         let camera_pos = [camera.position.x, camera.position.y, camera.position.z];
         let snapshot = self.capture_cloud_snapshot;
+        if sky_occluded && !work.busy() {
+            if let Some(link) = self.atmosphere.as_mut() {
+                link.set_capture_cloud_work(work);
+            }
+            if profile_cloud {
+                eprintln!("CLOUD_PREP skipped_enclosed=true ms={occ_ms:.1}");
+            }
+            progress(1.0);
+            return Ok(());
+        }
+        if profile_cloud {
+            eprintln!("CLOUD_PREP skipped_enclosed={sky_occluded} radiance={} shadow={} occ_ms={occ_ms:.1}", work.radiance, work.shadow);
+        }
         if !work.busy() {
             if let Some(link) = self.atmosphere.as_mut() {
                 link.set_capture_cloud_work(work);
@@ -3284,6 +3503,38 @@ impl FrameGraph {
         }
         // Blocos do cache que a câmera vê (com margem): marcha completa; o resto só alimenta ambiente e reflexos.
         let visible_blocks = self.cloud_visible_blocks_fn(camera);
+        let cloud_prep_t0 = Instant::now();
+        let disk_hit = if let Some(link) = self.atmosphere.as_mut() {
+            link.set_still_cloud_snapshot(snapshot);
+            link.set_capture_cloud_work(work);
+            link.try_load_still_cloud_disk_cache(
+                &self.gpu.device,
+                &self.gpu.queue,
+                camera_pos,
+                settings,
+                &atmosphere_plan,
+                work.radiance.then_some(&visible_blocks as &dyn Fn([u32; 4]) -> bool),
+            )
+        } else {
+            false
+        };
+        if disk_hit {
+            if let Some(link) = self.atmosphere.as_mut() {
+                link.set_capture_visible_cloud_blocks(None);
+            }
+            if profile_cloud {
+                eprintln!(
+                    "CLOUD_PREP disk_hit=true steps=0 ms={:.1}",
+                    cloud_prep_t0.elapsed().as_secs_f64() * 1000.0
+                );
+            }
+            progress(1.0);
+            return Ok(());
+        }
+        let mut cloud_steps = 0_u32;
+        let mut shadow_steps = 0_u32;
+        let mut submit_ms = 0.0_f64;
+        let mut poll_ms = 0.0_f64;
         for step in 0..CAPTURE_CLOUD_PREP_MAX_FRAMES {
             guard.check()?;
             let Some(link) = self.atmosphere.as_mut() else {
@@ -3296,6 +3547,7 @@ impl FrameGraph {
                 label: Some("hestia.capture.cloud-prep"),
             });
             let visivel = work.radiance && step == 0;
+            let st0 = Instant::now();
             let ran = link.encode_still_cloud_cache_step(
                 &self.gpu.device,
                 &self.gpu.queue,
@@ -3306,19 +3558,39 @@ impl FrameGraph {
                 visivel.then_some(&visible_blocks as &dyn Fn([u32; 4]) -> bool),
             );
             self.gpu.queue.submit(Some(encoder.finish()));
+            submit_ms += st0.elapsed().as_secs_f64() * 1000.0;
+            if let Some(r) = ran {
+                cloud_steps += r.cloud_blocks;
+                shadow_steps += r.shadow_blocks;
+            }
             if ran.is_none() || link.cloud_cache_ready() {
                 break;
             }
             if (step + 1).is_multiple_of(CAPTURE_PREP_CLOUD_REPORT_EVERY) {
                 // Limita a fila e o tempo de cada submissão (timeout do driver) sem esperar a cada passo.
+                let pt0 = Instant::now();
                 let _ = self.gpu.device.poll(wgpu::PollType::wait_indefinitely());
+                poll_ms += pt0.elapsed().as_secs_f64() * 1000.0;
                 progress((f64::from(step + 1) / f64::from(CAPTURE_CLOUD_PREP_MAX_FRAMES)).min(0.99));
             }
         }
+        let pt0 = Instant::now();
         let _ = self.gpu.device.poll(wgpu::PollType::wait_indefinitely());
+        poll_ms += pt0.elapsed().as_secs_f64() * 1000.0;
+        let save_t0 = Instant::now();
+        if let Some(link) = self.atmosphere.as_ref() {
+            link.save_still_cloud_disk_cache(&self.gpu.queue, camera_pos, settings, &atmosphere_plan);
+        }
+        let save_ms = save_t0.elapsed().as_secs_f64() * 1000.0;
         if let Some(link) = self.atmosphere.as_mut() {
             // A prévia volta a gerar o cache com marcha completa em todos os blocos.
             link.set_capture_visible_cloud_blocks(None);
+        }
+        if profile_cloud {
+            eprintln!(
+                "CLOUD_PREP disk_hit=false cloud_blocks={cloud_steps} shadow_blocks={shadow_steps} submit_ms={submit_ms:.1} poll_ms={poll_ms:.1} save_ms={save_ms:.1} total_ms={:.1}",
+                cloud_prep_t0.elapsed().as_secs_f64() * 1000.0
+            );
         }
         progress(1.0);
         Ok(())
@@ -3379,6 +3651,7 @@ impl FrameGraph {
             economia
         };
         self.repouso = *repouso;
+        self.video_wind_time = None;
         if !repouso.congelar_exposicao {
             self.idle_frozen_ev = None;
         }
@@ -3407,6 +3680,7 @@ impl FrameGraph {
             economia
         };
         self.repouso = *repouso;
+        self.video_wind_time = None;
         if !repouso.congelar_exposicao {
             self.idle_frozen_ev = None;
         }
@@ -3731,7 +4005,41 @@ impl FrameGraph {
             wind_cfg.dir
         };
         let wind_active = wind_cfg.enabled && wind_cfg.intensity > 1e-4;
-        let (inst_wind, wind_moving) = if let Some(t_det) = wind_cfg.time_sec {
+        let video_wind = self.video_wind_time.filter(|_| wind_active);
+        let video_wind_sample = video_wind.map(|(t_base, frame_dt, spp)| {
+            let s_idx = rt_frame.saturating_sub(1);
+            let raw_t = if wind_cfg.motion_blur && spp >= 2 {
+                let off = if s_idx % 2 == 0 { -0.25 * frame_dt } else { 0.25 * frame_dt };
+                t_base + off
+            } else {
+                t_base
+            };
+            let t_cur = if wind_cfg.loop_sec > 1e-4 && wind_cfg.loop_sec.is_finite() {
+                raw_t.rem_euclid(wind_cfg.loop_sec)
+            } else {
+                raw_t.max(0.0)
+            };
+            let t_prev = if wind_cfg.loop_sec > 1e-4 && wind_cfg.loop_sec.is_finite() {
+                (t_cur - frame_dt).rem_euclid(wind_cfg.loop_sec)
+            } else {
+                (t_cur - frame_dt).max(0.0)
+            };
+            (t_cur, t_prev)
+        });
+        let wind_uniform_params = [wind_cfg.gust, wind_cfg.loop_sec, 0.0, 0.0];
+        let pt_video_no_vel = still && (!taa_on || settings.quality.pathtrace_enabled() || self.path_tracer_override.unwrap_or(false)) && !passes_de_pos(settings, plan.tier).motion_blur;
+        let (inst_wind, wind_moving) = if let Some((t_cur, t_prev)) = video_wind_sample {
+            self.last_wind_instant = None;
+            let eff_prev_t = if pt_video_no_vel { t_cur } else { t_prev };
+            (
+                InstancedWindUniform {
+                    wind: [wind_dir[0], wind_dir[1], wind_cfg.intensity, t_cur],
+                    prev_wind: [wind_dir[0], wind_dir[1], wind_cfg.intensity, eff_prev_t],
+                    params: wind_uniform_params,
+                },
+                true,
+            )
+        } else if let Some(t_det) = wind_cfg.time_sec {
             self.last_wind_instant = None;
             let strength = if wind_active { wind_cfg.intensity } else { 0.0 };
             let freeze_step = still || repouso.em_repouso() || repouso.acumulando || !wind_active;
@@ -3740,30 +4048,44 @@ impl FrameGraph {
                 InstancedWindUniform {
                     wind: [wind_dir[0], wind_dir[1], strength, t_det],
                     prev_wind: [wind_dir[0], wind_dir[1], strength, prev_t],
+                    params: wind_uniform_params,
                 },
                 !freeze_step,
             )
         } else {
-            let wind_frozen = still || repouso.em_repouso() || repouso.acumulando || !wind_active;
-            if wind_frozen {
+            // Por padrão (`windPreviewLive == false`), a prévia mantém pose estática e não invalida
+            // cache de sombra nem TAA/repouso, preservando ~155 fps.
+            let live_preview_wind = wind_cfg.preview_live && wind_active && !still && !self.freeze_preview_cloud_clock;
+            if !live_preview_wind {
                 self.last_wind_instant = None;
-                let frozen_t = if still || repouso.em_repouso() || repouso.acumulando { 0.0 } else { self.wind_time_s };
+                let frozen_t = if still || repouso.em_repouso() || repouso.acumulando || !wind_cfg.preview_live {
+                    0.0
+                } else {
+                    self.wind_time_s
+                };
                 (
                     InstancedWindUniform {
                         wind: [wind_dir[0], wind_dir[1], 0.0, frozen_t],
                         prev_wind: [wind_dir[0], wind_dir[1], 0.0, frozen_t],
+                        params: wind_uniform_params,
                     },
                     false,
                 )
             } else {
                 self.prev_wind_time_s = self.wind_time_s;
                 let dt = self.last_wind_instant.map_or(0.016_f32, |t| t.elapsed().as_secs_f32().clamp(0.008, 0.05));
-                self.wind_time_s = (self.wind_time_s + dt) % 10_000.0;
+                let next_t = self.wind_time_s + dt;
+                self.wind_time_s = if wind_cfg.loop_sec > 1e-4 && wind_cfg.loop_sec.is_finite() {
+                    next_t.rem_euclid(wind_cfg.loop_sec)
+                } else {
+                    next_t % 10_000.0
+                };
                 self.last_wind_instant = Some(Instant::now());
                 (
                     InstancedWindUniform {
                         wind: [wind_dir[0], wind_dir[1], wind_cfg.intensity, self.wind_time_s],
                         prev_wind: [wind_dir[0], wind_dir[1], wind_cfg.intensity, self.prev_wind_time_s],
+                        params: wind_uniform_params,
                     },
                     true,
                 )
@@ -3780,8 +4102,9 @@ impl FrameGraph {
             &frustum,
             inst_wind,
         );
-        if wind_moving && !instanced_list.batches.is_empty() {
+        if wind_moving && !instanced_list.batches.is_empty() && rt_frame <= 1 {
             self.shadow_cache_key = None;
+            self.wind_shadow_frame = self.wind_shadow_frame.wrapping_add(1);
         }
         let grass_src_key = (scene.scene_hash.clone(), materials_fold);
         if self.grass_source_key.as_ref() != Some(&grass_src_key) {
@@ -3946,15 +4269,45 @@ impl FrameGraph {
             if pt_wanted && still {
                 if let (Some(cache), Some(surfs)) = (self.grass_cache.as_ref().filter(|c| c.any_enabled), surfaces_opt.as_mut()) {
                     let prev_tris = world.indices.len();
-                    append_grass_capture_geometry(
-                        cache,
-                        [camera.position.x, camera.position.y, camera.position.z],
-                        &mut world.positions,
-                        &mut world.indices,
-                        &mut surfs.surfaces,
-                    );
-                    if world.indices.len() > prev_tris {
-                        world.key = world.key.wrapping_mul(0x0000_0100_0000_01b3) ^ (world.indices.len() as u64);
+                    if self.video_wind_time.is_some() {
+                        // Em vídeo, o gramado 3D já anima por vértice no G-buffer primário; evita reconstruir o BVH estático por quadro.
+                        append_grass_capture_geometry(
+                            cache,
+                            [camera.position.x, camera.position.y, camera.position.z],
+                            &mut world.positions,
+                            &mut world.indices,
+                            &mut surfs.surfaces,
+                        );
+                        if world.indices.len() > prev_tris {
+                            world.key = world.key.wrapping_mul(0x0000_0100_0000_01b3) ^ (world.indices.len() as u64);
+                        }
+                    } else if let Some((t_cur, _)) = video_wind_sample {
+                        append_grass_capture_geometry_with_wind(
+                            cache,
+                            [camera.position.x, camera.position.y, camera.position.z],
+                            Some((&wind_cfg, t_cur, wind_dir)),
+                            &mut world.positions,
+                            &mut world.indices,
+                            &mut surfs.surfaces,
+                        );
+                        if world.indices.len() > prev_tris {
+                            world.key = world
+                                .key
+                                .wrapping_mul(0x0000_0100_0000_01b3)
+                                ^ (world.indices.len() as u64)
+                                ^ u64::from(t_cur.to_bits());
+                        }
+                    } else {
+                        append_grass_capture_geometry(
+                            cache,
+                            [camera.position.x, camera.position.y, camera.position.z],
+                            &mut world.positions,
+                            &mut world.indices,
+                            &mut surfs.surfaces,
+                        );
+                        if world.indices.len() > prev_tris {
+                            world.key = world.key.wrapping_mul(0x0000_0100_0000_01b3) ^ (world.indices.len() as u64);
+                        }
                     }
                 }
             }
@@ -4036,15 +4389,46 @@ impl FrameGraph {
             }
         };
         if rt_bvh_needed {
+            let want_dynamic = video_wind_sample.is_some();
             let want_tlas_key = (scene.scene_hash.clone(), materials_fold);
-            if self.tlas_key.as_ref() != Some(&want_tlas_key) {
-                let tlas_cpu = build_tlas_cpu(scene, self.uploader.cpu_images());
-                self.tlas = if tlas_cpu.params.instance_count == 0 && tlas_cpu.params.static_alpha_count == 0 {
-                    None
+            let need_rebuild = self.tlas_key.as_ref() != Some(&want_tlas_key) || (want_dynamic && !self.tlas_dynamic_built);
+            if need_rebuild {
+                if want_dynamic {
+                    let (tlas_cpu, dyn_state) = build_tlas_cpu_with_dynamic(scene, self.uploader.cpu_images(), true);
+                    self.tlas = if tlas_cpu.params.instance_count == 0 && tlas_cpu.params.static_alpha_count == 0 {
+                        None
+                    } else {
+                        Some(TlasGpu::upload(&self.gpu, &tlas_cpu))
+                    };
+                    self.tlas_dynamic = dyn_state;
+                    self.tlas_dynamic_built = true;
                 } else {
-                    Some(TlasGpu::upload(&self.gpu, &tlas_cpu))
-                };
+                    let tlas_cpu = build_tlas_cpu(scene, self.uploader.cpu_images());
+                    self.tlas = if tlas_cpu.params.instance_count == 0 && tlas_cpu.params.static_alpha_count == 0 {
+                        None
+                    } else {
+                        Some(TlasGpu::upload(&self.gpu, &tlas_cpu))
+                    };
+                    self.tlas_dynamic = None;
+                    self.tlas_dynamic_built = false;
+                }
                 self.tlas_key = Some(want_tlas_key);
+            }
+            if let (Some((t_cur, _)), Some(tlas), Some(dyn_state)) = (video_wind_sample, self.tlas.as_mut(), self.tlas_dynamic.as_mut()) {
+                let fast_single_tlas = video_wind.is_some_and(|(_, _, spp)| spp <= 2 && rt_frame > 1);
+                if !fast_single_tlas {
+                    let t_eval = video_wind.map_or(t_cur, |(t_base, _, spp)| if spp <= 2 { t_base } else { t_cur });
+                    let focal_px = 0.5 * self.height as f32 / (0.5 * camera.fov_y).tan().max(1e-4);
+                    tlas.update_dynamic_tlas(
+                        &self.gpu.queue,
+                        dyn_state,
+                        &wind_cfg,
+                        t_eval,
+                        wind_dir,
+                        [camera.position.x, camera.position.y, camera.position.z],
+                        focal_px,
+                    );
+                }
             }
         }
         if pt_wanted && self.path_tracer.is_none() && !self.path_tracer_failed {
@@ -4140,7 +4524,11 @@ impl FrameGraph {
         let jittered_vp = apply_jitter(&view_projection, jitter);
         let prev_jittered_vp = self.prev_view_proj.unwrap_or(jittered_vp);
         let prev_jitter = self.prev_jitter.unwrap_or(jitter);
-        let shadow_temporal_frame = if taa_on || still { (rt_frame % 65_536) as f32 } else { 0.0 };
+        let shadow_temporal_frame = if taa_on || still {
+            (rt_frame % 65_536) as f32
+        } else {
+            0.0
+        };
         let mut uniforms = FrameUniforms {
             view_proj: mat4_to_uniform(&jittered_vp),
             inv_view_proj: mat4_to_uniform(&inv_view_projection),
@@ -4176,7 +4564,9 @@ impl FrameGraph {
         if reset {
             self.idle_rt_valid = false;
             self.idle_ao_valid = false;
-            self.volumetric_frame = 0;
+            if !still || scene_cut {
+                self.volumetric_frame = 0;
+            }
             self.ssr_frame = 0;
             if !self.idle_ddgi_frozen {
                 self.idle_ddgi_lock_frame = None;
@@ -4439,6 +4829,7 @@ impl FrameGraph {
                     [camera.position.x, camera.position.y, camera.position.z],
                     inst_wind.wind,
                     inst_wind.prev_wind,
+                    inst_wind.params,
                 );
             }
             passes.push(PassRun::new("gbuffer-culling", PassStatus::Executed));
@@ -4558,15 +4949,25 @@ impl FrameGraph {
                     .cloned()
                     .collect();
                 let motion_key = shadow_cache_target.as_ref().map(ShadowMotionKey::from_cache_key);
-                let stagger_pair = if !still && !repouso.em_repouso() && camera_moving {
+                let wind_stagger = !repouso.em_repouso()
+                    && wind_moving
+                    && !camera_moving
+                    && !instanced_list.batches.is_empty()
+                    && (!still || self.video_wind_time.is_some());
+                let stagger_pair = if !repouso.em_repouso() && ((camera_moving && !still) || wind_stagger) {
                     match (motion_key, shadow_frame.as_ref(), self.last_shadow_frame.as_ref()) {
                         (Some(mk), Some(fresh), Some((prev_mk, prev_frame)))
                             if mk == *prev_mk && fresh.cascades.len() > 1 && prev_frame.cascades.len() == fresh.cascades.len() =>
                         {
-                            let base_mask = staggered_cascade_mask(fresh.cascades.len(), u64::from(self.jitter_frame));
+                            let stagger_idx = if wind_stagger {
+                                self.wind_shadow_frame
+                            } else {
+                                u64::from(self.jitter_frame)
+                            };
+                            let base_mask = staggered_cascade_mask(fresh.cascades.len(), stagger_idx);
                             let mask = staggered_cascade_mask_guarded(fresh, prev_frame, base_mask);
                             let effective = merge_staggered_shadow_frame(fresh, prev_frame, mask);
-                            Some((mk, mask, effective))
+                            Some((mk, mask, effective, wind_stagger))
                         }
                         _ => None,
                     }
@@ -4575,7 +4976,7 @@ impl FrameGraph {
                 };
                 let has_alpha_mask = material_set.alpha_mask.iter().any(|&m| m);
                 let alpha_mask_slice = if has_alpha_mask { material_set.alpha_mask.as_slice() } else { &[] };
-                if let Some((mk, mask, effective)) = stagger_pair {
+                if let Some((mk, mask, effective, is_wind_stagger)) = stagger_pair {
                     let mut calls = self.shadow.render_with_material_set(
                         &self.gpu,
                         &mut encoder,
@@ -4590,8 +4991,9 @@ impl FrameGraph {
                     );
                     calls += self.instanced.render_shadows(&mut encoder, &self.shadow, Some(&effective), &instanced_list, mask);
                     self.last_shadow_frame = Some((mk, effective));
-                    // Deixa `shadow_cache_key` inválido para o primeiro quadro parado renderizar todas as cascatas cheias.
-                    self.shadow_cache_key = None;
+                    // Em movimento de câmera deixa inválido para o primeiro quadro parado renderizar tudo;
+                    // em vídeo com vento estático grava a chave para o sub-sample 1 não re-rasterizar CSM.
+                    self.shadow_cache_key = if is_wind_stagger { shadow_cache_target } else { None };
                     calls
                 } else {
                     let mut calls = self.shadow.render_with_material_set(
@@ -4723,12 +5125,13 @@ impl FrameGraph {
             self.release_shadow_denoise();
             None
         };
+        let hdri_lit = hdri_state.as_ref().is_some_and(|h| h.use_as_lighting);
+        let preview_sky_occluded = !still && !cloud_capture_mode && !hdri_lit && self.is_sky_completely_occluded(scene, camera);
         // A híbrida `min(CSM, RT)` lê a máscara denoised quando existe; sem RT, a textura branca.
         let rt_view = rt_executed.then(|| self.rt.output_view());
         let rt_visibility_view = rt_denoised.as_ref().or(rt_view);
 
         // 3. sky-atmosphere (W20a): céu físico GPU + nuvens; HDRI 360 opcional; sem ligação, gradiente analítico.
-        let hdri_lit = hdri_state.as_ref().is_some_and(|h| h.use_as_lighting);
         ensure_atmosphere_link!(self, &frame_sky.atm_sky);
         let sky_backend = if hdri_lit {
             if let Some(hdri) = hdri_state.as_ref() {
@@ -4763,7 +5166,13 @@ impl FrameGraph {
             };
             let disk_exp_gain = (ToneParams::from_settings(settings).with_exposure_ev(disk_ev).exposure * frame_sky.sky_display_pre_exp).clamp(1e-6, 1e6);
             link.set_frame_exposure_gain(disk_exp_gain);
+            let mut sky_atm_plan = atmosphere_plan;
+            if preview_sky_occluded {
+                sky_atm_plan.clouds = false;
+                sky_atm_plan.cloud_shadow = false;
+            }
             let perfil_sky = std::time::Instant::now();
+            let cloud_settings = settings_with_scene_wind(scene, settings, &wind_cfg, wind_dir);
             link.encode_sky(
                 &self.gpu.device,
                 &self.gpu.queue,
@@ -4772,8 +5181,8 @@ impl FrameGraph {
                 mat4_to_uniform(&inv_view_projection),
                 [camera.position.x, camera.position.y, camera.position.z],
                 &frame_sky.atm_sky,
-                settings,
-                &atmosphere_plan,
+                cloud_settings.as_ref(),
+                &sky_atm_plan,
                 cloud_capture_mode,
                 // W60/F6: metade dos passos das nuvens vivas a partir do nível 2 (ou economia de refino >= 1).
                 if cloud_capture_mode {
@@ -5221,7 +5630,7 @@ impl FrameGraph {
                     };
                     let budget_override = repouso
                         .ddgi_budget
-                        .or_else(|| (!camera_moving && ddgi.full_passes_done() < 6).then_some((DDGI_PROBES_CAPTURE, render_raster::params::DDGI_RAYS_STILL)));
+                        .or_else(|| (!camera_moving && ddgi.full_passes_done() < 6).then_some(preview_stationary_ddgi_budget(scene.lights.len())));
                     let desc = {
                         ddgi.set_pre_exp_scale(frame_sky.pre_exp_scale);
                         ddgi.set_max_radiance_override(if frame_sky.pre_exp_scale > 1.01 {
@@ -5542,7 +5951,9 @@ impl FrameGraph {
             let preview_gain = if fog_in_frame(still, settings) { 1.0 } else { 0.0 };
             let density = density_for_coverage(base_density, indoor) * outdoor_sun_fade * hdri_gain * preview_gain;
             let sun_up = sky.sun_direction[2] > 0.0 && shadows_enabled;
-            let vol_frame = if taa_on || still {
+            let vol_frame = if still && self.video_wind_time.is_some() && wind_cfg.loop_sec > 1e-4 {
+                (rt_frame % 64) as f32
+            } else if taa_on || still {
                 self.volumetric_frame = self.volumetric_frame.wrapping_add(1);
                 (self.volumetric_frame % 64) as f32
             } else {
@@ -5551,7 +5962,18 @@ impl FrameGraph {
             let frame = VolumetricUniform {
                 inv_view_proj: mat4_to_uniform(&inv_view_projection),
                 camera_pos: [camera.position.x, camera.position.y, camera.position.z, 1.0],
-                sun_dir: [sky.sun_direction[0], sky.sun_direction[1], sky.sun_direction[2], if sun_up { 1.0 } else { 0.0 }],
+                sun_dir: [
+                    sky.sun_direction[0],
+                    sky.sun_direction[1],
+                    sky.sun_direction[2],
+                    if !sun_up {
+                        0.0
+                    } else if pt_ready {
+                        1.0
+                    } else {
+                        2.0
+                    },
+                ],
                 sun_color: [sky.sun_color[0], sky.sun_color[1], sky.sun_color[2], 0.0],
                 params: [density, VOLUMETRIC_ANISOTROPY_DEFAULT, VOLUMETRIC_MAX_DIST_M, vol_frame],
                 screen: [0.0; 4],
@@ -6876,7 +7298,7 @@ impl FrameGraph {
         entities: &[UploadedEntity],
         material_set: &render_raster::pipeline::MaterialSet,
         instanced_list: &InstancedDrawList,
-        grass_cam_wind: ([f32; 3], [f32; 4]),
+        grass_cam_wind: ([f32; 3], [f32; 4], [f32; 4]),
     ) -> Result<Option<crate::captura_blocos::FogLayer>, FrameError> {
         let Some(fog) = self.capture_fog.take() else {
             return Ok(None);
@@ -6963,7 +7385,7 @@ impl FrameGraph {
         entities: &[UploadedEntity],
         material_set: &render_raster::pipeline::MaterialSet,
         instanced_list: Option<&InstancedDrawList>,
-        grass_cam_wind: Option<([f32; 3], [f32; 4])>,
+        grass_cam_wind: Option<([f32; 3], [f32; 4], [f32; 4])>,
     ) {
         let culling = cull(entities, &render_raster::Frustum::from_view_projection(vp));
         let (ground_draws, project_draws): (Vec<_>, Vec<_>) = if GROUND_MASK_ENABLED {
@@ -6998,8 +7420,8 @@ impl FrameGraph {
             if let Some(inst_list) = instanced_list {
                 self.instanced.draw_gbuffer(&mut pass, &self.frame_bind, inst_list);
             }
-            if let (Some(grass_st), Some((cam_pos, wind))) = (self.grass_state.as_ref(), grass_cam_wind) {
-                self.grass.draw_gbuffer(&self.gpu.queue, &mut pass, &self.frame_bind, grass_st, cam_pos, wind, wind);
+            if let (Some(grass_st), Some((cam_pos, wind, wind_extra))) = (self.grass_state.as_ref(), grass_cam_wind) {
+                self.grass.draw_gbuffer(&self.gpu.queue, &mut pass, &self.frame_bind, grass_st, cam_pos, wind, wind, wind_extra);
             }
         }
         if !ground_draws.is_empty() {
@@ -7084,6 +7506,12 @@ impl FrameGraph {
         let mut prof_aux_reads = 0_u32;
         let mut prof_pt_reads = 0_u32;
         let mut prof_aa_tiles = 0_u32;
+        let mut prof_sky_only_tiles = 0_u32;
+        let mut prof_mixed_tiles = 0_u32;
+        let mut prof_opaque_tiles = 0_u32;
+        let mut prof_spp_min = u32::MAX;
+        let mut prof_spp_max = 0_u32;
+        let mut prof_spps: Vec<u32> = Vec::new();
 
         let target_w = opts.target_w.max(2);
         let target_h = opts.target_h.max(2);
@@ -7288,9 +7716,30 @@ impl FrameGraph {
         let material_set = self.pipelines.material_set(&self.gpu, &upload.materials);
         let materials_fold = materials_table_fold(&upload.materials);
         let wind_cfg = render_core::wind_params_from_scene(scene);
-        let capture_wind = InstancedWindUniform {
-            wind: [wind_cfg.dir[0], wind_cfg.dir[1], 0.0, 0.0],
-            prev_wind: [wind_cfg.dir[0], wind_cfg.dir[1], 0.0, 0.0],
+        let capture_wind_dir = if wind_cfg.follow_sun {
+            let sx = frame_sky.light_sky.sun_direction[0];
+            let sy = frame_sky.light_sky.sun_direction[1];
+            let sl = (sx * sx + sy * sy).sqrt();
+            if sl > 1e-4 { [sx / sl, sy / sl] } else { wind_cfg.dir }
+        } else {
+            wind_cfg.dir
+        };
+        let capture_wind_active =
+            wind_cfg.enabled && wind_cfg.intensity > 1e-4 && (wind_cfg.animate_capture || wind_cfg.time_sec.is_some());
+        let capture_wind_t = wind_cfg.time_sec.unwrap_or(0.0);
+        let capture_wind_params = [wind_cfg.gust, wind_cfg.loop_sec, 0.0, 0.0];
+        let capture_wind = if capture_wind_active {
+            InstancedWindUniform {
+                wind: [capture_wind_dir[0], capture_wind_dir[1], wind_cfg.intensity, capture_wind_t],
+                prev_wind: [capture_wind_dir[0], capture_wind_dir[1], wind_cfg.intensity, capture_wind_t],
+                params: capture_wind_params,
+            }
+        } else {
+            InstancedWindUniform {
+                wind: [capture_wind_dir[0], capture_wind_dir[1], 0.0, 0.0],
+                prev_wind: [capture_wind_dir[0], capture_wind_dir[1], 0.0, 0.0],
+                params: capture_wind_params,
+            }
         };
 
         let full_aspect = target_w as f32 / target_h as f32;
@@ -7318,9 +7767,22 @@ impl FrameGraph {
             self.grass
                 .ensure_state(&self.gpu, cache, [camera.position.x, camera.position.y, camera.position.z], prev_grass)
         });
-        let want_tlas_key = (scene.scene_hash.clone(), materials_fold);
+        let tlas_wind_salt = if capture_wind_active {
+            u64::from(capture_wind_t.to_bits())
+                ^ u64::from(wind_cfg.intensity.to_bits()).rotate_left(17)
+                ^ u64::from(wind_cfg.gust.to_bits()).rotate_left(31)
+                ^ u64::from(wind_cfg.loop_sec.to_bits()).rotate_left(43)
+                ^ 0x9e37_79b9_7f4a_7c15_u64
+        } else {
+            0
+        };
+        let want_tlas_key = (scene.scene_hash.clone(), materials_fold ^ tlas_wind_salt);
         if self.tlas_key.as_ref() != Some(&want_tlas_key) {
-            let tlas_cpu = build_tlas_cpu(scene, self.uploader.cpu_images());
+            let tlas_cpu = if capture_wind_active {
+                build_tlas_cpu_with_wind(scene, self.uploader.cpu_images(), Some((&wind_cfg, capture_wind_t, capture_wind_dir)))
+            } else {
+                build_tlas_cpu(scene, self.uploader.cpu_images())
+            };
             self.tlas = if tlas_cpu.params.instance_count == 0 && tlas_cpu.params.static_alpha_count == 0 {
                 None
             } else {
@@ -7355,15 +7817,22 @@ impl FrameGraph {
         );
         if let Some(cache) = self.grass_cache.as_ref().filter(|c| c.any_enabled) {
             let prev_tris = pt_world.indices.len();
-            append_grass_capture_geometry(
+            let grass_wind = capture_wind_active.then_some((&wind_cfg, capture_wind_t, capture_wind_dir));
+            append_grass_capture_geometry_with_wind(
                 cache,
                 [camera.position.x, camera.position.y, camera.position.z],
+                grass_wind,
                 &mut pt_world.positions,
                 &mut pt_world.indices,
                 &mut pt_surfs.surfaces,
             );
             if pt_world.indices.len() > prev_tris {
-                pt_world.key = pt_world.key.wrapping_mul(0x0000_0100_0000_01b3) ^ (pt_world.indices.len() as u64);
+                let wind_salt = if capture_wind_active {
+                    u64::from(capture_wind_t.to_bits()) ^ (u64::from(wind_cfg.intensity.to_bits()).rotate_left(17))
+                } else {
+                    0
+                };
+                pt_world.key = pt_world.key.wrapping_mul(0x0000_0100_0000_01b3) ^ (pt_world.indices.len() as u64) ^ wind_salt;
             }
         }
         let rt_scene_present = self
@@ -7531,7 +8000,7 @@ impl FrameGraph {
             &upload.entities,
             &material_set,
             &capture_instanced,
-            ([camera.position.x, camera.position.y, camera.position.z], capture_wind.wind),
+            ([camera.position.x, camera.position.y, camera.position.z], capture_wind.wind, capture_wind.params),
         )?;
         let fog_ms = fog_t0.elapsed().as_secs_f64() * 1000.0;
         if fog_layer.is_some() {
@@ -7644,6 +8113,9 @@ impl FrameGraph {
                 };
 
                 let mut last_publish = Instant::now();
+                let aux_len = (tile_cap as usize) * (tile_cap as usize) * 3;
+                let mut tile_albedo_rgb = vec![0.0_f32; aux_len];
+                let mut tile_normal_rgb = vec![0.0_f32; aux_len];
                 'tiles: for tile in tiles.iter().copied() {
                     let tile_t0 = Instant::now();
                     if let Err(err) = check_guard(opts.cancel, opts.deadline_at) {
@@ -7723,9 +8195,6 @@ impl FrameGraph {
                     // subpixel diferente (Halton 2,3); o acumulador faz a média dos lotes. Sem isso a visibilidade
                     // primária era um único ponto por pixel e as arestas finas (batentes, quinas) ficavam em
                     // degraus que nenhuma contagem de amostras melhorava.
-                    let aux_len = (tile_cap as usize) * (tile_cap as usize) * 3;
-                    let mut albedo_sum = vec![0.0_f32; aux_len];
-                    let mut normal_sum = vec![0.0_f32; aux_len];
                     let mut aux_batches = 0_u32;
                     let mut batch_idx = 0_u32;
                     let mut all_sky = !has_glass;
@@ -7829,7 +8298,7 @@ impl FrameGraph {
                                     &upload.entities,
                                     &material_set,
                                     Some(&capture_instanced),
-                                    Some(([camera.position.x, camera.position.y, camera.position.z], capture_wind.wind)),
+                                    Some(([camera.position.x, camera.position.y, camera.position.z], capture_wind.wind, capture_wind.params)),
                                 );
                                 used_tile_edges = if let (Some(radius_m), Some(edges)) = (edges_radius_m, tile_edges.as_mut()) {
                                     let _ = edges.prepare(
@@ -7968,16 +8437,10 @@ impl FrameGraph {
                                         break 'tiles;
                                     };
                                     let batch_albedo = unpack_rgba8_srgb_to_rgb32(&alb_bytes, tile_cap, tile_cap)
-                                        .unwrap_or_else(|_| vec![0.5; (tile_cap as usize) * (tile_cap as usize) * 3]);
+                                        .unwrap_or_else(|_| vec![0.5; aux_len]);
                                     let batch_normal = unpack_normal_rgba16f_to_rgb32(&nrm_bytes, tile_cap, tile_cap)
-                                        .unwrap_or_else(|_| vec![0.0; (tile_cap as usize) * (tile_cap as usize) * 3]);
+                                        .unwrap_or_else(|_| vec![0.0; aux_len]);
 
-                                    for (sum, value) in albedo_sum.iter_mut().zip(&batch_albedo) {
-                                        *sum += *value;
-                                    }
-                                    for (sum, value) in normal_sum.iter_mut().zip(&batch_normal) {
-                                        *sum += *value;
-                                    }
                                     let mut any_sky = false;
                                     let mut any_geom = false;
                                     for ly in 0..tile.height {
@@ -8004,6 +8467,17 @@ impl FrameGraph {
                                         all_sky = false;
                                     }
                                     needs_aa = tile_has_edges(tile, tile_cap, &batch_albedo, &batch_normal);
+                                    if aux_batches == 0 {
+                                        tile_albedo_rgb = batch_albedo;
+                                        tile_normal_rgb = batch_normal;
+                                    } else {
+                                        for (sum, value) in tile_albedo_rgb.iter_mut().zip(&batch_albedo) {
+                                            *sum += *value;
+                                        }
+                                        for (sum, value) in tile_normal_rgb.iter_mut().zip(&batch_normal) {
+                                            *sum += *value;
+                                        }
+                                    }
                                     aux_batches += 1;
                                     if profile_on {
                                         prof_aux_read_ms += aux_t0.elapsed().as_secs_f64() * 1000.0;
@@ -8208,8 +8682,15 @@ impl FrameGraph {
                             }
                             let ptr_t0 = Instant::now();
                             prof_pt_reads += 1;
-                            match tile_pt.read_accum(&self.gpu.queue) {
-                                Ok(acc) => tile_accum = acc,
+                            match tile_pt.read_accum_and_guides(&self.gpu.queue) {
+                                Ok((acc, alb, nrm)) => {
+                                    tile_accum = acc;
+                                    if !all_sky {
+                                        tile_albedo_rgb = alb;
+                                        tile_normal_rgb = nrm;
+                                        aux_batches = 1;
+                                    }
+                                }
                                 Err(e) => {
                                     tile_loop_err = Some(FrameError::Gpu(e));
                                     break 'tiles;
@@ -8286,26 +8767,48 @@ impl FrameGraph {
                     if needs_aa {
                         prof_aa_tiles += 1;
                     }
+                    if profile_on {
+                        if all_sky && tile_has_sky {
+                            prof_sky_only_tiles += 1;
+                        } else if tile_has_sky {
+                            prof_mixed_tiles += 1;
+                        } else {
+                            prof_opaque_tiles += 1;
+                        }
+                        prof_spp_min = prof_spp_min.min(samples_done);
+                        prof_spp_max = prof_spp_max.max(samples_done);
+                        prof_spps.push(samples_done);
+                    }
                     let ext_t0 = Instant::now();
 
-                    let inv_batches = 1.0 / (aux_batches.max(1) as f32);
-                    let mut tile_albedo_rgb: Vec<f32> = albedo_sum.iter().map(|v| v * inv_batches).collect();
-                    let mut tile_normal_rgb = normal_sum;
-                    for (px_i, n) in tile_normal_rgb.chunks_exact_mut(3).enumerate() {
-                        let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
-                        if len > 1e-6 {
-                            n[0] /= len;
-                            n[1] /= len;
-                            n[2] /= len;
-                        } else if has_glass && tile_accum.get(px_i).is_some_and(|a| a[3] >= 0.0) {
-                            // Vidro sobre céu (depth == 0 no GBuffer, mas com traço de vidro): dá guia válida ao OIDN.
-                            n[0] = 0.0;
-                            n[1] = 0.0;
-                            n[2] = 1.0;
+                    if aux_batches > 1 {
+                        let inv_batches = 1.0 / (aux_batches as f32);
+                        for v in &mut tile_albedo_rgb {
+                            *v *= inv_batches;
+                        }
+                    }
+                    for ly in 0..tile.height {
+                        let row_px = (ly * tile_cap) as usize;
+                        for lx in 0..tile.width {
+                            let px_i = row_px + lx as usize;
                             let a3 = px_i * 3;
-                            tile_albedo_rgb[a3] = ground_color[0].clamp(0.08, 0.45);
-                            tile_albedo_rgb[a3 + 1] = ground_color[1].clamp(0.08, 0.45);
-                            tile_albedo_rgb[a3 + 2] = ground_color[2].clamp(0.08, 0.45);
+                            let nx = tile_normal_rgb[a3];
+                            let ny = tile_normal_rgb[a3 + 1];
+                            let nz = tile_normal_rgb[a3 + 2];
+                            let len = (nx * nx + ny * ny + nz * nz).sqrt();
+                            if len > 1e-6 {
+                                tile_normal_rgb[a3] = nx / len;
+                                tile_normal_rgb[a3 + 1] = ny / len;
+                                tile_normal_rgb[a3 + 2] = nz / len;
+                            } else if has_glass && tile_accum.get(px_i).is_some_and(|a| a[3] >= 0.0) {
+                                // Vidro sobre céu (depth == 0 no GBuffer, mas com traço de vidro): dá guia válida ao OIDN.
+                                tile_normal_rgb[a3] = 0.0;
+                                tile_normal_rgb[a3 + 1] = 0.0;
+                                tile_normal_rgb[a3 + 2] = 1.0;
+                                tile_albedo_rgb[a3] = ground_color[0].clamp(0.08, 0.45);
+                                tile_albedo_rgb[a3 + 1] = ground_color[1].clamp(0.08, 0.45);
+                                tile_albedo_rgb[a3 + 2] = ground_color[2].clamp(0.08, 0.45);
+                            }
                         }
                     }
                     spp_sum += u64::from(samples_done);
@@ -8535,6 +9038,40 @@ impl FrameGraph {
             albedo_rgb: Some(full_albedo_rgb),
             normal_rgb: Some(full_normal_rgb),
         };
+
+        if profile_on {
+            prof_spps.sort_unstable();
+            let spp_med = prof_spps.get(prof_spps.len() / 2).copied().unwrap_or(0);
+            let spp_min = if prof_spp_min == u32::MAX { 0 } else { prof_spp_min };
+            eprintln!(
+                "CAPTURE_TILES w={} h={} tiles={} sky_only={} mixed={} opaque={} aa={} batches={} sky_calls={} aux_reads={} pt_reads={} spp_min={} spp_med={} spp_max={} avg_spp={:.1} coarse_ms={:.0} scene_prep_ms={:.0} gbuffer_ms={:.0} sky_ms={:.0} gb_submit_ms={:.0} aux_read_ms={:.0} pt_dispatch_ms={:.0} pt_read_ms={:.0} extract_ms={:.0} total_pre_oidn_ms={:.0}",
+                target_w,
+                target_h,
+                tiles_completed,
+                prof_sky_only_tiles,
+                prof_mixed_tiles,
+                prof_opaque_tiles,
+                prof_aa_tiles,
+                prof_batches,
+                prof_sky_calls,
+                prof_aux_reads,
+                prof_pt_reads,
+                spp_min,
+                spp_med,
+                prof_spp_max,
+                if tiles_completed > 0 { spp_sum as f64 / f64::from(tiles_completed) } else { 0.0 },
+                prof_coarse_ms,
+                prof_scene_prep_ms,
+                prof_gbuffer_ms,
+                prof_sky_ms,
+                prof_gbuffer_submit_ms,
+                prof_aux_read_ms,
+                prof_pt_dispatch_ms,
+                prof_pt_read_ms,
+                prof_extract_ms,
+                started.elapsed().as_secs_f64() * 1000.0
+            );
+        }
 
         if opts.run_final_oidn {
             if band_denoise_complete {
@@ -9561,5 +10098,32 @@ mod casa_vitrine_v4_tests {
         noon.atmosphere.time_of_day = 12.0;
         let fs_noon = compute_frame_sky(&noon, &lamps);
         assert_eq!(fs_noon.light_night_boost, 0.0, "meio-dia mantém reforço crepuscular desligado");
+    }
+
+    #[test]
+    fn orcamento_ddgi_da_previa_parada_limita_rajada_em_cenas_com_muitas_luzes() {
+        assert_eq!(preview_stationary_ddgi_budget(0), (128, 64));
+        assert_eq!(preview_stationary_ddgi_budget(12), (128, 64));
+        assert_eq!(preview_stationary_ddgi_budget(120), (32, 64));
+    }
+
+    #[test]
+    fn readback_ring_take_oldest_ready_entrega_fifo_sem_descartar() {
+        let mut ring = ReadbackRing::new(3);
+        let f0 = ring.try_acquire().expect("f0");
+        let f1 = ring.try_acquire().expect("f1");
+        let f2 = ring.try_acquire().expect("f2");
+        assert!(ring.complete(f2));
+        assert!(ring.complete(f0));
+        assert!(ring.complete(f1));
+        assert_eq!(ring.take_oldest_ready(), Some(f0));
+        ring.release(f0.slot);
+        assert_eq!(ring.take_oldest_ready(), Some(f1));
+        ring.release(f1.slot);
+        assert_eq!(ring.take_oldest_ready(), Some(f2));
+        ring.release(f2.slot);
+        assert_eq!(ring.take_oldest_ready(), None);
+        assert_eq!(ring.dropped(), 0);
+        assert_eq!(ring.last_published(), Some(f2.seq));
     }
 }

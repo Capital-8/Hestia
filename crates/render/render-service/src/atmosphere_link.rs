@@ -32,7 +32,7 @@ use render_atmosphere::cloud_noise_cache::{self, CloudNoiseJob, CloudNoisePoll};
 use render_atmosphere::cloud_noise_cpu::CloudNoiseFields;
 use render_atmosphere::clouds::{CloudCacheRun, CloudsGpu, CloudsUniform, LiveCloudsUniform, CLOUD_SHADOW_EXTENT_M};
 use render_atmosphere::clouds_cache::{
-    cache_key, cache_key_with_features, shadow_center, CloudCacheFeatures, CloudCacheKey, CLOUD_CACHE_ACCUM_SAMPLES, CLOUD_CACHE_BLOCKS_PER_FRAME,
+    cache_key, cache_key_with_features_and_wispiness, shadow_center, CloudCacheFeatures, CloudCacheKey, CLOUD_CACHE_ACCUM_SAMPLES, CLOUD_CACHE_BLOCKS_PER_FRAME,
     CLOUD_CACHE_HEIGHT, CLOUD_CACHE_WIDTH, CLOUD_SHADOW_BLOCKS_PER_FRAME, CLOUD_SHADOW_SIZE,
 };
 use render_atmosphere::clouds_cpu::{params_with_wind_and_time, wind_displacement_m, CloudLighting};
@@ -816,8 +816,10 @@ fn still_cloud_job(
     work: CaptureCloudWork,
 ) -> (CloudsUniform, CloudCacheKey, f32) {
     let params = params_with_wind_and_time(settings, current, seconds as f32);
-    let key = cache_key_with_features(&params, lighting, plan.steps.cloud, plan.steps.cloud_light, center, work.features());
+    let wisp = settings.atmosphere.clouds.effective_wispiness(params.variety);
+    let key = cache_key_with_features_and_wispiness(&params, lighting, plan.steps.cloud, plan.steps.cloud_light, center, work.features(), wisp);
     let frame = CloudsUniform::new(&params, lighting)
+        .with_wispiness(wisp)
         .with_march(plan.steps.cloud, plan.steps.cloud_light)
         .with_cache(CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT)
         .with_shadow(center, CLOUD_SHADOW_EXTENT_M, CLOUD_SHADOW_SIZE);
@@ -839,13 +841,15 @@ pub fn still_cloud_cache_key(
 ) -> CloudCacheKey {
     let (seconds, current) = resolve_cloud_clock(settings, true, 0.0, still_snapshot, last_preview);
     let params = params_with_wind_and_time(settings, current, seconds as f32);
-    cache_key_with_features(
+    let wisp = settings.atmosphere.clouds.effective_wispiness(params.variety);
+    cache_key_with_features_and_wispiness(
         &params,
         lighting,
         plan.steps.cloud,
         plan.steps.cloud_light,
         shadow_center(camera_pos),
         work.features(),
+        wisp,
     )
 }
 
@@ -883,6 +887,10 @@ fn cloud_target_signature(settings: &RenderSettings, steps: AtmosphereSteps, sha
     if a.clouds.is_layered() {
         hash_bytes(&mut hash, &[1]);
         hash_bytes(&mut hash, &canonical_f64(a.clouds.altocumulus_amount()).to_bits().to_le_bytes());
+    }
+    if let Some(wispiness) = a.clouds.wispiness {
+        hash_bytes(&mut hash, &[2]);
+        hash_bytes(&mut hash, &canonical_f64(wispiness).to_bits().to_le_bytes());
     }
     hash
 }
@@ -1406,8 +1414,8 @@ pub struct AtmosphereLink {
     still_cloud_snapshot: Option<CloudPreviewSnapshot>,
     /// Captura em camadas (0.2.9): índice do lote dentro do bloco (`None` = quadro único).
     capture_cloud_batch: Option<u32>,
-    /// A composição do quadro corrente lê o alvo de tela das nuvens (captura em camadas).
-    layered_still_on: bool,
+    /// Chave da última nuvem full-res (`encode_live`) traçada no modo `still` de quadro inteiro.
+    still_live_key: Option<(u64, CloudCacheKey)>,
     /// Relógio de parede acumulado da prévia (s) e o instante do quadro anterior.
     preview_wall_seconds: f64,
     last_wall: Option<std::time::Instant>,
@@ -1426,6 +1434,8 @@ pub struct AtmosphereLink {
     pipeline_cache: Option<wgpu::PipelineCache>,
     /// W41: fade de entrada das nuvens quando a primeira geração do cache fecha.
     cloud_open_fade: CloudOpenFade,
+    /// Congela o relógio das nuvens e desativa o fade de abertura na prévia (medições determinísticas).
+    freeze_preview_cloud_clock: bool,
     /// F6: quando verdadeiro, câmera está parada refinando; congela tempo das nuvens vivas e para
     /// o traço após preencher todos os 16/16 blocos na resolução atual.
     idle_refining: bool,
@@ -1718,7 +1728,7 @@ impl AtmosphereLink {
             last_preview_cloud: None,
             still_cloud_snapshot: None,
             capture_cloud_batch: None,
-            layered_still_on: false,
+            still_live_key: None,
             preview_wall_seconds: 0.0,
             last_wall: None,
             last_wall_delta: 1.0 / 60.0,
@@ -1729,6 +1739,7 @@ impl AtmosphereLink {
             cloud_gpu_job: None,
             pipeline_cache: pipeline_cache.cloned(),
             cloud_open_fade: CloudOpenFade::default(),
+            freeze_preview_cloud_clock: false,
             idle_refining: false,
             live_idle_frames: 0,
             shadow_live_seeded: 0,
@@ -2132,9 +2143,22 @@ impl AtmosphereLink {
         }
     }
 
+    /// Congela (ou descongele) o relógio de nuvens e o fade de abertura na prévia para medições bit a bit.
+    pub fn set_freeze_preview_cloud_clock(&mut self, freeze: bool) {
+        self.freeze_preview_cloud_clock = freeze;
+        if freeze {
+            self.preview_wall_seconds = 0.0;
+            self.last_wall = None;
+            self.last_wall_delta = 0.0;
+        }
+    }
+
     /// Avança e devolve `(relógio_de_parede_acumulado_s, dt_do_quadro_s)`, limitados por
     /// [`CLOUD_LIVE_MAX_DELTA_S`]. Só é chamado fora do still.
     fn advance_preview_clock(&mut self) -> (f64, f32) {
+        if self.freeze_preview_cloud_clock {
+            return (0.0, 0.0);
+        }
         let now = std::time::Instant::now();
         let mut dt = self.last_wall_delta;
         if let Some(last) = self.last_wall {
@@ -2259,15 +2283,49 @@ impl AtmosphereLink {
                 if still {
                     let work = self.still_cloud_work;
                     let (frame, key, layer_m) = still_cloud_job(settings, plan, &lighting, current, seconds, center, work);
-                    self.cloud_run = clouds.encode_with_features(queue, encoder, &frame, key, work.features());
+                    self.cloud_run = clouds.encode_with_budget_features_accum(
+                        queue,
+                        encoder,
+                        &frame,
+                        key,
+                        CLOUD_CACHE_BLOCKS_PER_FRAME,
+                        CLOUD_SHADOW_BLOCKS_PER_FRAME,
+                        Self::capture_cloud_accum_samples(),
+                        work.features(),
+                    );
                     cloud_layer_m = layer_m;
                     // 0.2.9: na captura final traça TODAS as nuvens (em camadas ou padrão) POR PIXEL do bloco
                     // (≥ 1 texel por pixel final; o cache octaédrico fica só para sombra, IBL e prévia).
                     let k = self.capture_cloud_batch.unwrap_or(0);
                     let recreated = clouds.ensure_live_sized(queue, self.width, self.height, true);
-                    if k < CLOUD_LAYERED_STILL_TRACES || recreated {
+                    let live_cam_key = {
+                        let mut h = 0xcbf2_9ce4_8422_2325_u64;
+                        let mut mix = |w: u32| {
+                            for b in w.to_le_bytes() {
+                                h = (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3);
+                            }
+                        };
+                        for col in &inv_view_proj {
+                            for &v in col {
+                                mix(v.to_bits());
+                            }
+                        }
+                        for &v in &camera_pos {
+                            mix(v.to_bits());
+                        }
+                        mix(self.width);
+                        mix(self.height);
+                        mix(k);
+                        h
+                    };
+                    let reuse_still_live = self.capture_cloud_batch.is_none()
+                        && !recreated
+                        && self.still_live_key.as_ref().is_some_and(|(ck, pk)| *ck == live_cam_key && *pk == key);
+                    if !reuse_still_live && (k < CLOUD_LAYERED_STILL_TRACES || recreated) {
                         let params = params_with_wind_and_time(settings, current, seconds as f32);
+                        let wisp = settings.atmosphere.clouds.effective_wispiness(params.variety);
                         let frame_live = CloudsUniform::new(&params, &lighting)
+                            .with_wispiness(wisp)
                             .with_march(plan.steps.cloud, plan.steps.cloud_light)
                             .with_cache(CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT)
                             .with_footprint(pixel_angle_rad(inv_view_proj, camera_pos, self.width, self.height));
@@ -2280,6 +2338,11 @@ impl AtmosphereLink {
                             params: [k, 0, 0, 1 | 0x400 | 0x800 | (CLOUD_LAYERED_STILL_SAMPLES.min(15) << 12)],
                         };
                         clouds.encode_live(queue, encoder, &frame_live, &live_frame);
+                        if self.capture_cloud_batch.is_none() {
+                            self.still_live_key = Some((live_cam_key, key));
+                        }
+                    } else if self.capture_cloud_batch.is_some() {
+                        self.still_live_key = None;
                     }
                     layered_still = true;
                 } else if CLOUD_LIVE_PREVIEW {
@@ -2309,7 +2372,9 @@ impl AtmosphereLink {
                         }
                     }
                     let footprint_scale = if still_hd { 2.0 } else { CLOUD_LIVE_DOWNSCALE as f32 };
+                    let wisp = settings.atmosphere.clouds.effective_wispiness(params.variety);
                     let frame = CloudsUniform::new(&params, &lighting)
+                        .with_wispiness(wisp)
                         .with_march(march, light_march)
                         .with_cache(CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT)
                         .with_shadow(center, CLOUD_SHADOW_EXTENT_M, CLOUD_SHADOW_SIZE)
@@ -2473,8 +2538,18 @@ impl AtmosphereLink {
                     };
                     if decision.should_bake && (cloud_budget > 0 || shadow_budget > 0) {
                         let params = params_with_wind_and_time(settings, decision.baked_wind, decision.baked_time_s as f32);
-                        let key = cache_key(&params, &bake_lighting, march, light_march, center);
+                        let wisp = settings.atmosphere.clouds.effective_wispiness(params.variety);
+                        let key = cache_key_with_features_and_wispiness(
+                            &params,
+                            &bake_lighting,
+                            march,
+                            light_march,
+                            center,
+                            CloudCacheFeatures::ALL,
+                            wisp,
+                        );
                         let frame = CloudsUniform::new(&params, &bake_lighting)
+                            .with_wispiness(wisp)
                             .with_march(march, light_march)
                             .with_cache(CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT)
                             .with_shadow(center, CLOUD_SHADOW_EXTENT_M, CLOUD_SHADOW_SIZE);
@@ -2534,7 +2609,11 @@ impl AtmosphereLink {
                 perfil_log(&format!("encode_sky: até nuvens {ms:.1} ms"));
             }
         }
-        let cloud_fade = self.cloud_open_fade.value(still);
+        let cloud_fade = if self.freeze_preview_cloud_clock {
+            1.0
+        } else {
+            self.cloud_open_fade.value(still)
+        };
         // W54: uma geração recém-fechada invalida o pré-filtro do IBL composto com as nuvens.
         if self.cloud_run.completed {
             self.cloud_generation = self.cloud_generation.wrapping_add(1);
@@ -2677,6 +2756,15 @@ impl AtmosphereLink {
 
     /// Preparo da captura: avança o cache de direção das nuvens (e o mapa de sombra) em UM passo de 16 blocos, só com os
     /// passes de nuvem (sem quadro, céu, sombras nem path tracer). Devolve `None` sem nuvens ligadas ou sem cache.
+    fn capture_cloud_accum_samples() -> u32 {
+        if matches!(std::env::var("HESTIA_CLOUDS_FAST").as_deref(), Ok("1" | "true" | "on" | "yes")) {
+            2
+        } else {
+            CLOUD_CACHE_ACCUM_SAMPLES
+        }
+    }
+
+    /// Captura: assa um único lote do cache de nuvens (usado em `prepare_capture_clouds`).
     /// Cada chamada vai num `encoder` próprio: o buffer de uniformes do cache é reescrito a cada passo.
     #[allow(clippy::too_many_arguments)]
     pub fn encode_still_cloud_cache_step(
@@ -2702,8 +2790,18 @@ impl AtmosphereLink {
         let center = shadow_center(camera_pos);
         let work = self.still_cloud_work;
         let (frame, key, _) = still_cloud_job(settings, plan, &lighting, current, seconds, center, work);
+        let accum = Self::capture_cloud_accum_samples();
         let clouds = self.clouds.as_mut()?;
-        let run = clouds.encode_with_features(queue, encoder, &frame, key, work.features());
+        let run = clouds.encode_with_budget_features_accum(
+            queue,
+            encoder,
+            &frame,
+            key,
+            CLOUD_CACHE_BLOCKS_PER_FRAME,
+            render_atmosphere::clouds_cache::CLOUD_SHADOW_BLOCKS_PER_FRAME,
+            accum,
+            work.features(),
+        );
         if run.completed {
             // Igual ao quadro de captura: uma geração fechada invalida o pré-filtro do IBL e arma o fade de entrada.
             self.cloud_generation = self.cloud_generation.wrapping_add(1);
@@ -2732,7 +2830,110 @@ impl AtmosphereLink {
         let (seconds, current) = resolve_cloud_clock(settings, true, 0.0, self.still_cloud_snapshot, self.last_preview_cloud);
         let lighting = cloud_lighting_for_frame(settings);
         let (_, key, _) = still_cloud_job(settings, plan, &lighting, current, seconds, shadow_center(camera_pos), work);
-        clouds.is_current_for_features(key, CLOUD_CACHE_ACCUM_SAMPLES, work.features())
+        clouds.is_current_for_features(key, Self::capture_cloud_accum_samples(), work.features())
+    }
+
+    /// Tenta carregar o cache de nuvens da captura direto do disco (sem assar em GPU).
+    /// Devolve `true` quando acertou e o cache corrente já está pronto para uso.
+    #[allow(clippy::too_many_arguments)]
+    pub fn try_load_still_cloud_disk_cache(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        camera_pos: [f32; 3],
+        settings: &RenderSettings,
+        plan: &AtmospherePlan,
+        visible_blocks: Option<&dyn Fn([u32; 4]) -> bool>,
+    ) -> bool {
+        if !render_atmosphere::cloud_cache_disk::disk_cache_enabled() {
+            return false;
+        }
+        let Some(dir) = render_atmosphere::cloud_cache_disk::default_cache_dir() else {
+            return false;
+        };
+        self.ensure_clouds(device, queue, plan, true);
+        if !self.clouds_enabled_frame {
+            return false;
+        }
+        let work = self.still_cloud_work;
+        if !work.busy() {
+            return false;
+        }
+        if visible_blocks.is_some() {
+            self.set_capture_visible_cloud_blocks(visible_blocks);
+        }
+        let (seconds, current) = resolve_cloud_clock(settings, true, 0.0, self.still_cloud_snapshot, self.last_preview_cloud);
+        let lighting = cloud_lighting_for_frame(settings);
+        let (_, key, _) = still_cloud_job(settings, plan, &lighting, current, seconds, shadow_center(camera_pos), work);
+        let Some(clouds) = self.clouds.as_mut() else {
+            return false;
+        };
+        let (cw, ch) = clouds.cache_size();
+        let vis_hash = clouds.visible_mask_hash();
+        let id = render_atmosphere::cloud_cache_disk::CloudCacheDiskId::new(
+            key,
+            cw,
+            ch,
+            clouds.shadow_size(),
+            Self::capture_cloud_accum_samples(),
+            work.features(),
+            vis_hash,
+        );
+        let Some(payload) = render_atmosphere::cloud_cache_disk::load_from_dir(&dir, &id) else {
+            return false;
+        };
+        clouds.load_disk_cache(queue, key, Self::capture_cloud_accum_samples(), work.features(), &payload);
+        self.cloud_generation = self.cloud_generation.wrapping_add(1);
+        self.cloud_open_fade.start();
+        true
+    }
+
+    /// Grava o cache de nuvens da captura recém-assado em disco (melhor esforço; não falha a captura).
+    pub fn save_still_cloud_disk_cache(
+        &self,
+        queue: &wgpu::Queue,
+        camera_pos: [f32; 3],
+        settings: &RenderSettings,
+        plan: &AtmospherePlan,
+    ) {
+        if !render_atmosphere::cloud_cache_disk::disk_cache_enabled() {
+            return;
+        }
+        let Some(dir) = render_atmosphere::cloud_cache_disk::default_cache_dir() else {
+            return;
+        };
+        let work = self.still_cloud_work;
+        if !work.busy() {
+            return;
+        }
+        let Some(clouds) = self.clouds.as_ref() else {
+            return;
+        };
+        if !clouds.ready() {
+            return;
+        }
+        let (seconds, current) = resolve_cloud_clock(settings, true, 0.0, self.still_cloud_snapshot, self.last_preview_cloud);
+        let lighting = cloud_lighting_for_frame(settings);
+        let (_, key, _) = still_cloud_job(settings, plan, &lighting, current, seconds, shadow_center(camera_pos), work);
+        let (cw, ch) = clouds.cache_size();
+        let vis_hash = clouds.visible_mask_hash();
+        let id = render_atmosphere::cloud_cache_disk::CloudCacheDiskId::new(
+            key,
+            cw,
+            ch,
+            clouds.shadow_size(),
+            Self::capture_cloud_accum_samples(),
+            work.features(),
+            vis_hash,
+        );
+        if let Ok(payload) = clouds.readback_disk_cache(queue) {
+            let _ = render_atmosphere::cloud_cache_disk::save_to_dir(
+                &dir,
+                &id,
+                &payload,
+                render_atmosphere::cloud_cache_disk::MAX_CACHE_ENTRIES,
+            );
+        }
     }
 
     /// Captura: marca os blocos do cache que a câmera vê (marcha completa); os demais usam marcha reduzida na geração em

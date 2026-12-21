@@ -70,8 +70,8 @@ const PLANAR_MATCH_DIST_M: f32 = 0.05;
 const SSR_ROUGH_FADE_START: f32 = 0.38;
 const SSR_MAX_ROUGHNESS: f32 = 0.59;
 // Reflexo traçado no repouso (`idle_rt.wgsl::IDLE_SPEC_*`).
-const TRACED_FADE_START: f32 = 0.38;
-const TRACED_MAX_ROUGHNESS: f32 = 0.59;
+const TRACED_FADE_START: f32 = 0.74;
+const TRACED_MAX_ROUGHNESS: f32 = 0.92;
 
 @vertex
 fn vs_ssr_composite(@builtin(vertex_index) index: u32) -> @builtin(position) vec4<f32> {
@@ -114,6 +114,39 @@ fn env_brdf_karis(f0: vec3<f32>, roughness: f32, ndotv: f32) -> vec3<f32> {
 fn specular_occlusion(n_dot_v: f32, ao: f32, roughness: f32) -> f32 {
     let exponent = exp2(-16.0 * roughness - 1.0);
     return clamp(pow(n_dot_v + ao, exponent) - 1.0 + ao, 0.0, 1.0);
+}
+
+// Micro-AO de frestas em resolução cheia (espelho de `screen.wgsl::micro_crevice_ao`) para conter vazamento de céu em ripados.
+fn ssr_micro_crevice_ao(coord: vec2<i32>, world: vec3<f32>, n: vec3<f32>) -> f32 {
+    let max_coord = vec2<i32>(frame.screen.xy) - vec2<i32>(1);
+    let offs = array<vec2<i32>, 8>(
+        vec2<i32>(1, 0),
+        vec2<i32>(-1, 0),
+        vec2<i32>(0, 1),
+        vec2<i32>(0, -1),
+        vec2<i32>(2, 0),
+        vec2<i32>(-2, 0),
+        vec2<i32>(0, 2),
+        vec2<i32>(0, -2),
+    );
+    var conc = 0.0;
+    for (var k = 0u; k < 8u; k = k + 1u) {
+        let tap = clamp(coord + offs[k], vec2<i32>(0), max_coord);
+        let td = textureLoad(gbuffer_depth, tap, 0);
+        if (td <= 0.0) {
+            continue;
+        }
+        let pw = world_from_depth(vec2<f32>(tap) + vec2<f32>(0.5), td);
+        let dv = pw - world;
+        let len2 = dot(dv, dv);
+        if (len2 > 1e-6 && len2 < 0.025) {
+            let elev = dot(dv, n);
+            if (elev > 0.002 && elev < 0.055) {
+                conc = conc + smoothstep(0.002, 0.008, elev) * (1.0 - smoothstep(0.035, 0.055, elev));
+            }
+        }
+    }
+    return clamp(1.0 - conc * (0.55 / 4.0), 0.45, 1.0);
 }
 
 fn world_from_depth(pixel: vec2<f32>, depth: f32) -> vec3<f32> {
@@ -239,7 +272,7 @@ fn idle_specular_filtered(coord: vec2<i32>, world: vec3<f32>, n: vec3<f32>, roug
         return vec4<f32>(0.0);
     }
     let cam_dist = length(frame.camera_pos.xyz - world);
-    let plane_tol = (0.015 + 0.006 * cam_dist) * (1.0 + 1.5 * rough);
+    let plane_tol = (0.015 + 0.006 * cam_dist) * (1.0 + 1.8 * rough);
     var sum = vec3<f32>(0.0);
     var w_sum = 0.0;
     for (var dy = -1; dy <= 1; dy = dy + 1) {
@@ -266,7 +299,7 @@ fn idle_specular_filtered(coord: vec2<i32>, world: vec3<f32>, n: vec3<f32>, roug
             let qr = effective_roughness(nnr.w, next_ext);
             let d2 = dx * dx + dy * dy;
             let w_k = select(select(2.0, 4.0, d2 == 0), 1.0, d2 == 2);
-            let w_n = pow(max(dot(normalize(nnr.xyz), n), 0.0), 16.0);
+            let w_n = pow(max(dot(normalize(nnr.xyz), n), 0.0), mix(16.0, 8.0, clamp(rough, 0.0, 1.0)));
             let w_r = exp(-abs(qr - rough) * 14.0);
             let w = w_k * w_n * exp(-plane / plane_tol) * w_r;
             if (w <= 1e-4) {
@@ -366,15 +399,16 @@ fn fs_ssr_composite(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32>
     let albedo = albedo_sample.rgb;
     let material_ao = albedo_sample.a;
     let ao_tex = clamp(textureLoad(ao_texture, coord, 0).a, 0.0, 1.0);
-    let ao = clamp(ao_tex * material_ao, 0.0, 1.0);
     if (!have_world) {
         world = world_from_depth(pos.xy, depth);
     }
+    let crevice = ssr_micro_crevice_ao(coord, world, normal);
+    let ao = clamp(ao_tex * material_ao * crevice, 0.0, 1.0);
     let view = normalize(frame.camera_pos.xyz - world);
     let n_dot_v = max(dot(normal, view), 1e-4);
     let refl_dir = reflect(-view, normal);
     let f0 = f0_de(albedo, metalness, specular_value);
-    let spec_occlusion = specular_occlusion(n_dot_v, ao, roughness);
+    let spec_occlusion = specular_occlusion(n_dot_v, ao, roughness) * mix(0.45, 1.0, crevice);
     let coat_roughness = ext.g * ext.g;
     let ibl_on = frame.lighting.z > 0.5;
     // Ficha W66: mesma visibilidade do céu do `screen.wgsl`; só os termos de céu a recebem.
@@ -410,7 +444,7 @@ fn fs_ssr_composite(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32>
             let coat_ab = textureSampleLevel(ibl_brdf_lut, ibl_sampler, vec2<f32>(n_dot_v * n_dot_v, coat_roughness), 0.0).rg;
             coat_brdf = vec3<f32>(CLEARCOAT_F0 * coat_ab.x + coat_ab.y);
         }
-        old_coat = coat_weight * coat_env * coat_brdf * spec_occlusion;
+        old_coat = coat_weight * coat_env * coat_brdf * spec_occlusion * sky_visibility;
     }
 
     let eff_rw = max(ssr_roughness_weight(eff_rough), 1e-4);

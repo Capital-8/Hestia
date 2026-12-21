@@ -279,6 +279,9 @@ pub struct CloudSettings {
     /// Realce do céu em camadas (0.2.9, aditivo, 0..1).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sky_boost: Option<f64>,
+    /// Mistura de regimes e nuvens finas/esfumaçadas (aditivo, 0..1; `0` = céu legado).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wispiness: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -767,6 +770,9 @@ impl RenderSettings {
         range("clouds.thickness", a.clouds.thickness, 100.0, 3000.0)?;
         range("clouds.offsetX", a.clouds.offset_x, -20_000.0, 20_000.0)?;
         range("clouds.offsetZ", a.clouds.offset_z, -20_000.0, 20_000.0)?;
+        if let Some(wispiness) = a.clouds.wispiness {
+            range("clouds.wispiness", wispiness, 0.0, 1.0)?;
+        }
 
         range("wind.strength", a.wind.strength, 0.0, 1.0)?;
         range("wind.direction", a.wind.direction, 0.0, 360.0)?;
@@ -2540,5 +2546,21 @@ mod samples_tests {
         assert_eq!(dec_resume, resume);
         assert!(dec_resume.check_capability(&["render.control".to_owned()]).is_ok());
         assert!(dec_resume.check_capability(&[]).is_err());
+    }
+
+    #[test]
+    fn cloud_wispiness_optional_and_validated() {
+        let raw = include_str!("../../../../tests/render/contract/fixtures/settings.default.json");
+        let mut settings: RenderSettings = serde_json::from_str(raw).unwrap();
+        assert_eq!(settings.atmosphere.clouds.wispiness, None);
+        assert!(settings.validate().is_ok());
+        settings.atmosphere.clouds.wispiness = Some(0.65);
+        let encoded = serde_json::to_string(&settings).unwrap();
+        assert!(encoded.contains("\"wispiness\":0.65"));
+        let decoded: RenderSettings = serde_json::from_str(&encoded).unwrap();
+        assert_eq!(decoded.atmosphere.clouds.wispiness, Some(0.65));
+        assert!(decoded.validate().is_ok());
+        settings.atmosphere.clouds.wispiness = Some(1.25);
+        assert!(settings.validate().is_err());
     }
 }

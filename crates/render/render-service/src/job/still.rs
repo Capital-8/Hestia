@@ -682,6 +682,21 @@ impl Accumulator {
         self.sums.iter().map(|sum| ((sum * 2 + count) / (2 * count)) as u8).collect()
     }
 
+    /// Média por inteiro sem viés sistemático (arredondamento metade-para-par / banker's rounding).
+    /// Com `count == 2`, evita o viés positivo de `+0.25/255` do metade-para-cima.
+    fn average_unbiased(&self) -> Vec<u8> {
+        let count = self.count.max(1);
+        self.sums
+            .iter()
+            .map(|&sum| {
+                let q = sum / count;
+                let rem2 = (sum % count) * 2;
+                let round_up = rem2 > count || (rem2 == count && (q & 1) == 1);
+                (q + u32::from(round_up)).min(255) as u8
+            })
+            .collect()
+    }
+
     /// Reduz a média acumulada para `dst_w × dst_h` por caixa (média de área, sem amostragem
     /// aleatória): o quadro da prévia é o mesmo ainda que a captura continue.
     pub(super) fn downsample(&self, dst_w: u32, dst_h: u32) -> Vec<u8> {
@@ -746,6 +761,7 @@ pub(crate) fn accumulate_capture_with_seed(
             deadline_at,
             seed,
             progressive_latest: false,
+            unbiased_rounding: false,
         },
         sample,
         tick,
@@ -759,6 +775,7 @@ pub(crate) struct AccumulateOptions<'a> {
     pub(crate) deadline_at: Option<Instant>,
     pub(crate) seed: Option<&'a CaptureSeed>,
     pub(crate) progressive_latest: bool,
+    pub(crate) unbiased_rounding: bool,
 }
 
 /// Executa a acumulação do still; quando `progressive_latest` está ligado (`G-pathtrace`), cada
@@ -775,6 +792,7 @@ pub(crate) fn accumulate_capture_with_options(
         deadline_at,
         seed,
         progressive_latest,
+        unbiased_rounding,
     } = opts;
     let mut accumulated: Option<Accumulator> = match seed {
         Some(seed) if seed.samples > 0 => Some(Accumulator::from_seed(seed)?),
@@ -826,15 +844,16 @@ pub(crate) fn accumulate_capture_with_options(
         tick(acc, report)?;
     }
     let acc = accumulated.ok_or(FrameError::EmptyFrame).map_err(map_frame_error)?;
+    let average = || if unbiased_rounding { acc.average_unbiased() } else { acc.average() };
     let mut frame = match last {
         Some(frame) => {
             let mut f = frame;
             if !progressive_latest {
-                f.pixels = acc.average();
+                f.pixels = average();
             }
             f
         }
-        None => Frame::from_accumulated(acc.width, acc.height, acc.average(), None),
+        None => Frame::from_accumulated(acc.width, acc.height, average(), None),
     };
     frame.stats.samples = done;
     Ok(frame)
@@ -1934,5 +1953,31 @@ mod tests {
         };
         assert_eq!(err.code, JobErrorCode::Timeout);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn average_unbiased_elimina_vies_de_duas_amostras() {
+        let p = pixel(137);
+        let mut acc_1 = Accumulator::new(1, 1);
+        acc_1.add(&p).expect("add 1");
+        assert_eq!(acc_1.average_unbiased(), p.pixels);
+
+        let mut err_biased: i64 = 0;
+        let mut err_unbiased: i64 = 0;
+        let mut total: i64 = 0;
+        for a in 0..=255_u8 {
+            for b in 0..=255_u8 {
+                let mut acc = Accumulator::new(1, 1);
+                acc.sums[0] = u32::from(a) + u32::from(b);
+                acc.count = 2;
+                let exact_x2 = i64::from(a) + i64::from(b);
+                err_biased += i64::from(acc.average()[0]) * 2 - exact_x2;
+                err_unbiased += i64::from(acc.average_unbiased()[0]) * 2 - exact_x2;
+                total += 1;
+            }
+        }
+        // half-up soma +0.25 por par (+0.5 em escala ×2); banker's rounding soma exatamente 0.
+        assert_eq!(err_biased, total / 2);
+        assert_eq!(err_unbiased, 0);
     }
 }

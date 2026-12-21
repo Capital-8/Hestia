@@ -18,6 +18,7 @@
 pub mod astronomy;
 pub mod bruneton_cpu;
 pub mod climate;
+pub mod cloud_cache_disk;
 pub mod cloud_gpu_job;
 pub mod cloud_noise;
 pub mod cloud_noise_cache;

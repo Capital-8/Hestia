@@ -759,12 +759,36 @@ pub struct Clouds {
     /// (não à luz da cena). Ausente = [`LAYERED_SKY_BOOST_DEFAULT`] no céu em camadas.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sky_boost: Option<f64>,
+    /// Mistura de regimes e nuvens finas/esfumaçadas (aditivo, 0..1): `0` reproduz o céu legado
+    /// bit a bit; ausente usa [`DEFAULT_CLOUD_WISPINESS`] modulado por `variety`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wispiness: Option<f64>,
 }
 
 /// Névoa padrão do céu em camadas (dia limpo; o céu de sempre equivale a 0,5).
 pub const LAYERED_HAZE_DEFAULT: f64 = 0.2;
 /// Realce padrão do céu em camadas.
 pub const LAYERED_SKY_BOOST_DEFAULT: f64 = 0.3;
+/// Intensidade padrão da mistura de nuvens volumosas e nuvens finas/esfumaçadas.
+pub const DEFAULT_CLOUD_WISPINESS: f64 = 0.6;
+
+/// Calcula a intensidade efetiva de variedade/translucidez em `[0, 1]`.
+/// Com `effective_variety == 0` ou `wispiness_override == Some(0)`, retorna exatamente `0.0`
+/// (reproduzindo o céu legado bit a bit).
+#[must_use]
+pub fn effective_wispiness_value(effective_variety: f32, wispiness_override: Option<f32>) -> f32 {
+    let v = effective_variety.clamp(0.0, 1.0);
+    if v <= 0.0 {
+        return 0.0;
+    }
+    let base = wispiness_override.unwrap_or(DEFAULT_CLOUD_WISPINESS as f32).clamp(0.0, 1.0);
+    if base <= 0.0 {
+        return 0.0;
+    }
+    let gate = (v / 0.25).clamp(0.0, 1.0);
+    let smooth = gate * gate * (3.0 - 2.0 * gate);
+    (base * smooth).clamp(0.0, 1.0)
+}
 
 /// Valores aceitos em `atmosphere.clouds.style`.
 pub const CLOUD_STYLES: [&str; 1] = ["layered"];
@@ -803,6 +827,12 @@ impl Clouds {
             0.0
         }
     }
+
+    /// Intensidade efetiva do campo multi-regime e nuvens finas/esfumaçadas em `[0, 1]`.
+    #[must_use]
+    pub fn effective_wispiness(&self, effective_variety: f32) -> f32 {
+        effective_wispiness_value(effective_variety, self.wispiness.map(|v| v as f32))
+    }
 }
 
 impl Default for Clouds {
@@ -822,6 +852,7 @@ impl Default for Clouds {
             preset: None,
             haze: None,
             sky_boost: None,
+            wispiness: None,
         }
     }
 }
@@ -856,6 +887,9 @@ impl Clouds {
         }
         if let Some(boost) = self.sky_boost {
             range("atmosphere.clouds.skyBoost", boost, 0.0, 1.0, push);
+        }
+        if let Some(wispiness) = self.wispiness {
+            range("atmosphere.clouds.wispiness", wispiness, 0.0, 1.0, push);
         }
     }
 }
@@ -2377,5 +2411,26 @@ mod tests {
         assert!(!night.atmosphere.grade.effective_night_look());
         assert_eq!(night.atmosphere.exposure.ev, -15.0);
         assert_eq!(night.validate(), Vec::new());
+    }
+
+    #[test]
+    fn wispiness_e_aditivo_valida_faixa_e_zera_com_variety_zero() {
+        let base = legacy();
+        assert_eq!(base.atmosphere.clouds.wispiness, None);
+        assert_eq!(base.settings_hash(), LEGACY_HASH);
+        assert!(!base.to_canonical_string().contains("\"wispiness\""));
+        assert_eq!(base.atmosphere.clouds.effective_wispiness(0.0), 0.0);
+        assert!((base.atmosphere.clouds.effective_wispiness(0.5) - DEFAULT_CLOUD_WISPINESS as f32).abs() < 1e-6);
+
+        let mut value: serde_json::Value = serde_json::from_str(LEGACY_JSON).expect("JSON");
+        value["atmosphere"]["clouds"]["wispiness"] = serde_json::json!(0.0);
+        let zero = RenderSettings::from_json_str(&value.to_string()).expect("wispiness 0");
+        assert_eq!(zero.atmosphere.clouds.effective_wispiness(0.5), 0.0);
+        assert_eq!(zero.validate(), Vec::new());
+        assert_ne!(zero.settings_hash(), LEGACY_HASH);
+
+        value["atmosphere"]["clouds"]["wispiness"] = serde_json::json!(1.4);
+        let bad = RenderSettings::from_json_str(&value.to_string()).expect("wispiness inválida");
+        assert!(bad.validate().iter().any(|e| e.field == "atmosphere.clouds.wispiness"));
     }
 }

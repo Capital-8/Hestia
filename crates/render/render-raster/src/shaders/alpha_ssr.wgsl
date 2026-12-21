@@ -650,8 +650,12 @@ fn fs_alpha_env_ssr(in: VsOut, @builtin(front_facing) front: bool) -> @location(
     var opacity_pass: f32;
     if (ior > 1.05 && metalness < 0.5) {
         opacity_pass = 1.0 - smoothstep(0.65, 1.0, opacity) * 0.94;
-        let base_tint = clamp(albedo, vec3<f32>(0.05), vec3<f32>(0.99));
-        tint = mix(vec3<f32>(0.98), base_tint, clamp(opacity, 0.10, 0.60));
+        let base_c = clamp(albedo, vec3<f32>(0.05), vec3<f32>(0.99));
+        let is_clear = min(base_c.r, min(base_c.g, base_c.b)) > 0.72;
+        let mineral = select(base_c, base_c * vec3<f32>(0.955, 0.992, 0.988), is_clear);
+        let raw_tint = mix(vec3<f32>(0.985), mineral, clamp(opacity, 0.12, 0.62));
+        let path = clamp(1.0 / max(n_dot_v, 0.35), 1.0, 2.8);
+        tint = clamp(pow(max(raw_tint, vec3<f32>(1e-4)), vec3<f32>(0.55 + 0.45 * path)), vec3<f32>(0.05), vec3<f32>(0.995));
     } else {
         opacity_pass = 1.0 - smoothstep(0.35, 1.0, opacity) * 0.94;
         let tint_mix = pow(clamp(opacity, 0.0, 1.0), 0.65);

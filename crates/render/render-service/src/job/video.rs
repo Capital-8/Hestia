@@ -400,9 +400,28 @@ pub struct VideoFrameRequest<'a> {
     pub frame_index: u32,
     pub samples_per_frame: u32,
     pub fast_plan: bool,
+    pub time_s: f64,
+    pub fps: u32,
     pub scene: &'a SceneSnapshot,
     pub camera: &'a CoreCamera,
     pub settings: &'a CoreSettings,
+}
+
+/// Detecta rapidamente se a cena possui vegetação instanciada, trepadeiras ou gramado 3D ativo.
+/// Usado para garantir custo zero em cenas sem vegetação durante o vídeo.
+#[must_use]
+pub fn scene_has_vegetation_or_grass(scene: &SceneSnapshot) -> bool {
+    if scene
+        .entities
+        .iter()
+        .any(|e| e.visible && render_core::is_vegetation_entity_kind(&e.kind))
+    {
+        return true;
+    }
+    scene
+        .materials
+        .iter()
+        .any(|m| render_core::grass_params_from_override(scene.overrides.get(&m.id)).is_some())
 }
 
 /// Renderer por quadro reutilizável para vídeo offline (permite testes sem GPU via [`StillRenderer`]).
@@ -495,6 +514,8 @@ impl GpuVideoRenderer {
             frame_index,
             samples_per_frame,
             fast_plan,
+            time_s,
+            fps,
             scene,
             camera,
             settings,
@@ -521,6 +542,9 @@ impl GpuVideoRenderer {
             graph.set_capture_exposure_ev(*locked_ev);
         }
 
+        let has_veg_or_grass = scene_has_vegetation_or_grass(scene);
+        let wind_cfg = render_core::wind_params_from_scene(scene);
+        let has_moving_veg = has_veg_or_grass && wind_cfg.enabled && wind_cfg.intensity > 1e-4;
         let sun = render_atmosphere::astronomy::CelestialState::from_settings(settings).sun.dir_world;
         let cur_sig = crate::video_reuse::VideoFrameSignature::from_camera(
             width,
@@ -529,7 +553,8 @@ impl GpuVideoRenderer {
             camera,
             sun,
             fast_plan,
-        );
+        )
+        .with_moving_vegetation(has_moving_veg);
         let reuse = crate::video_reuse::decide_video_frame_reuse(if is_first { None } else { self.prev_signature.as_ref() }, &cur_sig);
         self.prev_signature = Some(cur_sig);
 
@@ -543,6 +568,9 @@ impl GpuVideoRenderer {
                 locked_ev: *locked_ev,
                 reuse_clouds: reuse.reuse_clouds,
                 reuse_ddgi_cache: reuse.reuse_ddgi_cache,
+                wind_time_sec: has_veg_or_grass.then_some(time_s as f32),
+                wind_frame_dt_sec: 1.0 / (fps.max(1) as f32),
+                samples_per_frame,
             },
             &|| cancel.is_cancelled(),
         );
@@ -567,6 +595,7 @@ impl GpuVideoRenderer {
             deadline_at: None,
             seed: None,
             progressive_latest: !fast_plan && settings.quality.pathtrace_enabled(),
+            unbiased_rounding: true,
         };
         let frame_res = accumulate_capture_with_options(
             acc_opts,

@@ -105,7 +105,9 @@ fn percentil(valores: &mut [f64], q: f64) -> f64 {
     valores[idx]
 }
 
-fn carregar_cena(caminho: &Path) -> Result<(SceneSnapshot, CoreSettings, WireSettings), String> {
+type CameraBounds = ([f64; 3], [f64; 3]);
+
+fn carregar_cena(caminho: &Path) -> Result<(SceneSnapshot, CoreSettings, WireSettings, Option<CameraBounds>), String> {
     let default_raw = include_str!("../../../../tests/render/contract/fixtures/settings.default.json");
     let wire_default: WireSettings = serde_json::from_str(default_raw).map_err(|e| e.to_string())?;
     let core_default: CoreSettings = serde_json::from_str(default_raw).map_err(|e| e.to_string())?;
@@ -113,6 +115,21 @@ fn carregar_cena(caminho: &Path) -> Result<(SceneSnapshot, CoreSettings, WireSet
     let json_path = if caminho.is_dir() { caminho.join("cena.json") } else { caminho.to_path_buf() };
     let raw = fs::read_to_string(&json_path).map_err(|e| format!("{}: {e}", json_path.display()))?;
     let val: Value = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+    let camera_bounds = val
+        .get("reference")
+        .and_then(|r| r.get("cameraBounds"))
+        .and_then(|cb| {
+            let mn = cb.get("min")?.as_array()?;
+            let mx = cb.get("max")?.as_array()?;
+            if mn.len() == 3 && mx.len() == 3 {
+                Some((
+                    [mn[0].as_f64()?, mn[1].as_f64()?, mn[2].as_f64()?],
+                    [mx[0].as_f64()?, mx[1].as_f64()?, mx[2].as_f64()?],
+                ))
+            } else {
+                None
+            }
+        });
     let snap_val = val.get("snapshot").cloned().unwrap_or(val);
     let mut snapshot: SceneSnapshot = serde_json::from_value(snap_val).map_err(|e| e.to_string())?;
 
@@ -128,7 +145,7 @@ fn carregar_cena(caminho: &Path) -> Result<(SceneSnapshot, CoreSettings, WireSet
         }
     }
 
-    Ok((snapshot, core_default, wire_default))
+    Ok((snapshot, core_default, wire_default, camera_bounds))
 }
 
 fn garantir_luz_teste(scene: &mut SceneSnapshot) {
@@ -154,7 +171,23 @@ fn salvar_png_rgba8(path: &Path, width: u32, height: u32, rgba: &[u8]) -> Result
     fs::write(path, png).map_err(|e| e.to_string())
 }
 
-fn criar_caminho_video(cam: &WireCamera, brusco: bool, modo: VideoQualityMode, samples: u32) -> VideoPath {
+fn clamp_to_bounds(p: WireVec3, bounds: Option<CameraBounds>) -> WireVec3 {
+    let Some((mn, mx)) = bounds else {
+        return p;
+    };
+    let margin = 0.55_f64;
+    let clamp_axis = |v: f64, lo: f64, hi: f64| {
+        let pad = margin.min((hi - lo) * 0.25).max(0.0);
+        v.clamp(lo + pad, hi - pad)
+    };
+    WireVec3 {
+        x: clamp_axis(p.x, mn[0], mx[0]),
+        y: clamp_axis(p.y, mn[1], mx[1]),
+        z: clamp_axis(p.z, mn[2], mx[2]),
+    }
+}
+
+fn criar_caminho_video(cam: &WireCamera, brusco: bool, modo: VideoQualityMode, samples: u32, bounds: Option<CameraBounds>) -> VideoPath {
     let p0 = WireVec3 {
         x: cam.position.x,
         y: cam.position.y,
@@ -163,12 +196,23 @@ fn criar_caminho_video(cam: &WireCamera, brusco: bool, modo: VideoQualityMode, s
     let t = cam.target;
     let dx = p0.x - t.x;
     let dy = p0.y - t.y;
-    let raio = (dx * dx + dy * dy).sqrt().max(1.0);
+    let mut raio = (dx * dx + dy * dy).sqrt().max(1.0);
+    if let Some((mn, mx)) = bounds {
+        // Mantem a orbita confortavelmente dentro da sala fechada (sem cruzar paredes/teto).
+        let max_rx = (t.x - (mn[0] + 0.55)).min((mx[0] - 0.55) - t.x).max(0.5);
+        let max_ry = (t.y - (mn[1] + 0.55)).min((mx[1] - 0.55) - t.y).max(0.5);
+        raio = raio.min(max_rx.min(max_ry));
+    }
     let ang0 = dy.atan2(dx);
-    let ponto = |ang: f64, dz: f64| WireVec3 {
-        x: t.x + raio * ang.cos(),
-        y: t.y + raio * ang.sin(),
-        z: p0.z + dz,
+    let ponto = |ang: f64, dz: f64| {
+        clamp_to_bounds(
+            WireVec3 {
+                x: t.x + raio * ang.cos(),
+                y: t.y + raio * ang.sin(),
+                z: p0.z + dz,
+            },
+            bounds,
+        )
     };
 
     let keyframes = if brusco {
@@ -295,6 +339,10 @@ fn executar_video(
     brusco: bool,
     samples: u32,
     use_oidn: bool,
+    video_w: u32,
+    video_h: u32,
+    modo: VideoQualityMode,
+    bounds: Option<CameraBounds>,
     snapshot: &SceneSnapshot,
     wire_base: &WireSettings,
     out_dir: &Path,
@@ -317,12 +365,12 @@ fn executar_video(
         settings_rev: Some(1),
         settings,
         settings_hash: None,
-        path: criar_caminho_video(&cam, brusco, VideoQualityMode::Fast, samples),
+        path: criar_caminho_video(&cam, brusco, modo, samples, bounds),
         output: VideoOutputSpec {
             dir: Some(sub.display().to_string()),
             basename: rotulo.to_owned(),
-            width: 1280,
-            height: 720,
+            width: video_w,
+            height: video_h,
             format: "mp4".to_owned(),
             alpha: false,
         },
@@ -415,6 +463,11 @@ fn executar() -> Result<(), String> {
     let mut use_oidn = true;
     let mut w = 1280_u32;
     let mut h = 720_u32;
+    let mut video_w = 1280_u32;
+    let mut video_h = 720_u32;
+    let mut video_modo = VideoQualityMode::Fast;
+    let mut so_video = false;
+    let mut congelar_nuvens = false;
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
@@ -446,6 +499,26 @@ fn executar() -> Result<(), String> {
                 h = args[i + 1].parse().unwrap_or(720);
                 i += 2;
             }
+            "--video-w" if i + 1 < args.len() => {
+                video_w = args[i + 1].parse().unwrap_or(1280);
+                i += 2;
+            }
+            "--video-h" if i + 1 < args.len() => {
+                video_h = args[i + 1].parse().unwrap_or(720);
+                i += 2;
+            }
+            "--video-final" => {
+                video_modo = VideoQualityMode::Final;
+                i += 1;
+            }
+            "--so-video" => {
+                so_video = true;
+                i += 1;
+            }
+            "--congelar-nuvens" => {
+                congelar_nuvens = true;
+                i += 1;
+            }
             _ => i += 1,
         }
     }
@@ -453,14 +526,33 @@ fn executar() -> Result<(), String> {
     let out_dir = out_dir.ok_or("uso: --scene <caminho> --out <dir> [--video]")?;
     fs::create_dir_all(&out_dir).map_err(|e| e.to_string())?;
 
-    let (mut scene, settings, wire_settings) = carregar_cena(&scene_path)?;
+    let (mut scene, settings, wire_settings, camera_bounds) = carregar_cena(&scene_path)?;
+    if let Some((mn, mx)) = camera_bounds {
+        println!("camera_bounds={mn:?}..{mx:?}");
+    }
     garantir_luz_teste(&mut scene);
     let cam0 = scene.camera;
     let alvo = cam0.target;
     let raio = ((cam0.position.x - alvo.x).powi(2) + (cam0.position.y - alvo.y).powi(2)).sqrt().max(1.0);
     let ang0 = (cam0.position.y - alvo.y).atan2(cam0.position.x - alvo.x);
 
+    if so_video && rodar_video {
+        let mut videos = Vec::new();
+        videos.push(executar_video("suave-120", false, samples_video, use_oidn, video_w, video_h, video_modo, camera_bounds, &scene, &wire_settings, &out_dir)?);
+        let report = json!({
+            "schema": "hestia.perf-edicao-video/1",
+            "cena": scene_path.display().to_string(),
+            "video_resolucao": format!("{video_w}x{video_h}"),
+            "videos": videos,
+        });
+        fs::write(out_dir.join("resultado.json"), serde_json::to_string_pretty(&report).unwrap()).map_err(|e| e.to_string())?;
+        return Ok(());
+    }
+
     let mut graph = FrameGraph::new(w, h).map_err(|e| e.to_string())?;
+    if congelar_nuvens {
+        graph.set_freeze_preview_cloud_clock(true);
+    }
     let adaptador = graph.adapter().clone();
 
     // Aquecimento inicial
@@ -585,8 +677,8 @@ fn executar() -> Result<(), String> {
 
     let mut videos = Vec::new();
     if rodar_video {
-        videos.push(executar_video("suave-120", false, samples_video, use_oidn, &scene, &wire_settings, &out_dir)?);
-        videos.push(executar_video("brusco-120", true, samples_video, use_oidn, &scene, &wire_settings, &out_dir)?);
+        videos.push(executar_video("suave-120", false, samples_video, use_oidn, video_w, video_h, video_modo, camera_bounds, &scene, &wire_settings, &out_dir)?);
+        videos.push(executar_video("brusco-120", true, samples_video, use_oidn, video_w, video_h, video_modo, camera_bounds, &scene, &wire_settings, &out_dir)?);
     }
 
     let report = json!({

@@ -243,6 +243,12 @@ pub const fn frames_to_complete(total: u32, per_frame: u32) -> u32 {
 pub struct CloudCacheKey(u64);
 
 impl CloudCacheKey {
+    /// Constrói a chave a partir de um inteiro de 64 bits (cache em disco/testes).
+    #[must_use]
+    pub const fn from_raw(value: u64) -> Self {
+        Self(value)
+    }
+
     /// Valor de 64 bits (depuração/testes).
     #[must_use]
     pub const fn value(self) -> u64 {
@@ -354,12 +360,33 @@ pub fn cache_key_with_features(
     shadow_center: [f32; 2],
     features: CloudCacheFeatures,
 ) -> CloudCacheKey {
+    let wisp = render_core::settings::effective_wispiness_value(params.variety, None);
+    cache_key_with_features_and_wispiness(params, lighting, steps, light_steps, shadow_center, features, wisp)
+}
+
+/// Como [`cache_key_with_features`], incluindo explicitamente o fator `wispiness` (`0` não mistura
+/// nada extra, preservando a chave legada; `> 0` diferencia gerações no cache em memória e disco).
+#[must_use]
+pub fn cache_key_with_features_and_wispiness(
+    params: &CloudsParams,
+    lighting: &CloudLighting,
+    steps: u32,
+    light_steps: u32,
+    shadow_center: [f32; 2],
+    features: CloudCacheFeatures,
+    wispiness: f32,
+) -> CloudCacheKey {
     let mut hash = cache_key_hash(params, lighting, steps, light_steps, shadow_center);
     if !features.radiance {
         mix_tag(&mut hash, 0x5241_4400);
     }
     if !features.shadow {
         mix_tag(&mut hash, 0x5348_4400);
+    }
+    let w = wispiness.clamp(0.0, 1.0);
+    if w > 0.0 {
+        mix_tag(&mut hash, 0x5749_5350);
+        mix(&mut hash, w);
     }
     CloudCacheKey(hash)
 }
@@ -670,5 +697,21 @@ mod tests {
         assert!(!blocks
             .iter()
             .any(|b| cloud_block_sees(*b, CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT, 0, &atras, &[])));
+    }
+
+    #[test]
+    fn wispiness_muda_chave_e_zero_preserva_chave_legada() {
+        let mut p = params(0.4);
+        let l = lighting();
+        let k_zero = cache_key_with_features_and_wispiness(&p, &l, 48, 8, [0.0, 0.0], CloudCacheFeatures::ALL, 0.0);
+        let k_half = cache_key_with_features_and_wispiness(&p, &l, 48, 8, [0.0, 0.0], CloudCacheFeatures::ALL, 0.5);
+        let k_high = cache_key_with_features_and_wispiness(&p, &l, 48, 8, [0.0, 0.0], CloudCacheFeatures::ALL, 0.8);
+        assert_ne!(k_zero, k_half);
+        assert_ne!(k_half, k_high);
+        p.variety = 0.0;
+        assert_eq!(
+            cache_key(&p, &l, 48, 8, [0.0, 0.0]),
+            cache_key_with_features_and_wispiness(&p, &l, 48, 8, [0.0, 0.0], CloudCacheFeatures::ALL, 0.0)
+        );
     }
 }
