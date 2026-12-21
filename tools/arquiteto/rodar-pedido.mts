@@ -1153,13 +1153,15 @@ async function executarCli(argv: readonly string[]): Promise<void> {
   if (resultado.status !== 'ok') process.exitCode = 1;
 }
 
+// O vite-node tira o nome do script de `process.argv`: nesse caso vale a presença dos argumentos do próprio CLI.
 const executadoDireto =
   (() => {
     try {
-      return fileURLToPath(import.meta.url) === resolve(process.argv[1] ?? '');
+      if (fileURLToPath(import.meta.url) === resolve(process.argv[1] ?? '')) return true;
     } catch {
       return false;
     }
+    return /[\\/]vite-node(\.mjs)?$/.test(process.argv[1] ?? '') && process.argv.some((a) => a === '--pedido' || a === '--ajuda' || a === '--help');
   })();
 
 if (executadoDireto) {

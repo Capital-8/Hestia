@@ -391,3 +391,11 @@ describe('rodar-pedido: teste final do Arquiteto com modelo simulado', () => {
     });
   });
 });
+
+describe('linha de comando', () => {
+  it('pelo vite-node o programa roda de verdade (não sai calado)', async () => {
+    const { spawnSync } = await import('node:child_process');
+    const r = spawnSync('npx', ['vite-node', 'tools/arquiteto/rodar-pedido.mts', '--', '--ajuda'], { encoding: 'utf8', timeout: 90_000 });
+    expect(`${r.stdout}${r.stderr}`).toContain('HESTIA_IA_CHAVE');
+  }, 100_000);
+});
