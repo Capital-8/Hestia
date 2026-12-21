@@ -378,11 +378,11 @@ export function gerarPranchas(base: Project): { project: Project; pranchas: Pran
   tenta('detalhes adicionais de vigas', () => {
     const r = colocarDetalheNaPrancha(store, 'V-S01', { nova: true, today: HOJE });
     colocarDetalheNaPrancha(store, 'V-S18', { sheetId: r.sheetId });
-    registra(r.sheetId, 'E-204', 'Vigas de grande vão: transição e borda do estar');
+    registra(r.sheetId, 'E-204', 'Vigas de grande vão');
   });
   tenta('detalhes adicionais de pilares', () => {
     const r = colocarDetalheNaPrancha(store, 'P-C16', { nova: true, today: HOJE });
-    registra(r.sheetId, 'E-205', 'Pilar contínuo do estar (7,8 m)');
+    registra(r.sheetId, 'E-205', 'Pilar contínuo (7,8 m)');
   });
 
   // tabela de ferros do projeto (em blocos lado a lado), resumo de aço e pesos
