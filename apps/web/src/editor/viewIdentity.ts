@@ -24,16 +24,19 @@ export type ViewIdentity =
   | { kind: '3d'; viewId?: Id }
   | { kind: 'section'; viewId: Id }
   | { kind: 'sheet'; sheetId: Id }
+  | { kind: 'detalhe'; elementId: Id }
   | { kind: 'face'; elementId: Id; face: FaceSlot; layer: FaceLayerTarget }
   /** View Render: palco inteiro, singleton (chave `render`). */
   | { kind: 'render' };
 
 /** Vista descrita pelos campos da interface (subconjunto de `UiState`, `ActiveViewFields` e `PaneViewFields`). */
 export interface ViewIdentityFields {
-  view: 'plan' | '3d' | 'section' | 'sheet' | 'face' | 'render';
+  view: 'plan' | '3d' | 'section' | 'sheet' | 'detalhe' | 'face' | 'render';
   levelId: Id;
   sectionId?: Id | null;
   sheetId?: Id | null;
+  /** Elemento da aba de desenho do detalhamento quando `view` é 'detalhe'. */
+  detalheElementId?: Id | null;
   planKind?: PlanKind;
   areaPlanId?: Id | null;
   planViewId?: Id | null;
@@ -58,6 +61,8 @@ export function viewKey(v: ViewIdentity): string {
       return `section:${v.viewId}`;
     case 'sheet':
       return `sheet:${v.sheetId}`;
+    case 'detalhe':
+      return `detalhe:${v.elementId}`;
     case 'face':
       return `face:${v.elementId}:${v.face}:${v.layer}`;
     case 'render':
@@ -89,6 +94,8 @@ export function identityOfFields(f: ViewIdentityFields): ViewIdentity | null {
       return f.sectionId ? { kind: 'section', viewId: f.sectionId } : null;
     case 'sheet':
       return f.sheetId ? { kind: 'sheet', sheetId: f.sheetId } : null;
+    case 'detalhe':
+      return f.detalheElementId ? { kind: 'detalhe', elementId: f.detalheElementId } : null;
     case 'face':
       return f.faceView ? { kind: 'face', elementId: f.faceView.elementId, face: f.faceView.face, layer: f.faceView.layer } : null;
     case 'render':
@@ -102,6 +109,7 @@ export function identityOfFields(f: ViewIdentityFields): ViewIdentity | null {
  */
 export function cameraKeyOf(f: ViewIdentityFields): string {
   if (f.view === 'render') return viewKey({ kind: 'render' });
+  if (f.view === 'detalhe') return viewKey({ kind: 'detalhe', elementId: f.detalheElementId ?? '' });
   return f.view === 'section' ? viewKey({ kind: 'section', viewId: String(f.sectionId) }) : planKeyOfFields(f);
 }
 
@@ -110,7 +118,7 @@ export function cameraKeyOf(f: ViewIdentityFields): string {
  * pede um id que não está definido (corte sem id, planta de área sem id).
  */
 export function visibilityKeyOfFields(f: ViewIdentityFields): string | null {
-  if (f.view === 'sheet' || f.view === 'face' || f.view === 'render') return null;
+  if (f.view === 'sheet' || f.view === 'detalhe' || f.view === 'face' || f.view === 'render') return null;
   if (f.view === 'plan' && f.planKind === 'area' && !f.areaPlanId) return null;
   const id = identityOfFields(f);
   return id ? viewKey(id) : null;

@@ -26,7 +26,7 @@ export function visibilityKeyOf(st: ViewState): string | null {
 
 /** Vista alvo de ocultação permanente para o estado atual; null na prancha ou sem vista. */
 export function viewHiddenTargetOf(st: ViewState): ViewHiddenTarget | null {
-  if (st.view === 'sheet' || st.view === 'face') return null;
+  if (st.view === 'sheet' || st.view === 'face' || st.view === 'detalhe') return null;
   if (st.view === '3d') return st.view3dViewId ? { kind: 'view3d', viewId: st.view3dViewId } : { kind: '3d' };
   if (st.view === 'section') return st.sectionId ? { kind: 'section', viewId: st.sectionId } : null;
   if (st.planKind === 'area') return st.areaPlanId ? { kind: 'area', planId: st.areaPlanId } : null;

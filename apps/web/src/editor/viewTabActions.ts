@@ -1,6 +1,7 @@
-import { isFacePaintableElement, rotuloDaDisciplina, sheetOf, view3dViewOf, type FaceLayerTarget, type FaceSlot, type Id, type Project } from '@hestia/model';
+import { isElementoEstrutural, isFacePaintableElement, rotuloDaDisciplina, sheetOf, view3dViewOf, type FaceLayerTarget, type FaceSlot, type Id, type Project } from '@hestia/model';
 import { openAreaPlan } from './areaPlanActions.ts';
 import { editor } from './controller.ts';
+import { marcaDoElementoDetalhavel, tipoDetalhavelDoElemento } from './detalhamentoEstrutural.ts';
 import { t, useI18n } from './i18n.ts';
 import { activeViewOf, addView, closeView, levelToRelease, planKindOf, removeView, type OpenView } from './openViews.ts';
 import { fecharAbaRender, useRenderView } from './renderView.ts';
@@ -8,7 +9,7 @@ import { avisoRenderEmBreve, renderHabilitado } from './recursos.ts';
 import { useUi } from './state.ts';
 
 /** Rótulo e ícone de uma aba; null quando a vista não existe mais no projeto (nível, corte ou prancha excluídos). */
-export function tabOf(p: Project, v: OpenView): { icon: 'plan' | 'roof' | 'cube' | 'section' | 'elevation' | 'render'; label: string } | null {
+export function tabOf(p: Project, v: OpenView): { icon: 'plan' | 'roof' | 'cube' | 'section' | 'elevation' | 'detail' | 'render'; label: string } | null {
   const lang = useI18n.getState().lang;
   switch (v.kind) {
     case 'plan': {
@@ -43,6 +44,11 @@ export function tabOf(p: Project, v: OpenView): { icon: 'plan' | 'roof' | 'cube'
     case 'sheet': {
       const sh = sheetOf(p, v.sheetId);
       return sh ? { icon: 'plan', label: `${sh.number} ${sh.name}` } : null;
+    }
+    case 'detalhe': {
+      const el = p.elements[v.elementId];
+      if (!el || !isElementoEstrutural(el) || !tipoDetalhavelDoElemento(p, el)) return null;
+      return { icon: 'detail', label: t(lang, 'det031_aba', { marca: marcaDoElementoDetalhavel(el) }) };
     }
     case 'face': {
       const el = p.elements[v.elementId];
@@ -87,6 +93,10 @@ function navega(v: OpenView): boolean {
     case 'sheet':
       if (editor.perimetro.bloqueiaNavegacao()) return false;
       useUi.setState({ view: 'sheet', sheetId: v.sheetId });
+      return true;
+    case 'detalhe':
+      if (editor.perimetro.bloqueiaNavegacao()) return false;
+      useUi.setState({ view: 'detalhe', detalheElementId: v.elementId, selection: [], hover: null });
       return true;
     case 'face':
       if (editor.perimetro.bloqueiaNavegacao()) return false;

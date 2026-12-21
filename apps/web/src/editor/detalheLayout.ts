@@ -1,0 +1,152 @@
+import { LIGHT, partsOf, type DesenhoDetalhe, type DetalheElemento, type SheetText, type ViewportParts } from '@hestia/render';
+
+const MARGEM_MM = 12;
+const ESPACO_MM = 10;
+const FOLGA_CELULA_MM = 4;
+const CABECALHO_MM = 10;
+const TITULO_MM = 3.2;
+const ESCALA_MM = 2.2;
+const LARGURA_MIN_COLUNA_MM = 60;
+
+export interface DesenhoNoPapel {
+  id: string;
+  titulo: string;
+  textoEscala: string;
+  /** Canto inferior esquerdo do desenho na folha virtual (mm, y para cima). */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  coluna: number;
+  linha: number;
+}
+
+export interface DetalheEmPapel {
+  widthMm: number;
+  heightMm: number;
+  colunas: number;
+  linhas: number;
+  desenhos: DesenhoNoPapel[];
+  /** Lista de desenho convertida para mm de papel e reunida numa só camada (o renderizador 2D já existente a desenha). */
+  partes: ViewportParts;
+}
+
+interface Medida {
+  desenho: DesenhoDetalhe;
+  w: number;
+  h: number;
+  k: number;
+}
+
+function medidasDe(desenho: DesenhoDetalhe): Medida {
+  const escala = Number.isFinite(desenho.escala) && desenho.escala > 0 ? desenho.escala : 50;
+  const k = 1000 / escala;
+  const w = Math.max(1, (desenho.caixa.maxX - desenho.caixa.minX) * k);
+  const h = Math.max(1, (desenho.caixa.maxY - desenho.caixa.minY) * k);
+  return { desenho, w, h, k };
+}
+
+function vazio(): ViewportParts {
+  return { fills: [], paths: [], texts: [] };
+}
+
+/**
+ * Organiza os desenhos do detalhamento em colunas e linhas de uma folha virtual em mm de papel: cada célula leva
+ * título, escala e o desenho na escala própria (convertido pelo mesmo `partsOf` que alimenta a prancha). Função pura:
+ * só roda quando o detalhe gerado muda; pan, zoom e redesenho reaproveitam o resultado.
+ */
+export function layoutDetalheEmPapel(detalhe: DetalheElemento): DetalheEmPapel {
+  const medidas = detalhe.desenhos.map(medidasDe);
+  const n = medidas.length;
+  const partes = vazio();
+  if (n === 0) return { widthMm: 180, heightMm: 60, colunas: 1, linhas: 0, desenhos: [], partes };
+
+  const colunas = n === 1 ? 1 : n <= 4 ? 2 : Math.min(4, Math.ceil(Math.sqrt(n)));
+  const larguraCelula = Math.max(LARGURA_MIN_COLUNA_MM, ...medidas.map((m) => m.w + 2 * FOLGA_CELULA_MM));
+  const linhas = Math.ceil(n / colunas);
+  const alturasLinha: number[] = [];
+  for (let r = 0; r < linhas; r++) {
+    const daLinha = medidas.slice(r * colunas, (r + 1) * colunas);
+    alturasLinha.push(Math.max(1, ...daLinha.map((m) => m.h)) + CABECALHO_MM + 2 * FOLGA_CELULA_MM);
+  }
+  const widthMm = 2 * MARGEM_MM + colunas * larguraCelula + (colunas - 1) * ESPACO_MM;
+  const heightMm = 2 * MARGEM_MM + alturasLinha.reduce((s, h) => s + h, 0) + (linhas - 1) * ESPACO_MM;
+
+  const desenhos: DesenhoNoPapel[] = [];
+  const texts: SheetText[] = [];
+  let linhaTopo = heightMm - MARGEM_MM;
+  for (let r = 0; r < linhas; r++) {
+    const alturaLinha = alturasLinha[r]!;
+    for (let c = 0; c < colunas; c++) {
+      const i = r * colunas + c;
+      const m = medidas[i];
+      if (!m) continue;
+      const celulaX = MARGEM_MM + c * (larguraCelula + ESPACO_MM);
+      const celulaY = linhaTopo - alturaLinha;
+      // Moldura discreta da célula: deixa as colunas e linhas visíveis no papel.
+      partes.paths.push({
+        pts: [
+          { x: celulaX, y: celulaY },
+          { x: celulaX + larguraCelula, y: celulaY },
+          { x: celulaX + larguraCelula, y: linhaTopo },
+          { x: celulaX, y: linhaTopo },
+        ],
+        closed: true,
+        widthMm: 0.15,
+        color: LIGHT.gridMajor,
+      });
+      const titulo = m.desenho.titulo || m.desenho.id;
+      const escala = m.desenho.textoEscala;
+      texts.push({
+        at: { x: celulaX + FOLGA_CELULA_MM, y: linhaTopo - 4 },
+        text: titulo,
+        sizeMm: TITULO_MM,
+        rotation: 0,
+        center: false,
+        color: LIGHT.ink,
+      });
+      if (escala) {
+        texts.push({
+          at: { x: celulaX + FOLGA_CELULA_MM, y: linhaTopo - 7.5 },
+          text: escala,
+          sizeMm: ESCALA_MM,
+          rotation: 0,
+          center: false,
+          color: LIGHT.inkSoft,
+        });
+      }
+      const drawX = celulaX + (larguraCelula - m.w) / 2;
+      const drawY = linhaTopo - CABECALHO_MM - FOLGA_CELULA_MM - m.h;
+      const minX = m.desenho.caixa.minX;
+      const minY = m.desenho.caixa.minY;
+      const convertido = partsOf(
+        m.desenho.lista,
+        (q) => ({ x: drawX + (q.x - minX) * m.k, y: drawY + (q.y - minY) * m.k }),
+        LIGHT,
+      );
+      partes.fills.push(...convertido.fills);
+      partes.paths.push(...convertido.paths);
+      texts.push(...convertido.texts);
+      if (convertido.images?.length) {
+        partes.images = [...(partes.images ?? []), ...convertido.images];
+      }
+      if (convertido.hachuras?.length) {
+        partes.hachuras = [...(partes.hachuras ?? []), ...convertido.hachuras];
+      }
+      desenhos.push({
+        id: m.desenho.id,
+        titulo,
+        textoEscala: escala,
+        x: drawX,
+        y: drawY,
+        w: m.w,
+        h: m.h,
+        coluna: c,
+        linha: r,
+      });
+    }
+    linhaTopo -= alturaLinha + ESPACO_MM;
+  }
+  partes.texts.push(...texts);
+  return { widthMm, heightMm, colunas, linhas, desenhos, partes };
+}

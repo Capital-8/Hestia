@@ -45,7 +45,7 @@ export function cursorForView(st: CursorViewState): string {
   if (st.drag === 'pan') return st.moved ? 'grabbing' : 'grab';
   if (st.drag === 'orbit') return 'grabbing';
   // A prancha e o estúdio da face têm cursor próprio; o canvas da vista nunca dita a mão ali.
-  if (st.view === 'sheet' || st.view === 'face') return 'default';
+  if (st.view === 'sheet' || st.view === 'face' || st.view === 'detalhe') return 'default';
   if (st.view === '3d' && st.facePaintMode === 'paint') return PAINT_BUCKET_CURSOR;
   if (st.view === '3d' && st.facePaintMode === 'studioPick') return 'crosshair';
   if (st.tool === 'select') return 'default';

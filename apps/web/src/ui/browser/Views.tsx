@@ -21,6 +21,7 @@ import { duplicateViewAction } from '../../editor/sectionViewActions.ts';
 import { pedirConfirmacao } from '../../editor/confirmacaoPrompt.ts';
 import { Alternar, CampoTexto, Segmentado } from '../kit/index.ts';
 import { NivelDePlantas, PlantaDeDisciplinaNode, PlantaPadraoNode, menuDoNivel } from './PlantasDeDisciplina.tsx';
+import { DetalhamentosTree } from './Detalhamentos.tsx';
 import { chaveDaPreferencia, disciplinaDoNivel, gravarModoDeNavegacao, itemVisivel, lerModoDeNavegacao, marcaDaDisciplina, modoInicial, ordenarDisciplinas, rotuloComContagem, vistasDoProjeto, type ItemVista, type ModoNavegador } from './navModos.ts';
 import { Node, type DragData, type MenuItem } from './Tree.tsx';
 
@@ -676,7 +677,7 @@ function BarraDoNavegador({ modo, onModo, busca, onBusca, soForaDePrancha, onSoF
 function NoLegendas(): ReactElement {
   const { t, lang } = useT();
   const p = useProject();
-  const niveis = useMemo(() => niveisComPlacas(p), [p.elements, p.componentFamilies, p.levels]);
+  const niveis = useMemo(() => niveisComPlacas(p), [p]);
   return (
     <Node id="g:legends" label={rotuloComContagem(t('cvn_br_legends_node'), niveis.length)} group empty={t('m99_legenda_nenhuma')}>
       {niveis.map((n) => (
@@ -692,6 +693,7 @@ export function ViewsTree(): ReactElement {
   const view = useUi((s) => s.view);
   const sectionId = useUi((s) => s.sectionId);
   const view3dViewId = useUi((s) => s.view3dViewId);
+  const detalheElementId = useUi((s) => s.detalheElementId);
   const levelId = useUi((s) => s.levelId);
   const planKind = useUi((s) => s.planKind);
   const areaPlanId = useUi((s) => s.areaPlanId);
@@ -703,9 +705,9 @@ export function ViewsTree(): ReactElement {
   const [soForaDePrancha, setSoForaDePrancha] = useState(false);
   const modo = modoSalvo ?? modoInicial(p);
   const ativaId = useMemo(() => {
-    const id = identityOfFields({ view, levelId, sectionId, planKind, areaPlanId, planViewId, view3dViewId });
+    const id = identityOfFields({ view, levelId, sectionId, planKind, areaPlanId, planViewId, view3dViewId, detalheElementId });
     return id ? viewKey(id) : null;
-  }, [view, levelId, sectionId, planKind, areaPlanId, planViewId, view3dViewId]);
+  }, [view, levelId, sectionId, planKind, areaPlanId, planViewId, view3dViewId, detalheElementId]);
   const raiz = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const no = raiz.current?.querySelector<HTMLElement>(`[data-node="${ativaId}"]`);
@@ -723,6 +725,7 @@ export function ViewsTree(): ReactElement {
         <Node id="g:ceilings" label={rotuloComContagem(t('cvn_br_ceiling_plans_node'), 0)} icon="plan" group empty={t('cvn_br_ceiling_empty')} />
         <Node id="g:draft" label={rotuloComContagem(t('cvn_br_drafting_node'), 0)} group empty={t('cvn_br_not_available')} />
         <NoLegendas />
+        <DetalhamentosTree />
       </Node>
     </div>
   );
