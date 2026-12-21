@@ -2274,23 +2274,13 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                 if (r_eff >= 0.30) {
                     specular_path = false;
                 }
-                var h_vec = pt_ggx_sample_vndf(u2.x, u2.y, alpha, n, v);
+                let h_vec = pt_ggx_sample_vndf(u2.x, u2.y, alpha, n, v);
                 next_dir = reflect(-v, h_vec);
-                var n_dot_l = dot(n, next_dir);
-                var spec_nv = n_dot_v;
+                let n_dot_l = dot(n, next_dir);
                 if (!(n_dot_l > 0.0) || !(dot(geom_n, next_dir) > 0.0)) {
-                    h_vec = pt_ggx_sample_vndf(u2.x, u2.y, alpha, geom_n, v);
-                    next_dir = reflect(-v, h_vec);
-                    if (!(dot(geom_n, next_dir) > 0.0)) {
-                        next_dir = reflect(-v, geom_n);
-                        h_vec = geom_n;
-                    }
-                    n_dot_l = max(dot(geom_n, next_dir), 1e-4);
-                    spec_nv = max(dot(geom_n, v), 1e-4);
-                }
-                if (!(dot(geom_n, next_dir) > 0.0)) {
                     break;
                 }
+                let spec_nv = n_dot_v;
                 let v_dot_h = max(dot(v, h_vec), 1e-4);
                 let fres = pt_f_schlick(v_dot_h, max(f0, vec3<f32>(0.04 * coat)));
                 let vis = pt_v_smith_ggx(n_dot_l, spec_nv, alpha);
