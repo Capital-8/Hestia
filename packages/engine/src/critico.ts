@@ -15,6 +15,15 @@ import {
 import { caixaLocalDoComponente } from './componentes/encaixeProjeto.ts';
 import { resolveAllRooms, roomRegions } from './rooms.ts';
 import { resolveStairs } from './stairs.ts';
+import { analisarConstrutivo, CACHE_CONSTRUTIVO, type CacheConstrutivo } from './critico/construtivo.ts';
+
+/** Opções do crítico; a análise construtiva entra quando ligada (relatório/fiscal do app). */
+export interface OpcoesCritico {
+  /** Inclui no relatório as checagens construtivas (baseadas na geometria resolvida do motor). */
+  construtivo?: boolean;
+  /** Cache construtivo a usar (padrão: o cache compartilhado do app). */
+  cacheConstrutivo?: CacheConstrutivo;
+}
 
 /** Geometria resolvida que o crítico (em @hestia/model) precisa e que só o motor calcula. */
 export function geometriaParaCritico(p: Project): EntradaGeometria {
@@ -36,10 +45,22 @@ export function geometriaParaCritico(p: Project): EntradaGeometria {
   return { poligonos, regioesFechadas, escadas, caixasComponentes };
 }
 
-export const plantaDoProjeto = (p: Project): PlantaAnalisavel => plantaAnalisavel(p, geometriaParaCritico(p));
+export const plantaDoProjeto = (p: Project, opcoes?: OpcoesCritico): PlantaAnalisavel => {
+  const planta = plantaAnalisavel(p, geometriaParaCritico(p));
+  if (opcoes?.construtivo) {
+    const res = analisarConstrutivo(p, opcoes.cacheConstrutivo ?? CACHE_CONSTRUTIVO);
+    planta.construtivo = res.achados ?? [];
+  }
+  return planta;
+};
 
 /** Resumo da planta e análise em uma chamada, com a geometria resolvida pelo motor. */
-export function analisarProjetoResolvido(p: Project, perfil: PerfilCritico = PERFIL_PADRAO, lang?: Lang): ResultadoAnalise & { planta: PlantaAnalisavel } {
-  const planta = plantaDoProjeto(p);
+export function analisarProjetoResolvido(
+  p: Project,
+  perfil: PerfilCritico = PERFIL_PADRAO,
+  lang?: Lang,
+  opcoes?: OpcoesCritico,
+): ResultadoAnalise & { planta: PlantaAnalisavel } {
+  const planta = plantaDoProjeto(p, opcoes);
   return { ...analisarPlanta(planta, perfil, TODAS_AS_REGRAS, lang), planta };
 }

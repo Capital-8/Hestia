@@ -1,4 +1,5 @@
 export * from './tipos.ts';
+export * from './construtivo/index.ts';
 export * from './perfis.ts';
 export * from './uso.ts';
 export { medirPoligono } from './geometria.ts';

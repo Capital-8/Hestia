@@ -1,6 +1,7 @@
 import type { Polygon, Vec2 } from '@hestia/geom';
 import type { Lang } from '../i18n.ts';
 import type { Id } from '../types.ts';
+import type { AchadoConstrutivo } from './construtivo/tipos.ts';
 
 /** Gravidade de um problema: compromete o uso, a qualidade clara, ou é refinamento. */
 export type Severidade = 'grave' | 'importante' | 'observacao';
@@ -26,9 +27,9 @@ export type UsoAmbiente =
 export type ZonaAmbiente = 'social' | 'intima' | 'servico' | 'circulacao' | 'molhada' | 'externa' | 'indefinida';
 
 /** Família (grupo) de regras; também agrupa as notas. */
-export type FamiliaRegra = 'dimensoes' | 'luz_ar' | 'privacidade' | 'circulacao' | 'verticais' | 'mobiliario' | 'portas' | 'racionalidade';
+export type FamiliaRegra = 'dimensoes' | 'luz_ar' | 'privacidade' | 'circulacao' | 'verticais' | 'mobiliario' | 'portas' | 'racionalidade' | 'construtivo';
 
-export const FAMILIAS: readonly FamiliaRegra[] = ['dimensoes', 'luz_ar', 'privacidade', 'circulacao', 'verticais', 'mobiliario', 'portas', 'racionalidade'];
+export const FAMILIAS: readonly FamiliaRegra[] = ['dimensoes', 'luz_ar', 'privacidade', 'circulacao', 'verticais', 'mobiliario', 'portas', 'racionalidade', 'construtivo'];
 
 /** O que há do outro lado de uma parede com abertura. */
 export interface LadoAbertura {
@@ -296,6 +297,8 @@ export interface PlantaAnalisavel {
   entradaPrincipal: { aberturaId: Id; ambienteId: Id; pavimentoId: Id } | null;
   /** O que não pôde ser lido (para o relatório). */
   avisos: string[];
+  /** Achados construtivos estruturados (produzidos pelo motor quando a análise construtiva está ligada). */
+  construtivo?: readonly AchadoConstrutivo[];
 }
 
 /**

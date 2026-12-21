@@ -1,5 +1,6 @@
 import type { Regra } from '../tipos.ts';
 import { REGRAS_CIRCULACAO } from './circulacao.ts';
+import { REGRAS_CONSTRUTIVO } from './construtivo.ts';
 import { REGRAS_DIMENSOES } from './dimensoes.ts';
 import { REGRAS_ESCADA_CHEGADA } from './escadaChegada.ts';
 import { REGRAS_FLUXO } from './fluxo.ts';
@@ -23,6 +24,7 @@ export const TODAS_AS_REGRAS: readonly Regra[] = [
   ...REGRAS_MOBILIARIO,
   ...REGRAS_PORTAS,
   ...REGRAS_RACIONALIDADE,
+  ...REGRAS_CONSTRUTIVO,
 ];
 
 export * from './dimensoes.ts';
@@ -36,4 +38,5 @@ export * from './escadaChegada.ts';
 export * from './mobiliario.ts';
 export * from './portas.ts';
 export * from './racionalidade.ts';
+export * from './construtivo.ts';
 export { moveisDoAmbiente, rotuloUso, vizinhos } from './util.ts';
