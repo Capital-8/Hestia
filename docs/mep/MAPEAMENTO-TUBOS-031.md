@@ -11,8 +11,8 @@ Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele 
 
 ## O que ainda não suporta (com motivo)
 
-- `fam_duto_redondo` — S7 (não suportado): família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem redução a inserir.; S9 (não suportado): rede: conexao_afastada
-- `fam_duto_retangular` — S7 (não suportado): família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem redução a inserir.; S9 (não suportado): porta: fam_difusor_quadrado.ar DN 100; conectou: false; tubos: x(5.00m)
+- `fam_duto_redondo` — S7 (não suportado): família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem redução a inserir.; S9 (não suportado): porta: fam_difusor_redondo.ar DN 100; conectou: false; tubos: x(0.10m) + z(0.10m)
+- `fam_duto_retangular` — S7 (não suportado): família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem redução a inserir.; S9 (não suportado): porta: fam_difusor_quadrado.ar DN 100; conectou: false; tubos: x(0.30m)
 - `fam_eletrocalha_perfurada_reta` — S7 (não suportado): família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem redução a inserir.
 - `fam_eletrocalha_reta` — S7 (não suportado): família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem redução a inserir.
 - `fam_leito_cabos_reta` — S7 (não suportado): família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem redução a inserir.
@@ -21,8 +21,8 @@ Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele 
 
 | Família | Tipo de tubulação | S1 | S2 | S3 | S4 | S5 | S6 | S7 | S8 | S9 | S10 | S11 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| `fam_duto_redondo` — Duto redondo | `duto_redondo` (Duto redondo) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | não suportado (1t) | OK (1t) | não suportado (2t+curva90×1) | OK (2t) | OK (2t) |
-| `fam_duto_retangular` — Duto retangular | `duto_retangular` (Duto retangular) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | não suportado (1t) | OK (1t) | não suportado (1t) | OK (2t) | OK (2t) |
+| `fam_duto_redondo` — Duto redondo | `duto_redondo` (Duto redondo) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | não suportado (1t+luva×1) | OK (1t) | não suportado (2t+curva90×1) | OK (2t+luva×1) | OK (2t) |
+| `fam_duto_retangular` — Duto retangular | `duto_retangular` (Duto retangular) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | não suportado (1t+luva×1) | OK (1t) | não suportado (1t) | OK (2t+luva×1) | OK (2t) |
 | `fam_eletrica_tubo` — Eletroduto rígido soldável com bolsa | sem tipo próprio | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | OK (2t) | OK (2t) |
 | `fam_eletrica_tubo_corte` — Eletroduto rígido soldável cortado | `eletroduto_pvc_rigido` (Eletroduto PVC rígido soldável) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | OK (2t+luva×1) | OK (2t) |
 | `fam_eletrocalha_perfurada_reta` — Eletrocalha perfilada reta | `eletrocalha_perfurada` (Eletrocalha perfilada) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | não suportado (1t) | OK (1t) | OK (2t+curva90×1) | OK (2t) | OK (2t) |
@@ -52,28 +52,28 @@ Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele 
 
 | Família | Cenário | Status | Grava | Comp. | Peças | Detalhe | Avisos/bloqueios | Quant. hidráulico | Símbolo em planta |
 |---|---|---|---|---|---|---|---|---|---|
-| `fam_duto_redondo` | S1 | OK | sim | 1 (1 tubos) | — | tubos: x(3.00m) | — | não | nenhum (projeção do corpo) |
-| `fam_duto_redondo` | S2 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(2.80m) + z(1.30m) | rede: conexao_afastada | não | nenhum (projeção do corpo) |
-| `fam_duto_redondo` | S3 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(2.80m) + z(1.30m) | rede: conexao_afastada | não | nenhum (projeção do corpo) |
-| `fam_duto_redondo` | S4 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(2.83m) | — | não | nenhum (projeção do corpo) |
-| `fam_duto_redondo` | S5 | OK | sim | 5 (3 tubos) | curva90×1, curva45×1 | tubos: 3; peças: {"curva90":1,"curva45":1} | rede: conexao_afastada | não | Planta da curva 45° de duto redondo |
-| `fam_duto_redondo` | S6 | OK | sim | 3 (2 tubos) | te×1 | tubos novos: 2 | rede: conexao_afastada | não | Planta do tê de duto redondo |
-| `fam_duto_redondo` | S7 | não suportado | sim | 1 (1 tubos) | — | DN 100→100; tubos novos: 1; ligado ao anterior: true; família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem red… | família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem redução a inserir. | não | nenhum (projeção do corpo) |
-| `fam_duto_redondo` | S8 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(3.00m) | — | não | nenhum (projeção do corpo) |
-| `fam_duto_redondo` | S9 | não suportado | sim | 3 (2 tubos) | curva90×1 | porta: fam_difusor_redondo.ar DN 100; conectou: false; tubos: x(4.80m) + z(0.80m) | rede: conexao_afastada | não | nenhum (projeção do corpo) |
-| `fam_duto_redondo` | S10 | OK | sim | 2 (2 tubos) | — | tubos: 2; peças: {} | — | não | nenhum (projeção do corpo) |
-| `fam_duto_redondo` | S11 | OK | sim | 2 (2 tubos) | — | planta: OK (z(2.00m)); coluna 3D: OK (z(2.00m)) | — | não | nenhum (projeção do corpo) |
-| `fam_duto_retangular` | S1 | OK | sim | 1 (1 tubos) | — | tubos: x(3.00m) | — | não | nenhum (projeção do corpo) |
-| `fam_duto_retangular` | S2 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(2.70m) + z(1.20m) | — | não | nenhum (projeção do corpo) |
-| `fam_duto_retangular` | S3 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(2.70m) + z(1.20m) | — | não | nenhum (projeção do corpo) |
-| `fam_duto_retangular` | S4 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(2.83m) | — | não | nenhum (projeção do corpo) |
+| `fam_duto_redondo` | S1 | OK | sim | 1 (1 tubos) | — | tubos: x(0.10m) | — | não | nenhum (projeção do corpo) |
+| `fam_duto_redondo` | S2 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(0.10m) + z(0.10m) | — | não | nenhum (projeção do corpo) |
+| `fam_duto_redondo` | S3 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(0.10m) + z(0.10m) | — | não | nenhum (projeção do corpo) |
+| `fam_duto_redondo` | S4 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(0.10m) | — | não | nenhum (projeção do corpo) |
+| `fam_duto_redondo` | S5 | OK | sim | 5 (3 tubos) | curva90×1, curva45×1 | tubos: 3; peças: {"curva90":1,"curva45":1} | — | não | Planta da curva 45° de duto redondo |
+| `fam_duto_redondo` | S6 | OK | sim | 3 (2 tubos) | te×1 | tubos novos: 2 | — | não | Planta do tê de duto redondo |
+| `fam_duto_redondo` | S7 | não suportado | sim | 2 (1 tubos) | luva×1 | DN 100→100; tubos novos: 1; ligado ao anterior: true; família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem red… | família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem redução a inserir. | não | nenhum (projeção do corpo) |
+| `fam_duto_redondo` | S8 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(0.10m) | — | não | nenhum (projeção do corpo) |
+| `fam_duto_redondo` | S9 | não suportado | sim | 3 (2 tubos) | curva90×1 | porta: fam_difusor_redondo.ar DN 100; conectou: false; tubos: x(0.10m) + z(0.10m) | — | não | nenhum (projeção do corpo) |
+| `fam_duto_redondo` | S10 | OK | sim | 3 (2 tubos) | luva×1 | tubos: 2; peças: {"luva":1} | — | não | nenhum (projeção do corpo) |
+| `fam_duto_redondo` | S11 | OK | sim | 2 (2 tubos) | — | planta: OK (z(0.10m)); coluna 3D: OK (z(0.10m)) | — | não | nenhum (projeção do corpo) |
+| `fam_duto_retangular` | S1 | OK | sim | 1 (1 tubos) | — | tubos: x(0.30m) | — | não | nenhum (projeção do corpo) |
+| `fam_duto_retangular` | S2 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(0.30m) + z(0.30m) | — | não | nenhum (projeção do corpo) |
+| `fam_duto_retangular` | S3 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(0.30m) + z(0.30m) | — | não | nenhum (projeção do corpo) |
+| `fam_duto_retangular` | S4 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(0.30m) | — | não | nenhum (projeção do corpo) |
 | `fam_duto_retangular` | S5 | OK | sim | 5 (3 tubos) | curva90×1, curva45×1 | tubos: 3; peças: {"curva90":1,"curva45":1} | — | não | Planta da curva 45° de duto retangular |
-| `fam_duto_retangular` | S6 | OK | sim | 3 (2 tubos) | te×1 | tubos novos: 2 | rede: conexao_afastada | não | Planta do tê de duto retangular |
-| `fam_duto_retangular` | S7 | não suportado | sim | 1 (1 tubos) | — | DN 100→100; tubos novos: 1; ligado ao anterior: true; família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem red… | família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem redução a inserir. | não | nenhum (projeção do corpo) |
-| `fam_duto_retangular` | S8 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(3.00m) | — | não | nenhum (projeção do corpo) |
-| `fam_duto_retangular` | S9 | não suportado | sim | 1 (1 tubos) | — | porta: fam_difusor_quadrado.ar DN 100; conectou: false; tubos: x(5.00m) | — | não | nenhum (projeção do corpo) |
-| `fam_duto_retangular` | S10 | OK | sim | 2 (2 tubos) | — | tubos: 2; peças: {} | — | não | nenhum (projeção do corpo) |
-| `fam_duto_retangular` | S11 | OK | sim | 2 (2 tubos) | — | planta: OK (z(2.00m)); coluna 3D: OK (z(2.00m)) | — | não | nenhum (projeção do corpo) |
+| `fam_duto_retangular` | S6 | OK | sim | 3 (2 tubos) | te×1 | tubos novos: 2 | — | não | Planta do tê de duto retangular |
+| `fam_duto_retangular` | S7 | não suportado | sim | 2 (1 tubos) | luva×1 | DN 100→100; tubos novos: 1; ligado ao anterior: true; família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem red… | família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem redução a inserir. | não | nenhum (projeção do corpo) |
+| `fam_duto_retangular` | S8 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(0.30m) | — | não | nenhum (projeção do corpo) |
+| `fam_duto_retangular` | S9 | não suportado | sim | 1 (1 tubos) | — | porta: fam_difusor_quadrado.ar DN 100; conectou: false; tubos: x(0.30m) | — | não | nenhum (projeção do corpo) |
+| `fam_duto_retangular` | S10 | OK | sim | 3 (2 tubos) | luva×1 | tubos: 2; peças: {"luva":1} | — | não | nenhum (projeção do corpo) |
+| `fam_duto_retangular` | S11 | OK | sim | 2 (2 tubos) | — | planta: OK (z(0.30m)); coluna 3D: OK (z(0.30m)) | — | não | nenhum (projeção do corpo) |
 | `fam_eletrica_tubo` | S1 | OK | sim | 1 (1 tubos) | — | tubos: x(3.00m) | — | não | nenhum (projeção do corpo) |
 | `fam_eletrica_tubo` | S2 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(2.91m) + z(1.41m) | rede: conexao_afastada | não | Símbolo de planta |
 | `fam_eletrica_tubo` | S3 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(2.91m) + z(1.41m) | rede: conexao_afastada | não | Símbolo de planta |
@@ -345,7 +345,7 @@ Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele 
 |---|---|
 | agua_fria | curva45: `fam_agua_fria_joelho45` (2); curva45: `fam_pvc_soldavel_curva45` (2); curva45: `fam_pvc_soldavel_joelho45` (2); curva90: `fam_agua_fria_joelho90` (2); curva90: `fam_pvc_soldavel_curva90` (2); curva90: `fam_pvc_soldavel_joelho90` (2); luva: `fam_agua_fria_luva` (2); luva: `fam_agua_fria_uniao` (2); luva: `fam_pvc_soldavel_luva` (2); luva: `fam_pvc_soldavel_luva_correr` (2); luva: `fam_pvc_soldavel_uniao` (2); outra: `fam_prumada_af` (2); reducao: `fam_agua_fria_reducao` (2); reducao: `fam_pvc_soldavel_luva_reducao` (2); registro: `fam_agua_fria_registro_gaveta` (2); registro: `fam_agua_fria_registro_pressao` (2); tampao: `fam_pvc_soldavel_tampao` (1); te: `fam_agua_fria_te` (3); te: `fam_pvc_soldavel_te` (3); te: `fam_pvc_soldavel_te_reducao` (3) |
 | agua_quente | curva45: `fam_aq_joelho45` (2); curva90: `fam_aq_joelho90` (2); luva: `fam_aq_luva` (2); luva: `fam_aq_uniao` (2); outra: `fam_prumada_aq` (2); reducao: `fam_aq_reducao` (2); registro: `fam_aq_registro_gaveta` (2); registro: `fam_aq_registro_pressao` (2); te: `fam_aq_te` (3) |
-| ar_insuflamento | curva45: `fam_duto_curva45_redonda` (2); curva45: `fam_duto_curva45_retangular` (2); curva90: `fam_duto_curva_redonda` (2); curva90: `fam_duto_curva_retangular` (2); reducao: `fam_duto_reducao` (2); reducao: `fam_duto_reducao_retangular` (2); te: `fam_duto_te_redondo` (3); te: `fam_duto_te_retangular` (3) |
+| ar_insuflamento | curva45: `fam_duto_curva45_redonda` (2); curva45: `fam_duto_curva45_retangular` (2); curva90: `fam_duto_curva_redonda` (2); curva90: `fam_duto_curva_retangular` (2); luva: `fam_duto_luva_redonda` (2); luva: `fam_duto_luva_retangular` (2); reducao: `fam_duto_reducao` (2); reducao: `fam_duto_reducao_retangular` (2); te: `fam_duto_te_redondo` (3); te: `fam_duto_te_retangular` (3) |
 | eletrica_forca | outra: `fam_eletroduto_entrada_ponteira` (2) |
 | eletrocalha | curva45: `fam_eletrocalha_curva45` (2); curva45: `fam_eletrocalha_perfurada_curva45` (2); curva45: `fam_leito_cabos_curva45` (2); curva90: `fam_eletrocalha_curva` (2); curva90: `fam_eletrocalha_perfurada_curva` (2); curva90: `fam_leito_cabos_curva` (2); outra: `fam_eletrocalha_perfurada_cruzamento` (4); outra: `fam_eletrocalha_suporte` (2); outra: `fam_eletrocalha_tirante` (2); te: `fam_eletrocalha_perfurada_te` (3); te: `fam_eletrocalha_te` (3); te: `fam_leito_cabos_te` (3) |
 | eletroduto | curva45: `fam_eletroduto_corrugado_curva45` (2); curva45: `fam_eletroduto_curva45` (2); curva45: `fam_eletroduto_curva45_real` (2); curva90: `fam_eletrica_curva90` (2); curva90: `fam_eletroduto_corrugado_curva90` (2); curva90: `fam_eletroduto_curva_variavel` (2); curva90: `fam_eletroduto_curva90` (2); curva90: `fam_eletroduto_curva90_real` (2); curva90: `fam_eletroduto_entrada_curva` (2); luva: `fam_eletrica_luva` (2); luva: `fam_eletrica_luva_pressao` (2); luva: `fam_eletroduto_caixa_luva` (2); luva: `fam_eletroduto_corrugado_luva` (2); luva: `fam_eletroduto_luva` (2); luva: `fam_eletroduto_luva_real` (2); luva: `fam_eletroduto_uniao` (2); outra: `fam_eletroduto_abracadeira_d` (2); outra: `fam_eletroduto_arruela` (2); outra: `fam_eletroduto_conector_caixa` (2); outra: `fam_eletroduto_entrada_ponteira` (2); reducao: `fam_eletroduto_bucha` (2); reducao: `fam_eletroduto_reducao` (2); reducao: `fam_eletroduto_reducao_real` (2); te: `fam_eletroduto_te_real` (3) |
@@ -361,8 +361,8 @@ Cada item traz o custo: **ligar existente (barato)** quando a peça/família já
 
 ### `fam_duto_redondo` — Duto redondo (tipo `duto_redondo`)
 
-1. **Tipo com regras** — Tipo próprio **duto_redondo** (Duto redondo); regras ligadas: tubo, curva90, curva45, te, reducao; peças do tipo não oferecidas: juncao45, luva, tampao; peças citadas ausentes na biblioteca: nenhuma. Peças do domínio na biblioteca: curva45:fam_duto_curva45_redonda, curva45:fam_duto_curva45_retangular, curva90:fam_duto_curva_redonda, curva90:fam_duto_curva_retangular, reducao:fam_duto_reducao, reducao:fam_duto_reducao_retangular, te:fam_duto_te_redondo, te:fam_duto_te_retangular; tê de redução na biblioteca: não. — _ligar existente (barato)_
-2. **Peças que o tipo não oferece** — Funções sem peça ligada no tipo: juncao45, luva, tampao. Existentes na biblioteca do domínio: juncao45: nenhuma; luva: nenhuma; tampao: nenhuma. — _criar peça/família (caro)_
+1. **Tipo com regras** — Tipo próprio **duto_redondo** (Duto redondo); regras ligadas: tubo, curva90, curva45, te, luva, reducao; peças do tipo não oferecidas: juncao45, tampao; peças citadas ausentes na biblioteca: nenhuma. Peças do domínio na biblioteca: curva45:fam_duto_curva45_redonda, curva45:fam_duto_curva45_retangular, curva90:fam_duto_curva_redonda, curva90:fam_duto_curva_retangular, luva:fam_duto_luva_redonda, luva:fam_duto_luva_retangular, reducao:fam_duto_reducao, reducao:fam_duto_reducao_retangular, te:fam_duto_te_redondo, te:fam_duto_te_retangular; tê de redução na biblioteca: não. — _ligar existente (barato)_
+2. **Peças que o tipo não oferece** — Funções sem peça ligada no tipo: juncao45, tampao. Existentes na biblioteca do domínio: juncao45: nenhuma; tampao: nenhuma. — _criar peça/família (caro)_
 3. **Bitolas (DN)** — Sem restrição de DN no tipo; a família traz sem parâmetro DN (seção/dimensões definidas pelos tipos). — _ligar existente (barato)_
 4. **Declividade e ventilação** — Declividade e ventilação não se aplicam ao domínio ar_insuflamento. — _ligar existente (barato)_
 5. **Pontos de ligação das peças** — Todas as peças ligadas nas regras têm as ligações físicas esperadas. — _ligar existente (barato)_
@@ -374,8 +374,8 @@ Cada item traz o custo: **ligar existente (barato)** quando a peça/família já
 
 ### `fam_duto_retangular` — Duto retangular (tipo `duto_retangular`)
 
-1. **Tipo com regras** — Tipo próprio **duto_retangular** (Duto retangular); regras ligadas: tubo, curva90, curva45, te, reducao; peças do tipo não oferecidas: juncao45, luva, tampao; peças citadas ausentes na biblioteca: nenhuma. Peças do domínio na biblioteca: curva45:fam_duto_curva45_redonda, curva45:fam_duto_curva45_retangular, curva90:fam_duto_curva_redonda, curva90:fam_duto_curva_retangular, reducao:fam_duto_reducao, reducao:fam_duto_reducao_retangular, te:fam_duto_te_redondo, te:fam_duto_te_retangular; tê de redução na biblioteca: não. — _ligar existente (barato)_
-2. **Peças que o tipo não oferece** — Funções sem peça ligada no tipo: juncao45, luva, tampao. Existentes na biblioteca do domínio: juncao45: nenhuma; luva: nenhuma; tampao: nenhuma. — _criar peça/família (caro)_
+1. **Tipo com regras** — Tipo próprio **duto_retangular** (Duto retangular); regras ligadas: tubo, curva90, curva45, te, luva, reducao; peças do tipo não oferecidas: juncao45, tampao; peças citadas ausentes na biblioteca: nenhuma. Peças do domínio na biblioteca: curva45:fam_duto_curva45_redonda, curva45:fam_duto_curva45_retangular, curva90:fam_duto_curva_redonda, curva90:fam_duto_curva_retangular, luva:fam_duto_luva_redonda, luva:fam_duto_luva_retangular, reducao:fam_duto_reducao, reducao:fam_duto_reducao_retangular, te:fam_duto_te_redondo, te:fam_duto_te_retangular; tê de redução na biblioteca: não. — _ligar existente (barato)_
+2. **Peças que o tipo não oferece** — Funções sem peça ligada no tipo: juncao45, tampao. Existentes na biblioteca do domínio: juncao45: nenhuma; tampao: nenhuma. — _criar peça/família (caro)_
 3. **Bitolas (DN)** — Sem restrição de DN no tipo; a família traz sem parâmetro DN (seção/dimensões definidas pelos tipos). — _ligar existente (barato)_
 4. **Declividade e ventilação** — Declividade e ventilação não se aplicam ao domínio ar_insuflamento. — _ligar existente (barato)_
 5. **Pontos de ligação das peças** — Todas as peças ligadas nas regras têm as ligações físicas esperadas. — _ligar existente (barato)_

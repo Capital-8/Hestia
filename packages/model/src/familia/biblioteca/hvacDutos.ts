@@ -112,14 +112,14 @@ export const FAMILIA_DUTO_REDUCAO: Familia = familiaHvac({
   id: 'fam_duto_reducao',
   nome: 'Redução de duto redondo',
   categoria: 'duto',
-  descricao: 'Redução (transição) concêntrica de duto redondo: diâmetro da entrada L, diâmetro da saída A e comprimento P, ao longo de Y. Na v1 é um cone sólido (sem furo), como manda o motor de corpos. A saída precisa ser menor que a entrada.',
-  parametros: [comprimento('L', 'Diâmetro da entrada', 200, 80, 1000, 10), comprimento('A', 'Diâmetro da saída', 150, 80, 1000, 10), comprimento('P', 'Comprimento', 300, 50, 2000, 10)],
+  descricao: 'Redução (transição) concêntrica de duto redondo: diâmetro da entrada L, diâmetro da saída A e comprimento P, centrada na origem e ao longo de Y. Na v1 é um cone sólido (sem furo), como manda o motor de corpos. A saída precisa ser menor que a entrada.',
+  parametros: [comprimento('L', 'Diâmetro da entrada', 200, 80, 1000, 10), comprimento('A', 'Diâmetro da saída', 150, 80, 1000, 10), comprimento('P', 'Comprimento', 300, 50, 2000, 10), parametroEspessura(0.8)],
   corpos: [
-    corpoHvac('reducao', 'Redução', 'conexao', { tipo: 'transicao', perfilA: { tipo: 'circulo', diametro: 'L' }, perfilB: { tipo: 'circulo', diametro: 'A' }, comprimento: 'P' }, { origem: ['L / 2', '0', 'L / 2'], rotacao: ['-90', '0', '0'] }),
+    corpoHvac('reducao', 'Redução', 'conexao', { tipo: 'transicao', perfilA: { tipo: 'circulo', diametro: 'L' }, perfilB: { tipo: 'circulo', diametro: 'A' }, comprimento: 'P' }, { origem: ['0', '-P / 2', '0'], rotacao: ['-90', '0', '0'] }),
   ],
   ligacoes: [
-    ligacaoArRedonda('a', 'Entrada', 'ar_insuflamento', 'ambos', ['L / 2', '0', 'L / 2'], ['0', '-1', '0'], 'L'),
-    ligacaoArRedonda('b', 'Saída', 'ar_insuflamento', 'ambos', ['L / 2', 'P', 'L / 2'], ['0', '1', '0'], 'A'),
+    ligacaoArRedonda('a', 'Entrada', 'ar_insuflamento', 'ambos', ['0', '-P / 2', '0'], ['0', '-1', '0'], 'L - 2 * e'),
+    ligacaoArRedonda('b', 'Saída', 'ar_insuflamento', 'ambos', ['0', 'P / 2', '0'], ['0', '1', '0'], 'A - 2 * e'),
   ],
   verificacoes: [{ id: 'saidaMenor', severidade: 'erro', condicao: 'A >= L', mensagem: 'Redução: o diâmetro da saída (A) deve ser menor que o da entrada (L).' }],
   tipos: [

@@ -52,6 +52,8 @@ const LINEARES: Record<string, string> = {
   tubo: 'tuboTool.ts',
   // Eletroduto (ficha C3): mesmo motor de traço do Tubo, configurado para o contexto elétrico.
   eletroduto: 'tuboTool.ts',
+  // Duto (ficha 031): mesmo motor de traço do Tubo, configurado com as famílias de duto.
+  duto: 'tuboTool.ts',
   // Rota de fuga (ficha M98): polilinha de cliques pelo núcleo comum (RascunhoPolilinha).
   rotaFuga: 'rotaFugaTool.ts',
   // SUPLEMENTOS (fase H): a ferramenta de suplemento recebe os pontos já com os snaps do núcleo comum.

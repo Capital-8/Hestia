@@ -269,7 +269,7 @@ describe('luva em trechos colineares do mesmo DN e tipo', () => {
     expect(porFamilia(ctx, s.luva)).toHaveLength(1);
   });
 
-  it('tipo sem luva (duto redondo) segue direto, sem peça e sem quebrar', () => {
+  it('duto redondo: trechos colineares do mesmo DN ganham a luva do tipo', () => {
     const ctx = makeEnv();
     ctx.env.gridStep = () => 0.01;
     const msgs: string[] = [];
@@ -283,7 +283,8 @@ describe('luva em trechos colineares do mesmo DN e tipo', () => {
     clickAt(t, 1, 0);
     clickAt(t, 2, 0);
     expect(porFamilia(ctx, 'fam_duto_redondo')).toHaveLength(2);
-    expect(comps(ctx)).toHaveLength(2);
+    expect(porFamilia(ctx, 'fam_duto_luva_redonda')).toHaveLength(1);
+    expect(comps(ctx)).toHaveLength(3);
     expect(msgs.every((m) => !m.startsWith('Bloqueado:'))).toBe(true);
   });
 

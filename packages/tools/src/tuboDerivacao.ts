@@ -47,7 +47,8 @@ export function derivarNoMeio(env: ToolEnv, ctx: ContextoTraco, id: Id, minha: s
   if (!alvo) return;
   const { c: t, ext } = alvo;
   const dominio = ctx.pontas.inicio.dominio;
-  const r = avaliarDerivacao({ a: ext.a, b: ext.b, dn: ext.dn, dominio }, pt.xyz, { ...novo, dominio }, ponta, regras);
+  const secao = ctx.secaoDuto ?? ext.secao;
+  const r = avaliarDerivacao({ a: ext.a, b: ext.b, dn: ext.dn, dominio, ...(ext.secao ? { secao: ext.secao } : {}) }, pt.xyz, { ...novo, dominio, ...(secao ? { secao } : {}) }, ponta, regras);
   const fam = r.conexao ? env.project().componentFamilies?.[r.conexao.familiaId] : undefined;
   if (!r.conexao || !fam || !posicionarConexao(fam, pt.xyz, r.conexao)) {
     avisos.push(r.aviso ?? 'Derivação sem a família de conexão no projeto: o trecho fica solto.');
@@ -79,9 +80,10 @@ export function aparar(env: ToolEnv, id: Id, ponta: 'a' | 'b', recuo: number, av
   const c = projeto.elements[id];
   let ext = isComponent(c) ? extremosDoTubo(projeto, c) : null;
   if (!isComponent(c) || !ext) return;
-  // F6b: a barra nasce com `L` = eixo (maior que o máximo da família quando a luva ainda vai recuá-la); o resolvedor trunca o extremo no máximo, então o
+  // F6b: a barra nasce com `L` (ou `P`, no duto) = eixo (maior que o máximo da família quando a luva ainda vai recuá-la); o resolvedor trunca o extremo no máximo, então o
   // comprimento vem do valor gravado e o extremo B do eixo é refeito a partir de A.
-  const gravado = Number(c.values?.L) / 1000;
+  const chaveComp = chaveComprimentoDaFamilia(c.familyId);
+  const gravado = Number(c.values?.[chaveComp]) / 1000;
   const total = Number.isFinite(gravado) && gravado > 0 ? gravado : comprimentoDoSegmento(ext.a, ext.b);
   const tr = comprimentoDoSegmento(ext.a, ext.b) || 1;
   ext = { ...ext, b: [ext.a[0] + ((ext.b[0] - ext.a[0]) / tr) * total, ext.a[1] + ((ext.b[1] - ext.a[1]) / tr) * total, ext.a[2] + ((ext.b[2] - ext.a[2]) / tr) * total] };
@@ -89,7 +91,6 @@ export function aparar(env: ToolEnv, id: Id, ponta: 'a' | 'b', recuo: number, av
     avisos.push('Trecho curto demais para a bolsa da conexão: ele não foi encurtado.');
     return;
   }
-  const chaveComp = chaveComprimentoDaFamilia(c.familyId);
   const max = projeto.componentFamilies?.[c.familyId]?.parametros.find((q) => q.id === chaveComp)?.max;
   if (recuo < 0 && max !== undefined && (total - recuo) * 1000 > max + 1e-6) {
     avisos.push('Trecho no comprimento máximo da família: ele não foi alongado até o fundo da bolsa da conexão.');

@@ -109,7 +109,17 @@ export function emendarCadeia(e: EntradaRota, plano: PlanoCadeia): Emendado | Bl
       }
       const prof = emenda === 'bolsa_direta' ? profundidadeDaBolsa(e, dn) : 0;
       const consumo = emenda === 'luva' ? rem[0] + rem[1] : 0;
-      cortes = cortesDoTrecho(eixo, r0 + r1, consumo, barraMm / 1000 - prof, minimo);
+      if (e.ctx.familia.categoria === 'duto') {
+        // Duto: reparte o trecho em partes IGUAIS (sem resto curto), respeitando o limite comercial da família.
+        const capacidade = barraMm / 1000 - prof;
+        const total = eixo - r0 - r1;
+        let n = 2;
+        while ((total - (n - 1) * consumo) / n > capacidade + 1e-9 && n < 10000) n++;
+        const utilPartes = Math.max(0, total - (n - 1) * consumo);
+        cortes = Array.from({ length: n }, () => utilPartes / n);
+      } else {
+        cortes = cortesDoTrecho(eixo, r0 + r1, consumo, barraMm / 1000 - prof, minimo);
+      }
     }
     if (cortes) {
       const u: V3 = [(b.xyz[0] - a.xyz[0]) / eixo, (b.xyz[1] - a.xyz[1]) / eixo, (b.xyz[2] - a.xyz[2]) / eixo];

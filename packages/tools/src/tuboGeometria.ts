@@ -1,4 +1,4 @@
-import { dominioDaFamiliaDeTubo, ligacaoNoMundo, resolverComponente, type PontoSegmento } from '@hestia/engine';
+import { dominioDaFamiliaDeTubo, ligacaoNoMundo, resolverComponente, type PontoSegmento, type SecaoDuto } from '@hestia/engine';
 import { isComponent, levelElevation, type Component, type Id, type Project } from '@hestia/model';
 import { ehFamiliaDeTrechoDeTubo } from './tuboApoio.ts';
 
@@ -24,15 +24,21 @@ export interface ExtremosTubo {
   dn: number;
   idA: string;
   idB: string;
+  /** Duto: seção real L × A (mm) resolvida da instância; ausente nos tubos comuns. */
+  secao?: SecaoDuto;
 }
 
 /** Extremos da instância de tubo `c`; null se a família não tem duas ligações. */
 export function extremosDoTubo(p: Project, c: Component): ExtremosTubo | null {
-  const ligs = [...(resolverComponente(p, c).ligacoes ?? [])].sort((x, y) => x.posicao[2] - y.posicao[2]);
+  const res = resolverComponente(p, c);
+  const ligs = [...(res.ligacoes ?? [])].sort((x, y) => x.posicao[2] - y.posicao[2]);
   const i = ligs[0];
   const f = ligs[ligs.length - 1];
   if (ligs.length < 2 || !i || !f) return null;
-  return { a: ligacaoNoMundo(i, c).posicaoMundo, b: ligacaoNoMundo(f, c).posicaoMundo, dn: typeof c.values?.DN === 'number' ? c.values.DN : 0, idA: i.id, idB: f.id };
+  const l = res.env.L;
+  const a = res.env.A;
+  const secao: SecaoDuto | undefined = res.categoria === 'duto' && typeof l === 'number' && typeof a === 'number' && l > 0 && a > 0 ? { L: l, A: a } : undefined;
+  return { a: ligacaoNoMundo(i, c).posicaoMundo, b: ligacaoNoMundo(f, c).posicaoMundo, dn: typeof c.values?.DN === 'number' ? c.values.DN : 0, idA: i.id, idB: f.id, ...(secao ? { secao } : {}) };
 }
 
 /** Tubo indexado pelo sistema: a instância e os extremos já resolvidos uma vez por projeto. */

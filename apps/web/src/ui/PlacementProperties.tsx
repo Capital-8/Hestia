@@ -22,7 +22,7 @@ import { GradeAmbienteProperties } from './GradeAmbienteProperties.tsx';
 import { ProfundidadeVistaCampo } from './ProfundidadeVistaCampo.tsx';
 import { avisoLimiteInclinacao, grauDeRad, radDeGrau, TILT_MAX_RAD } from '../editor/wallTiltActions.ts';
 
-const PLACE_TOOLS = new Set<ToolId>(['wall', 'door', 'window', 'floor', 'slab', 'slope', 'ceiling', 'roof', 'roofextrusion', 'stair', 'stairrun', 'ramp', 'railing', 'brise', 'room', 'roomsep', 'dimension', 'text', 'spotElevation', 'spotCoordinate', 'revisionCloud', 'northArrow', 'tag', 'detailLine', 'section', 'column', 'beam', 'footing', 'pile', 'tubo', 'eletroduto', 'pecaLinha', 'gradeAmbiente']);
+const PLACE_TOOLS = new Set<ToolId>(['wall', 'door', 'window', 'floor', 'slab', 'slope', 'ceiling', 'roof', 'roofextrusion', 'stair', 'stairrun', 'ramp', 'railing', 'brise', 'room', 'roomsep', 'dimension', 'text', 'spotElevation', 'spotCoordinate', 'revisionCloud', 'northArrow', 'tag', 'detailLine', 'section', 'column', 'beam', 'footing', 'pile', 'tubo', 'duto', 'eletroduto', 'pecaLinha', 'gradeAmbiente']);
 
 /** Linha de localização da parede: mesma lista de `LOCATION_LABEL`, traduzida pelo dicionário. */
 const LOCATION_KEY: Record<LocationLine, keyof Dict> = {
@@ -73,10 +73,11 @@ export function PlacementProperties({ tool }: { tool: ToolId }): ReactElement {
   return (
     <>
       {tool === 'tubo' && <TuboProperties />}
+      {tool === 'duto' && <TuboProperties duto />}
       {tool === 'eletroduto' && <TuboProperties eletrico />}
       {tool === 'pecaLinha' && <PecaLinhaProperties />}
       {tool === 'gradeAmbiente' && <GradeAmbienteProperties />}
-      {(tool === 'tubo' || tool === 'eletroduto' || tool === 'ligar' || tool === 'pecaLinha' || tool === 'component') && <ProfundidadeVistaCampo />}
+      {(tool === 'tubo' || tool === 'duto' || tool === 'eletroduto' || tool === 'ligar' || tool === 'pecaLinha' || tool === 'component') && <ProfundidadeVistaCampo />}
       {tool === 'wall' && (
         <Group title={t('pra_pgrp_placement_wall')}>
           <Row label={t('pra_fld_form')} htmlFor="place-wall-shape"><Lista id="place-wall-shape" ariaLabel={t('pra_fld_form')} value={wallModeOf(o)} onChange={(v) => set(wallModePatch(v as WallMode))} opcoes={[{ valor: 'line', rotulo: t('pra_opt_line') }, { valor: 'arc', rotulo: t('pra_opt_arc_3_points') }, { valor: 'arcCenter', rotulo: t('pro_pm_shape_arc_center') }, { valor: 'arcTangent', rotulo: t('pro_pm_shape_arc_tangent') }, { valor: 'rect', rotulo: t('pra_opt_rectangle') }, { valor: 'polygonIn', rotulo: t('pro_shape_poly_in') }, { valor: 'polygonOut', rotulo: t('pro_shape_poly_out') }, { valor: 'circle', rotulo: t('pro_shape_circle') }, { valor: 'ellipse', rotulo: t('pro_shape_ellipse') }, { valor: 'spline', rotulo: t('pro_shape_spline') }]} /></Row>

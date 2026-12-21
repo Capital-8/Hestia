@@ -91,7 +91,11 @@ export function opcoesDoDominio(f: 'tubo' | 'eletroduto'): OpcoesTraco {
 export function ferramentaDeRota(env: ToolEnv, c: Component, t: TuboLido): TuboTool {
   const f = ferramentaDoTubo(t);
   const base = f === 'eletroduto' ? CONFIG_ELETRODUTO : CONFIG_TUBO;
-  const opcoes: OpcoesTraco = { dn: t.dn > 0 ? t.dn : opcoesDoDominio(f).dn, z: t.a.posicaoMundo[2], declividade: 0, modoCota: opcoesDoDominio(f).modoCota, familiaId: c.familyId };
+  const familia = env.project().componentFamilies?.[c.familyId];
+  const l = typeof c.values?.L === 'number' ? c.values.L : undefined;
+  const a = typeof c.values?.A === 'number' ? c.values.A : undefined;
+  const secaoDuto = familia?.categoria === 'duto' && l !== undefined && a !== undefined ? { dutoLargura: l, dutoAltura: a } : {};
+  const opcoes: OpcoesTraco = { dn: t.dn > 0 ? t.dn : opcoesDoDominio(f).dn, z: t.a.posicaoMundo[2], declividade: 0, modoCota: opcoesDoDominio(f).modoCota, familiaId: c.familyId, ...secaoDuto };
   // Edição/rota de tubo existente mantém a emenda direta em linha do Tubo (a luva em linha é do traçado novo); o Eletroduto segue com luva.
   const cfg = { ...base, opcoes, familiaInicial: () => c.familyId, respeitaEntradas: true, avisosDepois: undefined, luvaEmLinha: f === 'eletroduto' };
   return f === 'eletroduto' ? new EletrodutoTool(env, cfg) : new TuboTool(env, cfg);

@@ -42,7 +42,7 @@ export const MODOS_DAS_FERRAMENTAS: Record<ToolId, ModosDaFerramenta> = {
   // Perímetro: na planta abre o esboço; no 3D, piso, laje, forro e telhado desenham direto no plano do nível (onda 2).
   floor: P('sim'), slab: P('sim'), ceiling: P('sim'), roof: P('sim'), roofarrow: P('abrePlanta'), roofextrusion: P('abrePlanta'), perimeter: P('abrePlanta'),
   // Já funcionam no 3D (declaram pick3d + hover3d/preview3d ou só pick3d).
-  component: P('sim', true), tubo: P('sim', true), eletroduto: P('sim', true), bandeja: P('sim', true), ligar: P('sim', true), pecaLinha: P('sim', true),
+  component: P('sim', true), tubo: P('sim', true), duto: P('sim'), eletroduto: P('sim', true), bandeja: P('sim', true), ligar: P('sim', true), pecaLinha: P('sim', true),
   furniture: P('sim'), curtainDoor: P('sim'), curtainWindow: P('sim'), curtainGridLine: P('sim'), attachroof: P('sim'), detachroof: P('sim'), detachall: P('sim'),
   // Edição e anotação: seguem como estavam (no corte, só as da lista histórica).
   move: P('comoSelecao', true), copy: P('comoSelecao', true), align: P('comoSelecao', true), measure: P('comoSelecao', true), level: P('comoSelecao', true),

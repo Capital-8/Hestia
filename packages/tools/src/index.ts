@@ -46,6 +46,7 @@ export * from './clipboard.ts';
 export * from './pasteTool.ts';
 export * from './furnitureTool.ts';
 export * from './tuboTool.ts';
+export * from './dutoTool.ts';
 export * from './eletrodutoTool.ts';
 export * from './ligarRota.ts';
 export * from './ligarTodas.ts';

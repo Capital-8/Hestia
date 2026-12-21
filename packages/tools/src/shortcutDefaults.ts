@@ -22,10 +22,10 @@ export const PERFIL_REVIT: ShortcutMap = {
   attachroof: 'AT', detachroof: 'DT', detachall: 'DE', stair: 'ES', stairrun: 'LE', ramp: 'RA', railing: 'GC', brise: 'BR', planta: 'PN', pincel: 'PB', trepadeira: 'PT', room: 'RM', roomsep: 'RS', dimension: 'DI', angularDimension: 'DA', text: 'TX',
   // Abertura na laje/piso (onda 2): por face e poço. O perfil simples não tem sequência livre (ver comentário abaixo).
   openingFace: 'AF', openingShaft: 'AS',
-  column: 'CL', beam: 'BM', footing: 'FT',
+  column: 'CL', beam: 'BM', footing: 'FT', pile: 'EP',
   move: 'MV', copy: 'CO', rotate: 'RO', mirror: 'MM', array: 'AR', offset: 'OF', parallel: 'PP', trim: 'TR', align: 'AL', joins: 'UG',
   split: 'SL', measure: 'ME', level: 'LL', section: 'CT', rehost: 'TH', atalhos: 'KS', unidades: 'UN', createSimilar: 'CS',
-  detailLine: 'DL', filledRegion: 'RP', tag: 'TG', grid: 'GR', mass: 'MA', component: 'CM', furniture: 'MO', tubo: 'PI', eletroduto: 'CN',
+  detailLine: 'DL', filledRegion: 'RP', tag: 'TG', grid: 'GR', mass: 'MA', component: 'CM', furniture: 'MO', tubo: 'PI', duto: 'DU', eletroduto: 'CN',
   ligar: 'LG', pecaLinha: 'PL', bandeja: 'BD', interruptor: 'IT', gradeAmbiente: 'GA', rotaFuga: 'RF', pool: 'PS', poolContour: 'PO',
   spotElevation: 'EL', spotCoordinate: 'SC', revisionCloud: 'RC', northArrow: 'NA',
   terrain: 'TP', terrainEdit: 'ET', terrainLabel: 'RL', terrainSpot: 'PC', terrainRegion: 'RG', lot: 'LP',
