@@ -6,6 +6,8 @@ import { extensao, montarBase, type BaseElemento, type GrupoBarras } from './bas
 import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoCota, textoCotaMm } from './estilo.ts';
 import { desenharFormaPosicao } from './formaGenerica.ts';
 import { Pincel } from './pincel.ts';
+import { desenharPlantaGeralLaje } from './lajePlantaGeral.ts';
+import { desenharContinuidade } from './lajeContinuidade.ts';
 import { desenhosDasTabelas } from './tabelaFerrosDesenho.ts';
 import { marcaCorteGen } from './simbolos.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
@@ -14,7 +16,7 @@ import { direcaoDoGrupo } from './sapataContexto.ts';
 
 const E = ESTILO_DESENHO_DETALHAMENTO;
 
-interface ContextoLaje {
+export interface ContextoLaje {
   slab: Slab;
   base: BaseElemento;
   contorno: Vec2[];
@@ -170,6 +172,10 @@ function desenharCorte(c: ContextoLaje, eixo: 'u' | 'v' = 'u'): DesenhoDetalhe {
   return { id: `corte-${letra}`, tipo: 'corte', titulo: nome, escala: c.escalaCorte, textoEscala: textoEscalaImpresso(lang, c.escalaCorte), lista: p.lista(), caixa: p.caixa() };
 }
 
+/** Vigas e outras lajes do mesmo nível: o que o detalhe de continuidade lê além da própria laje (identidades imutáveis, cache estável). */
+const apoiosPossiveis = (project: Project, slab: Slab): unknown[] => Object.values(project.elements).filter((e) => e !== slab && 'levelId' in e && e.levelId === slab.levelId && (e.kind === 'beam' || e.kind === 'slab'));
+
+
 /**
  * Folha de detalhamento de uma laje com armadura: uma planta 1:50 por face (positiva e negativa) e direção (X e Y), com a
  * laje em círculo e a seta da direção, o corte 1:10 com a malha em linhas e pontos, as formas das barras dobradas e o
@@ -180,7 +186,7 @@ export function detalharLaje(project: Project, lajeId: string, opcoes: OpcoesDet
   if (!slab || !isSlab(slab)) return { elementoId: lajeId, marca: lajeId, desenhos: [], avisos: ['nao-e-laje'] };
   const tipo = project.slabTypes[slab.typeId];
   const armadura = gerarArmaduraEstrutural(project, slab);
-  return comCache(slab, chaveOpcoes(opcoes, project), [slab, tipo, armadura, project.levels], () => {
+  return comCache(slab, chaveOpcoes(opcoes, project), [slab, tipo, armadura, project.levels, ...apoiosPossiveis(project, slab), project.slabTypes, project.beamTypes], () => {
     const c = montarContexto(project, lajeId, opcoes);
     if (!c) return { elementoId: lajeId, marca: lajeId, desenhos: [], avisos: ['nao-e-laje'] };
     if (c.base.avisos.includes('sem-armadura')) return { elementoId: lajeId, marca: c.base.marca, desenhos: [], avisos: c.base.avisos };
@@ -190,6 +196,10 @@ export function detalharLaje(project: Project, lajeId: string, opcoes: OpcoesDet
       if (d) desenhos.push(d);
     }
     desenhos.push(desenharCorte(c, 'u'), desenharCorte(c, 'v'));
+    const geral = desenharPlantaGeralLaje(project, c);
+    if (geral) desenhos.push(geral);
+    const cont = desenharContinuidade(project, c);
+    if (cont) desenhos.push(cont);
     for (const g of c.base.grupos) {
       const f = desenharFormaPosicao(g, c.base.lang, c.base.perfil);
       if (f) desenhos.push(f);

@@ -159,3 +159,14 @@ describe('tema 9: tabela de ferros e tabela de pesos por elemento', () => {
     }
   });
 });
+
+describe('laje: continuidade sobre o apoio e planta geral com vizinhas', () => {
+  it('mostra a laje, a viga de apoio, a vizinha e a barra negativa, com a planta geral das lajes ao redor', () => {
+    const d = detalharLaje(E.project, 'l1', EN);
+    const cont = textos(des(d, 'continuidade'));
+    expect(cont).toEqual(expect.arrayContaining(['SLAB L1', 'SLAB L2', 'Beam V1', 'beam axis', 'FRONT VIEW']));
+    expect(cont.some((x) => /^28 N3 /.test(x))).toBe(true);
+    const geral = textos(des(d, 'planta-geral'));
+    expect(geral).toEqual(expect.arrayContaining(['L1', 'L2', 'V1']));
+  });
+});

@@ -1,6 +1,7 @@
 /** Projeto de teste dos detalhamentos de pilar, sapata, bloco, estaca e laje: gerado por código, com armaduras típicas. */
 import {
   createEmptyProject,
+  makeBeam,
   makeColumn,
   makeFooting,
   makeLevel,
@@ -99,5 +100,8 @@ export function projetoEstrutural(): ProjetoEstrutura {
   add(makeSlab({ id: 'l1', typeId: 'ls_mac12', levelId: 'lv_0', boundary: [{ x: 0, y: 20 }, { x: 4, y: 20 }, { x: 4, y: 24 }, { x: 0, y: 24 }], marca: 'L1' } as never));
   p.elements = el;
   const project = new ProjectStore(p).project;
+  // Apoio da laje L1: uma viga sobre a borda x = 4 e uma laje vizinha do outro lado, para o detalhe de continuidade.
+  add(makeBeam({ id: 'vl1', typeId: 'bt_conc_15x40', levelId: 'lv_0', a: { x: 4, y: 20 }, b: { x: 4, y: 24 }, marca: 'V1', estrutural: true } as never));
+  add(makeSlab({ id: 'l2', typeId: 'ls_mac12', levelId: 'lv_0', boundary: [{ x: 4, y: 20 }, { x: 8, y: 20 }, { x: 8, y: 24 }, { x: 4, y: 24 }], marca: 'L2' } as never));
   return { project, pilares: PILARES_TESTE.map((t) => t.id), sapatas: PILARES_TESTE.map((t) => `s_${t.id}`), blocos: ['b1', 'b2'], estacas: ['e1', 'e2'], lajes: ['l1'] };
 }

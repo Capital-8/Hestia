@@ -57,6 +57,11 @@ const TEXTOS = {
   areaForma: { pt: 'ÁREA DE FORMA', en: 'FORMWORK AREA', es: 'ÁREA DE ENCOFRADO', de: 'SCHALUNGSFLÄCHE', fr: 'SURFACE DE COFFRAGE', it: 'AREA DI CASSERO', pl: 'POWIERZCHNIA SZALUNKU' },
   lance: { pt: 'LANCE', en: 'STORY', es: 'TRAMO', de: 'ABSCHNITT', fr: 'TRAVÉE', it: 'TRATTO', pl: 'ODCINEK' },
   armadura: { pt: 'ARMADURA', en: 'REINFORCEMENT', es: 'ARMADURA', de: 'BEWEHRUNG', fr: 'ARMATURE', it: 'ARMATURA', pl: 'ZBROJENIE' },
+  vistaFrontal: { pt: 'VISTA FRONTAL', en: 'FRONT VIEW', es: 'VISTA FRONTAL', de: 'VORDERANSICHT', fr: 'VUE DE FACE', it: 'VISTA FRONTALE', pl: 'WIDOK Z PRZODU' },
+  viga: { pt: 'Viga', en: 'Beam', es: 'Viga', de: 'Balken', fr: 'Poutre', it: 'Trave', pl: 'Belka' },
+  eixoViga: { pt: 'eixo da viga', en: 'beam axis', es: 'eje de la viga', de: 'Balkenachse', fr: 'axe de la poutre', it: 'asse della trave', pl: 'oś belki' },
+  apoio: { pt: 'apoio', en: 'support', es: 'apoyo', de: 'Auflager', fr: 'appui', it: 'appoggio', pl: 'podpora' },
+  continuidadeNegativa: { pt: 'CONTINUIDADE DA ARMADURA NEGATIVA', en: 'NEGATIVE REINFORCEMENT AT THE SUPPORT', es: 'CONTINUIDAD DE LA ARMADURA NEGATIVA', de: 'DURCHLAUFENDE OBERE BEWEHRUNG', fr: 'CONTINUITÉ DE L\'ARMATURE SUPÉRIEURE', it: 'CONTINUITÀ DELL\'ARMATURA SUPERIORE', pl: 'CIĄGŁOŚĆ ZBROJENIA GÓRNEGO' },
   aco: { pt: 'AÇO', en: 'STEEL', es: 'ACERO', de: 'STAHL', fr: 'ACIER', it: 'ACCIAIO', pl: 'STAL' },
 } as const;
 
