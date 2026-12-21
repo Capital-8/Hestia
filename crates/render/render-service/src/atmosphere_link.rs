@@ -161,12 +161,23 @@ pub struct CloudPreviewSnapshot {
     pub wind_m: [f32; 2],
 }
 
-/// Segundos simulados do projeto desde 00:00 da data (`atmosphere.date` + `time_of_day`).
+/// Data de referência para manter o relógio de nuvens contínuo entre dias e anos sem alterar o zero padrão.
+pub const CLOUD_REFERENCE_DATE: &str = "2026-03-21";
+
+/// Segundos simulados contínuos em `f64` desde `00:00` de [`CLOUD_REFERENCE_DATE`].
 ///
-/// A data ancora o dia; o deslocamento do vento é função da hora dentro dele (24 h = 86 400 s).
+/// Cruzar a meia-noite ou mudar de mês/ano nunca reinicia o relógio das nuvens.
+#[must_use]
+pub fn project_seconds_f64(settings: &RenderSettings) -> f64 {
+    let ref_days = solar::civil_days_from_date(CLOUD_REFERENCE_DATE).unwrap_or(0);
+    let days = solar::civil_days_from_date(&settings.atmosphere.date).unwrap_or(ref_days);
+    ((days - ref_days) as f64) * 86_400.0 + settings.atmosphere.time_of_day * 3600.0
+}
+
+/// Segundos simulados contínuos do projeto (`atmosphere.date` + `time_of_day`) em `f32`.
 #[must_use]
 pub fn project_seconds(settings: &RenderSettings) -> f32 {
-    (settings.atmosphere.time_of_day * 3600.0) as f32
+    project_seconds_f64(settings) as f32
 }
 
 /// Iluminação física das nuvens pelo Sol ou pela Lua à noite (com cor de horizonte/eclipse lunar).
@@ -198,14 +209,24 @@ pub fn cloud_lighting_from_celestial(settings: &RenderSettings, celestial: &Cele
             let base_tint = [1.0 + 0.40 * hor_warm, 1.0 - 0.20 * hor_warm, 1.0 - 0.65 * hor_warm];
             let ecl_tint = [1.45, 0.25, 0.04];
             let elev_sin = celestial.moon.dir_world[2].clamp(0.15, 1.0);
-            lighting.sun_direction = celestial.moon.dir_world;
+            let solar_fade = (1.0 - 2.0 * sun_gone).max(0.0);
+            let moon_gain = ((2.0 * sun_gone - 1.0).max(0.0) * moon_up).clamp(0.0, 1.0);
+            if sun_gone >= 0.5 {
+                lighting.sun_direction = celestial.moon.dir_world;
+            }
             for c in 0..3 {
                 let t = (base_tint[c] + (ecl_tint[c] - base_tint[c]) * umb).max(0.02);
-                lighting.sun_irradiance[c] = e_moon * w * (0.36 * elev_sin) * t;
+                let moon_sun = e_moon * moon_gain * (0.36 * elev_sin) * t;
                 let sky_m = e_moon * w * 0.042 * [0.55, 0.78, 1.32][c];
-                lighting.sky_irradiance[c] = sky_m;
-                lighting.sky_irradiance_top[c] = sky_m * 0.80;
-                lighting.ground_irradiance[c] = 0.06 * (e_moon * w * 0.35 + sky_m);
+                let ground_m = 0.06 * (e_moon * w * 0.35 + sky_m);
+                lighting.sun_irradiance[c] = if sun_gone >= 0.5 {
+                    moon_sun
+                } else {
+                    lighting.sun_irradiance[c] * solar_fade
+                };
+                lighting.sky_irradiance[c] = lighting.sky_irradiance[c] * (1.0 - w) + sky_m;
+                lighting.sky_irradiance_top[c] = lighting.sky_irradiance_top[c] * (1.0 - w) + sky_m * 0.80;
+                lighting.ground_irradiance[c] = lighting.ground_irradiance[c] * (1.0 - w) + ground_m;
             }
         }
     }
@@ -396,7 +417,11 @@ pub fn perfil_log(linha: &str) {
 #[must_use]
 pub fn sun_clock_hours(settings: &RenderSettings) -> f64 {
     let a = &settings.atmosphere;
-    f64::from(solar::day_of_year(&a.date).unwrap_or(80)) * 24.0 + a.time_of_day
+    // Âncora em 2025-12-31 preserva `day_of_year` de 2026 e continua monotônica na virada do ano.
+    let epoch = solar::civil_days_from_date("2025-12-31").unwrap_or(0);
+    let days = solar::civil_days_from_date(&a.date)
+        .unwrap_or_else(|| epoch + i64::from(solar::day_of_year(&a.date).unwrap_or(80)));
+    ((days - epoch) as f64) * 24.0 + a.time_of_day
 }
 
 /// Tempo (s) que desloca as nuvens: still = relógio do projeto em time-lapse
@@ -404,7 +429,7 @@ pub fn sun_clock_hours(settings: &RenderSettings) -> f64 {
 /// [`CLOUD_LIVE_ANIMATION`]). O still **não** lê o relógio de parede.
 #[must_use]
 pub fn cloud_time_seconds(settings: &RenderSettings, still: bool, wall_seconds: f64) -> f64 {
-    let project = f64::from(project_seconds(settings)) * CLOUD_PROJECT_TIME_SCALE;
+    let project = project_seconds_f64(settings) * CLOUD_PROJECT_TIME_SCALE;
     if still || !CLOUD_LIVE_ANIMATION {
         project
     } else {
@@ -3240,6 +3265,28 @@ mod tests {
         assert_eq!(preview, expected);
         settings.atmosphere.time_of_day = 14.0;
         assert_eq!(project_seconds(&settings), 50_400.0);
+    }
+
+    #[test]
+    fn relogio_nuvens_e_continuo_na_meia_noite_e_entre_meses() {
+        let mut s = settings();
+        s.atmosphere.date = "2026-03-21".to_owned();
+        s.atmosphere.time_of_day = 23.0 + 59.0 / 60.0;
+        let t0 = project_seconds_f64(&s);
+        s.atmosphere.date = "2026-03-22".to_owned();
+        s.atmosphere.time_of_day = 1.0 / 60.0;
+        let t1 = project_seconds_f64(&s);
+        assert!(((t1 - t0) - 120.0).abs() < 1e-6, "salto na meia-noite: {}", t1 - t0);
+
+        s.atmosphere.time_of_day = 10.0;
+        s.atmosphere.date = "2026-01-15".to_owned();
+        let jan = project_seconds_f64(&s);
+        s.atmosphere.date = "2026-06-15".to_owned();
+        let jun = project_seconds_f64(&s);
+        s.atmosphere.date = "2026-12-15".to_owned();
+        let dez = project_seconds_f64(&s);
+        assert!(jan < jun && jun < dez);
+        assert!(((dez - jan) - 334.0 * 86_400.0).abs() < 1e-6);
     }
 
     /// W49: vento real — 1 min do projeto (um passo de arrasto típico) move 1 200 m com vento cheio

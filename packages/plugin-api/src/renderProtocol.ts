@@ -484,6 +484,7 @@ export interface VideoKeyframe {
   up?: { x: number; y: number; z: number };
   fovY: number;
   hour?: number;
+  date?: string;
   easing: 'linear' | 'smooth' | 'ease-in-out' | 'ease-in' | 'ease-out';
   smoothStartStop: boolean;
   transition?: VideoTransition;

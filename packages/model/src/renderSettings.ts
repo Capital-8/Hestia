@@ -581,6 +581,8 @@ export interface RenderVideoKeyframe {
   easing?: RenderVideoEasing;
   transition?: RenderVideoTransition;
   hour?: number;
+  /** Data opcional `AAAA-MM-DD` para interpolação contínua entre dias/meses (aditivo). */
+  date?: string;
   focusDistanceM?: number;
   apertureFStop?: number;
   thumb?: string;
@@ -2087,6 +2089,20 @@ function normalizeVideo(raw: unknown, path: string, ctx: NormalizeCtx): RenderVi
         }
         if (entrada.hour !== undefined) {
           kf.hour = numOf(entrada.hour, 14, 0, 24, `${kPath}.hour`, ctx);
+        }
+        if (entrada.date !== undefined) {
+          if (typeof entrada.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(entrada.date.trim())) {
+            const trimmed = entrada.date.trim();
+            const [ys, ms, ds] = trimmed.split('-').map(Number);
+            const dt = new Date(Date.UTC(ys!, ms! - 1, ds!));
+            if (dt.getUTCFullYear() === ys && dt.getUTCMonth() === ms! - 1 && dt.getUTCDate() === ds) {
+              kf.date = trimmed;
+            } else {
+              markInvalid(ctx, `${kPath}.date`);
+            }
+          } else {
+            markInvalid(ctx, `${kPath}.date`);
+          }
         }
         if (entrada.focusDistanceM !== undefined) {
           if (

@@ -143,6 +143,30 @@ describe('video/interpolacao — Catmull-Rom, SLERP, hora e quadros PNG', () => 
     expect(foco.apertureFStop).toBeCloseTo(4.2, 3);
   });
 
+  it('trilha de data e hora interpola continuamente através da meia-noite e entre meses', () => {
+    const kfs = construirKeyframesDiretos(
+      [
+        { id: 'd1', timeS: 0, camera: cam(0), hour: 22, date: '2026-03-21', easing: 'linear' },
+        { id: 'd2', timeS: 4, camera: cam(6), hour: 2, date: '2026-03-22', easing: 'linear' },
+      ],
+      { hourTrackEnabled: true },
+    );
+    const meioNoite = interpolarCameraEmTempo(kfs, 2);
+    expect(meioNoite?.date).toBe('2026-03-22');
+    expect(meioNoite?.hour).toBeCloseTo(0, 4);
+
+    const anual = construirKeyframesDiretos(
+      [
+        { id: 'a1', timeS: 0, camera: cam(0), hour: 10, date: '2026-01-15', easing: 'linear' },
+        { id: 'a2', timeS: 12, camera: cam(6), hour: 10, date: '2026-12-15', easing: 'linear' },
+      ],
+      { hourTrackEnabled: true },
+    );
+    const metade = interpolarCameraEmTempo(anual, 6);
+    expect(metade?.hour).toBeCloseTo(10, 4);
+    expect(metade?.date).toBe('2026-07-01');
+  });
+
   it('edita keyframes diretos (adicionar, mover, duracao, duplicar, reordenar, remover), importa cenas e estima exportacao', () => {
     const views: RenderSavedView[] = [
       { slot: 1, name: 'Sala', camera: cam(0), atmosphere: { ...DEFAULT_RENDER_ATMOSPHERE, timeOfDay: 10 } },

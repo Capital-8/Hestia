@@ -41,8 +41,22 @@ pub(crate) const VIDEO_RENDER_END_FRAC: f64 = 0.96;
 pub struct VideoSampleState {
     pub camera: CoreCamera,
     pub hour: Option<f64>,
+    pub date: Option<String>,
     pub focus_distance_m: Option<f64>,
     pub aperture_f_stop: Option<f64>,
+}
+
+/// Atualiza o EV travado em direção ao alvo medido com limite de variação por quadro (evita piscar).
+#[must_use]
+pub fn slew_exposure_ev(prev: Option<f32>, target: Option<f32>, max_delta: f32) -> Option<f32> {
+    match (prev, target) {
+        (Some(p), Some(t)) if p.is_finite() && t.is_finite() => {
+            let lim = max_delta.abs();
+            Some(p + (t - p).clamp(-lim, lim))
+        }
+        (None, Some(t)) if t.is_finite() => Some(t),
+        (p, _) => p,
+    }
 }
 
 /// Total de quadros do vídeo (`max(1, round(duration * fps))`).
@@ -257,6 +271,77 @@ fn interpolate_hour_track(keys: &[VideoKeyframe], idx: usize, time_s: f64, s: f6
     }
 }
 
+fn interpolate_date_and_hour_track(
+    keys: &[VideoKeyframe],
+    idx: usize,
+    time_s: f64,
+    s: f64,
+) -> (Option<String>, Option<f64>) {
+    let has_any_date = keys.iter().any(|k| k.date.is_some());
+    if !has_any_date {
+        return (None, interpolate_hour_track(keys, idx, time_s, s));
+    }
+    let k1 = &keys[idx];
+    let transition = k1.transition.unwrap_or_default();
+    if matches!(transition, VideoTransition::Cut | VideoTransition::Hold) && k1.animate_hour == Some(false) {
+        return (k1.date.clone(), k1.hour);
+    }
+    if k1.animate_hour == Some(false) && transition == VideoTransition::Smooth {
+        return (k1.date.clone(), k1.hour);
+    }
+    let mut prev: Option<(f64, f64)> = None;
+    let mut last_days: Option<i64> = None;
+    let mut last_hour: f64 = 12.0;
+    for k in &keys[..=idx] {
+        if let Some(d) = k.date.as_deref().and_then(render_atmosphere::solar::civil_days_from_date) {
+            last_days = Some(d);
+        }
+        if let Some(h) = k.hour {
+            last_hour = h;
+        }
+        if (k.date.is_some() || k.hour.is_some()) && last_days.is_some() {
+            prev = Some((k.timestamp_seconds, last_days.unwrap() as f64 * 24.0 + last_hour));
+        }
+    }
+    let mut next: Option<(f64, f64)> = None;
+    let mut next_days = last_days;
+    let mut next_hour = last_hour;
+    for k in &keys[(idx + 1)..] {
+        if let Some(d) = k.date.as_deref().and_then(render_atmosphere::solar::civil_days_from_date) {
+            next_days = Some(d);
+        }
+        if let Some(h) = k.hour {
+            next_hour = h;
+        }
+        if (k.date.is_some() || k.hour.is_some()) && next_days.is_some() {
+            next = Some((k.timestamp_seconds, next_days.unwrap() as f64 * 24.0 + next_hour));
+            break;
+        }
+    }
+    let total_hours = match (prev, next) {
+        (Some((t0, h0)), Some((t1, h1))) if t1 > t0 => {
+            let u = if idx < keys.len() - 1
+                && (t0 - k1.timestamp_seconds).abs() < 1e-6
+                && (t1 - keys[idx + 1].timestamp_seconds).abs() < 1e-6
+            {
+                s
+            } else {
+                smoothstep((time_s - t0) / (t1 - t0))
+            };
+            Some(h0 + (h1 - h0) * u)
+        }
+        (Some((_, h0)), _) => Some(h0),
+        (None, Some((_, h1))) => Some(h1),
+        (None, None) => None,
+    };
+    let Some(th) = total_hours else {
+        return (None, None);
+    };
+    let day = (th / 24.0).floor() as i64;
+    let hour = (th - (day as f64) * 24.0).clamp(0.0, 24.0 - 1e-9);
+    (Some(render_atmosphere::solar::date_from_civil_days(day)), Some(hour))
+}
+
 fn interpolate_optional_scalar(keys: &[VideoKeyframe], time_s: f64, pick: fn(&VideoKeyframe) -> Option<f64>) -> Option<f64> {
     let mut prev: Option<(f64, f64)> = None;
     let mut next: Option<(f64, f64)> = None;
@@ -288,6 +373,7 @@ pub fn interpolate_video_frame(path: &VideoPath, base_camera: &CoreCamera, time_
         return VideoSampleState {
             camera: *base_camera,
             hour: None,
+            date: None,
             focus_distance_m: None,
             aperture_f_stop: None,
         };
@@ -305,6 +391,7 @@ pub fn interpolate_video_frame(path: &VideoPath, base_camera: &CoreCamera, time_
         return VideoSampleState {
             camera: cam,
             hour: k.hour,
+            date: k.date.clone(),
             focus_distance_m: k.focus_distance_m,
             aperture_f_stop: k.aperture_f_stop,
         };
@@ -330,6 +417,7 @@ pub fn interpolate_video_frame(path: &VideoPath, base_camera: &CoreCamera, time_
         return VideoSampleState {
             camera: cam,
             hour: k.hour,
+            date: k.date.clone(),
             focus_distance_m: k.focus_distance_m,
             aperture_f_stop: k.aperture_f_stop,
         };
@@ -349,9 +437,11 @@ pub fn interpolate_video_frame(path: &VideoPath, base_camera: &CoreCamera, time_
         {
             cam.fov_y = chosen.fov_y as f32;
         }
+        let (date, hour) = interpolate_date_and_hour_track(keys, idx, t, u);
         return VideoSampleState {
             camera: cam,
-            hour: interpolate_hour_track(keys, idx, t, u),
+            hour,
+            date,
             focus_distance_m: interpolate_optional_scalar(keys, t, |k| k.focus_distance_m),
             aperture_f_stop: interpolate_optional_scalar(keys, t, |k| k.aperture_f_stop),
         };
@@ -382,12 +472,13 @@ pub fn interpolate_video_frame(path: &VideoPath, base_camera: &CoreCamera, time_
     {
         cam.fov_y = (k1.fov_y + (k2.fov_y - k1.fov_y) * s) as f32;
     }
-    let hour = interpolate_hour_track(keys, idx, t, s);
+    let (date, hour) = interpolate_date_and_hour_track(keys, idx, t, s);
     let focus_distance_m = interpolate_optional_scalar(keys, t, |k| k.focus_distance_m);
     let aperture_f_stop = interpolate_optional_scalar(keys, t, |k| k.aperture_f_stop);
     VideoSampleState {
         camera: cam,
         hour,
+        date,
         focus_distance_m,
         aperture_f_stop,
     }
@@ -482,6 +573,7 @@ pub struct GpuVideoRenderer {
     graph: Option<FrameGraph>,
     last_live: Option<Instant>,
     prev_signature: Option<crate::video_reuse::VideoFrameSignature>,
+    prev_pre_exp_stops: Option<f32>,
 }
 
 impl GpuVideoRenderer {
@@ -493,6 +585,7 @@ impl GpuVideoRenderer {
             graph,
             last_live: None,
             prev_signature: None,
+            prev_pre_exp_stops: None,
         }
     }
 
@@ -557,6 +650,15 @@ impl GpuVideoRenderer {
         .with_moving_vegetation(has_moving_veg);
         let reuse = crate::video_reuse::decide_video_frame_reuse(if is_first { None } else { self.prev_signature.as_ref() }, &cur_sig);
         self.prev_signature = Some(cur_sig);
+        let dynamic_sun = !is_first && !reuse.reuse_clouds;
+        let cur_pre_exp = FrameGraph::pre_exp_stops_for_settings(scene, settings);
+        if dynamic_sun {
+            if let (Some(prev_ev), Some(prev_pre)) = (*locked_ev, self.prev_pre_exp_stops) {
+                *locked_ev = Some(prev_ev + (cur_pre_exp - prev_pre));
+            }
+        }
+        let auto_exposure = settings.atmosphere.exposure.effective_mode().is_auto();
+        graph.set_measure_exposure_with_frozen(dynamic_sun && auto_exposure);
 
         let begun = graph.begin_video_frame(
             scene,
@@ -626,7 +728,12 @@ impl GpuVideoRenderer {
         );
         if locked_ev.is_none() {
             *locked_ev = state.frozen_ev();
+        } else if dynamic_sun && auto_exposure {
+            let metered = graph.last_metered_exposure_ev();
+            *locked_ev = slew_exposure_ev(*locked_ev, metered, 0.22);
         }
+        self.prev_pre_exp_stops = Some(cur_pre_exp);
+        graph.set_measure_exposure_with_frozen(false);
         let mut frame = match frame_res {
             Ok(f) => f,
             Err(err) => {
@@ -747,6 +854,7 @@ mod tests {
             up: Some(Vec3 { x: 0.0, y: 1.0, z: 0.0 }),
             fov_y: 1.0,
             hour: Some(hour),
+            date: None,
             easing: "smooth".to_owned(),
             smooth_start_stop: true,
             transition: Some(transition),
@@ -851,5 +959,57 @@ mod tests {
         let mid = interpolate_video_frame(&path, &base, 2.0);
         assert!((mid.focus_distance_m.unwrap() - 7.0).abs() < 1e-6);
         assert!((mid.aperture_f_stop.unwrap() - 5.4).abs() < 1e-6);
+    }
+
+    #[test]
+    fn trilha_data_e_hora_cruza_meia_noite_e_doze_meses_sem_salto() {
+        let base = CoreCamera::default();
+        let mut k0 = make_key(0.0, [0.0, 2.0, 10.0], [0.0, 1.0, 0.0], 22.0, true, VideoTransition::Smooth);
+        k0.date = Some("2026-03-21".to_owned());
+        k0.easing = "linear".to_owned();
+        let mut k1 = make_key(4.0, [4.0, 2.0, 10.0], [0.0, 1.0, 0.0], 2.0, true, VideoTransition::Smooth);
+        k1.date = Some("2026-03-22".to_owned());
+        k1.easing = "linear".to_owned();
+        let path_night = VideoPath {
+            fps: 30,
+            duration_seconds: 4.0,
+            bitrate: "mp4".to_owned(),
+            format: "mp4".to_owned(),
+            codec: "auto".to_owned(),
+            keyframes: vec![k0, k1],
+            quality_mode: Some(VideoQualityMode::Final),
+            samples_per_frame: Some(2),
+        };
+        let mid = interpolate_video_frame(&path_night, &base, 2.0);
+        assert_eq!(mid.date.as_deref(), Some("2026-03-22"));
+        assert!((mid.hour.unwrap() - 0.0).abs() < 1e-6);
+
+        let mut m0 = make_key(0.0, [0.0, 2.0, 10.0], [0.0, 1.0, 0.0], 10.0, true, VideoTransition::Smooth);
+        m0.date = Some("2026-01-15".to_owned());
+        m0.easing = "linear".to_owned();
+        let mut m1 = make_key(12.0, [4.0, 2.0, 10.0], [0.0, 1.0, 0.0], 10.0, true, VideoTransition::Smooth);
+        m1.date = Some("2026-12-15".to_owned());
+        m1.easing = "linear".to_owned();
+        let path_year = VideoPath {
+            fps: 30,
+            duration_seconds: 12.0,
+            bitrate: "mp4".to_owned(),
+            format: "mp4".to_owned(),
+            codec: "auto".to_owned(),
+            keyframes: vec![m0, m1],
+            quality_mode: Some(VideoQualityMode::Final),
+            samples_per_frame: Some(2),
+        };
+        let mid_y = interpolate_video_frame(&path_year, &base, 6.0);
+        assert!((mid_y.hour.unwrap() - 10.0).abs() < 1e-6);
+        assert_eq!(mid_y.date.as_deref(), Some("2026-07-01"));
+    }
+
+    #[test]
+    fn slew_exposicao_limita_variacao_por_quadro() {
+        assert_eq!(slew_exposure_ev(None, Some(1.5), 0.22), Some(1.5));
+        assert!((slew_exposure_ev(Some(0.0), Some(2.0), 0.22).unwrap() - 0.22).abs() < 1e-6);
+        assert!((slew_exposure_ev(Some(1.0), Some(-3.0), 0.22).unwrap() - 0.78).abs() < 1e-6);
+        assert!((slew_exposure_ev(Some(1.0), Some(1.05), 0.22).unwrap() - 1.05).abs() < 1e-6);
     }
 }

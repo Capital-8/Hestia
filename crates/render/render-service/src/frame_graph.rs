@@ -363,24 +363,32 @@ fn compute_frame_sky(settings: &RenderSettings, scene_lights: &[render_core::sce
     if sun_elev_deg < -0.8 {
         if moon_dir_active {
             let w = moon_up * sun_gone;
-            light_sky.sun_direction = celestial.moon.dir_world;
+            let solar_fade = (1.0 - 2.0 * sun_gone).max(0.0);
+            let moon_gain = ((2.0 * sun_gone - 1.0).max(0.0) * moon_up).clamp(0.0, 1.0);
+            if sun_gone >= 0.5 {
+                light_sky.sun_direction = celestial.moon.dir_world;
+            }
             let direct_base =
-                (e_moon / std::f32::consts::PI) * crate::atmosphere_link::SKY_RADIANCE_TO_WORKING * w;
+                (e_moon / std::f32::consts::PI) * crate::atmosphere_link::SKY_RADIANCE_TO_WORKING * moon_gain;
             let hor_warm = (1.0 - (moon_elev_deg / 10.0).clamp(0.0, 1.0)).powi(2);
             let umb = celestial.eclipse.lunar_umbral_magnitude.clamp(0.0, 1.0) as f32;
             let base_tint = [1.00 + 0.42 * hor_warm, 0.99 - 0.20 * hor_warm, 0.98 - 0.60 * hor_warm];
             let ecl_tint = [1.45, 0.25, 0.04];
-            for c in 0..3 {
-                let t = base_tint[c] + (ecl_tint[c] - base_tint[c]) * umb;
-                light_sky.sun_color[c] = direct_base * t;
-            }
             let moon_sky_r = (e_moon / 98_000.0).max(0.0) * sky_scale * w;
             let airglow_z = [1.4e-8_f32 * sky_scale, 2.0e-8 * sky_scale, 3.2e-8 * sky_scale];
             let z_base = [0.48 * moon_sky_r, 0.50 * moon_sky_r, 0.54 * moon_sky_r];
             let h_base = [0.78 * moon_sky_r, 0.79 * moon_sky_r, 0.82 * moon_sky_r];
             for c in 0..3 {
-                light_sky.zenith[c] = z_base[c].max(airglow_z[c]);
-                light_sky.horizon[c] = h_base[c].max(airglow_z[c] * 1.4);
+                let t = base_tint[c] + (ecl_tint[c] - base_tint[c]) * umb;
+                light_sky.sun_color[c] = if sun_gone >= 0.5 {
+                    direct_base * t
+                } else {
+                    light_sky.sun_color[c] * solar_fade
+                };
+                let moon_z = z_base[c].max(airglow_z[c]);
+                let moon_h = h_base[c].max(airglow_z[c] * 1.4);
+                light_sky.zenith[c] = light_sky.zenith[c] * (1.0 - w) + moon_z * w;
+                light_sky.horizon[c] = light_sky.horizon[c] * (1.0 - w) + moon_h * w;
                 light_sky.irradiance[c] = light_sky.horizon[c] * 0.65 + light_sky.zenith[c] * 0.35;
             }
         } else if sun_elev_deg < -12.0 {
@@ -1663,6 +1671,8 @@ pub struct FrameGraph {
     last_fsr1_rcas_stops: Option<f32>,
     /// EV da exposição automática congelado durante a acumulação em repouso para não oscilar brilho.
     idle_frozen_ev: Option<f32>,
+    /// Quando `true` no vídeo com sol dinâmico, roda o passe de medição de exposição sem alterar o tonemap atual.
+    measure_exposure_with_frozen: bool,
     /// Chave da última CSM rasterizada; permite pular draws das cascatas quando tudo está parado.
     shadow_cache_key: Option<ShadowCacheKey>,
     /// F6b: estado da última CSM em movimento para escalonar cascatas distantes (1..N) mantendo a 0 viva.
@@ -2328,6 +2338,7 @@ impl FrameGraph {
             capture_checkpoint_dir: None,
             last_fsr1_rcas_stops: render_post::fsr1_rcas_stops_from_sharpness(true, render_core::settings::SHARPNESS_STRENGTH_DEFAULT as f32),
             idle_frozen_ev: None,
+            measure_exposure_with_frozen: false,
             shadow_cache_key: None,
             last_shadow_frame: None,
             wind_shadow_frame: 0,
@@ -2795,6 +2806,43 @@ impl FrameGraph {
     #[must_use]
     pub fn vegetation_gpu_bytes(&self) -> (u64, u64) {
         (self.instanced.gpu_bytes(), self.uploader.gpu_texture_bytes())
+    }
+
+    /// Ativa medição de autoexposição em quadros congelados (usado em vídeos com sol/data variáveis).
+    pub fn set_measure_exposure_with_frozen(&mut self, enable: bool) {
+        self.measure_exposure_with_frozen = enable;
+    }
+
+    /// Lê o EV alvo mais recente medido pelo passe de exposição (sem alterar o tonemap aplicado).
+    #[must_use]
+    pub fn last_metered_exposure_ev(&self) -> Option<f32> {
+        self.exposure
+            .read(&self.gpu.device)
+            .ok()
+            .map(|r| r.solve.ev)
+            .filter(|v| v.is_finite())
+    }
+
+    /// Calcula a pré-exposição noturna (em stops) usada para compensar o EV em vídeos dia/noite.
+    #[must_use]
+    pub fn pre_exp_stops_for_settings(scene: &SceneSnapshot, settings: &RenderSettings) -> f32 {
+        let celestial = render_atmosphere::astronomy::CelestialState::from_settings(settings);
+        let sun_elev_deg = celestial.sun.elevation_apparent_rad.to_degrees() as f32;
+        let night_ramp = ((-sun_elev_deg - 1.0) / 11.0).clamp(0.0, 1.0);
+        let artificial_scale = settings.artificial_light_scale();
+        let max_light = scene
+            .lights
+            .iter()
+            .map(|l| l.intensity as f32)
+            .fold(0.0_f32, f32::max)
+            * artificial_scale;
+        let max_source = max_light.max(settings.lamp_brightness().max(0.0));
+        let max_safe_stops = if max_source > 15.0 {
+            (60_000.0 / max_source).log2().clamp(0.0, 12.0)
+        } else {
+            12.0
+        };
+        max_safe_stops * night_ramp
     }
 
     /// Executa um frame completo de **prévia**, na ordem de [`PASS_ORDER`] (plano `for_preview`).
@@ -6165,9 +6213,11 @@ impl FrameGraph {
         // 9b. exposure (F2.6b): histograma do HDR e multiplicador; a cópia põe o resultado no uniform
         // do tonemap, no mesmo encoder. Manual: NoOp, a exposição já está no uniform (`ToneParams`).
         // Still: o EV do primeiro quadro fica congelado e a cópia é pulada (o uniform já o tem).
-        if auto_exposure && frozen_ev.is_none() {
+        if auto_exposure && (frozen_ev.is_none() || (still && self.measure_exposure_with_frozen)) {
             self.exposure.encode(&mut encoder, &self.exposure_texture_bind, self.width, self.height);
-            self.tonemap.copy_exposure_from(&mut encoder, self.exposure.result_buffer());
+            if frozen_ev.is_none() {
+                self.tonemap.copy_exposure_from(&mut encoder, self.exposure.result_buffer());
+            }
             passes.push(PassRun::new("exposure", PassStatus::Executed));
         } else {
             passes.push(PassRun::new("exposure", PassStatus::NoOp("exposição manual ou congelada em repouso/still")));

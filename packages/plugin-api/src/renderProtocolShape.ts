@@ -360,7 +360,7 @@ export function projectRenderMessage(raw: unknown): WireObject {
       if (isObj(body.path)) {
         const path = pick(body.path, ['fps', 'durationSeconds', 'bitrate', 'format', 'codec', 'keyframes', 'qualityMode', 'samplesPerFrame']);
         mapArray(path, 'keyframes', (kf) => {
-          const item = pick(kf, ['timestampSeconds', 'position', 'lookAt', 'up', 'fovY', 'hour', 'easing', 'smoothStartStop', 'transition', 'animateHour', 'focusDistanceM', 'apertureFStop']);
+          const item = pick(kf, ['timestampSeconds', 'position', 'lookAt', 'up', 'fovY', 'hour', 'date', 'easing', 'smoothStartStop', 'transition', 'animateHour', 'focusDistanceM', 'apertureFStop']);
           mapChild(item, 'position', cleanVec3);
           mapChild(item, 'lookAt', cleanVec3);
           mapChild(item, 'up', cleanVec3);
