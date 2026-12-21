@@ -13,6 +13,7 @@ import {
   corpo,
   corposCaixaReaproveitada,
   furo,
+  led,
   redondo,
   retalho,
   type JanelaPlaca,
@@ -98,7 +99,9 @@ export function molduraJanelaRef(id: string, z: string, repetir?: string): Corpo
     'tampa',
     {
       tipo: 'extrusao',
-      perfil: { tipo: 'retanguloOco', largura: `(${LARG}) + 1.2`, altura: `(${ALT}) + 1.2`, espessura: '0.5', raioCanto: '0.5' },
+      // Moldura de 0,5 mm sem raio de canto: o raio de 0,5 mm dobrava os vértices dos dois anéis e levava a malha a 224
+      // triângulos por moldura; sem ele a moldura fica rente à janela com ~40 triângulos, sem mudar a leitura visual.
+      perfil: { tipo: 'retanguloOco', largura: `(${LARG}) + 1.2`, altura: `(${ALT}) + 1.2`, espessura: '0.5' },
       comprimento: '0.25',
     },
     ['L / 2', '-6.25', z],
@@ -142,16 +145,29 @@ export function teclaNaJanela(p: string, z: string, repetir?: string): Corpo[] {
   ];
 }
 
+/** LED laranja opcional na margem superior da placa, fora das teclas e da janela (aceso só com `led` verdadeiro). */
+function ledReferencia(prefixo: string): Corpo[] {
+  return led({
+    prefixo,
+    x: 'L / 2 - (L * 0.5) * 0.28',
+    z: 'hInst + A - 17',
+    largura: 'L * 0.5',
+    altura: 'A * 0.155',
+    frente: '-6',
+    moderno: true,
+  });
+}
+
 /** Tomada 2P+T (10 A ou 20 A) em placa 4×2 com a aparência da referência. */
 export function corposTomadaReferencia(corrente: 10 | 20 = 10): Corpo[] {
   const z = `hInst + A / 2 + (${JANELA_MODULO_REF.dz})`;
-  return [...placaBaseReferencia(), molduraJanelaRef('molduraJanela', z), ...tomadaNaJanela('t1', z, corrente)];
+  return [...placaBaseReferencia(), molduraJanelaRef('molduraJanela', z), ...tomadaNaJanela('t1', z, corrente), ...ledReferencia('t1')];
 }
 
 /** Interruptor de 1 a 3 teclas: cada tecla com a janela e a moldura próprias, empilhadas com passo de 20,9 mm. */
 export function corposInterruptorReferencia(): Corpo[] {
   const z = `hInst + A / 2 + ((n + 1) / 2 - i) * (${PASSO_TECLAS_N_REF})`;
-  return [...placaBaseReferencia(), molduraJanelaRef('interruptor_moldura', z, 'teclas'), ...teclaNaJanela('interruptor_tecla', z, 'teclas')];
+  return [...placaBaseReferencia(), molduraJanelaRef('interruptor_moldura', z, 'teclas'), ...teclaNaJanela('interruptor_tecla', z, 'teclas'), ...ledReferencia('interruptor')];
 }
 
 /**
@@ -165,7 +181,7 @@ export function corposTeclasReferencia(quantidade: 2 | 3, passo: string): Corpo[
     const z = dev === 0 ? 'hInst + A / 2' : `hInst + A / 2 + (${dev}) * ${passo}`;
     saida.push(molduraJanelaRef(`interruptor_moldura${k}`, z), ...teclaNaJanela(`interruptor_tecla${k}`, z));
   }
-  return saida;
+  return [...saida, ...ledReferencia('interruptor')];
 }
 
 /**

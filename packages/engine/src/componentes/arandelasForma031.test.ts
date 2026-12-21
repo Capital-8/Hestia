@@ -130,7 +130,7 @@ describe('arandelas de parede: forma real, cor clara e 3D/planta coerentes (CPU)
       expect(placa!.max[1] - placa!.min[1]).toBeGreaterThanOrEqual(0.004);
       // Braço curto liga a placa ao corpo sem atravessar a parede.
       expect(braco!.max[1]).toBeGreaterThanOrEqual(placa!.min[1] - 1e-6);
-      expect(braco!.min[1]).toBeLessThan(difusor!.max[1]);
+      expect(braco!.min[1]).toBeLessThanOrEqual(difusor!.max[1] + 1e-6);
       expect(braco!.min[1]).toBeGreaterThan(-alvo.P);
       // Difusor/cúpula ocupa a frente da peça (projeção total = P, 8 a 12 cm).
       expect(difusor!.min[1]).toBeLessThanOrEqual(-alvo.P + 0.01);

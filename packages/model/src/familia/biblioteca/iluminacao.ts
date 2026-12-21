@@ -205,7 +205,8 @@ export const FAMILIA_LUZ_ARANDELA: Familia = familia({
   ],
   pecas: [
     placaY('placa', 'Placa de fixação', 'base', 'L * 0.14', '-6', 'hInst + A * 0.16', 'L * 0.72', 'A * 0.68', '6', MATERIAL_PLACA_ARANDELA, { contorno: { tipo: 'retangulo', raioCanto: 'min(L, A) * 0.08' } }),
-    bloco('braco', 'Braço curto', 'L / 2 - 14', '-30', 'hInst + A / 2 - 14', '28', '24', '28', MATERIAL_CORPO_ARANDELA, { contorno: { tipo: 'retangulo', raioCanto: '8' } }),
+    // Braço curto da placa (y = -6) até a face traseira da cúpula (y = -18), encostando sem atravessar o difusor.
+    bloco('braco', 'Braço curto', 'L / 2 - 14', '-18', 'hInst + A / 2 - 14', '28', '12', '28', MATERIAL_CORPO_ARANDELA, { contorno: { tipo: 'retangulo', raioCanto: '4' } }),
     chapaZ('tampaBase', 'Tampa inferior', 'base', '0', '0 - P', 'hInst', 'L', 'P - 20', '8', MATERIAL_CORPO_ARANDELA, { contorno: { tipo: 'retangulo', raioCanto: 'min(L, P - 20) * 0.30' } }),
     chapaZ('tampaTopo', 'Tampa superior', 'topo', '0', '0 - P', 'hInst + A - 8', 'L', 'P - 20', '8', MATERIAL_CORPO_ARANDELA, { contorno: { tipo: 'retangulo', raioCanto: 'min(L, P - 20) * 0.30' } }),
     placaY('difusor', 'Cúpula difusora', 'generica', '7', '0 - P', 'hInst + 8', 'L - 14', 'A - 16', 'P - 18', MATERIAL_DIFUSOR_ARANDELA, { contorno: { tipo: 'retangulo', raioCanto: 'min(L - 14, A - 16) * 0.42' } }),

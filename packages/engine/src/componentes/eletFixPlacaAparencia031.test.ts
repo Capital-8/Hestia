@@ -6,9 +6,10 @@ import { resolverFamilia } from './resolver.ts';
 
 /*
  * Ficha elet-fix-placa-aparencia no motor: forma real das placas modulares, janelas, teclas, tomada, grade 4×4 com
- * tampas cegas, caixa reaproveitada sem interseção e furos de fixação a 60 mm. Valores literais em mm; o teto de
- * triângulos por peça é o de antes da ficha + 30% (medidos antes em 448/656/488/612/736/696/484/856/640/456/424/716/544/420
- * para as famílias e 448/696/904/1276/1484/1692 para m1..m6, 612/736 para interruptor duplo/triplo).
+ * tampas cegas, caixa reaproveitada sem interseção e furos de fixação (60 mm nas placas 4×4 antigas e parafusos a 80 mm
+ * nas placas da referência). Valores literais em mm; o teto de triângulos por peça é o de antes da ficha + 30% (medidos
+ * antes em 448/656/488/612/736/696/484/856/640/456/424/716/544/420 para as famílias e 448/696/904/1276/1484/1692 para
+ * m1..m6, 612/736 para interruptor duplo/triplo).
  */
 
 interface CaixaMm {
@@ -85,6 +86,9 @@ function caixaDoPerfil(corpo: CorpoResolvido): CaixaMm | null {
   };
 }
 
+/** Placas 4×2 da referência (fase 1/2): placa maciça, moldura por módulo, parafusos a 80 mm e frente em −6,55 mm. */
+const PLACAS_REFERENCIA = new Set(['fam_tomada_2p_t', 'fam_interruptor_simples', 'fam_interruptor_duplo', 'fam_interruptor_triplo']);
+
 describe('placas modulares no motor: forma, janela e caixa reaproveitada', () => {
   for (const [id, tipoId, hInst] of [
     ['fam_tomada_2p_t', 'dn20', 300],
@@ -102,7 +106,12 @@ describe('placas modulares no motor: forma, janela e caixa reaproveitada', () =>
       perto(total.min[0], 0);
       perto(total.min[2], hInst);
       perto(total.max[1], 50);
-      expect(total.min[1]).toBeGreaterThanOrEqual(-6.05);
+      if (PLACAS_REFERENCIA.has(id)) {
+        // A placa de referência leva os parafusos e as fendas até −6,55 mm, 0,55 mm à frente da face do espelho.
+        perto(total.min[1], -6.55);
+      } else {
+        expect(total.min[1]).toBeGreaterThanOrEqual(-6.05);
+      }
       const espelho = corpos.find((c) => c.corpo.id === 'espelho')!;
       perto(espelho.caixa.min[1], -6);
       perto(espelho.caixa.max[1], 0);
@@ -112,9 +121,23 @@ describe('placas modulares no motor: forma, janela e caixa reaproveitada', () =>
       expect(espelho.corpo.forma.tipo).toBe('extrusao');
       if (espelho.corpo.forma.tipo === 'extrusao') {
         expect(espelho.corpo.forma.chanfrarArestas).toBeCloseTo(0.001, 9);
-        const furo = caixaDoPerfil(espelho.corpo)!;
-        const larguraJanela = id === 'fam_tomada_2p_t' ? 43.7 : 43.32;
-        perto(furo.max[0] - furo.min[0], larguraJanela);
+        if (PLACAS_REFERENCIA.has(id)) {
+          // Placa maciça da referência: sem janela vazada no espelho; cada módulo tem a sua moldura metálica.
+          const espelhoDef = familia(id).corpos?.find((c) => c.id === 'espelho');
+          expect(espelhoDef?.forma.tipo).toBe('extrusao');
+          if (espelhoDef?.forma.tipo === 'extrusao') {
+            expect(espelhoDef.forma.perfil.tipo).toBe('retangulo');
+            if (espelhoDef.forma.perfil.tipo === 'retangulo') expect(espelhoDef.forma.perfil.raioCanto).toBe('5');
+          }
+          expect(espelho.corpo.forma.perfil.furos).toEqual([]);
+          expect(caixaDoPerfil(espelho.corpo)).toBeNull();
+          const molduras = corpos.filter((c) => /^(molduraJanela|interruptor_moldura\d*)$/.test(c.corpo.id));
+          expect(molduras.length).toBeGreaterThanOrEqual(1);
+        } else {
+          const furo = caixaDoPerfil(espelho.corpo)!;
+          const larguraJanela = id === 'fam_tomada_2p_t' ? 43.7 : 43.32;
+          perto(furo.max[0] - furo.min[0], larguraJanela);
+        }
       }
       const caixa = corpos.filter((c) => c.corpo.id.startsWith('caixaFundo'));
       const bCaixa = unir(caixa.map((c) => c.caixa));
@@ -156,49 +179,50 @@ describe('placas modulares no motor: forma, janela e caixa reaproveitada', () =>
   }
 });
 
-describe('interruptor de 2 e 3 teclas: teclas preenchem a janela com vãos de 1 mm', () => {
+describe('interruptor de 2 e 3 teclas: teclas separadas de 38 × 17,67 mm com passo medido', () => {
   for (const [id, tipoId, quantidade] of [
     ['fam_interruptor_triplo', undefined, 3],
     ['fam_interruptor_simples', 'triplo', 3],
     ['fam_interruptor_duplo', undefined, 2],
     ['fam_interruptor_simples', 'duplo', 2],
   ] as const) {
-    it(`${id}/${tipoId ?? 'padrao'}: ${quantidade} teclas iguais de 43,32 mm na janela de 57% × 57%`, () => {
+    it(`${id}/${tipoId ?? 'padrao'}: ${quantidade} teclas iguais de 38 × 17,67 mm, passo de ${quantidade === 3 ? 23.4 : 46.8} mm`, () => {
       const r = resolver(id, tipoId, { tensao: 127 });
       const corpos = caixasDosCorpos(r.corpos ?? []);
       const teclas = corpos.filter((c) => /^interruptor_tecla\d*_clara$/.test(c.corpo.id));
       expect(teclas).toHaveLength(quantidade);
-      const alturasEsperadas = quantidade === 3 ? 20.993333 : 31.99;
       for (const t of teclas) {
-        perto(t.caixa.max[0] - t.caixa.min[0], 43.32);
-        perto(t.caixa.max[2] - t.caixa.min[2], alturasEsperadas, 0.01);
-        perto(t.caixa.min[1], -5.4);
-        perto(t.caixa.max[1], -4.2);
+        perto(t.caixa.max[0] - t.caixa.min[0], 38);
+        perto(t.caixa.max[2] - t.caixa.min[2], 17.67);
+        perto(t.caixa.min[1], -6.35);
+        perto(t.caixa.max[1], -6);
       }
       const ordenadas = [...teclas].sort((a, b) => a.caixa.min[2]! - b.caixa.min[2]!);
+      const centroZ = (c: (typeof ordenadas)[number]): number => (c.caixa.min[2]! + c.caixa.max[2]!) / 2;
+      const passo = quantidade === 3 ? 23.4 : 46.8;
       for (let i = 1; i < ordenadas.length; i++) {
-        perto(ordenadas[i]!.caixa.min[2]! - ordenadas[i - 1]!.caixa.max[2]!, 1, 0.01);
+        perto(centroZ(ordenadas[i]!) - centroZ(ordenadas[i - 1]!), passo, 0.01);
       }
       const uniao = unir(teclas.map((t) => t.caixa));
-      perto(uniao.max[0] - uniao.min[0], 43.32);
-      perto(uniao.max[2] - uniao.min[2], 64.98, 0.01);
+      perto(uniao.max[0] - uniao.min[0], 38);
+      perto(uniao.max[2] - uniao.min[2], 46.8 + 17.67);
       perto((uniao.min[0] + uniao.max[0]) / 2, 38);
       perto((uniao.min[2] + uniao.max[2]) / 2, 1157);
     });
   }
 });
 
-describe('tomada 2P+T: janela 57,5% × 30%, moldura rebaixada e três furos em triângulo', () => {
-  it('face preenche a janela, fica 0,6 mm atrás do espelho e os furos formam triângulo', () => {
+describe('tomada 2P+T: janela de 38 × 17,67 mm, moldura fina e três furos em triângulo', () => {
+  it('face oval preenche a janela, fica 0,2 mm à frente do espelho e os furos formam triângulo com terra acima', () => {
     const r = resolver('fam_tomada_2p_t', 'dn20');
     const corpos = caixasDosCorpos(r.corpos ?? []);
     const espelho = corpos.find((c) => c.corpo.id === 'espelho')!;
     const face = corpos.find((c) => c.corpo.id === 't1_face_clara')!;
-    perto(face.caixa.max[0] - face.caixa.min[0], 43.7);
-    perto(face.caixa.max[2] - face.caixa.min[2], 34.2);
+    perto(face.caixa.max[0] - face.caixa.min[0], 36.1);
+    perto(face.caixa.max[2] - face.caixa.min[2], 15.903);
     perto((face.caixa.min[0] + face.caixa.max[0]) / 2, 38);
-    perto((face.caixa.min[2] + face.caixa.max[2]) / 2, 361.56);
-    perto(face.caixa.min[1] - espelho.caixa.min[1], 0.6);
+    perto((face.caixa.min[2] + face.caixa.max[2]) / 2, 358.14);
+    perto(face.caixa.min[1] - espelho.caixa.min[1], -0.2);
     perto(face.caixa.max[1], 47);
     const pinoEsq = corpos.find((c) => c.corpo.id === 't1_pino_esq')!;
     const pinoDir = corpos.find((c) => c.corpo.id === 't1_pino_dir')!;
@@ -210,8 +234,10 @@ describe('tomada 2P+T: janela 57,5% × 30%, moldura rebaixada e três furos em t
     expect(xe).toBeLessThan(38);
     expect(xd).toBeGreaterThan(38);
     perto(xt, 38, 0.01);
+    perto(xd - xe, 19, 0.01);
     perto(ze, zd, 0.01);
-    expect(zt).toBeLessThan(ze);
+    expect(zt).toBeGreaterThan(ze);
+    perto(zt - ze, 2.7, 0.01);
   });
 });
 
@@ -273,7 +299,7 @@ describe('caixa reaproveitada, módulos dentro da abertura e furos de fixação 
     ['fam_tomada_dupla', 'dn20'],
     ['fam_placa_modular', 'm4'],
   ] as const) {
-    it(`${id}/${tipoId ?? 'padrao'}: placa em y = 0, módulos dentro da caixa até y = 47 e furos a 60 mm`, () => {
+    it(`${id}/${tipoId ?? 'padrao'}: placa em y = 0, módulos dentro da caixa e furos alinhados ao centro`, () => {
       const valores: Record<string, Valor> | undefined = id === 'fam_placa_modular' ? { modulos: 'tomada10,tecla,cego,tomada10', nModulos: 4 } : id === 'fam_tomada_dupla' ? { tensao: 127 } : undefined;
       const r = resolver(id, tipoId, valores);
       const corpos = caixasDosCorpos(r.corpos ?? []);
@@ -285,27 +311,42 @@ describe('caixa reaproveitada, módulos dentro da abertura e furos de fixação 
       const folga = id === 'fam_tomada_dupla' || id === 'fam_placa_modular' ? 7 : 7;
       perto(espelho.caixa.min[0], caixa.min[0] - (id === 'fam_tomada_dupla' || id === 'fam_placa_modular' ? folga : 13));
       perto(espelho.caixa.min[2], caixa.min[2] - folga);
-      const modulos = corpos.filter((c) => {
-        const n = c.corpo.id;
-        if (n === 'espelho' || n.startsWith('espelhoPreenchimento') || n.startsWith('caixaFundo') || n.startsWith('furo_fixacao')) return false;
-        return c.caixa.max[1] > 0;
-      });
-      expect(modulos.length).toBeGreaterThan(0);
-      for (const m of modulos) {
-        expect(m.caixa.min[0], `${id}.${m.corpo.id} x min`).toBeGreaterThanOrEqual(caixa.min[0] + 3 - 0.01);
-        expect(m.caixa.max[0], `${id}.${m.corpo.id} x max`).toBeLessThanOrEqual(caixa.max[0] - 3 + 0.01);
-        expect(m.caixa.min[2], `${id}.${m.corpo.id} z min`).toBeGreaterThanOrEqual(caixa.min[2] + 3 - 0.01);
-        expect(m.caixa.max[2], `${id}.${m.corpo.id} z max`).toBeLessThanOrEqual(caixa.max[2] - 3 + 0.01);
-        perto(m.caixa.max[1], 47, 0.01);
-        expect(m.caixa.min[1]).toBeGreaterThanOrEqual(-5.5);
+      if (id === 'fam_interruptor_triplo') {
+        // Referência: placa maciça, as três teclas e as molduras ficam na frente do espelho, sem entrar na caixa.
+        const chaves = corpos.filter((c) => /^interruptor_(tecla\d+_clara|moldura\d+)$/.test(c.corpo.id));
+        expect(chaves).toHaveLength(6);
+        for (const k of chaves) {
+          expect(k.caixa.min[0], `${id}.${k.corpo.id} x min`).toBeGreaterThanOrEqual(espelho.caixa.min[0] - 0.01);
+          expect(k.caixa.max[0], `${id}.${k.corpo.id} x max`).toBeLessThanOrEqual(espelho.caixa.max[0] + 0.01);
+          expect(k.caixa.min[2], `${id}.${k.corpo.id} z min`).toBeGreaterThanOrEqual(espelho.caixa.min[2] - 0.01);
+          expect(k.caixa.max[2], `${id}.${k.corpo.id} z max`).toBeLessThanOrEqual(espelho.caixa.max[2] + 0.01);
+          expect(k.caixa.max[1]).toBeLessThanOrEqual(0.01);
+          expect(k.caixa.min[1]).toBeGreaterThanOrEqual(-6.35 - 0.01);
+        }
+      } else {
+        const modulos = corpos.filter((c) => {
+          const n = c.corpo.id;
+          if (n === 'espelho' || n.startsWith('espelhoPreenchimento') || n.startsWith('caixaFundo') || n.startsWith('furo_fixacao')) return false;
+          return c.caixa.max[1] > 0;
+        });
+        expect(modulos.length).toBeGreaterThan(0);
+        for (const m of modulos) {
+          expect(m.caixa.min[0], `${id}.${m.corpo.id} x min`).toBeGreaterThanOrEqual(caixa.min[0] + 3 - 0.01);
+          expect(m.caixa.max[0], `${id}.${m.corpo.id} x max`).toBeLessThanOrEqual(caixa.max[0] - 3 + 0.01);
+          expect(m.caixa.min[2], `${id}.${m.corpo.id} z min`).toBeGreaterThanOrEqual(caixa.min[2] + 3 - 0.01);
+          expect(m.caixa.max[2], `${id}.${m.corpo.id} z max`).toBeLessThanOrEqual(caixa.max[2] - 3 + 0.01);
+          perto(m.caixa.max[1], 47, 0.01);
+          expect(m.caixa.min[1]).toBeGreaterThanOrEqual(id === 'fam_tomada_2p_t' ? -6.5 : -5.5);
+        }
       }
       const furos = ['furo_fixacao_1', 'furo_fixacao_2'].map((fid) => r.corpos!.find((c) => c.id === fid)!);
       const p1 = [furos[0]!.origem[0] * 1000, furos[0]!.origem[2] * 1000] as const;
       const p2 = [furos[1]!.origem[0] * 1000, furos[1]!.origem[2] * 1000] as const;
-      perto(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]), 60);
       const e4x4 = id === 'fam_tomada_dupla' || id === 'fam_placa_modular';
+      const separacao = e4x4 ? 60 : 80;
+      perto(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]), separacao);
       perto(Math.abs(p1[0] - p2[0]), e4x4 ? 60 : 0);
-      perto(Math.abs(p1[1] - p2[1]), e4x4 ? 0 : 60);
+      perto(Math.abs(p1[1] - p2[1]), e4x4 ? 0 : 80);
       const centroX = (espelho.caixa.min[0] + espelho.caixa.max[0]) / 2;
       const centroZ = (espelho.caixa.min[2] + espelho.caixa.max[2]) / 2;
       perto((p1[0] + p2[0]) / 2, centroX);
