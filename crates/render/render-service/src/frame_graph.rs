@@ -1667,6 +1667,8 @@ pub struct FrameGraph {
     shadow_cache_key: Option<ShadowCacheKey>,
     /// F6b: estado da última CSM em movimento para escalonar cascatas distantes (1..N) mantendo a 0 viva.
     last_shadow_frame: Option<(ShadowMotionKey, ShadowFrame)>,
+    /// Contador de quadros de vídeo com vento ativo para alternar cascatas distantes da CSM.
+    wind_shadow_frame: u64,
     /// Estágio 4 (`use_capture_plan`) já travou o DDGI convergido sem misturar amostras antigas.
     idle_ddgi_frozen: bool,
     /// F6: índice de amostra em que o DDGI convergiu e travou durante o refino atual.
@@ -2328,6 +2330,7 @@ impl FrameGraph {
             idle_frozen_ev: None,
             shadow_cache_key: None,
             last_shadow_frame: None,
+            wind_shadow_frame: 0,
             idle_ddgi_frozen: false,
             idle_ddgi_lock_frame: None,
             idle_rt_valid: false,
@@ -4024,12 +4027,14 @@ impl FrameGraph {
             (t_cur, t_prev)
         });
         let wind_uniform_params = [wind_cfg.gust, wind_cfg.loop_sec, 0.0, 0.0];
+        let pt_video_no_vel = still && (!taa_on || settings.quality.pathtrace_enabled() || self.path_tracer_override.unwrap_or(false)) && !passes_de_pos(settings, plan.tier).motion_blur;
         let (inst_wind, wind_moving) = if let Some((t_cur, t_prev)) = video_wind_sample {
             self.last_wind_instant = None;
+            let eff_prev_t = if pt_video_no_vel { t_cur } else { t_prev };
             (
                 InstancedWindUniform {
                     wind: [wind_dir[0], wind_dir[1], wind_cfg.intensity, t_cur],
-                    prev_wind: [wind_dir[0], wind_dir[1], wind_cfg.intensity, t_prev],
+                    prev_wind: [wind_dir[0], wind_dir[1], wind_cfg.intensity, eff_prev_t],
                     params: wind_uniform_params,
                 },
                 true,
@@ -4097,8 +4102,9 @@ impl FrameGraph {
             &frustum,
             inst_wind,
         );
-        if wind_moving && !instanced_list.batches.is_empty() {
+        if wind_moving && !instanced_list.batches.is_empty() && rt_frame <= 1 {
             self.shadow_cache_key = None;
+            self.wind_shadow_frame = self.wind_shadow_frame.wrapping_add(1);
         }
         let grass_src_key = (scene.scene_hash.clone(), materials_fold);
         if self.grass_source_key.as_ref() != Some(&grass_src_key) {
@@ -4263,7 +4269,19 @@ impl FrameGraph {
             if pt_wanted && still {
                 if let (Some(cache), Some(surfs)) = (self.grass_cache.as_ref().filter(|c| c.any_enabled), surfaces_opt.as_mut()) {
                     let prev_tris = world.indices.len();
-                    if let Some((t_cur, _)) = video_wind_sample {
+                    if self.video_wind_time.is_some() {
+                        // Em vídeo, o gramado 3D já anima por vértice no G-buffer primário; evita reconstruir o BVH estático por quadro.
+                        append_grass_capture_geometry(
+                            cache,
+                            [camera.position.x, camera.position.y, camera.position.z],
+                            &mut world.positions,
+                            &mut world.indices,
+                            &mut surfs.surfaces,
+                        );
+                        if world.indices.len() > prev_tris {
+                            world.key = world.key.wrapping_mul(0x0000_0100_0000_01b3) ^ (world.indices.len() as u64);
+                        }
+                    } else if let Some((t_cur, _)) = video_wind_sample {
                         append_grass_capture_geometry_with_wind(
                             cache,
                             [camera.position.x, camera.position.y, camera.position.z],
@@ -4397,16 +4415,20 @@ impl FrameGraph {
                 self.tlas_key = Some(want_tlas_key);
             }
             if let (Some((t_cur, _)), Some(tlas), Some(dyn_state)) = (video_wind_sample, self.tlas.as_mut(), self.tlas_dynamic.as_mut()) {
-                let focal_px = 0.5 * self.height as f32 / (0.5 * camera.fov_y).tan().max(1e-4);
-                tlas.update_dynamic_tlas(
-                    &self.gpu.queue,
-                    dyn_state,
-                    &wind_cfg,
-                    t_cur,
-                    wind_dir,
-                    [camera.position.x, camera.position.y, camera.position.z],
-                    focal_px,
-                );
+                let fast_single_tlas = video_wind.is_some_and(|(_, _, spp)| spp <= 2 && rt_frame > 1);
+                if !fast_single_tlas {
+                    let t_eval = video_wind.map_or(t_cur, |(t_base, _, spp)| if spp <= 2 { t_base } else { t_cur });
+                    let focal_px = 0.5 * self.height as f32 / (0.5 * camera.fov_y).tan().max(1e-4);
+                    tlas.update_dynamic_tlas(
+                        &self.gpu.queue,
+                        dyn_state,
+                        &wind_cfg,
+                        t_eval,
+                        wind_dir,
+                        [camera.position.x, camera.position.y, camera.position.z],
+                        focal_px,
+                    );
+                }
             }
         }
         if pt_wanted && self.path_tracer.is_none() && !self.path_tracer_failed {
@@ -4927,15 +4949,25 @@ impl FrameGraph {
                     .cloned()
                     .collect();
                 let motion_key = shadow_cache_target.as_ref().map(ShadowMotionKey::from_cache_key);
-                let stagger_pair = if !still && !repouso.em_repouso() && camera_moving {
+                let wind_stagger = !repouso.em_repouso()
+                    && wind_moving
+                    && !camera_moving
+                    && !instanced_list.batches.is_empty()
+                    && (!still || self.video_wind_time.is_some());
+                let stagger_pair = if !repouso.em_repouso() && ((camera_moving && !still) || wind_stagger) {
                     match (motion_key, shadow_frame.as_ref(), self.last_shadow_frame.as_ref()) {
                         (Some(mk), Some(fresh), Some((prev_mk, prev_frame)))
                             if mk == *prev_mk && fresh.cascades.len() > 1 && prev_frame.cascades.len() == fresh.cascades.len() =>
                         {
-                            let base_mask = staggered_cascade_mask(fresh.cascades.len(), u64::from(self.jitter_frame));
+                            let stagger_idx = if wind_stagger {
+                                self.wind_shadow_frame
+                            } else {
+                                u64::from(self.jitter_frame)
+                            };
+                            let base_mask = staggered_cascade_mask(fresh.cascades.len(), stagger_idx);
                             let mask = staggered_cascade_mask_guarded(fresh, prev_frame, base_mask);
                             let effective = merge_staggered_shadow_frame(fresh, prev_frame, mask);
-                            Some((mk, mask, effective))
+                            Some((mk, mask, effective, wind_stagger))
                         }
                         _ => None,
                     }
@@ -4944,7 +4976,7 @@ impl FrameGraph {
                 };
                 let has_alpha_mask = material_set.alpha_mask.iter().any(|&m| m);
                 let alpha_mask_slice = if has_alpha_mask { material_set.alpha_mask.as_slice() } else { &[] };
-                if let Some((mk, mask, effective)) = stagger_pair {
+                if let Some((mk, mask, effective, is_wind_stagger)) = stagger_pair {
                     let mut calls = self.shadow.render_with_material_set(
                         &self.gpu,
                         &mut encoder,
@@ -4959,8 +4991,9 @@ impl FrameGraph {
                     );
                     calls += self.instanced.render_shadows(&mut encoder, &self.shadow, Some(&effective), &instanced_list, mask);
                     self.last_shadow_frame = Some((mk, effective));
-                    // Deixa `shadow_cache_key` inválido para o primeiro quadro parado renderizar todas as cascatas cheias.
-                    self.shadow_cache_key = None;
+                    // Em movimento de câmera deixa inválido para o primeiro quadro parado renderizar tudo;
+                    // em vídeo com vento estático grava a chave para o sub-sample 1 não re-rasterizar CSM.
+                    self.shadow_cache_key = if is_wind_stagger { shadow_cache_target } else { None };
                     calls
                 } else {
                     let mut calls = self.shadow.render_with_material_set(

@@ -179,7 +179,10 @@ fn vs_grass(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) 
     );
 
     let w_cur = grass_wind_disp(b.pos_h.xyz, t_h, h, grass_u.wind, grass_u.wind_extra);
-    let w_prev = grass_wind_disp(b.pos_h.xyz, t_h, h, grass_u.prev_wind, grass_u.wind_extra);
+    var w_prev = w_cur;
+    if (!all(grass_u.prev_wind == grass_u.wind)) {
+        w_prev = grass_wind_disp(b.pos_h.xyz, t_h, h, grass_u.prev_wind, grass_u.wind_extra);
+    }
 
     let world = b.pos_h.xyz + base_local + w_cur;
     let prev_world = b.pos_h.xyz + base_local + w_prev;

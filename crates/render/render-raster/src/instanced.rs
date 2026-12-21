@@ -147,6 +147,10 @@ pub struct InstancedRenderer {
     shadow_masked_pipeline: wgpu::RenderPipeline,
     wind_layout: wgpu::BindGroupLayout,
     wind_buffer: wgpu::Buffer,
+    cached_instance_buffer: Option<wgpu::Buffer>,
+    cached_instance_capacity: usize,
+    cached_bind_group: Option<wgpu::BindGroup>,
+    cached_instances_hash: u64,
 }
 
 impl InstancedRenderer {
@@ -296,6 +300,10 @@ impl InstancedRenderer {
             shadow_masked_pipeline,
             wind_layout,
             wind_buffer,
+            cached_instance_buffer: None,
+            cached_instance_capacity: 0,
+            cached_bind_group: None,
+            cached_instances_hash: 0,
         }
     }
 
@@ -545,32 +553,52 @@ impl InstancedRenderer {
             };
         }
 
-        let instance_buffer = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("hestia.instanced.instances"),
-            contents: bytemuck::cast_slice(&instances),
-            usage: wgpu::BufferUsages::STORAGE,
-        });
-        let bind_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("hestia.instanced.bind"),
-            layout: &self.wind_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: self.wind_buffer.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: instance_buffer.as_entire_binding(),
-                },
-            ],
-        });
+        let raw_bytes: &[u8] = bytemuck::cast_slice(&instances);
+        let mut h = 0xcbf2_9ce4_8422_2325_u64;
+        for &b in raw_bytes {
+            h = (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        let need_alloc = self.cached_instance_buffer.is_none() || instances.len() > self.cached_instance_capacity;
+        if need_alloc {
+            let cap = instances.len().max(self.cached_instance_capacity.saturating_mul(2)).max(64);
+            let buf = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("hestia.instanced.instances"),
+                size: (cap * std::mem::size_of::<InstanceGpu>()) as wgpu::BufferAddress,
+                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            gpu.queue.write_buffer(&buf, 0, raw_bytes);
+            let bg = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("hestia.instanced.bind"),
+                layout: &self.wind_layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: self.wind_buffer.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: buf.as_entire_binding(),
+                    },
+                ],
+            });
+            self.cached_instance_capacity = cap;
+            self.cached_instance_buffer = Some(buf);
+            self.cached_bind_group = Some(bg);
+            self.cached_instances_hash = h;
+        } else if h != self.cached_instances_hash {
+            if let Some(buf) = self.cached_instance_buffer.as_ref() {
+                gpu.queue.write_buffer(buf, 0, raw_bytes);
+            }
+            self.cached_instances_hash = h;
+        }
 
         InstancedDrawList {
             batches,
             instances,
-            instance_buffer: Some(instance_buffer),
+            instance_buffer: self.cached_instance_buffer.clone(),
             material_set,
-            bind_group: Some(bind_group),
+            bind_group: self.cached_bind_group.clone(),
         }
     }
 

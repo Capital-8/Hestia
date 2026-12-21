@@ -211,7 +211,10 @@ struct VsOut {
 fn vs_gbuffer_instanced(in: VsIn, @builtin(instance_index) inst_idx: u32) -> VsOut {
     let inst = instances[inst_idx];
     let cur_local = apply_wind_local(in.position, in.wind_weights, inst, inst_wind.wind, inst_wind.params);
-    let prev_local = apply_wind_local(in.position, in.wind_weights, inst, inst_wind.prev_wind, inst_wind.params);
+    var prev_local = cur_local;
+    if (!all(inst_wind.prev_wind == inst_wind.wind)) {
+        prev_local = apply_wind_local(in.position, in.wind_weights, inst, inst_wind.prev_wind, inst_wind.params);
+    }
     let world = inst.model * vec4<f32>(cur_local, 1.0);
     let prev_world = inst.model * vec4<f32>(prev_local, 1.0);
 

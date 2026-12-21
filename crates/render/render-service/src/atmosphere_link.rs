@@ -1414,8 +1414,8 @@ pub struct AtmosphereLink {
     still_cloud_snapshot: Option<CloudPreviewSnapshot>,
     /// Captura em camadas (0.2.9): índice do lote dentro do bloco (`None` = quadro único).
     capture_cloud_batch: Option<u32>,
-    /// A composição do quadro corrente lê o alvo de tela das nuvens (captura em camadas).
-    layered_still_on: bool,
+    /// Chave da última nuvem full-res (`encode_live`) traçada no modo `still` de quadro inteiro.
+    still_live_key: Option<(u64, CloudCacheKey)>,
     /// Relógio de parede acumulado da prévia (s) e o instante do quadro anterior.
     preview_wall_seconds: f64,
     last_wall: Option<std::time::Instant>,
@@ -1728,7 +1728,7 @@ impl AtmosphereLink {
             last_preview_cloud: None,
             still_cloud_snapshot: None,
             capture_cloud_batch: None,
-            layered_still_on: false,
+            still_live_key: None,
             preview_wall_seconds: 0.0,
             last_wall: None,
             last_wall_delta: 1.0 / 60.0,
@@ -2298,7 +2298,30 @@ impl AtmosphereLink {
                     // (≥ 1 texel por pixel final; o cache octaédrico fica só para sombra, IBL e prévia).
                     let k = self.capture_cloud_batch.unwrap_or(0);
                     let recreated = clouds.ensure_live_sized(queue, self.width, self.height, true);
-                    if k < CLOUD_LAYERED_STILL_TRACES || recreated {
+                    let live_cam_key = {
+                        let mut h = 0xcbf2_9ce4_8422_2325_u64;
+                        let mut mix = |w: u32| {
+                            for b in w.to_le_bytes() {
+                                h = (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3);
+                            }
+                        };
+                        for col in &inv_view_proj {
+                            for &v in col {
+                                mix(v.to_bits());
+                            }
+                        }
+                        for &v in &camera_pos {
+                            mix(v.to_bits());
+                        }
+                        mix(self.width);
+                        mix(self.height);
+                        mix(k);
+                        h
+                    };
+                    let reuse_still_live = self.capture_cloud_batch.is_none()
+                        && !recreated
+                        && self.still_live_key.as_ref().is_some_and(|(ck, pk)| *ck == live_cam_key && *pk == key);
+                    if !reuse_still_live && (k < CLOUD_LAYERED_STILL_TRACES || recreated) {
                         let params = params_with_wind_and_time(settings, current, seconds as f32);
                         let wisp = settings.atmosphere.clouds.effective_wispiness(params.variety);
                         let frame_live = CloudsUniform::new(&params, &lighting)
@@ -2315,6 +2338,11 @@ impl AtmosphereLink {
                             params: [k, 0, 0, 1 | 0x400 | 0x800 | (CLOUD_LAYERED_STILL_SAMPLES.min(15) << 12)],
                         };
                         clouds.encode_live(queue, encoder, &frame_live, &live_frame);
+                        if self.capture_cloud_batch.is_none() {
+                            self.still_live_key = Some((live_cam_key, key));
+                        }
+                    } else if self.capture_cloud_batch.is_some() {
+                        self.still_live_key = None;
                     }
                     layered_still = true;
                 } else if CLOUD_LIVE_PREVIEW {

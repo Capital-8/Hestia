@@ -27,11 +27,11 @@ pub const RT_ALPHA_ATLAS_SIDE: u32 = 256;
 // spec: vegetação 0.3.0 §2 — máximo de folhas por nó folha do TLAS.
 const TLAS_LEAF_MAX: usize = 4;
 /// Quantidade de poses pré-deformadas compartilhadas por malha única de vegetação no TLAS dinâmico.
-pub const TLAS_WIND_POSE_COUNT: usize = 8;
+pub const TLAS_WIND_POSE_COUNT: usize = 4;
 /// Distância além da qual a vegetação fica estática no TLAS de vídeo (m).
 pub const TLAS_WIND_LOD_STATIC_DIST_M: f32 = 45.0;
 /// Distância abaixo da qual a vegetação usa balanço de tronco + banco de poses de folhas (m).
-pub const TLAS_WIND_LOD_FULL_DIST_M: f32 = 20.0;
+pub const TLAS_WIND_LOD_FULL_DIST_M: f32 = 12.0;
 /// Altura projetada mínima (px) abaixo da qual a instância fica estática no TLAS de vídeo.
 pub const TLAS_WIND_LOD_MIN_PX: f32 = 18.0;
 
@@ -96,7 +96,11 @@ pub struct TlasDynamicState {
     mesh_poses: HashMap<String, Vec<BuiltBlas>>,
     pub instances: Vec<TlasDynamicInstance>,
     pub tlas_node_capacity: u32,
-    raw_scratch: Vec<(Aabb, TlasInstanceGpu)>,
+    cached_nodes: Vec<GpuNode>,
+    cached_instances: Vec<TlasInstanceGpu>,
+    cached_order: Vec<u32>,
+    cached_bounds: Vec<Aabb>,
+    last_eval_key: Option<(bool, u32, u32, [u32; 2], [u32; 3], u32)>,
 }
 
 impl TlasDynamicState {
@@ -188,6 +192,65 @@ pub fn build_tlas_cpu_with_dynamic(
     build_poses: bool,
 ) -> (TlasCpuData, Option<TlasDynamicState>) {
     build_tlas_cpu_internal(scene, images, None, build_poses)
+}
+
+fn refit_blas_nodes(base_nodes: &[GpuNode], tri_order: &[u32], positions: &[[f32; 3]], indices: &[u32]) -> Vec<GpuNode> {
+    let mut nodes = base_nodes.to_vec();
+    let node_len = nodes.len();
+    let tri_bounds = |start: usize, count: usize| -> Aabb {
+        let mut b = Aabb::empty();
+        for &tri in &tri_order[start..(start + count).min(tri_order.len())] {
+            let base = tri as usize * 3;
+            let p0 = positions[indices[base] as usize];
+            let p1 = positions[indices[base + 1] as usize];
+            let p2 = positions[indices[base + 2] as usize];
+            b.min[0] = b.min[0].min(p0[0].min(p1[0]).min(p2[0]));
+            b.min[1] = b.min[1].min(p0[1].min(p1[1]).min(p2[1]));
+            b.min[2] = b.min[2].min(p0[2].min(p1[2]).min(p2[2]));
+            b.max[0] = b.max[0].max(p0[0].max(p1[0]).max(p2[0]));
+            b.max[1] = b.max[1].max(p0[1].max(p1[1]).max(p2[1]));
+            b.max[2] = b.max[2].max(p0[2].max(p1[2]).max(p2[2]));
+        }
+        b
+    };
+    let child_union = |c: &GpuNode| -> Aabb {
+        let l = Aabb { min: c.left_min, max: c.left_max };
+        if c.right_count != 0 || c.right_child != 0 {
+            l.union(&Aabb { min: c.right_min, max: c.right_max })
+        } else {
+            l
+        }
+    };
+    // `Bvh::build` sempre aloca o nó pai com índice estritamente menor que seus filhos.
+    for ni in (0..node_len).rev() {
+        let (lc, lcnt, rc, rcnt) = (
+            nodes[ni].left_child as usize,
+            nodes[ni].left_count as usize,
+            nodes[ni].right_child as usize,
+            nodes[ni].right_count as usize,
+        );
+        let lb = if lcnt > 0 {
+            tri_bounds(lc, lcnt)
+        } else if lc < node_len {
+            child_union(&nodes[lc])
+        } else {
+            Aabb::empty()
+        };
+        let rb = if rcnt > 0 {
+            tri_bounds(rc, rcnt)
+        } else if rc != 0 && rc < node_len {
+            child_union(&nodes[rc])
+        } else {
+            Aabb::empty()
+        };
+        nodes[ni].left_min = lb.min;
+        nodes[ni].left_max = lb.max;
+        if rcnt != 0 || rc != 0 {
+            nodes[ni].right_min = rb.min;
+            nodes[ni].right_max = rb.max;
+        }
+    }
+    nodes
 }
 
 fn build_pose_positions(mesh: &SceneMesh, base_positions: &[[f32; 3]], pose_idx: usize, is_palm: bool) -> Vec<[f32; 3]> {
@@ -383,28 +446,27 @@ fn build_tlas_cpu_internal(
         let pose_total = if build_poses { TLAS_WIND_POSE_COUNT } else { 1 };
         let is_palm = palm_hashes.contains(hash);
         let mut poses_for_mesh = Vec::with_capacity(pose_total);
+        let Ok(base_bvh) = Bvh::build(&base_positions, &indices) else {
+            continue;
+        };
+        let base_nodes = pack_nodes(&base_bvh);
         for pose_idx in 0..pose_total {
             let positions = if pose_idx == 0 {
                 base_positions.clone()
             } else {
                 build_pose_positions(mesh, &base_positions, pose_idx, is_palm)
             };
-            let Ok(bvh) = Bvh::build(&positions, &indices) else {
-                if pose_idx == 0 {
-                    break;
-                }
-                if let Some(first) = poses_for_mesh.first().cloned() {
-                    poses_for_mesh.push(first);
-                }
-                continue;
-            };
             let node_offset = blas_nodes.len() as u32;
             let tri_offset = blas_tris.len() as u32;
             let surf_offset = blas_surfaces.len() as u32;
             let alpha_offset = alpha_uvs.len() as u32;
 
-            blas_nodes.extend(pack_nodes(&bvh));
-            blas_tris.extend(pack_tris(&bvh, &positions, &indices));
+            if pose_idx == 0 {
+                blas_nodes.extend_from_slice(&base_nodes);
+            } else {
+                blas_nodes.extend(refit_blas_nodes(&base_nodes, &base_bvh.tri_order, &positions, &indices));
+            }
+            blas_tris.extend(pack_tris(&base_bvh, &positions, &indices));
 
             let mut local_surfs = tri_base_surfs.clone();
             for tri in 0..tri_count {
@@ -531,7 +593,11 @@ fn build_tlas_cpu_internal(
     let dynamic_state = if build_poses && !dynamic_instances.is_empty() {
         Some(TlasDynamicState {
             mesh_poses,
-            raw_scratch: Vec::with_capacity(dynamic_instances.len()),
+            cached_nodes: veg_nodes[..tlas_node_count as usize].to_vec(),
+            cached_instances: ordered_instances.clone(),
+            cached_order: tlas_order.clone(),
+            cached_bounds: vec![Aabb::empty(); ordered_instances.len()],
+            last_eval_key: None,
             instances: dynamic_instances,
             tlas_node_capacity: tlas_node_count,
         })
@@ -711,7 +777,7 @@ impl TlasGpu {
     }
 
     /// Atualiza as matrizes das instâncias, a seleção de pose do banco compartilhado e os nós
-    /// do TLAS **in-place** na GPU (zero realocação, zero reconstrução de BLAS).
+    /// do TLAS **in-place** na GPU (zero realocação, zero reconstrução de BLAS, refit O(N)).
     #[allow(clippy::too_many_arguments)]
     pub fn update_dynamic_tlas(
         &mut self,
@@ -723,40 +789,62 @@ impl TlasGpu {
         camera_pos: [f32; 3],
         proj_focal_px: f32,
     ) -> bool {
-        let Some((tlas_nodes, ordered_instances)) = evaluate_dynamic_tlas_cpu(dyn_state, wind, time_sec, dir, camera_pos, proj_focal_px) else {
+        let updated = refit_dynamic_tlas_in_place(dyn_state, wind, time_sec, dir, camera_pos, proj_focal_px);
+        if !updated {
             return false;
-        };
-        queue.write_buffer(&self.veg_nodes_buf, 0, bytemuck::cast_slice(&tlas_nodes));
-        queue.write_buffer(&self.tlas_instances_buf, 0, bytemuck::cast_slice(&ordered_instances));
+        }
+        queue.write_buffer(&self.veg_nodes_buf, 0, bytemuck::cast_slice(&dyn_state.cached_nodes));
+        queue.write_buffer(&self.tlas_instances_buf, 0, bytemuck::cast_slice(&dyn_state.cached_instances));
         true
     }
 }
 
-/// Calcula em CPU os nós do TLAS e instâncias atualizadas para o instante `time_sec`, aplicando:
-/// - LOD por distância (`> 45 m` ou `< 18 px` estática; `20..45 m` só tronco; `<= 20 m` tronco + pose);
-/// - Ciclo de poses quantizado para fechamento exato em `wind.loop_sec > 0`.
-#[must_use]
-pub fn evaluate_dynamic_tlas_cpu(
+/// Refit O(N) in-place dos nós e instâncias do TLAS preservando a topologia inicial sem ordenar
+/// nem realocar vetores. Devolve `true` se o estado mudou e precisa subir para a GPU.
+fn refit_dynamic_tlas_in_place(
     dyn_state: &mut TlasDynamicState,
     wind: &WindParams,
     time_sec: f32,
     dir: [f32; 2],
     camera_pos: [f32; 3],
     proj_focal_px: f32,
-) -> Option<(Vec<GpuNode>, Vec<TlasInstanceGpu>)> {
-    if dyn_state.instances.is_empty() || dyn_state.tlas_node_capacity == 0 {
-        return None;
+) -> bool {
+    if dyn_state.instances.is_empty() || dyn_state.cached_nodes.is_empty() || dyn_state.cached_order.len() != dyn_state.cached_instances.len() {
+        return false;
     }
     let t_eff = if wind.loop_sec > 1e-4 && wind.loop_sec.is_finite() {
         time_sec.rem_euclid(wind.loop_sec)
     } else {
         time_sec
     };
+    let eval_key = (
+        wind.enabled,
+        wind.intensity.to_bits(),
+        t_eff.to_bits(),
+        [dir[0].to_bits(), dir[1].to_bits()],
+        [camera_pos[0].to_bits(), camera_pos[1].to_bits(), camera_pos[2].to_bits()],
+        proj_focal_px.to_bits(),
+    );
+    if dyn_state.last_eval_key == Some(eval_key) {
+        return false;
+    }
+    dyn_state.last_eval_key = Some(eval_key);
+
     let pose_omega = quantize_omega(std::f32::consts::TAU * 0.55, wind.loop_sec);
     let pose_hz = pose_omega / std::f32::consts::TAU;
+    let tlas_node_count = dyn_state.cached_nodes.len() as u32;
+    let focal = proj_focal_px.max(1.0);
+    let wind_on = wind.enabled && wind.intensity > 1e-4;
 
-    dyn_state.raw_scratch.clear();
-    for inst in &dyn_state.instances {
+    if dyn_state.cached_bounds.len() != dyn_state.cached_instances.len() {
+        dyn_state.cached_bounds.resize(dyn_state.cached_instances.len(), Aabb::empty());
+    }
+
+    for slot in 0..dyn_state.cached_order.len() {
+        let orig_idx = dyn_state.cached_order[slot] as usize;
+        let Some(inst) = dyn_state.instances.get(orig_idx) else {
+            continue;
+        };
         let Some(poses) = dyn_state.mesh_poses.get(&inst.mesh_hash) else {
             continue;
         };
@@ -767,9 +855,9 @@ pub fn evaluate_dynamic_tlas_cpu(
         let dy = inst.world_origin_xy[1] - camera_pos[1];
         let dz = inst.base_model.0[14] + inst.height_m * 0.5 - camera_pos[2];
         let dist = (dx * dx + dy * dy + dz * dz).sqrt();
-        let px_h = inst.height_m * proj_focal_px.max(1.0) / dist.max(0.5);
+        let px_h = inst.height_m * focal / dist.max(0.5);
 
-        let (sway_model, pose_idx) = if !wind.enabled || wind.intensity <= 1e-4 || dist > TLAS_WIND_LOD_STATIC_DIST_M || px_h < TLAS_WIND_LOD_MIN_PX {
+        let (sway_model, pose_idx) = if !wind_on || dist > TLAS_WIND_LOD_STATIC_DIST_M || px_h < TLAS_WIND_LOD_MIN_PX {
             (inst.base_model, 0_usize)
         } else if dist > TLAS_WIND_LOD_FULL_DIST_M {
             let lod_scale = ((TLAS_WIND_LOD_STATIC_DIST_M - dist) / (TLAS_WIND_LOD_STATIC_DIST_M - TLAS_WIND_LOD_FULL_DIST_M)).clamp(0.25, 1.0);
@@ -790,27 +878,87 @@ pub fn evaluate_dynamic_tlas_cpu(
         let Some(inv_m) = sway_model.inverse() else {
             continue;
         };
-        let world_box = transform_aabb(blas.local_bounds, &sway_model);
-        dyn_state.raw_scratch.push((
-            world_box,
-            TlasInstanceGpu {
-                inv_model: cols(&inv_m),
-                model: cols(&sway_model),
-                tint_flags: [inst.tint_lin[0], inst.tint_lin[1], inst.tint_lin[2], inst.wind_amp],
-                offsets: [blas.node_offset, blas.tri_offset, blas.surf_offset, blas.alpha_offset],
-            },
-        ));
+        dyn_state.cached_bounds[slot] = transform_aabb(blas.local_bounds, &sway_model);
+        dyn_state.cached_instances[slot] = TlasInstanceGpu {
+            inv_model: cols(&inv_m),
+            model: cols(&sway_model),
+            tint_flags: [inst.tint_lin[0], inst.tint_lin[1], inst.tint_lin[2], inst.wind_amp],
+            offsets: [blas.node_offset.saturating_add(tlas_node_count), blas.tri_offset, blas.surf_offset, blas.alpha_offset],
+        };
     }
 
-    let (tlas_nodes, mut ordered_instances, _) = build_tlas_bvh(&dyn_state.raw_scratch);
-    if tlas_nodes.len() > dyn_state.tlas_node_capacity as usize {
+    // Refit bottom-up O(N): em `build_tlas_bvh`, todo nó pai tem índice menor que seus filhos.
+    let node_len = dyn_state.cached_nodes.len();
+    for ni in (0..node_len).rev() {
+        let left_child = dyn_state.cached_nodes[ni].left_child as usize;
+        let left_count = dyn_state.cached_nodes[ni].left_count as usize;
+        let right_child = dyn_state.cached_nodes[ni].right_child as usize;
+        let right_count = dyn_state.cached_nodes[ni].right_count as usize;
+
+        let lb = if left_count > 0 {
+            let mut b = Aabb::empty();
+            for s in left_child..(left_child + left_count).min(dyn_state.cached_bounds.len()) {
+                b = b.union(&dyn_state.cached_bounds[s]);
+            }
+            b
+        } else if left_child < node_len {
+            let c = &dyn_state.cached_nodes[left_child];
+            let l = Aabb { min: c.left_min, max: c.left_max };
+            if c.right_count != 0 || c.right_child != 0 {
+                l.union(&Aabb { min: c.right_min, max: c.right_max })
+            } else {
+                l
+            }
+        } else {
+            Aabb::empty()
+        };
+
+        let rb = if right_count > 0 {
+            let mut b = Aabb::empty();
+            for s in right_child..(right_child + right_count).min(dyn_state.cached_bounds.len()) {
+                b = b.union(&dyn_state.cached_bounds[s]);
+            }
+            b
+        } else if right_child != 0 && right_child < node_len {
+            let c = &dyn_state.cached_nodes[right_child];
+            let l = Aabb { min: c.left_min, max: c.left_max };
+            if c.right_count != 0 || c.right_child != 0 {
+                l.union(&Aabb { min: c.right_min, max: c.right_max })
+            } else {
+                l
+            }
+        } else {
+            Aabb::empty()
+        };
+
+        let n = &mut dyn_state.cached_nodes[ni];
+        n.left_min = lb.min;
+        n.left_max = lb.max;
+        if right_count != 0 || right_child != 0 {
+            n.right_min = rb.min;
+            n.right_max = rb.max;
+        }
+    }
+    true
+}
+
+/// Calcula em CPU os nós do TLAS e instâncias atualizadas para o instante `time_sec`, aplicando:
+/// - LOD por distância (`> 45 m` ou `< 18 px` estática; `20..45 m` só tronco; `<= 20 m` tronco + pose);
+/// - Ciclo de poses quantizado para fechamento exato em `wind.loop_sec > 0`.
+#[must_use]
+pub fn evaluate_dynamic_tlas_cpu(
+    dyn_state: &mut TlasDynamicState,
+    wind: &WindParams,
+    time_sec: f32,
+    dir: [f32; 2],
+    camera_pos: [f32; 3],
+    proj_focal_px: f32,
+) -> Option<(Vec<GpuNode>, Vec<TlasInstanceGpu>)> {
+    if dyn_state.instances.is_empty() || dyn_state.tlas_node_capacity == 0 {
         return None;
     }
-    let tlas_node_count = tlas_nodes.len() as u32;
-    for inst in &mut ordered_instances {
-        inst.offsets[0] = inst.offsets[0].saturating_add(tlas_node_count);
-    }
-    Some((tlas_nodes, ordered_instances))
+    let _ = refit_dynamic_tlas_in_place(dyn_state, wind, time_sec, dir, camera_pos, proj_focal_px);
+    Some((dyn_state.cached_nodes.clone(), dyn_state.cached_instances.clone()))
 }
 
 fn collect_static_alpha_uvs(scene: &SceneSnapshot, mat_alpha: &HashMap<&str, (f32, f32)>) -> Vec<TriAlphaUv> {
