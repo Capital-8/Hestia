@@ -74,6 +74,10 @@ const RECESSADAS = new Set([
   'fam_placa_modular',
   'fam_interruptor_duplo',
   'fam_interruptor_triplo',
+  'fam_tomada_dupla_4x2',
+  'fam_tomada_tripla_4x2',
+  'fam_interruptor_1_tomada_4x2',
+  'fam_interruptor_2_tomadas_4x2',
 ]);
 
 type Caixa = { min: [number, number, number]; max: [number, number, number] };

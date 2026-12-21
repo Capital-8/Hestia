@@ -96,8 +96,9 @@ describe('Interruptor duplo e Interruptor triplo no motor (ficha elet-fix-placa-
       }
       const vermelho = resolverFamilia(f, { tipoId: f.tipoPadrao, valores: { tensao: 220, led: true } });
       expect(vermelho.erros).toEqual([]);
-      expect((vermelho.corpos ?? []).some((c) => c.id === 'interruptor_face_vermelha')).toBe(true);
-      expect((vermelho.corpos ?? []).some((c) => c.id === 'interruptor_face_clara')).toBe(false);
+      const vermelhas = (vermelho.corpos ?? []).filter((c) => /^interruptor_tecla\d+_vermelha$/.test(c.id));
+      expect(vermelhas).toHaveLength(quantidade);
+      expect((vermelho.corpos ?? []).some((c) => /^interruptor_tecla\d+_clara$/.test(c.id))).toBe(false);
       expect((vermelho.corpos ?? []).some((c) => c.id === 'interruptor_led')).toBe(true);
     });
   }
