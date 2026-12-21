@@ -146,6 +146,7 @@ export function gruposDeVistas(p: Project, lang: Lang): GrupoVistas[] {
   addTabela('ferros', 'cvs_ins_table_rebar', temTabelaFerros(p));
   const temArmadura = Object.values(p.elements).some((e) => temArmaduraDefinida(p, e));
   addTabela('resumoAco', 'cvs_ins_table_steel_summary', temArmadura);
+  addTabela('tabelaPesos', 'cvs_ins_table_pesos', temArmadura);
   if (projectSheets(p).length > 0) doPrograma.push({ key: 'sched:sheetlist', label: t(lang, 'cvs_ins_table_sheetlist'), view: { kind: 'sheetList' } });
   // Detalhes de armadura (apresentação, sem cálculo): uma entrada por marca (elementos com marca) ou por elemento sem marca.
   const detalhesArmadura: FonteVista[] = [];

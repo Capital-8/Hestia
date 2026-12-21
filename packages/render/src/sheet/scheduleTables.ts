@@ -10,10 +10,11 @@ import {
   buildStairSchedule,
   buildWallSchedule,
 } from '@hestia/engine';
-import { elementosDoDetalheArmadura, formatQuantity, tabelaFerrosDoProjeto, unitsOf, type ArmaduraDetailKind, type Id, type Project, type Quantity, type SheetViewport, type SheetViewSource } from '@hestia/model';
+import { elementosDoDetalheArmadura, formatQuantity, formatarNumeroTabelaFerros, tabelaFerrosDoProjeto, unitsOf, type ArmaduraDetailKind, type Id, type Project, type Quantity, type SheetTableBlock, type SheetViewport, type SheetViewSource } from '@hestia/model';
 import { t, type Lang } from '../i18n.ts';
 import { paperTableHeightMm, paperTablePartsOf, type PaperTableContent, type PaperTableRow } from './paperTable.ts';
-import type { ViewportParts } from './types.ts';
+import { TABELA_BLOCO_ESPACO_MM } from './tabelaPaginacao.ts';
+import { emptyParts, type ViewportParts } from './types.ts';
 
 /** Quadros/quantitativos do programa desenhados em mm de papel na prancha (mesmo desenho na tela, PDF e DXF). */
 const num = (p: Project, q: Quantity, v: number, decimals = 2): string =>
@@ -293,7 +294,8 @@ function conteudoDaTabela(p: Project, view: ScheduleView, lang: Lang): PaperTabl
       };
     }
     case 'ferros': {
-      const tf = tabelaFerrosDoProjeto(projetoComEscopo(p, view));
+      const tf = tabelaFerrosDoProjeto(projetoComEscopo(p, view), { lang });
+      const fmt = (v: number, casas: number): string => formatarNumeroTabelaFerros(v, casas, lang);
       const rows: PaperTableRow[] = [];
       for (const g of tf.grupos) {
         rows.push({ strong: true, cells: [g.pecas > 1 ? `${g.marca} x ${g.pecas} ${t(lang, 'rn_rebar_pieces')}` : g.marca, '', '', '', ''] });
@@ -301,21 +303,21 @@ function conteudoDaTabela(p: Project, view: ScheduleView, lang: Lang): PaperTabl
           rows.push({
             cells: [
               pos.posicao,
-              pos.bitolaMm.toFixed(1),
+              fmt(pos.bitolaMm, 1),
               String(pos.quantidade),
               String(pos.comprimentoUnitarioCm),
-              num(p, 'length', pos.comprimentoTotalM, 3),
+              fmt(pos.comprimentoTotalM, 3),
             ],
           });
         }
         for (const tb of g.totaisPorBitola) {
           rows.push({
             strong: true,
-            cells: [title('rn_rebar_total'), `Ø${tb.bitolaMm.toFixed(1)}`, '', '', num(p, 'length', tb.comprimentoTotalM, 3)],
+            cells: [title('rn_rebar_total'), `Ø${fmt(tb.bitolaMm, 1)}`, '', '', fmt(tb.comprimentoTotalM, 3)],
           });
         }
       }
-      return {
+      return pesosProporcionais({
         title: title('rn_sheet_schedule_rebar'),
         widthMm: 190,
         columns: [
@@ -326,43 +328,95 @@ function conteudoDaTabela(p: Project, view: ScheduleView, lang: Lang): PaperTabl
           { label: t(lang, 'rn_rebar_col_total_m'), weight: 0.30, right: true },
         ],
         rows,
-      };
+      });
     }
-    case 'resumoAco': {
-      const tf = tabelaFerrosDoProjeto(projetoComEscopo(p, view));
+    case 'resumoAco':
+    case 'tabelaPesos': {
+      const tf = tabelaFerrosDoProjeto(projetoComEscopo(p, view), { lang, ...(view.perdaPct !== undefined ? { perdaPct: view.perdaPct } : {}) });
+      const fmt = (v: number, casas: number): string => formatarNumeroTabelaFerros(v, casas, lang);
       const rows: PaperTableRow[] = tf.resumo.porBitola.map((b) => ({
-        cells: [`Ø${b.bitolaMm.toFixed(1)}`, num(p, 'length', b.comprimentoTotalM, 3), num2(b.pesoKg)],
+        cells: [`Ø${fmt(b.bitolaMm, 1)}`, fmt(b.comprimentoTotalM, 3), fmt(b.pesoKg, 3)],
       }));
       rows.push({
         strong: true,
-        cells: [title('rn_sheet_schedule_total'), num(p, 'length', tf.resumo.total.comprimentoTotalM, 3), num2(tf.resumo.total.pesoKg)],
+        cells: [title('rn_sheet_schedule_total'), fmt(tf.resumo.total.comprimentoTotalM, 3), fmt(tf.resumo.total.pesoKg, 3)],
       });
-      return {
-        title: title('rn_sheet_schedule_resumo_aco'),
+      const pesoLabel = table === 'tabelaPesos' && tf.perdaPct > 0
+        ? `${t(lang, 'rn_rebar_col_weight')} +${fmt(tf.perdaPct, 2)}%`
+        : t(lang, 'rn_rebar_col_weight');
+      return pesosProporcionais({
+        title: title(table === 'tabelaPesos' ? 'rn_sheet_schedule_tabela_pesos' : 'rn_sheet_schedule_resumo_aco'),
         widthMm: 165,
         columns: [
-          { label: t(lang, 'rn_rebar_col_diameter'), weight: 0.26 },
+          { label: t(lang, 'rn_rebar_col_diameter'), weight: 0.26, right: true },
           { label: t(lang, 'rn_rebar_col_total_m'), weight: 0.4, right: true },
-          { label: t(lang, 'rn_rebar_col_weight'), weight: 0.34, right: true },
+          { label: pesoLabel, weight: 0.34, right: true },
         ],
         rows,
-      };
+      });
     }
   }
 }
 
-function num2(v: number): string {
-  return (Number.isFinite(v) ? v : 0).toFixed(3).replace('.', ',');
+/** Largura das colunas proporcional ao conteúdo (cabeçalho e células), sem espalhar valores na folha. */
+function pesosProporcionais(content: PaperTableContent): PaperTableContent {
+  const pesos = content.columns.map((c, i) => {
+    let maior = c.label.length;
+    for (const row of content.rows) maior = Math.max(maior, (row.cells[i] ?? '').length);
+    return Math.max(4, maior);
+  });
+  const soma = pesos.reduce((s, w) => s + w, 0) || 1;
+  return {
+    ...content,
+    columns: content.columns.map((c, i) => ({ ...c, weight: pesos[i]! / soma })),
+  };
+}
+
+/** Conteúdo (linhas, colunas e título) do quadro completo, antes de qualquer quebra em blocos. */
+export function scheduleTableContent(p: Project, view: ScheduleView, lang: Lang = 'pt'): PaperTableContent {
+  return conteudoDaTabela(p, view, lang);
+}
+
+function faixaDoBloco(bloco: SheetTableBlock, total: number): { inicio: number; fim: number } {
+  const inicio = Math.min(total, Math.max(0, Math.trunc(Number.isFinite(bloco.linhaInicio) ? bloco.linhaInicio : 0)));
+  const fim = Math.min(total, Math.max(inicio, Math.trunc(Number.isFinite(bloco.linhaFim) ? bloco.linhaFim : inicio)));
+  return { inicio, fim };
 }
 
 /** Tamanho (mm de papel) do quadro, contando as linhas: o mesmo usado na inserção e no desenho. */
 export function scheduleTableSizeMm(p: Project, view: ScheduleView, lang: Lang = 'pt'): { w: number; h: number } {
   const content = conteudoDaTabela(p, view, lang);
+  if (Array.isArray(view.blocos) && view.blocos.length > 0) {
+    const total = content.rows.length;
+    const alturas = view.blocos.map((b) => {
+      const { inicio, fim } = faixaDoBloco(b, total);
+      return paperTableHeightMm(fim - inicio);
+    });
+    const w = view.blocos.length * content.widthMm + Math.max(0, view.blocos.length - 1) * TABELA_BLOCO_ESPACO_MM;
+    return { w, h: Math.max(0, ...alturas) };
+  }
   return { w: content.widthMm, h: paperTableHeightMm(content.rows.length) };
 }
 
 /** Desenho do quadro na caixa da vista, em mm de papel. */
 export function scheduleTablePartsOf(p: Project, vp: SheetViewport, view: ScheduleView, lang: Lang = 'pt'): ViewportParts {
-  return paperTablePartsOf(vp, conteudoDaTabela(p, view, lang), lang);
+  const content = conteudoDaTabela(p, view, lang);
+  if (!Array.isArray(view.blocos) || view.blocos.length === 0) return paperTablePartsOf(vp, content, lang);
+  const out = emptyParts();
+  const total = content.rows.length;
+  for (const [i, bloco] of view.blocos.entries()) {
+    const { inicio, fim } = faixaDoBloco(bloco, total);
+    const rows = content.rows.slice(inicio, fim);
+    const blocoContent: PaperTableContent = { ...content, rows };
+    const h = paperTableHeightMm(rows.length);
+    const x = vp.at.x + i * (content.widthMm + TABELA_BLOCO_ESPACO_MM);
+    const y = vp.at.y + Math.max(0, vp.size.h - h);
+    const partes = paperTablePartsOf({ at: { x, y }, size: { w: content.widthMm, h } }, blocoContent, lang);
+    out.fills.push(...partes.fills);
+    out.paths.push(...partes.paths);
+    out.texts.push(...partes.texts);
+    if (partes.images) out.images = [...(out.images ?? []), ...partes.images];
+  }
+  return out;
 }
 

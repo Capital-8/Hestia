@@ -1,19 +1,22 @@
-import { Fragment, useId, useMemo, useState, type ReactElement } from 'react';
-import { csvTabelaFerros, tabelaFerrosDoProjeto, type Id } from '@hestia/model';
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactElement } from 'react';
+import { csvTabelaFerros, elementosEstruturaisComArmadura, formatarNumeroTabelaFerros, tabelaFerrosDoProjeto, type Id } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
 import { entregarArquivo } from '../../editor/entregarArquivo.ts';
 import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { activateView } from '../../editor/viewTabActions.ts';
-import { colocarTabelaFerrosNaPrancha } from '../../editor/tabelaFerrosSheet.ts';
-import { Botao, CampoNumero, Dica, Janela, LinhaCampo, Rodape, Vazio } from '../kit/index.ts';
+import { alternarEscopoElemento, escopoInicialTabelaFerros, numerarMarcasAoTabelaFerros } from '../../editor/tabelaFerrosAcoes.ts';
+import { colocarTabelaFerrosNaPrancha, type TabelaFerrosPrancha } from '../../editor/tabelaFerrosSheet.ts';
+import { Alternar, Aviso, Botao, CampoNumero, Dica, Janela, LinhaCampo, Rodape, Vazio } from '../kit/index.ts';
 import { fecharTabelaFerros, useTabelaFerrosUi } from './tabelaFerrosStore.ts';
 import './tabelaFerrosPainel.css';
 
 /**
  * Painel "Tabela de ferros" (abre pelo ribbon da aba Estrutura): lista as posições N por elemento/marca, o resumo de
- * aço e permite renumerar (sobrescrita manual em `armaduraPosicoes`), exportar CSV e colocar a tabela na prancha.
- * Fechado não assina o projeto nem gera barras; aberto reaproveita o cache por elemento.
+ * aço e a tabela dos pesos, permite escolher os elementos (seleção inicial = seleção do modelo), renumerar (sobrescrita
+ * manual em `armaduraPosicoes`), exportar CSV e colocar os quadros na prancha com quebra automática em blocos/folhas.
+ * Fechado não assina o projeto nem gera barras; aberto reaproveita o cache por elemento e numera marcas vazias em um
+ * único passo de desfazer.
  */
 export function TabelaFerrosPainel({ aberto: abertoProp }: { aberto?: boolean }): ReactElement | null {
   const abertoLoja = useTabelaFerrosUi((s) => s.aberto);
@@ -22,8 +25,7 @@ export function TabelaFerrosPainel({ aberto: abertoProp }: { aberto?: boolean })
 }
 
 function numero(v: number, casas: number, lang: 'pt' | 'en' | 'es' | 'de' | 'fr' | 'it' | 'pl' = 'pt'): string {
-  const texto = (Math.round(v * 10 ** casas) / 10 ** casas).toFixed(casas);
-  return lang === 'en' ? texto : texto.replace('.', ',');
+  return formatarNumeroTabelaFerros(v, casas, lang);
 }
 
 function TabelaFerrosAberta(): ReactElement {
@@ -31,9 +33,25 @@ function TabelaFerrosAberta(): ReactElement {
   const { t, lang } = useT();
   const [perdaPct, setPerdaPct] = useState(0);
   const [mensagem, setMensagem] = useState<string | null>(null);
+  const [escopo, setEscopo] = useState<Id[] | null>(() => escopoInicialTabelaFerros(editor.project, useUi.getState().selection));
+  const [numeracao, setNumeracao] = useState<{ marcas: string[] } | null>(null);
+  const numerouRef = useRef(false);
   const idPerda = useId().replace(/[^a-zA-Z0-9_-]/g, '');
-  const tabela = useMemo(() => tabelaFerrosDoProjeto(project, { perdaPct }), [project, perdaPct]);
   const fechar = (): void => { fecharTabelaFerros(); };
+
+  useEffect(() => {
+    if (numerouRef.current) return;
+    numerouRef.current = true;
+    const assignments = numerarMarcasAoTabelaFerros(editor.store, lang);
+    if (assignments.length > 0) setNumeracao({ marcas: assignments.map((a) => a.marca) });
+  }, [lang]);
+
+  const elegiveis = useMemo(() => elementosEstruturaisComArmadura(project), [project]);
+  const todosIds = useMemo(() => elegiveis.map((e) => e.id), [elegiveis]);
+  const tabela = useMemo(
+    () => tabelaFerrosDoProjeto(project, { perdaPct, lang, ...(escopo !== null ? { elementoIds: escopo } : {}) }),
+    [project, perdaPct, lang, escopo],
+  );
 
   const renumerar = (elementoIds: readonly Id[], chave: string, numeroNovo: number): void => {
     if (!Number.isFinite(numeroNovo) || !Number.isInteger(numeroNovo) || numeroNovo < 1) return;
@@ -61,18 +79,30 @@ function TabelaFerrosAberta(): ReactElement {
     setMensagem(null);
   };
 
+  const desfazerNumeracao = (): void => {
+    editor.undo();
+    setNumeracao(null);
+  };
+
   const exportar = (): void => {
     const nome = `${(project.name || 'projeto').replace(/[^\w-]+/g, '_')}-tabela-de-ferros.csv`;
-    void entregarArquivo({ nome, conteudo: csvTabelaFerros(project, { lang, perdaPct }) }).then((r) => {
+    void entregarArquivo({
+      nome,
+      conteudo: csvTabelaFerros(project, { lang, perdaPct, ...(escopo !== null ? { elementoIds: escopo } : {}) }),
+    }).then((r) => {
       setMensagem(r === 'falhou' ? t('tf_exportar_falhou') : null);
     });
   };
 
-  const colocar = (): void => {
+  const colocar = (tabelaQuadro: TabelaFerrosPrancha = 'ferros'): void => {
     try {
       const st = useUi.getState();
       const sheetAtual = st.view === 'sheet' ? st.sheetId : null;
-      const r = colocarTabelaFerrosNaPrancha(editor.store, sheetAtual);
+      const r = colocarTabelaFerrosNaPrancha(editor.store, sheetAtual, {
+        tabela: tabelaQuadro,
+        perdaPct,
+        ...(escopo !== null ? { elementoIds: escopo } : {}),
+      });
       if (r.criouPrancha) activateView({ kind: 'sheet', sheetId: r.sheetId });
       useUi.setState({ status: { key: r.criouPrancha ? 'tf_sem_prancha' : 'tf_na_prancha' } });
       fechar();
@@ -82,6 +112,9 @@ function TabelaFerrosAberta(): ReactElement {
   };
 
   const temLinhas = tabela.linhas.length > 0;
+  const pesoRotulo = perdaPct > 0
+    ? `${t('tf_col_peso')} +${numero(perdaPct, 2, lang)}%`
+    : t('tf_col_peso');
   return (
     <Janela
       id="tabela-ferros"
@@ -95,7 +128,7 @@ function TabelaFerrosAberta(): ReactElement {
           extras={
             <>
               <Botao disabled={!temLinhas} onClick={exportar}>{t('tf_exportar')}</Botao>
-              <Botao variante="primary" disabled={!temLinhas} onClick={colocar}>{t('tf_colocar')}</Botao>
+              <Botao variante="primary" disabled={!temLinhas} onClick={() => colocar('ferros')}>{t('tf_colocar')}</Botao>
             </>
           }
           onFechar={fechar}
@@ -120,6 +153,37 @@ function TabelaFerrosAberta(): ReactElement {
         </LinhaCampo>
         <Dica>{t('tf_renumerar_dica')}</Dica>
       </div>
+      {numeracao ? (
+        <Aviso nivel="info">
+          <div className="tf-aviso-numeracao">
+            <span>{t('tf_numeracao_aviso', { marcas: numeracao.marcas.join(', ') })}</span>
+            <Botao variante="small" onClick={desfazerNumeracao}>{t('tf_desfazer')}</Botao>
+          </div>
+        </Aviso>
+      ) : null}
+      {elegiveis.length > 1 ? (
+        <div className="tf-escopo">
+          <div className="tf-escopo-cab">
+            <span className="tf-subtitulo">{t('tf_elementos')}</span>
+            <Dica>{t('tf_escopo_dica')}</Dica>
+          </div>
+          <div className="tf-escopo-lista">
+            {elegiveis.map((el) => {
+              const marca = typeof el.marca === 'string' && el.marca.trim() !== '' ? el.marca.trim() : (('mark' in el && typeof el.mark === 'string' && el.mark.trim() !== '') ? el.mark.trim() : el.id);
+              const ativo = escopo === null || escopo.includes(el.id);
+              return (
+                <Alternar
+                  key={el.id}
+                  checked={ativo}
+                  onChange={() => setEscopo((atual) => alternarEscopoElemento(atual, todosIds, el.id))}
+                >
+                  {marca}
+                </Alternar>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
       {mensagem ? <div className="tf-msg" role="alert">{mensagem}</div> : null}
       {!temLinhas ? (
         <Vazio>{t('tf_vazio')}</Vazio>
@@ -129,56 +193,97 @@ function TabelaFerrosAberta(): ReactElement {
             <thead>
               <tr>
                 <th scope="col">{t('tf_col_pos')}</th>
-                <th scope="col">{t('tf_col_bitola')}</th>
+                <th scope="col" className="num">{t('tf_col_bitola')}</th>
                 <th scope="col">{t('tf_col_aco')}</th>
-                <th scope="col">{t('tf_col_qtd')}</th>
-                <th scope="col">{t('tf_col_unit')}</th>
-                <th scope="col">{t('tf_col_total')}</th>
-                <th scope="col">{t('tf_col_peso')}</th>
+                <th scope="col" className="num">{t('tf_col_qtd')}</th>
+                <th scope="col" className="num">{t('tf_col_unit')}</th>
+                <th scope="col" className="num">{t('tf_col_total')}</th>
+                <th scope="col" className="num">{t('tf_col_peso')}</th>
               </tr>
             </thead>
             <tbody>
-              {tabela.grupos.map((g) => (
-                <Fragment key={`${g.kind}:${g.marca}`}>
-                  <tr className="tf-grupo">
-                    <th colSpan={7} scope="colgroup">
-                      {g.marca}
-                      {g.pecas > 1 ? ` × ${g.pecas} ${t('tf_col_pecas')}` : ''}
-                    </th>
-                  </tr>
-                  {g.posicoes.map((p) => (
-                    <tr key={p.chave} title={p.chamada}>
-                      <td className="tf-pos">
-                        <CampoNumero
-                          value={p.numero}
-                          decimals={0}
-                          min={1}
-                          max={9999}
-                          width={64}
-                          title={`${t('tf_col_pos')} ${p.posicao}`}
-                          onCommit={(v) => renumerar(g.elementoIds, p.chave, Math.round(v))}
-                        />
-                        <span className={p.manual ? 'tf-selo tf-selo-manual' : 'tf-selo'}>{p.posicao}</span>
-                      </td>
-                      <td className="num">{numero(p.bitolaMm, 1, lang)}</td>
-                      <td>{p.material}</td>
-                      <td className="num">{p.quantidade}</td>
-                      <td className="num">{p.comprimentoUnitarioCm}</td>
-                      <td className="num">{numero(p.comprimentoTotalM, 3, lang)}</td>
-                      <td className="num">{numero(p.pesoTotalKg, 3, lang)}</td>
+              {tabela.grupos.map((g) => {
+                const qtd = g.posicoes.reduce((s, p) => s + p.quantidadeTotal, 0);
+                const compTotal = g.posicoes.reduce((s, p) => s + p.comprimentoTotalM, 0);
+                const pesoTotal = g.posicoes.reduce((s, p) => s + p.pesoTotalKg, 0);
+                return (
+                  <Fragment key={`${g.kind}:${g.marca}`}>
+                    <tr className="tf-grupo">
+                      <th colSpan={7} scope="colgroup">
+                        {g.marca}
+                        {g.pecas > 1 ? ` × ${g.pecas} ${t('tf_col_pecas')}` : ''}
+                      </th>
                     </tr>
-                  ))}
-                </Fragment>
-              ))}
+                    {g.posicoes.map((p) => (
+                      <tr key={p.chave} title={p.chamada}>
+                        <td className="tf-pos">
+                          <CampoNumero
+                            value={p.numero}
+                            decimals={0}
+                            min={1}
+                            max={9999}
+                            width={64}
+                            title={`${t('tf_col_pos')} ${p.posicao}`}
+                            onCommit={(v) => renumerar(g.elementoIds, p.chave, Math.round(v))}
+                          />
+                          <span className={p.manual ? 'tf-selo tf-selo-manual' : 'tf-selo'}>{p.posicao}</span>
+                        </td>
+                        <td className="num">{numero(p.bitolaMm, 1, lang)}</td>
+                        <td>{p.material}</td>
+                        <td className="num">{p.quantidade}</td>
+                        <td className="num">{p.comprimentoUnitarioCm}</td>
+                        <td className="num">{numero(p.comprimentoTotalM, 3, lang)}</td>
+                        <td className="num">{numero(p.pesoTotalKg, 3, lang)}</td>
+                      </tr>
+                    ))}
+                    <tr className="tf-total tf-total-grupo">
+                      <td>{t('tf_total')} {g.marca}</td>
+                      <td />
+                      <td />
+                      <td className="num">{qtd}</td>
+                      <td />
+                      <td className="num">{numero(compTotal, 3, lang)}</td>
+                      <td className="num">{numero(pesoTotal, 3, lang)}</td>
+                    </tr>
+                  </Fragment>
+                );
+              })}
             </tbody>
           </table>
           <h3 className="tf-subtitulo">{t('tf_resumo')}</h3>
           <table className="tf-tabela tf-resumo">
             <thead>
               <tr>
-                <th scope="col">{t('tf_col_bitola')}</th>
-                <th scope="col">{t('tf_col_total')}</th>
-                <th scope="col">{t('tf_col_peso')}</th>
+                <th scope="col" className="num">{t('tf_col_bitola')}</th>
+                <th scope="col" className="num">{t('tf_col_total')}</th>
+                <th scope="col" className="num">{t('tf_col_peso')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {tabela.resumo.porBitola.map((b) => (
+                <tr key={b.bitolaMm}>
+                  <td className="num">{numero(b.bitolaMm, 1, lang)}</td>
+                  <td className="num">{numero(b.comprimentoTotalM, 3, lang)}</td>
+                  <td className="num">{numero(b.pesoKg, 3, lang)}</td>
+                </tr>
+              ))}
+              <tr className="tf-total">
+                <td>{t('tf_total')}</td>
+                <td className="num">{numero(tabela.resumo.total.comprimentoTotalM, 3, lang)}</td>
+                <td className="num">{numero(tabela.resumo.total.pesoKg, 3, lang)}</td>
+              </tr>
+            </tbody>
+          </table>
+          <div className="tf-pesos-cab">
+            <h3 className="tf-subtitulo">{t('tf_tabela_pesos')}</h3>
+            <Botao variante="small" disabled={!temLinhas} onClick={() => colocar('tabelaPesos')}>{t('tf_colocar_pesos')}</Botao>
+          </div>
+          <table className="tf-tabela tf-pesos" data-tabela-pesos="1">
+            <thead>
+              <tr>
+                <th scope="col" className="num">{t('tf_col_bitola')}</th>
+                <th scope="col" className="num">{t('tf_col_total')}</th>
+                <th scope="col" className="num">{pesoRotulo}</th>
               </tr>
             </thead>
             <tbody>

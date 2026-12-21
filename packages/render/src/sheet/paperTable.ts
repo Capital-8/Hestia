@@ -35,6 +35,18 @@ const TITLE_H_MM = 10;
 const HEAD_H_MM = 6;
 export const PAPER_TABLE_ROW_MM = 4.6;
 
+/** Largura aproximada do texto em mm (médias do tipo sans-serif usado no papel), para alinhar à direita. */
+function larguraTextoMm(texto: string, sizeMm: number): number {
+  let em = 0;
+  for (const ch of texto) {
+    if (ch === ' ' || ch === '.' || ch === ',') em += 0.28;
+    else if (ch === 'Ø' || ch === 'ø') em += 0.78;
+    else if (ch >= 'A' && ch <= 'Z') em += 0.67;
+    else em += 0.56;
+  }
+  return em * sizeMm;
+}
+
 /** Altura da caixa (mm de papel) que acomoda título, cabeçalho, linhas e moldura. */
 export function paperTableHeightMm(rows: number): number {
   return TITLE_H_MM + HEAD_H_MM + Math.max(1, rows) * PAPER_TABLE_ROW_MM + PAD_MM * 2 + 2;
@@ -66,7 +78,11 @@ export function paperTablePartsOf(vp: Pick<SheetViewport, 'at' | 'size'>, conten
     cx += ((x1 - x0) * c.weight) / totalWeight;
   }
   const headerY = yTop - TITLE_H_MM - 1.2;
-  content.columns.forEach((c, i) => text({ x: xs[i]! + 1, y: headerY }, c.label, HEAD_MM, grey));
+  content.columns.forEach((c, i) => {
+    const right = c.right === true;
+    const xHeader = right ? (xs[i + 1] ?? x1) - 1 - larguraTextoMm(c.label, HEAD_MM) : xs[i]! + 1;
+    text({ x: xHeader, y: headerY }, c.label, HEAD_MM, grey);
+  });
   line(headerY - 2);
   let y = headerY - 2;
   if (content.rows.length === 0) {
@@ -84,9 +100,10 @@ export function paperTablePartsOf(vp: Pick<SheetViewport, 'at' | 'size'>, conten
     row.cells.forEach((cell, i) => {
       const c = content.columns[i];
       const x = xs[i] ?? x0;
+      const size = row.strong ? BODY_MM + 0.1 : BODY_MM;
       const right = c?.right === true;
-      const xEnd = right ? (xs[i + 1] ?? x1) - 1 : x + 1;
-      text({ x: xEnd, y: baseline }, cell, row.strong ? BODY_MM + 0.1 : BODY_MM, ink, right);
+      const xCell = right ? (xs[i + 1] ?? x1) - 1 - larguraTextoMm(cell, size) : x + 1;
+      text({ x: xCell, y: baseline }, cell, size, ink);
     });
     y -= PAPER_TABLE_ROW_MM;
     drawn++;
