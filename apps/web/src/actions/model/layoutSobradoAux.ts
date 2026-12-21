@@ -88,6 +88,10 @@ export function planejarTerreoSobrado(o: ParamsTerreoSobrado): PlantaPavimento {
   const temBanhoTerreo = o.lavabo || o.quartosTerreo > 0 || frontBathCount > 0;
   const yLavTop = r4(y0 + (o.quartosTerreo > 0 ? 2.4 : 2.15));
   const separarHall = (formato === 'U' || formato === 'L') && temBanhoTerreo && xEnd - xLavR >= 3.2;
+  // Quartos no térreo sempre abrem para uma circulação/hall: uma faixa de hall corre junto à faixa dos fundos.
+  const yHallFundo = r4(y2 - 1.0);
+  const temHallFundo = o.quartosTerreo > 0 && yHallFundo > yLavTop + 0.2;
+  const yFrenteFim = temHallFundo ? yHallFundo : y2;
 
   const celulasTer: CelulaGrid[] = [];
   const ambsTer: AmbientePlanejado[] = [];
@@ -105,25 +109,26 @@ export function planejarTerreoSobrado(o: ParamsTerreoSobrado): PlantaPavimento {
       y1: yLavTop,
     });
     celulasTer.push({ chave: 'hall_ter', x0, y0, x1: xLavL, y1: yLavTop });
-    celulasTer.push({ chave: 'hall_ter', x0, y0: yLavTop, x1: xLavR, y1: y2 });
+    celulasTer.push({ chave: 'hall_ter', x0, y0: yLavTop, x1: xLavR, y1: yFrenteFim });
+    if (temHallFundo) celulasTer.push({ chave: 'hall_ter', x0, y0: yHallFundo, x1: xEnd, y1: y2 });
     ambsTer.push({
       chave: 'hall_ter',
       nome: 'Hall da Escada',
       uso: 'circulacao',
       x0,
       y0,
-      x1: xLavR,
+      x1: temHallFundo ? xEnd : xLavR,
       y1: y2,
-      semente: { x: r4((xLavL + xLavR) / 2), y: r4((yLavTop + y2) / 2) },
+      semente: { x: r4((xLavL + xLavR) / 2), y: r4((yLavTop + yFrenteFim) / 2) },
     });
 
     frenteTemJantar = xEnd - xLavR >= 7.6;
     const xSalaSplit = frenteTemJantar ? r4(Math.min(xEnd - 2.8, xLavR + 4.2)) : xEnd;
-    celulasTer.push({ chave: 'sala', x0: xLavR, y0, x1: xSalaSplit, y1: y2 });
-    ambsTer.push({ chave: 'sala', nome: 'Sala de Estar', uso: 'sala', x0: xLavR, y0, x1: xSalaSplit, y1: y2 });
+    celulasTer.push({ chave: 'sala', x0: xLavR, y0, x1: xSalaSplit, y1: yFrenteFim });
+    ambsTer.push({ chave: 'sala', nome: 'Sala de Estar', uso: 'sala', x0: xLavR, y0, x1: xSalaSplit, y1: yFrenteFim });
     if (frenteTemJantar) {
-      celulasTer.push({ chave: 'jantar', x0: xSalaSplit, y0, x1: xEnd, y1: y2 });
-      ambsTer.push({ chave: 'jantar', nome: 'Sala de Jantar', uso: 'jantar', x0: xSalaSplit, y0, x1: xEnd, y1: y2 });
+      celulasTer.push({ chave: 'jantar', x0: xSalaSplit, y0, x1: xEnd, y1: yFrenteFim });
+      ambsTer.push({ chave: 'jantar', nome: 'Sala de Jantar', uso: 'jantar', x0: xSalaSplit, y0, x1: xEnd, y1: yFrenteFim });
     }
   } else {
     frenteTemJantar = xEnd - xLavR >= 5.45;
@@ -141,9 +146,9 @@ export function planejarTerreoSobrado(o: ParamsTerreoSobrado): PlantaPavimento {
       });
       if (xLavL > x0 + 1e-4) celulasTer.push({ chave: 'sala', x0, y0, x1: xLavL, y1: yLavTop });
       celulasTer.push({ chave: 'sala', x0: xLavR, y0, x1: xSalaSplit, y1: yLavTop });
-      celulasTer.push({ chave: 'sala', x0, y0: yLavTop, x1: xSalaSplit, y1: y2 });
+      if (yFrenteFim > yLavTop + 1e-4) celulasTer.push({ chave: 'sala', x0, y0: yLavTop, x1: xSalaSplit, y1: yFrenteFim });
     } else {
-      celulasTer.push({ chave: 'sala', x0, y0, x1: xSalaSplit, y1: y2 });
+      celulasTer.push({ chave: 'sala', x0, y0, x1: xSalaSplit, y1: yFrenteFim });
     }
     const xSemente = temBanhoTerreo ? r4((xLavR + xSalaSplit) / 2) : r4((x0 + xSalaSplit) / 2);
     ambsTer.push({
@@ -153,12 +158,25 @@ export function planejarTerreoSobrado(o: ParamsTerreoSobrado): PlantaPavimento {
       x0,
       y0,
       x1: xSalaSplit,
-      y1: y2,
-      semente: { x: xSemente, y: r4((y0 + y2) / 2) },
+      y1: yFrenteFim,
+      semente: { x: xSemente, y: r4((y0 + yFrenteFim) / 2) },
     });
     if (frenteTemJantar) {
-      celulasTer.push({ chave: 'jantar', x0: xSalaSplit, y0, x1: xEnd, y1: y2 });
-      ambsTer.push({ chave: 'jantar', nome: 'Sala de Jantar', uso: 'jantar', x0: xSalaSplit, y0, x1: xEnd, y1: y2 });
+      celulasTer.push({ chave: 'jantar', x0: xSalaSplit, y0, x1: xEnd, y1: yFrenteFim });
+      ambsTer.push({ chave: 'jantar', nome: 'Sala de Jantar', uso: 'jantar', x0: xSalaSplit, y0, x1: xEnd, y1: yFrenteFim });
+    }
+    if (temHallFundo) {
+      celulasTer.push({ chave: 'hall_ter', x0, y0: yHallFundo, x1: xEnd, y1: y2 });
+      ambsTer.push({
+        chave: 'hall_ter',
+        nome: 'Hall da Escada',
+        uso: 'circulacao',
+        x0,
+        y0: yHallFundo,
+        x1: xEnd,
+        y1: y2,
+        semente: { x: r4((x0 + xEnd) / 2), y: r4((yHallFundo + y2) / 2) },
+      });
     }
   }
 
@@ -223,7 +241,7 @@ export function planejarTerreoSobrado(o: ParamsTerreoSobrado): PlantaPavimento {
       afastamento: 0.2,
     });
   }
-  const pHallSala = separarHall ? acharParedeEntre(paredesTer, 'hall_ter', 'sala') : undefined;
+  const pHallSala = ambsTer.some((a) => a.chave === 'hall_ter') ? acharParedeEntre(paredesTer, 'hall_ter', 'sala') : undefined;
   if (pHallSala) portasTer.push({ paredeChave: pHallSala.chave, ambienteDestino: 'sala', tipoPreferido: 'vao', alinhamento: 'fim', afastamento: 0.2 });
 
   const pSalaJan = acharParedeEntre(paredesTer, 'sala', 'jantar');

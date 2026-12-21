@@ -65,7 +65,7 @@ function criarCasa(ctx: Parameters<ActionDef['run']>[0], params: Readonly<Record
   const profundidade = numeroOpcional(params.profundidade, 'profundidade');
   const altura = numeroOpcional(params.altura, 'altura') ?? p.defaults.wallHeight;
 
-  const planta = planejarCasa({ origem, quartos, suites, banheiros, cozinhaIntegrada, lavanderia, largura, profundidade });
+  const planta = planejarCasa({ origem, quartos, suites, banheiros, cozinhaIntegrada, lavanderia, largura, profundidade, lang: p.lang });
 
   const extWallTypeId = tipoParedeSegura(p, params.paredeExternaTipoId, p.defaults.wallTypeId, 'paredeExternaTipoId');
   const intWallTypeId = tipoParedeSegura(p, params.paredeInternaTipoId, 'wt_alv9', 'paredeInternaTipoId');

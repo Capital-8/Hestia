@@ -149,6 +149,7 @@ function criarSobrado(ctx: Parameters<ActionDef['run']>[0], params: Readonly<Rec
     piso,
     largura,
     profundidade,
+    lang: p.lang,
   });
 
   const tipos = {

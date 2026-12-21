@@ -33,7 +33,7 @@ import {
 } from '@hestia/model';
 import { interiorPoint, nextRoomNumber } from '@hestia/tools';
 import { applyCommand, semFechamento, tipoDe } from './common.ts';
-import type { JanelaPlanejada, ParedePlanejada, PortaPlanejada } from './layoutCasa.ts';
+import type { AmbientePlanejado, JanelaPlanejada, ParedePlanejada, PortaPlanejada } from './layoutCasa.ts';
 import { resolverPosicaoPorta } from './portaRegra.ts';
 
 export interface AmbienteEntrada {
@@ -47,7 +47,7 @@ export interface AmbienteEntrada {
 }
 
 export interface PlantaPavimento {
-  readonly ambientes: readonly AmbienteEntrada[];
+  readonly ambientes: readonly AmbientePlanejado[];
   readonly paredes: readonly ParedePlanejada[];
   readonly portas: readonly PortaPlanejada[];
   readonly janelas: readonly JanelaPlanejada[];
