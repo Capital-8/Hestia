@@ -1,6 +1,6 @@
 import type { Vec2 } from '@hestia/geom';
 import type { Lang } from '../i18n.ts';
-import { ESTILO_DESENHO_DETALHAMENTO, textoBitola } from './estilo.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoBitola } from './estilo.ts';
 import type { Pincel } from './pincel.ts';
 import { tx } from './textos.ts';
 
@@ -63,7 +63,7 @@ export function marcaNivel(p: Pincel, x0: number, x1: number, y: number, nome: s
   const t = p.m(2.4);
   const xm = xt - lado * t * 0.8;
   p.preencher([{ x: xm, y }, { x: xm - t * 0.6, y: y + t }, { x: xm + t * 0.6, y: y + t }], p.paleta.texto);
-  const w = p.m(nome.length * E.texto.notaMm * 0.55);
+  const w = p.m(larguraTextoMm(nome, E.texto.notaMm) * 1.1);
   p.texto({ x: lado === 1 ? xt + p.m(1.5) : xt - p.m(1.5) - w, y: y + p.m(0.8) }, nome, { fontMm: E.texto.notaMm });
 }
 

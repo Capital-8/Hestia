@@ -8,6 +8,14 @@ const TITULO_MM = 3.2;
 const ESCALA_MM = 2.2;
 const LARGURA_MIN_COLUNA_MM = 60;
 
+export interface AlcaNoPapel {
+  x: number;
+  y: number;
+  acao: NonNullable<DesenhoDetalhe['alcas']>[number]['acao'];
+  /** Milímetros de papel por metro do desenho (para converter o arraste em metros). */
+  mmPorM: number;
+}
+
 export interface DesenhoNoPapel {
   id: string;
   titulo: string;
@@ -19,6 +27,7 @@ export interface DesenhoNoPapel {
   h: number;
   coluna: number;
   linha: number;
+  alcas?: AlcaNoPapel[];
 }
 
 export interface DetalheEmPapel {
@@ -44,6 +53,11 @@ function medidasDe(desenho: DesenhoDetalhe): Medida {
   const w = Math.max(1, (desenho.caixa.maxX - desenho.caixa.minX) * k);
   const h = Math.max(1, (desenho.caixa.maxY - desenho.caixa.minY) * k);
   return { desenho, w, h, k };
+}
+
+function alcasNoPapel(d: DesenhoDetalhe, drawX: number, drawY: number, k: number): AlcaNoPapel[] | undefined {
+  if (!d.alcas || d.alcas.length === 0) return undefined;
+  return d.alcas.map((a) => ({ x: drawX + (a.x - d.caixa.minX) * k, y: drawY + (a.y - d.caixa.minY) * k, acao: a.acao, mmPorM: k }));
 }
 
 function vazio(): ViewportParts {
@@ -144,6 +158,7 @@ export function layoutDetalheEmPapel(detalhe: DetalheElemento): DetalheEmPapel {
         h: m.h,
         coluna: c,
         linha: r,
+        ...(m.desenho.alcas ? { alcas: alcasNoPapel(m.desenho, drawX, drawY, m.k) } : {}),
       });
     }
     linhaTopo -= alturaLinha + ESPACO_MM;
@@ -175,7 +190,7 @@ function layoutComposicao(detalhe: DetalheElemento): DetalheEmPapel {
     partes.texts.push(...convertido.texts);
     if (convertido.images?.length) partes.images = [...(partes.images ?? []), ...convertido.images];
     if (convertido.hachuras?.length) partes.hachuras = [...(partes.hachuras ?? []), ...convertido.hachuras];
-    desenhos.push({ id: d.id, titulo: d.titulo || d.id, textoEscala: d.textoEscala, x: drawX, y: drawY, w: m.w, h: m.h, coluna: 0, linha: 0 });
+    desenhos.push({ id: d.id, titulo: d.titulo || d.id, textoEscala: d.textoEscala, x: drawX, y: drawY, w: m.w, h: m.h, coluna: 0, linha: 0, ...(d.alcas ? { alcas: alcasNoPapel(d, drawX, drawY, m.k) } : {}) });
   }
   return { widthMm, heightMm, colunas: 1, linhas: 1, desenhos, partes };
 }

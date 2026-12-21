@@ -8,3 +8,4 @@ export { detalharSapata } from './sapata.ts';
 export { detalharBloco } from './bloco.ts';
 export { detalharEstaca } from './estaca.ts';
 export { detalharLaje } from './laje.ts';
+export { ajustesDePenas, aplicarPenas, PENA_DO_PAPEL, type AjustePena, type AjustesPenas } from './penas.ts';

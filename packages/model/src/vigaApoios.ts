@@ -1,5 +1,5 @@
 import type { Vec2 } from '@hestia/geom';
-import type { ArmaduraDef } from './armadura.ts';
+import type { ArmaduraDef, ArmaduraZona } from './armadura.ts';
 import { beamElevationSpan, beamLength, findBeamType, type Beam } from './beam.ts';
 import { columnElevationSpan, columnPolygon, findColumnType } from './column.ts';
 import { isBeam, isColumn, type Id, type Project } from './types.ts';
@@ -243,4 +243,82 @@ export function negativasComoRegras(beam: Beam): ArmaduraDef[] {
     });
   }
   return out;
+}
+
+/** Valida a lista `negativasApoio` de um comando de edição (números finitos, quantidade inteira ≥ 1, bitola > 0). Nunca lança. */
+export function validarNegativasApoio(lista: unknown): string | null {
+  if (lista === undefined) return null;
+  if (!Array.isArray(lista)) return 'negativasApoio deve ser uma lista.';
+  for (const n of lista as Partial<NegativaApoio>[]) {
+    if (!n || typeof n !== 'object') return 'negativasApoio: item inválido.';
+    if (![n.s, n.quantidade, n.bitolaMm, n.esquerdaM, n.direitaM].every((v) => typeof v === 'number' && Number.isFinite(v))) return 'negativasApoio: valores numéricos inválidos.';
+    if ((n.quantidade as number) < 1 || (n.bitolaMm as number) <= 0 || (n.esquerdaM as number) < 0 || (n.direitaM as number) < 0) return 'negativasApoio: quantidade, bitola e comprimentos devem ser positivos.';
+    if (n.camada !== undefined && (!Number.isInteger(n.camada) || n.camada < 0)) return 'negativasApoio: camada inválida.';
+    if (n.apoioId !== undefined && typeof n.apoioId !== 'string') return 'negativasApoio: apoio inválido.';
+  }
+  return null;
+}
+
+/** Troca (ou inclui, ou remove com `null`) a negativa do apoio na lista da viga; devolve uma lista nova. */
+export function comNegativaNoApoio(lista: readonly NegativaApoio[] | undefined, apoio: Pick<ApoioIntermediarioViga, 'id' | 's'>, nova: NegativaApoio | null): NegativaApoio[] {
+  const resto = (lista ?? []).filter((n) => !(n.apoioId ? n.apoioId === apoio.id : Math.abs(n.s - apoio.s) <= 0.05));
+  return nova ? [...resto, { ...nova, apoioId: apoio.id, s: apoio.s }].sort((a, b) => a.s - b.s) : resto;
+}
+
+/** Remove os itens de negativa sem apoio (apoio removido) e leva ao novo ponto os de apoio movido. */
+export function reconciliarNegativas(beam: Beam, apoios: readonly ApoioIntermediarioViga[]): NegativaApoio[] {
+  const out: NegativaApoio[] = [];
+  for (const c of conferirNegativas(beam, apoios)) {
+    if (c.situacao === 'apoio-removido') continue;
+    out.push(c.apoio ? { ...c.negativa, apoioId: c.apoio.id, s: c.apoio.s } : c.negativa);
+  }
+  return out;
+}
+
+
+/** Espaçamento (cm) do estribo no vão [de, ate]: o da zona que o cobre por inteiro, senão o da regra. */
+export function espacamentoDoEstriboNoVao(regra: ArmaduraDef, de: number, ate: number): number | undefined {
+  const z = (regra.zonas ?? []).find((q) => q.espacamentoCm !== undefined && (q.de ?? 0) <= de + 0.011 && (q.ate ?? Infinity) >= ate - 0.011);
+  return z?.espacamentoCm ?? regra.espacamentoCm;
+}
+
+/** Zonas da regra com o vão [de, ate] no espaçamento pedido: as zonas anteriores são recortadas fora dele. */
+export function zonasComVao(zonas: readonly ArmaduraZona[] | undefined, de: number, ate: number, espacamentoCm: number, comprimento: number): ArmaduraZona[] {
+  const out: ArmaduraZona[] = [];
+  for (const z of zonas ?? []) {
+    const a = z.de ?? 0;
+    const b = z.ate ?? comprimento;
+    if (b <= de + 1e-6 || a >= ate - 1e-6) {
+      out.push(z);
+      continue;
+    }
+    if (a < de - 1e-6) out.push({ ...z, de: a, ate: de });
+    if (b > ate + 1e-6) out.push({ ...z, de: ate, ate: b });
+  }
+  out.push({ de, ate, espacamentoCm });
+  return out.sort((x, y) => (x.de ?? 0) - (y.de ?? 0));
+}
+
+/** Regras com o espaçamento do estribo do vão trocado (sobrescrita por vão, em zonas); sem estribo devolve as mesmas. */
+export function comEstriboNoVao(regras: readonly ArmaduraDef[], vao: Pick<VaoViga, 'de' | 'ate'>, espacamentoCm: number, comprimento: number): ArmaduraDef[] {
+  return regras.map((r) => (r.papel === 'estribo' && !r.observacao ? { ...r, zonas: zonasComVao(r.zonas, vao.de, vao.ate, espacamentoCm, comprimento) } : r));
+}
+
+const marcaReforco = (vao: Pick<VaoViga, 'de' | 'ate'>): string => `positivaVao:${vao.de.toFixed(2)}-${vao.ate.toFixed(2)}`;
+
+/** Reforço positivo lançado no vão (barras inferiores só entre os apoios do vão), quando existe. */
+export function reforcoPositivoDoVao(regras: readonly ArmaduraDef[], vao: Pick<VaoViga, 'de' | 'ate'>): ArmaduraDef | undefined {
+  const m = marcaReforco(vao);
+  return regras.find((r) => r.observacao === m);
+}
+
+/** Inclui, troca ou remove (quantidade 0) o reforço positivo do vão. */
+export function comReforcoPositivoNoVao(regras: readonly ArmaduraDef[], vao: Pick<VaoViga, 'de' | 'ate'>, quantidade: number, bitolaMm: number): ArmaduraDef[] {
+  const m = marcaReforco(vao);
+  const resto = regras.filter((r) => r.observacao !== m);
+  if (!(quantidade >= 1) || !(bitolaMm > 0)) return resto;
+  return [
+    ...resto,
+    { papel: 'longitudinal', face: 'inferior', bitolaMm, quantidade: Math.round(quantidade), camada: 1, inicioParcial: vao.de, fimParcial: vao.ate, unidadeParcial: 'distancia', ganchoInicio: 0, ganchoFim: 0, observacao: m },
+  ];
 }

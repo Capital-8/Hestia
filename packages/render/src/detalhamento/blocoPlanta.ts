@@ -27,7 +27,7 @@ export function desenharPlantaBloco(c: ContextoSapata): DesenhoDetalhe {
     const forma = g.posicao.forma.codigo;
     if (g.posicao.papel === 'longitudinal' || forma === 'estriboCircular') continue;
     // Tirante/malha do bloco: barras grossas; estribos: traço fino.
-    const papelTraco = g.posicao.papel === 'malha' ? 'barra' : 'estribo-corte';
+    const papelTraco = g.posicao.papel === 'malha' ? 'barra-tirante' : 'estribo-corte';
     for (const b of g.barras) p.linha(papelTraco, b.pts.map((q) => ({ x: q.u, y: q.v })));
   }
   // Estacas: círculo do fuste, gaiola e barras em pontos (as barras da estaca ficam por baixo do bloco).
@@ -62,21 +62,38 @@ export function desenharPlantaBloco(c: ContextoSapata): DesenhoDetalhe {
 
   // Chamadas dos estribos, com a descrição entre parênteses e líder curto.
   const x0 = maxU + p.m(16);
-  let y = maxV;
   const passo = p.m(E.texto.corpoMm * 1.7);
-  for (const g of c.base.grupos) {
-    if (g.posicao.papel === 'longitudinal') continue;
-    const txt = `${chamadaDaPosicao(g.posicao, lang)} ${g.posicao.papel === 'estribo' || g.posicao.papel === 'estriboVertical' ? tx(lang, 'estribos') : ''}`.trim();
-    const alvo = g.barras[0]!.pts.reduce((m, q) => (q.u > m.u ? q : m), g.barras[0]!.pts[0]!);
-    const de: Vec2 = { x: alvo.u, y: alvo.v };
-    // Líder sem cruzar o desenho na diagonal: sai da barra na horizontal até além do contorno e só então inclina até o texto.
-    p.linha('lider', [de, { x: maxU + p.m(4), y: de.y }, { x: x0 - p.m(1), y: y + p.m(E.texto.corpoMm * 0.37) }]);
-    p.texto({ x: x0, y }, txt);
-    y -= passo;
-  }
+  const chamadas = c.base.grupos
+    .filter((g) => g.posicao.papel !== 'longitudinal')
+    .map((g) => {
+      const txt = `${chamadaDaPosicao(g.posicao, lang)} ${g.posicao.papel === 'estribo' || g.posicao.papel === 'estriboVertical' ? tx(lang, 'estribos') : ''}`.trim();
+      const alvo = g.barras[0]!.pts.reduce((m, q) => (q.u > m.u ? q : m), g.barras[0]!.pts[0]!);
+      return { txt, de: { x: alvo.u, y: alvo.v } as Vec2 };
+    })
+    .sort((a, b) => b.de.y - a.de.y);
+  // Líder em cotovelo (horizontal, vertical, horizontal): nunca atravessa o desenho na diagonal; o texto vai na altura da
+  // barra, empurrado para baixo só o necessário para não encostar no anterior.
+  let yAnt = Infinity;
+  chamadas.forEach((q, k) => {
+    const y = Math.min(q.de.y, yAnt - passo);
+    yAnt = y;
+    const xv = maxU + p.m(4 + 2.4 * (k % 3));
+    p.linha('lider', [q.de, { x: xv, y: q.de.y }, { x: xv, y: y + p.m(E.texto.corpoMm * 0.37) }, { x: x0 - p.m(1), y: y + p.m(E.texto.corpoMm * 0.37) }]);
+    p.texto({ x: x0, y }, q.txt);
+  });
 
   const diam = c.estacas.length > 0 ? Math.round(c.estacas[0]!.raio * 200) : 0;
   const nome = `${c.base.marca}${c.estacas.length > 0 ? ` ${c.estacas.length}xø${diam}` : ''} ${tx(lang, 'planta')}`;
+  // Legenda das famílias de armadura que aparecem na planta (estacas × tirante × estribos).
+  {
+    const tem = (f: (g: (typeof c.base.grupos)[number]) => boolean): boolean => c.base.grupos.some(f);
+    const itens: { papel: 'barra' | 'barra-tirante' | 'estribo-corte'; nome: string }[] = [
+      ...(tem((g) => g.posicao.papel === 'longitudinal') ? [{ papel: 'barra' as const, nome: tx(lang, 'famEstacas') }] : []),
+      ...(tem((g) => g.posicao.papel === 'malha') ? [{ papel: 'barra-tirante' as const, nome: tx(lang, 'famTirante') }] : []),
+      ...(tem((g) => g.posicao.papel === 'estribo' || g.posicao.papel === 'estriboVertical') ? [{ papel: 'estribo-corte' as const, nome: tx(lang, 'famEstribo') }] : []),
+    ];
+    p.legenda(minU - p.m(40), maxV, itens);
+  }
   const cb = p.caixa();
   const yVista = cb.maxY + p.m(E.texto.subtituloMm + 6);
   p.titulo({ x: minU, y: yVista }, tx(lang, 'planta').toUpperCase(), textoEscalaImpresso(lang, c.escala));

@@ -31,7 +31,9 @@ describe('pilar', () => {
   it('detalhamento do lance: título do lance, seção, vistas H e B 1:35 e tabelas, tudo posicionado em composição', () => {
     for (const id of E.pilares) {
       const d = detalharPilar(E.project, id, EN);
-      expect(ids(d)).toEqual(['lances', 'secao-lance-1', 'vista-H', 'vista-B', 'tabela-ferros', 'resumo', 'ganchos']);
+      expect(ids(d)).toEqual(expect.arrayContaining(['lances', 'secao-lance-1', 'vista-H', 'vista-B', 'tabela-ferros', 'resumo', 'ganchos']));
+      // um detalhe de dobramento por posição, junto da tabela de ferros
+      expect(ids(d).filter((x) => x.startsWith('forma-')).length).toBeGreaterThanOrEqual(2);
       expect(des(d, 'secao-lance-1').textoEscala).toMatch(/^SCALE 1:(10|15|20)$/);
       expect(des(d, 'vista-H').textoEscala).toBe('SCALE 1:35');
       expect(textos(des(d, 'vista-H'))).toContain(`${d.marca} VIEW H`);
@@ -124,7 +126,7 @@ describe('bloco e estaca', () => {
 
   it('estaca: seção com cobrimento cotado, vista com arrasamento e ponta, FV e FH, volume de concreto', () => {
     const d = detalharEstaca(E.project, 'e2', EN);
-    expect(ids(d)).toEqual(['secao', 'vista', 'forma-N2', 'tabela-ferros', 'resumo', 'ganchos']);
+    expect(ids(d)).toEqual(['secao', 'vista', 'forma-N1', 'forma-N2', 'tabela-ferros', 'resumo', 'ganchos']);
     const t = textos(des(d, 'vista'));
     expect(t.some((x) => x.startsWith('CUT-OFF LEVEL'))).toBe(true);
     expect(t.some((x) => x.startsWith('TIP'))).toBe(true);

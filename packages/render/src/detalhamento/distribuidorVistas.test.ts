@@ -240,3 +240,29 @@ describe('distribuidor de vistas: desempenho', () => {
     expect(dt).toBeLessThan(100);
   });
 });
+
+describe('distribuidor de vistas: obstáculos que ocupam a largura toda no topo da folha', () => {
+  it('a vista desce para baixo do obstáculo em vez de falhar com "não cabe" (folha A3 com detalhe já colocado)', () => {
+    const folha: FolhaEntrada = {
+      larguraMm: 420,
+      alturaMm: 297,
+      margem: 10,
+      selo: { x: 290, y: 10, w: 120, h: 44 },
+      obstaculos: [{ x: 10, y: 238.2, w: 382.8, h: 48.8 }, { x: 10, y: 181.4, w: 48.456, h: 48.8 }],
+    };
+    const r = distribuirVistas(
+      [
+        vista({ id: 'a', tipo: 'elevacao', w: 168.4, h: 45.9, escala: 50, dimensoes: { 50: { w: 168.4, h: 45.9 }, 100: { w: 89.2, h: 37.7 } } }),
+        vista({ id: 'b', tipo: 'corte', w: 48.5, h: 62.3, escala: 25, dimensoes: { 25: { w: 48.5, h: 62.3 }, 50: { w: 30, h: 40 } } }),
+      ],
+      folha,
+    );
+    expect(r.folhas).toHaveLength(1);
+    for (const v of r.vistas) {
+      for (const o of folha.obstaculos!) {
+        const sobrepoe = v.x < o.x + o.w && o.x < v.x + v.w && v.y < o.y + o.h && o.y < v.y + v.h;
+        expect(sobrepoe, `${v.id} sobre obstáculo`).toBe(false);
+      }
+    }
+  });
+});

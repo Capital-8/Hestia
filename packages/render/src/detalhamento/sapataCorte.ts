@@ -1,6 +1,6 @@
 import type { Vec2 } from '@hestia/geom';
 import { chamadaDaPosicao } from './chamadas.ts';
-import { ESTILO_DESENHO_DETALHAMENTO, textoCota, textoCotaMm } from './estilo.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, textoCota } from './estilo.ts';
 import { Pincel } from './pincel.ts';
 import { marcaNivel } from './simbolos.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
@@ -81,7 +81,7 @@ export function desenharCorteSapata(c: ContextoSapata): DesenhoDetalhe {
       const chave = linha.map((q) => `${q.x.toFixed(3)},${q.y.toFixed(3)}`).join(';');
       if (linha.length < 2 || vistas.has(chave)) continue;
       vistas.add(chave);
-      p.linha('barra', linha);
+      p.linha('barra-arranque', linha);
     }
     // A chamada toca o trecho vertical da barra (o ponto mais alto), não a perna dobrada do pé.
     const altoU = (b: BarraLocal): number => b.pts.reduce((m, q) => (q.z > m.z ? q : m), b.pts[0]!).u;
@@ -91,10 +91,6 @@ export function desenharCorteSapata(c: ContextoSapata): DesenhoDetalhe {
     const e = extensao(b0, 'z');
     const ancoragem = T - e.min;
     if (ancoragem > 0.05) p.cotaV(e.min, T, colU0 - p.m(8), textoCota(ancoragem), { lado: 'esq' });
-    const gancho = g.posicao.forma.cotasMm;
-    const pe = Math.min(...gancho) / 1000;
-    const bp = b0.pts[0]!;
-    if (pe > 0) p.texto({ x: bp.u - p.m(6), y: e.min + p.m(1.5) }, textoCotaMm(pe * 1000, lang));
   }
 
   // Cotas: espessura à direita, largura embaixo, altura da base do tronco se piramidal.

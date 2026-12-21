@@ -3,7 +3,9 @@ import { projectSheets } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
 import { avisoDetalhamento, ehElementoDetalhavel, estadoDetalhe, gerarDetalhe, marcaDoElementoDetalhavel, notificarDetalhamento, tipoDetalhavelDoElemento, type EstadoDetalhe } from '../../editor/detalhamentoEstrutural.ts';
 import { colocarDetalheNaPrancha } from '../../editor/detalhamentoAcoes.ts';
-import { layoutDetalheEmPapel, type DetalheEmPapel } from '../../editor/detalheLayout.ts';
+import { layoutDetalheEmPapel, type AlcaNoPapel, type DetalheEmPapel } from '../../editor/detalheLayout.ts';
+import { editarNegativaDoApoio } from '../../editor/vaosApoios.ts';
+import { VaosApoiosPanel } from './VaosApoiosPanel.tsx';
 import { useT, type Dict } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { activateView } from '../../editor/viewTabActions.ts';
@@ -28,12 +30,15 @@ const ESTADO_CHAVE: Record<EstadoDetalhe, keyof Dict> = {
 };
 
 /** Palco do desenho: câmera de prancha (roda = zoom no cursor, arrastar = pan) e o mesmo renderizador 2D da folha. */
-function DetalheStage({ elementId, marca, layout }: { elementId: string; marca: string; layout: DetalheEmPapel }): ReactElement {
+function DetalheStage({ elementId, marca, layout, aoEditarNegativa }: { elementId: string; marca: string; layout: DetalheEmPapel; aoEditarNegativa?: (a: AlcaNoPapel, comprimentoM: number) => void }): ReactElement {
   const { t } = useT();
   const boxRef = useRef<HTMLDivElement>(null);
   const papel = useMemo<SheetSize>(() => ({ w: layout.widthMm, h: layout.heightMm }), [layout]);
   const { view, camera, setCamera, fit } = useSheetCamera(`detalhe:${elementId}`, papel, boxRef);
   const arraste = useRef<{ x: number; y: number } | null>(null);
+  // Alça em arraste: comprimento provisório (m) mostrado na hora; só grava ao soltar (um passo de desfazer).
+  const [alcaAtiva, setAlcaAtiva] = useState<{ alca: AlcaNoPapel; comprimentoM: number } | null>(null);
+  const alcaRef = useRef<{ alca: AlcaNoPapel; x0: number; c0: number; pxPorMm: number } | null>(null);
 
   const onPointerDown = (e: ReactPointerEvent<SVGSVGElement>): void => {
     if (e.button !== 0 && e.button !== 1) return;
@@ -55,6 +60,37 @@ function DetalheStage({ elementId, marca, layout }: { elementId: string; marca: 
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
   };
 
+  const onAlcaDown = (e: ReactPointerEvent<SVGCircleElement>, alca: AlcaNoPapel): void => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    alcaRef.current = { alca, x0: e.clientX, c0: alca.acao.comprimentoM, pxPorMm: camera.zoom };
+    setAlcaAtiva({ alca, comprimentoM: alca.acao.comprimentoM });
+  };
+  const comprimentoDoArraste = (clientX: number): number => {
+    const a = alcaRef.current!;
+    const dMm = (clientX - a.x0) / Math.max(1e-6, a.pxPorMm);
+    const dM = dMm / a.alca.mmPorM;
+    const delta = a.alca.acao.lado === 'dir' ? dM : -dM;
+    return Math.max(0, Math.round((a.c0 + delta) * 20) / 20);
+  };
+  const onAlcaMove = (e: ReactPointerEvent<SVGCircleElement>): void => {
+    if (!alcaRef.current) return;
+    e.stopPropagation();
+    setAlcaAtiva({ alca: alcaRef.current.alca, comprimentoM: comprimentoDoArraste(e.clientX) });
+  };
+  const onAlcaUp = (e: ReactPointerEvent<SVGCircleElement>): void => {
+    const a = alcaRef.current;
+    if (!a) return;
+    e.stopPropagation();
+    const c = comprimentoDoArraste(e.clientX);
+    alcaRef.current = null;
+    setAlcaAtiva(null);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    if (Math.abs(c - a.alca.acao.comprimentoM) > 1e-6) aoEditarNegativa?.(a.alca, c);
+  };
+
   const vb = viewBoxOf(camera, papel, view);
   const viewBox = `${vb.x} ${vb.y} ${vb.w} ${vb.h}`;
   return (
@@ -72,6 +108,27 @@ function DetalheStage({ elementId, marca, layout }: { elementId: string; marca: 
       >
         <rect className="detalhe-papel" x={0} y={0} width={layout.widthMm} height={layout.heightMm} />
         <GroupContent g={layout.partes} h={layout.heightMm} zoomPxPorMm={camera.zoom} />
+        {layout.desenhos.flatMap((d) => d.alcas ?? []).map((a, i) => {
+          const ativa = alcaAtiva && alcaAtiva.alca === a ? alcaAtiva : null;
+          const dx = ativa ? ((ativa.comprimentoM - a.acao.comprimentoM) * a.mmPorM) * (a.acao.lado === 'dir' ? 1 : -1) : 0;
+          return (
+            <g key={`${a.acao.apoioId ?? a.acao.s}-${a.acao.lado}-${i}`}>
+              <title>{t('det031_alca_dica')}</title>
+              <circle
+                className="detalhe-alca"
+                data-lado={a.acao.lado}
+                cx={a.x + dx}
+                cy={layout.heightMm - a.y}
+                r={Math.max(1.1, 5 / Math.max(0.5, camera.zoom))}
+                onPointerDown={(e) => onAlcaDown(e, a)}
+                onPointerMove={onAlcaMove}
+                onPointerUp={onAlcaUp}
+                onPointerCancel={onAlcaUp}
+              />
+              {ativa ? <text className="detalhe-alca-valor" x={a.x + dx} y={layout.heightMm - a.y - 3}>{Math.round(ativa.comprimentoM * 100)} cm</text> : null}
+            </g>
+          );
+        })}
       </svg>
     </div>
   );
@@ -87,6 +144,8 @@ export function DetalheView({ elementId }: { elementId: string }): ReactElement 
   const project = useProject();
   const [refresh, setRefresh] = useState(0);
   const [erro, setErro] = useState<string | null>(null);
+  // Perfil do desenho: colorido na tela; tinta preta (espessura por pena) para conferir o que sai impresso.
+  const [perfil, setPerfil] = useState<'cor' | 'mono'>('cor');
   const [destino, setDestino] = useState<string>(() => projectSheets(editor.project).at(-1)?.id ?? 'nova');
 
   const el = project.elements[elementId];
@@ -95,7 +154,7 @@ export function DetalheView({ elementId }: { elementId: string }): ReactElement 
   const marca = detalhavel ? marcaDoElementoDetalhavel(detalhavel) : elementId;
 
   // Gera ao abrir (uma vez por idioma/elemento) e ao pedir Atualizar; nunca depende do projeto nem da câmera.
-  const detalhe = useMemo(() => gerarDetalhe(editor.store, elementId, { lang, perfil: 'cor' }, refresh > 0), [elementId, lang, refresh]);
+  const detalhe = useMemo(() => gerarDetalhe(editor.store, elementId, { lang, perfil }, refresh > 0), [elementId, lang, refresh, perfil]);
   const layout = useMemo(() => (detalhe ? layoutDetalheEmPapel(detalhe) : null), [detalhe]);
   const estado = estadoDetalhe(project, elementId);
   useEffect(() => {
@@ -156,6 +215,16 @@ export function DetalheView({ elementId }: { elementId: string }): ReactElement 
             onChange={(v) => { setDestino(v); setErro(null); }}
           />
         </div>
+        <div className="detalhe-escolha">
+          <span>{t('det031_perfil')}</span>
+          <ListaSuspensa
+            className="detalhe-select"
+            ariaLabel={t('det031_perfil')}
+            value={perfil}
+            opcoes={[{ valor: 'cor', rotulo: t('det031_perfil_cor') }, { valor: 'mono', rotulo: t('det031_perfil_mono') }]}
+            onChange={(v) => setPerfil(v === 'mono' ? 'mono' : 'cor')}
+          />
+        </div>
         <Botao variante="secondary" onClick={atualizar}>{t('det031_atualizar')}</Botao>
         <Botao variante="primary" onClick={colocar}>{t('det031_colocar_prancha')}</Botao>
       </div>
@@ -165,8 +234,19 @@ export function DetalheView({ elementId }: { elementId: string }): ReactElement 
         </div>
       ) : null}
       {erro ? <div className="detalhe-erro" role="alert">{erro}</div> : null}
+      {tipo === 'viga' ? <VaosApoiosPanel beamId={elementId} onMudou={atualizar} /> : null}
       {layout && detalhe && detalhe.desenhos.length > 0 ? (
-        <DetalheStage elementId={elementId} marca={marca} layout={layout} />
+        <DetalheStage
+          elementId={elementId}
+          marca={marca}
+          layout={layout}
+          aoEditarNegativa={(a, c) => {
+            const apoio = a.acao.apoioId ? { id: a.acao.apoioId, s: a.acao.s } : null;
+            if (!apoio) return;
+            editarNegativaDoApoio(editor.store, elementId, apoio, a.acao.lado === 'dir' ? { direitaM: c } : { esquerdaM: c }, t('det031_undo_negativa'));
+            atualizar();
+          }}
+        />
       ) : (
         <p className="detalhe-vazio">{t('det031_sem_desenho')}</p>
       )}

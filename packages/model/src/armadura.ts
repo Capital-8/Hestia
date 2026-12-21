@@ -2480,7 +2480,7 @@ function limiteOutroEixo(
 /**
  * Transpasse superior de uma longitudinal do pilar: sobe reta até o nível do topo, desvia em rampa suave para dentro
  * (rampa de 6 desvios, dentro da zona do transpasse) e segue reta até o comprimento `lapM` acima do nível. O desvio é um
- * diâmetro mais uma folga (e mais o recuo real da seção de cima quando ela é menor). Barra de canto desvia pela diagonal;
+ * diâmetro mais uma folga (e mais o recuo real da seção de cima quando ela é menor). Barra de canto desvia para um lado só (o eixo da face mais longa);
  * barra de face, perpendicular à face; barra redonda, para o centro.
  */
 function desvioParaDentro(
@@ -2505,9 +2505,17 @@ function desvioParaDentro(
     const tol = Math.max(0.03, d * 1.5);
     const naX = Math.abs(pt.x) >= Lx0 - tol;
     const naY = Math.abs(pt.y) >= Ly0 - tol;
-    if (naX) ox = -Math.sign(pt.x) * Math.min(base + recuoX, Math.abs(pt.x) * 1.8);
-    if (naY) oy = -Math.sign(pt.y) * Math.min(base + recuoY, Math.abs(pt.y) * 1.8);
     if (!naX && !naY) return null;
+    if (naX && naY) {
+      // Barra de canto: desvia para UM lado só (o eixo da face mais longa), como o ferro dobrado num plano; as quatro dos cantos
+      // ficam iguais (espelhadas) e entram na mesma posição da tabela. O outro eixo só recua quando a seção de cima é menor.
+      const principalX = Math.abs(pt.x) > Math.abs(pt.y) + 1e-6;
+      const dx = principalX ? base + recuoX : recuoX;
+      const dy = principalX ? recuoY : base + recuoY;
+      if (dx > 0) ox = -Math.sign(pt.x) * Math.min(dx, Math.abs(pt.x) * 1.8);
+      if (dy > 0) oy = -Math.sign(pt.y) * Math.min(dy, Math.abs(pt.y) * 1.8);
+    } else if (naX) ox = -Math.sign(pt.x) * Math.min(base + recuoX, Math.abs(pt.x) * 1.8);
+    else oy = -Math.sign(pt.y) * Math.min(base + recuoY, Math.abs(pt.y) * 1.8);
   }
   return { x: ox, y: oy };
 }
@@ -4484,7 +4492,13 @@ function generateFooting(project: Project, e: Footing, type: FootingType, regras
         // Direção radial para fora (para a dobra de pé) no plano da sapata.
         let dirOut: Vec2;
         const rl = Math.hypot(ptLocal.x, ptLocal.y);
-        if (rl > 1e-9) {
+        // O desvio em rampa na junta (arranque só do transpasse) define o plano da barra: o pé sai para o lado contrário ao
+        // desvio, de modo que a barra dobra num plano só (a de canto fica igual à de face, espelhada).
+        const desvioArr = arranqueSoTranspasse ? desvioParaDentro(ptLocal, { d: arq.bitolaMm / 1000, type: colType, tipoAcima: colType, Lx0: Lx0Arr, Ly0: Ly0Arr, stay: colType.shape === 'round' }) : null;
+        const dvl = desvioArr ? Math.hypot(desvioArr.x, desvioArr.y) : 0;
+        if (desvioArr && dvl > 1e-9) {
+          dirOut = { x: -(desvioArr.x * cos - desvioArr.y * sin) / dvl, y: -(desvioArr.x * sin + desvioArr.y * cos) / dvl };
+        } else if (rl > 1e-9) {
           dirOut = { x: (ptLocal.x * cos - ptLocal.y * sin) / rl, y: (ptLocal.x * sin + ptLocal.y * cos) / rl };
         } else {
           dirOut = { x: cos, y: sin };
@@ -4530,7 +4544,7 @@ function generateFooting(project: Project, e: Footing, type: FootingType, regras
         // Zona do transpasse: o arranque sai do lugar da barra do pilar (rampa para dentro no nível da junta), lado a lado com ela.
         if (arranqueSoTranspasse && pontos.length >= 2) {
           const zJunta = Math.max(span.z1, colSpan.z0);
-          const desvio = desvioParaDentro(ptLocal, { d: arq.bitolaMm / 1000, type: colType, tipoAcima: colType, Lx0: Lx0Arr, Ly0: Ly0Arr, stay: colType.shape === 'round' });
+          const desvio = desvioArr;
           const penultimo = pontos[pontos.length - 2]!;
           if (desvio && penultimo[2] < zJunta - 1e-6 && zEnd > zJunta + 0.05) {
             const wxo = desvio.x * cos - desvio.y * sin;

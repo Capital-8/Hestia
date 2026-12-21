@@ -17,6 +17,7 @@ interface Ponto {
   bitolaMm: number;
   raio: number;
   pele: boolean;
+  neg: boolean;
 }
 
 interface LinhaLegenda {
@@ -34,9 +35,21 @@ function pontosNoCorte(c: ContextoViga, s: number): Ponto[] {
     if (papel === 'estribo' || papel === 'estriboVertical') continue;
     const x = cruzamentoNoCorte(b, s);
     if (!x) continue;
-    out.push({ x: -x.n, h: x.h, bitolaMm: b.barra.bitolaMm, raio: barraRaio(b.barra), pele: papel === 'pele' });
+    out.push({ x: -x.n, h: x.h, bitolaMm: b.barra.bitolaMm, raio: barraRaio(b.barra), pele: papel === 'pele', neg: ehNegativa(c, b.barra, b.pts.map((q) => q.s)) });
   }
   return out;
+}
+
+/** A barra é uma das negativas lançadas sobre apoio (mesma bitola e mesmo trecho)? */
+function ehNegativa(c: ContextoViga, barra: ArmaduraBarra, ss: readonly number[]): boolean {
+  if (c.negativas.length === 0 || barra.face !== 'superior') return false;
+  const a = Math.min(...ss);
+  const b = Math.max(...ss);
+  return c.negativas.some((n) => {
+    const ini = Math.max(0, n.negativa.s - n.negativa.esquerdaM);
+    const fim = Math.min(c.q.L, n.negativa.s + n.negativa.direitaM);
+    return n.negativa.bitolaMm === barra.bitolaMm && Math.abs(a - ini) < 0.06 && Math.abs(b - fim) < 0.06;
+  });
 }
 
 const barraRaio = (b: ArmaduraBarra): number => b.raioM ?? b.bitolaMm / 2000;
@@ -85,7 +98,7 @@ export function desenharCorte(c: ContextoViga, corte: CorteViga): DesenhoDetalhe
   const est = estriboDoCorte(c, corte.s);
   if (est) p.linha('estribo-corte', est.barra.pts.map((q) => ({ x: -q.n, y: q.h })));
   const pts = pontosNoCorte(c, corte.s);
-  for (const q of pts) p.ponto({ x: q.x, y: q.h }, q.raio, p.paleta.barra);
+  for (const q of pts) p.ponto({ x: q.x, y: q.h }, q.raio, q.neg ? p.paleta.negativa : p.paleta.barra);
 
   const xs = anel.map((q) => q.x);
   const minX = Math.min(...xs);

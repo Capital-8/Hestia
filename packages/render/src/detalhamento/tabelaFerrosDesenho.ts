@@ -1,4 +1,6 @@
-import { formatarNumeroTabelaFerros, posicoesDoElemento, tabelaFerrosDoProjeto, type Id, type PosicaoBarra, type Project } from '@hestia/model';
+import { formatarNumeroTabelaFerros, posicoesComBarrasDoElemento, posicoesDoElemento, tabelaFerrosDoProjeto, type ArmaduraBarra, type Id, type PosicaoBarra, type Project } from '@hestia/model';
+import { alturaDaForma, desenharFormaNaCelula } from './formaCelula.ts';
+import { formaTrechosDaBarra, type FormaTrechos } from './formaTrechos.ts';
 import type { Lang } from '../i18n.ts';
 import { t } from '../i18n.ts';
 import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoBitola, type PerfilCor } from './estilo.ts';
@@ -17,13 +19,17 @@ export interface DadosTabelaElemento {
   posicoes: PosicaoBarra[];
   volumeM3: number | null;
   areaFormaM2: number | null;
+  /** Barra representativa de cada posição (chave), de onde sai a forma desdobrada com os trechos. */
+  barras?: ReadonlyMap<string, ArmaduraBarra>;
 }
 
 export function dadosTabelaElemento(project: Project, elementoId: Id, marca: string, lang: Lang): DadosTabelaElemento {
   const tf = tabelaFerrosDoProjeto(project, { lang, elementoIds: [elementoId] });
   const g = tf.grupos[0];
-  if (g) return { marca: g.marca, pecas: g.pecas, posicoes: g.posicoes, volumeM3: g.volumeConcretoM3 > 0 ? g.volumeConcretoM3 : null, areaFormaM2: g.areaFormaM2 > 0 ? g.areaFormaM2 : null };
-  return { marca, pecas: 1, posicoes: posicoesDoElemento(project, elementoId), volumeM3: null, areaFormaM2: null };
+  const barras = new Map<string, ArmaduraBarra>();
+  for (const { posicao, barra } of posicoesComBarrasDoElemento(project, elementoId)) if (barra) barras.set(posicao.chave, barra);
+  if (g) return { marca: g.marca, pecas: g.pecas, posicoes: g.posicoes, volumeM3: g.volumeConcretoM3 > 0 ? g.volumeConcretoM3 : null, areaFormaM2: g.areaFormaM2 > 0 ? g.areaFormaM2 : null, barras };
+  return { marca, pecas: 1, posicoes: posicoesDoElemento(project, elementoId), volumeM3: null, areaFormaM2: null, barras };
 }
 
 /** Texto do material (classe do aço) como o app o guarda; vazio vira traço. */
@@ -71,7 +77,7 @@ function cabemOsTextos(larguras: readonly number[], linhas: readonly LinhaGrade[
 export function desenharTabelaFerros(d: DadosTabelaElemento, lang: Lang, perfil: PerfilCor): DesenhoDetalhe {
   const p = new Pincel(1, perfil);
   const fmt = (v: number, casas: number): string => formatarNumeroTabelaFerros(v, casas, lang);
-  const larguras = [14, 11, 13, 13, 16, 18, 17];
+  const larguras = [14, 11, 13, 13, 16, 18, 17, 52];
   const nF = E.texto.notaMm;
   const cab: LinhaGrade[] = [
     caixaTitulo(`${t(lang, 'rn_sheet_schedule_rebar').toUpperCase()}`, larguras.length),
@@ -83,6 +89,7 @@ export function desenharTabelaFerros(d: DadosTabelaElemento, lang: Lang, perfil:
         { texto: tx(lang, 'quantCol'), col: 3, linhas: 2 },
         { texto: tx(lang, 'comprimento'), col: 4, span: 2 },
         { texto: `${tx(lang, 'pesoCol')} (kg)`, col: 6, linhas: 2, fonteMm: nF },
+        { texto: `${tx(lang, 'formaCol')} (cm)`, col: 7, linhas: 2, fonteMm: nF },
       ],
     },
     { celulas: [{ texto: `${tx(lang, 'compUnitCol')} (cm)`, col: 4, fonteMm: nF }, { texto: `${tx(lang, 'compTotalCol')} (m)`, col: 5, fonteMm: nF }] },
@@ -92,15 +99,31 @@ export function desenharTabelaFerros(d: DadosTabelaElemento, lang: Lang, perfil:
   for (const tb of totaisPorBitola(d.posicoes)) {
     const dela = d.posicoes.filter((q) => classe(q) === tb.material && q.bitolaMm === tb.bitolaMm).sort((a, b) => a.numero - b.numero);
     for (const q of dela) {
+      const barra = d.barras?.get(q.chave);
+      const forma: FormaTrechos | null = barra ? formaTrechosDaBarra(barra) : null;
       corpo.push({
+        alturaMm: alturaDaForma(forma),
         celulas: [
           { texto: classe(q), col: 0, alinhar: 'dir' },
-          { texto: q.posicao, col: 1, alinhar: 'dir' },
+          {
+            texto: q.posicao,
+            col: 1,
+            alinhar: 'dir',
+            // Amostra da cor da família (pilar, arranque, estribo...) junto da posição, como nos desenhos.
+            desenho: (pp, caixa) => {
+              const papel = q.papel === 'arranque' ? 'barra-arranque' : q.papel === 'estribo' || q.papel === 'estriboVertical' ? 'estribo-corte' : 'barra';
+              const ym = (caixa.y0 + caixa.y1) / 2;
+              pp.seg(papel, { x: pp.m(caixa.x0 + 1.2), y: -pp.m(ym) }, { x: pp.m(caixa.x0 + 3.6), y: -pp.m(ym) }, { mm: 0.9 });
+              const f = E.texto.corpoMm;
+              pp.texto({ x: pp.m(caixa.x1 - 2 - larguraTextoMm(q.posicao, f)), y: -pp.m(ym + f * 0.35) }, q.posicao, { fontMm: f });
+            },
+          },
           { texto: fmt(q.bitolaMm, 1), col: 2, alinhar: 'dir' },
           { texto: String(q.quantidadeTotal), col: 3, alinhar: 'dir' },
           { texto: String(q.comprimentoUnitarioCm), col: 4, alinhar: 'dir' },
           { texto: fmt(q.comprimentoTotalM, 2), col: 5, alinhar: 'dir' },
           { texto: fmt(q.pesoTotalKg, 2), col: 6, alinhar: 'dir' },
+          { texto: '', col: 7, desenho: (pp, caixa) => desenharFormaNaCelula(pp, forma, caixa, q.papel === 'arranque' ? 'barra-arranque' : q.papel === 'estribo' || q.papel === 'estriboVertical' ? 'estribo-corte' : 'barra') },
         ],
       });
     }
@@ -110,6 +133,7 @@ export function desenharTabelaFerros(d: DadosTabelaElemento, lang: Lang, perfil:
         { texto: '', col: 4 },
         { texto: fmt(tb.m, 2), col: 5, alinhar: 'dir' },
         { texto: fmt(tb.kg, 2), col: 6, alinhar: 'dir' },
+        { texto: '', col: 7 },
       ],
     });
   }

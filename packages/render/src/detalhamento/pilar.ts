@@ -1,4 +1,5 @@
 import { desenhosDasTabelas } from './tabelaFerrosDesenho.ts';
+import { desenhosDeDobramento } from './formaDetalhe.ts';
 import { findColumnType, gerarArmaduraEstrutural, isColumn, type Project } from '@hestia/model';
 import { blocoDe, comporBlocosEmLinhas, comporBlocosQuebrando, type Bloco } from './compor.ts';
 import { chaveOpcoes, comCache } from './cacheDetalhe.ts';
@@ -49,7 +50,7 @@ export function detalharPilar(project: Project, pilarId: string, opcoes: OpcoesD
         topo.push({ ...blocoDe(d), ref: (0 - d.caixa.minY) * k });
       }
     }
-    const resto: DesenhoDetalhe[] = desenhosDasTabelas(project, pilarId, c.base.marca, c.base.lang, c.base.perfil, opcoes.perdaPct);
+    const resto: DesenhoDetalhe[] = [...desenhosDeDobramento(project, pilarId, c.base.lang, c.base.perfil), ...desenhosDasTabelas(project, pilarId, c.base.marca, c.base.lang, c.base.perfil, opcoes.perdaPct)];
     const linhas = [topo, ...comporBlocosQuebrando(resto.map(blocoDe), LARGURA_ALVO_MM)];
     const { desenhos, composicao } = comporBlocosEmLinhas(linhas);
     return { elementoId: pilarId, marca: c.base.marca, desenhos, composicao, avisos: c.base.avisos };

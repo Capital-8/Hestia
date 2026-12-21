@@ -2,7 +2,7 @@ import { desenhosDasTabelas } from './tabelaFerrosDesenho.ts';
 import { apoiosIntermediariosDaViga, findBeamType, gerarArmaduraEstrutural, isBeam, type ApoioIntermediarioViga, type Project } from '@hestia/model';
 import { blocoDe, comporBlocosEmLinhas, comporBlocosQuebrando, type Bloco } from './compor.ts';
 import type { DesenhoDetalhe, DetalheViga, OpcoesDetalhe } from './tipos.ts';
-import { desenharFormaLongitudinal, temForma } from './formaBarra.ts';
+import { desenhosDeDobramento } from './formaDetalhe.ts';
 import { desenharGanchos } from './ganchos.ts';
 import { desenharSimbologia } from './simbologia.ts';
 import { desenharCorte } from './vigaCortes.ts';
@@ -74,7 +74,7 @@ function montar(project: Project, beamId: string, opcoes: OpcoesDetalhe): Detalh
   // A primeira seção fica AO LADO da elevação; as demais (uma por vão distinto) seguem na linha de baixo com as formas desdobradas.
   const resto: DesenhoDetalhe[] = [
     ...cortes.slice(1),
-    ...c.linhas.filter(temForma).map((l) => desenharFormaLongitudinal(c, l)),
+    ...desenhosDeDobramento(project, beamId, c.lang, c.perfil),
     desenharGanchos(c),
     desenharSimbologia(c),
     ...desenhosDasTabelas(project, beamId, c.marca, c.lang, c.perfil, opcoes.perdaPct, undefined, false),

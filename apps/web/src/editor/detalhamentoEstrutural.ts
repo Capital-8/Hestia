@@ -2,6 +2,7 @@ import {
   findBeamType,
   findColumnType,
   findFootingType,
+  apoiosIntermediariosDaViga,
   findPileType,
   footingTypeMap,
   isBeam,
@@ -9,12 +10,15 @@ import {
   isFooting,
   isPile,
   isSlab,
+  penTableOf,
   type ElementoEstrutural,
   type Id,
   type Project,
   type ProjectStore,
 } from '@hestia/model';
 import {
+  ajustesDePenas,
+  aplicarPenas,
   detalharBloco,
   detalharEstaca,
   detalharLaje,
@@ -116,7 +120,11 @@ export function listarDetalhamentos(project: Project): ItemDetalhamento[] {
 /** Dependências baratas lidas pelo gerador (referências dos objetos; nada é recalculado). */
 function depsDoElemento(project: Project, elemento: ElementoEstrutural): readonly unknown[] {
   const tipo = tipoDetalhavelDoElemento(project, elemento);
-  if (tipo === 'viga' && isBeam(elemento)) return [findBeamType(project, elemento.typeId), project.levels, project.columnTypes];
+  if (tipo === 'viga' && isBeam(elemento)) {
+    // Os apoios intermediários (pilares e vigas de apoio) mudam o desenho: mover/remover um deles deixa o detalhe desatualizado.
+    const apoios = apoiosIntermediariosDaViga(project, elemento).map((a) => `${a.id}@${a.s.toFixed(3)}`).join('|');
+    return [findBeamType(project, elemento.typeId), project.levels, project.columnTypes, apoios];
+  }
   if (tipo === 'pilar' && isColumn(elemento)) return [findColumnType(project, elemento.typeId), project.levels];
   if (tipo === 'estaca' && isPile(elemento)) return [findPileType(project, elemento.typeId), project.levels];
   if (tipo === 'laje' && isSlab(elemento)) return [project.slabTypes[elemento.typeId], project.levels];
@@ -179,17 +187,21 @@ export function gerarDetalhe(store: ProjectStore, elementoId: Id, opcoes: Opcoes
   const tipo = tipoDetalhavelDoElemento(project, e);
   if (!tipo) return null;
   const deps = depsDoElemento(project, e);
-  const assinatura = `${opcoes.lang ?? project.lang ?? 'pt'}|${opcoes.perfil ?? 'mono'}|${opcoes.escalaElevacao ?? 0}|${opcoes.escalaCorte ?? 0}|${(opcoes.marcasIguais ?? []).join('=')}|${opcoes.perdaPct ?? 0}`;
+  // Penas do projeto: só o que mudou em relação ao padrão entra (e na assinatura, para o cache refazer ao mudar a pena).
+  const ajustes = ajustesDePenas(penTableOf(project), opcoes.perfil ?? 'mono');
+  const assinatura = `${opcoes.lang ?? project.lang ?? 'pt'}|${opcoes.perfil ?? 'mono'}|${JSON.stringify(ajustes)}|${opcoes.escalaElevacao ?? 0}|${opcoes.escalaCorte ?? 0}|${(opcoes.marcasIguais ?? []).join('=')}|${opcoes.perdaPct ?? 0}`;
   const anterior = GERADOS.get(e);
   if (!forcar && anterior && anterior.assinatura === assinatura && depsIguais(anterior.deps, deps)) return anterior.resultado;
-  const resultado = gerarDoElemento(project, e, tipo, opcoes);
+  const resultado = aplicarPenas(gerarDoElemento(project, e, tipo, opcoes), ajustes);
   GERADOS.set(e, { resultado, deps, assinatura });
   return resultado;
 }
 
 /** Texto legível de um código de aviso do gerador. */
-export function avisoDetalhamento(codigo: string, traduzir: (chave: 'det031_aviso_sem_armadura' | 'det031_aviso_nao_suportado') => string): string {
+export function avisoDetalhamento(codigo: string, traduzir: (chave: 'det031_aviso_sem_armadura' | 'det031_aviso_nao_suportado' | 'det031_aviso_negativa_sem_apoio' | 'det031_aviso_negativa_apoio_movido') => string): string {
   if (codigo === 'sem-armadura') return traduzir('det031_aviso_sem_armadura');
+  if (codigo === 'negativa-sem-apoio') return traduzir('det031_aviso_negativa_sem_apoio');
+  if (codigo === 'negativa-apoio-movido') return traduzir('det031_aviso_negativa_apoio_movido');
   if (codigo.startsWith('nao-e-')) return traduzir('det031_aviso_nao_suportado');
   return codigo;
 }

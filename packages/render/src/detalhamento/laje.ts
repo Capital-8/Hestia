@@ -4,8 +4,9 @@ import { chaveOpcoes, comCache } from './cacheDetalhe.ts';
 import { chamadaDaPosicao } from './chamadas.ts';
 import { extensao, montarBase, type BaseElemento, type GrupoBarras } from './baseElemento.ts';
 import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoCota, textoCotaMm } from './estilo.ts';
-import { desenharFormaPosicao } from './formaGenerica.ts';
+import { desenhosDeDobramento } from './formaDetalhe.ts';
 import { Pincel } from './pincel.ts';
+import { blocoDe, comporBlocosEmLinhas, comporBlocosQuebrando } from './compor.ts';
 import { desenharPlantaGeralLaje } from './lajePlantaGeral.ts';
 import { desenharContinuidade } from './lajeContinuidade.ts';
 import { desenhosDasTabelas } from './tabelaFerrosDesenho.ts';
@@ -15,6 +16,10 @@ import type { DesenhoDetalhe, DetalheElemento, OpcoesDetalhe } from './tipos.ts'
 import { direcaoDoGrupo } from './sapataContexto.ts';
 
 const E = ESTILO_DESENHO_DETALHAMENTO;
+
+/** Largura alvo (mm de papel) das linhas de plantas e cortes, e das linhas de formas e tabelas. */
+const LARGURA_PLANTAS_MM = 640;
+const LARGURA_ALVO_MM = 420;
 
 export interface ContextoLaje {
   slab: Slab;
@@ -85,7 +90,7 @@ function desenharPlanta(c: ContextoLaje, face: 'sup' | 'inf', dir: 'u' | 'v'): D
     const rep = ord[Math.floor(ord.length / 2)]!;
     const e = extensao(rep, dir);
     const k = extensao(rep, cruz).min;
-    p.linha('barra', dir === 'u' ? [{ x: e.min, y: k }, { x: e.max, y: k }] : [{ x: k, y: e.min }, { x: k, y: e.max }]);
+    p.linha(face === 'sup' ? 'barra-negativa' : 'barra', dir === 'u' ? [{ x: e.min, y: k }, { x: e.max, y: k }] : [{ x: k, y: e.min }, { x: k, y: e.max }]);
     const txt = chamadaDaPosicao(g.posicao, lang);
     const reto = textoCota(e.max - e.min);
     const perna = Math.min(...g.posicao.forma.cotasMm);
@@ -148,11 +153,11 @@ function desenharCorte(c: ContextoLaje, eixo: 'u' | 'v' = 'u'): DesenhoDetalhe {
     const b = g.barras[0]!;
     const z = b.pts.reduce((a, q) => a + q.z, 0) / b.pts.length;
     if (dir === eixo) {
-      p.linha('barra', [{ x: 0.02, y: z }, { x: W - 0.02, y: z }]);
+      p.linha(z > c.espessura / 2 ? 'barra-negativa' : 'barra', [{ x: 0.02, y: z }, { x: W - 0.02, y: z }]);
       alvos.push({ texto: chamadaDaPosicao(g.posicao, lang), ponto: { x: W - 0.02, y: z } });
     } else {
       const us = g.barras.map((q) => q.pts[0]![eixo]).filter((x) => x >= 0 && x <= W).sort((a, b) => a - b);
-      for (const x of us) p.ponto({ x, y: z }, b.barra.raioM ?? b.barra.bitolaMm / 2000, p.paleta.barra);
+      for (const x of us) p.ponto({ x, y: z }, b.barra.raioM ?? b.barra.bitolaMm / 2000, z > c.espessura / 2 ? p.paleta.negativa : p.paleta.barra);
       if (us.length) alvos.push({ texto: chamadaDaPosicao(g.posicao, lang), ponto: { x: us[us.length - 1]!, y: z } });
     }
   }
@@ -190,21 +195,22 @@ export function detalharLaje(project: Project, lajeId: string, opcoes: OpcoesDet
     const c = montarContexto(project, lajeId, opcoes);
     if (!c) return { elementoId: lajeId, marca: lajeId, desenhos: [], avisos: ['nao-e-laje'] };
     if (c.base.avisos.includes('sem-armadura')) return { elementoId: lajeId, marca: c.base.marca, desenhos: [], avisos: c.base.avisos };
-    const desenhos: DesenhoDetalhe[] = [];
+    const principais: DesenhoDetalhe[] = [];
     for (const face of ['inf', 'sup'] as const) for (const dir of ['u', 'v'] as const) {
       const d = desenharPlanta(c, face, dir);
-      if (d) desenhos.push(d);
+      if (d) principais.push(d);
     }
-    desenhos.push(desenharCorte(c, 'u'), desenharCorte(c, 'v'));
+    const apoio: DesenhoDetalhe[] = [desenharCorte(c, 'u'), desenharCorte(c, 'v')];
     const geral = desenharPlantaGeralLaje(project, c);
-    if (geral) desenhos.push(geral);
+    if (geral) apoio.push(geral);
     const cont = desenharContinuidade(project, c);
-    if (cont) desenhos.push(cont);
-    for (const g of c.base.grupos) {
-      const f = desenharFormaPosicao(g, c.base.lang, c.base.perfil);
-      if (f) desenhos.push(f);
-    }
-    desenhos.push(...desenhosDasTabelas(project, lajeId, c.base.marca, c.base.lang, c.base.perfil, opcoes.perdaPct));
-    return { elementoId: lajeId, marca: c.base.marca, desenhos, avisos: c.base.avisos };
+    if (cont) apoio.push(cont);
+    const resto: DesenhoDetalhe[] = [];
+    resto.push(...desenhosDeDobramento(project, lajeId, c.base.lang, c.base.perfil));
+    resto.push(...desenhosDasTabelas(project, lajeId, c.base.marca, c.base.lang, c.base.perfil, opcoes.perdaPct));
+    // Composição contínua: plantas das faces, depois cortes e planta geral, depois uma forma por posição e as tabelas.
+    const linhas = [...comporBlocosQuebrando(principais.map(blocoDe), LARGURA_PLANTAS_MM), ...comporBlocosQuebrando(apoio.map(blocoDe), LARGURA_PLANTAS_MM), ...comporBlocosQuebrando(resto.map(blocoDe), LARGURA_ALVO_MM)];
+    const { desenhos, composicao } = comporBlocosEmLinhas(linhas);
+    return { elementoId: lajeId, marca: c.base.marca, desenhos, composicao, avisos: c.base.avisos };
   });
 }

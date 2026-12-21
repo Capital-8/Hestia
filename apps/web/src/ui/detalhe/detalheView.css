@@ -110,3 +110,66 @@
   color: var(--fg-soft);
   font-size: 13px;
 }
+
+/* Alças de edição direta das negativas na elevação da viga. */
+.detalhe-alca {
+  fill: var(--accent);
+  stroke: var(--sheet);
+  stroke-width: 0.3;
+  cursor: ew-resize;
+  opacity: 0.9;
+}
+.detalhe-alca:hover {
+  opacity: 1;
+}
+.detalhe-alca-valor {
+  font-size: 3px;
+  fill: var(--fg);
+  pointer-events: none;
+}
+
+/* Painel "Vãos e apoios" da viga. */
+.vaos-painel {
+  max-height: 34%;
+  overflow: auto;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 12px;
+}
+.vaos-titulo {
+  margin: 4px 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+.vaos-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.vaos-linha {
+  display: grid;
+  grid-template-columns: minmax(190px, 2fr) repeat(5, minmax(60px, 1fr)) auto;
+  align-items: center;
+  gap: 6px;
+}
+.vaos-vao {
+  grid-template-columns: minmax(150px, 1.5fr) auto 80px auto 70px 80px;
+}
+.vaos-cab {
+  color: var(--fg-soft);
+}
+.vaos-nome em {
+  color: var(--warn);
+  font-style: normal;
+}
+.vaos-orfa {
+  color: var(--warn);
+}
+.vaos-vazio {
+  margin: 2px 0;
+  color: var(--fg-soft);
+}
+.vaos-rotulo {
+  color: var(--fg-soft);
+}

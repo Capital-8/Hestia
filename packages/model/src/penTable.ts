@@ -25,7 +25,9 @@ export type PenKey =
   | 'site.cut' | 'site.major' | 'site.minor'
   | 'lot.view'
   | 'dim' | 'hatch' | 'axis' | 'projection' | 'hidden'
-  | 'cutMark.ends' | 'cutMark.mid';
+  | 'cutMark.ends' | 'cutMark.mid'
+  // Detalhamento estrutural (ferragem): cada papel de traço é uma pena própria, com as espessuras do desenho de detalhe.
+  | 'det.concreto' | 'det.barra' | 'det.arranque' | 'det.estribo' | 'det.forma' | 'det.cota' | 'det.tabela';
 
 /** Traço de uma linha da tabela (só os de desenho técnico; o resto é contínuo). */
 export type PenDash = 'solid' | 'dashed' | 'dash-dot' | 'dash-dot-dot';
@@ -52,6 +54,7 @@ export const PEN_KEYS: readonly PenKey[] = [
   'lot.view',
   'dim', 'hatch', 'axis', 'projection', 'hidden',
   'cutMark.ends', 'cutMark.mid',
+  'det.concreto', 'det.barra', 'det.arranque', 'det.estribo', 'det.forma', 'det.cota', 'det.tabela',
 ];
 
 /** Série de espessuras de papel; o ajuste por escala anda por ela. */
@@ -75,6 +78,8 @@ function defaultMm(): Record<PenKey, number> {
   out['lot.view'] = 0.5;
   out.dim = 0.18; out.hatch = 0.13; out.axis = 0.13; out.projection = 0.13; out.hidden = 0.13;
   out['cutMark.ends'] = 0.5; out['cutMark.mid'] = 0.13;
+  out['det.concreto'] = 0.25; out['det.barra'] = 0.7; out['det.arranque'] = 0.7; out['det.estribo'] = 0.22;
+  out['det.forma'] = 0.5; out['det.cota'] = 0.13; out['det.tabela'] = 0.18;
   return out;
 }
 
@@ -109,7 +114,7 @@ export function penScaled(mm: number, scale: number): number {
 }
 
 /** Chaves de anotação: cotas, textos e chamadas não mudam com a escala. */
-const FIXA_NA_ESCALA: ReadonlySet<PenKey> = new Set<PenKey>(['dim']);
+const FIXA_NA_ESCALA: ReadonlySet<PenKey> = new Set<PenKey>(['dim', 'det.concreto', 'det.barra', 'det.arranque', 'det.estribo', 'det.forma', 'det.cota', 'det.tabela']);
 
 /** Espessura de uma linha da tabela, em mm de papel, na escala 1:`scale`. */
 export function penMm(table: PenTable, key: PenKey, scale: number): number {
@@ -181,7 +186,7 @@ function deslocada(table: PenTable, passo: number): PenTable {
   for (const k of PEN_KEYS) {
     const e = table.rows[k];
     const i = noDaSerie(e.mm);
-    rows[k] = k === 'dim' || i === null ? { ...e } : { ...e, mm: PEN_SERIES[Math.max(0, Math.min(PEN_SERIES.length - 1, i + passo))]! };
+    rows[k] = k === 'dim' || k.startsWith('det.') || i === null ? { ...e } : { ...e, mm: PEN_SERIES[Math.max(0, Math.min(PEN_SERIES.length - 1, i + passo))]! };
   }
   return { mode: table.mode, rows };
 }

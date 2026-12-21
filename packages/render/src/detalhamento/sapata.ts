@@ -2,7 +2,7 @@ import { desenhosDasTabelas } from './tabelaFerrosDesenho.ts';
 import { footingTypeMap, gerarArmaduraEstrutural, isFooting, type Project } from '@hestia/model';
 import { chaveOpcoes, comCache } from './cacheDetalhe.ts';
 import { blocoDe, comporBlocosEmLinhas, comporBlocosQuebrando } from './compor.ts';
-import { desenharFormaPosicao } from './formaGenerica.ts';
+import { desenhosDeDobramento } from './formaDetalhe.ts';
 import { montarContextoSapata } from './sapataContexto.ts';
 import { desenharCorteSapata } from './sapataCorte.ts';
 import { desenharPlantaSapata } from './sapataPlanta.ts';
@@ -27,10 +27,7 @@ export function detalharSapata(project: Project, sapataId: string, opcoes: Opcoe
     if (c.base.avisos.includes('sem-armadura')) return { elementoId: sapataId, marca: c.base.marca, desenhos: [], avisos: c.base.avisos };
     const principais: DesenhoDetalhe[] = [desenharPlantaSapata(c), desenharCorteSapata(c)];
     const resto: DesenhoDetalhe[] = [];
-    for (const g of c.base.grupos) {
-      const forma = desenharFormaPosicao(g, c.base.lang, c.base.perfil);
-      if (forma) resto.push(forma);
-    }
+    resto.push(...desenhosDeDobramento(project, sapataId, c.base.lang, c.base.perfil));
     resto.push(...desenhosDasTabelas(project, sapataId, c.base.marca, c.base.lang, c.base.perfil, opcoes.perdaPct));
     const linhas = [principais.map(blocoDe), ...comporBlocosQuebrando(resto.map(blocoDe), LARGURA_ALVO_MM)];
     const { desenhos, composicao } = comporBlocosEmLinhas(linhas);

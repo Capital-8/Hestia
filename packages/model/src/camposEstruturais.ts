@@ -179,6 +179,9 @@ export function aplicarMarcaEArmaduraDeCopia(p: Project, pares: ReadonlyArray<{ 
     if (copia.armaduraPosicoes && typeof copia.armaduraPosicoes === 'object' && !Array.isArray(copia.armaduraPosicoes)) {
       patch.armaduraPosicoes = { ...copia.armaduraPosicoes };
     }
+    // Negativas da viga copiada: o apoio da cópia é achado pela posição (o id do pilar de origem não vale para ela).
+    const negativas = (copia as { negativasApoio?: unknown }).negativasApoio;
+    if (Array.isArray(negativas)) patch.negativasApoio = negativas.map((n) => { const { apoioId: _a, ...resto } = n as Record<string, unknown>; return resto; });
     const marcaOriginal = isElementoEstrutural(original) && typeof original.marca === 'string' ? original.marca.trim() : '';
     if (marcaOriginal !== '') {
       const cat = chaveCategoriaMarca(copia, p);

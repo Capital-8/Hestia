@@ -13,7 +13,7 @@ const E = ESTILO_DESENHO_DETALHAMENTO;
 export const temForma = (l: LinhaBarra): boolean => l.perna0 > 0 || l.perna1 > 0;
 
 /** Marca o ângulo de uma dobra: arco entre o prolongamento da barra e a perna, mais o valor do ângulo. */
-export function arcoDeAngulo(p: Pincel, v: Vec2, extDir: Vec2, legDir: Vec2, angulo: number): void {
+export function arcoDeAngulo(p: Pincel, v: Vec2, extDir: Vec2, legDir: Vec2, angulo: number, texto?: string): void {
   const rMm = E.simbolo.setaMm * 1.6;
   const r = p.m(rMm);
   const aExt = (Math.atan2(extDir.y, extDir.x) * 180) / Math.PI;
@@ -24,7 +24,7 @@ export function arcoDeAngulo(p: Pincel, v: Vec2, extDir: Vec2, legDir: Vec2, ang
   p.arcoAngular(v, rMm, aExt, aLeg);
   const am = ((aExt + aLeg) / 2) * (Math.PI / 180);
   const rt = r + p.m(1.6);
-  const tAng = `${angulo}°`;
+  const tAng = texto ?? `${angulo}°`;
   const larg = p.m(larguraTextoMm(tAng, E.texto.notaMm));
   const dx = Math.cos(am) * rt;
   p.texto({ x: v.x + dx - (dx < 0 ? larg : 0), y: v.y + Math.sin(am) * rt - p.m(E.texto.notaMm * 0.37) }, tAng, { fontMm: E.texto.notaMm });
