@@ -36,11 +36,11 @@ export function ehFamiliaDeTubo(f: Pick<Familia, 'categoria' | 'corpos'>): boole
 }
 
 /**
- * Família que é um TRECHO de tubo/eletroduto pela categoria própria. Marcadores e peças que também têm corpo `tubo` (prumada,
- * luva...) não entram: são PORTA de encaixe e recebem redução, como qualquer aparelho.
+ * Família que é um TRECHO de tubo/eletroduto pela categoria própria (ou família antiga de trecho com corpo `tubo`). Marcadores e
+ * peças que também têm corpo `tubo` (prumada, luva...) não entram: são PORTA de encaixe e recebem redução, como qualquer aparelho.
  */
-export function ehFamiliaDeTrechoDeTubo(f: Pick<Familia, 'categoria'>): boolean {
-  return f.categoria === 'tubulacao' || f.categoria === 'eletroduto';
+export function ehFamiliaDeTrechoDeTubo(f: Pick<Familia, 'categoria' | 'corpos'>): boolean {
+  return f.categoria === 'tubulacao' || f.categoria === 'eletroduto' || (f.categoria !== 'conexao_tubo' && (f.corpos?.some((c) => c.papel === 'tubo') ?? false));
 }
 
 /** A porta deste componente aceita receber um tubo de DN diferente (há encaixe por redução)? Tudo que não é tubo/eletroduto. */
@@ -118,6 +118,9 @@ export function semOrigem(abertas: LigacaoAberta[], origem: readonly number[] | 
 /** Ligações abertas por projeto (N4): o mouse pedia a lista a cada movimento; o projeto novo a cada comando invalida sozinho. */
 const ABERTAS = new WeakMap<Project, LigacaoAberta[]>();
 
+/** Índice das ligações abertas por sistema/domínio: o snap filtra pelo sistema antes de olhar a geometria. */
+const ABERTAS_POR_DOMINIO = new WeakMap<Project, Map<string, LigacaoAberta[]>>();
+
 /** Ligações abertas (sem conexão) de todas as instâncias do projeto, no mundo. */
 export function ligacoesAbertas(p: Project): LigacaoAberta[] {
   const guardada = ABERTAS.get(p);
@@ -131,6 +134,30 @@ export function ligacoesAbertas(p: Project): LigacaoAberta[] {
   }
   ABERTAS.set(p, saida);
   return saida;
+}
+
+/** Ligações abertas do sistema/domínio `dominio` (lista guardada por projeto; nunca refiltra a cada movimento do mouse). */
+export function ligacoesAbertasDoDominio(p: Project, dominio: string): LigacaoAberta[] {
+  let mapa = ABERTAS_POR_DOMINIO.get(p);
+  if (!mapa) {
+    mapa = new Map();
+    ABERTAS_POR_DOMINIO.set(p, mapa);
+  }
+  const guardada = mapa.get(dominio);
+  if (guardada) return guardada;
+  const lista = ligacoesAbertas(p).filter((l) => l.lig.dominio === dominio);
+  mapa.set(dominio, lista);
+  return lista;
+}
+
+/** Domínio/sistema da porta `ligacaoId` do componente `componentId`, ou `null` se a porta não existe. */
+export function dominioDaPorta(p: Project, componentId: Id, ligacaoId: string): string | null {
+  const c = p.elements[componentId];
+  if (!isComponent(c)) return null;
+  const fam = p.componentFamilies?.[c.familyId];
+  const declarada = fam?.ligacoes?.find((l) => l.id === ligacaoId)?.dominio;
+  if (declarada) return declarada;
+  return resolverComponente(p, c).ligacoes?.find((l) => l.id === ligacaoId)?.dominio ?? null;
 }
 
 /**
@@ -157,6 +184,7 @@ export function ligacaoProxima(
   // Empate em planta (topo e base de um dispositivo ficam no mesmo ponto): vale a de cota mais perto de `zRef` (a altura do ponto na ferramenta).
   const dz = (c: LigacaoAberta): number => (zRef === undefined ? 0 : Math.abs(c.lig.posicaoMundo[2] - zRef));
   for (const c of abertas) {
+    if (c.lig.dominio !== ponta.dominio) continue;
     if (Math.abs(c.lig.posicaoMundo[0] - x) > tolerancia || Math.abs(c.lig.posicaoMundo[1] - y) > tolerancia) continue;
     const livre = bitolaLivre || aceitaDnDiferente?.(c.componentId) === true;
     // Bitola livre (há redução no projeto): o DN nominal da ponta em curso também cede ao da porta, senão a comparação por DN

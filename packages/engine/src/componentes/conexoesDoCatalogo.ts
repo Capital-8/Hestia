@@ -3,6 +3,7 @@ import type { MotivoPecaFaltante } from './catalogoConexoes.ts';
 import { resolverComponente } from './instancia.ts';
 import { ligacoesDoComponenteNoMundo, type LigacaoNoMundo } from './ligacoesEncaixe.ts';
 import { resolverNo } from './resolvedorNo.ts';
+import { dominioDoComponenteDeTubo } from './sistemaDeTubo.ts';
 import { dnDaInstancia } from './trocaBitolaGeometria.ts';
 import { tipoDaFamiliaDeTubo } from './tiposTubulacao.ts';
 
@@ -34,6 +35,7 @@ interface PontaAberta {
   ligacao: LigacaoNoMundo;
   dn: number;
   familyId: string;
+  dominio: string | null;
 }
 
 const ehTubo = (c: Component, p: Project): boolean => {
@@ -41,17 +43,20 @@ const ehTubo = (c: Component, p: Project): boolean => {
   return categoria === 'tubulacao' || categoria === 'eletroduto';
 };
 
+/** Prefixo do sistema na chave do índice: filtra por sistema antes de comparar a geometria. */
+const prefixoSistema = (ponta: Pick<PontaAberta, 'familyId' | 'dominio'>): string => `${ponta.dominio ?? `familia:${ponta.familyId}`}|`;
+
 /** Chave do cubo espacial (10 mm) para achar vizinhos sem comparar todos os pares. */
-const celeiro = (pos: readonly number[]): string =>
-  `${Math.floor(((pos[0] ?? 0) * 1000) / 10)},${Math.floor(((pos[1] ?? 0) * 1000) / 10)},${Math.floor(((pos[2] ?? 0) * 1000) / 10)}`;
+const celeiro = (pos: readonly number[], prefixo: string): string =>
+  `${prefixo}${Math.floor(((pos[0] ?? 0) * 1000) / 10)},${Math.floor(((pos[1] ?? 0) * 1000) / 10)},${Math.floor(((pos[2] ?? 0) * 1000) / 10)}`;
 
 /** Chaves dos 27 cubos em volta (inclui o próprio): as duas pontas podem cair em cubos vizinhos. */
-function celulasVizinhas(pos: readonly number[]): string[] {
+function celulasVizinhas(pos: readonly number[], prefixo: string): string[] {
   const x = Math.floor(((pos[0] ?? 0) * 1000) / 10);
   const y = Math.floor(((pos[1] ?? 0) * 1000) / 10);
   const z = Math.floor(((pos[2] ?? 0) * 1000) / 10);
   const out: string[] = [];
-  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) out.push(`${x + i},${y + j},${z + k}`);
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) out.push(`${prefixo}${x + i},${y + j},${z + k}`);
   return out;
 }
 
@@ -71,19 +76,21 @@ export function nosSemPeca(p: Project): NoSemPeca[] {
     const res = resolverComponente(p, e);
     for (const ligacao of ligacoesDoComponenteNoMundo(res, e)) {
       if (e.ligacoes?.[ligacao.id]) continue; // ponta conectada: não é encontro aberto
-      pontas.push({ componente: e, ligacao, dn, familyId: e.familyId });
+      pontas.push({ componente: e, ligacao, dn, familyId: e.familyId, dominio: dominioDoComponenteDeTubo(p, e) });
     }
   }
   const porCelula = new Map<string, PontaAberta[]>();
   const usadas = new Set<PontaAberta>();
   const pares: Array<[PontaAberta, PontaAberta]> = [];
   for (const ponta of pontas) {
-    const vizinhas = celulasVizinhas(ponta.ligacao.posicaoMundo).flatMap((k) => porCelula.get(k) ?? []);
+    const prefixo = prefixoSistema(ponta);
+    const vizinhas = celulasVizinhas(ponta.ligacao.posicaoMundo, prefixo).flatMap((k) => porCelula.get(k) ?? []);
     const par = vizinhas.find(
       (outra) =>
         !usadas.has(outra) &&
         outra.componente.id !== ponta.componente.id &&
         outra.familyId === ponta.familyId &&
+        outra.dominio === ponta.dominio &&
         distancia(outra.ligacao.posicaoMundo, ponta.ligacao.posicaoMundo) <= TOLERANCIA_ENCONTRO_M,
     );
     if (par) {
@@ -92,7 +99,7 @@ export function nosSemPeca(p: Project): NoSemPeca[] {
       pares.push([par, ponta]);
       continue;
     }
-    const chave = celeiro(ponta.ligacao.posicaoMundo);
+    const chave = celeiro(ponta.ligacao.posicaoMundo, prefixo);
     const lista = porCelula.get(chave);
     if (lista) lista.push(ponta);
     else porCelula.set(chave, [ponta]);
@@ -108,8 +115,8 @@ export function nosSemPeca(p: Project): NoSemPeca[] {
       no: {
         tipo: 'encontro',
         trechos: [
-          { direcao: negar(a.ligacao.direcaoMundo), dn: a.dn },
-          { direcao: negar(b.ligacao.direcaoMundo), dn: b.dn },
+          { direcao: negar(a.ligacao.direcaoMundo), dn: a.dn, ...(a.dominio === null ? {} : { dominio: a.dominio }) },
+          { direcao: negar(b.ligacao.direcaoMundo), dn: b.dn, ...(b.dominio === null ? {} : { dominio: b.dominio }) },
         ],
       },
     });

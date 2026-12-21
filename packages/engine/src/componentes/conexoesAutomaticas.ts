@@ -50,6 +50,8 @@ export interface TrechoEncontro {
   a: PontoSegmento;
   b: PontoSegmento;
   dn: number;
+  /** Sistema/domínio do trecho; trechos de sistemas diferentes nunca formam nó. */
+  dominio?: string;
 }
 
 /** Resultado de uma avaliação: a conexão (ou `null`) e o aviso em português quando não há conexão a inserir. */
@@ -59,7 +61,7 @@ export interface ResultadoConexao {
   /** Trechos colineares no mesmo DN num tipo sem luva: emendam direto (sem peça e sem bloquear a ligação). */
   direto?: boolean;
   /** Só `angulo_sem_peca` (ângulo sem conexão no tipo): a interface acrescenta a sugestão de cota (ficha B9). */
-  codigo?: 'angulo_sem_peca' | 'peca_fora_do_catalogo';
+  codigo?: 'angulo_sem_peca' | 'peca_fora_do_catalogo' | 'sistemas_diferentes';
   /** Catálogo (ficha catálogo): motivo estruturado com a peça que faltou, quando a série não vende a conexão. */
   motivoPeca?: MotivoPecaFaltante;
   /** Catálogo: a série não vende a peça inteira, mas a combinação abaixo resolve o encontro (ex.: tê + redução). */
@@ -89,7 +91,7 @@ function emResultado(s: SolucaoNo): ResultadoConexao {
   return {
     conexao: null,
     aviso: s.motivo,
-    ...(s.codigo === 'angulo_sem_peca' || s.codigo === 'peca_fora_do_catalogo' ? { codigo: s.codigo } : {}),
+    ...(s.codigo === 'angulo_sem_peca' || s.codigo === 'peca_fora_do_catalogo' || s.codigo === 'sistemas_diferentes' ? { codigo: s.codigo } : {}),
     ...(s.motivoPeca === undefined ? {} : { motivoPeca: s.motivoPeca }),
   };
 }
@@ -106,7 +108,13 @@ export function avaliarEncontro(trechoA: TrechoEncontro, pontaA: 'a' | 'b', trec
     resolverNo({
       tipo: { regras, catalogo: catalogoDaSerie(regras.tubo) },
       familias,
-      no: { tipo: 'encontro', trechos: [{ direcao: sai(trechoA, pontaA), dn: trechoA.dn }, { direcao: sai(trechoB, pontaB), dn: trechoB.dn }] },
+      no: {
+        tipo: 'encontro',
+        trechos: [
+          { direcao: sai(trechoA, pontaA), dn: trechoA.dn, ...(trechoA.dominio === undefined ? {} : { dominio: trechoA.dominio }) },
+          { direcao: sai(trechoB, pontaB), dn: trechoB.dn, ...(trechoB.dominio === undefined ? {} : { dominio: trechoB.dominio }) },
+        ],
+      },
     }),
   );
 }
@@ -125,7 +133,16 @@ export function avaliarDerivacao(principal: TrechoEncontro, ponto: PontoSegmento
   return emResultado(
     resolverNo({
       tipo: { regras, catalogo: catalogoDaSerie(regras.tubo) },
-      no: { tipo: 'derivacao', principal: { rumoA: vetor(ponto, principal.a), rumoB: vetor(ponto, principal.b), dn: principal.dn }, ramal: { direcao: dirRamal, dn: ramal.dn } },
+      no: {
+        tipo: 'derivacao',
+        principal: {
+          rumoA: vetor(ponto, principal.a),
+          rumoB: vetor(ponto, principal.b),
+          dn: principal.dn,
+          ...(principal.dominio === undefined ? {} : { dominio: principal.dominio }),
+        },
+        ramal: { direcao: dirRamal, dn: ramal.dn, ...(ramal.dominio === undefined ? {} : { dominio: ramal.dominio }) },
+      },
     }),
   );
 }

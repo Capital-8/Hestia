@@ -1,4 +1,4 @@
-import { avaliarDerivacao, avaliarEncontro, familiasDeReducaoEspeciais, planejarCaminhoEmbutido, posicionarConexao, tipoDaFamiliaDeTubo, trechoDeTubo, trechoMinimoDe, type PontoSegmento, type RegrasConexao } from '@hestia/engine';
+import { avaliarDerivacao, avaliarEncontro, dominioDaFamiliaDeTubo, familiasDeReducaoEspeciais, planejarCaminhoEmbutido, posicionarConexao, tipoDaFamiliaDeTubo, trechoDeTubo, trechoMinimoDe, type PontoSegmento, type RegrasConexao } from '@hestia/engine';
 import { familiaDaBiblioteca, newId, type Component, type Familia, type Project } from '@hestia/model';
 import type { ContextoTraco } from './tuboApoio.ts';
 import { extremosDoTubo, tuboSob, type PontoTubo } from './tuboGeometria.ts';
@@ -141,7 +141,8 @@ export function familiasDasRegras(p: Project, regras: RegrasConexao): Record<str
 /** Recuo (m) do ramal no tê ou na junção de `sob` em `xyz` para o ramal na direção `dir` e bitola `dnRamal`; null se não há peça para o ângulo. */
 function recuoDaDerivacao(p: Project, regras: RegrasConexao, sob: MeioDeTubo, xyz: readonly number[], dir: readonly number[], dnRamal: number): number | null {
   const fim: PontoSegmento = [(xyz[0] ?? 0) + (dir[0] ?? 0), (xyz[1] ?? 0) + (dir[1] ?? 0), (xyz[2] ?? 0) + (dir[2] ?? 0)];
-  const r = avaliarDerivacao({ a: sob.ext.a, b: sob.ext.b, dn: sob.ext.dn }, [xyz[0] ?? 0, xyz[1] ?? 0, xyz[2] ?? 0], { a: [xyz[0] ?? 0, xyz[1] ?? 0, xyz[2] ?? 0], b: fim, dn: dnRamal }, 'a', regras);
+  const dominio = dominioDaFamiliaDeTubo(sob.c.familyId, p) ?? undefined;
+  const r = avaliarDerivacao({ a: sob.ext.a, b: sob.ext.b, dn: sob.ext.dn, ...(dominio ? { dominio } : {}) }, [xyz[0] ?? 0, xyz[1] ?? 0, xyz[2] ?? 0], { a: [xyz[0] ?? 0, xyz[1] ?? 0, xyz[2] ?? 0], b: fim, dn: dnRamal, ...(dominio ? { dominio } : {}) }, 'a', regras);
   const fam = r.conexao ? (p.componentFamilies?.[r.conexao.familiaId] ?? familiaDaBiblioteca(r.conexao.familiaId)) : undefined;
   const pos = r.conexao && fam ? posicionarConexao(fam, [xyz[0] ?? 0, xyz[1] ?? 0, xyz[2] ?? 0], r.conexao) : null;
   return pos ? (pos.recuos[2] ?? 0) : null;
@@ -160,20 +161,21 @@ function pecaFaltando(e: EntradaRota, plano: PlanoCadeia, fams: Record<string, F
   if (!regras) return null;
   const { pts, dns } = plano;
   const n = pts.length;
+  const dominio = e.ctx.pontas.inicio.dominio;
   const falta = (motivo: string | null, sugestao: string | null = null): BloqueioRota => ({ motivo: motivo ?? 'Sem conexão para este encontro.', sugestao, naFala: true });
   for (const [ponta, pt] of [['a', pts[0]], ['b', pts[n - 1]]] as const) {
     if (!pt?.derivacao) continue;
     const sob = tuboSob(e.projeto, e.ctx.familia.id, pt.xyz, 1e-6, 1e-6);
     if (!sob) continue;
     const k = ponta === 'a' ? 0 : n - 2;
-    const r = avaliarDerivacao({ a: sob.ext.a, b: sob.ext.b, dn: sob.ext.dn }, pt.xyz, { a: (pts[k] as PontoTubo).xyz, b: (pts[k + 1] as PontoTubo).xyz, dn: dns[k] as number }, ponta, regras);
+    const r = avaliarDerivacao({ a: sob.ext.a, b: sob.ext.b, dn: sob.ext.dn, dominio }, pt.xyz, { a: (pts[k] as PontoTubo).xyz, b: (pts[k + 1] as PontoTubo).xyz, dn: dns[k] as number, dominio }, ponta, regras);
     if (!r.conexao) return falta(r.aviso);
   }
   for (let k = 1; k < n - 1; k++) {
     const p0 = (pts[k - 1] as PontoTubo).xyz;
     const p1 = (pts[k] as PontoTubo).xyz;
     const p2 = (pts[k + 1] as PontoTubo).xyz;
-    const r = avaliarEncontro({ a: p0, b: p1, dn: dns[k - 1] as number }, 'b', { a: p1, b: p2, dn: dns[k] as number }, 'a', regras, fams);
+    const r = avaliarEncontro({ a: p0, b: p1, dn: dns[k - 1] as number, dominio }, 'b', { a: p1, b: p2, dn: dns[k] as number, dominio }, 'a', regras, fams);
     if (!r.conexao) return falta(r.aviso, iguais(dns[k - 1] as number, dns[k] as number) ? null : `Sugestão: mudar o DN do trecho para o da corrida (DN ${dns[k - 1]}).`);
   }
   return null;
@@ -285,7 +287,8 @@ function comprimentoDoPe(e: EntradaRota, fams: Record<string, Familia>, sob: Mei
   const sugestao = `Sugestão: mudar o DN do trecho para ${dnC} (o da corrida) ou escolher um tipo com redução desse par.`;
   if (regras.reducao === '') return { motivo: `Este tipo de tubulação não tem redução: o ramal (DN ${e.dn}) precisa ter o DN da corrida (DN ${dnC}).`, sugestao, naFala: true };
   const mais = (s: number): PontoSegmento => [(xyz[0] ?? 0) + (dir[0] ?? 0) * s, (xyz[1] ?? 0) + (dir[1] ?? 0) * s, (xyz[2] ?? 0) + (dir[2] ?? 0) * s];
-  const r = avaliarEncontro({ a: mais(-1), b: mais(0), dn: dnC }, 'b', { a: mais(0), b: mais(1), dn: e.dn }, 'a', regras, fams);
+  const dominio = e.ctx.pontas.inicio.dominio;
+  const r = avaliarEncontro({ a: mais(-1), b: mais(0), dn: dnC, dominio }, 'b', { a: mais(0), b: mais(1), dn: e.dn, dominio }, 'a', regras, fams);
   if (!r.conexao || r.conexao.tipo !== 'reducao') return { motivo: r.aviso ?? `Não há redução de DN ${dnC} para DN ${e.dn} neste tipo de tubulação.`, sugestao, naFala: true };
   const te = recuoDaDerivacao(e.projeto, regras, sob, xyz, dir, dnC) ?? 0;
   const [grande] = recuosDoJoelho(e.projeto, regras, dnC, mais(-1), mais(0), mais(1), e.dn);
@@ -357,7 +360,10 @@ function verificarComDerivacao(e: EntradaRota, a: PontoTubo, b: PontoTubo, aviso
 function dnDaPonta(e: EntradaRota, pt: PontoTubo): number | null {
   if (pt.derivacao) return tuboSob(e.projeto, e.ctx.familia.id, pt.xyz, 1e-6, 1e-6)?.ext.dn ?? null;
   const o = pt.alvo ? e.projeto.elements[pt.alvo.componentId] : undefined;
-  return o && 'familyId' in o && o.familyId === e.ctx.familia.id ? (extremosDoTubo(e.projeto, o as Component)?.dn ?? null) : null;
+  if (!o || !('familyId' in o) || typeof o.familyId !== 'string') return null;
+  const domO = dominioDaFamiliaDeTubo(o.familyId, e.projeto);
+  const mesmoSistema = domO === null ? o.familyId === e.ctx.familia.id : domO === e.ctx.pontas.inicio.dominio;
+  return mesmoSistema ? (extremosDoTubo(e.projeto, o as Component)?.dn ?? null) : null;
 }
 
 /**

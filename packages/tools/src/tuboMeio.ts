@@ -1,7 +1,7 @@
 import type { Vec2 } from '@hestia/geom';
 import { tipoSemConexoes, type RegrasConexao } from '@hestia/engine';
-import { isComponent, type Component, type Id, type Project } from '@hestia/model';
-import { extremosDoTubo, type ExtremosTubo } from './tuboGeometria.ts';
+import { type Component, type Id, type Project } from '@hestia/model';
+import { tubosDoMesmoSistema, type ExtremosTubo } from './tuboGeometria.ts';
 import type { PreviewItem } from './types.ts';
 
 /*
@@ -31,10 +31,8 @@ const LADOS = 4;
 export function meioDeTubo(p: Project, familiaId: string, at: Vec2, zRef: number, tolPlano: number, margem: number, zTol: number, excluir?: Id): MeioDeTubo | null {
   let melhor: MeioDeTubo | null = null;
   let melhorChave: [number, number] = [Infinity, Infinity];
-  for (const e of Object.values(p.elements)) {
-    if (!isComponent(e) || e.familyId !== familiaId || e.id === excluir) continue;
-    const ext = extremosDoTubo(p, e);
-    if (!ext) continue;
+  for (const { c: e, ext } of tubosDoMesmoSistema(p, familiaId)) {
+    if (e.id === excluir) continue;
     const [dx, dy, dz] = [ext.b[0] - ext.a[0], ext.b[1] - ext.a[1], ext.b[2] - ext.a[2]];
     const h2 = dx * dx + dy * dy;
     if (h2 < 1e-12) continue;

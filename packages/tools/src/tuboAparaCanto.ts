@@ -82,7 +82,8 @@ function passoCanto(A: TrechoAlvo, fimA: 'a' | 'b', poseA: [V3, V3], B: TrechoAl
     const extA = extremosDoTubo(pr, pr.elements[A.id] as Component);
     const extB = extremosDoTubo(pr, pr.elements[B.id] as Component);
     if (!extA || !extB) return false;
-    const r = avaliarEncontro({ a: extA.a, b: extA.b, dn: extA.dn }, fimA, { a: extB.a, b: extB.b, dn: extB.dn }, fimB, regras, pr.componentFamilies);
+    const dominio = A.tubo.a.dominio;
+    const r = avaliarEncontro({ a: extA.a, b: extA.b, dn: extA.dn, dominio }, fimA, { a: extB.a, b: extB.b, dn: extB.dn, dominio: B.tubo.a.dominio }, fimB, regras, pr.componentFamilies);
     if (r.aviso) avisos.push(r.aviso);
     if (!r.conexao) return false;
     if (r.conexao.tipo === 'luva' && A.ferramenta !== 'eletroduto') {
@@ -128,6 +129,9 @@ function planejarCantoSimples(p: Project, a: { id: Id; at: Vec2 }, b: { id: Id; 
   }
   if (ehCorrugado(A.tubo) !== ehCorrugado(B.tubo)) {
     return vermelho('o canto mistura eletroduto corrugado e rígido.', 'Sugestão: use dois trechos do mesmo tipo.', X);
+  }
+  if (A.tubo.a.dominio !== B.tubo.a.dominio) {
+    return vermelho('os trechos são de sistemas diferentes: não formam canto.', 'Sugestão: una apenas trechos do mesmo sistema.', X);
   }
   const poseA = levarPonta(A, fimA, hit.point);
   const poseB = levarPonta(B, fimB, hit.point);

@@ -38,6 +38,8 @@ export interface PreferenciaPorta {
   dn?: number;
   /** Sistema (domínio/sistema da porta) da ferramenta: prefere a porta do mesmo sistema. */
   sistema?: string;
+  /** Domínio obrigatório (com origem definida, a ferramenta Ligar só considera portas do mesmo sistema). */
+  dominio?: string;
 }
 
 /**
@@ -69,7 +71,7 @@ export function portaSobCursor(
     if (excluirCompId && l.componentId === excluirCompId) continue;
     const c = p.elements[l.componentId];
     if (!isComponent(c) || c.levelId !== levelId) continue;
-    if (!DOMINIOS_DE_TUBO.has(l.lig.dominio)) continue;
+    if (!DOMINIOS_DE_TUBO.has(l.lig.dominio) || (preferir.dominio !== undefined && l.lig.dominio !== preferir.dominio)) continue;
     const d = Math.hypot(l.lig.posicaoMundo[0] - at.x, l.lig.posicaoMundo[1] - at.y);
     if (d > tol) continue;
     const dz = zRef === undefined ? 0 : Math.abs(l.lig.posicaoMundo[2] - zRef);
@@ -227,7 +229,7 @@ export class LigarTool extends ToolBase {
       return portaNaVistaEm(p, q, at, this.tolerancia(), null, true, {
         excluirCompId,
         hidden: this.env.section?.()?.hidden?.(),
-        zRef: this.origem?.lig.posicaoMundo[2],
+        zRef: this.origem?.lig.posicaoMundo[2], dominio: this.origem?.lig.dominio,
       });
     }
     if (ptr && (ptr.ray3d || ptr.hitZ !== undefined)) {
@@ -236,7 +238,7 @@ export class LigarTool extends ToolBase {
     // Sem origem: prefere a porta do componente sob o cursor. Com origem: prefere o DN e o sistema dela (portas sobrepostas) e
     // desempata pela cota da origem (base e topo de uma prumada caem no mesmo ponto da planta).
     const preferir: PreferenciaPorta = this.origem
-      ? { dn: dnDaPortaNoMundo(this.origem.lig), sistema: this.origem.lig.sistema ?? undefined }
+      ? { dn: dnDaPortaNoMundo(this.origem.lig), sistema: this.origem.lig.sistema ?? undefined, dominio: this.origem.lig.dominio }
       : { componentId: componentAt(p, this.env.levelId(), at, this.env.metersPerPixel()) ?? undefined };
     return portaSobCursor(p, at, this.env.levelId(), this.tolerancia(), excluirCompId, preferir, this.origem?.lig.posicaoMundo[2]);
   }

@@ -58,9 +58,10 @@ function passoDividir(T: TrechoAlvo, X: V3, opcao: SplitTuboInserir, idSegundo: 
     const e2 = extremosDoTubo(pr, pr.elements[idSegundo] as Component);
     if (!e1 || !e2) return false;
     const alvos = [{ componentId: T.id, ligacaoId: T.tubo.idB }, { componentId: idSegundo, ligacaoId: T.tubo.idA }];
+    const dominio = T.tubo.a.dominio;
     const r = opcao === 'luva'
-      ? avaliarEncontro({ a: e1.a, b: e1.b, dn: e1.dn }, 'b', { a: e2.a, b: e2.b, dn: e2.dn }, 'a', regras, pr.componentFamilies)
-      : avaliarDerivacao({ a: T.a, b: T.b, dn: T.tubo.dn }, X, { a: X, b: perpendicular(T, X), dn: T.tubo.dn }, 'a', regras);
+      ? avaliarEncontro({ a: e1.a, b: e1.b, dn: e1.dn, dominio }, 'b', { a: e2.a, b: e2.b, dn: e2.dn, dominio }, 'a', regras, pr.componentFamilies)
+      : avaliarDerivacao({ a: T.a, b: T.b, dn: T.tubo.dn, dominio }, X, { a: X, b: perpendicular(T, X), dn: T.tubo.dn, dominio }, 'a', regras);
     if (r.aviso) avisos.push(r.aviso);
     if (!r.conexao) return false;
     if (opcao === 'luva' && r.conexao.tipo !== 'luva') return false;
