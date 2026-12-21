@@ -75,10 +75,7 @@ export function colocarDetalheNaPrancha(store: ProjectStore, elementoId: Id, opt
   }
 
   const marca = marcaDoElementoDetalhavel(elemento);
-  const novaBase: Sheet | null = sheetId
-    ? null
-    : { ...newSheet(project, opts.today), name: t(lang, 'det031_prancha_nome', { marca }) };
-  const alvo = sheetId ? sheetOf(project, sheetId)! : novaBase!;
+  const novaPrancha = (): Sheet => ({ ...newSheet(project, opts.today), name: t(lang, 'det031_prancha_nome', { marca }) });
   const fontePorId = new Map<string, SheetViewSource>();
   const vistas: VistaDistribuivel[] = partes.map((pt) => {
     const view: VistaArmadura = { kind: 'armaduraDetail', elementId: elementoId, part: pt.part };
@@ -86,14 +83,25 @@ export function colocarDetalheNaPrancha(store: ProjectStore, elementoId: Id, opt
     fontePorId.set(id, view);
     return vistaDeArmaduraDistribuivel(project, view, id, elementoId);
   });
-  const obstaculos = sheetId ? obstaculosDosViewports(alvo.viewports) : undefined;
+  let novaBase: Sheet | null = sheetId ? null : novaPrancha();
   let distribuicao;
   try {
+    const alvo = sheetId ? sheetOf(project, sheetId)! : novaBase!;
+    const obstaculos = sheetId ? obstaculosDosViewports(alvo.viewports) : undefined;
     distribuicao = distribuirVistasDaPrancha(vistas, folhaDaPrancha(project, alvo, obstaculos));
-  } catch {
-    throw new Error(t(lang, 'det031_erro_sem_prancha'));
+  } catch (e) {
+    // Sem espaço livre na prancha existente (as vistas já ocupam a folha): o detalhe vai para uma prancha nova.
+    if (!sheetId) throw new Error(t(lang, 'det031_erro_sem_prancha'));
+    sheetId = undefined;
+    novaBase = novaPrancha();
+    try {
+      distribuicao = distribuirVistasDaPrancha(vistas, folhaDaPrancha(project, novaBase, undefined));
+    } catch {
+      throw new Error(t(lang, 'det031_erro_sem_prancha'));
+    }
   }
 
+  const molde = sheetId ? sheetOf(project, sheetId)! : novaBase!;
   let criouPrancha = false;
   const sheetIds: Id[] = [];
   const viewportIds: Id[] = [];
@@ -114,7 +122,7 @@ export function colocarDetalheNaPrancha(store: ProjectStore, elementoId: Id, opt
         criouPrancha = true;
       } else {
         const nova = newSheet(store.project, opts.today);
-        sheet = { ...novaPranchaDoMolde(alvo, nova), viewports };
+        sheet = { ...novaPranchaDoMolde(molde, nova), viewports };
       }
       store.exec({ type: 'addSheet', sheet }, t(lang, 'cvs_undo_create_sheet'));
       sheetIds.push(sheet.id);
