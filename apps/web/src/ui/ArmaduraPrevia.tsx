@@ -456,7 +456,10 @@ function pontoNoContorno(c: ContornoArredondado, s: number): { x: number; y: num
   );
 }
 
-/** Distribuição simétrica pelo contorno interno arredondado (igual ao modelo atual: 4 = cantos; demais em arco). */
+/**
+ * Distribuição simétrica pelo contorno interno arredondado, espelhando `distribuirLongitudinaisRetangulo` do modelo:
+ * >= 4 = 4 barras nos cantos + restantes proporcionais aos trechos retos das faces (pares opostos simétricos).
+ */
 function distribuirLongitudinaisRetangulo(
   hx: number,
   hy: number,
@@ -468,16 +471,42 @@ function distribuirLongitudinaisRetangulo(
   if (count === 1) return [{ x: 0, y: 0 }];
   if (count === 2) return [{ x: -hx, y: 0 }, { x: hx, y: 0 }];
   const c = contornoArredondado(hx, hy, rho);
-  if (count === 4) {
-    const dx = c.rho / Math.SQRT2;
-    const bx = c.cx + dx;
-    const by = c.cy + dx;
-    return [
-      { x: -bx, y: -by },
-      { x: bx, y: -by },
-      { x: bx, y: by },
-      { x: -bx, y: by },
-    ];
+  const dx = c.rho / Math.SQRT2;
+  const bx = c.cx + dx;
+  const by = c.cy + dx;
+  const cantos = [
+    { x: -bx, y: -by },
+    { x: bx, y: -by },
+    { x: bx, y: by },
+    { x: -bx, y: by },
+  ];
+  if (count === 4) return cantos;
+  if (count > 4) {
+    const Lv = 2 * c.cy;
+    const Lh = 2 * c.cx;
+    const extras = count - 4;
+    const pares = Math.floor(extras / 2);
+    const sobra = extras % 2;
+    if (!(Lv + Lh > 1e-12)) {
+      const P0 = perimetroContorno(c);
+      if (!(P0 > 1e-12)) return [{ x: 0, y: 0 }];
+      return Array.from({ length: count }, (_, k) => pontoNoContorno(c, (k * P0) / count));
+    }
+    let nV = 0;
+    let nH = 0;
+    for (let k = 0; k < pares; k++) {
+      const scoreV = Lv > 0 ? Lv / (nV + 1) : Number.NEGATIVE_INFINITY;
+      const scoreH = Lh > 0 ? Lh / (nH + 1) : Number.NEGATIVE_INFINITY;
+      if (scoreV >= scoreH) nV += 1;
+      else nH += 1;
+    }
+    const posicoes = (meia: number, n: number): number[] =>
+      n > 0 ? Array.from({ length: n }, (_, k) => -meia + (2 * meia * (k + 1)) / (n + 1)) : [];
+    const out = [...cantos];
+    for (const t of posicoes(c.cy, nV)) out.push({ x: -hx, y: t }, { x: hx, y: t });
+    for (const t of posicoes(c.cx, nH)) out.push({ x: t, y: -hy });
+    for (const t of posicoes(c.cx, nH + sobra)) out.push({ x: t, y: hy });
+    return out;
   }
   const P = perimetroContorno(c);
   if (!(P > 1e-12)) return [{ x: 0, y: 0 }];
