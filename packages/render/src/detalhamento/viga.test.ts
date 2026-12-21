@@ -34,7 +34,8 @@ describe('detalharViga: conjunto de desenhos', () => {
     const ids = det('v1').desenhos.map((x) => x.id);
     expect(ids).toContain('forma-N2');
     expect(ids).toContain('forma-N3');
-    expect(ids).not.toContain('forma-N1');
+    // Um detalhe de dobramento para cada posição distinta, inclusive a barra reta.
+    expect(ids).toContain('forma-N1');
   });
 
   it('id que não é viga ou viga sem armadura não gera desenho', () => {
@@ -149,7 +150,12 @@ describe('forma desdobrada e ganchos', () => {
 
   it('barra dobrada: pernas e trecho reto em cm, ângulo 90° e chamada completa', () => {
     const f = des('v1', 'forma-N2');
-    expect(textos(f)).toEqual(expect.arrayContaining(['10', '389', '90°', '2 N2 ø10.0 C=417']));
+    expect(textos(f)).toEqual(expect.arrayContaining(['90°', '2 N2 ø10.0 C=417']));
+    // Cada trecho cotado e a soma dos trechos fecha com o comprimento total da posição.
+    const soma = textos(f).find((x) => /^C = [\d + ]+ = \d+ cm/.test(x))!;
+    const [parcelas, total] = soma.replace(/^C = /, '').split(' = ');
+    expect(parcelas!.split(' + ').reduce((a, x) => a + Number(x), 0)).toBe(Number.parseInt(total!, 10));
+    expect(Number.parseInt(total!, 10)).toBe(417);
   });
 
   it('detalhe de ganchos com 90/135/180 graus e tabela só das bitolas usadas', () => {

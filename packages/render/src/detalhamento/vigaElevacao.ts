@@ -4,7 +4,7 @@ import { chamadaDaPosicao } from './chamadas.ts';
 import { Pincel } from './pincel.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
 import type { Lang } from '../i18n.ts';
-import type { DesenhoDetalhe } from './tipos.ts';
+import type { AlcaDetalhe, DesenhoDetalhe } from './tipos.ts';
 import type { ContextoViga, LinhaBarra } from './vigaContexto.ts';
 import { espacamentoNominalCm } from './vigaDados.ts';
 
@@ -226,9 +226,18 @@ export function desenharElevacao(c: ContextoViga): DesenhoDetalhe {
     }
     return undefined;
   };
+  const alcas: AlcaDetalhe[] = [];
   for (const l of sup) {
     const neg = negDaLinha(l);
     linhaDeBarra(p, l, yTopo, true, c.lang, q.L, neg);
+    const conf = neg ? c.negativas.find((n) => (n.apoio?.s ?? n.negativa.s) === neg.s) : undefined;
+    if (conf) {
+      const ini = conf.negativa.s - conf.negativa.esquerdaM;
+      const fim = conf.negativa.s + conf.negativa.direitaM;
+      const apoioId = conf.negativa.apoioId ?? null;
+      if (ini > 0.001) alcas.push({ x: l.sMin, y: yTopo, acao: { tipo: 'negativa', apoioId, s: conf.negativa.s, lado: 'esq', comprimentoM: conf.negativa.esquerdaM } });
+      if (fim < q.L - 0.001) alcas.push({ x: l.sMax, y: yTopo, acao: { tipo: 'negativa', apoioId, s: conf.negativa.s, lado: 'dir', comprimentoM: conf.negativa.direitaM } });
+    }
     yTopo += p.m(PASSO_LINHA_MM + (neg ? 6 : 0));
   }
   let yBase = yFaixa + p.m(1.5) - p.m(PASSO_LINHA_MM) * 0 - p.m(6);
@@ -258,5 +267,6 @@ export function desenharElevacao(c: ContextoViga): DesenhoDetalhe {
     textoEscala: textoEscalaImpresso(c.lang, c.escalaElevacao),
     lista: p.lista(),
     caixa: p.caixa(),
+    ...(alcas.length > 0 ? { alcas } : {}),
   };
 }

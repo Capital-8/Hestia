@@ -1,5 +1,6 @@
 /* eslint-disable max-lines */
 import { applyTransform, type Transform, type Vec2 } from '@hestia/geom';
+import { validarNegativasApoio } from './vigaApoios.ts';
 import {
   isCeiling,
   isFloor,
@@ -897,6 +898,10 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
       break;
     }
     case 'updateElements': {
+      if ('negativasApoio' in c.patch) {
+        const erro = validarNegativasApoio((c.patch as { negativasApoio?: unknown }).negativasApoio);
+        if (erro) throw new Error(erro);
+      }
       if ('armaduraPosicoes' in c.patch) validarArmaduraPosicoes((c.patch as { armaduraPosicoes?: unknown }).armaduraPosicoes, 'elemento');
       const patchMarcaFixa = (c.patch as { marcaFixa?: unknown }).marcaFixa;
       if (patchMarcaFixa !== undefined && typeof patchMarcaFixa !== 'boolean') throw new Error('Marca fixa deve ser booleana.');

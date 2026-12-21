@@ -4,7 +4,7 @@ import { chaveOpcoes, comCache } from './cacheDetalhe.ts';
 import { chamadaDaPosicao } from './chamadas.ts';
 import { extensao, montarBase, type BaseElemento, type GrupoBarras } from './baseElemento.ts';
 import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoCota, textoCotaMm } from './estilo.ts';
-import { desenharFormaPosicao } from './formaGenerica.ts';
+import { desenhosDeDobramento } from './formaDetalhe.ts';
 import { Pincel } from './pincel.ts';
 import { desenharPlantaGeralLaje } from './lajePlantaGeral.ts';
 import { desenharContinuidade } from './lajeContinuidade.ts';
@@ -200,10 +200,7 @@ export function detalharLaje(project: Project, lajeId: string, opcoes: OpcoesDet
     if (geral) desenhos.push(geral);
     const cont = desenharContinuidade(project, c);
     if (cont) desenhos.push(cont);
-    for (const g of c.base.grupos) {
-      const f = desenharFormaPosicao(g, c.base.lang, c.base.perfil);
-      if (f) desenhos.push(f);
-    }
+    desenhos.push(...desenhosDeDobramento(project, lajeId, c.base.lang, c.base.perfil));
     desenhos.push(...desenhosDasTabelas(project, lajeId, c.base.marca, c.base.lang, c.base.perfil, opcoes.perdaPct));
     return { elementoId: lajeId, marca: c.base.marca, desenhos, avisos: c.base.avisos };
   });

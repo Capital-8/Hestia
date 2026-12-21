@@ -41,6 +41,7 @@ const TEXTOS = {
   resumoAco: { pt: 'RESUMO DE AÇO', en: 'STEEL SUMMARY', es: 'RESUMEN DE ACERO', de: 'STAHLÜBERSICHT', fr: 'RÉSUMÉ DE L\'ACIER', it: 'RIEPILOGO ACCIAIO', pl: 'ZESTAWIENIE STALI' },
   pesoTotal: { pt: 'PESO TOTAL', en: 'TOTAL WEIGHT', es: 'PESO TOTAL', de: 'GESAMTGEWICHT', fr: 'POIDS TOTAL', it: 'PESO TOTALE', pl: 'MASA CAŁKOWITA' },
   total: { pt: 'TOTAL', en: 'TOTAL', es: 'TOTAL', de: 'SUMME', fr: 'TOTAL', it: 'TOTALE', pl: 'SUMA' },
+  formaCol: { pt: 'FORMA', en: 'SHAPE', es: 'FORMA', de: 'FORM', fr: 'FORME', it: 'FORMA', pl: 'KSZTAŁT' },
   posicaoCol: { pt: 'POS', en: 'POS', es: 'POS', de: 'POS', fr: 'POS', it: 'POS', pl: 'POZ' },
   quantCol: { pt: 'QUANT', en: 'QTY', es: 'CANT', de: 'ANZ', fr: 'QTÉ', it: 'QTÀ', pl: 'ILOŚ' },
   compUnitCol: { pt: 'C. UNIT', en: 'UNIT L', es: 'L. UNIT', de: 'EINZEL L', fr: 'L. UNIT', it: 'L. UNIT', pl: 'DŁ. JEDN' },

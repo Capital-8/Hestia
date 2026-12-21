@@ -1,0 +1,165 @@
+import type { Vec2 } from '@hestia/geom';
+
+/**
+ * Forma de uma barra desdobrada, trecho a trecho: a polilinha 3D que o app gerou vira uma sequência de trechos retos e de
+ * dobras, e o comprimento de cada trecho já inclui a metade do arco de cada dobra vizinha — por isso a SOMA dos trechos é
+ * exatamente o comprimento desenvolvido da barra. As cotas inteiras em cm são distribuídas pelo maior resto, de modo que
+ * a soma impressa também fecha com o comprimento unitário da tabela.
+ */
+export interface TrechoForma {
+  /** Comprimento exato do trecho (mm), com meio arco de cada dobra vizinha. */
+  mm: number;
+  /** Cota impressa (cm inteiro) que fecha a conta com as demais. */
+  cm: number;
+}
+
+export interface DobraForma {
+  /** Quanto a barra muda de direção (0..180°). */
+  deflexaoGraus: number;
+  /** Ângulo da dobra como se lê no ferro: quanto o trecho gira (90°, 135° do gancho do estribo, 180°); no desvio, a inclinação da rampa. */
+  anguloGraus: number;
+  /** Desvio suave (rampa, < 30°): o ângulo impresso é o da inclinação. */
+  desvio: boolean;
+}
+
+export interface FormaTrechos {
+  trechos: TrechoForma[];
+  /** `trechos.length - 1` dobras, na ordem. */
+  dobras: DobraForma[];
+  totalMm: number;
+  totalCm: number;
+  /** Vértices da barra desdobrada no plano (metros reais), um por ponta de trecho; o trecho mais longo é horizontal. */
+  vertices: Vec2[];
+}
+
+type V3 = [number, number, number];
+const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const len = (a: V3): number => Math.hypot(a[0], a[1], a[2]);
+const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const graus = (rad: number): number => (rad * 180) / Math.PI;
+
+const CACHE = new WeakMap<object, FormaTrechos | null>();
+
+/** Distribui inteiros pelo maior resto para que a soma seja `alvo`. */
+function fechaConta(valores: readonly number[], alvo: number): number[] {
+  const base = valores.map((v) => Math.floor(v));
+  let falta = alvo - base.reduce((s, v) => s + v, 0);
+  const ordem = valores.map((v, i) => ({ i, r: v - Math.floor(v) })).sort((a, b) => b.r - a.r);
+  for (let k = 0; falta > 0 && ordem.length > 0; k = (k + 1) % ordem.length, falta--) base[ordem[k]!.i]! += 1;
+  for (let k = ordem.length - 1; falta < 0 && ordem.length > 0; k = (k - 1 + ordem.length) % ordem.length, falta++) if (base[ordem[k]!.i]! > 0) base[ordem[k]!.i]! -= 1;
+  return base;
+}
+
+/**
+ * Trechos e dobras de uma barra. `diametroMm` dá o limite entre arco da dobra (segmentos curtos) e trecho reto. Guarda o
+ * resultado por objeto de barra (a barra é imutável no cache de armadura).
+ */
+export function formaTrechosDaBarra(barra: { pontos: readonly (readonly [number, number, number])[]; bitolaMm: number }): FormaTrechos | null {
+  const hit = CACHE.get(barra);
+  if (hit !== undefined) return hit;
+  const r = calcular(barra);
+  CACHE.set(barra, r);
+  return r;
+}
+
+function calcular(barra: { pontos: readonly (readonly [number, number, number])[]; bitolaMm: number }): FormaTrechos | null {
+  const pts: V3[] = [];
+  for (const q of barra.pontos) {
+    const p: V3 = [q[0], q[1], q[2]];
+    if (pts.length === 0 || len(sub(p, pts[pts.length - 1]!)) > 1e-6) pts.push(p);
+  }
+  if (pts.length < 2) return null;
+  const segs = pts.slice(1).map((p, i) => ({ v: sub(p, pts[i]!), l: len(sub(p, pts[i]!)) }));
+  const total = segs.reduce((s, x) => s + x.l, 0);
+  const limiteArco = Math.max(0.02, (barra.bitolaMm / 1000) * 2);
+  // Segmento "de arco": curto e ligado a um vizinho por uma mudança suave de direção.
+  const ang = (i: number): number => {
+    if (i < 0 || i + 1 >= segs.length) return 0;
+    const c = dot(segs[i]!.v, segs[i + 1]!.v) / (segs[i]!.l * segs[i + 1]!.l);
+    return graus(Math.acos(Math.max(-1, Math.min(1, c))));
+  };
+  const ehArco = segs.map((s, i) => s.l < limiteArco && (ang(i - 1) > 1 || ang(i) > 1) && Math.max(ang(i - 1), ang(i)) < 60 && i > 0 && i < segs.length - 1);
+  // Elementos em sequência: trecho reto (segmentos juntos de mesma direção) ou arco (corrida de segmentos de arco).
+  interface El { tipo: 'reto' | 'arco'; l: number; dir: V3; primeiro: number; ultimo: number }
+  const els: El[] = [];
+  let i = 0;
+  while (i < segs.length) {
+    if (ehArco[i]) {
+      let j = i;
+      let l = 0;
+      while (j < segs.length && ehArco[j]) l += segs[j++]!.l;
+      els.push({ tipo: 'arco', l, dir: segs[i]!.v, primeiro: i, ultimo: j - 1 });
+      i = j;
+    } else {
+      // Junta segmentos consecutivos praticamente colineares (pontos intermediários numa reta).
+      let j = i + 1;
+      let l = segs[i]!.l;
+      while (j < segs.length && !ehArco[j] && ang(j - 1) < 0.5) l += segs[j++]!.l;
+      els.push({ tipo: 'reto', l, dir: segs[i]!.v, primeiro: i, ultimo: j - 1 });
+      i = j;
+    }
+  }
+  // Arcos nas pontas viram parte do trecho vizinho (não são dobra).
+  const retos: { l: number; dirIni: V3; dirFim: V3 }[] = [];
+  const arcosEntre: number[] = [];
+  let pend = 0;
+  for (const e of els) {
+    if (e.tipo === 'reto') {
+      if (retos.length > 0) arcosEntre.push(pend);
+      retos.push({ l: e.l, dirIni: segs[e.primeiro]!.v, dirFim: segs[e.ultimo]!.v });
+      pend = 0;
+    } else pend += e.l;
+  }
+  if (retos.length === 0) return null;
+  const trechosMm = retos.map((q, k) => (q.l + (k > 0 ? arcosEntre[k - 1]! / 2 : 0) + (k < retos.length - 1 ? arcosEntre[k]! / 2 : 0)) * 1000);
+  // Os arcos soltos nas pontas entram no primeiro/último trecho.
+  const primeiroEl = els[0]!;
+  const ultimoEl = els[els.length - 1]!;
+  if (primeiroEl.tipo === 'arco') trechosMm[0]! += primeiroEl.l * 1000;
+  if (ultimoEl.tipo === 'arco') trechosMm[trechosMm.length - 1]! += ultimoEl.l * 1000;
+  const normal = (() => {
+    let melhor: V3 = [0, 0, 0];
+    for (let k = 0; k + 1 < retos.length; k++) {
+      const c = cross(retos[k]!.dirFim, retos[k + 1]!.dirIni);
+      if (len(c) > len(melhor)) melhor = c;
+    }
+    return melhor;
+  })();
+  const dobras: DobraForma[] = [];
+  const giros: number[] = [];
+  for (let k = 0; k + 1 < retos.length; k++) {
+    const a = retos[k]!.dirFim;
+    const b = retos[k + 1]!.dirIni;
+    const c = Math.max(-1, Math.min(1, dot(a, b) / (len(a) * len(b))));
+    const defl = graus(Math.acos(c));
+    const sinal = len(normal) > 1e-9 && dot(cross(a, b), normal) < 0 ? -1 : 1;
+    giros.push(sinal * defl);
+    const desvio = defl < 30;
+    dobras.push({ deflexaoGraus: defl, anguloGraus: defl > 165 ? 180 : defl, desvio });
+  }
+  const totalMm = total * 1000;
+  const totalCm = Math.round(totalMm / 10);
+  const cms = fechaConta(trechosMm.map((v) => v / 10), totalCm);
+  // Desdobra no plano: o trecho mais longo horizontal, pernas para baixo.
+  let theta = 0;
+  let vertices: Vec2[] = [{ x: 0, y: 0 }];
+  for (let k = 0; k < trechosMm.length; k++) {
+    const p = vertices[vertices.length - 1]!;
+    vertices.push({ x: p.x + (Math.cos(theta) * trechosMm[k]!) / 1000, y: p.y + (Math.sin(theta) * trechosMm[k]!) / 1000 });
+    if (k < giros.length) theta += (giros[k]! * Math.PI) / 180;
+  }
+  let iMax = 0;
+  trechosMm.forEach((v, k) => {
+    if (v > trechosMm[iMax]!) iMax = k;
+  });
+  const a = vertices[iMax]!;
+  const b = vertices[iMax + 1]!;
+  const rot = -Math.atan2(b.y - a.y, b.x - a.x);
+  const c = Math.cos(rot);
+  const s = Math.sin(rot);
+  vertices = vertices.map((q) => ({ x: (q.x - a.x) * c - (q.y - a.y) * s, y: (q.x - a.x) * s + (q.y - a.y) * c }));
+  // Pernas para baixo: o lado com mais vértices abaixo do trecho principal.
+  if (vertices.reduce((acc, q) => acc + q.y, 0) > 0) vertices = vertices.map((q) => ({ x: q.x, y: -q.y }));
+  return { trechos: trechosMm.map((mm, k) => ({ mm, cm: cms[k]! })), dobras, totalMm, totalCm, vertices };
+}

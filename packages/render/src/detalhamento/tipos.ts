@@ -20,6 +20,13 @@ export interface CaixaDesenho {
  * reais do elemento (1 m = 1 m), com a origem local e y para cima; as espessuras e os corpos de texto vão em mm de papel
  * na escala do próprio desenho (`PesoPapel`/`PapelRotulo`).
  */
+/** Alça de edição direta sobre o desenho (extremidade de uma negativa): posição em unidades do desenho. */
+export interface AlcaDetalhe {
+  x: number;
+  y: number;
+  acao: { tipo: 'negativa'; apoioId: string | null; s: number; lado: 'esq' | 'dir'; comprimentoM: number };
+}
+
 export interface DesenhoDetalhe {
   /** Identificador estável dentro do conjunto (`elevacao`, `corte-A`, `forma-N2`...). */
   id: string;
@@ -37,6 +44,8 @@ export interface DesenhoDetalhe {
    * cima). Ausente = desenho solto (a aba e a prancha o colocam em grade).
    */
   posicao?: { x: number; y: number };
+  /** Alças de edição direta (extremidades das negativas na elevação da viga). */
+  alcas?: AlcaDetalhe[];
 }
 
 /** Tamanho (mm de papel) da composição contínua de um elemento: a unidade posicionável que a prancha distribui. */

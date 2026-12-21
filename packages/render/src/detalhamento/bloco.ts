@@ -3,7 +3,7 @@ import { chaveOpcoes, comCache } from './cacheDetalhe.ts';
 import { blocoDe, comporBlocosEmLinhas, comporBlocosQuebrando } from './compor.ts';
 import { desenharPlantaBloco } from './blocoPlanta.ts';
 import { desenharCorteBloco } from './blocoCorte.ts';
-import { desenharFormaPosicao } from './formaGenerica.ts';
+import { desenhosDeDobramento } from './formaDetalhe.ts';
 import { desenhosDasTabelas } from './tabelaFerrosDesenho.ts';
 import { montarContextoSapata } from './sapataContexto.ts';
 import type { DesenhoDetalhe, DetalheElemento, OpcoesDetalhe } from './tipos.ts';
@@ -26,10 +26,7 @@ export function detalharBloco(project: Project, blocoId: string, opcoes: OpcoesD
     if (c.base.avisos.includes('sem-armadura')) return { elementoId: blocoId, marca: c.base.marca, desenhos: [], avisos: c.base.avisos };
     const principais: DesenhoDetalhe[] = [desenharPlantaBloco(c), desenharCorteBloco(c, 'A'), desenharCorteBloco(c, 'B')];
     const resto: DesenhoDetalhe[] = [];
-    for (const g of c.base.grupos) {
-      const forma = desenharFormaPosicao(g, c.base.lang, c.base.perfil);
-      if (forma) resto.push(forma);
-    }
+    resto.push(...desenhosDeDobramento(project, blocoId, c.base.lang, c.base.perfil));
     resto.push(...desenhosDasTabelas(project, blocoId, c.base.marca, c.base.lang, c.base.perfil, opcoes.perdaPct));
     const linhas = [principais.map(blocoDe), ...comporBlocosQuebrando(resto.map(blocoDe), LARGURA_ALVO_MM)];
     const { desenhos, composicao } = comporBlocosEmLinhas(linhas);

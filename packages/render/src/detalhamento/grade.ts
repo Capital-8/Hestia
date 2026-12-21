@@ -12,6 +12,8 @@ export interface CelulaGrade {
   alinhar?: 'esq' | 'dir' | 'centro';
   /** Corpo do texto em mm de papel (padrão: corpo do estilo). */
   fonteMm?: number;
+  /** Desenho livre dentro da célula (forma da barra): recebe a caixa em mm (y para baixo); o texto é ignorado. */
+  desenho?: (p: Pincel, caixa: { x0: number; y0: number; x1: number; y1: number }) => void;
 }
 
 export interface LinhaGrade {
@@ -66,6 +68,10 @@ export function desenharGrade(p: Pincel, largurasMm: readonly number[], linhas: 
       const x1 = xs[Math.min(nCol, c.col + (c.span ?? 1))]!;
       const yTop = ys[r]!;
       const yBase = ys[Math.min(nLin, r + (c.linhas ?? 1))]!;
+      if (c.desenho) {
+        c.desenho(p, { x0, y0: yTop, x1, y1: yBase });
+        continue;
+      }
       const f = c.fonteMm ?? E.texto.corpoMm;
       const yTxt = Y((yTop + yBase) / 2 + f * 0.35);
       const alinhar = c.alinhar ?? 'centro';

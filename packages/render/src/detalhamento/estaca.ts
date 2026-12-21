@@ -4,7 +4,7 @@ import { chaveOpcoes, comCache } from './cacheDetalhe.ts';
 import { chamadaDaPosicao } from './chamadas.ts';
 import { extensao, montarBase, quadroPlanta, type BaseElemento, type BarraLocal } from './baseElemento.ts';
 import { ESTILO_DESENHO_DETALHAMENTO, textoCota, textoCotaMm } from './estilo.ts';
-import { desenharFormaPosicao } from './formaGenerica.ts';
+import { desenhosDeDobramento } from './formaDetalhe.ts';
 import { Pincel } from './pincel.ts';
 import { cruzaEmZ } from './pilarSecao.ts';
 import { desenhosDasTabelas } from './tabelaFerrosDesenho.ts';
@@ -182,10 +182,7 @@ export function detalharEstaca(project: Project, estacaId: string, opcoes: Opcoe
     if (c.base.avisos.includes('sem-armadura')) return { elementoId: estacaId, marca: c.base.marca, desenhos: [], avisos: c.base.avisos };
     const principais: DesenhoDetalhe[] = [desenharSecao(c), desenharVista(c)];
     const resto: DesenhoDetalhe[] = [];
-    for (const g of c.base.grupos) {
-      const f = desenharFormaPosicao(g, c.base.lang, c.base.perfil);
-      if (f) resto.push(f);
-    }
+    resto.push(...desenhosDeDobramento(project, estacaId, c.base.lang, c.base.perfil));
     resto.push(...desenhosDasTabelas(project, estacaId, c.base.marca, c.base.lang, c.base.perfil, opcoes.perdaPct, Math.PI * c.raio * c.raio * c.comprimento));
     const linhas = [principais.map(blocoDe), ...comporBlocosQuebrando(resto.map(blocoDe), 420)];
     const { desenhos, composicao } = comporBlocosEmLinhas(linhas);
