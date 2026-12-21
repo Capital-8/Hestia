@@ -5,6 +5,7 @@ import type { CircuitoEletrico } from './circuitosEletricos.ts';
 import {
   LIMITE_CONDUTORES_TERMINAL,
   PASSO_TERMINAL_BARRAMENTO_MM,
+  DISTANCIA_BORDA_BARRAMENTO_QUADRO_MM,
   TIPOS_CONDUTOR_QUADRO,
   CORES_CONDUTOR_QUADRO,
   type BarramentoQuadro,
@@ -672,7 +673,9 @@ export function ligarAutomaticamenteQuadro(p: Pick<Project, 'componentFamilies' 
     let id = proximoIdBarramentoQuadro([...usadosIdsBar]);
     while (usadosIdsBar.has(id)) id = proximoIdBarramentoQuadro([...usadosIdsBar, id]);
     usadosIdsBar.add(id);
-    const n = Math.max(4, Math.min(36, Math.round(terminais)));
+    // O barramento novo cabe em meia largura (neutro de um lado, terra do outro), nunca mais largo que a caixa.
+    const porMeiaLargura = Math.floor((dim.L / 2 - DISTANCIA_BORDA_BARRAMENTO_QUADRO_MM - 4) / PASSO_TERMINAL_BARRAMENTO_MM);
+    const n = Math.max(4, Math.min(36, porMeiaLargura, Math.round(terminais)));
     const base = barramentoPadraoNoLado({ L: dim.L, A: dim.A }, funcao, id, 'base', n);
     const novo: BarramentoQuadro = {
       ...base,

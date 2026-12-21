@@ -125,25 +125,30 @@ interface Pino {
   rumo: number;
   chave: string;
   x: number;
+  /** Menor distância garantida até os pinos vizinhos. */
+  passo: number;
 }
 
-/** Espalha valores ordenados mantendo `passo` entre vizinhos, o mais perto possível do desejado (agrupamento). */
-function espalhar(desejados: readonly number[], passo: number): number[] {
-  const grupos: Array<{ soma: number; n: number; inicio: number }> = [];
-  for (const d of desejados) {
-    let g = { soma: d, n: 1, inicio: d };
+/**
+ * Posições ordenadas o mais perto possível das desejadas, com pelo menos `vaos[i]` entre os vizinhos `i` e `i + 1`
+ * (regressão isotônica: blocos vizinhos que se atropelam viram um só, centrado na média).
+ */
+export function espalhar(desejados: readonly number[], vaos: readonly number[]): number[] {
+  const desloc: number[] = [0];
+  for (let i = 1; i < desejados.length; i++) desloc.push(desloc[i - 1]! + vaos[i - 1]!);
+  const blocos: Array<{ soma: number; n: number }> = [];
+  desejados.forEach((d, i) => {
+    let bloco = { soma: d - desloc[i]!, n: 1 };
     for (;;) {
-      const ant = grupos[grupos.length - 1];
-      if (!ant || ant.inicio + ant.n * passo <= g.inicio + 1e-9) break;
-      grupos.pop();
-      const n = ant.n + g.n;
-      const soma = ant.soma + g.soma - g.n * ant.n * passo;
-      g = { soma, n, inicio: soma / n };
+      const ant = blocos[blocos.length - 1];
+      if (!ant || ant.soma / ant.n <= bloco.soma / bloco.n + 1e-9) break;
+      blocos.pop();
+      bloco = { soma: ant.soma + bloco.soma, n: ant.n + bloco.n };
     }
-    grupos.push(g);
-  }
+    blocos.push(bloco);
+  });
   const out: number[] = [];
-  for (const g of grupos) for (let i = 0; i < g.n; i++) out.push(g.inicio + i * passo);
+  for (const b of blocos) for (let i = 0; i < b.n; i++) out.push(b.soma / b.n + desloc[out.length]!);
   return out;
 }
 
@@ -205,23 +210,49 @@ function maiorPassoQueCabe<T>(nominal: number, tentar: (passo: number) => T | nu
   return { passo: menor, valor };
 }
 
-/** Atribui o x de cada pino de uma faixa e devolve o passo conseguido. */
-function colocarPinos(pinos: Pino[], passoNominal: number, xMin: number, xMax: number): number {
+/**
+ * Atribui o x de cada pino de uma faixa. Cada pino fica na janela do próprio terminal; o passo só encolhe nos pinos que
+ * disputam uma janela apertada, o resto da faixa mantém o passo cheio.
+ */
+function colocarPinos(pinos: Pino[], passoNominal: number, xMin: number, xMax: number): void {
   pinos.sort((p, q) => p.desejado - q.desejado || p.rumo - q.rumo || p.chave.localeCompare(q.chave));
-  let passo = passoNominal;
-  for (;;) {
-    const xs = espalhar(pinos.map((p) => p.desejado), passo);
-    let cabe = true;
+  const dentroDoQuadro = (x: number): number => Math.min(xMax, Math.max(xMin, x));
+  const baixo = pinos.map((p) => dentroDoQuadro(p.min));
+  const alto = pinos.map((p) => dentroDoQuadro(p.max));
+  const passos = pinos.map(() => passoNominal);
+  const vaos = pinos.map((_, i) => (i + 1 < pinos.length ? passoNominal : 0));
+  let cabe = false;
+  for (let volta = 0; volta < 60 && !cabe; volta++) {
+    // Cabe quando o menor x possível de cada pino (empurrado pelos da esquerda) não passa do limite dele.
+    let minimo = -Infinity;
+    let inicio = 0;
+    const apertados = new Set<number>();
+    cabe = true;
     for (let i = 0; i < pinos.length; i++) {
-      const p = pinos[i]!;
-      if (xs[i]! < Math.max(xMin, p.min) - 1e-6 || xs[i]! > Math.min(xMax, p.max) + 1e-6) { cabe = false; break; }
+      const empurrado = minimo + (i > 0 ? vaos[i - 1]! : 0);
+      if (baixo[i]! >= empurrado) { minimo = baixo[i]!; inicio = i; }
+      else minimo = empurrado;
+      if (minimo > alto[i]! + 1e-6) {
+        cabe = false;
+        for (let k = inicio; k <= i; k++) apertados.add(k);
+        minimo = alto[i]!;
+        inicio = i;
+      }
     }
-    if (cabe || passo < 0.45) {
-      for (let i = 0; i < pinos.length; i++) pinos[i]!.x = Math.min(xMax, Math.max(xMin, xs[i]!));
-      return passo;
-    }
-    passo *= 0.9;
+    for (const k of apertados) passos[k] = Math.max(PASSO_MINIMO_MM, passos[k]! * 0.88);
+    for (let i = 0; i + 1 < pinos.length; i++) vaos[i] = Math.min(passos[i]!, passos[i + 1]!);
   }
+  const xs = espalhar(pinos.map((p) => p.desejado), vaos);
+  // Limites acumulados (esquerda → direita e de volta) mantêm a ordem ao prender cada pino na própria janela.
+  const piso: number[] = [];
+  for (let i = 0; i < pinos.length; i++) piso.push(Math.max(baixo[i]!, i > 0 ? piso[i - 1]! + vaos[i - 1]! : -Infinity));
+  const teto: number[] = new Array<number>(pinos.length);
+  for (let i = pinos.length - 1; i >= 0; i--) teto[i] = Math.min(alto[i]!, i + 1 < pinos.length ? teto[i + 1]! - vaos[i]! : Infinity);
+  pinos.forEach((p, i) => {
+    // Sem solução nem no passo mínimo, o pino não sai da própria janela (nunca é arrastado para longe do terminal).
+    p.x = piso[i]! <= teto[i]! + 1e-6 ? Math.max(piso[i]!, Math.min(teto[i]!, xs[i]!)) : Math.max(baixo[i]!, Math.min(alto[i]!, xs[i]!));
+    p.passo = Math.min(i > 0 ? vaos[i - 1]! : passoNominal, i + 1 < pinos.length ? vaos[i]! : passoNominal);
+  });
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -284,6 +315,42 @@ function distribuirFaixa(
     saida[i] = zs[achou]!;
   }
   return saida;
+}
+
+/**
+ * Último acerto dos diâmetros desenhados pela geometria final: onde dois trechos paralelos ficaram mais juntos que a
+ * espessura deles (coluna rente a um pino, por exemplo), os dois afinam até sobrar vão entre eles.
+ */
+function afinarVizinhos(caminhos: ReadonlyMap<string, Array<[number, number]>>, diametros: Map<string, number>, folga: number): void {
+  const trechosPorEixo: Array<Array<{ id: string; fixo: number; de: number; ate: number }>> = [[], []];
+  for (const [id, pts] of caminhos) {
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const [ax, az] = pts[i]!;
+      const [bx, bz] = pts[i + 1]!;
+      const emPe = Math.abs(ax - bx) < 1e-6;
+      trechosPorEixo[emPe ? 0 : 1]!.push({ id, fixo: emPe ? ax : az, de: emPe ? Math.min(az, bz) : Math.min(ax, bx), ate: emPe ? Math.max(az, bz) : Math.max(ax, bx) });
+    }
+  }
+  let alcance = 0;
+  for (const d of diametros.values()) alcance = Math.max(alcance, d);
+  alcance += Math.min(folga, (alcance * 2) / 3);
+  for (const lista of trechosPorEixo) {
+    lista.sort((p, q) => p.fixo - q.fixo);
+    for (let i = 0; i < lista.length; i++) {
+      const a = lista[i]!;
+      for (let j = i + 1; j < lista.length && lista[j]!.fixo - a.fixo < alcance; j++) {
+        const b = lista[j]!;
+        const vao = b.fixo - a.fixo;
+        if (a.id === b.id || vao <= 1e-4 || Math.min(a.ate, b.ate) - Math.max(a.de, b.de) <= 0.5) continue;
+        const soma = diametros.get(a.id)! + diametros.get(b.id)!;
+        // Vão pedido entre os eixos: metade da soma mais a folga (ou um terço da soma, o que for menor).
+        const cabe = (soma * 5) / 6 <= vao ? soma : (soma / 3 <= folga ? (vao * 6) / 5 : Math.max((vao * 6) / 5, 2 * (vao - folga)));
+        if (cabe >= soma) continue;
+        diametros.set(a.id, (diametros.get(a.id)! * cabe) / soma);
+        diametros.set(b.id, (diametros.get(b.id)! * cabe) / soma);
+      }
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -387,7 +454,7 @@ export function rotearEmRaias(o: OpcoesRaias): ResultadoRaias {
   // Pinos, faixa por faixa. O terminal de origem de um tronco tem um pino só.
   const porFaixa: Pino[][] = faixas.map(() => []);
   const criarPino = (p: PontaRaia, faixa: number, outroX: number, chave: string): Pino => {
-    const pino: Pino = { ponta: p, faixa, desejado: p.x, min: p.x - p.meiaJanela, max: p.x + p.meiaJanela, rumo: outroX - p.x, chave, x: p.x };
+    const pino: Pino = { ponta: p, faixa, desejado: p.x, min: p.x - p.meiaJanela, max: p.x + p.meiaJanela, rumo: outroX - p.x, chave, x: p.x, passo: passoNominal };
     porFaixa[faixa]!.push(pino);
     return pino;
   };
@@ -418,7 +485,7 @@ export function rotearEmRaias(o: OpcoesRaias): ResultadoRaias {
       if (vertical(m.fio.b)) m.pinoB = criarPino(m.fio.b, m.fb, rumoB, `${m.fio.id}:b`);
     }
   }
-  const passoPinos = porFaixa.map((pinos) => colocarPinos(pinos, passoNominal, o.xMin, o.xMax));
+  for (const pinos of porFaixa) colocarPinos(pinos, passoNominal, o.xMin, o.xMax);
 
   // Colunas e raias horizontais dependem umas das outras (a coluna precisa saber até que altura vai, a raia até que x):
   // repete com as alturas já vistas até nenhum pino encostar numa coluna (assenta em duas ou três voltas).
@@ -585,10 +652,28 @@ export function rotearEmRaias(o: OpcoesRaias): ResultadoRaias {
       const [min, max] = vistas.get(chave) ?? [t.z, t.z];
       vistas.set(chave, [Math.min(min, t.z), Math.max(max, t.z)]);
     }
+    // Altura que cada coluna ocupa de fato com as raias desta volta (a estimativa de antes pode ter ficado curta).
+    const reais = new Map<string, [number, number]>();
+    for (const g of listaGrupos) {
+      for (const m of g.membros) {
+        for (const [col, p, faixa] of [[m.colA, m.fio.a, m.fa], [m.colB, m.fio.b, m.fb]] as const) {
+          if (col === null) continue;
+          const chave = chaveDaColuna(g, col);
+          const zs = [vertical(p) ? trechos.get(`${g.chave}|${faixa}`)?.z ?? p.z : p.z];
+          if (m.travessia !== null) zs.push(trechos.get(`${g.chave}|${m.travessia}`)?.z ?? p.z);
+          const [min, max] = reais.get(chave) ?? [Infinity, -Infinity];
+          reais.set(chave, [Math.min(min, ...zs), Math.max(max, ...zs)]);
+        }
+      }
+    }
     const encosta = listaGrupos.some((g) => g.membros.some((m) => ([[m.pinoA, m.fio.a, m.fa], [m.pinoB, m.fio.b, m.fb]] as const).some(([pino, p, faixa]) => {
       const t = trechos.get(`${g.chave}|${faixa}`);
       if (!pino || !t || m.pinoA === m.pinoB) return false;
-      return [...verticais.values()].some((v) => !v.chave.startsWith(`${g.chave}|`) && Math.abs(v.x - pino.x) < passoColuna - 1e-6 && sobrepoem(v.z0, v.z1, Math.min(p.z, t.z), Math.max(p.z, t.z), 0));
+      return [...verticais.values()].some((v) => {
+        if (v.chave.startsWith(`${g.chave}|`) || Math.abs(v.x - pino.x) >= passoColuna - 1e-6) return false;
+        const [z0, z1] = reais.get(v.chave) ?? [v.z0, v.z1];
+        return sobrepoem(z0, z1, Math.min(p.z, t.z), Math.max(p.z, t.z), 0);
+      });
     })));
     if (volta > 0 && !encosta) break;
   }
@@ -606,11 +691,11 @@ export function rotearEmRaias(o: OpcoesRaias): ResultadoRaias {
       const vb = vertical(b);
       if (m.pinoA && m.pinoA === m.pinoB) {
         pts.push([m.pinoA.x, a.z], [m.pinoA.x, b.z]);
-        passos.push(passoPinos[m.fa]!);
+        passos.push(m.pinoA.passo);
       } else if (va && vb && m.fa === m.fb) {
         const z = zDe(g, m.fa);
         pts.push([m.pinoA!.x, a.z], [m.pinoA!.x, z], [m.pinoB!.x, z], [m.pinoB!.x, b.z]);
-        passos.push(passoFaixa[m.fa]!, passoPinos[m.fa]!);
+        passos.push(passoFaixa[m.fa]!, m.pinoA!.passo, m.pinoB!.passo);
       } else {
         const xA = xDe(g, m.colA!);
         const xB = xDe(g, m.colB!);
@@ -618,7 +703,7 @@ export function rotearEmRaias(o: OpcoesRaias): ResultadoRaias {
         if (va) {
           const z = zDe(g, m.fa);
           pts.push([m.pinoA!.x, a.z], [m.pinoA!.x, z], [xA, z]);
-          passos.push(passoFaixa[m.fa]!, passoPinos[m.fa]!);
+          passos.push(passoFaixa[m.fa]!, m.pinoA!.passo);
         } else pts.push([a.x, a.z], [xA, a.z]);
         if (m.travessia !== null) {
           const z = zDe(g, m.travessia);
@@ -628,7 +713,7 @@ export function rotearEmRaias(o: OpcoesRaias): ResultadoRaias {
         if (vb) {
           const z = zDe(g, m.fb);
           pts.push([xB, z], [m.pinoB!.x, z], [m.pinoB!.x, b.z]);
-          passos.push(passoFaixa[m.fb]!, passoPinos[m.fb]!);
+          passos.push(passoFaixa[m.fb]!, m.pinoB!.passo);
         } else pts.push([xB, b.z], [b.x, b.z]);
       }
       caminhos.set(m.fio.id, pts.filter((p, i) => i === 0 || Math.abs(p[0] - pts[i - 1]![0]) > 1e-6 || Math.abs(p[1] - pts[i - 1]![1]) > 1e-6));
@@ -636,6 +721,6 @@ export function rotearEmRaias(o: OpcoesRaias): ResultadoRaias {
       diametros.set(m.fio.id, Math.min(m.fio.diametro, Math.max(menor * 0.6, menor - o.folga)));
     }
   }
-  if (process.env.DBG) console.log('PASSOS', passoColuna, JSON.stringify(passoFaixa), JSON.stringify(passoPinos));
+  afinarVizinhos(caminhos, diametros, o.folga);
   return { caminhos, diametros, faixas };
 }

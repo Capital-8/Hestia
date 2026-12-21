@@ -3,6 +3,7 @@
  * neutro/terra de circuito e do alimentador viram bocas de eletroduto dentro da caixa: cada condutor tem o seu lugar na
  * boca, na posição do eletroduto ligado no modelo quando há um. Só cálculo plano (mm), puro e determinístico.
  */
+import { espalhar } from './quadroFiacaoRaias.ts';
 import type { FioQuadro } from './quadroFiacao.ts';
 import type { Component, Id } from './types.ts';
 import type { PontoLigacaoQuadro } from './quadroLigacoes.ts';
@@ -170,15 +171,35 @@ export function pontasFisicasDaFiacao(e: EntradaDasPontas, c: Component, portas:
 
   const tocos: TocoDoQuadro[] = [];
   const usadas = [...vagas.keys()].map((id) => todasAsPortas.get(id)!).sort((a, b) => a.face.localeCompare(b.face) || a.x - b.x || a.z - b.z);
-  for (const porta of usadas) {
+  // Primeiro a largura e o lugar desejado de cada toco; depois os tocos de uma mesma face se afastam sem sobrepor.
+  const planos = usadas.map((porta) => {
     const lista = vagas.get(porta.id)!.sort((a, b) => a.outroX - b.outroX || (a.circuito ?? '').localeCompare(b.circuito ?? '') || a.fio.id.localeCompare(b.fio.id));
     const horizontal = porta.face === 'cima' || porta.face === 'baixo';
-    const vizinhas = usadas.filter((q) => q !== porta && q.face === porta.face).map((q) => Math.abs((horizontal ? q.x - porta.x : q.z - porta.z)));
-    const espaco = Math.max(12, Math.min(48, ...vizinhas.map((d) => d - 8)));
-    const passo = Math.min(5.5, espaco / lista.length);
-    const eixo = horizontal ? porta.x : porta.z;
     const comprimento = horizontal ? L : A;
-    const meio = Math.min(comprimento - 14 - (lista.length - 1) * passo / 2, Math.max(14 + (lista.length - 1) * passo / 2, eixo));
+    const naFace = usadas.filter((q) => q.face === porta.face);
+    const fios = naFace.reduce((soma, q) => soma + vagas.get(q.id)!.length, 0);
+    const passo = Math.min(5.5, (comprimento - 28 - naFace.length * 8) / fios);
+    const meia = ((lista.length - 1) * passo) / 2;
+    return { porta, lista, horizontal, comprimento, passo, meia, meio: horizontal ? porta.x : porta.z };
+  });
+  for (const face of ['baixo', 'cima', 'direita', 'esquerda'] as const) {
+    const daFace = planos.filter((q) => q.porta.face === face).sort((a, b) => a.meio - b.meio);
+    if (daFace.length === 0) continue;
+    const vaos = daFace.slice(1).map((q, i) => daFace[i]!.meia + q.meia + 8);
+    const xs = espalhar(daFace.map((q) => q.meio), vaos);
+    let piso = 14;
+    daFace.forEach((q, i) => {
+      q.meio = Math.max(piso + q.meia, xs[i]!);
+      piso = q.meio + q.meia + 8;
+    });
+    let teto = daFace[0]!.comprimento - 14;
+    for (let i = daFace.length - 1; i >= 0; i--) {
+      const q = daFace[i]!;
+      q.meio = Math.min(teto - q.meia, q.meio);
+      teto = q.meio - q.meia - 8;
+    }
+  }
+  for (const { porta, lista, horizontal, passo, meio } of planos) {
     lista.forEach((v, i) => {
       const s = meio + (i - (lista.length - 1) / 2) * passo;
       const logico = doPonto(v.ponta === 'de' ? v.fio.de : v.fio.para);
