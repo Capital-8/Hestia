@@ -66,7 +66,7 @@ export function desenharPlantaBloco(c: ContextoSapata): DesenhoDetalhe {
   p.cotaH(minU, maxU, minV - p.m(6), textoCota(maxU - minU), { abaixo: true });
   p.cotaV(minV, maxV, minU - p.m(6), textoCota(maxV - minV), { lado: 'esq' });
   const eixosU = [...new Set(c.estacas.map((e) => Math.round(e.u * 1000) / 1000))].sort((a, b) => a - b);
-  for (let i = 0; i + 1 < eixosU.length; i++) p.cotaH(eixosU[i]!, eixosU[i + 1]!, maxV + p.m(6), textoCota(eixosU[i + 1]! - eixosU[i]!), { yRef: maxV });
+  for (let i = 0; i + 1 < eixosU.length; i++) p.cotaH(eixosU[i]!, eixosU[i + 1]!, maxV + p.m(14), textoCota(eixosU[i + 1]! - eixosU[i]!), { yRef: maxV });
   const eixosV = [...new Set(c.estacas.map((e) => Math.round(e.v * 1000) / 1000))].sort((a, b) => a - b);
   for (let i = 0; i + 1 < eixosV.length; i++) p.cotaV(eixosV[i]!, eixosV[i + 1]!, maxU + p.m(6), textoCota(eixosV[i + 1]! - eixosV[i]!), { xRef: maxU });
 

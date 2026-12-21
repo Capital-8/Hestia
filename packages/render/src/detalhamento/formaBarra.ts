@@ -49,7 +49,7 @@ export function arcoDeAngulo(p: Pincel, v: Vec2, extDir: Vec2, legDir: Vec2, ang
     return;
   }
   // Duas dobras juntas com o mesmo ângulo (as duas pontas de um gancho) levam um valor só.
-  if (ocupado.some((o) => o.texto === tAng && Math.hypot(o.x0 - v.x, o.y0 - v.y) < p.m(9))) return;
+  if (ocupado.some((o) => o.texto === tAng && Math.hypot(o.x0 - v.x, o.y0 - v.y) < p.m(14))) return;
   const livre = candidatos.find((q) => !cruzaTexto(p, caixaDoTexto(p, q.x, q.y, tAng, f), ocupado));
   if (!livre && ocupado.some((o) => o.texto === tAng && Math.hypot(o.x0 - v.x, o.y0 - v.y) < p.m(20))) return;
   const q = livre ?? candidatos[2]!;

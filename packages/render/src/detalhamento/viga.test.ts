@@ -123,7 +123,7 @@ describe('cortes: preenchimento, barras e legendas', () => {
     const cheios = c.lista.fills.filter((f) => f.color === c.lista.fills[1]!.color);
     expect(c.lista.fills.length).toBeGreaterThanOrEqual(1 + 7);
     expect(cheios.length).toBeGreaterThanOrEqual(7);
-    expect(textos(c)).toEqual(expect.arrayContaining(['3 ø12.5', '2 ø10.0']));
+    expect(textos(c)).toEqual(expect.arrayContaining(['3 N3 ø12.5', '2 N1 ø10.0', '2 N2 ø10.0']));
   });
 
   it('seção sem cota de cobrimento: só largura e altura, e a chamada do estribo com a quantidade da zona', () => {

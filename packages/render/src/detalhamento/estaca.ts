@@ -70,7 +70,8 @@ function desenharSecao(c: ContextoEstaca): DesenhoDetalhe {
     // Um símbolo por barra, no diâmetro real (com um mínimo legível).
     const rs = Math.max(raioDe(b), p.m(E.simbolo.barraSecaoMinMm));
     p.preencher(p.pontosArco(q, rs, 0, 360, 16).slice(0, 16), p.paleta.barra);
-    pts.push({ x: q.x, y: q.y, bitolaMm: b.barra.bitolaMm, raio: rs });
+    const numero = c.base.grupos.find((g) => g.barras.some((o) => o.barra === b.barra))?.posicao.numero;
+    pts.push({ x: q.x, y: q.y, bitolaMm: b.barra.bitolaMm, raio: rs, ...(numero !== undefined ? { numero } : {}) });
   }
   p.cotaH(-r, r, -r - p.m(5), `ø${textoCota(2 * r)}`, { abaixo: true });
   // Cobrimento (cotado na estaca) à esquerda e diâmetro da gaiola.

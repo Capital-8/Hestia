@@ -77,7 +77,8 @@ export function desenharGanchosDe(bitolas: readonly number[], c: { lang: Lang; p
   let y = 0;
   for (const [ang, letra, nota] of ganchos) {
     ganchoTipico(p, { x: 0, y }, ang, ref, comprimentoRetoGanchoM(ref * 1000, ang), letra, nota, c.lang);
-    y -= p.m(ang === 180 ? 28 : 34);
+    // Antes do gancho de 180° entra a volta dele, que sobe mais quanto maior a bitola.
+    y -= p.m(ang === 180 ? 28 : 34) + (ang === 135 ? 2 * Math.max(ref * 2.5, 0.012) + ref : 0);
   }
   // Tabela: bitola x comprimento da perna reta (cm) de cada gancho.
   const x0 = p.m(62);

@@ -586,15 +586,22 @@ export function formatarChamadaBarra(d: DadosChamadaBarra): string {
 
 const arredondarComprimentoChave = (m: number): number => Math.round(m * 10000);
 
+const CHAVES_DE_BARRA = new WeakMap<object, string>();
+
 /** Chave estável de identidade da barra (bitola, aço, forma/dobras, comprimento desenvolvido). */
 export function chavePosicaoBarra(
   barra: Pick<ArmaduraBarra, 'pontos' | 'comprimentoM' | 'comprimentoCorteM' | 'bitolaMm' | 'material' | 'papel' | 'ganchos'>,
   forma?: FormaBarra,
 ): string {
+  // Sem forma pronta a chave é memorizada por barra (as barras geradas são as mesmas enquanto o elemento não muda).
+  const pronta = forma ? undefined : CHAVES_DE_BARRA.get(barra);
+  if (pronta !== undefined) return pronta;
   const f = forma ?? formaDaBarra(barra);
   const c = arredondarComprimentoChave(comprimentoDesenvolvidoM(barra));
   const material = typeof barra.material === 'string' ? barra.material.trim() : '';
-  return `${fmtBitolaChave(barra.bitolaMm)}|${material}|${f.codigo}|${f.cotasMm.join('/')}|${c}`;
+  const chave = `${fmtBitolaChave(barra.bitolaMm)}|${material}|${f.codigo}|${f.cotasMm.join('/')}|${c}`;
+  if (!forma) CHAVES_DE_BARRA.set(barra, chave);
+  return chave;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

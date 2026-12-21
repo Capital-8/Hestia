@@ -11,6 +11,7 @@ import {
   footingTypeMap,
   isColumn,
   isFooting,
+  type Beam,
   type Column,
   type Footing,
   type FootingType,
@@ -61,6 +62,17 @@ const retangulo = (w: number, l: number): Vec2[] => [
   { x: w / 2, y: l / 2 },
   { x: -w / 2, y: l / 2 },
 ];
+
+const vigasEmCache = new WeakMap<Project['elements'], Beam[]>();
+/** As vigas do projeto, uma varredura só para todas as fundações. */
+function vigasDoProjeto(project: Project): Beam[] {
+  let v = vigasEmCache.get(project.elements);
+  if (!v) {
+    v = Object.values(project.elements).filter(isBeam);
+    vigasEmCache.set(project.elements, v);
+  }
+  return v;
+}
 
 /** Trecho do segmento dentro do retângulo (ou null). */
 function recortarSegmento(a: Vec2, b: Vec2, r: { x0: number; x1: number; y0: number; y1: number }): [Vec2, Vec2] | null {
@@ -154,8 +166,7 @@ export function montarContextoSapata(project: Project, id: string, opcoes: Opcoe
   }
   const janela = { x0: Math.min(...us) - 0.3, x1: Math.max(...us) + 0.3, y0: Math.min(...vs) - 0.3, y1: Math.max(...vs) + 0.3 };
   const vigas: [Vec2, Vec2][] = [];
-  for (const e of Object.values(project.elements)) {
-    if (!isBeam(e)) continue;
+  for (const e of vigasDoProjeto(project)) {
     const tv = findBeamType(project, e.typeId);
     const z = beamElevationSpan(project, e, tv);
     if (z.z1 < span.z0 - 0.05 || z.z0 > span.z1 + 0.6) continue;

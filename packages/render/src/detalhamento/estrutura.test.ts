@@ -43,12 +43,12 @@ describe('pilar', () => {
     }
   });
 
-  it('seção com um símbolo por barra dentro do estribo, legenda por grupo e estribo desdobrado com a chamada da zona', () => {
+  it('seção com um símbolo por barra dentro do estribo, legenda por grupo e estribo desdobrado com a quantidade total da posição', () => {
     const d = detalharPilar(E.project, 'p2', EN);
     const s = des(d, 'secao-lance-1');
     const t = textos(s);
     expect(t).toContain('30');
-    expect(t.some((x) => /^12 N2 ø6\.3 c\/15 C=\d+$/.test(x))).toBe(true);
+    expect(t.some((x) => /^25 N2 ø6\.3 C=\d+$/.test(x))).toBe(true);
     expect(t.filter((x) => /ø12\.5$/.test(x)).join(' ')).toMatch(/3 N1 ø12\.5|ø12\.5/);
     // Cada barra é um único polígono cheio (sem anel em volta): o concreto é o 1º preenchimento, os demais são as barras.
     const estribo = s.lista.strokes.find((x) => x.role === 'estribo-corte')!;

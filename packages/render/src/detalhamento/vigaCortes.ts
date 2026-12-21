@@ -19,11 +19,13 @@ interface Ponto {
   raio: number;
   pele: boolean;
   neg: boolean;
+  numero: number | undefined;
 }
 
 interface LinhaLegenda {
   n: number;
   bitolaMm: number;
+  numero: number | undefined;
   hMedia: number;
   xDireita: number;
   pele: boolean;
@@ -36,7 +38,7 @@ function pontosNoCorte(c: ContextoViga, s: number): Ponto[] {
     if (papel === 'estribo' || papel === 'estriboVertical') continue;
     const x = cruzamentoNoCorte(b, s);
     if (!x) continue;
-    out.push({ x: -x.n, h: x.h, bitolaMm: b.barra.bitolaMm, raio: barraRaio(b.barra), pele: papel === 'pele', neg: ehNegativa(c, b.barra, b.pts.map((q) => q.s)) });
+    out.push({ x: -x.n, h: x.h, bitolaMm: b.barra.bitolaMm, raio: barraRaio(b.barra), pele: papel === 'pele', neg: ehNegativa(c, b.barra, b.pts.map((q) => q.s)), numero: c.numeros.get(b.barra) });
   }
   return out;
 }
@@ -59,7 +61,7 @@ const barraRaio = (b: ArmaduraBarra): number => b.raioM ?? b.bitolaMm / 2000;
 function agruparLegenda(pts: readonly Ponto[]): LinhaLegenda[] {
   const grupos: Ponto[][] = [];
   for (const p of [...pts].sort((a, b) => b.h - a.h)) {
-    const g = grupos.find((gr) => gr[0]!.pele === p.pele && gr[0]!.bitolaMm === p.bitolaMm && (p.pele || Math.abs(gr[0]!.h - p.h) < 0.012));
+    const g = grupos.find((gr) => gr[0]!.pele === p.pele && gr[0]!.bitolaMm === p.bitolaMm && gr[0]!.numero === p.numero && (p.pele || Math.abs(gr[0]!.h - p.h) < 0.012));
     if (g) g.push(p);
     else grupos.push([p]);
   }
@@ -67,6 +69,7 @@ function agruparLegenda(pts: readonly Ponto[]): LinhaLegenda[] {
     .map((g) => ({
       n: g.length,
       bitolaMm: g[0]!.bitolaMm,
+      numero: g[0]!.numero,
       hMedia: g.reduce((a, q) => a + q.h, 0) / g.length,
       xDireita: Math.max(...g.map((q) => q.x + q.raio)),
       pele: g[0]!.pele,
@@ -119,7 +122,7 @@ export function desenharCorte(c: ContextoViga, corte: CorteViga): DesenhoDetalhe
   for (const l of linhas) {
     const yTxt = Math.min(l.hMedia, yAnterior - passo);
     yAnterior = yTxt;
-    const rot = `${l.n} ${textoBitola(l.bitolaMm, c.lang)}${l.pele ? ` (${tx(c.lang, 'pele')})` : ''}`;
+    const rot = `${l.n} ${l.numero ? `N${l.numero} ` : ''}${textoBitola(l.bitolaMm, c.lang)}${l.pele ? ` (${tx(c.lang, 'pele')})` : ''}`;
     const cotovelo = Math.max(l.xDireita, maxX) + p.m(3);
     p.linha('lider', [{ x: l.xDireita + p.m(0.4), y: l.hMedia }, { x: cotovelo, y: l.hMedia }, { x: xTexto - p.m(1), y: yTxt }]);
     p.texto({ x: xTexto, y: yTxt - p.m(E.texto.corpoMm * 0.37) }, rot);

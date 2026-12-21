@@ -1,0 +1,112 @@
+import { readFileSync } from 'node:fs';
+import { barrasDoElemento, footingShapeDims, footingTypeMap, isBeam, isColumn, isFooting, isSlab, type Project } from '@hestia/model';
+import { describe, expect, it } from 'vitest';
+import { detalharBloco, detalharLaje, detalharPilar, detalharViga } from './index.ts';
+import { tracoCoberto } from './linhasUnicas.ts';
+import type { DesenhoDetalhe, DetalheElemento } from './tipos.ts';
+
+/** Regressões da conferência visual, sobre o projeto estrutural de vitrine inteiro. */
+const bruto = JSON.parse(readFileSync(new URL('../../../../modelos/casa-vitrine-estrutural.hestia.json', import.meta.url), 'utf8')) as { project?: Project };
+const project = (bruto.project ?? bruto) as Project;
+const elementos = Object.values(project.elements);
+const vigas = elementos.filter(isBeam);
+const lajes = elementos.filter(isSlab).filter((s) => barrasDoElemento(project, s).length > 0);
+const pilares = elementos.filter(isColumn);
+const blocos = elementos.filter(isFooting).filter((f) => footingShapeDims(footingTypeMap(project)[f.typeId]!).shape === 'blocoEstaca');
+const PT = { lang: 'pt' as const, perfil: 'cor' as const };
+
+const textos = (d: DesenhoDetalhe): string[] => d.lista.labels.map((l) => l.text);
+const des = (d: DetalheElemento, id: string): DesenhoDetalhe => d.desenhos.find((x) => x.id === id)!;
+/** Quantidade das chamadas "12 N3 ø..." de um conjunto de rótulos. */
+const somaChamadas = (ts: readonly string[], posicoes?: ReadonlySet<number>): number =>
+  ts.reduce((s, t) => {
+    const m = /^(\d+) N(\d+) ø/.exec(t);
+    return m && (!posicoes || posicoes.has(Number(m[2]))) ? s + Number(m[1]) : s;
+  }, 0);
+
+describe('nada some do desenho', () => {
+  it('viga: as chamadas da elevação somam todas as barras longitudinais e de pele', () => {
+    for (const v of vigas) {
+      const barras = barrasDoElemento(project, v).filter((b) => b.papel === 'longitudinal' || b.papel === 'pele');
+      if (barras.length === 0) continue;
+      const d = detalharViga(project, v.id, PT);
+      const elev = d.desenhos.filter((x) => x.tipo === 'elevacao').flatMap(textos);
+      expect(somaChamadas(elev), v.id).toBe(barras.length);
+    }
+  });
+
+  it('laje: as plantas (as duas faces, as duas direções) somam todas as barras de malha', () => {
+    expect(lajes.length).toBeGreaterThan(0);
+    for (const s of lajes) {
+      const malha = barrasDoElemento(project, s).filter((b) => b.papel === 'malha').length;
+      const d = detalharLaje(project, s.id, PT);
+      const plantas = d.desenhos.filter((x) => x.id.startsWith('planta')).flatMap(textos);
+      expect(somaChamadas(plantas), s.id).toBe(malha);
+    }
+  });
+});
+
+describe('forma e proporção', () => {
+  it('todo detalhe de dobramento tem escala escrita, e só o estribo circular vira círculo', () => {
+    for (const e of [...vigas.slice(0, 8), ...pilares.slice(0, 8), ...blocos]) {
+      const d = isBeam(e) ? detalharViga(project, e.id, PT) : isColumn(e) ? detalharPilar(project, e.id, PT) : detalharBloco(project, e.id, PT);
+      for (const f of d.desenhos.filter((x) => x.id.startsWith('forma-'))) {
+        expect(f.textoEscala, `${e.id} ${f.id}`).toMatch(/^ESC 1:\d+$/);
+        const circulo = textos(f).some((t) => t.includes('× π'));
+        if (circulo) expect(textos(f).some((t) => /135°|180°|90°/.test(t)), `${e.id} ${f.id}: gancho`).toBe(true);
+      }
+    }
+  });
+});
+
+describe('cortes sem linhas duplicadas', () => {
+  it('bloco: nenhuma barra do mesmo tipo corre colada em outra (menos de 1,5 mm no papel)', () => {
+    for (const b of blocos) {
+      const d = detalharBloco(project, b.id, PT);
+      for (const id of ['corte-A', 'corte-B']) {
+        const c = des(d, id);
+        const tol = (1.5 * c.escala) / 1000 - 1e-9;
+        for (const papel of ['barra', 'barra-arranque', 'barra-tirante'] as const) {
+          const ts = c.lista.strokes.filter((s) => s.role === papel);
+          ts.forEach((a, i) => ts.slice(i + 1).forEach((o) => expect(tracoCoberto(o.pts, a.pts, tol), `${b.id} ${id} ${papel}`).toBe(false)));
+        }
+      }
+    }
+  });
+});
+
+describe('bloco sobre estacas', () => {
+  it('arranque na cor de arranque, pilar na planta e no corte, gaiola das estacas em quadro separado', () => {
+    expect(blocos.length).toBeGreaterThan(0);
+    for (const b of blocos) {
+      const barras = barrasDoElemento(project, b);
+      const d = detalharBloco(project, b.id, PT);
+      if (barras.some((x) => x.papel === 'arranque')) {
+        for (const id of ['planta', 'corte-A']) expect(des(d, id).lista.strokes.some((s) => s.role === 'barra-arranque'), `${b.id} ${id}`).toBe(true);
+      }
+      if (b.columnId) {
+        const topoBloco = footingShapeDims(footingTypeMap(project)[b.typeId]!).thickness;
+        const alto = Math.max(...des(d, 'corte-A').lista.strokes.filter((s) => s.role === 'contorno-concreto').flatMap((s) => s.pts.map((q) => q.y)));
+        expect(alto, b.id).toBeGreaterThan(topoBloco + 0.2);
+      }
+      if (barras.some((x) => x.estacaIndice !== undefined)) {
+        expect(textos(des(d, 'tabela-ferros-estacas')).join(' '), b.id).toContain('Estacas do bloco');
+        const peso = (id: string): number => Number(textos(des(d, id)).at(-1 - (textos(des(d, id)).some((t) => t.startsWith('ÁREA')) ? 2 : 0))!.replace(',', '.'));
+        const total = barras.reduce((s, x) => s + x.pesoKg, 0);
+        const gaiola = barras.filter((x) => x.estacaIndice !== undefined).reduce((s, x) => s + x.pesoKg, 0);
+        expect(Number.isFinite(peso('resumo-estacas')), b.id).toBe(true);
+        expect(Math.abs(peso('resumo-estacas') - gaiola), `${b.id} estacas`).toBeLessThan(total * 0.02 + 0.5);
+      }
+    }
+  });
+});
+
+describe('cada elemento só a própria ferragem', () => {
+  it('lance de cima: mesma marca no título e no quadro, e do lance de baixo só o que sobe, sem estribos', () => {
+    const d = detalharPilar(project, 'P-C01-S', PT);
+    expect(textos(des(d, 'lances')).some((t) => t === 'P1 - Lance 2')).toBe(true);
+    expect(textos(des(d, 'tabela-ferros'))).toContain('P1 - Lance 2');
+    const lances = des(d, 'lances');
+    expect(textos(lances).some((t) => /^N\d+ \(lance 1\)$/.test(t))).toBe(true);
+  });
+});

@@ -1,12 +1,11 @@
 import type { Vec2 } from '@hestia/geom';
 import { ESTILO_DESENHO_DETALHAMENTO, textoBitola, textoCota } from './estilo.ts';
-import { chamadaDaPosicao } from './chamadas.ts';
+import { chamadaDaPosicao, temVariosPassos } from './chamadas.ts';
 import { AMPLIACAO_FORMA, desenharEstriboCircular, desenharEstriboDesdobrado } from './formaEstribo.ts';
 import { cotasDoEstribo, formaDaPosicao } from './formaTrechos.ts';
 import { Pincel } from './pincel.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
 import type { DesenhoDetalhe } from './tipos.ts';
-import { espacamentoNominalCm } from './vigaDados.ts';
 import { estribosDoPilar, type ContextoPilar } from './pilarContexto.ts';
 import type { BarraLocal } from './baseElemento.ts';
 
@@ -153,7 +152,8 @@ export function desenharSecaoPilar(c: ContextoPilar, opts: OpcoesSecaoPilar = {}
     const forma = modelo.grupo.posicao.forma;
     const gancho = modelo.b.barra.ganchos?.[0];
     const cx = (minU + maxU) / 2;
-    const chamada = chamadaDaPosicao(modelo.grupo.posicao, lang, modelo.n, espacamentoNominalCm(modelo.zona, modelo.grupo.posicao.espacamentoCm));
+    // A seção vale para o lance inteiro: quantidade total da posição; com mais de um passo, o "c/" fica nas zonas da vista.
+    const chamada = chamadaDaPosicao(modelo.grupo.posicao, lang, modelo.grupo.posicao.quantidade, temVariosPassos(modelo.grupo.barras.map((b) => b.barra)) ? null : modelo.grupo.posicao.espacamentoCm);
     if (forma.codigo === 'estriboRetangular') {
       const caminho = modelo.b.pts.map((q) => ({ x: q.u, y: q.v }));
       const cotas = cotasDoEstribo(formaDaPosicao(modelo.b.barra, modelo.grupo.posicao.comprimentoUnitarioCm), forma.cotasMm[0] ?? 0, forma.cotasMm[1] ?? 0);

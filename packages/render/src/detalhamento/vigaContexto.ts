@@ -4,6 +4,7 @@ import {
   isBeam,
   posicoesComBarrasDoElemento,
   chavePosicaoBarra,
+  type ArmaduraBarra,
   type Beam,
   type BeamType,
   conferirNegativas,
@@ -76,6 +77,8 @@ export interface ContextoViga {
   /** Negativas lançadas conferidas com os apoios de hoje. */
   negativas: NegativaConferida[];
   barras: BarraProjetada[];
+  /** Número da posição (N) de cada barra. */
+  numeros: Map<ArmaduraBarra, number>;
   linhas: LinhaBarra[];
   estribos: PosicaoEstribo[];
   cortes: CorteViga[];
@@ -138,10 +141,12 @@ export function montarContextoViga(project: Project, beamId: string, opcoes: Opc
     else porChave.set(k, [b]);
   }
   const linhas: LinhaBarra[] = [];
+  const numeros = new Map<ArmaduraBarra, number>();
   const estribos: PosicaoEstribo[] = [];
   for (const { posicao } of pos) {
     const grupo = porChave.get(posicao.chave);
     if (!grupo || grupo.length === 0) continue;
+    for (const b of grupo) numeros.set(b.barra, posicao.numero);
     if (posicao.papel === 'estribo' || posicao.papel === 'estriboVertical') {
       estribos.push({ posicao, zonas: zonasDeEstribo(grupo), modelo: grupo[0]! });
     } else if (posicao.papel === 'longitudinal' || posicao.papel === 'pele') {
@@ -216,6 +221,7 @@ export function montarContextoViga(project: Project, beamId: string, opcoes: Opc
     vaos,
     negativas: conferirNegativas(beam, apoiosIntermediariosDaViga(project, beam)),
     barras,
+    numeros,
     linhas,
     estribos,
     cortes,

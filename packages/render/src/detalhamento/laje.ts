@@ -80,6 +80,8 @@ function desenharPlanta(c: ContextoLaje, face: 'sup' | 'inf', dir: 'u' | 'v'): D
   const W = c.larguraU;
   const H = c.larguraV;
   const cruz = dir === 'u' ? 'v' : 'u';
+  /** Áreas ocupadas pelas chamadas e trechos, para o círculo da laje não cobri-las. */
+  const textosOcupados: { x0: number; y0: number; x1: number; y1: number }[] = [];
   grupos.forEach((g) => {
     const ord = [...g.barras].sort((a, b) => extensao(a, cruz).min - extensao(b, cruz).min);
     // Todas as barras do grupo, finas e claras; a do meio vira a representante, grossa, com a chamada e o trecho reto.
@@ -98,6 +100,9 @@ function desenharPlanta(c: ContextoLaje, face: 'sup' | 'inf', dir: 'u' | 'v'): D
     const cotas = cotasComPernas(formaDaPosicao(rep.barra, g.posicao.comprimentoUnitarioCm));
     const reto = cotas ? textoTrecho(cotas.principal, lang) : '';
     const perna = cotas ? (cotas.inicio ?? cotas.fim) : undefined;
+    const meioW = p.m(larguraTextoMm(txt, E.texto.corpoMm));
+    if (dir === 'u') textosOcupados.push({ x0: (e.min + e.max - meioW) / 2, x1: (e.min + e.max + meioW) / 2, y0: k - p.m(5), y1: k + p.m(5) });
+    else textosOcupados.push({ x0: k, x1: k + p.m(1.5) + meioW, y0: (e.min + e.max) / 2 - p.m(6), y1: (e.min + e.max) / 2 + p.m(4) });
     if (dir === 'u') {
       const xm = (e.min + e.max) / 2;
       p.preencher([{ x: xm - p.m(larguraTextoMm(txt, E.texto.corpoMm)) / 2, y: k - p.m(0.5) }, { x: xm + p.m(larguraTextoMm(txt, E.texto.corpoMm)) / 2, y: k - p.m(0.5) }, { x: xm + p.m(larguraTextoMm(txt, E.texto.corpoMm)) / 2, y: k + p.m(E.texto.corpoMm + 1.2) }, { x: xm - p.m(larguraTextoMm(txt, E.texto.corpoMm)) / 2, y: k + p.m(E.texto.corpoMm + 1.2) }], p.paleta.concreto);
@@ -111,9 +116,16 @@ function desenharPlanta(c: ContextoLaje, face: 'sup' | 'inf', dir: 'u' | 'v'): D
   });
   // Laje em círculo com a marca e a espessura, e a seta da direção da armadura.
   // Fora da barra representativa (que passa pelo meio), para não cobrir a chamada nem o trecho reto.
-  const cx = dir === 'u' ? W / 2 : W * 0.25;
-  const cy = dir === 'u' ? H * 0.25 : H / 2;
   const rc = p.m(8);
+  const meiaSeta = rc + p.m(15);
+  const candidatos: [number, number][] = [];
+  for (const fy of dir === 'u' ? [0.25, 0.75, 0.15, 0.85] : [0.5, 0.25, 0.75]) for (const fx of dir === 'u' ? [0.5, 0.25, 0.75] : [0.25, 0.75, 0.5, 0.12]) candidatos.push([W * fx, H * fy]);
+  const livre = ([x, y]: [number, number]): boolean => {
+    const hx = dir === 'u' ? meiaSeta : rc + p.m(2);
+    const hy = dir === 'u' ? rc + p.m(2) : meiaSeta;
+    return !textosOcupados.some((o) => o.x0 < x + hx && o.x1 > x - hx && o.y0 < y + hy && o.y1 > y - hy);
+  };
+  const [cx, cy] = candidatos.find(livre) ?? candidatos[0]!;
   p.preencher(p.pontosArco({ x: cx, y: cy }, rc, 0, 360, 24), p.paleta.papel);
   p.linha('contorno-concreto', p.pontosArco({ x: cx, y: cy }, rc, 0, 360, 24), { closed: true });
   p.texto({ x: cx, y: cy + p.m(1) }, c.base.marca, { center: true });

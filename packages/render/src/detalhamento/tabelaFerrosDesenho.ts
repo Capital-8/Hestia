@@ -231,8 +231,8 @@ export function desenharTabelaPesos(d: DadosTabelaElemento, lang: Lang, perfil: 
 }
 
 /** As tabelas do elemento (relação do aço e tabela de pesos) e o detalhe de ganchos por bitola, no fim do conjunto de desenhos. */
-export function desenhosDasTabelas(project: Project, elementoId: Id, marca: string, lang: Lang, perfil: PerfilCor, perdaPct = 0, volumeAlternativoM3?: number, comGanchos = true, negativas?: ReadonlySet<string>): DesenhoDetalhe[] {
-  const d: DadosTabelaElemento = { ...dadosTabelaElemento(project, elementoId, marca, lang), ...(negativas ? { negativas } : {}), ...(ehBloco(project, elementoId) ? { bloco: true } : {}) };
+export function desenhosDasTabelas(project: Project, elementoId: Id, marca: string, lang: Lang, perfil: PerfilCor, perdaPct = 0, volumeAlternativoM3?: number, comGanchos = true, negativas?: ReadonlySet<string>, marcaQuadro?: string): DesenhoDetalhe[] {
+  const d: DadosTabelaElemento = { ...dadosTabelaElemento(project, elementoId, marca, lang), ...(negativas ? { negativas } : {}), ...(ehBloco(project, elementoId) ? { bloco: true } : {}), ...(marcaQuadro ? { marca: marcaQuadro } : {}) };
   if (d.posicoes.length === 0) return [];
   const bitolas = [...new Set(d.posicoes.map((q) => q.bitolaMm))].sort((a, b) => a - b);
   const { proprias, estacas } = d.bloco ? separarEstacas(project, elementoId, d.posicoes) : { proprias: d.posicoes, estacas: [] };
