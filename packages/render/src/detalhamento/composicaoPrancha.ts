@@ -1,0 +1,127 @@
+/**
+ * O detalhamento na prancha é a MESMA composição da aba de detalhamento (formas por posição em verdadeira grandeza,
+ * cores por família, penas do projeto): cada vista da prancha mostra um bloco da composição, em tamanho de papel fixo.
+ */
+import { footingShapeDims, footingTypeMap, isBeam, isColumn, isFooting, isPile, isSlab, penTableOf, type Id, type Project } from '@hestia/model';
+import type { Lang } from '../i18n.ts';
+import { LIGHT } from '../plan/types.ts';
+import { partsOf } from '../sheet/convert.ts';
+import { emptyParts, type ViewportParts } from '../sheet/types.ts';
+import { detalharBloco } from './bloco.ts';
+import { tamanhoDoDesenhoMm } from './compor.ts';
+import { detalharEstaca } from './estaca.ts';
+import { detalharLaje } from './laje.ts';
+import { detalharArmacaoDoNivel } from './lajeNivel.ts';
+import { ajustesDePenas, aplicarPenas } from './penas.ts';
+import { detalharPilar } from './pilar.ts';
+import { detalharSapata } from './sapata.ts';
+import type { DesenhoDetalhe, DetalheElemento, OpcoesDetalhe } from './tipos.ts';
+import { detalharViga } from './viga.ts';
+
+/** Detalhamento do elemento pelo gerador do seu tipo (todos com cache); `null` para o que não é detalhável. */
+export function detalharElemento(project: Project, id: Id, opcoes: OpcoesDetalhe = {}): DetalheElemento | null {
+  const e = project.elements[id];
+  if (!e) return null;
+  if (isBeam(e)) return detalharViga(project, id, opcoes);
+  if (isColumn(e)) return detalharPilar(project, id, opcoes);
+  if (isFooting(e)) {
+    const t = footingTypeMap(project)[e.typeId];
+    return t && footingShapeDims(t).shape === 'blocoEstaca' ? detalharBloco(project, id, opcoes) : detalharSapata(project, id, opcoes);
+  }
+  if (isPile(e)) return detalharEstaca(project, id, opcoes);
+  if (isSlab(e)) return detalharLaje(project, id, opcoes);
+  return null;
+}
+
+/** Separador dos ids de desenho reunidos numa só vista. */
+const JUNTAR = '+';
+
+/** Desenhos que vão numa mesma vista por serem um conjunto alinhado (lances do pilar com a seção ao lado). */
+export interface BlocoDaPrancha {
+  /** Ids dos desenhos, juntados com "+": é o que a vista grava. */
+  desenho: string;
+  desenhos: DesenhoDetalhe[];
+  w: number;
+  h: number;
+  /** Escala do primeiro desenho (a da vista). */
+  escala: number;
+}
+
+function envoltorio(ds: readonly DesenhoDetalhe[]): { x0: number; y0: number; w: number; h: number } {
+  const caixas = ds.map((d) => {
+    const t = tamanhoDoDesenhoMm(d);
+    const p = d.posicao ?? { x: 0, y: 0 };
+    return { x0: p.x, y0: p.y, x1: p.x + t.w, y1: p.y + t.h };
+  });
+  const x0 = Math.min(...caixas.map((c) => c.x0));
+  const y0 = Math.min(...caixas.map((c) => c.y0));
+  return { x0, y0, w: Math.max(...caixas.map((c) => c.x1)) - x0, h: Math.max(...caixas.map((c) => c.y1)) - y0 };
+}
+
+function blocoDe(desenhos: DesenhoDetalhe[]): BlocoDaPrancha {
+  const e = envoltorio(desenhos);
+  return { desenho: desenhos.map((d) => d.id).join(JUNTAR), desenhos, w: e.w, h: e.h, escala: desenhos[0]!.escala };
+}
+
+/** A composição dividida nos blocos que a prancha distribui entre as folhas, na ordem de leitura. */
+export function blocosDaPrancha(det: DetalheElemento): BlocoDaPrancha[] {
+  const lances = det.desenhos.filter((d) => d.id === 'lances' || d.id.startsWith('secao-lance-'));
+  const juntos = lances.length > 1;
+  const out: BlocoDaPrancha[] = [];
+  for (const d of det.desenhos) {
+    if (juntos && lances.includes(d)) {
+      if (d === lances[0]) out.push(blocoDe(lances));
+    } else out.push(blocoDe([d]));
+  }
+  return out;
+}
+
+export interface FonteDaPrancha {
+  elementId?: Id;
+  desenho?: string;
+}
+
+const PERFIL = 'cor' as const;
+
+/** Desenhos pedidos por uma vista, com as penas do projeto; vazio quando o elemento ou o desenho já não existem. */
+export function desenhosDaVista(project: Project, fonte: FonteDaPrancha, lang: Lang): DesenhoDetalhe[] {
+  if (fonte.elementId === undefined || !fonte.desenho) return [];
+  const ids = fonte.desenho.split(JUNTAR);
+  const e = project.elements[fonte.elementId];
+  if (!e) return [];
+  const opcoes: OpcoesDetalhe = { lang, perfil: PERFIL };
+  // A planta do pavimento é pedida por uma laje do nível (a vista continua presa a um elemento do modelo).
+  const det = ids[0]!.startsWith('nivel-') ? (isSlab(e) ? detalharArmacaoDoNivel(project, e.levelId, opcoes) : null) : detalharElemento(project, fonte.elementId, opcoes);
+  if (!det) return [];
+  const comPenas = aplicarPenas(det, ajustesDePenas(penTableOf(project), PERFIL));
+  return comPenas.desenhos.filter((d) => ids.includes(d.id));
+}
+
+/** Tamanho (mm de papel) da vista; independe da escala pedida (o desenho já vem na escala própria). */
+export function tamanhoDaVista(project: Project, fonte: FonteDaPrancha, lang: Lang): { w: number; h: number } | null {
+  const ds = desenhosDaVista(project, fonte, lang);
+  if (ds.length === 0) return null;
+  const e = envoltorio(ds);
+  return { w: e.w, h: e.h };
+}
+
+/** Partes da vista, em mm de papel, centradas em `centro`. */
+export function partesDaVista(project: Project, fonte: FonteDaPrancha, lang: Lang, centro: { x: number; y: number }): ViewportParts | null {
+  const ds = desenhosDaVista(project, fonte, lang);
+  if (ds.length === 0) return null;
+  const e = envoltorio(ds);
+  const out = emptyParts();
+  const esquerda = centro.x - e.w / 2;
+  const base = centro.y - e.h / 2;
+  for (const d of ds) {
+    const k = 1000 / (d.escala > 0 ? d.escala : 50);
+    const p = d.posicao ?? { x: 0, y: 0 };
+    const x = esquerda + p.x - e.x0;
+    const y = base + p.y - e.y0;
+    const c = partsOf(d.lista, (q) => ({ x: x + (q.x - d.caixa.minX) * k, y: y + (q.y - d.caixa.minY) * k }), LIGHT);
+    out.fills.push(...c.fills);
+    out.paths.push(...c.paths);
+    out.texts.push(...c.texts);
+  }
+  return out;
+}

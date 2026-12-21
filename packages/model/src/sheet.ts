@@ -109,7 +109,15 @@ export type SheetViewSource =
    * (`marca` + `elementKind`), com as barras que o usuário montou. `part` escolhe a vista (elevação/corte/planta);
    * ausente = todas as partes do tipo, com as escalas de convenção (`PARTES_DETALHE_ARMADURA`).
    */
-  | { kind: 'armaduraDetail'; elementId?: Id; marca?: string; elementKind?: ArmaduraDetailKind; part?: ArmaduraDetailPart }
+  | {
+      kind: 'armaduraDetail';
+      elementId?: Id;
+      marca?: string;
+      elementKind?: ArmaduraDetailKind;
+      part?: ArmaduraDetailPart;
+      /** Aditivo: desenho(s) da composição do detalhamento de `elementId` (ids juntados com "+"), em tamanho de papel fixo. */
+      desenho?: string;
+    }
   /** Lista automática das pranchas do projeto (número, título e revisão), desenhada em mm de papel. */
   | { kind: 'sheetList' }
   /**
