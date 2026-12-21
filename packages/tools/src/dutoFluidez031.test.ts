@@ -11,13 +11,12 @@ import {
   type Project,
   type Wall,
 } from '@hestia/model';
-import { malhaDosCorpos, malhaDoComponente, pegadaDoComponente, resolverComponente, trechoDeTubo } from '@hestia/engine';
+import { malhaDosCorpos, pegadaDoComponente, resolverComponente, trechoDeTubo } from '@hestia/engine';
 import { clipboardFrom, copyableIds, pasteAlignedCommand } from './clipboard.ts';
 import { pasteAlignedToLevelsCommand } from './pasteLevels/command.ts';
 import { setPasteClip } from './pasteTool.ts';
 import { opcoesDuto } from './dutoTool.ts';
 import { clickAt, makeEnv, P, tool } from './testEnv.ts';
-import { createTool } from './registry.ts';
 
 /*
  * Fluidez da ficha duto-tracado 031: cena com 400 trechos de duto (redondos e retangulares). Conta resoluções, pegadas e
@@ -141,10 +140,6 @@ function cenarioPequeno(): Ctx {
   const ctx = makeEnv(new ProjectStore(p));
   ctx.env.gridStep = () => 0.01;
   return ctx;
-}
-
-function ptr(origem: readonly [number, number, number]) {
-  return { raw: { x: origem[0], y: origem[1] }, shift: false, ctrl: false, alt: false, ray3d: { origem, direcao: [0, 0, -1] } };
 }
 
 describe('Duto: cache e reuso de desenho 2D/3D', () => {

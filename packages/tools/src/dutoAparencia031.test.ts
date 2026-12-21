@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { familiaDaBiblioteca, isComponent, pontoNoMundo, type Component, type Familia } from '@hestia/model';
-import { diagnosticarRede, ligacaoNoMundo, resolverComponente } from '@hestia/engine';
+import { familiaDaBiblioteca, isComponent, matrizDoComponente, pontoNoMundo, type Component, type Familia } from '@hestia/model';
+import { diagnosticarRede, ligacaoNoMundo, malhaDosCorpos, resolverComponente } from '@hestia/engine';
 import { opcoesDuto } from './dutoTool.ts';
 import { opcoesTubo } from './tuboTool.ts';
 import { clickAt, makeEnv, tool } from './testEnv.ts';
@@ -288,5 +288,48 @@ describe('Duto: só liga com duto do mesmo sistema', () => {
     expect(familiaDaBiblioteca('fam_duto_luva_redonda')).toBeDefined();
     expect(familiaDaBiblioteca('fam_duto_luva_retangular')).toBeDefined();
     expect(REDUCOES.every((id) => familiaDaBiblioteca(id) !== undefined)).toBe(true);
+  });
+});
+
+describe('Duto: corpo 3D na mesma cota e seção das portas (sem peça deslocada ou empilhada)', () => {
+  const VERIFICA = [
+    ['reto redondo', REDONDO, [[0, 0], [2, 0]]],
+    ['reto retangular', RETANGULAR, [[0, 0], [2, 0]]],
+    ['curva 90° redonda', REDONDO, [[0, 0], [1, 0], [1, 1]]],
+    ['curva 90° retangular', RETANGULAR, [[0, 0], [1, 0], [1, 1]]],
+    ['curva 45° redonda', REDONDO, [[0, 0], [1, 0], [2, 1]]],
+    ['curva 45° retangular', RETANGULAR, [[0, 0], [1, 0], [2, 1]]],
+    ['luva redonda', REDONDO, [[0, 0], [7, 0]]],
+    ['luva retangular', RETANGULAR, [[0, 0], [7, 0]]],
+  ] as const;
+  const zMinMax = (projeto: Parameters<typeof resolverComponente>[0], c: Component): [number, number] => {
+    const res = resolverComponente(projeto, c);
+    const m = matrizDoComponente(c);
+    const p = malhaDosCorpos(res.corpos ?? []).solidas.positions;
+    let min = Infinity;
+    let max = -Infinity;
+    for (let i = 0; i < p.length; i += 3) {
+      const z = m[2]! * p[i]! + m[6]! * p[i + 1]! + m[10]! * p[i + 2]! + m[14]!;
+      if (z < min) min = z;
+      if (z > max) max = z;
+    }
+    return [min, max];
+  };
+  const confereCorpos = (ctx: Ctx, novos: Component[]): void => {
+    expect(novos.length).toBeGreaterThan(0);
+    for (const c of novos) {
+      const [min, max] = zMinMax(ctx.store.project, c);
+      expect((min + max) / 2, `${c.familyId} centro z`).toBeCloseTo(0.5, 6);
+      expect(max - min, `${c.familyId} altura`).toBeCloseTo(0.2, 6);
+    }
+  };
+  it.each(VERIFICA)('%s: caixa da malha centrada em z=0,5 m e com altura da seção (0,2 m)', (_n, familia, cliques) => {
+    const { ctx, novos } = tracar(familia, cliques as unknown as Array<[number, number]>);
+    confereCorpos(ctx, novos);
+  });
+
+  it.each([['redondo', REDONDO], ['retangular', RETANGULAR]] as const)('tê %s: principal e ramal na mesma cota e seção, sem blocos empilhados', (_n, familia) => {
+    const { ctx, novos } = tracar(familia, [[1, 0.01], [1, 1]], [[0, 0], [2, 0]]);
+    confereCorpos(ctx, novos);
   });
 });

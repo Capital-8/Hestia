@@ -1,6 +1,6 @@
 import type { Vec2 } from '@hestia/geom';
 import { categoriaDaFamilia, comprimentoDoSegmento, dnNominalDaPorta, encaixarLigacoes, ligacoesDoComponenteNoMundo, regrasDeTracadoDoTuboParaDn, regrasDoTuboParaDn, resolverComponente, resolverFamiliaEmCache, type LigacaoNoMundo, type LigacaoResolvida, type PontoSegmento, type RegrasConexao, type SecaoDuto } from '@hestia/engine';
-import { formatQuantity, isComponent, unitsOf, type Familia, type Id, type Project } from '@hestia/model';
+import { formatQuantity, isComponent, tentar, unitsOf, type Familia, type Id, type Project, type Valor } from '@hestia/model';
 import type { PreviewItem } from './types.ts';
 
 /* Apoio do traçado de tubulação (extraído do `tuboTool.ts` na ficha C3, para a ferramenta Eletroduto reaproveitar o motor sem duplicar). */
@@ -112,17 +112,27 @@ export function dnNominalDaPonta(p: Project, l: LigacaoAberta): number {
   return Math.round(l.lig.diametro * 1000);
 }
 
+/** Número de um valor de tipo/parâmetro: literal numérico ou expressão avaliada pelo avaliador da biblioteca. */
+function numeroDoValor(v: Valor | undefined, padrao: number): number {
+  if (typeof v === 'number' && Number.isFinite(v)) return v;
+  if (typeof v === 'string') {
+    const r = tentar(v, {});
+    if (r.ok && typeof r.valor === 'number' && Number.isFinite(r.valor)) return r.valor;
+  }
+  return padrao;
+}
+
 /** Seção real do duto pela família e pelas opções (redondo: diâmetro em DN; retangular: largura × altura). */
 export function secaoDoDuto(familia: Pick<Familia, 'id' | 'categoria' | 'tipos' | 'tipoPadrao'>, opcoes: { dn?: number; dutoLargura?: number; dutoAltura?: number }): SecaoDuto | undefined {
   if (familia.categoria !== 'duto') return undefined;
   if (/retangular/i.test(familia.id)) {
     const tipoPadrao = familia.tipos.find((t) => t.id === familia.tipoPadrao);
-    const lPadrao = typeof tipoPadrao?.valores.L === 'number' ? tipoPadrao.valores.L : 300;
-    const aPadrao = typeof tipoPadrao?.valores.A === 'number' ? tipoPadrao.valores.A : 200;
+    const lPadrao = numeroDoValor(tipoPadrao?.valores.L, 300);
+    const aPadrao = numeroDoValor(tipoPadrao?.valores.A, 200);
     // Sem largura/altura explícitas, um DN que casa com a largura de um tipo padrão do duto escolhe aquele tipo (conveniência do painel único).
-    const porDn = opcoes.dn !== undefined && opcoes.dn > 0 ? familia.tipos.find((t) => t.valores.L === opcoes.dn) : undefined;
-    const L = opcoes.dutoLargura ?? porDn?.valores.L ?? lPadrao;
-    const A = opcoes.dutoAltura ?? porDn?.valores.A ?? aPadrao;
+    const porDn = opcoes.dn !== undefined && opcoes.dn > 0 ? familia.tipos.find((t) => numeroDoValor(t.valores.L, NaN) === opcoes.dn) : undefined;
+    const L = opcoes.dutoLargura ?? (porDn ? numeroDoValor(porDn.valores.L, lPadrao) : lPadrao);
+    const A = opcoes.dutoAltura ?? (porDn ? numeroDoValor(porDn.valores.A, aPadrao) : aPadrao);
     return { L, A };
   }
   const d = opcoes.dn !== undefined && opcoes.dn > 0 ? opcoes.dn : 200;
@@ -136,8 +146,8 @@ export function pontasDoTubo(familia: Familia, dn: number, secao?: SecaoDuto): P
         const s = secao ?? (() => {
           const tipoPadrao = familia.tipos.find((t) => t.id === familia.tipoPadrao);
           const retangular = /retangular/i.test(familia.id);
-          const L = retangular ? (typeof tipoPadrao?.valores.L === 'number' ? tipoPadrao.valores.L : 300) : (dn > 0 ? dn : 200);
-          const A = retangular ? (typeof tipoPadrao?.valores.A === 'number' ? tipoPadrao.valores.A : 200) : L;
+          const L = retangular ? numeroDoValor(tipoPadrao?.valores.L, 300) : (dn > 0 ? dn : 200);
+          const A = retangular ? numeroDoValor(tipoPadrao?.valores.A, 200) : L;
           return { L, A };
         })();
         return { L: s.L, A: s.A, P: 1000 };
