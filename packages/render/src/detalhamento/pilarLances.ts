@@ -159,6 +159,8 @@ export function desenharLances(project: Project, pilha: readonly LancePilha[], r
   }
   // Barras: traço grosso, chamada vertical centrada no trecho e emenda cotada quando há sobreposição.
   barras.forEach((lista, i) => {
+    // A armadura própria do lance de cima não aparece (só o concreto dele); as barras que sobem do lance pedido, sim.
+    if (i > alvo) return;
     for (const b of lista) {
       const x = xCol(b.coluna);
       if (b.trajeto) {
@@ -166,7 +168,15 @@ export function desenharLances(project: Project, pilha: readonly LancePilha[], r
         for (const parte of recortarPorCota(b.trajeto.map((q) => ({ x: x + (q.u - uRef), y: q.z })), zLo, zHi)) p.linha('barra', parte);
         // Ancoragem: da ponta da barra até a base do pilar.
         if (b.z0 < faixas[0]!.z0 - 0.02 && b.z0 >= zLo) p.cotaVTextoVertical(b.z0, faixas[0]!.z0, x - m(2.6), textoCota(faixas[0]!.z0 - b.z0), { lado: 'esq' });
-      } else if (Math.min(b.z1, zHi) > Math.max(b.z0, zLo)) p.linha('barra', [{ x, y: Math.max(b.z0, zLo) }, { x, y: Math.min(b.z1, zHi) }]);
+      } else if (Math.min(b.z1, zHi) > Math.max(b.z0, zLo)) {
+        const junta = faixas[i]!.z1;
+        const lap = b.z1 - junta;
+        if (lap > 0.05 && i === alvo) {
+          // Sobe reta até o nível, desvia em rampa para dentro e segue reta até o fim do transpasse.
+          const rampa = Math.min(0.25, lap / 2);
+          for (const parte of recortarPorCota([{ x, y: Math.max(b.z0, zLo) }, { x, y: junta }, { x: x + m(1.4), y: junta + rampa }, { x: x + m(1.4), y: b.z1 }], zLo, zHi)) p.linha('barra', parte);
+        } else p.linha('barra', [{ x, y: Math.max(b.z0, zLo) }, { x, y: Math.min(b.z1, zHi) }]);
+      }
       // Nos trechos dos lances vizinhos só a posição (a chamada completa está no detalhamento do próprio lance).
       const txt = i === alvo ? chamadaDaPosicao(b.posicao, lang) + (b.marcaOrigem ? ` (${b.marcaOrigem})` : '') : `N${b.posicao.numero}`;
       const meia = m((txt.length * E.texto.corpoMm * E.larguraCaractere) / 2);
@@ -179,6 +189,7 @@ export function desenharLances(project: Project, pilha: readonly LancePilha[], r
   });
   // Emenda sobreposta: barra do lance de baixo que passa do pé da barra de cima (colunas distintas).
   for (let i = 1; i < barras.length; i++) {
+    if (i !== alvo) continue;
     const junta = faixas[i]!.z0;
     for (const baixo of barras[i - 1]!) {
       if (baixo.z1 <= junta + 0.01) continue;
@@ -186,6 +197,14 @@ export function desenharLances(project: Project, pilha: readonly LancePilha[], r
       if (!cima) continue;
       p.cotaVTextoVertical(cima.z0, baixo.z1, xCol(baixo.coluna) + m(2.2), textoCota(baixo.z1 - cima.z0), { lado: 'dir' });
     }
+  }
+  // Transpasse superior: as barras do lance pedido que sobem acima do nível para o pilar de cima.
+  const topoAlvo = faixas[alvo]!.z1;
+  const colunasCotadas = new Set<number>();
+  for (const b of barras[alvo]!) {
+    if (b.trajeto || b.z1 <= topoAlvo + 0.05 || colunasCotadas.has(b.coluna) || Math.min(b.z1, zHi) <= topoAlvo) continue;
+    colunasCotadas.add(b.coluna);
+    p.cotaVTextoVertical(topoAlvo, Math.min(b.z1, zHi), xCol(b.coluna) + m(5.2), textoCota(b.z1 - topoAlvo), { lado: 'dir' });
   }
 
   // Níveis: linha de ponta a ponta com o triângulo, o nome à esquerda e a cota (m) logo depois do triângulo.

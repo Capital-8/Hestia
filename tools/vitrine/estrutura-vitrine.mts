@@ -75,6 +75,9 @@ const ARM_LAJE_BALANCO: ArmaduraDef[] = [MALHA('x', 'inferior', 8, 15), MALHA('y
 const ARRANQUE: ArmaduraDef = A({ papel: 'arranque', bitolaMm: 10, quantidade: 4, arranqueIgualPilar: true });
 const ARM_SAPATA: ArmaduraDef[] = [MALHA('x', 'inferior', 10, 15), MALHA('y', 'inferior', 10, 15), ARRANQUE];
 const ARM_BLOCO: ArmaduraDef[] = [
+  // Tirante inferior entre as estacas (armadura principal do bloco) e distribuição na outra direção.
+  A({ papel: 'malha', direcao: 'x', face: 'inferior', bitolaMm: 16, quantidade: 5, gancho: 90 }),
+  A({ papel: 'malha', direcao: 'y', face: 'inferior', bitolaMm: 10, quantidade: 4, gancho: 90 }),
   A({ papel: 'estribo', bitolaMm: 8, quantidade: 2, gancho: 135 }),
   A({ papel: 'estriboVertical', direcao: 'x', bitolaMm: 8, quantidade: 2, gancho: 135 }),
   A({ papel: 'estriboVertical', direcao: 'y', bitolaMm: 8, quantidade: 2, gancho: 135 }),

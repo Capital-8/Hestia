@@ -68,7 +68,8 @@ export function desenharElevacaoPilha(
     p.linha('contorno-concreto', [{ x: a, y: yA }, { x: b, y: yA }, { x: b, y: yB }, { x: a, y: yB }], { closed: true });
     // Barras: cada linha distinta uma vez; o texto da chamada vai para a direita, com líder até a barra.
     c.base.grupos.forEach((g) => {
-      if (ehEstribo(g)) return;
+      // A armadura própria do lance de cima não aparece: só o concreto dele e as barras que sobem do lance pedido.
+      if (ehEstribo(g) || i > alvo) return;
       let xBarra = 0;
       for (const bl of g.barras) {
         const linha: Vec2[] = bl.pts.map((q) => ({ x: q[eixo], y: z0 + q.z }));
@@ -81,7 +82,7 @@ export function desenharElevacaoPilha(
       const ext = extensao(g.barras[0]!, 'z');
       barrasDoLance.push({ y0: Math.max(zLo, z0 + Math.max(0, ext.min)), y1: Math.min(zHi, z0 + Math.min(c.altura, ext.max)), txt: i === alvo ? chamadaDaPosicao(g.posicao, lang, undefined, undefined) : `N${g.posicao.numero}`, x: xBarra });
     });
-    for (const e of estribosDoPilar(c)) {
+    for (const e of i > alvo ? [] : estribosDoPilar(c)) {
       for (const bl of e.grupo.barras) {
         const ex = extensao(bl, eixo);
         const z = z0 + bl.pts.reduce((s, q) => s + q.z, 0) / bl.pts.length;

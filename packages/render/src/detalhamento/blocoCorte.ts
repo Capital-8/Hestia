@@ -9,7 +9,7 @@ import type { ContextoSapata } from './sapataContexto.ts';
 
 const E = ESTILO_DESENHO_DETALHAMENTO;
 /** Trecho da estaca desenhado abaixo do bloco (m); o resto vai por ruptura, com a cota real escrita. */
-const ESTACA_VISIVEL_M = 0.8;
+const ESTACA_VISIVEL_M = 0.5;
 
 /** Corta uma polilinha (a, z) para ficar acima de `zMin`. */
 function cortarAbaixo(pts: readonly Vec2[], zMin: number): Vec2[] {
@@ -47,6 +47,19 @@ export function desenharCorteBloco(c: ContextoSapata, letra: 'A' | 'B'): Desenho
     p.linha('contorno-concreto', fuste);
     if (e.abaixoM > ESTACA_VISIVEL_M) p.ruptura(ex - e.raio - p.m(1), ex + e.raio + p.m(1), baixo);
   }
+  // Estacas fora do plano do corte: aparecem em vista, só o contorno fino do fuste (como as de trás no corte B-B).
+  const vistas = new Set<string>();
+  for (const e of c.estacas) {
+    if (naLinha.includes(e)) continue;
+    const ex = letra === 'A' ? e.u : e.v;
+    const chave = `${ex.toFixed(3)}|${e.raio.toFixed(3)}`;
+    if (vistas.has(chave)) continue;
+    vistas.add(chave);
+    const baixo = -Math.min(e.abaixoM, ESTACA_VISIVEL_M);
+    p.preencher([{ x: ex - e.raio, y: 0 }, { x: ex - e.raio, y: baixo }, { x: ex + e.raio, y: baixo }, { x: ex + e.raio, y: 0 }], p.paleta.concreto);
+    p.linha('lider', [{ x: ex - e.raio, y: 0 }, { x: ex - e.raio, y: baixo }, { x: ex + e.raio, y: baixo }, { x: ex + e.raio, y: 0 }]);
+    if (e.abaixoM > ESTACA_VISIVEL_M) p.ruptura(ex - e.raio - p.m(1), ex + e.raio + p.m(1), baixo);
+  }
   p.preencher(corpo, p.paleta.concreto);
   p.linha('contorno-concreto', corpo, { closed: true });
   for (const e of naLinha) {
@@ -67,7 +80,7 @@ export function desenharCorteBloco(c: ContextoSapata, letra: 'A' | 'B'): Desenho
       const chave = `${papel}|${cortada.map((q) => `${q.x.toFixed(3)},${q.y.toFixed(3)}`).join(';')}`;
       if (visto.has(chave)) continue;
       visto.add(chave);
-      if (papel === 'longitudinal') p.linha('barra', cortada);
+      if (papel === 'longitudinal' || papel === 'malha') p.linha('barra', cortada);
       else if (forma === 'estriboCircular') {
         const ys = b.pts.reduce((a, q) => a + q.z, 0) / b.pts.length;
         const es = b.pts.map((q) => q[eixo]);

@@ -1,7 +1,7 @@
 import { formatarNumeroTabelaFerros, posicoesDoElemento, tabelaFerrosDoProjeto, type Id, type PosicaoBarra, type Project } from '@hestia/model';
 import type { Lang } from '../i18n.ts';
 import { t } from '../i18n.ts';
-import { ESTILO_DESENHO_DETALHAMENTO, textoBitola, type PerfilCor } from './estilo.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoBitola, type PerfilCor } from './estilo.ts';
 import { desenharGanchosDe } from './ganchos.ts';
 import { desenharGrade, type LinhaGrade } from './grade.ts';
 import { Pincel } from './pincel.ts';
@@ -52,6 +52,18 @@ function totaisPorBitola(posicoes: readonly PosicaoBarra[]): TotalBitola[] {
 
 const caixaTitulo = (texto: string, nCol: number): LinhaGrade => ({ alturaMm: 7, celulas: [{ texto, col: 0, span: nCol, fonteMm: E.texto.tituloMm * 0.8 }] });
 
+/** Alarga as colunas que não comportam o texto da célula (cabeçalhos não se sobrepõem às colunas vizinhas). */
+function cabemOsTextos(larguras: readonly number[], linhas: readonly LinhaGrade[]): number[] {
+  const out = [...larguras];
+  for (const l of linhas) {
+    for (const c of l.celulas) {
+      if ((c.span ?? 1) !== 1 || !c.texto) continue;
+      out[c.col] = Math.max(out[c.col] ?? 0, larguraTextoMm(c.texto, c.fonteMm ?? E.texto.corpoMm) + 3);
+    }
+  }
+  return out;
+}
+
 /**
  * Tabela de ferros do elemento em grade de desenho: título, cabeçalho em dois níveis (comprimento unitário em cm e total em
  * m), uma linha por posição agrupada por bitola e a linha TOTAL de cada bitola. Os números vêm da tabela de ferros do app.
@@ -101,7 +113,7 @@ export function desenharTabelaFerros(d: DadosTabelaElemento, lang: Lang, perfil:
       ],
     });
   }
-  desenharGrade(p, larguras, [...cab, ...corpo], 4.6);
+  desenharGrade(p, cabemOsTextos(larguras, [...cab, ...corpo]), [...cab, ...corpo], 4.6);
   return { id: 'tabela-ferros', tipo: 'tabela', titulo: t(lang, 'rn_sheet_schedule_rebar'), escala: 1, textoEscala: '', lista: p.lista(), caixa: p.caixa() };
 }
 
@@ -141,7 +153,7 @@ export function desenharTabelaPesos(d: DadosTabelaElemento, lang: Lang, perfil: 
     });
   }
   linhas.push({ celulas: [{ texto: tx(lang, 'pesoTotal'), col: 0, span: 3, alinhar: 'dir' }, { texto: fmt(kg, 2), col: 3 }] });
-  const h = desenharGrade(p, larguras, linhas, 4.6);
+  const h = desenharGrade(p, cabemOsTextos(larguras, linhas), linhas, 4.6);
   const volume = d.volumeM3 ?? volumeAlternativoM3 ?? null;
   let yy = -p.m(h + 4);
   if (volume !== null) {

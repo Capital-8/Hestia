@@ -62,6 +62,22 @@ export function direcaoDoGrupo(g: GrupoBarras): 'u' | 'v' {
   return extensao(b, 'u').max - extensao(b, 'u').min >= extensao(b, 'v').max - extensao(b, 'v').min ? 'u' : 'v';
 }
 
+/**
+ * Malhas por direção: uma posição que reúne barras iguais nas duas direções (mesma bitola e comprimento) vira dois
+ * grupos, um por direção, para a planta e o corte mostrarem a malha nos dois sentidos.
+ */
+export function malhasPorDirecao(grupos: readonly GrupoBarras[]): GrupoBarras[] {
+  const out: GrupoBarras[] = [];
+  for (const g of grupos) {
+    if (g.posicao.papel !== 'malha') continue;
+    const u = g.barras.filter((b) => direcaoDoGrupo({ ...g, barras: [b] }) === 'u');
+    const v = g.barras.filter((b) => direcaoDoGrupo({ ...g, barras: [b] }) === 'v');
+    if (u.length) out.push({ ...g, barras: u });
+    if (v.length) out.push({ ...g, barras: v });
+  }
+  return out;
+}
+
 export function montarContextoSapata(project: Project, id: string, opcoes: OpcoesDetalhe = {}): ContextoSapata | null {
   const footing = project.elements[id];
   if (!footing || !isFooting(footing)) return null;

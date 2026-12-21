@@ -26,7 +26,9 @@ export function desenharPlantaBloco(c: ContextoSapata): DesenhoDetalhe {
   for (const g of c.base.grupos) {
     const forma = g.posicao.forma.codigo;
     if (g.posicao.papel === 'longitudinal' || forma === 'estriboCircular') continue;
-    for (const b of g.barras) p.linha('estribo-corte', b.pts.map((q) => ({ x: q.u, y: q.v })));
+    // Tirante/malha do bloco: barras grossas; estribos: traço fino.
+    const papelTraco = g.posicao.papel === 'malha' ? 'barra' : 'estribo-corte';
+    for (const b of g.barras) p.linha(papelTraco, b.pts.map((q) => ({ x: q.u, y: q.v })));
   }
   // Estacas: círculo do fuste, gaiola e barras em pontos (as barras da estaca ficam por baixo do bloco).
   for (const e of c.estacas) {
@@ -67,7 +69,8 @@ export function desenharPlantaBloco(c: ContextoSapata): DesenhoDetalhe {
     const txt = `${chamadaDaPosicao(g.posicao, lang)} ${g.posicao.papel === 'estribo' || g.posicao.papel === 'estriboVertical' ? tx(lang, 'estribos') : ''}`.trim();
     const alvo = g.barras[0]!.pts.reduce((m, q) => (q.u > m.u ? q : m), g.barras[0]!.pts[0]!);
     const de: Vec2 = { x: alvo.u, y: alvo.v };
-    p.linha('lider', [de, { x: x0 - p.m(1), y: y + p.m(E.texto.corpoMm * 0.37) }]);
+    // Líder sem cruzar o desenho na diagonal: sai da barra na horizontal até além do contorno e só então inclina até o texto.
+    p.linha('lider', [de, { x: maxU + p.m(4), y: de.y }, { x: x0 - p.m(1), y: y + p.m(E.texto.corpoMm * 0.37) }]);
     p.texto({ x: x0, y }, txt);
     y -= passo;
   }
