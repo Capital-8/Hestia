@@ -240,14 +240,32 @@ export function corposQuadroRealista(profExpr = 'P', comInterior = false, opcoes
   const xEspelho = 'ladoEspelho == "lateral" ? (L - max(40, L - 28)) / 2 : L / 2';
   const zEspelho = `ladoEspelho == "lateral" ? ${centroZEspelho} : (${centroZEspelho} + ${altEspelho} / 2)`;
   // No modo legado `mostrarInterior`, o espelho também abre 90° (como a porta), deixando trilhos, módulos e fiação à vista.
-  const angEspelhoEfetivo = '(mostrarInterior && anguloEspelho == 0 ? 90 : anguloEspelho)';
+  // Com `espelhoInterno` (padrão), o espelho fica fechado sobre os módulos e só as alavancas aparecem pelas janelas.
+  const angEspelhoEfetivo = '(mostrarInterior && anguloEspelho == 0 && !espelhoInterno ? 90 : anguloEspelho)';
   const rxEspelho = `ladoEspelho == "superior" ? -90 - ${angEspelhoEfetivo} : -90`;
   const rzEspelho = `ladoEspelho == "lateral" ? -${angEspelhoEfetivo} : 0`;
-  const espelhoRecortes = mostrar(corpo('espelhoRecortes', 'Espelho interno com recortes de módulo', 'tampa', {
+  // Espelho articulado sólido: usado quando a porta/espelho está aberto ou sem `espelhoInterno` (comportamento anterior).
+  const espelhoRecortes: Corpo = { ...corpo('espelhoRecortes', 'Espelho interno com recortes de módulo', 'tampa', {
     tipo: 'extrusao',
     perfil: { tipo: 'poligono', pontos: [[mu0, mv0], [mu1, mv0], [mu1, mv1], [mu0, mv1]], raioCanto: '4' },
     comprimento: 'max(1, e)',
-  }, [xEspelho, y('8'), z(zEspelho)], BR, [rxEspelho, '0', rzEspelho]));
+  }, [xEspelho, y('8'), z(zEspelho)], BR, [rxEspelho, '0', rzEspelho]), quando: `${INTERIOR} && (!espelhoInterno || anguloEspelho > 0)` };
+  // Espelho fechado com janelas: cada posição DIN (passo de 18 mm) tem duas peças, uma acima e outra abaixo da janela da
+  // alavanca; a faixa entre elas é o recorte retangular do módulo. Fixo na face (não articula), só com `anguloEspelho` 0.
+  const PASSO_DIN = '18';
+  const janelaLinha = '(floor((i - 1) / posicoesPorTrilho))';
+  const janelaX = `(L / 2 - posicoesPorTrilho * ${PASSO_DIN} / 2 + ((i - 1) - ${janelaLinha} * posicoesPorTrilho + 0.5) * ${PASSO_DIN})`;
+  const janelaZ = `(${janelaLinha} * -120)`;
+  const janelaPeca = (id: string, nome: string, deslocZ: number): Corpo => ({
+    ...corpo(id, nome, 'tampa', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'retangulo', largura: `${PASSO_DIN} - 2`, altura: '30', raioCanto: '1' },
+      comprimento: 'max(1, e)',
+    }, [janelaX, y('8'), z(`A - 70 + ${janelaZ} + (${deslocZ})`)], BR, FACE),
+    repetir: 'trilhos * posicoesPorTrilho',
+    quando: `${INTERIOR} && espelhoInterno && anguloEspelho == 0`,
+  });
+  const espelhoJanelas: Corpo[] = [janelaPeca('espelhoJanelaTopo', 'Espelho: faixa acima da janela', 45), janelaPeca('espelhoJanelaBase', 'Espelho: faixa abaixo da janela', -45)];
 
   // Fiação visível com o espelho aberto (3 condutores verticais entre os bornes e os barramentos).
   const fios: Corpo[] = [0.07, 0.11, 0.15].map((f, i) => ({
@@ -322,6 +340,7 @@ export function corposQuadroRealista(profExpr = 'P', comInterior = false, opcoes
       comprimento: '7',
     }, ['xBarraTerra - barraLargura / 2 + (i - 0.5) * barraLargura / nTerminais', y(yTerminal), z('zBarramento')], LT, FACE)), repetir: 'nTerminais' },
     espelhoRecortes,
+    ...espelhoJanelas,
     ...fios,
     ...corposDosKnockouts(profExpr, BR, y, z),
     // Pente, fases (terminais) e demais acessórios do interior vêm de elet-modulos-visual (uma fonte por peça).

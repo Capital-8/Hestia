@@ -67,7 +67,7 @@ describe('quadro: interior visível e knockouts', () => {
   });
 
   it('com mostrarInterior ligado traz fundo, trilho 35 mm, barramentos com terminais, espelho e knockouts', () => {
-    const r = resolverFamilia(f()!, { tipoId: 'dn20', valores: { mostrarInterior: true } });
+    const r = resolverFamilia(f()!, { tipoId: 'dn20', valores: { mostrarInterior: true, espelhoInterno: false } });
     expect(r.erros).toEqual([]);
     const ids = new Set((r.corpos ?? []).map((c) => c.id));
     for (const id of ['portaAberta', 'caixaParede', 'fundoCaixa', 'trilho1', 'barramentoNeutro', 'barramentoTerra', 'espelhoRecortes', 'nocauteTopo', 'nocauteFundo', 'nocauteLateralEsq', 'nocauteLateralDir']) {
