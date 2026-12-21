@@ -184,15 +184,12 @@ describe('quadro: interior 24 DIN com auto-montagem de 10 circuitos', () => {
     expect(bf.min[1]).toBeGreaterThan(0);
     expect(bf.max[1]).toBeLessThan(96);
 
-    // Fluxo dos 10 circuitos: cabos coloridos dos bornes até as entradas de topo (cota até hInst + A / 2 = 1680 mm).
+    // Fluxo: os circuitos que a fiação física já desenha não ganham cabo repetido; sobra só o cx4, sem ligação.
     const fluxo = corpos.filter((c) => c.id.startsWith('qfluxo_int_'));
-    expect(fluxo).toHaveLength(30);
+    expect(fluxo.map((c) => c.id).sort()).toEqual(['qfluxo_int_cx4_fase', 'qfluxo_int_cx4_neutro', 'qfluxo_int_cx4_terra']);
     const bfluxo = bboxMm(fluxo);
     expect(bfluxo.max[2]).toBeGreaterThan(1670);
     expect(bfluxo.min[2]).toBeGreaterThan(1300);
-    expect(corpos.some((c) => c.id === 'qfluxo_int_cx1_fase')).toBe(true);
-    expect(corpos.some((c) => c.id === 'qfluxo_int_cx1_neutro')).toBe(true);
-    expect(corpos.some((c) => c.id === 'qfluxo_int_cx1_terra')).toBe(true);
   });
 
   it('na montagem sobrepor a fiação física acompanha o recuo em Y da caixa', () => {

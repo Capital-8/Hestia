@@ -5,53 +5,10 @@
  */
 import type { Component, Id, Project } from './types.ts';
 import { corEfetivaDoFio, normalizarFioQuadro, type CorFioQuadro } from './quadroFiacao.ts';
-import { resultadoFiacaoDoQuadro, vistaFrontalDaFiacao, type ResultadoFiacaoQuadro } from './quadroFiacaoVista.ts';
-import { circuitoDoFio, portasDosCircuitosDoQuadro, rotulosDosCircuitosDoQuadro } from './quadroFiacaoRotulos.ts';
+import { resultadoFiacaoDoQuadro, vistaFrontalDaFiacao } from './quadroFiacaoVista.ts';
+import { circuitoDoFio, portasDosCircuitosDoQuadro, rotulosDosCircuitosDoQuadro, type AnilhaDoFio } from './quadroFiacaoRotulos.ts';
 import type { RetanguloQuadro } from './quadroGeometria.ts';
 import type { TocoDoQuadro } from './quadroFiacaoPontas.ts';
-
-/** Anilha numerada junto a uma ponta: centro no plano frontal, deitada ou em pé conforme o condutor. */
-export interface AnilhaDoFio {
-  fioId: string;
-  circuitoId: Id;
-  texto: string;
-  x: number;
-  z: number;
-  /** Profundidade do condutor ali (mm). */
-  y: number;
-  emPe: boolean;
-  /** Meia largura e comprimento ao longo do condutor (mm). */
-  meia: number;
-  comprimento: number;
-  diametro: number;
-}
-
-/** Anilhas nas duas pontas de cada condutor de circuito. */
-export function anilhasDaFiacao(res: ResultadoFiacaoQuadro, c: Pick<Component, 'modulos'>, numeros: Readonly<Record<Id, string>>): AnilhaDoFio[] {
-  const out: AnilhaDoFio[] = [];
-  for (const fio of res.fios) {
-    const rota = res.rotas.get(fio.id);
-    const circuitoId = circuitoDoFio(fio, c, res.pontos);
-    const texto = circuitoId === undefined ? '' : numeros[circuitoId] ?? '';
-    if (!rota || rota.semRota || circuitoId === undefined || texto === '' || rota.pontos.length < 2) continue;
-    const meia = Math.max(1.1, Math.min(2.2, rota.diametroMm * 0.7));
-    const comprimento = texto.length * meia * 2.6 + 1.2;
-    const n = rota.pontos.length;
-    for (const [a, b] of [[rota.pontos[0]!, rota.pontos[1]!], [rota.pontos[n - 1]!, rota.pontos[n - 2]!]] as const) {
-      const dx = b[0] - a[0];
-      const dz = b[2] - a[2];
-      const d = Math.hypot(dx, dz);
-      if (d < 1e-6) continue;
-      // Depois da ponteira quando o trecho dá; senão encostada no terminal.
-      const recuo = Math.min(9, Math.max(0, d - comprimento)) + comprimento / 2;
-      out.push({
-        fioId: fio.id, circuitoId, texto, x: a[0] + (dx / d) * recuo, z: a[2] + (dz / d) * recuo, y: a[1],
-        emPe: Math.abs(dz) >= Math.abs(dx), meia, comprimento, diametro: rota.diametroMm,
-      });
-    }
-  }
-  return out;
-}
 
 export interface FioDoEsquema {
   id: string;
@@ -119,8 +76,8 @@ export function esquemaDeMontagemDoQuadro(p: Project, c: Component): EsquemaDeMo
       };
     }),
     fios,
-    tocos: res.tocos.map((t) => ({ ...t, texto: t.circuitos.map((id) => numeros[id] ?? '').filter(Boolean).join(' ') })),
-    anilhas: anilhasDaFiacao(res, c, numeros),
+    tocos: vista.tocos,
+    anilhas: vista.anilhas,
     circuitos: Object.entries(numeros).map(([id, numero]) => ({ id, numero, nome: nomes[id] ?? id })),
   };
 }

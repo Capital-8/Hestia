@@ -6,7 +6,7 @@
 import type { Component, Id } from '../../types.ts';
 import type { ResultadoFiacaoQuadro } from '../../quadroFiacaoVista.ts';
 import { rotulosDosCircuitosDoQuadro } from '../../quadroFiacaoRotulos.ts';
-import { anilhasDaFiacao } from '../../quadroEsquemaMontagem.ts';
+import { anilhasDaFiacao } from '../../quadroFiacaoRotulos.ts';
 
 export interface MalhaMm {
   material: string;

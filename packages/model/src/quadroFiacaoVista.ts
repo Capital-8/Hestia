@@ -40,7 +40,7 @@ import {
 } from './quadroFiacaoRoteador.ts';
 import { pontosDasEntradasDeEletroduto } from './quadroGeometria.ts';
 import { pontasFisicasDaFiacao, type TocoDoQuadro } from './quadroFiacaoPontas.ts';
-import { circuitoDoFio } from './quadroFiacaoRotulos.ts';
+import { anilhasDaFiacao, circuitoDoFio, rotulosDosCircuitosDoQuadro, type AnilhaDoFio } from './quadroFiacaoRotulos.ts';
 
 /*
  * Leitura agregada da fiação física do quadro (ficha elet-quadro-fiacao): monta obstáculos/terminais, chama o roteador
@@ -236,8 +236,8 @@ export interface SelecaoFiacao {
 }
 
 /** Fios destacados ao selecionar um fio, um módulo (pelas pontas) ou um circuito. */
-export function fiosEmDestaqueDoQuadro(p: Pick<Project, 'componentFamilies'>, c: Component, selecao: SelecaoFiacao): Set<string> {
-  const { fios, pontos } = resultadoFiacaoDoQuadro(p, c);
+export function fiosEmDestaqueDoQuadro(p: Pick<Project, 'componentFamilies'>, c: Component, selecao: SelecaoFiacao, portas: Readonly<Record<string, string>> = {}): Set<string> {
+  const { fios, pontos } = resultadoFiacaoDoQuadro(p, c, portas);
   const out = new Set<string>();
   // Escolher um condutor destaca o caminho inteiro: todos os do mesmo circuito, ou os ramos do mesmo pente.
   const escolhido = selecao.fioId ? fios.find((f) => f.id === selecao.fioId) : undefined;
@@ -334,8 +334,8 @@ export interface MateriaisFiosResumo {
 }
 
 /** Materiais da fiação: metros de fio por cor/seção e número de ponteiras por tipo/cor/comprimento. */
-export function materiaisDosFiosDoQuadro(p: Pick<Project, 'componentFamilies'>, c: Component): MateriaisFiosResumo {
-  const res = resultadoFiacaoDoQuadro(p, c);
+export function materiaisDosFiosDoQuadro(p: Pick<Project, 'componentFamilies'>, c: Component, portas: Readonly<Record<string, string>> = {}): MateriaisFiosResumo {
+  const res = resultadoFiacaoDoQuadro(p, c, portas);
   const mapaFios = new Map<string, MaterialFioLinha>();
   const mapaPonteiras = new Map<string, MaterialPonteiraLinha>();
   let totalM = 0;
@@ -384,6 +384,10 @@ export interface VistaFrontalFiacao {
   avisos: AvisoRoteamentoFiacao[];
   cruzamentos: CruzamentoFiacao[];
   canais: CanalRoteamentoFiacao[];
+  /** Tocos de eletroduto com o número dos circuitos que passam por eles. */
+  tocos: Array<TocoDoQuadro & { texto: string }>;
+  /** Número do circuito junto às duas pontas de cada condutor. */
+  anilhas: AnilhaDoFio[];
 }
 
 /** Vista frontal 2D da fiação (mesma rota do roteador/3D), com módulos, barramentos, rótulos nas duas pontas e lista. */
@@ -467,9 +471,17 @@ export function vistaFrontalDaFiacao(p: Pick<Project, 'componentFamilies' | 'cir
       excedeCanal: rota.excedeCanal, semRota: rota.semRota,
     });
   }
+  const nomes: Record<Id, string> = {};
+  for (const m of c.modulos ?? []) {
+    const nome = m.circuitoId === undefined ? undefined : p.circuitosEletricos?.[m.circuitoId]?.nome;
+    if (nome !== undefined) nomes[m.circuitoId!] = nome;
+  }
+  const numeros = rotulosDosCircuitosDoQuadro(c, nomes);
   return {
+    tocos: res.tocos.map((t) => ({ ...t, texto: t.circuitos.map((id) => numeros[id] ?? '').filter(Boolean).join(' ') })),
+    anilhas: anilhasDaFiacao(res, c, numeros),
     L: res.L, A: res.A, P: res.P, modulos, barramentos: barramentosVista, trilhos: trilhosVista,
-    fios: fiosVista, lista, materiais: materiaisDosFiosDoQuadro(p, c), avisos: res.avisos,
+    fios: fiosVista, lista, materiais: materiaisDosFiosDoQuadro(p, c, portas), avisos: res.avisos,
     cruzamentos: res.cruzamentos, canais: res.canais,
   };
 }

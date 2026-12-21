@@ -1,5 +1,8 @@
 import {
   ID_QUADRO_ELETRICO,
+  circuitoDoFio,
+  fiosEfetivosDoQuadro,
+  pontosDeConexaoDoQuadro,
   levelElevation,
   resolverFluxoDoQuadro,
   valoresDaPortaDoQuadro,
@@ -15,7 +18,8 @@ import {
  * eletroduto escolhida e daí, pelas ligações existentes, até o primeiro ponto do circuito. A geometria é própria,
  * paramétrica e local à família do quadro (metros); o render multiplica pela matriz da instância e pela cota do nível.
  * Só é construída com o interior aberto (porta aberta ou `mostrarInterior`) e a opção `mostrarFiacao` ligada. O cache
- * do cálculo é por circuito (modelo) e esta conversão só gera malha para os fluxos já resolvidos.
+ * do cálculo é por circuito (modelo) e esta conversão só gera malha para os fluxos já resolvidos. O condutor interno que
+ * a fiação física do quadro já desenha (mesmo circuito e função) não é repetido aqui, para não haver cabo sobre cabo.
  */
 
 const MEDIO_FINO: ('medio' | 'fino')[] = ['medio', 'fino'];
@@ -200,6 +204,19 @@ export interface Fluxo3dDoComponente {
 
 const rotuloPapel: Record<string, string> = { fase: 'fase', neutro: 'neutro', terra: 'terra' };
 
+/** `circuito|papel` dos condutores internos já desenhados pela fiação física. */
+function condutoresCabeados(p: Project, c: Component): Set<string> {
+  const fios = fiosEfetivosDoQuadro(p, c);
+  if (fios.length === 0) return new Set();
+  const pontos = new Map(pontosDeConexaoDoQuadro(p, c).map((pt) => [pt.id, pt] as const));
+  const out = new Set<string>();
+  for (const fio of fios) {
+    const circuitoId = circuitoDoFio(fio, c, pontos);
+    if (circuitoId !== undefined) out.add(`${circuitoId}|${fio.funcao.startsWith('fase') ? 'fase' : fio.funcao}`);
+  }
+  return out;
+}
+
 /** Corpos 3D do fluxo dos circuitos da instância do quadro (interior aberto + `mostrarFiacao`). Vazio fora disso. */
 export function fluxoDoComponente3d(p: Project, c: Component): Fluxo3dDoComponente {
   if (c.familyId !== ID_QUADRO_ELETRICO) return { corpos: [], chave: '' };
@@ -215,7 +232,8 @@ export function fluxoDoComponente3d(p: Project, c: Component): Fluxo3dDoComponen
   if (res.circuitos.length === 0) return { corpos: [], chave: '' };
   diagnosticoFluxo3d.calculos += 1;
   const corpos: Corpo[] = [];
-  const chavePartes: string[] = [];
+  const cabeados = condutoresCabeados(p, c);
+  const chavePartes: string[] = [...cabeados].sort();
   for (const fluxo of res.circuitos) {
     chavePartes.push(fluxo.chave || fluxo.circuitoId);
     const idCir = idSeguro(fluxo.circuitoId);
@@ -223,7 +241,7 @@ export function fluxoDoComponente3d(p: Project, c: Component): Fluxo3dDoComponen
     if (fluxo.condutores.length > 0) {
       for (let i = 0; i < fluxo.condutores.length; i++) {
         const cond = fluxo.condutores[i]!;
-        if (cond.pontosLocais.length < 2) continue;
+        if (cond.pontosLocais.length < 2 || cabeados.has(`${fluxo.circuitoId}|${cond.papel}`)) continue;
         const pts: V3[] = cond.pontosLocais.map((q) => [q[0] / 1000, q[1] / 1000, q[2] / 1000]);
         const acc: AcumuladorMalha = { posicoes: [], indices: [] };
         adicionarTubo(acc, pts, cond.diametroMm, 5);

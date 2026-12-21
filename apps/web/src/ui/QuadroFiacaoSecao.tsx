@@ -8,6 +8,7 @@ import {
   fiosDoQuadro,
   fiosEmDestaqueDoQuadro,
   normalizarFioQuadro,
+  portasDosCircuitosDoQuadro,
   ponteiraEfetivaDoFio,
   validarFiosDoQuadro,
   vistaFrontalDaFiacao,
@@ -90,7 +91,8 @@ export function QuadroFiacaoSecao({ projeto, componente, moduloSelecionadoId = n
 
   const config = useMemo(() => configuracaoFiacaoDoQuadro(componente), [componente]);
   const fios = useMemo(() => fiosDoQuadro(componente), [componente]);
-  const vista = useMemo(() => vistaFrontalDaFiacao(projeto, componente), [projeto, componente]);
+  const portas = useMemo(() => portasDosCircuitosDoQuadro(projeto, componente), [projeto, componente]);
+  const vista = useMemo(() => vistaFrontalDaFiacao(projeto, componente, portas), [projeto, componente, portas]);
   const problemas = useMemo(() => validarFiosDoQuadro(projeto, componente), [projeto, componente]);
   const problemasFiacao = useMemo(
     () => problemas.filter((p) => p.codigo.startsWith('quadro-fio-') || p.codigo === 'quadro-ponte-neutro-terra'),
@@ -108,7 +110,7 @@ export function QuadroFiacaoSecao({ projeto, componente, moduloSelecionadoId = n
     fioId: selecionadoFio,
     moduloId: moduloSelecionadoId,
     circuitoId: filtroCircuito || null,
-  }), [projeto, componente, selecionadoFio, moduloSelecionadoId, filtroCircuito]);
+  }, portas), [projeto, componente, selecionadoFio, moduloSelecionadoId, filtroCircuito, portas]);
   const mostrarFiacao = projeto.componentFamilies?.[componente.familyId]?.parametros.some((q) => q.id === 'mostrarFiacao')
     ? componente.values?.mostrarFiacao !== false
     : true;
@@ -377,7 +379,7 @@ export function QuadroFiacaoSecao({ projeto, componente, moduloSelecionadoId = n
         erro={erro}
         rotuloFuncao={rotuloFuncao}
         rotuloCor={rotuloCor}
-        onExportarCsv={() => baixarTexto('lista-ligacoes-quadro.csv', exportarListaDeLigacoesCsv(projeto, componente), 'text/csv;charset=utf-8')}
+        onExportarCsv={() => baixarTexto('lista-ligacoes-quadro.csv', exportarListaDeLigacoesCsv(projeto, componente, portas), 'text/csv;charset=utf-8')}
       />
     </Secao>
   );
