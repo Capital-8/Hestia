@@ -71,7 +71,13 @@ export interface SheetView3DCamera {
 }
 
 /** Tabela/quadro do programa que pode ir para a prancha (quantitativos e materiais). */
-export type SheetScheduleTable = 'openings' | 'rooms' | 'walls' | 'materials' | 'floors' | 'slabs' | 'ceilings' | 'roofs' | 'stairs' | 'ramps' | 'railings' | 'ferros' | 'resumoAco';
+export type SheetScheduleTable = 'openings' | 'rooms' | 'walls' | 'materials' | 'floors' | 'slabs' | 'ceilings' | 'roofs' | 'stairs' | 'ramps' | 'railings' | 'ferros' | 'resumoAco' | 'tabelaPesos';
+
+/** Faixa de linhas (índices do quadro completo, fim exclusivo) de um bloco lado a lado da tabela na prancha. */
+export interface SheetTableBlock {
+  linhaInicio: number;
+  linhaFim: number;
+}
 
 /** Tipo de elemento com detalhe de armadura na prancha (sapata inclui bloco sob estaca). */
 export type ArmaduraDetailKind = 'column' | 'beam' | 'footing' | 'pile';
@@ -91,10 +97,12 @@ export type SheetViewSource =
   | { kind: 'areaTable'; scope?: 'rooms' | 'levels'; levelId?: Id }
   /**
    * Tabela/quadro do programa (esquadrias, ambientes, paredes, materiais, pisos, lajes, forros, telhados, escadas,
-   * rampas, guarda-corpos, ferros e resumo de aço). Em `ferros`/`resumoAco`, `elementId`, `marca`+`elementKind` ou
-   * `elementoIds` restringem a tabela aos elementos escolhidos; ausentes = projeto inteiro.
+   * rampas, guarda-corpos, ferros, resumo de aço e tabela dos pesos). Em `ferros`/`resumoAco`/`tabelaPesos`, `elementId`,
+   * `marca`+`elementKind` ou `elementoIds` restringem a tabela aos elementos escolhidos; ausentes = projeto inteiro.
+   * `blocos` (opcional, aditivo) quebra a tabela em blocos lado a lado na mesma folha, repetindo título/cabeçalho em
+   * cada bloco; `perdaPct` (opcional) é o acréscimo percentual do peso.
    */
-  | { kind: 'scheduleTable'; table: SheetScheduleTable; elementId?: Id; marca?: string; elementKind?: ArmaduraDetailKind; elementoIds?: Id[] }
+  | { kind: 'scheduleTable'; table: SheetScheduleTable; elementId?: Id; marca?: string; elementKind?: ArmaduraDetailKind; elementoIds?: Id[]; blocos?: SheetTableBlock[]; perdaPct?: number }
   /**
    * Detalhe de armadura (apresentação, sem cálculo): desenho de um elemento estrutural (por id) ou de uma marca
    * (`marca` + `elementKind`), com as barras que o usuário montou. `part` escolhe a vista (elevação/corte/planta);

@@ -1,21 +1,157 @@
-import { projectSheets, sheetOf, type Id, type ProjectStore } from '@hestia/model';
-import { addSheetAction } from './sheetActions.ts';
-import { addViewsAction } from './sheetInsert.ts';
+import {
+  newViewportId,
+  projectSheets,
+  sheetInnerBox,
+  sheetOf,
+  stampBoxOf,
+  type Id,
+  type ProjectStore,
+  type Sheet,
+  type SheetViewSource,
+  type SheetViewport,
+} from '@hestia/model';
+import { paginarTabelaLinhas, scheduleTableContent, scheduleTableSizeMm, TABELA_BLOCO_ESPACO_MM } from '@hestia/render';
+import { t, useI18n } from './i18n.ts';
+import { freeSpotFor } from './sheetInsert.ts';
+import { newSheet } from './sheetActions.ts';
 
 /*
- * Coloca a tabela de ferros na prancha ativa (ou na primeira prancha do projeto); sem prancha, cria uma nova.
- * Tudo numa transação de desfazer (criação da prancha e inserção da vista), como o quantitativo do preventivo.
+ * Coloca a tabela de ferros (ou a tabela dos pesos / resumo de aço) na prancha: respeita o escopo de elementos e o
+ * acréscimo opcional, quebra a tabela em blocos lado a lado quando não cabe na altura útil da folha e, se ainda não
+ * couber, cria as pranchas seguintes no mesmo formato. Cada bloco repete título e cabeçalho; o total fica no último.
+ * Tudo numa transação de desfazer.
  */
+export type TabelaFerrosPrancha = Extract<SheetViewSource, { kind: 'scheduleTable' }>['table'];
+
+export interface OpcoesColocarTabelaFerros {
+  /** Elementos escolhidos no painel; ausente ou vazio = tabela geral. */
+  elementoIds?: readonly Id[];
+  /** Acréscimo/perda percentual opcional (peso). */
+  perdaPct?: number;
+  /** Quadro a colocar (padrão `ferros`). */
+  tabela?: TabelaFerrosPrancha;
+}
+
 export interface ResultadoColocarTabelaFerros {
   sheetId: Id;
   viewportId: Id;
   criouPrancha: boolean;
+  /** Todas as pranchas usadas (a primeira é `sheetId`). */
+  sheetIds: Id[];
+  /** Todas as vistas criadas (a primeira é `viewportId`). */
+  viewportIds: Id[];
+  /** Quantidade de folhas e blocos da paginação. */
+  paginas: number;
+  blocos: number;
 }
 
-export function colocarTabelaFerrosNaPrancha(store: ProjectStore, sheetIdAtual?: Id | null): ResultadoColocarTabelaFerros {
+type ScheduleView = Extract<SheetViewSource, { kind: 'scheduleTable' }>;
+
+function moldeDePrancha(base: Sheet, modelo: Pick<Sheet, 'size' | 'orientation' | 'margin' | 'paperMm'>): Sheet {
+  return {
+    ...base,
+    size: modelo.size,
+    orientation: modelo.orientation,
+    margin: modelo.margin,
+    ...(modelo.paperMm ? { paperMm: modelo.paperMm } : {}),
+    titleBlock: { ...base.titleBlock },
+    viewports: [],
+  };
+}
+
+export function colocarTabelaFerrosNaPrancha(
+  store: ProjectStore,
+  sheetIdAtual?: Id | null,
+  opts: OpcoesColocarTabelaFerros = {},
+): ResultadoColocarTabelaFerros {
+  const lang = useI18n.getState().lang;
+  const tabela = opts.tabela ?? 'ferros';
+  const baseView: ScheduleView = {
+    kind: 'scheduleTable',
+    table: tabela,
+    ...(Array.isArray(opts.elementoIds) && opts.elementoIds.length > 0 ? { elementoIds: [...opts.elementoIds] } : {}),
+    ...(typeof opts.perdaPct === 'number' && Number.isFinite(opts.perdaPct) && opts.perdaPct > 0 ? { perdaPct: opts.perdaPct } : {}),
+  };
   const atual = sheetIdAtual && sheetOf(store.project, sheetIdAtual) ? sheetIdAtual : projectSheets(store.project).at(-1)?.id;
   const criouPrancha = atual === undefined;
-  const sheetId = atual ?? addSheetAction(store);
-  const viewportId = addViewsAction(store, sheetId, [{ view: { kind: 'scheduleTable', table: 'ferros' }, scale: 100 }])[0] ?? '';
-  return { sheetId, viewportId, criouPrancha };
+  const modelo = atual ? sheetOf(store.project, atual)! : newSheet(store.project);
+
+  const inner = sheetInnerBox(modelo);
+  const stamp = stampBoxOf(store.project, modelo);
+  const larguraUtil = inner.x1 - inner.x0;
+  const alturaUtil = Math.max(0, inner.y1 - Math.max(inner.y0, stamp.y + stamp.h) - 10);
+  const conteudo = scheduleTableContent(store.project, baseView, lang);
+  const paginacao = paginarTabelaLinhas(conteudo.rows.length, conteudo.widthMm, {
+    larguraUtilMm: larguraUtil,
+    alturaUtilMm: alturaUtil,
+    espacoBlocoMm: TABELA_BLOCO_ESPACO_MM,
+  });
+  if (paginacao.paginas.length === 0) {
+    const medida = (v: number): string => String(Math.round(v * 10) / 10);
+    const total = scheduleTableSizeMm(store.project, baseView, lang);
+    throw new Error(t(lang, 'cvs_view_does_not_fit', {
+      n: 1,
+      w: medida(total.w),
+      h: medida(total.h),
+      aw: medida(larguraUtil),
+      ah: medida(alturaUtil),
+    }));
+  }
+
+  const sheetIds: Id[] = [];
+  const viewportIds: Id[] = [];
+  let primeiraPranchaId = '';
+  let primeiraVistaId = '';
+
+  store.transaction(t(lang, 'tf_undo_colocar'), () => {
+    let alvoId: Id | undefined = atual;
+    const criarNovaPrancha = (): Id => {
+      const nova = moldeDePrancha(newSheet(store.project), modelo);
+      store.exec({ type: 'addSheet', sheet: nova }, t(lang, 'cvs_undo_create_sheet'));
+      if (!primeiraPranchaId) primeiraPranchaId = nova.id;
+      return nova.id;
+    };
+    if (alvoId === undefined) alvoId = criarNovaPrancha();
+
+    for (const pagina of paginacao.paginas) {
+      const variosBlocos = pagina.blocos.length > 1 || pagina.blocos[0]!.linhaInicio !== 0 || pagina.blocos[0]!.linhaFim !== conteudo.rows.length;
+      const view: ScheduleView = variosBlocos
+        ? { ...baseView, blocos: pagina.blocos.map((b) => ({ linhaInicio: b.linhaInicio, linhaFim: b.linhaFim })) }
+        : baseView;
+      const size = scheduleTableSizeMm(store.project, view, lang);
+      let prancha = sheetOf(store.project, alvoId)!;
+      let spot = freeSpotFor(prancha, [], size, stampBoxOf(store.project, prancha));
+      if (!spot) {
+        alvoId = criarNovaPrancha();
+        prancha = sheetOf(store.project, alvoId)!;
+        spot = freeSpotFor(prancha, [], size, stampBoxOf(store.project, prancha));
+      }
+      if (!spot) {
+        const medida = (v: number): string => String(Math.round(v * 10) / 10);
+        throw new Error(t(lang, 'cvs_view_does_not_fit', {
+          n: viewportIds.length + 1,
+          w: medida(size.w),
+          h: medida(size.h),
+          aw: medida(larguraUtil),
+          ah: medida(alturaUtil),
+        }));
+      }
+      const viewport: SheetViewport = { id: newViewportId(), view, at: spot, size, scale: 100 };
+      store.exec({ type: 'addViewport', sheetId: alvoId, viewport }, t(lang, 'cvs_undo_add_view'));
+      if (!sheetIds.includes(alvoId)) sheetIds.push(alvoId);
+      viewportIds.push(viewport.id);
+      if (!primeiraPranchaId) primeiraPranchaId = alvoId;
+      if (!primeiraVistaId) primeiraVistaId = viewport.id;
+    }
+  });
+
+  return {
+    sheetId: primeiraPranchaId,
+    viewportId: primeiraVistaId,
+    criouPrancha,
+    sheetIds,
+    viewportIds,
+    paginas: paginacao.paginas.length,
+    blocos: paginacao.paginas.reduce((s, p) => s + p.blocos.length, 0),
+  };
 }

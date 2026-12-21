@@ -219,15 +219,16 @@ describe('tabela de ferros: resumo de aço, volume/fôrma e CSV', () => {
     const s = cenarioPilarDuplicado();
     const pt = csvTabelaFerros(s.project, { lang: 'pt' });
     const linhas = pt.split('\n');
-    expect(linhas[0]).toBe('Marca;Peças;Posição;Ø (mm);Quantidade;Comp. unitário (cm);Comp. total (m);Aço;Peso (kg)');
-    expect(linhas[1]).toBe('P1;2;N1;12,5;4;294;23,5;CA-50;22,638');
-    expect(linhas[2]).toBe('P1;2;N2;5,0;16;105;33,506;CA-50;5,164');
-    expect(linhas).toContain('TOTAL;;;5,0;;;33,506;;5,164');
-    expect(linhas).toContain('TOTAL;;;12,5;;;23,5;;22,638');
+    expect(linhas[0]).toBe('Posição;Ø (mm);Aço;Qtd;Comp. unitário (cm);Comp. total (m);Peso por elemento (kg);Marca;Peças');
+    expect(linhas[1]).toBe('N1;12,5;CA-50;4;294;23,5;22,638;P1;2');
+    expect(linhas[2]).toBe('N2;5,0;CA-50;16;105;33,506;5,164;P1;2');
+    expect(linhas).toContain('TOTAL;5,0;;;;33,506;5,164;;');
+    expect(linhas).toContain('TOTAL;12,5;;;;23,5;22,638;;');
     const en = csvTabelaFerros(s.project, { lang: 'en' });
-    expect(en.split('\n')[0]).toBe('Mark;Pieces;Position;Ø (mm);Quantity;Unit length (cm);Total length (m);Steel;Weight (kg)');
-    expect(csvTabelaFerros(s.project, { lang: 'de' }).split('\n')[0]).toContain('Bezeichnung;Stücke;Position;Ø (mm);Menge;Einzellänge (cm);Gesamtlänge (m);Stahl;Gewicht (kg)');
-    expect(csvTabelaFerros(s.project, { lang: 'pt', perdaPct: 10 }).split('\n').at(-1)).toBe('TOTAL;;;12,5;;;23,5;;24,902');
+    expect(en.split('\n')[0]).toBe('Position;Ø (mm);Steel;Qty;Unit length (cm);Total length (m);Weight per element (kg);Mark;Pieces');
+    expect(en.split('\n')[1]).toBe('N1;12.5;CA-50;4;294;23.5;22.638;P1;2');
+    expect(csvTabelaFerros(s.project, { lang: 'de' }).split('\n')[0]).toContain('Position;Ø (mm);Stahl;Menge;Einzellänge (cm);Gesamtlänge (m);Gewicht pro Element (kg);Bezeichnung;Stücke');
+    expect(csvTabelaFerros(s.project, { lang: 'pt', perdaPct: 10 }).split('\n').at(-1)).toBe('TOTAL;12,5;;;;23,5;24,902;;');
   });
 });
 

@@ -10,22 +10,53 @@
   font-size: 12px;
   margin-bottom: 6px;
 }
+.tf-aviso-numeracao {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tf-escopo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.tf-escopo-cab {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tf-escopo-lista {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  max-height: 84px;
+  overflow: auto;
+  padding: 6px 8px;
+  border: 1px solid var(--line, #8884);
+  border-radius: 4px;
+}
 .tf-rolagem {
   overflow: auto;
   max-height: 56vh;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  align-items: flex-start;
 }
 .tf-tabela {
   border-collapse: collapse;
-  width: 100%;
+  width: auto;
+  table-layout: auto;
   font-size: 12px;
 }
 .tf-tabela th,
 .tf-tabela td {
   border-bottom: 1px solid var(--line, #8884);
-  padding: 4px 8px;
+  padding: 4px 10px;
   text-align: left;
   white-space: nowrap;
 }
@@ -71,6 +102,17 @@
 .tf-total td {
   font-weight: 600;
   border-top: 1px solid var(--fg, #16181c);
+}
+.tf-total-grupo td {
+  color: var(--fg);
+  background: var(--panel-2, #00000008);
+  border-top: 1px solid var(--fg-soft, #888);
+}
+.tf-pesos-cab {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 .tf-rodape-info {
   display: flex;

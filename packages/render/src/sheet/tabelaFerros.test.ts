@@ -37,7 +37,7 @@ describe('tabela de ferros na prancha (paperTable)', () => {
     expect(textos).toContain('P1 x 2 peças');
     expect(textos).toContain('N1');
     expect(textos).toContain('N2');
-    expect(textos).toContain('12.5');
+    expect(textos).toContain('12,5');
     expect(textos).toContain('294');
     expect(textos).toContain('COMP. UNIT. (cm)');
     expect(textos).toContain('COMP. TOTAL (m)');
