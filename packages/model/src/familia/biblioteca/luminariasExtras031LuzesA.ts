@@ -145,7 +145,9 @@ const FORRO_MODULAR: Familia = familiaExtra({
   ligacoes: [
     ligacaoForca(['L / 2', 'P / 2', 'A'], ['0', '0', '1']),
     ligacaoEletroduto('eletroduto', 'Entrada de eletroduto: topo', ['L * 0.25', 'P * 0.25', 'A'], ['0', '0', '1']),
-    ligacaoSoquete(['L / 2', 'P / 2', '0'], ['0', '0', '-1'], '30'),
+    // Bocal G13 na extremidade esquerda, no eixo do tubo (A × 0,55): a T8 entra deitada ao longo da largura e fica
+    // dentro do corpo (a ponta direita é a boca de saída do tubo; o tubo cresce para dentro, ver encaixeSoquete).
+    ligacaoSoquete(['0', 'P / 2', 'A * 0.55'], ['-1', '0', '0'], '30'),
   ],
   tipos: [
     tipoLuminaria('mod600', 'Forro modular 600 × 600 (4 tubos)', { L: 600, A: 110, P: 600, E: 4, potencia: 72, fluxoLuminoso: 7200, temperaturaCor: 4000 }),

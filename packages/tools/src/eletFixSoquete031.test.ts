@@ -109,10 +109,12 @@ describe('elet-fix-soquete: lâmpada avulsa solta e superfície apontada', () =>
 });
 
 describe('elet-fix-soquete: soquete GU10 x A60 e aviso do tipo necessário', () => {
+  // Ficha elet-soquete3: a boca fica a 1 mm do plano dos pinos do sub-corpo da lâmpada (hInst + A - 1), separada do
+  // ponto de força no topo; a lâmpada inteira (GU10, dicroica ou MR16) cabe no corpo do spot.
   const SPOTS = [
-    ['fam_luminaria_spot_embutido', 3.045, 2.045, 2.554],
-    ['fam_luminaria_spot_sobrepor', 3.045, 2.045, 2.5],
-    ['fam_luminaria_spot_trilho', 3.03, 2.03, 2.5],
+    ['fam_luminaria_spot_embutido', 3.045, 2.045, 2.561],
+    ['fam_luminaria_spot_sobrepor', 3.045, 2.045, 2.561],
+    ['fam_luminaria_spot_trilho', 3.03, 2.03, 2.589],
   ] as const;
 
   for (const [familiaId, sx, sy, sz] of SPOTS) {

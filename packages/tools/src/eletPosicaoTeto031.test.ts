@@ -192,11 +192,15 @@ describe('elet-posicao-teto: lâmpada A60 e T8 encaixam no soquete da luminária
     expect(caixa.max[0]).toBeLessThanOrEqual(3.6 + 1e-6);
   });
 
-  it('a orientação acompanha um soquete de parede (arandela): eixo +Z da lâmpada segue para fora da parede', () => {
+  it('o soquete da arandela segue o eixo do sub-corpo A60 (para cima, dentro da cúpula) e a lâmpada fica contida', () => {
     const ctx = makeEnv();
     const arandela = adicionar(ctx, 'arandela', 'fam_luminaria_arandela', null, 2, 3, 0);
     const soquete = direcaoSoquete(ctx.store.project, arandela);
-    expect(soquete.direcaoMundo).toEqual([0, -1, 0]);
+    // Ficha elet-soquete3: boca em [L/2, −P/2, hInst + 8] (2,06; 2,95; 1,908) e eixo +Z, igual ao sub-corpo A60.
+    expect(soquete.posicaoMundo[0]).toBeCloseTo(2.06, 6);
+    expect(soquete.posicaoMundo[1]).toBeCloseTo(2.95, 6);
+    expect(soquete.posicaoMundo[2]).toBeCloseTo(1.908, 6);
+    expect(soquete.direcaoMundo).toEqual([0, 0, 1]);
     escolher(ctx, 'fam_lampada', 'a60_led');
     tool('component', ctx.env).click(P(soquete.posicaoMundo[0], soquete.posicaoMundo[1]));
     const lampada = todos(ctx, 'fam_lampada')[0]!;
@@ -206,8 +210,16 @@ describe('elet-posicao-teto: lâmpada A60 e T8 encaixam no soquete da luminária
     expect(soqueteLamp.posicaoMundo[2]).toBeCloseTo(soquete.posicaoMundo[2], 6);
     const m = matrizDoComponente(lampada);
     expect(m[8]).toBeCloseTo(0, 6);
-    expect(m[9]).toBeCloseTo(-1, 6);
-    expect(m[10]).toBeCloseTo(0, 6);
-    expect(soqueteLamp.direcaoMundo[1]).toBeCloseTo(1, 6);
+    expect(m[9]).toBeCloseTo(0, 6);
+    expect(m[10]).toBeCloseTo(1, 6);
+    expect(soqueteLamp.direcaoMundo[2]).toBeCloseTo(-1, 6);
+    const bl = bboxMundo(ctx, lampada);
+    const ba = bboxMundo(ctx, arandela);
+    expect(bl.min[0]).toBeGreaterThanOrEqual(ba.min[0] - 1e-6);
+    expect(bl.max[0]).toBeLessThanOrEqual(ba.max[0] + 1e-6);
+    expect(bl.min[1]).toBeGreaterThanOrEqual(ba.min[1] - 1e-6);
+    expect(bl.max[1]).toBeLessThanOrEqual(ba.max[1] + 1e-6);
+    expect(bl.min[2]).toBeGreaterThanOrEqual(ba.min[2] - 1e-6);
+    expect(bl.max[2]).toBeLessThanOrEqual(ba.max[2] + 1e-6);
   });
 });

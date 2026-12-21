@@ -171,12 +171,13 @@ describe('elet-fix-soquete2: clique real pela Biblioteca com forro de gesso', ()
     const c = el(store, id);
     expect(c.x).toBeCloseTo(3.045, 6);
     expect(c.y).toBeCloseTo(2.045, 6);
-    expect(c.z).toBeCloseTo(2.6115, 6);
+    // Ficha elet-soquete3: boca a 1 mm do plano dos pinos do sub-corpo (hInst + A - 1 = 2,561 m + 0,0575 m).
+    expect(c.z).toBeCloseTo(2.6185, 6);
     const b = caixa(store, id);
     const bs = caixa(store, spot.id);
     expect(b.min[2]).toBeGreaterThanOrEqual(bs.min[2] - 1e-6);
     expect(b.max[2]).toBeLessThanOrEqual(bs.max[2] + 1e-6);
-    expect(b.min[2]).toBeCloseTo(2.5585, 6);
+    expect(b.min[2]).toBeCloseTo(2.5655, 6);
     const m = matrizDoComponente(c);
     expect(m[10]).toBeCloseTo(-1, 6);
   });

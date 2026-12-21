@@ -11,6 +11,8 @@ export const MATERIAL_LAMPADA_VIDRO_FOSCO = 'comp_lampada_vidro_fosco';
 export const MATERIAL_LAMPADA_VIDRO_TRANSPARENTE = 'comp_vidro_incolor';
 export const MATERIAL_LAMPADA_BASE = 'comp_cromado';
 export const MATERIAL_LAMPADA_CAP = 'comp_branco_eletrico';
+/** Bojo translúcido branco (ficha elet-soquete3): deixa a lâmpada visível dentro do corpo/difusor. */
+export const MATERIAL_BOJO_TRANSLUCIDO = 'comp_bojo_translucido';
 
 /** Material emissivo da lâmpada acesa para cada temperatura de cor (K) da família. */
 export const MATERIAIS_LAMPADA_ACESA: Readonly<Record<number, string>> = {
@@ -21,6 +23,28 @@ export const MATERIAIS_LAMPADA_ACESA: Readonly<Record<number, string>> = {
 };
 
 export const MATERIAIS_LAMPADA: readonly DefinicaoMaterialUnico[] = [
+  {
+    id: MATERIAL_BOJO_TRANSLUCIDO,
+    apelidos: ['mat_bojo_translucido'],
+    nomes: {
+      pt: 'Bojo translúcido branco (luminária)',
+      en: 'Translucent white dome (luminaire)',
+      es: 'Cúpula blanca translúcida (luminaria)',
+      de: 'Weißes lichtdurchlässiges Gehäuse (Leuchte)',
+      fr: 'Dôme blanc translucide (luminaire)',
+      it: 'Cupola bianca traslucida (lampada)',
+      pl: 'Biały półprzezroczysty klosz (oprawa)',
+    },
+    fonte: 'instalacao',
+    grupoInstalacao: 'plastico',
+    hachura: 'solid',
+    categoria: 'glass',
+    cor: '#f7f7f2',
+    gloss: 0.5,
+    opacidade: 0.4,
+    rugosidade: 0.3,
+    tipo: 'vidro',
+  },
   {
     id: MATERIAL_LAMPADA_VIDRO_LEITOSO,
     apelidos: ['mat_lampada_leitoso'],
