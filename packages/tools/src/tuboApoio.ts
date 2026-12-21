@@ -1,5 +1,5 @@
 import type { Vec2 } from '@hestia/geom';
-import { comprimentoDoSegmento, dnNominalDaPorta, encaixarLigacoes, ligacoesDoComponenteNoMundo, regrasDeTracadoDoTuboParaDn, regrasDoTuboParaDn, resolverComponente, resolverFamiliaEmCache, type LigacaoNoMundo, type LigacaoResolvida, type PontoSegmento, type RegrasConexao } from '@hestia/engine';
+import { categoriaDaFamilia, comprimentoDoSegmento, dnNominalDaPorta, encaixarLigacoes, ligacoesDoComponenteNoMundo, regrasDeTracadoDoTuboParaDn, regrasDoTuboParaDn, resolverComponente, resolverFamiliaEmCache, type LigacaoNoMundo, type LigacaoResolvida, type PontoSegmento, type RegrasConexao } from '@hestia/engine';
 import { formatQuantity, isComponent, unitsOf, type Familia, type Id, type Project } from '@hestia/model';
 import type { PreviewItem } from './types.ts';
 
@@ -44,12 +44,16 @@ export function ehFamiliaDeTubo(f: Pick<Familia, 'categoria' | 'corpos'>): boole
 /**
  * Família que é um TRECHO de tubo/eletroduto pela categoria própria (ou família antiga de trecho cujos corpos são só `tubo`).
  * Marcadores e peças que também têm corpo `tubo` (prumada, luva...) não entram: são PORTA de encaixe e recebem redução, como
- * qualquer aparelho; fiação de quadro também não converte o quadro em trecho.
+ * qualquer aparelho; fiação de quadro também não converte o quadro em trecho. Conexões do tipo (curva, luva, tê...) também
+ * não são trecho mesmo quando a família usa a mesma categoria de disciplina do tubo (caso das famílias elétricas do catálogo).
  */
-export function ehFamiliaDeTrechoDeTubo(f: Pick<Familia, 'categoria' | 'corpos'>): boolean {
-  if (f.categoria === 'tubulacao' || f.categoria === 'eletroduto') return true;
+export function ehFamiliaDeTrechoDeTubo(f: Pick<Familia, 'id' | 'categoria' | 'corpos'>): boolean {
+  if (categoriaDaFamilia(f.id) !== null) return false;
   if (f.categoria === 'conexao_tubo') return false;
   const corpos = f.corpos ?? [];
+  // Família antiga de conexão (curva, luva, tê) fora das regras: todos os corpos são de conexão, não de trecho.
+  if (corpos.length > 0 && corpos.every((c) => c.papel === 'conexao')) return false;
+  if (f.categoria === 'tubulacao' || f.categoria === 'eletroduto') return true;
   return corpos.length > 0 && corpos.every((c) => c.papel === 'tubo');
 }
 

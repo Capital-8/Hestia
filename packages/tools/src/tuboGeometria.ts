@@ -1,5 +1,6 @@
 import { dominioDaFamiliaDeTubo, ligacaoNoMundo, resolverComponente, type PontoSegmento } from '@hestia/engine';
-import { isComponent, levelElevation, type Component, type Familia, type Id, type Project } from '@hestia/model';
+import { isComponent, levelElevation, type Component, type Id, type Project } from '@hestia/model';
+import { ehFamiliaDeTrechoDeTubo } from './tuboApoio.ts';
 
 /* Geometria dos tubos do projeto usada pela ferramenta Tubo e pela verificação de viabilidade (extraída do `tuboTool.ts` na ficha B2). */
 
@@ -42,14 +43,6 @@ export interface TuboIndexado {
 
 const INDICE_TUBOS = new WeakMap<Project, Map<string, readonly TuboIndexado[]>>();
 
-const ehFamiliaDeTubo = (f: Familia | undefined): boolean => {
-  if (f === undefined) return false;
-  if (f.categoria === 'tubulacao' || f.categoria === 'eletroduto') return true;
-  const corpos = f.corpos ?? [];
-  if (!corpos.some((c) => c.papel === 'tubo')) return false;
-  return f.categoria === 'conexao_tubo' || corpos.every((c) => c.papel === 'tubo');
-};
-
 function chaveDeFamilia(p: Project, familiaId: string): { chave: string; dominio: string | null } {
   const dominio = dominioDaFamiliaDeTubo(familiaId, p);
   return { chave: dominio === null ? `familia:${familiaId}` : `dominio:${dominio}`, dominio };
@@ -79,7 +72,7 @@ function tubosDaChave(p: Project, chave: string, dominio: string | null, familia
       if (dom !== dominio) continue;
     }
     const fam = p.componentFamilies?.[e.familyId];
-    if (fam && !ehFamiliaDeTubo(fam)) continue;
+    if (fam && !ehFamiliaDeTrechoDeTubo(fam)) continue;
     const ext = extremosDoTubo(p, e);
     if (ext) lista.push({ c: e, ext });
   }
