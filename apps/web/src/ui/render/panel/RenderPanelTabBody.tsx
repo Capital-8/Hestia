@@ -27,6 +27,7 @@ import { MaterialsTab, type RenderPanelMaterialsProps } from './MaterialsTab.tsx
 import { ScenesPanelSection, type RenderPanelScenesProps } from './ScenesPanelSection.tsx';
 import type { RenderPanelLuminarias, RenderPanelRender, RenderPanelUiState } from './RenderPanel.tsx';
 import type { RenderPanelTabId } from './panelTabs.ts';
+import { VentoVegetacaoCampos } from '../../vegetacao/VentoVegetacaoCampos.tsx';
 
 const noop = (): void => undefined;
 const EMPTY_MATERIALS: RenderPanelMaterialsProps = {
@@ -153,6 +154,10 @@ export const RenderPanelTabBody = memo(function RenderPanelTabBody(props: Render
               onCommit={commitProject}
               onPreview={pushPreview}
             />
+          </TabSubSection>
+
+          <TabSubSection id="wind" title={t('veg_wind_section')}>
+            <VentoVegetacaoCampos idPrefixo="rp-veg-vento" variante="secao" completo disabled={!!blockReason} />
           </TabSubSection>
 
           {ui.advanced ? (

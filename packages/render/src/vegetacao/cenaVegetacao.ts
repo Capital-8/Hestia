@@ -111,10 +111,26 @@ function nomeInstancia(sp: EspecieVegetacao): string {
   return `veg|t=ffffff|w=0.17|a=${sp.pesoVento.toFixed(2)}${sp.grupo === 'palmeiras' ? '|p=1' : ''}`;
 }
 
-/** Parâmetros de vento do projeto para o motor (`__hestia_wind`). */
+/**
+ * Parâmetros de vento do projeto para o motor (`__hestia_wind`). As chaves novas só saem quando o campo existe no
+ * projeto: um arquivo antigo (ou um projeto sem `vento`) mantém exatamente as quatro chaves de sempre. O tempo do vídeo
+ * continua sendo fornecido pelo motor; nada de `windTimeSec` aqui.
+ */
 export function paramsDeVento(p: Project): Record<string, unknown> {
   const v = ventoDoProjeto(p);
-  return { windEnabled: v.ativo, windSpeedKmh: v.velocidadeKmh, windDirDeg: v.direcaoGraus, windFollowSun: v.seguirSol };
+  const out: Record<string, unknown> = {
+    windEnabled: v.ativo,
+    windSpeedKmh: v.velocidadeKmh,
+    windDirDeg: v.direcaoGraus,
+    windFollowSun: v.seguirSol,
+  };
+  const raw = p.vento;
+  if (raw?.rajadas !== undefined) out.windGust = v.rajadas;
+  if (raw?.periodoLacoSegundos !== undefined) out.windLoopSec = v.periodoLacoSegundos;
+  if (raw?.previaAoVivo !== undefined) out.windPreviewLive = v.previaAoVivo;
+  if (raw?.desfoqueDeMovimento !== undefined) out.windMotionBlur = v.desfoqueDeMovimento;
+  if (raw?.animarNaCaptura !== undefined) out.windAnimateCapture = v.animarNaCaptura;
+  return out;
 }
 
 export function conteudoDeVegetacao(p: Project, ocultos?: ReadonlySet<Id>): ConteudoVegetacao {

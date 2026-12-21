@@ -123,13 +123,35 @@ export function soMudouORender(antes: object | null, agora: object): boolean {
   return projetoIgualSemRender(antes, agora);
 }
 
+import { paramsDeVento } from "@hestia/render";
 import type { Material, Project } from "@hestia/model";
 import { materiaisMudaramSomente } from "../materiais/paraSceneMaterial.ts";
 
 /**
+ * `true` quando entre duas versões do projeto só `vento` mudou (fora `render`): a cena não precisa ser remontada, só os
+ * parâmetros do vento vão ao motor por `overrides.set`. Exige referência compartilhada para não confundir projeto
+ * recriado com edição de vento.
+ */
+export function soMudouVento(antes: object | null, agora: object): boolean {
+  if (!antes || antes === agora) return false;
+  const a = antes as Record<string, unknown>;
+  const b = agora as Record<string, unknown>;
+  if (a.vento === b.vento) return false;
+  let referenciaCompartilhada = false;
+  for (const chave of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    if (chave === 'render' || chave === 'vento') continue;
+    if (a[chave] !== b[chave]) return false;
+    if (typeof a[chave] === 'object' && a[chave] !== null) referenciaCompartilhada = true;
+  }
+  if (!referenciaCompartilhada) return false;
+  return JSON.stringify(paramsDeVento(antes as Project)) !== JSON.stringify(paramsDeVento(agora as Project));
+}
+
+/**
  * Assina o projeto para a view Render: mudança só no bloco `render` (inclui desfazer/refazer do
  * painel e o gesto de céu a ~30 Hz) envia só os settings; mudança apenas nos valores de materiais
- * já existentes vai pelo caminho rápido uniforme (`aoMudarMateriais`); qualquer outra remonta a cena.
+ * já existentes vai pelo caminho rápido uniforme (`aoMudarMateriais`); mudança só do vento da
+ * vegetação envia só os parâmetros do vento (`aoMudarVento`); qualquer outra remonta a cena.
  */
 export function assinarProjetoDoRender(
   store: { subscribe(ouvinte: () => void): () => void },
@@ -137,6 +159,7 @@ export function assinarProjetoDoRender(
   remontarCena: () => void,
   enviarSettings: () => void,
   aoMudarMateriais?: (materiais: Material[]) => void,
+  aoMudarVento?: (params: Record<string, unknown>) => void,
 ): () => void {
   let ultimo: object | null = projeto();
   return store.subscribe(() => {
@@ -147,6 +170,16 @@ export function assinarProjetoDoRender(
       enviarSettings();
       return;
     }
+    const ventoAgora = paramsDeVento(agora as Project);
+    const ventoAntes = prev ? paramsDeVento(prev as Project) : null;
+    const virouVento = !!ventoAntes && JSON.stringify(ventoAntes) !== JSON.stringify(ventoAgora);
+    if (aoMudarVento && soMudouVento(prev, agora)) {
+      aoMudarVento(ventoAgora);
+      return;
+    }
+    // Geometria e vento mudaram juntos: o snapshot leva a cena nova, mas o override do motor continua sendo o dono do
+    // vento; ele também precisa receber os parâmetros novos.
+    if (aoMudarVento && virouVento) aoMudarVento(ventoAgora);
     if (aoMudarMateriais) {
       const mats = materiaisMudaramSomente(prev as Project | null, agora as Project);
       if (mats) {
