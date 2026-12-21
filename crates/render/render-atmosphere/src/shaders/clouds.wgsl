@@ -922,16 +922,7 @@ fn light_tau_with_reg(p: vec3<f32>, sun: vec3<f32>, reg: vec2<f32>, wisp: f32, m
         if (q.z >= top || q.z < base) {
             break;
         }
-        if (k < 2u) {
-            tau += density_at_with_reg(q, reg, wisp) * step;
-        } else {
-            let hq = (q.z - base) / frame.cloud.y;
-            let offq = weather_offset(q);
-            let wq = weather_core(q, offq, macro_value_at(q, offq));
-            let rwq = regime_weights(reg.x);
-            let sigq = mix(1.0, rwq.x + CLOUD_WISP_SIGMA_LACY * rwq.y + CLOUD_WISP_SIGMA_STRATO * rwq.z + CLOUD_WISP_SIGMA_SMOKY * rwq.w, wisp);
-            tau += CLOUD_DENSITY_BASE * CLOUD_COVERAGE_GAIN * sigq * density_cheap_wr(q, hq, wq, reg, wisp) * step;
-        }
+        tau += density_at_with_reg(q, reg, wisp) * step;
         t += step;
         step *= CLOUD_LIGHT_STEP_GROWTH;
     }
@@ -1076,7 +1067,6 @@ fn march_clouds_jitter(eye: vec3<f32>, dir: vec3<f32>, jitter: f32) -> RayResult
             var w_sum = 0.0;
             let wisp = clamp(frame.cloud_offset_cirrus.z, 0.0, 1.0);
             var reg_cache = vec2<f32>(0.0);
-            var reg_xy = vec2<f32>(1.0e9);
             let max_iters = max_fine_steps + 16u;
             for (var iter = 0u; iter < max_iters; iter++) {
                 if (t >= interval.y || out.transmittance < CLOUD_TRANSMITTANCE_EARLY) {
@@ -1096,11 +1086,7 @@ fn march_clouds_jitter(eye: vec3<f32>, dir: vec3<f32>, jitter: f32) -> RayResult
                             best_p = p;
                         }
                         if (wisp > 0.0) {
-                            let dxy = p.xy - reg_xy;
-                            if (dot(dxy, dxy) > 62500.0) {
-                                reg_cache = cloud_regime_at(p, offset);
-                                reg_xy = p.xy;
-                            }
+                            reg_cache = cloud_regime_at(p, offset);
                         }
                         if (density_cheap_wr(p, h, w, reg_cache, wisp) > 0.0) {
                             in_cloud = true;
@@ -1128,11 +1114,7 @@ fn march_clouds_jitter(eye: vec3<f32>, dir: vec3<f32>, jitter: f32) -> RayResult
                         if (wisp <= 0.0) {
                             rho = density_at_filtered_wr(p, h, w, vec2<f32>(0.0), 0.0, fw, sm);
                         } else {
-                            let dxy = p.xy - reg_xy;
-                            if (dot(dxy, dxy) > 62500.0) {
-                                reg_cache = cloud_regime_at(p, offset);
-                                reg_xy = p.xy;
-                            }
+                            reg_cache = cloud_regime_at(p, offset);
                             smoky_w = regime_weights(reg_cache.x).w * wisp;
                             rho = density_at_filtered_wr(p, h, w, reg_cache, wisp, fw, sm);
                         }
@@ -1146,7 +1128,7 @@ fn march_clouds_jitter(eye: vec3<f32>, dir: vec3<f32>, jitter: f32) -> RayResult
                         } else {
                             let ls_lim = select(
                                 CLOUD_LIGHT_MAX_STEPS,
-                                select(CLOUD_WISP_LOW_RHO_LIGHT_STEPS, select(3u, 4u, cloud_capture_detail), rho < 0.008),
+                                CLOUD_WISP_LOW_RHO_LIGHT_STEPS,
                                 rho < CLOUD_WISP_LOW_RHO_LIGHT_CUTOFF,
                             );
                             tau = light_tau_with_reg(p, sun, reg_cache, wisp, ls_lim);
