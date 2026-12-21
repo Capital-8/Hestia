@@ -101,6 +101,8 @@ export {
   FONTE_CHAMADA_ARMADURA_MM,
   FONTE_COTA_FORMA_MM,
   MAX_FORMA_MM,
+  RESERVA_FORMA_MM,
+  RESERVA_FORMA_ALTURA_MM,
   ancoraDaChamadaArmadura,
   limparCacheAncorasChamadas,
   opsDaFormaDesdobrada,

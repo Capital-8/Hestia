@@ -52,7 +52,7 @@ describe('Etiquetar armaduras na vista', () => {
     const tags = editor.project.levels[0]!.tags ?? [];
     expect(tags).toHaveLength(2);
     expect(tags.every((t) => t.armadura?.chave && t.leader === true)).toBe(true);
-    expect(tags.map((t) => elementTagText(editor.project, t)).sort()).toEqual(['16 N2 ø5.0 c/20 C=105', '4 N1 ø12.5 C=294']);
+    expect(tags.map((t) => elementTagText(editor.project, t)).sort()).toEqual(['16 N2 ø5,0 c/20 C=105', '4 N1 ø12,5 C=294']);
     const dims = editor.project.levels[0]!.dimensions ?? [];
     expect(dims.length).toBe(r.cotas);
     expect(dims.every((d) => d.unit === 'cm' && d.showUnit === false)).toBe(true);

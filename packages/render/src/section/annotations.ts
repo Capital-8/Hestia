@@ -174,6 +174,7 @@ export function sectionAnnotationOps(input: SectionInput, opts: SectionAnnotatio
     textoOculto: opts.textoOculto,
     mostrarArmaduraChamadas,
     armaduraAnchors,
+    cacheKey: annotations,
   };
   // `annotations` sempre definido: além de substituir as do nível, impede as linhas de separação de ambiente (que são da
   // planta) de entrarem no corte. Sem nível de referência (projeto sem níveis), as cotas/textos/detalhes ainda saem;
