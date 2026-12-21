@@ -27,7 +27,7 @@ import { executar, quadroDe, type ResultadoAcaoInterior } from './quadroInterior
 /**
  * Procura uma posição livre para o barramento candidato no lado/montagem escolhidos: para lados fixos varia a posição
  * ao longo da borda e a distância à borda; para livre varre a grade de 24 mm. Bloqueia sobreposição de módulos/trilhos,
- * entradas, outro barramento e saída do espelho.
+ * entradas, outro barramento e saída da caixa.
  */
 function encontrarPosicaoLivreBarramento(
   store: ProjectStore,
@@ -119,7 +119,7 @@ export function adicionarBarramentoDoQuadro(
     const dim = dimensoesBasicasDoQuadro(store.project, c);
     const base = barramentoPadraoNoLado({ L: dim.L, A: dim.A }, funcao, id, lado);
     const escolhido = encontrarPosicaoLivreBarramento(store, c, base, atuais);
-    if (!escolhido) throw new Error('Não há espaço livre no espelho para o barramento; redimensione os trilhos, ajuste os barramentos ou aumente o quadro.');
+    if (!escolhido) throw new Error('Não há espaço livre na caixa para o barramento; redimensione os trilhos, ajuste os barramentos ou aumente o quadro.');
     store.exec({ type: 'setBarramentosQuadro', quadroId, barramentos: [...atuais, escolhido] });
     return escolhido;
   });
@@ -223,7 +223,7 @@ export function duplicarBarramentoDoQuadro(store: ProjectStore, quadroId: Id, ba
       }
     }
     const livre = encontrarPosicaoLivreBarramento(store, c, { ...copiaBase, lado }, atuais);
-    if (!livre) throw new Error('Não há espaço livre no espelho para duplicar o barramento.');
+    if (!livre) throw new Error('Não há espaço livre na caixa para duplicar o barramento.');
     store.exec({ type: 'setBarramentosQuadro', quadroId, barramentos: [...atuais, livre] });
     return livre;
   });

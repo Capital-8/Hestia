@@ -49,7 +49,7 @@ describe('painel Montagem com catálogo de potência', () => {
       'Fusível seccionador 10×38', 'Fusível seccionador 14×51', 'Medidor de energia', 'Temporizador', 'Sinaleiro luminoso',
       'Voltímetro', 'Amperímetro', 'Relé de falta de fase', 'Borne de passagem',
       'Capacidade de interrupção (kA)', 'Tamanho da carcaça', 'Dimensões da caixa moldada (mm)',
-      'Posição de potência no espelho (mm)', 'Usar caixa moldada como geral acima de 125 A',
+      'Posição de potência na placa de montagem (mm)', 'Usar caixa moldada como geral acima de 125 A',
       'data-tipo="CAIXA_MOLDADA"', 'data-tipo="SINALIZADOR"', 'data-tipo="BORNE_PASSAGEM"',
       'qm-ccb-alavanca', 'qm-lente qm-cor-amarelo', 'qm-borne-canal qm-cor-terra',
     ]) {

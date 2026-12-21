@@ -3,7 +3,6 @@ import type { DisposicaoModuloQuadro } from '../../quadroModulos.ts';
 import { corposDosModulosDin } from './moduloDinCorpos.ts';
 import { corposExtrasInteriorDin } from './moduloDinAcessorios.ts';
 import { MATERIAL_MODULO_DIN, type OpcoesModulosDin } from './moduloDinMateriais.ts';
-import { corposEspelhoJanelas } from './mepEspelhoJanelas.ts';
 import { corposComunicacaoPlaca, corposInterruptorPlaca, corposTomadaPlaca } from './pecasEletricasModulosCorpos.ts';
 
 /*
@@ -12,11 +11,9 @@ import { corposComunicacaoPlaca, corposInterruptorPlaca, corposTomadaPlaca } fro
  */
 
 const MEDIO_FINO: ('medio' | 'fino')[] = ['medio', 'fino'];
-const EL = 'mat_eletro';
 /** Branco fosco da biblioteca única (termoplástico branco elétrico). */
 const BR = 'comp_branco_eletrico';
 const CZ = 'mat_cinza_quadro';
-const PR = 'mat_preto';
 const CR = 'mat_cromado';
 const VF = 'mat_vidro_fume';
 /** Visor translúcido claro (o fumê escuro não lê como a tampa real); só o visor da porta fechada usa este. */
@@ -72,10 +69,9 @@ function corposDosKnockouts(
 /**
  * Quadro de distribuição branco fosco com moldura chanfrada (inteira com a porta fechada; aro com vão central no modo
  * interior), porta articulada na dobradiça (ângulo 0 a 120°) em tiras horizontais por fileira de módulos ou transparente
- * de fumê, cantos arredondados, fecho embutido discreto, espelho interno articulado (0 a 100°), dobradiças visíveis,
- * knockouts em relevo sempre visíveis e interior real (fundo, trilhos DIN de 35 mm, barramentos de neutro e terra com
- * terminais, espelho com recortes e fiação). O interior só é construído com `mostrarInterior` ligado ou `anguloPorta > 0`;
- * os disjuntores e a fiação só aparecem com o espelho aberto (`anguloEspelho > 0`) ou no modo legado `mostrarInterior`.
+ * de fumê, cantos arredondados, fecho embutido discreto, dobradiças visíveis, knockouts em relevo sempre visíveis e
+ * interior real (fundo, trilhos DIN de 35 mm, barramentos de neutro e terra com terminais). Não há tampa interna sobre os
+ * módulos: com `mostrarInterior` ligado ou `anguloPorta > 0` o interior (com disjuntores e fiação) fica todo à vista.
  * Sem `comInterior`, a geometria externa é a mesma de sempre para famílias antigas.
  */
 export interface OpcoesCorposQuadro {
@@ -132,7 +128,6 @@ export function corposQuadroRealista(profExpr = 'P', comInterior = false, opcoes
   const INTERIOR = '(mostrarInterior || anguloPorta > 0)';
   const FECHADA = '!mostrarInterior && anguloPorta == 0';
   const ABERTA = '(mostrarInterior || anguloPorta > 0)';
-  const VAO_ESPELHO = '(anguloEspelho > 0 || mostrarInterior)';
   const esconder = (c: Corpo): Corpo => ({ ...c, quando: `!${INTERIOR}` });
   const mostrar = (c: Corpo): Corpo => ({ ...c, quando: INTERIOR });
   const yTrilho = `max(12, (${profExpr}) - 16)`;
@@ -239,38 +234,6 @@ export function corposQuadroRealista(profExpr = 'P', comInterior = false, opcoes
     },
   ];
 
-  // Espelho interno articulado: uma peça só, com origem na dobradiça lateral (borda esquerda) ou superior (topo), perfil
-  // condicional e rotação por expressão de `anguloEspelho`. A altura acompanha o número de trilhos (até 5).
-  const altEspelho = '(trilhos <= 1 ? 120 : (trilhos == 2 ? 230 : trilhos * 120 - 10))';
-  const centroZEspelho = '(A - 70 - (trilhos - 1) * 60)';
-  const mu0 = 'ladoEspelho == "lateral" ? 0 : -max(40, L - 28) / 2';
-  const mu1 = 'ladoEspelho == "lateral" ? max(40, L - 28) : max(40, L - 28) / 2';
-  const mv0 = `ladoEspelho == "lateral" ? -${altEspelho} / 2 : 0`;
-  const mv1 = `ladoEspelho == "lateral" ? ${altEspelho} / 2 : ${altEspelho}`;
-  const xEspelho = 'ladoEspelho == "lateral" ? (L - max(40, L - 28)) / 2 : L / 2';
-  const zEspelho = `ladoEspelho == "lateral" ? ${centroZEspelho} : (${centroZEspelho} + ${altEspelho} / 2)`;
-  // No modo legado `mostrarInterior`, o espelho também abre 90° (como a porta), deixando trilhos, módulos e fiação à vista.
-  // Com `espelhoInterno` (padrão), o espelho fica fechado sobre os módulos e só as alavancas aparecem pelas janelas.
-  const angEspelhoEfetivo = '(mostrarInterior && anguloEspelho == 0 && !espelhoInterno ? 90 : anguloEspelho)';
-  const rxEspelho = `ladoEspelho == "superior" ? -90 - ${angEspelhoEfetivo} : -90`;
-  const rzEspelho = `ladoEspelho == "lateral" ? -${angEspelhoEfetivo} : 0`;
-  // Espelho articulado sólido: usado quando a porta/espelho está aberto ou sem `espelhoInterno` (comportamento anterior).
-  const espelhoRecortes: Corpo = { ...corpo('espelhoRecortes', 'Espelho interno com recortes de módulo', 'tampa', {
-    tipo: 'extrusao',
-    perfil: { tipo: 'poligono', pontos: [[mu0, mv0], [mu1, mv0], [mu1, mv1], [mu0, mv1]], raioCanto: '4' },
-    comprimento: 'max(1, e)',
-  }, [xEspelho, y('8'), z(zEspelho)], BR, [rxEspelho, '0', rzEspelho]), quando: `${INTERIOR} && (!espelhoInterno || anguloEspelho > 0)` };
-  const espelhoJanelas = corposEspelhoJanelas({ corpo, y, z, quando: `${INTERIOR} && espelhoInterno && anguloEspelho == 0`, material: BR, face: FACE });
-
-  // Fiação visível com o espelho aberto (3 condutores verticais entre os bornes e os barramentos).
-  const fios: Corpo[] = [0.07, 0.11, 0.15].map((f, i) => ({
-    ...corpo(`fiacao${i + 1}`, `Fiação ${i + 1}`, 'tubo', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'circulo', diametro: '3', segmentos: '8' },
-      comprimento: 'max(30, A * 0.22)',
-    }, [`L * ${f}`, y('max(14, ' + profExpr + ' - 40)'), z('max(20, A - 145)')], i === 1 ? PR : EL),
-    quando: `${INTERIOR} && ${VAO_ESPELHO}`,
-  }));
   const trilhoExtra = (n: number): Corpo => ({
     ...mostrar(corpo(`trilho${n}`, `Trilho DIN ${n} (35 mm)`, 'perfil', {
       tipo: 'extrusao',
@@ -335,9 +298,6 @@ export function corposQuadroRealista(profExpr = 'P', comInterior = false, opcoes
       perfil: { tipo: 'circulo', diametro: '6', segmentos: '8' },
       comprimento: '7',
     }, ['xBarraTerra - barraLargura / 2 + (i - 0.5) * barraLargura / nTerminais', y(yTerminal), z('zBarramento')], LT, FACE)), repetir: 'nTerminais' },
-    espelhoRecortes,
-    ...espelhoJanelas,
-    ...fios,
     ...corposDosKnockouts(profExpr, BR, y, z),
     // Pente, fases (terminais) e demais acessórios do interior vêm de elet-modulos-visual (uma fonte por peça).
     ...corposExtrasInteriorDin(profExpr, { y, z }),

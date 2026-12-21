@@ -1,6 +1,5 @@
 import { resolverComponente, type ErroResolucao } from '@hestia/engine';
 import {
-  ANGULO_ESPELHO_ABERTO_PADRAO,
   ANGULO_PORTA_ABERTA_PADRAO,
   dimensoesTipicasQuadro,
   ehComponenteQuadroPorta,
@@ -222,14 +221,6 @@ export function alternarPortaDoQuadro(store: ProjectStore, ids: readonly Id[], s
     if (aberta) resultado.mostrarInterior = false;
     return resultado;
   }, 'Abrir/fechar porta do quadro', session);
-}
-
-/** Abre (90°) ou fecha (0°) o espelho interno do quadro; entra no desfazer. */
-export function alternarEspelhoDoQuadro(store: ProjectStore, ids: readonly Id[], session?: object): void {
-  gravarValoresDoQuadro(store, ids, (c) => {
-    const v = valoresDaPortaDoQuadro(store.project, c);
-    return { anguloEspelho: v.anguloEspelho > 0 ? 0 : ANGULO_ESPELHO_ABERTO_PADRAO };
-  }, 'Abrir/fechar espelho do quadro', session);
 }
 
 /** Duplo clique no quadro 3D: alterna a porta do componente `id` se ele aceitar os parâmetros da porta. */

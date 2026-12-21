@@ -6,12 +6,12 @@ import { corposQuadroRealista } from './mepCorposEletrica.ts';
 import { simboloQuadroEsquematico } from './mepSimbolosEletrica.ts';
 import { comprimento, derivado } from './novosApoio.ts';
 import { MODULOS_DIN } from '../../quadroModulos.ts';
-import { ANGULO_ESPELHO_QUADRO_MAX, ANGULO_PORTA_QUADRO_MAX } from '../../quadroPorta.ts';
+import { ANGULO_PORTA_QUADRO_MAX } from '../../quadroPorta.ts';
 
 /*
  * Quadro de distribuição elétrico (ficha C4). Caixa de chapa genérica: a face (porta) fica em y = 0 e o corpo cresce para +Y, como
  * as caixas de luz. TODAS as medidas são GENÉRICAS e EDITÁVEIS, marcadas CONFERIR: não representam produto de fabricante. O modo
- * `mostrarInterior` abre a porta e mostra fundo, trilhos DIN 35 mm, barramentos, espelho, knockouts e disjuntores da lista
+ * `mostrarInterior` abre a porta e mostra fundo, trilhos DIN 35 mm, barramentos, knockouts e disjuntores da lista
  * `Component.modulos` (um corpo por módulo); `posicoes` continua sendo o número de posições para o projeto de circuitos.
  * As entradas de eletroduto são ligações do domínio `eletroduto` com diâmetro = DN do tipo (20, 25 ou 32 mm, como o eletroduto
  * rígido soldável da linha elétrica, cujo diâmetro externo é o próprio DN): o eletroduto liga no quadro como numa caixa de luz.
@@ -40,13 +40,6 @@ const PARAM_LADO_DOBRADICA: Parametro = {
   opcoes: [{ valor: 'esquerda', rotulo: 'Esquerda' }, { valor: 'direita', rotulo: 'Direita' }],
 };
 const PARAM_PORTA_TRANSPARENTE: Parametro = { id: 'portaTransparente', nome: 'Porta transparente', tipo: 'booleano', escopo: 'instancia', padrao: false, grupo: 'Porta' };
-const PARAM_ANGULO_ESPELHO: Parametro = { id: 'anguloEspelho', nome: 'Ângulo de abertura do espelho (°)', tipo: 'numero', escopo: 'instancia', padrao: 0, min: 0, max: ANGULO_ESPELHO_QUADRO_MAX, passo: 1, grupo: 'Espelho' };
-/** Espelho interno fechado com janelas por módulo (só as alavancas aparecem). Desligado: espelho sólido, como antes. */
-const PARAM_ESPELHO_INTERNO: Parametro = { id: 'espelhoInterno', nome: 'Espelho interno com janelas por módulo', tipo: 'booleano', escopo: 'instancia', padrao: true, grupo: 'Espelho' };
-const PARAM_LADO_ESPELHO: Parametro = {
-  id: 'ladoEspelho', nome: 'Lado da dobradiça do espelho', tipo: 'enum', escopo: 'instancia', padrao: 'lateral', grupo: 'Espelho',
-  opcoes: [{ valor: 'lateral', rotulo: 'Lateral' }, { valor: 'superior', rotulo: 'Superior' }],
-};
 /** Limite de desequilíbrio entre fases (%), CONFERIR: valor típico configurável de mercado. */
 const PARAM_LIMITE_DESBALANCEAMENTO: Parametro = { id: 'limiteDesbalanceamentoPct', nome: 'Limite de desequilíbrio entre fases (%), CONFERIR', tipo: 'numero', escopo: 'instancia', padrao: 30, min: 0, max: 100, passo: 1, grupo: 'Montagem' };
 /** Quantidade de módulos cobertos pelo barramento pente em cada trilho; 0 = acompanha a capacidade do trilho. */
@@ -89,10 +82,10 @@ export const FAMILIA_QUADRO_ELETRICO: Familia = familiaEletrica({
   id: ID_QUADRO_ELETRICO,
   nome: 'Quadro de distribuição (genérico)',
   categoria: 'dispositivo_eletrico',
-  descricao: 'Quadro de distribuição genérico de chapa branca fosca: moldura inteira com a porta fechada e em aro com a porta aberta, porta articulada na dobradiça (ângulo 0 a 120°) em tiras horizontais por fileira de módulos (ou transparente de fumê), dobradiças visíveis e fecho embutido; knockouts em relevo no topo, fundo e laterais visíveis também com a porta fechada; espelho interno articulado (0 a 100°, dobradiça lateral ou superior) com recortes de módulo; interior com fundo, trilhos, barramentos, disjuntores DIN e fiação. Embutir com fundo dentro da parede e moldura 1 mm à frente da face; sobrepor inteiro à frente da face, encostado nela. Altura de instalação padrão de 1,50 m até o centro. Largura, altura, profundidade e número de posições de disjuntor são EDITÁVEIS e genéricos (CONFERIR), não de fabricante. Doze entradas de eletroduto (uma por posição de disjuntor, seis em cima e seis embaixo) no DN do tipo (20, 25 ou 32). Aceita montagem embutir ou sobrepor e número de módulos DIN (4 a 96, conforme a tabela de capacidade). O interior só é construído com a porta aberta (anguloPorta > 0) ou com mostrarInterior.',
+  descricao: 'Quadro de distribuição genérico de chapa branca fosca: moldura inteira com a porta fechada e em aro com a porta aberta, porta articulada na dobradiça (ângulo 0 a 120°) em tiras horizontais por fileira de módulos (ou transparente de fumê), dobradiças visíveis e fecho embutido; knockouts em relevo no topo, fundo e laterais visíveis também com a porta fechada; interior com fundo, trilhos, barramentos, disjuntores DIN e fiação. Embutir com fundo dentro da parede e moldura 1 mm à frente da face; sobrepor inteiro à frente da face, encostado nela. Altura de instalação padrão de 1,50 m até o centro. Largura, altura, profundidade e número de posições de disjuntor são EDITÁVEIS e genéricos (CONFERIR), não de fabricante. Doze entradas de eletroduto (uma por posição de disjuntor, seis em cima e seis embaixo) no DN do tipo (20, 25 ou 32). Aceita montagem embutir ou sobrepor e número de módulos DIN (4 a 96, conforme a tabela de capacidade). O interior só é construído com a porta aberta (anguloPorta > 0) ou com mostrarInterior.',
   hospedagem: 'parede',
   parametros: [
-    PARAM_DN, PARAM_MONTAGEM, PARAM_MODULOS_DIN, PARAM_MOSTRAR_INTERIOR, PARAM_ANGULO_PORTA, PARAM_LADO_DOBRADICA, PARAM_PORTA_TRANSPARENTE, PARAM_ANGULO_ESPELHO, PARAM_LADO_ESPELHO, PARAM_ESPELHO_INTERNO, PARAM_LIMITE_DESBALANCEAMENTO, PARAM_PENTE_MODULOS, PARAM_USAR_CAIXA_MOLDADA_GERAL,
+    PARAM_DN, PARAM_MONTAGEM, PARAM_MODULOS_DIN, PARAM_MOSTRAR_INTERIOR, PARAM_ANGULO_PORTA, PARAM_LADO_DOBRADICA, PARAM_PORTA_TRANSPARENTE, PARAM_LIMITE_DESBALANCEAMENTO, PARAM_PENTE_MODULOS, PARAM_USAR_CAIXA_MOLDADA_GERAL,
     PARAM_ALAVANCA_COR, PARAM_ALAVANCA_POSICAO, PARAM_DPS_FALHA, PARAM_FASE, PARAM_MOSTRAR_FIACAO,
     dimensao('L', 'Largura, CONFERIR', 400), dimensao('A', 'Altura, CONFERIR', 500), dimensao('P', 'Profundidade, CONFERIR', 120), PARAM_POSICOES, PARAM_HINST,
     derivado('e', 'Espessura da chapa, CONFERIR', ESPESSURA_CAIXA),

@@ -64,7 +64,7 @@ describe('painel Barramentos e trilhos distribuídos na aba de montagem', () => 
       'Barramentos', 'Tipo do novo barramento', 'Lado do novo barramento', 'Adicionar barramento',
       'Neutro', 'Terra', 'Fase R', 'Ponte / equipotencial', 'Outro', 'Lado / posição', 'Base',
       'Topo', 'Lateral esquerda', 'Lateral direita', 'Livre (x, y)', 'Orientation', 'Orientação',
-      'Altura do trilho (mm a partir da base do espelho)', 'Duplicar', 'Remover barramento', 'Terminais',
+      'Altura do trilho (mm a partir da base da caixa)', 'Duplicar', 'Remover barramento', 'Terminais',
     ]) {
       if (texto === 'Orientation') continue;
       expect(html, texto).toContain(texto);

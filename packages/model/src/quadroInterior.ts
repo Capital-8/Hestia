@@ -351,7 +351,7 @@ export function ligarQuadroAutomaticamente(
 
 /**
  * Migração por leitura (0.3.1, sem bump de esquema): quadros antigos sem `trilhosQuadro` (ou ainda no layout antigo
- * colado no alto) recebem os trilhos distribuídos na altura útil do espelho; sem `barramentosQuadro` recebem 1 neutro
+ * colado no alto) recebem os trilhos distribuídos na altura útil da caixa; sem `barramentosQuadro` recebem 1 neutro
  * e 1 terra nas posições antigas, e os ids legados `bar_` das ligações passam para `bus_`. Sem perda de módulos,
  * ligações ou personalizações; idempotente.
  */

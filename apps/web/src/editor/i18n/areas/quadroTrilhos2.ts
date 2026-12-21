@@ -1,7 +1,7 @@
 /* Textos do interior configurável do quadro — trilhos distribuídos e barramentos por lado (ficha elet-quadro-trilhos2). */
 
 export const PT_QUADRO_TRILHOS2 = {
-  qtr_altura_trilho: 'Altura do trilho (mm a partir da base do espelho)',
+  qtr_altura_trilho: 'Altura do trilho (mm a partir da base da caixa)',
   qtr_barramentos_dica: 'Escolha tipo e lado para adicionar; arraste o barramento na vista ou edite lado, posição, terminais e montagem.',
   qtr_barramento_novo_tipo: 'Tipo do novo barramento',
   qtr_barramento_novo_lado: 'Lado do novo barramento',
@@ -24,7 +24,7 @@ export const PT_QUADRO_TRILHOS2 = {
   qtr_orientacao_vertical: 'Vertical',
   qtr_orientacao_automatica: 'Orientação automática pelo lado',
   qtr_distancia_borda: 'Distância à borda (mm)',
-  qtr_distancia_espelho: 'Distância ao espelho (mm)',
+  qtr_distancia_espelho: 'Distância à frente da caixa (mm)',
   qtr_y_livre: 'Posição y (mm)',
   qtr_cor_cobre: 'Cobre',
   qtr_cor_latao: 'Latão',
@@ -33,7 +33,7 @@ export const PT_QUADRO_TRILHOS2 = {
 type D = Record<keyof typeof PT_QUADRO_TRILHOS2, string>;
 
 export const EN_QUADRO_TRILHOS2: D = {
-  qtr_altura_trilho: 'Rail height (mm from the mirror base)',
+  qtr_altura_trilho: 'Rail height (mm from the box base)',
   qtr_barramentos_dica: 'Choose type and side to add; drag the bar in the view or edit side, position, terminals and mounting.',
   qtr_barramento_novo_tipo: 'New bar type',
   qtr_barramento_novo_lado: 'New bar side',
@@ -56,14 +56,14 @@ export const EN_QUADRO_TRILHOS2: D = {
   qtr_orientacao_vertical: 'Vertical',
   qtr_orientacao_automatica: 'Orientation automatic by side',
   qtr_distancia_borda: 'Edge distance (mm)',
-  qtr_distancia_espelho: 'Distance to the mirror (mm)',
+  qtr_distancia_espelho: 'Distance to the box front (mm)',
   qtr_y_livre: 'Y position (mm)',
   qtr_cor_cobre: 'Copper',
   qtr_cor_latao: 'Brass',
 };
 
 export const ES_QUADRO_TRILHOS2: D = {
-  qtr_altura_trilho: 'Altura del riel (mm desde la base del espejo)',
+  qtr_altura_trilho: 'Altura del riel (mm desde la base de la caja)',
   qtr_barramentos_dica: 'Elija tipo y lado para añadir; arrastre la barra en la vista o edite lado, posición, terminales y montaje.',
   qtr_barramento_novo_tipo: 'Tipo de nueva barra',
   qtr_barramento_novo_lado: 'Lado de nueva barra',
@@ -86,14 +86,14 @@ export const ES_QUADRO_TRILHOS2: D = {
   qtr_orientacao_vertical: 'Vertical',
   qtr_orientacao_automatica: 'Orientación automática por el lado',
   qtr_distancia_borda: 'Distancia al borde (mm)',
-  qtr_distancia_espelho: 'Distancia al espejo (mm)',
+  qtr_distancia_espelho: 'Distancia al frente de la caja (mm)',
   qtr_y_livre: 'Posición y (mm)',
   qtr_cor_cobre: 'Cobre',
   qtr_cor_latao: 'Latón',
 };
 
 export const DE_QUADRO_TRILHOS2: D = {
-  qtr_altura_trilho: 'Schienenhöhe (mm ab der Spiegelunterseite)',
+  qtr_altura_trilho: 'Schienenhöhe (mm ab der Kastenunterseite)',
   qtr_barramentos_dica: 'Typ und Seite wählen und hinzufügen; Schiene in der Ansicht ziehen oder Seite, Position, Klemmen und Montage bearbeiten.',
   qtr_barramento_novo_tipo: 'Typ der neuen Schiene',
   qtr_barramento_novo_lado: 'Seite der neuen Schiene',
@@ -116,14 +116,14 @@ export const DE_QUADRO_TRILHOS2: D = {
   qtr_orientacao_vertical: 'Senkrecht',
   qtr_orientacao_automatica: 'Ausrichtung automatisch nach Seite',
   qtr_distancia_borda: 'Abstand zum Rand (mm)',
-  qtr_distancia_espelho: 'Abstand zum Spiegel (mm)',
+  qtr_distancia_espelho: 'Abstand zur Kastenfront (mm)',
   qtr_y_livre: 'Y-Position (mm)',
   qtr_cor_cobre: 'Kupfer',
   qtr_cor_latao: 'Messing',
 };
 
 export const FR_QUADRO_TRILHOS2: D = {
-  qtr_altura_trilho: 'Hauteur du rail (mm depuis la base du miroir)',
+  qtr_altura_trilho: 'Hauteur du rail (mm depuis la base du coffret)',
   qtr_barramentos_dica: 'Choisissez type et côté pour ajouter ; glissez la barre dans la vue ou modifiez côté, position, bornes et montage.',
   qtr_barramento_novo_tipo: 'Type de la nouvelle barre',
   qtr_barramento_novo_lado: 'Côté de la nouvelle barre',
@@ -146,14 +146,14 @@ export const FR_QUADRO_TRILHOS2: D = {
   qtr_orientacao_vertical: 'Verticale',
   qtr_orientacao_automatica: 'Orientation automatique selon le côté',
   qtr_distancia_borda: 'Distance au bord (mm)',
-  qtr_distancia_espelho: 'Distance au miroir (mm)',
+  qtr_distancia_espelho: 'Distance à la face avant du coffret (mm)',
   qtr_y_livre: 'Position y (mm)',
   qtr_cor_cobre: 'Cuivre',
   qtr_cor_latao: 'Laiton',
 };
 
 export const IT_QUADRO_TRILHOS2: D = {
-  qtr_altura_trilho: 'Altezza della guida (mm dalla base dello specchio)',
+  qtr_altura_trilho: 'Altezza della guida (mm dalla base della cassetta)',
   qtr_barramentos_dica: 'Scegli tipo e lato per aggiungere; trascina la barra nella vista o modifica lato, posizione, morsetti e montaggio.',
   qtr_barramento_novo_tipo: 'Tipo della nuova barra',
   qtr_barramento_novo_lado: 'Lato della nuova barra',
@@ -176,14 +176,14 @@ export const IT_QUADRO_TRILHOS2: D = {
   qtr_orientacao_vertical: 'Verticale',
   qtr_orientacao_automatica: 'Orientamento automatico per lato',
   qtr_distancia_borda: 'Distanza dal bordo (mm)',
-  qtr_distancia_espelho: 'Distanza dallo specchio (mm)',
+  qtr_distancia_espelho: 'Distanza dal fronte della cassetta (mm)',
   qtr_y_livre: 'Posizione y (mm)',
   qtr_cor_cobre: 'Rame',
   qtr_cor_latao: 'Ottone',
 };
 
 export const PL_QUADRO_TRILHOS2: D = {
-  qtr_altura_trilho: 'Wysokość szyny (mm od podstawy lustra)',
+  qtr_altura_trilho: 'Wysokość szyny (mm od podstawy skrzynki)',
   qtr_barramentos_dica: 'Wybierz typ i stronę, aby dodać; przeciągnij szynę w widoku lub zmień stronę, pozycję, zaciski i montaż.',
   qtr_barramento_novo_tipo: 'Typ nowej szyny',
   qtr_barramento_novo_lado: 'Strona nowej szyny',
@@ -206,7 +206,7 @@ export const PL_QUADRO_TRILHOS2: D = {
   qtr_orientacao_vertical: 'Pionowa',
   qtr_orientacao_automatica: 'Orientacja automatyczna według strony',
   qtr_distancia_borda: 'Odległość od krawędzi (mm)',
-  qtr_distancia_espelho: 'Odległość od lustra (mm)',
+  qtr_distancia_espelho: 'Odległość od przodu skrzynki (mm)',
   qtr_y_livre: 'Pozycja y (mm)',
   qtr_cor_cobre: 'Miedź',
   qtr_cor_latao: 'Mosiądz',

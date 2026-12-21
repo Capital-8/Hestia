@@ -5,20 +5,17 @@ import { wallsOnLevel } from './queries.ts';
 import { valoresComTipicosDoQuadro } from './quadroModulos.ts';
 
 /*
- * Porta articulada e espelho interno do quadro de distribuição (0.3.1, ficha elet-quadro-porta): leitura dos parâmetros da
+ * Porta articulada do quadro de distribuição (0.3.1, ficha elet-quadro-porta): leitura dos parâmetros da
  * instância, ângulo efetivo da porta (0 = fechada; `mostrarInterior` continua abrindo a porta como antes), e uma
  * verificação simples de colisão do giro da porta com paredes do mesmo nível e com o piso. As medidas em mm vêm dos
  * parâmetros editáveis da família; o teste de colisão é uma aproximação plana (sem bloquear a edição).
  */
 
 export const ANGULO_PORTA_QUADRO_MAX = 120;
-export const ANGULO_ESPELHO_QUADRO_MAX = 100;
 /** Abertura usada pelo botão de um clique e pelo legado `mostrarInterior` (graus). */
 export const ANGULO_PORTA_ABERTA_PADRAO = 90;
-export const ANGULO_ESPELHO_ABERTO_PADRAO = 90;
 
 export type LadoDobradicaQuadro = 'esquerda' | 'direita';
-export type LadoEspelhoQuadro = 'lateral' | 'superior';
 
 export interface ValoresPortaQuadro {
   anguloPorta: number;
@@ -26,8 +23,6 @@ export interface ValoresPortaQuadro {
   anguloEfetivo: number;
   ladoDobradica: LadoDobradicaQuadro;
   portaTransparente: boolean;
-  anguloEspelho: number;
-  ladoEspelho: LadoEspelhoQuadro;
   mostrarInterior: boolean;
   L: number;
   A: number;
@@ -56,13 +51,11 @@ function booleano(p: Project, c: Component, id: string, padrao: boolean): boolea
   return typeof bruto === 'boolean' ? bruto : padrao;
 }
 
-/** Valores da porta/espelho do quadro lidos da instância, do tipo ou do padrão da família. */
+/** Valores da porta do quadro lidos da instância, do tipo ou do padrão da família. */
 export function valoresDaPortaDoQuadro(p: Project, c: Component): ValoresPortaQuadro {
   const mostrarInterior = booleano(p, c, 'mostrarInterior', false);
   const anguloPorta = Math.min(ANGULO_PORTA_QUADRO_MAX, Math.max(0, numero(p, c, 'anguloPorta', 0)));
-  const anguloEspelho = Math.min(ANGULO_ESPELHO_QUADRO_MAX, Math.max(0, numero(p, c, 'anguloEspelho', 0)));
   const ladoDobradica: LadoDobradicaQuadro = texto(p, c, 'ladoDobradica') === 'direita' ? 'direita' : 'esquerda';
-  const ladoEspelho: LadoEspelhoQuadro = texto(p, c, 'ladoEspelho') === 'superior' ? 'superior' : 'lateral';
   const anguloEfetivo = anguloPorta > 0 ? anguloPorta : mostrarInterior ? ANGULO_PORTA_ABERTA_PADRAO : 0;
   const familia = p.componentFamilies?.[c.familyId];
   const tipicos = familia ? valoresComTipicosDoQuadro(familia, { typeId: c.typeId, values: c.values }) : c.values;
@@ -76,8 +69,6 @@ export function valoresDaPortaDoQuadro(p: Project, c: Component): ValoresPortaQu
     anguloEfetivo,
     ladoDobradica,
     portaTransparente: booleano(p, c, 'portaTransparente', false),
-    anguloEspelho,
-    ladoEspelho,
     mostrarInterior,
     L: dim('L', 400),
     A: dim('A', 500),
@@ -175,4 +166,31 @@ export function ehComponenteQuadroPorta(p: Pick<Project, 'componentFamilies'>, c
 export function componenteDaPortaPorId(p: Project, id: Id): Component | null {
   const e = p.elements[id];
   return isComponent(e) && ehComponenteQuadroPorta(p, e) ? e : null;
+}
+
+const PARAMETROS_DO_ESPELHO = new Set(['anguloEspelho', 'ladoEspelho', 'espelhoInterno']);
+/** Corpos da tampa interna retirada e da fiação decorativa fixa que só aparecia com ela aberta. */
+const CORPO_DO_ESPELHO = /^(espelho(Recortes|Janela\w+|Moldura\w+)|fiacao[123])$/;
+
+/**
+ * O quadro não tem mais espelho (tampa interna): projetos salvos antes carregam a cópia antiga da família, da qual se
+ * tiram os parâmetros e os corpos dele. Os valores já gravados nas instâncias ficam e são ignorados. Idempotente.
+ */
+export function retirarEspelhoDosQuadros(p: Project): Project {
+  const familias = p.componentFamilies;
+  if (!familias) return p;
+  let mudou = false;
+  const saida: NonNullable<Project['componentFamilies']> = {};
+  for (const [id, f] of Object.entries(familias)) {
+    saida[id] = f;
+    if (!f?.parametros?.some((x) => x.id === 'anguloPorta')) continue;
+    if (!f.parametros.some((x) => PARAMETROS_DO_ESPELHO.has(x.id)) && !f.corpos?.some((c) => CORPO_DO_ESPELHO.test(c.id))) continue;
+    mudou = true;
+    saida[id] = {
+      ...f,
+      parametros: f.parametros.filter((x) => !PARAMETROS_DO_ESPELHO.has(x.id)),
+      ...(f.corpos ? { corpos: f.corpos.filter((c) => !CORPO_DO_ESPELHO.test(c.id)) } : {}),
+    };
+  }
+  return mudou ? { ...p, componentFamilies: saida } : p;
 }

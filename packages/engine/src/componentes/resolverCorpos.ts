@@ -407,7 +407,7 @@ function caixaDaMalha(posicoes: readonly number[]): CaixaCorpos | null {
   return { min, max };
 }
 
-/** Corpos dos módulos DIN da instância (um por módulo), só com o interior visível, o espelho aberto e a família do quadro. */
+/** Corpos dos módulos DIN da instância (um por módulo), só com o interior visível (porta aberta) e a família do quadro. */
 function corposDosModulosDaInstancia(
   f: Familia,
   env: Env,
@@ -417,8 +417,7 @@ function corposDosModulosDaInstancia(
   if (!modulos || modulos.length === 0 || f.id !== ID_QUADRO_ELETRICO) return [];
   const num = (v: unknown, padrao: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : padrao);
   const interior = env.mostrarInterior === true || num(env.anguloPorta, 0) > 0;
-  const espelhoAberto = env.mostrarInterior === true || num(env.anguloEspelho, 0) > 0;
-  if (!interior || !espelhoAberto) return [];
+  if (!interior) return [];
   const L = num(env.L, 400);
   const A = num(env.A, 500);
   const P = num(env.P, 120);

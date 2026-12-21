@@ -92,7 +92,7 @@ export function dimensoesBasicasDoQuadro(p: Pick<Project, 'componentFamilies'>, 
 }
 
 /**
- * Trilhos padrão para a quantidade de módulos DIN do quadro: distribuídos por igual na altura útil do espelho
+ * Trilhos padrão para a quantidade de módulos DIN do quadro: distribuídos por igual na altura útil da caixa
  * (margem de topo, faixa de base para barramentos/bornes e altura dos módulos), nunca todos no alto.
  */
 export function trilhosPadraoDoQuadro(dim: Pick<DimensoesBasicasQuadro, 'L' | 'A' | 'modulosDIN'>): TrilhoQuadro[] {
@@ -229,7 +229,7 @@ export function validarTrilhosQuadro(p: Pick<Project, 'componentFamilies'>, c: C
         out.push({
           codigo: 'quadro-trilho-fora-espelho',
           severidade: 'erro',
-          mensagem: `${nome} fica a ${Math.round(t.z * 10) / 10} mm da base e não deixa a altura do módulo e a folga dos bornes dentro do espelho (${Math.round(caixa.min * 10) / 10} a ${Math.round(caixa.max * 10) / 10} mm).`,
+          mensagem: `${nome} fica a ${Math.round(t.z * 10) / 10} mm da base e não deixa a altura do módulo e a folga dos bornes dentro da área útil da caixa (${Math.round(caixa.min * 10) / 10} a ${Math.round(caixa.max * 10) / 10} mm).`,
           trilho: i + 1,
         });
       }

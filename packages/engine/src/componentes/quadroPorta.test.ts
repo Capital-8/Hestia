@@ -12,9 +12,9 @@ import { resolverFamilia } from './resolver.ts';
 import { corposNoCorte } from './cortarCorpos.ts';
 
 /*
- * Quadro de distribuição com porta articulada e espelho interno (ficha elet-quadro-porta): interior só construído com
- * a porta aberta (ou mostrarInterior), dobradiças visíveis, espelho girando por expressão, disjuntores e fiação com o
- * espelho aberto, porta transparente/opaca e geometria da porta respeitando o lado da dobradiça.
+ * Quadro de distribuição com porta articulada (ficha elet-quadro-porta): interior só construído com a porta aberta (ou
+ * mostrarInterior), dobradiças visíveis, disjuntores à vista, porta transparente/opaca e geometria da porta respeitando
+ * o lado da dobradiça.
  * Junção elet-hosp: a lista de corpos fechados inclui o vão declarativo `vazioInterno` (embutir abre furo na parede).
  */
 
@@ -64,16 +64,16 @@ describe('quadro: porta articulada e interior condicional', () => {
       'nocauteFundo', 'nocauteFundo', 'nocauteFundo', 'nocauteFundo',
       'nocauteLateralEsq', 'nocauteLateralEsq', 'nocauteLateralDir', 'nocauteLateralDir', 'vazioInterno',
     ]);
-    for (const id of ['caixaParede', 'fundoCaixa', 'trilho1', 'barramentoNeutro', 'espelhoRecortes', 'fiacao1', 'portaAberta']) {
+    for (const id of ['caixaParede', 'fundoCaixa', 'trilho1', 'barramentoNeutro', 'portaAberta']) {
       expect(ids, id).not.toContain(id);
     }
   });
 
   it('anguloPorta > 0 constrói o interior mesmo sem mostrarInterior', () => {
-    const r = resolverFamilia(f(), { tipoId: 'dn20', valores: { anguloPorta: 45, espelhoInterno: false } });
+    const r = resolverFamilia(f(), { tipoId: 'dn20', valores: { anguloPorta: 45 } });
     expect(r.erros).toEqual([]);
     const ids = (r.corpos ?? []).map((c) => c.id);
-    for (const id of ['portaAberta', 'caixaParede', 'fundoCaixa', 'trilho1', 'barramentoNeutro', 'espelhoRecortes', 'nocauteTopo']) {
+    for (const id of ['portaAberta', 'caixaParede', 'fundoCaixa', 'trilho1', 'barramentoNeutro', 'nocauteTopo']) {
       expect(ids, id).toContain(id);
     }
     expect(ids).not.toContain('portaRebaixo');
@@ -108,56 +108,19 @@ describe('quadro: porta articulada e interior condicional', () => {
   });
 });
 
-describe('quadro: espelho interno articulado, disjuntores e fiação', () => {
-  it('espelho lateral e superior giram por expressão, com origens distintas na dobradiça', () => {
-    const lat0 = resolverFamilia(f(), { tipoId: 'dn20', valores: { anguloPorta: 30, anguloEspelho: 0, ladoEspelho: 'lateral', espelhoInterno: false } });
-    const lat45 = resolverFamilia(f(), { tipoId: 'dn20', valores: { anguloPorta: 30, anguloEspelho: 45, ladoEspelho: 'lateral', espelhoInterno: false } });
-    const sup45 = resolverFamilia(f(), { tipoId: 'dn20', valores: { anguloPorta: 30, anguloEspelho: 45, ladoEspelho: 'superior', espelhoInterno: false } });
-    expect(lat45.erros).toEqual([]);
-    expect(sup45.erros).toEqual([]);
-    const e0 = (lat0.corpos ?? []).find((c) => c.id === 'espelhoRecortes')!;
-    const e45 = (lat45.corpos ?? []).find((c) => c.id === 'espelhoRecortes')!;
-    const s45 = (sup45.corpos ?? []).find((c) => c.id === 'espelhoRecortes')!;
-    expect(e45.origem[2]).toBeCloseTo(e0.origem[2], 6);
-    expect(s45.origem[2]).toBeGreaterThan(e45.origem[2] + 0.05);
-    const b0 = bboxMm([e0]);
-    const b45 = bboxMm([e45]);
-    const bs45 = bboxMm([s45]);
-    expect(b0.min[1]).toBeGreaterThanOrEqual(7.9);
-    expect(b45.min[1]).toBeLessThan(0);
-    expect(bs45.min[1]).toBeLessThan(0);
-  });
-
-  it('com espelho fechado (0°) os disjuntores e a fiação não aparecem; abertos, aparecem', () => {
-    const fechado = projetoCom(MODULOS, { anguloPorta: 60, anguloEspelho: 0, espelhoInterno: false });
+describe('quadro: disjuntores à vista', () => {
+  it('porta fechada não traz módulos; porta aberta ou mostrarInterior trazem todos', () => {
+    const fechado = projetoCom(MODULOS, { anguloPorta: 0 });
     const rf = resolverComponente(fechado.p, fechado.c);
     expect(rf.erros).toEqual([]);
     expect((rf.corpos ?? []).some((c) => c.id.startsWith('modulo_'))).toBe(false);
-    expect((rf.corpos ?? []).some((c) => c.id.startsWith('fiacao'))).toBe(false);
-    expect((rf.corpos ?? []).some((c) => c.id === 'espelhoRecortes')).toBe(true);
-
-    const aberto = projetoCom(MODULOS, { anguloPorta: 60, anguloEspelho: 45, espelhoInterno: false });
-    const ra = resolverComponente(aberto.p, aberto.c);
-    expect(ra.erros).toEqual([]);
-    expect((ra.corpos ?? []).filter((c) => c.id.startsWith('modulo_'))).toHaveLength(MODULOS.length);
-    expect((ra.corpos ?? []).filter((c) => c.id.startsWith('fiacao'))).toHaveLength(3);
-  });
-
-  it('interior não é construído só com espelho aberto se a porta estiver fechada; mostrarInterior legado mantém os módulos', () => {
-    const soEspelho = projetoCom(MODULOS, { anguloPorta: 0, anguloEspelho: 45, espelhoInterno: false });
-    const rs = resolverComponente(soEspelho.p, soEspelho.c);
-    expect(rs.erros).toEqual([]);
-    expect((rs.corpos ?? []).map((c) => c.id)).toEqual([
-      'caixa', 'moldura', 'portaRebaixo', 'visorFume', 'fecho', 'dobradica1', 'dobradica2', 'abaSuperior',
-      'nocauteTopo', 'nocauteTopo', 'nocauteTopo', 'nocauteTopo',
-      'nocauteFundo', 'nocauteFundo', 'nocauteFundo', 'nocauteFundo',
-      'nocauteLateralEsq', 'nocauteLateralEsq', 'nocauteLateralDir', 'nocauteLateralDir', 'vazioInterno',
-    ]);
-
-    const legado = projetoCom(MODULOS, { mostrarInterior: true });
-    const rl = resolverComponente(legado.p, legado.c);
-    expect(rl.erros).toEqual([]);
-    expect((rl.corpos ?? []).filter((c) => c.id.startsWith('modulo_'))).toHaveLength(MODULOS.length);
+    const abertos: Array<NonNullable<Component['values']>> = [{ anguloPorta: 60 }, { mostrarInterior: true }];
+    for (const values of abertos) {
+      const aberto = projetoCom(MODULOS, values);
+      const ra = resolverComponente(aberto.p, aberto.c);
+      expect(ra.erros).toEqual([]);
+      expect((ra.corpos ?? []).filter((c) => c.id.startsWith('modulo_'))).toHaveLength(MODULOS.length);
+    }
   });
 });
 
