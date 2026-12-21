@@ -650,12 +650,15 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         shadersAquecidos.current = true;
         const atual = gpuRef.current;
         if (!atual) return;
-        const renderer = atual.gpu.renderer as THREE.WebGLRenderer & { compileAsync?: (cena: THREE.Object3D, camera: THREE.Camera) => Promise<unknown> };
-        if (typeof renderer.compileAsync !== 'function') return;
+        // `compile` cria os programas agora (no tempo ocioso) e devolve na hora. Não se usa `compileAsync`: ele espera os
+        // materiais num temporizador e lança "isReady de undefined" se a cena for trocada ou descartada nesse intervalo
+        // (abrir outro modelo logo após carregar), erro que o `catch` da promessa não alcança.
+        const renderer = atual.gpu.renderer as THREE.WebGLRenderer & { compile?: (cena: THREE.Object3D, camera: THREE.Camera) => unknown };
+        if (typeof renderer.compile !== 'function') return;
         try {
-          void renderer.compileAsync(model.current.scene, model.current.orbit.camera).catch(() => undefined);
+          renderer.compile(model.current.scene, model.current.orbit.camera);
         } catch {
-          // Backend sem compilação assíncrona: a primeira abertura compila no primeiro quadro, como antes.
+          // Backend sem compilação antecipada: a primeira abertura compila no primeiro quadro, como antes.
         }
       });
     }
