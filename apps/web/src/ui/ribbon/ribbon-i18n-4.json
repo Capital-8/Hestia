@@ -3214,5 +3214,13 @@
     "fr": "Crée une vue optionnelle de coupe horizontale du poteau sélectionné (détail 1:20 avec cotations d'enrobage).",
     "it": "Crea una vista opzionale di sezione orizzontale del pilastro selezionato (dettaglio 1:20 con quote di copriferro).",
     "pl": "Tworzy opcjonalny widok przekroju poziomego wybranego słupa (detal 1:20 z wymiarami otuliny)."
+  },
+  {
+    "pt": "Preenche as marcas estruturais vazias dos elementos selecionados (P1, V2, S1…) mantendo a unicidade por tipo de elemento.",
+    "es": "Rellena las marcas estructurales vacías de los elementos seleccionados (P1, V2, S1…) manteniendo la unicidad por tipo de elemento.",
+    "de": "Füllt leere Strukturmarken der ausgewählten Elemente (P1, V2, S1…) und hält sie je Elementart eindeutig.",
+    "fr": "Remplit les repères structurels vides des éléments sélectionnés (P1, V2, S1…) en conservant leur unicité par type d’élément.",
+    "it": "Compila i contrassegni strutturali vuoti degli elementi selezionati (P1, V2, S1…) mantenendoli univoci per tipo di elemento.",
+    "pl": "Uzupełnia puste oznaczenia konstrukcyjne zaznaczonych elementów (P1, V2, S1…) z zachowaniem unikalności dla rodzaju elementu."
   }
 ]

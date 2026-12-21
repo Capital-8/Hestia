@@ -3,12 +3,11 @@ import { resolveColumnsOnLevel, type ResolvedColumn } from '@hestia/engine';
 import { type Column, type Id } from '@hestia/model';
 import { editor, useProject } from '../editor/controller.ts';
 import { useT } from '../editor/i18n.ts';
-import { useUi } from '../editor/state.ts';
+import { abrirDialogoDeTipo } from '../editor/dialogoDeTipo.ts';
 import { Group, NumField, Row, TextField } from './fields.tsx';
 import { LevelField } from './LevelField.tsx';
 import { TypeSelector } from './TypeSelector.tsx';
-import { ArmaduraResumoLinha } from './ArmaduraResumoLinha.tsx';
-import { SecaoArmaduraElemento } from './SecaoArmaduraElemento.tsx';
+import { IndicadorArmaduraPropria } from './SecaoArmaduraElemento.tsx';
 import { columnOptions } from './typeOptions.ts';
 import { useFormat } from './useUnits.ts';
 
@@ -31,7 +30,7 @@ export function ColumnProperties({ items }: { items: Column[] }): ReactElement {
   const topLevelId = common(items, (c) => c.topLevelId);
   const topOffset = common(items, (c) => c.topOffset);
   const height = common(items, (c) => c.height);
-  const mark = common(items, (c) => c.mark);
+  const marca = common(items, (c) => c.marca ?? '');
   const comments = common(items, (c) => c.comments);
   const rotation = common(items, (c) => c.rotation);
   const hasTopLevel = topLevelId.value !== null;
@@ -64,8 +63,9 @@ export function ColumnProperties({ items }: { items: Column[] }): ReactElement {
         selectedId={typeId.mixed ? null : typeId.value}
         editDisabled={typeId.mixed}
         onSelect={(id) => patch(ids, { typeId: id })}
-        onEdit={() => useUi.setState({ dialog: 'columnType', dialogArg: typeId.value })}
+        onEdit={() => abrirDialogoDeTipo('columnType', typeId.value, single?.id)}
       />
+      <IndicadorArmaduraPropria elemento={single} />
       <Group title={t('prd_pgrp_constraints')}>
         <LevelField ids={ids} label={t('egs_csv_col_nivel_base')} />
         <Row label={t('pra_fld_base_offset')} htmlFor="col-boff">
@@ -109,11 +109,9 @@ export function ColumnProperties({ items }: { items: Column[] }): ReactElement {
             <Row label={t('str_fld_estimated_cost')}><span className="val">{fmt('currency', totalCost)}</span></Row>
           </>
         )}
-        <ArmaduraResumoLinha elementos={items} />
       </Group>
-      <SecaoArmaduraElemento elementos={items} />
       <Group title={t('prd_pgrp_identity')} open={false}>
-        <Row label={t('prd_fld_mark')} htmlFor="col-mark"><TextField id="col-mark" value={mark.value} mixed={mark.mixed} onCommit={(v) => patch(ids, { mark: v })} /></Row>
+        <Row label={t('prd_fld_mark')} htmlFor="col-mark"><TextField id="col-mark" value={marca.value} mixed={marca.mixed} onCommit={(v) => patch(ids, { marca: v })} /></Row>
         <Row label={t('prd_fld_comments')} htmlFor="col-comm"><TextField id="col-comm" value={comments.value} mixed={comments.mixed} onCommit={(v) => patch(ids, { comments: v })} /></Row>
       </Group>
     </>

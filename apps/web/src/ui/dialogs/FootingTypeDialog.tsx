@@ -15,6 +15,7 @@ import {
 import { editor, useProject } from '../../editor/controller.ts';
 import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
+import { decodificarDialogoDeTipo } from '../../editor/dialogoDeTipo.ts';
 import {
   deleteFootingType,
   duplicateFootingType,
@@ -31,14 +32,17 @@ import { FAMILY } from '../typeFamilies.ts';
 import { FamilyRow, FamilyTypeDialog } from './familia/index.ts';
 import { PreviaConfig } from '../camadas/PreviaConfig.tsx';
 import { SecaoArmadura, comArmadura } from '../SecaoArmadura.tsx';
+import { ExcecaoDoElementoDialogo } from '../SecaoArmaduraElemento.tsx';
 import { SecaoEstacas } from '../SecaoEstacas.tsx';
 
-export function FootingTypeDialog({ typeId: propTypeId }: { typeId?: string } = {}): ReactElement | null {
+export function FootingTypeDialog({ typeId: propTypeId, elementoId: propElementoId }: { typeId?: string; elementoId?: Id | null } = {}): ReactElement | null {
   const p = useProject();
   const { t } = useT();
   const arg = useUi((s) => s.dialogArg);
+  const argInfo = decodificarDialogoDeTipo(arg);
   const typesMap = footingTypeMap(p);
-  const typeId = propTypeId ?? arg ?? Object.keys(typesMap)[0] ?? '';
+  const typeId = propTypeId ?? (argInfo.typeId || (Object.keys(typesMap)[0] ?? ''));
+  const elementoId = propElementoId ?? (propTypeId !== undefined ? null : argInfo.elementoId);
   const src = typesMap[typeId];
 
   const [draft, setDraft] = useState<FootingType | null>(src ? structuredClone(src) : null);
@@ -263,6 +267,7 @@ export function FootingTypeDialog({ typeId: propTypeId }: { typeId?: string } = 
         saveTitle: saveError ?? undefined,
       }}
     >
+      <ExcecaoDoElementoDialogo elementoId={elementoId} typeId={draft.id} idPrefix="ft-excecao" />
       <PreviaConfig
         minConfig={300}
         minPrevia={220}

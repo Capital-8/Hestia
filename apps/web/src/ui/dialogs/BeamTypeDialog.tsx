@@ -1,8 +1,9 @@
 import { useState, type ReactElement } from 'react';
-import { beamTypeMap, validarArmadura, type BeamShape, type BeamType } from '@hestia/model';
+import { beamTypeMap, validarArmadura, type BeamShape, type BeamType, type Id } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
 import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
+import { decodificarDialogoDeTipo } from '../../editor/dialogoDeTipo.ts';
 import {
   beamTypeDeleteBlock,
   beamTypeError,
@@ -17,13 +18,16 @@ import { FAMILY } from '../typeFamilies.ts';
 import { FamilyRow, FamilyTypeDialog } from './familia/index.ts';
 import { PreviaConfig } from '../camadas/PreviaConfig.tsx';
 import { SecaoArmadura, comArmadura } from '../SecaoArmadura.tsx';
+import { ExcecaoDoElementoDialogo } from '../SecaoArmaduraElemento.tsx';
 
-export function BeamTypeDialog({ typeId: propTypeId }: { typeId?: string } = {}): ReactElement | null {
+export function BeamTypeDialog({ typeId: propTypeId, elementoId: propElementoId }: { typeId?: string; elementoId?: Id | null } = {}): ReactElement | null {
   const p = useProject();
   const { t } = useT();
   const arg = useUi((s) => s.dialogArg);
+  const argInfo = decodificarDialogoDeTipo(arg);
   const typesMap = beamTypeMap(p);
-  const typeId = propTypeId ?? arg ?? Object.keys(typesMap)[0] ?? '';
+  const typeId = propTypeId ?? (argInfo.typeId || (Object.keys(typesMap)[0] ?? ''));
+  const elementoId = propElementoId ?? (propTypeId !== undefined ? null : argInfo.elementoId);
   const src = typesMap[typeId];
 
   const [draft, setDraft] = useState<BeamType | null>(src ? structuredClone(src) : null);
@@ -96,6 +100,7 @@ export function BeamTypeDialog({ typeId: propTypeId }: { typeId?: string } = {})
         saveTitle: saveError ?? undefined,
       }}
     >
+      <ExcecaoDoElementoDialogo elementoId={elementoId} typeId={draft.id} idPrefix="bt-excecao" />
       <PreviaConfig
         minConfig={300}
         minPrevia={220}

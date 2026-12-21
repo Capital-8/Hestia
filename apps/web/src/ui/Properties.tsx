@@ -57,6 +57,7 @@ import {
 } from '@hestia/model';
 import { editor, useProject } from '../editor/controller.ts';
 import { fmtNum, t as traduz, toolLabel, useT, type Lang } from '../editor/i18n.ts';
+import { abrirDialogoDeTipo } from '../editor/dialogoDeTipo.ts';
 import { editViewRange, restoreViewRangeDefault } from '../editor/viewRangeActions.ts';
 import { planViewIdDe } from '../editor/viewIdentity.ts';
 import { definirDisciplinaDaPlanta, definirDisciplinaDaPlantaPadrao, renomearPlanta, rotuloDaDisciplina } from '../editor/planViewActions.ts';
@@ -98,8 +99,7 @@ import { ColumnProperties } from './ColumnProperties.tsx';
 import { BeamProperties } from './BeamProperties.tsx';
 import { FootingProperties } from './FootingProperties.tsx';
 import { PileProperties } from './PileProperties.tsx';
-import { ArmaduraResumoLinha } from './ArmaduraResumoLinha.tsx';
-import { SecaoArmaduraElemento } from './SecaoArmaduraElemento.tsx';
+import { IndicadorArmaduraPropria } from './SecaoArmaduraElemento.tsx';
 import { ComponentProperties } from './ComponentProperties.tsx';
 import { NovoCircuitoComSelecao } from './circuitos/NovoCircuitoComSelecao.tsx';
 import { FurnitureProps } from './FurnitureProps.tsx';
@@ -279,7 +279,7 @@ function WallProps({ walls }: { walls: Wall[] }): ReactElement {
   const noE = common(walls, (w) => w.noJoinEnd);
   const sag = common(walls, (w) => w.sag);
   const tilt = common(walls, (w) => wallTiltOf(w));
-  const mark = common(walls, (w) => w.mark);
+  const marca = common(walls, (w) => w.marca ?? '');
   const comments = common(walls, (w) => w.comments);
   const single = walls.length === 1 ? walls[0]! : null;
   const wt = single ? wallType(p, single) : null;
@@ -300,8 +300,9 @@ function WallProps({ walls }: { walls: Wall[] }): ReactElement {
         selectedId={typeId.mixed ? null : typeId.value}
         editDisabled={typeId.mixed}
         onSelect={(id) => patch(ids, { typeId: id })}
-        onEdit={() => useUi.setState({ dialog: 'wallType', dialogArg: typeId.value })}
+        onEdit={() => abrirDialogoDeTipo('wallType', typeId.value, single?.id)}
       />
+      <IndicadorArmaduraPropria elemento={single} />
       {single && isCurtainType(wt ?? undefined) && <CurtainSubelementPanel />}
       <Group title={t('prc_pgrp_constraints')} stateKey="constraints">
         <LevelField ids={ids} label={t('prc_fld_base_level')} />
@@ -357,16 +358,14 @@ function WallProps({ walls }: { walls: Wall[] }): ReactElement {
         ) : (
           <Row label={t('prc_fld_total_length')}><span className="val">{fmt('length', walls.reduce((s, w) => s + wallLength(w), 0))}</span></Row>
         )}
-        <ArmaduraResumoLinha elementos={walls} />
       </Group>
-      <SecaoArmaduraElemento elementos={walls} />
       {single && (
         <Group title={t('prc_pgrp_joins')} stateKey="joins">
           <JoinRows wall={single} />
         </Group>
       )}
       <Group title={t('prc_pgrp_identity')} stateKey="identity" open={false}>
-        <Row label={t('prc_fld_mark')} htmlFor="p-mark"><TextField id="p-mark" value={mark.value} mixed={mark.mixed} onCommit={(v) => patch(ids, { mark: v })} /></Row>
+        <Row label={t('prd_fld_mark')} htmlFor="p-mark"><TextField id="p-mark" value={marca.value} mixed={marca.mixed} onCommit={(v) => patch(ids, { marca: v })} /></Row>
         <Row label={t('prc_fld_comments')} htmlFor="p-comm"><TextField id="p-comm" value={comments.value} mixed={comments.mixed} onCommit={(v) => patch(ids, { comments: v })} /></Row>
       </Group>
     </>

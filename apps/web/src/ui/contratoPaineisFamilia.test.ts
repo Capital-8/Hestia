@@ -27,6 +27,7 @@ const COM_FAMILIA = [
   'ColumnProperties.tsx',
   'BeamProperties.tsx',
   'FootingProperties.tsx',
+  'PileProperties.tsx',
   'TerrainProperties.tsx',
   'LotProperties.tsx',
 ];

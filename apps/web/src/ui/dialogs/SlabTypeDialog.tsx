@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from 'react';
-import { formatQuantity, type Layer, type SlabType, slabTypeThickness, temPrioridadeEmpatada, validarArmadura } from '@hestia/model';
+import { formatQuantity, type Id, type Layer, type SlabType, slabTypeThickness, temPrioridadeEmpatada, validarArmadura } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { duplicateSlabType, slabTypeDeleteBlock, slabTypeError, slabTypeUsage, tryDeleteSlabType } from '../../editor/slabTypeActions.ts';
@@ -15,9 +15,10 @@ import { MaterialsDialog } from './MaterialsDialog.tsx';
 import { useUnits } from '../useUnits.ts';
 import { useT } from '../../editor/i18n.ts';
 import { SecaoArmadura, comArmadura } from '../SecaoArmadura.tsx';
+import { ExcecaoDoElementoDialogo } from '../SecaoArmaduraElemento.tsx';
 
 /** Editor de tipo de laje: camadas do topo para baixo (editor de camadas adaptado do tipo de piso). */
-export function SlabTypeDialog({ typeId }: { typeId: string }): ReactElement | null {
+export function SlabTypeDialog({ typeId, elementoId }: { typeId: string; elementoId?: Id | null }): ReactElement | null {
   const units = useUnits();
   const { t } = useT();
   const p = useProject();
@@ -79,6 +80,7 @@ export function SlabTypeDialog({ typeId }: { typeId: string }): ReactElement | n
         name={{ id: 'lt-name', value: draft.name, onCommit: (v) => setDraft({ ...draft, name: v }) }}
         rodapeConfig={{ onDelete: del, deleteDisabled: blocked !== null, deleteTitle: blocked ?? t('dlt_tt_delete_type'), onApply: apply, onOk: ok, saveDisabled, saveTitle }}
       >
+        <ExcecaoDoElementoDialogo elementoId={elementoId} typeId={draft.id} idPrefix="slb-excecao" />
         <PreviaConfig
           minConfig={440}
           minPrevia={200}

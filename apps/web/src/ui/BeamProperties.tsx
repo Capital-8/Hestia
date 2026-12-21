@@ -3,12 +3,11 @@ import { resolveBeamsOnLevel, type ResolvedBeam } from '@hestia/engine';
 import { type Beam, type BeamJustify, type Id } from '@hestia/model';
 import { editor, useProject } from '../editor/controller.ts';
 import { useT } from '../editor/i18n.ts';
-import { useUi } from '../editor/state.ts';
+import { abrirDialogoDeTipo } from '../editor/dialogoDeTipo.ts';
 import { Group, NumField, Row, TextField } from './fields.tsx';
 import { LevelField } from './LevelField.tsx';
 import { TypeSelector } from './TypeSelector.tsx';
-import { ArmaduraResumoLinha } from './ArmaduraResumoLinha.tsx';
-import { SecaoArmaduraElemento } from './SecaoArmaduraElemento.tsx';
+import { IndicadorArmaduraPropria } from './SecaoArmaduraElemento.tsx';
 import { beamOptions } from './typeOptions.ts';
 import { useFormat } from './useUnits.ts';
 
@@ -29,7 +28,7 @@ export function BeamProperties({ items }: { items: Beam[] }): ReactElement {
   const typeId = common(items, (b) => b.typeId);
   const zOffset = common(items, (b) => b.zOffset);
   const justify = common(items, (b) => b.justify);
-  const mark = common(items, (b) => b.mark);
+  const marca = common(items, (b) => b.marca ?? '');
   const comments = common(items, (b) => b.comments);
   const single = items.length === 1 ? items[0]! : null;
 
@@ -60,8 +59,9 @@ export function BeamProperties({ items }: { items: Beam[] }): ReactElement {
         selectedId={typeId.mixed ? null : typeId.value}
         editDisabled={typeId.mixed}
         onSelect={(id) => patch(ids, { typeId: id })}
-        onEdit={() => useUi.setState({ dialog: 'beamType', dialogArg: typeId.value })}
+        onEdit={() => abrirDialogoDeTipo('beamType', typeId.value, single?.id)}
       />
+      <IndicadorArmaduraPropria elemento={single} />
       <Group title={t('prd_pgrp_constraints')}>
         <LevelField ids={ids} label={t('egs_csv_col_nivel')} />
         <Row label={t('str_fld_z_offset')} htmlFor="bm-zoff">
@@ -97,11 +97,9 @@ export function BeamProperties({ items }: { items: Beam[] }): ReactElement {
             <Row label={t('str_fld_estimated_cost')}><span className="val">{fmt('currency', totalCost)}</span></Row>
           </>
         )}
-        <ArmaduraResumoLinha elementos={items} />
       </Group>
-      <SecaoArmaduraElemento elementos={items} />
       <Group title={t('prd_pgrp_identity')} open={false}>
-        <Row label={t('prd_fld_mark')} htmlFor="bm-mark"><TextField id="bm-mark" value={mark.value} mixed={mark.mixed} onCommit={(v) => patch(ids, { mark: v })} /></Row>
+        <Row label={t('prd_fld_mark')} htmlFor="bm-mark"><TextField id="bm-mark" value={marca.value} mixed={marca.mixed} onCommit={(v) => patch(ids, { marca: v })} /></Row>
         <Row label={t('prd_fld_comments')} htmlFor="bm-comm"><TextField id="bm-comm" value={comments.value} mixed={comments.mixed} onCommit={(v) => patch(ids, { comments: v })} /></Row>
       </Group>
     </>

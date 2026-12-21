@@ -3,13 +3,12 @@ import { resolveFootingsOnLevel, type ResolvedFooting } from '@hestia/engine';
 import { isColumn, type Footing, type Id } from '@hestia/model';
 import { editor, useProject } from '../editor/controller.ts';
 import { useT } from '../editor/i18n.ts';
-import { useUi } from '../editor/state.ts';
+import { abrirDialogoDeTipo } from '../editor/dialogoDeTipo.ts';
 import { Group, NumField, Row, TextField } from './fields.tsx';
 import { FootingEccentricityRows, footingPresetOffset, matchingFootingPreset } from './footingEccentricity.tsx';
 import { LevelField } from './LevelField.tsx';
 import { TypeSelector } from './TypeSelector.tsx';
-import { ArmaduraResumoLinha } from './ArmaduraResumoLinha.tsx';
-import { SecaoArmaduraElemento } from './SecaoArmaduraElemento.tsx';
+import { IndicadorArmaduraPropria } from './SecaoArmaduraElemento.tsx';
 import { footingOptions } from './typeOptions.ts';
 import { useFormat } from './useUnits.ts';
 
@@ -34,7 +33,7 @@ export function FootingProperties({ items }: { items: Footing[] }): ReactElement
   const ey = common(items, (f) => f.eccentricityY ?? 0);
   const eccentric = common(items, (f) => Math.hypot(f.eccentricityX ?? 0, f.eccentricityY ?? 0) > 1e-6);
   const columnId = common(items, (f) => f.columnId ?? null);
-  const mark = common(items, (f) => f.mark);
+  const marca = common(items, (f) => f.marca ?? '');
   const comments = common(items, (f) => f.comments);
   const single = items.length === 1 ? items[0]! : null;
 
@@ -69,8 +68,9 @@ export function FootingProperties({ items }: { items: Footing[] }): ReactElement
         selectedId={typeId.mixed ? null : typeId.value}
         editDisabled={typeId.mixed}
         onSelect={(id) => patch(ids, { typeId: id })}
-        onEdit={() => useUi.setState({ dialog: 'footingType', dialogArg: typeId.value })}
+        onEdit={() => abrirDialogoDeTipo('footingType', typeId.value, single?.id)}
       />
+      <IndicadorArmaduraPropria elemento={single} />
       <Group title={t('prd_pgrp_constraints')}>
         <LevelField ids={ids} label={t('egs_csv_col_nivel')} />
         <Row label={t('str_fld_height_offset')} htmlFor="ft-hoff">
@@ -144,11 +144,9 @@ export function FootingProperties({ items }: { items: Footing[] }): ReactElement
             <Row label={t('str_fld_estimated_cost')}><span className="val">{fmt('currency', totalCost)}</span></Row>
           </>
         )}
-        <ArmaduraResumoLinha elementos={items} />
       </Group>
-      <SecaoArmaduraElemento elementos={items} />
       <Group title={t('prd_pgrp_identity')} open={false}>
-        <Row label={t('prd_fld_mark')} htmlFor="ft-mark"><TextField id="ft-mark" value={mark.value} mixed={mark.mixed} onCommit={(v) => patch(ids, { mark: v })} /></Row>
+        <Row label={t('prd_fld_mark')} htmlFor="ft-mark"><TextField id="ft-mark" value={marca.value} mixed={marca.mixed} onCommit={(v) => patch(ids, { marca: v })} /></Row>
         <Row label={t('prd_fld_comments')} htmlFor="ft-comm"><TextField id="ft-comm" value={comments.value} mixed={comments.mixed} onCommit={(v) => patch(ids, { comments: v })} /></Row>
       </Group>
     </>

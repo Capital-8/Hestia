@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactElement } from 'react';
-import { CURTAIN_PRESET_ID, PACOTE_FACHADA_MATERIAIS, curtainPresetType, formatQuantity, functionLabels, isCurtainType, newId, validarArmadura, wallThicknessOf, wallTypeUsage, type Layer, type WallType, type WrapMode } from '@hestia/model';
+import { CURTAIN_PRESET_ID, PACOTE_FACHADA_MATERIAIS, curtainPresetType, formatQuantity, functionLabels, isCurtainType, newId, validarArmadura, wallThicknessOf, wallTypeUsage, type Id, type Layer, type WallType, type WrapMode } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
 import { combinarMateriaisComPacote, garantirMateriaisDoPacoteNoStore } from '../../editor/garantirMateriaisPacote.ts';
 import { useUi } from '../../editor/state.ts';
@@ -18,6 +18,7 @@ import { useT } from '../../editor/i18n.ts';
 import { AbaCortina } from './CurtainTab.tsx';
 import { AbaMontantes } from './MontantesTab.tsx';
 import { SecaoArmadura, comArmadura } from '../SecaoArmadura.tsx';
+import { ExcecaoDoElementoDialogo } from '../SecaoArmaduraElemento.tsx';
 
 type Tab = 'estrutura' | 'faixas' | 'graficos' | 'identidade' | 'cortina' | 'montantes';
 
@@ -30,7 +31,7 @@ function Swatch({ cor }: { cor?: string }): ReactElement {
   );
 }
 
-export function WallTypeDialog({ typeId }: { typeId: string }): ReactElement | null {
+export function WallTypeDialog({ typeId, elementoId }: { typeId: string; elementoId?: Id | null }): ReactElement | null {
   const units = useUnits();
   const { t, lang } = useT();
   const fnLabels = functionLabels(lang);
@@ -141,6 +142,7 @@ export function WallTypeDialog({ typeId }: { typeId: string }): ReactElement | n
           afterDelete: curtainDraft ? undefined : <Botao onClick={duplicateAsCurtain}>{t('pct_dup_curtain')}</Botao>,
         }}
       >
+        <ExcecaoDoElementoDialogo elementoId={elementoId} typeId={draft.id} idPrefix="wt-excecao" />
         <FamilyTabs
           tabs={
             curtainDraft

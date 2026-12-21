@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { isFacePaintableElement, isWall, type Id } from '@hestia/model';
+import { isElementoEstrutural, isFacePaintableElement, isWall, type Id } from '@hestia/model';
 import { sistemasDoComponente } from '@hestia/engine';
 import { selectedTypeId, aplicarPlanoPecaEmLinha, planejarPecaEmLinha, type SectionMarkMenuTarget, type ToolEnv, type ToolId } from '@hestia/tools';
 import { editor } from '../editor/controller.ts';
@@ -20,6 +20,7 @@ import { comComponente, executarComandoDeComponente, FAMILIA_CAIXA_PASSAGEM, ID_
 import { entrarEdicaoSistema } from '../editor/edicaoSistema.ts';
 import { criarTuboAPartirDaqui } from '../editor/tuboAqui.ts';
 import type { Vec2 } from '@hestia/geom';
+import { numerarMarcasEstruturais } from '../editor/marcasEstruturais.ts';
 
 /** Menu aberto: posição na tela, o contexto em que foi montado e as entradas. */
 export interface CanvasMenu {
@@ -75,6 +76,7 @@ function contextoAtual(view: MenuView): ContextMenuCtx {
     hasHidden: vis.hidden.size + vis.revealed.size > 0,
     hasClip: transfer.hasClip(),
     canCopy: ui.selection.length > 0 && transfer.copyableIds(p, ui.selection).length > 0,
+    structuralSelection: ui.selection.some((id) => isElementoEstrutural(p.elements[id])),
   };
 }
 
@@ -204,6 +206,7 @@ export function executaComandoDoMenu(id: string, view: MenuView, camera: Camera3
     case 'browser': useUi.setState((s) => ({ browserOpen: !s.browserOpen })); return;
     case 'properties': useUi.setState((s) => ({ propsOpen: !s.propsOpen })); return;
     case 'delete': editor.deleteSelection(); return;
+    case 'numerarMarcasEstruturais': numerarMarcasEstruturais(); return;
     case 'attachTopBase': editor.setTool('attachroof'); return;
     case 'detachTopBase': editor.setTool('detachroof'); return;
     case 'detachAll': editor.setTool('detachall'); return;
