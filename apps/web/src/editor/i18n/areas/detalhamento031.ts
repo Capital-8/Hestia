@@ -57,6 +57,12 @@ export const PT_DETALHAMENTO031 = {
   det031_perfil: 'Perfil',
   det031_perfil_cor: 'Colorido (tela)',
   det031_perfil_mono: 'Tinta preta (impressão)',
+  det031_prancha_fundacao: 'Fundação',
+  det031_prancha_pilares: 'Pilares – {nivel}',
+  det031_prancha_vigas: 'Vigas – {nivel}',
+  det031_prancha_lajes: 'Lajes – {nivel}',
+  det031_prancha_auto: 'Automática: {nome}',
+  det031_ja_na_prancha: 'Os elementos escolhidos já estão nas pranchas.',
 } as const;
 
 export const EN_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string> = {
@@ -117,6 +123,12 @@ export const EN_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string>
   det031_perfil: 'Profile',
   det031_perfil_cor: 'Colour (screen)',
   det031_perfil_mono: 'Black ink (print)',
+  det031_prancha_fundacao: 'Foundation',
+  det031_prancha_pilares: 'Columns – {nivel}',
+  det031_prancha_vigas: 'Beams – {nivel}',
+  det031_prancha_lajes: 'Slabs – {nivel}',
+  det031_prancha_auto: 'Automatic: {nome}',
+  det031_ja_na_prancha: 'The chosen elements are already on sheets.',
 };
 
 export const ES_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string> = {
@@ -177,6 +189,12 @@ export const ES_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string>
   det031_perfil: 'Perfil',
   det031_perfil_cor: 'Color (pantalla)',
   det031_perfil_mono: 'Tinta negra (impresión)',
+  det031_prancha_fundacao: 'Cimentación',
+  det031_prancha_pilares: 'Pilares – {nivel}',
+  det031_prancha_vigas: 'Vigas – {nivel}',
+  det031_prancha_lajes: 'Losas – {nivel}',
+  det031_prancha_auto: 'Automática: {nome}',
+  det031_ja_na_prancha: 'Los elementos elegidos ya están en los planos.',
 };
 
 export const DE_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string> = {
@@ -237,6 +255,12 @@ export const DE_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string>
   det031_perfil: 'Profil',
   det031_perfil_cor: 'Farbe (Bildschirm)',
   det031_perfil_mono: 'Schwarz (Druck)',
+  det031_prancha_fundacao: 'Gründung',
+  det031_prancha_pilares: 'Stützen – {nivel}',
+  det031_prancha_vigas: 'Balken – {nivel}',
+  det031_prancha_lajes: 'Decken – {nivel}',
+  det031_prancha_auto: 'Automatisch: {nome}',
+  det031_ja_na_prancha: 'Die gewählten Elemente sind bereits auf Plänen.',
 };
 
 export const FR_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string> = {
@@ -297,6 +321,12 @@ export const FR_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string>
   det031_perfil: 'Profil',
   det031_perfil_cor: 'Couleur (écran)',
   det031_perfil_mono: 'Encre noire (impression)',
+  det031_prancha_fundacao: 'Fondations',
+  det031_prancha_pilares: 'Poteaux – {nivel}',
+  det031_prancha_vigas: 'Poutres – {nivel}',
+  det031_prancha_lajes: 'Dalles – {nivel}',
+  det031_prancha_auto: 'Automatique : {nome}',
+  det031_ja_na_prancha: 'Les éléments choisis sont déjà sur des planches.',
 };
 
 export const IT_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string> = {
@@ -357,6 +387,12 @@ export const IT_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string>
   det031_perfil: 'Profilo',
   det031_perfil_cor: 'Colore (schermo)',
   det031_perfil_mono: 'Inchiostro nero (stampa)',
+  det031_prancha_fundacao: 'Fondazioni',
+  det031_prancha_pilares: 'Pilastri – {nivel}',
+  det031_prancha_vigas: 'Travi – {nivel}',
+  det031_prancha_lajes: 'Solai – {nivel}',
+  det031_prancha_auto: 'Automatica: {nome}',
+  det031_ja_na_prancha: 'Gli elementi scelti sono già sulle tavole.',
 };
 
 export const PL_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string> = {
@@ -417,4 +453,10 @@ export const PL_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string>
   det031_perfil: 'Profil',
   det031_perfil_cor: 'Kolor (ekran)',
   det031_perfil_mono: 'Czarny tusz (wydruk)',
+  det031_prancha_fundacao: 'Fundamenty',
+  det031_prancha_pilares: 'Słupy – {nivel}',
+  det031_prancha_vigas: 'Belki – {nivel}',
+  det031_prancha_lajes: 'Stropy – {nivel}',
+  det031_prancha_auto: 'Automatycznie: {nome}',
+  det031_ja_na_prancha: 'Wybrane elementy są już na arkuszach.',
 };

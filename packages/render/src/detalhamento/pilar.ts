@@ -1,4 +1,5 @@
 import { desenhosDasTabelas } from './tabelaFerrosDesenho.ts';
+import { tituloDeIguais } from './iguais.ts';
 import { desenhosDeDobramento } from './formaDetalhe.ts';
 import { findColumnType, gerarArmaduraEstrutural, isColumn, type Project } from '@hestia/model';
 import { blocoDe, comporBlocosEmLinhas, comporBlocosQuebrando, type Bloco } from './compor.ts';
@@ -38,7 +39,7 @@ export function detalharPilar(project: Project, pilarId: string, opcoes: OpcoesD
     const rec = lancesDoRecorte(pilha, pilarId);
     const base = pilha[0]!.coluna;
     const marcaPilar = base.marca ?? (base.mark || base.id);
-    const marcaBase = [marcaPilar, ...(opcoes.marcasIguais ?? [])].join('=');
+    const marcaBase = tituloDeIguais(marcaPilar, opcoes.marcasIguais);
     const sub = { alvo: rec.alvo, numero: rec.numero, total: rec.total, comFundacao: rec.lances[0] === pilha[0] && rec.alvo === 0, ...(rec.total > 1 ? { marcaBase } : {}) };
     const lances = desenharLances(project, rec.lances, sub, opcoes);
     const ctxs = rec.lances.map((l) => montarContextoPilar(project, l.coluna.id, opcoes)!);

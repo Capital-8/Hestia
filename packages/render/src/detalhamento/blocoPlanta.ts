@@ -114,6 +114,6 @@ export function desenharPlantaBloco(c: ContextoSapata): DesenhoDetalhe {
   const yVista = cb.maxY + p.m(E.texto.subtituloMm + 6);
   p.titulo({ x: minU, y: yVista }, tx(lang, 'planta').toUpperCase(), textoEscalaImpresso(lang, c.escala));
   const rotuloEstacas = c.estacas.length > 0 ? ` ${c.estacas.length}xø${diam}` : '';
-  p.titulo({ x: minU, y: yVista + p.m(E.texto.subtituloMm + E.texto.corpoMm + 7) }, `${c.base.marca}${rotuloEstacas}`, '', { elemento: true });
+  p.titulo({ x: minU, y: yVista + p.m(E.texto.subtituloMm + E.texto.corpoMm + 7) }, `${c.base.tituloMarca}${rotuloEstacas}`, '', { elemento: true });
   return { id: 'planta', tipo: 'elevacao', titulo: nome, escala: c.escala, textoEscala: textoEscalaImpresso(lang, c.escala), lista: p.lista(), caixa: p.caixa() };
 }

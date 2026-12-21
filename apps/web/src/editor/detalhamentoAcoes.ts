@@ -1,32 +1,20 @@
-import {
-  kindDoSeletorDetalheArmadura,
-  newViewportId,
-  partesDoDetalheArmadura,
-  projectSheets,
-  sheetOf,
-  type Id,
-  type ProjectStore,
-  type Sheet,
-  type SheetViewSource,
-} from '@hestia/model';
-import type { VistaDistribuivel } from '@hestia/render';
+import type { Id, ProjectStore } from '@hestia/model';
+import { gruposDePecasIguais } from '@hestia/render';
 import { t, useI18n } from './i18n.ts';
-import { newSheet } from './sheetActions.ts';
-import { useUi } from './state.ts';
 import { activateView } from './viewTabActions.ts';
-import { ehElementoDetalhavel, marcaDoElementoDetalhavel } from './detalhamentoEstrutural.ts';
+import { ehElementoDetalhavel } from './detalhamentoEstrutural.ts';
 import {
-  distribuirVistasDaPrancha,
-  folhaDaPrancha,
-  novaPranchaDoMolde,
-  obstaculosDosViewports,
-  vistaDeArmaduraDistribuivel,
-  viewportDaVistaDistribuida,
-  type VistaArmadura,
-} from './distribuicaoVistasPrancha.ts';
+  aplicarColocacao,
+  categoriaDePrancha,
+  nomeDaPrancha,
+  planejarColocacao,
+  vistasColocadas,
+  vistasDaComposicao,
+  type Colocacao,
+} from './pranchaComposicao.ts';
 
 export interface OpcoesColocarDetalhe {
-  /** Prancha escolhida; ausente usa a aberta/última. */
+  /** Prancha escolhida; ausente usa a do tipo e pavimento da peça. */
   sheetId?: Id | null;
   /** Cria uma prancha nova mesmo havendo pranchas no projeto. */
   nova?: boolean;
@@ -48,9 +36,9 @@ export function abrirDetalheEstrutural(elementoId: Id): void {
 }
 
 /**
- * Coloca o detalhamento do elemento na prancha escolhida (ou numa nova): usa o distribuidor único de vistas sobre a
- * área útil da folha (margens e carimbo reais, preservando vistas existentes), escolhendo a maior escala padrão em que
- * as partes cabem e dividindo em folhas quando necessário. Um único passo de desfazer cria a prancha e as vistas.
+ * Coloca o detalhamento do elemento (a mesma composição da aba) na prancha: por padrão a folha do tipo e do pavimento
+ * (cria quando não existe ou não há lugar); peças iguais usam um desenho só, e o que já está numa prancha não é
+ * repetido. Um único passo de desfazer.
  */
 export function colocarDetalheNaPrancha(store: ProjectStore, elementoId: Id, opts: OpcoesColocarDetalhe = {}): ResultadoColocarDetalhe {
   const lang = useI18n.getState().lang;
@@ -59,75 +47,33 @@ export function colocarDetalheNaPrancha(store: ProjectStore, elementoId: Id, opt
   if (!elemento || !ehElementoDetalhavel(elemento)) {
     throw new Error(t(lang, 'det031_erro_missing'));
   }
-  const viewBase: SheetViewSource = { kind: 'armaduraDetail', elementId: elementoId };
-  const kind = kindDoSeletorDetalheArmadura(project, viewBase);
-  const partes = kind ? partesDoDetalheArmadura(kind) : [];
-  if (!kind || partes.length === 0) throw new Error(t(lang, 'det031_erro_sem_prancha'));
+  const rep = gruposDePecasIguais(project).porId.get(elementoId)?.ids[0] ?? elementoId;
+  const peca = project.elements[rep] as typeof elemento;
+  let itens = vistasDaComposicao(project, rep, lang);
+  if (itens.length === 0) throw new Error(t(lang, 'det031_erro_sem_prancha'));
 
-  let sheetId: Id | undefined;
-  if (!opts.nova) {
-    if (opts.sheetId && sheetOf(project, opts.sheetId)) sheetId = opts.sheetId;
-    else {
-      const st = useUi.getState();
-      if (st.sheetId && sheetOf(project, st.sheetId)) sheetId = st.sheetId;
-      else sheetId = projectSheets(project).at(-1)?.id;
+  if (!opts.nova && !opts.sheetId) {
+    const colocadas = vistasColocadas(project);
+    const faltam = itens.filter((i) => !colocadas.has(i.vista.id));
+    if (faltam.length === 0) {
+      const onde = itens.map((i) => colocadas.get(i.vista.id)!);
+      return { sheetId: onde[0]!.sheetId, viewportIds: onde.map((o) => o.viewportId), criouPrancha: false, sheetIds: [...new Set(onde.map((o) => o.sheetId))] };
     }
+    itens = faltam;
   }
 
-  const marca = marcaDoElementoDetalhavel(elemento);
-  const novaPrancha = (): Sheet => ({ ...newSheet(project, opts.today), name: t(lang, 'det031_prancha_nome', { marca }) });
-  const fontePorId = new Map<string, SheetViewSource>();
-  const vistas: VistaDistribuivel[] = partes.map((pt) => {
-    const view: VistaArmadura = { kind: 'armaduraDetail', elementId: elementoId, part: pt.part };
-    const id = `${elementoId}:${pt.part}`;
-    fontePorId.set(id, view);
-    return vistaDeArmaduraDistribuivel(project, view, id, elementoId);
+  const nome = nomeDaPrancha(project, categoriaDePrancha(peca), (peca as { levelId: Id }).levelId, lang);
+  const plano = planejarColocacao(project, itens, {
+    nome,
+    ...(opts.sheetId && !opts.nova ? { sheetId: opts.sheetId } : {}),
+    ...(opts.nova ? { nova: true } : {}),
+    ...(opts.today ? { today: opts.today } : {}),
   });
-  let novaBase: Sheet | null = sheetId ? null : novaPrancha();
-  let distribuicao;
-  try {
-    const alvo = sheetId ? sheetOf(project, sheetId)! : novaBase!;
-    const obstaculos = sheetId ? obstaculosDosViewports(alvo.viewports) : undefined;
-    distribuicao = distribuirVistasDaPrancha(vistas, folhaDaPrancha(project, alvo, obstaculos));
-  } catch (e) {
-    // Sem espaço livre na prancha existente (as vistas já ocupam a folha): o detalhe vai para uma prancha nova.
-    if (!sheetId) throw new Error(t(lang, 'det031_erro_sem_prancha'));
-    sheetId = undefined;
-    novaBase = novaPrancha();
-    try {
-      distribuicao = distribuirVistasDaPrancha(vistas, folhaDaPrancha(project, novaBase, undefined));
-    } catch {
-      throw new Error(t(lang, 'det031_erro_sem_prancha'));
-    }
-  }
-
-  const molde = sheetId ? sheetOf(project, sheetId)! : novaBase!;
-  let criouPrancha = false;
-  const sheetIds: Id[] = [];
-  const viewportIds: Id[] = [];
+  if (!plano) throw new Error(t(lang, 'det031_erro_nao_cabe'));
+  let r: Colocacao | null = null;
   store.transaction(t(lang, 'det031_undo_colocar'), () => {
-    for (const [i, folhaDist] of distribuicao.folhas.entries()) {
-      const viewports = folhaDist.vistas.map((vd) => viewportDaVistaDistribuida(vd, fontePorId.get(vd.id)!, newViewportId()));
-      if (i === 0 && sheetId) {
-        for (const viewport of viewports) {
-          store.exec({ type: 'addViewport', sheetId, viewport }, t(lang, 'cvs_undo_add_view'));
-        }
-        sheetIds.push(sheetId);
-        viewportIds.push(...viewports.map((v) => v.id));
-        continue;
-      }
-      let sheet: Sheet;
-      if (i === 0) {
-        sheet = { ...novaBase!, viewports };
-        criouPrancha = true;
-      } else {
-        const nova = newSheet(store.project, opts.today);
-        sheet = { ...novaPranchaDoMolde(molde, nova), viewports };
-      }
-      store.exec({ type: 'addSheet', sheet }, t(lang, 'cvs_undo_create_sheet'));
-      sheetIds.push(sheet.id);
-      viewportIds.push(...viewports.map((v) => v.id));
-    }
+    r = aplicarColocacao(store, plano, t(lang, 'det031_undo_colocar'));
   });
-  return { sheetId: sheetIds[0]!, viewportIds, criouPrancha, sheetIds };
+  const feito = r as unknown as Colocacao;
+  return { sheetId: feito.sheetIds[0]!, viewportIds: feito.viewportIds, criouPrancha: feito.criouPrancha, sheetIds: feito.sheetIds };
 }

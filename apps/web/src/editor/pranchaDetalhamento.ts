@@ -1,37 +1,49 @@
 /**
- * Prancha de detalhamento automática (0.3.0, ficha det-prancha): monta folhas A1 paisagem com as vistas de armadura
- * dos elementos/marcas escolhidos, o corte/seção de cada um, a tabela de ferros do elemento e o resumo de aço por
- * bitola no canto superior direito, com o carimbo no inferior direito. A distribuição é a do distribuidor único de
- * vistas (agrupada por elemento, maior escala padrão que cabe, folhas A-101/A-102... quando não cabe) e a prancha
- * continua comum, editável como as demais; tudo num único passo de desfazer.
+ * Pranchas de detalhamento automáticas: uma folha por tipo e pavimento ("Fundação", "Pilares – Térreo"...), com as
+ * mesmas composições da aba de detalhamento (peças iguais num desenho só, tabela de ferros de cada peça) e o resumo de
+ * aço no canto superior direito. Nas lajes, a planta de armação do pavimento. O que já está numa prancha não é
+ * repetido; tudo num único passo de desfazer.
  */
 import {
   isElementoEstrutural,
+  isColumn,
+  isSlab,
   newViewportId,
-  partesDoDetalheArmadura,
+  projectSheets,
   temArmaduraDefinida,
-  type ArmaduraDetailKind,
   type ElementoEstrutural,
   type Id,
   type Project,
   type ProjectStore,
-  type Sheet,
   type SheetViewSource,
 } from '@hestia/model';
-import { scheduleTableSizeMm, type FolhaDistribuida, type ResultadoDistribuicao, type VistaDistribuivel } from '@hestia/render';
-import { t, useI18n } from './i18n.ts';
-import { newSheet } from './sheetActions.ts';
 import {
-  distribuirVistasDaPrancha,
-  folhaDaPrancha,
-  novaPranchaDoMolde,
-  vistaDeArmaduraDistribuivel,
-  vistaDeTabelaDistribuivel,
-  viewportDaVistaDistribuida,
-} from './distribuicaoVistasPrancha.ts';
+  compararMarcas,
+  detalharArmacaoDoNivel,
+  gruposDePecasIguais,
+  marcaDeTitulo,
+  pilhaDoPilar,
+  scheduleTableSizeMm,
+  tamanhoDaVista,
+  type Lang,
+} from '@hestia/render';
+import { t, useI18n } from './i18n.ts';
+import { vistaDeTabelaDistribuivel } from './distribuicaoVistasPrancha.ts';
+import {
+  aplicarColocacao,
+  categoriaDePrancha,
+  nomeDaPrancha,
+  planejarColocacao,
+  vistaDoBloco,
+  vistasColocadas,
+  vistasDaComposicao,
+  type CategoriaDePrancha,
+  type PlanoDeColocacao,
+  type VistaDeComposicao,
+} from './pranchaComposicao.ts';
 
 export interface OpcoesPranchaDetalhamento {
-  /** Ids dos elementos escolhidos; ausente = seleção atual; sem seleção = todos os elementos com armadura definida. */
+  /** Ids dos elementos escolhidos; ausente = todos os elementos com armadura. */
   ids?: readonly Id[];
   /** Data do carimbo (testes); ausente = hoje. */
   today?: Date;
@@ -39,142 +51,142 @@ export interface OpcoesPranchaDetalhamento {
 
 export interface ResultadoPranchaDetalhamento {
   sheetId: Id;
+  /** Vistas acrescentadas (0 = tudo o que foi pedido já estava nas pranchas). */
   viewports: number;
   elementos: number;
+  /** Desenhos distintos (peças iguais contam uma vez). */
   grupos: number;
-  /** Todas as folhas usadas (a primeira é `sheetId`). */
-  sheetIds?: Id[];
-  /** Escala comum escolhida pelo distribuidor (as vistas podem ter sido ampliadas individualmente). */
-  escala?: number;
+  /** Todas as folhas que receberam vistas (a primeira é `sheetId`). */
+  sheetIds: Id[];
 }
 
-interface GrupoDetalhe {
-  chave: string;
-  kind: ArmaduraDetailKind;
-  marca?: string;
-  elementoId?: Id;
-  representanteId: Id;
-  elementoIds: Id[];
+interface Folha {
+  categoria: CategoriaDePrancha;
+  levelId: Id;
+  /** Peças escolhidas (todas, para o resumo de aço). */
+  ids: Id[];
+  /** Representantes dos grupos de peças iguais, em ordem natural. */
+  representantes: Id[];
 }
 
-function gruposDoDetalhamento(p: Project, ids: readonly Id[]): GrupoDetalhe[] {
-  const escolhidos = ids
-    .map((id) => p.elements[id])
-    .filter((e): e is ElementoEstrutural => !!e && isElementoEstrutural(e));
-  const porChave = new Map<string, GrupoDetalhe>();
-  for (const e of escolhidos) {
-    const kind = e.kind === 'column' || e.kind === 'beam' || e.kind === 'footing' || e.kind === 'pile' ? e.kind : null;
-    if (!kind) continue;
-    if (!temArmaduraDefinida(p, e)) continue;
-    const marca = typeof e.marca === 'string' ? e.marca.trim() : '';
-    const chave = marca !== '' ? `${kind}|${marca}` : `${kind}|el|${e.id}`;
-    const atual = porChave.get(chave);
-    if (atual) {
-      atual.elementoIds.push(e.id);
-      continue;
+const ORDEM: readonly CategoriaDePrancha[] = ['fundacao', 'pilar', 'viga', 'laje'];
+
+const temFerro = (p: Project, e: ElementoEstrutural): boolean => isSlab(e) || temArmaduraDefinida(p, e);
+
+/** Peças escolhidas separadas por folha, na ordem do projeto executivo: fundação e depois cada pavimento. */
+function folhasDoPedido(p: Project, ids: readonly Id[]): Folha[] {
+  const iguais = gruposDePecasIguais(p);
+  const folhas = new Map<string, Folha>();
+  for (const id of new Set(ids)) {
+    const e = p.elements[id];
+    if (!e || !isElementoEstrutural(e) || !temFerro(p, e)) continue;
+    const rep = iguais.porId.get(id)?.ids[0] ?? id;
+    const peca = p.elements[rep] as ElementoEstrutural;
+    const categoria = categoriaDePrancha(peca);
+    const levelId = (peca as { levelId: Id }).levelId;
+    const chave = categoria === 'fundacao' ? categoria : `${categoria}|${levelId}`;
+    let folha = folhas.get(chave);
+    if (!folha) {
+      folha = { categoria, levelId, ids: [], representantes: [] };
+      folhas.set(chave, folha);
     }
-    porChave.set(chave, {
-      chave,
-      kind,
-      ...(marca !== '' ? { marca } : { elementoId: e.id }),
-      representanteId: e.id,
-      elementoIds: [e.id],
-    });
+    folha.ids.push(id);
+    if (!folha.representantes.includes(rep)) folha.representantes.push(rep);
   }
-  return [...porChave.values()];
+  const cota = new Map(p.levels.map((n) => [n.id, n.elevation]));
+  const lance = (id: Id): number => {
+    const e = p.elements[id]!;
+    return isColumn(e) ? pilhaDoPilar(p, e).findIndex((l) => l.coluna.id === id) : 0;
+  };
+  for (const f of folhas.values()) {
+    f.representantes.sort((a, b) =>
+      compararMarcas(marcaDeTitulo(p, p.elements[a] as ElementoEstrutural), marcaDeTitulo(p, p.elements[b] as ElementoEstrutural)) || lance(a) - lance(b));
+  }
+  return [...folhas.values()].sort((a, b) =>
+    ORDEM.indexOf(a.categoria) - ORDEM.indexOf(b.categoria) || (cota.get(a.levelId) ?? 0) - (cota.get(b.levelId) ?? 0));
 }
 
-function vistasDoGrupo(g: GrupoDetalhe): { part: string; view: SheetViewSource }[] {
-  const selector = g.marca !== undefined ? { marca: g.marca, elementKind: g.kind } : { elementId: g.elementoId };
-  return partesDoDetalheArmadura(g.kind).map((pt) => ({
-    part: pt.part,
-    view: { kind: 'armaduraDetail', ...selector, part: pt.part } as SheetViewSource,
-  }));
+/** Vistas de uma folha: nas lajes, a planta de armação do pavimento e depois as tabelas de cada laje. */
+function vistasDaFolha(p: Project, f: Folha, lang: Lang): VistaDeComposicao[] {
+  const itens = f.representantes.flatMap((id) => vistasDaComposicao(p, id, lang));
+  if (f.categoria !== 'laje' || itens.length === 0) return itens;
+  const ancora = f.representantes[0]!;
+  const planta = (detalharArmacaoDoNivel(p, f.levelId, { lang, perfil: 'cor' })?.desenhos ?? []).flatMap((d) => {
+    const size = tamanhoDaVista(p, { elementId: ancora, desenho: d.id }, lang);
+    return size ? [vistaDoBloco(ancora, d.id, size.w, size.h, d.escala)] : [];
+  });
+  if (planta.length === 0) return itens;
+  return [...planta, ...itens.filter((i) => i.vista.tipo !== 'planta' && !i.vista.id.endsWith(':continuidade'))];
 }
 
-/** Cria a prancha de detalhamento (um passo de desfazer). Lança Error no idioma ativo se não houver elemento ou lugar. */
+/** Cria as pranchas de detalhamento (um passo de desfazer). Lança Error no idioma ativo se não houver elemento ou lugar. */
 export function criarPranchaDetalhamento(store: ProjectStore, opts: OpcoesPranchaDetalhamento = {}): ResultadoPranchaDetalhamento {
   const lang = useI18n.getState().lang;
   const p = store.project;
-  const ids = opts.ids ?? Object.values(p.elements)
-    .filter((e) => isElementoEstrutural(e) && (e.kind === 'column' || e.kind === 'beam' || e.kind === 'footing' || e.kind === 'pile') && temArmaduraDefinida(p, e))
-    .map((e) => e.id);
-  const grupos = gruposDoDetalhamento(p, ids);
-  if (grupos.length === 0) throw new Error(t(lang, 'dph_err_none'));
-
-  const base = newSheet(p, opts.today);
-  const modelo: Sheet = {
-    ...base,
-    name: t(lang, 'dph_sheet_name'),
-    size: 'A1',
-    orientation: 'landscape',
-    margin: 10,
-    titleBlock: { ...base.titleBlock, project: p.name },
-    viewports: [],
-  };
-  const folha = folhaDaPrancha(p, modelo);
-
-  type ScheduleView = Extract<SheetViewSource, { kind: 'scheduleTable' }>;
-  const todosIds = [...new Set(grupos.flatMap((g) => g.elementoIds))];
-  const resumo: ScheduleView = { kind: 'scheduleTable', table: 'resumoAco', elementoIds: todosIds };
-  const tabelas: ScheduleView[] = grupos.map((g) =>
-    g.marca !== undefined
-      ? { kind: 'scheduleTable', table: 'ferros', marca: g.marca, elementKind: g.kind }
-      : { kind: 'scheduleTable', table: 'ferros', elementId: g.elementoId },
-  );
-  const resumoSize = scheduleTableSizeMm(p, resumo, lang);
-  const tabelaSizes = tabelas.map((view) => scheduleTableSizeMm(p, view, lang));
-
-  const vistas: VistaDistribuivel[] = [];
-  const fontePorId = new Map<string, SheetViewSource>();
-  const add = (vista: VistaDistribuivel, view: SheetViewSource): void => {
-    vistas.push(vista);
-    fontePorId.set(vista.id, view);
-  };
-  // Resumo de aço primeiro: fica no topo da coluna direita de tabelas (canto superior direito).
-  add(vistaDeTabelaDistribuivel(resumoSize, 'resumo'), resumo);
-  for (const [i, g] of grupos.entries()) {
-    for (const item of vistasDoGrupo(g)) {
-      if (item.view.kind !== 'armaduraDetail') continue;
-      add(vistaDeArmaduraDistribuivel(p, item.view, `${g.chave}:${item.part}`, g.chave), item.view);
+  const ids = opts.ids ?? Object.values(p.elements).filter((e) => isElementoEstrutural(e)).map((e) => e.id);
+  const colocadas = vistasColocadas(p);
+  interface Pendencia {
+    plano: PlanoDeColocacao;
+    /** Resumo de aço já existente numa folha de mesmo nome: passa a somar as peças novas. */
+    resumo?: { sheetId: Id; viewportId: Id; elementoIds: Id[] };
+  }
+  const pendencias: Pendencia[] = [];
+  const elementos = new Set<Id>();
+  const desenhos = new Set<Id>();
+  let jaColocada: Id | undefined;
+  for (const f of folhasDoPedido(p, ids)) {
+    const todas = vistasDaFolha(p, f, lang);
+    if (todas.length === 0) continue;
+    for (const id of f.ids) elementos.add(id);
+    for (const id of f.representantes) desenhos.add(id);
+    const faltam = todas.filter((i) => !colocadas.has(i.vista.id));
+    if (faltam.length === 0) {
+      jaColocada ??= colocadas.get(todas[0]!.vista.id)!.sheetId;
+      continue;
     }
-    add(vistaDeTabelaDistribuivel(tabelaSizes[i]!, `${g.chave}:ferros`, g.chave), tabelas[i]!);
+    const nome = nomeDaPrancha(p, f.categoria, f.levelId, lang);
+    const existente = projectSheets(p)
+      .filter((s) => s.name === nome)
+      .flatMap((s) => s.viewports.map((v) => ({ sheetId: s.id, viewport: v })))
+      .find((x) => x.viewport.view.kind === 'scheduleTable' && x.viewport.view.table === 'resumoAco');
+    const itens = [...faltam];
+    let resumo: Pendencia['resumo'];
+    if (existente && existente.viewport.view.kind === 'scheduleTable') {
+      resumo = { sheetId: existente.sheetId, viewportId: existente.viewport.id, elementoIds: [...new Set([...(existente.viewport.view.elementoIds ?? []), ...f.ids])] };
+    } else {
+      const view: SheetViewSource = { kind: 'scheduleTable', table: 'resumoAco', elementoIds: [...f.ids] };
+      // O resumo entra primeiro: fica no canto superior direito.
+      itens.unshift({ view, vista: vistaDeTabelaDistribuivel(scheduleTableSizeMm(p, view, lang), `resumo:${newViewportId()}`) });
+    }
+    const plano = planejarColocacao(p, itens, { nome, ...(opts.today ? { today: opts.today } : {}) });
+    if (!plano) throw new Error(t(lang, 'dph_err_no_space'));
+    pendencias.push({ plano, ...(resumo ? { resumo } : {}) });
   }
-
-  let distribuicao: ResultadoDistribuicao;
-  try {
-    distribuicao = distribuirVistasDaPrancha(vistas, folha);
-  } catch {
-    throw new Error(t(lang, 'dph_err_no_space'));
-  }
+  if (elementos.size === 0) throw new Error(t(lang, 'dph_err_none'));
 
   const sheetIds: Id[] = [];
-  let totalViewports = 0;
-  const viewportsDaFolha = (folhaDist: FolhaDistribuida) =>
-    folhaDist.vistas.map((vd) => viewportDaVistaDistribuida(vd, fontePorId.get(vd.id)!, newViewportId()));
-
-  store.transaction(t(lang, 'dph_undo_create'), () => {
-    for (const [i, folhaDist] of distribuicao.folhas.entries()) {
-      const viewports = viewportsDaFolha(folhaDist);
-      totalViewports += viewports.length;
-      let sheet: Sheet;
-      if (i === 0) {
-        sheet = { ...modelo, viewports };
-      } else {
-        const nova = newSheet(store.project, opts.today);
-        sheet = { ...novaPranchaDoMolde(modelo, nova), viewports };
+  let viewports = 0;
+  if (pendencias.length > 0) {
+    const rotulo = t(lang, 'dph_undo_create');
+    store.transaction(rotulo, () => {
+      for (const { plano, resumo } of pendencias) {
+        if (resumo) {
+          const vp = projectSheets(store.project).find((s) => s.id === resumo.sheetId)?.viewports.find((v) => v.id === resumo.viewportId);
+          if (vp && vp.view.kind === 'scheduleTable') {
+            store.exec({ type: 'updateViewport', sheetId: resumo.sheetId, id: resumo.viewportId, patch: { view: { ...vp.view, elementoIds: resumo.elementoIds } } }, rotulo);
+          }
+        }
+        const r = aplicarColocacao(store, plano, rotulo);
+        sheetIds.push(...r.sheetIds.filter((id) => !sheetIds.includes(id)));
+        viewports += r.viewportIds.length;
       }
-      store.exec({ type: 'addSheet', sheet }, t(lang, 'dph_undo_create'));
-      sheetIds.push(sheet.id);
-    }
-  });
-
+    });
+  }
   return {
-    sheetId: sheetIds[0]!,
-    viewports: totalViewports,
-    elementos: todosIds.length,
-    grupos: grupos.length,
+    sheetId: sheetIds[0] ?? jaColocada!,
+    viewports,
+    elementos: elementos.size,
+    grupos: desenhos.size,
     sheetIds,
-    escala: distribuicao.escala,
   };
 }

@@ -1,0 +1,194 @@
+/**
+ * Detalhamento na prancha com a MESMA composição da aba: cada desenho vira uma vista de tamanho fixo (sem moldura),
+ * a folha é escolhida pelo tipo e pelo pavimento ("Pilares – Térreo") e o distribuidor único de vistas acha o lugar.
+ */
+import {
+  isBeam,
+  isColumn,
+  isSlab,
+  newViewportId,
+  projectSheets,
+  sheetOf,
+  type ElementoEstrutural,
+  type Id,
+  type Project,
+  type ProjectStore,
+  type Sheet,
+  type SheetSize,
+  type SheetViewSource,
+  type SheetViewport,
+} from '@hestia/model';
+import {
+  blocosDaPrancha,
+  detalharElemento,
+  marcasIguaisDoElemento,
+  type FolhaDistribuida,
+  type Lang,
+  type TipoVistaDistribuida,
+  type VistaDistribuivel,
+} from '@hestia/render';
+import { t } from './i18n.ts';
+import { newSheet } from './sheetActions.ts';
+import {
+  distribuirVistasDaPrancha,
+  folhaDaPrancha,
+  novaPranchaDoMolde,
+  obstaculosDosViewports,
+  viewportDaVistaDistribuida,
+} from './distribuicaoVistasPrancha.ts';
+
+export type CategoriaDePrancha = 'fundacao' | 'pilar' | 'viga' | 'laje';
+
+export const categoriaDePrancha = (e: ElementoEstrutural): CategoriaDePrancha =>
+  isColumn(e) ? 'pilar' : isBeam(e) ? 'viga' : isSlab(e) ? 'laje' : 'fundacao';
+
+/** Nome da folha da categoria: a fundação é uma só; as demais são uma por pavimento. */
+export function nomeDaPrancha(project: Project, categoria: CategoriaDePrancha, levelId: Id, lang: Lang): string {
+  if (categoria === 'fundacao') return t(lang, 'det031_prancha_fundacao');
+  const nivel = project.levels.find((n) => n.id === levelId)?.name ?? levelId;
+  const chave = categoria === 'pilar' ? 'det031_prancha_pilares' : categoria === 'viga' ? 'det031_prancha_vigas' : 'det031_prancha_lajes';
+  return t(lang, chave, { nivel });
+}
+
+export interface VistaDeComposicao {
+  vista: VistaDistribuivel;
+  view: SheetViewSource;
+}
+
+/** Folga de papel em volta do desenho dentro da vista (mm). */
+const MARGEM_VISTA_MM = 2;
+
+function tipoDaVista(desenho: string): TipoVistaDistribuida {
+  const id = desenho.split('+')[0]!;
+  if (id === 'elevacao' || id === 'lances') return 'elevacao';
+  if (id.startsWith('planta') || id.startsWith('vista') || id.startsWith('nivel-')) return 'planta';
+  if (id.startsWith('corte') || id.startsWith('secao')) return 'corte';
+  if (id.startsWith('forma')) return 'forma';
+  if (id === 'ganchos') return 'gancho';
+  // Tabelas e resumos do elemento ficam com ele (não vão para a coluna de tabelas da folha).
+  return 'outra';
+}
+
+/** Vista distribuível de um bloco da composição (tamanho de papel fixo, na escala própria do desenho). */
+export function vistaDoBloco(elementoId: Id, desenho: string, w: number, h: number, escala: number): VistaDeComposicao {
+  return {
+    vista: {
+      id: `${elementoId}:${desenho}`,
+      tipo: tipoDaVista(desenho),
+      elemento: elementoId,
+      w: w + 2 * MARGEM_VISTA_MM,
+      h: h + 2 * MARGEM_VISTA_MM,
+      escala,
+      escalavel: false,
+    },
+    view: { kind: 'armaduraDetail', elementId: elementoId, desenho },
+  };
+}
+
+/** Todas as vistas da composição do elemento, na ordem de leitura; vazio quando não há desenho. */
+export function vistasDaComposicao(project: Project, elementoId: Id, lang: Lang): VistaDeComposicao[] {
+  const det = detalharElemento(project, elementoId, { lang, perfil: 'cor', marcasIguais: marcasIguaisDoElemento(project, elementoId) });
+  if (!det) return [];
+  return blocosDaPrancha(det).map((b) => vistaDoBloco(elementoId, b.desenho, b.w, b.h, b.escala));
+}
+
+/** Vistas de armadura já colocadas: "elemento:desenho" → prancha e vista. */
+export function vistasColocadas(project: Project): Map<string, { sheetId: Id; viewportId: Id }> {
+  const out = new Map<string, { sheetId: Id; viewportId: Id }>();
+  for (const s of projectSheets(project)) {
+    for (const v of s.viewports) {
+      if (v.view.kind === 'armaduraDetail' && v.view.desenho && v.view.elementId !== undefined) out.set(`${v.view.elementId}:${v.view.desenho}`, { sheetId: s.id, viewportId: v.id });
+    }
+  }
+  return out;
+}
+
+const FOLHAS: readonly SheetSize[] = ['A1', 'A0'];
+
+export interface DestinoDaPrancha {
+  nome: string;
+  /** Prancha escolhida pelo usuário; vence o nome. */
+  sheetId?: Id;
+  /** Ignora as pranchas existentes. */
+  nova?: boolean;
+  today?: Date;
+}
+
+export interface Colocacao {
+  sheetIds: Id[];
+  viewportIds: Id[];
+  criouPrancha: boolean;
+}
+
+/** Lugar já decidido para as vistas; aplicar não pode mais falhar por falta de espaço. */
+export type PlanoDeColocacao =
+  | { tipo: 'existente'; sheetId: Id; viewports: SheetViewport[] }
+  | { tipo: 'novas'; molde: Sheet; folhas: SheetViewport[][]; today?: Date };
+
+const viewportsDe = (folha: FolhaDistribuida, fontes: ReadonlyMap<string, SheetViewSource>): SheetViewport[] =>
+  folha.vistas.map((vd) => {
+    const view = fontes.get(vd.id)!;
+    const vp = viewportDaVistaDistribuida(vd, view, newViewportId());
+    return view.kind === 'armaduraDetail' ? { ...vp, frame: false } : vp;
+  });
+
+/**
+ * Decide onde as vistas entram: na folha existente de mesmo nome quando há espaço, senão em folha(s) nova(s) A1 (A0
+ * quando um desenho não cabe em A1). Não altera o projeto; `null` quando nem em A0 cabe.
+ */
+export function planejarColocacao(project: Project, itens: readonly VistaDeComposicao[], destino: DestinoDaPrancha): PlanoDeColocacao | null {
+  const vistas = itens.map((i) => i.vista);
+  const fontes = new Map(itens.map((i) => [i.vista.id, i.view]));
+
+  const existente = destino.nova
+    ? undefined
+    : destino.sheetId
+      ? sheetOf(project, destino.sheetId)
+      : projectSheets(project).filter((s) => s.name === destino.nome).at(-1);
+  if (existente) {
+    try {
+      const d = distribuirVistasDaPrancha(vistas, folhaDaPrancha(project, existente, obstaculosDosViewports(existente.viewports)));
+      if (d.folhas.length === 1) return { tipo: 'existente', sheetId: existente.id, viewports: viewportsDe(d.folhas[0]!, fontes) };
+    } catch {
+      // Sem lugar livre na folha existente: segue para uma folha nova.
+    }
+  }
+
+  for (const size of FOLHAS) {
+    const base = newSheet(project, destino.today);
+    const molde: Sheet = {
+      ...base,
+      name: destino.nome,
+      size,
+      orientation: 'landscape',
+      margin: 10,
+      titleBlock: { ...base.titleBlock, project: project.name },
+      viewports: [],
+    };
+    try {
+      const d = distribuirVistasDaPrancha(vistas, folhaDaPrancha(project, molde));
+      return { tipo: 'novas', molde, folhas: d.folhas.map((f) => viewportsDe(f, fontes)), ...(destino.today ? { today: destino.today } : {}) };
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
+/** Grava o plano no projeto (quem chama abre a transação); a numeração das folhas novas é a do momento da gravação. */
+export function aplicarColocacao(store: ProjectStore, plano: PlanoDeColocacao, rotulo: string): Colocacao {
+  if (plano.tipo === 'existente') {
+    for (const viewport of plano.viewports) store.exec({ type: 'addViewport', sheetId: plano.sheetId, viewport }, rotulo);
+    return { sheetIds: [plano.sheetId], viewportIds: plano.viewports.map((v) => v.id), criouPrancha: false };
+  }
+  const sheetIds: Id[] = [];
+  const viewportIds: Id[] = [];
+  for (const [i, viewports] of plano.folhas.entries()) {
+    const nova = newSheet(store.project, plano.today);
+    const sheet: Sheet = i === 0 ? { ...plano.molde, number: nova.number, viewports } : { ...novaPranchaDoMolde(plano.molde, nova), viewports };
+    store.exec({ type: 'addSheet', sheet }, rotulo);
+    sheetIds.push(sheet.id);
+    viewportIds.push(...viewports.map((v) => v.id));
+  }
+  return { sheetIds, viewportIds, criouPrancha: true };
+}

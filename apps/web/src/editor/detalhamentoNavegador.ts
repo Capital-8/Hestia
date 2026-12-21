@@ -4,24 +4,18 @@
  * armadura): abrir a categoria com centenas de peças é imediato.
  */
 import {
-  apoiosIntermediariosDaViga,
-  columnElevationSpan,
-  isBeam,
   isColumn,
-  isFooting,
-  isSlab,
   projectSheets,
   type ElementoEstrutural,
   type Id,
   type Project,
 } from '@hestia/model';
-import { pilhaDoPilar, textoDetalhamento, type Lang } from '@hestia/render';
+import { compararMarcas, gruposDePecasIguais, pilhaDoPilar, textoDetalhamento, type Lang } from '@hestia/render';
 import {
+  ehElementoDetalhavel,
   estadoDetalhe,
-  listarDetalhamentos,
-  marcaDoElementoDetalhavel,
+  tipoDetalhavelDoElemento,
   type EstadoDetalhe,
-  type ItemDetalhamento,
   type TipoDetalhamento,
 } from './detalhamentoEstrutural.ts';
 
@@ -70,91 +64,12 @@ export interface FiltroDetalhamento {
   soSemPrancha?: boolean;
 }
 
-const COLATOR = new Intl.Collator('pt', { numeric: true, sensitivity: 'base' });
-export const compararMarcas = (a: string, b: string): number => COLATOR.compare(a, b);
-
 /** Quantas marcas aparecem por extenso antes de encurtar com reticências. */
 const MARCAS_POR_EXTENSO = 3;
 
 export function rotuloDasMarcas(marcas: readonly string[]): string {
   if (marcas.length <= MARCAS_POR_EXTENSO) return marcas.join('=');
   return `${marcas[0]}=${marcas[1]}=…=${marcas[marcas.length - 1]}`;
-}
-
-const mm = (v: number): number => Math.round(v * 1000);
-
-/** Campos que distinguem uma peça da outra sem mudar o desenho (identidade e posição). */
-const FORA_DA_ASSINATURA = new Set(['id', 'mark', 'marca', 'order', 'at', 'a', 'b', 'rotation', 'columnId', 'boundary', 'holes', 'ifcGuid', 'guid']);
-
-function corpoDoElemento(e: ElementoEstrutural): string {
-  return JSON.stringify(e, (k, v: unknown) => (FORA_DA_ASSINATURA.has(k) ? undefined : v));
-}
-
-/**
- * Assinatura do desenho de uma peça: tipo, nível, parâmetros próprios (inclusive armadura sobrescrita) e a geometria que
- * o desenho lê (vão e apoios da viga, altura e posição na pilha do pilar, pilar sobre a sapata, contorno da laje).
- * Conservadora: na dúvida, as peças ficam em linhas separadas.
- */
-function assinaturaDaPeca(project: Project, e: ElementoEstrutural, tipo: TipoDetalhamento, apoios: IndiceApoios): string {
-  const partes: (string | number)[] = [tipo, corpoDoElemento(e)];
-  if (isBeam(e)) {
-    const dx = e.b.x - e.a.x;
-    const dy = e.b.y - e.a.y;
-    const L = Math.hypot(dx, dy);
-    partes.push(mm(L));
-    for (const a of apoiosIntermediariosDaViga(project, e)) partes.push(`i${mm(a.s)}`);
-    for (const ponta of [e.a, e.b]) partes.push(apoios.emTorno(ponta, e.levelId));
-  } else if (isColumn(e)) {
-    const s = columnElevationSpan(project, e);
-    const pilha = pilhaDoPilar(project, e);
-    partes.push(mm(s.height), pilha.findIndex((l) => l.coluna.id === e.id), pilha.length, apoios.fundacaoSob(e.id));
-    for (const l of pilha) if (l.coluna.id !== e.id) partes.push(`${l.coluna.typeId}:${mm(l.z1 - l.z0)}`);
-  } else if (isFooting(e)) {
-    const col = e.columnId ? project.elements[e.columnId] : undefined;
-    if (col && isColumn(col)) partes.push(col.typeId, mm(col.at.x - e.at.x), mm(col.at.y - e.at.y), mm(col.rotation - e.rotation));
-    else partes.push('sem-pilar');
-  } else if (isSlab(e)) {
-    const o = e.boundary[0]!;
-    partes.push(e.boundary.map((q) => `${mm(q.x - o.x)},${mm(q.y - o.y)}`).join(';'), JSON.stringify((e.holes ?? []).map((h) => h.map((q) => [mm(q.x - o.x), mm(q.y - o.y)]))));
-    // Negativas e continuidade dependem das lajes vizinhas: só juntar lajes iguais isoladas seria enganoso, então cada uma é uma linha.
-    partes.push(e.id);
-  }
-  return partes.join('|');
-}
-
-interface IndiceApoios {
-  emTorno: (p: { x: number; y: number }, levelId: Id) => string;
-  fundacaoSob: (columnId: Id) => string;
-}
-
-/** Índice (uma varredura) dos pilares por célula e das fundações por pilar. */
-function indexarApoios(project: Project): IndiceApoios {
-  const celula = (v: number): number => Math.floor(v);
-  const grade = new Map<string, { x: number; y: number; typeId: Id }[]>();
-  const fundacoes = new Map<Id, string>();
-  for (const e of Object.values(project.elements)) {
-    if (!e) continue;
-    if (isColumn(e)) {
-      const k = `${celula(e.at.x)},${celula(e.at.y)}`;
-      const g = grade.get(k);
-      const item = { x: e.at.x, y: e.at.y, typeId: e.typeId };
-      if (g) g.push(item);
-      else grade.set(k, [item]);
-    } else if (isFooting(e) && e.columnId) fundacoes.set(e.columnId, e.typeId);
-  }
-  return {
-    emTorno: (p) => {
-      const achados: string[] = [];
-      for (let i = -1; i <= 1; i++)
-        for (let j = -1; j <= 1; j++)
-          for (const c of grade.get(`${celula(p.x) + i},${celula(p.y) + j}`) ?? []) {
-            const d = Math.hypot(c.x - p.x, c.y - p.y);
-            if (d < 0.6) achados.push(`${c.typeId}@${mm(d)}`);
-          }
-      return achados.length ? achados.sort()[0]! : 'livre';
-    },
-    fundacaoSob: (id) => fundacoes.get(id) ?? '',
-  };
 }
 
 /** Elementos que já têm alguma vista de armadura numa prancha (por id ou por marca + tipo). */
@@ -184,30 +99,22 @@ let ultima: Estrutura | null = null;
 /** Linhas sem o estado (só dependem do projeto): montadas uma vez por versão do projeto. */
 function linhasDoProjeto(project: Project, lang: Lang): LinhaBase[] {
   if (ultima?.project === project && ultima.lang === lang) return ultima.linhas;
-  const apoios = indexarApoios(project);
-  const grupos = new Map<string, { item: ItemDetalhamento; marca: string }[]>();
-  for (const item of listarDetalhamentos(project)) {
-    const chave = assinaturaDaPeca(project, item.elemento, item.tipo, apoios);
-    const g = grupos.get(chave);
-    const marca = marcaDoPilarOuPeca(project, item);
-    if (g) g.push({ item, marca });
-    else grupos.set(chave, [{ item, marca }]);
-  }
   const linhas: LinhaBase[] = [];
-  for (const g of grupos.values()) {
-    g.sort((a, b) => compararMarcas(a.marca, b.marca) || (a.item.id < b.item.id ? -1 : 1));
-    const primeiro = g[0]!.item;
-    const marcas = [...new Set(g.map((x) => x.marca))];
-    const lance = lanceDoPilar(project, primeiro.elemento);
-    const rotulo = lance === undefined ? rotuloDasMarcas(marcas) : `${rotuloDasMarcas(marcas)} – ${textoDetalhamento(lang, 'lanceTitulo')} ${lance}`;
+  for (const g of gruposDePecasIguais(project).lista) {
+    const e = project.elements[g.ids[0]!];
+    if (!e || !ehElementoDetalhavel(e)) continue;
+    const tipo = tipoDetalhavelDoElemento(project, e);
+    if (!tipo) continue;
+    const lance = lanceDoPilar(project, e);
+    const rotulo = lance === undefined ? rotuloDasMarcas(g.marcas) : `${rotuloDasMarcas(g.marcas)} – ${textoDetalhamento(lang, 'lanceTitulo')} ${lance}`;
     linhas.push({
-      id: primeiro.id,
-      ids: g.map((x) => x.item.id),
-      tipo: primeiro.tipo,
-      categoria: categoriaDoTipo(primeiro.tipo),
+      id: g.ids[0]!,
+      ids: g.ids,
+      tipo,
+      categoria: categoriaDoTipo(tipo),
       rotulo,
-      marcas,
-      levelId: (primeiro.elemento as { levelId: Id }).levelId,
+      marcas: g.marcas,
+      levelId: (e as { levelId: Id }).levelId,
       ...(lance === undefined ? {} : { lance }),
     });
   }
@@ -220,16 +127,6 @@ function lanceDoPilar(project: Project, e: ElementoEstrutural): number | undefin
   if (!isColumn(e)) return undefined;
   const pilha = pilhaDoPilar(project, e);
   return pilha.length > 1 ? pilha.findIndex((l) => l.coluna.id === e.id) + 1 : undefined;
-}
-
-/** Marca mostrada: no pilar de vários lances, a do lance mais baixo (a mesma do título da folha). */
-function marcaDoPilarOuPeca(project: Project, item: ItemDetalhamento): string {
-  const e = item.elemento;
-  if (isColumn(e)) {
-    const pilha = pilhaDoPilar(project, e);
-    if (pilha.length > 1) return marcaDoElementoDetalhavel(pilha[0]!.coluna);
-  }
-  return item.marca;
 }
 
 const passaFiltro = (l: LinhaDetalhamento, f: FiltroDetalhamento): boolean => {
@@ -246,7 +143,8 @@ export function arvoreDeDetalhamento(project: Project, filtro: FiltroDetalhament
   const linhas: LinhaDetalhamento[] = linhasDoProjeto(project, lang)
     .map((l) => ({
       ...l,
-      estado: (l.ids.every((id) => estadoDetalhe(project, id) === 'atualizado') ? 'atualizado' : 'desatualizado') as EstadoDetalhe,
+      // O desenho é o da representante (as peças iguais têm o mesmo); só ela é gerada.
+      estado: estadoDetalhe(project, l.id),
       semPrancha: !l.ids.some((id) => prancha.ids.has(id)) && !l.marcas.some((m) => prancha.marcas.has(m)),
     }))
     .filter((l) => passaFiltro(l, filtro));
@@ -273,14 +171,4 @@ export function arvoreDeDetalhamento(project: Project, filtro: FiltroDetalhament
 /** Linha (grupo de peças iguais) a que um elemento pertence. */
 export function linhaDoElemento(project: Project, elementoId: Id, lang: Lang = project.lang ?? 'pt'): LinhaBase | undefined {
   return linhasDoProjeto(project, lang).find((l) => l.ids.includes(elementoId));
-}
-
-/** Marcas das OUTRAS peças iguais (para o título do desenho: P3=P4=P5). */
-export function marcasIguaisDe(project: Project, elementoId: Id): string[] {
-  const l = linhaDoElemento(project, elementoId);
-  if (!l || l.ids.length < 2) return [];
-  const e = project.elements[elementoId];
-  if (!e) return [];
-  const propria = marcaDoPilarOuPeca(project, { id: elementoId, tipo: l.tipo, marca: marcaDoElementoDetalhavel(e as ElementoEstrutural), elemento: e as ElementoEstrutural });
-  return l.marcas.filter((m) => m !== propria);
 }

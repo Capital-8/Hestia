@@ -11,5 +11,6 @@ export { detalharLaje } from './laje.ts';
 export { ajustesDePenas, aplicarPenas, PENA_DO_PAPEL, type AjustePena, type AjustesPenas } from './penas.ts';
 export { detalharArmacaoDoNivel, PREFIXO_ARMACAO_NIVEL } from './lajeNivel.ts';
 export { pilhaDoPilar, type LancePilha } from './pilarPilha.ts';
+export { compararMarcas, gruposDePecasIguais, marcaDaPeca, marcaDeTitulo, marcasIguaisDoElemento, type GrupoIguais } from './iguais.ts';
 export { detalharElemento, blocosDaPrancha, desenhosDaVista, tamanhoDaVista, partesDaVista, type BlocoDaPrancha, type FonteDaPrancha } from './composicaoPrancha.ts';
 export { detalharResumo, PREFIXO_RESUMO, type TipoResumo } from './resumos.ts';

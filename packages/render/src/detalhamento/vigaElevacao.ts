@@ -283,12 +283,12 @@ export function desenharElevacao(c: ContextoViga): DesenhoDetalhe {
     p.legenda(cbL.minX, cbL.minY - p.m(3), itens);
   }
   const cb = p.caixa();
-  p.titulo({ x: cb.minX, y: cb.maxY + p.m(3) + p.m(E.texto.tituloMm + 9) }, c.marca, textoEscalaImpresso(c.lang, c.escalaElevacao), { elemento: true });
+  p.titulo({ x: cb.minX, y: cb.maxY + p.m(3) + p.m(E.texto.tituloMm + 9) }, c.tituloMarca, textoEscalaImpresso(c.lang, c.escalaElevacao), { elemento: true });
   p.texto({ x: cb.minX, y: cb.minY - p.m(4) }, tx(c.lang, 'cotasCm'), { fontMm: E.texto.notaMm });
   return {
     id: 'elevacao',
     tipo: 'elevacao',
-    titulo: c.marca,
+    titulo: c.tituloMarca,
     escala: c.escalaElevacao,
     textoEscala: textoEscalaImpresso(c.lang, c.escalaElevacao),
     lista: p.lista(),

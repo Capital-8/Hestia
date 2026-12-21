@@ -254,19 +254,19 @@ export const structureActions = {
   pranchaDetalhamento: {
     label: t('Criar prancha de detalhamento', 'Create detailing sheet'),
     icon: 'sheet',
-    hint: t('Monta uma prancha A1 paisagem com as vistas de armadura dos elementos escolhidos, a tabela de ferros de cada um, o resumo de aço por bitola no canto superior direito e o carimbo no inferior direito. Sem cálculo nem verificação de norma.', 'Builds an A1 landscape sheet with the reinforcement views of the chosen elements, each element schedule, the steel summary by bar size at the top right and the title block at the bottom right. No calculation or code checking.'),
+    hint: t('Monta as pranchas por tipo e pavimento (fundação, pilares, vigas e lajes) com o detalhamento de cada peça, peças iguais num desenho só, a tabela de ferros e o resumo de aço. Sem cálculo nem verificação de norma.', 'Builds the sheets by type and level (foundation, columns, beams and slabs) with each element detail, equal elements in a single drawing, the bar schedules and the steel summary. No calculation or code checking.'),
     run: () => {
       const lang = useI18n.getState().lang;
       try {
         const st = useUi.getState();
         const ids = st.selection.filter((id) => {
           const e = editor.project.elements[id];
-          return !!e && isElementoEstrutural(e) && (e.kind === 'column' || e.kind === 'beam' || e.kind === 'footing' || e.kind === 'pile') && temArmaduraDefinida(editor.project, e);
+          return !!e && isElementoEstrutural(e) && (e.kind === 'slab' || temArmaduraDefinida(editor.project, e));
         });
         if (st.selection.length > 0 && ids.length === 0) throw new Error(translate(lang, 'dph_err_none'));
         const r = criarPranchaDetalhamento(editor.store, ids.length > 0 ? { ids } : {});
         activateView({ kind: 'sheet', sheetId: r.sheetId });
-        useUi.setState({ status: { key: 'dph_status_created', args: { n: r.viewports } } });
+        useUi.setState({ status: r.viewports > 0 ? { key: 'dph_status_created', args: { n: r.viewports } } : { key: 'det031_ja_na_prancha' } });
       } catch (e) {
         useUi.setState({ status: e instanceof Error ? e.message : translate(lang, 'dph_err_no_space') });
       }

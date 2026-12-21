@@ -3,9 +3,8 @@
  * centenas de peças. O progresso é avisado a cada fatia e o lote pode ser interrompido.
  */
 import type { Id, ProjectStore } from '@hestia/model';
-import type { Lang } from '@hestia/render';
+import { marcasIguaisDoElemento, type Lang } from '@hestia/render';
 import { gerarDetalhe, notificarDetalhamento } from './detalhamentoEstrutural.ts';
-import { marcasIguaisDe } from './detalhamentoNavegador.ts';
 
 /** Orçamento de cada fatia (ms): abaixo disso a interface continua respondendo. */
 export const FATIA_MS = 24;
@@ -39,7 +38,7 @@ export function atualizarEmLote(
       const limite = agora() + FATIA_MS;
       while (!cancelado && i < ids.length && agora() < limite) {
         const id = ids[i++]!;
-        gerarDetalhe(store, id, { lang, perfil: 'cor', marcasIguais: marcasIguaisDe(store.project, id) });
+        gerarDetalhe(store, id, { lang, perfil: 'cor', marcasIguais: marcasIguaisDoElemento(store.project, id) });
       }
       aoAndar(i, ids.length);
       notificarDetalhamento();

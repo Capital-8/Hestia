@@ -162,7 +162,7 @@ function desenharVista(c: ContextoEstaca): DesenhoDetalhe {
       p.cotaV(Math.min(z0, z1), Math.max(z0, z1, Math.min(z0, z1) + 0.05), xd + p.m(1), `${tx(lang, 'horizontais')}: ${chamadaDaPosicao(est.posicao, lang, z.n, espacamentoNominalCm(z, est.posicao.espacamentoCm))}`);
     }
   }
-  const nome = `${c.base.marca} ${tx(lang, 'vista')}`;
+  const nome = `${c.base.tituloMarca} ${tx(lang, 'vista')}`;
   const cb = p.caixa();
   p.titulo({ x: -r, y: cb.maxY + p.m(E.texto.tituloMm + 6) }, nome, textoEscalaImpresso(lang, escala));
   return { id: 'vista', tipo: 'elevacao', titulo: nome, escala, textoEscala: textoEscalaImpresso(lang, escala), lista: p.lista(), caixa: p.caixa() };

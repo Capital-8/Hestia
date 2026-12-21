@@ -95,60 +95,79 @@ describe('Adicionar vista → Detalhe de armadura', () => {
 });
 
 describe('Criar prancha de detalhamento', () => {
-  it('monta A1 paisagem em grade com vistas, tabelas, resumo no canto superior direito e carimbo, sem sobreposição', () => {
-    const s = projeto();
-    const r = criarPranchaDetalhamento(s, { ids: ['b1', 'c1', 'f1'] });
-    expect(r.grupos).toBe(3);
-    expect(r.elementos).toBe(3);
-    const sheet = sheetOf(s.project, r.sheetId)!;
-    expect(sheet.size).toBe('A1');
-    expect(sheet.orientation).toBe('landscape');
-    expect(sheetDimsMm(sheet)).toEqual({ w: 841, h: 594 });
-    expect(sheet.name).toBe('Detalhamento estrutural');
-    expect(sheet.titleBlock.project).toBe('Casa detalhada');
-    // 3 elementos × (2 vistas de armadura + 1 tabela de ferros) + 1 resumo de aço = 10 vistas.
-    expect(sheet.viewports).toHaveLength(10);
-    expect(r.viewports).toBe(10);
+  const conferirFolha = (s: ProjectStore, sheetId: string): void => {
+    const sheet = sheetOf(s.project, sheetId)!;
     const inner = sheetInnerBox(sheet);
     const stamp = stampBoxOf(s.project, sheet);
-    for (const vp of sheet.viewports) expect(viewportIssue(sheet, vp), JSON.stringify(vp.view)).toBeNull();
+    for (const vp of sheet.viewports) {
+      expect(viewportIssue(sheet, vp), JSON.stringify(vp.view)).toBeNull();
+      expect(overlap(boxOf(vp), stamp), `carimbo ${vp.id}`).toBe(false);
+      expect(vp.at.x).toBeGreaterThanOrEqual(inner.x0 - 1e-6);
+      expect(vp.at.y).toBeGreaterThanOrEqual(inner.y0 - 1e-6);
+      expect(vp.at.x + vp.size.w).toBeLessThanOrEqual(inner.x1 + 1e-6);
+      expect(vp.at.y + vp.size.h).toBeLessThanOrEqual(inner.y1 + 1e-6);
+    }
     for (let i = 0; i < sheet.viewports.length; i++) {
-      expect(overlap(boxOf(sheet.viewports[i]!), stamp), `carimbo ${i}`).toBe(false);
       for (let j = i + 1; j < sheet.viewports.length; j++) {
         expect(overlap(boxOf(sheet.viewports[i]!), boxOf(sheet.viewports[j]!)), `${i}×${j}`).toBe(false);
       }
     }
-    const resumoVp = sheet.viewports.find((v) => v.view.kind === 'scheduleTable' && v.view.table === 'resumoAco')!;
-    expect(resumoVp).toBeDefined();
-    expect(resumoVp.at.x + resumoVp.size.w).toBeCloseTo(inner.x1, 6);
-    expect(resumoVp.at.y + resumoVp.size.h).toBeCloseTo(inner.y1, 6);
-    const ferros = sheet.viewports.filter((v) => v.view.kind === 'scheduleTable' && v.view.table === 'ferros');
-    expect(ferros).toHaveLength(3);
-    expect(ferros.map((v) => (v.view.kind === 'scheduleTable' ? `${v.view.elementKind}:${v.view.marca}` : '')).sort()).toEqual(['beam:V1', 'column:P1', 'footing:S1']);
-    const detalhes = sheet.viewports.filter((v) => v.view.kind === 'armaduraDetail');
-    expect(detalhes).toHaveLength(6);
-    expect(detalhes.map((v) => v.scale)).toEqual([10, 10, 10, 10, 10, 10]);
+  };
+  const elementosDaFolha = (s: ProjectStore, sheetId: string): string[] =>
+    [...new Set(sheetOf(s.project, sheetId)!.viewports.flatMap((v) => (v.view.kind === 'armaduraDetail' && v.view.elementId !== undefined ? [v.view.elementId] : [])))].sort();
 
+  it('cria uma folha por tipo e pavimento, com a composição da aba e o resumo no canto superior direito', () => {
+    const s = projeto();
+    const r = criarPranchaDetalhamento(s, { ids: ['b1', 'c1', 'f1'] });
+    expect(r.grupos).toBe(3);
+    expect(r.elementos).toBe(3);
+    expect(r.sheetIds).toHaveLength(3);
+    const sheets = r.sheetIds.map((id) => sheetOf(s.project, id)!);
+    const nivel = s.project.levels.find((n) => n.id === 'lv_0')!.name;
+    expect(sheets.map((x) => x.name)).toEqual(['Fundação', `Pilares – ${nivel}`, `Vigas – ${nivel}`]);
+    expect(r.sheetIds.map((id) => elementosDaFolha(s, id))).toEqual([['f1'], ['c1'], ['b1']]);
+    let total = 0;
+    for (const sheet of sheets) {
+      total += sheet.viewports.length;
+      expect(sheet.size).toBe('A1');
+      expect(sheet.orientation).toBe('landscape');
+      expect(sheetDimsMm(sheet)).toEqual({ w: 841, h: 594 });
+      expect(sheet.titleBlock.project).toBe('Casa detalhada');
+      conferirFolha(s, sheet.id);
+      const inner = sheetInnerBox(sheet);
+      const resumoVp = sheet.viewports.find((v) => v.view.kind === 'scheduleTable' && v.view.table === 'resumoAco')!;
+      expect(resumoVp.at.x + resumoVp.size.w).toBeCloseTo(inner.x1, 6);
+      expect(resumoVp.at.y + resumoVp.size.h).toBeCloseTo(inner.y1, 6);
+    }
+    expect(r.viewports).toBe(total);
+
+    // Pedir de novo não duplica nada.
+    const de_novo = criarPranchaDetalhamento(s, { ids: ['b1', 'c1', 'f1'] });
+    expect(de_novo.viewports).toBe(0);
+    expect(projectSheets(s.project)).toHaveLength(3);
+
+    const sheet = sheets[2]!;
+    const inner = sheetInnerBox(sheet);
     const list = buildSheetDrawList(s.project, sheet.id, 'pt')!;
     const textos = list.groups.flatMap((g) => g.texts.map((t) => t.text));
     expect(textos).toContain('Resumo de aço');
-    expect(textos).toContain('Tabela de ferros');
+    expect(textos).toContain('TABELA DE FERROS');
     expect(textos).toContain(chamadasDoElemento(s.project, 'b1')[0]!.chamada);
-    expect(textos).toContain(chamadasDoElemento(s.project, 'c1')[0]!.chamada);
+
     const pdf = textoPdf(sheetsPdfOf(s.project, 'pt')!);
-    expect(pdf).toContain('Tabela de ferros');
+    expect(pdf).toContain('TABELA DE FERROS');
     expect(pdf).toContain('Resumo de a');
     expect(pdf).toContain('PESO');
-    expect(pdf).toContain('COMP. UNIT.');
+    expect(pdf).toContain('C. UNIT');
     // O PDF codifica o símbolo de diâmetro em octal e escapa parênteses; confere a chamada e os números da tabela.
     expect(pdf).toContain('2 N1');
     expect(pdf).toContain('C=494');
     expect(pdf).toContain('494');
     const dxf = sheetDxf(s.project, sheet.id, { units: 'mm', lang: 'pt' });
-    expect(dxf).toContain('Tabela de ferros');
+    expect(dxf).toContain('TABELA DE FERROS');
     expect(dxf).toContain('Resumo de a');
     expect(dxf).toContain('PESO');
-    expect(dxf).toContain('COMP. UNIT.');
+    expect(dxf).toContain('C. UNIT');
     expect(dxf).toContain('N1');
     expect(dxf).toContain('C=494');
     expect(dxf).toContain('494');
@@ -172,44 +191,35 @@ describe('Criar prancha de detalhamento', () => {
   });
 
 
-  it('com 25 vigas longas divide em folhas A-101, A-102... mantendo cada elemento inteiro na sua folha', () => {
+  it('com 25 vigas de vãos diferentes divide em folhas seguidas, mantendo cada viga inteira na sua folha', () => {
     const s = projeto();
     for (let i = 0; i < 24; i++) {
-      s.exec({ type: 'addBeam', beam: makeBeam({ id: `bv${i}`, typeId: 'bt_conc_15x40', levelId: 'lv_0', a: { x: 0, y: i }, b: { x: 12, y: i }, marca: `V${i + 2}` }) });
+      s.exec({ type: 'addBeam', beam: makeBeam({ id: `bv${i}`, typeId: 'bt_conc_15x40', levelId: 'lv_0', a: { x: 0, y: i }, b: { x: 8 + i * 0.1, y: i }, marca: `V${i + 2}` }) });
     }
     const ids = ['b1', ...Array.from({ length: 24 }, (_, i) => `bv${i}`)];
     const r = criarPranchaDetalhamento(s, { ids });
     expect(r.grupos).toBe(25);
-    const sheetIds = r.sheetIds ?? [r.sheetId];
-    expect(sheetIds.length).toBeGreaterThanOrEqual(2);
-    const sheets = sheetIds.map((id) => sheetOf(s.project, id)!);
-    expect(sheets.map((x) => x.number)).toEqual(sheetIds.map((_, i) => `A-${101 + i}`));
-    for (const sheet of sheets) {
-      const inner = sheetInnerBox(sheet);
-      const stamp = stampBoxOf(s.project, sheet);
-      for (const vp of sheet.viewports) {
-        expect(viewportIssue(sheet, vp)).toBeNull();
-        expect(overlap(boxOf(vp), stamp)).toBe(false);
-        expect(vp.at.x).toBeGreaterThanOrEqual(inner.x0 - 1e-6);
-        expect(vp.at.y).toBeGreaterThanOrEqual(inner.y0 - 1e-6);
-        expect(vp.at.x + vp.size.w).toBeLessThanOrEqual(inner.x1 + 1e-6);
-        expect(vp.at.y + vp.size.h).toBeLessThanOrEqual(inner.y1 + 1e-6);
-      }
-      for (let i = 0; i < sheet.viewports.length; i++) {
-        for (let j = i + 1; j < sheet.viewports.length; j++) {
-          expect(overlap(boxOf(sheet.viewports[i]!), boxOf(sheet.viewports[j]!))).toBe(false);
-        }
-      }
-    }
+    expect(r.sheetIds.length).toBeGreaterThanOrEqual(2);
+    const sheets = r.sheetIds.map((id) => sheetOf(s.project, id)!);
+    expect(sheets.map((x) => x.number)).toEqual(r.sheetIds.map((_, i) => `A-${101 + i}`));
+    for (const sheet of sheets) conferirFolha(s, sheet.id);
     for (const id of ids) {
-      const marca = (s.project.elements[id] as { marca: string }).marca;
-      const folhasComMarca = new Set<number>();
-      for (const [i, sheet] of sheets.entries()) {
-        if (sheet.viewports.some((v) => v.view.kind === 'armaduraDetail' && v.view.elementId === id)) folhasComMarca.add(i);
-        if (sheet.viewports.some((v) => v.view.kind === 'scheduleTable' && v.view.table === 'ferros' && v.view.marca === marca)) folhasComMarca.add(i);
-      }
-      expect(folhasComMarca.size, marca).toBe(1);
+      const folhas = r.sheetIds.filter((sh) => elementosDaFolha(s, sh).includes(id));
+      expect(folhas.length, id).toBe(1);
     }
+  });
+
+  it('vigas iguais viram um desenho só', () => {
+    const s = projeto();
+    for (let i = 0; i < 4; i++) {
+      s.exec({ type: 'addBeam', beam: makeBeam({ id: `bv${i}`, typeId: 'bt_conc_15x40', levelId: 'lv_0', a: { x: 0, y: 3 + i * 2 }, b: { x: 7, y: 3 + i * 2 }, marca: `V${i + 2}` }) });
+    }
+    const r = criarPranchaDetalhamento(s, { ids: ['bv0', 'bv1', 'bv2', 'bv3'] });
+    expect(r.grupos).toBe(1);
+    expect(r.elementos).toBe(4);
+    expect(elementosDaFolha(s, r.sheetId)).toEqual(['bv0']);
+    const textos = buildSheetDrawList(s.project, r.sheetId, 'pt')!.groups.flatMap((g) => g.texts.map((t) => t.text));
+    expect(textos.some((t) => t.includes('V2=V3=V4=V5'))).toBe(true);
   });
 
   it('sem seleção usa todos os elementos com armadura, inclusive estaca com tipo padrão', () => {
@@ -217,9 +227,8 @@ describe('Criar prancha de detalhamento', () => {
     const r = criarPranchaDetalhamento(s);
     expect(r.grupos).toBe(4);
     expect(r.elementos).toBe(4);
-    const sheet = sheetOf(s.project, r.sheetId)!;
-    expect(sheet.viewports.filter((v) => v.view.kind === 'armaduraDetail')).toHaveLength(8);
-    for (const vp of sheet.viewports) expect(viewportIssue(sheet, vp)).toBeNull();
+    expect([...new Set(r.sheetIds.flatMap((id) => elementosDaFolha(s, id)))].sort()).toEqual(['b1', 'c1', 'e1', 'f1']);
+    for (const id of r.sheetIds) conferirFolha(s, id);
   });
 
   it('sem elemento com armadura recusa com mensagem; seleção sem armadura também', () => {

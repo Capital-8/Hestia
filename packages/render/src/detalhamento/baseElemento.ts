@@ -7,6 +7,7 @@ import {
   type PosicaoBarra,
   type Project,
 } from '@hestia/model';
+import { tituloDeIguais } from './iguais.ts';
 import type { Vec2 } from '@hestia/geom';
 import type { Lang } from '../i18n.ts';
 import type { PerfilCor } from './estilo.ts';
@@ -35,6 +36,8 @@ export interface GrupoBarras {
 
 export interface BaseElemento {
   marca: string;
+  /** Marca do título dos desenhos (com as peças iguais). */
+  tituloMarca: string;
   barras: BarraLocal[];
   grupos: GrupoBarras[];
   lang: Lang;
@@ -72,7 +75,7 @@ export function montarBase(project: Project, elemento: ElementoEstrutural, marca
     const g = porChave.get(posicao.chave);
     if (g && g.length > 0) grupos.push({ posicao, barras: g });
   }
-  return { marca, barras, grupos, lang: opcoes.lang ?? project.lang ?? 'pt', perfil: opcoes.perfil ?? 'mono', avisos };
+  return { marca, tituloMarca: tituloDeIguais(marca, opcoes.marcasIguais), barras, grupos, lang: opcoes.lang ?? project.lang ?? 'pt', perfil: opcoes.perfil ?? 'mono', avisos };
 }
 
 /** Altura média (z) de uma barra local. */

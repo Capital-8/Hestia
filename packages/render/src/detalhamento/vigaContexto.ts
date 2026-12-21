@@ -15,6 +15,7 @@ import {
   type Project,
   type VaoViga,
 } from '@hestia/model';
+import { tituloDeIguais } from './iguais.ts';
 import type { Lang } from '../i18n.ts';
 import { cotasComPernas, formaDaPosicao } from './formaTrechos.ts';
 import type { PerfilCor } from './estilo.ts';
@@ -69,6 +70,8 @@ export interface ContextoViga {
   beam: Beam;
   tipo: BeamType;
   marca: string;
+  /** Marca do título da elevação (com as vigas iguais). */
+  tituloMarca: string;
   q: QuadroViga;
   apoios: ApoioViga[];
   /** Apoios intermediários (pilares e vigas de apoio que cruzam o eixo) e os vãos derivados, com os nomes `V1a`, `V1b`. */
@@ -215,6 +218,7 @@ export function montarContextoViga(project: Project, beamId: string, opcoes: Opc
     beam,
     tipo,
     marca,
+    tituloMarca: tituloDeIguais(marca, opcoes.marcasIguais),
     q,
     apoios: apoiosDaViga(project, beam, q.L),
     intermediarios,

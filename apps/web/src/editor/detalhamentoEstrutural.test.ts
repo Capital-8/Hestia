@@ -16,9 +16,11 @@ import {
   type ArmaduraDef,
   type Element,
   type Project,
+  viewportIssue,
 } from '@hestia/model';
 import { editor } from './controller.ts';
 import { colocarDetalheNaPrancha } from './detalhamentoAcoes.ts';
+import { blocosDaPrancha, detalharElemento } from '@hestia/render';
 import { layoutDetalheEmPapel } from './detalheLayout.ts';
 import {
   estadoDetalhe,
@@ -50,6 +52,7 @@ function projetoPequeno(): ProjectStore {
     type: 'upsertSlabType',
     slabType: {
       ...s.project.slabTypes['ls_mac12']!,
+      estrutural: true,
       armadura: [
         { papel: 'malha', direcao: 'x', face: 'inferior', bitolaMm: 8, espacamentoCm: 15, gancho: 90 },
         { papel: 'malha', direcao: 'y', face: 'inferior', bitolaMm: 6.3, espacamentoCm: 20, gancho: 90 },
@@ -180,34 +183,53 @@ describe('detalhamento estrutural no app: lista, estado e aba', () => {
 });
 
 describe('colocar o detalhamento na prancha', () => {
-  it('cria a prancha quando não há nenhuma e insere as partes do elemento na maior escala padrão que cabe', () => {
+  const vistas = (s: ProjectStore, sheetId: string) => sheetOf(s.project, sheetId)!.viewports;
+
+  it('cria a folha do tipo e do pavimento com a composição da aba, sem moldura e sem repetir', () => {
     const s = projetoPequeno();
     const r = colocarDetalheNaPrancha(s, 'v1');
     expect(r.criouPrancha).toBe(true);
-    expect(r.viewportIds).toHaveLength(2);
     const sheet = sheetOf(s.project, r.sheetId)!;
-    expect(sheet.viewports).toHaveLength(2);
-    expect(sheet.viewports.map((v) => v.scale)).toEqual([20, 20]);
-    expect(sheet.viewports.map((v) => (v.view.kind === 'armaduraDetail' ? v.view.part : null))).toEqual(['elevation', 'section']);
-    expect(sheet.viewports.every((v) => v.view.kind === 'armaduraDetail' && v.view.elementId === 'v1')).toBe(true);
+    expect(sheet.name).toBe(`Vigas – ${s.project.levels.find((n) => n.id === 'lv_0')!.name}`);
+    expect(sheet.size).toBe('A1');
+    const det = detalharElemento(s.project, 'v1', { lang: 'pt', perfil: 'cor' })!;
+    const desenhos = vistas(s, r.sheetId).map((v) => (v.view.kind === 'armaduraDetail' ? v.view.desenho : null));
+    expect(desenhos).toEqual(blocosDaPrancha(det).map((b) => b.desenho));
+    expect(vistas(s, r.sheetId).every((v) => v.view.kind === 'armaduraDetail' && v.view.elementId === 'v1' && v.frame === false)).toBe(true);
+    for (const v of vistas(s, r.sheetId)) expect(viewportIssue(sheet, v)).toBeNull();
+
+    // Pedir de novo abre a folha que já tem o desenho, sem duplicar.
+    const de_novo = colocarDetalheNaPrancha(s, 'v1');
+    expect(de_novo.sheetId).toBe(r.sheetId);
+    expect(de_novo.criouPrancha).toBe(false);
+    expect(projectSheets(s.project)).toHaveLength(1);
+    expect(vistas(s, r.sheetId)).toHaveLength(r.viewportIds.length);
     // Um único desfazer remove a prancha inteira (prancha + vistas).
     s.undo();
     expect(projectSheets(s.project)).toHaveLength(0);
   });
 
-  it('escolhe uma prancha existente ou cria outra quando pedido', () => {
+  it('separa pilares, vigas e fundação em folhas próprias e respeita a folha escolhida', () => {
     const s = projetoPequeno();
     const r1 = colocarDetalheNaPrancha(s, 'c1');
-    expect(r1.criouPrancha).toBe(true);
-    expect(sheetOf(s.project, r1.sheetId)!.viewports.map((v) => v.scale)).toEqual([20, 20]);
+    expect(sheetOf(s.project, r1.sheetId)!.name.startsWith('Pilares – ')).toBe(true);
+    const antes = vistas(s, r1.sheetId).length;
     const r2 = colocarDetalheNaPrancha(s, 'v1', { sheetId: r1.sheetId });
     expect(r2.criouPrancha).toBe(false);
     expect(r2.sheetId).toBe(r1.sheetId);
-    expect(sheetOf(s.project, r1.sheetId)!.viewports).toHaveLength(4);
-    const r3 = colocarDetalheNaPrancha(s, 's1', { nova: true });
+    expect(vistas(s, r1.sheetId)).toHaveLength(antes + r2.viewportIds.length);
+    const r3 = colocarDetalheNaPrancha(s, 's1');
     expect(r3.criouPrancha).toBe(true);
-    expect(r3.sheetId).not.toBe(r1.sheetId);
-    expect(sheetOf(s.project, r3.sheetId)!.viewports.map((v) => v.scale)).toEqual([10, 10]);
+    expect(sheetOf(s.project, r3.sheetId)!.name).toBe('Fundação');
+    const r4 = colocarDetalheNaPrancha(s, 'e1');
+    expect(r4.sheetId).toBe(r3.sheetId);
+  });
+
+  it('laje vai para a folha de lajes do pavimento', () => {
+    const s = projetoPequeno();
+    const r = colocarDetalheNaPrancha(s, 'l1');
+    expect(sheetOf(s.project, r.sheetId)!.name.startsWith('Lajes – ')).toBe(true);
+    expect(r.viewportIds.length).toBeGreaterThan(0);
   });
 });
 

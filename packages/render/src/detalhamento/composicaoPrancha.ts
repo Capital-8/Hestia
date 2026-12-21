@@ -10,6 +10,7 @@ import { emptyParts, type ViewportParts } from '../sheet/types.ts';
 import { detalharBloco } from './bloco.ts';
 import { tamanhoDoDesenhoMm } from './compor.ts';
 import { detalharEstaca } from './estaca.ts';
+import { marcasIguaisDoElemento } from './iguais.ts';
 import { detalharLaje } from './laje.ts';
 import { detalharArmacaoDoNivel } from './lajeNivel.ts';
 import { ajustesDePenas, aplicarPenas } from './penas.ts';
@@ -89,9 +90,10 @@ export function desenhosDaVista(project: Project, fonte: FonteDaPrancha, lang: L
   const ids = fonte.desenho.split(JUNTAR);
   const e = project.elements[fonte.elementId];
   if (!e) return [];
-  const opcoes: OpcoesDetalhe = { lang, perfil: PERFIL };
+  const nivel = ids[0]!.startsWith('nivel-');
+  const opcoes: OpcoesDetalhe = { lang, perfil: PERFIL, ...(nivel ? {} : { marcasIguais: marcasIguaisDoElemento(project, fonte.elementId) }) };
   // A planta do pavimento é pedida por uma laje do nível (a vista continua presa a um elemento do modelo).
-  const det = ids[0]!.startsWith('nivel-') ? (isSlab(e) ? detalharArmacaoDoNivel(project, e.levelId, opcoes) : null) : detalharElemento(project, fonte.elementId, opcoes);
+  const det = nivel ? (isSlab(e) ? detalharArmacaoDoNivel(project, e.levelId, opcoes) : null) : detalharElemento(project, fonte.elementId, opcoes);
   if (!det) return [];
   const comPenas = aplicarPenas(det, ajustesDePenas(penTableOf(project), PERFIL));
   return comPenas.desenhos.filter((d) => ids.includes(d.id));
