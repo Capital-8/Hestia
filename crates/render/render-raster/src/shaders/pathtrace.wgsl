@@ -233,11 +233,15 @@ fn pt_safe_normalize(v: vec3<f32>, fallback: vec3<f32>) -> vec3<f32> {
     return v * inverseSqrt(l2);
 }
 
-fn pt_sanitize_rgb(c: vec3<f32>) -> vec3<f32> {
-    let r = select(0.0, c.r, c.r >= 0.0 && c.r < PT_HDR_F16_MAX);
-    let g = select(0.0, c.g, c.g >= 0.0 && c.g < PT_HDR_F16_MAX);
-    let b = select(0.0, c.b, c.b >= 0.0 && c.b < PT_HDR_F16_MAX);
+fn pt_sanitize_finite(c: vec3<f32>) -> vec3<f32> {
+    let r = select(0.0, c.r, c.r >= 0.0 && c.r < 1e30);
+    let g = select(0.0, c.g, c.g >= 0.0 && c.g < 1e30);
+    let b = select(0.0, c.b, c.b >= 0.0 && c.b < 1e30);
     return vec3<f32>(r, g, b);
+}
+
+fn pt_sanitize_rgb(c: vec3<f32>) -> vec3<f32> {
+    return min(pt_sanitize_finite(c), vec3<f32>(PT_HDR_F16_MAX));
 }
 
 // Orienta e restringe a normal perturbada ao hemisfério da normal geométrica e voltada para a câmera.
@@ -408,9 +412,20 @@ fn pt_glass_tint(surf: GpuTriSurface) -> vec3<f32> {
     }
     let opacity = clamp(surf.albedo_metal.a, 0.0, 1.0);
     let base = clamp(surf.albedo_metal.rgb, vec3<f32>(0.05), vec3<f32>(0.99));
-    // Mistura proporcional à opacidade arquitetônica (a mesma composição alfa da prévia). Antes a mistura era 0,55 + 0,90·opacidade:
-    // vidro claro de janela (35 %) passava só 46/68/78 % por vista e a captura saía esverdeada em relação à prévia.
-    return mix(vec3<f32>(0.98), base, clamp(opacity, 0.10, 0.60));
+    // Leve matiz mineral verde-azulado para vidros claros arquitetônicos (sem alterar vidros coloridos).
+    let is_clear = min(base.r, min(base.g, base.b)) > 0.72;
+    let mineral = select(base, base * vec3<f32>(0.955, 0.992, 0.988), is_clear);
+    return mix(vec3<f32>(0.985), mineral, clamp(opacity, 0.12, 0.62));
+}
+
+fn pt_glass_tint_view(surf: GpuTriSurface, cos_i: f32) -> vec3<f32> {
+    let base_tint = pt_glass_tint(surf);
+    if (pt_is_water(surf)) {
+        return base_tint;
+    }
+    // Espessura aparente cresce em incidência rasante: bordas ficam sutilmente mais escuras e saturadas.
+    let path = clamp(1.0 / max(cos_i, 0.35), 1.0, 2.8);
+    return clamp(pow(max(base_tint, vec3<f32>(1e-4)), vec3<f32>(0.55 + 0.45 * path)), vec3<f32>(0.05), vec3<f32>(0.995));
 }
 
 fn pt_glass_shadow_tint(surf: GpuTriSurface) -> vec3<f32> {
@@ -1175,7 +1190,7 @@ fn pt_shadow_visibility(origin: vec3<f32>, dir: vec3<f32>, max_t: f32) -> vec3<f
 }
 
 fn pt_clamp_firefly(rad: vec3<f32>, max_comp: f32) -> vec3<f32> {
-    let r = pt_sanitize_rgb(rad);
+    let r = pt_sanitize_finite(rad);
     let peak = max(r.r, max(r.g, r.b));
     if (peak > max_comp && max_comp > 0.0) {
         return r * (max_comp / peak);
@@ -2010,7 +2025,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                         }
                         next_origin = cur_glass_p + oriented_n * PT_RAY_BIAS_M;
                     } else if (thin) {
-                        let tint = pt_glass_tint(gsurf);
+                        let tint = pt_glass_tint_view(gsurf, cos_i);
                         next_dir = cur_ray_dir;
                         if (g_rough > 0.04) {
                             let ug2 = pt_lds2(pixel_seed, global_s, 32u + glass_steps);
@@ -2028,7 +2043,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                             next_dir = normalize(refr);
                             next_origin = cur_glass_p - oriented_n * PT_RAY_BIAS_M;
                             if (!from_back) {
-                                throughput = throughput * pt_glass_tint(gsurf);
+                                throughput = throughput * pt_glass_tint_view(gsurf, cos_i);
                             }
                             if (water) {
                                 // Entrou na água: passa a pagar a absorção; saiu: volta ao ar.

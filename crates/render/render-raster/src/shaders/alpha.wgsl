@@ -423,10 +423,10 @@ fn fabric_back_glow(surf: GlassSurface) -> vec3<f32> {
 fn fs_alpha_transmit(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let surf = eval_glass_surface(in, front);
     if (surf.is_water) {
-        // Água: sem tinta na interface; absorção Beer–Lambert + cáustica celular coerente quando há sol.
+        // Água: sem tinta na interface; absorção Beer–Lambert proporcional ao ângulo de refração + cáustica suave.
         let m = materials[in.material];
-        let cos_r = sqrt(max(1.0 - (1.0 - surf.n_dot_v * surf.n_dot_v) / (1.33 * 1.33), 0.0));
-        let path = 2.0 * AL_WATER_DEPTH_M / max(cos_r, 0.6);
+        let cos_r = sqrt(max(1.0 - (1.0 - surf.n_dot_v * surf.n_dot_v) / (1.333 * 1.333), 0.0));
+        let path = 2.0 * AL_WATER_DEPTH_M / max(cos_r, 0.45);
         let t_water = exp(-surf.water_sigma * path);
         let sun = normalize(frame.sun_dir.xyz);
         let sun_up = smoothstep(0.03, 0.15, sun.z);
