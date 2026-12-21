@@ -6,8 +6,7 @@ import { alturaInstalacao, criarPecaEletrica, ligacoesParede } from './pecasElet
 import { ALTURAS_PADRAO_ELETRICA } from './alturasPadraoEletrica.ts';
 import { deEletrico, dimensao, ligacaoEletrica, parametroDnEletrico, parametroPotencia, parametroTensao } from './eletricaApoio.ts';
 import { parametroLed } from './pecasEletricasPlacas.ts';
-import { PASSO_TECLAS_REF, molduraJanelaRef, placaBaseReferencia, teclaNaJanela, LARG_MODULO_REF, ALT_MODULO_REF } from './pecasEletricasReferencia031.ts';
-import { FACE, MAT_MODULO_VERMELHO, MAT_PLACA_BRANCA, corpo } from './pecasEletricasPlacas.ts';
+import { PASSO_2_TECLAS_REF, PASSO_3_TECLAS_REF, corposTeclasReferencia } from './pecasEletricasReferencia031.ts';
 import { simboloInterruptorEsquematico } from './mepSimbolosEletrica.ts';
 
 /*
@@ -53,20 +52,11 @@ function tipoInterruptor(nome: string): Tipo[] {
 }
 
 /**
- * Corpos da placa 4×2 com 2 ou 3 teclas separadas (cada tecla 38 × 17,7 mm, moldura própria, passo de 20,9 mm). A face
- * branca (127 V) ou vermelha (220 V) fica atrás das teclas, preenchendo a faixa da janela, como na referência.
+ * Corpos da placa 4×2 com 2 ou 3 teclas separadas (cada uma com a moldura e a janela do simples, sem faixa contínua).
+ * Passo de 46,8 mm (duplo) e 23,2 mm (triplo), medido nas fotos de referência.
  */
 function corposInterruptorModular(quantidade: 2 | 3): Corpo[] {
-  const altura = `(${PASSO_TECLAS_REF}) * ${quantidade - 1} + ${ALT_MODULO_REF}`;
-  const face = (id: string, material: string, tensao: string) =>
-    corpo(id, 'Face do módulo (interruptor)', 'tampa', { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: LARG_MODULO_REF, altura, raioCanto: '0' }, comprimento: `max(0.2, P - 3 - (-4.2))` }, ['L / 2', '-4.2', 'hInst + A / 2'], material, FACE, { quando: `tensao == ${tensao}` });
-  const saida: Corpo[] = [...placaBaseReferencia(), face('interruptor_face_clara', MAT_PLACA_BRANCA, '127'), face('interruptor_face_vermelha', MAT_MODULO_VERMELHO, '220')];
-  for (let k = 1; k <= quantidade; k++) {
-    const dev = (quantidade + 1) / 2 - k;
-    const z = dev === 0 ? 'hInst + A / 2' : `hInst + A / 2 + (${dev}) * ${PASSO_TECLAS_REF}`;
-    saida.push(molduraJanelaRef(`interruptor_moldura${k}`, z), ...teclaNaJanela(`interruptor_tecla${k}`, z));
-  }
-  return saida;
+  return corposTeclasReferencia(quantidade, quantidade === 2 ? PASSO_2_TECLAS_REF : PASSO_3_TECLAS_REF);
 }
 
 /**
@@ -75,7 +65,7 @@ function corposInterruptorModular(quantidade: 2 | 3): Corpo[] {
  */
 function ligacoesInterruptorModular(quantidade: 2 | 3): Ligacao[] {
   const base = ligacoesParede();
-  const passo = PASSO_TECLAS_REF;
+  const passo = quantidade === 2 ? PASSO_2_TECLAS_REF : PASSO_3_TECLAS_REF;
   const retornos: Ligacao[] = [];
   for (let k = 1; k <= quantidade; k++) {
     const deslocamento = ((quantidade + 1) / 2 - k);

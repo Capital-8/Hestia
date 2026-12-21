@@ -151,8 +151,9 @@ describe('cartões prontos Interruptor duplo e Interruptor triplo (ficha elet-fi
       const ids = new Set((f.corpos ?? []).map((c) => c.id));
       expect(ids.has('espelho')).toBe(true);
       expect(ids.has('caixaFundo4x2')).toBe(true);
-      expect(ids.has('interruptor_face_clara')).toBe(true);
-      expect(ids.has('interruptor_face_vermelha')).toBe(true);
+      // Sem faixa contínua atrás das teclas (era a "janela única" errada): cada tecla tem só a sua moldura e janela.
+      expect(ids.has('interruptor_face_clara')).toBe(false);
+      expect(ids.has('interruptor_face_vermelha')).toBe(false);
       expect(f.corpos?.find((c) => c.id === 'espelho')?.quadro.origem[0]).toBe('L / 2');
       for (let k = 1; k <= quantidade; k++) {
         expect(ids.has(`interruptor_tecla${k}_clara`), `tecla ${k}`).toBe(true);

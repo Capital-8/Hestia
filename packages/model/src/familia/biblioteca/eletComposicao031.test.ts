@@ -85,12 +85,12 @@ describe('composições de placa 4×2 (elet-oito-modelos, fase 2)', () => {
     expect(Math.abs(zs[0]! - zs[1]!)).toBeCloseTo(46.8, 6);
   });
 
-  it('tomada tripla: passo de 26 mm entre os três módulos', () => {
+  it('tomada tripla: passo de 20,9 mm entre os três módulos (medido nas fotos)', () => {
     const f = familia('fam_tomada_tripla_4x2');
     const env = ambiente(f);
     const zs = (f.corpos ?? []).filter((c) => c.nome === 'Moldura da janela').map((c) => numero(c.quadro.origem[2] as string, env));
-    expect(Math.abs(zs[0]! - zs[1]!)).toBeCloseTo(26, 6);
-    expect(Math.abs(zs[1]! - zs[2]!)).toBeCloseTo(26, 6);
+    expect(Math.abs(zs[0]! - zs[1]!)).toBeCloseTo(20.9, 6);
+    expect(Math.abs(zs[1]! - zs[2]!)).toBeCloseTo(20.9, 6);
   });
 
   it('interruptor + 1 tomada: a tecla fica acima da tomada e a altura padrão é a do interruptor (1,10 m)', () => {

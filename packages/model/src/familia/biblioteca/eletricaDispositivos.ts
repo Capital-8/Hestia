@@ -1,6 +1,6 @@
 import type { Familia, Parametro, Tipo } from '../tipos.ts';
 import type { Ligacao } from '../tiposLigacao.ts';
-import type { Simbolo2D } from '../tiposRepresentacao.ts';
+import type { ClasseIfc, Simbolo2D } from '../tiposRepresentacao.ts';
 import { deEletrico, dimensao, familiaEletrica, ligacaoEletrica, parametroDnEletrico, parametroPotencia, parametroTensao, tiposDn } from './eletricaApoio.ts';
 import { diametroEntradaEletroduto, entradasDeEletroduto } from './eletricaEntradas.ts';
 import { corposComposicaoReferencia, corposInterruptorReferencia, corposTomadaReferencia, PASSO_2_MODULOS_REF, PASSO_3_MODULOS_REF } from './pecasEletricasReferencia031.ts';
@@ -82,7 +82,7 @@ function familiaComposicao(
   itens: readonly ('tecla' | 'tomada')[],
   passo: string,
   hInstValor: typeof HINST_TOMADA,
-  classeIfc: string,
+  classeIfc: ClasseIfc,
   simbolo: Simbolo2D,
 ): Familia {
   return familiaEletrica({

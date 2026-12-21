@@ -36,12 +36,18 @@ export const RAIO_PLACA_REF = '5';
 export const JANELA_MODULO_REF: JanelaPlaca = { largura: 'L * 0.5', altura: 'A * 0.155', dz: 'A * 0.01' };
 /** Compatibilidade: a tomada simples usa a mesma janela de módulo. */
 export const JANELA_TOMADA_REF = JANELA_MODULO_REF;
-/** Passo vertical entre teclas do duplo e do triplo (mm, centro a centro). */
-export const PASSO_TECLAS_REF = '20.9';
-/** Passo entre 2 módulos empilhados (tomada dupla, interruptor + 1 tomada). */
+/**
+ * Passos medidos nas fotos de referência (folha de 8 modelos, centro a centro, placa de 114 mm): duas teclas do duplo
+ * a 46,8 mm, três teclas do triplo a ~23,2 mm (adotado 23,4 = 46,8 / 2, a mesma regra do simples com n teclas:
+ * passo 46,8 / (n − 1), com `max(1, n − 1)` para não dividir por zero no simples).
+ */
+export const PASSO_2_TECLAS_REF = '46.8';
+export const PASSO_3_TECLAS_REF = '23.4';
+export const PASSO_TECLAS_N_REF = '46.8 / max(1, n - 1)';
+/** Passo entre 2 módulos empilhados (tomada dupla, interruptor + 1 tomada), medido nas fotos: 46,8 mm. */
 export const PASSO_2_MODULOS_REF = '46.8';
-/** Passo entre 3 módulos empilhados (tomada tripla, interruptor + 2 tomadas). */
-export const PASSO_3_MODULOS_REF = '26';
+/** Passo entre 3 módulos empilhados (tomada tripla, interruptor + 2 tomadas), medido nas fotos: ~21 mm. */
+export const PASSO_3_MODULOS_REF = '20.9';
 
 /** Frente dos módulos de referência: 0,2 mm à frente da face da placa maciça. */
 const FRENTE_MODULO_REF = '-6.2';
@@ -144,8 +150,22 @@ export function corposTomadaReferencia(corrente: 10 | 20 = 10): Corpo[] {
 
 /** Interruptor de 1 a 3 teclas: cada tecla com a janela e a moldura próprias, empilhadas com passo de 20,9 mm. */
 export function corposInterruptorReferencia(): Corpo[] {
-  const z = `hInst + A / 2 + ((n + 1) / 2 - i) * ${PASSO_TECLAS_REF}`;
+  const z = `hInst + A / 2 + ((n + 1) / 2 - i) * (${PASSO_TECLAS_N_REF})`;
   return [...placaBaseReferencia(), molduraJanelaRef('interruptor_moldura', z, 'teclas'), ...teclaNaJanela('interruptor_tecla', z, 'teclas')];
+}
+
+/**
+ * Duplo ou triplo avulso: `quantidade` teclas separadas na mesma placa, cada uma com a moldura e a janela do simples (sem
+ * faixa contínua atrás), centradas e empilhadas com `passo` (mm). Ids `interruptor_moldura<k>` e `interruptor_tecla<k>`.
+ */
+export function corposTeclasReferencia(quantidade: 2 | 3, passo: string): Corpo[] {
+  const saida: Corpo[] = [...placaBaseReferencia()];
+  for (let k = 1; k <= quantidade; k++) {
+    const dev = (quantidade + 1) / 2 - k;
+    const z = dev === 0 ? 'hInst + A / 2' : `hInst + A / 2 + (${dev}) * ${passo}`;
+    saida.push(molduraJanelaRef(`interruptor_moldura${k}`, z), ...teclaNaJanela(`interruptor_tecla${k}`, z));
+  }
+  return saida;
 }
 
 /**
