@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isComponent, pontoNoMundo, type Component } from '@hestia/model';
+import { familiaDaBiblioteca, isComponent, pontoNoMundo, type Component } from '@hestia/model';
 import { ligacaoNoMundo, resolverComponente } from '@hestia/engine';
 import { opcoesTubo } from './tuboTool.ts';
 import { clickAt, makeEnv, tool } from './testEnv.ts';
@@ -105,5 +105,42 @@ describe.each(LINHAS)('%s no traçado real da ferramenta Tubo', (_rotulo, fam) =
         expect(d, `${reta.id} boca ${p.id} a ${d.toFixed(3)} m do centro`).toBeGreaterThan(0.15);
       }
     }
+  });
+});
+
+describe('projeto salvo na 0.2.9 (tê de eletrocalha com portas no plano XY)', () => {
+  /*
+   * A 0.2.9 publicou `fam_eletrocalha_te` com as portas no plano XY (principal em X, ramal em +Y). A biblioteca passou a ter o tê no plano XZ.
+   * Cada projeto guarda a SUA cópia da família (`componentFamilies`) e a ferramenta Tubo nunca a sobrescreve: um arquivo antigo segue com
+   * as portas antigas, sem migração de pose. (Leito, perfilada, cruzamento e curva 45 nunca foram publicados.)
+   */
+  it('a cópia antiga fica no projeto e a ferramenta Tubo não a troca pela da biblioteca', () => {
+    const ctx = makeEnv();
+    ctx.env.gridStep = () => 0.01;
+    ctx.env.options().componentFamilyId = 'fam_eletrocalha_reta';
+    opcoesTubo.dn = 100;
+    opcoesTubo.z = 0.5;
+    opcoesTubo.declividade = 0;
+    opcoesTubo.modoCota = 'subir_primeiro';
+    opcoesTubo.usarDeclividadePadrao = false;
+    const antigo = structuredClone(familiaDaBiblioteca('fam_eletrocalha_te')!);
+    antigo.ligacoes = [
+      { ...antigo.ligacoes![0]!, posicao: ['0 - Ce', '0', '0'], direcao: ['-1', '0', '0'] },
+      { ...antigo.ligacoes![1]!, posicao: ['Ce', '0', '0'], direcao: ['1', '0', '0'] },
+      { ...antigo.ligacoes![2]!, posicao: ['0', 'A / 2 + Ce', '0'], direcao: ['0', '1', '0'] },
+    ];
+    ctx.store.exec({ type: 'upsertFamily', family: antigo });
+    const b = tool('tubo', ctx.env);
+    for (const [x, y] of [[0, 0], [2, 0]] as const) clickAt(b, x, y);
+    b.cancel();
+    const t = tool('tubo', ctx.env);
+    for (const [x, y] of [[1, 0.01], [1, 1]] as const) clickAt(t, x, y);
+    const guardada = ctx.store.project.componentFamilies?.fam_eletrocalha_te;
+    expect(guardada?.ligacoes?.map((l) => l.posicao.join(','))).toEqual(antigo.ligacoes.map((l) => l.posicao.join(',')));
+    const te = Object.values(ctx.store.project.elements).filter(isComponent).find((c) => c.familyId === 'fam_eletrocalha_te');
+    expect(te, 'tê gerado com a família antiga').toBeDefined();
+    const ligs = resolverComponente(ctx.store.project, te!).ligacoes ?? [];
+    expect(ligs.map((l) => l.id)).toEqual(['a', 'b', 'c']);
+    expect(ligs.find((l) => l.id === 'c')?.posicao[1]).toBeCloseTo(0.225, 6); // A / 2 + Ce em metros (A = 50 mm, Ce = 200 mm)
   });
 });

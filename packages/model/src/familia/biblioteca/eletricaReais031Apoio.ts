@@ -195,34 +195,48 @@ export function familiaReal(d: DadosReais): Familia {
   };
 }
 
-/** Ondas por módulo do corrugado e passo alvo entre cristas (mm): o módulo repete até cobrir L com o passo constante. */
+/** Ondas por módulo do corrugado e passo entre cristas (múltiplo do De: mais ondas num tubo fino, poucas triângulos por metro). */
 const ONDAS_POR_MODULO = 16;
-const PASSO_CORRUGADO = 14;
+const PASSO_CORRUGADO = 'max(De * 1.2, 26)';
 
 /**
- * Corpos do tubo corrugado: parede externa em onda triangular (crista no De, vale `amp` abaixo) e parede interna lisa (Di),
- * em UM módulo de 16 ondas repetido ao longo de L. O número de módulos acompanha L (passo entre cristas ~14 mm, no mínimo
- * `minOndas` ondas no trecho), então o anel aparece em qualquer comprimento sem pontos demais por corpo nem triângulos
- * desperdiçados na parede interna. 10 segmentos na volta: a normal é suave e a silhueta de um tubo de 20–32 mm não revela o
- * decágono. Cada módulo termina em crista, então a onda continua sem emenda no módulo seguinte.
+ * Parâmetros derivados do corrugado (calculados uma vez por trecho, não um por ponto do perfil): `nMod` módulos de 16 ondas
+ * cobrem L com passo ~1,2·De (no mínimo `minOndas` ondas no trecho), `lMod` é o comprimento de cada módulo, `zOnda` a meia onda,
+ * e `rc`/`ri`/`rv` os raios de crista, da parede interna e de vale (crista − `amp`, nunca abaixo da parede interna). `de`, `di` e `amp` são expressões.
  */
-export function corposCorrugados(material: string, de: string, di: string, amp: string, minOndas = '0'): Corpo[] {
-  const modulos = `max(1, round(max(L / ${PASSO_CORRUGADO}, ${minOndas}) / ${ONDAS_POR_MODULO}))`;
+export function parametrosCorrugados(de: string, di: string, amp: string, minOndas = '0'): Parametro[] {
+  return [
+    derivado('nMod', 'Módulos de ondas', `max(1, round(max(L / (${PASSO_CORRUGADO}), ${minOndas}) / ${ONDAS_POR_MODULO}))`),
+    derivado('lMod', 'Comprimento do módulo de ondas', 'L / nMod'),
+    derivado('zOnda', 'Meia onda', `lMod / ${2 * ONDAS_POR_MODULO}`),
+    derivado('rc', 'Raio das cristas', `${de} / 2`),
+    derivado('ri', 'Raio da parede interna', `${di} / 2`),
+    derivado('rv', 'Raio dos vales', `max(ri + 0.2, ${de} / 2 - ${amp})`),
+  ];
+}
+
+/**
+ * Corpos do tubo corrugado: parede externa em onda triangular (crista `rc`, vale `rv`) e parede interna lisa (`ri`), em UM
+ * módulo de 16 ondas repetido ao longo de L (`nMod`, `lMod`, `zOnda`, `rc`, `rv` e `ri` vêm de `parametrosCorrugados`). 8 segmentos
+ * na volta: a normal é suave e a silhueta de um tubo de 20–32 mm não revela o octógono. Cada módulo termina em crista, então a
+ * onda continua sem emenda no módulo seguinte.
+ */
+export function corposCorrugados(material: string): Corpo[] {
   const n = 2 * ONDAS_POR_MODULO;
-  const z = (k: number): string => `${k} * L / (${modulos}) / ${n}`;
+  const z = (k: number): string => (k === 0 ? '0' : `${k} * zOnda`);
   const pontos: Array<[string, string]> = [];
-  for (let k = 0; k <= n; k++) pontos.push([`(${de} / 2 - ${k % 2 === 1 ? amp : '0'})`, z(k)]);
-  pontos.push([`(${di} / 2)`, z(n)], [`(${di} / 2)`, z(0)]);
+  for (let k = 0; k <= n; k++) pontos.push([k % 2 === 1 ? 'rv' : 'rc', z(k)]);
+  pontos.push(['ri', z(n)], ['ri', z(0)]);
   return [
     corpo(
       'tubo',
       'Corrugado ondulado',
       'tubo',
-      { tipo: 'revolucao', perfil: { tipo: 'poligono', pontos }, angulo: '360', segmentos: '10' },
-      ['0', '0', `(i - 1) * L / (${modulos})`],
+      { tipo: 'revolucao', perfil: { tipo: 'poligono', pontos }, angulo: '360', segmentos: '8' },
+      ['0', '0', '(i - 1) * lMod'],
       material,
       undefined,
-      { repetir: modulos },
+      { repetir: 'nMod' },
     ),
   ];
 }

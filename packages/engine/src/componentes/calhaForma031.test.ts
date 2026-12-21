@@ -143,7 +143,7 @@ describe('leito de cabos: escada regular', () => {
 });
 
 describe('eletroduto corrugado: anéis visíveis sem estourar o orçamento de triângulos', () => {
-  it.each(['fam_eletroduto_corrugado_amarelo', 'fam_eletroduto_corrugado_reforcado'])('%s: anel a cada ~14 mm e triângulos proporcionais ao comprimento', (id) => {
+  it.each(['fam_eletroduto_corrugado_amarelo', 'fam_eletroduto_corrugado_reforcado'])('%s: anéis a cada ~1,2·De (mín. 26 mm) e até 1.500 triângulos por metro', (id) => {
     for (const tipo of tiposDe(id)) {
       const um = resolver(id, tipo, { L: 1000 });
       const tres = resolver(id, tipo, { L: 3000 });
@@ -151,11 +151,15 @@ describe('eletroduto corrugado: anéis visíveis sem estourar o orçamento de tr
       const cx = um.r.caixaCorpos!;
       expect(perto(mm(cx.max[0] - cx.min[0]), De, 0.05), `${id}/${tipo} diâmetro externo = crista`).toBe(true);
       expect(perto(mm(cx.max[2] - cx.min[2]), 1000), `${id}/${tipo} comprimento`).toBe(true);
-      // 1000 / 14 ≈ 71 anéis em 4 módulos de 16 ondas (cristas a cada ~14 mm).
-      expect((um.r.corpos ?? []).length).toBe(4);
-      expect(um.tris, `${id}/${tipo} 1 m`).toBeLessThanOrEqual(3400);
-      expect(tres.tris, `${id}/${tipo} 3 m`).toBeLessThanOrEqual(10000);
-      expect(tres.tris / um.tris).toBeLessThan(3.4);
+      // Módulos de 16 ondas repetidos (`nMod`), cada um com `lMod` de comprimento; cada onda tem ~max(1,2·De; 26) mm.
+      const nMod = Number(um.r.env.nMod);
+      expect((um.r.corpos ?? []).length).toBe(nMod);
+      expect(nMod * Number(um.r.env.lMod)).toBeCloseTo(1000, 6);
+      const passo = Number(um.r.env.lMod) / 16;
+      expect(passo, `${id}/${tipo} passo`).toBeGreaterThanOrEqual(Math.max(De * 1.2, 26) * 0.7);
+      expect(passo, `${id}/${tipo} passo`).toBeLessThanOrEqual(Math.max(De * 1.2, 26) * 1.5);
+      expect(um.tris, `${id}/${tipo} 1 m`).toBeLessThanOrEqual(1600);
+      expect(tres.tris, `${id}/${tipo} 3 m`).toBeLessThanOrEqual(4500);
     }
   });
 });

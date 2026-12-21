@@ -132,16 +132,17 @@ export function faixasLaterais(m: Malha, anel: Pt2[], cortes: number[], fechado:
     const tamanho = Math.hypot(somaU, somaV) || 1;
     normalSuave.push([somaU / tamanho, somaV / tamanho]);
   }
-  const vertices = new Map<string, number>();
+  // Índice do vértice já criado por (corte, ponto, lado); chave numérica em vez de texto (esta função roda por vértice).
+  const vertices = new Int32Array(cortes.length * n * 3).fill(-1);
   const vertice = (k: number, i: number, lado: 0 | 1): number => {
-    const chave = suave[i] ? `${k}:${i}` : `${k}:${i}:${lado}`;
-    const existente = vertices.get(chave);
-    if (existente !== undefined) return existente;
+    const chave = (k * n + i) * 3 + (suave[i] ? 0 : 1 + lado);
+    const existente = vertices[chave]!;
+    if (existente >= 0) return existente;
     const normal2 = suave[i] ? normalSuave[i]! : normais[lado === 0 ? (i - 1 + n) % n : i]!;
     const ponto = anel[i]!;
     const { p, n: nn } = mapa(ponto[0], ponto[1], normal2[0], normal2[1], cortes[k]!);
     const idx = adicionarVertice(m, p, nn);
-    vertices.set(chave, idx);
+    vertices[chave] = idx;
     return idx;
   };
   const faixas = fechado ? cortes.length : cortes.length - 1;

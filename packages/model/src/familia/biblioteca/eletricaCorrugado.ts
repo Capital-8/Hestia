@@ -2,7 +2,7 @@ import type { ItemCatalogo } from '../catalogoMep.ts';
 import { CORRUGADO_AMARELO, CORRUGADO_REFORCADO } from '../catalogosMep/eletricaCorrugado.ts';
 import type { Familia } from '../tipos.ts';
 import { ELETRICA, familiaCatalogo } from './kronaEsgotoApoio.ts';
-import { corposCorrugados } from './eletricaReais031Apoio.ts';
+import { corposCorrugados, parametrosCorrugados } from './eletricaReais031Apoio.ts';
 import { tuboCortado } from './kronaReceitas.ts';
 
 /*
@@ -52,15 +52,15 @@ function montar(s: SpecCorrugado): Familia {
     categoria: 'tubulacao', // familiaCatalogo só aceita categorias de tubulação; a real é sobrescrita abaixo
     descricao: s.descricao,
     item: itemDoCorrugado(s),
-    // Parede externa ondulada (anel a cada ~14 mm) e interna lisa; o De é o diâmetro das cristas, o Di o da parede interna.
-    corpos: corposCorrugados(s.material, 'De', 'Di', 'min(2.5, De / 10)'),
+    // Parede externa ondulada (anel a cada ~1,2·De) e interna lisa; o De é o diâmetro das cristas, o Di o da parede interna.
+    corpos: corposCorrugados(s.material),
     ligacoes: base.ligacoes.map((l) => ({ ...l, flexivel: true })),
     ifc: IFC_TUBO,
     caixa: base.caixa,
     fonte: `catálogo do fabricante (${itemDoCorrugado(s).serie}, página ${itemDoCorrugado(s).pagina ?? '?'})`,
     disciplina: 'eletrico',
   });
-  return { ...familia, categoria: 'eletroduto' };
+  return { ...familia, categoria: 'eletroduto', parametros: [...familia.parametros, ...parametrosCorrugados('De', 'Di', 'min(2.5, De / 10)')] };
 }
 
 const SPECS: SpecCorrugado[] = [

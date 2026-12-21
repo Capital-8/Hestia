@@ -74,7 +74,8 @@ describe('família do trecho corrugado (catálogo do corrugado)', () => {
       expect(r.erros).toEqual([]);
       expect(f.corpos).toHaveLength(1);
       expect(f.corpos?.[0]?.forma).toMatchObject({ tipo: 'revolucao' });
-      expect(String(f.corpos?.[0]?.repetir)).toContain('L');
+      expect(f.corpos?.[0]?.repetir).toBe('nMod');
+      expect(f.parametros.some((p) => p.id === 'nMod' && String(p.formula).includes('L'))).toBe(true);
     }
   });
   it('liga nas duas pontas: ligação flexível, encaixe ponta que aceita qualquer outra ponta, domínio eletroduto', () => {
