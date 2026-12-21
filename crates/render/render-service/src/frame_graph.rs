@@ -2791,6 +2791,12 @@ impl FrameGraph {
         }
     }
 
+    /// Bytes estimados mantidos pelo instanciador de vegetação e pelo LRU de texturas GPU.
+    #[must_use]
+    pub fn vegetation_gpu_bytes(&self) -> (u64, u64) {
+        (self.instanced.gpu_bytes(), self.uploader.gpu_texture_bytes())
+    }
+
     /// Executa um frame completo de **prévia**, na ordem de [`PASS_ORDER`] (plano `for_preview`).
     /// O TAA (F4.5) roda com preset ≥ medium e `temporalAA` ligado; nesse caso a projeção jittera.
     pub fn run_frame(&mut self, scene: &SceneSnapshot, camera: &Camera, settings: &RenderSettings) -> Result<Frame, FrameError> {
@@ -3898,6 +3904,8 @@ impl FrameGraph {
             normal_strength: tex_cfg.normal_strength as f32,
             global_anti_tiling: tex_cfg.anti_tiling,
             emissive_scale: lamp_emissive_scale,
+            veg_bark_max_side: plan.texture_max_side.min(512),
+            veg_near_tri_budget: 1_200_000,
         };
         let textures_sig = {
             let mut h = 0xcbf2_9ce4_8422_2325_u64;
@@ -7709,6 +7717,8 @@ impl FrameGraph {
             normal_strength: tex_cfg.normal_strength as f32,
             global_anti_tiling: tex_cfg.anti_tiling,
             emissive_scale: lamp_emissive_scale,
+            veg_bark_max_side: u32::MAX,
+            veg_near_tri_budget: u32::MAX,
         };
         let upload = self
             .uploader

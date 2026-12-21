@@ -735,6 +735,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut no_oidn = false;
     let mut extra_loop_frame = false;
     let mut no_save = false;
+    let mut save_mid: Option<PathBuf> = None;
 
     let mut i = 1;
     while i < args.len() {
@@ -782,6 +783,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "--no-save" => {
                 no_save = true;
                 i += 1;
+            }
+            "--save-mid" if i + 1 < args.len() => {
+                save_mid = Some(PathBuf::from(&args[i + 1]));
+                i += 2;
             }
             "--only" if i + 1 < args.len() => {
                 only = Some(args[i + 1].clone());
@@ -943,6 +948,91 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
         println!("{}", serde_json::to_string_pretty(&report)?);
         fs::write(out_dir.join("cena_ultimo.json"), serde_json::to_string_pretty(&report)?)?;
+    } else if mode == "estresse-previa" {
+        let path = scene_path.ok_or("faltou --scene <json>")?;
+        let raw = fs::read_to_string(&path)?;
+        let val: Value = serde_json::from_str(&raw)?;
+        let snap_val = val.get("snapshot").cloned().unwrap_or_else(|| val.clone());
+        let mut scene: SceneSnapshot = serde_json::from_value(snap_val)?;
+        let enabled = wind_speed > 0.0;
+        let mut ov = wind_override(
+            enabled,
+            f64::from(wind_speed),
+            f64::from(wind_dir_deg),
+            f64::from(wind_gust),
+            f64::from(wind_loop),
+        );
+        if let Some(obj) = ov.params.as_mut() {
+            obj.insert("windPreviewLive".to_owned(), json!(enabled));
+            obj.insert("windMotionBlur".to_owned(), json!(false));
+        }
+        scene.overrides.insert("__hestia_wind".to_owned(), ov);
+
+        let mut scene_settings = default_settings();
+        scene_settings.atmosphere.time_of_day = hour_override.unwrap_or(15.2);
+        let mut graph = render_service::frame_graph::FrameGraph::new(width, height)?;
+        let base_cam = scene.camera;
+        let target = base_cam.target;
+        let dx0 = base_cam.position.x - target.x;
+        let dy0 = base_cam.position.y - target.y;
+        let radius = (dx0 * dx0 + dy0 * dy0).sqrt().max(12.0);
+        let base_ang = dy0.atan2(dx0);
+        let z0 = base_cam.position.z;
+
+        let n_frames = frames.max(2);
+        let mid_idx = n_frames / 2;
+        let mut frame_ms: Vec<f64> = Vec::with_capacity(n_frames as usize);
+        let mut mid_saved = false;
+        for f in 0..n_frames {
+            let ang = base_ang + (f as f32 / n_frames as f32) * TAU * 0.5;
+            let mut cam = base_cam;
+            cam.position = Vec3::new(target.x + radius * ang.cos(), target.y + radius * ang.sin(), z0);
+            let t0 = Instant::now();
+            let frame = graph.run_frame(&scene, &cam, &scene_settings)?;
+            let dt_ms = t0.elapsed().as_secs_f64() * 1000.0;
+            frame_ms.push(dt_ms);
+            if f == mid_idx && !mid_saved {
+                if let Some(ref p) = save_mid {
+                    if let Some(parent) = p.parent() {
+                        fs::create_dir_all(parent)?;
+                    }
+                    let png = render_post::encode_png_srgb_with_alpha(frame.width, frame.height, &frame.pixels, false)?;
+                    fs::write(p, png)?;
+                    mid_saved = true;
+                }
+            }
+        }
+        let (veg_bytes, tex_bytes) = graph.vegetation_gpu_bytes();
+        let frame0_ms = frame_ms[0];
+        let mut steady = frame_ms[1..].to_vec();
+        steady.sort_by(|a, b| a.total_cmp(b));
+        let median_ms = steady[steady.len() / 2];
+        let p95_idx = ((steady.len() as f64 * 0.95).ceil() as usize).saturating_sub(1).min(steady.len() - 1);
+        let p95_ms = steady[p95_idx];
+        let worst_ms = *steady.last().unwrap_or(&frame0_ms);
+        let mib = 1024.0 * 1024.0;
+        let report = json!({
+            "mode": "estresse-previa",
+            "scene": path.display().to_string(),
+            "width": width,
+            "height": height,
+            "frames": n_frames,
+            "wind_enabled": enabled,
+            "wind_speed_kmh": wind_speed,
+            "frame0_ms": frame0_ms,
+            "median_ms": median_ms,
+            "p95_ms": p95_ms,
+            "worst_ms": worst_ms,
+            "veg_gpu_mib": (veg_bytes as f64) / mib,
+            "tex_gpu_mib": (tex_bytes as f64) / mib,
+            "total_tracked_mib": ((veg_bytes + tex_bytes) as f64) / mib,
+        });
+        println!("{}", serde_json::to_string_pretty(&report)?);
+        let out_name = format!(
+            "estresse_{}.json",
+            path.file_stem().and_then(|s| s.to_str()).unwrap_or("ultimo")
+        );
+        fs::write(out_dir.join(format!("{out_name}_{}", if enabled { "on" } else { "off" })), serde_json::to_string_pretty(&report)?)?;
     } else {
         return Err(format!("modo desconhecido: {mode}").into());
     }

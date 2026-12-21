@@ -187,6 +187,12 @@ impl MeshUploader {
         self.cache.is_empty()
     }
 
+    /// Bytes de texturas GPU atualmente residentes no LRU do uploader.
+    #[must_use]
+    pub fn gpu_texture_bytes(&self) -> u64 {
+        self.gpu_textures.bytes()
+    }
+
     /// Imagens CPU registradas por `texture_id` (para atlas alpha do TLAS e amostragem do gramado 3D).
     #[must_use]
     pub fn cpu_images(&self) -> &HashMap<String, Arc<CpuImage>> {
@@ -213,11 +219,9 @@ impl MeshUploader {
     /// A chave é o **tipo de mip** (`srgb`, `normal`, `linear`), não o slot: uma textura ORM
     /// referenciada por roughness/metalness/ao sobe uma única vez e cada slot lê o seu canal (W20d).
     fn drop_derived(&mut self, id: &str) {
-        for kind in ["srgb", "normal", "linear"] {
-            let key = format!("{id}#{kind}");
-            self.chains.remove(&key);
-            self.gpu_textures.remove(&key);
-        }
+        let prefix = format!("{id}#");
+        self.chains.remove_prefix(&prefix);
+        self.gpu_textures.remove_prefix(&prefix);
     }
 
     /// Decodifica um PNG de 8 bits e registra a textura (`TextureError` se o PNG não for suportado).
@@ -227,8 +231,15 @@ impl MeshUploader {
         Ok(())
     }
 
-    /// Sobe a textura `id` para o slot dado (cadeia de mips e GPU, com cache). `None` se não foi registrada.
-    pub(crate) fn texture_for_with_cutoff(&mut self, gpu: &GpuContext, id: &str, slot: TextureSlot, alpha_cutoff: Option<f32>) -> Option<Arc<GpuTexture>> {
+    /// Sobe a textura `id` para o slot dado (cadeia de mips e GPU, com cache), permitindo limitar o lado máximo de uma classe (ex.: casca na prévia).
+    pub(crate) fn texture_for_with_cutoff_and_cap(
+        &mut self,
+        gpu: &GpuContext,
+        id: &str,
+        slot: TextureSlot,
+        alpha_cutoff: Option<f32>,
+        max_side_override: Option<u32>,
+    ) -> Option<Arc<GpuTexture>> {
         let kind = match slot {
             TextureSlot::Color => match alpha_cutoff {
                 Some(cutoff) => MipKind::SrgbAlphaCoverage { cutoff: cutoff.clamp(0.0, 1.0) },
@@ -246,7 +257,12 @@ impl MeshUploader {
             MipKind::Normal => "normal".to_owned(),
             MipKind::LinearData => "linear".to_owned(),
         };
-        let key = format!("{id}#{kind_key}");
+        let eff_max_side = max_side_override.map_or(self.last_texture_max_side, |m| self.last_texture_max_side.min(m));
+        let key = if eff_max_side < self.last_texture_max_side {
+            format!("{id}#{kind_key}@{eff_max_side}")
+        } else {
+            format!("{id}#{kind_key}")
+        };
         if let Some(texture) = self.gpu_textures.get(&key) {
             return Some(texture);
         }
@@ -254,7 +270,7 @@ impl MeshUploader {
         let chain = match self.chains.get(&key) {
             Some(chain) => chain,
             None => {
-                let capped = downscale_to_max_side(&image, self.last_texture_max_side, kind);
+                let capped = downscale_to_max_side(&image, eff_max_side, kind);
                 let built = Arc::new(mip_chain(&capped, kind));
                 // Chain maior que o orçamento inteiro: usada sem cache.
                 self.chains.insert(&key, Arc::clone(&built));
@@ -273,6 +289,18 @@ impl MeshUploader {
     /// coordenada de textura continua vindo do material (`uvSource`: `world` planar em metros, `mesh`
     /// usa os `uvs` da malha; `CONTRATO-CENA §2.4`).
     pub(crate) fn material_entry(&mut self, gpu: &GpuContext, material: &SceneMaterial, config: MaterialUploadConfig, extents: [f32; 4]) -> MaterialEntry {
+        self.material_entry_with_max_side(gpu, material, config, extents, None)
+    }
+
+    /// Como [`Self::material_entry`], com teto opcional de lado máximo por material (ex.: casca na prévia).
+    pub(crate) fn material_entry_with_max_side(
+        &mut self,
+        gpu: &GpuContext,
+        material: &SceneMaterial,
+        config: MaterialUploadConfig,
+        extents: [f32; 4],
+        max_side_override: Option<u32>,
+    ) -> MaterialEntry {
         let slot_texture = |slot: TextureSlot| {
             material
                 .textures
@@ -282,14 +310,20 @@ impl MeshUploader {
         };
         let cov_cutoff = (material.alpha_mode == AlphaMode::Mask)
             .then(|| material.alpha_cutoff.unwrap_or(crate::params::ALPHA_MASK_CUTOFF_DEFAULT));
-        let color = slot_texture(TextureSlot::Color).and_then(|id| self.texture_for_with_cutoff(gpu, &id, TextureSlot::Color, cov_cutoff));
-        let normal = slot_texture(TextureSlot::Normal).and_then(|id| self.texture_for_with_cutoff(gpu, &id, TextureSlot::Normal, None));
-        let rough = slot_texture(TextureSlot::Roughness).and_then(|id| self.texture_for_with_cutoff(gpu, &id, TextureSlot::Roughness, None));
+        let color = slot_texture(TextureSlot::Color)
+            .and_then(|id| self.texture_for_with_cutoff_and_cap(gpu, &id, TextureSlot::Color, cov_cutoff, max_side_override));
+        let normal = slot_texture(TextureSlot::Normal)
+            .and_then(|id| self.texture_for_with_cutoff_and_cap(gpu, &id, TextureSlot::Normal, None, max_side_override));
+        let rough = slot_texture(TextureSlot::Roughness)
+            .and_then(|id| self.texture_for_with_cutoff_and_cap(gpu, &id, TextureSlot::Roughness, None, max_side_override));
         // W20d: cada slot avançado usa o mesmo cache de `roughness`; sem a textura registrada, o shader
         // cai no fator (metalness), em 1,0 (AO) ou em zero (emissivo) — `with_textures` desliga o bit.
-        let metal = slot_texture(TextureSlot::Metalness).and_then(|id| self.texture_for_with_cutoff(gpu, &id, TextureSlot::Metalness, None));
-        let ao = slot_texture(TextureSlot::Ao).and_then(|id| self.texture_for_with_cutoff(gpu, &id, TextureSlot::Ao, None));
-        let emissive = slot_texture(TextureSlot::Emissive).and_then(|id| self.texture_for_with_cutoff(gpu, &id, TextureSlot::Emissive, None));
+        let metal = slot_texture(TextureSlot::Metalness)
+            .and_then(|id| self.texture_for_with_cutoff_and_cap(gpu, &id, TextureSlot::Metalness, None, max_side_override));
+        let ao = slot_texture(TextureSlot::Ao)
+            .and_then(|id| self.texture_for_with_cutoff_and_cap(gpu, &id, TextureSlot::Ao, None, max_side_override));
+        let emissive = slot_texture(TextureSlot::Emissive)
+            .and_then(|id| self.texture_for_with_cutoff_and_cap(gpu, &id, TextureSlot::Emissive, None, max_side_override));
         let mut gpu_material = MaterialGpu::from_material_with_config(material, config);
         let foliage_ext = gpu_material.extents[3];
         gpu_material.extents = extents;

@@ -41,6 +41,10 @@ pub struct MaterialUploadConfig {
     pub normal_strength: f32,
     pub global_anti_tiling: bool,
     pub emissive_scale: f32,
+    /// Teto de resolução das texturas de casca/capitel da vegetação (prévia usa `<= 512`; captura usa `u32::MAX`).
+    pub veg_bark_max_side: u32,
+    /// Orçamento máximo de triângulos LOD0 próximos na prévia (`u32::MAX` na captura).
+    pub veg_near_tri_budget: u32,
 }
 
 impl Default for MaterialUploadConfig {
@@ -50,6 +54,8 @@ impl Default for MaterialUploadConfig {
             normal_strength: 1.0,
             global_anti_tiling: false,
             emissive_scale: 1.0,
+            veg_bark_max_side: u32::MAX,
+            veg_near_tri_budget: u32::MAX,
         }
     }
 }
@@ -730,6 +736,23 @@ impl<V: Clone> ByteLru<V> {
             }
             None => false,
         }
+    }
+
+    /// Remove todas as entradas cujo identificador começa com `prefix`.
+    pub fn remove_prefix(&mut self, prefix: &str) -> usize {
+        let mut removed_count = 0usize;
+        let mut removed_bytes = 0u64;
+        self.entries.retain(|k, v| {
+            if k.starts_with(prefix) {
+                removed_count += 1;
+                removed_bytes += v.cost;
+                false
+            } else {
+                true
+            }
+        });
+        self.bytes = self.bytes.saturating_sub(removed_bytes);
+        removed_count
     }
 
     /// Remove todas as entradas residentes no cache GPU.
