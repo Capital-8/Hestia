@@ -1,8 +1,8 @@
 import type { Vec2 } from '@hestia/geom';
-import { comprimentoDoSegmento, encaixarLigacoes, regrasDoTubo, tipoSemConexoes, type LigacaoNoMundo, type LigacaoResolvida } from '@hestia/engine';
+import { comprimentoDoSegmento, encaixarLigacoes, tipoSemConexoes, type LigacaoNoMundo, type LigacaoResolvida } from '@hestia/engine';
 import { formatQuantity, isComponent, unitsOf, type Id, type Project } from '@hestia/model';
 import { mundoParaVista, pontoDaVista, quadroDaVista, vistaParaMundo, type QuadroVista } from './planoVista.ts';
-import { ehFamiliaDeTubo, ligacoesAbertas, ligacoesAbertasDoDominio, semOrigem, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
+import { ehFamiliaDeTrechoDeTubo, ehFamiliaDeTubo, ligacoesAbertas, ligacoesAbertasDoDominio, regrasDoDominio, semOrigem, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
 import { type BloqueioTubo } from './tuboBloqueio.ts';
 import { extremosDoTubo, tubosDoMesmoSistema, type PontoTubo } from './tuboGeometria.ts';
 import { type MeioDeTubo } from './tuboMeio.ts';
@@ -47,7 +47,7 @@ export function portaCompativelCom(ponta: LigacaoResolvida, c: LigacaoAberta, bi
   const livre = bitolaLivre || (fam !== undefined && !ehFamiliaDeTubo(fam));
   const alvo: LigacaoNoMundo = {
     ...ponta,
-    ...(livre ? { diametro: c.lig.diametro } : {}),
+    ...(livre ? { diametro: c.lig.diametro, dnNominal: c.lig.dnNominal } : {}),
     posicaoMundo: c.lig.posicaoMundo,
     direcaoMundo: [-c.lig.direcaoMundo[0], -c.lig.direcaoMundo[1], -c.lig.direcaoMundo[2]],
   };
@@ -273,7 +273,8 @@ export function resolvePontoTuboNaVista(
     const cat = dono ? proj.componentFamilies?.[dono.familyId]?.categoria : undefined;
     const comEntrada = cat !== 'eletroduto' && cat !== 'tubulacao' && cat !== 'conexao_tubo';
     const dir = porta.lig.direcaoMundo;
-    const daFamilia = dono?.familyId === ctx.familia.id && extremosDoTubo(proj, proj.elements[porta.componentId] as never) !== null;
+    const donoFam = dono ? proj.componentFamilies?.[dono.familyId] : undefined;
+    const daFamilia = donoFam !== undefined && ehFamiliaDeTrechoDeTubo(donoFam) && extremosDoTubo(proj, proj.elements[porta.componentId] as never) !== null;
     const [wx, wy, wz] = porta.lig.posicaoMundo;
     return {
       porta,
@@ -286,7 +287,7 @@ export function resolvePontoTuboNaVista(
       },
     };
   }
-  const regras = regrasDoTubo(ctx.familia.id, ctx.pontas.inicio.dominio);
+  const regras = regrasDoDominio(ctx, proj, ctx.pontas.inicio.dnNominal ?? 0);
   const podeDerivar = meioPermitido && (tipoSemConexoes(ctx.familia.id) !== undefined || Boolean(regras && temConexoes(proj, regras)));
   const meio = !p.alt && podeDerivar
     ? meioDeTuboNaVista(proj, q, tz, tol, { familiaId: ctx.familia.id, excluirCompId: inicio?.alvo?.componentId, hidden })

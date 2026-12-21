@@ -44,7 +44,7 @@ Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele 
 | `fam_tubo_aq` — Tubo de água quente CPVC (reto) | `agua_quente_cpvc` (Água quente CPVC) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | OK (2t+luva×1) | OK (2t) |
 | `fam_tubo_esgoto` — Tubo de esgoto PVC (reto) | sem tipo próprio | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | OK (2t+luva×1) | OK (2t) |
 | `fam_tubo_gas` — Tubo de gás (reto) | `gas_multicamada` (Gás multicamada) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | OK (2t+luva×1) | OK (2t) |
-| `fam_tubo_inc` — Tubo de incêndio (reto) | `incendio_aco` (Incêndio aço) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×2) | OK (2t+luva×1) | OK (2t) |
+| `fam_tubo_inc` — Tubo de incêndio (reto) | `incendio_aco` (Incêndio aço) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | OK (2t+luva×1) | OK (2t) |
 | `fam_tubo_pluvial` — Tubo de águas pluviais PVC (reto) | `pluvial_pvc` (Pluvial PVC) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | OK (2t+luva×1) | OK (2t) |
 | `fam_tubo_vent` — Tubo de ventilação do esgoto PVC (reto) | `vent_pvc` (Ventilação PVC) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | OK (2t+luva×1) | OK (2t) |
 
@@ -90,8 +90,8 @@ Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele 
 | `fam_eletrica_tubo_corte` | S3 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(2.94m) + z(1.42m) | — | não | nenhum (projeção do corpo) |
 | `fam_eletrica_tubo_corte` | S4 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(2.83m) | — | não | nenhum (projeção do corpo) |
 | `fam_eletrica_tubo_corte` | S5 | OK | sim | 5 (3 tubos) | curva90×1, curva45×1 | tubos: 3; peças: {"curva90":1,"curva45":1} | — | não | nenhum (projeção do corpo) |
-| `fam_eletrica_tubo_corte` | S6 | OK | sim | 3 (2 tubos) | te×1 | tubos novos: 2 | rede: conexao_afastada | não | Símbolo de planta |
-| `fam_eletrica_tubo_corte` | S7 | OK | sim | 2 (1 tubos) | reducao×1 | DN 25→20; tubos novos: 1; ligado ao anterior: true | rede: conexao_afastada, dn_incoerente | não | Redução (planta) |
+| `fam_eletrica_tubo_corte` | S6 | OK | sim | 3 (2 tubos) | te×1 | tubos novos: 2 | — | não | Símbolo de planta |
+| `fam_eletrica_tubo_corte` | S7 | OK | sim | 2 (1 tubos) | reducao×1 | DN 25→20; tubos novos: 1; ligado ao anterior: true | rede: dn_incoerente | não | Redução (planta) |
 | `fam_eletrica_tubo_corte` | S8 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(3.00m) | — | não | nenhum (projeção do corpo) |
 | `fam_eletrica_tubo_corte` | S9 | OK | sim | 3 (2 tubos) | curva90×1 | porta: fam_tomada_2p_t.eletroduto DN 25; conectou: true; tubos: x(4.92m) + z(0.94m) | — | não | nenhum (projeção do corpo) |
 | `fam_eletrica_tubo_corte` | S10 | OK | sim | 3 (2 tubos) | luva×1 | tubos: 2; peças: {"luva":1} | — | não | nenhum (projeção do corpo) |
@@ -123,8 +123,8 @@ Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele 
 | `fam_eletroduto_corrugado_amarelo` | S3 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(2.89m) + z(1.39m) | — | não | Símbolo de planta |
 | `fam_eletroduto_corrugado_amarelo` | S4 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(2.83m) | — | não | nenhum (projeção do corpo) |
 | `fam_eletroduto_corrugado_amarelo` | S5 | OK | sim | 5 (3 tubos) | curva90×1, curva45×1 | tubos: 3; peças: {"curva90":1,"curva45":1} | — | não | Símbolo de planta |
-| `fam_eletroduto_corrugado_amarelo` | S6 | OK | sim | 3 (2 tubos) | te×1 | tubos novos: 2 | rede: conexao_afastada | não | Símbolo de planta |
-| `fam_eletroduto_corrugado_amarelo` | S7 | OK | sim | 2 (1 tubos) | reducao×1 | DN 25→20; tubos novos: 1; ligado ao anterior: true | rede: conexao_afastada, dn_incoerente | não | Redução (planta) |
+| `fam_eletroduto_corrugado_amarelo` | S6 | OK | sim | 3 (2 tubos) | te×1 | tubos novos: 2 | — | não | Símbolo de planta |
+| `fam_eletroduto_corrugado_amarelo` | S7 | OK | sim | 2 (1 tubos) | reducao×1 | DN 25→20; tubos novos: 1; ligado ao anterior: true | rede: dn_incoerente | não | Redução (planta) |
 | `fam_eletroduto_corrugado_amarelo` | S8 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(3.00m) | — | não | nenhum (projeção do corpo) |
 | `fam_eletroduto_corrugado_amarelo` | S9 | OK | sim | 3 (2 tubos) | curva90×1 | porta: fam_tomada_2p_t.eletroduto DN 25; conectou: true; tubos: x(4.89m) + z(0.89m) | — | não | Símbolo de planta |
 | `fam_eletroduto_corrugado_amarelo` | S10 | OK | sim | 3 (2 tubos) | luva×1 | tubos: 2; peças: {"luva":1} | — | não | Luva (planta) |
@@ -134,8 +134,8 @@ Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele 
 | `fam_eletroduto_corrugado_amarelo_real` | S3 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(2.91m) + z(1.41m) | — | não | Eletroduto corrugado (planta), Símbolo de planta |
 | `fam_eletroduto_corrugado_amarelo_real` | S4 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(2.83m) | — | não | Eletroduto corrugado (planta) |
 | `fam_eletroduto_corrugado_amarelo_real` | S5 | OK | sim | 5 (3 tubos) | curva90×1, curva45×1 | tubos: 3; peças: {"curva90":1,"curva45":1} | — | não | Eletroduto corrugado (planta), Símbolo de planta |
-| `fam_eletroduto_corrugado_amarelo_real` | S6 | OK | sim | 3 (2 tubos) | te×1 | tubos novos: 2 | rede: conexao_afastada | não | Eletroduto corrugado (planta), Símbolo de planta |
-| `fam_eletroduto_corrugado_amarelo_real` | S7 | OK | sim | 2 (1 tubos) | reducao×1 | DN 20→25; tubos novos: 1; ligado ao anterior: true | rede: conexao_afastada, dn_incoerente | não | Eletroduto corrugado (planta), Redução (planta) |
+| `fam_eletroduto_corrugado_amarelo_real` | S6 | OK | sim | 3 (2 tubos) | te×1 | tubos novos: 2 | — | não | Eletroduto corrugado (planta), Símbolo de planta |
+| `fam_eletroduto_corrugado_amarelo_real` | S7 | OK | sim | 2 (1 tubos) | reducao×1 | DN 20→25; tubos novos: 1; ligado ao anterior: true | rede: dn_incoerente | não | Eletroduto corrugado (planta), Redução (planta) |
 | `fam_eletroduto_corrugado_amarelo_real` | S8 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(3.00m) | — | não | Eletroduto corrugado (planta) |
 | `fam_eletroduto_corrugado_amarelo_real` | S9 | OK | sim | 3 (2 tubos) | curva90×1 | porta: fam_caixa_4x2.c12 DN 20; conectou: true; tubos: x(4.91m) + z(0.86m) | — | não | Eletroduto corrugado (planta), Símbolo de planta |
 | `fam_eletroduto_corrugado_amarelo_real` | S10 | OK | sim | 3 (2 tubos) | luva×1 | tubos: 2; peças: {"luva":1} | — | não | Eletroduto corrugado (planta), Luva (planta) |
@@ -145,8 +145,8 @@ Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele 
 | `fam_eletroduto_corrugado_laranja_real` | S3 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(2.91m) + z(1.41m) | — | não | Eletroduto corrugado (planta), Símbolo de planta |
 | `fam_eletroduto_corrugado_laranja_real` | S4 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(2.83m) | — | não | Eletroduto corrugado (planta) |
 | `fam_eletroduto_corrugado_laranja_real` | S5 | OK | sim | 5 (3 tubos) | curva90×1, curva45×1 | tubos: 3; peças: {"curva90":1,"curva45":1} | — | não | Eletroduto corrugado (planta), Símbolo de planta |
-| `fam_eletroduto_corrugado_laranja_real` | S6 | OK | sim | 3 (2 tubos) | te×1 | tubos novos: 2 | rede: conexao_afastada | não | Eletroduto corrugado (planta), Símbolo de planta |
-| `fam_eletroduto_corrugado_laranja_real` | S7 | OK | sim | 2 (1 tubos) | reducao×1 | DN 20→25; tubos novos: 1; ligado ao anterior: true | rede: conexao_afastada, dn_incoerente | não | Eletroduto corrugado (planta), Redução (planta) |
+| `fam_eletroduto_corrugado_laranja_real` | S6 | OK | sim | 3 (2 tubos) | te×1 | tubos novos: 2 | — | não | Eletroduto corrugado (planta), Símbolo de planta |
+| `fam_eletroduto_corrugado_laranja_real` | S7 | OK | sim | 2 (1 tubos) | reducao×1 | DN 20→25; tubos novos: 1; ligado ao anterior: true | rede: dn_incoerente | não | Eletroduto corrugado (planta), Redução (planta) |
 | `fam_eletroduto_corrugado_laranja_real` | S8 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(3.00m) | — | não | Eletroduto corrugado (planta) |
 | `fam_eletroduto_corrugado_laranja_real` | S9 | OK | sim | 3 (2 tubos) | curva90×1 | porta: fam_caixa_4x2.c12 DN 20; conectou: true; tubos: x(4.91m) + z(0.86m) | — | não | Eletroduto corrugado (planta), Símbolo de planta |
 | `fam_eletroduto_corrugado_laranja_real` | S10 | OK | sim | 3 (2 tubos) | luva×1 | tubos: 2; peças: {"luva":1} | — | não | Eletroduto corrugado (planta), Luva (planta) |
@@ -156,8 +156,8 @@ Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele 
 | `fam_eletroduto_corrugado_reforcado` | S3 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(2.89m) + z(1.39m) | — | não | Símbolo de planta |
 | `fam_eletroduto_corrugado_reforcado` | S4 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(2.83m) | — | não | nenhum (projeção do corpo) |
 | `fam_eletroduto_corrugado_reforcado` | S5 | OK | sim | 5 (3 tubos) | curva90×1, curva45×1 | tubos: 3; peças: {"curva90":1,"curva45":1} | — | não | Símbolo de planta |
-| `fam_eletroduto_corrugado_reforcado` | S6 | OK | sim | 3 (2 tubos) | te×1 | tubos novos: 2 | rede: conexao_afastada | não | Símbolo de planta |
-| `fam_eletroduto_corrugado_reforcado` | S7 | OK | sim | 2 (1 tubos) | reducao×1 | DN 25→20; tubos novos: 1; ligado ao anterior: true | rede: conexao_afastada, dn_incoerente | não | Redução (planta) |
+| `fam_eletroduto_corrugado_reforcado` | S6 | OK | sim | 3 (2 tubos) | te×1 | tubos novos: 2 | — | não | Símbolo de planta |
+| `fam_eletroduto_corrugado_reforcado` | S7 | OK | sim | 2 (1 tubos) | reducao×1 | DN 25→20; tubos novos: 1; ligado ao anterior: true | rede: dn_incoerente | não | Redução (planta) |
 | `fam_eletroduto_corrugado_reforcado` | S8 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(3.00m) | — | não | nenhum (projeção do corpo) |
 | `fam_eletroduto_corrugado_reforcado` | S9 | OK | sim | 3 (2 tubos) | curva90×1 | porta: fam_tomada_2p_t.eletroduto DN 25; conectou: true; tubos: x(4.89m) + z(0.89m) | — | não | Símbolo de planta |
 | `fam_eletroduto_corrugado_reforcado` | S10 | OK | sim | 3 (2 tubos) | luva×1 | tubos: 2; peças: {"luva":1} | — | não | Luva (planta) |
@@ -167,8 +167,8 @@ Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele 
 | `fam_eletroduto_rigido` | S3 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(2.91m) + z(1.41m) | — | não | Símbolo de planta |
 | `fam_eletroduto_rigido` | S4 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(2.83m) | — | não | nenhum (projeção do corpo) |
 | `fam_eletroduto_rigido` | S5 | OK | sim | 5 (3 tubos) | curva90×1, curva45×1 | tubos: 3; peças: {"curva90":1,"curva45":1} | — | não | Símbolo de planta |
-| `fam_eletroduto_rigido` | S6 | OK | sim | 3 (2 tubos) | te×1 | tubos novos: 2 | rede: conexao_afastada | não | Símbolo de planta |
-| `fam_eletroduto_rigido` | S7 | OK | sim | 2 (1 tubos) | reducao×1 | DN 20→25; tubos novos: 1; ligado ao anterior: true | rede: conexao_afastada, dn_incoerente | não | Redução (planta) |
+| `fam_eletroduto_rigido` | S6 | OK | sim | 3 (2 tubos) | te×1 | tubos novos: 2 | — | não | Símbolo de planta |
+| `fam_eletroduto_rigido` | S7 | OK | sim | 2 (1 tubos) | reducao×1 | DN 20→25; tubos novos: 1; ligado ao anterior: true | rede: dn_incoerente | não | Redução (planta) |
 | `fam_eletroduto_rigido` | S8 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(3.00m) | — | não | nenhum (projeção do corpo) |
 | `fam_eletroduto_rigido` | S9 | OK | sim | 3 (2 tubos) | curva90×1 | porta: fam_caixa_4x2.a DN 20; conectou: true; tubos: x(4.91m) + z(0.91m) | — | não | Símbolo de planta |
 | `fam_eletroduto_rigido` | S10 | OK | sim | 3 (2 tubos) | luva×1 | tubos: 2; peças: {"luva":1} | — | não | Luva (planta) |
@@ -178,8 +178,8 @@ Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele 
 | `fam_eletroduto_rigido_aco` | S3 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(2.91m) + z(1.41m) | — | não | Eletroduto rígido (planta), Símbolo de planta |
 | `fam_eletroduto_rigido_aco` | S4 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(2.83m) | — | não | Eletroduto rígido (planta) |
 | `fam_eletroduto_rigido_aco` | S5 | OK | sim | 5 (3 tubos) | curva90×1, curva45×1 | tubos: 3; peças: {"curva90":1,"curva45":1} | — | não | Eletroduto rígido (planta), Símbolo de planta |
-| `fam_eletroduto_rigido_aco` | S6 | OK | sim | 3 (2 tubos) | te×1 | tubos novos: 2 | rede: conexao_afastada | não | Eletroduto rígido (planta), Símbolo de planta |
-| `fam_eletroduto_rigido_aco` | S7 | OK | sim | 2 (1 tubos) | reducao×1 | DN 20→25; tubos novos: 1; ligado ao anterior: true | rede: conexao_afastada, dn_incoerente | não | Eletroduto rígido (planta), Redução (planta) |
+| `fam_eletroduto_rigido_aco` | S6 | OK | sim | 3 (2 tubos) | te×1 | tubos novos: 2 | — | não | Eletroduto rígido (planta), Símbolo de planta |
+| `fam_eletroduto_rigido_aco` | S7 | OK | sim | 2 (1 tubos) | reducao×1 | DN 20→25; tubos novos: 1; ligado ao anterior: true | rede: dn_incoerente | não | Eletroduto rígido (planta), Redução (planta) |
 | `fam_eletroduto_rigido_aco` | S8 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(3.00m) | — | não | Eletroduto rígido (planta) |
 | `fam_eletroduto_rigido_aco` | S9 | OK | sim | 3 (2 tubos) | curva90×1 | porta: fam_caixa_4x2.c12 DN 20; conectou: true; tubos: x(4.91m) + z(0.86m) | rede: incompativel | não | Eletroduto rígido (planta), Símbolo de planta |
 | `fam_eletroduto_rigido_aco` | S10 | OK | sim | 3 (2 tubos) | luva×1 | tubos: 2; peças: {"luva":1} | — | não | Eletroduto rígido (planta), Luva (planta) |
@@ -189,8 +189,8 @@ Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele 
 | `fam_eletroduto_rigido_pvc_cinza` | S3 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(2.91m) + z(1.41m) | — | não | Eletroduto rígido (planta), Símbolo de planta |
 | `fam_eletroduto_rigido_pvc_cinza` | S4 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(2.83m) | — | não | Eletroduto rígido (planta) |
 | `fam_eletroduto_rigido_pvc_cinza` | S5 | OK | sim | 5 (3 tubos) | curva90×1, curva45×1 | tubos: 3; peças: {"curva90":1,"curva45":1} | — | não | Eletroduto rígido (planta), Símbolo de planta |
-| `fam_eletroduto_rigido_pvc_cinza` | S6 | OK | sim | 3 (2 tubos) | te×1 | tubos novos: 2 | rede: conexao_afastada | não | Eletroduto rígido (planta), Símbolo de planta |
-| `fam_eletroduto_rigido_pvc_cinza` | S7 | OK | sim | 2 (1 tubos) | reducao×1 | DN 20→25; tubos novos: 1; ligado ao anterior: true | rede: conexao_afastada, dn_incoerente | não | Eletroduto rígido (planta), Redução (planta) |
+| `fam_eletroduto_rigido_pvc_cinza` | S6 | OK | sim | 3 (2 tubos) | te×1 | tubos novos: 2 | — | não | Eletroduto rígido (planta), Símbolo de planta |
+| `fam_eletroduto_rigido_pvc_cinza` | S7 | OK | sim | 2 (1 tubos) | reducao×1 | DN 20→25; tubos novos: 1; ligado ao anterior: true | rede: dn_incoerente | não | Eletroduto rígido (planta), Redução (planta) |
 | `fam_eletroduto_rigido_pvc_cinza` | S8 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(3.00m) | — | não | Eletroduto rígido (planta) |
 | `fam_eletroduto_rigido_pvc_cinza` | S9 | OK | sim | 3 (2 tubos) | curva90×1 | porta: fam_caixa_4x2.c12 DN 20; conectou: true; tubos: x(4.91m) + z(0.86m) | rede: incompativel | não | Eletroduto rígido (planta), Símbolo de planta |
 | `fam_eletroduto_rigido_pvc_cinza` | S10 | OK | sim | 3 (2 tubos) | luva×1 | tubos: 2; peças: {"luva":1} | — | não | Eletroduto rígido (planta), Luva (planta) |
@@ -200,8 +200,8 @@ Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele 
 | `fam_eletroduto_rigido_pvc_preto` | S3 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(2.91m) + z(1.41m) | — | não | Eletroduto rígido (planta), Símbolo de planta |
 | `fam_eletroduto_rigido_pvc_preto` | S4 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(2.83m) | — | não | Eletroduto rígido (planta) |
 | `fam_eletroduto_rigido_pvc_preto` | S5 | OK | sim | 5 (3 tubos) | curva90×1, curva45×1 | tubos: 3; peças: {"curva90":1,"curva45":1} | — | não | Eletroduto rígido (planta), Símbolo de planta |
-| `fam_eletroduto_rigido_pvc_preto` | S6 | OK | sim | 3 (2 tubos) | te×1 | tubos novos: 2 | rede: conexao_afastada | não | Eletroduto rígido (planta), Símbolo de planta |
-| `fam_eletroduto_rigido_pvc_preto` | S7 | OK | sim | 2 (1 tubos) | reducao×1 | DN 20→25; tubos novos: 1; ligado ao anterior: true | rede: conexao_afastada, dn_incoerente | não | Eletroduto rígido (planta), Redução (planta) |
+| `fam_eletroduto_rigido_pvc_preto` | S6 | OK | sim | 3 (2 tubos) | te×1 | tubos novos: 2 | — | não | Eletroduto rígido (planta), Símbolo de planta |
+| `fam_eletroduto_rigido_pvc_preto` | S7 | OK | sim | 2 (1 tubos) | reducao×1 | DN 20→25; tubos novos: 1; ligado ao anterior: true | rede: dn_incoerente | não | Eletroduto rígido (planta), Redução (planta) |
 | `fam_eletroduto_rigido_pvc_preto` | S8 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(3.00m) | — | não | Eletroduto rígido (planta) |
 | `fam_eletroduto_rigido_pvc_preto` | S9 | OK | sim | 3 (2 tubos) | curva90×1 | porta: fam_caixa_4x2.c12 DN 20; conectou: true; tubos: x(4.91m) + z(0.86m) | rede: incompativel | não | Eletroduto rígido (planta), Símbolo de planta |
 | `fam_eletroduto_rigido_pvc_preto` | S10 | OK | sim | 3 (2 tubos) | luva×1 | tubos: 2; peças: {"luva":1} | — | não | Eletroduto rígido (planta), Luva (planta) |
@@ -266,11 +266,11 @@ Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele 
 | `fam_tubo_agua_fria` | S3 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(2.96m) + z(1.46m) | — | sim (2 trechos, 1 conex.) | nenhum (projeção do corpo) |
 | `fam_tubo_agua_fria` | S4 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(2.83m) | — | sim (1 trechos, 0 conex.) | nenhum (projeção do corpo) |
 | `fam_tubo_agua_fria` | S5 | OK | sim | 5 (3 tubos) | curva90×1, curva45×1 | tubos: 3; peças: {"curva90":1,"curva45":1} | — | sim (3 trechos, 2 conex.) | nenhum (projeção do corpo) |
-| `fam_tubo_agua_fria` | S6 | OK | sim | 3 (2 tubos) | te×1 | tubos novos: 2 | rede: conexao_afastada | sim (3 trechos, 1 conex.) | nenhum (projeção do corpo) |
-| `fam_tubo_agua_fria` | S7 | OK | sim | 2 (1 tubos) | reducao×1 | DN 25→20; tubos novos: 1; ligado ao anterior: true | rede: conexao_afastada | sim (2 trechos, 1 conex.) | nenhum (projeção do corpo) |
+| `fam_tubo_agua_fria` | S6 | OK | sim | 3 (2 tubos) | te×1 | tubos novos: 2 | — | sim (3 trechos, 1 conex.) | nenhum (projeção do corpo) |
+| `fam_tubo_agua_fria` | S7 | OK | sim | 2 (1 tubos) | reducao×1 | DN 25→20; tubos novos: 1; ligado ao anterior: true | — | sim (2 trechos, 1 conex.) | nenhum (projeção do corpo) |
 | `fam_tubo_agua_fria` | S8 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(3.00m) | — | sim (1 trechos, 0 conex.) | nenhum (projeção do corpo) |
 | `fam_tubo_agua_fria` | S9 | OK | sim | 3 (2 tubos) | curva90×1 | porta: fam_caixa_dagua.entrada DN 25; conectou: true; tubos: x(4.96m) + z(0.96m) | — | sim (2 trechos, 1 conex.) | nenhum (projeção do corpo) |
-| `fam_tubo_agua_fria` | S10 | OK | sim | 3 (2 tubos) | luva×1 | tubos: 2; peças: {"luva":1} | rede: conexao_afastada | sim (2 trechos, 1 conex.) | nenhum (projeção do corpo) |
+| `fam_tubo_agua_fria` | S10 | OK | sim | 3 (2 tubos) | luva×1 | tubos: 2; peças: {"luva":1} | — | sim (2 trechos, 1 conex.) | nenhum (projeção do corpo) |
 | `fam_tubo_agua_fria` | S11 | OK | sim | 2 (2 tubos) | — | planta: OK (z(2.00m)); coluna 3D: OK (z(2.00m)) | — | sim (1 trechos, 0 conex.) | nenhum (projeção do corpo) |
 | `fam_tubo_aq` | S1 | OK | sim | 1 (1 tubos) | — | tubos: x(3.00m) | — | sim (1 trechos, 0 conex.) | nenhum (projeção do corpo) |
 | `fam_tubo_aq` | S2 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(2.96m) + z(1.46m) | — | sim (2 trechos, 1 conex.) | nenhum (projeção do corpo) |
@@ -313,7 +313,7 @@ Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele 
 | `fam_tubo_inc` | S6 | OK | sim | 3 (2 tubos) | te×1 | tubos novos: 2 | rede: conexao_afastada | sim (3 trechos, 1 conex.) | nenhum (projeção do corpo) |
 | `fam_tubo_inc` | S7 | OK | sim | 2 (1 tubos) | reducao×1 | DN 32→25; tubos novos: 1; ligado ao anterior: true | rede: conexao_afastada | sim (2 trechos, 1 conex.) | nenhum (projeção do corpo) |
 | `fam_tubo_inc` | S8 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(3.00m) | — | sim (1 trechos, 0 conex.) | nenhum (projeção do corpo) |
-| `fam_tubo_inc` | S9 | OK | sim | 4 (2 tubos) | curva90×2 | porta: fam_inc_hidrante_abrigo.entrada DN 32; conectou: true; tubos: x(4.90m) + z(0.95m) | rede: conexao_afastada, incompativel | sim (2 trechos, 2 conex.) | nenhum (projeção do corpo) |
+| `fam_tubo_inc` | S9 | OK | sim | 3 (2 tubos) | curva90×1 | porta: fam_inc_hidrante_abrigo.entrada DN 32; conectou: true; tubos: x(4.95m) + z(0.95m) | — | sim (2 trechos, 1 conex.) | nenhum (projeção do corpo) |
 | `fam_tubo_inc` | S10 | OK | sim | 3 (2 tubos) | luva×1 | tubos: 2; peças: {"luva":1} | rede: conexao_afastada | sim (2 trechos, 1 conex.) | nenhum (projeção do corpo) |
 | `fam_tubo_inc` | S11 | OK | sim | 2 (2 tubos) | — | planta: OK (z(2.00m)); coluna 3D: OK (z(2.00m)) | — | sim (1 trechos, 0 conex.) | nenhum (projeção do corpo) |
 | `fam_tubo_pluvial` | S1 | OK | sim | 1 (1 tubos) | — | tubos: x(3.00m) | — | sim (1 trechos, 0 conex.) | nenhum (projeção do corpo) |

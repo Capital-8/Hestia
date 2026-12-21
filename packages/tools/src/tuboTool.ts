@@ -573,8 +573,8 @@ export class TuboTool extends ToolBase {
     const pos = inserirConexao(this.env, r.conexao, pt.xyz, alvos, avisos, 1);
     if (!pos) return direto();
     // Tubo entra na bolsa (ficha P2): cada trecho recua do encontro até a ponta ficar dentro da bolsa.
-    // Emenda por luva (F6b): recuo COM sinal (a luva do esgoto tem uma bolsa mais funda que a meia luva: o tubo daquele lado alonga, como no Dividir).
-    const rc = pt.emenda === 'luva' ? pos.recuosComSinal : pos.recuos;
+    // Luva/emenda por luva (F6b): recuo COM sinal (a luva do esgoto tem uma bolsa mais funda que a meia luva: o tubo daquele lado alonga, como no Dividir).
+    const rc = pt.emenda === 'luva' || r.conexao.tipo === 'luva' ? pos.recuosComSinal : pos.recuos;
     this.aparos.push({ id: pt.alvo.componentId, ponta: pt.alvo.ligacaoId === ext.idA ? 'a' : 'b', recuo: rc[0] ?? 0 }, { id, ponta, recuo: rc[1] ?? 0 });
   }
 

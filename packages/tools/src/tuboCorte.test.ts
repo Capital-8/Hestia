@@ -94,7 +94,9 @@ describe('M20 — ferramentas MEP e Componente em corte e elevação', () => {
     const lista = comps(ctx);
     const tubos = lista.filter((c) => c.familyId === 'fam_pvc_soldavel_tubo_corte');
     expect(tubos.length).toBe(3);
-    expect(tubos[2]!.values?.L).toBeCloseTo(1500, 1);
+    // O último trecho entra na luva do tipo no encontro em linha (recuo de 1 mm do lado da bolsa DN 25).
+    expect(tubos[2]!.values?.L).toBeCloseTo(1499, 1);
+    expect(comps(ctx).some((c) => c.familyId === 'fam_pvc_soldavel_luva')).toBe(true);
     expect(errosDeRede(ctx)).toHaveLength(0);
   });
 

@@ -75,17 +75,17 @@ describe('ferramenta Tubo: só o mesmo sistema se conecta', () => {
     expect(comps(ctx).filter((c) => ctx.store.project.componentFamilies?.[c.familyId]?.categoria === 'conexao_tubo')).toEqual([]);
   });
 
-  it('água fria com água fria continua conectando (snap de ponta)', () => {
+  it('água fria com água fria continua conectando (snap de ponta; a luva do tipo liga os dois)', () => {
     const ctx = ambiente(AGUA, 25);
     trecho(ctx, [0, 0], [2, 0]);
     trecho(ctx, [2.02, 0.01], [4, 0]);
     const [a, b] = porFamilia(ctx, AGUA);
     expect(a).toBeDefined();
     expect(b).toBeDefined();
-    const conexao = Object.values(a!.ligacoes ?? {})[0];
-    expect(conexao).toBeDefined();
-    expect(conexao?.componenteId).toBe(b!.id);
-    expect(b?.ligacoes?.[conexao!.ligacaoId]?.componenteId).toBe(a!.id);
+    const luva = porFamilia(ctx, 'fam_pvc_soldavel_luva')[0];
+    expect(luva).toBeDefined();
+    const ligados = Object.values(luva!.ligacoes ?? {}).map((l) => l.componenteId).sort();
+    expect(ligados).toEqual([a!.id, b!.id].sort());
   });
 
   it('tipos diferentes do mesmo sistema continuam conectando; bitolas diferentes do mesmo sistema continuam ganhando redução', () => {

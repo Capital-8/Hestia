@@ -1,6 +1,6 @@
 /* eslint-disable max-lines -- resolução do ponto 3D: portas, superfícies, eixos e face ativa na mesma passada; a inferência pura está em `traco3d.ts`. */
 import { closestOnSegment } from '@hestia/geom';
-import { dominioDaFamiliaDeTubo, regrasDoTubo, tipoSemConexoes, type LigacaoResolvida } from '@hestia/engine';
+import { dominioDaFamiliaDeTubo, tipoSemConexoes, type LigacaoResolvida } from '@hestia/engine';
 import {
   floorTypeThickness,
   isComponent,
@@ -17,7 +17,7 @@ import {
   type Id,
   type Project,
 } from '@hestia/model';
-import { ligacoesAbertas, ligacoesAbertasDoDominio, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
+import { ehFamiliaDeTrechoDeTubo, ligacoesAbertas, ligacoesAbertasDoDominio, regrasDoDominio, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
 import { podeUsarNoPlano } from './visibilidade.ts';
 import { portaCompativelCom } from './tuboCorteHelper.ts';
 import { dnDaPortaTexto } from './tuboPortas.ts';
@@ -375,7 +375,8 @@ export function resolvePontoTubo3d(
     const cat = dono ? proj.componentFamilies?.[dono.familyId]?.categoria : undefined;
     const comEntrada = cat !== 'eletroduto' && cat !== 'tubulacao' && cat !== 'conexao_tubo';
     const dir = res.ligacao.lig.direcaoMundo;
-    const daFamilia = dono?.familyId === ctx.familia.id && extremosDoTubo(proj, proj.elements[res.ligacao.componentId] as never) !== null;
+    const donoFam = dono ? proj.componentFamilies?.[dono.familyId] : undefined;
+    const daFamilia = donoFam !== undefined && ehFamiliaDeTrechoDeTubo(donoFam) && extremosDoTubo(proj, proj.elements[res.ligacao.componentId] as never) !== null;
     const portaAbs = posicaoAbsolutaDaLigacao(proj, res.ligacao);
     return {
       porta: res.ligacao,
@@ -390,10 +391,24 @@ export function resolvePontoTubo3d(
     };
   }
 
-  const regras = regrasDoTubo(ctx.familia.id, ctx.pontas.inicio.dominio);
+  const regras = regrasDoDominio(ctx, proj, ctx.pontas.inicio.dnNominal ?? 0);
   const podeDerivar = tipoSemConexoes(ctx.familia.id) !== undefined || Boolean(regras && temConexoes(proj, regras));
-  // Derivação só em tubo do próprio nível de gravação: o motor confere `meio` no quadro do nível do tubo.
-  if (!p.alt && podeDerivar && res.origem === 'tubo' && res.meio && res.meio.c.familyId === ctx.familia.id && res.meio.c.levelId === nivel) {
+  // Derivação só em tubo do MESMO SISTEMA e do próprio nível de gravação, longe das pontas (na ponta vale a porta): o motor
+  // confere `meio` no quadro do nível do tubo.
+  const noMeioDoTubo = (() => {
+    const m = res.meio;
+    if (!m) return false;
+    const dom = dominioDaFamiliaDeTubo(m.c.familyId, proj);
+    if (dom !== null && dom !== ctx.pontas.inicio.dominio) return false;
+    const ext = m.ext;
+    const dx = ext.b[0] - ext.a[0], dy = ext.b[1] - ext.a[1], dz = ext.b[2] - ext.a[2];
+    const L = Math.hypot(dx, dy, dz);
+    if (L < 1e-9) return false;
+    const s = ((m.xyz[0] - ext.a[0]) * dx + (m.xyz[1] - ext.a[1]) * dy + (m.xyz[2] - ext.a[2]) * dz) / L;
+    const margem = Math.max(tol, 0.01);
+    return s > margem && L - s > margem;
+  })();
+  if (!p.alt && podeDerivar && res.origem === 'tubo' && res.meio && noMeioDoTubo && res.meio.c.levelId === nivel) {
     return { porta: null, meio: res.meio, cursor3d: res.ponto, pt: { xyz: res.meio.xyz, alvo: null, derivacao: true } };
   }
 

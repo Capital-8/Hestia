@@ -67,7 +67,7 @@ function ligarPontaDoPlano(
   const alvos = [{ componentId: pt.alvo.componentId, ligacaoId: pt.alvo.ligacaoId }, { componentId: id, ligacaoId: minha }];
   const pos = inserirConexao(env, r.conexao, pt.xyz, alvos, avisos, 1);
   if (!pos) return direto();
-  const rc = pt.emenda === 'luva' ? pos.recuosComSinal : pos.recuos;
+  const rc = pt.emenda === 'luva' || r.conexao.tipo === 'luva' ? pos.recuosComSinal : pos.recuos;
   aparos.push({ id: pt.alvo.componentId, ponta: pt.alvo.ligacaoId === ext.idA ? 'a' : 'b', recuo: rc[0] ?? 0 }, { id, ponta, recuo: rc[1] ?? 0 });
 }
 

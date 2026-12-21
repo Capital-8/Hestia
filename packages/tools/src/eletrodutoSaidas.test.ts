@@ -128,13 +128,13 @@ describe('halo do snap nas portas livres (Eletroduto e Tubo)', () => {
     expect(it.some((i) => i.kind === 'label')).toBe(false);
   });
 
-  it('só marca portas compatíveis: com DN 25 a tomada DN 20 não é marcada (a bitola não encaixa)', () => {
+  it('marca a porta de DN diferente quando o tipo pode ligar com a redução (DN 25 na tomada DN 20)', () => {
     const a = ambiente();
     colocar(a.ctx, 'fam_tomada_2p_t', 'p', 3, 3);
     const e = porta(a.ctx, 'p', 'eletroduto_esq');
     opcoesEletroduto.dn = 25;
     a.t.move(P(e.x, e.y));
-    expect(polys(a.t.preview())).toHaveLength(0);
+    expect(polys(a.t.preview()).length).toBeGreaterThanOrEqual(2);
   });
 
   it('Tubo (hidráulico): o halo aparece nas pontas livres de um tubo de esgoto', () => {

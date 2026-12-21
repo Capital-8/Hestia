@@ -286,7 +286,7 @@ describe('tipos que não derivam: bloqueio com motivo e sugestão de caixa', () 
     expect(msgs.at(-1)).toMatch(/caixa/);
   });
 
-  it('eletroduto rígido do catálogo: sem tê no catálogo, bloqueia e sugere a caixa', () => {
+  it('eletroduto rígido do catálogo: a derivação no meio gera o tê real do tipo', () => {
     const ctx = makeEnv();
     const msgs: string[] = [];
     ctx.env.say = (m: string) => { msgs.push(m); };
@@ -297,14 +297,14 @@ describe('tipos que não derivam: bloqueio com motivo e sugestão de caixa', () 
     const antes = comps(ctx).length;
     clickAt(t, 1, 0);
     clickAt(t, 1, 1);
-    expect(comps(ctx)).toHaveLength(antes);
-    expect(msgs.at(-1)).toMatch(/não tem tê/);
-    expect(msgs.at(-1)).toMatch(/caixa/);
+    expect(comps(ctx).length).toBeGreaterThan(antes);
+    expect(comps(ctx).filter((c) => c.familyId === 'fam_eletroduto_te_real')).toHaveLength(1);
+    expect(msgs.at(-1)).not.toMatch(/Bloqueado/);
   });
 
-  it('semDerivacao: corrugado e rígido elétrico bloqueiam; esgoto e soldável não', () => {
+  it('semDerivacao: corrugado bloqueia; esgoto, soldável e eletroduto rígido não', () => {
     expect(semDerivacao(CORRUGADO, null, 'eletroduto')?.sugestao).toMatch(/caixa/);
-    expect(semDerivacao(FAMILIA_ELETRODUTO, tipoDaFamiliaDeTubo(FAMILIA_ELETRODUTO)?.regras ?? null, 'eletroduto')?.motivo).toMatch(/não tem tê/);
+    expect(semDerivacao(FAMILIA_ELETRODUTO, tipoDaFamiliaDeTubo(FAMILIA_ELETRODUTO)?.regras ?? null, 'eletroduto')).toBeNull();
     expect(semDerivacao(ESG, tipoDaFamiliaDeTubo(ESG)?.regras ?? null, 'esgoto')).toBeNull();
     expect(semDerivacao('fam_pvc_soldavel_tubo_corte', tipoDaFamiliaDeTubo('fam_pvc_soldavel_tubo_corte')?.regras ?? null, 'agua_fria')).toBeNull();
   });

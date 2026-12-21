@@ -116,9 +116,10 @@ export function viabilidadeDoTrecho(projeto: Project, familia: Familia, dominio:
     const fam = familiaDaConexao(projeto, r.conexao.familiaId);
     const pos = fam ? posicionarConexao(fam, pt.xyz, r.conexao) : null;
     if (!pos) return;
-    const recuo = pos.recuos[0] ?? 0;
+    const recuos = r.conexao.tipo === 'luva' ? pos.recuosComSinal : pos.recuos;
+    const recuo = recuos[0] ?? 0;
     partes.push({ de: [...ext.a], para: [...ext.b], recuoDe: lado === 'a' ? recuo : 0, recuoPara: lado === 'b' ? recuo : 0, entreConexoes: isComponent(outro) && temPecaLigada(projeto, outro, lado === 'a' ? ext.idB : ext.idA) });
-    recuoNovo[ponta] = pos.recuos[1] ?? 0;
+    recuoNovo[ponta] = recuos[1] ?? 0;
   };
   noNo(a, 'a');
   noNo(b, 'b');

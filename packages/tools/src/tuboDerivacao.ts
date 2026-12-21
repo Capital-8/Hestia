@@ -118,7 +118,10 @@ export function garantirFamilias(env: ToolEnv, ctx: ContextoTraco, regras: Regra
   // família do tubo. O eletroduto é o caso da ficha e-rotas: mesmo com a família no projeto (paleta/teste), a união de 90° precisa
   // da curva/joelho no projeto, senão os trechos ligariam direto sem conexão.
   const eletrico = ctx.familia.categoria === 'eletroduto';
-  if (!eletrico && !derivando && env.project().componentFamilies?.[ctx.familia.id] !== undefined) return;
+  // Tipo real da biblioteca: as peças de conexão entram mesmo quando o tubo já está no projeto (fixtures/projetos antigos);
+  // só a família sem tipo próprio (fixture `tubo-padrao`) mantém o traçado de sempre.
+  const daBiblioteca = familiaDaBiblioteca(ctx.familia.id) !== undefined;
+  if (!eletrico && !derivando && !daBiblioteca && env.project().componentFamilies?.[ctx.familia.id] !== undefined) return;
   // A família do TUBO do tipo (`regras.tubo`) não entra por aqui: quem desenha já traz a dele (`ctx.familia.id`) e acrescentar
   // outro tubo ao projeto mudaria a família padrão de quem desenha sem escolher uma (o teste com tubo de fixture, por exemplo).
   const pecas = regras ? [...Object.entries(regras).filter(([chave]) => chave !== 'tubo').map(([, id]) => id), ...familiasDeReducaoEspeciais(regras.tubo)] : [];
