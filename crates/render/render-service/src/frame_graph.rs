@@ -2689,6 +2689,12 @@ impl FrameGraph {
         self.idle_rt.as_ref().map_or(0, IdleRtPass::frames)
     }
 
+    /// Verdadeiro enquanto os pipelines da indireta em repouso ainda compilam em segundo plano.
+    #[must_use]
+    pub fn idle_rt_compiling(&self) -> bool {
+        self.idle_rt_compile.is_some()
+    }
+
     fn idle_scene_key(opaque_key: u64, lamp_cache_key: u64, lamp_emissive_scale: f32) -> u64 {
         opaque_key ^ lamp_cache_key.rotate_left(13) ^ u64::from(lamp_emissive_scale.to_bits())
     }

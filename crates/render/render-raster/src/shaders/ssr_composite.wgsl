@@ -70,8 +70,8 @@ const PLANAR_MATCH_DIST_M: f32 = 0.05;
 const SSR_ROUGH_FADE_START: f32 = 0.38;
 const SSR_MAX_ROUGHNESS: f32 = 0.59;
 // Reflexo traçado no repouso (`idle_rt.wgsl::IDLE_SPEC_*`).
-const TRACED_FADE_START: f32 = 0.38;
-const TRACED_MAX_ROUGHNESS: f32 = 0.59;
+const TRACED_FADE_START: f32 = 0.74;
+const TRACED_MAX_ROUGHNESS: f32 = 0.92;
 
 @vertex
 fn vs_ssr_composite(@builtin(vertex_index) index: u32) -> @builtin(position) vec4<f32> {
@@ -239,7 +239,7 @@ fn idle_specular_filtered(coord: vec2<i32>, world: vec3<f32>, n: vec3<f32>, roug
         return vec4<f32>(0.0);
     }
     let cam_dist = length(frame.camera_pos.xyz - world);
-    let plane_tol = (0.015 + 0.006 * cam_dist) * (1.0 + 1.5 * rough);
+    let plane_tol = (0.015 + 0.006 * cam_dist) * (1.0 + 1.8 * rough);
     var sum = vec3<f32>(0.0);
     var w_sum = 0.0;
     for (var dy = -1; dy <= 1; dy = dy + 1) {
@@ -266,7 +266,7 @@ fn idle_specular_filtered(coord: vec2<i32>, world: vec3<f32>, n: vec3<f32>, roug
             let qr = effective_roughness(nnr.w, next_ext);
             let d2 = dx * dx + dy * dy;
             let w_k = select(select(2.0, 4.0, d2 == 0), 1.0, d2 == 2);
-            let w_n = pow(max(dot(normalize(nnr.xyz), n), 0.0), 16.0);
+            let w_n = pow(max(dot(normalize(nnr.xyz), n), 0.0), mix(16.0, 8.0, clamp(rough, 0.0, 1.0)));
             let w_r = exp(-abs(qr - rough) * 14.0);
             let w = w_k * w_n * exp(-plane / plane_tol) * w_r;
             if (w <= 1e-4) {

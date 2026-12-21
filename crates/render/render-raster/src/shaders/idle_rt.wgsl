@@ -11,9 +11,9 @@
 
 const IDLE_BLOCK: u32 = 4u;
 const IDLE_CELL: u32 = 2u;
-// Rugosidade até a qual o reflexo é traçado (a mesma do SSR: acima disso o lobo é quase difuso).
-const IDLE_SPEC_MAX_ROUGHNESS: f32 = 0.59;
-const IDLE_SPEC_FADE_START: f32 = 0.38;
+// Rugosidade até a qual o reflexo é traçado com transição contínua (sem salto em 0,59).
+const IDLE_SPEC_MAX_ROUGHNESS: f32 = 0.92;
+const IDLE_SPEC_FADE_START: f32 = 0.74;
 // Sem vizinho da mesma superfície abaixo deste peso, o pixel traça a própria amostra (`cs_idle_surface_resolve`).
 const IDLE_COVER_MIN_WEIGHT: f32 = 0.05;
 const IDLE_FILL_DIFFUSE_RAYS: u32 = 2u;
@@ -837,10 +837,10 @@ fn idle_spec_filter(gid: vec3<u32>, stride: i32) {
         return;
     }
     let cam_dist = length(s.pos - pt.camera_pos.xyz);
-    let tol = (0.012 + 0.005 * cam_dist) * (1.0 + 1.5 * rough);
-    let sigma_w = (0.35 + 0.12 * f32(stride)) * (0.6 + 1.4 * rough) + 0.04 * cam_dist;
+    let tol = (0.012 + 0.005 * cam_dist) * (1.0 + 1.8 * rough);
+    let sigma_w = (0.35 + 0.14 * f32(stride)) * (0.6 + 1.8 * rough) + 0.04 * cam_dist;
     let sigma_w2 = sigma_w * sigma_w;
-    let n_exp = mix(48.0, 12.0, clamp(rough, 0.0, 1.0));
+    let n_exp = mix(48.0, 8.0, clamp(rough, 0.0, 1.0));
     let center_rgb = max(center.rgb, vec3<f32>(0.0));
     var spec_cap = pt.lighting.z * 0.5;
     if (stride == 1) {

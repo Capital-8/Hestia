@@ -74,6 +74,12 @@ fn main() {
     let mut f = last.unwrap();
     // `--repouso`: a prévia que se vê no app com a câmera parada (mesma escada `RefinoRepouso` do laço ao vivo).
     if a.iter().any(|x| x == "--repouso") {
+        // Espera a compilação fria em segundo plano do `idle_rt` sem sobrecarregar a fila da GPU.
+        let wait_t0 = Instant::now();
+        while graph.idle_rt_compiling() && wait_t0.elapsed().as_secs() < 120 {
+            std::thread::sleep(std::time::Duration::from_millis(150));
+            let _ = graph.run_frame(&scene, &cam0, &settings);
+        }
         let cfg = RefinoConfig::from_quality(&settings.quality);
         let mut escada = RefinoRepouso::novo();
         let inicio = Instant::now();

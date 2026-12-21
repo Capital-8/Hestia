@@ -374,7 +374,8 @@ fn fs_ddgi_composite(@builtin(position) position: vec4<f32>) -> @location(0) vec
     let rough_spec_mix = 1.0 - (1.0 - roughness) * (1.0 - roughness);
     let f0_est = vec3<f32>(0.04) * (1.0 - metalness) + albedo * metalness;
     let rough_spec_gain = mix(0.35, 0.65, smoothstep(0.55, 0.70, roughness));
-    let rough_spec = f0_est * (rough_spec_gain * rough_spec_mix);
+    // Evita contagem dupla de energia especular quando o reflexo traçado já cobre a faixa de rugosidade.
+    let rough_spec = f0_est * (rough_spec_gain * rough_spec_mix * (1.0 - idle.traced_specular));
     // W68: multiplicador global da luz rebatida (`lighting.giIntensity`); 1 = comportamento anterior.
     let gi_scale = ddgi.sky_horizon.w;
     return vec4<f32>((albedo * (1.0 - metalness) + rough_spec) * irradiance * ao_eff * gi_scale, 0.0);
