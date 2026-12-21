@@ -179,14 +179,14 @@ describe('detalhamento estrutural no app: lista, estado e aba', () => {
 });
 
 describe('colocar o detalhamento na prancha', () => {
-  it('cria a prancha quando não há nenhuma e insere as partes com as escalas próprias (1:50 + 1:25)', () => {
+  it('cria a prancha quando não há nenhuma e insere as partes do elemento na maior escala padrão que cabe', () => {
     const s = projetoPequeno();
     const r = colocarDetalheNaPrancha(s, 'v1');
     expect(r.criouPrancha).toBe(true);
     expect(r.viewportIds).toHaveLength(2);
     const sheet = sheetOf(s.project, r.sheetId)!;
     expect(sheet.viewports).toHaveLength(2);
-    expect(sheet.viewports.map((v) => v.scale)).toEqual([50, 25]);
+    expect(sheet.viewports.map((v) => v.scale)).toEqual([20, 20]);
     expect(sheet.viewports.map((v) => (v.view.kind === 'armaduraDetail' ? v.view.part : null))).toEqual(['elevation', 'section']);
     expect(sheet.viewports.every((v) => v.view.kind === 'armaduraDetail' && v.view.elementId === 'v1')).toBe(true);
     // Um único desfazer remove a prancha inteira (prancha + vistas).
@@ -198,7 +198,7 @@ describe('colocar o detalhamento na prancha', () => {
     const s = projetoPequeno();
     const r1 = colocarDetalheNaPrancha(s, 'c1');
     expect(r1.criouPrancha).toBe(true);
-    expect(sheetOf(s.project, r1.sheetId)!.viewports.map((v) => v.scale)).toEqual([20, 35]);
+    expect(sheetOf(s.project, r1.sheetId)!.viewports.map((v) => v.scale)).toEqual([20, 20]);
     const r2 = colocarDetalheNaPrancha(s, 'v1', { sheetId: r1.sheetId });
     expect(r2.criouPrancha).toBe(false);
     expect(r2.sheetId).toBe(r1.sheetId);
@@ -206,7 +206,7 @@ describe('colocar o detalhamento na prancha', () => {
     const r3 = colocarDetalheNaPrancha(s, 's1', { nova: true });
     expect(r3.criouPrancha).toBe(true);
     expect(r3.sheetId).not.toBe(r1.sheetId);
-    expect(sheetOf(s.project, r3.sheetId)!.viewports.every((v) => v.scale === 25)).toBe(true);
+    expect(sheetOf(s.project, r3.sheetId)!.viewports.map((v) => v.scale)).toEqual([10, 10]);
   });
 });
 

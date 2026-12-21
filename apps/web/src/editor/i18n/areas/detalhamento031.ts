@@ -26,6 +26,9 @@ export const PT_DETALHAMENTO031 = {
   det031_erro_sem_prancha: 'Este elemento não tem vista de armadura para colocar na prancha.',
   det031_undo_colocar: 'Colocar detalhamento na prancha',
   det031_prancha_nome: 'Detalhamento {marca}',
+  det031_prancha_nome_pagina: 'Detalhamento {marca} ({n})',
+  det031_erro_nao_cabe: 'O detalhamento não cabe na prancha escolhida.',
+  det031_pranchas_criadas: '{n} pranchas criadas e detalhamento colocado.',
   det031_canvas_aria: 'Detalhamento estrutural de {marca}',
   det031_dica_zoom: 'Roda do mouse: zoom · arrastar: mover',
 } as const;
@@ -57,6 +60,9 @@ export const EN_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string>
   det031_erro_sem_prancha: 'This element has no reinforcement view to place on a sheet.',
   det031_undo_colocar: 'Place detail on sheet',
   det031_prancha_nome: 'Detail {marca}',
+  det031_prancha_nome_pagina: 'Detail {marca} ({n})',
+  det031_erro_nao_cabe: 'The detail does not fit on the chosen sheet.',
+  det031_pranchas_criadas: '{n} sheets created and detail placed.',
   det031_canvas_aria: 'Structural detail of {marca}',
   det031_dica_zoom: 'Mouse wheel: zoom · drag: pan',
 };
@@ -88,6 +94,9 @@ export const ES_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string>
   det031_erro_sem_prancha: 'Este elemento no tiene vista de armadura para colocar en la lámina.',
   det031_undo_colocar: 'Colocar detalle en la lámina',
   det031_prancha_nome: 'Detalle {marca}',
+  det031_prancha_nome_pagina: 'Detalle {marca} ({n})',
+  det031_erro_nao_cabe: 'El detalle no cabe en la lámina elegida.',
+  det031_pranchas_criadas: '{n} láminas creadas y detalle colocado.',
   det031_canvas_aria: 'Detalle estructural de {marca}',
   det031_dica_zoom: 'Rueda del ratón: zoom · arrastrar: mover',
 };
@@ -119,6 +128,9 @@ export const DE_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string>
   det031_erro_sem_prancha: 'Dieses Bauteil hat keine Bewehrungsansicht für ein Blatt.',
   det031_undo_colocar: 'Detail auf Blatt legen',
   det031_prancha_nome: 'Detail {marca}',
+  det031_prancha_nome_pagina: 'Detail {marca} ({n})',
+  det031_erro_nao_cabe: 'Das Detail passt nicht auf das gewählte Blatt.',
+  det031_pranchas_criadas: '{n} Blätter erstellt und Detail platziert.',
   det031_canvas_aria: 'Tragwerksdetail von {marca}',
   det031_dica_zoom: 'Mausrad: Zoomen · Ziehen: Verschieben',
 };
@@ -150,6 +162,9 @@ export const FR_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string>
   det031_erro_sem_prancha: 'Cet élément n’a pas de vue d’armature à placer sur une feuille.',
   det031_undo_colocar: 'Placer le détail sur la feuille',
   det031_prancha_nome: 'Détail {marca}',
+  det031_prancha_nome_pagina: 'Détail {marca} ({n})',
+  det031_erro_nao_cabe: 'Le détail ne tient pas sur la feuille choisie.',
+  det031_pranchas_criadas: '{n} feuilles créées et détail placé.',
   det031_canvas_aria: 'Détail structurel de {marca}',
   det031_dica_zoom: 'Molette : zoom · glisser : déplacer',
 };
@@ -181,6 +196,9 @@ export const IT_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string>
   det031_erro_sem_prancha: 'Questo elemento non ha una vista armature da inserire nel foglio.',
   det031_undo_colocar: 'Inserisci dettaglio nel foglio',
   det031_prancha_nome: 'Dettaglio {marca}',
+  det031_prancha_nome_pagina: 'Dettaglio {marca} ({n})',
+  det031_erro_nao_cabe: 'Il dettaglio non entra nel foglio scelto.',
+  det031_pranchas_criadas: '{n} fogli creati e dettaglio inserito.',
   det031_canvas_aria: 'Dettaglio strutturale di {marca}',
   det031_dica_zoom: 'Rotella: zoom · trascina: sposta',
 };
@@ -212,6 +230,9 @@ export const PL_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string>
   det031_erro_sem_prancha: 'Ten element nie ma widoku zbrojenia do umieszczenia na arkuszu.',
   det031_undo_colocar: 'Umieść szczegół na arkuszu',
   det031_prancha_nome: 'Szczegół {marca}',
+  det031_prancha_nome_pagina: 'Szczegół {marca} ({n})',
+  det031_erro_nao_cabe: 'Szczegół nie mieści się na wybranym arkuszu.',
+  det031_pranchas_criadas: 'Utworzono {n} arkuszy i umieszczono szczegół.',
   det031_canvas_aria: 'Szczegół konstrukcyjny {marca}',
   det031_dica_zoom: 'Kółko myszy: zoom · przeciągnij: przesuń',
 };

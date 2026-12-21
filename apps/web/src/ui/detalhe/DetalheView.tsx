@@ -128,7 +128,12 @@ export function DetalheView({ elementId }: { elementId: string }): ReactElement 
         sheetId: valorPrancha === 'nova' ? null : valorPrancha,
         nova: valorPrancha === 'nova',
       });
-      useUi.setState({ status: t(r.criouPrancha ? 'det031_prancha_criada' : 'det031_prancha_colocado') });
+      const varias = (r.sheetIds?.length ?? 1) > 1;
+      useUi.setState({
+        status: varias
+          ? t('det031_pranchas_criadas', { n: r.sheetIds!.length })
+          : t(r.criouPrancha ? 'det031_prancha_criada' : 'det031_prancha_colocado'),
+      });
       activateView({ kind: 'sheet', sheetId: r.sheetId });
     } catch (e) {
       setErro(e instanceof Error ? e.message : t('det031_erro_sem_prancha'));

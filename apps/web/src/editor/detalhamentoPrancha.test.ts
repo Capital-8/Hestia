@@ -127,7 +127,7 @@ describe('Criar prancha de detalhamento', () => {
     expect(ferros.map((v) => (v.view.kind === 'scheduleTable' ? `${v.view.elementKind}:${v.view.marca}` : '')).sort()).toEqual(['beam:V1', 'column:P1', 'footing:S1']);
     const detalhes = sheet.viewports.filter((v) => v.view.kind === 'armaduraDetail');
     expect(detalhes).toHaveLength(6);
-    expect(detalhes.map((v) => v.scale).sort((a, b) => a - b)).toEqual([20, 25, 25, 35, 50, 25].sort((a, b) => a - b));
+    expect(detalhes.map((v) => v.scale)).toEqual([10, 10, 10, 10, 10, 10]);
 
     const list = buildSheetDrawList(s.project, sheet.id, 'pt')!;
     const textos = list.groups.flatMap((g) => g.texts.map((t) => t.text));
@@ -169,6 +169,47 @@ describe('Criar prancha de detalhamento', () => {
     expect(projectSheets(s.project).some((x) => x.id === sheet.id)).toBe(false);
     s.redo();
     expect(projectSheets(s.project).some((x) => x.id === sheet.id)).toBe(true);
+  });
+
+
+  it('com 25 vigas longas divide em folhas A-101, A-102... mantendo cada elemento inteiro na sua folha', () => {
+    const s = projeto();
+    for (let i = 0; i < 24; i++) {
+      s.exec({ type: 'addBeam', beam: makeBeam({ id: `bv${i}`, typeId: 'bt_conc_15x40', levelId: 'lv_0', a: { x: 0, y: i }, b: { x: 12, y: i }, marca: `V${i + 2}` }) });
+    }
+    const ids = ['b1', ...Array.from({ length: 24 }, (_, i) => `bv${i}`)];
+    const r = criarPranchaDetalhamento(s, { ids });
+    expect(r.grupos).toBe(25);
+    const sheetIds = r.sheetIds ?? [r.sheetId];
+    expect(sheetIds.length).toBeGreaterThanOrEqual(2);
+    const sheets = sheetIds.map((id) => sheetOf(s.project, id)!);
+    expect(sheets.map((x) => x.number)).toEqual(sheetIds.map((_, i) => `A-${101 + i}`));
+    for (const sheet of sheets) {
+      const inner = sheetInnerBox(sheet);
+      const stamp = stampBoxOf(s.project, sheet);
+      for (const vp of sheet.viewports) {
+        expect(viewportIssue(sheet, vp)).toBeNull();
+        expect(overlap(boxOf(vp), stamp)).toBe(false);
+        expect(vp.at.x).toBeGreaterThanOrEqual(inner.x0 - 1e-6);
+        expect(vp.at.y).toBeGreaterThanOrEqual(inner.y0 - 1e-6);
+        expect(vp.at.x + vp.size.w).toBeLessThanOrEqual(inner.x1 + 1e-6);
+        expect(vp.at.y + vp.size.h).toBeLessThanOrEqual(inner.y1 + 1e-6);
+      }
+      for (let i = 0; i < sheet.viewports.length; i++) {
+        for (let j = i + 1; j < sheet.viewports.length; j++) {
+          expect(overlap(boxOf(sheet.viewports[i]!), boxOf(sheet.viewports[j]!))).toBe(false);
+        }
+      }
+    }
+    for (const id of ids) {
+      const marca = (s.project.elements[id] as { marca: string }).marca;
+      const folhasComMarca = new Set<number>();
+      for (const [i, sheet] of sheets.entries()) {
+        if (sheet.viewports.some((v) => v.view.kind === 'armaduraDetail' && v.view.elementId === id)) folhasComMarca.add(i);
+        if (sheet.viewports.some((v) => v.view.kind === 'scheduleTable' && v.view.table === 'ferros' && v.view.marca === marca)) folhasComMarca.add(i);
+      }
+      expect(folhasComMarca.size, marca).toBe(1);
+    }
   });
 
   it('sem seleção usa todos os elementos com armadura, inclusive estaca com tipo padrão', () => {
