@@ -1,0 +1,54 @@
+import type { Id } from '@hestia/model';
+import type { PlanDrawList } from '../plan/types.ts';
+import type { Lang } from '../i18n.ts';
+import type { PerfilCor } from './estilo.ts';
+
+/** Tipo de cada desenho do conjunto de detalhamento de um elemento. */
+export type TipoDesenhoDetalhe = 'elevacao' | 'corte' | 'forma' | 'ganchos' | 'simbologia';
+
+/** Caixa de um desenho em unidades do desenho (metros reais), y para cima. */
+export interface CaixaDesenho {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
+/**
+ * Um desenho do detalhamento: título + escala + lista de desenho no formato da planta (fills, strokes e labels), de modo
+ * que o renderizador 2D, a prancha e as exportações já existentes o consomem sem mudança. As coordenadas estão em metros
+ * reais do elemento (1 m = 1 m), com a origem local e y para cima; as espessuras e os corpos de texto vão em mm de papel
+ * na escala do próprio desenho (`PesoPapel`/`PapelRotulo`).
+ */
+export interface DesenhoDetalhe {
+  /** Identificador estável dentro do conjunto (`elevacao`, `corte-A`, `forma-N2`...). */
+  id: string;
+  tipo: TipoDesenhoDetalhe;
+  /** Título impresso no desenho (`V1`, `CORTE A`...). */
+  titulo: string;
+  /** Denominador da escala (50 = 1:50). */
+  escala: number;
+  /** Texto de escala impresso (`ESC 1:50`); vazio quando o desenho é sem escala. */
+  textoEscala: string;
+  lista: PlanDrawList;
+  caixa: CaixaDesenho;
+}
+
+export interface DetalheElemento {
+  elementoId: Id;
+  /** Marca impressa (`V1`); sem marca estrutural usa a marca de desenho ou o id. */
+  marca: string;
+  desenhos: DesenhoDetalhe[];
+  /** Observações do gerador (ex.: viga sem armadura, geometria não suportada). */
+  avisos: string[];
+}
+
+export type DetalheViga = DetalheElemento;
+
+export interface OpcoesDetalhe {
+  lang?: Lang;
+  perfil?: PerfilCor;
+  /** Escala da elevação (padrão 50) e dos cortes (padrão 25). */
+  escalaElevacao?: number;
+  escalaCorte?: number;
+}
