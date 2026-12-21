@@ -1,0 +1,799 @@
+/* eslint-disable max-lines -- distribuidor puro de vistas: escala, grupos, tabelas em colunas, selo e folhas no mesmo módulo. */
+import { SHEET_PAPER_MM, type SheetOrientation, type SheetSize } from '@hestia/model';
+
+/*
+ * Distribuidor único e puro das vistas de detalhamento na folha (mm de papel, origem no canto inferior esquerdo e y para
+ * cima, como a prancha): agrupa por elemento e por tipo, reserva as legendas junto ao selo, empacota as tabelas em
+ * colunas à direita (ou abaixo) e os desenhos em linhas de uma grade, escolhe a maior escala padrão em que tudo cabe e,
+ * quando nem a menor escala padrão cabe, divide em folhas. Sem navegador, sem cálculo estrutural e determinístico.
+ */
+
+/** Escalas padrão de detalhamento, do maior desenho (1:5) ao menor (1:100). */
+export const ESCALAS_PADRAO_DISTRIBUICAO = [5, 10, 20, 25, 50, 100] as const;
+/** Folga uniforme entre vistas e entre vista e selo/obstáculo (mm de papel). */
+export const FOLGA_DISTRIBUICAO_MM = 8;
+/** Altura mínima legível do texto do desenho na folha (mm de papel). */
+export const TEXTO_MINIMO_DISTRIBUICAO_MM = 1.8;
+
+export type TipoVistaDistribuida =
+  | 'elevacao'
+  | 'corte'
+  | 'planta'
+  | 'tabela'
+  | 'legenda'
+  | 'gancho'
+  | 'forma'
+  | 'detalhe'
+  | 'simbologia'
+  | 'outra';
+
+export interface RetanguloMm {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface VistaDistribuivel {
+  id: string;
+  tipo: TipoVistaDistribuida;
+  /** Agrupamento por elemento (marca/id); vistas do mesmo elemento ficam juntas, com a elevação ao lado dos cortes. */
+  elemento?: string;
+  /** Largura e altura naturais em mm de papel na escala `escala` (padrão 1). */
+  w: number;
+  h: number;
+  /** Denominador da escala em que `w`/`h` foram medidos (padrão 1). */
+  escala?: number;
+  /** `false` = desenho em papel (tabela/legenda): tamanho não varia com a escala escolhida. */
+  escalavel?: boolean;
+  /** Altura do texto do desenho em mm de papel na escala `escala` (opcional; usada no limite de legibilidade). */
+  textoMm?: number;
+  /** Tamanhos já medidos em cada escala padrão (opcional; vence a conversão linear). */
+  dimensoes?: Partial<Record<number, { w: number; h: number }>>;
+  /** Dados do chamador preservados no resultado (não participam do cálculo). */
+  meta?: unknown;
+}
+
+export interface SeloEntrada {
+  x?: number;
+  y?: number;
+  w?: number;
+  h?: number;
+  width?: number;
+  height?: number;
+}
+
+export interface FolhaEntrada {
+  formato?: SheetSize;
+  size?: SheetSize;
+  orientacao?: SheetOrientation;
+  orientation?: SheetOrientation;
+  margem?: number;
+  margin?: number;
+  paperMm?: { w: number; h: number };
+  /** Tamanho final já orientado (mm); vence `formato`/`paperMm`. */
+  larguraMm?: number;
+  alturaMm?: number;
+  w?: number;
+  h?: number;
+  /** Selo/carimbo (mm de papel); ausente = padrão 120×44 no canto inferior direito; `null` = sem selo. */
+  selo?: SeloEntrada | null;
+  stamp?: SeloEntrada | null;
+  /** Retângulos já ocupados na folha (vistas existentes), a preservar. */
+  obstaculos?: readonly RetanguloMm[];
+}
+
+export interface OpcoesDistribuicao {
+  folgaMm?: number;
+  escalas?: readonly number[];
+  textoMinMm?: number;
+  maxFolhas?: number;
+}
+
+export interface VistaDistribuida {
+  id: string;
+  tipo: TipoVistaDistribuida;
+  elemento?: string;
+  /** Índice da folha (0 = primeira). */
+  folha: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  escala: number;
+  /** Índice de entrada (ordem estável). */
+  ordem: number;
+  meta?: unknown;
+}
+
+export interface FolhaDistribuida {
+  indice: number;
+  /** Numeração sequencial da folha (A-101, A-102, ...). */
+  numero: string;
+  vistas: VistaDistribuida[];
+  /** Soma das áreas das vistas (mm²). */
+  areaVistasMm2: number;
+  /** Ocupação da área útil livre (fora do selo e dos obstáculos): área das vistas / área livre. */
+  ocupacao: number;
+}
+
+export interface ResultadoDistribuicao {
+  folhas: FolhaDistribuida[];
+  vistas: VistaDistribuida[];
+  /** Escala global escolhida para as vistas escaláveis (denominador). */
+  escala: number;
+  areaUtilMm2: number;
+  ocupacao: number;
+}
+
+interface Caixa {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+interface Medida {
+  vista: VistaDistribuivel;
+  idx: number;
+  w: number;
+  h: number;
+  escala: number;
+  fixa: boolean;
+}
+
+interface Colocado {
+  idx: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  escala: number;
+}
+
+interface Bloco {
+  vistas: { medida: Medida; x: number; y: number }[];
+  w: number;
+  h: number;
+}
+
+interface ContextoFolha {
+  inner: Caixa;
+  selo: RetanguloMm | null;
+  obstaculos: RetanguloMm[];
+  folga: number;
+  areaLivre: number;
+}
+
+const EPS = 1e-6;
+
+const fixaPorTipo = (v: VistaDistribuivel): boolean =>
+  v.escalavel === false || (v.escalavel === undefined && (v.tipo === 'tabela' || v.tipo === 'legenda'));
+
+function normalizarFolha(folha: FolhaEntrada): { inner: Caixa; selo: RetanguloMm | null; obstaculos: RetanguloMm[] } {
+  const formato: SheetSize = folha.formato ?? folha.size ?? 'A1';
+  const orientacao: SheetOrientation = folha.orientacao ?? folha.orientation ?? 'landscape';
+  let largura: number;
+  let altura: number;
+  if (Number.isFinite(folha.larguraMm) && Number.isFinite(folha.alturaMm) && (folha.larguraMm ?? 0) > 0 && (folha.alturaMm ?? 0) > 0) {
+    largura = folha.larguraMm!;
+    altura = folha.alturaMm!;
+  } else if (Number.isFinite(folha.w) && Number.isFinite(folha.h) && (folha.w ?? 0) > 0 && (folha.h ?? 0) > 0) {
+    largura = folha.w!;
+    altura = folha.h!;
+  } else {
+    const base = folha.paperMm ?? SHEET_PAPER_MM[formato] ?? SHEET_PAPER_MM.A1;
+    largura = orientacao === 'landscape' ? base.h : base.w;
+    altura = orientacao === 'landscape' ? base.w : base.h;
+  }
+  const margem = Number.isFinite(folha.margem) ? Math.max(0, folha.margem!) : Number.isFinite(folha.margin) ? Math.max(0, folha.margin!) : 10;
+  const inner: Caixa = { x0: margem, y0: margem, x1: largura - margem, y1: altura - margem };
+  const seloEntrada = folha.selo === undefined ? folha.stamp : folha.selo;
+  let selo: RetanguloMm | null;
+  if (seloEntrada === null) {
+    selo = null;
+  } else if (seloEntrada === undefined) {
+    // Selo clássico no canto inferior direito.
+    const w = Math.min(120, Math.max(1, inner.x1 - inner.x0));
+    const h = Math.min(44, Math.max(1, inner.y1 - inner.y0));
+    selo = { x: inner.x1 - w, y: inner.y0, w, h };
+  } else {
+    const w = seloEntrada.w ?? seloEntrada.width ?? 120;
+    const h = seloEntrada.h ?? seloEntrada.height ?? 44;
+    const x = seloEntrada.x ?? inner.x1 - w;
+    const y = seloEntrada.y ?? inner.y0;
+    selo = { x, y, w, h };
+  }
+  const obstaculos = Array.isArray(folha.obstaculos)
+    ? folha.obstaculos.filter((o) => Number.isFinite(o.x + o.y + o.w + o.h) && o.w > 0 && o.h > 0).map((o) => ({ ...o }))
+    : [];
+  return { inner, selo, obstaculos };
+}
+
+const sobrepoe = (a: { x: number; y: number; w: number; h: number }, b: RetanguloMm): boolean =>
+  a.x < b.x + b.w - EPS && b.x < a.x + a.w - EPS && a.y < b.y + b.h - EPS && b.y < a.y + a.h - EPS;
+
+const colideCom = (a: { x: number; y: number; w: number; h: number }, b: RetanguloMm, folga: number): boolean =>
+  a.x < b.x + b.w + folga - EPS && b.x - folga < a.x + a.w - EPS
+  && a.y < b.y + b.h + folga - EPS && b.y - folga < a.y + a.h - EPS;
+
+function dentro(r: { x: number; y: number; w: number; h: number }, c: Caixa): boolean {
+  return r.x >= c.x0 - EPS && r.y >= c.y0 - EPS && r.x + r.w <= c.x1 + EPS && r.y + r.h <= c.y1 + EPS;
+}
+
+function dimensoesEm(v: VistaDistribuivel, escalaAlvo: number): { w: number; h: number; escala: number; fixa: boolean } {
+  if (fixaPorTipo(v)) return { w: Math.max(0.1, v.w), h: Math.max(0.1, v.h), escala: v.escala ?? 100, fixa: true };
+  const base = Number.isFinite(v.escala) && (v.escala ?? 0) > 0 ? v.escala! : 1;
+  const medida = v.dimensoes?.[escalaAlvo];
+  if (medida && Number.isFinite(medida.w) && Number.isFinite(medida.h) && medida.w > 0 && medida.h > 0) {
+    return { w: medida.w, h: medida.h, escala: escalaAlvo, fixa: false };
+  }
+  const k = base / escalaAlvo;
+  return { w: Math.max(0.1, v.w * k), h: Math.max(0.1, v.h * k), escala: escalaAlvo, fixa: false };
+}
+
+function medidasComEscalas(vistas: readonly VistaDistribuivel[], escalas: readonly number[]): Medida[] {
+  return vistas.map((vista, idx) => {
+    const d = dimensoesEm(vista, escalas[idx] ?? 100);
+    return { vista, idx, w: d.w, h: d.h, escala: d.escala, fixa: d.fixa };
+  });
+}
+
+function medidasNaEscala(vistas: readonly VistaDistribuivel[], escala: number): Medida[] {
+  return medidasComEscalas(vistas, vistas.map(() => escala));
+}
+
+function legivel(v: VistaDistribuivel, escala: number, minimo: number): boolean {
+  if (fixaPorTipo(v)) return true;
+  if (!Number.isFinite(v.textoMm) || (v.textoMm ?? 0) <= 0) return true;
+  const base = Number.isFinite(v.escala) && (v.escala ?? 0) > 0 ? v.escala! : 1;
+  return (v.textoMm! * base) / escala >= minimo - 1e-9;
+}
+
+const prioridadeTipo = (tipo: TipoVistaDistribuida): number => {
+  switch (tipo) {
+    case 'elevacao':
+    case 'planta':
+      return 0;
+    case 'corte':
+      return 1;
+    case 'detalhe':
+      return 2;
+    case 'gancho':
+      return 3;
+    case 'forma':
+      return 4;
+    case 'simbologia':
+      return 5;
+    default:
+      return 6;
+  }
+};
+
+interface Unidade {
+  chave: string;
+  medidas: Medida[];
+}
+
+/** Agrupa por elemento (primeira aparição) e, dentro do elemento, põe a vista principal ao lado dos cortes. */
+function montarUnidades(medidas: readonly Medida[]): Unidade[] {
+  const porElemento = new Map<string, Medida[]>();
+  const unidades: Unidade[] = [];
+  for (const m of medidas) {
+    const el = typeof m.vista.elemento === 'string' && m.vista.elemento.trim() !== '' ? m.vista.elemento : null;
+    if (el === null) {
+      unidades.push({ chave: `#${m.idx}`, medidas: [m] });
+      continue;
+    }
+    let lista = porElemento.get(el);
+    if (!lista) {
+      lista = [];
+      porElemento.set(el, lista);
+      unidades.push({ chave: el, medidas: lista });
+    }
+    lista.push(m);
+  }
+  for (const u of unidades) {
+    if (u.medidas.length > 1) {
+      u.medidas.sort((a, b) => prioridadeTipo(a.vista.tipo) - prioridadeTipo(b.vista.tipo) || a.idx - b.idx);
+    }
+  }
+  return unidades;
+}
+
+function posicionarLegendas(
+  legendas: readonly Medida[],
+  ctx: ContextoFolha,
+  obstaculos: readonly RetanguloMm[],
+): Colocado[] | null {
+  const out: Colocado[] = [];
+  const { inner, selo, folga } = ctx;
+  if (legendas.length === 0) return out;
+  const ordenadas = [...legendas].sort((a, b) => a.idx - b.idx);
+  const livres = [...obstaculos];
+  let acimaY = selo ? selo.y + selo.h + folga : inner.y0;
+  let esquerdaX = selo ? selo.x - folga : inner.x1;
+  for (const m of ordenadas) {
+    let pos: { x: number; y: number } | null = null;
+    // 1) empilhada acima do selo, alinhada à direita da folha.
+    const xAcima = inner.x1 - m.w;
+    const yAcima = acimaY;
+    if (xAcima >= inner.x0 - EPS && yAcima + m.h <= inner.y1 + EPS) {
+      const r = { x: xAcima, y: yAcima, w: m.w, h: m.h };
+      if (!livres.some((o) => colideCom(r, o, folga))) {
+        pos = { x: xAcima, y: yAcima };
+        acimaY = yAcima + m.h + folga;
+      }
+    }
+    // 2) à esquerda do selo, alinhada à base da área útil.
+    if (!pos) {
+      const xEsq = esquerdaX - m.w;
+      const yEsq = inner.y0;
+      if (xEsq >= inner.x0 - EPS && yEsq + m.h <= inner.y1 + EPS) {
+        const r = { x: xEsq, y: yEsq, w: m.w, h: m.h };
+        if (!livres.some((o) => colideCom(r, o, folga))) {
+          pos = { x: xEsq, y: yEsq };
+          esquerdaX = xEsq - folga;
+        }
+      }
+    }
+    if (!pos) return null;
+    const r = { x: pos.x, y: pos.y, w: m.w, h: m.h };
+    if (!dentro(r, inner) || (selo && sobrepoe(r, selo))) return null;
+    out.push({ idx: m.idx, x: pos.x, y: pos.y, w: m.w, h: m.h, escala: m.escala });
+    livres.push(r);
+  }
+  return out;
+}
+
+/** Blocos por elemento: as vistas do elemento em linhas internas (principal + cortes na primeira linha), com folga. */
+function montarBlocos(desenhos: readonly Medida[], maxLargura: number, folga: number): Bloco[] {
+  const unidades = montarUnidades(desenhos);
+  const blocos: Bloco[] = [];
+  for (const u of unidades) {
+    if (u.medidas.length === 1) {
+      const m = u.medidas[0]!;
+      blocos.push({ vistas: [{ medida: m, x: 0, y: 0 }], w: m.w, h: m.h });
+      continue;
+    }
+    const linhas: Medida[][] = [];
+    let linha: Medida[] = [];
+    let largura = 0;
+    const limite = Math.max(maxLargura, 0.1);
+    for (const m of u.medidas) {
+      const precisa = linha.length === 0 ? m.w : largura + folga + m.w;
+      if (linha.length > 0 && precisa > limite + EPS) {
+        linhas.push(linha);
+        linha = [];
+        largura = 0;
+      }
+      linha.push(m);
+      largura = linha.length === 1 ? m.w : largura + folga + m.w;
+    }
+    if (linha.length > 0) linhas.push(linha);
+    const alturas = linhas.map((l) => Math.max(...l.map((m) => m.h)));
+    const w = Math.max(...linhas.map((l) => l.reduce((s, m, i) => s + m.w + (i > 0 ? folga : 0), 0)));
+    const h = alturas.reduce((s, a) => s + a, 0) + Math.max(0, linhas.length - 1) * folga;
+    const vistas: Bloco['vistas'] = [];
+    let yTopo = h;
+    for (let i = 0; i < linhas.length; i++) {
+      const l = linhas[i]!;
+      const linhaH = alturas[i]!;
+      let x = 0;
+      for (const m of l) {
+        vistas.push({ medida: m, x, y: yTopo - m.h });
+        x += m.w + folga;
+      }
+      yTopo -= linhaH + folga;
+    }
+    blocos.push({ vistas, w, h });
+  }
+  return blocos;
+}
+
+/** Empacota blocos em linhas de cima para baixo, alinhados pelas bordas, desviando de selo/legendas/obstáculos. */
+function empacotarBlocos(
+  blocos: readonly Bloco[],
+  regiao: Caixa,
+  obstaculos: readonly RetanguloMm[],
+  folga: number,
+): Colocado[] | null {
+  const out: Colocado[] = [];
+  const larguraRegiao = regiao.x1 - regiao.x0;
+  const alturaRegiao = regiao.y1 - regiao.y0;
+  if (larguraRegiao <= EPS || alturaRegiao <= EPS) {
+    return blocos.length === 0 ? out : null;
+  }
+  let topo = regiao.y1;
+  let alturaLinha = 0;
+  let cursorX = regiao.x0;
+  let temNaLinha = false;
+
+  const lugarLivre = (xInicial: number, y: number, w: number, h: number): number | null => {
+    let x = xInicial;
+    for (let passo = 0; passo < obstaculos.length + 2; passo++) {
+      if (x + w > regiao.x1 + EPS) return null;
+      const r = { x, y, w, h };
+      const bat = obstaculos.find((o) => colideCom(r, o, folga));
+      if (!bat) return x;
+      const próximo = bat.x + bat.w + folga;
+      if (próximo <= x + EPS) return null;
+      x = próximo;
+    }
+    return null;
+  };
+
+  const fechaLinha = (): boolean => {
+    if (!temNaLinha) return false;
+    topo -= alturaLinha + folga;
+    alturaLinha = 0;
+    cursorX = regiao.x0;
+    temNaLinha = false;
+    return true;
+  };
+
+  for (const bloco of blocos) {
+    if (bloco.w > larguraRegiao + EPS || bloco.h > alturaRegiao + EPS) return null;
+    let x = lugarLivre(cursorX, topo - bloco.h, bloco.w, bloco.h);
+    if (x === null) {
+      if (temNaLinha) {
+        fechaLinha();
+        x = lugarLivre(regiao.x0, topo - bloco.h, bloco.w, bloco.h);
+      }
+    }
+    if (x === null) return null;
+    if (topo - bloco.h < regiao.y0 - EPS) return null;
+    const alturaNecessaria = Math.max(alturaLinha, bloco.h);
+    if (topo - alturaNecessaria < regiao.y0 - EPS) return null;
+    for (const v of bloco.vistas) {
+      const c: Colocado = {
+        idx: v.medida.idx,
+        x: x + v.x,
+        y: topo - bloco.h + v.y,
+        w: v.medida.w,
+        h: v.medida.h,
+        escala: v.medida.escala,
+      };
+      const r = { x: c.x, y: c.y, w: c.w, h: c.h };
+      if (!dentro(r, regiao) || obstaculos.some((o) => sobrepoe(r, o))) return null;
+      out.push(c);
+    }
+    cursorX = x + bloco.w + folga;
+    alturaLinha = Math.max(alturaLinha, bloco.h);
+    temNaLinha = true;
+  }
+  return out;
+}
+
+/** Tabelas à direita, em colunas de mesma largura preenchidas de cima para baixo; quebram a coluna sozinhas. */
+function empacotarTabelasDireita(
+  tabelas: readonly Medida[],
+  ctx: ContextoFolha,
+  obstaculos: readonly RetanguloMm[],
+): Colocado[] | null {
+  if (tabelas.length === 0) return [];
+  const { inner, folga } = ctx;
+  const colW = Math.max(...tabelas.map((t) => t.w));
+  const larguraUtil = inner.x1 - inner.x0;
+  if (colW > larguraUtil + EPS) return null;
+  const out: Colocado[] = [];
+  const ordenadas = [...tabelas].sort((a, b) => a.idx - b.idx);
+  let coluna = 0;
+  let cursorY = inner.y1;
+  const inicioColuna = (k: number): { x: number; y: number } => ({
+    x: inner.x1 - (k + 1) * colW - k * folga,
+    y: inner.y1,
+  });
+  let atual = inicioColuna(0);
+  for (const m of ordenadas) {
+    let colocado: { x: number; y: number } | null = null;
+    for (let tentativa = 0; tentativa < ordenadas.length + 2; tentativa++) {
+      if (atual.x < inner.x0 - EPS) return null;
+      if (!colocado) {
+        const y = cursorY - m.h;
+        const x = atual.x + colW - m.w;
+        if (y >= inner.y0 - EPS) {
+          const r = { x, y, w: m.w, h: m.h };
+          if (dentro(r, inner) && !obstaculos.some((o) => colideCom(r, o, folga))) colocado = { x, y };
+        }
+      }
+      if (colocado) break;
+      coluna += 1;
+      atual = inicioColuna(coluna);
+      cursorY = inner.y1;
+    }
+    if (!colocado) return null;
+    out.push({ idx: m.idx, x: colocado.x, y: colocado.y, w: m.w, h: m.h, escala: m.escala });
+    cursorY = colocado.y - folga;
+  }
+  return out;
+}
+
+/** Tabelas abaixo dos desenhos: colunas lado a lado com altura máxima `alturaFaixa`. */
+function empacotarTabelasFaixa(
+  tabelas: readonly Medida[],
+  alturaFaixa: number,
+  ctx: ContextoFolha,
+  obstaculos: readonly RetanguloMm[],
+): { colocados: Colocado[]; topo: number } | null {
+  if (tabelas.length === 0) return { colocados: [], topo: ctx.inner.y0 };
+  const { inner, folga } = ctx;
+  const colW = Math.max(...tabelas.map((t) => t.w));
+  const maxCols = Math.floor((inner.x1 - inner.x0 + folga + EPS) / (colW + folga));
+  if (maxCols < 1) return null;
+  const topo = inner.y0 + alturaFaixa;
+  if (topo > inner.y1 + EPS) return null;
+  const ordenadas = [...tabelas].sort((a, b) => a.idx - b.idx);
+  const out: Colocado[] = [];
+  let coluna = 0;
+  let cursorY = topo;
+  for (const m of ordenadas) {
+    let colocado: { x: number; y: number } | null = null;
+    for (let tentativa = 0; tentativa < maxCols + 1; tentativa++) {
+      if (coluna >= maxCols) return null;
+      const x = inner.x0 + coluna * (colW + folga);
+      const y = cursorY - m.h;
+      if (y >= inner.y0 - EPS) {
+        const r = { x, y, w: m.w, h: m.h };
+        if (dentro(r, inner) && !obstaculos.some((o) => colideCom(r, o, folga))) {
+          colocado = { x, y };
+          break;
+        }
+      }
+      coluna += 1;
+      cursorY = topo;
+    }
+    if (!colocado) return null;
+    out.push({ idx: m.idx, x: colocado.x, y: colocado.y, w: m.w, h: m.h, escala: m.escala });
+    cursorY = colocado.y - folga;
+  }
+  return { colocados: out, topo };
+}
+
+interface LayoutUmaFolha {
+  colocados: Colocado[];
+}
+
+function empacotarUmaFolha(
+  medidas: readonly Medida[],
+  ctx: ContextoFolha,
+): LayoutUmaFolha | null {
+  const { inner, selo, folga } = ctx;
+  if (medidas.length === 0) return { colocados: [] };
+  const legendas = medidas.filter((m) => m.vista.tipo === 'legenda');
+  const tabelas = medidas.filter((m) => m.vista.tipo === 'tabela');
+  const desenhos = medidas.filter((m) => m.vista.tipo !== 'legenda' && m.vista.tipo !== 'tabela');
+  const baseObst: RetanguloMm[] = [...ctx.obstaculos, ...(selo ? [selo] : [])];
+  const colocadosLegendas = posicionarLegendas(legendas, ctx, baseObst);
+  if (!colocadosLegendas) return null;
+  const obstaculos: RetanguloMm[] = [...baseObst, ...colocadosLegendas.map((c) => ({ x: c.x, y: c.y, w: c.w, h: c.h }))];
+  for (const c of colocadosLegendas) {
+    if (!dentro(c, inner) || (selo && sobrepoe(c, selo))) return null;
+  }
+  const larguraTotal = inner.x1 - inner.x0;
+  const alturaTotal = inner.y1 - inner.y0;
+
+  if (tabelas.length === 0) {
+    if (desenhos.some((d) => d.w > larguraTotal + EPS || d.h > alturaTotal + EPS)) return null;
+    const blocos = montarBlocos(desenhos, larguraTotal, folga);
+    const colocados = empacotarBlocos(blocos, inner, obstaculos, folga);
+    if (!colocados) return null;
+    return { colocados: [...colocadosLegendas, ...colocados] };
+  }
+  if (desenhos.length === 0) {
+    const colocadosTabelas = empacotarTabelasDireita(tabelas, ctx, obstaculos);
+    if (!colocadosTabelas) return null;
+    return { colocados: [...colocadosLegendas, ...colocadosTabelas] };
+  }
+
+  // Modo 1: tabelas à direita, desenhos na região restante à esquerda.
+  const colocadosTabelas = empacotarTabelasDireita(tabelas, ctx, obstaculos);
+  if (colocadosTabelas) {
+    const limiteEsq = Math.min(...colocadosTabelas.map((c) => c.x)) - folga;
+    const regiaoDesenhos: Caixa = { x0: inner.x0, y0: inner.y0, x1: limiteEsq, y1: inner.y1 };
+    if (regiaoDesenhos.x1 - regiaoDesenhos.x0 > EPS) {
+      const larguraReg = regiaoDesenhos.x1 - regiaoDesenhos.x0;
+      if (!desenhos.some((d) => d.w > larguraReg + EPS || d.h > alturaTotal + EPS)) {
+        const blocos = montarBlocos(desenhos, larguraReg, folga);
+        const colocadosDes = empacotarBlocos(blocos, regiaoDesenhos, obstaculos, folga);
+        if (colocadosDes) {
+          const colocados = [...colocadosLegendas, ...colocadosTabelas, ...colocadosDes];
+          return validarLayout(colocados, medidas, ctx) ? { colocados } : null;
+        }
+      }
+    }
+  }
+
+  // Modo 2: tabelas abaixo dos desenhos, ocupando a faixa inferior em colunas; busca a menor faixa possível.
+  const buscaFaixa = (altura: number): { colocados: Colocado[]; topo: number } | null =>
+    empacotarTabelasFaixa(tabelas, altura, ctx, obstaculos);
+  let baixo = 0;
+  let alto = alturaTotal;
+  if (!buscaFaixa(alto)) return null;
+  for (let i = 0; i < 28; i++) {
+    const meio = (baixo + alto) / 2;
+    if (buscaFaixa(meio)) alto = meio;
+    else baixo = meio;
+  }
+  const tab = buscaFaixa(alto + 1e-4);
+  if (!tab) return null;
+  const topoDesenhos = tab.topo + (tab.colocados.length > 0 ? folga : 0);
+  const regiaoDesenhos: Caixa = { x0: inner.x0, y0: topoDesenhos, x1: inner.x1, y1: inner.y1 };
+  if (regiaoDesenhos.y1 - regiaoDesenhos.y0 <= EPS) return null;
+  const blocos = montarBlocos(desenhos, larguraTotal, folga);
+  const colocadosDes = empacotarBlocos(blocos, regiaoDesenhos, obstaculos, folga);
+  if (!colocadosDes) return null;
+  const colocados = [...colocadosLegendas, ...tab.colocados, ...colocadosDes];
+  return validarLayout(colocados, medidas, ctx) ? { colocados } : null;
+}
+
+function validarLayout(colocados: readonly Colocado[], medidas: readonly Medida[], ctx: ContextoFolha): boolean {
+  if (colocados.length !== medidas.length) return false;
+  const { inner, selo } = ctx;
+  for (let i = 0; i < colocados.length; i++) {
+    const a = colocados[i]!;
+    if (!dentro(a, inner)) return false;
+    if (selo && sobrepoe(a, selo)) return false;
+    if (ctx.obstaculos.some((o) => sobrepoe(a, o))) return false;
+    for (let j = i + 1; j < colocados.length; j++) {
+      if (sobrepoe(a, colocados[j]!)) return false;
+    }
+  }
+  return true;
+}
+
+function areaLivreDe(inner: Caixa, selo: RetanguloMm | null, obstaculos: readonly RetanguloMm[]): number {
+  const total = Math.max(0, inner.x1 - inner.x0) * Math.max(0, inner.y1 - inner.y0);
+  let ocupada = selo ? selo.w * selo.h : 0;
+  for (const o of obstaculos) ocupada += o.w * o.h;
+  return Math.max(1, total - ocupada);
+}
+
+function folhaDeColocados(
+  colocados: readonly Colocado[],
+  medidasPorIndice: ReadonlyMap<number, Medida>,
+  indiceFolha: number,
+  areaLivre: number,
+): FolhaDistribuida {
+  const vistas: VistaDistribuida[] = colocados.map((c) => {
+    const m = medidasPorIndice.get(c.idx)!;
+    return {
+      id: m.vista.id,
+      tipo: m.vista.tipo,
+      ...(m.vista.elemento !== undefined ? { elemento: m.vista.elemento } : {}),
+      folha: indiceFolha,
+      x: c.x,
+      y: c.y,
+      w: c.w,
+      h: c.h,
+      escala: c.escala,
+      ordem: m.idx,
+      ...(m.vista.meta !== undefined ? { meta: m.vista.meta } : {}),
+    };
+  });
+  vistas.sort((a, b) => a.ordem - b.ordem);
+  const area = vistas.reduce((s, v) => s + v.w * v.h, 0);
+  return {
+    indice: indiceFolha,
+    numero: `A-${101 + indiceFolha}`,
+    vistas,
+    areaVistasMm2: area,
+    ocupacao: areaLivre > 0 ? area / areaLivre : 0,
+  };
+}
+
+/**
+ * Distribui as vistas na folha (ou em folhas, quando nem a menor escala padrão cabe). Puro e determinístico: a mesma
+ * entrada devolve sempre a mesma saída, sem tocar em tela, projeto ou cache.
+ */
+export function distribuirVistas(
+  vistas: readonly VistaDistribuivel[],
+  folha: FolhaEntrada = {},
+  opcoes: OpcoesDistribuicao = {},
+): ResultadoDistribuicao {
+  const { inner, selo, obstaculos } = normalizarFolha(folha);
+  const folga = Number.isFinite(opcoes.folgaMm) && (opcoes.folgaMm ?? 0) >= 0 ? opcoes.folgaMm! : FOLGA_DISTRIBUICAO_MM;
+  const textoMin = Number.isFinite(opcoes.textoMinMm) && (opcoes.textoMinMm ?? 0) >= 0 ? opcoes.textoMinMm! : TEXTO_MINIMO_DISTRIBUICAO_MM;
+  const escalas = [...new Set((opcoes.escalas ?? ESCALAS_PADRAO_DISTRIBUICAO).filter((s) => Number.isFinite(s) && s > 0))].sort((a, b) => a - b);
+  const listaEscalas = escalas.length > 0 ? escalas : [...ESCALAS_PADRAO_DISTRIBUICAO];
+  const ctx: ContextoFolha = {
+    inner,
+    selo,
+    obstaculos,
+    folga,
+    areaLivre: areaLivreDe(inner, selo, obstaculos),
+  };
+  if (vistas.length === 0) {
+    return { folhas: [], vistas: [], escala: listaEscalas[0]!, areaUtilMm2: ctx.areaLivre, ocupacao: 0 };
+  }
+
+  // 1) Maior escala padrão (menor denominador) em que todas as vistas cabem numa folha.
+  let escalaEscolhida: number | null = null;
+  let layoutUnico: LayoutUmaFolha | null = null;
+  for (const s of listaEscalas) {
+    if (!vistas.every((v) => legivel(v, s, textoMin))) continue;
+    const medidas = medidasNaEscala(vistas, s);
+    const layout = empacotarUmaFolha(medidas, ctx);
+    if (layout) {
+      escalaEscolhida = s;
+      layoutUnico = layout;
+      break;
+    }
+  }
+
+  if (layoutUnico && escalaEscolhida !== null) {
+    const medidas = medidasNaEscala(vistas, escalaEscolhida);
+    const porIndice = new Map(medidas.map((m) => [m.idx, m]));
+    const f = folhaDeColocados(layoutUnico.colocados, porIndice, 0, ctx.areaLivre);
+    const resultadoVistas = f.vistas.map((v) => ({ ...v }));
+    return {
+      folhas: [f],
+      vistas: resultadoVistas,
+      escala: escalaEscolhida,
+      areaUtilMm2: ctx.areaLivre,
+      ocupacao: f.ocupacao,
+    };
+  }
+
+  // 2) Não coube em nenhuma escala: mantém a menor escala legível e divide em folhas (A-101, A-102, ...).
+  const legiveis = listaEscalas.filter((s) => vistas.every((v) => legivel(v, s, textoMin)));
+  const escalaFallback = legiveis.length > 0 ? legiveis[legiveis.length - 1]! : listaEscalas[0]!;
+  const medidas = medidasNaEscala(vistas, escalaFallback);
+  const porIndice = new Map(medidas.map((m) => [m.idx, m]));
+  const unidades = montarUnidades(medidas);
+  const maxFolhas = Number.isFinite(opcoes.maxFolhas) && (opcoes.maxFolhas ?? 0) > 0 ? Math.floor(opcoes.maxFolhas!) : 10000;
+  const paginas: Array<{ colocados: Colocado[]; medidas: Medida[] }> = [];
+  let atual: Medida[] = [];
+  const tentarPagina = (lista: readonly Medida[]): LayoutUmaFolha | null => empacotarUmaFolha(lista, ctx);
+  const fila: Medida[][] = unidades.map((u) => [...u.medidas]);
+  let guarda = 0;
+  while (fila.length > 0) {
+    if (++guarda > medidas.length * 4 + 100) throw new Error('Distribuição de vistas não convergiu.');
+    const unidade = fila[0]!;
+    const tentativa = [...atual, ...unidade];
+    const layout = tentarPagina(tentativa);
+    if (layout) {
+      atual = tentativa;
+      fila.shift();
+      continue;
+    }
+    if (atual.length > 0) {
+      const fechado = tentarPagina(atual);
+      if (!fechado) throw new Error('Falha ao fechar folha de vistas.');
+      paginas.push({ colocados: fechado.colocados, medidas: atual });
+      if (paginas.length >= maxFolhas) throw new Error('Limite de folhas excedido na distribuição de vistas.');
+      atual = [];
+      continue;
+    }
+    // A unidade sozinha não cabe: quebra em vistas individuais e tenta cada uma.
+    if (unidade.length > 1) {
+      fila.splice(0, 1, ...unidade.map((m) => [m]));
+      continue;
+    }
+    const m = unidade[0]!;
+    throw new Error(`A vista "${m.vista.id}" não cabe na folha na escala 1:${escalaFallback}.`);
+  }
+  if (atual.length > 0) {
+    const fechado = tentarPagina(atual);
+    if (!fechado) throw new Error('Falha ao fechar a última folha de vistas.');
+    paginas.push({ colocados: fechado.colocados, medidas: atual });
+  }
+  const folhas = paginas.map((p, i) => folhaDeColocados(p.colocados, porIndice, i, ctx.areaLivre));
+  const mediaOcup = folhas.length > 0 ? folhas.reduce((s, f) => s + f.ocupacao, 0) / folhas.length : 0;
+  const vistasSaida = folhas.flatMap((f) => f.vistas.map((v) => ({ ...v }))).sort((a, b) => a.ordem - b.ordem || a.folha - b.folha);
+  return {
+    folhas,
+    vistas: vistasSaida,
+    escala: escalaFallback,
+    areaUtilMm2: ctx.areaLivre,
+    ocupacao: mediaOcup,
+  };
+}
+
+/** Posição de uma vista já distribuída, em mm de papel (y para cima). */
+export const retanguloDaVista = (v: Pick<VistaDistribuida, 'x' | 'y' | 'w' | 'h'>): RetanguloMm => ({
+  x: v.x,
+  y: v.y,
+  w: v.w,
+  h: v.h,
+});

@@ -43,30 +43,32 @@ beforeEach(() => {
 });
 
 describe('divisão automática por comprimento na ferramenta Tubo', () => {
-  it('duto redondo de 7 m vira 2 segmentos sem peça (trecho contínuo), com aviso e sem bloquear', () => {
+  it('duto redondo de 7 m vira 2 segmentos iguais com luva, com aviso e sem bloquear', () => {
     const { ctx, msgs, t } = ambiente('fam_duto_redondo', 100);
     clickAt(t, 0, 0);
     clickAt(t, 7, 0);
     const tubos = daFamilia(ctx, 'fam_duto_redondo');
     expect(tubos).toHaveLength(2);
     const comprimentos = tubos.map((c) => Number(c.values?.P)).sort((a, b) => a - b);
-    expect(comprimentos[0]).toBeCloseTo(1000, 0);
-    expect(comprimentos[1]).toBeCloseTo(6000, 0);
-    expect(pecas(ctx)).toHaveLength(0);
+    expect(comprimentos[0]).toBeCloseTo(3450, 0);
+    expect(comprimentos[1]).toBeCloseTo(3450, 0);
+    expect(pecas(ctx)).toHaveLength(1);
+    expect(categoria(pecas(ctx)[0]!.familyId)).toBe('luva');
     expect(msgs.some((m) => m.startsWith('Bloqueado:'))).toBe(false);
     expect(msgs.join(' ')).toMatch(/trecho dividido em 2 segmentos/);
     ctx.store.undo();
     expect(comps(ctx)).toHaveLength(0);
   });
 
-  it('duto retangular de 7 m também é dividido em 2 segmentos sem peça e desfaz num passo', () => {
+  it('duto retangular de 7 m também é dividido em 2 segmentos iguais com luva e desfaz num passo', () => {
     const { ctx, msgs, t } = ambiente('fam_duto_retangular', 100);
     clickAt(t, 0, 0);
     clickAt(t, 7, 0);
     const tubos = daFamilia(ctx, 'fam_duto_retangular');
     expect(tubos).toHaveLength(2);
-    expect(tubos.map((c) => Number(c.values?.P)).sort((a, b) => a - b).map((v) => Math.round(v))).toEqual([1000, 6000]);
-    expect(pecas(ctx)).toHaveLength(0);
+    expect(tubos.map((c) => Number(c.values?.P)).sort((a, b) => a - b).map((v) => Math.round(v))).toEqual([3450, 3450]);
+    expect(pecas(ctx)).toHaveLength(1);
+    expect(categoria(pecas(ctx)[0]!.familyId)).toBe('luva');
     expect(msgs.join(' ')).toMatch(/trecho dividido em 2 segmentos/);
     expect(msgs.some((m) => m.startsWith('Bloqueado:'))).toBe(false);
     ctx.store.undo();

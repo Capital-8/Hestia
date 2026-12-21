@@ -12,8 +12,14 @@ import {
 } from '@hestia/model';
 import { paginarTabelaLinhas, scheduleTableContent, scheduleTableSizeMm, TABELA_BLOCO_ESPACO_MM } from '@hestia/render';
 import { t, useI18n } from './i18n.ts';
-import { freeSpotFor } from './sheetInsert.ts';
 import { newSheet } from './sheetActions.ts';
+import {
+  distribuirVistasDaPrancha,
+  folhaDaPrancha,
+  obstaculosDosViewports,
+  vistaDeTabelaDistribuivel,
+  viewportDaVistaDistribuida,
+} from './distribuicaoVistasPrancha.ts';
 
 /*
  * Coloca a tabela de ferros (ou a tabela dos pesos / resumo de aço) na prancha: respeita o escopo de elementos e o
@@ -113,35 +119,60 @@ export function colocarTabelaFerrosNaPrancha(
     };
     if (alvoId === undefined) alvoId = criarNovaPrancha();
 
-    for (const pagina of paginacao.paginas) {
+    const candidatas: Id[] = alvoId !== undefined ? [alvoId] : [];
+    for (const [iPagina, pagina] of paginacao.paginas.entries()) {
       const variosBlocos = pagina.blocos.length > 1 || pagina.blocos[0]!.linhaInicio !== 0 || pagina.blocos[0]!.linhaFim !== conteudo.rows.length;
       const view: ScheduleView = variosBlocos
         ? { ...baseView, blocos: pagina.blocos.map((b) => ({ linhaInicio: b.linhaInicio, linhaFim: b.linhaFim })) }
         : baseView;
       const size = scheduleTableSizeMm(store.project, view, lang);
-      let prancha = sheetOf(store.project, alvoId)!;
-      let spot = freeSpotFor(prancha, [], size, stampBoxOf(store.project, prancha));
-      if (!spot) {
-        alvoId = criarNovaPrancha();
-        prancha = sheetOf(store.project, alvoId)!;
-        spot = freeSpotFor(prancha, [], size, stampBoxOf(store.project, prancha));
+      const vista = vistaDeTabelaDistribuivel(size, `tabela-${iPagina}`);
+      let pranchaId: Id | undefined;
+      let posicionada: ReturnType<typeof viewportDaVistaDistribuida> | null = null;
+      for (const candidata of candidatas) {
+        const prancha = sheetOf(store.project, candidata);
+        if (!prancha) continue;
+        try {
+          const dist = distribuirVistasDaPrancha(
+            [vista],
+            folhaDaPrancha(store.project, prancha, obstaculosDosViewports(prancha.viewports)),
+          );
+          const colocada = dist.vistas[0];
+          if (colocada && dist.folhas.length === 1) {
+            pranchaId = candidata;
+            posicionada = viewportDaVistaDistribuida(colocada, view, newViewportId());
+            break;
+          }
+        } catch {
+          // Sem lugar nesta folha: tenta a próxima ou cria uma nova.
+        }
       }
-      if (!spot) {
-        const medida = (v: number): string => String(Math.round(v * 10) / 10);
-        throw new Error(t(lang, 'cvs_view_does_not_fit', {
-          n: viewportIds.length + 1,
-          w: medida(size.w),
-          h: medida(size.h),
-          aw: medida(larguraUtil),
-          ah: medida(alturaUtil),
-        }));
+      if (!pranchaId || !posicionada) {
+        pranchaId = criarNovaPrancha();
+        candidatas.push(pranchaId);
+        const prancha = sheetOf(store.project, pranchaId)!;
+        try {
+          const dist = distribuirVistasDaPrancha([vista], folhaDaPrancha(store.project, prancha));
+          const colocada = dist.vistas[0]!;
+          posicionada = viewportDaVistaDistribuida(colocada, view, newViewportId());
+        } catch {
+          const medida = (v: number): string => String(Math.round(v * 10) / 10);
+          throw new Error(t(lang, 'cvs_view_does_not_fit', {
+            n: viewportIds.length + 1,
+            w: medida(size.w),
+            h: medida(size.h),
+            aw: medida(larguraUtil),
+            ah: medida(alturaUtil),
+          }));
+        }
       }
-      const viewport: SheetViewport = { id: newViewportId(), view, at: spot, size, scale: 100 };
-      store.exec({ type: 'addViewport', sheetId: alvoId, viewport }, t(lang, 'cvs_undo_add_view'));
-      if (!sheetIds.includes(alvoId)) sheetIds.push(alvoId);
+      const viewport: SheetViewport = posicionada;
+      store.exec({ type: 'addViewport', sheetId: pranchaId, viewport }, t(lang, 'cvs_undo_add_view'));
+      if (!sheetIds.includes(pranchaId)) sheetIds.push(pranchaId);
       viewportIds.push(viewport.id);
-      if (!primeiraPranchaId) primeiraPranchaId = alvoId;
+      if (!primeiraPranchaId) primeiraPranchaId = pranchaId;
       if (!primeiraVistaId) primeiraVistaId = viewport.id;
+      alvoId = pranchaId;
     }
   });
 

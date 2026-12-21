@@ -1244,9 +1244,18 @@ function pontoNoContorno(c: ContornoArredondado, s: number): Vec2 {
  * - 1: centro da seção;
  * - 2: meios das faces A e B (`±hx, 0`, simétrico);
  * - 4: diagonais internas dos 4 cantos arredondados (`±(cx+rho/√2)`, `±(cy+rho/√2)`): um por canto;
- * - demais: igualmente espaçados por comprimento de arco sobre o contorno, com origem no meio da face D (0, +hy).
- *   A origem no eixo de simetria garante reflexão em x para qualquer contagem e reflexão em y para contagens pares;
- *   faces opostas recebem a mesma quantidade quando o contorno/contagem permitem.
+ * - 3: igualmente espaçados por comprimento de arco sobre o contorno (compatibilidade);
+ * - >= 4 (demais): SEMPRE as 4 barras de canto acima e as `count - 4` restantes nas faces retas entre os cantos.
+ *   A distribuição restante é SIMÉTRICA e proporcional ao comprimento reto de cada par de faces opostas:
+ *   faces verticais `x = ±hx` (trecho reto `2·cy`, faces de 40 cm no pilar 20×40) e faces horizontais
+ *   `y = ±hy` (trecho reto `2·cx`, faces de 20 cm no 20×40). Cada par recebe a mesma quantidade em cada face
+ *   oposta (alocação em pares pelo método do maior divisor sobre `L/(n+1)`, para respeitar a
+ *   proporção entre os trechos retos; ex.: 20×40 com 6 barras → 1 em cada face longa; 20×40 com 8 → 2 em cada
+ *   face longa; 30×30 com 8 → 1 em cada face). Dentro de cada face as barras ficam igualmente espaçadas no
+ *   trecho reto aberto entre os cantos (`k/(n+1)`), dividindo o vão em `n+1` intervalos iguais. Se sobrar uma
+ *   barra (contagem ímpar), uma face horizontal (D, `y = +hy`) recebe uma barra a mais que a face oposta C,
+ *   mantendo o espaçamento uniforme em cada face e a reflexão em x, e descartando a reflexão em y apenas no
+ *   ímpar. O contorno degenerado sem trecho reto cai na distribuição uniforme por arco.
  * Barras coincidentes (contorno pequeno demais) são descartadas com contagem `cortados`.
  */
 function distribuirLongitudinaisRetangulo(
@@ -1261,17 +1270,53 @@ function distribuirLongitudinaisRetangulo(
   if (count === 1) return { pontos: [{ x: 0, y: 0 }], cortados: 0 };
   if (count === 2) return { pontos: [{ x: -hx, y: 0 }, { x: hx, y: 0 }], cortados: 0 };
   const c = contornoArredondado(hx, hy, rho);
+  const d = c.rho / Math.SQRT2;
+  const cx = c.cx + d;
+  const cy = c.cy + d;
+  const cantos: Vec2[] = [
+    { x: -cx, y: -cy },
+    { x: cx, y: -cy },
+    { x: cx, y: cy },
+    { x: -cx, y: cy },
+  ];
   let pontos: Vec2[];
   if (count === 4) {
-    const d = c.rho / Math.SQRT2;
-    const cx = c.cx + d;
-    const cy = c.cy + d;
-    pontos = [
-      { x: -cx, y: -cy },
-      { x: cx, y: -cy },
-      { x: cx, y: cy },
-      { x: -cx, y: cy },
-    ];
+    pontos = cantos;
+  } else if (count > 4) {
+    const Lv = 2 * c.cy; // faces x = ±hx, trecho reto ao longo de y
+    const Lh = 2 * c.cx; // faces y = ±hy, trecho reto ao longo de x
+    const extras = count - 4;
+    const pares = Math.floor(extras / 2);
+    const sobra = extras % 2;
+    const uniforme = (): Vec2[] => {
+      const P = perimetroContorno(c);
+      if (!(P > 1e-12)) return [{ x: 0, y: 0 }];
+      return Array.from({ length: count }, (_, k) => pontoNoContorno(c, (k * P) / count));
+    };
+    if (!(Lv + Lh > 1e-12)) {
+      pontos = uniforme();
+    } else {
+      // Aloca os pares (uma barra em cada face oposta) proporcionalmente ao comprimento reto de cada par.
+      let nV = 0;
+      let nH = 0;
+      for (let k = 0; k < pares; k++) {
+        const scoreV = Lv > 0 ? Lv / (nV + 1) : Number.NEGATIVE_INFINITY;
+        const scoreH = Lh > 0 ? Lh / (nH + 1) : Number.NEGATIVE_INFINITY;
+        if (scoreV >= scoreH) nV += 1;
+        else nH += 1;
+      }
+      // Coordenadas internas igualmente espaçadas no trecho reto aberto (-meia, +meia): k/(n+1).
+      const posicoes = (meia: number, n: number): number[] =>
+        n > 0 ? Array.from({ length: n }, (_, k) => -meia + (2 * meia * (k + 1)) / (n + 1)) : [];
+      pontos = [...cantos];
+      for (const t of posicoes(c.cy, nV)) {
+        pontos.push({ x: -hx, y: t }, { x: hx, y: t });
+      }
+      // No ímpar, a face D (y=+hy) recebe uma barra a mais que a oposta C: reflexão em x mantida, espaçamento
+      // uniforme em cada face e apenas a reflexão em y descartada.
+      for (const t of posicoes(c.cx, nH)) pontos.push({ x: t, y: -hy });
+      for (const t of posicoes(c.cx, nH + sobra)) pontos.push({ x: t, y: hy });
+    }
   } else {
     const P = perimetroContorno(c);
     if (!(P > 1e-12)) return { pontos: [{ x: 0, y: 0 }], cortados: 0 };

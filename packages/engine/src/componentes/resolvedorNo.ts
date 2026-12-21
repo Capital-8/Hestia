@@ -2,7 +2,7 @@ import type { Familia } from '@hestia/model';
 import type { AlinhamentoExcentrica } from './alinhamentoExcentrica.ts';
 import { avaliarPecaNoCatalogo, catalogoDaSerie, motivoDaPecaEmTexto, type CatalogoDaSerie, type MotivoPecaFaltante, type PecaDaComposicao } from './catalogoConexoes.ts';
 import { conferirLinha, empacotarLinha, rotuloDaCategoria, type CategoriaPeca, type PecaNaLinha, type RegraConformidade } from './conformidadeConexoes.ts';
-import { posicionarConexao, TOLERANCIA_ANGULO, type ConexaoEncontro, type RegrasConexao, type TipoConexao } from './posicaoConexao.ts';
+import { posicionarConexao, TOLERANCIA_ANGULO, type ConexaoEncontro, type RegrasConexao, type SecaoDuto, type TipoConexao } from './posicaoConexao.ts';
 
 /*
  * Resolvedor de nó (fase 3, ficha B1): dado um nó da rede de tubulação (encontro de dois trechos ou derivação), decide qual peça entra.
@@ -23,6 +23,8 @@ export interface TrechoNo {
   dominio?: string;
   /** Cota do nó neste trecho (m). Informativa por ora (reservada para prumadas, B4); não altera a decisão. */
   cota?: number;
+  /** Duto: seção real L × A (mm), aditivo; ausente nos tubos comuns. */
+  secao?: SecaoDuto;
   /**
    * Peça de tubulação que fecha este trecho no OUTRO extremo, quando conhecida (ficha F1). Com ela (e com `familias`) o resolvedor
    * confere se a conexão do nó ficaria colada nela: tubo restante menor que o mínimo do tipo vira `sem_solucao` `conexoes_coladas`.
@@ -64,7 +66,7 @@ export interface EncontroNo {
 export interface DerivacaoNo {
   tipo: 'derivacao';
   /** Direções saindo do nó rumo a cada ponta do principal; o DN é o mesmo nos dois. */
-  principal: { rumoA: V3; rumoB: V3; dn: number; dominio?: string; cota?: number };
+  principal: { rumoA: V3; rumoB: V3; dn: number; dominio?: string; cota?: number; secao?: SecaoDuto };
   ramal: TrechoNo;
 }
 
@@ -157,14 +159,41 @@ function bitolaInvalida(tipo: TipoParaNo, dns: readonly number[]): string | unde
   return ruim === undefined ? undefined : `DN ${ruim} não existe na linha ${tipo.linha ?? 'deste tipo'}. Bitolas: ${lista.join(', ')}.`;
 }
 
+/** Duas seções de duto coincidem (tolerância de 0,5 mm, a mesma das bitolas)? */
+function mesmaSecao(a: SecaoDuto | undefined, b: SecaoDuto | undefined): boolean {
+  if (!a || !b) return true;
+  return Math.abs(a.L - b.L) <= TOLERANCIA_DN && Math.abs(a.A - b.A) <= TOLERANCIA_DN;
+}
+
+/** Área da seção (proxy para ordenar a boca maior e a menor da redução). */
+const areaSecao = (s: SecaoDuto): number => s.L * s.A;
+
+/** Valores de seção (L, A e, na redução retangular, L2/A2) que a peça resolve para o par de seções; `undefined` sem seção. */
+function valoresDeSecao(tipo: TipoConexao, familiaId: string, entrada: EntradaNo, secoes: (SecaoDuto | undefined)[]): Record<string, number> | undefined {
+  const definidas = secoes.filter((s): s is SecaoDuto => s !== undefined);
+  if (definidas.length === 0) return undefined;
+  if (tipo === 'reducao' && definidas.length >= 2) {
+    const [a, b] = definidas;
+    const maior = areaSecao(a as SecaoDuto) >= areaSecao(b as SecaoDuto) ? (a as SecaoDuto) : (b as SecaoDuto);
+    const menor = maior === a ? (b as SecaoDuto) : (a as SecaoDuto);
+    const fam = entrada.familias?.[familiaId];
+    const retangular = fam ? fam.parametros.some((p) => p.id === 'L2' || p.id === 'A2') : /retangular/i.test(familiaId);
+    return retangular ? { L: maior.L, A: maior.A, L2: menor.L, A2: menor.A } : { L: maior.L, A: menor.L };
+  }
+  const s = definidas[0] as SecaoDuto;
+  return { L: s.L, A: s.A };
+}
+
 /** Fecha a decisão: id de família vazio = peça que o tipo não tem; senão `ok` com os recuos (zerados sem `familias`). */
-function fecha(entrada: EntradaNo, tipo: TipoConexao, familiaId: string, direcoes: [number, number, number][], diametros: number[], angulo = anguloDaPeca(tipo)): SolucaoNo {
+function fecha(entrada: EntradaNo, tipo: TipoConexao, familiaId: string, direcoes: [number, number, number][], diametros: number[], angulo = anguloDaPeca(tipo), secoes?: (SecaoDuto | undefined)[]): SolucaoNo {
   if (familiaId === '') return semSolucao('tipo_sem_peca', `Este tipo de tubulação não tem ${NOME_DO_TIPO[tipo]}: o trecho fica sem essa conexão.`);
   const catalogo = catalogoDaEntrada(entrada);
   const par = `${Math.max(...diametros)}x${Math.min(...diametros)}`;
   const idEfetivo = tipo === 'reducao' && catalogo?.reducaoPorPar?.[par] !== undefined ? (catalogo.reducaoPorPar[par] as string) : familiaId;
   if (idEfetivo === '') return semSolucao('tipo_sem_peca', `Este tipo de tubulação não tem ${NOME_DO_TIPO[tipo]}: o trecho fica sem essa conexão.`);
-  const conexao: ConexaoEncontro = { tipo, familiaId: idEfetivo, direcoes, diametros };
+  const valores = secoes ? valoresDeSecao(tipo, idEfetivo, entrada, secoes) : undefined;
+  const secoesDef = secoes && secoes.length === direcoes.length && secoes.every((s): s is SecaoDuto => s !== undefined) ? secoes : undefined;
+  const conexao: ConexaoEncontro = { tipo, familiaId: idEfetivo, direcoes, diametros, ...(valores ? { valores } : {}), ...(secoesDef ? { secoes: secoesDef } : {}) };
   const familia = entrada.familias?.[idEfetivo];
   const ponto = [0, 0, 0] as [number, number, number];
   const posicao = familia ? posicionarConexao(familia, ponto, conexao) : null;
@@ -210,8 +239,9 @@ function resolverEncontro(entrada: EntradaNo, no: EncontroNo): SolucaoNo {
   const regras = entrada.tipo.regras;
   const angulo = anguloGraus(ua, ub);
   const diametros = [ta.dn, tb.dn];
-  const mesmoDn = iguais(ta.dn, tb.dn);
-  const faz = (tipo: TipoConexao, id: string): SolucaoNo => fecha(entrada, tipo, id, [ua, ub], diametros);
+  const secoes = [ta.secao, tb.secao];
+  const mesmoDn = iguais(ta.dn, tb.dn) && mesmaSecao(ta.secao, tb.secao);
+  const faz = (tipo: TipoConexao, id: string): SolucaoNo => fecha(entrada, tipo, id, [ua, ub], diametros, anguloDaPeca(tipo), secoes);
   if (angulo >= 180 - TOLERANCIA_ANGULO) {
     if (!mesmoDn) return faz('reducao', regras.reducao);
     return regras.luva === '' ? { status: 'direto' } : faz('luva', regras.luva);
@@ -234,7 +264,8 @@ function resolverDerivacao(entrada: EntradaNo, no: DerivacaoNo): SolucaoNo {
   if (fora) return semSolucao('bitola_fora_da_lista', fora);
   const regras = entrada.tipo.regras;
   const angulo = Math.min(anguloGraus(ur, ua), anguloGraus(ur, ub));
-  const faz = (tipo: TipoConexao, id: string): SolucaoNo => fecha(entrada, tipo, id, [ua, ub, ur], [no.principal.dn, no.principal.dn, no.ramal.dn]);
+  const secoes = [no.principal.secao, no.principal.secao, no.ramal.secao];
+  const faz = (tipo: TipoConexao, id: string): SolucaoNo => fecha(entrada, tipo, id, [ua, ub, ur], [no.principal.dn, no.principal.dn, no.ramal.dn], anguloDaPeca(tipo), secoes);
   if (Math.abs(anguloGraus(ur, ua) - 90) <= TOLERANCIA_ANGULO) return faz('te', regras.te);
   if (Math.abs(angulo - 45) <= TOLERANCIA_ANGULO) return faz('juncao45', regras.juncao45);
   return semSolucao('angulo_sem_peca', 'Derivação só a 90° (tê) ou 45° (junção): outro ângulo fica sem conexão.');

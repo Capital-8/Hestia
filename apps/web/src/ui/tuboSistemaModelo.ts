@@ -21,6 +21,7 @@ export const SISTEMAS_DO_TUBO: readonly SistemaDoTubo[] = [
   { dominio: 'pluvial', rotulo: 'm31_sis_pluvial' },
   { dominio: 'gas', rotulo: 'm31_sis_gas' },
   { dominio: 'incendio', rotulo: 'm31_sis_incendio' },
+  { dominio: 'ar_insuflamento', rotulo: 'm31_sis_ar' },
 ];
 
 /**
@@ -28,7 +29,7 @@ export const SISTEMAS_DO_TUBO: readonly SistemaDoTubo[] = [
  * bitola. O usuário troca o DN no painel quando quiser.
  */
 export const DN_INICIAL_POR_SISTEMA: Readonly<Partial<Record<DominioLigacao, number>>> = {
-  esgoto: 100, agua_fria: 25, agua_quente: 22, ventilacao: 50, pluvial: 100, gas: 20, incendio: 50,
+  esgoto: 100, agua_fria: 25, agua_quente: 22, ventilacao: 50, pluvial: 100, gas: 20, incendio: 50, ar_insuflamento: 200,
 };
 
 /** Tipos de tubulação do sistema, na ordem da tabela do motor. */

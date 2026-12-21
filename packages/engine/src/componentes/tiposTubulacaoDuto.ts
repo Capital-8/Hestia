@@ -3,7 +3,7 @@ import type { TipoTubulacao } from './tiposTubulacao.ts';
 
 /*
  * Tipos de tubulação de duto (ficha 031): no tubo reto o comprimento é o parâmetro P (seção L × A); a bitola é a seção fixa
- * do tipo da família (sem DN). Peças da biblioteca: curvas 90° e 45°, tê e redução. Sem luva: trechos colineares emendam direto.
+ * do tipo da família (sem DN). Peças da biblioteca: curvas 90° e 45°, tê, redução e luva (junta) entre trechos.
  */
 export const TIPOS_DUTO: readonly TipoTubulacao[] = [
   {
@@ -21,7 +21,7 @@ export const TIPOS_DUTO: readonly TipoTubulacao[] = [
       curva45: 'fam_duto_curva45_retangular',
       te: 'fam_duto_te_retangular',
       juncao45: '',
-      luva: '',
+      luva: 'fam_duto_luva_retangular',
       reducao: 'fam_duto_reducao_retangular',
       tampao: '',
     },
@@ -41,7 +41,7 @@ export const TIPOS_DUTO: readonly TipoTubulacao[] = [
       curva45: 'fam_duto_curva45_redonda',
       te: 'fam_duto_te_redondo',
       juncao45: '',
-      luva: '',
+      luva: 'fam_duto_luva_redonda',
       reducao: 'fam_duto_reducao',
       tampao: '',
     },

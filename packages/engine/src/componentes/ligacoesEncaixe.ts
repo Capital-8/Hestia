@@ -83,6 +83,12 @@ function nominaisDoTipo(nome: string | undefined): number[] {
 export function dnNominalDaPorta(res: ResolucaoFamilia, lig: LigacaoResolvida): number | undefined {
   if (lig.secao !== 'redonda') return undefined;
   const medida = Math.round(lig.diametro * 1000);
+  // Duto redondo: a seção nominal é o diâmetro externo L (as bocas medem L − 2e por dentro). A redução usa L na entrada e A na saída.
+  if (res.categoria === 'duto') {
+    const e = numeroDoEnv(res.env, 'e') ?? 0;
+    const nominal = lig.diametro * 1000 + 2 * e;
+    return Number.isFinite(nominal) && nominal > 0 ? Math.round(nominal * 1000) / 1000 : undefined;
+  }
   const nominais = nominaisDoTipo(res.tipoNome);
   const ehTubo = res.categoria === 'tubulacao' || res.categoria === 'eletroduto';
   const dn = numeroDoEnv(res.env, 'DN') ?? nominais[0] ?? null;

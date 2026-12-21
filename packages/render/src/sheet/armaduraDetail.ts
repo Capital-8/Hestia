@@ -11,6 +11,7 @@ import {
 import { t, type Lang } from '../i18n.ts';
 import { emptyParts, type SheetPath, type SheetText, type ViewportParts } from './types.ts';
 import { INK, type DesenhoDetalhe, type PontoDetalhe } from './armaduraDetailComum.ts';
+import { ESTILO_DESENHO_DETALHAMENTO } from '../detalhamento/estilo.ts';
 import { desenhoDoElemento } from './armaduraDetailElementos.ts';
 
 /*
@@ -25,7 +26,7 @@ export type ArmaduraDetailSource = Extract<SheetViewSource, { kind: 'armaduraDet
 const PAD_MM = 5;
 const FORMA_GAP_MM = 2;
 const CALLOUT_MM = 3.1;
-const CHAMADA_FONT_MM = 1.55;
+const CHAMADA_FONT_MM = ESTILO_DESENHO_DETALHAMENTO.texto.notaMm;
 const TRACO_CONTORNO_MM = 0.18;
 const TRACO_ESTRIBO_MM = 0.32;
 const TRACO_BARRA_MM = 0.45;

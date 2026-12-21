@@ -17,13 +17,13 @@ export const FAMILIA_DUTO_TE_RETANGULAR: Familia = familiaHvac({
   descricao: 'Tê de duto de ar retangular: principal ao longo de Y (pontas A e B) com comprimento P e ramal em +X (ponta C) de comprimento P / 2. Seção L × A, espessura e. CONFERIR: comprimento do ramal por fabricante.',
   parametros: [comprimento('L', 'Largura', 300, 100, 2000, 10), comprimento('A', 'Altura', 200, 50, 1500, 10), comprimento('P', 'Comprimento do principal', 600, 100, 3000, 10), parametroEspessura(1)],
   corpos: [
-    corpoHvac('principal', 'Principal', 'conexao', { tipo: 'extrusao', perfil: { tipo: 'retanguloOco', largura: 'L', altura: 'A', espessura: 'e' }, comprimento: 'P' }, { origem: ['L / 2', '0', 'A / 2'], rotacao: ['-90', '0', '0'] }),
-    corpoHvac('ramal', 'Ramal', 'conexao', { tipo: 'extrusao', perfil: { tipo: 'retanguloOco', largura: 'A', altura: 'L', espessura: 'e' }, comprimento: 'P / 2' }, { origem: ['L / 2', 'P / 2', 'A / 2'], rotacao: ['0', '90', '0'] }),
+    corpoHvac('principal', 'Principal', 'conexao', { tipo: 'extrusao', perfil: { tipo: 'retanguloOco', largura: 'L', altura: 'A', espessura: 'e' }, comprimento: 'P' }, { origem: ['0', '-P / 2', '0'], rotacao: ['-90', '0', '0'] }),
+    corpoHvac('ramal', 'Ramal', 'conexao', { tipo: 'extrusao', perfil: { tipo: 'retanguloOco', largura: 'A', altura: 'L', espessura: 'e' }, comprimento: 'P / 2' }, { origem: ['0', '0', '0'], rotacao: ['0', '90', '0'] }),
   ],
   ligacoes: [
-    ligacaoAr('a', 'Ponta A', 'ar_insuflamento', 'ambos', ['L / 2', '0', 'A / 2'], ['0', '-1', '0'], 'L', 'A'),
-    ligacaoAr('b', 'Ponta B', 'ar_insuflamento', 'ambos', ['L / 2', 'P', 'A / 2'], ['0', '1', '0'], 'L', 'A'),
-    ligacaoAr('c', 'Ramal C', 'ar_insuflamento', 'ambos', ['L / 2 + P / 2', 'P / 2', 'A / 2'], ['1', '0', '0'], 'L', 'A'),
+    ligacaoAr('a', 'Ponta A', 'ar_insuflamento', 'ambos', ['0', '-P / 2', '0'], ['0', '-1', '0'], 'L', 'A'),
+    ligacaoAr('b', 'Ponta B', 'ar_insuflamento', 'ambos', ['0', 'P / 2', '0'], ['0', '1', '0'], 'L', 'A'),
+    ligacaoAr('c', 'Ramal C', 'ar_insuflamento', 'ambos', ['P / 2', '0', '0'], ['1', '0', '0'], 'L', 'A'),
   ],
   simbolos: [{ id: 'planta', nome: 'Planta do tê de duto retangular', vistas: ['planta'], plano: 'xy', primitivos: [retanguloPlanta('0', '0', 'L', 'P')] }],
   tipos: [
@@ -50,11 +50,11 @@ export const FAMILIA_DUTO_REDUCAO_RETANGULAR: Familia = familiaHvac({
     parametroEspessura(1),
   ],
   corpos: [
-    corpoHvac('reducao', 'Redução', 'conexao', { tipo: 'transicao', perfilA: { tipo: 'retangulo', largura: 'L', altura: 'A' }, perfilB: { tipo: 'retangulo', largura: 'L2', altura: 'A2' }, comprimento: 'P' }, { origem: ['L / 2', '0', 'A / 2'], rotacao: ['-90', '0', '0'] }),
+    corpoHvac('reducao', 'Redução', 'conexao', { tipo: 'transicao', perfilA: { tipo: 'retangulo', largura: 'L', altura: 'A' }, perfilB: { tipo: 'retangulo', largura: 'L2', altura: 'A2' }, comprimento: 'P' }, { origem: ['0', '-P / 2', '0'], rotacao: ['-90', '0', '0'] }),
   ],
   ligacoes: [
-    ligacaoAr('a', 'Entrada', 'ar_insuflamento', 'ambos', ['L / 2', '0', 'A / 2'], ['0', '-1', '0'], 'L', 'A'),
-    ligacaoAr('b', 'Saída', 'ar_insuflamento', 'ambos', ['L / 2', 'P', 'A / 2'], ['0', '1', '0'], 'L2', 'A2'),
+    ligacaoAr('a', 'Entrada', 'ar_insuflamento', 'ambos', ['0', '-P / 2', '0'], ['0', '-1', '0'], 'L', 'A'),
+    ligacaoAr('b', 'Saída', 'ar_insuflamento', 'ambos', ['0', 'P / 2', '0'], ['0', '1', '0'], 'L2', 'A2'),
   ],
   verificacoes: [{ id: 'saidaMenor', severidade: 'erro', condicao: 'L2 >= L || A2 >= A', mensagem: 'Redução retangular: a saída (L2 × A2) deve ser menor que a entrada (L × A).' }],
   simbolos: [{ id: 'planta', nome: 'Planta da redução de duto retangular', vistas: ['planta'], plano: 'xy', primitivos: [retanguloPlanta('0', '0', 'L', 'P')] }],
@@ -117,13 +117,13 @@ export const FAMILIA_DUTO_TE_REDONDO: Familia = familiaHvac({
   descricao: 'Tê de duto de ar redondo: principal ao longo de Y (pontas A e B) com comprimento P e ramal em +X (ponta C) de comprimento P / 2. Diâmetro externo L, espessura e. CONFERIR: comprimento do ramal por fabricante.',
   parametros: [comprimento('L', 'Diâmetro externo', 200, 80, 1000, 10), comprimento('A', 'Altura (= diâmetro externo)', 200, 80, 1000, 10), comprimento('P', 'Comprimento do principal', 600, 100, 3000, 10), parametroEspessura(0.8)],
   corpos: [
-    corpoHvac('principal', 'Principal', 'conexao', { tipo: 'extrusao', perfil: { tipo: 'anel', diametroExterno: 'L', diametroInterno: 'L - 2 * e' }, comprimento: 'P' }, { origem: ['L / 2', '0', 'L / 2'], rotacao: ['-90', '0', '0'] }),
-    corpoHvac('ramal', 'Ramal', 'conexao', { tipo: 'extrusao', perfil: { tipo: 'anel', diametroExterno: 'L', diametroInterno: 'L - 2 * e' }, comprimento: 'P / 2' }, { origem: ['L / 2', 'P / 2', 'L / 2'], rotacao: ['0', '90', '0'] }),
+    corpoHvac('principal', 'Principal', 'conexao', { tipo: 'extrusao', perfil: { tipo: 'anel', diametroExterno: 'L', diametroInterno: 'L - 2 * e' }, comprimento: 'P' }, { origem: ['0', '-P / 2', '0'], rotacao: ['-90', '0', '0'] }),
+    corpoHvac('ramal', 'Ramal', 'conexao', { tipo: 'extrusao', perfil: { tipo: 'anel', diametroExterno: 'L', diametroInterno: 'L - 2 * e' }, comprimento: 'P / 2' }, { origem: ['0', '0', '0'], rotacao: ['0', '90', '0'] }),
   ],
   ligacoes: [
-    ligacaoArRedonda('a', 'Ponta A', 'ar_insuflamento', 'ambos', ['L / 2', '0', 'L / 2'], ['0', '-1', '0'], 'L - 2 * e'),
-    ligacaoArRedonda('b', 'Ponta B', 'ar_insuflamento', 'ambos', ['L / 2', 'P', 'L / 2'], ['0', '1', '0'], 'L - 2 * e'),
-    ligacaoArRedonda('c', 'Ramal C', 'ar_insuflamento', 'ambos', ['L / 2 + P / 2', 'P / 2', 'L / 2'], ['1', '0', '0'], 'L - 2 * e'),
+    ligacaoArRedonda('a', 'Ponta A', 'ar_insuflamento', 'ambos', ['0', '-P / 2', '0'], ['0', '-1', '0'], 'L - 2 * e'),
+    ligacaoArRedonda('b', 'Ponta B', 'ar_insuflamento', 'ambos', ['0', 'P / 2', '0'], ['0', '1', '0'], 'L - 2 * e'),
+    ligacaoArRedonda('c', 'Ramal C', 'ar_insuflamento', 'ambos', ['P / 2', '0', '0'], ['1', '0', '0'], 'L - 2 * e'),
   ],
   verificacoes: [{ id: 'diametroIgual', severidade: 'erro', condicao: 'A != L', mensagem: 'Tê redondo: A deve ser igual a L (diâmetro externo).' }],
   simbolos: [{ id: 'planta', nome: 'Planta do tê de duto redondo', vistas: ['planta'], plano: 'xy', primitivos: [retanguloPlanta('0', '0', 'L', 'P')] }],
@@ -136,6 +136,45 @@ export const FAMILIA_DUTO_TE_REDONDO: Familia = familiaHvac({
   ifc: IFC_CONEXAO,
 });
 
+/** Luva (junta) de duto redondo: trecho curto centrado na origem, eixo ao longo de Y, bocas nas duas pontas. */
+export const FAMILIA_DUTO_LUVA_REDONDA: Familia = familiaHvac({
+  id: 'fam_duto_luva_redonda',
+  nome: 'Luva de duto redondo',
+  categoria: 'duto',
+  descricao: 'Junta (luva) de duto de ar redondo: diâmetro externo L, comprimento P e espessura e, centrada na origem e ao longo de Y. CONFERIR: comprimento e espessura por bitola.',
+  parametros: [comprimento('L', 'Diâmetro externo', 200, 80, 1000, 10), comprimento('A', 'Altura (= diâmetro externo)', 200, 80, 1000, 10), comprimento('P', 'Comprimento', 100, 10, 6000, 10), parametroEspessura(0.8)],
+  corpos: [corpoHvac('luva', 'Luva', 'conexao', { tipo: 'extrusao', perfil: { tipo: 'anel', diametroExterno: 'L', diametroInterno: 'L - 2 * e' }, comprimento: 'P' }, { origem: ['0', '-P / 2', '0'], rotacao: ['-90', '0', '0'] })],
+  ligacoes: [
+    ligacaoArRedonda('a', 'Ponta A', 'ar_insuflamento', 'ambos', ['0', '-P / 2', '0'], ['0', '-1', '0'], 'L - 2 * e'),
+    ligacaoArRedonda('b', 'Ponta B', 'ar_insuflamento', 'ambos', ['0', 'P / 2', '0'], ['0', '1', '0'], 'L - 2 * e'),
+  ],
+  verificacoes: [{ id: 'diametroIgual', severidade: 'erro', condicao: 'A != L', mensagem: 'Luva redonda: A deve ser igual a L (diâmetro externo).' }],
+  tipos: [100, 150, 200, 250, 300].map((d) => ({ id: `d${d}`, nome: `Luva redonda Ø${d} (100)`, valores: { L: d, A: d, P: 100, e: 0.8 } })),
+  tipoPadrao: 'd200',
+  ifc: IFC_CONEXAO,
+});
+
+/** Luva (junta) de duto retangular: trecho curto centrado na origem, eixo ao longo de Y, bocas nas duas pontas. */
+export const FAMILIA_DUTO_LUVA_RETANGULAR: Familia = familiaHvac({
+  id: 'fam_duto_luva_retangular',
+  nome: 'Luva de duto retangular',
+  categoria: 'duto',
+  descricao: 'Junta (luva) de duto de ar retangular: seção L × A, comprimento P e espessura e, centrada na origem e ao longo de Y. CONFERIR: comprimento e espessura por bitola.',
+  parametros: [comprimento('L', 'Largura', 300, 100, 2000, 10), comprimento('A', 'Altura', 200, 50, 1500, 10), comprimento('P', 'Comprimento', 100, 10, 6000, 10), parametroEspessura(1)],
+  corpos: [corpoHvac('luva', 'Luva', 'conexao', { tipo: 'extrusao', perfil: { tipo: 'retanguloOco', largura: 'L', altura: 'A', espessura: 'e' }, comprimento: 'P' }, { origem: ['0', '-P / 2', '0'], rotacao: ['-90', '0', '0'] })],
+  ligacoes: [
+    ligacaoAr('a', 'Ponta A', 'ar_insuflamento', 'ambos', ['0', '-P / 2', '0'], ['0', '-1', '0'], 'L', 'A'),
+    ligacaoAr('b', 'Ponta B', 'ar_insuflamento', 'ambos', ['0', 'P / 2', '0'], ['0', '1', '0'], 'L', 'A'),
+  ],
+  tipos: [
+    { id: 'r300x200', nome: 'Luva retangular 300 × 200 (100)', valores: { L: 300, A: 200, P: 100, e: 1 } },
+    { id: 'r400x250', nome: 'Luva retangular 400 × 250 (100)', valores: { L: 400, A: 250, P: 100, e: 1 } },
+    { id: 'r600x300', nome: 'Luva retangular 600 × 300 (100)', valores: { L: 600, A: 300, P: 100, e: 1 } },
+  ],
+  tipoPadrao: 'r300x200',
+  ifc: IFC_CONEXAO,
+});
+
 /** Conexões de duto da ficha 031 (fora de HVAC para manter a lista de nove famílias do cadastro). */
 export const DUTOS_CONEXOES_031: Familia[] = [
   FAMILIA_DUTO_TE_RETANGULAR,
@@ -143,4 +182,6 @@ export const DUTOS_CONEXOES_031: Familia[] = [
   FAMILIA_DUTO_CURVA45_RETANGULAR,
   FAMILIA_DUTO_CURVA45_REDONDA,
   FAMILIA_DUTO_TE_REDONDO,
+  FAMILIA_DUTO_LUVA_REDONDA,
+  FAMILIA_DUTO_LUVA_RETANGULAR,
 ];

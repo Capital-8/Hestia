@@ -43,6 +43,8 @@ export function orientarSegmento(a: PontoSegmento, b: PontoSegmento, giro = 0): 
 export interface BaseTrecho {
   id: Id;
   levelId: Id;
+  /** Valores extras da instância (duto: L × A da seção, aditivo); o comprimento e o DN continuam vindo do trecho. */
+  valores?: Record<string, number>;
 }
 
 /** Chave do parâmetro de comprimento da família: `P` nos dutos (seção L × A; L é a largura) e `L` nas demais. */
@@ -62,7 +64,9 @@ export function chaveComprimentoDaFamilia(familiaId: string): 'L' | 'P' {
 export function trechoDeTubo(a: PontoSegmento, b: PontoSegmento, familia: Pick<Familia, 'id'>, dn: number, base: BaseTrecho): Component | null {
   const L = comprimentoDoSegmento(a, b);
   if (!(L >= COMPRIMENTO_MINIMO) || !Number.isFinite(dn) || dn <= 0) return null;
-  const orient = orientarSegmento(a, b);
+  // Duto retangular/gira a seção 90° em torno do eixo para a largura L ficar na horizontal e a altura A na vertical.
+  const chave = chaveComprimentoDaFamilia(familia.id);
+  const orient = orientarSegmento(a, b, chave === 'P' ? Math.PI / 2 : 0);
   return {
     id: base.id,
     kind: 'component',
@@ -75,7 +79,7 @@ export function trechoDeTubo(a: PontoSegmento, b: PontoSegmento, familia: Pick<F
     rotation: orient.rotation,
     inclinacao: orient.inclinacao,
     mirrored: false,
-    values: { [chaveComprimentoDaFamilia(familia.id)]: L * 1000, DN: dn },
+    values: { ...(base.valores ?? {}), [chave]: L * 1000, DN: dn },
     mark: '',
     order: 0,
   };

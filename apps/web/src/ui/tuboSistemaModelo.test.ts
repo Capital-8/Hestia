@@ -7,9 +7,9 @@ import { dnInicialDoSistema, SISTEMAS_DO_TUBO, sistemaDoTubo, sistemasComTipo, t
 describe('sistemas do Tubo', () => {
   it('só entram sistemas que têm tipo, sem eletroduto nem eletrocalha', () => {
     const doms = sistemasComTipo().map((s) => s.dominio);
-    expect(doms).toEqual(['esgoto', 'agua_fria', 'agua_quente', 'ventilacao', 'pluvial', 'gas', 'incendio']);
+    expect(doms).toEqual(['esgoto', 'agua_fria', 'agua_quente', 'ventilacao', 'pluvial', 'gas', 'incendio', 'ar_insuflamento']);
     expect(doms).not.toContain('eletroduto');
-    expect(SISTEMAS_DO_TUBO.length).toBe(7);
+    expect(SISTEMAS_DO_TUBO.length).toBe(8);
   });
 
   it('o tipo padrão do esgoto é o primeiro da tabela (Krona) e o da ventilação é o novo', () => {

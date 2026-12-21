@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactElement } from 'react';
 import { familiaDaBiblioteca } from '@hestia/model';
 import { alinhamentoDoTipo, bitolasDoTubo, comandoEditarTipo, declividadePadraoDoTubo, TIPOS_TUBULACAO, tipoDaFamiliaDeTubo, tipoTemAlinhamentoExcentrica, type AlinhamentoExcentrica } from '@hestia/engine';
-import { ehCondutorReal, ehFamiliaDeTuboContinuo, FAMILIA_ELETRODUTO, FAMILIA_TUBO_PADRAO, FAMILIAS_CONDUTOR_REAL, opcoesEletroduto, opcoesTubo, type ModoCota } from '@hestia/tools';
+import { ehCondutorReal, ehFamiliaDeTuboContinuo, FAMILIA_ELETRODUTO, FAMILIA_TUBO_PADRAO, FAMILIAS_CONDUTOR_REAL, opcoesDuto, opcoesEletroduto, opcoesTubo, type ModoCota } from '@hestia/tools';
 import { editor, useProject } from '../editor/controller.ts';
 import { useT } from '../editor/i18n.ts';
 import { useUi } from '../editor/state.ts';
@@ -27,7 +27,7 @@ const DICA_ALINHAMENTO = 'Fundo: a geratriz inferior das duas bocas fica alinhad
  * vai em português fixo, como o seletor de mudança de cota. No Tubo (ficha M31) a família, a mudança de cota e o alinhamento da
  * excêntrica ficam recolhidos em "Mais opções", com o aberto/fechado lembrado no navegador; o Eletroduto os mantém à vista.
  */
-export function TuboProperties({ eletrico = false }: { eletrico?: boolean } = {}): ReactElement {
+export function TuboProperties({ eletrico = false, duto = false }: { eletrico?: boolean; duto?: boolean } = {}): ReactElement {
   const { t } = useT();
   const p = useProject();
   const escolhidaTubo = useUi((s) => s.options.componentFamilyId);
@@ -52,9 +52,73 @@ export function TuboProperties({ eletrico = false }: { eletrico?: boolean } = {}
   const dns = base.includes(opc.dn) ? base : [...base, opc.dn].sort((a, b) => a - b);
   // Projeto sem nenhum tubo e sem escolha: o tipo padrão passa a ser o esgoto PVC (o genérico segue na lista).
   useEffect(() => {
-    if (!eletrico && escolhida === undefined && doProjeto.length === 0) useUi.setState((s) => ({ options: { ...s.options, componentFamilyId: 'fam_pvc_esgoto_tubo_corte', componentTypeId: null } }));
+    if (!eletrico && !duto && escolhida === undefined && doProjeto.length === 0) useUi.setState((s) => ({ options: { ...s.options, componentFamilyId: 'fam_pvc_esgoto_tubo_corte', componentTypeId: null } }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  if (duto) {
+    const opcD = opcoesDuto;
+    const atualD = opcD.familiaId === 'fam_duto_retangular' ? 'fam_duto_retangular' : 'fam_duto_redondo';
+    const redondo = atualD === 'fam_duto_redondo';
+    const dnsD = [100, 150, 200, 250, 300];
+    const largurasD = [300, 400, 600];
+    const alturasD = [200, 250, 300];
+    const refazer = (): void => { redesenhar((n) => n + 1); editor.activeTool.refreshPreviewAtPointer?.(); };
+    const familiaD = (
+      <Row label={t('tubo_duto_forma')} htmlFor="place-duto-familia">
+        <Lista
+          id="place-duto-familia"
+          value={atualD}
+          ariaLabel={t('tubo_duto_forma')}
+          opcoes={[
+            { valor: 'fam_duto_redondo', rotulo: t('tubo_duto_redondo') },
+            { valor: 'fam_duto_retangular', rotulo: t('tubo_duto_retangular') },
+          ]}
+          onChange={(v) => { opcD.familiaId = v; refazer(); }}
+        />
+      </Row>
+    );
+    const secaoD = redondo ? (
+      <Row label={t('tubo_duto_diametro')} htmlFor="place-duto-dn">
+        <Lista
+          id="place-duto-dn"
+          value={String(opcD.dn)}
+          ariaLabel={t('tubo_duto_diametro')}
+          opcoes={dnsD.map((d) => ({ valor: String(d), rotulo: String(d) }))}
+          onChange={(v) => { opcD.dn = Number(v); refazer(); }}
+        />
+      </Row>
+    ) : (
+      <>
+        <Row label={t('tubo_duto_largura')} htmlFor="place-duto-largura">
+          <Lista
+            id="place-duto-largura"
+            value={String(opcD.dutoLargura ?? 300)}
+            ariaLabel={t('tubo_duto_largura')}
+            opcoes={largurasD.map((d) => ({ valor: String(d), rotulo: String(d) }))}
+            onChange={(v) => { opcD.dutoLargura = Number(v); refazer(); }}
+          />
+        </Row>
+        <Row label={t('tubo_duto_altura')} htmlFor="place-duto-altura">
+          <Lista
+            id="place-duto-altura"
+            value={String(opcD.dutoAltura ?? 200)}
+            ariaLabel={t('tubo_duto_altura')}
+            opcoes={alturasD.map((d) => ({ valor: String(d), rotulo: String(d) }))}
+            onChange={(v) => { opcD.dutoAltura = Number(v); refazer(); }}
+          />
+        </Row>
+      </>
+    );
+    return (
+      <Group title={t('tubo_duto_grupo')}>
+        {familiaD}
+        {secaoD}
+        <Row label={t('tubo_altura')} htmlFor="place-duto-z">
+          <NumField id="place-duto-z" quantity="length" value={opcD.z} onCommit={(v) => { opcD.z = v; refazer(); }} />
+        </Row>
+      </Group>
+    );
+  }
   // Ficha M30: no Tubo o tipo traz a declividade padrão (notas de projeto); digitar um valor vale sobre ela até trocar de tipo.
   const padraoDoTipo = eletrico ? null : declividadePadraoDoTubo(atual, opc.dn, p);
   if (!eletrico && opcoesTubo.usarDeclividadePadrao === undefined) opcoesTubo.usarDeclividadePadrao = true;

@@ -391,6 +391,12 @@ export function planejarLigacao(p: Project, origem: PontaAberta, destino: Destin
   if (alvoResolvido.tipo === 'meio') {
     const sem = semDerivacao(famTuboId, regras, domO);
     if (sem) return bloqAlt(sem.motivo, sem.sugestao, origPos, destPos);
+    // A ferramenta Ligar não deriva eletroduto no meio do trecho: oferece a caixa de passagem no ponto (tecla C).
+    if (domO === 'eletroduto') {
+      const motivo = 'não dá para derivar do meio do tubo de eletroduto.';
+      const sugestao = 'Sugestão: derive de uma caixa (ela tem as entradas).';
+      return bloqAlt(motivo, sugestao, origPos, destPos);
+    }
     const meio = alvoResolvido.meio;
     if (meio.c.familyId !== famTuboId) {
       return bloqAlt('Domínios diferentes: o tubo de destino é de outro tipo.', null, origPos, destPos);
