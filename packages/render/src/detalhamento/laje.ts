@@ -1,4 +1,4 @@
-import { gerarArmaduraEstrutural, isSlab, posicoesDoElemento, slabTypeThickness, type Project, type Slab } from '@hestia/model';
+import { gerarArmaduraEstrutural, isSlab, slabTypeThickness, type Project, type Slab } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import { chaveOpcoes, comCache } from './cacheDetalhe.ts';
 import { chamadaDaPosicao } from './chamadas.ts';
@@ -6,7 +6,7 @@ import { extensao, montarBase, type BaseElemento, type GrupoBarras } from './bas
 import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoCota, textoCotaMm } from './estilo.ts';
 import { desenharFormaPosicao } from './formaGenerica.ts';
 import { Pincel } from './pincel.ts';
-import { desenharResumoAco } from './resumoAco.ts';
+import { desenhosDasTabelas } from './tabelaFerrosDesenho.ts';
 import { marcaCorteGen } from './simbolos.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
 import type { DesenhoDetalhe, DetalheElemento, OpcoesDetalhe } from './tipos.ts';
@@ -194,7 +194,7 @@ export function detalharLaje(project: Project, lajeId: string, opcoes: OpcoesDet
       const f = desenharFormaPosicao(g, c.base.lang, c.base.perfil);
       if (f) desenhos.push(f);
     }
-    desenhos.push(desenharResumoAco(posicoesDoElemento(project, lajeId), c.base.marca, c.base.lang, c.base.perfil));
+    desenhos.push(...desenhosDasTabelas(project, lajeId, c.base.marca, c.base.lang, c.base.perfil, opcoes.perdaPct));
     return { elementoId: lajeId, marca: c.base.marca, desenhos, avisos: c.base.avisos };
   });
 }

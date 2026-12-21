@@ -1,3 +1,4 @@
+import { desenhosDasTabelas } from './tabelaFerrosDesenho.ts';
 import { footingTypeMap, gerarArmaduraEstrutural, isFooting, type Project } from '@hestia/model';
 import { chaveOpcoes, comCache } from './cacheDetalhe.ts';
 import { desenharFormaPosicao } from './formaGenerica.ts';
@@ -25,6 +26,7 @@ export function detalharSapata(project: Project, sapataId: string, opcoes: Opcoe
       const forma = desenharFormaPosicao(g, c.base.lang, c.base.perfil);
       if (forma) desenhos.push(forma);
     }
+    desenhos.push(...desenhosDasTabelas(project, sapataId, c.base.marca, c.base.lang, c.base.perfil, opcoes.perdaPct));
     return { elementoId: sapataId, marca: c.base.marca, desenhos, avisos: c.base.avisos };
   });
 }

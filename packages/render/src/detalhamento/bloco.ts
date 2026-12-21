@@ -1,9 +1,9 @@
-import { footingTypeMap, gerarArmaduraEstrutural, isFooting, posicoesDoElemento, type Project } from '@hestia/model';
+import { footingTypeMap, gerarArmaduraEstrutural, isFooting, type Project } from '@hestia/model';
 import { chaveOpcoes, comCache } from './cacheDetalhe.ts';
 import { desenharPlantaBloco } from './blocoPlanta.ts';
 import { desenharCorteBloco } from './blocoCorte.ts';
 import { desenharFormaPosicao } from './formaGenerica.ts';
-import { desenharResumoAco } from './resumoAco.ts';
+import { desenhosDasTabelas } from './tabelaFerrosDesenho.ts';
 import { montarContextoSapata } from './sapataContexto.ts';
 import type { DesenhoDetalhe, DetalheElemento, OpcoesDetalhe } from './tipos.ts';
 
@@ -25,7 +25,7 @@ export function detalharBloco(project: Project, blocoId: string, opcoes: OpcoesD
       const forma = desenharFormaPosicao(g, c.base.lang, c.base.perfil);
       if (forma) desenhos.push(forma);
     }
-    desenhos.push(desenharResumoAco(posicoesDoElemento(project, blocoId), c.base.marca, c.base.lang, c.base.perfil));
+    desenhos.push(...desenhosDasTabelas(project, blocoId, c.base.marca, c.base.lang, c.base.perfil, opcoes.perdaPct));
     return { elementoId: blocoId, marca: c.base.marca, desenhos, avisos: c.base.avisos };
   });
 }

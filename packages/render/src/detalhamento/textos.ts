@@ -54,6 +54,10 @@ const TEXTOS = {
   espiral: { pt: 'PASSO', en: 'PITCH', es: 'PASO', de: 'GANGHÖHE', fr: 'PAS', it: 'PASSO', pl: 'SKOK' },
   verticais: { pt: 'FV', en: 'VB', es: 'AV', de: 'VB', fr: 'AV', it: 'AV', pl: 'PP' },
   horizontais: { pt: 'FH', en: 'HB', es: 'AH', de: 'HB', fr: 'AH', it: 'AH', pl: 'PH' },
+  areaForma: { pt: 'ÁREA DE FORMA', en: 'FORMWORK AREA', es: 'ÁREA DE ENCOFRADO', de: 'SCHALUNGSFLÄCHE', fr: 'SURFACE DE COFFRAGE', it: 'AREA DI CASSERO', pl: 'POWIERZCHNIA SZALUNKU' },
+  lance: { pt: 'LANCE', en: 'STORY', es: 'TRAMO', de: 'ABSCHNITT', fr: 'TRAVÉE', it: 'TRATTO', pl: 'ODCINEK' },
+  armadura: { pt: 'ARMADURA', en: 'REINFORCEMENT', es: 'ARMADURA', de: 'BEWEHRUNG', fr: 'ARMATURE', it: 'ARMATURA', pl: 'ZBROJENIE' },
+  aco: { pt: 'AÇO', en: 'STEEL', es: 'ACERO', de: 'STAHL', fr: 'ACIER', it: 'ACCIAIO', pl: 'STAL' },
 } as const;
 
 export type ChaveTexto = keyof typeof TEXTOS;
