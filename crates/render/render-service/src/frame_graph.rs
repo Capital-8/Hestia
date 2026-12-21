@@ -5918,7 +5918,9 @@ impl FrameGraph {
             let preview_gain = if fog_in_frame(still, settings) { 1.0 } else { 0.0 };
             let density = density_for_coverage(base_density, indoor) * outdoor_sun_fade * hdri_gain * preview_gain;
             let sun_up = sky.sun_direction[2] > 0.0 && shadows_enabled;
-            let vol_frame = if taa_on || still {
+            let vol_frame = if still && self.video_wind_time.is_some() && wind_cfg.loop_sec > 1e-4 {
+                (rt_frame % 64) as f32
+            } else if taa_on || still {
                 self.volumetric_frame = self.volumetric_frame.wrapping_add(1);
                 (self.volumetric_frame % 64) as f32
             } else {

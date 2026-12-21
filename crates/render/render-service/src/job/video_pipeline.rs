@@ -86,6 +86,7 @@ struct OidnJob {
     settings: CoreSettings,
     locked_ev: Option<f32>,
     is_scene_cut: bool,
+    has_moving_vegetation: bool,
 }
 
 struct OidnResult {
@@ -241,6 +242,9 @@ fn run_sequential_loop(
         .then(|| crate::video_temporal::VideoTemporalAccumulator::new(crate::video_temporal::VideoTemporalParams::default()));
     let mut prev_sig: Option<crate::video_reuse::VideoFrameSignature> = None;
     let mut smooth_warmup_done = 0_u32;
+    let scene_has_veg = crate::job::video::scene_has_vegetation_or_grass(scene);
+    let wind_cfg = render_core::wind_params_from_scene(scene);
+    let has_moving_vegetation = scene_has_veg && wind_cfg.enabled && wind_cfg.intensity > 1e-4;
 
     for frame_idx in 0..total {
         if !pause.wait_while_paused(cancel) {
@@ -275,7 +279,8 @@ fn run_sequential_loop(
             &sample_state.camera,
             sun,
             fast_plan,
-        );
+        )
+        .with_moving_vegetation(has_moving_vegetation);
         let reuse = crate::video_reuse::decide_video_frame_reuse(prev_sig.as_ref(), &cur_sig);
         let is_scene_cut = reuse.is_scene_cut;
         let frame_samples = crate::video_reuse::adaptive_video_frame_samples(
@@ -315,13 +320,15 @@ fn run_sequential_loop(
                 let denoise_t0 = Instant::now();
                 let mut packed_opt = denoiser.denoise_raw(&raw);
                 if let (Some(acc), Some(packed)) = (temporal_acc.as_mut(), packed_opt.as_mut()) {
-                    acc.accumulate_packed_rgba16f(
+                    acc.accumulate_packed_rgba16f_with_motion(
                         raw.width,
                         raw.height,
                         packed,
                         &raw.albedo_bytes,
                         &raw.normal_bytes,
                         is_scene_cut,
+                        has_moving_vegetation,
+                        None,
                     );
                 }
                 denoise_ms = ms_desde(denoise_t0);
@@ -651,13 +658,15 @@ fn run_parallel_pipeline_loop(
                     let denoise_t0 = Instant::now();
                     let mut packed_hdr = denoiser.denoise_raw(&job.raw);
                     if let (Some(acc), Some(packed)) = (temporal_acc.as_mut(), packed_hdr.as_mut()) {
-                        acc.accumulate_packed_rgba16f(
+                        acc.accumulate_packed_rgba16f_with_motion(
                             job.raw.width,
                             job.raw.height,
                             packed,
                             &job.raw.albedo_bytes,
                             &job.raw.normal_bytes,
                             job.is_scene_cut,
+                            job.has_moving_vegetation,
+                            None,
                         );
                     }
                     let denoise_ms = ms_desde(denoise_t0);
@@ -685,6 +694,9 @@ fn run_parallel_pipeline_loop(
         let mut prev_sig: Option<crate::video_reuse::VideoFrameSignature> = None;
         let adaptive_spp_on = !matches!(std::env::var("HESTIA_VIDEO_ADAPTIVE_SPP").as_deref(), Ok("0" | "false" | "off" | "no"));
         let mut smooth_warmup_done = 0_u32;
+        let scene_has_veg = crate::job::video::scene_has_vegetation_or_grass(scene);
+        let wind_cfg = render_core::wind_params_from_scene(scene);
+        let has_moving_vegetation = scene_has_veg && wind_cfg.enabled && wind_cfg.intensity > 1e-4;
 
         let loop_res: Result<(), StillError> = (|| {
             for frame_idx in 0..total {
@@ -750,7 +762,8 @@ fn run_parallel_pipeline_loop(
                     &sample_state.camera,
                     sun,
                     fast_plan,
-                );
+                )
+                .with_moving_vegetation(has_moving_vegetation);
                 let reuse = crate::video_reuse::decide_video_frame_reuse(prev_sig.as_ref(), &cur_sig);
                 let is_scene_cut = reuse.is_scene_cut;
                 let frame_samples = crate::video_reuse::adaptive_video_frame_samples(
@@ -798,6 +811,7 @@ fn run_parallel_pipeline_loop(
                             settings: frame_settings,
                             locked_ev,
                             is_scene_cut,
+                            has_moving_vegetation,
                         };
                         let mut espera_ms = 0.0;
                         send_cancel_aware_contando(oidn_tx, job, cancel, &mut espera_ms)?;

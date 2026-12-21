@@ -30,6 +30,8 @@ pub struct VideoFrameSignature {
     pub camera_fov_y: f32,
     pub sun_dir: [f32; 3],
     pub fast_plan: bool,
+    /// Indica vegetação/gramado animados por vento neste quadro (não invalida caches estáticos).
+    pub has_moving_vegetation: bool,
 }
 
 impl VideoFrameSignature {
@@ -67,7 +69,15 @@ impl VideoFrameSignature {
             camera_fov_y: camera.fov_y,
             sun_dir: sun_unit,
             fast_plan,
+            has_moving_vegetation: false,
         }
+    }
+
+    /// Marca se há vegetação/gramado animado por vento neste quadro.
+    #[must_use]
+    pub const fn with_moving_vegetation(mut self, moving: bool) -> Self {
+        self.has_moving_vegetation = moving;
+        self
     }
 }
 
@@ -82,6 +92,8 @@ pub struct VideoReuseDecision {
     pub reuse_ddgi_cache: bool,
     /// Indica corte de cena / salto brusco (o denoiser temporal deve limpar o histórico).
     pub is_scene_cut: bool,
+    /// Indica que o TLAS dinâmico de vegetação deve ser atualizado in-place neste quadro.
+    pub update_dynamic_tlas: bool,
     /// Deslocamento linear da câmera em metros.
     pub pos_delta_m: f32,
     /// Rotação angular da direção de visão em radianos.
@@ -97,6 +109,7 @@ impl VideoReuseDecision {
             reuse_clouds: false,
             reuse_ddgi_cache: false,
             is_scene_cut: true,
+            update_dynamic_tlas: false,
             pos_delta_m: f32::INFINITY,
             angle_delta_rad: std::f32::consts::PI,
         }
@@ -161,11 +174,14 @@ pub fn decide_video_frame_reuse(prev: Option<&VideoFrameSignature>, cur: &VideoF
     let reuse_clouds = same_scene && sun_stable && !is_scene_cut;
     let reuse_ddgi_cache = same_scene && same_res && sun_stable && small_motion && prev.fast_plan == cur.fast_plan;
 
+    // Vegetação animada atualiza apenas o TLAS dinâmico in-place; nunca invalida BVH estático,
+    // nuvens, cache de luz indireta nem dispara corte de cena.
     VideoReuseDecision {
         reuse_scene_gpu,
         reuse_clouds,
         reuse_ddgi_cache,
         is_scene_cut,
+        update_dynamic_tlas: cur.has_moving_vegetation,
         pos_delta_m,
         angle_delta_rad,
     }
@@ -261,6 +277,7 @@ mod tests {
             reuse_clouds: true,
             reuse_ddgi_cache: true,
             is_scene_cut: false,
+            update_dynamic_tlas: false,
             pos_delta_m: 0.08,
             angle_delta_rad: 0.01,
         };
@@ -276,5 +293,19 @@ mod tests {
             ..suave
         };
         assert_eq!(adaptive_video_frame_samples(16, moderado, true, 3), 12);
+    }
+
+    #[test]
+    fn vegetacao_em_movimento_preserva_caches_e_pede_tlas_dinamico() {
+        let prev = VideoFrameSignature::from_camera(1920, 1080, hash_a(), &cam([0.0, -5.0, 1.6], [0.0, 0.0, 1.5]), [0.4, 0.2, 0.9], false)
+            .with_moving_vegetation(true);
+        let cur = VideoFrameSignature::from_camera(1920, 1080, hash_a(), &cam([0.05, -5.0, 1.6], [0.05, 0.0, 1.5]), [0.4, 0.2, 0.9], false)
+            .with_moving_vegetation(true);
+        let d = decide_video_frame_reuse(Some(&prev), &cur);
+        assert!(d.reuse_scene_gpu);
+        assert!(d.reuse_clouds);
+        assert!(d.reuse_ddgi_cache);
+        assert!(!d.is_scene_cut);
+        assert!(d.update_dynamic_tlas);
     }
 }

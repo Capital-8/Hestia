@@ -542,6 +542,9 @@ impl GpuVideoRenderer {
             graph.set_capture_exposure_ev(*locked_ev);
         }
 
+        let has_veg_or_grass = scene_has_vegetation_or_grass(scene);
+        let wind_cfg = render_core::wind_params_from_scene(scene);
+        let has_moving_veg = has_veg_or_grass && wind_cfg.enabled && wind_cfg.intensity > 1e-4;
         let sun = render_atmosphere::astronomy::CelestialState::from_settings(settings).sun.dir_world;
         let cur_sig = crate::video_reuse::VideoFrameSignature::from_camera(
             width,
@@ -550,11 +553,11 @@ impl GpuVideoRenderer {
             camera,
             sun,
             fast_plan,
-        );
+        )
+        .with_moving_vegetation(has_moving_veg);
         let reuse = crate::video_reuse::decide_video_frame_reuse(if is_first { None } else { self.prev_signature.as_ref() }, &cur_sig);
         self.prev_signature = Some(cur_sig);
 
-        let has_veg_or_grass = scene_has_vegetation_or_grass(scene);
         let begun = graph.begin_video_frame(
             scene,
             camera,

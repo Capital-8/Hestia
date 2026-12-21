@@ -15,10 +15,16 @@ use render_post::oidn::{f16_bits_to_f32, f32_to_f16_bits};
 pub struct VideoTemporalParams {
     /// Peso do quadro atual na mistura exponencial (`0,25` = ~4 quadros efetivos, sem arrasto).
     pub alpha: f32,
+    /// Peso mínimo do quadro atual em pixels de folhagem/vegetação móvel (evita fantasmas).
+    pub alpha_moving: f32,
     /// Cosseno mínimo entre a normal atual e a normal anterior para aceitar o histórico.
     pub normal_dot_min: f32,
+    /// Cosseno mais rígido para rejeitar histórico em regiões de folhagem móvel.
+    pub foliage_normal_dot_min: f32,
     /// Diferença máxima por canal de albedo antes de tratar o pixel como desocluído.
     pub albedo_diff_max: f32,
+    /// Diferença mais rígida de albedo em cenas com vegetação móvel.
+    pub foliage_albedo_diff_max: f32,
     /// Largura da caixa de variância `3×3` em desvios-padrão (`γ`).
     pub variance_gamma: f32,
 }
@@ -27,8 +33,11 @@ impl Default for VideoTemporalParams {
     fn default() -> Self {
         Self {
             alpha: 0.25,
+            alpha_moving: 0.85,
             normal_dot_min: 0.90,
+            foliage_normal_dot_min: 0.96,
             albedo_diff_max: 0.12,
+            foliage_albedo_diff_max: 0.06,
             variance_gamma: 1.5,
         }
     }
@@ -81,6 +90,25 @@ impl VideoTemporalAccumulator {
         is_cut: bool,
         shift_px: (f32, f32),
     ) {
+        self.accumulate_rgb32_with_motion(width, height, cur_rgb, cur_albedo, cur_normal, is_cut, shift_px, false, None);
+    }
+
+    /// Acumula o quadro atual em RGB `f32` linear aplicando rejeição reforçada em pixels de
+    /// vegetação móvel (`moving_mask` explícita ou assinatura de folhagem quando `has_moving_vegetation`),
+    /// preservando `alpha` total nas paredes e arquitetura estáticas.
+    #[allow(clippy::too_many_arguments)]
+    pub fn accumulate_rgb32_with_motion(
+        &mut self,
+        width: u32,
+        height: u32,
+        cur_rgb: &mut [f32],
+        cur_albedo: &[f32],
+        cur_normal: &[f32],
+        is_cut: bool,
+        shift_px: (f32, f32),
+        has_moving_vegetation: bool,
+        moving_mask: Option<&[u8]>,
+    ) {
         let px_count = (width as usize).saturating_mul(height as usize);
         if px_count == 0 || cur_rgb.len() < px_count * 3 {
             return;
@@ -120,6 +148,13 @@ impl VideoTemporalAccumulator {
                 let prev_idx = (py as usize) * w + (px as usize);
                 let po = prev_idx * 3;
 
+                let explicit_moving = moving_mask.is_some_and(|m| idx < m.len() && m[idx] != 0);
+                let foliage_like = has_moving_vegetation
+                    && has_guides
+                    && cur_albedo[o + 1] > cur_albedo[o] * 1.05
+                    && cur_albedo[o + 1] > cur_albedo[o + 2] * 1.05;
+                let mut is_moving_px = explicit_moving || foliage_like;
+
                 // Trava de desoclusão por normal e albedo.
                 if has_guides && self.prev_albedo.len() == px_count * 3 && self.prev_normal.len() == px_count * 3 {
                     let dot_n = cur_normal[o] * self.prev_normal[po]
@@ -132,6 +167,9 @@ impl VideoTemporalAccumulator {
                     if dot_n < p.normal_dot_min || da > p.albedo_diff_max {
                         out_rgb[o..o + 3].copy_from_slice(&c_cur);
                         continue;
+                    }
+                    if has_moving_vegetation && (dot_n < p.foliage_normal_dot_min || da > p.foliage_albedo_diff_max) {
+                        is_moving_px = true;
                     }
                 }
 
@@ -156,14 +194,16 @@ impl VideoTemporalAccumulator {
                 }
                 let inv_c = 1.0 / count.max(1.0);
                 let prev_hist = f32::from(self.history_len[prev_idx]).max(1.0);
-                // No início da acumulação usa média móvel exata (1/(k+1)); em regime estacionário usa `alpha`.
-                let weight_cur = (1.0 / (prev_hist + 1.0)).max(p.alpha);
+                let eff_alpha = if is_moving_px { p.alpha_moving.max(0.75) } else { p.alpha };
+                let eff_gamma = if is_moving_px { p.variance_gamma * 0.75 } else { p.variance_gamma };
+                // No início da acumulação usa média móvel exata (1/(k+1)); em regime estacionário usa `eff_alpha`.
+                let weight_cur = (1.0 / (prev_hist + 1.0)).max(eff_alpha);
                 for c in 0..3 {
                     let mu = m1[c] * inv_c;
                     let var = (m2[c] * inv_c - mu * mu).max(0.0);
                     let sigma = var.sqrt();
-                    let lo = (mu - p.variance_gamma * sigma).max(0.0);
-                    let hi = mu + p.variance_gamma * sigma;
+                    let lo = (mu - eff_gamma * sigma).max(0.0);
+                    let hi = mu + eff_gamma * sigma;
                     let hist = self.prev_rgb[po + c].clamp(lo, hi);
                     out_rgb[o + c] = hist * (1.0 - weight_cur) + c_cur[c] * weight_cur;
                 }
@@ -180,7 +220,7 @@ impl VideoTemporalAccumulator {
         self.history_len = out_len;
     }
 
-    /// Adaptação direta para o buffer `RGBA16F` retornado pelo estágio OIDN do pipeline de vídeo.
+    /// Adaptação direta para o buffer `RGBA16F` retornado pelo estágio do redutor de ruído do pipeline de vídeo.
     pub fn accumulate_packed_rgba16f(
         &mut self,
         width: u32,
@@ -189,6 +229,31 @@ impl VideoTemporalAccumulator {
         raw_albedo_rgba16f: &[u8],
         raw_normal_rgba16f: &[u8],
         is_cut: bool,
+    ) {
+        self.accumulate_packed_rgba16f_with_motion(
+            width,
+            height,
+            packed_rgba16f,
+            raw_albedo_rgba16f,
+            raw_normal_rgba16f,
+            is_cut,
+            false,
+            None,
+        );
+    }
+
+    /// Versão com suporte a vegetação em movimento (`has_moving_vegetation` / `moving_mask`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn accumulate_packed_rgba16f_with_motion(
+        &mut self,
+        width: u32,
+        height: u32,
+        packed_rgba16f: &mut [u8],
+        raw_albedo_rgba16f: &[u8],
+        raw_normal_rgba16f: &[u8],
+        is_cut: bool,
+        has_moving_vegetation: bool,
+        moving_mask: Option<&[u8]>,
     ) {
         let px_count = (width as usize).saturating_mul(height as usize);
         if packed_rgba16f.len() < px_count * 8 {
@@ -214,7 +279,17 @@ impl VideoTemporalAccumulator {
         };
         let albedo = decode_guide(raw_albedo_rgba16f);
         let normal = decode_guide(raw_normal_rgba16f);
-        self.accumulate_rgb32(width, height, &mut rgb, &albedo, &normal, is_cut, (0.0, 0.0));
+        self.accumulate_rgb32_with_motion(
+            width,
+            height,
+            &mut rgb,
+            &albedo,
+            &normal,
+            is_cut,
+            (0.0, 0.0),
+            has_moving_vegetation,
+            moving_mask,
+        );
         for (px, c) in packed_rgba16f.chunks_exact_mut(8).take(px_count).zip(rgb.chunks_exact(3)) {
             let r = f32_to_f16_bits(c[0].max(0.0)).to_le_bytes();
             let g = f32_to_f16_bits(c[1].max(0.0)).to_le_bytes();
@@ -309,5 +384,46 @@ mod tests {
         let mut rgb2 = vec![0.3_f32; n * 3];
         acc.accumulate_rgb32(w, h, &mut rgb2, &albedo1, &normal0, true, (0.0, 0.0));
         assert!((rgb2[0] - 0.3).abs() < 1e-5, "corte falhou: rgb2={}", rgb2[0]);
+    }
+
+    #[test]
+    fn folhagem_movel_rejeita_fantasma_enquanto_parede_estatica_mantem_alpha() {
+        let (w, h) = (4_u32, 2_u32);
+        let n = (w * h) as usize;
+        let mut acc = VideoTemporalAccumulator::new(VideoTemporalParams::default());
+        // Colunas 0..1: parede estática cinza; Colunas 2..3: folhagem verde.
+        let mut albedo = Vec::with_capacity(n * 3);
+        for _y in 0..h {
+            for x in 0..w {
+                if x < 2 {
+                    albedo.extend_from_slice(&[0.50, 0.50, 0.50]);
+                } else {
+                    albedo.extend_from_slice(&[0.12, 0.45, 0.10]);
+                }
+            }
+        }
+        let normal = vec![0.0, 0.0, 1.0].repeat(n);
+        // Aquece histórico em 0.20 (4 quadros para sair de 1/(k+1) e entrar em regime estacionário).
+        for _ in 0..4 {
+            let mut f0 = vec![0.20_f32; n * 3];
+            acc.accumulate_rgb32_with_motion(w, h, &mut f0, &albedo, &normal, false, (0.0, 0.0), true, None);
+        }
+
+        // Quadro seguinte: linha 0 salta para 0.80 e linha 1 permanece 0.20, mantendo 0.20 dentro
+        // da caixa de variância 3×3 para isolar claramente `alpha` (0.25) vs `alpha_moving` (0.85).
+        let mut f1 = vec![0.20_f32; n * 3];
+        for x in 0..w {
+            let o = (x as usize) * 3;
+            f1[o] = 0.80;
+            f1[o + 1] = 0.80;
+            f1[o + 2] = 0.80;
+        }
+        acc.accumulate_rgb32_with_motion(w, h, &mut f1, &albedo, &normal, false, (0.0, 0.0), true, None);
+
+        // Parede estática (0, 0): 0.75 * 0.20 + 0.25 * 0.80 = 0.35.
+        assert!(f1[0] < 0.45, "parede estática deveria preservar acúmulo temporal: {}", f1[0]);
+        // Folhagem móvel (3, 0): 0.15 * 0.20 + 0.85 * 0.80 = 0.71 (ou maior por recorte mais justo).
+        let leaf_r = f1[3 * 3];
+        assert!(leaf_r >= 0.68, "folhagem móvel deveria rejeitar histórico antigo: {leaf_r}");
     }
 }
