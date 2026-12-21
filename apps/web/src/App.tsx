@@ -152,6 +152,7 @@ import { TextDialog, useCaixaDeTextoAberta } from './ui/dialogs/TextDialog.tsx';
 import { SelectLevelsDialog } from './ui/dialogs/SelectLevelsDialog.tsx';
 import { SalvarSemPastaDialog } from './ui/dialogs/SalvarSemPastaDialog.tsx';
 import { DialogoExtra } from './ui/dialogs/DialogoExtra.tsx';
+import { decodificarDialogoDeTipo } from './editor/dialogoDeTipo.ts';
 
 /**
  * Host do diálogo "Selecionar níveis": lê o projeto e o buffer da área de transferência fora do switch de diálogos
@@ -183,18 +184,24 @@ function Dialogs(): ReactElement | null {
   const d = useUi((s) => s.dialog);
   const arg = useUi((s) => s.dialogArg);
   switch (d) {
-    case 'wallType':
-      return arg ? <WallTypeDialog typeId={arg} /> : null;
-    case 'floorType':
-      return arg ? <FloorTypeDialog typeId={arg} /> : null;
+    case 'wallType': {
+      const d = decodificarDialogoDeTipo(arg);
+      return d.typeId ? <WallTypeDialog typeId={d.typeId} elementoId={d.elementoId} /> : null;
+    }
+    case 'floorType': {
+      const d = decodificarDialogoDeTipo(arg);
+      return d.typeId ? <FloorTypeDialog typeId={d.typeId} elementoId={d.elementoId} /> : null;
+    }
     case 'floorSchedule':
       return <FloorScheduleDialog />;
     case 'roomSchedule':
       return <RoomScheduleDialog />;
     case 'roomCategories':
       return <RoomCategoriesDialog />;
-    case 'slabType':
-      return arg ? <SlabTypeDialog typeId={arg} /> : null;
+    case 'slabType': {
+      const d = decodificarDialogoDeTipo(arg);
+      return d.typeId ? <SlabTypeDialog typeId={d.typeId} elementoId={d.elementoId} /> : null;
+    }
     case 'slabSchedule':
       return <SlabScheduleDialog />;
     case 'ceilingType':

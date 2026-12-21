@@ -16,7 +16,8 @@ import { editor } from '../editor/controller.ts';
 import { pedirConfirmacao, responderConfirmacao } from '../editor/confirmacaoPrompt.ts';
 import { I18N, t as translate, type Lang } from '../editor/i18n.ts';
 import { useUi } from '../editor/state.ts';
-import { SecaoArmaduraElemento, alvosAplicarMesmoTipo, type ElementoArmadura } from './SecaoArmaduraElemento.tsx';
+import { SecaoExcecaoElemento, alvosAplicarMesmoTipo, type ElementoArmadura } from './SecaoArmaduraElemento.tsx';
+import { PileProperties } from './PileProperties.tsx';
 import { estacasDoPreset } from './SecaoEstacas.tsx';
 import { ACTIONS } from './ribbon/actions.ts';
 import { rotuloAcaoDaFaixa } from './ribbon/parts.tsx';
@@ -36,21 +37,24 @@ describe('item 1: seção Armadura do painel em largura mínima de 260 px', () =
     expect(css).toContain('container-type: inline-size');
     expect(css).toMatch(/@container\s*\(max-width:\s*520px\)/);
     expect(css).toMatch(/\.arm-layout\s*\{\s*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
-    expect(css).toMatch(/\.arm-el-cab,\s*\.arm-el-origem\s*\{\s*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+    expect(css).toMatch(/\.arm-el-origem\s*\{\s*grid-template-columns:\s*minmax\(0,\s*1fr\);/);
     expect(css).toContain('.arm-el-modo .kit-seg-op');
     expect(css).toMatch(/white-space:\s*normal/);
     expect(css).toContain('overflow-x: hidden');
+    expect(css).not.toContain('.arm-el-cab');
 
     const s = new ProjectStore(createEmptyProject());
     s.exec({ type: 'addColumn', column: makeColumn({ id: 'c1', typeId: 'ct_conc_20x40', levelId: 'lv_0', at: { x: 0, y: 0 }, marca: 'P1' }) });
     editor.load(s.project, 'armadura-ui.hestia.json');
-    const html = renderToStaticMarkup(createElement(SecaoArmaduraElemento, { elementos: [s.project.elements.c1 as ElementoArmadura] }));
+    const html = renderToStaticMarkup(createElement(SecaoExcecaoElemento, { elemento: s.project.elements.c1 as ElementoArmadura }));
     expect(html).toContain('class="arm-el"');
     expect(html).toContain('arm-el-modo');
     expect(html).toContain('Do tipo');
     expect(html).toContain('Própria');
     expect(html).toContain('Usar a do tipo');
     expect(html).toContain('Armadura própria deste elemento');
+    expect(html).toContain('Exceção neste elemento');
+    expect(html).not.toContain('Numerar marcas');
     expect(html).not.toContain('style=');
   });
 });
@@ -153,13 +157,20 @@ describe('item 6: botões Bloco e Estaca na faixa Estrutura', () => {
     expect(useUi.getState().dialogArg).toBe('pt_conc_30');
   });
 
-  it('a estaca isolada tem propriedades com a seção de armadura do elemento', () => {
+  it('a estaca isolada mostra Marca nas propriedades e a exceção de armadura só no diálogo do tipo', () => {
     const s = new ProjectStore(createEmptyProject());
     s.exec({ type: 'addPile', pile: makePile({ id: 'pe1', typeId: 'pt_conc_30', levelId: 'lv_0', at: { x: 1, y: 2 }, marca: 'E1' }) });
     editor.load(s.project, 'armadura-estaca.hestia.json');
-    const html = renderToStaticMarkup(createElement(SecaoArmaduraElemento, { elementos: [s.project.elements.pe1 as ElementoArmadura] }));
-    expect(html).toContain('Marca estrutural');
-    expect(html).toContain('Numerar marcas');
+    const html = renderToStaticMarkup(createElement(PileProperties, { items: [s.project.elements.pe1 as never] }));
+    expect(html).toContain('Marca');
+    expect(html).toContain('value="E1"');
+    expect(html).not.toContain('Numerar marcas');
+    expect(html).not.toContain('Usar a do tipo');
+    const excecao = renderToStaticMarkup(createElement(SecaoExcecaoElemento, { elemento: s.project.elements.pe1 as ElementoArmadura }));
+    expect(excecao).toContain('Exceção neste elemento');
+    expect(excecao).toContain('Usar a do tipo');
+    expect(excecao).not.toContain('Marca estrutural');
+    expect(excecao).not.toContain('Numerar marcas');
   });
 });
 
@@ -169,6 +180,8 @@ describe('item 7: textos novos nos sete idiomas', () => {
     'arm_elem_propria_curta',
     'arm_elem_confirm_copiar_outro',
     'arm_elem_confirm_aplicar_tipo',
+    'arm_elem_excecao_titulo',
+    'arm_elem_indicador',
     'str_prop_type_pile',
     'str_cat_piles',
     'str_dlg_pile_type',

@@ -16,7 +16,7 @@ describe('aba Estrutura ▸ Armadura', () => {
     const painel = TABS.find((t) => t.id === 'estrutura')?.panels.find((p) => p.id === 'est-armadura');
     expect(painel).toBeDefined();
     const acoes = folhas(painel!.items).flatMap((it) => (it.kind === 'action' ? [it.action] : []));
-    expect(acoes).toEqual(['armaduras', 'isolarArmaduras']);
+    expect(acoes).toEqual(['armaduras', 'isolarArmaduras', 'columnSection']);
   });
 
   it('o botão Mostrar armaduras alterna rótulo e estado pressionado', () => {

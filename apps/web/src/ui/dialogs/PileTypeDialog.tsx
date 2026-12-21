@@ -5,10 +5,12 @@ import {
   validarArmadura,
   type PileArmaduraSecao,
   type PileType,
+  type Id,
 } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
 import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
+import { decodificarDialogoDeTipo } from '../../editor/dialogoDeTipo.ts';
 import {
   deletePileType,
   duplicatePileType,
@@ -17,15 +19,18 @@ import {
 import { NumField, TextField } from '../fields.tsx';
 import { Aviso, Lista, Segmentado } from '../kit/index.ts';
 import { SecaoArmadura, comArmadura } from '../SecaoArmadura.tsx';
+import { ExcecaoDoElementoDialogo } from '../SecaoArmaduraElemento.tsx';
 import { FAMILY } from '../typeFamilies.ts';
 import { FamilyRow, FamilyTypeDialog } from './familia/index.ts';
 
-export function PileTypeDialog({ typeId: propTypeId }: { typeId?: string } = {}): ReactElement | null {
+export function PileTypeDialog({ typeId: propTypeId, elementoId: propElementoId }: { typeId?: string; elementoId?: Id | null } = {}): ReactElement | null {
   const p = useProject();
   const { t } = useT();
   const arg = useUi((s) => s.dialogArg);
+  const argInfo = decodificarDialogoDeTipo(arg);
   const typesMap = pileTypeMap(p);
-  const typeId = propTypeId ?? arg ?? Object.keys(typesMap)[0] ?? '';
+  const typeId = propTypeId ?? (argInfo.typeId || (Object.keys(typesMap)[0] ?? ''));
+  const elementoId = propElementoId ?? (propTypeId !== undefined ? null : argInfo.elementoId);
   const src = typesMap[typeId];
   const [draft, setDraft] = useState<PileType | null>(src ? structuredClone(src) : null);
   const [current, setCurrent] = useState(typeId);
@@ -106,6 +111,7 @@ export function PileTypeDialog({ typeId: propTypeId }: { typeId?: string } = {})
         saveTitle: saveError ?? undefined,
       }}
     >
+      <ExcecaoDoElementoDialogo elementoId={elementoId} typeId={draft.id} idPrefix="pt-excecao" />
       <FamilyRow label={t('str_pile_code')} htmlFor="pt-code">
         <TextField id="pt-code" value={draft.code} onCommit={(v) => set({ code: v })} />
       </FamilyRow>

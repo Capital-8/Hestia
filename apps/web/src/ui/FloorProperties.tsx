@@ -4,14 +4,13 @@ import { functionLabels, floorArea, floorTypeThickness, type Floor, type Id, typ
 import { ringPerimeter } from '@hestia/tools';
 import { editor, useProject } from '../editor/controller.ts';
 import { useT } from '../editor/i18n.ts';
-import { useUi } from '../editor/state.ts';
+import { abrirDialogoDeTipo } from '../editor/dialogoDeTipo.ts';
 import { Group, NumField, Row, TextField } from './fields.tsx';
 import { useFormat } from './useUnits.ts';
 import { LevelField } from './LevelField.tsx';
 import { OutlineGroup } from './OutlineGroup.tsx';
 import { TypeSelector } from './TypeSelector.tsx';
-import { ArmaduraResumoLinha } from './ArmaduraResumoLinha.tsx';
-import { SecaoArmaduraElemento } from './SecaoArmaduraElemento.tsx';
+import { IndicadorArmaduraPropria } from './SecaoArmaduraElemento.tsx';
 import { floorOptions } from './typeOptions.ts';
 
 
@@ -41,7 +40,7 @@ export function FloorProperties({ floors }: { floors: Floor[] }): ReactElement {
   const ids = floors.map((f) => f.id);
   const typeId = common(floors, (f) => f.typeId);
   const offset = common(floors, (f) => f.heightOffset);
-  const mark = common(floors, (f) => f.mark);
+  const marca = common(floors, (f) => f.marca ?? '');
   const comments = common(floors, (f) => f.comments);
   const single = floors.length === 1 ? floors[0]! : null;
   const type = typeId.mixed ? null : p.floorTypes[typeId.value];
@@ -63,8 +62,9 @@ export function FloorProperties({ floors }: { floors: Floor[] }): ReactElement {
         selectedId={typeId.mixed ? null : typeId.value}
         editDisabled={typeId.mixed}
         onSelect={(id) => patch(ids, { typeId: id })}
-        onEdit={() => useUi.setState({ dialog: 'floorType', dialogArg: typeId.value })}
+        onEdit={() => abrirDialogoDeTipo('floorType', typeId.value, single?.id)}
       />
+      <IndicadorArmaduraPropria elemento={single} />
       <Group title={t('prd_pgrp_constraints')}>
         <LevelField ids={ids} />
         <Row label={t('prd_fld_top_offset')} htmlFor="p-foff">
@@ -100,11 +100,9 @@ export function FloorProperties({ floors }: { floors: Floor[] }): ReactElement {
             <Row label={t('prd_fld_perimeter_total')}><span className="val">{fmt('length', perimeter)}</span></Row>
           </>
         )}
-        <ArmaduraResumoLinha elementos={floors} />
       </Group>
-      <SecaoArmaduraElemento elementos={floors} />
       <Group title={t('prd_pgrp_identity')} open={false}>
-        <Row label={t('prd_fld_mark')} htmlFor="p-fmark"><TextField id="p-fmark" value={mark.value} mixed={mark.mixed} onCommit={(v) => patch(ids, { mark: v })} /></Row>
+        <Row label={t('prd_fld_mark')} htmlFor="p-fmark"><TextField id="p-fmark" value={marca.value} mixed={marca.mixed} onCommit={(v) => patch(ids, { marca: v })} /></Row>
         <Row label={t('prd_fld_comments')} htmlFor="p-fcomm"><TextField id="p-fcomm" value={comments.value} mixed={comments.mixed} onCommit={(v) => patch(ids, { comments: v })} /></Row>
       </Group>
     </>

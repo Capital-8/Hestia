@@ -4,14 +4,13 @@ import { functionLabels, slabArea, slabTypeThickness, type Id, type Project, typ
 import { ringPerimeter } from '@hestia/tools';
 import { editor, useProject } from '../editor/controller.ts';
 import { toolLabel, useT } from '../editor/i18n.ts';
-import { useUi } from '../editor/state.ts';
+import { abrirDialogoDeTipo } from '../editor/dialogoDeTipo.ts';
 import { Group, NumField, Row, TextField } from './fields.tsx';
 import { useFormat } from './useUnits.ts';
 import { LevelField } from './LevelField.tsx';
 import { OutlineGroup } from './OutlineGroup.tsx';
 import { TypeSelector } from './TypeSelector.tsx';
-import { ArmaduraResumoLinha } from './ArmaduraResumoLinha.tsx';
-import { SecaoArmaduraElemento } from './SecaoArmaduraElemento.tsx';
+import { IndicadorArmaduraPropria } from './SecaoArmaduraElemento.tsx';
 import { slabOptions } from './typeOptions.ts';
 
 
@@ -63,7 +62,7 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
   const offset = common(slabs, (s) => s.heightOffset);
   const percent = common(slabs, (s) => s.slope?.percent ?? null);
   const hasSlope = slabs.some((s) => s.slope !== null);
-  const mark = common(slabs, (s) => s.mark);
+  const marca = common(slabs, (s) => s.marca ?? '');
   const comments = common(slabs, (s) => s.comments);
   const single = slabs.length === 1 ? slabs[0]! : null;
   const type = typeId.mixed ? null : p.slabTypes[typeId.value];
@@ -86,8 +85,9 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
         selectedId={typeId.mixed ? null : typeId.value}
         editDisabled={typeId.mixed}
         onSelect={(id) => patch(ids, { typeId: id })}
-        onEdit={() => useUi.setState({ dialog: 'slabType', dialogArg: typeId.value })}
+        onEdit={() => abrirDialogoDeTipo('slabType', typeId.value, single?.id)}
       />
+      <IndicadorArmaduraPropria elemento={single} />
       <Group title={t('prd_pgrp_constraints')}>
         <LevelField ids={ids} />
         <Row label={t('prd_fld_top_offset')} htmlFor="p-soff">
@@ -140,11 +140,9 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
             <Row label={t('prd_fld_perimeter_total')}><span className="val">{fmt('length', perimeter)}</span></Row>
           </>
         )}
-        <ArmaduraResumoLinha elementos={slabs} />
       </Group>
-      <SecaoArmaduraElemento elementos={slabs} />
       <Group title={t('prd_pgrp_identity')} open={false}>
-        <Row label={t('prd_fld_mark')} htmlFor="p-smark"><TextField id="p-smark" value={mark.value} mixed={mark.mixed} onCommit={(v) => patch(ids, { mark: v })} /></Row>
+        <Row label={t('prd_fld_mark')} htmlFor="p-smark"><TextField id="p-smark" value={marca.value} mixed={marca.mixed} onCommit={(v) => patch(ids, { marca: v })} /></Row>
         <Row label={t('prd_fld_comments')} htmlFor="p-scomm"><TextField id="p-scomm" value={comments.value} mixed={comments.mixed} onCommit={(v) => patch(ids, { comments: v })} /></Row>
       </Group>
     </>

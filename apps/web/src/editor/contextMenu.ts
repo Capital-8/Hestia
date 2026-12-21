@@ -44,6 +44,8 @@ export interface ContextMenuCtx {
   sectionVertex?: boolean;
   /** Clique direito na linha de um corte/elevação: libera "Adicionar vértice aqui". */
   sectionLine?: boolean;
+  /** A seleção tem elemento estrutural: libera "Numerar marcas" das marcas estruturais. */
+  structuralSelection?: boolean;
 }
 
 /** Entrada do menu. `soon`: recurso do Revit que o Hestia ainda não tem (esmaecido, com dica). */
@@ -117,6 +119,7 @@ const TEXTOS = {
   faceStudio: 'edc_ctx_face_studio',
   facePaint3d: 'edc_ctx_face_paint_3d',
   clearFacePaints: 'edc_ctx_clear_face_paints',
+  structuralMarks: 'str_btn_numerar_marcas',
 } as const;
 
 type Chave = keyof typeof TEXTOS;
@@ -248,6 +251,7 @@ export function buildContextMenu(ctx: ContextMenuCtx): MenuEntry[] {
         { id: 'detachAll', label: T('detachAll') },
       ]);
     }
+    if (ctx.structuralSelection) grupos.push([{ id: 'numerarMarcasEstruturais', label: T('structuralMarks') }]);
     const secao: MenuEntry[] = [
       ...(ctx.sectionVertex ? [{ id: 'sectionRemoveVertex', label: T('sectionRemoveVertex') }] : []),
       ...(ctx.sectionLine ? [{ id: 'sectionInsertVertex', label: T('sectionAddVertex') }] : []),

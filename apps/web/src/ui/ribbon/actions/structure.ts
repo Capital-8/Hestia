@@ -9,6 +9,7 @@ import { useUi } from '../../../editor/state.ts';
 import { alternarArmaduras, alternarIsolamentoArmaduras, getModoArmaduras } from '../../../editor/armadurasVisiveis.ts';
 import { abrirTabelaFerros } from '../../../ui/tabelaFerros/tabelaFerrosStore.ts';
 import { acaoEtiquetarArmaduras } from '../../../editor/armaduraChamadas.ts';
+import { numerarMarcasEstruturais } from '../../../editor/marcasEstruturais.ts';
 import { acompanharInclinacao, definirTransicaoDaCadeia } from '../../../editor/wallTiltActions.ts';
 import { t } from '../model.ts';
 import { ctxNow, type ActionDef } from './ctx.ts';
@@ -199,6 +200,13 @@ export const structureActions = {
     run: () => { alternarIsolamentoArmaduras(); },
     pressed: () => getModoArmaduras() === 'isolar',
   },
+  numerarMarcasEstruturais: {
+    label: t('Numerar marcas', 'Number marks'),
+    icon: 'tag',
+    hint: t('Preenche as marcas estruturais vazias dos elementos selecionados (P1, V2, S1…) mantendo a unicidade por tipo de elemento.', 'Fills empty structural marks on selected elements (P1, V2, S1…) keeping them unique per element kind.'),
+    run: () => { numerarMarcasEstruturais(); },
+    disabled: (c) => (c.view === 'sheet' ? t('Não vale para pranchas.', 'Not available for sheets.') : false),
+  },
   tabelaFerros: {
     label: t('Tabela de ferros', 'Rebar schedule'),
     icon: 'rebar',
@@ -256,6 +264,6 @@ export const structureActions = {
   },
 } satisfies Record<
   'stairSketch' | 'stairTypes' | 'rampTypes' | 'wallTilt' | 'tiltFollow' | 'tiltWedge' | 'railingForHost' | 'column'
-  | 'beam' | 'footing' | 'bloco' | 'estaca' | 'structuralEditType' | 'structuralRotate90' | 'columnSection' | 'footingAtColumns' | 'armaduras' | 'isolarArmaduras' | 'tabelaFerros' | 'etiquetarArmaduras',
+  | 'beam' | 'footing' | 'bloco' | 'estaca' | 'structuralEditType' | 'structuralRotate90' | 'columnSection' | 'footingAtColumns' | 'armaduras' | 'isolarArmaduras' | 'numerarMarcasEstruturais' | 'tabelaFerros' | 'etiquetarArmaduras',
   ActionDef
 >;

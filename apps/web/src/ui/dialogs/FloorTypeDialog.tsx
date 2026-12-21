@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from 'react';
-import { type FloorType, floorTypeThickness, formatQuantity, type Layer, temPrioridadeEmpatada, validarArmadura } from '@hestia/model';
+import { type FloorType, floorTypeThickness, formatQuantity, type Id, type Layer, temPrioridadeEmpatada, validarArmadura } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { duplicateFloorType, floorTypeDeleteBlock, floorTypeError, floorTypeUsage, tryDeleteFloorType } from '../../editor/typeActions.ts';
@@ -15,9 +15,10 @@ import { MaterialsDialog } from './MaterialsDialog.tsx';
 import { useUnits } from '../useUnits.ts';
 import { useT } from '../../editor/i18n.ts';
 import { SecaoArmadura, comArmadura } from '../SecaoArmadura.tsx';
+import { ExcecaoDoElementoDialogo } from '../SecaoArmaduraElemento.tsx';
 
 /** Editor de tipo de piso: camadas do topo para baixo (reusa o editor de camadas do tipo de parede). */
-export function FloorTypeDialog({ typeId }: { typeId: string }): ReactElement | null {
+export function FloorTypeDialog({ typeId, elementoId }: { typeId: string; elementoId?: Id | null }): ReactElement | null {
   const units = useUnits();
   const { t } = useT();
   const p = useProject();
@@ -79,6 +80,7 @@ export function FloorTypeDialog({ typeId }: { typeId: string }): ReactElement | 
         name={{ id: 'ft-name', value: draft.name, onCommit: (v) => setDraft({ ...draft, name: v }) }}
         rodapeConfig={{ onDelete: del, deleteDisabled: blocked !== null, deleteTitle: blocked ?? t('dlt_tt_delete_type'), onApply: apply, onOk: ok, saveDisabled, saveTitle }}
       >
+        <ExcecaoDoElementoDialogo elementoId={elementoId} typeId={draft.id} idPrefix="flr-excecao" />
         <PreviaConfig
           minConfig={440}
           minPrevia={200}

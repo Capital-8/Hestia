@@ -17,7 +17,7 @@ import {
   type Column,
 } from '@hestia/model';
 import { editor } from '../editor/controller.ts';
-import { SecaoArmaduraElemento, geometriaPreviaDoElemento, opcoesOrigemArmadura, regrasEfetivasDoElemento, regrasDoTipoDoElemento, type ElementoArmadura } from './SecaoArmaduraElemento.tsx';
+import { SecaoExcecaoElemento, geometriaPreviaDoElemento, opcoesOrigemArmadura, regrasEfetivasDoElemento, regrasDoTipoDoElemento, type ElementoArmadura } from './SecaoArmaduraElemento.tsx';
 
 vi.mock('../editor/controller.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../editor/controller.ts')>();
@@ -69,42 +69,49 @@ describe('SecaoArmaduraElemento: helpers e render nos seis tipos', () => {
     expect(geometriaPreviaDoElemento(s.project, s.project.elements.f1 as never)).toMatchObject({ widthM: 1, lengthM: 1, thicknessM: 0.4 });
   });
 
-  it('renderiza marca, botão Numerar marcas, alternância tipo/própria, cópias e prévia nos seis tipos', () => {
+  it('renderiza a exceção no diálogo com alternância tipo/própria, cópias e prévia nos tipos', () => {
     const s = projeto();
     editor.load(s.project, 'armadura-elemento.hestia.json');
     const elementos = ['c1', 'c2', 'b1', 'f1', 'w1', 'fl1', 'sl1'].map((id) => s.project.elements[id] as ElementoArmadura);
-    const html = renderToStaticMarkup(createElement(SecaoArmaduraElemento, { elementos: [elementos[0]!] }));
-    expect(html).toContain('Marca estrutural');
-    expect(html).toContain('Numerar marcas');
+    const html = renderToStaticMarkup(createElement(SecaoExcecaoElemento, { elemento: elementos[0]! }));
+    expect(html).toContain('Exceção neste elemento');
+    expect(html).not.toContain('Marca estrutural');
+    expect(html).not.toContain('Numerar marcas');
     expect(html).toContain('Usar a do tipo');
     expect(html).toContain('Armadura própria deste elemento');
     expect(html).toContain('Copiar do tipo');
     expect(html).toContain('Aplicar a todos os elementos com o mesmo tipo');
     expect(html).toContain('Copiar de outro elemento');
     expect(html).toContain('P2');
-    expect(html).toContain('arm-previa');
 
-    // Elemento com armadura própria: o editor aparece habilitado e o recobrimento próprio é oferecido.
-    const htmlPropria = renderToStaticMarkup(createElement(SecaoArmaduraElemento, { elementos: [s.project.elements.c2 as ElementoArmadura] }));
+    // Elemento com armadura própria: o editor aparece habilitado, com prévia e recobrimento próprio.
+    const htmlPropria = renderToStaticMarkup(createElement(SecaoExcecaoElemento, { elemento: s.project.elements.c2 as ElementoArmadura }));
     expect(htmlPropria).toContain('Recobrimento padrão (mm)');
-    expect(htmlPropria).toContain('Armadura própria deste elemento'); // texto presente na opção/legenda
+    expect(htmlPropria).toContain('Armadura própria deste elemento');
     expect(htmlPropria).toContain('Ø16');
+    expect(htmlPropria).toContain('arm-previa');
     // Elemento com armadura própria vazia: o editor mostra o estado vazio, não as regras do tipo.
-    const htmlVazia = renderToStaticMarkup(createElement(SecaoArmaduraElemento, { elementos: [s.project.elements.c3 as ElementoArmadura] }));
+    const htmlVazia = renderToStaticMarkup(createElement(SecaoExcecaoElemento, { elemento: s.project.elements.c3 as ElementoArmadura }));
     expect(htmlVazia).toContain('Nenhuma armadura definida');
 
-    // Os seis tipos renderizam a seção sem erro.
+    // Os tipos renderizam a seção de exceção sem erro.
     for (const el of elementos) {
-      const out = renderToStaticMarkup(createElement(SecaoArmaduraElemento, { elementos: [el as never] }));
-      expect(out, el.kind).toContain('Marca estrutural');
+      const out = renderToStaticMarkup(createElement(SecaoExcecaoElemento, { elemento: el as never }));
+      expect(out, el.kind).toContain('Exceção neste elemento');
     }
   });
 
-  it('os seis painéis de propriedades incluem a seção de armadura do elemento', () => {
-    for (const arquivo of ['ColumnProperties.tsx', 'BeamProperties.tsx', 'FootingProperties.tsx', 'FloorProperties.tsx', 'SlabProperties.tsx', 'Properties.tsx']) {
+  it('os sete painéis de propriedades não têm bloco de armadura e os sete diálogos de tipo abrem a exceção pelo elemento', () => {
+    for (const arquivo of ['ColumnProperties.tsx', 'BeamProperties.tsx', 'FootingProperties.tsx', 'PileProperties.tsx', 'FloorProperties.tsx', 'SlabProperties.tsx', 'Properties.tsx']) {
       const fonte = readFileSync(join(aqui, arquivo), 'utf8');
-      expect(fonte, arquivo).toContain("import { SecaoArmaduraElemento } from './SecaoArmaduraElemento.tsx';");
-      expect(fonte, arquivo).toContain('<SecaoArmaduraElemento elementos=');
+      expect(fonte, arquivo).not.toContain('<SecaoArmaduraElemento');
+      expect(fonte, arquivo).not.toContain("from './SecaoArmadura.tsx'");
+      expect(fonte, arquivo).not.toContain('ArmaduraResumoLinha');
+      expect(fonte, arquivo).toContain('IndicadorArmaduraPropria');
+    }
+    for (const arquivo of ['ColumnTypeDialog.tsx', 'BeamTypeDialog.tsx', 'FootingTypeDialog.tsx', 'PileTypeDialog.tsx', 'FloorTypeDialog.tsx', 'SlabTypeDialog.tsx', 'WallTypeDialog.tsx']) {
+      const fonte = readFileSync(join(aqui, 'dialogs', arquivo), 'utf8');
+      expect(fonte, arquivo).toContain('ExcecaoDoElementoDialogo');
     }
   });
 });
@@ -124,12 +131,12 @@ describe('SecaoArmaduraElemento: fluidez em projeto grande (240 elementos)', () 
     editor.load(s.project, 'armadura-grande.hestia.json');
     const antes = editor.project;
     const t0 = performance.now();
-    const html = renderToStaticMarkup(createElement(SecaoArmaduraElemento, { elementos: [antes.elements.c0 as ElementoArmadura] }));
+    const html = renderToStaticMarkup(createElement(SecaoExcecaoElemento, { elemento: antes.elements.c0 as ElementoArmadura }));
     const dt = performance.now() - t0;
     expect(html).toContain('P1');
     expect(editor.project).toBe(antes);
     expect(Object.values(editor.project.elements).every((e) => e === antes.elements[e.id])).toBe(true);
     expect(dt).toBeLessThan(1500);
-    console.log(`[fluidez] UI SecaoArmaduraElemento (240 elementos): render ${dt.toFixed(1)} ms`);
+    console.log(`[fluidez] UI SecaoExcecaoElemento (240 elementos): render ${dt.toFixed(1)} ms`);
   });
 });

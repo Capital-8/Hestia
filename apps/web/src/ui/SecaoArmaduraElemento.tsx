@@ -1,8 +1,8 @@
+/* eslint-disable max-lines -- exceção de armadura do elemento, auxiliares de dados e indicador no painel no mesmo módulo. */
 import { useId, useMemo, useState, type ReactElement } from 'react';
 import {
   ARMADURA_PADROES,
   armaduraEfetiva,
-  atribuicoesDeMarcasEstruturais,
   beamTypeMap,
   clonarRegrasArmadura,
   columnTypeMap,
@@ -34,13 +34,18 @@ import {
 } from '@hestia/model';
 import { editor, useProject } from '../editor/controller.ts';
 import { pedirConfirmacao } from '../editor/confirmacaoPrompt.ts';
-import { useT } from '../editor/i18n.ts';
-import { Aviso, Botao, CampoNumero, CampoTexto, Dica, LinhaCampo, Lista, Secao, Segmentado } from './kit/index.ts';
+import { abrirDialogoDeTipo } from '../editor/dialogoDeTipo.ts';
+import { t as translate, useI18n, useT, type Dict } from '../editor/i18n.ts';
+import type { DialogKind } from '../editor/state.ts';
+import { Aviso, Botao, CampoNumero, Dica, LinhaCampo, Lista, Secao, Segmentado } from './kit/index.ts';
 import type { FormaSapataPrev, GeometriaPreviaArmadura, NivelPreviaArmadura } from './ArmaduraPrevia.tsx';
 import { SecaoArmadura, type TipoArmaduraUI } from './SecaoArmadura.tsx';
 import './secacaoArmaduraElemento.css';
 
 export type ElementoArmadura = Column | Beam | Footing | Pile | Wall | Floor | Slab;
+
+/** Texto no idioma ativo para funções fora de componentes. */
+const t = (key: keyof Dict, args?: Record<string, string | number>): string => translate(useI18n.getState().lang, key, args);
 
 export interface OpcaoOrigemArmadura {
   valor: Id;
@@ -169,19 +174,161 @@ export function geometriaPreviaDoElemento(project: Project, elemento: ElementoAr
   return { thicknessM: t ? slabTypeThickness(t) : undefined };
 }
 
-interface SecaoArmaduraElementoProps {
-  elementos: readonly ElementoArmadura[];
+/** Volta os elementos a usar a armadura do tipo (limpa a exceção própria e o recobrimento próprio). */
+export function usarArmaduraDoTipoDosElementos(ids: readonly Id[]): void {
+  editor.store.exec({ type: 'setElementArmadura', ids: [...ids], armadura: null, recobrimentoMm: null });
+}
+
+/** Cria a armadura própria copiando o modelo inicial do tipo (sem tocar no que já é próprio). */
+export function tornarArmaduraPropriaDosElementos(elementos: readonly ElementoArmadura[], projeto?: Project): void {
+  const proj = projeto ?? editor.project;
+  if (elementos.length === 0) return;
+  editor.store.transaction(t('arm_elem_propria'), () => {
+    for (const el of elementos) {
+      if (el.armadura !== undefined) continue;
+      const tp = tipoDoElementoArmadura(proj, el);
+      const regras = clonarRegrasArmadura(armaduraEfetiva(undefined, tp));
+      const rec = recobrimentoEfetivo(undefined, tp);
+      const recVal = typeof rec === 'number' && Number.isFinite(rec) ? rec : null;
+      editor.store.exec({
+        type: 'setElementArmadura',
+        ids: [el.id],
+        armadura: regras,
+        ...(el.recobrimentoMm === undefined ? { recobrimentoMm: recVal } : {}),
+      });
+    }
+  });
+}
+
+/** Copia o modelo do tipo para a armadura própria dos elementos. */
+export function copiarArmaduraDoTipoDosElementos(elementos: readonly ElementoArmadura[], projeto?: Project): void {
+  const proj = projeto ?? editor.project;
+  if (elementos.length === 0) return;
+  editor.store.transaction(t('arm_elem_copiar_tipo'), () => {
+    for (const el of elementos) {
+      const tp = tipoDoElementoArmadura(proj, el);
+      const regras = clonarRegrasArmadura(armaduraEfetiva(undefined, tp));
+      const rec = recobrimentoEfetivo(undefined, tp);
+      editor.store.exec({
+        type: 'setElementArmadura',
+        ids: [el.id],
+        armadura: regras,
+        recobrimentoMm: typeof rec === 'number' && Number.isFinite(rec) ? rec : null,
+      });
+    }
+  });
+}
+
+/** Copia a armadura efetiva (e o recobrimento) de outro elemento para os elementos dados. */
+export function copiarArmaduraDeOutroParaElementos(
+  elementos: readonly ElementoArmadura[],
+  origem: ElementoArmadura,
+  projeto?: Project,
+): void {
+  const proj = projeto ?? editor.project;
+  if (elementos.length === 0) return;
+  const ids = elementos.map((e) => e.id);
+  const tpOrigem = tipoDoElementoArmadura(proj, origem);
+  const regras = clonarRegrasArmadura(armaduraEfetiva(origem, tpOrigem));
+  const rec = recobrimentoEfetivo(origem, tpOrigem);
+  editor.store.exec({
+    type: 'setElementArmadura',
+    ids,
+    armadura: regras,
+    recobrimentoMm: typeof rec === 'number' && Number.isFinite(rec) ? rec : null,
+  });
+}
+
+/** Pede confirmação (com a contagem) e copia de outro elemento para os elementos do diálogo. */
+export async function copiarArmaduraDeOutroComConfirmacao(
+  elementos: readonly ElementoArmadura[],
+  origem: ElementoArmadura,
+  projeto?: Project,
+): Promise<boolean> {
+  const proj = projeto ?? editor.project;
+  const ids = elementos.map((e) => e.id);
+  const rotulo = typeof origem.marca === 'string' && origem.marca.trim() ? origem.marca.trim() : origem.id;
+  const pergunta = t('arm_elem_confirm_copiar_outro', { origem: rotulo, n: ids.length });
+  const ok = await pedirConfirmacao(pergunta);
+  if (!ok) return false;
+  copiarArmaduraDeOutroParaElementos(elementos, origem, proj);
+  return true;
+}
+
+/** Aplica a armadura efetiva do elemento a todos os elementos estruturais do mesmo tipo. */
+export function aplicarArmaduraAMesmoTipo(primeiro: ElementoArmadura, projeto?: Project): void {
+  const proj = projeto ?? editor.project;
+  const alvos = alvosAplicarMesmoTipo(proj, primeiro);
+  if (alvos.length === 0) return;
+  const tp = tipoDoElementoArmadura(proj, primeiro);
+  const regras = clonarRegrasArmadura(armaduraEfetiva(primeiro, tp));
+  const rec = recobrimentoEfetivo(primeiro, tp);
+  editor.store.exec({
+    type: 'setElementArmadura',
+    ids: alvos,
+    armadura: regras,
+    recobrimentoMm: typeof rec === 'number' && Number.isFinite(rec) ? rec : null,
+  });
+}
+
+/** Pede confirmação (com a contagem) e aplica a armadura ao mesmo tipo. */
+export async function aplicarArmaduraAMesmoTipoComConfirmacao(primeiro: ElementoArmadura, projeto?: Project): Promise<boolean> {
+  const proj = projeto ?? editor.project;
+  const alvos = alvosAplicarMesmoTipo(proj, primeiro);
+  if (alvos.length === 0) return false;
+  const pergunta = t('arm_elem_confirm_aplicar_tipo', { n: alvos.length });
+  const ok = await pedirConfirmacao(pergunta);
+  if (!ok) return false;
+  aplicarArmaduraAMesmoTipo(primeiro, proj);
+  return true;
+}
+
+/** Altera as regras da armadura própria dos elementos (só vale quando já são próprios). */
+export function alterarRegrasArmaduraDosElementos(
+  elementos: readonly ElementoArmadura[],
+  regras: ArmaduraDef[],
+  projeto?: Project,
+): void {
+  const proj = projeto ?? editor.project;
+  if (elementos.length === 0) return;
+  editor.store.transaction(t('arm_elem_propria'), () => {
+    for (const el of elementos) {
+      const atual = proj.elements[el.id];
+      if (!atual || !(isColumn(atual) || isBeam(atual) || isFooting(atual) || isPile(atual) || isWall(atual) || isFloor(atual) || isSlab(atual))) continue;
+      if (atual.armadura === undefined) continue;
+      editor.store.exec({ type: 'setElementArmadura', ids: [el.id], armadura: regras });
+    }
+  });
+}
+
+/** Define (ou limpa) o recobrimento próprio dos elementos, mantendo as regras exibidas. */
+export function definirRecobrimentoArmaduraDosElementos(
+  ids: readonly Id[],
+  regrasExibidas: readonly ArmaduraDef[],
+  valor: number | null,
+): void {
+  if (ids.length === 0) return;
+  editor.store.exec({
+    type: 'setElementArmadura',
+    ids: [...ids],
+    armadura: clonarRegrasArmadura(regrasExibidas),
+    recobrimentoMm: valor === null ? null : Math.round(valor),
+  });
+}
+
+interface SecaoExcecaoElementoProps {
+  elemento: ElementoArmadura;
   /** Projeto opcional (testes/render isolado); no editor vem de `useProject`. */
   projeto?: Project;
   idPrefix?: string;
 }
 
 /**
- * Seção de armadura do ELEMENTO nas propriedades (pilar, viga, sapata, parede, piso, laje): marca estrutural + botão
- * "Numerar marcas", alternância "Usar a do tipo" / "Armadura própria deste elemento", cópia do tipo/outro elemento (por
- * marca), aplicação a todos os elementos do mesmo tipo e o editor/prévia reutilizado de `SecaoArmadura`.
+ * Seção "Exceção neste elemento" no topo do diálogo "Editar tipo" aberto a partir de um elemento selecionado:
+ * alternância "Usar a do tipo / Própria", cópia do tipo/outro elemento (por marca), aplicação a todos do mesmo tipo
+ * e o editor/prévia reutilizado de `SecaoArmadura` (só quando Própria).
  */
-export function SecaoArmaduraElemento({ elementos, projeto, idPrefix }: SecaoArmaduraElementoProps): ReactElement | null {
+export function SecaoExcecaoElemento({ elemento, projeto, idPrefix }: SecaoExcecaoElementoProps): ReactElement | null {
   const { t } = useT();
   const p = useProject();
   const proj = projeto ?? p;
@@ -189,38 +336,26 @@ export function SecaoArmaduraElemento({ elementos, projeto, idPrefix }: SecaoArm
   const baseId = idPrefix ?? `arm-el-${autoId || 'secao'}`;
   const [origemSel, setOrigemSel] = useState<Id>('');
   const [erro, setErro] = useState<string | null>(null);
-  const ids = useMemo(() => elementos.map((e) => e.id), [elementos]);
-  const chaveIds = ids.join(',');
-  const opcoes = useMemo(
-    () => opcoesOrigemArmadura(proj, chaveIds ? chaveIds.split(',') : []),
-    [proj, chaveIds],
-  );
+  const ids = useMemo(() => [elemento.id], [elemento.id]);
+  const opcoes = useMemo(() => opcoesOrigemArmadura(proj, ids), [proj, ids]);
   const niveis = useMemo<NivelPreviaArmadura[]>(
     () => proj.levels.map((l) => ({ id: l.id, name: l.name, elevation: l.elevation })),
     [proj.levels],
   );
-  const primeiro = elementos[0];
-  const tipo = primeiro ? tipoArmaduraDoElemento(primeiro) : 'column';
-  const tipoObj = primeiro ? tipoDoElementoArmadura(proj, primeiro) : undefined;
-  const regrasTipo = primeiro ? armaduraEfetiva(undefined, tipoObj) : [];
-  const regrasProprias = primeiro ? armaduraEfetiva(primeiro, tipoObj) : [];
-  const algumProprio = elementos.some((e) => e.armadura !== undefined);
-  const modo: 'tipo' | 'propria' = algumProprio ? 'propria' : 'tipo';
+  const tipo = tipoArmaduraDoElemento(elemento);
+  const tipoObj = tipoDoElementoArmadura(proj, elemento);
+  const regrasTipo = armaduraEfetiva(undefined, tipoObj);
+  const regrasProprias = armaduraEfetiva(elemento, tipoObj);
+  const modo: 'tipo' | 'propria' = elemento.armadura !== undefined ? 'propria' : 'tipo';
   const regrasExibidas = modo === 'propria' ? regrasProprias : regrasTipo;
-  const geometria = useMemo(
-    () => (primeiro ? geometriaPreviaDoElemento(proj, primeiro) : undefined),
-    [proj, primeiro],
-  );
+  const geometria = useMemo(() => geometriaPreviaDoElemento(proj, elemento), [proj, elemento]);
   const formaSapata = tipo === 'footing' ? (geometria?.shapeSapata ?? 'retangular') : undefined;
-  const marcas = elementos.map((e) => (typeof e.marca === 'string' ? e.marca.trim() : ''));
-  const marcaComum = marcas.every((m) => m === marcas[0]) ? (marcas[0] ?? '') : '';
-  const marcaMixed = marcas.some((m) => m !== marcas[0]);
-  const recTipo = primeiro ? recobrimentoEfetivo(undefined, tipoObj) : undefined;
+  const recTipo = recobrimentoEfetivo(undefined, tipoObj);
   const recTipoNum = typeof recTipo === 'number' && Number.isFinite(recTipo) ? recTipo : undefined;
-  const recProprio = primeiro && typeof primeiro.recobrimentoMm === 'number' ? primeiro.recobrimentoMm : null;
+  const recProprio = typeof elemento.recobrimentoMm === 'number' ? elemento.recobrimentoMm : null;
   const origemAtual = opcoes.some((o) => o.valor === origemSel) ? origemSel : (opcoes[0]?.valor ?? '');
 
-  if (!primeiro) return null;
+  if (!elemento) return null;
 
   const executar = (fn: () => void): void => {
     try {
@@ -231,155 +366,64 @@ export function SecaoArmaduraElemento({ elementos, projeto, idPrefix }: SecaoArm
     }
   };
 
-  const patchMarcas = (valor: string): void => {
-    executar(() => {
-      editor.store.transaction(t('str_fld_marca'), () => {
-        for (const el of elementos) editor.store.exec({ type: 'updateElements', ids: [el.id], patch: { marca: valor } });
-      });
-    });
-  };
-
-  const numerar = (): void => {
-    executar(() => {
-      const tipos = [...new Set(elementos.map((e) => e.kind))];
-      const assignments = atribuicoesDeMarcasEstruturais(proj, { tipos });
-      if (assignments.length > 0) editor.store.exec({ type: 'setMarcasEstruturais', assignments });
-    });
-  };
-
   const usarTipo = (): void => {
     executar(() => {
-      editor.store.exec({ type: 'setElementArmadura', ids, armadura: null, recobrimentoMm: null });
+      usarArmaduraDoTipoDosElementos(ids);
     });
   };
 
   const usarPropria = (): void => {
     executar(() => {
-      editor.store.transaction(t('arm_elem_propria'), () => {
-        for (const el of elementos) {
-          if (el.armadura !== undefined) continue;
-          const tp = tipoDoElementoArmadura(proj, el);
-          const regras = clonarRegrasArmadura(armaduraEfetiva(undefined, tp));
-          const rec = recobrimentoEfetivo(undefined, tp);
-          const recVal = typeof rec === 'number' && Number.isFinite(rec) ? rec : null;
-          editor.store.exec({
-            type: 'setElementArmadura',
-            ids: [el.id],
-            armadura: regras,
-            ...(el.recobrimentoMm === undefined ? { recobrimentoMm: recVal } : {}),
-          });
-        }
-      });
+      tornarArmaduraPropriaDosElementos([elemento], proj);
     });
   };
 
   const copiarDoTipo = (): void => {
     executar(() => {
-      editor.store.transaction(t('arm_elem_copiar_tipo'), () => {
-        for (const el of elementos) {
-          const tp = tipoDoElementoArmadura(proj, el);
-          const regras = clonarRegrasArmadura(armaduraEfetiva(undefined, tp));
-          const rec = recobrimentoEfetivo(undefined, tp);
-          editor.store.exec({
-            type: 'setElementArmadura',
-            ids: [el.id],
-            armadura: regras,
-            recobrimentoMm: typeof rec === 'number' && Number.isFinite(rec) ? rec : null,
-          });
-        }
-      });
+      copiarArmaduraDoTipoDosElementos([elemento], proj);
     });
   };
 
   const copiarDeOutro = (): void => {
     const escolha = opcoes.find((o) => o.valor === origemAtual);
     if (!escolha) return;
-    const pergunta = t('arm_elem_confirm_copiar_outro', { origem: escolha.rotulo, n: ids.length });
-    void pedirConfirmacao(pergunta).then((ok) => {
-      if (!ok) return;
-      executar(() => {
-        const origem = escolha.origem;
-        const tpOrigem = tipoDoElementoArmadura(proj, origem);
-        const regras = clonarRegrasArmadura(armaduraEfetiva(origem, tpOrigem));
-        const rec = recobrimentoEfetivo(origem, tpOrigem);
-        editor.store.exec({
-          type: 'setElementArmadura',
-          ids,
-          armadura: regras,
-          recobrimentoMm: typeof rec === 'number' && Number.isFinite(rec) ? rec : null,
-        });
-      });
-    });
+    void copiarArmaduraDeOutroComConfirmacao([elemento], escolha.origem, proj)
+      .then((ok) => {
+        if (ok) setErro(null);
+      })
+      .catch((e) => setErro(e instanceof Error ? e.message : String(e)));
   };
 
   const aplicarAMesmoTipo = (): void => {
-    const alvos = alvosAplicarMesmoTipo(proj, primeiro);
-    if (alvos.length === 0) return;
-    const pergunta = t('arm_elem_confirm_aplicar_tipo', { n: alvos.length });
-    void pedirConfirmacao(pergunta).then((ok) => {
-      if (!ok) return;
-      executar(() => {
-        const tp = tipoDoElementoArmadura(proj, primeiro);
-        const regras = clonarRegrasArmadura(armaduraEfetiva(primeiro, tp));
-        const rec = recobrimentoEfetivo(primeiro, tp);
-        editor.store.exec({
-          type: 'setElementArmadura',
-          ids: alvos,
-          armadura: regras,
-          recobrimentoMm: typeof rec === 'number' && Number.isFinite(rec) ? rec : null,
-        });
-      });
-    });
+    void aplicarArmaduraAMesmoTipoComConfirmacao(elemento, proj)
+      .then((ok) => {
+        if (ok) setErro(null);
+      })
+      .catch((e) => setErro(e instanceof Error ? e.message : String(e)));
   };
 
   const mudarRegras = (regras: ArmaduraDef[]): void => {
     if (modo !== 'propria') return;
     executar(() => {
-      editor.store.transaction(t('arm_elem_propria'), () => {
-        for (const el of elementos) {
-          editor.store.exec({ type: 'setElementArmadura', ids: [el.id], armadura: regras });
-        }
-      });
+      alterarRegrasArmaduraDosElementos([elemento], regras, proj);
     });
   };
 
   const mudarRecobrimento = (valor: number): void => {
-    const regras = clonarRegrasArmadura(regrasExibidas);
     executar(() => {
-      editor.store.exec({
-        type: 'setElementArmadura',
-        ids,
-        armadura: regras,
-        recobrimentoMm: Math.round(valor),
-      });
+      definirRecobrimentoArmaduraDosElementos(ids, regrasExibidas, valor);
     });
   };
 
   const limparRecobrimento = (): void => {
-    const regras = clonarRegrasArmadura(regrasExibidas);
     executar(() => {
-      editor.store.exec({ type: 'setElementArmadura', ids, armadura: regras, recobrimentoMm: null });
+      definirRecobrimentoArmaduraDosElementos(ids, regrasExibidas, null);
     });
   };
 
   return (
-    <div className="arm-el">
-      <Secao titulo={t('arm_titulo')} recolhivel estadoId="armadura-elemento">
-        <div className="arm-el-cab">
-          <LinhaCampo rotulo={t('str_fld_marca')} id={`${baseId}-marca`}>
-            {(id) => (
-              <CampoTexto
-                id={id}
-                value={marcaComum}
-                mixed={marcaMixed}
-                onCommit={patchMarcas}
-              />
-            )}
-          </LinhaCampo>
-          <Botao variante="small" onClick={numerar} title={t('str_btn_numerar_marcas')}>
-            {t('str_btn_numerar_marcas')}
-          </Botao>
-        </div>
+    <div className="arm-el" data-testid="arm-excecao-elemento">
+      <Secao titulo={t('arm_elem_excecao_titulo')} recolhivel estadoId="armadura-elemento">
         <LinhaCampo rotulo={t('arm_elem_toggle')}>
           {() => (
             <div className="arm-el-modo">
@@ -437,18 +481,57 @@ export function SecaoArmaduraElemento({ elementos, projeto, idPrefix }: SecaoArm
           </LinhaCampo>
         )}
         {erro && <Aviso nivel="erro">{erro}</Aviso>}
-        <SecaoArmadura
-          tipo={tipo}
-          regras={regrasExibidas}
-          onChange={mudarRegras}
-          disabled={modo === 'tipo'}
-          idPrefix={`${baseId}-arm`}
-          geometria={geometria}
-          formaSapata={formaSapata}
-          niveis={niveis}
-          semTitulo
-        />
+        {modo === 'propria' && (
+          <SecaoArmadura
+            tipo={tipo}
+            regras={regrasExibidas}
+            onChange={mudarRegras}
+            idPrefix={`${baseId}-arm`}
+            geometria={geometria}
+            formaSapata={formaSapata}
+            niveis={niveis}
+            semTitulo
+          />
+        )}
       </Secao>
     </div>
   );
+}
+
+const DIALOGO_DO_TIPO: Record<ElementoArmadura['kind'], DialogKind> = {
+  column: 'columnType',
+  beam: 'beamType',
+  footing: 'footingType',
+  pile: 'pileType',
+  wall: 'wallType',
+  floor: 'floorType',
+  slab: 'slabType',
+};
+
+/** Abre o diálogo "Editar tipo" do elemento selecionado (para editar a exceção de armadura dele). */
+export function abrirDialogoDoElemento(elemento: ElementoArmadura): void {
+  abrirDialogoDeTipo(DIALOGO_DO_TIPO[elemento.kind], elemento.typeId, elemento.id);
+}
+
+/** Indicador discreto (uma linha) no painel de propriedades, só quando o elemento tem armadura própria. */
+export function IndicadorArmaduraPropria({ elemento }: { elemento?: ElementoArmadura | null }): ReactElement | null {
+  const { t } = useT();
+  if (!elemento || elemento.armadura === undefined) return null;
+  return (
+    <div className="prop-arm-propria" data-testid="arm-propria-indicador">
+      <Botao variante="small" onClick={() => abrirDialogoDoElemento(elemento)}>
+        {t('arm_elem_indicador')}
+      </Botao>
+    </div>
+  );
+}
+
+/** Seção de exceção exibida no topo do diálogo de tipo, apenas quando ele foi aberto a partir de um elemento. */
+export function ExcecaoDoElementoDialogo({ elementoId, typeId, idPrefix }: { elementoId?: Id | null; typeId: string; idPrefix?: string }): ReactElement | null {
+  const p = useProject();
+  if (!elementoId) return null;
+  const el = p.elements[elementoId];
+  if (!el || !(isColumn(el) || isBeam(el) || isFooting(el) || isPile(el) || isWall(el) || isFloor(el) || isSlab(el))) return null;
+  if (el.typeId !== typeId) return null;
+  return <SecaoExcecaoElemento elemento={el} idPrefix={idPrefix} />;
 }

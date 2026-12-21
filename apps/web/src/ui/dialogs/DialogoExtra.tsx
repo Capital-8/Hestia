@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react';
 import type { DialogKind } from '../../editor/state.ts';
+import { decodificarDialogoDeTipo } from '../../editor/dialogoDeTipo.ts';
 import { BeamScheduleDialog } from './BeamScheduleDialog.tsx';
 import { BeamTypeDialog } from './BeamTypeDialog.tsx';
 import { CollabDialog } from './CollabDialog.tsx';
@@ -40,14 +41,22 @@ export function DialogoExtra({ kind, arg }: { kind: DialogKind; arg: string | nu
       return <TerrainTextFamiliesDialog kind="spot" />;
     case 'lotFamilies':
       return <LotFamiliesDialog />;
-    case 'columnType':
-      return <ColumnTypeDialog typeId={arg ?? undefined} />;
-    case 'beamType':
-      return <BeamTypeDialog typeId={arg ?? undefined} />;
-    case 'footingType':
-      return <FootingTypeDialog typeId={arg ?? undefined} />;
-    case 'pileType':
-      return <PileTypeDialog typeId={arg ?? undefined} />;
+    case 'columnType': {
+      const d = decodificarDialogoDeTipo(arg);
+      return <ColumnTypeDialog typeId={d.typeId || undefined} elementoId={d.elementoId} />;
+    }
+    case 'beamType': {
+      const d = decodificarDialogoDeTipo(arg);
+      return <BeamTypeDialog typeId={d.typeId || undefined} elementoId={d.elementoId} />;
+    }
+    case 'footingType': {
+      const d = decodificarDialogoDeTipo(arg);
+      return <FootingTypeDialog typeId={d.typeId || undefined} elementoId={d.elementoId} />;
+    }
+    case 'pileType': {
+      const d = decodificarDialogoDeTipo(arg);
+      return <PileTypeDialog typeId={d.typeId || undefined} elementoId={d.elementoId} />;
+    }
     case 'columnSchedule':
       return <ColumnScheduleDialog />;
     case 'beamSchedule':
