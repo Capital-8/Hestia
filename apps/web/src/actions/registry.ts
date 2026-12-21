@@ -28,6 +28,7 @@ import { contentActions } from './content/index.ts';
 import { circulationActions } from './circulation/index.ts';
 import { docsActions } from './docs/index.ts';
 import { libraryActions } from './library/index.ts';
+import { fluxoActions } from './model/fluxoPropor.ts';
 import { modelActions } from './model/index.ts';
 import { previewCommands, type PreviewOptions, type RehearsalDiff } from './preview.ts';
 import { projectActions } from './project/index.ts';
@@ -54,6 +55,7 @@ const queryActions = createQueryActions({
 export const actions = createActionRegistry([
   ...projectActions,
   ...modelActions,
+  ...fluxoActions,
   ...siteActions,
   ...libraryActions,
   ...queryActions,

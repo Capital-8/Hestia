@@ -29,6 +29,7 @@ import { chaveParaEnvio, configDoPedido, lerConfig, mesmaBase, type ChatConfig }
 import { detectarProvedor, provedorDaBase } from './chatDetect.ts';
 import { MemoriaDeIds } from './chatMemoria.ts';
 import { PoliticaDeGravacao } from './chatPolitica.ts';
+import { criarGuardaFluxograma, propostaDeFluxograma } from '../../../packages/action-api/src/chatCore/fluxograma.ts';
 import { listarModelos } from './chatModels.ts';
 import { ActionError } from '../../../packages/action-api/src/types.ts';
 import {
@@ -105,6 +106,8 @@ export class ChatService {
   private readonly criticar: (() => Promise<ChatCriticReport | null>) | undefined;
   private readonly requestTimeoutMs: number;
   private readonly ativos = new Map<string, AbortController>();
+  /** Pedido de fluxograma: `casa.criar`/`sobrado.criar` só passam depois da aprovação num turno seguinte. */
+  private readonly guardaFluxograma = criarGuardaFluxograma();
   /** Ids que a IA criou por conversa (o histórico do app só guarda texto). */
   private readonly memoria = new MemoriaDeIds();
   /** "Confirmar antes de aplicar" e o agrupamento do pedido em um passo de desfazer. */
@@ -271,9 +274,16 @@ export class ChatService {
     const contexto = this.politica.contexto(threadId, onEvent, controller.signal);
     let aplicouDesdeCritico = false;
     let rodadaCritico = 0;
+    let podeConstruir = this.guardaFluxograma.iniciarTurno(threadId);
     const executor: ChatToolExecutor | undefined = executeTool
       ? async (nome, args) => {
+          const bloqueio = this.guardaFluxograma.validar(nome, args, podeConstruir);
+          if (bloqueio) throw new ActionError('invalid_params', bloqueio);
           const saida = await executeTool(nome, args, contexto);
+          if (propostaDeFluxograma(nome, args, saida)) {
+            this.guardaFluxograma.registrarProposta(threadId);
+            podeConstruir = false;
+          }
           if (isRecord(saida) && 'result' in saida) {
             this.memoria.registrar(threadId, nome, saida as unknown as ChatToolOutcome);
             if (aplicacaoEfetiva(nome, saida)) aplicouDesdeCritico = true;

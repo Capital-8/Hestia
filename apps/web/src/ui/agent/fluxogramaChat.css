@@ -1,0 +1,68 @@
+/* Mensagem do Arquiteto com o fluxograma proposto no chat (tokens do tema; sem cores fixas). */
+.chat-fluxograma-msg {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  padding: 8px;
+  background: var(--sheet);
+}
+
+.flx-cab {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.flx-titulo {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.flx-svg {
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--sheet);
+  overflow: auto;
+  max-width: 100%;
+}
+
+.flx-svg svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.flx-conflitos {
+  margin: 4px 0 0;
+  padding-left: 16px;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.flx-alternativa {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--fg-soft);
+}
+
+.flx-ajuste {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
+
+.flx-ajuste .kit-linha {
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 3px;
+}
+
+.flx-ajuste .kit-linha-msg {
+  grid-column: 1;
+}

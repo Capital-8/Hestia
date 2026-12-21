@@ -9,6 +9,7 @@ import { useT } from '../../editor/i18n.ts';
 import { disconnectAgent, useAgentUi } from '../../session/store.ts';
 import { Botao } from '../kit/index.ts';
 import { ChatCritico } from './ChatCritico.tsx';
+import { FluxogramaChat } from './FluxogramaChat.tsx';
 import { CartaoProposta, ControlesDeGravacao } from './ChatGravacao.tsx';
 import { fixarIdentidade } from './ChatRuntime.tsx';
 import { ChatSessoes } from './ChatSessoes.tsx';
@@ -218,6 +219,7 @@ export function ChatPanel(): ReactElement {
         ) : (
           <div className="chat-legenda">{s.emptyThread}</div>
         )}
+        <FluxogramaChat />
         <FerramentasStatus ferramentas={ferramentas} />
         {streaming && ferramentas.length === 0 ? <div className="chat-legenda-italico">{s.assistantTyping}</div> : null}
       </div>
