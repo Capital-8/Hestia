@@ -50,6 +50,8 @@ export interface TextoDoTraco3D {
   declividade: number;
   cotaLivre: number;
   lang: Lang;
+  /** Eixo Z travado (seta ↑/↓ ou V): altura é o deslocamento vertical assinado, comprimento segue em Z e ângulo não inclina. */
+  travadoZ?: 1 | -1;
 }
 
 export type AlvoDigitado3D = { xyz: [number, number, number] } | { erro: string };
@@ -61,6 +63,17 @@ export function resolverDigitacao3d(env: Pick<ToolEnv, 'project' | 'say'>, o: Te
   const relativa = lerCoordenadaRelativa(o.text, u);
   if (relativa) return { xyz: [a[0] + relativa[0], a[1] + relativa[1], a[2] + relativa[2]] };
   if (o.text.includes(';')) return { erro: translate(o.lang, 'tl_3d_relative_invalid') };
+
+  if (o.travadoZ !== undefined) {
+    if (o.campo === 'angulo') return { erro: translate(o.lang, 'tl_3d_angle_invalid') };
+    if (o.campo === 'altura') {
+      const delta = parseQuantityText(o.text, u, 'length');
+      return delta === null ? { erro: translate(o.lang, 'tl_3d_height_invalid') } : { xyz: [a[0], a[1], a[2] + o.travadoZ * delta] };
+    }
+    const v = lerComprimentoDigitado(env, o.text);
+    if (v === null || v <= 0) return null;
+    return { xyz: [a[0], a[1], a[2] + o.travadoZ * v] };
+  }
 
   if (o.campo === 'angulo') {
     const rad = parseQuantityText(o.text, u, 'angle');

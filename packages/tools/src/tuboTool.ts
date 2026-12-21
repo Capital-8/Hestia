@@ -62,6 +62,10 @@ export class TuboTool extends ToolBase {
   private eixoDaGuia: Eixo3D | null = null;
   /** Travamento vertical (tecla V / botão Vertical): o ponto segue o eixo Z do início. */
   private verticalTravado = false;
+  /** Sentido do eixo Z travado pela seta: ↑ sobe (+1), ↓ desce (-1). */
+  private sentidoVertical: 1 | -1 = 1;
+  /** Guias de eixo do ponto inicial cacheadas por início/escala/idioma (sem refazer a cada quadro). */
+  private guiasCache: { chave: string; segs: SegmentoPrevia3D[] } | null = null;
   /** Último deslocamento vertical mostrado (m), para o campo Subir/Descer da barra de opções. */
   private alturaVerticalAtual = 0;
   /** Face do primeiro clique: o traçado continua no plano dela enquanto o cursor não apontar outra face. */
@@ -95,6 +99,8 @@ export class TuboTool extends ToolBase {
     this.eixoForcado = null;
     this.ultimoEixo = null;
     this.verticalTravado = false;
+    this.sentidoVertical = 1;
+    this.guiasCache = null;
     this.alturaVerticalAtual = 0;
     this.face3d = null;
     this.rotulo3d = null;
@@ -121,10 +127,19 @@ export class TuboTool extends ToolBase {
   alternarVertical(ativo?: boolean): boolean {
     const novo = ativo ?? !this.verticalTravado;
     this.verticalTravado = novo;
-    if (novo) this.eixoForcado = null;
+    if (novo) {
+      this.eixoForcado = null;
+      this.sentidoVertical = 1;
+      if (this.campo === 'angulo') this.campo = 'altura';
+    }
     this.env.say(this.t(novo ? 'tl_3d_vertical_on' : 'tl_3d_vertical_off'));
     if (this.ultimoPonteiro) this.move(this.ultimoPonteiro);
     return novo;
+  }
+
+  /** Eixo Z travado (seta ↑/↓ ou tecla V): o próximo valor digitado no campo altura é o deslocamento vertical. */
+  private zTravado(): boolean {
+    return this.eixoForcado === 'z' || this.verticalTravado;
   }
 
   /** Campo Subir/Descer (m): aplica um deslocamento relativo ao ponto inicial (negativo desce) pelo mesmo motor do clique. */
@@ -138,6 +153,7 @@ export class TuboTool extends ToolBase {
     if (ok) {
       this.eixoForcado = null;
       this.ultimoEixo = 'z';
+      this.sentidoVertical = 1;
       this.alturaVerticalAtual = 0;
       if (this.ultimoPonteiro) this.move(this.ultimoPonteiro);
     }
@@ -170,7 +186,8 @@ export class TuboTool extends ToolBase {
       this.env.say(this.t('tl_3d_polyline_hint'));
       return;
     }
-    this.campo = proximoCampo(this.campo);
+    // Com o eixo Z travado, Tab foca a altura (Subir/Descer): o ângulo não pode inclinar o trecho vertical.
+    this.campo = this.zTravado() ? 'altura' : proximoCampo(this.campo);
     this.env.say(mensagemDoCampo(this.campo, this.uiLang()));
     if (this.ultimoPonteiro) this.move(this.ultimoPonteiro);
   }
@@ -189,6 +206,8 @@ export class TuboTool extends ToolBase {
     if (!eixo) return false;
     this.eixoForcado = eixo;
     this.ultimoEixo = eixo;
+    this.sentidoVertical = tecla === 'ArrowDown' ? -1 : 1;
+    if (eixo === 'z' && this.campo === 'angulo') this.campo = 'altura';
     this.env.say(this.t('tl_3d_axis_locked', { eixo: eixo.toUpperCase() }));
     if (this.ultimoPonteiro) this.move(this.ultimoPonteiro);
     return true;
@@ -421,7 +440,13 @@ export class TuboTool extends ToolBase {
         const cota = vertical ? ` · ${textoCotaAbsoluta3d(projeto, ptAbs[2], this.uiLang())}` : '';
         this.segs3d.push({ a: ptAbs, b: ptAbs, point: ptAbs, label: `${this.rotulo3d ? `${this.rotulo3d} · ` : ''}${medida}${cota}` });
         // Guias de eixo a partir do ponto inicial (Z azul para cima e para baixo, X vermelho, Y verde, mais finas).
-        this.segs3d.push(...guiasSegmentos3d(inicioAbs, this.uiLang()));
+        // Cache por início/escala/idioma: o comprimento em pixels continua legível sem refazer a conta a cada quadro.
+        const mpp = p.tela3d ? p.tela3d.metrosPorPixel(inicioAbs) : undefined;
+        const chaveGuias = `${inicioAbs[0].toFixed(4)},${inicioAbs[1].toFixed(4)},${inicioAbs[2].toFixed(4)}|${mpp !== undefined && Number.isFinite(mpp) && mpp > 0 ? mpp.toFixed(6) : ''}|${this.uiLang()}`;
+        if (!this.guiasCache || this.guiasCache.chave !== chaveGuias) {
+          this.guiasCache = { chave: chaveGuias, segs: guiasSegmentos3d(inicioAbs, this.uiLang(), mpp !== undefined ? { metrosPorPixel: mpp } : undefined) };
+        }
+        this.segs3d.push(...this.guiasCache.segs);
       }
     } else {
       this.segs3d = [];
@@ -469,6 +494,8 @@ export class TuboTool extends ToolBase {
     }
     if (!this.inicio) {
       this.inicio = pt;
+      this.sentidoVertical = 1;
+      this.guiasCache = null;
       const face = p.superficies3d?.[0];
       this.face3d = face ? faceDaSuperficie(this.env.project(), face) : null;
       this.ultimoClique = { xyz: [...pt.xyz], t: agora };
@@ -481,6 +508,7 @@ export class TuboTool extends ToolBase {
     // O eixo escolhido pelas setas vale para o trecho confirmado; o próximo vértice volta a ser livre.
     this.eixoForcado = null;
     this.ultimoEixo = null;
+    this.sentidoVertical = 1;
   }
 
   /** Liga a ponta `ponta` ('a' início, 'b' fim) do trecho novo `id` ao que há no ponto `pt`: tubo aberto (curva, redução, luva) ou meio de tubo (tê). */
@@ -730,6 +758,7 @@ export class TuboTool extends ToolBase {
       declividade: this.declividade(ctx),
       cotaLivre: this.cotaLivre(ctx, true),
       lang: this.uiLang(),
+      ...(this.zTravado() ? { travadoZ: this.sentidoVertical } : {}),
     });
     if (!r) return false;
     if ('erro' in r) {
@@ -738,6 +767,7 @@ export class TuboTool extends ToolBase {
     }
     this.criar(ctx, this.inicio, { xyz: r.xyz, alvo: null });
     this.eixoForcado = null;
+    this.sentidoVertical = 1;
     return true;
   }
 }
