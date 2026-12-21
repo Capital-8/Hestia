@@ -25,12 +25,21 @@ import {
   type ChatSendRequest,
 } from '../../../packages/action-api/src/chat.ts';
 import { aplicacaoEfetiva, avaliarPosRespostaFiscal } from '../../../packages/action-api/src/chatCore/criticoFiscal.ts';
+import {
+  ESTADO_CONSTRUCAO_VISUAL_INICIAL,
+  avaliarConferenciaVisual,
+  construcaoVisualGrande,
+  modeloTemVisao,
+  registrarConstrucaoVisual,
+  type EstadoConstrucaoVisual,
+} from '../../../packages/action-api/src/chatCore/conferenciaVisual.ts';
+import type { CaptureRequest, CaptureResult } from '../../../packages/action-api/src/capture.ts';
 import { chaveParaEnvio, configDoPedido, lerConfig, mesmaBase, type ChatConfig } from './chatConfig.ts';
 import { detectarProvedor, provedorDaBase } from './chatDetect.ts';
 import { MemoriaDeIds } from './chatMemoria.ts';
 import { PoliticaDeGravacao } from './chatPolitica.ts';
 import { listarModelos } from './chatModels.ts';
-import { ActionError } from '../../../packages/action-api/src/types.ts';
+import { ActionError, type JsonValue } from '../../../packages/action-api/src/types.ts';
 import {
   CHAT_TOOLS,
   CHAT_SYSTEM_PROMPT,
@@ -61,6 +70,14 @@ export interface ChatServiceOptions {
   readonly executeTool?: ChatToolExecutor;
   /** Crítico arquitetônico automático pós-aplicação (E4). */
   readonly criticar?: () => Promise<ChatCriticReport | null>;
+  /** Captura direta para a conferência visual automática (sem passar pelo JSON da ferramenta). */
+  readonly capturar?: (request: CaptureRequest) => Promise<CaptureResult>;
+  /** Consulta de leitura (níveis/vistas/caixa) para enquadrar as capturas da conferência. */
+  readonly consultar?: (kind: string, params: Readonly<Record<string, JsonValue>>) => Promise<JsonValue | undefined>;
+  /** "Conferir visualmente ao terminar": ligado por padrão. */
+  readonly conferirVisualmente?: boolean;
+  /** Permite ao host/teste declarar se o modelo tem visão; sem ele vale o identificador. */
+  readonly visaoDoModelo?: (model: string) => boolean;
   /** Tempo máximo (ms) aguardando resposta inicial ou entre chunks SSE (padrão 90s). */
   readonly requestTimeoutMs?: number;
 }
@@ -103,6 +120,12 @@ export class ChatService {
   private readonly fetchImpl: typeof globalThis.fetch;
   private readonly executeTool: ChatToolExecutor | undefined;
   private readonly criticar: (() => Promise<ChatCriticReport | null>) | undefined;
+  private readonly capturar: ((request: CaptureRequest) => Promise<CaptureResult>) | undefined;
+  private readonly consultar:
+    | ((kind: string, params: Readonly<Record<string, JsonValue>>) => Promise<JsonValue | undefined>)
+    | undefined;
+  private readonly visaoDoModelo: ((model: string) => boolean) | undefined;
+  private conferirVisualmente: boolean;
   private readonly requestTimeoutMs: number;
   private readonly ativos = new Map<string, AbortController>();
   /** Ids que a IA criou por conversa (o histórico do app só guarda texto). */
@@ -121,6 +144,10 @@ export class ChatService {
     this.fetchImpl = options.fetch ?? ((entrada, init) => globalThis.fetch(entrada, init));
     this.executeTool = options.executeTool;
     this.criticar = options.criticar;
+    this.capturar = options.capturar;
+    this.consultar = options.consultar;
+    this.visaoDoModelo = options.visaoDoModelo;
+    this.conferirVisualmente = options.conferirVisualmente ?? true;
     this.requestTimeoutMs = options.requestTimeoutMs ?? CHAT_DEFAULT_REQUEST_TIMEOUT_MS;
   }
 
@@ -141,6 +168,14 @@ export class ChatService {
       confirmBeforeApply: this.politica.confirmarAntes,
       ...(provedor ? { provider: provedor.label } : {}),
     };
+  }
+
+  get conferirVisualmenteAtivo(): boolean {
+    return this.conferirVisualmente;
+  }
+
+  definirConferirVisual(valor: boolean): void {
+    this.conferirVisualmente = valor;
   }
 
   /**
@@ -271,11 +306,14 @@ export class ChatService {
     const contexto = this.politica.contexto(threadId, onEvent, controller.signal);
     let aplicouDesdeCritico = false;
     let rodadaCritico = 0;
+    let rodadaVisual = 0;
+    let estadoConstrucao: EstadoConstrucaoVisual = ESTADO_CONSTRUCAO_VISUAL_INICIAL;
     const executor: ChatToolExecutor | undefined = executeTool
       ? async (nome, args) => {
           const saida = await executeTool(nome, args, contexto);
           if (isRecord(saida) && 'result' in saida) {
             this.memoria.registrar(threadId, nome, saida as unknown as ChatToolOutcome);
+            estadoConstrucao = registrarConstrucaoVisual(estadoConstrucao, nome, saida);
             if (aplicacaoEfetiva(nome, saida)) aplicouDesdeCritico = true;
           }
           return saida;
@@ -307,6 +345,24 @@ export class ChatService {
             rodadaCritico = fiscal.rodadaCritico;
             aplicouDesdeCritico = false;
             mensagens = [...mensagens, ...fiscal.extraMessages];
+            continue;
+          }
+          const visual = await avaliarConferenciaVisual({
+            consultar: this.consultar,
+            capturar: this.capturar,
+            conferirVisualmente: this.conferirVisualmente,
+            temVisao: this.visaoDoModelo ? this.visaoDoModelo(config.model) : modeloTemVisao(config.model),
+            construcaoGrande: construcaoVisualGrande(estadoConstrucao),
+            rodadaVisual,
+            stopped: parado,
+            emitirCapturas: (captures) => onEvent({ type: 'visual', threadId, captures }),
+            assistantText: resposta.texto,
+          });
+          if (visual.acao === 'parado') return;
+          if (visual.acao === 'conferir' && rodada < CHAT_MAX_TOOL_ROUNDS - 1) {
+            rodadaVisual = visual.rodadaVisual;
+            aplicouDesdeCritico = false;
+            mensagens = [...mensagens, ...visual.extraMessages];
             continue;
           }
           onEvent({ type: 'done', threadId });

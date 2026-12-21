@@ -7,7 +7,7 @@ import { bindChatAgent, useChat } from '../../chat/store.ts';
 import type { ChatMessage, ChatRole } from '../../chat/types.ts';
 import { useT } from '../../editor/i18n.ts';
 import { disconnectAgent, useAgentUi } from '../../session/store.ts';
-import { Botao } from '../kit/index.ts';
+import { Botao, Janela } from '../kit/index.ts';
 import { ChatCritico } from './ChatCritico.tsx';
 import { CartaoProposta, ControlesDeGravacao } from './ChatGravacao.tsx';
 import { fixarIdentidade } from './ChatRuntime.tsx';
@@ -30,8 +30,12 @@ function Mensagem({
   readonly ativo: boolean;
   readonly s: ChatStrings;
 }): ReactElement {
+  const { t } = useT();
+  const [ampliada, setAmpliada] = useState<number | null>(null);
   const minha = mensagem.role === 'user';
   const papel = rotuloRole(mensagem.role, s);
+  const imagens = mensagem.images ?? [];
+  const imagemAmpliada = ampliada === null ? undefined : imagens[ampliada];
   return (
     <article
       aria-label={s.messageAt(papel, formatarData(mensagem.at))}
@@ -41,6 +45,36 @@ function Mensagem({
         {papel} · {formatarData(mensagem.at)}
       </div>
       <div className="chat-msg-texto">{mensagem.text || (mensagem.role === 'assistant' && ativo ? '…' : ' ')}</div>
+      {imagens.length > 0 ? (
+        <div className="chat-msg-imagens">
+          {imagens.map((imagem, indice) => (
+            <Botao
+              key={indice}
+              variante="small"
+              aria-label={t('ia_conferencia_abrir', { n: indice + 1 })}
+              onClick={() => setAmpliada(indice)}
+            >
+              <img
+                className="chat-msg-mini"
+                src={`data:${imagem.mime};base64,${imagem.base64}`}
+                alt={t('ia_conferencia_miniatura', { n: indice + 1 })}
+                loading="lazy"
+                decoding="async"
+              />
+            </Botao>
+          ))}
+        </div>
+      ) : null}
+      {imagemAmpliada ? (
+        <Janela titulo={t('ia_conferencia_ampliada')} onFechar={() => setAmpliada(null)} tamanho="M">
+          <img
+            className="chat-msg-ampliada-img"
+            src={`data:${imagemAmpliada.mime};base64,${imagemAmpliada.base64}`}
+            alt={t('ia_conferencia_ampliada')}
+            decoding="async"
+          />
+        </Janela>
+      ) : null}
     </article>
   );
 }

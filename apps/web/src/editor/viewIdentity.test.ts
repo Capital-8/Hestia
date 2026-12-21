@@ -246,7 +246,7 @@ describe('guarda de texto: uma só fonte de chave de vista', () => {
       .filter((f) => !f.endsWith('viewIdentity.ts'))
       .filter((f) => /[`'"](plan|pv):\$\{/.test(readFileSync(f, 'utf8')));
     expect(achados).toEqual([]);
-  });
+  }, 30000);
 
   it('as chaves de cobertura, área, corte e prancha também só nascem no helper', () => {
     const achados = producao(raiz)

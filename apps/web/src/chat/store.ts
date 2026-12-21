@@ -26,14 +26,10 @@ import {
   type ChatThread,
 } from './types.ts';
 import {
-  armazenamentoDePrefs,
-  lerConfirmarAntes,
-  lerLarguraPainel,
-  lerProvedor,
-  salvarConfirmarAntes,
-  salvarLarguraPainel,
-  salvarProvedor,
+  armazenamentoDePrefs, lerConferirVisual, lerConfirmarAntes, lerLarguraPainel, lerProvedor, salvarConferirVisual,
+  salvarConfirmarAntes, salvarLarguraPainel, salvarProvedor,
 } from './prefs.ts';
+import { aplicarEventoVisual } from './conferenciaVisual.ts';
 import { clampLarguraChat } from './layoutPainel.ts';
 import type { AgentClient } from '../session/wsClient.ts';
 
@@ -117,6 +113,7 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
         set({ critico: evento.report });
         return;
       }
+      if (evento.type === 'visual') { aplicarEventoVisual(evento, streaming, thread, trocarMensagens); return; }
       if (evento.type === 'done') {
         remoto = null;
         set({ streaming: false, tools: [], proposta: null });
@@ -155,6 +152,7 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
       cancelarEventos = novo.onEvent(aplicarEvento);
       // O bridge guarda a política só em memória: reenvia a escolha do painel a cada conexão.
       void novo.policy(get().confirmarAntes).catch(() => undefined);
+      void novo.visual?.(get().conferirVisual).catch(() => undefined);
       void get().refreshInfo();
     };
 
@@ -194,6 +192,7 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
       configModel: lembrado?.model ?? '',
       tools: [],
       confirmarAntes: lerConfirmarAntes(prefs),
+      conferirVisual: lerConferirVisual(prefs),
       proposta: null,
       pedidoAplicado: 0,
       desfazendo: false,
@@ -206,6 +205,10 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
         set({ confirmarAntes: valor });
         salvarConfirmarAntes(prefs, valor);
         void transporte?.policy(valor).catch((erro: unknown) => set({ error: mensagemDe(erro) }));
+      },
+      definirConferirVisual(valor) {
+        set({ conferirVisual: valor }); salvarConferirVisual(prefs, valor);
+        void transporte?.visual?.(valor).catch((erro: unknown) => set({ error: mensagemDe(erro) }));
       },
       async decidir(aplicar) {
         const { proposta } = get();

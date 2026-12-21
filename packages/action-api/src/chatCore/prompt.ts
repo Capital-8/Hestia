@@ -36,6 +36,7 @@ export const CHAT_SYSTEM_PROMPT =
   '(E) escada.criar {levelId, base, formato:"reta"|"reta_patamar"|"L"|"U"|"leque"|"caracol", width?, rotation?, turn?, landingDepth?, gap?, risersFirst?, winderRisers?, rInner?, rOuter?, sweep?}: cria escadas completas em qualquer formato dimensionadas para o pé-direito. ' +
   'MULTI-PAVIMENTO (sobrados): use lv_1 (ou nivel.criar {nome, elevacao} para novos pavimentos), ligue os pavimentos com escada.criar no pavimento inferior e tente alinhar áreas molhadas (banheiros/cozinha) na mesma prumada. Preveja banheiro no pavimento com quartos e janelas para iluminação/ventilação natural. ' +
   'REVISÃO AUTOMÁTICA: após alterações aplicadas, o crítico arquitetônico roda automaticamente; se houver achados graves ou importantes, você receberá a lista por até 2 rodadas para corrigir o que for viável. ' +
+  'CONFERÊNCIA VISUAL: depois de casa.criar, sobrado.criar, ambiente.completo ou várias paredes/aberturas, você recebe no máximo 1 vez por pedido as capturas (planta de cada pavimento, perspectiva 3D externa e corte, se houver) com um roteiro curto (parede flutuando, ambiente sem porta, porta batendo em parede, escada sem chegada, telhado desencontrado, mobília sobreposta): olhe as imagens, diga o que viu e corrija o que estiver errado. ' +
   'MODELAGEM MANUAL (quando precisar de desenho livre além das ações acima): parede.criar {a:{x,y}, b:{x,y}, levelId, typeId, height} em circuitos fechados pelo EIXO, ' +
   'ambiente.criar por cômodo, laje.criar/cobertura.criar com modo:"perimetro" (face EXTERNA), piso.criar/forro.criar ' +
   'com modo:"ambiente" e ambienteId (face INTERNA; sobreLaje:true com ft_acab sobre laje), e abertura.criar {hostId, typeId, offset}. NUNCA use o eixo das paredes como contorno de piso, laje ou telhado. ' +
@@ -115,8 +116,9 @@ export const CHAT_TOOLS: readonly ChatToolDefinition[] = [
     function: {
       name: 'hestia_capture',
       description:
-        'Captura determinística da vista e devolve metadados (kind, mime, largura, altura). A imagem não entra no ' +
-        'contexto do chat no MVP. Em "plan" informe levelId; em "section", sectionId; em "sheet", sheetId.',
+        'Captura determinística da vista e devolve metadados (kind, mime, largura, altura). A imagem pode ser mostrada ' +
+        'no histórico do chat; a conferência visual automática usa capturas enxutas. Em "plan" informe levelId; em ' +
+        '"section", sectionId; em "sheet", sheetId.',
       parameters: {
         type: 'object',
         properties: {

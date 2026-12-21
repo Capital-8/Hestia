@@ -63,6 +63,15 @@ export interface ChatInfo {
   readonly provider?: string;
   /** "Confirmar antes de aplicar" está ligado no bridge (padrão: sim)? */
   readonly confirmBeforeApply?: boolean;
+  /** O modelo configurado aceita imagens? Ausente = o host decide pelo identificador. */
+  readonly vision?: boolean;
+}
+
+/** Captura da conferência visual automática devolvida ao modelo e ao histórico. */
+export interface ChatVisualCapture {
+  readonly kind: 'plan' | '3d' | 'section';
+  readonly label: string;
+  readonly image: ChatImage;
 }
 
 export interface ChatSendRequest {
@@ -168,7 +177,9 @@ export type ChatEvent =
   /** Mais um lote do pedido foi gravado (`count` acumulado); habilita "Desfazer este pedido". */
   | { readonly type: 'applied'; readonly threadId: string; readonly count: number }
   /** Resultado da revisão arquitetônica automática sobre o projeto atual. */
-  | { readonly type: 'critic'; readonly threadId: string; readonly report: ChatCriticReport };
+  | { readonly type: 'critic'; readonly threadId: string; readonly report: ChatCriticReport }
+  /** Capturas da conferência visual automática (miniaturas ficam no histórico). */
+  | { readonly type: 'visual'; readonly threadId: string; readonly captures: readonly ChatVisualCapture[] };
 
 /** Resultado de `chat.undo` (desfazer o pedido) — recusa vem como resultado, não como erro de RPC. */
 export type ChatUndoResult =
