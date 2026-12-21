@@ -151,6 +151,9 @@ function planejarAteReferenciaDoTubo(p: Project, alvoId: Id, at: Vec2, ref: Refe
   if (ref.tipo === 'parede') return ateAParede(p, T, fim, at, ref);
   const R = trechoDoProjeto(p, ref.id);
   if (!R || R.id === T.id) return planoVazio();
+  if (T.tubo.a.dominio !== R.tubo.a.dominio) {
+    return bloqueio('os trechos são de sistemas diferentes: não há derivação entre eles.', 'Sugestão: use trechos do mesmo sistema.', T.a, T.b);
+  }
   const ocupada = pontaOcupada(p, T, fim);
   if (ocupada) return bloqueio(ocupada, SUGESTAO_OCUPADA, T.a, T.b);
   if (!horizontal(R)) return bloqueio('o tubo de referência é vertical: não há cruzamento em planta.', null, T.a, T.b);

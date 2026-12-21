@@ -1,5 +1,5 @@
-import { ligacaoNoMundo, resolverComponente, type PontoSegmento } from '@hestia/engine';
-import { isComponent, levelElevation, type Component, type Id, type Project } from '@hestia/model';
+import { dominioDaFamiliaDeTubo, ligacaoNoMundo, resolverComponente, type PontoSegmento } from '@hestia/engine';
+import { isComponent, levelElevation, type Component, type Familia, type Id, type Project } from '@hestia/model';
 
 /* Geometria dos tubos do projeto usada pela ferramenta Tubo e pela verificação de viabilidade (extraída do `tuboTool.ts` na ficha B2). */
 
@@ -34,12 +34,69 @@ export function extremosDoTubo(p: Project, c: Component): ExtremosTubo | null {
   return { a: ligacaoNoMundo(i, c).posicaoMundo, b: ligacaoNoMundo(f, c).posicaoMundo, dn: typeof c.values?.DN === 'number' ? c.values.DN : 0, idA: i.id, idB: f.id };
 }
 
-/** Tubo da família `familiaId` que passa a até `tol` (m) de `ponto`, longe `margem` (m) das duas pontas; devolve o ponto projetado no eixo. */
-export function tuboSob(p: Project, familiaId: string, ponto: PontoSegmento, tol: number, margem: number, excluir?: Id): { c: Component; ext: ExtremosTubo; xyz: [number, number, number] } | null {
+/** Tubo indexado pelo sistema: a instância e os extremos já resolvidos uma vez por projeto. */
+export interface TuboIndexado {
+  c: Component;
+  ext: ExtremosTubo;
+}
+
+const INDICE_TUBOS = new WeakMap<Project, Map<string, readonly TuboIndexado[]>>();
+
+const ehFamiliaDeTubo = (f: Familia | undefined): boolean =>
+  f !== undefined && (f.categoria === 'tubulacao' || f.categoria === 'eletroduto' || (f.categoria !== 'conexao_tubo' && (f.corpos?.some((c) => c.papel === 'tubo') ?? false)));
+
+function chaveDeFamilia(p: Project, familiaId: string): { chave: string; dominio: string | null } {
+  const dominio = dominioDaFamiliaDeTubo(familiaId, p);
+  return { chave: dominio === null ? `familia:${familiaId}` : `dominio:${dominio}`, dominio };
+}
+
+function tubosDaChave(p: Project, chave: string, dominio: string | null, familiaId?: string): readonly TuboIndexado[] {
+  let mapa = INDICE_TUBOS.get(p);
+  if (!mapa) {
+    mapa = new Map();
+    INDICE_TUBOS.set(p, mapa);
+  }
+  const guardado = mapa.get(chave);
+  if (guardado) return guardado;
+  const lista: TuboIndexado[] = [];
+  const dominiosPorFamilia = new Map<string, string | null>();
   for (const e of Object.values(p.elements)) {
-    if (!isComponent(e) || e.familyId !== familiaId || e.id === excluir) continue;
+    if (!isComponent(e)) continue;
+    if (dominio === null) {
+      if (e.familyId !== familiaId) continue;
+    } else {
+      let dom = dominiosPorFamilia.get(e.familyId);
+      if (dom === undefined) {
+        dom = dominioDaFamiliaDeTubo(e.familyId, p);
+        dominiosPorFamilia.set(e.familyId, dom);
+      }
+      // Filtra pelo sistema ANTES de resolver a geometria do componente.
+      if (dom !== dominio) continue;
+    }
+    const fam = p.componentFamilies?.[e.familyId];
+    if (fam && !ehFamiliaDeTubo(fam)) continue;
     const ext = extremosDoTubo(p, e);
-    if (!ext) continue;
+    if (ext) lista.push({ c: e, ext });
+  }
+  mapa.set(chave, lista);
+  return lista;
+}
+
+/** Tubos do projeto do mesmo sistema da família `familiaId` (índice memoizado por projeto; nunca varre o projeto a cada movimento). */
+export function tubosDoMesmoSistema(p: Project, familiaId: string): readonly TuboIndexado[] {
+  const { chave, dominio } = chaveDeFamilia(p, familiaId);
+  return tubosDaChave(p, chave, dominio, familiaId);
+}
+
+/** Tubos do projeto do domínio `dominio` (para o snap 3D filtrar por sistema antes da geometria). */
+export function tubosDoDominio(p: Project, dominio: string): readonly TuboIndexado[] {
+  return tubosDaChave(p, `dominio:${dominio}`, dominio);
+}
+
+/** Tubo do sistema da família `familiaId` que passa a até `tol` (m) de `ponto`, longe `margem` (m) das duas pontas; devolve o ponto projetado no eixo. */
+export function tuboSob(p: Project, familiaId: string, ponto: PontoSegmento, tol: number, margem: number, excluir?: Id): { c: Component; ext: ExtremosTubo; xyz: [number, number, number] } | null {
+  for (const { c: e, ext } of tubosDoMesmoSistema(p, familiaId)) {
+    if (e.id === excluir) continue;
     const [dx, dy, dz] = [ext.b[0] - ext.a[0], ext.b[1] - ext.a[1], ext.b[2] - ext.a[2]];
     const h2 = dx * dx + dy * dy;
     if (h2 < 1e-12) continue;

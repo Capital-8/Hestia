@@ -37,6 +37,7 @@ export function portaCompativel(
 ): boolean {
   if (!DOMINIOS_DE_TUBO.has(c.lig.dominio)) return false;
   if (!ponta) return true;
+  if (c.lig.dominio !== ponta.dominio) return false;
   const livre = bitolaLivre || aceitaDnDiferente?.(c.componentId) === true;
   const alvo: LigacaoNoMundo = {
     ...ponta,

@@ -55,6 +55,7 @@ export * from './resolvedorNo.ts';
 export * from './viabilidadeNo.ts';
 export * from './sugestaoCota.ts';
 export * from './tiposTubulacao.ts';
+export * from './sistemaDeTubo.ts';
 export * from './tiposTubulacaoEdicao.ts';
 export * from './tiposTubulacaoFaixas.ts';
 export * from './kits.ts';

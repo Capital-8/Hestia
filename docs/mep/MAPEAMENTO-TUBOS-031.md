@@ -44,7 +44,7 @@ Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele 
 | `fam_tubo_aq` — Tubo de água quente CPVC (reto) | `agua_quente_cpvc` (Água quente CPVC) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | OK (2t+luva×1) | OK (2t) |
 | `fam_tubo_esgoto` — Tubo de esgoto PVC (reto) | sem tipo próprio | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | OK (2t+luva×1) | OK (2t) |
 | `fam_tubo_gas` — Tubo de gás (reto) | `gas_multicamada` (Gás multicamada) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | OK (2t+luva×1) | OK (2t) |
-| `fam_tubo_inc` — Tubo de incêndio (reto) | `incendio_aco` (Incêndio aço) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | OK (2t+luva×1) | OK (2t) |
+| `fam_tubo_inc` — Tubo de incêndio (reto) | `incendio_aco` (Incêndio aço) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×2) | OK (2t+luva×1) | OK (2t) |
 | `fam_tubo_pluvial` — Tubo de águas pluviais PVC (reto) | `pluvial_pvc` (Pluvial PVC) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | OK (2t+luva×1) | OK (2t) |
 | `fam_tubo_vent` — Tubo de ventilação do esgoto PVC (reto) | `vent_pvc` (Ventilação PVC) | OK (1t) | OK (2t+curva90×1) | OK (2t+curva90×1) | OK (1t) | OK (3t+curva90×1 curva45×1) | OK (2t+te×1) | OK (1t+reducao×1) | OK (1t) | OK (2t+curva90×1) | OK (2t+luva×1) | OK (2t) |
 
@@ -313,7 +313,7 @@ Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele 
 | `fam_tubo_inc` | S6 | OK | sim | 3 (2 tubos) | te×1 | tubos novos: 2 | rede: conexao_afastada | sim (3 trechos, 1 conex.) | nenhum (projeção do corpo) |
 | `fam_tubo_inc` | S7 | OK | sim | 2 (1 tubos) | reducao×1 | DN 32→25; tubos novos: 1; ligado ao anterior: true | rede: conexao_afastada | sim (2 trechos, 1 conex.) | nenhum (projeção do corpo) |
 | `fam_tubo_inc` | S8 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(3.00m) | — | sim (1 trechos, 0 conex.) | nenhum (projeção do corpo) |
-| `fam_tubo_inc` | S9 | OK | sim | 3 (2 tubos) | curva90×1 | porta: fam_inc_hidrante_abrigo.entrada DN 32; conectou: true; tubos: x(4.95m) + z(0.95m) | — | sim (2 trechos, 1 conex.) | nenhum (projeção do corpo) |
+| `fam_tubo_inc` | S9 | OK | sim | 4 (2 tubos) | curva90×2 | porta: fam_inc_hidrante_abrigo.entrada DN 32; conectou: true; tubos: x(4.90m) + z(0.95m) | rede: conexao_afastada, incompativel | sim (2 trechos, 2 conex.) | nenhum (projeção do corpo) |
 | `fam_tubo_inc` | S10 | OK | sim | 3 (2 tubos) | luva×1 | tubos: 2; peças: {"luva":1} | rede: conexao_afastada | sim (2 trechos, 1 conex.) | nenhum (projeção do corpo) |
 | `fam_tubo_inc` | S11 | OK | sim | 2 (2 tubos) | — | planta: OK (z(2.00m)); coluna 3D: OK (z(2.00m)) | — | sim (1 trechos, 0 conex.) | nenhum (projeção do corpo) |
 | `fam_tubo_pluvial` | S1 | OK | sim | 1 (1 tubos) | — | tubos: x(3.00m) | — | sim (1 trechos, 0 conex.) | nenhum (projeção do corpo) |

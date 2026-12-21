@@ -31,12 +31,16 @@ const falha = (motivo: string): ResultadoPeca => ({ ok: false, motivo });
 export function resolverPecaDoMovimento(p: Project, peca: Component, centro: V3, pernas: readonly PernaDaPeca[], portas: readonly LigacaoNoMundo[]): ResultadoPeca {
   if (pernas.length !== portas.length || pernas.length < 2 || pernas.length > 3) return falha('a conexão tem saída aberta, é um tampão ou está ligada a outra conexão: ela não acompanha o ângulo novo.');
   const primeiro = pernas[0];
-  const regras = primeiro ? regrasDoTuboParaDn(primeiro.tubo.c.familyId, primeiro.porta.dominio, primeiro.tubo.dn, p) : null;
+  const dominioDaPerna = (q: PernaDaPeca): string | undefined => q.tubo.a.dominio || q.porta.dominio || undefined;
+  const regras = primeiro ? regrasDoTuboParaDn(primeiro.tubo.c.familyId, dominioDaPerna(primeiro) ?? primeiro.porta.dominio, primeiro.tubo.dn, p) : null;
   if (!primeiro || !regras) return falha('este tipo de tubulação não tem conexões automáticas para o ângulo novo.');
   const tipoT = tipoDaFamiliaDeTubo(primeiro.tubo.c.familyId);
   const tipo: TipoParaNo = { regras, bitolas: tipoT?.bitolas ?? null, ...(tipoT ? { linha: tipoT.linha, trechoMinimoEntreConexoes: tipoT.trechoMinimoEntreConexoes, paresDiretos: tipoT.paresDiretos, ...(tipoT.alinhamentoExcentrica ? { alinhamentoExcentrica: tipoT.alinhamentoExcentrica } : {}) } : {}) };
   const dnDe = (q: PernaDaPeca): number => (q.tubo.dn > 0 ? q.tubo.dn : q.porta.diametro * 1000);
-  const trecho = (q: PernaDaPeca): TrechoNo => ({ direcao: q.dir, dn: dnDe(q) });
+  const trecho = (q: PernaDaPeca): TrechoNo => {
+    const dominio = dominioDaPerna(q);
+    return { direcao: q.dir, dn: dnDe(q), ...(dominio ? { dominio } : {}) };
+  };
   // Ordens candidatas dos tubos para o resolvedor. `posicionarConexao` casa as portas por permutação (a primeira que serve), então a ordem
   // que casa cada tubo com a porta onde ele JÁ está ligado é a que passa na conferência de `mesmaPorta` abaixo.
   let ordens: PernaDaPeca[][];
@@ -58,9 +62,15 @@ export function resolverPecaDoMovimento(p: Project, peca: Component, centro: V3,
   const familia = p.componentFamilies?.[peca.familyId];
   let motivo = 'a conexão não casa com o ângulo novo.';
   for (const ordem of ordens) {
+    const primeira = ordem[0] as PernaDaPeca;
+    const domPrimeira = dominioDaPerna(primeira);
     const no: Parameters<typeof resolverNo>[0]['no'] = ordem.length === 2
       ? { tipo: 'encontro', trechos: [trecho(ordem[0] as PernaDaPeca), trecho(ordem[1] as PernaDaPeca)] }
-      : { tipo: 'derivacao', principal: { rumoA: (ordem[0] as PernaDaPeca).dir, rumoB: (ordem[1] as PernaDaPeca).dir, dn: dnDe(ordem[0] as PernaDaPeca) }, ramal: trecho(ordem[2] as PernaDaPeca) };
+      : {
+          tipo: 'derivacao',
+          principal: { rumoA: primeira.dir, rumoB: (ordem[1] as PernaDaPeca).dir, dn: dnDe(primeira), ...(domPrimeira ? { dominio: domPrimeira } : {}) },
+          ramal: trecho(ordem[2] as PernaDaPeca),
+        };
     const sol = resolverNo({ tipo, no, ...(p.componentFamilies ? { familias: p.componentFamilies } : {}) });
     if (sol.status === 'sem_solucao') return falha(sol.motivo);
     if (sol.status !== 'ok') return falha('o ângulo novo pede outra conexão (ou nenhuma) e o Mover não troca nem cria peças.');

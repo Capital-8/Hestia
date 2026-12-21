@@ -1,6 +1,6 @@
 /* eslint-disable max-lines -- traçado 3D: a máquina de cliques, os campos digitados e a prévia compartilham o estado da ferramenta; a inferência pura está em `traco3d.ts`. */
 import type { Vec2 } from '@hestia/geom';
-import { avaliarEncontro, bitolaPermitida, declividadePadraoDoTubo, tipoSemConexoes, type RegrasConexao, type TrechoEncontro } from '@hestia/engine';
+import { avaliarEncontro, bitolaPermitida, declividadePadraoDoTubo, dominioDaFamiliaDeTubo, tipoSemConexoes, type RegrasConexao, type TrechoEncontro } from '@hestia/engine';
 import { familiaDaBiblioteca, formatQuantity, isComponent, notaDe, unitsOf, type Component, type Id } from '@hestia/model';
 import { ToolBase } from './base.ts';
 import { contextoDeTraco } from './desenhoPolilinha.ts';
@@ -10,7 +10,7 @@ import { alertaDeAngulo, avisoComSugestao, itensDoBloqueio, type BloqueioTubo } 
 import { faceDaSuperficie, type Eixo3D, type Face3D } from './traco3d.ts';
 import { guiasSegmentos3d, textoCotaAbsoluta3d } from './tuboEixo3dGuias.ts';
 import { eixoDaSeta, mensagemDoCampo, promptDoCampo, proximoCampo, resolverDigitacao3d, type CampoValor3D } from './tuboTraco3dDigitacao.ts';
-import { fantasmaDoTrecho, ligacaoProxima, ligacoesAbertas, podeEncaixeDnNaPorta, pontasDoTubo, regrasDoDominio, semOrigem, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
+import { dominioDaPorta, ehFamiliaDeTrechoDeTubo, fantasmaDoTrecho, ligacaoProxima, ligacoesAbertasDoDominio, podeEncaixeDnNaPorta, pontasDoTubo, regrasDoDominio, semOrigem, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
 import { itensDePortas } from './tuboPortas.ts';
 import { encaixarDnNaPorta } from './tuboEncaixeDn.ts';
 import { aparar, derivarNoMeio, garantirFamilias, inserirConexao, type Aparo } from './tuboDerivacao.ts';
@@ -299,7 +299,7 @@ export class TuboTool extends ToolBase {
     const projeto = this.env.project();
     const regras = regrasDoDominio(ctx, projeto, this.opc.dn);
     const pontaAtual = ehFim ? ctx.pontas.fim : ctx.pontas.inicio;
-    const abertas = semOrigem(ligacoesAbertas(projeto), this.inicio?.xyz);
+    const abertas = semOrigem(ligacoesAbertasDoDominio(projeto, pontaAtual.dominio), this.inicio?.xyz);
     const diretoNaPorta = !p.shift ? ligacaoProxima(p.raw.x, p.raw.y, pontaAtual, abertas, tol, this.bitolaLivre(ctx), this.opc.z, (id) => this.aceitaDnDiferenteNaPorta(ctx, id)) : null;
     const de = this.inicio ? { x: this.inicio.xyz[0], y: this.inicio.xyz[1] } : undefined;
     let at: Vec2;
@@ -339,7 +339,9 @@ export class TuboTool extends ToolBase {
       const comEntrada = categoria !== 'eletroduto' && categoria !== 'tubulacao' && categoria !== 'conexao_tubo';
       // F6c: porta de tubo da mesma família: a saída do eixo diz ao resolvedor se o trecho resultante é paralelo e deslocado (desvio com duas curvas).
       const dir = achada.lig.direcaoMundo;
-      const daFamilia = (projeto.elements[achada.componentId] as Component).familyId === ctx.familia.id && extremosDoTubo(projeto, projeto.elements[achada.componentId] as Component) !== null;
+      const donoComp = projeto.elements[achada.componentId] as Component;
+      const donoFam = projeto.componentFamilies?.[donoComp.familyId];
+      const daFamilia = donoFam !== undefined && ehFamiliaDeTrechoDeTubo(donoFam) && extremosDoTubo(projeto, donoComp) !== null;
       return { xyz: [x, y, z], alvo: { componentId: achada.componentId, ligacaoId: achada.lig.id }, ...(comEntrada ? { direcao: achada.lig.direcaoMundo } : {}), ...(daFamilia ? { saidaDeTubo: [dir[0] ?? 0, dir[1] ?? 0, dir[2] ?? 0] as [number, number, number] } : {}) };
     }
     // No meio de um tubo existente (Alt desliga): derivação com tê ou junção 45°, quando o tipo as tem; o snap pega o ponto do EIXO em planta, qualquer cota.
@@ -395,7 +397,7 @@ export class TuboTool extends ToolBase {
     }
     const v = this.inicio ? this.verificar(ctx, this.inicio, pt, []) : null;
     const pontaAtual = this.inicio ? ctx.pontas.fim : ctx.pontas.inicio;
-    const abertas = semOrigem(ligacoesAbertas(this.env.project()), this.inicio?.xyz);
+    const abertas = semOrigem(ligacoesAbertasDoDominio(this.env.project(), pontaAtual.dominio), this.inicio?.xyz);
     const aceitaDn = (id: Id): boolean => this.aceitaDnDiferenteNaPorta(ctx, id);
     if (p.ray3d || p.hitZ !== undefined) {
       this.segs3d = [
@@ -403,6 +405,7 @@ export class TuboTool extends ToolBase {
         ...marcadoresPortas3d(this.env, this.cursor3d ?? paraAbsoluto(this.env.project(), this.env.levelId(), pt.xyz), pontaAtual, this.porta, this.bitolaLivre(ctx), {
           excluirOrigem: this.inicio ? paraAbsoluto(this.env.project(), this.env.levelId(), this.inicio.xyz) : undefined,
           excluirCompId: this.inicio?.alvo?.componentId,
+          dominio: pontaAtual.dominio,
         }),
       ];
       if (this.inicio) {
@@ -485,18 +488,25 @@ export class TuboTool extends ToolBase {
     const minha = ponta === 'a' ? ctx.pontas.inicio.id : ctx.pontas.fim.id;
     const projeto = this.env.project();
     const regras = regrasDoDominio(ctx, this.env.project(), this.opc.dn);
+    const meuDominio = ctx.pontas.inicio.dominio;
     if (pt.derivacao) {
       if (regras) derivarNoMeio(this.env, ctx, id, minha, ponta, pt, novo, regras, this.aparos, avisos);
       return;
     }
     if (!pt.alvo) return;
+    // Tubos só se conectam com o MESMO sistema: alvo de outro domínio passa sem peça e sem ligação.
+    const dominioAlvo = dominioDaPorta(projeto, pt.alvo.componentId, pt.alvo.ligacaoId);
+    if (dominioAlvo !== null && dominioAlvo !== meuDominio) return;
     const direto = (): void => this.env.exec({ type: 'connectComponents', a: id, ligacaoA: minha, b: pt.alvo!.componentId, ligacaoB: pt.alvo!.ligacaoId });
     if (pt.emenda === 'sem_peca') {
       direto();
       return;
     }
     const outro = projeto.elements[pt.alvo.componentId];
-    const ext = isComponent(outro) && outro.familyId === ctx.familia.id ? extremosDoTubo(projeto, outro) : null;
+    const outroFam = isComponent(outro) ? projeto.componentFamilies?.[outro.familyId] : undefined;
+    const domOutro = isComponent(outro) ? (dominioDaFamiliaDeTubo(outro.familyId, projeto) ?? dominioAlvo) : null;
+    const mesmoSistema = isComponent(outro) && (domOutro === null ? outro.familyId === ctx.familia.id : domOutro === meuDominio);
+    const ext = mesmoSistema && outroFam !== undefined && ehFamiliaDeTrechoDeTubo(outroFam) ? extremosDoTubo(projeto, outro) : null;
     if (!ext || !regras) {
       const enc = encaixarDnNaPorta(this.env, id, minha, { componenteId: pt.alvo.componentId, ligacaoId: pt.alvo.ligacaoId });
       if (enc.tratado) {
@@ -505,7 +515,15 @@ export class TuboTool extends ToolBase {
       }
       return direto();
     }
-    const r = avaliarEncontro({ a: ext.a, b: ext.b, dn: ext.dn }, pt.alvo.ligacaoId === ext.idA ? 'a' : 'b', novo, ponta, regras, projeto.componentFamilies);
+    const domReg = domOutro ?? undefined;
+    const r = avaliarEncontro(
+      { a: ext.a, b: ext.b, dn: ext.dn, ...(domReg ? { dominio: domReg } : {}) },
+      pt.alvo.ligacaoId === ext.idA ? 'a' : 'b',
+      { a: novo.a, b: novo.b, dn: novo.dn, dominio: meuDominio },
+      ponta,
+      regras,
+      projeto.componentFamilies,
+    );
     if (r.aviso && !r.direto) {
       avisos.push(r.codigo === 'angulo_sem_peca' && ponta === 'a' ? avisoComSugestao(r.aviso, regras, { xyz: [...novo.a], alvo: null }, { xyz: [...novo.b], alvo: null }) : r.aviso);
       // Catálogo sem a luva da bitola (o tipo existe no projeto, mas sem essa ligação): mantém o aviso histórico de que

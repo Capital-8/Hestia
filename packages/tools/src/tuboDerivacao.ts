@@ -46,16 +46,18 @@ export function derivarNoMeio(env: ToolEnv, ctx: ContextoTraco, id: Id, minha: s
   const alvo = tuboSob(env.project(), ctx.familia.id, pt.xyz, 1e-6, 1e-6, id);
   if (!alvo) return;
   const { c: t, ext } = alvo;
-  const r = avaliarDerivacao({ a: ext.a, b: ext.b, dn: ext.dn }, pt.xyz, novo, ponta, regras);
+  const dominio = ctx.pontas.inicio.dominio;
+  const r = avaliarDerivacao({ a: ext.a, b: ext.b, dn: ext.dn, dominio }, pt.xyz, { ...novo, dominio }, ponta, regras);
   const fam = r.conexao ? env.project().componentFamilies?.[r.conexao.familiaId] : undefined;
   if (!r.conexao || !fam || !posicionarConexao(fam, pt.xyz, r.conexao)) {
     avisos.push(r.aviso ?? 'Derivação sem a família de conexão no projeto: o trecho fica solto.');
     return;
   }
   const idT2 = newId('cm');
-  const segundo = trechoDeTubo(pt.xyz, ext.b, ctx.familia, ext.dn, { id: idT2, levelId: t.levelId });
+  const familiaExistente = env.project().componentFamilies?.[t.familyId] ?? ctx.familia;
+  const segundo = trechoDeTubo(pt.xyz, ext.b, familiaExistente, ext.dn, { id: idT2, levelId: t.levelId });
   if (!segundo) return;
-  const chaveComp = chaveComprimentoDaFamilia(ctx.familia.id);
+  const chaveComp = chaveComprimentoDaFamilia(familiaExistente.id);
   const primeiroL = comprimentoDoSegmento(ext.a, pt.xyz) * 1000;
   const antigoFim = t.ligacoes?.[ext.idB];
   env.exec({ type: 'addComponent', component: { ...segundo, values: { ...t.values, [chaveComp]: comprimentoDoSegmento(pt.xyz, ext.b) * 1000 } } });

@@ -2,9 +2,9 @@ import type { Vec2 } from '@hestia/geom';
 import { comprimentoDoSegmento, encaixarLigacoes, regrasDoTubo, tipoSemConexoes, type LigacaoNoMundo, type LigacaoResolvida } from '@hestia/engine';
 import { formatQuantity, isComponent, unitsOf, type Id, type Project } from '@hestia/model';
 import { mundoParaVista, pontoDaVista, quadroDaVista, vistaParaMundo, type QuadroVista } from './planoVista.ts';
-import { ehFamiliaDeTubo, ligacoesAbertas, semOrigem, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
+import { ehFamiliaDeTubo, ligacoesAbertas, ligacoesAbertasDoDominio, semOrigem, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
 import { type BloqueioTubo } from './tuboBloqueio.ts';
-import { extremosDoTubo, type PontoTubo } from './tuboGeometria.ts';
+import { extremosDoTubo, tubosDoMesmoSistema, type PontoTubo } from './tuboGeometria.ts';
 import { type MeioDeTubo } from './tuboMeio.ts';
 import { DOMINIOS_DE_TUBO } from './tuboOrigem.ts';
 import { type PlanoTrecho } from './tuboPegadoresPlano.ts';
@@ -41,6 +41,7 @@ function anelTz(c: Vec2, r: number, lados = LADOS): Vec2[] {
 }
 
 export function portaCompativelCom(ponta: LigacaoResolvida, c: LigacaoAberta, bitolaLivre: boolean, p?: Project): boolean {
+  if (c.lig.dominio !== ponta.dominio) return false;
   const dono = p?.elements[c.componentId];
   const fam = p !== undefined && isComponent(dono) ? p.componentFamilies?.[dono.familyId] : undefined;
   const livre = bitolaLivre || (fam !== undefined && !ehFamiliaDeTubo(fam));
@@ -61,9 +62,10 @@ export function portaNaVistaEm(
   tol: number,
   ponta: LigacaoResolvida | null,
   bitolaLivre: boolean,
-  opts: { excluirOrigem?: readonly number[]; excluirCompId?: Id; hidden?: ReadonlySet<Id>; zRef?: number } = {},
+  opts: { excluirOrigem?: readonly number[]; excluirCompId?: Id; hidden?: ReadonlySet<Id>; zRef?: number; dominio?: string } = {},
 ): LigacaoAberta | null {
-  const base = opts.excluirOrigem ? semOrigem(ligacoesAbertas(p), opts.excluirOrigem) : ligacoesAbertas(p);
+  const todas = ponta ? ligacoesAbertasDoDominio(p, ponta.dominio) : ligacoesAbertas(p);
+  const base = opts.excluirOrigem ? semOrigem(todas, opts.excluirOrigem) : todas;
   let melhor: LigacaoAberta | null = null;
   let melhorD = Infinity;
   let melhorProf = Infinity;
@@ -71,6 +73,7 @@ export function portaNaVistaEm(
   for (const ab of base) {
     if (opts.hidden?.has(ab.componentId) || (opts.excluirCompId && ab.componentId === opts.excluirCompId)) continue;
     if (!DOMINIOS_DE_TUBO.has(ab.lig.dominio)) continue;
+    if (opts.dominio !== undefined && ab.lig.dominio !== opts.dominio) continue;
     if (ponta) {
       if (!portaCompativelCom(ponta, ab, bitolaLivre, p)) continue;
     }
@@ -105,7 +108,8 @@ export function itensPortasNaVista(
 ): PreviewItem[] {
   const alcance = ALCANCE_PX * mpp;
   const cand: Array<{ ab: LigacaoAberta; at: Vec2; d: number }> = [];
-  for (const ab of semOrigem(ligacoesAbertas(p), excluirOrigem)) {
+  const todas = ponta ? ligacoesAbertasDoDominio(p, ponta.dominio) : ligacoesAbertas(p);
+  for (const ab of semOrigem(todas, excluirOrigem)) {
     if (hidden?.has(ab.componentId) || (excluirCompId && ab.componentId === excluirCompId)) continue;
     if (!DOMINIOS_DE_TUBO.has(ab.lig.dominio)) continue;
     if (ponta && !portaCompativelCom(ponta, ab, bitolaLivre, p)) continue;
@@ -146,13 +150,17 @@ export function meioDeTuboNaVista(
   let melhorD = Infinity;
   let melhorProf = Infinity;
   const margem = opts.margem ?? tol;
-  for (const e of Object.values(p.elements)) {
-    if (!isComponent(e) || opts.hidden?.has(e.id) || e.id === opts.excluirCompId) continue;
-    if (opts.familiaId && e.familyId !== opts.familiaId) continue;
-    const cat = p.componentFamilies?.[e.familyId]?.categoria;
-    if (cat !== 'tubulacao' && cat !== 'eletroduto') continue;
-    const ext = extremosDoTubo(p, e);
-    if (!ext) continue;
+  const candidatos = opts.familiaId
+    ? tubosDoMesmoSistema(p, opts.familiaId).map(({ c: e, ext }) => ({ e, ext }))
+    : Object.values(p.elements).flatMap((e) => {
+        if (!isComponent(e)) return [];
+        const cat = p.componentFamilies?.[e.familyId]?.categoria;
+        if (cat !== 'tubulacao' && cat !== 'eletroduto') return [];
+        const ext = extremosDoTubo(p, e);
+        return ext ? [{ e, ext }] : [];
+      });
+  for (const { e, ext } of candidatos) {
+    if (opts.hidden?.has(e.id) || e.id === opts.excluirCompId) continue;
     const a = mundoParaVista(q, ext.a);
     const b = mundoParaVista(q, ext.b);
     if (Math.max(a.prof, b.prof) < -0.08 || Math.min(a.prof, b.prof) > q.depth + 0.08) continue;
