@@ -314,6 +314,21 @@ struct FrameSkyState {
     ibl_dir: [f32; 3],
 }
 
+fn settings_with_scene_wind<'a>(
+    scene: &SceneSnapshot,
+    settings: &'a RenderSettings,
+    wind_cfg: &render_core::WindParams,
+    wind_dir: [f32; 2],
+) -> std::borrow::Cow<'a, RenderSettings> {
+    if !scene.overrides.contains_key("__hestia_wind") || !wind_cfg.enabled {
+        return std::borrow::Cow::Borrowed(settings);
+    }
+    let mut s = settings.clone();
+    s.atmosphere.wind.strength = f64::from(render_core::wind::kmh_to_cloud_wind_strength(wind_cfg.speed_kmh));
+    s.atmosphere.wind.direction = f64::from(wind_dir[1].atan2(wind_dir[0]).to_degrees().rem_euclid(360.0));
+    std::borrow::Cow::Owned(s)
+}
+
 fn compute_frame_sky(settings: &RenderSettings, scene_lights: &[render_core::scene::SceneLight]) -> FrameSkyState {
     let celestial = CelestialState::from_settings(settings);
     let mut atm_sky = SkyParams::from_settings(settings);
@@ -3420,6 +3435,10 @@ impl FrameGraph {
         let occ_t0 = Instant::now();
         let sky_occluded = self.is_sky_completely_occluded(scene, camera);
         let occ_ms = occ_t0.elapsed().as_secs_f64() * 1000.0;
+        let wind_cfg = render_core::wind_params_from_scene(scene);
+        let wind_dir = wind_cfg.dir;
+        let cloud_settings = settings_with_scene_wind(scene, settings, &wind_cfg, wind_dir);
+        let settings = cloud_settings.as_ref();
         // Mapas que a imagem da captura usa: pular radiação (Draft sem path tracing ou sala fechada)
         // ou sombra (`shadows.cloudShadow = false`). Em sala fechada, mantemos apenas o mapa de
         // sombra (64 blocos) para preservar bit-exatidão se houver frestas sub-pixel em quinas.
@@ -4004,12 +4023,14 @@ impl FrameGraph {
             };
             (t_cur, t_prev)
         });
+        let wind_uniform_params = [wind_cfg.gust, wind_cfg.loop_sec, 0.0, 0.0];
         let (inst_wind, wind_moving) = if let Some((t_cur, t_prev)) = video_wind_sample {
             self.last_wind_instant = None;
             (
                 InstancedWindUniform {
                     wind: [wind_dir[0], wind_dir[1], wind_cfg.intensity, t_cur],
                     prev_wind: [wind_dir[0], wind_dir[1], wind_cfg.intensity, t_prev],
+                    params: wind_uniform_params,
                 },
                 true,
             )
@@ -4022,6 +4043,7 @@ impl FrameGraph {
                 InstancedWindUniform {
                     wind: [wind_dir[0], wind_dir[1], strength, t_det],
                     prev_wind: [wind_dir[0], wind_dir[1], strength, prev_t],
+                    params: wind_uniform_params,
                 },
                 !freeze_step,
             )
@@ -4034,6 +4056,7 @@ impl FrameGraph {
                     InstancedWindUniform {
                         wind: [wind_dir[0], wind_dir[1], 0.0, frozen_t],
                         prev_wind: [wind_dir[0], wind_dir[1], 0.0, frozen_t],
+                        params: wind_uniform_params,
                     },
                     false,
                 )
@@ -4042,6 +4065,7 @@ impl FrameGraph {
                     InstancedWindUniform {
                         wind: [wind_dir[0], wind_dir[1], 0.0, 0.0],
                         prev_wind: [wind_dir[0], wind_dir[1], 0.0, 0.0],
+                        params: wind_uniform_params,
                     },
                     false,
                 )
@@ -4054,6 +4078,7 @@ impl FrameGraph {
                     InstancedWindUniform {
                         wind: [wind_dir[0], wind_dir[1], wind_cfg.intensity, self.wind_time_s],
                         prev_wind: [wind_dir[0], wind_dir[1], wind_cfg.intensity, self.prev_wind_time_s],
+                        params: wind_uniform_params,
                     },
                     true,
                 )
@@ -4780,6 +4805,7 @@ impl FrameGraph {
                     [camera.position.x, camera.position.y, camera.position.z],
                     inst_wind.wind,
                     inst_wind.prev_wind,
+                    inst_wind.params,
                 );
             }
             passes.push(PassRun::new("gbuffer-culling", PassStatus::Executed));
@@ -5111,6 +5137,7 @@ impl FrameGraph {
                 sky_atm_plan.cloud_shadow = false;
             }
             let perfil_sky = std::time::Instant::now();
+            let cloud_settings = settings_with_scene_wind(scene, settings, &wind_cfg, wind_dir);
             link.encode_sky(
                 &self.gpu.device,
                 &self.gpu.queue,
@@ -5119,7 +5146,7 @@ impl FrameGraph {
                 mat4_to_uniform(&inv_view_projection),
                 [camera.position.x, camera.position.y, camera.position.z],
                 &frame_sky.atm_sky,
-                settings,
+                cloud_settings.as_ref(),
                 &sky_atm_plan,
                 cloud_capture_mode,
                 // W60/F6: metade dos passos das nuvens vivas a partir do nível 2 (ou economia de refino >= 1).
@@ -7234,7 +7261,7 @@ impl FrameGraph {
         entities: &[UploadedEntity],
         material_set: &render_raster::pipeline::MaterialSet,
         instanced_list: &InstancedDrawList,
-        grass_cam_wind: ([f32; 3], [f32; 4]),
+        grass_cam_wind: ([f32; 3], [f32; 4], [f32; 4]),
     ) -> Result<Option<crate::captura_blocos::FogLayer>, FrameError> {
         let Some(fog) = self.capture_fog.take() else {
             return Ok(None);
@@ -7321,7 +7348,7 @@ impl FrameGraph {
         entities: &[UploadedEntity],
         material_set: &render_raster::pipeline::MaterialSet,
         instanced_list: Option<&InstancedDrawList>,
-        grass_cam_wind: Option<([f32; 3], [f32; 4])>,
+        grass_cam_wind: Option<([f32; 3], [f32; 4], [f32; 4])>,
     ) {
         let culling = cull(entities, &render_raster::Frustum::from_view_projection(vp));
         let (ground_draws, project_draws): (Vec<_>, Vec<_>) = if GROUND_MASK_ENABLED {
@@ -7356,8 +7383,8 @@ impl FrameGraph {
             if let Some(inst_list) = instanced_list {
                 self.instanced.draw_gbuffer(&mut pass, &self.frame_bind, inst_list);
             }
-            if let (Some(grass_st), Some((cam_pos, wind))) = (self.grass_state.as_ref(), grass_cam_wind) {
-                self.grass.draw_gbuffer(&self.gpu.queue, &mut pass, &self.frame_bind, grass_st, cam_pos, wind, wind);
+            if let (Some(grass_st), Some((cam_pos, wind, wind_extra))) = (self.grass_state.as_ref(), grass_cam_wind) {
+                self.grass.draw_gbuffer(&self.gpu.queue, &mut pass, &self.frame_bind, grass_st, cam_pos, wind, wind, wind_extra);
             }
         }
         if !ground_draws.is_empty() {
@@ -7663,15 +7690,18 @@ impl FrameGraph {
         let capture_wind_active =
             wind_cfg.enabled && wind_cfg.intensity > 1e-4 && (wind_cfg.animate_capture || wind_cfg.time_sec.is_some());
         let capture_wind_t = wind_cfg.time_sec.unwrap_or(0.0);
+        let capture_wind_params = [wind_cfg.gust, wind_cfg.loop_sec, 0.0, 0.0];
         let capture_wind = if capture_wind_active {
             InstancedWindUniform {
                 wind: [capture_wind_dir[0], capture_wind_dir[1], wind_cfg.intensity, capture_wind_t],
                 prev_wind: [capture_wind_dir[0], capture_wind_dir[1], wind_cfg.intensity, capture_wind_t],
+                params: capture_wind_params,
             }
         } else {
             InstancedWindUniform {
                 wind: [capture_wind_dir[0], capture_wind_dir[1], 0.0, 0.0],
                 prev_wind: [capture_wind_dir[0], capture_wind_dir[1], 0.0, 0.0],
+                params: capture_wind_params,
             }
         };
 
@@ -7933,7 +7963,7 @@ impl FrameGraph {
             &upload.entities,
             &material_set,
             &capture_instanced,
-            ([camera.position.x, camera.position.y, camera.position.z], capture_wind.wind),
+            ([camera.position.x, camera.position.y, camera.position.z], capture_wind.wind, capture_wind.params),
         )?;
         let fog_ms = fog_t0.elapsed().as_secs_f64() * 1000.0;
         if fog_layer.is_some() {
@@ -8231,7 +8261,7 @@ impl FrameGraph {
                                     &upload.entities,
                                     &material_set,
                                     Some(&capture_instanced),
-                                    Some(([camera.position.x, camera.position.y, camera.position.z], capture_wind.wind)),
+                                    Some(([camera.position.x, camera.position.y, camera.position.z], capture_wind.wind, capture_wind.params)),
                                 );
                                 used_tile_edges = if let (Some(radius_m), Some(edges)) = (edges_radius_m, tile_edges.as_mut()) {
                                     let _ = edges.prepare(

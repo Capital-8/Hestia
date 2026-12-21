@@ -39,6 +39,8 @@ struct InstancedWind {
     // xy: dir, z: strength, w: time_s
     wind: vec4<f32>,
     prev_wind: vec4<f32>,
+    // x: gust (0..1), y: loop_sec (0 = contínuo), zw: reservado
+    params: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> frame: Frame;
@@ -75,7 +77,31 @@ fn oct_encode(n: vec3<f32>) -> vec2<f32> {
     return p;
 }
 
-fn apply_wind_local(pos: vec3<f32>, weights: vec4<f32>, inst: InstanceGpu, w: vec4<f32>) -> vec3<f32> {
+const WIND_TAU: f32 = 6.283185307179586;
+
+fn quantize_omega(base_omega: f32, loop_sec: f32) -> f32 {
+    if (loop_sec > 1e-4) {
+        let cycles = max(round(base_omega * loop_sec / WIND_TAU), 1.0);
+        return WIND_TAU * cycles / loop_sec;
+    }
+    return base_omega;
+}
+
+fn eval_gust_factor(world_xy: vec2<f32>, dir: vec2<f32>, t: f32, gust_amount: f32, loop_sec: f32) -> f32 {
+    let g = clamp(gust_amount, 0.0, 1.0);
+    if (g <= 1e-5) {
+        return 1.0;
+    }
+    let perp = vec2<f32>(-dir.y, dir.x);
+    let along = dot(world_xy, dir);
+    let cross_v = dot(world_xy, perp);
+    let omega_t = quantize_omega(0.95, loop_sec);
+    let omega_c = quantize_omega(0.42, loop_sec);
+    let wave = sin(along * 0.14 - t * omega_t + sin(cross_v * 0.09 + t * omega_c) * 0.8);
+    return 1.0 + g * 0.70 * wave;
+}
+
+fn apply_wind_local(pos: vec3<f32>, weights: vec4<f32>, inst: InstanceGpu, w: vec4<f32>, params: vec4<f32>) -> vec3<f32> {
     let strength = w.z * inst.extra.x * inst.wind_flags.z;
     if (strength <= 1e-4) {
         return pos;
@@ -89,19 +115,24 @@ fn apply_wind_local(pos: vec3<f32>, weights: vec4<f32>, inst: InstanceGpu, w: ve
     }
 
     let t = w.w;
-    let phase = inst.tint_phase.w * 6.2831853;
+    let loop_sec = params.y;
+    let phase = inst.tint_phase.w * WIND_TAU;
     let dir = w.xy;
     let perp = vec2<f32>(-dir.y, dir.x);
 
     // Campo espaço-temporal de rajadas propagando no terreno (~6,8 m/s).
     let wpos = inst.model[3].xy + pos.xy;
-    let along = dot(wpos, dir);
-    let cross_v = dot(wpos, perp);
-    let gust = 0.72 + 0.28 * sin(along * 0.14 - t * 0.95 + sin(cross_v * 0.09 + t * 0.42) * 0.8);
+    let gust = eval_gust_factor(wpos, dir, t, params.x, loop_sec);
+
+    let trunk_om = quantize_omega(0.85, loop_sec);
+    let branch_om = quantize_omega(2.10, loop_sec);
+    let branch_om_p = quantize_omega(1.75, loop_sec);
+    let leaf_om = quantize_omega(5.20, loop_sec);
+    let leaf_om_l = quantize_omega(4.70, loop_sec);
 
     // Nível 1: inclinação constante proporcional a v² em vento forte + balanço lento do tronco.
     let lean_mag = min(strength * strength * 0.14, 0.55) * gust;
-    let trunk_osc = sin(t * 0.85 + phase) * 0.045 * strength * gust;
+    let trunk_osc = sin(t * trunk_om + phase) * 0.045 * strength * gust;
     let trunk_along = (lean_mag + trunk_osc) * trunk_w;
 
     if (inst.wind_flags.y > 0.5) {
@@ -114,13 +145,13 @@ fn apply_wind_local(pos: vec3<f32>, weights: vec4<f32>, inst: InstanceGpu, w: ve
     let branch_phase = phase + pos.x * 1.15 + pos.y * 0.95;
     let is_palm = step(0.5, inst.wind_flags.x);
     let palm_fold = is_palm * clamp(strength * 0.55, 0.0, 0.85) * 0.16 * branch_w;
-    let branch_osc = sin(t * 2.1 + branch_phase) * 0.032 * strength * gust * branch_w;
-    let branch_perp = cos(t * 1.75 + branch_phase * 1.3) * 0.020 * strength * gust * branch_w;
+    let branch_osc = sin(t * branch_om + branch_phase) * 0.032 * strength * gust * branch_w;
+    let branch_perp = cos(t * branch_om_p + branch_phase * 1.3) * 0.020 * strength * gust * branch_w;
 
     // Nível 3: tremulação rápida e assíncrona nas folhas e flores.
     let leaf_phase = phase + pos.x * 4.3 + pos.y * 3.7 + pos.z * 2.5;
-    let leaf_flutter = sin(t * 5.2 + leaf_phase) * 0.018 * strength * gust * leaf_w;
-    let leaf_lift = cos(t * 4.7 + leaf_phase * 1.17) * 0.008 * strength * leaf_w;
+    let leaf_flutter = sin(t * leaf_om + leaf_phase) * 0.018 * strength * gust * leaf_w;
+    let leaf_lift = cos(t * leaf_om_l + leaf_phase * 1.17) * 0.008 * strength * leaf_w;
 
     let total_along = trunk_along + branch_osc + palm_fold + 0.35 * lean_mag * branch_w;
     let total_perp = branch_perp + leaf_flutter;
@@ -153,8 +184,8 @@ struct VsOut {
 @vertex
 fn vs_gbuffer_instanced(in: VsIn, @builtin(instance_index) inst_idx: u32) -> VsOut {
     let inst = instances[inst_idx];
-    let cur_local = apply_wind_local(in.position, in.wind_weights, inst, inst_wind.wind);
-    let prev_local = apply_wind_local(in.position, in.wind_weights, inst, inst_wind.prev_wind);
+    let cur_local = apply_wind_local(in.position, in.wind_weights, inst, inst_wind.wind, inst_wind.params);
+    let prev_local = apply_wind_local(in.position, in.wind_weights, inst, inst_wind.prev_wind, inst_wind.params);
     let world = inst.model * vec4<f32>(cur_local, 1.0);
     let prev_world = inst.model * vec4<f32>(prev_local, 1.0);
 

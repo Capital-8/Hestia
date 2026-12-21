@@ -29,12 +29,14 @@ pub const VEGETATION_LOD_HYSTERESIS_M: f32 = 1.5;
 pub const GBUFFER_INSTANCED_SHADER: &str = include_str!("shaders/gbuffer_instanced.wgsl");
 pub const SHADOW_INSTANCED_SHADER: &str = include_str!("shaders/shadow_instanced.wgsl");
 
-/// Uniform de vento para desenho instanciado (`32` bytes).
+/// Uniform de vento para desenho instanciado (`48` bytes, alinhado a 16).
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
 pub struct InstancedWindUniform {
     pub wind: [f32; 4],
     pub prev_wind: [f32; 4],
+    /// `x` = intensidade de rajada (`0..1`), `y` = período de loop (`s`, `0` = contínuo), `zw` = reservado.
+    pub params: [f32; 4],
 }
 
 impl Default for InstancedWindUniform {
@@ -42,6 +44,7 @@ impl Default for InstancedWindUniform {
         Self {
             wind: [1.0, 0.0, 0.0, 0.0],
             prev_wind: [1.0, 0.0, 0.0, 0.0],
+            params: [render_core::wind::WIND_GUST_DEFAULT, 0.0, 0.0, 0.0],
         }
     }
 }

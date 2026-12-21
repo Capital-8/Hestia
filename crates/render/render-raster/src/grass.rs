@@ -49,7 +49,7 @@ const GRASS_REBUILD_MOVE_M: f32 = 2.0;
 
 pub const GRASS_SHADER: &str = include_str!("shaders/grass.wgsl");
 
-/// Uniforme do passe de gramado (`64` bytes).
+/// Uniforme do passe de gramado (`80` bytes, alinhado a 16).
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
 pub struct GrassUniformGpu {
@@ -57,6 +57,8 @@ pub struct GrassUniformGpu {
     pub prev_wind: [f32; 4],
     pub fade: [f32; 4],
     pub misc: [f32; 4],
+    /// `x` = intensidade de rajada (`0..1`), `y` = período de loop (`s`, `0` = contínuo), `zw` = reservado.
+    pub wind_extra: [f32; 4],
 }
 
 /// Uma lâmina de grama enviada para a GPU (`48` bytes).
@@ -708,6 +710,7 @@ impl GrassPass {
         })
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn draw_gbuffer(
         &self,
         queue: &wgpu::Queue,
@@ -717,6 +720,7 @@ impl GrassPass {
         camera_pos: [f32; 3],
         wind: [f32; 4],
         prev_wind: [f32; 4],
+        wind_extra: [f32; 4],
     ) {
         if state.blade_count == 0 {
             return;
@@ -726,6 +730,7 @@ impl GrassPass {
             prev_wind,
             fade: [camera_pos[0], camera_pos[1], camera_pos[2], GRASS_FADE_START_M],
             misc: [GRASS_MAX_RADIUS_M, state.avg_roughness, GRASS_FOLIAGE_SUBSURFACE, 0.0],
+            wind_extra,
         };
         queue.write_buffer(&self.uniform_buffer, 0, bytemuck::bytes_of(&uni));
         pass.set_pipeline(&self.pipeline);
