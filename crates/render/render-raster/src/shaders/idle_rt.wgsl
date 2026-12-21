@@ -711,12 +711,29 @@ fn idle_filter(gid: vec3<u32>, stride: i32) {
     let cam_dist = length(s.pos - pt.camera_pos.xyz);
     let tol = 0.006 + 0.004 * cam_dist;
     let occ_bias = min(0.014 + 0.0008 * cam_dist, 0.035);
-    let d_sigma = 1.8 + 0.12 * f32(stride);
+    // Escala o alcance efetivo dos passos largos em telas maiores que 720p (evita manchas em QHD sem adicionar passes).
+    let res_scale = clamp(f32(pt.counts.x) / 1280.0, 1.0, 2.0);
+    let eff_stride = select(stride, i32(round(f32(stride) * res_scale)), stride >= 4);
+    let d_sigma = (1.8 + 0.12 * f32(eff_stride));
     let d_sigma2 = d_sigma * d_sigma;
-    // Filtro linear imparcial: preserva a média física da indireta, contendo picos isolados muito acima da vizinhança no 1º passe.
-    let center_l = max(pt_luma(center.rgb), 0.0);
-    let outlier_cap = max(center_l * 6.0, pt.lighting.z * 0.10);
-    var sum = center.rgb * 4.0;
+    let center_rgb = pt_sanitize_rgb(center.rgb);
+    // Filtro linear imparcial: no 1º passe limita outliers usando a média dos vizinhos imediatos (não só o centro).
+    var outlier_cap = pt.lighting.z * 0.5;
+    if (stride == 1) {
+        var nb_l = max(pt_luma(center_rgb), 0.0);
+        var nb_c = 1.0;
+        for (var r = 0u; r < 4u; r = r + 1u) {
+            let ro = select(vec2<i32>(0, select(-1, 1, (r & 1u) != 0u)), vec2<i32>(select(-1, 1, (r & 1u) != 0u), 0), r < 2u);
+            let rp = clamp(c + ro, vec2<i32>(0), dims - vec2<i32>(1));
+            let rt = textureLoad(idle_filter_in, rp, 0);
+            if (rt.a > 0.0) {
+                nb_l = nb_l + max(pt_luma(pt_sanitize_rgb(rt.rgb)), 0.0);
+                nb_c = nb_c + 1.0;
+            }
+        }
+        outlier_cap = max((nb_l / nb_c) * 4.5, pt.lighting.z * 0.08);
+    }
+    var sum = center_rgb * 4.0;
     var sum_n = center.a * 4.0;
     var w_sum = 4.0;
     for (var dy = -1; dy <= 1; dy = dy + 1) {
@@ -724,7 +741,7 @@ fn idle_filter(gid: vec3<u32>, stride: i32) {
             if (dx == 0 && dy == 0) {
                 continue;
             }
-            let q = c + vec2<i32>(dx, dy) * stride;
+            let q = c + vec2<i32>(dx, dy) * eff_stride;
             if (q.x < 0 || q.y < 0 || q.x >= dims.x || q.y >= dims.y) {
                 continue;
             }
@@ -745,7 +762,7 @@ fn idle_filter(gid: vec3<u32>, stride: i32) {
             if (w <= 1e-4) {
                 continue;
             }
-            if (stride >= 2) {
+            if (eff_stride >= 2) {
                 let mid_c = (c + q) / 2;
                 let sm = idle_cell_owner(mid_c);
                 let sm_dist = select(cam_dist, length(sm.pos - pt.camera_pos.xyz), sm.valid);
@@ -764,14 +781,15 @@ fn idle_filter(gid: vec3<u32>, stride: i32) {
                     continue;
                 }
             }
-            let tl = pt_luma(t.rgb);
-            let t_safe = select(t.rgb, t.rgb * select(1.0, outlier_cap / max(tl, 1e-4), tl > outlier_cap), stride == 1);
+            let trgb = pt_sanitize_rgb(t.rgb);
+            let tl = pt_luma(trgb);
+            let t_safe = select(trgb, trgb * select(1.0, outlier_cap / max(tl, 1e-4), tl > outlier_cap), stride == 1);
             sum = sum + t_safe * w;
             sum_n = sum_n + t.a * w;
             w_sum = w_sum + w;
         }
     }
-    let rgb = sum / w_sum;
+    let rgb = pt_sanitize_rgb(sum / w_sum);
     textureStore(idle_diff_out, c, vec4<f32>(min(rgb, vec3<f32>(PT_HDR_F16_MAX)), sum_n / w_sum));
 }
 
