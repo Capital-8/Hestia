@@ -944,7 +944,7 @@ export class Editor {
         t.move(info);
         if (useCollab.getState().mode !== 'off') {
           collabManager.publishPresence({
-            view: ui.view === 'render' ? 'plan' : ui.view,
+            view: ui.view === 'render' || ui.view === 'detalhe' ? 'plan' : ui.view,
             levelId: ui.levelId,
             sectionId: ui.sectionId,
             sheetId: ui.sheetId,
@@ -985,7 +985,7 @@ export class Editor {
     const mod = e.ctrlKey || e.metaKey;
     const k = e.key;
     // Na aba de prancha ou estúdio da face, as teclas de ferramenta e de seleção não valem (o desfazer, com Ctrl, vale).
-    if ((ui.view === 'sheet' || ui.view === 'face') && !mod) return false;
+    if ((ui.view === 'sheet' || ui.view === 'face' || ui.view === 'detalhe') && !mod) return false;
     if (mod && (k === 'z' || k === 'Z')) {
       if (this.stairPickHistory(e.shiftKey)) return true;
       if (e.shiftKey) this.redo();
@@ -1321,7 +1321,7 @@ export class Editor {
     }
     // Pré-aquece o 3D atrás do diálogo: quando o usuário clicar em "Pré-visualizar", a cena já está montada.
     const st = useUi.getState();
-    guardarOrigemDoColar({ view: st.view === 'render' ? 'plan' : st.view, levelId: st.levelId, sectionId: st.sectionId, planKind: st.planKind, areaPlanId: st.areaPlanId, planViewId: st.planViewId });
+    guardarOrigemDoColar({ view: st.view === 'render' || st.view === 'detalhe' ? 'plan' : st.view, levelId: st.levelId, sectionId: st.sectionId, planKind: st.planKind, areaPlanId: st.areaPlanId, planViewId: st.planViewId });
     limparPreviaPreparada();
     // Primeiro o diálogo aparece; o 3D começa a montar atrás dele no quadro seguinte (assim o clique não trava).
     useUi.setState({ dialog: 'selectLevels', dialogArg: null });
@@ -1386,7 +1386,7 @@ export class Editor {
     const preview: PastePreviewState = {
       levelIds: niveis,
       count: transfer.elementCount(clip) * niveis.length,
-      originView: origem?.view ?? (st.view === 'render' ? 'plan' : st.view),
+      originView: origem?.view ?? (st.view === 'render' || st.view === 'detalhe' ? 'plan' : st.view),
       originLevelId: origem?.levelId ?? st.levelId,
       originSectionId: origem?.sectionId ?? st.sectionId,
       originPlanKind: origem?.planKind ?? st.planKind,

@@ -16,7 +16,7 @@ import type { PastePreviewState } from './pasteLevels/types.ts';
 import type { ProgressoImportacao } from './ifcImport.ts';
 import { fmtNum, useI18n, type TextLike } from './i18n.ts';
 
-export type ViewKind = 'plan' | '3d' | 'section' | 'sheet' | 'face' | 'render';
+export type ViewKind = 'plan' | '3d' | 'section' | 'sheet' | 'detalhe' | 'face' | 'render';
 export type ThemePref = 'system' | 'light' | 'dark';
 
 export type FaceStudioShape =
@@ -57,6 +57,8 @@ export interface UiState {
   sectionId: Id | null;
   /** Prancha aberta quando `view` é 'sheet' (decisão 0022). */
   sheetId: Id | null;
+  /** Elemento aberto na aba de desenho do detalhamento quando `view` é 'detalhe'. */
+  detalheElementId: Id | null;
   /** Estúdio da face (2D) ativo quando `view` é 'face'. */
   faceView: { elementId: Id; face: FaceSlot; layer: FaceLayerTarget } | null;
   /** Modo de pintura direta de faces no 3D. */
@@ -435,9 +437,8 @@ export const useUi = create<UiState>(() => ({
   sheetAlign: false,
   sheetMove: false,
   viewTemp: {},
-  sectionId: null,
-  sheetId: null,
-  faceView: null,
+  sectionId: null, sheetId: null,
+  detalheElementId: null, faceView: null,
   facePaint: { active: false, mode: 'paint', materialId: 'mat_tinta', layerMode: 'all', eraseMode: false, hoverHit: null },
   faceStudio: { tool: 'select', shape: 'rect', activeMaterialId: 'mat_tinta', bandWidth: 0.15, asBand: false, snapGrid: false, selection: { kind: 'base' } },
   selection: [],
@@ -521,7 +522,7 @@ export function toggleFileMenu(): void {
 }
 
 useUi.subscribe((s, prev) => {
-  if (s.view === prev.view && s.levelId === prev.levelId && s.planKind === prev.planKind && s.areaPlanId === prev.areaPlanId && s.planViewId === prev.planViewId && s.view3dViewId === prev.view3dViewId && s.sectionId === prev.sectionId && s.sheetId === prev.sheetId && s.faceView === prev.faceView) return;
+  if (s.view === prev.view && s.levelId === prev.levelId && s.planKind === prev.planKind && s.areaPlanId === prev.areaPlanId && s.planViewId === prev.planViewId && s.view3dViewId === prev.view3dViewId && s.sectionId === prev.sectionId && s.sheetId === prev.sheetId && s.detalheElementId === prev.detalheElementId && s.faceView === prev.faceView) return;
   const active = activeViewOf(s);
   if (!active) return;
   const next = addView(s.openViews, active);

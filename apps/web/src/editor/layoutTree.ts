@@ -311,6 +311,8 @@ function parseView(raw: unknown): PaneView | null {
   if (kind === 'section' && typeof viewId === 'string') return { kind: 'section', viewId };
   const sheetId = raw.sheetId;
   if (kind === 'sheet' && typeof sheetId === 'string') return { kind: 'sheet', sheetId };
+  const detalheElementId = raw.elementId;
+  if (kind === 'detalhe' && typeof detalheElementId === 'string' && detalheElementId !== '') return { kind: 'detalhe', elementId: detalheElementId };
   if (kind === 'face') {
     const elementId = raw.elementId;
     const face = raw.face;

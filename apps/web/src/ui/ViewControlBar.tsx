@@ -50,7 +50,7 @@ export function ViewControlBar(): ReactElement | null {
   const { t, lang } = useT();
   const selection = useUi((s) => s.selection);
   const viewTemp = useUi((s) => s.viewTemp);
-  if (view === 'sheet' || view === 'face') return null;
+  if (view === 'sheet' || view === 'face' || view === 'detalhe') return null;
 
   const is3d = view === '3d';
   const planId = planViewIdDe({ view, planKind, planViewId });
