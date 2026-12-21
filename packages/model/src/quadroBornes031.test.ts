@@ -104,8 +104,12 @@ function conferirFios(p: Project, c: Component): void {
     expect(rota.semRota, `${fio.id} sem rota`).toBe(false);
     const ini = rota.pontos[0]!;
     const fim = rota.pontos[rota.pontos.length - 1]!;
-    expect(Math.hypot(ini[0] - de.posicao[0], ini[1] - de.posicao[1], ini[2] - de.posicao[2]), `${fio.id} origem no centro do borne`).toBeLessThanOrEqual(0.5);
-    expect(Math.hypot(fim[0] - para.posicao[0], fim[1] - para.posicao[1], fim[2] - para.posicao[2]), `${fio.id} destino no centro do borne`).toBeLessThanOrEqual(0.5);
+    // A ponta física é o borne (deslocada dentro da largura dele quando há vizinhos) ou o lugar na boca do eletroduto.
+    const fisica = res.pontas.get(fio.id)!;
+    for (const [ponta, terminal] of [[ini, fisica.de], [fim, fisica.para]] as const) {
+      expect(Math.abs(ponta[0] - terminal.posicao[0]), `${fio.id} x em ${terminal.id}`).toBeLessThanOrEqual(8);
+      expect(Math.hypot(ponta[1] - terminal.posicao[1], ponta[2] - terminal.posicao[2]), `${fio.id} y, z em ${terminal.id}`).toBeLessThanOrEqual(0.5);
+    }
   }
   // Nenhum borne recebe fios de funções incompatíveis.
   for (const [pontoId, funcs] of funcoesPorPonto) expect([...funcs].length, `${pontoId} com funções ${[...funcs].join(',')}`).toBeLessThanOrEqual(1);

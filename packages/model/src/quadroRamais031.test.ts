@@ -206,12 +206,16 @@ function conferirRamais(p: Project, c: Component, rotulo: string): { fios: numbe
     expect(de, `${rotulo}: ponto de origem ${fio.de}`).toBeDefined();
     expect(para, `${rotulo}: ponto de destino ${fio.para}`).toBeDefined();
     if (!de || !para) continue;
+    // A rota vai até a ponta física: o borne ou o lugar do condutor na boca do eletroduto.
+    const fisica = res.pontas.get(fio.id)!;
     expect(de.funcao, `${rotulo}: função do borne de origem ${fio.de}`).toBe(fio.funcao);
     expect(para.funcao, `${rotulo}: função do borne de destino ${fio.para}`).toBe(fio.funcao);
     const ini = rota.pontos[0]!;
     const fim = rota.pontos[rota.pontos.length - 1]!;
-    expect(Math.hypot(ini[0] - de.posicao[0], ini[1] - de.posicao[1], ini[2] - de.posicao[2]), `${rotulo}: ${fio.id} origem no borne (<=0,5 mm)`).toBeLessThanOrEqual(0.5);
-    expect(Math.hypot(fim[0] - para.posicao[0], fim[1] - para.posicao[1], fim[2] - para.posicao[2]), `${rotulo}: ${fio.id} destino no borne (<=0,5 mm)`).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(ini[0] - fisica.de.posicao[0]), `${rotulo}: ${fio.id} origem dentro do borne (x)`).toBeLessThanOrEqual(8);
+    expect(Math.hypot(ini[1] - fisica.de.posicao[1], ini[2] - fisica.de.posicao[2]), `${rotulo}: ${fio.id} origem no borne (y, z)`).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(fim[0] - fisica.para.posicao[0]), `${rotulo}: ${fio.id} destino dentro do borne (x)`).toBeLessThanOrEqual(8);
+    expect(Math.hypot(fim[1] - fisica.para.posicao[1], fim[2] - fisica.para.posicao[2]), `${rotulo}: ${fio.id} destino no borne (y, z)`).toBeLessThanOrEqual(0.5);
     for (const seg of rota.trechos) {
       const h = Math.abs(seg.z1 - seg.z2) < 1e-4;
       const v = Math.abs(seg.x1 - seg.x2) < 1e-4;
@@ -254,9 +258,14 @@ function conferirRamais(p: Project, c: Component, rotulo: string): { fios: numbe
     const ya = alturaInternaDaRota(a);
     for (let j = i + 1; j < ativos.length; j++) {
       const b = ativos[j]!;
+      // Ramos do mesmo pente são o mesmo condutor: saem juntos do borne de origem.
+      const fioA = res.fios.find((f) => f.id === a.fioId)!;
+      const fioB = res.fios.find((f) => f.id === b.fioId)!;
+      if (fioA.de === fioB.de && fioA.para.startsWith('borne_entrada_') && fioB.para.startsWith('borne_entrada_')) continue;
       const fb = porFio.get(b.fioId)?.funcao ?? '';
       const yb = alturaInternaDaRota(b);
-      const exigido = (a.diametroMm + b.diametroMm) / 2 + folga;
+      // Vão livre: a folga, ou dois terços do diâmetro quando o condutor desenhado é mais fino que isso.
+      const exigido = (a.diametroMm + b.diametroMm) / 2 + Math.min(folga, (a.diametroMm + b.diametroMm) / 3);
       for (const sa of a.trechos) {
         const aH = Math.abs(sa.z1 - sa.z2) < 1e-4;
         const aV = Math.abs(sa.x1 - sa.x2) < 1e-4;

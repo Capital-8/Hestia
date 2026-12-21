@@ -19,9 +19,11 @@ import {
  */
 
 /** Margem do topo da caixa até a envoltória dos módulos da primeira fileira, em mm (CONFERIR). */
-export const MARGEM_TOPO_ESPELHO_TRILHO_MM = 30;
+export const MARGEM_TOPO_TRILHO_MM = 30;
 /** Faixa da base reservada a barramentos, bornes e fiação, em mm (CONFERIR). */
 export const FAIXA_BASE_BARRAMENTOS_QUADRO_MM = 80;
+/** Altura mínima abaixo da última fileira quando as fileiras descem para abrir a margem de topo. */
+export const FAIXA_BASE_MINIMA_FIACAO_MM = 40;
 /** Altura máxima instalada de um módulo DIN sobre o trilho, em mm (módulo geral). */
 export const ALTURA_MODULO_MAXIMO_TRILHO_MM = 100;
 /** Folga mínima da borda da caixa para o perfil do trilho, em mm (CONFERIR). */
@@ -47,7 +49,7 @@ export function distribuirAlturasDosTrilhos(A: number, quantidade: number): numb
   if (!(Number.isFinite(A) && A > 0)) return Array.from({ length: n }, () => 0);
   const meia = ALTURA_MODULO_MAXIMO_TRILHO_MM / 2;
   let base = FAIXA_BASE_BARRAMENTOS_QUADRO_MM + meia;
-  let topo = A - MARGEM_TOPO_ESPELHO_TRILHO_MM - meia;
+  let topo = A - MARGEM_TOPO_TRILHO_MM - meia;
   if (topo < base) {
     const minimo = MARGEM_CAIXA_QUADRO_MM + meia;
     const maximo = A - MARGEM_CAIXA_QUADRO_MM - meia;
@@ -71,6 +73,11 @@ export function distribuirAlturasDosTrilhos(A: number, quantidade: number): numb
     const maximoCentro = A - MARGEM_CAIXA_QUADRO_MM - meia;
     let novoBase = centro - spanNecessario / 2;
     let novoTopo = centro + spanNecessario / 2;
+    // A fiação da primeira fileira precisa de altura acima dela: mantém a margem de topo quando sobra base.
+    if (novoTopo > topo && topo - spanNecessario >= FAIXA_BASE_MINIMA_FIACAO_MM + meia) {
+      novoTopo = topo;
+      novoBase = topo - spanNecessario;
+    }
     if (novoBase < minimoCentro) {
       novoBase = minimoCentro;
       novoTopo = Math.min(maximoCentro, novoBase + spanNecessario);

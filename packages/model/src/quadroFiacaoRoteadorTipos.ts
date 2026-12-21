@@ -17,6 +17,8 @@ export interface PontoRoteavelFiacao {
   id: string;
   posicao: [number, number, number];
   fuga: { dx: number; dz: number };
+  /** Quanto o condutor pode entrar fora do centro do terminal (mm); ausente = meio polo de módulo. */
+  meiaJanela?: number;
 }
 
 export interface FioRoteavelFiacao {
@@ -29,6 +31,8 @@ export interface FioRoteavelFiacao {
   funcao?: string;
   ordem?: number;
   canal?: string;
+  /** Fios do mesmo tronco (pente) saem juntos do terminal de origem e dividem o caminho. */
+  tronco?: string;
 }
 
 export interface FileiraParaRotuloFiacao {
@@ -120,14 +124,6 @@ export interface ResultadoRoteamentoFiacao {
 
 export type { RetanguloQuadro };
 
-export interface RetExp {
-  x0: number;
-  x1: number;
-  z0: number;
-  z1: number;
-  tipo: string;
-}
-
 export interface CanalBase {
   id: string;
   eixo: 'h' | 'v';
@@ -138,26 +134,6 @@ export interface CanalBase {
   fios: string[];
   precisa: number;
   excede: boolean;
-}
-
-export interface LimitesBuscaFiacao {
-  xMin: number;
-  xMax: number;
-  zMin: number;
-  zMax: number;
-}
-
-export interface ConexaoPonta {
-  eixo: 'h' | 'v';
-  trackId: number;
-  stubMm: number;
-  /** Penalidade de custo quando a conexão não sai pelo sentido preferido do borne (curva/desvio). */
-  custoDirecao?: number;
-  entryX: number;
-  entryZ: number;
-  /** Nós da grade alcançáveis andando na pista a partir do ponto de entrada (custo = distância). */
-  nos: Array<{ id: number; custo: number }>;
-  intervalo: number;
 }
 
 export const r3 = (v: number): number => Math.round(v * 1000) / 1000;

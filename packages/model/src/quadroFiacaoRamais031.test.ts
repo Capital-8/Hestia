@@ -147,14 +147,18 @@ describe('fiação do quadro por ramais: critérios nos quadros de 12, 24 e 54 D
         const rota = res.rotas.get(fio.id);
         expect(rota, `rota de ${fio.id}`).toBeDefined();
         if (!rota || !pontoDe || !pontoPara) continue;
+        // A rota vai até a ponta física: o borne ou o lugar do condutor na boca do eletroduto.
+        const fisica = res.pontas.get(fio.id)!;
         expect(rota.semRota, `${fio.id} sem rota`).toBe(false);
         expect(pontoDe.funcao, `${fio.id} origem ${fio.de}`).toBe(fio.funcao);
         expect(pontoPara.funcao, `${fio.id} destino ${fio.para}`).toBe(fio.funcao);
         expect(rota.diametroMm).toBeGreaterThan(0);
         const ini = rota.pontos[0]!;
         const fim = rota.pontos[rota.pontos.length - 1]!;
-        expect(Math.hypot(ini[0] - pontoDe.posicao[0], ini[1] - pontoDe.posicao[1], ini[2] - pontoDe.posicao[2]), `${fio.id} origem no borne`).toBeLessThanOrEqual(0.5);
-        expect(Math.hypot(fim[0] - pontoPara.posicao[0], fim[1] - pontoPara.posicao[1], fim[2] - pontoPara.posicao[2]), `${fio.id} destino no borne`).toBeLessThanOrEqual(0.5);
+        expect(Math.abs(ini[0] - fisica.de.posicao[0]), `${fio.id} origem dentro do borne (x)`).toBeLessThanOrEqual(8);
+        expect(Math.hypot(ini[1] - fisica.de.posicao[1], ini[2] - fisica.de.posicao[2]), `${fio.id} origem no borne (y, z)`).toBeLessThanOrEqual(0.5);
+        expect(Math.abs(fim[0] - fisica.para.posicao[0]), `${fio.id} destino dentro do borne (x)`).toBeLessThanOrEqual(8);
+        expect(Math.hypot(fim[1] - fisica.para.posicao[1], fim[2] - fisica.para.posicao[2]), `${fio.id} destino no borne (y, z)`).toBeLessThanOrEqual(0.5);
 
         const cor = corEfetivaDoFio(fio, res.config);
         const esperada = CORES_ESPERADAS[fio.funcao];
@@ -206,7 +210,12 @@ describe('fiação do quadro por ramais: critérios nos quadros de 12, 24 e 54 D
         for (const outro of res.roteamento.lista) {
           if (outro.fioId <= ativoA.fioId || outro.semRota) continue;
           expect(fiosPorId.has(outro.fioId)).toBe(true);
-          const passoMin = (ativoA.diametroMm + outro.diametroMm) / 2 + 0.5;
+          // Ramos do mesmo pente são o mesmo condutor: saem juntos do borne de origem.
+          const fa = fiosPorId.get(ativoA.fioId)!;
+          const fb = fiosPorId.get(outro.fioId)!;
+          if (fa.de === fb.de && fa.para.startsWith('borne_entrada_') && fb.para.startsWith('borne_entrada_')) continue;
+          // Vão livre: a folga, ou dois terços do diâmetro quando o condutor desenhado é mais fino que isso.
+          const passoMin = (ativoA.diametroMm + outro.diametroMm) / 2 + Math.min(0.5, (ativoA.diametroMm + outro.diametroMm) / 3);
           const ay = ativoA.pontos[1]?.[1] ?? 0;
           const by = outro.pontos[1]?.[1] ?? 0;
           for (const sa of ativoA.trechos) {

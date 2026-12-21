@@ -4,6 +4,7 @@ import type { Component, Project } from '../../types.ts';
 import { configuracaoFiacaoDoQuadro, corEfetivaDoFio, materialDaPonteiraDoFio, materialDoIsolamentoDoFio, normalizarFioQuadro, ponteiraEfetivaDoFio } from '../../quadroFiacao.ts';
 import { resultadoFiacaoDoQuadro } from '../../quadroFiacaoVista.ts';
 import type { RotaFioFisico } from '../../quadroFiacaoRoteador.ts';
+import { malhasDasMarcasDaFiacao } from './quadroFiacaoMarcasCorpos.ts';
 
 /*
  * Geometria 3D da fiação física do quadro (ficha elet-quadro-fiacao): cada fio vira um tubo fino de seção circular
@@ -242,10 +243,11 @@ export function corposDaFiacaoDoQuadro(
   p: Pick<Project, 'componentFamilies'>,
   c: Component,
   base: readonly [number, number, number] = [0, 0, 0],
+  marcas: { portas?: Readonly<Record<string, string>>; rotulos?: Readonly<Record<string, string>> } = {},
 ): Corpo[] {
-  const res = resultadoFiacaoDoQuadro(p, c);
+  const res = resultadoFiacaoDoQuadro(p, c, marcas.portas);
   if (res.fios.length === 0) return [];
-  const chave = `${res.chaveLayout}|${base[0]},${base[1]},${base[2]}`;
+  const chave = `${res.chaveLayout}|${base[0]},${base[1]},${base[2]}|${JSON.stringify(marcas.rotulos ?? {})}`;
   const guardado = CACHE_CORPOS.get(chave);
   if (guardado) {
     diagnosticoFiacao3d.acertos += 1;
@@ -279,9 +281,11 @@ export function corposDaFiacaoDoQuadro(
     const pn1 = rota.pontos[rota.pontos.length - 2]!;
     const dirIni = normalizar(sub(p1 as [number, number, number], p0 as [number, number, number]));
     const dirFim = normalizar(sub(pn1 as [number, number, number], pn as [number, number, number]));
-    const raioPon = ponteira.diametroMm / 2;
-    adicionarCilindro(accP.acc, p0 as [number, number, number], add(p0 as [number, number, number], dirIni, ponteira.comprimentoMm), raioPon, base, 8);
-    adicionarCilindro(accP.acc, pn as [number, number, number], add(pn as [number, number, number], dirFim, ponteira.comprimentoMm), raioPon, base, 8);
+    // A ponteira não engorda além das raias vizinhas nem passa do primeiro trecho.
+    const raioPon = Math.min(ponteira.diametroMm / 2, rota.diametroMm * 0.65);
+    const atePonta = (a: readonly number[], b: readonly number[]): number => Math.min(ponteira.comprimentoMm, Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!, b[2]! - a[2]!));
+    adicionarCilindro(accP.acc, p0 as [number, number, number], add(p0 as [number, number, number], dirIni, atePonta(p0, p1)), raioPon, base, 8);
+    adicionarCilindro(accP.acc, pn as [number, number, number], add(pn as [number, number, number], dirFim, atePonta(pn, pn1)), raioPon, base, 8);
     accP.qtd += 2;
   }
   const corpos: Corpo[] = [];
@@ -306,6 +310,13 @@ export function corposDaFiacaoDoQuadro(
       dados.acc,
       'generico',
     ));
+  }
+  for (const marca of malhasDasMarcasDaFiacao(res, c, marcas.rotulos)) {
+    const acc: AcumuladorMalha = { posicoes: [], indices: marca.indices };
+    for (let i = 0; i < marca.posicoes.length; i += 3) {
+      acc.posicoes.push(m(marca.posicoes[i]! + base[0]), m(marca.posicoes[i + 1]! + base[1]), m(marca.posicoes[i + 2]! + base[2]));
+    }
+    corpos.push(corpoDeMalha(`qint_marca_${idSeguro(marca.grupo)}_${idSeguro(marca.material)}`, marca.nome, marca.material, marca.grupo, acc, 'generico'));
   }
   CACHE_CORPOS.set(chave, corpos);
   if (CACHE_CORPOS.size > TETO_CACHE_CORPOS) {

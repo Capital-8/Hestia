@@ -135,9 +135,10 @@ export function corposQuadroRealista(profExpr = 'P', comInterior = false, opcoes
   const yTerminal = `max(4, (${profExpr}) - 27)`;
   const yFundo = `max(0, (${profExpr}) - max(1, e))`;
   const molduraFechada: Corpo = { ...moldura, quando: FECHADA };
+  // Aro estreito: os condutores das raias laterais e o toco de cima precisam ficar à vista de frente.
   const molduraAro: Corpo = { ...corpo('molduraAro', 'Moldura frontal em aro', 'tampa', {
     tipo: 'extrusao',
-    perfil: { tipo: 'retanguloOco', largura: 'L', altura: 'A', espessura: '16', raioCanto: '16' },
+    perfil: { tipo: 'retanguloOco', largura: 'L', altura: 'A', espessura: '9', raioCanto: '16' },
     comprimento: '14',
   }, ['L / 2', yMoldura, z('A / 2')], BR, FACE), quando: INTERIOR };
 
