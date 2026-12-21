@@ -14,7 +14,7 @@ describe('pilar', () => {
   it('seção 1:20 e vistas H e B 1:35, com título e escala', () => {
     for (const id of E.pilares) {
       const d = detalharPilar(E.project, id, EN);
-      expect(ids(d)).toEqual(['secao', 'vista-H', 'vista-B']);
+      expect(ids(d)).toEqual(['secao', 'vista-H', 'vista-B', 'quadro-lances', 'tabela-ferros', 'resumo', 'ganchos']);
       expect(des(d, 'secao').textoEscala).toBe('SCALE 1:20');
       expect(des(d, 'vista-H').textoEscala).toBe('SCALE 1:35');
       expect(textos(des(d, 'vista-H'))).toContain(`${d.marca} VIEW H`);
@@ -77,7 +77,7 @@ describe('bloco e estaca', () => {
 
   it('estaca: seção com cobrimento cotado, vista com arrasamento e ponta, FV e FH, volume de concreto', () => {
     const d = detalharEstaca(E.project, 'e2', EN);
-    expect(ids(d)).toEqual(['secao', 'vista', 'forma-N2', 'resumo']);
+    expect(ids(d)).toEqual(['secao', 'vista', 'forma-N2', 'tabela-ferros', 'resumo', 'ganchos']);
     const t = textos(des(d, 'vista'));
     expect(t.some((x) => x.startsWith('CUT-OFF LEVEL'))).toBe(true);
     expect(t.some((x) => x.startsWith('TIP'))).toBe(true);
@@ -115,7 +115,7 @@ describe('regras comuns', () => {
         expect(x.lista.strokes.every((s) => s.role !== undefined)).toBe(true);
         expect(JSON.stringify(x.lista).toLowerCase()).not.toContain('hatch');
         expect(x.caixa.maxX).toBeGreaterThan(x.caixa.minX);
-        if (x.tipo !== 'simbologia') expect(textos(x).join(' ')).toContain(x.titulo.split(' ')[0]!);
+        if (x.tipo !== 'simbologia' && x.tipo !== 'tabela') expect(textos(x).join(' ')).toContain(x.titulo.split(' ')[0]!);
       }
     }
   });
@@ -141,5 +141,21 @@ describe('regras comuns', () => {
       expect(textos(des(d, 'vista-H')).some((x) => x.includes(d.marca))).toBe(true);
     }
     expect(textos(des(detalharPilar(E.project, 'p1', { lang: 'de' }), 'vista-H'))[0]).toBeTruthy();
+  });
+});
+
+describe('tema 9: tabela de ferros e tabela de pesos por elemento', () => {
+  it('traz posição, bitola, quantidade, comprimentos e linhas TOTAL por bitola, e o acréscimo no cabeçalho dos pesos', () => {
+    const d = detalharPilar(E.project, 'p2', { ...EN, perdaPct: 10 });
+    const tf = textos(des(d, 'tabela-ferros'));
+    expect(tf).toEqual(expect.arrayContaining(['REBAR SCHEDULE', 'POS', 'N1', 'N2', 'TOTAL ø6.3']));
+    const tp = textos(des(d, 'resumo'));
+    expect(tp).toContain('WEIGHT + 10 % (kg)');
+    expect(tp).toContain('TOTAL WEIGHT');
+  });
+  it('todos os elementos estruturais armados terminam com as duas tabelas', () => {
+    for (const d of [detalharSapata(E.project, 's_p1', EN), detalharBloco(E.project, 'b1', EN), detalharEstaca(E.project, 'e1', EN), detalharLaje(E.project, 'l1', EN)]) {
+      expect(ids(d).slice(-3)).toEqual(['tabela-ferros', 'resumo', 'ganchos']);
+    }
   });
 });

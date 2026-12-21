@@ -1,3 +1,5 @@
+import { desenharQuadroLances } from './pilarQuadro.ts';
+import { desenhosDasTabelas } from './tabelaFerrosDesenho.ts';
 import { findColumnType, gerarArmaduraEstrutural, isColumn, type Project } from '@hestia/model';
 import { chaveOpcoes, comCache } from './cacheDetalhe.ts';
 import { montarContextoPilar } from './pilarContexto.ts';
@@ -21,7 +23,7 @@ export function detalharPilar(project: Project, pilarId: string, opcoes: OpcoesD
     return {
       elementoId: pilarId,
       marca: c.base.marca,
-      desenhos: [desenharSecaoPilar(c), desenharElevacaoPilar(c, 'H'), desenharElevacaoPilar(c, 'B')],
+      desenhos: [desenharSecaoPilar(c), desenharElevacaoPilar(c, 'H'), desenharElevacaoPilar(c, 'B'), desenharQuadroLances(c), ...desenhosDasTabelas(project, pilarId, c.base.marca, c.base.lang, c.base.perfil, opcoes.perdaPct)],
       avisos: c.base.avisos,
     };
   });

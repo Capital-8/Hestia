@@ -218,6 +218,43 @@ export class Pincel {
     } else this.texto({ x: x + gap, y: ym }, texto);
   }
 
+  /**
+   * Texto girado 90 graus (lê de baixo para cima), centrado em `yMid` e com o corpo do texto centrado em `x` (+ `lado`
+   * para afastar). Tela e folha ancoram o texto girado de modos diferentes (tela pelo centro, folha pela linha de base);
+   * o ponto vai a meio caminho, então os dois ficam a menos de meio corpo do alvo. Rotação anti-horária, como nas duas.
+   */
+  textoVertical(x: number, yMid: number, texto: string, opts: { fontMm?: number; cor?: string } = {}): void {
+    const fontMm = opts.fontMm ?? E.texto.corpoMm;
+    const lw = this.m(larguraTextoMm(texto, fontMm));
+    const at = { x: x + this.m(fontMm * 0.175), y: yMid };
+    this.cresce({ x: x - this.m(fontMm * 0.5), y: yMid - lw / 2 });
+    this.cresce({ x: x + this.m(fontMm * 0.5), y: yMid + lw / 2 });
+    this.labels.push({
+      at,
+      text: texto,
+      center: true,
+      rotation: 90,
+      color: opts.cor ?? this.paleta.texto,
+      papel: { escala: this.escala, fontMm },
+    });
+  }
+
+  /** Cota vertical em cm entre `y0` e `y1` na posição `x`, com o valor girado ao lado da linha (como a chamada vertical das barras). */
+  cotaVTextoVertical(y0: number, y1: number, x: number, texto: string, opts: { lado?: 'esq' | 'dir'; fontMm?: number; limites?: [number, number] } = {}): void {
+    this.seg('cota', { x, y: y0 }, { x, y: y1 });
+    this.tique({ x, y: y0 });
+    this.tique({ x, y: y1 });
+    const f = opts.fontMm ?? E.texto.corpoMm;
+    const gap = this.m(0.9 + f * 0.5) * (opts.lado === 'esq' ? -1 : 1);
+    let ym = (y0 + y1) / 2;
+    if (opts.limites) {
+      // O texto pode ser mais comprido que o trecho: fica dentro dos limites do desenho (sem passar da base nem do topo).
+      const meia = this.m(larguraTextoMm(texto, f)) / 2;
+      ym = Math.min(Math.max(ym, opts.limites[0] + meia), Math.max(opts.limites[0] + meia, opts.limites[1] - meia));
+    }
+    this.textoVertical(x + gap, ym, texto, { fontMm: f });
+  }
+
   /** Cota vertical com setas nas pontas (cota de lance/pé-direito): linha, setas cheias e o valor ao lado. */
   cotaVSetas(y0: number, y1: number, x: number, texto: string, opts: { lado?: 'esq' | 'dir' } = {}): void {
     this.seg('cota', { x, y: y0 }, { x, y: y1 });
