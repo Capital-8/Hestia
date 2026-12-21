@@ -92,6 +92,8 @@ import { circulationActions } from '../../apps/web/src/actions/circulation/index
 import { RevisionHost } from '../../apps/web/src/actions/rev.ts';
 import { checagensFluxo } from '../vitrine/lib/fluxos.ts';
 
+const SESSAO_DO_TESTE = `hestia-teste-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
 export interface AmbienteIa {
   readonly base: string;
   readonly modelo: string;
@@ -639,7 +641,13 @@ export async function rodarPedido(opcoes: OpcoesRodarPedido): Promise<ResultadoR
     const executarRequisicao = async (): Promise<RespostaModelo> => {
       const resposta = await fetchImpl(url, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: `Bearer ${ambiente.chave}` },
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${ambiente.chave}`,
+          // Identificação própria do teste e sessão estável por execução (alguns provedores exigem).
+          'user-agent': 'hestia-arquiteto-teste/1.0',
+          'x-opencode-session': SESSAO_DO_TESTE,
+        },
         body: JSON.stringify(corpo),
         signal: controller.signal,
       });
