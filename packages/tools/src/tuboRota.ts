@@ -168,14 +168,16 @@ function pecaFaltando(e: EntradaRota, plano: PlanoCadeia, fams: Record<string, F
     const sob = tuboSob(e.projeto, e.ctx.familia.id, pt.xyz, 1e-6, 1e-6);
     if (!sob) continue;
     const k = ponta === 'a' ? 0 : n - 2;
-    const r = avaliarDerivacao({ a: sob.ext.a, b: sob.ext.b, dn: sob.ext.dn, dominio }, pt.xyz, { a: (pts[k] as PontoTubo).xyz, b: (pts[k + 1] as PontoTubo).xyz, dn: dns[k] as number, dominio }, ponta, regras);
+    const secao = e.ctx.secaoDuto ? { secao: e.ctx.secaoDuto } : {};
+    const r = avaliarDerivacao({ a: sob.ext.a, b: sob.ext.b, dn: sob.ext.dn, dominio, ...(sob.ext.secao ? { secao: sob.ext.secao } : {}) }, pt.xyz, { a: (pts[k] as PontoTubo).xyz, b: (pts[k + 1] as PontoTubo).xyz, dn: dns[k] as number, dominio, ...secao }, ponta, regras);
     if (!r.conexao) return falta(r.aviso);
   }
   for (let k = 1; k < n - 1; k++) {
     const p0 = (pts[k - 1] as PontoTubo).xyz;
     const p1 = (pts[k] as PontoTubo).xyz;
     const p2 = (pts[k + 1] as PontoTubo).xyz;
-    const r = avaliarEncontro({ a: p0, b: p1, dn: dns[k - 1] as number, dominio }, 'b', { a: p1, b: p2, dn: dns[k] as number, dominio }, 'a', regras, fams);
+    const secao = e.ctx.secaoDuto ? { secao: e.ctx.secaoDuto } : {};
+    const r = avaliarEncontro({ a: p0, b: p1, dn: dns[k - 1] as number, dominio, ...secao }, 'b', { a: p1, b: p2, dn: dns[k] as number, dominio, ...secao }, 'a', regras, fams);
     if (!r.conexao) return falta(r.aviso, iguais(dns[k - 1] as number, dns[k] as number) ? null : `Sugestão: mudar o DN do trecho para o da corrida (DN ${dns[k - 1]}).`);
   }
   return null;
@@ -199,7 +201,8 @@ export function conferirCadeia(e: EntradaRota, plano0: PlanoCadeia, avisos: stri
   const excentrica = trechosComExcentrica(e.projeto, talvezExcentrica ? e.regras : null, talvezExcentrica && e.regras ? familiasDasRegras(e.projeto, e.regras) : {}, e.ctx.familia.id, pts, dns);
   const trechos = excentrica.trechos;
   if (excentrica.bloqueio) return { bloqueio: { ...excentrica.bloqueio, naFala: true }, pts, cadeia: [], dns };
-  const cadeia = trechos.map((t, k) => trechoDeTubo(t.de.xyz, t.para.xyz, e.ctx.familia, dns[k] as number, { id: newId('cm'), levelId: e.levelId }));
+  const valoresDuto = e.ctx.secaoDuto ? { valores: { L: e.ctx.secaoDuto.L, A: e.ctx.secaoDuto.A } } : {};
+  const cadeia = trechos.map((t, k) => trechoDeTubo(t.de.xyz, t.para.xyz, e.ctx.familia, dns[k] as number, { id: newId('cm'), levelId: e.levelId, ...valoresDuto }));
   if (cadeia.some((c) => !c)) return { bloqueio: null, pts, cadeia, dns, trechos };
   if (exigirPecas && e.regras) {
     const falta = pecaFaltando(e, plano, familiasDasRegras(e.projeto, e.regras));
@@ -208,7 +211,7 @@ export function conferirCadeia(e: EntradaRota, plano0: PlanoCadeia, avisos: stri
   const regras = e.regras;
   const derivando = a.derivacao === true || b.derivacao === true;
   const joelhos = pts.map((q, k) => (k > 0 && k < pts.length - 1 ? (q.emenda === 'luva' ? (recuosDaEmenda(e.projeto, regras, dns[k - 1] as number) ?? ([0, 0] as [number, number])) : q.emenda === 'bolsa_direta' || q.emenda === 'sem_peca' ? ([0, 0] as [number, number]) : recuosDoJoelho(e.projeto, regras, dns[k - 1] as number, (pts[k - 1] as PontoTubo).xyz, q.xyz, (pts[k + 1] as PontoTubo).xyz, dns[k])) : ([0, 0] as [number, number])));
-  const viabilidade = (de: PontoTubo, para: PontoTubo, dn: number, recuos?: { a: number; b: number }) => viabilidadeDoTrecho(e.projeto, e.ctx.familia, e.ctx.pontas.inicio.dominio, regras, dn, de, para, recuos, e.luvaEmLinha);
+  const viabilidade = (de: PontoTubo, para: PontoTubo, dn: number, recuos?: { a: number; b: number }) => viabilidadeDoTrecho(e.projeto, e.ctx.familia, e.ctx.pontas.inicio.dominio, regras, dn, de, para, recuos, e.luvaEmLinha, e.ctx.secaoDuto);
   for (let k = 0; k < cadeia.length; k++) {
     const viab = viabilidade((trechos[k] as TrechoDeslocado).de, (trechos[k] as TrechoDeslocado).para, dns[k] as number, { a: (joelhos[k] as [number, number])[1], b: (joelhos[k + 1] as [number, number])[0] });
     if (viab.bloqueio) {

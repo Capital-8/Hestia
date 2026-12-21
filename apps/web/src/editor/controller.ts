@@ -1176,7 +1176,7 @@ export class Editor {
       return true;
     }
     // Atalho contextual M12: L dentro de Tubo, Eletroduto ou Bandeja abre Ligar, sem roubar L (Alinhar) do perfil simples.
-    if (!mod && !e.shiftKey && k.toUpperCase() === 'L' && useAtalhos.getState().pendente === '' && (this.tool.id === 'tubo' || this.tool.id === 'eletroduto' || this.tool.id === 'bandeja')) {
+    if (!mod && !e.shiftKey && k.toUpperCase() === 'L' && useAtalhos.getState().pendente === '' && (this.tool.id === 'tubo' || this.tool.id === 'duto' || this.tool.id === 'eletroduto' || this.tool.id === 'bandeja')) {
       this.setTool('ligar');
       return true;
     }

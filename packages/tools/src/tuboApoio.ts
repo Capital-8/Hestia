@@ -1,5 +1,5 @@
 import type { Vec2 } from '@hestia/geom';
-import { comprimentoDoSegmento, dnNominalDaPorta, encaixarLigacoes, ligacoesDoComponenteNoMundo, regrasDeTracadoDoTuboParaDn, regrasDoTuboParaDn, resolverComponente, resolverFamiliaEmCache, type LigacaoNoMundo, type LigacaoResolvida, type PontoSegmento, type RegrasConexao } from '@hestia/engine';
+import { categoriaDaFamilia, comprimentoDoSegmento, dnNominalDaPorta, encaixarLigacoes, ligacoesDoComponenteNoMundo, regrasDeTracadoDoTuboParaDn, regrasDoTuboParaDn, resolverComponente, resolverFamiliaEmCache, type LigacaoNoMundo, type LigacaoResolvida, type PontoSegmento, type RegrasConexao, type SecaoDuto } from '@hestia/engine';
 import { formatQuantity, isComponent, unitsOf, type Familia, type Id, type Project } from '@hestia/model';
 import type { PreviewItem } from './types.ts';
 
@@ -28,6 +28,8 @@ export interface ContextoTraco {
    * peças. A ferramenta Eletroduto continua no modo flexível, sem peças.
    */
   conexoesCorrugado?: boolean;
+  /** Duto: seção L × A (mm) do trecho em curso (redondo: L = A = diâmetro). */
+  secaoDuto?: SecaoDuto;
 }
 
 /**
@@ -44,12 +46,16 @@ export function ehFamiliaDeTubo(f: Pick<Familia, 'categoria' | 'corpos'>): boole
 /**
  * Família que é um TRECHO de tubo/eletroduto pela categoria própria (ou família antiga de trecho cujos corpos são só `tubo`).
  * Marcadores e peças que também têm corpo `tubo` (prumada, luva...) não entram: são PORTA de encaixe e recebem redução, como
- * qualquer aparelho; fiação de quadro também não converte o quadro em trecho.
+ * qualquer aparelho; fiação de quadro também não converte o quadro em trecho. Conexões do tipo (curva, luva, tê...) também
+ * não são trecho mesmo quando a família usa a mesma categoria de disciplina do tubo (caso das famílias elétricas do catálogo).
  */
-export function ehFamiliaDeTrechoDeTubo(f: Pick<Familia, 'categoria' | 'corpos'>): boolean {
-  if (f.categoria === 'tubulacao' || f.categoria === 'eletroduto') return true;
+export function ehFamiliaDeTrechoDeTubo(f: Pick<Familia, 'id' | 'categoria' | 'corpos'>): boolean {
+  if (categoriaDaFamilia(f.id) !== null) return false;
   if (f.categoria === 'conexao_tubo') return false;
   const corpos = f.corpos ?? [];
+  // Família antiga de conexão (curva, luva, tê) fora das regras: todos os corpos são de conexão, não de trecho.
+  if (corpos.length > 0 && corpos.every((c) => c.papel === 'conexao')) return false;
+  if (f.categoria === 'tubulacao' || f.categoria === 'eletroduto') return true;
   return corpos.length > 0 && corpos.every((c) => c.papel === 'tubo');
 }
 
@@ -106,9 +112,38 @@ export function dnNominalDaPonta(p: Project, l: LigacaoAberta): number {
   return Math.round(l.lig.diametro * 1000);
 }
 
-/** Pontas da família para o DN pedido (resolve com `L` de 1 m só para achar as posições); null se não tem duas ligações. */
-export function pontasDoTubo(familia: Familia, dn: number): PontasDoTubo | null {
-  const comp = resolverFamiliaEmCache(familia, { valores: familia.categoria === 'duto' ? { DN: dn, P: 1000 } : { DN: dn, L: 1000 } });
+/** Seção real do duto pela família e pelas opções (redondo: diâmetro em DN; retangular: largura × altura). */
+export function secaoDoDuto(familia: Pick<Familia, 'id' | 'categoria' | 'tipos' | 'tipoPadrao'>, opcoes: { dn?: number; dutoLargura?: number; dutoAltura?: number }): SecaoDuto | undefined {
+  if (familia.categoria !== 'duto') return undefined;
+  if (/retangular/i.test(familia.id)) {
+    const tipoPadrao = familia.tipos.find((t) => t.id === familia.tipoPadrao);
+    const lPadrao = typeof tipoPadrao?.valores.L === 'number' ? tipoPadrao.valores.L : 300;
+    const aPadrao = typeof tipoPadrao?.valores.A === 'number' ? tipoPadrao.valores.A : 200;
+    // Sem largura/altura explícitas, um DN que casa com a largura de um tipo padrão do duto escolhe aquele tipo (conveniência do painel único).
+    const porDn = opcoes.dn !== undefined && opcoes.dn > 0 ? familia.tipos.find((t) => t.valores.L === opcoes.dn) : undefined;
+    const L = opcoes.dutoLargura ?? porDn?.valores.L ?? lPadrao;
+    const A = opcoes.dutoAltura ?? porDn?.valores.A ?? aPadrao;
+    return { L, A };
+  }
+  const d = opcoes.dn !== undefined && opcoes.dn > 0 ? opcoes.dn : 200;
+  return { L: d, A: d };
+}
+
+/** Pontas da família para o DN pedido (resolve com `L`/`P` de 1 m só para achar as posições); null se não tem duas ligações. */
+export function pontasDoTubo(familia: Familia, dn: number, secao?: SecaoDuto): PontasDoTubo | null {
+  const valores = familia.categoria === 'duto'
+    ? (() => {
+        const s = secao ?? (() => {
+          const tipoPadrao = familia.tipos.find((t) => t.id === familia.tipoPadrao);
+          const retangular = /retangular/i.test(familia.id);
+          const L = retangular ? (typeof tipoPadrao?.valores.L === 'number' ? tipoPadrao.valores.L : 300) : (dn > 0 ? dn : 200);
+          const A = retangular ? (typeof tipoPadrao?.valores.A === 'number' ? tipoPadrao.valores.A : 200) : L;
+          return { L, A };
+        })();
+        return { L: s.L, A: s.A, P: 1000 };
+      })()
+    : { DN: dn, L: 1000 };
+  const comp = resolverFamiliaEmCache(familia, { valores });
   const ligs = [...comp.ligacoes ?? []].sort((a, b) => a.posicao[2] - b.posicao[2]);
   const inicio = ligs[0];
   const fim = ligs[ligs.length - 1];

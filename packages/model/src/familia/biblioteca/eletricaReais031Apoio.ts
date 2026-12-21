@@ -135,8 +135,8 @@ export function lig(
   return ligacaoEletrica(id, nome, 'eletroduto', posicao, direcao, { diametro, ...extra });
 }
 
-export function ligEletrocalha(id: string, nome: string, posicao: Ponto3, direcao: Ponto3): Ligacao {
-  return ligacaoCalha(id, nome, posicao, direcao);
+export function ligEletrocalha(id: string, nome: string, posicao: Ponto3, direcao: Ponto3, extra: Partial<Ligacao> = {}): Ligacao {
+  return ligacaoCalha(id, nome, posicao, direcao, extra);
 }
 
 /** Símbolo 2D de planta (contorno retangular ou círculo) com o mesmo envelope do corpo. */
@@ -195,30 +195,50 @@ export function familiaReal(d: DadosReais): Familia {
   };
 }
 
-/** Perfil de tubo corrugado real: parede ondulada senoidal no plano (u = raio, v = z), girada 360° em torno do eixo Z. */
-export function perfilCorrugado(L: string, nOndas: string, amp: string, de: string, esp: string, N = 32): Perfil {
-  const pontos: Array<[string, string]> = [];
-  const onda = (k: number): string => `(${amp} * sin(360 * ${P(k)} / ${P(N)} * ${nOndas}))`;
-  for (let k = 0; k <= N; k++) pontos.push([`(${de} / 2 + ${onda(k)})`, `${P(k)} * ${L} / ${P(N)}`]);
-  for (let k = N; k >= 0; k--) pontos.push([`(${de} / 2 - ${esp} + ${onda(k)})`, `${P(k)} * ${L} / ${P(N)}`]);
-  return { tipo: 'poligono', pontos };
+/** Ondas por módulo do corrugado e passo entre cristas (múltiplo do De: mais ondas num tubo fino, poucas triângulos por metro). */
+const ONDAS_POR_MODULO = 16;
+const PASSO_CORRUGADO = 'max(De * 1.2, 26)';
+
+/**
+ * Parâmetros derivados do corrugado (calculados uma vez por trecho, não um por ponto do perfil): `nMod` módulos de 16 ondas
+ * cobrem L com passo ~1,2·De (no mínimo `minOndas` ondas no trecho), `lMod` é o comprimento de cada módulo, `zOnda` a meia onda,
+ * e `rc`/`ri`/`rv` os raios de crista, da parede interna e de vale (crista − `amp`, nunca abaixo da parede interna). `de`, `di` e `amp` são expressões.
+ */
+export function parametrosCorrugados(de: string, di: string, amp: string, minOndas = '0'): Parametro[] {
+  return [
+    derivado('nMod', 'Módulos de ondas', `max(1, round(max(L / (${PASSO_CORRUGADO}), ${minOndas}) / ${ONDAS_POR_MODULO}))`),
+    derivado('lMod', 'Comprimento do módulo de ondas', 'L / nMod'),
+    derivado('zOnda', 'Meia onda', `lMod / ${2 * ONDAS_POR_MODULO}`),
+    derivado('rc', 'Raio das cristas', `${de} / 2`),
+    derivado('ri', 'Raio da parede interna', `${di} / 2`),
+    derivado('rv', 'Raio dos vales', `max(ri + 0.2, ${de} / 2 - ${amp})`),
+  ];
 }
 
-/** Perfil U de chapa dobrada (largura P em X, altura A em Y, chapa e; aberto em +Y). */
-export function perfilU(largura = 'P', altura = 'A', esp = 'e'): Perfil {
-  return {
-    tipo: 'poligono',
-    pontos: [
-      [`-${largura} / 2`, `${altura} / 2`],
-      [`-${largura} / 2`, `-${altura} / 2`],
-      [`${largura} / 2`, `-${altura} / 2`],
-      [`${largura} / 2`, `${altura} / 2`],
-      [`${largura} / 2 - ${esp}`, `${altura} / 2`],
-      [`${largura} / 2 - ${esp}`, `-${altura} / 2 + ${esp}`],
-      [`-${largura} / 2 + ${esp}`, `-${altura} / 2 + ${esp}`],
-      [`-${largura} / 2 + ${esp}`, `${altura} / 2`],
-    ],
-  };
+/**
+ * Corpos do tubo corrugado: parede externa em onda triangular (crista `rc`, vale `rv`) e parede interna lisa (`ri`), em UM
+ * módulo de 16 ondas repetido ao longo de L (`nMod`, `lMod`, `zOnda`, `rc`, `rv` e `ri` vêm de `parametrosCorrugados`). 8 segmentos
+ * na volta: a normal é suave e a silhueta de um tubo de 20–32 mm não revela o octógono. Cada módulo termina em crista, então a
+ * onda continua sem emenda no módulo seguinte.
+ */
+export function corposCorrugados(material: string): Corpo[] {
+  const n = 2 * ONDAS_POR_MODULO;
+  const z = (k: number): string => (k === 0 ? '0' : `${k} * zOnda`);
+  const pontos: Array<[string, string]> = [];
+  for (let k = 0; k <= n; k++) pontos.push([k % 2 === 1 ? 'rv' : 'rc', z(k)]);
+  pontos.push(['ri', z(n)], ['ri', z(0)]);
+  return [
+    corpo(
+      'tubo',
+      'Corrugado ondulado',
+      'tubo',
+      { tipo: 'revolucao', perfil: { tipo: 'poligono', pontos }, angulo: '360', segmentos: '8' },
+      ['0', '0', '(i - 1) * lMod'],
+      material,
+      undefined,
+      { repetir: 'nMod' },
+    ),
+  ];
 }
 
 export { derivado } from './novosApoio.ts';

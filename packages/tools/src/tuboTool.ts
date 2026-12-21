@@ -10,7 +10,7 @@ import { alertaDeAngulo, avisoComSugestao, itensDoBloqueio, type BloqueioTubo } 
 import { faceDaSuperficie, type Eixo3D, type Face3D } from './traco3d.ts';
 import { guiasSegmentos3d, textoCotaAbsoluta3d } from './tuboEixo3dGuias.ts';
 import { eixoDaSeta, mensagemDoCampo, promptDoCampo, proximoCampo, resolverDigitacao3d, type CampoValor3D } from './tuboTraco3dDigitacao.ts';
-import { dominioDaPorta, ehFamiliaDeTrechoDeTubo, fantasmaDoTrecho, ligacaoProxima, ligacoesAbertasDoDominio, podeEncaixeDnNaPorta, pontasDoTubo, regrasDoDominio, semOrigem, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
+import { dominioDaPorta, ehFamiliaDeTrechoDeTubo, fantasmaDoTrecho, ligacaoProxima, ligacoesAbertasDoDominio, podeEncaixeDnNaPorta, pontasDoTubo, regrasDoDominio, secaoDoDuto, semOrigem, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
 import { itensDePortas } from './tuboPortas.ts';
 import { encaixarDnNaPorta } from './tuboEncaixeDn.ts';
 import { aparar, derivarNoMeio, garantirFamilias, inserirConexao, type Aparo } from './tuboDerivacao.ts';
@@ -160,9 +160,13 @@ export class TuboTool extends ToolBase {
     return ok;
   }
 
+  private get dica3d(): 'tl_3d_pipe_hint' | 'tl_3d_duto_hint' {
+    return this.cfg.dica3d ?? 'tl_3d_pipe_hint';
+  }
+
   override start(): void {
     this.reset();
-    this.env.say(this.t('tl_3d_pipe_hint'));
+    this.env.say(this.t(this.dica3d));
   }
 
   preview3d(): SegmentoPrevia3D[] {
@@ -237,7 +241,7 @@ export class TuboTool extends ToolBase {
       this.env.say(`${this.cfg.nome}: ${this.t('tl_msg_tubo_pontalete_nao_continuo', { nome: familiaDaBiblioteca(id)?.nome ?? id })}`);
       return null;
     }
-    const chave = `${this.cfg.id}|${id}|${this.opc.dn}|${this.env.options().componentFamilyId ?? ''}|${fams?.[id] !== undefined ? 'p' : 'b'}`;
+    const chave = `${this.cfg.id}|${id}|${this.opc.dn}|${this.opc.dutoLargura ?? ''}x${this.opc.dutoAltura ?? ''}|${this.env.options().componentFamilyId ?? ''}|${fams?.[id] !== undefined ? 'p' : 'b'}`;
     const cache = this.contextoCache;
     if (cache && cache.projeto === projeto && cache.chave === chave) return cache.valor;
     // Sem a família no projeto, usa a da biblioteca MEP (ela entra no projeto junto com o primeiro trecho, em `criar`).
@@ -251,7 +255,8 @@ export class TuboTool extends ToolBase {
       this.env.say(`${this.cfg.nome}: ${bitola.motivo}`);
       return null;
     }
-    const pontas = pontasDoTubo(familia, this.opc.dn);
+    const secaoDuto = secaoDoDuto(familia, this.opc);
+    const pontas = pontasDoTubo(familia, this.opc.dn, secaoDuto);
     if (!pontas) {
       this.env.say(`${this.cfg.nome}: a família escolhida precisa de duas ligações (início e fim).`);
       return null;
@@ -259,7 +264,7 @@ export class TuboTool extends ToolBase {
     // A ponta do trecho em curso nasce com o DN do painel. Sem ele a captura de porta compararia o diâmetro do tubo (DN, 20 mm)
     // com o `De` da caixa/dispositivo (25 mm para o DN 20) e recusaria a entrada mesmo com bitola nominal igual.
     const comDn = (l: typeof pontas.inicio): typeof pontas.inicio => ({ ...l, dnNominal: this.opc.dn });
-    const valor: ContextoTraco = { familia, pontas: { inicio: comDn(pontas.inicio), fim: comDn(pontas.fim) }, conexoesCorrugado: this.cfg.id !== 'eletroduto' };
+    const valor: ContextoTraco = { familia, pontas: { inicio: comDn(pontas.inicio), fim: comDn(pontas.fim) }, conexoesCorrugado: this.cfg.id !== 'eletroduto', ...(secaoDuto ? { secaoDuto } : {}) };
     this.contextoCache = { projeto, chave, valor };
     return valor;
   }
@@ -500,7 +505,7 @@ export class TuboTool extends ToolBase {
       this.face3d = face ? faceDaSuperficie(this.env.project(), face) : null;
       this.ultimoClique = { xyz: [...pt.xyz], t: agora };
       const sobreFace = this.face3d ? ` ${this.t('tl_3d_on_face_hint')}` : '';
-      this.env.say(`${this.cfg.nome}: ${this.t('tl_3d_pipe_hint')}${sobreFace}`);
+      this.env.say(`${this.cfg.nome}: ${this.t(this.dica3d)}${sobreFace}`);
       return;
     }
     const criou = this.criar(ctx, this.inicio, pt);
@@ -544,10 +549,11 @@ export class TuboTool extends ToolBase {
       return direto();
     }
     const domReg = domOutro ?? undefined;
+    const secaoNovo = novo.secao ?? ctx.secaoDuto;
     const r = avaliarEncontro(
-      { a: ext.a, b: ext.b, dn: ext.dn, ...(domReg ? { dominio: domReg } : {}) },
+      { a: ext.a, b: ext.b, dn: ext.dn, ...(domReg ? { dominio: domReg } : {}), ...(ext.secao ? { secao: ext.secao } : {}) },
       pt.alvo.ligacaoId === ext.idA ? 'a' : 'b',
-      { a: novo.a, b: novo.b, dn: novo.dn, dominio: meuDominio },
+      { a: novo.a, b: novo.b, dn: novo.dn, dominio: meuDominio, ...(secaoNovo ? { secao: secaoNovo } : {}) },
       ponta,
       regras,
       projeto.componentFamilies,
@@ -615,7 +621,7 @@ export class TuboTool extends ToolBase {
       `${q.xyz.join(',')}|${q.derivacao === true ? 'd' : ''}|${q.alvo !== null ? `${q.alvo.componentId}:${q.alvo.ligacaoId}` : ''}|${q.direcao?.join(',') ?? ''}|${q.emenda ?? ''}|${q.saidaDeTubo?.join(',') ?? ''}`;
     return [
       this.id, ctx.familia.id, ctx.pontas.inicio.id, ctx.pontas.fim.id,
-      this.opc.dn, this.opc.z, this.opc.modoCota, this.opc.declividade, this.opc.usarDeclividadePadrao === true ? '1' : '0',
+      this.opc.dn, `${ctx.secaoDuto?.L ?? ''}x${ctx.secaoDuto?.A ?? ''}`, this.opc.z, this.opc.modoCota, this.opc.declividade, this.opc.usarDeclividadePadrao === true ? '1' : '0',
       this.opc.embutido === false ? '0' : '1', this.declividade(ctx), this.env.levelId(), this.uiLang(),
       ponto(a), ponto(b),
     ].join('|');
@@ -709,7 +715,7 @@ export class TuboTool extends ToolBase {
           // Pontos REAIS do trecho: o eixo do projeto mais o deslocamento das reduções excêntricas (B6b); sem elas são os pontos clicados.
           const de = (v.trechos?.[k]?.de ?? pts[k]) as PontoTubo;
           const para = (v.trechos?.[k]?.para ?? pts[k + 1]) as PontoTubo;
-          const novo: TrechoEncontro = { a: de.xyz, b: para.xyz, dn: dns[k] as number };
+          const novo: TrechoEncontro = { a: de.xyz, b: para.xyz, dn: dns[k] as number, ...(ctx.secaoDuto ? { secao: ctx.secaoDuto } : {}) };
           this.env.exec({ type: 'addComponent', component: c });
           // O início de cada trecho liga ao fim do anterior pelo mesmo caminho dos cantos em L (`ligarPonta`).
           const anterior = cadeia[k - 1];

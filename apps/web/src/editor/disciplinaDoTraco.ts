@@ -14,7 +14,7 @@ import { planViewIdDe } from './viewIdentity.ts';
  */
 
 /** Categoria gráfica da rede que cada ferramenta de traçado desenha. */
-const CATEGORIA_DO_TRACO: Readonly<Record<string, GraphicsCategory>> = { tubo: 'plumbingFixture', eletroduto: 'electricalFixture' };
+const CATEGORIA_DO_TRACO: Readonly<Record<string, GraphicsCategory>> = { tubo: 'plumbingFixture', duto: 'mechanicalEquipment', eletroduto: 'electricalFixture' };
 
 /**
  * Disciplina que a rede precisaria ter ao ativar a ferramenta `id`, ou null quando nada deve ser avisado (não é ferramenta de rede, a vista não

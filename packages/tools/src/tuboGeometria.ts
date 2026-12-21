@@ -1,5 +1,6 @@
-import { dominioDaFamiliaDeTubo, ligacaoNoMundo, resolverComponente, type PontoSegmento } from '@hestia/engine';
-import { isComponent, levelElevation, type Component, type Familia, type Id, type Project } from '@hestia/model';
+import { dominioDaFamiliaDeTubo, ligacaoNoMundo, resolverComponente, type PontoSegmento, type SecaoDuto } from '@hestia/engine';
+import { isComponent, levelElevation, type Component, type Id, type Project } from '@hestia/model';
+import { ehFamiliaDeTrechoDeTubo } from './tuboApoio.ts';
 
 /* Geometria dos tubos do projeto usada pela ferramenta Tubo e pela verificação de viabilidade (extraída do `tuboTool.ts` na ficha B2). */
 
@@ -23,15 +24,21 @@ export interface ExtremosTubo {
   dn: number;
   idA: string;
   idB: string;
+  /** Duto: seção real L × A (mm) resolvida da instância; ausente nos tubos comuns. */
+  secao?: SecaoDuto;
 }
 
 /** Extremos da instância de tubo `c`; null se a família não tem duas ligações. */
 export function extremosDoTubo(p: Project, c: Component): ExtremosTubo | null {
-  const ligs = [...(resolverComponente(p, c).ligacoes ?? [])].sort((x, y) => x.posicao[2] - y.posicao[2]);
+  const res = resolverComponente(p, c);
+  const ligs = [...(res.ligacoes ?? [])].sort((x, y) => x.posicao[2] - y.posicao[2]);
   const i = ligs[0];
   const f = ligs[ligs.length - 1];
   if (ligs.length < 2 || !i || !f) return null;
-  return { a: ligacaoNoMundo(i, c).posicaoMundo, b: ligacaoNoMundo(f, c).posicaoMundo, dn: typeof c.values?.DN === 'number' ? c.values.DN : 0, idA: i.id, idB: f.id };
+  const l = res.env.L;
+  const a = res.env.A;
+  const secao: SecaoDuto | undefined = res.categoria === 'duto' && typeof l === 'number' && typeof a === 'number' && l > 0 && a > 0 ? { L: l, A: a } : undefined;
+  return { a: ligacaoNoMundo(i, c).posicaoMundo, b: ligacaoNoMundo(f, c).posicaoMundo, dn: typeof c.values?.DN === 'number' ? c.values.DN : 0, idA: i.id, idB: f.id, ...(secao ? { secao } : {}) };
 }
 
 /** Tubo indexado pelo sistema: a instância e os extremos já resolvidos uma vez por projeto. */
@@ -41,14 +48,6 @@ export interface TuboIndexado {
 }
 
 const INDICE_TUBOS = new WeakMap<Project, Map<string, readonly TuboIndexado[]>>();
-
-const ehFamiliaDeTubo = (f: Familia | undefined): boolean => {
-  if (f === undefined) return false;
-  if (f.categoria === 'tubulacao' || f.categoria === 'eletroduto') return true;
-  const corpos = f.corpos ?? [];
-  if (!corpos.some((c) => c.papel === 'tubo')) return false;
-  return f.categoria === 'conexao_tubo' || corpos.every((c) => c.papel === 'tubo');
-};
 
 function chaveDeFamilia(p: Project, familiaId: string): { chave: string; dominio: string | null } {
   const dominio = dominioDaFamiliaDeTubo(familiaId, p);
@@ -79,7 +78,7 @@ function tubosDaChave(p: Project, chave: string, dominio: string | null, familia
       if (dom !== dominio) continue;
     }
     const fam = p.componentFamilies?.[e.familyId];
-    if (fam && !ehFamiliaDeTubo(fam)) continue;
+    if (fam && !ehFamiliaDeTrechoDeTubo(fam)) continue;
     const ext = extremosDoTubo(p, e);
     if (ext) lista.push({ c: e, ext });
   }

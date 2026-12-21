@@ -1,12 +1,12 @@
 import type { Familia } from '@hestia/model';
 import { catalogoDaSerie, type MotivoPecaFaltante, type PecaDaComposicao } from './catalogoConexoes.ts';
 import type { PontoSegmento } from './orientarSegmento.ts';
-import { posicionarConexao, TOLERANCIA_ANGULO, type ConexaoEncontro, type PosicaoConexao, type RegrasConexao, type TipoConexao } from './posicaoConexao.ts';
+import { posicionarConexao, TOLERANCIA_ANGULO, type ConexaoEncontro, type PosicaoConexao, type RegrasConexao, type SecaoDuto, type TipoConexao } from './posicaoConexao.ts';
 import { resolverNo, type SolucaoNo } from './resolvedorNo.ts';
 
 // `posicionarConexao` e os tipos da decisão moraram aqui até a ficha B2; seguem exportados daqui (e do índice) como antes.
 export { posicionarConexao, TOLERANCIA_ANGULO };
-export type { ConexaoEncontro, PosicaoConexao, RegrasConexao, TipoConexao };
+export type { ConexaoEncontro, PosicaoConexao, RegrasConexao, SecaoDuto, TipoConexao };
 
 /*
  * Conexões automáticas de tubos (ficha C6, CONTRATO §7): dado o encontro de trechos, decide qual conexão da família do domínio
@@ -52,6 +52,8 @@ export interface TrechoEncontro {
   dn: number;
   /** Sistema/domínio do trecho; trechos de sistemas diferentes nunca formam nó. */
   dominio?: string;
+  /** Duto: seção real L × A (mm), aditivo; sem ela vale só o DN. */
+  secao?: SecaoDuto;
 }
 
 /** Resultado de uma avaliação: a conexão (ou `null`) e o aviso em português quando não há conexão a inserir. */
@@ -111,8 +113,8 @@ export function avaliarEncontro(trechoA: TrechoEncontro, pontaA: 'a' | 'b', trec
       no: {
         tipo: 'encontro',
         trechos: [
-          { direcao: sai(trechoA, pontaA), dn: trechoA.dn, ...(trechoA.dominio === undefined ? {} : { dominio: trechoA.dominio }) },
-          { direcao: sai(trechoB, pontaB), dn: trechoB.dn, ...(trechoB.dominio === undefined ? {} : { dominio: trechoB.dominio }) },
+          { direcao: sai(trechoA, pontaA), dn: trechoA.dn, ...(trechoA.dominio === undefined ? {} : { dominio: trechoA.dominio }), ...(trechoA.secao === undefined ? {} : { secao: trechoA.secao }) },
+          { direcao: sai(trechoB, pontaB), dn: trechoB.dn, ...(trechoB.dominio === undefined ? {} : { dominio: trechoB.dominio }), ...(trechoB.secao === undefined ? {} : { secao: trechoB.secao }) },
         ],
       },
     }),
@@ -140,8 +142,9 @@ export function avaliarDerivacao(principal: TrechoEncontro, ponto: PontoSegmento
           rumoB: vetor(ponto, principal.b),
           dn: principal.dn,
           ...(principal.dominio === undefined ? {} : { dominio: principal.dominio }),
+          ...(principal.secao === undefined ? {} : { secao: principal.secao }),
         },
-        ramal: { direcao: dirRamal, dn: ramal.dn, ...(ramal.dominio === undefined ? {} : { dominio: ramal.dominio }) },
+        ramal: { direcao: dirRamal, dn: ramal.dn, ...(ramal.dominio === undefined ? {} : { dominio: ramal.dominio }), ...(ramal.secao === undefined ? {} : { secao: ramal.secao }) },
       },
     }),
   );

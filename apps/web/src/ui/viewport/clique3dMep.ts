@@ -4,7 +4,7 @@
  */
 
 /** Ferramentas de traçado MEP: o clique no 3D pertence à ferramenta, não à seleção. */
-export const FERRAMENTAS_DE_TRACADO_MEP: ReadonlySet<string> = new Set(['tubo', 'eletroduto', 'ligar']);
+export const FERRAMENTAS_DE_TRACADO_MEP: ReadonlySet<string> = new Set(['tubo', 'duto', 'eletroduto', 'ligar']);
 
 export function ferramentaDeTracadoMep(id: string): boolean {
   return FERRAMENTAS_DE_TRACADO_MEP.has(id);

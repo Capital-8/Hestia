@@ -248,7 +248,7 @@ export function OptionsBar(): ReactElement {
     <div className="optbar" role="group" aria-label={t('pro_tool_options')}>
       <span className="tool-name">{toolLabel(tool, lang)}</span>
       {view === 'section' && ['tubo', 'eletroduto', 'ligar', 'pecaLinha', 'component'].includes(tool) && <ProfundidadeVistaCampo compacto />}
-      {(tool === 'tubo' || tool === 'eletroduto') && <TuboTraco3dOptions />}
+      {(tool === 'tubo' || tool === 'duto' || tool === 'eletroduto') && <TuboTraco3dOptions />}
       {areaPlan && <span style={{ color: 'var(--fg-soft)' }}>{t('pro_area_plan_note')}</span>}
       {areaPlan && <button className="btn small" onClick={() => useUi.setState({ dialog: 'cotasAuto' })} title={t('pro_auto_dim_title')}>{t('pro_auto_dim_btn')}</button>}
       {tool === 'wall' && (

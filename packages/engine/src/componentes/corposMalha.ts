@@ -39,6 +39,21 @@ export function marcarDetalhePequenoReduzido(corpos: readonly CorpoResolvido[]):
 
 type Resultado = { ok: true; malha: Malha } | { ok: false; erro: string };
 
+/*
+ * Malha local do corpo resolvido, guardada por objeto: a resolução da família já monta a malha para medir a caixa dos corpos e o
+ * desenho monta a MESMA lista logo depois; sem isto cada corpo era triangulado duas vezes. O corpo resolvido não muda depois de
+ * criado; a malha guardada só é lida (`noQuadro` copia) e a chave inclui a redução de detalhe, que muda a malha.
+ */
+const MALHA_LOCAL_DO_CORPO = new WeakMap<object, { reduzido: boolean; resultado: Resultado }>();
+
+function malhaDoCorpoGuardada(corpo: CorpoResolvido, reduzirPequenos: boolean): Resultado {
+  const guardada = MALHA_LOCAL_DO_CORPO.get(corpo);
+  if (guardada !== undefined && guardada.reduzido === reduzirPequenos) return guardada.resultado;
+  const resultado = malhaDoCorpo(corpo, reduzirPequenos);
+  MALHA_LOCAL_DO_CORPO.set(corpo, { reduzido: reduzirPequenos, resultado });
+  return resultado;
+}
+
 function malhaDoCorpo(corpo: CorpoResolvido, reduzirPequenos: boolean): Resultado {
   const f = corpo.forma;
   switch (f.tipo) {
@@ -263,7 +278,7 @@ export function malhaDosCorpos(corpos: CorpoResolvido[], opcoes: OpcoesMalhaDosC
     opcoes.reduzirPequenos === true || (opcoes.reduzirPequenos !== false && CORPOS_COM_DETALHE_REDUZIDO.has(corpo));
 
   corpos.forEach((corpo, indice) => {
-    const r = malhaDoCorpo(corpo, reduzirDe(corpo));
+    const r = malhaDoCorpoGuardada(corpo, reduzirDe(corpo));
     if (!r.ok) {
       erros.push(`corpos[${corpo.id}]: ${r.erro}`);
       return;

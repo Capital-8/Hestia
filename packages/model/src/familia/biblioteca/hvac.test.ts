@@ -115,7 +115,7 @@ const TAMANHO_ESPERADO: Record<string, (env: Env) => number> = {
   fam_duto_redondo: (env) => L(env) - 2 * E(env),
   fam_duto_curva_retangular: (env) => L(env),
   fam_duto_curva_redonda: (env) => L(env) - 2 * E(env),
-  fam_duto_reducao: (env) => L(env),
+  fam_duto_reducao: (env) => L(env) - 2 * E(env),
   fam_difusor_quadrado: (env) => L(env) - 2 * E(env),
   fam_difusor_redondo: (env) => L(env) - 2 * E(env),
   fam_grelha: (env) => L(env) - 2 * E(env),
@@ -177,8 +177,8 @@ describe('HVAC: ligações por tipo', () => {
     const f = porId('fam_duto_reducao');
     const env = ambiente(f, 'd200_150');
     const [entrada, saida] = f.ligacoes ?? [];
-    expect(numero(entrada?.diametro ?? '0', env)).toBe(200);
-    expect(numero(saida?.diametro ?? '0', env)).toBe(150);
+    expect(numero(entrada?.diametro ?? '0', env)).toBeCloseTo(198.4, 5);
+    expect(numero(saida?.diametro ?? '0', env)).toBeCloseTo(148.4, 5);
   });
 
   it('split: linhas de líquido e gás em refrigerante, e saída de ar em ar_insuflamento', () => {

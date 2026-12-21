@@ -1,4 +1,4 @@
-import { avaliarDerivacao, categoriaDaFamilia, avaliarEncontro, chaveComprimentoDaFamilia, dominioDaFamiliaDeTubo, listarProblemasDeViabilidade, posicionarConexao, resolverFamiliaEmCache, tipoDaFamiliaDeTubo, trechoMinimoDe, type DeclividadeViabilidade, type PrumadaViabilidade, type RegrasConexao, type TrechoEncontro, type TrechoViabilidade } from '@hestia/engine';
+import { avaliarDerivacao, categoriaDaFamilia, avaliarEncontro, chaveComprimentoDaFamilia, dominioDaFamiliaDeTubo, listarProblemasDeViabilidade, posicionarConexao, resolverFamiliaEmCache, tipoDaFamiliaDeTubo, trechoMinimoDe, type DeclividadeViabilidade, type PrumadaViabilidade, type RegrasConexao, type SecaoDuto, type TrechoEncontro, type TrechoViabilidade } from '@hestia/engine';
 import { familiaDaBiblioteca, isComponent, type Component, type Familia, type Project } from '@hestia/model';
 import { ehFamiliaDeTrechoDeTubo } from './tuboApoio.ts';
 import { extremosDoTubo, tuboSob, type ExtremosTubo, type PontoTubo } from './tuboGeometria.ts';
@@ -84,9 +84,9 @@ export function motivoTrechoLongo(familia: Pick<Familia, 'id' | 'parametros'>, a
  * Confere o trecho `a`→`b` de `familia` (DN em mm) antes de ser gravado. `regras` null (domínio sem conexão automática) = nada a
  * conferir além da declividade. Não grava nada e não lança.
  */
-export function viabilidadeDoTrecho(projeto: Project, familia: Familia, dominio: string, regras: RegrasConexao | null, dn: number, a: PontoTubo, b: PontoTubo, internos: { a: number; b: number } = { a: 0, b: 0 }, luvaEmLinha = false): ViabilidadeDoTrecho {
+export function viabilidadeDoTrecho(projeto: Project, familia: Familia, dominio: string, regras: RegrasConexao | null, dn: number, a: PontoTubo, b: PontoTubo, internos: { a: number; b: number } = { a: 0, b: 0 }, luvaEmLinha = false, secao?: SecaoDuto): ViabilidadeDoTrecho {
   // O comprimento máximo da família é resolvido antes por `emendarCadeia` (divisão automática em segmentos); aqui só restam os recuos reais.
-  const novo: TrechoEncontro = { a: a.xyz, b: b.xyz, dn, dominio };
+  const novo: TrechoEncontro = { a: a.xyz, b: b.xyz, dn, dominio, ...(secao ? { secao } : {}) };
   // `internos`: recuos (m) já impostos às pontas do trecho por joelhos da própria prumada (ficha B4), que ainda não estão no projeto.
   const recuoNovo = { ...internos };
   const partes: ParteDoTubo[] = [];
@@ -95,7 +95,7 @@ export function viabilidadeDoTrecho(projeto: Project, familia: Familia, dominio:
     if (pt.derivacao) {
       const sob = tuboSob(projeto, familia.id, pt.xyz, 1e-6, 1e-6);
       if (!sob) return;
-      const r = avaliarDerivacao({ a: sob.ext.a, b: sob.ext.b, dn: sob.ext.dn, dominio }, pt.xyz, novo, ponta, regras);
+      const r = avaliarDerivacao({ a: sob.ext.a, b: sob.ext.b, dn: sob.ext.dn, dominio, ...(sob.ext.secao ? { secao: sob.ext.secao } : {}) }, pt.xyz, novo, ponta, regras);
       const fam = r.conexao ? familiaDaConexao(projeto, r.conexao.familiaId) : undefined;
       const pos = r.conexao && fam ? posicionarConexao(fam, pt.xyz, r.conexao) : null;
       if (!pos) return;
@@ -110,7 +110,7 @@ export function viabilidadeDoTrecho(projeto: Project, familia: Familia, dominio:
     const ext: ExtremosTubo | null = mesmoSistema ? extremosDoTubo(projeto, outro) : null;
     if (!ext) return;
     const lado = pt.alvo.ligacaoId === ext.idA ? 'a' : 'b';
-    const r = avaliarEncontro({ a: ext.a, b: ext.b, dn: ext.dn, dominio }, lado, novo, ponta, regras);
+    const r = avaliarEncontro({ a: ext.a, b: ext.b, dn: ext.dn, dominio, ...(ext.secao ? { secao: ext.secao } : {}) }, lado, novo, ponta, regras);
     // Sem conexão (ou luva que a ferramenta não insere): o tubo liga direto, sem recuo.
     if (!r.conexao || (r.conexao.tipo === 'luva' && !luvaEmLinha)) return;
     const fam = familiaDaConexao(projeto, r.conexao.familiaId);
