@@ -169,7 +169,8 @@ export function partsOf(list: PlanDrawList, to: (q: Vec2) => SheetPoint, theme: 
       at = shifted(base, l.dx ?? 0, l.dy ?? 0);
     }
     const sizeMm = papel?.fontMm !== undefined ? papel.fontMm : l.fontPx !== undefined ? l.fontPx / SHEET_PX_PER_MM : LABEL_MM;
-    const rotation = -(l.rotation ?? 0);
+    // Anti-horário, como na tela (PlanLabels gira -rotation em CSS, que é horário) e no PDF.
+    const rotation = l.rotation ?? 0;
     const color = l.color ?? (l.tone === 'soft' ? mix(theme.ink, theme.bg, 0.45) : theme.ink);
     const badge = badgeOf(l, at, sizeMm, color, rotation);
     if (badge?.fill) badgeFills.push(badge.fill);

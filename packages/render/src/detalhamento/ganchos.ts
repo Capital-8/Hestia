@@ -1,6 +1,6 @@
 import type { Vec2 } from '@hestia/geom';
 import { comprimentoRetoGanchoM } from '@hestia/model';
-import { ESTILO_DESENHO_DETALHAMENTO, textoBitola, textoCotaMm, larguraTextoMm } from './estilo.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, textoBitola, textoCotaMm, larguraTextoMm, type PerfilCor } from './estilo.ts';
 import { arredondar, contornoDaBarra } from './geometriaBarra.ts';
 import type { Lang } from '../i18n.ts';
 import { Pincel } from './pincel.ts';
@@ -62,8 +62,12 @@ function ganchoTipico(p: Pincel, o: Vec2, angulo: number, bitolaM: number, perna
 
 /** Detalhe típico dos ganchos de 90, 135 e 180 graus com a tabela de comprimentos retos por bitola usada na viga. */
 export function desenharGanchos(c: ContextoViga): DesenhoDetalhe {
+  return desenharGanchosDe(bitolasDaViga(c), c);
+}
+
+/** O mesmo detalhe para qualquer elemento: bitolas usadas, idioma e perfil de cor. */
+export function desenharGanchosDe(bitolas: readonly number[], c: { lang: Lang; perfil: PerfilCor }): DesenhoDetalhe {
   const p = new Pincel(ESCALA_GANCHOS, c.perfil);
-  const bitolas = bitolasDaViga(c);
   const ref = (bitolas[bitolas.length - 1] ?? 10) / 1000;
   const ganchos: Array<[number, string, string | null]> = [
     [90, 'a', null],

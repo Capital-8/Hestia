@@ -4,7 +4,7 @@ import type { Lang } from '../i18n.ts';
 import type { PerfilCor } from './estilo.ts';
 
 /** Tipo de cada desenho do conjunto de detalhamento de um elemento. */
-export type TipoDesenhoDetalhe = 'elevacao' | 'corte' | 'forma' | 'ganchos' | 'simbologia';
+export type TipoDesenhoDetalhe = 'elevacao' | 'corte' | 'forma' | 'ganchos' | 'simbologia' | 'tabela';
 
 /** Caixa de um desenho em unidades do desenho (metros reais), y para cima. */
 export interface CaixaDesenho {
@@ -53,4 +53,6 @@ export interface OpcoesDetalhe {
   escalaCorte?: number;
   /** Marcas de elementos iguais ao detalhado (P3=P4=P5): entram no título. */
   marcasIguais?: string[];
+  /** Acréscimo percentual de perda mostrado no cabeçalho do peso (padrão 0). */
+  perdaPct?: number;
 }

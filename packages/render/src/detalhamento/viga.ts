@@ -1,3 +1,4 @@
+import { desenhosDasTabelas } from './tabelaFerrosDesenho.ts';
 import { findBeamType, gerarArmaduraEstrutural, isBeam, type Project } from '@hestia/model';
 import type { DesenhoDetalhe, DetalheViga, OpcoesDetalhe } from './tipos.ts';
 import { desenharFormaLongitudinal, temForma } from './formaBarra.ts';
@@ -17,7 +18,7 @@ interface Entrada {
 
 const CACHE = new WeakMap<object, Map<string, Entrada>>();
 
-const chaveOpcoes = (o: OpcoesDetalhe, p: Project): string => `${o.lang ?? p.lang ?? 'pt'}|${o.perfil ?? 'mono'}|${o.escalaElevacao ?? 50}|${o.escalaCorte ?? 25}`;
+const chaveOpcoes = (o: OpcoesDetalhe, p: Project): string => `${o.lang ?? p.lang ?? 'pt'}|${o.perfil ?? 'mono'}|${o.escalaElevacao ?? 50}|${o.escalaCorte ?? 25}|${o.perdaPct ?? 0}`;
 
 const iguais = (a: readonly unknown[], b: readonly unknown[]): boolean => a.length === b.length && a.every((x, i) => Object.is(x, b[i]));
 
@@ -61,5 +62,6 @@ function montar(project: Project, beamId: string, opcoes: OpcoesDetalhe): Detalh
   for (const corte of c.cortes) desenhos.push(desenharCorte(c, corte));
   for (const l of c.linhas.filter(temForma)) desenhos.push(desenharFormaLongitudinal(c, l));
   desenhos.push(desenharGanchos(c), desenharSimbologia(c));
+  desenhos.push(...desenhosDasTabelas(project, beamId, c.marca, c.lang, c.perfil, opcoes.perdaPct, undefined, false));
   return { elementoId: beamId, marca: c.marca, desenhos, avisos: c.avisos };
 }
