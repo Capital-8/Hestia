@@ -1,0 +1,257 @@
+// Capturas das 12 casas de prova (C1..C5, S1..S7): sobe o servidor de desenvolvimento do app, abre cada projeto
+// gravado por tools/vitrine/prova-casas-imagens.mts e grava plantas de cada pavimento, vista aérea sudoeste de fora
+// (câmera calculada pela caixa envolvente do projeto) e perspectiva de dentro da sala a 1,6 m. Encerra o servidor
+// e o navegador ao fim (por PID).
+//   node tools/vitrine/prova-casas-capturas.mjs [id ...]
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright-core';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const BASE = process.env.PROVA_CASAS_DIR ?? '/home/dennylson/hestia-tools/arquiteto-031/prova-casas';
+const PORTA = Number(process.env.PROVA_CASAS_PORTA ?? 5262);
+const ESPERA_3D = Number(process.env.PROVA_CASAS_ESPERA ?? 15000);
+const filtros = process.argv.slice(2).filter((a) => a !== '--');
+
+const orderna = (a, b) => a.localeCompare(b, 'pt', { numeric: true });
+const ids = (filtros.length
+  ? filtros
+  : readdirSync(BASE, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)
+).filter((id) => existsSync(path.join(BASE, id, `${id}.hestia.json`))).sort(orderna);
+
+if (!ids.length) {
+  console.error(`nenhum projeto encontrado em ${BASE}`);
+  process.exit(1);
+}
+
+const vite = spawn(process.execPath, [path.join(ROOT, 'node_modules/.bin/vite'), '--port', String(PORTA), '--host', '127.0.0.1', '--strictPort'], { cwd: path.join(ROOT, 'apps/web'), stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+console.log(`vite pid ${vite.pid}`);
+const pronto = new Promise((ok, falha) => {
+  const t = setTimeout(() => falha(new Error('vite não subiu')), 120000);
+  vite.stdout.on('data', (d) => { if (String(d).includes('Local')) { clearTimeout(t); ok(); } });
+  vite.stderr.on('data', (d) => process.stderr.write(d));
+});
+
+function caixaDoProjeto(p, levelId = null) {
+  const levels = new Map((p.levels ?? []).map((l) => [l.id, l]));
+  let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+  const add = (x, y, z = 0) => {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    if (x < minX) minX = x;
+    if (y < minY) minY = y;
+    if (x > maxX) maxX = x;
+    if (y > maxY) maxY = y;
+    if (Number.isFinite(z)) {
+      if (z < minZ) minZ = z;
+      if (z > maxZ) maxZ = z;
+    }
+  };
+  const addPts = (pts, z) => { for (const q of pts ?? []) add(q.x, q.y, typeof z === 'function' ? z(q) : z); };
+  const nivelDe = (e) => {
+    if (typeof e.levelId === 'string') return levels.get(e.levelId);
+    if ((e.kind === 'door' || e.kind === 'window') && e.hostId) {
+      const host = p.elements?.[e.hostId];
+      return host ? levels.get(host.levelId) : undefined;
+    }
+    return undefined;
+  };
+  for (const e of Object.values(p.elements ?? {})) {
+    if (!e || typeof e !== 'object') continue;
+    const lv = nivelDe(e);
+    if (levelId && lv?.id !== levelId) continue;
+    const elev = lv?.elevation ?? 0;
+    switch (e.kind) {
+      case 'wall': {
+        const z0 = elev + (e.baseOffset ?? 0);
+        const z1 = e.topLevelId && levels.has(e.topLevelId) ? levels.get(e.topLevelId).elevation + (e.topOffset ?? 0) : elev + (e.height ?? 2.8);
+        addPts([e.a, e.b], z0);
+        addPts([e.a, e.b], Math.max(z1, z0));
+        break;
+      }
+      case 'floor':
+      case 'slab':
+      case 'ceiling':
+        addPts(e.boundary, elev + (e.heightOffset ?? 0));
+        break;
+      case 'roof': {
+        const z = elev + (e.heightOffset ?? 0);
+        addPts(e.boundary, z);
+        const xs = (e.boundary ?? []).map((q) => q.x);
+        const ys = (e.boundary ?? []).map((q) => q.y);
+        const menor = Math.min((Math.max(...xs) - Math.min(...xs)) || 0, (Math.max(...ys) - Math.min(...ys)) || 0);
+        addPts(e.boundary, z + (e.slopePercent ?? 30) / 100 * menor / 2);
+        break;
+      }
+      case 'stair': {
+        const ztop = e.topLevelId && levels.has(e.topLevelId) ? levels.get(e.topLevelId).elevation : elev + (e.height ?? 3);
+        for (const c of e.components ?? []) {
+          for (const lista of [c.boundaryLeft, c.boundaryRight, c.path]) {
+            for (const q of lista ?? []) {
+              for (const pt of [q.a, q.b, q]) {
+                if (pt && Number.isFinite(pt.x) && Number.isFinite(pt.y)) {
+                  add(pt.x, pt.y, elev);
+                  add(pt.x, pt.y, ztop);
+                }
+              }
+            }
+          }
+        }
+        break;
+      }
+      case 'railing': {
+        const h = e.hospedeiro;
+        if (h?.tipo === 'manual') addPts(h.caminho, elev);
+        else if (h?.tipo === 'over') addPts(h.caminho, elev);
+        break;
+      }
+      case 'pool':
+        addPts(e.boundary ?? e.outline, elev);
+        break;
+      case 'terrain':
+      case 'terrainRegion':
+      case 'lot':
+        addPts(e.contorno ?? e.boundary, elev);
+        if (Array.isArray(e.pontos)) {
+          for (let i = 0; i + 1 < e.pontos.length; i += 3) add(e.pontos[i], e.pontos[i + 1], elev + (e.pontos[i + 2] ?? 0));
+        }
+        break;
+      case 'component': {
+        const x = Number(e.x), y = Number(e.y);
+        const z = elev + (e.z ?? 0);
+        const larg = Number(e.values?.L) / 1000;
+        const prof = Number(e.values?.P) / 1000;
+        const rx = Number.isFinite(larg) && larg > 0 ? larg / 2 : 0.5;
+        const ry = Number.isFinite(prof) && prof > 0 ? prof / 2 : 0.5;
+        addPts([{ x: x - rx, y: y - ry }, { x: x + rx, y: y + ry }], z);
+        break;
+      }
+      case 'room':
+        if (e.point) add(e.point.x, e.point.y, elev);
+        break;
+      default:
+        if (Array.isArray(e.boundary)) addPts(e.boundary, elev + (e.heightOffset ?? 0));
+        if (e.point) add(e.point.x, e.point.y, elev);
+    }
+  }
+  if (!Number.isFinite(minX)) return { minX: 0, minY: 0, minZ: 0, maxX: 1, maxY: 1, maxZ: 2.8, cx: 0.5, cy: 0.5, cz: 1.4, dx: 1, dy: 1, dz: 2.8 };
+  if (!Number.isFinite(minZ)) { minZ = 0; maxZ = 2.8; }
+  return { minX, minY, minZ, maxX, maxY, maxZ, cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, cz: (minZ + maxZ) / 2, dx: maxX - minX, dy: maxY - minY, dz: maxZ - minZ };
+}
+
+function cameraAereaSudoeste(cx) {
+  const fov = 40;
+  const dx = Math.max(cx.dx, 1), dy = Math.max(cx.dy, 1), dz = Math.max(cx.dz, 1);
+  const raio = 0.5 * Math.hypot(dx, dy, dz);
+  const dist = (raio / Math.sin((fov / 2) * Math.PI / 180)) * 1.12;
+  const elevacao = (32 * Math.PI) / 180;
+  const az = (45 * Math.PI) / 180; // sudoeste: -x (oeste), -y (sul)
+  const target = { x: cx.cx, y: cx.cy, z: cx.minZ + dz * 0.42 };
+  const eye = {
+    x: target.x - Math.cos(elevacao) * Math.cos(az) * dist,
+    y: target.y - Math.cos(elevacao) * Math.sin(az) * dist,
+    z: target.z + Math.sin(elevacao) * dist,
+  };
+  return { eye, target, fov };
+}
+
+function cameraDaSala(p, groundId, caixaTerreo) {
+  const lv = (p.levels ?? []).find((l) => l.id === groundId);
+  const elev = lv?.elevation ?? 0;
+  const quartos = Object.values(p.elements ?? {}).filter((e) => e && e.kind === 'room' && e.levelId === groundId);
+  const norm = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const achar = (pred) => quartos.find((q) => pred(norm(q.name)));
+  const sala = achar((n) => n.includes('sala') && n.includes('estar'))
+    ?? achar((n) => n === 'sala')
+    ?? achar((n) => n.includes('sala') && n.includes('cozinha'))
+    ?? achar((n) => n.includes('estar'))
+    ?? achar((n) => n.includes('sala') && !n.includes('jantar'))
+    ?? achar((n) => n.includes('sala'))
+    ?? quartos[0];
+  const dentro = sala?.point ?? sala?.referencePoint;
+  let eye = dentro ? { x: dentro.x, y: dentro.y, z: elev + 1.6 } : { x: caixaTerreo.minX + caixaTerreo.dx * 0.25, y: caixaTerreo.minY + caixaTerreo.dy * 0.25, z: elev + 1.6 };
+  let target = { x: caixaTerreo.cx, y: caixaTerreo.cy, z: elev + 1.2 };
+  if (Math.hypot(target.x - eye.x, target.y - eye.y) < 0.35) {
+    target = { x: target.x + Math.max(0.5, caixaTerreo.dx * 0.15), y: target.y, z: target.z };
+  }
+  return { eye, target, fov: 70 };
+}
+
+let browser;
+try {
+  await pronto;
+  browser = await chromium.launch({
+    executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome',
+    headless: true,
+    args: ['--no-sandbox', '--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=vulkan', '--enable-features=Vulkan', '--enable-unsafe-webgpu'],
+  });
+  const page = await browser.newPage({ viewport: { width: 1800, height: 1500 } });
+  page.on('pageerror', (e) => console.log('pageerror', e.message.slice(0, 200)));
+  await page.goto(`http://127.0.0.1:${PORTA}/?debug=1`);
+  await page.waitForFunction(() => window.__hestia, null, { timeout: 180000 });
+  console.log('gpu:', JSON.stringify(await page.evaluate(() => window.__hestia.useUi.getState().gpu ?? null)));
+  await page.evaluate(() => window.__hestia.useUi.setState({ tela: 'editor' }));
+  await page.waitForTimeout(3000);
+
+  for (const id of ids) {
+    const pasta = path.join(BASE, id);
+    const arquivo = path.join(pasta, `${id}.hestia.json`);
+    const texto = readFileSync(arquivo, 'utf8');
+    const projeto = JSON.parse(texto);
+    const levels = [...(projeto.levels ?? [])].sort((a, b) => a.elevation - b.elevation);
+    const ocupados = levels.filter((lv) => Object.values(projeto.elements ?? {}).some((e) => e && e.kind !== 'roof' && e.levelId === lv.id));
+    const niveis = (ocupados.length ? ocupados : levels).slice(0, 2);
+    const terreo = niveis[0] ?? levels[0];
+    const caixaTerreo = caixaDoProjeto(projeto, terreo?.id ?? null);
+    const caixa = caixaDoProjeto(projeto);
+    const camExterna = cameraAereaSudoeste(caixa);
+    const camSala = cameraDaSala(projeto, terreo?.id ?? null, caixaTerreo);
+    mkdirSync(pasta, { recursive: true });
+
+    const ok = await page.evaluate(({ t, n }) => {
+      const r = window.__hestia.editor.openFromText(t, n);
+      window.__hestia.useUi.setState({ tela: 'editor' });
+      return r;
+    }, { t: texto, n: `${id}.hestia.json` });
+    console.log(`[${id}] aberto`, JSON.stringify(ok));
+    if (!ok?.ok) throw new Error(`falha ao abrir ${arquivo}: ${ok?.error ?? 'erro desconhecido'}`);
+    await page.waitForTimeout(8000);
+
+    const grava = (nome, b64) => {
+      const f = path.join(pasta, `${id}-${nome}.png`);
+      writeFileSync(f, Buffer.from(b64, 'base64'));
+      console.log('PNG', f);
+    };
+
+    for (let i = 0; i < niveis.length; i++) {
+      const lv = niveis[i];
+      const sufixo = i === 0 ? 'terreo' : i === 1 ? 'superior' : `nivel-${i + 1}`;
+      await page.evaluate((lid) => { window.__hestia.editor.selectLevel(lid); }, lv.id);
+      await page.waitForTimeout(2500);
+      await page.evaluate(() => window.__hestia.editor.zoomExtents());
+      await page.waitForTimeout(2500);
+      const f = path.join(pasta, `${id}-planta-${sufixo}.png`);
+      await page.locator('.canvas-wrap').first().screenshot({ path: f });
+      console.log('PNG', f);
+    }
+
+    await page.evaluate(async () => (await import('/src/editor/viewTabActions.ts')).activateView({ kind: '3d' }));
+    await page.evaluate(() => window.__hestia3dModel?.fit?.());
+    await page.waitForFunction(() => window.__hestia3dModel, null, { timeout: 180000 });
+    await page.waitForTimeout(ESPERA_3D);
+
+    for (const [nome, camera] of [['3d-externo-sudoeste', camExterna], ['3d-interior-sala', camSala]]) {
+      try {
+        const r = await page.evaluate(async (q) => (await window.__hestia.actions()).capture.capture(q), { kind: '3d', camera, width: 1600, height: 1000 });
+        grava(nome, r.base64);
+      } catch (e) {
+        console.log('falha 3d', id, nome, String(e).slice(0, 300));
+      }
+    }
+  }
+} finally {
+  if (browser) await browser.close().catch(() => {});
+  try { process.kill(-vite.pid, 'SIGTERM'); } catch { /* já saiu */ }
+  try { process.kill(vite.pid, 'SIGTERM'); } catch { /* já saiu */ }
+}
