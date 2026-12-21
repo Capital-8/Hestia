@@ -18,6 +18,8 @@ export type PapelTraco =
   | 'barra-pele'
   | 'eixo'
   | 'barra'
+  /** Família de armadura com cor própria: arranque da fundação (a continuidade/transpasse usa o papel 'barra'). */
+  | 'barra-arranque'
   | 'forma'
   | 'cota'
   | 'lider'
@@ -34,6 +36,7 @@ export const ORDEM_CAMADAS: readonly PapelTraco[] = [
   'barra-pele',
   'barra-interna',
   'barra',
+  'barra-arranque',
   'forma',
   'tabela',
   'cota',
@@ -54,6 +57,7 @@ export const ESTILO_DESENHO_DETALHAMENTO = {
     'barra-pele': 0.25,
     eixo: 0.13,
     barra: 0.7,
+    'barra-arranque': 0.7,
     forma: 0.5,
     cota: 0.13,
     lider: 0.13,
@@ -89,6 +93,8 @@ export interface PaletaDetalhe {
   titulo: string;
   /** Barra que vem de outro lance/elemento (continuação): contorno só, sem preenchimento. */
   continuacao: string;
+  /** Arranque da fundação (a continuidade/transpasse tem a cor da barra do pilar). */
+  arranque: string;
 }
 
 const TINTA = '#111111';
@@ -109,6 +115,7 @@ export const PALETAS: Record<PerfilCor, PaletaDetalhe> = {
     lider: TINTA,
     titulo: TINTA,
     continuacao: '#6b6b6b',
+    arranque: TINTA,
   },
   cor: {
     papel: '#ffffff',
@@ -125,6 +132,7 @@ export const PALETAS: Record<PerfilCor, PaletaDetalhe> = {
     lider: '#374151',
     titulo: '#0a9b2a',
     continuacao: '#6b7280',
+    arranque: '#b4452a',
   },
 };
 
@@ -148,6 +156,8 @@ export function corDoPapel(p: PaletaDetalhe, papel: PapelTraco): string {
     case 'barra':
     case 'forma':
       return p.barra;
+    case 'barra-arranque':
+      return p.arranque;
     case 'eixo':
       return p.eixo;
     case 'cota':

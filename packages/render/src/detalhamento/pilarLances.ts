@@ -163,19 +163,29 @@ export function desenharLances(project: Project, pilha: readonly LancePilha[], r
     if (i > alvo) return;
     for (const b of lista) {
       const x = xCol(b.coluna);
+      const junta = faixas[i]!.z1;
+      // Cada família com a sua cor: barra do lance (âmbar), arranque da fundação (tijolo) e o que passa do nível para o lance
+      // de cima, o transpasse (verde-azulado).
+      const desenhaBarra = (pts: Vec2[], arranque: boolean): void => {
+        if (arranque) {
+          for (const parte of recortarPorCota(pts, zLo, zHi)) p.linha('barra-arranque', parte);
+          return;
+        }
+        for (const parte of recortarPorCota(pts, zLo, Math.min(zHi, junta))) p.linha('barra', parte);
+        for (const parte of recortarPorCota(pts, Math.max(zLo, junta), zHi)) p.linha('barra', parte);
+      };
       if (b.trajeto) {
         const uRef = b.trajeto.reduce((mx, q) => (q.z > mx.z ? q : mx), b.trajeto[0]!).u;
-        for (const parte of recortarPorCota(b.trajeto.map((q) => ({ x: x + (q.u - uRef), y: q.z })), zLo, zHi)) p.linha('barra', parte);
+        desenhaBarra(b.trajeto.map((q) => ({ x: x + (q.u - uRef), y: q.z })), true);
         // Ancoragem: da ponta da barra até a base do pilar.
         if (b.z0 < faixas[0]!.z0 - 0.02 && b.z0 >= zLo) p.cotaVTextoVertical(b.z0, faixas[0]!.z0, x - m(2.6), textoCota(faixas[0]!.z0 - b.z0), { lado: 'esq' });
       } else if (Math.min(b.z1, zHi) > Math.max(b.z0, zLo)) {
-        const junta = faixas[i]!.z1;
         const lap = b.z1 - junta;
-        if (lap > 0.05 && i === alvo) {
+        if (lap > 0.05) {
           // Sobe reta até o nível, desvia em rampa para dentro e segue reta até o fim do transpasse.
           const rampa = Math.min(0.25, lap / 2);
-          for (const parte of recortarPorCota([{ x, y: Math.max(b.z0, zLo) }, { x, y: junta }, { x: x + m(1.4), y: junta + rampa }, { x: x + m(1.4), y: b.z1 }], zLo, zHi)) p.linha('barra', parte);
-        } else p.linha('barra', [{ x, y: Math.max(b.z0, zLo) }, { x, y: Math.min(b.z1, zHi) }]);
+          desenhaBarra([{ x, y: b.z0 }, { x, y: junta }, { x: x + m(1.4), y: junta + rampa }, { x: x + m(1.4), y: b.z1 }], false);
+        } else desenhaBarra([{ x, y: b.z0 }, { x, y: b.z1 }], false);
       }
       // Nos trechos dos lances vizinhos só a posição (a chamada completa está no detalhamento do próprio lance).
       const txt = i === alvo ? chamadaDaPosicao(b.posicao, lang) + (b.marcaOrigem ? ` (${b.marcaOrigem})` : '') : `N${b.posicao.numero}`;
@@ -183,7 +193,7 @@ export function desenharLances(project: Project, pilha: readonly LancePilha[], r
       const lim = { z0: Math.max(Math.min(faixas[i]!.z0, b.z0), zLo), z1: Math.min(faixas[i]!.z1, zHi) };
       if (lim.z1 <= lim.z0) continue;
       const centro = Math.min(Math.max((Math.max(b.z0, zLo) + Math.min(b.z1, zHi)) / 2, lim.z0 + meia), Math.max(lim.z0 + meia, lim.z1 - meia));
-      p.textoVertical(x + m(3.4), centro, txt);
+      p.textoVertical(x + m(3.4), centro, txt, { cor: b.trajeto ? p.paleta.arranque : undefined });
       if (b.deBaixo && b.deBaixo.z1 < zHi && b.z0 > zLo) p.seg('lider', { x, y: b.deBaixo.z1 }, { x, y: b.z0 }, { cor: p.paleta.continuacao });
     }
   });
@@ -214,15 +224,12 @@ export function desenharLances(project: Project, pilha: readonly LancePilha[], r
     { z: faixas[alvo]!.z1, nome: ca.nomeTopo ?? ctxs[alvo + 1]?.nomeBase ?? tx(lang, 'topo'), abs: pilha[alvo]!.z1 },
   ];
   // Cortes (ruptura) onde o desenho continua no lance vizinho.
-  const xRup0 = -m(2);
-  const xRup1 = xFim - m(8);
   const rotuloVizinho = (i: number): string => `${tx(lang, 'lanceTitulo')} ${rec.numero + i - alvo}`;
   if (Number.isFinite(zLo)) {
-    p.ruptura(xRup0, xRup1, zLo);
+    // Coluna das barras (sem concreto): sem linha de ruptura; só o rótulo do lance vizinho, afastado das barras.
     p.texto({ x: m(5), y: zLo - m(E.texto.notaMm + 1.2) }, rotuloVizinho(alvo - 1), { fontMm: E.texto.notaMm });
   }
   if (Number.isFinite(zHi)) {
-    p.ruptura(xRup0, xRup1, zHi);
     p.texto({ x: m(5), y: zHi + m(1.6) }, rotuloVizinho(alvo + 1), { fontMm: E.texto.notaMm });
   }
   for (const n of niveis) {
@@ -263,6 +270,21 @@ export function desenharLances(project: Project, pilha: readonly LancePilha[], r
   p.reservar({ x: -m(wSec + larguraNiveisMm + 28), y: 0 });
   const escalaTxt = `${textoEscalaImpresso(lang, escala)} / 1:${c0.escalaSecao}`;
   p.titulo({ x: -m(wSec + larguraNiveisMm + 28), y: topoMostrado + m(E.texto.tituloMm + 14) }, nome, escalaTxt, { elemento: true });
+  // Legenda das famílias de armadura (amostra + nome), no canto da composição, só das que aparecem.
+  {
+    const temArranque = barras.some((l) => l.some((b) => b.trajeto));
+    const familias: { papel: 'barra' | 'barra-arranque' | 'estribo-corte'; nome: string }[] = [
+      { papel: 'barra', nome: tx(lang, 'famPilar') },
+      ...(temArranque ? [{ papel: 'barra-arranque' as const, nome: tx(lang, 'famArranque') }] : []),
+      { papel: 'estribo-corte', nome: tx(lang, 'famEstribo') },
+    ];
+    const x0 = -m(wSec + larguraNiveisMm + 28);
+    familias.forEach((f, k) => {
+      const y = topoMostrado - m(2 + k * (E.texto.notaMm + 1.8));
+      p.seg(f.papel, { x: x0, y }, { x: x0 + m(8), y });
+      p.texto({ x: x0 + m(10), y: y - m(E.texto.notaMm * 0.35) }, f.nome, { fontMm: E.texto.notaMm });
+    });
+  }
   const cb = p.caixa();
   const k = 1000 / escala;
   const originX = (0 - cb.minX) * k;

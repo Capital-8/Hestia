@@ -67,7 +67,9 @@ export class Pincel {
   /** Traço de um papel (espessura e cor do estilo único). `mm` sobrescreve só a espessura. */
   linha(papel: PapelTraco, pts: readonly Vec2[], opts: { closed?: boolean; mm?: number; cor?: string } = {}): void {
     if (pts.length < 2) return;
-    const mm = opts.mm ?? E.linhaMm[papel];
+    // Na tinta preta única as famílias de armadura se diferenciam pela espessura (arranque grosso).
+    const mmFamilia = this.perfil === 'mono' ? (papel === 'barra-arranque' ? 1.05 : undefined) : undefined;
+    const mm = opts.mm ?? mmFamilia ?? E.linhaMm[papel];
     for (const p of pts) this.cresce(p);
     this.strokes.push({
       pts: pts.map((p) => ({ x: p.x, y: p.y })),
@@ -269,6 +271,17 @@ export class Pincel {
     const gap = this.m(1.2);
     if (opts.lado === 'esq') this.texto({ x: x - gap - this.m(larguraTextoMm(texto, E.texto.corpoMm)), y: ym }, texto);
     else this.texto({ x: x + gap, y: ym }, texto);
+  }
+
+  /**
+   * Quebra do elemento (como nas referências): duas curtas linhas em zigue-zague cruzando a largura de `x0` a `x1`, com a
+   * faixa entre elas aberta (o concreto não continua), sem linha horizontal longa.
+   */
+  quebra(x0: number, x1: number, y: number): void {
+    const g = this.m(0.9);
+    this.preencher([{ x: x0, y: y - g }, { x: x1, y: y - g }, { x: x1, y: y + g }, { x: x0, y: y + g }], '#ffffff');
+    this.ruptura(x0, x1, y - g);
+    this.ruptura(x0, x1, y + g);
   }
 
   /** Linha de ruptura horizontal em zigue-zague entre `x0` e `x1` na altura `y`. */

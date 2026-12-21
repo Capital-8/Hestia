@@ -76,7 +76,9 @@ export function desenharElevacaoPilha(
         const chave = linha.map((q) => `${q.x.toFixed(3)},${q.y.toFixed(3)}`).join(';');
         if (vistas.has(chave)) continue;
         vistas.add(chave);
-        for (const parte of recortarPorCota(linha, zLo, zHi)) p.linha('barra', parte);
+        // Parte da barra do lance (âmbar) e o que passa do topo do lance, o transpasse (verde-azulado).
+        for (const parte of recortarPorCota(linha, zLo, Math.min(zHi, z1))) p.linha('barra', parte);
+        for (const parte of recortarPorCota(linha, Math.max(zLo, z1), zHi)) p.linha('barra', parte);
         xBarra = linha[0]!.x;
       }
       const ext = extensao(g.barras[0]!, 'z');
@@ -95,7 +97,7 @@ export function desenharElevacaoPilha(
   for (const a of rec.comFundacao ? arranquesDoPilar(project, pilha[0]!.coluna, zBase) : []) {
     const pts = a.barras[0]!;
     const linha = pts.map((q) => ({ x: q[eixo], y: q.z }));
-    for (const parte of recortarPorCota(linha, zLo, zHi)) p.linha('barra', parte);
+    for (const parte of recortarPorCota(linha, zLo, zHi)) p.linha('barra-arranque', parte);
   }
 
   // Níveis à esquerda (triângulo, nome e cota) e o pé-direito de cada lance com setas.
@@ -114,11 +116,11 @@ export function desenharElevacaoPilha(
 
   // Cortes (ruptura) onde o pilar continua no lance vizinho, com o nome do lance.
   if (Number.isFinite(zLo)) {
-    p.ruptura(xe - p.m(4), xd + p.m(4), zLo);
+    p.quebra(xe - p.m(0.6), xd + p.m(0.6), zLo);
     p.texto({ x: nivelX0 + p.m(5), y: zLo - p.m(E.texto.notaMm + 1.2) }, `${tx(lang, 'lanceTitulo')} ${rec.numero - 1}`, { fontMm: E.texto.notaMm });
   }
   if (Number.isFinite(zHi)) {
-    p.ruptura(xe - p.m(4), xd + p.m(4), zHi);
+    p.quebra(xe - p.m(0.6), xd + p.m(0.6), zHi);
     p.texto({ x: nivelX0 + p.m(5), y: zHi + p.m(1.6) }, `${tx(lang, 'lanceTitulo')} ${rec.numero + 1}`, { fontMm: E.texto.notaMm });
   }
 
