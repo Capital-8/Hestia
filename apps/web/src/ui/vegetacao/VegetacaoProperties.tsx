@@ -1,8 +1,9 @@
 import { useMemo, type ReactElement } from 'react';
 import { plantasDoEspalhamento } from '@hestia/engine';
 import { type Espalhamento, type Id, type Planta, type ProjectStore, type Trepadeira } from '@hestia/model';
+import { obterEspecieVegetacao } from '@hestia/render';
 import { editor, useProject } from '../../editor/controller.ts';
-import { useT } from '../../editor/i18n.ts';
+import { fmtNum, useT } from '../../editor/i18n.ts';
 import { Alternar, Botao, CampoNumero, CampoTexto, LinhaCampo, Lista, Secao } from '../kit/index.ts';
 import { MiniaturaEspecie } from './MiniaturaEspecie.tsx';
 import { nomeDaEspecie } from './nomes.ts';
@@ -19,6 +20,19 @@ function patchar(store: ProjectStore, tipo: Chave, ids: Id[], patch: object, rot
 
 const sementeNova = (): number => Math.floor(Math.random() * 1e9);
 
+/** Rigidez ao vento da espécie (pesoVento do catálogo), em leitura: o catálogo ainda não é editável pelo projeto. */
+function RigidezVento({ especieId, misto }: { especieId: string; misto: boolean }): ReactElement {
+  const { t, lang } = useT();
+  const peso = obterEspecieVegetacao(especieId).pesoVento;
+  return (
+    <LinhaCampo rotulo={t('veg_wind_rigidity')}>
+      <span className="veg-vento-rigidez" title={t('veg_wind_rigidity')}>
+        {misto ? '—' : fmtNum(peso, 2, lang)}
+      </span>
+    </LinhaCampo>
+  );
+}
+
 /** Propriedades de plantas: espécie, medidas, giro, semente, hospedeiro, marca. Edita todas as selecionadas de uma vez. */
 export function PlantaProperties({ plantas }: { plantas: Planta[] }): ReactElement {
   const { t } = useT();
@@ -32,6 +46,7 @@ export function PlantaProperties({ plantas }: { plantas: Planta[] }): ReactEleme
         <LinhaCampo rotulo={t('veg_species')}>
           <span className="veg-grupo"><MiniaturaEspecie especieId={first.especieId} tamanho={28} />{misto((x) => x.especieId) ? '—' : nomeDaEspecie(first.especieId)}</span>
         </LinhaCampo>
+        <RigidezVento especieId={first.especieId} misto={misto((x) => x.especieId)} />
         <LinhaCampo rotulo={t('veg_height')}><CampoNumero value={first.altura} mixed={misto((x) => x.altura)} onCommit={(v) => patch({ altura: v })} quantity="length" /></LinhaCampo>
         <LinhaCampo rotulo={t('veg_crown')}><CampoNumero value={first.copa} mixed={misto((x) => x.copa)} onCommit={(v) => patch({ copa: v })} quantity="length" /></LinhaCampo>
         <LinhaCampo rotulo={t('veg_prop_giro')}><CampoNumero value={(first.giro * 180) / Math.PI} mixed={misto((x) => x.giro)} onCommit={(v) => patch({ giro: (v * Math.PI) / 180 })} decimals={0} /></LinhaCampo>
@@ -109,6 +124,7 @@ export function TrepadeiraProperties({ itens }: { itens: Trepadeira[] }): ReactE
     <div className="veg-quadro">
       <Secao titulo={t('veg_sel_trepadeira')}>
         <LinhaCampo rotulo={t('veg_species')}><span className="veg-grupo"><MiniaturaEspecie especieId={first.especieId} tamanho={28} />{nomeDaEspecie(first.especieId)}</span></LinhaCampo>
+        <RigidezVento especieId={first.especieId} misto={false} />
         <LinhaCampo rotulo={t('veg_face')}>
           <Lista value={first.face} opcoes={[{ valor: 'a', rotulo: t('veg_face_a') }, { valor: 'b', rotulo: t('veg_face_b') }]} onChange={(v) => patch({ face: v as 'a' | 'b' })} ajustar />
         </LinhaCampo>

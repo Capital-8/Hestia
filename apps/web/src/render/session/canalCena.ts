@@ -33,6 +33,8 @@ export class CanalCena {
   private seqEmVoo: number | null = null;
   private cenaPublicada: SceneSnapshot | null = null;
   private cenaAguardandoAck: SceneSnapshot | null = null;
+  private ultimoVentoJson: string | null = null;
+  private ventoPendente: Record<string, string | number | boolean> | null = null;
 
   constructor(private readonly acoes: AcoesCanalCena) {}
 
@@ -55,7 +57,7 @@ export class CanalCena {
   }
 
   temPendentes(): boolean {
-    return this.pendente !== null || this.deltas.length > 0;
+    return this.pendente !== null || this.deltas.length > 0 || this.ventoPendente !== null;
   }
 
   binarioHabilitado(): boolean {
@@ -85,6 +87,8 @@ export class CanalCena {
     this.deltas = [];
     this.cenaPublicada = null;
     this.cenaAguardandoAck = null;
+    this.ultimoVentoJson = null;
+    this.ventoPendente = null;
     this.seqEmVoo = null;
     this.hashesEmVoo = [];
     this.hashesNoBackend.clear();
@@ -102,6 +106,8 @@ export class CanalCena {
     this.seqEmVoo = null;
     this.cenaPublicada = null;
     this.cenaAguardandoAck = null;
+    this.ultimoVentoJson = null;
+    this.ventoPendente = null;
     this.caixas.limpar();
   }
 
@@ -132,7 +138,45 @@ export class CanalCena {
       return;
     }
     this.publicarEntre(anterior, cena);
+    this.enviarVentoPendente();
     this.acoes.notificar();
+  }
+
+  /**
+   * Atualiza só o override do vento (`__hestia_wind.params`) na cena local e no backend quando a prévia está de pé: não
+   * remonta a cena, não mexe na revisão nem reenvia geometria. Parâmetros iguais não geram mensagem.
+   */
+  definirParametrosVento(params: Record<string, string | number | boolean>): void {
+    const json = JSON.stringify(params);
+    if (json === this.ultimoVentoJson) return;
+    this.ultimoVentoJson = json;
+    if (this.cena) {
+      const atual = this.cena.overrides['__hestia_wind'];
+      this.cena = {
+        ...this.cena,
+        overrides: { ...this.cena.overrides, __hestia_wind: { ...(atual ?? {}), params: { ...params } } },
+      };
+    }
+    if (this.pendente) {
+      const atual = this.pendente.overrides['__hestia_wind'];
+      this.pendente = {
+        ...this.pendente,
+        overrides: { ...this.pendente.overrides, __hestia_wind: { ...(atual ?? {}), params: { ...params } } },
+      };
+    }
+    const estado = this.acoes.estado();
+    if (estado === 'preview' || estado === 'paused') {
+      this.acoes.enviar({ t: 'overrides.set', materialId: '__hestia_wind', override: { params: { ...params } } });
+    } else if (estado !== 'idle') {
+      this.ventoPendente = { ...params };
+    }
+  }
+
+  private enviarVentoPendente(): void {
+    const params = this.ventoPendente;
+    if (!params) return;
+    this.ventoPendente = null;
+    this.acoes.enviar({ t: 'overrides.set', materialId: '__hestia_wind', override: { params: { ...params } } });
   }
 
   /** Confirmação de mensagem numerada do backend; libera coalescimento e consolida hashes enviados. */
@@ -277,6 +321,7 @@ export class CanalCena {
       }
     }
     this.deltas = [];
+    this.enviarVentoPendente();
     this.acoes.notificar();
   }
 

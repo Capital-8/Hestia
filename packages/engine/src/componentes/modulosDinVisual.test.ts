@@ -106,7 +106,8 @@ const MODULOS: ModuloQuadro[] = [
   { id: 'g', tipo: 'GERAL', polos: 3, corrente: 63 },
 ];
 
-const VALORES_BASE: Component['values'] = { mostrarInterior: true, modulosDIN: 18, montagem: 'embutir', L: 380, A: 320, P: 95 };
+// alavancaCor fixa em vermelho: o padrão da família agora é preto (mercado); estes testes são de geometria/cor explícita.
+const VALORES_BASE: Component['values'] = { mostrarInterior: true, modulosDIN: 18, montagem: 'embutir', L: 380, A: 320, P: 95, alavancaCor: 'vermelho' };
 
 describe('módulos DIN: dimensões, alavanca, bornes e cores', () => {
   it('cada corpo principal mede 18 mm por polo, 83/90/100 mm de altura e 70 mm de profundidade, e o módulo inteiro fica dentro de ±5%', () => {

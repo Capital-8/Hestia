@@ -285,8 +285,8 @@ export const FAMILIA_REDUCAO_RIGIDA: Familia = familiaReal({
     ),
   ],
   ligacoes: [
-    lig('a', 'Ponta A (maior)', ['0', '0', '0'], ['0', '0', '-1'], 'De'),
-    lig('b', 'Ponta B (menor)', ['0', '0', 'Lr'], ['0', '0', '1'], 'De2'),
+    lig('a', 'Ponta A (maior)', ['0', '0', '0'], ['0', '0', '-1'], 'De', { encaixe: { tipo: 'ponta', aceitaMesmoTipo: true } }),
+    lig('b', 'Ponta B (menor)', ['0', '0', 'Lr'], ['0', '0', '1'], 'De2', { encaixe: { tipo: 'ponta', aceitaMesmoTipo: true } }),
   ],
   ifc: IFC_REDUCAO,
   tipos: [
@@ -497,13 +497,14 @@ export const FAMILIA_TE: Familia = familiaReal({
     dimLivre('P', 'Profundidade', 20),
   ],
   corpos: [
-    corpo('corrida', 'Corrida', 'conexao', { tipo: 'extrusao', perfil: anel('De', 'De - 2 * e'), comprimento: 'Lc' }, ['0', '0', '0'], MAT_PVC_CINZA),
-    corpo('ramal', 'Ramal', 'conexao', { tipo: 'extrusao', perfil: anel('De', 'De - 2 * e'), comprimento: 'Ramal' }, ['0', '0', 'Lc / 2'], MAT_PVC_CINZA, ['0', '90', '0']),
+    // Origem no cruzamento da corrida com o ramal (o resolvedor põe a origem da peça no nó da derivação).
+    corpo('corrida', 'Corrida', 'conexao', { tipo: 'extrusao', perfil: anel('De', 'De - 2 * e'), comprimento: 'Lc' }, ['0', '0', '-Lc / 2'], MAT_PVC_CINZA),
+    corpo('ramal', 'Ramal', 'conexao', { tipo: 'extrusao', perfil: anel('De', 'De - 2 * e'), comprimento: 'Ramal' }, ['0', '0', '0'], MAT_PVC_CINZA, ['0', '90', '0']),
   ],
   ligacoes: [
-    lig('a', 'Ponta A', ['0', '0', '0'], ['0', '0', '-1'], 'De'),
-    lig('b', 'Ponta B', ['0', '0', 'Lc'], ['0', '0', '1'], 'De'),
-    lig('c', 'Ponta C (ramal)', ['Ramal', '0', 'Lc / 2'], ['1', '0', '0'], 'De'),
+    lig('a', 'Ponta A', ['0', '0', '-Lc / 2'], ['0', '0', '-1'], 'De', { encaixe: { tipo: 'ponta', aceitaMesmoTipo: true } }),
+    lig('b', 'Ponta B', ['0', '0', 'Lc / 2'], ['0', '0', '1'], 'De', { encaixe: { tipo: 'ponta', aceitaMesmoTipo: true } }),
+    lig('c', 'Ponta C (ramal)', ['Ramal', '0', '0'], ['1', '0', '0'], 'De', { encaixe: { tipo: 'ponta', aceitaMesmoTipo: true } }),
   ],
   ifc: IFC_TE,
   tipos: tiposDnValores(DNS_ELE_REAL, (dn) => ({ L: 3 * dn, A: 4.5 * dn, P: dn })),

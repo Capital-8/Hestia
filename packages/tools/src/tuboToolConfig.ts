@@ -49,5 +49,5 @@ export const CONFIG_TUBO: ConfigTraco = {
   hint: 'Tubo: clique o ponto inicial e o final (Shift trava no eixo; digite o comprimento e Enter). Esc encerra a cadeia.',
   opcoes: opcoesTubo,
   familiaInicial: (fams, escolhida) => escolhida ?? idTuboDoProjeto(fams) ?? (fams?.[FAMILIA_TUBO_PADRAO] ? FAMILIA_TUBO_PADRAO : FAMILIA_TUBO_BIBLIOTECA),
-  luvaEmLinha: false,
+  luvaEmLinha: true,
 };

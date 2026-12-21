@@ -125,6 +125,16 @@ function conectar(p: Project, c: Extract<MepCommand, { type: 'connectComponents'
   const lb = ligacaoDa(p, b, c.ligacaoB);
   if (a.ligacoes?.[c.ligacaoA]) throw new Error(`A ligação "${c.ligacaoA}" do componente ${a.id} já está conectada.`);
   if (b.ligacoes?.[c.ligacaoB]) throw new Error(`A ligação "${c.ligacaoB}" do componente ${b.id} já está conectada.`);
+  // Mesmo sistema/domínio: tubos de domínios diferentes nunca se unem, mesmo antes de existir um sistema no projeto; `aceita` nos
+  // dois lados é a única exceção explícita das famílias MEP antigas.
+  const famA = p.componentFamilies?.[a.familyId];
+  const famB = p.componentFamilies?.[b.familyId];
+  const ehTubo = (f: Familia | undefined): boolean =>
+    f !== undefined && (f.categoria === 'tubulacao' || f.categoria === 'eletroduto' || (f.corpos?.some((corpo) => corpo.papel === 'tubo') ?? false));
+  const aceitaCruzado = (la.aceita ?? []).includes(lb.dominio) && (lb.aceita ?? []).includes(la.dominio);
+  if ((ehTubo(famA) || ehTubo(famB)) && la.dominio !== lb.dominio && !aceitaCruzado) {
+    throw new Error('Não é possível fundir sistemas de domínios diferentes.');
+  }
 
   // Sistema: o de `a` vira o de `b` quando diferem; sem nenhum, nasce um do domínio da ligação de `a`.
   const sa = sistemaDaInstancia(a);

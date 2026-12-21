@@ -121,9 +121,29 @@ export interface VentoCena {
   /** Direção para onde o vento sopra, em graus a partir do leste, anti-horário. */
   direcaoGraus: number;
   seguirSol: boolean;
+  /** Intensidade das rajadas (0 a 1). Padrão: 0,3. */
+  rajadas?: number;
+  /** Anima a vegetação na captura e no vídeo. Padrão: false. */
+  animarNaCaptura?: boolean;
+  /** Período do vídeo em laço, em segundos; 0 = sem laço. Padrão: 0. */
+  periodoLacoSegundos?: number;
+  /** Desfoque de movimento na captura e no vídeo. Padrão: true. */
+  desfoqueDeMovimento?: boolean;
+  /** Animação ao vivo na vista 3D. Padrão: false. */
+  previaAoVivo?: boolean;
 }
 
-export const VENTO_PADRAO: VentoCena = { ativo: true, velocidadeKmh: 12, direcaoGraus: 20, seguirSol: false };
+export const VENTO_PADRAO: Required<VentoCena> = {
+  ativo: true,
+  velocidadeKmh: 12,
+  direcaoGraus: 20,
+  seguirSol: false,
+  rajadas: 0.3,
+  animarNaCaptura: false,
+  periodoLacoSegundos: 0,
+  desfoqueDeMovimento: true,
+  previaAoVivo: false,
+};
 
 export const LIMITES_VEGETACAO = {
   alturaMin: 0.05,
@@ -138,6 +158,9 @@ export const LIMITES_VEGETACAO = {
   coberturaMin: 0.05,
   espessuraMax: 1.5,
   ventoMaxKmh: 120,
+  ventoRajadasMin: 0,
+  ventoRajadasMax: 1,
+  ventoPeriodoLacoMin: 0,
 } as const;
 
 /** Porte pela altura: pequeno (forração e arbusto baixo), médio, grande (árvore e palmeira). */

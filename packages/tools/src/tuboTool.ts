@@ -1,6 +1,6 @@
 /* eslint-disable max-lines -- traçado 3D: a máquina de cliques, os campos digitados e a prévia compartilham o estado da ferramenta; a inferência pura está em `traco3d.ts`. */
 import type { Vec2 } from '@hestia/geom';
-import { avaliarEncontro, bitolaPermitida, declividadePadraoDoTubo, tipoSemConexoes, type RegrasConexao, type TrechoEncontro } from '@hestia/engine';
+import { avaliarEncontro, bitolaPermitida, declividadePadraoDoTubo, dominioDaFamiliaDeTubo, tipoSemConexoes, type RegrasConexao, type TrechoEncontro } from '@hestia/engine';
 import { familiaDaBiblioteca, formatQuantity, isComponent, notaDe, unitsOf, type Component, type Id } from '@hestia/model';
 import { ToolBase } from './base.ts';
 import { contextoDeTraco } from './desenhoPolilinha.ts';
@@ -10,7 +10,7 @@ import { alertaDeAngulo, avisoComSugestao, itensDoBloqueio, type BloqueioTubo } 
 import { faceDaSuperficie, type Eixo3D, type Face3D } from './traco3d.ts';
 import { guiasSegmentos3d, textoCotaAbsoluta3d } from './tuboEixo3dGuias.ts';
 import { eixoDaSeta, mensagemDoCampo, promptDoCampo, proximoCampo, resolverDigitacao3d, type CampoValor3D } from './tuboTraco3dDigitacao.ts';
-import { fantasmaDoTrecho, ligacaoProxima, ligacoesAbertas, podeEncaixeDnNaPorta, pontasDoTubo, regrasDoDominio, semOrigem, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
+import { dominioDaPorta, ehFamiliaDeTrechoDeTubo, fantasmaDoTrecho, ligacaoProxima, ligacoesAbertasDoDominio, podeEncaixeDnNaPorta, pontasDoTubo, regrasDoDominio, semOrigem, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
 import { itensDePortas } from './tuboPortas.ts';
 import { encaixarDnNaPorta } from './tuboEncaixeDn.ts';
 import { aparar, derivarNoMeio, garantirFamilias, inserirConexao, type Aparo } from './tuboDerivacao.ts';
@@ -62,6 +62,10 @@ export class TuboTool extends ToolBase {
   private eixoDaGuia: Eixo3D | null = null;
   /** Travamento vertical (tecla V / botão Vertical): o ponto segue o eixo Z do início. */
   private verticalTravado = false;
+  /** Sentido do eixo Z travado pela seta: ↑ sobe (+1), ↓ desce (-1). */
+  private sentidoVertical: 1 | -1 = 1;
+  /** Guias de eixo do ponto inicial cacheadas por início/escala/idioma (sem refazer a cada quadro). */
+  private guiasCache: { chave: string; segs: SegmentoPrevia3D[] } | null = null;
   /** Último deslocamento vertical mostrado (m), para o campo Subir/Descer da barra de opções. */
   private alturaVerticalAtual = 0;
   /** Face do primeiro clique: o traçado continua no plano dela enquanto o cursor não apontar outra face. */
@@ -95,6 +99,8 @@ export class TuboTool extends ToolBase {
     this.eixoForcado = null;
     this.ultimoEixo = null;
     this.verticalTravado = false;
+    this.sentidoVertical = 1;
+    this.guiasCache = null;
     this.alturaVerticalAtual = 0;
     this.face3d = null;
     this.rotulo3d = null;
@@ -121,10 +127,19 @@ export class TuboTool extends ToolBase {
   alternarVertical(ativo?: boolean): boolean {
     const novo = ativo ?? !this.verticalTravado;
     this.verticalTravado = novo;
-    if (novo) this.eixoForcado = null;
+    if (novo) {
+      this.eixoForcado = null;
+      this.sentidoVertical = 1;
+      if (this.campo === 'angulo') this.campo = 'altura';
+    }
     this.env.say(this.t(novo ? 'tl_3d_vertical_on' : 'tl_3d_vertical_off'));
     if (this.ultimoPonteiro) this.move(this.ultimoPonteiro);
     return novo;
+  }
+
+  /** Eixo Z travado (seta ↑/↓ ou tecla V): o próximo valor digitado no campo altura é o deslocamento vertical. */
+  private zTravado(): boolean {
+    return this.eixoForcado === 'z' || this.verticalTravado;
   }
 
   /** Campo Subir/Descer (m): aplica um deslocamento relativo ao ponto inicial (negativo desce) pelo mesmo motor do clique. */
@@ -138,6 +153,7 @@ export class TuboTool extends ToolBase {
     if (ok) {
       this.eixoForcado = null;
       this.ultimoEixo = 'z';
+      this.sentidoVertical = 1;
       this.alturaVerticalAtual = 0;
       if (this.ultimoPonteiro) this.move(this.ultimoPonteiro);
     }
@@ -170,7 +186,8 @@ export class TuboTool extends ToolBase {
       this.env.say(this.t('tl_3d_polyline_hint'));
       return;
     }
-    this.campo = proximoCampo(this.campo);
+    // Com o eixo Z travado, Tab foca a altura (Subir/Descer): o ângulo não pode inclinar o trecho vertical.
+    this.campo = this.zTravado() ? 'altura' : proximoCampo(this.campo);
     this.env.say(mensagemDoCampo(this.campo, this.uiLang()));
     if (this.ultimoPonteiro) this.move(this.ultimoPonteiro);
   }
@@ -189,6 +206,8 @@ export class TuboTool extends ToolBase {
     if (!eixo) return false;
     this.eixoForcado = eixo;
     this.ultimoEixo = eixo;
+    this.sentidoVertical = tecla === 'ArrowDown' ? -1 : 1;
+    if (eixo === 'z' && this.campo === 'angulo') this.campo = 'altura';
     this.env.say(this.t('tl_3d_axis_locked', { eixo: eixo.toUpperCase() }));
     if (this.ultimoPonteiro) this.move(this.ultimoPonteiro);
     return true;
@@ -299,7 +318,7 @@ export class TuboTool extends ToolBase {
     const projeto = this.env.project();
     const regras = regrasDoDominio(ctx, projeto, this.opc.dn);
     const pontaAtual = ehFim ? ctx.pontas.fim : ctx.pontas.inicio;
-    const abertas = semOrigem(ligacoesAbertas(projeto), this.inicio?.xyz);
+    const abertas = semOrigem(ligacoesAbertasDoDominio(projeto, pontaAtual.dominio), this.inicio?.xyz);
     const diretoNaPorta = !p.shift ? ligacaoProxima(p.raw.x, p.raw.y, pontaAtual, abertas, tol, this.bitolaLivre(ctx), this.opc.z, (id) => this.aceitaDnDiferenteNaPorta(ctx, id)) : null;
     const de = this.inicio ? { x: this.inicio.xyz[0], y: this.inicio.xyz[1] } : undefined;
     let at: Vec2;
@@ -339,7 +358,9 @@ export class TuboTool extends ToolBase {
       const comEntrada = categoria !== 'eletroduto' && categoria !== 'tubulacao' && categoria !== 'conexao_tubo';
       // F6c: porta de tubo da mesma família: a saída do eixo diz ao resolvedor se o trecho resultante é paralelo e deslocado (desvio com duas curvas).
       const dir = achada.lig.direcaoMundo;
-      const daFamilia = (projeto.elements[achada.componentId] as Component).familyId === ctx.familia.id && extremosDoTubo(projeto, projeto.elements[achada.componentId] as Component) !== null;
+      const donoComp = projeto.elements[achada.componentId] as Component;
+      const donoFam = projeto.componentFamilies?.[donoComp.familyId];
+      const daFamilia = donoFam !== undefined && ehFamiliaDeTrechoDeTubo(donoFam) && extremosDoTubo(projeto, donoComp) !== null;
       return { xyz: [x, y, z], alvo: { componentId: achada.componentId, ligacaoId: achada.lig.id }, ...(comEntrada ? { direcao: achada.lig.direcaoMundo } : {}), ...(daFamilia ? { saidaDeTubo: [dir[0] ?? 0, dir[1] ?? 0, dir[2] ?? 0] as [number, number, number] } : {}) };
     }
     // No meio de um tubo existente (Alt desliga): derivação com tê ou junção 45°, quando o tipo as tem; o snap pega o ponto do EIXO em planta, qualquer cota.
@@ -395,7 +416,7 @@ export class TuboTool extends ToolBase {
     }
     const v = this.inicio ? this.verificar(ctx, this.inicio, pt, []) : null;
     const pontaAtual = this.inicio ? ctx.pontas.fim : ctx.pontas.inicio;
-    const abertas = semOrigem(ligacoesAbertas(this.env.project()), this.inicio?.xyz);
+    const abertas = semOrigem(ligacoesAbertasDoDominio(this.env.project(), pontaAtual.dominio), this.inicio?.xyz);
     const aceitaDn = (id: Id): boolean => this.aceitaDnDiferenteNaPorta(ctx, id);
     if (p.ray3d || p.hitZ !== undefined) {
       this.segs3d = [
@@ -403,6 +424,7 @@ export class TuboTool extends ToolBase {
         ...marcadoresPortas3d(this.env, this.cursor3d ?? paraAbsoluto(this.env.project(), this.env.levelId(), pt.xyz), pontaAtual, this.porta, this.bitolaLivre(ctx), {
           excluirOrigem: this.inicio ? paraAbsoluto(this.env.project(), this.env.levelId(), this.inicio.xyz) : undefined,
           excluirCompId: this.inicio?.alvo?.componentId,
+          dominio: pontaAtual.dominio,
         }),
       ];
       if (this.inicio) {
@@ -418,7 +440,13 @@ export class TuboTool extends ToolBase {
         const cota = vertical ? ` · ${textoCotaAbsoluta3d(projeto, ptAbs[2], this.uiLang())}` : '';
         this.segs3d.push({ a: ptAbs, b: ptAbs, point: ptAbs, label: `${this.rotulo3d ? `${this.rotulo3d} · ` : ''}${medida}${cota}` });
         // Guias de eixo a partir do ponto inicial (Z azul para cima e para baixo, X vermelho, Y verde, mais finas).
-        this.segs3d.push(...guiasSegmentos3d(inicioAbs, this.uiLang()));
+        // Cache por início/escala/idioma: o comprimento em pixels continua legível sem refazer a conta a cada quadro.
+        const mpp = p.tela3d ? p.tela3d.metrosPorPixel(inicioAbs) : undefined;
+        const chaveGuias = `${inicioAbs[0].toFixed(4)},${inicioAbs[1].toFixed(4)},${inicioAbs[2].toFixed(4)}|${mpp !== undefined && Number.isFinite(mpp) && mpp > 0 ? mpp.toFixed(6) : ''}|${this.uiLang()}`;
+        if (!this.guiasCache || this.guiasCache.chave !== chaveGuias) {
+          this.guiasCache = { chave: chaveGuias, segs: guiasSegmentos3d(inicioAbs, this.uiLang(), mpp !== undefined ? { metrosPorPixel: mpp } : undefined) };
+        }
+        this.segs3d.push(...this.guiasCache.segs);
       }
     } else {
       this.segs3d = [];
@@ -466,6 +494,8 @@ export class TuboTool extends ToolBase {
     }
     if (!this.inicio) {
       this.inicio = pt;
+      this.sentidoVertical = 1;
+      this.guiasCache = null;
       const face = p.superficies3d?.[0];
       this.face3d = face ? faceDaSuperficie(this.env.project(), face) : null;
       this.ultimoClique = { xyz: [...pt.xyz], t: agora };
@@ -478,6 +508,7 @@ export class TuboTool extends ToolBase {
     // O eixo escolhido pelas setas vale para o trecho confirmado; o próximo vértice volta a ser livre.
     this.eixoForcado = null;
     this.ultimoEixo = null;
+    this.sentidoVertical = 1;
   }
 
   /** Liga a ponta `ponta` ('a' início, 'b' fim) do trecho novo `id` ao que há no ponto `pt`: tubo aberto (curva, redução, luva) ou meio de tubo (tê). */
@@ -485,18 +516,25 @@ export class TuboTool extends ToolBase {
     const minha = ponta === 'a' ? ctx.pontas.inicio.id : ctx.pontas.fim.id;
     const projeto = this.env.project();
     const regras = regrasDoDominio(ctx, this.env.project(), this.opc.dn);
+    const meuDominio = ctx.pontas.inicio.dominio;
     if (pt.derivacao) {
       if (regras) derivarNoMeio(this.env, ctx, id, minha, ponta, pt, novo, regras, this.aparos, avisos);
       return;
     }
     if (!pt.alvo) return;
+    // Tubos só se conectam com o MESMO sistema: alvo de outro domínio passa sem peça e sem ligação.
+    const dominioAlvo = dominioDaPorta(projeto, pt.alvo.componentId, pt.alvo.ligacaoId);
+    if (dominioAlvo !== null && dominioAlvo !== meuDominio) return;
     const direto = (): void => this.env.exec({ type: 'connectComponents', a: id, ligacaoA: minha, b: pt.alvo!.componentId, ligacaoB: pt.alvo!.ligacaoId });
     if (pt.emenda === 'sem_peca') {
       direto();
       return;
     }
     const outro = projeto.elements[pt.alvo.componentId];
-    const ext = isComponent(outro) && outro.familyId === ctx.familia.id ? extremosDoTubo(projeto, outro) : null;
+    const outroFam = isComponent(outro) ? projeto.componentFamilies?.[outro.familyId] : undefined;
+    const domOutro = isComponent(outro) ? (dominioDaFamiliaDeTubo(outro.familyId, projeto) ?? dominioAlvo) : null;
+    const mesmoSistema = isComponent(outro) && (domOutro === null ? outro.familyId === ctx.familia.id : domOutro === meuDominio);
+    const ext = mesmoSistema && outroFam !== undefined && ehFamiliaDeTrechoDeTubo(outroFam) ? extremosDoTubo(projeto, outro) : null;
     if (!ext || !regras) {
       const enc = encaixarDnNaPorta(this.env, id, minha, { componenteId: pt.alvo.componentId, ligacaoId: pt.alvo.ligacaoId });
       if (enc.tratado) {
@@ -505,7 +543,15 @@ export class TuboTool extends ToolBase {
       }
       return direto();
     }
-    const r = avaliarEncontro({ a: ext.a, b: ext.b, dn: ext.dn }, pt.alvo.ligacaoId === ext.idA ? 'a' : 'b', novo, ponta, regras, projeto.componentFamilies);
+    const domReg = domOutro ?? undefined;
+    const r = avaliarEncontro(
+      { a: ext.a, b: ext.b, dn: ext.dn, ...(domReg ? { dominio: domReg } : {}) },
+      pt.alvo.ligacaoId === ext.idA ? 'a' : 'b',
+      { a: novo.a, b: novo.b, dn: novo.dn, dominio: meuDominio },
+      ponta,
+      regras,
+      projeto.componentFamilies,
+    );
     if (r.aviso && !r.direto) {
       avisos.push(r.codigo === 'angulo_sem_peca' && ponta === 'a' ? avisoComSugestao(r.aviso, regras, { xyz: [...novo.a], alvo: null }, { xyz: [...novo.b], alvo: null }) : r.aviso);
       // Catálogo sem a luva da bitola (o tipo existe no projeto, mas sem essa ligação): mantém o aviso histórico de que
@@ -527,8 +573,8 @@ export class TuboTool extends ToolBase {
     const pos = inserirConexao(this.env, r.conexao, pt.xyz, alvos, avisos, 1);
     if (!pos) return direto();
     // Tubo entra na bolsa (ficha P2): cada trecho recua do encontro até a ponta ficar dentro da bolsa.
-    // Emenda por luva (F6b): recuo COM sinal (a luva do esgoto tem uma bolsa mais funda que a meia luva: o tubo daquele lado alonga, como no Dividir).
-    const rc = pt.emenda === 'luva' ? pos.recuosComSinal : pos.recuos;
+    // Luva/emenda por luva (F6b): recuo COM sinal (a luva do esgoto tem uma bolsa mais funda que a meia luva: o tubo daquele lado alonga, como no Dividir).
+    const rc = pt.emenda === 'luva' || r.conexao.tipo === 'luva' ? pos.recuosComSinal : pos.recuos;
     this.aparos.push({ id: pt.alvo.componentId, ponta: pt.alvo.ligacaoId === ext.idA ? 'a' : 'b', recuo: rc[0] ?? 0 }, { id, ponta, recuo: rc[1] ?? 0 });
   }
 
@@ -712,6 +758,7 @@ export class TuboTool extends ToolBase {
       declividade: this.declividade(ctx),
       cotaLivre: this.cotaLivre(ctx, true),
       lang: this.uiLang(),
+      ...(this.zTravado() ? { travadoZ: this.sentidoVertical } : {}),
     });
     if (!r) return false;
     if ('erro' in r) {
@@ -720,6 +767,7 @@ export class TuboTool extends ToolBase {
     }
     this.criar(ctx, this.inicio, { xyz: r.xyz, alvo: null });
     this.eixoForcado = null;
+    this.sentidoVertical = 1;
     return true;
   }
 }

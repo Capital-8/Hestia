@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from 'react';
-import { PARTIAL_STRUCTURES, PLAN_VISUAL_STYLES, VISUAL_STYLES, disciplinasDoProjeto, planGraphicsOf, sectionGraphicsOf, type DetailLevel, type Discipline, type Id, type View3DSettings, type ViewGraphics } from '@hestia/model';
+import { PARTIAL_STRUCTURES, PLAN_VISUAL_STYLES, VISUAL_STYLES, disciplinasDoProjeto, planGraphicsOf, sectionGraphicsOf, ventoDoProjeto, type DetailLevel, type Discipline, type Id, type VentoCena, type View3DSettings, type ViewGraphics } from '@hestia/model';
 import { editor, useProject } from '../editor/controller.ts';
 import { useT } from '../editor/i18n.ts';
 import { editPlanGraphics, editSectionGraphics, editView3dAtual, restorePlanGraphicsDefault, restoreSectionGraphicsDefault, restoreView3DDefaultAtual, type LevelGraphicsPatch, type SectionGraphicsPatch, type View3DPatch } from '../editor/graphicsActions.ts';
@@ -8,7 +8,7 @@ import { planDialogTarget } from '../editor/viewIdentity.ts';
 import { useUi } from '../editor/state.ts';
 import { view3dSettingsOf } from '../editor/vista3dSalva.ts';
 import { Check, Group, NumField, Row } from './fields.tsx';
-import { Lista, Segmentado } from './kit/index.ts';
+import { Alternar, LinhaCampo, Lista, Segmentado } from './kit/index.ts';
 import { categoriesInGroups, categoryLabel, detailLabel, partialLabel, PLAN_SCALES, visualStyleLabel } from './graphicsLabels.ts';
 import { VIEW3D_DEFAULT_BACKGROUND } from './view3dColor.ts';
 
@@ -157,6 +157,10 @@ export function View3DGroup(): ReactElement {
   ];
   const opcoesEstilo = VISUAL_STYLES.map((k) => ({ valor: k, rotulo: visualStyleLabel(k, lang) }));
   const opcoesParcial = PARTIAL_STRUCTURES.map((k) => ({ valor: k, rotulo: partialLabel(k, lang) }));
+  const vento = ventoDoProjeto(p);
+  const setVento = (patch: Partial<VentoCena>): void => {
+    editor.store.transaction(t('veg_undo_wind'), () => editor.store.exec({ type: 'setVento', vento: patch }, t('veg_undo_wind')));
+  };
   return (
     <Group title={t('prd_pgrp_3d_graphics')}>
       <Row label={t('prd_fld_discipline')} htmlFor="v3-discipline">
@@ -180,6 +184,15 @@ export function View3DGroup(): ReactElement {
           {v.background !== null && <BackgroundField key={v.background} value={v.background} onCommit={(x) => edit({ background: x })} />}
         </span>
       </Row>
+      <LinhaCampo rotulo={t('veg_wind_section')} id="v3-veg-wind-live">
+        <Alternar
+          id="v3-veg-wind-live"
+          checked={vento.previaAoVivo}
+          onChange={(v) => setVento({ previaAoVivo: v })}
+        >
+          {t('veg_wind_live_preview')}
+        </Alternar>
+      </LinhaCampo>
       {error && <div className="vr-error" role="alert">{error}</div>}
       <div className="prow"><span /><button className="btn small" onClick={() => useUi.setState({ dialog: 'graphicsVisibility', dialogArg: '3d' })}>{t('prd_btn_visibility_graphics')}</button></div>
       <div className="prow"><span /><button className="btn small" onClick={() => setError(restoreView3DDefaultAtual(editor.store, view3dViewId).error)}>{t('prd_btn_restore_default')}</button></div>

@@ -12,9 +12,11 @@ import type { Raio3DInfo, SegmentoPrevia3D, Tela3DInfo } from './types.ts';
 /** Tolerância em pixels de tela do encaixe na guia projetada. */
 export const TOLERANCIA_GUIA_PX = 10;
 /** Comprimento (m) de cada lado da guia vertical (Z): generoso para cruzar pavimentos. */
-export const COMPRIMENTO_GUIA_Z_M = 30;
+export const COMPRIMENTO_GUIA_Z_M = 40;
 /** Comprimento (m) de cada lado das guias horizontais (X e Y). */
-export const COMPRIMENTO_GUIA_XY_M = 15;
+export const COMPRIMENTO_GUIA_XY_M = 20;
+/** Comprimento mínimo (px) de cada lado das guias de eixo na tela, em qualquer zoom. */
+export const COMPRIMENTO_MINIMO_GUIA_PX = 140;
 
 const EPS = 1e-9;
 const DIRS: Record<Eixo3D, V3> = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
@@ -83,11 +85,21 @@ export interface GuiaEixo3d {
   rotulo: string;
 }
 
+export interface OpcoesGuiasEixo3d {
+  /** Metros por pixel na profundidade do ponto inicial; garante o comprimento mínimo em tela. */
+  metrosPorPixel?: number;
+}
+
+function comprimentoGuia(baseM: number, mpp: number | undefined): number {
+  if (mpp === undefined || !Number.isFinite(mpp) || mpp <= 0) return baseM;
+  return Math.max(baseM, COMPRIMENTO_MINIMO_GUIA_PX * mpp);
+}
+
 /** Guias dos três eixos a partir do ponto inicial (z absoluto): Z para cima e para baixo; X e Y para os dois lados. */
-export function guiasDeEixo3d(inicio: readonly [number, number, number], lang: Lang): GuiaEixo3d[] {
+export function guiasDeEixo3d(inicio: readonly [number, number, number], lang: Lang, opcoes?: OpcoesGuiasEixo3d): GuiaEixo3d[] {
   const i: V3 = [inicio[0], inicio[1], inicio[2]];
-  const lx = COMPRIMENTO_GUIA_XY_M;
-  const lz = COMPRIMENTO_GUIA_Z_M;
+  const lx = comprimentoGuia(COMPRIMENTO_GUIA_XY_M, opcoes?.metrosPorPixel);
+  const lz = comprimentoGuia(COMPRIMENTO_GUIA_Z_M, opcoes?.metrosPorPixel);
   const rotulo = (eixo: Eixo3D): string => translate(lang, eixo === 'z' ? 'tl_3d_guide_vertical' : eixo === 'x' ? 'tl_3d_guide_x' : 'tl_3d_guide_y');
   return [
     { eixo: 'x', a: add(i, mul(DIRS.x, -lx)) as V3, b: add(i, mul(DIRS.x, lx)) as V3, rotulo: rotulo('x') },
@@ -98,8 +110,8 @@ export function guiasDeEixo3d(inicio: readonly [number, number, number], lang: L
 }
 
 /** Segmentos de prévia das guias (eixo/cor próprios; `fina` para ficarem mais finas que o traço ativo). */
-export function guiasSegmentos3d(inicio: readonly [number, number, number], lang: Lang): SegmentoPrevia3D[] {
-  return guiasDeEixo3d(inicio, lang).map((g, k): SegmentoPrevia3D => ({
+export function guiasSegmentos3d(inicio: readonly [number, number, number], lang: Lang, opcoes?: OpcoesGuiasEixo3d): SegmentoPrevia3D[] {
+  return guiasDeEixo3d(inicio, lang, opcoes).map((g, k): SegmentoPrevia3D => ({
     a: g.a,
     b: g.b,
     eixo: g.eixo,
@@ -154,9 +166,10 @@ export interface EncaixeGuia3d {
 /** Encaixe em tela nas guias: se o cursor está a até `toleranciaPx` (10 px) da guia projetada, devolve o ponto da guia mais próximo do raio. */
 export function encaixarNaGuia3d(o: PedidoEncaixeGuia3d): EncaixeGuia3d | null {
   const tol = o.toleranciaPx ?? TOLERANCIA_GUIA_PX;
-  const lz = o.comprimentoZ ?? COMPRIMENTO_GUIA_Z_M;
-  const lxy = o.comprimentoXY ?? COMPRIMENTO_GUIA_XY_M;
   const i: V3 = [o.inicioAbs[0], o.inicioAbs[1], o.inicioAbs[2]];
+  const mpp = o.tela.metrosPorPixel(i);
+  const lz = o.comprimentoZ ?? comprimentoGuia(COMPRIMENTO_GUIA_Z_M, mpp);
+  const lxy = o.comprimentoXY ?? comprimentoGuia(COMPRIMENTO_GUIA_XY_M, mpp);
   let melhor: EncaixeGuia3d | null = null;
   let melhorZ: EncaixeGuia3d | null = null;
   for (const eixo of ['z', 'x', 'y'] as const) {

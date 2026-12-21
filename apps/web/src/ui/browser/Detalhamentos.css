@@ -1,0 +1,37 @@
+/* Categoria "Detalhamentos" no navegador: marca, tipo e indicador discreto de atualizado/desatualizado. */
+.det031-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.det031-marca {
+  font-weight: 600;
+}
+
+.det031-tipo {
+  color: var(--fg-soft);
+  font-size: 11px;
+}
+
+.det031-estado {
+  margin-left: auto;
+  padding: 0 4px;
+  border-radius: 3px;
+  font-size: 10px;
+  line-height: 15px;
+  color: var(--fg-soft);
+  border: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.det031-estado[data-estado='atualizado'] {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+}
+
+.det031-estado[data-estado='desatualizado'] {
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 55%, var(--line));
+}

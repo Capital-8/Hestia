@@ -19,6 +19,8 @@ export interface TrechoNo {
   direcao: V3;
   /** Diâmetro nominal (mm). */
   dn: number;
+  /** Sistema/domínio do trecho (m³? não: ex.: agua_fria, esgoto, eletroduto). Dois trechos de domínios diferentes não formam nó. */
+  dominio?: string;
   /** Cota do nó neste trecho (m). Informativa por ora (reservada para prumadas, B4); não altera a decisão. */
   cota?: number;
   /**
@@ -62,7 +64,7 @@ export interface EncontroNo {
 export interface DerivacaoNo {
   tipo: 'derivacao';
   /** Direções saindo do nó rumo a cada ponta do principal; o DN é o mesmo nos dois. */
-  principal: { rumoA: V3; rumoB: V3; dn: number; cota?: number };
+  principal: { rumoA: V3; rumoB: V3; dn: number; dominio?: string; cota?: number };
   ramal: TrechoNo;
 }
 
@@ -87,7 +89,7 @@ export interface PecaAjuste {
 }
 
 /** Códigos estáveis de `sem_solucao`. Nunca renomear: a interface e os testes dependem deles. */
-export type CodigoSemSolucao = 'angulo_sem_peca' | 'bitola_fora_da_lista' | 'tipo_sem_peca' | 'trecho_nulo' | 'bitolas_diferentes_em_curva' | 'conexoes_coladas' | 'peca_fora_do_catalogo';
+export type CodigoSemSolucao = 'angulo_sem_peca' | 'bitola_fora_da_lista' | 'tipo_sem_peca' | 'trecho_nulo' | 'bitolas_diferentes_em_curva' | 'conexoes_coladas' | 'peca_fora_do_catalogo' | 'sistemas_diferentes';
 
 /**
  * Solução do nó:
@@ -200,6 +202,9 @@ function resolverEncontro(entrada: EntradaNo, no: EncontroNo): SolucaoNo {
   const ua = unitario(ta.direcao);
   const ub = unitario(tb.direcao);
   if (!ua || !ub) return semSolucao('trecho_nulo', 'Trecho de comprimento nulo: nada a conectar.');
+  if (ta.dominio !== undefined && tb.dominio !== undefined && ta.dominio !== tb.dominio) {
+    return semSolucao('sistemas_diferentes', 'Trechos de sistemas diferentes não se conectam: cada um passa sem junção.');
+  }
   const fora = bitolaInvalida(entrada.tipo, [ta.dn, tb.dn]);
   if (fora) return semSolucao('bitola_fora_da_lista', fora);
   const regras = entrada.tipo.regras;
@@ -222,6 +227,9 @@ function resolverDerivacao(entrada: EntradaNo, no: DerivacaoNo): SolucaoNo {
   const ub = unitario(no.principal.rumoB);
   const ur = unitario(no.ramal.direcao);
   if (!ua || !ub || !ur) return semSolucao('trecho_nulo', 'Derivação sobre a ponta do trecho ou trecho nulo: nada a dividir.');
+  if (no.principal.dominio !== undefined && no.ramal.dominio !== undefined && no.principal.dominio !== no.ramal.dominio) {
+    return semSolucao('sistemas_diferentes', 'Trechos de sistemas diferentes não se conectam: não há derivação entre eles.');
+  }
   const fora = bitolaInvalida(entrada.tipo, [no.principal.dn, no.ramal.dn]);
   if (fora) return semSolucao('bitola_fora_da_lista', fora);
   const regras = entrada.tipo.regras;

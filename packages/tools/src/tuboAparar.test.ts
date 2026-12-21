@@ -6,7 +6,7 @@ import { clickAt, tool } from './testEnv.ts';
 import { trechoDoProjeto } from './tuboTrecho.ts';
 import { planejarAteReferencia, planejarCanto } from './tuboAparar.ts';
 import { drawWall } from './testEnv.ts';
-import { COR, ELE, ESG, SOL, pecasDe, preparar, problemas, tubosDe, type Ctx } from './modificarMepTestUtil.ts';
+import { COR, ELE, ESG, SOL, comps, pecasDe, preparar, problemas, tubosDe, type Ctx } from './modificarMepTestUtil.ts';
 
 /* Ficha F6a, item 2: Aparar/Estender sobre tubo e eletroduto (planos puros e a ferramenta Aparar/Estender). */
 
@@ -69,13 +69,21 @@ describe('Estender até o meio de outro tubo', () => {
     expect(ref && ramal).toBeTruthy();
   });
 
-  it('eletroduto rígido: ponta vai ao meio de outro eletroduto, que não tem tê no catálogo: BLOQUEIA com motivo', () => {
+  it('eletroduto rígido: ponta vai ao meio de outro eletroduto e entra o tê do tipo, rede limpa', () => {
     const ctx = emT(ELE, 20, true);
     const { ref, ramal } = porAtalho(ctx);
-    const antes = foto(ctx);
+    const antes = tubosDe(ctx).length;
     const plano = planejarAteReferencia(ctx.store.project, ramal, { x: 1.5, y: -2 }, { tipo: 'tubo', id: ref, at: { x: 1, y: 0 } });
-    expect(plano.bloqueado ?? '').not.toBe('');
-    expect(foto(ctx)).toBe(antes);
+    expect(plano.bloqueado).toBeUndefined();
+    ctx.env.setSelection([]);
+    const t = tool('trim', ctx.env);
+    ctx.options.trimMode = 'unico';
+    t.start();
+    clickAt(t, 1, 0);
+    clickAt(t, 1.5, -2);
+    expect(comps(ctx).filter((c) => c.familyId === 'fam_eletroduto_te_real')).toHaveLength(1);
+    expect(tubosDe(ctx).length).toBe(antes + 1);
+    expect(problemas(ctx.store.project)).toEqual([]);
   });
 
   it('corrugado: não deriva (sem tê): bloqueia com motivo e sugestão de caixa', () => {

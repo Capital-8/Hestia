@@ -185,6 +185,11 @@ export class RenderSessionStore extends RenderSessionBase {
     this.canal.definir(cena);
   }
 
+  /** Vento da vegetação: atualiza só o override `__hestia_wind` (sem remontar a cena); verificou mudança antes de chamar. */
+  definirVento(params: Record<string, string | number | boolean>): void {
+    this.canal.definirParametrosVento(params);
+  }
+
   /** Delta de cena; revisão fora de ordem pede `scene.resync` (`FLUXO §4.4`). */
   aplicarDelta(delta: SceneDelta): void {
     this.canal.aplicarDelta(delta);

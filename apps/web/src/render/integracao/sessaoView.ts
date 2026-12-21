@@ -29,6 +29,7 @@ import {
   type ProjectRender,
   type RenderDeepPartial,
 } from '@hestia/model';
+import { paramsDeVento } from '@hestia/render';
 import { t as traduzirI18n, useI18n } from '../../editor/i18n.ts';
 import { editor } from '../../editor/controller.ts';
 import { renderHabilitado } from '../../editor/recursos.ts';
@@ -109,6 +110,7 @@ export class IntegracaoRenderView {
   private assinatura: (() => void) | null = null;
   private assinaturaCasca: (() => void) | null = null;
   private assinaturaProjeto: (() => void) | null = null;
+  private ultimoVentoEnviado: string | null = null;
   private assinaturaCatalogo: (() => void) | null = null;
   private assinaturaVista: (() => void) | null = null;
   private timerCena: ReturnType<typeof setTimeout> | null = null;
@@ -277,12 +279,14 @@ export class IntegracaoRenderView {
       projectId: projectIdDoProjeto(editor.project),
     });
     useRenderView.setState({ elements: cena.entities.length });
+    this.ultimoVentoEnviado = JSON.stringify(paramsDeVento(editor.project));
     this.assinaturaProjeto = assinarProjetoDoRender(
       editor.store,
       () => editor.project,
       () => this.agendarCena(),
       () => this.atualizarSettings(),
       (mats) => this.enviarMateriaisRapido(mats),
+      (params) => this.enviarVento(params),
     );
     // W8: o catálogo pode chegar depois da abertura; quando chega, a cena é republicada com texturas.
     this.assinaturaCatalogo = aoCarregarCatalogo(() => this.agendarCena());
@@ -421,6 +425,14 @@ export class IntegracaoRenderView {
   /** Encerra o sidecar pré-aquecido agora (fechar o app/teste). */
   encerrarPreAquecimento(): void {
     this.abertura.encerrar();
+  }
+
+  /** Vento da vegetação mudou: manda só os parâmetros novos ao motor (`overrides.set`), sem remontar a cena. */
+  private enviarVento(params: Record<string, unknown>): void {
+    const json = JSON.stringify(params);
+    if (json === this.ultimoVentoEnviado) return;
+    this.ultimoVentoEnviado = json;
+    this.store?.definirVento(params as Record<string, string | number | boolean>);
   }
 
   /** Settings do painel mudaram: projeta de novo e envia pela sessão (sem gravar no projeto). */

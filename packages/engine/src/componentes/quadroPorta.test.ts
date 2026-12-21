@@ -59,7 +59,7 @@ describe('quadro: porta articulada e interior condicional', () => {
     expect(r.erros).toEqual([]);
     const ids = (r.corpos ?? []).map((c) => c.id);
     expect(ids).toEqual([
-      'caixa', 'moldura', 'portaRebaixo', 'visorFume', 'fecho', 'dobradica1', 'dobradica2',
+      'caixa', 'moldura', 'portaRebaixo', 'visorFume', 'fecho', 'dobradica1', 'dobradica2', 'abaSuperior',
       'nocauteTopo', 'nocauteTopo', 'nocauteTopo', 'nocauteTopo',
       'nocauteFundo', 'nocauteFundo', 'nocauteFundo', 'nocauteFundo',
       'nocauteLateralEsq', 'nocauteLateralEsq', 'nocauteLateralDir', 'nocauteLateralDir', 'vazioInterno',
@@ -70,7 +70,7 @@ describe('quadro: porta articulada e interior condicional', () => {
   });
 
   it('anguloPorta > 0 constrói o interior mesmo sem mostrarInterior', () => {
-    const r = resolverFamilia(f(), { tipoId: 'dn20', valores: { anguloPorta: 45 } });
+    const r = resolverFamilia(f(), { tipoId: 'dn20', valores: { anguloPorta: 45, espelhoInterno: false } });
     expect(r.erros).toEqual([]);
     const ids = (r.corpos ?? []).map((c) => c.id);
     for (const id of ['portaAberta', 'caixaParede', 'fundoCaixa', 'trilho1', 'barramentoNeutro', 'espelhoRecortes', 'nocauteTopo']) {
@@ -110,9 +110,9 @@ describe('quadro: porta articulada e interior condicional', () => {
 
 describe('quadro: espelho interno articulado, disjuntores e fiação', () => {
   it('espelho lateral e superior giram por expressão, com origens distintas na dobradiça', () => {
-    const lat0 = resolverFamilia(f(), { tipoId: 'dn20', valores: { anguloPorta: 30, anguloEspelho: 0, ladoEspelho: 'lateral' } });
-    const lat45 = resolverFamilia(f(), { tipoId: 'dn20', valores: { anguloPorta: 30, anguloEspelho: 45, ladoEspelho: 'lateral' } });
-    const sup45 = resolverFamilia(f(), { tipoId: 'dn20', valores: { anguloPorta: 30, anguloEspelho: 45, ladoEspelho: 'superior' } });
+    const lat0 = resolverFamilia(f(), { tipoId: 'dn20', valores: { anguloPorta: 30, anguloEspelho: 0, ladoEspelho: 'lateral', espelhoInterno: false } });
+    const lat45 = resolverFamilia(f(), { tipoId: 'dn20', valores: { anguloPorta: 30, anguloEspelho: 45, ladoEspelho: 'lateral', espelhoInterno: false } });
+    const sup45 = resolverFamilia(f(), { tipoId: 'dn20', valores: { anguloPorta: 30, anguloEspelho: 45, ladoEspelho: 'superior', espelhoInterno: false } });
     expect(lat45.erros).toEqual([]);
     expect(sup45.erros).toEqual([]);
     const e0 = (lat0.corpos ?? []).find((c) => c.id === 'espelhoRecortes')!;
@@ -129,14 +129,14 @@ describe('quadro: espelho interno articulado, disjuntores e fiação', () => {
   });
 
   it('com espelho fechado (0°) os disjuntores e a fiação não aparecem; abertos, aparecem', () => {
-    const fechado = projetoCom(MODULOS, { anguloPorta: 60, anguloEspelho: 0 });
+    const fechado = projetoCom(MODULOS, { anguloPorta: 60, anguloEspelho: 0, espelhoInterno: false });
     const rf = resolverComponente(fechado.p, fechado.c);
     expect(rf.erros).toEqual([]);
     expect((rf.corpos ?? []).some((c) => c.id.startsWith('modulo_'))).toBe(false);
     expect((rf.corpos ?? []).some((c) => c.id.startsWith('fiacao'))).toBe(false);
     expect((rf.corpos ?? []).some((c) => c.id === 'espelhoRecortes')).toBe(true);
 
-    const aberto = projetoCom(MODULOS, { anguloPorta: 60, anguloEspelho: 45 });
+    const aberto = projetoCom(MODULOS, { anguloPorta: 60, anguloEspelho: 45, espelhoInterno: false });
     const ra = resolverComponente(aberto.p, aberto.c);
     expect(ra.erros).toEqual([]);
     expect((ra.corpos ?? []).filter((c) => c.id.startsWith('modulo_'))).toHaveLength(MODULOS.length);
@@ -144,11 +144,11 @@ describe('quadro: espelho interno articulado, disjuntores e fiação', () => {
   });
 
   it('interior não é construído só com espelho aberto se a porta estiver fechada; mostrarInterior legado mantém os módulos', () => {
-    const soEspelho = projetoCom(MODULOS, { anguloPorta: 0, anguloEspelho: 45 });
+    const soEspelho = projetoCom(MODULOS, { anguloPorta: 0, anguloEspelho: 45, espelhoInterno: false });
     const rs = resolverComponente(soEspelho.p, soEspelho.c);
     expect(rs.erros).toEqual([]);
     expect((rs.corpos ?? []).map((c) => c.id)).toEqual([
-      'caixa', 'moldura', 'portaRebaixo', 'visorFume', 'fecho', 'dobradica1', 'dobradica2',
+      'caixa', 'moldura', 'portaRebaixo', 'visorFume', 'fecho', 'dobradica1', 'dobradica2', 'abaSuperior',
       'nocauteTopo', 'nocauteTopo', 'nocauteTopo', 'nocauteTopo',
       'nocauteFundo', 'nocauteFundo', 'nocauteFundo', 'nocauteFundo',
       'nocauteLateralEsq', 'nocauteLateralEsq', 'nocauteLateralDir', 'nocauteLateralDir', 'vazioInterno',

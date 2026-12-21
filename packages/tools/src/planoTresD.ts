@@ -1,6 +1,6 @@
 /* eslint-disable max-lines -- resolução do ponto 3D: portas, superfícies, eixos e face ativa na mesma passada; a inferência pura está em `traco3d.ts`. */
 import { closestOnSegment } from '@hestia/geom';
-import { regrasDoTubo, tipoSemConexoes, type LigacaoResolvida } from '@hestia/engine';
+import { dominioDaFamiliaDeTubo, tipoSemConexoes, type LigacaoResolvida } from '@hestia/engine';
 import {
   floorTypeThickness,
   isComponent,
@@ -17,12 +17,12 @@ import {
   type Id,
   type Project,
 } from '@hestia/model';
-import { ligacoesAbertas, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
+import { ehFamiliaDeTrechoDeTubo, ligacoesAbertas, ligacoesAbertasDoDominio, regrasDoDominio, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
 import { podeUsarNoPlano } from './visibilidade.ts';
 import { portaCompativelCom } from './tuboCorteHelper.ts';
 import { dnDaPortaTexto } from './tuboPortas.ts';
 import { eixosHospedeirosNoPonto, snapDirecaoHospedeiro } from './tuboEixoHospedeiro.ts';
-import { extremosDoTubo, extremosDoTuboAbs, type PontoTubo } from './tuboGeometria.ts';
+import { extremosDoTubo, extremosDoTuboAbs, tubosDoDominio, type ExtremosTubo, type PontoTubo } from './tuboGeometria.ts';
 import { paraAbsoluto, paraRelativo, posicaoAbsolutaDaLigacao, zAbsoluto } from './quadroZ.ts';
 import { type MeioDeTubo } from './tuboMeio.ts';
 import { DOMINIOS_DE_TUBO } from './tuboOrigem.ts';
@@ -60,6 +60,12 @@ export interface ModoPonto3D {
   semSuperficies?: boolean;
   /** Filtro opcional de compatibilidade para impedir que uma porta incompatível no mesmo ponto mascare a válida. */
   aceitarPorta?: (ab: LigacaoAberta) => boolean;
+  /** Sistema das portas candidatas: usa o índice por domínio (sem varrer todas as pontas a cada quadro). */
+  dominioPorta?: string;
+  /** Sistema dos tubos candidatos ao snap de meio de trecho: usa o índice por domínio antes da geometria. */
+  dominioTubo?: string;
+  /** Filtro opcional dos tubos no snap e na superfície sintética (a ferramenta Tubo só aceita o mesmo sistema). */
+  aceitarTubo?: (c: Component) => boolean;
 }
 
 export interface ResultadoPonto3D {
@@ -155,7 +161,7 @@ function pontoEmPoligono2D(pt: { x: number; y: number }, poly: readonly { x: num
 }
 
 /** Interseção analítica de raio 3D contra lajes, pisos, paredes e tubos (fallback para testes e CPU). */
-function intersectarSuperficieSintetica(p: Project, raio: Raio3D, permitido: (id: Id) => boolean): SuperficieHit3D | null {
+function intersectarSuperficieSintetica(p: Project, raio: Raio3D, permitido: (id: Id) => boolean, aceitarTubo?: (c: Component) => boolean): SuperficieHit3D | null {
   const d = normalizarDir(raio.direcao);
   let melhor: SuperficieHit3D | null = null;
   const aceitar = (id: Id, ponto: V3, dist: number): void => {
@@ -201,6 +207,7 @@ function intersectarSuperficieSintetica(p: Project, raio: Raio3D, permitido: (id
         if (pr[2] >= zMin - 0.05 && pr[2] <= zMax + 0.05) aceitar(e.id, [hitSeg.ponto[0], hitSeg.ponto[1], pr[2]], hitSeg.tRaio);
       }
     } else if (isComponent(e)) {
+      if (aceitarTubo && !aceitarTubo(e)) continue;
       const ext = extremosDoTuboAbs(p, e);
       if (!ext) continue;
       const r = (ext.dn > 0 ? ext.dn / 2000 : 0.05) + 0.03;
@@ -227,7 +234,9 @@ export function pontoDoTresD(env: ToolEnv, raioDoMouse: Raio3D, modo: ModoPonto3
 
   if (!modo.semSnaps) {
     let bestPorta: { ab: LigacaoAberta; d: number; t: number } | null = null;
-    for (const ab of ligacoesAbertas(p)) {
+    const fontesPorta = modo.dominioPorta !== undefined ? ligacoesAbertasDoDominio(p, modo.dominioPorta) : ligacoesAbertas(p);
+    for (const ab of fontesPorta) {
+      if (modo.dominioPorta !== undefined && ab.lig.dominio !== modo.dominioPorta) continue;
       if (!permitido(ab.componentId) || ab.componentId === modo.excluirCompId) continue;
       if (modo.aceitarPorta && !modo.aceitarPorta(ab)) continue;
       const posAbs = posicaoAbsolutaDaLigacao(p, ab);
@@ -243,12 +252,19 @@ export function pontoDoTresD(env: ToolEnv, raioDoMouse: Raio3D, modo: ModoPonto3
       return { ponto, origem: 'porta', elementId: bestPorta.ab.componentId, ligacao: bestPorta.ab };
     }
 
-    let bestTubo: { c: Component; ext: NonNullable<ReturnType<typeof extremosDoTubo>>; xyz: V3; d: number } | null = null;
-    for (const e of Object.values(p.elements)) {
-      if (!isComponent(e) || !permitido(e.id) || e.id === modo.excluirCompId) continue;
-      const ext = extremosDoTubo(p, e);
-      const extAbs = extremosDoTuboAbs(p, e);
-      if (!ext || !extAbs) continue;
+    let bestTubo: { c: Component; ext: ExtremosTubo; xyz: V3; d: number } | null = null;
+    const candidatosTubo: Array<{ c: Component; ext: ExtremosTubo }> = modo.dominioTubo !== undefined
+      ? [...tubosDoDominio(p, modo.dominioTubo)]
+      : Object.values(p.elements).flatMap((e) => {
+          if (!isComponent(e) || (modo.aceitarTubo && !modo.aceitarTubo(e))) return [];
+          const ext = extremosDoTubo(p, e);
+          return ext ? [{ c: e, ext }] : [];
+        });
+    for (const { c: e, ext } of candidatosTubo) {
+      if (!permitido(e.id) || e.id === modo.excluirCompId) continue;
+      if (modo.aceitarTubo && !modo.aceitarTubo(e)) continue;
+      const dz = levelElevation(p, e.levelId);
+      const extAbs: ExtremosTubo = dz === 0 ? ext : { ...ext, a: [ext.a[0], ext.a[1], ext.a[2] + dz], b: [ext.b[0], ext.b[1], ext.b[2] + dz] };
       const hit = distSegmentoAoRaio(raioDoMouse, extAbs.a, extAbs.b);
       if (hit.d <= tolSnap && (!bestTubo || hit.d < bestTubo.d)) {
         const snapAbs: V3 = hit.u < 0.05 ? [...extAbs.a] : hit.u > 0.95 ? [...extAbs.b] : hit.ponto;
@@ -286,7 +302,7 @@ export function pontoDoTresD(env: ToolEnv, raioDoMouse: Raio3D, modo: ModoPonto3
       return { ponto: [validos[0].ponto[0], validos[0].ponto[1], validos[0].ponto[2]], origem: 'superficie', elementId: validos[0].elementId };
     }
   } else {
-    const sint = intersectarSuperficieSintetica(p, raioDoMouse, permitido);
+    const sint = intersectarSuperficieSintetica(p, raioDoMouse, permitido, modo.aceitarTubo);
     if (sint) return { ponto: [sint.ponto[0], sint.ponto[1], sint.ponto[2]], origem: 'superficie', elementId: sint.elementId };
   }
 
@@ -333,8 +349,13 @@ export function resolvePontoTubo3d(
     };
   }
   const pontaAlvo = ehFim ? ctx.pontas.fim : ctx.pontas.inicio;
+  const dominioAlvo = pontaAlvo.dominio;
   const aceitarPorta = (ab: LigacaoAberta): boolean =>
-    DOMINIOS_DE_TUBO.has(ab.lig.dominio) && portaCompativelCom(pontaAlvo, ab, bitolaLivre, proj);
+    DOMINIOS_DE_TUBO.has(ab.lig.dominio) && ab.lig.dominio === dominioAlvo && portaCompativelCom(pontaAlvo, ab, bitolaLivre, proj);
+  const aceitarTubo = (c: Component): boolean => {
+    const dominio = dominioDaFamiliaDeTubo(c.familyId, proj);
+    return dominio === null || dominio === ctx.pontas.inicio.dominio;
+  };
   const res = pontoDoTresD(env, raio, {
     ultimoPonto: inicioAbs,
     travarZ: p.ctrl,
@@ -344,6 +365,9 @@ export function resolvePontoTubo3d(
     excluirCompId: inicio?.alvo?.componentId,
     candidatosSuperficie: p.superficies3d,
     aceitarPorta,
+    dominioPorta: dominioAlvo,
+    dominioTubo: ctx.pontas.inicio.dominio,
+    aceitarTubo,
   });
 
   if (res.origem === 'porta' && res.ligacao && aceitarPorta(res.ligacao)) {
@@ -351,7 +375,8 @@ export function resolvePontoTubo3d(
     const cat = dono ? proj.componentFamilies?.[dono.familyId]?.categoria : undefined;
     const comEntrada = cat !== 'eletroduto' && cat !== 'tubulacao' && cat !== 'conexao_tubo';
     const dir = res.ligacao.lig.direcaoMundo;
-    const daFamilia = dono?.familyId === ctx.familia.id && extremosDoTubo(proj, proj.elements[res.ligacao.componentId] as never) !== null;
+    const donoFam = dono ? proj.componentFamilies?.[dono.familyId] : undefined;
+    const daFamilia = donoFam !== undefined && ehFamiliaDeTrechoDeTubo(donoFam) && extremosDoTubo(proj, proj.elements[res.ligacao.componentId] as never) !== null;
     const portaAbs = posicaoAbsolutaDaLigacao(proj, res.ligacao);
     return {
       porta: res.ligacao,
@@ -366,10 +391,24 @@ export function resolvePontoTubo3d(
     };
   }
 
-  const regras = regrasDoTubo(ctx.familia.id, ctx.pontas.inicio.dominio);
+  const regras = regrasDoDominio(ctx, proj, ctx.pontas.inicio.dnNominal ?? 0);
   const podeDerivar = tipoSemConexoes(ctx.familia.id) !== undefined || Boolean(regras && temConexoes(proj, regras));
-  // Derivação só em tubo do próprio nível de gravação: o motor confere `meio` no quadro do nível do tubo.
-  if (!p.alt && podeDerivar && res.origem === 'tubo' && res.meio && res.meio.c.familyId === ctx.familia.id && res.meio.c.levelId === nivel) {
+  // Derivação só em tubo do MESMO SISTEMA e do próprio nível de gravação, longe das pontas (na ponta vale a porta): o motor
+  // confere `meio` no quadro do nível do tubo.
+  const noMeioDoTubo = (() => {
+    const m = res.meio;
+    if (!m) return false;
+    const dom = dominioDaFamiliaDeTubo(m.c.familyId, proj);
+    if (dom !== null && dom !== ctx.pontas.inicio.dominio) return false;
+    const ext = m.ext;
+    const dx = ext.b[0] - ext.a[0], dy = ext.b[1] - ext.a[1], dz = ext.b[2] - ext.a[2];
+    const L = Math.hypot(dx, dy, dz);
+    if (L < 1e-9) return false;
+    const s = ((m.xyz[0] - ext.a[0]) * dx + (m.xyz[1] - ext.a[1]) * dy + (m.xyz[2] - ext.a[2]) * dz) / L;
+    const margem = Math.max(tol, 0.01);
+    return s > margem && L - s > margem;
+  })();
+  if (!p.alt && podeDerivar && res.origem === 'tubo' && res.meio && noMeioDoTubo && res.meio.c.levelId === nivel) {
     return { porta: null, meio: res.meio, cursor3d: res.ponto, pt: { xyz: res.meio.xyz, alvo: null, derivacao: true } };
   }
 
@@ -511,8 +550,12 @@ export function marcadoresPortas3d(
   const maximo = opts.maximo ?? 24;
   const dist = (pos: readonly [number, number, number]): number =>
     Math.hypot(pos[0] - cursor3d[0], pos[1] - cursor3d[1], pos[2] - cursor3d[2]);
-  const cand = ligacoesAbertas(proj)
+  const dominioFiltro = opts.dominio ?? ponta?.dominio;
+  const base = dominioFiltro !== undefined ? ligacoesAbertasDoDominio(proj, dominioFiltro) : ligacoesAbertas(proj);
+  const cand = base
     .filter((ab) => {
+      if (dominioFiltro !== undefined && ab.lig.dominio !== dominioFiltro) return false;
+      if (ponta && ab.lig.dominio !== ponta.dominio) return false;
       const pos = posicaoAbsolutaDaLigacao(proj, ab);
       if (opts.excluirOrigem && Math.hypot(pos[0] - (opts.excluirOrigem[0] ?? 0), pos[1] - (opts.excluirOrigem[1] ?? 0), pos[2] - (opts.excluirOrigem[2] ?? 0)) <= 1e-4) return false;
       if (!podeUsarNoPlano(env, ab.componentId)) return false;

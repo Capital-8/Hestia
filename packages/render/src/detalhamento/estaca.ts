@@ -1,4 +1,4 @@
-import { findPileType, gerarArmaduraEstrutural, isPile, pileElevationSpan, posicoesDoElemento, type Pile, type PileType, type Project } from '@hestia/model';
+import { findPileType, gerarArmaduraEstrutural, isPile, pileElevationSpan, type Pile, type PileType, type Project } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import { chaveOpcoes, comCache } from './cacheDetalhe.ts';
 import { chamadaDaPosicao } from './chamadas.ts';
@@ -7,7 +7,7 @@ import { ESTILO_DESENHO_DETALHAMENTO, textoCota, textoCotaMm } from './estilo.ts
 import { desenharFormaPosicao } from './formaGenerica.ts';
 import { Pincel } from './pincel.ts';
 import { cruzaEmZ } from './pilarSecao.ts';
-import { desenharResumoAco } from './resumoAco.ts';
+import { desenhosDasTabelas } from './tabelaFerrosDesenho.ts';
 import { legendarPontos, marcaNivel, type PontoLegenda } from './simbolos.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
 import type { DesenhoDetalhe, DetalheElemento, OpcoesDetalhe } from './tipos.ts';
@@ -180,7 +180,7 @@ export function detalharEstaca(project: Project, estacaId: string, opcoes: Opcoe
       const f = desenharFormaPosicao(g, c.base.lang, c.base.perfil);
       if (f) desenhos.push(f);
     }
-    desenhos.push(desenharResumoAco(posicoesDoElemento(project, estacaId), c.base.marca, c.base.lang, c.base.perfil, Math.PI * c.raio * c.raio * c.comprimento));
+    desenhos.push(...desenhosDasTabelas(project, estacaId, c.base.marca, c.base.lang, c.base.perfil, opcoes.perdaPct, Math.PI * c.raio * c.raio * c.comprimento));
     return { elementoId: estacaId, marca: c.base.marca, desenhos, avisos: c.base.avisos };
   });
 }

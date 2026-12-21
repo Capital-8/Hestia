@@ -65,9 +65,20 @@ export function portePorAltura(altura: number): PortePlanta {
   return 'grande';
 }
 
-/** Vento da cena; ausente em arquivo antigo = padrão. */
-export function ventoDoProjeto(p: Pick<Project, 'vento'>): VentoCena {
-  return { ...VENTO_PADRAO, ...(p.vento ?? {}) };
+/** Vento da cena; ausente em arquivo antigo = padrão (cada campo ausente cai no seu padrão). */
+export function ventoDoProjeto(p: Pick<Project, 'vento'>): Required<VentoCena> {
+  const v = p.vento;
+  return {
+    ativo: v?.ativo ?? VENTO_PADRAO.ativo,
+    velocidadeKmh: v?.velocidadeKmh ?? VENTO_PADRAO.velocidadeKmh,
+    direcaoGraus: v?.direcaoGraus ?? VENTO_PADRAO.direcaoGraus,
+    seguirSol: v?.seguirSol ?? VENTO_PADRAO.seguirSol,
+    rajadas: v?.rajadas ?? VENTO_PADRAO.rajadas,
+    animarNaCaptura: v?.animarNaCaptura ?? VENTO_PADRAO.animarNaCaptura,
+    periodoLacoSegundos: v?.periodoLacoSegundos ?? VENTO_PADRAO.periodoLacoSegundos,
+    desfoqueDeMovimento: v?.desfoqueDeMovimento ?? VENTO_PADRAO.desfoqueDeMovimento,
+    previaAoVivo: v?.previaAoVivo ?? VENTO_PADRAO.previaAoVivo,
+  };
 }
 
 const finito = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
@@ -116,6 +127,16 @@ export function trepadeiraIssue(t: Pick<Trepadeira, 'especieId' | 'cobertura' | 
 export function ventoIssue(v: VentoCena, lang: VegLang = 'pt'): string | null {
   if (!finito(v.velocidadeKmh) || v.velocidadeKmh < 0 || v.velocidadeKmh > LIMITES_VEGETACAO.ventoMaxKmh) return tv(lang, 'veg_err_vento');
   if (!finito(v.direcaoGraus)) return tv(lang, 'veg_err_numero');
+  if (v.rajadas !== undefined && (!finito(v.rajadas) || v.rajadas < LIMITES_VEGETACAO.ventoRajadasMin || v.rajadas > LIMITES_VEGETACAO.ventoRajadasMax)) {
+    return tv(lang, 'veg_err_vento_rajadas');
+  }
+  if (v.periodoLacoSegundos !== undefined && (!finito(v.periodoLacoSegundos) || v.periodoLacoSegundos < LIMITES_VEGETACAO.ventoPeriodoLacoMin)) {
+    return tv(lang, 'veg_err_vento_laco');
+  }
+  const opcoes: unknown[] = [v.animarNaCaptura, v.desfoqueDeMovimento, v.previaAoVivo];
+  for (const opcao of opcoes) {
+    if (opcao !== undefined && typeof opcao !== 'boolean') return tv(lang, 'veg_err_vento_opcao');
+  }
   return null;
 }
 

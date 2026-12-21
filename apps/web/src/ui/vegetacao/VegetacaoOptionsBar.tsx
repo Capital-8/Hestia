@@ -1,12 +1,12 @@
 import type { ReactElement } from 'react';
-import { ventoDoProjeto, type ItemMisturaVegetacao } from '@hestia/model';
+import type { ItemMisturaVegetacao } from '@hestia/model';
 import { CATALOGO_VEGETACAO, ESPECIES_PILOTO } from '@hestia/render';
-import { editor, useProject } from '../../editor/controller.ts';
 import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { Alternar, CampoNumero, Segmentado } from '../kit/index.ts';
 import { MiniaturaEspecie } from './MiniaturaEspecie.tsx';
 import { nomeDaEspecie } from './nomes.ts';
+import { VentoVegetacaoCampos } from './VentoVegetacaoCampos.tsx';
 import './vegetacao.css';
 
 /** A biblioteca mostra só as espécies com o visual aprovado; o catálogo completo segue valendo para abrir projetos. */
@@ -17,14 +17,12 @@ type FerramentaVeg = 'planta' | 'pincel' | 'trepadeira';
 /** Faixa das ferramentas de vegetação: espécie (com miniaturas), medidas, regra do pincel e vento. Só kit de UI. */
 export function VegetacaoOptionsBar({ tool }: { tool: FerramentaVeg }): ReactElement {
   const { t } = useT();
-  const p = useProject();
   const o = useUi((s) => s.options);
   const set = (patch: Partial<typeof o>): void => useUi.setState({ options: { ...useUi.getState().options, ...patch } });
   const ativa = o.plantaEspecieId ?? 'clusia';
   const mistura = o.pincelMistura ?? [];
   const noPincel = tool === 'pincel';
   const modo = o.pincelModo ?? 'pintar';
-  const vento = ventoDoProjeto(p);
 
   const escolher = (id: string): void => {
     const sp = CATALOGO_VEGETACAO.find((e) => e.id === id);
@@ -39,7 +37,6 @@ export function VegetacaoOptionsBar({ tool }: { tool: FerramentaVeg }): ReactEle
     set({ pincelMistura: nova.length > 0 ? nova : mistura, plantaEspecieId: id, plantaAltura: sp.alturaPadraoM, plantaCopa: sp.diametroCopaM });
   };
   const peso = (id: string, v: number): void => set({ pincelMistura: mistura.map((m) => (m.especieId === id ? { ...m, peso: Math.max(0.1, v) } : m)) });
-  const setVento = (patch: Partial<typeof vento>): void => editor.store.transaction(t('veg_undo_wind'), () => editor.store.exec({ type: 'setVento', vento: patch }, t('veg_undo_wind')));
 
   return (
     <div className="veg-faixa">
@@ -104,10 +101,7 @@ export function VegetacaoOptionsBar({ tool }: { tool: FerramentaVeg }): ReactEle
       )}
 
       <div className="veg-grupo" aria-label={t('veg_wind')}>
-        <Alternar checked={vento.ativo} onChange={(v) => setVento({ ativo: v })}>{t('veg_wind_on')}</Alternar>
-        <label className="veg-campo"><span>{t('veg_wind_speed')}</span><CampoNumero id="opt-veg-vento" value={vento.velocidadeKmh} onCommit={(v) => setVento({ velocidadeKmh: Math.min(120, Math.max(0, v)) })} decimals={0} /></label>
-        <label className="veg-campo"><span>{t('veg_wind_dir')}</span><CampoNumero id="opt-veg-vento-dir" value={vento.direcaoGraus} onCommit={(v) => setVento({ direcaoGraus: v })} decimals={0} /></label>
-        <Alternar checked={vento.seguirSol} onChange={(v) => setVento({ seguirSol: v })}>{t('veg_wind_sun')}</Alternar>
+        <VentoVegetacaoCampos idPrefixo="opt-veg-vento" variante="barra" />
       </div>
     </div>
   );

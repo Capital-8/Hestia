@@ -1,5 +1,5 @@
 import type { Vec2 } from '@hestia/geom';
-import { ESTILO_DESENHO_DETALHAMENTO, textoCota } from './estilo.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoCota } from './estilo.ts';
 import { chamadaDaPosicao } from './chamadas.ts';
 import { Pincel } from './pincel.ts';
 import { marcaNivel } from './simbolos.ts';
@@ -55,29 +55,51 @@ export function desenharElevacaoPilar(c: ContextoPilar, vista: 'H' | 'B'): Desen
   p.cotaVSetas(0, H, xe - p.m(10), textoCota(H), { lado: 'esq' });
   p.cotaH(xe, xd, -p.m(5), textoCota(larg), { abaixo: true });
 
-  // Zonas de estribo à direita: cota do trecho com `n N c/esp` ao lado.
-  const xz = xd + p.m(6);
+  // À direita do corpo, tudo em texto vertical (lê de baixo para cima), como a chamada vertical da referência: primeiro as
+  // barras longitudinais, coladas ao corpo, cada uma com um líder horizontal até a sua barra; depois, uma coluna por zona de
+  // estribo, com a cota do trecho e `n N ø c/esp` ao lado da própria cota.
+  const passoCol = p.m(5);
+  const xCol0 = xd + p.m(5);
+  const ocupados: { x: number; z0: number; z1: number }[] = [];
+  const textos = longitudinais.map((l) => chamadaDaPosicao(l.grupo.posicao, lang, undefined, undefined));
+  const larguras = textos.map((txt) => p.m(larguraTextoMm(txt, E.texto.corpoMm)));
+  longitudinais.forEach((l, i) => {
+    const barra = l.grupo.barras[0]!;
+    const zc0 = Math.max(0, extensao(barra, 'z').min);
+    const zc1 = Math.min(H, extensao(barra, 'z').max);
+    const desejado = zc0 + ((i + 0.5) / longitudinais.length) * Math.max(0.001, zc1 - zc0);
+    const meia = larguras[i]! / 2 + p.m(1);
+    const centro = Math.min(Math.max(desejado, meia + 0), Math.max(meia, H - meia));
+    let col = 0;
+    while (ocupados.some((o) => o.x === col && o.z0 < centro + meia && o.z1 > centro - meia)) col++;
+    ocupados.push({ x: col, z0: centro - meia, z1: centro + meia });
+    // Altura do líder: dentro do texto, fora dos textos das colunas mais próximas.
+    const bloqueio = ocupados.filter((o) => o.x < col);
+    let zl = centro;
+    for (const f of [0, 0.25, -0.25, 0.5, -0.5, 0.75, -0.75]) {
+      const z = centro + f * (meia - p.m(1));
+      if (!bloqueio.some((o) => z > o.z0 && z < o.z1)) {
+        zl = z;
+        break;
+      }
+    }
+    const xTxt = xCol0 + col * passoCol;
+    const xBarra = l.xs[Math.min(i, l.xs.length - 1)] ?? xe;
+    p.linha('lider', [{ x: xBarra, y: zl }, { x: xTxt - p.m(1.4), y: zl }]);
+    p.textoVertical(xTxt, centro, textos[i]!);
+  });
+  const nCols = ocupados.reduce((m, o) => Math.max(m, o.x + 1), 0);
+  let k = 0;
   for (const e of estribos) {
     for (const z of e.zonas) {
       const regra = e.grupo.posicao.espacamentoCm;
       const txt = chamadaDaPosicao(e.grupo.posicao, lang, z.n, espacamentoNominalCm(z, regra));
       const z0 = z.n > 1 ? z.sIni : Math.max(0, z.sIni - 0.05);
       const z1 = z.n > 1 ? z.sFim : Math.min(H, z.sFim + 0.05);
-      p.cotaV(z0, z1, xz, txt);
+      p.cotaVTextoVertical(z0, z1, xCol0 + (nCols + 0.6) * passoCol + k * p.m(6), txt, { limites: [0, H] });
+      k++;
     }
   }
-
-  // Chamadas das barras longitudinais acima do topo, cada uma com um líder vertical até a sua barra.
-  const passo = p.m(E.texto.corpoMm * 1.5);
-  longitudinais.forEach((l, i) => {
-    const yTxt = H + p.m(8) + (longitudinais.length - 1 - i) * passo;
-    const xBarra = l.xs[Math.min(i, l.xs.length - 1)] ?? xe;
-    const pos = l.grupo.posicao;
-    const barra = l.grupo.barras[0]!;
-    const zTopo = Math.min(H, extensao(barra, 'z').max);
-    p.linha('lider', [{ x: xBarra, y: zTopo }, { x: xBarra, y: yTxt + p.m(E.texto.corpoMm * 0.37) }, { x: xBarra + p.m(3), y: yTxt + p.m(E.texto.corpoMm * 0.37) }]);
-    p.texto({ x: xBarra + p.m(4), y: yTxt }, chamadaDaPosicao(pos, lang, undefined, undefined));
-  });
 
   const nome = `${c.tituloMarca} ${tx(lang, vista === 'H' ? 'vistaH' : 'vistaB')}`;
   const cb = p.caixa();

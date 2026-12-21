@@ -1,0 +1,161 @@
+import { formatarNumeroTabelaFerros, posicoesDoElemento, tabelaFerrosDoProjeto, type Id, type PosicaoBarra, type Project } from '@hestia/model';
+import type { Lang } from '../i18n.ts';
+import { t } from '../i18n.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, textoBitola, type PerfilCor } from './estilo.ts';
+import { desenharGanchosDe } from './ganchos.ts';
+import { desenharGrade, type LinhaGrade } from './grade.ts';
+import { Pincel } from './pincel.ts';
+import { tx } from './textos.ts';
+import type { DesenhoDetalhe } from './tipos.ts';
+
+const E = ESTILO_DESENHO_DETALHAMENTO;
+
+/** Dados da tabela de ferros de um elemento, tirados da tabela de ferros do app (posições, volume e fôrma já calculados). */
+export interface DadosTabelaElemento {
+  marca: string;
+  pecas: number;
+  posicoes: PosicaoBarra[];
+  volumeM3: number | null;
+  areaFormaM2: number | null;
+}
+
+export function dadosTabelaElemento(project: Project, elementoId: Id, marca: string, lang: Lang): DadosTabelaElemento {
+  const tf = tabelaFerrosDoProjeto(project, { lang, elementoIds: [elementoId] });
+  const g = tf.grupos[0];
+  if (g) return { marca: g.marca, pecas: g.pecas, posicoes: g.posicoes, volumeM3: g.volumeConcretoM3 > 0 ? g.volumeConcretoM3 : null, areaFormaM2: g.areaFormaM2 > 0 ? g.areaFormaM2 : null };
+  return { marca, pecas: 1, posicoes: posicoesDoElemento(project, elementoId), volumeM3: null, areaFormaM2: null };
+}
+
+/** Texto do material (classe do aço) como o app o guarda; vazio vira traço. */
+const classe = (q: PosicaoBarra): string => (q.material && q.material.trim() !== '' ? q.material.trim() : '-');
+
+interface TotalBitola {
+  material: string;
+  bitolaMm: number;
+  n: number;
+  m: number;
+  kg: number;
+}
+
+function totaisPorBitola(posicoes: readonly PosicaoBarra[]): TotalBitola[] {
+  const mapa = new Map<string, TotalBitola>();
+  for (const q of posicoes) {
+    const k = `${classe(q)}|${q.bitolaMm}`;
+    const e = mapa.get(k) ?? { material: classe(q), bitolaMm: q.bitolaMm, n: 0, m: 0, kg: 0 };
+    e.n += q.quantidadeTotal;
+    e.m += q.comprimentoTotalM;
+    e.kg += q.pesoTotalKg;
+    mapa.set(k, e);
+  }
+  return [...mapa.values()].sort((a, b) => a.bitolaMm - b.bitolaMm || (a.material < b.material ? -1 : 1));
+}
+
+const caixaTitulo = (texto: string, nCol: number): LinhaGrade => ({ alturaMm: 7, celulas: [{ texto, col: 0, span: nCol, fonteMm: E.texto.tituloMm * 0.8 }] });
+
+/**
+ * Tabela de ferros do elemento em grade de desenho: título, cabeçalho em dois níveis (comprimento unitário em cm e total em
+ * m), uma linha por posição agrupada por bitola e a linha TOTAL de cada bitola. Os números vêm da tabela de ferros do app.
+ */
+export function desenharTabelaFerros(d: DadosTabelaElemento, lang: Lang, perfil: PerfilCor): DesenhoDetalhe {
+  const p = new Pincel(1, perfil);
+  const fmt = (v: number, casas: number): string => formatarNumeroTabelaFerros(v, casas, lang);
+  const larguras = [14, 11, 13, 13, 16, 18, 17];
+  const nF = E.texto.notaMm;
+  const cab: LinhaGrade[] = [
+    caixaTitulo(`${t(lang, 'rn_sheet_schedule_rebar').toUpperCase()}`, larguras.length),
+    {
+      celulas: [
+        { texto: tx(lang, 'aco'), col: 0, linhas: 2 },
+        { texto: tx(lang, 'posicaoCol'), col: 1, linhas: 2 },
+        { texto: tx(lang, 'bitolaCol'), col: 2, linhas: 2, fonteMm: nF },
+        { texto: tx(lang, 'quantCol'), col: 3, linhas: 2 },
+        { texto: tx(lang, 'comprimento'), col: 4, span: 2 },
+        { texto: `${tx(lang, 'pesoCol')} (kg)`, col: 6, linhas: 2, fonteMm: nF },
+      ],
+    },
+    { celulas: [{ texto: `${tx(lang, 'compUnitCol')} (cm)`, col: 4, fonteMm: nF }, { texto: `${tx(lang, 'compTotalCol')} (m)`, col: 5, fonteMm: nF }] },
+  ];
+  const marcaTxt = d.pecas > 1 ? `${d.marca} x ${d.pecas} ${t(lang, 'rn_rebar_pieces')}` : d.marca;
+  const corpo: LinhaGrade[] = [{ celulas: [{ texto: marcaTxt, col: 0, span: larguras.length, alinhar: 'esq' }] }];
+  for (const tb of totaisPorBitola(d.posicoes)) {
+    const dela = d.posicoes.filter((q) => classe(q) === tb.material && q.bitolaMm === tb.bitolaMm).sort((a, b) => a.numero - b.numero);
+    for (const q of dela) {
+      corpo.push({
+        celulas: [
+          { texto: classe(q), col: 0, alinhar: 'dir' },
+          { texto: q.posicao, col: 1, alinhar: 'dir' },
+          { texto: fmt(q.bitolaMm, 1), col: 2, alinhar: 'dir' },
+          { texto: String(q.quantidadeTotal), col: 3, alinhar: 'dir' },
+          { texto: String(q.comprimentoUnitarioCm), col: 4, alinhar: 'dir' },
+          { texto: fmt(q.comprimentoTotalM, 2), col: 5, alinhar: 'dir' },
+          { texto: fmt(q.pesoTotalKg, 2), col: 6, alinhar: 'dir' },
+        ],
+      });
+    }
+    corpo.push({
+      celulas: [
+        { texto: `${tx(lang, 'total')} ${textoBitola(tb.bitolaMm, lang)}`, col: 0, span: 4, alinhar: 'dir' },
+        { texto: '', col: 4 },
+        { texto: fmt(tb.m, 2), col: 5, alinhar: 'dir' },
+        { texto: fmt(tb.kg, 2), col: 6, alinhar: 'dir' },
+      ],
+    });
+  }
+  desenharGrade(p, larguras, [...cab, ...corpo], 4.6);
+  return { id: 'tabela-ferros', tipo: 'tabela', titulo: t(lang, 'rn_sheet_schedule_rebar'), escala: 1, textoEscala: '', lista: p.lista(), caixa: p.caixa() };
+}
+
+/**
+ * Tabela de pesos do elemento: uma linha por classe de aço e bitola (comprimento e peso, com o acréscimo percentual no
+ * cabeçalho), a linha PESO TOTAL e, abaixo, o volume de concreto e a área de forma quando o app os calcula.
+ */
+export function desenharTabelaPesos(d: DadosTabelaElemento, lang: Lang, perfil: PerfilCor, perdaPct = 0, volumeAlternativoM3?: number): DesenhoDetalhe {
+  const p = new Pincel(1, perfil);
+  const fmt = (v: number, casas: number): string => formatarNumeroTabelaFerros(v, casas, lang);
+  const fator = 1 + (perdaPct > 0 ? perdaPct : 0) / 100;
+  const larguras = [16, 14, 30, 28];
+  const nF = E.texto.notaMm;
+  const pesoRot = perdaPct > 0 ? `${tx(lang, 'pesoCol')} + ${fmt(perdaPct, 0)} % (kg)` : `${tx(lang, 'pesoCol')} (kg)`;
+  const linhas: LinhaGrade[] = [
+    caixaTitulo(t(lang, 'rn_sheet_schedule_tabela_pesos').toUpperCase(), larguras.length),
+    {
+      alturaMm: 6,
+      celulas: [
+        { texto: tx(lang, 'aco'), col: 0 },
+        { texto: tx(lang, 'bitolaCol'), col: 1, fonteMm: nF },
+        { texto: `${tx(lang, 'comprimento')} ${tx(lang, 'total')} (m)`, col: 2, fonteMm: nF },
+        { texto: pesoRot, col: 3, fonteMm: nF },
+      ],
+    },
+  ];
+  let kg = 0;
+  for (const tb of totaisPorBitola(d.posicoes)) {
+    kg += tb.kg * fator;
+    linhas.push({
+      celulas: [
+        { texto: tb.material, col: 0 },
+        { texto: fmt(tb.bitolaMm, 1), col: 1 },
+        { texto: fmt(tb.m, 2), col: 2 },
+        { texto: fmt(tb.kg * fator, 2), col: 3 },
+      ],
+    });
+  }
+  linhas.push({ celulas: [{ texto: tx(lang, 'pesoTotal'), col: 0, span: 3, alinhar: 'dir' }, { texto: fmt(kg, 2), col: 3 }] });
+  const h = desenharGrade(p, larguras, linhas, 4.6);
+  const volume = d.volumeM3 ?? volumeAlternativoM3 ?? null;
+  let yy = -p.m(h + 4);
+  if (volume !== null) {
+    p.texto({ x: 0, y: yy }, `${tx(lang, 'volumeConcreto')} = ${fmt(volume, 2)} m³`, { fontMm: nF });
+    yy -= p.m(nF + 1.5);
+  }
+  if (d.areaFormaM2 !== null) p.texto({ x: 0, y: yy }, `${tx(lang, 'areaForma')} = ${fmt(d.areaFormaM2, 2)} m²`, { fontMm: nF });
+  return { id: 'resumo', tipo: 'tabela', titulo: t(lang, 'rn_sheet_schedule_tabela_pesos'), escala: 1, textoEscala: '', lista: p.lista(), caixa: p.caixa() };
+}
+
+/** As tabelas do elemento (relação do aço e tabela de pesos) e o detalhe de ganchos por bitola, no fim do conjunto de desenhos. */
+export function desenhosDasTabelas(project: Project, elementoId: Id, marca: string, lang: Lang, perfil: PerfilCor, perdaPct = 0, volumeAlternativoM3?: number, comGanchos = true): DesenhoDetalhe[] {
+  const d = dadosTabelaElemento(project, elementoId, marca, lang);
+  if (d.posicoes.length === 0) return [];
+  const bitolas = [...new Set(d.posicoes.map((q) => q.bitolaMm))].sort((a, b) => a - b);
+  return [desenharTabelaFerros(d, lang, perfil), desenharTabelaPesos(d, lang, perfil, perdaPct, volumeAlternativoM3), ...(comGanchos ? [desenharGanchosDe(bitolas, { lang, perfil })] : [])];
+}

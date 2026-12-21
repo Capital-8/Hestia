@@ -435,6 +435,7 @@ export function App(): ReactElement {
   const areaPlanId = useUi((s) => s.areaPlanId);
   const planViewId = useUi((s) => s.planViewId);
   const sectionId = useUi((s) => s.sectionId);
+  const detalheElementId = useUi((s) => s.detalheElementId);
   const faceView = useUi((s) => s.faceView);
   const abas = useUi((s) => s.openViews);
   const lang = useI18n((s) => s.lang);
@@ -503,6 +504,7 @@ export function App(): ReactElement {
         const s = sessaoNoProjeto(sessao, editor.project);
         useUi.setState({
           tela: 'editor', view: s.view, levelId: s.levelId, planKind: s.planKind as PlanKind, areaPlanId: s.areaPlanId, planViewId: s.planViewId ?? null, sectionId: s.sectionId,
+          detalheElementId: s.detalheElementId ?? null,
           ...(s.faceView ? { faceView: s.faceView } : {}),
           ...(s.openViews.length ? { openViews: s.openViews as OpenView[] } : {}),
         });
@@ -516,8 +518,8 @@ export function App(): ReactElement {
   // Guarda a sessão a cada mudança de vista/projeto: é o que o F5 reabre.
   useEffect(() => {
     if (tela !== 'editor') return;
-    guardarSessao({ pasta: editor.pastaNaBiblioteca, view: vista, levelId: nivelAtivo, planKind, areaPlanId, ...(planViewId ? { planViewId } : {}), sectionId, ...(vista === 'face' && faceView ? { faceView } : {}), openViews: abas });
-  }, [tela, vista, nivelAtivo, planKind, areaPlanId, planViewId, sectionId, faceView, abas]);
+    guardarSessao({ pasta: editor.pastaNaBiblioteca, view: vista, levelId: nivelAtivo, planKind, areaPlanId, ...(planViewId ? { planViewId } : {}), sectionId, ...(vista === 'detalhe' && detalheElementId ? { detalheElementId } : {}), ...(vista === 'face' && faceView ? { faceView } : {}), openViews: abas });
+  }, [tela, vista, nivelAtivo, planKind, areaPlanId, planViewId, sectionId, detalheElementId, faceView, abas]);
 
   // Voltar de propósito para a tela de projetos encerra a sessão da aba: F5 ali continua na tela de projetos. Durante
   // a retomada o estado ainda é `home`, mas a sessão está sendo usada — não pode ser apagada agora.

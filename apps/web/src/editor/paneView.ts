@@ -8,10 +8,12 @@ import { useUi } from './state.ts';
 
 /** Campos de vista de um painel: o mesmo subconjunto de `UiState` que define a vista (ver `ActiveViewFields`). */
 export interface PaneViewFields {
-  view: 'plan' | '3d' | 'section' | 'sheet' | 'face';
+  view: 'plan' | '3d' | 'section' | 'sheet' | 'detalhe' | 'face';
   levelId: Id;
   sectionId: Id | null;
   sheetId: Id | null;
+  /** Elemento aberto na aba de desenho do detalhamento (só com `view` 'detalhe'). */
+  detalheElementId?: Id | null;
   planKind: PlanKind;
   areaPlanId: Id | null;
   /** Planta de disciplina (só com `planKind` 'floor'); ausente = planta padrão. Só aparece quando definida. */
@@ -42,6 +44,8 @@ export function fieldsOfView(v: PaneView, fallbackLevelId: Id): PaneViewFields {
       return { view: 'section', levelId: fallbackLevelId, sectionId: v.viewId, sheetId: null, planKind: 'floor', areaPlanId: null, faceView: null };
     case 'sheet':
       return { view: 'sheet', levelId: fallbackLevelId, sectionId: null, sheetId: v.sheetId, planKind: 'floor', areaPlanId: null, faceView: null };
+    case 'detalhe':
+      return { view: 'detalhe', levelId: fallbackLevelId, sectionId: null, sheetId: null, detalheElementId: v.elementId, planKind: 'floor', areaPlanId: null, faceView: null };
     case 'face':
       return { view: 'face', levelId: fallbackLevelId, sectionId: null, sheetId: null, planKind: 'floor', areaPlanId: null, faceView: { elementId: v.elementId, face: v.face, layer: v.layer } };
   }
@@ -51,7 +55,7 @@ export function fieldsOfView(v: PaneView, fallbackLevelId: Id): PaneViewFields {
 export function pickViewFields(s: ActiveViewFields): PaneViewFields {
   const planKind = s.planKind ?? 'floor';
   const view = s.view === 'render' ? 'plan' : s.view;
-  return { view, levelId: s.levelId, sectionId: s.sectionId, sheetId: s.sheetId, planKind, areaPlanId: s.areaPlanId ?? null, faceView: s.faceView ?? null, ...(planKind === 'floor' && s.planViewId ? { planViewId: s.planViewId } : {}), ...(view === '3d' && s.view3dViewId ? { view3dViewId: s.view3dViewId } : {}) };
+  return { view, levelId: s.levelId, sectionId: s.sectionId, sheetId: s.sheetId, planKind, areaPlanId: s.areaPlanId ?? null, faceView: s.faceView ?? null, ...(view === 'detalhe' && s.detalheElementId ? { detalheElementId: s.detalheElementId } : {}), ...(planKind === 'floor' && s.planViewId ? { planViewId: s.planViewId } : {}), ...(view === '3d' && s.view3dViewId ? { view3dViewId: s.view3dViewId } : {}) };
 }
 
 /** Estado da interface com a vista sobreposta pela do painel (leituras do canvas de um painel inativo). */

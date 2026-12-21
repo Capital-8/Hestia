@@ -3,6 +3,7 @@ import { categoriaDaFamilia } from './categoriaPeca.ts';
 import { empacotarLinha, lacunaMinima, motivoColadas, rotuloDaCategoria, trechoMinimoDe } from './conformidadeConexoes.ts';
 import { ligacaoNoMundo, ligacoesCompativeis } from './ligacoesEncaixe.ts';
 import { resolverComponente } from './instancia.ts';
+import { dominioDaFamiliaDeTubo } from './sistemaDeTubo.ts';
 import type { AlinhamentoExcentrica } from './alinhamentoExcentrica.ts';
 import { posicionarConexao, TOLERANCIA_ANGULO, type ConexaoEncontro, type PosicaoConexao, type TipoConexao } from './posicaoConexao.ts';
 import { trechoDeTubo } from './orientarSegmento.ts';
@@ -40,6 +41,18 @@ const tipoConexaoDe = (t: TipoPeca): TipoConexao => (t === 'tampao' ? 'luva' : t
 
 function familiaDe(ctx: Ctx, id: string): Familia | undefined {
   return ctx.p.componentFamilies?.[id] ?? familiaDaBiblioteca(id) ?? undefined;
+}
+
+/** Domínio/sistema da porta `ligacaoId` do componente: o declarado na família ou, se preciso, o resolvido. */
+function dominioDaPorta(ctx: Ctx, comp: Component, ligacaoId: string): string | null {
+  const fam = ctx.p.componentFamilies?.[comp.familyId] ?? familiaDaBiblioteca(comp.familyId);
+  const lig = fam?.ligacoes?.find((l) => l.id === ligacaoId) ?? resolverComponente(ctx.p, comp).ligacoes?.find((l) => l.id === ligacaoId);
+  return lig?.dominio ?? null;
+}
+
+function dominioDoTubo(ctx: Ctx): string | null {
+  const T = ctx.tubo;
+  return dominioDaFamiliaDeTubo(T.comp.familyId, ctx.p) ?? dominioDaPorta(ctx, T.comp, T.idA) ?? dominioDaPorta(ctx, T.comp, T.idB);
 }
 
 
@@ -271,6 +284,21 @@ function tratarPeca(ctx: Ctx, ponta: 'a' | 'b', peca: Component): void {
   const pernas = pernasDe(ctx, peca);
   const minha = pernas.find((l) => l.ehT && l.vizLig === ligT);
   if (!minha) return;
+  // Nó misto gravado antes: as pernas de outro sistema saem com alerta, em vez de continuarem ligadas à peça.
+  const dominioT = dominioDoTubo(ctx);
+  for (const l of pernas) {
+    if (!l.viz || l.viz.id === T.comp.id) continue;
+    const dominioPerna = dominioDaPorta(ctx, peca, l.id) ?? dominioDaPorta(ctx, l.viz, l.vizLig);
+    if (dominioT === null || dominioPerna === null || dominioT === dominioPerna) continue;
+    const motivo = `${ROTULO[tipoDaPeca(ctx, peca, pernas)]} ligado a trecho de outro sistema (${dominioPerna}): a ligação foi desfeita.`;
+    soltar(ctx, peca.id, l.id);
+    ctx.removidas.push({ elementId: l.viz.id, ligacaoId: l.vizLig, motivo });
+    ctx.alertas.push({ codigo: 'conexao_removida', motivo, elementId: T.comp.id });
+    l.viz = null;
+    l.vizLig = '';
+    l.vizTubo = null;
+    l.dn = null;
+  }
   const tipoP = tipoDaPeca(ctx, peca, pernas);
   const rotulo = ROTULO[tipoP];
   const outras = pernas.filter((l) => l !== minha);
@@ -285,7 +313,8 @@ function tratarPeca(ctx: Ctx, ponta: 'a' | 'b', peca: Component): void {
   const naoTem = `não existe ${nome} DN ${n} nem redução neste tipo de tubulação.`;
   if (pernas.length === 2 && outra && outra.dn !== null && !iguais(outra.dn, n)) {
     const dO = outra.dn;
-    const sol = resolverNo({ tipo: ctx.tipo, familias: ctx.p.componentFamilies, no: { tipo: 'encontro', trechos: [{ direcao: outra.dir, dn: dO }, { direcao: minha.dir, dn: n }] } });
+    const dom = dominioT ?? undefined;
+    const sol = resolverNo({ tipo: ctx.tipo, familias: ctx.p.componentFamilies, no: { tipo: 'encontro', trechos: [{ direcao: outra.dir, dn: dO, ...(dom ? { dominio: dom } : {}) }, { direcao: minha.dir, dn: n, ...(dom ? { dominio: dom } : {}) }] } });
     if (sol.status === 'ajustada' && iguais(dP, dO) && reducaoJuntoDaPeca(ctx, peca, pernas, minha, tipoP, ponta, dP, centro)) return;
     const vizPeca = outra.viz && !outra.vizTubo ? categoriaDaFamilia(outra.viz.familyId) : null;
     // A redução que substitui a peça encostaria direto noutra conexão (par fora de `paresDiretos`): nunca emendar, remove com alerta.
@@ -317,7 +346,8 @@ function tratarDireto(ctx: Ctx, ponta: 'a' | 'b', viz: Tubo, vizLig: string): vo
   };
   const forcado = ctx.forcados.get(chave);
   if (forcado !== undefined) return desfazer(forcado);
-  const sol = resolverNo({ tipo: ctx.tipo, familias: ctx.p.componentFamilies, no: { tipo: 'encontro', trechos: [{ direcao: uV, dn: viz.dn }, { direcao: uT, dn: n }] } });
+  const dom = dominioDoTubo(ctx) ?? undefined;
+  const sol = resolverNo({ tipo: ctx.tipo, familias: ctx.p.componentFamilies, no: { tipo: 'encontro', trechos: [{ direcao: uV, dn: viz.dn, ...(dom ? { dominio: dom } : {}) }, { direcao: uT, dn: n, ...(dom ? { dominio: dom } : {}) }] } });
   const fam = sol.status === 'ok' && sol.conexao.tipo === 'reducao' ? familiaDe(ctx, sol.conexao.familiaId) : undefined;
   const pos = fam && sol.status === 'ok' ? posicionarNoEixo(fam, centro, { ...sol.conexao, ...alinhamentoDe(ctx) }) : null;
   if (!fam || !pos) return desfazer(ctx.regras.reducao === '' ? 'este tipo de tubulação não tem redução, então a ligação foi removida.' : 'a redução não pôde ser posicionada, então a ligação foi removida.');
@@ -333,9 +363,19 @@ function tratarDireto(ctx: Ctx, ponta: 'a' | 'b', viz: Tubo, vizLig: string): vo
 /** Trata o nó da ponta `ponta` ('a' início, 'b' fim) do tubo trocado. Ponta aberta não tem nada a fazer. */
 export function tratarNo(ctx: Ctx, ponta: 'a' | 'b'): void {
   const T = ctx.tubo;
-  const cx = T.comp.ligacoes?.[ponta === 'a' ? T.idA : T.idB];
+  const ligT = ponta === 'a' ? T.idA : T.idB;
+  const cx = T.comp.ligacoes?.[ligT];
   const e = cx ? ctx.p.elements[cx.componenteId] : undefined;
   if (!cx || !isComponent(e)) return;
+  const dominioT = dominioDoTubo(ctx);
+  const dominioV = dominioDaPorta(ctx, e, cx.ligacaoId) ?? dominioDaFamiliaDeTubo(e.familyId, ctx.p);
+  if (dominioT !== null && dominioV !== null && dominioT !== dominioV) {
+    const motivo = `Ligação entre trechos de sistemas diferentes (${dominioT} e ${dominioV}): a ligação foi desfeita.`;
+    soltar(ctx, T.comp.id, ligT);
+    ctx.removidas.push({ elementId: T.comp.id, ligacaoId: ligT, motivo });
+    ctx.alertas.push({ codigo: 'conexao_removida', motivo, elementId: T.comp.id });
+    return;
+  }
   const tubo = lerTubo(ctx.p, e);
   if (tubo) tratarDireto(ctx, ponta, tubo, cx.ligacaoId);
   else tratarPeca(ctx, ponta, e);

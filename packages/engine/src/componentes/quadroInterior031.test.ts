@@ -69,7 +69,7 @@ function projetoComAutoMontagem(): { p: Project; qd: Component; auto: ReturnType
   const qdBase: Component = {
     id: 'qd', kind: 'component', familyId: ID_QUADRO_ELETRICO, typeId: 'dn20', levelId: 'lv_0', order: 1,
     x: 4.2, y: 5.908, z: 0, rotation: 0, mirrored: false, mark: 'QD1',
-    values: { modulosDIN: 24, L: 330, A: 360, P: 95, posicoes: 24, mostrarInterior: true },
+    values: { modulosDIN: 24, L: 330, A: 360, P: 95, posicoes: 24, mostrarInterior: true, espelhoInterno: false },
     trilhosQuadro: TRILHOS_24,
     hospedeiro: { tipo: 'parede', id: 'w1', lado: 'esquerda', aoLongo: 3.8, profundidadeMm: 0 },
   };

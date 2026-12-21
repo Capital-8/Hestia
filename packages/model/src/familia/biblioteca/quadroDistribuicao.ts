@@ -41,6 +41,8 @@ const PARAM_LADO_DOBRADICA: Parametro = {
 };
 const PARAM_PORTA_TRANSPARENTE: Parametro = { id: 'portaTransparente', nome: 'Porta transparente', tipo: 'booleano', escopo: 'instancia', padrao: false, grupo: 'Porta' };
 const PARAM_ANGULO_ESPELHO: Parametro = { id: 'anguloEspelho', nome: 'Ângulo de abertura do espelho (°)', tipo: 'numero', escopo: 'instancia', padrao: 0, min: 0, max: ANGULO_ESPELHO_QUADRO_MAX, passo: 1, grupo: 'Espelho' };
+/** Espelho interno fechado com janelas por módulo (só as alavancas aparecem). Desligado: espelho sólido, como antes. */
+const PARAM_ESPELHO_INTERNO: Parametro = { id: 'espelhoInterno', nome: 'Espelho interno com janelas por módulo', tipo: 'booleano', escopo: 'instancia', padrao: true, grupo: 'Espelho' };
 const PARAM_LADO_ESPELHO: Parametro = {
   id: 'ladoEspelho', nome: 'Lado da dobradiça do espelho', tipo: 'enum', escopo: 'instancia', padrao: 'lateral', grupo: 'Espelho',
   opcoes: [{ valor: 'lateral', rotulo: 'Lateral' }, { valor: 'superior', rotulo: 'Superior' }],
@@ -53,7 +55,7 @@ const PARAM_PENTE_MODULOS: Parametro = { id: 'penteModulos', nome: 'Módulos cob
 const PARAM_USAR_CAIXA_MOLDADA_GERAL: Parametro = { id: 'usarCaixaMoldadaGeral', nome: 'Usar disjuntor de caixa moldada como geral acima de 125 A', tipo: 'booleano', escopo: 'instancia', padrao: true, grupo: 'Montagem' };
 const PARAM_MOSTRAR_FIACAO: Parametro = { id: 'mostrarFiacao', nome: 'Mostrar fiação', tipo: 'booleano', escopo: 'instancia', padrao: true, grupo: 'Montagem' };
 const PARAM_ALAVANCA_COR: Parametro = {
-  id: 'alavancaCor', nome: 'Cor da alavanca dos disjuntores', tipo: 'enum', escopo: 'instancia', padrao: 'vermelho', grupo: 'Módulos',
+  id: 'alavancaCor', nome: 'Cor da alavanca dos disjuntores', tipo: 'enum', escopo: 'instancia', padrao: 'preto', grupo: 'Módulos',
   opcoes: [{ valor: 'vermelho', rotulo: 'Vermelho' }, { valor: 'preto', rotulo: 'Preto' }, { valor: 'cinza', rotulo: 'Cinza' }],
 };
 const PARAM_ALAVANCA_POSICAO: Parametro = {
@@ -90,7 +92,7 @@ export const FAMILIA_QUADRO_ELETRICO: Familia = familiaEletrica({
   descricao: 'Quadro de distribuição genérico de chapa branca fosca: moldura inteira com a porta fechada e em aro com a porta aberta, porta articulada na dobradiça (ângulo 0 a 120°) em tiras horizontais por fileira de módulos (ou transparente de fumê), dobradiças visíveis e fecho embutido; knockouts em relevo no topo, fundo e laterais visíveis também com a porta fechada; espelho interno articulado (0 a 100°, dobradiça lateral ou superior) com recortes de módulo; interior com fundo, trilhos, barramentos, disjuntores DIN e fiação. Embutir com fundo dentro da parede e moldura 1 mm à frente da face; sobrepor inteiro à frente da face, encostado nela. Altura de instalação padrão de 1,50 m até o centro. Largura, altura, profundidade e número de posições de disjuntor são EDITÁVEIS e genéricos (CONFERIR), não de fabricante. Doze entradas de eletroduto (uma por posição de disjuntor, seis em cima e seis embaixo) no DN do tipo (20, 25 ou 32). Aceita montagem embutir ou sobrepor e número de módulos DIN (4 a 96, conforme a tabela de capacidade). O interior só é construído com a porta aberta (anguloPorta > 0) ou com mostrarInterior.',
   hospedagem: 'parede',
   parametros: [
-    PARAM_DN, PARAM_MONTAGEM, PARAM_MODULOS_DIN, PARAM_MOSTRAR_INTERIOR, PARAM_ANGULO_PORTA, PARAM_LADO_DOBRADICA, PARAM_PORTA_TRANSPARENTE, PARAM_ANGULO_ESPELHO, PARAM_LADO_ESPELHO, PARAM_LIMITE_DESBALANCEAMENTO, PARAM_PENTE_MODULOS, PARAM_USAR_CAIXA_MOLDADA_GERAL,
+    PARAM_DN, PARAM_MONTAGEM, PARAM_MODULOS_DIN, PARAM_MOSTRAR_INTERIOR, PARAM_ANGULO_PORTA, PARAM_LADO_DOBRADICA, PARAM_PORTA_TRANSPARENTE, PARAM_ANGULO_ESPELHO, PARAM_LADO_ESPELHO, PARAM_ESPELHO_INTERNO, PARAM_LIMITE_DESBALANCEAMENTO, PARAM_PENTE_MODULOS, PARAM_USAR_CAIXA_MOLDADA_GERAL,
     PARAM_ALAVANCA_COR, PARAM_ALAVANCA_POSICAO, PARAM_DPS_FALHA, PARAM_FASE, PARAM_MOSTRAR_FIACAO,
     dimensao('L', 'Largura, CONFERIR', 400), dimensao('A', 'Altura, CONFERIR', 500), dimensao('P', 'Profundidade, CONFERIR', 120), PARAM_POSICOES, PARAM_HINST,
     derivado('e', 'Espessura da chapa, CONFERIR', ESPESSURA_CAIXA),

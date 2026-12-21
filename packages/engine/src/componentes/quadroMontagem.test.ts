@@ -64,8 +64,8 @@ describe('quadro montagem: interior 3D profissional', () => {
     expect(porId('modulo_dr').material).toBe('comp_dr_cinza_claro');
     expect(porId('modulo_dps').material).toBe('comp_dps_cinza_claro');
     expect(porId('modulo_g').material).toBe('comp_geral_grafite_fosco');
-    // Detalhes: alavanca ligada vermelha / desligada escura, etiqueta, botão do DR, janela do DPS, bornes.
-    expect(porId('din_m1_alavanca1').material).toBe('comp_alavanca_vermelha');
+    // Detalhes: alavanca preta (padrão de mercado da família), etiqueta, botão do DR, janela do DPS, bornes.
+    expect(porId('din_m1_alavanca1').material).toBe('comp_alavanca_preta');
     expect(porId('din_m2_alavanca1').material).toBe('comp_alavanca_preta');
     expect(porId('din_m1_etiqueta').nome).toContain('C1 Luz');
     expect(porId('din_dr_pingoTeste').material).toBe('comp_botao_teste_vermelho');

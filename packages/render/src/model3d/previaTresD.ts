@@ -133,9 +133,9 @@ export class PreviaTresD {
     z: new THREE.LineBasicMaterial({ color: COR_EIXO.z, depthTest: false, depthWrite: false, toneMapped: false }),
   };
   private readonly matEixosFinos = {
-    x: new THREE.LineBasicMaterial({ color: COR_EIXO.x, transparent: true, opacity: 0.55, depthTest: false, depthWrite: false, toneMapped: false }),
-    y: new THREE.LineBasicMaterial({ color: COR_EIXO.y, transparent: true, opacity: 0.55, depthTest: false, depthWrite: false, toneMapped: false }),
-    z: new THREE.LineBasicMaterial({ color: COR_EIXO.z, transparent: true, opacity: 0.55, depthTest: false, depthWrite: false, toneMapped: false }),
+    x: new THREE.LineBasicMaterial({ color: COR_EIXO.x, transparent: true, opacity: 0.9, depthTest: false, depthWrite: false, toneMapped: false }),
+    y: new THREE.LineBasicMaterial({ color: COR_EIXO.y, transparent: true, opacity: 0.9, depthTest: false, depthWrite: false, toneMapped: false }),
+    z: new THREE.LineBasicMaterial({ color: COR_EIXO.z, transparent: true, opacity: 0.9, depthTest: false, depthWrite: false, toneMapped: false }),
   };
   private readonly matGrade = new THREE.LineBasicMaterial({ color: COR_GRADE, transparent: true, opacity: 0.4, depthTest: false, depthWrite: false, toneMapped: false });
   private readonly matTracejada = new THREE.LineDashedMaterial({
