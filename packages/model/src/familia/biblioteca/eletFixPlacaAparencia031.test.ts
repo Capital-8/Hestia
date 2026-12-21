@@ -38,7 +38,7 @@ const familia = (id: string): Familia => {
 };
 
 /** Ficha elet-oito-modelos (fase 1): tomada 2P+T, tomada de uso específico 20 A e interruptor simples têm a placa da referência (cantos raio 5). */
-const PLACAS_REFERENCIA = new Set<string>(['fam_tomada_2p_t', 'fam_tomada_especifica', 'fam_interruptor_simples']);
+const PLACAS_REFERENCIA = new Set<string>(['fam_tomada_2p_t', 'fam_tomada_especifica', 'fam_interruptor_simples', 'fam_interruptor_duplo', 'fam_interruptor_triplo']);
 
 const PLACAS_4X2 = [
   'fam_tomada_2p_t',
@@ -168,7 +168,7 @@ describe('placas modulares: forma e medidas da ficha elet-fix-placa-aparencia', 
     expect(espelho.quadro.origem).toEqual(['L / 2', '-6', 'hInst + A / 2']);
   });
 
-  it('interruptor de 3 teclas: janela 57% × 57% e teclas de mesma altura com vãos de 1 mm', () => {
+  it('interruptor de 1 a 3 teclas (ficha elet-oito-modelos): cada tecla 38 × 17,7 mm com passo de 20,9 mm e moldura própria', () => {
     for (const [id, tipo, qtd] of [
       ['fam_interruptor_triplo', undefined, 3],
       ['fam_interruptor_simples', 'triplo', 3],
@@ -177,38 +177,18 @@ describe('placas modulares: forma e medidas da ficha elet-fix-placa-aparencia', 
     ] as const) {
       const f = familia(id);
       const env = ambiente(f, tipo);
-      const janelaL = numero('L * 0.57', env);
-      const janelaA = numero('A * 0.57', env);
-      expect(janelaL, `${id}/${tipo}`).toBeCloseTo(43.32, 9);
-      expect(janelaA, `${id}/${tipo}`).toBeCloseTo(64.98, 9);
-      expect(janelaL / numero('L', env)).toBeCloseTo(0.57, 9);
-      expect(janelaA / numero('A', env)).toBeCloseTo(0.57, 9);
-      if (id === 'fam_interruptor_simples') {
-        const teclas = f.corpos?.filter((c) => c.id === 'interruptor_tecla_clara') ?? [];
-        expect(teclas.length, `${id}/${tipo}`).toBeGreaterThanOrEqual(1);
-        const tecla = teclas[0]!;
-        expect(tecla.repetir).toBe('teclas');
-        const e = { ...env, n: qtd, i: 1 };
-        const forma = tecla.forma;
-        expect(forma.tipo).toBe('extrusao');
-        if (forma.tipo === 'extrusao' && forma.perfil.tipo === 'retangulo') {
-          expect(numero(forma.perfil.largura, e)).toBeCloseTo(43.32, 9);
-          const alturaEsperada = qtd === 3 ? 20.993333333 : 31.99;
-        expect(numero(forma.perfil.altura, e)).toBeCloseTo(alturaEsperada, 5);
-        }
-      } else {
-        const first = (f.corpos ?? []).find((c) => c.id === 'interruptor_tecla1_clara')!;
-        const forma = first.forma;
-        expect(forma.tipo).toBe('extrusao');
-        if (forma.tipo === 'extrusao' && forma.perfil.tipo === 'retangulo') {
-          const alturaEsperada = qtd === 3 ? 20.993333333 : 31.99;
-          expect(numero(forma.perfil.largura, env)).toBeCloseTo(43.32, 9);
-          expect(numero(forma.perfil.altura, env)).toBeCloseTo(alturaEsperada, 5);
-        }
+      const tecla = (f.corpos ?? []).find((c) => c.nome === 'Tecla do interruptor (127 V)')!;
+      expect(tecla, `${id}/${tipo}`).toBeDefined();
+      const forma = tecla.forma;
+      expect(forma.tipo === 'extrusao' && forma.perfil.tipo, `${id}/${tipo}`).toBe('retangulo');
+      if (forma.tipo === 'extrusao' && forma.perfil.tipo === 'retangulo') {
+        expect(numero(forma.perfil.largura, env), `${id}/${tipo}`).toBeCloseTo(38, 9);
+        expect(numero(forma.perfil.altura, env), `${id}/${tipo}`).toBeCloseTo(17.67, 2);
       }
+      if (id === 'fam_interruptor_simples') expect(env['teclas'], `${id}/${tipo}`).toBe(qtd);
+      expect((f.corpos ?? []).filter((c) => c.nome === 'Moldura da janela'), `${id}/${tipo}`).toHaveLength(id === 'fam_interruptor_simples' ? 1 : qtd);
     }
   });
-
   it('tomada 2P+T: janela da referência de 38 × 17,7 mm (50% × 15,5%) com face hexagonal e 1,1 mm acima do meio', () => {
     const f = familia('fam_tomada_2p_t');
     const env = ambiente(f, 'dn20');

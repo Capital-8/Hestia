@@ -63,7 +63,7 @@ function volumeAnel(env: Env, comprimento: string): number {
 }
 
 describe('elétrica: cadastro (ficha F5)', () => {
-  it('são 13 famílias com os ids obrigatórios (a caixa de ângulo entrou na ficha), na ordem da ficha', () => {
+  it('são 13 famílias com os ids obrigatórios (a caixa de ângulo entrou na ficha), na ordem da ficha, mais as 4 composições de placa 4×2 (elet-oito-modelos)', () => {
     expect(ELETRICA.map((f) => f.id)).toEqual([
       'fam_eletroduto_rigido',
       'fam_eletroduto_curva90',
@@ -78,6 +78,10 @@ describe('elétrica: cadastro (ficha F5)', () => {
       'fam_caixa_passagem_angulo',
       'fam_tomada_2p_t',
       'fam_interruptor_simples',
+      'fam_tomada_dupla_4x2',
+      'fam_tomada_tripla_4x2',
+      'fam_interruptor_1_tomada_4x2',
+      'fam_interruptor_2_tomadas_4x2',
     ]);
   });
 

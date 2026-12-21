@@ -98,19 +98,19 @@ describe('tomada 2P+T e interruptor simples: aparência da referência (fase 1)'
     expect(f.id).toBe('fam_interruptor_simples');
     expect(validarFamilia(f).filter((p) => p.nivel === 'erro')).toEqual([]);
     const env = ambiente(f, 'simples');
-    expect(numero('L * (0.5 + 0.07 * (min(teclas, 2) - 1))', env)).toBeCloseTo(38, 9);
-    expect(numero('A * (0.155 + 0.415 * (min(teclas, 2) - 1))', env)).toBeCloseTo(17.67, 2);
+    expect(numero('L * 0.5', env)).toBeCloseTo(38, 9);
+    expect(numero('A * 0.155', env)).toBeCloseTo(17.67, 2);
     const tecla = f.corpos?.find((c) => c.id === 'interruptor_tecla_clara');
     expect(tecla?.repetir).toBe('teclas');
-    expect(f.corpos?.find((c) => c.id === 'molduraJanela')).toBeDefined();
+    expect(f.corpos?.find((c) => c.id === 'interruptor_moldura')).toBeDefined();
   });
 
-  it('interruptor duplo e triplo (mesma família): janela antiga de 57% × 57% mantida', () => {
+  it('interruptor duplo e triplo (mesma família): cada tecla com a janela do simples', () => {
     const f = familia('fam_interruptor_simples');
     for (const [tipo, n] of [['duplo', 2], ['triplo', 3]] as const) {
       const env = ambiente(f, tipo);
-      expect(numero('L * (0.5 + 0.07 * (min(teclas, 2) - 1))', env), tipo).toBeCloseTo(43.32, 9);
-      expect(numero('A * (0.155 + 0.415 * (min(teclas, 2) - 1))', env), tipo).toBeCloseTo(64.98, 9);
+      expect(numero('L * 0.5', env), tipo).toBeCloseTo(38, 9);
+      expect(numero('A * 0.155', env), tipo).toBeCloseTo(17.67, 2);
       expect(env['teclas'], tipo).toBe(n);
     }
   });
