@@ -1,0 +1,268 @@
+import type { Vec2 } from '@hestia/geom';
+import type { FillOp, LabelOp, PlanDrawList, StrokeOp } from '../plan/types.ts';
+import {
+  corDoPapel,
+  ESTILO_DETALHAMENTO,
+  larguraTextoMm,
+  ORDEM_CAMADAS,
+  PALETAS,
+  type PaletaDetalhe,
+  type PapelTraco,
+  type PerfilCor,
+} from './estilo.ts';
+import type { CaixaDesenho } from './tipos.ts';
+
+const E = ESTILO_DETALHAMENTO;
+
+export interface OpcoesTexto {
+  fontMm?: number;
+  center?: boolean;
+  cor?: string;
+}
+
+/**
+ * Construtor de desenho em coordenadas do elemento (metros reais, y para cima) com as medidas de apresentação em mm de
+ * papel da escala do desenho. Acumula fills/strokes/labels no formato `PlanDrawList` e calcula a caixa do conteúdo.
+ * O texto fica com a linha de base em `at` (a convenção da prancha); `center` centra na horizontal.
+ */
+export class Pincel {
+  readonly paleta: PaletaDetalhe;
+  private readonly fills: FillOp[] = [];
+  private readonly strokes: StrokeOp[] = [];
+  private readonly labels: LabelOp[] = [];
+  private minX = Infinity;
+  private minY = Infinity;
+  private maxX = -Infinity;
+  private maxY = -Infinity;
+
+  constructor(
+    readonly escala: number,
+    readonly perfil: PerfilCor = 'mono',
+  ) {
+    this.paleta = PALETAS[perfil];
+  }
+
+  /** Milímetros de papel para a unidade do desenho (m reais): 1 mm de papel em 1:50 = 0,05 m. */
+  m(mm: number): number {
+    return (mm * this.escala) / 1000;
+  }
+
+  /** Unidade do desenho (m) para mm de papel. */
+  mm(m: number): number {
+    return (m * 1000) / this.escala;
+  }
+
+  private cresce(p: Vec2, folga = 0): void {
+    this.minX = Math.min(this.minX, p.x - folga);
+    this.minY = Math.min(this.minY, p.y - folga);
+    this.maxX = Math.max(this.maxX, p.x + folga);
+    this.maxY = Math.max(this.maxY, p.y + folga);
+  }
+
+  /** Traço de um papel (espessura e cor do estilo único). `mm` sobrescreve só a espessura. */
+  linha(papel: PapelTraco, pts: readonly Vec2[], opts: { closed?: boolean; mm?: number; cor?: string } = {}): void {
+    if (pts.length < 2) return;
+    const mm = opts.mm ?? E.linhaMm[papel];
+    for (const p of pts) this.cresce(p);
+    this.strokes.push({
+      pts: pts.map((p) => ({ x: p.x, y: p.y })),
+      closed: opts.closed === true,
+      widthPx: 1,
+      papel: { mm, escala: this.escala },
+      color: opts.cor ?? corDoPapel(this.paleta, papel),
+      alpha: 1,
+      role: papel,
+    });
+  }
+
+  /** Segmento simples. */
+  seg(papel: PapelTraco, a: Vec2, b: Vec2, opts: { mm?: number; cor?: string } = {}): void {
+    this.linha(papel, [a, b], opts);
+  }
+
+  /** Preenchimento sólido de um polígono (sem hachura). */
+  preencher(pts: readonly Vec2[], cor: string): void {
+    for (const p of pts) this.cresce(p);
+    this.fills.push({ polygons: [[pts.map((p) => ({ x: p.x, y: p.y }))]], color: cor, alpha: 1 });
+  }
+
+  /** Círculo cheio (barra em corte); o raio sai em mm de papel quando a barra real seria menor que o mínimo legível. */
+  ponto(c: Vec2, raioRealM: number, cor: string): void {
+    const r = Math.max(raioRealM, this.m(E.simbolo.pontoMinMm));
+    const pts: Vec2[] = [];
+    const n = 14;
+    for (let i = 0; i < n; i++) {
+      const a = (2 * Math.PI * i) / n;
+      pts.push({ x: c.x + r * Math.cos(a), y: c.y + r * Math.sin(a) });
+    }
+    this.preencher(pts, cor);
+  }
+
+  /** Pontos de um arco (graus, anti-horário), do ângulo `a0` ao `a1`. */
+  pontosArco(c: Vec2, r: number, a0: number, a1: number, passos = Math.max(4, Math.ceil(Math.abs(a1 - a0) / 15))): Vec2[] {
+    const out: Vec2[] = [];
+    for (let i = 0; i <= passos; i++) {
+      const a = ((a0 + ((a1 - a0) * i) / passos) * Math.PI) / 180;
+      out.push({ x: c.x + r * Math.cos(a), y: c.y + r * Math.sin(a) });
+    }
+    return out;
+  }
+
+  /** Arco de ângulo (cota angular) com seta no fim: do ângulo `a0` ao `a1` (graus, anti-horário), raio em mm de papel. */
+  arcoAngular(c: Vec2, raioMm: number, a0: number, a1: number): void {
+    const r = this.m(raioMm);
+    this.linha('cota', this.pontosArco(c, r, a0, a1));
+    const fim = (a1 * Math.PI) / 180;
+    const sentido = a1 >= a0 ? 1 : -1;
+    const ponta = { x: c.x + r * Math.cos(fim), y: c.y + r * Math.sin(fim) };
+    this.seta(ponta, { x: -Math.sin(fim) * sentido, y: Math.cos(fim) * sentido }, 'cota', E.simbolo.setaMm * 0.8);
+  }
+
+  /** Seta cheia com a ponta em `ponta` apontando para `dir` (vetor unitário). */
+  seta(ponta: Vec2, dir: Vec2, papel: PapelTraco = 'cota', tamMm: number = E.simbolo.setaMm): void {
+    const t = this.m(tamMm);
+    const nx = -dir.y;
+    const ny = dir.x;
+    const base = { x: ponta.x - dir.x * t, y: ponta.y - dir.y * t };
+    this.preencher(
+      [ponta, { x: base.x + nx * t * 0.28, y: base.y + ny * t * 0.28 }, { x: base.x - nx * t * 0.28, y: base.y - ny * t * 0.28 }],
+      corDoPapel(this.paleta, papel),
+    );
+  }
+
+  /** Texto com a linha de base em `at`. */
+  texto(at: Vec2, texto: string, opts: OpcoesTexto = {}): void {
+    const fontMm = opts.fontMm ?? E.texto.corpoMm;
+    const lw = this.m(larguraTextoMm(texto, fontMm));
+    const x0 = opts.center ? at.x - lw / 2 : at.x;
+    this.cresce({ x: x0, y: at.y });
+    this.cresce({ x: x0 + lw, y: at.y + this.m(fontMm * 0.8 * texto.split('\n').length) });
+    this.labels.push({
+      at: { x: at.x, y: at.y },
+      text: texto,
+      center: opts.center === true,
+      color: opts.cor ?? this.paleta.texto,
+      papel: { escala: this.escala, fontMm },
+    });
+  }
+
+  /** Texto centrado ou à esquerda logo ACIMA de uma linha horizontal em `y`. */
+  textoSobre(x: number, y: number, texto: string, opts: OpcoesTexto = {}): void {
+    this.texto({ x, y: y + this.m(0.9) }, texto, opts);
+  }
+
+  /** Texto logo ABAIXO de uma linha horizontal em `y`. */
+  textoSob(x: number, y: number, texto: string, opts: OpcoesTexto = {}): void {
+    const f = opts.fontMm ?? E.texto.corpoMm;
+    this.texto({ x, y: y - this.m(0.9 + f * 0.75) }, texto, opts);
+  }
+
+  /** Eixo traço-ponto (fino) entre dois pontos. */
+  tracoPonto(a: Vec2, b: Vec2): void {
+    const d = Math.hypot(b.x - a.x, b.y - a.y);
+    if (d < 1e-9) return;
+    const ux = (b.x - a.x) / d;
+    const uy = (b.y - a.y) / d;
+    const { traco, vao, ponto } = E.tracoPontoMm;
+    const passo = traco + vao + ponto + vao;
+    let t = 0;
+    const em = (s: number): Vec2 => ({ x: a.x + ux * this.m(s), y: a.y + uy * this.m(s) });
+    const dmm = this.mm(d);
+    while (t < dmm) {
+      this.seg('eixo', em(t), em(Math.min(dmm, t + traco)));
+      const p0 = t + traco + vao;
+      if (p0 < dmm) this.seg('eixo', em(p0), em(Math.min(dmm, p0 + ponto)));
+      t += passo;
+    }
+  }
+
+  /** Tique de cota (barra inclinada a 45°) em `p`. */
+  tique(p: Vec2): void {
+    const h = this.m(E.simbolo.tiqueCotaMm) / 2;
+    this.seg('cota', { x: p.x - h, y: p.y - h }, { x: p.x + h, y: p.y + h });
+  }
+
+  /**
+   * Cota horizontal em cm entre `x0` e `x1` na altura `y`, com o valor SOBRE a linha. Linhas de extensão opcionais até
+   * `yRef` (altura da geometria cotada).
+   */
+  cotaH(x0: number, x1: number, y: number, texto: string, opts: { yRef?: number; abaixo?: boolean } = {}): void {
+    this.seg('cota', { x: x0, y }, { x: x1, y });
+    this.tique({ x: x0, y });
+    this.tique({ x: x1, y });
+    if (opts.yRef !== undefined) {
+      const ext = this.m(E.simbolo.extensaoCotaMm) * (Math.sign(y - opts.yRef) || 1);
+      this.seg('cota', { x: x0, y: opts.yRef }, { x: x0, y: y + ext });
+      this.seg('cota', { x: x1, y: opts.yRef }, { x: x1, y: y + ext });
+    }
+    const xm = (x0 + x1) / 2;
+    if (opts.abaixo) this.textoSob(xm, y, texto, { center: true });
+    else this.textoSobre(xm, y, texto, { center: true });
+  }
+
+  /** Cota vertical em cm entre `y0` e `y1` na posição `x`, com o valor ao lado (texto horizontal). */
+  cotaV(y0: number, y1: number, x: number, texto: string, opts: { lado?: 'esq' | 'dir'; xRef?: number } = {}): void {
+    this.seg('cota', { x, y: y0 }, { x, y: y1 });
+    this.tique({ x, y: y0 });
+    this.tique({ x, y: y1 });
+    if (opts.xRef !== undefined) {
+      const ext = this.m(E.simbolo.extensaoCotaMm) * (Math.sign(x - opts.xRef) || 1);
+      this.seg('cota', { x: opts.xRef, y: y0 }, { x: x + ext, y: y0 });
+      this.seg('cota', { x: opts.xRef, y: y1 }, { x: x + ext, y: y1 });
+    }
+    const ym = (y0 + y1) / 2 - this.m(E.texto.corpoMm * 0.37);
+    const gap = this.m(1);
+    if (opts.lado === 'esq') {
+      const w = this.m(larguraTextoMm(texto, E.texto.corpoMm));
+      this.texto({ x: x - gap - w, y: ym }, texto);
+    } else this.texto({ x: x + gap, y: ym }, texto);
+  }
+
+  /** Linha de ruptura horizontal em zigue-zague entre `x0` e `x1` na altura `y`. */
+  ruptura(x0: number, x1: number, y: number, papel: PapelTraco = 'contorno-concreto'): Vec2[] {
+    const h = this.m(E.simbolo.rupturaMm);
+    const xm = (x0 + x1) / 2;
+    const w = (x1 - x0) / 6;
+    const pts: Vec2[] = [
+      { x: x0, y },
+      { x: xm - w, y },
+      { x: xm - w * 0.4, y: y + h },
+      { x: xm + w * 0.4, y: y - h },
+      { x: xm + w, y },
+      { x: x1, y },
+    ];
+    this.linha(papel, pts);
+    return pts;
+  }
+
+  /** Título `NOME` (sublinhado) com a escala logo abaixo, a partir do canto superior esquerdo em `at`. */
+  titulo(at: Vec2, nome: string, textoEscala: string, opts: { center?: boolean } = {}): void {
+    const f = E.texto.tituloMm;
+    const w = Math.max(larguraTextoMm(nome, f), larguraTextoMm(textoEscala, E.texto.corpoMm));
+    const x0 = opts.center ? at.x - this.m(w) / 2 : at.x;
+    const yBase = at.y - this.m(f * 0.8);
+    this.texto({ x: x0 + (opts.center ? this.m(w) / 2 : 0), y: yBase }, nome, { fontMm: f, center: opts.center === true });
+    const yLinha = yBase - this.m(1);
+    this.seg('titulo', { x: x0, y: yLinha }, { x: x0 + this.m(w), y: yLinha });
+    if (textoEscala) {
+      this.texto({ x: x0 + (opts.center ? this.m(w) / 2 : 0), y: yLinha - this.m(E.texto.corpoMm * 0.75 + 1) }, textoEscala, {
+        center: opts.center === true,
+      });
+    }
+  }
+
+  caixa(): CaixaDesenho {
+    if (!Number.isFinite(this.minX)) return { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+    return { minX: this.minX, minY: this.minY, maxX: this.maxX, maxY: this.maxY };
+  }
+
+  /** Lista de desenho com as camadas na ordem do estilo (concreto, eixos, estribos, barras, formas, cotas, chamadas). */
+  lista(): PlanDrawList {
+    const rank = (s: StrokeOp): number => ORDEM_CAMADAS.indexOf((s.role ?? 'cota') as PapelTraco);
+    const ordenados = this.strokes
+      .map((s, i) => ({ s, i }))
+      .sort((a, b) => rank(a.s) - rank(b.s) || a.i - b.i)
+      .map((x) => x.s);
+    return { background: this.paleta.papel, fills: this.fills, strokes: ordenados, labels: this.labels };
+  }
+}
