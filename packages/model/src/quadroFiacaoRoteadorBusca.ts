@@ -1,4 +1,4 @@
-import type { ConexaoPonta, PontoRoteavelFiacao } from './quadroFiacaoRoteadorTipos.ts';
+import type { ConexaoPonta, LimitesBuscaFiacao, PontoRoteavelFiacao } from './quadroFiacaoRoteadorTipos.ts';
 import { r3 } from './quadroFiacaoRoteadorTipos.ts';
 import { FilaFiacao, segmentosDe, simplificarPlan, type OccupiedInterval } from './quadroFiacaoRoteadorGeometria.ts';
 
@@ -10,8 +10,9 @@ import { FilaFiacao, segmentosDe, simplificarPlan, type OccupiedInterval } from 
 
 export const TOL_SEG = 1e-5;
 const PENALIDADE_SOBREPOSICAO = 300;
-const PENALIDADE_CRUZAMENTO = 40;
+const PENALIDADE_CRUZAMENTO = 150;
 const PENALIDADE_CURVA = 8;
+const PENALIDADE_TRACK_FUNCAO = 70;
 
 export function montarPontos3d(
   plan: ReadonlyArray<[number, number]>,
@@ -80,6 +81,10 @@ export interface AmbienteBuscaFiacao {
   hTrackIndex: (z: number) => number;
   vTrackIndex: (x: number) => number;
   sobrepoe: (lista: readonly OccupiedInterval[], a: number, b: number) => boolean;
+  limites?: LimitesBuscaFiacao;
+  grupoAtual?: string;
+  hGrupo?: ReadonlyArray<ReadonlySet<string>>;
+  vGrupo?: ReadonlyArray<ReadonlySet<string>>;
 }
 
 export interface MotorBuscaFiacao {
@@ -111,6 +116,27 @@ export function criarMotorBuscaFiacao(totalEstados: number): MotorBuscaFiacao {
   ): Array<[number, number]> | null => {
     const { hz, vx, nx, nz, hInter, vInter, valido, hNos, vNos, ocupH, ocupV, ocupHEdge, ocupVEdge, hTrackIndex, vTrackIndex, sobrepoe } = amb;
     const nxE = Math.max(0, nx - 1);
+    const limites = amb.limites;
+    const dentro = (id: number): boolean => {
+      if (!limites) return true;
+      const iz = Math.floor(id / nx);
+      const ix = id - iz * nx;
+      const x = vx[ix]!, z = hz[iz]!;
+      return x >= limites.xMin - 1e-6 && x <= limites.xMax + 1e-6 && z >= limites.zMin - 1e-6 && z <= limites.zMax + 1e-6;
+    };
+    const planoDentro = (plano: ReadonlyArray<[number, number]>): boolean => {
+      if (!limites) return true;
+      for (let i = 1; i + 1 < plano.length; i++) {
+        const [px, pz] = plano[i]!;
+        if (px < limites.xMin - 1e-6 || px > limites.xMax + 1e-6 || pz < limites.zMin - 1e-6 || pz > limites.zMax + 1e-6) return false;
+      }
+      return true;
+    };
+    const grupoConflita = (set: ReadonlySet<string> | undefined): boolean => {
+      if (!set || set.size === 0 || !amb.grupoAtual) return false;
+      for (const g of set) if (g !== amb.grupoAtual) return true;
+      return false;
+    };
     const penalidadeTrecho = (a: [number, number], b: [number, number]): number => {
       const x1 = a[0], z1 = a[1], x2 = b[0], z2 = b[1];
       if (Math.abs(z1 - z2) < TOL_SEG) {
@@ -118,6 +144,7 @@ export function criarMotorBuscaFiacao(totalEstados: number): MotorBuscaFiacao {
         if (ti < 0) return 0;
         const lo = Math.min(x1, x2), hi = Math.max(x1, x2);
         let pen = sobrepoe(ocupH[ti]!, lo, hi) ? PENALIDADE_SOBREPOSICAO : 0;
+        if (grupoConflita(amb.hGrupo?.[ti])) pen += PENALIDADE_TRACK_FUNCAO * Math.max(1, Math.round((hi - lo) / 20));
         let cruz = 0;
         for (let ix = 0; ix < nx; ix++) {
           const xv = vx[ix]!;
@@ -132,6 +159,7 @@ export function criarMotorBuscaFiacao(totalEstados: number): MotorBuscaFiacao {
         if (vi < 0) return 0;
         const lo = Math.min(z1, z2), hi = Math.max(z1, z2);
         let pen = sobrepoe(ocupV[vi]!, lo, hi) ? PENALIDADE_SOBREPOSICAO : 0;
+        if (grupoConflita(amb.vGrupo?.[vi])) pen += PENALIDADE_TRACK_FUNCAO * Math.max(1, Math.round((hi - lo) / 20));
         let cruz = 0;
         for (let iz = 0; iz < nz; iz++) {
           const zv = hz[iz]!;
@@ -162,7 +190,7 @@ export function criarMotorBuscaFiacao(totalEstados: number): MotorBuscaFiacao {
       const alongDe = cd.eixo === 'h' ? pDe.posicao[0] : pDe.posicao[2];
       for (const cp of listaCp) {
         const alongPara = cp.eixo === 'h' ? pPara.posicao[0] : pPara.posicao[2];
-        const base = cd.stubMm + cp.stubMm + Math.abs(alongDe - alongPara);
+        const base = cd.stubMm + cp.stubMm + (cd.custoDirecao ?? 0) + (cp.custoDirecao ?? 0) + Math.abs(alongDe - alongPara);
         if (base >= melhorCusto - 1e-9) continue;
         const planoDireto: Array<[number, number]> = [
           [pDe.posicao[0], pDe.posicao[2]],
@@ -170,6 +198,7 @@ export function criarMotorBuscaFiacao(totalEstados: number): MotorBuscaFiacao {
           [cp.entryX, cp.entryZ],
           [pPara.posicao[0], pPara.posicao[2]],
         ];
+        if (!planoDentro(planoDireto)) continue;
         let pen = 0;
         for (const seg of segmentosDe(simplificarPlan(planoDireto))) {
           pen += penalidadeTrecho([seg.x1, seg.z1], [seg.x2, seg.z2]);
@@ -187,7 +216,8 @@ export function criarMotorBuscaFiacao(totalEstados: number): MotorBuscaFiacao {
     const alvoMap = new Map<number, { custo: number; con: ConexaoPonta }>();
     for (const cp of conPara) {
       for (const no of cp.nos) {
-        const custo = cp.stubMm + no.custo;
+        if (!dentro(no.id)) continue;
+        const custo = cp.stubMm + (cp.custoDirecao ?? 0) + no.custo;
         const atual = alvoMap.get(no.id);
         if (!atual || custo < atual.custo - 1e-9) alvoMap.set(no.id, { custo, con: cp });
       }
@@ -212,9 +242,14 @@ export function criarMotorBuscaFiacao(totalEstados: number): MotorBuscaFiacao {
     const diretoOtimo = melhorPlano !== null && melhorPenalidadeDireto <= 1e-9 && melhorCustoBaseDireto <= manhattan + 1e-4;
     if (!diretoOtimo) for (let ci = 0; ci < conDe.length; ci++) {
       const cd = conDe[ci]!;
+      let penPistaInicial = 0;
+      if (amb.grupoAtual) {
+        const set = cd.eixo === 'h' ? amb.hGrupo?.[cd.trackId] : amb.vGrupo?.[cd.trackId];
+        if (grupoConflita(set)) penPistaInicial = PENALIDADE_TRACK_FUNCAO;
+      }
       for (const no of cd.nos) {
-        if (!valido[no.id]) continue;
-        const g = cd.stubMm + no.custo;
+        if (!valido[no.id] || !dentro(no.id)) continue;
+        const g = cd.stubMm + (cd.custoDirecao ?? 0) + no.custo + penPistaInicial;
         const h = hDeNo(no.id);
         const f = g + h;
         if (f >= melhorTotal - 1e-9 && melhorPlano !== null) continue;
@@ -253,8 +288,15 @@ export function criarMotorBuscaFiacao(totalEstados: number): MotorBuscaFiacao {
         }
       }
       const relaxar = (id2: number, dir2: 0 | 1, baseCusto: number, pen: number): void => {
-        if (!valido[id2]) return;
-        const g2 = gAtual + baseCusto + pen + (dirAtual === dir2 ? 0 : PENALIDADE_CURVA);
+        if (!valido[id2] || !dentro(id2)) return;
+        const iz2 = Math.floor(id2 / nx);
+        const ix2 = id2 - iz2 * nx;
+        let penGrupo = 0;
+        if (amb.grupoAtual && dirAtual !== dir2) {
+          const set = dir2 === 0 ? amb.hGrupo?.[iz2] : amb.vGrupo?.[ix2];
+          if (grupoConflita(set)) penGrupo = PENALIDADE_TRACK_FUNCAO;
+        }
+        const g2 = gAtual + baseCusto + pen + penGrupo + (dirAtual === dir2 ? 0 : PENALIDADE_CURVA);
         if (g2 >= melhorTotal - 1e-9) return;
         const h2 = hDeNo(id2);
         const f2 = g2 + h2;

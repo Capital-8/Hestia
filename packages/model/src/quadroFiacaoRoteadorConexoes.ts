@@ -1,4 +1,4 @@
-import type { ConexaoPonta, PontoRoteavelFiacao, RetExp } from './quadroFiacaoRoteadorTipos.ts';
+import type { ConexaoPonta, LimitesBuscaFiacao, PontoRoteavelFiacao, RetExp } from './quadroFiacaoRoteadorTipos.ts';
 import { idxIntervalo, normalizarFuga, pontoInteriorRect, segmentoCruzaRect } from './quadroFiacaoRoteadorGeometria.ts';
 
 /*
@@ -75,10 +75,14 @@ export function criarConexoesDoPonto(
   ponto: PontoRoteavelFiacao,
   amb: AmbienteConexoesFiacao,
   ignorarAdicionais: readonly RetExp[] = [],
+  limites?: LimitesBuscaFiacao,
+  todasDirecoes = false,
 ): ConexaoPonta[] {
   const { obstaculosReais, hz, vx, hFreeX, vFreeZ, hInter, vInter, valido, nx, nz, A } = amb;
   const x = ponto.posicao[0];
   const z = ponto.posicao[2];
+  const dentroDosLimites = (px: number, pz: number): boolean => !limites ||
+    (px >= limites.xMin - 1e-6 && px <= limites.xMax + 1e-6 && pz >= limites.zMin - 1e-6 && pz <= limites.zMax + 1e-6);
   const ignorar = new Set<RetExp>(ignorarAdicionais);
   for (let i = 0; i < obstaculosReais.length; i++) {
     const o = obstaculosReais[i]!;
@@ -112,13 +116,14 @@ export function criarConexoesDoPonto(
       vistos.add(chave);
       lista.push(c);
     };
-    const porEixo = (dir: TentativaDirecao, saida: ConexaoPonta[]): void => {
+    const porEixo = (dir: TentativaDirecao, saida: ConexaoPonta[], custoDirecao: number): void => {
       let achadosDir = 0;
       if (dir.eixo === 'h') {
         let id = indiceInicial(hz, z, dir.sinal);
         const passo = dir.sinal;
         while (id >= 0 && id < hz.length && achadosDir < porDirecao) {
           const zT = hz[id]!;
+          if (limites && (zT < limites.zMin - 1e-6 || zT > limites.zMax + 1e-6)) { id += passo; continue; }
           const d = (zT - z) * dir.sinal;
           if (d < -1e-6) break;
           if (d > limite + 1e-6) break;
@@ -135,6 +140,7 @@ export function criarConexoesDoPonto(
               if (xv < a - 1e-6 || xv > b + 1e-6) continue;
               const nodeId = id * nx + ix;
               if (!valido[nodeId] || hInter[nodeId] !== int) continue;
+              if (!dentroDosLimites(xv, zT)) continue;
               if (intExato < 0) {
                 let bloqueado = false;
                 for (const o of obstaculosReais) {
@@ -147,7 +153,7 @@ export function criarConexoesDoPonto(
             }
             if (nos.length > 0) {
               nos.sort((p, q) => p.custo - q.custo || p.id - q.id);
-              adicionarEm(saida, { eixo: 'h', trackId: id, stubMm: d, entryX: x, entryZ: zT, nos: nos.slice(0, 2), intervalo: int });
+              adicionarEm(saida, { eixo: 'h', trackId: id, stubMm: d, ...(custoDirecao > 0 ? { custoDirecao } : {}), entryX: x, entryZ: zT, nos: nos.slice(0, 2), intervalo: int });
               achadosDir += 1;
             }
           }
@@ -158,6 +164,7 @@ export function criarConexoesDoPonto(
         const passo = dir.sinal;
         while (id >= 0 && id < vx.length && achadosDir < porDirecao) {
           const xT = vx[id]!;
+          if (limites && (xT < limites.xMin - 1e-6 || xT > limites.xMax + 1e-6)) { id += passo; continue; }
           const d = (xT - x) * dir.sinal;
           if (d < -1e-6) break;
           if (d > limite + 1e-6) break;
@@ -174,6 +181,7 @@ export function criarConexoesDoPonto(
               if (zv < a - 1e-6 || zv > b + 1e-6) continue;
               const nodeId = iz * nx + id;
               if (!valido[nodeId] || vInter[nodeId] !== int) continue;
+              if (!dentroDosLimites(xT, zv)) continue;
               if (intExato < 0) {
                 let bloqueado = false;
                 for (const o of obstaculosReais) {
@@ -186,7 +194,7 @@ export function criarConexoesDoPonto(
             }
             if (nos.length > 0) {
               nos.sort((p, q) => p.custo - q.custo || p.id - q.id);
-              adicionarEm(saida, { eixo: 'v', trackId: id, stubMm: d, entryX: xT, entryZ: z, nos: nos.slice(0, 2), intervalo: int });
+              adicionarEm(saida, { eixo: 'v', trackId: id, stubMm: d, ...(custoDirecao > 0 ? { custoDirecao } : {}), entryX: xT, entryZ: z, nos: nos.slice(0, 2), intervalo: int });
               achadosDir += 1;
             }
           }
@@ -195,8 +203,21 @@ export function criarConexoesDoPonto(
       }
     };
     const todas: ConexaoPonta[] = [];
-    for (const dir of direcoes) porEixo(dir, todas);
-    todas.sort((a, b) => a.stubMm - b.stubMm);
+    const penalidadeDesvio = Math.max(180, A * 1.2);
+    if (todasDirecoes) {
+      for (let k = 0; k < direcoes.length; k += 1) porEixo(direcoes[k]!, todas, k === 0 ? 0 : penalidadeDesvio);
+    } else {
+      const pref: ConexaoPonta[] = [];
+      porEixo(direcoes[0]!, pref, 0);
+      if (pref.length > 0) todas.push(...pref);
+      else {
+        const oposto: ConexaoPonta[] = [];
+        porEixo(direcoes[1]!, oposto, 0);
+        if (oposto.length > 0) todas.push(...oposto);
+        else for (let k = 2; k < direcoes.length; k += 1) porEixo(direcoes[k]!, todas, 0);
+      }
+    }
+    todas.sort((a, b) => (a.stubMm + (a.custoDirecao ?? 0)) - (b.stubMm + (b.custoDirecao ?? 0)));
     return todas;
   };
   const saida = coletar(true);
