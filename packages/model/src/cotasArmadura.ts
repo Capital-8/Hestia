@@ -1,6 +1,7 @@
 import type { Vec2 } from '@hestia/geom';
 import { armaduraEfetiva, recobrimentoEfetivo, type ArmaduraElemento, type ArmaduraTipo } from './armadura.ts';
 import { isElementoEstrutural, type ElementoEstrutural } from './camposEstruturais.ts';
+import { ESTILO_DETALHAMENTO } from './estiloDetalhamento.ts';
 import { barrasDoElemento } from './tabelaFerros.ts';
 import type { Dimension, Id, Project } from './types.ts';
 
@@ -39,7 +40,7 @@ const cotaArmadura = (
   unit: 'cm',
   precision: 1,
   showUnit: false,
-  textHeight: 1.8,
+  textHeight: ESTILO_DETALHAMENTO.texto.corpoMm,
   leader: false,
 });
 

@@ -50,7 +50,7 @@ const r6 = (n: number): number => Math.round(n * 1e6) / 1e6;
 /** Chave do desenho de uma vista: tudo que muda o desenho, menos a posição absoluta da caixa. */
 export function viewportPartsKey(v: SheetViewport, lang: Lang): string {
   const a = viewportAnchor(v);
-  return JSON.stringify([lang, v.view, v.scale, r6(v.size.w), r6(v.size.h), r6(a.x - v.at.x), r6(a.y - v.at.y)]);
+  return JSON.stringify([lang, v.view, v.estiloDetalhamento ?? null, v.scale, r6(v.size.w), r6(v.size.h), r6(a.x - v.at.x), r6(a.y - v.at.y)]);
 }
 
 /** Corte/elevação em cache: o motor só depende do modelo, da linha e da prontidão do kernel (a escala da vista não entra). */

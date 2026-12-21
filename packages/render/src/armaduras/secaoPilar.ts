@@ -2,7 +2,9 @@ import {
   columnElevationSpan,
   columnPolygon,
   findColumnType,
+  formatarDecimalDetalhamento,
   recobrimentoEfetivo,
+  type Lang,
   type ArmaduraBarra,
   type Column,
   type Id,
@@ -36,6 +38,8 @@ export interface OpcoesSecaoHorizontalPilar {
   planoZ?: number;
   /** Alternativa a `planoZ`: deslocamento (m) a partir da base do pilar. */
   cutOffsetM?: number;
+  /** Idioma do separador decimal dos textos das cotas (padrão português). */
+  lang?: Lang;
 }
 
 export interface ResultadoSecaoHorizontalPilar {
@@ -62,10 +66,10 @@ export function estatisticasSecaoPilar(): { montagens: number; reusos: number } 
   return { montagens, reusos };
 }
 
-function textoCm(mm: number): string {
+function textoCm(mm: number, lang: Lang = 'pt'): string {
   const cm = mm / 10;
   if (!Number.isFinite(cm)) return '0';
-  return String(Math.round(cm * 100) / 100);
+  return formatarDecimalDetalhamento(Math.round(cm * 100) / 100, 2, lang);
 }
 
 function limpar(pontos: readonly PontoPlantaArmadura[]): PontoPlantaArmadura[] {
@@ -142,6 +146,7 @@ function cotaDeCobrimento(
   out: { primitivas: PrimitivaPlantaArmadura[]; chamadas: ChamadaPlantaArmadura[]; cotas: CotaSecaoPilar[] },
   colunaId: Id,
   elementoKind: 'column',
+  lang: Lang,
 ): void {
   const { x: ox, y: oy } = direcaoOffset;
   const af = { x: face.x + ox, y: face.y + oy };
@@ -173,7 +178,7 @@ function cotaDeCobrimento(
   const tick = 0.012;
   linha([{ x: af.x - tx * tick, y: af.y - ty * tick }, { x: af.x + tx * tick, y: af.y + ty * tick }], 'marca1');
   linha([{ x: bf.x - tx * tick, y: bf.y - ty * tick }, { x: bf.x + tx * tick, y: bf.y + ty * tick }], 'marca2');
-  const texto = textoCm(valorMm);
+  const texto = textoCm(valorMm, lang);
   const mid = { x: (af.x + bf.x) / 2, y: (af.y + bf.y) / 2 };
   out.chamadas.push({
     id: `${id}:texto`,
@@ -203,7 +208,8 @@ export function projetarSecaoHorizontalPilar(
   const escala = typeof opts.escala === 'number' && Number.isFinite(opts.escala) && opts.escala > 0 ? opts.escala : ESCALA_SECAO_PILAR;
   const col = project.elements[columnId];
   const caixaVazia = { minX: -0.5, minY: -0.5, maxX: 0.5, maxY: 0.5 };
-  const chave = `${columnId}|${escala}|${opts.planoZ ?? ''}|${opts.cutOffsetM ?? ''}`;
+  const lang = opts.lang ?? 'pt';
+  const chave = `${columnId}|${escala}|${opts.planoZ ?? ''}|${opts.cutOffsetM ?? ''}|${lang}`;
   let porChave = cachePorProjeto.get(project);
   if (!porChave) {
     porChave = new Map();
@@ -339,6 +345,7 @@ export function projetarSecaoHorizontalPilar(
     { primitivas, chamadas, cotas },
     col.id,
     'column',
+    lang,
   );
   cotaDeCobrimento(
     `${col.id}:secao:cota-esquerda`,
@@ -349,6 +356,7 @@ export function projetarSecaoHorizontalPilar(
     { primitivas, chamadas, cotas },
     col.id,
     'column',
+    lang,
   );
 
   const resultado: ResultadoSecaoHorizontalPilar = {

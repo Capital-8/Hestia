@@ -234,15 +234,16 @@ describe('contorno do concreto mais grosso no corte e barras em círculo cheio',
     expect(contornos.length).toBeGreaterThan(0);
     for (const c of contornos) {
       expect(c.closed).toBe(true);
-      expect(c.widthPx).toBe(LARGURA_CONTORNO_ARMADURA);
-      expect(LARGURA_CONTORNO_ARMADURA).toBeGreaterThan(1);
+      expect(c.papel?.mm).toBe(0.25);
+      expect(c.papel?.mm).toBe(LARGURA_CONTORNO_ARMADURA);
+      expect(LARGURA_CONTORNO_ARMADURA).toBeLessThan(0.35);
     }
     const dots = com.fills.slice(normal.fills.length);
     expect(dots.length).toBeGreaterThan(0);
     for (const d of dots) {
       expect(d.alpha).toBe(1);
       expect(d.polygons[0]![0]!.length).toBe(16);
-      expect(d.color).toBe('#e11d48');
+      expect(d.color).toBe('#111827');
     }
   });
 });

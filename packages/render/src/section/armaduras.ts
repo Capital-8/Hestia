@@ -3,9 +3,13 @@ import type { SectionResult } from '@hestia/engine';
 import type { Id, Project, SectionView } from '@hestia/model';
 import {
   corDaPrimitivaArmadura,
+  corDoPapelDetalhamento,
+  ESTILO_DETALHAMENTO,
   planosDaSecaoView,
   projetarArmaduras,
+  resolverEstiloDetalhamento,
   type CaixaVista,
+  type EstiloDetalhamentoConfig,
   type MapaCoresPapelArmadura,
   type ModoVista,
   type PlanoDeVista,
@@ -35,8 +39,12 @@ export type ModoArmaduras2D = 'off' | 'sobrepor' | 'isolar';
 export const DIAMETRO_MIN_PX_ARMADURA = 2;
 /** Piso legado em mm de papel (só usado se `diametroMinMm` for passado explicitamente; ausente = sem piso fixo). */
 export const DIAMETRO_MIN_ARMADURA_MM = 1;
-/** Fallback de largura em mm de papel para bitola inválida/ausente (bitola válida usa `bitolaMm / escala`). */
-export const LARGURA_MIN_ARMADURA_MM = 0.15;
+/** Fallback de largura em mm de papel (estilo de detalhamento) para bitola inválida/ausente. */
+export const LARGURA_MIN_ARMADURA_MM = ESTILO_DETALHAMENTO.linhas.barraPrincipalMm;
+/** Espessuras de papel do estilo de detalhamento (fonte única `ESTILO_DETALHAMENTO`). */
+export const LARGURA_ESTRIBO_ARMADURA_MM = ESTILO_DETALHAMENTO.linhas.estriboMm;
+export const LARGURA_BARRA_ARMADURA_MM = ESTILO_DETALHAMENTO.linhas.barraPrincipalMm;
+export const LARGURA_COTA_EIXO_ARMADURA_MM = ESTILO_DETALHAMENTO.linhas.cotaEixoMm;
 /** Número de lados do polígono que representa o círculo do dot. */
 export const LADOS_DOT_ARMADURA = 16;
 /** Transparência das primitivas ocultas (`mostrarOcultas`). */
@@ -63,6 +71,8 @@ export interface SectionArmadurasOptions {
   janela?: CaixaVista;
   /** Overrides de cor por papel; ausente = paleta `CORES_PAPEL_ARMADURA`. */
   cores?: MapaCoresPapelArmadura;
+  /** Perfil "Estilo de detalhamento" (aditivo); ausente usa o da vista e, sem ele, o padrão de detalhamento. */
+  estiloDetalhamento?: EstiloDetalhamentoConfig;
   /** Elementos ocultos já resolvidos pela vista (Hide in View/categorias) — anexados ao `hidden` do pipeline. */
   hidden?: ReadonlySet<Id>;
   /** Piso de legibilidade do dot em pixels no zoom distante (padrão `DIAMETRO_MIN_PX_ARMADURA`). */
@@ -234,6 +244,11 @@ export function opsDeArmadurasDaSecao(input: {
     typeof opts.larguraMinMm === 'number' && Number.isFinite(opts.larguraMinMm) && opts.larguraMinMm >= 0
       ? opts.larguraMinMm
       : undefined;
+  const estiloCfg: EstiloDetalhamentoConfig | undefined =
+    view?.estiloDetalhamento || opts.estiloDetalhamento
+      ? { ...(view?.estiloDetalhamento ?? {}), ...(opts.estiloDetalhamento ?? {}) }
+      : undefined;
+  const perfil = resolverEstiloDetalhamento(estiloCfg, true);
   const lados =
     typeof opts.ladosDot === 'number' && Number.isFinite(opts.ladosDot)
       ? Math.min(64, Math.max(6, Math.round(opts.ladosDot)))
@@ -248,7 +263,9 @@ export function opsDeArmadurasDaSecao(input: {
     ...proj.primitivas.filter((p) => p.estado !== 'oculta'),
   ];
   for (const prim of ordenadas) {
-    const color = corDaPrimitivaArmadura(prim, opts.cores);
+    const color = perfil.ativo
+      ? corDoPapelDetalhamento(prim.papel, { cores: opts.cores, elementoKind: prim.elementoKind, estilo: perfil })
+      : corDaPrimitivaArmadura(prim, opts.cores);
     const oculta = prim.estado === 'oculta';
     const bitola = Number.isFinite(prim.bitolaMm) && prim.bitolaMm > 0 ? prim.bitolaMm : 0;
     if (prim.tipo === 'dot') {
@@ -279,8 +296,14 @@ export function opsDeArmadurasDaSecao(input: {
       continue;
     }
     const linha: PrimitivaLinha = prim;
-    // Espessura real no papel (`bitolaMm / escala` mm); o shader/canvas já aplica o piso de 1 px em tela.
-    const larguraRealMm = bitola > 0 ? bitola / escala : LARGURA_MIN_ARMADURA_MM;
+    // No perfil de detalhamento a espessura é por papel (estribo 0,35 / barra principal 0,6 mm de papel), sempre maior
+    // que o contorno do concreto (0,25); sem o perfil, a espessura real segue `bitolaMm / escala`.
+    const ehEstribo = prim.papel === 'estribo' || prim.papel === 'estriboVertical';
+    const larguraRealMm = perfil.ativo
+      ? (ehEstribo ? LARGURA_ESTRIBO_ARMADURA_MM : LARGURA_BARRA_ARMADURA_MM)
+      : bitola > 0
+        ? bitola / escala
+        : LARGURA_MIN_ARMADURA_MM;
     const larguraMm = Math.max(larguraRealMm, larguraMinMm ?? 0);
     const espessura = espessuraDePapel(larguraMm, zoom, escala);
     const { a, b } = pontosDaLinhaComGanchoLegivel(linha, escala);

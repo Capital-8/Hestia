@@ -1,6 +1,6 @@
 import type { Vec2 } from '@hestia/geom';
 import { comprimentoRetoGanchoM } from '@hestia/model';
-import { ESTILO_DETALHAMENTO, textoBitola, textoCotaMm, larguraTextoMm } from './estilo.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, textoBitola, textoCotaMm, larguraTextoMm } from './estilo.ts';
 import { arredondar, contornoDaBarra } from './geometriaBarra.ts';
 import type { Lang } from '../i18n.ts';
 import { Pincel } from './pincel.ts';
@@ -8,7 +8,7 @@ import { textoEscalaImpresso, tx } from './textos.ts';
 import type { DesenhoDetalhe } from './tipos.ts';
 import type { ContextoViga } from './vigaContexto.ts';
 
-const E = ESTILO_DETALHAMENTO;
+const E = ESTILO_DESENHO_DETALHAMENTO;
 const ESCALA_GANCHOS = 5;
 
 /** Bitolas distintas usadas na viga, em ordem crescente. */

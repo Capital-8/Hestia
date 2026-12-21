@@ -1,11 +1,11 @@
-import { ESTILO_DETALHAMENTO, textoBitola, textoEspacamento } from './estilo.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, textoBitola, textoEspacamento } from './estilo.ts';
 import { chamadaDaPosicao } from './chamadas.ts';
 import { Pincel } from './pincel.ts';
 import { tx, type ChaveTexto } from './textos.ts';
 import type { DesenhoDetalhe } from './tipos.ts';
 import type { ContextoViga } from './vigaContexto.ts';
 
-const E = ESTILO_DETALHAMENTO;
+const E = ESTILO_DESENHO_DETALHAMENTO;
 
 interface LinhaSimbolo {
   exemplo: string;

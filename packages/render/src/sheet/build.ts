@@ -96,7 +96,8 @@ export function buildSheetLayers(p: Project, sheetId: Id, lang: Lang = 'pt'): Sh
   if (!s) return null;
   const d = sheetDimsMm(s);
   const sig = modelSig(p);
-  const layers = s.viewports.map((v): SheetLayer => {
+  const layers = s.viewports.map((vRaw): SheetLayer => {
+    const v = vRaw.estiloDetalhamento === undefined && s.estiloDetalhamento !== undefined ? { ...vRaw, estiloDetalhamento: s.estiloDetalhamento } : vRaw;
     const r = cachedViewportParts(p, v, lang, () => partsOfViewport(p, v, lang), sig);
     return { id: v.id, clip: clipOf(v), parts: r.parts, shift: r.shift };
   });
@@ -114,7 +115,8 @@ export function buildSheetDrawList(p: Project, sheetId: Id, lang: Lang = 'pt'): 
   if (!s) return null;
   const d = sheetDimsMm(s);
   const sig = modelSig(p);
-  const groups: SheetDrawList['groups'] = s.viewports.map((v) => {
+  const groups: SheetDrawList['groups'] = s.viewports.map((vRaw) => {
+    const v = vRaw.estiloDetalhamento === undefined && s.estiloDetalhamento !== undefined ? { ...vRaw, estiloDetalhamento: s.estiloDetalhamento } : vRaw;
     // A hachura de tela (cor média no zoom baixo) é só da SVG da prancha: PDF/DXF recebem sempre os traços vetoriais.
     const { hachuras: _hachuras, ...parts } = cachedViewportParts(p, v, lang, () => partsOfViewport(p, v, lang), sig, true).parts;
     void _hachuras;

@@ -1,5 +1,5 @@
 import type { Id, Project, Sheet, SheetViewport, SheetViewSource } from '@hestia/model';
-import { sectionTitleOf, sheetInnerBox, areaPlanOf, planViewFor, view3DPointOf, viewportFrameVisible, resolveViewportLabel, viewportNumberText, tituloQuadroEspecificacao, tituloNotasGeraisPreventivo, kindDoSeletorDetalheArmadura, partesDoDetalheArmadura } from '@hestia/model';
+import { sectionTitleOf, sheetInnerBox, areaPlanOf, planViewFor, view3DPointOf, viewportFrameVisible, resolveViewportLabel, viewportNumberText, tituloQuadroEspecificacao, tituloNotasGeraisPreventivo, kindDoSeletorDetalheArmadura, partesDoDetalheArmadura, estiloDetalhamentoDaPrancha, textoEscalaDetalhamento } from '@hestia/model';
 import { nomeDaParteDetalheArmadura, nomeDoElementoDetalheArmadura } from './armaduraDetail.ts';
 import { emptyParts, type ViewportParts } from './types.ts';
 import { t as translate, type Lang } from '../i18n.ts';
@@ -45,11 +45,11 @@ export function captionOf(p: Project, view: SheetViewSource, vp: SheetViewport, 
   return vp.title?.trim() ? vp.title.trim() : sourceName(p, view, lang);
 }
 
-/** Linha de escala da legenda, logo abaixo do nome: "1:50". Vista 3D e tabela de papel não têm escala de desenho: "Sem escala". */
-export function scaleCaptionOf(view: SheetViewSource, vp: SheetViewport, lang: Lang = 'pt'): string {
+/** Linha de escala da legenda, logo abaixo do nome: "1:50" (ou "ESC 1:50" no perfil de detalhamento). Vista 3D e tabela de papel não têm escala de desenho: "Sem escala". */
+export function scaleCaptionOf(view: SheetViewSource, vp: SheetViewport, lang: Lang = 'pt', detalhamento = false): string {
   // Legenda e tabelas são desenho em mm de papel: não têm escala de vista (como o 3D).
   const semEscala = view.kind === 'freeText' || view.kind === 'freeImage' || view.kind === '3d' || view.kind === 'mepLegend' || view.kind === 'loadSchedule' || view.kind === 'mepTable' || view.kind === 'preventivoTable' || view.kind === 'preventivoNotes' || view.kind === 'tabelaDimensionamentoHidraulico' || view.kind === 'scheduleTable' || view.kind === 'sheetList';
-  return semEscala ? translate(lang, 'rn_sheet_no_scale') : `1:${vp.scale}`;
+  return semEscala ? translate(lang, 'rn_sheet_no_scale') : detalhamento ? textoEscalaDetalhamento(vp.scale) : `1:${vp.scale}`;
 }
 
 /** Nome do detalhe da família da instância (ou null se a instância ou o detalhe não existem). */
@@ -166,14 +166,15 @@ export function furnitureParts(p: Project, s: Sheet, lang: Lang = 'pt'): Viewpor
       out.paths.push({ pts: [{ x: xName, y: yRule }, { x: xName + w, y: yRule }], closed: false, widthMm: VIEW_MM, color: paperInk });
     }
     const semEscala = v.view.kind === '3d' || v.view.kind === 'mepLegend' || v.view.kind === 'loadSchedule' || v.view.kind === 'mepTable' || v.view.kind === 'preventivoTable' || v.view.kind === 'preventivoNotes' || v.view.kind === 'tabelaDimensionamentoHidraulico' || v.view.kind === 'scheduleTable' || v.view.kind === 'sheetList';
+    const detalhe = estiloDetalhamentoDaPrancha(s, v).ativo;
     if (label.showScale) {
       if (label.scalePosition === 'beside') {
         const xScale = xName + name.length * label.nameSizeMm * CHAR_W + SCALE_BESIDE_GAP_MM;
-        out.texts.push({ at: { x: xScale, y: yBase }, text: scaleCaptionOf(v.view, v, lang), sizeMm: label.scaleSizeMm, rotation: 0, center: false, color: paperInk });
+        out.texts.push({ at: { x: xScale, y: yBase }, text: scaleCaptionOf(v.view, v, lang, detalhe), sizeMm: label.scaleSizeMm, rotation: 0, center: false, color: paperInk });
       } else {
         // Escala abaixo da linha (ou do nome, sem linha): a posição não depende de `rule`.
         const yScale = yRule - SCALE_LINE_GAP_MM - label.scaleSizeMm;
-        out.texts.push({ at: { x: xName, y: yScale }, text: scaleCaptionOf(v.view, v, lang), sizeMm: label.scaleSizeMm, rotation: 0, center: false, color: paperInk });
+        out.texts.push({ at: { x: xName, y: yScale }, text: scaleCaptionOf(v.view, v, lang, detalhe), sizeMm: label.scaleSizeMm, rotation: 0, center: false, color: paperInk });
       }
       if (label.scaleBar && !semEscala) scaleBarParts(out, xName + name.length * label.nameSizeMm * CHAR_W + SCALE_BAR_GAP_MM, yBase);
     }

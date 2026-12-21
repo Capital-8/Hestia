@@ -3,6 +3,7 @@
  * Ver `docs/plugins/22-armaduras-cortes.md`.
  */
 export * from './tipos.ts';
+export * from './estiloDetalhamento.ts';
 export * from './plano.ts';
 export * from './coleta.ts';
 export * from './projecao.ts';

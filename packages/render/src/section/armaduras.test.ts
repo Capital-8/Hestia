@@ -100,7 +100,10 @@ describe('armaduras 2D no corte/elevação (DrawList)', () => {
     const sobre = buildSectionDrawList({ ...base, armaduras: { modo: 'sobrepor' } });
     // O desenho normal permanece como prefixo; as armaduras entram no fim das camadas de fill/stroke.
     expect(sobre.background).toBe(normal.background);
-    expect(sobre.labels).toEqual(normal.labels);
+    expect(sobre.labels.slice(0, normal.labels.length)).toEqual(normal.labels);
+    expect(sobre.labels.some((l) => l.text === VISTA_CORTE.name && l.underline === true)).toBe(true);
+    expect(sobre.labels.some((l) => l.text.startsWith('ESC 1:'))).toBe(true);
+    expect(sobre.labels.some((l) => l.text === 'COTAS EM CM')).toBe(true);
     expect(sobre.fills.slice(0, normal.fills.length)).toEqual(normal.fills);
     expect(sobre.strokes.slice(0, normal.strokes.length)).toEqual(normal.strokes);
     expect(sobre.fills.length).toBeGreaterThan(normal.fills.length);
@@ -108,7 +111,7 @@ describe('armaduras 2D no corte/elevação (DrawList)', () => {
     expect(dots.length).toBeGreaterThan(0);
     for (const dot of dots) {
       expect(dot.alpha).toBe(1);
-      expect(dot.color).toBe('#f59e0b'); // estribo cruza o plano vertical -> dots
+      expect(dot.color).toBe('#b45309'); // estribo cruza o plano vertical -> dots (paleta Detalhamento)
       expect(dot.polygons).toHaveLength(1);
       expect(dot.polygons[0]![0]!.length).toBe(16);
     }
@@ -118,7 +121,7 @@ describe('armaduras 2D no corte/elevação (DrawList)', () => {
     const project = projetoPilar();
     const base = entrada(project, VISTA_ELEVACAO);
     const normal = buildSectionDrawList(base);
-    const sobre = buildSectionDrawList({ ...base, armaduras: { modo: 'sobrepor' } });
+    const sobre = buildSectionDrawList({ ...base, armaduras: { modo: 'sobrepor', estiloDetalhamento: { paleta: 'modelo' } } });
     const strokes = sobre.strokes.slice(normal.strokes.length);
     expect(strokes.length).toBeGreaterThan(0);
     const longitudinal = strokes.filter((s) => s.role === 'armadura:longitudinal');
@@ -155,7 +158,7 @@ describe('armaduras 2D no corte/elevação (DrawList)', () => {
   it('isolar esconde o desenho normal e deixa só armaduras + contorno tênue da silhueta', () => {
     const project = projetoPilar();
     const base = entrada(project, VISTA_ELEVACAO);
-    const isolado = buildSectionDrawList({ ...base, armaduras: { modo: 'isolar' } });
+    const isolado = buildSectionDrawList({ ...base, armaduras: { modo: 'isolar', estiloDetalhamento: { paleta: 'modelo' } } });
     expect(isolado.labels).toEqual([]);
     expect(isolado.fills.length).toBeGreaterThan(0);
     expect(isolado.fills.every((f) => corArmadura(f.color))).toBe(true);
@@ -227,8 +230,11 @@ describe('armaduras 2D no corte/elevação (DrawList)', () => {
       expect(diametroM).toBeCloseTo(0.1, 3);
       expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(diametroM, 2);
     }
-    const linha = ops.strokes.find((s) => s.role?.startsWith('armadura:'));
-    if (linha) expect(linha.papel?.mm).toBeCloseTo(0.3, 9);
+    const linhaEstribo = ops.strokes.find((s) => s.role === 'armadura:estribo');
+    if (linhaEstribo) expect(linhaEstribo.papel?.mm).toBeCloseTo(0.35, 9);
+    const linhaPrincipal = ops.strokes.find((s) => s.role === 'armadura:longitudinal');
+    if (linhaPrincipal) expect(linhaPrincipal.papel?.mm).toBeCloseTo(0.6, 9);
+    expect(ops.strokes.filter((s) => s.role !== 'armaduraHalo').every((s) => (s.papel?.mm ?? 0) >= 0.35)).toBe(true);
     expect(normal.fills.some((f) => f.color === '#f59e0b')).toBe(false);
   });
 
@@ -261,7 +267,7 @@ describe('armaduras 2D no corte/elevação (DrawList)', () => {
     });
     for (let i = 0; i < longe.fills.length; i++) expect(larguraDe(longe.fills, i)).toBeCloseTo(2 / 40, 6);
 
-    // Elevação: linhas na espessura real de papel (bitolaMm / escala), sem piso fixo por padrão.
+    // Elevação: linhas na espessura por papel do detalhamento (barra principal 0,6 / estribo 0,35 mm).
     const elev = entrada(project, VISTA_ELEVACAO);
     const ops = opsDeArmadurasDaSecao({
       project,
@@ -273,8 +279,8 @@ describe('armaduras 2D no corte/elevação (DrawList)', () => {
     });
     const long = ops.strokes.find((s) => s.role === 'armadura:longitudinal');
     const est = ops.strokes.find((s) => s.role === 'armadura:estribo');
-    expect(long?.papel?.mm).toBeCloseTo(12.5 / 50, 9);
-    expect(est?.papel?.mm).toBeCloseTo(8 / 50, 9);
+    expect(long?.papel?.mm).toBeCloseTo(0.6, 9);
+    expect(est?.papel?.mm).toBeCloseTo(0.35, 9);
     expect(long?.papel?.escala).toBe(50);
   });
 
@@ -387,7 +393,7 @@ describe('armaduras 2D no corte/elevação (DrawList)', () => {
       theme: LIGHT,
       dark: false,
       showGrid: false,
-      armaduras: { modo: 'sobrepor', janela: { uMin: -20, uMax: 20, vMin: -5, vMax: 10 } },
+      armaduras: { modo: 'sobrepor', estiloDetalhamento: { paleta: 'modelo' }, janela: { uMin: -20, uMax: 20, vMin: -5, vMax: 10 } },
     });
     const longs = draw.strokes.filter((s) => s.role === 'armadura:longitudinal');
     expect(longs.some((s) => s.color === COR_LONGITUDINAL_PILAR)).toBe(true);
@@ -413,7 +419,7 @@ describe('armaduras 2D no corte/elevação (DrawList)', () => {
     const proj = projetarArmadurasDaSecao(project, section, view, { modo: 'sobrepor' });
     expect(proj.avisos).toEqual([]);
     expect(proj.primitivas.length).toBeGreaterThan(0);
-    const draw = buildSectionDrawList({ ...entrada(project, view), armaduras: { modo: 'sobrepor' } });
+    const draw = buildSectionDrawList({ ...entrada(project, view), armaduras: { modo: 'sobrepor', estiloDetalhamento: { paleta: 'modelo' } } });
     expect(draw.fills.some((f) => corArmadura(f.color))).toBe(true);
   });
 
@@ -429,7 +435,7 @@ describe('armaduras 2D no corte/elevação (DrawList)', () => {
     const normal = sectionPartsOf(project, VISTA_CORTE.id, vp);
     const com = sectionPartsOf(project, VISTA_CORTE.id, vp, 'pt', { modo: 'sobrepor' });
     expect(com.fills.length).toBeGreaterThan(normal.fills.length);
-    expect(com.fills.some((f) => f.color === '#f59e0b')).toBe(true);
+    expect(com.fills.some((f) => f.color === '#b45309')).toBe(true);
     expect(sectionPartsOf(project, VISTA_CORTE.id, vp, 'pt', { modo: 'off' })).toEqual(normal);
   });
 });

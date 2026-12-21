@@ -1,6 +1,6 @@
 import type { Vec2 } from '@hestia/geom';
 import { beamProfileRingSZ, type ArmaduraBarra } from '@hestia/model';
-import { ESTILO_DETALHAMENTO, textoBitola, textoCota, larguraTextoMm } from './estilo.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, textoBitola, textoCota, larguraTextoMm } from './estilo.ts';
 import { chamadaDaPosicao } from './chamadas.ts';
 import { desenharEstriboDesdobrado } from './formaEstribo.ts';
 import { Pincel } from './pincel.ts';
@@ -9,7 +9,7 @@ import type { DesenhoDetalhe } from './tipos.ts';
 import { cruzamentoNoCorte, espacamentoNominalCm, type BarraProjetada, type ZonaEstribo } from './vigaDados.ts';
 import type { ContextoViga, CorteViga, PosicaoEstribo } from './vigaContexto.ts';
 
-const E = ESTILO_DETALHAMENTO;
+const E = ESTILO_DESENHO_DETALHAMENTO;
 
 interface Ponto {
   x: number;

@@ -70,8 +70,11 @@ describe('seção horizontal de pilar (vista opcional)', () => {
     expect(dl.strokes.some((s) => s.role === 'armadura:contorno')).toBe(true);
     expect(dl.strokes.some((s) => s.role === 'armadura:estribo')).toBe(true);
     expect(dl.strokes.filter((s) => s.role === 'armadura:cota')).toHaveLength(10);
-    expect(dl.labels.map((l) => l.text)).toEqual(['3', '3']);
-    expect(dl.labels[0]!.papel?.escala).toBe(20);
+    expect(dl.labels.filter((l) => l.text === '3')).toHaveLength(2);
+    expect(dl.labels.some((l) => l.text === 'Seção horizontal do pilar P1' && l.underline === true && l.papel?.fontMm === 3.2)).toBe(true);
+    expect(dl.labels.some((l) => l.text === 'ESC 1:20')).toBe(true);
+    expect(dl.labels.some((l) => l.text === 'COTAS EM CM' && l.papel?.fontMm === 2)).toBe(true);
+    expect(dl.labels.find((l) => l.text === '3')!.papel?.escala).toBe(20);
   });
 
   it('reaproveita a geometria da seção no cache por vista', () => {

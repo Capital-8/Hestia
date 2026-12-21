@@ -1,5 +1,5 @@
 import type { Vec2 } from '@hestia/geom';
-import { ESTILO_DETALHAMENTO, textoCota, textoCotaMm, larguraTextoMm } from './estilo.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, textoCota, textoCotaMm, larguraTextoMm } from './estilo.ts';
 import { arredondar } from './geometriaBarra.ts';
 import { chamadaDaPosicao } from './chamadas.ts';
 import { Pincel } from './pincel.ts';
@@ -7,7 +7,7 @@ import { textoEscalaImpresso } from './textos.ts';
 import type { DesenhoDetalhe } from './tipos.ts';
 import type { ContextoViga, LinhaBarra } from './vigaContexto.ts';
 
-const E = ESTILO_DETALHAMENTO;
+const E = ESTILO_DESENHO_DETALHAMENTO;
 
 /** Barras que têm dobra (pernas) ganham o desenho desdobrado; a reta já está inteira na elevação. */
 export const temForma = (l: LinhaBarra): boolean => l.perna0 > 0 || l.perna1 > 0;

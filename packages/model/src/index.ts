@@ -151,6 +151,7 @@ export * from './tagText.ts';
 export * from './marks.ts';
 export * from './dimensionRefs.ts';
 export * from './sectionView.ts';
+export * from './estiloDetalhamento.ts';
 export * from './annotations.ts';
 export * from './sheet.ts';
 export * from './detalhesPreventivo.ts';

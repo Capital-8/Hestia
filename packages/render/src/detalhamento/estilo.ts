@@ -42,7 +42,7 @@ export const ORDEM_CAMADAS: readonly PapelTraco[] = [
   'titulo',
 ];
 
-export const ESTILO_DETALHAMENTO = {
+export const ESTILO_DESENHO_DETALHAMENTO = {
   /** Corpo do texto em mm de papel: um só para chamadas e cotas (>= 2,0 mm); título 1,6 vez maior. */
   texto: { corpoMm: 2.5, tituloMm: 4, notaMm: 2 },
   /** Espessura de cada papel de linha, em mm de papel (a barra é sempre mais grossa que o contorno do concreto). */
@@ -163,7 +163,7 @@ export const numeroNoIdioma = (v: number, casas: number, lang?: Lang): string =>
 };
 
 /** Bitola com 1 casa ("ø10.0" ou "ø10,0" conforme o idioma), igual ao da chamada de barra da tabela de ferros. */
-export const textoBitola = (bitolaMm: number, lang?: Lang): string => `ø${numeroNoIdioma(bitolaMm, ESTILO_DETALHAMENTO.decimais.bitola, lang)}`;
+export const textoBitola = (bitolaMm: number, lang?: Lang): string => `ø${numeroNoIdioma(bitolaMm, ESTILO_DESENHO_DETALHAMENTO.decimais.bitola, lang)}`;
 
 /** Espaçamento em cm: inteiro quando fecha, senão até 2 casas sem zeros à direita. */
 export const textoEspacamento = (cm: number, lang?: Lang): string => {
@@ -178,7 +178,7 @@ export const textoSecao = (larguraM: number, alturaM: number): string => `${cmDe
 export const larguraTextoMm = (texto: string, corpoMm: number): number => {
   let max = 0;
   for (const linha of texto.split('\n')) max = Math.max(max, linha.length);
-  return max * corpoMm * ESTILO_DETALHAMENTO.larguraCaractere;
+  return max * corpoMm * ESTILO_DESENHO_DETALHAMENTO.larguraCaractere;
 };
 
 /** Cota de forma desdobrada em cm sem unidade: inteiro quando fecha, senão 1 casa ("9.5"), nunca arredondada. */
