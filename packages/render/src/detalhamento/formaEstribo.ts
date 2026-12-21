@@ -87,7 +87,8 @@ export function desenharEstriboDesdobrado(p: Pincel, caminho: readonly Vec2[], c
     minY = Math.min(minY, q.y);
     maxY = Math.max(maxY, q.y);
   }
-  const k = AMPLIACAO_FORMA;
+  // Estribos grandes (blocos) são ampliados menos para a forma não passar de cerca de 70 mm de papel.
+  const k = Math.max(1, Math.min(AMPLIACAO_FORMA, p.m(70) / Math.max(maxX - minX, maxY - minY, 1e-6)));
   const pts = caminho.map((q) => ({ x: cx + (q.x - (minX + maxX) / 2) * k, y: yTopo - (maxY - q.y) * k }));
   p.linha('forma', pts);
   const bx0 = cx - ((maxX - minX) / 2) * k;
@@ -97,6 +98,29 @@ export function desenharEstriboDesdobrado(p: Pincel, caminho: readonly Vec2[], c
   const ganchoNaDireita = (pts[0]?.x ?? cx) > cx;
   if (ganchoNaDireita) p.cotaV(by1, yTopo, bx0 - p.m(4), textoCotaMm(d.alturaMm, lang), { lado: 'esq' });
   else p.cotaV(by1, yTopo, bx1 + p.m(4), textoCotaMm(d.alturaMm, lang));
+  marcarGancho(p, pts, d.anguloGancho, pernaMm, lang);
+  return { yMin: by1 - p.m(3.2) - p.m(E.texto.corpoMm + 1.5) };
+}
+
+/** Estribo circular desdobrado: o caminho real (arco e ganchos) ampliado, com a cota do diâmetro e o ângulo do gancho. */
+export function desenharEstriboCircular(p: Pincel, caminho: readonly Vec2[], cx: number, yTopo: number, d: { diametroMm: number; anguloGancho: number }, pernaMm: number, lang: Lang): { yMin: number } {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const q of caminho) {
+    minX = Math.min(minX, q.x);
+    maxX = Math.max(maxX, q.x);
+    minY = Math.min(minY, q.y);
+    maxY = Math.max(maxY, q.y);
+  }
+  const k = 1;
+  const pts = caminho.map((q) => ({ x: cx + (q.x - (minX + maxX) / 2) * k, y: yTopo - (maxY - q.y) * k }));
+  p.linha('forma', pts);
+  const bx0 = cx - ((maxX - minX) / 2) * k;
+  const bx1 = cx + ((maxX - minX) / 2) * k;
+  const by1 = yTopo - (maxY - minY) * k;
+  p.cotaH(bx0, bx1, by1 - p.m(3.2), `ø${textoCotaMm(d.diametroMm, lang)}`, { abaixo: true });
   marcarGancho(p, pts, d.anguloGancho, pernaMm, lang);
   return { yMin: by1 - p.m(3.2) - p.m(E.texto.corpoMm + 1.5) };
 }

@@ -51,4 +51,6 @@ export interface OpcoesDetalhe {
   /** Escala da elevação (padrão 50) e dos cortes (padrão 25). */
   escalaElevacao?: number;
   escalaCorte?: number;
+  /** Marcas de elementos iguais ao detalhado (P3=P4=P5): entram no título. */
+  marcasIguais?: string[];
 }

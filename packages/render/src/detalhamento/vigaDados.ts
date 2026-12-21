@@ -198,5 +198,7 @@ export function espacamentoNominalCm(z: ZonaEstribo, regraCm: number | undefined
   if (z.n < 2) return regraCm;
   const medido = z.passoM * 100;
   if (regraCm !== undefined && Math.abs(medido - regraCm) <= regraCm * 0.1) return regraCm;
+  const inteiro = Math.round(medido);
+  if (Math.abs(medido - inteiro) <= inteiro * 0.06) return inteiro;
   return Math.round(medido * 2) / 2;
 }
