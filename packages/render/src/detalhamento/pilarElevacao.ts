@@ -94,10 +94,24 @@ export function desenharElevacaoPilha(
     }
   });
   // Arranque da fundação: o trajeto real (com a perna da dobra) e a cota de ancoragem abaixo da base.
+  // Todas as barras de cada posição; as que coincidem na projeção ficam lado a lado (desvio de uma bitola) para contar.
   for (const a of rec.comFundacao ? arranquesDoPilar(project, pilha[0]!.coluna, zBase) : []) {
-    const pts = a.barras[0]!;
-    const linha = pts.map((q) => ({ x: q[eixo], y: q.z }));
-    for (const parte of recortarPorCota(linha, zLo, zHi)) p.linha('barra-arranque', parte);
+    const passo = Math.max((a.posicao.bitolaMm / 1000) * 1.15, p.m(1.8));
+    const grupos = new Map<string, { linha: Vec2[]; xRef: number }[]>();
+    for (const pts of a.barras) {
+      const linha = pts.map((q) => ({ x: q[eixo], y: q.z }));
+      const xRef = Math.round(linha.reduce((mx, q) => (q.y > mx.y ? q : mx), linha[0]!).x / 0.005);
+      const l = grupos.get(String(xRef));
+      if (l) l.push({ linha, xRef });
+      else grupos.set(String(xRef), [{ linha, xRef }]);
+    }
+    for (const g of grupos.values()) {
+      g.forEach((b, k) => {
+        const dx = (k - (g.length - 1) / 2) * passo;
+        const linha = b.linha.map((q) => ({ x: q.x + dx, y: q.y }));
+        for (const parte of recortarPorCota(linha, zLo, zHi)) p.linha('barra-arranque', parte);
+      });
+    }
   }
 
   // Níveis à esquerda (triângulo, nome e cota) e o pé-direito de cada lance com setas.

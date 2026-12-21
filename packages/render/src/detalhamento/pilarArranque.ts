@@ -1,4 +1,4 @@
-import { footingElevationSpan, footingPolygon, footingTypeMap, isFooting, posicoesComBarrasDoElemento, type Column, type Footing, type PosicaoBarra, type Project } from '@hestia/model';
+import { barrasDoElemento, footingElevationSpan, footingPolygon, footingTypeMap, isFooting, posicoesComBarrasDoElemento, type Column, type Footing, type PosicaoBarra, type Project } from '@hestia/model';
 import { quadroPlanta, type PontoLocal } from './baseElemento.ts';
 
 /**
@@ -58,13 +58,25 @@ export function fundacaoDoPilar(project: Project, coluna: Column, zBase: number)
 export function arranquesDoPilar(project: Project, coluna: Column, zBase: number): ArranquePilar[] {
   const proj = quadroPlanta(coluna.at, coluna.rotation, zBase);
   const out: ArranquePilar[] = [];
+  const assinatura = (b: { bitolaMm: number; comprimentoM: number; papel: string }): string => `${b.papel}|${b.bitolaMm}|${b.comprimentoM.toFixed(4)}`;
   for (const f of fundacoesDoPilar(project, coluna.id)) {
+    // Todas as barras de cada posição de arranque (não só a representativa), para o leitor contar cada uma.
+    const porAssinatura = new Map<string, PontoLocal[][]>();
+    for (const b of barrasDoElemento(project, f)) {
+      if (b.papel !== 'arranque') continue;
+      const pts = b.pontos.map(proj);
+      if (pts.length < 2) continue;
+      const k = assinatura(b);
+      const l = porAssinatura.get(k);
+      if (l) l.push(pts);
+      else porAssinatura.set(k, [pts]);
+    }
     for (const { posicao, barra } of posicoesComBarrasDoElemento(project, f)) {
       if (posicao.papel !== 'arranque' || !barra) continue;
-      const pts = barra.pontos.map(proj);
-      if (pts.length < 2) continue;
-      const zs = pts.map((q) => q.z);
-      out.push({ posicao, marcaOrigem: typeof f.marca === 'string' ? f.marca : '', barras: [pts], z0: Math.min(...zs), z1: Math.max(...zs) });
+      const todas = porAssinatura.get(assinatura(barra));
+      if (!todas || todas.length === 0) continue;
+      const zs = todas[0]!.map((q) => q.z);
+      out.push({ posicao, marcaOrigem: typeof f.marca === 'string' ? f.marca : '', barras: todas, z0: Math.min(...zs), z1: Math.max(...zs) });
     }
   }
   return out;

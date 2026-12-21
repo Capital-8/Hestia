@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { detalharBloco, detalharEstaca, detalharLaje, detalharPilar, detalharSapata } from './index.ts';
 import { projetoEstrutural } from './projetoEstrutura.helper.ts';
+import { arranquesDoPilar } from './pilarArranque.ts';
 import type { DesenhoDetalhe, DetalheElemento } from './tipos.ts';
 
 const E = projetoEstrutural();
@@ -11,6 +12,25 @@ const des = (d: DetalheElemento, id: string): DesenhoDetalhe => d.desenhos.find(
 const todos = (d: DetalheElemento): string[] => d.desenhos.flatMap(textos);
 
 describe('pilar', () => {
+  it('as vistas H e B mostram TODAS as barras de arranque da fundação (coincidentes lado a lado), na cor própria do arranque', () => {
+    let testados = 0;
+    for (const id of E.pilares) {
+      const col = E.project.elements[id] as never as Parameters<typeof arranquesDoPilar>[1];
+      const n = arranquesDoPilar(E.project, col, 0).reduce((s, a) => s + a.barras.length, 0);
+      if (n === 0) continue;
+      testados++;
+      const d = detalharPilar(E.project, id, EN);
+      for (const v of ['vista-H', 'vista-B']) {
+        const retas = des(d, v).lista.strokes.filter((x) => x.role === 'barra-arranque');
+        // uma polilinha por barra (cada barra pode ser cortada em até duas partes pela janela)
+        expect(retas.length, `${id} ${v}`).toBeGreaterThanOrEqual(n);
+        const xs = new Set(retas.map((r) => Math.round(r.pts[r.pts.length - 1]!.x * 100)));
+        expect(xs.size, `${id} ${v} posições distintas`).toBeGreaterThanOrEqual(Math.min(n, 3));
+      }
+    }
+    expect(testados).toBeGreaterThan(0);
+  });
+
   it('detalhamento do lance: título do lance, seção, vistas H e B 1:35 e tabelas, tudo posicionado em composição', () => {
     for (const id of E.pilares) {
       const d = detalharPilar(E.project, id, EN);

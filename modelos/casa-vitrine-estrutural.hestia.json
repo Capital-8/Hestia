@@ -18718,6 +18718,12 @@
      "bitolaMm": 8,
      "quantidade": 2,
      "gancho": 135
+    },
+    {
+     "papel": "arranque",
+     "bitolaMm": 10,
+     "quantidade": 4,
+     "arranqueIgualPilar": true
     }
    ]
   },
@@ -18791,6 +18797,12 @@
      "bitolaMm": 8,
      "quantidade": 2,
      "gancho": 135
+    },
+    {
+     "papel": "arranque",
+     "bitolaMm": 10,
+     "quantidade": 4,
+     "arranqueIgualPilar": true
     }
    ]
   }
@@ -62759,7 +62771,7 @@
    ]
   },
   {
-   "id": "sht_fe9319a92",
+   "id": "sht_22b58ed42",
    "number": "E-101",
    "name": "Fundação e baldrames",
    "size": "A1",
@@ -62774,7 +62786,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_67a23f393",
+     "id": "vpt_5b3360783",
      "view": {
       "kind": "plan",
       "levelId": "lv_0",
@@ -62803,7 +62815,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_0cefb3fd4",
+   "id": "sht_1cecbaac4",
    "number": "E-102",
    "name": "Formas do pavimento superior",
    "size": "A1",
@@ -62818,7 +62830,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_df8903b65",
+     "id": "vpt_f8aa6a1c5",
      "view": {
       "kind": "plan",
       "levelId": "lv_1",
@@ -62847,7 +62859,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_c448e5536",
+   "id": "sht_2f70d3c36",
    "number": "E-103",
    "name": "Formas da cobertura",
    "size": "A1",
@@ -62862,7 +62874,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_b33a67fc7",
+     "id": "vpt_571377be7",
      "view": {
       "kind": "plan",
       "levelId": "lv_2",
@@ -62891,7 +62903,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_06096a0e8",
+   "id": "sht_f93a6e8a8",
    "number": "E-201",
    "name": "Detalhamento de pilares",
    "size": "A1",
@@ -62906,7 +62918,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_8a1746be9",
+     "id": "vpt_dec0ca949",
      "view": {
       "kind": "scheduleTable",
       "table": "resumoAco",
@@ -62927,7 +62939,43 @@
      "scale": 100
     },
     {
-     "id": "vpt_a04926afa",
+     "id": "vpt_6755bc56a",
+     "view": {
+      "kind": "armaduraDetail",
+      "marca": "P3",
+      "elementKind": "column",
+      "part": "section"
+     },
+     "at": {
+      "x": 66.45599999999999,
+      "y": 537.8
+     },
+     "size": {
+      "w": 48.455999999999996,
+      "h": 46.2
+     },
+     "scale": 20
+    },
+    {
+     "id": "vpt_761fa295b",
+     "view": {
+      "kind": "armaduraDetail",
+      "marca": "P3",
+      "elementKind": "column",
+      "part": "elevation"
+     },
+     "at": {
+      "x": 10,
+      "y": 360.30000000000007
+     },
+     "size": {
+      "w": 48.455999999999996,
+      "h": 223.69999999999996
+     },
+     "scale": 20
+    },
+    {
+     "id": "vpt_63a5ceabc",
      "view": {
       "kind": "scheduleTable",
       "table": "ferros",
@@ -62945,7 +62993,43 @@
      "scale": 100
     },
     {
-     "id": "vpt_55bf3450b",
+     "id": "vpt_3627640fd",
+     "view": {
+      "kind": "armaduraDetail",
+      "marca": "P1",
+      "elementKind": "column",
+      "part": "section"
+     },
+     "at": {
+      "x": 179.368,
+      "y": 542.8
+     },
+     "size": {
+      "w": 48.455999999999996,
+      "h": 41.2
+     },
+     "scale": 20
+    },
+    {
+     "id": "vpt_a10d8443e",
+     "view": {
+      "kind": "armaduraDetail",
+      "marca": "P1",
+      "elementKind": "column",
+      "part": "elevation"
+     },
+     "at": {
+      "x": 122.91199999999999,
+      "y": 360.30000000000007
+     },
+     "size": {
+      "w": 48.455999999999996,
+      "h": 223.69999999999996
+     },
+     "scale": 20
+    },
+    {
+     "id": "vpt_c40572c8f",
      "view": {
       "kind": "scheduleTable",
       "table": "ferros",
@@ -62963,7 +63047,43 @@
      "scale": 100
     },
     {
-     "id": "vpt_abcc44a6c",
+     "id": "vpt_8c13861cg",
+     "view": {
+      "kind": "armaduraDetail",
+      "marca": "P17",
+      "elementKind": "column",
+      "part": "section"
+     },
+     "at": {
+      "x": 290.544,
+      "y": 542.8
+     },
+     "size": {
+      "w": 46.72,
+      "h": 41.2
+     },
+     "scale": 20
+    },
+    {
+     "id": "vpt_85f4adb1h",
+     "view": {
+      "kind": "armaduraDetail",
+      "marca": "P17",
+      "elementKind": "column",
+      "part": "elevation"
+     },
+     "at": {
+      "x": 235.82399999999998,
+      "y": 168.55000000000007
+     },
+     "size": {
+      "w": 46.72,
+      "h": 415.44999999999993
+     },
+     "scale": 20
+    },
+    {
+     "id": "vpt_0224a1e1i",
      "view": {
       "kind": "scheduleTable",
       "table": "ferros",
@@ -62979,114 +63099,6 @@
       "h": 47
      },
      "scale": 100
-    },
-    {
-     "id": "vpt_56a62561d",
-     "view": {
-      "kind": "armaduraDetail",
-      "marca": "P3",
-      "elementKind": "column",
-      "part": "section"
-     },
-     "at": {
-      "x": 10,
-      "y": 537.8
-     },
-     "size": {
-      "w": 32.181,
-      "h": 46.2
-     },
-     "scale": 20
-    },
-    {
-     "id": "vpt_76ba3658e",
-     "view": {
-      "kind": "armaduraDetail",
-      "marca": "P3",
-      "elementKind": "column",
-      "part": "elevation"
-     },
-     "at": {
-      "x": 50.181,
-      "y": 447.51428571428573
-     },
-     "size": {
-      "w": 32.181,
-      "h": 136.48571428571427
-     },
-     "scale": 35
-    },
-    {
-     "id": "vpt_65b6e03af",
-     "view": {
-      "kind": "armaduraDetail",
-      "marca": "P1",
-      "elementKind": "column",
-      "part": "section"
-     },
-     "at": {
-      "x": 90.362,
-      "y": 542.8
-     },
-     "size": {
-      "w": 32.181,
-      "h": 41.2
-     },
-     "scale": 20
-    },
-    {
-     "id": "vpt_9a72c6aag",
-     "view": {
-      "kind": "armaduraDetail",
-      "marca": "P1",
-      "elementKind": "column",
-      "part": "elevation"
-     },
-     "at": {
-      "x": 130.543,
-      "y": 447.51428571428573
-     },
-     "size": {
-      "w": 32.181,
-      "h": 136.48571428571427
-     },
-     "scale": 35
-    },
-    {
-     "id": "vpt_379d89deh",
-     "view": {
-      "kind": "armaduraDetail",
-      "marca": "P17",
-      "elementKind": "column",
-      "part": "section"
-     },
-     "at": {
-      "x": 170.724,
-      "y": 542.8
-     },
-     "size": {
-      "w": 31.22,
-      "h": 41.2
-     },
-     "scale": 20
-    },
-    {
-     "id": "vpt_a185099ci",
-     "view": {
-      "kind": "armaduraDetail",
-      "marca": "P17",
-      "elementKind": "column",
-      "part": "elevation"
-     },
-     "at": {
-      "x": 210.90499999999997,
-      "y": 337.9428571428572
-     },
-     "size": {
-      "w": 31.22,
-      "h": 246.05714285714282
-     },
-     "scale": 35
     }
    ],
    "viewLabel": {
@@ -63101,7 +63113,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_564a19e1j",
+   "id": "sht_f7e06672j",
    "number": "E-202",
    "name": "Detalhamento de vigas",
    "size": "A1",
@@ -63116,7 +63128,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_a9204119k",
+     "id": "vpt_54b9473ek",
      "view": {
       "kind": "scheduleTable",
       "table": "resumoAco",
@@ -63136,7 +63148,43 @@
      "scale": 100
     },
     {
-     "id": "vpt_81c33108l",
+     "id": "vpt_fe9e4caal",
+     "view": {
+      "kind": "armaduraDetail",
+      "marca": "V15",
+      "elementKind": "beam",
+      "part": "elevation"
+     },
+     "at": {
+      "x": 10,
+      "y": 535.3
+     },
+     "size": {
+      "w": 476,
+      "h": 48.7
+     },
+     "scale": 20
+    },
+    {
+     "id": "vpt_a3a8010bm",
+     "view": {
+      "kind": "armaduraDetail",
+      "marca": "V15",
+      "elementKind": "beam",
+      "part": "section"
+     },
+     "at": {
+      "x": 494,
+      "y": 535.3
+     },
+     "size": {
+      "w": 48.455999999999996,
+      "h": 48.7
+     },
+     "scale": 20
+    },
+    {
+     "id": "vpt_e795631fn",
      "view": {
       "kind": "scheduleTable",
       "table": "ferros",
@@ -63154,7 +63202,43 @@
      "scale": 100
     },
     {
-     "id": "vpt_44f90bcdm",
+     "id": "vpt_27a74437o",
+     "view": {
+      "kind": "armaduraDetail",
+      "marca": "V23",
+      "elementKind": "beam",
+      "part": "elevation"
+     },
+     "at": {
+      "x": 10,
+      "y": 461.79999999999995
+     },
+     "size": {
+      "w": 215.99999999999997,
+      "h": 65.5
+     },
+     "scale": 20
+    },
+    {
+     "id": "vpt_b454dbf1p",
+     "view": {
+      "kind": "armaduraDetail",
+      "marca": "V23",
+      "elementKind": "beam",
+      "part": "section"
+     },
+     "at": {
+      "x": 233.99999999999997,
+      "y": 461.79999999999995
+     },
+     "size": {
+      "w": 48.455999999999996,
+      "h": 65.5
+     },
+     "scale": 20
+    },
+    {
+     "id": "vpt_f43d8cc2q",
      "view": {
       "kind": "scheduleTable",
       "table": "ferros",
@@ -63170,78 +63254,6 @@
       "h": 65.4
      },
      "scale": 100
-    },
-    {
-     "id": "vpt_857c236bn",
-     "view": {
-      "kind": "armaduraDetail",
-      "marca": "V15",
-      "elementKind": "beam",
-      "part": "elevation"
-     },
-     "at": {
-      "x": 10,
-      "y": 552.4
-     },
-     "size": {
-      "w": 196.4,
-      "h": 31.6
-     },
-     "scale": 50
-    },
-    {
-     "id": "vpt_6a5c76f4o",
-     "view": {
-      "kind": "armaduraDetail",
-      "marca": "V15",
-      "elementKind": "beam",
-      "part": "section"
-     },
-     "at": {
-      "x": 214.4,
-      "y": 541
-     },
-     "size": {
-      "w": 32.181,
-      "h": 43
-     },
-     "scale": 25
-    },
-    {
-     "id": "vpt_8db8a103p",
-     "view": {
-      "kind": "armaduraDetail",
-      "marca": "V23",
-      "elementKind": "beam",
-      "part": "elevation"
-     },
-     "at": {
-      "x": 418.8,
-      "y": 540.1
-     },
-     "size": {
-      "w": 92.39999999999998,
-      "h": 43.9
-     },
-     "scale": 50
-    },
-    {
-     "id": "vpt_86acee7bq",
-     "view": {
-      "kind": "armaduraDetail",
-      "marca": "V23",
-      "elementKind": "beam",
-      "part": "section"
-     },
-     "at": {
-      "x": 10,
-      "y": 473.8
-     },
-     "size": {
-      "w": 32.181,
-      "h": 58.3
-     },
-     "scale": 25
     }
    ],
    "viewLabel": {
@@ -63256,7 +63268,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_82383456r",
+   "id": "sht_523d0873r",
    "number": "E-203",
    "name": "Detalhamento de fundação",
    "size": "A1",
@@ -63271,7 +63283,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_e3291e07s",
+     "id": "vpt_bf70a1a3s",
      "view": {
       "kind": "scheduleTable",
       "table": "resumoAco",
@@ -63293,7 +63305,43 @@
      "scale": 100
     },
     {
-     "id": "vpt_098d2730t",
+     "id": "vpt_f22162c2t",
+     "view": {
+      "kind": "armaduraDetail",
+      "marca": "S3",
+      "elementKind": "footing",
+      "part": "plan"
+     },
+     "at": {
+      "x": 10,
+      "y": 501.19999999999993
+     },
+     "size": {
+      "w": 69.5,
+      "h": 82.80000000000007
+     },
+     "scale": 20
+    },
+    {
+     "id": "vpt_ca116b52u",
+     "view": {
+      "kind": "armaduraDetail",
+      "marca": "S3",
+      "elementKind": "footing",
+      "part": "section"
+     },
+     "at": {
+      "x": 87.5,
+      "y": 514.7
+     },
+     "size": {
+      "w": 66,
+      "h": 69.30000000000001
+     },
+     "scale": 20
+    },
+    {
+     "id": "vpt_e6d31dafv",
      "view": {
       "kind": "scheduleTable",
       "table": "ferros",
@@ -63311,7 +63359,43 @@
      "scale": 100
     },
     {
-     "id": "vpt_278dd9bcu",
+     "id": "vpt_fc1c2924w",
+     "view": {
+      "kind": "armaduraDetail",
+      "marca": "B3",
+      "elementKind": "footing",
+      "part": "plan"
+     },
+     "at": {
+      "x": 161.5,
+      "y": 501.09999999999997
+     },
+     "size": {
+      "w": 91,
+      "h": 82.90000000000002
+     },
+     "scale": 20
+    },
+    {
+     "id": "vpt_c2a4aef2x",
+     "view": {
+      "kind": "armaduraDetail",
+      "marca": "B3",
+      "elementKind": "footing",
+      "part": "section"
+     },
+     "at": {
+      "x": 260.5,
+      "y": 461.09999999999997
+     },
+     "size": {
+      "w": 91,
+      "h": 122.90000000000003
+     },
+     "scale": 20
+    },
+    {
+     "id": "vpt_2c661b87y",
      "view": {
       "kind": "scheduleTable",
       "table": "ferros",
@@ -63329,7 +63413,43 @@
      "scale": 100
     },
     {
-     "id": "vpt_64927be3v",
+     "id": "vpt_bcca8a7cz",
+     "view": {
+      "kind": "armaduraDetail",
+      "marca": "B4",
+      "elementKind": "footing",
+      "part": "plan"
+     },
+     "at": {
+      "x": 359.5,
+      "y": 466.1000000000002
+     },
+     "size": {
+      "w": 91.00000000000006,
+      "h": 117.8999999999998
+     },
+     "scale": 20
+    },
+    {
+     "id": "vpt_60c502ed10",
+     "view": {
+      "kind": "armaduraDetail",
+      "marca": "B4",
+      "elementKind": "footing",
+      "part": "section"
+     },
+     "at": {
+      "x": 458.50000000000006,
+      "y": 461.09999999999997
+     },
+     "size": {
+      "w": 91,
+      "h": 122.90000000000003
+     },
+     "scale": 20
+    },
+    {
+     "id": "vpt_0312fe8811",
      "view": {
       "kind": "scheduleTable",
       "table": "ferros",
@@ -63347,7 +63467,43 @@
      "scale": 100
     },
     {
-     "id": "vpt_353fc492w",
+     "id": "vpt_67d6b31912",
+     "view": {
+      "kind": "armaduraDetail",
+      "marca": "E1",
+      "elementKind": "pile",
+      "part": "plan"
+     },
+     "at": {
+      "x": 10,
+      "y": 406.90000000000015
+     },
+     "size": {
+      "w": 48.455999999999996,
+      "h": 46.199999999999804
+     },
+     "scale": 20
+    },
+    {
+     "id": "vpt_dd9b271b13",
+     "view": {
+      "kind": "armaduraDetail",
+      "marca": "E1",
+      "elementKind": "pile",
+      "part": "elevation"
+     },
+     "at": {
+      "x": 66.45599999999999,
+      "y": 26.89999999999992
+     },
+     "size": {
+      "w": 48.455999999999996,
+      "h": 426.20000000000005
+     },
+     "scale": 20
+    },
+    {
+     "id": "vpt_39eaa76414",
      "view": {
       "kind": "scheduleTable",
       "table": "ferros",
@@ -63363,148 +63519,65 @@
       "h": 47
      },
      "scale": 100
-    },
+    }
+   ],
+   "viewLabel": {
+    "scalePosition": "below",
+    "nameSizeMm": 2.5,
+    "scaleSizeMm": 2,
+    "numberSizeMm": 2.5,
+    "showNumber": false,
+    "showScale": true,
+    "rule": true
+   },
+   "discipline": "Estrutura"
+  },
+  {
+   "id": "sht_f97abdbe15",
+   "number": "E-204",
+   "name": "Vigas de grande vão",
+   "size": "A3",
+   "orientation": "landscape",
+   "margin": 10,
+   "titleBlock": {
+    "project": "Casa Vitrine — projeto estrutural",
+    "client": "",
+    "author": "",
+    "date": "21/12/2026",
+    "revision": "0"
+   },
+   "viewports": [
     {
-     "id": "vpt_c2437e34x",
+     "id": "vpt_5769383d16",
      "view": {
       "kind": "armaduraDetail",
-      "marca": "S3",
-      "elementKind": "footing",
-      "part": "plan"
-     },
-     "at": {
-      "x": 10,
-      "y": 516.1999999999999
-     },
-     "size": {
-      "w": 57.599999999999994,
-      "h": 67.80000000000005
-     },
-     "scale": 25
-    },
-    {
-     "id": "vpt_6e09e0b9y",
-     "view": {
-      "kind": "armaduraDetail",
-      "marca": "S3",
-      "elementKind": "footing",
-      "part": "section"
-     },
-     "at": {
-      "x": 92.80000000000004,
-      "y": 527
-     },
-     "size": {
-      "w": 54.800000000000004,
-      "h": 57
-     },
-     "scale": 25
-    },
-    {
-     "id": "vpt_45ff68ddz",
-     "view": {
-      "kind": "armaduraDetail",
-      "marca": "B3",
-      "elementKind": "footing",
-      "part": "plan"
-     },
-     "at": {
-      "x": 175.60000000000008,
-      "y": 515.5
-     },
-     "size": {
-      "w": 74.80000000000001,
-      "h": 68.50000000000001
-     },
-     "scale": 25
-    },
-    {
-     "id": "vpt_d694ef6910",
-     "view": {
-      "kind": "armaduraDetail",
-      "marca": "B3",
-      "elementKind": "footing",
-      "part": "section"
-     },
-     "at": {
-      "x": 258.4000000000001,
-      "y": 499.5
-     },
-     "size": {
-      "w": 74.80000000000001,
-      "h": 84.50000000000001
-     },
-     "scale": 25
-    },
-    {
-     "id": "vpt_e75e09d611",
-     "view": {
-      "kind": "armaduraDetail",
-      "marca": "B4",
-      "elementKind": "footing",
-      "part": "plan"
-     },
-     "at": {
-      "x": 341.20000000000016,
-      "y": 487.50000000000017
-     },
-     "size": {
-      "w": 74.80000000000004,
-      "h": 96.49999999999984
-     },
-     "scale": 25
-    },
-    {
-     "id": "vpt_1a40de8012",
-     "view": {
-      "kind": "armaduraDetail",
-      "marca": "B4",
-      "elementKind": "footing",
-      "part": "section"
-     },
-     "at": {
-      "x": 424.0000000000002,
-      "y": 499.5
-     },
-     "size": {
-      "w": 74.80000000000001,
-      "h": 84.50000000000001
-     },
-     "scale": 25
-    },
-    {
-     "id": "vpt_b2954c3813",
-     "view": {
-      "kind": "armaduraDetail",
-      "marca": "E1",
-      "elementKind": "pile",
-      "part": "plan"
-     },
-     "at": {
-      "x": 506.80000000000024,
-      "y": 543.0000000000001
-     },
-     "size": {
-      "w": 32.181,
-      "h": 40.999999999999844
-     },
-     "scale": 25
-    },
-    {
-     "id": "vpt_4d8218bd14",
-     "view": {
-      "kind": "armaduraDetail",
-      "marca": "E1",
-      "elementKind": "pile",
+      "elementId": "V-S01",
       "part": "elevation"
      },
      "at": {
       "x": 10,
-      "y": 134.5000000000001
+      "y": 238.2
      },
      "size": {
-      "w": 32.181,
-      "h": 345.00000000000006
+      "w": 382.8,
+      "h": 48.8
+     },
+     "scale": 25
+    },
+    {
+     "id": "vpt_255f5c8e17",
+     "view": {
+      "kind": "armaduraDetail",
+      "elementId": "V-S01",
+      "part": "section"
+     },
+     "at": {
+      "x": 10,
+      "y": 181.4
+     },
+     "size": {
+      "w": 48.455999999999996,
+      "h": 48.8
      },
      "scale": 25
     }
@@ -63521,9 +63594,9 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_9b4f118b15",
-   "number": "E-204",
-   "name": "Vigas de grande vão",
+   "id": "sht_c042b41f18",
+   "number": "E-206",
+   "name": "Viga de 7,8 m",
    "size": "A3",
    "orientation": "landscape",
    "margin": 10,
@@ -63536,69 +63609,35 @@
    },
    "viewports": [
     {
-     "id": "vpt_0670942e16",
+     "id": "vpt_438d81c519",
      "view": {
       "kind": "armaduraDetail",
-      "elementId": "V-S01",
+      "elementId": "V-S18",
       "part": "elevation"
      },
      "at": {
       "x": 10,
-      "y": 10
+      "y": 224.7
      },
      "size": {
-      "w": 196.4,
-      "h": 37.6
-     },
-     "scale": 50
-    },
-    {
-     "id": "vpt_6c6a146e17",
-     "view": {
-      "kind": "armaduraDetail",
-      "elementId": "V-S01",
-      "part": "section"
-     },
-     "at": {
-      "x": 220,
-      "y": 10
-     },
-     "size": {
-      "w": 32.181,
-      "h": 48.8
+      "w": 326.8,
+      "h": 62.300000000000004
      },
      "scale": 25
     },
     {
-     "id": "vpt_ded6f33c18",
-     "view": {
-      "kind": "armaduraDetail",
-      "elementId": "V-S18",
-      "part": "elevation"
-     },
-     "at": {
-      "x": 10,
-      "y": 60
-     },
-     "size": {
-      "w": 168.4,
-      "h": 45.900000000000006
-     },
-     "scale": 50
-    },
-    {
-     "id": "vpt_e4c6c8c419",
+     "id": "vpt_f61ce8fb1a",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S18",
       "part": "section"
      },
      "at": {
-      "x": 270,
-      "y": 60
+      "x": 344.8,
+      "y": 224.7
      },
      "size": {
-      "w": 32.181,
+      "w": 48.455999999999996,
       "h": 62.300000000000004
      },
      "scale": 25
@@ -63616,7 +63655,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_d88ca2441a",
+   "id": "sht_929cf2521b",
    "number": "E-205",
    "name": "Pilar contínuo (7,8 m)",
    "size": "A3",
@@ -63631,38 +63670,38 @@
    },
    "viewports": [
     {
-     "id": "vpt_aff75acd1b",
+     "id": "vpt_6365b7f81c",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C16",
       "part": "section"
      },
      "at": {
-      "x": 10,
-      "y": 10
+      "x": 66.45599999999999,
+      "y": 258.4
      },
      "size": {
-      "w": 32.181,
-      "h": 41.2
+      "w": 48.455999999999996,
+      "h": 28.6
      },
-     "scale": 20
+     "scale": 50
     },
     {
-     "id": "vpt_965d2c581c",
+     "id": "vpt_a560767e1d",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C16",
       "part": "elevation"
      },
      "at": {
-      "x": 60,
-      "y": 10
+      "x": 10,
+      "y": 108.70000000000005
      },
      "size": {
-      "w": 32.181,
-      "h": 246.05714285714282
+      "w": 48.455999999999996,
+      "h": 178.29999999999995
      },
-     "scale": 35
+     "scale": 50
     }
    ],
    "viewLabel": {
@@ -63677,7 +63716,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_45cccc6b1d",
+   "id": "sht_cb9870d71e",
    "number": "E-301",
    "name": "Tabela de ferros do projeto",
    "size": "A0",
@@ -63692,30 +63731,30 @@
    },
    "viewports": [
     {
-     "id": "vpt_fd6c68f41e",
+     "id": "vpt_e5d63e591f",
      "view": {
       "kind": "scheduleTable",
       "table": "ferros",
       "blocos": [
        {
         "linhaInicio": 0,
-        "linhaFim": 138
+        "linhaFim": 143
        },
        {
-        "linhaInicio": 138,
-        "linhaFim": 276
+        "linhaInicio": 143,
+        "linhaFim": 286
        },
        {
-        "linhaInicio": 276,
-        "linhaFim": 414
+        "linhaInicio": 286,
+        "linhaFim": 429
        },
        {
-        "linhaInicio": 414,
-        "linhaFim": 552
+        "linhaInicio": 429,
+        "linhaFim": 572
        },
        {
-        "linhaInicio": 552,
-        "linhaFim": 687
+        "linhaInicio": 572,
+        "linhaFim": 715
        }
       ]
      },
@@ -63725,7 +63764,7 @@
      },
      "size": {
       "w": 966,
-      "h": 658.8
+      "h": 681.8
      },
      "scale": 100
     }
@@ -63742,7 +63781,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_e3bdd3ef1f",
+   "id": "sht_74acc6171g",
    "number": "E-302",
    "name": "Resumo de aço e tabela de pesos",
    "size": "A2",
@@ -63757,7 +63796,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_1845427f1g",
+     "id": "vpt_21e3b8d21h",
      "view": {
       "kind": "scheduleTable",
       "table": "resumoAco"
@@ -63773,7 +63812,7 @@
      "scale": 100
     },
     {
-     "id": "vpt_7fa6508c1h",
+     "id": "vpt_577e51af1i",
      "view": {
       "kind": "scheduleTable",
       "table": "tabelaPesos"

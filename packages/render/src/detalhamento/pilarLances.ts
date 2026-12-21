@@ -178,7 +178,9 @@ export function desenharLances(project: Project, pilha: readonly LancePilha[], r
         const uRef = b.trajeto.reduce((mx, q) => (q.z > mx.z ? q : mx), b.trajeto[0]!).u;
         desenhaBarra(b.trajeto.map((q) => ({ x: x + (q.u - uRef), y: q.z })), true);
         // Ancoragem: da ponta da barra até a base do pilar.
-        if (b.z0 < faixas[0]!.z0 - 0.02 && b.z0 >= zLo) p.cotaVTextoVertical(b.z0, faixas[0]!.z0, x - m(2.6), textoCota(faixas[0]!.z0 - b.z0), { lado: 'esq' });
+        // (uma só cota para todos os arranques de mesma ancoragem, na coluna mais à esquerda, para não bater nas chamadas vizinhas)
+        const jaCotado = lista.some((o) => o.trajeto && o !== b && o.z0 === b.z0 && xCol(o.coluna) < x);
+        if (!jaCotado && b.z0 < faixas[0]!.z0 - 0.02 && b.z0 >= zLo) p.cotaVTextoVertical(b.z0, faixas[0]!.z0, x - m(2.6), textoCota(faixas[0]!.z0 - b.z0), { lado: 'esq' });
       } else if (Math.min(b.z1, zHi) > Math.max(b.z0, zLo)) {
         const lap = b.z1 - junta;
         if (lap > 0.05) {

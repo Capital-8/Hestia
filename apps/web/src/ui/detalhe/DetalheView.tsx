@@ -95,7 +95,7 @@ export function DetalheView({ elementId }: { elementId: string }): ReactElement 
   const marca = detalhavel ? marcaDoElementoDetalhavel(detalhavel) : elementId;
 
   // Gera ao abrir (uma vez por idioma/elemento) e ao pedir Atualizar; nunca depende do projeto nem da câmera.
-  const detalhe = useMemo(() => gerarDetalhe(editor.store, elementId, { lang }, refresh > 0), [elementId, lang, refresh]);
+  const detalhe = useMemo(() => gerarDetalhe(editor.store, elementId, { lang, perfil: 'cor' }, refresh > 0), [elementId, lang, refresh]);
   const layout = useMemo(() => (detalhe ? layoutDetalheEmPapel(detalhe) : null), [detalhe]);
   const estado = estadoDetalhe(project, elementId);
   useEffect(() => {
