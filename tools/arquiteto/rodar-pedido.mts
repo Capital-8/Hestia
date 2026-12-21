@@ -780,6 +780,8 @@ export async function rodarPedido(opcoes: OpcoesRodarPedido): Promise<ResultadoR
   anotar(`## Prompt de sistema\n\n\`\`\`\n${CHAT_SYSTEM_PROMPT}\n\`\`\``);
   anotar(`## Pedido do usuário\n\n${pedido}`);
 
+  let aprovacaoEnviada = false;
+
   try {
     for (let rodada = 0; rodada < limites.maxRodadas; rodada++) {
       rodadasFeitas = rodada + 1;
@@ -802,6 +804,14 @@ export async function rodarPedido(opcoes: OpcoesRodarPedido): Promise<ResultadoR
       const chamadas = resposta.chamadas ?? [];
       if (texto.trim()) anotar(`**Arquiteto:** ${texto}`);
       if (chamadas.length === 0) {
+        // No app, o fluxograma espera o botão «Aprovar e construir»: sem tela, o teste responde uma vez por ele.
+        const construiu = Boolean(contagemAcoesAplicadas['casa.criar'] || contagemAcoesAplicadas['sobrado.criar']);
+        if (ultimaProposta && !construiu && !aprovacaoEnviada && rodada < limites.maxRodadas - 1) {
+          aprovacaoEnviada = true;
+          anotar('**Usuário (automático):** Aprovar e construir.');
+          mensagens = [...mensagens, { role: 'assistant', content: texto || null }, { role: 'user', content: 'Aprovar e construir.' }];
+          continue;
+        }
         const fiscal = await avaliarPosRespostaFiscal({
           criticar: ports.criticar,
           aplicouDesdeCritico,
