@@ -42,6 +42,16 @@ pub struct WindParams {
     pub dir: [f32; 2],
     pub follow_sun: bool,
     pub time_sec: Option<f32>,
+    /// Intensidade das rajadas viajantes (`0..1`, padrão `0.3`).
+    pub gust: f32,
+    /// Período de loop estrito em segundos (`0` = contínuo sem loop).
+    pub loop_sec: f32,
+    /// Anima a vegetação ao vivo na prévia parada (padrão `false`, preserva fps de repouso).
+    pub preview_live: bool,
+    /// Sub-instantes de obturador / desfoque de movimento no vídeo (padrão `true`).
+    pub motion_blur: bool,
+    /// Permite animar a captura parada quando não há `windTimeSec` explícito (padrão `false` = bit-a-bit).
+    pub animate_capture: bool,
 }
 
 impl Default for WindParams {
@@ -53,6 +63,11 @@ impl Default for WindParams {
             dir: [0.94, 0.34],
             follow_sun: false,
             time_sec: None,
+            gust: crate::wind::WIND_GUST_DEFAULT,
+            loop_sec: crate::wind::WIND_LOOP_SEC_DEFAULT,
+            preview_live: crate::wind::WIND_PREVIEW_LIVE_DEFAULT,
+            motion_blur: crate::wind::WIND_MOTION_BLUR_DEFAULT,
+            animate_capture: crate::wind::WIND_ANIMATE_CAPTURE_DEFAULT,
         }
     }
 }
@@ -74,8 +89,7 @@ pub fn wind_params_from_scene(scene: &SceneSnapshot) -> WindParams {
     let intensity = if enabled { raw_intensity } else { 0.0 };
     let follow_sun = param_bool(params, "windFollowSun").unwrap_or(false);
     let dir = if let Some(deg) = param_f32(params, "windDirDeg") {
-        let rad = deg.to_radians();
-        [rad.cos(), rad.sin()]
+        crate::wind::wind_dir_vec(deg)
     } else {
         let dx = param_f32(params, "windDirX").unwrap_or(0.94);
         let dy = param_f32(params, "windDirY").unwrap_or(0.34);
@@ -83,6 +97,11 @@ pub fn wind_params_from_scene(scene: &SceneSnapshot) -> WindParams {
         if len > 1e-4 { [dx / len, dy / len] } else { [0.94, 0.34] }
     };
     let time_sec = param_f32(params, "windTimeSec").map(|t| t.max(0.0));
+    let gust = param_f32(params, "windGust").unwrap_or(crate::wind::WIND_GUST_DEFAULT).clamp(0.0, 1.0);
+    let loop_sec = param_f32(params, "windLoopSec").unwrap_or(crate::wind::WIND_LOOP_SEC_DEFAULT).max(0.0);
+    let preview_live = param_bool(params, "windPreviewLive").unwrap_or(crate::wind::WIND_PREVIEW_LIVE_DEFAULT);
+    let motion_blur = param_bool(params, "windMotionBlur").unwrap_or(crate::wind::WIND_MOTION_BLUR_DEFAULT);
+    let animate_capture = param_bool(params, "windAnimateCapture").unwrap_or(crate::wind::WIND_ANIMATE_CAPTURE_DEFAULT);
     WindParams {
         enabled,
         speed_kmh,
@@ -90,6 +109,11 @@ pub fn wind_params_from_scene(scene: &SceneSnapshot) -> WindParams {
         dir,
         follow_sun,
         time_sec,
+        gust,
+        loop_sec,
+        preview_live,
+        motion_blur,
+        animate_capture,
     }
 }
 
@@ -146,6 +170,8 @@ pub struct VegetationInstanceMeta {
     pub wind_amp: f32,
     /// Espécie palmácea (copa fecha levemente a favor do vento forte).
     pub is_palm: bool,
+    /// Tag opcional de classe de espécie (`|k=tree|palm|shrub|hedge|grass`).
+    pub species_kind: Option<u8>,
 }
 
 impl Default for VegetationInstanceMeta {
@@ -155,6 +181,7 @@ impl Default for VegetationInstanceMeta {
             wind_phase: 0.0,
             wind_amp: 1.0,
             is_palm: false,
+            species_kind: None,
         }
     }
 }
@@ -262,6 +289,8 @@ pub fn parse_vegetation_instance_meta(name: Option<&str>) -> VegetationInstanceM
             }
         } else if let Some(p) = part.strip_prefix("p=") {
             meta.is_palm = p == "1" || p.eq_ignore_ascii_case("true");
+        } else if let Some(k) = part.strip_prefix("k=") {
+            meta.species_kind = Some(crate::wind::WindSpeciesKind::infer(meta.is_palm, meta.wind_amp, 4.0, Some(k)).code());
         }
     }
     meta

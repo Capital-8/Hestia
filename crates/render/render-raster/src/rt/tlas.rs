@@ -11,7 +11,8 @@ use std::sync::Arc;
 use bytemuck::{Pod, Zeroable};
 use render_core::bvh::{Aabb, Bvh};
 use render_core::scene::{AlphaMode, SceneMaterial, SceneMesh, SceneSnapshot, TextureSlot};
-use render_core::{collect_lod_map, is_vegetation_asset_kind, is_vegetation_entity_kind, parse_vegetation_instance_meta, Mat4, Vec3};
+use render_core::wind::{eval_instance_sway_matrix, WindSpeciesKind};
+use render_core::{collect_lod_map, is_vegetation_asset_kind, is_vegetation_entity_kind, parse_vegetation_instance_meta, Mat4, Vec3, WindParams};
 use wgpu::util::DeviceExt;
 
 use crate::params::ALPHA_MASK_CUTOFF_DEFAULT;
@@ -119,6 +120,17 @@ pub struct TlasGpu {
 /// Constrói o TLAS + BLASes + atlas alpha em CPU a partir do snapshot e das texturas registradas.
 #[must_use]
 pub fn build_tlas_cpu(scene: &SceneSnapshot, images: &HashMap<String, Arc<CpuImage>>) -> TlasCpuData {
+    build_tlas_cpu_with_wind(scene, images, None)
+}
+
+/// Constrói o TLAS + BLASes + atlas alpha em CPU, aplicando opcionalmente a pose de vento
+/// determinística (`wind_pose = Some((wind, t_sec, dir))`) nas matrizes das instâncias.
+#[must_use]
+pub fn build_tlas_cpu_with_wind(
+    scene: &SceneSnapshot,
+    images: &HashMap<String, Arc<CpuImage>>,
+    wind_pose: Option<(&WindParams, f32, [f32; 2])>,
+) -> TlasCpuData {
     let mut atlas_layers: Vec<Vec<u8>> = Vec::new();
     let mut tex_to_layer: HashMap<String, u32> = HashMap::new();
     let mut mat_alpha: HashMap<&str, (f32, f32)> = HashMap::new();
@@ -278,21 +290,32 @@ pub fn build_tlas_cpu(scene: &SceneSnapshot, images: &HashMap<String, Arc<CpuIma
         let Some(blas) = blas_map.get(chosen_hash) else {
             continue;
         };
-        let Some(inv_m) = entity.transform.inverse() else {
+        let meta = parse_vegetation_instance_meta(entity.name.as_deref());
+        let world_model = if let Some((wind, t_sec, dir)) = wind_pose {
+            let local_h = (blas.local_bounds.max[2] - blas.local_bounds.min[2]).max(0.15) * entity.transform.0[10].abs().max(0.1);
+            let species = meta
+                .species_kind
+                .and_then(WindSpeciesKind::from_code)
+                .unwrap_or_else(|| WindSpeciesKind::infer(meta.is_palm, meta.wind_amp, local_h, None));
+            let origin_xy = [entity.transform.0[12], entity.transform.0[13]];
+            eval_instance_sway_matrix(&entity.transform, origin_xy, meta.wind_amp, meta.wind_phase, species, wind, t_sec, dir, 1.0)
+        } else {
+            entity.transform
+        };
+        let Some(inv_m) = world_model.inverse() else {
             continue;
         };
-        let meta = parse_vegetation_instance_meta(entity.name.as_deref());
         let tint_lin = [
             srgb_to_linear(meta.tint_srgb[0]),
             srgb_to_linear(meta.tint_srgb[1]),
             srgb_to_linear(meta.tint_srgb[2]),
         ];
-        let world_box = transform_aabb(blas.local_bounds, &entity.transform);
+        let world_box = transform_aabb(blas.local_bounds, &world_model);
         raw_instances.push((
             world_box,
             TlasInstanceGpu {
                 inv_model: cols(&inv_m),
-                model: cols(&entity.transform),
+                model: cols(&world_model),
                 tint_flags: [tint_lin[0], tint_lin[1], tint_lin[2], meta.wind_amp],
                 offsets: [blas.node_offset, blas.tri_offset, blas.surf_offset, blas.alpha_offset],
             },

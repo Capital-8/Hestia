@@ -62,7 +62,7 @@ use render_raster::params::{
     RT_ORIGIN_OFFSET_BASE_M, RT_ORIGIN_OFFSET_PER_DEPTH, RT_ORIGIN_OFFSET_PER_DIST, RT_T_MIN_BASE_M, RT_T_MIN_PER_DEPTH,
     SHADOW_PCSS_CAPTURE_BLOCKER_TAPS, SHADOW_PCSS_CAPTURE_FILTER_TAPS, SKY_IRRADIANCE_SIDE, SSR_MAX_RADIANCE,
 };
-use render_raster::grass::{append_grass_capture_geometry, GrassFieldCache, GrassGpuState, GrassPass};
+use render_raster::grass::{append_grass_capture_geometry, append_grass_capture_geometry_with_wind, GrassFieldCache, GrassGpuState, GrassPass};
 use render_raster::idle_rt::{IdleRtCompile, IdleRtPass, IdleRtPipelines};
 use render_raster::instanced::{InstancedDrawList, InstancedRenderer, InstancedWindUniform};
 use render_raster::pathtrace::{PathTraceUniform, PathTracerInputs, PathTracerPass};
@@ -72,7 +72,7 @@ use render_raster::pathtrace_cpu::{
 };
 #[cfg(feature = "native")]
 use render_raster::pathtrace_cpu::{capture_batch_spp, extract_window_portals, CAPTURE_AA_SUBPIXEL_BATCHES, PATHTRACE_FLAG_HAS_PORTALS};
-use render_raster::rt::tlas::{build_tlas_cpu, TlasGpu};
+use render_raster::rt::tlas::{build_tlas_cpu, build_tlas_cpu_with_wind, TlasGpu};
 use render_raster::rt::{
     cone_cos_for_light_tan, upload_tri_surfaces, GpuBvh, RtLightShadowInputs, RtLightShadowParams, RtLightShadowPass, RtShadowInputs, RtShadowParams,
     RtShadowPass, WorldTriCache,
@@ -7556,9 +7556,27 @@ impl FrameGraph {
         let material_set = self.pipelines.material_set(&self.gpu, &upload.materials);
         let materials_fold = materials_table_fold(&upload.materials);
         let wind_cfg = render_core::wind_params_from_scene(scene);
-        let capture_wind = InstancedWindUniform {
-            wind: [wind_cfg.dir[0], wind_cfg.dir[1], 0.0, 0.0],
-            prev_wind: [wind_cfg.dir[0], wind_cfg.dir[1], 0.0, 0.0],
+        let capture_wind_dir = if wind_cfg.follow_sun {
+            let sx = frame_sky.light_sky.sun_direction[0];
+            let sy = frame_sky.light_sky.sun_direction[1];
+            let sl = (sx * sx + sy * sy).sqrt();
+            if sl > 1e-4 { [sx / sl, sy / sl] } else { wind_cfg.dir }
+        } else {
+            wind_cfg.dir
+        };
+        let capture_wind_active =
+            wind_cfg.enabled && wind_cfg.intensity > 1e-4 && (wind_cfg.animate_capture || wind_cfg.time_sec.is_some());
+        let capture_wind_t = wind_cfg.time_sec.unwrap_or(0.0);
+        let capture_wind = if capture_wind_active {
+            InstancedWindUniform {
+                wind: [capture_wind_dir[0], capture_wind_dir[1], wind_cfg.intensity, capture_wind_t],
+                prev_wind: [capture_wind_dir[0], capture_wind_dir[1], wind_cfg.intensity, capture_wind_t],
+            }
+        } else {
+            InstancedWindUniform {
+                wind: [capture_wind_dir[0], capture_wind_dir[1], 0.0, 0.0],
+                prev_wind: [capture_wind_dir[0], capture_wind_dir[1], 0.0, 0.0],
+            }
         };
 
         let full_aspect = target_w as f32 / target_h as f32;
@@ -7586,9 +7604,22 @@ impl FrameGraph {
             self.grass
                 .ensure_state(&self.gpu, cache, [camera.position.x, camera.position.y, camera.position.z], prev_grass)
         });
-        let want_tlas_key = (scene.scene_hash.clone(), materials_fold);
+        let tlas_wind_salt = if capture_wind_active {
+            u64::from(capture_wind_t.to_bits())
+                ^ u64::from(wind_cfg.intensity.to_bits()).rotate_left(17)
+                ^ u64::from(wind_cfg.gust.to_bits()).rotate_left(31)
+                ^ u64::from(wind_cfg.loop_sec.to_bits()).rotate_left(43)
+                ^ 0x9e37_79b9_7f4a_7c15_u64
+        } else {
+            0
+        };
+        let want_tlas_key = (scene.scene_hash.clone(), materials_fold ^ tlas_wind_salt);
         if self.tlas_key.as_ref() != Some(&want_tlas_key) {
-            let tlas_cpu = build_tlas_cpu(scene, self.uploader.cpu_images());
+            let tlas_cpu = if capture_wind_active {
+                build_tlas_cpu_with_wind(scene, self.uploader.cpu_images(), Some((&wind_cfg, capture_wind_t, capture_wind_dir)))
+            } else {
+                build_tlas_cpu(scene, self.uploader.cpu_images())
+            };
             self.tlas = if tlas_cpu.params.instance_count == 0 && tlas_cpu.params.static_alpha_count == 0 {
                 None
             } else {
@@ -7623,15 +7654,22 @@ impl FrameGraph {
         );
         if let Some(cache) = self.grass_cache.as_ref().filter(|c| c.any_enabled) {
             let prev_tris = pt_world.indices.len();
-            append_grass_capture_geometry(
+            let grass_wind = capture_wind_active.then_some((&wind_cfg, capture_wind_t, capture_wind_dir));
+            append_grass_capture_geometry_with_wind(
                 cache,
                 [camera.position.x, camera.position.y, camera.position.z],
+                grass_wind,
                 &mut pt_world.positions,
                 &mut pt_world.indices,
                 &mut pt_surfs.surfaces,
             );
             if pt_world.indices.len() > prev_tris {
-                pt_world.key = pt_world.key.wrapping_mul(0x0000_0100_0000_01b3) ^ (pt_world.indices.len() as u64);
+                let wind_salt = if capture_wind_active {
+                    u64::from(capture_wind_t.to_bits()) ^ (u64::from(wind_cfg.intensity.to_bits()).rotate_left(17))
+                } else {
+                    0
+                };
+                pt_world.key = pt_world.key.wrapping_mul(0x0000_0100_0000_01b3) ^ (pt_world.indices.len() as u64) ^ wind_salt;
             }
         }
         let rt_scene_present = self

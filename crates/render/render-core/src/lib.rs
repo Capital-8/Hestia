@@ -35,6 +35,7 @@ pub mod scene;
 pub mod settings;
 pub mod validate;
 pub mod vegetation;
+pub mod wind;
 
 pub use bvh::{Aabb, Bvh, BvhError, BvhNode, Hit, LEAF_MAX_TRIANGLES, SAH_BINS};
 pub use cache::MeshCache;

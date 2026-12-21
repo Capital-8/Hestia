@@ -459,10 +459,22 @@ pub fn generate_grass_blades(cache: &GrassFieldCache, camera_pos: [f32; 3], max_
     out
 }
 
-/// Anexa triângulos de lâminas próximas (`0..24 m`) para o BVH do traçador de caminhos na captura.
+/// Anexa triângulos de lâminas próximas (`0..24 m`) para o BVH do traçador de caminhos na captura (pose estática).
 pub fn append_grass_capture_geometry(
     cache: &GrassFieldCache,
     camera_pos: [f32; 3],
+    positions: &mut Vec<[f32; 3]>,
+    indices: &mut Vec<u32>,
+    surfaces: &mut Vec<GpuTriSurface>,
+) {
+    append_grass_capture_geometry_with_wind(cache, camera_pos, None, positions, indices, surfaces);
+}
+
+/// Anexa triângulos de lâminas próximas (`0..24 m`) com vento determinístico opcional `(wind_params, time_sec, dir)`.
+pub fn append_grass_capture_geometry_with_wind(
+    cache: &GrassFieldCache,
+    camera_pos: [f32; 3],
+    wind_state: Option<(&render_core::WindParams, f32, [f32; 2])>,
     positions: &mut Vec<[f32; 3]>,
     indices: &mut Vec<u32>,
     surfaces: &mut Vec<GpuTriSurface>,
@@ -479,19 +491,32 @@ pub fn append_grass_capture_geometry(
         let h = b.pos_h[3];
         let hw = b.geom[3] * 1.15;
         let bend = b.geom[2] * h;
-        let p0 = [b.pos_h[0] - side[0] * hw, b.pos_h[1] - side[1] * hw, b.pos_h[2]];
-        let p1 = [b.pos_h[0] + side[0] * hw, b.pos_h[1] + side[1] * hw, b.pos_h[2]];
+        let root = [b.pos_h[0], b.pos_h[1], b.pos_h[2]];
+        let (w_mid, w_tip) = if let Some((wp, t_sec, w_dir)) = wind_state {
+            (
+                render_core::wind::eval_grass_blade_wind(root, 0.55, h, wp, t_sec, w_dir),
+                render_core::wind::eval_grass_blade_wind(root, 1.0, h, wp, t_sec, w_dir),
+            )
+        } else {
+            ([0.0; 3], [0.0; 3])
+        };
+        let p0 = [root[0] - side[0] * hw, root[1] - side[1] * hw, root[2]];
+        let p1 = [root[0] + side[0] * hw, root[1] + side[1] * hw, root[2]];
         let p2 = [
-            b.pos_h[0] - side[0] * (hw * 0.65) + dir[0] * (bend * 0.35),
-            b.pos_h[1] - side[1] * (hw * 0.65) + dir[1] * (bend * 0.35),
-            b.pos_h[2] + h * 0.55,
+            root[0] - side[0] * (hw * 0.65) + dir[0] * (bend * 0.35) + w_mid[0],
+            root[1] - side[1] * (hw * 0.65) + dir[1] * (bend * 0.35) + w_mid[1],
+            root[2] + h * 0.55 + w_mid[2],
         ];
         let p3 = [
-            b.pos_h[0] + side[0] * (hw * 0.65) + dir[0] * (bend * 0.35),
-            b.pos_h[1] + side[1] * (hw * 0.65) + dir[1] * (bend * 0.35),
-            b.pos_h[2] + h * 0.55,
+            root[0] + side[0] * (hw * 0.65) + dir[0] * (bend * 0.35) + w_mid[0],
+            root[1] + side[1] * (hw * 0.65) + dir[1] * (bend * 0.35) + w_mid[1],
+            root[2] + h * 0.55 + w_mid[2],
         ];
-        let p4 = [b.pos_h[0] + dir[0] * bend, b.pos_h[1] + dir[1] * bend, b.pos_h[2] + h];
+        let p4 = [
+            root[0] + dir[0] * bend + w_tip[0],
+            root[1] + dir[1] * bend + w_tip[1],
+            root[2] + h + w_tip[2],
+        ];
         positions.extend_from_slice(&[p0, p1, p2, p3, p4]);
         indices.extend_from_slice(&[
             base_idx,
