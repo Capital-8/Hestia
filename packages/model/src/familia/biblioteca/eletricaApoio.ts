@@ -73,8 +73,8 @@ export function ligacaoEletrica(id: string, nome: string, dominio: DominioLigaca
 }
 
 /** Ligação retangular de eletrocalha (largura `P`, altura `A`). Sem diâmetro: a seção é retangular. */
-export function ligacaoCalha(id: string, nome: string, posicao: Ponto3, direcao: Ponto3): Ligacao {
-  return { id, nome, dominio: 'eletrocalha', sistema: SISTEMA_ELETRICO, secao: 'retangular', posicao, direcao, largura: 'P', altura: 'A', fluxo: 'ambos' };
+export function ligacaoCalha(id: string, nome: string, posicao: Ponto3, direcao: Ponto3, extra: Partial<Ligacao> = {}): Ligacao {
+  return { id, nome, dominio: 'eletrocalha', sistema: SISTEMA_ELETRICO, secao: 'retangular', posicao, direcao, largura: 'P', altura: 'A', fluxo: 'ambos', ...extra };
 }
 
 /** Corpo elétrico com o material do projeto. */

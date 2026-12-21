@@ -326,7 +326,11 @@ export function posicionarConexao(familia: Familia, ponto: PontoSegmento, conexa
   const n = conexao.direcoes.length;
   if (ligs.length !== n) return null;
   const criterios: Array<'dn' | 'ordem' | 'livre'> = composta ? ['ordem', 'livre'] : ['dn', 'livre'];
+  // Calha e leito (U aberto em +Y local nas curvas e tês): trocar quais bocas vão em quais direções gira a peça em torno do eixo
+  // do trecho e vira o aberto para baixo ou para cima. Entre as poses que servem, prefere a que deixa o aberto para cima.
+  const abertoParaCima = ligs[0]?.dominio === 'eletrocalha' && (conexao.tipo === 'curva90' || conexao.tipo === 'curva45' || conexao.tipo === 'te');
   for (const criterio of criterios) {
+    let reserva: PosicaoConexao | null = null;
     for (const perm of permutacoes(n)) {
       const escolhidas = perm.map((i) => ligs[i]);
       if (escolhidas.some((l) => l === undefined)) continue;
@@ -367,8 +371,14 @@ export function posicionarConexao(familia: Familia, ponto: PontoSegmento, conexa
       // Redução: a ponta do tubo entra na bolsa grande da luva de redução soldável (recuo negativo); nas demais peças o recuo vai de 0 para cima.
       const recuos = ehRed ? recuosComSinal : recuosComSinal.map((v) => Math.max(0, v));
       const deslocamentos = (ex?.deslocamentos ?? lista.map((): V3 => [0, 0, 0])).map((v): [number, number, number] => [v[0], v[1], v[2]]);
-      return { x: ponto[0] - deslocado[0] - lateralRef[0], y: ponto[1] - deslocado[1] - lateralRef[1], z: ponto[2] - deslocado[2] - lateralRef[2], rotation: o.rotation, inclinacao: o.inclinacao, values, ligacoes: lista.map((l) => l.id), recuos, recuosComSinal, deslocamentos, ...(tipo ? { typeId: tipo.typeId } : {}) };
+      const posicao: PosicaoConexao = { x: ponto[0] - deslocado[0] - lateralRef[0], y: ponto[1] - deslocado[1] - lateralRef[1], z: ponto[2] - deslocado[2] - lateralRef[2], rotation: o.rotation, inclinacao: o.inclinacao, values, ligacoes: lista.map((l) => l.id), recuos, recuosComSinal, deslocamentos, ...(tipo ? { typeId: tipo.typeId } : {}) };
+      if (abertoParaCima && aplica(r, [0, 1, 0])[2] < -1e-6) {
+        reserva ??= posicao;
+        continue;
+      }
+      return posicao;
     }
+    if (reserva) return reserva;
   }
   return null;
 }

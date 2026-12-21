@@ -138,18 +138,23 @@ describe('medidas reais dentro de ±5% das referências', () => {
 });
 
 describe('geometria real: ondulação, pontas, luvas, perfurações e ligações', () => {
-  it('corrugado tem perfil ondulado real com cristas visíveis (variação de raio e mais de uma dezena de pontos)', () => {
+  it('corrugado tem módulo ondulado real (cristas no De, vales mais fundos) repetido ao longo de L', () => {
     for (const id of ['fam_eletroduto_corrugado_amarelo_real', 'fam_eletroduto_corrugado_laranja_real']) {
       const f = familia(id);
       const forma = f.corpos?.[0]?.forma;
       expect(forma?.tipo).toBe('revolucao');
       if (forma?.tipo !== 'revolucao' || forma.perfil.tipo !== 'poligono') throw new Error('perfil corrugado deve ser polígono');
-      expect(forma.perfil.pontos.length).toBeGreaterThanOrEqual(60);
+      // Módulo de 16 ondas (33 pontos na parede externa + 2 da parede interna), repetido ao longo de L.
+      expect(forma.perfil.pontos.length).toBe(35);
       const env = ambiente(f, 'dn20');
-      const metade = (forma.perfil.pontos.length - 1) / 2;
-      const raios = forma.perfil.pontos.slice(0, metade).map(([u]) => num(u, env));
-      expect(Math.max(...raios) - Math.min(...raios)).toBeGreaterThan(0.5);
-      expect(raios.filter((r) => r > (num('De', env) / 2 + 0.4)).length).toBeGreaterThanOrEqual(4);
+      const externa = forma.perfil.pontos.slice(0, 33).map(([u]) => num(u, env));
+      const crista = num('De', env) / 2;
+      const amp = num('amp', env);
+      expect(externa.filter((r) => Math.abs(r - crista) < 1e-9).length).toBe(17);
+      expect(externa.filter((r) => Math.abs(r - (crista - amp)) < 1e-9).length).toBe(16);
+      expect(f.corpos?.[0]?.repetir).toBe('nMod');
+      expect(f.parametros.some((p) => p.id === 'nMod' && String(p.formula).includes('L'))).toBe(true);
+      expect(num('nMod', env)).toBeGreaterThanOrEqual(2);
       expect(f.ligacoes?.every((l) => l.flexivel === true && l.encaixe?.tipo === 'ponta')).toBe(true);
     }
   });
@@ -173,7 +178,7 @@ describe('geometria real: ondulação, pontas, luvas, perfurações e ligações
     expect(reta.corpos?.some((c) => c.repetir === 'nPerf')).toBe(true);
     expect(reta.corpos?.filter((c) => c.id.startsWith('fundo')).length).toBe(3);
     const leito = familia('fam_leito_cabos_reta');
-    expect(leito.corpos?.some((c) => c.repetir === 'nTrav')).toBe(true);
+    expect(leito.corpos?.some((c) => c.repetir === 'nT')).toBe(true);
     expect(leito.corpos?.filter((c) => c.id.startsWith('trilho')).length).toBe(2);
   });
 

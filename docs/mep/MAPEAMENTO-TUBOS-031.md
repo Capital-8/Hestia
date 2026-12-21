@@ -101,7 +101,7 @@ Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele 
 | `fam_eletrocalha_perfurada_reta` | S3 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(2.80m) + z(1.30m) | — | não | Símbolo de planta |
 | `fam_eletrocalha_perfurada_reta` | S4 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(2.83m) | — | não | Símbolo de planta |
 | `fam_eletrocalha_perfurada_reta` | S5 | OK | sim | 5 (3 tubos) | curva90×1, curva45×1 | tubos: 3; peças: {"curva90":1,"curva45":1} | — | não | Símbolo de planta |
-| `fam_eletrocalha_perfurada_reta` | S6 | OK | sim | 3 (2 tubos) | te×1 | tubos novos: 2 | rede: conexao_afastada | não | Símbolo de planta |
+| `fam_eletrocalha_perfurada_reta` | S6 | OK | sim | 3 (2 tubos) | te×1 | tubos novos: 2 | — | não | Símbolo de planta |
 | `fam_eletrocalha_perfurada_reta` | S7 | não suportado | sim | 1 (1 tubos) | — | DN 100→100; tubos novos: 1; ligado ao anterior: true; família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem red… | família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem redução a inserir. | não | Símbolo de planta |
 | `fam_eletrocalha_perfurada_reta` | S8 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(3.00m) | — | não | Símbolo de planta |
 | `fam_eletrocalha_perfurada_reta` | S9 | OK | sim | 3 (2 tubos) | curva90×1 | porta: fam_eletrocalha_caixa_ligacao.a DN 100; conectou: true; tubos: x(4.80m) + z(0.80m) | rede: dn_incoerente | não | Símbolo de planta |
@@ -112,7 +112,7 @@ Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele 
 | `fam_eletrocalha_reta` | S3 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(2.80m) + z(1.30m) | — | não | nenhum (projeção do corpo) |
 | `fam_eletrocalha_reta` | S4 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(2.83m) | — | não | nenhum (projeção do corpo) |
 | `fam_eletrocalha_reta` | S5 | OK | sim | 5 (3 tubos) | curva90×1, curva45×1 | tubos: 3; peças: {"curva90":1,"curva45":1} | — | não | Símbolo de planta |
-| `fam_eletrocalha_reta` | S6 | OK | sim | 3 (2 tubos) | te×1 | tubos novos: 2 | rede: conexao_afastada | não | nenhum (projeção do corpo) |
+| `fam_eletrocalha_reta` | S6 | OK | sim | 3 (2 tubos) | te×1 | tubos novos: 2 | — | não | nenhum (projeção do corpo) |
 | `fam_eletrocalha_reta` | S7 | não suportado | sim | 1 (1 tubos) | — | DN 100→100; tubos novos: 1; ligado ao anterior: true; família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem red… | família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem redução a inserir. | não | nenhum (projeção do corpo) |
 | `fam_eletrocalha_reta` | S8 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(3.00m) | — | não | nenhum (projeção do corpo) |
 | `fam_eletrocalha_reta` | S9 | OK | sim | 3 (2 tubos) | curva90×1 | porta: fam_eletrocalha_caixa_ligacao.a DN 100; conectou: true; tubos: x(4.80m) + z(0.80m) | rede: dn_incoerente | não | nenhum (projeção do corpo) |
@@ -211,7 +211,7 @@ Documento gerado pelo teste `packages/tools/src/tuboMapeamento031.test.ts`. Ele 
 | `fam_leito_cabos_reta` | S3 | OK | sim | 3 (2 tubos) | curva90×1 | tubos: x(2.80m) + z(1.30m) | — | não | Símbolo de planta |
 | `fam_leito_cabos_reta` | S4 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(2.83m) | — | não | Símbolo de planta |
 | `fam_leito_cabos_reta` | S5 | OK | sim | 5 (3 tubos) | curva90×1, curva45×1 | tubos: 3; peças: {"curva90":1,"curva45":1} | — | não | Símbolo de planta |
-| `fam_leito_cabos_reta` | S6 | OK | sim | 3 (2 tubos) | te×1 | tubos novos: 2 | rede: conexao_afastada | não | Símbolo de planta |
+| `fam_leito_cabos_reta` | S6 | OK | sim | 3 (2 tubos) | te×1 | tubos novos: 2 | — | não | Símbolo de planta |
 | `fam_leito_cabos_reta` | S7 | não suportado | sim | 1 (1 tubos) | — | DN 100→100; tubos novos: 1; ligado ao anterior: true; família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem red… | família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem redução a inserir. | não | Símbolo de planta |
 | `fam_leito_cabos_reta` | S8 | OK | sim | 1 (1 tubos) | — | tubos: inclinado(3.00m) | — | não | Símbolo de planta |
 | `fam_leito_cabos_reta` | S9 | OK | sim | 3 (2 tubos) | curva90×1 | porta: fam_eletrocalha_caixa_ligacao.a DN 100; conectou: true; tubos: x(4.80m) + z(0.80m) | rede: dn_incoerente | não | Símbolo de planta |
