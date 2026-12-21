@@ -116,10 +116,16 @@ function valorBruto(familia: Familia, c: Component, id: string): unknown {
   return c.values?.[id] ?? tipo?.valores[id] ?? familia.parametros.find((p) => p.id === id)?.padrao;
 }
 
+/** Base elétrica (mm) do catálogo de lâmpada avulsa, para casar com o soquete da luminária; `null` sem base conhecida. */
+function baseLampadaDaFamilia(familia: Familia, c: Component): string | null {
+  const base = valorBruto(familia, c, 'base');
+  return typeof base === 'string' ? base : null;
+}
+
 /** Diâmetro da base (mm) do catálogo de lâmpada avulsa, para casar com o soquete da luminária; `null` sem base conhecida. */
 function diametroBaseDaFamilia(familia: Familia, c: Component): number | null {
-  const base = valorBruto(familia, c, 'base');
-  if (typeof base === 'string') {
+  const base = baseLampadaDaFamilia(familia, c);
+  if (base !== null) {
     switch (base) {
       case 'E27': return 27;
       case 'E14': return 14;
@@ -131,6 +137,23 @@ function diametroBaseDaFamilia(familia: Familia, c: Component): number | null {
   }
   const db = valorBruto(familia, c, 'DB');
   return typeof db === 'number' && Number.isFinite(db) && db > 0 ? db : null;
+}
+
+/**
+ * O soquete da luminária recebe a base da lâmpada? Diâmetros do catálogo: 27 = E27, 28 = GU10/MR16 (GU10 e GU5.3
+ * compartilham o mesmo soquete de pinos no catálogo `lampada`), 30 = G13, 14 = E14 e 35 = GU5.3. Sem base declarada na
+ * lâmpada, vale a comparação de diâmetro de sempre.
+ */
+function baseCompativelComSoquete(diametroSoqueteM: number, baseLampada: string | null, diametroLampadaMm: number | null): boolean {
+  const mm = diametroSoqueteM * 1000;
+  if (baseLampada !== null) {
+    if (Math.abs(mm - 27) <= TOLERANCIA_BASE_MM) return baseLampada === 'E27';
+    if (Math.abs(mm - 28) <= TOLERANCIA_BASE_MM) return baseLampada === 'GU10' || baseLampada === 'GU5.3';
+    if (Math.abs(mm - 30) <= TOLERANCIA_BASE_MM) return baseLampada === 'G13';
+    if (Math.abs(mm - 14) <= TOLERANCIA_BASE_MM) return baseLampada === 'E14';
+    if (Math.abs(mm - 35) <= TOLERANCIA_BASE_MM) return baseLampada === 'GU5.3' || baseLampada === 'GU10';
+  }
+  return diametroLampadaMm !== null && Math.abs(mm - diametroLampadaMm) <= TOLERANCIA_BASE_MM + 1e-9;
 }
 
 /** Formato tubular T8 (base G13): lâmpada de duas pontas. */
@@ -282,6 +305,7 @@ function buscarSoqueteMaisProximo(
   raioM: number,
   excluir?: { id?: Id; familyId?: string },
   diametroBaseMm: number | null = null,
+  baseLampada: string | null = null,
 ): BuscaSoquete {
   const cache = cacheDoProjeto(p);
   const temZ = typeof at.z === 'number' && Number.isFinite(at.z);
@@ -301,7 +325,7 @@ function buscarSoqueteMaisProximo(
       if (d > raioM) continue;
       const incompativelBase = diametroBaseMm !== null
         && porta.sistema === 'Soquete'
-        && Math.abs(porta.diametro * 1000 - diametroBaseMm) > TOLERANCIA_BASE_MM + 1e-9;
+        && !baseCompativelComSoquete(porta.diametro, baseLampada, diametroBaseMm);
       if (incompativelBase) {
         if (!incompativel || d < incompativel.distancia) incompativel = { porta, distancia: d };
       } else if (!compativel || d < compativel.distancia) {
@@ -417,11 +441,12 @@ export function ajustarLampadaAoSoqueteDetalhado(
   if (!ehLampadaAvulsa(familia)) return { componente: c, situacao: 'nao_e_lampada' };
   const levelId = opts?.levelId ?? c.levelId;
   const baseMm = diametroBaseDaFamilia(familia, c);
+  const baseLampada = baseLampadaDaFamilia(familia, c);
   // Em planta o rascunho ainda não tem cota (z = 0): o clique é resolvido no plano XY. Com cota informada, a escolha usa 3D.
   const at = !opts?.ignorarCota && Math.abs(c.z) > 1e-9
     ? { x: c.x, y: c.y, z: c.z + levelElevation(p, levelId) }
     : { x: c.x, y: c.y };
-  const busca = buscarSoqueteMaisProximo(p, levelId, at, opts?.raioM ?? RAIO_SOQUETE_M, { id: c.id, familyId: familia.id }, baseMm);
+  const busca = buscarSoqueteMaisProximo(p, levelId, at, opts?.raioM ?? RAIO_SOQUETE_M, { id: c.id, familyId: familia.id }, baseMm, baseLampada);
   if (busca.compativel) {
     const porta = busca.compativel.porta;
     const corpo: [number, number, number] = porta.direcaoMundo;

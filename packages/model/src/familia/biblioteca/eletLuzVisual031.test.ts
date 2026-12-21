@@ -101,7 +101,11 @@ describe('materiais da biblioteca única (elet-luz-visual)', () => {
       }
     }
     const plafon = familia('fam_luminaria_plafon_redondo');
-    materialOpacoClaro(corpo(plafon, 'corpo').material, 'comp_pvc_branco_fosco', 'plafon.corpo');
+    // Ficha elet-soquete3: o corpo do plafon é o bojo translúcido (opacidade < 1) para a lâmpada aparecer dentro.
+    expect(corpo(plafon, 'corpo').material).toBe('comp_bojo_translucido');
+    const bojo = materialDoCatalogoUnico('comp_bojo_translucido')!;
+    expect(bojo.opacity).toBeCloseTo(0.4, 6);
+    expect(bojo.color).toBe('#f7f7f2');
     materialOpacoClaro(corpo(plafon, 'base').material, 'comp_pvc_branco_fosco', 'plafon.base (sem topo preto)');
     expect(corpo(plafon, 'difusor').material).toBe('comp_difusor_branco');
     expect(visualDe(corpo(plafon, 'difusor').material).aparencia?.emissivo?.forca).toBeGreaterThan(0);
@@ -184,10 +188,11 @@ describe('E12 — caixas 4×2/4×4 e caixa de passagem', () => {
 });
 
 describe('E16 — plafon, painéis LED e materiais', () => {
-  it('plafon redondo: corpo e base brancos opacos, difusor branco aceso, sem topo preto', () => {
+  it('plafon redondo: bojo branco translúcido, base branca opaca, difusor branco aceso, sem topo preto', () => {
     const f = familia('fam_luminaria_plafon_redondo');
     expect(validarFamilia(f).filter((p) => p.nivel === 'erro')).toEqual([]);
-    materialOpacoClaro(corpo(f, 'corpo').material, 'comp_pvc_branco_fosco', 'plafon.corpo');
+    expect(corpo(f, 'corpo').material).toBe('comp_bojo_translucido');
+    expect(visualDe(corpo(f, 'corpo').material).opacity).toBeLessThan(1);
     materialOpacoClaro(corpo(f, 'base').material, 'comp_pvc_branco_fosco', 'plafon.base');
     expect(visualDe(corpo(f, 'difusor').material).aparencia?.emissivo?.forca).toBeGreaterThan(0);
   });

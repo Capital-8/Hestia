@@ -202,7 +202,9 @@ describe('arandelas de parede: forma real, cor clara e 3D/planta coerentes (CPU)
     const ligacoes = r.ligacoes ?? [];
     expect(ligacoes.map((l) => l.id).sort()).toEqual(['eletroduto', 'eletroduto_base', 'eletroduto_dir', 'eletroduto_esq', 'eletroduto_topo', 'forca', 'soquete']);
     expect(ligacoes.find((l) => l.id === 'forca')!.posicao).toEqual([0.06, 0, 1.99]);
-    expect(ligacoes.find((l) => l.id === 'soquete')!.posicao).toEqual([0.06, -0.1, 1.99]);
-    expect(ligacoes.find((l) => l.id === 'soquete')!.direcao).toEqual([0, -1, 0]);
+    // Ficha elet-soquete3: boca no mesmo plano/eixo do sub-corpo A60 da cúpula (L/2; −P/2; hInst + 8), direção -Z
+    // invertida por `corpoParaDentro` no mundo para +Z (a lâmpada sobe dentro do corpo).
+    expect(ligacoes.find((l) => l.id === 'soquete')!.posicao).toEqual([0.06, -0.05, 1.908]);
+    expect(ligacoes.find((l) => l.id === 'soquete')!.direcao).toEqual([0, 0, -1]);
   });
 });

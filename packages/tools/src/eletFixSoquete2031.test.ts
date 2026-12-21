@@ -172,7 +172,7 @@ describe('elet-fix-soquete2: lâmpada solta apoiada no forro/superfície', () =>
 });
 
 describe('elet-fix-soquete2: soquetes dentro do bojo/calha', () => {
-  it('spot embutido: soquete no topo interno (3,045; 2,045; 2,6115) e GU10 dentro do corpo do spot', () => {
+  it('spot embutido: soquete no topo interno (3,045; 2,045; 2,6185) e GU10 dentro do corpo do spot', () => {
     const ctx = makeEnv();
     comForro(ctx);
     const spot = adicionar(ctx, 'spot', 'fam_luminaria_spot_embutido', 'dn20', 3, 2, 0.0575);
@@ -180,7 +180,9 @@ describe('elet-fix-soquete2: soquetes dentro do bojo/calha', () => {
     expect(soquete).toBeDefined();
     expect(soquete!.posicaoMundo[0]).toBeCloseTo(3.045, 6);
     expect(soquete!.posicaoMundo[1]).toBeCloseTo(2.045, 6);
-    expect(soquete!.posicaoMundo[2]).toBeCloseTo(2.6115, 6);
+    // Ficha elet-soquete3: local hInst + A - 1 = 2,561 m + z do componente (0,0575 m) = 2,6185 m (1 mm abaixo do plano
+    // dos pinos do sub-corpo da lâmpada, separado do ponto de força no topo).
+    expect(soquete!.posicaoMundo[2]).toBeCloseTo(2.6185, 6);
     expect(soquete!.direcaoMundo).toEqual([0, 0, -1]);
 
     escolher(ctx, 'fam_lampada', 'a60_led');
@@ -195,12 +197,13 @@ describe('elet-fix-soquete2: soquetes dentro do bojo/calha', () => {
     escolher(ctx, 'fam_lampada', 'gu10');
     tool('component', ctx.env).click(P(3.045, 2.045));
     const gu10 = todos(ctx, 'fam_lampada').find((c) => c.typeId === 'gu10')!;
-    expect(gu10.z).toBeCloseTo(2.6115, 6);
+    expect(gu10.z).toBeCloseTo(2.6185, 6);
     expect(matrizDoComponente(gu10)[10]).toBeCloseTo(-1, 6);
     const b = caixaMundo(ctx, gu10);
     const bs = caixaMundo(ctx, spot);
-    expect(b.min[2]).toBeCloseTo(2.5585, 6);
-    expect(b.max[2]).toBeCloseTo(2.6115, 6);
+    // GU10 tem 53 mm a partir da boca: 2,6185 - 0,053 = 2,5655 m, dentro do spot (mínimo 2,5575 m).
+    expect(b.min[2]).toBeCloseTo(2.5655, 6);
+    expect(b.max[2]).toBeCloseTo(2.6185, 6);
     expect(b.min[2]).toBeGreaterThanOrEqual(bs.min[2] - 1e-6);
     expect(b.max[2]).toBeLessThanOrEqual(bs.max[2] + 1e-6);
   });

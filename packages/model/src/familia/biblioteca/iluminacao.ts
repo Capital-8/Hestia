@@ -3,6 +3,7 @@ import type { FonteDeLuz } from '../../fonteDeLuz.ts';
 import type { Ligacao } from '../tiposLigacao.ts';
 import { ligacaoEletrica } from './eletricaApoio.ts';
 import { parametroHInst, simboloParede } from './luminariasApoio.ts';
+import { MATERIAL_BOJO_TRANSLUCIDO } from './lampadasMateriais.ts';
 import { bloco, chapaZ, comprimento, contornoElipse, enumerado, placaY } from './novosApoio.ts';
 
 /*
@@ -127,7 +128,9 @@ export const FAMILIA_LUZ_PLAFON: Familia = familia({
   parametros: [fixo('L', 'Diâmetro', 400), fixo('A', 'Altura', 80), fixo('P', 'Profundidade', 400)],
   pecas: [
     // O difusor opalino fecha toda a face inferior (material opaco aceso do catálogo), sem deixar ver a base por baixo.
-    chapaZ('difusor', 'Difusor opalino', 'generica', '0', '0', '0', 'L', 'P', 'A - 10', 'comp_difusor_branco', { contorno: contornoElipse('L', 'P') }),
+    // O corpo é o bojo translúcido: a aparência translúcida (ficha elet-soquete3) deixa ver a lâmpada dentro do volume;
+    // o material de catálogo da peça continua o difusor opalino.
+    chapaZ('difusor', 'Difusor opalino', 'generica', '0', '0', '0', 'L', 'P', 'A - 10', 'comp_difusor_branco', { contorno: contornoElipse('L', 'P'), aparencia: MATERIAL_BOJO_TRANSLUCIDO }),
     chapaZ('base', 'Base de fixação', 'base', '0', '0', 'A - 10', 'L', 'P', '10', MATERIAL_CORPO, { contorno: contornoElipse('L', 'P') }),
   ],
   ligacoes: [

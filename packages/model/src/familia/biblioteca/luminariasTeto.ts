@@ -4,6 +4,7 @@ import { corpoEletrico, deEletrico, dimensao, ESPESSURA_CAIXA, familiaEletrica, 
 import { diametroEntradaEletroduto } from './eletricaEntradas.ts';
 import { simboloCaixaEsquematico } from './mepSimbolosEletrica.ts';
 import { comprimento, derivado, inteiro } from './novosApoio.ts';
+import { MATERIAL_BOJO_TRANSLUCIDO } from './lampadasMateriais.ts';
 import {
   MATERIAL_CORPO,
   MATERIAL_DRIVER,
@@ -59,13 +60,14 @@ export const FAMILIA_PLAFON_REDONDO: Familia = familiaLuminaria({
   origem: 'centro',
   parametros: [...parametrosComuns(), dimensao('L', 'Diâmetro', 300, 1000), dimensao('A', 'Altura', 100, 500), dimensao('P', 'Profundidade (igual ao diâmetro)', 300, 1000), parametroHInst(2500), parametroEspessura(), parametroLampada('a60'), ...parametrosFotometria(18, 1600, 4000)],
   corpos: [
-    corpoLuminaria('corpo', 'Corpo do plafon', { tipo: 'revolucao', perfil: retanguloPerfil('L / 2', 'A - E'), angulo: '360' }, { origem: ['L / 2', 'P / 2', 'hInst + E / 2 + A / 2'] }),
+    // Bojo translúcido: deixa a lâmpada visível dentro do volume, sem sair do corpo.
+    corpoLuminaria('corpo', 'Corpo do plafon', { tipo: 'revolucao', perfil: retanguloPerfil('L / 2', 'A - E'), angulo: '360' }, { origem: ['L / 2', 'P / 2', 'hInst + E / 2 + A / 2'] }, { material: MATERIAL_BOJO_TRANSLUCIDO }),
     corpoDifusor('difusor', 'Difusor', { tipo: 'extrusao', perfil: circuloPerfil('L - 10'), comprimento: 'E' }, { origem: ['L / 2', 'P / 2', 'hInst'] }),
     corpoCilindro('base', 'Base de fixação do plafon', 'corpo', 'L / 2', 'P / 2', 'hInst + A - 8', 'L * 0.7', '8', MATERIAL_CORPO),
     corpoCilindro('prensaFundo', 'Glândula de entrada no fundo', 'generico', 'L / 2', 'P - 6', 'hInst + A / 2', '16', '6', MATERIAL_DRIVER, ['-90', '0', '0']),
     corpoCilindro('prensaLateral', 'Glândula de entrada lateral', 'generico', 'L - 6', 'P / 2', 'hInst + A / 2', '16', '6', MATERIAL_DRIVER, ['0', '90', '0']),
     ...corposLampadas('plafon', {
-      a60: { origem: ['L / 2 - 54', 'P / 2', 'hInst + A / 2'], rotacao: ['0', '90', '0'] },
+      a60: { origem: ['max(0, min(L - 109, L / 2 - 54))', 'P / 2', 'hInst + A / 2'], rotacao: ['0', '90', '0'] },
       gu10: { origem: ['L / 2', 'P / 2', 'hInst + A - 12'], rotacao: ['180', '0', '0'] },
       t8: { origem: ['0', 'P / 2', 'hInst + A / 2'] },
     }),
@@ -90,13 +92,14 @@ export const FAMILIA_PLAFON_QUADRADO: Familia = familiaLuminaria({
   origem: 'centro',
   parametros: [...parametrosComuns(), dimensao('L', 'Largura', 300, 1000), dimensao('A', 'Altura', 100, 500), dimensao('P', 'Profundidade', 300, 1000), parametroHInst(2500), parametroEspessura(), parametroLampada('a60'), ...parametrosFotometria(18, 1600, 4000)],
   corpos: [
-    corpoLuminaria('corpo', 'Caixa do plafon quadrado', { tipo: 'extrusao', perfil: retanguloPerfil('L', 'P', '4'), comprimento: 'A - E' }, { origem: ['L / 2', 'P / 2', 'hInst + E'] }),
+    // Bojo translúcido: deixa a lâmpada visível dentro do volume, sem sair do corpo.
+    corpoLuminaria('corpo', 'Caixa do plafon quadrado', { tipo: 'extrusao', perfil: retanguloPerfil('L', 'P', '4'), comprimento: 'A - E' }, { origem: ['L / 2', 'P / 2', 'hInst + E'] }, { material: MATERIAL_BOJO_TRANSLUCIDO }),
     corpoDifusor('difusor', 'Difusor do plafon quadrado', { tipo: 'extrusao', perfil: retanguloPerfil('L - 10', 'P - 10', '3'), comprimento: 'E' }, { origem: ['L / 2', 'P / 2', 'hInst'] }),
     corpoAux('base', 'Base de fixação do plafon quadrado', 'corpo', { tipo: 'extrusao', perfil: retanguloPerfil('max(40, L * 0.7)', 'max(40, P * 0.7)', '4'), comprimento: '8' }, { origem: ['L / 2', 'P / 2', 'hInst + A - 8'] }, MATERIAL_CORPO),
     corpoCilindro('prensaFundo', 'Glândula de entrada no fundo', 'generico', 'L / 2', 'P - 6', 'hInst + A / 2', '16', '6', MATERIAL_DRIVER, ['-90', '0', '0']),
     corpoCilindro('prensaLateral', 'Glândula de entrada lateral', 'generico', 'L - 6', 'P / 2', 'hInst + A / 2', '16', '6', MATERIAL_DRIVER, ['0', '90', '0']),
     ...corposLampadas('plafonQ', {
-      a60: { origem: ['L / 2 - 54', 'P / 2', 'hInst + A / 2'], rotacao: ['0', '90', '0'] },
+      a60: { origem: ['max(0, min(L - 109, L / 2 - 54))', 'P / 2', 'hInst + A / 2'], rotacao: ['0', '90', '0'] },
       gu10: { origem: ['L / 2', 'P / 2', 'hInst + A - 12'], rotacao: ['180', '0', '0'] },
       t8: { origem: ['0', 'P / 2', 'hInst + A / 2'] },
     }),
@@ -206,9 +209,9 @@ export const FAMILIA_SPOT_EMBUTIDO: Familia = familiaLuminaria({
   ],
   ligacoes: [
     ...ligacoesLuminaria({ posicao: ['L / 2', 'P / 2', 'hInst + A'], direcao: ['0', '0', '1'] }, { posicao: ['L / 2', 'P', 'hInst + A / 2'], direcao: ['0', '1', '0'] }, LADOS_TETO),
-    // Soquete no topo interno do corpo: a ligação sai pelo topo e `corpoParaDentro` faz a lâmpada descer a partir dele,
-    // de modo que a GU10 (53 mm) fique inteira dentro do spot.
-    { ...ligacaoSoquete(['L / 2', 'P / 2', 'hInst + A - 8'], ['0', '0', '1']), propriedades: { corpoParaDentro: '1' } },
+    // Boca do soquete a 1 mm do plano dos pinos do sub-corpo (hInst + A - 1), separada do ponto de força no topo
+    // (hInst + A): o corpo da lâmpada desce inteiro dentro do spot (GU10, dicroica e MR16 têm até 58 mm; o corpo, 62 mm).
+    { ...ligacaoSoquete(['L / 2', 'P / 2', 'hInst + A - 1'], ['0', '0', '1']), propriedades: { corpoParaDentro: '1' } },
   ],
   tipos: tiposLuminaria({ L: 90, A: 62, P: 90, aba: 120, hInst: 2500, E: 3, recorte: 75, lampada: 'gu10', potencia: 7, fluxoLuminoso: 600, temperaturaCor: 3000 }),
   simbolos: [simboloTeto()],
@@ -238,7 +241,9 @@ export const FAMILIA_SPOT_SOBREPOR: Familia = familiaLuminaria({
   ],
   ligacoes: [
     ...ligacoesLuminaria({ posicao: ['L / 2', 'P / 2', 'hInst + A'], direcao: ['0', '0', '1'] }, { posicao: ['L / 2', 'P', 'hInst + A / 2'], direcao: ['0', '1', '0'] }, LADOS_TETO),
-    ligacaoSoquete(['L / 2', 'P / 2', 'hInst'], ['0', '0', '-1']),
+    // Boca a 1 mm do plano dos pinos do sub-corpo (hInst + A - 1), separada do ponto de força no topo: eixo para baixo,
+    // lâmpada inteira no corpo.
+    { ...ligacaoSoquete(['L / 2', 'P / 2', 'hInst + A - 1'], ['0', '0', '1']), propriedades: { corpoParaDentro: '1' } },
   ],
   tipos: tiposLuminaria({ L: 90, A: 62, P: 90, hInst: 2500, E: 3, lampada: 'gu10', potencia: 7, fluxoLuminoso: 600, temperaturaCor: 3000 }),
   simbolos: [simboloTeto()],
@@ -282,7 +287,9 @@ export const FAMILIA_SPOT_TRILHO: Familia = familiaLuminaria({
   ],
   ligacoes: [
     ...ligacoesLuminaria({ posicao: ['L / 2', 'P / 2', 'hInst + A'], direcao: ['0', '0', '1'] }, { posicao: ['L / 2', 'P', 'hInst + A / 2'], direcao: ['0', '1', '0'] }, LADOS_TETO),
-    ligacaoSoquete(['L / 2', 'P / 2', 'hInst'], ['0', '0', '-1']),
+    // Boca a 1 mm do plano dos pinos do sub-corpo central (hInst + A - 1), separada do ponto de força no topo: eixo para
+    // baixo, lâmpada inteira na cabeça.
+    { ...ligacaoSoquete(['L / 2', 'P / 2', 'hInst + A - 1'], ['0', '0', '1']), propriedades: { corpoParaDentro: '1' } },
   ],
   tipos: tiposLuminaria({ L: 60, A: 90, P: 60, comprimentoTrilho: 1000, cabecas: 3, hInst: 2500, E: 3, lampada: 'gu10', potencia: 7, fluxoLuminoso: 600, temperaturaCor: 3000 }),
   simbolos: [simboloTeto()],
@@ -300,8 +307,11 @@ export const FAMILIA_PENDENTE: Familia = familiaLuminaria({
   hospedagem: 'nivel',
   parametros: [...parametrosComuns(), dimensao('L', 'Diâmetro da base', 300, 1000), dimensao('A', 'Altura da cúpula', 150, 500), dimensao('P', 'Profundidade (igual ao diâmetro)', 300, 1000), comprimento('HC', 'Comprimento do cabo', 600, 1, 3000, 1), parametroHInst(1800), parametroEspessura(), parametroLampada('a60'), ...parametrosFotometria(12, 1100, 3000)],
   corpos: [
-    corpoLuminaria('cupula', 'Cúpula', { tipo: 'transicao', perfilA: circuloPerfil('L'), perfilB: circuloPerfil('L / 2'), comprimento: 'A - E' }, { origem: ['L / 2', 'P / 2', 'hInst + E'] }),
-    corpoDifusor('difusor', 'Difusor do pendente', { tipo: 'extrusao', perfil: circuloPerfil('L - 10'), comprimento: 'E' }, { origem: ['L / 2', 'P / 2', 'hInst'] }),
+    // Cúpula e difusor translúcidos: deixam ver a lâmpada e o soquete reais dentro do volume.
+    corpoLuminaria('cupula', 'Cúpula', { tipo: 'transicao', perfilA: circuloPerfil('L'), perfilB: circuloPerfil('L / 2'), comprimento: 'A - E' }, { origem: ['L / 2', 'P / 2', 'hInst + E'] }, { material: MATERIAL_BOJO_TRANSLUCIDO }),
+    corpoDifusor('difusor', 'Difusor do pendente', { tipo: 'extrusao', perfil: circuloPerfil('L - 10'), comprimento: 'E' }, { origem: ['L / 2', 'P / 2', 'hInst'] }, { material: MATERIAL_BOJO_TRANSLUCIDO }),
+    // Soquete visível no centro da cúpula, envolvendo o corpo da lâmpada a partir da boca (hInst + E + 8).
+    corpoCilindro('soquete', 'Soquete do pendente', 'generico', 'L / 2', 'P / 2', 'hInst + E + 8', '42', '30', MATERIAL_DRIVER),
     corpoLuminaria('cabo', 'Cabo de suspensão', { tipo: 'extrusao', perfil: circuloPerfil('3'), comprimento: 'HC' }, { origem: ['L / 2', 'P / 2', 'hInst + A'] }),
     ...corposLampadas('pendente', {
       a60: { origem: ['L / 2', 'P / 2', 'hInst + E + 8'] },
@@ -311,7 +321,9 @@ export const FAMILIA_PENDENTE: Familia = familiaLuminaria({
   ],
   ligacoes: [
     ...ligacoesLuminaria({ posicao: ['L / 2', 'P / 2', 'hInst + A + HC'], direcao: ['0', '0', '1'] }, { posicao: ['L / 2 + De / 2', 'P / 2', 'hInst + A + HC'], direcao: ['0', '0', '1'] }, ['esq', 'dir']),
-    ligacaoSoquete(['L / 2', 'P / 2', 'hInst'], ['0', '0', '-1']),
+    // Boca do soquete no mesmo plano e eixo do sub-corpo A60 (hInst + E + 8, para dentro da cúpula): a lâmpada sobe
+    // dentro do bojo translúcido, com o soquete visível envolvendo a base.
+    { ...ligacaoSoquete(['L / 2', 'P / 2', 'hInst + E + 8'], ['0', '0', '-1']), propriedades: { corpoParaDentro: '1' } },
   ],
   tipos: tiposLuminaria({ L: 300, A: 150, P: 300, HC: 600, hInst: 1800, E: 3, lampada: 'a60', potencia: 12, fluxoLuminoso: 1100, temperaturaCor: 3000 }),
   simbolos: [simboloTeto()],
