@@ -471,7 +471,15 @@ impl InstancedRenderer {
                     return;
                 }
                 if let Some(mat) = scene.materials.iter().find(|m| m.id == mat_id) {
-                    let entry = uploader.material_entry(gpu, mat, config, extents);
+                    let mut entry = uploader.material_entry(gpu, mat, config, extents);
+                    // Texturas botânicas (uvSource = mesh) carregam a cor média do mapa em `color`
+                    // como reserva; com o mapa carregado, o fator deve ficar branco para não elevar
+                    // o albedo ao quadrado.
+                    if entry.color.is_some() {
+                        entry.gpu.color[0] = 1.0;
+                        entry.gpu.color[1] = 1.0;
+                        entry.gpu.color[2] = 1.0;
+                    }
                     let idx = materials.len() as u32;
                     let transparent = entry.transparent;
                     let double_sided = entry.double_sided;

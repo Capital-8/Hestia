@@ -142,7 +142,7 @@ function main() {
     {
       id: 'mat_grama',
       name: 'Gramado Natural',
-      color: '#487431',
+      color: '#5c8a3b',
       gloss: 0.16,
       opacity: 1.0,
       metalness: 0.0,
@@ -258,16 +258,25 @@ function main() {
     ativos.set(sp.id, { sp, mats, h0, h1, h2 });
   }
 
+  function sorteioDoId(id) {
+    let h = 2166136261;
+    for (let i = 0; i < id.length; i += 1) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
+    h = Math.imul(h ^ (h >>> 16), 2246822507);
+    h = Math.imul(h ^ (h >>> 13), 3266489909);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  }
+
   let seq = 0;
   function plantar(especieId, x, y, z, yaw, sxy, sz, overrideKind, tint = 'ffffff') {
     const a = ativos.get(especieId);
     if (!a) throw new Error(`Espécie ausente: ${especieId}`);
     const k = classeVento(a.sp, overrideKind);
-    const amp = a.sp.pesoVento.toFixed(2);
+    const id = `veg_${especieId}_${seq++}`;
+    const fase = sorteioDoId(id).toFixed(3);
+    const amp = (a.sp.pesoVento * (0.85 + 0.3 * sorteioDoId(`${id}#a`))).toFixed(2);
     const palmFlag = a.sp.grupo === 'palmeiras' ? '|p=1' : '';
-    const fase = ((seq * 0.6180339) % 1.0).toFixed(3);
     entities.push({
-      id: `veg_${especieId}_${seq++}`,
+      id,
       kind: 'vegetation',
       name: `veg|t=${tint}|w=${fase}|a=${amp}${palmFlag}|k=${k}|l1=${a.h1}|l2=${a.h2}`,
       visible: true,
@@ -308,11 +317,11 @@ function main() {
     mat_grama: {
       params: {
         grassEnabled: true,
-        grassHeightM: 0.13,
+        grassHeightM: 0.14,
         grassHeightVariation: 0.38,
-        grassDensity: 1.0,
+        grassDensity: 1.45,
         grassCurvature: 0.48,
-        grassDryRatio: 0.08,
+        grassDryRatio: 0.14,
       },
     },
     __hestia_wind: {
@@ -351,7 +360,7 @@ function main() {
       near: 0.1,
       far: 500,
     },
-    terrain: { entityId: 'TER-GRAMA', planeFallback: { color: '#487431', roughness: 0.92 } },
+    terrain: { entityId: 'TER-GRAMA', planeFallback: { color: '#5c8a3b', roughness: 0.92 } },
     visibility: { mode: 'all', hiddenLevels: [], hiddenCategories: [] },
     overrides,
   };

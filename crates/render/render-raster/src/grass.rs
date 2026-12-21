@@ -437,10 +437,11 @@ pub fn generate_grass_blades(cache: &GrassFieldCache, camera_pos: [f32; 3], max_
             let half_w = (0.0055 + 0.018 * h_m).clamp(0.0045, 0.013);
 
             let tex_col = sample_host_color(s, wx, wy, w, u, v);
+            let patch = grass_patch_tint(wx, wy, h0);
             let col = [
-                tex_col[0] * s.base_color_lin[0],
-                tex_col[1] * s.base_color_lin[1],
-                tex_col[2] * s.base_color_lin[2],
+                tex_col[0] * s.base_color_lin[0] * patch[0],
+                tex_col[1] * s.base_color_lin[1] * patch[1],
+                tex_col[2] * s.base_color_lin[2] * patch[2],
             ];
             let dry = if hash01(h0 ^ 0x0370_7344) < dry_ratio {
                 0.55 + 0.45 * hash01(h0 ^ 0xa409_3822)
@@ -848,6 +849,42 @@ fn hash_u32(x: u32) -> u32 {
 
 fn hash01(x: u32) -> f32 {
     f32::from_bits(0x3f80_0000 | (hash_u32(x) >> 9)) - 1.0
+}
+
+fn value_noise_2d(x: f32, y: f32, seed: u32) -> f32 {
+    let ix = x.floor() as i32;
+    let iy = y.floor() as i32;
+    let fx = x - x.floor();
+    let fy = y - y.floor();
+    let ux = fx * fx * (3.0 - 2.0 * fx);
+    let uy = fy * fy * (3.0 - 2.0 * fy);
+    let h = |gx: i32, gy: i32| -> f32 {
+        let k = (gx as u32)
+            .wrapping_mul(374_761_393)
+            .wrapping_add((gy as u32).wrapping_mul(668_265_263))
+            ^ seed;
+        hash01(k)
+    };
+    let a = h(ix, iy);
+    let b = h(ix + 1, iy);
+    let c = h(ix, iy + 1);
+    let d = h(ix + 1, iy + 1);
+    (a + (b - a) * ux) + ((c - a) + (a - b - c + d) * ux) * uy
+}
+
+fn grass_patch_tint(wx: f32, wy: f32, seed: u32) -> [f32; 3] {
+    // Macro manchas orgânicas (~3–7 m) quebrando a uniformidade sem padrão repetitivo.
+    let n_broad = value_noise_2d(wx * 0.14, wy * 0.14, 0x51a7_3d21) * 2.0 - 1.0;
+    let n_mid = value_noise_2d(wx * 0.31 + 11.7, wy * 0.31 - 5.3, 0x9c4e_21b7) * 2.0 - 1.0;
+    let n_hue = value_noise_2d(wx * 0.22 - 3.9, wy * 0.22 + 8.4, 0x2f81_c653) * 2.0 - 1.0;
+    let blade_j = (hash01(seed ^ 0x7a3b_19d5) * 2.0 - 1.0) * 0.08;
+    let lum = (1.0 + 0.14 * n_broad + 0.08 * n_mid + blade_j).clamp(0.74, 1.28);
+    let warm = n_hue * 0.10;
+    [
+        (lum * (1.0 + warm)).clamp(0.0, 1.5),
+        (lum * (1.0 - warm * 0.35 + 0.03 * n_mid)).clamp(0.0, 1.5),
+        (lum * (1.0 - warm * 0.85)).clamp(0.0, 1.5),
+    ]
 }
 
 fn mix_u64(acc: &mut u64, v: u64) {
