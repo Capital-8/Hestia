@@ -91,6 +91,8 @@ export interface Pile {
   armadura?: ArmaduraDef[];
   /** Recobrimento padrão próprio (mm) para as regras deste elemento; substitui o do tipo quando presente. Ausente = usa o do tipo. */
   recobrimentoMm?: number;
+  /** Sobrescrita manual da numeração das posições da tabela de ferros: chave da barra idêntica → número da posição (N). Aditivo. */
+  armaduraPosicoes?: Record<string, number>;
   /** Marca a instância como estrutural. Ausente = false. */
   estrutural?: boolean;
 }

@@ -1,5 +1,5 @@
 import { computeSection, kernelPendente, type SectionLine, type SectionResult } from '@hestia/engine';
-import { viewportAnchor, type Project, type SheetViewport, type SheetViewSource } from '@hestia/model';
+import { elementosDoDetalheArmadura, viewportAnchor, type Element, type Id, type Project, type SheetViewport, type SheetViewSource } from '@hestia/model';
 import type { Lang } from '../i18n.ts';
 import { assinaturaDoKernelDoDesenho, kernelDoDesenhoPronto } from '../kernelPronto.ts';
 import { modelSig, SigCache, type Sig } from './cache.ts';
@@ -69,6 +69,58 @@ export function cacheable(view: SheetViewSource): boolean {
   return view.kind !== '3d' && view.kind !== 'freeText' && view.kind !== 'freeImage' && view.kind !== 'sheetList';
 }
 
+function tipoDoElemento(p: Project, e: Element): unknown {
+  switch (e.kind) {
+    case 'column': return p.columnTypes?.[e.typeId];
+    case 'beam': return p.beamTypes?.[e.typeId];
+    case 'footing': return p.footingTypes?.[e.typeId];
+    case 'pile': return p.pileTypes?.[e.typeId];
+    case 'wall': return p.wallTypes[e.typeId];
+    case 'slab': return p.slabTypes[e.typeId];
+    case 'floor': return p.floorTypes[e.typeId];
+    default: return undefined;
+  }
+}
+
+function cotasDosNiveis(p: Project): string {
+  return (p.levels ?? []).map((l) => `${l.id}:${l.elevation}`).join('|');
+}
+
+function idsDoEscopo(p: Project, view: Extract<SheetViewSource, { kind: 'scheduleTable' }>): Id[] | null {
+  if (Array.isArray(view.elementoIds) && view.elementoIds.length > 0) return view.elementoIds;
+  if (view.elementId !== undefined) return [view.elementId];
+  if (typeof view.marca === 'string' && view.marca.trim() !== '') {
+    return elementosDoDetalheArmadura(p, { marca: view.marca, ...(view.elementKind !== undefined ? { elementKind: view.elementKind } : {}) }).map((e) => e.id);
+  }
+  return null;
+}
+
+function elementosDoDetalhe(p: Project, view: Extract<SheetViewSource, { kind: 'armaduraDetail' }>): Element[] {
+  if (view.elementId !== undefined) {
+    const e = p.elements[view.elementId];
+    return e ? [e] : [];
+  }
+  return elementosDoDetalheArmadura(p, view);
+}
+
+/**
+ * Assinatura da armadura de um elemento/marca (não do projeto inteiro): mover ou editar outro elemento não refaz o
+ * detalhe nem a tabela de ferros/resumo de aço deste. Leva o elemento (que carrega regras próprias e posições), o
+ * tipo, as cotas dos níveis e os tipos de estaca.
+ */
+function sigDaArmadura(p: Project, elementos: readonly Element[], extra: readonly unknown[]): Sig {
+  const deps: unknown[] = [...extra];
+  for (const e of elementos) {
+    deps.push(e, tipoDoElemento(p, e));
+    if (e.kind === 'footing' && e.columnId) {
+      const c = p.elements[e.columnId];
+      if (c) deps.push(c, tipoDoElemento(p, c));
+    }
+  }
+  deps.push(cotasDosNiveis(p), p.pileTypes ?? null);
+  return deps;
+}
+
 /**
  * Partes da vista com o cache. `compute` calcula do zero (com a vista como está). `exact` = só aceita acerto com a
  * mesma posição (sem translação), para o PDF/DXF saírem bit a bit como o cálculo direto. Devolve o desenho e o
@@ -94,6 +146,16 @@ export function cachedViewportParts(
   } else if (v.view.kind === 'preventivoNotes') {
     // Só as notas gerais importam (editar o modelo ou uma especificação não refaz as notas).
     sig = [p.preventivoNotasGerais ?? null];
+  } else if (v.view.kind === 'armaduraDetail') {
+    // Detalhe de armadura: só depende do elemento/marca desenhado (e das cotas de nível/tipos de estaca).
+    sig = sigDaArmadura(p, elementosDoDetalhe(p, v.view), [v.view.elementId ?? null, v.view.marca ?? null, v.view.elementKind ?? null, v.view.part ?? null]);
+  } else if (v.view.kind === 'scheduleTable' && (v.view.table === 'ferros' || v.view.table === 'resumoAco')) {
+    // Tabela de ferros/resumo de aço: com escopo (elemento, marca ou ids) depende só desses elementos; sem escopo, do projeto.
+    const ids = idsDoEscopo(p, v.view);
+    if (ids !== null) {
+      const elementos = ids.map((id) => p.elements[id]).filter((e): e is Element => !!e);
+      sig = sigDaArmadura(p, elementos, [v.view.table, ids.length, ...ids]);
+    }
   }
   // O desenho lê o kernel (corte, terreno, massa, guarda-corpo, cortina): a prontidão dele faz parte da assinatura.
   sig = [...sig, '|kernel|', assinaturaDoKernelDoDesenho()];

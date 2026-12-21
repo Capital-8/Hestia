@@ -12,6 +12,7 @@ import { planoEmergenciaPartsOf } from './preventivo/planoEmergencia.ts';
 import { vista3dParts } from './vista3d.ts';
 import { freeImageParts, freeTextParts } from './freeItems.ts';
 import { scheduleTablePartsOf } from './scheduleTables.ts';
+import { armaduraDetailPartsOf } from './armaduraDetail.ts';
 import { sheetListPartsOf } from './sheetList.ts';
 import { prepararKernelEmNode } from '@hestia/engine';
 import { type SheetDrawList, type SheetPoint, type SheetRect, type ViewportParts } from './types.ts';
@@ -27,6 +28,8 @@ function partsOfViewport(p: Project, v: SheetViewport, lang: Lang): ViewportPart
       return areaTablePartsOf(p, v, lang);
     case 'scheduleTable':
       return scheduleTablePartsOf(p, v, v.view, lang);
+    case 'armaduraDetail':
+      return armaduraDetailPartsOf(p, v, lang);
     case 'sheetList':
       return sheetListPartsOf(p, v, lang);
     case 'mepLegend':

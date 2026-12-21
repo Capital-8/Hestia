@@ -10,7 +10,6 @@ import {
   type Id,
   type Project,
 } from '@hestia/model';
-import { armaduraDoElementoCache } from './cache.ts';
 import {
   MAX_BARRAS_PROJECAO_ARMADURA,
   type ColetaArmaduras,

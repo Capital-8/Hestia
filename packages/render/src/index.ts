@@ -197,6 +197,7 @@ export { planoEmergenciaPartsOf, planoEmergenciaContentMm, LEGENDA_LARGURA as PL
 export { tp as textoPreventivo, nomeDoDetalhePreventivo, rotuloDoParametroPreventivo, type ChaveTextoPreventivo } from './sheet/preventivo/textos.ts';
 export { legendaSoDePlacas, mepSheetPartsOf, mepSheetSizeMm, type TabelaMep, type TamanhoTabelaMep } from './sheet/mepTables.ts';
 export { scheduleTablePartsOf, scheduleTableSizeMm } from './sheet/scheduleTables.ts';
+export { armaduraDetailContentMm, armaduraDetailPartsOf, nomeDaParteDetalheArmadura, nomeDoElementoDetalheArmadura } from './sheet/armaduraDetail.ts';
 export { sheetListPartsOf, sheetListSizeMm, sheetListContent } from './sheet/sheetList.ts';
 export { paperTablePartsOf, paperTableHeightMm, type PaperTableContent, type PaperTableColumn, type PaperTableRow } from './sheet/paperTable.ts';
 export { STAMP_H, STAMP_W, captionOf, stampHeightOf } from './sheet/frame.ts';

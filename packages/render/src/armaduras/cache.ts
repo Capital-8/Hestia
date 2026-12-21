@@ -1,5 +1,6 @@
 import {
   armaduraEfetiva,
+  findPileType,
   gerarArmaduraEstrutural,
   type ArmaduraBarra,
   type ArmaduraDef,
@@ -152,6 +153,8 @@ function tipoDoElemento(project: Project, element: Element): ArmaduraTipo | unde
       return project.beamTypes?.[element.typeId];
     case 'footing':
       return project.footingTypes?.[element.typeId];
+    case 'pile':
+      return project.pileTypes?.[element.typeId] ?? findPileType(project, element.typeId);
     case 'wall':
       return project.wallTypes?.[element.typeId];
     case 'slab':

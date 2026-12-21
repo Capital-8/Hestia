@@ -71,7 +71,13 @@ export interface SheetView3DCamera {
 }
 
 /** Tabela/quadro do programa que pode ir para a prancha (quantitativos e materiais). */
-export type SheetScheduleTable = 'openings' | 'rooms' | 'walls' | 'materials' | 'floors' | 'slabs' | 'ceilings' | 'roofs' | 'stairs' | 'ramps' | 'railings' | 'ferros';
+export type SheetScheduleTable = 'openings' | 'rooms' | 'walls' | 'materials' | 'floors' | 'slabs' | 'ceilings' | 'roofs' | 'stairs' | 'ramps' | 'railings' | 'ferros' | 'resumoAco';
+
+/** Tipo de elemento com detalhe de armadura na prancha (sapata inclui bloco sob estaca). */
+export type ArmaduraDetailKind = 'column' | 'beam' | 'footing' | 'pile';
+
+/** Parte desenhada do detalhe de armadura (elevação, corte/seção ou planta). */
+export type ArmaduraDetailPart = 'elevation' | 'section' | 'plan';
 
 /** O que a vista mostra: planta de um nível, planta de área, tabela de áreas, diagrama unifilar, corte/elevação ou o 3D vetorial. */
 export type SheetViewSource =
@@ -83,8 +89,18 @@ export type SheetViewSource =
    * áreas por pavimento (área fechada, externas computadas e área construída, com total), filtrado por `levelId` quando presente.
    */
   | { kind: 'areaTable'; scope?: 'rooms' | 'levels'; levelId?: Id }
-  /** Tabela/quadro do programa (esquadrias, ambientes, paredes, materiais, pisos, lajes, forros, telhados, escadas, rampas, guarda-corpos). */
-  | { kind: 'scheduleTable'; table: SheetScheduleTable }
+  /**
+   * Tabela/quadro do programa (esquadrias, ambientes, paredes, materiais, pisos, lajes, forros, telhados, escadas,
+   * rampas, guarda-corpos, ferros e resumo de aço). Em `ferros`/`resumoAco`, `elementId`, `marca`+`elementKind` ou
+   * `elementoIds` restringem a tabela aos elementos escolhidos; ausentes = projeto inteiro.
+   */
+  | { kind: 'scheduleTable'; table: SheetScheduleTable; elementId?: Id; marca?: string; elementKind?: ArmaduraDetailKind; elementoIds?: Id[] }
+  /**
+   * Detalhe de armadura (apresentação, sem cálculo): desenho de um elemento estrutural (por id) ou de uma marca
+   * (`marca` + `elementKind`), com as barras que o usuário montou. `part` escolhe a vista (elevação/corte/planta);
+   * ausente = todas as partes do tipo, com as escalas de convenção (`PARTES_DETALHE_ARMADURA`).
+   */
+  | { kind: 'armaduraDetail'; elementId?: Id; marca?: string; elementKind?: ArmaduraDetailKind; part?: ArmaduraDetailPart }
   /** Lista automática das pranchas do projeto (número, título e revisão), desenhada em mm de papel. */
   | { kind: 'sheetList' }
   /**

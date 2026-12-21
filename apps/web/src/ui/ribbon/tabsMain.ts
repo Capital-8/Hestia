@@ -78,6 +78,7 @@ export const TAB_ANOTAR: RibbonTab = {
     panel('texto', t('Texto', 'Text'), tool('text'), stack(soonS(t('Verificar ortografia', 'Spelling'), 'soon'), soonS(t('Localizar/substituir', 'Find/Replace'), 'search'))),
     panel('etiqueta', t('Etiqueta', 'Tag'), tool('tag', 'large', { label: t('Etiquetar por categoria', 'Tag by Category') }), act('tagAll'), act('wallTags'), stack(act('tagFamilies', 'small'), act('numberMarks', 'small'))),
     panel('simbolo', t('Símbolo', 'Symbol'), tool('northArrow', 'large', { label: t('Seta norte', 'North Arrow'), icon: 'northArrow' }), stack(tool('defineNorth', 'small', { label: t('Definir norte', 'Define North'), icon: 'northArrow' }), soonS(t('Caminho da escada', 'Stair Path'), 'soon'))),
+    panel('anotar-armadura', t('Armadura', 'Reinforcement'), act('resumoAco', 'large')),
   ],
 };
 
@@ -116,6 +117,7 @@ export const TAB_VISTA: RibbonTab = {
       t('Composição de pranchas', 'Sheet Composition'),
       act('newSheet'),
       act('addViewSheet'),
+      act('pranchaDetalhamento', 'large'),
       split(act('publishSheets', 'large'), [act('publishSheets', 'small'), act('sheetsPerLevel', 'small', t('Prancha por nível', 'Sheet per Level'))]),
       soon(t('Linhas de correspondência', 'Matchline'), 'soon'),
     ),
@@ -147,7 +149,7 @@ export const TAB_GERENCIAR: RibbonTab = {
     ),
     panel('gerenciar-projeto', t('Gerenciar projeto', 'Manage Project'), act('manageCad', 'large', t('Gerenciar CAD', 'Manage CAD')), act('localizacao', 'large'), soon(t('Gerenciar links', 'Manage Links'), 'link'), soon(t('Gerenciar imagens', 'Manage Images'), 'sheet'), soon(t('Vista inicial', 'Starting View'), 'eye')),
     panel('fases', t('Fases', 'Phasing'), soon(t('Fases', 'Phases'), 'soon')),
-    panel('consulta', t('Consulta', 'Inquiry'), soon(t('Selecionar por ID', 'Select by ID'), 'soon')),
+    panel('consulta', t('Consulta', 'Inquiry'), act('resumoAco', 'large'), soon(t('Selecionar por ID', 'Select by ID'), 'soon')),
     panel('macros', t('Macros', 'Macros'), soon(t('Gerenciador de macros', 'Macro Manager'), 'soon')),
   ],
 };

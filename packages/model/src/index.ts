@@ -213,6 +213,7 @@ export * from './structuralCommands.ts';
 export * from './structuralProps.ts';
 export * from './armadura.ts';
 export * from './tabelaFerros.ts';
+export * from './detalheArmadura.ts';
 export * from './chamadasArmadura.ts';
 // SUPLEMENTOS (fase E): expressões JSONLogic restritas, campos, verificações e quantitativos.
 export * from './pluginExpr.ts';

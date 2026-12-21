@@ -1,5 +1,6 @@
 import type { Id, Project, Sheet, SheetViewport, SheetViewSource } from '@hestia/model';
-import { sectionTitleOf, sheetInnerBox, areaPlanOf, planViewFor, view3DPointOf, viewportFrameVisible, resolveViewportLabel, viewportNumberText, tituloQuadroEspecificacao, tituloNotasGeraisPreventivo } from '@hestia/model';
+import { sectionTitleOf, sheetInnerBox, areaPlanOf, planViewFor, view3DPointOf, viewportFrameVisible, resolveViewportLabel, viewportNumberText, tituloQuadroEspecificacao, tituloNotasGeraisPreventivo, kindDoSeletorDetalheArmadura, partesDoDetalheArmadura } from '@hestia/model';
+import { nomeDaParteDetalheArmadura, nomeDoElementoDetalheArmadura } from './armaduraDetail.ts';
 import { emptyParts, type ViewportParts } from './types.ts';
 import { t as translate, type Lang } from '../i18n.ts';
 import { stampParts } from './stamp.ts';
@@ -78,8 +79,15 @@ function sourceName(p: Project, view: SheetViewSource, lang: Lang): string {
       ramps: 'rn_sheet_schedule_ramps',
       railings: 'rn_sheet_schedule_railings',
       ferros: 'rn_sheet_schedule_rebar',
+      resumoAco: 'rn_sheet_schedule_resumo_aco',
     } as const;
     return translate(lang, key[view.table]);
+  }
+  if (view.kind === 'armaduraDetail') {
+    const nome = nomeDoElementoDetalheArmadura(p, view) || missing;
+    const kind = kindDoSeletorDetalheArmadura(p, view);
+    const part = view.part ?? (kind ? partesDoDetalheArmadura(kind)[0]?.part : undefined);
+    return part ? `${nome} · ${nomeDaParteDetalheArmadura(lang, part)}` : nome;
   }
   if (view.kind === 'sheetList') return translate(lang, 'rn_sheet_drawing_list');
   if (view.kind === 'mepLegend') return view.part !== undefined ? tituloLegendaMep(p, view, lang) : translate(lang, legendaSoDePlacas(p, view.levelId, view.planId) ? 'rn_sheet_legend_plates' : 'rn_sheet_legend_electrical');

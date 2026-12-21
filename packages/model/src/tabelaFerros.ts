@@ -22,7 +22,7 @@ import {
 } from './types.ts';
 import { beamLength, beamSectionArea } from './beam.ts';
 import { columnElevationSpan, columnSectionArea, columnSectionPerimeter } from './column.ts';
-import { findPileType, footingShapeDims, type FootingType } from './footing.ts';
+import { findPileType, footingShapeDims, pileElevationSpan, type FootingType, type PileType } from './footing.ts';
 import { footingProperties } from './structuralProps.ts';
 import { floorArea, floorTypeThickness } from './floor.ts';
 import { slabArea, slabTypeThickness } from './slab.ts';
@@ -639,6 +639,7 @@ function tipoDoElemento(project: Project, element: ElementoEstrutural): Armadura
     case 'column': return project.columnTypes?.[element.typeId];
     case 'beam': return project.beamTypes?.[element.typeId];
     case 'footing': return project.footingTypes?.[element.typeId];
+    case 'pile': return project.pileTypes?.[element.typeId] ?? findPileType(project, element.typeId);
     case 'wall': return project.wallTypes[element.typeId] as WallType | undefined;
     case 'slab': return project.slabTypes[element.typeId] as SlabType | undefined;
     case 'floor': return project.floorTypes[element.typeId] as FloorType | undefined;
@@ -676,6 +677,12 @@ function geometriaDoElemento(project: Project, element: ElementoEstrutural, tipo
     const t = tipo as FootingType;
     const props = footingProperties(t);
     return { volume: props.volume, forma: areaFormaFooting(t) };
+  }
+  if (element.kind === 'pile') {
+    const t = tipo as PileType;
+    const len = pileElevationSpan(project, element).length;
+    const area = Math.PI * t.radiusM * t.radiusM;
+    return { volume: area * len, forma: 2 * Math.PI * t.radiusM * len };
   }
   if (isWall(element)) {
     const t = tipo as WallType;

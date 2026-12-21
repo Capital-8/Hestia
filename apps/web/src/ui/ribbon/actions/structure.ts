@@ -1,4 +1,4 @@
-import { footingTypeMap, isColumn, isFooting, isRamp, isStair, isWall, makeColumnSectionView, pileTypeMap, type Id } from '@hestia/model';
+import { footingTypeMap, isColumn, isElementoEstrutural, isFooting, isRamp, isStair, isWall, makeColumnSectionView, pileTypeMap, temArmaduraDefinida, type Id } from '@hestia/model';
 import {
   criarGuardaCorpoDeEscada, criarGuardaCorpoDeRampa, mensagensDeGuardaCorpo, placeFootingsAtColumns, type ToolEnv,
 } from '@hestia/tools';
@@ -8,7 +8,10 @@ import { t as translate, useI18n } from '../../../editor/i18n.ts';
 import { useUi } from '../../../editor/state.ts';
 import { alternarArmaduras, alternarIsolamentoArmaduras, getModoArmaduras } from '../../../editor/armadurasVisiveis.ts';
 import { abrirTabelaFerros } from '../../../ui/tabelaFerros/tabelaFerrosStore.ts';
+import { abrirResumoAco } from '../../../ui/resumoAco/resumoAcoStore.ts';
 import { acaoEtiquetarArmaduras } from '../../../editor/armaduraChamadas.ts';
+import { criarPranchaDetalhamento } from '../../../editor/pranchaDetalhamento.ts';
+import { activateView } from '../../../editor/viewTabActions.ts';
 import { acompanharInclinacao, definirTransicaoDaCadeia } from '../../../editor/wallTiltActions.ts';
 import { t } from '../model.ts';
 import { ctxNow, type ActionDef } from './ctx.ts';
@@ -205,6 +208,33 @@ export const structureActions = {
     hint: t('Abre a lista de posições N por elemento, o resumo de aço, a exportação CSV e a colocação da tabela na prancha.', 'Opens the N position list per element, the steel summary, CSV export and placing the schedule on a sheet.'),
     run: () => { abrirTabelaFerros(); },
   },
+  resumoAco: {
+    label: t('Resumo de aço', 'Steel summary'),
+    icon: 'rebar',
+    hint: t('Abre o resumo de aço do projeto: peso total e por bitola das armaduras que você montou.', 'Opens the project steel summary: total and per bar size weight of the reinforcement you defined.'),
+    run: () => { abrirResumoAco(); },
+  },
+  pranchaDetalhamento: {
+    label: t('Criar prancha de detalhamento', 'Create detailing sheet'),
+    icon: 'sheet',
+    hint: t('Monta uma prancha A1 paisagem com as vistas de armadura dos elementos escolhidos, a tabela de ferros de cada um, o resumo de aço por bitola no canto superior direito e o carimbo no inferior direito. Sem cálculo nem verificação de norma.', 'Builds an A1 landscape sheet with the reinforcement views of the chosen elements, each element schedule, the steel summary by bar size at the top right and the title block at the bottom right. No calculation or code checking.'),
+    run: () => {
+      const lang = useI18n.getState().lang;
+      try {
+        const st = useUi.getState();
+        const ids = st.selection.filter((id) => {
+          const e = editor.project.elements[id];
+          return !!e && isElementoEstrutural(e) && (e.kind === 'column' || e.kind === 'beam' || e.kind === 'footing' || e.kind === 'pile') && temArmaduraDefinida(editor.project, e);
+        });
+        if (st.selection.length > 0 && ids.length === 0) throw new Error(translate(lang, 'dph_err_none'));
+        const r = criarPranchaDetalhamento(editor.store, ids.length > 0 ? { ids } : {});
+        activateView({ kind: 'sheet', sheetId: r.sheetId });
+        useUi.setState({ status: { key: 'dph_status_created', args: { n: r.viewports } } });
+      } catch (e) {
+        useUi.setState({ status: e instanceof Error ? e.message : translate(lang, 'dph_err_no_space') });
+      }
+    },
+  },
   etiquetarArmaduras: {
     label: t('Etiquetar armaduras', 'Tag reinforcement'),
     icon: 'rebar',
@@ -256,6 +286,6 @@ export const structureActions = {
   },
 } satisfies Record<
   'stairSketch' | 'stairTypes' | 'rampTypes' | 'wallTilt' | 'tiltFollow' | 'tiltWedge' | 'railingForHost' | 'column'
-  | 'beam' | 'footing' | 'bloco' | 'estaca' | 'structuralEditType' | 'structuralRotate90' | 'columnSection' | 'footingAtColumns' | 'armaduras' | 'isolarArmaduras' | 'tabelaFerros' | 'etiquetarArmaduras',
+  | 'beam' | 'footing' | 'bloco' | 'estaca' | 'structuralEditType' | 'structuralRotate90' | 'columnSection' | 'footingAtColumns' | 'armaduras' | 'isolarArmaduras' | 'tabelaFerros' | 'resumoAco' | 'pranchaDetalhamento' | 'etiquetarArmaduras',
   ActionDef
 >;

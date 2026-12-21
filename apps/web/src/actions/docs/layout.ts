@@ -29,6 +29,7 @@ const TAMANHO_PADRAO: Record<SheetViewSource['kind'], Tamanho> = {
   areaPlan: { w: 180, h: 130 },
   areaTable: { w: 120, h: 120 },
   scheduleTable: { w: 200, h: 120 },
+  armaduraDetail: { w: 180, h: 130 },
   sheetList: { w: 180, h: 100 },
   mepLegend: { w: 130, h: 60 },
   loadSchedule: { w: 230, h: 120 },

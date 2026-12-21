@@ -1,4 +1,5 @@
 import { ehDetalhePreventivoId, valorDetalhePreventivoIssue } from './detalhesPreventivo.ts';
+import { ehArmaduraDetailPart, ehArmaduraDetailKind, resolverElementoDetalheArmadura } from './detalheArmadura.ts';
 import { newId } from './ids.ts';
 import { projectSheets, sheetIssue, sheetOf, sheetView3DCameraIssue, viewportIssue, type Sheet, type SheetViewport, type SheetViewSource } from './sheet.ts';
 import type { Id, Project } from './types.ts';
@@ -47,6 +48,16 @@ export function viewSourceBaseIssue(p: SourceProject, view: SheetViewSource, lan
   if (view.kind === 'areaTable' && view.levelId !== undefined && !p.levels.some((l) => l.id === view.levelId)) return translate(lang, 'md_level_missing');
   if (view.kind === 'areaPlan' && !(p.areaPlans ?? []).some((a) => a.id === view.planId)) return translate(lang, 'md_area_plan_missing');
   if (view.kind === 'section' && !p.views.some((v) => v.id === view.sectionId)) return translate(lang, 'md_cmd_section_missing');
+  if (view.kind === 'armaduraDetail') {
+    if (view.part !== undefined && !ehArmaduraDetailPart(view.part)) return translate(lang, 'md_cmd_armadura_detail_missing');
+    if (view.elementKind !== undefined && !ehArmaduraDetailKind(view.elementKind)) return translate(lang, 'md_cmd_armadura_detail_missing');
+    const hasSelector = view.elementId !== undefined || (typeof view.marca === 'string' && view.marca.trim() !== '');
+    if (!hasSelector) return translate(lang, 'md_cmd_armadura_detail_missing');
+    // Sem `elements` na fonte (validação parcial) só a forma do seletor vale; com elementos, o elemento/marca precisa existir.
+    if (p.elements !== undefined && !resolverElementoDetalheArmadura(p as Pick<Project, 'elements'>, view)) {
+      return translate(lang, 'md_cmd_armadura_detail_missing');
+    }
+  }
   // Quadros de especificação e notas gerais do preventivo não dependem de elemento: sempre válidos (o equipamento é conferido antes).
   // Diagrama unifilar: o quadro citado precisa continuar existindo; sem `quadroId` é o quadro virtual "Sem quadro".
   if (view.kind === 'unifilar' && view.quadroId !== undefined && p.elements !== undefined && p.elements[view.quadroId]?.kind !== 'component') {

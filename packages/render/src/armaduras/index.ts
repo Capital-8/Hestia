@@ -9,6 +9,7 @@ export * from './projecao.ts';
 export * from './selecao.ts';
 export * from './cache.ts';
 export * from './planta.ts';
+export { primitivasDaSapata } from './plantaSapata.ts';
 export * from './secaoPilar.ts';
 export { resumoVazio } from './resumo.ts';
 export * from './chamadas.ts';
