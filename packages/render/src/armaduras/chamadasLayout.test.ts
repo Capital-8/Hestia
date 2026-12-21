@@ -90,12 +90,12 @@ describe('desenho das chamadas: forma real, fundo opaco, líder e agrupamento', 
       expect(mascaras.some((m) => m.maskBoundary!.some((q) => Math.abs(q.x - t.at.x) < 1 && Math.abs(q.y - t.at.y) < 1))).toBe(true);
     }
     // Líderes (um por ponta) e formas: nunca terminam dentro do texto.
-    const lideres = out.strokes.filter((st) => st.papel?.mm === 0.22);
+    const lideres = out.strokes.filter((st) => st.papel?.mm === 0.13 && st.alpha === 0.95);
     expect(lideres.length).toBeGreaterThanOrEqual(4);
     for (const st of lideres) {
       const fim = st.pts[st.pts.length - 1]!;
       for (const t of textos) {
-        const box = { hw: ((t.text.length * 1.6 * 0.62 + 1.6 * 0.6) * 50) / 1000 / 2, hh: (1.6 * 1.35 * 50) / 1000 / 2 };
+        const box = { hw: ((t.text.length * 2 * 0.62 + 2 * 0.6) * 50) / 1000 / 2, hh: (2 * 1.35 * 50) / 1000 / 2 };
         const dentro = Math.abs(fim.x - t.at.x) < box.hw - 1e-9 && Math.abs(fim.y - t.at.y) < box.hh - 1e-9;
         expect(dentro).toBe(false);
       }

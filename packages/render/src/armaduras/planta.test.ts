@@ -89,7 +89,7 @@ describe('armaduras na planta — pilar', () => {
     const sobre = buildPlanGeometry(planInput(p, { armaduras: { modo: 'sobrepor' } }));
     expect(sobre.strokes.length).toBe(normal.strokes.length + 1);
     expect(sobre.fills.length).toBe(normal.fills.length + 4);
-    expect(sobre.fills.slice(normal.fills.length).every((f) => f.color === '#2563eb')).toBe(true);
+    expect(sobre.fills.slice(normal.fills.length).every((f) => f.color === '#111827')).toBe(true);
     const isolado = buildPlanGeometry(planInput(p, { armaduras: { modo: 'isolar' } }));
     expect(isolado.fills).toHaveLength(4);
     expect(isolado.strokes).toHaveLength(1);
@@ -161,7 +161,7 @@ describe('armaduras na planta — sapata e bloco', () => {
     expect(r.chamadas.length).toBeGreaterThanOrEqual(4);
     expect(r.chamadas.some((c) => c.texto.includes('N1') && c.texto.includes('Ø10') && c.texto.includes('c/15'))).toBe(true);
     expect(r.chamadas.some((c) => c.texto.includes('Ø8') && c.texto.includes('N3'))).toBe(true);
-    expect(r.chamadas.some((c) => c.texto.includes('Ø12.5') && c.texto.includes('N5'))).toBe(true);
+    expect(r.chamadas.some((c) => c.texto.includes('Ø12,5') && c.texto.includes('N5'))).toBe(true);
   });
 
   it('bloco: mostra estacas com gaiola em seção, malha e arranque', () => {
@@ -213,12 +213,12 @@ describe('armaduras na planta — camadas, cores, escala e visibilidade', () => 
     const ops100 = opsDeArmadurasDaPlanta({ project: p, levelId: 'lv_0', escala: 100, zoom: 50, theme: LIGHT });
     expect(ops50.strokes).toHaveLength(1);
     expect(ops50.strokes[0]!.papel?.escala).toBe(50);
-    expect(ops50.strokes[0]!.papel?.mm).toBeCloseTo(0.1, 6);
+    expect(ops50.strokes[0]!.papel?.mm).toBeCloseTo(0.35, 6);
     expect(ops100.strokes[0]!.papel?.escala).toBe(100);
-    expect(ops100.strokes[0]!.papel?.mm).toBeCloseTo(0.05, 6);
+    expect(ops100.strokes[0]!.papel?.mm).toBeCloseTo(0.35, 6);
     expect(ops50.fills).toHaveLength(4);
-    expect(ops50.fills.every((f) => f.color === '#2563eb')).toBe(true);
-    expect(ops50.strokes[0]!.color).toBe('#f59e0b');
+    expect(ops50.fills.every((f) => f.color === '#111827')).toBe(true);
+    expect(ops50.strokes[0]!.color).toBe('#b45309');
     const largura50 = Math.max(...ops50.fills[0]!.polygons[0]![0]!.map((q) => q.x)) - Math.min(...ops50.fills[0]!.polygons[0]![0]!.map((q) => q.x));
     const largura100 = Math.max(...ops100.fills[0]!.polygons[0]![0]!.map((q) => q.x)) - Math.min(...ops100.fills[0]!.polygons[0]![0]!.map((q) => q.x));
     expect(largura50).toBeCloseTo((DIAMETRO_MIN_PLANTA_MM * 50) / 1000, 6);

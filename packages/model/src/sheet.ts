@@ -3,6 +3,7 @@ import type { Id, Project } from './types.ts';
 import { t as translate, type Lang } from './i18n.ts';
 import { paperMmValid, type SheetStampRef } from './stamp.ts';
 import type { EquipamentoEspecificacao } from './preventivoEspecificacoes.ts';
+import type { EstiloDetalhamentoConfig } from './estiloDetalhamento.ts';
 import type { DetalhePreventivoId } from './detalhesPreventivo.ts';
 
 /**
@@ -195,6 +196,8 @@ export interface SheetViewport {
    * Revit — e mover a vista desloca a âncora junto.
    */
   anchor?: Vec2;
+  /** Perfil "Estilo de detalhamento" desta vista na prancha (aditivo, opcional; vence o da prancha). */
+  estiloDetalhamento?: EstiloDetalhamentoConfig;
 }
 
 /** Linha da tabela de revisões do carimbo (Revit: *Sheet Issues/Revisions*, ArchiCAD: *Revision History*). */
@@ -231,6 +234,8 @@ export interface Sheet {
   stamp?: SheetStampRef;
   /** Guias de alinhamento da prancha (mm de papel): `x` = linha vertical, `y` = horizontal. */
   guides?: SheetGuide[];
+  /** Perfil "Estilo de detalhamento" da prancha (aditivo, opcional; usado nas vistas de armadura). */
+  estiloDetalhamento?: EstiloDetalhamentoConfig;
 }
 
 /** Guia de alinhamento: linha que atrai as vistas ao mover e redimensionar. Não sai no PDF nem no DXF. */

@@ -30,6 +30,11 @@ export * from './model3d/armaduraOverlay.ts';
 export {
   EPS_PROJECAO_ARMADURA,
   MAX_BARRAS_PROJECAO_ARMADURA,
+  CORES_PAPEL_ARMADURA_DETALHAMENTO,
+  COR_ARMADURA_MONOCROMATICA,
+  corDoPapelDetalhamento,
+  corDaPrimitivaDetalhamento,
+  type OpcoesCorDetalhamento,
   corDaPrimitivaArmadura,
   validarPlanoDeVista,
   quadroDaVista,
@@ -111,6 +116,7 @@ export {
   type FormaDesenhadaOps,
 } from './armaduras/chamadas.ts';
 export * from './plan/armadurasPlanta.ts';
+export * from './armaduras/estiloDetalhamento.ts';
 export * from './section/armaduras.ts';
 export * from './model3d/texturas3d.ts';
 // PNG determinístico (B3.4): texturas procedurais viram bytes sem depender do motor.

@@ -319,8 +319,11 @@ export function areaTablePartsOf(p: Project, vp: SheetViewport, lang: Lang = 'pt
  */
 export function sectionPartsOf(p: Project, sectionId: Id, vp: SheetViewport, lang: Lang = 'pt', armaduras?: SectionArmadurasOptions): ViewportParts {
   prepararKernelEmNode();
-  const view = p.views.find((v) => v.id === sectionId);
-  if (!view) return emptyParts();
+  const viewBase = p.views.find((v) => v.id === sectionId);
+  if (!viewBase) return emptyParts();
+  const view = vp.estiloDetalhamento
+    ? { ...viewBase, estiloDetalhamento: { ...(viewBase.estiloDetalhamento ?? {}), ...vp.estiloDetalhamento } }
+    : viewBase;
   const trabalho = view.discipline ?? DEFAULT_DISCIPLINE;
   const apresentacoes = apresentacoesDaDisciplinaNoDesenho(p, trabalho);
   const pp = withSheetScale(p, { kind: 'section', sectionId }, vp.scale);

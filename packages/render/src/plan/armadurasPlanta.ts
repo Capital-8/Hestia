@@ -1,8 +1,13 @@
 import type { MultiPolygon, Vec2 } from '@hestia/geom';
 import { categoriaDoElemento, type GraphicsCategory, type Id, type Project } from '@hestia/model';
 import {
+  COR_ARMADURA_MONOCROMATICA,
   corDaPrimitivaArmadura,
+  corDoPapelDetalhamento,
+  ESTILO_DETALHAMENTO,
+  resolverEstiloDetalhamento,
   type ChamadaPlantaArmadura,
+  type EstiloDetalhamentoConfig,
   type MapaCoresPapelArmadura,
   type PrimitivaPlantaArmadura,
   type PrimitivaPlantaDot,
@@ -24,6 +29,8 @@ export interface ArmadurasPlantaOptions {
   modo: ModoArmadurasPlanta;
   /** Overrides de cor por papel; ausente = paleta compartilhada do 3D. */
   cores?: MapaCoresPapelArmadura;
+  /** Perfil "Estilo de detalhamento" (aditivo); ausente usa o padrão de detalhamento. */
+  estiloDetalhamento?: EstiloDetalhamentoConfig;
 }
 
 /** Piso de legibilidade do circle do longitudinal/serviço em mm de papel (o diâmetro real da bitola continua no dado). */
@@ -32,10 +39,15 @@ export const DIAMETRO_MIN_PLANTA_MM = 0.8;
 export const DIAMETRO_MIN_PX_PLANTA = 2;
 /** Número de lados dos círculos preenchidos (dots) na planta. */
 export const LADOS_DOT_PLANTA = 16;
-/** Espessura neutra de contorno/cota em mm de papel. */
-export const TRACO_NEUTRO_MM = 0.18;
-/** Corpo das chamadas de armadura em mm de papel. */
-export const FONTE_CHAMADA_MM = 2.2;
+/** Espessura neutra de cota/eixo em mm de papel (estilo único). */
+export const TRACO_NEUTRO_MM = ESTILO_DETALHAMENTO.linhas.cotaEixoMm;
+/** Espessura do contorno do concreto em mm de papel (estilo único). */
+export const TRACO_CONTORNO_MM = ESTILO_DETALHAMENTO.linhas.contornoConcretoMm;
+/** Espessuras das barras em mm de papel (estilo único). */
+export const TRACO_ESTRIBO_MM = ESTILO_DETALHAMENTO.linhas.estriboMm;
+export const TRACO_BARRA_MM = ESTILO_DETALHAMENTO.linhas.barraPrincipalMm;
+/** Corpo das chamadas de armadura em mm de papel (o mesmo das cotas). */
+export const FONTE_CHAMADA_MM = ESTILO_DETALHAMENTO.texto.corpoMm;
 
 export interface ArmadurasPlantaOps {
   fills: FillOp[];
@@ -56,6 +68,8 @@ export interface EntradaOpsArmadurasPlanta {
   /** Mapa de visibilidade das categorias (o mesmo de `PlanStyle.paint`): categoria oculta não desenha armadura. */
   categoriasOcultas?: ReadonlySet<GraphicsCategory>;
   cores?: MapaCoresPapelArmadura;
+  /** Perfil "Estilo de detalhamento" (aditivo); ausente usa o padrão de detalhamento. */
+  estiloDetalhamento?: EstiloDetalhamentoConfig;
   theme: PlanTheme;
   lang?: string;
 }
@@ -104,9 +118,12 @@ function corDoTraco(
   p: PrimitivaPlantaArmadura,
   cores: MapaCoresPapelArmadura | undefined,
   theme: PlanTheme,
+  perfil: ReturnType<typeof resolverEstiloDetalhamento>,
 ): string {
-  if (p.tipo === 'linha' && (p.contorno || p.traco === 'contorno' || p.traco === 'cota')) return theme.inkSoft;
-  return corDaPrimitivaArmadura(p, cores);
+  if (p.tipo === 'linha' && (p.contorno || p.traco === 'contorno' || p.traco === 'cota')) {
+    return perfil.ativo && perfil.monocromatico ? COR_ARMADURA_MONOCROMATICA : theme.inkSoft;
+  }
+  return perfil.ativo ? corDoPapelDetalhamento(p.papel, { cores, elementoKind: p.elementoKind, estilo: perfil }) : corDaPrimitivaArmadura(p, cores);
 }
 
 /** Converte primitivas/chamadas em fills/strokes/labels (sem filtros; o chamador já filtrou o que não entra). */
@@ -117,9 +134,11 @@ export function opsDePrimitivasPlanta(
     escala: number;
     zoom: number;
     cores?: MapaCoresPapelArmadura;
+    estiloDetalhamento?: EstiloDetalhamentoConfig;
     theme: PlanTheme;
   },
 ): ArmadurasPlantaOps {
+  const perfil = resolverEstiloDetalhamento(opts.estiloDetalhamento, true);
   const fills: FillOp[] = [];
   const strokes: StrokeOp[] = [];
   const labels: LabelOp[] = [];
@@ -128,7 +147,7 @@ export function opsDePrimitivasPlanta(
   const lados = LADOS_DOT_PLANTA;
   for (const prim of primitivas) {
     const neutro = prim.tipo === 'linha' && (prim.contorno === true || prim.traco === 'contorno' || prim.traco === 'cota');
-    const color = corDoTraco(prim, opts.cores, opts.theme);
+    const color = corDoTraco(prim, opts.cores, opts.theme, perfil);
     if (prim.tipo === 'dot') {
       const dot = prim as PrimitivaPlantaDot;
       const bitola = Number.isFinite(dot.bitolaMm) && dot.bitolaMm > 0 ? dot.bitolaMm : 0;
@@ -142,7 +161,15 @@ export function opsDePrimitivasPlanta(
     const linha = prim as PrimitivaPlantaLinha;
     if (linha.pontos.length < 2) continue;
     const bitola = Number.isFinite(linha.bitolaMm) && linha.bitolaMm > 0 ? linha.bitolaMm : 0;
-    const larguraMm = neutro ? TRACO_NEUTRO_MM : bitola > 0 ? bitola / escala : 0.15;
+    const ehCota = linha.traco === 'cota';
+    const ehEstribo = linha.papel === 'estribo' || linha.papel === 'estriboVertical';
+    const larguraMm = neutro
+      ? (ehCota ? TRACO_NEUTRO_MM : TRACO_CONTORNO_MM)
+      : perfil.ativo
+        ? (ehEstribo ? TRACO_ESTRIBO_MM : TRACO_BARRA_MM)
+        : bitola > 0
+          ? bitola / escala
+          : TRACO_BARRA_MM;
     const espessura = espessuraDePapel(larguraMm, zoom, escala);
     strokes.push({
       pts: linha.pontos.map((p) => ({ x: p.x, y: p.y })),
@@ -157,7 +184,7 @@ export function opsDePrimitivasPlanta(
     labels.push({
       at: { x: c.at.x, y: c.at.y },
       text: c.texto,
-      color: opts.theme.ink,
+      color: perfil.ativo && perfil.monocromatico ? COR_ARMADURA_MONOCROMATICA : opts.theme.ink,
       tone: 'info',
       papel: { escala, fontMm: FONTE_CHAMADA_MM },
     });
@@ -190,6 +217,7 @@ export function opsDeArmadurasDaPlanta(input: EntradaOpsArmadurasPlanta): Result
     chaveDeOcultos(input.hidden),
     chaveDeCategoriasOcultas(categoriasOcultas),
     input.cores ? JSON.stringify(input.cores) : '',
+    input.estiloDetalhamento ? JSON.stringify(input.estiloDetalhamento) : '',
     input.theme.ink,
     input.theme.inkSoft,
   ].join('|');
@@ -224,6 +252,7 @@ export function opsDeArmadurasDaPlanta(input: EntradaOpsArmadurasPlanta): Result
     escala,
     zoom: input.zoom,
     ...(input.cores ? { cores: input.cores } : {}),
+    ...(input.estiloDetalhamento ? { estiloDetalhamento: input.estiloDetalhamento } : {}),
     theme: input.theme,
   });
   porChave.set(chave, { chave, ops });

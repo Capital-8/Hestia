@@ -19,7 +19,7 @@ import { projetarComPerfis } from './perfis.ts';
 import { pontaDaPeca, vistaInclinada } from './referencialInclinadoVista.ts';
 import { simbolosDoCorte } from './sectionComponentsSimbolos.ts';
 import { desenhoPlacaNoCorte } from './sectionPlacas.ts';
-import { ehFamiliaPlacaParametrica } from '@hestia/model';
+import { ehFamiliaPlacaParametrica, estiloDetalhamentoDaVista } from '@hestia/model';
 import { ownerOf } from './pick.ts';
 import { emendasDeFacetas, tracosSemEmendas } from './sectionEmendas.ts';
 import { highlightOps } from './highlight.ts';
@@ -491,21 +491,19 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
     }
   }
 
+  // Armaduras 2D são montadas em listas próprias para entrarem por último (por cima do desenho e das anotações), mas
+  // o perfil de detalhamento só entra quando há armadura visível (ou anotação da vista) — ocultar tudo não muda o desenho.
+  const armFills: FillOp[] = [], armStrokes: StrokeOp[] = [], armLabels: LabelOp[] = [];
+  aplicarArmadurasNaSecao({ project: p, section: s, view: input.view, armaduras: input.armaduras, hidden: input.hidden, paint, hasCategoryHidden, scale: style.scale, zoom: v.zoom, theme, fills: armFills, strokes: armStrokes, labels: armLabels });
+  const temArmaduras = armFills.length > 0 || armStrokes.length > 0;
   // Anotações da vista de corte/elevação (cotas, textos, detalhes e etiquetas), por cima do desenho do modelo. A
   // geometria delas é `(t,z)`: distância ao longo do corte e cota. Sem `annotations`, nada muda no desenho.
-  if (hasSectionAnnotations(input.annotations)) {
+  const perfilDetalhe = estiloDetalhamentoDaVista(input.view, { armadura: input.armaduras !== undefined && input.armaduras.modo !== 'off' });
+  const detalheExplicito = input.view?.estiloDetalhamento !== undefined;
+  if (hasSectionAnnotations(input.annotations) || (perfilDetalhe.ativo && (temArmaduras || detalheExplicito))) {
     // Escala e aparência da categoria 'anotação' vêm da própria vista (barra de controle da vista), como na planta.
-    const notes = sectionAnnotationOps(input, {
-      scale: style.scale,
-      style: dimensionStyleOf(input.project.settings),
-      paint: style.paint.annotation,
-      hoverId: input.highlight?.hover ?? null,
-      selectedIds: input.highlight?.selection ?? [],
-      textoOculto: input.textoCotaOculto,
-    });
-    fills.push(...notes.fills);
-    strokes.push(...notes.strokes);
-    labels.push(...notes.labels);
+    const notes = sectionAnnotationOps(input, { scale: style.scale, style: dimensionStyleOf(input.project.settings), paint: style.paint.annotation, hoverId: input.highlight?.hover ?? null, selectedIds: input.highlight?.selection ?? [], textoOculto: input.textoCotaOculto });
+    fills.push(...notes.fills); strokes.push(...notes.strokes); labels.push(...notes.labels);
   }
 
   // Símbolos 2D dos componentes (ficha D2): o plano local do símbolo, girado pela instância, escolhe os que cabem na vista;
@@ -551,7 +549,8 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
     if (s.plano) { const h = halosLigacaoNoCorte(p, s.plano, input.highlight, v.zoom, theme, hidden); strokes.push(...h.strokes); labels.push(...h.labels); }
   }
 
-  aplicarArmadurasNaSecao({ project: p, section: s, view: input.view, armaduras: input.armaduras, hidden: input.hidden, paint, hasCategoryHidden, scale: style.scale, zoom: v.zoom, theme, fills, strokes, labels });
+  if (input.armaduras?.modo === 'isolar') { fills.length = 0; strokes.length = 0; labels.length = 0; }
+  fills.push(...armFills); strokes.push(...armStrokes); labels.push(...armLabels);
 
   return { background: theme.bg, fills, strokes, labels };
 }

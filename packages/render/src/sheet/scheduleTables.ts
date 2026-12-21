@@ -10,7 +10,7 @@ import {
   buildStairSchedule,
   buildWallSchedule,
 } from '@hestia/engine';
-import { formatQuantity, tabelaFerrosDoProjeto, unitsOf, type Project, type Quantity, type SheetScheduleTable, type SheetViewport, type SheetViewSource } from '@hestia/model';
+import { formatQuantity, formatarDecimalDetalhamento, separadorDecimalDetalhamento, tabelaFerrosDoProjeto, unitsOf, type Project, type Quantity, type SheetScheduleTable, type SheetViewport, type SheetViewSource } from '@hestia/model';
 import { t, type Lang } from '../i18n.ts';
 import { paperTableHeightMm, paperTablePartsOf, type PaperTableContent, type PaperTableRow } from './paperTable.ts';
 import type { ViewportParts } from './types.ts';
@@ -266,6 +266,9 @@ function conteudoDaTabela(p: Project, table: SheetScheduleTable, lang: Lang): Pa
     }
     case 'ferros': {
       const tf = tabelaFerrosDoProjeto(p);
+      const sep = separadorDecimalDetalhamento(lang);
+      const fmtBitola = (v: number): string => v.toFixed(1).replace('.', sep);
+      const fmtM = (v: number, casas = 3): string => formatarDecimalDetalhamento(v, casas, lang);
       const rows: PaperTableRow[] = [];
       for (const g of tf.grupos) {
         rows.push({ strong: true, cells: [g.pecas > 1 ? `${g.marca} x ${g.pecas} ${t(lang, 'rn_rebar_pieces')}` : g.marca, '', '', '', ''] });
@@ -273,17 +276,17 @@ function conteudoDaTabela(p: Project, table: SheetScheduleTable, lang: Lang): Pa
           rows.push({
             cells: [
               pos.posicao,
-              pos.bitolaMm.toFixed(1),
+              fmtBitola(pos.bitolaMm),
               String(pos.quantidade),
               String(pos.comprimentoUnitarioCm),
-              num(p, 'length', pos.comprimentoTotalM, 3),
+              fmtM(pos.comprimentoTotalM),
             ],
           });
         }
         for (const tb of g.totaisPorBitola) {
           rows.push({
             strong: true,
-            cells: [title('rn_rebar_total'), `Ø${tb.bitolaMm.toFixed(1)}`, '', '', num(p, 'length', tb.comprimentoTotalM, 3)],
+            cells: [title('rn_rebar_total'), `Ø${fmtBitola(tb.bitolaMm)}`, '', '', fmtM(tb.comprimentoTotalM)],
           });
         }
       }

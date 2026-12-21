@@ -7,6 +7,7 @@ import type { Vec2 } from '@hestia/geom';
 import type { ArmaduraBarra } from './armadura.ts';
 import { isElementoEstrutural, type ElementoEstrutural } from './camposEstruturais.ts';
 import { posicoesComBarrasDoElemento, type FormaBarra, type PosicaoBarra } from './tabelaFerros.ts';
+import { ESTILO_DETALHAMENTO } from './estiloDetalhamento.ts';
 import type { Id, Project } from './types.ts';
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -319,7 +320,7 @@ export function posicionarChamadasArmadura(
   opts: OpcoesPosicionarChamadas,
 ): Map<Id, Vec2> {
   const escala = Number.isFinite(opts.escala) && opts.escala > 0 ? opts.escala : 100;
-  const fontMm = Number.isFinite(opts.fontMm) && opts.fontMm > 0 ? opts.fontMm : 1.6;
+  const fontMm = Number.isFinite(opts.fontMm) && opts.fontMm > 0 ? opts.fontMm : ESTILO_DETALHAMENTO.texto.corpoMm;
   const mPorMm = escala / 1000;
   const extra = Number.isFinite(opts.formaExtraMm) && (opts.formaExtraMm ?? 0) > 0 ? opts.formaExtraMm! : 0;
   const extraAlt = Number.isFinite(opts.formaExtraAlturaMm) && (opts.formaExtraAlturaMm ?? 0) > 0 ? opts.formaExtraAlturaMm! : 0;

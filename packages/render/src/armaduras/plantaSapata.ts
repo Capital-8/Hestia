@@ -2,6 +2,8 @@ import {
   findFootingType,
   findPileType,
   footingElevationSpan,
+  separadorDecimalDetalhamento,
+  type Lang,
   footingPileWorld,
   footingPolygon,
   type ArmaduraBarra,
@@ -24,22 +26,24 @@ import {
   type PrimitivaPlantaArmadura,
 } from './plantaComum.ts';
 
-function formatarNumero(v: number): string {
+function formatarNumero(v: number, lang: Lang = 'pt'): string {
   if (!Number.isFinite(v)) return '0';
-  return String(Math.round(v * 100) / 100);
+  const texto = String(Math.round(v * 100) / 100);
+  return separadorDecimalDetalhamento(lang) === ',' ? texto.replace('.', ',') : texto;
 }
 
 function textoDaRegra(
   regra: ArmaduraDef,
   posicao: number,
   barrasCorrespondentes: readonly ArmaduraBarra[],
+  lang: Lang = 'pt',
 ): string {
   const qtd =
     regra.quantidade !== undefined
       ? Math.max(1, Math.round(regra.quantidade))
       : Math.max(1, barrasCorrespondentes.length);
-  let texto = `${qtd} N${posicao} Ø${formatarNumero(regra.bitolaMm)}`;
-  if (regra.espacamentoCm !== undefined) texto += ` c/${formatarNumero(regra.espacamentoCm)}`;
+  let texto = `${qtd} N${posicao} Ø${formatarNumero(regra.bitolaMm, lang)}`;
+  if (regra.espacamentoCm !== undefined) texto += ` c/${formatarNumero(regra.espacamentoCm, lang)}`;
   if (barrasCorrespondentes.length > 0) {
     const media = barrasCorrespondentes.reduce((s, b) => s + (Number.isFinite(b.comprimentoM) ? b.comprimentoM : 0), 0) / barrasCorrespondentes.length;
     if (media > 1e-6) texto += ` C=${Math.round(media * 100)}`;
@@ -326,7 +330,7 @@ export function primitivasDaSapata(
   if (regrasChamadas.length > 0 && caixaFooting) {
     regrasChamadas.forEach(({ regra, pos }, k) => {
       const correspondentes = barrasDaRegraDeSapata(regra, barrasDaSapata);
-      const texto = textoDaRegra(regra, pos, correspondentes);
+      const texto = textoDaRegra(regra, pos, correspondentes, project.lang ?? 'pt');
       const y = caixaFooting.minY + ((k + 0.5) / regrasChamadas.length) * Math.max(1e-3, caixaFooting.maxY - caixaFooting.minY);
       out.chamadas.push({
         id: `${footing.id}:chamada:${pos}`,

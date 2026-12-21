@@ -344,6 +344,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
       ...(hidden ? { hidden } : {}),
       categoriasOcultas: categoriasOcultasDePaint(paint),
       ...(input.armaduras?.cores ? { cores: input.armaduras.cores } : {}),
+      ...(input.armaduras?.estiloDetalhamento ? { estiloDetalhamento: input.armaduras.estiloDetalhamento } : {}),
       theme,
     });
   // Isolar armaduras: só as barras (sem desenho normal). Fora disso o caminho é o de sempre (`off` idêntico ao original).

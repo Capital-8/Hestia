@@ -33,6 +33,7 @@ const PT = {
 
   // ---- carimbo de prancha --------------------------------------------------------------------------------
   rn_sheet_no_scale: 'Sem escala',
+  rn_cotas_em_cm: 'COTAS EM CM',
   rn_sheet_view_missing: 'Vista inexistente',
   rn_sheet_view_removed: 'Vista removida',
   rn_sheet_area_table: 'Quadro geral de áreas',
@@ -198,6 +199,7 @@ const EN: Record<DictKey, string> = {
   rn_stair_up: 'UP',
 
   rn_sheet_no_scale: 'Not to Scale',
+  rn_cotas_em_cm: 'DIMENSIONS IN CM',
   rn_sheet_view_missing: 'View not found',
   rn_sheet_view_removed: 'View removed',
   rn_sheet_area_table: 'Area Summary',
@@ -373,6 +375,7 @@ const ES: Record<DictKey, string> = {
   rn_stair_up: 'SUBE',
 
   rn_sheet_no_scale: 'Sin escala',
+  rn_cotas_em_cm: 'COTAS EN CM',
   rn_sheet_view_missing: 'Vista inexistente',
   rn_sheet_view_removed: 'Vista eliminada',
   rn_sheet_area_table: 'Cuadro general de áreas',
@@ -533,6 +536,7 @@ const DE: Record<DictKey, string> = {
   rn_stair_up: 'AUF',
 
   rn_sheet_no_scale: 'Ohne Maßstab',
+  rn_cotas_em_cm: 'MASSE IN CM',
   rn_sheet_view_missing: 'Ansicht nicht vorhanden',
   rn_sheet_view_removed: 'Ansicht entfernt',
   rn_sheet_area_table: 'Flächenübersicht',
@@ -693,6 +697,7 @@ const FR: Record<DictKey, string> = {
   rn_stair_up: 'MONTER',
 
   rn_sheet_no_scale: 'Sans échelle',
+  rn_cotas_em_cm: 'COTES EN CM',
   rn_sheet_view_missing: 'Vue introuvable',
   rn_sheet_view_removed: 'Vue supprimée',
   rn_sheet_area_table: 'Tableau général des surfaces',
@@ -853,6 +858,7 @@ const IT: Record<DictKey, string> = {
   rn_stair_up: 'SALI',
 
   rn_sheet_no_scale: 'Senza scala',
+  rn_cotas_em_cm: 'QUOTE IN CM',
   rn_sheet_view_missing: 'Vista inesistente',
   rn_sheet_view_removed: 'Vista rimossa',
   rn_sheet_area_table: 'Prospetto generale delle aree',
@@ -1013,6 +1019,7 @@ const PL: Record<DictKey, string> = {
   rn_stair_up: 'W GÓRĘ',
 
   rn_sheet_no_scale: 'Bez skali',
+  rn_cotas_em_cm: 'WYMIARY W CM',
   rn_sheet_view_missing: 'Widok nie istnieje',
   rn_sheet_view_removed: 'Widok usunięty',
   rn_sheet_area_table: 'Zestawienie powierzchni',

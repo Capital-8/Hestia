@@ -5,9 +5,10 @@
 import type { Vec2 } from '@hestia/geom';
 import {
   caixaChamadaMm,
-  decimalSymbolFor,
+  ESTILO_DETALHAMENTO,
   geometriaDaForma,
   posicoesComBarrasDoElemento,
+  separadorDecimalDetalhamento,
   type ArmaduraBarra,
   type ElementTag,
   type FormaBarra,
@@ -18,10 +19,10 @@ import type { CaixaVista, PlanoDeVista } from './tipos.ts';
 import { pontoNaCaixa, projetarComQuadro, quadroDaVista } from './plano.ts';
 import type { LabelOp, StrokeOp } from '../plan/types.ts';
 
-/** Corpo do texto da chamada em mm de papel (a mesma escala de papel das demais anotações). */
-export const FONTE_CHAMADA_ARMADURA_MM = 1.6;
-/** Corpo das cotas da forma desdobrada em mm de papel. */
-export const FONTE_COTA_FORMA_MM = 1.1;
+/** Corpo do texto da chamada em mm de papel (estilo único: o mesmo das cotas). */
+export const FONTE_CHAMADA_ARMADURA_MM = ESTILO_DETALHAMENTO.texto.corpoMm;
+/** Corpo das cotas da forma desdobrada em mm de papel (o mesmo da chamada). */
+export const FONTE_COTA_FORMA_MM = ESTILO_DETALHAMENTO.texto.corpoMm;
 /** Tamanho máximo da barra desdobrada em mm de papel (largura × altura). */
 export const MAX_FORMA_MM = { w: 15, h: 10 } as const;
 
@@ -110,7 +111,7 @@ export function limparCacheAncorasChamadas(p: Project): void {
 const fmtCotaForma = (mm: number, lang: Lang = 'pt'): string => {
   const cm = Math.round(mm) / 10;
   const texto = Number.isInteger(cm) ? String(cm) : cm.toFixed(1);
-  return decimalSymbolFor(lang) === ',' ? texto.replace('.', ',') : texto;
+  return separadorDecimalDetalhamento(lang) === ',' ? texto.replace('.', ',') : texto;
 };
 
 /** Cache da geometria da forma por objeto `FormaBarra` (o cache da tabela devolve a mesma referência). */
@@ -176,8 +177,8 @@ export function opsDaFormaDesdobrada(a: {
     y: origemY + (p.y - geo.minY) * fator * mPorMm,
   });
   const cor = a.corDestaque ?? a.cor;
-  const peso = { mm: 0.3, escala };
-  const pesoCota = { mm: 0.16, escala };
+  const peso = { mm: ESTILO_DETALHAMENTO.linhas.linhaFormaMm, escala };
+  const pesoCota = { mm: ESTILO_DETALHAMENTO.linhas.cotaEixoMm, escala };
   for (const s of geo.segmentos) {
     strokes.push({ pts: [conv(s.a), conv(s.b)], closed: false, widthPx: 1, papel: peso, color: cor, alpha: 1 });
   }
@@ -337,8 +338,8 @@ export function liderDaChamadaOps(a: {
   const pts = rotas.find((r) => !cruza(r)) ?? rotas[0]!;
   const r = 0.85 * mPorMm;
   return [
-    { pts, closed: false, widthPx: 1, papel: { mm: 0.22, escala }, color: a.cor, alpha: 0.95 },
-    { pts: [{ x: a.ancora.x - r, y: a.ancora.y }, { x: a.ancora.x + r, y: a.ancora.y }], closed: false, widthPx: 1.1, papel: { mm: 0.32, escala }, color: a.cor, alpha: 1 },
-    { pts: [{ x: a.ancora.x, y: a.ancora.y - r }, { x: a.ancora.x, y: a.ancora.y + r }], closed: false, widthPx: 1.1, papel: { mm: 0.32, escala }, color: a.cor, alpha: 1 },
+    { pts, closed: false, widthPx: 1, papel: { mm: ESTILO_DETALHAMENTO.linhas.chamadaLiderMm, escala }, color: a.cor, alpha: 0.95 },
+    { pts: [{ x: a.ancora.x - r, y: a.ancora.y }, { x: a.ancora.x + r, y: a.ancora.y }], closed: false, widthPx: 1.1, papel: { mm: ESTILO_DETALHAMENTO.linhas.estriboMm, escala }, color: a.cor, alpha: 1 },
+    { pts: [{ x: a.ancora.x, y: a.ancora.y - r }, { x: a.ancora.x, y: a.ancora.y + r }], closed: false, widthPx: 1.1, papel: { mm: ESTILO_DETALHAMENTO.linhas.estriboMm, escala }, color: a.cor, alpha: 1 },
   ];
 }

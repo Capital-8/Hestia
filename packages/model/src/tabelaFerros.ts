@@ -4,7 +4,8 @@
  * medem o comprimento desenvolvido e a forma desdobrada (cotas em mm), montam a tabela por elemento/geral, o resumo de
  * aço por bitola e por aço e exportam CSV. Nada aqui dimensiona nem verifica norma: só organiza o que o usuário montou.
  */
-import { decimalSymbolFor, type Lang } from './i18n.ts';
+import { ESTILO_DETALHAMENTO, separadorDecimalDetalhamento } from './estiloDetalhamento.ts';
+import type { Lang } from './i18n.ts';
 import {
   isBeam,
   isColumn,
@@ -530,8 +531,8 @@ export function formaDaBarra(barra: Pick<ArmaduraBarra, 'pontos' | 'comprimentoM
 // ---------------------------------------------------------------------------------------------------------------------
 
 const fmtBitola = (bitolaMm: number, lang: Lang = 'pt'): string => {
-  const texto = Number.isFinite(bitolaMm) ? bitolaMm.toFixed(1) : '0.0';
-  return decimalSymbolFor(lang) === ',' ? texto.replace('.', ',') : texto;
+  const texto = Number.isFinite(bitolaMm) ? bitolaMm.toFixed(ESTILO_DETALHAMENTO.decimais.casasBitola) : '0.0';
+  return separadorDecimalDetalhamento(lang) === ',' ? texto.replace('.', ',') : texto;
 };
 
 /** Bitola com ponto fixo para a chave estável da posição (não depende do idioma). */
@@ -540,7 +541,7 @@ const fmtBitolaChave = (bitolaMm: number): string => (Number.isFinite(bitolaMm) 
 /** Quantidade no formato curto com o separador decimal do idioma. */
 const fmtNum = (v: number, casas = 2, lang: Lang = 'pt'): string => {
   const f = Number.isFinite(v) ? String(Math.round(v * 10 ** casas) / 10 ** casas) : '0';
-  return decimalSymbolFor(lang) === ',' ? f.replace('.', ',') : f;
+  return separadorDecimalDetalhamento(lang) === ',' ? f.replace('.', ',') : f;
 };
 
 export interface DadosChamadaBarra {
@@ -554,6 +555,8 @@ export interface DadosChamadaBarra {
   variavel?: boolean;
   /** Grupos simétricos (ex.: `2x10 N22 …`). */
   gruposSimetricos?: number;
+  /** Camada explícita da posição (1 = `(1c)`, 2 = `(2c)`), quando o desenho precisar mostrar. */
+  camada?: number;
   /** Idioma do separador decimal (padrão português, vírgula). */
   lang?: Lang;
 }
@@ -564,6 +567,7 @@ export function formatarChamadaBarra(d: DadosChamadaBarra): string {
   const prefixo = d.gruposSimetricos && d.gruposSimetricos > 1 ? `${d.gruposSimetricos}x` : '';
   const partes: string[] = [`${prefixo}${d.quantidade}`, `N${d.posicao}`, `ø${fmtBitola(d.bitolaMm, lang)}`];
   if (d.espacamentoCm !== undefined && Number.isFinite(d.espacamentoCm) && d.espacamentoCm > 0) partes.push(`c/${fmtNum(d.espacamentoCm, 2, lang)}`);
+  if (d.camada !== undefined && Number.isFinite(d.camada) && d.camada > 0) partes.push(`(${Math.round(d.camada)}c)`);
   if (d.variavel) partes.push('VAR');
   else partes.push(`C=${Math.round(Math.max(0, d.comprimentoM) * 100)}`);
   return partes.join(' ');
@@ -1117,7 +1121,7 @@ const CSV_TEXTOS: Record<Lang, {
 const campoCsv = (valor: string): string => (/[;"\n\r]/.test(valor) ? `"${valor.replace(/"/g, '""')}"` : valor);
 const numeroCsv = (n: number, casas = 3, lang: Lang = 'pt'): string => {
   const f = String(Math.round(n * 10 ** casas) / 10 ** casas);
-  return decimalSymbolFor(lang) === ',' ? f.replace('.', ',') : f;
+  return separadorDecimalDetalhamento(lang) === ',' ? f.replace('.', ',') : f;
 };
 
 /** CSV da tabela de ferros: separador `;`, decimal com vírgula, cabeçalho no idioma pedido e TOTAL por bitola. */

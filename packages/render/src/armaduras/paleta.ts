@@ -1,4 +1,9 @@
-import type { ArmaduraPapel } from '@hestia/model';
+import {
+  CORES_PAPEL_ARMADURA_DETALHAMENTO,
+  COR_ARMADURA_MONOCROMATICA,
+  type ArmaduraPapel,
+  type EstiloDetalhamentoResolvido,
+} from '@hestia/model';
 
 /**
  * Paleta e categorias de cor das armaduras, compartilhadas pelo overlay 3D (`model3d/armaduraOverlay.ts`) e pela
@@ -125,4 +130,40 @@ export function corDaBarraArmadura(
   mapa?: MapaCoresPapelArmadura,
 ): string {
   return corDoPapelArmadura(papel, mapa, elementoKind);
+}
+
+
+/** Reexporta as cores do perfil Detalhamento definidas com o estilo único no modelo. */
+export { CORES_PAPEL_ARMADURA_DETALHAMENTO, COR_ARMADURA_MONOCROMATICA };
+
+/** Opções de cor no perfil de detalhamento: override por papel, paleta (`detalhamento` ou `modelo`) e monocromático. */
+export interface OpcoesCorDetalhamento {
+  /** Override explícito por papel (vence a paleta, exceto o monocromático). */
+  cores?: MapaCoresPapelArmadura;
+  /** Tipo do elemento dono (só a paleta `modelo` separa longitudinal de pilar e de viga). */
+  elementoKind?: TipoElementoArmadura | string;
+  /** Resolução do perfil; ausente usa o padrão de detalhamento ligado. */
+  estilo?: EstiloDetalhamentoResolvido;
+}
+
+/**
+ * Cor de uma barra no perfil Detalhamento: monocromático (preto) > override > paleta `modelo` (cores do 3D) > cor única
+ * por papel da paleta de detalhamento. O 3D continua usando `corDoPapelArmadura`/`CORES_PAPEL_ARMADURA` sem mudar.
+ */
+export function corDoPapelDetalhamento(papel: ArmaduraPapel, opts: OpcoesCorDetalhamento = {}): string {
+  const estilo = opts.estilo ?? { ativo: true, monocromatico: false, paleta: 'detalhamento' as const };
+  if (estilo.monocromatico) return COR_ARMADURA_MONOCROMATICA;
+  const override = opts.cores?.[papel];
+  if (override !== undefined) return override;
+  if (estilo.paleta === 'modelo') return corDoPapelArmadura(papel, undefined, opts.elementoKind);
+  return CORES_PAPEL_ARMADURA_DETALHAMENTO[papel] ?? COR_FALLBACK_ARMADURA;
+}
+
+/** Cor de uma primitiva no detalhamento (papel + tipo do elemento dono). */
+export function corDaPrimitivaDetalhamento(
+  primitiva: { papel: ArmaduraPapel; elementoKind?: TipoElementoArmadura | string },
+  estilo: EstiloDetalhamentoResolvido,
+  cores?: MapaCoresPapelArmadura,
+): string {
+  return corDoPapelDetalhamento(primitiva.papel, { cores, elementoKind: primitiva.elementoKind, estilo });
 }

@@ -1,5 +1,6 @@
 /* eslint-disable max-lines */
 import type { DimensionElementRef, DimensionStyle } from './dimensionContract.ts';
+import type { EstiloDetalhamentoConfig } from './estiloDetalhamento.ts';
 import type { TagFamily } from './tagFamily.ts';
 import type { LotFamily, TerrainTextFamily } from './terrainLotFamilies.ts';
 import type { TerrainType } from './terrainTipo.ts';
@@ -1419,6 +1420,8 @@ export interface SectionView {
    * acima ou abaixo da linha. Ausente = cabeça na ponta, sem quebra, como antes (sem versão nova de esquema: é aditivo).
    */
   levelHeads?: Record<Id, { dx: number; dy: number }>;
+  /** Perfil "Estilo de detalhamento" desta vista (aditivo, opcional; ligado por padrão em vista de armadura). */
+  estiloDetalhamento?: EstiloDetalhamentoConfig;
 }
 
 /** Vista alvo de uma ocultação permanente (Hide in View). */

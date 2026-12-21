@@ -45,7 +45,7 @@ describe('chamadas de armadura no desenho', () => {
     const out = elementTagOps(p, 'lv_0', defaultPaint('annotation', 100), 100, { selection: [] });
     const rotulo = out.labels.find((l) => l.text === pos.chamada);
     expect(rotulo).toBeDefined();
-    expect(rotulo!.papel?.fontMm).toBe(1.6);
+    expect(rotulo!.papel?.fontMm).toBe(2);
     expect(out.strokes.length).toBeGreaterThanOrEqual(3);
   });
 
