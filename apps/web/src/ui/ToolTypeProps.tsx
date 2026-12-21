@@ -23,6 +23,7 @@ import { TypeSelector } from './TypeSelector.tsx';
 import { LineTypeSelector } from './LineStyleFields.tsx';
 import { beamOptions, briseOptions, ceilingOptions, columnOptions, dimensionOptions, floorOptions, footingOptions, pileOptions, openingOptions, openingOptionsDaCortina, railingOptions, rampOptions, roofOptions, slabOptions, stairOptions, tagOptions, wallOptions } from './typeOptions.ts';
 import { setStairOpt } from './StairOptionsBar.tsx';
+import { registrarTipoLajeEstruturalEscolhido } from '../editor/lajeEstrutural.ts';
 
 /** Ferramentas de colocação com tipo: a paleta mostra o tipo escolhido antes de desenhar (o mesmo valor da barra de opções). */
 export type ToolTypeKind = 'wall' | 'door' | 'window' | 'curtainDoor' | 'curtainWindow' | 'floor' | 'slab' | 'ceiling' | 'roof' | 'roofextrusion' | 'stair' | 'stairrun' | 'ramp' | 'railing' | 'brise' | 'column' | 'beam' | 'footing' | 'pile' | 'dimension' | 'text' | 'spotElevation' | 'spotCoordinate' | 'revisionCloud' | 'northArrow' | 'tag' | 'detailLine';
@@ -105,7 +106,7 @@ export function ToolTypeProps({ tool }: { tool: ToolTypeKind }): ReactElement {
     case 'slab':
       return (
         <TypeSelector categoryLabel={categoryLabel} triggerId="prop-slabtype" label={t('prb_prop_type_slab')} options={slabOptions(p)} selectedId={o.slabTypeId ?? null}
-          onSelect={(id) => setOpt({ slabTypeId: id })} onEdit={() => edit('slabType', o.slabTypeId)} />
+          onSelect={(id) => { setOpt({ slabTypeId: id }); registrarTipoLajeEstruturalEscolhido(id); }} onEdit={() => edit('slabType', o.slabTypeId)} />
       );
     case 'ceiling':
       return (

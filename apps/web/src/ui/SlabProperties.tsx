@@ -12,6 +12,7 @@ import { OutlineGroup } from './OutlineGroup.tsx';
 import { TypeSelector } from './TypeSelector.tsx';
 import { IndicadorArmaduraPropria } from './SecaoArmaduraElemento.tsx';
 import { slabOptions } from './typeOptions.ts';
+import { registrarTipoLajeEstruturalEscolhido } from '../editor/lajeEstrutural.ts';
 
 
 
@@ -84,7 +85,7 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
         options={slabOptions(p)}
         selectedId={typeId.mixed ? null : typeId.value}
         editDisabled={typeId.mixed}
-        onSelect={(id) => patch(ids, { typeId: id })}
+        onSelect={(id) => { patch(ids, { typeId: id }); registrarTipoLajeEstruturalEscolhido(id); }}
         onEdit={() => abrirDialogoDeTipo('slabType', typeId.value, single?.id)}
       />
       <IndicadorArmaduraPropria elemento={single} />
