@@ -225,6 +225,21 @@ fn pt_sign_nz(v: vec2<f32>) -> vec2<f32> {
     return vec2<f32>(select(-1.0, 1.0, v.x >= 0.0), select(-1.0, 1.0, v.y >= 0.0));
 }
 
+fn pt_safe_normalize(v: vec3<f32>, fallback: vec3<f32>) -> vec3<f32> {
+    let l2 = dot(v, v);
+    if (!(l2 > 1e-12 && l2 < 1e30)) {
+        return fallback;
+    }
+    return v * inverseSqrt(l2);
+}
+
+fn pt_sanitize_rgb(c: vec3<f32>) -> vec3<f32> {
+    let r = select(0.0, c.r, c.r >= 0.0 && c.r < PT_HDR_F16_MAX);
+    let g = select(0.0, c.g, c.g >= 0.0 && c.g < PT_HDR_F16_MAX);
+    let b = select(0.0, c.b, c.b >= 0.0 && c.b < PT_HDR_F16_MAX);
+    return vec3<f32>(r, g, b);
+}
+
 // Orienta e restringe a normal perturbada ao hemisfério da normal geométrica e voltada para a câmera.
 fn pt_orient_and_clamp_normal(n_in: vec3<f32>, geom_in: vec3<f32>, view: vec3<f32>) -> vec3<f32> {
     let g = select(geom_in, -geom_in, dot(geom_in, view) < 0.0);
@@ -234,7 +249,7 @@ fn pt_orient_and_clamp_normal(n_in: vec3<f32>, geom_in: vec3<f32>, view: vec3<f3
     let n_nv = dot(n, view);
     if (n_nv < min_nv) {
         let t = clamp((min_nv - n_nv) / max(g_nv - n_nv, 1e-4), 0.0, 1.0);
-        n = normalize(mix(n, g, t));
+        n = pt_safe_normalize(mix(n, g, t), g);
     }
     return n;
 }
@@ -1160,7 +1175,7 @@ fn pt_shadow_visibility(origin: vec3<f32>, dir: vec3<f32>, max_t: f32) -> vec3<f
 }
 
 fn pt_clamp_firefly(rad: vec3<f32>, max_comp: f32) -> vec3<f32> {
-    let r = max(rad, vec3<f32>(0.0));
+    let r = pt_sanitize_rgb(rad);
     let peak = max(r.r, max(r.g, r.b));
     if (peak > max_comp && max_comp > 0.0) {
         return r * (max_comp / peak);
@@ -1321,7 +1336,7 @@ fn pt_eval_direct_nee_foliage(
                 let sun_e = pt.sun_color.rgb * vis * (n_dot_l * facing * pt_cloud_shadow_vis(p));
                 var sun_spec = vec3<f32>(0.0);
                 if (!skip_spec) {
-                    let h = normalize(sun_sample + v);
+                    let h = pt_safe_normalize(sun_sample + v, n);
                     let n_dot_h = max(dot(n, h), 0.0);
                     let v_dot_h = max(dot(v, h), 0.0);
                     let spec_brdf = pt_d_ggx(n_dot_h, alpha) * pt_v_smith_ggx(n_dot_l, n_dot_v, alpha) * pt_f_schlick(v_dot_h, f0);
@@ -1330,7 +1345,7 @@ fn pt_eval_direct_nee_foliage(
                 let front_scale = select(1.0, 1.0 - PT_FOLIAGE_FRONT_RETENTION * foliage_trans, foliage_trans > 0.0);
                 out = out + diffuse * sun_e * front_scale + sun_spec;
                 if (sheen.x > 0.0) {
-                    let hs = normalize(sun_sample + v);
+                    let hs = pt_safe_normalize(sun_sample + v, n);
                     let n_dot_hs = max(dot(n, hs), 0.0);
                     out = out + sun_e * (PT_PI * pt_sheen_brdf(sheen.x, sheen.y, n_dot_l, n_dot_v, n_dot_hs)) * pt_sheen_color(albedo, sheen.z);
                 }
@@ -1419,7 +1434,7 @@ fn pt_eval_direct_nee_foliage(
                             let incident = s.radiance * ies * nl / PT_PI * light_scale;
                             var local_spec = vec3<f32>(0.0);
                             if (!skip_spec) {
-                                let h = normalize(s.l + v);
+                                let h = pt_safe_normalize(s.l + v, n);
                                 let n_dot_h = max(dot(n, h), 0.0);
                                 let v_dot_h = max(dot(v, h), 0.0);
                                 let spec = pt_d_ggx(n_dot_h, alpha) * pt_v_smith_ggx(nl, n_dot_v, alpha) * pt_f_schlick(v_dot_h, f0);
@@ -1427,7 +1442,7 @@ fn pt_eval_direct_nee_foliage(
                             }
                             var contrib = diffuse * incident + local_spec;
                             if (sheen.x > 0.0) {
-                                let hl = normalize(s.l + v);
+                                let hl = pt_safe_normalize(s.l + v, n);
                                 let n_dot_hl = max(dot(n, hl), 0.0);
                                 contrib = contrib + incident * (PT_PI * pt_sheen_brdf(sheen.x, sheen.y, nl, n_dot_v, n_dot_hl)) * pt_sheen_color(albedo, sheen.z);
                             }
@@ -1499,7 +1514,7 @@ fn pt_eval_direct_nee_foliage(
                 let incident = s.radiance * ies * nl / PT_PI * light_scale;
                 var local_spec = vec3<f32>(0.0);
                 if (!skip_spec) {
-                    let h = normalize(s.l + v);
+                    let h = pt_safe_normalize(s.l + v, n);
                     let n_dot_h = max(dot(n, h), 0.0);
                     let v_dot_h = max(dot(v, h), 0.0);
                     let spec = pt_d_ggx(n_dot_h, alpha) * pt_v_smith_ggx(nl, n_dot_v, alpha) * pt_f_schlick(v_dot_h, f0);
@@ -1507,7 +1522,7 @@ fn pt_eval_direct_nee_foliage(
                 }
                 var contrib = diffuse * incident + local_spec;
                 if (sheen.x > 0.0) {
-                    let hl = normalize(s.l + v);
+                    let hl = pt_safe_normalize(s.l + v, n);
                     let n_dot_hl = max(dot(n, hl), 0.0);
                     contrib = contrib + incident * (PT_PI * pt_sheen_brdf(sheen.x, sheen.y, nl, n_dot_v, n_dot_hl)) * pt_sheen_color(albedo, sheen.z);
                 }
@@ -1774,7 +1789,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
     let c_near = pt.inv_view_proj * vec4<f32>(ndc, 1.0, 1.0);
     let c_far = pt.inv_view_proj * vec4<f32>(ndc, 0.1, 1.0);
     let ray_o0 = c_near.xyz / c_near.w;
-    let ray_d0 = normalize(c_far.xyz / c_far.w - ray_o0);
+    let ray_d0 = pt_safe_normalize(c_far.xyz / c_far.w - ray_o0, vec3<f32>(0.0, 1.0, 0.0));
     var primary_glass_prim = MISS;
     var primary_glass_t = 0.0;
     var primary_glass_surf = GpuTriSurface(vec4<f32>(0.0), vec4<f32>(0.0), vec4<f32>(0.0, 0.0, 1.0, 0.5));
@@ -1820,10 +1835,10 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
         albedo0 = albedo_s.rgb;
         material_ao0 = clamp(albedo_s.a, 0.0, 1.0);
         let normal_s = textureLoad(gbuffer_normal_rough, coord, 0);
-        n0 = normalize(normal_s.xyz);
+        n0 = pt_safe_normalize(normal_s.xyz, vec3<f32>(0.0, 0.0, 1.0));
         let edges = textureLoad(gbuffer_bent_normal, coord, 0);
         if (edges.w > 0.0) {
-            n0 = normalize(edges.xyz);
+            n0 = pt_safe_normalize(edges.xyz, n0);
         }
         rough0 = clamp(normal_s.w, PT_ROUGHNESS_FLOOR, 1.0);
         let mat0 = textureLoad(gbuffer_material, coord, 0);
@@ -1835,7 +1850,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
             emissive0 = vec3<f32>(pt_emissive_decode(emissive_enc.r), pt_emissive_decode(emissive_enc.g), pt_emissive_decode(emissive_enc.b));
         }
         geom_n0 = pt_oct_decode(textureLoad(gbuffer_geom_normal, coord, 0).xy);
-        view0 = normalize(pt.camera_pos.xyz - p0);
+        view0 = pt_safe_normalize(pt.camera_pos.xyz - p0, -ray_d0);
         if (dot(geom_n0, view0) < 0.0) {
             geom_n0 = -geom_n0;
         }
@@ -1984,8 +1999,8 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                         // Recalcula o peso Bernoulli com o mesmo fresnel_eff usado no sorteio.
                         let split_p = 0.5;
                         let branch_w2 = select((1.0 - fresnel_eff) / (1.0 - split_p), fresnel_eff / split_p, pick_refl);
-                        let old_w = select(2.0 * (1.0 - fresnel), 2.0 * fresnel, pick_refl);
-                        throughput = throughput * (branch_w2 / max(old_w, 1e-4));
+                        let old_w = max(select(2.0 * (1.0 - fresnel), 2.0 * fresnel, pick_refl), 1e-4);
+                        throughput = throughput * clamp(branch_w2 / old_w, 0.0, 4.0);
                     }
                     if (pick_refl) {
                         primary_glass_refl = primary_glass_split;
@@ -2171,8 +2186,9 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
             }
             var p_spec = select(clamp(w_spec / w_tot, 0.05, 0.98), 0.0, w_spec <= 1e-4);
             if (gathered) {
-                // Sobra só o lobo especular: superfície fosca o sorteia menos, sem viés.
-                p_spec = select(clamp(w_spec * 6.0, 0.25, 1.0), 0.0, w_spec <= 1e-4);
+                // Sobra só o lobo especular: metais e vidros/lacas usam piso maior sem penalizar a sala inteira.
+                let min_p = select(0.25, 0.55, metal > 0.5 || coat > 0.35);
+                p_spec = select(clamp(w_spec * 6.0, min_p, 1.0), 0.0, w_spec <= 1e-4);
             }
             if (foliage_trans > 0.0 && !gathered) {
                 p_spec = min(p_spec, 0.22);
@@ -2364,6 +2380,8 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
         }
     }
 
-    accum[px_idx] = vec4<f32>(mean_rgb, m2_luma);
-    textureStore(out_hdr, coord, vec4<f32>(min(mean_rgb, vec3<f32>(PT_HDR_F16_MAX)), 1.0));
+    let safe_mean = pt_sanitize_rgb(mean_rgb);
+    let safe_m2 = select(0.0, m2_luma, m2_luma >= 0.0 && m2_luma < 1e20);
+    accum[px_idx] = vec4<f32>(safe_mean, safe_m2);
+    textureStore(out_hdr, coord, vec4<f32>(min(safe_mean, vec3<f32>(PT_HDR_F16_MAX)), 1.0));
 }

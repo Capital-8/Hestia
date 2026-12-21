@@ -614,8 +614,8 @@ fn cs_idle_trace(@builtin(global_invocation_id) gid: vec3<u32>) {
             }
         }
     }
-    textureStore(idle_spec_out, vec2<i32>(px), vec4<f32>(min(g_mean, vec3<f32>(PT_HDR_F16_MAX)), g_dist));
-    textureStore(idle_opaque_out, vec2<i32>(px), vec4<f32>(min(o_mean, vec3<f32>(PT_HDR_F16_MAX)), o_dist));
+    textureStore(idle_spec_out, vec2<i32>(px), vec4<f32>(pt_sanitize_rgb(g_mean), g_dist));
+    textureStore(idle_opaque_out, vec2<i32>(px), vec4<f32>(pt_sanitize_rgb(o_mean), o_dist));
 
     }
 
@@ -1062,8 +1062,8 @@ fn cs_idle_surface_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
         }
     }
     let q_weight = floor(spec_weight * IDLE_SPEC_WEIGHT_STEPS + 0.5);
-    textureStore(idle_diff_out, coord, vec4<f32>(min(irr, vec3<f32>(PT_HDR_F16_MAX)), samples + 16.0 * q_weight));
-    textureStore(idle_opaque_out, coord, vec4<f32>(min(spec.rgb, vec3<f32>(PT_HDR_F16_MAX)), spec.a));
+    textureStore(idle_diff_out, coord, vec4<f32>(pt_sanitize_rgb(irr), samples + 16.0 * q_weight));
+    textureStore(idle_opaque_out, coord, vec4<f32>(pt_sanitize_rgb(spec.rgb), spec.a));
 }
 
 struct IdleFill {
