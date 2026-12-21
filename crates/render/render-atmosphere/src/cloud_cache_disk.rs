@@ -32,8 +32,9 @@ pub const PART_SUFFIX: &str = ".part";
 /// Máximo de entradas mantidas simultaneamente em disco (~33 MiB cada ≈ 264 MiB no teto).
 pub const MAX_CACHE_ENTRIES: usize = 8;
 
-/// Código do shader das nuvens: mudou qualquer linha ⇒ hash muda e o cache antigo é ignorado.
+/// Código dos shaders das nuvens: mudou qualquer linha ⇒ hash muda e o cache antigo é ignorado.
 const CLOUDS_WGSL_SOURCE: &str = include_str!("shaders/clouds.wgsl");
+const CLOUDS_LAYERS_WGSL_SOURCE: &str = include_str!("shaders/clouds_layers.wgsl");
 
 const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
@@ -44,11 +45,13 @@ fn fnv_push(hash: &mut u64, bytes: &[u8]) {
     }
 }
 
-/// Hash FNV-1a do conteúdo de `clouds.wgsl`.
+/// Hash FNV-1a do conteúdo de `clouds.wgsl` e `clouds_layers.wgsl`.
 #[must_use]
 pub fn shader_hash() -> u64 {
     let mut hash = FNV_OFFSET;
     fnv_push(&mut hash, CLOUDS_WGSL_SOURCE.as_bytes());
+    fnv_push(&mut hash, &[0xff]);
+    fnv_push(&mut hash, CLOUDS_LAYERS_WGSL_SOURCE.as_bytes());
     hash
 }
 
@@ -389,5 +392,13 @@ mod tests {
             .count();
         assert_eq!(count, 3);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn shader_hash_inclui_clouds_layers_wgsl() {
+        let mut only_clouds = FNV_OFFSET;
+        fnv_push(&mut only_clouds, CLOUDS_WGSL_SOURCE.as_bytes());
+        assert_ne!(shader_hash(), only_clouds);
+        assert_eq!(shader_hash(), shader_hash());
     }
 }

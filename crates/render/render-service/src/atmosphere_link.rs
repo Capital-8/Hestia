@@ -32,7 +32,7 @@ use render_atmosphere::cloud_noise_cache::{self, CloudNoiseJob, CloudNoisePoll};
 use render_atmosphere::cloud_noise_cpu::CloudNoiseFields;
 use render_atmosphere::clouds::{CloudCacheRun, CloudsGpu, CloudsUniform, LiveCloudsUniform, CLOUD_SHADOW_EXTENT_M};
 use render_atmosphere::clouds_cache::{
-    cache_key, cache_key_with_features, shadow_center, CloudCacheFeatures, CloudCacheKey, CLOUD_CACHE_ACCUM_SAMPLES, CLOUD_CACHE_BLOCKS_PER_FRAME,
+    cache_key, cache_key_with_features_and_wispiness, shadow_center, CloudCacheFeatures, CloudCacheKey, CLOUD_CACHE_ACCUM_SAMPLES, CLOUD_CACHE_BLOCKS_PER_FRAME,
     CLOUD_CACHE_HEIGHT, CLOUD_CACHE_WIDTH, CLOUD_SHADOW_BLOCKS_PER_FRAME, CLOUD_SHADOW_SIZE,
 };
 use render_atmosphere::clouds_cpu::{params_with_wind_and_time, wind_displacement_m, CloudLighting};
@@ -816,8 +816,10 @@ fn still_cloud_job(
     work: CaptureCloudWork,
 ) -> (CloudsUniform, CloudCacheKey, f32) {
     let params = params_with_wind_and_time(settings, current, seconds as f32);
-    let key = cache_key_with_features(&params, lighting, plan.steps.cloud, plan.steps.cloud_light, center, work.features());
+    let wisp = settings.atmosphere.clouds.effective_wispiness(params.variety);
+    let key = cache_key_with_features_and_wispiness(&params, lighting, plan.steps.cloud, plan.steps.cloud_light, center, work.features(), wisp);
     let frame = CloudsUniform::new(&params, lighting)
+        .with_wispiness(wisp)
         .with_march(plan.steps.cloud, plan.steps.cloud_light)
         .with_cache(CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT)
         .with_shadow(center, CLOUD_SHADOW_EXTENT_M, CLOUD_SHADOW_SIZE);
@@ -839,13 +841,15 @@ pub fn still_cloud_cache_key(
 ) -> CloudCacheKey {
     let (seconds, current) = resolve_cloud_clock(settings, true, 0.0, still_snapshot, last_preview);
     let params = params_with_wind_and_time(settings, current, seconds as f32);
-    cache_key_with_features(
+    let wisp = settings.atmosphere.clouds.effective_wispiness(params.variety);
+    cache_key_with_features_and_wispiness(
         &params,
         lighting,
         plan.steps.cloud,
         plan.steps.cloud_light,
         shadow_center(camera_pos),
         work.features(),
+        wisp,
     )
 }
 
@@ -883,6 +887,10 @@ fn cloud_target_signature(settings: &RenderSettings, steps: AtmosphereSteps, sha
     if a.clouds.is_layered() {
         hash_bytes(&mut hash, &[1]);
         hash_bytes(&mut hash, &canonical_f64(a.clouds.altocumulus_amount()).to_bits().to_le_bytes());
+    }
+    if let Some(wispiness) = a.clouds.wispiness {
+        hash_bytes(&mut hash, &[2]);
+        hash_bytes(&mut hash, &canonical_f64(wispiness).to_bits().to_le_bytes());
     }
     hash
 }
@@ -2292,7 +2300,9 @@ impl AtmosphereLink {
                     let recreated = clouds.ensure_live_sized(queue, self.width, self.height, true);
                     if k < CLOUD_LAYERED_STILL_TRACES || recreated {
                         let params = params_with_wind_and_time(settings, current, seconds as f32);
+                        let wisp = settings.atmosphere.clouds.effective_wispiness(params.variety);
                         let frame_live = CloudsUniform::new(&params, &lighting)
+                            .with_wispiness(wisp)
                             .with_march(plan.steps.cloud, plan.steps.cloud_light)
                             .with_cache(CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT)
                             .with_footprint(pixel_angle_rad(inv_view_proj, camera_pos, self.width, self.height));
@@ -2334,7 +2344,9 @@ impl AtmosphereLink {
                         }
                     }
                     let footprint_scale = if still_hd { 2.0 } else { CLOUD_LIVE_DOWNSCALE as f32 };
+                    let wisp = settings.atmosphere.clouds.effective_wispiness(params.variety);
                     let frame = CloudsUniform::new(&params, &lighting)
+                        .with_wispiness(wisp)
                         .with_march(march, light_march)
                         .with_cache(CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT)
                         .with_shadow(center, CLOUD_SHADOW_EXTENT_M, CLOUD_SHADOW_SIZE)
@@ -2498,8 +2510,18 @@ impl AtmosphereLink {
                     };
                     if decision.should_bake && (cloud_budget > 0 || shadow_budget > 0) {
                         let params = params_with_wind_and_time(settings, decision.baked_wind, decision.baked_time_s as f32);
-                        let key = cache_key(&params, &bake_lighting, march, light_march, center);
+                        let wisp = settings.atmosphere.clouds.effective_wispiness(params.variety);
+                        let key = cache_key_with_features_and_wispiness(
+                            &params,
+                            &bake_lighting,
+                            march,
+                            light_march,
+                            center,
+                            CloudCacheFeatures::ALL,
+                            wisp,
+                        );
                         let frame = CloudsUniform::new(&params, &bake_lighting)
+                            .with_wispiness(wisp)
                             .with_march(march, light_march)
                             .with_cache(CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT)
                             .with_shadow(center, CLOUD_SHADOW_EXTENT_M, CLOUD_SHADOW_SIZE);

@@ -113,6 +113,7 @@ struct Args {
     amostras: u32,
     modo: Modo,
     salvar_png: Option<PathBuf>,
+    settings_path: Option<PathBuf>,
 }
 
 fn ler_args() -> Result<Args, String> {
@@ -121,6 +122,7 @@ fn ler_args() -> Result<Args, String> {
     let mut amostras = 0_u32;
     let mut modo = Modo::Frio;
     let mut salvar_png: Option<PathBuf> = None;
+    let mut settings_path: Option<PathBuf> = None;
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
         match arg.as_str() {
@@ -140,11 +142,15 @@ fn ler_args() -> Result<Args, String> {
                 let valor = it.next().ok_or_else(|| "--salvar-png exige um caminho".to_owned())?;
                 salvar_png = Some(PathBuf::from(valor));
             }
+            "--settings" => {
+                let valor = it.next().ok_or_else(|| "--settings exige um caminho".to_owned())?;
+                settings_path = Some(PathBuf::from(valor));
+            }
             outro => posicionais.push(outro.to_owned()),
         }
     }
     if posicionais.len() != 4 {
-        return Err("uso: captura_perfil <scene.snapshot> <Rascunho|Boa|Alta|Máxima> <1080p|QHD> <saida.json> [--repeticoes N] [--amostras N] [--modo frio|app] [--salvar-png caminho.png]".to_owned());
+        return Err("uso: captura_perfil <scene.snapshot> <Rascunho|Boa|Alta|Máxima> <1080p|QHD> <saida.json> [--repeticoes N] [--amostras N] [--modo frio|app] [--salvar-png caminho.png] [--settings caminho.json]".to_owned());
     }
     let (nivel, nivel_rotulo) = nivel_de_captura(&posicionais[1])?;
     let (largura, altura, resolucao_rotulo) = resolucao(&posicionais[2])?;
@@ -160,6 +166,7 @@ fn ler_args() -> Result<Args, String> {
         amostras,
         modo,
         salvar_png,
+        settings_path,
     })
 }
 
@@ -189,8 +196,15 @@ fn executar() -> Result<(), String> {
     .map_err(|error| format!("câmera da cena: {error}"))?;
     let scene_revision = u32::try_from(snapshot.revision).map_err(|error| format!("revisão da cena: {error}"))?;
 
-    let settings: RenderSettings = serde_json::from_str(include_str!("../../../../tests/render/contract/fixtures/settings.default.json"))
-        .map_err(|error| format!("settings padrão: {error}"))?;
+    let settings: RenderSettings = if let Some(path) = &args.settings_path {
+        let raw = std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
+        let val: Value = serde_json::from_str(&raw).map_err(|error| format!("{}: JSON inválido: {error}", path.display()))?;
+        let inner = val.get("settings").cloned().unwrap_or(val);
+        serde_json::from_value(inner).map_err(|error| format!("{}: settings inválidos: {error}", path.display()))?
+    } else {
+        serde_json::from_str(include_str!("../../../../tests/render/contract/fixtures/settings.default.json"))
+            .map_err(|error| format!("settings padrão: {error}"))?
+    };
     let mut settings = settings;
     settings.quality.capture = args.nivel;
 

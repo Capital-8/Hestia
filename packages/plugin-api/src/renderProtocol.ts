@@ -258,6 +258,8 @@ export interface CloudSettings {
   haze?: number;
   /** Realce do céu em camadas (0.2.9, aditivo, 0..1). */
   skyBoost?: number;
+  /** Mistura de regimes e nuvens finas/esfumaçadas (aditivo, 0..1; 0 = céu legado). */
+  wispiness?: number;
 }
 export interface WindSettings { strength: number; direction: number }
 export interface FogSettings { density: number; height: number; steps: number }

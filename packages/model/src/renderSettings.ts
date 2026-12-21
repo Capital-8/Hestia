@@ -111,6 +111,8 @@ export interface RenderCloudSettings {
   haze?: number;
   /** Realce do céu em camadas (0..1): saturação/contraste só do céu. Aditivo: ausente = 0,3 no céu em camadas. */
   skyBoost?: number;
+  /** Mistura de regimes e nuvens finas/esfumaçadas (0..1; 0 = céu legado). Aditivo: ausente = automático. */
+  wispiness?: number;
 }
 
 /** Névoa padrão do céu em camadas (dia limpo; o céu de sempre equivale a 0,5). Espelho do Rust. */
@@ -1189,11 +1191,13 @@ function normalizeClouds(raw: unknown, path: string, ctx: NormalizeCtx): RenderC
   delete (out as unknown as Record<string, unknown>).preset;
   delete (out as unknown as Record<string, unknown>).haze;
   delete (out as unknown as Record<string, unknown>).skyBoost;
+  delete (out as unknown as Record<string, unknown>).wispiness;
   if (raw3.style === 'layered') out.style = 'layered';
   if (typeof raw3.altocumulus === 'number') out.altocumulus = numOf(raw3.altocumulus, 0, 0, 1, `${path}.altocumulus`, ctx);
   if (typeof raw3.preset === 'string' && (RENDER_CLOUD_PRESETS as readonly string[]).includes(raw3.preset)) out.preset = raw3.preset as RenderCloudPreset;
   if (typeof raw3.haze === 'number') out.haze = numOf(raw3.haze, 0.2, 0, 1, `${path}.haze`, ctx);
   if (typeof raw3.skyBoost === 'number') out.skyBoost = numOf(raw3.skyBoost, 0.3, 0, 1, `${path}.skyBoost`, ctx);
+  if (typeof raw3.wispiness === 'number') out.wispiness = numOf(raw3.wispiness, 0.6, 0, 1, `${path}.wispiness`, ctx);
   return out;
 }
 
@@ -2212,6 +2216,7 @@ const projectAtmosphere = (a: RenderAtmosphere): RenderAtmosphere => ({
     ...(typeof a.clouds.preset === 'string' ? { preset: a.clouds.preset } : {}),
     ...(typeof a.clouds.haze === 'number' ? { haze: a.clouds.haze } : {}),
     ...(typeof a.clouds.skyBoost === 'number' ? { skyBoost: a.clouds.skyBoost } : {}),
+    ...(typeof a.clouds.wispiness === 'number' ? { wispiness: a.clouds.wispiness } : {}),
   },
   wind: { strength: a.wind.strength, direction: a.wind.direction },
   fog: { density: a.fog.density, height: a.fog.height, steps: a.fog.steps },
