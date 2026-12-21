@@ -113,9 +113,21 @@ function classeVentoDaEspecie(sp: EspecieVegetacao): 'palm' | 'tree' | 'shrub' |
   return 'shrub';
 }
 
-function nomeInstancia(sp: EspecieVegetacao): string {
+/** Valor estável em [0, 1) a partir do id: a mesma planta balança sempre igual, plantas diferentes fora de sincronia. */
+function sorteioDoId(id: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i += 1) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
+  h = Math.imul(h ^ (h >>> 16), 2246822507);
+  h = Math.imul(h ^ (h >>> 13), 3266489909);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+function nomeInstancia(sp: EspecieVegetacao, id: string): string {
   const k = classeVentoDaEspecie(sp);
-  return `veg|t=ffffff|w=0.17|a=${sp.pesoVento.toFixed(2)}${sp.grupo === 'palmeiras' ? '|p=1' : ''}|k=${k}`;
+  const fase = sorteioDoId(id);
+  // Cada planta também cede um pouco mais ou menos que a vizinha (±15%).
+  const amplitude = sp.pesoVento * (0.85 + 0.3 * sorteioDoId(`${id}#a`));
+  return `veg|t=ffffff|w=${fase.toFixed(3)}|a=${amplitude.toFixed(2)}${sp.grupo === 'palmeiras' ? '|p=1' : ''}|k=${k}`;
 }
 
 /**
@@ -188,7 +200,7 @@ export function conteudoDeVegetacao(p: Project, ocultos?: ReadonlySet<Id>): Cont
       out.entities.push({
         id: `veg:${q.id}`,
         kind: 'vegetation',
-        name: nomeInstancia(sp),
+        name: nomeInstancia(sp, q.id),
         visible: true,
         transform: matrizDaInstancia(q.at.x, q.at.y, q.z, q.giro, sxy, sz),
         materialIds: ids,
@@ -224,7 +236,7 @@ export function conteudoDeVegetacao(p: Project, ocultos?: ReadonlySet<Id>): Cont
       out.entities.push({
         id: `vine:${t.id}:${i}`,
         kind: 'vine',
-        name: nomeInstancia(sp),
+        name: nomeInstancia(sp, `${t.id}:${i}`),
         visible: true,
         transform: matrizDaInstancia(f.pos[0], f.pos[1], f.pos[2], yaw, f.escala, f.escala),
         materialIds: ids,
