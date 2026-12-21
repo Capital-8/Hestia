@@ -7,6 +7,7 @@ import { Group, NumField, Row, TextField } from './fields.tsx';
 import { LevelField } from './LevelField.tsx';
 import { TypeSelector } from './TypeSelector.tsx';
 import { IndicadorArmaduraPropria } from './SecaoArmaduraElemento.tsx';
+import { MarcaEstruturalIdentity } from './MarcaEstruturalIdentity.tsx';
 import { pileOptions } from './typeOptions.ts';
 
 function common<T, K>(items: T[], get: (t: T) => K): { value: K; mixed: boolean } {
@@ -25,7 +26,6 @@ export function PileProperties({ items }: { items: Pile[] }): ReactElement {
   const typeId = common(items, (x) => x.typeId);
   const length = common(items, (x) => x.length);
   const topOffset = common(items, (x) => x.topOffset ?? 0);
-  const marca = common(items, (x) => x.marca ?? '');
   const comments = common(items, (x) => x.comments);
   const single = items.length === 1 ? items[0]! : null;
   const tipo = single ? (pileTypeMap(p)[single.typeId] ?? findPileType(p, single.typeId)) : null;
@@ -62,7 +62,7 @@ export function PileProperties({ items }: { items: Pile[] }): ReactElement {
         ) : null}
       </Group>
       <Group title={t('prd_pgrp_identity')} open={false}>
-        <Row label={t('prd_fld_mark')} htmlFor="pile-mark"><TextField id="pile-mark" value={marca.value} mixed={marca.mixed} onCommit={(v) => patch(ids, { marca: v })} /></Row>
+        <MarcaEstruturalIdentity items={items} fieldId="pile-mark" project={p} />
         <Row label={t('prd_fld_comments')} htmlFor="pile-comm"><TextField id="pile-comm" value={comments.value} mixed={comments.mixed} onCommit={(v) => patch(ids, { comments: v })} /></Row>
       </Group>
     </>

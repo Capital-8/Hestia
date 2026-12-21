@@ -12,6 +12,7 @@ import { TerrainTypeDialog } from './TerrainTypeDialog.tsx';
 import { FootingScheduleDialog } from './FootingScheduleDialog.tsx';
 import { FootingTypeDialog } from './FootingTypeDialog.tsx';
 import { PileTypeDialog } from './PileTypeDialog.tsx';
+import { RenumerarMarcasDialog } from './RenumerarMarcasDialog.tsx';
 import { TagAllDialog } from './TagAllDialog.tsx';
 import { TagFamiliesDialog } from './TagFamiliesDialog.tsx';
 import { RoomLabelFamiliesDialog } from './RoomLabelFamiliesDialog.tsx';
@@ -25,6 +26,8 @@ export function DialogoExtra({ kind, arg }: { kind: DialogKind; arg: string | nu
       return <RoomLabelFamiliesDialog />;
     case 'tagAll':
       return <TagAllDialog />;
+    case 'renumerarMarcas':
+      return <RenumerarMarcasDialog />;
     case 'textFamilies':
       return <TextFamiliesDialog />;
     case 'spotFamilies':

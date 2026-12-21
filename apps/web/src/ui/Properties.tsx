@@ -100,6 +100,7 @@ import { BeamProperties } from './BeamProperties.tsx';
 import { FootingProperties } from './FootingProperties.tsx';
 import { PileProperties } from './PileProperties.tsx';
 import { IndicadorArmaduraPropria } from './SecaoArmaduraElemento.tsx';
+import { MarcaEstruturalIdentity } from './MarcaEstruturalIdentity.tsx';
 import { ComponentProperties } from './ComponentProperties.tsx';
 import { NovoCircuitoComSelecao } from './circuitos/NovoCircuitoComSelecao.tsx';
 import { FurnitureProps } from './FurnitureProps.tsx';
@@ -279,7 +280,6 @@ function WallProps({ walls }: { walls: Wall[] }): ReactElement {
   const noE = common(walls, (w) => w.noJoinEnd);
   const sag = common(walls, (w) => w.sag);
   const tilt = common(walls, (w) => wallTiltOf(w));
-  const marca = common(walls, (w) => w.marca ?? '');
   const comments = common(walls, (w) => w.comments);
   const single = walls.length === 1 ? walls[0]! : null;
   const wt = single ? wallType(p, single) : null;
@@ -365,7 +365,7 @@ function WallProps({ walls }: { walls: Wall[] }): ReactElement {
         </Group>
       )}
       <Group title={t('prc_pgrp_identity')} stateKey="identity" open={false}>
-        <Row label={t('prd_fld_mark')} htmlFor="p-mark"><TextField id="p-mark" value={marca.value} mixed={marca.mixed} onCommit={(v) => patch(ids, { marca: v })} /></Row>
+        <MarcaEstruturalIdentity items={walls} fieldId="p-mark" project={p} />
         <Row label={t('prc_fld_comments')} htmlFor="p-comm"><TextField id="p-comm" value={comments.value} mixed={comments.mixed} onCommit={(v) => patch(ids, { comments: v })} /></Row>
       </Group>
     </>

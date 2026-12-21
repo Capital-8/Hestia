@@ -1,0 +1,17 @@
+/* Diálogo "Renumerar marcas": só tokens do tema, sem estilo inline. */
+.rnm-col { display: flex; flex-direction: column; gap: 10px; }
+.rnm-opcoes { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: flex-end; }
+.rnm-campo { display: flex; flex-direction: column; gap: 4px; min-width: 150px; }
+.rnm-campo-largo { flex: 1 1 320px; }
+.rnm-rotulo { font-size: 12px; color: var(--fg-soft); }
+.rnm-caixas { flex-direction: row; flex-wrap: wrap; gap: 12px; align-items: center; min-height: 26px; }
+.rnm-preview-head { font-size: 12px; font-weight: 600; color: var(--fg); }
+.rnm-scroll { max-height: 300px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; }
+.rnm-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.rnm-table thead th { position: sticky; top: 0; text-align: left; padding: 5px 8px; color: var(--fg-soft); background: var(--panel); border-bottom: 1px solid var(--line); }
+.rnm-table td { padding: 4px 8px; border-bottom: 1px solid var(--line-soft, var(--line)); }
+.rnm-mono { font-family: var(--font-mono); }
+.rnm-row.rnm-mudou { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.rnm-row.rnm-mudou .rnm-nova { color: var(--accent); font-weight: 600; }
+.rnm-row.rnm-fixa { color: var(--fg-soft); }
+.rnm-row.rnm-conflito { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); font-weight: 600; }

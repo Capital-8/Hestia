@@ -273,6 +273,10 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
       return 'Numerar marcas';
     case 'setMarcasEstruturais':
       return 'Numerar marcas';
+    case 'setMarcaEstrutural':
+      return 'Editar marca estrutural';
+    case 'trocarMarcasEstruturais':
+      return 'Trocar marcas estruturais';
     case 'setElementArmadura':
       return 'Editar armadura do elemento';
     case 'setArmaduraPosicoes':

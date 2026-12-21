@@ -594,6 +594,8 @@ export interface Wall {
   order: number;
   /** Marca estrutural opcional da parede (ex.: PA1), única por tipo de elemento. Ausente = sem marca estrutural. */
   marca?: string;
+  /** Marca travada por edição manual: a renumeração nunca a altera e reserva o número. Ausente = falsa. */
+  marcaFixa?: boolean;
   /** Armadura própria da parede (substitui a do tipo quando presente; `[]` = sem barras). Ausente = usa a do tipo. */
   armadura?: ArmaduraDef[];
   /** Recobrimento padrão próprio (mm) para as regras desta parede; substitui o do tipo quando presente. Ausente = usa o do tipo. */
@@ -678,6 +680,8 @@ export interface Floor {
   order: number;
   /** Marca estrutural opcional do piso (ex.: PI1), única por tipo de elemento. Ausente = sem marca estrutural. */
   marca?: string;
+  /** Marca travada por edição manual: a renumeração nunca a altera e reserva o número. Ausente = falsa. */
+  marcaFixa?: boolean;
   /** Armadura própria do piso (substitui a do tipo quando presente; `[]` = sem barras). Ausente = usa a do tipo. */
   armadura?: ArmaduraDef[];
   /** Recobrimento padrão próprio (mm) para as regras deste piso; substitui o do tipo quando presente. Ausente = usa o do tipo. */
@@ -735,6 +739,8 @@ export interface Slab {
   order: number;
   /** Marca estrutural opcional da laje (ex.: LJ1), única por tipo de elemento. Ausente = sem marca estrutural. */
   marca?: string;
+  /** Marca travada por edição manual: a renumeração nunca a altera e reserva o número. Ausente = falsa. */
+  marcaFixa?: boolean;
   /** Armadura própria da laje (substitui a do tipo quando presente; `[]` = sem barras). Ausente = usa a do tipo. */
   armadura?: ArmaduraDef[];
   /** Recobrimento padrão próprio (mm) para as regras desta laje; substitui o do tipo quando presente. Ausente = usa a do tipo. */

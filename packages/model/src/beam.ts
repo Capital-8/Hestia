@@ -43,6 +43,8 @@ export interface Beam {
   order: number;
   /** Marca estrutural opcional do elemento (ex.: V1), única por tipo de elemento. Ausente = sem marca estrutural. */
   marca?: string;
+  /** Marca travada por edição manual: a renumeração nunca a altera e reserva o número. Ausente = falsa. */
+  marcaFixa?: boolean;
   /** Armadura própria do elemento (substitui a do tipo quando presente; `[]` = sem barras). Ausente = usa a do tipo. */
   armadura?: ArmaduraDef[];
   /** Recobrimento padrão próprio (mm) para as regras deste elemento; substitui o do tipo quando presente. Ausente = usa o do tipo. */

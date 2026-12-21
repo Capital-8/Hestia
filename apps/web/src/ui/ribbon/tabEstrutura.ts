@@ -50,6 +50,7 @@ export const TAB_ESTRUTURA: RibbonTab = {
       'est-detalhamento',
       t('Detalhamento', 'Detailing'),
       act('numerarMarcasEstruturais', 'large', t('Numerar marcas', 'Number marks')),
+      act('renumerarMarcasEstruturais', 'large', t('Renumerar marcas…', 'Renumber marks…')),
       act('tabelaFerros', 'large', t('Tabela de ferros', 'Rebar schedule')),
       act('pranchaDetalhamento', 'large'),
       act('etiquetarArmaduras', 'large', t('Etiquetar armaduras', 'Tag reinforcement')),

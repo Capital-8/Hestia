@@ -11,6 +11,7 @@ import { LevelField } from './LevelField.tsx';
 import { OutlineGroup } from './OutlineGroup.tsx';
 import { TypeSelector } from './TypeSelector.tsx';
 import { IndicadorArmaduraPropria } from './SecaoArmaduraElemento.tsx';
+import { MarcaEstruturalIdentity } from './MarcaEstruturalIdentity.tsx';
 import { floorOptions } from './typeOptions.ts';
 
 
@@ -40,7 +41,6 @@ export function FloorProperties({ floors }: { floors: Floor[] }): ReactElement {
   const ids = floors.map((f) => f.id);
   const typeId = common(floors, (f) => f.typeId);
   const offset = common(floors, (f) => f.heightOffset);
-  const marca = common(floors, (f) => f.marca ?? '');
   const comments = common(floors, (f) => f.comments);
   const single = floors.length === 1 ? floors[0]! : null;
   const type = typeId.mixed ? null : p.floorTypes[typeId.value];
@@ -102,7 +102,7 @@ export function FloorProperties({ floors }: { floors: Floor[] }): ReactElement {
         )}
       </Group>
       <Group title={t('prd_pgrp_identity')} open={false}>
-        <Row label={t('prd_fld_mark')} htmlFor="p-fmark"><TextField id="p-fmark" value={marca.value} mixed={marca.mixed} onCommit={(v) => patch(ids, { marca: v })} /></Row>
+        <MarcaEstruturalIdentity items={floors} fieldId="p-fmark" project={p} />
         <Row label={t('prd_fld_comments')} htmlFor="p-fcomm"><TextField id="p-fcomm" value={comments.value} mixed={comments.mixed} onCommit={(v) => patch(ids, { comments: v })} /></Row>
       </Group>
     </>

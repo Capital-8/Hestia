@@ -199,12 +199,15 @@ export function aplicarMarcaEArmaduraDeCopia(p: Project, pares: ReadonlyArray<{ 
 
 /** Valida os campos aditivos de instância (marca, armadura própria, recobrimento próprio). */
 export function validarCamposInstancia(
-  o: { marca?: unknown; armadura?: unknown; recobrimentoMm?: unknown; armaduraPosicoes?: unknown },
+  o: { marca?: unknown; marcaFixa?: unknown; armadura?: unknown; recobrimentoMm?: unknown; armaduraPosicoes?: unknown },
   what: string,
   lang: Lang = 'pt',
 ): void {
   if (o.marca !== undefined && typeof o.marca !== 'string') {
     throw new Error(lang === 'pt' ? `Marca de ${what} deve ser texto.` : `Mark of ${what} must be text.`);
+  }
+  if (o.marcaFixa !== undefined && typeof o.marcaFixa !== 'boolean') {
+    throw new Error(lang === 'pt' ? `Marca fixa de ${what} deve ser booleana.` : `Fixed mark of ${what} must be boolean.`);
   }
   if (o.armadura !== undefined) {
     const issues = validarArmadura(o.armadura, `Armadura de ${what}`);
@@ -289,6 +292,9 @@ export function checkStructuralFields(o: Record<string, unknown>, what: string):
   }
   if (o.marca !== undefined && typeof o.marca !== 'string') {
     throw new Error(`Campo "marca" de ${what} deve ser texto.`);
+  }
+  if (o.marcaFixa !== undefined && typeof o.marcaFixa !== 'boolean') {
+    throw new Error(`Campo "marcaFixa" de ${what} deve ser booleano.`);
   }
   if (o.armaduraPosicoes !== undefined) {
     const issue = issueArmaduraPosicoes(o.armaduraPosicoes, what, 'pt');

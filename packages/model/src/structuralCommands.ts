@@ -15,6 +15,7 @@ import {
   validarCamposInstancia,
   type MarcaEstruturalAtribuicao,
 } from './camposEstruturais.ts';
+import { mesmaCategoriaEstrutural } from './renumeracaoMarcas.ts';
 import type { ValidationIssue } from './validate.ts';
 
 export * from './camposEstruturais.ts';
@@ -33,6 +34,8 @@ export type StructuralCommand =
   | { type: 'upsertPileType'; pileType: PileType }
   | { type: 'deletePileType'; id: Id }
   | { type: 'setMarcasEstruturais'; assignments: MarcaEstruturalAtribuicao[] }
+  | { type: 'setMarcaEstrutural'; id: Id; marca: string; marcaFixa?: boolean }
+  | { type: 'trocarMarcasEstruturais'; idA: Id; idB: Id }
   | { type: 'setElementArmadura'; ids: Id[]; armadura: ArmaduraDef[] | null; recobrimentoMm?: number | null }
   | { type: 'setArmaduraPosicoes'; ids: Id[]; posicoes: Record<string, number> | null };
 
@@ -159,6 +162,29 @@ export function applyStructuralCommand(p: Project, c: Command, lang: Lang = 'pt'
         if (typeof a.marca !== 'string') throw new Error('Marca estrutural deve ser texto.');
         e.marca = a.marca;
       }
+      return true;
+    }
+    case 'setMarcaEstrutural': {
+      const e = p.elements[c.id];
+      if (!isElementoEstrutural(e)) throw new Error(`Elemento estrutural inexistente: ${c.id}.`);
+      if (typeof c.marca !== 'string') throw new Error('Marca estrutural deve ser texto.');
+      if (c.marcaFixa !== undefined && typeof c.marcaFixa !== 'boolean') throw new Error('Marca fixa deve ser booleana.');
+      e.marca = c.marca;
+      if (c.marcaFixa !== undefined) e.marcaFixa = c.marcaFixa;
+      return true;
+    }
+    case 'trocarMarcasEstruturais': {
+      const a = p.elements[c.idA];
+      const b = p.elements[c.idB];
+      if (!isElementoEstrutural(a) || !isElementoEstrutural(b)) throw new Error('Elemento estrutural inexistente.');
+      if (a.id === b.id) return true;
+      if (!mesmaCategoriaEstrutural(p, a, b)) throw new Error('Só é possível trocar marcas entre elementos do mesmo tipo.');
+      const marcaA = typeof a.marca === 'string' ? a.marca : '';
+      const marcaB = typeof b.marca === 'string' ? b.marca : '';
+      a.marca = marcaB;
+      b.marca = marcaA;
+      a.marcaFixa = true;
+      b.marcaFixa = true;
       return true;
     }
     case 'setElementArmadura': {
@@ -343,6 +369,14 @@ export function structuralIssues(p: Project): ValidationIssue[] {
           severity: 'error',
           code: 'marca-invalid',
           message: `Marca estrutural do elemento ${e.id} deve ser texto`,
+          elementId: e.id,
+        });
+      }
+      if (e.marcaFixa !== undefined && typeof (e as { marcaFixa?: unknown }).marcaFixa !== 'boolean') {
+        issues.push({
+          severity: 'error',
+          code: 'marca-fixa-invalid',
+          message: `Marca fixa do elemento ${e.id} deve ser booleana`,
           elementId: e.id,
         });
       }

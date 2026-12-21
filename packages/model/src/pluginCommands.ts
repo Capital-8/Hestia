@@ -266,7 +266,7 @@ function checkCommand(sc: Scope, c: Record<string, unknown>): void {
     checkIds(sc, c.ids);
     checkPatch(c.patch);
     const patch = c.patch;
-    if (isObj(patch) && ['estrutural', 'armadura', 'recobrimentoMm', 'marca', 'armaduraPosicoes'].some((k) => k in patch)) {
+    if (isObj(patch) && ['estrutural', 'armadura', 'recobrimentoMm', 'marca', 'marcaFixa', 'armaduraPosicoes'].some((k) => k in patch)) {
       checkStructuralFields(patch, 'patch do elemento');
     }
   } else if (ID_ONLY.has(type)) {

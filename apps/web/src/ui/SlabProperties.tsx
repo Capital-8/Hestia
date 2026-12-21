@@ -11,6 +11,7 @@ import { LevelField } from './LevelField.tsx';
 import { OutlineGroup } from './OutlineGroup.tsx';
 import { TypeSelector } from './TypeSelector.tsx';
 import { IndicadorArmaduraPropria } from './SecaoArmaduraElemento.tsx';
+import { MarcaEstruturalIdentity } from './MarcaEstruturalIdentity.tsx';
 import { slabOptions } from './typeOptions.ts';
 import { registrarTipoLajeEstruturalEscolhido } from '../editor/lajeEstrutural.ts';
 
@@ -63,7 +64,6 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
   const offset = common(slabs, (s) => s.heightOffset);
   const percent = common(slabs, (s) => s.slope?.percent ?? null);
   const hasSlope = slabs.some((s) => s.slope !== null);
-  const marca = common(slabs, (s) => s.marca ?? '');
   const comments = common(slabs, (s) => s.comments);
   const single = slabs.length === 1 ? slabs[0]! : null;
   const type = typeId.mixed ? null : p.slabTypes[typeId.value];
@@ -143,7 +143,7 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
         )}
       </Group>
       <Group title={t('prd_pgrp_identity')} open={false}>
-        <Row label={t('prd_fld_mark')} htmlFor="p-smark"><TextField id="p-smark" value={marca.value} mixed={marca.mixed} onCommit={(v) => patch(ids, { marca: v })} /></Row>
+        <MarcaEstruturalIdentity items={slabs} fieldId="p-smark" project={p} />
         <Row label={t('prd_fld_comments')} htmlFor="p-scomm"><TextField id="p-scomm" value={comments.value} mixed={comments.mixed} onCommit={(v) => patch(ids, { comments: v })} /></Row>
       </Group>
     </>
