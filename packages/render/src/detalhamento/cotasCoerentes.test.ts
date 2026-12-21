@@ -111,3 +111,14 @@ describe('quantidade por direção (a chamada não pode dobrar o total)', () => 
     }
   });
 });
+
+describe('numeração única do conjunto pilar + sapata', () => {
+  it('nenhuma posição da sapata repete um número do pilar, e o pilar cita o número que a sapata usa', () => {
+    E.sapatas.forEach((sapata, i) => {
+      const doPilar = posicoesComBarrasDoElemento(E.project, E.pilares[i]!).map((p) => p.posicao.numero);
+      const daSapata = posicoesComBarrasDoElemento(E.project, sapata).map((p) => p.posicao.numero);
+      expect(daSapata.filter((n) => doPilar.includes(n)), sapata).toEqual([]);
+      expect(Math.min(...daSapata)).toBe(Math.max(...doPilar) + 1);
+    });
+  });
+});

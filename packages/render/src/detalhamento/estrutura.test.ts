@@ -99,11 +99,12 @@ describe('pilar', () => {
 describe('sapata', () => {
   it('planta e corte A 1:25 mais as formas das barras dobradas', () => {
     const d = detalharSapata(E.project, 's_p1', EN);
-    expect(ids(d)).toEqual(expect.arrayContaining(['planta', 'corte-A', 'forma-N1', 'forma-N2', 'forma-N3']));
+    // Pilar P1 usa N1 e N2: a sapata dele começa em N3 (numeração única do conjunto).
+    expect(ids(d)).toEqual(expect.arrayContaining(['planta', 'corte-A', 'forma-N3', 'forma-N4', 'forma-N5']));
     expect(des(d, 'planta').textoEscala).toBe('SCALE 1:25');
     expect(textos(des(d, 'planta'))).toEqual(expect.arrayContaining(['150', '120', 'A']));
     const t = textos(des(d, 'corte-A'));
-    expect(t.some((x) => /^14 N1 ø8\.0 c\/12 C=\d+$/.test(x))).toBe(true);
+    expect(t.some((x) => /^14 N3 ø8\.0 c\/12 C=\d+$/.test(x))).toBe(true);
     expect(t).toEqual(expect.arrayContaining(['50', '-50', '-100']));
   });
 
