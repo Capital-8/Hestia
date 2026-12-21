@@ -45,6 +45,14 @@ export const ALPHA_ARMADURA_OCULTA = 0.6;
 export const DASH_ARMADURA_OCULTA = [5, 3] as const;
 /** Transparência do contorno tênue da vista quando `isolar` esconde o desenho normal. */
 export const ALPHA_CONTORNO_ISOLADO = 0.25;
+/** Piso de legibilidade (px) dos pontos da armadura de pele, que são finos e numerosos no corte. */
+export const DIAMETRO_MIN_PX_PELE = 3;
+/** Margem (mm de papel) do halo claro em volta de barras e pontos de armadura. */
+export const HALO_ARMADURA_MARGEM_MM = 0.12;
+/** Transparência do halo claro (levemente translúcido para não apagar o contorno do concreto). */
+export const HALO_ARMADURA_ALPHA = 0.85;
+/** Comprimento mínimo (mm de papel) do trecho reto (ponta) do gancho de estribo de 135° no corte. */
+export const COMPRIMENTO_MIN_PONTA_GANCHO_MM = 1.5;
 
 export interface SectionArmadurasOptions {
   /** Modo global das armaduras (o mesmo do 3D). `off` não desenha nada. */
@@ -67,6 +75,10 @@ export interface SectionArmadurasOptions {
   ladosDot?: number;
   /** Força o modo da vista quando não há `SectionView` (padrão: `corte`). */
   modoVista?: ModoVista;
+  /** Cor do halo claro atrás das barras/pontos (padrão `#ffffff`; a vista passa a cor do papel). */
+  haloColor?: string;
+  /** Halo claro atrás de barras e pontos; padrão `true`. */
+  halo?: boolean;
 }
 
 export interface ProjecaoArmadurasSecao {
@@ -168,6 +180,31 @@ function poligonoDoDot(p: PrimitivaDot, raioM: number, lados: number): MultiPoly
  * espessura em mm de papel derivada da bitola e piso legível, dots como círculos preenchidos com diâmetro mínimo em
  * papel, ocultas tracejadas e mais claras (e sempre depois das visíveis na mesma camada).
  */
+/** Ponta do gancho de estribo com comprimento mínimo em papel, preservando ângulo e direção do modelo. */
+function pontosDaLinhaComGanchoLegivel(linha: PrimitivaLinha, escala: number): { a: { x: number; y: number }; b: { x: number; y: number } } {
+  let a = { x: linha.a.u, y: linha.a.v };
+  let b = { x: linha.b.u, y: linha.b.v };
+  const g = linha.gancho;
+  if (
+    g &&
+    g.ponta &&
+    g.anguloGraus === 135 &&
+    (linha.papel === 'estribo' || linha.papel === 'estriboVertical')
+  ) {
+    const minM = (COMPRIMENTO_MIN_PONTA_GANCHO_MM * escala) / 1000;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len = Math.hypot(dx, dy);
+    if (len < minM - 1e-9 && len > 1e-9) {
+      const ux = dx / len;
+      const uy = dy / len;
+      if (g.pontaEm === 'a') a = { x: b.x - ux * minM, y: b.y - uy * minM };
+      else b = { x: a.x + ux * minM, y: a.y + uy * minM };
+    }
+  }
+  return { a, b };
+}
+
 export function opsDeArmadurasDaSecao(input: {
   project: Project;
   section: SectionResult;
@@ -179,6 +216,7 @@ export function opsDeArmadurasDaSecao(input: {
   const { project, section, view, opts } = input;
   const proj = projetarArmadurasDaSecao(project, section, view, opts);
   const fills: FillOp[] = [];
+  const halos: StrokeOp[] = [];
   const strokes: StrokeOp[] = [];
   if (opts.modo === 'off') return { ...proj, fills, strokes };
 
@@ -200,6 +238,9 @@ export function opsDeArmadurasDaSecao(input: {
     typeof opts.ladosDot === 'number' && Number.isFinite(opts.ladosDot)
       ? Math.min(64, Math.max(6, Math.round(opts.ladosDot)))
       : LADOS_DOT_ARMADURA;
+  const haloAtivo = opts.halo !== false;
+  const haloColor = opts.haloColor ?? '#ffffff';
+  const haloMargemM = (HALO_ARMADURA_MARGEM_MM * escala) / 1000;
 
   // Ocultas primeiro na camada; visíveis por cima.
   const ordenadas = [
@@ -212,14 +253,28 @@ export function opsDeArmadurasDaSecao(input: {
     const bitola = Number.isFinite(prim.bitolaMm) && prim.bitolaMm > 0 ? prim.bitolaMm : 0;
     if (prim.tipo === 'dot') {
       // Diâmetro real em metros (`bitolaMm / 1000`); piso em px só quando o zoom distante deixaria o dot minúsculo.
+      // A pele tem piso um pouco maior para os pontos não sumirem na hachura do concreto.
       const diaRealM = bitola > 0 ? bitola / 1000 : (DIAMETRO_MIN_ARMADURA_MM * escala) / 1000;
-      const pisoZoomM = diametroMinPx > 0 && zoom > 0 ? diametroMinPx / zoom : 0;
+      const pisoPx = prim.papel === 'pele' ? Math.max(diametroMinPx, DIAMETRO_MIN_PX_PELE) : diametroMinPx;
+      const pisoZoomM = pisoPx > 0 && zoom > 0 ? pisoPx / zoom : 0;
       const pisoPapelM = diametroMinMm !== undefined ? (diametroMinMm * escala) / 1000 : 0;
       const raioM = Math.max(diaRealM, pisoZoomM, pisoPapelM) / 2;
+      if (haloAtivo && raioM > 0) {
+        const anel = poligonoDoDot(prim, raioM + haloMargemM / 2, lados)[0]![0]!;
+        halos.push({
+          pts: anel,
+          closed: true,
+          ...espessuraDePapel(HALO_ARMADURA_MARGEM_MM, zoom, escala),
+          color: haloColor,
+          alpha: oculta ? HALO_ARMADURA_ALPHA * 0.45 : HALO_ARMADURA_ALPHA,
+          role: 'armaduraHalo',
+        });
+      }
       fills.push({
         polygons: poligonoDoDot(prim, raioM, lados),
         color,
         alpha: oculta ? ALPHA_ARMADURA_OCULTA : 1,
+        role: 'armadura:dot',
       });
       continue;
     }
@@ -228,11 +283,19 @@ export function opsDeArmadurasDaSecao(input: {
     const larguraRealMm = bitola > 0 ? bitola / escala : LARGURA_MIN_ARMADURA_MM;
     const larguraMm = Math.max(larguraRealMm, larguraMinMm ?? 0);
     const espessura = espessuraDePapel(larguraMm, zoom, escala);
+    const { a, b } = pontosDaLinhaComGanchoLegivel(linha, escala);
+    if (haloAtivo) {
+      halos.push({
+        pts: [a, b],
+        closed: false,
+        ...espessuraDePapel(larguraMm + 2 * HALO_ARMADURA_MARGEM_MM, zoom, escala),
+        color: haloColor,
+        alpha: oculta ? HALO_ARMADURA_ALPHA * 0.45 : HALO_ARMADURA_ALPHA,
+        role: 'armaduraHalo',
+      });
+    }
     strokes.push({
-      pts: [
-        { x: linha.a.u, y: linha.a.v },
-        { x: linha.b.u, y: linha.b.v },
-      ],
+      pts: [a, b],
       closed: false,
       ...espessura,
       color,
@@ -243,5 +306,5 @@ export function opsDeArmadurasDaSecao(input: {
       role: `armadura:${linha.papel}`,
     });
   }
-  return { ...proj, fills, strokes };
+  return { ...proj, fills, strokes: [...halos, ...strokes] };
 }

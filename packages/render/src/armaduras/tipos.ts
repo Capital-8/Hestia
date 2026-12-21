@@ -66,6 +66,18 @@ export type EstadoPrimitiva = 'visivel' | 'oculta';
 /** `corte`: barra cortada/contida no plano de corte; `projecao`: vista projetada (além do plano ou ponta). */
 export type MotivoPrimitiva = 'corte' | 'projecao';
 
+/** Metadados de um segmento que faz parte de um gancho/dobra (ponta reta ou arco). Aditivo. */
+export interface GanchoPrimitivaArmadura {
+  /** Ângulo do gancho em graus (90, 135 ou 180). */
+  anguloGraus: number;
+  /** Trecho reto do gancho no modelo (m). */
+  comprimentoRetoM: number;
+  /** Verdadeiro no trecho reto da ponta (a UI pode garantir legibilidade mínima em papel). */
+  ponta: boolean;
+  /** Extremidade livre da ponta reta, quando `ponta` é verdadeiro. */
+  pontaEm?: 'a' | 'b';
+}
+
 /** Campos comuns de dots e linhas. */
 export interface PrimitivaArmaduraBase {
   /** Id determinístico da primitiva: `${barra.id}:s${segmento}:${tipo}`. */
@@ -83,6 +95,8 @@ export interface PrimitivaArmaduraBase {
   motivo: MotivoPrimitiva;
   /** Profundidade (m) do ponto/segmento em relação ao plano (0 no plano de corte). */
   profundidadeM: number;
+  /** Gancho/dobra a que o segmento pertence, quando há (aditivo). */
+  gancho?: GanchoPrimitivaArmadura;
 }
 
 /** Barra vista de frente/ponta ou cortada pelo plano: círculo de diâmetro igual à bitola. */

@@ -383,7 +383,7 @@ function desenharGrupo(ctx: CanvasRenderingContext2D, g: SheetGroup, p: SheetPla
     ctx.rect(papelX(p, g.clip.x), papelY(p, g.clip.y + g.clip.h), g.clip.w * p.scale, g.clip.h * p.scale);
     ctx.clip();
   }
-  for (const f of g.fills) {
+  const preenche = (f: SheetGroup['fills'][number]): void => {
     ctx.beginPath();
     for (const poly of f.polygons) {
       for (const ring of poly) {
@@ -396,10 +396,12 @@ function desenharGrupo(ctx: CanvasRenderingContext2D, g: SheetGroup, p: SheetPla
     }
     ctx.fillStyle = f.color;
     ctx.fill('evenodd');
-  }
+  };
+  const aposHachura = (f: SheetGroup['fills'][number]): boolean => (f.role ?? '').startsWith('armadura:');
+  for (const f of g.fills) if (!aposHachura(f)) preenche(f);
   for (const im of g.images ?? []) desenharImagem(ctx, im, p);
-  for (const s of g.paths) {
-    if (s.pts.length < 2) continue;
+  const traca = (s: SheetGroup['paths'][number]): void => {
+    if (s.pts.length < 2) return;
     const [first, ...rest] = s.pts;
     ctx.beginPath();
     ctx.moveTo(papelX(p, first!.x), papelY(p, first!.y));
@@ -409,7 +411,11 @@ function desenharGrupo(ctx: CanvasRenderingContext2D, g: SheetGroup, p: SheetPla
     ctx.lineWidth = Math.max(0.5, s.widthMm * p.scale);
     ctx.setLineDash(s.dashMm ? [s.dashMm[0] * p.scale, s.dashMm[1] * p.scale] : []);
     ctx.stroke();
-  }
+  };
+  const hatches = g.paths.filter((s) => s.role === 'hatch');
+  for (const s of hatches) traca(s);
+  for (const f of g.fills) if (aposHachura(f)) preenche(f);
+  for (const s of g.paths) if (s.role !== 'hatch') traca(s);
   ctx.setLineDash([]);
   for (const t of g.texts) {
     if (!t.text) continue;

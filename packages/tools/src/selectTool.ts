@@ -223,6 +223,16 @@ export class SelectTool extends ToolBase {
     return viewPlanId(this.env);
   }
 
+  /** Planta com disciplina Estrutura: nela a laje também se seleciona pelo interior (não só pela borda). */
+  private plantaEstrutura(): boolean {
+    const pr = this.env.project();
+    const planViewId = this.env.planViewId?.();
+    const pv = planViewId ? pr.planViews?.find((v) => v.id === planViewId && v.levelId === this.env.levelId()) : undefined;
+    if (pv) return pv.discipline === 'estrutura';
+    const nivel = pr.levels.find((l) => l.id === this.env.levelId());
+    return nivel?.discipline === 'estrutura';
+  }
+
   /** Planta de ÁREA aberta, quando é ela (planta de disciplina é de piso: edita o modelo como a padrão). */
   private areaPlanId(): Id | undefined {
     return this.env.areaPlanId?.() ?? undefined;
@@ -350,7 +360,7 @@ export class SelectTool extends ToolBase {
     // Piso, laje e telhado só pela borda (como no Revit): o interior cobre a planta e não pode roubar o clique do resto.
     const f = pickFloorAt(vp, lv, at, mpp, true);
     if (f) return { id: f, kind: 'floor' };
-    const sl = pickSlabAt(vp, lv, at, mpp, true);
+    const sl = pickSlabAt(vp, lv, at, mpp, !this.plantaEstrutura());
     if (sl) return { id: sl, kind: 'slab' };
     const cl = pickCeilingAt(vp, lv, at, mpp);
     if (cl) return { id: cl, kind: 'ceiling' };
