@@ -476,31 +476,36 @@ mod tests {
 
     #[test]
     fn loop_sec_torna_todas_especies_e_grama_estritamente_periodicos() {
-        let loop_sec = 4.0;
-        let wind = sample_wind(30.0, 0.6, loop_sec);
-        let dir = wind.dir;
-        for kind in [
-            WindSpeciesKind::LargeTree,
-            WindSpeciesKind::Palm,
-            WindSpeciesKind::Shrub,
-            WindSpeciesKind::Hedge,
-        ] {
-            let p0 = eval_vertex_wind_local([0.8, 0.3, 4.5], [0.7, 0.8, 1.0, 0.85], [2.0, -3.0], 0.0, 0.2, 1.0, 0.37, kind, &wind, 0.0, dir, false);
-            let pn = eval_vertex_wind_local([0.8, 0.3, 4.5], [0.7, 0.8, 1.0, 0.85], [2.0, -3.0], 0.0, 0.2, 1.0, 0.37, kind, &wind, loop_sec, dir, false);
+        for loop_sec in [2.0_f32, 4.0, 6.0] {
+            let wind = sample_wind(30.0, 0.6, loop_sec);
+            let dir = wind.dir;
+            let gust0 = eval_gust_factor([4.5, -2.0], dir, 0.0, wind.gust, loop_sec);
+            let gustn = eval_gust_factor([4.5, -2.0], dir, loop_sec, wind.gust, loop_sec);
+            assert!((gust0 - gustn).abs() < 1e-5, "loop {loop_sec}s rajada não fechou: {gust0} vs {gustn}");
+            for kind in [
+                WindSpeciesKind::LargeTree,
+                WindSpeciesKind::Palm,
+                WindSpeciesKind::Shrub,
+                WindSpeciesKind::Hedge,
+                WindSpeciesKind::Grass,
+            ] {
+                let p0 = eval_vertex_wind_local([0.8, 0.3, 4.5], [0.7, 0.8, 1.0, 0.85], [2.0, -3.0], 0.0, 0.2, 1.0, 0.37, kind, &wind, 0.0, dir, false);
+                let pn = eval_vertex_wind_local([0.8, 0.3, 4.5], [0.7, 0.8, 1.0, 0.85], [2.0, -3.0], 0.0, 0.2, 1.0, 0.37, kind, &wind, loop_sec, dir, false);
+                for c in 0..3 {
+                    assert!((p0[c] - pn[c]).abs() < 1e-5, "loop {loop_sec}s {kind:?} canal {c} não fechou: {} vs {}", p0[c], pn[c]);
+                }
+                let base = Mat4::IDENTITY;
+                let m0 = eval_instance_sway_matrix(&base, [2.0, -3.0], 1.0, 0.37, kind, &wind, 0.0, dir, 1.0);
+                let mn = eval_instance_sway_matrix(&base, [2.0, -3.0], 1.0, 0.37, kind, &wind, loop_sec, dir, 1.0);
+                for i in 0..16 {
+                    assert!((m0.0[i] - mn.0[i]).abs() < 1e-5, "loop {loop_sec}s {kind:?} matriz[{i}] não fechou");
+                }
+            }
+            let g0 = eval_grass_blade_wind([1.2, 3.4, 0.0], 1.0, 0.12, &wind, 0.0, dir);
+            let gn = eval_grass_blade_wind([1.2, 3.4, 0.0], 1.0, 0.12, &wind, loop_sec, dir);
             for c in 0..3 {
-                assert!((p0[c] - pn[c]).abs() < 1e-5, "{kind:?} canal {c} não fechou loop: {} vs {}", p0[c], pn[c]);
+                assert!((g0[c] - gn[c]).abs() < 1e-5, "loop {loop_sec}s grama canal {c} não fechou");
             }
-            let base = Mat4::IDENTITY;
-            let m0 = eval_instance_sway_matrix(&base, [2.0, -3.0], 1.0, 0.37, kind, &wind, 0.0, dir, 1.0);
-            let mn = eval_instance_sway_matrix(&base, [2.0, -3.0], 1.0, 0.37, kind, &wind, loop_sec, dir, 1.0);
-            for i in 0..16 {
-                assert!((m0.0[i] - mn.0[i]).abs() < 1e-5, "{kind:?} matriz[{i}] não fechou loop");
-            }
-        }
-        let g0 = eval_grass_blade_wind([1.2, 3.4, 0.0], 1.0, 0.12, &wind, 0.0, dir);
-        let gn = eval_grass_blade_wind([1.2, 3.4, 0.0], 1.0, 0.12, &wind, loop_sec, dir);
-        for c in 0..3 {
-            assert!((g0[c] - gn[c]).abs() < 1e-5, "grama canal {c} não fechou loop");
         }
     }
 
