@@ -7,6 +7,7 @@
 
 import {
   CHAT_EVENT_METHOD,
+  CHAT_LIMITS,
   fitChatHistory,
   normalizarRelatorioCritico,
   type ChatConfigureRequest,
@@ -17,6 +18,7 @@ import {
   type ChatModelsResult,
   type ChatSendRequest,
   type ChatUndoResult,
+  type ChatVisualCapture,
 } from '@hestia/action-api';
 import { normalizarModelos } from './modelos.ts';
 
@@ -43,6 +45,8 @@ export interface ChatTransport {
   cancel(threadId: string): Promise<void>;
   /** Liga/desliga "Confirmar antes de aplicar" no bridge. */
   policy(confirmBeforeApply: boolean): Promise<ChatInfo>;
+  /** Liga/desliga "Conferir visualmente ao terminar" no transporte. */
+  visual?(conferirVisualmente: boolean): Promise<void>;
   /** Resposta ao cartão do pedido (Aplicar/Descartar). */
   decide(proposalId: string, apply: boolean): Promise<void>;
   /** Desfaz o último passo gravado pelo assistente (o pedido inteiro); recusa vem como resultado. */
@@ -63,6 +67,26 @@ function lerFerramenta(data: Record<string, unknown>): Omit<Extract<ChatEvent, {
     name: data.name.trim().slice(0, 80),
     status: data.status,
     ...(detail ? { detail: detail.slice(0, 500) } : {}),
+  };
+}
+
+function lerCapturaVisual(valor: unknown): ChatVisualCapture | null {
+  if (!isRecord(valor)) return null;
+  const kind = valor.kind === 'plan' || valor.kind === '3d' || valor.kind === 'section' ? valor.kind : null;
+  if (!kind) return null;
+  const label = typeof valor.label === 'string' ? valor.label.trim().slice(0, 200) : '';
+  const imagem = isRecord(valor.image) ? valor.image : null;
+  if (!imagem || imagem.mime !== 'image/png' || typeof imagem.base64 !== 'string') return null;
+  if (imagem.base64.length === 0 || imagem.base64.length > CHAT_LIMITS.maxImageBase64) return null;
+  return {
+    kind,
+    label,
+    image: {
+      mime: 'image/png',
+      base64: imagem.base64,
+      ...(typeof imagem.width === 'number' && Number.isFinite(imagem.width) ? { width: imagem.width } : {}),
+      ...(typeof imagem.height === 'number' && Number.isFinite(imagem.height) ? { height: imagem.height } : {}),
+    },
   };
 }
 
@@ -105,6 +129,14 @@ export function parseChatEvent(data: unknown): ChatEvent | null {
     if (proposta.tipo !== 'casa' && proposta.tipo !== 'sobrado') return null;
     return { type: 'fluxograma', threadId, proposta: proposta as unknown as Extract<ChatEvent, { type: 'fluxograma' }>['proposta'] };
   }
+  if (data.type === 'visual') {
+    if (!Array.isArray(data.captures)) return null;
+    const captures = data.captures
+      .slice(0, CHAT_LIMITS.maxImages)
+      .map(lerCapturaVisual)
+      .filter((c): c is ChatVisualCapture => c !== null);
+    return captures.length > 0 ? { type: 'visual', threadId, captures } : null;
+  }
   return null;
 }
 
@@ -120,6 +152,7 @@ function lerProvedor(v: unknown, metodo: string): ChatConfigureResult {
     ...(typeof v.keyOnBridge === 'boolean' ? { keyOnBridge: v.keyOnBridge } : {}),
     ...(typeof v.provider === 'string' ? { provider: v.provider.slice(0, 80) } : {}),
     ...(typeof v.confirmBeforeApply === 'boolean' ? { confirmBeforeApply: v.confirmBeforeApply } : {}),
+    ...(typeof v.vision === 'boolean' ? { vision: v.vision } : {}),
   };
 }
 
@@ -189,6 +222,9 @@ export function createChatTransport(agent: ChatAgent): ChatTransport {
     },
     async policy(confirmBeforeApply) {
       return lerProvedor(await agent.request('chat.policy', { confirmBeforeApply }), 'chat.policy');
+    },
+    async visual(conferirVisualmente) {
+      await agent.request('chat.visual', { conferirVisualmente });
     },
     async decide(proposalId, apply) {
       const id = proposalId.trim();

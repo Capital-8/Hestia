@@ -24,5 +24,6 @@ export {
   type ChatRole,
   type ChatUndoResult,
   type ChatSendRequest,
+  type ChatVisualCapture,
   type ChatThread,
 } from '@hestia/action-api';

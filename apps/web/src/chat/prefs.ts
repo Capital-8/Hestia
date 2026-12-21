@@ -54,6 +54,7 @@ export function salvarProvedor(storage: ChatPrefsStorage | null, provedor: Prove
 import { clampLarguraChat } from './layoutPainel.ts';
 
 const CHAVE_CONFIRMAR = 'hestia.chat.confirmarAntes';
+const CHAVE_CONFERIR_VISUAL = 'hestia.chat.conferirVisual';
 const CHAVE_LARGURA = 'hestia.chat.largura';
 
 /** "Confirmar antes de aplicar": ligado por padrão; só `'0'` desliga. */
@@ -68,6 +69,23 @@ export function lerConfirmarAntes(storage: ChatPrefsStorage | null): boolean {
 export function salvarConfirmarAntes(storage: ChatPrefsStorage | null, valor: boolean): void {
   try {
     storage?.setItem(CHAVE_CONFIRMAR, valor ? '1' : '0');
+  } catch {
+    // Sem armazenamento, o painel só não lembra a escolha.
+  }
+}
+
+/** "Conferir visualmente ao terminar": ligado por padrão; só `'0'` desliga. */
+export function lerConferirVisual(storage: ChatPrefsStorage | null): boolean {
+  try {
+    return storage?.getItem(CHAVE_CONFERIR_VISUAL) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+export function salvarConferirVisual(storage: ChatPrefsStorage | null, valor: boolean): void {
+  try {
+    storage?.setItem(CHAVE_CONFERIR_VISUAL, valor ? '1' : '0');
   } catch {
     // Sem armazenamento, o painel só não lembra a escolha.
   }

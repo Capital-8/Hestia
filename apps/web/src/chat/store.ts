@@ -18,11 +18,18 @@ import type { ChatState, ChatStoreOptions } from './storeTypes.ts';
 
 export type { ChatSessaoResumo } from './sessoes.ts';
 export type { ChatState, ChatStoreOptions } from './storeTypes.ts';
-import { CHAT_LIMITS, fitChatHistory, type ChatEvent, type ChatMessage, type ChatThread } from './types.ts';
 import {
-  armazenamentoDePrefs, lerConfirmarAntes, lerLarguraPainel, lerProvedor,
+  CHAT_LIMITS,
+  fitChatHistory,
+  type ChatEvent,
+  type ChatMessage,
+  type ChatThread,
+} from './types.ts';
+import {
+  armazenamentoDePrefs, lerConferirVisual, lerConfirmarAntes, lerLarguraPainel, lerProvedor, salvarConferirVisual,
   salvarConfirmarAntes, salvarLarguraPainel, salvarProvedor,
 } from './prefs.ts';
+import { aplicarEventoVisual } from './conferenciaVisual.ts';
 import { clampLarguraChat } from './layoutPainel.ts';
 import type { AgentClient } from '../session/wsClient.ts';
 
@@ -110,6 +117,7 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
         set({ fluxograma: { proposta: evento.proposta } });
         return;
       }
+      if (evento.type === 'visual') { aplicarEventoVisual(evento, streaming, thread, trocarMensagens); return; }
       if (evento.type === 'done') {
         remoto = null;
         set({ streaming: false, tools: [], proposta: null });
@@ -148,6 +156,7 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
       cancelarEventos = novo.onEvent(aplicarEvento);
       // O bridge guarda a política só em memória: reenvia a escolha do painel a cada conexão.
       void novo.policy(get().confirmarAntes).catch(() => undefined);
+      void novo.visual?.(get().conferirVisual).catch(() => undefined);
       void get().refreshInfo();
     };
 
@@ -187,19 +196,21 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
       configModel: lembrado?.model ?? '',
       tools: [],
       confirmarAntes: lerConfirmarAntes(prefs),
+      conferirVisual: lerConferirVisual(prefs),
       proposta: null,
       fluxograma: null,
       pedidoAplicado: 0,
       desfazendo: false,
       avisoDesfazer: null,
       critico: null,
-      limparCritico() {
-        set({ critico: null });
-      },
+      limparCritico: () => { set({ critico: null }); },
       definirConfirmar(valor) {
-        set({ confirmarAntes: valor });
-        salvarConfirmarAntes(prefs, valor);
+        set({ confirmarAntes: valor }); salvarConfirmarAntes(prefs, valor);
         void transporte?.policy(valor).catch((erro: unknown) => set({ error: mensagemDe(erro) }));
+      },
+      definirConferirVisual(valor) {
+        set({ conferirVisual: valor }); salvarConferirVisual(prefs, valor);
+        void transporte?.visual?.(valor).catch((erro: unknown) => set({ error: mensagemDe(erro) }));
       },
       async decidir(aplicar) {
         const { proposta } = get();
@@ -211,17 +222,9 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
           set({ error: mensagemDe(erro) });
         }
       },
-      async aprovarFluxograma(mensagem) {
-        set({ fluxograma: null });
-        await get().send(mensagem);
-      },
-      async ajustarFluxograma(mensagem) {
-        set({ fluxograma: null });
-        await get().send(mensagem);
-      },
-      cancelarFluxograma() {
-        set({ fluxograma: null });
-      },
+      aprovarFluxograma: async (mensagem) => { set({ fluxograma: null }); await get().send(mensagem); },
+      ajustarFluxograma: async (mensagem) => { set({ fluxograma: null }); await get().send(mensagem); },
+      cancelarFluxograma: () => { set({ fluxograma: null }); },
       async desfazerPedido() {
         const atual = transporte;
         if (!atual || get().pedidoAplicado <= 0 || get().desfazendo) return;

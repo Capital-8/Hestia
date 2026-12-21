@@ -49,6 +49,7 @@ export function OpcoesIA(): ReactElement {
   const infoLoading = useChat((st) => st.infoLoading);
   const buscando = useChat((st) => st.buscandoModelos);
   const confirmarAntes = useChat((st) => st.confirmarAntes);
+  const conferirVisual = useChat((st) => st.conferirVisual);
   const [iniciais] = useState(conexoesIniciaisDaUrl);
   const [porta, setPorta] = useState(iniciais.port);
   const [token, setToken] = useState(iniciais.token);
@@ -147,6 +148,14 @@ export function OpcoesIA(): ReactElement {
         </Alternar>
         <Dica>{t('ia_opcoes_confirmar_dica')}</Dica>
       </div>
+      {conectado ? (
+        <div className="ia-opcoes-confirmar">
+          <Alternar checked={conferirVisual} onChange={(v) => useChat.getState().definirConferirVisual(v)}>
+            {t('ia_opcoes_conferir_visual')}
+          </Alternar>
+          <Dica>{t('ia_opcoes_conferir_visual_dica')}</Dica>
+        </div>
+      ) : null}
     </section>
   );
 }

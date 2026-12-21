@@ -45,6 +45,8 @@ export interface ChatState {
   readonly modelosProvedor: string | null;
   /** "Confirmar antes de aplicar" (ligado por padrão). */
   readonly confirmarAntes: boolean;
+  /** "Conferir visualmente ao terminar": captura plantas/3D/corte após construção grande (ligado por padrão). */
+  readonly conferirVisual: boolean;
   /** Cartão pendente (Aplicar/Descartar). */
   readonly proposta: { readonly proposalId: string; readonly title: string; readonly summary: string } | null;
   /** Lotes gravados pelo pedido atual/último (>0 habilita "Desfazer este pedido"). */
@@ -55,6 +57,7 @@ export interface ChatState {
   /** Fluxograma proposto pelo Arquiteto (resultado de `fluxo.propor`), aguardando aprovação no painel. */
   readonly fluxograma: { readonly proposta: Extract<ChatEvent, { type: 'fluxograma' }>['proposta'] } | null;
   definirConfirmar(valor: boolean): void;
+  definirConferirVisual(valor: boolean): void;
   decidir(aplicar: boolean): Promise<void>;
   aprovarFluxograma(mensagem: string): Promise<void>;
   ajustarFluxograma(mensagem: string): Promise<void>;
