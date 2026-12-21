@@ -1,10 +1,10 @@
 import type { Vec2 } from '@hestia/geom';
 import type { Lang } from '../i18n.ts';
-import { ESTILO_DETALHAMENTO, textoBitola } from './estilo.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, textoBitola } from './estilo.ts';
 import type { Pincel } from './pincel.ts';
 import { tx } from './textos.ts';
 
-const E = ESTILO_DETALHAMENTO;
+const E = ESTILO_DESENHO_DETALHAMENTO;
 
 export interface PontoLegenda {
   x: number;

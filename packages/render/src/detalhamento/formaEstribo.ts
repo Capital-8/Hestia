@@ -1,9 +1,9 @@
 import type { Vec2 } from '@hestia/geom';
-import { ESTILO_DETALHAMENTO, larguraTextoMm, textoCotaMm } from './estilo.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoCotaMm } from './estilo.ts';
 import type { Lang } from '../i18n.ts';
 import type { Pincel } from './pincel.ts';
 
-const E = ESTILO_DETALHAMENTO;
+const E = ESTILO_DESENHO_DETALHAMENTO;
 
 /** Fator de ampliação da forma desdobrada (as cotas escritas continuam sendo as reais). */
 export const AMPLIACAO_FORMA = 2.5;

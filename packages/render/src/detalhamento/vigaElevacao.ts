@@ -1,5 +1,5 @@
 import type { Vec2 } from '@hestia/geom';
-import { ESTILO_DETALHAMENTO, textoCota, textoEspacamento, textoSecao, larguraTextoMm } from './estilo.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, textoCota, textoEspacamento, textoSecao, larguraTextoMm } from './estilo.ts';
 import { chamadaDaPosicao } from './chamadas.ts';
 import { Pincel } from './pincel.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
@@ -8,7 +8,7 @@ import type { DesenhoDetalhe } from './tipos.ts';
 import type { ContextoViga, LinhaBarra } from './vigaContexto.ts';
 import { espacamentoNominalCm } from './vigaDados.ts';
 
-const E = ESTILO_DETALHAMENTO;
+const E = ESTILO_DESENHO_DETALHAMENTO;
 
 /** Espaço vertical de cada linha de barra (chamada + traço + cota), em mm de papel. */
 const PASSO_LINHA_MM = 9;

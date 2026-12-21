@@ -1,13 +1,13 @@
 import type { Vec2 } from '@hestia/geom';
 import { chamadaDaPosicao } from './chamadas.ts';
-import { ESTILO_DETALHAMENTO, textoCota } from './estilo.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, textoCota } from './estilo.ts';
 import { Pincel } from './pincel.ts';
 import { marcaNivel } from './simbolos.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
 import type { DesenhoDetalhe } from './tipos.ts';
 import type { ContextoSapata } from './sapataContexto.ts';
 
-const E = ESTILO_DETALHAMENTO;
+const E = ESTILO_DESENHO_DETALHAMENTO;
 /** Trecho da estaca desenhado abaixo do bloco (m); o resto vai por ruptura, com a cota real escrita. */
 const ESTACA_VISIVEL_M = 0.8;
 

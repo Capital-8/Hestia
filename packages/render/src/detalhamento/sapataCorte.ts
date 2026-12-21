@@ -1,6 +1,6 @@
 import type { Vec2 } from '@hestia/geom';
 import { chamadaDaPosicao } from './chamadas.ts';
-import { ESTILO_DETALHAMENTO, textoCota, textoCotaMm } from './estilo.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, textoCota, textoCotaMm } from './estilo.ts';
 import { Pincel } from './pincel.ts';
 import { marcaNivel } from './simbolos.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
@@ -8,7 +8,7 @@ import { extensao, type BarraLocal } from './baseElemento.ts';
 import type { DesenhoDetalhe } from './tipos.ts';
 import { direcaoDoGrupo, type ContextoSapata } from './sapataContexto.ts';
 
-const E = ESTILO_DETALHAMENTO;
+const E = ESTILO_DESENHO_DETALHAMENTO;
 const ALTURA_PILAR_M = 0.5;
 
 /** Trecho da polilinha (u, z) até a altura `zMax` (o resto sai do desenho com a ruptura do pilar). */

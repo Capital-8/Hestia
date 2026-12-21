@@ -1,13 +1,13 @@
 import type { Vec2 } from '@hestia/geom';
 import { chamadaDaPosicao } from './chamadas.ts';
-import { ESTILO_DETALHAMENTO, textoCota } from './estilo.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, textoCota } from './estilo.ts';
 import { Pincel } from './pincel.ts';
 import { marcaCorteGen } from './simbolos.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
 import type { DesenhoDetalhe } from './tipos.ts';
 import type { ContextoSapata } from './sapataContexto.ts';
 
-const E = ESTILO_DETALHAMENTO;
+const E = ESTILO_DESENHO_DETALHAMENTO;
 
 /** Planta do bloco sobre estacas 1:25: contorno, estacas em círculo com a gaiola, estribos, cotas entre eixos e marcas dos cortes A e B. */
 export function desenharPlantaBloco(c: ContextoSapata): DesenhoDetalhe {

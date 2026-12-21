@@ -3,7 +3,7 @@ import type { Vec2 } from '@hestia/geom';
 import { chaveOpcoes, comCache } from './cacheDetalhe.ts';
 import { chamadaDaPosicao } from './chamadas.ts';
 import { extensao, montarBase, type BaseElemento, type GrupoBarras } from './baseElemento.ts';
-import { ESTILO_DETALHAMENTO, larguraTextoMm, textoCota, textoCotaMm } from './estilo.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoCota, textoCotaMm } from './estilo.ts';
 import { desenharFormaPosicao } from './formaGenerica.ts';
 import { Pincel } from './pincel.ts';
 import { desenharResumoAco } from './resumoAco.ts';
@@ -12,7 +12,7 @@ import { textoEscalaImpresso, tx } from './textos.ts';
 import type { DesenhoDetalhe, DetalheElemento, OpcoesDetalhe } from './tipos.ts';
 import { direcaoDoGrupo } from './sapataContexto.ts';
 
-const E = ESTILO_DETALHAMENTO;
+const E = ESTILO_DESENHO_DETALHAMENTO;
 
 interface ContextoLaje {
   slab: Slab;

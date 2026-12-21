@@ -1,5 +1,5 @@
 import type { Vec2 } from '@hestia/geom';
-import { ESTILO_DETALHAMENTO, textoCota } from './estilo.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, textoCota } from './estilo.ts';
 import { chamadaDaPosicao } from './chamadas.ts';
 import { Pincel } from './pincel.ts';
 import { marcaNivel } from './simbolos.ts';
@@ -9,7 +9,7 @@ import { espacamentoNominalCm } from './vigaDados.ts';
 import { estribosDoPilar, type ContextoPilar } from './pilarContexto.ts';
 import { extensao } from './baseElemento.ts';
 
-const E = ESTILO_DETALHAMENTO;
+const E = ESTILO_DESENHO_DETALHAMENTO;
 
 /** Vista lateral do pilar (H olhando pelo lado da largura em u, B pelo lado em v): barras como linhas grossas, estribos como traços, níveis e pé-direito. */
 export function desenharElevacaoPilar(c: ContextoPilar, vista: 'H' | 'B'): DesenhoDetalhe {

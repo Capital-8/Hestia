@@ -1,11 +1,11 @@
 import type { PosicaoBarra } from '@hestia/model';
 import type { Lang } from '../i18n.ts';
-import { ESTILO_DETALHAMENTO, numeroNoIdioma, textoBitola, type PerfilCor } from './estilo.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, numeroNoIdioma, textoBitola, type PerfilCor } from './estilo.ts';
 import { Pincel } from './pincel.ts';
 import { tx } from './textos.ts';
 import type { DesenhoDetalhe } from './tipos.ts';
 
-const E = ESTILO_DETALHAMENTO;
+const E = ESTILO_DESENHO_DETALHAMENTO;
 
 /**
  * Resumo de aço de um elemento em grade de desenho: uma linha por bitola (comprimento e peso) e o peso total, a partir

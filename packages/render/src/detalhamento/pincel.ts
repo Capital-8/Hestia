@@ -2,7 +2,7 @@ import type { Vec2 } from '@hestia/geom';
 import type { FillOp, LabelOp, PlanDrawList, StrokeOp } from '../plan/types.ts';
 import {
   corDoPapel,
-  ESTILO_DETALHAMENTO,
+  ESTILO_DESENHO_DETALHAMENTO,
   larguraTextoMm,
   ORDEM_CAMADAS,
   PALETAS,
@@ -12,7 +12,7 @@ import {
 } from './estilo.ts';
 import type { CaixaDesenho } from './tipos.ts';
 
-const E = ESTILO_DETALHAMENTO;
+const E = ESTILO_DESENHO_DETALHAMENTO;
 
 export interface OpcoesTexto {
   fontMm?: number;

@@ -3,7 +3,7 @@ import type { Vec2 } from '@hestia/geom';
 import { chaveOpcoes, comCache } from './cacheDetalhe.ts';
 import { chamadaDaPosicao } from './chamadas.ts';
 import { extensao, montarBase, quadroPlanta, type BaseElemento, type BarraLocal } from './baseElemento.ts';
-import { ESTILO_DETALHAMENTO, textoCota, textoCotaMm } from './estilo.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, textoCota, textoCotaMm } from './estilo.ts';
 import { desenharFormaPosicao } from './formaGenerica.ts';
 import { Pincel } from './pincel.ts';
 import { cruzaEmZ } from './pilarSecao.ts';
@@ -14,7 +14,7 @@ import type { DesenhoDetalhe, DetalheElemento, OpcoesDetalhe } from './tipos.ts'
 import { espacamentoNominalCm, zonasDeEstribo } from './vigaDados.ts';
 import { comoProjetada } from './pilarContexto.ts';
 
-const E = ESTILO_DETALHAMENTO;
+const E = ESTILO_DESENHO_DETALHAMENTO;
 /** Trechos desenhados da estaca (m): parte de cima e parte da ponta; o meio vai por ruptura com a cota real do comprimento. */
 const TOPO_VISIVEL_M = 1.4;
 const PONTA_VISIVEL_M = 0.7;

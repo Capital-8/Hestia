@@ -1,6 +1,6 @@
 import type { Vec2 } from '@hestia/geom';
 import { chamadaDaPosicao } from './chamadas.ts';
-import { ESTILO_DETALHAMENTO, textoCota } from './estilo.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, textoCota } from './estilo.ts';
 import { Pincel } from './pincel.ts';
 import { marcaCorteGen } from './simbolos.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
@@ -8,7 +8,7 @@ import { extensao } from './baseElemento.ts';
 import type { DesenhoDetalhe } from './tipos.ts';
 import { direcaoDoGrupo, type ContextoSapata } from './sapataContexto.ts';
 
-const E = ESTILO_DETALHAMENTO;
+const E = ESTILO_DESENHO_DETALHAMENTO;
 
 /** Planta da sapata 1:25: contorno, pilar com diagonais, as malhas em duas direções, cotas, eixos e marcas do corte A. */
 export function desenharPlantaSapata(c: ContextoSapata): DesenhoDetalhe {

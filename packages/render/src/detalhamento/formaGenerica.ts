@@ -1,7 +1,7 @@
 import type { Vec2 } from '@hestia/geom';
 import type { Lang } from '../i18n.ts';
 import { chamadaDaPosicao } from './chamadas.ts';
-import { ESTILO_DETALHAMENTO, larguraTextoMm, textoCota, textoCotaMm, type PerfilCor } from './estilo.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoCota, textoCotaMm, type PerfilCor } from './estilo.ts';
 import { desenharEstriboCircular, desenharEstriboDesdobrado } from './formaEstribo.ts';
 import { arcoDeAngulo } from './formaBarra.ts';
 import { arredondar } from './geometriaBarra.ts';
@@ -10,7 +10,7 @@ import { textoEscalaImpresso } from './textos.ts';
 import type { GrupoBarras } from './baseElemento.ts';
 import type { DesenhoDetalhe } from './tipos.ts';
 
-const E = ESTILO_DETALHAMENTO;
+const E = ESTILO_DESENHO_DETALHAMENTO;
 
 /** Leva uma polilinha 3D plana para 2D (eixo x = trecho mais longo, y = lado onde ficam as pernas). */
 export function planificar(pts: readonly (readonly [number, number, number])[]): Vec2[] {

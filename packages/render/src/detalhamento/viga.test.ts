@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cmDe, ESTILO_DETALHAMENTO, ORDEM_CAMADAS } from './estilo.ts';
+import { cmDe, ESTILO_DESENHO_DETALHAMENTO, ORDEM_CAMADAS } from './estilo.ts';
 import { detalharViga } from './viga.ts';
 import { projetoDeTeste, VIGAS_TESTE } from './projetoTeste.helper.ts';
 import type { DesenhoDetalhe } from './tipos.ts';
@@ -185,9 +185,9 @@ describe('camadas, determinismo, idiomas e cores', () => {
 
   it('as espessuras e corpos vêm do estilo único (nada literal)', () => {
     const e = des('v1', 'elevacao');
-    const permitidos = new Set(Object.values(ESTILO_DETALHAMENTO.linhaMm));
+    const permitidos = new Set(Object.values(ESTILO_DESENHO_DETALHAMENTO.linhaMm));
     for (const s of e.lista.strokes) expect(permitidos.has(s.papel!.mm)).toBe(true);
-    for (const l of e.lista.labels) expect([ESTILO_DETALHAMENTO.texto.corpoMm, ESTILO_DETALHAMENTO.texto.tituloMm, ESTILO_DETALHAMENTO.texto.notaMm]).toContain(l.papel!.fontMm);
+    for (const l of e.lista.labels) expect([ESTILO_DESENHO_DETALHAMENTO.texto.corpoMm, ESTILO_DESENHO_DETALHAMENTO.texto.tituloMm, ESTILO_DESENHO_DETALHAMENTO.texto.notaMm]).toContain(l.papel!.fontMm);
   });
 
   it('textos nos 7 idiomas e perfil colorido', () => {

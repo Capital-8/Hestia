@@ -1,5 +1,5 @@
 import type { Vec2 } from '@hestia/geom';
-import { ESTILO_DETALHAMENTO, textoCota } from './estilo.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, textoCota } from './estilo.ts';
 import { chamadaDaPosicao } from './chamadas.ts';
 import { desenharEstriboCircular, desenharEstriboDesdobrado } from './formaEstribo.ts';
 import { Pincel } from './pincel.ts';
@@ -10,7 +10,7 @@ import { espacamentoNominalCm } from './vigaDados.ts';
 import { estribosDoPilar, type ContextoPilar } from './pilarContexto.ts';
 import type { BarraLocal } from './baseElemento.ts';
 
-const E = ESTILO_DETALHAMENTO;
+const E = ESTILO_DESENHO_DETALHAMENTO;
 
 /** Ponto (u, v) em que a barra cruza o plano horizontal de altura `z`; `null` se não passa por ele. */
 export function cruzaEmZ(b: BarraLocal, z: number): Vec2 | null {
