@@ -1772,6 +1772,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
     let coord = vec2<i32>(i32(px.x), i32(px.y));
     let px_idx = px.y * w + px.x;
+    let acc_base = px_idx * 3u;
     let pixel_seed = select(
         px_idx,
         (pt.tile.y + gid.y) * 8192u + (pt.tile.x + gid.x),
@@ -1784,7 +1785,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
 
     let px_rse_thr = bitcast<f32>(pt_portals.counts.y);
     if ((pt.flags.w & PT_FLAG_ADAPTIVE_STOP) != 0u && prior_n >= 16u && pt.flags.y == 0u && px_rse_thr > 0.0) {
-        let prev_acc = accum[px_idx];
+        let prev_acc = accum[acc_base];
         let prev_luma = pt_luma(max(prev_acc.rgb, vec3<f32>(0.0)));
         let req_n = select(select(32u, 22u, prev_luma > 0.025), 16u, prev_luma > 0.055);
         if (prior_n >= req_n) {
@@ -1827,11 +1828,13 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
         let sky_rad = max(textureLoad(sky_color, coord, 0).rgb, vec3<f32>(0.0));
         var avg = sky_rad;
         if (prior_n > 0u) {
-            let prev = accum[px_idx].rgb;
+            let prev = accum[acc_base].rgb;
             let weight = f32(spp) / f32(prior_n + spp);
             avg = mix(prev, sky_rad, weight);
         }
-        accum[px_idx] = vec4<f32>(avg, -1.0);
+        accum[acc_base] = vec4<f32>(avg, -1.0);
+        accum[acc_base + 1u] = vec4<f32>(0.0);
+        accum[acc_base + 2u] = vec4<f32>(0.0);
         textureStore(out_hdr, coord, vec4<f32>(min(avg, vec3<f32>(PT_HDR_F16_MAX)), 1.0));
         return;
     }
@@ -1895,11 +1898,21 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
 
     var mean_rgb = vec3<f32>(0.0);
     var m2_luma = 0.0;
+    var aux_alb_sum = vec3<f32>(0.0);
+    var aux_w_sum = 0.0;
+    var aux_nrm_sum = vec3<f32>(0.0);
+    var aux_glass_w = 0.0;
     var total_n = prior_n;
     if (prior_n > 0u) {
-        let prev = accum[px_idx];
+        let prev = accum[acc_base];
         mean_rgb = prev.rgb;
         m2_luma = max(prev.a, 0.0);
+        let prev_alb = accum[acc_base + 1u];
+        let prev_nrm = accum[acc_base + 2u];
+        aux_alb_sum = prev_alb.rgb;
+        aux_w_sum = max(prev_alb.a, 0.0);
+        aux_nrm_sum = prev_nrm.rgb;
+        aux_glass_w = max(prev_nrm.a, 0.0);
     }
 
     var has_pair = false;
@@ -1910,6 +1923,9 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
         let pt_indirect_clamp = max(pt.lighting.z * 0.55, 16.0);
         let pt_emissive_clamp = max(pt.lighting.z * (PT_EMISSIVE_INDIRECT_CLAMP / 24.0), PT_EMISSIVE_INDIRECT_CLAMP);
         var rad = select(vec3<f32>(0.0), emissive0, primary_glass_prim == MISS);
+        var aux_set = primary_glass_prim == MISS;
+        var aux_alb = albedo0;
+        var aux_nrm = n0;
         var throughput = vec3<f32>(1.0);
         var cur_mat_ao = material_ao0;
         var p = p0;
@@ -1974,6 +1990,11 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                         coat = 0.0;
                         sheen = vec3<f32>(0.0);
                         foliage_trans = 0.0;
+                        if (!aux_set) {
+                            aux_set = true;
+                            aux_alb = albedo;
+                            aux_nrm = side;
+                        }
                     }
                 } else {
                     var face_n = gsurf.normal_pad.xyz;
@@ -2092,6 +2113,12 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                     } else {
                         miss_sky = pt_sky_miss(next_dir);
                     }
+                    if (!aux_set) {
+                        aux_set = true;
+                        let sc = pt_sanitize_rgb(pt_sky_miss(next_dir));
+                        aux_alb = clamp(sc / (vec3<f32>(1.0) + sc), vec3<f32>(0.08), vec3<f32>(0.92));
+                        aux_nrm = -next_dir;
+                    }
                     rad = rad + pt_clamp_firefly(throughput * miss_sky, select(eff_miss_clamp, pt.lighting.z, specular_path));
                     break;
                 }
@@ -2122,6 +2149,11 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                     metal = next_surf.albedo_metal.a;
                     rough = clamp(next_surf.normal_pad.w, PT_ROUGHNESS_FLOOR, 1.0);
                     spec_v = PT_GBUFFER_SPECULAR_UNORM;
+                    if (!aux_set) {
+                        aux_set = true;
+                        aux_alb = clamp(albedo, vec3<f32>(0.0), vec3<f32>(1.0));
+                        aux_nrm = geom_n;
+                    }
                     let is_opaque_or_leaf_em = next_surf.emissive_flags.w >= -0.5 || pt_foliage_transmission(next_surf) > 0.0;
                     if (is_opaque_or_leaf_em || specular_path) {
                         let em_next_clamp = select(pt_emissive_clamp, max(pt.lighting.z, pt_emissive_clamp), !is_opaque_or_leaf_em && specular_path);
@@ -2140,6 +2172,11 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                     metal = 0.0;
                     rough = clamp(pt.ground_color.w, PT_ROUGHNESS_FLOOR, 1.0);
                     spec_v = PT_GBUFFER_SPECULAR_UNORM;
+                    if (!aux_set) {
+                        aux_set = true;
+                        aux_alb = albedo;
+                        aux_nrm = geom_n;
+                    }
                 }
                 }
             }
@@ -2207,8 +2244,9 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
             var p_spec = select(clamp(w_spec / w_tot, 0.05, 0.98), 0.0, w_spec <= 1e-4);
             if (gathered) {
                 // Sobra só o lobo especular: metais e vidros/lacas usam piso maior sem penalizar a sala inteira.
-                let min_p = select(0.25, 0.55, metal > 0.5 || coat > 0.35);
-                p_spec = select(clamp(w_spec * 6.0, min_p, 1.0), 0.0, w_spec <= 1e-4);
+                let min_p = select(0.12, 0.55, metal > 0.5 || coat > 0.35);
+                let max_p = select(0.45, 1.0, metal > 0.5 || coat > 0.35);
+                p_spec = select(clamp(w_spec * 4.0, min_p, max_p), 0.0, w_spec <= 1e-4);
             }
             if (foliage_trans > 0.0 && !gathered) {
                 p_spec = min(p_spec, 0.22);
@@ -2220,6 +2258,9 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
             if (p_spec > 0.0 && pt_rand(&rng) < p_spec) {
                 let r_eff = mix(rough, max(coat_rough0 * coat_rough0, PT_ROUGHNESS_FLOOR), coat * 0.65);
                 let alpha = r_eff * r_eff;
+                if (r_eff >= 0.30) {
+                    specular_path = false;
+                }
                 var h_vec = pt_ggx_sample_vndf(u2.x, u2.y, alpha, n, v);
                 next_dir = reflect(-v, h_vec);
                 var n_dot_l = dot(n, next_dir);
@@ -2376,6 +2417,16 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
             rad = mix(rad, haze, fog_t);
         }
         let sample_rad = pt_clamp_firefly(rad, max(pt.lighting.z * 8.0, 512.0));
+        if (aux_set) {
+            let s_lum = min(pt_luma(sample_rad), 1.5);
+            let s_w = select(clamp(s_lum / (0.15 + s_lum), 0.05, 1.0), 1.0, primary_glass_prim == MISS);
+            aux_alb_sum = aux_alb_sum + clamp(pt_sanitize_rgb(aux_alb), vec3<f32>(0.0), vec3<f32>(1.0)) * s_w;
+            aux_nrm_sum = aux_nrm_sum + aux_nrm * s_w;
+            aux_w_sum = aux_w_sum + s_w;
+            if (primary_glass_prim != MISS) {
+                aux_glass_w = aux_glass_w + 1.0;
+            }
+        }
         if ((s_i & 1u) == 0u && (s_i + 1u) < spp) {
             pair_rad = sample_rad;
             has_pair = true;
@@ -2402,6 +2453,8 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
 
     let safe_mean = pt_sanitize_rgb(mean_rgb);
     let safe_m2 = select(0.0, m2_luma, m2_luma >= 0.0 && m2_luma < 1e20);
-    accum[px_idx] = vec4<f32>(safe_mean, safe_m2);
+    accum[acc_base] = vec4<f32>(safe_mean, safe_m2);
+    accum[acc_base + 1u] = vec4<f32>(pt_sanitize_rgb(aux_alb_sum), select(0.0, aux_w_sum, aux_w_sum >= 0.0 && aux_w_sum < 1e20));
+    accum[acc_base + 2u] = vec4<f32>(aux_nrm_sum, select(0.0, aux_glass_w, aux_glass_w >= 0.0 && aux_glass_w < 1e20));
     textureStore(out_hdr, coord, vec4<f32>(min(safe_mean, vec3<f32>(PT_HDR_F16_MAX)), 1.0));
 }

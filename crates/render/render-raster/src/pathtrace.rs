@@ -656,7 +656,13 @@ impl PathTracerPass {
     /// Lê o acumulador linear `(mean.r, mean.g, mean.b, m2_luma)` do bloco atual para avaliar
     /// convergência Welford e juntar no HDR completo na CPU.
     pub fn read_accum(&mut self, queue: &wgpu::Queue) -> Result<Vec<[f32; 4]>, String> {
-        let bytes = self.accum_bytes.max(16);
+        let (acc, _, _) = self.read_accum_and_guides(queue)?;
+        Ok(acc)
+    }
+
+    /// Lê o acumulador linear HDR + guias auxiliares AA/vidro (`albedo_rgb`, `normal_rgb`) numa única cópia GPU→CPU.
+    pub fn read_accum_and_guides(&mut self, queue: &wgpu::Queue) -> Result<(Vec<[f32; 4]>, Vec<f32>, Vec<f32>), String> {
+        let bytes = self.accum_bytes.max(48);
         let staging = match &self.readback {
             Some((buf, cap)) if *cap >= bytes => buf,
             _ => {
@@ -689,18 +695,45 @@ impl PathTracerPass {
             .map_err(|e| format!("map_async accum falhou: {e}"))?;
         let data = slice.get_mapped_range().map_err(|e| format!("map range accum falhou: {e}"))?;
         let floats: &[[f32; 4]] = bytemuck::cast_slice(&data);
-        let out = floats[..(self.width as usize * self.height as usize)].to_vec();
+        let count = self.width as usize * self.height as usize;
+        let mut out_acc = Vec::with_capacity(count);
+        let mut out_alb = vec![0.0_f32; count * 3];
+        let mut out_nrm = vec![0.0_f32; count * 3];
+        for px in 0..count {
+            let base = px * 3;
+            out_acc.push(floats[base]);
+            let alb_sum = floats[base + 1];
+            let nrm_sum = floats[base + 2];
+            let w = alb_sum[3];
+            let o3 = px * 3;
+            if w > 1e-6 && w.is_finite() {
+                let inv = 1.0 / w;
+                out_alb[o3] = (alb_sum[0] * inv).clamp(0.0, 1.0);
+                out_alb[o3 + 1] = (alb_sum[1] * inv).clamp(0.0, 1.0);
+                out_alb[o3 + 2] = (alb_sum[2] * inv).clamp(0.0, 1.0);
+                let nx = nrm_sum[0] * inv;
+                let ny = nrm_sum[1] * inv;
+                let nz = nrm_sum[2] * inv;
+                let len = (nx * nx + ny * ny + nz * nz).sqrt();
+                if len > 1e-6 && len.is_finite() {
+                    out_nrm[o3] = nx / len;
+                    out_nrm[o3 + 1] = ny / len;
+                    out_nrm[o3 + 2] = nz / len;
+                }
+            }
+        }
         drop(data);
         staging.unmap();
-        Ok(out)
+        Ok((out_acc, out_alb, out_nrm))
     }
 }
 
 fn create_accum_buffer(gpu: &mut GpuContext, width: u32, height: u32) -> (wgpu::Buffer, u64) {
-    let bytes = u64::from(width) * u64::from(height) * 16;
+    // 3 vec4<f32> por pixel: [0] = (mean rgb, m2/marca), [1] = (albedo sum, peso), [2] = (normal sum, peso vidro).
+    let bytes = u64::from(width) * u64::from(height) * 48;
     let buf = gpu.device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("hestia.pathtrace.accum"),
-        size: bytes.max(16),
+        size: bytes.max(48),
         usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
         mapped_at_creation: false,
     });

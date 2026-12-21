@@ -8649,8 +8649,15 @@ impl FrameGraph {
                             }
                             let ptr_t0 = Instant::now();
                             prof_pt_reads += 1;
-                            match tile_pt.read_accum(&self.gpu.queue) {
-                                Ok(acc) => tile_accum = acc,
+                            match tile_pt.read_accum_and_guides(&self.gpu.queue) {
+                                Ok((acc, alb, nrm)) => {
+                                    tile_accum = acc;
+                                    if !all_sky {
+                                        tile_albedo_rgb = alb;
+                                        tile_normal_rgb = nrm;
+                                        aux_batches = 1;
+                                    }
+                                }
                                 Err(e) => {
                                     tile_loop_err = Some(FrameError::Gpu(e));
                                     break 'tiles;
