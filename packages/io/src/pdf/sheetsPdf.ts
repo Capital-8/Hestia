@@ -55,9 +55,13 @@ function imageOps(im: PdfImage, index: number): string {
 function groupOps(g: PdfGroup, addImage: (im: PdfImage) => number): string {
   const out: string[] = ['q'];
   if (g.clip) out.push(`${toPt(g.clip.x)} ${toPt(g.clip.y)} ${toPt(g.clip.w)} ${toPt(g.clip.h)} re W n`);
-  for (const f of g.fills) out.push(fillOps(f));
+  const aposHachura = (f: PdfFill): boolean => (f.role ?? '').startsWith('armadura:');
+  for (const f of g.fills) if (!aposHachura(f)) out.push(fillOps(f));
   for (const im of g.images ?? []) if (im.pixels) out.push(imageOps(im, addImage(im)));
-  for (const s of g.paths) out.push(strokeOps(s));
+  const hatches = g.paths.filter((s) => s.role === 'hatch');
+  for (const s of hatches) out.push(strokeOps(s));
+  for (const f of g.fills) if (aposHachura(f)) out.push(fillOps(f));
+  for (const s of g.paths) if (s.role !== 'hatch') out.push(strokeOps(s));
   for (const t of g.texts) out.push(textOps(t));
   out.push('Q');
   return out.filter((s) => s.length > 0).join('\n');

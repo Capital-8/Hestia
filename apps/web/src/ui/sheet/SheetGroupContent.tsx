@@ -117,11 +117,12 @@ export const GroupContent = memo(function GroupContent({ g, h, zoomPxPorMm }: { 
     return d ? <path key={`h${indice}`} d={d} fill={cor.color} fillOpacity={cor.cobertura} fillRule="evenodd" stroke="none" /> : null;
   });
   const mostrarHachuraVetorial = !algumaSimples;
+  const aposHachura = (k: number): boolean => (g.fills[k]?.role ?? '').startsWith('armadura:');
   return (
     <>
       {algumaSimples ? antesDosFills : null}
       {g.fills.map((f, k) => {
-        if (pularFill.has(k)) return null;
+        if (pularFill.has(k) || aposHachura(k)) return null;
         return <path key={`f${k}`} d={st.fills[k]} fill={corDoFill.get(k) ?? f.color} fillRule="evenodd" stroke="none" />;
       })}
       {(g.images ?? []).map((im, k) => (
@@ -130,6 +131,10 @@ export const GroupContent = memo(function GroupContent({ g, h, zoomPxPorMm }: { 
       {mostrarHachuraVetorial ? st.hatchRuns.map((r, k) => (
         <path key={`hp${k}`} d={r.d} fill="none" stroke={r.color} strokeWidth={r.widthMm} strokeDasharray={r.dash} />
       )) : null}
+      {g.fills.map((f, k) => {
+        if (pularFill.has(k) || !aposHachura(k)) return null;
+        return <path key={`fa${k}`} d={st.fills[k]} fill={corDoFill.get(k) ?? f.color} fillRule="evenodd" stroke="none" />;
+      })}
       {st.runs.map((r, k) => (
         <path key={`p${k}`} d={r.d} fill="none" stroke={r.color} strokeWidth={r.widthMm} strokeDasharray={r.dash} />
       ))}

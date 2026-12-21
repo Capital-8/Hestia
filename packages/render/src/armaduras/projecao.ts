@@ -12,6 +12,7 @@ import {
 } from './plano.ts';
 import { montarResultado, resultadoVazio, type InfoBarraResumo } from './resumo.ts';
 import { chaveProjecao, guardarEntradaProjecao, lerEntradaProjecao, mesclarProjecoes } from './projecaoCache.ts';
+import { analisarCorteArmadura, chaveBarra, finito, mapaDeGanchosDaBarra } from './projecaoCorte.ts';
 import {
   EPS_PROJECAO_ARMADURA,
   MAX_BARRAS_PROJECAO_ARMADURA,
@@ -28,9 +29,6 @@ import {
   type PontoVista,
   type ResultadoProjecaoArmaduras,
 } from './tipos.ts';
-
-const chaveBarra = (elementoId: string, barraId: string): string => `${elementoId}\u0000${barraId}`;
-const finito = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 function caixaFallback(plano: PlanoDeVista | undefined): CaixaVista {
   const j = plano?.janela;
@@ -73,94 +71,7 @@ export function projetarBarrasArmadura(
   let barrasProcessadas = 0;
   let truncado = false;
 
-  // Pré-análise por elemento para o corte de vigas/pilares:
-  //  - corte longitudinal (plano vertical que contém o eixo): projeta todas as barras do elemento sobre a vista;
-  //  - corte transversal: escolhe o estribo mais próximo cuja posição caia dentro de meio espaçamento do plano.
-  const elementosCorteLongitudinal = new Set<string>();
-  const estribosProximos = new Set<string>();
-  if (modo === 'corte') {
-    const gruposPorElemento = new Map<string, BarraComElemento[]>();
-    for (const item of barras) {
-      if (!item || (item.elementoKind !== 'beam' && item.elementoKind !== 'column')) continue;
-      if (!Array.isArray(item.barra?.pontos) || item.barra.pontos.length < 2) continue;
-      let lista = gruposPorElemento.get(item.elementoId);
-      if (!lista) {
-        lista = [];
-        gruposPorElemento.set(item.elementoId, lista);
-      }
-      lista.push(item);
-    }
-    const epsCorte = 1e-4;
-    for (const [elementoId, itens] of gruposPorElemento) {
-      let minD = Number.POSITIVE_INFINITY;
-      let maxD = Number.NEGATIVE_INFINITY;
-      for (const item of itens) {
-        for (const p of item.barra.pontos) {
-          if (!Array.isArray(p) || p.length < 3 || !p.slice(0, 3).every(finito)) continue;
-          const q = projetarComQuadro(quadro, [p[0] as number, p[1] as number, p[2] as number]);
-          if (q.profundidade < minD) minD = q.profundidade;
-          if (q.profundidade > maxD) maxD = q.profundidade;
-        }
-      }
-      let paraleloAoPlano = false;
-      if (Math.abs(quadro.n[2]) <= 0.2) {
-        for (const item of itens) {
-          if (item.barra.papel !== 'longitudinal') continue;
-          const pts = item.barra.pontos;
-          const p0 = pts[0];
-          const p1 = pts[pts.length - 1];
-          if (!p0 || !p1 || !p0.slice(0, 3).every(finito) || !p1.slice(0, 3).every(finito)) continue;
-          const dx = p1[0]! - p0[0]!;
-          const dy = p1[1]! - p0[1]!;
-          const dz = p1[2]! - p0[2]!;
-          const comp = Math.hypot(dx, dy, dz);
-          if (!(comp > 1e-9)) continue;
-          const cosseno = Math.abs((dx * quadro.n[0] + dy * quadro.n[1] + dz * quadro.n[2]) / comp);
-          if (cosseno <= 0.2) {
-            paraleloAoPlano = true;
-            break;
-          }
-        }
-      }
-      if (paraleloAoPlano && minD <= epsCorte && maxD >= -epsCorte) {
-        elementosCorteLongitudinal.add(elementoId);
-        continue;
-      }
-      const estribos = itens.filter((it) => it.barra.papel === 'estribo');
-      if (estribos.length === 0) continue;
-      const dados = estribos
-        .map((item, ordem) => {
-          let soma = 0;
-          let n = 0;
-          for (const p of item.barra.pontos) {
-            if (!Array.isArray(p) || p.length < 3 || !p.slice(0, 3).every(finito)) continue;
-            const q = projetarComQuadro(quadro, [p[0] as number, p[1] as number, p[2] as number]);
-            soma += q.profundidade;
-            n += 1;
-          }
-          return n > 0 ? { item, ordem, profundidade: soma / n } : null;
-        })
-        .filter((d): d is { item: BarraComElemento; ordem: number; profundidade: number } => d !== null);
-      if (dados.length === 0) continue;
-      const ordenadas = dados.map((d) => d.profundidade).sort((a, b) => a - b);
-      const diferencas: number[] = [];
-      for (let i = 1; i < ordenadas.length; i++) {
-        const dif = ordenadas[i]! - ordenadas[i - 1]!;
-        if (dif > 1e-6) diferencas.push(dif);
-      }
-      const mediana = diferencas.length > 0 ? diferencas.sort((a, b) => a - b)[Math.floor(diferencas.length / 2)]! : 0.2;
-      let escolhido: { item: BarraComElemento; abs: number } | null = null;
-      for (const d of dados) {
-        const esp = finito(d.item.barra.espacamentoM) && d.item.barra.espacamentoM! > 0 ? d.item.barra.espacamentoM! : mediana;
-        const meio = Math.max(1e-6, esp / 2);
-        const abs = Math.abs(d.profundidade);
-        if (abs <= meio + 1e-9 && (!escolhido || abs < escolhido.abs - 1e-12)) {
-          escolhido = { item: d.item, abs };
-        }
-      }
-      if (escolhido) estribosProximos.add(chaveBarra(elementoId, escolhido.item.barra.id));
-    }
-  }
+  const { elementosCorteLongitudinal, barrasCorteLongitudinal, estribosProximos } = analisarCorteArmadura(barras, quadro, modo);
 
   const registrar = (p: PrimitivaArmadura): void => {
     primitivas.push(p);
@@ -203,21 +114,26 @@ export function projetarBarrasArmadura(
     const dotsDaBarra: PontoVista[] = [];
     const jaTemDot = (u: number, v: number): boolean =>
       dotsDaBarra.some((d) => Math.abs(d.u - u) <= tolProj && Math.abs(d.v - v) <= tolProj);
+    const ganchosDaBarra = mapaDeGanchosDaBarra(barra);
 
-    const baseDe = (si: number, tipo: 'dot' | 'line', motivo: MotivoPrimitiva, estado: EstadoPrimitiva, profundidadeM: number) => ({
-      barraId: barra.id,
-      elementoId,
-      ...(elementoKind !== undefined ? { elementoKind } : {}),
-      papel: barra.papel,
-      ...(barra.face !== undefined ? { face: barra.face } : {}),
-      bitolaMm: barra.bitolaMm,
-      material: barra.material,
-      estado,
-      tracejada: estado === 'oculta',
-      motivo,
-      profundidadeM,
-      id: `${barra.id}:s${si}:${tipo}`,
-    });
+    const baseDe = (si: number, tipo: 'dot' | 'line', motivo: MotivoPrimitiva, estado: EstadoPrimitiva, profundidadeM: number) => {
+      const gancho = ganchosDaBarra.get(si);
+      return {
+        barraId: barra.id,
+        elementoId,
+        ...(elementoKind !== undefined ? { elementoKind } : {}),
+        papel: barra.papel,
+        ...(barra.face !== undefined ? { face: barra.face } : {}),
+        bitolaMm: barra.bitolaMm,
+        material: barra.material,
+        estado,
+        tracejada: estado === 'oculta',
+        motivo,
+        profundidadeM,
+        ...(gancho ? { gancho: { ...gancho, ...(gancho.pontaEm ? { pontaEm: gancho.pontaEm } : {}) } } : {}),
+        id: `${barra.id}:s${si}:${tipo}`,
+      };
+    };
 
     const emitirDot = (
       si: number,
@@ -278,7 +194,7 @@ export function projetarBarrasArmadura(
     // Corte longitudinal de viga/pilar: a vista se comporta como uma projeção (o lado além do plano aparece
     // visível como linha ao longo do vão; o lado aquém só com `mostrarOcultas`, tracejado), preservando o corte
     // transversal e o comportamento existente de ocultas.
-    const modoBarra: ModoVista = elementosCorteLongitudinal.has(elementoId) ? 'elevacao' : modo;
+    const modoBarra: ModoVista = elementosCorteLongitudinal.has(elementoId) || barrasCorteLongitudinal.has(chave) ? 'elevacao' : modo;
     for (let si = 0; si < pontos.length - 1; si++) {
       const a = proj[si];
       const b = proj[si + 1];
