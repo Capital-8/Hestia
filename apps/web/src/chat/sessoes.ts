@@ -20,6 +20,7 @@ export const CONVERSA_ZERADA = {
   error: null,
   tools: [],
   proposta: null,
+  fluxograma: null,
   pedidoAplicado: 0,
   avisoDesfazer: null,
   critico: null,

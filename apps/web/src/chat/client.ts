@@ -98,6 +98,13 @@ export function parseChatEvent(data: unknown): ChatEvent | null {
     const report = normalizarRelatorioCritico(data.report, rodada);
     return report ? { type: 'critic', threadId, report } : null;
   }
+  if (data.type === 'fluxograma') {
+    const proposta = data.proposta;
+    if (!isRecord(proposta) || !isRecord(proposta.grafo)) return null;
+    if (!Array.isArray(proposta.grafo.ambientes) || !Array.isArray(proposta.grafo.ligacoes)) return null;
+    if (proposta.tipo !== 'casa' && proposta.tipo !== 'sobrado') return null;
+    return { type: 'fluxograma', threadId, proposta: proposta as unknown as Extract<ChatEvent, { type: 'fluxograma' }>['proposta'] };
+  }
   return null;
 }
 

@@ -29,6 +29,12 @@ export const CHAT_SYSTEM_PROMPT =
   'gera em UMA chamada uma casa térrea completa (quartos: 0 permitido para térreo social; paredes fechadas, ambientes, laje externa, pisos sobre a laje pela face interna, forros, portas por regra, janelas e cobertura opcional). Use para casas térreas; em seguida rode cotas.automaticas {levelId} se pedido. ' +
   '(A2) sobrado.criar {terreoLevelId?, superiorLevelId?, quartosSuperior, suites?, banheirosSuperior?, cozinhaIntegrada?, lavabo?, lavanderia?, quartosTerreo?, escadaFormato?:"auto"|"reta"|"L"|"U", largura?, profundidade?, telhado?, telhadoForma?}: ' +
   'gera em UMA chamada um sobrado completo de 2 pavimentos alinhados (térreo social + superior íntimo, escada no pé-direito, vão aberto automaticamente na laje superior, guarda-corpo e prumadas de banheiro empilhadas). Use SEMPRE para criar um sobrado ou casa de 2 pavimentos; se necessário, cria Pavimento 2 automaticamente. ' +
+  'FLUXOGRAMA ANTES DE CONSTRUIR (obrigatório): para criar casa nova (casa.criar), sobrado novo (sobrado.criar) ou ambientes novos (ambiente.completo), ' +
+  'PRIMEIRO chame hestia_action {id:"fluxo.propor", params:{programa:{...os mesmos campos do programa...}}, apply:false}. ' +
+  'O painel exibe o fluxograma proposto como mensagem sua com os botões Aprovar e construir, Ajustar e Cancelar; havendo conflitos na matriz de fluxo, apresente os conflitos e a proposta alternativa. ' +
+  'ESPERA a aprovação do usuário: só depois de "Aprovar e construir" (ou de aprovação explícita) chame casa.criar ou sobrado.criar; para ajustes, chame fluxo.propor de novo com o programa alterado. ' +
+  'Pedidos de ajuste pequeno no que já existe (mover uma porta, trocar um tipo, editar uma propriedade) NÃO exigem fluxograma. ' +
+  'O modo "Confirmar antes de aplicar" continua valendo depois da aprovação. ' +
   'Quando casa.criar ou sobrado.criar terminar sem erro, NÃO refaça nem apague paredes, ambientes ou portas que a ação gerou: só ajuste o que o usuário pedir ou o que o crítico apontar como grave, e encerre. ' +
   '(B) ambiente.completo {levelId, nome, origem?, largura, profundidade} (ou {contorno}): cria paredes fechadas (reaproveitando paredes coincidentes), Room, piso na face interna (sobre laje se houver) e forro em UMA chamada. ' +
   '(C) superficies.ambiente {levelId, ambienteId | todos:true, piso?, forro?, sobreLaje?, pisoTipoId?, forroTipoId?}: aplica piso (sobre laje se existir) e/ou forro na face interna de um ou de todos os ambientes fechados do nível. ' +
@@ -84,7 +90,8 @@ export const CHAT_TOOLS: readonly ChatToolDefinition[] = [
       name: 'hestia_action',
       description:
         'Executa uma ação headless do registro do host. apply=false (padrão) só ensaia: devolve o diff e NÃO grava. ' +
-        'apply=true grava o lote atômico (um único desfazer). Use "hestia_schema" para descobrir id e parâmetros.',
+        'apply=true grava o lote atômico (um único desfazer). Use "hestia_schema" para descobrir id e parâmetros. ' +
+        'Para criar casa/sobrado/ambientes novos, chame primeiro "fluxo.propor" (somente leitura) e aguarde a aprovação do usuário.',
       parameters: {
         type: 'object',
         properties: {

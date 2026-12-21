@@ -1,3 +1,5 @@
+import type { JsonValue } from './types.ts';
+
 /**
  * Contrato do chat nativo do Hestia (fase 2, docs/ia/PLANO.md).
  *
@@ -168,7 +170,9 @@ export type ChatEvent =
   /** Mais um lote do pedido foi gravado (`count` acumulado); habilita "Desfazer este pedido". */
   | { readonly type: 'applied'; readonly threadId: string; readonly count: number }
   /** Resultado da revisão arquitetônica automática sobre o projeto atual. */
-  | { readonly type: 'critic'; readonly threadId: string; readonly report: ChatCriticReport };
+  | { readonly type: 'critic'; readonly threadId: string; readonly report: ChatCriticReport }
+  /** Resultado de `fluxo.propor` para o painel desenhar a mensagem do Arquiteto e pedir aprovação. */
+  | { readonly type: 'fluxograma'; readonly threadId: string; readonly proposta: JsonValue };
 
 /** Resultado de `chat.undo` (desfazer o pedido) — recusa vem como resultado, não como erro de RPC. */
 export type ChatUndoResult =

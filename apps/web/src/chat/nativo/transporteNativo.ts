@@ -6,6 +6,7 @@
  */
 
 import {
+  ActionError,
   CHAT_LIMITS,
   CHAT_SYSTEM_PROMPT,
   CHAT_TOOLS,
@@ -14,10 +15,12 @@ import {
   aplicacaoEfetiva,
   avaliarPosRespostaFiscal,
   consumirLinhasSse,
+  criarGuardaFluxograma,
   executarFerramenta,
   executeChatTool,
   fitChatHistory,
   montarMensagens,
+  propostaDeFluxograma,
   randomHex,
   type ChatToolContext,
   type ChatToolOutcome,
@@ -137,6 +140,7 @@ export function criarTransporteNativo(opcoes: TransporteNativoOpcoes = {}): Chat
   const memoria = new MemoriaDeIds();
   const ouvintes = new Set<(event: ChatEvent) => void>();
   const ativos = new Map<string, { readonly controller: AbortController; streamId?: string }>();
+  const guardaFluxograma = criarGuardaFluxograma();
 
   const emitir = (event: ChatEvent): void => {
     for (const ouvinte of ouvintes) ouvinte(event);
@@ -236,8 +240,15 @@ export function criarTransporteNativo(opcoes: TransporteNativoOpcoes = {}): Chat
     const comImagem = montado.messages.some((m) => typeof m.content !== 'string');
     let aplicouDesdeCritico = false;
     let rodadaCritico = 0;
+    let podeConstruir = guardaFluxograma.iniciarTurno(threadId);
     const executor = async (nome: string, args: unknown): Promise<ChatToolOutcome> => {
+      const bloqueio = guardaFluxograma.validar(nome, args, podeConstruir);
+      if (bloqueio) throw new ActionError('invalid_params', bloqueio);
       const saida = await executeChatTool(nome, args, { ...locais, contexto });
+      if (propostaDeFluxograma(nome, args, saida)) {
+        guardaFluxograma.registrarProposta(threadId);
+        podeConstruir = false;
+      }
       memoria.registrar(threadId, nome, saida);
       if (aplicacaoEfetiva(nome, saida)) aplicouDesdeCritico = true;
       return saida;

@@ -18,21 +18,10 @@ import type { ChatState, ChatStoreOptions } from './storeTypes.ts';
 
 export type { ChatSessaoResumo } from './sessoes.ts';
 export type { ChatState, ChatStoreOptions } from './storeTypes.ts';
+import { CHAT_LIMITS, fitChatHistory, type ChatEvent, type ChatMessage, type ChatThread } from './types.ts';
 import {
-  CHAT_LIMITS,
-  fitChatHistory,
-  type ChatEvent,
-  type ChatMessage,
-  type ChatThread,
-} from './types.ts';
-import {
-  armazenamentoDePrefs,
-  lerConfirmarAntes,
-  lerLarguraPainel,
-  lerProvedor,
-  salvarConfirmarAntes,
-  salvarLarguraPainel,
-  salvarProvedor,
+  armazenamentoDePrefs, lerConfirmarAntes, lerLarguraPainel, lerProvedor,
+  salvarConfirmarAntes, salvarLarguraPainel, salvarProvedor,
 } from './prefs.ts';
 import { clampLarguraChat } from './layoutPainel.ts';
 import type { AgentClient } from '../session/wsClient.ts';
@@ -117,6 +106,10 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
         set({ critico: evento.report });
         return;
       }
+      if (evento.type === 'fluxograma') {
+        set({ fluxograma: { proposta: evento.proposta } });
+        return;
+      }
       if (evento.type === 'done') {
         remoto = null;
         set({ streaming: false, tools: [], proposta: null });
@@ -137,7 +130,7 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
       get().limparModelos();
       if (!novo) {
         remoto = null;
-        set({ modoNativo: false, info: null, infoError: null, infoLoading: false, tools: [], proposta: null });
+        set({ modoNativo: false, info: null, infoError: null, infoLoading: false, tools: [], proposta: null, fluxograma: null });
         if (get().streaming) {
           const t = get().thread;
           if (t) {
@@ -195,6 +188,7 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
       tools: [],
       confirmarAntes: lerConfirmarAntes(prefs),
       proposta: null,
+      fluxograma: null,
       pedidoAplicado: 0,
       desfazendo: false,
       avisoDesfazer: null,
@@ -216,6 +210,17 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
         } catch (erro) {
           set({ error: mensagemDe(erro) });
         }
+      },
+      async aprovarFluxograma(mensagem) {
+        set({ fluxograma: null });
+        await get().send(mensagem);
+      },
+      async ajustarFluxograma(mensagem) {
+        set({ fluxograma: null });
+        await get().send(mensagem);
+      },
+      cancelarFluxograma() {
+        set({ fluxograma: null });
       },
       async desfazerPedido() {
         const atual = transporte;
@@ -375,7 +380,7 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
           updatedAt: agoraMs,
         };
         remoto = null;
-        set({ thread: comMensagens, sessoes: juntarSessoes(get().sessoes, comMensagens), streaming: true, error: null, tools: [], proposta: null, pedidoAplicado: 0, avisoDesfazer: null, critico: null });
+        set({ thread: comMensagens, sessoes: juntarSessoes(get().sessoes, comMensagens), streaming: true, error: null, tools: [], proposta: null, fluxograma: null, pedidoAplicado: 0, avisoDesfazer: null, critico: null });
         void persistencia.save({ ...comMensagens, messages: [...thread.messages, usuario] }).catch(() => undefined);
         try {
           const resposta = await transporte.send({ threadId: thread.id, projectId, messages: historico });
@@ -396,7 +401,7 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
         const id = remoto ?? thread.id;
         remoto = null;
         // O que já estava em execução não vai terminar: some com o status "running" (o "done" fica como histórico).
-        set({ streaming: false, proposta: null, tools: get().tools.filter((f) => f.status !== 'running') });
+        set({ streaming: false, proposta: null, fluxograma: null, tools: get().tools.filter((f) => f.status !== 'running') });
         gravar({ ...thread, messages: semPlaceholderVazio(thread.messages), updatedAt: agora() });
         if (!transporte) return;
         try {
@@ -413,7 +418,7 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
         remoto = null;
         ++geracao;
         const resto = get().sessoes.filter((r) => r.id !== thread?.id);
-        set({ thread: nova, sessoes: resto, streaming: false, error: null, tools: [], proposta: null, pedidoAplicado: 0, avisoDesfazer: null, critico: null });
+        set({ thread: nova, sessoes: resto, streaming: false, error: null, tools: [], proposta: null, fluxograma: null, pedidoAplicado: 0, avisoDesfazer: null, critico: null });
         if (!thread) return;
         try {
           await persistencia.remove(projectId, thread.id);
