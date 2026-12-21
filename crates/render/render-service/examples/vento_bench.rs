@@ -25,7 +25,7 @@ use render_core::scene::{
 };
 use render_core::settings::RenderSettings;
 use render_core::{Camera, Mat4, Projection, Vec3};
-use render_service::job::video::{GpuVideoRenderer, VideoFrameRenderer, VideoFrameRequest};
+use render_service::job::video::{interpolate_video_frame, GpuVideoRenderer, VideoFrameRenderer, VideoFrameRequest};
 use render_service::job::{CancelToken, LiveOutput};
 use serde_json::{json, Value};
 
@@ -736,6 +736,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut extra_loop_frame = false;
     let mut no_save = false;
     let mut save_mid: Option<PathBuf> = None;
+    let mut path_json: Option<PathBuf> = None;
+    let mut probe_frames: Option<u32> = None;
+    let mut max_frames: Option<u32> = None;
 
     let mut i = 1;
     while i < args.len() {
@@ -786,6 +789,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             "--save-mid" if i + 1 < args.len() => {
                 save_mid = Some(PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
+            "--path" if i + 1 < args.len() => {
+                path_json = Some(PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
+            "--probe-frames" if i + 1 < args.len() => {
+                probe_frames = Some(args[i + 1].parse()?);
+                i += 2;
+            }
+            "--max-frames" if i + 1 < args.len() => {
+                max_frames = Some(args[i + 1].parse()?);
                 i += 2;
             }
             "--only" if i + 1 < args.len() => {
@@ -1033,6 +1048,153 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             path.file_stem().and_then(|s| s.to_str()).unwrap_or("ultimo")
         );
         fs::write(out_dir.join(format!("{out_name}_{}", if enabled { "on" } else { "off" })), serde_json::to_string_pretty(&report)?)?;
+    } else if mode == "video-keyframes" {
+        let s_path = scene_path.ok_or("faltou --scene <json>")?;
+        let p_path = path_json.ok_or("faltou --path <json>")?;
+        let raw_s = fs::read_to_string(&s_path)?;
+        let val_s: Value = serde_json::from_str(&raw_s)?;
+        let snap_val = val_s.get("snapshot").cloned().unwrap_or_else(|| val_s.clone());
+        let scene: SceneSnapshot = serde_json::from_value(snap_val)?;
+        let raw_p = fs::read_to_string(&p_path)?;
+        let vpath: render_protocol::render::VideoPath = serde_json::from_str(&raw_p)?;
+
+        let eff_fps = vpath.fps.max(1);
+        let total_full = ((vpath.duration_seconds * f64::from(eff_fps)).round() as u32).max(1);
+        let n_out = probe_frames
+            .unwrap_or_else(|| max_frames.map_or(total_full, |m| m.min(total_full)))
+            .max(1);
+        let req_fps = if let Some(pn) = probe_frames {
+            ((f64::from(pn) / vpath.duration_seconds.max(0.1)).round() as u32).max(1)
+        } else {
+            eff_fps
+        };
+        let eff_samples = if samples_explicit {
+            samples
+        } else {
+            vpath.samples_per_frame.unwrap_or(2)
+        };
+        let mut base_settings = default_settings();
+        base_settings.atmosphere.wind.strength = 0.08;
+        base_settings.shadows.cloud_shadow = false;
+        base_settings.quality.ai_denoise = Some(!no_oidn);
+        if let Some(first_date) = vpath.keyframes.iter().find_map(|k| k.date.clone()) {
+            base_settings.atmosphere.date = first_date;
+        }
+        if let Some(first_hour) = vpath.keyframes.iter().find_map(|k| k.hour) {
+            base_settings.atmosphere.time_of_day = first_hour;
+        }
+
+        let frames_dir = out_dir.join("frames");
+        if !no_save {
+            fs::create_dir_all(&frames_dir)?;
+        }
+        let mut renderer = GpuVideoRenderer::new(None, None, None);
+        let mut locked_ev: Option<f32> = None;
+        let cancel = CancelToken::new();
+        let live = LiveOutput::default();
+        let mut prev_pixels: Option<Vec<u8>> = None;
+        let mut prev_lum: Option<f64> = None;
+        let mut metrics: Vec<Value> = Vec::with_capacity(n_out as usize);
+
+        for i in 0..n_out {
+            let time_s = if let Some(pn) = probe_frames {
+                if pn <= 1 {
+                    0.0
+                } else {
+                    (f64::from(i) / f64::from(pn - 1)) * vpath.duration_seconds
+                }
+            } else {
+                f64::from(i) / f64::from(eff_fps)
+            };
+            let st = interpolate_video_frame(&vpath, &scene.camera, time_s);
+            let mut frame_settings = base_settings.clone();
+            if let Some(d) = st.date.as_deref() {
+                frame_settings.atmosphere.date = d.to_owned();
+            }
+            if let Some(h) = st.hour {
+                frame_settings.atmosphere.time_of_day = h;
+            }
+            let req = VideoFrameRequest {
+                width,
+                height,
+                frame_index: i,
+                samples_per_frame: eff_samples,
+                fast_plan: false,
+                time_s,
+                fps: req_fps,
+                scene: &scene,
+                camera: &st.camera,
+                settings: &frame_settings,
+            };
+            let t0 = Instant::now();
+            let frame = renderer.render_video_frame(req, &mut locked_ev, &live, &cancel)?;
+            let dt_ms = t0.elapsed().as_secs_f64() * 1000.0;
+
+            let n_px = (frame.width as usize) * (frame.height as usize);
+            let mut lum_sum = 0.0_f64;
+            for p in frame.pixels.chunks_exact(4) {
+                lum_sum += 0.2126 * f64::from(p[0]) + 0.7152 * f64::from(p[1]) + 0.0722 * f64::from(p[2]);
+            }
+            let mean_lum = lum_sum / (n_px.max(1) as f64);
+            let delta_lum = prev_lum.map_or(0.0, |pl| mean_lum - pl);
+            let frame_diff_mae = prev_pixels.as_ref().map_or(0.0, |prev| {
+                let mut diff = 0.0_f64;
+                let mut cnt = 0_u64;
+                for (a, b) in frame.pixels.chunks_exact(4).zip(prev.chunks_exact(4)) {
+                    diff += (f64::from(a[0]) - f64::from(b[0])).abs()
+                        + (f64::from(a[1]) - f64::from(b[1])).abs()
+                        + (f64::from(a[2]) - f64::from(b[2])).abs();
+                    cnt += 3;
+                }
+                diff / (cnt.max(1) as f64)
+            });
+            prev_lum = Some(mean_lum);
+            prev_pixels = Some(frame.pixels.clone());
+
+            if !no_save {
+                let png = render_post::encode_png_srgb_with_alpha(frame.width, frame.height, &frame.pixels, false)?;
+                fs::write(frames_dir.join(format!("frame_{:05}.png", i + 1)), png)?;
+            }
+            let ev_val = locked_ev.unwrap_or(0.0);
+            println!(
+                "q {:04}/{:04} t={:5.2}s {} {:05.2}h ev={:+5.2} lum={:6.2} dlum={:+6.2} mae={:5.2} ms={:6.1}",
+                i + 1,
+                n_out,
+                time_s,
+                frame_settings.atmosphere.date,
+                frame_settings.atmosphere.time_of_day,
+                ev_val,
+                mean_lum,
+                delta_lum,
+                frame_diff_mae,
+                dt_ms
+            );
+            metrics.push(json!({
+                "frame_idx": i + 1,
+                "time_s": time_s,
+                "date": frame_settings.atmosphere.date,
+                "hour": frame_settings.atmosphere.time_of_day,
+                "ev": ev_val,
+                "mean_lum": mean_lum,
+                "delta_lum": delta_lum,
+                "frame_diff_mae": frame_diff_mae,
+                "ms": dt_ms,
+            }));
+        }
+        let summary = json!({
+            "mode": "video-keyframes",
+            "scene": s_path.display().to_string(),
+            "path": p_path.display().to_string(),
+            "width": width,
+            "height": height,
+            "fps": eff_fps,
+            "samples": eff_samples,
+            "oidn": !no_oidn,
+            "frames": n_out,
+            "probe": probe_frames.is_some(),
+            "metrics": metrics,
+        });
+        fs::write(out_dir.join("metrics.json"), serde_json::to_string_pretty(&summary)?)?;
     } else {
         return Err(format!("modo desconhecido: {mode}").into());
     }

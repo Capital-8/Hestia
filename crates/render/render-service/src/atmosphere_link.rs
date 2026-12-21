@@ -812,6 +812,20 @@ fn resolve_cloud_clock(
     still_snapshot: Option<CloudPreviewSnapshot>,
     last_preview: Option<CloudPreviewSnapshot>,
 ) -> (f64, [f32; 2]) {
+    resolve_cloud_clock_with_override(settings, still, wall_seconds, still_snapshot, last_preview, None)
+}
+
+fn resolve_cloud_clock_with_override(
+    settings: &RenderSettings,
+    still: bool,
+    wall_seconds: f64,
+    still_snapshot: Option<CloudPreviewSnapshot>,
+    last_preview: Option<CloudPreviewSnapshot>,
+    time_override: Option<f64>,
+) -> (f64, [f32; 2]) {
+    if let Some(ov) = time_override.filter(|v| v.is_finite()) {
+        return (ov, wind_displacement_m(&settings.atmosphere.wind, ov as f32));
+    }
     let project_s = project_seconds(settings);
     let still_snap = if still {
         still_snapshot.or(last_preview).filter(|snap| (snap.project_seconds - project_s).abs() <= 1.0)
@@ -1437,6 +1451,7 @@ pub struct AtmosphereLink {
     last_preview_cloud: Option<CloudPreviewSnapshot>,
     /// Instantâneo opcional fixado para o still (W31 item 1).
     still_cloud_snapshot: Option<CloudPreviewSnapshot>,
+    video_cloud_time_override: Option<f64>,
     /// Captura em camadas (0.2.9): índice do lote dentro do bloco (`None` = quadro único).
     capture_cloud_batch: Option<u32>,
     /// Chave da última nuvem full-res (`encode_live`) traçada no modo `still` de quadro inteiro.
@@ -1752,6 +1767,7 @@ impl AtmosphereLink {
             still_cloud_work: CaptureCloudWork::ALL,
             last_preview_cloud: None,
             still_cloud_snapshot: None,
+            video_cloud_time_override: None,
             capture_cloud_batch: None,
             still_live_key: None,
             preview_wall_seconds: 0.0,
@@ -1894,6 +1910,23 @@ impl AtmosphereLink {
     /// Define o instantâneo de nuvens da prévia para a próxima renderização still (W31 item 1).
     pub fn set_still_cloud_snapshot(&mut self, snap: Option<CloudPreviewSnapshot>) {
         self.still_cloud_snapshot = snap;
+    }
+
+    /// Substitui o relógio de nuvens durante vídeos com salto grande de calendário (ex.: 12 meses em 15 s).
+    pub fn set_video_cloud_time_override(&mut self, time_s: Option<f64>) {
+        self.video_cloud_time_override = time_s.filter(|v| v.is_finite());
+    }
+
+    /// Relógio efetivo da captura considerando instantâneo da prévia ou override de vídeo.
+    fn resolve_link_cloud_clock(&self, settings: &RenderSettings, still: bool, wall_seconds: f64) -> (f64, [f32; 2]) {
+        resolve_cloud_clock_with_override(
+            settings,
+            still,
+            wall_seconds,
+            self.still_cloud_snapshot,
+            self.last_preview_cloud,
+            self.video_cloud_time_override,
+        )
     }
 
     /// Define os mapas do cache de nuvens que a captura corrente precisa (pula os não usados).
@@ -2287,7 +2320,14 @@ impl AtmosphereLink {
         if self.clouds_enabled_frame && (still || render_atmosphere::tabelas_cpu_prontas()) {
             if let Some(clouds) = &mut self.clouds {
                 let project_s = project_seconds(settings);
-                let (seconds, current) = resolve_cloud_clock(settings, still, wall_seconds, self.still_cloud_snapshot, self.last_preview_cloud);
+                let (seconds, current) = resolve_cloud_clock_with_override(
+                    settings,
+                    still,
+                    wall_seconds,
+                    self.still_cloud_snapshot,
+                    self.last_preview_cloud,
+                    self.video_cloud_time_override,
+                );
                 {
                     let ms = perfil_t0.elapsed().as_secs_f64() * 1e3;
                     if ms > 50.0 {
@@ -2354,13 +2394,18 @@ impl AtmosphereLink {
                             .with_march(plan.steps.cloud, plan.steps.cloud_light)
                             .with_cache(CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT)
                             .with_footprint(pixel_angle_rad(inv_view_proj, camera_pos, self.width, self.height));
+                        let stale_cache_flag = if clouds.cache_key() == Some(key) && clouds.ready() {
+                            0_u32
+                        } else {
+                            0x10000_u32
+                        };
                         let live_frame = LiveCloudsUniform {
                             inv_view_proj,
                             prev_view_proj: inv_view_proj,
                             camera_pos: [camera_pos[0], camera_pos[1], camera_pos[2], 1.0],
                             prev_camera_pos: [camera_pos[0], camera_pos[1], camera_pos[2], 1.0],
                             wind_delta: [0.0, 0.0, layer_m, 1.0],
-                            params: [k, 0, 0, 1 | 0x400 | 0x800 | (CLOUD_LAYERED_STILL_SAMPLES.min(15) << 12)],
+                            params: [k, 0, 0, 1 | 0x400 | 0x800 | stale_cache_flag | (CLOUD_LAYERED_STILL_SAMPLES.min(15) << 12)],
                         };
                         clouds.encode_live(queue, encoder, &frame_live, &live_frame);
                         if self.capture_cloud_batch.is_none() {
@@ -2810,7 +2855,7 @@ impl AtmosphereLink {
         if visible_blocks.is_some() {
             self.set_capture_visible_cloud_blocks(visible_blocks);
         }
-        let (seconds, current) = resolve_cloud_clock(settings, true, 0.0, self.still_cloud_snapshot, self.last_preview_cloud);
+        let (seconds, current) = self.resolve_link_cloud_clock(settings, true, 0.0);
         let lighting = cloud_lighting_for_frame(settings);
         let center = shadow_center(camera_pos);
         let work = self.still_cloud_work;
@@ -2852,7 +2897,7 @@ impl AtmosphereLink {
         let Some(clouds) = self.clouds.as_ref() else {
             return true;
         };
-        let (seconds, current) = resolve_cloud_clock(settings, true, 0.0, self.still_cloud_snapshot, self.last_preview_cloud);
+        let (seconds, current) = self.resolve_link_cloud_clock(settings, true, 0.0);
         let lighting = cloud_lighting_for_frame(settings);
         let (_, key, _) = still_cloud_job(settings, plan, &lighting, current, seconds, shadow_center(camera_pos), work);
         clouds.is_current_for_features(key, Self::capture_cloud_accum_samples(), work.features())
@@ -2887,7 +2932,7 @@ impl AtmosphereLink {
         if visible_blocks.is_some() {
             self.set_capture_visible_cloud_blocks(visible_blocks);
         }
-        let (seconds, current) = resolve_cloud_clock(settings, true, 0.0, self.still_cloud_snapshot, self.last_preview_cloud);
+        let (seconds, current) = self.resolve_link_cloud_clock(settings, true, 0.0);
         let lighting = cloud_lighting_for_frame(settings);
         let (_, key, _) = still_cloud_job(settings, plan, &lighting, current, seconds, shadow_center(camera_pos), work);
         let Some(clouds) = self.clouds.as_mut() else {
@@ -2937,7 +2982,7 @@ impl AtmosphereLink {
         if !clouds.ready() {
             return;
         }
-        let (seconds, current) = resolve_cloud_clock(settings, true, 0.0, self.still_cloud_snapshot, self.last_preview_cloud);
+        let (seconds, current) = self.resolve_link_cloud_clock(settings, true, 0.0);
         let lighting = cloud_lighting_for_frame(settings);
         let (_, key, _) = still_cloud_job(settings, plan, &lighting, current, seconds, shadow_center(camera_pos), work);
         let (cw, ch) = clouds.cache_size();

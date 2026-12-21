@@ -574,6 +574,14 @@ pub struct GpuVideoRenderer {
     last_live: Option<Instant>,
     prev_signature: Option<crate::video_reuse::VideoFrameSignature>,
     prev_pre_exp_stops: Option<f32>,
+    prev_sun_dir: Option<[f32; 3]>,
+    last_cloud_prep_sun: Option<[f32; 3]>,
+    last_cloud_prep_s: Option<f64>,
+    video_cloud_clock_s: Option<f64>,
+}
+
+fn sun_dot(a: [f32; 3], b: [f32; 3]) -> f32 {
+    (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]).clamp(-1.0, 1.0)
 }
 
 impl GpuVideoRenderer {
@@ -586,6 +594,10 @@ impl GpuVideoRenderer {
             last_live: None,
             prev_signature: None,
             prev_pre_exp_stops: None,
+            prev_sun_dir: None,
+            last_cloud_prep_sun: None,
+            last_cloud_prep_s: None,
+            video_cloud_clock_s: None,
         }
     }
 
@@ -650,7 +662,19 @@ impl GpuVideoRenderer {
         .with_moving_vegetation(has_moving_veg);
         let reuse = crate::video_reuse::decide_video_frame_reuse(if is_first { None } else { self.prev_signature.as_ref() }, &cur_sig);
         self.prev_signature = Some(cur_sig);
-        let dynamic_sun = !is_first && !reuse.reuse_clouds;
+        let raw_cloud_s = crate::atmosphere_link::project_seconds_f64(settings);
+        let cloud_clock_s = match (is_first, self.video_cloud_clock_s) {
+            (true, _) | (_, None) => raw_cloud_s,
+            (false, Some(prev_s)) => {
+                let delta = raw_cloud_s - prev_s;
+                if delta.abs() > 240.0 {
+                    prev_s + delta.clamp(-45.0, 45.0)
+                } else {
+                    raw_cloud_s
+                }
+            }
+        };
+        let dynamic_sun = !is_first && self.prev_sun_dir.is_some_and(|p| sun_dot(p, sun) < 0.999_999);
         let cur_pre_exp = FrameGraph::pre_exp_stops_for_settings(scene, settings);
         if dynamic_sun {
             if let (Some(prev_ev), Some(prev_pre)) = (*locked_ev, self.prev_pre_exp_stops) {
@@ -668,14 +692,21 @@ impl GpuVideoRenderer {
                 fast_plan,
                 warm_resources: is_first,
                 locked_ev: *locked_ev,
-                reuse_clouds: reuse.reuse_clouds,
+                reuse_clouds: !is_first,
                 reuse_ddgi_cache: reuse.reuse_ddgi_cache,
                 wind_time_sec: has_veg_or_grass.then_some(time_s as f32),
                 wind_frame_dt_sec: 1.0 / (fps.max(1) as f32),
                 samples_per_frame,
+                cloud_time_override_s: Some(cloud_clock_s),
             },
             &|| cancel.is_cancelled(),
         );
+        if is_first && begun.is_ok() {
+            self.last_cloud_prep_sun = Some(sun);
+            self.last_cloud_prep_s = Some(cloud_clock_s);
+        }
+        self.video_cloud_clock_s = Some(cloud_clock_s);
+        self.prev_sun_dir = Some(sun);
         let mut state = match begun {
             Ok(s) => s,
             Err(err) => {
@@ -730,7 +761,8 @@ impl GpuVideoRenderer {
             *locked_ev = state.frozen_ev();
         } else if dynamic_sun && auto_exposure {
             let metered = graph.last_metered_exposure_ev();
-            *locked_ev = slew_exposure_ev(*locked_ev, metered, 0.22);
+            let max_ev_delta = (0.20 * (30.0 / fps.max(1) as f32)).clamp(0.15, 2.5);
+            *locked_ev = slew_exposure_ev(*locked_ev, metered, max_ev_delta);
         }
         self.prev_pre_exp_stops = Some(cur_pre_exp);
         graph.set_measure_exposure_with_frozen(false);

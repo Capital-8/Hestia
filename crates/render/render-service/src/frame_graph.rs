@@ -210,6 +210,8 @@ pub struct VideoFrameOpts {
     pub wind_frame_dt_sec: f32,
     /// Amostras por quadro do vídeo (usado para subdividir o obturador em `windMotionBlur`).
     pub samples_per_frame: u32,
+    /// Relógio contínuo opcional (s) para nuvens em vídeos com salto de datas (Clipe 2).
+    pub cloud_time_override_s: Option<f64>,
 }
 
 /// Estatísticas do frame (vão para o relatório de benchmark, nunca para o protocolo).
@@ -3217,6 +3219,9 @@ impl FrameGraph {
             opts.locked_ev.or(self.capture_exposure_ev),
             self.preview_exposure_ev,
         );
+        if let Some(link) = self.atmosphere.as_mut() {
+            link.set_video_cloud_time_override(opts.cloud_time_override_s);
+        }
         if opts.warm_resources || !opts.reuse_clouds || !opts.reuse_ddgi_cache {
             let guard = CapturePrepGuard { cancel, deadline_at: None };
             if opts.warm_resources || !opts.reuse_clouds {
