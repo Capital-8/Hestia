@@ -6,6 +6,8 @@ import { marcaNivel } from './simbolos.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
 import type { DesenhoDetalhe } from './tipos.ts';
 import type { ContextoSapata } from './sapataContexto.ts';
+import { LinhasUnicas } from './linhasUnicas.ts';
+import { ALTURA_PILAR_M, cortarEmZ } from './sapataCorte.ts';
 
 const E = ESTILO_DESENHO_DETALHAMENTO;
 /** Trecho da estaca desenhado abaixo do bloco (m); o resto vai por ruptura, com a cota real escrita. */
@@ -68,26 +70,47 @@ export function desenharCorteBloco(c: ContextoSapata, letra: 'A' | 'B'): Desenho
     p.linha('lider', [{ x: ex - e.raio, y: 0 }, { x: ex - e.raio, y: e.penetracaoM }, { x: ex + e.raio, y: e.penetracaoM }, { x: ex + e.raio, y: 0 }]);
   }
 
-  // Barras e estribos projetados no plano do corte (a, z).
-  const visto = new Set<string>();
+  // Pilar sobre o bloco, interrompido por ruptura, e as vigas que chegam (arestas tracejadas).
+  const zPilar = T + ALTURA_PILAR_M;
+  if (c.colunaPoly) {
+    const as = c.colunaPoly.map((q) => (letra === 'A' ? q.x : q.y));
+    const a0 = Math.min(...as);
+    const a1 = Math.max(...as);
+    const pil = [{ x: a0, y: T }, { x: a0, y: zPilar }, { x: a1, y: zPilar }, { x: a1, y: T }];
+    p.preencher(pil, p.paleta.concreto);
+    p.linha('contorno-concreto', [pil[0]!, pil[1]!]);
+    p.linha('contorno-concreto', [pil[3]!, pil[2]!]);
+    p.ruptura(a0 - p.m(1), a1 + p.m(1), zPilar);
+  }
+
+  // Barras e estribos projetados no plano do corte (a, z). Da gaiola das estacas entram só as estacas cortadas.
+  const unicas = new LinhasUnicas(p);
+  const cortadas = new Set(naLinha.map((e) => c.estacas.indexOf(e)));
   const rotulados = new Set<number>();
   for (const g of c.base.grupos) {
     const forma = g.posicao.forma.codigo;
     const papel = g.posicao.papel;
     for (const b of g.barras) {
+      if (b.barra.estacaIndice !== undefined && !cortadas.has(b.barra.estacaIndice)) continue;
       const linhaPts: Vec2[] = b.pts.map((q) => ({ x: q[eixo], y: q.z }));
-      const cortada = cortarAbaixo(linhaPts, zMin);
+      const abaixoOk = cortarAbaixo(linhaPts, zMin);
+      const cortada = papel === 'arranque' ? cortarEmZ(abaixoOk, zPilar - p.m(1)) : abaixoOk;
       if (cortada.length < 2) continue;
-      const chave = `${papel}|${cortada.map((q) => `${q.x.toFixed(3)},${q.y.toFixed(3)}`).join(';')}`;
-      if (visto.has(chave)) continue;
-      visto.add(chave);
-      if (papel === 'longitudinal' || papel === 'malha') p.linha(papel === 'malha' ? 'barra-tirante' : 'barra', cortada);
+      if (papel === 'longitudinal' || papel === 'malha') unicas.linha(papel === 'malha' ? 'barra-tirante' : 'barra', cortada);
+      else if (papel === 'arranque') {
+        unicas.linha('barra-arranque', cortada);
+        if (!rotulados.has(g.posicao.numero)) {
+          rotulados.add(g.posicao.numero);
+          const alto = cortada.reduce((m, q) => (q.y > m.y ? q : m), cortada[0]!);
+          p.texto({ x: alto.x - p.m(5), y: alto.y - p.m(2) }, `N${g.posicao.numero}`, { fontMm: E.texto.notaMm, cor: p.paleta.arranque });
+        }
+      }
       else if (forma === 'estriboCircular') {
         const ys = b.pts.reduce((a, q) => a + q.z, 0) / b.pts.length;
         const es = b.pts.map((q) => q[eixo]);
         if (ys >= zMin) p.seg('estribo', { x: Math.min(...es), y: ys }, { x: Math.max(...es), y: ys });
       } else {
-        p.linha('estribo-corte', cortada);
+        unicas.linha('estribo-corte', cortada);
         // Marca onde cada posição de estribo entra no corte: o número junto da primeira barra cortada.
         if (!rotulados.has(g.posicao.numero)) {
           rotulados.add(g.posicao.numero);
@@ -100,7 +123,7 @@ export function desenharCorteBloco(c: ContextoSapata, letra: 'A' | 'B'): Desenho
 
   // Cotas: espessura e largura do bloco, distância entre eixos de estacas, trecho abaixo e cota de arrasamento.
   p.cotaV(0, T, x0 - p.m(6), textoCota(T), { lado: 'esq' });
-  p.cotaH(x0, x1, T + p.m(6), textoCota(larg), { yRef: T });
+  p.cotaH(x0, x1, zMin - p.m(16), textoCota(larg), { yRef: zMin, abaixo: true });
   const eixos = naLinha.map((e) => (letra === 'A' ? e.u : e.v)).sort((a, b) => a - b);
   for (let i = 0; i + 1 < eixos.length; i++) p.cotaH(eixos[i]!, eixos[i + 1]!, zMin - p.m(8), textoCota(eixos[i + 1]! - eixos[i]!), { yRef: zMin, abaixo: true });
   const nv = (z: number): string => String(Math.round(z * 100));

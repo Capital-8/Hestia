@@ -1,10 +1,10 @@
-import { formatarNumeroTabelaFerros, posicoesComBarrasDoElemento, posicoesDoElemento, tabelaFerrosDoProjeto, type ArmaduraBarra, type Id, type PosicaoBarra, type Project } from '@hestia/model';
-import { papelDaPosicao } from './chamadas.ts';
+import { barrasDoElemento, chavePosicaoBarra, formatarNumeroTabelaFerros, posicoesComBarrasDoElemento, posicoesDoElemento, tabelaFerrosDoProjeto, type ArmaduraBarra, type Id, type PosicaoBarra, type Project } from '@hestia/model';
+import { ehBloco, papelDaPosicao } from './chamadas.ts';
 import { alturaDaForma, desenharFormaNaCelula } from './formaCelula.ts';
 import { formaDaPosicao, type FormaTrechos } from './formaTrechos.ts';
 import type { Lang } from '../i18n.ts';
 import { t } from '../i18n.ts';
-import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoBitola, type PerfilCor } from './estilo.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoBitola, type PapelTraco, type PerfilCor } from './estilo.ts';
 import { desenharGanchosDe } from './ganchos.ts';
 import { desenharGrade, type LinhaGrade } from './grade.ts';
 import { Pincel } from './pincel.ts';
@@ -24,6 +24,44 @@ export interface DadosTabelaElemento {
   barras?: ReadonlyMap<string, ArmaduraBarra>;
   /** Posições (chave) que são armadura negativa (vigas). */
   negativas?: ReadonlySet<string>;
+  /** Elemento é um bloco sobre estacas: a malha é o tirante e aparece na cor dele, como na planta. */
+  bloco?: boolean;
+  /** Título do quadro quando ele é de uma parte do elemento (a gaiola das estacas). */
+  subtitulo?: string;
+}
+
+/** Cor (papel de traço) da posição na tabela: a mesma dos desenhos do elemento. */
+function papelNaTabela(d: DadosTabelaElemento, q: PosicaoBarra, barra: ArmaduraBarra | undefined): PapelTraco {
+  if (d.bloco && q.papel === 'malha') return 'barra-tirante';
+  return papelDaPosicao(q, barra, d.negativas?.has(q.chave));
+}
+
+/**
+ * Separa as posições do bloco das posições da gaiola das estacas (quantidade, comprimento e peso proporcionais às barras de
+ * cada parte), para o peso das estacas não se misturar no do bloco.
+ */
+export function separarEstacas(project: Project, elementoId: Id, posicoes: readonly PosicaoBarra[]): { proprias: PosicaoBarra[]; estacas: PosicaoBarra[] } {
+  const contagem = new Map<string, { total: number; estaca: number }>();
+  for (const b of barrasDoElemento(project, elementoId)) {
+    const k = chavePosicaoBarra(b);
+    const c = contagem.get(k) ?? { total: 0, estaca: 0 };
+    c.total += 1;
+    if (b.estacaIndice !== undefined) c.estaca += 1;
+    contagem.set(k, c);
+  }
+  const parte = (q: PosicaoBarra, f: number): PosicaoBarra => {
+    const n = Math.round(q.quantidadeTotal * f);
+    return { ...q, quantidadeTotal: n, comprimentoTotalM: q.comprimentoTotalM * f, pesoTotalKg: q.pesoTotalKg * f };
+  };
+  const proprias: PosicaoBarra[] = [];
+  const estacas: PosicaoBarra[] = [];
+  for (const q of posicoes) {
+    const c = contagem.get(q.chave);
+    const f = c && c.total > 0 ? c.estaca / c.total : 0;
+    if (f < 1) proprias.push(f > 0 ? parte(q, 1 - f) : q);
+    if (f > 0) estacas.push(f < 1 ? parte(q, f) : q);
+  }
+  return { proprias, estacas };
 }
 
 export function dadosTabelaElemento(project: Project, elementoId: Id, marca: string, lang: Lang): DadosTabelaElemento {
@@ -98,7 +136,7 @@ export function desenharTabelaFerros(d: DadosTabelaElemento, lang: Lang, perfil:
     { celulas: [{ texto: `${tx(lang, 'compUnitCol')} (cm)`, col: 4, fonteMm: nF }, { texto: `${tx(lang, 'compTotalCol')} (m)`, col: 5, fonteMm: nF }] },
   ];
   const marcaTxt = d.pecas > 1 ? `${d.marca} x ${d.pecas} ${t(lang, 'rn_rebar_pieces')}` : d.marca;
-  const corpo: LinhaGrade[] = [{ celulas: [{ texto: marcaTxt, col: 0, span: larguras.length, alinhar: 'esq' }] }];
+  const corpo: LinhaGrade[] = [{ celulas: [{ texto: d.subtitulo ? `${marcaTxt} — ${d.subtitulo}` : marcaTxt, col: 0, span: larguras.length, alinhar: 'esq' }] }];
   for (const tb of totaisPorBitola(d.posicoes)) {
     const dela = d.posicoes.filter((q) => classe(q) === tb.material && q.bitolaMm === tb.bitolaMm).sort((a, b) => a.numero - b.numero);
     for (const q of dela) {
@@ -114,7 +152,7 @@ export function desenharTabelaFerros(d: DadosTabelaElemento, lang: Lang, perfil:
             alinhar: 'dir',
             // Amostra da cor da família (pilar, arranque, estribo...) junto da posição, como nos desenhos.
             desenho: (pp, caixa) => {
-              const papel = papelDaPosicao(q, barra, d.negativas?.has(q.chave));
+              const papel = papelNaTabela(d, q, barra);
               const ym = (caixa.y0 + caixa.y1) / 2;
               pp.seg(papel, { x: pp.m(caixa.x0 + 1.2), y: -pp.m(ym) }, { x: pp.m(caixa.x0 + 3.6), y: -pp.m(ym) }, { mm: 0.9 });
               const f = E.texto.corpoMm;
@@ -126,7 +164,7 @@ export function desenharTabelaFerros(d: DadosTabelaElemento, lang: Lang, perfil:
           { texto: String(q.comprimentoUnitarioCm), col: 4, alinhar: 'dir' },
           { texto: fmt(q.comprimentoTotalM, 2), col: 5, alinhar: 'dir' },
           { texto: fmt(q.pesoTotalKg, 2), col: 6, alinhar: 'dir' },
-          { texto: '', col: 7, desenho: (pp, caixa) => desenharFormaNaCelula(pp, forma, caixa, papelDaPosicao(q, barra, d.negativas?.has(q.chave)), lang) },
+          { texto: '', col: 7, desenho: (pp, caixa) => desenharFormaNaCelula(pp, forma, caixa, papelNaTabela(d, q, barra), lang) },
         ],
       });
     }
@@ -180,6 +218,7 @@ export function desenharTabelaPesos(d: DadosTabelaElemento, lang: Lang, perfil: 
     });
   }
   linhas.push({ celulas: [{ texto: tx(lang, 'pesoTotal'), col: 0, span: 3, alinhar: 'dir' }, { texto: fmt(kg, 2), col: 3 }] });
+  if (d.subtitulo) linhas.splice(1, 0, { alturaMm: 6, celulas: [{ texto: d.subtitulo, col: 0, span: larguras.length, alinhar: 'esq' }] });
   const h = desenharGrade(p, cabemOsTextos(larguras, linhas), linhas, 4.6);
   const volume = d.volumeM3 ?? volumeAlternativoM3 ?? null;
   let yy = -p.m(h + 4);
@@ -193,8 +232,18 @@ export function desenharTabelaPesos(d: DadosTabelaElemento, lang: Lang, perfil: 
 
 /** As tabelas do elemento (relação do aço e tabela de pesos) e o detalhe de ganchos por bitola, no fim do conjunto de desenhos. */
 export function desenhosDasTabelas(project: Project, elementoId: Id, marca: string, lang: Lang, perfil: PerfilCor, perdaPct = 0, volumeAlternativoM3?: number, comGanchos = true, negativas?: ReadonlySet<string>): DesenhoDetalhe[] {
-  const d: DadosTabelaElemento = { ...dadosTabelaElemento(project, elementoId, marca, lang), ...(negativas ? { negativas } : {}) };
+  const d: DadosTabelaElemento = { ...dadosTabelaElemento(project, elementoId, marca, lang), ...(negativas ? { negativas } : {}), ...(ehBloco(project, elementoId) ? { bloco: true } : {}) };
   if (d.posicoes.length === 0) return [];
   const bitolas = [...new Set(d.posicoes.map((q) => q.bitolaMm))].sort((a, b) => a - b);
-  return [desenharTabelaFerros(d, lang, perfil), desenharTabelaPesos(d, lang, perfil, perdaPct, volumeAlternativoM3), ...(comGanchos ? [desenharGanchosDe(bitolas, { lang, perfil })] : [])];
+  const { proprias, estacas } = d.bloco ? separarEstacas(project, elementoId, d.posicoes) : { proprias: d.posicoes, estacas: [] };
+  const dBloco = { ...d, posicoes: proprias };
+  const out: DesenhoDetalhe[] = proprias.length > 0 ? [desenharTabelaFerros(dBloco, lang, perfil), desenharTabelaPesos(dBloco, lang, perfil, perdaPct, volumeAlternativoM3)] : [];
+  if (estacas.length > 0) {
+    // Gaiola das estacas: quadros próprios, sem volume nem fôrma do bloco.
+    const dEst: DadosTabelaElemento = { ...d, posicoes: estacas, subtitulo: tx(lang, 'estacasDoBloco'), volumeM3: null, areaFormaM2: null };
+    out.push({ ...desenharTabelaFerros(dEst, lang, perfil), id: 'tabela-ferros-estacas', titulo: tx(lang, 'estacasDoBloco') });
+    out.push({ ...desenharTabelaPesos(dEst, lang, perfil, perdaPct), id: 'resumo-estacas', titulo: tx(lang, 'estacasDoBloco') });
+  }
+  if (comGanchos) out.push(desenharGanchosDe(bitolas, { lang, perfil }));
+  return out;
 }

@@ -1,4 +1,5 @@
 import type { Vec2 } from '@hestia/geom';
+import { formaDaBarra } from '@hestia/model';
 
 /**
  * Forma de uma barra desdobrada, trecho a trecho: a polilinha 3D que o app gerou vira uma sequência de trechos retos e de
@@ -32,6 +33,8 @@ export interface FormaTrechos {
   vertices: Vec2[];
   /** Barra em anel (estribo circular): raio (m) do círculo do eixo da barra; os trechos retos não descrevem a forma. */
   anelRaioM?: number;
+  /** Caminho real do anel no seu plano (m, centrado no círculo), com os ganchos. */
+  anelPontos?: Vec2[];
 }
 
 type V3 = [number, number, number];
@@ -157,8 +160,12 @@ export function formaTrechosDaBarra(barra: { pontos: readonly (readonly [number,
   if (hit !== undefined) return hit;
   const r = calcular(barra);
   if (r) {
+    // Só o estribo circular vira anel: os cantos arredondados (densos) de um estribo quadrado também passam no ajuste.
     const anel = anelDaBarra(barra);
-    if (anel) r.anelRaioM = anel.raioM;
+    if (anel && formaDaBarra(barra as Parameters<typeof formaDaBarra>[0]).codigo === 'estriboCircular') {
+      r.anelRaioM = anel.raioM;
+      r.anelPontos = barra.pontos.map((q) => ({ x: q[anel.eixos[0]]! - anel.centro.x, y: q[anel.eixos[1]]! - anel.centro.y }));
+    }
   }
   CACHE.set(barra, r);
   return r;
@@ -279,14 +286,14 @@ function calcular(barra: { pontos: readonly (readonly [number, number, number])[
 }
 
 /** Barra circular (estribo de pilar redondo ou de estaca): diâmetro do anel no eixo da barra e comprimento desenvolvido. */
-export function anelDaBarra(barra: { pontos: readonly (readonly [number, number, number])[] }): { raioM: number } | null {
+export function anelDaBarra(barra: { pontos: readonly (readonly [number, number, number])[] }): { raioM: number; eixos: [0 | 1 | 2, 0 | 1 | 2]; centro: Vec2 } | null {
   const pts = barra.pontos;
   if (pts.length < 24) return null;
   // Plano do anel: descarta o eixo de menor extensão e ajusta um círculo (mínimos quadrados) nos outros dois;
   // um segundo ajuste só com os pontos do arco deixa os ganchos de fora.
   const ext = [0, 1, 2].map((k) => Math.max(...pts.map((q) => q[k]!)) - Math.min(...pts.map((q) => q[k]!)));
   const solta = ext.indexOf(Math.min(...ext));
-  const [i, j] = [0, 1, 2].filter((k) => k !== solta) as [number, number];
+  const [i, j] = [0, 1, 2].filter((k) => k !== solta) as [0 | 1 | 2, 0 | 1 | 2];
   const todos = pts.map((q) => ({ x: q[i]!, y: q[j]! }));
   const ajusta = (ps: readonly { x: number; y: number }[]): { x: number; y: number; r: number } | null => {
     const n = ps.length;
@@ -319,5 +326,5 @@ export function anelDaBarra(barra: { pontos: readonly (readonly [number, number,
   for (let k = 1; k < pts.length; k++) comp += Math.hypot(pts[k]![0] - pts[k - 1]![0], pts[k]![1] - pts[k - 1]![1], pts[k]![2] - pts[k - 1]![2]);
   // O desenvolvido é a circunferência mais a sobra dos ganchos/transpasse: nunca menor, e não muito maior.
   const circ = 2 * Math.PI * c.r;
-  return comp >= circ * 0.98 && comp <= circ * 1.25 ? { raioM: c.r } : null;
+  return comp >= circ * 0.98 && comp <= circ * 1.25 ? { raioM: c.r, eixos: [i, j], centro: { x: c.x, y: c.y } } : null;
 }

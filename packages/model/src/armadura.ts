@@ -598,6 +598,8 @@ export interface ArmaduraBarra {
   espacamentoCm?: number;
   /** Espaçamento local entre estribos (m) na posição desta barra, aditivo (usado pelo corte por faixa). */
   espacamentoM?: number;
+  /** Barra da gaiola de uma estaca dentro do bloco: índice da estaca no tipo do bloco. Aditivo. */
+  estacaIndice?: number;
 }
 
 export interface ArmaduraResumo {
@@ -5006,6 +5008,7 @@ function generatePileArmor(
 ): void {
   const pileType = findPileType(project, pile.pileTypeId);
   const span = footingElevationSpan(project, e, type);
+  const antes = sink.barras.length;
   generatePileArmorCore(
     e,
     `estaca ${pileIndex + 1}`,
@@ -5021,6 +5024,7 @@ function generatePileArmor(
     },
     sink,
   );
+  for (let i = antes; i < sink.barras.length; i++) sink.barras[i]!.estacaIndice = pileIndex;
 }
 
 /** Gera a armadura de uma estaca isolada (fuste circular, do topo à ponta). */

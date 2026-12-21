@@ -3,6 +3,7 @@ import {
   findBeamType,
   isBeam,
   posicoesComBarrasDoElemento,
+  chavePosicaoBarra,
   type Beam,
   type BeamType,
   conferirNegativas,
@@ -33,6 +34,8 @@ import {
 /** Uma posição (N) de barra longitudinal ou de pele pronta para virar uma linha da elevação (tudo em m reais). */
 export interface LinhaBarra {
   posicao: PosicaoBarra;
+  /** Barras desta linha (mesma face e mesmo trecho). */
+  quantidade: number;
   face: 'sup' | 'inf' | 'pele';
   sMin: number;
   sMax: number;
@@ -83,9 +86,7 @@ export interface ContextoViga {
   avisos: string[];
 }
 
-const assinatura = (b: { bitolaMm: number; comprimentoM: number; papel: string }): string => `${b.papel}|${b.bitolaMm}|${b.comprimentoM.toFixed(4)}`;
-
-function linhaDaPosicao(posicao: PosicaoBarra, bp: BarraProjetada, altura: number): LinhaBarra {
+function linhaDaPosicao(posicao: PosicaoBarra, bp: BarraProjetada, quantidade: number, altura: number): LinhaBarra {
   const ss = bp.pts.map((p) => p.s);
   const sMin = Math.min(...ss);
   const sMax = Math.max(...ss);
@@ -115,7 +116,7 @@ function linhaDaPosicao(posicao: PosicaoBarra, bp: BarraProjetada, altura: numbe
     const [p0, p1] = invertida ? [trechos.fim, trechos.inicio] : [trechos.inicio, trechos.fim];
     cotas = { reto: trechos.principal, ...(p0 !== undefined ? { perna0: p0 } : {}), ...(p1 !== undefined ? { perna1: p1 } : {}) };
   }
-  return { posicao, face, sMin, sMax, h, perna0, perna1, retoM, cotas, barraProj: bp };
+  return { posicao, quantidade, face, sMin, sMax, h, perna0, perna1, retoM, cotas, barraProj: bp };
 }
 
 /** Monta tudo o que os desenhos da viga leem do app; `null` quando o elemento não é uma viga. */
@@ -128,23 +129,34 @@ export function montarContextoViga(project: Project, beamId: string, opcoes: Opc
   const barras = projetarBarras(q, barrasDoElemento(project, beam));
   const pos = posicoesComBarrasDoElemento(project, beam);
   if (pos.length === 0) avisos.push('sem-armadura');
-  const porAssinatura = new Map<string, BarraProjetada[]>();
+  // Cada posição é dona exatamente das barras da sua chave (a mesma da tabela).
+  const porChave = new Map<string, BarraProjetada[]>();
   for (const b of barras) {
-    const k = assinatura(b.barra);
-    const l = porAssinatura.get(k);
+    const k = chavePosicaoBarra(b.barra);
+    const l = porChave.get(k);
     if (l) l.push(b);
-    else porAssinatura.set(k, [b]);
+    else porChave.set(k, [b]);
   }
   const linhas: LinhaBarra[] = [];
   const estribos: PosicaoEstribo[] = [];
-  for (const { posicao, barra } of pos) {
-    if (!barra) continue;
-    const grupo = porAssinatura.get(assinatura(barra));
+  for (const { posicao } of pos) {
+    const grupo = porChave.get(posicao.chave);
     if (!grupo || grupo.length === 0) continue;
     if (posicao.papel === 'estribo' || posicao.papel === 'estriboVertical') {
       estribos.push({ posicao, zonas: zonasDeEstribo(grupo), modelo: grupo[0]! });
     } else if (posicao.papel === 'longitudinal' || posicao.papel === 'pele') {
-      linhas.push(linhaDaPosicao(posicao, grupo[0]!, q.altura));
+      // Uma linha por face e por trecho ocupado: a mesma posição pode estar em cima e embaixo, ou nas duas pontas da viga;
+      // cada linha mostra a SUA quantidade, e a soma é a quantidade da tabela.
+      const partes = new Map<string, BarraProjetada[]>();
+      for (const b of grupo) {
+        const ss = b.pts.map((p) => p.s);
+        const h = b.pts.reduce((a, p) => a + p.h, 0) / Math.max(1, b.pts.length);
+        const k = `${posicao.papel === 'pele' ? 'pele' : h >= q.altura / 2 ? 'sup' : 'inf'}|${Math.min(...ss).toFixed(2)}|${Math.max(...ss).toFixed(2)}`;
+        const l = partes.get(k);
+        if (l) l.push(b);
+        else partes.set(k, [b]);
+      }
+      for (const parte of partes.values()) linhas.push(linhaDaPosicao(posicao, parte[0]!, parte.length, q.altura));
     }
   }
   const marca = beam.marca ?? (beam.mark || beam.id);

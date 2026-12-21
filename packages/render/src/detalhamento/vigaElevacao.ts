@@ -116,7 +116,7 @@ function linhaDeBarra(p: Pincel, l: LinhaBarra, y: number, acima: boolean, lang:
   const xm = (s0 + s1) / 2;
   // Trechos escritos = os do detalhe de dobramento (somam o C da chamada); nunca a medida projetada do desenho.
   const reto = l.cotas ? textoTrecho(l.cotas.reto, lang) : '';
-  const chamada = l.face === 'pele' ? `${chamadaDaPosicao(l.posicao, lang)} (${tx(lang, 'pele')})` : chamadaDaPosicao(l.posicao, lang);
+  const chamada = l.face === 'pele' ? `${chamadaDaPosicao(l.posicao, lang, l.quantidade)} (${tx(lang, 'pele')})` : chamadaDaPosicao(l.posicao, lang, l.quantidade);
   if (acima) {
     p.textoSobre(xm, y, chamada, { center: true });
     p.textoSob(xm, y, reto, { center: true });
@@ -197,10 +197,19 @@ export function desenharElevacao(c: ContextoViga): DesenhoDetalhe {
         rotulos.push({ a: z.sIni, b: z.sFim, n: z.n, texto: nomeFaixa(z.n, e.posicao.numero, esp) });
         continue;
       }
-      // Com apoios intermediários cada vão tem a sua faixa: os estribos da zona que caem em cada vão livre.
+      // Com apoios intermediários cada vão tem a sua faixa. Estribos dentro da largura de um apoio entram na faixa do vão
+      // mais próximo: a soma das faixas é sempre o total da posição.
       const ss = z.barras.map((b) => b.pts.reduce((a, q) => a + q.s, 0) / Math.max(1, b.pts.length)).sort((x, y) => x - y);
-      for (const v of vaosLivres) {
-        const dentro = ss.filter((s) => s >= v.a - 0.001 && s <= v.b + 0.001);
+      const porVao: number[][] = vaosLivres.map(() => []);
+      for (const s of ss) {
+        let melhor = 0;
+        const dist = (v: { a: number; b: number }): number => (s < v.a ? v.a - s : s > v.b ? s - v.b : 0);
+        vaosLivres.forEach((v, i) => {
+          if (dist(v) < dist(vaosLivres[melhor]!)) melhor = i;
+        });
+        porVao[melhor]?.push(s);
+      }
+      for (const dentro of porVao) {
         if (dentro.length === 0) continue;
         rotulos.push({ a: dentro[0]!, b: dentro[dentro.length - 1]!, n: dentro.length, texto: nomeFaixa(dentro.length, e.posicao.numero, esp) });
       }

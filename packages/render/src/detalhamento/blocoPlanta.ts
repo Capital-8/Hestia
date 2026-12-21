@@ -6,6 +6,7 @@ import { marcaCorteGen } from './simbolos.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
 import type { DesenhoDetalhe } from './tipos.ts';
 import type { ContextoSapata } from './sapataContexto.ts';
+import { LinhasUnicas, tracejado } from './linhasUnicas.ts';
 
 const E = ESTILO_DESENHO_DETALHAMENTO;
 
@@ -22,13 +23,17 @@ export function desenharPlantaBloco(c: ContextoSapata): DesenhoDetalhe {
   p.preencher(c.contorno, p.paleta.concreto);
   p.linha('contorno-concreto', c.contorno, { closed: true });
 
+  // Vigas que chegam ao bloco (contexto, tracejadas).
+  for (const [a, b] of c.vigas) tracejado(p, 'lider', a, b);
+
   // Estribos do bloco (horizontais e verticais) projetados em planta, finos.
+  const unicas = new LinhasUnicas(p, 0.8);
   for (const g of c.base.grupos) {
     const forma = g.posicao.forma.codigo;
     if (g.posicao.papel === 'longitudinal' || forma === 'estriboCircular') continue;
     // Tirante/malha do bloco: barras grossas; estribos: traço fino.
-    const papelTraco = g.posicao.papel === 'malha' ? 'barra-tirante' : 'estribo-corte';
-    for (const b of g.barras) p.linha(papelTraco, b.pts.map((q) => ({ x: q.u, y: q.v })));
+    const papelTraco = g.posicao.papel === 'malha' ? 'barra-tirante' : g.posicao.papel === 'arranque' ? 'barra-arranque' : 'estribo-corte';
+    for (const b of g.barras) unicas.linha(papelTraco, b.pts.map((q) => ({ x: q.u, y: q.v })));
   }
   // Estacas: círculo do fuste, gaiola e barras em pontos (as barras da estaca ficam por baixo do bloco).
   for (const e of c.estacas) {
@@ -42,6 +47,16 @@ export function desenharPlantaBloco(c: ContextoSapata): DesenhoDetalhe {
   for (const g of c.base.grupos) {
     if (g.posicao.forma.codigo !== 'estriboCircular') continue;
     for (const b of g.barras) p.linha('estribo-corte', b.pts.map((q) => ({ x: q.u, y: q.v })));
+  }
+
+  // Pilar sobre o bloco: contorno e diagonais, como na sapata.
+  if (c.colunaPoly) {
+    p.linha('contorno-concreto', c.colunaPoly, { closed: true });
+    const q = c.colunaPoly;
+    if (q.length === 4) {
+      p.seg('lider', q[0]!, q[2]!);
+      p.seg('lider', q[1]!, q[3]!);
+    }
   }
 
   p.tracoPonto({ x: minU - p.m(10), y: 0 }, { x: maxU + p.m(10), y: 0 });
@@ -87,9 +102,10 @@ export function desenharPlantaBloco(c: ContextoSapata): DesenhoDetalhe {
   // Legenda das famílias de armadura que aparecem na planta (estacas × tirante × estribos).
   {
     const tem = (f: (g: (typeof c.base.grupos)[number]) => boolean): boolean => c.base.grupos.some(f);
-    const itens: { papel: 'barra' | 'barra-tirante' | 'estribo-corte'; nome: string }[] = [
+    const itens: { papel: 'barra' | 'barra-arranque' | 'barra-tirante' | 'estribo-corte'; nome: string }[] = [
       ...(tem((g) => g.posicao.papel === 'longitudinal') ? [{ papel: 'barra' as const, nome: tx(lang, 'famEstacas') }] : []),
       ...(tem((g) => g.posicao.papel === 'malha') ? [{ papel: 'barra-tirante' as const, nome: tx(lang, 'famTirante') }] : []),
+      ...(tem((g) => g.posicao.papel === 'arranque') ? [{ papel: 'barra-arranque' as const, nome: tx(lang, 'famArranque') }] : []),
       ...(tem((g) => g.posicao.papel === 'estribo' || g.posicao.papel === 'estriboVertical') ? [{ papel: 'estribo-corte' as const, nome: tx(lang, 'famEstribo') }] : []),
     ];
     p.legenda(minU - p.m(40), maxV, itens);

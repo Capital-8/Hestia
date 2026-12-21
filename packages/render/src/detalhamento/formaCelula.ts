@@ -37,10 +37,12 @@ export function desenharFormaNaCelula(p: Pincel, f: FormaTrechos | null, box: Ca
   const h = box.y1 - box.y0;
   if (!f || f.trechos.length === 0) return;
   if (f.anelRaioM) {
-    // Estribo circular: o anel em verdadeira grandeza (círculo) com o diâmetro; os trechos retos não descrevem a forma.
+    // Estribo circular: o caminho real (anel e ganchos) reduzido à célula, com o diâmetro.
     const r = Math.min(h / 2 - 1.2, 4.6);
     const c = { x: box.x0 + w * 0.32, y: box.y0 + h / 2 };
-    p.linha(papel, p.pontosArco({ x: X(c.x), y: Y(c.y) }, p.m(r), 0, 360, 36), { closed: true });
+    const k = r / f.anelRaioM;
+    const caminho = f.anelPontos ? f.anelPontos.map((q) => ({ x: X(c.x + q.x * k), y: Y(c.y - q.y * k) })) : p.pontosArco({ x: X(c.x), y: Y(c.y) }, p.m(r), 0, 360, 36);
+    p.linha(papel, caminho);
     p.texto({ x: X(c.x + r + 2), y: Y(c.y + FONTE_MM * 0.37) }, `ø${Math.round(f.anelRaioM * 2000) / 10}`.replace('.', ','), { fontMm: FONTE_MM });
     return;
   }

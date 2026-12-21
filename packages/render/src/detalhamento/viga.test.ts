@@ -147,7 +147,7 @@ describe('forma desdobrada e ganchos', () => {
   it('estribo desdobrado traz a geometria real da barra, cotas reais e o ângulo do gancho', () => {
     const c = des('v1', 'corte-A');
     expect(textos(c)).toEqual(expect.arrayContaining(['9', '34.5', '135°']));
-    const forma = c.lista.strokes.find((s) => s.role === 'forma')!;
+    const forma = c.lista.strokes.find((s) => s.role === 'estribo-corte' && s.pts.length > 20)!;
     expect(forma.pts.length).toBeGreaterThan(20);
   });
 

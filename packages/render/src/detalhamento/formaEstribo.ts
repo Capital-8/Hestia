@@ -3,6 +3,7 @@ import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoCotaMm, textoTrecho }
 import type { CotasEstribo } from './formaTrechos.ts';
 import type { Lang } from '../i18n.ts';
 import type { Pincel } from './pincel.ts';
+import { textoEscalaImpresso } from './textos.ts';
 
 const E = ESTILO_DESENHO_DETALHAMENTO;
 
@@ -91,9 +92,12 @@ export function desenharEstriboDesdobrado(p: Pincel, caminho: readonly Vec2[], c
     maxY = Math.max(maxY, q.y);
   }
   // Estribos grandes (blocos) são ampliados menos para a forma não passar de cerca de 70 mm de papel.
-  const k = Math.max(1, Math.min(d.ampliacao ?? AMPLIACAO_FORMA, p.m(70) / Math.max(maxX - minX, maxY - minY, 1e-6)));
+  const kMax = Math.max(1, Math.min(d.ampliacao ?? AMPLIACAO_FORMA, p.m(70) / Math.max(maxX - minX, maxY - minY, 1e-6)));
+  // A forma ampliada leva a própria escala: só escalas redondas, para o "ESC" escrito ser verdadeiro.
+  const escalaForma = [5, 10, 15, 20, 25, 50].find((x) => x >= p.escala / kMax - 1e-9 && x <= p.escala) ?? p.escala;
+  const k = p.escala / escalaForma;
   const pts = caminho.map((q) => ({ x: cx + (q.x - (minX + maxX) / 2) * k, y: yTopo - (maxY - q.y) * k }));
-  p.linha('forma', pts);
+  p.linha('estribo-corte', pts);
   const bx0 = cx - ((maxX - minX) / 2) * k;
   const bx1 = cx + ((maxX - minX) / 2) * k;
   const by1 = yTopo - (maxY - minY) * k;
@@ -110,7 +114,12 @@ export function desenharEstriboDesdobrado(p: Pincel, caminho: readonly Vec2[], c
     if (c.alturas[1] !== c.alturas[0]) lado(c.alturas[1]!, ganchoNaDireita);
   }
   marcarGancho(p, pts, d.anguloGancho, c ? [...new Set(c.ganchos)].map((v) => textoTrecho(v, d.lang)).join('/') : '');
-  return { yMin: by1 - p.m(3.2) - p.m(E.texto.corpoMm + 1.5) };
+  let yMin = by1 - p.m(3.2) - p.m(E.texto.corpoMm + 1.5);
+  if (escalaForma !== p.escala) {
+    p.texto({ x: cx, y: yMin - p.m(E.texto.notaMm) }, textoEscalaImpresso(d.lang ?? 'pt', escalaForma), { fontMm: E.texto.notaMm, center: true });
+    yMin -= p.m(E.texto.notaMm + 1.5);
+  }
+  return { yMin };
 }
 
 /** Estribo circular desdobrado: o caminho real (arco e ganchos) ampliado, com a cota do diâmetro e o ângulo do gancho. */
@@ -127,7 +136,7 @@ export function desenharEstriboCircular(p: Pincel, caminho: readonly Vec2[], cx:
   }
   const k = 1;
   const pts = caminho.map((q) => ({ x: cx + (q.x - (minX + maxX) / 2) * k, y: yTopo - (maxY - q.y) * k }));
-  p.linha('forma', pts);
+  p.linha('estribo-corte', pts);
   const bx0 = cx - ((maxX - minX) / 2) * k;
   const bx1 = cx + ((maxX - minX) / 2) * k;
   const by1 = yTopo - (maxY - minY) * k;

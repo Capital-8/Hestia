@@ -1,5 +1,9 @@
 import {
   pileTypeMap,
+  beamElevationSpan,
+  beamPolygon,
+  findBeamType,
+  isBeam,
   columnPolygon,
   findColumnType,
   footingElevationSpan,
@@ -45,6 +49,8 @@ export interface ContextoSapata {
   coluna: Column | null;
   /** Pegada do pilar no quadro local da sapata. */
   colunaPoly: Vec2[] | null;
+  /** Arestas das vigas que chegam ao bloco/sapata, no quadro local, recortadas perto do contorno. */
+  vigas: [Vec2, Vec2][];
   escala: number;
   nomeNivel: string;
 }
@@ -55,6 +61,28 @@ const retangulo = (w: number, l: number): Vec2[] => [
   { x: w / 2, y: l / 2 },
   { x: -w / 2, y: l / 2 },
 ];
+
+/** Trecho do segmento dentro do retângulo (ou null). */
+function recortarSegmento(a: Vec2, b: Vec2, r: { x0: number; x1: number; y0: number; y1: number }): [Vec2, Vec2] | null {
+  let t0 = 0;
+  let t1 = 1;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  for (const [p, q] of [[-dx, a.x - r.x0], [dx, r.x1 - a.x], [-dy, a.y - r.y0], [dy, r.y1 - a.y]] as const) {
+    if (p === 0) {
+      if (q < 0) return null;
+      continue;
+    }
+    const t = q / p;
+    if (p < 0) t0 = Math.max(t0, t);
+    else t1 = Math.min(t1, t);
+  }
+  if (!(t1 > t0)) return null;
+  return [
+    { x: a.x + dx * t0, y: a.y + dy * t0 },
+    { x: a.x + dx * t1, y: a.y + dy * t1 },
+  ];
+}
 
 /** Grupos de barras que correm numa direção do quadro local (a de maior extensão da primeira barra). */
 export function direcaoDoGrupo(g: GrupoBarras): 'u' | 'v' {
@@ -124,6 +152,26 @@ export function montarContextoSapata(project: Project, id: string, opcoes: Opcoe
       return { x: l.u, y: l.v };
     });
   }
+  const janela = { x0: Math.min(...us) - 0.3, x1: Math.max(...us) + 0.3, y0: Math.min(...vs) - 0.3, y1: Math.max(...vs) + 0.3 };
+  const vigas: [Vec2, Vec2][] = [];
+  for (const e of Object.values(project.elements)) {
+    if (!isBeam(e)) continue;
+    const tv = findBeamType(project, e.typeId);
+    const z = beamElevationSpan(project, e, tv);
+    if (z.z1 < span.z0 - 0.05 || z.z0 > span.z1 + 0.6) continue;
+    const poly = beamPolygon(e, tv).map((q) => {
+      const l = proj([q.x, q.y, 0]);
+      return { x: l.u, y: l.v };
+    });
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i]!;
+      const b = poly[(i + 1) % poly.length]!;
+      // Só as faces compridas (os topos da viga não interessam).
+      if (Math.hypot(b.x - a.x, b.y - a.y) < tv.width * 1.5) continue;
+      const s = recortarSegmento(a, b, janela);
+      if (s) vigas.push(s);
+    }
+  }
   const tiposEstaca = pileTypeMap(project);
   const estacas: EstacaDoBloco[] =
     dims.shape === 'blocoEstaca'
@@ -144,6 +192,7 @@ export function montarContextoSapata(project: Project, id: string, opcoes: Opcoe
     estacas,
     coluna,
     colunaPoly,
+    vigas,
     escala: opcoes.escalaCorte ?? 25,
     nomeNivel: project.levels.find((l) => l.id === footing.levelId)?.name ?? '',
   };

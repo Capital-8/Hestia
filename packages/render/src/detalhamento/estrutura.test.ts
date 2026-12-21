@@ -205,8 +205,10 @@ describe('tema 9: tabela de ferros e tabela de pesos por elemento', () => {
   });
   it('todos os elementos estruturais armados terminam com as duas tabelas', () => {
     for (const d of [detalharSapata(E.project, 's_p1', EN), detalharBloco(E.project, 'b1', EN), detalharEstaca(E.project, 'e1', EN), detalharLaje(E.project, 'l1', EN)]) {
-      expect(ids(d).slice(-3)).toEqual(['tabela-ferros', 'resumo', 'ganchos']);
+      expect(ids(d).filter((i) => !i.endsWith('-estacas')).slice(-3)).toEqual(['tabela-ferros', 'resumo', 'ganchos']);
     }
+    // Bloco com gaiola nas estacas: quadros próprios das estacas, depois dos do bloco.
+    expect(ids(detalharBloco(E.project, 'b1', EN)).slice(-5)).toEqual(['tabela-ferros', 'resumo', 'tabela-ferros-estacas', 'resumo-estacas', 'ganchos']);
   });
 });
 

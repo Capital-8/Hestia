@@ -47,9 +47,9 @@ describe('composição contínua do detalhamento: todo tipo de peça', () => {
     for (const f of formas) {
       // A legenda fecha a conta: C = a + b + … = total (anel: C = ø × π + sobra = total, com a soma entre parênteses).
       const textos = f.lista.labels.map((l) => l.text);
-      const anel = textos.map((t) => /^C = ø[\d.]+ × π [+-] (\d+) = (\d+) cm {2}\((\d+) \+ (\d+)\)/.exec(t)).find((m) => m);
+      const anel = textos.map((t) => /^C = ø[\d.]+ × π (?:\+ [\d.]+ \+ [\d.]+|[+-] \d+) = (\d+) cm {2}\((\d+) \+ (\d+)\)/.exec(t)).find((m) => m);
       if (anel) {
-        expect(Number(anel[3]) + Number(anel[4]), f.id).toBe(Number(anel[2]));
+        expect(Number(anel[2]) + Number(anel[3]), f.id).toBe(Number(anel[1]));
         continue;
       }
       // Trecho com meio centímetro (lados iguais dividindo 1 cm) sai com a vírgula do idioma: 34,5.
