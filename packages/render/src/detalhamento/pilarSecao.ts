@@ -1,9 +1,8 @@
 import type { Vec2 } from '@hestia/geom';
-import { ESTILO_DESENHO_DETALHAMENTO, textoCota } from './estilo.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, textoBitola, textoCota } from './estilo.ts';
 import { chamadaDaPosicao } from './chamadas.ts';
-import { desenharEstriboCircular, desenharEstriboDesdobrado } from './formaEstribo.ts';
+import { AMPLIACAO_FORMA, desenharEstriboCircular, desenharEstriboDesdobrado } from './formaEstribo.ts';
 import { Pincel } from './pincel.ts';
-import { legendarPontos, type PontoLegenda } from './simbolos.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
 import type { DesenhoDetalhe } from './tipos.ts';
 import { espacamentoNominalCm } from './vigaDados.ts';
@@ -28,10 +27,37 @@ export function cruzaEmZ(b: BarraLocal, z: number): Vec2 | null {
   return null;
 }
 
+/** Menor distância (m) do ponto ao caminho (polilinha). */
+function distanciaAoCaminho(q: Vec2, caminho: readonly Vec2[]): number {
+  let d = Infinity;
+  for (let i = 0; i < caminho.length; i++) {
+    const a = caminho[i]!;
+    const b = caminho[(i + 1) % caminho.length]!;
+    const abx = b.x - a.x;
+    const aby = b.y - a.y;
+    const l2 = abx * abx + aby * aby;
+    const t = l2 < 1e-12 ? 0 : Math.max(0, Math.min(1, ((q.x - a.x) * abx + (q.y - a.y) * aby) / l2));
+    d = Math.min(d, Math.hypot(q.x - (a.x + abx * t), q.y - (a.y + aby * t)));
+  }
+  return d;
+}
+
 const raioDe = (b: BarraLocal): number => b.barra.raioM ?? b.barra.bitolaMm / 2000;
 
-/** Seção horizontal do pilar (1:20): concreto sólido claro, barras em círculos cheios, estribo fino, cotas, legendas e o estribo desdobrado. */
-export function desenharSecaoPilar(c: ContextoPilar): DesenhoDetalhe {
+export interface OpcoesSecaoPilar {
+  /** Título `SEÇÃO P1` + escala acima da seção (padrão). Falso nos blocos por lance, que não levam título. */
+  titulo?: boolean;
+  /** Pontos (u, v) das barras que vêm do lance de baixo: ganham um anel cinza ao redor (aço de continuação). */
+  deBaixo?: readonly Vec2[];
+  /** Marca as direções das vistas H (à direita) e B (abaixo) ao lado da seção. */
+  setasVista?: boolean;
+}
+
+/**
+ * Seção horizontal do pilar (1:20): concreto sólido cinza, contorno azul, barras em círculos cheios, estribo fino, cotas dos
+ * dois lados, as legendas `n Nx ø` abaixo e o estribo desdobrado com a chamada completa embaixo.
+ */
+export function desenharSecaoPilar(c: ContextoPilar, opts: OpcoesSecaoPilar = {}): DesenhoDetalhe {
   const { lang, perfil } = c.base;
   const p = new Pincel(c.escalaSecao, perfil);
   p.preencher(c.anel, p.paleta.concreto);
@@ -57,15 +83,36 @@ export function desenharSecaoPilar(c: ContextoPilar): DesenhoDetalhe {
   }
   if (modelo) p.linha('estribo-corte', modelo.b.pts.map((q) => ({ x: q.u, y: q.v })));
 
+  const estriboPts = modelo ? modelo.b.pts.map((q) => ({ x: q.u, y: q.v })) : null;
   const zCorte = modelo ? modelo.b.pts[0]!.z : zMeio;
-  const pts: PontoLegenda[] = [];
+  const numeroDe = new Map<unknown, number>();
+  for (const g of c.base.grupos) for (const b of g.barras) numeroDe.set(b, g.posicao.numero);
+  interface Item {
+    n: number;
+    pos: number;
+    bitolaMm: number;
+    pele: boolean;
+    deBaixo: boolean;
+  }
+  const itens = new Map<string, Item>();
   for (const b of c.base.barras) {
     const papel = b.barra.papel;
     if (papel === 'estribo' || papel === 'estriboVertical') continue;
     const q = cruzaEmZ(b, zCorte);
     if (!q) continue;
-    p.ponto(q, raioDe(b), p.paleta.barra);
-    pts.push({ x: q.x, y: q.y, bitolaMm: b.barra.bitolaMm, raio: Math.max(raioDe(b), p.m(E.simbolo.pontoMinMm)), pele: papel === 'pele' });
+    const r = raioDe(b);
+    const vemDeBaixo = (opts.deBaixo ?? []).some((o) => Math.hypot(o.x - q.x, o.y - q.y) < 0.02);
+    // UM símbolo por barra, no diâmetro real (com um mínimo legível) e sempre inteiro dentro do estribo: círculo cheio é a
+    // barra do próprio lance; círculo vazio (mesmo diâmetro, sem ponto) é a barra que vem do lance de baixo.
+    const folga = estriboPts ? distanciaAoCaminho(q, estriboPts) - p.m(0.14) : Infinity;
+    const rs = Math.min(Math.max(r, p.m(E.simbolo.barraSecaoMinMm)), Math.max(folga, p.m(0.15)));
+    if (vemDeBaixo) p.linha('forma', p.pontosArco(q, Math.max(rs - p.m(0.1), p.m(0.1)), 0, 360, 20), { closed: true, mm: 0.2, cor: p.paleta.barra });
+    else p.preencher(p.pontosArco(q, rs, 0, 360, 16).slice(0, 16), p.paleta.barra);
+    const pos = numeroDe.get(b) ?? 0;
+    const chave = `${pos}|${b.barra.bitolaMm}|${vemDeBaixo ? 1 : 0}`;
+    const it = itens.get(chave);
+    if (it) it.n++;
+    else itens.set(chave, { n: 1, pos, bitolaMm: b.barra.bitolaMm, pele: papel === 'pele', deBaixo: vemDeBaixo });
   }
 
   const us = c.anel.map((q) => q.x);
@@ -74,11 +121,33 @@ export function desenharSecaoPilar(c: ContextoPilar): DesenhoDetalhe {
   const maxU = Math.max(...us);
   const minV = Math.min(...vs);
   const maxV = Math.max(...vs);
-  p.cotaH(minU, maxU, minV - p.m(4), textoCota(maxU - minU), { abaixo: true });
+  p.cotaH(minU, maxU, maxV + p.m(4), textoCota(maxU - minU));
   p.cotaV(minV, maxV, minU - p.m(4), textoCota(maxV - minV), { lado: 'esq' });
-  legendarPontos(p, pts, lang, maxU, c.tipo.shape === 'round');
 
-  const yAbaixo = minV - p.m(4) - p.m(E.texto.corpoMm + 14);
+  if (opts.setasVista) {
+    const t = p.m(2.2);
+    const xs = maxU + p.m(5);
+    const ym = (minV + maxV) / 2;
+    p.linha('simbolo-corte', [{ x: xs, y: ym + t * 0.7 }, { x: xs - t, y: ym }, { x: xs, y: ym - t * 0.7 }], { closed: true });
+    p.textoVertical(xs + p.m(3.4), ym, tx(lang, 'vistaH'), { fontMm: E.texto.notaMm });
+    const xm = (minU + maxU) / 2;
+    const yb = minV - p.m(4);
+    p.linha('simbolo-corte', [{ x: xm - t * 0.7, y: yb }, { x: xm, y: yb + t }, { x: xm + t * 0.7, y: yb }], { closed: true });
+    p.texto({ x: xm, y: yb - p.m(E.texto.notaMm + 0.8) }, tx(lang, 'vistaB'), { center: true, fontMm: E.texto.notaMm });
+  }
+  // Legendas abaixo da seção: um círculo (cheio = próprio, anel = vem de baixo) e `n Nx øbitola`.
+  let yTxt = minV - p.m((opts.setasVista ? 9 : 4) + E.texto.corpoMm);
+  const xTxt = minU + p.m(4);
+  for (const it of [...itens.values()].sort((a, b) => a.pos - b.pos)) {
+    const rot = `${it.n} ${it.pos > 0 ? `N${it.pos} ` : ''}${textoBitola(it.bitolaMm, lang)}${it.pele ? ` (${tx(lang, 'pele')})` : ''}`;
+    const cy = yTxt + p.m(E.texto.corpoMm * 0.37);
+    if (it.deBaixo) p.linha('forma', p.pontosArco({ x: minU + p.m(1.6), y: cy }, p.m(0.55), 0, 360, 14), { closed: true, mm: 0.2, cor: p.paleta.barra });
+    else p.ponto({ x: minU + p.m(1.6), y: cy }, 0, p.paleta.barra);
+    p.texto({ x: xTxt, y: yTxt }, rot);
+    yTxt -= p.m(E.texto.corpoMm * 1.35);
+  }
+
+  const yAbaixo = yTxt - p.m(5);
   if (modelo) {
     const forma = modelo.grupo.posicao.forma;
     const gancho = modelo.b.barra.ganchos?.[0];
@@ -91,7 +160,7 @@ export function desenharSecaoPilar(c: ContextoPilar): DesenhoDetalhe {
         caminho,
         cx,
         yAbaixo,
-        { larguraMm: forma.cotasMm[0] ?? 0, alturaMm: forma.cotasMm[1] ?? 0, anguloGancho: gancho?.anguloGraus ?? 0 },
+        { larguraMm: forma.cotasMm[0] ?? 0, alturaMm: forma.cotasMm[1] ?? 0, anguloGancho: gancho?.anguloGraus ?? 0, ampliacao: opts.titulo === false ? 1 : AMPLIACAO_FORMA },
         (gancho?.comprimentoRetoM ?? 0) * 1000,
         lang,
       );
@@ -106,7 +175,9 @@ export function desenharSecaoPilar(c: ContextoPilar): DesenhoDetalhe {
   }
 
   const nome = `${tx(lang, 'secao')} ${c.tituloMarca}`;
-  const cb = p.caixa();
-  p.titulo({ x: (minU + maxU) / 2, y: Math.max(cb.maxY, maxV) + p.m(4) + p.m(E.texto.tituloMm + 6) }, nome, textoEscalaImpresso(lang, c.escalaSecao), { center: true });
+  if (opts.titulo !== false) {
+    const cb = p.caixa();
+    p.titulo({ x: (minU + maxU) / 2, y: Math.max(cb.maxY, maxV) + p.m(2) + p.m(E.texto.subtituloMm + 3) }, nome, textoEscalaImpresso(lang, c.escalaSecao), { center: true });
+  }
   return { id: 'secao', tipo: 'corte', titulo: nome, escala: c.escalaSecao, textoEscala: textoEscalaImpresso(lang, c.escalaSecao), lista: p.lista(), caixa: p.caixa() };
 }

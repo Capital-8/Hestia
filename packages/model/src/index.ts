@@ -209,6 +209,8 @@ export * from './sectionLevelExtents.ts';
 export * from './sectionLevelHeads.ts';
 export * from './column.ts';
 export * from './beam.ts';
+export * from './vigaApoios.ts';
+export * from './pilarContinuidade.ts';
 export * from './footing.ts';
 export * from './structuralCommands.ts';
 export * from './structuralProps.ts';

@@ -26,6 +26,8 @@ import {
   type Arc,
   type Vec2,
 } from '@hestia/geom';
+import { negativasComoRegras } from './vigaApoios.ts';
+import { comprimentoTranspasseM, pilarAcima } from './pilarContinuidade.ts';
 import { beamArc, beamElevationSpan, beamJustifyOffsets, beamLength, type Beam, type BeamType } from './beam.ts';
 import { columnElevationSpan, type Column, type ColumnType } from './column.ts';
 import { floorTypeThickness } from './floor.ts';
@@ -170,6 +172,14 @@ export interface ArmaduraDef {
   dobraInicioDiametros?: number;
   /** Trecho reto fixo do gancho final em múltiplos do diâmetro da barra (alternativa a `dobraFimMm`). */
   dobraFimDiametros?: number;
+  /**
+   * Pilar com pilar em cima: as longitudinais sobem acima do nível por este comprimento (mm) e se acomodam à parte
+   * (desvio em rampa para dentro) para não ocupar o lugar da armadura do pilar de cima. 0 = sem transpasse. Ausente (e sem
+   * `transpasseSuperiorDiametros`) = 40 diâmetros. Sem pilar em cima não tem efeito.
+   */
+  transpasseSuperiorMm?: number;
+  /** Transpasse superior em múltiplos do diâmetro da barra (alternativa a `transpasseSuperiorMm`). */
+  transpasseSuperiorDiametros?: number;
   /** Arranque de sapata: nível de destino do topo do arranque (elevação do nível + deslocamento). */
   arranqueNivelId?: string;
   /** Arranque de sapata: deslocamento vertical somado à elevação de `arranqueNivelId` (m). */
@@ -432,6 +442,12 @@ export function validarArmadura(lista: unknown, contexto = 'armadura'): string[]
     if (r.arranqueNivelId !== undefined && (typeof r.arranqueNivelId !== 'string' || r.arranqueNivelId.trim() === '' || r.arranqueNivelId.length > 100)) {
       issues.push(msg(contexto, `${p}: arranqueNivelId inválido.`));
     }
+    if (r.transpasseSuperiorMm !== undefined && (!isNum(r.transpasseSuperiorMm) || r.transpasseSuperiorMm < 0 || r.transpasseSuperiorMm > 5000)) {
+      issues.push(msg(contexto, `${p}: transpasseSuperiorMm deve estar entre 0 e 5000 mm.`));
+    }
+    if (r.transpasseSuperiorDiametros !== undefined && (!isNum(r.transpasseSuperiorDiametros) || r.transpasseSuperiorDiametros < 0 || r.transpasseSuperiorDiametros > 100)) {
+      issues.push(msg(contexto, `${p}: transpasseSuperiorDiametros deve estar entre 0 e 100.`));
+    }
     if (r.arranqueDeslocamentoM !== undefined && (!isNum(r.arranqueDeslocamentoM) || r.arranqueDeslocamentoM < -1000 || r.arranqueDeslocamentoM > 1000)) {
       issues.push(msg(contexto, `${p}: arranqueDeslocamentoM deve estar entre -1000 e 1000 m.`));
     }
@@ -618,8 +634,29 @@ export function armaduraEfetiva(
   const doTipo =
     tipo && typeof tipo === 'object' ? (tipo as { armadura?: unknown }).armadura : undefined;
   const escolhida = propria !== undefined && propria !== null ? propria : doTipo;
-  if (Array.isArray(escolhida)) return escolhida as ArmaduraDef[];
-  return escolhida === undefined || escolhida === null ? [] : (escolhida as ArmaduraDef[]);
+  const base = (Array.isArray(escolhida) ? escolhida : escolhida === undefined || escolhida === null ? [] : escolhida) as ArmaduraDef[];
+  // Viga com negativas lançadas sobre apoios: as regras derivadas entram depois das da viga/tipo (memoizadas por objeto).
+  const negativas = elemento && typeof elemento === 'object' ? (elemento as { negativasApoio?: unknown }).negativasApoio : undefined;
+  if (Array.isArray(negativas) && negativas.length > 0 && (elemento as { kind?: unknown }).kind === 'beam') return comNegativas(elemento as unknown as Beam, base);
+  return base;
+}
+
+const SEM_REGRAS: ArmaduraDef[] = [];
+const NEGATIVAS_MEMO = new WeakMap<object, WeakMap<object, ArmaduraDef[]>>();
+
+function comNegativas(beam: Beam, base: ArmaduraDef[]): ArmaduraDef[] {
+  const chaveBase: object = base.length === 0 ? SEM_REGRAS : base;
+  const lista = beam.negativasApoio as object;
+  let porBase = NEGATIVAS_MEMO.get(lista);
+  if (!porBase) {
+    porBase = new WeakMap();
+    NEGATIVAS_MEMO.set(lista, porBase);
+  }
+  const feito = porBase.get(chaveBase);
+  if (feito) return feito;
+  const r = [...base, ...negativasComoRegras(beam)];
+  porBase.set(chaveBase, r);
+  return r;
 }
 
 /**
@@ -2440,6 +2477,60 @@ function limiteOutroEixo(
   return Math.min(limiteBoxOutro, cOutro + Math.sqrt(Math.max(0, rho * rho - d * d)));
 }
 
+/**
+ * Transpasse superior de uma longitudinal do pilar: sobe reta até o nível do topo, desvia em rampa suave para dentro
+ * (rampa de 6 desvios, dentro da zona do transpasse) e segue reta até o comprimento `lapM` acima do nível. O desvio é um
+ * diâmetro mais uma folga (e mais o recuo real da seção de cima quando ela é menor). Barra de canto desvia pela diagonal;
+ * barra de face, perpendicular à face; barra redonda, para o centro.
+ */
+function desvioParaDentro(
+  pt: Vec2,
+  o: { d: number; type: ColumnType; tipoAcima: ColumnType; Lx0: number; Ly0: number; stay: boolean },
+): Vec2 | null {
+  const { d, type, tipoAcima, Lx0, Ly0, stay } = o;
+  const folga = 0.01;
+  const base = d + folga;
+  const recuoX = Math.max(0, (type.width - tipoAcima.width) / 2);
+  const recuoY = Math.max(0, (type.depth - tipoAcima.depth) / 2);
+  let ox = 0;
+  let oy = 0;
+  if (stay) {
+    const r = Math.hypot(pt.x, pt.y);
+    if (r > 1e-6) {
+      const f = Math.min(base + Math.max(0, (type.width - tipoAcima.width) / 2), r * 0.9);
+      ox = (-pt.x / r) * f;
+      oy = (-pt.y / r) * f;
+    }
+  } else {
+    const tol = Math.max(0.03, d * 1.5);
+    const naX = Math.abs(pt.x) >= Lx0 - tol;
+    const naY = Math.abs(pt.y) >= Ly0 - tol;
+    if (naX) ox = -Math.sign(pt.x) * Math.min(base + recuoX, Math.abs(pt.x) * 1.8);
+    if (naY) oy = -Math.sign(pt.y) * Math.min(base + recuoY, Math.abs(pt.y) * 1.8);
+    if (!naX && !naY) return null;
+  }
+  return { x: ox, y: oy };
+}
+
+function comTranspasseSuperior(
+  pts: P3[],
+  pt: Vec2,
+  o: { span: { z0: number; height: number }; lapM: number; d: number; type: ColumnType; tipoAcima: ColumnType; Lx0: number; Ly0: number; stay: boolean },
+): P3[] {
+  const { span, lapM } = o;
+  const desvioXY = desvioParaDentro(pt, o);
+  if (!desvioXY) return pts;
+  const { x: ox, y: oy } = desvioXY;
+  const zNivel = span.z0 + span.height;
+  // Rampa de 6 desvios, no máximo metade do transpasse (o resto do transpasse segue reto, já fora do lugar da barra de cima).
+  const desvio = Math.hypot(ox, oy);
+  const rampa = Math.max(Math.min(6 * desvio, lapM / 2), 3 * desvio);
+  const zTopo = zNivel + Math.max(lapM, rampa + 0.05);
+  const out = pts.slice(0, -1);
+  out.push([pt.x, pt.y, zNivel], [pt.x + ox, pt.y + oy, zNivel + rampa], [pt.x + ox, pt.y + oy, zTopo]);
+  return out;
+}
+
 function generateColumn(project: Project, col: Column, type: ColumnType, regras: ArmaduraDef[], sink: Sink): void {
   const span = columnElevationSpan(project, col);
   if (!(span.height > 0)) {
@@ -2462,6 +2553,7 @@ function generateColumn(project: Project, col: Column, type: ColumnType, regras:
     [type.shape === 'round' ? 'round' : columnFaceKey(r.face)],
   );
   const maxRadLong = Math.max(0, ...indicesLongCol.map((i) => regras[i]!.bitolaMm / 1000 / 2));
+  const acima = indicesLongCol.length > 0 ? pilarAcima(project, col) : null;
 
   for (let ri = 0; ri < regras.length; ri++) {
     const regra = regras[ri]!;
@@ -2477,7 +2569,10 @@ function generateColumn(project: Project, col: Column, type: ColumnType, regras:
       const camadaInfo = planoLong.get(`${ri}|${faceKey}`) ?? { camada: regra.camada ?? 0, delta: 0 };
       const deltaCamada = camadaInfo.delta;
       const gIni = parametrosGancho(regra, ganchoEfetivo(regra, 'inicio', 0), 'inicio');
-      const gFim = parametrosGancho(regra, ganchoEfetivo(regra, 'fim', 0), 'fim');
+      // Transpasse superior: com pilar em cima, a barra sobe além do nível e não leva gancho no topo.
+      const lapM = acima ? comprimentoTranspasseM(regra) : 0;
+      const gFimBase = parametrosGancho(regra, ganchoEfetivo(regra, 'fim', 0), 'fim');
+      const gFim = lapM > 0 ? { ...gFimBase, angulo: 0 as const } : gFimBase;
 
       // Dimensões do contorno interno do estribo (centro da barra de estribo) e do retângulo útil da barra longitudinal.
       // O contorno útil é o retângulo erodido pelo estribo + raio da barra: meias dimensões Lx0/Ly0 e raio de canto
@@ -2795,6 +2890,7 @@ function generateColumn(project: Project, col: Column, type: ColumnType, regras:
               : `Elemento ${col.id}: gancho do longitudinal não cabe na seção; extremidade sem gancho.`,
           );
         }
+        if (lapM > 0 && acima) ptsLocal = comTranspasseSuperior(ptsLocal, pt, { span, lapM, d, type, tipoAcima: acima.tipo, Lx0, Ly0, stay });
         if (!pushBar(sink, regra, regra.papel, face, ptsLocal.map(toWorld3), { ganchos, camada: camadaInfo.camada })) return;
       }
     } else if (regra.papel === 'estribo') {
@@ -4324,6 +4420,8 @@ function generateFooting(project: Project, e: Footing, type: FootingType, regras
           face: regra.face,
         }));
       }
+      const Lx0Arr = Math.max(0, ...arranques.map((a) => Math.abs(a.ptLocal.x)));
+      const Ly0Arr = Math.max(0, ...arranques.map((a) => Math.abs(a.ptLocal.y)));
       // O pé de 90° é controlado por `gancho` (legado); `ganchoInicio` sobrescreve o pé quando presente.
       const angPedido = ganchoEfetivo(regra, 'inicio', ARMADURA_PADROES.ganchoBordaGraus);
       const ang = angPedido > 0 ? 90 : 0;
@@ -4352,6 +4450,7 @@ function generateFooting(project: Project, e: Footing, type: FootingType, regras
           continue;
         }
         const zFoot = span.z0 + baseMalhaInferior + radBar;
+        let arranqueSoTranspasse = false;
         // Destino do topo do arranque: nível + deslocamento (precedência) > altura fixa acima da sapata > topo do pilar.
         let zEnd: number;
         if (regra.arranqueNivelId !== undefined) {
@@ -4367,7 +4466,12 @@ function generateFooting(project: Project, e: Footing, type: FootingType, regras
         } else if (regra.arranqueAlturaM !== undefined) {
           zEnd = span.z1 + regra.arranqueAlturaM - coverBar - radBar;
         } else {
-          zEnd = colSpan.z1 - coverBar - radBar;
+          // Padrão: o arranque sobe só o comprimento de transpasse acima do topo da fundação (40 diâmetros, editável por
+          // `transpasseSuperiorMm`/`transpasseSuperiorDiametros`); a armadura do pilar começa na base dele, então as duas
+          // famílias nunca cobrem a mesma altura.
+          const lapArr = regra.arranqueIgualPilar === true ? comprimentoTranspasseM({ ...regra, bitolaMm: arq.bitolaMm }) : 0;
+          zEnd = lapArr > 0 ? Math.max(span.z1, colSpan.z0) + lapArr : colSpan.z1 - coverBar - radBar;
+          arranqueSoTranspasse = lapArr > 0;
         }
         if (!(zEnd > zFoot + 1e-6)) {
           avisarArranque(
@@ -4422,6 +4526,19 @@ function generateFooting(project: Project, e: Footing, type: FootingType, regras
             [wx, wy, zEnd],
           ];
           ganchos = [];
+        }
+        // Zona do transpasse: o arranque sai do lugar da barra do pilar (rampa para dentro no nível da junta), lado a lado com ela.
+        if (arranqueSoTranspasse && pontos.length >= 2) {
+          const zJunta = Math.max(span.z1, colSpan.z0);
+          const desvio = desvioParaDentro(ptLocal, { d: arq.bitolaMm / 1000, type: colType, tipoAcima: colType, Lx0: Lx0Arr, Ly0: Ly0Arr, stay: colType.shape === 'round' });
+          const penultimo = pontos[pontos.length - 2]!;
+          if (desvio && penultimo[2] < zJunta - 1e-6 && zEnd > zJunta + 0.05) {
+            const wxo = desvio.x * cos - desvio.y * sin;
+            const wyo = desvio.x * sin + desvio.y * cos;
+            const dv = Math.hypot(desvio.x, desvio.y);
+            const rampa = Math.max(Math.min(6 * dv, (zEnd - zJunta) / 2), 3 * dv);
+            pontos = [...pontos.slice(0, -1), [wx, wy, zJunta], [wx + wxo, wy + wyo, zJunta + rampa], [wx + wxo, wy + wyo, Math.max(zEnd, zJunta + rampa + 0.05)]];
+          }
         }
         if (!pushBar(sink, regraBar, regra.papel, arq.face ?? regra.face, pontos, { ganchos })) return;
       }
@@ -5118,6 +5235,8 @@ function dependenciasArmadura(
   if (element.kind === 'column') {
     const span = columnElevationSpan(project, element);
     deps.push(span.z0, span.z1);
+    const ac = pilarAcima(project, element);
+    deps.push(ac ? ac.coluna : null, ac ? ac.tipo : null);
   } else if (element.kind === 'beam') {
     deps.push(levelElevation(project, element.levelId));
   } else if (element.kind === 'wall') {

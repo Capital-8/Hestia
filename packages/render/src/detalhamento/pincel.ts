@@ -59,10 +59,17 @@ export class Pincel {
     this.maxY = Math.max(this.maxY, p.y + folga);
   }
 
+  /** Garante que o ponto fique dentro da caixa do desenho (reserva espaço sem desenhar nada). */
+  reservar(p: Vec2): void {
+    this.cresce(p);
+  }
+
   /** Traço de um papel (espessura e cor do estilo único). `mm` sobrescreve só a espessura. */
   linha(papel: PapelTraco, pts: readonly Vec2[], opts: { closed?: boolean; mm?: number; cor?: string } = {}): void {
     if (pts.length < 2) return;
-    const mm = opts.mm ?? E.linhaMm[papel];
+    // Na tinta preta única as famílias de armadura se diferenciam pela espessura (arranque grosso).
+    const mmFamilia = this.perfil === 'mono' ? (papel === 'barra-arranque' ? 1.05 : undefined) : undefined;
+    const mm = opts.mm ?? mmFamilia ?? E.linhaMm[papel];
     for (const p of pts) this.cresce(p);
     this.strokes.push({
       pts: pts.map((p) => ({ x: p.x, y: p.y })),
@@ -266,6 +273,17 @@ export class Pincel {
     else this.texto({ x: x + gap, y: ym }, texto);
   }
 
+  /**
+   * Quebra do elemento (como nas referências): duas curtas linhas em zigue-zague cruzando a largura de `x0` a `x1`, com a
+   * faixa entre elas aberta (o concreto não continua), sem linha horizontal longa.
+   */
+  quebra(x0: number, x1: number, y: number): void {
+    const g = this.m(0.9);
+    this.preencher([{ x: x0, y: y - g }, { x: x1, y: y - g }, { x: x1, y: y + g }, { x: x0, y: y + g }], '#ffffff');
+    this.ruptura(x0, x1, y - g);
+    this.ruptura(x0, x1, y + g);
+  }
+
   /** Linha de ruptura horizontal em zigue-zague entre `x0` e `x1` na altura `y`. */
   ruptura(x0: number, x1: number, y: number, papel: PapelTraco = 'contorno-concreto'): Vec2[] {
     const h = this.m(E.simbolo.rupturaMm);
@@ -283,15 +301,23 @@ export class Pincel {
     return pts;
   }
 
-  /** Título `NOME` (sublinhado) com a escala logo abaixo, a partir do canto superior esquerdo em `at`. */
-  titulo(at: Vec2, nome: string, textoEscala: string, opts: { center?: boolean } = {}): void {
-    const f = E.texto.tituloMm;
+  /**
+   * Título `NOME` com a escala logo abaixo, a partir do canto superior esquerdo em `at`. O título do ELEMENTO (`P1`, `V2`)
+   * vai grande, em cor de título e sem sublinhado; o das vistas (`VISTA H`, `SEÇÃO A-A`) é menor e sublinhado.
+   */
+  titulo(at: Vec2, nome: string, textoEscala: string, opts: { center?: boolean; elemento?: boolean } = {}): void {
+    const f = opts.elemento ? E.texto.tituloMm : E.texto.subtituloMm;
+    const cor = this.paleta.titulo;
     const w = Math.max(larguraTextoMm(nome, f), larguraTextoMm(textoEscala, E.texto.corpoMm));
     const x0 = opts.center ? at.x - this.m(w) / 2 : at.x;
     const yBase = at.y - this.m(f * 0.8);
-    this.texto({ x: x0 + (opts.center ? this.m(w) / 2 : 0), y: yBase }, nome, { fontMm: f, center: opts.center === true });
+    this.texto({ x: x0 + (opts.center ? this.m(w) / 2 : 0), y: yBase }, nome, { fontMm: f, center: opts.center === true, cor });
     const yLinha = yBase - this.m(1);
-    this.seg('titulo', { x: x0, y: yLinha }, { x: x0 + this.m(w), y: yLinha });
+    if (!opts.elemento) {
+      const wn = this.m(larguraTextoMm(nome, f));
+      const xu = opts.center ? at.x - wn / 2 : x0;
+      this.seg('titulo', { x: xu, y: yLinha }, { x: xu + wn, y: yLinha }, { cor: this.paleta.texto });
+    }
     if (textoEscala) {
       this.texto({ x: x0 + (opts.center ? this.m(w) / 2 : 0), y: yLinha - this.m(E.texto.corpoMm * 0.75 + 1) }, textoEscala, {
         center: opts.center === true,

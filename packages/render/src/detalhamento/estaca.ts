@@ -8,6 +8,7 @@ import { desenharFormaPosicao } from './formaGenerica.ts';
 import { Pincel } from './pincel.ts';
 import { cruzaEmZ } from './pilarSecao.ts';
 import { desenhosDasTabelas } from './tabelaFerrosDesenho.ts';
+import { blocoDe, comporBlocosEmLinhas, comporBlocosQuebrando } from './compor.ts';
 import { legendarPontos, marcaNivel, type PontoLegenda } from './simbolos.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
 import type { DesenhoDetalhe, DetalheElemento, OpcoesDetalhe } from './tipos.ts';
@@ -45,7 +46,9 @@ const raioDe = (b: BarraLocal): number => b.barra.raioM ?? b.barra.bitolaMm / 20
 /** Seção circular da estaca 1:20: fuste, gaiola, barras em pontos, diâmetro, cobrimento e diâmetro da gaiola. */
 function desenharSecao(c: ContextoEstaca): DesenhoDetalhe {
   const { lang, perfil } = c.base;
-  const escala = 20;
+  // Escala da seção: 1:20, ou 1:10 quando a barra mais fina não sai legível no diâmetro real.
+  const menorRaio = Math.min(0.00625, ...c.base.barras.filter((b) => b.barra.papel !== 'estribo').map(raioDe));
+  const escala = (menorRaio * 1000) / 20 >= E.simbolo.barraSecaoMinMm ? 20 : 10;
   const p = new Pincel(escala, perfil);
   const r = c.raio;
   const circulo = p.pontosArco({ x: 0, y: 0 }, r, 0, 360, 48);
@@ -64,8 +67,10 @@ function desenharSecao(c: ContextoEstaca): DesenhoDetalhe {
     if (b.barra.papel === 'estribo') continue;
     const q = cruzaEmZ(b, zMeio);
     if (!q) continue;
-    p.ponto(q, raioDe(b), p.paleta.barra);
-    pts.push({ x: q.x, y: q.y, bitolaMm: b.barra.bitolaMm, raio: Math.max(raioDe(b), p.m(E.simbolo.pontoMinMm)) });
+    // Um símbolo por barra, no diâmetro real (com um mínimo legível).
+    const rs = Math.max(raioDe(b), p.m(E.simbolo.barraSecaoMinMm));
+    p.preencher(p.pontosArco(q, rs, 0, 360, 16).slice(0, 16), p.paleta.barra);
+    pts.push({ x: q.x, y: q.y, bitolaMm: b.barra.bitolaMm, raio: rs });
   }
   p.cotaH(-r, r, -r - p.m(5), `ø${textoCota(2 * r)}`, { abaixo: true });
   // Cobrimento (cotado na estaca) à esquerda e diâmetro da gaiola.
@@ -175,12 +180,15 @@ export function detalharEstaca(project: Project, estacaId: string, opcoes: Opcoe
     const c = montarContexto(project, estacaId, opcoes);
     if (!c) return { elementoId: estacaId, marca: estacaId, desenhos: [], avisos: ['nao-e-estaca'] };
     if (c.base.avisos.includes('sem-armadura')) return { elementoId: estacaId, marca: c.base.marca, desenhos: [], avisos: c.base.avisos };
-    const desenhos: DesenhoDetalhe[] = [desenharSecao(c), desenharVista(c)];
+    const principais: DesenhoDetalhe[] = [desenharSecao(c), desenharVista(c)];
+    const resto: DesenhoDetalhe[] = [];
     for (const g of c.base.grupos) {
       const f = desenharFormaPosicao(g, c.base.lang, c.base.perfil);
-      if (f) desenhos.push(f);
+      if (f) resto.push(f);
     }
-    desenhos.push(...desenhosDasTabelas(project, estacaId, c.base.marca, c.base.lang, c.base.perfil, opcoes.perdaPct, Math.PI * c.raio * c.raio * c.comprimento));
-    return { elementoId: estacaId, marca: c.base.marca, desenhos, avisos: c.base.avisos };
+    resto.push(...desenhosDasTabelas(project, estacaId, c.base.marca, c.base.lang, c.base.perfil, opcoes.perdaPct, Math.PI * c.raio * c.raio * c.comprimento));
+    const linhas = [principais.map(blocoDe), ...comporBlocosQuebrando(resto.map(blocoDe), 420)];
+    const { desenhos, composicao } = comporBlocosEmLinhas(linhas);
+    return { elementoId: estacaId, marca: c.base.marca, desenhos, composicao, avisos: c.base.avisos };
   });
 }

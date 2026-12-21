@@ -14,6 +14,8 @@ export interface DadosEstribo {
   alturaMm: number;
   /** Ângulo de gancho da ponta inicial (graus), do metadado da barra; 0 = sem gancho. */
   anguloGancho: number;
+  /** Ampliação da forma desdobrada em relação à escala do desenho (padrão `AMPLIACAO_FORMA`). */
+  ampliacao?: number;
 }
 
 function interseccao(p0: Vec2, d0: Vec2, p1: Vec2, d1: Vec2): Vec2 | null {
@@ -88,7 +90,7 @@ export function desenharEstriboDesdobrado(p: Pincel, caminho: readonly Vec2[], c
     maxY = Math.max(maxY, q.y);
   }
   // Estribos grandes (blocos) são ampliados menos para a forma não passar de cerca de 70 mm de papel.
-  const k = Math.max(1, Math.min(AMPLIACAO_FORMA, p.m(70) / Math.max(maxX - minX, maxY - minY, 1e-6)));
+  const k = Math.max(1, Math.min(d.ampliacao ?? AMPLIACAO_FORMA, p.m(70) / Math.max(maxX - minX, maxY - minY, 1e-6)));
   const pts = caminho.map((q) => ({ x: cx + (q.x - (minX + maxX) / 2) * k, y: yTopo - (maxY - q.y) * k }));
   p.linha('forma', pts);
   const bx0 = cx - ((maxX - minX) / 2) * k;

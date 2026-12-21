@@ -16,36 +16,74 @@ const FOLGA_CORPO_MM = 14;
 const FOLGA_COTAS_MM = 8.5;
 const PROLONGAMENTO_PILAR_MM = 5;
 
+interface ApoioNaElevacao {
+  s: number;
+  w: number;
+  nome: string;
+  /** Pilar ou viga de apoio: a viga de apoio é desenhada sem o prolongamento acima e abaixo. */
+  tipo: 'pilar' | 'viga';
+  ponta: boolean;
+}
+
+/** Todos os apoios do desenho, do ponto A ao B: pontas com pilar, apoios intermediários. */
+function apoiosDoDesenho(c: ContextoViga): ApoioNaElevacao[] {
+  const out: ApoioNaElevacao[] = [];
+  for (const a of c.apoios) out.push({ s: a.s, w: a.larguraM, nome: a.nome, tipo: a.tipo ?? 'pilar', ponta: true });
+  for (const a of c.intermediarios) out.push({ s: a.s, w: a.larguraM, nome: a.nome, tipo: a.tipo ?? 'pilar', ponta: false });
+  return out.sort((x, y) => x.s - y.s);
+}
+
+/** Faces livres dos vãos: do lado direito do apoio i ao lado esquerdo do apoio i+1 (as pontas sem apoio usam a ponta da viga). */
+function faceDoVao(c: ContextoViga, apoios: readonly ApoioNaElevacao[]): { a: number; b: number }[] {
+  const L = c.q.L;
+  const pontaA = apoios.find((x) => x.ponta && x.s === 0);
+  const pontaB = apoios.find((x) => x.ponta && x.s !== 0);
+  const cortes = [pontaA ? pontaA.w / 2 : 0, ...c.intermediarios.flatMap((i) => [i.s - i.larguraM / 2, i.s + i.larguraM / 2]), pontaB ? L - pontaB.w / 2 : L];
+  const out: { a: number; b: number }[] = [];
+  for (let i = 0; i + 1 < cortes.length; i += 2) out.push({ a: cortes[i]!, b: cortes[i + 1]! });
+  return out;
+}
+
 function corpoEPilares(p: Pincel, c: ContextoViga): void {
-  const { q, apoios } = c;
+  const { q } = c;
   const H = q.altura;
   const ext = p.m(PROLONGAMENTO_PILAR_MM);
-  const ap0 = apoios.find((a) => a.s === 0);
-  const ap1 = apoios.find((a) => a.s !== 0);
-  const x0 = ap0 ? ap0.larguraM / 2 : 0;
-  const x1 = q.L - (ap1 ? ap1.larguraM / 2 : 0);
+  const apoios = apoiosDoDesenho(c);
   const tinta = p.paleta.concreto;
   p.preencher([{ x: 0, y: 0 }, { x: q.L, y: 0 }, { x: q.L, y: H }, { x: 0, y: H }], tinta);
-  p.seg('contorno-concreto', { x: x0, y: H }, { x: x1, y: H });
-  p.seg('contorno-concreto', { x: x0, y: 0 }, { x: x1, y: 0 });
+  for (const v of faceDoVao(c, apoios)) {
+    p.seg('contorno-concreto', { x: v.a, y: H }, { x: v.b, y: H });
+    p.seg('contorno-concreto', { x: v.a, y: 0 }, { x: v.b, y: 0 });
+  }
   for (const a of apoios) {
-    const w = a.larguraM / 2;
-    const fora = a.s === 0 ? a.s - w : a.s + w;
-    const dentro = a.s === 0 ? a.s + w : a.s - w;
-    p.preencher([{ x: a.s - w, y: -ext }, { x: a.s + w, y: -ext }, { x: a.s + w, y: H + ext }, { x: a.s - w, y: H + ext }], tinta);
-    p.seg('contorno-concreto', { x: fora, y: -ext }, { x: fora, y: H + ext });
-    p.seg('contorno-concreto', { x: dentro, y: H }, { x: dentro, y: H + ext });
-    p.seg('contorno-concreto', { x: dentro, y: 0 }, { x: dentro, y: -ext });
-    p.ruptura(Math.min(fora, dentro), Math.max(fora, dentro), H + ext);
-    p.ruptura(Math.min(fora, dentro), Math.max(fora, dentro), -ext);
+    const w = a.w / 2;
+    const prolonga = a.tipo === 'pilar';
+    const up = prolonga ? ext : 0;
+    const x0 = a.s - w;
+    const x1 = a.s + w;
+    if (prolonga) {
+      p.preencher([{ x: x0, y: -up }, { x: x1, y: -up }, { x: x1, y: H + up }, { x: x0, y: H + up }], tinta);
+      const lados: number[] = a.ponta ? (a.s === 0 ? [x0] : [x1]) : [x0, x1];
+      for (const xl of lados) p.seg('contorno-concreto', { x: xl, y: -up }, { x: xl, y: H + up });
+      for (const xl of a.ponta ? (a.s === 0 ? [x1] : [x0]) : []) {
+        p.seg('contorno-concreto', { x: xl, y: H }, { x: xl, y: H + up });
+        p.seg('contorno-concreto', { x: xl, y: 0 }, { x: xl, y: -up });
+      }
+      p.ruptura(x0, x1, H + up);
+      p.ruptura(x0, x1, -up);
+    } else {
+      // Viga de apoio: só o traço do contorno que cruza o corpo.
+      p.seg('contorno-concreto', { x: x0, y: 0 }, { x: x0, y: H });
+      p.seg('contorno-concreto', { x: x1, y: 0 }, { x: x1, y: H });
+    }
     if (a.nome) {
       const lw = p.m(larguraTextoMm(a.nome, E.texto.corpoMm));
-      const x = a.s === 0 ? a.s + w + p.m(1.2) : a.s - w - p.m(1.2) - lw;
-      p.texto({ x, y: -p.m(4.2) }, a.nome);
+      const x = a.ponta ? (a.s === 0 ? a.s + w + p.m(1.2) : a.s - w - p.m(1.2) - lw) : a.s + w + p.m(1.2);
+      p.texto({ x, y: -p.m(4.6) }, a.nome);
     }
   }
-  if (!ap0) p.seg('contorno-concreto', { x: 0, y: 0 }, { x: 0, y: H });
-  if (!ap1) p.seg('contorno-concreto', { x: q.L, y: 0 }, { x: q.L, y: H });
+  if (!apoios.some((x) => x.ponta && x.s === 0)) p.seg('contorno-concreto', { x: 0, y: 0 }, { x: 0, y: H });
+  if (!apoios.some((x) => x.ponta && x.s !== 0)) p.seg('contorno-concreto', { x: q.L, y: 0 }, { x: q.L, y: H });
 }
 
 function armaduraInterna(p: Pincel, c: ContextoViga): void {
@@ -66,7 +104,7 @@ function armaduraInterna(p: Pincel, c: ContextoViga): void {
 }
 
 /** Uma linha de barra fora do corpo da viga: traço grosso com as pernas, chamada, cota reta e cotas das pernas. */
-function linhaDeBarra(p: Pincel, l: LinhaBarra, y: number, acima: boolean, lang: Lang, L: number): void {
+function linhaDeBarra(p: Pincel, l: LinhaBarra, y: number, acima: boolean, lang: Lang, L: number, neg?: { s: number }): void {
   const dir = acima ? -1 : 1;
   const s0 = l.sMin;
   const s1 = l.sMax;
@@ -94,6 +132,13 @@ function linhaDeBarra(p: Pincel, l: LinhaBarra, y: number, acima: boolean, lang:
   if (l.perna1 > 0) p.texto({ x: s1 + gap, y: meio(l.perna1) }, textoCota(l.perna1));
   // Barra que não chega ao eixo do apoio: cota da distância do eixo até a ponta, do lado do texto do trecho reto.
   const yd = y + (acima ? -p.m(5.2) : p.m(5.2));
+  if (neg) {
+    // Negativa sobre o apoio: cota do comprimento para cada lado do eixo do apoio.
+    const yc = y + (acima ? -p.m(6.2) : p.m(6.2));
+    if (neg.s - l.sMin > 0.01) p.cotaH(l.sMin, neg.s, yc, textoCota(neg.s - l.sMin), { abaixo: acima });
+    if (l.sMax - neg.s > 0.01) p.cotaH(neg.s, l.sMax, yc, textoCota(l.sMax - neg.s), { abaixo: acima });
+    return;
+  }
   if (l.sMin > 0.06 && l.sMin < L / 3) p.cotaH(0, l.sMin, yd, textoCota(l.sMin), { abaixo: acima });
   if (L - l.sMax > 0.06 && L - l.sMax < L / 3) p.cotaH(l.sMax, L, yd, textoCota(L - l.sMax), { abaixo: acima });
 }
@@ -117,42 +162,74 @@ export function desenharElevacao(c: ContextoViga): DesenhoDetalhe {
   corpoEPilares(p, c);
   armaduraInterna(p, c);
 
-  // Cotas sob a viga: pilares e vão livre, seção e faixas de estribo.
+  // Cotas sob a viga: largura de cada apoio, vão livre com a seção, nome do vão e as faixas de estribo.
   const y1 = -ext - p.m(FOLGA_COTAS_MM);
-  const faces: number[] = [];
-  const ap0 = c.apoios.find((a) => a.s === 0);
-  const ap1 = c.apoios.find((a) => a.s !== 0);
-  const xa = ap0 ? ap0.larguraM / 2 : 0;
-  const xb = q.L - (ap1 ? ap1.larguraM / 2 : 0);
-  if (ap0) faces.push(-ap0.larguraM / 2);
-  faces.push(xa, xb);
-  if (ap1) faces.push(q.L + ap1.larguraM / 2);
-  for (let i = 0; i + 1 < faces.length; i++) {
-    const a = faces[i]!;
-    const b = faces[i + 1]!;
-    const vao = a === xa && b === xb;
-    p.cotaH(a, b, y1, textoCota(b - a), { yRef: vao ? undefined : undefined });
-    if (vao) p.textoSob((a + b) / 2, y1, textoSecao(c.tipo.width, c.tipo.depth), { center: true });
-  }
-  let yFaixa = y1 - p.m(9.5);
+  const apoios = apoiosDoDesenho(c);
+  for (const a of apoios) if (a.nome && a.w > 0) p.cotaH(a.s - a.w / 2, a.s + a.w / 2, y1, textoCota(a.w));
+  const vaosLivres = faceDoVao(c, apoios);
+  vaosLivres.forEach((v, i) => {
+    p.cotaH(v.a, v.b, y1, textoCota(v.b - v.a));
+    p.textoSob((v.a + v.b) / 2, y1, textoSecao(c.tipo.width, c.tipo.depth), { center: true });
+    if (c.vaos.length > 1) p.textoSob((v.a + v.b) / 2, y1 - p.m(E.texto.corpoMm * 1.15), c.vaos[i]?.nome ?? '', { center: true, fontMm: E.texto.notaMm });
+  });
+  // Faixas de estribo: as zonas de todas as posições na mesma linha quando não se sobrepõem.
+  const rotulos: { a: number; b: number; texto: string; n: number }[] = [];
+  const nomeFaixa = (n: number, num: number, esp: number | undefined): string => `${n} N${num}${esp !== undefined ? ` c/${textoEspacamento(esp, c.lang)}` : ''}`;
   for (const e of c.estribos) {
     for (const z of e.zonas) {
       const esp = espacamentoNominalCm(z, e.posicao.espacamentoCm);
-      const rotulo = `${z.n} N${e.posicao.numero}${esp !== undefined ? ` c/${textoEspacamento(esp, c.lang)}` : ''}`;
-      if (z.n > 1) p.cotaH(z.sIni, z.sFim, yFaixa, textoCota(z.sFim - z.sIni));
-      else p.tique({ x: z.sIni, y: yFaixa });
-      p.textoSob((z.sIni + z.sFim) / 2, yFaixa, rotulo, { center: true });
+      if (c.vaos.length <= 1) {
+        rotulos.push({ a: z.sIni, b: z.sFim, n: z.n, texto: nomeFaixa(z.n, e.posicao.numero, esp) });
+        continue;
+      }
+      // Com apoios intermediários cada vão tem a sua faixa: os estribos da zona que caem em cada vão livre.
+      const ss = z.barras.map((b) => b.pts.reduce((a, q) => a + q.s, 0) / Math.max(1, b.pts.length)).sort((x, y) => x - y);
+      for (const v of vaosLivres) {
+        const dentro = ss.filter((s) => s >= v.a - 0.001 && s <= v.b + 0.001);
+        if (dentro.length === 0) continue;
+        rotulos.push({ a: dentro[0]!, b: dentro[dentro.length - 1]!, n: dentro.length, texto: nomeFaixa(dentro.length, e.posicao.numero, esp) });
+      }
     }
-    yFaixa -= p.m(9.5);
   }
+  rotulos.sort((x, y) => x.a - y.a);
+  const linhasFaixa: number[] = [];
+  const yIniFaixa = y1 - p.m(c.vaos.length > 1 ? 13 : 9.5);
+  let yFaixa = yIniFaixa;
+  for (const r of rotulos) {
+    const meio = (r.a + r.b) / 2;
+    const larg = p.m(larguraTextoMm(r.texto, E.texto.corpoMm));
+    const x0 = Math.min(r.a, meio - larg / 2);
+    const x1 = Math.max(r.b, meio + larg / 2);
+    let linha = linhasFaixa.findIndex((fim) => fim < x0 - p.m(1));
+    if (linha < 0) {
+      linhasFaixa.push(x1);
+      linha = linhasFaixa.length - 1;
+    } else linhasFaixa[linha] = x1;
+    const y = yIniFaixa - linha * p.m(9.5);
+    if (r.n > 1) p.cotaH(r.a, r.b, y, textoCota(r.b - r.a));
+    else p.tique({ x: r.a, y });
+    p.textoSob(meio, y, r.texto, { center: true });
+    yFaixa = Math.min(yFaixa, y - p.m(9.5));
+  }
+  if (rotulos.length === 0) yFaixa = yIniFaixa;
 
   // Linhas de barra: pele e superiores acima; inferiores abaixo (as mais compridas ficam mais longe da viga).
   const sup = c.linhas.filter((l) => l.face !== 'inf').sort((a, b) => (a.face === 'pele' ? -1 : 0) - (b.face === 'pele' ? -1 : 0) || a.retoM - b.retoM);
   const inf = c.linhas.filter((l) => l.face === 'inf').sort((a, b) => a.retoM - b.retoM);
   let yTopo = H + p.m(FOLGA_CORPO_MM) - p.m(1);
+  const negDaLinha = (l: LinhaBarra): { s: number } | undefined => {
+    if (l.face !== 'sup') return undefined;
+    for (const n of c.negativas) {
+      const ini = Math.max(0, n.negativa.s - n.negativa.esquerdaM);
+      const fim = Math.min(q.L, n.negativa.s + n.negativa.direitaM);
+      if (Math.abs(l.sMin - ini) < 0.06 && Math.abs(l.sMax - fim) < 0.06 && l.posicao.bitolaMm === n.negativa.bitolaMm) return { s: n.apoio?.s ?? n.negativa.s };
+    }
+    return undefined;
+  };
   for (const l of sup) {
-    linhaDeBarra(p, l, yTopo, true, c.lang, q.L);
-    yTopo += p.m(PASSO_LINHA_MM);
+    const neg = negDaLinha(l);
+    linhaDeBarra(p, l, yTopo, true, c.lang, q.L, neg);
+    yTopo += p.m(PASSO_LINHA_MM + (neg ? 6 : 0));
   }
   let yBase = yFaixa + p.m(1.5) - p.m(PASSO_LINHA_MM) * 0 - p.m(6);
   for (const l of inf) {
@@ -167,11 +244,11 @@ export function desenharElevacao(c: ContextoViga): DesenhoDetalhe {
 
   // Eixos de apoio em traço-ponto, de ponta a ponta do desenho.
   const cx = p.caixa();
-  const eixos = c.apoios.length > 0 ? c.apoios.map((a) => a.s) : [0, q.L];
+  const eixos = c.apoios.length + c.intermediarios.length > 0 ? [...c.apoios, ...c.intermediarios].map((a) => a.s) : [0, q.L];
   for (const s of eixos) p.tracoPonto({ x: s, y: cx.maxY + p.m(2) }, { x: s, y: cx.minY - p.m(2) });
 
   const cb = p.caixa();
-  p.titulo({ x: cb.minX, y: cb.maxY + p.m(3) + p.m(E.texto.tituloMm + 9) }, c.marca, textoEscalaImpresso(c.lang, c.escalaElevacao));
+  p.titulo({ x: cb.minX, y: cb.maxY + p.m(3) + p.m(E.texto.tituloMm + 9) }, c.marca, textoEscalaImpresso(c.lang, c.escalaElevacao), { elemento: true });
   p.texto({ x: cb.minX, y: cb.minY - p.m(4) }, tx(c.lang, 'cotasCm'), { fontMm: E.texto.notaMm });
   return {
     id: 'elevacao',

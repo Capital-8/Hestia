@@ -1,6 +1,7 @@
 import { columnElevationSpan, columnPolygon, findColumnType, isColumn, type Column, type ColumnType, type Project } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import { montarBase, quadroPlanta, type BarraLocal, type BaseElemento, type GrupoBarras } from './baseElemento.ts';
+import { ESTILO_DESENHO_DETALHAMENTO } from './estilo.ts';
 import type { OpcoesDetalhe } from './tipos.ts';
 import { zonasDeEstribo, type BarraProjetada, type ZonaEstribo } from './vigaDados.ts';
 
@@ -10,6 +11,9 @@ export interface ContextoPilar {
   base: BaseElemento;
   /** Altura do pilar (m) e anel da seção em coordenadas locais (u, v). */
   altura: number;
+  /** Cotas absolutas (m) da base e do topo do pilar. */
+  z0: number;
+  z1: number;
   anel: Vec2[];
   larguraU: number;
   larguraV: number;
@@ -35,6 +39,13 @@ export function estribosDoPilar(c: ContextoPilar): EstriboPilar[] {
     .map((grupo) => ({ grupo, zonas: zonasDeEstribo(grupo.barras.map(comoProjetada)) }));
 }
 
+/** Escala da seção: a maior (1:20, 1:15, 1:10) em que a barra mais fina ainda sai com o diâmetro real legível no papel. */
+function escalaDaSecao(raios: readonly number[]): number {
+  const menor = raios.length ? Math.min(...raios) : 0.00625;
+  for (const e of [20, 15]) if ((menor * 1000) / e >= ESTILO_DESENHO_DETALHAMENTO.simbolo.barraSecaoMinMm) return e;
+  return 10;
+}
+
 export function montarContextoPilar(project: Project, id: string, opcoes: OpcoesDetalhe = {}): ContextoPilar | null {
   const coluna = project.elements[id];
   if (!coluna || !isColumn(coluna)) return null;
@@ -55,13 +66,15 @@ export function montarContextoPilar(project: Project, id: string, opcoes: Opcoes
     tipo,
     base,
     altura: span.height,
+    z0: span.z0,
+    z1: span.z1,
     anel,
     larguraU: Math.max(...us) - Math.min(...us),
     larguraV: Math.max(...vs) - Math.min(...vs),
     tituloMarca: [marca, ...(opcoes.marcasIguais ?? [])].join('='),
     nomeBase: nivel(coluna.levelId) ?? '',
     nomeTopo: nivel(coluna.topLevelId),
-    escalaSecao: opcoes.escalaCorte ?? 20,
+    escalaSecao: opcoes.escalaCorte ?? escalaDaSecao(base.barras.filter((b) => b.barra.papel !== 'estribo' && b.barra.papel !== 'estriboVertical').map((b) => b.barra.raioM ?? b.barra.bitolaMm / 2000)),
     escalaVista: opcoes.escalaElevacao ?? 35,
   };
 }

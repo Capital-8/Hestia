@@ -75,9 +75,14 @@ const ARM_LAJE_BALANCO: ArmaduraDef[] = [MALHA('x', 'inferior', 8, 15), MALHA('y
 const ARRANQUE: ArmaduraDef = A({ papel: 'arranque', bitolaMm: 10, quantidade: 4, arranqueIgualPilar: true });
 const ARM_SAPATA: ArmaduraDef[] = [MALHA('x', 'inferior', 10, 15), MALHA('y', 'inferior', 10, 15), ARRANQUE];
 const ARM_BLOCO: ArmaduraDef[] = [
+  // Tirante inferior entre as estacas (armadura principal do bloco) e distribuição na outra direção.
+  A({ papel: 'malha', direcao: 'x', face: 'inferior', bitolaMm: 16, quantidade: 5, gancho: 90 }),
+  A({ papel: 'malha', direcao: 'y', face: 'inferior', bitolaMm: 10, quantidade: 4, gancho: 90 }),
   A({ papel: 'estribo', bitolaMm: 8, quantidade: 2, gancho: 135 }),
   A({ papel: 'estriboVertical', direcao: 'x', bitolaMm: 8, quantidade: 2, gancho: 135 }),
   A({ papel: 'estriboVertical', direcao: 'y', bitolaMm: 8, quantidade: 2, gancho: 135 }),
+  // Arranque do pilar dentro do bloco (mesmas barras do pilar, com gancho no fundo).
+  ARRANQUE,
 ];
 
 // ------------------------------------------------------------------ malha de pilares (x, y, seção, tipo de fundação)
@@ -377,8 +382,14 @@ export function gerarPranchas(base: Project): { project: Project; pranchas: Pran
   // detalhes isolados pelo "Colocar na prancha": viga de transição e viga de 7,8 m
   tenta('detalhes adicionais de vigas', () => {
     const r = colocarDetalheNaPrancha(store, 'V-S01', { nova: true, today: HOJE });
-    colocarDetalheNaPrancha(store, 'V-S18', { sheetId: r.sheetId });
     registra(r.sheetId, 'E-204', 'Vigas de grande vão');
+    try {
+      colocarDetalheNaPrancha(store, 'V-S18', { sheetId: r.sheetId });
+    } catch {
+      // O distribuidor não achou espaço na folha já ocupada: a viga de 7,8 m vai para folha própria.
+      const r2 = colocarDetalheNaPrancha(store, 'V-S18', { nova: true, today: HOJE });
+      registra(r2.sheetId, 'E-206', 'Viga de 7,8 m');
+    }
   });
   tenta('detalhes adicionais de pilares', () => {
     const r = colocarDetalheNaPrancha(store, 'P-C16', { nova: true, today: HOJE });

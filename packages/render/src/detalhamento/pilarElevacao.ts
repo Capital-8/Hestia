@@ -1,5 +1,6 @@
 import type { Vec2 } from '@hestia/geom';
-import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoCota } from './estilo.ts';
+import type { Project } from '@hestia/model';
+import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, numeroNoIdioma, textoCota } from './estilo.ts';
 import { chamadaDaPosicao } from './chamadas.ts';
 import { Pincel } from './pincel.ts';
 import { marcaNivel } from './simbolos.ts';
@@ -7,102 +8,176 @@ import { textoEscalaImpresso, tx } from './textos.ts';
 import type { DesenhoDetalhe } from './tipos.ts';
 import { espacamentoNominalCm } from './vigaDados.ts';
 import { estribosDoPilar, type ContextoPilar } from './pilarContexto.ts';
-import { extensao } from './baseElemento.ts';
+import { extensao, type GrupoBarras } from './baseElemento.ts';
+import { arranquesDoPilar, fundacaoDoPilar } from './pilarArranque.ts';
+import type { LancePilha } from './pilarPilha.ts';
+import { recortarPorCota, type JanelaPilar } from './pilarRecorte.ts';
 
 const E = ESTILO_DESENHO_DETALHAMENTO;
 
-/** Vista lateral do pilar (H olhando pelo lado da largura em u, B pelo lado em v): barras como linhas grossas, estribos como traços, níveis e pé-direito. */
-export function desenharElevacaoPilar(c: ContextoPilar, vista: 'H' | 'B'): DesenhoDetalhe {
-  const { lang, perfil } = c.base;
+const ehEstribo = (g: GrupoBarras): boolean => g.posicao.papel === 'estribo' || g.posicao.papel === 'estriboVertical';
+
+/**
+ * Vista lateral do pilar por lances (H olhando pelo lado da largura em u, B pelo lado em v): toda a pilha na mesma
+ * elevação, com o corpo cinza de cada lance, as barras (e o arranque da fundação) como linhas grossas, os estribos como
+ * traços curtos, os níveis nomeados com triângulo e cota, o pé-direito de cada lance e, à direita, as chamadas verticais.
+ * Usa o mesmo eixo vertical do desenho dos lances (y = cota acima da base do lance mais baixo).
+ */
+export function desenharElevacaoPilha(
+  project: Project,
+  pilha: readonly LancePilha[],
+  ctxs: readonly ContextoPilar[],
+  vista: 'H' | 'B',
+  rec: { alvo: number; numero: number; comFundacao: boolean },
+  janela: JanelaPilar,
+): DesenhoDetalhe {
+  const { zLo, zHi } = janela;
+  const alvo = rec.alvo;
+  const c0 = ctxs[0]!;
+  const { lang, perfil } = c0.base;
   const eixo = vista === 'H' ? 'u' : 'v';
-  const p = new Pincel(c.escalaVista, perfil);
-  const larg = vista === 'H' ? c.larguraU : c.larguraV;
-  const H = c.altura;
+  const p = new Pincel(c0.escalaVista, perfil);
+  const zBase = pilha[0]!.z0;
+  const larguras = ctxs.map((c) => (vista === 'H' ? c.larguraU : c.larguraV));
+  const larg = Math.max(...larguras);
   const xe = -larg / 2;
   const xd = larg / 2;
-  p.preencher([{ x: xe, y: 0 }, { x: xd, y: 0 }, { x: xd, y: H }, { x: xe, y: H }], p.paleta.concreto);
-  p.linha('contorno-concreto', [{ x: xe, y: 0 }, { x: xd, y: 0 }, { x: xd, y: H }, { x: xe, y: H }], { closed: true });
 
-  const longitudinais: { grupo: (typeof c.base.grupos)[number]; xs: number[] }[] = [];
+  // Fundação sob o pilar (quando o lance mais baixo nasce nela): corpo cinza abaixo da base, com o arranque dentro.
+  const fund = rec.comFundacao ? fundacaoDoPilar(project, pilha[0]!.coluna, zBase) : null;
+  if (fund) {
+    const [fa, fb] = vista === 'H' ? fund.u : fund.v;
+    const caixa = [{ x: fa, y: fund.z0 }, { x: fb, y: fund.z0 }, { x: fb, y: fund.z1 }, { x: fa, y: fund.z1 }];
+    p.preencher(caixa, p.paleta.concreto);
+    p.linha('contorno-concreto', caixa, { closed: true });
+    if (fund.marca) p.texto({ x: fb + p.m(2), y: fund.z0 + p.m(1) }, fund.marca, { fontMm: E.texto.notaMm });
+  }
   const vistas = new Set<string>();
-  for (const g of c.base.grupos) {
-    if (g.posicao.papel === 'estribo' || g.posicao.papel === 'estriboVertical') continue;
-    const xs: number[] = [];
-    for (const b of g.barras) {
-      const linha: Vec2[] = b.pts.map((q) => ({ x: q[eixo], y: q.z }));
-      const chave = linha.map((q) => `${q.x.toFixed(3)},${q.y.toFixed(3)}`).join(';');
-      if (!xs.some((x) => Math.abs(x - linha[0]!.x) < 0.004)) xs.push(linha[0]!.x);
-      if (vistas.has(chave)) continue;
-      vistas.add(chave);
-      p.linha('barra', linha);
+  const barrasDoLance: { y0: number; y1: number; txt: string; x: number }[] = [];
+  const colunasTexto: { x: number; z0: number; z1: number }[] = [];
+  ctxs.forEach((c, i) => {
+    const z0 = pilha[i]!.z0 - zBase;
+    const z1 = pilha[i]!.z1 - zBase;
+    const l = larguras[i]!;
+    const a = -l / 2;
+    const b = l / 2;
+    const yA = Math.max(z0, zLo);
+    const yB = Math.min(z1, zHi);
+    if (yB <= yA) return;
+    p.preencher([{ x: a, y: yA }, { x: b, y: yA }, { x: b, y: yB }, { x: a, y: yB }], p.paleta.concreto);
+    p.linha('contorno-concreto', [{ x: a, y: yA }, { x: b, y: yA }, { x: b, y: yB }, { x: a, y: yB }], { closed: true });
+    // Barras: cada linha distinta uma vez; o texto da chamada vai para a direita, com líder até a barra.
+    c.base.grupos.forEach((g) => {
+      // A armadura própria do lance de cima não aparece: só o concreto dele e as barras que sobem do lance pedido.
+      if (ehEstribo(g) || i > alvo) return;
+      let xBarra = 0;
+      for (const bl of g.barras) {
+        const linha: Vec2[] = bl.pts.map((q) => ({ x: q[eixo], y: z0 + q.z }));
+        const chave = linha.map((q) => `${q.x.toFixed(3)},${q.y.toFixed(3)}`).join(';');
+        if (vistas.has(chave)) continue;
+        vistas.add(chave);
+        // Parte da barra do lance (âmbar) e o que passa do topo do lance, o transpasse (verde-azulado).
+        for (const parte of recortarPorCota(linha, zLo, Math.min(zHi, z1))) p.linha('barra', parte);
+        for (const parte of recortarPorCota(linha, Math.max(zLo, z1), zHi)) p.linha('barra', parte);
+        xBarra = linha[0]!.x;
+      }
+      const ext = extensao(g.barras[0]!, 'z');
+      barrasDoLance.push({ y0: Math.max(zLo, z0 + Math.max(0, ext.min)), y1: Math.min(zHi, z0 + Math.min(c.altura, ext.max)), txt: i === alvo ? chamadaDaPosicao(g.posicao, lang, undefined, undefined) : `N${g.posicao.numero}`, x: xBarra });
+    });
+    for (const e of i > alvo ? [] : estribosDoPilar(c)) {
+      for (const bl of e.grupo.barras) {
+        const ex = extensao(bl, eixo);
+        const z = z0 + bl.pts.reduce((s, q) => s + q.z, 0) / bl.pts.length;
+        if (z < zLo || z > zHi) continue;
+        p.seg('estribo', { x: ex.min, y: z }, { x: ex.max, y: z });
+      }
     }
-    longitudinais.push({ grupo: g, xs: xs.sort((a, a2) => a - a2) });
+  });
+  // Arranque da fundação: o trajeto real (com a perna da dobra) e a cota de ancoragem abaixo da base.
+  // Todas as barras de cada posição; as que coincidem na projeção ficam lado a lado (desvio de uma bitola) para contar.
+  for (const a of rec.comFundacao ? arranquesDoPilar(project, pilha[0]!.coluna, zBase) : []) {
+    const passo = Math.max((a.posicao.bitolaMm / 1000) * 1.15, p.m(1.8));
+    const grupos = new Map<string, { linha: Vec2[]; xRef: number }[]>();
+    for (const pts of a.barras) {
+      const linha = pts.map((q) => ({ x: q[eixo], y: q.z }));
+      const xRef = Math.round(linha.reduce((mx, q) => (q.y > mx.y ? q : mx), linha[0]!).x / 0.005);
+      const l = grupos.get(String(xRef));
+      if (l) l.push({ linha, xRef });
+      else grupos.set(String(xRef), [{ linha, xRef }]);
+    }
+    for (const g of grupos.values()) {
+      g.forEach((b, k) => {
+        const dx = (k - (g.length - 1) / 2) * passo;
+        const linha = b.linha.map((q) => ({ x: q.x + dx, y: q.y }));
+        for (const parte of recortarPorCota(linha, zLo, zHi)) p.linha('barra-arranque', parte);
+      });
+    }
   }
 
-  const estribos = estribosDoPilar(c);
-  for (const e of estribos) {
-    for (const b of e.grupo.barras) {
-      const ex = extensao(b, eixo);
-      const z = b.pts.reduce((a, q) => a + q.z, 0) / b.pts.length;
-      p.seg('estribo', { x: ex.min, y: z }, { x: ex.max, y: z });
-    }
+  // Níveis à esquerda (triângulo, nome e cota) e o pé-direito de cada lance com setas.
+  const nivelX0 = xe - p.m(34);
+  const ca = ctxs[alvo]!;
+  const niveis: { z: number; nome: string; abs: number }[] = [
+    { z: pilha[alvo]!.z0 - zBase, nome: ca.nomeBase || ctxs[alvo - 1]?.nomeTopo || tx(lang, 'base'), abs: pilha[alvo]!.z0 },
+    { z: pilha[alvo]!.z1 - zBase, nome: ca.nomeTopo ?? ctxs[alvo + 1]?.nomeBase ?? tx(lang, 'topo'), abs: pilha[alvo]!.z1 },
+  ];
+  for (const n of niveis) {
+    marcaNivel(p, nivelX0, xd + p.m(6), n.z, n.nome, -1);
+    p.texto({ x: nivelX0 + p.m(5), y: n.z + p.m(0.9) }, `${n.abs >= 0 ? '+' : ''}${numeroNoIdioma(n.abs, 2, lang)}`, { fontMm: E.texto.notaMm });
+  }
+  p.cotaVSetas(pilha[alvo]!.z0 - zBase + p.m(2), pilha[alvo]!.z1 - zBase - p.m(2), xe - p.m(8), textoCota(pilha[alvo]!.z1 - pilha[alvo]!.z0), { lado: 'esq' });
+  p.cotaH(xe, xd, (Number.isFinite(zLo) ? zLo - p.m(E.texto.notaMm + 5) : fund ? fund.z0 : 0) - p.m(5), textoCota(larg), { abaixo: true });
+
+  // Cortes (ruptura) onde o pilar continua no lance vizinho, com o nome do lance.
+  if (Number.isFinite(zLo)) {
+    p.quebra(xe - p.m(0.6), xd + p.m(0.6), zLo);
+    p.texto({ x: nivelX0 + p.m(5), y: zLo - p.m(E.texto.notaMm + 1.2) }, `${tx(lang, 'lanceTitulo')} ${rec.numero - 1}`, { fontMm: E.texto.notaMm });
+  }
+  if (Number.isFinite(zHi)) {
+    p.quebra(xe - p.m(0.6), xd + p.m(0.6), zHi);
+    p.texto({ x: nivelX0 + p.m(5), y: zHi + p.m(1.6) }, `${tx(lang, 'lanceTitulo')} ${rec.numero + 1}`, { fontMm: E.texto.notaMm });
   }
 
-  // Níveis (base e topo) à esquerda, com o pé-direito cotado entre eles.
-  const nivelX0 = xe - p.m(30);
-  marcaNivel(p, nivelX0, xe, 0, c.nomeBase, -1);
-  marcaNivel(p, nivelX0, xe, H, c.nomeTopo ?? tx(lang, 'topo'), -1);
-  p.cotaVSetas(0, H, xe - p.m(10), textoCota(H), { lado: 'esq' });
-  p.cotaH(xe, xd, -p.m(5), textoCota(larg), { abaixo: true });
-
-  // À direita do corpo, tudo em texto vertical (lê de baixo para cima), como a chamada vertical da referência: primeiro as
-  // barras longitudinais, coladas ao corpo, cada uma com um líder horizontal até a sua barra; depois, uma coluna por zona de
-  // estribo, com a cota do trecho e `n N ø c/esp` ao lado da própria cota.
+  // À direita do corpo, em texto vertical: chamadas das barras (coladas ao corpo, com líder até a barra) e, depois, uma
+  // coluna por zona de estribo com a cota do trecho.
   const passoCol = p.m(5);
   const xCol0 = xd + p.m(5);
   const ocupados: { x: number; z0: number; z1: number }[] = [];
-  const textos = longitudinais.map((l) => chamadaDaPosicao(l.grupo.posicao, lang, undefined, undefined));
-  const larguras = textos.map((txt) => p.m(larguraTextoMm(txt, E.texto.corpoMm)));
-  longitudinais.forEach((l, i) => {
-    const barra = l.grupo.barras[0]!;
-    const zc0 = Math.max(0, extensao(barra, 'z').min);
-    const zc1 = Math.min(H, extensao(barra, 'z').max);
-    const desejado = zc0 + ((i + 0.5) / longitudinais.length) * Math.max(0.001, zc1 - zc0);
-    const meia = larguras[i]! / 2 + p.m(1);
-    const centro = Math.min(Math.max(desejado, meia + 0), Math.max(meia, H - meia));
+  const larguraTxt = (t: string): number => p.m(larguraTextoMm(t, E.texto.corpoMm));
+  barrasDoLance.forEach((l, i) => {
+    const meia = larguraTxt(l.txt) / 2 + p.m(1);
+    const desejado = (l.y0 + l.y1) / 2;
+    const centro = Math.min(Math.max(desejado, l.y0 + 0 * meia), Math.max(l.y0, l.y1));
+    const lo = Math.max(l.y0, centro - meia);
+    void lo;
+    const c = Math.min(Math.max(desejado, l.y0 + meia), Math.max(l.y0 + meia, l.y1 - meia));
     let col = 0;
-    while (ocupados.some((o) => o.x === col && o.z0 < centro + meia && o.z1 > centro - meia)) col++;
-    ocupados.push({ x: col, z0: centro - meia, z1: centro + meia });
-    // Altura do líder: dentro do texto, fora dos textos das colunas mais próximas.
-    const bloqueio = ocupados.filter((o) => o.x < col);
-    let zl = centro;
-    for (const f of [0, 0.25, -0.25, 0.5, -0.5, 0.75, -0.75]) {
-      const z = centro + f * (meia - p.m(1));
-      if (!bloqueio.some((o) => z > o.z0 && z < o.z1)) {
-        zl = z;
-        break;
+    while (ocupados.some((o) => o.x === col && o.z0 < c + meia && o.z1 > c - meia)) col++;
+    ocupados.push({ x: col, z0: c - meia, z1: c + meia });
+    const xTxt = xCol0 + col * passoCol;
+    p.linha('lider', [{ x: l.x, y: c }, { x: xTxt - p.m(1.4), y: c }]);
+    p.textoVertical(xTxt, c, l.txt);
+    void i;
+  });
+  void colunasTexto;
+  const nCols = ocupados.reduce((mx, o) => Math.max(mx, o.x + 1), 0);
+  let k = 0;
+  ctxs.forEach((c, i) => {
+    if (i !== alvo) return;
+    const z0 = pilha[i]!.z0 - zBase;
+    for (const e of estribosDoPilar(c)) {
+      for (const z of e.zonas) {
+        const txt = chamadaDaPosicao(e.grupo.posicao, lang, z.n, espacamentoNominalCm(z, e.grupo.posicao.espacamentoCm));
+        const a = z0 + (z.n > 1 ? z.sIni : Math.max(0, z.sIni - 0.05));
+        const b = z0 + (z.n > 1 ? z.sFim : Math.min(c.altura, z.sFim + 0.05));
+        p.cotaVTextoVertical(a, b, xCol0 + (nCols + 0.6) * passoCol + k * p.m(6), txt, { limites: [z0, z0 + c.altura] });
+        k++;
       }
     }
-    const xTxt = xCol0 + col * passoCol;
-    const xBarra = l.xs[Math.min(i, l.xs.length - 1)] ?? xe;
-    p.linha('lider', [{ x: xBarra, y: zl }, { x: xTxt - p.m(1.4), y: zl }]);
-    p.textoVertical(xTxt, centro, textos[i]!);
   });
-  const nCols = ocupados.reduce((m, o) => Math.max(m, o.x + 1), 0);
-  let k = 0;
-  for (const e of estribos) {
-    for (const z of e.zonas) {
-      const regra = e.grupo.posicao.espacamentoCm;
-      const txt = chamadaDaPosicao(e.grupo.posicao, lang, z.n, espacamentoNominalCm(z, regra));
-      const z0 = z.n > 1 ? z.sIni : Math.max(0, z.sIni - 0.05);
-      const z1 = z.n > 1 ? z.sFim : Math.min(H, z.sFim + 0.05);
-      p.cotaVTextoVertical(z0, z1, xCol0 + (nCols + 0.6) * passoCol + k * p.m(6), txt, { limites: [0, H] });
-      k++;
-    }
-  }
 
-  const nome = `${c.tituloMarca} ${tx(lang, vista === 'H' ? 'vistaH' : 'vistaB')}`;
+  const nome = `${c0.tituloMarca} ${tx(lang, vista === 'H' ? 'vistaH' : 'vistaB')}`;
   const cb = p.caixa();
-  p.titulo({ x: xe, y: cb.maxY + p.m(E.texto.tituloMm + 6) }, nome, textoEscalaImpresso(lang, c.escalaVista));
-  return { id: `vista-${vista}`, tipo: 'elevacao', titulo: nome, escala: c.escalaVista, textoEscala: textoEscalaImpresso(lang, c.escalaVista), lista: p.lista(), caixa: p.caixa() };
+  p.titulo({ x: xe, y: cb.maxY + p.m(E.texto.subtituloMm + 5) }, nome, textoEscalaImpresso(lang, c0.escalaVista));
+  return { id: `vista-${vista}`, tipo: 'elevacao', titulo: nome, escala: c0.escalaVista, textoEscala: textoEscalaImpresso(lang, c0.escalaVista), lista: p.lista(), caixa: p.caixa() };
 }

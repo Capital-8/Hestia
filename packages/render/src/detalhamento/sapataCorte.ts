@@ -6,7 +6,7 @@ import { marcaNivel } from './simbolos.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
 import { extensao, type BarraLocal } from './baseElemento.ts';
 import type { DesenhoDetalhe } from './tipos.ts';
-import { direcaoDoGrupo, type ContextoSapata } from './sapataContexto.ts';
+import { direcaoDoGrupo, malhasPorDirecao, type ContextoSapata } from './sapataContexto.ts';
 
 const E = ESTILO_DESENHO_DETALHAMENTO;
 const ALTURA_PILAR_M = 0.5;
@@ -54,7 +54,7 @@ export function desenharCorteSapata(c: ContextoSapata): DesenhoDetalhe {
     p.ruptura(colU0 - p.m(1), colU1 + p.m(1), zPilar);
   }
 
-  const malhas = c.base.grupos.filter((g) => g.posicao.papel === 'malha');
+  const malhas = malhasPorDirecao(c.base.grupos);
   const arranques = c.base.grupos.filter((g) => g.posicao.papel === 'arranque');
   const alvos: { texto: string; ponto: Vec2 }[] = [];
   for (const g of malhas) {
@@ -83,8 +83,10 @@ export function desenharCorteSapata(c: ContextoSapata): DesenhoDetalhe {
       vistas.add(chave);
       p.linha('barra', linha);
     }
-    const b0 = [...g.barras].sort((a, b) => posU(b) - posU(a))[0]!;
-    alvos.push({ texto: chamadaDaPosicao(g.posicao, lang), ponto: { x: Math.max(...b0.pts.map((q) => q.u)), y: Math.min(zPilar, T) + 0.5 * (zPilar - T) } });
+    // A chamada toca o trecho vertical da barra (o ponto mais alto), não a perna dobrada do pé.
+    const altoU = (b: BarraLocal): number => b.pts.reduce((m, q) => (q.z > m.z ? q : m), b.pts[0]!).u;
+    const b0 = [...g.barras].sort((a, b) => altoU(b) - altoU(a))[0]!;
+    alvos.push({ texto: chamadaDaPosicao(g.posicao, lang), ponto: { x: altoU(b0), y: Math.min(zPilar, T) + 0.5 * (zPilar - T) } });
     // Cota da ancoragem do arranque dentro da base e da perna dobrada.
     const e = extensao(b0, 'z');
     const ancoragem = T - e.min;
@@ -115,6 +117,6 @@ export function desenharCorteSapata(c: ContextoSapata): DesenhoDetalhe {
 
   const nome = `${c.base.marca} ${tx(lang, 'corte')} A`;
   const cb = p.caixa();
-  p.titulo({ x: -W / 2, y: cb.maxY + p.m(E.texto.tituloMm + 6) }, nome, textoEscalaImpresso(lang, c.escala));
+  p.titulo({ x: -W / 2, y: cb.maxY + p.m(E.texto.subtituloMm + 6) }, `${tx(lang, 'corte').toUpperCase()} A-A`, textoEscalaImpresso(lang, c.escala));
   return { id: 'corte-A', tipo: 'corte', titulo: nome, escala: c.escala, textoEscala: textoEscalaImpresso(lang, c.escala), lista: p.lista(), caixa: p.caixa() };
 }

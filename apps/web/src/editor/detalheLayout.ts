@@ -56,6 +56,7 @@ function vazio(): ViewportParts {
  * só roda quando o detalhe gerado muda; pan, zoom e redesenho reaproveitam o resultado.
  */
 export function layoutDetalheEmPapel(detalhe: DetalheElemento): DetalheEmPapel {
+  if (detalhe.composicao && detalhe.desenhos.length > 0 && detalhe.desenhos.every((d) => d.posicao)) return layoutComposicao(detalhe);
   const medidas = detalhe.desenhos.map(medidasDe);
   const n = medidas.length;
   const partes = vazio();
@@ -149,4 +150,32 @@ export function layoutDetalheEmPapel(detalhe: DetalheElemento): DetalheEmPapel {
   }
   partes.texts.push(...texts);
   return { widthMm, heightMm, colunas, linhas, desenhos, partes };
+}
+
+const MARGEM_COMPOSICAO_MM = 8;
+
+/**
+ * Composição contínua do elemento: um só conjunto, sem molduras de caixa, com cada desenho na `posicao` que o gerador
+ * deu (os títulos já vão dentro dos desenhos). A folha virtual é a composição mais uma margem.
+ */
+function layoutComposicao(detalhe: DetalheElemento): DetalheEmPapel {
+  const comp = detalhe.composicao!;
+  const widthMm = comp.larguraMm + 2 * MARGEM_COMPOSICAO_MM;
+  const heightMm = comp.alturaMm + 2 * MARGEM_COMPOSICAO_MM;
+  const partes = vazio();
+  const desenhos: DesenhoNoPapel[] = [];
+  for (const d of detalhe.desenhos) {
+    const m = medidasDe(d);
+    const drawX = MARGEM_COMPOSICAO_MM + d.posicao!.x;
+    const drawY = MARGEM_COMPOSICAO_MM + d.posicao!.y;
+    const { minX, minY } = d.caixa;
+    const convertido = partsOf(d.lista, (q) => ({ x: drawX + (q.x - minX) * m.k, y: drawY + (q.y - minY) * m.k }), LIGHT);
+    partes.fills.push(...convertido.fills);
+    partes.paths.push(...convertido.paths);
+    partes.texts.push(...convertido.texts);
+    if (convertido.images?.length) partes.images = [...(partes.images ?? []), ...convertido.images];
+    if (convertido.hachuras?.length) partes.hachuras = [...(partes.hachuras ?? []), ...convertido.hachuras];
+    desenhos.push({ id: d.id, titulo: d.titulo || d.id, textoEscala: d.textoEscala, x: drawX, y: drawY, w: m.w, h: m.h, coluna: 0, linha: 0 });
+  }
+  return { widthMm, heightMm, colunas: 1, linhas: 1, desenhos, partes };
 }

@@ -3,6 +3,7 @@ import type { Lang } from './i18n.ts';
 import { criarCachePorNivel } from './nivelCache.ts';
 import { levelElevation } from './queries.ts';
 import type { ArmaduraDef } from './armadura.ts';
+import type { NegativaApoio } from './vigaApoios.ts';
 import { isBeam, type Id, type Project } from './types.ts';
 
 export type BeamShape = 'rect' | 't-section' | 'i-section';
@@ -49,6 +50,8 @@ export interface Beam {
   recobrimentoMm?: number;
   /** Sobrescrita manual da numeração das posições da tabela de ferros: chave da barra idêntica → número da posição (N). Aditivo. */
   armaduraPosicoes?: Record<string, number>;
+  /** Armadura negativa lançada sobre apoios intermediários (pilares e vigas de apoio que cruzam o eixo). Opcional e aditivo. */
+  negativasApoio?: NegativaApoio[];
   /** Marca a instância como estrutural. Ausente = false. */
   estrutural?: boolean;
 }

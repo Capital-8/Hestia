@@ -3634,14 +3634,18 @@ describe('armadura: arranque igual ao pilar', () => {
     expect(rf.avisos).toEqual([]);
     const arqs = rf.barras.filter((b) => b.papel === 'arranque');
     expect(arqs).toHaveLength(longs.length);
-    const topo = (b: ArmaduraBarra): [number, number, number] => {
+    // O arranque nasce na posição de cada barra do pilar (no nível da junta, topo da sapata) e sobe só o transpasse
+    // (40 diâmetros), com a rampa para dentro: nunca cobre a mesma altura nem o mesmo ponto da barra do pilar.
+    const noNivelDaJunta = (b: ArmaduraBarra): [number, number, number] => b.pontos.find((q) => Math.abs(q[2] - 0) < 1e-6)!;
+    const meio = (b: ArmaduraBarra): [number, number, number] => {
       let melhor = b.pontos[0]!;
-      for (const q of b.pontos) if (q[2] > melhor[2]) melhor = q;
+      for (const q of b.pontos) if (Math.abs(q[2] - 1.5) < Math.abs(melhor[2] - 1.5)) melhor = q;
       return melhor;
     };
-    const assinatura = (b: ArmaduraBarra): string =>
-      `${b.bitolaMm}/${b.material}/${topo(b).map((v) => v.toFixed(4)).join(',')}`;
-    expect(arqs.map(assinatura).sort()).toEqual(longs.map(assinatura).sort());
+    const assinaturaPilar = (b: ArmaduraBarra): string => `${b.bitolaMm}/${b.material}/${meio(b).slice(0, 2).map((v) => v.toFixed(4)).join(',')}`;
+    const assinaturaArranque = (b: ArmaduraBarra): string => `${b.bitolaMm}/${b.material}/${noNivelDaJunta(b).slice(0, 2).map((v) => v.toFixed(4)).join(',')}`;
+    expect(arqs.map(assinaturaArranque).sort()).toEqual(longs.map(assinaturaPilar).sort());
+    for (const b of arqs) expect(Math.max(...b.pontos.map((q) => q[2]))).toBeCloseTo((40 * b.bitolaMm) / 1000, 4);
     expect(new Set(arqs.map((b) => b.bitolaMm))).toEqual(new Set([10, 16]));
     expect(new Set(arqs.map((b) => b.material))).toEqual(new Set(['CA-50', 'CA-60']));
     expect(arqs.every((b) => b.ganchos!.length === 0)).toBe(true);

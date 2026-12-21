@@ -6,7 +6,7 @@ import { marcaCorteGen } from './simbolos.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
 import { extensao } from './baseElemento.ts';
 import type { DesenhoDetalhe } from './tipos.ts';
-import { direcaoDoGrupo, type ContextoSapata } from './sapataContexto.ts';
+import { direcaoDoGrupo, malhasPorDirecao, type ContextoSapata } from './sapataContexto.ts';
 
 const E = ESTILO_DESENHO_DETALHAMENTO;
 
@@ -24,7 +24,7 @@ export function desenharPlantaSapata(c: ContextoSapata): DesenhoDetalhe {
   p.linha('contorno-concreto', c.contorno, { closed: true });
 
   // Barras da malha: todas finas, a primeira e a última de cada grupo grossas.
-  const malhas = c.base.grupos.filter((g) => g.posicao.papel === 'malha');
+  const malhas = malhasPorDirecao(c.base.grupos);
   for (const g of malhas) {
     const dir = direcaoDoGrupo(g);
     const cruz = dir === 'u' ? 'v' : 'u';
@@ -83,6 +83,8 @@ export function desenharPlantaSapata(c: ContextoSapata): DesenhoDetalhe {
 
   const nome = `${c.base.marca} ${tx(lang, 'planta')}`;
   const cb = p.caixa();
-  p.titulo({ x: minU, y: cb.maxY + p.m(E.texto.tituloMm + 6) }, nome, textoEscalaImpresso(lang, c.escala));
+  const yVista = cb.maxY + p.m(E.texto.subtituloMm + 6);
+  p.titulo({ x: minU, y: yVista }, tx(lang, 'planta').toUpperCase(), textoEscalaImpresso(lang, c.escala));
+  p.titulo({ x: minU, y: yVista + p.m(E.texto.subtituloMm + E.texto.corpoMm + 7) }, c.base.marca, '', { elemento: true });
   return { id: 'planta', tipo: 'elevacao', titulo: nome, escala: c.escala, textoEscala: textoEscalaImpresso(lang, c.escala), lista: p.lista(), caixa: p.caixa() };
 }
