@@ -11,7 +11,7 @@ use std::sync::Arc;
 use bytemuck::{Pod, Zeroable};
 use render_core::bvh::{Aabb, Bvh};
 use render_core::scene::{AlphaMode, SceneMaterial, SceneMesh, SceneSnapshot, TextureSlot};
-use render_core::wind::{eval_instance_sway_matrix, WindSpeciesKind};
+use render_core::wind::{eval_instance_sway_matrix, eval_vertex_wind_local, quantize_omega, WindSpeciesKind};
 use render_core::{collect_lod_map, is_vegetation_asset_kind, is_vegetation_entity_kind, parse_vegetation_instance_meta, Mat4, Vec3, WindParams};
 use wgpu::util::DeviceExt;
 
@@ -26,6 +26,14 @@ use crate::GpuContext;
 pub const RT_ALPHA_ATLAS_SIDE: u32 = 256;
 // spec: vegetação 0.3.0 §2 — máximo de folhas por nó folha do TLAS.
 const TLAS_LEAF_MAX: usize = 4;
+/// Quantidade de poses pré-deformadas compartilhadas por malha única de vegetação no TLAS dinâmico.
+pub const TLAS_WIND_POSE_COUNT: usize = 8;
+/// Distância além da qual a vegetação fica estática no TLAS de vídeo (m).
+pub const TLAS_WIND_LOD_STATIC_DIST_M: f32 = 45.0;
+/// Distância abaixo da qual a vegetação usa balanço de tronco + banco de poses de folhas (m).
+pub const TLAS_WIND_LOD_FULL_DIST_M: f32 = 20.0;
+/// Altura projetada mínima (px) abaixo da qual a instância fica estática no TLAS de vídeo.
+pub const TLAS_WIND_LOD_MIN_PX: f32 = 18.0;
 
 /// Uniforme do TLAS e atlas alpha (`16` bytes).
 #[repr(C)]
@@ -60,13 +68,49 @@ pub struct TriAlphaUv {
     pub layer_cutoff: [f32; 2],
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct BuiltBlas {
     node_offset: u32,
     tri_offset: u32,
     surf_offset: u32,
     alpha_offset: u32,
     local_bounds: Aabb,
+}
+
+/// Estado persistente em CPU de uma instância dinâmica de vegetação no TLAS de vídeo.
+#[derive(Clone, Debug)]
+pub struct TlasDynamicInstance {
+    pub base_model: Mat4,
+    pub world_origin_xy: [f32; 2],
+    pub mesh_hash: String,
+    pub tint_lin: [f32; 3],
+    pub wind_amp: f32,
+    pub wind_phase: f32,
+    pub species: WindSpeciesKind,
+    pub height_m: f32,
+}
+
+/// Banco compartilhado de poses BLAS e metadados por instância para atualização in-place do TLAS.
+#[derive(Clone, Debug)]
+pub struct TlasDynamicState {
+    mesh_poses: HashMap<String, Vec<BuiltBlas>>,
+    pub instances: Vec<TlasDynamicInstance>,
+    pub tlas_node_capacity: u32,
+    raw_scratch: Vec<(Aabb, TlasInstanceGpu)>,
+}
+
+impl TlasDynamicState {
+    /// Número de poses pré-deformadas de uma malha única (para testes e telemetria).
+    #[must_use]
+    pub fn pose_count_for_mesh(&self, hash: &str) -> usize {
+        self.mesh_poses.get(hash).map_or(0, Vec::len)
+    }
+
+    /// Número total de BLASes armazenados no banco de poses.
+    #[must_use]
+    pub fn total_blas_count(&self) -> usize {
+        self.mesh_poses.values().map(Vec::len).sum()
+    }
 }
 
 /// Dados CPU prontos para upload do TLAS + BLAS + atlas alpha.
@@ -131,6 +175,90 @@ pub fn build_tlas_cpu_with_wind(
     images: &HashMap<String, Arc<CpuImage>>,
     wind_pose: Option<(&WindParams, f32, [f32; 2])>,
 ) -> TlasCpuData {
+    build_tlas_cpu_internal(scene, images, wind_pose, false).0
+}
+
+/// Constrói o TLAS + BLASes + atlas alpha em CPU. Quando `build_poses == true` e há instâncias
+/// de vegetação, gera um banco compartilhado de [`TLAS_WIND_POSE_COUNT`] poses pré-deformadas
+/// por malha única para animação em vídeo sem reconstruir BLAS nem realocar buffers GPU.
+#[must_use]
+pub fn build_tlas_cpu_with_dynamic(
+    scene: &SceneSnapshot,
+    images: &HashMap<String, Arc<CpuImage>>,
+    build_poses: bool,
+) -> (TlasCpuData, Option<TlasDynamicState>) {
+    build_tlas_cpu_internal(scene, images, None, build_poses)
+}
+
+fn build_pose_positions(mesh: &SceneMesh, base_positions: &[[f32; 3]], pose_idx: usize, is_palm: bool) -> Vec<[f32; 3]> {
+    if pose_idx == 0 {
+        return base_positions.to_vec();
+    }
+    let min_z = base_positions.iter().map(|p| p[2]).fold(f32::INFINITY, f32::min);
+    let max_z = base_positions.iter().map(|p| p[2]).fold(f32::NEG_INFINITY, f32::max);
+    let height = (max_z - min_z).max(0.15);
+    let inv_h = 1.0 / height;
+    let has_weights = mesh.wind_weights.len() >= base_positions.len() * 4;
+    let phase_norm = (pose_idx as f32) / (TLAS_WIND_POSE_COUNT as f32);
+    let synthetic_wind = WindParams {
+        enabled: true,
+        speed_kmh: 24.0,
+        intensity: 0.72,
+        dir: [1.0, 0.0],
+        follow_sun: false,
+        time_sec: Some(0.0),
+        gust: 0.0,
+        loop_sec: 1.0,
+        preview_live: false,
+        motion_blur: false,
+        animate_capture: false,
+    };
+    let species = if is_palm {
+        WindSpeciesKind::Palm
+    } else {
+        WindSpeciesKind::LargeTree
+    };
+    let mut out = Vec::with_capacity(base_positions.len());
+    for (i, &p) in base_positions.iter().enumerate() {
+        let h_norm = ((p[2] - min_z) * inv_h).clamp(0.0, 1.0);
+        // Ancora o tronco (`trunk_w = 0.0`) na pose local: a inclinação do tronco vem da matriz
+        // da instância no TLAS, evitando dupla deformação.
+        let weights = if has_weights {
+            [
+                0.0,
+                mesh.wind_weights[i * 4 + 1],
+                mesh.wind_weights[i * 4 + 2],
+                mesh.wind_weights[i * 4 + 3],
+            ]
+        } else {
+            let crown_w = ((h_norm - 0.35) / 0.65).clamp(0.0, 1.0);
+            [0.0, crown_w * 0.65, crown_w, h_norm]
+        };
+        let displaced = eval_vertex_wind_local(
+            p,
+            weights,
+            [0.0, 0.0],
+            min_z,
+            inv_h,
+            1.0,
+            phase_norm,
+            species,
+            &synthetic_wind,
+            0.0,
+            [1.0, 0.0],
+            false,
+        );
+        out.push(displaced);
+    }
+    out
+}
+
+fn build_tlas_cpu_internal(
+    scene: &SceneSnapshot,
+    images: &HashMap<String, Arc<CpuImage>>,
+    wind_pose: Option<(&WindParams, f32, [f32; 2])>,
+    build_poses: bool,
+) -> (TlasCpuData, Option<TlasDynamicState>) {
     let mut atlas_layers: Vec<Vec<u8>> = Vec::new();
     let mut tex_to_layer: HashMap<String, u32> = HashMap::new();
     let mut mat_alpha: HashMap<&str, (f32, f32)> = HashMap::new();
@@ -169,7 +297,28 @@ pub fn build_tlas_cpu_with_wind(
         }
     }
 
+    // Identifica hashes de malha usados por instâncias de palmeira para calibrar o banco de poses.
+    let mut palm_hashes: std::collections::HashSet<String> = std::collections::HashSet::new();
+    if build_poses {
+        for entity in &scene.entities {
+            if !entity.visible || !is_vegetation_entity_kind(&entity.kind) {
+                continue;
+            }
+            let Some(mesh) = &entity.mesh else { continue };
+            let meta = parse_vegetation_instance_meta(entity.name.as_deref());
+            if meta.is_palm || meta.species_kind == Some(WindSpeciesKind::Palm.code()) {
+                let chosen = lod_map
+                    .get(&mesh.hash)
+                    .and_then(|r| r.lod1_hash.as_deref())
+                    .unwrap_or(&mesh.hash);
+                palm_hashes.insert(chosen.to_owned());
+                palm_hashes.insert(mesh.hash.clone());
+            }
+        }
+    }
+
     let mut blas_map: HashMap<String, BuiltBlas> = HashMap::new();
+    let mut mesh_poses: HashMap<String, Vec<BuiltBlas>> = HashMap::new();
     let mut blas_nodes: Vec<GpuNode> = Vec::new();
     let mut blas_tris: Vec<GpuTri> = Vec::new();
     let mut blas_surfaces: Vec<GpuTriSurface> = Vec::new();
@@ -177,7 +326,7 @@ pub fn build_tlas_cpu_with_wind(
 
     for (hash, mesh) in &mesh_by_hash {
         let vertex_count = mesh.positions.len() / 3;
-        let positions: Vec<[f32; 3]> = (0..vertex_count)
+        let base_positions: Vec<[f32; 3]> = (0..vertex_count)
             .map(|i| [mesh.positions[i * 3], mesh.positions[i * 3 + 1], mesh.positions[i * 3 + 2]])
             .collect();
         let indices: Vec<u32> = if mesh.indices.is_empty() {
@@ -189,49 +338,32 @@ pub fn build_tlas_cpu_with_wind(
         if tri_count == 0 {
             continue;
         }
-        let Ok(bvh) = Bvh::build(&positions, &indices) else {
-            continue;
-        };
 
-        let node_offset = blas_nodes.len() as u32;
-        let tri_offset = blas_tris.len() as u32;
-        let surf_offset = blas_surfaces.len() as u32;
-        let alpha_offset = alpha_uvs.len() as u32;
-
-        blas_nodes.extend(pack_nodes(&bvh));
-        blas_tris.extend(pack_tris(&bvh, &positions, &indices));
-
-        let mut local_surfs = vec![GpuTriSurface::neutral(); tri_count];
-        let mut local_uvs = vec![TriAlphaUv::default(); tri_count];
-        for uv in &mut local_uvs {
+        // UVs alpha são invariantes entre poses; calculadas uma única vez por malha.
+        let mut base_uvs = vec![TriAlphaUv::default(); tri_count];
+        for uv in &mut base_uvs {
             uv.layer_cutoff = [-1.0, 0.5];
         }
         let has_uvs = mesh.uvs.len() >= vertex_count * 2;
-        for tri in 0..tri_count {
-            let i0 = indices[tri * 3] as usize;
-            let i1 = indices[tri * 3 + 1] as usize;
-            let i2 = indices[tri * 3 + 2] as usize;
-            if has_uvs {
-                local_uvs[tri].uv0 = [mesh.uvs[i0 * 2], mesh.uvs[i0 * 2 + 1]];
-                local_uvs[tri].uv1 = [mesh.uvs[i1 * 2], mesh.uvs[i1 * 2 + 1]];
-                local_uvs[tri].uv2 = [mesh.uvs[i2 * 2], mesh.uvs[i2 * 2 + 1]];
+        if has_uvs {
+            for tri in 0..tri_count {
+                let i0 = indices[tri * 3] as usize;
+                let i1 = indices[tri * 3 + 1] as usize;
+                let i2 = indices[tri * 3 + 2] as usize;
+                base_uvs[tri].uv0 = [mesh.uvs[i0 * 2], mesh.uvs[i0 * 2 + 1]];
+                base_uvs[tri].uv1 = [mesh.uvs[i1 * 2], mesh.uvs[i1 * 2 + 1]];
+                base_uvs[tri].uv2 = [mesh.uvs[i2 * 2], mesh.uvs[i2 * 2 + 1]];
             }
-            let a = positions[i0];
-            let b = positions[i1];
-            let c = positions[i2];
-            local_surfs[tri].normal_pad = face_normal(a, b, c);
         }
-
         let fallback_mat = mesh.groups.first().and_then(|g| g.material_id.as_deref());
+        let mut tri_base_surfs = vec![GpuTriSurface::neutral(); tri_count];
         if mesh.groups.is_empty() {
             let mat = fallback_mat.and_then(|id| scene.materials.iter().find(|m| m.id == id));
             let base_surf = resolve_tri_surface_pub(scene, mat);
             let lc = mat.and_then(|m| mat_alpha.get(m.id.as_str()).copied()).unwrap_or((-1.0, 0.5));
             for tri in 0..tri_count {
-                let n = local_surfs[tri].normal_pad;
-                local_surfs[tri] = base_surf;
-                local_surfs[tri].normal_pad = n;
-                local_uvs[tri].layer_cutoff = [lc.0, lc.1];
+                tri_base_surfs[tri] = base_surf;
+                base_uvs[tri].layer_cutoff = [lc.0, lc.1];
             }
         } else {
             for g in &mesh.groups {
@@ -242,40 +374,80 @@ pub fn build_tlas_cpu_with_wind(
                 let ts = (g.start as usize / 3).min(tri_count);
                 let te = ((g.start + g.count) as usize / 3).min(tri_count);
                 for tri in ts..te {
-                    let n = local_surfs[tri].normal_pad;
-                    local_surfs[tri] = base_surf;
-                    local_surfs[tri].normal_pad = n;
-                    local_uvs[tri].layer_cutoff = [lc.0, lc.1];
+                    tri_base_surfs[tri] = base_surf;
+                    base_uvs[tri].layer_cutoff = [lc.0, lc.1];
                 }
             }
         }
 
-        blas_surfaces.extend(local_surfs);
-        alpha_uvs.extend(local_uvs);
+        let pose_total = if build_poses { TLAS_WIND_POSE_COUNT } else { 1 };
+        let is_palm = palm_hashes.contains(hash);
+        let mut poses_for_mesh = Vec::with_capacity(pose_total);
+        for pose_idx in 0..pose_total {
+            let positions = if pose_idx == 0 {
+                base_positions.clone()
+            } else {
+                build_pose_positions(mesh, &base_positions, pose_idx, is_palm)
+            };
+            let Ok(bvh) = Bvh::build(&positions, &indices) else {
+                if pose_idx == 0 {
+                    break;
+                }
+                if let Some(first) = poses_for_mesh.first().cloned() {
+                    poses_for_mesh.push(first);
+                }
+                continue;
+            };
+            let node_offset = blas_nodes.len() as u32;
+            let tri_offset = blas_tris.len() as u32;
+            let surf_offset = blas_surfaces.len() as u32;
+            let alpha_offset = alpha_uvs.len() as u32;
 
-        let local_bounds = positions.iter().fold(None::<Aabb>, |acc, &p| match acc {
-            None => Some(Aabb { min: p, max: p }),
-            Some(a) => Some(Aabb {
-                min: [a.min[0].min(p[0]), a.min[1].min(p[1]), a.min[2].min(p[2])],
-                max: [a.max[0].max(p[0]), a.max[1].max(p[1]), a.max[2].max(p[2])],
-            }),
-        }).unwrap_or(Aabb {
-            min: [0.0; 3],
-            max: [0.0; 3],
-        });
-        blas_map.insert(
-            hash.clone(),
-            BuiltBlas {
+            blas_nodes.extend(pack_nodes(&bvh));
+            blas_tris.extend(pack_tris(&bvh, &positions, &indices));
+
+            let mut local_surfs = tri_base_surfs.clone();
+            for tri in 0..tri_count {
+                let i0 = indices[tri * 3] as usize;
+                let i1 = indices[tri * 3 + 1] as usize;
+                let i2 = indices[tri * 3 + 2] as usize;
+                local_surfs[tri].normal_pad = face_normal(positions[i0], positions[i1], positions[i2]);
+            }
+            blas_surfaces.extend(local_surfs);
+            alpha_uvs.extend_from_slice(&base_uvs);
+
+            let local_bounds = positions
+                .iter()
+                .fold(None::<Aabb>, |acc, &p| match acc {
+                    None => Some(Aabb { min: p, max: p }),
+                    Some(a) => Some(Aabb {
+                        min: [a.min[0].min(p[0]), a.min[1].min(p[1]), a.min[2].min(p[2])],
+                        max: [a.max[0].max(p[0]), a.max[1].max(p[1]), a.max[2].max(p[2])],
+                    }),
+                })
+                .unwrap_or(Aabb {
+                    min: [0.0; 3],
+                    max: [0.0; 3],
+                });
+            poses_for_mesh.push(BuiltBlas {
                 node_offset,
                 tri_offset,
                 surf_offset,
                 alpha_offset,
                 local_bounds,
-            },
-        );
+            });
+        }
+
+        if let Some(base_blas) = poses_for_mesh.first().cloned() {
+            blas_map.insert(hash.clone(), base_blas);
+            if build_poses {
+                mesh_poses.insert(hash.clone(), poses_for_mesh);
+            }
+        }
     }
 
     let mut raw_instances: Vec<(Aabb, TlasInstanceGpu)> = Vec::new();
+    let mut dynamic_instances: Vec<TlasDynamicInstance> = Vec::new();
     for entity in &scene.entities {
         if !entity.visible || !is_vegetation_entity_kind(&entity.kind) {
             continue;
@@ -291,13 +463,13 @@ pub fn build_tlas_cpu_with_wind(
             continue;
         };
         let meta = parse_vegetation_instance_meta(entity.name.as_deref());
+        let local_h = (blas.local_bounds.max[2] - blas.local_bounds.min[2]).max(0.15) * entity.transform.0[10].abs().max(0.1);
+        let species = meta
+            .species_kind
+            .and_then(WindSpeciesKind::from_code)
+            .unwrap_or_else(|| WindSpeciesKind::infer(meta.is_palm, meta.wind_amp, local_h, None));
+        let origin_xy = [entity.transform.0[12], entity.transform.0[13]];
         let world_model = if let Some((wind, t_sec, dir)) = wind_pose {
-            let local_h = (blas.local_bounds.max[2] - blas.local_bounds.min[2]).max(0.15) * entity.transform.0[10].abs().max(0.1);
-            let species = meta
-                .species_kind
-                .and_then(WindSpeciesKind::from_code)
-                .unwrap_or_else(|| WindSpeciesKind::infer(meta.is_palm, meta.wind_amp, local_h, None));
-            let origin_xy = [entity.transform.0[12], entity.transform.0[13]];
             eval_instance_sway_matrix(&entity.transform, origin_xy, meta.wind_amp, meta.wind_phase, species, wind, t_sec, dir, 1.0)
         } else {
             entity.transform
@@ -320,6 +492,18 @@ pub fn build_tlas_cpu_with_wind(
                 offsets: [blas.node_offset, blas.tri_offset, blas.surf_offset, blas.alpha_offset],
             },
         ));
+        if build_poses {
+            dynamic_instances.push(TlasDynamicInstance {
+                base_model: entity.transform,
+                world_origin_xy: origin_xy,
+                mesh_hash: chosen_hash.to_owned(),
+                tint_lin,
+                wind_amp: meta.wind_amp,
+                wind_phase: meta.wind_phase,
+                species,
+                height_m: local_h,
+            });
+        }
     }
 
     let (tlas_nodes, mut ordered_instances, tlas_order) = build_tlas_bvh(&raw_instances);
@@ -344,17 +528,30 @@ pub fn build_tlas_cpu_with_wind(
     };
 
     let key = compute_tlas_key(&params, &ordered_instances, &static_alpha_uvs);
-    TlasCpuData {
-        params,
-        veg_nodes,
-        tlas_instances: ordered_instances,
-        tlas_order,
-        blas_tris,
-        blas_surfaces,
-        alpha_uvs: all_alpha_uvs,
-        atlas_layers,
-        key,
-    }
+    let dynamic_state = if build_poses && !dynamic_instances.is_empty() {
+        Some(TlasDynamicState {
+            mesh_poses,
+            raw_scratch: Vec::with_capacity(dynamic_instances.len()),
+            instances: dynamic_instances,
+            tlas_node_capacity: tlas_node_count,
+        })
+    } else {
+        None
+    };
+    (
+        TlasCpuData {
+            params,
+            veg_nodes,
+            tlas_instances: ordered_instances,
+            tlas_order,
+            blas_tris,
+            blas_surfaces,
+            alpha_uvs: all_alpha_uvs,
+            atlas_layers,
+            key,
+        },
+        dynamic_state,
+    )
 }
 
 impl TlasGpu {
@@ -380,7 +577,7 @@ impl TlasGpu {
         let veg_nodes_buf = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("hestia.rt.veg.nodes"),
             contents: bytemuck::cast_slice(veg_nodes_slice),
-            usage: wgpu::BufferUsages::STORAGE,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
         });
         let dummy_inst = [TlasInstanceGpu {
             inv_model: cols(&Mat4::IDENTITY),
@@ -396,7 +593,7 @@ impl TlasGpu {
         let tlas_instances_buf = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("hestia.rt.tlas.instances"),
             contents: bytemuck::cast_slice(inst_slice),
-            usage: wgpu::BufferUsages::STORAGE,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
         });
         let dummy_tri = [GpuTri {
             v0: [0.0; 3],
@@ -512,6 +709,108 @@ impl TlasGpu {
     pub fn empty(gpu: &GpuContext) -> Self {
         Self::upload(gpu, &TlasCpuData::empty())
     }
+
+    /// Atualiza as matrizes das instâncias, a seleção de pose do banco compartilhado e os nós
+    /// do TLAS **in-place** na GPU (zero realocação, zero reconstrução de BLAS).
+    #[allow(clippy::too_many_arguments)]
+    pub fn update_dynamic_tlas(
+        &mut self,
+        queue: &wgpu::Queue,
+        dyn_state: &mut TlasDynamicState,
+        wind: &WindParams,
+        time_sec: f32,
+        dir: [f32; 2],
+        camera_pos: [f32; 3],
+        proj_focal_px: f32,
+    ) -> bool {
+        let Some((tlas_nodes, ordered_instances)) = evaluate_dynamic_tlas_cpu(dyn_state, wind, time_sec, dir, camera_pos, proj_focal_px) else {
+            return false;
+        };
+        queue.write_buffer(&self.veg_nodes_buf, 0, bytemuck::cast_slice(&tlas_nodes));
+        queue.write_buffer(&self.tlas_instances_buf, 0, bytemuck::cast_slice(&ordered_instances));
+        true
+    }
+}
+
+/// Calcula em CPU os nós do TLAS e instâncias atualizadas para o instante `time_sec`, aplicando:
+/// - LOD por distância (`> 45 m` ou `< 18 px` estática; `20..45 m` só tronco; `<= 20 m` tronco + pose);
+/// - Ciclo de poses quantizado para fechamento exato em `wind.loop_sec > 0`.
+#[must_use]
+pub fn evaluate_dynamic_tlas_cpu(
+    dyn_state: &mut TlasDynamicState,
+    wind: &WindParams,
+    time_sec: f32,
+    dir: [f32; 2],
+    camera_pos: [f32; 3],
+    proj_focal_px: f32,
+) -> Option<(Vec<GpuNode>, Vec<TlasInstanceGpu>)> {
+    if dyn_state.instances.is_empty() || dyn_state.tlas_node_capacity == 0 {
+        return None;
+    }
+    let t_eff = if wind.loop_sec > 1e-4 && wind.loop_sec.is_finite() {
+        time_sec.rem_euclid(wind.loop_sec)
+    } else {
+        time_sec
+    };
+    let pose_omega = quantize_omega(std::f32::consts::TAU * 0.55, wind.loop_sec);
+    let pose_hz = pose_omega / std::f32::consts::TAU;
+
+    dyn_state.raw_scratch.clear();
+    for inst in &dyn_state.instances {
+        let Some(poses) = dyn_state.mesh_poses.get(&inst.mesh_hash) else {
+            continue;
+        };
+        if poses.is_empty() {
+            continue;
+        }
+        let dx = inst.world_origin_xy[0] - camera_pos[0];
+        let dy = inst.world_origin_xy[1] - camera_pos[1];
+        let dz = inst.base_model.0[14] + inst.height_m * 0.5 - camera_pos[2];
+        let dist = (dx * dx + dy * dy + dz * dz).sqrt();
+        let px_h = inst.height_m * proj_focal_px.max(1.0) / dist.max(0.5);
+
+        let (sway_model, pose_idx) = if !wind.enabled || wind.intensity <= 1e-4 || dist > TLAS_WIND_LOD_STATIC_DIST_M || px_h < TLAS_WIND_LOD_MIN_PX {
+            (inst.base_model, 0_usize)
+        } else if dist > TLAS_WIND_LOD_FULL_DIST_M {
+            let lod_scale = ((TLAS_WIND_LOD_STATIC_DIST_M - dist) / (TLAS_WIND_LOD_STATIC_DIST_M - TLAS_WIND_LOD_FULL_DIST_M)).clamp(0.25, 1.0);
+            let m = eval_instance_sway_matrix(&inst.base_model, inst.world_origin_xy, inst.wind_amp, inst.wind_phase, inst.species, wind, t_eff, dir, lod_scale);
+            (m, 0_usize)
+        } else {
+            let m = eval_instance_sway_matrix(&inst.base_model, inst.world_origin_xy, inst.wind_amp, inst.wind_phase, inst.species, wind, t_eff, dir, 1.0);
+            let p_count = poses.len();
+            let idx = if p_count > 1 {
+                let u = (t_eff * pose_hz + inst.wind_phase).rem_euclid(1.0);
+                ((u * p_count as f32).floor() as usize).min(p_count - 1)
+            } else {
+                0
+            };
+            (m, idx)
+        };
+        let blas = &poses[pose_idx];
+        let Some(inv_m) = sway_model.inverse() else {
+            continue;
+        };
+        let world_box = transform_aabb(blas.local_bounds, &sway_model);
+        dyn_state.raw_scratch.push((
+            world_box,
+            TlasInstanceGpu {
+                inv_model: cols(&inv_m),
+                model: cols(&sway_model),
+                tint_flags: [inst.tint_lin[0], inst.tint_lin[1], inst.tint_lin[2], inst.wind_amp],
+                offsets: [blas.node_offset, blas.tri_offset, blas.surf_offset, blas.alpha_offset],
+            },
+        ));
+    }
+
+    let (tlas_nodes, mut ordered_instances, _) = build_tlas_bvh(&dyn_state.raw_scratch);
+    if tlas_nodes.len() > dyn_state.tlas_node_capacity as usize {
+        return None;
+    }
+    let tlas_node_count = tlas_nodes.len() as u32;
+    for inst in &mut ordered_instances {
+        inst.offsets[0] = inst.offsets[0].saturating_add(tlas_node_count);
+    }
+    Some((tlas_nodes, ordered_instances))
 }
 
 fn collect_static_alpha_uvs(scene: &SceneSnapshot, mat_alpha: &HashMap<&str, (f32, f32)>) -> Vec<TriAlphaUv> {
@@ -982,5 +1281,97 @@ mod tests {
         assert!((hit1.1 - 8.0).abs() < 1e-4);
         let hit2 = tlas_intersect_cpu(&tlas, [10.2, 0.2, 10.0], [0.0, 0.0, -1.0], 0.001, 100.0).expect("hit e2");
         assert!((hit2.1 - 5.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn tlas_dinamico_cria_poses_compartilhadas_lod_e_fecha_loop() {
+        let pos = vec![0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 6.0];
+        let idx = vec![0, 1, 2];
+        let hash = mesh_hash(&MeshParts {
+            vertex_count: 3,
+            index_count: 3,
+            positions: &pos,
+            normals: &[],
+            uvs: &[],
+            indices: &idx,
+            groups: &[],
+        });
+        let mut e_near = SceneEntity::new("v_near", "vegetation");
+        e_near.name = Some("veg|t=ffffff|w=0.10|a=1.00|k=tree".to_owned());
+        e_near.transform = Mat4::IDENTITY;
+        e_near.mesh = Some(SceneMesh {
+            hash: hash.clone(),
+            vertex_count: 3,
+            index_count: 3,
+            topology: Topology::Triangles,
+            positions: pos,
+            wind_weights: vec![0.0, 0.0, 0.0, 0.0, 0.0, 0.1, 0.2, 0.0, 1.0, 1.0, 1.0, 1.0],
+            indices: idx,
+            ..SceneMesh::default()
+        });
+        let mut e_far = SceneEntity::new("v_far", "vegetation");
+        e_far.name = Some("veg|t=ffffff|w=0.10|a=1.00|k=tree".to_owned());
+        e_far.transform = Mat4::from_cols_array([1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 80.0, 0.0, 0.0, 1.0]);
+        e_far.mesh = Some(SceneMesh::shared(hash.clone()));
+
+        let snap = SceneSnapshot {
+            contract: "render-scene/1.3".to_owned(),
+            project_id: "p".to_owned(),
+            project_name: "p".to_owned(),
+            revision: 1,
+            units: Default::default(),
+            axes: Default::default(),
+            scene_hash: SceneHash::sha256("1".repeat(64)),
+            entities: vec![e_near, e_far],
+            materials: vec![],
+            textures: vec![],
+            lights: vec![],
+            camera: Default::default(),
+            terrain: Default::default(),
+            visibility: Default::default(),
+            overrides: Default::default(),
+        };
+        let (tlas, dyn_opt) = build_tlas_cpu_with_dynamic(&snap, &HashMap::new(), true);
+        let mut dyn_state = dyn_opt.expect("deve criar banco de poses");
+        assert_eq!(tlas.params.instance_count, 2);
+        assert_eq!(dyn_state.pose_count_for_mesh(&hash), TLAS_WIND_POSE_COUNT);
+        assert_eq!(dyn_state.total_blas_count(), TLAS_WIND_POSE_COUNT);
+
+        let wind = WindParams {
+            enabled: true,
+            speed_kmh: 35.0,
+            intensity: 1.1,
+            dir: [1.0, 0.0],
+            follow_sun: false,
+            time_sec: Some(0.0),
+            gust: 0.6,
+            loop_sec: 4.0,
+            preview_live: false,
+            motion_blur: true,
+            animate_capture: false,
+        };
+        let (_, inst_t0) = evaluate_dynamic_tlas_cpu(&mut dyn_state, &wind, 0.0, wind.dir, [0.0, -8.0, 2.0], 800.0).unwrap();
+        let (_, inst_t1) = evaluate_dynamic_tlas_cpu(&mut dyn_state, &wind, 1.1, wind.dir, [0.0, -8.0, 2.0], 800.0).unwrap();
+        let (_, inst_tend) = evaluate_dynamic_tlas_cpu(&mut dyn_state, &wind, 4.0, wind.dir, [0.0, -8.0, 2.0], 800.0).unwrap();
+
+        // Encontra a instância próxima e a distante em cada resultado.
+        let find_near = |v: &[TlasInstanceGpu]| -> TlasInstanceGpu { *v.iter().find(|i| i.model[3][0].abs() < 1.0).unwrap() };
+        let find_far = |v: &[TlasInstanceGpu]| -> TlasInstanceGpu { *v.iter().find(|i| (i.model[3][0] - 80.0).abs() < 1.0).unwrap() };
+        // Perto: mudou de t=0 para t=1.1, e voltou exatamente igual em t=4.0.
+        let n0 = find_near(&inst_t0);
+        let n1 = find_near(&inst_t1);
+        let ne = find_near(&inst_tend);
+        assert!(n0.model != n1.model || n0.offsets != n1.offsets, "instância próxima deveria se mover");
+        assert_eq!(n0.offsets, ne.offsets, "pose do loop deve fechar exatamente");
+        for col in 0..4 {
+            for row in 0..4 {
+                assert!((n0.model[col][row] - ne.model[col][row]).abs() < 1e-5);
+            }
+        }
+        // Longe (>45 m): permaneceu estática com pose 0.
+        let f0 = find_far(&inst_t0);
+        let f1 = find_far(&inst_t1);
+        assert_eq!(f0.model, f1.model);
+        assert_eq!(f0.offsets, f1.offsets);
     }
 }

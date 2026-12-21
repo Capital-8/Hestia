@@ -72,7 +72,7 @@ use render_raster::pathtrace_cpu::{
 };
 #[cfg(feature = "native")]
 use render_raster::pathtrace_cpu::{capture_batch_spp, extract_window_portals, CAPTURE_AA_SUBPIXEL_BATCHES, PATHTRACE_FLAG_HAS_PORTALS};
-use render_raster::rt::tlas::{build_tlas_cpu, build_tlas_cpu_with_wind, TlasGpu};
+use render_raster::rt::tlas::{build_tlas_cpu, build_tlas_cpu_with_dynamic, build_tlas_cpu_with_wind, TlasDynamicState, TlasGpu};
 use render_raster::rt::{
     cone_cos_for_light_tan, upload_tri_surfaces, GpuBvh, RtLightShadowInputs, RtLightShadowParams, RtLightShadowPass, RtShadowInputs, RtShadowParams,
     RtShadowPass, WorldTriCache,
@@ -204,6 +204,12 @@ pub struct VideoFrameOpts {
     pub reuse_clouds: bool,
     /// Reaproveita o cache de luz indireta (DDGI) quando a câmera se moveu pouco.
     pub reuse_ddgi_cache: bool,
+    /// Instante de tempo do quadro de vídeo para animação de vento (`None` = cenas sem vegetação/vento estático).
+    pub wind_time_sec: Option<f32>,
+    /// Duração de um quadro de vídeo em segundos (`1.0 / fps`) para sub-instantes de desfoque de movimento.
+    pub wind_frame_dt_sec: f32,
+    /// Amostras por quadro do vídeo (usado para subdividir o obturador em `windMotionBlur`).
+    pub samples_per_frame: u32,
 }
 
 /// Estatísticas do frame (vão para o relatório de benchmark, nunca para o protocolo).
@@ -1688,6 +1694,11 @@ pub struct FrameGraph {
     /// TLAS/BLAS + atlas de máscaras alpha para vegetação no RT e path tracing.
     tlas: Option<TlasGpu>,
     tlas_key: Option<(SceneHash, u64)>,
+    /// Estado dinâmico (banco de 8 poses) para atualização in-place do TLAS em vídeo.
+    tlas_dynamic: Option<TlasDynamicState>,
+    tlas_dynamic_built: bool,
+    /// Estado de tempo de vento do quadro de vídeo atual `(t_base_s, frame_dt_s, spp)`.
+    video_wind_time: Option<(f32, f32, u32)>,
     /// Relógio do vento para vegetação e gramado (congelado no repouso e na captura still).
     wind_time_s: f32,
     prev_wind_time_s: f32,
@@ -2333,6 +2344,9 @@ impl FrameGraph {
             grass_state: None,
             tlas: None,
             tlas_key: None,
+            tlas_dynamic: None,
+            tlas_dynamic_built: false,
+            video_wind_time: None,
             wind_time_s: 0.0,
             prev_wind_time_s: 0.0,
             last_wind_instant: None,
@@ -3053,6 +3067,7 @@ impl FrameGraph {
     ) -> Result<CaptureAccumulation, FrameError> {
         self.still_hdr_accum = None;
         self.still_last_pt_ready = false;
+        self.video_wind_time = None;
         if self.width != self.display_width || self.height != self.display_height {
             self.set_render_scale(render_post::upscale_cpu::MOVING_RENDER_SCALE_MAX_PCT);
         }
@@ -3113,6 +3128,10 @@ impl FrameGraph {
     ) -> Result<CaptureAccumulation, FrameError> {
         self.still_hdr_accum = None;
         self.still_last_pt_ready = false;
+        self.video_wind_time = opts
+            .wind_time_sec
+            .filter(|t| t.is_finite())
+            .map(|t| (t, opts.wind_frame_dt_sec.max(1e-4), opts.samples_per_frame.max(1)));
         if self.width != self.display_width || self.height != self.display_height {
             self.set_render_scale(render_post::upscale_cpu::MOVING_RENDER_SCALE_MAX_PCT);
         }
@@ -3610,6 +3629,7 @@ impl FrameGraph {
             economia
         };
         self.repouso = *repouso;
+        self.video_wind_time = None;
         if !repouso.congelar_exposicao {
             self.idle_frozen_ev = None;
         }
@@ -3638,6 +3658,7 @@ impl FrameGraph {
             economia
         };
         self.repouso = *repouso;
+        self.video_wind_time = None;
         if !repouso.congelar_exposicao {
             self.idle_frozen_ev = None;
         }
@@ -3962,7 +3983,37 @@ impl FrameGraph {
             wind_cfg.dir
         };
         let wind_active = wind_cfg.enabled && wind_cfg.intensity > 1e-4;
-        let (inst_wind, wind_moving) = if let Some(t_det) = wind_cfg.time_sec {
+        let video_wind = self.video_wind_time.filter(|_| wind_active);
+        let video_wind_sample = video_wind.map(|(t_base, frame_dt, spp)| {
+            let s_idx = rt_frame.saturating_sub(1);
+            let raw_t = if wind_cfg.motion_blur && spp >= 2 {
+                let off = if s_idx % 2 == 0 { -0.25 * frame_dt } else { 0.25 * frame_dt };
+                t_base + off
+            } else {
+                t_base
+            };
+            let t_cur = if wind_cfg.loop_sec > 1e-4 && wind_cfg.loop_sec.is_finite() {
+                raw_t.rem_euclid(wind_cfg.loop_sec)
+            } else {
+                raw_t.max(0.0)
+            };
+            let t_prev = if wind_cfg.loop_sec > 1e-4 && wind_cfg.loop_sec.is_finite() {
+                (t_cur - frame_dt).rem_euclid(wind_cfg.loop_sec)
+            } else {
+                (t_cur - frame_dt).max(0.0)
+            };
+            (t_cur, t_prev)
+        });
+        let (inst_wind, wind_moving) = if let Some((t_cur, t_prev)) = video_wind_sample {
+            self.last_wind_instant = None;
+            (
+                InstancedWindUniform {
+                    wind: [wind_dir[0], wind_dir[1], wind_cfg.intensity, t_cur],
+                    prev_wind: [wind_dir[0], wind_dir[1], wind_cfg.intensity, t_prev],
+                },
+                true,
+            )
+        } else if let Some(t_det) = wind_cfg.time_sec {
             self.last_wind_instant = None;
             let strength = if wind_active { wind_cfg.intensity } else { 0.0 };
             let freeze_step = still || repouso.em_repouso() || repouso.acumulando || !wind_active;
@@ -4185,15 +4236,33 @@ impl FrameGraph {
             if pt_wanted && still {
                 if let (Some(cache), Some(surfs)) = (self.grass_cache.as_ref().filter(|c| c.any_enabled), surfaces_opt.as_mut()) {
                     let prev_tris = world.indices.len();
-                    append_grass_capture_geometry(
-                        cache,
-                        [camera.position.x, camera.position.y, camera.position.z],
-                        &mut world.positions,
-                        &mut world.indices,
-                        &mut surfs.surfaces,
-                    );
-                    if world.indices.len() > prev_tris {
-                        world.key = world.key.wrapping_mul(0x0000_0100_0000_01b3) ^ (world.indices.len() as u64);
+                    if let Some((t_cur, _)) = video_wind_sample {
+                        append_grass_capture_geometry_with_wind(
+                            cache,
+                            [camera.position.x, camera.position.y, camera.position.z],
+                            Some((&wind_cfg, t_cur, wind_dir)),
+                            &mut world.positions,
+                            &mut world.indices,
+                            &mut surfs.surfaces,
+                        );
+                        if world.indices.len() > prev_tris {
+                            world.key = world
+                                .key
+                                .wrapping_mul(0x0000_0100_0000_01b3)
+                                ^ (world.indices.len() as u64)
+                                ^ u64::from(t_cur.to_bits());
+                        }
+                    } else {
+                        append_grass_capture_geometry(
+                            cache,
+                            [camera.position.x, camera.position.y, camera.position.z],
+                            &mut world.positions,
+                            &mut world.indices,
+                            &mut surfs.surfaces,
+                        );
+                        if world.indices.len() > prev_tris {
+                            world.key = world.key.wrapping_mul(0x0000_0100_0000_01b3) ^ (world.indices.len() as u64);
+                        }
                     }
                 }
             }
@@ -4275,15 +4344,42 @@ impl FrameGraph {
             }
         };
         if rt_bvh_needed {
+            let want_dynamic = video_wind_sample.is_some();
             let want_tlas_key = (scene.scene_hash.clone(), materials_fold);
-            if self.tlas_key.as_ref() != Some(&want_tlas_key) {
-                let tlas_cpu = build_tlas_cpu(scene, self.uploader.cpu_images());
-                self.tlas = if tlas_cpu.params.instance_count == 0 && tlas_cpu.params.static_alpha_count == 0 {
-                    None
+            let need_rebuild = self.tlas_key.as_ref() != Some(&want_tlas_key) || (want_dynamic && !self.tlas_dynamic_built);
+            if need_rebuild {
+                if want_dynamic {
+                    let (tlas_cpu, dyn_state) = build_tlas_cpu_with_dynamic(scene, self.uploader.cpu_images(), true);
+                    self.tlas = if tlas_cpu.params.instance_count == 0 && tlas_cpu.params.static_alpha_count == 0 {
+                        None
+                    } else {
+                        Some(TlasGpu::upload(&self.gpu, &tlas_cpu))
+                    };
+                    self.tlas_dynamic = dyn_state;
+                    self.tlas_dynamic_built = true;
                 } else {
-                    Some(TlasGpu::upload(&self.gpu, &tlas_cpu))
-                };
+                    let tlas_cpu = build_tlas_cpu(scene, self.uploader.cpu_images());
+                    self.tlas = if tlas_cpu.params.instance_count == 0 && tlas_cpu.params.static_alpha_count == 0 {
+                        None
+                    } else {
+                        Some(TlasGpu::upload(&self.gpu, &tlas_cpu))
+                    };
+                    self.tlas_dynamic = None;
+                    self.tlas_dynamic_built = false;
+                }
                 self.tlas_key = Some(want_tlas_key);
+            }
+            if let (Some((t_cur, _)), Some(tlas), Some(dyn_state)) = (video_wind_sample, self.tlas.as_mut(), self.tlas_dynamic.as_mut()) {
+                let focal_px = 0.5 * self.height as f32 / (0.5 * camera.fov_y).tan().max(1e-4);
+                tlas.update_dynamic_tlas(
+                    &self.gpu.queue,
+                    dyn_state,
+                    &wind_cfg,
+                    t_cur,
+                    wind_dir,
+                    [camera.position.x, camera.position.y, camera.position.z],
+                    focal_px,
+                );
             }
         }
         if pt_wanted && self.path_tracer.is_none() && !self.path_tracer_failed {
