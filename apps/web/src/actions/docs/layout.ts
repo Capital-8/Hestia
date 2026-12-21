@@ -27,6 +27,7 @@ type Caixa = { x: number; y: number; w: number; h: number };
 const TAMANHO_PADRAO: Record<SheetViewSource['kind'], Tamanho> = {
   plan: { w: 180, h: 130 },
   areaPlan: { w: 180, h: 130 },
+  esquemaQuadro: { w: 200, h: 250 },
   areaTable: { w: 120, h: 120 },
   scheduleTable: { w: 200, h: 120 },
   armaduraDetail: { w: 180, h: 130 },

@@ -130,6 +130,8 @@ export type SheetViewSource =
   | { kind: 'tabelaDimensionamentoHidraulico' }
   /** Diagrama unifilar do quadro de cargas; `quadroId` ausente = quadro virtual "Sem quadro". */
   | { kind: 'unifilar'; quadroId?: Id }
+  /** Esquema de montagem de um quadro (vista de frente com a fiação e os números dos circuitos). */
+  | { kind: 'esquemaQuadro'; quadroId: Id }
   | { kind: 'section'; sectionId: Id }
   /** Detalhe de uma instância de família (D6b): `detailId` é o id do detalhe do tipo da instância. A escala vem do viewport. */
   | { kind: 'familyDetail'; componentId: Id; detailId: string }

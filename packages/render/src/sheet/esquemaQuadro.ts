@@ -1,0 +1,135 @@
+/*
+ * Vista de prancha do esquema de montagem do quadro (ficha quadro-ligacoes-visiveis): o quadro de frente, com os módulos,
+ * os barramentos, os tocos de eletroduto, cada condutor na cor da função e o número do circuito nas duas pontas. O
+ * desenho é derivado do modelo a cada leitura (mesma rota do 3D) e se ajusta à caixa da vista.
+ */
+import { esquemaDeMontagemDoQuadro, type EsquemaDeMontagem, type Project, type SheetViewport } from '@hestia/model';
+import { emptyParts, type ViewportParts } from './types.ts';
+import { t, type Lang } from '../i18n.ts';
+
+const INK = '#16181c';
+const GREY = '#5b6169';
+const WHITE = '#ffffff';
+
+const COR_DO_FIO: Readonly<Record<string, string>> = {
+  vermelho: '#c62828',
+  azul: '#1565c0',
+  verde: '#2e7d32',
+  amarelo: '#e0a100',
+  verdeAmarelo: '#2e7d32',
+  preto: '#16181c',
+  branco: '#f4f4f4',
+  marrom: '#6d4c41',
+  cinza: '#808890',
+};
+
+const COR_DA_BARRA: Readonly<Record<string, string>> = {
+  neutro: '#bbd3ef',
+  terra: '#c3dfc5',
+};
+
+type Ponto = { x: number; y: number };
+
+const retangulo = (x0: number, y0: number, x1: number, y1: number): Ponto[] => [
+  { x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 },
+];
+
+function caixa(out: ViewportParts, x0: number, y0: number, x1: number, y1: number, fill: string | null, borda: string | null, widthMm = 0.2): void {
+  if (fill !== null) out.fills.push({ polygons: [[retangulo(x0, y0, x1, y1)]], color: fill });
+  if (borda !== null) out.paths.push({ pts: retangulo(x0, y0, x1, y1), closed: true, widthMm, color: borda });
+}
+
+function texto(out: ViewportParts, x: number, y: number, conteudo: string, sizeMm: number, color = INK, center = true): void {
+  out.texts.push({ at: { x, y }, text: conteudo, sizeMm, rotation: 0, center, color });
+}
+
+interface Etiqueta {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+/** Tamanho natural da vista em mm de papel na escala 1:`escala`. */
+export function tamanhoDoEsquemaDoQuadro(e: Pick<EsquemaDeMontagem, 'L' | 'A' | 'circuitos'>, escala: number): { w: number; h: number } {
+  const w = e.L / escala + 10;
+  const colunas = Math.max(1, Math.floor((w - 4) / 34));
+  return { w, h: e.A / escala + 10 + Math.ceil(e.circuitos.length / colunas) * 3.2 };
+}
+
+export function esquemaQuadroPartsOf(p: Project, vp: SheetViewport, lang: Lang = 'pt'): ViewportParts {
+  if (vp.view.kind !== 'esquemaQuadro') return emptyParts();
+  const out = emptyParts();
+  const c = p.elements[vp.view.quadroId];
+  if (c?.kind !== 'component' || (c.modulos ?? []).length === 0) {
+    texto(out, vp.at.x + vp.size.w / 2, vp.at.y + vp.size.h / 2, t(lang, 'rn_sheet_panel_layout_empty'), 2.5, GREY);
+    return out;
+  }
+  const e = esquemaDeMontagemDoQuadro(p, c);
+  const colunas = Math.max(1, Math.floor((vp.size.w - 4) / 34));
+  const legendaH = Math.ceil(e.circuitos.length / colunas) * 3.2;
+  const k = Math.max(0.01, Math.min((vp.size.w - 6) / e.L, (vp.size.h - 6 - legendaH) / e.A));
+  const ox = vp.at.x + (vp.size.w - e.L * k) / 2;
+  const oy = vp.at.y + vp.size.h - 3 - e.A * k;
+  const X = (x: number): number => ox + x * k;
+  const Y = (z: number): number => oy + z * k;
+  const rect = (r: { x: number; z: number; largura: number; altura: number }, fill: string | null, borda: string | null, w = 0.2): void =>
+    caixa(out, X(r.x), Y(r.z), X(r.x + r.largura), Y(r.z + r.altura), fill, borda, w);
+
+  caixa(out, X(0), Y(0), X(e.L), Y(e.A), null, INK, 0.5);
+  for (const tr of e.trilhos) rect(tr, '#e6e8eb', '#9aa0a8', 0.13);
+  for (const b of e.barramentos) rect(b.rect, COR_DA_BARRA[b.funcao] ?? '#ecd9b8', INK, 0.18);
+  for (const toco of e.tocos) {
+    const vertical = toco.face === 'cima' || toco.face === 'baixo';
+    const meia = toco.largura / 2;
+    const r = vertical
+      ? { x: toco.x - meia, z: toco.face === 'cima' ? toco.z : toco.z - 6, largura: toco.largura, altura: 6 }
+      : { x: toco.face === 'esquerda' ? toco.x - 6 : toco.x, z: toco.z - meia, largura: 6, altura: toco.largura };
+    rect(r, toco.alimentacao ? '#f0a45c' : '#b9bec5', INK, 0.18);
+  }
+  for (const m of e.modulos) {
+    rect(m.rect, WHITE, INK, 0.3);
+    const cx = X(m.rect.x + m.rect.largura / 2);
+    const largura = m.rect.largura * k;
+    const rotulo = m.etiqueta.slice(0, Math.max(1, Math.floor(largura / 1.1)));
+    texto(out, cx, Y(m.rect.z + m.rect.altura * 0.58), rotulo, Math.min(2, largura / 3.4));
+    if (m.numero !== '') texto(out, cx, Y(m.rect.z + m.rect.altura * 0.32), m.numero, Math.min(2.8, largura / 2.4));
+  }
+  for (const f of e.fios) {
+    const pts = f.pontos.map(([x, z]) => ({ x: X(x), y: Y(z) }));
+    const largura = Math.max(0.2, Math.min(0.9, f.diametro * k * 0.75));
+    if (f.cor === 'branco') out.paths.push({ pts, closed: false, widthMm: largura + 0.2, color: GREY });
+    out.paths.push({ pts, closed: false, widthMm: largura, color: COR_DO_FIO[f.cor] ?? INK });
+    if (f.cor === 'verdeAmarelo') out.paths.push({ pts, closed: false, widthMm: largura, color: '#f2c200', dashMm: [1.4, 1.4] });
+  }
+  // Número do circuito nas duas pontas: onde duas etiquetas se encostariam, a segunda sobe o condutor.
+  const postas: Etiqueta[] = [];
+  const tam = Math.max(1.1, Math.min(1.8, 4 * k));
+  for (const a of e.anilhas) {
+    const w = a.texto.length * tam * 0.62 + 0.5;
+    const h = tam + 0.4;
+    let x = X(a.x);
+    let y = Y(a.z);
+    for (let tentativa = 0; tentativa < 6; tentativa++) {
+      const bate = postas.some((q) => x - w / 2 < q.x1 && x + w / 2 > q.x0 && y - h / 2 < q.y1 && y + h / 2 > q.y0);
+      if (!bate) break;
+      if (a.emPe) y += h * (a.z > e.A / 2 ? 1 : -1);
+      else x += w * (a.x > e.L / 2 ? 1 : -1);
+    }
+    postas.push({ x0: x - w / 2, y0: y - h / 2, x1: x + w / 2, y1: y + h / 2 });
+    caixa(out, x - w / 2, y - h / 2, x + w / 2, y + h / 2, WHITE, COR_DO_FIO[e.fios.find((f) => f.id === a.fioId)?.cor ?? ''] ?? INK, 0.15);
+    texto(out, x, y - tam * 0.36, a.texto, tam);
+  }
+  for (const toco of e.tocos) {
+    const rotulo = toco.alimentacao ? t(lang, 'rn_sheet_panel_feed') : toco.texto;
+    if (rotulo === '') continue;
+    const acima = toco.face === 'cima';
+    texto(out, X(toco.x), acima ? Y(toco.z + 7) : Y(toco.z - 9), rotulo, 1.8);
+  }
+  e.circuitos.forEach((circ, i) => {
+    const x = vp.at.x + 3 + (i % colunas) * 34;
+    const y = oy - 3.4 - Math.floor(i / colunas) * 3.2;
+    texto(out, x, y, `${circ.numero} — ${circ.nome}`.slice(0, 26), 2, INK, false);
+  });
+  return out;
+}

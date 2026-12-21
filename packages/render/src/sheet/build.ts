@@ -6,6 +6,7 @@ import { areaTablePartsOf, areaPlanPartsOf, planPartsOf, sectionPartsOf } from '
 import { mepSheetPartsOf } from './mepTables.ts';
 import { tabelaDimensionamentoHidraulicoPartsOf } from './dimensionamentoHidraulico.ts';
 import { unifilarPartsOf } from './unifilar.ts';
+import { esquemaQuadroPartsOf } from './esquemaQuadro.ts';
 import { familyDetailPartsOf } from './familyDetail.ts';
 import { detalhePreventivoPartsOf } from './preventivo/detalhes.ts';
 import { planoEmergenciaPartsOf } from './preventivo/planoEmergencia.ts';
@@ -42,6 +43,8 @@ function partsOfViewport(p: Project, v: SheetViewport, lang: Lang): ViewportPart
       return tabelaDimensionamentoHidraulicoPartsOf(p, v, lang);
     case 'unifilar':
       return unifilarPartsOf(p, v, lang);
+    case 'esquemaQuadro':
+      return esquemaQuadroPartsOf(p, v, lang);
     case 'section':
       return sectionPartsOf(p, v.view.sectionId, v, lang);
     case 'familyDetail':

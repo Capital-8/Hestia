@@ -28,8 +28,9 @@ import {
   type Sheet,
   type SheetViewport,
   type SheetViewSource,
+  esquemaDeMontagemDoQuadro,
 } from '@hestia/model';
-import { areaTableLevelsSizeMm, armaduraDetailContentMm, caixaDaSecaoHorizontalPilar, computeSectionCached, detalhePreventivoContentMm, escalaDoDetalhePreventivo, extensaoDaObra, familyDetailContentMm, mepSheetSizeMm, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, STAMP_H, STAMP_W } from '@hestia/render';
+import { areaTableLevelsSizeMm, armaduraDetailContentMm, caixaDaSecaoHorizontalPilar, computeSectionCached, detalhePreventivoContentMm, escalaDoDetalhePreventivo, extensaoDaObra, familyDetailContentMm, mepSheetSizeMm, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, tamanhoDoEsquemaDoQuadro, STAMP_H, STAMP_W } from '@hestia/render';
 import { t, useI18n } from './i18n.ts';
 import { addSheetAction, defaultViewSize, freeSpot, newSheet, SCALE_OPTIONS } from './sheetActions.ts';
 
@@ -111,6 +112,10 @@ export function contentSizeMm(p: Project, view: SheetViewSource, scale: number):
   if (view.kind === 'sheetList') return sheetListSizeMm(p, 'pt');
   if (view.kind === 'areaTable' && view.scope === 'levels') return areaTableLevelsSizeMm(p, view);
   if (view.kind === 'tabelaDimensionamentoHidraulico') return { ...TABELA_HIDRAULICA_SIZE };
+  if (view.kind === 'esquemaQuadro') {
+    const c = p.elements[view.quadroId];
+    if (c?.kind === 'component') return tamanhoDoEsquemaDoQuadro(esquemaDeMontagemDoQuadro(p, c), scale);
+  }
   if (view.kind === 'unifilar') {
     const k = UNIFILAR_NATURAL_SCALE / scale;
     return { w: UNIFILAR_SIZE_AT_50.w * k, h: UNIFILAR_SIZE_AT_50.h * k };
@@ -500,6 +505,8 @@ export function naturalScaleOf(p: Project, view: SheetViewSource): number {
   if (view.kind === 'planoEmergencia') return planGraphicsOf(p, view.levelId).scale;
   if (view.kind === 'tabelaDimensionamentoHidraulico') return 1;
   if (view.kind === 'unifilar') return UNIFILAR_NATURAL_SCALE;
+  // O quadro é pequeno: 1:2 deixa os condutores e os números legíveis no papel.
+  if (view.kind === 'esquemaQuadro') return 2;
   // Legenda e tabelas são desenho em papel: não têm escala de vista, mas a escala guardada é 1:100 (sem efeito no desenho).
   return 100;
 }

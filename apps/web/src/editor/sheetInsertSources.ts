@@ -10,7 +10,7 @@ import { planKey, viewKey } from './viewIdentity.ts';
  * desenha o que sai daqui.
  */
 
-export type TipoFonteVista = 'plan' | 'section' | 'elevation' | '3d' | 'legend' | 'table' | 'schedule' | 'armadura' | 'unifilar' | 'preventivoPlano' | 'preventivoDetalhe';
+export type TipoFonteVista = 'plan' | 'section' | 'elevation' | '3d' | 'legend' | 'table' | 'schedule' | 'armadura' | 'unifilar' | 'esquemaQuadro' | 'preventivoPlano' | 'preventivoDetalhe';
 
 export interface FonteVista {
   /** Chave estável da marcação: `plan:<nível>`, `section:<vista>`, `3d:<ponto>` ou `3d` (enquadramento padrão). */
@@ -51,12 +51,18 @@ export function chaveDaFonteDeVista(v: SheetViewSource): string | null {
   }
   if (v.kind === 'sheetList') return 'sched:sheetlist';
   if (v.kind === 'unifilar') return `unif:${v.quadroId ?? 'sem-quadro'}`;
+  if (v.kind === 'esquemaQuadro') return `esq:${v.quadroId}`;
   if (v.kind === 'planoEmergencia') return `emerg:${v.levelId}`;
   if (v.kind === 'detalhePreventivo') return `detprev:${v.detalhe}`;
   return null;
 }
 
 /** Grupos na ordem: plantas, cortes, elevações e 3D. Grupo vazio some (o 3D sempre tem o enquadramento padrão). */
+function sufixoDoNivel(p: Project, levelId: string): string {
+  const nivel = p.levels.find((l) => l.id === levelId);
+  return nivel ? ` · ${nivel.name}` : '';
+}
+
 export function gruposDeVistas(p: Project, lang: Lang): GrupoVistas[] {
   // Cada nível traz a planta padrão e, logo depois, as plantas de disciplina dele (decisão 0060 §6).
   const plantas: FonteVista[] = p.levels.flatMap((l): FonteVista[] => [
@@ -197,6 +203,13 @@ export function gruposDeVistas(p: Project, lang: Lang): GrupoVistas[] {
         label: q.quadroId === null ? t(lang, 'm52_sem_quadro') : q.nome,
         view: { kind: 'unifilar', ...(q.quadroId === null ? {} : { quadroId: q.quadroId }) },
       })),
+    },
+    {
+      tipo: 'esquemaQuadro',
+      titulo: t(lang, 'm67_esquema_quadro_node'),
+      fontes: Object.values(p.elements).flatMap((el): FonteVista[] => (el.kind === 'component' && (el.modulos ?? []).length > 0
+        ? [{ key: `esq:${el.id}`, label: `${p.componentFamilies?.[el.familyId]?.nome ?? el.id}${sufixoDoNivel(p, el.levelId)}`, view: { kind: 'esquemaQuadro', quadroId: el.id } }]
+        : [])),
     },
     {
       tipo: 'preventivoPlano',
