@@ -466,13 +466,13 @@ const NORMAL_DA_FACE: Record<FaceEntrada, [number, number, number]> = {
  */
 const SEMELHANCA: ReadonlyArray<{ id: string; tipo: string; ref: { L: number; A: number; P: number }; entradas: readonly EntradaLiterais[] }> = [
   {
-    id: 'fam_caixa_4x2', tipo: 'dn20', ref: { L: 101.6, A: 50.8, P: 50 },
+    id: 'fam_caixa_4x2', tipo: 'dn20', ref: { L: 50.8, A: 101.6, P: 50 },
     entradas: [
-      { id: 'a', face: 'esquerda', posicaoMm: [0, 25, 325], direcao: [-1, 0, 0] },
-      { id: 'b', face: 'direita', posicaoMm: [100, 25, 325], direcao: [1, 0, 0] },
-      { id: 'c', face: 'topo', posicaoMm: [50, 25, 350], direcao: [0, 0, 1] },
-      { id: 'd', face: 'base', posicaoMm: [50, 25, 300], direcao: [0, 0, -1] },
-      { id: 'e', face: 'fundo', posicaoMm: [50, 50, 325], direcao: [0, 1, 0] },
+      { id: 'a', face: 'esquerda', posicaoMm: [0, 25, 350], direcao: [-1, 0, 0] },
+      { id: 'b', face: 'direita', posicaoMm: [50, 25, 350], direcao: [1, 0, 0] },
+      { id: 'c', face: 'topo', posicaoMm: [25, 25, 400], direcao: [0, 0, 1] },
+      { id: 'd', face: 'base', posicaoMm: [25, 25, 300], direcao: [0, 0, -1] },
+      { id: 'e', face: 'fundo', posicaoMm: [25, 50, 350], direcao: [0, 1, 0] },
     ],
   },
   {

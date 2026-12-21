@@ -12,6 +12,7 @@ import {
 } from './pecasEletricasPlacas.ts';
 import { corposModuloPorTipo, corposPlacaComModulo, janelaDoModuloUnico } from './pecasEletricasModulosCorpos.ts';
 import { simboloInterruptorEsquematico, simboloPontoComunicacaoEsquematico, simboloTomadaEsquematico } from './mepSimbolosEletrica.ts';
+import { comOrientacaoECaixa } from './eletricaEncaixe.ts';
 
 /*
  * Placas e módulos elétricos reais (ficha elet-placas-modulos; forma refeita na ficha elet-fix-placa-aparencia): famílias
@@ -61,7 +62,7 @@ const SIMBOLO_TOMADA: Simbolo2D = simboloTomadaEsquematico('simples');
 const SIMBOLO_TECLA: Simbolo2D = simboloInterruptorEsquematico('simples');
 
 /** Módulo tomada de TV em placa 4×2 branca fosca, com conector coaxial. */
-export const FAMILIA_TOMADA_TV: Familia = criarPecaEletrica({
+export const FAMILIA_TOMADA_TV: Familia = comOrientacaoECaixa(criarPecaEletrica({
   id: 'fam_tomada_tv',
   nome: 'Tomada de TV (placa 4×2)',
   categoria: 'dispositivo_eletrico',
@@ -75,10 +76,10 @@ export const FAMILIA_TOMADA_TV: Familia = criarPecaEletrica({
   tipos: tiposAltura(),
   tipoPadrao: 'baixa',
   simbolos: [SIMBOLO_TV],
-});
+}), '4x2');
 
 /** Módulo tomada de dados RJ45 em placa 4×2, com janela e contatos dourados. */
-export const FAMILIA_TOMADA_DADOS: Familia = criarPecaEletrica({
+export const FAMILIA_TOMADA_DADOS: Familia = comOrientacaoECaixa(criarPecaEletrica({
   id: 'fam_tomada_dados',
   nome: 'Tomada de dados RJ45 (placa 4×2)',
   categoria: 'dispositivo_eletrico',
@@ -92,10 +93,10 @@ export const FAMILIA_TOMADA_DADOS: Familia = criarPecaEletrica({
   tipos: tiposAltura(),
   tipoPadrao: 'baixa',
   simbolos: [SIMBOLO_DADOS],
-});
+}), '4x2');
 
 /** Módulo tomada de telefone em placa 4×2. */
-export const FAMILIA_TOMADA_TELEFONE: Familia = criarPecaEletrica({
+export const FAMILIA_TOMADA_TELEFONE: Familia = comOrientacaoECaixa(criarPecaEletrica({
   id: 'fam_tomada_telefone',
   nome: 'Tomada de telefone (placa 4×2)',
   categoria: 'dispositivo_eletrico',
@@ -109,10 +110,10 @@ export const FAMILIA_TOMADA_TELEFONE: Familia = criarPecaEletrica({
   tipos: tiposAltura(),
   tipoPadrao: 'baixa',
   simbolos: [SIMBOLO_TELEFONE],
-});
+}), '4x2');
 
 /** Módulo saída de cabo em placa 4×2, com passa-cabo metálico. */
-export const FAMILIA_TOMADA_CABO: Familia = criarPecaEletrica({
+export const FAMILIA_TOMADA_CABO: Familia = comOrientacaoECaixa(criarPecaEletrica({
   id: 'fam_tomada_cabo',
   nome: 'Saída de cabo (placa 4×2)',
   categoria: 'dispositivo_eletrico',
@@ -126,10 +127,10 @@ export const FAMILIA_TOMADA_CABO: Familia = criarPecaEletrica({
   tipos: tiposAltura(),
   tipoPadrao: 'baixa',
   simbolos: [SIMBOLO_TOMADA],
-});
+}), '4x2');
 
 /** Módulo cego (tampa lisa) em placa 4×2. */
-export const FAMILIA_TOMADA_CEGO: Familia = criarPecaEletrica({
+export const FAMILIA_TOMADA_CEGO: Familia = comOrientacaoECaixa(criarPecaEletrica({
   id: 'fam_tomada_cego',
   nome: 'Módulo cego (placa 4×2)',
   categoria: 'dispositivo_eletrico',
@@ -143,10 +144,10 @@ export const FAMILIA_TOMADA_CEGO: Familia = criarPecaEletrica({
   tipos: tiposAltura(),
   tipoPadrao: 'baixa',
   simbolos: [simboloRetangular('C')],
-});
+}), '4x2');
 
 /** Módulo campainha (cigarra) em placa 4×2, com grade circular e rasgos. */
-export const FAMILIA_TOMADA_CAMPAINHA: Familia = criarPecaEletrica({
+export const FAMILIA_TOMADA_CAMPAINHA: Familia = comOrientacaoECaixa(criarPecaEletrica({
   id: 'fam_tomada_campainha',
   nome: 'Campainha / cigarra (placa 4×2)',
   categoria: 'dispositivo_eletrico',
@@ -160,10 +161,10 @@ export const FAMILIA_TOMADA_CAMPAINHA: Familia = criarPecaEletrica({
   tipos: tiposAltura(),
   tipoPadrao: 'alta',
   simbolos: [simboloCircular('CG')],
-});
+}), '4x2');
 
 /** Módulo dimerizador em placa 4×2, com botão giratório e aro. */
-export const FAMILIA_INTERRUPTOR_DIMMER: Familia = criarPecaEletrica({
+export const FAMILIA_INTERRUPTOR_DIMMER: Familia = comOrientacaoECaixa(criarPecaEletrica({
   id: 'fam_interruptor_dimmer',
   nome: 'Interruptor dimerizador (placa 4×2)',
   categoria: 'dispositivo_eletrico',
@@ -177,10 +178,10 @@ export const FAMILIA_INTERRUPTOR_DIMMER: Familia = criarPecaEletrica({
   tipos: tiposAltura(),
   tipoPadrao: 'media',
   simbolos: [SIMBOLO_TECLA],
-});
+}), '4x2');
 
 /** Interruptor bipolar em placa 4×2, com tecla larga e marcas de dois polos. */
-export const FAMILIA_INTERRUPTOR_BIPOLAR: Familia = criarPecaEletrica({
+export const FAMILIA_INTERRUPTOR_BIPOLAR: Familia = comOrientacaoECaixa(criarPecaEletrica({
   id: 'fam_interruptor_bipolar',
   nome: 'Interruptor bipolar (placa 4×2)',
   categoria: 'dispositivo_eletrico',
@@ -194,10 +195,10 @@ export const FAMILIA_INTERRUPTOR_BIPOLAR: Familia = criarPecaEletrica({
   tipos: tiposAltura(),
   tipoPadrao: 'media',
   simbolos: [SIMBOLO_TECLA],
-});
+}), '4x2');
 
 /** Pulsador com luz em placa 4×2: botão redondo e LED laranja aceso por padrão. */
-export const FAMILIA_INTERRUPTOR_PULSADOR: Familia = criarPecaEletrica({
+export const FAMILIA_INTERRUPTOR_PULSADOR: Familia = comOrientacaoECaixa(criarPecaEletrica({
   id: 'fam_interruptor_pulsador',
   nome: 'Pulsador com luz (placa 4×2)',
   categoria: 'dispositivo_eletrico',
@@ -211,10 +212,10 @@ export const FAMILIA_INTERRUPTOR_PULSADOR: Familia = criarPecaEletrica({
   tipos: tiposAltura(),
   tipoPadrao: 'media',
   simbolos: [simboloCircular('PL')],
-});
+}), '4x2');
 
 /** Sensor de presença em placa 4×2, com lente e núcleo óptico. */
-export const FAMILIA_SENSOR_PRESENCA_PLACA: Familia = criarPecaEletrica({
+export const FAMILIA_SENSOR_PRESENCA_PLACA: Familia = comOrientacaoECaixa(criarPecaEletrica({
   id: 'fam_sensor_presenca_placa',
   nome: 'Sensor de presença (placa 4×2)',
   categoria: 'dispositivo_eletrico',
@@ -228,7 +229,7 @@ export const FAMILIA_SENSOR_PRESENCA_PLACA: Familia = criarPecaEletrica({
   tipos: tiposAltura(),
   tipoPadrao: 'alta',
   simbolos: [SIMBOLO_SENSOR],
-});
+}), '4x2');
 
 /** Chaves de módulo aceitas na lista `modulos` da placa configurável (até seis posições). */
 export const MODULOS_PLACA = [
@@ -337,7 +338,7 @@ function corposPlacaModular() {
 }
 
 /** Placa configurável 4×2/4×4: a instância escolhe até seis módulos pela lista `modulos`. */
-export const FAMILIA_PLACA_MODULAR: Familia = criarPecaEletrica({
+export const FAMILIA_PLACA_MODULAR: Familia = comOrientacaoECaixa(criarPecaEletrica({
   id: 'fam_placa_modular',
   nome: 'Placa modular configurável (4×2/4×4)',
   categoria: 'dispositivo_eletrico',
@@ -373,7 +374,7 @@ export const FAMILIA_PLACA_MODULAR: Familia = criarPecaEletrica({
   }),
   tipoPadrao: 'm1',
   simbolos: [simboloRetangular('PM')],
-});
+}), 'auto');
 
 /** Módulos novos que faltavam e a placa configurável, na ordem de registro na biblioteca MEP. */
 export const PECAS_ELETRICAS_MODULOS: Familia[] = [

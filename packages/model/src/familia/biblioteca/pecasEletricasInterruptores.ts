@@ -8,6 +8,7 @@ import { deEletrico, dimensao, ligacaoEletrica, parametroDnEletrico, parametroPo
 import { parametroLed } from './pecasEletricasPlacas.ts';
 import { PASSO_2_TECLAS_REF, PASSO_3_TECLAS_REF, corposTeclasReferencia } from './pecasEletricasReferencia031.ts';
 import { simboloInterruptorEsquematico } from './mepSimbolosEletrica.ts';
+import { comOrientacaoECaixa } from './eletricaEncaixe.ts';
 
 /*
  * Cartões prontos de interruptor simples de 2 e 3 teclas (ficha elet-fix-placa-modular; forma refeita na ficha
@@ -84,7 +85,7 @@ function ligacoesInterruptorModular(quantidade: 2 | 3): Ligacao[] {
 const SIMBOLO_INTERRUPTOR: Simbolo2D = simboloInterruptorEsquematico('simples');
 
 /** Interruptor simples de 2 teclas (cartão pronto): cada tecla tem o seu retorno elétrico próprio. */
-export const FAMILIA_INTERRUPTOR_DUPLO: Familia = criarPecaEletrica({
+export const FAMILIA_INTERRUPTOR_DUPLO: Familia = comOrientacaoECaixa(criarPecaEletrica({
   id: 'fam_interruptor_duplo',
   nome: 'Interruptor duplo',
   categoria: 'dispositivo_eletrico',
@@ -98,10 +99,10 @@ export const FAMILIA_INTERRUPTOR_DUPLO: Familia = criarPecaEletrica({
   tipos: tipoInterruptor('Interruptor duplo 76 × 114 (1,10 m)'),
   tipoPadrao: 'padrao',
   simbolos: [SIMBOLO_INTERRUPTOR],
-});
+}), '4x2');
 
 /** Interruptor simples de 3 teclas (cartão pronto): cada tecla tem o seu retorno elétrico próprio. */
-export const FAMILIA_INTERRUPTOR_TRIPLO: Familia = criarPecaEletrica({
+export const FAMILIA_INTERRUPTOR_TRIPLO: Familia = comOrientacaoECaixa(criarPecaEletrica({
   id: 'fam_interruptor_triplo',
   nome: 'Interruptor triplo',
   categoria: 'dispositivo_eletrico',
@@ -115,7 +116,7 @@ export const FAMILIA_INTERRUPTOR_TRIPLO: Familia = criarPecaEletrica({
   tipos: tipoInterruptor('Interruptor triplo 76 × 114 (1,10 m)'),
   tipoPadrao: 'padrao',
   simbolos: [SIMBOLO_INTERRUPTOR],
-});
+}), '4x2');
 
 /** Cartões prontos de interruptor simples de 2 e 3 teclas, na ordem de registro na biblioteca MEP. */
 export const INTERRUPTORES_SIMPLES_031: Familia[] = [FAMILIA_INTERRUPTOR_DUPLO, FAMILIA_INTERRUPTOR_TRIPLO];

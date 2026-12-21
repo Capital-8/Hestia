@@ -30,7 +30,7 @@ function cena(): { store: ProjectStore; tomadaA: Component; tomadaB: Component }
   const store = new ProjectStore(createEmptyProject('t'));
   store.exec({ type: 'addWall', wall: makeWall({ id: 'w1', typeId: 'wt_alv14', levelId: 'lv_0', a: { x: 0, y: 0 }, b: { x: 4, y: 0 }, height: 2.8 }) });
   const criar = (along: number): void => {
-    const plano = planejarPontoNaParede(store.project, { familiaId: 'fam_tomada_2p_t', paredeId: 'w1', nivelId: 'lv_0', posicaoAoLongo: along, agrupar: false, novoId: ids });
+    const plano = planejarPontoNaParede(store.project, { familiaId: 'fam_tomada_2p_t', paredeId: 'w1', nivelId: 'lv_0', posicaoAoLongo: along, agrupar: false, separado: true, novoId: ids });
     expect(plano.ok).toBe(true);
     store.transaction('Ponto elétrico', () => comandosDoPlano(plano).forEach((c) => store.exec(c)));
   };
@@ -94,7 +94,7 @@ describe('eletroduto embutido na parede', () => {
     store.transaction('Quadro', () => comandosDoQuadro(quadro).forEach((c) => store.exec(c)));
     const tomadas: string[] = [];
     for (const along of [1.5, 2.5]) {
-      const plano = planejarPontoNaParede(store.project, { familiaId: 'fam_tomada_2p_t', paredeId: 'w1', nivelId: 'lv_0', posicaoAoLongo: along, agrupar: false, novoId: ids });
+      const plano = planejarPontoNaParede(store.project, { familiaId: 'fam_tomada_2p_t', paredeId: 'w1', nivelId: 'lv_0', posicaoAoLongo: along, agrupar: false, separado: true, novoId: ids });
       expect(plano.ok).toBe(true);
       store.transaction('Ponto elétrico', () => comandosDoPlano(plano).forEach((c) => store.exec(c)));
       tomadas.push(plano.dispositivoId!);

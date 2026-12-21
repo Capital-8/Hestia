@@ -23,7 +23,7 @@ function parede(store: ProjectStore): void {
 
 function ponto(store: ProjectStore, along: number, lado: 'esquerda' | 'direita' = 'esquerda'): string {
   const plano = planejarPontoNaParede(store.project, {
-    familiaId: 'fam_tomada_2p_t', paredeId: 'w1', nivelId: 'lv_0', posicaoAoLongo: along, lado, agrupar: false, novoId: ids,
+    familiaId: 'fam_tomada_2p_t', paredeId: 'w1', nivelId: 'lv_0', posicaoAoLongo: along, lado, agrupar: false, separado: true, novoId: ids,
   });
   expect(plano.ok).toBe(true);
   store.transaction('Ponto elétrico', () => comandosDoPlano(plano).forEach((c) => store.exec(c)));

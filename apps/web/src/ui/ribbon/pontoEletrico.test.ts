@@ -53,7 +53,7 @@ describe('faixa: Ponto elétrico (M51)', () => {
     expect(opcoesDasTeclas({ ctrl: false, alt: false, shift: true }).empilhar).toBe(true);
   });
 
-  it('clicar na parede grava caixa e tomada numa transação e um undo desfaz tudo', () => {
+  it('clicar na parede grava tomada com caixa embutida num elemento só e um undo desfaz tudo', () => {
     const { store } = projetoComParede();
     const antes = componentes(store.project).length;
     expect(iniciarPontoEletrico('pontoTomada', store)).toBe(true);
@@ -61,10 +61,11 @@ describe('faixa: Ponto elétrico (M51)', () => {
     const id = confirmarInsercaoBloco(false, store);
     expect(id).not.toBeNull();
     const comps = componentes(store.project);
-    expect(comps.length).toBe(antes + 2);
+    expect(comps.length).toBe(antes + 1);
     const disp = comps.find((c) => c.id === id)!;
     expect(isComponent(disp)).toBe(true);
-    expect(disp.caixaId).toBeTruthy();
+    expect(disp.caixaEmbutida).toBe(true);
+    expect(disp.caixaId).toBeUndefined();
     expect(useInsercaoBloco.getState().ativo).toBeNull();
     store.undo();
     expect(componentes(store.project).length).toBe(antes);
@@ -80,7 +81,7 @@ describe('faixa: Ponto elétrico (M51)', () => {
     expect(useInsercaoBloco.getState().ativo).not.toBeNull();
   });
 
-  it('gravarPontoEletrico com Ctrl cria caixa nova ao lado de uma existente', () => {
+  it('gravarPontoEletrico com Ctrl cria outro conjunto (tomada com caixa) ao lado do existente', () => {
     const { store, levelId } = projetoComParede();
     iniciarPontoEletrico('pontoTomada', store);
     moverInsercaoBloco({ x: 2, y: 0.05 }, { semEncaixe: true });
@@ -90,8 +91,8 @@ describe('faixa: Ponto elétrico (M51)', () => {
     const a = useInsercaoBloco.getState().ativo!;
     const id = gravarPontoEletrico(definicaoDoPonto('pontoTomada'), { ponto: { x: 2.02, y: 0.05 }, rascunho: a.rascunho, levelId, store, familia: a.familia }, { ctrl: true, alt: false, shift: false });
     expect(id).not.toBeNull();
-    const caixas = componentes(store.project).filter((c) => c.familyId.startsWith('fam_caixa'));
-    expect(caixas).toHaveLength(2);
+    const conjuntos = componentes(store.project).filter((c) => c.familyId === 'fam_tomada_2p_t' && c.caixaEmbutida === true);
+    expect(conjuntos).toHaveLength(2);
   });
 });
 

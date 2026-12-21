@@ -32,6 +32,7 @@ import {
   tiposPeca,
 } from './pecasEletricasApoio.ts';
 import { ligacoesMedidor031, PARAMETROS_QGBT_031 } from './medicao031.ts';
+import { comOrientacaoECaixa } from './eletricaEncaixe.ts';
 import { corposMedidorEletronico031, corposQuadroGeralQGBT031 } from './medicaoEquipCorpos031.ts';
 
 /*
@@ -49,7 +50,7 @@ const PR = MATERIAL_PRETO_PADRAO;
 const CR = MATERIAL_CROMADO_PADRAO;
 
 /** Interruptor + tomada: espelho duplo na parede com módulo de tomada e tecla. */
-export const FAMILIA_INTERRUPTOR_TOMADA: Familia = criarPecaEletrica({
+export const FAMILIA_INTERRUPTOR_TOMADA: Familia = comOrientacaoECaixa(criarPecaEletrica({
   id: 'fam_interruptor_tomada',
   nome: 'Interruptor + tomada',
   categoria: 'dispositivo_eletrico',
@@ -63,7 +64,7 @@ export const FAMILIA_INTERRUPTOR_TOMADA: Familia = criarPecaEletrica({
   tipos: tiposPeca([20, 25], { L: 114, A: 114, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.interruptor }),
   tipoPadrao: 'dn20',
   simbolos: [simboloRetangular('IT')],
-});
+}), '4x4');
 
 /** Tomada de piso: placa quadrada no piso com tampa e dois poços. */
 export const FAMILIA_TOMADA_PISO: Familia = criarPecaEletrica({

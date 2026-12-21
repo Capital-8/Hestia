@@ -16,6 +16,7 @@ import {
 } from './mepSimbolosEletrica.ts';
 import { ALTURAS_PADRAO_ELETRICA } from './alturasPadraoEletrica.ts';
 import { comprimento } from './novosApoio.ts';
+import { comOrientacaoECaixa } from './eletricaEncaixe.ts';
 
 /*
  * Pontos elétricos de parede da 0.2.9 (ficha M50): tomada dupla, tomada de uso específico, interruptor paralelo, ponto de TV,
@@ -69,7 +70,7 @@ const TIPOS_INTERRUPTOR_PARALELO: Tipo[] = [
 const PARAM_TECLAS_PARALELO: Parametro = { id: 'teclas', nome: 'Número de teclas', tipo: 'inteiro', escopo: 'instancia', padrao: 1, min: 1, max: 3, passo: 1, grupo: 'Geometria' };
 
 /** Tomada dupla 2×(2P+T): dois pontos de tomada no mesmo espelho. */
-export const FAMILIA_TOMADA_DUPLA: Familia = familiaEletrica({
+export const FAMILIA_TOMADA_DUPLA: Familia = comOrientacaoECaixa(familiaEletrica({
   id: 'fam_tomada_dupla',
   nome: 'Tomada dupla 2×(2P+T)',
   categoria: 'dispositivo_eletrico',
@@ -83,10 +84,10 @@ export const FAMILIA_TOMADA_DUPLA: Familia = familiaEletrica({
   tipos: tiposDn([20, 25], () => ({ L: 114, A: 114, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.baixa })), // CONFERIR: valor típico de mercado (conferir)
   tipoPadrao: 'dn20',
   simbolos: [SIMBOLO_TOMADA_DUPLA],
-});
+}), '4x4');
 
 /** Tomada de uso específico (2P+T, 20 A): chuveiro, ar-condicionado, forno e afins, com tipo por potência e tensão. */
-export const FAMILIA_TOMADA_ESPECIFICA: Familia = familiaEletrica({
+export const FAMILIA_TOMADA_ESPECIFICA: Familia = comOrientacaoECaixa(familiaEletrica({
   id: 'fam_tomada_especifica',
   nome: 'Tomada de uso específico (2P+T, 20 A)',
   categoria: 'dispositivo_eletrico',
@@ -100,10 +101,10 @@ export const FAMILIA_TOMADA_ESPECIFICA: Familia = familiaEletrica({
   tipos: TIPOS_TOMADA_ESPECIFICA,
   tipoPadrao: 'tue_127',
   simbolos: [SIMBOLO_TOMADA_ESPECIFICA],
-});
+}), '4x2');
 
 /** Interruptor paralelo e intermediário: um só símbolo de planta para os dois tipos de comando. */
-export const FAMILIA_INTERRUPTOR_PARALELO: Familia = familiaEletrica({
+export const FAMILIA_INTERRUPTOR_PARALELO: Familia = comOrientacaoECaixa(familiaEletrica({
   id: 'fam_interruptor_paralelo',
   nome: 'Interruptor paralelo e intermediário',
   categoria: 'dispositivo_eletrico',
@@ -117,7 +118,7 @@ export const FAMILIA_INTERRUPTOR_PARALELO: Familia = familiaEletrica({
   tipos: TIPOS_INTERRUPTOR_PARALELO,
   tipoPadrao: 'paralelo',
   simbolos: [SIMBOLO_INTERRUPTOR_PARALELO],
-});
+}), '4x2');
 
 /** Ponto de TV de parede: a carga real é informada ao colocar o ponto num circuito. */
 export const FAMILIA_PONTO_TV: Familia = familiaEletrica({

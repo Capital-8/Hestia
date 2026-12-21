@@ -141,7 +141,7 @@ describe('etiquetas dos pontos elétricos do lado do ambiente', () => {
 describe('altura padrão do ponto inserido pelo clique', () => {
   function inserirPadrao(s: ProjectStore): string {
     const plano = planejarPontoNaParede(s.project, {
-      familiaId: TOMADA, paredeId: 'w0', posicaoAoLongo: 2, nivelId: 'lv_0', agrupar: false,
+      familiaId: TOMADA, paredeId: 'w0', posicaoAoLongo: 2, nivelId: 'lv_0', agrupar: false, separado: true,
     });
     expect(plano.ok).toBe(true);
     for (const cmd of comandosDoPlano(plano)) s.exec(cmd);

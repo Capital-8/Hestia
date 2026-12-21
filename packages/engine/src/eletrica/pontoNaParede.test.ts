@@ -20,7 +20,7 @@ function cena(extra: Partial<Parameters<typeof makeWall>[0]> = {}): ProjectStore
 }
 
 const opcoes = (o: Partial<OpcoesPontoNaParede> & Pick<OpcoesPontoNaParede, 'familiaId' | 'posicaoAoLongo'>): OpcoesPontoNaParede => ({
-  paredeId: 'w1', nivelId: 'lv_0', agrupar: true, novoId: ids, ...o,
+  paredeId: 'w1', nivelId: 'lv_0', agrupar: true, separado: true, novoId: ids, ...o,
 });
 
 /** Planeja e grava o plano numa transação (um passo de desfazer). */

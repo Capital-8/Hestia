@@ -34,7 +34,7 @@ interface Item {
 }
 
 const ITENS: Item[] = [
-  { chave: 'fam_caixa_4x2', familiaId: 'fam_caixa_4x2', tipoId: null, larguraMm: 3, alturaMm: 1.5, env: { L: 100, A: 50, P: 50 } },
+  { chave: 'fam_caixa_4x2', familiaId: 'fam_caixa_4x2', tipoId: null, larguraMm: 3, alturaMm: 1.5, env: { L: 50, A: 100, P: 50 } },
   { chave: 'fam_luz_spot_embutir', familiaId: 'fam_luz_spot_embutir', tipoId: null, larguraMm: 3, alturaMm: 3, env: { L: 90, A: 85, P: 90 } },
   { chave: 'fam_luz_plafon', familiaId: 'fam_luz_plafon', tipoId: null, larguraMm: 8, alturaMm: 8, env: { L: 400, A: 80, P: 400 } },
   { chave: 'fam_luz_piso', familiaId: 'fam_luz_piso', tipoId: null, larguraMm: 7, alturaMm: 7, env: { L: 350, A: 1780, P: 350 } },
