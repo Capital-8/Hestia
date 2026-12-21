@@ -110,7 +110,6 @@ export function malhaAglomeradoTrepadeira(lod: 0 | 1 | 2): GeometriaMalhaVegetac
 function classeVentoDaEspecie(sp: EspecieVegetacao): 'palm' | 'tree' | 'shrub' | 'hedge' {
   if (sp.grupo === 'palmeiras') return 'palm';
   if (sp.grupo === 'arvores') return 'tree';
-  if (sp.grupo === 'trepadeiras' || sp.grupo === 'cercas') return 'hedge';
   return 'shrub';
 }
 
