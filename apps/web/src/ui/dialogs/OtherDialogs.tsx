@@ -5,7 +5,7 @@ import { nomeComandoLang, useT, type Dict } from '../../editor/i18n.ts';
 import { editor, useProject } from '../../editor/controller.ts';
 import { commitLevelElevation } from '../../editor/commitLevelElevation.ts';
 import { hasAutosave } from '../../editor/storage.ts';
-import { atualizarModeloVitrine, carregarModeloVitrine } from '../../editor/modeloVitrine.ts';
+import { atualizarModeloVitrine, carregarModeloVitrine, carregarModeloVitrineEstrutural } from '../../editor/modeloVitrine.ts';
 import { useUi } from '../../editor/state.ts';
 import { useAtalhos } from '../../editor/shortcutConfig.ts';
 import { createLevel, renameLevel } from '../ribbon/actions/project.ts';
@@ -101,6 +101,18 @@ export function StartDialog(): ReactElement {
       }
     })();
   };
+  const abrirVitrineEstrutural = (): void => {
+    if (carregandoVitrine) return;
+    setCarregandoVitrine(true);
+    void (async () => {
+      try {
+        editor.load(await carregarModeloVitrineEstrutural(), 'projeto.hestia.json');
+        close();
+      } catch {
+        setCarregandoVitrine(false);
+      }
+    })();
+  };
   const emBranco = (): void => {
     editor.newProject('blank');
     close();
@@ -142,6 +154,14 @@ export function StartDialog(): ReactElement {
             <span className="tpl-name">{t('dlm_tpl_vitrine')}</span>
             <span className="tpl-desc">{t('dlm_tpl_vitrine_desc')}</span>
             <span className="tpl-meta">{carregandoVitrine ? t('dlm_tpl_vitrine_loading') : t('dlm_tpl_vitrine_area')}<span className="area">{t('dlm_tag_template')}</span></span>
+          </span>
+        </button>
+        <button className="tpl" onClick={abrirVitrineEstrutural} disabled={carregandoVitrine}>
+          {icone('M3 21V9l9-6 9 6v12z M9 21V12 M15 21V12 M3 15h18')}
+          <span className="tpl-body">
+            <span className="tpl-name">{t('dlm_tpl_vitrine_est')}</span>
+            <span className="tpl-desc">{t('dlm_tpl_vitrine_est_desc')}</span>
+            <span className="tpl-meta">{carregandoVitrine ? t('dlm_tpl_vitrine_loading') : t('dlm_tpl_vitrine_est_area')}<span className="area">{t('dlm_tag_template')}</span></span>
           </span>
         </button>
         {modeloDisciplinas ? (
