@@ -93,7 +93,13 @@ export function desenharContinuidade(project: Project, c: ContextoLaje): Desenho
   const sup = malhasPorDirecao(c.base.grupos).filter((g) => ehSuperior(g));
   if (sup.length === 0) return null;
   const ap = acharApoio(project, c.slab, c);
-  const atravessam = sup.filter((g) => direcaoDoGrupo(g) === ap.corte);
+  // Só as barras que de fato chegam ao apoio entram no detalhe (a primeira do grupo pode estar longe dele).
+  const noApoio = (g: GrupoBarras): GrupoBarras['barras'][number] | undefined =>
+    g.barras.find((b) => {
+      const e = extensao(b, ap.corte);
+      return e.min <= ap.eixo + 0.3 && e.max >= ap.eixo - 0.3;
+    });
+  const atravessam = sup.filter((g) => direcaoDoGrupo(g) === ap.corte && noApoio(g));
   const distribuicao = sup.filter((g) => direcaoDoGrupo(g) !== ap.corte);
   const p = new Pincel(ESCALA, perfil);
   const T = c.espessura;
@@ -116,7 +122,7 @@ export function desenharContinuidade(project: Project, c: ContextoLaje): Desenho
   // Barras que atravessam o apoio (negativas): linha grossa, com a perna do gancho para baixo no fim junto ao apoio.
   const alvos: { texto: string; ponto: Vec2 }[] = [];
   for (const g of atravessam) {
-    const b = g.barras[0]!;
+    const b = noApoio(g)!;
     const e = extensao(b, ap.corte);
     const z = zMedio(g);
     const x0 = Math.max(X(e.min), -VISIVEL);
@@ -178,9 +184,9 @@ export function desenharContinuidade(project: Project, c: ContextoLaje): Desenho
     for (const x of xs) p.linha('estribo', [{ x, y: y0 }, { x, y: y0 + hP }]);
   }
   atravessam.forEach((g, i) => {
-    const e = extensao(g.barras[0]!, ap.corte);
+    const e = extensao(noApoio(g)!, ap.corte);
     const yy = y0 + hP * ((i + 1) / (atravessam.length + 1));
-    p.linha('barra', [{ x: Math.max(X(e.min), -VISIVEL), y: yy }, { x: Math.min(X(e.max), VISIVEL), y: yy }]);
+    p.linha('barra-negativa', [{ x: Math.max(X(e.min), -VISIVEL), y: yy }, { x: Math.min(X(e.max), VISIVEL), y: yy }]);
     p.texto({ x: lado === -1 ? -VISIVEL + p.m(2) : p.m(2), y: yy + p.m(1.2) }, chamadaDaPosicao(g.posicao, lang, g.barras.length));
   });
   distribuicao.forEach((g, i) => p.texto({ x: xEsq, y: y0 + hP + p.m(3 + i * (E.texto.corpoMm + 1)) }, chamadaDaPosicao(g.posicao, lang, g.barras.length)));

@@ -33,7 +33,7 @@ export interface ContextoLaje {
   escalaCorte: number;
 }
 
-function montarContexto(project: Project, id: string, opcoes: OpcoesDetalhe): ContextoLaje | null {
+export function montarContextoLaje(project: Project, id: string, opcoes: OpcoesDetalhe): ContextoLaje | null {
   const slab = project.elements[id];
   if (!slab || !isSlab(slab)) return null;
   const tipo = project.slabTypes[slab.typeId];
@@ -208,7 +208,7 @@ export function detalharLaje(project: Project, lajeId: string, opcoes: OpcoesDet
   const tipo = project.slabTypes[slab.typeId];
   const armadura = gerarArmaduraEstrutural(project, slab);
   return comCache(slab, chaveOpcoes(opcoes, project), [slab, tipo, armadura, project.levels, ...apoiosPossiveis(project, slab), project.slabTypes, project.beamTypes], () => {
-    const c = montarContexto(project, lajeId, opcoes);
+    const c = montarContextoLaje(project, lajeId, opcoes);
     if (!c) return { elementoId: lajeId, marca: lajeId, desenhos: [], avisos: ['nao-e-laje'] };
     if (c.base.avisos.includes('sem-armadura')) return { elementoId: lajeId, marca: c.base.marca, desenhos: [], avisos: c.base.avisos };
     const principais: DesenhoDetalhe[] = [];

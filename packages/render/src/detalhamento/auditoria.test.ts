@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { barrasDoElemento, footingShapeDims, footingTypeMap, isBeam, isColumn, isFooting, isSlab, type Project } from '@hestia/model';
 import { describe, expect, it } from 'vitest';
-import { detalharBloco, detalharLaje, detalharPilar, detalharViga } from './index.ts';
+import { detalharArmacaoDoNivel, detalharBloco, detalharLaje, detalharPilar, detalharViga } from './index.ts';
 import { tracoCoberto } from './linhasUnicas.ts';
 import type { DesenhoDetalhe, DetalheElemento } from './tipos.ts';
 
@@ -108,5 +108,16 @@ describe('cada elemento só a própria ferragem', () => {
     expect(textos(des(d, 'tabela-ferros'))).toContain('P1 - Lance 2');
     const lances = des(d, 'lances');
     expect(textos(lances).some((t) => /^N\d+ \(lance 1\)$/.test(t))).toBe(true);
+  });
+});
+
+describe('planta de armação do pavimento', () => {
+  it('uma positiva e uma negativa, somando todas as barras de malha das lajes do nível', () => {
+    for (const levelId of new Set(lajes.map((s) => s.levelId))) {
+      const d = detalharArmacaoDoNivel(project, levelId, PT);
+      const total = lajes.filter((s) => s.levelId === levelId).reduce((n, s) => n + barrasDoElemento(project, s).filter((b) => b.papel === 'malha').length, 0);
+      expect(somaChamadas(d.desenhos.flatMap(textos)), levelId).toBe(total);
+      expect(d.desenhos.every((x) => x.id === 'nivel-positiva' || x.id === 'nivel-negativa')).toBe(true);
+    }
   });
 });
