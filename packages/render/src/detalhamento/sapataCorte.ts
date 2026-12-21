@@ -66,12 +66,12 @@ export function desenharCorteSapata(c: ContextoSapata): DesenhoDetalhe {
       const linha: Vec2[] = b.pts.map((q) => ({ x: q.u, y: q.z }));
       p.linha('barra', linha);
       const e = extensao(b, 'u');
-      alvos.push({ texto: chamadaDaPosicao(g.posicao, lang), ponto: { x: e.max, y: z } });
+      alvos.push({ texto: chamadaDaPosicao(g.posicao, lang, g.barras.length), ponto: { x: e.max, y: z } });
     } else {
       // Barras que cruzam o corte: círculos cheios na posição de cada uma.
       const bs = [...g.barras].sort((a, b) => posU(a) - posU(b));
       for (const b of bs) p.ponto({ x: posU(b), y: z }, b.barra.raioM ?? b.barra.bitolaMm / 2000, p.paleta.barra);
-      alvos.push({ texto: chamadaDaPosicao(g.posicao, lang), ponto: { x: posU(bs[bs.length - 1]!), y: z } });
+      alvos.push({ texto: chamadaDaPosicao(g.posicao, lang, g.barras.length), ponto: { x: posU(bs[bs.length - 1]!), y: z } });
     }
   }
   const vistas = new Set<string>();

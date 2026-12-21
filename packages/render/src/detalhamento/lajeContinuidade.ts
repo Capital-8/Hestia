@@ -4,7 +4,7 @@ import { chamadaDaPosicao } from './chamadas.ts';
 import { extensao, type GrupoBarras } from './baseElemento.ts';
 import { ESTILO_DESENHO_DETALHAMENTO, textoCota } from './estilo.ts';
 import { Pincel } from './pincel.ts';
-import { direcaoDoGrupo } from './sapataContexto.ts';
+import { direcaoDoGrupo, malhasPorDirecao } from './sapataContexto.ts';
 import { tx } from './textos.ts';
 import type { DesenhoDetalhe } from './tipos.ts';
 import type { ContextoLaje } from './laje.ts';
@@ -90,7 +90,7 @@ const ehSuperior = (g: GrupoBarras): boolean => g.barras[0]!.barra.face === 'sup
  */
 export function desenharContinuidade(project: Project, c: ContextoLaje): DesenhoDetalhe | null {
   const { lang, perfil } = c.base;
-  const sup = c.base.grupos.filter((g) => g.posicao.papel === 'malha' && ehSuperior(g));
+  const sup = malhasPorDirecao(c.base.grupos).filter((g) => ehSuperior(g));
   if (sup.length === 0) return null;
   const ap = acharApoio(project, c.slab, c);
   const atravessam = sup.filter((g) => direcaoDoGrupo(g) === ap.corte);
@@ -125,8 +125,8 @@ export function desenharContinuidade(project: Project, c: ContextoLaje): Desenho
     const proximo = lado === -1 ? x1 : x0;
     const gancho = g.posicao.forma.codigo !== 'reta' && perna > 0 ? [{ x: proximo, y: z - perna }] : [];
     const linha = lado === -1 ? [{ x: x0, y: z }, { x: x1, y: z }, ...gancho] : [...gancho, { x: x0, y: z }, { x: x1, y: z }];
-    p.linha('barra', linha);
-    alvos.push({ texto: chamadaDaPosicao(g.posicao, lang), ponto: { x: lado === -1 ? x0 + (x1 - x0) * 0.3 : x1 - (x1 - x0) * 0.3, y: z } });
+    p.linha('barra-negativa', linha);
+    alvos.push({ texto: chamadaDaPosicao(g.posicao, lang, g.barras.length), ponto: { x: lado === -1 ? x0 + (x1 - x0) * 0.3 : x1 - (x1 - x0) * 0.3, y: z } });
   }
   // Barras da outra direção: aparecem em ponto, nas posições em que cruzam o corte.
   for (const g of distribuicao) {
@@ -137,11 +137,11 @@ export function desenharContinuidade(project: Project, c: ContextoLaje): Desenho
       const q = b.pts[0]![ap.corte];
       const x = X(q);
       if (Math.abs(x) <= VISIVEL && x * lado >= 0) {
-        p.ponto({ x, y: z }, raio, p.paleta.barra);
+        p.ponto({ x, y: z }, raio, p.paleta.negativa);
         ultimo = { x, y: z };
       }
     }
-    if (ultimo) alvos.push({ texto: chamadaDaPosicao(g.posicao, lang), ponto: ultimo });
+    if (ultimo) alvos.push({ texto: chamadaDaPosicao(g.posicao, lang, g.barras.length), ponto: ultimo });
   }
   alvos.sort((a, b) => b.ponto.y - a.ponto.y);
   const passo = p.m(E.texto.corpoMm * 1.8);
@@ -181,9 +181,9 @@ export function desenharContinuidade(project: Project, c: ContextoLaje): Desenho
     const e = extensao(g.barras[0]!, ap.corte);
     const yy = y0 + hP * ((i + 1) / (atravessam.length + 1));
     p.linha('barra', [{ x: Math.max(X(e.min), -VISIVEL), y: yy }, { x: Math.min(X(e.max), VISIVEL), y: yy }]);
-    p.texto({ x: lado === -1 ? -VISIVEL + p.m(2) : p.m(2), y: yy + p.m(1.2) }, chamadaDaPosicao(g.posicao, lang));
+    p.texto({ x: lado === -1 ? -VISIVEL + p.m(2) : p.m(2), y: yy + p.m(1.2) }, chamadaDaPosicao(g.posicao, lang, g.barras.length));
   });
-  distribuicao.forEach((g, i) => p.texto({ x: xEsq, y: y0 + hP + p.m(3 + i * (E.texto.corpoMm + 1)) }, chamadaDaPosicao(g.posicao, lang)));
+  distribuicao.forEach((g, i) => p.texto({ x: xEsq, y: y0 + hP + p.m(3 + i * (E.texto.corpoMm + 1)) }, chamadaDaPosicao(g.posicao, lang, g.barras.length)));
   const nome = `${tx(lang, 'continuidadeNegativa')}`;
   const cb = p.caixa();
   p.titulo({ x: cb.minX, y: cb.maxY + p.m(E.texto.tituloMm + 6) }, nome, '');

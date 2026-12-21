@@ -14,6 +14,7 @@ import {
   type VaoViga,
 } from '@hestia/model';
 import type { Lang } from '../i18n.ts';
+import { cotasComPernas, formaDaPosicao } from './formaTrechos.ts';
 import type { PerfilCor } from './estilo.ts';
 import type { OpcoesDetalhe } from './tipos.ts';
 import {
@@ -40,8 +41,10 @@ export interface LinhaBarra {
   /** Pernas dobradas nas pontas (m); 0 = sem perna. Apontam para dentro da viga. */
   perna0: number;
   perna1: number;
-  /** Trecho reto entre as dobras (m), o que se cota sobre a barra. */
+  /** Trecho reto entre as dobras (m), medida do desenho. */
   retoM: number;
+  /** Cotas escritas (cm): os trechos do detalhe de dobramento, com `perna0` do lado de `sMin`. `null` = só o detalhe descreve. */
+  cotas: { reto: number; perna0?: number; perna1?: number } | null;
   barraProj: BarraProjetada;
 }
 
@@ -104,7 +107,15 @@ function linhaDaPosicao(posicao: PosicaoBarra, bp: BarraProjetada, altura: numbe
     retoM = c[0]!;
   }
   const face: LinhaBarra['face'] = posicao.papel === 'pele' ? 'pele' : h >= altura / 2 ? 'sup' : 'inf';
-  return { posicao, face, sMin, sMax, h, perna0, perna1, retoM, barraProj: bp };
+  const trechos = cotasComPernas(formaDaPosicao(bp.barra, posicao.comprimentoUnitarioCm));
+  // Os trechos vêm na ordem dos pontos da barra; se ela corre de sMax para sMin, a primeira perna é a do lado de sMax.
+  const invertida = (bp.pts[0]?.s ?? 0) > (bp.pts[bp.pts.length - 1]?.s ?? 0);
+  let cotas: LinhaBarra['cotas'] = null;
+  if (trechos) {
+    const [p0, p1] = invertida ? [trechos.fim, trechos.inicio] : [trechos.inicio, trechos.fim];
+    cotas = { reto: trechos.principal, ...(p0 !== undefined ? { perna0: p0 } : {}), ...(p1 !== undefined ? { perna1: p1 } : {}) };
+  }
+  return { posicao, face, sMin, sMax, h, perna0, perna1, retoM, cotas, barraProj: bp };
 }
 
 /** Monta tudo o que os desenhos da viga leem do app; `null` quando o elemento não é uma viga. */

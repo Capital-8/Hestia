@@ -63,17 +63,22 @@ export function direcaoDoGrupo(g: GrupoBarras): 'u' | 'v' {
 }
 
 /**
- * Malhas por direção: uma posição que reúne barras iguais nas duas direções (mesma bitola e comprimento) vira dois
- * grupos, um por direção, para a planta e o corte mostrarem a malha nos dois sentidos.
+ * Malhas por direção e face: uma posição que reúne barras iguais nas duas direções (ou nas duas faces) vira um grupo por
+ * direção/face, para a planta e o corte mostrarem a malha nos dois sentidos, cada um com a SUA quantidade
+ * (`barras.length`); a soma dos grupos é a quantidade da posição na tabela.
  */
 export function malhasPorDirecao(grupos: readonly GrupoBarras[]): GrupoBarras[] {
   const out: GrupoBarras[] = [];
   for (const g of grupos) {
     if (g.posicao.papel !== 'malha') continue;
-    const u = g.barras.filter((b) => direcaoDoGrupo({ ...g, barras: [b] }) === 'u');
-    const v = g.barras.filter((b) => direcaoDoGrupo({ ...g, barras: [b] }) === 'v');
-    if (u.length) out.push({ ...g, barras: u });
-    if (v.length) out.push({ ...g, barras: v });
+    const partes = new Map<string, BarraLocal[]>();
+    for (const b of g.barras) {
+      const k = `${direcaoDoGrupo({ ...g, barras: [b] })}|${b.barra.face ?? ''}`;
+      const l = partes.get(k);
+      if (l) l.push(b);
+      else partes.set(k, [b]);
+    }
+    for (const k of [...partes.keys()].sort()) out.push({ ...g, barras: partes.get(k)! });
   }
   return out;
 }

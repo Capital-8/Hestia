@@ -2,6 +2,7 @@ import type { Vec2 } from '@hestia/geom';
 import { ESTILO_DESENHO_DETALHAMENTO, textoBitola, textoCota } from './estilo.ts';
 import { chamadaDaPosicao } from './chamadas.ts';
 import { AMPLIACAO_FORMA, desenharEstriboCircular, desenharEstriboDesdobrado } from './formaEstribo.ts';
+import { cotasDoEstribo, formaDaPosicao } from './formaTrechos.ts';
 import { Pincel } from './pincel.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
 import type { DesenhoDetalhe } from './tipos.ts';
@@ -155,19 +156,13 @@ export function desenharSecaoPilar(c: ContextoPilar, opts: OpcoesSecaoPilar = {}
     const chamada = chamadaDaPosicao(modelo.grupo.posicao, lang, modelo.n, espacamentoNominalCm(modelo.zona, modelo.grupo.posicao.espacamentoCm));
     if (forma.codigo === 'estriboRetangular') {
       const caminho = modelo.b.pts.map((q) => ({ x: q.u, y: q.v }));
-      const r = desenharEstriboDesdobrado(
-        p,
-        caminho,
-        cx,
-        yAbaixo,
-        { larguraMm: forma.cotasMm[0] ?? 0, alturaMm: forma.cotasMm[1] ?? 0, anguloGancho: gancho?.anguloGraus ?? 0, ampliacao: opts.titulo === false ? 1 : AMPLIACAO_FORMA },
-        (gancho?.comprimentoRetoM ?? 0) * 1000,
-        lang,
-      );
+      const cotas = cotasDoEstribo(formaDaPosicao(modelo.b.barra, modelo.grupo.posicao.comprimentoUnitarioCm), forma.cotasMm[0] ?? 0, forma.cotasMm[1] ?? 0);
+      const r = desenharEstriboDesdobrado(p, caminho, cx, yAbaixo, { cotas, lang, anguloGancho: gancho?.anguloGraus ?? 0, ampliacao: opts.titulo === false ? 1 : AMPLIACAO_FORMA });
       p.texto({ x: cx, y: r.yMin - p.m(E.texto.corpoMm * 0.8) }, chamada, { center: true });
     } else if (forma.codigo === 'estriboCircular') {
       const caminho = modelo.b.pts.map((q) => ({ x: q.u, y: q.v }));
-      const r = desenharEstriboCircular(p, caminho, cx, yAbaixo, { diametroMm: forma.cotasMm[0] ?? 0, anguloGancho: gancho?.anguloGraus ?? 0 }, (gancho?.comprimentoRetoM ?? 0) * 1000, lang);
+      const anel = formaDaPosicao(modelo.b.barra, modelo.grupo.posicao.comprimentoUnitarioCm)?.anelRaioM;
+      const r = desenharEstriboCircular(p, caminho, cx, yAbaixo, { diametroMm: anel ? anel * 2000 : (forma.cotasMm[0] ?? 0), anguloGancho: gancho?.anguloGraus ?? 0 }, lang);
       p.texto({ x: cx, y: r.yMin - p.m(E.texto.corpoMm * 0.8) }, chamada, { center: true });
     } else {
       p.texto({ x: cx, y: yAbaixo - p.m(E.texto.corpoMm) }, chamada, { center: true });

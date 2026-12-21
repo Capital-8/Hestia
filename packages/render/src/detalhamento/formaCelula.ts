@@ -1,6 +1,7 @@
 import type { Vec2 } from '@hestia/geom';
 import { arredondar } from './geometriaBarra.ts';
-import { larguraTextoMm, type PapelTraco } from './estilo.ts';
+import type { Lang } from '../i18n.ts';
+import { larguraTextoMm, textoTrecho, type PapelTraco } from './estilo.ts';
 import type { FormaTrechos } from './formaTrechos.ts';
 import type { Pincel } from './pincel.ts';
 
@@ -29,7 +30,7 @@ const fmtGraus = (g: number): string => `${Math.abs(g - Math.round(g)) < 0.05 ? 
  * da dobra, a cota real de cada trecho (cm inteiro; a soma fecha com o comprimento da posição) e o ângulo de cada dobra.
  * Os comprimentos são comprimidos (raiz) só para caber e os trechos curtos não sumirem; nunca é a projeção de uma vista.
  */
-export function desenharFormaNaCelula(p: Pincel, f: FormaTrechos | null, box: CaixaCelula, papel: PapelTraco = 'forma'): void {
+export function desenharFormaNaCelula(p: Pincel, f: FormaTrechos | null, box: CaixaCelula, papel: PapelTraco = 'forma', lang?: Lang): void {
   const X = (mm: number): number => p.m(mm);
   const Y = (mm: number): number => -p.m(mm);
   const w = box.x1 - box.x0;
@@ -84,7 +85,7 @@ export function desenharFormaNaCelula(p: Pincel, f: FormaTrechos | null, box: Ca
       nx = -nx;
       ny = -ny;
     }
-    const txt = String(f.trechos[k]!.cm);
+    const txt = textoTrecho(f.trechos[k]!.cm, lang);
     const tw = larguraTextoMm(txt, fonte);
     // Texto fora do trecho: acima (y da caixa menor) quando a normal aponta para cima do papel; abaixo, senão.
     const off = 1 + (Math.abs(nx) > 0.5 ? tw / 2 : fonte * 0.45);

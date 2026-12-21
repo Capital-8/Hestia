@@ -2,8 +2,9 @@ import { gerarArmaduraEstrutural, isSlab, slabTypeThickness, type Project, type 
 import type { Vec2 } from '@hestia/geom';
 import { chaveOpcoes, comCache } from './cacheDetalhe.ts';
 import { chamadaDaPosicao } from './chamadas.ts';
+import { cotasComPernas, formaDaPosicao } from './formaTrechos.ts';
 import { extensao, montarBase, type BaseElemento, type GrupoBarras } from './baseElemento.ts';
-import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoCota, textoCotaMm } from './estilo.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoCota, textoCotaMm, textoTrecho } from './estilo.ts';
 import { desenhosDeDobramento } from './formaDetalhe.ts';
 import { Pincel } from './pincel.ts';
 import { blocoDe, comporBlocosEmLinhas, comporBlocosQuebrando } from './compor.ts';
@@ -13,7 +14,7 @@ import { desenhosDasTabelas } from './tabelaFerrosDesenho.ts';
 import { marcaCorteGen } from './simbolos.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
 import type { DesenhoDetalhe, DetalheElemento, OpcoesDetalhe } from './tipos.ts';
-import { direcaoDoGrupo } from './sapataContexto.ts';
+import { direcaoDoGrupo, malhasPorDirecao } from './sapataContexto.ts';
 
 const E = ESTILO_DESENHO_DETALHAMENTO;
 
@@ -71,7 +72,7 @@ const faceDe = (g: GrupoBarras): 'sup' | 'inf' => {
 /** Planta 1:50 de uma face (positiva ou negativa) numa direção: barras, cota do trecho com a chamada, laje em círculo, seta da direção principal. */
 function desenharPlanta(c: ContextoLaje, face: 'sup' | 'inf', dir: 'u' | 'v'): DesenhoDetalhe | null {
   const { lang, perfil } = c.base;
-  const grupos = c.base.grupos.filter((g) => g.posicao.papel === 'malha' && faceDe(g) === face && direcaoDoGrupo(g) === dir);
+  const grupos = malhasPorDirecao(c.base.grupos).filter((g) => faceDe(g) === face && direcaoDoGrupo(g) === dir);
   if (grupos.length === 0) return null;
   const p = new Pincel(c.escalaPlanta, perfil);
   p.preencher(c.contorno, p.paleta.concreto);
@@ -85,21 +86,24 @@ function desenharPlanta(c: ContextoLaje, face: 'sup' | 'inf', dir: 'u' | 'v'): D
     ord.forEach((b) => {
       const e = extensao(b, dir);
       const k = extensao(b, cruz).min;
-      p.linha('estribo', dir === 'u' ? [{ x: e.min, y: k }, { x: e.max, y: k }] : [{ x: k, y: e.min }, { x: k, y: e.max }]);
+      // Cor da posição (a mesma da tabela), em traço fino; a representativa vai grossa.
+      p.linha('barra-interna', dir === 'u' ? [{ x: e.min, y: k }, { x: e.max, y: k }] : [{ x: k, y: e.min }, { x: k, y: e.max }], face === 'sup' ? { cor: p.paleta.negativa } : {});
     });
     const rep = ord[Math.floor(ord.length / 2)]!;
     const e = extensao(rep, dir);
     const k = extensao(rep, cruz).min;
     p.linha(face === 'sup' ? 'barra-negativa' : 'barra', dir === 'u' ? [{ x: e.min, y: k }, { x: e.max, y: k }] : [{ x: k, y: e.min }, { x: k, y: e.max }]);
-    const txt = chamadaDaPosicao(g.posicao, lang);
-    const reto = textoCota(e.max - e.min);
-    const perna = Math.min(...g.posicao.forma.cotasMm);
+    const txt = chamadaDaPosicao(g.posicao, lang, g.barras.length);
+    // Trecho e perna escritos = os do detalhe de dobramento da posição (somam o C da chamada).
+    const cotas = cotasComPernas(formaDaPosicao(rep.barra, g.posicao.comprimentoUnitarioCm));
+    const reto = cotas ? textoTrecho(cotas.principal, lang) : '';
+    const perna = cotas ? (cotas.inicio ?? cotas.fim) : undefined;
     if (dir === 'u') {
       const xm = (e.min + e.max) / 2;
       p.preencher([{ x: xm - p.m(larguraTextoMm(txt, E.texto.corpoMm)) / 2, y: k - p.m(0.5) }, { x: xm + p.m(larguraTextoMm(txt, E.texto.corpoMm)) / 2, y: k - p.m(0.5) }, { x: xm + p.m(larguraTextoMm(txt, E.texto.corpoMm)) / 2, y: k + p.m(E.texto.corpoMm + 1.2) }, { x: xm - p.m(larguraTextoMm(txt, E.texto.corpoMm)) / 2, y: k + p.m(E.texto.corpoMm + 1.2) }], p.paleta.concreto);
       p.textoSobre(xm, k, txt, { center: true });
       p.textoSob(xm, k, reto, { center: true });
-      if (g.posicao.forma.codigo === 'U' && perna > 0) p.texto({ x: e.min + p.m(1.5), y: k - p.m(3) }, textoCotaMm(perna, lang), { fontMm: E.texto.notaMm });
+      if (perna !== undefined) p.texto({ x: e.min + p.m(1.5), y: k - p.m(3) }, textoTrecho(perna, lang), { fontMm: E.texto.notaMm });
     } else {
       p.texto({ x: k + p.m(1.5), y: (e.min + e.max) / 2 }, txt);
       p.texto({ x: k + p.m(1.5), y: (e.min + e.max) / 2 - p.m(E.texto.corpoMm * 1.3) }, reto, { fontMm: E.texto.notaMm });
@@ -148,17 +152,17 @@ function desenharCorte(c: ContextoLaje, eixo: 'u' | 'v' = 'u'): DesenhoDetalhe {
   p.linha('contorno-concreto', [corpo[0]!, corpo[1]!, corpo[2]!, corpo[3]!]);
   p.ruptura(-p.m(0.001), 0, 0);
   const alvos: { texto: string; ponto: Vec2 }[] = [];
-  for (const g of c.base.grupos.filter((q) => q.posicao.papel === 'malha')) {
+  for (const g of malhasPorDirecao(c.base.grupos)) {
     const dir = direcaoDoGrupo(g);
     const b = g.barras[0]!;
     const z = b.pts.reduce((a, q) => a + q.z, 0) / b.pts.length;
     if (dir === eixo) {
       p.linha(z > c.espessura / 2 ? 'barra-negativa' : 'barra', [{ x: 0.02, y: z }, { x: W - 0.02, y: z }]);
-      alvos.push({ texto: chamadaDaPosicao(g.posicao, lang), ponto: { x: W - 0.02, y: z } });
+      alvos.push({ texto: chamadaDaPosicao(g.posicao, lang, g.barras.length), ponto: { x: W - 0.02, y: z } });
     } else {
       const us = g.barras.map((q) => q.pts[0]![eixo]).filter((x) => x >= 0 && x <= W).sort((a, b) => a - b);
       for (const x of us) p.ponto({ x, y: z }, b.barra.raioM ?? b.barra.bitolaMm / 2000, z > c.espessura / 2 ? p.paleta.negativa : p.paleta.barra);
-      if (us.length) alvos.push({ texto: chamadaDaPosicao(g.posicao, lang), ponto: { x: us[us.length - 1]!, y: z } });
+      if (us.length) alvos.push({ texto: chamadaDaPosicao(g.posicao, lang, g.barras.length), ponto: { x: us[us.length - 1]!, y: z } });
     }
   }
   p.cotaV(0, T, -p.m(6), textoCota(T), { lado: 'esq' });

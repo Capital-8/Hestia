@@ -3,6 +3,7 @@ import { beamProfileRingSZ, type ArmaduraBarra } from '@hestia/model';
 import { ESTILO_DESENHO_DETALHAMENTO, textoBitola, textoCota, larguraTextoMm } from './estilo.ts';
 import { chamadaDaPosicao } from './chamadas.ts';
 import { desenharEstriboDesdobrado } from './formaEstribo.ts';
+import { cotasDoEstribo, formaDaPosicao } from './formaTrechos.ts';
 import { Pincel } from './pincel.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
 import type { DesenhoDetalhe } from './tipos.ts';
@@ -132,15 +133,8 @@ export function desenharCorte(c: ContextoViga, corte: CorteViga): DesenhoDetalhe
     const barra = est.barra.barra;
     const gancho = barra.ganchos?.[0];
     const caminho = est.barra.pts.map((q) => ({ x: -q.n, y: q.h }));
-    const r = desenharEstriboDesdobrado(
-      p,
-      caminho,
-      cx,
-      yAbaixo,
-      { larguraMm: forma.cotasMm[0] ?? 0, alturaMm: forma.cotasMm[1] ?? 0, anguloGancho: gancho?.anguloGraus ?? 0 },
-      (gancho?.comprimentoRetoM ?? 0) * 1000,
-      c.lang,
-    );
+    const cotas = cotasDoEstribo(formaDaPosicao(barra, est.e.posicao.comprimentoUnitarioCm), forma.cotasMm[0] ?? 0, forma.cotasMm[1] ?? 0);
+    const r = desenharEstriboDesdobrado(p, caminho, cx, yAbaixo, { cotas, anguloGancho: gancho?.anguloGraus ?? 0, lang: c.lang });
     const chamada = chamadaDaPosicao(est.e.posicao, c.lang, est.n, espacamentoNominalCm(est.zona, est.e.posicao.espacamentoCm));
     p.texto({ x: cx, y: r.yMin - p.m(E.texto.corpoMm * 0.8) }, chamada, { center: true });
     yAbaixo = r.yMin;

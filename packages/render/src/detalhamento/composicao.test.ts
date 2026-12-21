@@ -52,10 +52,12 @@ describe('composição contínua do detalhamento: todo tipo de peça', () => {
         expect(Number(anel[3]) + Number(anel[4]), f.id).toBe(Number(anel[2]));
         continue;
       }
-      const soma = textos.find((t) => /^C = \d+(?: \+ \d+)* = \d+ cm/.test(t));
+      // Trecho com meio centímetro (lados iguais dividindo 1 cm) sai com a vírgula do idioma: 34,5.
+      const re = /^C = (\d+(?:[.,]5)?(?: \+ \d+(?:[.,]5)?)*) = (\d+) cm/;
+      const soma = textos.find((t) => re.test(t));
       expect(soma, f.id).toBeDefined();
-      const m = /^C = (\d+(?: \+ \d+)*) = (\d+) cm/.exec(soma!)!;
-      const parcelas = m[1]!.split(' + ').map(Number);
+      const m = re.exec(soma!)!;
+      const parcelas = m[1]!.split(' + ').map((v) => Number(v.replace(',', '.')));
       expect(parcelas.reduce((s, q) => s + q, 0), f.id).toBe(Number(m[2]));
     }
   });

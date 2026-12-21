@@ -96,6 +96,8 @@ export function desenharGanchosDe(bitolas: readonly number[], c: { lang: Lang; p
   });
   const yFim = yTab - todas.length * rowH;
   p.seg('tabela', { x: x0, y: yFim }, { x: x0 + 4 * colW, y: yFim });
+  // a, b, c são só o trecho reto depois da curva; a cota de trecho de cada posição inclui a curva (detalhe de dobramento).
+  p.texto({ x: x0, y: yFim - p.m(E.texto.notaMm + 1.6) }, tx(c.lang, 'ganchoTrechoReto'), { fontMm: E.texto.notaMm });
   for (let j = 0; j <= 4; j++) p.seg('tabela', { x: x0 + j * colW, y: yTab }, { x: x0 + j * colW, y: yFim });
   void larguraTextoMm;
   const cb = p.caixa();

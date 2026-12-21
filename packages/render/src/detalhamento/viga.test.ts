@@ -76,8 +76,11 @@ describe('elevação: estribos, apoios e chamadas', () => {
     const t = textos(des('v1', 'elevacao'));
     expect(t).toContain('2 N2 ø10.0 C=417');
     expect(t).toContain('3 N3 ø12.5 C=422');
-    expect(t).toContain('389');
-    expect(t.filter((x) => x === '10').length).toBeGreaterThanOrEqual(2);
+    // O trecho reto escrito é o do detalhe de dobramento (com meio arco de cada dobra), não a medida do desenho.
+    expect(t).not.toContain('389');
+    expect(t).toContain('392');
+    // Pernas também: a mesma cota do detalhe (12, com meia curva), e não os 10 de reta medidos no desenho.
+    expect(t.filter((x) => x === '12').length).toBeGreaterThanOrEqual(2);
   });
 
   it('pilares de apoio nomeados, vão livre, seção e nota de cotas', () => {
@@ -143,7 +146,7 @@ describe('cortes: preenchimento, barras e legendas', () => {
 describe('forma desdobrada e ganchos', () => {
   it('estribo desdobrado traz a geometria real da barra, cotas reais e o ângulo do gancho', () => {
     const c = des('v1', 'corte-A');
-    expect(textos(c)).toEqual(expect.arrayContaining(['9.5', '34.5', '135°']));
+    expect(textos(c)).toEqual(expect.arrayContaining(['9', '34.5', '135°']));
     const forma = c.lista.strokes.find((s) => s.role === 'forma')!;
     expect(forma.pts.length).toBeGreaterThan(20);
   });

@@ -1,10 +1,10 @@
 import type { Vec2 } from '@hestia/geom';
 import { posicoesComBarrasDoElemento, type ArmaduraBarra, type Id, type PosicaoBarra, type Project } from '@hestia/model';
 import type { Lang } from '../i18n.ts';
-import { chamadaDaPosicao } from './chamadas.ts';
-import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, type PapelTraco, type PerfilCor } from './estilo.ts';
+import { chamadaDaPosicao, papelDaPosicao } from './chamadas.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoTrecho, type PapelTraco, type PerfilCor } from './estilo.ts';
 import { arcoDeAngulo } from './formaBarra.ts';
-import { formaTrechosDaBarra, type FormaTrechos } from './formaTrechos.ts';
+import { formaDaPosicao, type FormaTrechos } from './formaTrechos.ts';
 import { arredondar } from './geometriaBarra.ts';
 import { Pincel } from './pincel.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
@@ -27,13 +27,13 @@ const numeroBr = (v: number, lang: Lang, casas = 1): string => {
  * dos trechos que fecha com o comprimento total. Em escala própria quando os trechos curtos ainda ficam legíveis; senão
  * os comprimentos são comprimidos (SEM ESCALA) e só os ângulos são reais.
  */
-export function desenharDetalheDobramento(posicao: PosicaoBarra, barra: ArmaduraBarra, lang: Lang, perfil: PerfilCor): DesenhoDetalhe | null {
-  const f = formaTrechosDaBarra(barra);
+export function desenharDetalheDobramento(posicao: PosicaoBarra, barra: ArmaduraBarra, lang: Lang, perfil: PerfilCor, negativa = false): DesenhoDetalhe | null {
+  const f = formaDaPosicao(barra, posicao.comprimentoUnitarioCm);
   if (!f) return null;
   if (f.anelRaioM) return desenharAnel(posicao, f, { raioM: f.anelRaioM }, lang, perfil);
   const n = f.trechos.length;
   const nome = `N${posicao.numero}`;
-  const papel: PapelTraco = posicao.papel === 'arranque' ? 'barra-arranque' : posicao.papel === 'estribo' || posicao.papel === 'estriboVertical' ? 'estribo-corte' : 'barra';
+  const papel: PapelTraco = papelDaPosicao(posicao, barra, negativa);
 
   // Direção de cada trecho no plano desdobrado (vem dos vértices da forma); o comprimento de exibição depende da escala.
   const angs = f.trechos.map((_, k) => Math.atan2(f.vertices[k + 1]!.y - f.vertices[k]!.y, f.vertices[k + 1]!.x - f.vertices[k]!.x));
@@ -90,7 +90,7 @@ export function desenharDetalheDobramento(posicao: PosicaoBarra, barra: Armadura
       nx = -nx;
       ny = -ny;
     }
-    const txt = String(f.trechos[k]!.cm);
+    const txt = textoTrecho(f.trechos[k]!.cm, lang);
     // Dois ganchos iguais sobrepostos (estribo): a cota é escrita uma só vez.
     if (textosFeitos.some((q) => q.t === txt && Math.hypot(q.x - mx, q.y - my) < p.m(8))) continue;
     textosFeitos.push({ x: mx, y: my, t: txt });
@@ -119,7 +119,7 @@ export function desenharDetalheDobramento(posicao: PosicaoBarra, barra: Armadura
 
   // Legenda: chamada completa, soma dos trechos (fecha com o comprimento total) e raio da dobra.
   const cb = p.caixa();
-  const soma = `C = ${f.trechos.map((t) => t.cm).join(' + ')} = ${f.totalCm} cm`;
+  const soma = `C = ${f.trechos.map((t) => textoTrecho(t.cm, lang)).join(' + ')} = ${f.totalCm} cm`;
   const raioTxt = f.dobras.some((d) => !d.desvio) ? `  R = ${numeroBr(raio * 100, lang, 1)} cm` : '';
   const xc = (cb.minX + cb.maxX) / 2;
   let y = cb.minY - p.m(2.2);
@@ -136,11 +136,11 @@ export function desenharDetalheDobramento(posicao: PosicaoBarra, barra: Armadura
  * Um detalhe de dobramento para cada posição distinta do elemento (reta, com dobra, estribo, gancho, desvio, pé de
  * arranque), agrupado junto da tabela de ferros. A tabela de ferros do app é a fonte: nada é recalculado aqui.
  */
-export function desenhosDeDobramento(project: Project, elementoId: Id, lang: Lang, perfil: PerfilCor): DesenhoDetalhe[] {
+export function desenhosDeDobramento(project: Project, elementoId: Id, lang: Lang, perfil: PerfilCor, negativas?: ReadonlySet<string>): DesenhoDetalhe[] {
   const out: DesenhoDetalhe[] = [];
   for (const { posicao, barra } of posicoesComBarrasDoElemento(project, elementoId)) {
     if (!barra) continue;
-    const d = desenharDetalheDobramento(posicao, barra, lang, perfil);
+    const d = desenharDetalheDobramento(posicao, barra, lang, perfil, negativas?.has(posicao.chave));
     if (d) out.push(d);
   }
   return out;

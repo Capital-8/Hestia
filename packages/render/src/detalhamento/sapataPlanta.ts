@@ -1,5 +1,5 @@
 import type { Vec2 } from '@hestia/geom';
-import { chamadaDaPosicao } from './chamadas.ts';
+import { chamadaDaPosicao, papelDaPosicao } from './chamadas.ts';
 import { ESTILO_DESENHO_DETALHAMENTO, textoCota } from './estilo.ts';
 import { Pincel } from './pincel.ts';
 import { marcaCorteGen } from './simbolos.ts';
@@ -33,7 +33,10 @@ export function desenharPlantaSapata(c: ContextoSapata): DesenhoDetalhe {
       const e = extensao(b, dir);
       const k = extensao(b, cruz).min;
       const pts: Vec2[] = dir === 'u' ? [{ x: e.min, y: k }, { x: e.max, y: k }] : [{ x: k, y: e.min }, { x: k, y: e.max }];
-      p.linha(i === 0 || i === ord.length - 1 ? 'barra' : 'estribo', pts);
+      // Todas as barras na cor da posição (a mesma da tabela); as das bordas grossas.
+      const papel = papelDaPosicao(g.posicao, b.barra);
+      const borda = i === 0 || i === ord.length - 1;
+      p.linha(borda ? papel : 'barra-interna', pts, !borda && papel === 'barra-negativa' ? { cor: p.paleta.negativa } : {});
     });
   }
 
@@ -65,7 +68,7 @@ export function desenharPlantaSapata(c: ContextoSapata): DesenhoDetalhe {
     const dir = direcaoDoGrupo(g);
     const cruz = dir === 'u' ? 'v' : 'u';
     const ks = g.barras.map((b) => extensao(b, cruz).min).sort((a, b) => a - b);
-    const txt = chamadaDaPosicao(g.posicao, lang);
+    const txt = chamadaDaPosicao(g.posicao, lang, g.barras.length);
     if (dir === 'u') {
       const x = maxU + p.m(8 + nDir * 0);
       p.cotaV(ks[0]!, ks[ks.length - 1]!, x, txt, { xRef: maxU });

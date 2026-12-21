@@ -43,14 +43,109 @@ const graus = (rad: number): number => (rad * 180) / Math.PI;
 
 const CACHE = new WeakMap<object, FormaTrechos | null>();
 
-/** Distribui inteiros pelo maior resto para que a soma seja `alvo`. */
+/**
+ * Distribui inteiros pelo maior resto para que a soma seja `alvo`. Trechos de mesmo comprimento (lados opostos de um
+ * estribo, as duas pernas de um U) sobem juntos: quando sobra 1 cm para um par, cada um leva meio centímetro (34,5 + 34,5),
+ * para lados iguais nunca saírem com cotas diferentes.
+ */
 function fechaConta(valores: readonly number[], alvo: number): number[] {
-  const base = valores.map((v) => Math.floor(v));
+  const base = valores.map((v) => Math.floor(v + 1e-6));
   let falta = alvo - base.reduce((s, v) => s + v, 0);
-  const ordem = valores.map((v, i) => ({ i, r: v - Math.floor(v) })).sort((a, b) => b.r - a.r);
+  const grupos: { r: number; v: number; ids: number[] }[] = [];
+  valores.forEach((v, i) => {
+    const g = grupos.find((x) => Math.abs(x.v - v) < 0.06);
+    if (g) g.ids.push(i);
+    else grupos.push({ r: v - base[i]!, v, ids: [i] });
+  });
+  grupos.sort((a, b) => b.r - a.r || b.v - a.v);
+  for (const g of grupos) {
+    if (falta < g.ids.length) continue;
+    for (const i of g.ids) base[i]! += 1;
+    falta -= g.ids.length;
+  }
+  if (falta === 1) {
+    const par = grupos.find((g) => g.ids.length === 2 && g.r > 1e-6);
+    if (par) {
+      for (const i of par.ids) base[i]! += 0.5;
+      falta = 0;
+    }
+  }
+  // Sobra que não fecha em grupos inteiros (ou diferença maior que 1 cm): vai de um em um, do maior trecho para o menor.
+  const ordem = valores.map((v, i) => ({ i, v })).sort((a, b) => b.v - a.v);
   for (let k = 0; falta > 0 && ordem.length > 0; k = (k + 1) % ordem.length, falta--) base[ordem[k]!.i]! += 1;
-  for (let k = ordem.length - 1; falta < 0 && ordem.length > 0; k = (k - 1 + ordem.length) % ordem.length, falta++) if (base[ordem[k]!.i]! > 0) base[ordem[k]!.i]! -= 1;
+  for (let k = 0; falta < 0 && ordem.length > 0; k = (k + 1) % ordem.length) {
+    if (base[ordem[k]!.i]! <= 0) continue;
+    base[ordem[k]!.i]! -= 1;
+    falta++;
+  }
   return base;
+}
+
+const AJUSTADAS = new WeakMap<object, Map<number, FormaTrechos>>();
+
+/**
+ * A forma da barra com os trechos fechando EXATAMENTE o comprimento unitário (cm) da posição: é a fonte única das cotas
+ * de trecho (detalhe de dobramento, tabela, elevação, seção e planta), para nenhum desenho mostrar número que não soma.
+ */
+export function formaDaPosicao(barra: Parameters<typeof formaTrechosDaBarra>[0], comprimentoCm: number): FormaTrechos | null {
+  const f = formaTrechosDaBarra(barra);
+  if (!f || f.totalCm === comprimentoCm) return f;
+  let porCm = AJUSTADAS.get(barra);
+  if (!porCm) AJUSTADAS.set(barra, (porCm = new Map()));
+  let r = porCm.get(comprimentoCm);
+  if (!r) {
+    const cms = fechaConta(f.trechos.map((t) => t.mm / 10), comprimentoCm);
+    r = { ...f, totalCm: comprimentoCm, trechos: f.trechos.map((t, k) => ({ mm: t.mm, cm: cms[k]! })) };
+    porCm.set(comprimentoCm, r);
+  }
+  return r;
+}
+
+/** Cotas de uma barra longitudinal com até duas pernas: trecho principal e pernas (cm), na ordem dos pontos da barra. */
+export interface CotasPernas {
+  inicio?: number;
+  principal: number;
+  fim?: number;
+}
+
+/** `null` quando a forma tem mais de três trechos ou é um anel (aí só o detalhe de dobramento a descreve). */
+export function cotasComPernas(f: FormaTrechos | null): CotasPernas | null {
+  if (!f || f.anelRaioM || f.trechos.length > 3) return null;
+  const t = f.trechos;
+  let main = 0;
+  t.forEach((x, k) => {
+    if (x.mm > t[main]!.mm) main = k;
+  });
+  if (t.length === 3) main = 1;
+  return {
+    principal: t[main]!.cm,
+    ...(main > 0 ? { inicio: t[main - 1]!.cm } : {}),
+    ...(main + 1 < t.length ? { fim: t[main + 1]!.cm } : {}),
+  };
+}
+
+/** Cotas de um estribo retangular: os dois lados de cada direção (cm) e os ganchos. `null` para outra forma. */
+export interface CotasEstribo {
+  larguras: number[];
+  alturas: number[];
+  ganchos: number[];
+}
+
+export function cotasDoEstribo(f: FormaTrechos | null, larguraMm: number, alturaMm: number): CotasEstribo | null {
+  if (!f || f.anelRaioM || (f.trechos.length !== 4 && f.trechos.length !== 6)) return null;
+  const com = f.trechos.length === 6;
+  const lados = com ? f.trechos.slice(1, 5) : f.trechos;
+  const a = [lados[0]!, lados[2]!];
+  const b = [lados[1]!, lados[3]!];
+  const aMaior = a[0]!.mm + a[1]!.mm >= b[0]!.mm + b[1]!.mm;
+  const maiores = (aMaior ? a : b).map((t) => t.cm);
+  const menores = (aMaior ? b : a).map((t) => t.cm);
+  const emPe = alturaMm >= larguraMm;
+  return {
+    alturas: emPe ? maiores : menores,
+    larguras: emPe ? menores : maiores,
+    ganchos: com ? [f.trechos[0]!.cm, f.trechos[5]!.cm] : [],
+  };
 }
 
 /**
@@ -124,6 +219,19 @@ function calcular(barra: { pontos: readonly (readonly [number, number, number])[
   const ultimoEl = els[els.length - 1]!;
   if (primeiroEl.tipo === 'arco') trechosMm[0]! += primeiroEl.l * 1000;
   if (ultimoEl.tipo === 'arco') trechosMm[trechosMm.length - 1]! += ultimoEl.l * 1000;
+  // Estribo fechado com ganchos: o lado vizinho do gancho ganharia meia curva a mais que o lado oposto; essa sobra é do
+  // gancho (é nele que se mede), e os lados opostos saem com a mesma cota.
+  if (trechosMm.length === 6) {
+    const iguala = (lado: number, oposto: number, gancho: number): void => {
+      const sobra = trechosMm[lado]! - trechosMm[oposto]!;
+      if (sobra > 0 && sobra < 20) {
+        trechosMm[lado]! -= sobra;
+        trechosMm[gancho]! += sobra;
+      }
+    };
+    iguala(1, 3, 0);
+    iguala(4, 2, 5);
+  }
   const normal = (() => {
     let melhor: V3 = [0, 0, 0];
     for (let k = 0; k + 1 < retos.length; k++) {

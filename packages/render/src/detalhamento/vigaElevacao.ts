@@ -1,5 +1,5 @@
 import type { Vec2 } from '@hestia/geom';
-import { ESTILO_DESENHO_DETALHAMENTO, textoCota, textoEspacamento, textoSecao, larguraTextoMm } from './estilo.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, textoCota, textoEspacamento, textoSecao, larguraTextoMm, textoTrecho } from './estilo.ts';
 import { chamadaDaPosicao } from './chamadas.ts';
 import { Pincel } from './pincel.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
@@ -114,7 +114,8 @@ function linhaDeBarra(p: Pincel, l: LinhaBarra, y: number, acima: boolean, lang:
   if (l.perna1 > 0) pts.push({ x: s1, y: y + dir * l.perna1 });
   p.linha(neg ? 'barra-negativa' : 'barra', pts);
   const xm = (s0 + s1) / 2;
-  const reto = textoCota(l.retoM);
+  // Trechos escritos = os do detalhe de dobramento (somam o C da chamada); nunca a medida projetada do desenho.
+  const reto = l.cotas ? textoTrecho(l.cotas.reto, lang) : '';
   const chamada = l.face === 'pele' ? `${chamadaDaPosicao(l.posicao, lang)} (${tx(lang, 'pele')})` : chamadaDaPosicao(l.posicao, lang);
   if (acima) {
     p.textoSobre(xm, y, chamada, { center: true });
@@ -125,11 +126,11 @@ function linhaDeBarra(p: Pincel, l: LinhaBarra, y: number, acima: boolean, lang:
   }
   const gap = p.m(1);
   const meio = (perna: number): number => y + (dir * perna) / 2 - p.m(E.texto.corpoMm * 0.37);
-  if (l.perna0 > 0) {
-    const t = textoCota(l.perna0);
+  if (l.perna0 > 0 && l.cotas?.perna0 !== undefined) {
+    const t = textoTrecho(l.cotas.perna0, lang);
     p.texto({ x: s0 - gap - p.m(larguraTextoMm(t, E.texto.corpoMm)), y: meio(l.perna0) }, t);
   }
-  if (l.perna1 > 0) p.texto({ x: s1 + gap, y: meio(l.perna1) }, textoCota(l.perna1));
+  if (l.perna1 > 0 && l.cotas?.perna1 !== undefined) p.texto({ x: s1 + gap, y: meio(l.perna1) }, textoTrecho(l.cotas.perna1, lang));
   // Barra que não chega ao eixo do apoio: cota da distância do eixo até a ponta, do lado do texto do trecho reto.
   const yd = y + (acima ? -p.m(5.2) : p.m(5.2));
   if (neg) {
@@ -152,6 +153,20 @@ function marcaDeCorte(p: Pincel, c: ContextoViga, id: string, s: number, y: numb
   p.texto({ x: s + p.m(6.2), y: topo - p.m(E.texto.corpoMm * 0.37) }, id);
   void c;
 }
+
+/** A linha é uma das negativas lançadas sobre apoio? Devolve a posição do eixo do apoio. */
+function negativaDaLinha(c: ContextoViga, l: LinhaBarra): { s: number } | undefined {
+  if (l.face !== 'sup') return undefined;
+  for (const n of c.negativas) {
+    const ini = Math.max(0, n.negativa.s - n.negativa.esquerdaM);
+    const fim = Math.min(c.q.L, n.negativa.s + n.negativa.direitaM);
+    if (Math.abs(l.sMin - ini) < 0.06 && Math.abs(l.sMax - fim) < 0.06 && l.posicao.bitolaMm === n.negativa.bitolaMm) return { s: n.apoio?.s ?? n.negativa.s };
+  }
+  return undefined;
+}
+
+/** Chaves das posições que são negativas (cor própria também na tabela e no dobramento). */
+export const chavesNegativas = (c: ContextoViga): ReadonlySet<string> => new Set(c.linhas.filter((l) => negativaDaLinha(c, l)).map((l) => l.posicao.chave));
 
 /** Elevação longitudinal da viga: corpo e pilares, barras e estribos nos lugares reais, chamadas e cotas. */
 export function desenharElevacao(c: ContextoViga): DesenhoDetalhe {
@@ -217,15 +232,7 @@ export function desenharElevacao(c: ContextoViga): DesenhoDetalhe {
   const sup = c.linhas.filter((l) => l.face !== 'inf').sort((a, b) => (a.face === 'pele' ? -1 : 0) - (b.face === 'pele' ? -1 : 0) || a.retoM - b.retoM);
   const inf = c.linhas.filter((l) => l.face === 'inf').sort((a, b) => a.retoM - b.retoM);
   let yTopo = H + p.m(FOLGA_CORPO_MM) - p.m(1);
-  const negDaLinha = (l: LinhaBarra): { s: number } | undefined => {
-    if (l.face !== 'sup') return undefined;
-    for (const n of c.negativas) {
-      const ini = Math.max(0, n.negativa.s - n.negativa.esquerdaM);
-      const fim = Math.min(q.L, n.negativa.s + n.negativa.direitaM);
-      if (Math.abs(l.sMin - ini) < 0.06 && Math.abs(l.sMax - fim) < 0.06 && l.posicao.bitolaMm === n.negativa.bitolaMm) return { s: n.apoio?.s ?? n.negativa.s };
-    }
-    return undefined;
-  };
+  const negDaLinha = (l: LinhaBarra): { s: number } | undefined => negativaDaLinha(c, l);
   const alcas: AlcaDetalhe[] = [];
   for (const l of sup) {
     const neg = negDaLinha(l);

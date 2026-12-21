@@ -1,5 +1,6 @@
 import type { Vec2 } from '@hestia/geom';
-import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoCotaMm } from './estilo.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoCotaMm, textoTrecho } from './estilo.ts';
+import type { CotasEstribo } from './formaTrechos.ts';
 import type { Lang } from '../i18n.ts';
 import type { Pincel } from './pincel.ts';
 
@@ -9,9 +10,9 @@ const E = ESTILO_DESENHO_DETALHAMENTO;
 export const AMPLIACAO_FORMA = 2.5;
 
 export interface DadosEstribo {
-  /** Cotas A (largura) e B (altura) do eixo da barra, em mm, vindas da tabela de ferros. */
-  larguraMm: number;
-  alturaMm: number;
+  /** Cotas dos trechos (cm) da barra desdobrada, as mesmas do detalhe de dobramento; `null` = sem cotas de trecho. */
+  cotas: CotasEstribo | null;
+  lang?: Lang;
   /** Ângulo de gancho da ponta inicial (graus), do metadado da barra; 0 = sem gancho. */
   anguloGancho: number;
   /** Ampliação da forma desdobrada em relação à escala do desenho (padrão `AMPLIACAO_FORMA`). */
@@ -26,7 +27,7 @@ function interseccao(p0: Vec2, d0: Vec2, p1: Vec2, d1: Vec2): Vec2 | null {
 }
 
 /** Marca o ângulo de um gancho: arco entre o prolongamento do trecho principal e a perna, com o valor do ângulo. */
-function marcarGancho(p: Pincel, pts: readonly Vec2[], angulo: number, pernaMm: number, lang: Lang): void {
+function marcarGancho(p: Pincel, pts: readonly Vec2[], angulo: number, perna: string): void {
   if (pts.length < 4 || angulo <= 0) return;
   const t0 = pts[0]!;
   const t1 = pts[1]!;
@@ -64,21 +65,21 @@ function marcarGancho(p: Pincel, pts: readonly Vec2[], angulo: number, pernaMm: 
   const tAng = `${angulo}°`;
   const larg = p.m(larguraTextoMm(tAng, E.texto.notaMm));
   p.texto({ x: v.x + bis.x * rt - (bis.x < 0 ? larg : 0), y: v.y + bis.y * rt - p.m(E.texto.notaMm * 0.37) }, tAng, { fontMm: E.texto.notaMm });
-  if (pernaMm > 0) {
+  if (perna) {
     // A cota da perna fica logo depois da ponta da perna, no espaço livre de dentro do estribo.
     const fora = { x: t0.x - v.x, y: t0.y - v.y };
     const lf = Math.hypot(fora.x, fora.y) || 1;
     const ponto = { x: t0.x + (fora.x / lf) * p.m(2.8), y: t0.y + (fora.y / lf) * p.m(2.8) - p.m(E.texto.notaMm * 0.37) };
-    p.texto(ponto, textoCotaMm(pernaMm, lang), { fontMm: E.texto.notaMm, center: true });
+    p.texto(ponto, perna, { fontMm: E.texto.notaMm, center: true });
   }
 }
 
 /**
  * Estribo desdobrado desenhado com a geometria real da barra gerada pelo app (caminho, dobras e ganchos), ampliado
- * `AMPLIACAO_FORMA` vezes, com as cotas reais A e B e o ângulo do gancho. Alinha o topo em `yTopo` e centra em `cx`.
+ * `AMPLIACAO_FORMA` vezes, com a cota de cada lado igual à do detalhe de dobramento e o ângulo do gancho. Alinha o topo em `yTopo` e centra em `cx`.
  * Devolve a altura ocupada (m) para o chamador empilhar o texto da chamada.
  */
-export function desenharEstriboDesdobrado(p: Pincel, caminho: readonly Vec2[], cx: number, yTopo: number, d: DadosEstribo, pernaMm: number, lang: Lang): { yMin: number } {
+export function desenharEstriboDesdobrado(p: Pincel, caminho: readonly Vec2[], cx: number, yTopo: number, d: DadosEstribo): { yMin: number } {
   let minX = Infinity;
   let maxX = -Infinity;
   let minY = Infinity;
@@ -96,16 +97,24 @@ export function desenharEstriboDesdobrado(p: Pincel, caminho: readonly Vec2[], c
   const bx0 = cx - ((maxX - minX) / 2) * k;
   const bx1 = cx + ((maxX - minX) / 2) * k;
   const by1 = yTopo - (maxY - minY) * k;
-  p.cotaH(bx0, bx1, by1 - p.m(3.2), textoCotaMm(d.larguraMm, lang), { abaixo: true });
-  const ganchoNaDireita = (pts[0]?.x ?? cx) > cx;
-  if (ganchoNaDireita) p.cotaV(by1, yTopo, bx0 - p.m(4), textoCotaMm(d.alturaMm, lang), { lado: 'esq' });
-  else p.cotaV(by1, yTopo, bx1 + p.m(4), textoCotaMm(d.alturaMm, lang));
-  marcarGancho(p, pts, d.anguloGancho, pernaMm, lang);
+  const c = d.cotas;
+  if (c) {
+    const ganchoNaDireita = (pts[0]?.x ?? cx) > cx;
+    const lado = (v: number, direita: boolean): void => {
+      if (direita) p.cotaV(by1, yTopo, bx1 + p.m(4), textoTrecho(v, d.lang));
+      else p.cotaV(by1, yTopo, bx0 - p.m(4), textoTrecho(v, d.lang), { lado: 'esq' });
+    };
+    p.cotaH(bx0, bx1, by1 - p.m(3.2), textoTrecho(c.larguras[0]!, d.lang), { abaixo: true });
+    if (c.larguras[1] !== c.larguras[0]) p.cotaH(bx0, bx1, yTopo + p.m(3.2), textoTrecho(c.larguras[1]!, d.lang));
+    lado(c.alturas[0]!, !ganchoNaDireita);
+    if (c.alturas[1] !== c.alturas[0]) lado(c.alturas[1]!, ganchoNaDireita);
+  }
+  marcarGancho(p, pts, d.anguloGancho, c ? [...new Set(c.ganchos)].map((v) => textoTrecho(v, d.lang)).join('/') : '');
   return { yMin: by1 - p.m(3.2) - p.m(E.texto.corpoMm + 1.5) };
 }
 
 /** Estribo circular desdobrado: o caminho real (arco e ganchos) ampliado, com a cota do diâmetro e o ângulo do gancho. */
-export function desenharEstriboCircular(p: Pincel, caminho: readonly Vec2[], cx: number, yTopo: number, d: { diametroMm: number; anguloGancho: number }, pernaMm: number, lang: Lang): { yMin: number } {
+export function desenharEstriboCircular(p: Pincel, caminho: readonly Vec2[], cx: number, yTopo: number, d: { diametroMm: number; anguloGancho: number }, lang: Lang): { yMin: number } {
   let minX = Infinity;
   let maxX = -Infinity;
   let minY = Infinity;
@@ -123,6 +132,6 @@ export function desenharEstriboCircular(p: Pincel, caminho: readonly Vec2[], cx:
   const bx1 = cx + ((maxX - minX) / 2) * k;
   const by1 = yTopo - (maxY - minY) * k;
   p.cotaH(bx0, bx1, by1 - p.m(3.2), `ø${textoCotaMm(d.diametroMm, lang)}`, { abaixo: true });
-  marcarGancho(p, pts, d.anguloGancho, pernaMm, lang);
+  marcarGancho(p, pts, d.anguloGancho, '');
   return { yMin: by1 - p.m(3.2) - p.m(E.texto.corpoMm + 1.5) };
 }

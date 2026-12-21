@@ -10,6 +10,7 @@ const TEXTOS = {
   ganchos: { pt: 'DETALHE DE GANCHOS', en: 'HOOK DETAIL', es: 'DETALLE DE GANCHOS', de: 'HAKENDETAIL', fr: 'DETAIL DES CROCHETS', it: 'DETTAGLIO DEI GANCI', pl: 'SZCZEGÓŁ HAKÓW' },
   ganchoEstribo: { pt: 'só estribo', en: 'stirrup only', es: 'solo estribo', de: 'nur Bügel', fr: 'étrier seulement', it: 'solo staffa', pl: 'tylko strzemię' },
   ganchoLaje: { pt: 'só laje', en: 'slab only', es: 'solo losa', de: 'nur Platte', fr: 'dalle seulement', it: 'solo solaio', pl: 'tylko płyta' },
+  ganchoTrechoReto: { pt: 'a, b, c: trecho reto após a curva', en: 'a, b, c: straight length after the bend', es: 'a, b, c: tramo recto después de la curva', de: 'a, b, c: gerades Stück nach der Biegung', fr: 'a, b, c : partie droite après la courbure', it: 'a, b, c: tratto retto dopo la curva', pl: 'a, b, c: odcinek prosty za gięciem' },
   bitolaCol: { pt: 'ø (mm)', en: 'ø (mm)', es: 'ø (mm)', de: 'ø (mm)', fr: 'ø (mm)', it: 'ø (mm)', pl: 'ø (mm)' },
   simbologia: { pt: 'TABELA DE SIMBOLOGIA PARA ARMAÇÃO', en: 'REINFORCEMENT SYMBOL TABLE', es: 'TABLA DE SIMBOLOGÍA DE ARMADURA', de: 'ZEICHENERKLÄRUNG BEWEHRUNG', fr: 'TABLEAU DE SYMBOLES DES ARMATURES', it: 'TABELLA SIMBOLOGIA ARMATURE', pl: 'TABELA OZNACZEŃ ZBROJENIA' },
   quantidade: { pt: 'QUANTIDADE', en: 'QUANTITY', es: 'CANTIDAD', de: 'ANZAHL', fr: 'QUANTITÉ', it: 'QUANTITÀ', pl: 'ILOŚĆ' },

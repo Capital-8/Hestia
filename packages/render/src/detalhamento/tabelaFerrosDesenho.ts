@@ -1,6 +1,7 @@
 import { formatarNumeroTabelaFerros, posicoesComBarrasDoElemento, posicoesDoElemento, tabelaFerrosDoProjeto, type ArmaduraBarra, type Id, type PosicaoBarra, type Project } from '@hestia/model';
+import { papelDaPosicao } from './chamadas.ts';
 import { alturaDaForma, desenharFormaNaCelula } from './formaCelula.ts';
-import { formaTrechosDaBarra, type FormaTrechos } from './formaTrechos.ts';
+import { formaDaPosicao, type FormaTrechos } from './formaTrechos.ts';
 import type { Lang } from '../i18n.ts';
 import { t } from '../i18n.ts';
 import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoBitola, type PerfilCor } from './estilo.ts';
@@ -21,6 +22,8 @@ export interface DadosTabelaElemento {
   areaFormaM2: number | null;
   /** Barra representativa de cada posição (chave), de onde sai a forma desdobrada com os trechos. */
   barras?: ReadonlyMap<string, ArmaduraBarra>;
+  /** Posições (chave) que são armadura negativa (vigas). */
+  negativas?: ReadonlySet<string>;
 }
 
 export function dadosTabelaElemento(project: Project, elementoId: Id, marca: string, lang: Lang): DadosTabelaElemento {
@@ -100,7 +103,7 @@ export function desenharTabelaFerros(d: DadosTabelaElemento, lang: Lang, perfil:
     const dela = d.posicoes.filter((q) => classe(q) === tb.material && q.bitolaMm === tb.bitolaMm).sort((a, b) => a.numero - b.numero);
     for (const q of dela) {
       const barra = d.barras?.get(q.chave);
-      const forma: FormaTrechos | null = barra ? formaTrechosDaBarra(barra) : null;
+      const forma: FormaTrechos | null = barra ? formaDaPosicao(barra, q.comprimentoUnitarioCm) : null;
       corpo.push({
         alturaMm: alturaDaForma(forma),
         celulas: [
@@ -111,7 +114,7 @@ export function desenharTabelaFerros(d: DadosTabelaElemento, lang: Lang, perfil:
             alinhar: 'dir',
             // Amostra da cor da família (pilar, arranque, estribo...) junto da posição, como nos desenhos.
             desenho: (pp, caixa) => {
-              const papel = q.papel === 'arranque' ? 'barra-arranque' : q.papel === 'estribo' || q.papel === 'estriboVertical' ? 'estribo-corte' : 'barra';
+              const papel = papelDaPosicao(q, barra, d.negativas?.has(q.chave));
               const ym = (caixa.y0 + caixa.y1) / 2;
               pp.seg(papel, { x: pp.m(caixa.x0 + 1.2), y: -pp.m(ym) }, { x: pp.m(caixa.x0 + 3.6), y: -pp.m(ym) }, { mm: 0.9 });
               const f = E.texto.corpoMm;
@@ -123,7 +126,7 @@ export function desenharTabelaFerros(d: DadosTabelaElemento, lang: Lang, perfil:
           { texto: String(q.comprimentoUnitarioCm), col: 4, alinhar: 'dir' },
           { texto: fmt(q.comprimentoTotalM, 2), col: 5, alinhar: 'dir' },
           { texto: fmt(q.pesoTotalKg, 2), col: 6, alinhar: 'dir' },
-          { texto: '', col: 7, desenho: (pp, caixa) => desenharFormaNaCelula(pp, forma, caixa, q.papel === 'arranque' ? 'barra-arranque' : q.papel === 'estribo' || q.papel === 'estriboVertical' ? 'estribo-corte' : 'barra') },
+          { texto: '', col: 7, desenho: (pp, caixa) => desenharFormaNaCelula(pp, forma, caixa, papelDaPosicao(q, barra, d.negativas?.has(q.chave)), lang) },
         ],
       });
     }
@@ -189,8 +192,8 @@ export function desenharTabelaPesos(d: DadosTabelaElemento, lang: Lang, perfil: 
 }
 
 /** As tabelas do elemento (relação do aço e tabela de pesos) e o detalhe de ganchos por bitola, no fim do conjunto de desenhos. */
-export function desenhosDasTabelas(project: Project, elementoId: Id, marca: string, lang: Lang, perfil: PerfilCor, perdaPct = 0, volumeAlternativoM3?: number, comGanchos = true): DesenhoDetalhe[] {
-  const d = dadosTabelaElemento(project, elementoId, marca, lang);
+export function desenhosDasTabelas(project: Project, elementoId: Id, marca: string, lang: Lang, perfil: PerfilCor, perdaPct = 0, volumeAlternativoM3?: number, comGanchos = true, negativas?: ReadonlySet<string>): DesenhoDetalhe[] {
+  const d: DadosTabelaElemento = { ...dadosTabelaElemento(project, elementoId, marca, lang), ...(negativas ? { negativas } : {}) };
   if (d.posicoes.length === 0) return [];
   const bitolas = [...new Set(d.posicoes.map((q) => q.bitolaMm))].sort((a, b) => a - b);
   return [desenharTabelaFerros(d, lang, perfil), desenharTabelaPesos(d, lang, perfil, perdaPct, volumeAlternativoM3), ...(comGanchos ? [desenharGanchosDe(bitolas, { lang, perfil })] : [])];
