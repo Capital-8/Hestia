@@ -1,0 +1,186 @@
+import { findPileType, gerarArmaduraEstrutural, isPile, pileElevationSpan, posicoesDoElemento, type Pile, type PileType, type Project } from '@hestia/model';
+import type { Vec2 } from '@hestia/geom';
+import { chaveOpcoes, comCache } from './cacheDetalhe.ts';
+import { chamadaDaPosicao } from './chamadas.ts';
+import { extensao, montarBase, quadroPlanta, type BaseElemento, type BarraLocal } from './baseElemento.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, textoCota, textoCotaMm } from './estilo.ts';
+import { desenharFormaPosicao } from './formaGenerica.ts';
+import { Pincel } from './pincel.ts';
+import { cruzaEmZ } from './pilarSecao.ts';
+import { desenharResumoAco } from './resumoAco.ts';
+import { legendarPontos, marcaNivel, type PontoLegenda } from './simbolos.ts';
+import { textoEscalaImpresso, tx } from './textos.ts';
+import type { DesenhoDetalhe, DetalheElemento, OpcoesDetalhe } from './tipos.ts';
+import { espacamentoNominalCm, zonasDeEstribo } from './vigaDados.ts';
+import { comoProjetada } from './pilarContexto.ts';
+
+const E = ESTILO_DESENHO_DETALHAMENTO;
+/** Trechos desenhados da estaca (m): parte de cima e parte da ponta; o meio vai por ruptura com a cota real do comprimento. */
+const TOPO_VISIVEL_M = 1.4;
+const PONTA_VISIVEL_M = 0.7;
+
+interface ContextoEstaca {
+  pile: Pile;
+  tipo: PileType;
+  base: BaseElemento;
+  raio: number;
+  comprimento: number;
+  zTopo: number;
+  zPonta: number;
+  recobrimentoMm: number;
+}
+
+function montarContexto(project: Project, id: string, opcoes: OpcoesDetalhe): ContextoEstaca | null {
+  const pile = project.elements[id];
+  if (!pile || !isPile(pile)) return null;
+  const tipo = findPileType(project, pile.typeId);
+  const span = pileElevationSpan(project, pile);
+  const base = montarBase(project, pile, pile.marca ?? (pile.mark || pile.id), quadroPlanta(pile.at, pile.rotation, span.z0), opcoes);
+  const rec = base.barras.find((b) => b.barra.recobrimentoMm !== undefined)?.barra.recobrimentoMm ?? tipo.recobrimentoMm ?? 25;
+  return { pile, tipo, base, raio: tipo.radiusM, comprimento: span.length, zTopo: span.z1, zPonta: span.z0, recobrimentoMm: rec };
+}
+
+const raioDe = (b: BarraLocal): number => b.barra.raioM ?? b.barra.bitolaMm / 2000;
+
+/** Seção circular da estaca 1:20: fuste, gaiola, barras em pontos, diâmetro, cobrimento e diâmetro da gaiola. */
+function desenharSecao(c: ContextoEstaca): DesenhoDetalhe {
+  const { lang, perfil } = c.base;
+  const escala = 20;
+  const p = new Pincel(escala, perfil);
+  const r = c.raio;
+  const circulo = p.pontosArco({ x: 0, y: 0 }, r, 0, 360, 48);
+  p.preencher(circulo, p.paleta.concreto);
+  p.linha('contorno-concreto', circulo, { closed: true });
+  const est = c.base.grupos.find((g) => g.posicao.forma.codigo === 'estriboCircular');
+  const zMeio = c.comprimento / 2;
+  let diametroGaiolaM = 0;
+  if (est) {
+    const b = est.barras.reduce((m, q) => (Math.abs(q.pts[0]!.z - zMeio) < Math.abs(m.pts[0]!.z - zMeio) ? q : m), est.barras[0]!);
+    p.linha('estribo-corte', b.pts.map((q) => ({ x: q.u, y: q.v })));
+    diametroGaiolaM = (est.posicao.forma.cotasMm[0] ?? 0) / 1000;
+  }
+  const pts: PontoLegenda[] = [];
+  for (const b of c.base.barras) {
+    if (b.barra.papel === 'estribo') continue;
+    const q = cruzaEmZ(b, zMeio);
+    if (!q) continue;
+    p.ponto(q, raioDe(b), p.paleta.barra);
+    pts.push({ x: q.x, y: q.y, bitolaMm: b.barra.bitolaMm, raio: Math.max(raioDe(b), p.m(E.simbolo.pontoMinMm)) });
+  }
+  p.cotaH(-r, r, -r - p.m(5), `ø${textoCota(2 * r)}`, { abaixo: true });
+  // Cobrimento (cotado na estaca) à esquerda e diâmetro da gaiola.
+  const cob = c.recobrimentoMm / 1000;
+  p.tique({ x: -r, y: 0 });
+  p.tique({ x: -r + cob, y: 0 });
+  p.linha('lider', [{ x: -r + cob, y: 0 }, { x: -r - p.m(5), y: p.m(2) }]);
+  p.texto({ x: -r - p.m(5) - p.m(3), y: p.m(2) }, String(Math.round(c.recobrimentoMm / 10)));
+  if (diametroGaiolaM > 0) p.texto({ x: -r, y: r + p.m(12) }, `${tx(lang, 'estribos')} ø${textoCotaMm(diametroGaiolaM * 1000, lang)}`, { fontMm: E.texto.notaMm });
+  legendarPontos(p, pts, lang, r, true);
+  const nome = `${tx(lang, 'secao')} ${c.base.marca}`;
+  const cb = p.caixa();
+  p.titulo({ x: 0, y: cb.maxY + p.m(E.texto.tituloMm + 6) }, nome, textoEscalaImpresso(lang, escala), { center: true });
+  return { id: 'secao', tipo: 'corte', titulo: nome, escala, textoEscala: textoEscalaImpresso(lang, escala), lista: p.lista(), caixa: p.caixa() };
+}
+
+/** Vista longitudinal da estaca 1:25: fuste com ruptura, barras verticais, estribos horizontais, arrasamento, ponta e comprimento. */
+function desenharVista(c: ContextoEstaca): DesenhoDetalhe {
+  const { lang, perfil } = c.base;
+  const escala = 25;
+  const p = new Pincel(escala, perfil);
+  const r = c.raio;
+  const L = c.comprimento;
+  const corta = L > TOPO_VISIVEL_M + PONTA_VISIVEL_M + 0.3;
+  // Altura desenhada: topo [L - TOPO, L] e ponta [0, PONTA]; o vão cortado desaparece e o resto desce.
+  const vao = corta ? L - TOPO_VISIVEL_M - PONTA_VISIVEL_M : 0;
+  const yDe = (z: number): number => (corta && z > PONTA_VISIVEL_M ? z - vao : z);
+  const Ld = L - vao;
+  const fuste: Vec2[] = [{ x: -r, y: 0 }, { x: r, y: 0 }, { x: r, y: Ld }, { x: -r, y: Ld }];
+  p.preencher(fuste, p.paleta.concreto);
+  p.linha('contorno-concreto', fuste, { closed: true });
+  if (corta) {
+    const ym = PONTA_VISIVEL_M + 0.001;
+    p.preencher([{ x: -r - p.m(2), y: ym - p.m(2) }, { x: r + p.m(2), y: ym - p.m(2) }, { x: r + p.m(2), y: ym + p.m(2) }, { x: -r - p.m(2), y: ym + p.m(2) }], p.paleta.papel);
+    p.ruptura(-r - p.m(2), r + p.m(2), ym - p.m(1.4));
+    p.ruptura(-r - p.m(2), r + p.m(2), ym + p.m(1.4));
+  }
+  const zonaVazia = (z: number): boolean => corta && z > PONTA_VISIVEL_M && z < PONTA_VISIVEL_M + vao;
+  const longs = c.base.grupos.filter((g) => g.posicao.papel === 'longitudinal');
+  const vistos = new Set<number>();
+  for (const g of longs) {
+    for (const b of g.barras) {
+      const x = b.pts[0]!.u;
+      const k = Math.round(x * 1000);
+      if (vistos.has(k)) continue;
+      vistos.add(k);
+      const e = extensao(b, 'z');
+      const z0 = e.min;
+      const z1 = e.max;
+      if (!corta) p.seg('barra', { x, y: z0 }, { x, y: z1 });
+      else {
+        p.seg('barra', { x, y: Math.max(0, z0) }, { x, y: PONTA_VISIVEL_M - p.m(1.4) });
+        p.seg('barra', { x, y: PONTA_VISIVEL_M + p.m(1.4) }, { x, y: yDe(z1) });
+      }
+    }
+  }
+  const est = c.base.grupos.find((g) => g.posicao.forma.codigo === 'estriboCircular');
+  const zonas = est ? zonasDeEstribo(est.barras.map(comoProjetada)) : [];
+  if (est) {
+    for (const b of est.barras) {
+      const z = b.pts.reduce((a, q) => a + q.z, 0) / b.pts.length;
+      if (zonaVazia(z)) continue;
+      const e = extensao(b, 'u');
+      p.seg('estribo', { x: e.min, y: yDe(z) }, { x: e.max, y: yDe(z) });
+    }
+  }
+
+  // Níveis de arrasamento (topo) e ponta, comprimento total cotado com a ruptura entre os dois trechos.
+  const nv = (z: number): string => String(Math.round(z * 100));
+  marcaNivel(p, -r - p.m(30), -r, Ld, `${tx(lang, 'arrasamento')} ${nv(c.zTopo)}`, -1);
+  marcaNivel(p, -r - p.m(30), -r, 0, `${tx(lang, 'ponta')} ${nv(c.zPonta)}`, -1);
+  p.cotaVSetas(0, Ld, -r - p.m(9), textoCota(L), { lado: 'esq' });
+  p.cotaH(-r, r, -p.m(6), `ø${textoCota(2 * r)}`, { abaixo: true });
+  // Chamadas: ferragem vertical (FV) e horizontal (FH).
+  const xd = r + p.m(6);
+  let yT = Ld - p.m(4);
+  const passo = p.m(E.texto.corpoMm * 1.8);
+  for (const g of longs) {
+    const x = g.barras[0]!.pts[0]!.u;
+    p.linha('lider', [{ x, y: yDe(Math.max(...g.barras[0]!.pts.map((q) => q.z))) - p.m(3) }, { x: xd, y: yT + p.m(E.texto.corpoMm * 0.37) }]);
+    p.texto({ x: xd + p.m(1), y: yT }, `${tx(lang, 'verticais')}: ${chamadaDaPosicao(g.posicao, lang)}`);
+    yT -= passo;
+  }
+  if (est) {
+    for (const z of zonas) {
+      const z0 = yDe(z.sIni);
+      const z1 = yDe(z.sFim);
+      p.cotaV(Math.min(z0, z1), Math.max(z0, z1, Math.min(z0, z1) + 0.05), xd + p.m(1), `${tx(lang, 'horizontais')}: ${chamadaDaPosicao(est.posicao, lang, z.n, espacamentoNominalCm(z, est.posicao.espacamentoCm))}`);
+    }
+  }
+  const nome = `${c.base.marca} ${tx(lang, 'vista')}`;
+  const cb = p.caixa();
+  p.titulo({ x: -r, y: cb.maxY + p.m(E.texto.tituloMm + 6) }, nome, textoEscalaImpresso(lang, escala));
+  return { id: 'vista', tipo: 'elevacao', titulo: nome, escala, textoEscala: textoEscalaImpresso(lang, escala), lista: p.lista(), caixa: p.caixa() };
+}
+
+/**
+ * Folha de detalhamento de uma estaca: seção circular com gaiola, cobrimento e diâmetro, vista longitudinal com ruptura,
+ * arrasamento e ponta, forma do estribo circular e resumo de aço com o volume de concreto. Função pura com cache.
+ */
+export function detalharEstaca(project: Project, estacaId: string, opcoes: OpcoesDetalhe = {}): DetalheElemento {
+  const pile = project.elements[estacaId];
+  if (!pile || !isPile(pile)) return { elementoId: estacaId, marca: estacaId, desenhos: [], avisos: ['nao-e-estaca'] };
+  const tipo = findPileType(project, pile.typeId);
+  const armadura = gerarArmaduraEstrutural(project, pile);
+  return comCache(pile, chaveOpcoes(opcoes, project), [pile, tipo, armadura, project.levels], () => {
+    const c = montarContexto(project, estacaId, opcoes);
+    if (!c) return { elementoId: estacaId, marca: estacaId, desenhos: [], avisos: ['nao-e-estaca'] };
+    if (c.base.avisos.includes('sem-armadura')) return { elementoId: estacaId, marca: c.base.marca, desenhos: [], avisos: c.base.avisos };
+    const desenhos: DesenhoDetalhe[] = [desenharSecao(c), desenharVista(c)];
+    for (const g of c.base.grupos) {
+      const f = desenharFormaPosicao(g, c.base.lang, c.base.perfil);
+      if (f) desenhos.push(f);
+    }
+    desenhos.push(desenharResumoAco(posicoesDoElemento(project, estacaId), c.base.marca, c.base.lang, c.base.perfil, Math.PI * c.raio * c.raio * c.comprimento));
+    return { elementoId: estacaId, marca: c.base.marca, desenhos, avisos: c.base.avisos };
+  });
+}

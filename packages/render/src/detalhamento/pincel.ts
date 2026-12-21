@@ -218,6 +218,17 @@ export class Pincel {
     } else this.texto({ x: x + gap, y: ym }, texto);
   }
 
+  /** Cota vertical com setas nas pontas (cota de lance/pé-direito): linha, setas cheias e o valor ao lado. */
+  cotaVSetas(y0: number, y1: number, x: number, texto: string, opts: { lado?: 'esq' | 'dir' } = {}): void {
+    this.seg('cota', { x, y: y0 }, { x, y: y1 });
+    this.seta({ x, y: y0 }, { x: 0, y: -1 });
+    this.seta({ x, y: y1 }, { x: 0, y: 1 });
+    const ym = (y0 + y1) / 2 - this.m(E.texto.corpoMm * 0.37);
+    const gap = this.m(1.2);
+    if (opts.lado === 'esq') this.texto({ x: x - gap - this.m(larguraTextoMm(texto, E.texto.corpoMm)), y: ym }, texto);
+    else this.texto({ x: x + gap, y: ym }, texto);
+  }
+
   /** Linha de ruptura horizontal em zigue-zague entre `x0` e `x1` na altura `y`. */
   ruptura(x0: number, x1: number, y: number, papel: PapelTraco = 'contorno-concreto'): Vec2[] {
     const h = this.m(E.simbolo.rupturaMm);

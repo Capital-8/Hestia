@@ -1,0 +1,100 @@
+import type { Vec2 } from '@hestia/geom';
+import { chamadaDaPosicao } from './chamadas.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, textoCota } from './estilo.ts';
+import { Pincel } from './pincel.ts';
+import { marcaNivel } from './simbolos.ts';
+import { textoEscalaImpresso, tx } from './textos.ts';
+import type { DesenhoDetalhe } from './tipos.ts';
+import type { ContextoSapata } from './sapataContexto.ts';
+
+const E = ESTILO_DESENHO_DETALHAMENTO;
+/** Trecho da estaca desenhado abaixo do bloco (m); o resto vai por ruptura, com a cota real escrita. */
+const ESTACA_VISIVEL_M = 0.8;
+
+/** Corta uma polilinha (a, z) para ficar acima de `zMin`. */
+function cortarAbaixo(pts: readonly Vec2[], zMin: number): Vec2[] {
+  const out: Vec2[] = [];
+  for (let i = 0; i < pts.length; i++) {
+    const q = pts[i]!;
+    const a = pts[i - 1];
+    if (q.y >= zMin) {
+      if (a && a.y < zMin) out.push({ x: a.x + ((q.x - a.x) * (zMin - a.y)) / (q.y - a.y), y: zMin });
+      out.push(q);
+    } else if (a && a.y >= zMin) out.push({ x: a.x + ((q.x - a.x) * (zMin - a.y)) / (q.y - a.y), y: zMin });
+  }
+  return out;
+}
+
+/** Corte A (pelo eixo u) ou B (pelo eixo v) do bloco: bloco, cabeça e fuste das estacas, estribos e barras das estacas, arrasamento e cotas. */
+export function desenharCorteBloco(c: ContextoSapata, letra: 'A' | 'B'): DesenhoDetalhe {
+  const { lang, perfil } = c.base;
+  const eixo = letra === 'A' ? 'u' : 'v';
+  const p = new Pincel(c.escala, perfil);
+  const T = c.espessura;
+  const larg = letra === 'A' ? c.larguraU : c.larguraV;
+  const x0 = -larg / 2;
+  const x1 = larg / 2;
+  const corpo: Vec2[] = [{ x: x0, y: 0 }, { x: x1, y: 0 }, { x: x1, y: T }, { x: x0, y: T }];
+  // Estacas cortadas pelo plano (a que está na linha de corte, a menos de 1 cm do centro).
+  const naLinha = c.estacas.filter((e) => Math.abs(letra === 'A' ? e.v : e.u) < e.raio * 0.99);
+  const maxAbaixo = Math.min(ESTACA_VISIVEL_M, Math.max(0, ...c.estacas.map((e) => e.abaixoM)));
+  const zMin = -maxAbaixo;
+  for (const e of naLinha) {
+    const ex = letra === 'A' ? e.u : e.v;
+    const baixo = -Math.min(e.abaixoM, ESTACA_VISIVEL_M);
+    const fuste: Vec2[] = [{ x: ex - e.raio, y: 0 }, { x: ex - e.raio, y: baixo }, { x: ex + e.raio, y: baixo }, { x: ex + e.raio, y: 0 }];
+    p.preencher(fuste, p.paleta.concreto);
+    p.linha('contorno-concreto', fuste);
+    if (e.abaixoM > ESTACA_VISIVEL_M) p.ruptura(ex - e.raio - p.m(1), ex + e.raio + p.m(1), baixo);
+  }
+  p.preencher(corpo, p.paleta.concreto);
+  p.linha('contorno-concreto', corpo, { closed: true });
+  for (const e of naLinha) {
+    const ex = letra === 'A' ? e.u : e.v;
+    // Cabeça da estaca dentro do bloco: linhas finas até a penetração.
+    p.linha('lider', [{ x: ex - e.raio, y: 0 }, { x: ex - e.raio, y: e.penetracaoM }, { x: ex + e.raio, y: e.penetracaoM }, { x: ex + e.raio, y: 0 }]);
+  }
+
+  // Barras e estribos projetados no plano do corte (a, z).
+  const visto = new Set<string>();
+  for (const g of c.base.grupos) {
+    const forma = g.posicao.forma.codigo;
+    const papel = g.posicao.papel;
+    for (const b of g.barras) {
+      const linhaPts: Vec2[] = b.pts.map((q) => ({ x: q[eixo], y: q.z }));
+      const cortada = cortarAbaixo(linhaPts, zMin);
+      if (cortada.length < 2) continue;
+      const chave = `${papel}|${cortada.map((q) => `${q.x.toFixed(3)},${q.y.toFixed(3)}`).join(';')}`;
+      if (visto.has(chave)) continue;
+      visto.add(chave);
+      if (papel === 'longitudinal') p.linha('barra', cortada);
+      else if (forma === 'estriboCircular') {
+        const ys = b.pts.reduce((a, q) => a + q.z, 0) / b.pts.length;
+        const es = b.pts.map((q) => q[eixo]);
+        if (ys >= zMin) p.seg('estribo', { x: Math.min(...es), y: ys }, { x: Math.max(...es), y: ys });
+      } else p.linha('estribo-corte', cortada);
+    }
+  }
+
+  // Cotas: espessura e largura do bloco, distância entre eixos de estacas, trecho abaixo e cota de arrasamento.
+  p.cotaV(0, T, x0 - p.m(6), textoCota(T), { lado: 'esq' });
+  p.cotaH(x0, x1, T + p.m(6), textoCota(larg), { yRef: T });
+  const eixos = naLinha.map((e) => (letra === 'A' ? e.u : e.v)).sort((a, b) => a - b);
+  for (let i = 0; i + 1 < eixos.length; i++) p.cotaH(eixos[i]!, eixos[i + 1]!, zMin - p.m(8), textoCota(eixos[i + 1]! - eixos[i]!), { yRef: zMin, abaixo: true });
+  const nv = (z: number): string => String(Math.round(z * 100));
+  marcaNivel(p, x0 - p.m(30), x0, T, nv(c.zTopo), -1);
+  marcaNivel(p, x0 - p.m(30), x0, 0, nv(c.zBase), -1);
+  if (naLinha[0]) {
+    const e = naLinha[0];
+    const xa = (letra === 'A' ? e.u : e.v) + e.raio + p.m(3);
+    p.seg('lider', { x: xa, y: e.penetracaoM }, { x: x1 + p.m(4), y: e.penetracaoM });
+    p.texto({ x: x1 + p.m(5), y: e.penetracaoM - p.m(E.texto.corpoMm * 0.4) }, `${tx(lang, 'arrasamento').slice(0, 2)}: ${nv(c.zBase + e.penetracaoM)}`);
+    if (e.abaixoM > 0) p.cotaV(zMin, 0, x1 + p.m(8), textoCota(e.abaixoM), { xRef: x1 });
+  }
+
+  const nome = `${tx(lang, 'corte')} ${letra}-${letra}`;
+  const cb = p.caixa();
+  p.titulo({ x: x0, y: cb.maxY + p.m(E.texto.tituloMm + 6) }, `${c.base.marca} ${nome}`, textoEscalaImpresso(lang, c.escala));
+  void chamadaDaPosicao;
+  return { id: `corte-${letra}`, tipo: 'corte', titulo: `${c.base.marca} ${nome}`, escala: c.escala, textoEscala: textoEscalaImpresso(lang, c.escala), lista: p.lista(), caixa: p.caixa() };
+}

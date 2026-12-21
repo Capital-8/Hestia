@@ -1,0 +1,80 @@
+import type { Vec2 } from '@hestia/geom';
+import { chamadaDaPosicao } from './chamadas.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, textoCota } from './estilo.ts';
+import { Pincel } from './pincel.ts';
+import { marcaCorteGen } from './simbolos.ts';
+import { textoEscalaImpresso, tx } from './textos.ts';
+import type { DesenhoDetalhe } from './tipos.ts';
+import type { ContextoSapata } from './sapataContexto.ts';
+
+const E = ESTILO_DESENHO_DETALHAMENTO;
+
+/** Planta do bloco sobre estacas 1:25: contorno, estacas em círculo com a gaiola, estribos, cotas entre eixos e marcas dos cortes A e B. */
+export function desenharPlantaBloco(c: ContextoSapata): DesenhoDetalhe {
+  const { lang, perfil } = c.base;
+  const p = new Pincel(c.escala, perfil);
+  const us = c.contorno.map((q) => q.x);
+  const vs = c.contorno.map((q) => q.y);
+  const minU = Math.min(...us);
+  const maxU = Math.max(...us);
+  const minV = Math.min(...vs);
+  const maxV = Math.max(...vs);
+  p.preencher(c.contorno, p.paleta.concreto);
+  p.linha('contorno-concreto', c.contorno, { closed: true });
+
+  // Estribos do bloco (horizontais e verticais) projetados em planta, finos.
+  for (const g of c.base.grupos) {
+    const forma = g.posicao.forma.codigo;
+    if (g.posicao.papel === 'longitudinal' || forma === 'estriboCircular') continue;
+    for (const b of g.barras) p.linha('estribo-corte', b.pts.map((q) => ({ x: q.u, y: q.v })));
+  }
+  // Estacas: círculo do fuste, gaiola e barras em pontos (as barras da estaca ficam por baixo do bloco).
+  for (const e of c.estacas) {
+    const circulo = p.pontosArco({ x: e.u, y: e.v }, e.raio, 0, 360, 36);
+    p.linha('contorno-concreto', circulo, { closed: true, mm: 0.35 });
+  }
+  for (const g of c.base.grupos) {
+    if (g.posicao.papel !== 'longitudinal') continue;
+    for (const b of g.barras) p.ponto({ x: b.pts[0]!.u, y: b.pts[0]!.v }, b.barra.raioM ?? b.barra.bitolaMm / 2000, p.paleta.barra);
+  }
+  for (const g of c.base.grupos) {
+    if (g.posicao.forma.codigo !== 'estriboCircular') continue;
+    for (const b of g.barras) p.linha('estribo-corte', b.pts.map((q) => ({ x: q.u, y: q.v })));
+  }
+
+  p.tracoPonto({ x: minU - p.m(10), y: 0 }, { x: maxU + p.m(10), y: 0 });
+  p.tracoPonto({ x: 0, y: minV - p.m(10) }, { x: 0, y: maxV + p.m(10) });
+
+  // Cotas: largura e comprimento do bloco, e as distâncias entre os eixos das estacas.
+  p.cotaH(minU, maxU, minV - p.m(6), textoCota(maxU - minU), { abaixo: true });
+  p.cotaV(minV, maxV, minU - p.m(6), textoCota(maxV - minV), { lado: 'esq' });
+  const eixosU = [...new Set(c.estacas.map((e) => Math.round(e.u * 1000) / 1000))].sort((a, b) => a - b);
+  for (let i = 0; i + 1 < eixosU.length; i++) p.cotaH(eixosU[i]!, eixosU[i + 1]!, maxV + p.m(6), textoCota(eixosU[i + 1]! - eixosU[i]!), { yRef: maxV });
+  const eixosV = [...new Set(c.estacas.map((e) => Math.round(e.v * 1000) / 1000))].sort((a, b) => a - b);
+  for (let i = 0; i + 1 < eixosV.length; i++) p.cotaV(eixosV[i]!, eixosV[i + 1]!, maxU + p.m(6), textoCota(eixosV[i + 1]! - eixosV[i]!), { xRef: maxU });
+
+  marcaCorteGen(p, { x: minU - p.m(1), y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, 'A');
+  marcaCorteGen(p, { x: maxU + p.m(1), y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }, 'A');
+  marcaCorteGen(p, { x: 0, y: minV - p.m(1) }, { x: 0, y: -1 }, { x: 1, y: 0 }, 'B');
+  marcaCorteGen(p, { x: 0, y: maxV + p.m(1) }, { x: 0, y: 1 }, { x: 1, y: 0 }, 'B');
+
+  // Chamadas dos estribos, com a descrição entre parênteses e líder curto.
+  const x0 = maxU + p.m(16);
+  let y = maxV;
+  const passo = p.m(E.texto.corpoMm * 1.7);
+  for (const g of c.base.grupos) {
+    if (g.posicao.papel === 'longitudinal') continue;
+    const txt = `${chamadaDaPosicao(g.posicao, lang)} ${g.posicao.papel === 'estribo' || g.posicao.papel === 'estriboVertical' ? tx(lang, 'estribos') : ''}`.trim();
+    const alvo = g.barras[0]!.pts.reduce((m, q) => (q.u > m.u ? q : m), g.barras[0]!.pts[0]!);
+    const de: Vec2 = { x: alvo.u, y: alvo.v };
+    p.linha('lider', [de, { x: x0 - p.m(1), y: y + p.m(E.texto.corpoMm * 0.37) }]);
+    p.texto({ x: x0, y }, txt);
+    y -= passo;
+  }
+
+  const diam = c.estacas.length > 0 ? Math.round(c.estacas[0]!.raio * 200) : 0;
+  const nome = `${c.base.marca}${c.estacas.length > 0 ? ` ${c.estacas.length}xø${diam}` : ''} ${tx(lang, 'planta')}`;
+  const cb = p.caixa();
+  p.titulo({ x: minU, y: cb.maxY + p.m(E.texto.tituloMm + 6) }, nome, textoEscalaImpresso(lang, c.escala));
+  return { id: 'planta', tipo: 'elevacao', titulo: nome, escala: c.escala, textoEscala: textoEscalaImpresso(lang, c.escala), lista: p.lista(), caixa: p.caixa() };
+}
