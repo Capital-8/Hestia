@@ -225,3 +225,4 @@ export { vegetacaoOps } from './plan/vegetacao.ts';
 export * from './section/vegetacao.ts';
 export { Vegetacao3d, assinaturaVegetacao } from './model3d/vegetacao3d.ts';
 export { PisoAntiderrapante3d } from './model3d/pisoAntiderrapante3d.ts';
+export * from './detalhamento/index.ts';
