@@ -96,7 +96,12 @@ export function aplicacaoEfetiva(nomeFerramenta: string, saida: unknown): boolea
  */
 export function mensagemDoFiscal(rel: ChatCriticReport, rodada: number, maxRodadas: number = MAX_CRITICO_ROUNDS): string {
   const prioritarios = rel.achados.filter((a) => a.nivel === 'grave' || a.nivel === 'importante');
-  const selecionados = (prioritarios.length > 0 ? prioritarios : rel.achados).slice(0, MAX_ACHADOS_FISCAL);
+  // Achados construtivos graves primeiro (estrutura/apoio), depois os demais graves e importantes, preservando a ordem.
+  const peso = (a: ChatCriticFinding): number =>
+    a.familia === 'construtivo' && a.nivel === 'grave' ? 0 : a.nivel === 'grave' ? 1 : 2;
+  const selecionados = [...(prioritarios.length > 0 ? prioritarios : rel.achados)]
+    .sort((a, b) => peso(a) - peso(b))
+    .slice(0, MAX_ACHADOS_FISCAL);
   const cabecalho =
     `Revisão arquitetônica automática (rodada ${rodada}/${maxRodadas}) — nota ${rel.notaGeral}/10 ` +
     `(${rel.grave} grave(s), ${rel.importante} importante(s), ${rel.observacao} observação(ões)).`;

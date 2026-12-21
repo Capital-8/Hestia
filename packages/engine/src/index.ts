@@ -182,6 +182,7 @@ export * from './proximoPasso.ts';
 export * from './faceUnwrap.ts';
 export * from './facePaintQuantities.ts';
 export * from './critico.ts';
+export * from './critico/construtivo.ts';
 export { ESPERADO_SOBRADO, ESPERADO_TERREO, sobradoRuim, terreoRuim } from './fixtureCriticoRuim.ts';
 export { projetosDoCritico } from './fixtureCriticoLista.ts';
 export { ESPERADO_PREDIO, predioCritico } from './fixtureCriticoPredio.ts';

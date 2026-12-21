@@ -26,8 +26,12 @@ export const criticoQueryAction: ActionDef = {
   mutates: false,
   run(ctx): ActionResult {
     const p = lerProjeto(ctx);
-    const res = analisarProjetoResolvido(p, PERFIL_PADRAO);
-    const achados = res.problemas.slice(0, MAX_ACHADOS_RESPOSTA).map((prob) => ({
+    const res = analisarProjetoResolvido(p, PERFIL_PADRAO, p.lang, { construtivo: true });
+    // Os achados construtivos graves entram sempre no relatório (mesmo em projeto grande com muitos outros achados).
+    const construtivosGraves = res.problemas.filter((prob) => prob.familia === 'construtivo' && prob.nivel === 'grave');
+    const restantes = res.problemas.filter((prob) => !construtivosGraves.includes(prob));
+    const selecionados = [...construtivosGraves, ...restantes].slice(0, MAX_ACHADOS_RESPOSTA);
+    const achados = selecionados.map((prob) => ({
       regraId: prob.regraId,
       familia: prob.familia,
       nivel: prob.nivel,
