@@ -382,14 +382,8 @@ export function gerarPranchas(base: Project): { project: Project; pranchas: Pran
   // detalhes isolados pelo "Colocar na prancha": viga de transição e viga de 7,8 m
   tenta('detalhes adicionais de vigas', () => {
     const r = colocarDetalheNaPrancha(store, 'V-S01', { nova: true, today: HOJE });
+    colocarDetalheNaPrancha(store, 'V-S18', { sheetId: r.sheetId });
     registra(r.sheetId, 'E-204', 'Vigas de grande vão');
-    try {
-      colocarDetalheNaPrancha(store, 'V-S18', { sheetId: r.sheetId });
-    } catch {
-      // O distribuidor não achou espaço na folha já ocupada: a viga de 7,8 m vai para folha própria.
-      const r2 = colocarDetalheNaPrancha(store, 'V-S18', { nova: true, today: HOJE });
-      registra(r2.sheetId, 'E-206', 'Viga de 7,8 m');
-    }
   });
   tenta('detalhes adicionais de pilares', () => {
     const r = colocarDetalheNaPrancha(store, 'P-C16', { nova: true, today: HOJE });

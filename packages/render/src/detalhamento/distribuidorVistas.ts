@@ -441,6 +441,19 @@ function empacotarBlocos(
         x = lugarLivre(regiao.x0, topo - bloco.h, bloco.w, bloco.h);
       }
     }
+    // Linha vazia que não cabe ao lado de um obstáculo (vista já na folha): desce até abaixo dele e tenta de novo.
+    for (let passo = 0; x === null && passo < obstaculos.length + 2; passo++) {
+      const r = { x: regiao.x0, y: topo - bloco.h, w: bloco.w, h: bloco.h };
+      const bat = obstaculos.filter((o) => colideCom(r, o, folga)).sort((a, b) => b.y + b.h - (a.y + a.h))[0];
+      if (!bat) break;
+      const novoTopo = bat.y - folga;
+      if (!(novoTopo < topo - EPS)) break;
+      topo = novoTopo;
+      alturaLinha = 0;
+      cursorX = regiao.x0;
+      temNaLinha = false;
+      x = lugarLivre(regiao.x0, topo - bloco.h, bloco.w, bloco.h);
+    }
     if (x === null) return null;
     if (topo - bloco.h < regiao.y0 - EPS) return null;
     const alturaNecessaria = Math.max(alturaLinha, bloco.h);

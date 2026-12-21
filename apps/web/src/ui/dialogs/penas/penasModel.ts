@@ -48,6 +48,13 @@ export const PEN_SINGLE_ROWS: readonly PenRow[] = [
   { id: 'hidden', rotulo: 'pen_row_hidden', cells: { value: 'hidden' } },
   { id: 'cutMark.ends', rotulo: 'pen_row_cutmark_ends', cells: { value: 'cutMark.ends' } },
   { id: 'cutMark.mid', rotulo: 'pen_row_cutmark_mid', cells: { value: 'cutMark.mid' } },
+  { id: 'det.concreto', rotulo: 'pen_row_det_concreto', cells: { value: 'det.concreto' } },
+  { id: 'det.barra', rotulo: 'pen_row_det_barra', cells: { value: 'det.barra' } },
+  { id: 'det.arranque', rotulo: 'pen_row_det_arranque', cells: { value: 'det.arranque' } },
+  { id: 'det.estribo', rotulo: 'pen_row_det_estribo', cells: { value: 'det.estribo' } },
+  { id: 'det.forma', rotulo: 'pen_row_det_forma', cells: { value: 'det.forma' } },
+  { id: 'det.cota', rotulo: 'pen_row_det_cota', cells: { value: 'det.cota' } },
+  { id: 'det.tabela', rotulo: 'pen_row_det_tabela', cells: { value: 'det.tabela' } },
 ];
 
 export const PEN_ALL_ROWS: readonly PenRow[] = [...PEN_ELEMENT_ROWS, ...PEN_SINGLE_ROWS];

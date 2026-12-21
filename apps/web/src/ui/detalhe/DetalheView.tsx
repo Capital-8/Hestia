@@ -144,6 +144,8 @@ export function DetalheView({ elementId }: { elementId: string }): ReactElement 
   const project = useProject();
   const [refresh, setRefresh] = useState(0);
   const [erro, setErro] = useState<string | null>(null);
+  // Perfil do desenho: colorido na tela; tinta preta (espessura por pena) para conferir o que sai impresso.
+  const [perfil, setPerfil] = useState<'cor' | 'mono'>('cor');
   const [destino, setDestino] = useState<string>(() => projectSheets(editor.project).at(-1)?.id ?? 'nova');
 
   const el = project.elements[elementId];
@@ -152,7 +154,7 @@ export function DetalheView({ elementId }: { elementId: string }): ReactElement 
   const marca = detalhavel ? marcaDoElementoDetalhavel(detalhavel) : elementId;
 
   // Gera ao abrir (uma vez por idioma/elemento) e ao pedir Atualizar; nunca depende do projeto nem da câmera.
-  const detalhe = useMemo(() => gerarDetalhe(editor.store, elementId, { lang, perfil: 'cor' }, refresh > 0), [elementId, lang, refresh]);
+  const detalhe = useMemo(() => gerarDetalhe(editor.store, elementId, { lang, perfil }, refresh > 0), [elementId, lang, refresh, perfil]);
   const layout = useMemo(() => (detalhe ? layoutDetalheEmPapel(detalhe) : null), [detalhe]);
   const estado = estadoDetalhe(project, elementId);
   useEffect(() => {
@@ -211,6 +213,16 @@ export function DetalheView({ elementId }: { elementId: string }): ReactElement 
             value={valorPrancha}
             opcoes={opcoesPrancha}
             onChange={(v) => { setDestino(v); setErro(null); }}
+          />
+        </div>
+        <div className="detalhe-escolha">
+          <span>{t('det031_perfil')}</span>
+          <ListaSuspensa
+            className="detalhe-select"
+            ariaLabel={t('det031_perfil')}
+            value={perfil}
+            opcoes={[{ valor: 'cor', rotulo: t('det031_perfil_cor') }, { valor: 'mono', rotulo: t('det031_perfil_mono') }]}
+            onChange={(v) => setPerfil(v === 'mono' ? 'mono' : 'cor')}
           />
         </div>
         <Botao variante="secondary" onClick={atualizar}>{t('det031_atualizar')}</Botao>

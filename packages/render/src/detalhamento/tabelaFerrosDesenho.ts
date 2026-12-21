@@ -105,7 +105,19 @@ export function desenharTabelaFerros(d: DadosTabelaElemento, lang: Lang, perfil:
         alturaMm: alturaDaForma(forma),
         celulas: [
           { texto: classe(q), col: 0, alinhar: 'dir' },
-          { texto: q.posicao, col: 1, alinhar: 'dir' },
+          {
+            texto: q.posicao,
+            col: 1,
+            alinhar: 'dir',
+            // Amostra da cor da família (pilar, arranque, estribo...) junto da posição, como nos desenhos.
+            desenho: (pp, caixa) => {
+              const papel = q.papel === 'arranque' ? 'barra-arranque' : q.papel === 'estribo' || q.papel === 'estriboVertical' ? 'estribo-corte' : 'barra';
+              const ym = (caixa.y0 + caixa.y1) / 2;
+              pp.seg(papel, { x: pp.m(caixa.x0 + 1.2), y: -pp.m(ym) }, { x: pp.m(caixa.x0 + 3.6), y: -pp.m(ym) }, { mm: 0.9 });
+              const f = E.texto.corpoMm;
+              pp.texto({ x: pp.m(caixa.x1 - 2 - larguraTextoMm(q.posicao, f)), y: -pp.m(ym + f * 0.35) }, q.posicao, { fontMm: f });
+            },
+          },
           { texto: fmt(q.bitolaMm, 1), col: 2, alinhar: 'dir' },
           { texto: String(q.quantidadeTotal), col: 3, alinhar: 'dir' },
           { texto: String(q.comprimentoUnitarioCm), col: 4, alinhar: 'dir' },

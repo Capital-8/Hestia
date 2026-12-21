@@ -10,12 +10,15 @@ import {
   isFooting,
   isPile,
   isSlab,
+  penTableOf,
   type ElementoEstrutural,
   type Id,
   type Project,
   type ProjectStore,
 } from '@hestia/model';
 import {
+  ajustesDePenas,
+  aplicarPenas,
   detalharBloco,
   detalharEstaca,
   detalharLaje,
@@ -184,10 +187,12 @@ export function gerarDetalhe(store: ProjectStore, elementoId: Id, opcoes: Opcoes
   const tipo = tipoDetalhavelDoElemento(project, e);
   if (!tipo) return null;
   const deps = depsDoElemento(project, e);
-  const assinatura = `${opcoes.lang ?? project.lang ?? 'pt'}|${opcoes.perfil ?? 'mono'}|${opcoes.escalaElevacao ?? 0}|${opcoes.escalaCorte ?? 0}|${(opcoes.marcasIguais ?? []).join('=')}|${opcoes.perdaPct ?? 0}`;
+  // Penas do projeto: só o que mudou em relação ao padrão entra (e na assinatura, para o cache refazer ao mudar a pena).
+  const ajustes = ajustesDePenas(penTableOf(project), opcoes.perfil ?? 'mono');
+  const assinatura = `${opcoes.lang ?? project.lang ?? 'pt'}|${opcoes.perfil ?? 'mono'}|${JSON.stringify(ajustes)}|${opcoes.escalaElevacao ?? 0}|${opcoes.escalaCorte ?? 0}|${(opcoes.marcasIguais ?? []).join('=')}|${opcoes.perdaPct ?? 0}`;
   const anterior = GERADOS.get(e);
   if (!forcar && anterior && anterior.assinatura === assinatura && depsIguais(anterior.deps, deps)) return anterior.resultado;
-  const resultado = gerarDoElemento(project, e, tipo, opcoes);
+  const resultado = aplicarPenas(gerarDoElemento(project, e, tipo, opcoes), ajustes);
   GERADOS.set(e, { resultado, deps, assinatura });
   return resultado;
 }

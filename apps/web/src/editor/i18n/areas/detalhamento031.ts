@@ -54,6 +54,9 @@ export const PT_DETALHAMENTO031 = {
   det031_alca_dica: 'Arraste a ponta da negativa para mudar o comprimento (múltiplos de 5 cm)',
   det031_undo_negativa: 'Armadura negativa da viga',
   det031_undo_vao: 'Armadura do vão',
+  det031_perfil: 'Perfil',
+  det031_perfil_cor: 'Colorido (tela)',
+  det031_perfil_mono: 'Tinta preta (impressão)',
 } as const;
 
 export const EN_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string> = {
@@ -111,6 +114,9 @@ export const EN_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string>
   det031_alca_dica: 'Drag the end of the negative bars to change its length (5 cm steps)',
   det031_undo_negativa: 'Beam negative reinforcement',
   det031_undo_vao: 'Span reinforcement',
+  det031_perfil: 'Profile',
+  det031_perfil_cor: 'Colour (screen)',
+  det031_perfil_mono: 'Black ink (print)',
 };
 
 export const ES_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string> = {
@@ -168,6 +174,9 @@ export const ES_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string>
   det031_alca_dica: 'Arrastre el extremo de la negativa para cambiar su longitud (pasos de 5 cm)',
   det031_undo_negativa: 'Armadura negativa de la viga',
   det031_undo_vao: 'Armadura del tramo',
+  det031_perfil: 'Perfil',
+  det031_perfil_cor: 'Color (pantalla)',
+  det031_perfil_mono: 'Tinta negra (impresión)',
 };
 
 export const DE_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string> = {
@@ -225,6 +234,9 @@ export const DE_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string>
   det031_alca_dica: 'Ende der Stützbewehrung ziehen, um die Länge zu ändern (5-cm-Schritte)',
   det031_undo_negativa: 'Stützbewehrung des Balkens',
   det031_undo_vao: 'Feldbewehrung',
+  det031_perfil: 'Profil',
+  det031_perfil_cor: 'Farbe (Bildschirm)',
+  det031_perfil_mono: 'Schwarz (Druck)',
 };
 
 export const FR_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string> = {
@@ -282,6 +294,9 @@ export const FR_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string>
   det031_alca_dica: 'Faites glisser l’extrémité du chapeau pour changer sa longueur (pas de 5 cm)',
   det031_undo_negativa: 'Chapeau de la poutre',
   det031_undo_vao: 'Armature de la travée',
+  det031_perfil: 'Profil',
+  det031_perfil_cor: 'Couleur (écran)',
+  det031_perfil_mono: 'Encre noire (impression)',
 };
 
 export const IT_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string> = {
@@ -339,6 +354,9 @@ export const IT_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string>
   det031_alca_dica: 'Trascina l’estremità della negativa per cambiarne la lunghezza (passi di 5 cm)',
   det031_undo_negativa: 'Armatura negativa della trave',
   det031_undo_vao: 'Armatura della campata',
+  det031_perfil: 'Profilo',
+  det031_perfil_cor: 'Colore (schermo)',
+  det031_perfil_mono: 'Inchiostro nero (stampa)',
 };
 
 export const PL_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string> = {
@@ -396,4 +414,7 @@ export const PL_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string>
   det031_alca_dica: 'Przeciągnij koniec zbrojenia górnego, aby zmienić długość (co 5 cm)',
   det031_undo_negativa: 'Zbrojenie górne belki',
   det031_undo_vao: 'Zbrojenie przęsła',
+  det031_perfil: 'Profil',
+  det031_perfil_cor: 'Kolor (ekran)',
+  det031_perfil_mono: 'Czarny tusz (wydruk)',
 };
