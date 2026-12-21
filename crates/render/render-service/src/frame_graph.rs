@@ -4048,10 +4048,16 @@ impl FrameGraph {
                 !freeze_step,
             )
         } else {
-            let wind_frozen = still || repouso.em_repouso() || repouso.acumulando || !wind_active;
-            if wind_frozen {
+            // Por padrão (`windPreviewLive == false`), a prévia mantém pose estática e não invalida
+            // cache de sombra nem TAA/repouso, preservando ~155 fps.
+            let live_preview_wind = wind_cfg.preview_live && wind_active && !still && !self.freeze_preview_cloud_clock;
+            if !live_preview_wind {
                 self.last_wind_instant = None;
-                let frozen_t = if still || repouso.em_repouso() || repouso.acumulando { 0.0 } else { self.wind_time_s };
+                let frozen_t = if still || repouso.em_repouso() || repouso.acumulando || !wind_cfg.preview_live {
+                    0.0
+                } else {
+                    self.wind_time_s
+                };
                 (
                     InstancedWindUniform {
                         wind: [wind_dir[0], wind_dir[1], 0.0, frozen_t],
@@ -4060,19 +4066,15 @@ impl FrameGraph {
                     },
                     false,
                 )
-            } else if self.freeze_preview_cloud_clock {
-                (
-                    InstancedWindUniform {
-                        wind: [wind_dir[0], wind_dir[1], 0.0, 0.0],
-                        prev_wind: [wind_dir[0], wind_dir[1], 0.0, 0.0],
-                        params: wind_uniform_params,
-                    },
-                    false,
-                )
             } else {
                 self.prev_wind_time_s = self.wind_time_s;
                 let dt = self.last_wind_instant.map_or(0.016_f32, |t| t.elapsed().as_secs_f32().clamp(0.008, 0.05));
-                self.wind_time_s = (self.wind_time_s + dt) % 10_000.0;
+                let next_t = self.wind_time_s + dt;
+                self.wind_time_s = if wind_cfg.loop_sec > 1e-4 && wind_cfg.loop_sec.is_finite() {
+                    next_t.rem_euclid(wind_cfg.loop_sec)
+                } else {
+                    next_t % 10_000.0
+                };
                 self.last_wind_instant = Some(Instant::now());
                 (
                     InstancedWindUniform {
