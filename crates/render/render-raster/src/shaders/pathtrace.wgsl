@@ -1673,18 +1673,22 @@ fn pt_world_from_depth(coord: vec2<i32>, dims: vec2<f32>, depth: f32) -> vec3<f3
     return clip_w.xyz / clip_w.w;
 }
 
-// Micro-AO de frestas no path tracer para quinas e frisos rasos (~3..50 mm) em metais e superfícies lisas.
+// Micro-AO de frestas e contato no path tracer para quinas, pés de móveis e rodapés (~3..90 mm).
 fn pt_micro_crevice_ao(coord: vec2<i32>, dims: vec2<i32>, world: vec3<f32>, geom_n: vec3<f32>) -> f32 {
     let max_coord = dims - vec2<i32>(1);
     let dims_f = vec2<f32>(dims);
-    let offs = array<vec2<i32>, 4>(
+    let offs = array<vec2<i32>, 8>(
         vec2<i32>(1, 0),
         vec2<i32>(-1, 0),
         vec2<i32>(0, 1),
         vec2<i32>(0, -1),
+        vec2<i32>(2, 0),
+        vec2<i32>(-2, 0),
+        vec2<i32>(0, 2),
+        vec2<i32>(0, -2),
     );
     var conc = 0.0;
-    for (var k = 0u; k < 4u; k = k + 1u) {
+    for (var k = 0u; k < 8u; k = k + 1u) {
         let tap = clamp(coord + offs[k], vec2<i32>(0), max_coord);
         let td = textureLoad(gbuffer_depth, tap, 0);
         if (td <= 0.0) {
@@ -1693,14 +1697,15 @@ fn pt_micro_crevice_ao(coord: vec2<i32>, dims: vec2<i32>, world: vec3<f32>, geom
         let pw = pt_world_from_depth(tap, dims_f, td);
         let dv = pw - world;
         let len2 = dot(dv, dv);
-        if (len2 > 1e-6 && len2 < 0.025) {
+        if (len2 > 1e-6 && len2 < 0.045) {
             let elev = dot(dv, geom_n);
-            if (elev > 0.002 && elev < 0.055) {
-                conc = conc + smoothstep(0.002, 0.008, elev) * (1.0 - smoothstep(0.035, 0.055, elev));
+            if (elev > 0.002 && elev < 0.09) {
+                let w_ring = select(1.0, 0.55, k >= 4u);
+                conc = conc + w_ring * smoothstep(0.002, 0.012, elev) * (1.0 - smoothstep(0.055, 0.09, elev));
             }
         }
     }
-    return clamp(1.0 - conc * 0.28, 0.45, 1.0);
+    return clamp(1.0 - conc * 0.14, 0.52, 1.0);
 }
 
 // Irradiância da coleta no ponto `p` visto em linha reta pelo pixel `coord`; `a` = 1 quando há vizinhos no mesmo plano.

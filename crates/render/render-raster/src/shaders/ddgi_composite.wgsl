@@ -359,7 +359,7 @@ fn fs_ddgi_composite(@builtin(position) position: vec4<f32>) -> @location(0) vec
     let material_ao = albedo_sample.a;
     let metalness = textureLoad(gbuffer_material, coord, 0).r;
     let occlusion = textureLoad(ao_texture, coord, 0);
-    let gtao = mix(1.0, clamp(occlusion.a, 0.0, 1.0), 0.45);
+    let gtao = mix(1.0, clamp(occlusion.a, 0.0, 1.0), 0.55);
     let ao = clamp(gtao * material_ao, 0.0, 1.0);
     let bent_len = length(occlusion.xyz);
     let bent = select(normal, occlusion.xyz / bent_len, bent_len > 1e-6);
