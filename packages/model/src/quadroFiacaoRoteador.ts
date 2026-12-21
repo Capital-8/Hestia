@@ -1,6 +1,6 @@
 import {
   r3, type AvisoRoteamentoFiacao, type CanalBase, type CanalRoteamentoFiacao,
-  type OpcoesRoteamentoFiacao, type RetExp, type RetanguloObstaculoFiacao,
+  type FioRoteavelFiacao, type OpcoesRoteamentoFiacao, type RetExp, type RetanguloObstaculoFiacao,
   type ResultadoRoteamentoFiacao, type RotaFioFisico,
 } from './quadroFiacaoRoteadorTipos.ts';
 import {
@@ -35,9 +35,12 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
   const A = Math.max(1, Number(opcoes.A) || 1);
   const P = Math.max(1, Number(opcoes.P ?? 100) || 100);
   const margemObstaculo = Math.max(0, Number.isFinite(opcoes.margemObstaculoMm) ? (opcoes.margemObstaculoMm as number) : 2);
-  const margemBorda = Math.max(0, Math.min(Math.min(L, A) / 4, Number.isFinite(opcoes.margemBordaMm) ? (opcoes.margemBordaMm as number) : 4));
   const folga = Math.max(0, Number.isFinite(opcoes.folgaMm) ? (opcoes.folgaMm as number) : 0.5);
   const fatorRaio = Math.max(1, Number.isFinite(opcoes.fatorRaioCurva) ? (opcoes.fatorRaioCurva as number) : 3);
+  const maxDiametro = Math.max(1, ...opcoes.fios.map((f) => (Number.isFinite(f.diametroMm) ? f.diametroMm : 1)));
+  const margemBordaPedida = Math.max(0, Number.isFinite(opcoes.margemBordaMm) ? (opcoes.margemBordaMm as number) : 4);
+  // Borda: mantém a folga pedida e usa o raio de curva limitado à folga real de cada rota (a curva cabe na caixa).
+  const margemBorda = Math.max(0, Math.min(Math.min(L, A) / 4, Math.max(margemBordaPedida, maxDiametro / 2 + 2)));
   const pontos = pontosComoMapa(opcoes.pontos);
   const fileiras = opcoes.fileiras ?? [];
   const xMin = margemBorda;
@@ -61,7 +64,6 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
     });
   }
 
-  const maxDiametro = Math.max(1, ...opcoes.fios.map((f) => (Number.isFinite(f.diametroMm) ? f.diametroMm : 1)));
   const passo = Math.max(0.8, maxDiametro + folga);
   // Pistas (tracks) horizontais e verticais: cada faixa entre bordas de obstáculo recebe pistas com passo >= diâmetro+folga.
   const hzBrutos = gerarPistas(obstaculos.map((o) => [o.z0, o.z1] as [number, number]), zMin, zMax, passo);
@@ -86,12 +88,13 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
   const minLivreV = Math.max(passo, (zMax - zMin) * 0.45);
   const hzUteis = hzTodos.filter((t) => t.free.some(([a, b]) => b - a >= minLivreH));
   const vxUteis = vxTodos.filter((t) => t.free.some(([a, b]) => b - a >= minLivreV));
+  const separacaoMinima = Math.max(0.5, Math.min(1.2, passo * 0.15));
   const separarPistas = <T extends { z?: number; x?: number }>(lista: readonly T[], coordenada: (t: T) => number): T[] => {
     const out: T[] = [];
     let ultimo = -Infinity;
     for (const t of lista) {
       const c = coordenada(t);
-      if (c - ultimo < passo - 1e-6) continue;
+      if (c - ultimo < separacaoMinima - 1e-6) continue;
       out.push(t);
       ultimo = c;
     }
@@ -181,10 +184,22 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
     const p = pontos.get(id);
     return p ? p.posicao : null;
   };
+  const funcaoDe = (f: FioRoteavelFiacao): string => {
+    if (typeof f.funcao === 'string' && f.funcao !== '') return f.funcao;
+    const g = f.grupo ?? '';
+    const partes = g.split('|');
+    return partes.length > 1 ? partes[partes.length - 1]! : g;
+  };
+  const ORDEM_FUNCOES: Readonly<Record<string, number>> = {
+    faseR: 0, faseS: 1, faseT: 2, neutro: 3, terra: 4, comando: 5, sinal: 6,
+  };
   const fiosOrdenados = [...opcoes.fios].map((f, i) => ({ f, i })).sort((a, b) => {
     const oa = Number.isFinite(a.f.ordem) ? (a.f.ordem as number) : Number.MAX_SAFE_INTEGER;
     const ob = Number.isFinite(b.f.ordem) ? (b.f.ordem as number) : Number.MAX_SAFE_INTEGER;
     if (oa !== ob) return oa - ob;
+    const fa = ORDEM_FUNCOES[funcaoDe(a.f)] ?? 50;
+    const fb = ORDEM_FUNCOES[funcaoDe(b.f)] ?? 50;
+    if (fa !== fb) return fa - fb;
     const ga = a.f.grupo ?? '';
     const gb = b.f.grupo ?? '';
     if (ga !== gb) return ga.localeCompare(gb);
@@ -203,11 +218,15 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
     }
     return a.i - b.i || a.f.id.localeCompare(b.f.id);
   }).map((x) => x.f);
+  // Pistas reivindicadas por função: funções diferentes não compartilham a mesma pista quando há alternativa.
+  const hGrupo: Array<Set<string>> = hz.map(() => new Set<string>());
+  const vGrupo: Array<Set<string>> = vx.map(() => new Set<string>());
 
   const motorBusca = criarMotorBuscaFiacao(totalEstados);
+  const limitesBusca = { xMin, xMax, zMin, zMax };
   const ambBusca: AmbienteBuscaFiacao = {
     hz, vx, nx, nz, hInter, vInter, valido, hNos, vNos, ocupH, ocupV, ocupHEdge, ocupVEdge,
-    hTrackIndex, vTrackIndex, sobrepoe,
+    hTrackIndex, vTrackIndex, sobrepoe, hGrupo, vGrupo, limites: limitesBusca,
   };
 
   for (const fio of fiosOrdenados) {
@@ -227,8 +246,9 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
       avisos.push({ codigo: 'fio-sem-origem', severidade: 'erro', mensagem: `O fio "${fio.id}" não tem origem válida (${fio.de || 'vazio'}).`, fioId: fio.id });
       continue;
     }
-    const conDe = criarConexoesDoPonto(pDe, ambienteConexoes);
-    const conPara = criarConexoesDoPonto(pPara, ambienteConexoes);
+    const funcaoFio = funcaoDe(fio);
+    let conDe = criarConexoesDoPonto(pDe, ambienteConexoes, [], limitesBusca);
+    let conPara = criarConexoesDoPonto(pPara, ambienteConexoes, [], limitesBusca);
     if (conDe.length === 0 || conPara.length === 0) {
       const rota = criarRotaVaziaFiacao(fio, true, fatorRaio);
       rotas.set(fio.id, rota);
@@ -241,7 +261,16 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
       continue;
     }
 
-    const melhorPlano = motorBusca.buscar(ambBusca, pDe, pPara, conDe, conPara);
+    ambBusca.grupoAtual = funcaoFio;
+    let melhorPlano = motorBusca.buscar(ambBusca, pDe, pPara, conDe, conPara);
+    if (!melhorPlano) {
+      // Reserva: se a saída reta preferida do borne não alcança o destino (bolsão sem pista), tenta as demais
+      // direções ortogonais antes de desistir.
+      conDe = criarConexoesDoPonto(pDe, ambienteConexoes, [], limitesBusca, true);
+      conPara = criarConexoesDoPonto(pPara, ambienteConexoes, [], limitesBusca, true);
+      if (conDe.length > 0 && conPara.length > 0) melhorPlano = motorBusca.buscar(ambBusca, pDe, pPara, conDe, conPara);
+    }
+    ambBusca.grupoAtual = undefined;
     if (!melhorPlano) {
       const rota = criarRotaVaziaFiacao(fio, true, fatorRaio);
       rotas.set(fio.id, rota);
@@ -282,7 +311,8 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
         const ti = hTrackIndex(a[1]);
         if (ti >= 0) {
           const lo = Math.min(a[0], b[0]), hi = Math.max(a[0], b[0]);
-          ocupH[ti]!.push({ a: lo, b: hi, fio: fio.id });
+          ocupH[ti]!.push({ a: lo, b: hi, fio: fio.id, ...(funcaoFio ? { funcao: funcaoFio } : {}) });
+          if (funcaoFio) hGrupo[ti]?.add(funcaoFio);
           for (let ix = 0; ix < nx; ix++) {
             const xv = vx[ix]!;
             if (xv >= lo - 1e-5 && xv <= hi + 1e-5) hNos[ti * nx + ix]! += 1;
@@ -296,7 +326,8 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
         const ti = vTrackIndex(a[0]);
         if (ti >= 0) {
           const lo = Math.min(a[1], b[1]), hi = Math.max(a[1], b[1]);
-          ocupV[ti]!.push({ a: lo, b: hi, fio: fio.id });
+          ocupV[ti]!.push({ a: lo, b: hi, fio: fio.id, ...(funcaoFio ? { funcao: funcaoFio } : {}) });
+          if (funcaoFio) vGrupo[ti]?.add(funcaoFio);
           for (let iz = 0; iz < nz; iz++) {
             const zv = hz[iz]!;
             if (zv >= lo - 1e-5 && zv <= hi + 1e-5) vNos[iz * nx + ti]! += 1;
@@ -335,7 +366,12 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
       comprimento += Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
     }
     const raioPreferido = fatorRaio * fio.diametroMm;
-    const raios = raiosDosPontos3d(pontos3, raioPreferido);
+    let folgaBordaRota = Infinity;
+    for (const [px, pz] of planLimpo) {
+      folgaBordaRota = Math.min(folgaBordaRota, px, L - px, pz, A - pz);
+    }
+    const raioMaximoNaCaixa = Math.max(0, folgaBordaRota - 2);
+    const raios = raiosDosPontos3d(pontos3, raioPreferido).map((r) => r3(Math.min(r, raioMaximoNaCaixa)));
     const rota: RotaFioFisico = {
       fioId: fio.id, de: fio.de, para: fio.para, pontos: pontos3, pontos2d: planLimpo, raios,
       comprimentoMm: r3(comprimento), diametroMm: fio.diametroMm, raioMinimoMm: r3(raioPreferido),

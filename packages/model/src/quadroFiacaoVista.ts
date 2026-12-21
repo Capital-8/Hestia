@@ -167,6 +167,7 @@ export function resultadoFiacaoDoQuadro(p: Pick<Project, 'componentFamilies'>, c
   const fiosRot: FioRoteavelFiacao[] = base.fios.map((f) => ({
     id: f.id, de: f.de, para: f.para, diametroMm: diametroExternoDoFio(f.secaoMm2),
     grupo: `${f.circuitoId ?? ''}|${f.funcao}`,
+    funcao: f.funcao,
     ...(f.ordem !== undefined ? { ordem: f.ordem } : {}),
     ...(f.canal !== undefined ? { canal: f.canal } : {}),
   }));

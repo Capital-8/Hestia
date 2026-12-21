@@ -35,7 +35,7 @@ import {
   terminaisValidosDoBarramento,
 } from './quadroBarramentos.ts';
 import {
-  bornesDoModuloQuadro, ehModuloPassivoQuadro, posicoesDeSaidaDeCircuito, type FuncaoBorneQuadro,
+  bornesDoModuloQuadro, ehModuloPassivoQuadro, type FuncaoBorneQuadro,
 } from './quadroBornes.ts';
 import type { FuncaoFioQuadro } from './quadroFiacao.ts';
 import {
@@ -105,6 +105,52 @@ function funcaoDoBarramento(f: FuncaoBarramentoQuadro): FuncaoFioQuadro {
   return 'faseR';
 }
 
+interface PosicaoSaidaCircuito {
+  posicao: [number, number];
+  lado: 'superior' | 'inferior';
+  direcao: [number, number, number];
+}
+
+/** Distribui as saídas de circuito no perímetro mais próximo (base e laterais), sem laço pelo topo do espelho. */
+function posicoesDeSaidaDeCircuitoMaisProximas(
+  dim: { L: number; A: number },
+  alvos: ReadonlyArray<readonly [number, number]>,
+): PosicaoSaidaCircuito[] {
+  const q = alvos.length;
+  if (q === 0) return [];
+  const inset = Math.min(24, Math.max(6, Math.min(dim.L, dim.A) * 0.12));
+  const n = Math.max(4, q * 2);
+  // Saídas nas duas laterais, na altura da fileira do disjuntor: o ramal desce curto até a pista horizontal da
+  // fileira e segue para a lateral sem cruzar barramentos da base nem dar a volta pelo topo.
+  const candidatos: PosicaoSaidaCircuito[] = [];
+  for (let i = 0; i < n; i += 1) {
+    const f = n === 1 ? 0.5 : i / (n - 1);
+    const z = inset + (dim.A - 2 * inset) * f;
+    candidatos.push({ posicao: [inset, z], lado: 'inferior', direcao: [-1, 0, 0] });
+    candidatos.push({ posicao: [dim.L - inset, z], lado: 'inferior', direcao: [1, 0, 0] });
+  }
+  const pares: Array<{ alvo: number; cand: number; custo: number }> = [];
+  for (let a = 0; a < q; a += 1) {
+    const [tx, tz] = alvos[a]!;
+    for (let c = 0; c < candidatos.length; c += 1) {
+      const [cx, cz] = candidatos[c]!.posicao;
+      pares.push({ alvo: a, cand: c, custo: Math.abs(tx - cx) + Math.abs(tz - cz) });
+    }
+  }
+  pares.sort((u, v) => u.custo - v.custo || u.alvo - v.alvo || u.cand - v.cand);
+  const escolhidos: Array<PosicaoSaidaCircuito | undefined> = Array.from({ length: q }, () => undefined);
+  const usado = new Set<number>();
+  let faltam = q;
+  for (const par of pares) {
+    if (faltam === 0) break;
+    if (escolhidos[par.alvo] !== undefined || usado.has(par.cand)) continue;
+    escolhidos[par.alvo] = candidatos[par.cand]!;
+    usado.add(par.cand);
+    faltam -= 1;
+  }
+  return escolhidos.map((x, i) => x ?? candidatos[i % candidatos.length]!);
+}
+
 /** Todos os pontos nomeados de ligação do interior do quadro, com posição no sistema local (mm). */
 export function pontosDeConexaoDoQuadro(
   p: Pick<Project, 'componentFamilies'>,
@@ -158,8 +204,12 @@ export function pontosDeConexaoDoQuadro(
       }
     }
   }
-  // Pontos de saída do circuito no perímetro do espelho: cada polo do disjuntor tem o seu borne de carga.
-  const posicoesSaida = posicoesDeSaidaDeCircuito({ L: dim.L, A: dim.A }, saidasDeCircuito.length);
+  // Pontos de saída do circuito no perímetro do espelho: cada polo do disjuntor tem o seu borne de carga no
+  // trecho de perímetro mais próximo (base ou laterais), para o ramal descer curto e seguir pela pista horizontal.
+  const posicoesSaida = posicoesDeSaidaDeCircuitoMaisProximas(
+    { L: dim.L, A: dim.A },
+    saidasDeCircuito.map((s) => [s.borne.posicao[0], s.borne.posicao[2]]),
+  );
   for (let i = 0; i < saidasDeCircuito.length; i += 1) {
     const { modulo: m, borne: b } = saidasDeCircuito[i]!;
     const pos = posicoesSaida[i]!;
@@ -363,10 +413,32 @@ function circuitosDoModulo(m: ModuloQuadro): string[] {
   return out;
 }
 
-function correnteDoPonto(pt: PontoLigacaoQuadro | undefined, modulos: ReadonlyMap<Id, ModuloQuadro>): number {
-  if (!pt?.moduloId) return 0;
-  const m = modulos.get(pt.moduloId);
-  return m && Number.isFinite(m.corrente) ? m.corrente : 0;
+/**
+ * Corrente que dimensiona a ligação: na ligação entre a saída de um módulo e a entrada de outro (ou de um
+ * barramento para a entrada de um módulo), vale a corrente do lado da CARGA (módulo de entrada/destino), não a do
+ * alimentador a montante; o alimentador do geral, a saída para barramento/circuito e os terminais sem módulo usam
+ * a corrente do módulo presente ou a corrente geral informada.
+ */
+function correnteDaConexaoQuadro(
+  o: Pick<PontoLigacaoQuadro, 'moduloId' | 'funcaoBorne'> | undefined,
+  d: Pick<PontoLigacaoQuadro, 'moduloId' | 'funcaoBorne'> | undefined,
+  modulos: ReadonlyMap<Id, ModuloQuadro>,
+  fallback: number,
+): number {
+  const mo = o?.moduloId !== undefined ? modulos.get(o.moduloId) : undefined;
+  const md = d?.moduloId !== undefined ? modulos.get(d.moduloId) : undefined;
+  const co = mo && Number.isFinite(mo.corrente) ? mo.corrente : 0;
+  const cd = md && Number.isFinite(md.corrente) ? md.corrente : 0;
+  const entrada = (pt: Pick<PontoLigacaoQuadro, 'funcaoBorne'> | undefined): boolean => pt?.funcaoBorne === 'entrada';
+  const saida = (pt: Pick<PontoLigacaoQuadro, 'funcaoBorne'> | undefined): boolean => pt?.funcaoBorne === 'saida';
+  if (mo && md) {
+    if (entrada(d) && saida(o)) return cd;
+    if (entrada(o) && saida(d)) return co;
+    return Math.max(co, cd);
+  }
+  if (md) return entrada(d) ? cd : Math.max(cd, fallback);
+  if (mo) return saida(o) ? co : Math.max(co, fallback);
+  return fallback;
 }
 
 /** Regras de validação da fiação interna, com mensagens claras. */
@@ -428,8 +500,8 @@ export function validarLigacoesQuadro(
     if (!ligacaoGenerica && ((o.papel === 'neutro' && d.papel === 'terra') || (o.papel === 'terra' && d.papel === 'neutro'))) {
       out.push({ codigo: 'quadro-ponte-neutro-terra', severidade: 'aviso', mensagem: `Ponte indevida: neutro e terra não podem ser ligados entre si dentro do quadro (${o.nome} × ${d.nome}).`, ligacaoId: l.id });
     }
-    // Seção abaixo da corrente do módulo.
-    const corrente = Math.max(correnteDoPonto(o, modulos), correnteDoPonto(d, modulos));
+    // Seção abaixo da corrente exigida pela ligação (lado da carga quando há entrada de módulo a jusante).
+    const corrente = correnteDaConexaoQuadro(o, d, modulos, 0);
     if (corrente > 0 && typeof l.secaoMm2 === 'number' && Number.isFinite(l.secaoMm2) && l.secaoMm2 > 0 && !secaoSuportaCorrenteA(l.secaoMm2, corrente)) {
       out.push({
         codigo: 'quadro-ligacao-secao-baixa',
@@ -643,7 +715,7 @@ export function ligarAutomaticamenteQuadro(p: Pick<Project, 'componentFamilies' 
     const chave = [origem, destino].sort().join('|');
     if (pares.has(chave)) return null;
     pares.add(chave);
-    const cMax = Math.max(corrente, correntesDosPontos(origem, destino));
+    const cMax = correnteDaConexaoQuadro(porPontoId.get(origem), porPontoId.get(destino), modulosPorId, Math.max(corrente, correntesDosPontos(origem, destino)));
     const lig: LigacaoInternaQuadro = {
       id: novaLigacaoId(usadosLig),
       origem,
