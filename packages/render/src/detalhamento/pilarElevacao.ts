@@ -9,7 +9,7 @@ import type { DesenhoDetalhe } from './tipos.ts';
 import { espacamentoNominalCm } from './vigaDados.ts';
 import { estribosDoPilar, type ContextoPilar } from './pilarContexto.ts';
 import { extensao, type GrupoBarras } from './baseElemento.ts';
-import { arranquesDoPilar, fundacaoDoPilar } from './pilarArranque.ts';
+import { fundacaoDoPilar } from './pilarArranque.ts';
 import type { LancePilha } from './pilarPilha.ts';
 import { recortarPorCota, type JanelaPilar } from './pilarRecorte.ts';
 
@@ -19,7 +19,7 @@ const ehEstribo = (g: GrupoBarras): boolean => g.posicao.papel === 'estribo' || 
 
 /**
  * Vista lateral do pilar por lances (H olhando pelo lado da largura em u, B pelo lado em v): toda a pilha na mesma
- * elevação, com o corpo cinza de cada lance, as barras (e o arranque da fundação) como linhas grossas, os estribos como
+ * elevação, com o corpo cinza de cada lance, as barras como linhas grossas, os estribos como
  * traços curtos, os níveis nomeados com triângulo e cota, o pé-direito de cada lance e, à direita, as chamadas verticais.
  * Usa o mesmo eixo vertical do desenho dos lances (y = cota acima da base do lance mais baixo).
  */
@@ -43,7 +43,7 @@ export function desenharElevacaoPilha(
   const xe = -larg / 2;
   const xd = larg / 2;
 
-  // Fundação sob o pilar (quando o lance mais baixo nasce nela): corpo cinza abaixo da base, com o arranque dentro.
+  // Fundação sob o pilar (quando o lance mais baixo nasce nela): corpo cinza abaixo da base.
   const fund = rec.comFundacao ? fundacaoDoPilar(project, pilha[0]!.coluna, zBase) : null;
   if (fund) {
     const [fa, fb] = vista === 'H' ? fund.u : fund.v;
@@ -93,26 +93,7 @@ export function desenharElevacaoPilha(
       }
     }
   });
-  // Arranque da fundação: o trajeto real (com a perna da dobra) e a cota de ancoragem abaixo da base.
-  // Todas as barras de cada posição; as que coincidem na projeção ficam lado a lado (desvio de uma bitola) para contar.
-  for (const a of rec.comFundacao ? arranquesDoPilar(project, pilha[0]!.coluna, zBase) : []) {
-    const passo = Math.max((a.posicao.bitolaMm / 1000) * 1.15, p.m(1.8));
-    const grupos = new Map<string, { linha: Vec2[]; xRef: number }[]>();
-    for (const pts of a.barras) {
-      const linha = pts.map((q) => ({ x: q[eixo], y: q.z }));
-      const xRef = Math.round(linha.reduce((mx, q) => (q.y > mx.y ? q : mx), linha[0]!).x / 0.005);
-      const l = grupos.get(String(xRef));
-      if (l) l.push({ linha, xRef });
-      else grupos.set(String(xRef), [{ linha, xRef }]);
-    }
-    for (const g of grupos.values()) {
-      g.forEach((b, k) => {
-        const dx = (k - (g.length - 1) / 2) * passo;
-        const linha = b.linha.map((q) => ({ x: q.x + dx, y: q.y }));
-        for (const parte of recortarPorCota(linha, zLo, zHi)) p.linha('barra-arranque', parte);
-      });
-    }
-  }
+  // O arranque da fundação não aparece nas vistas H/B (em corte fica confuso): só na elevação da armadura do lance.
 
   // Níveis à esquerda (triângulo, nome e cota) e o pé-direito de cada lance com setas.
   const nivelX0 = xe - p.m(34);

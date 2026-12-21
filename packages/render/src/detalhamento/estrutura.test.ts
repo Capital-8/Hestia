@@ -12,7 +12,7 @@ const des = (d: DetalheElemento, id: string): DesenhoDetalhe => d.desenhos.find(
 const todos = (d: DetalheElemento): string[] => d.desenhos.flatMap(textos);
 
 describe('pilar', () => {
-  it('as vistas H e B mostram TODAS as barras de arranque da fundação (coincidentes lado a lado), na cor própria do arranque', () => {
+  it('o arranque da fundação aparece só na elevação da armadura do lance (todas as barras), nunca nas vistas H e B', () => {
     let testados = 0;
     for (const id of E.pilares) {
       const col = E.project.elements[id] as never as Parameters<typeof arranquesDoPilar>[1];
@@ -21,12 +21,9 @@ describe('pilar', () => {
       testados++;
       const d = detalharPilar(E.project, id, EN);
       for (const v of ['vista-H', 'vista-B']) {
-        const retas = des(d, v).lista.strokes.filter((x) => x.role === 'barra-arranque');
-        // uma polilinha por barra (cada barra pode ser cortada em até duas partes pela janela)
-        expect(retas.length, `${id} ${v}`).toBeGreaterThanOrEqual(n);
-        const xs = new Set(retas.map((r) => Math.round(r.pts[r.pts.length - 1]!.x * 100)));
-        expect(xs.size, `${id} ${v} posições distintas`).toBeGreaterThanOrEqual(Math.min(n, 3));
+        expect(des(d, v).lista.strokes.filter((x) => x.role === 'barra-arranque').length, `${id} ${v}`).toBe(0);
       }
+      expect(des(d, 'lances').lista.strokes.filter((x) => x.role === 'barra-arranque').length, `${id} lances`).toBeGreaterThan(0);
     }
     expect(testados).toBeGreaterThan(0);
   });
