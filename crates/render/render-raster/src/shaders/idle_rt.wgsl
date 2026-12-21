@@ -977,11 +977,11 @@ fn cs_idle_surface_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
             continue;
         }
         let q = idle_cell_owner(c);
-        if (!q.valid || length(q.pos - s.pos) > max_sep) {
+        if (!q.valid || dot(q.geom_n, s.geom_n) < 0.72 || length(q.pos - s.pos) > max_sep) {
             continue;
         }
         let tent = max(vec2<f32>(1.5) - abs(vec2<f32>(off) - (f - floor(f))), vec2<f32>(0.0));
-        let w = tent.x * tent.y * pow(max(dot(q.geom_n, s.geom_n), 0.0), 16.0) * exp(-abs(dot(q.pos - s.pos, s.geom_n)) / tol);
+        let w = tent.x * tent.y * pow(max(dot(q.geom_n, s.geom_n), 0.0), 24.0) * exp(-abs(dot(q.pos - s.pos, s.geom_n)) / tol);
         irr = irr + t.rgb * w;
         n_sum = n_sum + t.a * w;
         w_sum = w_sum + w;
@@ -1000,36 +1000,43 @@ fn cs_idle_surface_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
     var need_spec = false;
     if (!idle_no_specular(coord)) {
         var need = fill;
-        if (!fill && rough < IDLE_SPEC_MAX_ROUGHNESS) {
-            let dims = vec2<i32>(textureDimensions(idle_spec_in));
-            let n_exp = mix(48.0, 12.0, rough);
-            var sw = 0.0;
-            for (var i = 0; i < 9; i = i + 1) {
-                let off = vec2<i32>(i % 3 - 1, i / 3 - 1);
-                let q = coord + off;
-                if (q.x < 0 || q.y < 0 || q.x >= dims.x || q.y >= dims.y) {
-                    continue;
+        if (!fill) {
+            if (rough < IDLE_SPEC_MAX_ROUGHNESS) {
+                let dims = vec2<i32>(textureDimensions(idle_spec_in));
+                let n_exp = mix(48.0, 12.0, rough);
+                var sw = 0.0;
+                for (var i = 0; i < 9; i = i + 1) {
+                    let off = vec2<i32>(i % 3 - 1, i / 3 - 1);
+                    let q = coord + off;
+                    if (q.x < 0 || q.y < 0 || q.x >= dims.x || q.y >= dims.y) {
+                        continue;
+                    }
+                    let t = textureLoad(idle_spec_in, q, 0);
+                    if (t.a <= 0.0) {
+                        continue;
+                    }
+                    let o = idle_opaque_owner(q, t.a);
+                    if (dot(o.geom_n, s.geom_n) < 0.72) {
+                        continue;
+                    }
+                    let d2 = off.x * off.x + off.y * off.y;
+                    let w = select(select(0.25, 1.0, d2 == 0), 0.08, d2 == 2)
+                        * pow(max(dot(o.geom_n, s.geom_n), 0.0), 24.0)
+                        * pow(max(dot(o.n, s.n), 0.0), n_exp)
+                        * exp(-abs(dot(o.pos - s.pos, s.geom_n)) / (tol * 2.0))
+                        * exp(-abs(idle_owner_rough(q) - rough) * 14.0);
+                    spec = spec + vec4<f32>(max(t.rgb, vec3<f32>(0.0)) * w, 0.0);
+                    sw = sw + w;
                 }
-                let t = textureLoad(idle_spec_in, q, 0);
-                if (t.a <= 0.0) {
-                    continue;
+                if (sw > 1e-2) {
+                    spec = vec4<f32>(spec.rgb / sw, 1.0);
+                    spec_weight = idle_traced_weight(rough);
+                } else {
+                    spec = vec4<f32>(0.0);
+                    need = can_fill;
                 }
-                let o = idle_opaque_owner(q, t.a);
-                let d2 = off.x * off.x + off.y * off.y;
-                let w = select(select(0.25, 1.0, d2 == 0), 0.08, d2 == 2)
-                    * pow(max(dot(o.geom_n, s.geom_n), 0.0), 16.0)
-                    * pow(max(dot(o.n, s.n), 0.0), n_exp)
-                    * exp(-abs(dot(o.pos - s.pos, s.geom_n)) / (tol * 2.0))
-                    * exp(-abs(idle_owner_rough(q) - rough) * 14.0);
-                spec = spec + vec4<f32>(max(t.rgb, vec3<f32>(0.0)) * w, 0.0);
-                sw = sw + w;
-            }
-            if (sw > 1e-2) {
-                spec = vec4<f32>(spec.rgb / sw, 1.0);
-                spec_weight = idle_traced_weight(rough);
             } else {
-                spec = vec4<f32>(0.0);
-                need = can_fill;
+                need = can_fill && w_sum < IDLE_COVER_MIN_WEIGHT * 2.0;
             }
         }
         need_spec = need;
