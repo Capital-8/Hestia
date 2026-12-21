@@ -149,11 +149,11 @@ describe('redução automática entre bitolas (Krona)', () => {
     expect(porFamilia(ctx, LUVA_RED_SOL).map((c) => c.values?.COD)).toEqual([589]);
   });
 
-  it('DN igual em linha reta segue sem peça (nem redução, nem luva)', () => {
+  it('DN igual em linha reta ganha a luva do tipo, sem redução', () => {
     const { ctx } = ambiente(ESG);
     desenhar(ctx, [[100, [0, 0], [1, 0]], [100, [1, 0], [2, 0]]]);
     expect(porFamilia(ctx, RED_ESG)).toHaveLength(0);
-    expect(porFamilia(ctx, LUVA_ESG)).toHaveLength(0);
+    expect(porFamilia(ctx, LUVA_ESG)).toHaveLength(1);
     expect(problemas(ctx)).toEqual([]);
   });
 

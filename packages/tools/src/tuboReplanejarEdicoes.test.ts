@@ -270,13 +270,14 @@ describe('Verificar rede e leitura da sequência', () => {
     }
   });
 
-  it('tubo ligado direto a outro tubo (tubo contínuo do traçado) NÃO é sequência', () => {
+  it('dois trechos colineares do mesmo DN emendados pelo traçado formam sequência de 2 barras com luva', () => {
     const { ctx, t } = preparar(ESG, 100, 0.5);
     clickAt(t, 0, 0);
     clickAt(t, 2, 0);
     clickAt(t, 4, 0);
     t.cancel();
-    expect(sequenciaDe(ctx.store.project, barras(ctx)[0]!.id)!.barras).toHaveLength(1);
+    expect(sequenciaDe(ctx.store.project, barras(ctx)[0]!.id)!.barras).toHaveLength(2);
+    expect(pecasDe(ctx, '_luva')).toHaveLength(1);
   });
 
   it('as pontas de fora da sequência acompanham: esticar com joelho na ponta leva o joelho', () => {

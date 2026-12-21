@@ -73,7 +73,7 @@ export function tiposPorDn(extras: (dn: number) => Record<string, Valor> = () =>
 
 /** Ligação de água fria: redonda, fluxo nos dois sentidos, sai pela direção dada. */
 export function ligacaoAgua(id: string, nome: string, posicao: Ponto3, direcao: Ponto3, diametro: string): Ligacao {
-  return { id, nome, dominio: 'agua_fria', sistema: SISTEMA_AGUA_FRIA, secao: 'redonda', posicao, direcao, diametro, fluxo: 'ambos' };
+  return { id, nome, dominio: 'agua_fria', sistema: SISTEMA_AGUA_FRIA, secao: 'redonda', posicao, direcao, diametro, fluxo: 'ambos', encaixe: { tipo: 'ponta', aceitaMesmoTipo: true } };
 }
 
 /** Anel De × (De − 2e) de parede de PVC soldável. */

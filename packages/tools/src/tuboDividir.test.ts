@@ -4,7 +4,7 @@ import { opcoesEletroduto } from './eletrodutoTool.ts';
 import { clickAt, tool } from './testEnv.ts';
 import { planejarDivisao } from './tuboDividir.ts';
 import { trechoDoProjeto } from './tuboTrecho.ts';
-import { COR, ELE, ESG, L, pecasDe, problemas, redeEmL, redeReta, SOL, tubosDe, type Ctx } from './modificarMepTestUtil.ts';
+import { COR, ELE, ESG, L, comps, pecasDe, problemas, redeEmL, redeReta, SOL, tubosDe, type Ctx } from './modificarMepTestUtil.ts';
 import type { SplitTuboInserir } from './types.ts';
 
 /* Ficha F6a, item 3: Dividir sobre tubo e eletroduto (luva, união, tê, pontas livres). */
@@ -132,12 +132,14 @@ describe('Dividir tubo: união, pontas livres e tê', () => {
     expect(problemas(ctx.store.project)).toEqual([]);
   });
 
-  it('tê no eletroduto rígido: o catálogo não tem tê, BLOQUEIA com motivo e sugestão de caixa', () => {
+  it('tê no eletroduto rígido: entra o tê real do tipo e divide o trecho', () => {
     const ctx = redeReta(ELE, 20, 3, 0.5, true);
     const antes = foto(ctx);
     const falas = dividir(ctx, 'te', 1.5);
-    expect(falas.join(' ')).toMatch(/Bloqueado/);
-    expect(foto(ctx)).toBe(antes);
+    expect(falas.join(' ')).not.toMatch(/Bloqueado/);
+    expect(comps(ctx).filter((c) => c.familyId === 'fam_eletroduto_te_real')).toHaveLength(1);
+    expect(tubosDe(ctx, ELE)).toHaveLength(2);
+    expect(foto(ctx)).not.toBe(antes);
   });
 
   it('tê em tubo inclinado (declividade 2%): o tê acompanha a cota do eixo e a rede fica limpa', () => {

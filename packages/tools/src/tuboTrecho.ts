@@ -92,7 +92,8 @@ export function ferramentaDeRota(env: ToolEnv, c: Component, t: TuboLido): TuboT
   const f = ferramentaDoTubo(t);
   const base = f === 'eletroduto' ? CONFIG_ELETRODUTO : CONFIG_TUBO;
   const opcoes: OpcoesTraco = { dn: t.dn > 0 ? t.dn : opcoesDoDominio(f).dn, z: t.a.posicaoMundo[2], declividade: 0, modoCota: opcoesDoDominio(f).modoCota, familiaId: c.familyId };
-  const cfg = { ...base, opcoes, familiaInicial: () => c.familyId, respeitaEntradas: true, avisosDepois: undefined };
+  // Edição/rota de tubo existente mantém a emenda direta em linha do Tubo (a luva em linha é do traçado novo); o Eletroduto segue com luva.
+  const cfg = { ...base, opcoes, familiaInicial: () => c.familyId, respeitaEntradas: true, avisosDepois: undefined, luvaEmLinha: f === 'eletroduto' };
   return f === 'eletroduto' ? new EletrodutoTool(env, cfg) : new TuboTool(env, cfg);
 }
 

@@ -30,17 +30,27 @@ export interface ContextoTraco {
   conexoesCorrugado?: boolean;
 }
 
-/** Família que é TUBO/eletroduto (mesmo quando o projeto de amostra não declara a categoria): tem corpo com papel `tubo`. */
+/**
+ * Família que é TUBO/eletroduto: pela categoria própria ou, numa família antiga de amostra sem tipo próprio, quando os corpos são
+ * somente tubo. Corpos `tubo` de fiação de quadro não fazem do quadro um tubo; marcadores (`conexao_tubo`) continuam entrando.
+ */
 export function ehFamiliaDeTubo(f: Pick<Familia, 'categoria' | 'corpos'>): boolean {
-  return f.categoria === 'tubulacao' || f.categoria === 'eletroduto' || (f.corpos?.some((c) => c.papel === 'tubo') ?? false);
+  if (f.categoria === 'tubulacao' || f.categoria === 'eletroduto') return true;
+  const corpos = f.corpos ?? [];
+  if (!corpos.some((c) => c.papel === 'tubo')) return false;
+  return f.categoria === 'conexao_tubo' || corpos.every((c) => c.papel === 'tubo');
 }
 
 /**
- * Família que é um TRECHO de tubo/eletroduto pela categoria própria (ou família antiga de trecho com corpo `tubo`). Marcadores e
- * peças que também têm corpo `tubo` (prumada, luva...) não entram: são PORTA de encaixe e recebem redução, como qualquer aparelho.
+ * Família que é um TRECHO de tubo/eletroduto pela categoria própria (ou família antiga de trecho cujos corpos são só `tubo`).
+ * Marcadores e peças que também têm corpo `tubo` (prumada, luva...) não entram: são PORTA de encaixe e recebem redução, como
+ * qualquer aparelho; fiação de quadro também não converte o quadro em trecho.
  */
 export function ehFamiliaDeTrechoDeTubo(f: Pick<Familia, 'categoria' | 'corpos'>): boolean {
-  return f.categoria === 'tubulacao' || f.categoria === 'eletroduto' || (f.categoria !== 'conexao_tubo' && (f.corpos?.some((c) => c.papel === 'tubo') ?? false));
+  if (f.categoria === 'tubulacao' || f.categoria === 'eletroduto') return true;
+  if (f.categoria === 'conexao_tubo') return false;
+  const corpos = f.corpos ?? [];
+  return corpos.length > 0 && corpos.every((c) => c.papel === 'tubo');
 }
 
 /** A porta deste componente aceita receber um tubo de DN diferente (há encaixe por redução)? Tudo que não é tubo/eletroduto. */

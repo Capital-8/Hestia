@@ -96,8 +96,13 @@ describe('alça vertical no 3D a partir da ponta livre de um tubo existente', ()
     expect(estenderPontaNaVertical(ctx.env, tubo.id, ponta.ligacaoId, -1.5)).toBe(true);
     const verticais = comps(ctx).filter((c) => {
       const ext = extremosDoTuboAbs(ctx.store.project, c);
-      return ext && Math.abs(ext.a[0] - ext.b[0]) < 1e-4 && Math.abs(ext.b[2] - ext.a[2] + 1.5) < 1e-4;
+      return ext && Math.abs(ext.a[0] - ext.b[0]) < 1e-4 && ext.b[2] < ext.a[2] - 1;
     });
     expect(verticais.length).toBeGreaterThanOrEqual(1);
+    const todasZ = comps(ctx).flatMap((c) => {
+      const ext = extremosDoTuboAbs(ctx.store.project, c);
+      return ext ? [ext.a[2], ext.b[2]] : [];
+    });
+    expect(Math.min(...todasZ)).toBeCloseTo(-1.5, 2);
   });
 });
