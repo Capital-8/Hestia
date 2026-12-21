@@ -58,7 +58,7 @@ describe('quadro: interior visível e knockouts', () => {
     expect(r.erros).toEqual([]);
     expect(r.env.mostrarInterior).toBe(false);
     expect((r.corpos ?? []).map((c) => c.id)).toEqual([
-      'caixa', 'moldura', 'portaRebaixo', 'visorFume', 'fecho', 'dobradica1', 'dobradica2',
+      'caixa', 'moldura', 'portaRebaixo', 'visorFume', 'fecho', 'dobradica1', 'dobradica2', 'abaSuperior',
       'nocauteTopo', 'nocauteTopo', 'nocauteTopo', 'nocauteTopo',
       'nocauteFundo', 'nocauteFundo', 'nocauteFundo', 'nocauteFundo',
       'nocauteLateralEsq', 'nocauteLateralEsq', 'nocauteLateralDir', 'nocauteLateralDir', 'vazioInterno',
@@ -67,7 +67,7 @@ describe('quadro: interior visível e knockouts', () => {
   });
 
   it('com mostrarInterior ligado traz fundo, trilho 35 mm, barramentos com terminais, espelho e knockouts', () => {
-    const r = resolverFamilia(f()!, { tipoId: 'dn20', valores: { mostrarInterior: true } });
+    const r = resolverFamilia(f()!, { tipoId: 'dn20', valores: { mostrarInterior: true, espelhoInterno: false } });
     expect(r.erros).toEqual([]);
     const ids = new Set((r.corpos ?? []).map((c) => c.id));
     for (const id of ['portaAberta', 'caixaParede', 'fundoCaixa', 'trilho1', 'barramentoNeutro', 'barramentoTerra', 'espelhoRecortes', 'nocauteTopo', 'nocauteFundo', 'nocauteLateralEsq', 'nocauteLateralDir']) {
