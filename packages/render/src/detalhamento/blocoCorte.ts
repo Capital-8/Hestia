@@ -94,7 +94,7 @@ export function desenharCorteBloco(c: ContextoSapata, letra: 'A' | 'B'): Desenho
 
   const nome = `${tx(lang, 'corte')} ${letra}-${letra}`;
   const cb = p.caixa();
-  p.titulo({ x: x0, y: cb.maxY + p.m(E.texto.tituloMm + 6) }, `${c.base.marca} ${nome}`, textoEscalaImpresso(lang, c.escala));
+  p.titulo({ x: x0, y: cb.maxY + p.m(E.texto.subtituloMm + 6) }, nome.toUpperCase(), textoEscalaImpresso(lang, c.escala));
   void chamadaDaPosicao;
   return { id: `corte-${letra}`, tipo: 'corte', titulo: `${c.base.marca} ${nome}`, escala: c.escala, textoEscala: textoEscalaImpresso(lang, c.escala), lista: p.lista(), caixa: p.caixa() };
 }

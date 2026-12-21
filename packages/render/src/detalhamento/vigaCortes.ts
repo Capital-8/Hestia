@@ -133,9 +133,9 @@ export function desenharCorte(c: ContextoViga, corte: CorteViga): DesenhoDetalhe
     yAbaixo = r.yMin;
   }
 
-  const nome = `${tx(c.lang, 'corte')} ${corte.id}`;
+  const nome = `${tx(c.lang, 'secao')} ${corte.id}-${corte.id}`;
   const cb = p.caixa();
-  p.titulo({ x: (minX + maxX) / 2, y: Math.max(cb.maxY, H) + p.m(4) + p.m(E.texto.tituloMm + 6) }, nome, textoEscalaImpresso(c.lang, c.escalaCorte), { center: true });
+  p.titulo({ x: (minX + maxX) / 2, y: Math.max(cb.maxY, H) + p.m(4) + p.m(E.texto.subtituloMm + 6) }, nome, textoEscalaImpresso(c.lang, c.escalaCorte), { center: true });
   void larguraTextoMm;
   return {
     id: `corte-${corte.id}`,

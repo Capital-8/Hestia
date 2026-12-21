@@ -1,30 +1,57 @@
-import { desenharQuadroLances } from './pilarQuadro.ts';
 import { desenhosDasTabelas } from './tabelaFerrosDesenho.ts';
 import { findColumnType, gerarArmaduraEstrutural, isColumn, type Project } from '@hestia/model';
+import { blocoDe, comporBlocosEmLinhas, comporBlocosQuebrando, type Bloco } from './compor.ts';
 import { chaveOpcoes, comCache } from './cacheDetalhe.ts';
 import { montarContextoPilar } from './pilarContexto.ts';
-import { desenharElevacaoPilar } from './pilarElevacao.ts';
+import { desenharElevacaoPilha } from './pilarElevacao.ts';
+import { desenharLances } from './pilarLances.ts';
+import { pilhaDoPilar } from './pilarPilha.ts';
+import { lancesDoRecorte } from './pilarRecorte.ts';
 import { desenharSecaoPilar } from './pilarSecao.ts';
-import type { DetalheElemento, OpcoesDetalhe } from './tipos.ts';
+import type { DesenhoDetalhe, DetalheElemento, OpcoesDetalhe } from './tipos.ts';
+
+/** Largura alvo (mm de papel) das linhas da composição: as tabelas e os ganchos quebram em linhas dessa largura. */
+const LARGURA_ALVO_MM = 420;
 
 /**
- * Folha de detalhamento de um pilar: seção horizontal 1:20 com o estribo desdobrado e as vistas H e B 1:35 com níveis,
- * pé-direito, barras e zonas de estribo. Função pura do pilar e da armadura que o app gera, com cache por assinatura.
+ * Detalhamento de um pilar como UMA composição contínua: o pilar por lances (toda a pilha de lances empilhados na mesma
+ * posição, com as seções, níveis, barras e estribos de cada lance), as vistas H e B do lance pedido e, abaixo, a tabela de
+ * ferros, a de pesos e os ganchos. Função pura do pilar, dos lances vizinhos e da armadura que o app gera, com cache.
  */
 export function detalharPilar(project: Project, pilarId: string, opcoes: OpcoesDetalhe = {}): DetalheElemento {
   const coluna = project.elements[pilarId];
   if (!coluna || !isColumn(coluna)) return { elementoId: pilarId, marca: pilarId, desenhos: [], avisos: ['nao-e-pilar'] };
   const tipo = findColumnType(project, coluna.typeId);
-  const armadura = gerarArmaduraEstrutural(project, coluna, tipo);
-  return comCache(coluna, chaveOpcoes(opcoes, project), [coluna, tipo, armadura, project.levels], () => {
+  const pilha = pilhaDoPilar(project, coluna);
+  const deps: unknown[] = [coluna, tipo, gerarArmaduraEstrutural(project, coluna, tipo), project.levels];
+  for (const l of pilha) {
+    if (l.coluna === coluna) continue;
+    const t = findColumnType(project, l.coluna.typeId);
+    deps.push(l.coluna, t, gerarArmaduraEstrutural(project, l.coluna, t));
+  }
+  return comCache(coluna, chaveOpcoes(opcoes, project), deps, () => {
     const c = montarContextoPilar(project, pilarId, opcoes);
     if (!c) return { elementoId: pilarId, marca: pilarId, desenhos: [], avisos: ['nao-e-pilar'] };
     if (c.base.avisos.includes('sem-armadura')) return { elementoId: pilarId, marca: c.base.marca, desenhos: [], avisos: c.base.avisos };
-    return {
-      elementoId: pilarId,
-      marca: c.base.marca,
-      desenhos: [desenharSecaoPilar(c), desenharElevacaoPilar(c, 'H'), desenharElevacaoPilar(c, 'B'), desenharQuadroLances(c), ...desenhosDasTabelas(project, pilarId, c.base.marca, c.base.lang, c.base.perfil, opcoes.perdaPct)],
-      avisos: c.base.avisos,
-    };
+    const rec = lancesDoRecorte(pilha, pilarId);
+    const sub = { alvo: rec.alvo, numero: rec.numero, total: rec.total, comFundacao: rec.lances[0] === pilha[0] && rec.alvo === 0 };
+    const lances = desenharLances(project, rec.lances, sub, opcoes);
+    const ctxs = rec.lances.map((l) => montarContextoPilar(project, l.coluna.id, opcoes)!);
+    const topo: Bloco[] = [];
+    if (lances) topo.push(lances.bloco);
+    else topo.push(blocoDe(desenharSecaoPilar(c)));
+    // Vistas H e B da pilha toda, no mesmo eixo vertical dos lances (os níveis ficam alinhados lado a lado).
+    for (const v of ['H', 'B'] as const) {
+      const d = desenharElevacaoPilha(project, rec.lances, ctxs, v, sub, lances ? lances.janela : { zLo: -Infinity, zHi: Infinity });
+      if (!lances) topo.push(blocoDe(d));
+      else {
+        const k = 1000 / d.escala;
+        topo.push({ ...blocoDe(d), ref: (0 - d.caixa.minY) * k });
+      }
+    }
+    const resto: DesenhoDetalhe[] = desenhosDasTabelas(project, pilarId, c.base.marca, c.base.lang, c.base.perfil, opcoes.perdaPct);
+    const linhas = [topo, ...comporBlocosQuebrando(resto.map(blocoDe), LARGURA_ALVO_MM)];
+    const { desenhos, composicao } = comporBlocosEmLinhas(linhas);
+    return { elementoId: pilarId, marca: c.base.marca, desenhos, composicao, avisos: c.base.avisos };
   });
 }

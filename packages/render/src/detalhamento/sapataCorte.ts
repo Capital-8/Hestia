@@ -115,6 +115,6 @@ export function desenharCorteSapata(c: ContextoSapata): DesenhoDetalhe {
 
   const nome = `${c.base.marca} ${tx(lang, 'corte')} A`;
   const cb = p.caixa();
-  p.titulo({ x: -W / 2, y: cb.maxY + p.m(E.texto.tituloMm + 6) }, nome, textoEscalaImpresso(lang, c.escala));
+  p.titulo({ x: -W / 2, y: cb.maxY + p.m(E.texto.subtituloMm + 6) }, `${tx(lang, 'corte').toUpperCase()} A-A`, textoEscalaImpresso(lang, c.escala));
   return { id: 'corte-A', tipo: 'corte', titulo: nome, escala: c.escala, textoEscala: textoEscalaImpresso(lang, c.escala), lista: p.lista(), caixa: p.caixa() };
 }

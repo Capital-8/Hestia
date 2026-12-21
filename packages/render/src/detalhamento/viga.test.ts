@@ -26,7 +26,7 @@ describe('detalharViga: conjunto de desenhos', () => {
       expect(el.textoEscala).toBe('SCALE 1:50');
       expect(textos(el)).toContain('SCALE 1:50');
       expect(des(v.id, 'corte-A').textoEscala).toBe('SCALE 1:25');
-      expect(textos(des(v.id, 'corte-A'))).toContain('SECTION A');
+      expect(textos(des(v.id, 'corte-A'))).toContain('SECTION A-A');
     }
   });
 
@@ -187,14 +187,14 @@ describe('camadas, determinismo, idiomas e cores', () => {
     const e = des('v1', 'elevacao');
     const permitidos = new Set(Object.values(ESTILO_DESENHO_DETALHAMENTO.linhaMm));
     for (const s of e.lista.strokes) expect(permitidos.has(s.papel!.mm)).toBe(true);
-    for (const l of e.lista.labels) expect([ESTILO_DESENHO_DETALHAMENTO.texto.corpoMm, ESTILO_DESENHO_DETALHAMENTO.texto.tituloMm, ESTILO_DESENHO_DETALHAMENTO.texto.notaMm]).toContain(l.papel!.fontMm);
+    for (const l of e.lista.labels) expect([ESTILO_DESENHO_DETALHAMENTO.texto.corpoMm, ESTILO_DESENHO_DETALHAMENTO.texto.tituloMm, ESTILO_DESENHO_DETALHAMENTO.texto.subtituloMm, ESTILO_DESENHO_DETALHAMENTO.texto.notaMm]).toContain(l.papel!.fontMm);
   });
 
   it('textos nos 7 idiomas e perfil colorido', () => {
     for (const lang of ['pt', 'en', 'es', 'de', 'fr', 'it', 'pl'] as const) {
       const d = detalharViga(projeto, 'v1', { lang });
       const c = d.desenhos.find((x) => x.id === 'corte-A')!;
-      expect(c.titulo.endsWith(' A')).toBe(true);
+      expect(c.titulo.endsWith(' A-A')).toBe(true);
       expect(c.textoEscala.endsWith('1:25')).toBe(true);
     }
     expect(detalharViga(projeto, 'v1', { lang: 'en' }).desenhos[0]!.textoEscala).toBe('SCALE 1:50');

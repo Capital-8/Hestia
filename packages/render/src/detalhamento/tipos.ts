@@ -32,6 +32,17 @@ export interface DesenhoDetalhe {
   textoEscala: string;
   lista: PlanDrawList;
   caixa: CaixaDesenho;
+  /**
+   * Posição do canto inferior esquerdo da caixa do desenho dentro da composição do elemento, em mm de papel (y para
+   * cima). Ausente = desenho solto (a aba e a prancha o colocam em grade).
+   */
+  posicao?: { x: number; y: number };
+}
+
+/** Tamanho (mm de papel) da composição contínua de um elemento: a unidade posicionável que a prancha distribui. */
+export interface ComposicaoDetalhe {
+  larguraMm: number;
+  alturaMm: number;
 }
 
 export interface DetalheElemento {
@@ -39,6 +50,8 @@ export interface DetalheElemento {
   /** Marca impressa (`V1`); sem marca estrutural usa a marca de desenho ou o id. */
   marca: string;
   desenhos: DesenhoDetalhe[];
+  /** Composição contínua do elemento (sem molduras): cada desenho traz sua `posicao` nela. Ausente = sem composição. */
+  composicao?: ComposicaoDetalhe;
   /** Observações do gerador (ex.: viga sem armadura, geometria não suportada). */
   avisos: string[];
 }

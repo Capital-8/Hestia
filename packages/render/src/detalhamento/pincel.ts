@@ -59,6 +59,11 @@ export class Pincel {
     this.maxY = Math.max(this.maxY, p.y + folga);
   }
 
+  /** Garante que o ponto fique dentro da caixa do desenho (reserva espaço sem desenhar nada). */
+  reservar(p: Vec2): void {
+    this.cresce(p);
+  }
+
   /** Traço de um papel (espessura e cor do estilo único). `mm` sobrescreve só a espessura. */
   linha(papel: PapelTraco, pts: readonly Vec2[], opts: { closed?: boolean; mm?: number; cor?: string } = {}): void {
     if (pts.length < 2) return;
@@ -283,15 +288,23 @@ export class Pincel {
     return pts;
   }
 
-  /** Título `NOME` (sublinhado) com a escala logo abaixo, a partir do canto superior esquerdo em `at`. */
-  titulo(at: Vec2, nome: string, textoEscala: string, opts: { center?: boolean } = {}): void {
-    const f = E.texto.tituloMm;
+  /**
+   * Título `NOME` com a escala logo abaixo, a partir do canto superior esquerdo em `at`. O título do ELEMENTO (`P1`, `V2`)
+   * vai grande, em cor de título e sem sublinhado; o das vistas (`VISTA H`, `SEÇÃO A-A`) é menor e sublinhado.
+   */
+  titulo(at: Vec2, nome: string, textoEscala: string, opts: { center?: boolean; elemento?: boolean } = {}): void {
+    const f = opts.elemento ? E.texto.tituloMm : E.texto.subtituloMm;
+    const cor = this.paleta.titulo;
     const w = Math.max(larguraTextoMm(nome, f), larguraTextoMm(textoEscala, E.texto.corpoMm));
     const x0 = opts.center ? at.x - this.m(w) / 2 : at.x;
     const yBase = at.y - this.m(f * 0.8);
-    this.texto({ x: x0 + (opts.center ? this.m(w) / 2 : 0), y: yBase }, nome, { fontMm: f, center: opts.center === true });
+    this.texto({ x: x0 + (opts.center ? this.m(w) / 2 : 0), y: yBase }, nome, { fontMm: f, center: opts.center === true, cor });
     const yLinha = yBase - this.m(1);
-    this.seg('titulo', { x: x0, y: yLinha }, { x: x0 + this.m(w), y: yLinha });
+    if (!opts.elemento) {
+      const wn = this.m(larguraTextoMm(nome, f));
+      const xu = opts.center ? at.x - wn / 2 : x0;
+      this.seg('titulo', { x: xu, y: yLinha }, { x: xu + wn, y: yLinha }, { cor: this.paleta.texto });
+    }
     if (textoEscala) {
       this.texto({ x: x0 + (opts.center ? this.m(w) / 2 : 0), y: yLinha - this.m(E.texto.corpoMm * 0.75 + 1) }, textoEscala, {
         center: opts.center === true,

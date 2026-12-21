@@ -1,11 +1,15 @@
 import { desenhosDasTabelas } from './tabelaFerrosDesenho.ts';
 import { footingTypeMap, gerarArmaduraEstrutural, isFooting, type Project } from '@hestia/model';
 import { chaveOpcoes, comCache } from './cacheDetalhe.ts';
+import { blocoDe, comporBlocosEmLinhas, comporBlocosQuebrando } from './compor.ts';
 import { desenharFormaPosicao } from './formaGenerica.ts';
 import { montarContextoSapata } from './sapataContexto.ts';
 import { desenharCorteSapata } from './sapataCorte.ts';
 import { desenharPlantaSapata } from './sapataPlanta.ts';
 import type { DesenhoDetalhe, DetalheElemento, OpcoesDetalhe } from './tipos.ts';
+
+/** Largura alvo (mm de papel) das linhas de baixo da composição. */
+const LARGURA_ALVO_MM = 420;
 
 /**
  * Folha de detalhamento de uma sapata: planta 1:25 com as malhas, corte A 1:25 pelo eixo do pilar e as formas
@@ -21,12 +25,15 @@ export function detalharSapata(project: Project, sapataId: string, opcoes: Opcoe
     const c = montarContextoSapata(project, sapataId, opcoes);
     if (!c) return { elementoId: sapataId, marca: sapataId, desenhos: [], avisos: ['nao-e-sapata'] };
     if (c.base.avisos.includes('sem-armadura')) return { elementoId: sapataId, marca: c.base.marca, desenhos: [], avisos: c.base.avisos };
-    const desenhos: DesenhoDetalhe[] = [desenharPlantaSapata(c), desenharCorteSapata(c)];
+    const principais: DesenhoDetalhe[] = [desenharPlantaSapata(c), desenharCorteSapata(c)];
+    const resto: DesenhoDetalhe[] = [];
     for (const g of c.base.grupos) {
       const forma = desenharFormaPosicao(g, c.base.lang, c.base.perfil);
-      if (forma) desenhos.push(forma);
+      if (forma) resto.push(forma);
     }
-    desenhos.push(...desenhosDasTabelas(project, sapataId, c.base.marca, c.base.lang, c.base.perfil, opcoes.perdaPct));
-    return { elementoId: sapataId, marca: c.base.marca, desenhos, avisos: c.base.avisos };
+    resto.push(...desenhosDasTabelas(project, sapataId, c.base.marca, c.base.lang, c.base.perfil, opcoes.perdaPct));
+    const linhas = [principais.map(blocoDe), ...comporBlocosQuebrando(resto.map(blocoDe), LARGURA_ALVO_MM)];
+    const { desenhos, composicao } = comporBlocosEmLinhas(linhas);
+    return { elementoId: sapataId, marca: c.base.marca, desenhos, composicao, avisos: c.base.avisos };
   });
 }

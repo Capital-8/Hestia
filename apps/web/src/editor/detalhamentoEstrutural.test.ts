@@ -145,8 +145,9 @@ describe('detalhamento estrutural no app: lista, estado e aba', () => {
     expect(folha.linhas).toBeGreaterThanOrEqual(1);
     const textos = folha.partes.texts.map((x) => x.text);
     for (const desenho of d.desenhos) {
-      expect(textos).toContain(desenho.titulo);
-      if (desenho.textoEscala) expect(textos).toContain(desenho.textoEscala);
+      // Na composição o título é o impresso no próprio desenho; as tabelas e os ganchos trazem o seu cabeçalho em maiúsculas.
+      if (desenho.tipo !== 'tabela' && desenho.tipo !== 'simbologia' && desenho.tipo !== 'ganchos') expect(textos.join('|')).toContain(desenho.titulo.split(' ')[0]!);
+      if (desenho.textoEscala && desenho.tipo !== 'tabela' && desenho.tipo !== 'ganchos') expect(textos).toContain(desenho.textoEscala);
     }
     expect(folha.partes.paths.length).toBeGreaterThan(0);
     expect(folha.partes.fills.length).toBeGreaterThan(0);

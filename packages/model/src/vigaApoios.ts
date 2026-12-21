@@ -1,0 +1,246 @@
+import type { Vec2 } from '@hestia/geom';
+import type { ArmaduraDef } from './armadura.ts';
+import { beamElevationSpan, beamLength, findBeamType, type Beam } from './beam.ts';
+import { columnElevationSpan, columnPolygon, findColumnType } from './column.ts';
+import { isBeam, isColumn, type Id, type Project } from './types.ts';
+
+/**
+ * Vão e apoios de uma viga que atravessa vários pilares (apresentação e lançamento, sem cálculo estrutural).
+ *
+ * A viga é UM elemento só, de A até B. Os apoios intermediários — pilares cujo contorno cruza o eixo e vigas de apoio
+ * (mais altas) que tocam ou cruzam o eixo — dividem a viga em VÃOS derivados (V1a, V1b, V1c: o sufixo não é gravado).
+ * A armadura negativa sobre cada apoio intermediário é um item opcional da viga (`negativasApoio`) que o app só desenha,
+ * cota, chama e contabiliza na tabela de ferros: a quantidade, a bitola e os comprimentos são os que o usuário lança.
+ */
+
+/** Armadura negativa (superior) lançada sobre um apoio intermediário. Campo opcional e aditivo da viga. */
+export interface NegativaApoio {
+  /** Id do pilar ou da viga de apoio a que o item pertence. Ausente = vale só a posição `s`. */
+  apoioId?: Id;
+  /** Posição do eixo do apoio ao longo da viga (m, a partir do ponto A): reserva quando o apoio some ou muda. */
+  s: number;
+  /** Número de barras e bitola (mm). */
+  quantidade: number;
+  bitolaMm: number;
+  /** Camada (0 = mais externa), opcional. */
+  camada?: number;
+  /** Comprimento (m) para cada lado do eixo do apoio. Sem lado (extremidade) a barra termina na ponta com gancho. */
+  esquerdaM: number;
+  direitaM: number;
+}
+
+export type TipoApoioViga = 'pilar' | 'viga';
+
+export interface ApoioIntermediarioViga {
+  tipo: TipoApoioViga;
+  id: Id;
+  /** Marca do pilar ou da viga (ou o id quando não tem marca). */
+  nome: string;
+  /** Posição do eixo do apoio ao longo da viga (m, a partir do ponto A). */
+  s: number;
+  /** Largura do apoio medida ao longo do eixo (m). */
+  larguraM: number;
+}
+
+export interface VaoViga {
+  indice: number;
+  /** Posições (m) dos eixos de apoio que limitam o vão (0 e L nas pontas). */
+  de: number;
+  ate: number;
+  /** Nome derivado (`V1a`, `V1b`, ...); a viga de um vão só mantém o nome da viga. */
+  nome: string;
+}
+
+const MARGEM_PONTA = 0.05;
+const TOL_NIVEL = 0.04;
+const FUSAO_APOIOS = 0.15;
+
+const marcaDe = (e: { marca?: string; mark?: string; id: string }): string => (typeof e.marca === 'string' && e.marca.trim() !== '' ? e.marca.trim() : e.mark || e.id);
+
+/** Sufixo derivado do vão: a, b, ..., z, aa, ab, ... */
+export function sufixoDoVao(i: number): string {
+  let n = i;
+  let s = '';
+  do {
+    s = String.fromCharCode(97 + (n % 26)) + s;
+    n = Math.floor(n / 26) - 1;
+  } while (n >= 0);
+  return s;
+}
+
+const CACHE = new WeakMap<object, { tipos: unknown; porViga: Map<string, ApoioIntermediarioViga[]> }>();
+
+function eixoReto(beam: Beam): { ux: number; uy: number; L: number } | null {
+  if ((beam.sag ?? 0) !== 0) return null;
+  const L = beamLength(beam);
+  if (!(L > 0)) return null;
+  return { ux: (beam.b.x - beam.a.x) / L, uy: (beam.b.y - beam.a.y) / L, L };
+}
+
+function intersecaoEixos(a: Vec2, b: Vec2, c: Vec2, d: Vec2): { t: number; u: number } | null {
+  const r = { x: b.x - a.x, y: b.y - a.y };
+  const s = { x: d.x - c.x, y: d.y - c.y };
+  const den = r.x * s.y - r.y * s.x;
+  if (Math.abs(den) < 1e-9) return null;
+  const t = ((c.x - a.x) * s.y - (c.y - a.y) * s.x) / den;
+  const u = ((c.x - a.x) * r.y - (c.y - a.y) * r.x) / den;
+  return { t, u };
+}
+
+function calcular(project: Project, beam: Beam): ApoioIntermediarioViga[] {
+  const eixo = eixoReto(beam);
+  if (!eixo) return [];
+  const tipo = findBeamType(project, beam.typeId);
+  const span = beamElevationSpan(project, beam, tipo);
+  const { ux, uy, L } = eixo;
+  const achados: (ApoioIntermediarioViga & { sobreposicao: number })[] = [];
+  for (const e of Object.values(project.elements)) {
+    if (!e || e === beam) continue;
+    if (isColumn(e)) {
+      const cs = columnElevationSpan(project, e);
+      const sobre = Math.min(cs.z1, span.z1) - Math.max(cs.z0, span.z0);
+      if (sobre < -TOL_NIVEL) continue;
+      const poly = columnPolygon(e, findColumnType(project, e.typeId));
+      let lo = Infinity;
+      let hi = -Infinity;
+      let nMin = Infinity;
+      let nMax = -Infinity;
+      for (const q of poly) {
+        const dx = q.x - beam.a.x;
+        const dy = q.y - beam.a.y;
+        const s = dx * ux + dy * uy;
+        const n = -dx * uy + dy * ux;
+        lo = Math.min(lo, s);
+        hi = Math.max(hi, s);
+        nMin = Math.min(nMin, n);
+        nMax = Math.max(nMax, n);
+      }
+      if (nMin > 0.005 || nMax < -0.005) continue;
+      achados.push({ tipo: 'pilar', id: e.id, nome: marcaDe(e), s: (lo + hi) / 2, larguraM: Math.max(0.05, hi - lo), sobreposicao: sobre });
+    } else if (isBeam(e)) {
+      const bt = findBeamType(project, e.typeId);
+      const es = beamElevationSpan(project, e, bt);
+      const sobre = Math.min(es.z1, span.z1) - Math.max(es.z0, span.z0);
+      if (sobre < 0.05) continue;
+      // Viga de apoio: mais alta que esta e com o eixo tocando ou cruzando o eixo desta, fora das pontas.
+      if (!(bt.depth > tipo.depth + 0.005)) continue;
+      const hit = intersecaoEixos(beam.a, beam.b, e.a, e.b);
+      if (!hit) continue;
+      const lenE = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y);
+      const tolU = lenE > 0 ? 0.05 / lenE : 0;
+      if (hit.u < -tolU || hit.u > 1 + tolU) continue;
+      const s = hit.t * L;
+      const ang = Math.abs((e.b.x - e.a.x) * uy - (e.b.y - e.a.y) * ux) / (lenE || 1);
+      if (ang < 0.3) continue;
+      achados.push({ tipo: 'viga', id: e.id, nome: marcaDe(e), s, larguraM: Math.max(0.05, bt.width / Math.max(ang, 0.3)), sobreposicao: sobre });
+    }
+  }
+  // Fora das extremidades (os apoios das pontas já são os da viga) e sem repetir o mesmo apoio (lances empilhados, pilar sob viga).
+  const dentro = achados.filter((a) => a.s - a.larguraM / 2 > MARGEM_PONTA && a.s + a.larguraM / 2 < L - MARGEM_PONTA).sort((a, b) => a.s - b.s || (a.tipo === b.tipo ? 0 : a.tipo === 'pilar' ? -1 : 1));
+  const out: (ApoioIntermediarioViga & { sobreposicao: number })[] = [];
+  for (const a of dentro) {
+    const ult = out[out.length - 1];
+    if (ult && Math.abs(ult.s - a.s) < FUSAO_APOIOS) {
+      if (a.tipo === 'pilar' && ult.tipo === 'viga') out[out.length - 1] = a;
+      else if (a.tipo === ult.tipo && a.sobreposicao > ult.sobreposicao) out[out.length - 1] = a;
+      continue;
+    }
+    out.push(a);
+  }
+  return out.map(({ sobreposicao: _s, ...r }) => r);
+}
+
+/** Apoios intermediários da viga (pilares e vigas de apoio que tocam o eixo), do ponto A ao B. Vigas em arco não têm. */
+export function apoiosIntermediariosDaViga(project: Project, beam: Beam): ApoioIntermediarioViga[] {
+  let e = CACHE.get(project.elements);
+  if (!e || e.tipos !== project.columnTypes) {
+    e = { tipos: project.columnTypes, porViga: new Map() };
+    CACHE.set(project.elements, e);
+  }
+  const hit = e.porViga.get(beam.id);
+  if (hit) return hit;
+  const r = calcular(project, beam);
+  e.porViga.set(beam.id, r);
+  return r;
+}
+
+/** Vãos derivados dos apoios intermediários: `V1a`, `V1b`, ... (um vão só = o nome da viga). */
+export function vaosDaViga(beam: Beam, apoios: readonly Pick<ApoioIntermediarioViga, 's'>[]): VaoViga[] {
+  const L = beamLength(beam);
+  const marca = marcaDe(beam);
+  const cortes = [0, ...apoios.map((a) => a.s), L];
+  const n = cortes.length - 1;
+  return cortes.slice(0, -1).map((de, i) => ({ indice: i, de, ate: cortes[i + 1]!, nome: n === 1 ? marca : `${marca}${sufixoDoVao(i)}` }));
+}
+
+const arredonda5cm = (m: number): number => Math.round(m * 20) / 20;
+
+/**
+ * Negativa sugerida para um apoio: um quarto do vão adjacente de cada lado (editável), com duas barras Ø10. É só um
+ * ponto de partida de lançamento; o app não dimensiona nada.
+ */
+export function negativaSugerida(beam: Beam, apoios: readonly ApoioIntermediarioViga[], indice: number, padrao: { quantidade?: number; bitolaMm?: number } = {}): NegativaApoio {
+  const L = beamLength(beam);
+  const a = apoios[indice]!;
+  const antes = indice > 0 ? apoios[indice - 1]!.s : 0;
+  const depois = indice + 1 < apoios.length ? apoios[indice + 1]!.s : L;
+  return {
+    apoioId: a.id,
+    s: a.s,
+    quantidade: padrao.quantidade ?? 2,
+    bitolaMm: padrao.bitolaMm ?? 10,
+    esquerdaM: arredonda5cm((a.s - antes) / 4),
+    direitaM: arredonda5cm((depois - a.s) / 4),
+  };
+}
+
+export type SituacaoNegativa = 'ok' | 'apoio-movido' | 'apoio-removido';
+
+export interface NegativaConferida {
+  negativa: NegativaApoio;
+  situacao: SituacaoNegativa;
+  /** Apoio atual correspondente (por id, senão por posição), quando existe. */
+  apoio?: ApoioIntermediarioViga;
+}
+
+/** Confere cada negativa lançada com os apoios de hoje: o mesmo id em outra posição = movido; sem apoio = removido. */
+export function conferirNegativas(beam: Beam, apoios: readonly ApoioIntermediarioViga[]): NegativaConferida[] {
+  return (beam.negativasApoio ?? []).map((negativa) => {
+    const porId = negativa.apoioId ? apoios.find((a) => a.id === negativa.apoioId) : undefined;
+    const apoio = porId ?? apoios.find((a) => Math.abs(a.s - negativa.s) <= 0.05);
+    if (!apoio) return { negativa, situacao: 'apoio-removido' as const };
+    return { negativa, apoio, situacao: Math.abs(apoio.s - negativa.s) > 0.02 ? ('apoio-movido' as const) : ('ok' as const) };
+  });
+}
+
+/**
+ * Regras de armadura (superior, trecho parcial) que representam as negativas lançadas: entram no gerador de armadura da
+ * viga como qualquer outra regra e, por isso, aparecem na tabela de ferros e no resumo de aço. Sem lado (a ponta da
+ * viga) a barra termina na ponta com gancho; do outro lado termina reta.
+ */
+export function negativasComoRegras(beam: Beam): ArmaduraDef[] {
+  const L = beamLength(beam);
+  const out: ArmaduraDef[] = [];
+  for (const n of beam.negativasApoio ?? []) {
+    if (!(n.quantidade >= 1) || !(n.bitolaMm > 0) || !Number.isFinite(n.s)) continue;
+    const ini = n.s - Math.max(0, n.esquerdaM);
+    const fim = n.s + Math.max(0, n.direitaM);
+    if (!(fim - Math.max(0, ini) > 0.05)) continue;
+    const naPontaIni = ini <= 0.001;
+    const naPontaFim = fim >= L - 0.001;
+    out.push({
+      papel: 'longitudinal',
+      face: 'superior',
+      bitolaMm: n.bitolaMm,
+      quantidade: Math.round(n.quantidade),
+      ...(n.camada !== undefined ? { camada: n.camada } : {}),
+      inicioParcial: Math.max(0, ini),
+      fimParcial: Math.min(L, fim),
+      unidadeParcial: 'distancia',
+      ganchoInicio: naPontaIni ? 90 : 0,
+      ganchoFim: naPontaFim ? 90 : 0,
+      observacao: `negativa${n.apoioId ? `:${n.apoioId}` : ''}`,
+    });
+  }
+  return out;
+}

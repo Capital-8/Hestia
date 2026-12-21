@@ -62,6 +62,8 @@ const TEXTOS = {
   eixoViga: { pt: 'eixo da viga', en: 'beam axis', es: 'eje de la viga', de: 'Balkenachse', fr: 'axe de la poutre', it: 'asse della trave', pl: 'oś belki' },
   apoio: { pt: 'apoio', en: 'support', es: 'apoyo', de: 'Auflager', fr: 'appui', it: 'appoggio', pl: 'podpora' },
   continuidadeNegativa: { pt: 'CONTINUIDADE DA ARMADURA NEGATIVA', en: 'NEGATIVE REINFORCEMENT AT THE SUPPORT', es: 'CONTINUIDAD DE LA ARMADURA NEGATIVA', de: 'DURCHLAUFENDE OBERE BEWEHRUNG', fr: 'CONTINUITÉ DE L\'ARMATURE SUPÉRIEURE', it: 'CONTINUITÀ DELL\'ARMATURA SUPERIORE', pl: 'CIĄGŁOŚĆ ZBROJENIA GÓRNEGO' },
+  lancesTitulo: { pt: 'Lances', en: 'Stories', es: 'Tramos', de: 'Abschnitte', fr: 'Travées', it: 'Tratti', pl: 'Odcinki' },
+  lanceTitulo: { pt: 'Lance', en: 'Story', es: 'Tramo', de: 'Abschnitt', fr: 'Travée', it: 'Tratto', pl: 'Odcinek' },
   aco: { pt: 'AÇO', en: 'STEEL', es: 'ACERO', de: 'STAHL', fr: 'ACIER', it: 'ACCIAIO', pl: 'STAL' },
 } as const;
 

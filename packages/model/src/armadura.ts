@@ -26,6 +26,7 @@ import {
   type Arc,
   type Vec2,
 } from '@hestia/geom';
+import { negativasComoRegras } from './vigaApoios.ts';
 import { beamArc, beamElevationSpan, beamJustifyOffsets, beamLength, type Beam, type BeamType } from './beam.ts';
 import { columnElevationSpan, type Column, type ColumnType } from './column.ts';
 import { floorTypeThickness } from './floor.ts';
@@ -618,8 +619,29 @@ export function armaduraEfetiva(
   const doTipo =
     tipo && typeof tipo === 'object' ? (tipo as { armadura?: unknown }).armadura : undefined;
   const escolhida = propria !== undefined && propria !== null ? propria : doTipo;
-  if (Array.isArray(escolhida)) return escolhida as ArmaduraDef[];
-  return escolhida === undefined || escolhida === null ? [] : (escolhida as ArmaduraDef[]);
+  const base = (Array.isArray(escolhida) ? escolhida : escolhida === undefined || escolhida === null ? [] : escolhida) as ArmaduraDef[];
+  // Viga com negativas lançadas sobre apoios: as regras derivadas entram depois das da viga/tipo (memoizadas por objeto).
+  const negativas = elemento && typeof elemento === 'object' ? (elemento as { negativasApoio?: unknown }).negativasApoio : undefined;
+  if (Array.isArray(negativas) && negativas.length > 0 && (elemento as { kind?: unknown }).kind === 'beam') return comNegativas(elemento as unknown as Beam, base);
+  return base;
+}
+
+const SEM_REGRAS: ArmaduraDef[] = [];
+const NEGATIVAS_MEMO = new WeakMap<object, WeakMap<object, ArmaduraDef[]>>();
+
+function comNegativas(beam: Beam, base: ArmaduraDef[]): ArmaduraDef[] {
+  const chaveBase: object = base.length === 0 ? SEM_REGRAS : base;
+  const lista = beam.negativasApoio as object;
+  let porBase = NEGATIVAS_MEMO.get(lista);
+  if (!porBase) {
+    porBase = new WeakMap();
+    NEGATIVAS_MEMO.set(lista, porBase);
+  }
+  const feito = porBase.get(chaveBase);
+  if (feito) return feito;
+  const r = [...base, ...negativasComoRegras(beam)];
+  porBase.set(chaveBase, r);
+  return r;
 }
 
 /**

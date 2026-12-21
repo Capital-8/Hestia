@@ -5,14 +5,21 @@ import {
   posicoesComBarrasDoElemento,
   type Beam,
   type BeamType,
+  conferirNegativas,
+  apoiosIntermediariosDaViga,
+  vaosDaViga,
+  type NegativaConferida,
   type PosicaoBarra,
   type Project,
+  type VaoViga,
 } from '@hestia/model';
 import type { Lang } from '../i18n.ts';
 import type { PerfilCor } from './estilo.ts';
 import type { OpcoesDetalhe } from './tipos.ts';
 import {
   apoiosDaViga,
+  apoiosIntermediariosDoDesenho,
+  cruzamentoNoCorte,
   projetarBarras,
   quadroDaViga,
   zonasDeEstribo,
@@ -45,8 +52,10 @@ export interface PosicaoEstribo {
 }
 
 export interface CorteViga {
-  id: 'A' | 'B';
+  id: string;
   s: number;
+  /** Vão a que o corte pertence (nas vigas com apoios intermediários). */
+  vao?: number;
 }
 
 export interface ContextoViga {
@@ -55,6 +64,11 @@ export interface ContextoViga {
   marca: string;
   q: QuadroViga;
   apoios: ApoioViga[];
+  /** Apoios intermediários (pilares e vigas de apoio que cruzam o eixo) e os vãos derivados, com os nomes `V1a`, `V1b`. */
+  intermediarios: ApoioViga[];
+  vaos: VaoViga[];
+  /** Negativas lançadas conferidas com os apoios de hoje. */
+  negativas: NegativaConferida[];
   barras: BarraProjetada[];
   linhas: LinhaBarra[];
   estribos: PosicaoEstribo[];
@@ -123,21 +137,61 @@ export function montarContextoViga(project: Project, beamId: string, opcoes: Opc
     }
   }
   const marca = beam.marca ?? (beam.mark || beam.id);
-  // Cortes: A perto do apoio inicial e B no meio do vão, sempre sobre um estribo (a seção mostra o estribo cortado).
+  // Cortes: com um vão só, A perto do apoio inicial e B no meio do vão; com apoios intermediários, um por vão DISTINTO
+  // (mesma armadura no meio do vão e mesmos estribos = mesmo corte). Sempre sobre um estribo (a seção mostra o estribo cortado).
   const sEst = estribos.flatMap((e) => e.zonas.flatMap((z) => z.barras)).map((b) => b.pts.reduce((a, p) => a + p.s, 0) / Math.max(1, b.pts.length));
-  const perto = (alvo: number): number => (sEst.length === 0 ? alvo : sEst.reduce((m, s) => (Math.abs(s - alvo) < Math.abs(m - alvo) ? s : m), sEst[0]!));
-  const sA = perto(Math.min(0.6, q.L * 0.15));
-  const sB = perto(q.L * 0.5);
-  const cortes: CorteViga[] = [
-    { id: 'A', s: sA },
-    ...(Math.abs(sB - sA) > q.L * 0.1 ? [{ id: 'B' as const, s: sB }] : []),
-  ];
+  const perto = (alvo: number, de = 0, ate = q.L): number => {
+    const dentro = sEst.filter((s) => s >= de && s <= ate);
+    const lista = dentro.length > 0 ? dentro : sEst;
+    return lista.length === 0 ? alvo : lista.reduce((m, s) => (Math.abs(s - alvo) < Math.abs(m - alvo) ? s : m), lista[0]!);
+  };
+  const intermediarios = apoiosIntermediariosDoDesenho(project, beam);
+  const vaos = vaosDaViga(beam, intermediarios);
+  const cortes: CorteViga[] = [];
+  if (vaos.length <= 1) {
+    const sA = perto(Math.min(0.6, q.L * 0.15));
+    const sB = perto(q.L * 0.5);
+    cortes.push({ id: 'A', s: sA });
+    if (Math.abs(sB - sA) > q.L * 0.1) cortes.push({ id: 'B', s: sB });
+  } else {
+    const vistos = new Set<string>();
+    const assinar = (sMeio: number, vao: number): string => {
+      const assin = barras
+        .filter((b) => b.barra.papel !== 'estribo' && b.barra.papel !== 'estriboVertical')
+        .map((b) => cruzamentoNoCorte(b, sMeio))
+        .filter((x): x is { n: number; h: number } => x !== null)
+        .map((x) => `${Math.round(x.n * 100)}:${Math.round(x.h * 100)}`)
+        .sort()
+        .join('|');
+      const v = vaos[vao]!;
+      const est = estribos.map((e) => e.zonas.filter((z) => z.barras.some((bb) => bb.pts.some((pp) => pp.s >= v.de && pp.s <= v.ate))).length).join(',');
+      return `${assin}#${est}`;
+    };
+    const adiciona = (sCorte: number, vao: number): void => {
+      if (cortes.length >= 4) return;
+      const chave = assinar(sCorte, vao);
+      if (vistos.has(chave)) return;
+      vistos.add(chave);
+      cortes.push({ id: String.fromCharCode(65 + cortes.length), s: sCorte, vao });
+    };
+    // Um corte por vão distinto (no meio do vão) e, onde há negativa lançada, um logo ao lado do apoio.
+    vaos.forEach((v) => adiciona(perto((v.de + v.ate) / 2, v.de, v.ate), v.indice));
+    for (const n of conferirNegativas(beam, apoiosIntermediariosDaViga(project, beam))) {
+      if (!n.apoio) continue;
+      const lado = n.apoio.s + n.apoio.larguraM / 2 + 0.12;
+      const vao = vaos.findIndex((v) => lado >= v.de && lado <= v.ate);
+      if (vao >= 0) adiciona(perto(lado, n.apoio.s + n.apoio.larguraM / 2, vaos[vao]!.ate), vao);
+    }
+  }
   return {
     beam,
     tipo,
     marca,
     q,
     apoios: apoiosDaViga(project, beam, q.L),
+    intermediarios,
+    vaos,
+    negativas: conferirNegativas(beam, apoiosIntermediariosDaViga(project, beam)),
     barras,
     linhas,
     estribos,

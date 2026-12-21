@@ -44,16 +44,16 @@ export const ORDEM_CAMADAS: readonly PapelTraco[] = [
 
 export const ESTILO_DESENHO_DETALHAMENTO = {
   /** Corpo do texto em mm de papel: um só para chamadas e cotas (>= 2,0 mm); título 1,6 vez maior. */
-  texto: { corpoMm: 2.5, tituloMm: 4, notaMm: 2 },
+  texto: { corpoMm: 3.4, tituloMm: 7, subtituloMm: 4.6, notaMm: 2.8 },
   /** Espessura de cada papel de linha, em mm de papel (a barra é sempre mais grossa que o contorno do concreto). */
   linhaMm: {
     'contorno-concreto': 0.25,
-    estribo: 0.12,
+    estribo: 0.22,
     'estribo-corte': 0.3,
     'barra-interna': 0.3,
     'barra-pele': 0.25,
     eixo: 0.13,
-    barra: 0.6,
+    barra: 0.7,
     forma: 0.5,
     cota: 0.13,
     lider: 0.13,
@@ -64,7 +64,7 @@ export const ESTILO_DESENHO_DETALHAMENTO = {
   /** Eixo traço-ponto (mm de papel): traço, vão, ponto, vão. */
   tracoPontoMm: { traco: 6, vao: 1.4, ponto: 0.5 },
   /** Marca de cota (barra inclinada) e dimensões fixas dos símbolos, em mm de papel. */
-  simbolo: { tiqueCotaMm: 1.3, setaMm: 1.8, marcaCorteMm: 4.5, ancoragemMm: 1.2, pontoMinMm: 0.65, rupturaMm: 1.6, extensaoCotaMm: 1.2 },
+  simbolo: { tiqueCotaMm: 1.3, setaMm: 1.8, marcaCorteMm: 4.5, ancoragemMm: 1.2, pontoMinMm: 0.65, barraSecaoMinMm: 0.5, rupturaMm: 1.6, extensaoCotaMm: 1.2 },
   /** Casas decimais: cotas e comprimentos em cm inteiros, sem unidade; bitola com 1 casa e ponto decimal. */
   decimais: { cotaCm: 0, bitola: 1 },
   /** Fator médio de largura de um caractere em relação ao corpo (para estimar caixas de texto). */
@@ -85,6 +85,10 @@ export interface PaletaDetalhe {
   texto: string;
   eixo: string;
   lider: string;
+  /** Cor do título do elemento e das vistas. */
+  titulo: string;
+  /** Barra que vem de outro lance/elemento (continuação): contorno só, sem preenchimento. */
+  continuacao: string;
 }
 
 const TINTA = '#111111';
@@ -103,30 +107,36 @@ export const PALETAS: Record<PerfilCor, PaletaDetalhe> = {
     texto: TINTA,
     eixo: '#444444',
     lider: TINTA,
+    titulo: TINTA,
+    continuacao: '#6b6b6b',
   },
   cor: {
     papel: '#ffffff',
-    concreto: '#d3e8d6',
-    contorno: '#1f2937',
-    barra: '#1d4ed8',
-    barraInterna: '#1d4ed8',
-    estribo: '#b45309',
-    estriboCorte: '#b45309',
-    pele: '#0f766e',
+    concreto: '#a8a8a8',
+    contorno: '#1d3fd6',
+    barra: '#e0b800',
+    barraInterna: '#e0b800',
+    estribo: '#1d4ed8',
+    estriboCorte: '#1d4ed8',
+    pele: '#e0b800',
     cota: '#111111',
     texto: '#111111',
     eixo: '#6b7280',
     lider: '#374151',
+    titulo: '#0a9b2a',
+    continuacao: '#6b7280',
   },
 };
 
 export function corDoPapel(p: PaletaDetalhe, papel: PapelTraco): string {
   switch (papel) {
     case 'contorno-concreto':
-    case 'tabela':
-    case 'titulo':
-    case 'simbolo-corte':
       return p.contorno;
+    case 'tabela':
+    case 'simbolo-corte':
+      return p.texto;
+    case 'titulo':
+      return p.titulo;
     case 'estribo':
       return p.estribo;
     case 'estribo-corte':

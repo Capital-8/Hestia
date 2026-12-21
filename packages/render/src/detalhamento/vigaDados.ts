@@ -1,5 +1,6 @@
 import type { Vec2 } from '@hestia/geom';
 import {
+  apoiosIntermediariosDaViga,
   beamAxisPolyline,
   beamElevationSpan,
   beamLength,
@@ -66,6 +67,8 @@ export function quadroDaViga(project: Project, beam: Beam, tipo: BeamType): Quad
 }
 
 export interface ApoioViga {
+  /** Pilar ou viga de apoio (as pontas são sempre pilares quando há pilar sob a ponta). */
+  tipo?: 'pilar' | 'viga';
   /** Posição do eixo do apoio ao longo da viga (m). */
   s: number;
   /** Largura do apoio ao longo da viga (m). */
@@ -123,7 +126,7 @@ export function apoiosDaViga(project: Project, beam: Beam, L: number): ApoioViga
       lo = Math.min(lo, v);
       hi = Math.max(hi, v);
     }
-    out.push({ s: i === 0 ? 0 : L, larguraM: Math.max(0.05, hi - lo), nome: c.marca ?? (c.mark || `P${i + 1}`) });
+    out.push({ tipo: 'pilar', s: i === 0 ? 0 : L, larguraM: Math.max(0.05, hi - lo), nome: c.marca ?? (c.mark || `P${i + 1}`) });
   });
   return out;
 }
@@ -201,4 +204,9 @@ export function espacamentoNominalCm(z: ZonaEstribo, regraCm: number | undefined
   const inteiro = Math.round(medido);
   if (Math.abs(medido - inteiro) <= inteiro * 0.06) return inteiro;
   return Math.round(medido * 2) / 2;
+}
+
+/** Apoios intermediários (pilares e vigas de apoio que cruzam o eixo), no formato dos apoios do desenho. */
+export function apoiosIntermediariosDoDesenho(project: Project, beam: Beam): ApoioViga[] {
+  return apoiosIntermediariosDaViga(project, beam).map((a) => ({ tipo: a.tipo, s: a.s, larguraM: a.larguraM, nome: a.nome }));
 }

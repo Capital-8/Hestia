@@ -1,5 +1,6 @@
 import { desenhosDasTabelas } from './tabelaFerrosDesenho.ts';
-import { findBeamType, gerarArmaduraEstrutural, isBeam, type Project } from '@hestia/model';
+import { apoiosIntermediariosDaViga, findBeamType, gerarArmaduraEstrutural, isBeam, type ApoioIntermediarioViga, type Project } from '@hestia/model';
+import { blocoDe, comporBlocosEmLinhas, comporBlocosQuebrando, type Bloco } from './compor.ts';
 import type { DesenhoDetalhe, DetalheViga, OpcoesDetalhe } from './tipos.ts';
 import { desenharFormaLongitudinal, temForma } from './formaBarra.ts';
 import { desenharGanchos } from './ganchos.ts';
@@ -13,12 +14,16 @@ interface Entrada {
   deps: readonly unknown[];
   elementos: object;
   colunas: readonly unknown[];
+  intermediarios: readonly ApoioIntermediarioViga[];
   resultado: DetalheViga;
 }
 
 const CACHE = new WeakMap<object, Map<string, Entrada>>();
 
 const chaveOpcoes = (o: OpcoesDetalhe, p: Project): string => `${o.lang ?? p.lang ?? 'pt'}|${o.perfil ?? 'mono'}|${o.escalaElevacao ?? 50}|${o.escalaCorte ?? 25}|${o.perdaPct ?? 0}`;
+
+const mesmosApoios = (a: readonly ApoioIntermediarioViga[], b: readonly ApoioIntermediarioViga[]): boolean =>
+  a.length === b.length && a.every((x, i) => x.id === b[i]!.id && Math.abs(x.s - b[i]!.s) < 1e-6 && Math.abs(x.larguraM - b[i]!.larguraM) < 1e-6 && x.nome === b[i]!.nome);
 
 const iguais = (a: readonly unknown[], b: readonly unknown[]): boolean => a.length === b.length && a.every((x, i) => Object.is(x, b[i]));
 
@@ -43,25 +48,38 @@ export function detalharViga(project: Project, beamId: string, opcoes: OpcoesDet
   if (e && iguais(e.deps, deps)) {
     if (e.elementos === project.elements) return e.resultado;
     const cols = colunasDeApoio(project, beam);
-    if (iguais(e.colunas, cols)) {
+    const inter = apoiosIntermediariosDaViga(project, beam);
+    if (iguais(e.colunas, cols) && mesmosApoios(e.intermediarios, inter)) {
       e.elementos = project.elements;
       return e.resultado;
     }
   }
   const resultado = montar(project, beamId, opcoes);
-  porOpcao.set(chave, { deps, elementos: project.elements, colunas: colunasDeApoio(project, beam), resultado });
+  porOpcao.set(chave, { deps, elementos: project.elements, colunas: colunasDeApoio(project, beam), intermediarios: apoiosIntermediariosDaViga(project, beam), resultado });
   return resultado;
 }
+
+/** Largura alvo (mm de papel) das linhas de baixo da composição. */
+const LARGURA_ALVO_MM = 420;
 
 function montar(project: Project, beamId: string, opcoes: OpcoesDetalhe): DetalheViga {
   const c = montarContextoViga(project, beamId, opcoes);
   if (!c) return { elementoId: beamId, marca: beamId, desenhos: [], avisos: ['nao-e-viga'] };
-  const desenhos: DesenhoDetalhe[] = [];
-  if (c.avisos.includes('sem-armadura')) return { elementoId: beamId, marca: c.marca, desenhos, avisos: c.avisos };
-  desenhos.push(desenharElevacao(c));
-  for (const corte of c.cortes) desenhos.push(desenharCorte(c, corte));
-  for (const l of c.linhas.filter(temForma)) desenhos.push(desenharFormaLongitudinal(c, l));
-  desenhos.push(desenharGanchos(c), desenharSimbologia(c));
-  desenhos.push(...desenhosDasTabelas(project, beamId, c.marca, c.lang, c.perfil, opcoes.perdaPct, undefined, false));
-  return { elementoId: beamId, marca: c.marca, desenhos, avisos: c.avisos };
+  if (c.avisos.includes('sem-armadura')) return { elementoId: beamId, marca: c.marca, desenhos: [], avisos: c.avisos };
+  const avisos = [...c.avisos];
+  for (const n of c.negativas) if (n.situacao !== 'ok') avisos.push(n.situacao === 'apoio-removido' ? 'negativa-sem-apoio' : 'negativa-apoio-movido');
+  // Elevação com as seções AO LADO (uma coluna de seções a partir do topo, alinhadas pelo topo), como numa folha de detalhamento.
+  const elevacao = desenharElevacao(c);
+  const cortes = c.cortes.map((corte) => desenharCorte(c, corte));
+  // A primeira seção fica AO LADO da elevação; as demais (uma por vão distinto) seguem na linha de baixo com as formas desdobradas.
+  const resto: DesenhoDetalhe[] = [
+    ...cortes.slice(1),
+    ...c.linhas.filter(temForma).map((l) => desenharFormaLongitudinal(c, l)),
+    desenharGanchos(c),
+    desenharSimbologia(c),
+    ...desenhosDasTabelas(project, beamId, c.marca, c.lang, c.perfil, opcoes.perdaPct, undefined, false),
+  ];
+  const linhas: Bloco[][] = [[blocoDe(elevacao), ...(cortes[0] ? [blocoDe(cortes[0])] : [])], ...comporBlocosQuebrando(resto.map(blocoDe), LARGURA_ALVO_MM)];
+  const { desenhos, composicao } = comporBlocosEmLinhas(linhas);
+  return { elementoId: beamId, marca: c.marca, desenhos, composicao, avisos };
 }
