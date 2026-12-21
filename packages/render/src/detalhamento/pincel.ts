@@ -68,7 +68,7 @@ export class Pincel {
   linha(papel: PapelTraco, pts: readonly Vec2[], opts: { closed?: boolean; mm?: number; cor?: string } = {}): void {
     if (pts.length < 2) return;
     // Na tinta preta única as famílias de armadura se diferenciam pela espessura (arranque grosso).
-    const mmFamilia = this.perfil === 'mono' ? (papel === 'barra-arranque' ? 1.05 : undefined) : undefined;
+    const mmFamilia = this.perfil === 'mono' ? (papel === 'barra-arranque' ? 1.05 : papel === 'barra-tirante' ? 1.4 : papel === 'barra-negativa' ? 0.45 : undefined) : undefined;
     const mm = opts.mm ?? mmFamilia ?? E.linhaMm[papel];
     for (const p of pts) this.cresce(p);
     this.strokes.push({
@@ -135,6 +135,15 @@ export class Pincel {
       [ponta, { x: base.x + nx * t * 0.28, y: base.y + ny * t * 0.28 }, { x: base.x - nx * t * 0.28, y: base.y - ny * t * 0.28 }],
       corDoPapel(this.paleta, papel),
     );
+  }
+
+  /** Legenda de famílias: uma amostra de traço (na cor/espessura do papel) e o nome, em coluna a partir de (x0, yTopo). */
+  legenda(x0: number, yTopo: number, itens: readonly { papel: PapelTraco; nome: string }[]): void {
+    itens.forEach((f, k) => {
+      const y = yTopo - this.m(2 + k * (E.texto.notaMm + 1.8));
+      this.seg(f.papel, { x: x0, y }, { x: x0 + this.m(8), y });
+      this.texto({ x: x0 + this.m(10), y: y - this.m(E.texto.notaMm * 0.35) }, f.nome, { fontMm: E.texto.notaMm });
+    });
   }
 
   /** Texto com a linha de base em `at`. */

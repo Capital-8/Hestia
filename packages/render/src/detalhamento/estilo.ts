@@ -20,6 +20,9 @@ export type PapelTraco =
   | 'barra'
   /** Família de armadura com cor própria: arranque da fundação (a continuidade/transpasse usa o papel 'barra'). */
   | 'barra-arranque'
+  /** Armadura negativa da viga (sobre apoio) e tirante do bloco: famílias com cor própria. */
+  | 'barra-negativa'
+  | 'barra-tirante'
   | 'forma'
   | 'cota'
   | 'lider'
@@ -37,6 +40,8 @@ export const ORDEM_CAMADAS: readonly PapelTraco[] = [
   'barra-interna',
   'barra',
   'barra-arranque',
+  'barra-negativa',
+  'barra-tirante',
   'forma',
   'tabela',
   'cota',
@@ -58,6 +63,8 @@ export const ESTILO_DESENHO_DETALHAMENTO = {
     eixo: 0.13,
     barra: 0.7,
     'barra-arranque': 0.7,
+    'barra-negativa': 0.7,
+    'barra-tirante': 0.7,
     forma: 0.5,
     cota: 0.13,
     lider: 0.13,
@@ -95,6 +102,9 @@ export interface PaletaDetalhe {
   continuacao: string;
   /** Arranque da fundação (a continuidade/transpasse tem a cor da barra do pilar). */
   arranque: string;
+  /** Negativa da viga e tirante do bloco. */
+  negativa: string;
+  tirante: string;
 }
 
 const TINTA = '#111111';
@@ -116,6 +126,8 @@ export const PALETAS: Record<PerfilCor, PaletaDetalhe> = {
     titulo: TINTA,
     continuacao: '#6b6b6b',
     arranque: TINTA,
+    negativa: TINTA,
+    tirante: TINTA,
   },
   cor: {
     papel: '#ffffff',
@@ -133,6 +145,8 @@ export const PALETAS: Record<PerfilCor, PaletaDetalhe> = {
     titulo: '#0a9b2a',
     continuacao: '#6b7280',
     arranque: '#b4452a',
+    negativa: '#0f8f8a',
+    tirante: '#7c3aed',
   },
 };
 
@@ -158,6 +172,10 @@ export function corDoPapel(p: PaletaDetalhe, papel: PapelTraco): string {
       return p.barra;
     case 'barra-arranque':
       return p.arranque;
+    case 'barra-negativa':
+      return p.negativa;
+    case 'barra-tirante':
+      return p.tirante;
     case 'eixo':
       return p.eixo;
     case 'cota':

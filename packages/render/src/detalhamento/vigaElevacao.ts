@@ -112,7 +112,7 @@ function linhaDeBarra(p: Pincel, l: LinhaBarra, y: number, acima: boolean, lang:
   if (l.perna0 > 0) pts.push({ x: s0, y: y + dir * l.perna0 });
   pts.push({ x: s0, y }, { x: s1, y });
   if (l.perna1 > 0) pts.push({ x: s1, y: y + dir * l.perna1 });
-  p.linha('barra', pts);
+  p.linha(neg ? 'barra-negativa' : 'barra', pts);
   const xm = (s0 + s1) / 2;
   const reto = textoCota(l.retoM);
   const chamada = l.face === 'pele' ? `${chamadaDaPosicao(l.posicao, lang)} (${tx(lang, 'pele')})` : chamadaDaPosicao(l.posicao, lang);
@@ -256,6 +256,16 @@ export function desenharElevacao(c: ContextoViga): DesenhoDetalhe {
   const eixos = c.apoios.length + c.intermediarios.length > 0 ? [...c.apoios, ...c.intermediarios].map((a) => a.s) : [0, q.L];
   for (const s of eixos) p.tracoPonto({ x: s, y: cx.maxY + p.m(2) }, { x: s, y: cx.minY - p.m(2) });
 
+  // Legenda das famílias (positiva, negativa, estribo) abaixo do desenho, à esquerda.
+  {
+    const cbL = p.caixa();
+    const itens: { papel: 'barra' | 'barra-negativa' | 'estribo'; nome: string }[] = [
+      { papel: 'barra', nome: tx(c.lang, 'famPositiva') },
+      ...(c.negativas.length > 0 ? [{ papel: 'barra-negativa' as const, nome: tx(c.lang, 'famNegativa') }] : []),
+      { papel: 'estribo', nome: tx(c.lang, 'famEstribo') },
+    ];
+    p.legenda(cbL.minX, cbL.minY - p.m(3), itens);
+  }
   const cb = p.caixa();
   p.titulo({ x: cb.minX, y: cb.maxY + p.m(3) + p.m(E.texto.tituloMm + 9) }, c.marca, textoEscalaImpresso(c.lang, c.escalaElevacao), { elemento: true });
   p.texto({ x: cb.minX, y: cb.minY - p.m(4) }, tx(c.lang, 'cotasCm'), { fontMm: E.texto.notaMm });

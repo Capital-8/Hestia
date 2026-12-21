@@ -71,6 +71,7 @@ export function desenharDetalheDobramento(posicao: PosicaoBarra, barra: Armadura
   const fonte = E.texto.corpoMm;
   const folga = p.m(1.6);
   // Cota de cada trecho junto a ele, do lado de fora do esquema; trechos verticais levam o texto na vertical.
+  const textosFeitos: { x: number; y: number; t: string }[] = [];
   for (let k = 0; k < n; k++) {
     const a = pts[k]!;
     const b = pts[k + 1]!;
@@ -89,6 +90,9 @@ export function desenharDetalheDobramento(posicao: PosicaoBarra, barra: Armadura
       ny = -ny;
     }
     const txt = String(f.trechos[k]!.cm);
+    // Dois ganchos iguais sobrepostos (estribo): a cota é escrita uma só vez.
+    if (textosFeitos.some((q) => q.t === txt && Math.hypot(q.x - mx, q.y - my) < p.m(8))) continue;
+    textosFeitos.push({ x: mx, y: my, t: txt });
     const tw = p.m(larguraTextoMm(txt, fonte));
     const vertical = Math.abs(dy) > Math.abs(dx) * 1.5;
     if (vertical) {
@@ -100,8 +104,11 @@ export function desenharDetalheDobramento(posicao: PosicaoBarra, barra: Armadura
     }
   }
   // Ângulo de cada dobra: arco do prolongamento da barra até o trecho seguinte, com o valor.
+  const arcosFeitos: { x: number; y: number; g: number }[] = [];
   f.dobras.forEach((d, k) => {
     const v = pts[k + 1]!;
+    if (arcosFeitos.some((q) => q.g === d.anguloGraus && Math.hypot(q.x - v.x, q.y - v.y) < p.m(9))) return;
+    arcosFeitos.push({ x: v.x, y: v.y, g: d.anguloGraus });
     const a = pts[k]!;
     const b = pts[k + 2]!;
     const ext = { x: (v.x - a.x) / (Math.hypot(v.x - a.x, v.y - a.y) || 1), y: (v.y - a.y) / (Math.hypot(v.x - a.x, v.y - a.y) || 1) };
