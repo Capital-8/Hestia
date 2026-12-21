@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- geometria declarativa dos módulos novos do quadro numa só fonte. */
 import type { Corpo, FormaCorpo, Ponto3 } from '../tiposCorpo.ts';
 import type { DisposicaoModuloQuadro } from '../../quadroModulos.ts';
 import {
@@ -183,11 +182,13 @@ function bornes(
   zCentroBase: number,
   medida: MedidaBorne = BORNE_PADRAO,
   larguraTotal: number = c.W,
+  centroX: number = c.W / 2,
 ): void {
   const n = Math.max(1, Math.round(polos));
   const passo = larguraTotal / n;
+  const inicio = centroX - larguraTotal / 2;
   for (let p = 0; p < n; p += 1) {
-    const cx = (p + 0.5) * passo;
+    const cx = inicio + (p + 0.5) * passo;
     for (const [lado, zc] of [['Superior', zCentroTopo], ['Inferior', zCentroBase]] as const) {
       const chave = `${lado === 'Superior' ? 'borneSup' : 'borneInf'}${p + 1}`;
       const rotulo = `Borne ${lado.toLowerCase()} ${p + 1}`;
@@ -344,7 +345,7 @@ function fusivel(c: Ctx): void {
     caixa(c, `tampaFusivelSup${p + 1}`, `Terminal superior do cartucho ${p + 1}`, M.metal, cx - Math.min(3, lc * 0.12), cx + Math.min(3, lc * 0.12), -3.85, -3.6, H * 0.62, H * 0.66);
     caixa(c, `tampaFusivelInf${p + 1}`, `Terminal inferior do cartucho ${p + 1}`, M.metal, cx - Math.min(3, lc * 0.12), cx + Math.min(3, lc * 0.12), -3.85, -3.6, H * 0.40, H * 0.44);
   }
-  bornes(c, polos, 14, H - 7, 7);
+  bornes(c, polos, 14, H - 7, 7, BORNE_PADRAO, c.W);
   garra(c);
 }
 
@@ -363,7 +364,7 @@ function medidor(c: Ctx): void {
     caixa(c, `botaoMedidor${i + 1}`, `Botão do medidor ${i + 1}`, i === 0 ? M.botaoTesteVermelho : M.botaoAzul, W * fx - 3, W * fx + 3, -2.4, 0, H * 0.30, H * 0.36);
   }
   caixa(c, 'tampaBornes', 'Tampa dos bornes do medidor', M.caixaMoldadaEncaixe, 2, W - 2, 1, 4, H * 0.10, H * 0.20);
-  bornes(c, Math.min(polos, 4), 14, H - 7, 7);
+  bornes(c, polos, 14, H - 7, 7, BORNE_PADRAO, c.W);
   garra(c);
 }
 
@@ -402,7 +403,7 @@ function medidorPainel(c: Ctx, amperimetro: boolean): void {
   for (const [i, fx] of [0.30, 0.50, 0.70].entries()) {
     caixa(c, `botaoPainel${i + 1}`, `Botão do ${titulo.toLowerCase()} ${i + 1}`, M.botaoAzul, W * fx - 2.5, W * fx + 2.5, -2.4, 0, H * 0.26, H * 0.31);
   }
-  bornes(c, 2, 14, H - 7, 7, BORNE_PADRAO, W * 0.6);
+  bornes(c, 2, 14, H - 7, 7, BORNE_PADRAO, Math.min(W, 36), W / 2);
   garra(c);
 }
 

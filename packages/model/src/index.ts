@@ -250,6 +250,7 @@ export * from './quadroMontagemAuto.ts';
 export * from './quadroPorta.ts';
 export * from './quadroTipos.ts';
 export * from './quadroGeometria.ts';
+export * from './quadroBornes.ts';
 export * from './quadroTrilhosDistribuicao.ts';
 export * from './quadroTrilhos.ts';
 export * from './quadroTrilhosPosicoes.ts';

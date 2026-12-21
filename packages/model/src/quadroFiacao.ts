@@ -7,7 +7,7 @@ import {
   type LigacaoInternaQuadro,
   type TrilhoQuadro,
 } from './quadroTipos.ts';
-import { MATERIAL_CONDUTOR_POR_COR, SECOES_CONDUTOR_MM2, materialDoCondutor } from './quadroLigacoes.ts';
+import { MATERIAL_CONDUTOR_POR_COR, SECOES_CONDUTOR_MM2, materialDoCondutor, pontosDeConexaoDoQuadro } from './quadroLigacoes.ts';
 import { dimensoesBasicasDoQuadro, trilhosDoQuadro } from './quadroTrilhos.ts';
 import type { PontoLigacaoQuadro } from './quadroLigacoes.ts';
 import { definicaoMaterialUnico } from './catalogoMateriaisUnico.ts';
@@ -376,23 +376,32 @@ export function normalizarFioQuadro(bruto: Partial<FioQuadro>, indice: number): 
 }
 
 /** Deriva fios físicos das ligações lógicas antigas (`ligacoesQuadro`), preservando ids estáveis e circuito do módulo. */
-export function fiosDasLigacoesDoQuadro(_p: Pick<Project, 'componentFamilies' | 'circuitosEletricos'>, c: Component): FioQuadro[] {
+export function fiosDasLigacoesDoQuadro(p: Pick<Project, 'componentFamilies' | 'circuitosEletricos'>, c: Component): FioQuadro[] {
   const ligacoes: readonly LigacaoInternaQuadro[] = Array.isArray(c.ligacoesQuadro) ? c.ligacoesQuadro : [];
   const modulos = new Map((c.modulos ?? []).map((m) => [m.id, m] as const));
+  const pontos = new Map(pontosDeConexaoDoQuadro(p, c).map((pt) => [pt.id, pt] as const));
   const moduloDoPonto = (id: string): ModuloQuadro | undefined => {
-    const prefixos = ['borne_entrada_', 'borne_saida_', 'borne_neutro_saida_', 'borne_neutro_', 'borne_terra_'];
+    const prefixos = ['borne_entrada_', 'borne_saida_', 'borne_comando_', 'borne_neutro_saida_', 'borne_neutro_', 'borne_terra_'];
     for (const pref of prefixos) if (id.startsWith(pref)) {
       const m = modulos.get(id.slice(pref.length));
       if (m) return m;
     }
     return undefined;
   };
+  const funcaoDoPonto = (id: string): FuncaoFioQuadro | undefined => pontos.get(id)?.funcao;
   return ligacoes.map((l, i) => {
     const ma = moduloDoPonto(l.origem);
     const mb = moduloDoPonto(l.destino);
     const fase = (ma ?? mb)?.fase;
-    const funcao: FuncaoFioQuadro = l.tipo === 'neutro' ? 'neutro' : l.tipo === 'terra' ? 'terra' : fase === 'S' ? 'faseS' : fase === 'T' ? 'faseT' : 'faseR';
-    const circuitoId = ma?.circuitoId ?? mb?.circuitoId;
+    const funcaoPonta = funcaoDoPonto(l.origem) ?? funcaoDoPonto(l.destino);
+    const funcao: FuncaoFioQuadro = l.tipo === 'neutro'
+      ? 'neutro'
+      : l.tipo === 'terra'
+        ? 'terra'
+        : funcaoPonta && funcaoPonta !== 'neutro' && funcaoPonta !== 'terra'
+          ? funcaoPonta
+          : fase === 'S' ? 'faseS' : fase === 'T' ? 'faseT' : 'faseR';
+    const circuitoId = ma?.circuitoId ?? mb?.circuitoId ?? pontos.get(l.origem)?.circuitoId ?? pontos.get(l.destino)?.circuitoId;
     return {
       id: `f_${l.id}`,
       de: l.origem,

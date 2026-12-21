@@ -236,9 +236,11 @@ export function fiosEmDestaqueDoQuadro(p: Pick<Project, 'componentFamilies'>, c:
 
 function nomeDoPontoNaLista(pt: PontoLigacaoQuadro | undefined, id: string): string {
   if (!pt) return id;
-  if (pt.moduloId) return `${pt.moduloId} · ${pt.nome} (${pt.id})`;
+  const rotulo = typeof pt.rotulo === 'string' && pt.rotulo.trim() !== '' ? pt.rotulo.trim() : '';
+  if (pt.moduloId) return `${pt.moduloId} · ${rotulo ? `${rotulo} · ` : ''}${pt.nome} (${pt.id})`;
   if (pt.barramentoId) return `${pt.nome} (${pt.id})`;
-  return `${pt.nome} (${pt.id})`;
+  if (pt.circuitoId) return `${pt.nome} (${pt.id})`;
+  return `${rotulo ? `${rotulo} · ` : ''}${pt.nome} (${pt.id})`;
 }
 
 export interface FioNaVistaFiacao {
@@ -258,6 +260,8 @@ export interface FioNaVistaFiacao {
   para: string;
   deNome: string;
   paraNome: string;
+  deBorne?: string;
+  paraBorne?: string;
   deRotulo: string;
   paraRotulo: string;
   circuitoId?: Id;
@@ -412,12 +416,16 @@ export function vistaFrontalDaFiacao(p: Pick<Project, 'componentFamilies' | 'cir
     const paraPt = porIdPonto.get(fio.para);
     const deNome = nomeDoPontoNaLista(dePt, fio.de);
     const paraNome = nomeDoPontoNaLista(paraPt, fio.para);
+    const deBorne = dePt?.rotulo;
+    const paraBorne = paraPt?.rotulo;
     const circuitoNome = fio.circuitoId ? (p.circuitosEletricos?.[fio.circuitoId]?.nome ?? undefined) : undefined;
     const inicio = rota.pontos2d[0] ?? [dePt?.posicao[0] ?? 0, dePt?.posicao[2] ?? 0];
     const fim = rota.pontos2d[rota.pontos2d.length - 1] ?? [paraPt?.posicao[0] ?? 0, paraPt?.posicao[2] ?? 0];
     const comprimentoAproximadoM = Math.round((rota.comprimentoMm / 1000) * 1000) / 1000;
     const linha: LinhaListaFiacao = {
       fioId: fio.id, numero, etiqueta, de: fio.de, deNome, para: fio.para, paraNome,
+      ...(deBorne !== undefined ? { deBorne } : {}),
+      ...(paraBorne !== undefined ? { paraBorne } : {}),
       funcao: fio.funcao, secaoMm2: fio.secaoMm2, cor, comprimentoMm: rota.comprimentoMm,
       comprimentoAproximadoM,
       ...(fio.circuitoId !== undefined ? { circuitoId: fio.circuitoId } : {}),
@@ -428,6 +436,8 @@ export function vistaFrontalDaFiacao(p: Pick<Project, 'componentFamilies' | 'cir
       fio: { ...fio, cor }, rota, etiqueta, numero, funcao: fio.funcao, secaoMm2: fio.secaoMm2, cor,
       materialIsolamento: materialDoIsolamentoDoFio(cor), classeCor: `qm-fio-cor-${cor}`, ponteira,
       comprimentoMm: rota.comprimentoMm, comprimentoAproximadoM, de: fio.de, para: fio.para, deNome, paraNome,
+      ...(deBorne !== undefined ? { deBorne } : {}),
+      ...(paraBorne !== undefined ? { paraBorne } : {}),
       deRotulo: `${etiqueta} · ${deNome}`, paraRotulo: `${etiqueta} · ${paraNome}`,
       ...(fio.circuitoId !== undefined ? { circuitoId: fio.circuitoId } : {}),
       ...(circuitoNome !== undefined ? { circuitoNome } : {}),

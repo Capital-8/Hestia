@@ -170,7 +170,7 @@ export function removerBarramentoQuadro(barramentos: readonly BarramentoQuadro[]
 }
 
 export function moduloDoPontoDoBarramento(id: string, modulos: readonly ModuloQuadro[]): ModuloQuadro | undefined {
-  const prefixos = ['borne_entrada_', 'borne_saida_', 'borne_neutro_saida_', 'borne_neutro_entrada_', 'borne_neutro_', 'borne_terra_'];
+  const prefixos = ['borne_entrada_', 'borne_saida_', 'borne_comando_', 'borne_neutro_saida_', 'borne_neutro_entrada_', 'borne_neutro_', 'borne_terra_'];
   for (const p of prefixos) {
     if (!id.startsWith(p)) continue;
     const resto = id.slice(p.length);
