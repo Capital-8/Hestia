@@ -37,6 +37,9 @@ const familia = (id: string): Familia => {
   return f;
 };
 
+/** Ficha elet-oito-modelos (fase 1): tomada 2P+T, tomada de uso específico 20 A e interruptor simples têm a placa da referência (cantos raio 5). */
+const PLACAS_REFERENCIA = new Set<string>(['fam_tomada_2p_t', 'fam_tomada_especifica', 'fam_interruptor_simples']);
+
 const PLACAS_4X2 = [
   'fam_tomada_2p_t',
   'fam_tomada_especifica',
@@ -79,12 +82,18 @@ describe('placas modulares: forma e medidas da ficha elet-fix-placa-aparencia', 
       expect(espelho!.quadro.origem).toEqual(['L / 2', '-6', 'hInst + A / 2']);
       const forma = espelho!.forma;
       expect(forma.tipo).toBe('extrusao');
-      if (forma.tipo === 'extrusao') {
+      if (forma.tipo === 'extrusao' && PLACAS_REFERENCIA.has(id)) {
+        // placa maciça da referência: retângulo com cantos raio 5 (sem anel vazado)
+        expect(forma.perfil.tipo).toBe('retangulo');
+        expect(forma.perfil.tipo === 'retangulo' ? forma.perfil.raioCanto : null).toBe('5');
+        expect(forma.comprimento).toBe('6');
+        expect(forma.chanfrarArestas).toBe('1');
+      } else if (forma.tipo === 'extrusao') {
         expect(forma.perfil.tipo).toBe('retanguloOco');
         if (forma.perfil.tipo === 'retanguloOco') {
           expect(forma.perfil.largura).toBe('L');
           expect(forma.perfil.altura).toBe('A');
-          expect(forma.perfil.raioCanto).toBe('2.5');
+          expect(forma.perfil.raioCanto).toBe(PLACAS_REFERENCIA.has(id) ? '5' : '2.5');
           expect(forma.perfil.espessura).toBeTruthy();
         }
         expect(forma.comprimento).toBe('6');
@@ -200,18 +209,21 @@ describe('placas modulares: forma e medidas da ficha elet-fix-placa-aparencia', 
     }
   });
 
-  it('tomada 2P+T: face de 43,7 × 34,2 mm (57,5% × 30%) centrada 4,56 mm acima do meio', () => {
+  it('tomada 2P+T: janela da referência de 38 × 17,7 mm (50% × 15,5%) com face hexagonal e 1,1 mm acima do meio', () => {
     const f = familia('fam_tomada_2p_t');
     const env = ambiente(f, 'dn20');
     const face = (f.corpos ?? []).find((c) => c.id === 't1_face_clara')!;
     const forma = face.forma;
     expect(forma.tipo).toBe('extrusao');
-    if (forma.tipo === 'extrusao' && forma.perfil.tipo === 'retangulo') {
-      expect(numero(forma.perfil.largura, env)).toBeCloseTo(43.7, 9);
-      expect(numero(forma.perfil.altura, env)).toBeCloseTo(34.2, 9);
+    if (forma.tipo === 'extrusao' && forma.perfil.tipo === 'retangulo') expect(numero(forma.perfil.largura, env)).toBeCloseTo(36.1, 2);
+    const fundo = (f.corpos ?? []).find((c) => c.id === 't1_fundo_janela')!;
+    const fForma = fundo.forma;
+    if (fForma.tipo === 'extrusao' && fForma.perfil.tipo === 'retangulo') {
+      expect(numero(fForma.perfil.largura, env)).toBeCloseTo(38, 9);
+      expect(numero(fForma.perfil.altura, env)).toBeCloseTo(17.67, 2);
     }
     const z = numero(face.quadro.origem[2]!, env);
-    expect(z).toBeCloseTo(361.56, 9);
+    expect(z).toBeCloseTo(358.14, 2);
     const holes = ['t1_pino_esq', 't1_pino_dir', 't1_terra'].map((id) => f.corpos?.find((c) => c.id === id));
     expect(holes.every((c) => c !== undefined)).toBe(true);
   });
