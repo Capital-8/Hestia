@@ -30,6 +30,8 @@ export interface FormaTrechos {
   totalCm: number;
   /** Vértices da barra desdobrada no plano (metros reais), um por ponta de trecho; o trecho mais longo é horizontal. */
   vertices: Vec2[];
+  /** Barra em anel (estribo circular): raio (m) do círculo do eixo da barra; os trechos retos não descrevem a forma. */
+  anelRaioM?: number;
 }
 
 type V3 = [number, number, number];
@@ -59,6 +61,10 @@ export function formaTrechosDaBarra(barra: { pontos: readonly (readonly [number,
   const hit = CACHE.get(barra);
   if (hit !== undefined) return hit;
   const r = calcular(barra);
+  if (r) {
+    const anel = anelDaBarra(barra);
+    if (anel) r.anelRaioM = anel.raioM;
+  }
   CACHE.set(barra, r);
   return r;
 }
@@ -162,4 +168,48 @@ function calcular(barra: { pontos: readonly (readonly [number, number, number])[
   // Pernas para baixo: o lado com mais vértices abaixo do trecho principal.
   if (vertices.reduce((acc, q) => acc + q.y, 0) > 0) vertices = vertices.map((q) => ({ x: q.x, y: -q.y }));
   return { trechos: trechosMm.map((mm, k) => ({ mm, cm: cms[k]! })), dobras, totalMm, totalCm, vertices };
+}
+
+/** Barra circular (estribo de pilar redondo ou de estaca): diâmetro do anel no eixo da barra e comprimento desenvolvido. */
+export function anelDaBarra(barra: { pontos: readonly (readonly [number, number, number])[] }): { raioM: number } | null {
+  const pts = barra.pontos;
+  if (pts.length < 24) return null;
+  // Plano do anel: descarta o eixo de menor extensão e ajusta um círculo (mínimos quadrados) nos outros dois;
+  // um segundo ajuste só com os pontos do arco deixa os ganchos de fora.
+  const ext = [0, 1, 2].map((k) => Math.max(...pts.map((q) => q[k]!)) - Math.min(...pts.map((q) => q[k]!)));
+  const solta = ext.indexOf(Math.min(...ext));
+  const [i, j] = [0, 1, 2].filter((k) => k !== solta) as [number, number];
+  const todos = pts.map((q) => ({ x: q[i]!, y: q[j]! }));
+  const ajusta = (ps: readonly { x: number; y: number }[]): { x: number; y: number; r: number } | null => {
+    const n = ps.length;
+    const mu = ps.reduce((s, q) => s + q.x, 0) / n;
+    const mv = ps.reduce((s, q) => s + q.y, 0) / n;
+    let suu = 0, suv = 0, svv = 0, suuu = 0, svvv = 0, suvv = 0, svuu = 0;
+    for (const q of ps) {
+      const x = q.x - mu;
+      const y = q.y - mv;
+      suu += x * x; suv += x * y; svv += y * y; suuu += x * x * x; svvv += y * y * y; suvv += x * y * y; svuu += y * x * x;
+    }
+    const det = suu * svv - suv * suv;
+    if (Math.abs(det) < 1e-12) return null;
+    const b1 = 0.5 * (suuu + suvv);
+    const b2 = 0.5 * (svvv + svuu);
+    const uc = (b1 * svv - b2 * suv) / det;
+    const vc = (suu * b2 - suv * b1) / det;
+    return { x: mu + uc, y: mv + vc, r: Math.sqrt(uc * uc + vc * vc + (suu + svv) / n) };
+  };
+  let c = ajusta(todos);
+  if (!c) return null;
+  const dentro = (k: { x: number; y: number; r: number }, tol: number): { x: number; y: number }[] => todos.filter((q) => Math.abs(Math.hypot(q.x - k.x, q.y - k.y) - k.r) <= k.r * tol);
+  const arco = dentro(c, 0.06);
+  if (arco.length >= 12) c = ajusta(arco) ?? c;
+  const fino = dentro(c, 0.015);
+  if (fino.length >= 12) c = ajusta(fino) ?? c;
+  if (!(c.r > 0.03)) return null;
+  if (dentro(c, 0.03).length < pts.length * 0.8) return null;
+  let comp = 0;
+  for (let k = 1; k < pts.length; k++) comp += Math.hypot(pts[k]![0] - pts[k - 1]![0], pts[k]![1] - pts[k - 1]![1], pts[k]![2] - pts[k - 1]![2]);
+  // O desenvolvido é a circunferência mais a sobra dos ganchos/transpasse: nunca menor, e não muito maior.
+  const circ = 2 * Math.PI * c.r;
+  return comp >= circ * 0.98 && comp <= circ * 1.25 ? { raioM: c.r } : null;
 }

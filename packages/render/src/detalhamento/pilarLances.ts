@@ -21,7 +21,7 @@ const E = ESTILO_DESENHO_DETALHAMENTO;
 /** Passo entre colunas de barras (mm de papel), margem de segurança entre barras da mesma coluna (m) e alcance da barra até o nível. */
 const PASSO_COLUNA_MM = 7;
 const X_BARRAS0_MM = 24;
-const X_COTA_MM = 11;
+const X_COTA_MM = 15;
 const FOLGA_MESMA_COLUNA = 0.02;
 const ALCANCE_NIVEL = 0.12;
 

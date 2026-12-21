@@ -30,6 +30,7 @@ const numeroBr = (v: number, lang: Lang, casas = 1): string => {
 export function desenharDetalheDobramento(posicao: PosicaoBarra, barra: ArmaduraBarra, lang: Lang, perfil: PerfilCor): DesenhoDetalhe | null {
   const f = formaTrechosDaBarra(barra);
   if (!f) return null;
+  if (f.anelRaioM) return desenharAnel(posicao, f, { raioM: f.anelRaioM }, lang, perfil);
   const n = f.trechos.length;
   const nome = `N${posicao.numero}`;
   const papel: PapelTraco = posicao.papel === 'arranque' ? 'barra-arranque' : posicao.papel === 'estribo' || posicao.papel === 'estriboVertical' ? 'estribo-corte' : 'barra';
@@ -146,3 +147,29 @@ export function desenhosDeDobramento(project: Project, elementoId: Id, lang: Lan
 }
 
 export type { FormaTrechos };
+
+
+/** Detalhe de dobramento de uma barra em anel: o círculo em verdadeira grandeza, o diâmetro e C = ø × π + sobra (transpasse/ganchos). */
+function desenharAnel(posicao: PosicaoBarra, f: FormaTrechos, anel: { raioM: number }, lang: Lang, perfil: PerfilCor): DesenhoDetalhe {
+  const nome = `N${posicao.numero}`;
+  const D = anel.raioM * 2;
+  const escala = ESCALAS.find((s) => (D * 1000) / s <= ALTURA_MAX_MM) ?? 100;
+  const p = new Pincel(escala, perfil);
+  const circ = Math.round(Math.PI * D * 100);
+  const sobra = f.totalCm - circ;
+  p.linha('estribo-corte', p.pontosArco({ x: 0, y: 0 }, anel.raioM, 0, 360, 72), { closed: true });
+  const dTxt = `ø${numeroBr(D * 100, lang, 1)}`;
+  p.cotaH(-anel.raioM, anel.raioM, -anel.raioM - p.m(4), dTxt, { abaixo: true });
+  const fonte = E.texto.corpoMm;
+  const cb = p.caixa();
+  const xc = (cb.minX + cb.maxX) / 2;
+  let y = cb.minY - p.m(2.2);
+  p.texto({ x: xc, y: y - p.m(fonte * 0.75) }, chamadaDaPosicao(posicao, lang), { center: true });
+  y -= p.m(fonte + 1.4);
+  const soma = `C = ${dTxt} × π ${sobra >= 0 ? '+' : '-'} ${Math.abs(sobra)} = ${f.totalCm} cm  (${circ} + ${Math.abs(sobra)})`;
+  p.texto({ x: xc, y: y - p.m(E.texto.notaMm * 0.75) }, soma, { center: true, fontMm: E.texto.notaMm });
+  const escTxt = textoEscalaImpresso(lang, escala);
+  const cb2 = p.caixa();
+  p.titulo({ x: xc, y: cb2.maxY + p.m(2) + p.m(E.texto.tituloMm + 5) }, nome, escTxt, { center: true });
+  return { id: `forma-${nome}`, tipo: 'forma', titulo: nome, escala, textoEscala: escTxt, lista: p.lista(), caixa: p.caixa() };
+}
