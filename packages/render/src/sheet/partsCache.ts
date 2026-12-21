@@ -149,12 +149,12 @@ export function cachedViewportParts(
   } else if (v.view.kind === 'armaduraDetail') {
     // Detalhe de armadura: só depende do elemento/marca desenhado (e das cotas de nível/tipos de estaca).
     sig = sigDaArmadura(p, elementosDoDetalhe(p, v.view), [v.view.elementId ?? null, v.view.marca ?? null, v.view.elementKind ?? null, v.view.part ?? null]);
-  } else if (v.view.kind === 'scheduleTable' && (v.view.table === 'ferros' || v.view.table === 'resumoAco')) {
-    // Tabela de ferros/resumo de aço: com escopo (elemento, marca ou ids) depende só desses elementos; sem escopo, do projeto.
+  } else if (v.view.kind === 'scheduleTable' && (v.view.table === 'ferros' || v.view.table === 'resumoAco' || v.view.table === 'tabelaPesos')) {
+    // Tabela de ferros/resumo/tabela dos pesos: com escopo (elemento, marca ou ids) depende só desses elementos; sem escopo, do projeto.
     const ids = idsDoEscopo(p, v.view);
     if (ids !== null) {
       const elementos = ids.map((id) => p.elements[id]).filter((e): e is Element => !!e);
-      sig = sigDaArmadura(p, elementos, [v.view.table, ids.length, ...ids]);
+      sig = sigDaArmadura(p, elementos, [v.view.table, ids.length, ...ids, v.view.perdaPct ?? 0]);
     }
   }
   // O desenho lê o kernel (corte, terreno, massa, guarda-corpo, cortina): a prontidão dele faz parte da assinatura.

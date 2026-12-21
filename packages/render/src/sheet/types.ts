@@ -20,6 +20,8 @@ export interface SheetFill {
   polygons: MultiPolygon;
   /** Cor já misturada com o branco do papel (a transparência não sai no papel). */
   color: string;
+  /** Papel na composição (ex.: `armadura:dot` é desenhado por cima das hachuras). */
+  role?: string;
 }
 
 export interface SheetPath {
@@ -29,6 +31,8 @@ export interface SheetPath {
   color: string;
   /** [traço, vão] em mm. */
   dashMm?: [number, number];
+  /** Papel na composição (ex.: `hatch` é a hachura do preenchimento; os demais traços vêm depois). */
+  role?: string;
 }
 
 export interface SheetText {

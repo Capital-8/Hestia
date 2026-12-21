@@ -93,6 +93,8 @@ export class McpBridge {
       new ChatService({
         executeTool: (name, args, contexto) => this.executarFerramentaDoChat(name, args, contexto),
         criticar: () => this.criticarProjeto(),
+        capturar: (request) => this.capturarProjeto(request),
+        consultar: (kind, params) => this.consultarProjeto(kind, params),
       });
   }
 
@@ -158,6 +160,12 @@ export class McpBridge {
       this.chat.politica.definirConfirmarAntes(valor);
       return this.chat.info();
     }
+    if (method === 'chat.visual') {
+      const valor = params.conferirVisualmente;
+      if (typeof valor !== 'boolean') throw new ActionError('invalid_params', '"conferirVisualmente" deve ser booleano');
+      this.chat.definirConferirVisual(valor);
+      return { conferirVisualmente: this.chat.conferirVisualmenteAtivo };
+    }
     if (method === 'chat.decide') {
       const proposalId = params.proposalId;
       if (typeof proposalId !== 'string' || proposalId.length === 0 || proposalId.length > 64) {
@@ -192,6 +200,19 @@ export class McpBridge {
   private async executarFerramentaDoChat(name: string, args: unknown, contexto?: ChatToolContext): Promise<unknown> {
     const conn = await this.garantirConexao();
     return executeChatTool(name, args, this.portasDoChat(conn, contexto));
+  }
+
+  private async capturarProjeto(request: Parameters<HostTransport['capture']>[0]) {
+    const conn = await this.garantirConexao();
+    return conn.transport.capture(request);
+  }
+
+  private async consultarProjeto(kind: string, params: Readonly<Record<string, JsonValue>>) {
+    const conn = await this.garantirConexao();
+    const transport = conn.transport;
+    return transport.query
+      ? transport.query(kind, params)
+      : (await transport.runAction(conn.sessionId, kind, params)).result;
   }
 
   private async criticarProjeto(): Promise<ChatCriticReport | null> {

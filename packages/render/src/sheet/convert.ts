@@ -110,7 +110,7 @@ export function partsOf(list: PlanDrawList, to: (q: Vec2) => SheetPoint, theme: 
   const hachuras: HachuraDeTela[] = [];
   for (const f of list.fills) {
     const polygons = f.polygons.map((poly) => poly.map((ring) => ring.map(to)));
-    const base = { polygons, color: inkOf(f.color, f.alpha) };
+    const base = { polygons, color: inkOf(f.color, f.alpha), ...(f.role ? { role: f.role } : {}) };
     if (!f.hatch) {
       fills.push(base);
       continue;
@@ -126,7 +126,7 @@ export function partsOf(list: PlanDrawList, to: (q: Vec2) => SheetPoint, theme: 
     }
     const fillStart = baseIndex + (f.alpha <= 0 ? 0 : 1);
     const pathStart = paths.length;
-    paths.push(...hatch.paths);
+    paths.push(...hatch.paths.map((p) => ({ ...p, role: 'hatch' })));
     if (f.hatch.kind !== 'none' && f.hatch.kind !== 'solid' && (hatch.paths.length > 0 || hatch.fills.length > 0)) {
       hachuras.push({
         pitchMm: f.hatch.papel?.pitchMm ?? HATCH_PITCH_MM,
@@ -144,6 +144,7 @@ export function partsOf(list: PlanDrawList, to: (q: Vec2) => SheetPoint, theme: 
   const strokePaths: SheetPath[] = list.strokes.map((s) => ({
     pts: s.pts.map(to),
     closed: s.closed,
+    ...(s.role ? { role: s.role } : {}),
     // Traço com espessura de papel (`papel`): o `widthPx` da vista da folha já é mm × 1000. Traço sem ela (e todo tracejado)
     // é medido em pixels de tela: vale 96 dpi, como os deslocamentos de rótulo, e não px / 1000 (um fio de 0,001 mm e um
     // tracejado de 0,01 mm, que saía contínuo no PDF).

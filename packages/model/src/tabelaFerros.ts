@@ -29,7 +29,7 @@ import { slabArea, slabTypeThickness } from './slab.ts';
 import { wallHeight, wallLength } from './queries.ts';
 import { wallThicknessOf } from './wallType.ts';
 import { armaduraEfetiva, comprimentoPolilinha3D, gerarArmaduraEstrutural, pesoAcoKgPorMetro, type ArmaduraBarra, type ArmaduraTipo } from './armadura.ts';
-import { isElementoEstrutural, type ElementoEstrutural } from './camposEstruturais.ts';
+import { atribuicoesDeMarcasEstruturais, isElementoEstrutural, type ElementoEstrutural, type MarcaEstruturalAtribuicao } from './camposEstruturais.ts';
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Tipos públicos
@@ -175,6 +175,8 @@ export interface OpcoesTabelaFerros {
   incluirForma?: boolean;
   /** Idioma dos números das chamadas (padrão: o do projeto, ou português). */
   lang?: Lang;
+  /** Restringe a tabela aos elementos estruturais escolhidos (ausente ou vazio = projeto inteiro). */
+  elementoIds?: readonly Id[];
 }
 
 export interface OpcoesCsvTabelaFerros extends OpcoesTabelaFerros {
@@ -542,6 +544,15 @@ const fmtNum = (v: number, casas = 2, lang: Lang = 'pt'): string => {
   const f = Number.isFinite(v) ? String(Math.round(v * 10 ** casas) / 10 ** casas) : '0';
   return decimalSymbolFor(lang) === ',' ? f.replace('.', ',') : f;
 };
+
+/**
+ * Número decimal da tabela de ferros/resumo com o separador do idioma (vírgula em pt/es/de/fr/it/pl, ponto em en).
+ * Mesma regra usada no painel, na prancha e no CSV.
+ */
+export function formatarNumeroTabelaFerros(v: number, casas = 2, lang: Lang = 'pt'): string {
+  const f = (Number.isFinite(v) ? v : 0).toFixed(casas);
+  return decimalSymbolFor(lang) === ',' ? f.replace('.', ',') : f;
+}
 
 export interface DadosChamadaBarra {
   quantidade: number;
@@ -938,6 +949,27 @@ function ordenarElementos(a: ElementoEstrutural, b: ElementoEstrutural): number 
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
+/**
+ * Elementos estruturais que contribuem com barras para a tabela de ferros (com armadura efetiva definida, na ordem
+ * natural). Mover/editar outro elemento não altera esta lista nem gera armadura dos demais.
+ */
+export function elementosEstruturaisComArmadura(project: Project): ElementoEstrutural[] {
+  return Object.values(project.elements)
+    .filter(isElementoEstrutural)
+    .filter((e) => elemComArmadura(e, project, tipoDoElemento(project, e)))
+    .sort(ordenarElementos);
+}
+
+/**
+ * Marcas estruturais a atribuir automaticamente ao abrir a tabela de ferros: só elementos com armadura e sem marca
+ * (P1.., V1.., S1.., B1.., LJ1.. etc.), numa atribuição única que vira um passo de desfazer.
+ */
+export function atribuicoesDeMarcasTabelaFerros(project: Project): MarcaEstruturalAtribuicao[] {
+  const semMarca = elementosEstruturaisComArmadura(project).filter((e) => !(typeof e.marca === 'string' && e.marca.trim() !== ''));
+  if (semMarca.length === 0) return [];
+  return atribuicoesDeMarcasEstruturais(project, { ids: new Set(semMarca.map((e) => e.id)) });
+}
+
 /** Indica se o projeto tem algum elemento estrutural com marca e regras (para oferecer a tabela de ferros na prancha). */
 export function temTabelaFerros(project: Project): boolean {
   for (const e of Object.values(project.elements)) {
@@ -952,8 +984,10 @@ export function temTabelaFerros(project: Project): boolean {
 /** Tabela de ferros do projeto: grupos por elemento/marca, linhas gerais, resumo de aço e volume/fôrma. */
 export function tabelaFerrosDoProjeto(project: Project, opts: OpcoesTabelaFerros = {}): TabelaFerros {
   const perdaPct = typeof opts.perdaPct === 'number' && Number.isFinite(opts.perdaPct) && opts.perdaPct > 0 ? opts.perdaPct : 0;
+  const escopo = Array.isArray(opts.elementoIds) ? new Set(opts.elementoIds) : null;
   const elementos = Object.values(project.elements)
     .filter(isElementoEstrutural)
+    .filter((e) => escopo === null || escopo.has(e.id))
     .filter((e) => typeof e.marca === 'string' && e.marca.trim() !== '')
     .sort(ordenarElementos);
 
@@ -1112,13 +1146,13 @@ const CSV_TEXTOS: Record<Lang, {
   mark: string; pieces: string; position: string; diameter: string; steel: string; quantity: string;
   unitCm: string; totalM: string; weight: string; form: string; dims: string; total: string;
 }> = {
-  pt: { mark: 'Marca', pieces: 'Peças', position: 'Posição', diameter: 'Ø (mm)', steel: 'Aço', quantity: 'Quantidade', unitCm: 'Comp. unitário (cm)', totalM: 'Comp. total (m)', weight: 'Peso (kg)', form: 'Forma', dims: 'Cotas (mm)', total: 'TOTAL' },
-  en: { mark: 'Mark', pieces: 'Pieces', position: 'Position', diameter: 'Ø (mm)', steel: 'Steel', quantity: 'Quantity', unitCm: 'Unit length (cm)', totalM: 'Total length (m)', weight: 'Weight (kg)', form: 'Shape', dims: 'Dims (mm)', total: 'TOTAL' },
-  es: { mark: 'Marca', pieces: 'Piezas', position: 'Posición', diameter: 'Ø (mm)', steel: 'Acero', quantity: 'Cantidad', unitCm: 'Long. unitaria (cm)', totalM: 'Long. total (m)', weight: 'Peso (kg)', form: 'Forma', dims: 'Cotas (mm)', total: 'TOTAL' },
-  de: { mark: 'Bezeichnung', pieces: 'Stücke', position: 'Position', diameter: 'Ø (mm)', steel: 'Stahl', quantity: 'Menge', unitCm: 'Einzellänge (cm)', totalM: 'Gesamtlänge (m)', weight: 'Gewicht (kg)', form: 'Form', dims: 'Maße (mm)', total: 'GESAMT' },
-  fr: { mark: 'Repère', pieces: 'Pièces', position: 'Position', diameter: 'Ø (mm)', steel: 'Acier', quantity: 'Quantité', unitCm: 'Long. unitaire (cm)', totalM: 'Long. totale (m)', weight: 'Poids (kg)', form: 'Forme', dims: 'Cotes (mm)', total: 'TOTAL' },
-  it: { mark: 'Marca', pieces: 'Pezzi', position: 'Posizione', diameter: 'Ø (mm)', steel: 'Acciaio', quantity: 'Quantità', unitCm: 'Lung. unitaria (cm)', totalM: 'Lung. totale (m)', weight: 'Peso (kg)', form: 'Forma', dims: 'Quote (mm)', total: 'TOTALE' },
-  pl: { mark: 'Oznaczenie', pieces: 'Sztuki', position: 'Pozycja', diameter: 'Ø (mm)', steel: 'Stal', quantity: 'Ilość', unitCm: 'Dług. jednostkowa (cm)', totalM: 'Dług. całkowita (m)', weight: 'Masa (kg)', form: 'Kształt', dims: 'Wymiary (mm)', total: 'RAZEM' },
+  pt: { mark: 'Marca', pieces: 'Peças', position: 'Posição', diameter: 'Ø (mm)', steel: 'Aço', quantity: 'Qtd', unitCm: 'Comp. unitário (cm)', totalM: 'Comp. total (m)', weight: 'Peso por elemento (kg)', form: 'Forma', dims: 'Cotas (mm)', total: 'TOTAL' },
+  en: { mark: 'Mark', pieces: 'Pieces', position: 'Position', diameter: 'Ø (mm)', steel: 'Steel', quantity: 'Qty', unitCm: 'Unit length (cm)', totalM: 'Total length (m)', weight: 'Weight per element (kg)', form: 'Shape', dims: 'Dims (mm)', total: 'TOTAL' },
+  es: { mark: 'Marca', pieces: 'Piezas', position: 'Posición', diameter: 'Ø (mm)', steel: 'Acero', quantity: 'Cant.', unitCm: 'Long. unitaria (cm)', totalM: 'Long. total (m)', weight: 'Peso por elemento (kg)', form: 'Forma', dims: 'Cotas (mm)', total: 'TOTAL' },
+  de: { mark: 'Bezeichnung', pieces: 'Stücke', position: 'Position', diameter: 'Ø (mm)', steel: 'Stahl', quantity: 'Menge', unitCm: 'Einzellänge (cm)', totalM: 'Gesamtlänge (m)', weight: 'Gewicht pro Element (kg)', form: 'Form', dims: 'Maße (mm)', total: 'GESAMT' },
+  fr: { mark: 'Repère', pieces: 'Pièces', position: 'Position', diameter: 'Ø (mm)', steel: 'Acier', quantity: 'Qté', unitCm: 'Long. unitaire (cm)', totalM: 'Long. totale (m)', weight: 'Poids par élément (kg)', form: 'Forme', dims: 'Cotes (mm)', total: 'TOTAL' },
+  it: { mark: 'Marca', pieces: 'Pezzi', position: 'Posizione', diameter: 'Ø (mm)', steel: 'Acciaio', quantity: 'Qtà', unitCm: 'Lung. unitaria (cm)', totalM: 'Lung. totale (m)', weight: 'Peso per elemento (kg)', form: 'Forma', dims: 'Quote (mm)', total: 'TOTALE' },
+  pl: { mark: 'Oznaczenie', pieces: 'Sztuki', position: 'Pozycja', diameter: 'Ø (mm)', steel: 'Stal', quantity: 'Ilość', unitCm: 'Dług. jednostkowa (cm)', totalM: 'Dług. całkowita (m)', weight: 'Masa na element (kg)', form: 'Kształt', dims: 'Wymiary (mm)', total: 'RAZEM' },
 };
 
 const campoCsv = (valor: string): string => (/[;"\n\r]/.test(valor) ? `"${valor.replace(/"/g, '""')}"` : valor);
@@ -1132,26 +1166,26 @@ export function csvTabelaFerros(project: Project, opts: OpcoesCsvTabelaFerros = 
   const lang: Lang = opts.lang ?? 'pt';
   const txt = CSV_TEXTOS[lang] ?? CSV_TEXTOS.pt;
   const tabela = tabelaFerrosDoProjeto(project, opts);
-  const cab = [txt.mark, txt.pieces, txt.position, txt.diameter, txt.quantity, txt.unitCm, txt.totalM, txt.steel, txt.weight];
+  const cab = [txt.position, txt.diameter, txt.steel, txt.quantity, txt.unitCm, txt.totalM, txt.weight, txt.mark, txt.pieces];
   if (opts.incluirForma) cab.push(txt.form, txt.dims);
   const linhas: string[] = [cab.map(campoCsv).join(';')];
   for (const l of tabela.linhas) {
     const cols = [
-      l.marca,
-      String(l.pecas),
       l.posicao,
       fmtBitola(l.bitolaMm, lang),
+      l.material,
       String(l.quantidade),
       String(l.comprimentoUnitarioCm),
       numeroCsv(l.comprimentoTotalM, 3, lang),
-      l.material,
       numeroCsv(l.pesoTotalKg, 3, lang),
+      l.marca,
+      String(l.pecas),
     ];
     if (opts.incluirForma) cols.push(l.forma.codigo, l.forma.cotasMm.join('/'));
     linhas.push(cols.map(campoCsv).join(';'));
   }
   for (const b of tabela.resumo.porBitola) {
-    const cols = [txt.total, '', '', fmtBitola(b.bitolaMm, lang), '', '', numeroCsv(b.comprimentoTotalM, 3, lang), '', numeroCsv(b.pesoKg, 3, lang)];
+    const cols = [txt.total, fmtBitola(b.bitolaMm, lang), '', '', '', numeroCsv(b.comprimentoTotalM, 3, lang), numeroCsv(b.pesoKg, 3, lang), '', ''];
     if (opts.incluirForma) cols.push('', '');
     linhas.push(cols.map(campoCsv).join(';'));
   }

@@ -14,6 +14,7 @@ import {
   tiposBriseOf,
 } from '@hestia/model';
 import { t as traduzir, useI18n, type Lang } from '../editor/i18n.ts';
+import { tiposDeLajeEstruturaisPrimeiro } from '../editor/lajeEstrutural.ts';
 import { familyName, openingFamilyName } from './typeFamilies.ts';
 import type { TypeOption } from './TypeSelector.tsx';
 import { SHAPE_LABEL } from './openingShapeLabels.ts';
@@ -36,7 +37,7 @@ export function floorOptions(p: Project, lang: Lang = useI18n.getState().lang): 
 }
 
 export function slabOptions(p: Project, lang: Lang = useI18n.getState().lang): TypeOption[] {
-  return Object.values(p.slabTypes).map((t) => ({ id: t.id, name: t.name, code: t.code, family: familyName('slab', lang), subject: { kind: 'slab', type: t, materials: p.materials } }));
+  return tiposDeLajeEstruturaisPrimeiro(Object.values(p.slabTypes)).map((t) => ({ id: t.id, name: t.name, code: t.code, family: familyName('slab', lang), subject: { kind: 'slab', type: t, materials: p.materials } }));
 }
 
 export function ceilingOptions(p: Project, lang: Lang = useI18n.getState().lang): TypeOption[] {

@@ -43,6 +43,8 @@ export interface FillOp {
    * (em metros) da posição de `polygons`. O tamanho do marcador não muda com o zoom na tela.
    */
   deslocamentoPx?: Vec2[][][];
+  /** Papel do preenchimento na composição da folha (ex.: `armadura:dot` fica por cima da hachura). */
+  role?: string;
 }
 
 /**

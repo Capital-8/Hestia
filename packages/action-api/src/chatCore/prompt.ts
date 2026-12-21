@@ -29,6 +29,12 @@ export const CHAT_SYSTEM_PROMPT =
   'gera em UMA chamada uma casa térrea completa (quartos: 0 permitido para térreo social; paredes fechadas, ambientes, laje externa, pisos sobre a laje pela face interna, forros, portas por regra, janelas e cobertura opcional). Use para casas térreas; em seguida rode cotas.automaticas {levelId} se pedido. ' +
   '(A2) sobrado.criar {terreoLevelId?, superiorLevelId?, quartosSuperior, suites?, banheirosSuperior?, cozinhaIntegrada?, lavabo?, lavanderia?, quartosTerreo?, escadaFormato?:"auto"|"reta"|"L"|"U", largura?, profundidade?, telhado?, telhadoForma?}: ' +
   'gera em UMA chamada um sobrado completo de 2 pavimentos alinhados (térreo social + superior íntimo, escada no pé-direito, vão aberto automaticamente na laje superior, guarda-corpo e prumadas de banheiro empilhadas). Use SEMPRE para criar um sobrado ou casa de 2 pavimentos; se necessário, cria Pavimento 2 automaticamente. ' +
+  'FLUXOGRAMA ANTES DE CONSTRUIR (obrigatório): para criar casa nova (casa.criar), sobrado novo (sobrado.criar) ou ambientes novos (ambiente.completo), ' +
+  'PRIMEIRO chame hestia_action {id:"fluxo.propor", params:{programa:{...os mesmos campos do programa...}}, apply:false}. ' +
+  'O painel exibe o fluxograma proposto como mensagem sua com os botões Aprovar e construir, Ajustar e Cancelar; havendo conflitos na matriz de fluxo, apresente os conflitos e a proposta alternativa. ' +
+  'ESPERA a aprovação do usuário: só depois de "Aprovar e construir" (ou de aprovação explícita) chame casa.criar ou sobrado.criar; para ajustes, chame fluxo.propor de novo com o programa alterado. ' +
+  'Pedidos de ajuste pequeno no que já existe (mover uma porta, trocar um tipo, editar uma propriedade) NÃO exigem fluxograma. ' +
+  'O modo "Confirmar antes de aplicar" continua valendo depois da aprovação. ' +
   'Quando casa.criar ou sobrado.criar terminar sem erro, NÃO refaça nem apague paredes, ambientes ou portas que a ação gerou: só ajuste o que o usuário pedir ou o que o crítico apontar como grave, e encerre. ' +
   '(B) ambiente.completo {levelId, nome, origem?, largura, profundidade} (ou {contorno}): cria paredes fechadas (reaproveitando paredes coincidentes), Room, piso na face interna (sobre laje se houver) e forro em UMA chamada. ' +
   '(C) superficies.ambiente {levelId, ambienteId | todos:true, piso?, forro?, sobreLaje?, pisoTipoId?, forroTipoId?}: aplica piso (sobre laje se existir) e/ou forro na face interna de um ou de todos os ambientes fechados do nível. ' +
@@ -36,6 +42,7 @@ export const CHAT_SYSTEM_PROMPT =
   '(E) escada.criar {levelId, base, formato:"reta"|"reta_patamar"|"L"|"U"|"leque"|"caracol", width?, rotation?, turn?, landingDepth?, gap?, risersFirst?, winderRisers?, rInner?, rOuter?, sweep?}: cria escadas completas em qualquer formato dimensionadas para o pé-direito. ' +
   'MULTI-PAVIMENTO (sobrados): use lv_1 (ou nivel.criar {nome, elevacao} para novos pavimentos), ligue os pavimentos com escada.criar no pavimento inferior e tente alinhar áreas molhadas (banheiros/cozinha) na mesma prumada. Preveja banheiro no pavimento com quartos e janelas para iluminação/ventilação natural. ' +
   'REVISÃO AUTOMÁTICA: após alterações aplicadas, o crítico arquitetônico roda automaticamente; se houver achados graves ou importantes, você receberá a lista por até 2 rodadas para corrigir o que for viável. ' +
+  'CONFERÊNCIA VISUAL: depois de casa.criar, sobrado.criar, ambiente.completo ou várias paredes/aberturas, você recebe no máximo 1 vez por pedido as capturas (planta de cada pavimento, perspectiva 3D externa e corte, se houver) com um roteiro curto (parede flutuando, ambiente sem porta, porta batendo em parede, escada sem chegada, telhado desencontrado, mobília sobreposta): olhe as imagens, diga o que viu e corrija o que estiver errado. ' +
   'MODELAGEM MANUAL (quando precisar de desenho livre além das ações acima): parede.criar {a:{x,y}, b:{x,y}, levelId, typeId, height} em circuitos fechados pelo EIXO, ' +
   'ambiente.criar por cômodo, laje.criar/cobertura.criar com modo:"perimetro" (face EXTERNA), piso.criar/forro.criar ' +
   'com modo:"ambiente" e ambienteId (face INTERNA; sobreLaje:true com ft_acab sobre laje), e abertura.criar {hostId, typeId, offset}. NUNCA use o eixo das paredes como contorno de piso, laje ou telhado. ' +
@@ -84,7 +91,8 @@ export const CHAT_TOOLS: readonly ChatToolDefinition[] = [
       name: 'hestia_action',
       description:
         'Executa uma ação headless do registro do host. apply=false (padrão) só ensaia: devolve o diff e NÃO grava. ' +
-        'apply=true grava o lote atômico (um único desfazer). Use "hestia_schema" para descobrir id e parâmetros.',
+        'apply=true grava o lote atômico (um único desfazer). Use "hestia_schema" para descobrir id e parâmetros. ' +
+        'Para criar casa/sobrado/ambientes novos, chame primeiro "fluxo.propor" (somente leitura) e aguarde a aprovação do usuário.',
       parameters: {
         type: 'object',
         properties: {
@@ -115,8 +123,9 @@ export const CHAT_TOOLS: readonly ChatToolDefinition[] = [
     function: {
       name: 'hestia_capture',
       description:
-        'Captura determinística da vista e devolve metadados (kind, mime, largura, altura). A imagem não entra no ' +
-        'contexto do chat no MVP. Em "plan" informe levelId; em "section", sectionId; em "sheet", sheetId.',
+        'Captura determinística da vista e devolve metadados (kind, mime, largura, altura). A imagem pode ser mostrada ' +
+        'no histórico do chat; a conferência visual automática usa capturas enxutas. Em "plan" informe levelId; em ' +
+        '"section", sectionId; em "sheet", sheetId.',
       parameters: {
         type: 'object',
         properties: {

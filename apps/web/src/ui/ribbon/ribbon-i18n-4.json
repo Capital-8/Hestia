@@ -3222,5 +3222,21 @@
     "fr": "Remplit les repères structurels vides des éléments sélectionnés (P1, V2, S1…) en conservant leur unicité par type d’élément.",
     "it": "Compila i contrassegni strutturali vuoti degli elementi selezionati (P1, V2, S1…) mantenendoli univoci per tipo di elemento.",
     "pl": "Uzupełnia puste oznaczenia konstrukcyjne zaznaczonych elementów (P1, V2, S1…) z zachowaniem unikalności dla rodzaju elementu."
+  },
+  {
+    "pt": "Laje estrutural",
+    "es": "Losa estructural",
+    "de": "Tragende Decke",
+    "fr": "Dalle structurelle",
+    "it": "Solaio strutturale",
+    "pl": "Strop konstrukcyjny"
+  },
+  {
+    "pt": "Desenha uma laje estrutural com um tipo estrutural, no mesmo modo de contorno da ferramenta Laje.",
+    "es": "Dibuja una losa estructural con un tipo estructural, en el mismo modo de contorno de la herramienta Losa.",
+    "de": "Zeichnet eine tragende Decke mit einem tragenden Typ im selben Konturmodus wie das Werkzeug Decke.",
+    "fr": "Dessine une dalle structurelle avec un type structurel, dans le même mode de contour que l’outil Dalle.",
+    "it": "Disegna un solaio strutturale con un tipo strutturale, nello stesso modo di contorno dello strumento Solaio.",
+    "pl": "Rysuje strop konstrukcyjny z typem konstrukcyjnym, w tym samym trybie obrysu narzędzia Strop."
   }
 ]

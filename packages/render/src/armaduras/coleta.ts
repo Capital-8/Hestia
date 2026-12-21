@@ -50,6 +50,15 @@ function tipoTemArmadura(project: Project, element: Element, tipo: { estrutural?
   return (ft.piles ?? []).some((pl) => (findPileType(project, pl.pileTypeId).armadura?.length ?? 0) > 0);
 }
 
+/** O elemento estrutural tem armadura efetiva no seu tipo/instância (sem gerar barras). */
+export function elementoEstruturalTemArmadura(project: Project, element: Element): boolean {
+  if (!TIPOS_ESTRUTURAIS.includes(element.kind as TipoElementoArmadura)) return false;
+  const tipo = tipoDoElemento(project, element);
+  if (!tipo) return false;
+  if ((element.kind === 'wall' || element.kind === 'slab' || element.kind === 'floor') && tipo.estrutural !== true) return false;
+  return tipoTemArmadura(project, element, tipo);
+}
+
 function conjuntoDeIds(v: ReadonlySet<Id> | readonly Id[] | undefined): ReadonlySet<Id> | null {
   if (!v) return null;
   return v instanceof Set ? v : new Set(v);

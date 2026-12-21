@@ -80,6 +80,7 @@ function sourceName(p: Project, view: SheetViewSource, lang: Lang): string {
       railings: 'rn_sheet_schedule_railings',
       ferros: 'rn_sheet_schedule_rebar',
       resumoAco: 'rn_sheet_schedule_resumo_aco',
+      tabelaPesos: 'rn_sheet_schedule_tabela_pesos',
     } as const;
     return translate(lang, key[view.table]);
   }

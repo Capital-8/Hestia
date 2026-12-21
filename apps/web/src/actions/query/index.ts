@@ -14,6 +14,7 @@ import {
   type JsonValue,
 } from '@hestia/action-api';
 import type { Element, Id, Project } from '@hestia/model';
+import { extensaoDoModelo } from '@hestia/render';
 import { criticoQueryAction } from './criticoQuery.ts';
 import {
   CATEGORIAS_DE_TIPO,
@@ -70,11 +71,16 @@ export function createQueryActions(ports: QueryPorts = {}): readonly ActionDef[]
       run(ctx): ActionResult {
         const p = lerProjeto(ctx);
         const porNivel = contagemPorNivel(p);
+        const caixa = extensaoDoModelo(p);
+        const elevacoes = p.levels.map((l) => l.elevation);
+        const minZ = elevacoes.length > 0 ? Math.min(...elevacoes) : 0;
+        const maxZ = (elevacoes.length > 0 ? Math.max(...elevacoes) : 0) + (p.defaults.wallHeight || 3);
         return {
           result: {
             name: p.name,
             schemaVersion: p.schemaVersion,
             rev: ctx.rev,
+            ...(caixa ? { bounds: { ...caixa, minZ, maxZ } } : {}),
             levels: ordenarNiveis(p).map((l) => ({
               id: l.id,
               name: l.name,

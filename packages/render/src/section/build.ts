@@ -12,7 +12,7 @@ import { corDaHachuraPrancha, corPadraoCorte, corPadraoSuperficie, papelDaHachur
 import { thinHatches, thinStrokes } from '../plan/thin.ts';
 import type { PlanPaint, PlanVisual } from '../plan/style.ts';
 import type { Lang } from '../i18n.ts';
-import type { Espessura, FillOp, HachuraPapel, LabelOp, PlanDrawList, PlanTheme, StrokeOp } from '../plan/types.ts';
+import type { Espessura, FillOp, LabelOp, PlanDrawList, PlanTheme, StrokeOp } from '../plan/types.ts';
 import type { Viewport } from '../viewport.ts';
 import { hasSectionAnnotations, sectionAnnotationOps } from './annotations.ts';
 import { projetarComPerfis } from './perfis.ts';
@@ -29,7 +29,9 @@ import { silhuetasPlantaNoCorte } from './vegetacao.ts';
 import { LEVEL_HEAD_RADIUS_MM, LEVEL_TEXT_GAP_MM, sectionLevelHeadLayout, sectionLevelHeadShape, sectionLevelLine } from './levelSelection.ts';
 import type { SectionArmadurasOptions } from './armaduras.ts';
 import { aplicarArmadurasNaSecao } from './armadurasAplicar.ts';
+import { detectorDeArmadura, hatchDeCorte } from './hachuraArmada.ts';
 import { buildColumnSectionDrawList } from './columnSection.ts';
+export { HACHURA_ARMADA_ALPHA, HACHURA_ARMADA_CLAREAR, HACHURA_ARMADA_LINHA_FATOR, HACHURA_ARMADA_PITCH_FATOR } from './hachuraArmada.ts';
 export { buildColumnSectionDrawList } from './columnSection.ts';
 
 export interface SectionInput {
@@ -142,11 +144,8 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   };
   /** Hachura do corte/elevação: a decisão do zoom virou `zoomMin` (o shader esconde abaixo dele, sem refazer a lista). */
   const hatchZoomMin = detail === 'fine' ? 0 : SECTION_HATCH_ZOOM_MIN - HATCH_ZOOM_EPS;
-  const hatchFor = (kind: HatchKind | undefined, color: string, pt?: PlanPaint): { kind: HatchKind; color: string; zoomMin?: number; papel?: HachuraPapel } | undefined => {
-    if (wire || !kind || kind === 'none') return undefined;
-    const papel = papelDaHachura(pt);
-    return { kind, color, ...(hatchZoomMin > 0 ? { zoomMin: hatchZoomMin } : {}), ...(papel ? { papel } : {}) };
-  };
+  const hatchFor = (kind: HatchKind | undefined, color: string, pt?: PlanPaint, reforco = false): ReturnType<typeof hatchDeCorte> =>
+    hatchDeCorte(kind, color, paper, hatchZoomMin, wire, pt, reforco);
   const halftone = (color: string, pt: PlanPaint): string => ((pt.clareamento ?? 0) > 0 ? mix(color, paper, pt.clareamento!) : color);
   /** Fator de opacidade das linhas: nunca abaixo de 0,3 para o traço não sumir. */
   const linhaOpacidade = (pt: PlanPaint): number => Math.max(0.3, Math.min(1, Math.max(0, pt.opacidade ?? 1)));
@@ -166,6 +165,8 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   const hasCategoryHidden = GRAPHICS_CATEGORIES.some((c) => !paint[c].visible);
   const isHidden = (id: Id | undefined): boolean => id !== undefined && (hidden?.has(id) ?? false);
   const isRevealed = (id: Id | undefined): boolean => id !== undefined && (revealed?.has(id) ?? false);
+  // Onde há armadura: a hachura do concreto fica mais clara/fina para não competir com as barras.
+  const { temElemento: temArmaduraNoElemento, temOrigem: origemTemArmadura } = detectorDeArmadura(p);
   // Corpos das famílias (ficha B4): corte com furos e silhueta além do plano entram como mais um componente. Sem corpos,
   // `s` é a seção de sempre. A visibilidade por categoria (e o Hide in View) vale para eles como para os símbolos 2D:
   // o corpo de um componente oculto (cadeira, poltrona, louça) não é projetado.
@@ -236,7 +237,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
     if (!noFill) {
       const fade = 0.55 + 0.35 * (b.depth / maxDepth);
       const color = pt.visual === 'shaded' ? estB.fundo : mix(mix(estB.fundo, paper, 0.55), paper, fade * 0.35);
-      const hatch = cpB.padrao ? hatchFor(cpB.padrao.kind, hatchColor(cpB.padrao.color, pt), pt) : undefined;
+      const hatch = cpB.padrao ? hatchFor(cpB.padrao.kind, hatchColor(cpB.padrao.color, pt), pt, owner ? temArmaduraNoElemento(owner.id) : false) : undefined;
       fills.push({ polygons: b.polygons, color: fillColor(color, pt), alpha: pt.alpha * pt.opacidade, hatch });
     }
     const line = mix(estB.borda, paper, 0.5 * (b.depth / maxDepth));
@@ -421,7 +422,8 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
         const estC = estiloMepNoCorte(p, sources.length === 1 ? sources[0]?.componentId : undefined, cp.fundo, mix(theme.ink, paper, 0.35), pt.color);
         if (!noFill) {
           const color = pt.visual === 'shaded' ? estC.fundo : mix(estC.fundo, paper, input.dark ? 0.5 : 0.58);
-          const hatch = cp.padrao ? hatchFor(cp.padrao.kind, hatchColor(cp.padrao.color, pt), pt) : undefined;
+          const reforco = sources.some(origemTemArmadura);
+          const hatch = cp.padrao ? hatchFor(cp.padrao.kind, hatchColor(cp.padrao.color, pt), pt, reforco) : undefined;
           fills.push({ polygons, color: fillColor(color, pt), alpha: pt.alpha * pt.opacidade, hatch });
         }
         const line = cutLineColor(estC.borda, pt);
@@ -551,7 +553,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
     if (s.plano) { const h = halosLigacaoNoCorte(p, s.plano, input.highlight, v.zoom, theme, hidden); strokes.push(...h.strokes); labels.push(...h.labels); }
   }
 
-  aplicarArmadurasNaSecao({ project: p, section: s, view: input.view, armaduras: input.armaduras, hidden: input.hidden, paint, hasCategoryHidden, scale: style.scale, zoom: v.zoom, theme, fills, strokes, labels });
+  aplicarArmadurasNaSecao({ project: p, section: s, view: input.view, armaduras: input.armaduras ? { ...input.armaduras, ...(input.armaduras.haloColor === undefined ? { haloColor: paper } : {}) } : input.armaduras, hidden: input.hidden, paint, hasCategoryHidden, scale: style.scale, zoom: v.zoom, theme, fills, strokes, labels });
 
   return { background: theme.bg, fills, strokes, labels };
 }
