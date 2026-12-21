@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- geometria declarativa dos módulos DIN numa só fonte. */
 import type { Corpo, FormaCorpo, Ponto3 } from '../tiposCorpo.ts';
 import type { DisposicaoModuloQuadro } from '../../quadroModulos.ts';
 import {
@@ -235,6 +236,18 @@ function bornes(
   }
 }
 
+function bornePontual(c: Ctx, chave: string, rotulo: string, cx: number, frente: number, zc: number, medida: MedidaBorne = BORNE_PADRAO): void {
+  caixa(
+    c, `${chave}_janela`, `${rotulo}: janela quadrada e entrada de cabo`, MATERIAL_MODULO_DIN.janelaBorne,
+    cx - medida.janelaW / 2, cx + medida.janelaW / 2, frente - 0.9, frente + 0.1, zc - medida.janelaH / 2, zc + medida.janelaH / 2,
+  );
+  cilindro(
+    c, `${chave}_parafuso`, `${rotulo}: parafuso de latão de cabeça cruzada`, MATERIAL_MODULO_DIN.parafuso,
+    cx, frente - 2, frente - 0.4, zc, medida.parafuso,
+  );
+  cruz(c, `${chave}_fenda`, `${rotulo}: fenda em cruz do parafuso`, MATERIAL_MODULO_DIN.fendaBorne, cx, zc, frente - 2.5, frente - 2, medida.cruz);
+}
+
 function etiqueta(c: Ctx, texto: string, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): void {
   const rotulo = typeof c.d.rotulo === 'string' ? c.d.rotulo.trim() : '';
   caixa(c, 'etiqueta', `Área de identificação: ${texto}${rotulo !== '' ? ` · ${rotulo}` : ''}`, MATERIAL_MODULO_DIN.etiqueta, x0, x1, y0, y1, z0, z1);
@@ -386,6 +399,10 @@ function contatorOuRele(c: Ctx, rele = false): void {
   caixa(c, 'bobina', rele ? 'Bobina preta do relé' : 'Bobina preta do contator', MATERIAL_MODULO_DIN.bobinaPreta, Math.max(2, W * 0.18), Math.min(W - 2, W * 0.82), -1.8, 1, H * 0.43, H * 0.62);
   caixa(c, 'botaoAzul', 'Botão azul', MATERIAL_MODULO_DIN.botaoAzul, Math.max(3, W * 0.28), Math.min(W - 3, W * 0.72), -2.6, 0.5, H * 0.22, H * 0.34);
   bornes(c, polos, 14, H - 7, 7);
+  const xA1 = Math.max(2, Math.min(W / 2, Math.min(4.5, W * 0.25)));
+  const xA2 = Math.max(W - xA1, W - 2);
+  bornePontual(c, 'borneComandoA1', 'Borne A1 (bobina)', xA1, 14, H - 7);
+  bornePontual(c, 'borneComandoA2', 'Borne A2 (bobina)', xA2, 14, H - 7);
   garra(c);
 }
 
