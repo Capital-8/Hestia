@@ -25,6 +25,8 @@ export interface FioRoteavelFiacao {
   para: string;
   diametroMm: number;
   grupo?: string;
+  /** Função elétrica do fio (faseR, faseS, faseT, neutro, terra, comando, sinal); usada para separar pistas por função. */
+  funcao?: string;
   ordem?: number;
   canal?: string;
 }
@@ -138,10 +140,19 @@ export interface CanalBase {
   excede: boolean;
 }
 
+export interface LimitesBuscaFiacao {
+  xMin: number;
+  xMax: number;
+  zMin: number;
+  zMax: number;
+}
+
 export interface ConexaoPonta {
   eixo: 'h' | 'v';
   trackId: number;
   stubMm: number;
+  /** Penalidade de custo quando a conexão não sai pelo sentido preferido do borne (curva/desvio). */
+  custoDirecao?: number;
   entryX: number;
   entryZ: number;
   /** Nós da grade alcançáveis andando na pista a partir do ponto de entrada (custo = distância). */

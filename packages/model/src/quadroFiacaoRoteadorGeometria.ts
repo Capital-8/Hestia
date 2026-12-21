@@ -173,9 +173,14 @@ export function gerarPistas(limites: ReadonlyArray<[number, number]>, min: numbe
     const h = b - a;
     if (h <= 0.2) continue;
     if (h <= passo * 1.05) {
-      tracks.push((a + b) / 2);
+      if (h >= passo * 0.25) {
+        // Faixa estreita (entre fileiras/bordas): duas pistas finas cabem com o afastamento garantido em 3D.
+        tracks.push(a + h * 0.25, a + h * 0.75);
+      } else {
+        tracks.push((a + b) / 2);
+      }
     } else {
-      const n = Math.max(1, Math.floor(h / passo));
+      const n = Math.max(1, Math.round(h / passo));
       const esp = h / n;
       for (let k = 0; k < n; k++) tracks.push(a + (k + 0.5) * esp);
     }
@@ -188,6 +193,7 @@ export interface OccupiedInterval {
   a: number;
   b: number;
   fio: string;
+  funcao?: string;
 }
 
 export class FilaFiacao {
