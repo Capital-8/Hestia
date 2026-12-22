@@ -33,7 +33,7 @@ import {
 import { nextRoomNumber } from '@hestia/tools';
 import { applyCommand, semFechamento } from '../common.ts';
 import { escolherTipoAbertura, type TiposConstrucao } from '../plantaMaterializar.ts';
-import { metrosSemApoio } from './gerar.ts';
+import { noMiolo, vigasDeTransicaoAbstratas } from './gerar.ts';
 import { comprimento, ehAberto, type GeometriaPavimento, type PortaNoTrecho } from './geometria.ts';
 import { r4, subtrair, type Comodo, type PavimentoPlano, type Ret } from './tipos.ts';
 
@@ -374,39 +374,6 @@ export function materializarPlano(
   };
 }
 
-/** Ponto cercado de construção pelos quatro lados: no meio da planta, onde um pilar solto atrapalha o uso. */
-function noMiolo(rets: readonly Ret[], x: number, y: number): boolean {
-  return [-1, 1].every((dx) => [-1, 1].every((dy) => rets.some((r) => x + dx * 0.02 > r.x0 && x + dx * 0.02 < r.x1 && y + dy * 0.02 > r.y0 && y + dy * 0.02 < r.y1)));
-}
-
-/** Viga de transição alinhada a um eixo: `fixo` é a coordenada perpendicular; `de` e `ate`, as pontas. */
-interface Linha {
-  readonly eixo: 'x' | 'y';
-  readonly fixo: number;
-  de: number;
-  ate: number;
-}
-
-/** Junta os trechos colineares que se tocam: uma viga só, apoiada nas pontas. */
-function linhasDe(trechos: readonly { a: { x: number; y: number }; b: { x: number; y: number } }[]): Linha[] {
-  const soltas: Linha[] = trechos.map((t) => {
-    const eixo = Math.abs(t.a.y - t.b.y) < 1e-6 ? 'x' : 'y';
-    const outro = eixo === 'x' ? 'y' : 'x';
-    return { eixo, fixo: t.a[outro], de: Math.min(t.a[eixo], t.b[eixo]), ate: Math.max(t.a[eixo], t.b[eixo]) };
-  });
-  soltas.sort((a, b) => a.eixo.localeCompare(b.eixo) || a.fixo - b.fixo || a.de - b.de);
-  const juntas: Linha[] = [];
-  for (const l of soltas) {
-    const ultima = juntas[juntas.length - 1];
-    if (ultima && ultima.eixo === l.eixo && Math.abs(ultima.fixo - l.fixo) < 0.05 && l.de <= ultima.ate + 0.05) ultima.ate = Math.max(ultima.ate, l.ate);
-    else juntas.push({ ...l });
-  }
-  return juntas;
-}
-
-/** Parede de cima com pelo menos isto sem parede embaixo ganha viga de transição. */
-const TRECHO_SEM_APOIO = 0.5;
-
 /**
  * Vigas sob as paredes do superior que passam sobre sala ou área coberta aberta. O topo da viga fica na cota do piso
  * de cima. Ponta sem parede embaixo apoia em outra viga que a cruza ou segue até o contorno, onde um pilar a recebe:
@@ -428,36 +395,11 @@ export function vigasDeTransicao(
   const tipoPilar = columnTypeMap(sim)['ct_conc_30x30'] ?? Object.values(columnTypeMap(sim))[0];
   if (!tipoViga) return [];
   const mover = (q: { x: number; y: number }): Vec2 => ({ x: r4(q.x + desloca.x), y: r4(q.y + desloca.y) });
-  const noTrecho = (q: { x: number; y: number }, a: { x: number; y: number }, b: { x: number; y: number }): boolean =>
-    q.x >= Math.min(a.x, b.x) - 0.1 && q.x <= Math.max(a.x, b.x) + 0.1 && q.y >= Math.min(a.y, b.y) - 0.1 && q.y <= Math.max(a.y, b.y) + 0.1;
-  const paredes = baixo.geometria.trechos.filter((t) => t.tipo !== 'aberta');
-  const todos: Ret[] = baixo.pavimento.comodos.flatMap((c) => c.rets);
-  const linhas = linhasDe(cima.geometria.trechos.filter((t) => t.tipo !== 'aberta' && metrosSemApoio(t, baixo.geometria.trechos) >= TRECHO_SEM_APOIO));
-  const ponto = (l: Linha, v: number): { x: number; y: number } => (l.eixo === 'x' ? { x: v, y: l.fixo } : { x: l.fixo, y: v });
-  const naParede = (q: { x: number; y: number }): boolean => paredes.some((p) => noTrecho(q, p.a, p.b));
-  // Apoio em viga só vale no meio do vão dela: duas pontas que se encontram num canto não seguram nada.
-  const emViga = (l: Linha, v: number): boolean =>
-    linhas.some((o) => o.eixo !== l.eixo && Math.abs(o.fixo - v) < 0.05 && l.fixo > o.de + 0.2 && l.fixo < o.ate - 0.2);
-  const cotas = (eixo: 'x' | 'y'): number[] => {
-    const [p0, p1] = eixo === 'x' ? (['x0', 'x1'] as const) : (['y0', 'y1'] as const);
-    return [...todos.flatMap((r) => [r[p0], r[p1]]), ...paredes.flatMap((p) => [p.a[eixo], p.b[eixo]]), ...linhas.filter((o) => o.eixo !== eixo).map((o) => o.fixo)];
-  };
-  const apoios: { x: number; y: number }[] = [];
-  for (const l of linhas) {
-    for (const lado of ['de', 'ate'] as const) {
-      const sentido = lado === 'de' ? -1 : 1;
-      const adiante = [l[lado], ...cotas(l.eixo).filter((v) => (v - l[lado]) * sentido > 0.05).sort((a, b) => (a - b) * sentido)];
-      for (const v of adiante) {
-        const q = ponto(l, v);
-        l[lado] = v;
-        if (naParede(q) || emViga(l, v)) break;
-        if (!noMiolo(todos, q.x, q.y)) {
-          apoios.push(q);
-          break;
-        }
-      }
-    }
-  }
+  const { linhas, apoios } = vigasDeTransicaoAbstratas(
+    { trechos: baixo.geometria.trechos, rets: baixo.pavimento.comodos.flatMap((c) => c.rets) },
+    cima.geometria.trechos,
+  );
+  const ponto = (l: (typeof linhas)[number], v: number): { x: number; y: number } => (l.eixo === 'x' ? { x: v, y: l.fixo } : { x: l.fixo, y: v });
   const vigas: string[] = [];
   for (const l of linhas) {
     const viga = makeBeam({ id: ctx.newId('b'), typeId: tipoViga.id, levelId: cima.levelId, a: mover(ponto(l, l.de)), b: mover(ponto(l, l.ate)) });

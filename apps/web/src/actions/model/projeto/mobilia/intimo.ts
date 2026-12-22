@@ -6,6 +6,9 @@ import { frenteLivre } from './molhados.ts';
 
 const COMPRIMENTO_CAMA = 1.94;
 const LADO = 0.6;
+const PROF_ESCRIVANINHA = 0.52;
+/** Distância livre entre a escrivaninha e a cama (m): a cadeira precisa girar. */
+const LIVRE_ESCRIVANINHA_CAMA = 1.25;
 
 export interface QuartoPronto {
   readonly cama: number;
@@ -38,7 +41,13 @@ export function arranjarQuarto(e: Espaco, o: { mestre: boolean; temCloset: boole
         if (![...lados, pe].every((r) => e.cabe(r, { zonas: false }))) continue;
         const cama = movel(e.chave, 'fam_cama', caixa, f.n, { cega: true });
         const criados = [-1, 1].map((d) => movel(e.chave, 'fam_criado_mudo', naFace(f, s + d * (Lc / 2 + 0.27), 0.45, 0.4, 0.02), f.n));
-        const base = 10 + (Lc - 1.4) * 5 + (f.externa ? (f.daRua ? -3 : -1) : 1.5) - Math.abs(s - (f.de + f.ate) / 2) * 0.8;
+        const semCriado = criados.filter((c) => !e.cabe(caixaDoMovel(c))).length;
+        const base =
+          10 +
+          (Lc - 1.4) * 5 +
+          (f.externa ? (f.daRua ? -3 : -1) : 1.5) -
+          Math.abs(s - (f.de + f.ate) / 2) * 0.8 -
+          semCriado * (o.mestre ? 1.6 : 0.5);
         if (o.temCloset) {
           if (melhor && base <= melhor.pontos) continue;
           e.por(cama, ...criados.filter((c) => e.cabe(caixaDoMovel(c))));
@@ -81,17 +90,27 @@ const modulos = (L: number): Record<string, number> => {
   return { nModulos: n, larguraModulo: Math.round((L * 1000) / n) };
 };
 
+/** Menor distância entre as bordas de duas caixas (0 quando encostam). */
+function distanciaEntreCaixas(a: Ret, b: Ret): number {
+  const dx = Math.max(0, a.x0 - b.x1, b.x0 - a.x1);
+  const dy = Math.max(0, a.y0 - b.y1, b.y0 - a.y1);
+  return Math.hypot(dx, dy);
+}
+
 /** Tapete sob a cama; TV diante dela ou, no quarto comum, escrivaninha onde sobrar parede. */
 function completarQuarto(e: Espaco, cama: Movel): void {
   const c = caixaDoMovel(cama);
   const t: Ret = cama.frente === 'N' ? { x0: c.x0 - 0.45, x1: c.x1 + 0.45, y0: c.y0 + 0.9, y1: c.y1 + 0.35 } : cama.frente === 'S' ? { x0: c.x0 - 0.45, x1: c.x1 + 0.45, y0: c.y0 - 0.35, y1: c.y1 - 0.9 } : cama.frente === 'L' ? { x0: c.x0 + 0.9, x1: c.x1 + 0.35, y0: c.y0 - 0.45, y1: c.y1 + 0.45 } : { x0: c.x0 - 0.35, x1: c.x1 - 0.9, y0: c.y0 - 0.45, y1: c.y1 + 0.45 };
   if (e.cabe(t, { zonas: false, moveis: false })) e.por(movel(e.chave, 'fam_bloco_caixa', t, 'S', { solto: true, valores: { A: 12, material: 'comp_tecido_la' } }));
   // Escrivaninha com cadeira.
+  const caixaCama = caixaDoMovel(cama);
   for (const L of [1.2, 1.0]) {
     for (const f of [...e.faces].sort((a, b) => Number(b.externa) - Number(a.externa))) {
-      for (const [a, b] of e.livres(f, 1.05, L + 0.04)) {
+      // Sem 1,25 m livres diante da mesa (até a cama), a cadeira não gira: não põe a escrivaninha.
+      for (const [a, b] of e.livres(f, PROF_ESCRIVANINHA + LIVRE_ESCRIVANINHA_CAMA, L + 0.04)) {
         for (const s of [a + L / 2 + 0.02, b - L / 2 - 0.02]) {
-          const mesa = movel(e.chave, 'fam_escrivaninha', naFace(f, s, L, 0.52, 0.01), f.n);
+          const mesa = movel(e.chave, 'fam_escrivaninha', naFace(f, s, L, PROF_ESCRIVANINHA, 0.01), f.n);
+          if (distanciaEntreCaixas(caixaDoMovel(mesa), caixaCama) < LIVRE_ESCRIVANINHA_CAMA - 1e-6) continue;
           const cadeira = movel(e.chave, 'fam_cadeira', naFace(f, s, 0.45, 0.46, 0.5), OPOSTA[f.n]);
           const antes = e.marca();
           e.por(mesa);

@@ -4,7 +4,7 @@
  * tipologias ou formas diferentes.
  */
 
-import { notaArquitetonica, type ModeloNota, type NotaArquitetonica, type PedidoNota } from '@hestia/model';
+import { notaArquitetonica, TETO_REPROVADO, type ModeloNota, type NotaArquitetonica, type PedidoNota } from '@hestia/model';
 import { caixaDe, geometriaDe, type GeometriaPavimento, type PortaNoTrecho, type Trecho } from './geometria.ts';
 import { comporJanelas, panosCegos, type JanelaPosta } from './janelas.ts';
 import { mobiliarPlanta, type PlantaMobiliada } from './mobilia/index.ts';
@@ -165,29 +165,167 @@ export function paredeSemApoio(geometrias: readonly GeometriaPavimento[]): numbe
   return geometrias[1]!.trechos.filter((t) => t.tipo !== 'aberta').reduce((s, t) => s + metrosSemApoio(t, geometrias[0]!.trechos), 0);
 }
 
-/** Pilares de transição (parede de cima sobre área aberta): quantos surgem e quantos ficam diante de uma porta. */
-export function pilaresDeTransicao(planta: Planta, geometrias: readonly GeometriaPavimento[]): { total: number; naPorta: number } {
-  if (geometrias.length < 2) return { total: 0, naPorta: 0 };
+/** Linha de viga de transição alinhada a um eixo: `fixo` é a coordenada perpendicular; `de` e `ate`, as pontas. */
+export interface LinhaDeViga {
+  readonly eixo: 'x' | 'y';
+  readonly fixo: number;
+  de: number;
+  ate: number;
+}
+
+/** Junta os trechos colineares que se tocam: uma viga só, apoiada nas pontas. */
+function linhasDe(trechos: readonly Trecho[]): LinhaDeViga[] {
+  const soltas: LinhaDeViga[] = trechos.map((t) => {
+    const eixo = Math.abs(t.a.y - t.b.y) < 1e-6 ? 'x' : 'y';
+    const outro = eixo === 'x' ? 'y' : 'x';
+    return { eixo, fixo: t.a[outro], de: Math.min(t.a[eixo], t.b[eixo]), ate: Math.max(t.a[eixo], t.b[eixo]) };
+  });
+  soltas.sort((a, b) => a.eixo.localeCompare(b.eixo) || a.fixo - b.fixo || a.de - b.de);
+  const juntas: LinhaDeViga[] = [];
+  for (const l of soltas) {
+    const ultima = juntas[juntas.length - 1];
+    if (ultima && ultima.eixo === l.eixo && Math.abs(ultima.fixo - l.fixo) < 0.05 && l.de <= ultima.ate + 0.05) ultima.ate = Math.max(ultima.ate, l.ate);
+    else juntas.push({ ...l });
+  }
+  return juntas;
+}
+
+/** Ponto cercado de construção pelos quatro lados: no meio da planta, onde um pilar solto atrapalha o uso. */
+export function noMiolo(rets: readonly Ret[], x: number, y: number): boolean {
+  return [-1, 1].every((dx) => [-1, 1].every((dy) => rets.some((r) => x + dx * 0.02 > r.x0 && x + dx * 0.02 < r.x1 && y + dy * 0.02 > r.y0 && y + dy * 0.02 < r.y1)));
+}
+
+/** Parede de cima com pelo menos isto sem parede embaixo ganha viga de transição. */
+const TRECHO_SEM_APOIO = 0.5;
+
+/**
+ * Vigas e apoios das paredes do superior sem parede embaixo. Ponta sem apoio prolonga a viga até a parede, viga que
+ * cruza ou canto/contorno do pavimento de baixo; só cria pilar novo quando não há apoio existente no caminho.
+ */
+export function vigasDeTransicaoAbstratas(
+  baixo: { trechos: readonly Trecho[]; rets: readonly Ret[] },
+  cima: readonly Trecho[],
+): { linhas: LinhaDeViga[]; apoios: { x: number; y: number }[] } {
+  const paredes = baixo.trechos.filter((t) => t.tipo !== 'aberta');
+  const todos = baixo.rets;
+  const linhas = linhasDe(cima.filter((t) => t.tipo !== 'aberta' && metrosSemApoio(t, baixo.trechos) >= TRECHO_SEM_APOIO));
+  const ponto = (l: LinhaDeViga, v: number): { x: number; y: number } => (l.eixo === 'x' ? { x: v, y: l.fixo } : { x: l.fixo, y: v });
+  const naParede = (q: { x: number; y: number }): boolean =>
+    paredes.some((p) => q.x >= Math.min(p.a.x, p.b.x) - 0.1 && q.x <= Math.max(p.a.x, p.b.x) + 0.1 && q.y >= Math.min(p.a.y, p.b.y) - 0.1 && q.y <= Math.max(p.a.y, p.b.y) + 0.1);
+  // Apoio em viga só vale no meio do vão dela: duas pontas que se encontram num canto não seguram nada.
+  const emViga = (l: LinhaDeViga, v: number): boolean =>
+    linhas.some((o) => o.eixo !== l.eixo && Math.abs(o.fixo - v) < 0.05 && l.fixo > o.de + 0.2 && l.fixo < o.ate - 0.2);
+  const cotas = (eixo: 'x' | 'y'): number[] => {
+    const [p0, p1] = eixo === 'x' ? (['x0', 'x1'] as const) : (['y0', 'y1'] as const);
+    return [...todos.flatMap((r) => [r[p0], r[p1]]), ...paredes.flatMap((p) => [p.a[eixo], p.b[eixo]]), ...linhas.filter((o) => o.eixo !== eixo).map((o) => o.fixo)];
+  };
+  const apoios: { x: number; y: number }[] = [];
+  for (const l of linhas) {
+    for (const lado of ['de', 'ate'] as const) {
+      const sentido = lado === 'de' ? -1 : 1;
+      const inicio = l[lado];
+      const adiante = [inicio, ...cotas(l.eixo).filter((v) => (v - inicio) * sentido > 0.05).sort((a, b) => (a - b) * sentido)];
+      let resolvido = false;
+      for (const v of adiante) {
+        const q = ponto(l, v);
+        if (v === inicio) {
+          // Já apoiada onde está: fica. Sem apoio no próprio ponto, a viga segue até a próxima referência (canto ou parede).
+          if (naParede(q) || emViga(l, v)) {
+            resolvido = true;
+            break;
+          }
+          continue;
+        }
+        l[lado] = v;
+        if (naParede(q) || emViga(l, v)) {
+          resolvido = true;
+          break;
+        }
+        if (!noMiolo(todos, q.x, q.y)) {
+          apoios.push(q);
+          resolvido = true;
+          break;
+        }
+      }
+      // Sem outra referência no caminho, a ponta fica onde está e apoia num pilar novo se estiver fora do miolo.
+      if (!resolvido && l[lado] === inicio) {
+        const q = ponto(l, inicio);
+        if (!naParede(q) && !emViga(l, inicio) && !noMiolo(todos, q.x, q.y)) apoios.push(q);
+      }
+    }
+  }
+  return { linhas, apoios };
+}
+
+export interface PilaresDeTransicao {
+  total: number;
+  naPorta: number;
+  /** Pontos de apoio que caem na boca de alguma garagem, bloqueando a entrada. */
+  naGaragem: number;
+  /** Há garagem com menos de 2,4 m livres por vaga na boca. */
+  bloqueiaGaragem: boolean;
+}
+
+/** Pilares de transição (parede de cima sobre área aberta): quantos surgem, diante de porta e na boca da garagem. */
+export function pilaresDeTransicao(planta: Planta, geometrias: readonly GeometriaPavimento[]): PilaresDeTransicao {
+  if (geometrias.length < 2) return { total: 0, naPorta: 0, naGaragem: 0, bloqueiaGaragem: false };
   const [baixo, cima] = [geometrias[0]!, geometrias[1]!];
-  const abertos = planta.pavimentos[0]!.comodos.filter((c) => c.uso === 'varanda' || c.uso === 'garagem').flatMap((c) => c.rets);
+  const paredes = baixo.trechos.filter((t) => t.tipo !== 'aberta');
+  const naParede = (q: { x: number; y: number }): boolean =>
+    paredes.some((u) => q.x >= Math.min(u.a.x, u.b.x) - 0.1 && q.x <= Math.max(u.a.x, u.b.x) + 0.1 && q.y >= Math.min(u.a.y, u.b.y) - 0.1 && q.y <= Math.max(u.a.y, u.b.y) + 0.1);
+  const pontos = new Map<string, { x: number; y: number }>();
+  // Endpoints das paredes do superior sem apoio: dentro ou fora da planta, todos contam.
+  for (const t of cima.trechos) {
+    if (t.tipo === 'aberta' || metrosSemApoio(t, baixo.trechos) < 0.5) continue;
+    for (const q of [t.a, t.b]) {
+      if (!naParede(q)) pontos.set(`${q.x.toFixed(1)},${q.y.toFixed(1)}`, q);
+    }
+  }
+  const unicos = [...pontos.values()];
   const portas = baixo.portas.map((d) => {
     const deitado = Math.abs(d.trecho.a.y - d.trecho.b.y) < 1e-6;
     return deitado ? { x: d.trecho.a.x + d.posicao, y: d.trecho.a.y } : { x: d.trecho.a.x, y: d.trecho.a.y + d.posicao };
   });
-  const pontos = new Map<string, { x: number; y: number }>();
-  for (const t of cima.trechos) {
-    if (t.tipo === 'aberta' || metrosSemApoio(t, baixo.trechos) < 0.5) continue;
-    for (const q of [t.a, t.b]) {
-      const naParede = baixo.trechos.some(
-        (u) => u.tipo !== 'aberta' && q.x >= Math.min(u.a.x, u.b.x) - 0.1 && q.x <= Math.max(u.a.x, u.b.x) + 0.1 && q.y >= Math.min(u.a.y, u.b.y) - 0.1 && q.y <= Math.max(u.a.y, u.b.y) + 0.1,
-      );
-      if (!naParede && abertos.some((r) => q.x >= r.x0 - 0.05 && q.x <= r.x1 + 0.05 && q.y >= r.y0 - 0.05 && q.y <= r.y1 + 0.05)) {
-        pontos.set(`${q.x.toFixed(1)},${q.y.toFixed(1)}`, q);
-      }
+  const naPorta = unicos.filter((q) => portas.some((d) => Math.hypot(d.x - q.x, d.y - q.y) < 1.3)).length;
+  // Viga horizontal no encontro leva o apoio para o canto da garagem em vez de deixar um pilar no meio da boca.
+  const sustentadoNaHorizontal = (q: { x: number; y: number }): boolean =>
+    cima.trechos.some(
+      (t) =>
+        t.tipo !== 'aberta' &&
+        Math.abs(t.a.y - t.b.y) < 1e-6 &&
+        Math.abs(t.a.y - q.y) < 0.05 &&
+        q.x >= Math.min(t.a.x, t.b.x) - 0.05 &&
+        q.x <= Math.max(t.a.x, t.b.x) + 0.05 &&
+        metrosSemApoio(t, baixo.trechos) >= 0.5,
+    );
+  let naGaragem = 0;
+  let bloqueiaGaragem = false;
+  for (const g of planta.pavimentos[0]!.comodos.filter((c) => c.uso === 'garagem')) {
+    const x0 = Math.min(...g.rets.map((r) => r.x0));
+    const x1 = Math.max(...g.rets.map((r) => r.x1));
+    const yF = Math.min(...g.rets.map((r) => r.y0));
+    const naBoca = unicos.filter(
+      (q) => !sustentadoNaHorizontal(q) && q.x >= x0 - 0.15 && q.x <= x1 + 0.15 && q.y >= yF - 1.2 && q.y <= yF + 0.45,
+    );
+    const ini = x0 + 0.15;
+    const fim = x1 - 0.15;
+    naGaragem += naBoca.filter((q) => q.x + 0.15 > ini + 1e-6 && q.x - 0.15 < fim - 1e-6).length;
+    let intervalos: [number, number][] = fim > ini ? [[ini, fim]] : [];
+    for (const q of naBoca) {
+      const a = Math.max(ini, q.x - 0.15);
+      const b = Math.min(fim, q.x + 0.15);
+      if (b <= a) continue;
+      intervalos = intervalos.flatMap(([p, r]): [number, number][] => {
+        if (b <= p || a >= r) return [[p, r]];
+        const partes: [number, number][] = [[p, Math.min(r, a)], [Math.max(p, b), r]];
+        return partes.filter(([u, v]) => v - u > 1e-6);
+      });
     }
+    const espacos = /2 vagas/i.test(g.nome) || x1 - x0 >= 4.8 ? 2 : 1;
+    const capacidade = intervalos.reduce((s, [a, b]) => s + Math.floor((b - a + 1e-6) / 2.4), 0);
+    if (capacidade < espacos) bloqueiaGaragem = true;
   }
-  const naPorta = [...pontos.values()].filter((q) => portas.some((d) => Math.hypot(d.x - q.x, d.y - q.y) < 1.3)).length;
-  return { total: pontos.size, naPorta };
+  return { total: unicos.length, naPorta, naGaragem, bloqueiaGaragem };
 }
 
 /** Quantas portas de quarto ou banho ficam na linha de visão de quem abre a porta de entrada. */
@@ -267,17 +405,18 @@ export function avaliar(planta: Planta, p: Programa, pedido: PedidoNota): Soluca
     geometrias.push(g);
   }
   const areaConstruida = planta.pavimentos.reduce((s, pav) => s + pav.comodos.reduce((t, c) => t + c.rets.reduce((u, r) => u + areaRet(r), 0), 0), 0);
-  const nota = notaArquitetonica(modeloDaPlanta(planta, geometrias, pedido));
+  const transicao = pilaresDeTransicao(planta, geometrias);
+  let nota = notaArquitetonica(modeloDaPlanta(planta, geometrias, pedido));
+  if (transicao.bloqueiaGaragem) nota = { ...nota, reprovado: true, nota: Math.min(nota.nota, TETO_REPROVADO) };
   // Banheiro de cima fora das áreas molhadas de baixo pede desvio de tubulação pelo forro.
   const semPrumada = banhosSemPrumada(planta);
   // Desempate: sem defeito eliminatório, depois a nota; área e corredor pesam pouco.
   // Reprovar custa um ponto fixo, sem igualar entre si as plantas que reprovam.
-  const media = nota.semTeto ?? nota.nota;
+  const media = transicao.bloqueiaGaragem ? nota.nota : (nota.semTeto ?? nota.nota);
   let criterio = media - (nota.reprovado ? REPROVADA_NA_ESCOLHA : 0) - nota.medidas.moveisNaoCabem * 0.6 - nota.medidas.semJanela * 0.8 - (10 - nota.itens.luz) * 0.15 + nota.itens.proporcao * 0.04 + nota.itens.circulacao * 0.02 - areaConstruida * 0.004 - nota.medidas.maiorCorredor * 0.02 - semPrumada * 0.35;
   criterio -= lavabosSemJanela(planta) * 0.15;
   criterio -= paredeSemApoio(geometrias) * 0.015;
-  const transicao = pilaresDeTransicao(planta, geometrias);
-  criterio -= transicao.naPorta * 0.8 + transicao.total * 0.05;
+  criterio -= transicao.naPorta * 0.8 + transicao.total * 0.05 + transicao.naGaragem * 1.5;
   if (portasVistasDaEntrada(planta, geometrias[0]!) > 0) criterio -= 0.5;
   const aberta = planta.pavimentos.flatMap((pav) => pav.comodos.filter((c) => c.uso === 'varanda').flatMap((c) => c.rets)).reduce((s, r) => s + areaRet(r), 0);
   criterio -= Math.max(0, aberta - ABERTA_FOLGADA) * 0.012;
@@ -315,8 +454,10 @@ export function finalizar(s: Solucao, p: Programa, pedido: PedidoNota): Solucao 
     cego += panosCegos(s.geometrias[i]!, js, new Map(pav.comodos.map((c) => [c.chave, c.uso] as const)));
   });
   const geometrias = s.geometrias.map((g, i) => ({ ...g, janelas: janelas[i]! }));
-  const nota = notaArquitetonica(modeloDaPlanta(s.planta, geometrias, pedido));
-  const media = nota.semTeto ?? nota.nota;
+  const transicao = pilaresDeTransicao(s.planta, s.geometrias);
+  let nota = notaArquitetonica(modeloDaPlanta(s.planta, geometrias, pedido));
+  if (transicao.bloqueiaGaragem) nota = { ...nota, reprovado: true, nota: Math.min(nota.nota, TETO_REPROVADO) };
+  const media = transicao.bloqueiaGaragem ? nota.nota : (nota.semTeto ?? nota.nota);
   const antes = s.nota.semTeto ?? s.nota.nota;
   const criterio = s.criterio + (media - antes) - (nota.reprovado && !s.nota.reprovado ? REPROVADA_NA_ESCOLHA : 0) - (nota.medidas.semJanela - s.nota.medidas.semJanela) * 0.8 - mobilia.perda - cego * 0.25;
   return { ...s, geometrias, nota, criterio, moveis: mobilia.moveis, faltas: mobilia.faltas };

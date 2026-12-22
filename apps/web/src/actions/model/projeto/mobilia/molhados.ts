@@ -169,6 +169,23 @@ export function arranjarCozinha(e: Espaco, comMaquina: boolean): number {
 }
 
 /** Na cozinha aberta, bancada alta solta com banquetas do lado da sala; devolve o comprimento. */
+/** Folga de 0,9 m nas duas pontas da ilha, ou ponta encostada de vez na parede/móvel (península). */
+function pontasLivres(e: Espaco, caixa: Ret, aoLongoX: boolean): boolean {
+  const FOLGA = 0.9;
+  const TOCA = 0.02;
+  for (const dir of [-1, 1] as const) {
+    const folga: Ret = aoLongoX
+      ? { x0: dir < 0 ? caixa.x0 - FOLGA : caixa.x1, x1: dir < 0 ? caixa.x0 : caixa.x1 + FOLGA, y0: caixa.y0, y1: caixa.y1 }
+      : { x0: caixa.x0, x1: caixa.x1, y0: dir < 0 ? caixa.y0 - FOLGA : caixa.y1, y1: dir < 0 ? caixa.y0 : caixa.y1 + FOLGA };
+    if (e.cabe(folga, { zonas: false })) continue;
+    const toca: Ret = aoLongoX
+      ? { x0: dir < 0 ? caixa.x0 - TOCA : caixa.x1, x1: dir < 0 ? caixa.x0 : caixa.x1 + TOCA, y0: caixa.y0, y1: caixa.y1 }
+      : { x0: caixa.x0, x1: caixa.x1, y0: dir < 0 ? caixa.y0 - TOCA : caixa.y1, y1: dir < 0 ? caixa.y0 : caixa.y1 + TOCA };
+    if (e.cabe(toca, { zonas: false })) return false;
+  }
+  return true;
+}
+
 export function porBancadaDeRefeicao(e: Espaco): number {
   const chao = e.moveis.filter((m) => !m.solto);
   const cx = chao.reduce((s, m) => s + m.x, 0) / Math.max(1, chao.length);
@@ -189,6 +206,7 @@ export function porBancadaDeRefeicao(e: Espaco): number {
             const fora = { x0: caixa.x0 - (dx < 0 ? 1.6 : 0), x1: caixa.x1 + (dx > 0 ? 1.6 : 0), y0: caixa.y0 - (dy < 0 ? 1.6 : 0), y1: caixa.y1 + (dy > 0 ? 1.6 : 0) };
             if (chao.some((m) => cruza(caixaDoMovel(m), fora))) continue;
             if (!e.cabe(caixa) || !e.cabe(tras, { zonas: false })) continue;
+            if (!pontasLivres(e, caixa, dy !== 0)) continue;
             const d = Math.hypot(cx - x, cy - y);
             if (melhor && d >= melhor.d) continue;
             const bancos = (L >= 1.5 ? [-0.45, 0.45] : [0]).map((k): Movel => {

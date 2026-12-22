@@ -110,7 +110,8 @@ export function* terreaLarga(p: Programa): Generator<Planta> {
         for (const alvo of alvos) {
           const D = Math.min(alvo, p.profundidadeMax);
           const yF = r4(D - fundoAla);
-          if (yF < -1e-6 || yF > 2.4) continue;
+          // O telhado só emenda sem dente: a ala encosta na frente (0) ou recua pelo menos 0,9 m.
+          if (yF < -1e-6 || (yF > 1e-6 && yF < 0.9 - 1e-6) || yF > 2.4 + 1e-6) continue;
           const yc0 = r4(yF + ca);
           const yc1 = r4(yc0 + CORREDOR);
           // Divisa estar × jantar na borda do corredor que deixa os dois usáveis.
