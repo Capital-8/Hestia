@@ -899,7 +899,8 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
     // (1,0 sem nuvens; nunca um escalar único aplicado à cena inteira).
     let cloud_visibility = cloud_shadow_vis(world);
     let term_eff = select(termination, mix(termination, 1.0, smoothstep(0.14, 0.03, sun.z)), rt_size.x > 0);
-    let sun_term = frame.sun_color.rgb * (n_dot_l * visibility * cloud_visibility * term_eff * facing);
+    let sun_light_no_ndotl = frame.sun_color.rgb * (visibility * cloud_visibility * term_eff * facing);
+    let sun_term = sun_light_no_ndotl * n_dot_l;
     // Ficha W66: a visibilidade do céu (1 no exterior, 0,12 num interior fechado) pondera todo
     // preenchimento de céu. A luz direta do sol e as luzes artificiais não passam por ela.
     let sky_visibility = clamp(frame.lighting.y, 0.0, 1.0);
@@ -917,7 +918,7 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
     if (ext_on) {
         // O sol entra como luz do `shade_ext`; o preenchimento do céu continua difuso puro.
         let sun_shade = shade_ext(
-            diffuse,
+            diffuse * sun_light_no_ndotl,
             spec_radiance,
             sun_term * PI,
             n_dot_l,
@@ -969,11 +970,12 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
                     let n_dot_h_light = max(dot(normal, half_vec), 0.0);
                     let v_dot_h_light = max(dot(view, half_vec), 0.0);
                     let spec_light = d_ggx(n_dot_h_light, alpha) * v_smith_ggx_correlated(n_dot_l_light, n_dot_v, alpha) * f_schlick(v_dot_h_light, f0);
-                    let incident = sample.radiance * ies * n_dot_l_light / PI * LIGHT_TO_RASTER_SCALE * (1.0 + frame.lighting.w) * shadow;
+                    let incident_no_ndotl = sample.radiance * ies / PI * LIGHT_TO_RASTER_SCALE * (1.0 + frame.lighting.w) * shadow;
+                    let incident = incident_no_ndotl * n_dot_l_light;
                     if (ext_on) {
                         artificial = artificial
                             + shade_ext(
-                                diffuse,
+                                diffuse * incident_no_ndotl,
                                 incident * (PI * spec_light),
                                 incident * PI,
                                 n_dot_l_light,

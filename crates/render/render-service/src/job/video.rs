@@ -766,8 +766,8 @@ impl GpuVideoRenderer {
             *locked_ev = state.frozen_ev();
         } else if dynamic_sun && auto_exposure {
             let metered = graph.last_metered_exposure_ev();
-            let max_ev_delta = (0.35 * (30.0 / fps.max(1) as f32)).clamp(0.20, 2.5);
-            let target = metered.map(|m| locked_ev.map_or(m, |p| p + (m - p) * 0.55));
+            let max_ev_delta = (0.14 * (30.0 / fps.max(1) as f32)).clamp(0.10, 2.5);
+            let target = metered.map(|m| locked_ev.map_or(m, |p| p + (m - p) * 0.40));
             *locked_ev = slew_exposure_ev(*locked_ev, target, max_ev_delta);
         }
         self.prev_pre_exp_stops = Some(cur_pre_exp);

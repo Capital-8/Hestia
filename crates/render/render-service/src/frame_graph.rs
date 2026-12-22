@@ -487,7 +487,7 @@ fn compute_frame_sky(settings: &RenderSettings, scene_lights: &[render_core::sce
     let day_ev_bias = -0.70 * day_k * (1.0 - sunset_k);
     let auto_ev_bias = sunset_ev_bias + night_lamp_ev_bias + day_ev_bias;
     let sky_moon_boost = if has_lamps {
-        let t = ((night_ramp - 0.35) / 0.40).clamp(0.0, 1.0);
+        let t = ((night_ramp - 0.55) / 0.35).clamp(0.0, 1.0);
         let s = t * t * (3.0 - 2.0 * t);
         let moon_k = if moon_dir_active { moon_up } else { 0.0 };
         1.0 + (18.0 + 16.0 * moon_k) * s
@@ -3003,7 +3003,7 @@ impl FrameGraph {
         // cena/câmera/iluminação durante o repouso da prévia, pula o preparo bloqueante por completo.
         let warm_already = if let (Some(rt_scene), Some(ddgi)) = (self.rt_scene.as_ref(), self.ddgi.as_ref()) {
             if rt_scene.tri_surfaces.is_some() {
-                let ddgi_sky = ddgi_sky_params(&sky, settings, daylight, self.last_interior_day);
+                let ddgi_sky = ddgi_sky_params(&sky, frame_sky.atm_sky.sun_direction, frame_sky.pre_exp_scale, settings, daylight, self.last_interior_day);
                 let info = DdgiSceneLighting {
                     scene_hash: &scene.scene_hash,
                     scene_bounds: rt_scene.bounds,
@@ -3055,7 +3055,7 @@ impl FrameGraph {
         } else {
             None
         });
-        let ddgi_sky = ddgi_sky_params(&sky, settings, daylight, self.last_interior_day);
+        let ddgi_sky = ddgi_sky_params(&sky, frame_sky.atm_sky.sun_direction, frame_sky.pre_exp_scale, settings, daylight, self.last_interior_day);
         let info = DdgiSceneLighting {
             scene_hash: &scene.scene_hash,
             scene_bounds: rt_scene.bounds,
@@ -4235,7 +4235,7 @@ impl FrameGraph {
         let interior_day = enclosure_faces >= render_raster::interior::INTERIOR_MIN_FACES && daylight >= INTERIOR_DAYLIGHT_MIN;
         self.last_interior_day = interior_day;
         self.last_enclosure_sky_vis = render_raster::interior::sky_visibility_factor(enclosure_faces);
-        let ddgi_sky = ddgi_sky_params(&sky, settings, daylight, interior_day);
+        let ddgi_sky = ddgi_sky_params(&sky, frame_sky.atm_sky.sun_direction, frame_sky.pre_exp_scale, settings, daylight, interior_day);
         self.last_depth_ab = [depth_a, depth_b];
         let sky_visibility_for_frame = if interior_day {
             render_raster::interior::sky_visibility_factor(enclosure_faces)
@@ -7993,7 +7993,7 @@ impl FrameGraph {
         } else {
             1.0
         };
-        let ddgi_sky = ddgi_sky_params(&sky, settings, daylight, interior_day);
+        let ddgi_sky = ddgi_sky_params(&sky, frame_sky.atm_sky.sun_direction, frame_sky.pre_exp_scale, settings, daylight, interior_day);
         let sun = sky.sun_direction;
         let (depth_a, depth_b) = camera.depth_reconstruction(true);
         let night_boost = frame_sky.light_night_boost;
@@ -9390,31 +9390,38 @@ fn interior_sky_visibility_without_gi(sky_visibility: f32, interior_day: bool, g
 }
 
 /// Alimenta o DDGI durante o dia em interiores com o resumo difuso Nishita (sem alterar o exterior).
-fn ddgi_sky_params(sky: &SkyParams, settings: &RenderSettings, daylight: f32, interior_day: bool) -> SkyParams {
+/// Usa sempre a direção solar real (`real_sun_dir`) — nunca a da Lua em `sky.sun_direction` — e
+/// aplica `pre_exp_scale` para evitar salto no crepúsculo sob lua cheia.
+fn ddgi_sky_params(
+    sky: &SkyParams,
+    real_sun_dir: [f32; 3],
+    pre_exp_scale: f32,
+    settings: &RenderSettings,
+    _daylight: f32,
+    interior_day: bool,
+) -> SkyParams {
     let mut out = *sky;
-    if interior_day && daylight > 0.01 && settings.sky_intensity() > 0.0 {
-        let sun = out.sun_direction;
-        let len = (sun[0] * sun[0] + sun[1] * sun[1] + sun[2] * sun[2]).sqrt();
-        let sun_z = if len > 1e-6 { sun[2] / len } else { 1.0 };
-        let summary = render_atmosphere::nishita_cpu::nishita_diffuse_sky_summary(sun_z.clamp(-1.0, 1.0).asin());
+    let len = (real_sun_dir[0] * real_sun_dir[0] + real_sun_dir[1] * real_sun_dir[1] + real_sun_dir[2] * real_sun_dir[2]).sqrt();
+    let sun_z = if len > 1e-6 { real_sun_dir[2] / len } else { 1.0 };
+    let sun_elev_rad = sun_z.clamp(-1.0, 1.0).asin();
+    let ddgi_day = solar::ramp(sun_elev_rad, -4.0, 4.0);
+    if interior_day && ddgi_day > 0.0 && settings.sky_intensity() > 0.0 {
+        let summary = render_atmosphere::nishita_cpu::nishita_diffuse_sky_summary(sun_elev_rad);
         // `ddgi_trace.wgsl` multiplica `ddgi_sky_miss` por `AMBIENT_STRENGTH` (0,35); sem o vazamento
         // através das paredes no multi-rebote, o céu difuso físico (1,0×) bate com o path tracer.
-        let scale = (1.0 / AMBIENT_STRENGTH) * settings.sky_intensity() * daylight;
+        let scale = (1.0 / AMBIENT_STRENGTH) * settings.sky_intensity() * pre_exp_scale * ddgi_day;
         for c in 0..3 {
-            out.zenith[c] = out.zenith[c] * (1.0 - daylight) + summary.zenith[c] * scale;
-            out.horizon[c] = out.horizon[c] * (1.0 - daylight) + summary.horizon[c] * scale;
+            out.zenith[c] = out.zenith[c] * (1.0 - ddgi_day) + summary.zenith[c] * scale;
+            out.horizon[c] = out.horizon[c] * (1.0 - ddgi_day) + summary.horizon[c] * scale;
             out.irradiance[c] = out.horizon[c] * 0.65 + out.zenith[c] * 0.35;
         }
-    } else if !interior_day && daylight > 0.01 && settings.sky_intensity() > 0.0 {
-        let sun = out.sun_direction;
-        let len = (sun[0] * sun[0] + sun[1] * sun[1] + sun[2] * sun[2]).sqrt();
-        let sun_z = if len > 1e-6 { sun[2] / len } else { 1.0 };
+    } else if !interior_day && ddgi_day > 0.0 && settings.sky_intensity() > 0.0 {
         let sunset_k = ((sun_z + 0.02) / 0.04).clamp(0.0, 1.0) * (1.0 - ((sun_z - 0.05) / 0.15).clamp(0.0, 1.0));
-        let summary = render_atmosphere::nishita_cpu::nishita_diffuse_sky_summary(sun_z.clamp(-1.0, 1.0).asin());
-        let scale = (1.0 / AMBIENT_STRENGTH) * settings.sky_intensity();
+        let summary = render_atmosphere::nishita_cpu::nishita_diffuse_sky_summary(sun_elev_rad);
+        let scale = (1.0 / AMBIENT_STRENGTH) * settings.sky_intensity() * pre_exp_scale;
         let day_sky_k = if settings.atmosphere.clouds.is_layered() {
             let clean = ((1.2 - settings.atmosphere.clouds.haze_amount() as f32) / 0.95).clamp(0.0, 1.0);
-            daylight * (1.0 - sunset_k) * (0.65 + 0.35 * clean)
+            ddgi_day * (1.0 - sunset_k) * (0.65 + 0.35 * clean)
         } else {
             0.0
         };
@@ -9439,7 +9446,7 @@ fn ddgi_sky_params(sky: &SkyParams, settings: &RenderSettings, daylight: f32, in
             1.0 - 0.16 * sunset_k,
             1.0 - 0.34 * sunset_k,
         ];
-        let mix_k = daylight.max(sunset_k);
+        let mix_k = ddgi_day.max(sunset_k);
         for c in 0..3 {
             out.zenith[c] = out.zenith[c] * (1.0 - mix_k) + summary.zenith[c] * scale * warm_z[c] * day_z[c] * mix_k;
             out.horizon[c] = out.horizon[c] * (1.0 - mix_k) + summary.horizon[c] * scale * warm_h[c] * day_h[c] * mix_k;
@@ -10180,6 +10187,35 @@ mod casa_vitrine_v4_tests {
                 );
             }
             prev = Some((h, cur));
+        }
+
+        // Lua cheia (2026-01-03 pôr do sol e 2026-01-04 nascer do sol): `ddgi_sky_params` não pode
+        // usar a elevação da Lua nem saltar no crepúsculo.
+        for (date, h_start, h_end) in [("2026-01-03", 18.0_f64, 20.5_f64), ("2026-01-04", 4.5_f64, 6.5_f64)] {
+            settings.atmosphere.date = date.to_owned();
+            let steps = ((h_end - h_start) / 0.05).round() as usize;
+            let mut prev_ddgi: Option<(f64, f32)> = None;
+            for step in 0..=steps {
+                let h = h_start + step as f64 * 0.05;
+                settings.atmosphere.time_of_day = h;
+                let cur = compute_frame_sky(&settings, &lamps);
+                let ds = ddgi_sky_params(
+                    &cur.light_sky,
+                    cur.atm_sky.sun_direction,
+                    cur.pre_exp_scale,
+                    &settings,
+                    cur.daylight,
+                    false,
+                );
+                let irr = 0.2126 * ds.irradiance[0] + 0.7152 * ds.irradiance[1] + 0.0722 * ds.irradiance[2];
+                if let Some((ph, p_irr)) = prev_ddgi {
+                    assert!(
+                        (irr - p_irr).abs() < 0.35,
+                        "salto de irradiância DDGI sob lua cheia ({date}) entre {ph:.2}h e {h:.2}h: {p_irr} -> {irr}"
+                    );
+                }
+                prev_ddgi = Some((h, irr));
+            }
         }
     }
 
