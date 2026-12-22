@@ -766,6 +766,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
       zoom: v.zoom,
       limiar: (z) => limiares.registrar(z),
       etiquetas: etiquetasMepDe(p.settings),
+      ...(paint.component.pen ? { penaRede: { ...paint.component.pen['mep.rede'], ...(paint.component.penTraco?.['mep.rede']?.color ? { color: paint.component.penTraco['mep.rede'].color } : {}) } } : {}),
       escala: scale,
       conjuntoSimbolos: conjuntoSimbolosAtivo(p, { planId: input.planId }),
       modoPlaca: planGraphicsOf(p, input.levelId, input.planId).modoPlaca ?? 'deitada',

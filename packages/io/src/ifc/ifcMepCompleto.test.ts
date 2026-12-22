@@ -189,10 +189,10 @@ describe('IFC4 do MEP: portas, estilos, material, classes e pavimentos', () => {
   });
 
   /*
-   * Reconciliação 0.3.1: o plafon redondo realista tem quatro materiais (corpo PVC, difusor, bulbo leitoso e base
-   * cromada), então o conjunto de constituintes tem 4 entradas (antes eram 2: corpo e difusor).
+   * Reconciliação 0.3.1: o plafon redondo realista tem cinco materiais (corpo translúcido, difusor, base PVC, bulbo leitoso e rosca
+   * cromada), então o conjunto de constituintes tem 5 entradas (antes eram 2: corpo e difusor).
    */
-  it('produto com quatro materiais (corpo, difusor, base e lâmpada) usa IFCMATERIALCONSTITUENTSET (IfcMaterialList é obsoleto no IFC4)', () => {
+  it('produto com cinco materiais (corpo, difusor, base, bulbo e rosca da lâmpada) usa IFCMATERIALCONSTITUENTSET (IfcMaterialList é obsoleto no IFC4)', () => {
     ordem = 1;
     const p = createEmptyProject('Material composto');
     componente(p, 'lum', 'fam_luminaria_plafon_redondo');
@@ -200,7 +200,7 @@ describe('IFC4 do MEP: portas, estilos, material, classes e pavimentos', () => {
 
     expect(count(text, 'IFCMATERIALLIST')).toBe(0);
     expect(count(text, 'IFCMATERIALCONSTITUENTSET')).toBe(1);
-    expect(count(text, 'IFCMATERIALCONSTITUENT')).toBe(4);
+    expect(count(text, 'IFCMATERIALCONSTITUENT')).toBe(5);
     expect(count(text, 'IFCRELASSOCIATESMATERIAL')).toBe(1);
     expect(refsPendentes(text)).toEqual([]);
   });

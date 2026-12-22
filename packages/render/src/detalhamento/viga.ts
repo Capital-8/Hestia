@@ -20,7 +20,7 @@ interface Entrada {
 
 const CACHE = new WeakMap<object, Map<string, Entrada>>();
 
-const chaveOpcoes = (o: OpcoesDetalhe, p: Project): string => `${o.lang ?? p.lang ?? 'pt'}|${o.perfil ?? 'mono'}|${o.escalaElevacao ?? 50}|${o.escalaCorte ?? 25}|${o.perdaPct ?? 0}`;
+const chaveOpcoes = (o: OpcoesDetalhe, p: Project): string => `${o.lang ?? p.lang ?? 'pt'}|${o.perfil ?? 'mono'}|${o.escalaElevacao ?? 50}|${o.escalaCorte ?? 25}|${o.perdaPct ?? 0}|${o.coresTraco?.barra ?? ''}|${o.coresTraco?.['barra-negativa'] ?? ''}`;
 
 const mesmosApoios = (a: readonly ApoioIntermediarioViga[], b: readonly ApoioIntermediarioViga[]): boolean =>
   a.length === b.length && a.every((x, i) => x.id === b[i]!.id && Math.abs(x.s - b[i]!.s) < 1e-6 && Math.abs(x.larguraM - b[i]!.larguraM) < 1e-6 && x.nome === b[i]!.nome);

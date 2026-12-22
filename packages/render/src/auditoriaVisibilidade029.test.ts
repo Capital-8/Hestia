@@ -456,13 +456,17 @@ function comDependencias(f: Familia): Familia[] {
   }
   return out;
 }
+/** Famílias cuja geometria não passa pelo plano de corte (x = 2,05) quando a origem está em x = 2. */
+const X_DO_COMPONENTE: Record<string, number> = { fam_luminaria_ventilador_teto: 1.5, fam_duto_curva45_retangular: 1.8, fam_duto_curva45_redonda: 1.8 };
 const CASOS_FAMILIA: Caso[] = FAMILIAS.map((f) => ({
   id: `familia:${f.id}`,
   grupo: `familia:${f.categoria ?? 'sem_categoria'}`,
   base: (s) => comDependencias(f).forEach((g) => s.exec({ type: 'upsertFamily', family: structuredClone(g) })),
   // O ventilador de 3 pás tem a geometria em volta do centro (L/2, P/2): no canto x = 2 o corte em x = 2,05 cai no vão
   // antes das pás; deslocado para x = 1,5 o plano atravessa o corpo central e as hélices.
-  elem: (s) => s.exec({ type: 'addComponent', component: comp(`c_${f.id}`, f.id, f.id === 'fam_luminaria_ventilador_teto' ? 1.5 : 2, 1) }),
+  // As curvas 45° de duto nascem no centro do raio (x local 0,07 a 0,45 m): com a origem em x = 2 a peça fica inteira atrás do
+  // plano de corte; em x = 1,8 o plano a atravessa.
+  elem: (s) => s.exec({ type: 'addComponent', component: comp(`c_${f.id}`, f.id, X_DO_COMPONENTE[f.id] ?? 2, 1) }),
 }));
 
 /** Aberturas: todos os tipos do catálogo (portas, janelas, correr 2/3/4 folhas, arcos, óculos...), numa parede. */

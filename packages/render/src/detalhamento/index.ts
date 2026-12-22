@@ -8,7 +8,7 @@ export { detalharSapata } from './sapata.ts';
 export { detalharBloco } from './bloco.ts';
 export { detalharEstaca } from './estaca.ts';
 export { detalharLaje } from './laje.ts';
-export { ajustesDePenas, aplicarPenas, PENA_DO_PAPEL, type AjustePena, type AjustesPenas } from './penas.ts';
+export { ajustesDePenas, aplicarPenas, coresDasPenas, PENA_DO_PAPEL, type AjustePena, type AjustesPenas } from './penas.ts';
 export { detalharArmacaoDoNivel, PREFIXO_ARMACAO_NIVEL } from './lajeNivel.ts';
 export { pilhaDoPilar, type LancePilha } from './pilarPilha.ts';
 export { compararMarcas, gruposDePecasIguais, marcaDaPeca, marcaDeTitulo, marcasIguaisDoElemento, tituloDeIguais, type GrupoIguais } from './iguais.ts';

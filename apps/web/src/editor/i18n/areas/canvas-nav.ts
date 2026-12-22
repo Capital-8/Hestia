@@ -1,6 +1,9 @@
 /* eslint-disable max-lines -- tabela de tradução (7 idiomas); a paridade é garantida pelo tipo. */
 /** Shard de dicionário: canvas-nav. Paridade PT/EN garantida pelo tipo. */
 export const PT_CANVAS_NAV = {
+  cvn_br_drag_hint: 'Arraste para a folha',
+  cvn_br_sheet_items: 'Esquemas e detalhes',
+  cvn_br_family_details: 'Detalhes de família',
   // ViewCube — controles e dicas
   cvn_vc_view_to_dir: 'Vista para o {name}',
   cvn_vc_hint: 'Clique numa zona ou letra para ir à vista; arraste para girar a vista',
@@ -243,6 +246,9 @@ export const PT_CANVAS_NAV = {
 } as const;
 
 export const EN_CANVAS_NAV: Record<keyof typeof PT_CANVAS_NAV, string> = {
+  cvn_br_drag_hint: 'Drag onto the sheet',
+  cvn_br_sheet_items: 'Diagrams and details',
+  cvn_br_family_details: 'Family details',
   // ViewCube — controls and hints
   cvn_vc_view_to_dir: 'View to {name}',
   cvn_vc_hint: 'Click a zone or letter to go to that view; drag to orbit the view',
@@ -485,6 +491,9 @@ export const EN_CANVAS_NAV: Record<keyof typeof PT_CANVAS_NAV, string> = {
 };
 
 export const ES_CANVAS_NAV: Record<keyof typeof PT_CANVAS_NAV, string> = {
+  cvn_br_drag_hint: 'Arrastre hasta el plano',
+  cvn_br_sheet_items: 'Esquemas y detalles',
+  cvn_br_family_details: 'Detalles de familia',
   cvn_vc_view_to_dir: 'Vista hacia {name}',
   cvn_vc_hint: 'Haga clic en una zona o letra para ir a esa vista; arrastre para girar la vista',
   cvn_vc_group: 'Control de la vista 3D',
@@ -717,6 +726,9 @@ export const ES_CANVAS_NAV: Record<keyof typeof PT_CANVAS_NAV, string> = {
 };
 
 export const DE_CANVAS_NAV: Record<keyof typeof PT_CANVAS_NAV, string> = {
+  cvn_br_drag_hint: 'Auf das Blatt ziehen',
+  cvn_br_sheet_items: 'Schemata und Details',
+  cvn_br_family_details: 'Familiendetails',
   cvn_vc_view_to_dir: 'Ansicht nach {name}',
   cvn_vc_hint: 'Klicken Sie auf eine Zone oder einen Buchstaben, um zu dieser Ansicht zu wechseln; ziehen, um die Ansicht zu drehen',
   cvn_vc_group: '3D-Ansichtssteuerung',
@@ -949,6 +961,9 @@ export const DE_CANVAS_NAV: Record<keyof typeof PT_CANVAS_NAV, string> = {
 };
 
 export const FR_CANVAS_NAV: Record<keyof typeof PT_CANVAS_NAV, string> = {
+  cvn_br_drag_hint: 'Faites glisser sur la feuille',
+  cvn_br_sheet_items: 'Schémas et détails',
+  cvn_br_family_details: 'Détails de famille',
   cvn_vc_view_to_dir: 'Vue vers {name}',
   cvn_vc_hint: 'Cliquez sur une zone ou une lettre pour aller à cette vue ; faites glisser pour faire pivoter la vue',
   cvn_vc_group: 'Contrôle de la vue 3D',
@@ -1181,6 +1196,9 @@ export const FR_CANVAS_NAV: Record<keyof typeof PT_CANVAS_NAV, string> = {
 };
 
 export const IT_CANVAS_NAV: Record<keyof typeof PT_CANVAS_NAV, string> = {
+  cvn_br_drag_hint: 'Trascina sulla tavola',
+  cvn_br_sheet_items: 'Schemi e dettagli',
+  cvn_br_family_details: 'Dettagli di famiglia',
   cvn_vc_view_to_dir: 'Vista verso {name}',
   cvn_vc_hint: 'Fai clic su una zona o una lettera per andare a quella vista; trascina per ruotare la vista',
   cvn_vc_group: 'Controllo della vista 3D',
@@ -1413,6 +1431,9 @@ export const IT_CANVAS_NAV: Record<keyof typeof PT_CANVAS_NAV, string> = {
 };
 
 export const PL_CANVAS_NAV: Record<keyof typeof PT_CANVAS_NAV, string> = {
+  cvn_br_drag_hint: 'Przeciągnij na arkusz',
+  cvn_br_sheet_items: 'Schematy i detale',
+  cvn_br_family_details: 'Detale rodzin',
   cvn_vc_view_to_dir: 'Widok na {name}',
   cvn_vc_hint: 'Kliknij strefę lub literę, aby przejść do widoku; przeciągnij, aby obrócić widok',
   cvn_vc_group: 'Sterowanie widokiem 3D',

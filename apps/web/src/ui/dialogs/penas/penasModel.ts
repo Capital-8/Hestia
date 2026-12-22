@@ -48,6 +48,7 @@ export const PEN_SINGLE_ROWS: readonly PenRow[] = [
   { id: 'hidden', rotulo: 'pen_row_hidden', cells: { value: 'hidden' } },
   { id: 'cutMark.ends', rotulo: 'pen_row_cutmark_ends', cells: { value: 'cutMark.ends' } },
   { id: 'cutMark.mid', rotulo: 'pen_row_cutmark_mid', cells: { value: 'cutMark.mid' } },
+  { id: 'mep.rede', rotulo: 'pen_row_mep_rede', cells: { value: 'mep.rede' } },
   { id: 'det.concreto', rotulo: 'pen_row_det_concreto', cells: { value: 'det.concreto' } },
   { id: 'det.barra', rotulo: 'pen_row_det_barra', cells: { value: 'det.barra' } },
   { id: 'det.arranque', rotulo: 'pen_row_det_arranque', cells: { value: 'det.arranque' } },
