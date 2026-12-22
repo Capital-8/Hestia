@@ -131,19 +131,19 @@ export const DIMENSOES_TIPICAS_LEGADAS_QUADRO: Readonly<Record<number, Omit<Dime
 };
 
 /**
- * Largura e altura (mm) que a tabela anterior gravava sozinha: quem as tem na instância não escolheu a medida à mão,
- * então trocar o número de módulos DIN pode substituí-las pelas novas.
+ * Tabela anterior: largura e altura (mm) que ela gravava sozinha (quem as tem na instância não escolheu a medida à
+ * mão, então trocar o número de módulos DIN pode substituí-las pelas novas) e as fileiras dos trilhos padrão dela.
  */
-export const DIMENSOES_TIPICAS_ANTERIORES_QUADRO: Readonly<Record<number, { L: number; A: number; P: number }>> = {
-  4: { L: 136, A: 221, P: 95 },
-  8: { L: 200, A: 250, P: 95 },
-  12: { L: 275, A: 210, P: 95 },
-  18: { L: 380, A: 210, P: 95 },
-  24: { L: 330, A: 360, P: 95 },
-  36: { L: 330, A: 460, P: 95 },
-  54: { L: 380, A: 460, P: 95 },
-  72: { L: 380, A: 610, P: 95 },
-  96: { L: 490, A: 610, P: 95 },
+export const DIMENSOES_TIPICAS_ANTERIORES_QUADRO: Readonly<Record<number, Omit<DimensoesTipicasQuadro, 'posicoes'>>> = {
+  4: { L: 136, A: 221, P: 95, trilhos: 1, posicoesPorTrilho: 4 },
+  8: { L: 200, A: 250, P: 95, trilhos: 1, posicoesPorTrilho: 8 },
+  12: { L: 275, A: 210, P: 95, trilhos: 1, posicoesPorTrilho: 12 },
+  18: { L: 380, A: 210, P: 95, trilhos: 1, posicoesPorTrilho: 18 },
+  24: { L: 330, A: 360, P: 95, trilhos: 2, posicoesPorTrilho: 12 },
+  36: { L: 330, A: 460, P: 95, trilhos: 3, posicoesPorTrilho: 12 },
+  54: { L: 380, A: 460, P: 95, trilhos: 3, posicoesPorTrilho: 18 },
+  72: { L: 380, A: 610, P: 95, trilhos: 4, posicoesPorTrilho: 18 },
+  96: { L: 490, A: 610, P: 95, trilhos: 4, posicoesPorTrilho: 24 },
 };
 
 /** O valor gravado é o que a tabela (atual ou anterior) preenche sozinha para este tamanho e montagem? */
