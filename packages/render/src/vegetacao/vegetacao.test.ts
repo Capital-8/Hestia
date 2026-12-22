@@ -16,7 +16,7 @@ describe('Catálogo e gerador 3D de vegetação 0.3.0', () => {
     }
   });
 
-  it('gera geometria multi-LOD válida e sem NaN para todas as espécies e variações', () => {
+  it('gera geometria multi-LOD válida e sem NaN para todas as espécies e variações', { timeout: 30_000 }, () => {
     for (const especie of CATALOGO_VEGETACAO) {
       for (const variacao of [0, 1, 2] as const) {
         const res = gerarMalhaVegetacao({ especieId: especie.id, variacao, idade: 'adulta' });

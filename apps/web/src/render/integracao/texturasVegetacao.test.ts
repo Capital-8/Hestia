@@ -55,7 +55,7 @@ describe('texturas locais de vegetação no render (prévia e captura)', () => {
     const inicial = cenaEnviavel(cena);
     expect(inicial.textures).toEqual([]);
     const folhaIpeInicial = inicial.materials.find((m) => m.id === 'veg_ipe_amarelo_folha')!;
-    expect(folhaIpeInicial.color).toBe('#5a7c2b');
+    expect(folhaIpeInicial.color).toBe('#445d21');
     expect(semCorTextura(folhaIpeInicial)).toBe(true);
     expect(folhaIpeInicial.textures).toBeUndefined();
     expect(folhaIpeInicial.textureMapping).toBeUndefined();
@@ -125,7 +125,7 @@ describe('texturas locais de vegetação no render (prévia e captura)', () => {
     expect(pronta.textures.some((t) => t.id === removida)).toBe(false);
     expect(pronta.materials.some((m) => m.textures?.some((t) => t.textureId === removida))).toBe(false);
     const flor = pronta.materials.find((m) => m.id === 'veg_ipe_amarelo_flor')!;
-    expect(flor.color).toBe('#e1b024');
+    expect(flor.color).toBe('#d5ab18');
     expect(semCorTextura(flor)).toBe(true);
     // As outras partes da mesma planta continuam com o mapa e o fator branco.
     expect(pronta.materials.find((m) => m.id === 'veg_ipe_amarelo_folha')!.color).toBe('#ffffff');

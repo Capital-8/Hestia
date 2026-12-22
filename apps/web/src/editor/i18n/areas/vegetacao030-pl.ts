@@ -8,6 +8,8 @@ export const PL_VEG030: Record<ChaveVeg030, string> = {
   tool_trepadeira: 'Pnącze',
   veg_panel: 'Roślinność',
   veg_species: 'Gatunek',
+  veg_search: 'Szukaj gatunku',
+  veg_search_empty: 'Nie znaleziono gatunku',
   veg_g_arvores: 'Drzewa',
   veg_g_palmeiras: 'Palmy',
   veg_g_arbustos: 'Krzewy',

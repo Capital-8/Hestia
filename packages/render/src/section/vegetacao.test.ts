@@ -28,7 +28,7 @@ function comTabelaDePenas(p: Project, mm100: number): Project {
 
 describe('símbolo da planta em planta, corte e elevação', () => {
   it('o símbolo de planta tem o diâmetro real da copa em todos os tipos e marca do tronco', () => {
-    const simbolos = ['copa_irregular', 'palmeira', 'arbusto', 'forracao', 'vaso'] as const;
+    const simbolos = ['copa_irregular', 'palmeira', 'arbusto', 'forracao', 'vaso', 'araucaria', 'conifera', 'coluna', 'pendente'] as const;
     for (const simbolo of simbolos) {
       for (const semente of [1, 17, 999]) {
         const g = simboloPlanta(simbolo, { x: 3, y: -2 }, 6, 0.7, semente);
