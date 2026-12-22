@@ -68,13 +68,13 @@ pub(crate) fn advance_video_exposure_ev(prev_ev: f32, metered_ev: f32, fps: u32)
         return prev_ev;
     }
     let fps_scale = 30.0 / (fps.max(1) as f32);
-    let max_up = (0.45 * fps_scale).clamp(0.30, 3.0);
-    let max_down = (0.35 * fps_scale).clamp(0.20, 2.5);
+    let max_up = (0.40 * fps_scale).clamp(0.30, 3.0);
+    let max_down = (0.25 * fps_scale).clamp(0.18, 2.5);
     let err = metered_ev - prev_ev;
     let step = if err >= 0.0 {
-        (err * 0.55).min(max_up)
+        (err * 0.35).min(max_up)
     } else {
-        (err * 0.45).max(-max_down)
+        (err * 0.30).max(-max_down)
     };
     prev_ev + step
 }

@@ -3186,15 +3186,17 @@ impl FrameGraph {
             ground_color,
         };
         let dispatches_per_pass = 2048_u32.div_ceil(DDGI_PROBES_CAPTURE).max(1);
-        let passes = if ddgi.full_passes_done() == 0 { 4 } else { 1 };
-        for _ in 0..passes {
+        let mut pass = 0_u32;
+        let mut target_passes = if ddgi.full_passes_done() == 0 { 6 } else { 1 };
+        while pass < target_passes {
+            let before = ddgi.full_passes_done();
             for _ in 0..dispatches_per_pass {
                 guard.check()?;
                 let mut encoder = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
                     label: Some("hestia.ddgi.video_smooth"),
                 });
                 let mut desc = ddgi.begin_step(&self.gpu.queue, Tier::Capture, &info, Some((DDGI_PROBES_CAPTURE, 64)), 1);
-                if ddgi.full_passes_done() >= 1 {
+                if ddgi.full_passes_done() >= 2 {
                     desc.hysteresis = 0.65;
                 }
                 ddgi.encode_update(
@@ -3211,6 +3213,10 @@ impl FrameGraph {
                 self.gpu.queue.submit(Some(encoder.finish()));
             }
             let _ = self.gpu.device.poll(wgpu::PollType::wait_indefinitely());
+            if ddgi.full_passes_done() <= before && target_passes < 6 {
+                target_passes = 6;
+            }
+            pass += 1;
         }
         Ok(())
     }
