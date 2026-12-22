@@ -240,6 +240,8 @@ try {
     }
 
     await page.evaluate(async () => (await import('/src/editor/viewTabActions.ts')).activateView({ kind: '3d' }));
+    // Sem as linhas de nível: nas imagens elas parecem traços soltos no céu.
+    await page.evaluate(async () => (await import('/src/editor/graphicsActions.ts')).editView3dAtual(window.__hestia.editor.store, null, { showLevels: false }));
     await page.evaluate(() => window.__hestia3dModel?.fit?.());
     await page.waitForFunction(() => window.__hestia3dModel, null, { timeout: 180000 });
     await page.waitForTimeout(ESPERA_3D);

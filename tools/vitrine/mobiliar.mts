@@ -1,0 +1,292 @@
+/**
+ * Mobília as plantas das casas de prova com famílias da biblioteca, para as imagens mostrarem se os móveis cabem:
+ * cada peça entra encostada numa parede do ambiente (ou solta no meio), sem invadir o giro das portas, as passagens
+ * abertas nem outra peça; móvel alto não fica na frente de janela. O que não couber é devolvido em `semLugar`.
+ */
+import { caixaDoComponente, resolveRooms } from '@hestia/engine';
+import { BIBLIOTECA_BASE, applyCommand, dependenciasDaFamilia, isOpening, isWall, levelRoomSeparators, openingType, type Command, type Component, type Familia, type Project } from '@hestia/model';
+
+interface Pt {
+  x: number;
+  y: number;
+}
+interface Caixa {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+interface Peca {
+  familia: string;
+  /** Larguras alternativas (mm), da preferida para a menor; vazio = a da família. */
+  larguras?: number[];
+  /** `parede`: fundo encostado; `canto`: encostado e junto de uma ponta; `meio`: solta no ambiente. */
+  onde: 'parede' | 'canto' | 'meio';
+  /** Folga livre exigida à volta (m), além da própria caixa. */
+  folga?: number;
+  /** Encostar ao lado desta peça já colocada ou de frente para ela. */
+  junto?: string;
+  frente?: string;
+  alternativa?: string;
+}
+
+const PECAS: Record<string, Peca[]> = {
+  quarto: [
+    { familia: 'fam_cama', larguras: [1380, 880], onde: 'parede' },
+    { familia: 'fam_guarda_roupa_conjunto', larguras: [1800, 1500, 1200, 900], onde: 'canto' },
+    { familia: 'fam_criado_mudo', onde: 'parede', junto: 'fam_cama' },
+    { familia: 'fam_criado_mudo', onde: 'parede', junto: 'fam_cama' },
+  ],
+  sala: [
+    { familia: 'fam_sofa', larguras: [2000, 1600, 1400], onde: 'parede' },
+    { familia: 'fam_rack', larguras: [1800, 1400, 1100], onde: 'parede', frente: 'fam_sofa' },
+  ],
+  jantar: [{ familia: 'fam_mesa_cadeiras', larguras: [1600, 1200], onde: 'meio', folga: 0.2 }],
+  cozinha: [
+    { familia: 'fam_geladeira', onde: 'canto' },
+    { familia: 'fam_base_pia', larguras: [1200, 800], onde: 'parede' },
+    { familia: 'fam_fogao', onde: 'parede', junto: 'fam_base_pia' },
+  ],
+  banho: [
+    { familia: 'fam_box_canto', larguras: [900, 800], onde: 'canto' },
+    { familia: 'fam_vaso_sanitario', onde: 'parede' },
+    { familia: 'fam_bancada_banheiro', larguras: [800, 600, 450], onde: 'parede' },
+  ],
+  lavabo: [
+    { familia: 'fam_vaso_sanitario', onde: 'parede' },
+    { familia: 'fam_bancada_banheiro', larguras: [500, 400], onde: 'parede' },
+  ],
+  servico: [
+    { familia: 'fam_maquina_lavar', onde: 'canto' },
+    { familia: 'fam_base_pia', larguras: [600], onde: 'parede' },
+  ],
+  escritorio: [
+    { familia: 'fam_mesa_escritorio_gavetas', larguras: [1400, 1200], onde: 'parede' },
+    { familia: 'fam_cadeira', onde: 'parede', frente: 'fam_mesa_escritorio_gavetas' },
+  ],
+  varanda: [
+    { familia: 'fam_cadeira_bracos', onde: 'parede' },
+    { familia: 'fam_cadeira_bracos', onde: 'parede', junto: 'fam_cadeira_bracos' },
+  ],
+};
+
+function usosDe(nome: string): string[] {
+  const n = nome.toLowerCase();
+  if (n.startsWith('quarto') || n.startsWith('suíte')) return ['quarto'];
+  if (n.startsWith('banheiro')) return ['banho'];
+  if (n.startsWith('lavabo')) return ['lavabo'];
+  if (n.startsWith('cozinha')) return ['cozinha'];
+  if (n.startsWith('sala de jantar')) return ['jantar'];
+  if (n.startsWith('sala')) return n.includes('jantar') ? ['sala', 'jantar'] : ['sala'];
+  if (n.startsWith('estar')) return ['sala'];
+  if (n.startsWith('área de serviço')) return ['servico'];
+  if (n.startsWith('escritório')) return ['escritorio'];
+  if (n.startsWith('varanda')) return ['varanda'];
+  return [];
+}
+
+const sobrepoe = (a: Caixa, b: Caixa): boolean => a.x0 < b.x1 - 0.005 && b.x0 < a.x1 - 0.005 && a.y0 < b.y1 - 0.005 && b.y0 < a.y1 - 0.005;
+const crescer = (c: Caixa, f: number): Caixa => ({ x0: c.x0 - f, y0: c.y0 - f, x1: c.x1 + f, y1: c.y1 + f });
+
+function dentro(anel: readonly Pt[], q: Pt): boolean {
+  let d = false;
+  for (let i = 0, j = anel.length - 1; i < anel.length; j = i++) {
+    const a = anel[i]!;
+    const b = anel[j]!;
+    if (a.y > q.y !== b.y > q.y && q.x < ((b.x - a.x) * (q.y - a.y)) / (b.y - a.y) + a.x) d = !d;
+  }
+  return d;
+}
+
+function cabeNoAnel(anel: readonly Pt[], c: Caixa): boolean {
+  const passos = (a: number, b: number): number[] => {
+    const n = Math.max(2, Math.ceil((b - a) / 0.15));
+    return Array.from({ length: n + 1 }, (_, i) => a + 0.01 + ((b - a - 0.02) * i) / n);
+  };
+  return passos(c.x0, c.x1).every((x) => passos(c.y0, c.y1).every((y) => dentro(anel, { x, y })));
+}
+
+/** Retângulo (mundo) que vai de `a` a `b` e avança `fundo` para o lado de `n`. */
+function faixa(a: Pt, b: Pt, n: Pt, fundo: number): Caixa {
+  const pts = [a, b, { x: a.x + n.x * fundo, y: a.y + n.y * fundo }, { x: b.x + n.x * fundo, y: b.y + n.y * fundo }];
+  return { x0: Math.min(...pts.map((p) => p.x)), y0: Math.min(...pts.map((p) => p.y)), x1: Math.max(...pts.map((p) => p.x)), y1: Math.max(...pts.map((p) => p.y)) };
+}
+
+interface Posta {
+  familia: string;
+  caixa: Caixa;
+  /** Direção da frente. */
+  n: Pt;
+}
+
+export function mobiliar(p: Project, newId: (prefixo: string) => string): { commands: Command[]; semLugar: string[] } {
+  const sim = structuredClone(p);
+  const commands: Command[] = [];
+  const semLugar: string[] = [];
+  const aplicar = (c: Command): void => {
+    applyCommand(sim, c);
+    commands.push(c);
+  };
+  /** Põe no projeto a família e as que ela aninha. */
+  const carregar = (alvo: Project, familia: Familia, por: (c: Command) => void): void => {
+    for (const f of [...dependenciasDaFamilia(familia, (id) => BIBLIOTECA_BASE.find((b) => b.id === id)), familia]) {
+      if (!alvo.componentFamilies?.[f.id]) por({ type: 'upsertFamily', family: f });
+    }
+  };
+  const locais = new Map<string, { x0: number; y0: number; x1: number; y1: number; altura: number }>();
+
+  const caixaLocal = (familia: Familia, levelId: string, values: Record<string, number>) => {
+    const chave = `${familia.id}|${JSON.stringify(values)}`;
+    let c = locais.get(chave);
+    if (!c) {
+      const ensaio = structuredClone(sim);
+      carregar(ensaio, familia, (cmd) => applyCommand(ensaio, cmd));
+      const id = 'cm_ensaio';
+      applyCommand(ensaio, { type: 'addComponent', component: { id, kind: 'component', familyId: familia.id, typeId: null, levelId, x: 0, y: 0, z: 0, rotation: 0, mirrored: false, mark: '', values } });
+      const caixa = caixaDoComponente(ensaio, ensaio.elements[id] as Component);
+      if (!caixa) throw new Error(`sem caixa: ${familia.id}`);
+      const nivel = ensaio.levels.find((l) => l.id === levelId)!.elevation;
+      c = { x0: caixa.min[0], y0: caixa.min[1], x1: caixa.max[0], y1: caixa.max[1], altura: caixa.max[2] - nivel };
+      locais.set(chave, c);
+    }
+    return c;
+  };
+
+  for (const nivel of p.levels) {
+    const paredes = Object.values(p.elements).filter(isWall).filter((w) => w.levelId === nivel.id);
+    if (paredes.length === 0) continue;
+    const vaos = Object.values(p.elements)
+      .filter(isOpening)
+      .flatMap((o) => {
+        const w = p.elements[o.hostId];
+        if (!w || !isWall(w) || w.levelId !== nivel.id) return [];
+        const L = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
+        const u = { x: (w.b.x - w.a.x) / L, y: (w.b.y - w.a.y) / L };
+        const t = openingType(p, o);
+        const em = (s: number): Pt => ({ x: w.a.x + u.x * s, y: w.a.y + u.y * s });
+        return [{ porta: o.kind === 'door', giro: t.plan === 'swing' && t.leaves > 0, largura: t.width, a: em(o.offset - t.width / 2), b: em(o.offset + t.width / 2), meio: em(o.offset), n: { x: -u.y, y: u.x } }];
+      });
+    const degraus: Pt[] = Object.values(p.elements).flatMap((e) =>
+      e.kind === 'stair' && (e.levelId === nivel.id || e.topLevelId === nivel.id)
+        ? (e.components as unknown as { risers?: { a: Pt; b: Pt }[]; boundary?: { a: Pt; b: Pt }[] }[]).flatMap((c) => [...(c.risers ?? []), ...(c.boundary ?? [])].flatMap((r) => [r.a, r.b]))
+        : [],
+    );
+    const escada: Caixa | null = degraus.length
+      ? { x0: Math.min(...degraus.map((q) => q.x)) - 0.1, y0: Math.min(...degraus.map((q) => q.y)) - 0.8, x1: Math.max(...degraus.map((q) => q.x)) + 0.1, y1: Math.max(...degraus.map((q) => q.y)) + 0.8 }
+      : null;
+
+    for (const sala of resolveRooms(p, nivel.id)) {
+      if (!sala.polygon) continue;
+      const anel = sala.polygon[0]!.slice() as unknown as Pt[];
+      const proibido: Caixa[] = escada ? [escada] : [];
+      const janelas: Caixa[] = [];
+      const noAnel = (q: Pt, n: Pt): number => (dentro(anel, { x: q.x + n.x * 0.25, y: q.y + n.y * 0.25 }) ? 1 : dentro(anel, { x: q.x - n.x * 0.25, y: q.y - n.y * 0.25 }) ? -1 : 0);
+      for (const v of vaos) {
+        const lado = noAnel(v.meio, v.n);
+        if (lado === 0) continue;
+        const n = { x: v.n.x * lado, y: v.n.y * lado };
+        if (v.porta) proibido.push(faixa(v.a, v.b, n, v.giro ? v.largura + 0.1 : 0.7));
+        else janelas.push(faixa(v.a, v.b, n, 0.35));
+      }
+      // Passagem aberta (separação): fica um corredor livre junto dela.
+      for (const s of levelRoomSeparators(p, nivel.id)) {
+        const L = Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y);
+        const n = { x: -(s.b.y - s.a.y) / L, y: (s.b.x - s.a.x) / L };
+        const meio = { x: (s.a.x + s.b.x) / 2, y: (s.a.y + s.b.y) / 2 };
+        const lado = noAnel(meio, n);
+        if (lado !== 0) proibido.push(faixa(s.a, s.b, { x: n.x * lado, y: n.y * lado }, 0.6));
+      }
+      // Arestas do anel com a normal para dentro.
+      const arestas = anel.flatMap((a, i) => {
+        const b = anel[(i + 1) % anel.length]!;
+        const L = Math.hypot(b.x - a.x, b.y - a.y);
+        if (L < 0.35) return [];
+        const u = { x: (b.x - a.x) / L, y: (b.y - a.y) / L };
+        const meio = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        const n = { x: -u.y, y: u.x };
+        const lado = dentro(anel, { x: meio.x + n.x * 0.05, y: meio.y + n.y * 0.05 }) ? 1 : -1;
+        return [{ a, u, L, n: { x: n.x * lado, y: n.y * lado } }];
+      });
+      const xs = anel.map((q) => q.x);
+      const ys = anel.map((q) => q.y);
+      const bbox = { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+      const postas: Posta[] = [];
+
+      for (const peca of usosDe(sala.name).flatMap((u) => PECAS[u] ?? [])) {
+        const familia = BIBLIOTECA_BASE.find((f) => f.id === peca.familia);
+        if (!familia) throw new Error(`família ausente: ${peca.familia}`);
+        let melhor: { nota: number; values: Record<string, number>; x: number; y: number; rotation: number; caixa: Caixa; n: Pt } | null = null;
+        for (const L of peca.larguras ?? [0]) {
+          const values: Record<string, number> = L ? { L } : {};
+          const local = caixaLocal(familia, nivel.id, values);
+          const tentar = (n: Pt, encosto: (c: Caixa) => { dx: number; dy: number }, extra: number): void => {
+            const rotation = Math.atan2(n.x, -n.y);
+            const cos = Math.cos(rotation);
+            const sin = Math.sin(rotation);
+            const cantos = [[local.x0, local.y0], [local.x1, local.y0], [local.x1, local.y1], [local.x0, local.y1]].map(([x, y]) => ({ x: x! * cos - y! * sin, y: x! * sin + y! * cos }));
+            const r = { x0: Math.min(...cantos.map((q) => q.x)), y0: Math.min(...cantos.map((q) => q.y)), x1: Math.max(...cantos.map((q) => q.x)), y1: Math.max(...cantos.map((q) => q.y)) };
+            const { dx, dy } = encosto(r);
+            const caixa = { x0: r.x0 + dx, y0: r.y0 + dy, x1: r.x1 + dx, y1: r.y1 + dy };
+            if (!cabeNoAnel(anel, caixa)) return;
+            const comFolga = crescer(caixa, peca.folga ?? 0);
+            if (proibido.some((q) => sobrepoe(caixa, q)) || postas.some((q) => sobrepoe(comFolga, q.caixa))) return;
+            if (local.altura > 1.2 && janelas.some((q) => sobrepoe(caixa, q))) return;
+            const c = { x: (caixa.x0 + caixa.x1) / 2, y: (caixa.y0 + caixa.y1) / 2 };
+            let nota = extra;
+            const perto = postas.find((q) => q.familia === peca.junto);
+            if (perto) nota -= 10 * Math.hypot(Math.max(0, perto.caixa.x0 - caixa.x1, caixa.x0 - perto.caixa.x1), Math.max(0, perto.caixa.y0 - caixa.y1, caixa.y0 - perto.caixa.y1)) + (perto.n.x * n.x + perto.n.y * n.y > 0.9 ? 0 : 5);
+            const alvo = postas.find((q) => q.familia === peca.frente);
+            if (alvo) {
+              const a = { x: (alvo.caixa.x0 + alvo.caixa.x1) / 2, y: (alvo.caixa.y0 + alvo.caixa.y1) / 2 };
+              const adiante = (c.x - a.x) * alvo.n.x + (c.y - a.y) * alvo.n.y;
+              const desvio = Math.abs((c.x - a.x) * alvo.n.y - (c.y - a.y) * alvo.n.x);
+              const oposto = alvo.n.x * n.x + alvo.n.y * n.y < -0.9;
+              if (adiante <= 0) return;
+              nota += (oposto ? 20 : 0) - desvio * 6 - Math.max(0, adiante - 3.5) * 3;
+            }
+            if (!melhor || nota > melhor.nota) melhor = { nota, values, x: dx, y: dy, rotation, caixa, n };
+          };
+          if (peca.onde === 'meio') {
+            for (const n of [{ x: 0, y: -1 }, { x: 1, y: 0 }]) {
+              for (let x = bbox.x0; x <= bbox.x1; x += 0.15) {
+                for (let y = bbox.y0; y <= bbox.y1; y += 0.15) {
+                  const meio = { x: (bbox.x0 + bbox.x1) / 2, y: (bbox.y0 + bbox.y1) / 2 };
+                  tentar(n, (r) => ({ dx: x - r.x0, dy: y - r.y0 }), -Math.hypot(x - meio.x, y - meio.y));
+                }
+              }
+            }
+          } else {
+            for (const e of arestas) {
+              const deitada = Math.abs(e.u.x) > 0.99;
+              for (let s = 0; s <= e.L; s += 0.05) {
+                const q = { x: e.a.x + e.u.x * s, y: e.a.y + e.u.y * s };
+                const encosto = (r: Caixa): { dx: number; dy: number } =>
+                  deitada ? { dx: q.x - (r.x0 + r.x1) / 2, dy: e.n.y > 0 ? q.y - r.y0 : q.y - r.y1 } : { dx: e.n.x > 0 ? q.x - r.x0 : q.x - r.x1, dy: q.y - (r.y0 + r.y1) / 2 };
+                const meia = (local.x1 - local.x0) / 2;
+                const sobraPontas = Math.min(s - meia, e.L - s - meia);
+                if (sobraPontas < -0.01) continue;
+                // Canto quer a ponta; parede quer o meio do pano mais comprido.
+                const extra = peca.onde === 'canto' ? -sobraPontas * 3 : e.L * 0.3 - Math.abs(s - e.L / 2);
+                tentar(e.n, encosto, extra);
+              }
+            }
+          }
+          if (melhor) break;
+        }
+        const escolhida = melhor as { values: Record<string, number>; x: number; y: number; rotation: number; caixa: Caixa; n: Pt } | null;
+        if (!escolhida) {
+          semLugar.push(`${nivel.name} / ${sala.name}: ${familia.nome}`);
+          continue;
+        }
+        carregar(sim, familia, aplicar);
+        aplicar({
+          type: 'addComponent',
+          component: { id: newId('cm'), kind: 'component', familyId: familia.id, typeId: null, levelId: nivel.id, x: escolhida.x, y: escolhida.y, z: 0, rotation: escolhida.rotation, mirrored: false, mark: '', ...(Object.keys(escolhida.values).length ? { values: escolhida.values } : {}) },
+        });
+        postas.push({ familia: familia.id, caixa: escolhida.caixa, n: escolhida.n });
+      }
+    }
+  }
+  return { commands, semLugar };
+}
