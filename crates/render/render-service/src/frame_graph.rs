@@ -357,51 +357,50 @@ fn compute_frame_sky(settings: &RenderSettings, scene_lights: &[render_core::sce
     let sun_cfg = &settings.atmosphere.sun;
     let moon_i = (sun_cfg.moon_intensity as f32).max(0.0) * settings.sun_intensity();
     let sky_scale = settings.sky_intensity();
-    let daylight = solar::ramp(sun_elev_deg, -8.0, 4.0);
+    let daylight = solar::ramp(celestial.sun.elevation_apparent_rad as f32, -8.0, 4.0);
     let moon_up = ((moon_elev_deg + 0.3) / 1.0).clamp(0.0, 1.0);
-    let sun_gone = ((-sun_elev_deg - 0.8) / 1.2).clamp(0.0, 1.0);
+    let sun_gone = ((-sun_elev_deg - 0.8) / 1.7).clamp(0.0, 1.0);
+    let twi_t = ((-sun_elev_deg - 1.5) / 8.5).clamp(0.0, 1.0);
+    let twi_gone = twi_t * twi_t * (3.0 - 2.0 * twi_t);
     let e_moon = celestial.moon.illuminance_lux as f32 * moon_i;
     let moon_dir_active = sun_elev_deg < -0.8 && moon_elev_deg > -0.3 && e_moon > 0.0;
     if sun_elev_deg < -0.8 {
-        if moon_dir_active {
-            let w = moon_up * sun_gone;
-            let solar_fade = (1.0 - 2.0 * sun_gone).max(0.0);
-            let moon_gain = ((2.0 * sun_gone - 1.0).max(0.0) * moon_up).clamp(0.0, 1.0);
-            if sun_gone >= 0.5 {
-                light_sky.sun_direction = celestial.moon.dir_world;
-            }
-            let direct_base =
-                (e_moon / std::f32::consts::PI) * crate::atmosphere_link::SKY_RADIANCE_TO_WORKING * moon_gain;
-            let hor_warm = (1.0 - (moon_elev_deg / 10.0).clamp(0.0, 1.0)).powi(2);
-            let umb = celestial.eclipse.lunar_umbral_magnitude.clamp(0.0, 1.0) as f32;
-            let base_tint = [1.00 + 0.42 * hor_warm, 0.99 - 0.20 * hor_warm, 0.98 - 0.60 * hor_warm];
-            let ecl_tint = [1.45, 0.25, 0.04];
-            let moon_sky_r = (e_moon / 98_000.0).max(0.0) * sky_scale * w;
-            let airglow_z = [1.4e-8_f32 * sky_scale, 2.0e-8 * sky_scale, 3.2e-8 * sky_scale];
-            let z_base = [0.48 * moon_sky_r, 0.50 * moon_sky_r, 0.54 * moon_sky_r];
-            let h_base = [0.78 * moon_sky_r, 0.79 * moon_sky_r, 0.82 * moon_sky_r];
-            for c in 0..3 {
-                let t = base_tint[c] + (ecl_tint[c] - base_tint[c]) * umb;
-                light_sky.sun_color[c] = if sun_gone >= 0.5 {
-                    direct_base * t
-                } else {
-                    light_sky.sun_color[c] * solar_fade
-                };
-                let moon_z = z_base[c].max(airglow_z[c]);
-                let moon_h = h_base[c].max(airglow_z[c] * 1.4);
-                light_sky.zenith[c] = light_sky.zenith[c] * (1.0 - w) + moon_z * w;
-                light_sky.horizon[c] = light_sky.horizon[c] * (1.0 - w) + moon_h * w;
-                light_sky.irradiance[c] = light_sky.horizon[c] * 0.65 + light_sky.zenith[c] * 0.35;
-            }
-        } else if sun_elev_deg < -12.0 {
-            let dark_f = ((-sun_elev_deg - 12.0) / 6.0).clamp(0.0, 1.0);
-            let target_z = [1.4e-8 * sky_scale, 2.0e-8 * sky_scale, 3.2e-8 * sky_scale];
-            let target_h = [2.0e-8 * sky_scale, 2.8e-8 * sky_scale, 4.4e-8 * sky_scale];
-            for c in 0..3 {
-                light_sky.zenith[c] = light_sky.zenith[c] * (1.0 - dark_f) + target_z[c] * dark_f;
-                light_sky.horizon[c] = light_sky.horizon[c] * (1.0 - dark_f) + target_h[c] * dark_f;
-                light_sky.irradiance[c] = light_sky.horizon[c] * 0.65 + light_sky.zenith[c] * 0.35;
-            }
+        let solar_fade = (1.0 - 2.0 * sun_gone).max(0.0);
+        let moon_gain = if moon_dir_active {
+            ((2.0 * sun_gone - 1.0).max(0.0) * moon_up).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        if moon_dir_active && sun_gone >= 0.5 {
+            light_sky.sun_direction = celestial.moon.dir_world;
+        }
+        let direct_base =
+            (e_moon / std::f32::consts::PI) * crate::atmosphere_link::SKY_RADIANCE_TO_WORKING * moon_gain;
+        let hor_warm = (1.0 - (moon_elev_deg / 10.0).clamp(0.0, 1.0)).powi(2);
+        let umb = celestial.eclipse.lunar_umbral_magnitude.clamp(0.0, 1.0) as f32;
+        let base_tint = [1.00 + 0.42 * hor_warm, 0.99 - 0.20 * hor_warm, 0.98 - 0.60 * hor_warm];
+        let ecl_tint = [1.45, 0.25, 0.04];
+        let moon_sky_r = if moon_dir_active {
+            (e_moon / 98_000.0).max(0.0) * sky_scale * moon_up
+        } else {
+            0.0
+        };
+        let airglow_z = [1.4e-8_f32 * sky_scale, 2.0e-8 * sky_scale, 3.2e-8 * sky_scale];
+        let airglow_h = [2.0e-8_f32 * sky_scale, 2.8e-8 * sky_scale, 4.4e-8 * sky_scale];
+        let z_base = [0.48 * moon_sky_r, 0.50 * moon_sky_r, 0.54 * moon_sky_r];
+        let h_base = [0.78 * moon_sky_r, 0.79 * moon_sky_r, 0.82 * moon_sky_r];
+        for c in 0..3 {
+            let t = base_tint[c] + (ecl_tint[c] - base_tint[c]) * umb;
+            light_sky.sun_color[c] = if moon_dir_active && sun_gone >= 0.5 {
+                direct_base * t
+            } else {
+                light_sky.sun_color[c] * solar_fade
+            };
+            let night_z = z_base[c].max(airglow_z[c]);
+            let night_h = h_base[c].max(airglow_h[c]);
+            light_sky.zenith[c] = light_sky.zenith[c] * (1.0 - twi_gone) + night_z * twi_gone;
+            light_sky.horizon[c] = light_sky.horizon[c] * (1.0 - twi_gone) + night_h * twi_gone;
+            light_sky.irradiance[c] = light_sky.horizon[c] * 0.65 + light_sky.zenith[c] * 0.35;
         }
     }
     let astro = AstroUniform::from_celestial(&celestial, sun_cfg.moon_size, sun_cfg.moon_intensity, sun_cfg.star_brightness)
@@ -477,12 +476,23 @@ fn compute_frame_sky(settings: &RenderSettings, scene_lights: &[render_core::sce
     let dusk_light_factor = (1.0 - daylight).max(1.8 * sunset_k);
     let light_night_boost = dusk_light_factor * (LIGHT_NIGHT_BOOST - 1.0);
     // Em `exposure.wgsl`, `ev_alvo = ... + bias` ⇒ bias negativo escurece a imagem, positivo clareia.
-    let sunset_ev_bias = if !has_lamps || daylight > 0.2 { -0.45 * sunset_k } else { 0.0 };
+    let sunset_bias_gate = if !has_lamps { 1.0 } else { ((daylight - 0.1) / 0.25).clamp(0.0, 1.0) };
+    let sunset_ev_bias = -0.45 * sunset_k * sunset_bias_gate;
     // Contém estouro nas paredes próximas em interiores/fachadas à noite sob luminárias (bias negativo escurece).
-    let night_lamp_ev_bias = if has_lamps && night_ramp > 0.3 { -1.25 * night_ramp } else { 0.0 };
+    let night_lamp_ev_bias = if has_lamps {
+        -1.25 * night_ramp * ((night_ramp - 0.2) / 0.3).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     let day_ev_bias = -0.70 * day_k * (1.0 - sunset_k);
     let auto_ev_bias = sunset_ev_bias + night_lamp_ev_bias + day_ev_bias;
-    let sky_display_pre_exp = pre_exp_scale * if has_lamps && night_ramp > 0.5 && moon_dir_active { 34.0 } else { 1.0 };
+    let sky_moon_boost = if has_lamps && moon_dir_active {
+        let t = ((night_ramp - 0.35) / 0.40).clamp(0.0, 1.0);
+        1.0 + 33.0 * t * t * (3.0 - 2.0 * t) * moon_up
+    } else {
+        1.0
+    };
+    let sky_display_pre_exp = pre_exp_scale * sky_moon_boost;
     let ibl_dir = light_sky.sun_direction;
 
     FrameSkyState {
@@ -2426,8 +2436,8 @@ impl FrameGraph {
                     }
                     frame_sky.ibl_dir = hdri.lighting.sun_direction;
                 }
-                let hdri_elev_deg = frame_sky.light_sky.sun_direction[2].clamp(-1.0, 1.0).asin().to_degrees();
-                frame_sky.daylight = solar::ramp(hdri_elev_deg, -8.0, 4.0).max(0.5);
+                let hdri_elev_rad = frame_sky.light_sky.sun_direction[2].clamp(-1.0, 1.0).asin();
+                frame_sky.daylight = solar::ramp(hdri_elev_rad, -8.0, 4.0).max(0.5);
                 frame_sky.night_ev_cap = None;
                 frame_sky.night_look_strength = 0.0;
                 frame_sky.sunset_k = 0.0;
@@ -10124,6 +10134,49 @@ mod casa_vitrine_v4_tests {
         assert!(with_lamps.auto_ev_bias < sky_only.auto_ev_bias, "luminárias pedem EV bias mais contido que cena só sob a lua");
         assert_eq!(with_lamps.night_ev_cap, Some(2.5));
         assert!(sky_only.night_ev_cap.is_some_and(|c| (1.8..=2.9 + 1e-4).contains(&c)));
+    }
+
+    #[test]
+    fn transicao_crepuscular_sem_salto_no_por_do_sol() {
+        let mut settings = RenderSettings::default();
+        settings.atmosphere.date = "2026-03-21".to_owned();
+        settings.atmosphere.latitude = -23.55;
+        settings.atmosphere.longitude = -46.63;
+        settings.atmosphere.time_zone = -3;
+        let lamps = [night_lamp()];
+        let mut prev: Option<(f64, FrameSkyState)> = None;
+        for step in 0..=50 {
+            let h = 17.5 + f64::from(step) * 0.05;
+            settings.atmosphere.time_of_day = h;
+            let cur = compute_frame_sky(&settings, &lamps);
+            if let Some((ph, p)) = prev {
+                assert!(
+                    (cur.daylight - p.daylight).abs() < 0.15,
+                    "salto de daylight entre {ph:.2}h e {h:.2}h: {} -> {}",
+                    p.daylight,
+                    cur.daylight
+                );
+                assert!(
+                    (cur.auto_ev_bias - p.auto_ev_bias).abs() < 0.25,
+                    "salto de auto_ev_bias entre {ph:.2}h e {h:.2}h: {} -> {}",
+                    p.auto_ev_bias,
+                    cur.auto_ev_bias
+                );
+                let p_irr = 0.2126 * p.light_sky.irradiance[0] + 0.7152 * p.light_sky.irradiance[1] + 0.0722 * p.light_sky.irradiance[2];
+                let c_irr = 0.2126 * cur.light_sky.irradiance[0] + 0.7152 * cur.light_sky.irradiance[1] + 0.0722 * cur.light_sky.irradiance[2];
+                if p_irr > 0.20 {
+                    assert!(
+                        c_irr >= p_irr * 0.5,
+                        "queda > 50% na irradiância entre {ph:.2}h e {h:.2}h: {p_irr} -> {c_irr}"
+                    );
+                }
+                assert!(
+                    p_irr - c_irr < 0.35,
+                    "salto absoluto excessivo na irradiância entre {ph:.2}h e {h:.2}h: {p_irr} -> {c_irr}"
+                );
+            }
+            prev = Some((h, cur));
+        }
     }
 
     #[test]
