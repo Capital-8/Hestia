@@ -8,7 +8,7 @@ import { planejarPrumada, recuosDoJoelho, type ModoCota, type PlanoPrumada } fro
 import { sugestaoDeBloqueio } from './tuboBloqueio.ts';
 import { diametroExterno, viabilidadeDoTrecho } from './tuboViabilidade.ts';
 import { desvioEntrePontas } from './tuboDesvio.ts';
-import { caminhoDePortaVertical } from './tuboPortaVertical.ts';
+import { caminhoDePortaHorizontal, caminhoDePortaVertical } from './tuboPortaVertical.ts';
 import { emendarCadeia, recuosDaEmenda } from './tuboBarras.ts';
 import { dxMaximoDaReducao, trechosComExcentrica, type TrechoDeslocado } from './tuboExcentrica.ts';
 import type { Lang } from './i18n.ts';
@@ -397,7 +397,8 @@ export function verificarTraco(e: EntradaRota, a0: PontoTubo, b0: PontoTubo, avi
   const { a, b } = nivelarPontas(e, a0, b0);
   const impossivel = bloqueioDeDerivacao(e.ctx, e.regras, a, b);
   if (impossivel) return impossivel;
-  const boca = e.respeitaEntradas ? null : caminhoDePortaVertical({ projeto: e.projeto, familia: e.ctx.familia, regras: e.regras, dn: e.dn, declividade: e.declividade }, a, b);
+  const entradaDaBoca = { projeto: e.projeto, familia: e.ctx.familia, regras: e.regras, dn: e.dn, declividade: e.declividade };
+  const boca = e.respeitaEntradas ? null : (caminhoDePortaVertical(entradaDaBoca, a, b) ?? caminhoDePortaHorizontal(entradaDaBoca, a, b));
   if (boca) return conferirCadeia(e, { pts: boca, dns: boca.slice(1).map(() => e.dn) }, avisos, true);
   // Ficha F6b: duas pontas de tubo de eixos paralelos e deslocados se ligam por um desvio com duas curvas.
   const desvio = desvioEntrePontas(e, a, b);

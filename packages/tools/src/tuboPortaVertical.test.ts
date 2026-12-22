@@ -93,6 +93,50 @@ describe('captura de porta em pixels de tela', () => {
   });
 });
 
+describe('boca horizontal de aparelho (lavatório): toco no eixo da boca, subida ou descida e curva', () => {
+  beforeEach(() => Object.assign(opcoesTubo, { z: 0, declividade: 0, usarDeclividadePadrao: false, modoCota: 'subir_primeiro' }));
+
+  for (const [familia, dominio, dn] of [['fam_pvc_soldavel_tubo_corte', 'agua_fria', 20], ['fam_pvc_esgoto_tubo_corte', 'esgoto', 40]] as const) {
+    for (const [nome, dx, dy] of [['de lado', 1.2, 0], ['de frente', 0, 1.2], ['de lado e de trás', 1.2, 0.8]] as const) {
+      for (const cota of ['da boca', 'do piso'] as const) {
+        for (const chegando of [false, true]) {
+          it(`${dominio} ${nome}, cota ${cota}, ${chegando ? 'chegando' : 'saindo'}: ligado sem peça aberta nem incompatível`, () => {
+            opcoesTubo.dn = dn;
+            const m = cena('fam_lavatorio');
+            m.ctx.env.options().componentFamilyId = familia;
+            const c = m.ctx.store.project.elements['ap'] as Component;
+            const boca = ligacoesDoComponenteNoMundo(resolverComponente(m.ctx.store.project, c), c).find((l) => l.dominio === dominio)!;
+            const [x, y, z] = boca.posicaoMundo;
+            opcoesTubo.z = cota === 'da boca' ? z : 0;
+            const t = tool('tubo', m.ctx.env);
+            const pontos = [[x, y], [x + dx, y + dy]] as const;
+            for (const [px, py] of chegando ? [...pontos].reverse() : pontos) clickAt(t, px, py);
+            expect(m.falas.filter((f) => f.startsWith('Bloqueado') || f.includes('inconsistente'))).toEqual([]);
+            expect(erros(m)).toEqual([]);
+            expect((m.ctx.store.project.elements['ap'] as Component).ligacoes?.[boca.id]).toBeDefined();
+          });
+        }
+      }
+    }
+  }
+});
+
+describe('boca horizontal de aparelho com a declividade padrão do esgoto', () => {
+  for (const [nome, dx, dy] of [['de lado', 0.9, 0], ['de frente', 0, 1.2], ['de lado e de trás', 1.2, 0.8]] as const) {
+    it(`${nome}: o caimento não vira prumada curta; liga sem bloqueio`, () => {
+      Object.assign(opcoesTubo, { dn: 40, z: 0.2, declividade: 0, usarDeclividadePadrao: true, modoCota: 'subir_primeiro' });
+      const m = cena('fam_lavatorio');
+      const [x, y] = m.boca.posicaoMundo;
+      clickAt(m.t, x, y);
+      clickAt(m.t, x + dx, y + dy);
+      expect(m.falas.filter((f) => f.startsWith('Bloqueado') || f.includes('inconsistente'))).toEqual([]);
+      expect(erros(m)).toEqual([]);
+      expect(diagnosticarRede(m.ctx.store.project).filter((d) => d.codigo === 'inclinacao_fora_limite')).toEqual([]);
+      expect((m.ctx.store.project.elements['ap'] as Component).ligacoes?.[m.boca.id]).toBeDefined();
+    });
+  }
+});
+
 describe('família deixada pela ferramenta Componente', () => {
   it('o Tubo ignora um móvel escolhido antes e traça com um tubo', () => {
     opcoesTubo.z = 0;
