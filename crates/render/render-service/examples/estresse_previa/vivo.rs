@@ -282,10 +282,13 @@ pub fn main() -> i32 {
     };
     let n_inicial = plantas.lista.len();
 
-    let mut settings: Value = serde_json::from_str(include_str!("../../../../../tests/render/contract/fixtures/settings.default.json")).expect("settings");
-    settings.as_object_mut().expect("objeto").remove("$schema");
-    settings["atmosphere"]["timeOfDay"] = json!(15.2);
-    let settings: WireSettings = serde_json::from_value(settings).expect("settings de fio");
+    let mut settings_json: Value = serde_json::from_str(include_str!("../../../../../tests/render/contract/fixtures/settings.default.json")).expect("settings");
+    settings_json.as_object_mut().expect("objeto").remove("$schema");
+    settings_json["atmosphere"]["timeOfDay"] = json!(15.2);
+    let mut settings: WireSettings = serde_json::from_value(settings_json.clone()).expect("settings de fio");
+    let mut settings_rev = 1_u32;
+    let mut settings_class: Option<render_service::settings_class::SettingsClass> = None;
+    let modo_aquecimento = std::env::args().any(|a| a == "--aquecimento");
 
     // Como o app: cria o segmento shm do tamanho da janela e a prévia se anexa a ele.
     let nome = format!("hestia-render-preview-{}-{:032x}", std::process::id(), 0x57e5_u64);
@@ -325,16 +328,16 @@ pub fn main() -> i32 {
     let mut seq = 2_u32;
     let mut erros: Vec<String> = Vec::new();
     let mut reinicios = 0_u32;
-    let tick = |r: &mut PreviewRenderer, estado: &SceneState, cam: &CoreCamera, rev_cam: u32| {
+    let tick = |r: &mut PreviewRenderer, estado: &SceneState, cam: &CoreCamera, rev_cam: u32, s: &WireSettings, srev: u32, sclass: Option<&render_service::settings_class::SettingsClass>| {
         r.tick(PreviewInput {
             now_ms: t0.elapsed().as_millis() as u64,
             timestamp_ns: t0.elapsed().as_nanos() as u64,
             scene: estado,
             camera: cam,
             camera_revision: rev_cam,
-            settings: &settings,
-            settings_revision: 1,
-            settings_class: None,
+            settings: s,
+            settings_revision: srev,
+            settings_class: sclass,
             overrides: 0,
         })
     };
@@ -349,7 +352,7 @@ pub fn main() -> i32 {
         let assentar = |r: &mut PreviewRenderer, estado: &SceneState, nome: &str, segundos: u64| {
             let ini = Instant::now();
             while ini.elapsed() < Duration::from_secs(segundos) {
-                tick(r, estado, &cam, 1).expect("tique");
+                tick(r, estado, &cam, 1, &settings, settings_rev, settings_class.as_ref()).expect("tique");
                 std::thread::sleep(Duration::from_millis(5));
             }
             salvar_png(&leitor, &saida.join(nome));
@@ -373,7 +376,7 @@ pub fn main() -> i32 {
     let t = Instant::now();
     let mut submetido_em = None;
     while r.rendered() == 0 {
-        if let Err(e) = tick(&mut r, &estado, &cam0, rev_cam) {
+        if let Err(e) = tick(&mut r, &estado, &cam0, rev_cam, &settings, settings_rev, settings_class.as_ref()) {
             println!("ERRO no primeiro quadro: {e}");
             return 2;
         }
@@ -388,6 +391,141 @@ pub fn main() -> i32 {
     }
     println!("carga: 1º quadro publicado {:.0} ms após o 1º tique", t.elapsed().as_secs_f64() * 1e3);
     println!("PRIMEIRO QUADRO: {:.0} ms desde abrir a prévia (sem leitura/parse do arquivo)", t_carga.elapsed().as_secs_f64() * 1e3);
+
+    if modo_aquecimento {
+        let fases: [(&str, Option<(&str, Value)>); 4] = [
+            ("inicial", None),
+            ("hora->10.5", Some(("hora", json!(10.5)))),
+            ("nuvens->0.75", Some(("nuvens", json!(0.75)))),
+            ("qualidade->high", Some(("qualidade", json!("high")))),
+        ];
+        let mut fila: VecDeque<Instant> = VecDeque::new();
+        let mut vistos = r.rendered();
+        let mut prox_pose = 0.0_f64;
+        let mut prox_ed = 1.0_f64;
+        let ini_aq = Instant::now();
+        let mut lat_durante_todos: Vec<f64> = Vec::new();
+        let mut lat_fora_todos: Vec<f64> = Vec::new();
+        let mut warmup_pendente = false;
+        let (mut cam, mut frente) = pose(&camera, 0.0);
+        let _ = r.take_profile();
+        for (nome_fase, mudanca) in fases {
+            if let Some((qual, val)) = mudanca {
+                let antes_core: render_core::settings::RenderSettings = serde_json::from_value(serde_json::to_value(&settings).expect("val")).expect("core");
+                match qual {
+                    "hora" => settings_json["atmosphere"]["timeOfDay"] = val,
+                    "nuvens" => settings_json["atmosphere"]["clouds"]["density"] = val,
+                    "qualidade" => settings_json["quality"]["capture"] = val,
+                    _ => {}
+                }
+                settings = serde_json::from_value(settings_json.clone()).expect("settings de fio");
+                let depois_core: render_core::settings::RenderSettings = serde_json::from_value(serde_json::to_value(&settings).expect("val")).expect("core");
+                settings_class = Some(render_service::settings_class::classificar_settings(&antes_core, &depois_core));
+                settings_rev += 1;
+                warmup_pendente = true;
+                println!("=== FASE {nome_fase} (settings_rev={settings_rev}, class={:?}) ===", settings_class.as_ref().map(|c| c.resumo()));
+            } else {
+                println!("=== FASE {nome_fase} ===");
+            }
+            let ini_fase = Instant::now();
+            let mut pronto_em: Option<Instant> = None;
+            let mut edicao: Option<(Edicao, bool)> = None;
+            let mut lat_durante: Vec<f64> = Vec::new();
+            let mut lat_fora: Vec<f64> = Vec::new();
+            let mut viu_pendente = false;
+            loop {
+                let agora_s = ini_aq.elapsed().as_secs_f64();
+                let fase_s = ini_fase.elapsed().as_secs_f64();
+                if let Some(p) = pronto_em {
+                    if p.elapsed() >= Duration::from_secs(5) {
+                        break;
+                    }
+                } else if fase_s >= 60.0 {
+                    break;
+                }
+                if agora_s >= prox_pose {
+                    prox_pose = agora_s + 0.016;
+                    (cam, frente) = pose(&camera, agora_s as f32);
+                    rev_cam += 1;
+                }
+                if agora_s >= prox_ed && edicao.is_none() {
+                    prox_ed = agora_s + 2.0;
+                    let (tipo, upserts, removes) = plantas.proxima(&frente);
+                    let inicio = Instant::now();
+                    seq += 1;
+                    let rev = estado.revision() + 1;
+                    let msg = json!({ "t": "scene.delta", "seq": seq, "sceneRevision": rev, "upserts": upserts, "removes": removes });
+                    canal.on_json(serde_json::from_value(msg).expect("delta"), &mut estado, 0).expect("aplicar");
+                    if estado.revision() == rev {
+                        edicao = Some((Edicao { inicio, tipo, alvo: None }, warmup_pendente));
+                    }
+                }
+                tick(&mut r, &estado, &cam, rev_cam, &settings, settings_rev, settings_class.as_ref()).expect("tique");
+                for e in r.take_warmup_events() {
+                    let s = e.estado.como_str();
+                    println!("  [aq {nome_fase}] t={agora_s:.2}s {s} ({} ms)", e.decorrido_ms);
+                    match s {
+                        "pendente" => {
+                            warmup_pendente = true;
+                            viu_pendente = true;
+                            pronto_em = None;
+                        }
+                        "pronto" => {
+                            warmup_pendente = false;
+                            if viu_pendente || nome_fase == "inicial" {
+                                pronto_em = Some(Instant::now());
+                            }
+                        }
+                        "erro" | "cancelado" => {
+                            warmup_pendente = false;
+                        }
+                        _ => {}
+                    }
+                }
+                while vistos < r.rendered() {
+                    vistos += 1;
+                    let _ = fila.pop_front();
+                    if edicao.as_ref().is_some_and(|(e, _)| e.alvo.is_some_and(|a| vistos >= a)) {
+                        let (e, em_aq) = edicao.take().expect("edição");
+                        let ms = e.inicio.elapsed().as_secs_f64() * 1e3;
+                        if em_aq {
+                            lat_durante.push(ms);
+                            lat_durante_todos.push(ms);
+                        } else {
+                            lat_fora.push(ms);
+                            lat_fora_todos.push(ms);
+                        }
+                        println!("  [ed {nome_fase}] t={agora_s:.2}s {} durante_aq={} {ms:.0} ms", e.tipo, em_aq);
+                    }
+                }
+                if r.take_profile().is_some() {
+                    fila.push_back(Instant::now());
+                    while fila.len() > 3 {
+                        fila.pop_front();
+                    }
+                    if let Some((e, _)) = edicao.as_mut() {
+                        if e.alvo.is_none() {
+                            e.alvo = Some(vistos + fila.len() as u64);
+                        }
+                    }
+                }
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            println!(
+                "RESUMO {nome_fase}: durante_aq n={} p50={:.0} p95={:.0} pior={:.0} ms · fora_aq n={} p50={:.0} p95={:.0} pior={:.0} ms",
+                lat_durante.len(), pct(&lat_durante, 0.5), pct(&lat_durante, 0.95), pct(&lat_durante, 1.0),
+                lat_fora.len(), pct(&lat_fora, 0.5), pct(&lat_fora, 0.95), pct(&lat_fora, 1.0),
+            );
+        }
+        println!(
+            "TOTAL AQUECIMENTO: durante_aq n={} p50={:.0} p95={:.0} pior={:.0} ms · fora_aq n={} p50={:.0} p95={:.0} pior={:.0} ms",
+            lat_durante_todos.len(), pct(&lat_durante_todos, 0.5), pct(&lat_durante_todos, 0.95), pct(&lat_durante_todos, 1.0),
+            lat_fora_todos.len(), pct(&lat_fora_todos, 0.5), pct(&lat_fora_todos, 0.95), pct(&lat_fora_todos, 1.0),
+        );
+        drop(r);
+        drop(escritor);
+        return 0;
+    }
 
     let mem = |rotulo: &str| {
         let (v, g) = gpu_mem();
@@ -445,7 +583,7 @@ pub fn main() -> i32 {
             }
         }
         let t = Instant::now();
-        let res = tick(&mut r, &estado, &cam, rev_cam);
+        let res = tick(&mut r, &estado, &cam, rev_cam, &settings, settings_rev, settings_class.as_ref());
         let tique_ms = t.elapsed().as_secs_f64() * 1e3;
         janela.ticks.push(tique_ms);
         if let Err(e) = res {
