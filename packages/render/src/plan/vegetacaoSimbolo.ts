@@ -71,6 +71,44 @@ export function simboloPlanta(simbolo: SimboloPlanta2d, at: Vec2, copa: number, 
   const r = Math.max(0.02, copa / 2);
   const g = ((): SimboloPlantaGeom => {
     switch (simbolo) {
+      case 'araucaria': {
+        // verticilos: braços retos com a ponta em garfo
+        const n = 9;
+        const tracos: Vec2[][] = [];
+        for (let k = 0; k < n; k++) {
+          const th = giro + (k / n) * Math.PI * 2 + 0.07 * ruido(k, semente);
+          const em = (f: number, d: number): Vec2 => ({ x: at.x + Math.cos(th + d) * r * f, y: at.y + Math.sin(th + d) * r * f });
+          tracos.push([at, em(0.96, 0)], [em(0.78, 0.13), em(0.62, 0), em(0.78, -0.13)]);
+        }
+        return { raio: r, aneis: [anel(at, r, 54, (th) => 0.92 + 0.08 * Math.cos(9 * (th - giro)))], tracos };
+      }
+      case 'conifera': {
+        const pontas = 14;
+        const contorno = anel(at, r, pontas * 2, (th) => (Math.round(((th / Math.PI) * pontas)) % 2 === 0 ? 1 : 0.8));
+        const tracos: Vec2[][] = [];
+        for (let k = 0; k < 7; k++) {
+          const th = giro + (k / 7) * Math.PI * 2;
+          tracos.push([at, { x: at.x + Math.cos(th) * r * 0.7, y: at.y + Math.sin(th) * r * 0.7 }]);
+        }
+        return { raio: r, aneis: [contorno], tracos };
+      }
+      case 'coluna': {
+        return {
+          raio: r,
+          aneis: [anel(at, r, 36, (th) => 0.95 + 0.05 * ruido(th * 2 + giro, semente)), anel(at, r * 0.55, 24, () => 1)],
+          tracos: marcaTronco(at, Math.min(0.1, r * 0.2)),
+        };
+      }
+      case 'pendente': {
+        const n = 16;
+        const tracos = marcaTronco(at, Math.min(0.18, r * 0.16));
+        for (let k = 0; k < n; k++) {
+          const th = giro + (k / n) * Math.PI * 2;
+          const em = (f: number, d: number): Vec2 => ({ x: at.x + Math.cos(th + d) * r * f, y: at.y + Math.sin(th + d) * r * f });
+          tracos.push([em(0.45, 0), em(0.7, 0.09), em(0.92, 0.05)]);
+        }
+        return { raio: r, aneis: [anel(at, r, 64, (th) => 0.94 + 0.06 * Math.cos(n * (th - giro)))], tracos };
+      }
       case 'copa_irregular': {
         const tronco = Math.min(0.18, r * 0.18);
         return {

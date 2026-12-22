@@ -1,5 +1,6 @@
 import type { EspecieVegetacao } from './catalogoTipos.ts';
 import type { SlotVegetacao } from './geradorBase.ts';
+import { CORES_DAS_TEXTURAS_NOVAS } from './coresTexturasNovas.ts';
 
 /**
  * Cor média dos mapas de cor das texturas de vegetação empacotadas no app (`/texturas-vegetacao/`). Serve de cor de
@@ -31,6 +32,7 @@ export const CORES_DAS_TEXTURAS_VEGETACAO: Readonly<Record<string, string>> = {
   'texturas-vegetacao/folha_samambaia.png': '#528a2d',
   'texturas-vegetacao/foliolo_palmeira_imperial.png': '#4f7c25',
   'texturas-vegetacao/fronde_palmeira_fina.png': '#4f7c2a',
+  ...CORES_DAS_TEXTURAS_NOVAS,
 };
 
 /** Cor de reserva de uma textura de vegetação; sem textura conhecida, usa a cor dada. */
