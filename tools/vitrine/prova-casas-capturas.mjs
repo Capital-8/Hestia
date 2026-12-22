@@ -3,6 +3,7 @@
 // (câmera calculada pela caixa envolvente do projeto) e perspectiva de dentro da sala a 1,6 m. Encerra o servidor
 // e o navegador ao fim (por PID).
 //   node tools/vitrine/prova-casas-capturas.mjs [id ...]
+// Variáveis: PROVA_CASAS_DIR (pasta), PROVA_CASAS_SEM_GPU=1 (desenha o 3D por software).
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -184,7 +185,9 @@ try {
   browser = await chromium.launch({
     executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome',
     headless: true,
-    args: ['--no-sandbox', '--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=vulkan', '--enable-features=Vulkan', '--enable-unsafe-webgpu'],
+    args: process.env.PROVA_CASAS_SEM_GPU
+      ? ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
+      : ['--no-sandbox', '--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=vulkan', '--enable-features=Vulkan', '--enable-unsafe-webgpu'],
   });
   const page = await browser.newPage({ viewport: { width: 1800, height: 1500 } });
   page.on('pageerror', (e) => console.log('pageerror', e.message.slice(0, 200)));
