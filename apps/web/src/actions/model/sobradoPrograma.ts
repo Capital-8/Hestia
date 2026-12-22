@@ -38,7 +38,7 @@ import { planejarSobrado, type FormatoEscadaSobrado } from './layoutSobrado.ts';
 import { montarPlanoEscadaSobrado, type PlanoEscadaSobrado } from './layoutSobradoAux.ts';
 import { anexarTelhado, materializarPavimento, tipoParedeSegura } from './plantaMaterializar.ts';
 import type { Trecho } from './projeto/geometria.ts';
-import { materializarPlano, vigasDeTransicao } from './projeto/materializar.ts';
+import { destacarEntrada, materializarPlano, vigasDeTransicao } from './projeto/materializar.ts';
 import { CAMPOS_PROGRAMA, comprimentoEscadaU, escolherSolucao } from './projeto/programa.ts';
 import { contagens, linhasDeAmbientes, resumoDaCasa } from './projeto/resultado.ts';
 
@@ -236,6 +236,16 @@ function criarSobradoGerado(ctx: Parameters<ActionDef['run']>[0], params: Readon
     commands,
     { levelId: terreo.id, altura, pavimento: baixo, geometria: geometrias[0]!, pilares: resTer.pilares },
     { levelId: superior.id, geometria: geometrias[1]! },
+    escolha.desloca,
+  );
+
+  destacarEntrada(
+    sim,
+    commands,
+    [
+      { levelId: terreo.id, geometria: geometrias[0]!, comodos: baixo.comodos },
+      { levelId: superior.id, geometria: geometrias[1]!, comodos: alto.comodos },
+    ],
     escolha.desloca,
   );
 

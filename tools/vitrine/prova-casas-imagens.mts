@@ -40,7 +40,8 @@ async function gerar(caso: Caso): Promise<Project> {
   }
   for (const nivel of ensaio.levels) {
     if (Object.values(ensaio.elements).some((e) => e.kind === 'wall' && e.levelId === nivel.id)) {
-      await rodar('cotas.automaticas', { levelId: nivel.id, lados: 'todos', aberturas: false, internas: true, escala: 50 });
+      // Duas linhas por lado: eixos das paredes e total.
+      await rodar('cotas.automaticas', { levelId: nivel.id, lados: 'todos', aberturas: false, internas: false, geometria: false, contornos: false, espessura: 'eixo' });
     }
   }
   return ensaio;

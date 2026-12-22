@@ -176,6 +176,8 @@ function ocupar(ocupados: Map<string, Ocupado[]>, t: Trecho, centro: number, lar
   ocupados.set(t.chave, lista);
 }
 
+const SOCIAL_DE_FRENTE: ReadonlySet<UsoAmbiente> = new Set(['sala', 'quarto']);
+
 /** Área de janela recomendada e tipos candidatos por uso. */
 function regraJanela(uso: UsoAmbiente, area: number): { alvo: number; tipos: readonly TipoJanela[]; max: number } | null {
   if (uso === 'sala' || uso === 'jantar') return { alvo: area / 7, tipos: JANELAS_SALA, max: 3 };
@@ -249,7 +251,11 @@ export function geometriaDe(pav: PavimentoPlano, vaoEscada?: Ret): GeometriaPavi
   const comEscada = (): Map<string, Ocupado[]> =>
     new Map(trechos.map((t) => [t.chave, [...(ocupados.get(t.chave) ?? []), ...(daEscada.get(t.chave) ?? [])]] as const));
 
+  const frente = Math.min(...pav.comodos.flatMap((c) => c.rets.map((r) => r.y0)));
   for (const l of pav.ligacoes) {
+    // A entrada pela sala quer a fachada da frente; a saída de serviço pela cozinha, os lados e os fundos.
+    const peso = l.b !== 'exterior' || l.tipo !== 'entrada' ? 0 : l.a === 'sala' ? 1 : -1;
+    const daFrente = (t: Trecho): number => (Math.abs(t.a.y - frente) < EPS && Math.abs(t.b.y - frente) < EPS ? peso : 0);
     if (l.tipo === 'aberta') {
       // Passagem aberta pede lado comum: sem ele o ambiente fica sem acesso.
       const junta = trechos.some((t) => comprimento(t) >= 0.6 && ((t.entre[0] === l.a && t.entre[1] === l.b) || (t.entre[0] === l.b && t.entre[1] === l.a)));
@@ -272,7 +278,10 @@ export function geometriaDe(pav: PavimentoPlano, vaoEscada?: Ret): GeometriaPavi
         };
       })
       .filter((c) => c.vao.ate - c.vao.de >= larguraVao + 0.02)
-      .sort((x, y) => Number(y.noInicio || y.noFim) - Number(x.noInicio || x.noFim) || y.vao.ate - y.vao.de - (x.vao.ate - x.vao.de));
+      .sort(
+        (x, y) =>
+          daFrente(y.t) - daFrente(x.t) || Number(y.noInicio || y.noFim) - Number(x.noInicio || x.noFim) || y.vao.ate - y.vao.de - (x.vao.ate - x.vao.de),
+      );
     if (!candidatos[0]) {
       if (!l.opcional) falhas.push(l);
       continue;
@@ -308,6 +317,7 @@ export function geometriaDe(pav: PavimentoPlano, vaoEscada?: Ret): GeometriaPavi
     const uso = usoDe.get(outro);
     return uso === 'varanda' ? 1 : uso === 'garagem' ? 2 : -1;
   };
+  const naFrente = (t: Trecho): boolean => Math.abs(t.a.y - frente) < EPS && Math.abs(t.b.y - frente) < EPS;
   for (const c of pav.comodos) {
     const regra = regraJanela(c.uso, areaComodo(c));
     if (!regra) continue;
@@ -319,7 +329,8 @@ export function geometriaDe(pav: PavimentoPlano, vaoEscada?: Ret): GeometriaPavi
         .map((t) => ({ t, vao: livre(t, ocupados), peso: ladoDeFora(t, c.chave) }))
         .map((v) => ({ ...v, cabe: v.vao.ate - v.vao.de }))
         .filter((v) => v.cabe >= regra.tipos[regra.tipos.length - 1]!.largura + 0.1)
-        .sort((x, y) => x.peso - y.peso || y.cabe - x.cabe);
+        // A primeira janela de sala e quarto compõe a fachada da frente, quando há parede livre ali.
+        .sort((x, y) => x.peso - y.peso || (n === 0 && SOCIAL_DE_FRENTE.has(c.uso) ? Number(naFrente(y.t)) - Number(naFrente(x.t)) : 0) || y.cabe - x.cabe);
       const vaga = vagas[0];
       if (!vaga) break;
       const falta = regra.alvo - area;

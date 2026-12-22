@@ -416,3 +416,53 @@ export function vigasDeTransicao(
   }
   return vigas;
 }
+
+const MATERIAL_DESTAQUE = 'mat_madeira';
+
+/** Revestimento de destaque no volume da entrada (o pano da porta, na largura da sala), para a fachada não ficar lisa. */
+export function destacarEntrada(
+  sim: Project,
+  commands: Command[],
+  pavimentos: readonly { levelId: string; geometria: GeometriaPavimento; comodos: PavimentoPlano['comodos'] }[],
+  desloca: Vec2,
+): void {
+  if (!sim.materials[MATERIAL_DESTAQUE]) return;
+  const porta = pavimentos[0]?.geometria.portas.find((d) => d.tipo === 'entrada' && d.destino === 'sala');
+  if (!porta) return;
+  const deitada = Math.abs(porta.trecho.a.y - porta.trecho.b.y) < 1e-6;
+  const [linha, eixo] = deitada ? (['y', 'x'] as const) : (['x', 'y'] as const);
+  const fixo = porta.trecho.a[linha];
+  const meioDaPorta = { x: porta.trecho.a.x, y: porta.trecho.a.y };
+  meioDaPorta[eixo] += porta.posicao;
+  const sala = pavimentos[0]!.comodos.find((c) => c.chave === 'sala');
+  const naSala = (d: number): boolean => {
+    const q = { ...meioDaPorta, [linha]: fixo + d * 0.3 };
+    return sala?.rets.some((r) => q.x > r.x0 && q.x < r.x1 && q.y > r.y0 && q.y < r.y1) === true;
+  };
+  // Sentido para fora ao longo do eixo perpendicular ao pano.
+  const fora = naSala(1) ? -1 : 1;
+  const [de, ate] = deitada ? (['x0', 'x1'] as const) : (['y0', 'y1'] as const);
+  const daSala = { de: Math.min(...(sala?.rets ?? []).map((r) => r[de])), ate: Math.max(...(sala?.rets ?? []).map((r) => r[ate])) };
+  for (const pav of pavimentos) {
+    const trechos = pav.geometria.trechos.filter((t) => {
+      if (t.tipo !== 'externa' || Math.abs(t.a[linha] - fixo) > 0.05 || Math.abs(t.b[linha] - fixo) > 0.05) return false;
+      const centro = (t.a[eixo] + t.b[eixo]) / 2;
+      if (centro < daSala.de || centro > daSala.ate) return false;
+      const q = { x: (t.a.x + t.b.x) / 2, y: (t.a.y + t.b.y) / 2 };
+      q[linha] += fora * 0.3;
+      return !pav.comodos.some((c) => !ehAberto(c.uso) && c.rets.some((r) => q.x > r.x0 && q.x < r.x1 && q.y > r.y0 && q.y < r.y1));
+    });
+    for (const parede of Object.values(sim.elements)) {
+      if (parede.kind !== 'wall' || parede.levelId !== pav.levelId) continue;
+      if (Math.abs(parede.a[linha] - fixo - desloca[linha]) > 0.05 || Math.abs(parede.b[linha] - fixo - desloca[linha]) > 0.05) continue;
+      const meio = (parede.a[eixo] + parede.b[eixo]) / 2 - desloca[eixo];
+      if (!trechos.some((t) => meio > Math.min(t.a[eixo], t.b[eixo]) && meio < Math.max(t.a[eixo], t.b[eixo]))) continue;
+      // A face externa fica à esquerda de a→b, salvo parede invertida.
+      const esquerda = deitada ? Math.sign(parede.b.x - parede.a.x) * fora : -Math.sign(parede.b.y - parede.a.y) * fora;
+      const externa = (esquerda > 0) !== (parede.flipped === true);
+      const cmd: Command = { type: 'setFacePaint', elementId: parede.id, entry: { face: externa ? 'sideExt' : 'sideInt', layer: 'all', materialId: MATERIAL_DESTAQUE } };
+      applyCommand(sim, cmd);
+      commands.push(cmd);
+    }
+  }
+}

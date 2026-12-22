@@ -25,10 +25,12 @@ interface Peca {
   onde: 'parede' | 'canto' | 'meio';
   /** Folga livre exigida à volta (m), além da própria caixa. */
   folga?: number;
-  /** Encostar ao lado desta peça já colocada ou de frente para ela. */
+  /** Encostar ao lado desta peça já colocada. */
   junto?: string;
-  frente?: string;
-  alternativa?: string;
+  /** Peça que só entra se esta couber de frente para ela (sofá e rack se decidem juntos). */
+  par?: Peca;
+  /** Sem lugar no ambiente, uma mesa de parede vai para o cômodo com este uso. */
+  senaoEm?: string;
 }
 
 const PECAS: Record<string, Peca[]> = {
@@ -39,10 +41,9 @@ const PECAS: Record<string, Peca[]> = {
     { familia: 'fam_criado_mudo', onde: 'parede', junto: 'fam_cama' },
   ],
   sala: [
-    { familia: 'fam_sofa', larguras: [2000, 1600, 1400], onde: 'parede' },
-    { familia: 'fam_rack', larguras: [1800, 1400, 1100], onde: 'parede', frente: 'fam_sofa' },
+    { familia: 'fam_rack', larguras: [1800, 1400, 1100], onde: 'parede', par: { familia: 'fam_sofa', larguras: [2000, 1600, 1400], onde: 'meio' } },
   ],
-  jantar: [{ familia: 'fam_mesa_cadeiras', larguras: [1600, 1200], onde: 'meio', folga: 0.2 }],
+  jantar: [{ familia: 'fam_mesa_cadeiras', larguras: [1600, 1200, 900], onde: 'meio', folga: 0.35, senaoEm: 'cozinha' }],
   cozinha: [
     { familia: 'fam_geladeira', onde: 'canto' },
     { familia: 'fam_base_pia', larguras: [1200, 800], onde: 'parede' },
@@ -176,7 +177,9 @@ export function mobiliar(p: Project, newId: (prefixo: string) => string): { comm
       ? { x0: Math.min(...degraus.map((q) => q.x)) - 0.1, y0: Math.min(...degraus.map((q) => q.y)) - 0.8, x1: Math.max(...degraus.map((q) => q.x)) + 0.1, y1: Math.max(...degraus.map((q) => q.y)) + 0.8 }
       : null;
 
-    for (const sala of resolveRooms(p, nivel.id)) {
+    const pendentes: { uso: string; peca: Peca }[] = [];
+    const salas = resolveRooms(p, nivel.id).sort((a, b) => Number(usosDe(a.name).includes('cozinha')) - Number(usosDe(b.name).includes('cozinha')));
+    for (const sala of salas) {
       if (!sala.polygon) continue;
       const anel = sala.polygon[0]!.slice() as unknown as Pt[];
       const proibido: Caixa[] = escada ? [escada] : [];
@@ -213,13 +216,13 @@ export function mobiliar(p: Project, newId: (prefixo: string) => string): { comm
       const bbox = { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
       const postas: Posta[] = [];
 
-      for (const peca of usosDe(sala.name).flatMap((u) => PECAS[u] ?? [])) {
-        const familia = BIBLIOTECA_BASE.find((f) => f.id === peca.familia);
-        if (!familia) throw new Error(`família ausente: ${peca.familia}`);
-        let melhor: { nota: number; values: Record<string, number>; x: number; y: number; rotation: number; caixa: Caixa; n: Pt } | null = null;
+      type Lugar = { nota: number; values: Record<string, number>; x: number; y: number; rotation: number; caixa: Caixa; n: Pt };
+      /** Lugares válidos da peça, do melhor para o pior, na primeira largura que tiver algum. */
+      const lugares = (peca: Peca, familia: Familia, alvo?: Posta): Lugar[] => {
         for (const L of peca.larguras ?? [0]) {
           const values: Record<string, number> = L ? { L } : {};
           const local = caixaLocal(familia, nivel.id, values);
+          const achados: Lugar[] = [];
           const tentar = (n: Pt, encosto: (c: Caixa) => { dx: number; dy: number }, extra: number): void => {
             const rotation = Math.atan2(n.x, -n.y);
             const cos = Math.cos(rotation);
@@ -236,24 +239,20 @@ export function mobiliar(p: Project, newId: (prefixo: string) => string): { comm
             let nota = extra;
             const perto = postas.find((q) => q.familia === peca.junto);
             if (perto) nota -= 10 * Math.hypot(Math.max(0, perto.caixa.x0 - caixa.x1, caixa.x0 - perto.caixa.x1), Math.max(0, perto.caixa.y0 - caixa.y1, caixa.y0 - perto.caixa.y1)) + (perto.n.x * n.x + perto.n.y * n.y > 0.9 ? 0 : 5);
-            const alvo = postas.find((q) => q.familia === peca.frente);
             if (alvo) {
               const a = { x: (alvo.caixa.x0 + alvo.caixa.x1) / 2, y: (alvo.caixa.y0 + alvo.caixa.y1) / 2 };
               const adiante = (c.x - a.x) * alvo.n.x + (c.y - a.y) * alvo.n.y;
               const desvio = Math.abs((c.x - a.x) * alvo.n.y - (c.y - a.y) * alvo.n.x);
-              const oposto = alvo.n.x * n.x + alvo.n.y * n.y < -0.9;
-              if (adiante <= 0) return;
-              nota += (oposto ? 20 : 0) - desvio * 6 - Math.max(0, adiante - 3.5) * 3;
+              if (alvo.n.x * n.x + alvo.n.y * n.y > -0.9 || adiante < 1.6 || adiante > 3.8 || desvio > 0.5) return;
+              nota = -desvio * 6 - Math.abs(adiante - 2.6);
             }
-            if (!melhor || nota > melhor.nota) melhor = { nota, values, x: dx, y: dy, rotation, caixa, n };
+            achados.push({ nota, values, x: dx, y: dy, rotation, caixa, n });
           };
           if (peca.onde === 'meio') {
-            for (const n of [{ x: 0, y: -1 }, { x: 1, y: 0 }]) {
+            const meio = { x: (bbox.x0 + bbox.x1) / 2, y: (bbox.y0 + bbox.y1) / 2 };
+            for (const n of alvo ? [{ x: -alvo.n.x, y: -alvo.n.y }] : [{ x: 0, y: -1 }, { x: 1, y: 0 }]) {
               for (let x = bbox.x0; x <= bbox.x1; x += 0.15) {
-                for (let y = bbox.y0; y <= bbox.y1; y += 0.15) {
-                  const meio = { x: (bbox.x0 + bbox.x1) / 2, y: (bbox.y0 + bbox.y1) / 2 };
-                  tentar(n, (r) => ({ dx: x - r.x0, dy: y - r.y0 }), -Math.hypot(x - meio.x, y - meio.y));
-                }
+                for (let y = bbox.y0; y <= bbox.y1; y += 0.15) tentar(n, (r) => ({ dx: x - r.x0, dy: y - r.y0 }), -Math.hypot(x - meio.x, y - meio.y));
               }
             }
           } else {
@@ -267,24 +266,64 @@ export function mobiliar(p: Project, newId: (prefixo: string) => string): { comm
                 const sobraPontas = Math.min(s - meia, e.L - s - meia);
                 if (sobraPontas < -0.01) continue;
                 // Canto quer a ponta; parede quer o meio do pano mais comprido.
-                const extra = peca.onde === 'canto' ? -sobraPontas * 3 : e.L * 0.3 - Math.abs(s - e.L / 2);
-                tentar(e.n, encosto, extra);
+                tentar(e.n, encosto, peca.onde === 'canto' ? -sobraPontas * 3 : e.L * 0.3 - Math.abs(s - e.L / 2));
               }
             }
           }
-          if (melhor) break;
+          if (achados.length) return achados.sort((x, y) => y.nota - x.nota);
         }
-        const escolhida = melhor as { values: Record<string, number>; x: number; y: number; rotation: number; caixa: Caixa; n: Pt } | null;
-        if (!escolhida) {
-          semLugar.push(`${nivel.name} / ${sala.name}: ${familia.nome}`);
-          continue;
-        }
+        return [];
+      };
+      const familiaDe = (id: string): Familia => {
+        const familia = BIBLIOTECA_BASE.find((f) => f.id === id);
+        if (!familia) throw new Error(`família ausente: ${id}`);
+        return familia;
+      };
+      const por = (familia: Familia, l: Lugar): Posta => {
         carregar(sim, familia, aplicar);
         aplicar({
           type: 'addComponent',
-          component: { id: newId('cm'), kind: 'component', familyId: familia.id, typeId: null, levelId: nivel.id, x: escolhida.x, y: escolhida.y, z: 0, rotation: escolhida.rotation, mirrored: false, mark: '', ...(Object.keys(escolhida.values).length ? { values: escolhida.values } : {}) },
+          component: { id: newId('cm'), kind: 'component', familyId: familia.id, typeId: null, levelId: nivel.id, x: l.x, y: l.y, z: 0, rotation: l.rotation, mirrored: false, mark: '', ...(Object.keys(l.values).length ? { values: l.values } : {}) },
         });
-        postas.push({ familia: familia.id, caixa: escolhida.caixa, n: escolhida.n });
+        const posta = { familia: familia.id, caixa: l.caixa, n: l.n };
+        postas.push(posta);
+        return posta;
+      };
+
+      const usos = usosDe(sala.name);
+      const extras = pendentes.filter((x) => usos.includes(x.uso));
+      for (const peca of [...usos.flatMap((u) => PECAS[u] ?? []), ...extras.flatMap((): Peca[] => [
+        { familia: 'fam_mesa', larguras: [900, 700], onde: 'parede' },
+        { familia: 'fam_cadeira', onde: 'meio', junto: 'fam_mesa' },
+        { familia: 'fam_cadeira', onde: 'meio', junto: 'fam_mesa' },
+      ])]) {
+        const familia = familiaDe(peca.familia);
+        const opcoes = lugares(peca, familia);
+        if (peca.par) {
+          const outra = familiaDe(peca.par.familia);
+          let colocado = false;
+          for (let i = 0; i < opcoes.length; i += 4) {
+            const l = opcoes[i]!;
+            const posta = { familia: familia.id, caixa: l.caixa, n: l.n };
+            postas.push(posta);
+            const frente = lugares(peca.par, outra, posta)[0];
+            postas.pop();
+            if (!frente) continue;
+            const a = por(familia, l);
+            const b = por(outra, frente);
+            // Área de estar: nada entra entre o sofá e o rack.
+            proibido.push({ x0: Math.min(a.caixa.x0, b.caixa.x0), y0: Math.min(a.caixa.y0, b.caixa.y0), x1: Math.max(a.caixa.x1, b.caixa.x1), y1: Math.max(a.caixa.y1, b.caixa.y1) });
+            colocado = true;
+            break;
+          }
+          if (colocado) continue;
+          semLugar.push(`${nivel.name} / ${sala.name}: ${outra.nome} de frente para ${familia.nome}`);
+          const solta = lugares({ ...peca.par, onde: 'parede' }, outra)[0];
+          if (solta) por(outra, solta);
+        }
+        if (opcoes[0]) por(familia, opcoes[0]);
+        else if (peca.senaoEm) pendentes.push({ uso: peca.senaoEm, peca });
+        else semLugar.push(`${nivel.name} / ${sala.name}: ${familia.nome}`);
       }
     }
   }

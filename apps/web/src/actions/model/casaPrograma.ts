@@ -8,7 +8,7 @@ import { ActionError, type ActionDef, type ActionResult, type JsonValue, type Pa
 import { type Command, type Project, type RoofShape } from '@hestia/model';
 import { PONTO_SCHEMA, afirmarSemErrosNovos, booleano, lerProjeto, nivelDe, numeroOpcional, texto, tipoDe } from './common.ts';
 import { anexarTelhado, tipoParedeSegura, type TiposConstrucao } from './plantaMaterializar.ts';
-import { materializarPlano } from './projeto/materializar.ts';
+import { destacarEntrada, materializarPlano } from './projeto/materializar.ts';
 import { CAMPOS_PROGRAMA, escolherSolucao } from './projeto/programa.ts';
 import { contagens, linhasDeAmbientes, resumoDaCasa } from './projeto/resultado.ts';
 
@@ -86,6 +86,7 @@ function criarCasa(ctx: Parameters<ActionDef['run']>[0], params: Readonly<Record
     tipos: tiposDeConstrucao(p, params),
     coberto: pavimento.comodos.flatMap((c) => c.rets),
   });
+  destacarEntrada(sim, commands, [{ levelId: nivel.id, geometria: geometrias[0]!, comodos: pavimento.comodos }], escolha.desloca);
 
   const telhado = telhadoDe(p, params, mat.contorno.length);
   const telhadoId = telhado
