@@ -718,10 +718,6 @@ export interface SlabSlope {
 }
 
 /**
- * Laje (Revit: Floor estrutural / ArchiCAD: Slab). Mesma lógica do piso (contorno + furos, topo na cota do nível mais
- * `heightOffset`, camadas descendo), com inclinação opcional da face superior e tipos próprios.
- */
-/**
  * Direção da armadura principal da laje. `borda`: paralela à aresta `borda` do contorno (de `borda` a `borda + 1`);
  * `viga`: paralela à viga `vigaId`; `automatica`: no menor vão; `angulo`: `graus` anti-horário a partir do X do projeto.
  * Em `borda` e `viga`, `graus` é a reserva usada quando a referência some.
@@ -735,6 +731,10 @@ export interface DirecaoArmaduraLaje {
   perpendicular?: boolean;
 }
 
+/**
+ * Laje (Revit: Floor estrutural / ArchiCAD: Slab). Mesma lógica do piso (contorno + furos, topo na cota do nível mais
+ * `heightOffset`, camadas descendo), com inclinação opcional da face superior e tipos próprios.
+ */
 export interface Slab {
   id: Id;
   kind: 'slab';

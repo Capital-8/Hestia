@@ -198,4 +198,3 @@ export function direcaoNaCopia(d: DirecaoArmaduraLaje, idMap: Readonly<Record<Id
   if (nova) return { ...d, vigaId: nova };
   return { modo: 'angulo', graus: normalizarGrausDirecao((d.graus ?? 0) + (d.perpendicular ? 90 : 0)) };
 }
-
