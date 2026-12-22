@@ -200,7 +200,8 @@ pub fn cloud_lighting_from_celestial(settings: &RenderSettings, celestial: &Cele
     let moon_i = (settings.atmosphere.sun.moon_intensity as f32).max(0.0) * settings.sun_intensity();
     if sun_elev_deg < -0.8 {
         let dep = (-sun_elev_deg - 0.8).max(0.0);
-        let twi_keep = (-0.85 * dep).exp();
+        let dep_smooth = (dep * dep) / (dep + 1.8);
+        let twi_keep = (-1.15 * dep_smooth).exp();
         let twi_gone = 1.0 - twi_keep;
         let airglow_c = [0.0055 * twi_gone, 0.0095 * twi_gone, 0.022 * twi_gone];
         let e_moon = celestial.moon.illuminance_lux as f32 * moon_i;

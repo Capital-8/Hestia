@@ -637,7 +637,8 @@ fn sky_seen_radiance(dir: vec3<f32>, sun: vec3<f32>) -> SkySeen {
     var moon_halo = vec3<f32>(0.0);
     if (astro.night_params.w > 0.5) {
         let sun_dep_deg = max(-asin(clamp(sun.z, -1.0, 1.0)) * 57.29578 - 1.0, 0.0);
-        let twi_fade = exp(-1.25 * sun_dep_deg) * smoothstep(-0.32, -0.16, sun.z);
+        let dep_smooth = (sun_dep_deg * sun_dep_deg) / (sun_dep_deg + 2.2);
+        let twi_fade = exp(-0.92 * dep_smooth) * smoothstep(-0.32, -0.16, sun.z);
         let obsc = clamp(astro.eclipse_extra.y, 0.0, 1.0);
         let ecl_dim = select(1.0, max(1.0 - 0.99984 * pow(obsc, 1.35), 0.00016), obsc > 0.001);
         sky_rgb *= twi_fade * ecl_dim;
@@ -712,7 +713,8 @@ fn fs_sky_octa(in: VsOut) -> @location(0) vec4<f32> {
     sky_rgb = sunset_warmth_impl(layered_zenith(sky_rgb, dir, sun), dir, sun, true);
     if (astro.night_params.w > 0.5) {
         let sun_dep_deg = max(-asin(clamp(sun.z, -1.0, 1.0)) * 57.29578 - 1.0, 0.0);
-        let twi_fade = exp(-1.25 * sun_dep_deg) * smoothstep(-0.34, -0.18, sun.z);
+        let dep_smooth = (sun_dep_deg * sun_dep_deg) / (sun_dep_deg + 2.2);
+        let twi_fade = exp(-0.92 * dep_smooth) * smoothstep(-0.34, -0.18, sun.z);
         let obsc = clamp(astro.eclipse_extra.y, 0.0, 1.0);
         let ecl_dim = select(1.0, max(1.0 - 0.9985 * pow(obsc, 1.35), 0.0015), obsc > 0.001);
         sky_rgb *= twi_fade * ecl_dim;

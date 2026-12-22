@@ -331,6 +331,11 @@ fn settings_with_scene_wind<'a>(
     std::borrow::Cow::Owned(s)
 }
 
+fn night_ramp_for_sun_elev(sun_elev_deg: f32) -> f32 {
+    let t = ((-sun_elev_deg - 1.0) / 11.0).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
 fn compute_frame_sky(settings: &RenderSettings, scene_lights: &[render_core::scene::SceneLight]) -> FrameSkyState {
     let celestial = CelestialState::from_settings(settings);
     let mut atm_sky = SkyParams::from_settings(settings);
@@ -361,7 +366,8 @@ fn compute_frame_sky(settings: &RenderSettings, scene_lights: &[render_core::sce
     let moon_up = ((moon_elev_deg + 0.3) / 1.0).clamp(0.0, 1.0);
     let sun_gone = ((-sun_elev_deg - 0.8) / 1.7).clamp(0.0, 1.0);
     let dep = (-sun_elev_deg - 0.8).max(0.0);
-    let twi_keep = (-0.85 * dep).exp();
+    let dep_smooth = (dep * dep) / (dep + 1.8);
+    let twi_keep = (-1.15 * dep_smooth).exp();
     let twi_gone = 1.0 - twi_keep;
     let e_moon = celestial.moon.illuminance_lux as f32 * moon_i;
     let moon_dir_active = sun_elev_deg < -0.8 && moon_elev_deg > -0.3 && e_moon > 0.0;
@@ -408,7 +414,7 @@ fn compute_frame_sky(settings: &RenderSettings, scene_lights: &[render_core::sce
         .with_sun_size(sun_cfg.effective_sun_size());
     let cloud_lighting = crate::atmosphere_link::cloud_lighting_from_celestial(settings, &celestial);
 
-    let night_ramp = ((-sun_elev_deg - 1.0) / 11.0).clamp(0.0, 1.0);
+    let night_ramp = night_ramp_for_sun_elev(sun_elev_deg);
     let artificial_scale = settings.artificial_light_scale();
     let max_light = scene_lights
         .iter()
@@ -448,7 +454,11 @@ fn compute_frame_sky(settings: &RenderSettings, scene_lights: &[render_core::sce
     let night_ev_cap = if night_ramp > 0.0 {
         // Preserva o breu realista da noite: lua cheia fica ~4 stops abaixo da luz do dia (~0,2 lx vs 100 000 lx).
         let moon_gain = (e_moon / 0.05).clamp(0.0, 1.0);
-        Some(if has_lamps { 2.5 } else { 1.8 + 1.1 * moon_gain })
+        let target_cap = if has_lamps { 2.5 } else { 1.8 + 1.1 * moon_gain };
+        let blend = (night_ramp / 0.45).clamp(0.0, 1.0);
+        let smooth_b = blend * blend * (3.0 - 2.0 * blend);
+        let start_cap = exposure_ev_limit_for(expo_mode, daylight).max(target_cap);
+        Some(start_cap + (target_cap - start_cap) * smooth_b)
     } else if solar_obsc > 0.92 {
         // Totalidade solar: evita que a auto-exposição em telefoto clareie o fundo para cinza claro.
         Some(0.8)
@@ -488,10 +498,10 @@ fn compute_frame_sky(settings: &RenderSettings, scene_lights: &[render_core::sce
     let day_ev_bias = -0.70 * day_k * (1.0 - sunset_k);
     let auto_ev_bias = sunset_ev_bias + night_lamp_ev_bias + day_ev_bias;
     let sky_moon_boost = if has_lamps {
-        let t = ((night_ramp - 0.55) / 0.35).clamp(0.0, 1.0);
+        let t = ((night_ramp - 0.55) / 0.45).clamp(0.0, 1.0);
         let s = t * t * (3.0 - 2.0 * t);
         let moon_k = if moon_dir_active { moon_up } else { 0.0 };
-        1.0 + (18.0 + 16.0 * moon_k) * s
+        (1.0 + 18.0 + 16.0 * moon_k).powf(s)
     } else {
         1.0
     };
@@ -2843,7 +2853,7 @@ impl FrameGraph {
     pub fn pre_exp_stops_for_settings(scene: &SceneSnapshot, settings: &RenderSettings) -> f32 {
         let celestial = render_atmosphere::astronomy::CelestialState::from_settings(settings);
         let sun_elev_deg = celestial.sun.elevation_apparent_rad.to_degrees() as f32;
-        let night_ramp = ((-sun_elev_deg - 1.0) / 11.0).clamp(0.0, 1.0);
+        let night_ramp = night_ramp_for_sun_elev(sun_elev_deg);
         let artificial_scale = settings.artificial_light_scale();
         let max_light = scene
             .lights
@@ -10195,11 +10205,63 @@ mod casa_vitrine_v4_tests {
         for (date, h_start, h_end) in [("2026-01-03", 18.0_f64, 20.5_f64), ("2026-01-04", 4.5_f64, 6.5_f64)] {
             settings.atmosphere.date = date.to_owned();
             let steps = ((h_end - h_start) / 0.05).round() as usize;
-            let mut prev_ddgi: Option<(f64, f32)> = None;
+                let mut prev_ddgi: Option<(f64, f32)> = None;
+            let mut prev_cap: Option<(f64, f32)> = None;
+            let mut prev_sky_boost: Option<(f64, f32)> = None;
+            let mut prev_pre_stops: Option<(f64, f32)> = None;
+            let dummy_scene = SceneSnapshot {
+                contract: "render-scene/1.3".to_owned(),
+                project_id: "teste-crepusculo".to_owned(),
+                project_name: String::new(),
+                revision: 1,
+                units: render_core::scene::SceneUnits::default(),
+                axes: render_core::scene::SceneAxes::default(),
+                scene_hash: render_core::scene::SceneHash::sha256(String::new()),
+                entities: Vec::new(),
+                materials: Vec::new(),
+                textures: Vec::new(),
+                lights: lamps.to_vec(),
+                camera: Camera::default(),
+                terrain: render_core::scene::Terrain::default(),
+                visibility: render_core::scene::Visibility::default(),
+                overrides: std::collections::BTreeMap::new(),
+            };
             for step in 0..=steps {
                 let h = h_start + step as f64 * 0.05;
                 settings.atmosphere.time_of_day = h;
                 let cur = compute_frame_sky(&settings, &lamps);
+                let helper_pre = FrameGraph::pre_exp_stops_for_settings(&dummy_scene, &settings);
+                assert!(
+                    (helper_pre - cur.pre_exp_stops).abs() < 1e-4,
+                    "pre_exp_stops_for_settings divergiu de compute_frame_sky em {date} {h:.2}h: {helper_pre} vs {}",
+                    cur.pre_exp_stops
+                );
+                if let Some(cap) = cur.night_ev_cap {
+                    if let Some((ph, p_cap)) = prev_cap {
+                        assert!(
+                            (cap - p_cap).abs() < 0.5,
+                            "degrau de night_ev_cap ({date}) entre {ph:.2}h e {h:.2}h: {p_cap} -> {cap}"
+                        );
+                    }
+                    prev_cap = Some((h, cap));
+                }
+                if let Some((ph, p_stops)) = prev_pre_stops {
+                    assert!(
+                        (cur.pre_exp_stops - p_stops).abs() <= 1.05,
+                        "salto abrupto de pre_exp_stops ({date}) entre {ph:.2}h e {h:.2}h: {p_stops} -> {}",
+                        cur.pre_exp_stops
+                    );
+                }
+                prev_pre_stops = Some((h, cur.pre_exp_stops));
+                let cur_boost = cur.sky_display_pre_exp / cur.pre_exp_scale.max(1e-6);
+                if let Some((ph, p_boost)) = prev_sky_boost {
+                    let ratio = cur_boost / p_boost.max(1e-6);
+                    assert!(
+                        ratio <= 2.6 && ratio >= 1.0 / 2.6,
+                        "salto abrupto de sky_moon_boost ({date}) entre {ph:.2}h e {h:.2}h: {p_boost} -> {cur_boost}"
+                    );
+                }
+                prev_sky_boost = Some((h, cur_boost));
                 let ds = ddgi_sky_params(
                     &cur.light_sky,
                     cur.atm_sky.sun_direction,
