@@ -357,8 +357,11 @@ export function resolvePontoTubo3d(
     const dominio = dominioDaFamiliaDeTubo(c.familyId, proj);
     return dominio === null || dominio === ctx.pontas.inicio.dominio;
   };
+  // Cota mudada no meio do traçado: o cursor vale no plano horizontal da cota NOVA (senão o ponto aparece deslocado do mouse).
+  const cotaNova = ehFim && inicioAbs && opcoes.cotaPedida !== undefined && !p.ctrl ? zAbsoluto(proj, nivel, opcoes.cotaPedida) : null;
   const res = pontoDoTresD(env, raio, {
-    ultimoPonto: inicioAbs,
+    ultimoPonto: cotaNova !== null && inicioAbs ? [inicioAbs[0], inicioAbs[1], cotaNova] : inicioAbs,
+    semSuperficies: cotaNova !== null && !opcoes.face,
     travarZ: p.ctrl,
     cotaPadrao: zAbsoluto(proj, nivel, padraoZ),
     toleranciaSnapM: tol,

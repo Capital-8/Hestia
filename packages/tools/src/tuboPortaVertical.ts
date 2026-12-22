@@ -1,5 +1,5 @@
-import type { RegrasConexao } from '@hestia/engine';
-import type { Project, Familia } from '@hestia/model';
+import { ligacoesDoComponenteNoMundo, resolverComponente, type RegrasConexao } from '@hestia/engine';
+import { isComponent, type Project, type Familia } from '@hestia/model';
 import type { PontoTubo } from './tuboGeometria.ts';
 import { recuosDoJoelho } from './tuboPrumada.ts';
 import { diametroExterno } from './tuboViabilidade.ts';
@@ -16,6 +16,8 @@ const HORIZONTAL_NULA = 0.001;
 /** Folga (m) e afastamento mínimo (m) entre a boca e o trecho horizontal. PROVISÓRIOS, não vêm de catálogo: CONFERIR. */
 const FOLGA = 0.02;
 const AFASTAMENTO_MINIMO = 0.1;
+/** Folga (m) a mais, somada ao maior DN, quando a boca tem DN diferente do tubo e a redução precisa caber na descida. PROVISÓRIA: CONFERIR. */
+const FOLGA_REDUCAO = 0.15;
 
 export interface EntradaPortaVertical {
   projeto: Project;
@@ -30,6 +32,14 @@ const sentido = (p: PontoTubo): number => (p.direcao && Math.abs(p.direcao[2] ??
 const presa = (p: PontoTubo): boolean => p.alvo !== null || p.derivacao === true;
 const ponto = (x: number, y: number, z: number): PontoTubo => ({ xyz: [x, y, z], alvo: null });
 
+/** Espaço (m) que a redução da boca ocupa no trecho vertical: 0 quando a boca tem o DN do tubo. */
+function espacoDaReducao(projeto: Project, p: PontoTubo, dn: number): number {
+  const dono = p.alvo ? projeto.elements[p.alvo.componentId] : undefined;
+  if (!isComponent(dono)) return 0;
+  const boca = ligacoesDoComponenteNoMundo(resolverComponente(projeto, dono), dono).find((l) => l.id === p.alvo?.ligacaoId)?.dnNominal;
+  return boca === undefined || Math.abs(boca - dn) < 0.5 ? 0 : FOLGA_REDUCAO + Math.max(boca, dn) / 1000;
+}
+
 /** Cadeia de pontos (com `a` e `b` possivelmente reposicionados) ou `null` quando o trecho já sai/chega pelo eixo. */
 export function caminhoDePortaVertical(e: EntradaPortaVertical, a: PontoTubo, b: PontoTubo): PontoTubo[] | null {
   const sa = sentido(a);
@@ -40,7 +50,7 @@ export function caminhoDePortaVertical(e: EntradaPortaVertical, a: PontoTubo, b:
   if (Math.hypot(bx - ax, by - ay) < HORIZONTAL_NULA) return null;
   const [r0, r1] = recuosDoJoelho(e.projeto, e.regras, e.dn, [0, 0, 0], [1, 0, 0], [1, 1, 0]);
   const recuo = Math.max(r0, r1);
-  const d = Math.max(3 * recuo, 2 * recuo + diametroExterno(e.familia, e.dn) / 1000 + FOLGA, AFASTAMENTO_MINIMO);
+  const d = Math.max(3 * recuo, 2 * recuo + diametroExterno(e.familia, e.dn) / 1000 + FOLGA, AFASTAMENTO_MINIMO) + espacoDaReducao(e.projeto, sa !== 0 ? a : b, e.dn);
   const queda = (e.declividade / 100) * Math.hypot(bx - ax, by - ay);
   const alem = (z: number, boca: number, s: number): number => (s > 0 ? Math.max(z, boca + d) : Math.min(z, boca - d));
   if (sa !== 0) {

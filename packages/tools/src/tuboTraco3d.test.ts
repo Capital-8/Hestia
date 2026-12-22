@@ -227,3 +227,32 @@ describe('traçado 3D — Eletroduto usa o mesmo motor', () => {
     expect(eletrodutos[0]!.y).toBeCloseTo(0, 6);
   });
 });
+
+describe('cota mudada no meio do traçado 3D', () => {
+  /** Raio inclinado a 45° que passa por `alvo`: em outro plano horizontal ele cai em outro lugar. */
+  const obliquo = (alvo: readonly [number, number, number]): PointerInfo => ({
+    ...ptr(alvo),
+    ray3d: { origem: [alvo[0], alvo[1] - 3, alvo[2] + 3], direcao: [0, Math.SQRT1_2, -Math.SQRT1_2] },
+  });
+
+  for (const familia of ['fam_pvc_soldavel_tubo_corte', 'fam_pvc_esgoto_tubo_corte']) {
+    it(`${familia}: o ponto fica sob o cursor no plano da cota nova`, () => {
+      const { ctx, t } = ambiente();
+      ctx.env.options().componentFamilyId = familia;
+      if (familia.includes('esgoto')) opcoesTubo.dn = 50;
+      t.click(obliquo([0, 0, 0]));
+      t.click(obliquo([3, 0, 0]));
+      opcoesTubo.z = 2;
+      t.click(obliquo([3, 3, 2]));
+      const pontos = comps(ctx)
+        .filter((c) => c.familyId === familia)
+        .flatMap((c) => {
+          const e = extremosDoTubo(ctx.store.project, c)!;
+          return [e.a, e.b];
+        });
+      const longe = pontos.reduce((m, p) => (p[1] > m[1] ? p : m));
+      expect(longe[1]).toBeCloseTo(3, 1);
+      expect(longe[2]).toBeCloseTo(2, 1);
+    });
+  }
+});

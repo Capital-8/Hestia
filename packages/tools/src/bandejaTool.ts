@@ -1,4 +1,5 @@
 import { TIPOS_TUBULACAO, type TipoTubulacao } from '@hestia/engine';
+import { familiaDaBiblioteca } from '@hestia/model';
 import { TuboTool, type ConfigTraco, type OpcoesTraco } from './tuboTool.ts';
 import type { ToolEnv } from './types.ts';
 
@@ -36,9 +37,10 @@ export const CONFIG_BANDEJA: ConfigTraco = {
   nome: 'Bandeja',
   hint: 'Bandeja: clique o ponto inicial e o seguinte (cada mudança de direção ganha curva; clique numa bandeja para derivar com tê; Shift trava no eixo). Esc encerra a cadeia.',
   opcoes: opcoesBandeja,
-  familiaInicial: (_fams, escolhida) => {
-    // Só famílias de eletrocalha: a escolha que ficou da ferramenta Tubo não vale aqui.
+  familiaInicial: (fams, escolhida) => {
+    // Só famílias de eletrocalha: a escolha que ficou de outra ferramenta (família conhecida que não é trecho dela) não vale aqui.
     if (ehFamiliaDeBandeja(escolhida)) return escolhida;
+    if (escolhida !== undefined && !fams?.[escolhida] && !familiaDaBiblioteca(escolhida)) return escolhida;
     return ehFamiliaDeBandeja(opcoesBandeja.familiaId) ? opcoesBandeja.familiaId : FAMILIA_BANDEJA;
   },
   luvaEmLinha: false,

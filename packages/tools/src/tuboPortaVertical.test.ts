@@ -54,6 +54,23 @@ describe('porta vertical: a saída do vaso (boca para baixo, cota 0)', () => {
   }
 });
 
+describe('porta vertical com DN diferente: a redução cabe na descida', () => {
+  beforeEach(() => Object.assign(opcoesTubo, { z: 0, declividade: 0, usarDeclividadePadrao: true, modoCota: 'subir_primeiro' }));
+
+  for (const dn of [75]) {
+    it(`vaso (DN 100) com tubo DN ${dn}: liga sem rede inconsistente`, () => {
+      opcoesTubo.dn = dn;
+      const m = cena('fam_vaso_sanitario');
+      const [x, y] = m.boca.posicaoMundo;
+      clickAt(m.t, x, y);
+      clickAt(m.t, x + 2, y);
+      expect(m.falas.filter((f) => f.includes('inconsistente'))).toEqual([]);
+      expect(erros(m)).toEqual([]);
+      expect(Object.keys((m.ctx.store.project.elements['ap'] as Component).ligacoes ?? {})).toHaveLength(1);
+    });
+  }
+});
+
 describe('captura de porta em pixels de tela', () => {
   beforeEach(() => Object.assign(opcoesTubo, { dn: 100, z: 0, declividade: 0, usarDeclividadePadrao: false }));
 
@@ -73,5 +90,19 @@ describe('captura de porta em pixels de tela', () => {
     clickAt(m.t, x + 0.075, y);
     clickAt(m.t, x + 2, y);
     expect((m.ctx.store.project.elements['ap'] as Component).ligacoes ?? {}).toEqual({});
+  });
+});
+
+describe('família deixada pela ferramenta Componente', () => {
+  it('o Tubo ignora um móvel escolhido antes e traça com um tubo', () => {
+    opcoesTubo.z = 0;
+    const ctx = makeEnv();
+    ctx.env.options().componentFamilyId = 'fam_vaso_sanitario';
+    const t = tool('tubo', ctx.env);
+    clickAt(t, 0, 0);
+    clickAt(t, 2, 0);
+    const comps = Object.values(ctx.store.project.elements).filter(isComponent);
+    expect(comps).toHaveLength(1);
+    expect(comps[0]!.familyId).not.toBe('fam_vaso_sanitario');
   });
 });
