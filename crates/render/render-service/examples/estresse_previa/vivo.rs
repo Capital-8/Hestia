@@ -292,7 +292,7 @@ pub fn main() -> i32 {
 
     // Como o app: cria o segmento shm do tamanho da janela e a prévia se anexa a ele.
     let nome = format!("hestia-render-preview-{}-{:032x}", std::process::id(), 0x57e5_u64);
-    let escritor = ShmWriter::create(&nome, Geometry::new(largura, altura).expect("geometria")).expect("shm");
+    let mut escritor = ShmWriter::create(&nome, Geometry::new(largura, altura).expect("geometria")).expect("shm");
     std::env::set_var("HESTIA_PREVIEW_SHM", &nome);
     std::env::set_var("HESTIA_PREVIEW", "shm");
 
@@ -300,7 +300,7 @@ pub fn main() -> i32 {
     let t = Instant::now();
     let mut r = PreviewRenderer::open().expect("abrir prévia (GPU)");
     println!("carga: abrir prévia (dispositivo + grafo) {:.0} ms · canal {:?}", t.elapsed().as_secs_f64() * 1e3, r.channel());
-    let leitor = ShmReader::attach(&nome).expect("leitor shm");
+    let mut leitor = ShmReader::attach(&nome).expect("leitor shm");
     let mut estado = SceneState::default();
     let mut canal = SceneChannel::desktop();
     let t = Instant::now();
@@ -349,23 +349,29 @@ pub fn main() -> i32 {
         let mut cam = camera;
         (cam.position.x, cam.position.y, cam.position.z) = (x - 7.0, y - 2.0, 2.2);
         (cam.target.x, cam.target.y, cam.target.z) = (x, y, 2.0);
-        let assentar = |r: &mut PreviewRenderer, estado: &SceneState, nome: &str, segundos: u64| {
+        let assentar = |r: &mut PreviewRenderer, leitor: &ShmReader, estado: &SceneState, nome: &str, segundos: u64| {
             let ini = Instant::now();
             while ini.elapsed() < Duration::from_secs(segundos) {
                 tick(r, estado, &cam, 1, &settings, settings_rev, settings_class.as_ref()).expect("tique");
                 std::thread::sleep(Duration::from_millis(5));
             }
-            salvar_png(&leitor, &saida.join(nome));
+            salvar_png(leitor, &saida.join(nome));
         };
-        assentar(&mut r, &estado, "1-sem-a-especie.png", 20);
+        assentar(&mut r, &leitor, &estado, "1-sem-a-especie.png", 20);
         let rev = estado.revision() + 1;
         let msg = json!({ "t": "scene.delta", "seq": 2, "sceneRevision": rev, "upserts": retidas, "removes": [] });
         canal.on_json(serde_json::from_value(msg).expect("delta"), &mut estado, 0).expect("aplicar");
         assert_eq!(estado.revision(), rev, "delta não aplicado");
-        assentar(&mut r, &estado, "2-inserida-incremental.png", 10);
+        assentar(&mut r, &leitor, &estado, "2-inserida-incremental.png", 10);
         drop(r);
+        // Segmento novo: no antigo o leitor continua vendo o último quadro do renderizador fechado, e a
+        // comparação sairia idêntica sem o grafo novo ter desenhado nada.
+        let nome_novo = format!("hestia-render-preview-{}-{:032x}", std::process::id(), 0x57e6_u64);
+        escritor = ShmWriter::create(&nome_novo, Geometry::new(largura, altura).expect("geometria")).expect("shm");
+        std::env::set_var("HESTIA_PREVIEW_SHM", &nome_novo);
         r = PreviewRenderer::open().expect("reabrir prévia");
-        assentar(&mut r, &estado, "3-mesma-cena-grafo-novo.png", 20);
+        leitor = ShmReader::attach(&nome_novo).expect("leitor shm");
+        assentar(&mut r, &leitor, &estado, "3-mesma-cena-grafo-novo.png", 20);
         drop(r);
         drop(escritor);
         return 0;
