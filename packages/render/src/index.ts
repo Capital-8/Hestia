@@ -183,6 +183,7 @@ export { labelPoint } from './plan/floors.ts';
 export { simboloPisoAntiderrapanteOps, COR_PISO_ANTIDERRAPANTE, RAIO_PISO_ANTIDERRAPANTE_MM, estatisticasSimboloPisoAntiderrapante, zerarEstatisticasSimboloPisoAntiderrapante, numeroLegendaPisoAntiderrapante } from './plan/pisoAntiderrapante.ts';
 export { estatisticasChamadaPreventivaPlanta, zerarEstatisticasChamadaPreventivaPlanta } from './plan/planComponents.ts';
 export { estatisticasTuboPlanta, zerarEstatisticasTuboPlanta, TRACEJADO_ELETRODUTO_PISO } from './plan/planTubo.ts';
+export { estatisticasConexoesPlanta, zerarEstatisticasConexoesPlanta } from '@hestia/engine';
 export { estatisticasLetrasComando, etiquetasDeComando, letrasDeComando, zerarEstatisticasLetrasComando } from './plan/planComandos.ts';
 export { risersInClimbOrder } from './stairRisers.ts';
 export { roofFootprint } from './plan/roofs.ts';

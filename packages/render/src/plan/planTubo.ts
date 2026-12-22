@@ -1,6 +1,6 @@
 import { ringArea, union, type MultiPolygon, type Ring, type Vec2 } from '@hestia/geom';
-import { corpoNaPlanta, type CorpoResolvido, type DetalhePlanta, type ResolucaoFamilia } from '@hestia/engine';
-import { classeDoEletroduto, matrizDoComponente, type Component, type ConjuntoSimbolos, type Id, type Lang, type ModoPlantaPlaca } from '@hestia/model';
+import { corpoNaPlanta, geometriaConexaoPlanta, type CorpoResolvido, type DetalhePlanta, type ResolucaoFamilia } from '@hestia/engine';
+import { classeDoEletroduto, matrizDoComponente, type Component, type ConjuntoSimbolos, type Id, type Lang, type ModoPlantaPlaca, type Project } from '@hestia/model';
 import { mix } from './color.ts';
 import { corDoPapel } from './planComponentsGeo.ts';
 import type { FillOp, LabelOp, PlanTheme, StrokeOp } from './types.ts';
@@ -56,6 +56,8 @@ export interface OpcoesTubo {
   eletrodutoEletrico?: boolean;
   /** Quadro da vista em metros do modelo (prancha/PDF): a anotação procura área livre já dentro dele. */
   quadro?: { minX: number; minY: number; maxX: number; maxY: number };
+  /** Projeto da vista (para a geometria compartilhada das conexões); ausente = só tubos pelo caminho de corpos. */
+  projeto?: Project;
 }
 
 type Forma =
@@ -245,6 +247,70 @@ function classificarParte(p: Parte, eletrico: boolean): boolean {
   return classeDoEletroduto(f.zMin, f.zMax) === 'piso';
 }
 
+/** Faixa de cota (z do mundo, como `noMundo`) dos corpos visíveis da conexão, para o tracejado do eletroduto no piso. */
+function zDosCorposDaConexao(c: Component, corpos: readonly CorpoResolvido[]): { zMin: number; zMax: number } {
+  const m = matrizDoComponente(c);
+  let zMin = Infinity;
+  let zMax = -Infinity;
+  const ver = (q: number[]): void => {
+    if (q[2]! < zMin) zMin = q[2]!;
+    if (q[2]! > zMax) zMax = q[2]!;
+  };
+  for (const corpo of corpos) {
+    const f = corpo.forma;
+    if (f.tipo === 'extrusao' || f.tipo === 'transicao' || f.tipo === 'varreduraMesclada') {
+      ver(noMundo(m, corpo, 0, 0, 0));
+      if (f.tipo !== 'varreduraMesclada') ver(noMundo(m, corpo, 0, 0, f.comprimento));
+    } else if (f.tipo === 'varredura') {
+      for (let i = 0; i + 2 < f.caminho.pontos.length; i += 3) ver(noMundo(m, corpo, f.caminho.pontos[i]!, f.caminho.pontos[i + 1]!, f.caminho.pontos[i + 2]!));
+    }
+  }
+  return Number.isFinite(zMin) && Number.isFinite(zMax) ? { zMin, zMax } : { zMin: 0, zMax: 0 };
+}
+
+/** Conexão de tubo na planta: um contorno único do gerador compartilhado (tela, folha e exportação). */
+function desenharConexaoNaPlanta(
+  c: Component,
+  res: ResolucaoFamilia,
+  corpos: readonly CorpoResolvido[],
+  theme: PlanTheme,
+  sombreado: boolean,
+  aramado: boolean,
+  opc: OpcoesTubo,
+  eletrico: boolean,
+): ResultadoTuboPlanta | null {
+  const projeto = opc.projeto;
+  const geo = projeto ? geometriaConexaoPlanta(projeto, c, res) : null;
+  if (!geo || !geo.contorno) return null;
+  const cor = theme.inkSoft;
+  const fills: FillOp[] = [];
+  const strokes: StrokeOp[] = [];
+  const labels: LabelOp[] = [];
+  const limiares: number[] = [];
+  const zr = zDosCorposDaConexao(c, corpos);
+  const dash = eletrico && classeDoEletroduto(zr.zMin, zr.zMax) === 'piso' ? { dash: TRACEJADO_ELETRODUTO_PISO } : {};
+  const maiorDe = Math.max(geo.diametroReferencia, 1e-6);
+  const zoom = opc.zoom;
+  const registrarLimiar = (z: number): void => { limiares.push(z); opc.limiar?.(z); };
+  if (zoom !== undefined) registrarLimiar(LARGURA_MIN_PX / maiorDe);
+  const simples = zoom !== undefined && maiorDe * zoom < LARGURA_MIN_PX;
+  if (simples) {
+    const pts = geo.eixo.length >= 2 ? geo.eixo : geo.contorno.slice(0, 2);
+    strokes.push({ pts, closed: false, widthPx: 1, color: cor, alpha: 1, ...dash });
+  } else {
+    if (!aramado) {
+      const corFill = sombreado ? corDoPapel(c, 'lateral') : undefined;
+      fills.push({ polygons: [[geo.contorno]], color: corFill ?? mix(theme.bg, theme.inkSoft, 0.07), alpha: corFill ? 1 : 0.85 });
+    }
+    strokes.push({ pts: geo.contorno, closed: true, widthPx: 1, color: cor, alpha: 1, ...dash });
+    if (zoom !== undefined && maiorDe * zoom >= LARGURA_EIXO_PX) {
+      registrarLimiar(LARGURA_EIXO_PX / maiorDe);
+      if (geo.eixo.length >= 2) strokes.push({ pts: geo.eixo, closed: false, widthPx: 1, color: cor, alpha: 0.5, dash: [8, 3] });
+    }
+  }
+  return { fills, strokes, labels, limiares };
+}
+
 /**
  * Fills, traços e textos do tubo/conexão na planta, ou `null` se o componente não é de corpos circulares tubo/conexão
  * (sem peças de marcenaria, sem corpo fora desses papéis). A classificação do eletroduto no piso entra no mesmo cálculo
@@ -261,7 +327,10 @@ export function tuboNaPlanta(
 ): { fills: FillOp[]; strokes: StrokeOp[]; labels: LabelOp[] } | null {
   const corpos = (res.corpos ?? []).filter((q) => corpoNaPlanta(q, detalhe));
   if (corpos.length === 0 || res.pecas.length > 0 || detalhe === 'coarse') return null;
-  if (corpos.some((q) => q.papel !== 'tubo' && q.papel !== 'conexao')) return null;
+  const papeis = new Set(corpos.map((q) => q.papel));
+  const soTuboOuConexao = [...papeis].every((q) => q === 'tubo' || q === 'conexao');
+  const conexaoComTampa = res.categoria === 'conexao_tubo' && !papeis.has('tubo') && [...papeis].every((q) => q === 'conexao' || q === 'tampa');
+  if (!soTuboOuConexao && !conexaoComTampa) return null;
   const eletrico = opc.eletrodutoEletrico ?? res.categoria === 'eletroduto';
   const categoria = res.categoria ?? '';
   const chave = chaveDoTubo(c, theme, detalhe, sombreado, aramado, opc, eletrico, categoria);
@@ -279,6 +348,22 @@ export function tuboNaPlanta(
     }
   }
   estatisticasTubo.calculos += 1;
+
+  const ehConexao = res.categoria === 'conexao_tubo' || (soTuboOuConexao ? !papeis.has('tubo') && papeis.has('conexao') : conexaoComTampa);
+  if (ehConexao) {
+    const daConexao = desenharConexaoNaPlanta(c, res as ResolucaoFamilia, corpos, theme, sombreado, aramado, opc, eletrico);
+    if (daConexao) {
+      const porChave = guardado && guardado.res === res ? guardado.porChave : new Map<string, ResultadoTuboPlanta>();
+      if (!guardado || guardado.res !== res) CACHE_TUBO_PLANTA.set(c, { res: res as ResolucaoFamilia, porChave });
+      porChave.set(chave, daConexao);
+      if (porChave.size > TETO_CACHE_TUBO_PLANTA) {
+        const maisAntiga = porChave.keys().next().value;
+        if (maisAntiga !== undefined) porChave.delete(maisAntiga);
+      }
+      return { fills: daConexao.fills, strokes: daConexao.strokes, labels: daConexao.labels };
+    }
+    return null;
+  }
 
   const m = matrizDoComponente(c);
   const partes: Parte[] = [];
