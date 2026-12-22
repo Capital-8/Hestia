@@ -117,9 +117,10 @@ describe('modelos embutidos desenham dentro do próprio bloco', () => {
   it('faixa e lateral esticam; texto com fit nunca passa da caixa', () => {
     const s = sheet({ stamp: { templateId: 'builtin:compact' }, titleBlock: { ...emptyTitleBlock(), project: 'Um nome de projeto absurdamente comprido para a caixa pequena' } });
     const f = furnitureParts(projectWith(s), s, 'pt');
-    const t = f.texts.find((x) => x.text.startsWith('Um nome'))!;
-    expect(t.sizeMm).toBeLessThan(3);
-    expect(t.text.length * t.sizeMm * 0.6).toBeLessThanOrEqual(58 + 1e-6);
+    // Quebra em linhas antes de reduzir a letra; o nome sai inteiro e cada linha cabe na caixa.
+    const lines = f.texts.filter((x) => 'Um nome de projeto absurdamente comprido para a caixa pequena'.includes(x.text) && x.text.length > 5);
+    expect(lines.map((x) => x.text).join(' ')).toBe(s.titleBlock.project);
+    for (const t of lines) expect(t.text.length * t.sizeMm * 0.6).toBeLessThanOrEqual(58 + 1e-6);
   });
 
   it('rótulos mudam com o idioma', () => {

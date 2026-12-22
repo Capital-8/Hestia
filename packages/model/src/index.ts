@@ -157,6 +157,7 @@ export * from './sectionView.ts';
 export * from './estiloDetalhamento.ts';
 export * from './annotations.ts';
 export * from './sheet.ts';
+export * from './sheetMargins.ts';
 export * from './detalhesPreventivo.ts';
 export * from './sheetCommands.ts';
 export * from './stamp.ts';

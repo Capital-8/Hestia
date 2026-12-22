@@ -141,7 +141,7 @@ let ultimo: { project: Project; chave: string; preparo: PreparoDeArraste } | nul
 
 /** O que soltar o item `id` na folha produziria. Guardado enquanto o projeto não muda (o `dragover` pergunta sem parar). */
 export function prepararArraste(project: Project, sheet: Sheet, id: Id, lang: Lang): PreparoDeArraste {
-  const chave = `${id}|${lang}|${sheet.id}|${sheet.size}|${sheet.orientation}|${sheet.margin}|${sheet.viewports.length}`;
+  const chave = `${id}|${lang}|${sheet.id}|${sheet.size}|${sheet.orientation}|${sheet.margin}|${JSON.stringify(sheet.margins ?? null)}|${sheet.viewports.length}`;
   if (ultimo?.project === project && ultimo.chave === chave) return ultimo.preparo;
   const itens = itensDoArraste(project, id, lang);
   const preparo: PreparoDeArraste = !Array.isArray(itens)

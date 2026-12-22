@@ -1,6 +1,7 @@
 import { sheetInnerBox, sheetOf, stampBoxOf, type Id, type Project, type ProjectStore, type Sheet, type SheetViewSource } from '@hestia/model';
 import { t, useI18n } from './i18n.ts';
 import { addViewportAtAction, addViewsAction, autoScaleForView, centredSpotFor, contentSizeMm, expandirRequisicoesArmadura, freeSpotFor, naturalScaleOf } from './sheetInsert.ts';
+import { tamanhoComMarcadores } from './sheetMarcadores.ts';
 
 /**
  * Lógica pura da janela "Inserir vistas" (escolha de escala e inserção): que escalas oferecer, como ler uma escala
@@ -53,7 +54,7 @@ export function previewInsert(p: Project, sheet: Sheet, view: SheetViewSource, s
   const inner = sheetInnerBox(sheet);
   const innerW = inner.x1 - inner.x0;
   const innerH = inner.y1 - inner.y0;
-  const size = contentSizeMm(p, view, scale);
+  const size = tamanhoComMarcadores(p, view, scale, contentSizeMm(p, view, scale), { w: innerW, h: innerH });
   const overflow = { w: Math.max(0, size.w - innerW), h: Math.max(0, size.h - innerH) };
   const fitsSheet = overflow.w <= EPS && overflow.h <= EPS;
   if (!fitsSheet) return { scale, size, fitsSheet, overflow, at: null, overlapsOthers: false };

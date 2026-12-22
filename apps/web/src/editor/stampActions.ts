@@ -40,6 +40,7 @@ export function sheetFromTemplate(p: Pick<Project, 'sheets' | 'name' | 'sheetVie
     size: tpl.size,
     orientation: tpl.orientation,
     margin: tpl.margin,
+    margins: tpl.margins ? { ...tpl.margins } : undefined,
     ...(tpl.paperMm ? { paperMm: { ...tpl.paperMm } } : {}),
     stamp: { templateId: tpl.stampId, ...(tpl.anchor ? { anchor: tpl.anchor } : {}) },
   };
@@ -66,6 +67,7 @@ export function applySheetTemplateAction(store: ProjectStore, sheetId: Id, templ
     size: tpl.size,
     orientation: tpl.orientation,
     margin: tpl.margin,
+    margins: tpl.margins ? { ...tpl.margins } : undefined,
     paperMm: tpl.paperMm ? { ...tpl.paperMm } : undefined,
     stamp: { templateId: tpl.stampId, ...(tpl.anchor ? { anchor: tpl.anchor } : {}) },
   });
@@ -109,6 +111,7 @@ export function sheetTemplateFromSheet(s: Sheet, name: string, id: Id = newSheet
     size: s.size,
     orientation: s.orientation,
     margin: s.margin,
+    ...(s.margins ? { margins: { ...s.margins } } : {}),
     ...(s.paperMm ? { paperMm: { ...s.paperMm } } : {}),
     stampId: s.stamp?.templateId ?? 'builtin:classic',
     ...(s.stamp?.anchor ? { anchor: s.stamp.anchor } : {}),

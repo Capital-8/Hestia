@@ -1,3 +1,4 @@
+import type { ProjectTitleData } from './sheet.ts';
 import { ehDetalhePreventivoId, valorDetalhePreventivoIssue } from './detalhesPreventivo.ts';
 import { ehArmaduraDetailPart, ehArmaduraDetailKind, resolverElementoDetalheArmadura } from './detalheArmadura.ts';
 import { newId } from './ids.ts';
@@ -20,6 +21,7 @@ export type SheetCommand =
   | { type: 'removeViewport'; sheetId: Id; id: Id }
   /** Cria ou substitui um modelo de carimbo do projeto (os embutidos não se alteram). */
   | { type: 'upsertStampTemplate'; template: StampTemplate }
+  | { type: 'setTitleData'; data: ProjectTitleData }
   /** Remove um modelo de carimbo; recusa se um modelo de prancha ou uma prancha ainda o usa. */
   | { type: 'removeStampTemplate'; id: Id }
   | { type: 'upsertSheetTemplate'; template: SheetTemplate }
@@ -157,6 +159,13 @@ export function applySheetCommand(p: Project, c: SheetCommand, lang: Lang = 'pt'
       const next: SheetViewport = { ...cur, ...c.patch, id: cur.id };
       refuse(viewportIssue(old, next, lang) ?? viewSourceIssue(p, next.view, lang));
       setSheets(p, projectSheets(p).map((s) => (s.id === c.sheetId ? { ...s, viewports: s.viewports.map((v) => (v.id === c.id ? next : v)) } : s)));
+      break;
+    }
+    case 'setTitleData': {
+      refuse(stampImageIssue(c.data.logo, lang));
+      const clean = Object.fromEntries(Object.entries(c.data).filter(([, v]) => typeof v === 'string' && v.trim() !== '')) as ProjectTitleData;
+      if (Object.keys(clean).length > 0) p.titleData = clean;
+      else delete p.titleData;
       break;
     }
     case 'upsertStampTemplate': {

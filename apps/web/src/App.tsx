@@ -47,6 +47,7 @@ import { PaneGrid } from './ui/PaneGrid.tsx';
 import { useNarrow } from './ui/useNarrow.ts';
 import { SheetDialog } from './ui/dialogs/SheetDialog.tsx';
 import { StampEditorDialog } from './ui/dialogs/StampEditorDialog.tsx';
+import { TitleDataDialog } from './ui/dialogs/TitleDataDialog.tsx';
 import { SheetTemplatesDialog } from './ui/dialogs/SheetTemplatesDialog.tsx';
 import { SheetLayoutDialog } from './ui/dialogs/SheetLayoutDialog.tsx';
 import { AddViewDialog } from './ui/dialogs/AddViewDialog.tsx';
@@ -277,6 +278,8 @@ function Dialogs(): ReactElement | null {
       return arg ? <AddViewDialog sheetId={arg} /> : null;
     case 'stampEditor':
       return <StampEditorDialog templateId={arg ?? ''} />;
+    case 'titleData':
+      return <TitleDataDialog />;
     case 'sheetTemplates':
       return <SheetTemplatesDialog sheetId={arg ?? ''} />;
     case 'sheetLayout':

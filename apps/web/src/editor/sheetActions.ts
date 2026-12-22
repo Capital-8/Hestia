@@ -1,9 +1,10 @@
-import { esquemaDeMontagemDoQuadro, newSheetId, newViewportId, areaPlanOf, planViewFor, projectSheets, sectionLineOf, sheetDimsMm, sheetInnerBox, sheetIssue, sheetOf, stampBoxOf, viewportAnchor, viewportIssue, type Command, type Id, type Project, type ProjectStore, type Sheet, type SheetViewport, type SheetViewSource } from '@hestia/model';
+import { SHEET_BINDING_MARGINS, esquemaDeMontagemDoQuadro, newSheetId, newViewportId, areaPlanOf, planViewFor, projectSheets, sectionLineOf, sheetInnerBox, sheetIssue, sheetOf, stampBoxOf, viewportAnchor, viewportIssue, type Command, type Id, type Project, type ProjectStore, type Sheet, type SheetViewport, type SheetViewSource } from '@hestia/model';
 import { areaTableLevelsSizeMm, armaduraDetailContentMm, caixaDaSecaoHorizontalPilar, computeSectionCached, buildSheetDrawList, detalhePreventivoContentMm, extensaoDaObra, familyDetailContentMm, levelBox, mepSheetSizeMm, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, tamanhoDoEsquemaDoQuadro, STAMP_W, stampHeightOf, type SheetDrawList } from '@hestia/render';
 import { exportSheetsPdf } from '@hestia/io';
 import { pdfSheetOf } from './sheetImages.ts';
 import { fmtDate, t, useI18n, type Lang } from './i18n.ts';
 import { definirEscalaDetalhamentoNaPrancha } from './detalhamentoEscalasAcoes.ts';
+import { comMarcadoresInteiros } from './sheetMarcadores.ts';
 
 /**
  * Ações sobre pranchas (decisão 0022): cada uma é um comando com desfazer. O que é função pura (número, posição, cópia)
@@ -34,6 +35,7 @@ export function newSheet(p: Pick<Project, 'sheets' | 'name' | 'sheetViewLabel'>,
     size: 'A3',
     orientation: 'landscape',
     margin: 10,
+    margins: { ...SHEET_BINDING_MARGINS },
     titleBlock: { project: p.name, client: '', author: '', date: fmtDate(lang, today), revision: '0' },
     viewports: [],
     ...(p.sheetViewLabel ? { viewLabel: { ...p.sheetViewLabel } } : {}),
@@ -131,7 +133,12 @@ export function addViewAction(store: ProjectStore, sheetId: Id, view: SheetViewS
   let vpScale = scale;
   const tamanhoDaVista = (): { w: number; h: number } => {
     if (view.kind === 'areaPlan') return areaPlanSheetSize(store.project, view.planId, vpScale);
-    if (view.kind === 'plan' || view.kind === 'section') return fitSizeMm(store.project, view, vpScale, 15) ?? defaultViewSize(s, view);
+    if (view.kind === 'plan' || view.kind === 'section') {
+      const cheio = fitSizeMm(store.project, view, vpScale, 15);
+      // Sem lugar para os marcadores de corte, vale a moldura só da obra (melhor que recusar a vista).
+      if (cheio && (cheio.w > inner.x1 - inner.x0 || cheio.h > inner.y1 - inner.y0)) return fitSizeMm(store.project, view, vpScale, 15, false) ?? cheio;
+      return cheio ?? defaultViewSize(s, view);
+    }
     if (view.kind === 'armaduraDetail') return armaduraDetailContentMm(store.project, view, vpScale);
     if (view.kind === 'familyDetail') return familyDetailContentMm(store.project, view, vpScale) ?? defaultViewSize(s, view);
     if (view.kind === 'detalhePreventivo') return detalhePreventivoContentMm(store.project, view, vpScale);
@@ -249,7 +256,7 @@ export function viewContentBoxM(p: Project, view: SheetViewSource): { w: number;
 }
 
 /** Tamanho de moldura (mm de papel) que enquadra o conteúdo na escala dada, com folga `padMm` de cada lado. */
-export function fitSizeMm(p: Project, view: SheetViewSource, scale: number, padMm = 8): { w: number; h: number } | null {
+export function fitSizeMm(p: Project, view: SheetViewSource, scale: number, padMm = 8, comMarcadores = true): { w: number; h: number } | null {
   if (view.kind === 'armaduraDetail') {
     const size = armaduraDetailContentMm(p, view, scale);
     return { w: Math.max(20, size.w + padMm * 2), h: Math.max(20, size.h + padMm * 2) };
@@ -258,7 +265,8 @@ export function fitSizeMm(p: Project, view: SheetViewSource, scale: number, padM
   if (!c) return null;
   // 1:50 → 1 m do mundo vale 20 mm de papel.
   const k = 1000 / scale;
-  return { w: Math.max(20, c.w * k + padMm * 2), h: Math.max(20, c.h * k + padMm * 2) };
+  const base = { w: Math.max(20, c.w * k + padMm * 2), h: Math.max(20, c.h * k + padMm * 2) };
+  return view.kind === 'plan' && comMarcadores ? comMarcadoresInteiros(p, view, scale, base) : base;
 }
 
 /** Caixa centrada no centro atual com o tamanho novo, encaixada na área de desenho. */
@@ -444,25 +452,38 @@ export function pranchaDaPlantaAtual(store: ProjectStore, levelId: Id, planId?: 
 }
 
 
+/** Tira a caixa de cima do selo pelo menor deslocamento (para o lado ou para cima/baixo); sem lugar, fica onde está. */
+function foraDoSelo(v: Rect, selo: Rect, inner: { x0: number; y0: number; x1: number; y1: number }): { x: number; y: number } {
+  if (!overlaps(v, selo)) return { x: v.x, y: v.y };
+  const saidas = [
+    { x: selo.x - v.w, y: v.y },
+    { x: selo.x + selo.w, y: v.y },
+    { x: v.x, y: selo.y + selo.h },
+    { x: v.x, y: selo.y - v.h },
+  ].filter((c) => c.x >= inner.x0 - 1e-6 && c.y >= inner.y0 - 1e-6 && c.x + v.w <= inner.x1 + 1e-6 && c.y + v.h <= inner.y1 + 1e-6);
+  const dist = (c: { x: number; y: number }): number => Math.abs(c.x - v.x) + Math.abs(c.y - v.y);
+  return saidas.sort((a, b) => dist(a) - dist(b))[0] ?? { x: v.x, y: v.y };
+}
+
 /**
  * Muda folha (tamanho, orientação ou margem) reencaixando as vistas na nova área de desenho, em vez de recusar quando
  * alguma ficaria fora. É um único passo de desfazer: primeiro as vistas encolhem/movem, depois a folha muda (o comando
  * `updateSheet` valida a folha nova com as vistas já dentro). Devolve a recusa, ou null quando gravou.
  */
-export function changeSheetAction(store: ProjectStore, sheetId: Id, patch: Partial<Pick<Sheet, 'size' | 'orientation' | 'margin' | 'paperMm' | 'stamp'>>): string | null {
+export function changeSheetAction(store: ProjectStore, sheetId: Id, patch: Partial<Pick<Sheet, 'size' | 'orientation' | 'margin' | 'margins' | 'paperMm' | 'stamp'>>): string | null {
   const lang = useI18n.getState().lang;
   const s = sheetOf(store.project, sheetId);
   if (!s) return t(lang, 'cvs_sheet_missing_err');
   const next: Sheet = { ...s, ...patch };
-  const dims = sheetDimsMm(next);
-  const m = next.margin;
-  const inner = { x0: m, y0: m, x1: dims.w - m, y1: dims.h - m };
+  const inner = sheetInnerBox(next);
+  const selo = stampBoxOf(store.project, next);
   const cmds: Command[] = [];
   for (const v of s.viewports) {
     const w = Math.max(5, Math.min(v.size.w, inner.x1 - inner.x0));
     const h = Math.max(5, Math.min(v.size.h, inner.y1 - inner.y0));
-    const x = Math.min(Math.max(v.at.x, inner.x0), inner.x1 - w);
-    const y = Math.min(Math.max(v.at.y, inner.y0), inner.y1 - h);
+    let x = Math.min(Math.max(v.at.x, inner.x0), inner.x1 - w);
+    let y = Math.min(Math.max(v.at.y, inner.y0), inner.y1 - h);
+    ({ x, y } = foraDoSelo({ x, y, w, h }, selo, inner));
     const moved = Math.abs(x - v.at.x) > 1e-6 || Math.abs(y - v.at.y) > 1e-6;
     const resized = Math.abs(w - v.size.w) > 1e-6 || Math.abs(h - v.size.h) > 1e-6;
     if (!moved && !resized) continue;

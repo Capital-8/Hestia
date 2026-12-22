@@ -223,7 +223,7 @@ describe('vistas do preventivo nascem em área livre e com a caixa do desenho', 
   it('vista nova sem lugar livre é recusada em vez de empilhar no canto inferior esquerdo', () => {
     const s = new ProjectStore(createEmptyProject('Cheia'));
     const sheetId = addSheetAction(s);
-    s.exec({ type: 'addViewport', sheetId, viewport: { id: 'vp_cheia', view: { kind: 'areaTable' }, at: { x: 10, y: 10 }, size: { w: 400, h: 277 }, scale: 100 } });
+    s.exec({ type: 'addViewport', sheetId, viewport: { id: 'vp_cheia', view: { kind: 'areaTable' }, at: { x: 25, y: 10 }, size: { w: 385, h: 277 }, scale: 100 } });
     expect(() => addViewAction(s, sheetId, { kind: 'detalhePreventivo', detalhe: 'registro-recalque' }, 10)).toThrow();
     expect(() => addViewsAction(s, sheetId, [{ view: { kind: 'mepLegend', levelId: 'lv_0' }, scale: 100 }])).toThrow();
     expect(s.project.sheets![0]!.viewports).toHaveLength(1);

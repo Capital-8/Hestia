@@ -1,6 +1,7 @@
 import type { Vec2 } from '@hestia/geom';
 import type { Id, Project } from './types.ts';
 import { t as translate, type Lang } from './i18n.ts';
+import { sheetMargins, type SheetMargins } from './sheetMargins.ts';
 import { paperMmValid, type SheetStampRef } from './stamp.ts';
 import type { EquipamentoEspecificacao } from './preventivoEspecificacoes.ts';
 import type { EstiloDetalhamentoConfig } from './estiloDetalhamento.ts';
@@ -51,6 +52,37 @@ export interface TitleBlock {
   /** Segundo responsável técnico e seu registro profissional. */
   responsible2?: string;
   responsible2Registration?: string;
+  /** Escritório (nome e contato) e área construída, mostrados pelos selos; ausentes = vazios. */
+  officeName?: string;
+  officeContact?: string;
+  builtArea?: string;
+}
+
+/** Campos da obra e do escritório que o projeto guarda uma vez e todas as pranchas herdam. */
+export const PROJECT_TITLE_KEYS = [
+  'project', 'client', 'address', 'builtArea', 'status', 'author', 'responsible', 'responsibleRegistration',
+  'responsible2', 'responsible2Registration', 'officeName', 'officeContact',
+] as const;
+export type ProjectTitleKey = (typeof PROJECT_TITLE_KEYS)[number];
+
+/** Dados da obra e do escritório do projeto (opcional em `Project.titleData`); `logo` é uma data URL PNG/JPEG. */
+export type ProjectTitleData = Partial<Record<ProjectTitleKey, string>> & { logo?: string };
+
+/**
+ * Carimbo que a prancha mostra: o campo preenchido na própria prancha vence; vazio herda o do projeto. O nome da obra
+ * igual ao nome do arquivo foi preenchido sozinho na criação da prancha, então também herda. Sem `titleData` (projeto
+ * antigo) nada muda.
+ */
+export function effectiveTitleBlock(p: { name?: string; titleData?: ProjectTitleData }, s: { titleBlock: TitleBlock }): TitleBlock {
+  const data = p.titleData;
+  if (!data) return s.titleBlock;
+  const tb: TitleBlock = { ...s.titleBlock };
+  for (const k of PROJECT_TITLE_KEYS) {
+    const inherited = data[k]?.trim();
+    const own = tb[k]?.trim();
+    if (inherited && (!own || (k === 'project' && own === p.name?.trim()))) tb[k] = data[k]!;
+  }
+  return tb;
 }
 
 /**
@@ -252,6 +284,8 @@ export interface Sheet {
   orientation: SheetOrientation;
   /** Margem entre a borda da folha e a moldura (mm). */
   margin: number;
+  /** Margem por lado (mm); ausente = `margin` nos quatro. */
+  margins?: SheetMargins;
   titleBlock: TitleBlock;
   viewports: SheetViewport[];
   /** Histórico de revisões mostrado no carimbo; ausente = nenhuma revisão listada. */
@@ -286,9 +320,10 @@ export function sheetDimsMm(s: Pick<Sheet, 'size' | 'orientation'> & Partial<Pic
 }
 
 /** Área de desenho de uma vista: a folha menos a margem. Vistas precisam caber nela. */
-export function sheetInnerBox(s: Pick<Sheet, 'size' | 'orientation' | 'margin'> & Partial<Pick<Sheet, 'paperMm'>>): { x0: number; y0: number; x1: number; y1: number } {
+export function sheetInnerBox(s: Pick<Sheet, 'size' | 'orientation' | 'margin'> & Partial<Pick<Sheet, 'paperMm' | 'margins'>>): { x0: number; y0: number; x1: number; y1: number } {
   const d = sheetDimsMm(s);
-  return { x0: s.margin, y0: s.margin, x1: d.w - s.margin, y1: d.h - s.margin };
+  const m = sheetMargins(s);
+  return { x0: m.left, y0: m.bottom, x1: d.w - m.right, y1: d.h - m.top };
 }
 
 export const emptyTitleBlock = (): TitleBlock => ({ project: '', client: '', author: '', date: '', revision: '' });
@@ -315,6 +350,11 @@ export function sheetIssue(s: Sheet, lang: Lang = 'pt'): string | null {
   if (s.paperMm !== undefined && !paperMmValid(s.paperMm)) return translate(lang, 'md_cmd_sheet_size_unknown');
   const d = sheetDimsMm(s);
   if (!(Number.isFinite(s.margin) && s.margin >= 0 && s.margin * 2 < Math.min(d.w, d.h))) return translate(lang, 'md_cmd_sheet_margin_invalid');
+  if (s.margins) {
+    const m = s.margins;
+    const ok = [m.left, m.right, m.top, m.bottom].every((n) => Number.isFinite(n) && n >= 0) && m.left + m.right < d.w && m.top + m.bottom < d.h;
+    if (!ok) return translate(lang, 'md_cmd_sheet_margin_invalid');
+  }
   if (s.guides?.some((g) => !Number.isFinite(g.at) || (g.axis !== 'x' && g.axis !== 'y'))) return translate(lang, 'md_cmd_sheet_margin_invalid');
   const labelIssue = sheetViewLabelIssue(s.viewLabel, lang);
   if (labelIssue) return labelIssue;
@@ -322,7 +362,7 @@ export function sheetIssue(s: Sheet, lang: Lang = 'pt'): string | null {
 }
 
 /** Motivo de recusa de uma vista na prancha, ou null. Vista fora da área de desenho da folha é recusada. */
-export function viewportIssue(s: Pick<Sheet, 'size' | 'orientation' | 'margin'> & Partial<Pick<Sheet, 'paperMm'>>, v: SheetViewport, lang: Lang = 'pt'): string | null {
+export function viewportIssue(s: Pick<Sheet, 'size' | 'orientation' | 'margin'> & Partial<Pick<Sheet, 'paperMm' | 'margins'>>, v: SheetViewport, lang: Lang = 'pt'): string | null {
   if (!finite(v.at)) return translate(lang, 'md_cmd_viewport_position');
   if (!(Number.isFinite(v.size.w) && Number.isFinite(v.size.h) && v.size.w > 0 && v.size.h > 0)) return translate(lang, 'md_cmd_viewport_size');
   if (!(Number.isFinite(v.scale) && v.scale > 0)) return translate(lang, 'md_cmd_viewport_scale');

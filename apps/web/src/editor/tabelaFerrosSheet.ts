@@ -53,12 +53,14 @@ export interface ResultadoColocarTabelaFerros {
 
 type ScheduleView = Extract<SheetViewSource, { kind: 'scheduleTable' }>;
 
-function moldeDePrancha(base: Sheet, modelo: Pick<Sheet, 'size' | 'orientation' | 'margin' | 'paperMm'>): Sheet {
+function moldeDePrancha(base: Sheet, modelo: Pick<Sheet, 'size' | 'orientation' | 'margin' | 'margins' | 'paperMm' | 'stamp'>): Sheet {
   return {
     ...base,
     size: modelo.size,
     orientation: modelo.orientation,
     margin: modelo.margin,
+    margins: modelo.margins ? { ...modelo.margins } : undefined,
+    stamp: modelo.stamp ? { ...modelo.stamp } : undefined,
     ...(modelo.paperMm ? { paperMm: modelo.paperMm } : {}),
     titleBlock: { ...base.titleBlock },
     viewports: [],

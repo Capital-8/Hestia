@@ -1,7 +1,7 @@
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactElement, RefObject } from 'react';
 import type { SheetLayer, SheetLayers } from '@hestia/render';
 import type { Sheet } from '@hestia/model';
-import { viewportOffset } from '@hestia/model';
+import { viewportOffset, sheetInnerBox } from '@hestia/model';
 import { ViewportLayer, useRefinedZoom } from './SheetLayers.tsx';
 import { GroupContent, n } from './SheetGroupContent.tsx';
 import { useT } from '../../editor/i18n.ts';
@@ -107,7 +107,7 @@ export function SheetCanvas(props: SheetCanvasProps): ReactElement {
   const single = selected.length === 1 ? selected[0]! : null;
   const handleBox = single ? (preview?.[single.id] ?? { x: single.at.x, y: single.at.y, w: single.size.w, h: single.size.h }) : null;
   const handleMm = 7 / camera.zoom;
-  const inner = { x0: sheet.margin, y0: sheet.margin, x1: W - sheet.margin, y1: H - sheet.margin };
+  const inner = sheetInnerBox(sheet);
 
   const layerOf = new Map<string, SheetLayer>(layers.layers.map((ly) => [ly.id, ly]));
   const viewportLayers = sheet.viewports.map((v) => {

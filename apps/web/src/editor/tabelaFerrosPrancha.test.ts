@@ -32,6 +32,8 @@ describe('tabela de ferros: inserção na prancha e lista de vistas', () => {
     expect(textos).toContain('Tabela de ferros');
     expect(textos).toContain('N1');
 
+    // Com a margem de encadernação as duas tabelas de 190 mm não cabem lado a lado na A3; aqui interessa a mesma prancha.
+    s.exec({ type: 'updateSheet', id: sheet!.id, patch: { margins: undefined } });
     const r2 = colocarTabelaFerrosNaPrancha(s, sheet!.id);
     expect(r2.criouPrancha).toBe(false);
     expect(r2.sheetId).toBe(sheet!.id);

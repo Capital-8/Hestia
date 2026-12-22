@@ -189,11 +189,11 @@ describe('trocar a folha reencaixando as vistas', () => {
   it('mudar só a margem também mantém as vistas dentro', () => {
     const s = new ProjectStore(createEmptyProject());
     const id = addSheetAction(s);
-    s.exec({ type: 'addViewport', sheetId: id, viewport: { id: 'v1', view: { kind: 'plan', levelId: LV0 }, at: { x: 10, y: 10 }, size: { w: 100, h: 60 }, scale: 100 } });
-    expect(changeSheetAction(s, id, { margin: 25 })).toBeNull();
+    s.exec({ type: 'addViewport', sheetId: id, viewport: { id: 'v1', view: { kind: 'plan', levelId: LV0 }, at: { x: 25, y: 10 }, size: { w: 100, h: 60 }, scale: 100 } });
+    expect(changeSheetAction(s, id, { margins: { left: 40, right: 10, top: 10, bottom: 30 } })).toBeNull();
     const v = sheetOf(s.project, id)!.viewports[0]!;
-    expect(v.at.x).toBeGreaterThanOrEqual(25 - 1e-6);
-    expect(v.at.y).toBeGreaterThanOrEqual(25 - 1e-6);
+    expect(v.at.x).toBeGreaterThanOrEqual(40 - 1e-6);
+    expect(v.at.y).toBeGreaterThanOrEqual(30 - 1e-6);
   });
 });
 
@@ -226,10 +226,10 @@ describe('âncora: redimensionar não move o desenho', () => {
     s.exec({ type: 'addViewport', sheetId: id, viewport: { id: 'v1', view: { kind: 'plan', levelId: 'lv_0' }, at: { x: 40, y: 60 }, size: { w: 100, h: 80 }, scale: 100 } });
     resizeViewportAction(s, id, 'v1', { x: 40, y: 60, w: 160, h: 120 });
     const a1 = viewportAnchor(sheetOf(s.project, id)!.viewports[0]!);
-    resizeViewportAction(s, id, 'v1', { x: 20, y: 40, w: 200, h: 140 });
+    resizeViewportAction(s, id, 'v1', { x: 30, y: 40, w: 200, h: 140 });
     const v = sheetOf(s.project, id)!.viewports[0]!;
     expect(viewportAnchor(v)).toEqual(a1);
-    expect(v.at).toEqual({ x: 20, y: 40 });
+    expect(v.at).toEqual({ x: 30, y: 40 });
   });
 
   it('mover a vista desloca a âncora junto (o desenho acompanha a moldura)', () => {

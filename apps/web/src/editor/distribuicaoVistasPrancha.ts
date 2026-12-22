@@ -30,7 +30,7 @@ export type VistaArmadura = Extract<SheetViewSource, { kind: 'armaduraDetail' }>
 
 export function folhaDaPrancha(
   p: Project,
-  sheet: Pick<Sheet, 'size' | 'orientation' | 'margin' | 'paperMm' | 'titleBlock' | 'revisions'> & Partial<Pick<Sheet, 'stamp'>>,
+  sheet: Pick<Sheet, 'size' | 'orientation' | 'margin' | 'margins' | 'paperMm' | 'titleBlock' | 'revisions'> & Partial<Pick<Sheet, 'stamp'>>,
   obstaculos?: readonly RetanguloMm[],
 ): FolhaEntrada {
   const dims = sheetDimsMm(sheet);
@@ -39,6 +39,7 @@ export function folhaDaPrancha(
     larguraMm: dims.w,
     alturaMm: dims.h,
     margem: sheet.margin,
+    ...(sheet.margins ? { margens: sheet.margins } : {}),
     selo,
     ...(obstaculos && obstaculos.length > 0 ? { obstaculos } : {}),
   };
@@ -106,6 +107,7 @@ export function novaPranchaDoMolde(base: Sheet, novo: Sheet): Sheet {
     size: base.size,
     orientation: base.orientation,
     margin: base.margin,
+    margins: base.margins ? { ...base.margins } : undefined,
     ...(base.paperMm ? { paperMm: { ...base.paperMm } } : {}),
     ...(base.stamp ? { stamp: { ...base.stamp } } : {}),
     ...(base.discipline ? { discipline: base.discipline } : {}),
