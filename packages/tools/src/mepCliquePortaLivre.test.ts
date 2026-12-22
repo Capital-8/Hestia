@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { extremosDoTubo } from './tuboGeometria.ts';
 import { familiaDaBiblioteca, isComponent, type Component, type Id, type SectionView } from '@hestia/model';
 import { FAMILIA_ELETRODUTO, opcoesEletroduto } from './eletrodutoTool.ts';
 import { LigarTool } from './ligarTool.ts';
@@ -107,10 +108,13 @@ describe('clique perto da porta livre começa o traçado nela', () => {
     t.click(P(x + 0.02, y));
     t.move(P(x + 2, y));
     expect(t.type('1,5')).toBe(true);
-    const tubo = Object.values(store.project.elements).find((e) => isComponent(e) && e.familyId === 'fam_tubo_esgoto');
-    expect(tubo && isComponent(tubo) ? tubo.values?.L : null).toBeCloseTo(1500, 6);
-    expect(tubo && isComponent(tubo) ? tubo.x : null).toBeCloseTo(x, 6);
-    expect(tubo && isComponent(tubo) ? tubo.y : null).toBeCloseTo(y, 6);
+    // A boca do vaso aponta para baixo: o programa desce pela boca, faz a curva e o horizontal termina nos 1,5 m digitados.
+    const tubos = Object.values(store.project.elements).filter(isComponent).filter((e) => e.familyId === 'fam_tubo_esgoto').map((e) => extremosDoTubo(store.project, e)!);
+    expect(tubos).toHaveLength(2);
+    const descida = tubos.find((s) => Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]) < 1e-3)!;
+    expect(descida.a[0]).toBeCloseTo(x, 6);
+    expect(descida.a[1]).toBeCloseTo(y, 6);
+    expect(Math.max(...tubos.flatMap((s) => [s.a[0], s.b[0]]))).toBeCloseTo(x + 1.5, 6);
   });
 
   it('Eletroduto na planta: a caixa de passagem não se move e a origem é a porta', () => {
