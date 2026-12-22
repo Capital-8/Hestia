@@ -1,5 +1,5 @@
 import type { Vec2 } from '@hestia/geom';
-import { ESTILO_DESENHO_DETALHAMENTO, textoCota, textoEspacamento, textoSecao, larguraTextoMm, textoTrecho } from './estilo.ts';
+import { corDoPapel, ESTILO_DESENHO_DETALHAMENTO, textoCota, textoEspacamento, textoSecao, larguraTextoMm, textoTrecho } from './estilo.ts';
 import { chamadaDaPosicao } from './chamadas.ts';
 import { Pincel } from './pincel.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
@@ -15,6 +15,8 @@ const PASSO_LINHA_MM = 9;
 const FOLGA_CORPO_MM = 14;
 const FOLGA_COTAS_MM = 8.5;
 const PROLONGAMENTO_PILAR_MM = 5;
+/** Folga entre o texto do trecho/chamada e o eixo do apoio (mm de papel). */
+const FOLGA_EIXO_MM = 1.5;
 
 interface ApoioNaElevacao {
   s: number;
@@ -136,7 +138,7 @@ function linhaDeBarra(p: Pincel, l: LinhaBarra, y: number, acima: boolean, lang:
   // Trechos escritos = os do detalhe de dobramento (somam o C da chamada); nunca a medida projetada do desenho.
   const reto = l.cotas ? textoTrecho(l.cotas.reto, lang) : '';
   const chamada = l.face === 'pele' ? `${chamadaDaPosicao(l.posicao, lang, l.quantidade)} (${tx(lang, 'pele')})` : chamadaDaPosicao(l.posicao, lang, l.quantidade);
-  const xLivre = (texto: string): number => centroForaDosEixos(xm, p.m(larguraTextoMm(texto, E.texto.corpoMm)) / 2 + p.m(0.8), s0, s1, eixos);
+  const xLivre = (texto: string): number => centroForaDosEixos(xm, p.m(larguraTextoMm(texto, E.texto.corpoMm)) / 2 + p.m(FOLGA_EIXO_MM), s0, s1, eixos);
   if (acima) {
     p.textoSobre(xLivre(chamada), y, chamada, { center: true });
     p.textoSob(xLivre(reto), y, reto, { center: true });
@@ -345,19 +347,21 @@ export function desenharElevacao(c: ContextoViga): DesenhoDetalhe {
   const eixos = c.apoios.length + c.intermediarios.length > 0 ? [...c.apoios, ...c.intermediarios].map((a) => a.s) : [0, q.L];
   for (const s of eixos) p.tracoPonto({ x: s, y: cx.maxY + p.m(2) }, { x: s, y: cx.minY - p.m(2) });
 
-  // Legenda das famílias (positiva, negativa, estribo) abaixo do desenho, à esquerda.
+  // Legenda das famílias (positiva, negativa, estribo) abaixo do desenho, à esquerda. A cor de cada família é a que o
+  // desenho usa (paleta ou pena escolhida pelo usuário): quando positiva e negativa ficam da mesma cor, uma linha só.
   {
     const cbL = p.caixa();
-    // Superiores corridas e inferiores têm a mesma cor: a legenda nomeia as que existem.
-    const corridas = [
-      ...(c.linhas.some((l) => l.face === 'sup' && !negativaDaLinha(c, l)) ? [tx(c.lang, 'famSuperior')] : []),
-      ...(c.linhas.some((l) => l.face === 'inf') ? [tx(c.lang, 'famPositiva')] : []),
-    ];
-    const itens: { papel: 'barra' | 'barra-negativa' | 'estribo'; nome: string }[] = [
-      ...(corridas.length > 0 ? [{ papel: 'barra' as const, nome: corridas.join(' / ') }] : []),
-      ...(c.negativas.length > 0 ? [{ papel: 'barra-negativa' as const, nome: tx(c.lang, 'famNegativa') }] : []),
-      { papel: 'estribo', nome: tx(c.lang, 'famEstribo') },
-    ];
+    const corDe = (papel: 'barra' | 'barra-negativa'): string => c.coresTraco?.[papel] ?? corDoPapel(p.paleta, papel);
+    const temNeg = c.linhas.some((l) => l.face === 'sup' && negativaDaLinha(c, l) !== undefined);
+    const temPos = c.linhas.some((l) => (l.face === 'sup' && negativaDaLinha(c, l) === undefined) || l.face === 'inf');
+    const itens: { papel: 'barra' | 'barra-negativa' | 'estribo'; nome: string }[] = [];
+    if (temPos && temNeg && corDe('barra') !== corDe('barra-negativa')) {
+      itens.push({ papel: 'barra', nome: tx(c.lang, 'famPositiva') });
+      itens.push({ papel: 'barra-negativa', nome: tx(c.lang, 'famNegativa') });
+    } else if (temPos || temNeg) {
+      itens.push({ papel: temPos ? 'barra' : 'barra-negativa', nome: tx(c.lang, 'famLongitudinal') });
+    }
+    itens.push({ papel: 'estribo', nome: tx(c.lang, 'famEstribo') });
     p.legenda(cbL.minX, cbL.minY - p.m(3), itens);
   }
   const cb = p.caixa();

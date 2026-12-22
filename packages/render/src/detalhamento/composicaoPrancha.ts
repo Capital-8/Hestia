@@ -14,7 +14,7 @@ import { desenharGanchosDe } from './ganchos.ts';
 import { marcasIguaisDoElemento } from './iguais.ts';
 import { detalharLaje } from './laje.ts';
 import { detalharArmacaoDoNivel } from './lajeNivel.ts';
-import { ajustesDePenas, aplicarPenas } from './penas.ts';
+import { ajustesDePenas, aplicarPenas, coresDasPenas } from './penas.ts';
 import { detalharPilar } from './pilar.ts';
 import { detalharSapata } from './sapata.ts';
 import type { DesenhoDetalhe, DetalheElemento, OpcoesDetalhe } from './tipos.ts';
@@ -65,14 +65,19 @@ function blocoDe(desenhos: DesenhoDetalhe[]): BlocoDaPrancha {
   return { desenho: desenhos.map((d) => d.id).join(JUNTAR), desenhos, w: e.w, h: e.h, escala: desenhos[0]!.escala };
 }
 
+const BLOCO_LANCES = 'lances';
+
+const ehLanceOuSecao = (id: string): boolean => id === BLOCO_LANCES || id.startsWith('secao-lance-');
+
 /** A composição dividida nos blocos que a prancha distribui entre as folhas, na ordem de leitura. */
 export function blocosDaPrancha(det: DetalheElemento): BlocoDaPrancha[] {
-  const lances = det.desenhos.filter((d) => d.id === 'lances' || d.id.startsWith('secao-lance-'));
+  const lances = det.desenhos.filter((d) => ehLanceOuSecao(d.id));
   const juntos = lances.length > 1;
   const out: BlocoDaPrancha[] = [];
   for (const d of det.desenhos) {
     if (juntos && lances.includes(d)) {
-      if (d === lances[0]) out.push(blocoDe(lances));
+      // Id estável do conjunto: a vista guarda `lances` e resolve as seções de cada lance na hora de desenhar.
+      if (d === lances[0]) out.push({ ...blocoDe(lances), desenho: BLOCO_LANCES });
     } else out.push(blocoDe([d]));
   }
   return out;
@@ -98,10 +103,18 @@ function ganchosGerais(project: Project, lang: Lang): DetalheElemento {
 export function desenhosDaVista(project: Project, fonte: FonteDaPrancha, lang: Lang): DesenhoDetalhe[] {
   if (fonte.elementId === undefined || !fonte.desenho) return [];
   const ids = fonte.desenho.split(JUNTAR);
+  const pedeLances = ids.includes(BLOCO_LANCES);
   const e = project.elements[fonte.elementId];
   if (!e) return [];
+  const ajustes = ajustesDePenas(penTableOf(project), PERFIL);
+  const coresTraco = coresDasPenas(ajustes);
   const nivel = ids[0]!.startsWith('nivel-');
-  const opcoes: OpcoesDetalhe = { lang, perfil: PERFIL, ...(nivel ? {} : { marcasIguais: marcasIguaisDoElemento(project, fonte.elementId) }) };
+  const opcoes: OpcoesDetalhe = {
+    lang,
+    perfil: PERFIL,
+    ...(nivel ? {} : { marcasIguais: marcasIguaisDoElemento(project, fonte.elementId) }),
+    ...(Object.keys(coresTraco).length > 0 ? { coresTraco } : {}),
+  };
   // A planta do pavimento é pedida por uma laje do nível (a vista continua presa a um elemento do modelo).
   const det = ids[0] === DESENHO_GANCHOS_GERAIS
     ? ganchosGerais(project, lang)
@@ -109,8 +122,8 @@ export function desenhosDaVista(project: Project, fonte: FonteDaPrancha, lang: L
       ? (isSlab(e) ? detalharArmacaoDoNivel(project, e.levelId, opcoes) : null)
       : detalharElemento(project, fonte.elementId, opcoes);
   if (!det) return [];
-  const comPenas = aplicarPenas(det, ajustesDePenas(penTableOf(project), PERFIL));
-  return comPenas.desenhos.filter((d) => ids.includes(d.id));
+  const comPenas = aplicarPenas(det, ajustes);
+  return comPenas.desenhos.filter((d) => (pedeLances ? ehLanceOuSecao(d.id) : ids.includes(d.id)));
 }
 
 /** Tamanho (mm de papel) da vista; independe da escala pedida (o desenho já vem na escala própria). */

@@ -108,13 +108,31 @@ export function vistasDaComposicao(project: Project, elementoId: Id, lang: Lang)
   });
 }
 
+/** Id estável do desenho gravado na vista: o bloco de lances antigo (lista de seções) vale como `lances`. */
+function desenhoBaseDaVista(desenho: string): string {
+  const ids = desenho.split('+');
+  return ids.includes('lances') ? 'lances' : desenho;
+}
+
 /** Vistas de armadura já colocadas: "elemento:desenho" → prancha e vista. */
 export function vistasColocadas(project: Project): Map<string, { sheetId: Id; viewportId: Id }> {
   const out = new Map<string, { sheetId: Id; viewportId: Id }>();
   for (const s of projectSheets(project)) {
     for (const v of s.viewports) {
-      if (v.view.kind === 'armaduraDetail' && v.view.desenho && v.view.elementId !== undefined) out.set(`${v.view.elementId}:${v.view.desenho}`, { sheetId: s.id, viewportId: v.id });
+      if (v.view.kind === 'armaduraDetail' && v.view.desenho && v.view.elementId !== undefined) {
+        out.set(`${v.view.elementId}:${desenhoBaseDaVista(v.view.desenho)}`, { sheetId: s.id, viewportId: v.id });
+      }
     }
+  }
+  return out;
+}
+
+/** Peças que já têm alguma vista de armadura colocada em prancha (para reconhecer o grupo pela peça já posta). */
+export function elementosComVistasColocadas(colocadas: ReadonlyMap<string, unknown>): Set<Id> {
+  const out = new Set<Id>();
+  for (const chave of colocadas.keys()) {
+    const corte = chave.indexOf(':');
+    if (corte > 0) out.add(chave.slice(0, corte));
   }
   return out;
 }

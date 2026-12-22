@@ -46,6 +46,13 @@ export function ajustesDePenas(tabela: PenTable | undefined, perfil: PerfilCor):
   return out;
 }
 
+/** Cores efetivas das penas ajustadas (para a legenda reconhecer famílias que ficaram da mesma cor). */
+export function coresDasPenas(a: AjustesPenas): Partial<Record<PapelTraco, string>> {
+  const out: Partial<Record<PapelTraco, string>> = {};
+  for (const [papel, ajuste] of Object.entries(a) as [PapelTraco, AjustePena][]) if (ajuste.cor !== undefined) out[papel] = ajuste.cor;
+  return out;
+}
+
 const vazio = (a: AjustesPenas): boolean => Object.keys(a).length === 0;
 
 /** Aplica os ajustes de pena aos traços do detalhe (cópia; os desenhos do cache do gerador não mudam). */
