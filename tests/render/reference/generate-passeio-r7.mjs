@@ -249,43 +249,55 @@ function main() {
     plantar('buxinho', 3.4 + i * 0.90, 12.6, 0, 1.0 + i * 0.52, 1.0, 0.95 + (i % 2) * 0.08, 'hedge', 'f0f7ea');
   }
 
-  // Duas luminárias externas fortes na varanda + dois balizadores no passeio para noite legível.
+  // Dois spots quentes contidos sob o beiral + dois balizadores baixos no passeio (não lavam a vegetação como de dia).
   const lights = [
     {
       id: 'lum_varanda_e',
-      kind: 'point',
-      position: { x: -3.2, y: 12.2, z: 2.95 },
-      color: '#ffdca8',
-      intensity: 260.0,
-      range: 18.0,
-      castsShadow: false,
+      kind: 'spot',
+      position: { x: -3.0, y: 14.8, z: 3.15 },
+      direction: { x: 0.0, y: 0.0, z: -1.0 },
+      color: '#ffd296',
+      intensity: 180.0,
+      range: 5.5,
+      innerConeDeg: 18,
+      outerConeDeg: 48,
+      castShadow: true,
     },
     {
       id: 'lum_varanda_d',
-      kind: 'point',
-      position: { x: 3.2, y: 12.2, z: 2.95 },
-      color: '#ffdca8',
-      intensity: 260.0,
-      range: 18.0,
-      castsShadow: false,
+      kind: 'spot',
+      position: { x: 3.0, y: 14.8, z: 3.15 },
+      direction: { x: 0.0, y: 0.0, z: -1.0 },
+      color: '#ffd296',
+      intensity: 180.0,
+      range: 5.5,
+      innerConeDeg: 18,
+      outerConeDeg: 48,
+      castShadow: true,
     },
     {
       id: 'balizador_e',
-      kind: 'point',
-      position: { x: -2.2, y: 4.0, z: 0.90 },
-      color: '#ffe0b2',
-      intensity: 130.0,
-      range: 10.0,
-      castsShadow: false,
+      kind: 'spot',
+      position: { x: -1.6, y: 4.5, z: 0.75 },
+      direction: { x: 0.0, y: 0.0, z: -1.0 },
+      color: '#ffca88',
+      intensity: 35.0,
+      range: 4.0,
+      innerConeDeg: 30,
+      outerConeDeg: 72,
+      castShadow: false,
     },
     {
       id: 'balizador_d',
-      kind: 'point',
-      position: { x: 2.2, y: 4.0, z: 0.90 },
-      color: '#ffe0b2',
-      intensity: 130.0,
-      range: 10.0,
-      castsShadow: false,
+      kind: 'spot',
+      position: { x: 1.6, y: 4.5, z: 0.75 },
+      direction: { x: 0.0, y: 0.0, z: -1.0 },
+      color: '#ffca88',
+      intensity: 35.0,
+      range: 4.0,
+      innerConeDeg: 30,
+      outerConeDeg: 72,
+      castShadow: false,
     },
   ];
 
@@ -342,30 +354,30 @@ function main() {
     overrides,
   };
 
-  // Percurso compartilhado de 15 s (entre troncos, sob copas, rente ao gramado e subindo ao final).
+  // Percurso compartilhado de 15 s (entre troncos, sob copas, rente ao gramado e subindo levemente o olhar à noite).
   const baseStops = [
     { t: 0.0, pos: [0.0, -15.5, 1.85], look: [0.0, 4.5, 3.4], fovY: 0.78 },
-    { t: 2.2, pos: [-1.4, -9.2, 1.10], look: [0.6, 5.5, 2.8], fovY: 0.78 },
-    { t: 4.6, pos: [1.1, -3.2, 1.95], look: [-0.4, 8.5, 4.1], fovY: 0.78 },
-    { t: 7.0, pos: [-0.8, 2.2, 2.35], look: [0.8, 12.8, 4.4], fovY: 0.78 },
-    { t: 9.2, pos: [1.2, 6.2, 1.25], look: [-0.6, 15.2, 3.5], fovY: 0.78 },
-    { t: 10.6, pos: [0.2, 4.8, 1.95], look: [0.0, 14.5, 4.2], fovY: 0.78 },
-    { t: 12.2, pos: [-1.5, -2.0, 2.65], look: [0.4, 10.0, 4.3], fovY: 0.78 },
-    { t: 13.8, pos: [0.8, -10.5, 3.05], look: [0.0, 7.5, 4.0], fovY: 0.78 },
+    { t: 1.8, pos: [-1.4, -9.2, 1.10], look: [0.6, 5.5, 2.8], fovY: 0.78 },
+    { t: 3.6, pos: [1.1, -3.2, 1.95], look: [-0.4, 8.5, 4.1], fovY: 0.78 },
+    { t: 5.4, pos: [-0.8, 2.2, 2.35], look: [0.8, 12.8, 4.4], fovY: 0.78 },
+    { t: 7.0, pos: [1.2, 6.2, 1.25], look: [-0.6, 15.2, 3.8], fovY: 0.78 },
+    { t: 9.2, pos: [0.2, 4.8, 1.95], look: [0.0, 14.5, 5.0], fovY: 0.78 },
+    { t: 11.2, pos: [-1.5, -2.0, 2.65], look: [0.4, 10.0, 6.0], fovY: 0.78 },
+    { t: 13.0, pos: [0.8, -10.5, 3.05], look: [0.0, 7.5, 5.0], fovY: 0.78 },
     { t: 15.0, pos: [0.0, -15.0, 2.55], look: [0.0, 6.5, 4.2], fovY: 0.78 },
   ];
 
-  // Clipe 1: 06h15 dia 1 (sol já acima do horizonte) -> noite mais rápida (~2,2x) -> 06h40 dia 2.
+  // Clipe 1: Lua Cheia ao Norte (2026-01-03 -> 2026-01-04), crepúsculos suaves (~2 s cada) e noite comprimida.
   const c1Schedule = [
-    { date: '2026-03-21', hour: 6.25 },
-    { date: '2026-03-21', hour: 9.2 },
-    { date: '2026-03-21', hour: 12.8 },
-    { date: '2026-03-21', hour: 16.5 },
-    { date: '2026-03-21', hour: 18.1 },
-    { date: '2026-03-21', hour: 21.0 },
-    { date: '2026-03-22', hour: 1.5 },
-    { date: '2026-03-22', hour: 5.5 },
-    { date: '2026-03-22', hour: 6.67 },
+    { date: '2026-01-03', hour: 6.15 },
+    { date: '2026-01-03', hour: 9.20 },
+    { date: '2026-01-03', hour: 12.80 },
+    { date: '2026-01-03', hour: 16.40 },
+    { date: '2026-01-03', hour: 18.35 },
+    { date: '2026-01-03', hour: 19.65 },
+    { date: '2026-01-04', hour: 0.50 },
+    { date: '2026-01-04', hour: 4.65 },
+    { date: '2026-01-04', hour: 6.25 },
   ];
 
   const clipe1 = {

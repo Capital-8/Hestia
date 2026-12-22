@@ -483,7 +483,9 @@ fn night_sky_radiance_split(dir: vec3<f32>, sun: vec3<f32>, neutral_ibl: bool) -
     let night_gate = 1.0 - smoothstep(-0.31, -0.14, sun.z);
     let hor_up = mix(0.20, 1.0, smoothstep(-0.12, 0.06, dir.z));
     let airglow_band = 1.0 + 0.40 * exp(-max(dir.z, 0.0) * 5.5);
-    let airglow_col = select(vec3<f32>(0.00014, 0.00021, 0.00034), vec3<f32>(0.00021, 0.00022, 0.00024), neutral_ibl);
+    let elev_air = smoothstep(0.02, 0.55, max(dir.z, 0.0));
+    let airglow_vis = mix(vec3<f32>(0.0014, 0.0026, 0.0062), vec3<f32>(0.00038, 0.00075, 0.0021), elev_air);
+    let airglow_col = select(airglow_vis, vec3<f32>(0.00021, 0.00022, 0.00024), neutral_ibl);
     out += airglow_col * (night_gate * hor_up * airglow_band);
     if (dir.z < 0.0) {
         out *= mix(1.0, 0.28, smoothstep(0.0, -0.22, dir.z));
@@ -537,7 +539,7 @@ fn star_field(dir: vec3<f32>, sky_lum: f32, moon_mask: f32) -> vec3<f32> {
     if (astro.night_params.w < 0.5 || star_b <= 0.0 || moon_mask > 0.98) {
         return vec3<f32>(0.0);
     }
-    let vis = (1.0 - smoothstep(0.004, 0.075, sky_lum)) * smoothstep(0.0, 0.06, dir.z) * (1.0 - moon_mask);
+    let vis = (1.0 - smoothstep(0.008, 0.14, sky_lum)) * smoothstep(0.0, 0.05, dir.z) * (1.0 - moon_mask);
     if (vis <= 0.0) {
         return vec3<f32>(0.0);
     }
@@ -556,9 +558,9 @@ fn star_field(dir: vec3<f32>, sky_lum: f32, moon_mask: f32) -> vec3<f32> {
     }
     let uv01 = uv * 0.5 + 0.5;
     let galactic = exp(-pow(dot(dir, normalize(vec3<f32>(0.42, -0.78, 0.46))), 2.0) * 14.0);
-    var s = star_layer(uv01, face, 88.0, 1u, 0.20, 0.42);
-    s += star_layer(uv01, face, 180.0, 2u, 0.28 + 0.14 * galactic, 0.14);
-    s += star_layer(uv01, face, 350.0, 3u, 0.22 + 0.24 * galactic, 0.040);
+    var s = star_layer(uv01, face, 88.0, 1u, 0.20, 0.92);
+    s += star_layer(uv01, face, 180.0, 2u, 0.28 + 0.14 * galactic, 0.32);
+    s += star_layer(uv01, face, 350.0, 3u, 0.22 + 0.24 * galactic, 0.09);
     let t_star = sun_transmittance(clamp(dir.z, 0.01, 1.0));
     return s * (vis * star_b) * t_star;
 }

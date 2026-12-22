@@ -486,9 +486,11 @@ fn compute_frame_sky(settings: &RenderSettings, scene_lights: &[render_core::sce
     };
     let day_ev_bias = -0.70 * day_k * (1.0 - sunset_k);
     let auto_ev_bias = sunset_ev_bias + night_lamp_ev_bias + day_ev_bias;
-    let sky_moon_boost = if has_lamps && moon_dir_active {
+    let sky_moon_boost = if has_lamps {
         let t = ((night_ramp - 0.35) / 0.40).clamp(0.0, 1.0);
-        1.0 + 33.0 * t * t * (3.0 - 2.0 * t) * moon_up
+        let s = t * t * (3.0 - 2.0 * t);
+        let moon_k = if moon_dir_active { moon_up } else { 0.0 };
+        1.0 + (18.0 + 16.0 * moon_k) * s
     } else {
         1.0
     };
@@ -6069,8 +6071,10 @@ impl FrameGraph {
                     self.shadow.sample_bind_group(),
                     w,
                     h,
-                    // W60/G-027-final/F6b: captura usa 1; movimento reduz volumetric para ¼ por eixo.
-                    if still {
+                    // W60/G-027-final/F6b: captura usa 1; vídeo sem TAA usa 2 com filtro 3x3; movimento reduz volumetric para ¼ por eixo.
+                    if still && self.video_wind_time.is_some() {
+                        2
+                    } else if still {
                         1
                     } else if !repouso.em_repouso() && camera_moving {
                         economia.volumetrico_downscale().max(4)

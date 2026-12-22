@@ -198,38 +198,38 @@ pub fn cloud_lighting_from_celestial(settings: &RenderSettings, celestial: &Cele
     let sun_elev_deg = celestial.sun.elevation_apparent_rad.to_degrees() as f32;
     let moon_elev_deg = celestial.moon.elevation_apparent_rad.to_degrees() as f32;
     let moon_i = (settings.atmosphere.sun.moon_intensity as f32).max(0.0) * settings.sun_intensity();
-    if sun_elev_deg < -0.8 && moon_elev_deg > -0.3 && moon_i > 0.0 {
+    if sun_elev_deg < -0.8 {
+        let twi_t = ((-sun_elev_deg - 1.5) / 8.5).clamp(0.0, 1.0);
+        let twi_gone = twi_t * twi_t * (3.0 - 2.0 * twi_t);
+        let airglow_c = [0.0055 * twi_gone, 0.0095 * twi_gone, 0.022 * twi_gone];
         let e_moon = celestial.moon.illuminance_lux as f32 * moon_i;
-        if e_moon > 0.0 {
-            let moon_up = ((moon_elev_deg + 0.3) / 1.0).clamp(0.0, 1.0);
-            let sun_gone = ((-sun_elev_deg - 0.8) / 1.7).clamp(0.0, 1.0);
-            let twi_t = ((-sun_elev_deg - 1.5) / 8.5).clamp(0.0, 1.0);
-            let twi_gone = twi_t * twi_t * (3.0 - 2.0 * twi_t);
-            let w_moon = moon_up * twi_gone;
-            let hor_warm = (1.0 - (moon_elev_deg / 10.0).clamp(0.0, 1.0)).powi(2);
-            let umb = celestial.eclipse.lunar_umbral_magnitude.clamp(0.0, 1.0) as f32;
-            let base_tint = [1.0 + 0.40 * hor_warm, 1.0 - 0.20 * hor_warm, 1.0 - 0.65 * hor_warm];
-            let ecl_tint = [1.45, 0.25, 0.04];
-            let elev_sin = celestial.moon.dir_world[2].clamp(0.15, 1.0);
-            let solar_fade = (1.0 - 2.0 * sun_gone).max(0.0);
-            let moon_gain = ((2.0 * sun_gone - 1.0).max(0.0) * moon_up).clamp(0.0, 1.0);
-            if sun_gone >= 0.5 {
-                lighting.sun_direction = celestial.moon.dir_world;
-            }
-            for c in 0..3 {
-                let t = (base_tint[c] + (ecl_tint[c] - base_tint[c]) * umb).max(0.02);
-                let moon_sun = e_moon * moon_gain * (0.36 * elev_sin) * t;
-                let sky_m = e_moon * w_moon * 0.042 * [0.55, 0.78, 1.32][c];
-                let ground_m = 0.06 * (e_moon * w_moon * 0.35 + sky_m);
-                lighting.sun_irradiance[c] = if sun_gone >= 0.5 {
-                    moon_sun
-                } else {
-                    lighting.sun_irradiance[c] * solar_fade
-                };
-                lighting.sky_irradiance[c] = lighting.sky_irradiance[c] * (1.0 - twi_gone) + sky_m;
-                lighting.sky_irradiance_top[c] = lighting.sky_irradiance_top[c] * (1.0 - twi_gone) + sky_m * 0.80;
-                lighting.ground_irradiance[c] = lighting.ground_irradiance[c] * (1.0 - twi_gone) + ground_m;
-            }
+        let moon_active = moon_elev_deg > -0.3 && moon_i > 0.0 && e_moon > 0.0;
+        let moon_up = if moon_active { ((moon_elev_deg + 0.3) / 1.0).clamp(0.0, 1.0) } else { 0.0 };
+        let sun_gone = ((-sun_elev_deg - 0.8) / 1.7).clamp(0.0, 1.0);
+        let w_moon = moon_up * twi_gone;
+        let hor_warm = (1.0 - (moon_elev_deg / 10.0).clamp(0.0, 1.0)).powi(2);
+        let umb = celestial.eclipse.lunar_umbral_magnitude.clamp(0.0, 1.0) as f32;
+        let base_tint = [1.0 + 0.40 * hor_warm, 1.0 - 0.20 * hor_warm, 1.0 - 0.65 * hor_warm];
+        let ecl_tint = [1.45, 0.25, 0.04];
+        let elev_sin = celestial.moon.dir_world[2].clamp(0.15, 1.0);
+        let solar_fade = (1.0 - 2.0 * sun_gone).max(0.0);
+        let moon_gain = ((2.0 * sun_gone - 1.0).max(0.0) * moon_up).clamp(0.0, 1.0);
+        if moon_active && sun_gone >= 0.5 {
+            lighting.sun_direction = celestial.moon.dir_world;
+        }
+        for c in 0..3 {
+            let t = (base_tint[c] + (ecl_tint[c] - base_tint[c]) * umb).max(0.02);
+            let moon_sun = e_moon * moon_gain * (0.36 * elev_sin) * t;
+            let sky_m = (e_moon * w_moon * 0.14 * [0.65, 0.85, 1.30][c]).max(airglow_c[c]);
+            let ground_m = 0.06 * (e_moon * w_moon * 0.35 + sky_m);
+            lighting.sun_irradiance[c] = if moon_active && sun_gone >= 0.5 {
+                moon_sun
+            } else {
+                lighting.sun_irradiance[c] * solar_fade
+            };
+            lighting.sky_irradiance[c] = lighting.sky_irradiance[c] * (1.0 - twi_gone) + sky_m;
+            lighting.sky_irradiance_top[c] = lighting.sky_irradiance_top[c] * (1.0 - twi_gone) + sky_m * 0.80;
+            lighting.ground_irradiance[c] = lighting.ground_irradiance[c] * (1.0 - twi_gone) + ground_m;
         }
     }
     lighting
@@ -2027,7 +2027,7 @@ impl AtmosphereLink {
     /// (duplo buffer), então o IBL continua coerente até a troca.
     #[must_use]
     pub fn ibl_cloud_inputs(&self) -> Option<IblCloudInputs<'_>> {
-        if !self.clouds_enabled_frame {
+        if !self.clouds_enabled_frame || self.video_cloud_time_override.is_some() {
             return None;
         }
         let clouds = self.clouds.as_ref()?;
