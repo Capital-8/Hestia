@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FILLED_REGION_TYPES_DEFAULT, createEmptyProject, type DetailRegion } from '@hestia/model';
-import { dxfPatternLines } from './dxfHatch.ts';
+import { dxfHatchPatterns, dxfPatternLines } from './dxfHatch.ts';
 import { regionsDxfOf } from './dxfNotes.ts';
 import { writeDxf2000, type DxfDoc } from './dxfDoc.ts';
 
@@ -36,5 +36,18 @@ describe('região preenchida no DXF', () => {
     const lines = txt.split('\r\n');
     const i = lines.indexOf('91');
     expect(lines[i + 1]).toBe('2');
+  });
+
+  it('os padrões de linhas saem com o nome do formato, a escala e as linhas reais (armado = duas HATCH)', () => {
+    const armado = dxfHatchPatterns('rcConcrete', 0.3);
+    expect(armado.map((h) => h.pattern)).toEqual(['AR-CONC', 'ANSI31']);
+    expect(armado[0]!.lines).toHaveLength(13);
+    // Passo normal da diagonal do armado: 24/11 do passo base, no vetor do mundo (códigos 45/46).
+    const d = armado[1]!.lines[0]!;
+    expect(Math.hypot(d.offset.x, d.offset.y)).toBeCloseTo((0.3 * 24) / 11, 5);
+    expect(dxfHatchPatterns('aluminum', 0.3)[0]!.pattern).toBe('ANSI38');
+    expect(dxfHatchPatterns('solid', 0.3)).toEqual([]);
+    // O giro do tipo vai nas linhas gravadas.
+    expect(dxfPatternLines('diagonal', 0.3, 30)[0]!.angle).toBe(75);
   });
 });
