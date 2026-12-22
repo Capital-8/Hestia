@@ -225,6 +225,10 @@ export class EletrodutoTool extends TuboTool {
         dns: v.dns,
       };
     }
+    return this.semVolta(this.verificarCorrugado(ctx, a, b), a, b);
+  }
+
+  private verificarCorrugado(ctx: ContextoTraco, a: PontoTubo, b: PontoTubo): Verificacao {
     // Corrugado não deriva (ficha F5): clicar no meio de outro trecho bloqueia com o motivo e a sugestão de caixa.
     const sem = bloqueioDeDerivacao(ctx, null, a, b);
     if (sem) return sem;

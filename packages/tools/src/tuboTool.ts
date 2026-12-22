@@ -33,6 +33,8 @@ export { CONFIG_TUBO, FAMILIA_TUBO_BIBLIOTECA, FAMILIA_TUBO_PADRAO, FAMILIAS_FOR
 const TOLERANCIA_MINIMA = 0.05;
 /** Captura de porta, meio de tubo e aparelho em pixels de tela, como os demais snaps (planta e corte). */
 const TOLERANCIA_PORTA_PX = 10;
+/** Desvio (cosseno) a partir do qual o trecho corre por cima do tubo ligado: menos de ~6° de folga, sem peça que faça isso. */
+const COSSENO_SOBREPOSTO = 0.995;
 
 /**
  * Ferramenta Tubo (ficha C5): dois cliques criam UMA instância da família de tubo entre os pontos (`trechoDeTubo`) e a conectam às
@@ -682,10 +684,29 @@ export class TuboTool extends ToolBase {
       return cache.verificacao;
     }
     const avisosCalculados: string[] = [];
-    const verificacao = this.calcularTraco(ctx, a, b, avisosCalculados);
+    const verificacao = this.semVolta(this.calcularTraco(ctx, a, b, avisosCalculados), a, b);
     this.verificacaoCache = { projeto, chave, avisos: avisosCalculados, verificacao };
     avisos.push(...avisosCalculados);
     return verificacao;
+  }
+
+  /**
+   * Trecho que sai da ponta de um tubo (ou chega nela) andando para DENTRO dele ficaria sobreposto ao que já existe, em qualquer
+   * sistema: bloqueia com o motivo, em vez de gravar tubo por cima de tubo.
+   */
+  protected semVolta(v: Verificacao, a: PontoTubo, b: PontoTubo): Verificacao {
+    if (v.bloqueio) return v;
+    const pts = v.pts.length >= 2 ? v.pts : [a, b];
+    const alinhado = (saida: PontoTubo['saidaDeTubo'], de: PontoTubo, para: PontoTubo): number => {
+      if (!saida) return 0;
+      const d = [para.xyz[0] - de.xyz[0], para.xyz[1] - de.xyz[1], para.xyz[2] - de.xyz[2]] as const;
+      const n = Math.hypot(...d) * Math.hypot(...saida);
+      return n > 0 ? (d[0] * saida[0] + d[1] * saida[1] + d[2] * saida[2]) / n : 0;
+    };
+    const sai = alinhado(a.saidaDeTubo, pts[0] as PontoTubo, pts[1] as PontoTubo) < -COSSENO_SOBREPOSTO;
+    const chega = alinhado(b.saidaDeTubo, pts[pts.length - 2] as PontoTubo, pts[pts.length - 1] as PontoTubo) > COSSENO_SOBREPOSTO;
+    if (!sai && !chega) return v;
+    return { ...v, bloqueio: { motivo: this.t('tl_msg_tubo_volta'), sugestao: this.t('tl_msg_tubo_volta_dica'), naFala: true } };
   }
 
   /** Conta comum do traçado (Tubo rígido): a rota do trecho entre `a` e `b`, sem gravar. */
