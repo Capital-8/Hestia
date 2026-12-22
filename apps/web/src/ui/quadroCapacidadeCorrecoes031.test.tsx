@@ -53,7 +53,7 @@ describe('painel do quadro: seletor de tamanho acompanha caixa, trilhos e capaci
     const { store, familia } = quadroInserido();
     expect(aplicarValorDeParametro(store, ['qd'], 'modulosDIN', 24)).toEqual({ ok: true });
     const c = store.project.elements.qd as Component;
-    expect(c.values).toMatchObject({ modulosDIN: 24, L: 330, A: 360, P: 95, posicoes: 24 });
+    expect(c.values).toMatchObject({ modulosDIN: 24, L: 346, A: 436, P: 108, posicoes: 24 });
     expect(c.trilhosQuadro).toHaveLength(2);
     expect(c.trilhosQuadro!.map((x) => x.comprimentoModulos)).toEqual([12, 12]);
     expect(capacidadeFisicaDoQuadro(dimensoesMontagemDoQuadro(store.project, c))).toBe(24);
@@ -90,7 +90,7 @@ describe('mensagens de inserção neutras (sem concordância de gênero) nos set
     useUi.setState({ levelId, selection: [], view: '3d' });
     const casos = [
       { id: 'fam_lampada', nome: 'Lâmpada' },
-      { id: 'fam_luz_arandela', nome: 'Arandela de parede' },
+      { id: 'fam_luz_arandela', nome: 'Arandela de parede (com luz)' },
     ] as const;
     const proibido = /\b(inserido|inserida|insertado|insertada|inserted|inséré|insérée|inserito|inserita|eingefügt|wstawiony|wstawiona)\b/i;
     for (const lang of ['pt', 'en', 'es', 'de', 'fr', 'it', 'pl'] as const) {
@@ -106,7 +106,9 @@ describe('mensagens de inserção neutras (sem concordância de gênero) nos set
         }
         expect(confirmarInsercaoBloco(false, store), `${lang}/${caso.id}`).not.toBeNull();
         const status = useUi.getState().status;
-        expect(status, `${lang}/${caso.id}`).toBe(t(lang, 'm44_insercao_feita', { nome: caso.nome }));
+        // A lâmpada solta sem soquete por perto avisa antes da confirmação da inserção.
+        const aviso = caso.id === 'fam_lampada' ? `${t(lang, 'mep_lampada_fora_soquete')} · ` : '';
+        expect(status, `${lang}/${caso.id}`).toBe(`${aviso}${t(lang, 'm44_insercao_feita', { nome: caso.nome })}`);
         expect(status, `${lang}/${caso.id}`).not.toMatch(proibido);
       }
       expect(t(lang, 'mov_inserido_familia', { nome: 'Lâmpada' }), lang).not.toMatch(proibido);

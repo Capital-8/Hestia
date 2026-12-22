@@ -71,7 +71,7 @@ describe('quadro: catálogo e módulos da montagem', () => {
     const dps = novoModuloDoCatalogo('dps-3p', 'm2');
     expect(dps).toMatchObject({ tipo: 'DPS', polos: 3, corrente: 20 });
     const p = projetoCom([], { modulosDIN: 12 });
-    expect(dimensoesMontagemDoQuadro(p, p.elements.qd as Component)).toMatchObject({ L: 275, A: 210, P: 95, trilhos: 1, posicoesPorTrilho: 12, posicoes: 12 });
+    expect(dimensoesMontagemDoQuadro(p, p.elements.qd as Component)).toMatchObject({ L: 346, A: 286, P: 108, trilhos: 1, posicoesPorTrilho: 12, posicoes: 12 });
   });
 
   it('encaixa por slot e bloqueia colisão, estouro do trilho e trilho inexistente', () => {

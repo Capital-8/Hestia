@@ -85,6 +85,8 @@ export function pontosDasEntradasDeEletroduto(
   const env: Record<string, number> = { L: dim.L, A: dim.A, P: dim.P, posicoes: c.modulos?.length ?? 0 };
   const tipo = familia?.tipos.find((t) => t.id === (c.typeId ?? familia.tipoPadrao));
   for (const param of familia?.parametros ?? []) {
+    // L, A e P já vêm resolvidos (instância ou tabela do tamanho); o valor do tipo não os substitui.
+    if (param.id === 'L' || param.id === 'A' || param.id === 'P') continue;
     const bruto = c.values?.[param.id] ?? tipo?.valores[param.id] ?? param.padrao;
     const n = typeof bruto === 'number' ? bruto : typeof bruto === 'string' ? Number(bruto) : Number.NaN;
     if (Number.isFinite(n)) env[param.id] = n;

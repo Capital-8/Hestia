@@ -1,9 +1,10 @@
 import type { Corpo } from '../tiposCorpo.ts';
 import type { Ponto3 } from '../tiposCorpo.ts';
 import type { Component, Project } from '../../types.ts';
-import { configuracaoFiacaoDoQuadro, corEfetivaDoFio, materialDaPonteiraDoFio, materialDoIsolamentoDoFio, normalizarFioQuadro, ponteiraEfetivaDoFio } from '../../quadroFiacao.ts';
+import { configuracaoFiacaoDoQuadro, corDoFioQuadro, corEfetivaDoFio, materialDaPonteiraDoFio, materialDoIsolamentoDoFio, normalizarFioQuadro, ponteiraEfetivaDoFio } from '../../quadroFiacao.ts';
 import { resultadoFiacaoDoQuadro } from '../../quadroFiacaoVista.ts';
 import type { RotaFioFisico } from '../../quadroFiacaoRoteador.ts';
+import { MEIA_ALTURA_DO_PENTE_MM, MEIA_FUNDURA_DO_PENTE_MM, type PenteFisico } from '../../quadroFiacaoPente.ts';
 import { malhasDasMarcasDaFiacao } from './quadroFiacaoMarcasCorpos.ts';
 
 /*
@@ -30,6 +31,8 @@ export const diagnosticoFiacao3d: DiagnosticoFiacao3d = {
 
 const CACHE_CORPOS = new Map<string, Corpo[]>();
 const TETO_CACHE_CORPOS = 64;
+/** Onde a fiação de cada arranjo foi desenhada no 3D (deslocamento local, mm): o destaque sobrepõe no mesmo lugar. */
+const BASE_DO_LAYOUT = new Map<string, readonly [number, number, number]>();
 
 interface AcumuladorMalha {
   posicoes: number[];
@@ -61,82 +64,55 @@ function mul(a: Eco, k: number): [number, number, number] {
   return [a[0] * k, a[1] * k, a[2] * k];
 }
 
-/** Adiciona um tubo de seção circular (lados) ao longo de uma polilinha, com curvas suaves nos cantos. */
+/** Com 13 lados o vinco entre faces fica abaixo do ângulo em que o 3D desenha arestas: o fio sai liso. */
+const LADOS_DO_TUBO = 13;
+
+/** Gira `v` do mesmo tanto que leva a direção `de` à direção `para` (transporte paralelo, sem torção). */
+function transportar(v: Eco, de: Eco, para: Eco): [number, number, number] {
+  const eixo = cruz(de, para);
+  const c = de[0] * para[0] + de[1] * para[1] + de[2] * para[2];
+  if (c < -0.999999) return [v[0], v[1], v[2]];
+  const k = (eixo[0] * v[0] + eixo[1] * v[1] + eixo[2] * v[2]) / (1 + c);
+  const g = cruz(eixo, v);
+  return [v[0] * c + g[0] + eixo[0] * k, v[1] * c + g[1] + eixo[1] * k, v[2] * c + g[2] + eixo[2] * k];
+}
+
+/**
+ * Adiciona um condutor como um tubo só, de seção constante, ao longo da linha já arredondada. Os anéis são levados de um
+ * ponto ao outro por transporte paralelo, então o tubo não torce nem estrangula nas curvas.
+ */
 function adicionarTubo(
   acc: AcumuladorMalha,
   pontos: ReadonlyArray<readonly [number, number, number]>,
-  raios: readonly number[],
-  diametroMm: number,
+  diametro: number,
   base: readonly [number, number, number],
-  lados = 6,
-  passosCurva = 3,
+  lados = LADOS_DO_TUBO,
 ): void {
-  if (pontos.length < 2) return;
-  const raio = Math.max(0.15, diametroMm / 2);
-  // Amostra os cantos com curvas quadráticas tangentes (a rota já traz os raios mínimos).
-  const centro: Array<[number, number, number]> = [pontos[0] as [number, number, number]];
-  const n = pontos.length;
-  for (let i = 1; i < n - 1; i++) {
-    const a = pontos[i - 1]!;
-    const b = pontos[i]!;
-    const c = pontos[i + 1]!;
-    const d1 = sub(b, a);
-    const d2 = sub(c, b);
-    const l1 = Math.hypot(d1[0], d1[1], d1[2]);
-    const l2 = Math.hypot(d2[0], d2[1], d2[2]);
-    const r = raios[i - 1] ?? 0;
-    if (r > 0.01 && l1 > 1e-6 && l2 > 1e-6) {
-      const u1 = mul(d1, 1 / l1);
-      const u2 = mul(d2, 1 / l2);
-      const t = Math.min(r, l1 * 0.45, l2 * 0.45);
-      const p0 = sub(b, mul(u1, t));
-      const p2 = add(b, u2, t);
-      const ante = centro[centro.length - 1]!;
-      if (Math.hypot(p0[0] - ante[0], p0[1] - ante[1], p0[2] - ante[2]) > 1e-4) centro.push(p0);
-      for (let s = 1; s <= passosCurva; s++) {
-        const u = s / passosCurva;
-        const a1 = add(mul(p0, (1 - u) * (1 - u)), mul(b, 2 * (1 - u) * u));
-        const p = add(a1, mul(p2, u * u));
-        centro.push(p);
-      }
-    } else {
-      centro.push(b as [number, number, number]);
-    }
-  }
-  centro.push(pontos[n - 1] as [number, number, number]);
-  // Remove pontos repetidos consecutivos.
-  const pts: Array<[number, number, number]> = [];
-  for (const p of centro) {
+  const pts: Array<readonly [number, number, number]> = [];
+  for (const p of pontos) {
     const u = pts[pts.length - 1];
-    if (u && Math.hypot(p[0] - u[0], p[1] - u[1], p[2] - u[2]) < 1e-4) continue;
-    pts.push(p);
+    if (!u || Math.hypot(p[0] - u[0], p[1] - u[1], p[2] - u[2]) >= 0.05) pts.push(p);
   }
   if (pts.length < 2) return;
+  const raio = Math.max(0.15, diametro / 2);
+  const direcoes = pts.slice(1).map((p, i) => normalizar(sub(p, pts[i]!)));
   const baseDe = acc.posicoes.length / 3;
-  let normalAnterior: [number, number, number] | null = null;
+  let tangente = direcoes[0]!;
+  let nrm = normalizar(cruz(tangente, Math.abs(tangente[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]));
   for (let i = 0; i < pts.length; i++) {
+    const proxima = normalizar(add(direcoes[Math.max(0, i - 1)]!, direcoes[Math.min(direcoes.length - 1, i)]!));
+    nrm = normalizar(transportar(nrm, tangente, proxima));
+    tangente = proxima;
+    const bin = cruz(tangente, nrm);
     const p = pts[i]!;
-    const anterior = pts[Math.max(0, i - 1)]!;
-    const proximo = pts[Math.min(pts.length - 1, i + 1)]!;
-    const tangente = normalizar(sub(proximo, anterior));
-    const ref: [number, number, number] = Math.abs(tangente[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
-    let nrm = normalizar(cruz(tangente, ref));
-    if (normalAnterior) {
-      // Mantém o referencial estável (transporte simples).
-      const proj = add(normalAnterior, mul(tangente, -(normalAnterior[0] * tangente[0] + normalAnterior[1] * tangente[1] + normalAnterior[2] * tangente[2])));
-      if (Math.hypot(proj[0], proj[1], proj[2]) > 1e-5) nrm = normalizar(proj);
-    }
-    normalAnterior = nrm;
-    const bin = normalizar(cruz(tangente, nrm));
-    const pc: [number, number, number] = [m(p[0] + base[0]), m(p[1] + base[1]), m(p[2] + base[2])];
     for (let s = 0; s < lados; s++) {
       const ang = (s / lados) * Math.PI * 2;
       const dx = Math.cos(ang) * raio;
       const dy = Math.sin(ang) * raio;
       acc.posicoes.push(
-        pc[0] + m(dx * nrm[0] + dy * bin[0]),
-        pc[1] + m(dx * nrm[1] + dy * bin[1]),
-        pc[2] + m(dx * nrm[2] + dy * bin[2]),
+        m(p[0] + base[0] + dx * nrm[0] + dy * bin[0]),
+        m(p[1] + base[1] + dx * nrm[1] + dy * bin[1]),
+        m(p[2] + base[2] + dx * nrm[2] + dy * bin[2]),
       );
     }
   }
@@ -150,6 +126,25 @@ function adicionarTubo(
       const d = r1 + ((s + 1) % lados);
       acc.indices.push(a, c, b, b, c, d);
     }
+  }
+}
+
+/** Paralelepípedo alinhado aos eixos (mm, sistema local), com as faces para fora. */
+function adicionarBloco(acc: AcumuladorMalha, a: readonly [number, number, number], b: readonly [number, number, number], base: readonly [number, number, number]): void {
+  const inicio = acc.posicoes.length / 3;
+  for (const z of [a[2], b[2]]) for (const y of [a[1], b[1]]) for (const x of [a[0], b[0]]) acc.posicoes.push(m(x + base[0]), m(y + base[1]), m(z + base[2]));
+  for (const [p, q, r, s] of [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]] as const) {
+    acc.indices.push(inicio + p, inicio + q, inicio + r, inicio + p, inicio + r, inicio + s);
+  }
+}
+
+/** Barra isolada do pente (na cor da fase) e dentes de cobre até os bornes. */
+function adicionarPente(barra: AcumuladorMalha, dentes: AcumuladorMalha, pente: PenteFisico, base: readonly [number, number, number], folga = 0): void {
+  const meiaA = MEIA_ALTURA_DO_PENTE_MM + folga;
+  const meiaF = MEIA_FUNDURA_DO_PENTE_MM + folga;
+  adicionarBloco(barra, [pente.x0 - folga, pente.y - meiaF, pente.z - meiaA], [pente.x1 + folga, pente.y + meiaF, pente.z + meiaA], base);
+  for (const q of pente.dentes) {
+    adicionarBloco(dentes, [q.x - 1.4 - folga, pente.y - 0.9 - folga, q.z], [q.x + 1.4 + folga, pente.y + 0.9 + folga, pente.z - meiaA], base);
   }
 }
 
@@ -247,6 +242,9 @@ export function corposDaFiacaoDoQuadro(
 ): Corpo[] {
   const res = resultadoFiacaoDoQuadro(p, c, marcas.portas);
   if (res.fios.length === 0) return [];
+  BASE_DO_LAYOUT.delete(res.chaveLayout);
+  BASE_DO_LAYOUT.set(res.chaveLayout, base);
+  if (BASE_DO_LAYOUT.size > TETO_CACHE_CORPOS) BASE_DO_LAYOUT.delete(BASE_DO_LAYOUT.keys().next().value!);
   const chave = `${res.chaveLayout}|${base[0]},${base[1]},${base[2]}|${JSON.stringify(marcas.rotulos ?? {})}`;
   const guardado = CACHE_CORPOS.get(chave);
   if (guardado) {
@@ -269,14 +267,7 @@ export function corposDaFiacaoDoQuadro(
     const cor = corEfetivaDoFio(fio, config);
     const material = materialDoIsolamentoDoFio(cor);
     const acumulador = pegar(porMaterial, material, () => ({ acc: { posicoes: [], indices: [] }, qtd: 0, cor }));
-    // Um tubo por sequência de trechos de mesma espessura.
-    const larguraDe = (k: number): number => rota.espessuras?.[k] ?? rota.diametroMm;
-    for (let ini = 0; ini + 1 < rota.pontos.length;) {
-      let fim = ini + 1;
-      while (fim + 1 < rota.pontos.length && Math.abs(larguraDe(fim) - larguraDe(ini)) < 0.05) fim += 1;
-      adicionarTubo(acumulador.acc, rota.pontos.slice(ini, fim + 1), rota.raios.slice(ini, fim - 1), larguraDe(ini), base, 6, 3);
-      ini = fim;
-    }
+    adicionarTubo(acumulador.acc, rota.pontos, rota.diametroMm, base);
     acumulador.qtd += 1;
     // Ponteiras nas duas pontas: cilindro curto na direção do primeiro/último trecho.
     const ponteira = ponteiraEfetivaDoFio(fio, config);
@@ -288,14 +279,31 @@ export function corposDaFiacaoDoQuadro(
     const pn1 = rota.pontos[rota.pontos.length - 2]!;
     const dirIni = normalizar(sub(p1 as [number, number, number], p0 as [number, number, number]));
     const dirFim = normalizar(sub(pn1 as [number, number, number], pn as [number, number, number]));
-    // A ponteira não engorda além das raias vizinhas nem passa do primeiro trecho.
-    const raioPon = Math.min(ponteira.diametroMm / 2, Math.min(larguraDe(0), larguraDe(rota.pontos.length - 2)) * 0.65);
-    const atePonta = (a: readonly number[], b: readonly number[]): number => Math.min(ponteira.comprimentoMm, Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!, b[2]! - a[2]!));
-    adicionarCilindro(accP.acc, p0 as [number, number, number], add(p0 as [number, number, number], dirIni, atePonta(p0, p1)), raioPon, base, 8);
-    adicionarCilindro(accP.acc, pn as [number, number, number], add(pn as [number, number, number], dirFim, atePonta(pn, pn1)), raioPon, base, 8);
+    // A ponteira acompanha a bitola desenhada (mal passa do isolamento) e não vai além do trecho reto da ponta.
+    const raioPon = Math.min(ponteira.diametroMm / 2, rota.diametroMm * 0.62);
+    const reto = rota.pontos2d;
+    const atePonta = (a: readonly number[], b: readonly number[]): number => Math.min(ponteira.comprimentoMm, rota.raioMinimoMm / 2 + 3, Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!));
+    const retoIni = atePonta(reto[0]!, reto[1]!);
+    const retoFim = atePonta(reto[reto.length - 1]!, reto[reto.length - 2]!);
+    adicionarCilindro(accP.acc, p0 as [number, number, number], add(p0 as [number, number, number], dirIni, retoIni), raioPon, base, LADOS_DO_TUBO);
+    adicionarCilindro(accP.acc, pn as [number, number, number], add(pn as [number, number, number], dirFim, retoFim), raioPon, base, LADOS_DO_TUBO);
     accP.qtd += 2;
   }
+  const barrasPente = new Map<string, { acc: AcumuladorMalha; qtd: number }>();
+  const dentesPente: AcumuladorMalha = { posicoes: [], indices: [] };
+  for (const pente of res.pentes) {
+    const material = materialDoIsolamentoDoFio(corDoFioQuadro(pente.funcao, config));
+    const barra = pegar(barrasPente, material, () => ({ acc: { posicoes: [], indices: [] }, qtd: 0 }));
+    adicionarPente(barra.acc, dentesPente, pente, base);
+    barra.qtd += 1;
+  }
   const corpos: Corpo[] = [];
+  for (const [material, dados] of [...barrasPente.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+    corpos.push(corpoDeMalha(`qint_pentes_${idSeguro(material)}`, `Barramento pente — ${dados.qtd} barra(s)`, material, `fiacao_pente_${material}`, dados.acc, 'generico'));
+  }
+  if (dentesPente.indices.length > 0) {
+    corpos.push(corpoDeMalha('qint_pentes_dentes', 'Dentes do barramento pente', 'comp_cobre_barramento_pente', 'fiacao_pente_dentes', dentesPente, 'generico'));
+  }
   for (const [material, dados] of [...porMaterial.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
     if (dados.acc.indices.length === 0) continue;
     corpos.push(corpoDeMalha(
@@ -336,4 +344,61 @@ export function corposDaFiacaoDoQuadro(
 /** Limpa o cache 3D da fiação (testes). */
 export function limparCacheFiacao3d(): void {
   CACHE_CORPOS.clear();
+}
+
+export interface DestaqueDaFiacao3d {
+  /** Deslocamento local (mm) da fiação na instância. */
+  base: readonly [number, number, number];
+  /** Condutores fora do destaque, um pouco mais grossos, para velar os originais. */
+  apagados: { posicoes: number[]; indices: number[] };
+  /** Condutores destacados, por cor de isolamento. */
+  destacados: Array<{ cor: string; posicoes: number[]; indices: number[] }>;
+}
+
+/** Deslocamento local (mm) com que a fiação desse arranjo foi desenhada no 3D, se já foi. */
+export function baseDaFiacao3d(chaveLayout: string): readonly [number, number, number] | undefined {
+  return BASE_DO_LAYOUT.get(chaveLayout);
+}
+
+/**
+ * Malhas que se sobrepõem à fiação já desenhada para destacar os condutores escolhidos e velar os demais. Posições em
+ * metros no sistema local da família. Usa as rotas em cache: destacar não roteia de novo. `null` se a fiação desse
+ * arranjo ainda não foi desenhada no 3D.
+ */
+export function destaqueDaFiacao3d(
+  p: Pick<Project, 'componentFamilies'>,
+  c: Component,
+  fioIds: ReadonlySet<string>,
+  portas: Readonly<Record<string, string>> = {},
+): DestaqueDaFiacao3d | null {
+  const res = resultadoFiacaoDoQuadro(p, c, portas);
+  const base = BASE_DO_LAYOUT.get(res.chaveLayout);
+  if (!base || res.fios.length === 0) return null;
+  const config = configuracaoFiacaoDoQuadro(c);
+  const apagados: AcumuladorMalha = { posicoes: [], indices: [] };
+  const porCor = new Map<string, AcumuladorMalha>();
+  res.fios.forEach((bruto, i) => {
+    const fio = normalizarFioQuadro(bruto, i);
+    const rota = res.rotas.get(fio.id);
+    if (!rota || rota.semRota || rota.pontos.length < 2) return;
+    const escolhido = fioIds.has(fio.id);
+    let acc = apagados;
+    if (escolhido) {
+      const cor = corEfetivaDoFio(fio, config);
+      acc = porCor.get(cor) ?? { posicoes: [], indices: [] };
+      porCor.set(cor, acc);
+    }
+    adicionarTubo(acc, rota.pontos, rota.diametroMm + (escolhido ? 1.2 : 0.6), base, escolhido ? 10 : 6);
+  });
+  for (const pente of res.pentes) {
+    const cor = corDoFioQuadro(pente.funcao, config);
+    const escolhido = fioIds.has(pente.id);
+    let acc = apagados;
+    if (escolhido) {
+      acc = porCor.get(cor) ?? { posicoes: [], indices: [] };
+      porCor.set(cor, acc);
+    }
+    adicionarPente(acc, acc, pente, base, escolhido ? 0.6 : 0.3);
+  }
+  return { base, apagados, destacados: [...porCor].map(([cor, acc]) => ({ cor, ...acc })) };
 }

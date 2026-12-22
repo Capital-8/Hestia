@@ -73,6 +73,9 @@ export interface AnilhaDoFio {
   diametro: number;
 }
 
+const planoDe = (p: ReadonlyArray<readonly [number, number, number]>): number =>
+  p.slice(1).reduce((s, q, i) => s + Math.hypot(q[0] - p[i]![0], q[2] - p[i]![2]), 0);
+
 /** Anilhas nas duas pontas de cada condutor de circuito. */
 export function anilhasDaFiacao(res: ResultadoFiacaoQuadro, c: Pick<Component, 'modulos'>, numeros: Readonly<Record<Id, string>>): AnilhaDoFio[] {
   const out: AnilhaDoFio[] = [];
@@ -81,25 +84,32 @@ export function anilhasDaFiacao(res: ResultadoFiacaoQuadro, c: Pick<Component, '
   for (const f of res.fios) if (f.para.startsWith('borne_entrada_')) ramos.set(f.de, (ramos.get(f.de) ?? 0) + 1);
   for (const fio of res.fios) {
     const rota = res.rotas.get(fio.id);
-    const circuitoId = circuitoDoFio(fio, c, res.pontos);
+    // O alimentador de um pente não é de um circuito só: não leva número.
+    const circuitoId = res.pentes.some((b) => b.alimentador === fio.id) ? undefined : circuitoDoFio(fio, c, res.pontos);
     const texto = circuitoId === undefined ? '' : numeros[circuitoId] ?? '';
     if (!rota || rota.semRota || circuitoId === undefined || texto === '' || rota.pontos.length < 2) continue;
-    const n = rota.pontos.length;
-    for (const [a, b, trecho] of [[rota.pontos[0]!, rota.pontos[1]!, 0], [rota.pontos[n - 1]!, rota.pontos[n - 2]!, n - 2]] as const) {
-      if (trecho === 0 && fio.para.startsWith('borne_entrada_') && ramos.get(fio.de)! >= 2) continue;
-      const diametro = rota.espessuras?.[trecho] ?? rota.diametroMm;
+    for (const [pontos, ramoNaOrigem] of [[rota.pontos, true], [[...rota.pontos].reverse(), false]] as const) {
+      if (ramoNaOrigem && fio.para.startsWith('borne_entrada_') && ramos.get(fio.de)! >= 2) continue;
+      const diametro = rota.diametroMm;
       const meia = Math.max(1.1, Math.min(2.2, diametro * 0.7));
       const comprimento = texto.length * meia * 2.6 + 1.2;
-      const dx = b[0] - a[0];
-      const dz = b[2] - a[2];
-      const d = Math.hypot(dx, dz);
-      if (d < 1e-6) continue;
-      // Depois da ponteira quando o trecho dá; senão encostada no terminal.
-      const recuo = Math.min(9, Math.max(0, d - comprimento)) + comprimento / 2;
-      out.push({
-        fioId: fio.id, circuitoId, texto, x: a[0] + (dx / d) * recuo, z: a[2] + (dz / d) * recuo, y: a[1],
-        emPe: Math.abs(dz) >= Math.abs(dx), meia, comprimento, diametro,
-      });
+      // Depois da ponteira quando o condutor dá; medida ao longo dele, de frente.
+      let resto = Math.min(9, Math.max(0, planoDe(pontos) - comprimento)) + comprimento / 2;
+      for (let i = 0; i + 1 < pontos.length; i++) {
+        const a = pontos[i]!;
+        const b = pontos[i + 1]!;
+        const dx = b[0] - a[0];
+        const dz = b[2] - a[2];
+        const d = Math.hypot(dx, dz);
+        if (d < 1e-6) continue;
+        if (d < resto && i + 2 < pontos.length) { resto -= d; continue; }
+        const u = Math.min(1, resto / d);
+        out.push({
+          fioId: fio.id, circuitoId, texto, x: a[0] + dx * u, z: a[2] + dz * u, y: a[1] + (b[1] - a[1]) * u,
+          emPe: Math.abs(dz) >= Math.abs(dx), meia, comprimento, diametro,
+        });
+        break;
+      }
     }
   }
   return out;

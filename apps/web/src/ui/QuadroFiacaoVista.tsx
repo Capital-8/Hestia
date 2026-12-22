@@ -12,6 +12,7 @@ interface Props {
   vista: VistaFrontalFiacao;
   destaque?: ReadonlySet<string>;
   onSelecionarFio?: (fioId: string) => void;
+  onSelecionarModulo?: (moduloId: string) => void;
 }
 
 function caminhoDoFio(pts: ReadonlyArray<readonly [number, number]>, raios: readonly number[], A: number): string {
@@ -44,7 +45,7 @@ function rotuloNoModulo(etiqueta: string, cabe: number): string {
   return etiqueta.length <= cabe ? etiqueta : (/\d+/.exec(etiqueta)?.[0] ?? etiqueta.slice(0, cabe));
 }
 
-export function QuadroFiacaoVista({ vista, destaque, onSelecionarFio }: Props): ReactElement {
+export function QuadroFiacaoVista({ vista, destaque, onSelecionarFio, onSelecionarModulo }: Props): ReactElement {
   const { t } = useT();
   const A = vista.A;
   const temDestaque = !!destaque && destaque.size > 0;
@@ -100,7 +101,7 @@ export function QuadroFiacaoVista({ vista, destaque, onSelecionarFio }: Props): 
         );
       })}
       {vista.modulos.map((m) => (
-        <g key={`mod-${m.moduloId}`} className={`qf-modulo qf-modulo-${m.tipo}`} data-modulo-id={m.moduloId}>
+        <g key={`mod-${m.moduloId}`} className={`qf-modulo qf-modulo-${m.tipo}`} data-modulo-id={m.moduloId} onClick={() => onSelecionarModulo?.(m.moduloId)}>
           <rect
             className="qf-modulo-corpo"
             x={m.xInicioMm}
@@ -137,6 +138,22 @@ export function QuadroFiacaoVista({ vista, destaque, onSelecionarFio }: Props): 
             <path className={classe} d={d} fill="none" />
             <circle className={`qf-ponteira qf-ponteira-${f.ponteira.cor}`} cx={f.rotuloDe.x} cy={A - f.rotuloDe.z} r="1.4" />
             <circle className={`qf-ponteira qf-ponteira-${f.ponteira.cor}`} cx={f.rotuloPara.x} cy={A - f.rotuloPara.z} r="1.4" />
+          </g>
+        );
+      })}
+      {vista.pentes.map((b) => {
+        const apagado = temDestaque && !destaque!.has(b.id);
+        const destacado = temDestaque && destaque!.has(b.id);
+        return (
+          <g
+            key={b.id}
+            className={`qf-pente qm-fio-cor-${b.cor}${destacado ? ' qf-pente-destacado' : ''}${apagado ? ' qf-fio-apagado' : ''}`}
+            data-pente-id={b.id}
+            data-destaque={destacado ? 'sim' : apagado ? 'nao' : undefined}
+            onClick={() => onSelecionarFio?.(b.alimentador)}
+          >
+            <line className="qf-pente-barra" x1={b.x0} y1={A - b.z} x2={b.x1} y2={A - b.z} />
+            {b.dentes.map((q) => <line key={q.fioId} className="qf-pente-dente" x1={q.x} y1={A - b.z} x2={q.x} y2={A - q.z} />)}
           </g>
         );
       })}

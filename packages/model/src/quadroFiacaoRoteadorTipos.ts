@@ -90,6 +90,8 @@ export interface RotaFioFisico {
   pontos2d: Array<[number, number]>;
   raios: number[];
   comprimentoMm: number;
+  /** Menor comprimento possível saindo reto dos dois bornes e contornando os módulos (mm). */
+  diretoMm?: number;
   diametroMm: number;
   /** Espessura desenhada de cada trecho de `pontos` e de `pontos2d`; `diametroMm` é a menor. */
   espessuras?: number[];

@@ -161,6 +161,10 @@
 .qf-fio-grupo { cursor: pointer; }
 .qf-fio { stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; fill: none; pointer-events: stroke; }
 .qf-fio-destacado { stroke-width: 2.1; }
+.qf-pente { cursor: pointer; }
+.qf-pente-barra { stroke-width: 4.4; }
+.qf-pente-dente { stroke-width: 2.8; }
+.qf-pente-destacado .qf-pente-barra { stroke-width: 5.4; }
 .qf-fio-apagado { opacity: 0.18; }
 .qf-fio-rotulo { fill: var(--fg); font-size: 4.4px; font-weight: 600; pointer-events: none; }
 .qf-ponteira { stroke: var(--line-strong); stroke-width: 0.4; }

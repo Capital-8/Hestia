@@ -8,6 +8,7 @@ import {
   dimensoesModuloQuadro,
   dimensoesTipicasDaInstancia,
   dimensoesTipicasQuadro,
+  ehMedidaDeTabelaDoQuadro,
   parametrosDeMontagemDoQuadro,
   posicoesPorTrilhoDe,
   trilhosPorModulosDin,
@@ -321,7 +322,7 @@ export function valoresDoProximoQuadroTamanho(
   values.modulosDIN = destino.modulosDIN;
   for (const dim of ['L', 'A', 'P'] as const) {
     const explicito = c.values?.[dim];
-    const eraTipico = explicito === undefined || (typeof explicito === 'number' && Math.abs(explicito - antigo[dim]) < 1e-6);
+    const eraTipico = explicito === undefined || (typeof explicito === 'number' && ehMedidaDeTabelaDoQuadro(atual.modulosDIN, atual.montagem, dim, explicito));
     if (eraTipico) values[dim] = destino[dim];
   }
   const posExplicita = c.values?.posicoes;

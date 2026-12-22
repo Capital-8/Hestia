@@ -1,6 +1,10 @@
 import type { Component, Project } from './types.ts';
 import type { Familia } from './familia/tipos.ts';
-import type { ModuloQuadro } from './quadroModulos.ts';
+import {
+  DIMENSOES_TIPICAS_ANTERIORES_QUADRO,
+  dimensoesTipicasQuadro,
+  type ModuloQuadro,
+} from './quadroModulos.ts';
 import type {
   BarramentoQuadro,
   CoresLigacoesQuadro,
@@ -370,6 +374,29 @@ export function ligarQuadroAutomaticamente(
 }
 
 /**
+ * Quem não escolheu L nem A à mão e está na medida de tabela atual foi gravado na tabela anterior: devolve as medidas
+ * daquela tabela, para reconhecer o que foi gravado sozinho nela (null quando a medida é própria da instância).
+ */
+function dimensoesDaTabelaAnterior(c: Component, dim: ReturnType<typeof dimensoesBasicasDoQuadro>): ReturnType<typeof dimensoesBasicasDoQuadro> | null {
+  if (c.values?.L !== undefined || c.values?.A !== undefined) return null;
+  const antes = DIMENSOES_TIPICAS_ANTERIORES_QUADRO[dim.modulosDIN];
+  const atual = dimensoesTipicasQuadro(dim.modulosDIN, dim.montagem);
+  if (!antes || dim.L !== atual.L || dim.A !== atual.A) return null;
+  return { ...dim, L: antes.L, A: antes.A };
+}
+
+/** Os trilhos gravados são os que o quadro novo recebia sozinho nestas medidas (ou o layout antigo delas)? */
+function trilhosSaoPadraoDe(trilhos: readonly TrilhoQuadro[], dim: ReturnType<typeof dimensoesBasicasDoQuadro>): boolean {
+  if (trilhosSaoLayoutLegado(trilhos, dim)) return true;
+  const padrao = trilhosDistribuidosDoQuadro(dim);
+  return trilhos.length === padrao.length && trilhos.every((t, i) => {
+    const q = padrao[i]!;
+    return t.id === q.id && Math.abs(t.z - q.z) < 1e-6 && Math.abs(t.recuoEsquerdo - q.recuoEsquerdo) < 1e-6
+      && Math.abs(t.recuoDireito - q.recuoDireito) < 1e-6 && t.comprimentoModulos === q.comprimentoModulos;
+  });
+}
+
+/**
  * Migração por leitura (0.3.1, sem bump de esquema): quadros antigos sem `trilhosQuadro` (ou ainda no layout antigo
  * colado no alto) recebem os trilhos distribuídos na altura útil da caixa; sem `barramentosQuadro` recebem 1 neutro
  * e 1 terra nas posições antigas, e os ids legados `bar_` das ligações passam para `bus_`. Sem perda de módulos,
@@ -387,14 +414,15 @@ export function normalizarInteriorDosQuadros(p: Project): Project {
     if (!familia?.parametros?.some((x) => x.id === 'modulosDIN')) continue;
     let next = el;
     const dim = dimensoesBasicasDoQuadro(p, el);
+    const anterior = dimensoesDaTabelaAnterior(el, dim);
     if (next.trilhosQuadro === undefined) {
       next = { ...next, trilhosQuadro: trilhosDistribuidosDoQuadro(dim) };
-    } else if (trilhosSaoLayoutLegado(next.trilhosQuadro, dim)) {
+    } else if (trilhosSaoLayoutLegado(next.trilhosQuadro, dim) || (anterior !== null && trilhosSaoPadraoDe(next.trilhosQuadro, anterior))) {
       next = { ...next, trilhosQuadro: trilhosDistribuidosDoQuadro(dim) };
     }
     if (next.barramentosQuadro === undefined) {
       const trilhosCount = next.trilhosQuadro?.length ?? dim.trilhos;
-      next = { ...next, barramentosQuadro: barramentosPadraoLegado(dim, trilhosCount) };
+      next = { ...next, barramentosQuadro: barramentosPadraoLegado(anterior ?? dim, trilhosCount) };
     } else if (Array.isArray(next.barramentosQuadro)) {
       const normal = normalizarBarramentosParaLeitura(next.barramentosQuadro);
       if (normal.mudou) next = { ...next, barramentosQuadro: normal.barramentos };
@@ -463,9 +491,10 @@ export function sincronizarInteriorComTamanhoDoQuadro(
     next = { ...next, trilhosQuadro: trilhosDistribuidosDoQuadro({ L, A, modulosDIN, trilhos, posicoesPorTrilho }) };
   }
   if (Array.isArray(anterior.barramentosQuadro) && next.barramentosQuadro === anterior.barramentosQuadro) {
-    const padraoAntes = barramentosPadraoNovosDoQuadro({ L: antes.L, A: antes.A });
-    if (JSON.stringify(anterior.barramentosQuadro) === JSON.stringify(padraoAntes)) {
-      next = { ...next, barramentosQuadro: barramentosPadraoNovosDoQuadro({ L: depois.L, A: depois.A }) };
+    // Padrão da caixa anterior: o de hoje ou o par na base que as versões anteriores criavam.
+    const gravado = JSON.stringify(anterior.barramentosQuadro);
+    if ([antes, { L: antes.L, A: antes.A }].some((d) => gravado === JSON.stringify(barramentosPadraoNovosDoQuadro(d)))) {
+      next = { ...next, barramentosQuadro: barramentosPadraoNovosDoQuadro(depois) };
     }
   }
   return next;
@@ -480,6 +509,6 @@ export function inicializarInteriorDoQuadroNovo(p: Pick<Project, 'componentFamil
   return {
     ...c,
     ...(c.trilhosQuadro === undefined ? { trilhosQuadro: trilhosDistribuidosDoQuadro(dim) } : {}),
-    ...(c.barramentosQuadro === undefined ? { barramentosQuadro: barramentosPadraoNovosDoQuadro({ L: dim.L, A: dim.A }) } : {}),
+    ...(c.barramentosQuadro === undefined ? { barramentosQuadro: barramentosPadraoNovosDoQuadro(dim) } : {}),
   };
 }

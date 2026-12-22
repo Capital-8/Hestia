@@ -253,7 +253,10 @@ export function corposDoInteriorQuadroConfiguravel(
       ));
       void xC;
     });
-    for (const pe of dados.pentes) {
+    // Com a fiação à vista o pente desenhado é o montado (dentes nos bornes); esta faixa é só a reserva no trilho.
+    const comFiacao = env.mostrarFiacao !== false && env.mostrarFiacao !== 'false' && env.mostrarFiacao !== 0
+      && (interior.ligacoesQuadro !== undefined || interior.fiosQuadro !== undefined || interior.fios !== undefined);
+    for (const pe of comFiacao ? [] : dados.pentes) {
       const t = dados.trilhos[pe.trilho - 1];
       if (!t || pe.comprimento <= 0) continue;
       const largura = Math.max(4, pe.comprimento * 18 - 8);

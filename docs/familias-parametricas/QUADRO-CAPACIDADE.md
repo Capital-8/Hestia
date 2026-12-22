@@ -24,17 +24,19 @@ Ficha `elet-trilhos-capacidade`. A tabela de tamanhos típicos do quadro de dist
 
 | Tamanho (módulos) | Fileiras | Posições/fileira | L (mm) | A (mm) | P (mm) | Passo mínimo (mm) | Capacidade total |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 4 | 1 | 4 | 136 | 221 | 95 | — | 4 |
-| 8 | 1 | 8 | 200 | 250 | 95 | — | 8 |
-| 12 | 1 | 12 | 275 | 210 | 95 | — | 12 |
-| 18 | 1 | 18 | 380 | 210 | 95 | — | 18 |
-| 24 | 2 | 12 | 330 | 360 | 95 | 143 | 24 |
-| 36 | 3 | 12 | 330 | 460 | 95 | 143 | 36 |
-| 54 | 3 | 18 | 380 | 460 | 95 | 143 | 54 |
-| 72 | 4 | 18 | 380 | 610 | 95 | 143 | 72 |
-| 96 | 4 | 24 | 490 | 610 | 95 | 143 | 96 |
+| 4 | 1 | 4 | 202 | 286 | 108 | — | 4 |
+| 8 | 1 | 8 | 274 | 286 | 108 | — | 8 |
+| 12 | 1 | 12 | 346 | 286 | 108 | — | 12 |
+| 18 | 1 | 18 | 454 | 286 | 108 | — | 18 |
+| 24 | 2 | 12 | 346 | 436 | 108 | 143 | 24 |
+| 36 | 2 | 18 | 454 | 436 | 108 | 143 | 36 |
+| 54 | 3 | 18 | 454 | 626 | 108 | 143 | 54 |
+| 72 (interpolado) | 4 | 18 | 454 | 776 | 108 | 143 | 72 |
+| 96 (interpolado) | 4 | 24 | 562 | 776 | 108 | 143 | 96 |
 
-P = 95 mm para embutir e 100 mm para sobrepor.
+L e A são as da tampa; o corpo embutido mede L - 20 por A - 20 e a profundidade de 108 mm é corpo (90) mais tampa (18).
+Em sobrepor a profundidade continua 100 mm. Os trilhos da medida típica ficam a 150 mm, centrados na altura.
+72 e 96 não têm valor de referência: a largura segue as posições por fileira e a altura segue o número de fileiras.
 
 Conferência com a referência local (`REFERENCIAS.md`, seção do quadro de distribuição e seção dos disjuntores DIN):
 
@@ -42,7 +44,7 @@ Conferência com a referência local (`REFERENCIAS.md`, seção do quadro de dis
 - trilho DIN de 35 mm; barramentos de neutro/terra em kits de 8, 16 e 24 posições; altura livre entre fileiras de referência de 100 a 150 mm;
 - disjuntor DIN de 1 polo: 18 × 83 × 70 mm; DR/DPS ~90 mm de altura; geral de caixa moldada ~100 mm; caixa moldada fica fora dos trilhos DIN (posição de potência no espelho).
 
-A revisão corrige as duas suspeitas antigas: **54 módulos** deixa de ser 5 fileiras de 11 posições em 330 × 680 (passo útil ~117,5 mm, abaixo dos 143 mm mínimos para 83 mm + dois canais de 30 mm) e passa a **3 fileiras de 18 posições em 380 × 460**; **18 módulos** deixa de ser 2 × 9 e passa a **1 × 18 em 380 × 210**. Os tamanhos 4, 8, 12, 24 e 36 mantêm as medidas já publicadas; 72 (4 × 18) e 96 (4 × 24) seguem a convenção de fileiras de 18/24 posições.
+A revisão corrige as duas suspeitas antigas: **54 módulos** deixa de ser 5 fileiras de 11 posições em 330 × 680 (passo útil ~117,5 mm, abaixo dos 143 mm mínimos para 83 mm + dois canais de 30 mm) e passa a **3 fileiras de 18 posições**; **18 módulos** deixa de ser 2 × 9 e passa a **1 × 18**; **36 módulos** passa a **2 × 18**. 72 (4 × 18) e 96 (4 × 24) seguem a convenção de fileiras de 18/24 posições.
 
 ## Limites e validação no painel
 
@@ -54,5 +56,5 @@ A revisão corrige as duas suspeitas antigas: **54 módulos** deixa de ser 5 fil
 ## O que muda para quadros novos e o que fica para os antigos
 
 - **Quadros novos**: a tabela nova (18 = 1 × 18, 54 = 3 × 18, 72/96 novos no seletor) define L, A, fileiras e posições típicas; os trilhos padrão são distribuídos respeitando o passo mínimo entre fileiras; `trilhos` e `posições por trilho` deixam de ser só derivados do número de módulos e podem ser editados pelo painel.
-- **Instâncias antigas**: L, A, fileiras e posições gravados continuam valendo. Quadros de 18 em 275 × 330 (2 × 9) e de 54 em 330 × 680 (5 × 11) são reconhecidos pela tabela legada (`DIMENSOES_TIPICAS_LEGADAS_QUADRO`) e mantêm as posições explícitas `(trilho, slot)` válidas, sem perda de módulos, trilhos ou barramentos. A tabela nova só vale para quadros novos; a geometria nova é gerada por `dimensoesTipicasDaInstancia` e `trilhosDistribuidosDoQuadro`.
+- **Instâncias antigas**: L, A, fileiras e posições gravados continuam valendo. Quadros de 18 em 275 × 330 (2 × 9) e de 54 em 330 × 680 (5 × 11) são reconhecidos pela tabela legada (`DIMENSOES_TIPICAS_LEGADAS_QUADRO`) e mantêm as posições explícitas `(trilho, slot)` válidas, sem perda de módulos, trilhos ou barramentos. Quadro sem L nem A escolhidos à mão passa à medida atual, e os trilhos que a tabela anterior gravou sozinha são redistribuídos na leitura. A tabela legada não muda; a geometria nova é gerada por `dimensoesTipicasDaInstancia` e `trilhosDistribuidosDoQuadro`.
 - **Fluidez**: as funções são puras e memorizadas na vista por componente; editar um quadro não recalcula os demais (testes de fluidez dos quadros com 100 instâncias continuam valendo).

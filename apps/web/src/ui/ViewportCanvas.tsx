@@ -60,6 +60,7 @@ import { PlanLabels, type PlanLabelsHandle } from './PlanLabels';
 import { ViewportOverlays } from './ViewportOverlays.tsx';
 import { ContaGotas3D } from './materiais/ContaGotas3D.tsx';
 import { acharMaterialSob } from './materiais/destaque3d.ts';
+import { clicarNaFiacao3d, sincronizarDestaqueFiacao3d } from '../editor/destaqueFiacao3d.ts';
 import { useContaGotas3d } from './materiais/contaGotas3dStore.ts';
 import { abrirMenuDeContexto, viewDoMenu } from './useCanvasContextMenu.ts';
 import { useDark } from './useDark.ts';
@@ -724,9 +725,12 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         const selecaoRealce3d = destaqueFluxo3d.ids.length > 0
           ? [...new Set([...st.selection, ...destaqueFluxo3d.ids, ...(destaqueFluxo3d.quadroId ? [destaqueFluxo3d.quadroId] : [])])]
           : st.selection;
-        m.highlight(selecaoRealce3d, st.hover, st.avisoParede ? [st.avisoParede] : []);
+        // O quadro com um circuito destacado não recebe o azul da seleção por cima: os condutores têm de ficar legíveis.
+        const quadroEmDestaque = st.moduloDestaque?.quadroId;
+        m.highlight(quadroEmDestaque ? selecaoRealce3d.filter((id) => id !== quadroEmDestaque) : selecaoRealce3d, st.hover === quadroEmDestaque ? null : st.hover, st.avisoParede ? [st.avisoParede] : []);
         m.highlightSubelemento(p, st.subElemento);
         sincronizarLigacoes3d(m.scene, p, st.selection, st.ligacaoSelecionada, hover3d.current.alca);
+        sincronizarDestaqueFiacao3d(m.scene, p, st.moduloDestaque ?? null, st.circuitoDestaque ?? null);
         const desenhaNo3d = useInsercaoBloco.getState().ativo !== null || editor.activeTool.pick3d === true;
         const segs3d = sincronizarPrevia3d(m.scene, editor.activeTool, true, desenhaNo3d && editor.activeTool.id !== 'select' || useInsercaoBloco.getState().ativo !== null ? planoSegs.current : []);
         const snapTipEl = snap3dTipRef.current;
@@ -2407,6 +2411,11 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     // Clique no vazio deseleciona.
     if (!d.moved && d.pick && paneState().view === '3d') {
       const fp = paneState().facePaint;
+      if (!useContaGotas3d.getState().ativo && !fp.active && editor.activeTool.id === 'select') {
+        // Clique num disjuntor ou cabo de um quadro aberto: destaca só aquele circuito.
+        const r = host.current!.getBoundingClientRect();
+        clicarNaFiacao3d(model.current.scene, model.current.orbit.camera, { x: (s.x / r.width) * 2 - 1, y: 1 - (s.y / r.height) * 2 }, editor.project);
+      }
       if (useContaGotas3d.getState().ativo) {
         // Conta-gotas de material: captura o material sob o cursor e destaca todas as superfícies que o usam.
         const r = host.current!.getBoundingClientRect();

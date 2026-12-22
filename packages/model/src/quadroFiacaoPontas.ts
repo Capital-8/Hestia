@@ -3,7 +3,7 @@
  * neutro/terra de circuito e do alimentador viram bocas de eletroduto dentro da caixa: cada condutor tem o seu lugar na
  * boca, na posição do eletroduto ligado no modelo quando há um. Só cálculo plano (mm), puro e determinístico.
  */
-import { espalhar } from './quadroFiacaoRaias.ts';
+import { espalhar } from './quadroFiacaoCurvas.ts';
 import type { FioQuadro } from './quadroFiacao.ts';
 import type { Component, Id } from './types.ts';
 import type { PontoLigacaoQuadro } from './quadroLigacoes.ts';
@@ -40,10 +40,10 @@ export interface EntradaDasPontas {
   fios: readonly FioQuadro[];
 }
 
-/** Distância da boca até a face externa de baixo/laterais e de cima (a parede da caixa fica antes dela). */
-const BOCA_BAIXO_MM = 15;
-const BOCA_CIMA_MM = 13;
-const BOCA_LADO_MM = 14;
+/** Distância da boca até a borda da tampa (o corpo da caixa começa 10 mm para dentro). */
+const BOCA_BAIXO_MM = 17;
+const BOCA_CIMA_MM = 17;
+const BOCA_LADO_MM = 17;
 
 const SEM_DERIVACAO = new Set(['DR2P', 'DR4P', 'GERAL', 'SECCIONADOR', 'SECCIONADORA', 'DPS', 'CONTATOR', 'RELE', 'RELE_IMPULSO', 'RELE_DE_IMPULSO']);
 
@@ -86,6 +86,29 @@ const FUGA: Record<FaceDoQuadro, { dx: number; dz: number }> = {
 };
 
 /**
+ * Por onde sai cada circuito sem eletroduto ligado, e em que ordem da esquerda para a direita. Com duas fileiras ou
+ * mais, os das fileiras de cima saem por cima e os demais por baixo (com uma só, todos por baixo: o alimentador entra
+ * por cima). Quem precisa contornar outra fileira fica nas bocas das pontas, junto do corredor lateral por onde desce
+ * ou sobe, sem cruzar quem sai reto pelo meio.
+ */
+export function ordemDasSaidas(
+  circuitos: ReadonlyArray<{ id: Id; x: number; z: number }>,
+  alturasDosModulos: readonly number[],
+  L: number,
+  A: number,
+): { cima: Id[]; baixo: Id[] } {
+  const varias = alturasDosModulos.length > 0 && Math.max(...alturasDosModulos) - Math.min(...alturasDosModulos) > 40;
+  const porCima = (q: { z: number }): boolean => varias && q.z > A / 2 + 1;
+  const face = (lado: 'cima' | 'baixo'): Id[] => {
+    const lista = circuitos.filter((q) => porCima(q) === (lado === 'cima'));
+    const junto = lado === 'cima' ? Math.max(...lista.map((q) => q.z)) : Math.min(...lista.map((q) => q.z));
+    const setor = (q: { x: number; z: number }): number => (Math.abs(q.z - junto) <= 40 ? 1 : q.x < L / 2 ? 0 : 2);
+    return [...lista].sort((a, b) => setor(a) - setor(b) || a.x - b.x || a.id.localeCompare(b.id)).map((q) => q.id);
+  };
+  return { cima: face('cima'), baixo: face('baixo') };
+}
+
+/**
  * Resolve as duas pontas de cada fio. `portas` diz por qual entrada (id do ponto, `eletroduto_…`) sai cada circuito com
  * eletroduto ligado no modelo; os demais se distribuem pelas entradas de baixo, na ordem dos módulos.
  */
@@ -120,25 +143,38 @@ export function pontasFisicasDaFiacao(e: EntradaDasPontas, c: Component, portas:
     atual.n += 1;
     centroDoCircuito.set(cir, atual);
   }
-  let deBaixo = [...todasAsPortas.values()].filter((q) => q.face === 'baixo' && q.id.startsWith('eletroduto_'));
-  if (deBaixo.length === 0) deBaixo = [...todasAsPortas.values()].filter((q) => q.face === 'baixo');
-  deBaixo.sort((a, b) => a.x - b.x || a.id.localeCompare(b.id));
-  const semPorta = [...centroDoCircuito.keys()]
-    .filter((cir) => portas[cir] === undefined || !todasAsPortas.has(portas[cir]!))
-    .sort((a, b) => {
-      const pa = centroDoCircuito.get(a)!;
-      const pb = centroDoCircuito.get(b)!;
-      return pa.soma / pa.n - pb.soma / pb.n || a.localeCompare(b);
-    });
+  const bocas = (face: 'cima' | 'baixo'): Porta[] => {
+    let lista = [...todasAsPortas.values()].filter((q) => q.face === face && q.id.startsWith('eletroduto_'));
+    if (lista.length === 0) lista = [...todasAsPortas.values()].filter((q) => q.face === face);
+    return lista.sort((a, b) => a.x - b.x || a.id.localeCompare(b.id));
+  };
+  const x = (cir: Id): number => centroDoCircuito.get(cir)!.soma / centroDoCircuito.get(cir)!.n;
+  const alturaDoModulo = (m: Id): number | undefined => {
+    const entrada = e.pontos.get(`borne_entrada_${m}`) ?? e.pontos.get(`borne_entrada_${m}_p2`);
+    const saida = e.pontos.get(`borne_saida_${m}`) ?? e.pontos.get(`borne_saida_${m}_p2`);
+    return entrada && saida ? (entrada.posicao[2] + saida.posicao[2]) / 2 : undefined;
+  };
+  const alturas = new Map<Id, number>();
+  for (const m of c.modulos ?? []) {
+    const z = alturaDoModulo(m.id);
+    if (m.circuitoId !== undefined && !SEM_DERIVACAO.has(String(m.tipo).toUpperCase()) && z !== undefined) alturas.set(m.circuitoId, z);
+  }
+  const todasAlturas = (c.modulos ?? []).map((m) => alturaDoModulo(m.id)).filter((z): z is number => z !== undefined);
+  const semPorta = [...centroDoCircuito.keys()].filter((cir) => portas[cir] === undefined || !todasAsPortas.has(portas[cir]!));
+  const saidas = ordemDasSaidas(semPorta.map((cir) => ({ id: cir, x: x(cir), z: alturas.get(cir) ?? 0 })), todasAlturas, L, A);
   const portaDoCircuito = new Map<Id, Porta>();
   for (const cir of centroDoCircuito.keys()) {
     const escolhida = portas[cir] !== undefined ? todasAsPortas.get(portas[cir]!) : undefined;
     if (escolhida) portaDoCircuito.set(cir, escolhida);
   }
-  semPorta.forEach((cir, k) => {
-    if (deBaixo.length === 0) return;
-    portaDoCircuito.set(cir, deBaixo[Math.min(deBaixo.length - 1, Math.floor(((k + 0.5) * deBaixo.length) / semPorta.length))]!);
-  });
+  for (const face of ['cima', 'baixo'] as const) {
+    const lista = saidas[face];
+    const disponiveis = bocas(face).length > 0 ? bocas(face) : bocas(face === 'cima' ? 'baixo' : 'cima');
+    lista.forEach((cir, k) => {
+      if (disponiveis.length === 0) return;
+      portaDoCircuito.set(cir, disponiveis[Math.min(disponiveis.length - 1, Math.floor(((k + 0.5) * disponiveis.length) / lista.length))]!);
+    });
+  }
 
   // Fios e o que cada ponta pede: ponto real, lugar numa boca ou alimentador.
   interface Vaga { id: string; fio: FioQuadro; ponta: 'de' | 'para'; outroX: number; circuito?: Id }
@@ -178,26 +214,69 @@ export function pontasFisicasDaFiacao(e: EntradaDasPontas, c: Component, portas:
     const comprimento = horizontal ? L : A;
     const naFace = usadas.filter((q) => q.face === porta.face);
     const fios = naFace.reduce((soma, q) => soma + vagas.get(q.id)!.length, 0);
-    const passo = Math.min(5.5, (comprimento - 28 - naFace.length * 8) / fios);
+    const passo = Math.min(5.5, (comprimento - 34 - naFace.length * 8 - (porta.face === 'cima' ? 60 : 0)) / fios);
     const meia = ((lista.length - 1) * passo) / 2;
     return { porta, lista, horizontal, comprimento, passo, meia, meio: horizontal ? porta.x : porta.z };
   });
-  for (const face of ['baixo', 'cima', 'direita', 'esquerda'] as const) {
-    const daFace = planos.filter((q) => q.porta.face === face).sort((a, b) => a.meio - b.meio);
-    if (daFace.length === 0) continue;
+  // Onde entra cada condutor do alimentador: reto sobre o borne que alimenta; os demais ao lado, no mesmo toco.
+  const alvoDoAlimentador = (v: Vaga): PontoLigacaoQuadro | undefined => doPonto(v.ponta === 'de' ? v.fio.para : v.fio.de);
+  const xAlimentador = new Map<Vaga, number>();
+  if (alimentacao.length > 0) {
+    for (const v of alimentacao) {
+      const t = alvoDoAlimentador(v);
+      if (t && t.id.startsWith('borne_entrada_')) xAlimentador.set(v, t.posicao[0]);
+    }
+    const soltas = alimentacao.filter((v) => !xAlimentador.has(v)).sort((a, b) => a.outroX - b.outroX || a.fio.id.localeCompare(b.fio.id));
+    const diretos = [...xAlimentador.values()];
+    const esquerda = diretos.length > 0 ? Math.min(...diretos) : L / 2;
+    const direita = diretos.length > 0 ? Math.max(...diretos) : L / 2 - 7;
+    soltas.forEach((v, i) => {
+      // Alterna os lados conforme o destino, para não cruzar os condutores que descem retos.
+      const paraEsquerda = v.outroX < (esquerda + direita) / 2;
+      const n = soltas.slice(0, i).filter((u) => (u.outroX < (esquerda + direita) / 2) === paraEsquerda).length;
+      xAlimentador.set(v, paraEsquerda ? esquerda - 10 - n * 6 : direita + 10 + n * 6);
+    });
+    for (const [v, x] of xAlimentador) xAlimentador.set(v, Math.min(L - 18, Math.max(18, x)));
+  }
+  const reservado = xAlimentador.size > 0 ? [Math.min(...xAlimentador.values()) - 6, Math.max(...xAlimentador.values()) + 6] as const : null;
+
+  /** Afasta os tocos de um trecho de parede sem sobrepor e sem sair dele. */
+  const acomodar = (daFace: typeof planos, inicio: number, fim: number): void => {
+    if (daFace.length === 0) return;
     const vaos = daFace.slice(1).map((q, i) => daFace[i]!.meia + q.meia + 8);
     const xs = espalhar(daFace.map((q) => q.meio), vaos);
-    let piso = 14;
+    let piso = inicio;
     daFace.forEach((q, i) => {
       q.meio = Math.max(piso + q.meia, xs[i]!);
       piso = q.meio + q.meia + 8;
     });
-    let teto = daFace[0]!.comprimento - 14;
+    let teto = fim;
     for (let i = daFace.length - 1; i >= 0; i--) {
       const q = daFace[i]!;
       q.meio = Math.min(teto - q.meia, q.meio);
       teto = q.meio - q.meia - 8;
     }
+  };
+  for (const face of ['baixo', 'cima', 'direita', 'esquerda'] as const) {
+    const daFace = planos.filter((q) => q.porta.face === face).sort((a, b) => a.meio - b.meio);
+    if (daFace.length === 0) continue;
+    const comprimento = daFace[0]!.comprimento;
+    if (face !== 'cima' || !reservado) {
+      acomodar(daFace, 17, comprimento - 17);
+      continue;
+    }
+    // O toco do alimentador ocupa o lugar dele: os de circuito ficam de um lado e do outro.
+    const centro = (reservado[0] + reservado[1]) / 2;
+    const largura = (q: (typeof planos)[number]): number => 2 * q.meia + 8;
+    let livreEsquerda = reservado[0] - 17;
+    const antes: typeof planos = [];
+    const depois: typeof planos = [];
+    for (const q of daFace) {
+      if (q.meio < centro && largura(q) <= livreEsquerda) { antes.push(q); livreEsquerda -= largura(q); }
+      else depois.push(q);
+    }
+    acomodar(antes, 17, reservado[0]);
+    acomodar(depois, reservado[1], comprimento - 17);
   }
   for (const { porta, lista, horizontal, passo, meio } of planos) {
     lista.forEach((v, i) => {
@@ -222,27 +301,10 @@ export function pontasFisicasDaFiacao(e: EntradaDasPontas, c: Component, portas:
   }
 
   if (alimentacao.length > 0) {
-    // Quem entra num borne de módulo desce reto sobre ele; os demais ficam ao lado, no mesmo toco.
-    const alvo = (v: Vaga): PontoLigacaoQuadro | undefined => doPonto(v.ponta === 'de' ? v.fio.para : v.fio.de);
-    const xs = new Map<Vaga, number>();
     for (const v of alimentacao) {
-      const t = alvo(v);
-      if (t && t.id.startsWith('borne_entrada_')) xs.set(v, t.posicao[0]);
-    }
-    const soltas = alimentacao.filter((v) => !xs.has(v)).sort((a, b) => a.outroX - b.outroX || a.fio.id.localeCompare(b.fio.id));
-    const diretos = [...xs.values()];
-    const esquerda = diretos.length > 0 ? Math.min(...diretos) : L / 2;
-    const direita = diretos.length > 0 ? Math.max(...diretos) : L / 2 - 7;
-    soltas.forEach((v, i) => {
-      // Alterna os lados conforme o destino, para não cruzar os condutores que descem retos.
-      const paraEsquerda = v.outroX < (esquerda + direita) / 2;
-      const n = soltas.slice(0, i).filter((u) => (u.outroX < (esquerda + direita) / 2) === paraEsquerda).length;
-      xs.set(v, paraEsquerda ? esquerda - 10 - n * 6 : direita + 10 + n * 6);
-    });
-    for (const v of alimentacao) {
-      const x = Math.min(L - 16, Math.max(16, xs.get(v)!));
+      const x = xAlimentador.get(v)!;
       const logico = doPonto(v.ponta === 'de' ? v.fio.de : v.fio.para);
-      const t = alvo(v);
+      const t = alvoDoAlimentador(v);
       pontos.set(v.id, {
         id: v.id,
         posicao: [x, t?.id.startsWith('borne_entrada_') ? t.posicao[1] : logico?.posicao[1] ?? 40, A - BOCA_CIMA_MM],
@@ -250,7 +312,7 @@ export function pontasFisicasDaFiacao(e: EntradaDasPontas, c: Component, portas:
         meiaJanela: t?.id.startsWith('borne_entrada_') ? 6 : 2,
       });
     }
-    const todos = [...xs.values()];
+    const todos = [...xAlimentador.values()];
     tocos.push({
       id: 'alimentacao',
       face: 'cima',

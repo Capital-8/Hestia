@@ -111,10 +111,10 @@ describe('tabela típica revisada: todos os tamanhos', () => {
       expect(capacidadeTotal(t.L, t.A, t.trilhos), `${n} capacidade`).toBeGreaterThanOrEqual(n);
       expect(dimensoesTipicasQuadro(n, 'embutir')).toEqual({ ...t, posicoes: n });
     }
-    expect(DIMENSOES_TIPICAS_QUADRO[18]).toMatchObject({ L: 380, A: 210, trilhos: 1, posicoesPorTrilho: 18 });
-    expect(DIMENSOES_TIPICAS_QUADRO[54]).toMatchObject({ L: 380, A: 460, trilhos: 3, posicoesPorTrilho: 18 });
-    expect(DIMENSOES_TIPICAS_QUADRO[72]).toMatchObject({ L: 380, A: 610, trilhos: 4, posicoesPorTrilho: 18 });
-    expect(DIMENSOES_TIPICAS_QUADRO[96]).toMatchObject({ L: 490, A: 610, trilhos: 4, posicoesPorTrilho: 24 });
+    expect(DIMENSOES_TIPICAS_QUADRO[18]).toMatchObject({ L: 454, A: 286, trilhos: 1, posicoesPorTrilho: 18 });
+    expect(DIMENSOES_TIPICAS_QUADRO[54]).toMatchObject({ L: 454, A: 626, trilhos: 3, posicoesPorTrilho: 18 });
+    expect(DIMENSOES_TIPICAS_QUADRO[72]).toMatchObject({ L: 454, A: 776, trilhos: 4, posicoesPorTrilho: 18 });
+    expect(DIMENSOES_TIPICAS_QUADRO[96]).toMatchObject({ L: 562, A: 776, trilhos: 4, posicoesPorTrilho: 24 });
   });
 
   it('(iv) quadro 100% cheio de 1, 2, 3, 4 polos e mistos não ultrapassa trilho nem sobrepõe caixas (mm)', () => {
@@ -274,9 +274,9 @@ describe('módulos: limites, barramento e auto-montagem aleatória', () => {
     expect(d18).toMatchObject({ L: 275, A: 330, trilhos: 2, posicoesPorTrilho: 9, posicoes: 18 });
     expect(disporModulosQuadro(old18, d18).find((x) => x.moduloId === 'm17')).toMatchObject({ trilho: 2, slot: 8 });
 
-    // Quadro NOVO de 54 usa a tabela revisada (3×18, 380×460).
+    // Quadro NOVO de 54 usa a tabela revisada (3×18, 454×626).
     const pNovo = projetoCom([], { modulosDIN: 54 });
-    expect(dimensoesMontagemDoQuadro(pNovo, pNovo.elements.qd as Component)).toMatchObject({ L: 380, A: 460, trilhos: 3, posicoesPorTrilho: 18 });
+    expect(dimensoesMontagemDoQuadro(pNovo, pNovo.elements.qd as Component)).toMatchObject({ L: 454, A: 626, trilhos: 3, posicoesPorTrilho: 18 });
   });
 });
 

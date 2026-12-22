@@ -2,6 +2,7 @@ import { resolverComponente, type ErroResolucao } from '@hestia/engine';
 import {
   ANGULO_PORTA_ABERTA_PADRAO,
   dimensoesTipicasQuadro,
+  ehMedidaDeTabelaDoQuadro,
   ehComponenteQuadroPorta,
   isComponent,
   normalizarAngulo,
@@ -114,7 +115,7 @@ function comValorDeParametroDoQuadro(p: Project, c: Component, paramId: string, 
   const values = { ...(base.values ?? {}) };
   for (const dim of ['L', 'A', 'P'] as const) {
     const explicito = c.values?.[dim];
-    const usandoTipico = explicito === undefined || (typeof explicito === 'number' && Math.abs(explicito - antigoTip[dim]) < 1e-6);
+    const usandoTipico = explicito === undefined || (typeof explicito === 'number' && ehMedidaDeTabelaDoQuadro(antes.modulosDIN, antes.montagem, dim, explicito));
     if (usandoTipico) values[dim] = novoTip[dim];
   }
   const posExplicita = c.values?.posicoes;

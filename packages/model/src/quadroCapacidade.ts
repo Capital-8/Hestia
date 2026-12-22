@@ -31,8 +31,8 @@ export const FAIXA_LATERAL_FIACAO_QUADRO_MM = 18;
 export const CANAL_FIO_FILEIRA_MM = 30;
 /** Faixa de barramento/bornes reservada de cada lado (topo e base), em mm; editável. CONFERIR: valor típico de mercado. */
 export const FAIXA_BARRAMENTO_LADO_MM = 45;
-/** Profundidade típica da caixa de embutir e de sobrepor, em mm. CONFERIR: valor típico de mercado. */
-export const PROFUNDIDADE_QUADRO_EMBUTIR_MM = 95;
+/** Profundidade da caixa de embutir (corpo 90 + tampa 18) e de sobrepor, em mm. CONFERIR: valor típico de mercado. */
+export const PROFUNDIDADE_QUADRO_EMBUTIR_MM = 108;
 export const PROFUNDIDADE_QUADRO_SOBREPOR_MM = 100;
 /** Diâmetro típico do condutor e folga entre fios paralelos no canal, em mm (relatório de ocupação). CONFERIR. */
 export const DIAMETRO_CABO_TIPICO_MM = 3.5;
@@ -310,23 +310,28 @@ export interface EspecificacaoTipicaQuadro {
 }
 
 /*
- * Especificações da tabela típica: cada tamanho vem de (fileiras, posições por fileira) + folga de projeto. Os
- * tamanhos 4/8/12/24/36 conservam as medidas de catálogo já publicadas (folga maior para fiação e barramentos);
- * 18 passa a 1×18 e 54 a 3×18; 72 (4×18) e 96 (4×24) seguem a convenção de fileiras de 18/24 posições.
+ * Especificações da tabela típica: cada tamanho vem de (fileiras, posições por fileira) + folga de projeto, e o
+ * resultado são as medidas da tampa de um quadro de embutir (o corpo é 20 mm menor em largura e altura): largura
+ * 130 + 18 × posições por fileira; altura 286, 436 e 626 mm com 1, 2 e 3 fileiras (776 com 4: 150 mm entre trilhos).
  */
 export const ESPECIFICACOES_TIPICAS_QUADRO: Readonly<Record<number, EspecificacaoTipicaQuadro>> = {
-  4: { fileiras: 1, posicoesPorFileira: 4, folgaLateralMm: 12, folgaVerticalMm: 48 },
-  8: { fileiras: 1, posicoesPorFileira: 8, folgaLateralMm: 4, folgaVerticalMm: 77 },
-  12: { fileiras: 1, posicoesPorFileira: 12, folgaLateralMm: 7, folgaVerticalMm: 37 },
-  18: { fileiras: 1, posicoesPorFileira: 18, folgaLateralMm: 4, folgaVerticalMm: 37 },
-  24: { fileiras: 2, posicoesPorFileira: 12, folgaLateralMm: 62, folgaVerticalMm: 44 },
-  36: { fileiras: 3, posicoesPorFileira: 12, folgaLateralMm: 62, folgaVerticalMm: 1 },
-  54: { fileiras: 3, posicoesPorFileira: 18, folgaLateralMm: 4, folgaVerticalMm: 1 },
-  72: { fileiras: 4, posicoesPorFileira: 18, folgaLateralMm: 4, folgaVerticalMm: 8 },
-  96: { fileiras: 4, posicoesPorFileira: 24, folgaLateralMm: 6, folgaVerticalMm: 8 },
+  4: { fileiras: 1, posicoesPorFileira: 4, folgaLateralMm: 78, folgaVerticalMm: 113 },
+  8: { fileiras: 1, posicoesPorFileira: 8, folgaLateralMm: 78, folgaVerticalMm: 113 },
+  12: { fileiras: 1, posicoesPorFileira: 12, folgaLateralMm: 78, folgaVerticalMm: 113 },
+  18: { fileiras: 1, posicoesPorFileira: 18, folgaLateralMm: 78, folgaVerticalMm: 113 },
+  24: { fileiras: 2, posicoesPorFileira: 12, folgaLateralMm: 78, folgaVerticalMm: 120 },
+  36: { fileiras: 2, posicoesPorFileira: 18, folgaLateralMm: 78, folgaVerticalMm: 120 },
+  54: { fileiras: 3, posicoesPorFileira: 18, folgaLateralMm: 78, folgaVerticalMm: 167 },
+  72: { fileiras: 4, posicoesPorFileira: 18, folgaLateralMm: 78, folgaVerticalMm: 174 },
+  96: { fileiras: 4, posicoesPorFileira: 24, folgaLateralMm: 78, folgaVerticalMm: 174 },
 };
 
-/** Tabela típica gerada (L, A, P=95, trilhos, posições por trilho e total) para os tamanhos de catálogo. */
+/** Altura típica (tampa) por número de fileiras, com os trilhos centrados a 150 mm entre eixos. */
+export const ALTURA_TIPICA_POR_FILEIRAS_QUADRO_MM: Readonly<Record<number, number>> = { 1: 286, 2: 436, 3: 626, 4: 776 };
+/** Distância entre eixos de trilhos nos quadros de medida típica, em mm. */
+export const PASSO_TIPICO_TRILHOS_QUADRO_MM = 150;
+
+/** Tabela típica gerada (L, A, P=108, trilhos, posições por trilho e total) para os tamanhos de catálogo. */
 export const DIMENSOES_TIPICAS_GERADAS_QUADRO: Readonly<Record<number, DimensoesTipicasGeradas>> = Object.fromEntries(
   Object.entries(ESPECIFICACOES_TIPICAS_QUADRO).map(([chave, spec]) => [
     Number(chave),

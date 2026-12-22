@@ -73,7 +73,7 @@ describe('painel Porta do quadro', () => {
     expect((s.project.elements.qd as Component).values).toMatchObject({ mostrarInterior: true, anguloPorta: 120 });
     const camera = cameraDeFrenteDoQuadro(s.project, 'qd')!;
     expect(camera).toMatchObject({ azimuth: -Math.PI / 2, elevation: 0, ortho: true });
-    expect(camera.target.x).toBeCloseTo(0.2, 6);
+    expect(camera.target.x).toBeCloseTo(0.173, 6);
     expect(camera.target.z).toBeCloseTo(1.5, 6);
     expect(consumirCameraPendente()).toEqual(camera);
     s.undo();

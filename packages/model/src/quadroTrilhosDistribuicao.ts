@@ -4,7 +4,12 @@ import {
   posicoesPorTrilhoDe,
   trilhosPorModulosDin,
 } from './quadroModulos.ts';
-import { LARGURA_MODULO_DIN_MM, passoMinimoEntreFileiras } from './quadroCapacidade.ts';
+import {
+  ALTURA_TIPICA_POR_FILEIRAS_QUADRO_MM,
+  LARGURA_MODULO_DIN_MM,
+  PASSO_TIPICO_TRILHOS_QUADRO_MM,
+  passoMinimoEntreFileiras,
+} from './quadroCapacidade.ts';
 import {
   ALTURA_TRILHO_POR_TIPO_MM,
   ESPACAMENTO_MIN_TRILHOS_QUADRO_MM,
@@ -59,6 +64,11 @@ export function distribuirAlturasDosTrilhos(A: number, quantidade: number): numb
     } else {
       base = topo = A / 2;
     }
+  }
+  // Medida típica: duas fileiras ou mais ficam centradas a 150 mm, com folga igual em cima e embaixo.
+  if (n > 1 && A === ALTURA_TIPICA_POR_FILEIRAS_QUADRO_MM[n]) {
+    const primeiro = A / 2 + ((n - 1) * PASSO_TIPICO_TRILHOS_QUADRO_MM) / 2;
+    return Array.from({ length: n }, (_, i) => primeiro - i * PASSO_TIPICO_TRILHOS_QUADRO_MM);
   }
   if (n === 1) {
     const z = (base + topo) / 2;

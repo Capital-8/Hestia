@@ -84,29 +84,29 @@ describe('quadro: interior visível e knockouts', () => {
     }
     const bt = bboxMm([trilho]);
     expect(bt.max[2] - bt.min[2]).toBeCloseTo(35, 4);
-    expect((r.corpos ?? []).filter((c) => c.id === 'terminaisNeutro')).toHaveLength(12);
-    expect((r.corpos ?? []).filter((c) => c.id === 'terminaisTerra')).toHaveLength(12);
+    expect((r.corpos ?? []).filter((c) => c.id === 'terminaisNeutro')).toHaveLength(11);
+    expect((r.corpos ?? []).filter((c) => c.id === 'terminaisTerra')).toHaveLength(11);
     expect((r.corpos ?? []).filter((c) => c.id === 'nocauteTopo')).toHaveLength(4);
     expect((r.corpos ?? []).filter((c) => c.id === 'nocauteFundo')).toHaveLength(4);
     expect((r.corpos ?? []).filter((c) => c.id === 'nocauteLateralEsq')).toHaveLength(2);
     expect((r.corpos ?? []).filter((c) => c.id === 'nocauteLateralDir')).toHaveLength(2);
   });
 
-  it('36 e 54 módulos DIN têm três trilhos (12 e 18 posições por fileira)', () => {
+  it('36 módulos DIN têm dois trilhos e 54 têm três, de 18 posições por fileira', () => {
     const r36 = resolverFamilia(f()!, { tipoId: 'dn20', valores: { mostrarInterior: true, modulosDIN: 36 } });
     const r54 = resolverFamilia(f()!, { tipoId: 'dn20', valores: { mostrarInterior: true, modulosDIN: 54 } });
     expect(r36.erros).toEqual([]);
     expect(r54.erros).toEqual([]);
-    expect(r36.env.trilhos).toBe(3);
-    expect(r36.env.posicoesPorTrilho).toBe(12);
-    expect((r36.corpos ?? []).filter((c) => c.id.startsWith('trilho')).map((c) => c.id)).toEqual(['trilho1', 'trilho2', 'trilho3']);
+    expect(r36.env.trilhos).toBe(2);
+    expect(r36.env.posicoesPorTrilho).toBe(18);
+    expect((r36.corpos ?? []).filter((c) => c.id.startsWith('trilho')).map((c) => c.id)).toEqual(['trilho1', 'trilho2']);
     expect(r54.env.trilhos).toBe(3);
     expect(r54.env.posicoesPorTrilho).toBe(18);
     expect((r54.corpos ?? []).filter((c) => c.id.startsWith('trilho')).map((c) => c.id)).toEqual(['trilho1', 'trilho2', 'trilho3']);
   });
 
   it('knockouts nas faces e posições descritas, com diâmetros 25 e 32 mm', () => {
-    for (const [n, L, A, P] of [[12, 275, 210, 95], [36, 330, 460, 95]] as const) {
+    for (const [n, L, A, P] of [[12, 346, 286, 108], [36, 454, 436, 108]] as const) {
       const r = resolverFamilia(f()!, { tipoId: 'dn20', valores: { mostrarInterior: true, modulosDIN: n } });
       const corpos = r.corpos ?? [];
       const baseZ = 1500 - A / 2;
@@ -119,7 +119,7 @@ describe('quadro: interior visível e knockouts', () => {
         const centroZ = (b.min[2] + b.max[2]) / 2;
         expect(centroX, `topo ${i + 1} x`).toBeCloseTo(L * (i + 1) / 5, 3);
         expect(centroY, `topo ${i + 1} y`).toBeCloseTo(P / 2, 3);
-        expect(centroZ, `topo ${i + 1} z`).toBeCloseTo(baseZ + A - 1, 3);
+        expect(centroZ, `topo ${i + 1} z`).toBeCloseTo(baseZ + A - 11, 3);
         expect(b.max[0] - b.min[0], `topo ${i + 1} Ø`).toBeCloseTo(i === 0 || i === 3 ? 25 : 32, 2);
       }
       const fundo = corpos.filter((c) => c.id === 'nocauteFundo').sort((a, b) => a.indice - b.indice);
@@ -128,7 +128,7 @@ describe('quadro: interior visível e knockouts', () => {
         const b = bboxMm([fundo[i]!]);
         expect((b.min[0] + b.max[0]) / 2).toBeCloseTo(L * (i + 1) / 5, 3);
         expect((b.min[1] + b.max[1]) / 2).toBeCloseTo(P / 2, 3);
-        expect((b.min[2] + b.max[2]) / 2).toBeCloseTo(baseZ + 1, 3);
+        expect((b.min[2] + b.max[2]) / 2).toBeCloseTo(baseZ + 11, 3);
         expect(b.max[0] - b.min[0]).toBeCloseTo(i === 0 || i === 3 ? 25 : 32, 2);
       }
       const esq = corpos.filter((c) => c.id === 'nocauteLateralEsq').sort((a, b) => a.indice - b.indice);
@@ -138,7 +138,7 @@ describe('quadro: interior visível e knockouts', () => {
         for (let i = 0; i < 2; i++) {
           const b = bboxMm([lista[i]!]);
           const centroX = (b.min[0] + b.max[0]) / 2;
-          expect(centroX, `lateral ${lado} x`).toBeCloseTo(lado === 0 ? 1 : L - 1, 3);
+          expect(centroX, `lateral ${lado} x`).toBeCloseTo(lado === 0 ? 11 : L - 11, 3);
           expect((b.min[1] + b.max[1]) / 2).toBeCloseTo(P / 2, 3);
           expect((b.min[2] + b.max[2]) / 2).toBeCloseTo(baseZ + (i === 0 ? A * 0.70 : A * 0.35), 3);
           expect(b.max[2] - b.min[2]).toBeCloseTo(i === 0 ? 25 : 32, 2);
@@ -150,15 +150,15 @@ describe('quadro: interior visível e knockouts', () => {
 
 describe('quadro: medidas do modelo dentro de ±5% da referência escolhida', () => {
   const REFERENCIA: ReadonlyArray<readonly [number, number, number, number]> = [
-    [4, 136, 221, 95],
-    [8, 200, 250, 95],
-    [12, 275, 210, 95],
-    [18, 380, 210, 95],
-    [24, 330, 360, 95],
-    [36, 330, 460, 95],
-    [54, 380, 460, 95],
-    [72, 380, 610, 95],
-    [96, 490, 610, 95],
+    [4, 202, 286, 108],
+    [8, 274, 286, 108],
+    [12, 346, 286, 108],
+    [18, 454, 286, 108],
+    [24, 346, 436, 108],
+    [36, 454, 436, 108],
+    [54, 454, 626, 108],
+    [72, 454, 776, 108],
+    [96, 562, 776, 108],
   ];
 
   it('L, A e P resolvidos ficam dentro de ±5% da tabela para todos os módulos DIN, embutir e sobrepor', () => {
