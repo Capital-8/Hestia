@@ -1,4 +1,4 @@
-import { faixaEstrutural, findBeamType, isBeam, isSlab, type Beam, type Project, type Slab } from '@hestia/model';
+import { cosSenDirecao, faixaEstrutural, findBeamType, grausDirecaoLaje, isBeam, isSlab, type Beam, type Project, type Slab } from '@hestia/model';
 import { intersection, type Vec2 } from '@hestia/geom';
 import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoCota, textoCotaMm } from './estilo.ts';
 import type { ContextoLaje } from './laje.ts';
@@ -41,6 +41,19 @@ export function desenharPlantaGeralLaje(project: Project, c: ContextoLaje): Dese
     p.texto({ x: q.x, y: q.y - p.m(E.texto.corpoMm * 0.9) }, `${tx(lang, 'espessura')}=${textoCotaMm(h * 1000, lang)}`, { center: true, fontMm: E.texto.notaMm });
   };
   rotulo(slab, c.espessura);
+  // Direção principal da armadura, quando a laje tem uma definida: as outras vistas podem estar giradas em relação a esta.
+  if (slab.direcaoArmadura) {
+    const { cos, sen } = cosSenDirecao(grausDirecaoLaje(project, slab));
+    const u = { x: cos, y: sen };
+    const q = centro(slab.boundary.map(loc));
+    const o = { x: q.x, y: q.y - p.m(E.texto.corpoMm * 0.9 + 6) };
+    const meia = p.m(9);
+    const a = { x: o.x - u.x * meia, y: o.y - u.y * meia };
+    const b = { x: o.x + u.x * meia, y: o.y + u.y * meia };
+    p.seg('lider', a, b);
+    p.seta(a, { x: -u.x, y: -u.y });
+    p.seta(b, u);
+  }
   // Janela do desenho: a laje com uma margem; vizinhas e vigas são cortadas nela para não esticar a folha.
   const janela = [[[{ x: minX - MARGEM_M, y: minY - MARGEM_M }, { x: maxX + MARGEM_M, y: minY - MARGEM_M }, { x: maxX + MARGEM_M, y: maxY + MARGEM_M }, { x: minX - MARGEM_M, y: maxY + MARGEM_M }]]];
   const dentro = (anel: Vec2[]): Vec2[][] => intersection([[anel]], janela).map((poli) => poli[0]!.map(loc));
@@ -90,8 +103,8 @@ export function desenharPlantaGeralLaje(project: Project, c: ContextoLaje): Dese
     if (deitada) p.texto({ x: (caixa.x0 + caixa.x1) / 2, y: caixa.y0 }, r.nome, { center: true, fontMm: E.texto.notaMm });
     else p.textoVertical(caixa.x1 - p.m(0.2), (caixa.y0 + caixa.y1) / 2, r.nome, { fontMm: E.texto.notaMm });
   }
-  p.cotaH(0, c.larguraU, -MARGEM_M - p.m(6), textoCota(c.larguraU), { abaixo: true });
-  p.cotaV(0, c.larguraV, -MARGEM_M - p.m(6), textoCota(c.larguraV), { lado: 'esq' });
+  p.cotaH(0, maxX - minX, -MARGEM_M - p.m(6), textoCota(maxX - minX), { abaixo: true });
+  p.cotaV(0, maxY - minY, -MARGEM_M - p.m(6), textoCota(maxY - minY), { lado: 'esq' });
   const nome = `${tx(lang, 'laje')} ${c.base.marca} - ${tx(lang, 'planta')}`;
   const cb = p.caixa();
   p.titulo({ x: cb.minX, y: cb.maxY + p.m(E.texto.tituloMm + 6) }, nome, textoEscalaImpresso(lang, ESCALA));

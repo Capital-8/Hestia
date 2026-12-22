@@ -1,4 +1,5 @@
 /* eslint-disable max-lines */
+import { acompanharBorda, direcaoComReserva, direcaoNaCopia, issueDirecaoArmadura, soltarLajesDeVigas } from './direcaoLaje.ts';
 import { applyTransform, type Transform, type Vec2 } from '@hestia/geom';
 import { validarNegativasApoio } from './vigaApoios.ts';
 import {
@@ -441,6 +442,7 @@ function removeIds(p: Project, ids: Id[]): void {
   for (const id of vegetacaoDependenteDe(p, doomed)) doomed.add(id);
   soltarVegetacaoDeHospedeiros(p, doomed);
   unlinkFootingsOfDeletedColumns(p, doomed);
+  soltarLajesDeVigas(p, doomed);
   for (const id of doomed) delete p.elements[id];
   removerMembrosExcluidos(p, doomed);
   prunePluginElementData(p, doomed);
@@ -500,7 +502,14 @@ function applyTransformCmd(p: Project, c: Extract<Command, { type: 'transform' }
   transformEach(p, cmd, isMass, transformMass);
   transformEach(p, cmd, isStair, transformStair, (s) => remintComponents(s, (prefix) => newId(prefix)));
   transformEach(p, cmd, isRamp, transformRamp, (r) => remintComponents(r, (prefix) => newId(prefix)));
-  transformEach(p, cmd, isSlab, (s, t) => transformSlab(s, t, !!idMap));
+  transformEach(
+    p,
+    cmd,
+    isSlab,
+    // A cópia guarda antes o ângulo atual da viga de referência: é ele que vale se a viga não for copiada junto.
+    (s, t) => transformSlab(idMap && s.direcaoArmadura ? { ...s, direcaoArmadura: direcaoComReserva(p, s)! } : s, t, !!idMap),
+    idMap ? (s) => (s.direcaoArmadura ? { ...s, direcaoArmadura: direcaoNaCopia(s.direcaoArmadura, idMap) } : s) : undefined,
+  );
   transformEach(p, cmd, isCad, (cad, t) => transformCad(cad, t, !!idMap));
   // A cópia de um componente nasce solta: o conjunto do original não a conhece (`membros`), então o `groupId` não pode ir junto.
   transformEach(p, cmd, isFurniture, transformFurniture);
@@ -903,6 +912,10 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
         if (erro) throw new Error(erro);
       }
       if ('armaduraPosicoes' in c.patch) validarArmaduraPosicoes((c.patch as { armaduraPosicoes?: unknown }).armaduraPosicoes, 'elemento');
+      if ('direcaoArmadura' in c.patch) {
+        const erro = issueDirecaoArmadura(c.patch.direcaoArmadura);
+        if (erro) throw new Error(erro);
+      }
       const patchMarcaFixa = (c.patch as { marcaFixa?: unknown }).marcaFixa;
       if (patchMarcaFixa !== undefined && typeof patchMarcaFixa !== 'boolean') throw new Error('Marca fixa deve ser booleana.');
       const patchW = c.patch as Partial<Wall>;
@@ -930,7 +943,8 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
           p.elements[id] = next;
           continue;
         }
-        p.elements[id] = { ...e, ...c.patch } as Element;
+        const next = { ...e, ...c.patch } as Element;
+        p.elements[id] = isSlab(e) && isSlab(next) && 'boundary' in c.patch && !('direcaoArmadura' in c.patch) ? acompanharBorda(e, next) : next;
       }
       syncLinkedFootingsOnColumnPatch(p, c.ids, prevCols);
       for (const id of c.ids) {

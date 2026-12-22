@@ -1,4 +1,4 @@
-import { faixaEstrutural, gerarArmaduraEstrutural, isSlab, levelElevation, slabRiseAt, type Project, type Slab } from '@hestia/model';
+import { cosSenDirecao, faixaEstrutural, gerarArmaduraEstrutural, grausDirecaoLaje, isSlab, levelElevation, slabRiseAt, type Project, type Slab } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import { chaveOpcoes, comCache } from './cacheDetalhe.ts';
 import { chamadaDaPosicao, corDaMalha } from './chamadas.ts';
@@ -24,6 +24,13 @@ const LARGURA_ALVO_MM = 420;
 
 export interface ContextoLaje {
   slab: Slab;
+  /**
+   * Giro do quadro do desenho (graus, de -45 a 45): a direção da armadura levada ao eixo mais próximo, para as barras saírem
+   * retas na folha sem virar a laje. Zero sem direção definida ou com ela num dos eixos do projeto.
+   */
+  giro: number;
+  /** Ponto do projeto no quadro local (mesma origem do contorno). */
+  local: (q: Vec2) => Vec2;
   base: BaseElemento;
   contorno: Vec2[];
   espessura: number;
@@ -33,19 +40,32 @@ export interface ContextoLaje {
   escalaCorte: number;
 }
 
+/** Giro do desenho para a direção `graus` (em [0, 180)): o menor que põe as barras na horizontal e na vertical. */
+export function giroDoDesenho(graus: number): number {
+  return graus > 135 ? graus - 180 : graus > 45 ? graus - 90 : graus;
+}
+
 export function montarContextoLaje(project: Project, id: string, opcoes: OpcoesDetalhe): ContextoLaje | null {
   const slab = project.elements[id];
   if (!slab || !isSlab(slab)) return null;
   const tipo = project.slabTypes[slab.typeId];
-  const xs = slab.boundary.map((q) => q.x);
-  const ys = slab.boundary.map((q) => q.y);
+  const giro = giroDoDesenho(grausDirecaoLaje(project, slab));
+  const { cos, sen } = cosSenDirecao(giro);
+  const gira = (q: Vec2): Vec2 => (giro === 0 ? q : { x: q.x * cos + q.y * sen, y: q.y * cos - q.x * sen });
+  const mundo = (q: Vec2): Vec2 => (giro === 0 ? q : { x: q.x * cos - q.y * sen, y: q.x * sen + q.y * cos });
+  const anel = slab.boundary.map(gira);
+  const xs = anel.map((q) => q.x);
+  const ys = anel.map((q) => q.y);
   const minX = Math.min(...xs);
   const minY = Math.min(...ys);
   // z local: zero na face de baixo da ESTRUTURA da laje (acabamento e argamassa não entram no desenho da armadura).
-  const base0 = montarBase(project, slab, slab.marca ?? (slab.mark || slab.id), (q) => ({ u: q[0] - minX, v: q[1] - minY, z: q[2] }), opcoes);
+  const base0 = montarBase(project, slab, slab.marca ?? (slab.mark || slab.id), (q) => {
+    const g = gira({ x: q[0], y: q[1] });
+    return { u: g.x - minX, v: g.y - minY, z: q[2] };
+  }, opcoes);
   const faixa = tipo ? faixaEstrutural(tipo) : { recuo: 0, espessura: 0.12 };
   const z0 = levelElevation(project, slab.levelId) + slab.heightOffset - faixa.recuo - faixa.espessura;
-  const altura = (q: { u: number; v: number; z: number }): number => q.z - z0 - slabRiseAt(slab.slope, { x: q.u + minX, y: q.v + minY });
+  const altura = (q: { u: number; v: number; z: number }): number => q.z - z0 - slabRiseAt(slab.slope, mundo({ x: q.u + minX, y: q.v + minY }));
   const desloca = (b: BaseElemento): BaseElemento => ({
     ...b,
     barras: b.barras.map((x) => ({ ...x, pts: x.pts.map((q) => ({ ...q, z: altura(q) })) })),
@@ -53,8 +73,13 @@ export function montarContextoLaje(project: Project, id: string, opcoes: OpcoesD
   });
   return {
     slab,
+    giro,
+    local: (q) => {
+      const g = gira(q);
+      return { x: g.x - minX, y: g.y - minY };
+    },
     base: desloca(base0),
-    contorno: slab.boundary.map((q) => ({ x: q.x - minX, y: q.y - minY })),
+    contorno: anel.map((q) => ({ x: q.x - minX, y: q.y - minY })),
     espessura: faixa.espessura,
     larguraU: Math.max(...xs) - minX,
     larguraV: Math.max(...ys) - minY,

@@ -5,6 +5,7 @@ import {
   apoiosIntermediariosDaViga,
   findPileType,
   footingTypeMap,
+  grausDirecaoLaje,
   isBeam,
   isColumn,
   isFooting,
@@ -127,7 +128,7 @@ function depsDoElemento(project: Project, elemento: ElementoEstrutural): readonl
   }
   if (tipo === 'pilar' && isColumn(elemento)) return [findColumnType(project, elemento.typeId), project.levels];
   if (tipo === 'estaca' && isPile(elemento)) return [findPileType(project, elemento.typeId), project.levels];
-  if (tipo === 'laje' && isSlab(elemento)) return [project.slabTypes[elemento.typeId], project.levels];
+  if (tipo === 'laje' && isSlab(elemento)) return [project.slabTypes[elemento.typeId], project.levels, grausDirecaoLaje(project, elemento)];
   if (tipo === 'bloco' && isFooting(elemento)) {
     const ft = findFootingType(project, elemento.typeId);
     const pilares = (ft.piles ?? []).map((p) => project.pileTypes?.[p.pileTypeId]);
