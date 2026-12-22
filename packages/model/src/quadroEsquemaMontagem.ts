@@ -4,7 +4,7 @@
  * painel, a prancha e as anilhas do 3D. Medidas em mm no plano frontal (x, z). Sem cálculo elétrico.
  */
 import type { Component, Id, Project } from './types.ts';
-import { corEfetivaDoFio, normalizarFioQuadro, type CorFioQuadro } from './quadroFiacao.ts';
+import { corDoFioQuadro, corEfetivaDoFio, normalizarFioQuadro, type CorFioQuadro } from './quadroFiacao.ts';
 import { resultadoFiacaoDoQuadro, vistaFrontalDaFiacao } from './quadroFiacaoVista.ts';
 import { circuitoDoFio, portasDosCircuitosDoQuadro, rotulosDosCircuitosDoQuadro, type AnilhaDoFio } from './quadroFiacaoRotulos.ts';
 import type { RetanguloQuadro } from './quadroGeometria.ts';
@@ -32,6 +32,8 @@ export interface EsquemaDeMontagem {
   fios: FioDoEsquema[];
   tocos: Array<TocoDoQuadro & { texto: string }>;
   anilhas: AnilhaDoFio[];
+  /** Barramentos pente: barra (x0–x1 na altura z) e dentes até os bornes. */
+  pentes: Array<{ id: string; cor: CorFioQuadro; z: number; x0: number; x1: number; dentes: Array<{ x: number; z: number; numero: string }> }>;
   circuitos: Array<{ id: Id; numero: string; nome: string }>;
 }
 
@@ -51,7 +53,7 @@ export function esquemaDeMontagemDoQuadro(p: Project, c: Component): EsquemaDeMo
     const fio = normalizarFioQuadro(bruto, i);
     const rota = res.rotas.get(fio.id);
     if (!rota || rota.semRota) return;
-    const circuitoId = circuitoDoFio(bruto, c, res.pontos);
+    const circuitoId = res.pentes.some((b) => b.alimentador === fio.id) ? undefined : circuitoDoFio(bruto, c, res.pontos);
     fios.push({
       id: fio.id,
       ...(circuitoId !== undefined ? { circuitoId } : {}),
@@ -81,6 +83,10 @@ export function esquemaDeMontagemDoQuadro(p: Project, c: Component): EsquemaDeMo
     fios,
     tocos: vista.tocos,
     anilhas: vista.anilhas,
+    pentes: res.pentes.map((b) => ({
+      id: b.id, cor: corDoFioQuadro(b.funcao, res.config), z: b.z, x0: b.x0, x1: b.x1,
+      dentes: b.dentes.map((q) => ({ x: q.x, z: q.z, numero: q.circuitoId === undefined ? '' : numeros[q.circuitoId] ?? '' })),
+    })),
     circuitos: Object.entries(numeros).map(([id, numero]) => ({ id, numero, nome: nomes[id] ?? id })),
   };
 }

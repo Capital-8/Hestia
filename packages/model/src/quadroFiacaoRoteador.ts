@@ -4,7 +4,8 @@ import {
 } from './quadroFiacaoRoteadorTipos.ts';
 import { complemento, pontosComoMapa, criarRotaVaziaFiacao, rotuloCanalHorizontal, rotuloCanalVertical, segmentosDe } from './quadroFiacaoRoteadorGeometria.ts';
 import { aplicarAvisosCapacidadeFiacao, marcarRotasEmCanalExcedido } from './quadroFiacaoRoteadorPos.ts';
-import { rotearNaGrade, type FioGrade, type PontaGrade, type RetanguloGrade, type SentidoPino } from './quadroFiacaoGrade.ts';
+import { amostrar, tracarCurvas, type FioCurva, type PontaCurva, type Ponto2, type RetanguloCurva, type SentidoPino } from './quadroFiacaoCurvas.ts';
+import { camadasDosFios, darProfundidade, type FioNaProfundidade } from './quadroFiacaoProfundidade.ts';
 
 export type {
   AvisoRoteamentoFiacao, CanalRoteamentoFiacao, CruzamentoFiacao, FioRoteavelFiacao, FileiraParaRotuloFiacao,
@@ -13,18 +14,14 @@ export type {
 } from './quadroFiacaoRoteadorTipos.ts';
 
 /*
- * Roteador físico da fiação interna do quadro: função PURA e determinística no plano frontal (x, z em mm). A grade
- * (`quadroFiacaoGrade.ts`) não deixa dois condutores coincidirem nem passarem atrás de módulo; aqui eles ganham a
- * profundidade (pinos no plano do borne, trechos horizontais à frente), os canais de capacidade, os avisos e a
- * contagem de cruzamentos. Medidas em mm; valores típicos de mercado (conferir).
+ * Roteador físico da fiação interna do quadro: função PURA e determinística em mm. O desenho de frente (x, z) vem de
+ * `quadroFiacaoCurvas.ts` (retas, diagonais e arcos, sem passar atrás de módulo) e a profundidade de
+ * `quadroFiacaoProfundidade.ts`; aqui ficam os canais de capacidade, os avisos e a contagem de cruzamentos. Medidas em
+ * mm; valores típicos de mercado (conferir).
  */
 
-/** Espessura mínima da parede da caixa mais folga: as raias não chegam mais perto que isso da borda. */
+/** Espessura mínima da parede da caixa mais folga: os condutores não chegam mais perto que isso da borda. */
 const BORDA_MINIMA_MM = 14;
-/** Quanto os trechos horizontais ficam à frente dos bornes, para os cruzamentos lerem como por cima e por baixo. */
-const FRENTE_DA_RAIA_MM = 7.5;
-/** Maior raio desenhado numa curva do condutor. */
-const RAIO_DA_CURVA_MM = 4;
 
 /** Roteia todos os fios no plano frontal. Puro: mesma entrada devolve sempre a mesma saída. */
 export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRoteamentoFiacao {
@@ -37,13 +34,13 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
   const borda = Math.min(Math.min(L, A) / 4, Math.max(BORDA_MINIMA_MM, margemBordaPedida));
   const pontos = pontosComoMapa(opcoes.pontos);
 
-  const modulos: RetanguloGrade[] = [];
-  const barras: RetanguloGrade[] = [];
-  const todos: RetanguloGrade[] = [];
+  const modulos: RetanguloCurva[] = [];
+  const barras: RetanguloCurva[] = [];
+  const todos: RetanguloCurva[] = [];
   for (const o of opcoes.obstaculos) {
     if (!o || !(Number.isFinite(o.x) && Number.isFinite(o.z) && o.largura > 0 && o.altura > 0)) continue;
     const tipo = 'tipo' in o ? o.tipo : undefined;
-    const ret = (m: number): RetanguloGrade => ({ x0: o.x - m, x1: o.x + o.largura + m, z0: o.z - m, z1: o.z + o.altura + m });
+    const ret = (m: number): RetanguloCurva => ({ x0: o.x - m, x1: o.x + o.largura + m, z0: o.z - m, z1: o.z + o.altura + m });
     todos.push(ret(margemObstaculo));
     if (tipo === 'modulo') modulos.push(ret(margemObstaculo));
     else if (tipo === 'barramento') barras.push(ret(0.5));
@@ -69,7 +66,8 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
 
   const avisos: AvisoRoteamentoFiacao[] = [];
   const rotas = new Map<string, RotaFioFisico>();
-  const roteaveis: FioGrade[] = [];
+  const roteaveis: FioCurva[] = [];
+  const porId = new Map(opcoes.fios.map((f) => [f.id, f] as const));
   const profundidade = new Map<string, readonly [number, number]>();
   let menorY = Infinity;
   for (const fio of opcoes.fios) {
@@ -83,7 +81,7 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
       continue;
     }
     // Barra deitada tem saída para os dois lados: o condutor sai do lado em que está a outra ponta.
-    const ponta = (p: typeof pDe, outra: typeof pDe): PontaGrade => {
+    const ponta = (p: typeof pDe, outra: typeof pDe): PontaCurva => {
       let sentido = sentidoDe(p.fuga.dx, p.fuga.dz, p.posicao[2]);
       // Toco numa boca da caixa: a fuga aponta para fora, e o condutor segue dela para dentro.
       if (p.id.includes('~')) sentido = sentido === 'cima' ? 'baixo' : sentido === 'baixo' ? 'cima' : sentido === 'esquerda' ? 'direita' : 'esquerda';
@@ -103,106 +101,111 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
     });
   }
 
-  const plano = rotearNaGrade({ xMin: borda, xMax: L - borda, zMin: borda, zMax: A - borda, modulos, barras, fios: roteaveis, folga });
-  const yRaia = Number.isFinite(opcoes.yFioMm) ? (opcoes.yFioMm as number) : Math.max(4, (Number.isFinite(menorY) ? menorY : 20) - FRENTE_DA_RAIA_MM);
+  const plano = tracarCurvas({ xMin: borda, xMax: L - borda, zMin: borda, zMax: A - borda, modulos, barras, fios: roteaveis, folga });
   const tronco = new Map(roteaveis.map((f) => [f.id, f.tronco] as const));
 
-  for (const fio of opcoes.fios) {
-    const plan = plano.caminhos.get(fio.id);
-    if (!plan) continue;
-    const [yDe, yPara] = profundidade.get(fio.id)!;
-    const pontos3: Array<[number, number, number]> = [];
-    const porTrecho = plano.espessuras.get(fio.id) ?? [];
-    const espessuras: number[] = [];
-    let atual = 0;
-    const juntar = (p: [number, number, number]): void => {
-      const u = pontos3[pontos3.length - 1];
-      if (u && Math.abs(u[0] - p[0]) <= 1e-6 && Math.abs(u[1] - p[1]) <= 1e-6 && Math.abs(u[2] - p[2]) <= 1e-6) return;
-      // O trecho que chega a este ponto tem a espessura do trecho plano em curso (mudança de profundidade inclusa).
-      if (u) espessuras.push(r3(porTrecho[atual] ?? fio.diametroMm));
-      pontos3.push(p);
+  const naProfundidade: FioNaProfundidade[] = roteaveis.map((f) => {
+    const [yDe, yPara] = profundidade.get(f.id)!;
+    return {
+      id: f.id, pontos: plano.get(f.id)!.pontos, diametro: f.diametro, yDe, yPara, terminalDe: f.a.terminal, terminalPara: f.b.terminal,
+      ...(f.tronco !== undefined ? { tronco: f.tronco } : {}),
     };
-    for (let i = 0; i + 1 < plan.length; i++) {
-      const a = plan[i]!;
-      const b = plan[i + 1]!;
-      atual = i;
-      // Um trecho reto entre terminais de profundidades diferentes muda de profundidade no meio do caminho.
-      if (plan.length === 2 && Math.abs(yDe - yPara) > 1e-6) {
-        const meio = (a[1] + b[1]) / 2;
-        juntar([a[0], yDe, a[1]]);
-        juntar([a[0], yDe, meio]);
-        juntar([b[0], yPara, meio]);
-        juntar([b[0], yPara, b[1]]);
-        continue;
-      }
-      const ultimo = i + 2 === plan.length;
-      // Pinos no plano do borne; trechos deitados à frente; trechos em pé no plano do borne de origem, para quem cruza
-      // não se encostar. A troca de plano é um passo na própria curva e o condutor segue inteiro.
-      const y = i === 0 ? yDe : ultimo ? yPara : Math.abs(a[1] - b[1]) < 1e-6 ? yRaia : yDe;
-      juntar([a[0], y, a[1]]);
-      juntar([b[0], y, b[1]]);
-    }
-    const diametro = plano.diametros.get(fio.id) ?? fio.diametroMm;
+  });
+  const yBase = Number.isFinite(opcoes.yFioMm) ? (opcoes.yFioMm as number) + 5 : Number.isFinite(menorY) ? menorY : 40;
+  const fundos = camadasDosFios(naProfundidade, yBase);
+
+  naProfundidade.forEach((f, indice) => {
+    const fio = porId.get(f.id)!;
+    const tracado = plano.get(f.id)!;
+    const plan = tracado.pontos;
+    const pontos3 = darProfundidade(plan, f.yDe, f.yPara, fundos.y[indice]!, f.diametro);
     let comprimento = 0;
     for (let i = 0; i + 1 < pontos3.length; i++) {
       const a = pontos3[i]!;
       const b = pontos3[i + 1]!;
       comprimento += Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
     }
-    // O raio cabe no menor dos dois trechos vizinhos e não arredonda além de 2 mm (raias próximas).
-    const raios: number[] = [];
-    for (let i = 1; i + 1 < pontos3.length; i++) {
-      const antes = Math.hypot(...([0, 1, 2].map((k) => pontos3[i]![k]! - pontos3[i - 1]![k]!) as [number, number, number]));
-      const depois = Math.hypot(...([0, 1, 2].map((k) => pontos3[i + 1]![k]! - pontos3[i]![k]!) as [number, number, number]));
-      raios.push(r3(Math.max(0, Math.min(RAIO_DA_CURVA_MM, fatorRaio * diametro, antes * 0.45, depois * 0.45))));
-    }
     const trechos = segmentosDe(plan);
+    // Canal usado: onde o condutor anda de fato ao longo dele.
     const usados: string[] = [];
-    for (const s of trechos) {
-      const c = Math.abs(s.z1 - s.z2) < 1e-4
-        ? canaisH.find((ch) => s.z1 >= ch.min - 1e-6 && s.z1 <= ch.max + 1e-6)
-        : canaisV.find((ch) => s.x1 >= ch.min - 1e-6 && s.x1 <= ch.max + 1e-6);
-      if (c && !usados.includes(c.id)) { usados.push(c.id); if (!c.fios.includes(fio.id)) c.fios.push(fio.id); }
+    const nuvem = amostrar(plan);
+    for (const c of canais) {
+      let andado = 0;
+      for (let k = 0; k < nuvem.length; k += 4) {
+        const atravessado = c.eixo === 'h' ? nuvem[k + 1]! : nuvem[k]!;
+        if (atravessado >= c.min - 1e-6 && atravessado <= c.max + 1e-6) andado += 3 * Math.abs(c.eixo === 'h' ? nuvem[k + 2]! : nuvem[k + 3]!);
+      }
+      if (andado >= (c.eixo === 'h' ? 6 : 12)) { usados.push(c.id); c.fios.push(f.id); }
     }
-    rotas.set(fio.id, {
-      fioId: fio.id, de: fio.de, para: fio.para, pontos: pontos3, pontos2d: plan, raios,
-      comprimentoMm: r3(comprimento), diametroMm: r3(diametro), espessuras, espessuras2d: porTrecho.map(r3), raioMinimoMm: r3(fatorRaio * diametro),
-      camada: 0, deslocamentoCamadaMm: 0, canais: usados, excedeCanal: false, semRota: false, cruzamentos: 0, trechos,
+    const diametro = r3(f.diametro);
+    const camada = fundos.camada[indice]!;
+    rotas.set(f.id, {
+      fioId: f.id, de: fio.de, para: fio.para, pontos: pontos3, pontos2d: plan,
+      raios: Array.from({ length: Math.max(0, pontos3.length - 2) }, () => 0),
+      comprimentoMm: r3(comprimento), diretoMm: r3(tracado.diretoMm), diametroMm: diametro,
+      espessuras: Array.from({ length: pontos3.length - 1 }, () => diametro), espessuras2d: Array.from({ length: plan.length - 1 }, () => diametro),
+      raioMinimoMm: r3(tracado.raioMinimoMm), camada, deslocamentoCamadaMm: r3(camada * diametro), canais: usados,
+      excedeCanal: false, semRota: false, cruzamentos: 0, trechos,
     });
-  }
+  });
 
   const lista = opcoes.fios.map((f) => rotas.get(f.id)).filter((r): r is RotaFioFisico => r !== undefined);
   aplicarAvisosCapacidadeFiacao(canais, rotas, folga, avisos);
   marcarRotasEmCanalExcedido(canais, rotas);
 
-  // Cruzamentos: um horizontal de um condutor com um vertical de outro, por dentro dos dois.
-  const horizontais: Array<{ z: number; a: number; b: number; rota: RotaFioFisico }> = [];
-  const verticais: Array<{ x: number; a: number; b: number; rota: RotaFioFisico }> = [];
-  for (const rota of lista) {
-    for (const s of rota.trechos) {
-      if (Math.abs(s.z1 - s.z2) < 1e-6) horizontais.push({ z: s.z1, a: Math.min(s.x1, s.x2), b: Math.max(s.x1, s.x2), rota });
-      else verticais.push({ x: s.x1, a: Math.min(s.z1, s.z2), b: Math.max(s.z1, s.z2), rota });
-    }
-  }
-  const cruzamentos: CruzamentoFiacao[] = [];
-  const vistos = new Set<string>();
-  for (const h of horizontais) {
-    for (const v of verticais) {
-      if (h.rota === v.rota || !(v.x > h.a + 1e-4 && v.x < h.b - 1e-4 && h.z > v.a + 1e-4 && h.z < v.b - 1e-4)) continue;
-      const th = tronco.get(h.rota.fioId);
-      if (th !== undefined && th === tronco.get(v.rota.fioId)) continue;
-      const chave = `${h.rota.fioId}|${v.rota.fioId}|${r3(v.x)}|${r3(h.z)}`;
-      if (vistos.has(chave)) continue;
-      vistos.add(chave);
-      cruzamentos.push({ fioA: h.rota.fioId, fioB: v.rota.fioId, x: r3(v.x), z: r3(h.z) });
-      h.rota.cruzamentos += 1;
-      v.rota.cruzamentos += 1;
-    }
-  }
+  const cruzamentos = contarCruzamentos(lista, tronco);
 
   const canaisSaida: CanalRoteamentoFiacao[] = canais.map((c) => ({
     id: c.id, eixo: c.eixo, rotulo: c.rotulo, min: r3(c.min), max: r3(c.max), largura: r3(c.max - c.min), centro: r3(c.centro),
     fios: [...c.fios], precisaMm: Math.ceil(c.precisa * 10) / 10, excede: c.excede,
   }));
   return { rotas, lista, avisos, cruzamentos, canais: canaisSaida };
+}
+
+/** Pontos em que dois condutores se cruzam na vista de frente; soma a contagem em cada rota. */
+function contarCruzamentos(lista: readonly RotaFioFisico[], tronco: ReadonlyMap<string, string | undefined>): CruzamentoFiacao[] {
+  const CELULA = 20;
+  interface Seg { a: Ponto2; b: Ponto2; rota: RotaFioFisico }
+  const celulas = new Map<number, Seg[]>();
+  const out: CruzamentoFiacao[] = [];
+  const vistos = new Set<string>();
+  for (const rota of lista) {
+    for (let i = 0; i + 1 < rota.pontos2d.length; i++) {
+      const s: Seg = { a: rota.pontos2d[i]!, b: rota.pontos2d[i + 1]!, rota };
+      const chaves: number[] = [];
+      for (let u = Math.floor(Math.min(s.a[0], s.b[0]) / CELULA); u <= Math.floor(Math.max(s.a[0], s.b[0]) / CELULA); u++) {
+        for (let v = Math.floor(Math.min(s.a[1], s.b[1]) / CELULA); v <= Math.floor(Math.max(s.a[1], s.b[1]) / CELULA); v++) chaves.push((u + 4096) * 8192 + v + 4096);
+      }
+      for (const c of chaves) {
+        for (const t of celulas.get(c) ?? []) {
+          if (t.rota === rota) continue;
+          const rx = s.b[0] - s.a[0];
+          const rz = s.b[1] - s.a[1];
+          const qx = t.b[0] - t.a[0];
+          const qz = t.b[1] - t.a[1];
+          const den = rx * qz - rz * qx;
+          if (Math.abs(den) < 1e-9) continue;
+          const p = ((t.a[0] - s.a[0]) * qz - (t.a[1] - s.a[1]) * qx) / den;
+          const q = ((t.a[0] - s.a[0]) * rz - (t.a[1] - s.a[1]) * rx) / den;
+          if (p <= 1e-6 || p >= 1 - 1e-6 || q <= 1e-6 || q >= 1 - 1e-6) continue;
+          const th = tronco.get(t.rota.fioId);
+          if (th !== undefined && th === tronco.get(rota.fioId)) continue;
+          const x = r3(s.a[0] + rx * p);
+          const z = r3(s.a[1] + rz * p);
+          const chave = `${t.rota.fioId}|${rota.fioId}|${Math.round(x)}|${Math.round(z)}`;
+          if (vistos.has(chave)) continue;
+          vistos.add(chave);
+          out.push({ fioA: t.rota.fioId, fioB: rota.fioId, x, z });
+          t.rota.cruzamentos += 1;
+          rota.cruzamentos += 1;
+        }
+      }
+      for (const c of chaves) {
+        const l = celulas.get(c);
+        if (l) l.push(s);
+        else celulas.set(c, [s]);
+      }
+    }
+  }
+  return out;
 }

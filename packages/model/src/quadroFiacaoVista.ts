@@ -14,6 +14,7 @@ import { rotuloDoModulo } from './quadroMontagem.ts';
 import type { VistaFrontalModulo } from './quadroMontagemVista.ts';
 import {
   configuracaoFiacaoDoQuadro,
+  corDoFioQuadro,
   corEfetivaDoFio,
   diametroExternoDoFio,
   etiquetaDoFio,
@@ -27,6 +28,9 @@ import {
   type FuncaoFioQuadro,
   type PonteiraResolvida,
 } from './quadroFiacao.ts';
+import { planejarPentes, MEIA_ALTURA_DO_PENTE_MM, type PenteFisico } from './quadroFiacaoPente.ts';
+import { pentesDoQuadro } from './quadroTrilhosPosicoes.ts';
+import { configuracaoDeMontagem } from './quadroMontagem.ts';
 import {
   rotearFiosNoPlano,
   type AvisoRoteamentoFiacao,
@@ -80,6 +84,8 @@ export interface ResultadoFiacaoQuadro {
   pontosSaida: Array<{ id: string; nome: string; posicao: [number, number, number]; direcao: [number, number, number]; fuga: { dx: number; dz: number } }>;
   obstaculos: RetanguloObstaculoFiacao[];
   fios: FioQuadro[];
+  /** Barramentos pente montados (os condutores que eles substituem não estão em `fios`). */
+  pentes: PenteFisico[];
   config: ConfigFiacaoQuadroEfetiva;
   roteamento: ResultadoRoteamentoFiacao;
   rotas: Map<string, RotaFioFisico>;
@@ -107,6 +113,7 @@ export function chaveDeLayoutDaFiacao(p: Pick<Project, 'componentFamilies'>, c: 
     barras: barras.map((b) => [b.id, b.funcao, b.terminais, b.montagem, b.lado, b.posicaoLado, b.xMm, b.zMm, b.rotacao, b.orientacao, b.distanciaMm, b.margemMm, b.distanciaEspelhoMm, b.alturaMm, b.profundidadeMm, b.trilho, b.slot]),
     fios: fios.map((f) => [f.id, f.de, f.para, f.funcao, f.secaoMm2, f.cor, f.ponteira, f.ordem, f.canal]),
     circuitos: (c.modulos ?? []).map((m) => m.circuitoId ?? ''),
+    pentes: pentesDaFiacao(p, c, trilhos).map((q) => [q.trilho, q.inicio, q.comprimento]),
     portas: Object.entries(portas).sort(([a], [b]) => a.localeCompare(b)),
     cfg: [cfg.fatorRaioCurva, cfg.folgaMm, cfg.margemObstaculoMm, cfg.margemBordaMm],
     pontos: pontos.map((x) => [x.id, x.posicao[0], x.posicao[2], x.fuga.dx, x.fuga.dz]),
@@ -116,6 +123,14 @@ export function chaveDeLayoutDaFiacao(p: Pick<Project, 'componentFamilies'>, c: 
 }
 
 type ContextoDaFiacao = Omit<ResultadoFiacaoQuadro, 'roteamento' | 'rotas' | 'avisos' | 'cruzamentos' | 'canais' | 'chaveLayout' | 'pontas' | 'tocos'>;
+
+/** Pentes em vigor: os da instância, ou um por trilho limitado à cobertura da família. */
+function pentesDaFiacao(p: Pick<Project, 'componentFamilies'>, c: Component, trilhos: ReturnType<typeof trilhosDoQuadro>): ReturnType<typeof pentesDoQuadro> {
+  const pentes = pentesDoQuadro(c, trilhos);
+  if (Array.isArray(c.pentesQuadro)) return pentes;
+  const cobre = configuracaoDeMontagem(p as Project, c).penteModulos;
+  return cobre > 0 ? pentes.map((q) => ({ ...q, comprimento: Math.min(q.comprimento, cobre) })) : pentes;
+}
 
 function montarContexto(p: Pick<Project, 'componentFamilies'>, c: Component): ContextoDaFiacao {
   const dim = dimensoesBasicasDoQuadro(p, c);
@@ -138,9 +153,20 @@ function montarContexto(p: Pick<Project, 'componentFamilies'>, c: Component): Co
     const info = infoDoBarramento(p, c, b, trilhos);
     obstaculos.push({ ...info.retangulo, tipo: 'barramento' });
   }
+  // Lista gravada pela pessoa é o que ela montou; só a derivada das ligações troca fios por pentes.
+  const todos = fiosEfetivosDoQuadro(p, c);
+  const manual = Array.isArray(c.fiosQuadro) || Array.isArray(c.fios);
+  const { fios, pentes } = manual
+    ? { fios: todos, pentes: [] as PenteFisico[] }
+    : planejarPentes({ fios: todos, pontos, layout, trilhos, pentes: pentesDaFiacao(p, c, trilhos), modulos: c.modulos ?? [] });
+  // Os condutores passam por fora do pente: a fileira dele sobe até a barra mais alta.
+  for (const b of pentes) {
+    const z = Math.min(...b.dentes.map((q) => q.z)) - 20;
+    obstaculos.push({ x: b.x0, z, largura: b.x1 - b.x0, altura: b.z + MEIA_ALTURA_DO_PENTE_MM - z, tipo: 'modulo' });
+  }
   return {
     L: dim.L, A: dim.A, P: dim.P, trilhos, layout, pontos, pontosSaida, obstaculos,
-    fios: fiosEfetivosDoQuadro(p, c), config: configuracaoFiacaoDoQuadro(c),
+    fios, pentes, config: configuracaoFiacaoDoQuadro(c),
   };
 }
 
@@ -237,12 +263,14 @@ export interface SelecaoFiacao {
 
 /** Fios destacados ao selecionar um fio, um módulo (pelas pontas) ou um circuito. */
 export function fiosEmDestaqueDoQuadro(p: Pick<Project, 'componentFamilies'>, c: Component, selecao: SelecaoFiacao, portas: Readonly<Record<string, string>> = {}): Set<string> {
-  const { fios, pontos } = resultadoFiacaoDoQuadro(p, c, portas);
+  const { fios, pontos, pentes } = resultadoFiacaoDoQuadro(p, c, portas);
   const out = new Set<string>();
   // Escolher um condutor destaca o caminho inteiro: todos os do mesmo circuito, ou os ramos do mesmo pente.
+  const doPente = pentes.find((b) => b.id === selecao.fioId || b.alimentador === selecao.fioId);
   const escolhido = selecao.fioId ? fios.find((f) => f.id === selecao.fioId) : undefined;
-  const circuito = selecao.circuitoId ?? (escolhido ? circuitoDoFio(escolhido, c, pontos) : undefined);
-  const pente = escolhido && !circuito && escolhido.para.startsWith('borne_entrada_') ? escolhido.de : undefined;
+  if (doPente) { out.add(doPente.id); out.add(doPente.alimentador); }
+  const circuito = selecao.circuitoId ?? (escolhido && !doPente ? circuitoDoFio(escolhido, c, pontos) : undefined);
+  const pente = escolhido && !doPente && !circuito && escolhido.para.startsWith('borne_entrada_') ? escolhido.de : undefined;
   for (const f of fios) {
     if (selecao.fioId && f.id === selecao.fioId) { out.add(f.id); continue; }
     if (circuito && circuitoDoFio(f, c, pontos) === circuito) { out.add(f.id); continue; }
@@ -252,8 +280,17 @@ export function fiosEmDestaqueDoQuadro(p: Pick<Project, 'componentFamilies'>, c:
       if (pontos.get(f.de)?.moduloId === selecao.moduloId || pontos.get(f.para)?.moduloId === selecao.moduloId) out.add(f.id);
     }
   }
+  // O circuito acende o caminho inteiro: o condutor que alimenta o pente, o pente, o disjuntor e a saída.
+  for (const b of pentes) {
+    const alimenta = b.dentes.some((q) => (circuito !== undefined && (q.circuitoId === circuito || circuitoDoModuloNoQuadro(c, q.moduloId, circuito)))
+      || (!circuito && selecao.moduloId === q.moduloId));
+    if (alimenta) { out.add(b.id); out.add(b.alimentador); }
+  }
   return out;
 }
+
+const circuitoDoModuloNoQuadro = (c: Pick<Component, 'modulos'>, moduloId: Id, circuito: Id): boolean =>
+  c.modulos?.some((m) => m.id === moduloId && (m.circuitoId === circuito || (m.circuitosIds ?? []).includes(circuito))) === true;
 
 /** Circuito a que um condutor do quadro pertence, se pertence a algum. */
 export function circuitoDoFioDoQuadro(p: Pick<Project, 'componentFamilies'>, c: Component, fioId: string, portas: Readonly<Record<string, string>> = {}): Id | undefined {
@@ -396,6 +433,8 @@ export interface VistaFrontalFiacao {
   tocos: Array<TocoDoQuadro & { texto: string }>;
   /** Número do circuito junto às duas pontas de cada condutor. */
   anilhas: AnilhaDoFio[];
+  /** Barramentos pente, com a cor da fase. */
+  pentes: Array<PenteFisico & { cor: CorCondutorQuadro }>;
 }
 
 /** Vista frontal 2D da fiação (mesma rota do roteador/3D), com módulos, barramentos, rótulos nas duas pontas e lista. */
@@ -488,6 +527,7 @@ export function vistaFrontalDaFiacao(p: Pick<Project, 'componentFamilies' | 'cir
   return {
     tocos: res.tocos.map((t) => ({ ...t, texto: t.circuitos.map((id) => numeros[id] ?? '').filter(Boolean).join(' ') })),
     anilhas: anilhasDaFiacao(res, c, numeros),
+    pentes: res.pentes.map((b) => ({ ...b, cor: corDoFioQuadro(b.funcao, res.config) })),
     L: res.L, A: res.A, P: res.P, modulos, barramentos: barramentosVista, trilhos: trilhosVista,
     fios: fiosVista, lista, materiais: materiaisDosFiosDoQuadro(p, c, portas), avisos: res.avisos,
     cruzamentos: res.cruzamentos, canais: res.canais,

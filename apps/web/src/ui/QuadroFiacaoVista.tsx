@@ -141,6 +141,22 @@ export function QuadroFiacaoVista({ vista, destaque, onSelecionarFio, onSelecion
           </g>
         );
       })}
+      {vista.pentes.map((b) => {
+        const apagado = temDestaque && !destaque!.has(b.id);
+        const destacado = temDestaque && destaque!.has(b.id);
+        return (
+          <g
+            key={b.id}
+            className={`qf-pente qm-fio-cor-${b.cor}${destacado ? ' qf-pente-destacado' : ''}${apagado ? ' qf-fio-apagado' : ''}`}
+            data-pente-id={b.id}
+            data-destaque={destacado ? 'sim' : apagado ? 'nao' : undefined}
+            onClick={() => onSelecionarFio?.(b.alimentador)}
+          >
+            <line className="qf-pente-barra" x1={b.x0} y1={A - b.z} x2={b.x1} y2={A - b.z} />
+            {b.dentes.map((q) => <line key={q.fioId} className="qf-pente-dente" x1={q.x} y1={A - b.z} x2={q.x} y2={A - q.z} />)}
+          </g>
+        );
+      })}
       {vista.anilhas.map((a, i) => {
         const apagado = temDestaque && !destaque!.has(a.fioId);
         const largura = a.texto.length * 2.6 + 1.6;

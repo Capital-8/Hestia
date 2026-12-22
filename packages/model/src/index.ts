@@ -263,6 +263,7 @@ export * from './quadroBarramentos.ts';
 export * from './quadroBarramentosResumo.ts';
 export * from './quadroLigacoes.ts';
 export * from './quadroFiacao.ts';
+export * from './quadroFiacaoPente.ts';
 export * from './quadroFiacaoRoteador.ts';
 export * from './quadroFiacaoVista.ts';
 export * from './quadroFiacaoRotulos.ts';

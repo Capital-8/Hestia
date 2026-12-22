@@ -3,7 +3,7 @@
  * neutro/terra de circuito e do alimentador viram bocas de eletroduto dentro da caixa: cada condutor tem o seu lugar na
  * boca, na posição do eletroduto ligado no modelo quando há um. Só cálculo plano (mm), puro e determinístico.
  */
-import { espalhar } from './quadroFiacaoGrade.ts';
+import { espalhar } from './quadroFiacaoCurvas.ts';
 import type { FioQuadro } from './quadroFiacao.ts';
 import type { Component, Id } from './types.ts';
 import type { PontoLigacaoQuadro } from './quadroLigacoes.ts';

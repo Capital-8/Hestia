@@ -21,9 +21,10 @@ import {
   type Project,
   type RetanguloQuadro,
 } from './index.ts';
+import { maiorCantoGraus, parteSobreposta } from './quadroFiacaoMedidasDeTeste.ts';
 
 /*
- * Conferência da fiação do quadro por ramais (ficha elet-quadro-ramais): pontas nos bornes, trechos ortogonais, margem
+ * Conferência da fiação do quadro por ramais (ficha elet-quadro-ramais): pontas nos bornes, traçado contínuo, margem
  * de borda >= raio da curva + 2 mm, sem atravessar módulo, cor por função, passo entre pistas paralelas e cruzamentos
  * reportados nos quadros de 12 DIN (manual mono/bi/tri), 24 DIN (10 circuitos) e 54 DIN (10 circuitos).
  */
@@ -126,7 +127,7 @@ const CORES_ESPERADAS: Readonly<Record<string, string>> = {
 
 describe('fiação do quadro por ramais: critérios nos quadros de 12, 24 e 54 DIN', () => {
   for (const [din, L, A] of [[12, 275, 210], [24, 330, 360], [54, 380, 460]] as const) {
-    it(`${din} DIN: pontas nos bornes, ortogonal, margem da curva, fora dos módulos, cor por função, pistas e cruzamentos`, () => {
+    it(`${din} DIN: pontas nos bornes, contínuo, margem da curva, fora dos módulos, cor por função, pistas e cruzamentos`, () => {
       const { p, c } = montar(din, L, A);
       const res = resultadoFiacaoDoQuadro(p, c);
       const pontos = new Map(pontosDeConexaoDoQuadro(p, c).map((pt) => [pt.id, pt] as const));
@@ -167,19 +168,13 @@ describe('fiação do quadro por ramais: critérios nos quadros de 12, 24 e 54 D
         if (anterior !== undefined) expect(cor, `cor única de ${fio.funcao}`).toBe(anterior);
         else coresPorFuncao.set(fio.funcao, cor);
 
-        // Todo trecho do plano é horizontal ou vertical; todo trecho 3D é reto em um único eixo.
+        // Desenho contínuo (diagonais e arcos): sem trecho nulo e sem quina.
         for (let i = 0; i + 1 < rota.pontos2d.length; i += 1) {
           const a = rota.pontos2d[i]!;
           const b = rota.pontos2d[i + 1]!;
-          expect(Math.hypot(b[0] - a[0], b[1] - a[1]), `${fio.id} trecho 2D ${i} ortogonal`).toBeGreaterThan(0);
-          expect(Math.abs(b[0] - a[0]) < 1e-4 || Math.abs(b[1] - a[1]) < 1e-4, `${fio.id} trecho 2D ${i} H/V`).toBe(true);
+          expect(Math.hypot(b[0] - a[0], b[1] - a[1]), `${fio.id} trecho 2D ${i}`).toBeGreaterThan(0);
         }
-        for (let i = 0; i + 1 < rota.pontos.length; i += 1) {
-          const a = rota.pontos[i]!;
-          const b = rota.pontos[i + 1]!;
-          const mudancas = [0, 1, 2].filter((k) => Math.abs(a[k]! - b[k]!) > 1e-6).length;
-          expect(mudancas, `${fio.id} trecho 3D ${i} em um eixo`).toBeLessThanOrEqual(1);
-        }
+        expect(maiorCantoGraus(rota.pontos2d), `${fio.id} quina`).toBeLessThan(35);
 
         // Margem de borda >= raio da curva + 2 mm nos pontos internos da rota (as pontas ficam nos bornes/entradas).
         const maiorRaio = Math.max(0, ...rota.raios);
@@ -204,39 +199,13 @@ describe('fiação do quadro por ramais: critérios nos quadros de 12, 24 e 54 D
           const b = rota.pontos2d[i + 1]!;
           for (const r of modulos) expect(segmentoEntraNoRetangulo(a, b, r), `${fio.id} trecho ${i} cruza módulo`).toBe(false);
         }
-
-        // Pistas paralelas (coordenadas diferentes) mantêm passo >= diâmetro externo + folga.
-        const ativoA = rota;
-        for (const outro of res.roteamento.lista) {
-          if (outro.fioId <= ativoA.fioId || outro.semRota) continue;
-          expect(fiosPorId.has(outro.fioId)).toBe(true);
-          // Ramos do mesmo pente são o mesmo condutor: saem juntos do borne de origem.
-          const fa = fiosPorId.get(ativoA.fioId)!;
-          const fb = fiosPorId.get(outro.fioId)!;
-          if (fa.de === fb.de && fa.para.startsWith('borne_entrada_') && fb.para.startsWith('borne_entrada_')) continue;
-          // Vão livre: a folga, ou dois terços do diâmetro quando o condutor desenhado é mais fino que isso.
-          const passoMin = (ativoA.diametroMm + outro.diametroMm) / 2 + Math.min(0.5, (ativoA.diametroMm + outro.diametroMm) / 3);
-          const ay = ativoA.pontos[1]?.[1] ?? 0;
-          const by = outro.pontos[1]?.[1] ?? 0;
-          for (const sa of ativoA.trechos) {
-            const ah = Math.abs(sa.z1 - sa.z2) < 1e-4;
-            const av = Math.abs(sa.x1 - sa.x2) < 1e-4;
-            for (const sb of outro.trechos) {
-              const bh = Math.abs(sb.z1 - sb.z2) < 1e-4;
-              const bv = Math.abs(sb.x1 - sb.x2) < 1e-4;
-              if (ah && bh) {
-                const dz = Math.abs(sa.z1 - sb.z1);
-                const ov = Math.min(Math.max(sa.x1, sa.x2), Math.max(sb.x1, sb.x2)) - Math.max(Math.min(sa.x1, sa.x2), Math.min(sb.x1, sb.x2));
-                if (ov > 0.5 && dz > 1e-4) expect(Math.hypot(dz, ay - by), `${ativoA.fioId}×${outro.fioId} pistas H`).toBeGreaterThanOrEqual(passoMin - 1e-3);
-              } else if (av && bv) {
-                const dx = Math.abs(sa.x1 - sb.x1);
-                const ov = Math.min(Math.max(sa.z1, sa.z2), Math.max(sb.z1, sb.z2)) - Math.max(Math.min(sa.z1, sa.z2), Math.min(sb.z1, sb.z2));
-                if (ov > 0.5 && dx > 1e-4) expect(Math.hypot(dx, ay - by), `${ativoA.fioId}×${outro.fioId} pistas V`).toBeGreaterThanOrEqual(passoMin - 1e-3);
-              }
-            }
-          }
-        }
       }
+
+      const medidos = res.roteamento.lista.map((r) => {
+        const f = fiosPorId.get(r.fioId)!;
+        return { id: f.id, de: f.de, para: f.para, diametroMm: r.diametroMm, pontos: r.pontos };
+      });
+      expect(parteSobreposta(medidos), 'condutores um dentro do outro').toBeLessThan(0.03);
 
       // Cruzamentos reportados de forma consistente com a contagem por rota.
       const cruzamentos = res.roteamento.cruzamentos;

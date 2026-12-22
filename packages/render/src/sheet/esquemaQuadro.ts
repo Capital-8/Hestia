@@ -112,6 +112,13 @@ export function esquemaQuadroPartsOf(p: Project, vp: SheetViewport, lang: Lang =
       ini = fim;
     }
   }
+  // Barramentos pente: a barra com os dentes até os bornes.
+  for (const b of e.pentes) {
+    const cor = COR_DO_FIO[b.cor] ?? INK;
+    const largura = Math.max(0.4, Math.min(1.4, 4.4 * k));
+    out.paths.push({ pts: [{ x: X(b.x0), y: Y(b.z) }, { x: X(b.x1), y: Y(b.z) }], closed: false, widthMm: largura, color: cor });
+    for (const q of b.dentes) out.paths.push({ pts: [{ x: X(q.x), y: Y(b.z) }, { x: X(q.x), y: Y(q.z) }], closed: false, widthMm: largura * 0.6, color: cor });
+  }
   // Número do circuito nas duas pontas: onde duas etiquetas se encostariam, a segunda sobe o condutor.
   const postas: Etiqueta[] = [];
   const tam = Math.max(1.1, Math.min(1.8, 4 * k));
