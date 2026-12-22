@@ -1,7 +1,7 @@
 /** Cozinha com bancada contínua, banheiros e área de serviço. */
 
 import type { Ret } from '../tipos.ts';
-import { cruza, movel, naFace, OPOSTA, type Espaco, type Face, type Movel } from './espaco.ts';
+import { caixaDoMovel, cruza, movel, naFace, OPOSTA, type Espaco, type Face, type Movel } from './espaco.ts';
 
 const PROF_BANCADA = 0.6;
 const GELADEIRA = 0.76;
@@ -185,6 +185,9 @@ export function porBancadaDeRefeicao(e: Espaco): number {
             const [w, h] = dy !== 0 ? [L, 0.6] : [0.6, L];
             const caixa = { x0: x - w / 2, x1: x + w / 2, y0: y - h / 2, y1: y + h / 2 };
             const tras = { x0: caixa.x0 - (dx > 0 ? 0.9 : 0), x1: caixa.x1 + (dx < 0 ? 0.9 : 0), y0: caixa.y0 - (dy > 0 ? 0.9 : 0), y1: caixa.y1 + (dy < 0 ? 0.9 : 0) };
+            // As banquetas olham para a cozinha de fora dela: do lado delas não há bancada por perto.
+            const fora = { x0: caixa.x0 - (dx < 0 ? 1.6 : 0), x1: caixa.x1 + (dx > 0 ? 1.6 : 0), y0: caixa.y0 - (dy < 0 ? 1.6 : 0), y1: caixa.y1 + (dy > 0 ? 1.6 : 0) };
+            if (chao.some((m) => cruza(caixaDoMovel(m), fora))) continue;
             if (!e.cabe(caixa) || !e.cabe(tras, { zonas: false })) continue;
             const d = Math.hypot(cx - x, cy - y);
             if (melhor && d >= melhor.d) continue;
@@ -270,8 +273,8 @@ export function arranjarBanho(e: Espaco, comChuveiro: boolean): number {
             for (const g of e.faces) {
               for (const [a1, b1] of e.livres(g, 0.7, largVaso)) {
                 const passos = Math.max(1, Math.round((b1 - a1 - largVaso) / 0.1));
-                for (let k = 0; k <= passos; k++) {
-                  const q = a1 + largVaso / 2 + ((b1 - a1 - largVaso) * k) / passos;
+                const aoLado = f === g ? [-1, 1].map((d) => s + d * (L / 2 + largVaso / 2 + 0.01)).filter((q) => q >= a1 + largVaso / 2 && q <= b1 - largVaso / 2) : [];
+                for (const q of [...aoLado, ...Array.from({ length: passos + 1 }, (_, k) => a1 + largVaso / 2 + ((b1 - a1 - largVaso) * k) / passos)]) {
                   const espaco = naFace(g, q, largVaso, 0.69, 0.005);
                   if (cruza(espaco, b.caixa, -0.01) || cruza(espaco, caixa, 0) || !e.cabe(espaco)) continue;
                   const vaso = movel(e.chave, 'fam_vaso_sanitario', naFace(g, q, 0.37, 0.68, 0.01), g.n);
