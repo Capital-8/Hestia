@@ -1,4 +1,4 @@
-import { corDoMaterialInstalacao, destinoDaFamilia, familiaDaBiblioteca, MAPA_ACABAMENTOS, MATERIAL_NEUTRO, resolverMaterialVisualCorpo, type Familia } from '@hestia/model';
+import { corDoMaterialInstalacao, destinoDaFamilia, DISCIPLINA_DA_CATEGORIA, familiaDaBiblioteca, MAPA_ACABAMENTOS, MATERIAL_NEUTRO, resolverMaterialVisualCorpo, type Familia } from '@hestia/model';
 import { malhaDasPecas, malhaDosCorpos, resolverFamilia, type Malha } from '@hestia/engine';
 
 /*
@@ -62,10 +62,29 @@ const RAIZ3 = Math.sqrt(3);
 const LUZ = normalizar([-0.4, 0.5, 0.8]);
 
 const cache = new Map<string, SilhuetaMep | null>();
+let versaoCache = 0;
+const ouvintes = new Set<() => void>();
+
+function avisarCache(): void {
+  versaoCache += 1;
+  for (const ouvinte of [...ouvintes]) ouvinte();
+}
+
+/** Assina as mudanças do cache (o cartão atualiza a miniatura quando o pré-aquecimento termina). */
+export function inscreverSilhuetasMep(ouvinte: () => void): () => void {
+  ouvintes.add(ouvinte);
+  return () => { ouvintes.delete(ouvinte); };
+}
+
+/** Versão do cache (para `useSyncExternalStore`). */
+export function versaoSilhuetasMep(): number {
+  return versaoCache;
+}
 
 /** Esvazia o cache das silhuetas (testes e mudança de conteúdo da família). */
 export function limparCacheSilhuetasMep(): void {
   cache.clear();
+  avisarCache();
 }
 
 /** A silhueta desta família/tamanho já está no cache? (o cartão usa isto para não calcular no caminho do clique). */
@@ -73,9 +92,14 @@ export function silhuetaMepEmCache(familia: Familia, largura = 120, altura = 64)
   return cache.has(`${familia.id}|${largura}|${altura}`);
 }
 
-/** Família de tubulação, conexão, caixa, eletroduto, dispositivo, duto, terminal ou equipamento (painéis hidráulica, elétrico e HVAC). */
+/** Família de tubulação, conexão, caixa, eletroduto, dispositivo, duto, terminal, equipamento ou aparelho com corpos das disciplinas MEP. */
 export function ehFamiliaMep(familia: Familia): boolean {
-  return PAINEIS_MEP.has(destinoDaFamilia(familia.categoria)?.painel ?? '');
+  if (PAINEIS_MEP.has(destinoDaFamilia(familia.categoria)?.painel ?? '')) return true;
+  if ((familia.corpos?.length ?? 0) === 0) return false;
+  // Aparelhos sanitários e afins ficam na categoria de arquitetura (louças), mas têm corpos 3D reais: a silhueta isométrica
+  // é a imagem da miniatura (antes caíam no retângulo de peças, cinza).
+  const disciplina = familia.disciplina ?? DISCIPLINA_DA_CATEGORIA[familia.categoria];
+  return disciplina === 'hidrossanitario' || disciplina === 'eletrico' || disciplina === 'hvac';
 }
 
 /** Cor base "#rrggbb" do material de um corpo ou peça (id do projeto, catálogo, apelido `mat_*` ou cinza neutro; nunca madeira). */
@@ -100,6 +124,7 @@ export function silhuetaMep(familia: Familia, largura = 120, altura = 64): Silhu
   ];
   const silhueta = projetar(fontes, largura, altura);
   cache.set(chave, silhueta);
+  avisarCache();
   return silhueta;
 }
 

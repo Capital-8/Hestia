@@ -1,5 +1,5 @@
 /* eslint-disable max-lines -- paleta de móveis com grade virtual, miniaturas e busca no mesmo componente. */
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactElement, type RefObject } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as RPointerEvent, type ReactElement, type RefObject } from 'react';
 import type { Familia } from '@hestia/model';
 import { create } from 'zustand';
 import { useProject } from '../editor/controller.ts';
@@ -17,7 +17,7 @@ import { miniatura3dDaFamilia, miniatura3dEmCache, temMiniatura3d } from './fami
 import { miniaturaDaFamilia, miniaturaDaFamiliaEmCache, type RetanguloMiniatura } from './familia/familiaMiniatura.ts';
 import { informacoesDaFamilia } from './informacoesTipo.ts';
 import { MINIATURA_LG } from './miniaturas.ts';
-import { ehFamiliaMep, silhuetaMep, silhuetaMepEmCache } from './miniaturaMep.ts';
+import { ehFamiliaMep, inscreverSilhuetasMep, silhuetaMep, silhuetaMepEmCache, versaoSilhuetasMep } from './miniaturaMep.ts';
 import { ABAS_PALETA, filtrarItensDaPaleta, montarItensDaPaleta, type CategoriaPaleta, type ItemPaleta } from './paletaMoveis.ts';
 import {
   cancelarInsercaoBloco,
@@ -172,12 +172,26 @@ function corDoRetangulo(r: RetanguloMiniatura): string {
   return 'var(--fam-corpo)';
 }
 
-export const Miniatura = memo(function Miniatura({ familia }: { familia: Familia }): ReactElement {
+function RetangulosMiniatura({ familia, miniatura }: { familia: Familia; miniatura: ReturnType<typeof miniaturaDaFamilia> }): ReactElement {
+  return (
+    <svg className="rv-thumb-svg" viewBox={`0 0 ${miniatura.largura} ${miniatura.altura}`} role="img" aria-label={tm('mov_miniatura_de', { nome: familia.nome })}>
+      {miniatura.retangulos.map((r, i) => (
+        <rect key={`${r.papel}-${i}`} x={r.x} y={r.y} width={r.w} height={r.h} fill={corDoRetangulo(r)} fillOpacity={r.vazio ? 0.28 : 0.92} stroke="var(--line-strong)" strokeWidth={0.5} />
+      ))}
+    </svg>
+  );
+}
+
+export const Miniatura = memo(function Miniatura({ familia, imediata = false }: { familia: Familia; imediata?: boolean }): ReactElement {
   // Desenho fora do caminho do clique: se a miniatura ainda não está no cache, o cartão pinta um retângulo neutro e o
-  // desenho real entra no tempo ocioso (o pré-aquecimento quase sempre já o deixou pronto).
-  const emCache = (): boolean => (ehFamiliaMep(familia) ? silhuetaMepEmCache(familia, MINIATURA_LG.largura, MINIATURA_LG.altura) : miniaturaDaFamiliaEmCache(familia, MINIATURA_LG.largura, MINIATURA_LG.altura));
+  // desenho real entra no tempo ocioso (o pré-aquecimento quase sempre já o deixou pronto). Na paleta curta de aparelhos,
+  // `imediata` pinta a elevação de peças na hora e troca pela silhueta assim que o pré-aquecimento a guarda no cache.
+  const usaSilhueta = ehFamiliaMep(familia);
+  useSyncExternalStore(inscreverSilhuetasMep, versaoSilhuetasMep, () => 0);
+  const emCache = useCallback((): boolean => (usaSilhueta ? silhuetaMepEmCache(familia, MINIATURA_LG.largura, MINIATURA_LG.altura) : miniaturaDaFamiliaEmCache(familia, MINIATURA_LG.largura, MINIATURA_LG.altura)), [familia, usaSilhueta]);
   const [pronta, setPronta] = useState(emCache);
   const [url3d, setUrl3d] = useState<string | null>(() => miniatura3dEmCache(familia));
+  const cacheAgora = emCache() || pronta;
   useEffect(() => {
     if (url3d !== null || !temMiniatura3d(familia)) return undefined;
     return agendarMiniatura(() => setUrl3d(miniatura3dDaFamilia(familia)));
@@ -188,11 +202,12 @@ export const Miniatura = memo(function Miniatura({ familia }: { familia: Familia
       if (!emCache()) desenharMiniatura(familia);
       setPronta(true);
     });
-  }, [familia, pronta]);
+  }, [emCache, familia, pronta]);
   if (url3d !== null) {
     return <img className="rv-thumb-svg" src={url3d} alt={tm('mov_miniatura_de', { nome: familia.nome })} style={{ objectFit: 'contain' }} />;
   }
-  if (!pronta) {
+  if (!cacheAgora) {
+    if (imediata) return <RetangulosMiniatura familia={familia} miniatura={miniaturaDaFamilia(familia, MINIATURA_LG.largura, MINIATURA_LG.altura)} />;
     return (
       <svg viewBox={`0 0 ${MINIATURA_LG.largura} ${MINIATURA_LG.altura}`} role="img" aria-label={tm('mov_miniatura_de', { nome: familia.nome })} className="pal-mini-espera">
         <rect x="8" y="8" width={MINIATURA_LG.largura - 16} height={MINIATURA_LG.altura - 16} rx="3" fill="var(--fam-fundo)" fillOpacity="0.25" />
@@ -200,7 +215,9 @@ export const Miniatura = memo(function Miniatura({ familia }: { familia: Familia
     );
   }
   // Famílias MEP guardam a geometria em corpos: a silhueta real (ficha B7) substitui o retângulo de peças.
-  const silhueta = ehFamiliaMep(familia) ? silhuetaMep(familia, MINIATURA_LG.largura, MINIATURA_LG.altura) : null;
+  const silhueta = usaSilhueta && silhuetaMepEmCache(familia, MINIATURA_LG.largura, MINIATURA_LG.altura)
+    ? silhuetaMep(familia, MINIATURA_LG.largura, MINIATURA_LG.altura)
+    : null;
   if (silhueta !== null) {
     return (
       <svg className="rv-thumb-svg" viewBox={`0 0 ${silhueta.largura} ${silhueta.altura}`} role="img" aria-label={tm('mov_miniatura_de', { nome: familia.nome })}>
@@ -211,14 +228,7 @@ export const Miniatura = memo(function Miniatura({ familia }: { familia: Familia
       </svg>
     );
   }
-  const miniatura = miniaturaDaFamilia(familia, MINIATURA_LG.largura, MINIATURA_LG.altura);
-  return (
-    <svg className="rv-thumb-svg" viewBox={`0 0 ${miniatura.largura} ${miniatura.altura}`} role="img" aria-label={tm('mov_miniatura_de', { nome: familia.nome })}>
-      {miniatura.retangulos.map((r, i) => (
-        <rect key={`${r.papel}-${i}`} x={r.x} y={r.y} width={r.w} height={r.h} fill={corDoRetangulo(r)} fillOpacity={r.vazio ? 0.28 : 0.92} stroke="var(--line-strong)" strokeWidth={0.5} />
-      ))}
-    </svg>
-  );
+  return <RetangulosMiniatura familia={familia} miniatura={miniaturaDaFamilia(familia, MINIATURA_LG.largura, MINIATURA_LG.altura)} />;
 });
 
 interface CartaoProps {
