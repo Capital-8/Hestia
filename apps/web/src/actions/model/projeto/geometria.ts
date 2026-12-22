@@ -1,0 +1,303 @@
+/**
+ * Geometria de um pavimento planejado: a partir das células dos ambientes saem as paredes (já divididas nas junções),
+ * as linhas de separação dos vãos abertos, a posição de portas e janelas e a caixa do contorno.
+ * Varanda e garagem são ambientes abertos: para fora não têm parede, só a linha de separação.
+ */
+
+import type { UsoAmbiente } from '@hestia/model';
+import { areaComodo, r4, type Comodo, type Ligacao, type PavimentoPlano, type Ret, type TipoPorta } from './tipos.ts';
+
+export interface Trecho {
+  readonly chave: string;
+  readonly a: { x: number; y: number };
+  readonly b: { x: number; y: number };
+  /** Ambientes dos dois lados (ou `exterior`). */
+  readonly entre: readonly [string, string];
+  readonly tipo: 'externa' | 'interna' | 'aberta';
+}
+
+export interface PortaNoTrecho {
+  readonly trecho: Trecho;
+  readonly destino: string;
+  readonly tipo: Exclude<TipoPorta, 'aberta'>;
+  readonly largura: number;
+  readonly alinhamento: 'inicio' | 'fim' | 'centro';
+  /** Centro do vão medido a partir de `a` (m). */
+  readonly posicao: number;
+}
+
+export interface JanelaNoTrecho {
+  readonly trecho: Trecho;
+  readonly ambiente: string;
+  readonly tipoId: string;
+  readonly largura: number;
+  readonly area: number;
+  readonly posicao: number;
+}
+
+export interface GeometriaPavimento {
+  readonly trechos: readonly Trecho[];
+  readonly portas: readonly PortaNoTrecho[];
+  readonly janelas: readonly JanelaNoTrecho[];
+  /** Portas que não couberam em nenhuma parede comum (planta inviável se houver). */
+  readonly falhas: readonly Ligacao[];
+}
+
+const ABERTOS: ReadonlySet<UsoAmbiente> = new Set(['varanda', 'garagem']);
+export const ehAberto = (uso: UsoAmbiente): boolean => ABERTOS.has(uso);
+
+export const LARGURA_PORTA: Record<Exclude<TipoPorta, 'aberta'>, number> = {
+  entrada: 0.9,
+  interna: 0.8,
+  banho: 0.7,
+  vao: 0.9,
+  correr: 1.6,
+};
+
+interface TipoJanela {
+  readonly id: string;
+  readonly largura: number;
+  readonly area: number;
+}
+
+const J = (id: string, largura: number, alturaJ: number): TipoJanela => ({ id, largura, area: largura * alturaJ });
+const JANELAS_SALA = [J('ot_j240', 2.4, 1.2), J('ot_j200', 2.0, 1.2), J('ot_j150', 1.5, 1.0), J('ot_j120', 1.2, 1.2), J('ot_j60', 0.6, 0.6)];
+const JANELAS_QUARTO = [J('ot_j200', 2.0, 1.2), J('ot_j150', 1.5, 1.0), J('ot_j120', 1.2, 1.2), J('ot_j60', 0.6, 0.6)];
+const JANELAS_MENOR = [J('ot_j120', 1.2, 1.2), J('ot_j60', 0.6, 0.6)];
+const JANELAS_BANHO = [J('ot_jb80', 0.8, 0.5), J('ot_j60', 0.6, 0.6)];
+
+const EPS = 1e-4;
+const FOLGA_CANTO = 0.14;
+const LIVRE_DIANTE_DA_ESCADA = 0.85;
+
+const unicos = (v: number[]): number[] => [...v].sort((a, b) => a - b).filter((n, i, t) => i === 0 || n - t[i - 1]! > EPS);
+
+function donoEm(comodos: readonly Comodo[], x: number, y: number): Comodo | undefined {
+  return comodos.find((c) => c.rets.some((r) => x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1));
+}
+
+export function trechosDe(pav: PavimentoPlano): Trecho[] {
+  const comodos = pav.comodos;
+  const rets = comodos.flatMap((c) => c.rets);
+  const xs = unicos(rets.flatMap((r) => [r.x0, r.x1]));
+  const ys = unicos(rets.flatMap((r) => [r.y0, r.y1]));
+  const abertas = new Set(pav.ligacoes.filter((l) => l.tipo === 'aberta').flatMap((l) => [`${l.a}|${l.b}`, `${l.b}|${l.a}`]));
+
+  interface Atomo {
+    h: boolean;
+    fixo: number;
+    de: number;
+    ate: number;
+    entre: [string, string];
+    tipo: Trecho['tipo'];
+  }
+  const atomos: Atomo[] = [];
+  const classificar = (p: Comodo | undefined, q: Comodo | undefined): Trecho['tipo'] | null => {
+    if (p === q) return null;
+    if (!p || !q) return ehAberto((p ?? q)!.uso) ? 'aberta' : 'externa';
+    if (ehAberto(p.uso) && ehAberto(q.uso)) return 'aberta';
+    if (abertas.has(`${p.chave}|${q.chave}`)) return 'aberta';
+    return ehAberto(p.uso) || ehAberto(q.uso) ? 'externa' : 'interna';
+  };
+  const varrer = (h: boolean, fixos: number[], cortes: number[]): void => {
+    for (const fixo of fixos) {
+      for (let i = 0; i < cortes.length - 1; i++) {
+        const meio = (cortes[i]! + cortes[i + 1]!) / 2;
+        const p = h ? donoEm(comodos, meio, fixo - 0.01) : donoEm(comodos, fixo - 0.01, meio);
+        const q = h ? donoEm(comodos, meio, fixo + 0.01) : donoEm(comodos, fixo + 0.01, meio);
+        const tipo = classificar(p, q);
+        if (!tipo) continue;
+        atomos.push({ h, fixo, de: cortes[i]!, ate: cortes[i + 1]!, entre: [p?.chave ?? 'exterior', q?.chave ?? 'exterior'], tipo });
+      }
+    }
+  };
+  varrer(true, ys, xs);
+  varrer(false, xs, ys);
+
+  // Junta átomos colineares vizinhos, parando onde outra parede encosta.
+  const cruza = (h: boolean, fixo: number, em: number): boolean =>
+    atomos.some((o) => o.h !== h && Math.abs(o.fixo - em) < EPS && (Math.abs(o.de - fixo) < EPS || Math.abs(o.ate - fixo) < EPS));
+  const trechos: Trecho[] = [];
+  let seq = 0;
+  const emitir = (a: Atomo): void => {
+    trechos.push({
+      chave: `t${++seq}`,
+      a: a.h ? { x: a.de, y: a.fixo } : { x: a.fixo, y: a.de },
+      b: a.h ? { x: a.ate, y: a.fixo } : { x: a.fixo, y: a.ate },
+      entre: a.entre,
+      tipo: a.tipo,
+    });
+  };
+  let atual: Atomo | null = null;
+  for (const a of atomos) {
+    if (
+      atual &&
+      atual.h === a.h &&
+      Math.abs(atual.fixo - a.fixo) < EPS &&
+      Math.abs(atual.ate - a.de) < EPS &&
+      atual.tipo === a.tipo &&
+      atual.entre[0] === a.entre[0] &&
+      atual.entre[1] === a.entre[1] &&
+      !cruza(a.h, a.fixo, a.de)
+    ) {
+      atual.ate = a.ate;
+      continue;
+    }
+    if (atual) emitir(atual);
+    atual = { ...a };
+  }
+  if (atual) emitir(atual);
+  return trechos;
+}
+
+export const comprimento = (t: Trecho): number => Math.abs(t.b.x - t.a.x) + Math.abs(t.b.y - t.a.y);
+
+interface Ocupado {
+  de: number;
+  ate: number;
+}
+
+/** Maior vão livre de um trecho, descontados os cantos e o que já foi ocupado. */
+function livre(t: Trecho, ocupados: ReadonlyMap<string, Ocupado[]>): { de: number; ate: number } {
+  const L = comprimento(t);
+  const usados = [...(ocupados.get(t.chave) ?? [])].sort((a, b) => a.de - b.de);
+  let melhor = { de: 0, ate: 0 };
+  let cursor = FOLGA_CANTO;
+  for (const o of [...usados, { de: L - FOLGA_CANTO, ate: L }]) {
+    if (o.de - cursor > melhor.ate - melhor.de) melhor = { de: cursor, ate: o.de };
+    cursor = Math.max(cursor, o.ate);
+  }
+  return melhor;
+}
+
+function ocupar(ocupados: Map<string, Ocupado[]>, t: Trecho, centro: number, larguraVao: number): void {
+  const lista = ocupados.get(t.chave) ?? [];
+  lista.push({ de: centro - larguraVao / 2 - 0.12, ate: centro + larguraVao / 2 + 0.12 });
+  ocupados.set(t.chave, lista);
+}
+
+/** Área de janela recomendada e tipos candidatos por uso. */
+function regraJanela(uso: UsoAmbiente, area: number): { alvo: number; tipos: readonly TipoJanela[]; max: number } | null {
+  if (uso === 'sala' || uso === 'jantar') return { alvo: area / 7, tipos: JANELAS_SALA, max: 3 };
+  if (uso === 'quarto' || uso === 'escritorio') return { alvo: area / 8, tipos: JANELAS_QUARTO, max: 2 };
+  if (uso === 'cozinha') return { alvo: area / 9, tipos: JANELAS_QUARTO.slice(1), max: 2 };
+  if (uso === 'servico') return { alvo: 0.3, tipos: JANELAS_MENOR, max: 1 };
+  if (uso === 'banho' || uso === 'lavabo') return { alvo: 0.3, tipos: JANELAS_BANHO, max: 1 };
+  if (uso === 'circulacao') return { alvo: 0.5, tipos: JANELAS_MENOR, max: 1 };
+  return null;
+}
+
+/** O ponto está sobre uma parede perpendicular ao trecho (há canto para a porta encostar). */
+function temCanto(trechos: readonly Trecho[], t: Trecho, q: { x: number; y: number }): boolean {
+  const deitado = Math.abs(t.a.y - t.b.y) < EPS;
+  return trechos.some((o) => {
+    if (o.tipo === 'aberta' || Math.abs(o.a.y - o.b.y) < EPS === deitado) return false;
+    return deitado
+      ? Math.abs(o.a.x - q.x) < EPS && q.y >= o.a.y - EPS && q.y <= o.b.y + EPS
+      : Math.abs(o.a.y - q.y) < EPS && q.x >= o.a.x - EPS && q.x <= o.b.x + EPS;
+  });
+}
+
+/** Marca como ocupado o que um trecho tem encostado no vão da escada: porta ali daria no vazio ou nos degraus. */
+function bloquearPelaEscada(trechos: readonly Trecho[], vao: Ret, ocupados: Map<string, Ocupado[]>): void {
+  for (const t of trechos) {
+    const deitado = Math.abs(t.a.y - t.b.y) < EPS;
+    const fixo = deitado ? t.a.y : t.a.x;
+    const bordas = deitado ? [vao.y0, vao.y1] : [vao.x0, vao.x1];
+    // Porta a menos de um passo da escada daria nos degraus.
+    if (!bordas.some((b) => Math.abs(b - fixo) < LIVRE_DIANTE_DA_ESCADA)) continue;
+    const inicio = deitado ? t.a.x : t.a.y;
+    const de = (deitado ? vao.x0 : vao.y0) - inicio;
+    const ate = (deitado ? vao.x1 : vao.y1) - inicio;
+    if (ate <= 0.05 || de >= comprimento(t) - 0.05) continue;
+    ocupados.set(t.chave, [...(ocupados.get(t.chave) ?? []), { de: de - 0.05, ate: ate + 0.05 }]);
+  }
+}
+
+export function geometriaDe(pav: PavimentoPlano, vaoEscada?: Ret): GeometriaPavimento {
+  const trechos = trechosDe(pav);
+  const usoDe = new Map(pav.comodos.map((c) => [c.chave, c.uso] as const));
+  const ocupados = new Map<string, Ocupado[]>();
+  const portas: PortaNoTrecho[] = [];
+  const falhas: Ligacao[] = [];
+  // Só as portas evitam o vão da escada; janela ali continua valendo.
+  const daEscada = new Map<string, Ocupado[]>();
+  if (vaoEscada) bloquearPelaEscada(trechos, vaoEscada, daEscada);
+  const comEscada = (): Map<string, Ocupado[]> =>
+    new Map(trechos.map((t) => [t.chave, [...(ocupados.get(t.chave) ?? []), ...(daEscada.get(t.chave) ?? [])]] as const));
+
+  for (const l of pav.ligacoes) {
+    if (l.tipo === 'aberta') continue;
+    const larguraVao = LARGURA_PORTA[l.tipo];
+    const candidatos = trechos
+      .filter((t) => t.tipo !== 'aberta' && ((t.entre[0] === l.a && t.entre[1] === l.b) || (t.entre[0] === l.b && t.entre[1] === l.a)))
+      .map((t) => {
+        const vao = livre(t, comEscada());
+        // Cantos alcançáveis: parede perpendicular na ponta e o vão livre chegando até ela.
+        return {
+          t,
+          vao,
+          noInicio: vao.de <= FOLGA_CANTO + EPS && temCanto(trechos, t, t.a),
+          noFim: vao.ate >= comprimento(t) - FOLGA_CANTO - EPS && temCanto(trechos, t, t.b),
+        };
+      })
+      .filter((c) => c.vao.ate - c.vao.de >= larguraVao + 0.02)
+      .sort((x, y) => Number(y.noInicio || y.noFim) - Number(x.noInicio || x.noFim) || y.vao.ate - y.vao.de - (x.vao.ate - x.vao.de));
+    const escolhido = candidatos[0];
+    if (!escolhido) {
+      falhas.push(l);
+      continue;
+    }
+    const alinhamento =
+      l.alinhamento ?? (l.tipo === 'correr' || l.tipo === 'vao' ? 'centro' : escolhido.noInicio || !escolhido.noFim ? 'inicio' : 'fim');
+    const { de, ate } = escolhido.vao;
+    const boneca = Math.min(0.12, (ate - de - larguraVao) / 2);
+    const posicao =
+      alinhamento === 'centro' ? (de + ate) / 2 : alinhamento === 'inicio' ? de + boneca + larguraVao / 2 : ate - boneca - larguraVao / 2;
+    ocupar(ocupados, escolhido.t, posicao, larguraVao);
+    portas.push({ trecho: escolhido.t, destino: l.a, tipo: l.tipo, largura: larguraVao, alinhamento, posicao: r4(posicao) });
+  }
+
+  const janelas: JanelaNoTrecho[] = [];
+  const ladoDeFora = (t: Trecho, chave: string): number => {
+    const outro = t.entre[0] === chave ? t.entre[1] : t.entre[0];
+    if (outro === 'exterior') return 0;
+    const uso = usoDe.get(outro);
+    return uso === 'varanda' ? 1 : uso === 'garagem' ? 2 : -1;
+  };
+  for (const c of pav.comodos) {
+    const regra = regraJanela(c.uso, areaComodo(c));
+    if (!regra) continue;
+    const externos = trechos.filter((t) => t.tipo === 'externa' && (t.entre[0] === c.chave || t.entre[1] === c.chave) && ladoDeFora(t, c.chave) >= 0);
+    let area = 0;
+    for (let n = 0; n < regra.max && area < regra.alvo - 0.01; n++) {
+      // Preferência: fachada livre antes da varanda e da garagem; depois o maior vão.
+      const vagas = externos
+        .map((t) => ({ t, vao: livre(t, ocupados), peso: ladoDeFora(t, c.chave) }))
+        .map((v) => ({ ...v, cabe: v.vao.ate - v.vao.de }))
+        .filter((v) => v.cabe >= regra.tipos[regra.tipos.length - 1]!.largura + 0.1)
+        .sort((x, y) => x.peso - y.peso || y.cabe - x.cabe);
+      const vaga = vagas[0];
+      if (!vaga) break;
+      const falta = regra.alvo - area;
+      const cabem = regra.tipos.filter((t) => t.largura + 0.1 <= vaga.cabe);
+      // O menor tipo que já completa a área; se nenhum completa, o maior que couber.
+      const tipo = [...cabem].reverse().find((t) => t.area >= falta - 0.01) ?? cabem[0]!;
+      const posicao = (vaga.vao.de + vaga.vao.ate) / 2;
+      ocupar(ocupados, vaga.t, posicao, tipo.largura);
+      janelas.push({ trecho: vaga.t, ambiente: c.chave, tipoId: tipo.id, largura: tipo.largura, area: tipo.area, posicao: r4(posicao) });
+      area += tipo.area;
+    }
+  }
+  return { trechos, portas, janelas, falhas };
+}
+
+export function caixaDe(comodos: readonly Comodo[]): Ret {
+  const rets = comodos.flatMap((c) => c.rets);
+  return {
+    x0: Math.min(...rets.map((r) => r.x0)),
+    y0: Math.min(...rets.map((r) => r.y0)),
+    x1: Math.max(...rets.map((r) => r.x1)),
+    y1: Math.max(...rets.map((r) => r.y1)),
+  };
+}

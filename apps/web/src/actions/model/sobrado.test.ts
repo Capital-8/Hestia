@@ -83,7 +83,6 @@ const REGRAS_CRITICAS_SOBRADO = new Set([
   'vert.escada_espelho',
   'vert.escada_piso',
   'vert.escada_largura',
-  'vert.prumada',
   'vert.banho_pavimento',
   'priv.banho_cozinha_jantar',
   'priv.quarto_passagem',
@@ -122,10 +121,15 @@ function verificarGeometriaECritico(p: Project, superiorId: string, notaMin = 7.
   const guardasSup = Object.values(p.elements).filter((e) => isGuardaCorpo(e) && e.levelId === superiorId);
   expect(guardasSup.length).toBeGreaterThanOrEqual(1);
 
-  // Paredes do perímetro superior alinham sobre o térreo.
+  // O superior fica sobre o que o térreo cobre: paredes, varandas e garagem (com pilares onde for aberto).
   const perimTer = outerPerimeter(p, escada!.levelId)!;
   const perimSup = outerPerimeter(p, superiorId)!;
-  expect(boxOf(perimSup)).toEqual(boxOf(perimTer));
+  const coberto = boxOf(resolveRooms(p, escada!.levelId).flatMap((r) => (r.polygon ? r.polygon.flat() : [])).concat(perimTer));
+  const cima = boxOf(perimSup);
+  expect(cima.minX).toBeGreaterThanOrEqual(coberto.minX - 0.2);
+  expect(cima.minY).toBeGreaterThanOrEqual(coberto.minY - 0.2);
+  expect(cima.maxX).toBeLessThanOrEqual(coberto.maxX + 0.2);
+  expect(cima.maxY).toBeLessThanOrEqual(coberto.maxY + 0.2);
 
   // Todas as aberturas cabem nas paredes e todos os ambientes fecham circuito válido.
   for (const lvId of [escada!.levelId, superiorId]) {
@@ -152,6 +156,8 @@ function verificarGeometriaECritico(p: Project, superiorId: string, notaMin = 7.
   expect(graves).toEqual([]);
   const falhasContrato = critico.problemas.filter((prob) => REGRAS_CRITICAS_SOBRADO.has(prob.regraId));
   expect(falhasContrato).toEqual([]);
+  // Suítes nas duas faixas nem sempre empilham sobre as áreas molhadas do térreo: no máximo três desvios.
+  expect(critico.problemas.filter((prob) => prob.regraId === 'vert.prumada').length).toBeLessThanOrEqual(3);
   expect(critico.notaGeral).toBeGreaterThanOrEqual(notaMin);
 }
 

@@ -10,3 +10,4 @@ export { TODAS_AS_REGRAS, rotuloUso } from './regras/index.ts';
 export { extremosDasEscadas, patamarExigido, profundidadeLivre, retanguloPatamar, type ExtremoEscada } from './regras/escadaChegada.ts';
 export { eixoDaParede, linhasDeEixo, paralelas, type LinhaDeEixo, type ParedeEixo } from './geometriaParedes.ts';
 export { folgasDaPorta, obstrucoesDaParede } from './geometriaPortas.ts';
+export * from './notaArquitetonica.ts';
