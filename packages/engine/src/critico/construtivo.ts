@@ -279,6 +279,9 @@ export function analisarConstrutivo(p: Project, cache: CacheConstrutivo = CACHE_
   const chk = (checagem: string, ok: boolean, evidencia: string): void => {
     res.push({ checagem, ok, evidencia });
   };
+  // Sem nada construído todas as demais checagens passam por vazio: o projeto precisa reprovar.
+  const construidos = els.filter((e) => ['wall', 'slab', 'floor', 'column', 'beam', 'roof'].includes(e.kind)).length;
+  chk('há construção no projeto (paredes, lajes ou estrutura)', construidos > 0, construidos > 0 ? `${construidos} elementos construtivos` : 'nenhuma parede, laje, piso, pilar, viga ou cobertura');
   const niveisComAmb = p.levels.filter((lv) => els.some((e) => e.kind === 'room' && e.levelId === lv.id));
   const niveisBase = niveisComAmb.length ? niveisComAmb : p.levels.filter((lv) => els.some((e) => e.kind === 'wall' && e.levelId === lv.id && !(e.baseOffset < 0)));
   const niveis = [...niveisBase].sort((a, b) => a.elevation - b.elevation);

@@ -14,6 +14,22 @@ function lerProjeto(ctx: ActionContext): Project {
   return ctx.read() as unknown as Project;
 }
 
+/** Projeto vazio: não há o que elogiar — nota zero e um achado grave. */
+function semConstrucao(lang: Project['lang']): JsonValue {
+  const regra = TODAS_AS_REGRAS.find((r) => r.id === 'constr.sem_construcao')!;
+  const pt = (lang ?? 'pt') === 'pt';
+  const achado = {
+    regraId: regra.id,
+    familia: regra.familia,
+    nivel: regra.nivelPadrao,
+    titulo: regra.titulo,
+    mensagem: pt ? 'O projeto não tem construção para avaliar: nenhuma parede, laje ou estrutura.' : 'The project has no construction to review: no walls, slabs or structure.',
+    sugestao: pt ? 'Criar a casa (casa.criar ou sobrado.criar) antes de avaliar.' : 'Create the house (casa.criar or sobrado.criar) before reviewing.',
+    elementoIds: [],
+  };
+  return { notaGeral: 0, grave: 1, importante: 0, observacao: 0, porPavimento: [], achados: [achado] };
+}
+
 export const criticoQueryAction: ActionDef = {
   id: 'projeto.criticar',
   group: 'query',
@@ -26,6 +42,9 @@ export const criticoQueryAction: ActionDef = {
   mutates: false,
   run(ctx): ActionResult {
     const p = lerProjeto(ctx);
+    if (!Object.values(p.elements).some((e) => e.kind === 'wall' || e.kind === 'slab' || e.kind === 'column' || e.kind === 'beam' || e.kind === 'roof' || e.kind === 'floor')) {
+      return { result: semConstrucao(p.lang) };
+    }
     const res = analisarProjetoResolvido(p, PERFIL_PADRAO, p.lang, { construtivo: true });
     // Os achados construtivos graves entram sempre no relatório (mesmo em projeto grande com muitos outros achados).
     const construtivosGraves = res.problemas.filter((prob) => prob.familia === 'construtivo' && prob.nivel === 'grave');

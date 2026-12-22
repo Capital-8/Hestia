@@ -495,6 +495,27 @@ const TEXTOS: Readonly<Record<RegraConstrutivaId, TextoRegra>> = {
       pl: 'Sprawdź obrysy i otwory płyt, aby rozwiązywały się bez błędu.',
     },
   },
+  'constr.sem_construcao': {
+    titulo: 'Projeto sem construção',
+    mensagem: {
+      pt: 'O projeto não tem construção para conferir: {evidencia}.',
+      en: 'The project has no construction to check: {evidencia}.',
+      es: 'El proyecto no tiene construcción que verificar: {evidencia}.',
+      de: 'Das Projekt enthält kein Bauwerk zum Prüfen: {evidencia}.',
+      fr: "Le projet n'a aucune construction à vérifier : {evidencia}.",
+      it: 'Il progetto non ha costruzioni da verificare: {evidencia}.',
+      pl: 'Projekt nie zawiera budowli do sprawdzenia: {evidencia}.',
+    },
+    sugestao: {
+      pt: 'Criar as paredes, ambientes e lajes antes de avaliar o projeto.',
+      en: 'Create walls, rooms and slabs before reviewing the project.',
+      es: 'Crear las paredes, ambientes y losas antes de evaluar el proyecto.',
+      de: 'Vor der Prüfung Wände, Räume und Decken anlegen.',
+      fr: "Créer les murs, les pièces et les dalles avant d'évaluer le projet.",
+      it: 'Creare muri, ambienti e solai prima di valutare il progetto.',
+      pl: 'Przed oceną projektu utwórz ściany, pomieszczenia i stropy.',
+    },
+  },
 };
 
 const REGRAS_NO_TOPO = new Set<RegraConstrutivaId>([

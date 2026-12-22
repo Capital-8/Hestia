@@ -25,6 +25,7 @@ export const REGRAS_CONSTRUTIVAS_IDS = [
   'constr.topo_parede',
   'constr.modelo_valido',
   'constr.lajes_resolvem',
+  'constr.sem_construcao',
 ] as const;
 
 export type RegraConstrutivaId = (typeof REGRAS_CONSTRUTIVAS_IDS)[number];
@@ -54,6 +55,7 @@ export const NIVEL_CONSTRUTIVO: Readonly<Record<RegraConstrutivaId, NivelConstru
   'constr.topo_parede': 'observacao',
   'constr.modelo_valido': 'observacao',
   'constr.lajes_resolvem': 'observacao',
+  'constr.sem_construcao': 'grave',
 };
 
 export interface ClassificacaoChecagem {
@@ -97,6 +99,7 @@ export function classificarChecagem(checagem: string): ClassificacaoChecagem | n
   else if (checagem.startsWith('GEOMETRIA REAL: topo de toda parede')) regraId = 'constr.topo_parede';
   else if (checagem.startsWith('validação do modelo')) regraId = 'constr.modelo_valido';
   else if (checagem.startsWith('lajes resolvem')) regraId = 'constr.lajes_resolvem';
+  else if (checagem.startsWith('há construção no projeto')) regraId = 'constr.sem_construcao';
   if (!regraId) return null;
   const pavimentoNome = pavimentoDaChecagem(checagem);
   return { regraId, nivel: NIVEL_CONSTRUTIVO[regraId], ...(pavimentoNome ? { pavimentoNome } : {}) };
