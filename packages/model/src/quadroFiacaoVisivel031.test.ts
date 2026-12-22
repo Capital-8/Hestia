@@ -172,7 +172,12 @@ describe('quadro lotado: fiação toda visível de frente', () => {
       const anilhas = new Map<string, number>();
       for (const a of vista.anilhas) anilhas.set(a.fioId, (anilhas.get(a.fioId) ?? 0) + 1);
       expect(anilhas.size).toBeGreaterThan(0);
-      expect([...anilhas.values()].filter((n) => n !== 2)).toEqual([]);
+      // Duas por condutor; o ramo de um pente leva a dele só no módulo (a origem é um condutor comum).
+      for (const [id, n] of anilhas) {
+        const fio = fios.get(id)!;
+        const ramo = res.fios.filter((f) => f.de === fio.de && f.para.startsWith('borne_entrada_')).length >= 2 && fio.para.startsWith('borne_entrada_');
+        expect(n, `${id} anilhas`).toBe(ramo ? 1 : 2);
+      }
       expect(vista.tocos.some((t) => t.alimentacao)).toBe(true);
       const nosTocos = new Set(vista.tocos.flatMap((t) => t.circuitos));
       for (const m of c.modulos ?? []) {

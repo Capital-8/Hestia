@@ -76,6 +76,9 @@ export interface AnilhaDoFio {
 /** Anilhas nas duas pontas de cada condutor de circuito. */
 export function anilhasDaFiacao(res: ResultadoFiacaoQuadro, c: Pick<Component, 'modulos'>, numeros: Readonly<Record<Id, string>>): AnilhaDoFio[] {
   const out: AnilhaDoFio[] = [];
+  // Origem de um pente: um condutor só no terminal, que se abre adiante; ali não cabe o número de cada ramo.
+  const ramos = new Map<string, number>();
+  for (const f of res.fios) if (f.para.startsWith('borne_entrada_')) ramos.set(f.de, (ramos.get(f.de) ?? 0) + 1);
   for (const fio of res.fios) {
     const rota = res.rotas.get(fio.id);
     const circuitoId = circuitoDoFio(fio, c, res.pontos);
@@ -83,6 +86,7 @@ export function anilhasDaFiacao(res: ResultadoFiacaoQuadro, c: Pick<Component, '
     if (!rota || rota.semRota || circuitoId === undefined || texto === '' || rota.pontos.length < 2) continue;
     const n = rota.pontos.length;
     for (const [a, b, trecho] of [[rota.pontos[0]!, rota.pontos[1]!, 0], [rota.pontos[n - 1]!, rota.pontos[n - 2]!, n - 2]] as const) {
+      if (trecho === 0 && fio.para.startsWith('borne_entrada_') && ramos.get(fio.de)! >= 2) continue;
       const diametro = rota.espessuras?.[trecho] ?? rota.diametroMm;
       const meia = Math.max(1.1, Math.min(2.2, diametro * 0.7));
       const comprimento = texto.length * meia * 2.6 + 1.2;

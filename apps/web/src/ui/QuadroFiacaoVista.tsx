@@ -39,6 +39,11 @@ function caminhoDoFio(pts: ReadonlyArray<readonly [number, number]>, raios: read
   return d;
 }
 
+/** Nome do módulo quando cabe; no módulo estreito, o número do circuito. */
+function rotuloNoModulo(etiqueta: string, cabe: number): string {
+  return etiqueta.length <= cabe ? etiqueta : (/\d+/.exec(etiqueta)?.[0] ?? etiqueta.slice(0, cabe));
+}
+
 export function QuadroFiacaoVista({ vista, destaque, onSelecionarFio }: Props): ReactElement {
   const { t } = useT();
   const A = vista.A;
@@ -109,7 +114,7 @@ export function QuadroFiacaoVista({ vista, destaque, onSelecionarFio }: Props): 
             x={m.xCentroMm}
             y={A - m.zCentroMm}
             textAnchor="middle"
-          >{m.etiqueta.slice(0, Math.max(2, Math.floor(m.larguraMm / 2.8)))}</text>
+          >{rotuloNoModulo(m.etiqueta, Math.max(2, Math.floor(m.larguraMm / 2.8)))}</text>
         </g>
       ))}
       {vista.fios.map((f) => {

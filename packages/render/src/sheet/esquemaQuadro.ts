@@ -91,8 +91,10 @@ export function esquemaQuadroPartsOf(p: Project, vp: SheetViewport, lang: Lang =
     rect(m.rect, WHITE, INK, 0.3);
     const cx = X(m.rect.x + m.rect.largura / 2);
     const largura = m.rect.largura * k;
-    const rotulo = m.etiqueta.slice(0, Math.max(1, Math.floor(largura / 1.1)));
-    texto(out, cx, Y(m.rect.z + m.rect.altura * 0.58), rotulo, Math.min(2, largura / 3.4));
+    // Nome cortado no meio não informa: no módulo estreito fica só o número do circuito.
+    const cabe = Math.max(1, Math.floor(largura / 1.1));
+    const rotulo = m.etiqueta.length <= cabe ? m.etiqueta : m.numero !== '' ? '' : m.etiqueta.slice(0, cabe);
+    if (rotulo !== '') texto(out, cx, Y(m.rect.z + m.rect.altura * 0.58), rotulo, Math.min(2, largura / 3.4));
     if (m.numero !== '') texto(out, cx, Y(m.rect.z + m.rect.altura * 0.32), m.numero, Math.min(2.8, largura / 2.4));
   }
   for (const f of e.fios) {
