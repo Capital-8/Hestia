@@ -15,6 +15,7 @@ import { marcaCorteGen } from './simbolos.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
 import type { DesenhoDetalhe, DetalheElemento, OpcoesDetalhe } from './tipos.ts';
 import { direcaoDoGrupo, malhasPorDirecao } from './sapataContexto.ts';
+import { opcoesComEscalasDaPeca } from './escalasDetalhamento.ts';
 
 const E = ESTILO_DESENHO_DETALHAMENTO;
 
@@ -40,6 +41,10 @@ export interface ContextoLaje {
   larguraV: number;
   escalaPlanta: number;
   escalaCorte: number;
+  /** Planta geral com vizinhas (1:100 por padrão; acompanha a planta quando ela foi configurada). */
+  escalaPlantaGeral: number;
+  /** Corte de continuidade (1:20 por padrão; acompanha o corte quando ele foi configurado). */
+  escalaContinuidade: number;
 }
 
 /** Giro do desenho para a direção `graus` (em [0, 180)): o menor que põe as barras na horizontal e na vertical. */
@@ -88,8 +93,10 @@ export function montarContextoLaje(project: Project, id: string, opcoes: OpcoesD
     espessura: faixa.espessura,
     larguraU: Math.max(...xs) - minX,
     larguraV: Math.max(...ys) - minY,
-    escalaPlanta: opcoes.escalaElevacao ?? 50,
+    escalaPlanta: opcoes.escalaPlanta ?? opcoes.escalaElevacao ?? 50,
     escalaCorte: opcoes.escalaCorte ?? 10,
+    escalaPlantaGeral: opcoes.escalaPlanta ?? 100,
+    escalaContinuidade: opcoes.escalaCorte ?? 20,
   };
 }
 
@@ -240,6 +247,7 @@ const apoiosPossiveis = (project: Project, slab: Slab): unknown[] => Object.valu
 export function detalharLaje(project: Project, lajeId: string, opcoes: OpcoesDetalhe = {}): DetalheElemento {
   const slab = project.elements[lajeId];
   if (!slab || !isSlab(slab)) return { elementoId: lajeId, marca: lajeId, desenhos: [], avisos: ['nao-e-laje'] };
+  opcoes = opcoesComEscalasDaPeca(project, lajeId, opcoes);
   const tipo = project.slabTypes[slab.typeId];
   const armadura = gerarArmaduraEstrutural(project, slab);
   return comCache(slab, chaveOpcoes(opcoes, project), [slab, tipo, armadura, project.levels, ...apoiosPossiveis(project, slab), project.slabTypes, project.beamTypes], () => {
@@ -257,8 +265,8 @@ export function detalharLaje(project: Project, lajeId: string, opcoes: OpcoesDet
     const cont = desenharContinuidade(project, c);
     if (cont) apoio.push(cont);
     const resto: DesenhoDetalhe[] = [];
-    resto.push(...desenhosDeDobramento(project, lajeId, c.base.lang, c.base.perfil));
-    resto.push(...desenhosDasTabelas(project, lajeId, c.base.marca, c.base.lang, c.base.perfil, opcoes.perdaPct));
+    resto.push(...desenhosDeDobramento(project, lajeId, c.base.lang, c.base.perfil, undefined, opcoes.escalaForma));
+    resto.push(...desenhosDasTabelas(project, lajeId, c.base.marca, c.base.lang, c.base.perfil, opcoes.perdaPct, undefined, true, undefined, undefined, opcoes.escalaGanchos));
     // Composição contínua: plantas das faces, depois cortes e planta geral, depois uma forma por posição e as tabelas.
     const linhas = [...comporBlocosQuebrando(principais.map(blocoDe), LARGURA_PLANTAS_MM), ...comporBlocosQuebrando(apoio.map(blocoDe), LARGURA_PLANTAS_MM), ...comporBlocosQuebrando(resto.map(blocoDe), LARGURA_ALVO_MM)];
     const { desenhos, composicao } = comporBlocosEmLinhas(linhas);

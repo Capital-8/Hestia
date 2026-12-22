@@ -54,11 +54,15 @@ import {
   type Wall,
   wallArc,
   wallTiltOf,
+  ESCALAS_DETALHAMENTO_OPCOES,
+  type TipoEscalaDetalhamento,
 } from '@hestia/model';
 import { editor, useProject } from '../editor/controller.ts';
 import { fmtNum, t as traduz, toolLabel, useT, type Lang } from '../editor/i18n.ts';
 import { abrirDialogoDeTipo } from '../editor/dialogoDeTipo.ts';
 import { editViewRange, restoreViewRangeDefault } from '../editor/viewRangeActions.ts';
+import { definirEscalaDetalhamentoProjeto } from '../editor/detalhamentoEscalasAcoes.ts';
+import { Lista } from './kit/index.ts';
 import { planViewIdDe } from '../editor/viewIdentity.ts';
 import { definirDisciplinaDaPlanta, definirDisciplinaDaPlantaPadrao, renomearPlanta, rotuloDaDisciplina } from '../editor/planViewActions.ts';
 import { setGridStep, setSnap, useUi } from '../editor/state.ts';
@@ -597,6 +601,26 @@ function ViewProps(): ReactElement {
       <Group title={t('prc_pgrp_project_defaults')} stateKey="project-defaults" open={false}>
         <Row label={t('prc_fld_join_tolerance')} htmlFor="v-jt"><NumField id="v-jt" value={p.settings.joinTolerance} quantity="smallLength" min={0.1} onCommit={(v) => editor.store.exec({ type: 'setSettings', patch: { joinTolerance: v } })} /></Row>
         <Row label={t('prc_fld_wall_height')} htmlFor="v-wh"><NumField id="v-wh" value={s.wallHeight} quantity="length" onCommit={(v) => useUi.setState({ options: { ...useUi.getState().options, wallHeight: v } })} /></Row>
+        <Row label={t('det031_escala_projeto_titulo')}><span className="val soft">{t('det031_escalas_titulo')}</span></Row>
+        {([
+          ['elevacao', 'det031_escala_tipo_elevacao'],
+          ['corte', 'det031_escala_tipo_corte'],
+          ['forma', 'det031_escala_tipo_forma'],
+          ['ganchos', 'det031_escala_tipo_ganchos'],
+          ['planta', 'det031_escala_tipo_planta'],
+        ] as readonly [TipoEscalaDetalhamento, 'det031_escala_tipo_elevacao' | 'det031_escala_tipo_corte' | 'det031_escala_tipo_forma' | 'det031_escala_tipo_ganchos' | 'det031_escala_tipo_planta'][]).map(([tipo, chave]) => {
+          const atual = p.detalhamentoEscalas?.[tipo];
+          const opcoes = [
+            { valor: 'padrao', rotulo: t('det031_escala_projeto_padrao') },
+            ...(atual !== undefined && !(ESCALAS_DETALHAMENTO_OPCOES as readonly number[]).includes(atual) ? [{ valor: String(atual), rotulo: `1:${atual}` }] : []),
+            ...ESCALAS_DETALHAMENTO_OPCOES.map((k) => ({ valor: String(k), rotulo: `1:${k}` })),
+          ];
+          return (
+            <Row key={tipo} label={t(chave)} htmlFor={`v-esc-${tipo}`}>
+              <Lista id={`v-esc-${tipo}`} value={atual !== undefined ? String(atual) : 'padrao'} opcoes={opcoes} onChange={(v) => { definirEscalaDetalhamentoProjeto(editor.store, tipo, v === 'padrao' ? undefined : Number(v)); }} />
+            </Row>
+          );
+        })}
         <div className="prow"><span /><button className="chiplink" onClick={() => useUi.setState({ dialog: 'units' })}>{t('prc_btn_units')}</button><button className="chiplink" onClick={() => useUi.setState({ dialog: 'dimensions' })}>{t('prc_btn_dimensions')}</button></div>
       </Group>
       <div className="hint">{t('prc_hint_select_a')}<em>{t('prc_hint_type')}</em>{t('prc_hint_b')}<em>{t('prc_hint_instance')}</em>{t('prc_hint_c')}</div>

@@ -4,6 +4,7 @@ import type { Lang } from '../i18n.ts';
 import { assinaturaDoKernelDoDesenho, kernelDoDesenhoPronto } from '../kernelPronto.ts';
 import { modelSig, SigCache, type Sig } from './cache.ts';
 import type { SheetPoint, ViewportParts } from './types.ts';
+import { configuracaoEscalasDaPeca, escalasDetalhamentoDaPeca } from '../detalhamento/escalasDetalhamento.ts';
 
 /** Um `SectionResult` sem nenhum desenho (só níveis/cotas): pode ser vista vazia legítima ou corte pendente do kernel. */
 export function resultadoDeCorteVazio(valor: unknown): boolean {
@@ -148,7 +149,11 @@ export function cachedViewportParts(
     sig = [p.preventivoNotasGerais ?? null];
   } else if (v.view.kind === 'armaduraDetail') {
     // Detalhe de armadura: só depende do elemento/marca desenhado (e das cotas de nível/tipos de estaca).
-    sig = sigDaArmadura(p, elementosDoDetalhe(p, v.view), [v.view.elementId ?? null, v.view.marca ?? null, v.view.elementKind ?? null, v.view.part ?? null]);
+    const elId = v.view.elementId;
+    const escalas = elId !== undefined
+      ? [JSON.stringify(escalasDetalhamentoDaPeca(p, elId)), JSON.stringify(configuracaoEscalasDaPeca(p, elId).desenhos ?? null)]
+      : [];
+    sig = sigDaArmadura(p, elementosDoDetalhe(p, v.view), [v.view.elementId ?? null, v.view.marca ?? null, v.view.elementKind ?? null, v.view.part ?? null, v.view.desenho ?? null, ...escalas]);
   } else if (v.view.kind === 'scheduleTable' && (v.view.table === 'ferros' || v.view.table === 'resumoAco' || v.view.table === 'tabelaPesos')) {
     // Tabela de ferros/resumo/tabela dos pesos: com escopo (elemento, marca ou ids) depende só desses elementos; sem escopo, do projeto.
     const ids = idsDoEscopo(p, v.view);

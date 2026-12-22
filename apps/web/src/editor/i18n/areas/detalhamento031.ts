@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- tabela de tradução (7 idiomas); a paridade é garantida pelo tipo. */
 /** Shard do detalhamento estrutural no navegador e na aba de desenho (7 idiomas). */
 export const PT_DETALHAMENTO031 = {
   det031_categoria: 'Detalhamentos',
@@ -94,6 +95,18 @@ export const PT_DETALHAMENTO031 = {
   det031_parte_simbologia: 'Simbologia',
   det031_parte_planta: 'Plantas',
   det031_resumo_titulo: 'Resumo',
+  det031_escalas_titulo: 'Escalas dos desenhos',
+  det031_escala_tipo_elevacao: 'Elevação',
+  det031_escala_tipo_corte: 'Corte',
+  det031_escala_tipo_forma: 'Barras desdobradas',
+  det031_escala_tipo_ganchos: 'Detalhe de ganchos',
+  det031_escala_tipo_planta: 'Planta',
+  det031_escala_usar_padrao: 'Usar padrão do projeto',
+  det031_escala_projeto_padrao: 'Padrão do programa',
+  det031_escala_padrao_atual: 'Padrão de hoje',
+  det031_escala_aplicar_todos: 'Aplicar a todos os desenhos do mesmo tipo',
+  det031_escala_undo: 'Escala dos desenhos de detalhamento',
+  det031_escala_projeto_titulo: 'Escalas dos desenhos de detalhamento',
 } as const;
 
 export const EN_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string> = {
@@ -191,6 +204,18 @@ export const EN_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string>
   det031_parte_simbologia: 'Symbols',
   det031_parte_planta: 'Plans',
   det031_resumo_titulo: 'Summary',
+  det031_escalas_titulo: 'Drawing scales',
+  det031_escala_tipo_elevacao: 'Elevation',
+  det031_escala_tipo_corte: 'Section',
+  det031_escala_tipo_forma: 'Bent bar shapes',
+  det031_escala_tipo_ganchos: 'Hook detail',
+  det031_escala_tipo_planta: 'Plan',
+  det031_escala_usar_padrao: 'Use project default',
+  det031_escala_projeto_padrao: 'Program default',
+  det031_escala_padrao_atual: "Today's default",
+  det031_escala_aplicar_todos: 'Apply to all drawings of the same type',
+  det031_escala_undo: 'Detailing drawing scale',
+  det031_escala_projeto_titulo: 'Detailing drawing scales',
 };
 
 export const ES_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string> = {
@@ -288,6 +313,18 @@ export const ES_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string>
   det031_parte_simbologia: 'Simbología',
   det031_parte_planta: 'Plantas',
   det031_resumo_titulo: 'Resumen',
+  det031_escalas_titulo: 'Escalas de los dibujos',
+  det031_escala_tipo_elevacao: 'Elevación',
+  det031_escala_tipo_corte: 'Corte',
+  det031_escala_tipo_forma: 'Barras desplegadas',
+  det031_escala_tipo_ganchos: 'Detalle de ganchos',
+  det031_escala_tipo_planta: 'Planta',
+  det031_escala_usar_padrao: 'Usar valor predeterminado del proyecto',
+  det031_escala_projeto_padrao: 'Predeterminado del programa',
+  det031_escala_padrao_atual: 'Predeterminado actual',
+  det031_escala_aplicar_todos: 'Aplicar a todos los dibujos del mismo tipo',
+  det031_escala_undo: 'Escala de los dibujos de detallado',
+  det031_escala_projeto_titulo: 'Escalas de los dibujos de detallado',
 };
 
 export const DE_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string> = {
@@ -385,6 +422,18 @@ export const DE_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string>
   det031_parte_simbologia: 'Zeichenerklärung',
   det031_parte_planta: 'Grundrisse',
   det031_resumo_titulo: 'Übersicht',
+  det031_escalas_titulo: 'Maßstäbe der Zeichnungen',
+  det031_escala_tipo_elevacao: 'Elevation',
+  det031_escala_tipo_corte: 'Schnitt',
+  det031_escala_tipo_forma: 'Biegeformen',
+  det031_escala_tipo_ganchos: 'Hakendetail',
+  det031_escala_tipo_planta: 'Grundriss',
+  det031_escala_usar_padrao: 'Projektstandard verwenden',
+  det031_escala_projeto_padrao: 'Programmstandard',
+  det031_escala_padrao_atual: 'Heutiger Standard',
+  det031_escala_aplicar_todos: 'Auf alle Zeichnungen desselben Typs anwenden',
+  det031_escala_undo: 'Maßstab der Detailzeichnungen',
+  det031_escala_projeto_titulo: 'Maßstäbe der Detailzeichnungen',
 };
 
 export const FR_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string> = {
@@ -482,6 +531,18 @@ export const FR_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string>
   det031_parte_simbologia: 'Symboles',
   det031_parte_planta: 'Plans',
   det031_resumo_titulo: 'Récapitulatif',
+  det031_escalas_titulo: 'Échelles des dessins',
+  det031_escala_tipo_elevacao: 'Élévation',
+  det031_escala_tipo_corte: 'Coupe',
+  det031_escala_tipo_forma: 'Barres façonnées',
+  det031_escala_tipo_ganchos: 'Détail des crochets',
+  det031_escala_tipo_planta: 'Plan',
+  det031_escala_usar_padrao: 'Utiliser le standard du projet',
+  det031_escala_projeto_padrao: 'Standard du programme',
+  det031_escala_padrao_atual: 'Standard actuel',
+  det031_escala_aplicar_todos: 'Appliquer à tous les dessins du même type',
+  det031_escala_undo: 'Échelle des dessins de détail',
+  det031_escala_projeto_titulo: 'Échelles des dessins de détail',
 };
 
 export const IT_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string> = {
@@ -579,6 +640,18 @@ export const IT_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string>
   det031_parte_simbologia: 'Simbologia',
   det031_parte_planta: 'Piante',
   det031_resumo_titulo: 'Riepilogo',
+  det031_escalas_titulo: 'Scale dei disegni',
+  det031_escala_tipo_elevacao: 'Elevazione',
+  det031_escala_tipo_corte: 'Sezione',
+  det031_escala_tipo_forma: 'Ferri sagomati',
+  det031_escala_tipo_ganchos: 'Dettaglio ganci',
+  det031_escala_tipo_planta: 'Pianta',
+  det031_escala_usar_padrao: 'Usa standard del progetto',
+  det031_escala_projeto_padrao: 'Standard del programma',
+  det031_escala_padrao_atual: 'Standard attuale',
+  det031_escala_aplicar_todos: 'Applica a tutti i disegni dello stesso tipo',
+  det031_escala_undo: 'Scala dei disegni di dettaglio',
+  det031_escala_projeto_titulo: 'Scale dei disegni di dettaglio',
 };
 
 export const PL_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string> = {
@@ -676,4 +749,16 @@ export const PL_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string>
   det031_parte_simbologia: 'Legenda',
   det031_parte_planta: 'Rzuty',
   det031_resumo_titulo: 'Zestawienie',
+  det031_escalas_titulo: 'Skale rysunków',
+  det031_escala_tipo_elevacao: 'Widok',
+  det031_escala_tipo_corte: 'Przekrój',
+  det031_escala_tipo_forma: 'Kształty prętów',
+  det031_escala_tipo_ganchos: 'Szczegół haków',
+  det031_escala_tipo_planta: 'Rzut',
+  det031_escala_usar_padrao: 'Użyj standardu projektu',
+  det031_escala_projeto_padrao: 'Standard programu',
+  det031_escala_padrao_atual: 'Bieżący standard',
+  det031_escala_aplicar_todos: 'Zastosuj do wszystkich rysunków tego samego typu',
+  det031_escala_undo: 'Skala rysunków szczegółowych',
+  det031_escala_projeto_titulo: 'Skale rysunków szczegółowych',
 };

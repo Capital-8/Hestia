@@ -21,8 +21,11 @@ import {
 } from '@hestia/model';
 import {
   blocosDaPrancha,
+  configuracaoEscalasDaPeca,
   detalharElemento,
+  escalaPropriaDoDesenho,
   marcasIguaisDoElemento,
+  opcoesComEscalasDoDesenho,
   type FolhaDistribuida,
   type Lang,
   type ResultadoDistribuicao,
@@ -99,9 +102,17 @@ export function vistaDoBloco(elementoId: Id, desenho: string, w: number, h: numb
 
 /** Todas as vistas da composição do elemento, na ordem de leitura; vazio quando não há desenho. */
 export function vistasDaComposicao(project: Project, elementoId: Id, lang: Lang): VistaDeComposicao[] {
-  const det = detalharElemento(project, elementoId, { lang, perfil: 'cor', marcasIguais: marcasIguaisDoElemento(project, elementoId) });
+  const base = { lang, perfil: 'cor' as const, marcasIguais: marcasIguaisDoElemento(project, elementoId) };
+  const det = detalharElemento(project, elementoId, base);
   if (!det) return [];
-  return blocosDaPrancha(det).map((b) => {
+  const temPorDesenho = Object.keys(configuracaoEscalasDaPeca(project, elementoId).desenhos ?? {}).length > 0;
+  return blocosDaPrancha(det).map((original) => {
+    let b = original;
+    if (temPorDesenho && escalaPropriaDoDesenho(project, elementoId, b.desenho) !== undefined) {
+      const regerado = detalharElemento(project, elementoId, opcoesComEscalasDoDesenho(project, elementoId, b.desenho, base));
+      const bloco = regerado ? blocosDaPrancha(regerado).find((x) => x.desenho === b.desenho) : undefined;
+      if (bloco) b = bloco;
+    }
     const item = vistaDoBloco(elementoId, b.desenho, b.w, b.h, b.escala);
     if (b.desenho !== 'ganchos' && b.desenho !== 'simbologia') return item;
     return { ...item, comum: `${b.desenho}:${b.desenhos.flatMap((d) => d.lista.labels.map((l) => l.text)).join('|')}` };

@@ -8,6 +8,7 @@ import { desenhosDasTabelas } from './tabelaFerrosDesenho.ts';
 import { montarContextoSapata, type ContextoSapata } from './sapataContexto.ts';
 import { desenhosDasEstacasDoBloco } from './estaca.ts';
 import type { DesenhoDetalhe, DetalheElemento, OpcoesDetalhe } from './tipos.ts';
+import { opcoesComEscalasDaPeca } from './escalasDetalhamento.ts';
 
 /** Largura alvo (mm de papel) das linhas de baixo da composição. */
 const LARGURA_ALVO_MM = 420;
@@ -25,6 +26,7 @@ function soDoBloco(c: ContextoSapata): ContextoSapata {
 export function detalharBloco(project: Project, blocoId: string, opcoes: OpcoesDetalhe = {}): DetalheElemento {
   const f = project.elements[blocoId];
   if (!f || !isFooting(f)) return { elementoId: blocoId, marca: blocoId, desenhos: [], avisos: ['nao-e-bloco'] };
+  opcoes = opcoesComEscalasDaPeca(project, blocoId, opcoes);
   const tipo = footingTypeMap(project)[f.typeId];
   const armadura = gerarArmaduraEstrutural(project, f);
   return comCache(f, chaveOpcoes(opcoes, project), [f, tipo, armadura, project.pileTypes, project.levels], () => {
@@ -34,9 +36,9 @@ export function detalharBloco(project: Project, blocoId: string, opcoes: OpcoesD
     const proprio = soDoBloco(c);
     const principais: DesenhoDetalhe[] = [desenharPlantaBloco(proprio), desenharCorteBloco(proprio, 'A'), desenharCorteBloco(proprio, 'B')];
     const resto: DesenhoDetalhe[] = [];
-    resto.push(...desenhosDeDobramento(project, blocoId, c.base.lang, c.base.perfil));
-    resto.push(...desenhosDasTabelas(project, blocoId, c.base.marca, c.base.lang, c.base.perfil, opcoes.perdaPct));
-    const estacas = desenhosDasEstacasDoBloco(c);
+    resto.push(...desenhosDeDobramento(project, blocoId, c.base.lang, c.base.perfil, undefined, opcoes.escalaForma));
+    resto.push(...desenhosDasTabelas(project, blocoId, c.base.marca, c.base.lang, c.base.perfil, opcoes.perdaPct, undefined, true, undefined, undefined, opcoes.escalaGanchos));
+    const estacas = desenhosDasEstacasDoBloco(c, opcoes);
     const linhas = [principais.map(blocoDe), ...(estacas.length > 0 ? [estacas.map(blocoDe)] : []), ...comporBlocosQuebrando(resto.map(blocoDe), LARGURA_ALVO_MM)];
     const { desenhos, composicao } = comporBlocosEmLinhas(linhas);
     return { elementoId: blocoId, marca: c.base.marca, desenhos, composicao, avisos: c.base.avisos };

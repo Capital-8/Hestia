@@ -20,6 +20,7 @@ import {
 import {
   compararMarcas,
   DESENHO_GANCHOS_GERAIS,
+  desenhosDaVista,
   detalharArmacaoDoNivel,
   gruposDePecasIguais,
   marcaDeTitulo,
@@ -121,8 +122,10 @@ function semRepetidos(p: Project, itens: readonly VistaDeComposicao[], ancora: I
     legendas.push({ ...item, vista: { ...vista, tipo: 'legenda' } });
   };
   if (itens.some((i) => i.comum?.startsWith('ganchos:'))) {
-    const size = tamanhoDaVista(p, { elementId: ancora, desenho: DESENHO_GANCHOS_GERAIS }, lang);
-    if (size) legenda(vistaDoBloco(ancora, DESENHO_GANCHOS_GERAIS, size.w, size.h, 5));
+    const fonte = { elementId: ancora, desenho: DESENHO_GANCHOS_GERAIS };
+    const size = tamanhoDaVista(p, fonte, lang);
+    const escala = desenhosDaVista(p, fonte, lang)[0]?.escala ?? 5;
+    if (size) legenda(vistaDoBloco(ancora, DESENHO_GANCHOS_GERAIS, size.w, size.h, escala));
   }
   const simbologia = itens.find((i) => i.comum?.startsWith('simbologia:'));
   if (simbologia) legenda(simbologia);

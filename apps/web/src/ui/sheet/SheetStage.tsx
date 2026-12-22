@@ -50,6 +50,7 @@ export function SheetStage({ sheetId }: { sheetId: string }): ReactElement {
   const [grid, setGrid] = useState(false);
   const [snap, setSnap] = useState(true);
   const [fitScale, setFitScale] = useState(true);
+  const [aplicarTodosEscala, setAplicarTodosEscala] = useState(false);
 
   // Camadas por vista com cache (desenho de cada vista só é refeito quando o modelo ou a vista mudam); `list` = coordenadas de papel.
   const layers = useMemo(() => buildSheetLayers(p, sheetId, lang), [p, sheetId, lang]);
@@ -418,9 +419,11 @@ export function SheetStage({ sheetId }: { sheetId: string }): ReactElement {
         onToggleGrid={() => setGrid((v) => !v)}
         onToggleSnap={() => setSnap((v) => !v)}
         onToggleFitScale={() => setFitScale((v) => !v)}
+        aplicarTodos={aplicarTodosEscala}
+        onToggleAplicarTodos={() => setAplicarTodosEscala((v) => !v)}
         onScale={(s) => {
           if (!single) return;
-          const err = setViewportScaleAction(editor.store, sheetId, single.id, s, fitScale);
+          const err = setViewportScaleAction(editor.store, sheetId, single.id, s, fitScale, aplicarTodosEscala && single.view.kind === 'armaduraDetail' && single.view.desenho !== undefined);
           say(err ?? { key: 'cvs_scale_changed', args: { scale: s } });
         }}
         onToggleClip={() => patchSelected({ clip: single?.clip === false ? true : false }, t('cvs_undo_crop'))}

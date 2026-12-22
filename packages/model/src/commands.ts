@@ -184,6 +184,7 @@ import type { AreaPlan, ColorScheme, RoomCategory, RoomTag } from './areaPlan.ts
 import type { Lang } from './i18n.ts';
 import { t, textFor } from './i18n.ts';
 import { clearJoinResidue, movesWallEnds, snapshotEnds } from './wallJoinResidue.ts';
+import { normalizarEscalasDetalhamento, type EscalaDetalhamentoPeca, type EscalasDetalhamento } from './detalhamentoEscalas.ts';
 
 /** Comando = dados serializáveis. A única forma de escrever no modelo (docs/01 §5). */
 export type Command =
@@ -350,6 +351,10 @@ export type Command =
   | { type: 'setProjectName'; name: string }
   | { type: 'setDefaults'; patch: Partial<Project['defaults']> }
   | { type: 'setSettings'; patch: Partial<Project['settings']> }
+  /** Escalas iniciais dos desenhos de detalhamento (campo opcional do projeto). `undefined` volta às escalas de sempre. */
+  | { type: 'setEscalasDetalhamento'; escalas: EscalasDetalhamento | undefined }
+  /** Escalas próprias de peças do detalhamento (sobrepõem o padrão do projeto); `undefined` remove a configuração. */
+  | { type: 'setEscalasDetalhamentoElemento'; ids: Id[]; escalas: EscalaDetalhamentoPeca | undefined }
   /** Substitui a coleção de conjuntos de símbolos (0.2.9); `undefined` volta a ter só o padrão do programa. */
   | { type: 'setConjuntosSimbolos'; conjuntos: import('./conjuntosSimbolos.ts').ConjuntoSimbolos[] | undefined }
   | { type: 'setDimensionStyle'; patch: Partial<DimensionStyle> }
@@ -1234,6 +1239,24 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
     case 'setSettings':
       p.settings = { ...p.settings, ...c.patch };
       break;
+    case 'setEscalasDetalhamento': {
+      const escalas = normalizarEscalasDetalhamento(c.escalas, () => new Error(t(lang, 'md_cmd_viewport_scale')));
+      if (escalas) p.detalhamentoEscalas = escalas;
+      else delete p.detalhamentoEscalas;
+      break;
+    }
+    case 'setEscalasDetalhamentoElemento': {
+      const escalas = normalizarEscalasDetalhamento(c.escalas, () => new Error(t(lang, 'md_cmd_viewport_scale')), true);
+      const mapa = { ...(p.detalhamentoEscalasPorElemento ?? {}) };
+      for (const id of new Set(c.ids)) {
+        if (!p.elements[id]) continue;
+        if (escalas) mapa[id] = escalas;
+        else delete mapa[id];
+      }
+      if (Object.keys(mapa).length > 0) p.detalhamentoEscalasPorElemento = mapa;
+      else delete p.detalhamentoEscalasPorElemento;
+      break;
+    }
     case 'setConjuntosSimbolos': {
       const lista: import('./conjuntosSimbolos.ts').ConjuntoSimbolos[] = [];
       for (const item of c.conjuntos ?? []) {

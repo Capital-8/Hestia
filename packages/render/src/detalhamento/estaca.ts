@@ -13,6 +13,7 @@ import { blocoDe, comporBlocosEmLinhas, comporBlocosQuebrando } from './compor.t
 import { legendarPontos, marcaNivel, type PontoLegenda } from './simbolos.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
 import type { DesenhoDetalhe, DetalheElemento, OpcoesDetalhe } from './tipos.ts';
+import { opcoesComEscalasDaPeca } from './escalasDetalhamento.ts';
 import { espacamentoNominalCm, zonasDeEstribo } from './vigaDados.ts';
 import { comoProjetada } from './pilarContexto.ts';
 
@@ -43,11 +44,13 @@ function montarContexto(project: Project, id: string, opcoes: OpcoesDetalhe): Co
 const raioDe = (b: BarraLocal): number => b.barra.raioM ?? b.barra.bitolaMm / 2000;
 
 /** Seção circular da estaca 1:20: fuste, gaiola, barras em pontos, diâmetro, cobrimento e diâmetro da gaiola. */
-function desenharSecao(c: ContextoEstaca): DesenhoDetalhe {
+function desenharSecao(c: ContextoEstaca, escalaCorte?: number): DesenhoDetalhe {
   const { lang, perfil } = c.base;
   // Escala da seção: 1:20, ou 1:10 quando a barra mais fina não sai legível no diâmetro real.
   const menorRaio = Math.min(0.00625, ...c.base.barras.filter((b) => b.barra.papel !== 'estribo').map(raioDe));
-  const escala = (menorRaio * 1000) / 20 >= E.simbolo.barraSecaoMinMm ? 20 : 10;
+  const escala = typeof escalaCorte === 'number' && Number.isFinite(escalaCorte) && escalaCorte > 0
+    ? escalaCorte
+    : (menorRaio * 1000) / 20 >= E.simbolo.barraSecaoMinMm ? 20 : 10;
   const p = new Pincel(escala, perfil);
   const r = c.raio;
   const circulo = p.pontosArco({ x: 0, y: 0 }, r, 0, 360, 48);
@@ -88,9 +91,9 @@ function desenharSecao(c: ContextoEstaca): DesenhoDetalhe {
 }
 
 /** Vista longitudinal da estaca 1:25: fuste com ruptura, barras verticais, estribos horizontais, arrasamento, ponta e comprimento. */
-function desenharVista(c: ContextoEstaca): DesenhoDetalhe {
+function desenharVista(c: ContextoEstaca, escalaElevacao?: number): DesenhoDetalhe {
   const { lang, perfil } = c.base;
-  const escala = 25;
+  const escala = typeof escalaElevacao === 'number' && Number.isFinite(escalaElevacao) && escalaElevacao > 0 ? escalaElevacao : 25;
   const p = new Pincel(escala, perfil);
   const r = c.raio;
   const L = c.comprimento;
@@ -171,7 +174,7 @@ function desenharVista(c: ContextoEstaca): DesenhoDetalhe {
  * O detalhe da estaca de um bloco (seção e vista), um por tipo de estaca, com as posições do próprio bloco: os desenhos
  * do bloco só mostram a ferragem dele, e a da gaiola aparece aqui.
  */
-export function desenhosDasEstacasDoBloco(bloco: ContextoSapata): DesenhoDetalhe[] {
+export function desenhosDasEstacasDoBloco(bloco: ContextoSapata, opcoes?: OpcoesDetalhe): DesenhoDetalhe[] {
   const out: DesenhoDetalhe[] = [];
   const feitos = new Set<string>();
   const tipos = (bloco.tipo.piles ?? []).map((q) => q.pileTypeId);
@@ -195,7 +198,7 @@ export function desenhosDasEstacasDoBloco(bloco: ContextoSapata): DesenhoDetalhe
       zPonta: bloco.zBase - e.abaixoM,
       recobrimentoMm: barras.find((b) => b.barra.recobrimentoMm !== undefined)?.barra.recobrimentoMm ?? 25,
     };
-    out.push(...[desenharSecao(c), desenharVista(c)].map((d) => ({ ...d, id: `estaca-${feitos.size}-${d.id}` })));
+    out.push(...[desenharSecao(c, opcoes?.escalaCorte), desenharVista(c, opcoes?.escalaElevacao)].map((d) => ({ ...d, id: `estaca-${feitos.size}-${d.id}` })));
   });
   return out;
 }
@@ -207,16 +210,17 @@ export function desenhosDasEstacasDoBloco(bloco: ContextoSapata): DesenhoDetalhe
 export function detalharEstaca(project: Project, estacaId: string, opcoes: OpcoesDetalhe = {}): DetalheElemento {
   const pile = project.elements[estacaId];
   if (!pile || !isPile(pile)) return { elementoId: estacaId, marca: estacaId, desenhos: [], avisos: ['nao-e-estaca'] };
+  opcoes = opcoesComEscalasDaPeca(project, estacaId, opcoes);
   const tipo = findPileType(project, pile.typeId);
   const armadura = gerarArmaduraEstrutural(project, pile);
   return comCache(pile, chaveOpcoes(opcoes, project), [pile, tipo, armadura, project.levels], () => {
     const c = montarContexto(project, estacaId, opcoes);
     if (!c) return { elementoId: estacaId, marca: estacaId, desenhos: [], avisos: ['nao-e-estaca'] };
     if (c.base.avisos.includes('sem-armadura')) return { elementoId: estacaId, marca: c.base.marca, desenhos: [], avisos: c.base.avisos };
-    const principais: DesenhoDetalhe[] = [desenharSecao(c), desenharVista(c)];
+    const principais: DesenhoDetalhe[] = [desenharSecao(c, opcoes.escalaCorte), desenharVista(c, opcoes.escalaElevacao)];
     const resto: DesenhoDetalhe[] = [];
-    resto.push(...desenhosDeDobramento(project, estacaId, c.base.lang, c.base.perfil));
-    resto.push(...desenhosDasTabelas(project, estacaId, c.base.marca, c.base.lang, c.base.perfil, opcoes.perdaPct, Math.PI * c.raio * c.raio * c.comprimento));
+    resto.push(...desenhosDeDobramento(project, estacaId, c.base.lang, c.base.perfil, undefined, opcoes.escalaForma));
+    resto.push(...desenhosDasTabelas(project, estacaId, c.base.marca, c.base.lang, c.base.perfil, opcoes.perdaPct, Math.PI * c.raio * c.raio * c.comprimento, true, undefined, undefined, opcoes.escalaGanchos));
     const linhas = [principais.map(blocoDe), ...comporBlocosQuebrando(resto.map(blocoDe), 420)];
     const { desenhos, composicao } = comporBlocosEmLinhas(linhas);
     return { elementoId: estacaId, marca: c.base.marca, desenhos, composicao, avisos: c.base.avisos };

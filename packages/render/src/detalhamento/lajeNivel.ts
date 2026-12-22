@@ -11,9 +11,9 @@ import { Pincel } from './pincel.ts';
 import { direcaoDoGrupo, malhasPorDirecao } from './sapataContexto.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
 import type { DesenhoDetalhe, DetalheElemento, OpcoesDetalhe } from './tipos.ts';
+import { opcoesComEscalasDoProjeto } from './escalasDetalhamento.ts';
 
 const E = ESTILO_DESENHO_DETALHAMENTO;
-const ESCALA = 50;
 
 /** Trecho de uma posição: as barras de mesmo comprimento que se sucedem lado a lado (uma faixa da laje). */
 interface Trecho {
@@ -132,7 +132,7 @@ function recortarNaJanela(a: Vec2, b: Vec2, j: Caixa): [Vec2, Vec2] | null {
 }
 
 /** Planta de uma face com todas as lajes do nível: uma barra representativa por faixa, cotada, com a faixa que ela cobre. */
-function desenharFace(project: Project, lajes: readonly LajeDoNivel[], vigas: readonly Beam[], face: 'inf' | 'sup', nomeNivel: string, base: Vec2, lang: ContextoLaje['base']['lang'], perfil: ContextoLaje['base']['perfil']): DesenhoDetalhe | null {
+function desenharFace(project: Project, lajes: readonly LajeDoNivel[], vigas: readonly Beam[], face: 'inf' | 'sup', nomeNivel: string, base: Vec2, lang: ContextoLaje['base']['lang'], perfil: ContextoLaje['base']['perfil'], escala: number): DesenhoDetalhe | null {
   const trechos = lajes.map((l) => ({
     l,
     faixas: malhasPorDirecao(l.c.base.grupos)
@@ -140,7 +140,7 @@ function desenharFace(project: Project, lajes: readonly LajeDoNivel[], vigas: re
       .flatMap(faixasDoGrupo),
   }));
   if (trechos.every((t) => t.faixas.length === 0)) return null;
-  const p = new Pincel(ESCALA, perfil);
+  const p = new Pincel(escala, perfil);
   const loc = (q: Vec2): Vec2 => ({ x: q.x - base.x, y: q.y - base.y });
   // Só o que chega às lajes desta folha: viga (ou trecho) longe delas não informa nada e toma o papel.
   const cantos = lajes.flatMap((l) => l.c.slab.boundary);
@@ -358,8 +358,8 @@ function desenharFace(project: Project, lajes: readonly LajeDoNivel[], vigas: re
   p.cotaV(minY, maxY, minX - p.m(8), textoCota(maxY - minY), { lado: 'esq' });
   const nome = `${tx(lang, face === 'inf' ? 'armacaoPositiva' : 'armacaoNegativa')} - ${nomeNivel.toUpperCase()}`;
   const cb = p.caixa();
-  p.titulo({ x: cb.minX, y: cb.maxY + p.m(E.texto.tituloMm + 6) }, nome, textoEscalaImpresso(lang, ESCALA), { elemento: true });
-  return { id: face === 'inf' ? 'nivel-positiva' : 'nivel-negativa', tipo: 'elevacao', titulo: nome, escala: ESCALA, textoEscala: textoEscalaImpresso(lang, ESCALA), lista: p.lista(), caixa: p.caixa() };
+  p.titulo({ x: cb.minX, y: cb.maxY + p.m(E.texto.tituloMm + 6) }, nome, textoEscalaImpresso(lang, escala), { elemento: true });
+  return { id: face === 'inf' ? 'nivel-positiva' : 'nivel-negativa', tipo: 'elevacao', titulo: nome, escala, textoEscala: textoEscalaImpresso(lang, escala), lista: p.lista(), caixa: p.caixa() };
 }
 
 /** Prefixo do id virtual da planta de armação de um nível. */
@@ -374,6 +374,8 @@ export function detalharArmacaoDoNivel(project: Project, levelId: string, opcoes
   const nivel = project.levels.find((l) => l.id === levelId);
   const slabs = Object.values(project.elements).filter((e): e is Slab => isSlab(e) && e.levelId === levelId && barrasDoElemento(project, e).length > 0);
   if (!nivel || slabs.length === 0) return { elementoId: id, marca: nivel?.name ?? levelId, desenhos: [], avisos: ['sem-armadura'] };
+  opcoes = opcoesComEscalasDoProjeto(project, opcoes);
+  const escala = opcoes.escalaPlanta ?? opcoes.escalaElevacao ?? 50;
   const vigas = Object.values(project.elements).filter((e): e is Beam => isBeam(e) && e.levelId === levelId);
   const deps: unknown[] = [...vigas, project.levels, project.slabTypes, project.beamTypes, ...slabs.flatMap((s) => [s, gerarArmaduraEstrutural(project, s)])];
   return comCache(slabs[0]!, `nivel|${chaveOpcoes(opcoes, project)}`, deps, () => {
@@ -384,7 +386,7 @@ export function detalharArmacaoDoNivel(project: Project, levelId: string, opcoes
       return { c, origem: { x: Math.min(...anel.map((q) => q.x)), y: Math.min(...anel.map((q) => q.y)) } };
     });
     const { lang, perfil } = contextos[0]!.base;
-    const desenhos = (['inf', 'sup'] as const).map((f) => desenharFace(project, lajes, vigas, f, nivel.name, base, lang, perfil)).filter((d): d is DesenhoDetalhe => d !== null);
+    const desenhos = (['inf', 'sup'] as const).map((f) => desenharFace(project, lajes, vigas, f, nivel.name, base, lang, perfil, escala)).filter((d): d is DesenhoDetalhe => d !== null);
     const { desenhos: postos, composicao } = comporBlocosEmLinhas([desenhos.map(blocoDe)]);
     return { elementoId: id, marca: nivel.name, desenhos: postos, composicao, avisos: [] };
   });

@@ -90,6 +90,7 @@ export interface ContextoViga {
   coresTraco?: Readonly<Partial<Record<PapelTraco, string>>>;
   escalaElevacao: number;
   escalaCorte: number;
+  escalaGanchos: number;
   avisos: string[];
 }
 
@@ -235,6 +236,7 @@ export function montarContextoViga(project: Project, beamId: string, opcoes: Opc
     ...(opcoes.coresTraco ? { coresTraco: opcoes.coresTraco } : {}),
     escalaElevacao: opcoes.escalaElevacao ?? 50,
     escalaCorte: opcoes.escalaCorte ?? 25,
+    escalaGanchos: opcoes.escalaGanchos ?? 5,
     avisos,
   };
 }

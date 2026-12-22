@@ -73,6 +73,12 @@ export interface OpcoesDetalhe {
   /** Escala da elevação (padrão 50) e dos cortes (padrão 25). */
   escalaElevacao?: number;
   escalaCorte?: number;
+  /** Escala das barras desdobradas (ausente = escala automática do gerador). */
+  escalaForma?: number;
+  /** Escala do detalhe de ganchos (ausente = 5). */
+  escalaGanchos?: number;
+  /** Escala das plantas (ausente = escala atual do gerador). */
+  escalaPlanta?: number;
   /** Marcas de elementos iguais ao detalhado (P3=P4=P5): entram no título. */
   marcasIguais?: string[];
   /** Acréscimo percentual de perda mostrado no cabeçalho do peso (padrão 0). */

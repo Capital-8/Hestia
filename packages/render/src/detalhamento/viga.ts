@@ -9,6 +9,7 @@ import { desenharCorte } from './vigaCortes.ts';
 import { montarContextoViga } from './vigaContexto.ts';
 import { colunasDeApoio } from './vigaDados.ts';
 import { chavesNegativas, desenharElevacao } from './vigaElevacao.ts';
+import { opcoesComEscalasDaPeca } from './escalasDetalhamento.ts';
 
 interface Entrada {
   deps: readonly unknown[];
@@ -20,7 +21,7 @@ interface Entrada {
 
 const CACHE = new WeakMap<object, Map<string, Entrada>>();
 
-const chaveOpcoes = (o: OpcoesDetalhe, p: Project): string => `${o.lang ?? p.lang ?? 'pt'}|${o.perfil ?? 'mono'}|${o.escalaElevacao ?? 50}|${o.escalaCorte ?? 25}|${o.perdaPct ?? 0}|${o.coresTraco?.barra ?? ''}|${o.coresTraco?.['barra-negativa'] ?? ''}`;
+const chaveOpcoes = (o: OpcoesDetalhe, p: Project): string => `${o.lang ?? p.lang ?? 'pt'}|${o.perfil ?? 'mono'}|${o.escalaElevacao ?? 50}|${o.escalaCorte ?? 25}|${o.escalaForma ?? 0}|${o.escalaGanchos ?? 0}|${o.escalaPlanta ?? 0}|${o.perdaPct ?? 0}|${o.coresTraco?.barra ?? ''}|${o.coresTraco?.['barra-negativa'] ?? ''}`;
 
 const mesmosApoios = (a: readonly ApoioIntermediarioViga[], b: readonly ApoioIntermediarioViga[]): boolean =>
   a.length === b.length && a.every((x, i) => x.id === b[i]!.id && Math.abs(x.s - b[i]!.s) < 1e-6 && Math.abs(x.larguraM - b[i]!.larguraM) < 1e-6 && x.nome === b[i]!.nome);
@@ -35,6 +36,7 @@ const iguais = (a: readonly unknown[], b: readonly unknown[]): boolean => a.leng
 export function detalharViga(project: Project, beamId: string, opcoes: OpcoesDetalhe = {}): DetalheViga {
   const beam = project.elements[beamId];
   if (!beam || !isBeam(beam)) return { elementoId: beamId, marca: beamId, desenhos: [], avisos: ['nao-e-viga'] };
+  opcoes = opcoesComEscalasDaPeca(project, beamId, opcoes);
   const tipo = findBeamType(project, beam.typeId);
   const armadura = gerarArmaduraEstrutural(project, beam, tipo);
   const deps = [beam, tipo, armadura, project.levels, project.columnTypes];
@@ -74,10 +76,10 @@ function montar(project: Project, beamId: string, opcoes: OpcoesDetalhe): Detalh
   // A primeira seção fica AO LADO da elevação; as demais (uma por vão distinto) seguem na linha de baixo com as formas desdobradas.
   const resto: DesenhoDetalhe[] = [
     ...cortes.slice(1),
-    ...desenhosDeDobramento(project, beamId, c.lang, c.perfil, chavesNegativas(c)),
+    ...desenhosDeDobramento(project, beamId, c.lang, c.perfil, chavesNegativas(c), opcoes.escalaForma),
     desenharGanchos(c),
     desenharSimbologia(c),
-    ...desenhosDasTabelas(project, beamId, c.marca, c.lang, c.perfil, opcoes.perdaPct, undefined, false, chavesNegativas(c)),
+    ...desenhosDasTabelas(project, beamId, c.marca, c.lang, c.perfil, opcoes.perdaPct, undefined, false, chavesNegativas(c), undefined, opcoes.escalaGanchos),
   ];
   const linhas: Bloco[][] = [[blocoDe(elevacao), ...(cortes[0] ? [blocoDe(cortes[0])] : [])], ...comporBlocosQuebrando(resto.map(blocoDe), LARGURA_ALVO_MM)];
   const { desenhos, composicao } = comporBlocosEmLinhas(linhas);

@@ -231,7 +231,7 @@ export function desenharTabelaPesos(d: DadosTabelaElemento, lang: Lang, perfil: 
 }
 
 /** As tabelas do elemento (relação do aço e tabela de pesos) e o detalhe de ganchos por bitola, no fim do conjunto de desenhos. */
-export function desenhosDasTabelas(project: Project, elementoId: Id, marca: string, lang: Lang, perfil: PerfilCor, perdaPct = 0, volumeAlternativoM3?: number, comGanchos = true, negativas?: ReadonlySet<string>, marcaQuadro?: string): DesenhoDetalhe[] {
+export function desenhosDasTabelas(project: Project, elementoId: Id, marca: string, lang: Lang, perfil: PerfilCor, perdaPct = 0, volumeAlternativoM3?: number, comGanchos = true, negativas?: ReadonlySet<string>, marcaQuadro?: string, escalaGanchos?: number): DesenhoDetalhe[] {
   const d: DadosTabelaElemento = { ...dadosTabelaElemento(project, elementoId, marca, lang), ...(negativas ? { negativas } : {}), ...(ehBloco(project, elementoId) ? { bloco: true } : {}), ...(marcaQuadro ? { marca: marcaQuadro } : {}) };
   if (d.posicoes.length === 0) return [];
   const bitolas = [...new Set(d.posicoes.map((q) => q.bitolaMm))].sort((a, b) => a - b);
@@ -244,6 +244,6 @@ export function desenhosDasTabelas(project: Project, elementoId: Id, marca: stri
     out.push({ ...desenharTabelaFerros(dEst, lang, perfil), id: 'tabela-ferros-estacas', titulo: tx(lang, 'estacasDoBloco') });
     out.push({ ...desenharTabelaPesos(dEst, lang, perfil, perdaPct), id: 'resumo-estacas', titulo: tx(lang, 'estacasDoBloco') });
   }
-  if (comGanchos) out.push(desenharGanchosDe(bitolas, { lang, perfil }));
+  if (comGanchos) out.push(desenharGanchosDe(bitolas, { lang, perfil, ...(escalaGanchos !== undefined ? { escala: escalaGanchos } : {}) }));
   return out;
 }

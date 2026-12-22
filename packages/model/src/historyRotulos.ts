@@ -249,6 +249,10 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
       return 'Padrões do projeto';
     case 'setSettings':
       return 'Configurações do projeto';
+    case 'setEscalasDetalhamento':
+      return 'Alterar escalas do detalhamento';
+    case 'setEscalasDetalhamentoElemento':
+      return 'Alterar escala do detalhamento';
     case 'setDimensionStyle':
       return 'Estilo de cotas';
     case 'upsertDimensionFamily':

@@ -3,6 +3,7 @@ import { areaTableLevelsSizeMm, armaduraDetailContentMm, caixaDaSecaoHorizontalP
 import { exportSheetsPdf } from '@hestia/io';
 import { pdfSheetOf } from './sheetImages.ts';
 import { fmtDate, t, useI18n, type Lang } from './i18n.ts';
+import { definirEscalaDetalhamentoNaPrancha } from './detalhamentoEscalasAcoes.ts';
 
 /**
  * Ações sobre pranchas (decisão 0022): cada uma é um comando com desfazer. O que é função pura (número, posição, cópia)
@@ -300,13 +301,22 @@ export function resizeViewportAction(store: ProjectStore, sheetId: Id, vpId: Id,
  * Muda a escala da vista. Com `fitFrame` (padrão), a moldura cresce/encolhe junto para enquadrar o conteúdo — o
  * comportamento esperado ao trocar 1:100 por 1:50 (ArchiCAD). Sem ele, a moldura fica e o desenho é recortado (Revit).
  */
-export function setViewportScaleAction(store: ProjectStore, sheetId: Id, vpId: Id, scale: number, fitFrame = true): string | null {
+export function setViewportScaleAction(store: ProjectStore, sheetId: Id, vpId: Id, scale: number, fitFrame = true, aplicarTodos = false): string | null {
   const lang = useI18n.getState().lang;
   const s = sheetOf(store.project, sheetId);
   const vp = s?.viewports.find((v) => v.id === vpId);
   if (!s || !vp) return t(lang, 'cvs_view_missing');
   if (!(Number.isFinite(scale) && scale > 0)) return t(lang, 'cvs_scale_positive');
   if (vp.locked === true) return t(lang, 'cvs_locked_scale');
+  // Desenho da composição do detalhamento: a escala mora na configuração da peça e o desenho é regerado nela.
+  if (
+    vp.view.kind === 'armaduraDetail'
+    && vp.view.desenho !== undefined
+    && vp.view.elementId !== undefined
+    && store.project.elements[vp.view.elementId] !== undefined
+  ) {
+    return definirEscalaDetalhamentoNaPrancha(store, sheetId, vpId, scale, { aplicarTodos, fitFrame, rotulo: t(lang, 'cvs_undo_change_scale') });
+  }
   const patch: Partial<Omit<SheetViewport, 'id'>> = { scale };
   if (fitFrame) {
     const size = fitSizeMm(store.project, vp.view, scale);

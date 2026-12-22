@@ -58,6 +58,29 @@
   min-width: 150px;
 }
 
+.detalhe-escalas {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 12px;
+  color: var(--fg-soft);
+}
+
+.detalhe-escalas-rotulo {
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.detalhe-escala {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .detalhe-avisos {
   padding: 4px 10px;
   font-size: 11.5px;
