@@ -39,7 +39,7 @@ import { montarPlanoEscadaSobrado, type PlanoEscadaSobrado } from './layoutSobra
 import { anexarTelhado, materializarPavimento, tipoParedeSegura } from './plantaMaterializar.ts';
 import type { Trecho } from './projeto/geometria.ts';
 import { destacarEntrada, materializarPlano, vigasDeTransicao } from './projeto/materializar.ts';
-import { CAMPOS_PROGRAMA, comprimentoEscadaU, escolherSolucao } from './projeto/programa.ts';
+import { CAMPOS_PROGRAMA, PROGRAMA_EMBRULHADO, comprimentoEscadaU, escolherSolucao, semEmbrulho } from './projeto/programa.ts';
 import { contagens, linhasDeAmbientes, resumoDaCasa } from './projeto/resultado.ts';
 
 const FORMATOS_ESCADA: readonly FormatoEscadaSobrado[] = ['auto', 'reta', 'L', 'U'];
@@ -52,6 +52,7 @@ const PARAMS: ParamSchema = {
     superiorLevelId: { type: 'string', minLength: 1, description: { pt: 'Nível superior (ausente = nível acima ou cria Pavimento 2).', en: 'Upper floor level id.' } },
     origem: { ...PONTO_SCHEMA, description: { pt: 'Canto inferior esquerdo da área construível (m); ausente = pelo terreno.', en: 'Origin (m).' } },
     ...CAMPOS_PROGRAMA,
+    programa: PROGRAMA_EMBRULHADO,
     ...CAMPOS_ACABAMENTO,
     escadaFormato: { type: 'string', enum: [...FORMATOS_ESCADA], description: { pt: 'Formato da escada: auto (U), L ou reta.', en: 'Stair shape.' } },
     escadaTipoId: { type: 'string', minLength: 1 },
@@ -426,6 +427,6 @@ export const sobradoActions: readonly ActionDef[] = [
     params: PARAMS,
     headless: true,
     mutates: true,
-    run: criarSobrado,
+    run: (ctx, params) => criarSobrado(ctx, semEmbrulho(params)),
   },
 ];

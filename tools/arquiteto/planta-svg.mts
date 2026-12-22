@@ -6,7 +6,15 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { resolveRooms } from '@hestia/engine';
-import { isColumn, isOpening, isStair, isWall, openingType, levelRoomSeparators, type Project } from '@hestia/model';
+import { isColumn, isOpening, isStair, isWall, maiorRetangulo, openingType, levelRoomSeparators, retangulosDoContorno, type Project } from '@hestia/model';
+
+/** Divide o nome no espaço mais próximo do meio. */
+function emDuasLinhas(nome: string): string[] {
+  const cortes = [...nome].flatMap((c, i) => (c === ' ' ? [i] : []));
+  if (cortes.length === 0) return [nome];
+  const corte = cortes.reduce((m, i) => (Math.abs(i - nome.length / 2) < Math.abs(m - nome.length / 2) ? i : m));
+  return [nome.slice(0, corte), nome.slice(corte + 1)];
+}
 
 const [saida, ...arquivos] = process.argv.slice(2).filter((a) => a !== '--');
 const S = 26;
@@ -61,8 +69,16 @@ for (const arquivo of arquivos) {
     }
     for (const r of resolveRooms(p, nivel.id)) {
       const room = p.elements[r.roomId] as unknown as { name: string; point: { x: number; y: number } };
-      partes.push(`<text x="${X(room.point.x)}" y="${Y(room.point.y)}" font-size="10" text-anchor="middle">${room.name}</text>`);
-      partes.push(`<text x="${X(room.point.x)}" y="${Y(room.point.y) + 11}" font-size="9" text-anchor="middle" fill="#555">${r.area.toFixed(1)} m²</text>`);
+      // O rótulo vai no maior retângulo do ambiente, quebrado e reduzido até caber nele.
+      const anel = r.polygon?.[0];
+      const caixa = anel ? maiorRetangulo(retangulosDoContorno(anel)) : null;
+      const centro = caixa ? { x: (caixa.x0 + caixa.x1) / 2, y: (caixa.y0 + caixa.y1) / 2 } : room.point;
+      const util = caixa ? (caixa.x1 - caixa.x0) * S - 4 : 80;
+      const linhasDoNome = room.name.length * 5.4 > util ? emDuasLinhas(room.name) : [room.name];
+      const corpo = Math.max(6, Math.min(10, util / (Math.max(...linhasDoNome.map((l) => l.length)) * 0.55)));
+      const topo = Y(centro.y) - ((linhasDoNome.length - 1) * corpo) / 2;
+      linhasDoNome.forEach((l, i) => partes.push(`<text x="${X(centro.x)}" y="${topo + i * corpo}" font-size="${corpo}" text-anchor="middle">${l}</text>`));
+      partes.push(`<text x="${X(centro.x)}" y="${topo + linhasDoNome.length * corpo}" font-size="${Math.min(9, corpo)}" text-anchor="middle" fill="#555">${r.area.toFixed(1)} m²</text>`);
     }
     partes.push(`<text x="${x + 4}" y="${y + 12}" font-size="11" fill="#555">${nivel.name}</text>`);
     x += (x1 - x0) * S + 20;

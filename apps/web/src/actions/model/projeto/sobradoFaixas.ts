@@ -6,7 +6,7 @@
 
 import { LARGURA_VAO_ESCADA } from './bloco.ts';
 import { H, LARG_GARAGEM, Montagem, PROF_GARAGEM, ligarServico } from './montagem.ts';
-import { areaRet, limitarA, r4, ret, type Planta, type Programa } from './tipos.ts';
+import { areaRet, limitarA, r4, ret, type Planta, type Programa, type Ret } from './tipos.ts';
 
 const LARGURA_BANHO_SUITE = 1.75;
 const PROF_BANHO = 2.5;
@@ -227,6 +227,30 @@ function superior(p: Programa, a: readonly Item[], b: readonly Item[], { W, yh, 
   return m;
 }
 
+/**
+ * Faixa estreita que sobra entre a garagem e os cômodos dos fundos viraria um nicho da sala: passa para eles. Só
+ * quando a sala não continua nos fundos por cima dela.
+ */
+function entregarFaixaEstreita(m: Montagem, faixa: Ret): void {
+  const prof = faixa.y1 - faixa.y0;
+  if (prof <= 0.05 || prof >= 1.05) return;
+  const sala = m.comodos.find((c) => c.chave === 'sala')!;
+  if (sala.rets.some((r) => r.y1 > faixa.y1 + 0.05 && r.x1 > faixa.x0 + 0.05)) return;
+  const vizinhos = m.comodos.flatMap((c) =>
+    c === sala ? [] : c.rets.filter((r) => Math.abs(r.y0 - faixa.y1) < 0.01 && r.x1 > faixa.x0 + 0.05 && r.x0 < faixa.x1 - 0.05).map((r) => ({ c, r })),
+  );
+  if (vizinhos.length === 0) return;
+  sala.rets = sala.rets.flatMap((r) => {
+    if (r.x1 <= faixa.x0 || r.y1 <= faixa.y0) return [r];
+    // Fica o que está à esquerda da faixa e o que está abaixo dela.
+    return [
+      ...(r.x0 < faixa.x0 ? [ret(r.x0, r.y0, faixa.x0, r.y1)] : []),
+      ...(r.y0 < faixa.y0 ? [ret(Math.max(r.x0, faixa.x0), r.y0, r.x1, faixa.y0)] : []),
+    ];
+  });
+  for (const { c, r } of vizinhos) c.rets.push(ret(Math.max(r.x0, faixa.x0), faixa.y0, Math.min(r.x1, faixa.x1), faixa.y1));
+}
+
 function terreo(p: Programa, vagas: number, { W, yh, fundo, L }: Medidas): Montagem | null {
   const Ws = LARGURA_VAO_ESCADA;
   const yH = r4(yh + H);
@@ -294,6 +318,8 @@ function terreo(p: Programa, vagas: number, { W, yh, fundo, L }: Medidas): Monta
     }
     const banho = m.comodos.find((c) => c.chave === 'banho_t')!.rets[0]!;
     const fimHall = r4(Math.min(W, x));
+    // Garagem avançando sobre o corredor dos quartos deixaria uma fresta no lugar dele.
+    if (vagas > 0 && fimHall > xg + 0.05 && Gd > yh + 0.05) return null;
     m.add('circulacao_t', 'Circulação Térreo', 'circulacao', ret(inicio, yh, fimHall, yH));
     if (banho.y0 - yH > 0.05) m.add('circulacao_t', 'Circulação Térreo', 'circulacao', ret(banho.x0, yH, banho.x1, banho.y0));
     m.liga('circulacao_t', 'sala', 'aberta');
@@ -345,6 +371,7 @@ function terreo(p: Programa, vagas: number, { W, yh, fundo, L }: Medidas): Monta
       if (antes - prof > 0.05) sala(ret(0, prof, Ws, antes));
     } else sala(ret(0, 0, Ws, antes));
   }
+  if (vagas > 0) entregarFaixaEstreita(m, ret(xg, Gd, W, yH));
   if (p.lavabo) m.liga('lavabo', 'sala', 'banho');
   // A porta da garagem tem uma parede só para encostar: escolhe o lugar antes da porta de entrada.
   if (vagas > 0) m.liga('sala', 'garagem', 'interna');

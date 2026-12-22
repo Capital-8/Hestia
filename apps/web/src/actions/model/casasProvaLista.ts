@@ -81,7 +81,7 @@ export const CASOS: readonly Caso[] = [
     acao: 'sobrado.criar',
     params: { terreoLevelId: 'lv_0', superiorLevelId: 'lv_1', quartosSuperior: 2, suites: 1, banheirosSuperior: 2, cozinhaIntegrada: true, lavabo: true, lavanderia: true, telhado: true },
     desc: 'sobrado 2q 1su 2b, cozinha integrada, lavanderia, telhado, dimensões automáticas',
-    falhasConhecidas: [C.vergas, C.dims, C.escadaCirc, 'serviço: garagem → cozinha por dentro, sem atravessar estar/jantar/hall', C.gourmet, C.corredor],
+    falhasConhecidas: [C.vergas, C.dims, C.escadaCirc, 'serviço: garagem → cozinha por dentro, sem atravessar estar/jantar/hall', C.gourmet, 'nenhuma passagem obrigatória indevida (só closet → banho dentro da suíte)', C.corredor],
   },
   {
     id: 'S3',

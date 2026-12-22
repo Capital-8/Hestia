@@ -9,7 +9,7 @@ import { type Command, type Project, type RoofShape } from '@hestia/model';
 import { PONTO_SCHEMA, afirmarSemErrosNovos, booleano, lerProjeto, nivelDe, numeroOpcional, texto, tipoDe } from './common.ts';
 import { anexarTelhado, tipoParedeSegura, type TiposConstrucao } from './plantaMaterializar.ts';
 import { destacarEntrada, materializarPlano } from './projeto/materializar.ts';
-import { CAMPOS_PROGRAMA, escolherSolucao } from './projeto/programa.ts';
+import { CAMPOS_PROGRAMA, PROGRAMA_EMBRULHADO, escolherSolucao, semEmbrulho } from './projeto/programa.ts';
 import { contagens, linhasDeAmbientes, resumoDaCasa } from './projeto/resultado.ts';
 
 export const FORMAS_TELHADO: readonly RoofShape[] = ['gable', 'hip', 'shed'];
@@ -64,6 +64,7 @@ const PARAMS: ParamSchema = {
     levelId: { type: 'string', minLength: 1 },
     origem: { ...PONTO_SCHEMA, description: { pt: 'Canto inferior esquerdo da área construível (m); ausente = pelo terreno.', en: 'Origin (m).' } },
     ...CAMPOS_PROGRAMA,
+    programa: PROGRAMA_EMBRULHADO,
     ...CAMPOS_ACABAMENTO,
   },
   additionalProperties: false,
@@ -121,6 +122,6 @@ export const houseActions: readonly ActionDef[] = [
     params: PARAMS,
     headless: true,
     mutates: true,
-    run: criarCasa,
+    run: (ctx, params) => criarCasa(ctx, semEmbrulho(params)),
   },
 ];

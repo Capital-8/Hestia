@@ -101,6 +101,7 @@ export function modeloDeNotaDaPlanta(p: Project, planta: PlantaAnalisavel): Mode
     ligacoes,
     janelas: todos.filter((a) => a.areaJanelas > 0).map((a) => ({ ambienteId: a.id, area: a.areaJanelas })),
     escadas: vaosDeEscada(p, new Map(pavimentos.map((pav, i) => [pav.id, i] as const))),
+    pilares: pavimentos.flatMap((pav, i) => (pav.pilares ?? []).map((c) => ({ pavimento: i, x: c.at.x, y: c.at.y }))),
     medidasUteis: true,
   };
 }

@@ -280,6 +280,10 @@ export interface PavimentoAnalisavel {
   escadas: EscadaResumo[];
   moveis: MovelResumo[];
   paredes: ParedeResumo[];
+  /** Pilares do pavimento. */
+  pilares?: Array<{ id: Id; at: Vec2 }>;
+  /** Espaços fechados por paredes sem ambiente cadastrado. */
+  vazios?: Array<{ area: number; ponto: Vec2 }>;
   /** Lajes do pavimento (contorno em planta). */
   lajes: LajeResumo[];
   /** Vigas do pavimento (eixo, largura em `espessura` e flecha em `sag`). */
@@ -333,6 +337,8 @@ export interface ProblemaCritico {
   sugestaoEstruturada?: SugestaoEstruturada;
   medido?: number;
   recomendado?: number;
+  /** Defeito que reprova: a nota não passa deste valor, por melhor que seja o resto. */
+  tetoNota?: number;
 }
 
 export interface ContextoRegra {

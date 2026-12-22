@@ -58,6 +58,8 @@ export interface ModeloNota {
   /** Área ocupada por escadas em cada pavimento (não conta como corredor). */
   readonly escadas?: readonly { readonly pavimento: number; readonly ret: RetNota }[];
   readonly pedido?: PedidoNota;
+  /** Pilares de cada pavimento, para apontar os que ficam soltos no meio de um ambiente. */
+  readonly pilares?: readonly { readonly pavimento: number; readonly x: number; readonly y: number }[];
   /** `true` quando os retângulos já são as medidas úteis (face interna), sem descontar paredes. */
   readonly medidasUteis?: boolean;
 }
@@ -170,6 +172,52 @@ export function maiorRetangulo(rets: readonly RetNota[]): RetNota {
   return melhor;
 }
 
+/** Largura útil (m) abaixo da qual um pedaço de ambiente não serve para nada. */
+export const LARGURA_APROVEITAVEL = 0.9;
+/** Área estreita (m²) a partir da qual o braço do cômodo é sobra de planta. */
+export const SOBRA_TOLERADA = 0.6;
+/** Distância (m) das paredes a partir da qual um pilar está solto no ambiente. */
+export const PILAR_SOLTO = 0.45;
+/** Teto da nota quando há um defeito que um arquiteto reprovaria. */
+export const TETO_REPROVADO = 6.5;
+
+/** Área da união que nenhum retângulo `largura` × `largura` alcança: braços e nichos estreitos demais. */
+export function areaEstreita(rets: readonly RetNota[], largura: number): number {
+  const xs = unicos(rets.flatMap((r) => [r.x0, r.x1]));
+  const ys = unicos(rets.flatMap((r) => [r.y0, r.y1]));
+  const cheia = xs.slice(1).map((x1, i) => {
+    const mx = (xs[i]! + x1) / 2;
+    return ys.slice(1).map((y1, j) => {
+      const my = (ys[j]! + y1) / 2;
+      return rets.some((r) => mx > r.x0 && mx < r.x1 && my > r.y0 && my < r.y1);
+    });
+  });
+  const util = cheia.map((coluna) => coluna.map(() => false));
+  for (let i = 0; i < xs.length - 1; i++) {
+    for (let j = 0; j < ys.length - 1; j++) {
+      let limite = ys.length - 1;
+      for (let k = i; k < xs.length - 1; k++) {
+        let l = j;
+        while (l < limite && cheia[k]![l]) l++;
+        limite = l;
+        if (limite === j) break;
+        if (xs[k + 1]! - xs[i]! < largura - 0.005 || ys[limite]! - ys[j]! < largura - 0.005) continue;
+        for (let a = i; a <= k; a++) for (let b = j; b < limite; b++) util[a]![b] = true;
+      }
+    }
+  }
+  let soma = 0;
+  cheia.forEach((coluna, i) => coluna.forEach((c, j) => {
+    if (c && !util[i]![j]) soma += (xs[i + 1]! - xs[i]!) * (ys[j + 1]! - ys[j]!);
+  }));
+  return soma;
+}
+
+/** O ponto está dentro da união dos retângulos, a pelo menos `folga` das bordas (pelos quatro cantos). */
+export function dentroComFolga(rets: readonly RetNota[], x: number, y: number, folga: number): boolean {
+  return [-1, 1].every((dx) => [-1, 1].every((dy) => rets.some((r) => x + dx * folga > r.x0 && x + dx * folga < r.x1 && y + dy * folga > r.y0 && y + dy * folga < r.y1)));
+}
+
 /** Ambientes alcançáveis a partir de `origem` sem atravessar os ids de `bloqueados` (que podem ser destino). */
 function alcancaveis(ligacoes: readonly LigacaoNota[], origem: string, bloqueados: ReadonlySet<string>): Set<string> {
   const vizinhos = new Map<string, string[]>();
@@ -221,6 +269,7 @@ export function notaArquitetonica(m: ModeloNota): NotaArquitetonica {
     achados.push({ item, texto, ambienteIds });
   };
   const porId = new Map(m.ambientes.map((a) => [a.id, a] as const));
+  let reprovado = false;
   const parede = m.medidasUteis ? 0 : PAREDE;
   const viz = (id: string): AmbienteNota[] =>
     m.ligacoes
@@ -337,6 +386,24 @@ export function notaArquitetonica(m: ModeloNota): NotaArquitetonica {
     }
   }
 
+  // ---- sobras estreitas e pilares soltos (reprovam a planta)
+  let sobras = 0;
+  for (const a of m.ambientes) {
+    if (a.rets.length < 2 || a.uso === 'circulacao' || a.uso === 'escada' || ABERTOS.has(a.uso)) continue;
+    const estreita = areaEstreita(a.rets, LARGURA_APROVEITAVEL + parede);
+    if (estreita <= SOBRA_TOLERADA) continue;
+    sobras++;
+    reprovado = true;
+    achar('mobiliario', `${a.nome}: ${num(estreita)} m² em braço ou nicho estreito demais para usar.`, [a.id]);
+  }
+  for (const c of m.pilares ?? []) {
+    const onde = m.ambientes.find((a) => a.pavimento === c.pavimento && dentroComFolga(a.rets, c.x, c.y, PILAR_SOLTO));
+    if (!onde || !m.ambientes.some((a) => a.uso === 'quarto')) continue;
+    reprovado = true;
+    achar('implantacao', `Pilar solto no meio de ${onde.nome}.`, [onde.id]);
+  }
+  if (pct > 0.15 && areaCirc > 10) reprovado = true;
+
   // ---- móveis
   let naoCabem = 0;
   for (const a of m.ambientes) {
@@ -361,7 +428,7 @@ export function notaArquitetonica(m: ModeloNota): NotaArquitetonica {
   const salaPequena = areaSalas > 0 && maiorCozinha > areaSalas * 1.02;
   if (salaPequena) achar('mobiliario', `Sala (${num(areaSalas)} m²) menor que a cozinha (${num(maiorCozinha)} m²).`, salas.map((a) => a.id));
   const mobiliario = limitar(
-    10 - naoCabem * 3.5 - (salaPequena ? 2 : 0) - excessos.reduce((s, a) => s + Math.min(3, 1 + (areaUtil(a) / (AREA_MAXIMA[a.uso] ?? 1) - 1) * 4), 0),
+    10 - naoCabem * 3.5 - sobras * 2.5 - (salaPequena ? 2 : 0) - excessos.reduce((s, a) => s + Math.min(3, 1 + (areaUtil(a) / (AREA_MAXIMA[a.uso] ?? 1) - 1) * 4), 0),
   );
 
   // ---- luz e ventilação
@@ -464,6 +531,7 @@ export function notaArquitetonica(m: ModeloNota): NotaArquitetonica {
   // Um item muito ruim não se compensa com os outros.
   const minimo = Math.min(itens.proporcao, itens.circulacao, itens.setorizacao, itens.mobiliario, itens.programa);
   nota = Math.min(nota, minimo + 3);
+  if (reprovado) nota = Math.min(nota, TETO_REPROVADO);
   if (eliminatorios.length > 0) nota = Math.min(nota, 4);
 
   return {

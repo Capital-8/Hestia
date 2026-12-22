@@ -46,6 +46,15 @@ export const CAMPOS_PROGRAMA: Readonly<Record<string, ParamSchema>> = {
   variacao: inteiro(0, 5, 'Escolhe outra solução gerada (0 = a melhor).'),
 };
 
+/** Os mesmos campos embrulhados em "programa" (como em `fluxo.propor`), para um engano de formato não custar uma rodada. */
+export const PROGRAMA_EMBRULHADO: ParamSchema = { type: 'object', properties: { ...CAMPOS_PROGRAMA }, additionalProperties: false };
+
+/** Traz para o nível de cima o que veio dentro de "programa". */
+export function semEmbrulho(params: Params): Params {
+  const { programa, ...soltos } = params;
+  return typeof programa === 'object' && programa !== null && !Array.isArray(programa) ? { ...soltos, ...(programa as Params) } : soltos;
+}
+
 function numero(p: Params, ...nomes: string[]): number | undefined {
   for (const nome of nomes) {
     const v = p[nome];
@@ -99,9 +108,12 @@ export function lerProgramaDaCasa(params: Params, pavimentos: 1 | 2): Pedido {
   } else {
     quartos = inteiroEntre(numero(params, 'quartos') ?? 2, 'quartos', 0, 4);
   }
-  const suites = inteiroEntre(numero(params, 'suites') ?? (sobrado ? Math.min(1, quartos) : 0), 'suites', 0, quartos);
-  const minimoBanheiros = quartos === 0 ? 0 : Math.max(1, suites);
   const pedidos = numero(params, ...(sobrado ? ['banheirosSuperior', 'banheiros'] : ['banheiros']));
+  // Sem dizer banheiros, casa de família (3 quartos ou mais) sai com uma suíte e um banheiro social.
+  const familia = !sobrado && quartos >= 3 && pedidos === undefined;
+  const suites = inteiroEntre(numero(params, 'suites') ?? (sobrado ? Math.min(1, quartos) : familia ? 1 : 0), 'suites', 0, quartos);
+  if (familia && numero(params, 'suites') === undefined) premissas.push('1 suíte e 1 banheiro social (informe "suites" e "banheiros" para mudar)');
+  const minimoBanheiros = quartos === 0 ? 0 : Math.max(1, suites);
   const banheiros = pedidos ?? (quartos === 0 ? 1 : suites > 0 ? suites + (quartos > suites ? 1 : 0) : 1);
   if (!Number.isInteger(banheiros) || banheiros < minimoBanheiros || banheiros > 5) {
     throw new ActionError('invalid_params', `"${sobrado ? 'banheirosSuperior' : 'banheiros'}" deve ser um inteiro entre ${minimoBanheiros} e 5 (há ${suites} suíte(s))`);

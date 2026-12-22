@@ -148,7 +148,7 @@ function* nucleo(p: Programa): Generator<Planta> {
                 m.add('varanda', 'Varanda', 'varanda', ret(Wk, 0, W, PROF_VARANDA_FRENTE));
               }
               const temServico = p.lavanderia;
-              const sw = Math.min(1.8, Wk);
+              const sw = Math.min(1.8, Math.max(1.65, Wk - 1.1));
               const sd = 2.2;
               const salaTopo = lavabo ? yB - 2.0 : yB;
               m.add('sala', 'Sala de Estar e Jantar', 'sala', ret(Wk, Gd, W, salaTopo));
@@ -161,13 +161,22 @@ function* nucleo(p: Programa): Generator<Planta> {
               const profSobraA = sobraA ? sobraA.ret.y1 - sobraA.ret.y0 : 0;
               const servicoNaSobra = temServico && profSobraA >= 2.2 && profSobraA <= 2.6;
               if (temServico && !servicoNaSobra) {
-                m.add('cozinha', 'Cozinha', 'cozinha', ret(0, Gd, Wk, yB - sd), ret(sw, yB - sd, Wk, yB));
-                m.add('servico', 'Área de Serviço', 'servico', ret(0, yB - sd, sw, yB));
+                // O serviço encosta no bloco íntimo: acima dele não sobra um braço estreito de cozinha sem uso.
+                const topo = sobraA ? sobraA.ret.y1 : yB;
+                const pe = r4(topo - sd);
+                m.add('cozinha', 'Cozinha', 'cozinha', ret(0, Gd, Wk, Math.min(pe, yB)));
+                if (pe < yB - 1e-6) m.add('cozinha', 'Cozinha', 'cozinha', ret(sw, pe, Wk, yB));
+                if (sobraA) {
+                  if (pe > yB + 1e-6) m.add('cozinha', 'Cozinha', 'cozinha', ret(0, yB, sobraA.ret.x1, pe));
+                  m.add('cozinha', 'Cozinha', 'cozinha', ret(sw, Math.max(pe, yB), sobraA.ret.x1, topo));
+                }
+                m.add('servico', 'Área de Serviço', 'servico', ret(0, pe, sw, topo));
               } else m.add('cozinha', 'Cozinha', 'cozinha', ret(0, Gd, Wk, yB));
               for (const s of bloco.sobras) {
                 const prof = s.ret.y1 - s.ret.y0;
                 if (s.onde === 'inicio') {
                   if (s === sobraA && servicoNaSobra) m.add('servico', 'Área de Serviço', 'servico', s.ret);
+                  else if (s === sobraA && temServico) continue;
                   else if (s.fileira === 0) m.add('cozinha', 'Cozinha', 'cozinha', s.ret);
                   else m.add('sala', 'Sala de Estar e Jantar', 'sala', s.ret);
                 } else if (prof >= 1.6 && s.vizinho) {
