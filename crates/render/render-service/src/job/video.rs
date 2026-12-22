@@ -79,6 +79,17 @@ pub(crate) fn advance_video_exposure_ev(prev_ev: f32, metered_ev: f32, fps: u32)
     prev_ev + step
 }
 
+/// Impede que o cache de luz indireta fique congelado enquanto a pré-exposição varia no crepúsculo.
+#[must_use]
+pub(crate) fn should_reuse_ddgi_for_video_frame(
+    reuse_ddgi_cache: bool,
+    prev_pre_exp_stops: Option<f32>,
+    cur_pre_exp_stops: f32,
+) -> bool {
+    let pre_exp_changed = prev_pre_exp_stops.is_some_and(|p| (cur_pre_exp_stops - p).abs() > 0.05);
+    reuse_ddgi_cache && !pre_exp_changed
+}
+
 /// Total de quadros do vídeo (`max(1, round(duration * fps))`).
 #[must_use]
 pub fn frame_count(duration_seconds: f64, fps: u32) -> u32 {
@@ -718,7 +729,11 @@ impl GpuVideoRenderer {
                 warm_resources: is_first,
                 locked_ev: *locked_ev,
                 reuse_clouds: !is_first,
-                reuse_ddgi_cache: reuse.reuse_ddgi_cache,
+                reuse_ddgi_cache: should_reuse_ddgi_for_video_frame(
+                    reuse.reuse_ddgi_cache,
+                    self.prev_pre_exp_stops,
+                    cur_pre_exp,
+                ),
                 wind_time_sec: has_veg_or_grass.then_some(time_s as f32),
                 wind_frame_dt_sec: 1.0 / (fps.max(1) as f32),
                 samples_per_frame,
@@ -1101,5 +1116,12 @@ mod tests {
         assert!(min_ev >= -3.5, "EV afundou demais no amanhecer: {min_ev}");
         assert!((locked_ev - (-0.3)).abs() <= 0.4, "EV não convergiu para -0.3: {locked_ev}");
         assert!(max_err <= 2.0, "erro transitório alto no amanhecer: {max_err}");
+    }
+
+    #[test]
+    fn ddgi_invalida_quando_pre_exposicao_muda_no_crepusculo() {
+        assert!(should_reuse_ddgi_for_video_frame(true, Some(0.0), 0.0));
+        assert!(!should_reuse_ddgi_for_video_frame(true, Some(1.0), 1.25));
+        assert!(!should_reuse_ddgi_for_video_frame(false, Some(0.0), 0.0));
     }
 }

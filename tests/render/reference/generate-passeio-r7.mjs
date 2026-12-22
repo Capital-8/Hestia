@@ -359,29 +359,33 @@ function main() {
     overrides,
   };
 
-  // Percurso do Clipe 1 de 15 s (entre troncos, sob copas, rente ao gramado e subindo levemente o olhar à noite).
+  // Percurso do Clipe 1 de 15 s (entre troncos, sob copas, rente ao gramado e com crepúsculos amplos).
   const baseStops = [
-    { t: 0.0, pos: [0.0, -15.5, 1.85], look: [0.0, 4.5, 3.4], fovY: 0.78 },
-    { t: 1.8, pos: [-1.4, -9.2, 1.10], look: [0.6, 5.5, 2.8], fovY: 0.78 },
-    { t: 3.6, pos: [1.1, -3.2, 1.95], look: [-0.4, 8.5, 4.1], fovY: 0.78 },
-    { t: 5.4, pos: [-0.8, 2.2, 2.35], look: [0.8, 12.8, 4.4], fovY: 0.78 },
-    { t: 6.8, pos: [1.2, 6.2, 1.25], look: [-0.6, 15.2, 3.8], fovY: 0.78 },
-    { t: 9.4, pos: [0.2, 4.8, 1.95], look: [0.0, 14.5, 5.0], fovY: 0.78 },
-    { t: 10.9, pos: [-1.5, -2.0, 2.65], look: [0.4, 10.0, 6.0], fovY: 0.78 },
-    { t: 12.1, pos: [0.8, -10.5, 3.05], look: [0.0, 7.5, 5.0], fovY: 0.78 },
-    { t: 15.0, pos: [0.0, -15.0, 2.55], look: [0.0, 6.5, 4.2], fovY: 0.78 },
+    { t: 0.0,  pos: [0.0, -15.5, 1.85], look: [0.0, 4.5, 3.4],  fovY: 0.78 },
+    { t: 1.6,  pos: [-1.4, -9.2, 1.10], look: [0.6, 5.5, 2.8],  fovY: 0.78 },
+    { t: 3.2,  pos: [1.1, -3.2, 1.95],  look: [-0.4, 8.5, 4.1], fovY: 0.78 },
+    { t: 4.8,  pos: [-0.8, 2.2, 2.35],  look: [0.8, 12.8, 4.4], fovY: 0.78 },
+    { t: 5.8,  pos: [0.5, 5.2, 1.55],   look: [-0.3, 14.8, 4.0], fovY: 0.78 },
+    { t: 8.8,  pos: [1.0, 5.8, 1.65],   look: [-0.2, 14.8, 4.6], fovY: 0.78 },
+    { t: 9.8,  pos: [0.2, 4.8, 1.95],   look: [0.0, 14.5, 5.0],  fovY: 0.78 },
+    { t: 11.0, pos: [-1.5, -2.0, 2.65], look: [0.4, 10.0, 6.0],  fovY: 0.78 },
+    { t: 11.8, pos: [-0.5, -7.0, 2.90], look: [0.2, 8.5, 5.4],   fovY: 0.78 },
+    { t: 14.4, pos: [0.4, -12.5, 2.75], look: [0.0, 7.0, 4.5],   fovY: 0.78 },
+    { t: 15.0, pos: [0.0, -15.0, 2.55], look: [0.0, 6.5, 4.2],   fovY: 0.78 },
   ];
 
-  // Clipe 1: Lua Cheia ao Norte (2026-01-03 -> 2026-01-04), crepúsculos suaves e noite comprimida.
+  // Clipe 1: Lua Cheia ao Norte (2026-01-03 -> 2026-01-04), crepúsculos civis amplos (90f e 78f) e noite comprimida.
   const c1Schedule = [
     { date: '2026-01-03', hour: 6.15 },
-    { date: '2026-01-03', hour: 9.20 },
-    { date: '2026-01-03', hour: 12.80 },
-    { date: '2026-01-03', hour: 16.40 },
-    { date: '2026-01-03', hour: 18.45 },
-    { date: '2026-01-03', hour: 19.65 },
+    { date: '2026-01-03', hour: 10.00 },
+    { date: '2026-01-03', hour: 14.50 },
+    { date: '2026-01-03', hour: 18.40 },
+    { date: '2026-01-03', hour: 18.95 },
+    { date: '2026-01-03', hour: 19.35 },
+    { date: '2026-01-03', hour: 20.50 },
     { date: '2026-01-04', hour: 0.50 },
-    { date: '2026-01-04', hour: 4.60 },
+    { date: '2026-01-04', hour: 5.05 },
+    { date: '2026-01-04', hour: 5.55 },
     { date: '2026-01-04', hour: 6.20 },
   ];
 
