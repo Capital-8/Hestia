@@ -734,6 +734,7 @@ impl GpuVideoRenderer {
                     self.prev_pre_exp_stops,
                     cur_pre_exp,
                 ),
+                dynamic_sun,
                 wind_time_sec: has_veg_or_grass.then_some(time_s as f32),
                 wind_frame_dt_sec: 1.0 / (fps.max(1) as f32),
                 samples_per_frame,

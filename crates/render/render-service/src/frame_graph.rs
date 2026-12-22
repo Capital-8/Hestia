@@ -204,6 +204,8 @@ pub struct VideoFrameOpts {
     pub reuse_clouds: bool,
     /// Reaproveita o cache de luz indireta (DDGI) quando a câmera se moveu pouco.
     pub reuse_ddgi_cache: bool,
+    /// Indica que o Sol ou a data mudaram desde o quadro anterior (atualiza DDGI de forma contínua).
+    pub dynamic_sun: bool,
     /// Instante de tempo do quadro de vídeo para animação de vento (`None` = cenas sem vegetação/vento estático).
     pub wind_time_sec: Option<f32>,
     /// Duração de um quadro de vídeo em segundos (`1.0 / fps`) para sub-instantes de desfoque de movimento.
@@ -3041,16 +3043,20 @@ impl FrameGraph {
         }
 
         // Um quadro inicial garante `rt_scene` (`tri_surfaces`), luzes e volume `ddgi` alocados.
-        let prep = FrameOptions {
-            sample: None,
-            taa_on: false,
-            exposure: ExposureFrame::Still { frozen_ev: Some(0.0) },
-            rt_frame: 1,
-            readback: Readback::None,
-            gi_capture_freeze: false,
-            deadline_at: guard.deadline_at,
-        };
-        self.render_once_cancellable(scene, camera, settings, plan, prep, guard.cancel)?;
+        // Evita quadro descartável quando já alocados (não corrompe histórico de nuvens/AWB/exposição).
+        let needs_alloc = self.rt_scene.as_ref().is_none_or(|rt| rt.tri_surfaces.is_none()) || self.ddgi.is_none();
+        if needs_alloc {
+            let prep = FrameOptions {
+                sample: None,
+                taa_on: false,
+                exposure: ExposureFrame::Still { frozen_ev: Some(0.0) },
+                rt_frame: 1,
+                readback: Readback::None,
+                gi_capture_freeze: false,
+                deadline_at: guard.deadline_at,
+            };
+            self.render_once_cancellable(scene, camera, settings, plan, prep, guard.cancel)?;
+        }
         let Some(rt_scene) = self.rt_scene.as_ref() else {
             return Ok(());
         };
@@ -3119,6 +3125,93 @@ impl FrameGraph {
         }
         // A última etapa sempre fecha em 1,0 (mesmo quando o cache encerra antes do teto).
         progress(1.0);
+        Ok(())
+    }
+
+    /// Atualiza o volume DDGI em passo contínuo e suave para quadros de vídeo com Sol dinâmico,
+    /// sem quadro descartável e sem congelar o cache por dezenas de quadros.
+    fn step_video_ddgi_smooth(
+        &mut self,
+        scene: &SceneSnapshot,
+        camera: &Camera,
+        settings: &RenderSettings,
+        plan: &QualityPlan,
+        guard: &CapturePrepGuard<'_>,
+    ) -> Result<(), FrameError> {
+        if !self.effective_gi_plan(plan.tier).enabled {
+            return Ok(());
+        }
+        let has_ready = self.rt_scene.as_ref().is_some_and(|rt| rt.tri_surfaces.is_some()) && self.ddgi.is_some();
+        if !has_ready {
+            return self.prepare_capture_gi(scene, camera, settings, plan, guard, &mut |_| {});
+        }
+        guard.check()?;
+        let (frame_sky, _hdri_state) = self.resolve_frame_sky(settings, &scene.lights);
+        let sky = frame_sky.light_sky;
+        let daylight = frame_sky.daylight;
+        let night = 1.0 - daylight;
+        let ground = ground_plane(settings, scene, camera.far);
+        let ground_color = ground
+            .material
+            .as_ref()
+            .map_or_else(|| srgb_hex_to_linear(&settings.ground.color), |mat| srgb_hex_to_linear(&mat.color));
+
+        let Some(rt_scene) = self.rt_scene.as_ref() else {
+            return Ok(());
+        };
+        let Some((tri_surfaces, _)) = rt_scene.tri_surfaces.as_ref() else {
+            return Ok(());
+        };
+        let Some(ddgi) = self.ddgi.as_mut() else {
+            return Ok(());
+        };
+        ddgi.set_pre_exp_scale(frame_sky.pre_exp_scale);
+        ddgi.set_max_radiance_override(if frame_sky.pre_exp_scale > 1.01 {
+            Some(ddgi_night_max_radiance(frame_sky.pre_exp_stops, self.last_enclosure_sky_vis))
+        } else {
+            None
+        });
+        let ddgi_sky = ddgi_sky_params(&sky, frame_sky.atm_sky.sun_direction, frame_sky.pre_exp_scale, settings, daylight, self.last_interior_day);
+        let info = DdgiSceneLighting {
+            scene_hash: &scene.scene_hash,
+            scene_bounds: rt_scene.bounds,
+            camera_pos: camera.position,
+            sky: &ddgi_sky,
+            night,
+            light_night_boost: frame_sky.light_night_boost,
+            ambient_strength: AMBIENT_STRENGTH,
+            gi_scale: settings.gi_intensity(),
+            point_light_count: scene.lights.len() as u32,
+            ground_enabled: ground.entity.is_some(),
+            ground_color,
+        };
+        let dispatches_per_pass = 2048_u32.div_ceil(DDGI_PROBES_CAPTURE).max(1);
+        let passes = if ddgi.full_passes_done() == 0 { 4 } else { 1 };
+        for _ in 0..passes {
+            for _ in 0..dispatches_per_pass {
+                guard.check()?;
+                let mut encoder = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                    label: Some("hestia.ddgi.video_smooth"),
+                });
+                let mut desc = ddgi.begin_step(&self.gpu.queue, Tier::Capture, &info, Some((DDGI_PROBES_CAPTURE, 64)), 1);
+                if ddgi.full_passes_done() >= 1 {
+                    desc.hysteresis = 0.65;
+                }
+                ddgi.encode_update(
+                    &self.gpu.device,
+                    &self.gpu.queue,
+                    &mut encoder,
+                    &desc,
+                    &DdgiTraceInputs {
+                        bvh: &rt_scene.bvh,
+                        tri_surfaces,
+                        lights: &self.lights,
+                    },
+                );
+                self.gpu.queue.submit(Some(encoder.finish()));
+            }
+            let _ = self.gpu.device.poll(wgpu::PollType::wait_indefinitely());
+        }
         Ok(())
     }
 
@@ -3245,7 +3338,7 @@ impl FrameGraph {
         if let Some(link) = self.atmosphere.as_mut() {
             link.set_video_cloud_time_override(opts.cloud_time_override_s);
         }
-        if opts.warm_resources || !opts.reuse_clouds || !opts.reuse_ddgi_cache {
+        if opts.warm_resources || !opts.reuse_clouds || opts.dynamic_sun || !opts.reuse_ddgi_cache || self.ddgi.is_none() || self.rt_scene.is_none() {
             let guard = CapturePrepGuard { cancel, deadline_at: None };
             if opts.warm_resources || !opts.reuse_clouds {
                 let clouds_t0 = Instant::now();
@@ -3254,13 +3347,15 @@ impl FrameGraph {
                     .registrar("nuvens", clouds_t0.elapsed().as_secs_f64() * 1000.0);
                 clouds_result?;
             }
-            if (opts.warm_resources || !opts.reuse_ddgi_cache)
-                && !opts.fast_plan
-                && !settings.quality.pathtrace_enabled()
-                && !self.path_tracer_override.unwrap_or(false)
-            {
+            if !opts.fast_plan && !settings.quality.pathtrace_enabled() && !self.path_tracer_override.unwrap_or(false) {
                 let gi_t0 = Instant::now();
-                let gi_result = self.prepare_capture_gi(scene, camera, settings, &plan, &guard, &mut |_| {});
+                let gi_result = if opts.warm_resources || self.ddgi.is_none() || self.rt_scene.is_none() {
+                    self.prepare_capture_gi(scene, camera, settings, &plan, &guard, &mut |_| {})
+                } else if opts.dynamic_sun || !opts.reuse_ddgi_cache {
+                    self.step_video_ddgi_smooth(scene, camera, settings, &plan, &guard)
+                } else {
+                    Ok(())
+                };
                 self.perfil
                     .registrar("luz indireta", gi_t0.elapsed().as_secs_f64() * 1000.0);
                 gi_result?;
