@@ -12,6 +12,7 @@ import {
 } from '@hestia/engine';
 import { elementosDoDetalheArmadura, formatQuantity, formatarNumeroTabelaFerros, tabelaFerrosDoProjeto, unitsOf, type ArmaduraDetailKind, type Id, type Project, type Quantity, type SheetTableBlock, type SheetViewport, type SheetViewSource } from '@hestia/model';
 import { t, type Lang } from '../i18n.ts';
+import { tx } from '../detalhamento/textos.ts';
 import { paperTableHeightMm, paperTablePartsOf, type PaperTableContent, type PaperTableRow } from './paperTable.ts';
 import { TABELA_BLOCO_ESPACO_MM } from './tabelaPaginacao.ts';
 import { emptyParts, type ViewportParts } from './types.ts';
@@ -346,7 +347,7 @@ function conteudoDaTabela(p: Project, view: ScheduleView, lang: Lang): PaperTabl
         ? `${t(lang, 'rn_rebar_col_weight')} +${fmt(tf.perdaPct, 2)}%`
         : t(lang, 'rn_rebar_col_weight');
       return pesosProporcionais({
-        title: title(table === 'tabelaPesos' ? 'rn_sheet_schedule_tabela_pesos' : 'rn_sheet_schedule_resumo_aco'),
+        title: tituloComEscopo(p, view, title(table === 'tabelaPesos' ? 'rn_sheet_schedule_tabela_pesos' : 'rn_sheet_schedule_resumo_aco'), lang),
         widthMm: 165,
         grade: true,
         columns: [
@@ -358,6 +359,18 @@ function conteudoDaTabela(p: Project, view: ScheduleView, lang: Lang): PaperTabl
       });
     }
   }
+}
+
+/** Resumo de um grupo de peças diz de quem é a soma: "Resumo de aço - Vigas, Térreo (soma de 14 peças)". */
+function tituloComEscopo(p: Project, view: ScheduleView, titulo: string, lang: Lang): string {
+  const pecas = (view.elementoIds ?? []).flatMap((id) => (p.elements[id] ? [p.elements[id]!] : []));
+  if (pecas.length === 0) return titulo;
+  const grupos = new Set(pecas.map((e) => (e.kind === 'column' ? 'grupoPilares' : e.kind === 'beam' ? 'grupoVigas' : e.kind === 'slab' || e.kind === 'floor' ? 'grupoLajes' : 'grupoFundacao')));
+  const niveis = new Set(pecas.map((e) => ('levelId' in e ? e.levelId : undefined)));
+  const grupo = grupos.size === 1 ? tx(lang, [...grupos][0]!) : '';
+  const nivel = niveis.size === 1 ? (p.levels.find((l) => l.id === [...niveis][0])?.name ?? '') : '';
+  const onde = [grupo, nivel].filter(Boolean).join(', ');
+  return `${titulo}${onde ? ` - ${onde}` : ''} (${pecas.length === 1 ? tx(lang, 'umaPeca') : tx(lang, 'somaDePecas').replace('{n}', String(pecas.length))})`;
 }
 
 /** Largura das colunas proporcional ao conteúdo (cabeçalho e células), sem espalhar valores na folha. */

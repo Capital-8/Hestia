@@ -29,6 +29,11 @@ export function papelDaPosicao(posicao: PosicaoBarra, barra?: ArmaduraBarra, neg
   return 'barra';
 }
 
+/** Cor de uma posição de malha, a mesma na tabela, no dobramento, nas plantas e nos cortes: negativa só quando ela fica toda em cima. */
+export function corDaMalha(g: { posicao: PosicaoBarra; representante?: ArmaduraBarra; barras: readonly { barra: ArmaduraBarra }[] }): 'barra' | 'barra-negativa' {
+  return papelDaPosicao(g.posicao, g.representante ?? g.barras[0]?.barra) === 'barra-negativa' ? 'barra-negativa' : 'barra';
+}
+
 /** As barras da posição têm mais de um passo (zonas)? Então a chamada geral não escreve "c/", que valeria só para uma zona. */
 export function temVariosPassos(barras: readonly ArmaduraBarra[]): boolean {
   if (barras.length < 4) return false;

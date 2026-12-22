@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
-import { barrasDoElemento, footingShapeDims, footingTypeMap, isBeam, isColumn, isFooting, isSlab, type Project } from '@hestia/model';
+import { barrasDoElemento, createEmptyProject, footingShapeDims, footingTypeMap, isBeam, isColumn, isFooting, isSlab, makeSlab, type ArmaduraDef, type Project } from '@hestia/model';
 import { describe, expect, it } from 'vitest';
 import { detalharArmacaoDoNivel, detalharBloco, detalharLaje, detalharPilar, detalharViga } from './index.ts';
 import { larguraTextoMm } from './estilo.ts';
+import { scheduleTableContent } from '../sheet/scheduleTables.ts';
 import { tracoCoberto } from './linhasUnicas.ts';
 import type { DesenhoDetalhe, DetalheElemento } from './tipos.ts';
 
@@ -144,5 +145,64 @@ describe('planta de armação: textos fora das barras', () => {
     }
     expect(chamadas).toBeGreaterThan(20);
     expect(sobre).toEqual([]);
+  });
+});
+
+describe('lajes: cor por posição, malhas identificadas no corte e só as vigas que chegam', () => {
+  const corDe = (d: DesenhoDetalhe): Set<string> => new Set(d.lista.strokes.filter((s) => s.role === 'barra' || s.role === 'barra-negativa').map((s) => s.role as string));
+
+  it('posição igual em cima e embaixo tem uma cor só na planta, no corte e no dobramento', () => {
+    const p = createEmptyProject();
+    const tipo = p.slabTypes.ls_mac12!;
+    const armadura: ArmaduraDef[] = [
+      { papel: 'malha', face: 'superior', bitolaMm: 8, espacamentoCm: 20, direcao: 'x' },
+      { papel: 'malha', face: 'inferior', bitolaMm: 8, espacamentoCm: 20, direcao: 'x' },
+    ];
+    p.slabTypes.ls_mac12 = { ...tipo, estrutural: true, armadura };
+    p.elements.l = { ...makeSlab({ id: 'l', typeId: 'ls_mac12', levelId: 'lv_0', boundary: [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 3 }, { x: 0, y: 3 }] }), order: 1, marca: 'L1' };
+    const folha = detalharLaje(p, 'l', PT);
+    const desenhos = [...folha.desenhos, ...detalharArmacaoDoNivel(p, 'lv_0', PT).desenhos].filter((d) => /^(planta-(positiva|negativa)|nivel-|forma-N|corte-[AB])/.test(d.id));
+    const cores = new Set(desenhos.flatMap((d) => [...corDe(d)]));
+    expect([...cores]).toEqual(['barra']);
+    const corte = textos(des(folha, 'corte-A')).filter((t) => / N\d+ /.test(t));
+    expect(new Set(corte).size).toBe(corte.length);
+    expect(corte.some((t) => t.endsWith('(sup. X)'))).toBe(true);
+    expect(corte.some((t) => t.endsWith('(inf. X)'))).toBe(true);
+    expect(textos(des(folha, 'corte-A')).join(' ')).toContain('(positiva e negativa)');
+  });
+
+  it('nenhuma chamada se repete nos cortes das lajes da vitrine', () => {
+    for (const s of lajes) {
+      for (const d of detalharLaje(project, s.id, PT).desenhos.filter((x) => x.id.startsWith('corte-'))) {
+        const chamadas = textos(d).filter((t) => / N\d+ /.test(t));
+        expect(new Set(chamadas).size, `${s.id} ${d.id}`).toBe(chamadas.length);
+      }
+    }
+  });
+
+  it('a planta do pavimento não leva vigas longe das lajes', () => {
+    for (const levelId of new Set(lajes.map((s) => s.levelId))) {
+      const cantos = lajes.filter((s) => s.levelId === levelId).flatMap((s) => s.boundary);
+      const base = { x: Math.min(...cantos.map((q) => q.x)), y: Math.min(...cantos.map((q) => q.y)) };
+      const largura = Math.max(...cantos.map((q) => q.x)) - base.x;
+      const altura = Math.max(...cantos.map((q) => q.y)) - base.y;
+      for (const d of detalharArmacaoDoNivel(project, levelId, PT).desenhos) {
+        for (const q of d.lista.strokes.filter((s) => s.role === 'contorno-concreto').flatMap((s) => s.pts)) {
+          expect(q.x, levelId).toBeGreaterThan(-0.9);
+          expect(q.x, levelId).toBeLessThan(largura + 0.9);
+          expect(q.y, levelId).toBeGreaterThan(-0.9);
+          expect(q.y, levelId).toBeLessThan(altura + 0.9);
+        }
+      }
+    }
+  });
+});
+
+describe('resumo de aço de um grupo', () => {
+  it('o título diz de que peças é a soma; o do projeto inteiro não muda', () => {
+    const terreas = vigas.filter((v) => v.levelId === 'lv_0').map((v) => v.id);
+    const titulo = (elementoIds?: string[]): string => scheduleTableContent(project, { kind: 'scheduleTable', table: 'resumoAco', ...(elementoIds ? { elementoIds } : {}) }, 'pt').title;
+    expect(titulo(terreas)).toContain(`Vigas, Térreo (soma de ${terreas.length} peças)`);
+    expect(titulo()).not.toContain('soma de');
   });
 });

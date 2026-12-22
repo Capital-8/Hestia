@@ -151,7 +151,8 @@ describe('Criar prancha de detalhamento', () => {
     const inner = sheetInnerBox(sheet);
     const list = buildSheetDrawList(s.project, sheet.id, 'pt')!;
     const textos = list.groups.flatMap((g) => g.texts.map((t) => t.text));
-    expect(textos).toContain('Resumo de aço');
+    // O título traz o escopo da soma e não se repete na legenda da vista.
+    expect(textos.filter((t) => t.startsWith('Resumo de aço'))).toEqual([expect.stringMatching(/^Resumo de aço - .*\)$/)]);
     expect(textos).toContain('TABELA DE FERROS');
     expect(textos).toContain(chamadasDoElemento(s.project, 'b1')[0]!.chamada);
 

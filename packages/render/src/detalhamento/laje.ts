@@ -1,7 +1,7 @@
 import { faixaEstrutural, gerarArmaduraEstrutural, isSlab, levelElevation, slabRiseAt, type Project, type Slab } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import { chaveOpcoes, comCache } from './cacheDetalhe.ts';
-import { chamadaDaPosicao } from './chamadas.ts';
+import { chamadaDaPosicao, corDaMalha } from './chamadas.ts';
 import { cotasComPernas, formaDaPosicao } from './formaTrechos.ts';
 import { extensao, montarBase, type BaseElemento, type GrupoBarras } from './baseElemento.ts';
 import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoCota, textoCotaMm, textoTrecho } from './estilo.ts';
@@ -88,12 +88,12 @@ function desenharPlanta(c: ContextoLaje, face: 'sup' | 'inf', dir: 'u' | 'v'): D
       const e = extensao(b, dir);
       const k = extensao(b, cruz).min;
       // Cor da posição (a mesma da tabela), em traço fino; a representativa vai grossa.
-      p.linha('barra-interna', dir === 'u' ? [{ x: e.min, y: k }, { x: e.max, y: k }] : [{ x: k, y: e.min }, { x: k, y: e.max }], face === 'sup' ? { cor: p.paleta.negativa } : {});
+      p.linha('barra-interna', dir === 'u' ? [{ x: e.min, y: k }, { x: e.max, y: k }] : [{ x: k, y: e.min }, { x: k, y: e.max }], corDaMalha(g) === 'barra-negativa' ? { cor: p.paleta.negativa } : {});
     });
     const rep = ord[Math.floor(ord.length / 2)]!;
     const e = extensao(rep, dir);
     const k = extensao(rep, cruz).min;
-    p.linha(face === 'sup' ? 'barra-negativa' : 'barra', dir === 'u' ? [{ x: e.min, y: k }, { x: e.max, y: k }] : [{ x: k, y: e.min }, { x: k, y: e.max }]);
+    p.linha(corDaMalha(g), dir === 'u' ? [{ x: e.min, y: k }, { x: e.max, y: k }] : [{ x: k, y: e.min }, { x: k, y: e.max }]);
     const txt = chamadaDaPosicao(g.posicao, lang, g.barras.length);
     // Trecho e perna escritos = os do detalhe de dobramento da posição (somam o C da chamada).
     const cotas = cotasComPernas(formaDaPosicao(rep.barra, g.posicao.comprimentoUnitarioCm));
@@ -163,17 +163,23 @@ function desenharCorte(c: ContextoLaje, eixo: 'u' | 'v' = 'u'): DesenhoDetalhe {
   p.linha('contorno-concreto', [corpo[0]!, corpo[1]!, corpo[2]!, corpo[3]!]);
   p.ruptura(-p.m(0.001), 0, 0);
   const alvos: { texto: string; ponto: Vec2 }[] = [];
+  const faces = new Set<'sup' | 'inf'>();
   for (const g of malhasPorDirecao(c.base.grupos)) {
     const dir = direcaoDoGrupo(g);
     const b = g.barras[0]!;
     const z = b.pts.reduce((a, q) => a + q.z, 0) / b.pts.length;
+    const cor = corDaMalha(g);
+    // A mesma posição pode estar em cima e embaixo, e nas duas direções: a chamada diz qual das malhas é.
+    const face = faceDe(g);
+    faces.add(face);
+    const texto = `${chamadaDaPosicao(g.posicao, lang, g.barras.length)} (${tx(lang, face === 'sup' ? 'abrevSup' : 'abrevInf')} ${dir === 'u' ? 'X' : 'Y'})`;
     if (dir === eixo) {
-      p.linha(z > c.espessura / 2 ? 'barra-negativa' : 'barra', [{ x: 0.02, y: z }, { x: W - 0.02, y: z }]);
-      alvos.push({ texto: chamadaDaPosicao(g.posicao, lang, g.barras.length), ponto: { x: W - 0.02, y: z } });
+      p.linha(cor, [{ x: 0.02, y: z }, { x: W - 0.02, y: z }]);
+      alvos.push({ texto, ponto: { x: W - 0.02, y: z } });
     } else {
       const us = g.barras.map((q) => q.pts[0]![eixo]).filter((x) => x >= 0 && x <= W).sort((a, b) => a - b);
-      for (const x of us) p.ponto({ x, y: z }, b.barra.raioM ?? b.barra.bitolaMm / 2000, z > c.espessura / 2 ? p.paleta.negativa : p.paleta.barra);
-      if (us.length) alvos.push({ texto: chamadaDaPosicao(g.posicao, lang, g.barras.length), ponto: { x: us[us.length - 1]!, y: z } });
+      for (const x of us) p.ponto({ x, y: z }, b.barra.raioM ?? b.barra.bitolaMm / 2000, cor === 'barra-negativa' ? p.paleta.negativa : p.paleta.barra);
+      if (us.length) alvos.push({ texto, ponto: { x: us[us.length - 1]!, y: z } });
     }
   }
   p.cotaV(0, T, -p.m(6), textoCota(T), { lado: 'esq' });
@@ -185,7 +191,7 @@ function desenharCorte(c: ContextoLaje, eixo: 'u' | 'v' = 'u'): DesenhoDetalhe {
     p.texto({ x: W + p.m(9), y }, a.texto);
   });
   const letra = eixo === 'u' ? 'A' : 'B';
-  const nome = `${c.base.marca} ${tx(lang, 'corte')} ${letra}`;
+  const nome = `${c.base.marca} ${tx(lang, 'corte')} ${letra}${faces.size > 1 ? ` (${tx(lang, 'positivaENegativa')})` : ''}`;
   const cb = p.caixa();
   p.titulo({ x: 0, y: cb.maxY + p.m(E.texto.tituloMm + 6) }, nome, textoEscalaImpresso(lang, c.escalaCorte));
   void marcaCorteGen;

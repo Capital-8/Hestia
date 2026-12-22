@@ -516,6 +516,7 @@ export function gerarPranchas(base: Project): { project: Project; pranchas: Pran
     const numero = `E-${301 + pranchas.filter((x) => x.numero.startsWith('E-3')).length}`;
     const id = folha(numero, 'Resumo de aço e tabela de pesos', 'A3', 'landscape');
     insertViewsWithMode(store, id, [{ kind: 'scheduleTable', table: 'resumoAco' }, { kind: 'scheduleTable', table: 'tabelaPesos' }], 'natural');
+    for (const v of sheetOf(store.project, id)!.viewports) store.exec({ type: 'updateViewport', sheetId: id, id: v.id, patch: { label: { show: false } } });
     pranchas.push({ id, numero, nome: 'Resumo de aço e tabela de pesos', vistas: sheetOf(store.project, id)!.viewports.length });
   });
 

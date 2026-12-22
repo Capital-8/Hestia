@@ -1,6 +1,6 @@
 import { faixaEstrutural, findBeamType, isBeam, isSlab, type Beam, type Project, type Slab } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
-import { chamadaDaPosicao } from './chamadas.ts';
+import { chamadaDaPosicao, corDaMalha } from './chamadas.ts';
 import { extensao, type GrupoBarras } from './baseElemento.ts';
 import { ESTILO_DESENHO_DETALHAMENTO, textoCota } from './estilo.ts';
 import { Pincel } from './pincel.ts';
@@ -131,7 +131,7 @@ export function desenharContinuidade(project: Project, c: ContextoLaje): Desenho
     const proximo = lado === -1 ? x1 : x0;
     const gancho = g.posicao.forma.codigo !== 'reta' && perna > 0 ? [{ x: proximo, y: z - perna }] : [];
     const linha = lado === -1 ? [{ x: x0, y: z }, { x: x1, y: z }, ...gancho] : [...gancho, { x: x0, y: z }, { x: x1, y: z }];
-    p.linha('barra-negativa', linha);
+    p.linha(corDaMalha(g), linha);
     alvos.push({ texto: chamadaDaPosicao(g.posicao, lang, g.barras.length), ponto: { x: lado === -1 ? x0 + (x1 - x0) * 0.3 : x1 - (x1 - x0) * 0.3, y: z } });
   }
   // Barras da outra direção: aparecem em ponto, nas posições em que cruzam o corte.
@@ -143,7 +143,7 @@ export function desenharContinuidade(project: Project, c: ContextoLaje): Desenho
       const q = b.pts[0]![ap.corte];
       const x = X(q);
       if (Math.abs(x) <= VISIVEL && x * lado >= 0) {
-        p.ponto({ x, y: z }, raio, p.paleta.negativa);
+        p.ponto({ x, y: z }, raio, corDaMalha(g) === 'barra-negativa' ? p.paleta.negativa : p.paleta.barra);
         ultimo = { x, y: z };
       }
     }
@@ -186,7 +186,7 @@ export function desenharContinuidade(project: Project, c: ContextoLaje): Desenho
   atravessam.forEach((g, i) => {
     const e = extensao(noApoio(g)!, ap.corte);
     const yy = y0 + hP * ((i + 1) / (atravessam.length + 1));
-    p.linha('barra-negativa', [{ x: Math.max(X(e.min), -VISIVEL), y: yy }, { x: Math.min(X(e.max), VISIVEL), y: yy }]);
+    p.linha(corDaMalha(g), [{ x: Math.max(X(e.min), -VISIVEL), y: yy }, { x: Math.min(X(e.max), VISIVEL), y: yy }]);
     p.texto({ x: lado === -1 ? -VISIVEL + p.m(2) : p.m(2), y: yy + p.m(1.2) }, chamadaDaPosicao(g.posicao, lang, g.barras.length));
   });
   distribuicao.forEach((g, i) => p.texto({ x: xEsq, y: y0 + hP + p.m(3 + i * (E.texto.corpoMm + 1)) }, chamadaDaPosicao(g.posicao, lang, g.barras.length)));

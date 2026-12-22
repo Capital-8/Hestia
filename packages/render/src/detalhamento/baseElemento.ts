@@ -32,6 +32,8 @@ export interface BarraLocal {
 export interface GrupoBarras {
   posicao: PosicaoBarra;
   barras: BarraLocal[];
+  /** A barra representativa da posição na tabela: dá a cor dela em todos os desenhos. */
+  representante?: ArmaduraBarra;
 }
 
 export interface BaseElemento {
@@ -71,9 +73,9 @@ export function montarBase(project: Project, elemento: ElementoEstrutural, marca
     else porChave.set(k, [b]);
   }
   const grupos: GrupoBarras[] = [];
-  for (const { posicao } of pos) {
+  for (const { posicao, barra } of pos) {
     const g = porChave.get(posicao.chave);
-    if (g && g.length > 0) grupos.push({ posicao, barras: g });
+    if (g && g.length > 0) grupos.push({ posicao, barras: g, ...(barra ? { representante: barra } : {}) });
   }
   return { marca, tituloMarca: tituloDeIguais(marca, opcoes.marcasIguais), barras, grupos, lang: opcoes.lang ?? project.lang ?? 'pt', perfil: opcoes.perfil ?? 'mono', avisos };
 }

@@ -1,7 +1,7 @@
 import { barrasDoElemento, findBeamType, gerarArmaduraEstrutural, isBeam, isSlab, type Beam, type Project, type Slab } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import { chaveOpcoes, comCache } from './cacheDetalhe.ts';
-import { chamadaDaPosicao } from './chamadas.ts';
+import { chamadaDaPosicao, corDaMalha } from './chamadas.ts';
 import { extensao, type BarraLocal, type GrupoBarras } from './baseElemento.ts';
 import { blocoDe, comporBlocosEmLinhas } from './compor.ts';
 import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoCota, textoCotaMm, textoTrecho } from './estilo.ts';
@@ -89,6 +89,25 @@ function pontoNoContorno(q: Vec2, anel: readonly Vec2[]): boolean {
   return dentro;
 }
 
+/** Quanto além das lajes uma viga ainda aparece na planta. */
+const FOLGA_VIGAS_M = 0.6;
+
+/** Trecho do segmento `a`-`b` dentro da janela; `null` quando ele passa fora. */
+function recortarNaJanela(a: Vec2, b: Vec2, j: Caixa): [Vec2, Vec2] | null {
+  let t0 = 0;
+  let t1 = 1;
+  const lados: [number, number][] = [[a.x - b.x, a.x - j.x0], [b.x - a.x, j.x1 - a.x], [a.y - b.y, a.y - j.y0], [b.y - a.y, j.y1 - a.y]];
+  for (const [p, q] of lados) {
+    if (Math.abs(p) < 1e-12) {
+      if (q < 0) return null;
+    } else if (p < 0) t0 = Math.max(t0, q / p);
+    else t1 = Math.min(t1, q / p);
+  }
+  if (t1 - t0 < 1e-9) return null;
+  const em = (t: number): Vec2 => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+  return [em(t0), em(t1)];
+}
+
 /** Planta de uma face com todas as lajes do nível: uma barra representativa por faixa, cotada, com a faixa que ela cobre. */
 function desenharFace(project: Project, lajes: readonly LajeDoNivel[], vigas: readonly Beam[], face: 'inf' | 'sup', nomeNivel: string, base: Vec2, lang: ContextoLaje['base']['lang'], perfil: ContextoLaje['base']['perfil']): DesenhoDetalhe | null {
   const trechos = lajes.map((l) => ({
@@ -100,11 +119,18 @@ function desenharFace(project: Project, lajes: readonly LajeDoNivel[], vigas: re
   if (trechos.every((t) => t.faixas.length === 0)) return null;
   const p = new Pincel(ESCALA, perfil);
   const loc = (q: Vec2): Vec2 => ({ x: q.x - base.x, y: q.y - base.y });
-  for (const v of vigas) {
+  // Só o que chega às lajes desta folha: viga (ou trecho) longe delas não informa nada e toma o papel.
+  const cantos = lajes.flatMap((l) => l.c.slab.boundary);
+  const janela: Caixa = { x0: Math.min(...cantos.map((q) => q.x)) - FOLGA_VIGAS_M, x1: Math.max(...cantos.map((q) => q.x)) + FOLGA_VIGAS_M, y0: Math.min(...cantos.map((q) => q.y)) - FOLGA_VIGAS_M, y1: Math.max(...cantos.map((q) => q.y)) + FOLGA_VIGAS_M };
+  const vigasPerto = vigas.flatMap((v) => {
+    const trecho = recortarNaJanela(v.a, v.b, janela);
+    return trecho ? [{ v, a: trecho[0], b: trecho[1] }] : [];
+  });
+  for (const { v, a, b } of vigasPerto) {
     const larg = findBeamType(project, v.typeId).width;
-    const d = Math.hypot(v.b.x - v.a.x, v.b.y - v.a.y) || 1;
-    const n = { x: (-(v.b.y - v.a.y) / d) * (larg / 2), y: ((v.b.x - v.a.x) / d) * (larg / 2) };
-    const ret = [{ x: v.a.x + n.x, y: v.a.y + n.y }, { x: v.b.x + n.x, y: v.b.y + n.y }, { x: v.b.x - n.x, y: v.b.y - n.y }, { x: v.a.x - n.x, y: v.a.y - n.y }].map(loc);
+    const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const n = { x: (-(b.y - a.y) / d) * (larg / 2), y: ((b.x - a.x) / d) * (larg / 2) };
+    const ret = [{ x: a.x + n.x, y: a.y + n.y }, { x: b.x + n.x, y: b.y + n.y }, { x: b.x - n.x, y: b.y - n.y }, { x: a.x - n.x, y: a.y - n.y }].map(loc);
     p.linha('contorno-concreto', ret, { closed: true, mm: 0.18 });
   }
   for (const l of lajes) p.linha('contorno-concreto', l.c.slab.boundary.map(loc), { closed: true });
@@ -114,7 +140,6 @@ function desenharFace(project: Project, lajes: readonly LajeDoNivel[], vigas: re
   /** Barras representativas já postas (quadro da planta): para os rótulos desviarem e para achar as emendas. */
   const postas: { dir: 'u' | 'v'; a0: number; a1: number; k: number; k0: number; k1: number; bitola: number; laje: Slab }[] = [];
 
-  const papel = face === 'sup' ? 'barra-negativa' : 'barra';
   const P = (dir: 'u' | 'v', ao: number, cr: number): Vec2 => loc(dir === 'u' ? { x: ao, y: cr } : { x: cr, y: ao });
   /** Linhas já desenhadas (barras e faixas cobertas), como caixas sem espessura: nenhum texto deve ficar sobre elas. */
   const linhas: Caixa[] = [];
@@ -145,6 +170,7 @@ function desenharFace(project: Project, lajes: readonly LajeDoNivel[], vigas: re
       const afastada = (k: number): boolean => !postas.some((o) => o.dir === t.dir && Math.abs(o.k - k) < p.m(7) && o.a0 < a1 && o.a1 > a0);
       const k = emendada ? Math.min(k1, Math.max(k0, emendada.k + p.m(2.4))) : (candidatas.find(afastada) ?? candidatas[0]!);
       const cotas = cotasComPernas(formaDaPosicao(t.barras[0]!.barra, t.grupo.posicao.comprimentoUnitarioCm));
+      const papel = corDaMalha(t.grupo);
       p.linha(papel, [P(t.dir, a0, k), P(t.dir, a1, k)]);
       // Dobra nas pontas, rebatida no plano (só a marca da perna; o valor está no texto).
       if (cotas?.inicio !== undefined) p.linha(papel, [P(t.dir, a0, k), P(t.dir, a0, k - p.m(2))]);
@@ -248,9 +274,9 @@ function desenharFace(project: Project, lajes: readonly LajeDoNivel[], vigas: re
   }
 
   // Marca e espessura de cada laje num ponto sem barra, viga nem texto.
-  const caixasDasVigas: Caixa[] = vigas.map((v) => {
+  const caixasDasVigas: Caixa[] = vigasPerto.map(({ v, a, b }) => {
     const meia = findBeamType(project, v.typeId).width / 2;
-    return { x0: Math.min(v.a.x, v.b.x) - meia, x1: Math.max(v.a.x, v.b.x) + meia, y0: Math.min(v.a.y, v.b.y) - meia, y1: Math.max(v.a.y, v.b.y) + meia };
+    return { x0: Math.min(a.x, b.x) - meia, x1: Math.max(a.x, b.x) + meia, y0: Math.min(a.y, b.y) - meia, y1: Math.max(a.y, b.y) + meia };
   });
   for (const l of lajes) {
     const xs = l.c.slab.boundary.map((q) => q.x);

@@ -791,8 +791,11 @@ function calcularElemento(project: Project, element: ElementoEstrutural): Result
     // soma das cotas impressas (ver `formaTrechos.ts`): a tabela e o peso fecham com o desenho
     const comprimentoM = comprimentoImpressoM(barra, comprimentoDesenvolvidoM(barra));
     const existente = porChave.get(chave);
-    if (existente) existente.quantidade += 1;
-    else {
+    if (existente) {
+      existente.quantidade += 1;
+      // A barra representativa dá a cor da posição: se ela está nas duas faces, vale a de baixo (negativa = só em cima).
+      if (barra.papel === 'malha' && barra.face !== 'superior' && barrasPorChave.get(chave)?.face === 'superior') barrasPorChave.set(chave, barra);
+    } else {
       porChave.set(chave, {
         chave,
         papel: barra.papel,

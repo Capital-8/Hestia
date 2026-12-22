@@ -143,6 +143,15 @@ function vistasDaFolha(p: Project, f: Folha, lang: Lang): VistaDeComposicao[] {
   return [...planta, ...itens.filter((i) => i.vista.tipo !== 'planta' && !i.vista.id.endsWith(':continuidade'))];
 }
 
+function semLegendaNoResumo(store: ProjectStore, r: { sheetIds: readonly Id[]; viewportIds: readonly Id[] }, rotulo: string): void {
+  for (const sheet of projectSheets(store.project).filter((s) => r.sheetIds.includes(s.id))) {
+    for (const v of sheet.viewports) {
+      if (!r.viewportIds.includes(v.id) || v.view.kind !== 'scheduleTable' || v.view.table !== 'resumoAco') continue;
+      store.exec({ type: 'updateViewport', sheetId: sheet.id, id: v.id, patch: { label: { ...v.label, show: false } } }, rotulo);
+    }
+  }
+}
+
 /** Cria as pranchas de detalhamento (um passo de desfazer). Lança Error no idioma ativo se não houver elemento ou lugar. */
 export function criarPranchaDetalhamento(store: ProjectStore, opts: OpcoesPranchaDetalhamento = {}): ResultadoPranchaDetalhamento {
   const lang = useI18n.getState().lang;
@@ -203,6 +212,8 @@ export function criarPranchaDetalhamento(store: ProjectStore, opts: OpcoesPranch
         const r = aplicarColocacao(store, plano, rotulo);
         sheetIds.push(...r.sheetIds.filter((id) => !sheetIds.includes(id)));
         viewports += r.viewportIds.length;
+        // O quadro de aço já tem o próprio título: a legenda da vista o repetiria embaixo.
+        semLegendaNoResumo(store, r, rotulo);
       }
     });
   }
