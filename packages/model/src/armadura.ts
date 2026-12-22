@@ -244,6 +244,8 @@ export const ARMADURA_PADROES = {
   material: 'CA-50',
   /** Gancho padrão de estribos (graus). */
   ganchoEstriboGraus: 135,
+  /** Estribo circular (pilar redondo e estaca): 90° para dentro, as duas pontas paralelas, uma de cada lado da barra. */
+  ganchoEstriboCircularGraus: 90,
   /** Gancho padrão de bordas/aberturas/conectores/arranques (graus). */
   ganchoBordaGraus: 90,
 } as const;
@@ -251,7 +253,8 @@ export const ARMADURA_PADROES = {
 /**
  * Constantes didáticas de dobra/gancho (regra simplificada).
  * `fatorPino` é o diâmetro interno do pino (mandril) em múltiplos de Ø; o raio da LINHA DO EIXO é
- * `(fatorPino + 1) × Ø / 2` (pino 4Ø → eixo 2,5Ø). `fatorReto` é o trecho reto do gancho em múltiplos de Ø.
+ * `(fatorPino + 1) × Ø / 2` (pino 4Ø → eixo 2,5Ø). `fatorReto` é o trecho reto do gancho em múltiplos de Ø, nunca
+ * menor que `retoMinimoMm` (vale para todo gancho, inclusive o de comprimento fixo digitado).
  */
 export const ARMADURA_DOBRAS = {
   pinos: {
@@ -263,6 +266,8 @@ export const ARMADURA_DOBRAS = {
   },
   /** Trecho reto mínimo do gancho por ângulo (múltiplos de Ø). 180° documentado como 10Ø. */
   fatorReto: { 90: 10, 135: 5, 180: 10 } as Record<number, number>,
+  /** Menor ponta reta de um gancho (mm). */
+  retoMinimoMm: 50,
   /** Segmentos por arco (4–8 pontos/segmentos por arco de 90/135/180°). */
   segmentosArco: { 90: 4, 135: 6, 180: 8 } as Record<number, number>,
 } as const;
@@ -335,7 +340,7 @@ function parametrosGancho(regra: ArmaduraDef, angulo: ArmaduraGanchoAngulo, pont
   return {
     angulo,
     raio: raioDobraCentroM(regra.bitolaMm, materialOf(regra)),
-    reto: fixo !== null ? fixo : auto,
+    reto: fixo !== null ? Math.max(fixo, ARMADURA_DOBRAS.retoMinimoMm / 1000) : auto,
     modo,
   };
 }
@@ -566,7 +571,7 @@ export function comprimentoRetoGanchoM(bitolaMm: number, anguloGraus: number): n
   const a = Number(anguloGraus);
   if (!(a > 0)) return 0;
   const fator = ARMADURA_DOBRAS.fatorReto[a] ?? (a >= 150 ? 10 : 5);
-  return (fator * bitolaMm) / 1000;
+  return Math.max(fator * bitolaMm, ARMADURA_DOBRAS.retoMinimoMm) / 1000;
 }
 
 /** Segmentos usados para densificar um arco (4 para 90°, 6 para 135°, 8 para 180°). */
@@ -1512,9 +1517,10 @@ export function estriboRetangular2D(
  *
  * Cada ponta sai do anel no ponto de tangência `T`, dobra `A` graus (medidos a partir da direção do anel) com raio `R`,
  * centro `C = (Rc − R, 0)` no referencial do fecho, e segue reta por `compReto`. A barra encostada por dentro do anel
- * em `T` fica dentro das duas dobras. Com 135°, as pontas entram no núcleo a 45° do raio, uma de cada lado, e se cruzam
- * logo depois da barra (num laço circular os dois ramos chegam em sentidos opostos; só com 90° as pontas sairiam
- * paralelas). `A = 0` gera anel fechado exato sem ganchos.
+ * em `T` fica dentro das duas dobras. O padrão é `A = 90°`: num laço circular os dois ramos chegam em `T` em sentidos
+ * opostos, e só com a dobra de 90° as pontas entram no núcleo paralelas (afastadas de `2R`, uma de cada lado da barra),
+ * fechando em U sem se cruzar. Outro ângulo só quando a regra o pede. `A = 0` gera anel fechado exato sem ganchos.
+ * A ponta reta nunca passa do centro da seção (seções pequenas com barra grossa).
  */
 export function estriboCircular2D(
   Rc: number,
@@ -1534,6 +1540,7 @@ export function estriboCircular2D(
     }
     return { pontos: loop, ganchos: [] };
   }
+  const reto = Math.min(compReto, Math.max(0, Rc - R));
   const rad = (graus: number): number => (graus * Math.PI) / 180;
   // o ângulo no centro da dobra é o quanto a barra vira a partir da direção do anel
   const anguloTopo = A;
@@ -1559,8 +1566,8 @@ export function estriboCircular2D(
   const P2 = arcoPos[arcoPos.length - 1]!;
   const t1 = tangenteHoraria(anguloTopo);
   const t2 = tangenteHoraria(anguloBase);
-  const E1: Vec2 = { x: P1.x - compReto * t1.x, y: P1.y - compReto * t1.y };
-  const E2: Vec2 = { x: P2.x + compReto * t2.x, y: P2.y + compReto * t2.y };
+  const E1: Vec2 = { x: P1.x - reto * t1.x, y: P1.y - reto * t1.y };
+  const E2: Vec2 = { x: P2.x + reto * t2.x, y: P2.y + reto * t2.y };
   const NAnel = 96;
   const anel: Vec2[] = [];
   for (let i = 0; i <= NAnel; i++) {
@@ -1585,8 +1592,8 @@ export function estriboCircular2D(
   return {
     pontos: anguloFecho === 0 ? pts : pts.map((q) => ({ x: q.x * c - q.y * sn, y: q.x * sn + q.y * c })),
     ganchos: [
-      { anguloGraus: A as ArmaduraGanchoAngulo, comprimentoRetoM: compReto, raioDobraM },
-      { anguloGraus: A as ArmaduraGanchoAngulo, comprimentoRetoM: compReto, raioDobraM },
+      { anguloGraus: A as ArmaduraGanchoAngulo, comprimentoRetoM: reto, raioDobraM },
+      { anguloGraus: A as ArmaduraGanchoAngulo, comprimentoRetoM: reto, raioDobraM },
     ],
   };
 }
@@ -2974,7 +2981,7 @@ function generateColumn(project: Project, col: Column, type: ColumnType, regras:
         continue;
       }
       const estacoes = estacoesComZonas(lo, hi, regra, 20);
-      const ang = anguloGancho(regra.gancho, ARMADURA_PADROES.ganchoEstriboGraus);
+      const ang = anguloGancho(regra.gancho, stay ? ARMADURA_PADROES.ganchoEstriboCircularGraus : ARMADURA_PADROES.ganchoEstriboGraus);
       const hookLen = ang > 0 ? comprimentoRetoGanchoM(regra.bitolaMm, ang) : 0;
       for (let i = 0; i < estacoes.length; i++) {
         const z = span.z0 + estacoes[i]!;
@@ -5007,10 +5014,10 @@ function generatePileArmorCore(
         continue;
       }
       const R = raioDobraCentroM(regra.bitolaMm, materialOf(regra));
-      const ang = anguloUnicoEstribo(regra, ARMADURA_PADROES.ganchoEstriboGraus);
+      const isSquare = secao === 'quadrada';
+      const ang = anguloUnicoEstribo(regra, isSquare ? ARMADURA_PADROES.ganchoEstriboGraus : ARMADURA_PADROES.ganchoEstriboCircularGraus);
       const hookLen = ang > 0 ? parametrosGancho(regra, ang, 'fim').reto : 0;
       const estacoes = estacoesNaFaixa(zLoEst, zHiEst, regra, 20);
-      const isSquare = secao === 'quadrada';
       if (isSquare) {
         const radEst = d / 2;
         const maxRadCenter = Math.max(0, radius - cover - radEst);

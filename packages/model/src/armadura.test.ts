@@ -208,12 +208,12 @@ describe('armadura: pilar', () => {
       expectFinitePoints(b.pontos);
       // Estribo com cantos arredondados + gancho 135°: caminho maior que o perímetro simples (retângulo 0,142×0,342 = 0,968 m).
       expect(b.comprimentoM).toBeGreaterThan(0.968);
-      expect(b.comprimentoM).toBeCloseTo(1.0753, 2);
+      expect(b.comprimentoM).toBeCloseTo(1.0953, 2); // pontas de 5 cm (a menor ponta reta)
       expect(b.pontos[0]).not.toEqual(b.pontos[b.pontos.length - 1]);
       expect(b.ganchos).toHaveLength(2);
       for (const g of b.ganchos!) {
         expect(g.anguloGraus).toBe(135);
-        expect(g.comprimentoRetoM).toBeCloseTo(5 * 0.008, 9);
+        expect(g.comprimentoRetoM).toBeCloseTo(0.05, 9);
         expect(g.raioDobraM).toBeCloseTo(2.5 * 0.008, 12);
       }
       expect(b.pontos[0]![2]).toBeGreaterThanOrEqual(0.029 - 1e-9);
@@ -713,12 +713,12 @@ describe('armadura: geometria real (dobras, ganchos, camadas e cobrimento pela s
       expect(est.ganchos).toHaveLength(2);
       for (const g of est.ganchos!) {
         expect(g.anguloGraus).toBe(135);
-        expect(g.comprimentoRetoM).toBeCloseTo(5 * 0.008, 9);
+        expect(g.comprimentoRetoM).toBeCloseTo(0.05, 9);
         expect(g.raioDobraM).toBeCloseTo(2.5 * 0.008, 9);
       }
-      expect(distanciaEntre(est.pontos[0]!, est.pontos[1]!)).toBeCloseTo(5 * 0.008, 9);
+      expect(distanciaEntre(est.pontos[0]!, est.pontos[1]!)).toBeCloseTo(0.05, 9);
       const m = est.pontos.length;
-      expect(distanciaEntre(est.pontos[m - 1]!, est.pontos[m - 2]!)).toBeCloseTo(5 * 0.008, 9);
+      expect(distanciaEntre(est.pontos[m - 1]!, est.pontos[m - 2]!)).toBeCloseTo(0.05, 9);
       // Comprimento maior que o perímetro simples do retângulo do estribo (bbox).
       expect(est.comprimentoM).toBeGreaterThan(2 * (maxX - minX + (maxY - minY)));
     }
@@ -996,9 +996,9 @@ describe('armadura: geometria real (dobras, ganchos, camadas e cobrimento pela s
       expect(b.ganchos).toHaveLength(2);
       expect(b.ganchos![0]!.anguloGraus).toBe(135);
       expect(b.comprimentoM).toBeGreaterThan(2 * (maxY - minY + (maxZ - minZ)));
-      expect(distanciaEntre(b.pontos[0]!, b.pontos[1]!)).toBeCloseTo(5 * 0.008, 9);
+      expect(distanciaEntre(b.pontos[0]!, b.pontos[1]!)).toBeCloseTo(0.05, 9);
       const m = b.pontos.length;
-      expect(distanciaEntre(b.pontos[m - 1]!, b.pontos[m - 2]!)).toBeCloseTo(5 * 0.008, 9);
+      expect(distanciaEntre(b.pontos[m - 1]!, b.pontos[m - 2]!)).toBeCloseTo(0.05, 9);
     }
     // Canto do gancho alterna entre estribos consecutivos (coordenadas y/z do início do gancho mudam).
     expect(Math.abs(e0.pontos[0]![1] - est[1]!.pontos[0]![1])).toBeGreaterThan(0.001);
@@ -1484,7 +1484,7 @@ describe('armadura: validação, distribuição simétrica, pilar circular, matr
     }
   });
 
-  it('pilar circular: estribo circular real (raio largura/2 − cob − Øest/2), ganchos de 135° abraçando a mesma barra e longitudinais envolvidos', () => {
+  it('pilar circular: estribo circular real (raio largura/2 − cob − Øest/2), ganchos a 90° abraçando a mesma barra e longitudinais envolvidos', () => {
     const p = createEmptyProject();
     const cover = 0.025;
     const half = 0.15;
@@ -1530,8 +1530,8 @@ describe('armadura: validação, distribuição simétrica, pilar circular, matr
       conferirBarra(est);
       expect(est.ganchos).toHaveLength(2);
       for (const g of est.ganchos!) {
-        expect(g.anguloGraus).toBe(135);
-        expect(g.comprimentoRetoM).toBeCloseTo(5 * dEst, 9);
+        expect(g.anguloGraus).toBe(90);
+        expect(g.comprimentoRetoM).toBeCloseTo(10 * dEst, 9);
         expect(g.raioDobraM).toBeCloseTo(2.5 * dEst, 9);
       }
       const z = est.pontos[0]![2];
@@ -1543,9 +1543,9 @@ describe('armadura: validação, distribuição simétrica, pilar circular, matr
       expect(Math.max(...raios)).toBeCloseTo(Rc, 9);
       expect(raios.every((q) => q <= Rc + 1e-9)).toBe(true);
       expect(raios.filter((q) => Math.abs(q - Rc) < 1e-9).length).toBeGreaterThan(16);
-      // Os dois ganchos dobram em volta da primeira barra da gaiola (45°): ponta reta de 5Ø entrando no núcleo a 45° do
-      // raio, uma de cada lado (num laço circular os ramos chegam em sentidos opostos, então as pontas se cruzam).
-      const compHook = 5 * dEst;
+      // Os dois ganchos dobram a 90° em volta da primeira barra da gaiola (45°): pontas de 10Ø paralelas entrando no
+      // núcleo, uma de cada lado da barra, sem se cruzar (fecho em U).
+      const compHook = 10 * dEst;
       const raioDobra = 2.5 * dEst;
       const u = { x: Math.SQRT1_2, y: Math.SQRT1_2 };
       const centroDobra = { x: (Rc - raioDobra) * u.x, y: (Rc - raioDobra) * u.y };
@@ -1556,13 +1556,13 @@ describe('armadura: validação, distribuição simétrica, pilar circular, matr
       for (const [ponta, dobra] of [[local(0), local(1)], [local(-1), local(-2)]]) {
         const perna = { x: ponta!.x - dobra!.x, y: ponta!.y - dobra!.y };
         expect(Math.hypot(perna.x, perna.y)).toBeCloseTo(compHook, 9);
-        expect(-(perna.x * u.x + perna.y * u.y) / compHook).toBeCloseTo(Math.SQRT1_2, 9);
+        expect(-(perna.x * u.x + perna.y * u.y) / compHook).toBeCloseTo(1, 9);
       }
-      expect(segmentosCruzam2D(local(0), local(1), local(-2), local(-1))).toBe(true);
+      expect(segmentosCruzam2D(local(0), local(1), local(-2), local(-1))).toBe(false);
       const minRaio = Math.min(...raios);
       expect(minRaio).toBeLessThan(Rc - 2 * raioDobra);
-      expect(est.comprimentoM).toBeGreaterThan(2 * Math.PI * Rc + 0.1);
-      expect(est.comprimentoM).toBeLessThan(2 * Math.PI * Rc + 0.2);
+      expect(est.comprimentoM).toBeGreaterThan(2 * Math.PI * Rc + 0.2);
+      expect(est.comprimentoM).toBeLessThan(2 * Math.PI * Rc + 0.25);
       // Os dois ganchos ficam junto ao fechamento (a 45°), por dentro do anel.
       const noSetorFechamento = est.pontos.filter((q) => {
         const rx = q[0] - 1;
@@ -1845,7 +1845,7 @@ describe('armadura: validação, distribuição simétrica, pilar circular, matr
       expect(b.ganchos).toHaveLength(2);
       for (const g of b.ganchos!) {
         expect(g.anguloGraus).toBe(135);
-        expect(g.comprimentoRetoM).toBeCloseTo(5 * 0.008, 9);
+        expect(g.comprimentoRetoM).toBeCloseTo(0.05, 9);
       }
       const zEsperado = b.face === 'superior' ? -inset : -0.4 + inset;
       for (const pt of b.pontos) {
@@ -2403,7 +2403,7 @@ describe('armadura: ganchos por ponta, malhas com ganchos, estribo perimetral de
     expect(b0.ganchos).toHaveLength(2);
     for (const g of b0.ganchos!) {
       expect(g.anguloGraus).toBe(135);
-      expect(g.comprimentoRetoM).toBeCloseTo(5 * 0.008, 9);
+      expect(g.comprimentoRetoM).toBeCloseTo(0.05, 9);
       expect(g.raioDobraM).toBeCloseTo(R8, 9);
     }
     expect(b0.pontos.length).toBeGreaterThan(12);

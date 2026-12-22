@@ -40,6 +40,8 @@ export interface FormaTrechos {
   vertices: Vec2[];
   /** Barra em anel (estribo circular): raio (m) do círculo do eixo da barra; os trechos retos não descrevem a forma. */
   anelRaioM?: number;
+  /** Ângulo do gancho do estribo circular (graus; 0 = anel sem gancho). */
+  anelGanchoGraus?: number;
   /** Caminho real do anel no seu plano (m, centrado no círculo), com os ganchos. */
   anelPontos?: Vec2[];
 }
@@ -199,6 +201,7 @@ export function formaTrechosDaBarra(barra: { pontos: readonly (readonly [number,
     const anel = anelDaBarra(barra);
     if (anel && formaDaBarra(barra as Parameters<typeof formaDaBarra>[0]).codigo === 'estriboCircular') {
       r.anelRaioM = anel.raioM;
+      r.anelGanchoGraus = barra.ganchos?.[0]?.anguloGraus ?? 0;
       r.anelPontos = barra.pontos.map((q) => ({ x: q[anel.eixos[0]]! - anel.centro.x, y: q[anel.eixos[1]]! - anel.centro.y }));
       // C = perímetro do anel + as duas pontas, cada uma com o reto mais o arco inteiro do gancho: o anel dá a volta
       // completa, então não há dobra de canto para absorver parte do arco (diferente do estribo retangular).

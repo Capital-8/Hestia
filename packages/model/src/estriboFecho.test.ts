@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { estriboCircular2D, estriboRetangular2D, comprimentoRetoGanchoM, raioDobraCentroM, FASE_GAIOLA_CIRCULAR } from './armadura.ts';
+import { estriboCircular2D, estriboRetangular2D, comprimentoRetoGanchoM, raioDobraCentroM, ARMADURA_PADROES, FASE_GAIOLA_CIRCULAR, gerarArmaduraEstrutural, validarArmadura, type ArmaduraDef } from './armadura.ts';
+import { createEmptyProject } from './defaults.ts';
+import { makeColumn } from './index.ts';
 import { comprimentoImpressoM, formaTrechosDaBarra } from './formaTrechos.ts';
+
+type Vec = { x: number; y: number };
 
 /** Estribo fechado no plano z = 0, pela mesma geometria do 3D. */
 function barra(bitolaMm: number, W: number, H: number, canto = 3) {
@@ -32,39 +36,54 @@ describe('fecho do estribo em U', () => {
     }
   });
 
-  it('no estribo circular os dois ganchos de 135° abraçam uma barra real, por dentro do anel', () => {
+  it('no estribo circular as duas pontas são paralelas, uma de cada lado da barra real, e não se cruzam', () => {
+    const cruzam = (a: Vec, b: Vec, c: Vec, d: Vec): boolean => {
+      const lado = (p: Vec, q: Vec, r: Vec): number => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+      return lado(a, b, c) * lado(a, b, d) < 0 && lado(c, d, a) * lado(c, d, b) < 0;
+    };
     for (const bitola of [5, 6.3, 8]) {
       const R = raioDobraCentroM(bitola);
-      const reto = comprimentoRetoGanchoM(bitola, 135);
+      const reto = comprimentoRetoGanchoM(bitola, ARMADURA_PADROES.ganchoEstriboCircularGraus);
       const Rc = 0.12;
-      const g = estriboCircular2D(Rc, R, 135, reto, R, FASE_GAIOLA_CIRCULAR).pontos;
+      const g = estriboCircular2D(Rc, R, ARMADURA_PADROES.ganchoEstriboCircularGraus, reto, R, FASE_GAIOLA_CIRCULAR).pontos;
       // barra longitudinal ø12,5 encostada por dentro do anel, na posição do fecho
       const dBarra = 0.0125;
       const raioBarra = Rc - (bitola / 1000 + dBarra) / 2;
-      const barra = { x: raioBarra * Math.cos(FASE_GAIOLA_CIRCULAR), y: raioBarra * Math.sin(FASE_GAIOLA_CIRCULAR) };
       const radial = { x: Math.cos(FASE_GAIOLA_CIRCULAR), y: Math.sin(FASE_GAIOLA_CIRCULAR) };
-      const centro = { x: (Rc - R) * radial.x, y: (Rc - R) * radial.y };
-      expect(Math.hypot(barra.x - centro.x, barra.y - centro.y) + dBarra / 2).toBeLessThanOrEqual(R - bitola / 2000 + 1e-9);
+      const barra = { x: raioBarra * radial.x, y: raioBarra * radial.y };
       const n = g.length;
-      for (const [ponta, dobra] of [[g[0]!, g[1]!], [g[n - 1]!, g[n - 2]!]]) {
-        const perna = { x: ponta!.x - dobra!.x, y: ponta!.y - dobra!.y };
+      const pernas = [[g[0]!, g[1]!], [g[n - 1]!, g[n - 2]!]] as const;
+      const lados: number[] = [];
+      for (const [ponta, dobra] of pernas) {
+        const perna = { x: ponta.x - dobra.x, y: ponta.y - dobra.y };
         const l = Math.hypot(perna.x, perna.y);
         expect(l).toBeCloseTo(reto, 9);
-        // 135° a partir da direção do anel: a ponta entra no núcleo a 45° do raio
-        expect(-(perna.x * radial.x + perna.y * radial.y) / l).toBeCloseTo(Math.SQRT1_2, 9);
+        // 90°: a ponta entra no núcleo na direção do raio, e as duas ficam paralelas
+        expect(-(perna.x * radial.x + perna.y * radial.y) / l).toBeCloseTo(1, 9);
+        const lado = -(ponta.x - barra.x) * radial.y + (ponta.y - barra.y) * radial.x;
+        // a superfície da perna fica fora da barra
+        expect(Math.abs(lado)).toBeGreaterThanOrEqual((dBarra + bitola / 1000) / 2 - 1e-9);
+        lados.push(Math.sign(lado));
       }
+      expect(lados[0]! * lados[1]!).toBe(-1);
+      const afastamento = Math.abs(-(g[n - 1]!.x - g[0]!.x) * radial.y + (g[n - 1]!.y - g[0]!.y) * radial.x);
+      expect(afastamento).toBeCloseTo(2 * R, 9);
+      expect(cruzam(g[0]!, g[1]!, g[n - 1]!, g[n - 2]!)).toBe(false);
     }
   });
 
   it('no estribo circular o C é o anel mais as duas pontas e bate com o caminho 3D', () => {
     for (const bitola of [5, 6.3, 8]) {
       const R = raioDobraCentroM(bitola);
-      const reto = comprimentoRetoGanchoM(bitola, 135);
+      const reto = comprimentoRetoGanchoM(bitola, 90);
       for (const Rc of [0.09, 0.122, 0.25]) {
-        const g = estriboCircular2D(Rc, R, 135, reto, R, FASE_GAIOLA_CIRCULAR);
+        const g = estriboCircular2D(Rc, R, 90, reto, R, FASE_GAIOLA_CIRCULAR);
         const b = { bitolaMm: bitola, pontos: g.pontos.map((q) => [q.x, q.y, 0] as [number, number, number]), ganchos: g.ganchos };
         const f = formaTrechosDaBarra(b)!;
-        const ponta = Math.round((reto + (R * 3 * Math.PI) / 4) * 100);
+        // a ponta não passa do centro da seção
+        const retoUsado = g.ganchos[0]!.comprimentoRetoM;
+        expect(retoUsado).toBeCloseTo(Math.min(reto, Rc - R), 12);
+        const ponta = Math.round((retoUsado + (R * Math.PI) / 2) * 100);
         expect(f.anelRaioM, `ø${bitola} Rc=${Rc}`).toBeCloseTo(Rc, 3);
         expect(f.totalCm).toBe(Math.round(2 * Math.PI * Rc * 100) + 2 * ponta);
         expect(Math.abs(f.totalCm - caminhoM(b.pontos) * 100)).toBeLessThanOrEqual(1.6);
@@ -90,6 +109,33 @@ describe('fecho do estribo em U', () => {
         pontas.add(cm[0]!);
       }
       expect([...pontas], `ø${bitola}`).toHaveLength(1);
+    }
+  });
+});
+
+describe('menor ponta reta de gancho (5 cm)', () => {
+  it('vale para qualquer bitola e ângulo, sem encurtar o que a regra por bitola já pede maior', () => {
+    for (const ang of [90, 135, 180]) {
+      for (const bitola of [4.2, 5, 6.3, 8, 10, 12.5, 16, 25]) {
+        const fator = ang === 135 ? 5 : 10;
+        expect(comprimentoRetoGanchoM(bitola, ang), `ø${bitola} ${ang}`).toBeCloseTo(Math.max(0.05, (fator * bitola) / 1000), 12);
+      }
+      expect(comprimentoRetoGanchoM(10, 0)).toBe(0);
+    }
+  });
+
+  it('projeto com comprimento fixo menor abre sem erro e recalcula com 5 cm; o maior é respeitado', () => {
+    const p = createEmptyProject();
+    const base = p.columnTypes!['ct_conc_20x40']!;
+    for (const [mm, esperado] of [[20, 0.05], [120, 0.12]] as const) {
+      const tipo = { ...base, armadura: [{ papel: 'longitudinal', bitolaMm: 6.3, quantidade: 4, ganchoFim: 90, dobraFimModo: 'fixo', dobraFimMm: mm }] as ArmaduraDef[] };
+      p.columnTypes!['ct_conc_20x40'] = tipo;
+      const col = { ...makeColumn({ id: 'c5', typeId: 'ct_conc_20x40', levelId: 'lv_0', at: { x: 0, y: 0 }, height: 3 }), order: 1 };
+      p.elements.c5 = col;
+      expect(validarArmadura(tipo.armadura)).toEqual([]);
+      const r = gerarArmaduraEstrutural(p, col, tipo);
+      expect(r.avisos).toEqual([]);
+      for (const b of r.barras) expect(b.ganchos!.at(-1)!.comprimentoRetoM).toBeCloseTo(esperado, 9);
     }
   });
 });

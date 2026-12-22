@@ -187,11 +187,14 @@ export function geometriaDaForma(
         addSeg(r + r * Math.cos(a0), r + r * Math.sin(a0), r + r * Math.cos(a1), r + r * Math.sin(a1));
       }
       if (pode135 && r > 0) {
-        const t = r * 0.35;
-        const d1 = Math.SQRT1_2;
-        addSeg(d, r, d - t * d1, r + t * d1);
-        addSeg(d - t * 0.2, r, d - t * d1 - t * 0.2, r + t * d1);
-        ganchos.push({ angulo: 135, at: { x: d, y: r } });
+        // fecho em U: duas pontas a 90° para dentro, paralelas, uma de cada lado da barra abraçada
+        const t = r * 0.55;
+        const b = r * 0.16;
+        for (const lado of [1, -1]) {
+          addArco(d - b, r, b, 0, (lado * Math.PI) / 2, 3);
+          addSeg(d - b, r + lado * b, d - t, r + lado * b);
+        }
+        ganchos.push({ angulo: 90, at: { x: d, y: r } });
       }
       addCota(0, { x: 0, y: r }, { x: d, y: r });
       break;

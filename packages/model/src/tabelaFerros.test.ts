@@ -110,13 +110,14 @@ describe('tabela de ferros: formas, cotas e comprimento desenvolvido', () => {
     expect(formaDaBarra(long)).toMatchObject({ codigo: 'reta', cotasMm: [2938] });
     expect(comprimentoDesenvolvidoM(long)).toBeCloseTo(2.9375, 9);
     expect(formaDaBarra(est)).toMatchObject({ codigo: 'estriboRetangular', cotasMm: [145, 345] });
-    expect(comprimentoDesenvolvidoM(est)).toBeCloseTo(1.047054193209677, 9);
+    expect(comprimentoDesenvolvidoM(est)).toBeCloseTo(1.097054193209677, 9);
     expect(est.ganchos?.every((g) => g.anguloGraus === 135)).toBe(true);
 
     const red = gerarArmaduraEstrutural(s.project, s.project.elements.c2!);
     const circular = red.barras.find((b) => b.papel === 'estribo')!;
     expect(formaDaBarra(circular)).toMatchObject({ codigo: 'estriboCircular', cotasMm: [245] });
-    expect(comprimentoDesenvolvidoM(circular)).toBeCloseTo(0.8780799245730136, 9);
+    expect(comprimentoDesenvolvidoM(circular)).toBeCloseTo(0.9085708923714009, 9);
+    expect(circular.ganchos?.every((g) => g.anguloGraus === 90)).toBe(true); // circular: fecho em U
 
     const laje = gerarArmaduraEstrutural(s.project, s.project.elements.l1!);
     const malha = laje.barras[0]!;
@@ -141,16 +142,16 @@ describe('tabela de ferros: agrupamento, numeração estável e sobrescrita manu
     expect(g).toMatchObject({ marca: 'P1', kind: 'column', pecas: 2 });
     expect(g.posicoes.map((p) => [p.posicao, p.papel, p.quantidade, p.quantidadeTotal, p.comprimentoUnitarioCm])).toEqual([
       ['N1', 'longitudinal', 4, 8, 294],
-      ['N2', 'estribo', 16, 32, 105],
+      ['N2', 'estribo', 16, 32, 110],
     ]);
     expect(g.posicoes[0]!.comprimentoTotalM).toBeCloseTo(23.5, 9);
-    expect(g.posicoes[1]!.comprimentoTotalM).toBeCloseTo(33.50573418270899, 9);
+    expect(g.posicoes[1]!.comprimentoTotalM).toBeCloseTo(35.10573418270899, 9);
     expect(g.volumeConcretoM3).toBeCloseTo(0.48, 9);
     expect(g.areaFormaM2).toBeCloseTo(7.2, 9);
     expect(t.linhas).toHaveLength(2);
     expect(t.linhas.every((l) => l.marca === 'P1' && l.pecas === 2)).toBe(true);
     expect(g.posicoes[0]!.chamada).toBe('4 N1 ø12,5 C=294');
-    expect(g.posicoes[1]!.chamada).toBe('16 N2 ø5,0 c/20 C=105');
+    expect(g.posicoes[1]!.chamada).toBe('16 N2 ø5,0 c/20 C=110');
   });
 
   it('a numeração não muda ao editar outro elemento e a sobrescrita manual fica no elemento', () => {
@@ -186,22 +187,22 @@ describe('tabela de ferros: resumo de aço, volume/fôrma e CSV', () => {
     const bit5 = t.resumo.porBitola.find((b) => b.bitolaMm === 5)!;
     const bit125 = t.resumo.porBitola.find((b) => b.bitolaMm === 12.5)!;
     expect(bit5).toMatchObject({ perdaPct: 0 });
-    expect(bit5.comprimentoTotalM).toBeCloseTo(33.50573418, 7);
-    expect(bit5.pesoBaseKg).toBeCloseTo(5.164386, 5);
-    expect(bit5.pesoKg).toBeCloseTo(5.164386, 5);
+    expect(bit5.comprimentoTotalM).toBeCloseTo(35.10573418, 7);
+    expect(bit5.pesoBaseKg).toBeCloseTo(5.411001, 5);
+    expect(bit5.pesoKg).toBeCloseTo(5.411001, 5);
     expect(bit125.comprimentoTotalM).toBeCloseTo(23.5, 9);
     expect(bit125.pesoBaseKg).toBeCloseTo(22.638488, 5);
     expect(t.resumo.porAco).toHaveLength(1);
     expect(t.resumo.porAco[0]!.material).toBe('CA-50');
-    expect(t.resumo.total.comprimentoTotalM).toBeCloseTo(57.00573418, 7);
-    expect(t.resumo.total.pesoBaseKg).toBeCloseTo(27.802874, 5);
+    expect(t.resumo.total.comprimentoTotalM).toBeCloseTo(58.60573418, 7);
+    expect(t.resumo.total.pesoBaseKg).toBeCloseTo(28.049489, 5);
 
     const comPerda = tabelaFerrosDoProjeto(s.project, { perdaPct: 10 });
     const bit5Perda = comPerda.resumo.porBitola.find((b) => b.bitolaMm === 5)!;
     expect(bit5Perda.perdaPct).toBe(10);
-    expect(bit5Perda.comprimentoTotalM).toBeCloseTo(33.50573418, 7);
-    expect(bit5Perda.pesoKg).toBeCloseTo(5.680824, 5);
-    expect(comPerda.resumo.total.pesoKg).toBeCloseTo(30.583162, 5);
+    expect(bit5Perda.comprimentoTotalM).toBeCloseTo(35.10573418, 7);
+    expect(bit5Perda.pesoKg).toBeCloseTo(5.952101, 5);
+    expect(comPerda.resumo.total.pesoKg).toBeCloseTo(30.854439, 5);
 
     // Volume de concreto e área de fôrma por elemento (viga 15×40 de 5 m: 0,30 m³ e 4,75 m²).
     s.exec({
@@ -221,8 +222,8 @@ describe('tabela de ferros: resumo de aço, volume/fôrma e CSV', () => {
     const linhas = pt.split('\n');
     expect(linhas[0]).toBe('Posição;Ø (mm);Aço;Qtd;Comp. unitário (cm);Comp. total (m);Peso por elemento (kg);Marca;Peças');
     expect(linhas[1]).toBe('N1;12,5;CA-50;4;294;23,5;22,638;P1;2');
-    expect(linhas[2]).toBe('N2;5,0;CA-50;16;105;33,506;5,164;P1;2');
-    expect(linhas).toContain('TOTAL;5,0;;;;33,506;5,164;;');
+    expect(linhas[2]).toBe('N2;5,0;CA-50;16;110;35,106;5,411;P1;2');
+    expect(linhas).toContain('TOTAL;5,0;;;;35,106;5,411;;');
     expect(linhas).toContain('TOTAL;12,5;;;;23,5;22,638;;');
     const en = csvTabelaFerros(s.project, { lang: 'en' });
     expect(en.split('\n')[0]).toBe('Position;Ø (mm);Steel;Qty;Unit length (cm);Total length (m);Weight per element (kg);Mark;Pieces');

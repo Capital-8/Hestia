@@ -205,6 +205,14 @@ export function desenharEstriboCircular(p: Pincel, caminho: readonly Vec2[], cx:
   const bx1 = cx + (maxX - minX) / 2;
   const by1 = yTopo - (maxY - minY);
   p.cotaH(bx0, bx1, by1 - p.m(3.2), `ø${textoCotaMm(d.diametroMm, lang)}`, { abaixo: true });
-  marcarGancho(p, pts, d.anguloGancho, '');
+  // No anel não há canto para o arco do ângulo: o valor vai logo adiante das duas pontas, no núcleo.
+  if (d.anguloGancho > 0 && pts.length > 3) {
+    const a = pts[0]!;
+    const b = pts[pts.length - 1]!;
+    const perna = { x: a.x - pts[1]!.x, y: a.y - pts[1]!.y };
+    const l = Math.hypot(perna.x, perna.y) || 1;
+    const q = { x: (a.x + b.x) / 2 + (perna.x / l) * p.m(3), y: (a.y + b.y) / 2 + (perna.y / l) * p.m(3) };
+    p.texto({ x: q.x, y: q.y - p.m(E.texto.notaMm * 0.37) }, `${d.anguloGancho}°`, { fontMm: E.texto.notaMm, center: true });
+  }
   return { yMin: by1 - p.m(3.2) - p.m(E.texto.corpoMm + 1.5) };
 }

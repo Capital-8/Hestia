@@ -41,7 +41,7 @@ export function desenharFormaNaCelula(p: Pincel, f: FormaTrechos | null, box: Ca
     // Estribo circular: o caminho real (anel e ganchos) reduzido à célula, com o diâmetro.
     const r = Math.min(h / 2 - 1.2, 4.6);
     const c = { x: box.x0 + w * 0.32, y: box.y0 + h / 2 };
-    const e = anelEsquematico(r, 0, 0, 1, 2);
+    const e = anelEsquematico(r, 0, 0, 1.1, 2.6, f.anelGanchoGraus ?? 0);
     p.linha(papel, e.pts.map((q) => ({ x: X(c.x + q.x), y: Y(c.y - q.y) })));
     p.texto({ x: X(c.x + r + 2), y: Y(c.y + FONTE_MM * 0.37) }, `ø${Math.round(f.anelRaioM * 2000) / 10}`.replace('.', ','), { fontMm: FONTE_MM });
     return;

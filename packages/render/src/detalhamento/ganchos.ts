@@ -70,7 +70,7 @@ export function desenharGanchosDe(bitolas: readonly number[], c: { lang: Lang; p
   const p = new Pincel(ESCALA_GANCHOS, c.perfil);
   const ref = (bitolas[bitolas.length - 1] ?? 10) / 1000;
   const ganchos: Array<[number, string, string | null]> = [
-    [90, 'a', null],
+    [90, 'a', tx(c.lang, 'ganchoEstriboCircular')],
     [135, 'b', tx(c.lang, 'ganchoEstribo')],
     [180, 'c', tx(c.lang, 'ganchoLaje')],
   ];
