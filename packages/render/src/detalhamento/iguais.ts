@@ -18,6 +18,7 @@ import {
 } from '@hestia/model';
 import { pilhaDoPilar } from './pilarPilha.ts';
 import { apoiosDaViga } from './vigaDados.ts';
+import { marcasDeExibicao } from './marcas.ts';
 
 export interface GrupoIguais {
   /** Peças do grupo, na ordem natural das marcas; a primeira é a representante. */
@@ -29,8 +30,12 @@ export interface GrupoIguais {
 const COLATOR = new Intl.Collator('pt', { numeric: true, sensitivity: 'base' });
 export const compararMarcas = (a: string, b: string): number => COLATOR.compare(a, b);
 
-/** Marca estrutural exibida: `marca`, depois `mark`, depois o id. */
-export function marcaDaPeca(e: ElementoEstrutural): string {
+/** Marca estrutural exibida: `marca`, depois `mark`, depois a automática do projeto (ou o id sem projeto). */
+export function marcaDaPeca(e: ElementoEstrutural, project?: Project): string {
+  if (project) {
+    const auto = marcasDeExibicao(project).get(e.id);
+    if (auto) return auto;
+  }
   const marca = typeof e.marca === 'string' ? e.marca.trim() : '';
   if (marca !== '') return marca;
   const mark = typeof (e as { mark?: unknown }).mark === 'string' ? (e as { mark: string }).mark.trim() : '';
@@ -41,9 +46,9 @@ export function marcaDaPeca(e: ElementoEstrutural): string {
 export function marcaDeTitulo(project: Project, e: ElementoEstrutural): string {
   if (isColumn(e)) {
     const pilha = pilhaDoPilar(project, e);
-    if (pilha.length > 1) return marcaDaPeca(pilha[0]!.coluna);
+    if (pilha.length > 1) return marcaDaPeca(pilha[0]!.coluna, project);
   }
-  return marcaDaPeca(e);
+  return marcaDaPeca(e, project);
 }
 
 const mm = (v: number): number => Math.round(v * 1000);

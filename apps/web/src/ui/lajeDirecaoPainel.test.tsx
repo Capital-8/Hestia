@@ -29,6 +29,7 @@ import { editor } from '../editor/controller.ts';
 import { I18N, useI18n } from '../editor/i18n.ts';
 import { useUi } from '../editor/state.ts';
 import { Properties } from './Properties.tsx';
+import { grausDoCampoAngulo } from './SlabProperties.tsx';
 
 const reactReal = createRequire(import.meta.url)('react') as typeof React;
 const useSesOriginal = reactReal.useSyncExternalStore;
@@ -115,6 +116,49 @@ describe('propriedades da laje: direção da armadura', () => {
     expect(opcoesDoSelect(sViga).find((o) => o.selecionada)?.valor).toBe('alinhada');
     expect(sViga).toContain('Viga V1');
     expect(sViga).toContain(texto('prd_btn_dir_pick_again'));
+  });
+
+  it('escolher alinhada mantém a opção, mostra o botão e arma a escolha; cancelar volta ao valor anterior', () => {
+    cenario();
+    useUi.setState({ direcaoPick: 's' });
+    let s = html();
+    expect(opcoesDoSelect(s).find((o) => o.selecionada)?.valor).toBe('alinhada');
+    expect(s).toContain(texto('prd_btn_dir_pick'));
+    expect(s).toContain(texto('prd_msg_dir_pick_hint'));
+
+    // Esc limpa só a escolha pendente: a laje continua no valor anterior (ângulo 30°).
+    cenario({ modo: 'angulo', graus: 30 });
+    useUi.setState({ direcaoPick: 's' });
+    s = html();
+    expect(opcoesDoSelect(s).find((o) => o.selecionada)?.valor).toBe('alinhada');
+    expect(s).not.toContain('id="p-slab-dir-angle"');
+    useUi.setState({ direcaoPick: null });
+    s = html();
+    expect(opcoesDoSelect(s).find((o) => o.selecionada)?.valor).toBe('angulo');
+    expect(s).toContain('id="p-slab-dir-angle"');
+    expect(s).toContain('value="30');
+  });
+
+  it('alinhar a uma viga mantém a opção, mostra a referência e o botão', () => {
+    cenario({ modo: 'viga', vigaId: 'v', graus: 0 });
+    const s = html();
+    expect(opcoesDoSelect(s).find((o) => o.selecionada)?.valor).toBe('alinhada');
+    expect(s).toContain('Viga V1');
+    expect(s).toContain(texto('prd_btn_dir_pick_again'));
+  });
+
+  it('o rótulo de alinhada cabe no painel estreito nos sete idiomas', () => {
+    for (const lang of ['pt', 'en', 'es', 'de', 'fr', 'it', 'pl'] as const) {
+      const rotulo = String((I18N[lang] as unknown as Record<string, string>).prd_opt_dir_alinhada);
+      expect(rotulo.length, lang).toBeLessThanOrEqual(13);
+    }
+  });
+
+  it('o ângulo digitado em graus é arredondado na conversão de radianos', () => {
+    expect(grausDoCampoAngulo((30 * Math.PI) / 180)).toBe(30);
+    expect(grausDoCampoAngulo((90 * Math.PI) / 180)).toBe(90);
+    expect(grausDoCampoAngulo((45.5 * Math.PI) / 180)).toBe(45.5);
+    expect(grausDoCampoAngulo((180 * Math.PI) / 180)).toBe(0);
   });
 
   it('textos novos existem nos sete idiomas', () => {

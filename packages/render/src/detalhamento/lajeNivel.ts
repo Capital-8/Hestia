@@ -12,6 +12,7 @@ import { direcaoDoGrupo, malhasPorDirecao } from './sapataContexto.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
 import type { DesenhoDetalhe, DetalheElemento, OpcoesDetalhe } from './tipos.ts';
 import { opcoesComEscalasDoProjeto } from './escalasDetalhamento.ts';
+import { marcaDaPeca } from './iguais.ts';
 
 const E = ESTILO_DESENHO_DETALHAMENTO;
 
@@ -92,7 +93,7 @@ interface LajeDoNivel {
   origem: Vec2;
 }
 
-const marcaDe = (e: { marca?: string; mark?: string; id: string }): string => e.marca ?? (e.mark ? e.mark : e.id);
+const marcaDe = (project: Project, e: Parameters<typeof marcaDaPeca>[0]): string => marcaDaPeca(e, project);
 
 const ehSuperior = (b: BarraLocal): boolean => b.barra.face === 'superior' || (b.barra.face !== 'inferior' && b.pts.reduce((a, q) => a + q.z, 0) / b.pts.length > 0.06);
 
@@ -266,7 +267,7 @@ function desenharFace(project: Project, lajes: readonly LajeDoNivel[], vigas: re
       ? [cotas.inicio, cotas.principal, cotas.fim].filter((v): v is number => v !== undefined).map((v) => textoTrecho(v, lang)).join(' + ')
       : '';
     // A numeração é a de cada laje (a das tabelas dela): com mais de uma laje na planta, o trecho diz de qual é.
-    const trechoTxt = lajes.length > 1 ? [somaTrechos, marcaDe(l.c.slab)].filter(Boolean).join('  ·  ') : somaTrechos;
+    const trechoTxt = lajes.length > 1 ? [somaTrechos, marcaDe(project, l.c.slab)].filter(Boolean).join('  ·  ') : somaTrechos;
     const larg = p.m(Math.max(larguraTextoMm(txt, E.texto.corpoMm), larguraTextoMm(trechoTxt, E.texto.notaMm)));
     let escolhido: { s: number; caixa: Caixa; cruzadas: number } | null = null;
     // Barra curta ou toda atravessada: o texto pode sair pela ponta dela, na mesma linha.
@@ -345,7 +346,7 @@ function desenharFace(project: Project, lajes: readonly LajeDoNivel[], vigas: re
       if (lugar) break;
     }
     const q = loc(lugar ?? { x: minX + (maxX - minX) * 0.18, y: minY + (maxY - minY) * 0.82 });
-    p.texto(q, marcaDe(l.c.slab), { center: true });
+    p.texto(q, marcaDe(project, l.c.slab), { center: true });
     p.texto({ x: q.x, y: q.y - p.m(E.texto.corpoMm * 1.2) }, `${tx(lang, 'espessura')}=${textoCotaMm(l.c.espessura * 1000, lang)}`, { center: true, fontMm: E.texto.notaMm });
   }
 

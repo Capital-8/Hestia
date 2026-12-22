@@ -5,6 +5,7 @@ import type { ContextoLaje } from './laje.ts';
 import { Pincel } from './pincel.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
 import type { DesenhoDetalhe } from './tipos.ts';
+import { marcaDaPeca } from './iguais.ts';
 
 const E = ESTILO_DESENHO_DETALHAMENTO;
 const MARGEM_M = 1.2;
@@ -37,7 +38,7 @@ export function desenharPlantaGeralLaje(project: Project, c: ContextoLaje): Dese
   p.linha('contorno-concreto', slab.boundary.map(loc), { closed: true });
   const rotulo = (s: Slab, h: number): void => {
     const q = centro(s.boundary.map(loc));
-    p.texto({ x: q.x, y: q.y + p.m(1) }, s.marca ?? (s.mark || s.id), { center: true });
+    p.texto({ x: q.x, y: q.y + p.m(1) }, marcaDaPeca(s, project), { center: true });
     p.texto({ x: q.x, y: q.y - p.m(E.texto.corpoMm * 0.9) }, `${tx(lang, 'espessura')}=${textoCotaMm(h * 1000, lang)}`, { center: true, fontMm: E.texto.notaMm });
   };
   rotulo(slab, c.espessura);
@@ -64,7 +65,7 @@ export function desenharPlantaGeralLaje(project: Project, c: ContextoLaje): Dese
     const maior = dentro(s.boundary).sort((a, b) => b.length - a.length)[0];
     if (maior) {
       const q = centro(maior);
-      p.texto({ x: q.x, y: q.y + p.m(1) }, s.marca ?? (s.mark || s.id), { center: true });
+      p.texto({ x: q.x, y: q.y + p.m(1) }, marcaDaPeca(s, project), { center: true });
       p.texto({ x: q.x, y: q.y - p.m(E.texto.corpoMm * 0.9) }, `${tx(lang, 'espessura')}=${textoCotaMm(h * 1000, lang)}`, { center: true, fontMm: E.texto.notaMm });
     }
   }
@@ -77,7 +78,7 @@ export function desenharPlantaGeralLaje(project: Project, c: ContextoLaje): Dese
     const partes = dentro(ret);
     for (const parte of partes) p.linha('contorno-concreto', parte, { closed: true });
     const maior = partes.sort((a, b) => b.length - a.length)[0];
-    if (maior) rotulosDeViga.push({ anel: maior, nome: v.marca ?? (v.mark || v.id) });
+    if (maior) rotulosDeViga.push({ anel: maior, nome: marcaDaPeca(v, project) });
   }
   // Marcas das vigas FORA das linhas: ao lado do trecho (viga deitada: acima; em pé: à esquerda, texto na vertical),
   // deslizando ao longo da própria viga quando outra marca já ocupa o lugar.

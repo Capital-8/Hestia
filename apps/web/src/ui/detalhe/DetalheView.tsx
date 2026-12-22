@@ -260,7 +260,7 @@ export function DetalheView({ elementId }: { elementId: string }): ReactElement 
   const el = project.elements[elementId];
   const detalhavel = !virtual && ehElementoDetalhavel(el) ? el : null;
   const tipo = detalhavel ? tipoDetalhavelDoElemento(project, detalhavel) : null;
-  const marca = virtual ? (rotuloVirtual(project, elementId, lang) ?? elementId) : detalhavel ? marcaDoElementoDetalhavel(detalhavel) : elementId;
+  const marca = virtual ? (rotuloVirtual(project, elementId, lang) ?? elementId) : detalhavel ? marcaDoElementoDetalhavel(detalhavel, project) : elementId;
   const iguais = detalhavel ? gruposDePecasIguais(project).porId.get(elementId) : undefined;
   const configEscalas = detalhavel ? configuracaoEscalasDaPeca(project, elementId) : undefined;
   const chaveEscalas = detalhavel

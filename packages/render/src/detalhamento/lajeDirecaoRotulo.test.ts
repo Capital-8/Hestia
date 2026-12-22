@@ -12,6 +12,8 @@ function projeto(graus: number): Project {
     armadura: [
       { papel: 'malha', face: 'inferior', bitolaMm: 8, espacamentoCm: 20, direcao: 'x' },
       { papel: 'malha', face: 'inferior', bitolaMm: 6.3, espacamentoCm: 15, direcao: 'y' },
+      { papel: 'malha', face: 'superior', bitolaMm: 8, espacamentoCm: 20, direcao: 'x' },
+      { papel: 'malha', face: 'superior', bitolaMm: 6.3, espacamentoCm: 15, direcao: 'y' },
     ],
   };
   const base = { ...makeSlab({ id: 'l', typeId: 'ls_mac12', levelId: 'lv_0', boundary: [{ x: 0, y: 0 }, { x: 5, y: 0 }, { x: 5, y: 3 }, { x: 0, y: 3 }] }), order: 1, marca: 'L1' } as Slab;
@@ -22,35 +24,37 @@ function projeto(graus: number): Project {
 }
 
 const plantas = (p: Project) => detalharLaje(p, 'l', OPC).desenhos.filter((d) => /^planta-(positiva|negativa)-/.test(d.id));
-const corteLabels = (p: Project) => detalharLaje(p, 'l', OPC).desenhos.filter((d) => /^corte-/.test(d.id)).flatMap((d) => d.lista.labels.map((l) => l.text));
+const labels = (p: Project) => detalharLaje(p, 'l', OPC).desenhos.flatMap((d) => d.lista.labels.map((l) => l.text));
 
-describe('rótulo da planta e do corte segue a regra, não o quadro girado', () => {
-  it('direção 0° e 30°: a regra X corre no eixo u e é rotulada DIREÇÃO X', () => {
-    for (const graus of [0, 30]) {
-      const ps = plantas(projeto(graus));
-      expect(ps).toHaveLength(2);
-      for (const d of ps) expect(d.titulo).toContain(d.id!.endsWith('-x') ? 'DIREÇÃO X' : 'DIREÇÃO Y');
-      expect(corteLabels(projeto(graus)).join('|')).toContain('(inf. X)');
-      expect(corteLabels(projeto(graus)).join('|')).toContain('(inf. Y)');
+describe('rótulo da planta e do corte mostra a direção real das barras no desenho', () => {
+  it.each([0, 90, 180])('direção %i°: eixo X/Y pelo eixo em que as barras correm, nas duas faces', (graus) => {
+    const p = projeto(graus);
+    const ps = plantas(p);
+    expect(ps).toHaveLength(4);
+    for (const d of ps) {
+      // O sufixo do id é o eixo do desenho em que a barra corre (x = horizontal/u; y = vertical/v).
+      if (d.id.endsWith('-x')) {
+        expect(d.titulo, d.id).toContain('DIREÇÃO X');
+        expect(d.titulo, d.id).not.toContain('DIREÇÃO Y');
+      } else {
+        expect(d.titulo, d.id).toContain('DIREÇÃO Y');
+        expect(d.titulo, d.id).not.toContain('DIREÇÃO X');
+      }
     }
+    const todos = labels(p).join('|');
+    for (const face of ['inf', 'sup']) for (const eixo of ['X', 'Y']) expect(todos, `${graus}° ${face} ${eixo}`).toContain(`(${face}. ${eixo})`);
   });
 
-  it('direção 90°: giro zero, a regra X corre no eixo v e as plantas saem rotuladas DIREÇÃO X; o eixo u é a regra Y', () => {
-    const ps = plantas(projeto(90));
-    expect(ps).toHaveLength(2);
-    const porEixo = new Map(ps.map((d) => [d.id!, d.titulo]));
-    // O tipo só tem malha inferior: a planta u é a regra Y e a planta v é a regra X.
-    expect(porEixo.get('planta-positiva-y')).toContain('DIREÇÃO X');
-    expect(porEixo.get('planta-positiva-x')).toContain('DIREÇÃO Y');
-    expect([...porEixo.values()].filter((t) => t.includes('DIREÇÃO Y'))).toHaveLength(1);
-  });
-
-  it('direção 120°: giro 30°, a regra X corre no eixo v do quadro girado e mantém o rótulo DIREÇÃO X', () => {
-    const ps = plantas(projeto(120));
-    expect(ps).toHaveLength(2);
-    for (const d of ps) expect(d.titulo).toContain(d.id!.endsWith('-y') ? 'DIREÇÃO X' : 'DIREÇÃO Y');
-    const labels = corteLabels(projeto(120)).join('|');
-    expect(labels).toContain('(inf. X)');
-    expect(labels).toContain('(inf. Y)');
+  it.each([30, 120])('direção intermediária %i°: título e chamadas indicam o ângulo real de cada barra', (graus) => {
+    const p = projeto(graus);
+    const ps = plantas(p);
+    expect(ps).toHaveLength(4);
+    for (const d of ps) {
+      if (d.id.endsWith('-x')) expect(d.titulo, d.id).toContain('DIREÇÃO 30°');
+      else expect(d.titulo, d.id).toContain('DIREÇÃO 120°');
+    }
+    for (const face of ['inf', 'sup']) for (const ang of ['30°', '120°']) expect(labels(p).join('|')).toContain(`(${face}. ${ang})`);
+    expect(labels(p).join('|')).not.toContain('(inf. X)');
+    expect(labels(p).join('|')).not.toContain('(sup. X)');
   });
 });

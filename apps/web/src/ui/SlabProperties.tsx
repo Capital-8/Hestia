@@ -42,6 +42,11 @@ export const realArea = (s: Slab, planArea: number = slabArea(s)): number => {
   return planArea * Math.sqrt(1 + g * g);
 };
 
+/** Ângulo digitado no campo (radianos) de volta para graus, arredondado para não gravar 29,999999999999996. */
+export function grausDoCampoAngulo(rad: number): number {
+  return normalizarGrausDirecao(Math.round(((rad * 180) / Math.PI) * 1e6) / 1e6);
+}
+
 /** Área em planta resolvida (com as aberturas de escada) de cada laje; a que não resolve cai na área crua. */
 export function resolvedPlanAreas(p: Project, slabs: Slab[]): Map<Id, number> {
   const levels = [...new Set(slabs.map((s) => s.levelId))];
@@ -68,12 +73,14 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
   const hasSlope = slabs.some((s) => s.slope !== null);
   const comments = common(slabs, (s) => s.comments);
   const single = slabs.length === 1 ? slabs[0]! : null;
+  const dirPickActive = useUi((s) => single !== null && s.direcaoPick === single.id);
   const type = typeId.mixed ? null : p.slabTypes[typeId.value];
   const dirModeOf = (s: Slab): 'projeto' | 'automatica' | 'alinhada' | 'angulo' =>
     !s.direcaoArmadura ? 'projeto' : s.direcaoArmadura.modo === 'borda' || s.direcaoArmadura.modo === 'viga' ? 'alinhada' : s.direcaoArmadura.modo;
   const dirMode = common(slabs, dirModeOf);
+  // Ao escolher "Alinhada" no seletor a referência ainda não foi gravada: a opção fica visível enquanto a escolha está armada.
+  const dirModeVisivel = dirPickActive && !dirMode.mixed ? 'alinhada' : dirMode.value;
   const dirAngle = common(slabs, (s) => (s.direcaoArmadura?.modo === 'angulo' ? s.direcaoArmadura.graus ?? 0 : grausDirecaoLaje(p, s)));
-  const dirPickActive = useUi((s) => single !== null && s.direcaoPick === single.id);
   const dirAlvo = single?.direcaoArmadura;
   const dirViga = dirAlvo?.modo === 'viga' && dirAlvo.vigaId ? p.elements[dirAlvo.vigaId] : undefined;
   const dirVigaNome = dirViga ? ((dirViga as { marca?: string }).marca?.trim() || (dirViga as { mark?: string }).mark?.trim() || dirViga.id) : '';
@@ -87,13 +94,14 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
     useUi.setState({ direcaoPick: single.id, status: { key: 'prd_msg_dir_pick_hint' } });
   };
   const mudarDirecao = (v: string): void => {
+    if (v === 'alinhada') { armarDirecaoPick(); return; }
+    if (single && useUi.getState().direcaoPick === single.id) useUi.setState({ direcaoPick: null, status: '' });
     if (v === 'projeto') { patch(ids, { direcaoArmadura: undefined }); return; }
     if (v === 'automatica') { patch(ids, { direcaoArmadura: { modo: 'automatica' } }); return; }
     if (v === 'angulo') {
       patch(ids, { direcaoArmadura: { modo: 'angulo', graus: normalizarGrausDirecao(single ? grausDirecaoLaje(p, single) : 0) } });
       return;
     }
-    if (v === 'alinhada') armarDirecaoPick();
   };
   const slabKey = slabs.map((s) => `${s.id}:${s.levelId}`).join(',');
   // A lista `slabs` é nova a cada render do painel; a chave por ids/níveis é o que identifica a seleção (senão o memo nunca valeria).
@@ -143,7 +151,7 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
           <Lista
             id="p-slab-dir"
             ariaLabel={t('prd_fld_slab_reinforcement_direction')}
-            value={dirMode.mixed ? '' : dirMode.value}
+            value={dirMode.mixed ? '' : dirModeVisivel}
             opcoes={[
               ...(dirMode.mixed ? [{ valor: '', rotulo: t('prd_opt_varied') }] : []),
               { valor: 'projeto', rotulo: t('prd_opt_dir_projeto') },
@@ -154,18 +162,18 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
             onChange={mudarDirecao}
           />
         </Row>
-        {dirMode.value === 'angulo' && !dirMode.mixed ? (
+        {dirModeVisivel === 'angulo' && !dirMode.mixed ? (
           <Row label={t('prd_fld_dir_angle')} htmlFor="p-slab-dir-angle">
             <NumField
               id="p-slab-dir-angle"
               value={(dirAngle.value * Math.PI) / 180}
               mixed={dirAngle.mixed}
               quantity="angle"
-              onCommit={(v) => patch(ids, { direcaoArmadura: { modo: 'angulo', graus: normalizarGrausDirecao((v * 180) / Math.PI) } })}
+              onCommit={(v) => patch(ids, { direcaoArmadura: { modo: 'angulo', graus: grausDoCampoAngulo(v) } })}
             />
           </Row>
         ) : null}
-        {dirMode.value === 'alinhada' ? (
+        {dirModeVisivel === 'alinhada' && !dirMode.mixed ? (
           <>
             <Row label={t('prd_fld_dir_target')}>
               <span className="val">{dirAlvoTexto || t('prd_msg_dir_no_target')}</span>

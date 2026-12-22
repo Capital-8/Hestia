@@ -24,12 +24,16 @@ function projeto(giro: number): Project {
 const textosDe = (d: { desenhos: readonly { id: string; lista: { labels: readonly { text: string }[] } }[] }): string[][] =>
   d.desenhos.filter((x) => /^(planta-|nivel-|corte-)/.test(x.id)).map((x) => [x.id, ...x.lista.labels.map((l) => l.text).sort()]);
 
+/** Os rótulos de direção mudam com o ângulo (30° mostra 30°/120°); o resto das chamadas tem de ser igual. */
+const semRotuloDirecao = (t: string): string =>
+  t.replace(/DIREÇÃO (?:X|Y|\d+(?:[.,]\d+)?°)/g, 'DIREÇÃO').replace(/\((inf|sup)\. (?:X|Y|\d+(?:[.,]\d+)?°)\)/g, '($1.)');
+
 describe('detalhamento da laje com direção definida', () => {
   it('laje girada 30 graus e alinhada à borda sai com as mesmas chamadas da laje reta', () => {
     const [reta, girada] = [projeto(0), projeto(30)];
     const esperado = textosDe(detalharLaje(reta, 'l', OPC)).filter(([id]) => /positiva|negativa|corte/.test(id!));
     expect(esperado.length).toBeGreaterThan(1);
-    expect(textosDe(detalharLaje(girada, 'l', OPC)).filter(([id]) => /positiva|negativa|corte/.test(id!))).toEqual(esperado);
+    expect(textosDe(detalharLaje(girada, 'l', OPC)).filter(([id]) => /positiva|negativa|corte/.test(id!)).map((l) => l.map(semRotuloDirecao))).toEqual(esperado.map((l) => l.map(semRotuloDirecao)));
     const nivel = textosDe(detalharArmacaoDoNivel(reta, 'lv_0', OPC));
     expect(nivel.length).toBeGreaterThan(0);
     expect(textosDe(detalharArmacaoDoNivel(girada, 'lv_0', OPC)).map((l) => l.filter((t) => / N\d/.test(t) || /^N\d/.test(t)))).toEqual(nivel.map((l) => l.filter((t) => / N\d/.test(t) || /^N\d/.test(t))));

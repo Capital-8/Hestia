@@ -36,6 +36,15 @@ describe('escolher borda ou viga da direção da armadura pelo desenho', () => {
     expect(useUi.getState().direcaoPick).toBeNull();
   });
 
+  it('Esc ao alinhar devolve a direção anterior (ângulo 30°) sem gravar', () => {
+    editor.store.exec({ type: 'updateElements', ids: ['s'], patch: { direcaoArmadura: { modo: 'angulo', graus: 30 } } });
+    useUi.setState({ direcaoPick: 's' });
+    expect(editor.key({ key: 'Escape', ctrlKey: false, metaKey: false, shiftKey: false, altKey: false } as KeyboardEvent)).toBe(true);
+    expect(useUi.getState().direcaoPick).toBeNull();
+    expect((laje().direcaoArmadura as { modo: string; graus: number }).modo).toBe('angulo');
+    expect((laje().direcaoArmadura as { modo: string; graus: number }).graus).toBe(30);
+  });
+
   it('no 3D o clique num elemento atingido que é viga usa a viga como referência', () => {
     useUi.setState({ view: '3d', direcaoPick: 's' });
     editor.pointer('click', clique(2, 1, { hit3d: 'v' }));
