@@ -17,6 +17,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import {
+  footingPolygon,
   type ElementTag,
   atribuicoesDeMarcasTabelaFerros,
   projectSheets,
@@ -372,7 +373,7 @@ export function gerarEstrutura(base: Project): ResultadoEstrutura {
         const m = { x: e.a.x + u.x * meio, y: e.a.y + u.y * meio };
         const horizontal = Math.abs(u.x) >= Math.abs(u.y);
         at = horizontal ? { x: m.x, y: m.y + 0.24 } : { x: m.x - 0.24, y: m.y };
-      } else if (e.kind === 'slab' && e.levelId === levelId && e.boundary.length > 0 && store.project.slabTypes[e.typeId]?.estrutural === true) {
+      } else if (e.kind === 'slab' && e.levelId === levelId && e.boundary.length > 0 && store.project.slabTypes[e.typeId]?.estrutural === true && !lajeForaDaPlanta(store.project, e, levelId)) {
         at = { x: e.boundary.reduce((a, q) => a + q.x, 0) / e.boundary.length, y: e.boundary.reduce((a, q) => a + q.y, 0) / e.boundary.length };
       }
       if (!at) continue;
@@ -417,16 +418,25 @@ export interface PranchaCriada { id: string; numero: string; nome: string; vista
 const HOJE = new Date(2026, 11, 21);
 
 /** Quadro (mm de papel em 1:50) que mostra a obra do nível e as cotas da planta; `centro` = onde cai o centro do nível. */
+/** Laje solta, fora da malha de vigas do nível (passeio de acesso): a marca dela ficaria no vazio da planta. */
+function lajeForaDaPlanta(p: Project, laje: { boundary: { x: number; y: number }[] }, levelId: string): boolean {
+  const pontos = Object.values(p.elements).flatMap((e) => (e.kind === 'beam' && e.levelId === levelId ? [e.a, e.b] : []));
+  if (pontos.length === 0) return false;
+  const cx = laje.boundary.reduce((s, q) => s + q.x, 0) / laje.boundary.length;
+  const cy = laje.boundary.reduce((s, q) => s + q.y, 0) / laje.boundary.length;
+  return cx < Math.min(...pontos.map((q) => q.x)) - 0.3 || cx > Math.max(...pontos.map((q) => q.x)) + 0.3 || cy < Math.min(...pontos.map((q) => q.y)) - 0.3 || cy > Math.max(...pontos.map((q) => q.y)) + 0.3;
+}
+
 function quadroDaPlanta(p: Project, levelId: string, planId: string): { w: number; h: number; centro: { x: number; y: number } } {
   // o que a planta mostra: estrutura e paredes do nível (o beiral do telhado não conta)
   const pontos: { x: number; y: number }[] = [];
   for (const e of Object.values(p.elements)) {
     if (!('levelId' in e) || e.levelId !== levelId) continue;
     if (e.kind === 'beam') pontos.push(e.a, e.b);
-    else if (e.kind === 'column') pontos.push(e.at);
-    else if (e.kind === 'footing') pontos.push({ x: e.at.x - 0.9, y: e.at.y - 0.9 }, { x: e.at.x + 0.9, y: e.at.y + 0.9 });
+    else if (e.kind === 'column') pontos.push(e.at, { x: e.at.x + 0.65, y: e.at.y + 0.4 }); // a marca fica acima e à direita
+    else if (e.kind === 'footing') pontos.push(...footingPolygon(e, p.footingTypes![e.typeId]!));
     // a laje não é desenhada na forma: só a marca dela, no centro
-    else if (e.kind === 'slab' && e.boundary.length > 0) pontos.push({ x: e.boundary.reduce((s, q) => s + q.x, 0) / e.boundary.length, y: e.boundary.reduce((s, q) => s + q.y, 0) / e.boundary.length - 0.3 });
+    else if (e.kind === 'slab' && e.boundary.length > 0 && !lajeForaDaPlanta(p, e, levelId)) pontos.push({ x: e.boundary.reduce((s, q) => s + q.x, 0) / e.boundary.length, y: e.boundary.reduce((s, q) => s + q.y, 0) / e.boundary.length - 0.3 });
   }
   for (const d of (p.planViews ?? []).find((v) => v.id === planId)?.annotations?.dimensions ?? []) {
     pontos.push({ x: d.a.x - 0.4, y: d.a.y - 0.4 }, d.b);
@@ -437,8 +447,8 @@ function quadroDaPlanta(p: Project, levelId: string, planId: string): { w: numbe
   const minY = Math.min(...ys) - 0.15;
   const nivel = levelBox(p, levelId)!;
   return {
-    w: (Math.max(...xs) + 0.65 - minX) * 20,
-    h: (Math.max(...ys) + 0.4 - minY) * 20,
+    w: (Math.max(...xs) + 0.15 - minX) * 20,
+    h: (Math.max(...ys) + 0.15 - minY) * 20,
     centro: { x: ((nivel.minX + nivel.maxX) / 2 - minX) * 20, y: ((nivel.minY + nivel.maxY) / 2 - minY) * 20 },
   };
 }
@@ -477,7 +487,8 @@ export function gerarPranchas(base: Project): { project: Project; pranchas: Pran
     tenta(nome, () => {
       // a planta entra em 1:50 com o quadro abrindo até as cotas, na menor folha em que isso cabe
       const quadro = quadroDaPlanta(store.project, levelId, planId);
-      const size = quadro.w <= 400 && quadro.h <= 525 ? 'A2' : 'A1';
+      console.log('quadro', numero, Math.round(quadro.w), Math.round(quadro.h));
+      const size = quadro.w <= 404 && quadro.h <= 525 ? 'A2' : 'A1';
       const id = folha(numero, nome, size, 'portrait');
       insertViewsWithMode(store, id, [{ kind: 'plan', levelId, planId }], 'auto');
       const vp = sheetOf(store.project, id)!.viewports[0]!;
