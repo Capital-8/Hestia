@@ -63,6 +63,7 @@ export function adicionarKeyframeDaCamera(
   opts: {
     name?: string;
     hour?: number;
+    date?: string;
     focusDistanceM?: number;
     apertureFStop?: number;
     duracaoPadraoS?: number;
@@ -83,6 +84,7 @@ export function adicionarKeyframeDaCamera(
     transition: 'smooth',
     camera: cloneCamera(camera),
     ...(opts.hour !== undefined ? { hour: opts.hour } : {}),
+    ...(opts.date !== undefined ? { date: opts.date } : {}),
     ...(opts.focusDistanceM !== undefined ? { focusDistanceM: opts.focusDistanceM } : {}),
     ...(opts.apertureFStop !== undefined ? { apertureFStop: opts.apertureFStop } : {}),
     ...(opts.thumb ? { thumb: opts.thumb } : {}),

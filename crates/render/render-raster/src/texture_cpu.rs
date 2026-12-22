@@ -470,6 +470,23 @@ impl TextureCache {
         }
     }
 
+    /// Remove todas as cadeias cujo identificador começa com `prefix`.
+    pub fn remove_prefix(&mut self, prefix: &str) -> usize {
+        let mut removed_count = 0usize;
+        let mut removed_bytes = 0u64;
+        self.entries.retain(|k, v| {
+            if k.starts_with(prefix) {
+                removed_count += 1;
+                removed_bytes += v.cost;
+                false
+            } else {
+                true
+            }
+        });
+        self.bytes = self.bytes.saturating_sub(removed_bytes);
+        removed_count
+    }
+
     /// Busca e marca a cadeia como usada agora.
     pub fn get(&mut self, key: &str) -> Option<Arc<Vec<CpuImage>>> {
         self.clock += 1;

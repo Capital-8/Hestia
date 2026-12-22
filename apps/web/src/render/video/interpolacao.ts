@@ -77,6 +77,7 @@ export interface KeyframeVideo {
   animateHour: boolean;
   camera: SceneCamera;
   hour?: number;
+  date?: string;
   focusDistanceM?: number;
   apertureFStop?: number;
   thumb?: string;
@@ -85,6 +86,7 @@ export interface KeyframeVideo {
 export interface EstadoFrameVideo {
   camera: SceneCamera;
   hour?: number;
+  date?: string;
   focusDistanceM?: number;
   apertureFStop?: number;
   clipIndex: number;
@@ -141,7 +143,7 @@ export function construirKeyframesDeVideo(
         near: v.camera.near,
         far: v.camera.far,
       },
-      ...(v.atmosphere ? { hour: v.atmosphere.timeOfDay } : {}),
+      ...(v.atmosphere ? { hour: v.atmosphere.timeOfDay, date: v.atmosphere.date } : {}),
     });
     tempo += dur;
   }
@@ -183,6 +185,7 @@ export function construirKeyframesDiretos(
         far: k.camera.far,
       },
       ...(hourEnabled && k.hour !== undefined ? { hour: k.hour } : {}),
+      ...(k.date !== undefined ? { date: k.date } : {}),
       ...(dofEnabled && k.focusDistanceM !== undefined ? { focusDistanceM: k.focusDistanceM } : {}),
       ...(dofEnabled && k.apertureFStop !== undefined ? { apertureFStop: k.apertureFStop } : {}),
       ...(k.thumb ? { thumb: k.thumb } : {}),
@@ -265,6 +268,102 @@ export function interpolarTrilhaHora(
   return prev?.h ?? next?.h;
 }
 
+function diasCivisDeData(data?: string): number | undefined {
+  if (!data || !/^\d{4}-\d{2}-\d{2}$/.test(data)) return undefined;
+  const [y, m, d] = data.split('-').map(Number);
+  if (y === undefined || m === undefined || d === undefined) return undefined;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return undefined;
+  return Math.floor(dt.getTime() / 86_400_000);
+}
+
+function dataDeDiasCivis(dias: number): string {
+  const dt = new Date(Math.trunc(dias) * 86_400_000);
+  const y = String(dt.getUTCFullYear()).padStart(4, '0');
+  const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(dt.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/** Avalia trilha contínua de data e hora sem salto na meia-noite nem entre meses. */
+export function interpolarTrilhaDataHora(
+  keyframes: readonly KeyframeVideo[],
+  timeS: number,
+  idxAtual?: number,
+  sTrecho?: number,
+): { date?: string; hour?: number } {
+  if (!keyframes.some((k) => k.date !== undefined)) {
+    const hour = interpolarTrilhaHora(keyframes, timeS, idxAtual, sTrecho);
+    return hour !== undefined ? { hour } : {};
+  }
+  let idx = idxAtual;
+  if (idx === undefined) {
+    idx = keyframes.length - 1;
+    for (let i = 0; i < keyframes.length - 1; i += 1) {
+      if (timeS < keyframes[i + 1]!.timestampS) {
+        idx = i;
+        break;
+      }
+    }
+  }
+  const k1 = keyframes[idx]!;
+  if ((k1.transition === 'cut' || k1.transition === 'hold') && !k1.animateHour) {
+    return { ...(k1.date !== undefined ? { date: k1.date } : {}), ...(k1.hour !== undefined ? { hour: k1.hour } : {}) };
+  }
+  if (!k1.animateHour && k1.transition === 'smooth') {
+    return { ...(k1.date !== undefined ? { date: k1.date } : {}), ...(k1.hour !== undefined ? { hour: k1.hour } : {}) };
+  }
+  let prev: { t: number; day: number; hour: number } | null = null;
+  let lastDays: number | undefined;
+  let lastHour = 12;
+  for (let i = 0; i <= idx; i += 1) {
+    const k = keyframes[i]!;
+    const d = diasCivisDeData(k.date);
+    if (d !== undefined) lastDays = d;
+    if (k.hour !== undefined) lastHour = k.hour;
+    if ((k.date !== undefined || k.hour !== undefined) && lastDays !== undefined) {
+      prev = { t: k.timestampS, day: lastDays, hour: lastHour };
+    }
+  }
+  let next: { t: number; day: number; hour: number } | null = null;
+  let nextDays = lastDays;
+  let nextHour = lastHour;
+  for (let i = idx + 1; i < keyframes.length; i += 1) {
+    const k = keyframes[i]!;
+    const d = diasCivisDeData(k.date);
+    if (d !== undefined) nextDays = d;
+    if (k.hour !== undefined) nextHour = k.hour;
+    if ((k.date !== undefined || k.hour !== undefined) && nextDays !== undefined) {
+      next = { t: k.timestampS, day: nextDays, hour: nextHour };
+      break;
+    }
+  }
+  if (prev && next && next.t > prev.t) {
+    const kNext = keyframes[idx + 1];
+    const u =
+      sTrecho !== undefined &&
+      kNext &&
+      Math.abs(prev.t - k1.timestampS) < 1e-6 &&
+      Math.abs(next.t - kNext.timestampS) < 1e-6
+        ? sTrecho
+        : smoothstep((timeS - prev.t) / (next.t - prev.t));
+    if (Math.abs(prev.hour - next.hour) < 1e-6 && prev.day !== next.day) {
+      const day = Math.round(prev.day + (next.day - prev.day) * u);
+      const hour = Math.min(24 - 1e-9, Math.max(0, prev.hour));
+      return { date: dataDeDiasCivis(day), hour };
+    }
+    const th0 = prev.day * 24 + prev.hour;
+    const th1 = next.day * 24 + next.hour;
+    const totalH = th0 + (th1 - th0) * u;
+    const day = Math.floor(totalH / 24);
+    const hour = Math.min(24 - 1e-9, Math.max(0, totalH - day * 24));
+    return { date: dataDeDiasCivis(day), hour };
+  }
+  const single = prev ?? next;
+  if (!single) return {};
+  return { date: dataDeDiasCivis(single.day), hour: Math.min(24 - 1e-9, Math.max(0, single.hour)) };
+}
+
 /** Avalia trilha opcional de foco/abertura no instante `timeS`. */
 export function interpolarTrilhaFoco(
   keyframes: readonly KeyframeVideo[],
@@ -325,6 +424,7 @@ export function interpolarCameraEmTempo(keyframes: readonly KeyframeVideo[], tim
     return {
       camera: k.camera,
       ...(k.hour !== undefined ? { hour: k.hour } : {}),
+      ...(k.date !== undefined ? { date: k.date } : {}),
       ...(k.focusDistanceM !== undefined ? { focusDistanceM: k.focusDistanceM } : {}),
       ...(k.apertureFStop !== undefined ? { apertureFStop: k.apertureFStop } : {}),
       clipIndex: 0,
@@ -345,6 +445,7 @@ export function interpolarCameraEmTempo(keyframes: readonly KeyframeVideo[], tim
     return {
       camera: k1.camera,
       ...(k1.hour !== undefined ? { hour: k1.hour } : {}),
+      ...(k1.date !== undefined ? { date: k1.date } : {}),
       ...(k1.focusDistanceM !== undefined ? { focusDistanceM: k1.focusDistanceM } : {}),
       ...(k1.apertureFStop !== undefined ? { apertureFStop: k1.apertureFStop } : {}),
       clipIndex: idx,
@@ -356,11 +457,11 @@ export function interpolarCameraEmTempo(keyframes: readonly KeyframeVideo[], tim
 
   if (k1.transition === 'cut' || k1.transition === 'hold') {
     const targetKey = k1.transition === 'cut' && u >= 1 ? k2 : k1;
-    const hour = interpolarTrilhaHora(keyframes, t, idx, u);
+    const dataHora = interpolarTrilhaDataHora(keyframes, t, idx, u);
     const foco = interpolarTrilhaFoco(keyframes, t);
     return {
       camera: targetKey.camera,
-      ...(hour !== undefined ? { hour } : {}),
+      ...dataHora,
       ...foco,
       clipIndex: idx,
     };
@@ -379,7 +480,7 @@ export function interpolarCameraEmTempo(keyframes: readonly KeyframeVideo[], tim
   const orthoHeight = k1.camera.orthoHeight + (k2.camera.orthoHeight - k1.camera.orthoHeight) * s;
   const near = k1.camera.near + (k2.camera.near - k1.camera.near) * s;
   const far = k1.camera.far + (k2.camera.far - k1.camera.far) * s;
-  const hour = interpolarTrilhaHora(keyframes, t, idx, s);
+  const dataHora = interpolarTrilhaDataHora(keyframes, t, idx, s);
   const foco = interpolarTrilhaFoco(keyframes, t);
 
   return {
@@ -393,7 +494,7 @@ export function interpolarCameraEmTempo(keyframes: readonly KeyframeVideo[], tim
       near,
       far,
     },
-    ...(hour !== undefined ? { hour } : {}),
+    ...dataHora,
     ...foco,
     clipIndex: idx,
   };

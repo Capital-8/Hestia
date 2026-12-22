@@ -161,12 +161,23 @@ pub struct CloudPreviewSnapshot {
     pub wind_m: [f32; 2],
 }
 
-/// Segundos simulados do projeto desde 00:00 da data (`atmosphere.date` + `time_of_day`).
+/// Data de referência para manter o relógio de nuvens contínuo entre dias e anos sem alterar o zero padrão.
+pub const CLOUD_REFERENCE_DATE: &str = "2026-03-21";
+
+/// Segundos simulados contínuos em `f64` desde `00:00` de [`CLOUD_REFERENCE_DATE`].
 ///
-/// A data ancora o dia; o deslocamento do vento é função da hora dentro dele (24 h = 86 400 s).
+/// Cruzar a meia-noite ou mudar de mês/ano nunca reinicia o relógio das nuvens.
+#[must_use]
+pub fn project_seconds_f64(settings: &RenderSettings) -> f64 {
+    let ref_days = solar::civil_days_from_date(CLOUD_REFERENCE_DATE).unwrap_or(0);
+    let days = solar::civil_days_from_date(&settings.atmosphere.date).unwrap_or(ref_days);
+    ((days - ref_days) as f64) * 86_400.0 + settings.atmosphere.time_of_day * 3600.0
+}
+
+/// Segundos simulados contínuos do projeto (`atmosphere.date` + `time_of_day`) em `f32`.
 #[must_use]
 pub fn project_seconds(settings: &RenderSettings) -> f32 {
-    (settings.atmosphere.time_of_day * 3600.0) as f32
+    project_seconds_f64(settings) as f32
 }
 
 /// Iluminação física das nuvens pelo Sol ou pela Lua à noite (com cor de horizonte/eclipse lunar).
@@ -187,26 +198,40 @@ pub fn cloud_lighting_from_celestial(settings: &RenderSettings, celestial: &Cele
     let sun_elev_deg = celestial.sun.elevation_apparent_rad.to_degrees() as f32;
     let moon_elev_deg = celestial.moon.elevation_apparent_rad.to_degrees() as f32;
     let moon_i = (settings.atmosphere.sun.moon_intensity as f32).max(0.0) * settings.sun_intensity();
-    if sun_elev_deg < -0.8 && moon_elev_deg > -0.3 && moon_i > 0.0 {
+    if sun_elev_deg < -0.8 {
+        let dep = (-sun_elev_deg - 0.8).max(0.0);
+        let dep_smooth = (dep * dep) / (dep + 1.8);
+        let twi_keep = (-1.15 * dep_smooth).exp();
+        let twi_gone = 1.0 - twi_keep;
+        let airglow_c = [0.068 * twi_gone, 0.086 * twi_gone, 0.128 * twi_gone];
         let e_moon = celestial.moon.illuminance_lux as f32 * moon_i;
-        if e_moon > 0.0 {
-            let moon_up = ((moon_elev_deg + 0.3) / 1.0).clamp(0.0, 1.0);
-            let sun_gone = ((-sun_elev_deg - 0.8) / 1.2).clamp(0.0, 1.0);
-            let w = moon_up * sun_gone;
-            let hor_warm = (1.0 - (moon_elev_deg / 10.0).clamp(0.0, 1.0)).powi(2);
-            let umb = celestial.eclipse.lunar_umbral_magnitude.clamp(0.0, 1.0) as f32;
-            let base_tint = [1.0 + 0.40 * hor_warm, 1.0 - 0.20 * hor_warm, 1.0 - 0.65 * hor_warm];
-            let ecl_tint = [1.45, 0.25, 0.04];
-            let elev_sin = celestial.moon.dir_world[2].clamp(0.15, 1.0);
+        let moon_active = moon_elev_deg > -0.3 && moon_i > 0.0 && e_moon > 0.0;
+        let moon_up = if moon_active { ((moon_elev_deg + 0.3) / 1.0).clamp(0.0, 1.0) } else { 0.0 };
+        let sun_gone = ((-sun_elev_deg - 0.8) / 1.7).clamp(0.0, 1.0);
+        let w_moon = moon_up * twi_gone;
+        let hor_warm = (1.0 - (moon_elev_deg / 10.0).clamp(0.0, 1.0)).powi(2);
+        let umb = celestial.eclipse.lunar_umbral_magnitude.clamp(0.0, 1.0) as f32;
+        let base_tint = [1.0 + 0.40 * hor_warm, 1.0 - 0.20 * hor_warm, 1.0 - 0.65 * hor_warm];
+        let ecl_tint = [1.45, 0.25, 0.04];
+        let elev_sin = celestial.moon.dir_world[2].clamp(0.15, 1.0);
+        let solar_fade = (1.0 - 2.0 * sun_gone).max(0.0);
+        let moon_gain = ((2.0 * sun_gone - 1.0).max(0.0) * moon_up).clamp(0.0, 1.0);
+        if moon_active && sun_gone >= 0.5 {
             lighting.sun_direction = celestial.moon.dir_world;
-            for c in 0..3 {
-                let t = (base_tint[c] + (ecl_tint[c] - base_tint[c]) * umb).max(0.02);
-                lighting.sun_irradiance[c] = e_moon * w * (0.36 * elev_sin) * t;
-                let sky_m = e_moon * w * 0.042 * [0.55, 0.78, 1.32][c];
-                lighting.sky_irradiance[c] = sky_m;
-                lighting.sky_irradiance_top[c] = sky_m * 0.80;
-                lighting.ground_irradiance[c] = 0.06 * (e_moon * w * 0.35 + sky_m);
-            }
+        }
+        for c in 0..3 {
+            let t = (base_tint[c] + (ecl_tint[c] - base_tint[c]) * umb).max(0.02);
+            let moon_sun = e_moon * moon_gain * (0.36 * elev_sin) * t;
+            let sky_m = (e_moon * w_moon * 0.14 * [0.65, 0.85, 1.30][c]).max(airglow_c[c]);
+            let ground_m = 0.06 * (e_moon * w_moon * 0.35 + sky_m);
+            lighting.sun_irradiance[c] = if moon_active && sun_gone >= 0.5 {
+                moon_sun
+            } else {
+                lighting.sun_irradiance[c] * solar_fade
+            };
+            lighting.sky_irradiance[c] = lighting.sky_irradiance[c] * (1.0 - twi_gone) + sky_m;
+            lighting.sky_irradiance_top[c] = lighting.sky_irradiance_top[c] * (1.0 - twi_gone) + sky_m * 0.80;
+            lighting.ground_irradiance[c] = lighting.ground_irradiance[c] * (1.0 - twi_gone) + ground_m;
         }
     }
     lighting
@@ -396,7 +421,11 @@ pub fn perfil_log(linha: &str) {
 #[must_use]
 pub fn sun_clock_hours(settings: &RenderSettings) -> f64 {
     let a = &settings.atmosphere;
-    f64::from(solar::day_of_year(&a.date).unwrap_or(80)) * 24.0 + a.time_of_day
+    // Âncora em 2025-12-31 preserva `day_of_year` de 2026 e continua monotônica na virada do ano.
+    let epoch = solar::civil_days_from_date("2025-12-31").unwrap_or(0);
+    let days = solar::civil_days_from_date(&a.date)
+        .unwrap_or_else(|| epoch + i64::from(solar::day_of_year(&a.date).unwrap_or(80)));
+    ((days - epoch) as f64) * 24.0 + a.time_of_day
 }
 
 /// Tempo (s) que desloca as nuvens: still = relógio do projeto em time-lapse
@@ -404,7 +433,7 @@ pub fn sun_clock_hours(settings: &RenderSettings) -> f64 {
 /// [`CLOUD_LIVE_ANIMATION`]). O still **não** lê o relógio de parede.
 #[must_use]
 pub fn cloud_time_seconds(settings: &RenderSettings, still: bool, wall_seconds: f64) -> f64 {
-    let project = f64::from(project_seconds(settings)) * CLOUD_PROJECT_TIME_SCALE;
+    let project = project_seconds_f64(settings) * CLOUD_PROJECT_TIME_SCALE;
     if still || !CLOUD_LIVE_ANIMATION {
         project
     } else {
@@ -787,6 +816,20 @@ fn resolve_cloud_clock(
     still_snapshot: Option<CloudPreviewSnapshot>,
     last_preview: Option<CloudPreviewSnapshot>,
 ) -> (f64, [f32; 2]) {
+    resolve_cloud_clock_with_override(settings, still, wall_seconds, still_snapshot, last_preview, None)
+}
+
+fn resolve_cloud_clock_with_override(
+    settings: &RenderSettings,
+    still: bool,
+    wall_seconds: f64,
+    still_snapshot: Option<CloudPreviewSnapshot>,
+    last_preview: Option<CloudPreviewSnapshot>,
+    time_override: Option<f64>,
+) -> (f64, [f32; 2]) {
+    if let Some(ov) = time_override.filter(|v| v.is_finite()) {
+        return (ov, wind_displacement_m(&settings.atmosphere.wind, ov as f32));
+    }
     let project_s = project_seconds(settings);
     let still_snap = if still {
         still_snapshot.or(last_preview).filter(|snap| (snap.project_seconds - project_s).abs() <= 1.0)
@@ -1412,6 +1455,7 @@ pub struct AtmosphereLink {
     last_preview_cloud: Option<CloudPreviewSnapshot>,
     /// Instantâneo opcional fixado para o still (W31 item 1).
     still_cloud_snapshot: Option<CloudPreviewSnapshot>,
+    video_cloud_time_override: Option<f64>,
     /// Captura em camadas (0.2.9): índice do lote dentro do bloco (`None` = quadro único).
     capture_cloud_batch: Option<u32>,
     /// Chave da última nuvem full-res (`encode_live`) traçada no modo `still` de quadro inteiro.
@@ -1727,6 +1771,7 @@ impl AtmosphereLink {
             still_cloud_work: CaptureCloudWork::ALL,
             last_preview_cloud: None,
             still_cloud_snapshot: None,
+            video_cloud_time_override: None,
             capture_cloud_batch: None,
             still_live_key: None,
             preview_wall_seconds: 0.0,
@@ -1871,6 +1916,23 @@ impl AtmosphereLink {
         self.still_cloud_snapshot = snap;
     }
 
+    /// Substitui o relógio de nuvens durante vídeos com salto grande de calendário (ex.: 12 meses em 15 s).
+    pub fn set_video_cloud_time_override(&mut self, time_s: Option<f64>) {
+        self.video_cloud_time_override = time_s.filter(|v| v.is_finite());
+    }
+
+    /// Relógio efetivo da captura considerando instantâneo da prévia ou override de vídeo.
+    fn resolve_link_cloud_clock(&self, settings: &RenderSettings, still: bool, wall_seconds: f64) -> (f64, [f32; 2]) {
+        resolve_cloud_clock_with_override(
+            settings,
+            still,
+            wall_seconds,
+            self.still_cloud_snapshot,
+            self.last_preview_cloud,
+            self.video_cloud_time_override,
+        )
+    }
+
     /// Define os mapas do cache de nuvens que a captura corrente precisa (pula os não usados).
     pub fn set_capture_cloud_work(&mut self, work: CaptureCloudWork) {
         self.still_cloud_work = work;
@@ -1967,7 +2029,7 @@ impl AtmosphereLink {
     /// (duplo buffer), então o IBL continua coerente até a troca.
     #[must_use]
     pub fn ibl_cloud_inputs(&self) -> Option<IblCloudInputs<'_>> {
-        if !self.clouds_enabled_frame {
+        if !self.clouds_enabled_frame || self.video_cloud_time_override.is_some() {
             return None;
         }
         let clouds = self.clouds.as_ref()?;
@@ -2262,7 +2324,14 @@ impl AtmosphereLink {
         if self.clouds_enabled_frame && (still || render_atmosphere::tabelas_cpu_prontas()) {
             if let Some(clouds) = &mut self.clouds {
                 let project_s = project_seconds(settings);
-                let (seconds, current) = resolve_cloud_clock(settings, still, wall_seconds, self.still_cloud_snapshot, self.last_preview_cloud);
+                let (seconds, current) = resolve_cloud_clock_with_override(
+                    settings,
+                    still,
+                    wall_seconds,
+                    self.still_cloud_snapshot,
+                    self.last_preview_cloud,
+                    self.video_cloud_time_override,
+                );
                 {
                     let ms = perfil_t0.elapsed().as_secs_f64() * 1e3;
                     if ms > 50.0 {
@@ -2297,7 +2366,12 @@ impl AtmosphereLink {
                     // 0.2.9: na captura final traça TODAS as nuvens (em camadas ou padrão) POR PIXEL do bloco
                     // (≥ 1 texel por pixel final; o cache octaédrico fica só para sombra, IBL e prévia).
                     let k = self.capture_cloud_batch.unwrap_or(0);
-                    let recreated = clouds.ensure_live_sized(queue, self.width, self.height, true);
+                    let (live_w, live_h) = if self.video_cloud_time_override.is_some() {
+                        (self.width.div_ceil(2), self.height.div_ceil(2))
+                    } else {
+                        (self.width, self.height)
+                    };
+                    let recreated = clouds.ensure_live_sized(queue, live_w, live_h, true);
                     let live_cam_key = {
                         let mut h = 0xcbf2_9ce4_8422_2325_u64;
                         let mut mix = |w: u32| {
@@ -2313,8 +2387,8 @@ impl AtmosphereLink {
                         for &v in &camera_pos {
                             mix(v.to_bits());
                         }
-                        mix(self.width);
-                        mix(self.height);
+                        mix(live_w);
+                        mix(live_h);
                         mix(k);
                         h
                     };
@@ -2328,14 +2402,19 @@ impl AtmosphereLink {
                             .with_wispiness(wisp)
                             .with_march(plan.steps.cloud, plan.steps.cloud_light)
                             .with_cache(CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT)
-                            .with_footprint(pixel_angle_rad(inv_view_proj, camera_pos, self.width, self.height));
+                            .with_footprint(pixel_angle_rad(inv_view_proj, camera_pos, live_w, live_h));
+                        let stale_cache_flag = if clouds.cache_key() == Some(key) && clouds.ready() {
+                            0_u32
+                        } else {
+                            0x10000_u32
+                        };
                         let live_frame = LiveCloudsUniform {
                             inv_view_proj,
                             prev_view_proj: inv_view_proj,
                             camera_pos: [camera_pos[0], camera_pos[1], camera_pos[2], 1.0],
                             prev_camera_pos: [camera_pos[0], camera_pos[1], camera_pos[2], 1.0],
                             wind_delta: [0.0, 0.0, layer_m, 1.0],
-                            params: [k, 0, 0, 1 | 0x400 | 0x800 | (CLOUD_LAYERED_STILL_SAMPLES.min(15) << 12)],
+                            params: [k, 0, 0, 1 | 0x400 | 0x800 | stale_cache_flag | (CLOUD_LAYERED_STILL_SAMPLES.min(15) << 12)],
                         };
                         clouds.encode_live(queue, encoder, &frame_live, &live_frame);
                         if self.capture_cloud_batch.is_none() {
@@ -2785,7 +2864,7 @@ impl AtmosphereLink {
         if visible_blocks.is_some() {
             self.set_capture_visible_cloud_blocks(visible_blocks);
         }
-        let (seconds, current) = resolve_cloud_clock(settings, true, 0.0, self.still_cloud_snapshot, self.last_preview_cloud);
+        let (seconds, current) = self.resolve_link_cloud_clock(settings, true, 0.0);
         let lighting = cloud_lighting_for_frame(settings);
         let center = shadow_center(camera_pos);
         let work = self.still_cloud_work;
@@ -2827,7 +2906,7 @@ impl AtmosphereLink {
         let Some(clouds) = self.clouds.as_ref() else {
             return true;
         };
-        let (seconds, current) = resolve_cloud_clock(settings, true, 0.0, self.still_cloud_snapshot, self.last_preview_cloud);
+        let (seconds, current) = self.resolve_link_cloud_clock(settings, true, 0.0);
         let lighting = cloud_lighting_for_frame(settings);
         let (_, key, _) = still_cloud_job(settings, plan, &lighting, current, seconds, shadow_center(camera_pos), work);
         clouds.is_current_for_features(key, Self::capture_cloud_accum_samples(), work.features())
@@ -2862,7 +2941,7 @@ impl AtmosphereLink {
         if visible_blocks.is_some() {
             self.set_capture_visible_cloud_blocks(visible_blocks);
         }
-        let (seconds, current) = resolve_cloud_clock(settings, true, 0.0, self.still_cloud_snapshot, self.last_preview_cloud);
+        let (seconds, current) = self.resolve_link_cloud_clock(settings, true, 0.0);
         let lighting = cloud_lighting_for_frame(settings);
         let (_, key, _) = still_cloud_job(settings, plan, &lighting, current, seconds, shadow_center(camera_pos), work);
         let Some(clouds) = self.clouds.as_mut() else {
@@ -2912,7 +2991,7 @@ impl AtmosphereLink {
         if !clouds.ready() {
             return;
         }
-        let (seconds, current) = resolve_cloud_clock(settings, true, 0.0, self.still_cloud_snapshot, self.last_preview_cloud);
+        let (seconds, current) = self.resolve_link_cloud_clock(settings, true, 0.0);
         let lighting = cloud_lighting_for_frame(settings);
         let (_, key, _) = still_cloud_job(settings, plan, &lighting, current, seconds, shadow_center(camera_pos), work);
         let (cw, ch) = clouds.cache_size();
@@ -3240,6 +3319,28 @@ mod tests {
         assert_eq!(preview, expected);
         settings.atmosphere.time_of_day = 14.0;
         assert_eq!(project_seconds(&settings), 50_400.0);
+    }
+
+    #[test]
+    fn relogio_nuvens_e_continuo_na_meia_noite_e_entre_meses() {
+        let mut s = settings();
+        s.atmosphere.date = "2026-03-21".to_owned();
+        s.atmosphere.time_of_day = 23.0 + 59.0 / 60.0;
+        let t0 = project_seconds_f64(&s);
+        s.atmosphere.date = "2026-03-22".to_owned();
+        s.atmosphere.time_of_day = 1.0 / 60.0;
+        let t1 = project_seconds_f64(&s);
+        assert!(((t1 - t0) - 120.0).abs() < 1e-6, "salto na meia-noite: {}", t1 - t0);
+
+        s.atmosphere.time_of_day = 10.0;
+        s.atmosphere.date = "2026-01-15".to_owned();
+        let jan = project_seconds_f64(&s);
+        s.atmosphere.date = "2026-06-15".to_owned();
+        let jun = project_seconds_f64(&s);
+        s.atmosphere.date = "2026-12-15".to_owned();
+        let dez = project_seconds_f64(&s);
+        assert!(jan < jun && jun < dez);
+        assert!(((dez - jan) - 334.0 * 86_400.0).abs() < 1e-6);
     }
 
     /// W49: vento real — 1 min do projeto (um passo de arrasto típico) move 1 200 m com vento cheio

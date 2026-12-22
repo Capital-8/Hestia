@@ -27,6 +27,61 @@ pub fn day_of_year(date: &str) -> Option<u32> {
     Some(before[month - 1] + day + u32::from(leap && month > 2))
 }
 
+fn is_leap_year(year: i64) -> bool {
+    year.rem_euclid(4) == 0 && (year.rem_euclid(100) != 0 || year.rem_euclid(400) == 0)
+}
+
+/// Dias civis desde `1970-01-01` para uma data `AAAA-MM-DD` válida (com bissextos).
+#[must_use]
+pub fn civil_days_from_date(date: &str) -> Option<i64> {
+    let mut parts = date.trim().split('-');
+    let year_s = parts.next()?;
+    let month_s = parts.next()?;
+    let day_s = parts.next()?;
+    if parts.next().is_some() || year_s.len() != 4 || month_s.len() != 2 || day_s.len() != 2 {
+        return None;
+    }
+    let y: i64 = year_s.parse().ok()?;
+    let m: u32 = month_s.parse().ok()?;
+    let d: u32 = day_s.parse().ok()?;
+    if !(1..=12).contains(&m) {
+        return None;
+    }
+    let max_day = match m {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 => if is_leap_year(y) { 29 } else { 28 },
+        _ => return None,
+    };
+    if d < 1 || d > max_day {
+        return None;
+    }
+    let y_adj = y - i64::from(m <= 2);
+    let era = y_adj.div_euclid(400);
+    let yoe = (y_adj - era * 400) as u64;
+    let m_u64 = u64::from(m);
+    let mp = if m > 2 { m_u64 - 3 } else { m_u64 + 9 };
+    let doy = (153 * mp + 2) / 5 + u64::from(d) - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    Some(era * 146_097 + doe as i64 - 719_468)
+}
+
+/// Formata um número de dias civis desde `1970-01-01` em `AAAA-MM-DD`.
+#[must_use]
+pub fn date_from_civil_days(days: i64) -> String {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = y + i64::from(m <= 2);
+    format!("{year:04}-{m:02}-{d:02}")
+}
+
 /// Posição do sol para lugar (graus), data, hora local (0–24) e fuso (horas). Data inválida usa o equinócio.
 #[must_use]
 pub fn solar_position(latitude_deg: f64, longitude_deg: f64, date: &str, local_hour: f64, time_zone: f64) -> SolarPosition {
@@ -104,5 +159,24 @@ mod tests {
         assert_eq!(day_of_year("2026-03-20"), Some(79));
         assert_eq!(day_of_year("2024-03-01"), Some(61));
         assert_eq!(day_of_year("20/03/2026"), None);
+    }
+
+    #[test]
+    fn dias_civis_ida_e_volta_e_bissexto() {
+        let d0 = civil_days_from_date("2026-03-21").expect("data válida");
+        let d1 = civil_days_from_date("2026-03-22").expect("data válida");
+        assert_eq!(d1 - d0, 1);
+        assert_eq!(date_from_civil_days(d0), "2026-03-21");
+        assert_eq!(date_from_civil_days(d1), "2026-03-22");
+        assert_eq!(civil_days_from_date("2026-02-29"), None);
+        assert_eq!(civil_days_from_date("2024-02-29").map(date_from_civil_days), Some("2024-02-29".to_owned()));
+        assert_eq!(
+            civil_days_from_date("2027-01-01").unwrap() - civil_days_from_date("2026-12-31").unwrap(),
+            1
+        );
+        assert_eq!(
+            civil_days_from_date("2026-12-15").unwrap() - civil_days_from_date("2026-01-15").unwrap(),
+            334
+        );
     }
 }

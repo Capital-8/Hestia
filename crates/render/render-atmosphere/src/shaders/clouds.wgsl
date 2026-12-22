@@ -1055,11 +1055,11 @@ fn march_clouds_jitter(eye: vec3<f32>, dir: vec3<f32>, jitter: f32) -> RayResult
     if (thickness > 0.0) {
         let interval = slab_interval(eye, dir, base, base + thickness, frame.cache.z);
         if (interval.y > interval.x) {
-            let max_fine_steps = select(frame.march.x * 2u, min(frame.march.x * 2u, 128u), cloud_capture_detail);
+            let max_fine_steps = select(frame.march.x * 2u, min(frame.march.x * 2u, 224u), cloud_capture_detail);
             let fine_step = (interval.y - interval.x) / f32(max_fine_steps);
             let coarse_step = 2.0 * fine_step;
             let px_angle = max(frame.ground_light.w, 1e-4);
-            let jitter_step = select(coarse_step, fine_step * 0.5, cloud_capture_detail);
+            let jitter_step = select(coarse_step, fine_step, cloud_capture_detail);
             var t = interval.x + jitter * jitter_step;
             var in_cloud = false;
             var empty_fine = 0u;
@@ -1476,7 +1476,7 @@ fn cs_clouds_live(@builtin(global_invocation_id) id: vec3<u32>) {
             let max_tr = cb[2].y;
             let max_ci = cb[2].z;
             let lum_rel = cb[2].w;
-            if ((min_tr > 0.995 && max_ci < 0.0015) || (max_tr < 0.025 && lum_rel < 0.07 && max_ci < 0.01)) {
+            if (min_tr > 0.998 && max_ci < 0.001) {
                 textureStore(radiance_out, coord, cb[0]);
                 textureStore(transmittance_out, coord, cb[1]);
                 return;
@@ -1484,14 +1484,18 @@ fn cs_clouds_live(@builtin(global_invocation_id) id: vec3<u32>) {
             is_sharp = (min_tr < 0.96 && max_tr > 0.04) || lum_rel > 0.16 || max_ci > 0.01;
         }
         cloud_capture_detail = (live.params.w & 0x800u) != 0u;
-        let n_samples = select(1u, min(max(still_k, 1u), 2u), is_sharp);
+        let n_samples = select(
+            2u,
+            select(2u, min(max(still_k, 1u), 4u), is_sharp),
+            use_cache,
+        );
         let sample_base = live.params.x * max(still_k, 1u);
+        let base_j = ign(texel, live.params.x * 17u);
         var acc_rad = vec4<f32>(0.0);
         var acc_tr = vec4<f32>(0.0);
         for (var n = 0u; n < n_samples; n++) {
             let sdir = live_dir_sub(texel, halton2(sample_base + n));
-            let pixel_seed = (texel.x * 1973u) ^ (texel.y * 9277u) ^ (live.params.x * 26699u) ^ (n * 48611u);
-            let sj = (f32(n) + hash01(pixel_seed)) / f32(n_samples);
+            let sj = fract(base_j + (f32(n) + 0.5) / f32(n_samples));
             let ss = march_clouds_jitter(frame.camera_pos.xyz, sdir, sj);
             acc_rad += vec4<f32>(ss.radiance, ss.ref_lum);
             acc_tr += vec4<f32>(ss.transmittance, ss.cumulus_tau, ss.cirrus_tau, ss.base_cov);

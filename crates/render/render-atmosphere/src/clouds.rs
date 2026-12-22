@@ -1105,7 +1105,8 @@ impl CloudsGpu {
         let mut value = *live_frame;
         value.params[1] = live.width;
         value.params[2] = live.height;
-        let still_use_cache = (value.params[3] & 0x400) != 0 && self.has_completed_once;
+        let allow_cache = (value.params[3] & 0x10000) == 0;
+        let still_use_cache = allow_cache && (value.params[3] & 0x400) != 0 && self.has_completed_once;
         if still_use_cache {
             value.params[3] |= 0x2000;
         }
@@ -1219,6 +1220,12 @@ impl CloudsGpu {
     #[must_use]
     pub const fn has_completed_once(&self) -> bool {
         self.has_completed_once
+    }
+
+    /// Chave atualmente associada ao cache octaédrico de nuvens (permite evitar reuso obsoleto).
+    #[must_use]
+    pub const fn cache_key(&self) -> Option<CloudCacheKey> {
+        self.key
     }
 
     /// Hash da máscara de blocos visíveis corrente (ou `0` quando todos usam marcha cheia).

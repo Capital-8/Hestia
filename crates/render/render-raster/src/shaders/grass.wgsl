@@ -51,8 +51,8 @@ const GRASS_WIND_FREQ_GUST: f32 = 3.4;
 const GRASS_WIND_SPATIAL_K1: f32 = 1.15;
 const GRASS_WIND_SPATIAL_K2: f32 = 2.1;
 const GRASS_WIND_SWAY_SCALE: f32 = 0.36;
-const GRASS_ROOT_DARKEN: f32 = 0.62;
-const GRASS_TIP_BRIGHTEN: f32 = 1.14;
+const GRASS_ROOT_DARKEN: f32 = 0.44;
+const GRASS_TIP_BRIGHTEN: f32 = 1.16;
 const GRASS_DRY_TINT: vec3<f32> = vec3<f32>(0.58, 0.44, 0.19);
 const GRASS_BACK_TINT: vec3<f32> = vec3<f32>(1.08, 1.12, 0.94);
 
@@ -221,7 +221,8 @@ fn fs_grass(in: VsOut, @builtin(front_facing) front: bool) -> GBufferOut {
     let back_tint = select(vec3<f32>(1.0), GRASS_BACK_TINT, !front);
     let albedo = clamp(dry_col * grad * back_tint, vec3<f32>(0.0), vec3<f32>(1.0));
 
-    let n = select(normalize(in.normal), -normalize(in.normal), !front);
+    let n_raw = normalize(in.normal);
+    let n = select(n_raw, normalize(vec3<f32>(-n_raw.xy, abs(n_raw.z))), !front);
     var gn = vec3<f32>(0.0, 0.0, 1.0);
     let dpx = dpdx(in.world);
     let dpy = dpdy(in.world);
@@ -236,7 +237,7 @@ fn fs_grass(in: VsOut, @builtin(front_facing) front: bool) -> GBufferOut {
     let r_out = select(rough_tip, clamp(rough_tip + 0.12, GRASS_ROUGHNESS_FLOOR, 1.0), !front);
 
     var out: GBufferOut;
-    out.albedo = vec4<f32>(albedo, mix(0.65, 1.0, in.t_h));
+    out.albedo = vec4<f32>(albedo, mix(0.78, 1.0, in.t_h));
     out.normal_rough = vec4<f32>(n, clamp(r_out, GRASS_ROUGHNESS_FLOOR, 1.0));
     out.material = vec4<f32>(0.0, 0.0, 0.0, 0.0);
     out.geom_normal = oct_encode(gn);

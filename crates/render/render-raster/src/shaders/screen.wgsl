@@ -872,9 +872,9 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
     }
     let is_foliage = ext_is_foliage(ext);
     let foliage_sub = ext_subsurface(ext);
-    if (n_dot_l > 0.0 && sun.z > 0.0 && shadow.counts.x > 0u && geom_sun_cos > 0.0) {
+    if (n_dot_l > 0.0 && sun.z > -0.015 && shadow.counts.x > 0u && geom_sun_cos > 0.0) {
         visibility = sun_visibility(world, geom, sun, vec2<u32>(coord), linear_depth(depth));
-    } else if (is_foliage && foliage_sub > 0.0 && sun.z > 0.0 && shadow.counts.x > 0u) {
+    } else if (is_foliage && foliage_sub > 0.0 && sun.z > -0.015 && shadow.counts.x > 0u) {
         visibility = sun_visibility(world, geom, sun, vec2<u32>(coord), linear_depth(depth));
     }
     // F4.3 (híbrida): `min(CSM, RT)`. Com o RT desligado a textura é 1, e o `min` devolve a CSM exata.
@@ -899,7 +899,8 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
     // (1,0 sem nuvens; nunca um escalar único aplicado à cena inteira).
     let cloud_visibility = cloud_shadow_vis(world);
     let term_eff = select(termination, mix(termination, 1.0, smoothstep(0.14, 0.03, sun.z)), rt_size.x > 0);
-    let sun_term = frame.sun_color.rgb * (n_dot_l * visibility * cloud_visibility * term_eff * facing);
+    let sun_light_no_ndotl = frame.sun_color.rgb * (visibility * cloud_visibility * term_eff * facing);
+    let sun_term = sun_light_no_ndotl * n_dot_l;
     // Ficha W66: a visibilidade do céu (1 no exterior, 0,12 num interior fechado) pondera todo
     // preenchimento de céu. A luz direta do sol e as luzes artificiais não passam por ela.
     let sky_visibility = clamp(frame.lighting.y, 0.0, 1.0);
@@ -917,7 +918,7 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
     if (ext_on) {
         // O sol entra como luz do `shade_ext`; o preenchimento do céu continua difuso puro.
         let sun_shade = shade_ext(
-            diffuse,
+            diffuse * sun_light_no_ndotl,
             spec_radiance,
             sun_term * PI,
             n_dot_l,
@@ -929,11 +930,12 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
             subsurface_weight,
         );
         direct = sun_shade + diffuse * sky_fill;
-        if (is_foliage && subsurface_weight > 0.0 && sun.z > 0.0) {
+        if (is_foliage && subsurface_weight > 0.0 && sun.z > -0.015) {
             let back_ndotl = max(-n_dot_l_raw, 0.0);
             let grazing_back = 0.25 * smoothstep(-0.30, 0.35, -geom_sun_cos);
             let back_view = pow(clamp(dot(-view, normalize(sun + normal * 0.35)), 0.0, 1.0), 2.4);
-            let foliage_trans_w = subsurface_weight * (0.78 * max(back_ndotl, grazing_back) + 0.72 * back_view * smoothstep(-0.35, 0.25, -geom_sun_cos));
+            let sun_hor_fade = smoothstep(-0.014, 0.025, sun.z);
+            let foliage_trans_w = subsurface_weight * sun_hor_fade * (0.78 * max(back_ndotl, grazing_back) + 0.72 * back_view * smoothstep(-0.35, 0.25, -geom_sun_cos));
             let foliage_tint = albedo * vec3<f32>(1.65, 1.48, 0.28);
             direct = direct + foliage_tint * frame.sun_color.rgb * (visibility * cloud_visibility * foliage_trans_w);
         }
@@ -969,11 +971,12 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
                     let n_dot_h_light = max(dot(normal, half_vec), 0.0);
                     let v_dot_h_light = max(dot(view, half_vec), 0.0);
                     let spec_light = d_ggx(n_dot_h_light, alpha) * v_smith_ggx_correlated(n_dot_l_light, n_dot_v, alpha) * f_schlick(v_dot_h_light, f0);
-                    let incident = sample.radiance * ies * n_dot_l_light / PI * LIGHT_TO_RASTER_SCALE * (1.0 + frame.lighting.w) * shadow;
+                    let incident_no_ndotl = sample.radiance * ies / PI * LIGHT_TO_RASTER_SCALE * (1.0 + frame.lighting.w) * shadow;
+                    let incident = incident_no_ndotl * n_dot_l_light;
                     if (ext_on) {
                         artificial = artificial
                             + shade_ext(
-                                diffuse,
+                                diffuse * incident_no_ndotl,
                                 incident * (PI * spec_light),
                                 incident * PI,
                                 n_dot_l_light,
@@ -1018,9 +1021,11 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
     // distância mistura a cor do horizonte em TODO pixel e, com a auto-exposição clareando, virava
     // véu. Ela só entra na proporção do céu que o pixel realmente vê.
     let distance = linear_depth(depth);
-    let far_d = max(distance - 40.0, 0.0);
-    let haze = 1.0 - exp(-far_d * 0.0012);
-    let color = mix(direct, frame.sky_horizon.rgb, clamp(haze, 0.0, 0.85) * 0.5 * sky_visibility);
+    let far_d = max(distance - 25.0, 0.0);
+    let haze = 1.0 - exp(-far_d * 0.0045);
+    // `frame.sky_horizon.w` carrega `daylight` solar real (0 à noite, evitando faixa clara quando a Lua está alta).
+    let haze_day = clamp(frame.sky_horizon.w, 0.0, 1.0);
+    let color = mix(direct, frame.sky_horizon.rgb, clamp(haze, 0.0, 0.88) * 0.72 * sky_visibility * haze_day);
     return vec4<f32>(color, 1.0);
 }
 

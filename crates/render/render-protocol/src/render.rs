@@ -1579,6 +1579,9 @@ pub struct VideoKeyframe {
     pub fov_y: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hour: Option<f64>,
+    /// Data opcional `AAAA-MM-DD` para interpolação contínua entre dias e meses. Aditivo.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub date: Option<String>,
     #[serde(default = "default_easing")]
     pub easing: String,
     #[serde(default = "default_true")]
@@ -1597,6 +1600,30 @@ pub struct VideoKeyframe {
 
 fn default_easing() -> String {
     "smooth".to_owned()
+}
+
+fn is_valid_iso_date(date: &str) -> bool {
+    let mut parts = date.trim().split('-');
+    let (Some(ys), Some(ms), Some(ds), None) = (parts.next(), parts.next(), parts.next(), parts.next()) else {
+        return false;
+    };
+    if ys.len() != 4 || ms.len() != 2 || ds.len() != 2 {
+        return false;
+    }
+    let (Ok(y), Ok(m), Ok(d)) = (ys.parse::<i32>(), ms.parse::<u32>(), ds.parse::<u32>()) else {
+        return false;
+    };
+    if !(1..=12).contains(&m) {
+        return false;
+    }
+    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+    let max_day = match m {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 => if leap { 29 } else { 28 },
+        _ => return false,
+    };
+    (1..=max_day).contains(&d)
 }
 
 /// Linha do tempo do vídeo por cenas.
@@ -1750,6 +1777,11 @@ impl VideoRequest {
             if let Some(h) = kf.hour {
                 if !h.is_finite() || !(0.0..=24.0).contains(&h) {
                     return Err(ProtocolError::invalid_settings("path.keyframes[].hour must be 0..=24"));
+                }
+            }
+            if let Some(date) = kf.date.as_deref() {
+                if !is_valid_iso_date(date) {
+                    return Err(ProtocolError::invalid_settings("path.keyframes[].date must be YYYY-MM-DD"));
                 }
             }
             if let Some(dist) = kf.focus_distance_m {
@@ -2330,6 +2362,7 @@ mod samples_tests {
                         up: Some(Vec3 { x: 0.0, y: 1.0, z: 0.0 }),
                         fov_y: 1.0,
                         hour: Some(9.0),
+                        date: None,
                         easing: "ease-in-out".to_owned(),
                         smooth_start_stop: true,
                         transition: Some(VideoTransition::Smooth),
@@ -2344,6 +2377,7 @@ mod samples_tests {
                         up: Some(Vec3 { x: 0.0, y: 1.0, z: 0.0 }),
                         fov_y: 1.0,
                         hour: Some(17.0),
+                        date: None,
                         easing: "linear".to_owned(),
                         smooth_start_stop: true,
                         transition: Some(VideoTransition::Smooth),
