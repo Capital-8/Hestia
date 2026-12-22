@@ -57,6 +57,9 @@ function caixaEm(m: MalhaMm, x0: number, x1: number, y0: number, y1: number, z0:
   }
 }
 
+/** Largura do aro da caixa que fica na frente do interior aberto (mm). */
+const ARO_A_FRENTE_MM = 11.5;
+
 /** Um dígito de largura `w` e altura `h`, centrado em (x, z), na face `y`. */
 function digitoEm(m: MalhaMm, digito: string, x: number, y: number, z: number, w: number, h: number): void {
   const e = Math.max(0.12, w * 0.2);
@@ -110,7 +113,8 @@ export function malhasDasMarcasDaFiacao(res: ResultadoFiacaoQuadro, c: Component
     // Placa com os circuitos na frente do próprio toco, na parte que o aro deixa à vista.
     const texto = numeros.join(' ');
     const largura = Math.max(8, Math.min(t.largura, texto.length * 3.6 + 3));
-    const [p0, p1] = t.face === 'baixo' ? [PAREDE_MM, boca - 0.3] : [boca + 0.3, res.A - PAREDE_MM];
+    // Começa depois do aro (que taparia metade dos números) e avança um pouco sobre a chegada dos condutores.
+    const [p0, p1] = t.face === 'baixo' ? [ARO_A_FRENTE_MM, boca + 2.5] : [boca - 2.5, res.A - ARO_A_FRENTE_MM];
     if (p1 - p0 < 2) continue;
     caixaEm(malhas.malha(MATERIAL_PLACA, 'fiacao_placa', 'Placas dos circuitos'), t.x - largura / 2, t.x + largura / 2, frente - 0.6, frente, p0, p1);
     textoEm(malhas.malha(MATERIAL_NUMERO, 'fiacao_numero', 'Números dos circuitos'), texto, t.x, frente - 0.6, (p0 + p1) / 2, largura - 2, p1 - p0 - 1);
