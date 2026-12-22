@@ -1,9 +1,13 @@
 import type { Familia } from '../tipos.ts';
+import type { Perfil } from '../tiposCorpo.ts';
 import { dimensao } from './eletricaApoio.ts';
 import {
+  MATERIAL_DRIVER,
+  corpoAux,
   corpoDifusor,
   corpoLuminaria,
   corposLampadas,
+  circuloPerfil,
   familiaLuminaria,
   ligacaoSoquete,
   ligacoesLuminaria,
@@ -28,19 +32,36 @@ import { blocoY, blocoZ } from './luminariasExtras031Apoio.ts';
  * A arandela usa hospedagem `parede` (existe no contrato); a linear é `nivel` (teto), pela mesma lacuna das de teto.
  */
 
-/** Arandela de parede: placa fina na parede (y = −6..0), braço curto, tampas e cúpula difusora em material de luz (y = −P..−18). */
+/** Perfil elíptico centrado (polígono de `n` lados), usado na cúpula da arandela. */
+function perfilElipse(w: string, h: string, n = 20): Perfil {
+  const pontos: Array<[string, string]> = [];
+  for (let k = 0; k < n; k++) {
+    const a = (2 * Math.PI * k) / n;
+    pontos.push([`(${w}) * ${(Math.cos(a) / 2).toFixed(6)}`, `(${h}) * ${(Math.sin(a) / 2).toFixed(6)}`]); // units-ok: expressão geométrica paramétrica
+  }
+  return { tipo: 'poligono', pontos };
+}
+
+/** Profundidade da cúpula (mm): curva o suficiente para ler como arandela e nunca menor que 52 mm. */
+const E_DIF_ARANDELA = 'max(52, min(P - 18, P * 0.65))';
+/** Face traseira da cúpula (perto da placa) e comprimento do braço curto até y = −6. */
+const Y_BACK_ARANDELA = `0 - P + (${E_DIF_ARANDELA})`;
+const DEPTH_BRACO_ARANDELA = `P - (${E_DIF_ARANDELA}) - 6`;
+
+/** Arandela de parede: placa fina na parede (y = −6..0), braço curto, cúpula difusora oval curva em material de luz e tampas pequenas. */
 export const FAMILIA_ARANDELA: Familia = familiaLuminaria({
   id: 'fam_luminaria_arandela',
   nome: 'Arandela de parede (por lâmpada)',
-  descricao: 'Arandela de parede de largura L, altura A e profundidade P (y = −P..0): placa de fixação fina contra a parede, braço curto, tampas em acabamento claro e cúpula difusora leitosa em material de luz, a partir da altura de instalação hInst. Alimentação saindo do fundo, na face da parede. CONFERIR dimensões e fotometria.',
+  descricao: 'Arandela de parede de largura L, altura A e profundidade P (y = −P..0): placa de fixação fina contra a parede, braço curto, cúpula difusora oval curva em material de luz, tampas pequenas e soquete visível, a partir da altura de instalação hInst. Alimentação saindo do fundo, na face da parede. CONFERIR dimensões e fotometria.',
   hospedagem: 'parede',
   parametros: [...parametrosComuns(), dimensao('L', 'Largura', 120, 600), dimensao('A', 'Altura', 180, 600), dimensao('P', 'Profundidade', 100, 300), parametroHInst(1900, 2500), parametroEspessura(), parametroLampada('a60'), ...parametrosFotometria(6, 300, 3000)],
   corpos: [
     blocoY('placa', 'Placa de fixação', 'corpo', 'L * 0.72', 'A * 0.76', '6', 'L / 2', '-6', 'hInst + A / 2', 'comp_branco_eletrico', {}, 'min(L, A) * 0.12'),
-    blocoY('braco', 'Braço curto', 'corpo', 'min(L, P) * 0.24', 'min(L, P) * 0.24', '20', 'L / 2', '-26', 'hInst + A / 2', 'comp_pvc_branco_fosco', {}, 'min(L, P) * 0.06'),
-    blocoZ('tampaBase', 'Tampa inferior', 'corpo', 'L', 'P - 18', '8', 'L / 2', '0 - P + (P - 18) / 2', 'hInst', 'comp_pvc_branco_fosco', {}, 'min(L, P) * 0.16'),
-    blocoZ('tampaTopo', 'Tampa superior', 'corpo', 'L', 'P - 18', '8', 'L / 2', '0 - P + (P - 18) / 2', 'hInst + A - 8', 'comp_pvc_branco_fosco', {}, 'min(L, P) * 0.16'),
-    blocoZ('difusor', 'Cúpula difusora', 'visor', 'L - 16', 'P - 26', 'A - 16', 'L / 2', '0 - P + (P - 26) / 2 + 4', 'hInst + 8', 'comp_difusor_branco', {}, 'min(L, P) * 0.30'),
+    blocoY('braco', 'Braço curto', 'corpo', 'min(L, P) * 0.24', 'min(L, P) * 0.24', DEPTH_BRACO_ARANDELA, 'L / 2', Y_BACK_ARANDELA, 'hInst + A / 2', 'comp_pvc_branco_fosco', {}, 'min(L, P) * 0.06'),
+    blocoZ('tampaBase', 'Tampa inferior', 'corpo', 'L * 0.36', 'min(28, P * 0.35)', '8', 'L / 2', '0 - P * 0.55', 'hInst', 'comp_pvc_branco_fosco', {}, '4'),
+    blocoZ('tampaTopo', 'Tampa superior', 'corpo', 'L * 0.36', 'min(28, P * 0.35)', '8', 'L / 2', '0 - P * 0.55', 'hInst + A - 8', 'comp_pvc_branco_fosco', {}, '4'),
+    corpoAux('difusor', 'Cúpula difusora', 'visor', { tipo: 'transicao', perfilA: perfilElipse('L', 'A'), perfilB: perfilElipse('L * 0.62', 'A * 0.78'), comprimento: E_DIF_ARANDELA }, { origem: ['L / 2', Y_BACK_ARANDELA, 'hInst + A / 2'], rotacao: ['90', '0', '0'] }, 'comp_difusor_branco', { detalhe3d: ['medio', 'fino'] }),
+    corpoAux('soquete', 'Soquete da arandela', 'generico', { tipo: 'extrusao', perfil: circuloPerfil('42', '16'), comprimento: '30' }, { origem: ['L / 2', '0 - P / 2', 'hInst + 8'] }, MATERIAL_DRIVER, { detalhe3d: ['medio', 'fino'] }),
     ...corposLampadas('arandela', {
       a60: { origem: ['L / 2', '0 - P / 2', 'hInst + 8'] },
       gu10: { origem: ['L / 2', '0 - P / 2', 'hInst + A - 12'], rotacao: ['180', '0', '0'] },
@@ -71,14 +92,17 @@ export const FAMILIA_LINEAR: Familia = familiaLuminaria({
     corpoLuminaria('corpo', 'Perfil linear', { tipo: 'extrusao', perfil: retanguloPerfil('A - E', 'P'), comprimento: 'L' }, { origem: ['0', 'P / 2', 'hInst + E / 2 + A / 2'], rotacao: ['0', '90', '0'] }),
     corpoDifusor('difusor', 'Difusor linear', { tipo: 'extrusao', perfil: retanguloPerfil('E', 'P - 4'), comprimento: 'L - 10' }, { origem: ['5', 'P / 2', 'hInst + E / 2'], rotacao: ['0', '90', '0'] }),
     ...corposLampadas('linear', {
-      t8: { origem: ['0', 'P / 2', 'hInst + A / 2'] },
+      // Eixo no centro dos bocais, 2,8 mm abaixo da linha do eletroduto (sem coincidir com a porta elétrica).
+      t8: { origem: ['0', 'P / 2', 'hInst + A * 0.43'] },
       a60: { origem: ['L / 2 - 54', 'P / 2', 'hInst + A / 2'], rotacao: ['0', '90', '0'] },
       gu10: { origem: ['L / 2', 'P / 2', 'hInst + A - 12'], rotacao: ['180', '0', '0'] },
     }),
   ],
   ligacoes: [
     ...ligacoesLuminaria({ posicao: ['0', 'P / 2', 'hInst + A'], direcao: ['0', '0', '1'] }, { posicao: ['L', 'P / 2', 'hInst + A / 2'], direcao: ['1', '0', '0'] }, ['esq', 'frente']),
-    ligacaoSoquete(['L / 2', 'P / 2', 'hInst'], ['0', '0', '-1']),
+    // Soquetes G13 nas duas pontas, no eixo dos tubos T8 (A × 0,43): a lâmpada cresce para dentro a partir da ponta.
+    ligacaoSoquete(['0', 'P / 2', 'hInst + A * 0.43'], ['-1', '0', '0'], '30'),
+    { ...ligacaoSoquete(['L', 'P / 2', 'hInst + A * 0.43'], ['1', '0', '0'], '30'), id: 'soquete_dir', nome: 'Soquete: ponta direita' },
   ],
   tipos: tiposLuminaria({ L: 1200, A: 40, P: 60, hInst: 2500, E: 3, lampada: 't8', potencia: 36, fluxoLuminoso: 3600, temperaturaCor: 4000 }),
   simbolos: [simboloLinear()],

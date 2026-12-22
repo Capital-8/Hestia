@@ -138,16 +138,25 @@ const FORRO_MODULAR: Familia = familiaExtra({
     blocoZ('caixa', 'Caixa do forro modular', 'corpo', 'L - 36', 'P - 36', 'A - 18', 'L / 2', 'P / 2', '18', BRANCO),
     blocoZ('difusor', 'Difusor prismático', 'visor', 'L - 44', 'P - 44', 'E', 'L / 2', 'P / 2', '0', PRISMATICO),
     blocoX('aletas', 'Aletas longitudinais', 'generico', '10', '5', 'max(40, L - 60)', '30', 'P * i / 4', 'E + 5', ALUMINIO, { repetir: '3' }),
-    cilindroX('tubos', 'Tubos T8', 'visor', '26', 'max(40, L - 80)', '40', 'P * (i - 0.5) / 4', 'A * 0.55', DIFUSOR, { repetir: '4' }),
+    cilindroX('tubos', 'Tubos T8', 'visor', '26', 'max(20, L - 40)', '20', 'P * (i - 0.5) / 4', 'A * 0.55', DIFUSOR, { repetir: '4' }),
+    cilindroX('bocaisEsq', 'Bocais esquerdos', 'generico', '30', '16', '0', 'P * (i - 0.5) / 4', 'A * 0.55', CINZA, { repetir: '4' }),
+    cilindroX('bocaisDir', 'Bocais direitos', 'generico', '30', '16', 'L - 18', 'P * (i - 0.5) / 4', 'A * 0.55', CINZA, { repetir: '4' }),
     blocoX('driver', 'Driver interno', 'generico', 'hDriver', 'min(P - 20, 80)', 'compDriver', 'min(80, L * 0.1)', 'P / 2', 'A - hDriver / 2', PRETO),
     cilindroZ('prensas', 'Entradas de eletroduto no topo', 'generico', '14', 'max(4, min(8, A - 20))', 'i == 1 ? L / 2 : L * 0.25', 'i == 1 ? P / 2 : P * 0.25', 'A - max(4, min(8, A - 20))', PRETO, { repetir: '2' }),
   ],
   ligacoes: [
     ligacaoForca(['L / 2', 'P / 2', 'A'], ['0', '0', '1']),
     ligacaoEletroduto('eletroduto', 'Entrada de eletroduto: topo', ['L * 0.25', 'P * 0.25', 'A'], ['0', '0', '1']),
-    // Bocal G13 na extremidade esquerda, no eixo do tubo (A × 0,55): a T8 entra deitada ao longo da largura e fica
-    // dentro do corpo (a ponta direita é a boca de saída do tubo; o tubo cresce para dentro, ver encaixeSoquete).
-    ligacaoSoquete(['0', 'P / 2', 'A * 0.55'], ['-1', '0', '0'], '30'),
+    // Bocais G13 nas duas pontas de cada uma das 4 fileiras de tubos (y = P × 1/8, 3/8, 5/8, 7/8; eixo em A × 0,55):
+    // a T8 entra deitada na fileira mais próxima e cresce para dentro a partir daquela ponta.
+    ligacaoSoquete(['0', 'P * 0.125', 'A * 0.55'], ['-1', '0', '0'], '30'),
+    { ...ligacaoSoquete(['L', 'P * 0.125', 'A * 0.55'], ['1', '0', '0'], '30'), id: 'soquete_dir', nome: 'Soquete: ponta direita' },
+    { ...ligacaoSoquete(['0', 'P * 0.375', 'A * 0.55'], ['-1', '0', '0'], '30'), id: 'soquete2', nome: 'Soquete: 2ª fileira (esquerda)' },
+    { ...ligacaoSoquete(['L', 'P * 0.375', 'A * 0.55'], ['1', '0', '0'], '30'), id: 'soquete2_dir', nome: 'Soquete: 2ª fileira (direita)' },
+    { ...ligacaoSoquete(['0', 'P * 0.625', 'A * 0.55'], ['-1', '0', '0'], '30'), id: 'soquete3', nome: 'Soquete: 3ª fileira (esquerda)' },
+    { ...ligacaoSoquete(['L', 'P * 0.625', 'A * 0.55'], ['1', '0', '0'], '30'), id: 'soquete3_dir', nome: 'Soquete: 3ª fileira (direita)' },
+    { ...ligacaoSoquete(['0', 'P * 0.875', 'A * 0.55'], ['-1', '0', '0'], '30'), id: 'soquete4', nome: 'Soquete: 4ª fileira (esquerda)' },
+    { ...ligacaoSoquete(['L', 'P * 0.875', 'A * 0.55'], ['1', '0', '0'], '30'), id: 'soquete4_dir', nome: 'Soquete: 4ª fileira (direita)' },
   ],
   tipos: [
     tipoLuminaria('mod600', 'Forro modular 600 × 600 (4 tubos)', { L: 600, A: 110, P: 600, E: 4, potencia: 72, fluxoLuminoso: 7200, temperaturaCor: 4000 }),

@@ -226,7 +226,7 @@ describe('luminárias extras: cor pelo id do material no catálogo único', () =
 describe('luminárias extras: ligações nas posições reais', () => {
   const LIGACOES: Readonly<Record<string, readonly string[]>> = {
     fam_luminaria_calha_t8: ['forca', 'eletroduto', 'eletroduto_dir', 'soquete', 'soquete_dir', 'soquete2', 'soquete2_dir'],
-    fam_luminaria_forro_modular: ['forca', 'eletroduto', 'soquete'],
+    fam_luminaria_forro_modular: ['forca', 'eletroduto', 'soquete', 'soquete_dir', 'soquete2', 'soquete2_dir', 'soquete3', 'soquete3_dir', 'soquete4', 'soquete4_dir'],
     fam_luminaria_refletor_led_externo: ['forca', 'eletroduto'],
     fam_luminaria_fita_led_perfil: ['forca', 'eletroduto'],
     fam_luminaria_pendente_cupula: ['forca', 'eletroduto'],
