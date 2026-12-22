@@ -32,6 +32,8 @@ const FOLGA_EXTRA = 0.6;
 const RETALHO_DA_BAIA = 0.8;
 const AREA_MIN_QUARTO = 9.9;
 const AREA_MAX_QUARTO = 25;
+const PROPORCAO_DA_PRINCIPAL = 1.35;
+const RECUO_MINIMO = 1.2;
 
 interface Item {
   chave: string;
@@ -88,14 +90,56 @@ function suiteComBanhoAoLado(m: Montagem, i: Item, r: Ret, banhoNaEsquerda: bool
 }
 
 /** Lado da escada sem cômodo pedido: estar íntimo aberto para o hall. */
-function estarIntimo(m: Montagem, r: Ret): void {
-  m.add(m.tem('estar_intimo') ? 'estar_intimo_2' : 'estar_intimo', 'Estar Íntimo', 'sala', r);
+function estarIntimo(m: Montagem, ...rets: Ret[]): void {
+  m.add(m.tem('estar_intimo') ? 'estar_intimo_2' : 'estar_intimo', 'Estar Íntimo', 'sala', ...rets);
   m.liga(m.tem('estar_intimo_2') ? 'estar_intimo_2' : 'estar_intimo', 'circulacao', 'aberta');
 }
 
 function comodoSimples(m: Montagem, i: Item, r: Ret): void {
   const c = m.add(i.chave, i.nome, i.tipo === 'banho' ? 'banho' : i.tipo === 'escritorio' ? 'escritorio' : 'quarto', r);
   if (i.tipo === 'suite') c.suite = true;
+}
+
+const area = (rets: readonly Ret[]): number => rets.reduce((s, r) => s + (r.x1 - r.x0) * (r.y1 - r.y0), 0);
+
+/** Nenhum quarto passa do teto nem fica bem maior que a suíte principal (o trecho do hall entra na conta). */
+function quartosProporcionais(m: Montagem): boolean {
+  const mestre = m.comodos.find((c) => c.chave === 'quarto_1' && c.suite);
+  return m.comodos.every((c) => c.uso !== 'quarto' || (area(c.rets) <= AREA_MAX_QUARTO + 0.01 && (!mestre || c.suite || area(c.rets) <= area(mestre.rets) * PROPORCAO_DA_PRINCIPAL)));
+}
+
+/**
+ * Quarto da frente grande demais (a baia da escada pede profundidade): a parte junto à fachada vira varanda dele.
+ * Devolve `false` quando nem assim o quarto fica proporcional.
+ */
+function recuarQuartos(m: Montagem): boolean {
+  const mestre = m.comodos.find((c) => c.chave === 'quarto_1' && c.suite);
+  for (const c of [...m.comodos]) {
+    if (c.uso !== 'quarto' || c.suite) continue;
+    const limite = Math.min(AREA_MAX_QUARTO, mestre ? area(mestre.rets) * PROPORCAO_DA_PRINCIPAL : AREA_MAX_QUARTO);
+    const sobra = area(c.rets) - limite;
+    if (sobra <= 0.01) continue;
+    const frente = c.rets.filter((r) => r.y0 < 0.01);
+    const largura = frente.reduce((s, r) => s + r.x1 - r.x0, 0);
+    if (largura < 0.05) return false;
+    const corte = r4(Math.max(RECUO_MINIMO, Math.ceil((sobra / largura) * 20) / 20));
+    const fundoRestante = Math.max(...c.rets.map((r) => r.y1)) - corte;
+    if (fundoRestante < 2.75 || frente.some((r) => r.y1 - corte < 0.05) || area(c.rets) - corte * largura < AREA_MIN_QUARTO) return false;
+    const chave = `varanda_${c.chave}`;
+    // O nome não repete o do quarto: ela é área aberta, não dormitório.
+    const outras = m.comodos.filter((x) => x.nome.startsWith('Varanda da Frente')).length;
+    const sacada = m.add(chave, outras ? `Varanda da Frente ${outras + 1}` : 'Varanda da Frente', 'varanda', ...frente.map((r) => ret(r.x0, 0, r.x1, corte)));
+    // A sacada da frente que já abria para o quarto passa a fazer parte desta: recuado, ele não a alcançaria.
+    for (const antiga of m.ligacoes.filter((l) => l.a === c.chave && (l.b === 'varanda_pe' || l.b === 'varanda_banho')).map((l) => l.b)) {
+      sacada.rets.push(...m.comodos.find((x) => x.chave === antiga)!.rets);
+      m.comodos = m.comodos.filter((x) => x.chave !== antiga);
+      m.ligacoes = m.ligacoes.filter((l) => l.a !== antiga && l.b !== antiga);
+    }
+    c.rets = c.rets.map((r) => (r.y0 < 0.01 ? ret(r.x0, corte, r.x1, r.y1) : r));
+    m.liga(c.chave, chave, 'correr');
+    m.liga(chave, 'exterior', 'aberta');
+  }
+  return true;
 }
 
 interface Central {
@@ -193,7 +237,7 @@ interface Frente {
   readonly banhoLado: Item | null;
 }
 
-function superiorCentral(f: Frente, fundos: readonly Item[], c: Central): Montagem | null {
+function superiorCentral(f: Frente, fundos: readonly Item[], c: Central, recua: boolean): Montagem | null {
   const { W, yh, L, xs, e } = c;
   const yH = r4(yh + H);
   const D = r4(yH + c.fundo);
@@ -243,11 +287,13 @@ function superiorCentral(f: Frente, fundos: readonly Item[], c: Central): Montag
     }
   }
   const restoB = r4(W - xb);
+  // Abaixo do hall que passa da escada só há cômodo se o da direita (ou o banheiro) descer até ali.
+  const faixaSemDono = !f.banhoLado && e >= 0.05;
   if (f.b) {
     if (!colocarFrente(f.b, 'b')) return null;
   } else if (restoB >= 1.6) {
-    estarIntimo(m, ret(xb, 0, W, yH));
-  } else if (restoB > 0.05) return null;
+    estarIntimo(m, ...(faixaSemDono ? [ret(xs + WS, 0, W, yh), ret(xb, yh, W, yH)] : [ret(xb, 0, W, yH)]));
+  } else if (restoB > 0.05 || faixaSemDono) return null;
 
   if (f.banhoLado) {
     // Faixa funda demais para um banheiro só: a parte da frente fica com o cômodo ao lado.
@@ -293,10 +339,16 @@ function superiorCentral(f: Frente, fundos: readonly Item[], c: Central): Montag
     if (!eQuarto(viz) || (!noHall && banhoNoMeio)) return null;
     m.add(chave, 'Varanda Íntima', 'varanda', ret(de, yH, ate, D));
     if (noHall) m.liga('circulacao', chave, 'correr');
+    else {
+      // Fora do alcance do hall, a varanda abre também para o estar íntimo que encosta nela, para não ser só do quarto.
+      const estar = m.comodos.find((x) => x.chave.startsWith('estar_intimo') && x.rets.some((r) => Math.abs(r.y1 - yH) < 0.01 && Math.min(r.x1, ate) - Math.max(r.x0, de) >= PASSO_PORTA + FRESTA));
+      if (estar) m.liga(estar.chave, chave, 'correr');
+    }
     if (!banhoNoMeio) m.liga(viz.chave, chave, 'correr');
     m.liga(chave, 'exterior', 'aberta');
   }
-  return m;
+  if (recua && !recuarQuartos(m)) return null;
+  return quartosProporcionais(m) ? m : null;
 }
 
 /** Faixa dos fundos do térreo: serviço, cozinha, lavabo, quartos térreos, jantar e varanda. */
@@ -509,8 +561,7 @@ function terreoCentral(p: Programa, vagas: number, c: Central): Montagem | null 
 function dividirEstar(m: Montagem, p: Programa, W: number, yH: number, xs: number): void {
   const sala = m.comodos.find((x) => x.chave === 'sala')!;
   const cozinha = m.comodos.find((x) => x.chave === 'cozinha');
-  const area = sala.rets.reduce((s, r) => s + (r.x1 - r.x0) * (r.y1 - r.y0), 0);
-  if (!cozinha || m.tem('jantar') || area < SALA_QUE_SE_DIVIDE || xs < 3 || W - xs - WS < 1) return;
+  if (!cozinha || m.tem('jantar') || area(sala.rets) < SALA_QUE_SE_DIVIDE || xs < 3 || W - xs - WS < 1) return;
   const lado = sala.rets.flatMap((r) => (r.x0 < xs - 0.05 ? [ret(r.x0, r.y0, Math.min(r.x1, xs), r.y1)] : []));
   const resto = sala.rets.flatMap((r) => (r.x1 > xs + 0.05 ? [ret(Math.max(r.x0, xs), r.y0, r.x1, r.y1)] : []));
   const juntoDaCozinha = lado.some((r) => r.y1 >= yH - 0.01 && cozinha.rets.some((c) => Math.min(r.x1, c.x1) - Math.max(r.x0, c.x0) >= PASSO_PORTA + FRESTA));
@@ -542,7 +593,17 @@ function* arranjos(itens: readonly Item[]): Generator<{ a: Item | null; b: Item 
   }
 }
 
+/** Recuar o quarto da frente é o último recurso: só quando nenhuma distribuição sai proporcional sem a sacada. */
 function* central(p: Programa): Generator<Planta> {
+  let saiu = false;
+  for (const planta of distribuirCentral(p, false)) {
+    saiu = true;
+    yield planta;
+  }
+  if (!saiu) yield* distribuirCentral(p, true);
+}
+
+function* distribuirCentral(p: Programa, recua: boolean): Generator<Planta> {
   const L = r4(p.comprimentoEscada + 0.25);
   const itens = itensDoSuperior(p);
   const teto = Math.min(16, p.larguraMax);
@@ -578,7 +639,7 @@ function* central(p: Programa): Generator<Planta> {
             for (const xs of opcoesXs) {
               if (xs < 0 || xs > base + 1e-6) continue;
               const c: Central = { W, yh, fundo, L, xs, e };
-              const sup = superiorCentral({ a: arr.a, b: arr.b, banhoLado: arr.lado }, arr.fundos, c);
+              const sup = superiorCentral({ a: arr.a, b: arr.b, banhoLado: arr.lado }, arr.fundos, c, recua);
               if (!sup) continue;
               for (const vagas of vagasOpcoes) {
                 const inf = terreoCentral(pt, vagas, c);
@@ -681,6 +742,7 @@ function* meio(p: Programa): Generator<Planta> {
             closet.suite = dono.tipo === 'suite';
             sup.liga(closet.chave, dono.chave, 'vao', 'centro');
           }
+          if (!quartosProporcionais(sup)) continue;
           // ---- térreo
           const inf = new Montagem();
           const vagas = p.garagem;

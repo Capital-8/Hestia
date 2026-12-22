@@ -177,6 +177,7 @@ function adicionarGuarda(
 
 const LARGURA_ESCADA = 0.95;
 const VAO_ENTRE_LANCES = 0.1;
+const FAIXA_MORTA_NO_PE = 1.2;
 
 /** Guarda-corpo do furo: a borda de cima sobre o lance de saída e as laterais sem parede do pavimento superior. */
 function guardasDoFuro(paredes: readonly Trecho[], x0: number, y0: number, topo: number): Vec2[][] {
@@ -192,8 +193,16 @@ function guardasDoFuro(paredes: readonly Trecho[], x0: number, y0: number, topo:
   const bordas: Vec2[][] = [
     [{ x: paredeEsquerda ? x0 + 0.1 : esquerda, y: topo }, { x: x0 + 0.22 + LARGURA_ESCADA + VAO_ENTRE_LANCES / 2, y: topo }],
   ];
-  if (!paredeEsquerda) bordas.push([{ x: esquerda, y: y0 }, { x: esquerda, y: topo }]);
-  if (!temParede(direita)) bordas.push([{ x: direita, y: topo }, { x: direita, y: y0 }]);
+  // Faixa estreita entre o começo do furo e a parede da frente: a lateral segue até a parede e a fecha.
+  const pe = (x: number): number => {
+    const faces = paredes
+      .filter((t) => t.tipo !== 'aberta' && Math.abs(t.a.y - t.b.y) < 1e-6 && x >= Math.min(t.a.x, t.b.x) - 0.01 && x <= Math.max(t.a.x, t.b.x) + 0.01)
+      .map((t) => t.a.y)
+      .filter((y) => y < y0 - 0.02 && y > y0 - FAIXA_MORTA_NO_PE);
+    return faces.length ? Math.max(...faces) + 0.055 : y0;
+  };
+  if (!paredeEsquerda) bordas.push([{ x: esquerda, y: pe(esquerda) }, { x: esquerda, y: topo }]);
+  if (!temParede(direita)) bordas.push([{ x: direita, y: topo }, { x: direita, y: pe(direita) }]);
   return bordas;
 }
 
