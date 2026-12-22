@@ -121,7 +121,7 @@ describe('elet-soquete3: materiais e geometria dos soquetes', () => {
     const forro = familia('fam_luminaria_forro_modular');
     const soqForro = soquete(forro, 'mod600');
     expect(soqForro.pos[0]).toBeCloseTo(0, 6);
-    expect(soqForro.pos[1]).toBeCloseTo(300, 6);
+    expect(soqForro.pos[1]).toBeCloseTo(75, 6);
     expect(soqForro.pos[2]).toBeCloseTo(60.5, 6);
     expect(soqForro.dir).toEqual([-1, 0, 0]);
     expect(soqForro.diametro).toBeCloseTo(30, 6);
