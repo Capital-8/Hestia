@@ -26,6 +26,7 @@ import {
   escalaPropriaDoDesenho,
   marcasIguaisDoElemento,
   opcoesComEscalasDoDesenho,
+  type DetalheElemento,
   type FolhaDistribuida,
   type Lang,
   type ResultadoDistribuicao,
@@ -63,12 +64,12 @@ export interface VistaDeComposicao {
 }
 
 /**
- * Larguras possíveis do bloco de uma peça na folha (mm): os desenhos quebram em linhas e os blocos se encaixam. Estreito
- * põe peças lado a lado, largo empilha peças baixas; fica a que gasta menos papel (a primeira, em caso de empate).
+ * Larguras possíveis do bloco de uma peça na folha (mm): o encaixe livre põe cada vista como bloco próprio, então a
+ * largura do bloco por elemento deixou de limitar o aproveitamento; fica o valor nominal para o contrato do distribuidor.
  */
-const LARGURAS_DA_PECA_MM = [400, 270, 540, 640, 820] as const;
+const LARGURAS_DA_PECA_MM = [400] as const;
 
-const encaixe = (larguraUnidadeMm: number): { larguraUnidadeMm: number; porCantos: true } => ({ larguraUnidadeMm, porCantos: true });
+const encaixe = (larguraUnidadeMm: number): { larguraUnidadeMm: number; porCantos: true; blocosLivres: true } => ({ larguraUnidadeMm, porCantos: true, blocosLivres: true });
 
 /** Folga de papel em volta do desenho dentro da vista (mm). */
 const MARGEM_VISTA_MM = 2;
@@ -101,12 +102,19 @@ export function vistaDoBloco(elementoId: Id, desenho: string, w: number, h: numb
 }
 
 /** Todas as vistas da composição do elemento, na ordem de leitura; vazio quando não há desenho. */
+const CACHE_VISTAS = new WeakMap<DetalheElemento, Map<string, VistaDeComposicao[]>>();
+
 export function vistasDaComposicao(project: Project, elementoId: Id, lang: Lang): VistaDeComposicao[] {
   const base = { lang, perfil: 'cor' as const, marcasIguais: marcasIguaisDoElemento(project, elementoId) };
   const det = detalharElemento(project, elementoId, base);
   if (!det) return [];
-  const temPorDesenho = Object.keys(configuracaoEscalasDaPeca(project, elementoId).desenhos ?? {}).length > 0;
-  return blocosDaPrancha(det).map((original) => {
+  const cfg = configuracaoEscalasDaPeca(project, elementoId);
+  const chave = `${elementoId}|${lang}|${JSON.stringify(cfg)}`;
+  let porChave = CACHE_VISTAS.get(det);
+  const emCache = porChave?.get(chave);
+  if (emCache) return emCache;
+  const temPorDesenho = Object.keys(cfg.desenhos ?? {}).length > 0;
+  const out = blocosDaPrancha(det).map((original) => {
     let b = original;
     if (temPorDesenho && escalaPropriaDoDesenho(project, elementoId, b.desenho) !== undefined) {
       const regerado = detalharElemento(project, elementoId, opcoesComEscalasDoDesenho(project, elementoId, b.desenho, base));
@@ -117,6 +125,12 @@ export function vistasDaComposicao(project: Project, elementoId: Id, lang: Lang)
     if (b.desenho !== 'ganchos' && b.desenho !== 'simbologia') return item;
     return { ...item, comum: `${b.desenho}:${b.desenhos.flatMap((d) => d.lista.labels.map((l) => l.text)).join('|')}` };
   });
+  if (!porChave) {
+    porChave = new Map();
+    CACHE_VISTAS.set(det, porChave);
+  }
+  porChave.set(chave, out);
+  return out;
 }
 
 /** Id estável do desenho gravado na vista: o bloco de lances antigo (lista de seções) vale como `lances`. */
