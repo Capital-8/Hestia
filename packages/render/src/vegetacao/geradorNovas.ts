@@ -2,6 +2,7 @@ import type { EspecieVegetacao } from './catalogoTipos.ts';
 import { hashSeed, mulberry32, type GeometriaMalhaVegetacao } from './geradorBase.ts';
 import { ConstrutorNovas, type Lod } from './geradorNovasBase.ts';
 import { construirCopa, type PerfilCopa } from './geradorNovasCopa.ts';
+import { construirCarvalhoModelo } from './geradorModelo.ts';
 import {
   construirAraucaria,
   construirChorao,
@@ -41,10 +42,7 @@ const CONSTRUTORES: Readonly<Record<string, Construcao>> = {
     cartoes: 20, comp: 0.72, larg: 0.6, elevacao: 0.1, variacaoElev: 0.8,
     flor: { onde: 'todo', fracao: 0.7, cartoes: 16, comp: 0.62, larg: 0.6, elevacao: 0.45, fora: 1.1 },
   }),
-  carvalho: copa({
-    envelope: 'irregular', baseCopa: 0.24, garfo: 0.2, fustes: 1, torto: 0.22, primarios: 8, tufos: 112, raioTufo: 0.2, achatar: 0.82,
-    cartoes: 28, comp: 0.84, larg: 0.8, elevacao: 0.15, variacaoElev: 1.4, raiz: 0.7,
-  }),
+  carvalho: (b, H, D, raio, _f, rngDe) => construirCarvalhoModelo(b, H, D, raio, rngDe),
   eucalipto: copa({
     envelope: 'irregular', baseCopa: 0.46, garfo: 0.5, fustes: 1, torto: 0.14, primarios: 6, tufos: 62, raioTufo: 0.24, achatar: 1.2,
     cartoes: 30, comp: 0.66, larg: 0.54, elevacao: -1.15, variacaoElev: 0.6, raiz: 0.25,

@@ -52,6 +52,15 @@ export class ConstrutorNovas extends ConstrutorMalha {
     this.lod = lod;
   }
 
+  /** Acesso direto à malha para os geradores que montam os próprios anéis. */
+  vertice(p: Vec3, n: Vec3, u: number, v: number, galho: number, folha: number): number {
+    return this.pushV(p, n, u, v, -1, galho, folha);
+  }
+
+  triangulo(slot: SlotVegetacao, a: number, b: number, c: number): void {
+    this.tri(slot, a, b, c);
+  }
+
   /** Cartela de raminho: dobrada no meio perto e a meia distância; um retângulo só ao longe. */
   cartao(k: Cartao, escala = 1): void {
     const f = norm3(k.dir);

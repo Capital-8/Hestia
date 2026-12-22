@@ -1,0 +1,276 @@
+import { add3, cross3, len3, mix3, norm3, scale3, sub3, type Vec3 } from './geradorBase.ts';
+import { ConstrutorNovas, dirDe, type Lod } from './geradorNovasBase.ts';
+
+/**
+ * Árvores-modelo: o esqueleto nasce por colonização de espaço (os galhos crescem para os pontos livres da copa), a
+ * grossura vem da soma dos galhos que cada trecho sustenta e as folhas são raminhos densos presos aos galhos finos.
+ * O esqueleto é o mesmo nos três níveis de detalhe.
+ */
+interface No {
+  p: Vec3;
+  pai: number;
+  filhos: number[];
+  r: number;
+}
+
+interface Lobo {
+  c: Vec3;
+  r: Vec3;
+}
+
+const OURO = 2.399963229728653;
+const REPETE_CASCA_M = 0.95;
+
+class ConstrutorModelo {
+  readonly b: ConstrutorNovas;
+
+  constructor(b: ConstrutorNovas) {
+    this.b = b;
+  }
+
+  /** Tubo com casca em metros reais (sem esticar) e pé alargado em contrafortes. */
+  tubo(pts: readonly Vec3[], rads: readonly number[], lados: number, pe = 0, fase = 0): void {
+    const b = this.b;
+    if (pts.length < 2) return;
+    const reps = Math.max(1, Math.round((Math.PI * 2 * rads[0]!) / REPETE_CASCA_M));
+    let tan = norm3(sub3(pts[1]!, pts[0]!));
+    let u = norm3(cross3(tan, Math.abs(tan[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]));
+    let arco = fase;
+    let antes: number[] = [];
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i]!;
+      if (i > 0) arco += len3(sub3(p, pts[i - 1]!));
+      tan = norm3(sub3(pts[Math.min(pts.length - 1, i + 1)]!, pts[Math.max(0, i - 1)]!));
+      u = norm3(sub3(u, scale3(tan, u[0] * tan[0] + u[1] * tan[1] + u[2] * tan[2])));
+      const v = norm3(cross3(tan, u));
+      const alarga = pe > 0 ? pe * Math.pow(Math.max(0, 1 - p[2] / 1.5), 2.2) : 0;
+      const anel: number[] = [];
+      for (let s = 0; s <= lados; s++) {
+        const a = (s / lados) * Math.PI * 2;
+        const onda = rads[i]! > 0.16 ? 1 + 0.05 * Math.sin(a * 3 + arco * 0.9) + 0.03 * Math.sin(a * 5 - arco * 1.7) : 1;
+        const r = rads[i]! * onda * (1 + alarga * (0.55 + 0.45 * Math.cos(a * 5 + 0.6)));
+        const n = norm3(add3(scale3(u, Math.cos(a)), scale3(v, Math.sin(a))));
+        anel.push(b.vertice(add3(p, scale3(n, r)), n, (s / lados) * reps, arco / REPETE_CASCA_M, rads[i]! < 0.085 ? 0.5 : 0, 0));
+      }
+      for (let s = 0; i > 0 && s < lados; s++) {
+        b.triangulo('casca', antes[s]!, antes[s + 1]!, anel[s + 1]!);
+        b.triangulo('casca', antes[s]!, anel[s + 1]!, anel[s]!);
+      }
+      antes = anel;
+    }
+  }
+}
+
+function colonizar(nos: No[], pontos: Vec3[], passo: number, alcance: number, corte: number, peso: number, rng: () => number): void {
+  const perto = pontos.map(() => -1);
+  const dist = pontos.map(() => Infinity);
+  const vivo = pontos.map(() => true);
+  const olhar = (de: number): void => {
+    for (let i = 0; i < pontos.length; i++) {
+      if (!vivo[i]) continue;
+      const q = pontos[i]!;
+      for (let k = de; k < nos.length; k++) {
+        const n = nos[k]!.p;
+        const d = Math.hypot(q[0] - n[0], q[1] - n[1], q[2] - n[2]);
+        if (d < dist[i]!) {
+          dist[i] = d;
+          perto[i] = k;
+        }
+      }
+      if (dist[i]! < corte) vivo[i] = false;
+    }
+  };
+  olhar(0);
+  for (let it = 0; it < 110 && nos.length < 5200; it++) {
+    const puxa = new Map<number, Vec3>();
+    for (let i = 0; i < pontos.length; i++) {
+      if (!vivo[i] || dist[i]! > alcance) continue;
+      const k = perto[i]!;
+      const d = norm3(sub3(pontos[i]!, nos[k]!.p));
+      puxa.set(k, add3(puxa.get(k) ?? [0, 0, 0], d));
+    }
+    if (puxa.size === 0) break;
+    const de = nos.length;
+    for (const [k, soma] of puxa) {
+      const no = nos[k]!;
+      if (no.filhos.length >= 3) continue;
+      const antes = no.pai >= 0 ? norm3(sub3(no.p, nos[no.pai]!.p)) : ([0, 0, 1] as Vec3);
+      const acaso: Vec3 = [(rng() - 0.5) * 0.55, (rng() - 0.5) * 0.55, (rng() - 0.5) * 0.45 - peso];
+      const dir = norm3(add3(add3(norm3(soma), scale3(antes, 0.45)), acaso));
+      no.filhos.push(nos.length);
+      nos.push({ p: add3(no.p, scale3(dir, passo)), pai: k, filhos: [], r: 0 });
+    }
+    if (nos.length === de) break;
+    olhar(de);
+  }
+}
+
+/** Grossura pela soma dos galhos sustentados, ajustada para o tronco ter o raio pedido. */
+function engrossar(nos: No[], ponta: number, raioTronco: number, expoente: number): void {
+  for (let i = nos.length - 1; i >= 0; i--) {
+    const n = nos[i]!;
+    n.r = n.filhos.length === 0 ? 1 : Math.pow(n.filhos.reduce((s, f) => s + Math.pow(nos[f]!.r, expoente), 0), 1 / expoente) * 1.002;
+  }
+  const g = Math.log(raioTronco / ponta) / Math.log(nos[0]!.r);
+  for (const n of nos) n.r = ponta * Math.pow(n.r, g);
+}
+
+function suavizar(nos: No[], fixos: number, vezes: number): void {
+  for (let v = 0; v < vezes; v++) {
+    const novo = nos.map((n, i): Vec3 => {
+      if (i < fixos || n.filhos.length === 0) return n.p;
+      const f = nos[n.filhos.reduce((a, c) => (nos[c]!.r > nos[a]!.r ? c : a), n.filhos[0]!)]!.p;
+      return mix3(n.p, mix3(nos[n.pai]!.p, f, 0.5), 0.5);
+    });
+    nos.forEach((n, i) => (n.p = novo[i]!));
+  }
+}
+
+function desenharGalhos(m: ConstrutorModelo, nos: No[], pe: number): void {
+  const lod = m.b.lod;
+  const minimo = lod === 0 ? 0 : lod === 1 ? 0.018 : 0.04;
+  const inicios: [number, number][] = [[-1, 0]];
+  while (inicios.length > 0) {
+    const [pai, ini] = inicios.pop()!;
+    const pts: Vec3[] = [];
+    const rads: number[] = [];
+    if (pai >= 0) {
+      // nasce dentro do galho maior, já com a grossura dele próprio: não deixa boca aberta
+      pts.push(nos[pai]!.p);
+      rads.push(Math.min(nos[pai]!.r * 0.9, nos[ini]!.r * 1.35));
+    }
+    let k = ini;
+    let conta = 0;
+    for (;;) {
+      const n = nos[k]!;
+      const fim = n.filhos.length === 0;
+      const salto = lod === 0 ? 1 : lod === 1 ? 2 : 3;
+      if (conta % salto === 0 || fim || n.filhos.length > 1) {
+        pts.push(n.p);
+        rads.push(n.r);
+      }
+      conta++;
+      if (fim) break;
+      const maior = n.filhos.reduce((a, c) => (nos[c]!.r > nos[a]!.r ? c : a), n.filhos[0]!);
+      for (const f of n.filhos) if (f !== maior && nos[f]!.r >= minimo) inicios.push([k, f]);
+      k = maior;
+    }
+    const r0 = rads[0]!;
+    const cheio = r0 > 0.3 ? 20 : r0 > 0.12 ? 11 : r0 > 0.045 ? 7 : r0 > 0.018 ? 5 : 3;
+    m.tubo(pts, rads, lod === 0 ? cheio : Math.max(3, Math.round(cheio * (lod === 1 ? 0.65 : 0.4))), pai < 0 ? pe : 0, ini * 0.37);
+  }
+}
+
+const QUADROS: readonly (readonly [number, number, number, number])[] = [
+  [0.004, 0.004, 0.496, 0.496],
+  [0.504, 0.004, 0.996, 0.496],
+  [0.004, 0.504, 0.496, 0.996],
+  [0.504, 0.504, 0.996, 0.996],
+];
+
+/** Carvalho adulto: tronco curto e grosso, pernadas pesadas quase horizontais e copa larga feita de várias massas. */
+export function construirCarvalhoModelo(b: ConstrutorNovas, H: number, D: number, raio: number, rngDe: (chave: number) => () => number): void {
+  const R = D * 0.5;
+  const rng = rngDe(1);
+  // massas da copa: anel baixo e largo, anel do meio e coroa, todas de tamanho e altura diferentes
+  const lobos: Lobo[] = [];
+  const massa = (az: number, rad: number, z: number, r: number, achata: number): void => {
+    lobos.push({ c: [Math.cos(az) * rad, Math.sin(az) * rad, z], r: [r, r, r * achata] });
+  };
+  const giro = rng() * 6.28;
+  for (let i = 0; i < 7; i++) massa(giro + (i / 7) * 6.283 + (rng() - 0.5) * 0.5, R * (0.6 + 0.14 * rng()), H * (0.37 + 0.14 * rng()), R * (0.27 + 0.1 * rng()), 0.62);
+  for (let i = 0; i < 6; i++) massa(giro + 0.4 + (i / 6) * 6.283 + (rng() - 0.5) * 0.6, R * (0.4 + 0.16 * rng()), H * (0.6 + 0.12 * rng()), R * (0.3 + 0.1 * rng()), 0.66);
+  for (let i = 0; i < 3; i++) massa(giro + i * 2.1, R * (0.14 + 0.14 * rng()), H * (0.8 + 0.06 * rng()), R * (0.27 + 0.07 * rng()), 0.62);
+
+  const pontos: Vec3[] = [];
+  for (const l of lobos) {
+    const n = Math.round(230 * (l.r[0] / (R * 0.32)) ** 2);
+    for (let i = 0; i < n; i++) {
+      const d = dirDe(rng() * 6.283, Math.asin(2 * rng() - 1));
+      const q = Math.pow(rng(), 0.42);
+      if (d[2] < -0.35 && q > 0.7) continue; // por baixo a copa é mais aberta
+      pontos.push([l.c[0] + d[0] * l.r[0] * q, l.c[1] + d[1] * l.r[1] * q, l.c[2] + d[2] * l.r[2] * q]);
+    }
+  }
+
+  const passo = D * 0.026;
+  const nos: No[] = [];
+  const alturaFuste = H * 0.17;
+  const nf = Math.max(3, Math.round(alturaFuste / passo));
+  for (let i = 0; i <= nf; i++) {
+    const t = i / nf;
+    nos.push({ p: [Math.sin(t * 2.4) * raio * 0.35, Math.sin(t * 1.7 + 1) * raio * 0.25 - raio * 0.21, alturaFuste * t - (i === 0 ? 0.12 : 0)], pai: i - 1, filhos: i < nf ? [i + 1] : [], r: 0 });
+  }
+  colonizar(nos, pontos, passo, D * 0.5, passo * 1.5, 0.05, rngDe(2));
+  engrossar(nos, 0.007, raio, 2.35);
+  suavizar(nos, nf, 2);
+
+  const m = new ConstrutorModelo(b);
+  desenharGalhos(m, nos, 0.75);
+  const rr = rngDe(3);
+  for (let i = 0; i < 7; i++) {
+    const az = (i / 7) * 6.283 + (rr() - 0.5) * 0.5;
+    const comp = raio * (2.3 + 2.2 * rr());
+    const pts: Vec3[] = [];
+    const rads: number[] = [];
+    for (let k = 0; k <= 5; k++) {
+      const t = k / 5;
+      const a = az + Math.sin(t * 3 + i) * 0.22 * t;
+      pts.push([Math.cos(a) * (raio * 0.55 + comp * t), Math.sin(a) * (raio * 0.55 + comp * t), raio * 0.42 * Math.pow(1 - t, 2.2) - 0.12 * t]);
+      rads.push(raio * (0.36 * (1 - t) + 0.07));
+    }
+    m.tubo(pts, rads, b.lod === 0 ? 8 : b.lod === 1 ? 5 : 3);
+  }
+
+  folhagem(b, nos, lobos, D * 0.05, 5, rngDe);
+}
+
+/** Raminhos presos aos galhos finos; a normal segue a massa e o quadrante segue a profundidade (oclusão própria). */
+function folhagem(b: ConstrutorNovas, nos: No[], lobos: Lobo[], tam: number, porNo: number, rngDe: (chave: number) => () => number): void {
+  const rng = rngDe(4);
+  const lod: Lod = b.lod;
+  const fracao = lod === 0 ? 1 : lod === 1 ? 0.42 : 0.15;
+  const escala = lod === 0 ? 1 : lod === 1 ? 1.45 : 2.25;
+  nos.forEach((no, i) => {
+    if (no.r > 0.02 || no.pai < 0) return;
+    const eixo = norm3(sub3(no.p, nos[no.pai]!.p));
+    let melhor = lobos[0]!;
+    let q = Infinity;
+    for (const l of lobos) {
+      const d = Math.hypot((no.p[0] - l.c[0]) / l.r[0], (no.p[1] - l.c[1]) / l.r[1], (no.p[2] - l.c[2]) / l.r[2]);
+      if (d < q) {
+        q = d;
+        melhor = l;
+      }
+    }
+    const baixo = (melhor.c[2] - no.p[2]) / melhor.r[2];
+    const luz = q - 0.45 * Math.max(0, baixo) + 0.1;
+    for (let k = 0; k < porNo; k++) {
+      // todos os sorteios acontecem em todos os níveis: o raminho que fica é o mesmo
+      const [s1, s2, s3, s4, s5, s6] = [rng(), rng(), rng(), rng(), rng(), rng()];
+      if (s6 > fracao) continue;
+      const az = i * OURO + k * 2.1 + s1;
+      const lado = dirDe(az, (s2 - 0.35) * 1.3);
+      const dir = norm3(add3(scale3(eixo, 0.55), lado));
+      const comp = tam * (0.8 + 0.45 * s3);
+      const rola = (s4 - 0.5) * 1.5;
+      const l0 = norm3(cross3(dir, [0.01, 0, 1]));
+      const l1 = norm3(add3(scale3(l0, Math.cos(rola)), scale3(cross3(dir, l0), Math.sin(rola))));
+      const sombra = luz + (s5 - 0.5) * 0.35;
+      b.cartao(
+        {
+          slot: 'folha',
+          c: add3(no.p, scale3(dir, comp * 0.42)),
+          dir,
+          lado: l1,
+          comp,
+          larg: comp * 0.95,
+          uv: QUADROS[sombra > 0.78 ? (s5 > 0.5 ? 0 : 1) : sombra > 0.5 ? 2 : 3]!,
+          centro: [melhor.c[0], melhor.c[1], melhor.c[2] - melhor.r[2] * 0.5],
+          volume: 0.7,
+        },
+        escala,
+      );
+    }
+  });
+}
