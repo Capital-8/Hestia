@@ -141,7 +141,7 @@ export interface UiState {
   /** Alvos personalizados arrastados pela alça azul das cotas temporárias (`${dimKey}` → alvo). */
   dimTargets: Record<string, DimCustomTarget>;
   /** Escolha de nova referência de uma ponta de cota permanente (Shift+clique na alça): o próximo clique na planta é o alvo. */
-  dimRefPick: { dimId: string; slot: 'a' | 'b' } | null;
+  dimRefPick: { dimId: string; slot: 'a' | 'b' } | null; direcaoPick: Id | null;
   /** Família que o diálogo de famílias abre selecionada (botão "Editar família…" da cota); some ao abrir. */
   dimFamilyFocus: string | null;
   tagFamilyFocus: string | null;
@@ -474,7 +474,7 @@ export const useUi = create<UiState>(() => ({
   previewTick: 0,
   dimOverrides: {},
   dimTargets: {},
-  dimRefPick: null,
+  dimRefPick: null, direcaoPick: null,
   dimFamilyFocus: null,
   tagFamilyFocus: null,
   dimsSuspendedVersion: null,

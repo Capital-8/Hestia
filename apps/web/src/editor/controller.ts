@@ -20,7 +20,10 @@ import {
   migrateProject,
   serializeProject,
   newId,
+  isBeam,
   isComponent,
+  isSlab,
+  type DirecaoArmaduraLaje,
   disciplineOfElement,
   rotuloDaDisciplina,
   sectionAnnotationsOf,
@@ -89,6 +92,7 @@ import { ligarMassa } from './massaLigacao.ts';
 import { collabManager, useCollab } from '../collab/session.ts';
 import { definirPreviaFerramenta, marcarInteracao } from './interacaoAtiva.ts';
 import './curtainLineGrip.ts'; // alças da linha de grade da cortina (registra no select)
+import { acharAlvoDirecaoArmadura, direcaoDoAlvoArmadura } from './direcaoArmaduraPick.ts';
 
 
 /**
@@ -745,6 +749,30 @@ export class Editor {
     useUi.setState({ dimRefPick: null, status: applied.status === 'cancelled' ? '' : { key: 'eds_msg_dim_ref_changed' } });
   }
 
+  /** Programa a escolha da borda ou viga da direção da armadura no próximo clique do desenho. */
+  private escolherDirecaoArmadura(slabId: Id, info: PointerInfo): void {
+    const ui = useUi.getState();
+    const project = this.project;
+    const slab = project.elements[slabId];
+    if (!isSlab(slab)) {
+      useUi.setState({ direcaoPick: null, status: '' });
+      return;
+    }
+    let direcao: DirecaoArmaduraLaje | null = null;
+    if (ui.view === '3d' && info.hit3d && isBeam(project.elements[info.hit3d])) {
+      direcao = direcaoDoAlvoArmadura(project, slabId, { tipo: 'viga', vigaId: info.hit3d });
+    } else {
+      const alvo = acharAlvoDirecaoArmadura(project, slabId, info.raw, Math.max(this.env.metersPerPixel() * 12, 0.02));
+      if (alvo) direcao = direcaoDoAlvoArmadura(project, slabId, alvo);
+    }
+    if (!direcao) {
+      useUi.setState({ status: { key: 'prd_msg_dir_escolhendo' } });
+      return;
+    }
+    const applied = this.applyCommands(t(useI18n.getState().lang, 'prd_undo_change_dir_armadura'), [{ type: 'updateElements', ids: [slabId], patch: { direcaoArmadura: direcao } }]);
+    useUi.setState({ direcaoPick: null, status: applied.status === 'cancelled' ? '' : { key: 'prd_msg_dir_aplicada' } });
+  }
+
   /** Zera a sequência de visibilidade em andamento (troca de vista/projeto). */
   private limparVisibilidadeBuffer(): void {
     this.visBuf = '';
@@ -886,6 +914,11 @@ export class Editor {
   pointer(kind: 'move' | 'down' | 'drag' | 'up' | 'click', info: PointerInfo, extra?: Partial<UiState>): void {
     marcarInteracao();
     const ui = useUi.getState();
+    // Escolha da borda ou viga da direção da armadura: o próximo clique no desenho é a referência; o gesto não seleciona.
+    if (ui.direcaoPick) {
+      if (kind === 'click') { this.escolherDirecaoArmadura(ui.direcaoPick, info); this.bump(); }
+      return;
+    }
     // Escolha de nova referência de cota (Shift+clique na alça): o próximo clique na planta define a ponta.
     if (kind === 'click' && ui.dimRefPick) { this.escolherReferenciaCota(ui.dimRefPick, info); this.bump(); return; }
     // Rótulo do ambiente: alvo do arraste na planta de piso e na de área. Só com a ferramenta Selecionar:
@@ -1102,6 +1135,7 @@ export class Editor {
       return true;
     }
     if (k === 'Escape') {
+      if (ui.direcaoPick) useUi.setState({ direcaoPick: null, status: '' });
       if (ui.dimRefPick) useUi.setState({ dimRefPick: null, status: '' });
       casador.limpar(); if (ui.typed) useUi.setState({ typed: '' });
       // Ferramenta de texto: Esc com texto digitado também cancela o ponto, senão a próxima tecla vira texto.

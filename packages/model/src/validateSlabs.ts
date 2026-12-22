@@ -2,7 +2,8 @@ import { machineNumber, boxOf, boxesOverlap, intersection, multiArea, type Box, 
 import { floorPolygon, floorTypeThickness } from './floor.ts';
 import { levelElevation } from './queries.ts';
 import { slabArea, slabPolygon, slabRiseAt, slabTypeThickness } from './slab.ts';
-import { isFloor, isSlab, type Floor, type Project, type Slab } from './types.ts';
+import { issueDirecaoArmadura } from './direcaoLaje.ts';
+import { isBeam, isFloor, isSlab, type Floor, type Project, type Slab } from './types.ts';
 import type { ValidationIssue } from './validate.ts';
 import { OVERLAP_MIN, ZERO_AREA, fmtArea, holeOutside, selfIntersects } from './validateFloors.ts';
 import { unitsOf } from './units.ts';
@@ -37,6 +38,13 @@ function slabIssuesOf(p: Project, s: Slab): ValidationIssue[] {
   if (!p.levels.some((l) => l.id === s.levelId)) push('slab-level-missing', `Laje ${name} está no nível "${s.levelId}", que não existe.`);
   const slope = slopeProblem(s);
   if (slope) push('slab-slope-invalid', `Inclinação da laje ${name} inválida: ${slope}.`);
+  const dirMotivo = issueDirecaoArmadura(s.direcaoArmadura);
+  if (dirMotivo) push('slab-armadura-direcao-invalid', `Direção da armadura da laje ${name} inválida: ${dirMotivo}`);
+  else if (s.direcaoArmadura?.modo === 'borda' && s.direcaoArmadura.borda !== undefined && s.direcaoArmadura.borda >= s.boundary.length) {
+    push('slab-armadura-direcao-invalid', `Direção da armadura da laje ${name} inválida: a borda ${s.direcaoArmadura.borda} não existe no contorno.`);
+  } else if (s.direcaoArmadura?.modo === 'viga' && s.direcaoArmadura.vigaId && !isBeam(p.elements[s.direcaoArmadura.vigaId])) {
+    push('slab-armadura-direcao-invalid', `Direção da armadura da laje ${name} inválida: a viga "${s.direcaoArmadura.vigaId}" não existe.`);
+  }
   if (s.boundary.length < 3) return out;
 
   if (selfIntersects(s.boundary)) push('slab-self-intersect', `O contorno da laje ${name} se cruza consigo mesmo.`);

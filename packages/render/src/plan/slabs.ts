@@ -1,6 +1,6 @@
 import { multiArea, type Vec2 } from '@hestia/geom';
 import { fillRegionOf, type ElementJunction, type ResolvedSlab, type ResolvedSlabLayer } from '@hestia/engine';
-import { formatQuantity, unitsOf, type DetailLevel, type Id, type Project } from '@hestia/model';
+import { cosSenDirecao, formatQuantity, grausDirecaoLaje, isSlab, unitsOf, type DetailLevel, type Id, type Project } from '@hestia/model';
 import type { Viewport } from '../viewport.ts';
 import { mix } from './color.ts';
 import { corDaHachuraPrancha, papelDaHachura, corPadraoCorte } from './materialPlan.ts';
@@ -39,6 +39,31 @@ export function slopeArrow(dir: Vec2, at: Vec2, _v: Viewport | undefined, theme:
   return [
     { ...tracoEm(at, [{ x: -u.x * half, y: -u.y * half }, tip], false), ...style },
     { ...tracoEm(at, [wing(Math.PI / 6), tip, wing(-Math.PI / 6)], false), ...style },
+  ];
+}
+
+/** Meia haste e ponta da seta de direção da armadura da laje selecionada, em pixels de tela. */
+export const SETA_DIRECAO_MEIA_PX = 26;
+export const SETA_DIRECAO_PONTA_PX = 8;
+
+/**
+ * Seta da direção da armadura da laje selecionada: haste centrada em `at`, no sentido `dir`, com a ponta em +dir.
+ * Marcador em pixels (mesmo tamanho em qualquer zoom), na cor de seleção.
+ */
+export function directionArrow(dir: Vec2, at: Vec2, theme: PlanTheme): StrokeOp[] {
+  const k = Math.hypot(dir.x, dir.y) || 1;
+  const u = { x: dir.x / k, y: dir.y / k };
+  const half = SETA_DIRECAO_MEIA_PX;
+  const tip = { x: u.x * half, y: u.y * half };
+  const back = { x: -u.x, y: -u.y };
+  const wing = (a: number): Vec2 => ({
+    x: tip.x + SETA_DIRECAO_PONTA_PX * (back.x * Math.cos(a) - back.y * Math.sin(a)),
+    y: tip.y + SETA_DIRECAO_PONTA_PX * (back.x * Math.sin(a) + back.y * Math.cos(a)),
+  });
+  const estilo = { color: theme.select, alpha: 1, widthPx: 1.8, role: 'slab-direction-arrow' };
+  return [
+    { ...tracoEm(at, [{ x: -u.x * half, y: -u.y * half }, tip], false), ...estilo },
+    { ...tracoEm(at, [wing(Math.PI / 6), tip, wing(-Math.PI / 6)], false), ...estilo },
   ];
 }
 
@@ -111,5 +136,18 @@ export function slabSelectionOps(p: Project, levelId: Id, selection: Id[], hover
   const parts = lajesDoNivel(p, levelId)
     .filter((s) => !hidden?.has(s.slabId))
     .map((s) => ({ id: s.slabId, polygon: s.polygon }));
-  return outlineSelectionOps(parts, selection, hover, !p.settings.showTags, theme, unitsOf(p), v, grips);
+  const out = outlineSelectionOps(parts, selection, hover, !p.settings.showTags, theme, unitsOf(p), v, grips);
+  if (selection.length > 0) {
+    const sel = new Set(selection);
+    for (const s of lajesDoNivel(p, levelId)) {
+      if (!sel.has(s.slabId) || hidden?.has(s.slabId)) continue;
+      const el = p.elements[s.slabId];
+      if (!isSlab(el)) continue;
+      const at = labelPoint(s.polygon);
+      if (!at) continue;
+      const { cos, sen } = cosSenDirecao(grausDirecaoLaje(p, el));
+      out.strokes.push(...directionArrow({ x: cos, y: sen }, at, theme));
+    }
+  }
+  return out;
 }
