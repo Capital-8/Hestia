@@ -6,8 +6,7 @@ import { resolverFamilia } from './resolver.ts';
 
 /*
  * Ficha elet-fix-placa-aparencia no motor: forma real das placas modulares, janelas, teclas, tomada, grade 4×4 com
- * tampas cegas, caixa reaproveitada sem interseção e furos de fixação (60 mm nas placas 4×4 antigas e parafusos a 80 mm
- * nas placas da referência). Valores literais em mm; o teto de triângulos por peça é o de antes da ficha + 30% (medidos
+ * tampas cegas, caixa reaproveitada sem interseção e furos de fixação a 60 mm nas placas (coincidindo com as orelhas da caixa). Valores literais em mm; o teto de triângulos por peça é o de antes da ficha + 30% (medidos
  * antes em 448/656/488/612/736/696/484/856/640/456/424/716/544/420 para as famílias e 448/696/904/1276/1484/1692 para
  * m1..m6, 612/736 para interruptor duplo/triplo).
  */
@@ -343,10 +342,10 @@ describe('caixa reaproveitada, módulos dentro da abertura e furos de fixação 
       const p1 = [furos[0]!.origem[0] * 1000, furos[0]!.origem[2] * 1000] as const;
       const p2 = [furos[1]!.origem[0] * 1000, furos[1]!.origem[2] * 1000] as const;
       const e4x4 = id === 'fam_tomada_dupla' || id === 'fam_placa_modular';
-      const separacao = e4x4 ? 60 : 80;
+      const separacao = 60;
       perto(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]), separacao);
       perto(Math.abs(p1[0] - p2[0]), e4x4 ? 60 : 0);
-      perto(Math.abs(p1[1] - p2[1]), e4x4 ? 0 : 80);
+      perto(Math.abs(p1[1] - p2[1]), e4x4 ? 0 : 60);
       const centroX = (espelho.caixa.min[0] + espelho.caixa.max[0]) / 2;
       const centroZ = (espelho.caixa.min[2] + espelho.caixa.max[2]) / 2;
       perto((p1[0] + p2[0]) / 2, centroX);

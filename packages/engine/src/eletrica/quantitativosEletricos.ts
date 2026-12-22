@@ -1,9 +1,11 @@
 import {
+  familiaDaBiblioteca,
   isComponent,
   materiaisDosQuadrosDoProjeto,
   listarQuadros,
   posicoesDoQuadro,
   ROTULO_TIPO_CIRCUITO,
+  tamanhoCaixaEmbutida,
   totalDoCircuito,
   type CircuitoEletrico,
   type MateriaisQuadroProjeto,
@@ -169,7 +171,20 @@ const ordemBitola = (a: number | null, b: number | null): number => {
   return a - b;
 };
 
-const nomeDaFamilia = (p: Project, familiaId: Id): string => p.componentFamilies?.[familiaId]?.nome ?? familiaId;
+const nomeDaFamilia = (p: Project, familiaId: Id): string => p.componentFamilies?.[familiaId]?.nome ?? familiaDaBiblioteca(familiaId)?.nome ?? familiaId;
+
+/** Caixa embutida da peça nova (ficha elet-caixa-encaixe): a família declara o tamanho e o componente veio no modo conjunto. */
+function caixaEmbutidaDaPeca(p: Project, c: Component): Id | null {
+  if (c.caixaEmbutida !== true) return null;
+  if (c.caixaId !== undefined && isComponent(p.elements[c.caixaId])) return null;
+  const f = p.componentFamilies?.[c.familyId];
+  if (!f || f.caixaEmbutida === undefined) return null;
+  const env = resolverComponente(p, c).env as Readonly<Record<string, unknown>>;
+  const L = typeof env['L'] === 'number' ? env['L'] : undefined;
+  const tamanho = tamanhoCaixaEmbutida(f, L);
+  if (tamanho === null) return null;
+  return tamanho === '4x2' ? 'fam_caixa_4x2' : 'fam_caixa_4x4';
+}
 
 /** Acumula as peças de uma lista de componentes nas linhas de eletroduto, curva, luva, caixa e outros. */
 interface Acumulador {
@@ -274,6 +289,8 @@ export function quantitativosEletricosDoProjeto(p: Project): QuantitativosEletri
   for (const c of componentes) {
     const classe = classeDoPonto(p, c);
     if (classe !== null) acumula(geral, p, c, classe);
+    const caixaEmbutida = caixaEmbutidaDaPeca(p, c);
+    if (caixaEmbutida !== null) somaTipo(geral.caixas, p, caixaEmbutida);
   }
 
   const quadros: QuadroQuantitativo[] = listarQuadros(p).map((q) => ({ id: q.id, nome: q.nome, posicoes: posicoesDoQuadro(p, q.componente) ?? null }));
@@ -311,6 +328,8 @@ function quantitativosDoCircuito(p: Project, c: CircuitoEletrico, quadros: reado
     else if (classe === 'interruptor') acc.pontos.interruptores += 1;
     else if (classe === 'luminaria') acc.pontos.luminarias += 1;
     else acc.pontos.outros += 1;
+    const caixaEmbutida = caixaEmbutidaDaPeca(p, comp);
+    if (caixaEmbutida !== null) somaTipo(acc.caixas, p, caixaEmbutida);
   }
   for (const id of pecas) {
     const comp = p.elements[id];

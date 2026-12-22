@@ -1,4 +1,4 @@
-import { caixaLocalDaPlaca, ehFamiliaPlacaParametrica, levelAbove, levelElevation, matrizDoComponente, valoresComModoDaPlaca, valoresComTipicosDoQuadro, type Component, type Familia, type Project, type Valor } from '@hestia/model';
+import { caixaLocalDaPlaca, ehFamiliaPlacaParametrica, isComponent, levelAbove, levelElevation, matrizDoComponente, PARAM_ORIENTACAO_CAIXA, valoresComModoDaPlaca, valoresComTipicosDoQuadro, type Component, type Familia, type Project, type Valor } from '@hestia/model';
 import { convexHull, ringArea, union, v2, type MultiPolygon, type Vec2 } from '@hestia/geom';
 import type { Malha, MalhasDasPecas } from './malha.ts';
 import { malhaDasPecas } from './malha.ts';
@@ -107,6 +107,22 @@ export function valoresDoComponente(p: Project, c: Component, familia: Familia |
 }
 
 /**
+ * Orientação efetiva de uma peça vinculada a uma caixa (ficha elet-caixa-encaixe): se a peça tem `caixaId` (ou
+ * hospedeiro-tipo-componente) apontando para uma caixa com o parâmetro `orientacao`, a peça segue a orientação da caixa
+ * (campo aditivo, sem bump de esquema). Sem vínculo ou sem o parâmetro, vale o valor da própria peça.
+ */
+function orientacaoVinculadaA(p: Project, c: Component): Valor | undefined {
+  const alvoId = c.caixaId ?? (c.hospedeiro?.tipo === 'componente' ? c.hospedeiro.id : undefined);
+  if (alvoId === undefined || alvoId === c.id) return undefined;
+  const alvo = p.elements[alvoId];
+  if (!isComponent(alvo)) return undefined;
+  const f = p.componentFamilies?.[alvo.familyId];
+  if (!f || !f.parametros.some((q) => q.id === PARAM_ORIENTACAO_CAIXA)) return undefined;
+  const tipo = alvo.typeId === null ? undefined : f.tipos.find((t) => t.id === alvo.typeId);
+  return alvo.values?.[PARAM_ORIENTACAO_CAIXA] ?? tipo?.valores[PARAM_ORIENTACAO_CAIXA] ?? f.parametros.find((q) => q.id === PARAM_ORIENTACAO_CAIXA)?.padrao;
+}
+
+/**
  * Resolve a família da instância com o tipo (`c.typeId`, `null` = padrão da família), os valores da instância (`c.values`, em mm) e as
  * famílias do projeto como biblioteca (para aninhados). Família ausente em `p.componentFamilies`: devolve `{ pecas: [], ferragens: [], env: {},
  * erros: [{ onde: 'familia', mensagem: 'Família do componente não existe no projeto.' }] }` (nunca lança). Memoize: a MESMA referência de
@@ -120,9 +136,11 @@ export function resolverComponente(p: Project, c: Component): ResolucaoFamilia {
   const familia = biblioteca[c.familyId];
   // Placa sem `modo` gravado (projeto antigo) resolve `figura`, como antes; o padrão novo vale só para placa criada agora.
   const valoresBrutos = valoresComModoDaPlaca(familia, c.typeId, valoresDoComponente(p, c, familia));
-  const valores = valoresBrutos?.modulosDIN !== undefined
-    ? valoresComTipicosDoQuadro(familia, { typeId: c.typeId, values: valoresBrutos })
-    : valoresBrutos;
+  const orientacaoDaCaixa = familia?.parametros.some((q) => q.id === PARAM_ORIENTACAO_CAIXA) ? orientacaoVinculadaA(p, c) : undefined;
+  const valoresComOrientacao = orientacaoDaCaixa === undefined ? valoresBrutos : { ...(valoresBrutos ?? {}), [PARAM_ORIENTACAO_CAIXA]: orientacaoDaCaixa };
+  const valores = valoresComOrientacao?.modulosDIN !== undefined
+    ? valoresComTipicosDoQuadro(familia, { typeId: c.typeId, values: valoresComOrientacao })
+    : valoresComOrientacao;
   const lang = p.lang ?? 'pt';
   const tetoMm = Math.round(p.defaults.wallHeight * 1000 * 1000) / 1000;
   const modulosChave = chaveDosModulos(c.modulos);

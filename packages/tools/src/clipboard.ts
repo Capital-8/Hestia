@@ -87,6 +87,24 @@ export type MintId = (prefix: string) => Id;
  * parede não entram: sem anfitriã não há como colá-las. Forros, objetos genéricos e CAD também entram.
  * Devolve null se não há nada colável.
  */
+
+/** Componentes ligados pela caixa (`caixaId`): copiar um dispositivo leva a caixa e os irmãos; copiar a caixa leva os dispositivos. */
+function expandirCaixasDaCopia(p: Project, ids: Id[], vistos: Set<Id>): void {
+  for (let i = 0; i < ids.length; i++) {
+    const e = p.elements[ids[i]!];
+    if (!isComponent(e)) continue;
+    if (e.caixaId !== undefined && isComponent(p.elements[e.caixaId]) && !vistos.has(e.caixaId)) {
+      vistos.add(e.caixaId);
+      ids.push(e.caixaId);
+    }
+  }
+  for (const e of Object.values(p.elements)) {
+    if (isComponent(e) && e.caixaId !== undefined && vistos.has(e.caixaId) && !vistos.has(e.id)) {
+      vistos.add(e.id);
+      ids.push(e.id);
+    }
+  }
+}
 export function clipboardFrom(p: Project, idsIn: Id[]): ClipBuffer | null {
   // Trepadeira leva a parede hospedeira junto: colar/copiar a trepadeira sozinha não teria onde ficar.
   const ids = [...idsIn];
@@ -98,6 +116,7 @@ export function clipboardFrom(p: Project, idsIn: Id[]): ClipBuffer | null {
       ids.push(e.hostId);
     }
   }
+  expandirCaixasDaCopia(p, ids, vistos);
   const hostIds = new Set(ids.filter((id) => isWall(p.elements[id])));
   const floors = ids.map((id) => p.elements[id]).filter(isFloor).map((f) => structuredClone(f));
   const slabs = ids.map((id) => p.elements[id]).filter(isSlab).map((s) => structuredClone(s));
@@ -201,6 +220,7 @@ export function copyableIds(p: Project, idsIn: readonly Id[]): Id[] {
       ids.push(e.hostId);
     }
   }
+  expandirCaixasDaCopia(p, ids, vistos);
   const hostIds = new Set(ids.filter((id) => isWall(p.elements[id])));
   const out: Id[] = [];
   const seen = new Set<Id>();

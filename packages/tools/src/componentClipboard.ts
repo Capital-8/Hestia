@@ -32,11 +32,15 @@ export function pasteComponentsCommand(
   const componentIds: Id[] = [];
   /** De cada instância copiada para a instância nova: os conjuntos remapeiam os membros por ele. */
   const novosIds = new Map<Id, Id>();
-  for (const c of list) {
-    if (!present.has(c.familyId)) continue;
+  const copiaveis = list.filter((c) => present.has(c.familyId));
+  for (const c of copiaveis) {
     const id = mint('cm');
     componentIds.push(id);
     novosIds.set(c.id, id);
+  }
+  for (const c of copiaveis) {
+    const id = novosIds.get(c.id)!;
+    const caixaCopia = c.caixaId !== undefined ? novosIds.get(c.caixaId) : undefined;
     commands.push({
       type: 'addComponent',
       component: {
@@ -51,6 +55,8 @@ export function pasteComponentsCommand(
         rotation: c.rotation,
         mirrored: c.mirrored,
         values: c.values ? structuredClone(c.values) : undefined,
+        ...(caixaCopia !== undefined ? { caixaId: caixaCopia } : {}),
+        ...(c.caixaEmbutida ? { caixaEmbutida: true } : {}),
         ...(c.modulos ? { modulos: structuredClone(c.modulos) } : {}),
         ...(c.trilhosQuadro ? { trilhosQuadro: structuredClone(c.trilhosQuadro) } : {}),
         ...(c.barramentosQuadro ? { barramentosQuadro: structuredClone(c.barramentosQuadro) } : {}),
@@ -59,6 +65,7 @@ export function pasteComponentsCommand(
         ...(c.configFiacaoQuadro ? { configFiacaoQuadro: structuredClone(c.configFiacaoQuadro) } : {}),
         ...(c.pentesQuadro ? { pentesQuadro: structuredClone(c.pentesQuadro) } : {}),
         ...(c.coresLigacoesQuadro ? { coresLigacoesQuadro: structuredClone(c.coresLigacoesQuadro) } : {}),
+        ...(c.fios ? { fios: structuredClone(c.fios) } : {}),
         ...(c.inclinacao ? { inclinacao: [c.inclinacao[0], c.inclinacao[1]] as [number, number] } : {}),
         mark: '',
       },

@@ -24,6 +24,7 @@ function colocar(s: ProjectStore, posicaoAoLongo: number): { dispositivoId: Id; 
     nivelId: 'lv_0',
     posicaoAoLongo,
     agrupar: false,
+    separado: true,
     novoId: (prefixo) => `${prefixo}_h${++n}`,
   });
   expect(plano.ok).toBe(true);
@@ -50,7 +51,7 @@ describe('ponto elétrico na parede hospedado', () => {
     s.exec({ type: 'transform', ids: ['w1'], transform: { kind: 'translate', d: { x: 2, y: 0 } } });
     for (const id of [dispositivoId, caixaId]) {
       const c = el(s.project, id);
-      expect(c.x).toBeCloseTo(id === caixaId ? 3.05 : 3.038, 6);
+      expect(c.x).toBeCloseTo(id === caixaId ? 3.025 : 3.038, 6);
       expect(c.y).toBeCloseTo(0.092, 6);
       expect(c.hospedeiro).toMatchObject({ id: 'w1', aoLongo: 1, lado: 'esquerda' });
     }
@@ -74,7 +75,7 @@ describe('ponto elétrico na parede hospedado', () => {
       const c = el(s.project, id);
       expect(c).toBeDefined();
       expect(c.hospedeiro).toBeUndefined();
-      expect(c.x).toBeCloseTo(id === caixaId ? 1.05 : 1.038, 6);
+      expect(c.x).toBeCloseTo(id === caixaId ? 1.025 : 1.038, 6);
       expect(c.y).toBeCloseTo(0.092, 6);
     }
   });

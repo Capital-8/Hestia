@@ -29,7 +29,7 @@ function cena(): ProjectStore {
   const quadro = planejarQuadroNaParede(store.project, { paredeId: 'w1', nivelId: 'lv_0', posicaoAoLongo: 0.5, novoId: ids });
   expect(quadro.ok).toBe(true);
   store.transaction('Quadro', () => comandosDoQuadro(quadro).forEach((c) => store.exec(c)));
-  const tomada = planejarPontoNaParede(store.project, { familiaId: 'fam_tomada_2p_t', paredeId: 'w1', nivelId: 'lv_0', posicaoAoLongo: 1.5, agrupar: false, novoId: ids });
+  const tomada = planejarPontoNaParede(store.project, { familiaId: 'fam_tomada_2p_t', paredeId: 'w1', nivelId: 'lv_0', posicaoAoLongo: 1.5, agrupar: false, separado: true, novoId: ids });
   expect(tomada.ok).toBe(true);
   store.transaction('Ponto elétrico', () => comandosDoPlano(tomada).forEach((c) => store.exec(c)));
   store.exec({
@@ -68,7 +68,7 @@ describe('Ligar ao quadro embutido na parede (gravação M12)', () => {
 
   it('grava a ligação das tomadas de costas pelo fundo, atravessando a parede', () => {
     const store = cena();
-    const costas = planejarPontoNaParede(store.project, { familiaId: 'fam_tomada_2p_t', paredeId: 'w1', nivelId: 'lv_0', posicaoAoLongo: 1.5, lado: 'direita', agrupar: false, novoId: ids });
+    const costas = planejarPontoNaParede(store.project, { familiaId: 'fam_tomada_2p_t', paredeId: 'w1', nivelId: 'lv_0', posicaoAoLongo: 1.5, lado: 'direita', agrupar: false, separado: true, novoId: ids });
     expect(costas.ok).toBe(true);
     store.transaction('Ponto elétrico', () => comandosDoPlano(costas).forEach((c) => store.exec(c)));
     const quadroId = Object.values(store.project.circuitosEletricos ?? {})[0]!.quadroId!;

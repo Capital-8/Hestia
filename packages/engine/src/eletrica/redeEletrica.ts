@@ -277,7 +277,8 @@ export function verificarRedeEletrica(p: Project): AvisoRede[] {
     if (no.tipo === 'dispositivo' && p.componentFamilies?.[c.familyId]?.hospedagem === 'parede') {
       const dentro = c.caixaId !== undefined && isComponent(p.elements[c.caixaId]);
       const ligadoACaixa = [...(viz.get(id) ?? [])].some((v) => rede.nos[v]?.tipo === 'caixa');
-      if (!dentro && !ligadoACaixa) avisos.push({ codigo: 'dispositivo_sem_caixa', elementId: id });
+      const proprioConjunto = c.caixaEmbutida === true && p.componentFamilies?.[c.familyId]?.caixaEmbutida !== undefined;
+      if (!dentro && !ligadoACaixa && !proprioConjunto) avisos.push({ codigo: 'dispositivo_sem_caixa', elementId: id });
     }
     if (no.tipo === 'caixa') {
       const dispositivos = rede.dispositivosDaCaixa[id] ?? [];

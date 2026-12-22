@@ -1,4 +1,4 @@
-import { comandosDoKit, origemDaPecaCentradaNoPonto, planejarCaixaDeTeto, planejarKit, resolverComponente, retangulosDoKit, type PlanoKit } from '@hestia/engine';
+import { comandosDoKit, encaixarComponenteEletrico, origemDaPecaCentradaNoPonto, planejarCaixaDeTeto, planejarKit, resolverComponente, retangulosDoKit, type PlanoKit } from '@hestia/engine';
 import type { Vec2 } from '@hestia/geom';
 import { KITS, inclinacaoNoTeto, levelElevation, newId, poseDaPecaHospedada, zInicialNoNivel, type Component, type Familia, type Id, type Kit } from '@hestia/model';
 import { ToolBase } from './base.ts';
@@ -142,13 +142,20 @@ export class ComponentTool extends ToolBase {
       values: undefined,
       mark: '',
       order: 0,
+      ...(familia.caixaEmbutida !== undefined ? { caixaEmbutida: true } : {}),
     };
     // Peça com origem no centro nasce centrada no ponto clicado (a geometria e a pose gravada de projetos antigos não mudam).
     const centrada = origemDaPecaCentradaNoPonto(this.env.project(), familia, base, at);
     const baseCentrada = centrada.x === at.x && centrada.y === at.y ? base : { ...base, x: centrada.x, y: centrada.y };
-    if (zRelOverride !== undefined) return this.encaixarNoSoquete(familia, this.comHospedeiro(familia, baseCentrada));
+    if (zRelOverride !== undefined) return this.encaixarNoEletrico(familia, this.encaixarNoSoquete(familia, this.comHospedeiro(familia, baseCentrada)));
     const z = zInicialNoNivel(this.env.project(), familia, baseCentrada.levelId, resolverComponente(this.env.project(), baseCentrada).env);
-    return this.encaixarNoSoquete(familia, this.comHospedeiro(familia, z === null ? baseCentrada : { ...baseCentrada, z }));
+    return this.encaixarNoEletrico(familia, this.encaixarNoSoquete(familia, this.comHospedeiro(familia, z === null ? baseCentrada : { ...baseCentrada, z })));
+  }
+
+  /** Caixa/peça elétrica sobre a contraparte na mesma parede: mesmo centro, altura e orientação (ficha elet-caixa-encaixe). */
+  private encaixarNoEletrico(familia: Familia, c: Component): Component {
+    if (familia.hospedagem !== 'parede') return c;
+    return encaixarComponenteEletrico(this.env.project(), c, familia).componente;
   }
 
   /** Lâmpada avulsa: encaixa no soquete compatível próximo; avisa o tipo exigido ou que ficou fora de soquete. */
@@ -281,8 +288,15 @@ export class ComponentTool extends ToolBase {
       c = this.draft(familia, at, newId('cm'));
     }
     try {
+      const enc = familia.hospedagem === 'parede' ? encaixarComponenteEletrico(this.env.project(), c, familia) : { componente: c };
+      c = enc.componente;
+      if (enc.contraparte?.tipo === 'caixa' && familia.caixaEmbutida !== undefined) c = { ...c, caixaId: enc.contraparte.id };
       this.env.transaction('Inserir componente', () => {
         this.env.exec({ type: 'addComponent', component: c });
+        // Caixa avulsa inserida sobre uma peça existente: a peça passa a morar nela (mover/girar leva junto).
+        if (enc.contraparte?.tipo === 'peca' && (familia.id === 'fam_caixa_4x2' || familia.id === 'fam_caixa_4x4')) {
+          this.env.exec({ type: 'setCaixaDoDispositivo', dispositivoId: enc.contraparte.id, caixaId: c.id });
+        }
         // Luminária de teto liga em CAIXA: a octogonal entra acima dela, na cota do forro (opção "Caixa octogonal no forro", ligada por padrão).
         if (this.env.options().caixaNoForro !== false) {
           const plano = planejarCaixaDeTeto(this.env.project(), c);

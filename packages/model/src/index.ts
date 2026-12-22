@@ -286,6 +286,7 @@ export * from './critico/index.ts';
 export * from './wallLayerMaterial.ts';
 export * from './familia/biblioteca/kitsDados.ts';
 export * from './familia/biblioteca/legendaEletrica.ts';
+export * from './familia/biblioteca/eletricaEncaixe.ts';
 export * from './eletrodutoPlanta.ts';
 export * from './familia/biblioteca/legendaIncendio.ts';
 export * from './familia/biblioteca/pisoAntiderrapante.ts';

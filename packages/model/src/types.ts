@@ -1167,6 +1167,12 @@ export interface Component {
   /** Dispositivo elétrico (tomada, interruptor...) que está DENTRO desta caixa (instância de família de caixa); ausente = solto (ficha M00). */
   caixaId?: Id;
   /**
+   * Peça elétrica nova com a caixa de embutir embutida como parte dela (tomada/interruptor com caixa, ficha
+   * elet-caixa-encaixe): insere um elemento só e a lista de materiais conta a caixa junto da peça. Campo aditivo, sem bump
+   * de esquema; ausente nos projetos antigos com peça e caixa separadas.
+   */
+  caixaEmbutida?: boolean;
+  /**
    * Liga/desliga a luz DESTA instância (só tem efeito na família com bloco `luz`); ausente = acesa (ficha W67).
    * Campo aditivo, sem bump de esquema.
    */

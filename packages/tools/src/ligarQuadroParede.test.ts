@@ -28,7 +28,7 @@ function cena(distanciaM: number): ProjectStore {
   expect(quadro.ok).toBe(true);
   store.transaction('Quadro', () => comandosDoQuadro(quadro).forEach((c) => store.exec(c)));
   const tomada = planejarPontoNaParede(store.project, {
-    familiaId: 'fam_tomada_2p_t', paredeId: 'w1', nivelId: 'lv_0', posicaoAoLongo: 0.5 + distanciaM, agrupar: false, novoId: ids,
+    familiaId: 'fam_tomada_2p_t', paredeId: 'w1', nivelId: 'lv_0', posicaoAoLongo: 0.5 + distanciaM, agrupar: false, separado: true, novoId: ids,
   });
   expect(tomada.ok).toBe(true);
   store.transaction('Ponto elétrico', () => comandosDoPlano(tomada).forEach((c) => store.exec(c)));

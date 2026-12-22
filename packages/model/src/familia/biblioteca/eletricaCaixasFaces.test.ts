@@ -19,12 +19,12 @@ const LITERAIS = [
 ] as const;
 
 const EXTRAS = [
-  { id: 'c12', nome: 'Entrada superior esquerda (1/2 polegada)', posicao: ['L * 0.2', 'P / 2', 'hInst + A'], direcao: ['0', '0', '1'], diametro: '20' },
-  { id: 'c1', nome: 'Entrada superior direita (1 polegada)', posicao: ['L * 0.8', 'P / 2', 'hInst + A'], direcao: ['0', '0', '1'], diametro: '32' },
-  { id: 'd12', nome: 'Entrada inferior esquerda (1/2 polegada)', posicao: ['L * 0.2', 'P / 2', 'hInst'], direcao: ['0', '0', '-1'], diametro: '20' },
-  { id: 'd1', nome: 'Entrada inferior direita (1 polegada)', posicao: ['L * 0.8', 'P / 2', 'hInst'], direcao: ['0', '0', '-1'], diametro: '32' },
-  { id: 'e12', nome: 'Entrada de fundo esquerda (1/2 polegada)', posicao: ['L * 0.2', 'P', 'hInst + A / 2'], direcao: ['0', '1', '0'], diametro: '20' },
-  { id: 'e1', nome: 'Entrada de fundo direita (1 polegada)', posicao: ['L * 0.8', 'P', 'hInst + A / 2'], direcao: ['0', '1', '0'], diametro: '32' },
+  { id: 'c12', nome: 'Entrada superior esquerda (1/2 polegada)', posicao: ['max(12.5, L * 0.2)', 'P / 2', 'hInst + A'], direcao: ['0', '0', '1'], diametro: '20' },
+  { id: 'c1', nome: 'Entrada superior direita (1 polegada)', posicao: ['min(L - 18.5, L * 0.8)', 'P / 2', 'hInst + A'], direcao: ['0', '0', '1'], diametro: '32' },
+  { id: 'd12', nome: 'Entrada inferior esquerda (1/2 polegada)', posicao: ['max(12.5, L * 0.2)', 'P / 2', 'hInst'], direcao: ['0', '0', '-1'], diametro: '20' },
+  { id: 'd1', nome: 'Entrada inferior direita (1 polegada)', posicao: ['min(L - 18.5, L * 0.8)', 'P / 2', 'hInst'], direcao: ['0', '0', '-1'], diametro: '32' },
+  { id: 'e12', nome: 'Entrada de fundo esquerda (1/2 polegada)', posicao: ['max(12.5, L * 0.2)', 'P', 'hInst + A / 2'], direcao: ['0', '1', '0'], diametro: '20' },
+  { id: 'e1', nome: 'Entrada de fundo direita (1 polegada)', posicao: ['min(L - 18.5, L * 0.8)', 'P', 'hInst + A / 2'], direcao: ['0', '1', '0'], diametro: '32' },
 ] as const;
 
 describe('caixas de embutir: saídas em todas as faces', () => {
