@@ -41,12 +41,12 @@ def raminho_carvalho(t, rnd, q):
         nf = rnd.randint(6, 8)
         for j in range(nf):
             a = dirr + (j / (nf - 1) - 0.5) * 3.4 + rnd.uniform(-0.2, 0.2)
-            cor = base.mistura((58, 88, 34), (98, 122, 48), rnd.random())
+            cor = base.mistura((62, 76, 42), (100, 108, 66), rnd.random())
             if rnd.random() < 0.04:
-                cor = (130, 122, 54)
+                cor = (122, 112, 66)
             cor = tuple(c * fundo * rnd.uniform(0.86, 1.12) * TONS[q][n] for n, c in enumerate(cor))
-            c = rnd.uniform(0.070, 0.105)
-            t.folha((x, y), a, c, c * 0.56, cor, barriga=0.62, lobos=3, curva=rnd.uniform(-0.25, 0.25), veios=2, nervura=1.22)
+            c = rnd.uniform(0.062, 0.092)
+            t.folha((x, y), a, c, c * 0.50, cor, barriga=0.62, lobos=3, curva=rnd.uniform(-0.25, 0.25), veios=2, nervura=1.22)
 
 
 if __name__ == "__main__":

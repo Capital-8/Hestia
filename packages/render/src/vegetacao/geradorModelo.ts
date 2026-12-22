@@ -178,13 +178,19 @@ export function construirCarvalhoModelo(b: ConstrutorNovas, H: number, D: number
     lobos.push({ c: [Math.cos(az) * rad, Math.sin(az) * rad, z], r: [r, r, r * achata] });
   };
   const giro = rng() * 6.28;
-  for (let i = 0; i < 7; i++) massa(giro + (i / 7) * 6.283 + (rng() - 0.5) * 0.5, R * (0.6 + 0.14 * rng()), H * (0.37 + 0.14 * rng()), R * (0.27 + 0.1 * rng()), 0.62);
-  for (let i = 0; i < 6; i++) massa(giro + 0.4 + (i / 6) * 6.283 + (rng() - 0.5) * 0.6, R * (0.4 + 0.16 * rng()), H * (0.6 + 0.12 * rng()), R * (0.3 + 0.1 * rng()), 0.66);
-  for (let i = 0; i < 3; i++) massa(giro + i * 2.1, R * (0.14 + 0.14 * rng()), H * (0.8 + 0.06 * rng()), R * (0.27 + 0.07 * rng()), 0.62);
+  // muitas massas médias sob uma cúpula larga e baixa: contorno irregular, com vãos entre elas
+  const n0 = 30;
+  for (let i = 0; i < n0; i++) {
+    const q = Math.sqrt((i + 0.6) / n0);
+    const rad = R * 0.88 * q * (0.9 + 0.16 * rng());
+    const cupula = Math.sqrt(Math.max(0, 1 - (0.9 * q) ** 2));
+    const z = H * (0.31 + 0.55 * cupula) - H * (i % 3 === 0 ? 0.13 * rng() + 0.03 : 0.05 * rng());
+    massa(giro + i * OURO + (rng() - 0.5) * 0.3, rad, z, R * (0.17 + 0.08 * rng()), 0.62);
+  }
 
   const pontos: Vec3[] = [];
   for (const l of lobos) {
-    const n = Math.round(230 * (l.r[0] / (R * 0.32)) ** 2);
+    const n = Math.round(150 * (l.r[0] / (R * 0.21)) ** 2);
     for (let i = 0; i < n; i++) {
       const d = dirDe(rng() * 6.283, Math.asin(2 * rng() - 1));
       const q = Math.pow(rng(), 0.42);
@@ -193,30 +199,32 @@ export function construirCarvalhoModelo(b: ConstrutorNovas, H: number, D: number
     }
   }
 
-  const passo = D * 0.026;
+  const passo = D * 0.021;
   const nos: No[] = [];
-  const alturaFuste = H * 0.17;
+  const alturaFuste = H * 0.16;
   const nf = Math.max(3, Math.round(alturaFuste / passo));
   for (let i = 0; i <= nf; i++) {
     const t = i / nf;
     nos.push({ p: [Math.sin(t * 2.4) * raio * 0.35, Math.sin(t * 1.7 + 1) * raio * 0.25 - raio * 0.21, alturaFuste * t - (i === 0 ? 0.12 : 0)], pai: i - 1, filhos: i < nf ? [i + 1] : [], r: 0 });
   }
-  // cinco pernadas pesadas abrem do fuste em alturas diferentes; a colonização continua a partir delas
+  // sete pernadas pesadas, longas e tortuosas abrem cedo do fuste; a colonização continua a partir delas
   const rp = rngDe(5);
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 7; i++) {
     let pai = nf - (i % 3);
-    const az = giro + i * 1.2566 + (rp() - 0.5) * 0.45;
-    const elev = 0.32 + 0.4 * rp();
-    const n = 5 + Math.floor(rp() * 3);
+    const az = giro + i * OURO + (rp() - 0.5) * 0.4;
+    const deitada = i < 5;
+    const n = (deitada ? 13 : 8) + Math.floor(rp() * 4);
+    let a = az;
     for (let k = 0; k < n; k++) {
-      const d = dirDe(az + Math.sin(k * 1.1 + i) * 0.3, elev + Math.sin(k * 0.9 + i * 2) * 0.22);
+      a = az + Math.sin(k * 0.75 + i * 1.9) * 0.42;
+      const elev = (deitada ? (k < 4 ? 0.62 : 0.16) : 0.95) + Math.sin(k * 0.95 + i * 2.3) * 0.34;
       nos[pai]!.filhos.push(nos.length);
-      nos.push({ p: add3(nos[pai]!.p, scale3(d, passo)), pai, filhos: [], r: 0 });
+      nos.push({ p: add3(nos[pai]!.p, scale3(dirDe(a, elev), passo)), pai, filhos: [], r: 0 });
       pai = nos.length - 1;
     }
   }
-  colonizar(nos, pontos, passo, D * 0.24, passo * 1.5, 0.05, rngDe(2));
-  engrossar(nos, 0.008, raio, 2.6);
+  colonizar(nos, pontos, passo, D * 0.16, passo * 1.35, 0.03, rngDe(2));
+  engrossar(nos, 0.008, raio, 2.45);
   suavizar(nos, nf, 2);
 
   const m = new ConstrutorModelo(b);
@@ -236,7 +244,7 @@ export function construirCarvalhoModelo(b: ConstrutorNovas, H: number, D: number
     m.tubo(pts, rads, b.lod === 0 ? 8 : b.lod === 1 ? 5 : 3);
   }
 
-  folhagem(b, nos, lobos, D * 0.045, 8, H * 0.27, rngDe);
+  folhagem(b, nos, lobos, D * 0.032, 9, H * 0.2, rngDe);
 }
 
 /** Raminhos presos aos galhos finos; a normal segue a massa e o quadrante segue a profundidade (oclusão própria). */
@@ -246,7 +254,7 @@ function folhagem(b: ConstrutorNovas, nos: No[], lobos: Lobo[], tam: number, por
   const fracao = lod === 0 ? 1 : lod === 1 ? 0.42 : 0.15;
   const escala = lod === 0 ? 1 : lod === 1 ? 1.45 : 2.25;
   nos.forEach((no, i) => {
-    if (no.r > 0.032 || no.pai < 0 || no.p[2] < base) return;
+    if (no.r > 0.03 || no.pai < 0 || no.p[2] < base) return;
     const eixo = norm3(sub3(no.p, nos[no.pai]!.p));
     let melhor = lobos[0]!;
     let q = Infinity;
