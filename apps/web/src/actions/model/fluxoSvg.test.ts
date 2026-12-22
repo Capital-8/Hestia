@@ -15,7 +15,7 @@ const estrutura = (svg: string): string[] => {
 
 describe('desenho do fluxograma (SVG puro)', () => {
   it('desenha nós por setor, terminais, setas de acesso e entrada em casa térrea', () => {
-    const proposta = proporFluxo({ quartos: 2, banheiros: 1, lavanderia: true }, 'pt');
+    const proposta = proporFluxo({ quartos: 2, banheiros: 1, lavanderia: true, lavabo: true }, 'pt');
     const svg = renderFluxogramaSvg(proposta);
     expect(svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg"')).toBe(true);
     expect(svg).toContain('data-fluxograma="casa"');

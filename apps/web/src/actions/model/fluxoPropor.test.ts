@@ -28,29 +28,29 @@ describe('ação fluxo.propor', () => {
       'sala',
       'cozinha',
       'circulacao',
-      'lavabo',
+      'servico',
       'quarto_1',
       'quarto_2',
       'banho_1',
+      'garagem',
+      'varanda',
     ]);
     expect(proposta.grafo.ligacoes).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ a: 'sala', b: 'circulacao', nivel: 'livre' }),
         expect.objectContaining({ a: 'quarto_1', b: 'circulacao', nivel: 'livre' }),
         expect.objectContaining({ a: 'quarto_2', b: 'circulacao', nivel: 'livre' }),
-        expect.objectContaining({ a: 'lavabo', b: 'circulacao', nivel: 'terminal' }),
         expect.objectContaining({ a: 'banho_1', b: 'circulacao', nivel: 'terminal' }),
       ]),
     );
     expect(proposta.setores).toEqual({
-      social: ['sala', 'cozinha', 'circulacao', 'lavabo'],
+      social: ['sala', 'cozinha', 'circulacao', 'varanda'],
       intimo: ['quarto_1', 'quarto_2', 'banho_1'],
-      servico: [],
+      servico: ['servico', 'garagem'],
     });
     expect(proposta.entrada).toEqual({ id: 'sala', nome: 'Sala', pavimentoId: 'terreo' });
     expect(proposta.conflitos).toEqual([]);
     expect(proposta.alternativa).toBeNull();
-    expect(proposta.grafo.ambientes.find((a) => a.id === 'lavabo')?.terminal).toBe(true);
     expect(proposta.grafo.ambientes.find((a) => a.id === 'circulacao')?.terminal).toBe(false);
   });
 
@@ -58,8 +58,9 @@ describe('ação fluxo.propor', () => {
     const casa = proporFluxo({}, 'pt');
     expect(casa.tipo).toBe('casa');
     expect(casa.grafo.ambientes.map((a) => a.nome)).toEqual(
-      expect.arrayContaining(['Sala', 'Cozinha', 'Circulação', 'Lavabo', 'Quarto 1', 'Quarto 2', 'Banheiro 1']),
+      expect.arrayContaining(['Sala', 'Cozinha', 'Circulação', 'Área de Serviço', 'Quarto 1', 'Quarto 2', 'Banheiro 1', 'Garagem', 'Varanda']),
     );
+    expect(casa.grafo.ambientes.some((a) => a.id === 'lavabo')).toBe(false);
 
     const sobrado = proporFluxo({ quartosSuperior: 2 }, 'pt');
     expect(sobrado.tipo).toBe('sobrado');
@@ -88,6 +89,17 @@ describe('ação fluxo.propor', () => {
     expect(proposta.setores.intimo).toEqual(expect.arrayContaining(['sup_q1', 'sup_q4', 'sup_banho_1', 'ter_q1']));
     expect(proposta.setores.servico).toContain('servico');
     expect(proposta.entrada.id).toBe('sala');
+  });
+
+  it('aceita os campos do programa soltos ou em "programa" e devolve a previsão do gerador, sem conflitos', async () => {
+    const programa = { quartos: 3, suites: 1, closet: true, escritorio: true, garagem: 2, terrenoLargura: 12, terrenoProfundidade: 30 };
+    const proposta = await rodar(programa);
+    expect(proposta.conflitos).toEqual([]);
+    expect(proposta.grafo.ambientes.map((a) => a.id)).toEqual(expect.arrayContaining(['closet', 'escritorio', 'garagem', 'varanda']));
+    expect((proposta as unknown as { previsao: { cabe: boolean } }).previsao.cabe).toBe(true);
+    const ctx: ActionContext = { sessionId: 't', pluginId: null, rev: 1, read: () => structuredClone(createEmptyProject('t', 'pt')) as unknown as ProjectSnapshot, newId: (p) => `${p}_1` };
+    const solta = await registry.run('fluxo.propor', programa, ctx);
+    expect((solta.result as unknown as PropostaFluxograma).grafo).toEqual(proposta.grafo);
   });
 
   it('confere um grafo explícito contra a matriz e propõe alternativa quando há conflito', async () => {

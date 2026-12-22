@@ -146,9 +146,11 @@ function camposCompactos(esquema: EsquemaCurto): { [campo: string]: JsonValue } 
 async function erroComAjuda(erro: ActionError, id: string, enviados: number, portas: ChatToolPorts): Promise<ActionError> {
   const descrita = await portas.describeAction(id);
   const esquema = descrita?.params as EsquemaCurto | undefined;
-  const campos = Object.keys(esquema?.properties ?? {});
+  const aninhado = esquema?.properties?.programa?.properties;
+  const campos = Object.keys(aninhado ?? esquema?.properties ?? {});
   if (campos.length === 0) return erro;
-  const exemplo = `{"id":"${id}","params":{"${esquema?.required?.[0] ?? campos[0]}":…},"apply":false}`;
+  const primeiro = esquema?.required?.[0] ?? (aninhado ? 'programa' : campos[0]);
+  const exemplo = `{"id":"${id}","params":{"${primeiro}":…},"apply":false}`;
   const aviso = enviados === 0 ? 'A chamada veio SEM "params": os campos da ação vão dentro de "params". ' : '';
   return new ActionError(
     'invalid_params',
@@ -228,19 +230,19 @@ async function descrever(args: Args, portas: ChatToolPorts): Promise<ChatToolOut
   if (id !== undefined) {
     const descrita = await portas.describeAction(id);
     if (!descrita) throw new ActionError('not_found', `ação desconhecida: "${id}"`);
-    const inteira = descrita as unknown as JsonValue;
-    if ((JSON.stringify(inteira) ?? '').length <= CHAT_TOOL_RESULT_MAX - 200) return saida(id, inteira);
-    // Descrição grande seria cortada no meio do JSON: manda só o essencial, em português.
+    // Só o essencial, em português: a descrição inteira (todos os idiomas) é cara e é reenviada a cada rodada.
     return saida(id, {
       id: descrita.id,
       mutates: descrita.mutates,
-      description: descrita.description?.pt ?? descrita.title.pt,
+      description: descrita.description?.pt ?? descrita.title?.pt ?? descrita.id,
       params: camposCompactos((descrita.params ?? {}) as EsquemaCurto),
     } as unknown as JsonValue);
   }
   const acoes = await portas.listActions();
-  const resumo = acoes.map((acao) => ({ id: acao.id, group: acao.group, mutates: acao.mutates }));
-  return saida(`${resumo.length} ações`, { count: resumo.length, actions: resumo });
+  const grupos: Record<string, string[]> = {};
+  for (const acao of acoes) (grupos[acao.group] ??= []).push(acao.id);
+  const resumo = Object.fromEntries(Object.entries(grupos).map(([grupo, ids]) => [grupo, ids.join(' ')]));
+  return saida(`${acoes.length} ações`, { count: acoes.length, actions: resumo });
 }
 
 async function executar(args: Args, portas: ChatToolPorts): Promise<ChatToolOutcome> {
@@ -264,7 +266,10 @@ async function executar(args: Args, portas: ChatToolPorts): Promise<ChatToolOutc
     ...(saidaAcao.result !== undefined ? { result: saidaAcao.result } : {}),
   };
   if (commands.length === 0) {
-    return saida('sem alterações', { ...base, applied: false } as unknown as JsonValue);
+    const semGravar = { ...base, applied: false } as unknown as JsonValue;
+    // O fluxograma vai inteiro para o painel desenhar (ao modelo segue só o resumo, ver `turn.ts`).
+    if (id === 'fluxo.propor') return { detail: 'fluxograma proposto', result: semGravar };
+    return saida('sem alterações', semGravar);
   }
   const ensaio = await portas.apply(id, commands, { baseRev: saidaAcao.rev, dryRun: true });
   if (!ensaio.ok) throw erroDeApply(ensaio);

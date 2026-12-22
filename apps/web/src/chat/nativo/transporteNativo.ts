@@ -19,6 +19,7 @@ import {
   construcaoVisualGrande,
   consumirLinhasSse,
   criarGuardaFluxograma,
+  encurtarResultadosAntigos,
   executarFerramenta,
   executeChatTool,
   fitChatHistory,
@@ -172,7 +173,7 @@ export function criarTransporteNativo(opcoes: TransporteNativoOpcoes = {}): Chat
   ): Promise<RodadaTurno> {
     const corpo = (comParalelo: boolean): WireBody => ({
       model,
-      messages: mensagens,
+      messages: encurtarResultadosAntigos(mensagens),
       stream: true,
       tools: CHAT_TOOLS,
       tool_choice: 'auto',

@@ -32,6 +32,7 @@ import {
   construcaoVisualGrande,
   consumirLinhasSse,
   criarGuardaFluxograma,
+  encurtarResultadosAntigos,
   createActionRegistry,
   executarFerramenta,
   executeChatTool,
@@ -618,7 +619,7 @@ export async function rodarPedido(opcoes: OpcoesRodarPedido): Promise<ResultadoR
   const pedirRodada = async (): Promise<RespostaModelo> => {
     const corpo: WireBody = {
       model: ambiente.modelo,
-      messages: mensagens,
+      messages: encurtarResultadosAntigos(mensagens),
       stream: true,
       tools: CHAT_TOOLS,
       tool_choice: 'auto',
