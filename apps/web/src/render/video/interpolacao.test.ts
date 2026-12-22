@@ -165,6 +165,16 @@ describe('video/interpolacao — Catmull-Rom, SLERP, hora e quadros PNG', () => 
     const metade = interpolarCameraEmTempo(anual, 6);
     expect(metade?.hour).toBeCloseTo(10, 4);
     expect(metade?.date).toBe('2026-07-01');
+
+    let dataAnterior = '2026-01-15';
+    for (let i = 1; i <= 10; i += 1) {
+      const t = (i * 12) / 11;
+      const amostra = interpolarCameraEmTempo(anual, t);
+      expect(amostra?.hour).toBeCloseTo(10, 6);
+      expect(amostra?.date).toBeDefined();
+      expect(amostra!.date! >= dataAnterior).toBe(true);
+      dataAnterior = amostra!.date!;
+    }
   });
 
   it('edita keyframes diretos (adicionar, mover, duracao, duplicar, reordenar, remover), importa cenas e estima exportacao', () => {

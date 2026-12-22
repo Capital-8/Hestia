@@ -289,7 +289,7 @@ fn interpolate_date_and_hour_track(
     if k1.animate_hour == Some(false) && transition == VideoTransition::Smooth {
         return (k1.date.clone(), k1.hour);
     }
-    let mut prev: Option<(f64, f64)> = None;
+    let mut prev: Option<(f64, i64, f64)> = None;
     let mut last_days: Option<i64> = None;
     let mut last_hour: f64 = 12.0;
     for k in &keys[..=idx] {
@@ -300,10 +300,10 @@ fn interpolate_date_and_hour_track(
             last_hour = h;
         }
         if (k.date.is_some() || k.hour.is_some()) && last_days.is_some() {
-            prev = Some((k.timestamp_seconds, last_days.unwrap() as f64 * 24.0 + last_hour));
+            prev = Some((k.timestamp_seconds, last_days.unwrap(), last_hour));
         }
     }
-    let mut next: Option<(f64, f64)> = None;
+    let mut next: Option<(f64, i64, f64)> = None;
     let mut next_days = last_days;
     let mut next_hour = last_hour;
     for k in &keys[(idx + 1)..] {
@@ -314,12 +314,12 @@ fn interpolate_date_and_hour_track(
             next_hour = h;
         }
         if (k.date.is_some() || k.hour.is_some()) && next_days.is_some() {
-            next = Some((k.timestamp_seconds, next_days.unwrap() as f64 * 24.0 + next_hour));
+            next = Some((k.timestamp_seconds, next_days.unwrap(), next_hour));
             break;
         }
     }
-    let total_hours = match (prev, next) {
-        (Some((t0, h0)), Some((t1, h1))) if t1 > t0 => {
+    let (day, hour) = match (prev, next) {
+        (Some((t0, d0, h0)), Some((t1, d1, h1))) if t1 > t0 => {
             let u = if idx < keys.len() - 1
                 && (t0 - k1.timestamp_seconds).abs() < 1e-6
                 && (t1 - keys[idx + 1].timestamp_seconds).abs() < 1e-6
@@ -328,17 +328,22 @@ fn interpolate_date_and_hour_track(
             } else {
                 smoothstep((time_s - t0) / (t1 - t0))
             };
-            Some(h0 + (h1 - h0) * u)
+            if (h0 - h1).abs() < 1e-6 && d0 != d1 {
+                let d = (d0 as f64 + (d1 - d0) as f64 * u).round() as i64;
+                (d, h0.clamp(0.0, 24.0 - 1e-9))
+            } else {
+                let th0 = d0 as f64 * 24.0 + h0;
+                let th1 = d1 as f64 * 24.0 + h1;
+                let th = th0 + (th1 - th0) * u;
+                let d = (th / 24.0).floor() as i64;
+                let h = (th - (d as f64) * 24.0).clamp(0.0, 24.0 - 1e-9);
+                (d, h)
+            }
         }
-        (Some((_, h0)), _) => Some(h0),
-        (None, Some((_, h1))) => Some(h1),
-        (None, None) => None,
+        (Some((_, d0, h0)), _) => (d0, h0.clamp(0.0, 24.0 - 1e-9)),
+        (None, Some((_, d1, h1))) => (d1, h1.clamp(0.0, 24.0 - 1e-9)),
+        (None, None) => return (None, None),
     };
-    let Some(th) = total_hours else {
-        return (None, None);
-    };
-    let day = (th / 24.0).floor() as i64;
-    let hour = (th - (day as f64) * 24.0).clamp(0.0, 24.0 - 1e-9);
     (Some(render_atmosphere::solar::date_from_civil_days(day)), Some(hour))
 }
 
@@ -1035,6 +1040,17 @@ mod tests {
         let mid_y = interpolate_video_frame(&path_year, &base, 6.0);
         assert!((mid_y.hour.unwrap() - 10.0).abs() < 1e-6);
         assert_eq!(mid_y.date.as_deref(), Some("2026-07-01"));
+
+        let mut prev_date = "2026-01-15".to_owned();
+        for i in 1..=10 {
+            let t = f64::from(i) * 12.0 / 11.0;
+            let sample = interpolate_video_frame(&path_year, &base, t);
+            let h = sample.hour.unwrap();
+            let d = sample.date.unwrap();
+            assert!((h - 10.0).abs() < 1e-6, "hora variou em t={t}: {h}");
+            assert!(d >= prev_date, "data regrediu em t={t}: {prev_date} -> {d}");
+            prev_date = d;
+        }
     }
 
     #[test]

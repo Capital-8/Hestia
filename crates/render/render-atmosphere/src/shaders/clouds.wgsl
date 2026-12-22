@@ -1484,7 +1484,11 @@ fn cs_clouds_live(@builtin(global_invocation_id) id: vec3<u32>) {
             is_sharp = (min_tr < 0.96 && max_tr > 0.04) || lum_rel > 0.16 || max_ci > 0.01;
         }
         cloud_capture_detail = (live.params.w & 0x800u) != 0u;
-        let n_samples = select(2u, min(max(still_k, 1u), 4u), is_sharp);
+        let n_samples = select(
+            2u,
+            select(2u, min(max(still_k, 1u), 4u), is_sharp),
+            use_cache,
+        );
         let sample_base = live.params.x * max(still_k, 1u);
         let base_j = ign(texel, live.params.x * 17u);
         var acc_rad = vec4<f32>(0.0);

@@ -313,7 +313,7 @@ export function interpolarTrilhaDataHora(
   if (!k1.animateHour && k1.transition === 'smooth') {
     return { ...(k1.date !== undefined ? { date: k1.date } : {}), ...(k1.hour !== undefined ? { hour: k1.hour } : {}) };
   }
-  let prev: { t: number; th: number } | null = null;
+  let prev: { t: number; day: number; hour: number } | null = null;
   let lastDays: number | undefined;
   let lastHour = 12;
   for (let i = 0; i <= idx; i += 1) {
@@ -322,10 +322,10 @@ export function interpolarTrilhaDataHora(
     if (d !== undefined) lastDays = d;
     if (k.hour !== undefined) lastHour = k.hour;
     if ((k.date !== undefined || k.hour !== undefined) && lastDays !== undefined) {
-      prev = { t: k.timestampS, th: lastDays * 24 + lastHour };
+      prev = { t: k.timestampS, day: lastDays, hour: lastHour };
     }
   }
-  let next: { t: number; th: number } | null = null;
+  let next: { t: number; day: number; hour: number } | null = null;
   let nextDays = lastDays;
   let nextHour = lastHour;
   for (let i = idx + 1; i < keyframes.length; i += 1) {
@@ -334,11 +334,10 @@ export function interpolarTrilhaDataHora(
     if (d !== undefined) nextDays = d;
     if (k.hour !== undefined) nextHour = k.hour;
     if ((k.date !== undefined || k.hour !== undefined) && nextDays !== undefined) {
-      next = { t: k.timestampS, th: nextDays * 24 + nextHour };
+      next = { t: k.timestampS, day: nextDays, hour: nextHour };
       break;
     }
   }
-  let totalH: number | undefined;
   if (prev && next && next.t > prev.t) {
     const kNext = keyframes[idx + 1];
     const u =
@@ -348,14 +347,21 @@ export function interpolarTrilhaDataHora(
       Math.abs(next.t - kNext.timestampS) < 1e-6
         ? sTrecho
         : smoothstep((timeS - prev.t) / (next.t - prev.t));
-    totalH = prev.th + (next.th - prev.th) * u;
-  } else {
-    totalH = prev?.th ?? next?.th;
+    if (Math.abs(prev.hour - next.hour) < 1e-6 && prev.day !== next.day) {
+      const day = Math.round(prev.day + (next.day - prev.day) * u);
+      const hour = Math.min(24 - 1e-9, Math.max(0, prev.hour));
+      return { date: dataDeDiasCivis(day), hour };
+    }
+    const th0 = prev.day * 24 + prev.hour;
+    const th1 = next.day * 24 + next.hour;
+    const totalH = th0 + (th1 - th0) * u;
+    const day = Math.floor(totalH / 24);
+    const hour = Math.min(24 - 1e-9, Math.max(0, totalH - day * 24));
+    return { date: dataDeDiasCivis(day), hour };
   }
-  if (totalH === undefined) return {};
-  const day = Math.floor(totalH / 24);
-  const hour = Math.min(24 - 1e-9, Math.max(0, totalH - day * 24));
-  return { date: dataDeDiasCivis(day), hour };
+  const single = prev ?? next;
+  if (!single) return {};
+  return { date: dataDeDiasCivis(single.day), hour: Math.min(24 - 1e-9, Math.max(0, single.hour)) };
 }
 
 /** Avalia trilha opcional de foco/abertura no instante `timeS`. */

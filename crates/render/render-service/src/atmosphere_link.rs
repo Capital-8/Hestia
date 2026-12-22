@@ -2362,7 +2362,12 @@ impl AtmosphereLink {
                     // 0.2.9: na captura final traça TODAS as nuvens (em camadas ou padrão) POR PIXEL do bloco
                     // (≥ 1 texel por pixel final; o cache octaédrico fica só para sombra, IBL e prévia).
                     let k = self.capture_cloud_batch.unwrap_or(0);
-                    let recreated = clouds.ensure_live_sized(queue, self.width, self.height, true);
+                    let (live_w, live_h) = if self.video_cloud_time_override.is_some() {
+                        (self.width.div_ceil(2), self.height.div_ceil(2))
+                    } else {
+                        (self.width, self.height)
+                    };
+                    let recreated = clouds.ensure_live_sized(queue, live_w, live_h, true);
                     let live_cam_key = {
                         let mut h = 0xcbf2_9ce4_8422_2325_u64;
                         let mut mix = |w: u32| {
@@ -2378,8 +2383,8 @@ impl AtmosphereLink {
                         for &v in &camera_pos {
                             mix(v.to_bits());
                         }
-                        mix(self.width);
-                        mix(self.height);
+                        mix(live_w);
+                        mix(live_h);
                         mix(k);
                         h
                     };
@@ -2393,7 +2398,7 @@ impl AtmosphereLink {
                             .with_wispiness(wisp)
                             .with_march(plan.steps.cloud, plan.steps.cloud_light)
                             .with_cache(CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT)
-                            .with_footprint(pixel_angle_rad(inv_view_proj, camera_pos, self.width, self.height));
+                            .with_footprint(pixel_angle_rad(inv_view_proj, camera_pos, live_w, live_h));
                         let stale_cache_flag = if clouds.cache_key() == Some(key) && clouds.ready() {
                             0_u32
                         } else {
