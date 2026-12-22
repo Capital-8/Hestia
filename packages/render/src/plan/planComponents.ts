@@ -1,6 +1,6 @@
 import type { MultiPolygon, Ring } from '@hestia/geom';
-import { caixaDoComponente, componenteAtravessaCota, montarArvoreSistemas, nosSemPeca, pecaNaPlanta, pegadaDoComponente, resolverComponente, secoesDoComponenteNoZ, type DetalhePlanta, type NoArvore, type PecaResolvida } from '@hestia/engine';
-import { algumaEtiquetaLigada, disciplineOfElement, ehEletrodutoEletrico, familiaDoComponente, levelElevation, type Component, type Lang, type Project } from '@hestia/model';
+import { caixaDoComponente, componenteAtravessaCota, nosSemPeca, pecaNaPlanta, pegadaDoComponente, resolverComponente, secoesDoComponenteNoZ, type DetalhePlanta, type PecaResolvida } from '@hestia/engine';
+import { algumaEtiquetaLigada, ehEletrodutoEletrico, familiaDoComponente, levelElevation, type Component, type Lang, type Project } from '@hestia/model';
 import { mix } from './color.ts'; import { recortarFillsDoTubo, recortarTuboSobreConexoes } from './planComponentsRecorte.ts';
 import { aneisDosCorpos, anelDaPecaEmPlanta, anelRetangulo, corDoPapel, corDosCorpos, pontoNoMundo } from './planComponentsGeo.ts';
 import { aneisDasPecas, desenharPecasEmPlanta } from './planComponentsPecas.ts';
@@ -18,6 +18,7 @@ import { dadosPlacaDoComponente, ehFamiliaPlacaDePlanta, vaoDaPortaDaPlaca } fro
 import { dadosAnotacaoEmergencia, desenharChamadaPreventivo, ehFamiliaPreventivoComChamada, numerosChamadaPreventivo, textoAnotacaoEmergencia } from '@hestia/model';
 import { desenhoPlacaEmPlanta, limiarZoomPlacaSimplificada } from './planPlacas.ts';
 import { chamadaPreventivoEmPlanta, colecaoDeBaloes, posicionarBaloesDasChamadas, registrarBalaoDePlaca, registrarBalaoPreventivo } from './planChamadasPreventivo.ts';
+import { aplicarPenaDasRedes, ehDeInstalacao, sistemaPorElemento, temaDasRedes } from './planComponentsRedes.ts';
 
 /** Cota mínima (m) relativa ao pavimento a partir da qual o móvel é considerado aéreo (projeção tracejada). */
 const COTA_AEREO_M = 1.1;
@@ -290,17 +291,6 @@ function etiquetaDaConexao(p: Project, c: Component, escala: number): LabelOp | 
   return { at: { x: c.x, y: c.y }, text: texto, tone: 'soft', center: true, papel: { escala, fontMm: FONTE_ETIQUETA_MM, desvio: { mm: 3, ux: 0, uy: -1 } } };
 }
 
-/** Nome do sistema de cada elemento (árvore de sistemas, F7); o primeiro sistema que o contém vale. */
-function sistemaPorElemento(p: Project): Map<string, string> {
-  const out = new Map<string, string>();
-  const percorre = (no: NoArvore): void => {
-    if (no.tipo === 'sistema') for (const id of no.ids) if (!out.has(id)) out.set(id, no.rotulo);
-    for (const f of no.filhos) percorre(f);
-  };
-  for (const raiz of montarArvoreSistemas(p).raizes) percorre(raiz);
-  return out;
-}
-
 /** Projeção tracejada de um componente de outro pavimento que atravessa a cota deste (ex.: chaminé na planta de cima). */
 function desenharProjecaoDoComponente(p: Project, c: Component, zNivel: number, theme: PlanTheme, strokes: StrokeOp[]): void {
   for (const ring of secoesDoComponenteNoZ(p, c, zNivel, 0)) {
@@ -378,24 +368,6 @@ function chamadaPreventivaEmCache(
   return resultado;
 }
 
-/** Tema das redes: o traço sai na tinta cheia, e não no cinza dos móveis, para não sumir na folha impressa. */
-const TEMA_DAS_REDES = new WeakMap<PlanTheme, PlanTheme>();
-function temaDasRedes(theme: PlanTheme): PlanTheme {
-  let t = TEMA_DAS_REDES.get(theme);
-  if (!t) {
-    t = { ...theme, inkSoft: theme.ink };
-    TEMA_DAS_REDES.set(theme, t);
-  }
-  return t;
-}
-
-/** Peça de instalação (tubo, duto, eletroduto, conexão, aparelho de rede). A louça segue como mobiliário, em cinza. */
-function ehDeInstalacao(p: Project, c: Component): boolean {
-  if (p.componentFamilies?.[c.familyId]?.categoria === 'loucas') return false;
-  const d = disciplineOfElement(c, p);
-  return d === 'hidrossanitario' || d === 'eletrico' || d === 'hvac';
-}
-
 /** Gera fills, strokes e textos (símbolos) de todos os componentes visíveis do nível para `build.ts`. */
 export function componentsPlanOps(
   p: Project,
@@ -456,12 +428,7 @@ export function componentsPlanOps(
       const daRede = ehDeInstalacao(p, e);
       desenharComponenteEmPlanta(p, e, daRede ? temaDasRedes(theme) : theme, fills, strokes, sombreado, aereos, detalhe, aramado, labels, opc);
       // Linha própria das instalações na tabela de penas (espessura e cor); símbolo com peso definido na família mantém o dele.
-      if (daRede && tubo.penaRede) {
-        for (let i = inicioStrokes; i < strokes.length; i++) {
-          const s = strokes[i]!;
-          if (!s.papel && s.widthPx <= 1.2) strokes[i] = { ...s, ...tubo.penaRede };
-        }
-      }
+      if (daRede && tubo.penaRede) aplicarPenaDasRedes(strokes, inicioStrokes, tubo.penaRede);
       if (baloes.tem) {
         const caixaSimbolo = caixaDasOpsDoComponente(fills, strokes, inicioFills, inicioAereos, aereos, inicioStrokes);
         if (caixaSimbolo) baloes.caixas.push(caixaSimbolo);
