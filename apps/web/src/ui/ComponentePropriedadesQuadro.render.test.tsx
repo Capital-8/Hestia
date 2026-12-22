@@ -56,12 +56,12 @@ describe('painel Montagem interna do quadro', () => {
     const { familia } = projetoCom();
     const s = editor.store;
     expect(aplicarValorDeParametro(s, ['qd'], 'modulosDIN', 24)).toEqual({ ok: true });
-    expect((s.project.elements.qd as Component).values).toMatchObject({ modulosDIN: 24, L: 330, A: 360, P: 95, posicoes: 24 });
+    expect((s.project.elements.qd as Component).values).toMatchObject({ modulosDIN: 24, L: 346, A: 436, P: 108, posicoes: 24 });
     s.undo();
     expect((s.project.elements.qd as Component).values).toEqual({});
 
     expect(aplicarValorDeParametro(s, ['qd'], 'montagem', 'sobrepor')).toEqual({ ok: true });
-    expect((s.project.elements.qd as Component).values).toMatchObject({ montagem: 'sobrepor', L: 275, A: 210, P: 100 });
+    expect((s.project.elements.qd as Component).values).toMatchObject({ montagem: 'sobrepor', L: 346, A: 286, P: 100 });
     s.undo();
 
     // Medida editada à mão continua valendo quando se troca a montagem.

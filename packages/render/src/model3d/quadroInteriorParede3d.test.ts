@@ -92,13 +92,14 @@ describe('quadro de embutir no 3D: o vão do componente abre a parede', () => {
     expect(v.componenteId).toBe('qd');
     expect(v.corpoId).toBe('vazioInterno');
     expect(v.hospedeiroId).toBe('w1');
-    expect(v.z0).toBeCloseTo(1.32 + 0.008, 3);
-    expect(v.z1).toBeCloseTo(1.68 - 0.008, 3);
+    // O vão tem o tamanho do corpo, 20 mm menor que a tampa em largura e altura (10 mm de cada lado).
+    expect(v.z0).toBeCloseTo(1.32 + 0.01, 3);
+    expect(v.z1).toBeCloseTo(1.68 - 0.01, 3);
     const xs = v.plano.map((q) => q.x);
     const ys = v.plano.map((q) => q.y);
-    // L = 330 mm com moldura de 8 mm de cada lado: x local 0.008..0.322; componente em x = −0.165.
-    expect(Math.min(...xs)).toBeCloseTo(-0.157, 3);
-    expect(Math.max(...xs)).toBeCloseTo(0.157, 3);
+    // L = 330 mm com aba de 10 mm de cada lado: x local 0.010..0.320; componente em x = −0.165.
+    expect(Math.min(...xs)).toBeCloseTo(-0.155, 3);
+    expect(Math.max(...xs)).toBeCloseTo(0.155, 3);
     expect(Math.min(...ys)).toBeCloseTo(0, 3);
     expect(Math.max(...ys)).toBeCloseTo(0.095, 3);
     expect(vaziosDeComponentesNoNivel(p, 'lv_0')).toBe(vazios);
