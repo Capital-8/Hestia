@@ -1,0 +1,84 @@
+import {
+  isElementoEstrutural,
+  prefixoMarcaEstrutural,
+  type ElementoEstrutural,
+  type Id,
+  type Project,
+} from '@hestia/model';
+
+/** Prefixo de exibição da laje no detalhamento (a numeração automática da tabela usa LJ; no desenho a laje sai L1, L2…). */
+const PREFIXO_LAJE_EXIBICAO = 'L';
+
+const CACHE = new WeakMap<Project['elements'], Map<Id, string>>();
+
+const ordenar = (a: ElementoEstrutural, b: ElementoEstrutural): number =>
+  (a.order ?? 0) - (b.order ?? 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+const prefixoDeExibicao = (project: Project, e: ElementoEstrutural): string =>
+  e.kind === 'slab' ? PREFIXO_LAJE_EXIBICAO : prefixoMarcaEstrutural(e, project);
+
+const numeroDaMarca = (marca: string, prefixo: string): number | null => {
+  const m = new RegExp(`^${prefixo}(\\d+)$`).exec(marca.trim().replace(/\s+/g, ''));
+  return m ? Number(m[1]) : null;
+};
+
+/**
+ * Marcas exibidas nos detalhamentos e no navegador: a marca estrutural da peça (ou `mark` antigo) e, para quem não tem,
+ * a marca automática por categoria na ordem da peça (L1, L2… nas lajes; P1, V1… nas demais). Nunca expõe o id interno.
+ * Uma varredura por versão do projeto, em cache.
+ */
+export function marcasDeExibicao(project: Project): ReadonlyMap<Id, string> {
+  const salvo = CACHE.get(project.elements);
+  if (salvo) return salvo;
+  const elementos = Object.values(project.elements)
+    .filter((e): e is ElementoEstrutural => isElementoEstrutural(e))
+    .sort(ordenar);
+  const mapa = new Map<Id, string>();
+  const usados = new Map<string, Set<string>>();
+  const maximos = new Map<string, number>();
+  const chavePref = (cat: string, pref: string): string => `${cat}|${pref}`;
+  for (const e of elementos) {
+    const explicita = (typeof e.marca === 'string' ? e.marca.trim() : '') || (typeof (e as { mark?: unknown }).mark === 'string' ? (e as { mark: string }).mark.trim() : '');
+    if (!explicita) continue;
+    mapa.set(e.id, explicita);
+    const pref = prefixoDeExibicao(project, e);
+    const cat = `${e.kind}:${pref}`;
+    const set = usados.get(cat) ?? new Set<string>();
+    set.add(explicita);
+    usados.set(cat, set);
+    const n = numeroDaMarca(explicita, pref);
+    if (n !== null) {
+      const k = chavePref(cat, pref);
+      maximos.set(k, Math.max(maximos.get(k) ?? 0, n));
+    }
+  }
+  for (const e of elementos) {
+    if (mapa.has(e.id)) continue;
+    const pref = prefixoDeExibicao(project, e);
+    const cat = `${e.kind}:${pref}`;
+    const set = usados.get(cat) ?? new Set<string>();
+    usados.set(cat, set);
+    const k = chavePref(cat, pref);
+    let n = (maximos.get(k) ?? 0) + 1;
+    let marca = `${pref}${n}`;
+    while (set.has(marca)) {
+      n += 1;
+      marca = `${pref}${n}`;
+    }
+    set.add(marca);
+    maximos.set(k, n);
+    mapa.set(e.id, marca);
+  }
+  CACHE.set(project.elements, mapa);
+  return mapa;
+}
+
+/** Marca exibida da peça no projeto (automática quando não tem marca); sem projeto cai no id para compatibilidade. */
+export function marcaExibida(project: Project, e: ElementoEstrutural): string {
+  const auto = marcasDeExibicao(project).get(e.id);
+  if (auto) return auto;
+  const marca = typeof e.marca === 'string' ? e.marca.trim() : '';
+  if (marca !== '') return marca;
+  const mark = typeof (e as { mark?: unknown }).mark === 'string' ? (e as { mark: string }).mark.trim() : '';
+  return mark || e.id;
+}

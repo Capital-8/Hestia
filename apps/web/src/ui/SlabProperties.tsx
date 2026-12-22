@@ -1,11 +1,13 @@
 import { useMemo, type ReactElement } from 'react';
 import { quantifySlabs, slabRiseAt } from '@hestia/engine';
-import { functionLabels, slabArea, slabTypeThickness, type Id, type Project, type Slab } from '@hestia/model';
+import { functionLabels, grausDirecaoLaje, normalizarGrausDirecao, slabArea, slabTypeThickness, type Id, type Project, type Slab } from '@hestia/model';
 import { ringPerimeter } from '@hestia/tools';
 import { editor, useProject } from '../editor/controller.ts';
+import { useUi } from '../editor/state.ts';
 import { toolLabel, useT } from '../editor/i18n.ts';
 import { abrirDialogoDeTipo } from '../editor/dialogoDeTipo.ts';
 import { Group, NumField, Row, TextField } from './fields.tsx';
+import { Botao, Lista } from './kit/index.ts';
 import { useFormat } from './useUnits.ts';
 import { LevelField } from './LevelField.tsx';
 import { OutlineGroup } from './OutlineGroup.tsx';
@@ -40,6 +42,11 @@ export const realArea = (s: Slab, planArea: number = slabArea(s)): number => {
   return planArea * Math.sqrt(1 + g * g);
 };
 
+/** Ângulo digitado no campo (radianos) de volta para graus, arredondado para não gravar 29,999999999999996. */
+export function grausDoCampoAngulo(rad: number): number {
+  return normalizarGrausDirecao(Math.round(((rad * 180) / Math.PI) * 1e6) / 1e6);
+}
+
 /** Área em planta resolvida (com as aberturas de escada) de cada laje; a que não resolve cai na área crua. */
 export function resolvedPlanAreas(p: Project, slabs: Slab[]): Map<Id, number> {
   const levels = [...new Set(slabs.map((s) => s.levelId))];
@@ -66,7 +73,36 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
   const hasSlope = slabs.some((s) => s.slope !== null);
   const comments = common(slabs, (s) => s.comments);
   const single = slabs.length === 1 ? slabs[0]! : null;
+  const dirPickActive = useUi((s) => single !== null && s.direcaoPick === single.id);
   const type = typeId.mixed ? null : p.slabTypes[typeId.value];
+  const dirModeOf = (s: Slab): 'projeto' | 'automatica' | 'alinhada' | 'angulo' =>
+    !s.direcaoArmadura ? 'projeto' : s.direcaoArmadura.modo === 'borda' || s.direcaoArmadura.modo === 'viga' ? 'alinhada' : s.direcaoArmadura.modo;
+  const dirMode = common(slabs, dirModeOf);
+  // Ao escolher "Alinhada" no seletor a referência ainda não foi gravada: a opção fica visível enquanto a escolha está armada.
+  const dirModeVisivel = dirPickActive && !dirMode.mixed ? 'alinhada' : dirMode.value;
+  const dirAngle = common(slabs, (s) => (s.direcaoArmadura?.modo === 'angulo' ? s.direcaoArmadura.graus ?? 0 : grausDirecaoLaje(p, s)));
+  const dirAlvo = single?.direcaoArmadura;
+  const dirViga = dirAlvo?.modo === 'viga' && dirAlvo.vigaId ? p.elements[dirAlvo.vigaId] : undefined;
+  const dirVigaNome = dirViga ? ((dirViga as { marca?: string }).marca?.trim() || (dirViga as { mark?: string }).mark?.trim() || dirViga.id) : '';
+  const dirAlvoTexto = dirAlvo?.modo === 'borda'
+    ? t('prd_msg_dir_borda', { n: (dirAlvo.borda ?? 0) + 1 })
+    : dirAlvo?.modo === 'viga'
+      ? t('prd_msg_dir_viga', { name: dirVigaNome || dirAlvo.vigaId || '' })
+      : '';
+  const armarDirecaoPick = (): void => {
+    if (!single) { useUi.setState({ status: { key: 'prd_msg_dir_select_one' } }); return; }
+    useUi.setState({ direcaoPick: single.id, status: { key: 'prd_msg_dir_pick_hint' } });
+  };
+  const mudarDirecao = (v: string): void => {
+    if (v === 'alinhada') { armarDirecaoPick(); return; }
+    if (single && useUi.getState().direcaoPick === single.id) useUi.setState({ direcaoPick: null, status: '' });
+    if (v === 'projeto') { patch(ids, { direcaoArmadura: undefined }); return; }
+    if (v === 'automatica') { patch(ids, { direcaoArmadura: { modo: 'automatica' } }); return; }
+    if (v === 'angulo') {
+      patch(ids, { direcaoArmadura: { modo: 'angulo', graus: normalizarGrausDirecao(single ? grausDirecaoLaje(p, single) : 0) } });
+      return;
+    }
+  };
   const slabKey = slabs.map((s) => `${s.id}:${s.levelId}`).join(',');
   // A lista `slabs` é nova a cada render do painel; a chave por ids/níveis é o que identifica a seleção (senão o memo nunca valeria).
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -109,6 +145,47 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
         ) : (
           <div className="hint">{hasSlope ? t('prd_msg_select_one_slab_variation') : t('prd_msg_no_slope_hint', { slope: toolLabel('slope', lang) })}</div>
         )}
+      </Group>
+      <Group title={t('prd_pgrp_slab_reinforcement')} stateKey="slab-armadura-direcao">
+        <Row label={t('prd_fld_slab_reinforcement_direction')} htmlFor="p-slab-dir">
+          <Lista
+            id="p-slab-dir"
+            ariaLabel={t('prd_fld_slab_reinforcement_direction')}
+            value={dirMode.mixed ? '' : dirModeVisivel}
+            opcoes={[
+              ...(dirMode.mixed ? [{ valor: '', rotulo: t('prd_opt_varied') }] : []),
+              { valor: 'projeto', rotulo: t('prd_opt_dir_projeto') },
+              { valor: 'automatica', rotulo: t('prd_opt_dir_automatica') },
+              { valor: 'alinhada', rotulo: t('prd_opt_dir_alinhada') },
+              { valor: 'angulo', rotulo: t('prd_opt_dir_angulo') },
+            ]}
+            onChange={mudarDirecao}
+          />
+        </Row>
+        {dirModeVisivel === 'angulo' && !dirMode.mixed ? (
+          <Row label={t('prd_fld_dir_angle')} htmlFor="p-slab-dir-angle">
+            <NumField
+              id="p-slab-dir-angle"
+              value={(dirAngle.value * Math.PI) / 180}
+              mixed={dirAngle.mixed}
+              quantity="angle"
+              onCommit={(v) => patch(ids, { direcaoArmadura: { modo: 'angulo', graus: grausDoCampoAngulo(v) } })}
+            />
+          </Row>
+        ) : null}
+        {dirModeVisivel === 'alinhada' && !dirMode.mixed ? (
+          <>
+            <Row label={t('prd_fld_dir_target')}>
+              <span className="val">{dirAlvoTexto || t('prd_msg_dir_no_target')}</span>
+            </Row>
+            <div className="row">
+              <Botao variante="small" ligado={dirPickActive} disabled={!single} onClick={armarDirecaoPick}>
+                {dirAlvoTexto ? t('prd_btn_dir_pick_again') : t('prd_btn_dir_pick')}
+              </Botao>
+            </div>
+            {dirPickActive ? <div className="hint">{t('prd_msg_dir_pick_hint')}</div> : null}
+          </>
+        ) : null}
       </Group>
       <OutlineGroup elements={slabs} />
       <Group title={t('prd_pgrp_construction')} open={false}>

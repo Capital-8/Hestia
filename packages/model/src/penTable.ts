@@ -26,6 +26,8 @@ export type PenKey =
   | 'lot.view'
   | 'dim' | 'hatch' | 'axis' | 'projection' | 'hidden'
   | 'cutMark.ends' | 'cutMark.mid'
+  // Instalações: contorno de tubos, conexões, dutos, eletrodutos e símbolos das redes na planta.
+  | 'mep.rede'
   // Detalhamento estrutural (ferragem): cada papel de traço é uma pena própria, com as espessuras do desenho de detalhe.
   | 'det.concreto' | 'det.barra' | 'det.arranque' | 'det.estribo' | 'det.forma' | 'det.cota' | 'det.tabela';
 
@@ -54,6 +56,7 @@ export const PEN_KEYS: readonly PenKey[] = [
   'lot.view',
   'dim', 'hatch', 'axis', 'projection', 'hidden',
   'cutMark.ends', 'cutMark.mid',
+  'mep.rede',
   'det.concreto', 'det.barra', 'det.arranque', 'det.estribo', 'det.forma', 'det.cota', 'det.tabela',
 ];
 
@@ -78,6 +81,7 @@ function defaultMm(): Record<PenKey, number> {
   out['lot.view'] = 0.5;
   out.dim = 0.18; out.hatch = 0.13; out.axis = 0.13; out.projection = 0.13; out.hidden = 0.13;
   out['cutMark.ends'] = 0.5; out['cutMark.mid'] = 0.13;
+  out['mep.rede'] = 0.18;
   out['det.concreto'] = 0.25; out['det.barra'] = 0.7; out['det.arranque'] = 0.7; out['det.estribo'] = 0.22;
   out['det.forma'] = 0.5; out['det.cota'] = 0.13; out['det.tabela'] = 0.18;
   return out;

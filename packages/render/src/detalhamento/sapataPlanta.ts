@@ -13,7 +13,7 @@ const E = ESTILO_DESENHO_DETALHAMENTO;
 /** Planta da sapata 1:25: contorno, pilar com diagonais, as malhas em duas direções, cotas, eixos e marcas do corte A. */
 export function desenharPlantaSapata(c: ContextoSapata): DesenhoDetalhe {
   const { lang, perfil } = c.base;
-  const p = new Pincel(c.escala, perfil);
+  const p = new Pincel(c.escalaPlanta, perfil);
   const us = c.contorno.map((q) => q.x);
   const vs = c.contorno.map((q) => q.y);
   const minU = Math.min(...us);
@@ -87,7 +87,7 @@ export function desenharPlantaSapata(c: ContextoSapata): DesenhoDetalhe {
   const nome = `${c.base.marca} ${tx(lang, 'planta')}`;
   const cb = p.caixa();
   const yVista = cb.maxY + p.m(E.texto.subtituloMm + 6);
-  p.titulo({ x: minU, y: yVista }, tx(lang, 'planta').toUpperCase(), textoEscalaImpresso(lang, c.escala));
+  p.titulo({ x: minU, y: yVista }, tx(lang, 'planta').toUpperCase(), textoEscalaImpresso(lang, c.escalaPlanta));
   p.titulo({ x: minU, y: yVista + p.m(E.texto.subtituloMm + E.texto.corpoMm + 7) }, c.base.tituloMarca, '', { elemento: true });
-  return { id: 'planta', tipo: 'elevacao', titulo: nome, escala: c.escala, textoEscala: textoEscalaImpresso(lang, c.escala), lista: p.lista(), caixa: p.caixa() };
+  return { id: 'planta', tipo: 'elevacao', titulo: nome, escala: c.escalaPlanta, textoEscala: textoEscalaImpresso(lang, c.escalaPlanta), lista: p.lista(), caixa: p.caixa() };
 }

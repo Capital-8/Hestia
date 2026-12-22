@@ -20,6 +20,7 @@ import {
 import {
   compararMarcas,
   DESENHO_GANCHOS_GERAIS,
+  desenhosDaVista,
   detalharArmacaoDoNivel,
   gruposDePecasIguais,
   marcaDeTitulo,
@@ -35,6 +36,7 @@ import {
   categoriaDePrancha,
   nomeDaPrancha,
   planejarColocacao,
+  elementosComVistasColocadas,
   vistaDoBloco,
   vistasColocadas,
   vistasDaComposicao,
@@ -75,13 +77,14 @@ const ORDEM: readonly CategoriaDePrancha[] = ['fundacao', 'pilar', 'viga', 'laje
 const temFerro = (p: Project, e: ElementoEstrutural): boolean => isSlab(e) || temArmaduraDefinida(p, e);
 
 /** Peças escolhidas separadas por folha, na ordem do projeto executivo: fundação e depois cada pavimento. */
-function folhasDoPedido(p: Project, ids: readonly Id[]): Folha[] {
+function folhasDoPedido(p: Project, ids: readonly Id[], colocados: ReadonlySet<Id>): Folha[] {
   const iguais = gruposDePecasIguais(p);
   const folhas = new Map<string, Folha>();
   for (const id of new Set(ids)) {
     const e = p.elements[id];
     if (!e || !isElementoEstrutural(e) || !temFerro(p, e)) continue;
-    const rep = iguais.porId.get(id)?.ids[0] ?? id;
+    const idsDoGrupo = iguais.porId.get(id)?.ids ?? [id];
+    const rep = idsDoGrupo.find((x) => colocados.has(x)) ?? idsDoGrupo[0]!;
     const peca = p.elements[rep] as ElementoEstrutural;
     const categoria = categoriaDePrancha(peca);
     const levelId = (peca as { levelId: Id }).levelId;
@@ -119,8 +122,10 @@ function semRepetidos(p: Project, itens: readonly VistaDeComposicao[], ancora: I
     legendas.push({ ...item, vista: { ...vista, tipo: 'legenda' } });
   };
   if (itens.some((i) => i.comum?.startsWith('ganchos:'))) {
-    const size = tamanhoDaVista(p, { elementId: ancora, desenho: DESENHO_GANCHOS_GERAIS }, lang);
-    if (size) legenda(vistaDoBloco(ancora, DESENHO_GANCHOS_GERAIS, size.w, size.h, 5));
+    const fonte = { elementId: ancora, desenho: DESENHO_GANCHOS_GERAIS };
+    const size = tamanhoDaVista(p, fonte, lang);
+    const escala = desenhosDaVista(p, fonte, lang)[0]?.escala ?? 5;
+    if (size) legenda(vistaDoBloco(ancora, DESENHO_GANCHOS_GERAIS, size.w, size.h, escala));
   }
   const simbologia = itens.find((i) => i.comum?.startsWith('simbologia:'));
   if (simbologia) legenda(simbologia);
@@ -158,6 +163,7 @@ export function criarPranchaDetalhamento(store: ProjectStore, opts: OpcoesPranch
   const p = store.project;
   const ids = opts.ids ?? Object.values(p.elements).filter((e) => isElementoEstrutural(e)).map((e) => e.id);
   const colocadas = vistasColocadas(p);
+  const colocados = elementosComVistasColocadas(colocadas);
   interface Pendencia {
     plano: PlanoDeColocacao;
     /** Resumo de aço já existente numa folha de mesmo nome: passa a somar as peças novas. */
@@ -167,7 +173,7 @@ export function criarPranchaDetalhamento(store: ProjectStore, opts: OpcoesPranch
   const elementos = new Set<Id>();
   const desenhos = new Set<Id>();
   let jaColocada: Id | undefined;
-  for (const f of folhasDoPedido(p, ids)) {
+  for (const f of folhasDoPedido(p, ids, colocados)) {
     const todas = vistasDaFolha(p, f, lang);
     if (todas.length === 0) continue;
     for (const id of f.ids) elementos.add(id);

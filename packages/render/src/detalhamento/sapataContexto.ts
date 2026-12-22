@@ -52,7 +52,8 @@ export interface ContextoSapata {
   colunaPoly: Vec2[] | null;
   /** Arestas das vigas que chegam ao bloco/sapata, no quadro local, recortadas perto do contorno. */
   vigas: [Vec2, Vec2][];
-  escala: number;
+  escalaPlanta: number;
+  escalaCorte: number;
   nomeNivel: string;
 }
 
@@ -204,7 +205,8 @@ export function montarContextoSapata(project: Project, id: string, opcoes: Opcoe
     coluna,
     colunaPoly,
     vigas,
-    escala: opcoes.escalaCorte ?? 25,
+    escalaPlanta: opcoes.escalaPlanta ?? opcoes.escalaCorte ?? 25,
+    escalaCorte: opcoes.escalaCorte ?? 25,
     nomeNivel: project.levels.find((l) => l.id === footing.levelId)?.name ?? '',
   };
 }

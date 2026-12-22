@@ -63,6 +63,26 @@ function resumoDeAco(project: Project, opcoes: OpcoesDetalhe): DesenhoDetalhe[] 
   return out;
 }
 
+const marcaDe = (p: ReturnType<typeof pilhaDoPilar>): string => p[0]!.coluna.marca ?? (p[0]!.coluna.mark || p[0]!.coluna.id);
+
+function quadrosDaPilha(project: Project, pilha: ReturnType<typeof pilhaDoPilar>, opcoes: OpcoesDetalhe): DesenhoDetalhe[] {
+  const out: DesenhoDetalhe[] = [];
+  pilha.forEach((l, i) => {
+    const c = montarContextoPilar(project, l.coluna.id, opcoes);
+    if (!c) return;
+    const titulo = pilha.length > 1 ? `${marcaDe(pilha)} - ${tx(c.base.lang, 'lanceTitulo')} ${i + 1}` : marcaDe(pilha);
+    out.push({ ...desenharQuadroLances({ ...c, tituloMarca: titulo }, i + 1), id: `quadro-${l.coluna.id}` });
+  });
+  return out;
+}
+
+/** O quadro de um lance só (a vista `quadro-<pilar>` da prancha), igual ao da aba de resumo. */
+export function quadroDoPilar(project: Project, colunaId: Id, opcoes: OpcoesDetalhe = {}): DesenhoDetalhe[] {
+  const e = project.elements[colunaId];
+  if (!e || !isColumn(e)) return [];
+  return quadrosDaPilha(project, pilhaDoPilar(project, e), opcoes).filter((d) => d.id === `quadro-${colunaId}`);
+}
+
 /** Um quadro por pilha de pilares, um por lance, do mais baixo ao mais alto, em ordem natural de marca. */
 function quadroDePilares(project: Project, opcoes: OpcoesDetalhe): DesenhoDetalhe[] {
   const pilhas = new Map<Id, ReturnType<typeof pilhaDoPilar>>();
@@ -71,16 +91,10 @@ function quadroDePilares(project: Project, opcoes: OpcoesDetalhe): DesenhoDetalh
     const pilha = pilhaDoPilar(project, e);
     pilhas.set(pilha[0]!.coluna.id, pilha);
   }
-  const marcaDe = (p: ReturnType<typeof pilhaDoPilar>): string => p[0]!.coluna.marca ?? (p[0]!.coluna.mark || p[0]!.coluna.id);
   const ordem = new Intl.Collator('pt', { numeric: true });
   const out: DesenhoDetalhe[] = [];
   for (const pilha of [...pilhas.values()].sort((a, b) => ordem.compare(marcaDe(a), marcaDe(b)))) {
-    pilha.forEach((l, i) => {
-      const c = montarContextoPilar(project, l.coluna.id, opcoes);
-      if (!c) return;
-      const titulo = pilha.length > 1 ? `${marcaDe(pilha)} - ${tx(c.base.lang, 'lanceTitulo')} ${i + 1}` : marcaDe(pilha);
-      out.push({ ...desenharQuadroLances({ ...c, tituloMarca: titulo }, i + 1), id: `quadro-${l.coluna.id}` });
-    });
+    out.push(...quadrosDaPilha(project, pilha, opcoes));
   }
   return out;
 }

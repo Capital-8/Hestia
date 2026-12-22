@@ -14,8 +14,7 @@ import {
   sheetTemplateIssue,
   stampPlacement,
   type SheetTemplate,
-  type StampAnchor,
-} from '@hestia/model';
+  type StampAnchor, sheetMargins } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
 import {
   addSheetFromTemplateAction,
@@ -42,7 +41,7 @@ function Thumb({ tpl, stampName }: { tpl: SheetTemplate; stampName: string }): R
   return (
     <svg className="pr29-thumb" viewBox={`-4 -4 ${d.w + 8} ${d.h + 8}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={stampName}>
       <rect className="pr29-thumb-paper" x={0} y={0} width={d.w} height={d.h} />
-      <rect className="pr29-thumb-paper" x={tpl.margin} y={tpl.margin} width={d.w - tpl.margin * 2} height={d.h - tpl.margin * 2} />
+      <rect className="pr29-thumb-paper" x={sheetMargins(tpl).left} y={sheetMargins(tpl).top} width={d.w - sheetMargins(tpl).left - sheetMargins(tpl).right} height={d.h - sheetMargins(tpl).top - sheetMargins(tpl).bottom} />
       {box ? <rect className="pr29-thumb-stamp" x={box.x} y={d.h - box.y - box.h} width={box.w} height={box.h} /> : null}
     </svg>
   );
@@ -172,9 +171,11 @@ export function SheetTemplatesDialog({ sheetId }: { sheetId: string }): ReactEle
             <LinhaCampo rotulo={t('dlc_orientation')} id="st-orient">
               <Lista id="st-orient" value={tpl.orientation} disabled={builtin} opcoes={SHEET_ORIENTATIONS.map((k) => ({ valor: k, rotulo: t(k === 'landscape' ? 'dlc_orient_landscape' : 'dlc_orient_portrait') }))} onChange={(v) => edit({ orientation: v as SheetTemplate['orientation'] })} />
             </LinhaCampo>
-            <LinhaCampo rotulo={t('dlc_margin')} id="st-margin">
-              <CampoNumero id="st-margin" value={tpl.margin} decimals={1} unit="mm" min={0} max={100} disabled={builtin} onCommit={(v) => edit({ margin: v })} /> {/* units-ok: margem em mm de papel */}
-            </LinhaCampo>
+            {([['left', 'selo_margin_left'], ['right', 'selo_margin_right'], ['top', 'selo_margin_top'], ['bottom', 'selo_margin_bottom']] as const).map(([side, rotulo]) => (
+              <LinhaCampo key={side} rotulo={t(rotulo)} id={`st-margin-${side}`}>
+                <CampoNumero id={`st-margin-${side}`} value={sheetMargins(tpl)[side]} decimals={1} unit="mm" min={0} max={200} disabled={builtin} onCommit={(v) => edit({ margins: { ...sheetMargins(tpl), [side]: v } })} /> {/* units-ok: margem em mm de papel */}
+              </LinhaCampo>
+            ))}
             <LinhaCampo rotulo={t('prn29_stamp')} id="st-stamp">
               <Lista id="st-stamp" value={tpl.stampId} disabled={builtin} opcoes={stamps.map((s) => ({ valor: s.id, rotulo: stampTemplateLabel(s, lang) }))} onChange={(v) => edit({ stampId: v })} />
             </LinhaCampo>

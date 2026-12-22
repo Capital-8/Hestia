@@ -255,6 +255,28 @@ export class Pincel {
     });
   }
 
+  /** Texto girado `graus` (anti-horário), centrado em `c`. */
+  textoGirado(c: Vec2, graus: number, texto: string, opts: { fontMm?: number; cor?: string } = {}): void {
+    const fontMm = opts.fontMm ?? E.texto.corpoMm;
+    const r = (graus * Math.PI) / 180;
+    const w = this.m(larguraTextoMm(texto, fontMm)) / 2;
+    const h = this.m(fontMm) / 2;
+    const dx = Math.abs(Math.cos(r)) * w + Math.abs(Math.sin(r)) * h;
+    const dy = Math.abs(Math.sin(r)) * w + Math.abs(Math.cos(r)) * h;
+    this.cresce({ x: c.x - dx, y: c.y - dy });
+    this.cresce({ x: c.x + dx, y: c.y + dy });
+    // Mesma ancoragem do texto vertical: a meio caminho entre o centro (tela) e a linha de base (folha).
+    const d = this.m(fontMm * 0.175);
+    this.labels.push({
+      at: { x: c.x + Math.sin(r) * d, y: c.y - Math.cos(r) * d },
+      text: texto,
+      center: true,
+      rotation: graus,
+      color: opts.cor ?? this.paleta.texto,
+      papel: { escala: this.escala, fontMm },
+    });
+  }
+
   /** Cota vertical em cm entre `y0` e `y1` na posição `x`, com o valor girado ao lado da linha (como a chamada vertical das barras). */
   cotaVTextoVertical(y0: number, y1: number, x: number, texto: string, opts: { lado?: 'esq' | 'dir'; fontMm?: number; limites?: [number, number] } = {}): void {
     this.seg('cota', { x, y: y0 }, { x, y: y1 });

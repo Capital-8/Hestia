@@ -77,6 +77,64 @@ struct BuiltBlas {
     local_bounds: Aabb,
 }
 
+/// BLAS de uma malha já montado, com offsets relativos ao início de cada vetor.
+struct CachedBlas {
+    nodes: Vec<GpuNode>,
+    tris: Vec<GpuTri>,
+    surfaces: Vec<GpuTriSurface>,
+    uvs: Vec<TriAlphaUv>,
+    local_bounds: Aabb,
+}
+
+/// BLASes e camadas de recorte reaproveitados entre reconstruções do TLAS estático: editar uma
+/// planta (ou uma parede) só refaz o que depende das instâncias. A assinatura de cada malha cobre a
+/// superfície e o recorte resolvidos de cada grupo, então trocar material ou textura refaz o BLAS.
+#[derive(Default)]
+pub struct TlasBlasCache {
+    meshes: HashMap<String, (u64, CachedBlas)>,
+    /// Camada do atlas por textura; o `Arc` da imagem é guardado para comparar por identidade.
+    layers: HashMap<String, (Arc<CpuImage>, Vec<u8>)>,
+    built: u32,
+}
+
+impl TlasBlasCache {
+    /// Quantos BLASes foram montados do zero desde a criação (testes e telemetria).
+    #[must_use]
+    pub fn built_count(&self) -> u32 {
+        self.built
+    }
+
+    fn alpha_layer(&mut self, id: &str, image: &Arc<CpuImage>) -> Vec<u8> {
+        match self.layers.get(id) {
+            Some((source, layer)) if Arc::ptr_eq(source, image) => layer.clone(),
+            _ => {
+                let layer = resample_alpha_mask(image, RT_ALPHA_ATLAS_SIDE);
+                self.layers.insert(id.to_owned(), (Arc::clone(image), layer.clone()));
+                layer
+            }
+        }
+    }
+}
+
+/// Assinatura de tudo o que o BLAS de uma malha lê além da geometria identificada por `mesh.hash`.
+fn blas_signature(tri_count: usize, groups: &[(usize, usize, GpuTriSurface, (f32, f32))]) -> u64 {
+    let mut h = 0xcbf2_9ce4_8422_2325_u64;
+    let mut mix = |bytes: &[u8]| {
+        for &b in bytes {
+            h = (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    };
+    mix(&(tri_count as u64).to_le_bytes());
+    for (start, end, surface, (layer, cutoff)) in groups {
+        mix(&(*start as u64).to_le_bytes());
+        mix(&(*end as u64).to_le_bytes());
+        mix(bytemuck::bytes_of(surface));
+        mix(&layer.to_bits().to_le_bytes());
+        mix(&cutoff.to_bits().to_le_bytes());
+    }
+    h
+}
+
 /// Estado persistente em CPU de uma instância dinâmica de vegetação no TLAS de vídeo.
 #[derive(Clone, Debug)]
 pub struct TlasDynamicInstance {
@@ -131,6 +189,8 @@ pub struct TlasCpuData {
     pub alpha_uvs: Vec<TriAlphaUv>,
     pub atlas_layers: Vec<Vec<u8>>,
     pub key: u64,
+    /// Identifica o conteúdo de `blas_tris` e `blas_surfaces` (`0` = sem identidade, nunca reaproveitar).
+    pub blas_key: u64,
 }
 
 impl TlasCpuData {
@@ -147,6 +207,7 @@ impl TlasCpuData {
             alpha_uvs: Vec::new(),
             atlas_layers: Vec::new(),
             key: 0,
+            blas_key: 0,
         }
     }
 }
@@ -163,12 +224,19 @@ pub struct TlasGpu {
     pub atlas_sampler: wgpu::Sampler,
     pub params: TlasParamsGpu,
     pub key: u64,
+    blas_key: u64,
 }
 
 /// Constrói o TLAS + BLASes + atlas alpha em CPU a partir do snapshot e das texturas registradas.
 #[must_use]
 pub fn build_tlas_cpu(scene: &SceneSnapshot, images: &HashMap<String, Arc<CpuImage>>) -> TlasCpuData {
     build_tlas_cpu_with_wind(scene, images, None)
+}
+
+/// Como [`build_tlas_cpu`], reaproveitando os BLASes e camadas de recorte que não mudaram.
+#[must_use]
+pub fn build_tlas_cpu_cached(scene: &SceneSnapshot, images: &HashMap<String, Arc<CpuImage>>, cache: &mut TlasBlasCache) -> TlasCpuData {
+    build_tlas_cpu_internal(scene, images, None, false, cache).0
 }
 
 /// Constrói o TLAS + BLASes + atlas alpha em CPU, aplicando opcionalmente a pose de vento
@@ -179,7 +247,7 @@ pub fn build_tlas_cpu_with_wind(
     images: &HashMap<String, Arc<CpuImage>>,
     wind_pose: Option<(&WindParams, f32, [f32; 2])>,
 ) -> TlasCpuData {
-    build_tlas_cpu_internal(scene, images, wind_pose, false).0
+    build_tlas_cpu_internal(scene, images, wind_pose, false, &mut TlasBlasCache::default()).0
 }
 
 /// Constrói o TLAS + BLASes + atlas alpha em CPU. Quando `build_poses == true` e há instâncias
@@ -191,7 +259,7 @@ pub fn build_tlas_cpu_with_dynamic(
     images: &HashMap<String, Arc<CpuImage>>,
     build_poses: bool,
 ) -> (TlasCpuData, Option<TlasDynamicState>) {
-    build_tlas_cpu_internal(scene, images, None, build_poses)
+    build_tlas_cpu_internal(scene, images, None, build_poses, &mut TlasBlasCache::default())
 }
 
 fn refit_blas_nodes(base_nodes: &[GpuNode], tri_order: &[u32], positions: &[[f32; 3]], indices: &[u32]) -> Vec<GpuNode> {
@@ -321,6 +389,7 @@ fn build_tlas_cpu_internal(
     images: &HashMap<String, Arc<CpuImage>>,
     wind_pose: Option<(&WindParams, f32, [f32; 2])>,
     build_poses: bool,
+    cache: &mut TlasBlasCache,
 ) -> (TlasCpuData, Option<TlasDynamicState>) {
     let mut atlas_layers: Vec<Vec<u8>> = Vec::new();
     let mut tex_to_layer: HashMap<String, u32> = HashMap::new();
@@ -333,7 +402,7 @@ fn build_tlas_cpu_internal(
                     existing
                 } else if let Some(img) = images.get(&tex_ref.texture_id) {
                     let idx = atlas_layers.len() as u32;
-                    atlas_layers.push(resample_alpha_mask(img, RT_ALPHA_ATLAS_SIDE));
+                    atlas_layers.push(cache.alpha_layer(&tex_ref.texture_id, img));
                     tex_to_layer.insert(tex_ref.texture_id.clone(), idx);
                     idx
                 } else {
@@ -387,8 +456,68 @@ fn build_tlas_cpu_internal(
     let mut blas_surfaces: Vec<GpuTriSurface> = Vec::new();
     let mut alpha_uvs: Vec<TriAlphaUv> = Vec::new();
 
+    let cached_tris: usize = mesh_by_hash.keys().filter_map(|h| cache.meshes.get(h)).map(|(_, c)| c.tris.len()).sum();
+    blas_tris.reserve(cached_tris);
+    blas_surfaces.reserve(cached_tris);
+    alpha_uvs.reserve(cached_tris);
+    let mut blas_key = 0xcbf2_9ce4_8422_2325_u64;
     for (hash, mesh) in &mesh_by_hash {
         let vertex_count = mesh.positions.len() / 3;
+        let index_total = if mesh.indices.is_empty() {
+            vertex_count / 3 * 3
+        } else {
+            mesh.indices.iter().filter(|&&i| (i as usize) < vertex_count).count()
+        };
+        let tri_count = index_total / 3;
+        if tri_count == 0 {
+            continue;
+        }
+
+        // Superfície e recorte resolvidos por faixa de triângulos: é o que o material põe no BLAS.
+        let fallback_mat = mesh.groups.first().and_then(|g| g.material_id.as_deref());
+        let resolve = |mat_id: Option<&str>| {
+            let mat = mat_id.and_then(|id| scene.materials.iter().find(|m| m.id == id));
+            let lc = mat.and_then(|m| mat_alpha.get(m.id.as_str()).copied()).unwrap_or((-1.0, 0.5));
+            (resolve_tri_surface_pub(scene, mat), lc)
+        };
+        let groups: Vec<(usize, usize, GpuTriSurface, (f32, f32))> = if mesh.groups.is_empty() {
+            let (surf, lc) = resolve(fallback_mat);
+            vec![(0, tri_count, surf, lc)]
+        } else {
+            mesh.groups
+                .iter()
+                .map(|g| {
+                    let (surf, lc) = resolve(g.material_id.as_deref().or(fallback_mat));
+                    let ts = (g.start as usize / 3).min(tri_count);
+                    let te = ((g.start + g.count) as usize / 3).min(tri_count);
+                    (ts, te, surf, lc)
+                })
+                .collect()
+        };
+        let signature = blas_signature(tri_count, &groups);
+        for byte in hash.bytes().chain(signature.to_le_bytes()) {
+            blas_key = (blas_key ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        if !build_poses {
+            if let Some((_, hit)) = cache.meshes.get(hash).filter(|(sig, _)| *sig == signature) {
+                blas_map.insert(
+                    hash.clone(),
+                    BuiltBlas {
+                        node_offset: blas_nodes.len() as u32,
+                        tri_offset: blas_tris.len() as u32,
+                        surf_offset: blas_surfaces.len() as u32,
+                        alpha_offset: alpha_uvs.len() as u32,
+                        local_bounds: hit.local_bounds,
+                    },
+                );
+                blas_nodes.extend_from_slice(&hit.nodes);
+                blas_tris.extend_from_slice(&hit.tris);
+                blas_surfaces.extend_from_slice(&hit.surfaces);
+                alpha_uvs.extend_from_slice(&hit.uvs);
+                continue;
+            }
+        }
+
         let base_positions: Vec<[f32; 3]> = (0..vertex_count)
             .map(|i| [mesh.positions[i * 3], mesh.positions[i * 3 + 1], mesh.positions[i * 3 + 2]])
             .collect();
@@ -397,10 +526,6 @@ fn build_tlas_cpu_internal(
         } else {
             mesh.indices.iter().copied().filter(|&i| (i as usize) < vertex_count).collect()
         };
-        let tri_count = indices.len() / 3;
-        if tri_count == 0 {
-            continue;
-        }
 
         // UVs alpha são invariantes entre poses; calculadas uma única vez por malha.
         let mut base_uvs = vec![TriAlphaUv::default(); tri_count];
@@ -418,28 +543,11 @@ fn build_tlas_cpu_internal(
                 base_uvs[tri].uv2 = [mesh.uvs[i2 * 2], mesh.uvs[i2 * 2 + 1]];
             }
         }
-        let fallback_mat = mesh.groups.first().and_then(|g| g.material_id.as_deref());
         let mut tri_base_surfs = vec![GpuTriSurface::neutral(); tri_count];
-        if mesh.groups.is_empty() {
-            let mat = fallback_mat.and_then(|id| scene.materials.iter().find(|m| m.id == id));
-            let base_surf = resolve_tri_surface_pub(scene, mat);
-            let lc = mat.and_then(|m| mat_alpha.get(m.id.as_str()).copied()).unwrap_or((-1.0, 0.5));
-            for tri in 0..tri_count {
-                tri_base_surfs[tri] = base_surf;
+        for &(ts, te, surf, lc) in &groups {
+            for tri in ts..te {
+                tri_base_surfs[tri] = surf;
                 base_uvs[tri].layer_cutoff = [lc.0, lc.1];
-            }
-        } else {
-            for g in &mesh.groups {
-                let mat_id = g.material_id.as_deref().or(fallback_mat);
-                let mat = mat_id.and_then(|id| scene.materials.iter().find(|m| m.id == id));
-                let base_surf = resolve_tri_surface_pub(scene, mat);
-                let lc = mat.and_then(|m| mat_alpha.get(m.id.as_str()).copied()).unwrap_or((-1.0, 0.5));
-                let ts = (g.start as usize / 3).min(tri_count);
-                let te = ((g.start + g.count) as usize / 3).min(tri_count);
-                for tri in ts..te {
-                    tri_base_surfs[tri] = base_surf;
-                    base_uvs[tri].layer_cutoff = [lc.0, lc.1];
-                }
             }
         }
 
@@ -501,12 +609,32 @@ fn build_tlas_cpu_internal(
         }
 
         if let Some(base_blas) = poses_for_mesh.first().cloned() {
+            cache.built += 1;
+            if !build_poses {
+                let (n, t, f, a) = (
+                    base_blas.node_offset as usize,
+                    base_blas.tri_offset as usize,
+                    base_blas.surf_offset as usize,
+                    base_blas.alpha_offset as usize,
+                );
+                let entry = CachedBlas {
+                    nodes: blas_nodes[n..].to_vec(),
+                    tris: blas_tris[t..].to_vec(),
+                    surfaces: blas_surfaces[f..].to_vec(),
+                    uvs: alpha_uvs[a..].to_vec(),
+                    local_bounds: base_blas.local_bounds,
+                };
+                cache.meshes.insert(hash.clone(), (signature, entry));
+            }
             blas_map.insert(hash.clone(), base_blas);
             if build_poses {
                 mesh_poses.insert(hash.clone(), poses_for_mesh);
             }
         }
     }
+
+    cache.meshes.retain(|hash, _| mesh_by_hash.contains_key(hash));
+    cache.layers.retain(|id, _| images.contains_key(id));
 
     let mut raw_instances: Vec<(Aabb, TlasInstanceGpu)> = Vec::new();
     let mut dynamic_instances: Vec<TlasDynamicInstance> = Vec::new();
@@ -615,6 +743,8 @@ fn build_tlas_cpu_internal(
             alpha_uvs: all_alpha_uvs,
             atlas_layers,
             key,
+            // As poses de vídeo acrescentam BLASes extras: não entram no reaproveitamento.
+            blas_key: if build_poses { 0 } else { blas_key },
         },
         dynamic_state,
     )
@@ -624,6 +754,13 @@ impl TlasGpu {
     /// Envia o TLAS + BLAS + atlas alpha para a GPU (com buffers mínimos de 1 elemento quando vazio).
     #[must_use]
     pub fn upload(gpu: &GpuContext, data: &TlasCpuData) -> Self {
+        Self::upload_reusing(gpu, data, None)
+    }
+
+    /// Como [`Self::upload`], sem reenviar triângulos e superfícies quando `previous` já tem os mesmos.
+    #[must_use]
+    pub fn upload_reusing(gpu: &GpuContext, data: &TlasCpuData, previous: Option<&Self>) -> Self {
+        let reuse = previous.filter(|p| data.blas_key != 0 && p.blas_key == data.blas_key);
         let params_buf = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("hestia.rt.tlas.params"),
             contents: bytemuck::bytes_of(&data.params),
@@ -670,22 +807,32 @@ impl TlasGpu {
             pad2: 0,
         }];
         let blas_tris_slice = if data.blas_tris.is_empty() { &dummy_tri[..] } else { &data.blas_tris };
-        let blas_tris_buf = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("hestia.rt.blas.tris"),
-            contents: bytemuck::cast_slice(blas_tris_slice),
-            usage: wgpu::BufferUsages::STORAGE,
-        });
+        let blas_tris_buf = reuse.map_or_else(
+            || {
+                gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: Some("hestia.rt.blas.tris"),
+                    contents: bytemuck::cast_slice(blas_tris_slice),
+                    usage: wgpu::BufferUsages::STORAGE,
+                })
+            },
+            |p| p.blas_tris_buf.clone(),
+        );
         let dummy_surf = [GpuTriSurface::neutral()];
         let blas_surf_slice = if data.blas_surfaces.is_empty() {
             &dummy_surf[..]
         } else {
             &data.blas_surfaces
         };
-        let blas_surfaces_buf = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("hestia.rt.blas.surfaces"),
-            contents: bytemuck::cast_slice(blas_surf_slice),
-            usage: wgpu::BufferUsages::STORAGE,
-        });
+        let blas_surfaces_buf = reuse.map_or_else(
+            || {
+                gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: Some("hestia.rt.blas.surfaces"),
+                    contents: bytemuck::cast_slice(blas_surf_slice),
+                    usage: wgpu::BufferUsages::STORAGE,
+                })
+            },
+            |p| p.blas_surfaces_buf.clone(),
+        );
         let dummy_uv = [TriAlphaUv {
             uv0: [0.0; 2],
             uv1: [0.0; 2],
@@ -767,6 +914,7 @@ impl TlasGpu {
             atlas_sampler,
             params: data.params,
             key: data.key,
+            blas_key: data.blas_key,
         }
     }
 
@@ -1375,6 +1523,108 @@ mod tests {
     use super::*;
     use render_core::scene::{SceneEntity, SceneHash, SceneMesh, SceneSnapshot, Topology};
     use render_core::{mesh_hash, MeshParts};
+
+    fn planta_triangulo(id: &str, x: f32, lado: f32, material: &str) -> SceneEntity {
+        let pos = vec![0.0, 0.0, 0.0, lado, 0.0, 0.0, 0.0, lado, 0.0];
+        let idx = vec![0, 1, 2];
+        let uvs = vec![0.0, 0.0, 1.0, 0.0, 0.0, 1.0];
+        let hash = mesh_hash(&MeshParts {
+            vertex_count: 3,
+            index_count: 3,
+            positions: &pos,
+            normals: &[],
+            uvs: &uvs,
+            indices: &idx,
+            groups: &[],
+        });
+        let mut e = SceneEntity::new(id, "vegetation");
+        e.transform = Mat4::from_cols_array([1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, x, 0.0, 0.0, 1.0]);
+        e.material_ids = vec![material.to_owned()];
+        e.mesh = Some(SceneMesh {
+            hash,
+            vertex_count: 3,
+            index_count: 3,
+            topology: Topology::Triangles,
+            positions: pos,
+            uvs,
+            indices: idx,
+            groups: vec![render_core::scene::MeshGroup {
+                start: 0,
+                count: 3,
+                material_id: Some(material.to_owned()),
+            }],
+            ..SceneMesh::default()
+        });
+        e
+    }
+
+    fn assert_igual_sem_cache(scene: &SceneSnapshot, images: &HashMap<String, Arc<CpuImage>>, cache: &mut TlasBlasCache) -> TlasCpuData {
+        let com = build_tlas_cpu_cached(scene, images, cache);
+        let sem = build_tlas_cpu(scene, images);
+        assert_eq!(com.key, sem.key);
+        assert_eq!(com.params, sem.params);
+        assert_eq!(bytemuck::cast_slice::<_, u8>(&com.veg_nodes), bytemuck::cast_slice::<_, u8>(&sem.veg_nodes));
+        assert_eq!(bytemuck::cast_slice::<_, u8>(&com.blas_tris), bytemuck::cast_slice::<_, u8>(&sem.blas_tris));
+        assert_eq!(bytemuck::cast_slice::<_, u8>(&com.blas_surfaces), bytemuck::cast_slice::<_, u8>(&sem.blas_surfaces));
+        assert_eq!(bytemuck::cast_slice::<_, u8>(&com.alpha_uvs), bytemuck::cast_slice::<_, u8>(&sem.alpha_uvs));
+        assert_eq!(com.atlas_layers, sem.atlas_layers);
+        com
+    }
+
+    #[test]
+    fn cache_de_blas_reaproveita_em_edicao_de_planta_e_refaz_quando_o_conteudo_muda() {
+        let mut snap: SceneSnapshot = serde_json::from_value(serde_json::json!({
+            "contract": "render-scene/1.3",
+            "projectId": "p", "projectName": "p", "revision": 1,
+            "units": { "length": "m", "angle": "rad" },
+            "axes": { "up": "z", "handedness": "right", "east": "x", "north": "y" },
+            "sceneHash": { "algo": "sha256", "value": "0".repeat(64) },
+            "camera": { "projection": "perspective", "position": { "x": 0, "y": -5, "z": 2 }, "target": { "x": 0, "y": 0, "z": 1 },
+                        "up": { "x": 0, "y": 0, "z": 1 }, "fovY": 0.8, "near": 0.1, "far": 100 },
+            "entities": [], "lights": [],
+            "materials": [{ "id": "folha", "color": "#336633", "gloss": 0.2, "alphaMode": "mask",
+                            "textures": [{ "slot": "color", "textureId": "t" }] }],
+            "terrain": { "entityId": null, "planeFallback": { "color": "#9d9c96", "roughness": 0.95 } }
+        }))
+        .expect("cena");
+        let imagem = |alfa: u8| {
+            Arc::new(CpuImage {
+                width: 1,
+                height: 1,
+                rgba: vec![255, 255, 255, alfa],
+            })
+        };
+        let mut images = HashMap::from([("t".to_owned(), imagem(255))]);
+        snap.entities = vec![planta_triangulo("v1", 0.0, 1.0, "folha")];
+        let mut cache = TlasBlasCache::default();
+        assert_igual_sem_cache(&snap, &images, &mut cache);
+        assert_eq!(cache.built_count(), 1);
+
+        let chave_blas = build_tlas_cpu_cached(&snap, &images, &mut cache).blas_key;
+
+        // Mover e inserir da mesma espécie: nenhum BLAS novo.
+        snap.entities[0].transform.0[12] = 3.0;
+        snap.entities.push(planta_triangulo("v2", 8.0, 1.0, "folha"));
+        assert_eq!(assert_igual_sem_cache(&snap, &images, &mut cache).blas_key, chave_blas, "buffers reaproveitáveis");
+        assert_eq!(cache.built_count(), 1);
+
+        // Primeira planta de uma espécie nova: só ela é montada.
+        snap.entities.push(planta_triangulo("v3", 16.0, 2.0, "folha"));
+        assert_igual_sem_cache(&snap, &images, &mut cache);
+        assert_eq!(cache.built_count(), 2);
+
+        // Trocar material refaz os BLASes que o usam.
+        let antes = assert_igual_sem_cache(&snap, &images, &mut cache).blas_key;
+        snap.materials[0].color = "#ff0000".to_owned();
+        assert_ne!(assert_igual_sem_cache(&snap, &images, &mut cache).blas_key, antes);
+        assert_eq!(cache.built_count(), 4);
+
+        // Trocar a textura (mesmo id) refaz a camada de recorte, sem remontar geometria.
+        images.insert("t".to_owned(), imagem(10));
+        let dados = assert_igual_sem_cache(&snap, &images, &mut cache);
+        assert_eq!(cache.built_count(), 4);
+        assert_eq!(dados.atlas_layers[0][3], 10);
+    }
 
     #[test]
     fn tlas_intersect_cpu_acerta_multiplas_instancias_sem_duplicar_blas() {

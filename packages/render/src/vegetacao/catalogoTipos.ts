@@ -2,7 +2,7 @@ export type GrupoVegetacao = 'arvores' | 'palmeiras' | 'arbustos' | 'forracoes' 
 
 export type IdadeVegetacao = 'jovem' | 'adulta' | 'madura';
 
-export type SimboloPlanta2d = 'copa_irregular' | 'palmeira' | 'arbusto' | 'forracao' | 'vaso';
+export type SimboloPlanta2d = 'copa_irregular' | 'palmeira' | 'arbusto' | 'forracao' | 'vaso' | 'araucaria' | 'conifera' | 'coluna' | 'pendente';
 
 export interface EspecieVegetacao {
   readonly id: string;

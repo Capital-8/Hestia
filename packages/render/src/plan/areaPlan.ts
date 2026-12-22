@@ -4,6 +4,9 @@ import type { ResolvedRoom } from '@hestia/engine';
 import { areaLegendRows, areaTableRows, referenceDiagonals, resolveRooms, roomReferencePoint, schemeColor, schemeOf } from '@hestia/engine';
 import { categoryById, formatQuantity, unitsOf, type AreaPlan, type Id, type Project, type Room, type RoomTag } from '@hestia/model';
 import { fmtArea, type FloorOps } from './floors.ts';
+import { escadasDoNivel } from './resolucao.ts';
+import { planFootprint } from './stairs.ts';
+import { freeLabelPoint, labelHitsObstacles, labelObstaclesOf, type LabelObstacle } from './labelAvoidance.ts';
 import type { PlanPaint } from './style.ts';
 import type { PlanTheme } from './types.ts';
 import { t, type Lang } from '../i18n.ts';
@@ -161,11 +164,16 @@ function labelOffsets(box: { w: number; h: number }, scale: number): Vec2[] {
  * (ambiente pequeno), fica o candidato mais próximo da referência — não o mais alto —; a chamada continua
  * aparecendo quando a caixa sai do polígono.
  */
-function autoTagAt(ref: Vec2, box: { w: number; h: number }, scale: number, polygon: Polygon, placed: readonly Rect[]): Vec2 {
+function autoTagAt(ref: Vec2, box: { w: number; h: number }, scale: number, polygon: Polygon, placed: readonly Rect[], obstacles: readonly LabelObstacle[] = []): Vec2 {
   const gap = mm(LABEL_GAP_MM, scale);
+  const half = { hw: box.w / 2, hh: box.h / 2 };
   const tested = labelOffsets(box, scale).map((off) => {
     const at = { x: ref.x + off.x, y: ref.y + off.y };
-    return { at, inside: boxInPolygon(at, box, polygon), clear: !placed.some((q) => overlaps(rectAt(at, box, gap), q)) };
+    return {
+      at,
+      inside: boxInPolygon(at, box, polygon),
+      clear: !placed.some((q) => overlaps(rectAt(at, box, gap), q)) && !labelHitsObstacles({ at, ...half }, obstacles),
+    };
   });
   const fitting = tested.find((c) => c.inside && c.clear);
   if (fitting) return fitting.at;
@@ -180,6 +188,10 @@ function autoTagAt(ref: Vec2, box: { w: number; h: number }, scale: number, poly
       bestDist = d;
       best = c.at;
     }
+  }
+  // A escada ocupa a região: procura o ponto livre mais perto, ainda de preferência dentro do ambiente.
+  if (obstacles.length > 0 && labelHitsObstacles({ at: best, ...half }, obstacles)) {
+    return freeLabelPoint(best, half.hw, half.hh, polygon, obstacles);
   }
   return best;
 }
@@ -272,6 +284,8 @@ export function areaPlanTagOps(p: Project, plan: AreaPlan, scale: number, hidden
   const out = empty();
   const ink = dark ? '#f3f4f6' : '#111827';
   const rooms = new Map(Object.values(p.elements).filter((e): e is Room => e.kind === 'room').map((r) => [r.id, r] as const));
+  const escadas = escadasDoNivel(p, plan.levelId).filter((s) => !hidden?.has(s.id));
+  const obstaculos = escadas.length > 0 ? labelObstaclesOf(escadas.map((s) => planFootprint(s))) : [];
   const placed: Rect[] = [];
   for (const r of resolved) {
     const room = rooms.get(r.roomId);
@@ -297,7 +311,7 @@ export function areaPlanTagOps(p: Project, plan: AreaPlan, scale: number, hidden
     const box = tagBoxModel(lines, scale);
     // Etiqueta automática: leque ao redor da referência, preferindo a caixa inteira dentro do ambiente e sem
     // colidir com outra etiqueta (o usuário pode arrastar depois). Posição explícita do modelo/`RoomTag` manda.
-    if (!room.labelPosition && !tag) at = autoTagAt(ref, box, scale, r.polygon, placed);
+    if (!room.labelPosition && !tag) at = autoTagAt(ref, box, scale, r.polygon, placed, obstaculos);
     placed.push(rectAt(at, box));
     const inside = pointInPolygon(at, r.polygon);
     const explicit = room.labelLeader && room.labelLeader !== 'auto' ? room.labelLeader : null;

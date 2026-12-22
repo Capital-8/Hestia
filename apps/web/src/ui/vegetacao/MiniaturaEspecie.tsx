@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 import { obterEspecieVegetacao } from '@hestia/render';
 import { vars } from '../kit/vars.ts';
+import { silhuetaPropria } from './miniaturaNovas.tsx';
 import './vegetacao.css';
 
 /**
@@ -11,6 +12,15 @@ import './vegetacao.css';
 export function MiniaturaEspecie({ especieId, tamanho = 36 }: { especieId: string; tamanho?: number }): ReactElement {
   const sp = obterEspecieVegetacao(especieId);
   const destaque = sp.corSimbolo2d;
+  const propria = silhuetaPropria(sp.id);
+  if (propria) {
+    return (
+      <svg className="veg-mini" viewBox="0 0 40 40" width={tamanho} height={tamanho} role="img" aria-label={especieId}>
+        <rect className="veg-chao" x="2" y="35" width="36" height="3" rx="1.5" />
+        {propria}
+      </svg>
+    );
+  }
   return (
     <svg className={`veg-mini veg-mini-${sp.grupo}`} viewBox="0 0 40 40" width={tamanho} height={tamanho} role="img" aria-label={especieId} style={vars({ '--veg-destaque': destaque, '--veg-casca': sp.corCascaTint })}>
       <rect className="veg-chao" x="2" y="35" width="36" height="3" rx="1.5" />

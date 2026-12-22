@@ -25,7 +25,7 @@ use render_core::{Mat4, Vec3};
 use crate::gpu::GpuContext;
 use crate::material::{create_gpu_texture, is_transparent_material, ByteLru, GpuTexture, MaterialEntry, MaterialGpu, MaterialUploadConfig};
 use crate::params::{TEXTURE_CPU_BUDGET_BYTES, TEXTURE_GPU_BUDGET_BYTES};
-use crate::texture_cpu::{decode_png_rgba8, downscale_to_max_side, mip_chain, CpuImage, MipKind, TextureCache, TextureError};
+use crate::texture_cpu::{decode_png_rgba8, downscale_to_max_side, mip_chain_owned, CpuImage, MipKind, TextureCache, TextureError};
 
 /// Vértice do GBuffer: posição, normal e UV, 32 bytes, `repr(C)`, sem padding.
 #[repr(C)]
@@ -113,6 +113,13 @@ pub struct SceneUpload {
     pub material_ids: Vec<String>,
 }
 
+/// Uma cadeia de mips que um material pede: tratamento dos mips, teto de lado e chave de cache.
+struct ChainRequest {
+    kind: MipKind,
+    max_side: u32,
+    key: String,
+}
+
 struct CachedMesh {
     gpu: Arc<GpuMesh>,
     has_uvs: bool,
@@ -130,10 +137,16 @@ pub struct MeshUploader {
     bytes: u64,
     /// Bytes decodificados das texturas registradas (fonte; não é evictada).
     images: HashMap<String, Arc<CpuImage>>,
+    /// Contador de registros: identifica a versão dos pixels de cada `id` para caches de materiais.
+    image_revisions: HashMap<String, u64>,
+    next_image_revision: u64,
     /// Cadeias de mips por `id#slot` (LRU por bytes, `TEXTURE_CPU_BUDGET_BYTES`).
     chains: TextureCache,
     /// Texturas da GPU por `id#slot` (LRU por bytes, `TEXTURE_GPU_BUDGET_BYTES`).
     gpu_textures: ByteLru<Arc<GpuTexture>>,
+    /// Cadeias montadas em paralelo por [`Self::prepare_chains`] para o upload em curso. Ficam fora do
+    /// LRU: o conjunto de uma cena grande passa do orçamento dele e se expulsaria antes de ser usado.
+    prepared: HashMap<String, Arc<Vec<CpuImage>>>,
     /// Último teto de resolução aplicado às texturas; mudar força reupload na nova escala.
     last_texture_max_side: u32,
 }
@@ -158,8 +171,11 @@ impl MeshUploader {
             cache: HashMap::new(),
             bytes: 0,
             images: HashMap::new(),
+            image_revisions: HashMap::new(),
+            next_image_revision: 0,
             chains: TextureCache::new(cpu_bytes),
             gpu_textures: ByteLru::new(gpu_bytes),
+            prepared: HashMap::new(),
             last_texture_max_side: u32::MAX,
         }
     }
@@ -199,10 +215,23 @@ impl MeshUploader {
         &self.images
     }
 
+    /// Versão dos pixels registrados em `id` (`0` = sem imagem). Muda a cada novo registro.
+    #[must_use]
+    pub fn image_revision(&self, id: &str) -> u64 {
+        self.image_revisions.get(id).copied().unwrap_or(0)
+    }
+
     /// Registra os pixels de uma textura (`id` do contrato). Substitui um registro anterior do mesmo id
     /// e descarta as cadeias e texturas da GPU que ficaram velhas.
     pub fn register_image(&mut self, id: &str, image: CpuImage) {
-        self.images.insert(id.to_owned(), Arc::new(image));
+        self.register_shared_image(id, Arc::new(image));
+    }
+
+    /// Como [`Self::register_image`], com pixels compartilhados com outro uploader do processo.
+    pub fn register_shared_image(&mut self, id: &str, image: Arc<CpuImage>) {
+        self.images.insert(id.to_owned(), image);
+        self.next_image_revision += 1;
+        self.image_revisions.insert(id.to_owned(), self.next_image_revision);
         self.drop_derived(id);
     }
 
@@ -210,6 +239,7 @@ impl MeshUploader {
     /// volta a usar o fator. Devolve `true` se o id estava registrado.
     pub fn unregister_image(&mut self, id: &str) -> bool {
         let existed = self.images.remove(id).is_some();
+        self.image_revisions.remove(id);
         self.drop_derived(id);
         existed
     }
@@ -231,15 +261,8 @@ impl MeshUploader {
         Ok(())
     }
 
-    /// Sobe a textura `id` para o slot dado (cadeia de mips e GPU, com cache), permitindo limitar o lado máximo de uma classe (ex.: casca na prévia).
-    pub(crate) fn texture_for_with_cutoff_and_cap(
-        &mut self,
-        gpu: &GpuContext,
-        id: &str,
-        slot: TextureSlot,
-        alpha_cutoff: Option<f32>,
-        max_side_override: Option<u32>,
-    ) -> Option<Arc<GpuTexture>> {
+    /// Cadeia que o slot pede para a textura `id` (`None` em slot sem suporte).
+    fn chain_request(&self, id: &str, slot: TextureSlot, alpha_cutoff: Option<f32>, max_side_override: Option<u32>) -> Option<ChainRequest> {
         let kind = match slot {
             TextureSlot::Color => match alpha_cutoff {
                 Some(cutoff) => MipKind::SrgbAlphaCoverage { cutoff: cutoff.clamp(0.0, 1.0) },
@@ -257,29 +280,75 @@ impl MeshUploader {
             MipKind::Normal => "normal".to_owned(),
             MipKind::LinearData => "linear".to_owned(),
         };
-        let eff_max_side = max_side_override.map_or(self.last_texture_max_side, |m| self.last_texture_max_side.min(m));
-        let key = if eff_max_side < self.last_texture_max_side {
-            format!("{id}#{kind_key}@{eff_max_side}")
+        let max_side = max_side_override.map_or(self.last_texture_max_side, |m| self.last_texture_max_side.min(m));
+        let key = if max_side < self.last_texture_max_side {
+            format!("{id}#{kind_key}@{max_side}")
         } else {
             format!("{id}#{kind_key}")
         };
-        if let Some(texture) = self.gpu_textures.get(&key) {
+        Some(ChainRequest {
+            kind,
+            max_side,
+            key,
+        })
+    }
+
+    /// Monta em paralelo as cadeias de mips que os `materials` (cada um com o seu teto de lado) pedem e
+    /// que ainda não estão em cache. Quem chama consome-as em seguida por `material_entry*` e termina
+    /// com [`Self::finish_chains`].
+    pub(crate) fn prepare_chains<'a>(&mut self, materials: impl IntoIterator<Item = (&'a SceneMaterial, Option<u32>)>) {
+        let mut seen: HashSet<String> = HashSet::new();
+        let mut missing: Vec<(ChainRequest, Arc<CpuImage>)> = Vec::new();
+        for (material, max_side) in materials {
+            for slot in MATERIAL_ENTRY_SLOTS {
+                let Some(id) = slot_texture_id(material, slot) else { continue };
+                let Some(image) = self.images.get(id) else { continue };
+                let cutoff = if slot == TextureSlot::Color { coverage_cutoff(material) } else { None };
+                let Some(request) = self.chain_request(id, slot, cutoff, max_side) else { continue };
+                if self.gpu_textures.contains(&request.key) || self.chains.contains(&request.key) || !seen.insert(request.key.clone()) {
+                    continue;
+                }
+                missing.push((request, Arc::clone(image)));
+            }
+        }
+        // As maiores primeiro: uma imagem grande no fim deixaria as outras threads paradas.
+        missing.sort_by_key(|(_, image)| std::cmp::Reverse(image.rgba.len()));
+        let built = render_core::paralelo::mapear(&missing, |(request, image)| Arc::new(build_chain(image, request)));
+        self.prepared = missing.into_iter().map(|(request, _)| request.key).zip(built).collect();
+    }
+
+    /// Solta as cadeias de [`Self::prepare_chains`] que ninguém consumiu.
+    pub(crate) fn finish_chains(&mut self) {
+        self.prepared = HashMap::new();
+    }
+
+    /// Sobe a textura `id` para o slot dado (cadeia de mips e GPU, com cache), permitindo limitar o lado máximo de uma classe (ex.: casca na prévia).
+    pub(crate) fn texture_for_with_cutoff_and_cap(
+        &mut self,
+        gpu: &GpuContext,
+        id: &str,
+        slot: TextureSlot,
+        alpha_cutoff: Option<f32>,
+        max_side_override: Option<u32>,
+    ) -> Option<Arc<GpuTexture>> {
+        let request = self.chain_request(id, slot, alpha_cutoff, max_side_override)?;
+        let key = &request.key;
+        if let Some(texture) = self.gpu_textures.get(key) {
             return Some(texture);
         }
-        let image = self.images.get(id)?.clone();
-        let chain = match self.chains.get(&key) {
+        let image = self.images.get(id)?;
+        let chain = match self.chains.get(key) {
             Some(chain) => chain,
             None => {
-                let capped = downscale_to_max_side(&image, eff_max_side, kind);
-                let built = Arc::new(mip_chain(&capped, kind));
+                let built = self.prepared.remove(key).unwrap_or_else(|| Arc::new(build_chain(image, &request)));
                 // Chain maior que o orçamento inteiro: usada sem cache.
-                self.chains.insert(&key, Arc::clone(&built));
+                self.chains.insert(key, Arc::clone(&built));
                 built
             }
         };
-        let is_srgb = matches!(kind, MipKind::SrgbColor | MipKind::SrgbAlphaCoverage { .. });
-        let texture = Arc::new(create_gpu_texture(gpu, &key, &chain, is_srgb));
-        self.gpu_textures.insert(&key, Arc::clone(&texture), texture.bytes);
+        let is_srgb = matches!(request.kind, MipKind::SrgbColor | MipKind::SrgbAlphaCoverage { .. });
+        let texture = Arc::new(create_gpu_texture(gpu, key, &chain, is_srgb));
+        self.gpu_textures.insert(key, Arc::clone(&texture), texture.bytes);
         Some(texture)
     }
 
@@ -301,29 +370,12 @@ impl MeshUploader {
         extents: [f32; 4],
         max_side_override: Option<u32>,
     ) -> MaterialEntry {
-        let slot_texture = |slot: TextureSlot| {
-            material
-                .textures
-                .iter()
-                .find(|reference| reference.slot == slot)
-                .map(|reference| reference.texture_id.clone())
-        };
-        let cov_cutoff = (material.alpha_mode == AlphaMode::Mask)
-            .then(|| material.alpha_cutoff.unwrap_or(crate::params::ALPHA_MASK_CUTOFF_DEFAULT));
-        let color = slot_texture(TextureSlot::Color)
-            .and_then(|id| self.texture_for_with_cutoff_and_cap(gpu, &id, TextureSlot::Color, cov_cutoff, max_side_override));
-        let normal = slot_texture(TextureSlot::Normal)
-            .and_then(|id| self.texture_for_with_cutoff_and_cap(gpu, &id, TextureSlot::Normal, None, max_side_override));
-        let rough = slot_texture(TextureSlot::Roughness)
-            .and_then(|id| self.texture_for_with_cutoff_and_cap(gpu, &id, TextureSlot::Roughness, None, max_side_override));
-        // W20d: cada slot avançado usa o mesmo cache de `roughness`; sem a textura registrada, o shader
-        // cai no fator (metalness), em 1,0 (AO) ou em zero (emissivo) — `with_textures` desliga o bit.
-        let metal = slot_texture(TextureSlot::Metalness)
-            .and_then(|id| self.texture_for_with_cutoff_and_cap(gpu, &id, TextureSlot::Metalness, None, max_side_override));
-        let ao = slot_texture(TextureSlot::Ao)
-            .and_then(|id| self.texture_for_with_cutoff_and_cap(gpu, &id, TextureSlot::Ao, None, max_side_override));
-        let emissive = slot_texture(TextureSlot::Emissive)
-            .and_then(|id| self.texture_for_with_cutoff_and_cap(gpu, &id, TextureSlot::Emissive, None, max_side_override));
+        // W20d: sem a textura registrada, o shader cai no fator (metalness), em 1,0 (AO) ou em zero
+        // (emissivo) — `with_textures` desliga o bit.
+        let [color, normal, rough, metal, ao, emissive] = MATERIAL_ENTRY_SLOTS.map(|slot| {
+            let cutoff = if slot == TextureSlot::Color { coverage_cutoff(material) } else { None };
+            slot_texture_id(material, slot).and_then(|id| self.texture_for_with_cutoff_and_cap(gpu, id, slot, cutoff, max_side_override))
+        });
         let mut gpu_material = MaterialGpu::from_material_with_config(material, config);
         let foliage_ext = gpu_material.extents[3];
         gpu_material.extents = extents;
@@ -387,6 +439,7 @@ impl MeshUploader {
         let mut materials = vec![MaterialEntry::plain(MaterialGpu::neutral(), false)];
         let mut material_index: HashMap<u64, u32> = HashMap::new();
         let mut material_ids: Vec<String> = vec![String::new()];
+        self.prepare_chains(static_materials(scene, extra_entities, extra_materials).into_iter().map(|material| (material, None)));
 
         for entity in scene.entities.iter().chain(extra_entities) {
             if !entity.visible
@@ -508,6 +561,7 @@ impl MeshUploader {
             });
         }
 
+        self.finish_chains();
         // Poda malhas que saíram da cena para liberar buffers na GPU em edições incrementais.
         self.prune_unused_meshes(&active_keys);
 
@@ -531,6 +585,52 @@ impl MeshUploader {
         self.cache.retain(|key, _| active_keys.contains(key));
         self.bytes = self.cache.values().map(|entry| entry.gpu.bytes).sum();
     }
+}
+
+/// Slots que viram textura na entrada de material, na ordem dos campos de [`MaterialEntry`].
+const MATERIAL_ENTRY_SLOTS: [TextureSlot; 6] = [
+    TextureSlot::Color,
+    TextureSlot::Normal,
+    TextureSlot::Roughness,
+    TextureSlot::Metalness,
+    TextureSlot::Ao,
+    TextureSlot::Emissive,
+];
+
+fn slot_texture_id(material: &SceneMaterial, slot: TextureSlot) -> Option<&str> {
+    material
+        .textures
+        .iter()
+        .find(|reference| reference.slot == slot)
+        .map(|reference| reference.texture_id.as_str())
+}
+
+/// Limiar de recorte que os mips da cor devem preservar (só `alphaMode = mask`).
+fn coverage_cutoff(material: &SceneMaterial) -> Option<f32> {
+    (material.alpha_mode == AlphaMode::Mask).then(|| material.alpha_cutoff.unwrap_or(crate::params::ALPHA_MASK_CUTOFF_DEFAULT))
+}
+
+fn build_chain(image: &CpuImage, request: &ChainRequest) -> Vec<CpuImage> {
+    mip_chain_owned(downscale_to_max_side(image, request.max_side, request.kind), request.kind)
+}
+
+/// Materiais que o upload das malhas estáticas visíveis vai montar (os da entidade e os dos grupos).
+fn static_materials<'a>(scene: &'a SceneSnapshot, extra_entities: &'a [SceneEntity], extra_materials: &'a [SceneMaterial]) -> Vec<&'a SceneMaterial> {
+    let mut ids: HashSet<&str> = HashSet::new();
+    for entity in scene.entities.iter().chain(extra_entities) {
+        if !entity.visible || render_core::is_vegetation_entity_kind(&entity.kind) || render_core::is_vegetation_asset_kind(&entity.kind) {
+            continue;
+        }
+        let Some(mesh) = entity.mesh.as_ref() else { continue };
+        ids.extend(entity.material_ids.first().map(String::as_str));
+        ids.extend(mesh.groups.iter().filter_map(|group| group.material_id.as_deref()));
+    }
+    scene
+        .materials
+        .iter()
+        .chain(extra_materials)
+        .filter(|material| !material.textures.is_empty() && ids.contains(material.id.as_str()))
+        .collect()
 }
 
 /// Normal plana (unitária) do triângulo `a, b, c` pelo enrolamento; degenerado cai em `+Z`.
@@ -737,37 +837,107 @@ fn material_signature(material: Option<&SceneMaterial>, config: MaterialUploadCo
     match material {
         None => 0_u8.hash(&mut hasher),
         Some(material) => {
+            use render_core::scene::{SceneAnisotropy, SceneOptics};
+            // Desestruturação completa para nenhum campo novo ficar de fora do deduplicador.
+            let SceneMaterial {
+                id,
+                name: _,
+                color,
+                gloss,
+                opacity,
+                metalness,
+                alpha_mode,
+                double_sided,
+                normal_scale,
+                textures,
+                texture_mapping,
+                uv_source,
+                emissive,
+                alpha_cutoff,
+                clearcoat,
+                clearcoat_roughness,
+                subsurface,
+                sheen,
+                anisotropy,
+                height_scale,
+                ior,
+                optics,
+            } = material;
             1_u8.hash(&mut hasher);
-            material.id.hash(&mut hasher);
-            material.color.hash(&mut hasher);
+            id.hash(&mut hasher);
+            color.hash(&mut hasher);
             for value in [
-                material.gloss,
-                material.opacity,
-                material.metalness,
-                material.normal_scale,
-                material.texture_mapping.scale_meters,
-                material.texture_mapping.rotation_deg,
-                material.texture_mapping.offset_meters[0],
-                material.texture_mapping.offset_meters[1],
+                *gloss,
+                *opacity,
+                *metalness,
+                *normal_scale,
+                *clearcoat,
+                *clearcoat_roughness,
+                *subsurface,
+                texture_mapping.scale_meters,
+                texture_mapping.rotation_deg,
+                texture_mapping.offset_meters[0],
+                texture_mapping.offset_meters[1],
             ] {
                 value.to_bits().hash(&mut hasher);
             }
-            material.alpha_mode.as_str().hash(&mut hasher);
-            material.uv_source.as_str().hash(&mut hasher);
-            material.double_sided.hash(&mut hasher);
-            material.texture_mapping.repeat.hash(&mut hasher);
-            material.texture_mapping.variation.hash(&mut hasher);
-            for texture in &material.textures {
+            alpha_mode.as_str().hash(&mut hasher);
+            uv_source.as_str().hash(&mut hasher);
+            double_sided.hash(&mut hasher);
+            texture_mapping.repeat.hash(&mut hasher);
+            texture_mapping.variation.hash(&mut hasher);
+            for texture in textures {
                 texture.slot.as_str().hash(&mut hasher);
                 texture.texture_id.hash(&mut hasher);
             }
-            // 1.3: emissivo e limiar de mask entram no cache (mudança reconstrói o material).
-            if let Some(emissive) = &material.emissive {
+            if let Some(emissive) = emissive {
                 emissive.color.hash(&mut hasher);
                 emissive.intensity.to_bits().hash(&mut hasher);
             }
-            material.alpha_cutoff.map(f32::to_bits).hash(&mut hasher);
-            material.ior.map(f32::to_bits).hash(&mut hasher);
+            alpha_cutoff.map(f32::to_bits).hash(&mut hasher);
+            height_scale.map(f32::to_bits).hash(&mut hasher);
+            ior.map(f32::to_bits).hash(&mut hasher);
+            if let Some(sh) = sheen {
+                1_u8.hash(&mut hasher);
+                sh.color.hash(&mut hasher);
+                sh.roughness.to_bits().hash(&mut hasher);
+                sh.intensity.to_bits().hash(&mut hasher);
+            } else {
+                0_u8.hash(&mut hasher);
+            }
+            if let Some(SceneAnisotropy { strength, rotation_deg }) = anisotropy {
+                1_u8.hash(&mut hasher);
+                strength.to_bits().hash(&mut hasher);
+                rotation_deg.to_bits().hash(&mut hasher);
+            } else {
+                0_u8.hash(&mut hasher);
+            }
+            if let Some(SceneOptics {
+                diffuse_transmission,
+                absorption,
+                ripple,
+            }) = optics
+            {
+                1_u8.hash(&mut hasher);
+                diffuse_transmission.to_bits().hash(&mut hasher);
+                if let Some(a) = absorption {
+                    1_u8.hash(&mut hasher);
+                    a.color.hash(&mut hasher);
+                    a.distance.to_bits().hash(&mut hasher);
+                } else {
+                    0_u8.hash(&mut hasher);
+                }
+                if let Some(r) = ripple {
+                    1_u8.hash(&mut hasher);
+                    r.amplitude.to_bits().hash(&mut hasher);
+                    r.wavelength.to_bits().hash(&mut hasher);
+                    r.phase.to_bits().hash(&mut hasher);
+                } else {
+                    0_u8.hash(&mut hasher);
+                }
+            } else {
+                0_u8.hash(&mut hasher);
+            }
         }
     }
     hasher.finish()
@@ -943,6 +1113,42 @@ mod tests {
         // Sem mudança de campo, a assinatura é estável (cache continua valendo).
         assert_eq!(base, material_signature(Some(&material.clone()), cfg, ext));
         assert_ne!(base, material_signature(None, cfg, ext));
+
+        // Fatores ópticos e estendidos também diferenciam assinaturas (sem colisão no deduplicador).
+        use render_core::scene::{SceneAbsorption, SceneAnisotropy, SceneOptics, SceneRipple};
+        let mut sss = material.clone();
+        sss.subsurface = 0.4;
+        assert_ne!(base, material_signature(Some(&sss), cfg, ext), "subsurface");
+
+        let mut ior = material.clone();
+        ior.ior = Some(1.33);
+        assert_ne!(base, material_signature(Some(&ior), cfg, ext), "ior");
+
+        let mut height = material.clone();
+        height.height_scale = Some(0.02);
+        assert_ne!(base, material_signature(Some(&height), cfg, ext), "height_scale");
+
+        let mut aniso = material.clone();
+        aniso.anisotropy = Some(SceneAnisotropy {
+            strength: 0.5,
+            rotation_deg: 15.0,
+        });
+        assert_ne!(base, material_signature(Some(&aniso), cfg, ext), "anisotropy");
+
+        let mut optics = material.clone();
+        optics.optics = Some(SceneOptics {
+            diffuse_transmission: 0.5,
+            absorption: Some(SceneAbsorption {
+                color: "#88ccff".to_owned(),
+                distance: 1.5,
+            }),
+            ripple: Some(SceneRipple {
+                amplitude: 0.01,
+                wavelength: 0.35,
+                phase: 0.25,
+            }),
+        });
+        assert_ne!(base, material_signature(Some(&optics), cfg, ext), "optics");
     }
 
     #[test]

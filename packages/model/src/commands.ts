@@ -1,4 +1,5 @@
 /* eslint-disable max-lines */
+import { acompanharBorda, direcaoComReserva, direcaoNaCopia, issueDirecaoArmadura, soltarLajesDeVigas } from './direcaoLaje.ts';
 import { applyTransform, type Transform, type Vec2 } from '@hestia/geom';
 import { validarNegativasApoio } from './vigaApoios.ts';
 import {
@@ -183,6 +184,7 @@ import type { AreaPlan, ColorScheme, RoomCategory, RoomTag } from './areaPlan.ts
 import type { Lang } from './i18n.ts';
 import { t, textFor } from './i18n.ts';
 import { clearJoinResidue, movesWallEnds, snapshotEnds } from './wallJoinResidue.ts';
+import { normalizarEscalasDetalhamento, type EscalaDetalhamentoPeca, type EscalasDetalhamento } from './detalhamentoEscalas.ts';
 
 /** Comando = dados serializáveis. A única forma de escrever no modelo (docs/01 §5). */
 export type Command =
@@ -349,6 +351,10 @@ export type Command =
   | { type: 'setProjectName'; name: string }
   | { type: 'setDefaults'; patch: Partial<Project['defaults']> }
   | { type: 'setSettings'; patch: Partial<Project['settings']> }
+  /** Escalas iniciais dos desenhos de detalhamento (campo opcional do projeto). `undefined` volta às escalas de sempre. */
+  | { type: 'setEscalasDetalhamento'; escalas: EscalasDetalhamento | undefined }
+  /** Escalas próprias de peças do detalhamento (sobrepõem o padrão do projeto); `undefined` remove a configuração. */
+  | { type: 'setEscalasDetalhamentoElemento'; ids: Id[]; escalas: EscalaDetalhamentoPeca | undefined }
   /** Substitui a coleção de conjuntos de símbolos (0.2.9); `undefined` volta a ter só o padrão do programa. */
   | { type: 'setConjuntosSimbolos'; conjuntos: import('./conjuntosSimbolos.ts').ConjuntoSimbolos[] | undefined }
   | { type: 'setDimensionStyle'; patch: Partial<DimensionStyle> }
@@ -441,6 +447,7 @@ function removeIds(p: Project, ids: Id[]): void {
   for (const id of vegetacaoDependenteDe(p, doomed)) doomed.add(id);
   soltarVegetacaoDeHospedeiros(p, doomed);
   unlinkFootingsOfDeletedColumns(p, doomed);
+  soltarLajesDeVigas(p, doomed);
   for (const id of doomed) delete p.elements[id];
   removerMembrosExcluidos(p, doomed);
   prunePluginElementData(p, doomed);
@@ -500,7 +507,14 @@ function applyTransformCmd(p: Project, c: Extract<Command, { type: 'transform' }
   transformEach(p, cmd, isMass, transformMass);
   transformEach(p, cmd, isStair, transformStair, (s) => remintComponents(s, (prefix) => newId(prefix)));
   transformEach(p, cmd, isRamp, transformRamp, (r) => remintComponents(r, (prefix) => newId(prefix)));
-  transformEach(p, cmd, isSlab, (s, t) => transformSlab(s, t, !!idMap));
+  transformEach(
+    p,
+    cmd,
+    isSlab,
+    // A cópia guarda antes o ângulo atual da viga de referência: é ele que vale se a viga não for copiada junto.
+    (s, t) => transformSlab(idMap && s.direcaoArmadura ? { ...s, direcaoArmadura: direcaoComReserva(p, s)! } : s, t, !!idMap),
+    idMap ? (s) => (s.direcaoArmadura ? { ...s, direcaoArmadura: direcaoNaCopia(s.direcaoArmadura, idMap) } : s) : undefined,
+  );
   transformEach(p, cmd, isCad, (cad, t) => transformCad(cad, t, !!idMap));
   // A cópia de um componente nasce solta: o conjunto do original não a conhece (`membros`), então o `groupId` não pode ir junto.
   transformEach(p, cmd, isFurniture, transformFurniture);
@@ -903,6 +917,10 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
         if (erro) throw new Error(erro);
       }
       if ('armaduraPosicoes' in c.patch) validarArmaduraPosicoes((c.patch as { armaduraPosicoes?: unknown }).armaduraPosicoes, 'elemento');
+      if ('direcaoArmadura' in c.patch) {
+        const erro = issueDirecaoArmadura(c.patch.direcaoArmadura);
+        if (erro) throw new Error(erro);
+      }
       const patchMarcaFixa = (c.patch as { marcaFixa?: unknown }).marcaFixa;
       if (patchMarcaFixa !== undefined && typeof patchMarcaFixa !== 'boolean') throw new Error('Marca fixa deve ser booleana.');
       const patchW = c.patch as Partial<Wall>;
@@ -930,7 +948,8 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
           p.elements[id] = next;
           continue;
         }
-        p.elements[id] = { ...e, ...c.patch } as Element;
+        const next = { ...e, ...c.patch } as Element;
+        p.elements[id] = isSlab(e) && isSlab(next) && 'boundary' in c.patch && !('direcaoArmadura' in c.patch) ? acompanharBorda(e, next) : next;
       }
       syncLinkedFootingsOnColumnPatch(p, c.ids, prevCols);
       for (const id of c.ids) {
@@ -1040,6 +1059,7 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
     case 'updateViewport':
     case 'removeViewport':
     case 'setSheetOrder':
+    case 'setTitleData':
     case 'upsertStampTemplate':
     case 'removeStampTemplate':
     case 'upsertSheetTemplate':
@@ -1220,6 +1240,24 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
     case 'setSettings':
       p.settings = { ...p.settings, ...c.patch };
       break;
+    case 'setEscalasDetalhamento': {
+      const escalas = normalizarEscalasDetalhamento(c.escalas, () => new Error(t(lang, 'md_cmd_viewport_scale')));
+      if (escalas) p.detalhamentoEscalas = escalas;
+      else delete p.detalhamentoEscalas;
+      break;
+    }
+    case 'setEscalasDetalhamentoElemento': {
+      const escalas = normalizarEscalasDetalhamento(c.escalas, () => new Error(t(lang, 'md_cmd_viewport_scale')), true);
+      const mapa = { ...(p.detalhamentoEscalasPorElemento ?? {}) };
+      for (const id of new Set(c.ids)) {
+        if (!p.elements[id]) continue;
+        if (escalas) mapa[id] = escalas;
+        else delete mapa[id];
+      }
+      if (Object.keys(mapa).length > 0) p.detalhamentoEscalasPorElemento = mapa;
+      else delete p.detalhamentoEscalasPorElemento;
+      break;
+    }
     case 'setConjuntosSimbolos': {
       const lista: import('./conjuntosSimbolos.ts').ConjuntoSimbolos[] = [];
       for (const item of c.conjuntos ?? []) {

@@ -52,13 +52,13 @@ describe('vegetação: cores das texturas no editor, prévia, captura, corte e e
 
   it('as três espécies piloto usam a cor média de casca, folha e flor das texturas (nunca branco/cinza padrão)', () => {
     expect(corDoSlot(obterEspecieVegetacao('ipe_amarelo'), 'casca')).toBe('#716555');
-    expect(corDoSlot(obterEspecieVegetacao('ipe_amarelo'), 'folha')).toBe('#5a7c2b');
-    expect(corDoSlot(obterEspecieVegetacao('ipe_amarelo'), 'flor')).toBe('#e1b024');
+    expect(corDoSlot(obterEspecieVegetacao('ipe_amarelo'), 'folha')).toBe('#445d21');
+    expect(corDoSlot(obterEspecieVegetacao('ipe_amarelo'), 'flor')).toBe('#d5ab18');
     expect(corDoSlot(obterEspecieVegetacao('palmeira_imperial'), 'casca')).toBe('#b8b5ae');
-    expect(corDoSlot(obterEspecieVegetacao('palmeira_imperial'), 'folha')).toBe('#4f7c25');
+    expect(corDoSlot(obterEspecieVegetacao('palmeira_imperial'), 'folha')).toBe('#417024');
     expect(corDoSlot(obterEspecieVegetacao('palmeira_imperial'), 'capitel')).toBe('#65ae39');
     expect(corDoSlot(obterEspecieVegetacao('clusia'), 'casca')).toBe('#856f54');
-    expect(corDoSlot(obterEspecieVegetacao('clusia'), 'folha')).toBe('#65983a');
+    expect(corDoSlot(obterEspecieVegetacao('clusia'), 'folha')).toBe('#3e6125');
     expect(corDaTextura('texturas-vegetacao/nao_existe.png', '#123456')).toBe('#123456');
   });
 
@@ -72,17 +72,17 @@ describe('vegetação: cores das texturas no editor, prévia, captura, corte e e
     expect(ipe.geometry.getAttribute('uv').count).toBe(ipe.geometry.getAttribute('position').count);
     const matsIpe = materiais(ipe);
     expect(matsIpe[0]!.color.getHexString()).toBe('716555');
-    expect(matsIpe[1]!.color.getHexString()).toBe('5a7c2b');
-    expect(matsIpe[2]!.color.getHexString()).toBe('e1b024');
+    expect(matsIpe[1]!.color.getHexString()).toBe('445d21');
+    expect(matsIpe[2]!.color.getHexString()).toBe('d5ab18');
 
     const pal = materiais(malhaDaEspecie(v3, 'palmeira_imperial'));
     expect(pal[0]!.color.getHexString()).toBe('b8b5ae');
-    expect(pal[1]!.color.getHexString()).toBe('4f7c25');
+    expect(pal[1]!.color.getHexString()).toBe('417024');
     expect(pal[3]!.color.getHexString()).toBe('65ae39');
 
     const clu = materiais(malhaDaEspecie(v3, 'clusia'));
     expect(clu[0]!.color.getHexString()).toBe('856f54');
-    expect(clu[1]!.color.getHexString()).toBe('65983a');
+    expect(clu[1]!.color.getHexString()).toBe('3e6125');
 
     const texturaFolha = new THREE.Texture();
     const provedor: TexturasProvedor3D = {
@@ -100,7 +100,7 @@ describe('vegetação: cores das texturas no editor, prévia, captura, corte e e
     // Trepadeira também usa o mapa da folha e a cor da espécie.
     const trep = v3.grupo.children.find((c) => c.name === 'trepadeira:t1') as THREE.InstancedMesh;
     expect(trep).toBeInstanceOf(THREE.InstancedMesh);
-    expect((trep.material as THREE.MeshLambertMaterial).color.getHexString()).toBe('65983a');
+    expect((trep.material as THREE.MeshLambertMaterial).color.getHexString()).toBe('3e6125');
   });
 
   it('a cena do render (prévia e captura) leva texturas locais e cor de reserva não branca nas três espécies', () => {
@@ -109,13 +109,13 @@ describe('vegetação: cores das texturas no editor, prévia, captura, corte e e
     const materiaisCena = conteudo.materials as Array<Record<string, unknown> & { id: string; color: string; textures?: Array<{ slot: string; textureId: string }> }>;
     const materialDe = (id: string) => materiaisCena.find((m) => m.id === id)!;
     expect(materialDe('veg_ipe_amarelo_casca').color).toBe('#716555');
-    expect(materialDe('veg_ipe_amarelo_folha').color).toBe('#5a7c2b');
-    expect(materialDe('veg_ipe_amarelo_flor').color).toBe('#e1b024');
+    expect(materialDe('veg_ipe_amarelo_folha').color).toBe('#445d21');
+    expect(materialDe('veg_ipe_amarelo_flor').color).toBe('#d5ab18');
     expect(materialDe('veg_palmeira_imperial_casca').color).toBe('#b8b5ae');
-    expect(materialDe('veg_palmeira_imperial_folha').color).toBe('#4f7c25');
+    expect(materialDe('veg_palmeira_imperial_folha').color).toBe('#417024');
     expect(materialDe('veg_palmeira_imperial_capitel').color).toBe('#65ae39');
     expect(materialDe('veg_clusia_casca').color).toBe('#856f54');
-    expect(materialDe('veg_clusia_folha').color).toBe('#65983a');
+    expect(materialDe('veg_clusia_folha').color).toBe('#3e6125');
 
     const texturas = conteudo.textures as Array<{ id: string; uri: string; colorSpace: string }>;
     for (const uri of [
@@ -136,7 +136,7 @@ describe('vegetação: cores das texturas no editor, prévia, captura, corte e e
 
     const estudio = criarCenaEstudioEspecie('ipe_amarelo');
     const mIpeFolha = estudio.materials.find((m) => m.id === 'veg_ipe_amarelo_folha')!;
-    expect(mIpeFolha.color).toBe('#5a7c2b');
+    expect(mIpeFolha.color).toBe('#445d21');
     expect(estudio.textures.some((t) => t.uri === 'texturas-vegetacao/folha_ipe.png')).toBe(true);
   });
 

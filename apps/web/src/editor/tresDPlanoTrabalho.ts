@@ -105,7 +105,7 @@ export function sincronizarPrevia3d(cena: Object3D, tool: Tool, ativo: boolean, 
   return segs;
 }
 
-/** O que o plano de trabalho mostra ao redor do cursor: grade com indicador, o ponto sobre o plano e as cotas temporárias. */
+/** O que o plano de trabalho mostra junto do cursor: o nome do plano, o ponto sobre o plano e as cotas temporárias. */
 export interface PreviaDoPlano3D {
   plano: PlanoTrabalho3D;
   segs: SegmentoPrevia3D[];
@@ -114,7 +114,7 @@ export interface PreviaDoPlano3D {
   cotas: CotaTemp3D[];
 }
 
-/** Grade discreta do plano de trabalho ao redor do ponto (passo 0,5 m, 6 células) com o indicador, e as cotas temporárias do ponto; `null` sem raio. */
+/** Nome do plano de trabalho no ponto e as cotas temporárias do ponto; `null` sem raio. */
 export function previaDoPlano3d(projeto: Project, nivelAtivo: Id, ptr: PointerInfo, cfg: ConfigPlano3D, lang: Lang, ignorar?: (id: Id) => boolean): PreviaDoPlano3D | null {
   if (!ptr.ray3d) return null;
   const plano = resolverPlanoTrabalho(projeto, cfg, nivelAtivo, ptr);
@@ -122,7 +122,8 @@ export function previaDoPlano3d(projeto: Project, nivelAtivo: Id, ptr: PointerIn
   const centro: [number, number, number] = [c[0], c[1], c[2]];
   return {
     plano,
-    segs: segmentosDaGrade(plano, centro, 0.5, 6, rotuloDoPlano(projeto, plano, lang)),
+    // Sem as linhas da grade: o quadriculado acompanhando o mouse atrapalhava o desenho. Fica só o nome do plano.
+    segs: segmentosDaGrade(plano, centro, 0.5, 6, rotuloDoPlano(projeto, plano, lang)).filter((s) => !s.grade),
     centro,
     cotas: cotasDoPlano(projeto, plano, centro, ignorar ? { ignorar } : {}),
   };

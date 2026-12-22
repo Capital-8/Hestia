@@ -1,10 +1,10 @@
-import { faixaEstrutural, gerarArmaduraEstrutural, isSlab, levelElevation, slabRiseAt, type Project, type Slab } from '@hestia/model';
+import { cosSenDirecao, faixaEstrutural, gerarArmaduraEstrutural, grausDirecaoLaje, isSlab, levelElevation, normalizarGrausDirecao, slabRiseAt, type Project, type Slab } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import { chaveOpcoes, comCache } from './cacheDetalhe.ts';
 import { chamadaDaPosicao, corDaMalha } from './chamadas.ts';
 import { cotasComPernas, formaDaPosicao } from './formaTrechos.ts';
 import { extensao, montarBase, type BaseElemento, type GrupoBarras } from './baseElemento.ts';
-import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoCota, textoCotaMm, textoTrecho } from './estilo.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoCota, textoCotaMm, textoEspacamento, textoTrecho } from './estilo.ts';
 import { desenhosDeDobramento } from './formaDetalhe.ts';
 import { Pincel } from './pincel.ts';
 import { blocoDe, comporBlocosEmLinhas, comporBlocosQuebrando } from './compor.ts';
@@ -15,6 +15,8 @@ import { marcaCorteGen } from './simbolos.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
 import type { DesenhoDetalhe, DetalheElemento, OpcoesDetalhe } from './tipos.ts';
 import { direcaoDoGrupo, malhasPorDirecao } from './sapataContexto.ts';
+import { opcoesComEscalasDaPeca } from './escalasDetalhamento.ts';
+import { marcaDeTitulo } from './iguais.ts';
 
 const E = ESTILO_DESENHO_DETALHAMENTO;
 
@@ -24,6 +26,13 @@ const LARGURA_ALVO_MM = 420;
 
 export interface ContextoLaje {
   slab: Slab;
+  /**
+   * Giro do quadro do desenho (graus, de -45 a 45): a direção da armadura levada ao eixo mais próximo, para as barras saírem
+   * retas na folha sem virar a laje. Zero sem direção definida ou com ela num dos eixos do projeto.
+   */
+  giro: number;
+  /** Ponto do projeto no quadro local (mesma origem do contorno). */
+  local: (q: Vec2) => Vec2;
   base: BaseElemento;
   contorno: Vec2[];
   espessura: number;
@@ -31,21 +40,62 @@ export interface ContextoLaje {
   larguraV: number;
   escalaPlanta: number;
   escalaCorte: number;
+  /** Planta geral com vizinhas (1:100 por padrão; acompanha a planta quando ela foi configurada). */
+  escalaPlantaGeral: number;
+  /** Corte de continuidade (1:20 por padrão; acompanha o corte quando ele foi configurado). */
+  escalaContinuidade: number;
+}
+
+/** Giro do desenho para a direção `graus` (em [0, 180)): o menor que põe as barras na horizontal e na vertical. */
+export function giroDoDesenho(graus: number): number {
+  return graus > 135 ? graus - 180 : graus > 45 ? graus - 90 : graus;
+}
+
+/** Ângulo real (graus do projeto) das barras que correm no eixo `dir` do quadro girado `giro`. */
+export function grausDaDirecaoNoDesenho(giro: number, dir: 'u' | 'v'): number {
+  return normalizarGrausDirecao(giro + (dir === 'v' ? 90 : 0));
+}
+
+const textoAngulo = (graus: number, lang: ContextoLaje['base']['lang']): string => `${textoEspacamento(graus, lang)}°`;
+
+/** Rótulo da direção real das barras no desenho: eixo X/Y nos múltiplos de 90° e o ângulo no intermediário. */
+export function rotuloDirecaoDaLaje(lang: ContextoLaje['base']['lang'], giro: number, dir: 'u' | 'v'): string {
+  const graus = grausDaDirecaoNoDesenho(giro, dir);
+  if (graus === 0) return tx(lang, 'direcaoX');
+  if (graus === 90) return tx(lang, 'direcaoY');
+  return `${tx(lang, 'direcao')} ${textoAngulo(graus, lang)}`;
+}
+
+/** Abreviatura da direção real das barras para as chamadas do corte: X, Y ou o ângulo. */
+export function abreviacaoDirecaoDaLaje(giro: number, dir: 'u' | 'v', lang: ContextoLaje['base']['lang']): string {
+  const graus = grausDaDirecaoNoDesenho(giro, dir);
+  if (graus === 0) return 'X';
+  if (graus === 90) return 'Y';
+  return textoAngulo(graus, lang);
 }
 
 export function montarContextoLaje(project: Project, id: string, opcoes: OpcoesDetalhe): ContextoLaje | null {
   const slab = project.elements[id];
   if (!slab || !isSlab(slab)) return null;
   const tipo = project.slabTypes[slab.typeId];
-  const xs = slab.boundary.map((q) => q.x);
-  const ys = slab.boundary.map((q) => q.y);
+  const graus = grausDirecaoLaje(project, slab);
+  const giro = giroDoDesenho(graus);
+  const { cos, sen } = cosSenDirecao(giro);
+  const gira = (q: Vec2): Vec2 => (giro === 0 ? q : { x: q.x * cos + q.y * sen, y: q.y * cos - q.x * sen });
+  const mundo = (q: Vec2): Vec2 => (giro === 0 ? q : { x: q.x * cos - q.y * sen, y: q.x * sen + q.y * cos });
+  const anel = slab.boundary.map(gira);
+  const xs = anel.map((q) => q.x);
+  const ys = anel.map((q) => q.y);
   const minX = Math.min(...xs);
   const minY = Math.min(...ys);
   // z local: zero na face de baixo da ESTRUTURA da laje (acabamento e argamassa não entram no desenho da armadura).
-  const base0 = montarBase(project, slab, slab.marca ?? (slab.mark || slab.id), (q) => ({ u: q[0] - minX, v: q[1] - minY, z: q[2] }), opcoes);
+  const base0 = montarBase(project, slab, marcaDeTitulo(project, slab), (q) => {
+    const g = gira({ x: q[0], y: q[1] });
+    return { u: g.x - minX, v: g.y - minY, z: q[2] };
+  }, opcoes);
   const faixa = tipo ? faixaEstrutural(tipo) : { recuo: 0, espessura: 0.12 };
   const z0 = levelElevation(project, slab.levelId) + slab.heightOffset - faixa.recuo - faixa.espessura;
-  const altura = (q: { u: number; v: number; z: number }): number => q.z - z0 - slabRiseAt(slab.slope, { x: q.u + minX, y: q.v + minY });
+  const altura = (q: { u: number; v: number; z: number }): number => q.z - z0 - slabRiseAt(slab.slope, mundo({ x: q.u + minX, y: q.v + minY }));
   const desloca = (b: BaseElemento): BaseElemento => ({
     ...b,
     barras: b.barras.map((x) => ({ ...x, pts: x.pts.map((q) => ({ ...q, z: altura(q) })) })),
@@ -53,13 +103,20 @@ export function montarContextoLaje(project: Project, id: string, opcoes: OpcoesD
   });
   return {
     slab,
+    giro,
+    local: (q) => {
+      const g = gira(q);
+      return { x: g.x - minX, y: g.y - minY };
+    },
     base: desloca(base0),
-    contorno: slab.boundary.map((q) => ({ x: q.x - minX, y: q.y - minY })),
+    contorno: anel.map((q) => ({ x: q.x - minX, y: q.y - minY })),
     espessura: faixa.espessura,
     larguraU: Math.max(...xs) - minX,
     larguraV: Math.max(...ys) - minY,
-    escalaPlanta: opcoes.escalaElevacao ?? 50,
+    escalaPlanta: opcoes.escalaPlanta ?? opcoes.escalaElevacao ?? 50,
     escalaCorte: opcoes.escalaCorte ?? 10,
+    escalaPlantaGeral: opcoes.escalaPlanta ?? 100,
+    escalaContinuidade: opcoes.escalaCorte ?? 20,
   };
 }
 
@@ -137,7 +194,7 @@ function desenharPlanta(c: ContextoLaje, face: 'sup' | 'inf', dir: 'u' | 'v'): D
   p.cotaH(0, W, -p.m(6), textoCota(W), { abaixo: true });
   p.cotaV(0, H, -p.m(6), textoCota(H), { lado: 'esq' });
   const nomeFace = tx(lang, face === 'inf' ? 'armacaoPositiva' : 'armacaoNegativa');
-  const nome = `${c.base.marca} ${nomeFace} ${tx(lang, dir === 'u' ? 'direcaoX' : 'direcaoY')}`;
+  const nome = `${c.base.marca} ${nomeFace} ${rotuloDirecaoDaLaje(lang, c.giro, dir)}`;
   const cb = p.caixa();
   p.titulo({ x: 0, y: cb.maxY + p.m(E.texto.tituloMm + 6) }, nome, textoEscalaImpresso(lang, c.escalaPlanta));
   return {
@@ -172,7 +229,7 @@ function desenharCorte(c: ContextoLaje, eixo: 'u' | 'v' = 'u'): DesenhoDetalhe {
     // A mesma posição pode estar em cima e embaixo, e nas duas direções: a chamada diz qual das malhas é.
     const face = faceDe(g);
     faces.add(face);
-    const texto = `${chamadaDaPosicao(g.posicao, lang, g.barras.length)} (${tx(lang, face === 'sup' ? 'abrevSup' : 'abrevInf')} ${dir === 'u' ? 'X' : 'Y'})`;
+    const texto = `${chamadaDaPosicao(g.posicao, lang, g.barras.length)} (${tx(lang, face === 'sup' ? 'abrevSup' : 'abrevInf')} ${abreviacaoDirecaoDaLaje(c.giro, dir, lang)})`;
     if (dir === eixo) {
       p.linha(cor, [{ x: 0.02, y: z }, { x: W - 0.02, y: z }]);
       alvos.push({ texto, ponto: { x: W - 0.02, y: z } });
@@ -209,12 +266,13 @@ const apoiosPossiveis = (project: Project, slab: Slab): unknown[] => Object.valu
  */
 export function detalharLaje(project: Project, lajeId: string, opcoes: OpcoesDetalhe = {}): DetalheElemento {
   const slab = project.elements[lajeId];
-  if (!slab || !isSlab(slab)) return { elementoId: lajeId, marca: lajeId, desenhos: [], avisos: ['nao-e-laje'] };
+  if (!slab || !isSlab(slab)) return { elementoId: lajeId, marca: '', desenhos: [], avisos: ['nao-e-laje'] };
+  opcoes = opcoesComEscalasDaPeca(project, lajeId, opcoes);
   const tipo = project.slabTypes[slab.typeId];
   const armadura = gerarArmaduraEstrutural(project, slab);
   return comCache(slab, chaveOpcoes(opcoes, project), [slab, tipo, armadura, project.levels, ...apoiosPossiveis(project, slab), project.slabTypes, project.beamTypes], () => {
     const c = montarContextoLaje(project, lajeId, opcoes);
-    if (!c) return { elementoId: lajeId, marca: lajeId, desenhos: [], avisos: ['nao-e-laje'] };
+    if (!c) return { elementoId: lajeId, marca: '', desenhos: [], avisos: ['nao-e-laje'] };
     if (c.base.avisos.includes('sem-armadura')) return { elementoId: lajeId, marca: c.base.marca, desenhos: [], avisos: c.base.avisos };
     const principais: DesenhoDetalhe[] = [];
     for (const face of ['inf', 'sup'] as const) for (const dir of ['u', 'v'] as const) {
@@ -227,8 +285,8 @@ export function detalharLaje(project: Project, lajeId: string, opcoes: OpcoesDet
     const cont = desenharContinuidade(project, c);
     if (cont) apoio.push(cont);
     const resto: DesenhoDetalhe[] = [];
-    resto.push(...desenhosDeDobramento(project, lajeId, c.base.lang, c.base.perfil));
-    resto.push(...desenhosDasTabelas(project, lajeId, c.base.marca, c.base.lang, c.base.perfil, opcoes.perdaPct));
+    resto.push(...desenhosDeDobramento(project, lajeId, c.base.lang, c.base.perfil, undefined, opcoes.escalaForma));
+    resto.push(...desenhosDasTabelas(project, lajeId, c.base.marca, c.base.lang, c.base.perfil, opcoes.perdaPct, undefined, true, undefined, undefined, opcoes.escalaGanchos));
     // Composição contínua: plantas das faces, depois cortes e planta geral, depois uma forma por posição e as tabelas.
     const linhas = [...comporBlocosQuebrando(principais.map(blocoDe), LARGURA_PLANTAS_MM), ...comporBlocosQuebrando(apoio.map(blocoDe), LARGURA_PLANTAS_MM), ...comporBlocosQuebrando(resto.map(blocoDe), LARGURA_ALVO_MM)];
     const { desenhos, composicao } = comporBlocosEmLinhas(linhas);

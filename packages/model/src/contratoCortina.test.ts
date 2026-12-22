@@ -38,6 +38,9 @@ const PONTOS_PERMITIDOS_LAYERS = new Set([
   'packages/engine/src/wallZ.ts',
   // Falso positivo: lê `r.layers[0]` de lajes e pisos JÁ RESOLVIDOS (não as camadas de um tipo de parede); só cita wallTypes ao montar o projeto de teste.
   'tests/termino-camada-matriz.ts',
+  // Falso positivo: `r.layers` é o `fragment` da parede JÁ RESOLVIDA (as cortinas saem antes por `ehParedeCortina`) e o resto são
+  // camadas de laje/piso/forro; a espessura de parede do crítico passa por `wallThicknessOf`.
+  'packages/engine/src/critico/construtivo.ts',
   // Varredura das esquadrias (só testes): soma as camadas do tipo para conferir o volume removido pelo furo.
   'tests/helpers/varreduraFuro.ts',
   // Falso positivo: soma camadas de tipos de laje, piso e forro; a espessura de parede já passa por wallThicknessOf.

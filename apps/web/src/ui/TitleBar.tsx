@@ -5,6 +5,7 @@ import { openProjectFile } from '../editor/fileActions.ts';
 import { resolveText, t, useT, type Lang } from '../editor/i18n.ts';
 import { toggleFileMenu, useUi } from '../editor/state.ts';
 import { rotuloVirtual } from '../editor/detalhamentoVirtual.ts';
+import { ehElementoDetalhavel, marcaDoElementoDetalhavel } from '../editor/detalhamentoEstrutural.ts';
 import type { PlanKind } from '../editor/openViews.ts';
 import { Icon } from './Icon.tsx';
 import { InfoCenter } from './InfoCenter.tsx';
@@ -25,7 +26,11 @@ function viewTitle(p: Project, view: string, levelId: string, sectionId: string 
     const virtual = detalheElementId ? rotuloVirtual(p, detalheElementId, lang) : null;
     if (virtual) return t(lang, 'det031_aba', { marca: virtual });
     const el = detalheElementId ? p.elements[detalheElementId] : undefined;
-    const marca = el && typeof (el as { marca?: unknown }).marca === 'string' && (el as { marca: string }).marca.trim() !== '' ? (el as { marca: string }).marca.trim() : (detalheElementId ?? '');
+    const marca = el && ehElementoDetalhavel(el)
+      ? marcaDoElementoDetalhavel(el, p)
+      : el && 'marca' in el && typeof el.marca === 'string' && el.marca.trim() !== ''
+        ? el.marca.trim()
+        : (detalheElementId ?? '');
     return t(lang, 'det031_aba', { marca });
   }
   if (view === 'section') {

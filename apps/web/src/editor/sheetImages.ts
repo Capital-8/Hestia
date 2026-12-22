@@ -25,6 +25,7 @@ export const clearDecodedImages = (): void => decoded.clear();
 /** Todas as imagens que as pranchas do projeto desenham (logotipos de carimbo e imagens livres). */
 export function sheetImageSources(p: Project): string[] {
   const out = new Set<string>();
+  if (p.titleData?.logo) out.add(p.titleData.logo);
   for (const s of projectSheets(p)) {
     if (s.logo) out.add(s.logo);
     for (const e of resolveStampTemplate(p, s).elements) if (e.kind === 'logo' && e.src) out.add(e.src);

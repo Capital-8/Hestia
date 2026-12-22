@@ -30,11 +30,11 @@ const numeroBr = (v: number, lang: Lang, casas = 1): string => {
  * dos trechos que fecha com o comprimento total. Em escala própria quando os trechos curtos ainda ficam legíveis; senão
  * os comprimentos são comprimidos (SEM ESCALA) e só os ângulos são reais.
  */
-export function desenharDetalheDobramento(posicao: PosicaoBarra, barra: ArmaduraBarra, lang: Lang, perfil: PerfilCor, negativa = false, variosPassos = false, tirante = false): DesenhoDetalhe | null {
+export function desenharDetalheDobramento(posicao: PosicaoBarra, barra: ArmaduraBarra, lang: Lang, perfil: PerfilCor, negativa = false, variosPassos = false, tirante = false, escalaForcada?: number): DesenhoDetalhe | null {
   const f = formaDaPosicao(barra, posicao.comprimentoUnitarioCm);
   if (!f) return null;
-  if (f.anelRaioM) return desenharAnel(posicao, barra, f, { raioM: f.anelRaioM }, lang, perfil);
-  if (ehEstriboComGanchos(f)) return desenharEstriboDeFechoEmU(posicao, barra, f, lang, perfil, variosPassos);
+  if (f.anelRaioM) return desenharAnel(posicao, barra, f, { raioM: f.anelRaioM }, lang, perfil, escalaForcada);
+  if (ehEstriboComGanchos(f)) return desenharEstriboDeFechoEmU(posicao, barra, f, lang, perfil, variosPassos, escalaForcada);
   const n = f.trechos.length;
   const nome = `N${posicao.numero}`;
   const papel: PapelTraco = tirante && posicao.papel === 'malha' ? 'barra-tirante' : papelDaPosicao(posicao, barra, negativa);
@@ -63,9 +63,10 @@ export function desenharDetalheDobramento(posicao: PosicaoBarra, barra: Armadura
   const menor = Math.min(...real);
   const legivel = (s: number): boolean => n === 1 || (menor * 1000) / s >= TRECHO_MIN_MM - 1e-6;
   const cortados = (s: number): number[] => real.map((r) => Math.min(r, (TRECHO_ROMPIDO_MM * s) / 1000));
-  let escala = ESCALAS.find((s) => cabe(s, real) && legivel(s)) ?? 0;
+  const forcar = typeof escalaForcada === 'number' && Number.isFinite(escalaForcada) && escalaForcada > 0;
+  let escala = forcar ? escalaForcada! : ESCALAS.find((s) => cabe(s, real) && legivel(s)) ?? 0;
   let len: number[] = real;
-  if (!escala) {
+  if (!forcar && !escala) {
     const legiveis = ESCALAS.filter(legivel);
     escala = [...legiveis].reverse().find((s) => cabe(s, cortados(s))) ?? ESCALAS.find((s) => cabe(s, cortados(s))) ?? ESCALAS[ESCALAS.length - 1]!;
     len = cortados(escala);
@@ -184,12 +185,12 @@ export function barrasPorPosicao(project: Project, elementoId: Id): Map<string, 
  * Um detalhe de dobramento para cada posição distinta do elemento (reta, com dobra, estribo, gancho, desvio, pé de
  * arranque), agrupado junto da tabela de ferros. A tabela de ferros do app é a fonte: nada é recalculado aqui.
  */
-export function desenhosDeDobramento(project: Project, elementoId: Id, lang: Lang, perfil: PerfilCor, negativas?: ReadonlySet<string>): DesenhoDetalhe[] {
+export function desenhosDeDobramento(project: Project, elementoId: Id, lang: Lang, perfil: PerfilCor, negativas?: ReadonlySet<string>, escalaForma?: number): DesenhoDetalhe[] {
   const out: DesenhoDetalhe[] = [];
   const porChave = barrasPorPosicao(project, elementoId);
   for (const { posicao, barra } of posicoesComBarrasDoElemento(project, elementoId)) {
     if (!barra) continue;
-    const d = desenharDetalheDobramento(posicao, barra, lang, perfil, negativas?.has(posicao.chave), temVariosPassos(porChave.get(posicao.chave) ?? []), ehBloco(project, elementoId));
+    const d = desenharDetalheDobramento(posicao, barra, lang, perfil, negativas?.has(posicao.chave), temVariosPassos(porChave.get(posicao.chave) ?? []), ehBloco(project, elementoId), escalaForma);
     if (d) out.push(d);
   }
   return out;
@@ -208,7 +209,7 @@ export function ehEstriboComGanchos(f: FormaTrechos): boolean {
  * (U de pernas paralelas, legível mesmo em estribo grande), a cota de cada lado e da ponta, o ângulo e a soma que fecha
  * com o comprimento unitário.
  */
-function desenharEstriboDeFechoEmU(posicao: PosicaoBarra, barra: ArmaduraBarra, f: FormaTrechos, lang: Lang, perfil: PerfilCor, variosPassos: boolean): DesenhoDetalhe {
+function desenharEstriboDeFechoEmU(posicao: PosicaoBarra, barra: ArmaduraBarra, f: FormaTrechos, lang: Lang, perfil: PerfilCor, variosPassos: boolean, escalaForcada?: number): DesenhoDetalhe {
   const nome = `N${posicao.numero}`;
   const lados = f.trechos.slice(1, 5);
   // lados opostos alternam: o par maior fica na horizontal
@@ -217,7 +218,8 @@ function desenharEstriboDeFechoEmU(posicao: PosicaoBarra, barra: ArmaduraBarra, 
   const vert = (par ? [lados[1]!, lados[3]!] : [lados[0]!, lados[2]!]);
   const larg = (horiz[0]!.mm + horiz[1]!.mm) / 2000;
   const alt = (vert[0]!.mm + vert[1]!.mm) / 2000;
-  const escala = ESCALAS.find((s) => (larg * 1000) / s <= LARGURA_MAX_MM * 0.75 && (alt * 1000) / s <= ALTURA_MAX_MM) ?? ESCALAS[ESCALAS.length - 1]!;
+  const forcar = typeof escalaForcada === 'number' && Number.isFinite(escalaForcada) && escalaForcada > 0;
+  const escala = forcar ? escalaForcada! : ESCALAS.find((s) => (larg * 1000) / s <= LARGURA_MAX_MM * 0.75 && (alt * 1000) / s <= ALTURA_MAX_MM) ?? ESCALAS[ESCALAS.length - 1]!;
   const p = new Pincel(escala, perfil);
   const gancho = barra.ganchos?.[0];
   const raioM = gancho?.raioDobraM ?? (barra.bitolaMm / 1000) * 2.5;
@@ -237,8 +239,12 @@ function desenharEstriboDeFechoEmU(posicao: PosicaoBarra, barra: ArmaduraBarra, 
   p.textoVertical(-W - folga - p.m(fonte * 0.5), 0, cota(vert[1]!.cm));
   // pontas: a cota junto de cada perna do U (dentro do estribo), com o ângulo do gancho ao lado do canto
   const [e1, e2] = [e.pts[0]!, e.pts[e.pts.length - 1]!];
+  const pontasCotadas: { x: number; y: number; t: string }[] = [];
   [e1, e2].forEach((q, i) => {
     const t = cota(f.trechos[i === 0 ? 0 : 5]!.cm);
+    // As duas pernas do mesmo gancho ficam vizinhas: a cota igual é escrita uma só vez.
+    if (pontasCotadas.some((o) => o.t === t && Math.hypot(o.x - q.x, o.y - q.y) < p.m(8))) return;
+    pontasCotadas.push({ x: q.x, y: q.y, t });
     p.texto({ x: q.x + p.m(1), y: q.y - p.m(fonte * (i === 0 ? 0.2 : 1.1)) }, t, { fontMm: E.texto.notaMm });
   });
   // ângulo do gancho à direita do U, por dentro do estribo
@@ -258,10 +264,11 @@ function desenharEstriboDeFechoEmU(posicao: PosicaoBarra, barra: ArmaduraBarra, 
  * Estribo circular: o CAMINHO real da barra (círculo e ganchos) em verdadeira grandeza, com o diâmetro, o ângulo do
  * gancho, o comprimento de cada gancho (a sobra dividida pelas duas pontas) e a conta C = ø × π + gancho + gancho.
  */
-function desenharAnel(posicao: PosicaoBarra, barra: ArmaduraBarra, f: FormaTrechos, anel: { raioM: number }, lang: Lang, perfil: PerfilCor): DesenhoDetalhe {
+function desenharAnel(posicao: PosicaoBarra, barra: ArmaduraBarra, f: FormaTrechos, anel: { raioM: number }, lang: Lang, perfil: PerfilCor, escalaForcada?: number): DesenhoDetalhe {
   const nome = `N${posicao.numero}`;
   const D = anel.raioM * 2;
-  const escala = ESCALAS.find((s) => (D * 1000) / s <= ALTURA_MAX_MM) ?? 100;
+  const forcar = typeof escalaForcada === 'number' && Number.isFinite(escalaForcada) && escalaForcada > 0;
+  const escala = forcar ? escalaForcada! : ESCALAS.find((s) => (D * 1000) / s <= ALTURA_MAX_MM) ?? 100;
   const p = new Pincel(escala, perfil);
   const circ = Math.round(Math.PI * D * 100);
   const sobra = f.totalCm - circ;

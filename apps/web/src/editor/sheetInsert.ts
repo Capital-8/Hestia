@@ -33,6 +33,7 @@ import {
 import { areaTableLevelsSizeMm, armaduraDetailContentMm, caixaDaSecaoHorizontalPilar, computeSectionCached, detalhePreventivoContentMm, escalaDoDetalhePreventivo, extensaoDaObra, familyDetailContentMm, mepSheetSizeMm, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, tamanhoDoEsquemaDoQuadro, STAMP_H, STAMP_W } from '@hestia/render';
 import { t, useI18n } from './i18n.ts';
 import { addSheetAction, defaultViewSize, freeSpot, newSheet, SCALE_OPTIONS } from './sheetActions.ts';
+import { tamanhoComMarcadores } from './sheetMarcadores.ts';
 
 /**
  * Inserção em lote de vistas nas pranchas (decisão 0022): escolhe a escala que cabe, calcula o tamanho do conteúdo e
@@ -261,7 +262,7 @@ export function planViewsInsertion(p: Project, sheet: Sheet, reqs: readonly Inse
     if (sourceIssue) throw new Error(sourceIssue);
     const scale = req.scale ?? autoScaleForView(p, req.view, innerSize);
     if (!(Number.isFinite(scale) && scale > 0)) throw new Error(t(lang, 'cvs_scale_positive'));
-    const size = contentSizeMm(p, req.view, scale);
+    const size = tamanhoComMarcadores(p, req.view, scale, contentSizeMm(p, req.view, scale), innerSize);
     const tentativa: InsertPlano = { planned: [...state.planned], ...(state.movida ? { movida: state.movida } : {}) };
     if (planejarVista(sheet, tentativa, req.view, scale, size, inner, innerSize, stamp, reqs.length)) {
       state.planned = tentativa.planned;
@@ -391,6 +392,7 @@ export function preventivoSheetSetAction(store: ProjectStore, opts: { scale?: nu
       size: tpl.size,
       orientation: tpl.orientation,
       margin: tpl.margin,
+      margins: tpl.margins ? { ...tpl.margins } : undefined,
       ...(tpl.paperMm ? { paperMm: { ...tpl.paperMm } } : {}),
       stamp: { templateId: tpl.stampId, ...(tpl.anchor ? { anchor: tpl.anchor } : {}) },
       discipline,
@@ -530,12 +532,14 @@ export function dragPlacement(p: Project, sheet: Sheet, view: SheetViewSource, c
   let scale = naturalScaleOf(p, view);
   let size = contentSizeMm(p, view, scale);
   let adjusted = false;
+  const comMarcas = (e: number, s: Size): Size => tamanhoComMarcadores(p, view, e, s, innerSize);
   if (size.w > innerSize.w + 1e-6 || size.h > innerSize.h + 1e-6) {
     scale = autoScaleForView(p, view, innerSize);
     size = contentSizeMm(p, view, scale);
     adjusted = true;
     if (size.w > innerSize.w + 1e-6 || size.h > innerSize.h + 1e-6) return null;
   }
+  size = comMarcas(scale, size);
   return {
     at: {
       x: Math.min(Math.max(centre.x - size.w / 2, inner.x0), Math.max(inner.x0, inner.x1 - size.w)),

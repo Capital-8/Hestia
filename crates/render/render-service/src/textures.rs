@@ -16,6 +16,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 use render_core::limits::Limits;
 use render_core::scene::{NormalConvention, SceneTexture};
@@ -170,8 +171,11 @@ pub fn decode_texture_bytes(bytes: &[u8], texture: &SceneTexture) -> Result<CpuI
 
 /// Carrega uma textura da cena do disco: resolve, confere o tamanho, lê, confere o hash e decodifica.
 pub fn load_texture(roots: &[PathBuf], texture: &SceneTexture) -> Result<CpuImage, TextureLoadError> {
-    let path = resolve_texture_path(roots, &texture.uri)?;
-    let metadata = std::fs::metadata(&path).map_err(|error| TextureLoadError::Io(error.to_string()))?;
+    read_texture(&resolve_texture_path(roots, &texture.uri)?, texture)
+}
+
+fn read_texture(path: &Path, texture: &SceneTexture) -> Result<CpuImage, TextureLoadError> {
+    let metadata = std::fs::metadata(path).map_err(|error| TextureLoadError::Io(error.to_string()))?;
     if !metadata.is_file() {
         return Err(TextureLoadError::Io(format!("{} não é arquivo", path.display())));
     }
@@ -181,8 +185,42 @@ pub fn load_texture(roots: &[PathBuf], texture: &SceneTexture) -> Result<CpuImag
             limit: TEXTURE_FILE_MAX_BYTES,
         });
     }
-    let bytes = std::fs::read(&path).map_err(|error| TextureLoadError::Io(error.to_string()))?;
+    let bytes = std::fs::read(path).map_err(|error| TextureLoadError::Io(error.to_string()))?;
     decode_texture_bytes(&bytes, texture)
+}
+
+/// Identidade dos pixels: BLAKE3 do arquivo (hex minúsculo) e convenção de normal já aplicada.
+type SharedKey = (String, NormalConvention);
+
+/// Imagens decodificadas vivas em algum uploader do processo. O grafo da prévia e o da captura usam as
+/// mesmas texturas: o segundo reaproveita os pixels em vez de ler e decodificar tudo de novo.
+static SHARED_IMAGES: Mutex<BTreeMap<SharedKey, Weak<CpuImage>>> = Mutex::new(BTreeMap::new());
+
+/// Como [`load_texture`], já na convenção `gl` (eixo Y para cima) e reaproveitando a imagem viva de mesmo conteúdo.
+/// Só hash verificável entra: ele foi conferido contra os bytes de quem carregou primeiro.
+fn load_shared_texture(roots: &[PathBuf], texture: &SceneTexture) -> Result<Arc<CpuImage>, TextureLoadError> {
+    let path = resolve_texture_path(roots, &texture.uri)?;
+    let key = is_verifiable_texture_hash(&texture.hash).then(|| {
+        let hex = texture.hash.strip_prefix("blake3:").unwrap_or(&texture.hash);
+        (hex.to_ascii_lowercase(), texture.normal_convention)
+    });
+    if let Some(key) = &key {
+        let live = SHARED_IMAGES.lock().unwrap_or_else(PoisonError::into_inner).get(key).and_then(Weak::upgrade);
+        let declared = |image: &CpuImage| texture.width.zip(texture.height).is_none_or(|size| size == (image.width, image.height));
+        if let Some(image) = live.filter(|image| declared(image)) {
+            return Ok(image);
+        }
+    }
+    let mut image = read_texture(&path, texture)?;
+    // Inversão do verde antes de qualquer mip: a cadeia é gerada no upload, depois daqui.
+    apply_normal_convention(&mut image, texture.normal_convention);
+    let image = Arc::new(image);
+    if let Some(key) = key {
+        let mut shared = SHARED_IMAGES.lock().unwrap_or_else(PoisonError::into_inner);
+        shared.retain(|_, live| live.strong_count() > 0);
+        shared.insert(key, Arc::downgrade(&image));
+    }
+    Ok(image)
 }
 
 /// Mantém as texturas da cena no `MeshUploader`: carrega o que entrou ou mudou de hash, descarta o que saiu.
@@ -237,19 +275,20 @@ impl TextureLoader {
         }
 
         let mut warnings = Vec::new();
-        for texture in textures {
-            if self
-                .attempted
-                .get(&texture.id)
-                .is_some_and(|(hash, convention, _)| *hash == texture.hash && *convention == texture.normal_convention)
-            {
-                continue;
-            }
-            match load_texture(&self.roots, texture) {
-                Ok(mut image) => {
-                    // Inversão do verde antes de qualquer mip: a cadeia é gerada no upload, depois daqui.
-                    apply_normal_convention(&mut image, texture.normal_convention);
-                    uploader.register_image(&texture.id, image);
+        // Leitura e decode em paralelo; o registro segue a ordem da cena.
+        let pending: Vec<&SceneTexture> = textures
+            .iter()
+            .filter(|texture| {
+                self.attempted
+                    .get(&texture.id)
+                    .is_none_or(|(hash, convention, _)| *hash != texture.hash || *convention != texture.normal_convention)
+            })
+            .collect();
+        let loaded = render_core::paralelo::mapear(&pending, |texture| load_shared_texture(&self.roots, texture));
+        for (texture, result) in pending.into_iter().zip(loaded) {
+            match result {
+                Ok(image) => {
+                    uploader.register_shared_image(&texture.id, image);
                     self.attempted
                         .insert(texture.id.clone(), (texture.hash.clone(), texture.normal_convention, true));
                 }
@@ -602,6 +641,25 @@ mod tests {
         let avisos = loader.sync(&mut uploader, std::slice::from_ref(&dx));
         assert_eq!(avisos.len(), 1, "{avisos:?}");
         assert!(!loader.is_loaded("t_checker", &dx.hash));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn dois_uploaders_compartilham_os_pixels_mas_nao_entre_convencoes() {
+        let dir = scratch_dir("compartilha");
+        std::fs::write(dir.join("c.png"), CHECKER_PNG).expect("gravar");
+        let mut texture = texture_for(&CHECKER_PNG, "c.png");
+        let (mut a, mut b) = (MeshUploader::new(), MeshUploader::new());
+        let (mut la, mut lb) = (TextureLoader::new(vec![dir.clone()]), TextureLoader::new(vec![dir.clone()]));
+        assert!(la.sync(&mut a, std::slice::from_ref(&texture)).is_empty());
+        assert!(lb.sync(&mut b, std::slice::from_ref(&texture)).is_empty());
+        assert!(Arc::ptr_eq(&a.cpu_images()["t_checker"], &b.cpu_images()["t_checker"]));
+
+        // Só a convenção muda: relê, com o verde invertido, sem tocar nos pixels do outro uploader.
+        texture.normal_convention = NormalConvention::Dx;
+        assert!(lb.sync(&mut b, std::slice::from_ref(&texture)).is_empty());
+        assert_eq!(a.cpu_images()["t_checker"].rgba, CHECKER.to_vec());
+        assert_eq!(b.cpu_images()["t_checker"].rgba[1], 255);
         let _ = std::fs::remove_dir_all(dir);
     }
 }

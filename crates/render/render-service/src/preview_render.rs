@@ -764,7 +764,9 @@ impl PreviewRenderer {
                 settings,
                 nuvens,
             };
-            crate::capture_warmup::executar_aquecimento(&pedido, &|| cancelar.load(std::sync::atomic::Ordering::Relaxed))
+            render_core::paralelo::em_segundo_plano(|| {
+                crate::capture_warmup::executar_aquecimento(&pedido, &|| cancelar.load(std::sync::atomic::Ordering::Relaxed))
+            })
         });
     }
 

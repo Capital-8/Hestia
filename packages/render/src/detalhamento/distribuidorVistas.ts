@@ -70,6 +70,8 @@ export interface FolhaEntrada {
   orientation?: SheetOrientation;
   margem?: number;
   margin?: number;
+  /** Margem por lado; vence `margem`/`margin`. */
+  margens?: { left: number; right: number; top: number; bottom: number };
   paperMm?: { w: number; h: number };
   /** Tamanho final já orientado (mm); vence `formato`/`paperMm`. */
   larguraMm?: number;
@@ -95,6 +97,12 @@ export interface OpcoesDistribuicao {
    * uma região reservada às tabelas: aproveita melhor a folha quando os blocos têm alturas muito diferentes.
    */
   porCantos?: boolean;
+  /**
+   * Empacota cada vista como bloco próprio, sem juntar as vistas de um mesmo elemento num retângulo único. A unidade
+   * continua inteira na mesma folha (a quebra de folhas só acontece entre elementos), mas os vazios internos do quadro
+   * do elemento deixam de ser desperdiçados. Implica o encaixe por cantos.
+   */
+  blocosLivres?: boolean;
 }
 
 export interface VistaDistribuida {
@@ -172,6 +180,7 @@ interface ContextoFolha {
   areaLivre: number;
   larguraUnidade: number;
   porCantos: boolean;
+  blocosLivres: boolean;
 }
 
 const EPS = 1e-6;
@@ -196,7 +205,8 @@ function normalizarFolha(folha: FolhaEntrada): { inner: Caixa; selo: RetanguloMm
     altura = orientacao === 'landscape' ? base.w : base.h;
   }
   const margem = Number.isFinite(folha.margem) ? Math.max(0, folha.margem!) : Number.isFinite(folha.margin) ? Math.max(0, folha.margin!) : 10;
-  const inner: Caixa = { x0: margem, y0: margem, x1: largura - margem, y1: altura - margem };
+  const lados = folha.margens ?? { left: margem, right: margem, top: margem, bottom: margem };
+  const inner: Caixa = { x0: lados.left, y0: lados.bottom, x1: largura - lados.right, y1: altura - lados.top };
   const seloEntrada = folha.selo === undefined ? folha.stamp : folha.selo;
   let selo: RetanguloMm | null;
   if (seloEntrada === null) {
@@ -630,7 +640,11 @@ function empacotarUmaFolha(
     const colocadosTabelas = empacotarTabelasDireita(tabelas, ctx, obstaculos);
     if (!colocadosTabelas) return null;
     const ocupados = [...obstaculos, ...colocadosTabelas.map((c) => ({ x: c.x, y: c.y, w: c.w, h: c.h }))];
-    const blocos = montarBlocos(desenhos, larguraTotal, folga, ctx.larguraUnidade, alturaTotal);
+    const blocos = ctx.blocosLivres
+      ? [...desenhos]
+          .sort((a, b) => b.h - a.h || b.w - a.w || a.idx - b.idx)
+          .map((m) => ({ vistas: [{ medida: m, x: 0, y: 0 }], w: m.w, h: m.h }))
+      : montarBlocos(desenhos, larguraTotal, folga, ctx.larguraUnidade, alturaTotal);
     const colocadosDes = empacotarPorCantos(blocos, inner, ocupados, folga);
     if (!colocadosDes) return null;
     const colocados = [...colocadosLegendas, ...colocadosTabelas, ...colocadosDes];
@@ -760,14 +774,17 @@ export function distribuirVistas(
   const textoMin = Number.isFinite(opcoes.textoMinMm) && (opcoes.textoMinMm ?? 0) >= 0 ? opcoes.textoMinMm! : TEXTO_MINIMO_DISTRIBUICAO_MM;
   const escalas = [...new Set((opcoes.escalas ?? ESCALAS_PADRAO_DISTRIBUICAO).filter((s) => Number.isFinite(s) && s > 0))].sort((a, b) => a - b);
   const listaEscalas = escalas.length > 0 ? escalas : [...ESCALAS_PADRAO_DISTRIBUICAO];
+  const larguraUnidade = opcoes.larguraUnidadeMm !== undefined && opcoes.larguraUnidadeMm > 0 ? opcoes.larguraUnidadeMm : Infinity;
+  const blocosLivres = opcoes.blocosLivres === true;
   const ctx: ContextoFolha = {
     inner,
     selo,
     obstaculos,
     folga,
     areaLivre: areaLivreDe(inner, selo, obstaculos),
-    larguraUnidade: opcoes.larguraUnidadeMm !== undefined && opcoes.larguraUnidadeMm > 0 ? opcoes.larguraUnidadeMm : Infinity,
-    porCantos: opcoes.porCantos === true,
+    larguraUnidade,
+    porCantos: opcoes.porCantos === true || blocosLivres,
+    blocosLivres,
   };
   if (vistas.length === 0) {
     return { folhas: [], vistas: [], escala: listaEscalas[0]!, areaUtilMm2: ctx.areaLivre, ocupacao: 0 };
@@ -822,6 +839,16 @@ export function distribuirVistas(
       atual = tentativa;
       fila.shift();
       continue;
+    }
+    // Ainda cabe outro bloco inteiro do mesmo assunto nesta folha: aproveita antes de fechar a página. Não pula um
+    // bloco que nem sozinho caberia numa folha vazia (ele precisa quebrar em vistas e ocupar o lugar que já tem).
+    if (ctx.blocosLivres && tentarPagina(unidade) !== null) {
+      const proximo = fila.findIndex((u, i) => i > 0 && tentarPagina([...atual, ...u]) !== null);
+      if (proximo > 0) {
+        const [outro] = fila.splice(proximo, 1);
+        atual = [...atual, ...outro!];
+        continue;
+      }
     }
     // Folha só com tabelas e legendas não se fecha: o bloco que não coube ao lado delas é quebrado em vistas.
     const soAuxiliares = ctx.porCantos && unidade.length > 1 && atual.every((m) => m.vista.tipo === 'tabela' || m.vista.tipo === 'legenda');

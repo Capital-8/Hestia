@@ -33,7 +33,7 @@ const posU = (b: BarraLocal): number => b.pts.reduce((a, q) => a + q.u, 0) / b.p
 /** Corte da sapata pelo eixo do pilar (1:25): base, pilar com ruptura, arranque dobrado para dentro da base, malha em linha e pontos. */
 export function desenharCorteSapata(c: ContextoSapata): DesenhoDetalhe {
   const { lang, perfil } = c.base;
-  const p = new Pincel(c.escala, perfil);
+  const p = new Pincel(c.escalaCorte, perfil);
   const T = c.espessura;
   const W = c.larguraU;
   p.preencher(c.perfil, p.paleta.concreto);
@@ -111,6 +111,6 @@ export function desenharCorteSapata(c: ContextoSapata): DesenhoDetalhe {
 
   const nome = `${c.base.marca} ${tx(lang, 'corte')} A`;
   const cb = p.caixa();
-  p.titulo({ x: -W / 2, y: cb.maxY + p.m(E.texto.subtituloMm + 6) }, `${tx(lang, 'corte').toUpperCase()} A-A`, textoEscalaImpresso(lang, c.escala));
-  return { id: 'corte-A', tipo: 'corte', titulo: nome, escala: c.escala, textoEscala: textoEscalaImpresso(lang, c.escala), lista: p.lista(), caixa: p.caixa() };
+  p.titulo({ x: -W / 2, y: cb.maxY + p.m(E.texto.subtituloMm + 6) }, `${tx(lang, 'corte').toUpperCase()} A-A`, textoEscalaImpresso(lang, c.escalaCorte));
+  return { id: 'corte-A', tipo: 'corte', titulo: nome, escala: c.escalaCorte, textoEscala: textoEscalaImpresso(lang, c.escalaCorte), lista: p.lista(), caixa: p.caixa() };
 }

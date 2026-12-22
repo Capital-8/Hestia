@@ -21,8 +21,12 @@ import {
 } from '@hestia/model';
 import {
   blocosDaPrancha,
+  configuracaoEscalasDaPeca,
   detalharElemento,
+  escalaPropriaDoDesenho,
   marcasIguaisDoElemento,
+  opcoesComEscalasDoDesenho,
+  type DetalheElemento,
   type FolhaDistribuida,
   type Lang,
   type ResultadoDistribuicao,
@@ -60,12 +64,12 @@ export interface VistaDeComposicao {
 }
 
 /**
- * Larguras possíveis do bloco de uma peça na folha (mm): os desenhos quebram em linhas e os blocos se encaixam. Estreito
- * põe peças lado a lado, largo empilha peças baixas; fica a que gasta menos papel (a primeira, em caso de empate).
+ * Larguras possíveis do bloco de uma peça na folha (mm): o encaixe livre põe cada vista como bloco próprio, então a
+ * largura do bloco por elemento deixou de limitar o aproveitamento; fica o valor nominal para o contrato do distribuidor.
  */
-const LARGURAS_DA_PECA_MM = [400, 270, 540, 640, 820] as const;
+const LARGURAS_DA_PECA_MM = [400] as const;
 
-const encaixe = (larguraUnidadeMm: number): { larguraUnidadeMm: number; porCantos: true } => ({ larguraUnidadeMm, porCantos: true });
+const encaixe = (larguraUnidadeMm: number): { larguraUnidadeMm: number; porCantos: true; blocosLivres: true } => ({ larguraUnidadeMm, porCantos: true, blocosLivres: true });
 
 /** Folga de papel em volta do desenho dentro da vista (mm). */
 const MARGEM_VISTA_MM = 2;
@@ -98,14 +102,41 @@ export function vistaDoBloco(elementoId: Id, desenho: string, w: number, h: numb
 }
 
 /** Todas as vistas da composição do elemento, na ordem de leitura; vazio quando não há desenho. */
+const CACHE_VISTAS = new WeakMap<DetalheElemento, Map<string, VistaDeComposicao[]>>();
+
 export function vistasDaComposicao(project: Project, elementoId: Id, lang: Lang): VistaDeComposicao[] {
-  const det = detalharElemento(project, elementoId, { lang, perfil: 'cor', marcasIguais: marcasIguaisDoElemento(project, elementoId) });
+  const base = { lang, perfil: 'cor' as const, marcasIguais: marcasIguaisDoElemento(project, elementoId) };
+  const det = detalharElemento(project, elementoId, base);
   if (!det) return [];
-  return blocosDaPrancha(det).map((b) => {
+  const cfg = configuracaoEscalasDaPeca(project, elementoId);
+  const chave = `${elementoId}|${lang}|${JSON.stringify(cfg)}`;
+  let porChave = CACHE_VISTAS.get(det);
+  const emCache = porChave?.get(chave);
+  if (emCache) return emCache;
+  const temPorDesenho = Object.keys(cfg.desenhos ?? {}).length > 0;
+  const out = blocosDaPrancha(det).map((original) => {
+    let b = original;
+    if (temPorDesenho && escalaPropriaDoDesenho(project, elementoId, b.desenho) !== undefined) {
+      const regerado = detalharElemento(project, elementoId, opcoesComEscalasDoDesenho(project, elementoId, b.desenho, base));
+      const bloco = regerado ? blocosDaPrancha(regerado).find((x) => x.desenho === b.desenho) : undefined;
+      if (bloco) b = bloco;
+    }
     const item = vistaDoBloco(elementoId, b.desenho, b.w, b.h, b.escala);
     if (b.desenho !== 'ganchos' && b.desenho !== 'simbologia') return item;
     return { ...item, comum: `${b.desenho}:${b.desenhos.flatMap((d) => d.lista.labels.map((l) => l.text)).join('|')}` };
   });
+  if (!porChave) {
+    porChave = new Map();
+    CACHE_VISTAS.set(det, porChave);
+  }
+  porChave.set(chave, out);
+  return out;
+}
+
+/** Id estável do desenho gravado na vista: o bloco de lances antigo (lista de seções) vale como `lances`. */
+function desenhoBaseDaVista(desenho: string): string {
+  const ids = desenho.split('+');
+  return ids.includes('lances') ? 'lances' : desenho;
 }
 
 /** Vistas de armadura já colocadas: "elemento:desenho" → prancha e vista. */
@@ -113,8 +144,20 @@ export function vistasColocadas(project: Project): Map<string, { sheetId: Id; vi
   const out = new Map<string, { sheetId: Id; viewportId: Id }>();
   for (const s of projectSheets(project)) {
     for (const v of s.viewports) {
-      if (v.view.kind === 'armaduraDetail' && v.view.desenho && v.view.elementId !== undefined) out.set(`${v.view.elementId}:${v.view.desenho}`, { sheetId: s.id, viewportId: v.id });
+      if (v.view.kind === 'armaduraDetail' && v.view.desenho && v.view.elementId !== undefined) {
+        out.set(`${v.view.elementId}:${desenhoBaseDaVista(v.view.desenho)}`, { sheetId: s.id, viewportId: v.id });
+      }
     }
+  }
+  return out;
+}
+
+/** Peças que já têm alguma vista de armadura colocada em prancha (para reconhecer o grupo pela peça já posta). */
+export function elementosComVistasColocadas(colocadas: ReadonlyMap<string, unknown>): Set<Id> {
+  const out = new Set<Id>();
+  for (const chave of colocadas.keys()) {
+    const corte = chave.indexOf(':');
+    if (corte > 0) out.add(chave.slice(0, corte));
   }
   return out;
 }
@@ -138,6 +181,11 @@ function reduzirFolha(
   for (const formato of FOLHAS_REDUZIDAS) {
     for (const largura of LARGURAS_DA_PECA_MM) {
       const d = tentarDistribuir(project, { ...molde, ...formato }, vistas, largura);
+      if (d?.folhas.length === 1) return { ...formato, viewports: viewportsDe(d.folhas[0]!, fontes) };
+    }
+    // Folha de uma peça só (com ou sem a planta do pavimento): os desenhos dela podem ocupar qualquer canto livre, sem o bloco em linhas.
+    if (new Set(vistas.flatMap((v) => (v.elemento && !v.elemento.startsWith('nivel:') ? [v.elemento] : []))).size === 1) {
+      const d = tentarDistribuir(project, { ...molde, ...formato }, vistas.map(({ elemento: _peca, ...v }) => v), LARGURAS_DA_PECA_MM[0]);
       if (d?.folhas.length === 1) return { ...formato, viewports: viewportsDe(d.folhas[0]!, fontes) };
     }
   }

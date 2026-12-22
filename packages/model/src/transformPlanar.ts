@@ -1,6 +1,7 @@
 import { applyTransform, type Transform, type Vec2 } from '@hestia/geom';
 import { followsRoom } from './ceiling.ts';
 import type { CadDrawing } from './cad.ts';
+import { transformarDirecao } from './direcaoLaje.ts';
 import { type Ceiling, type Floor, type OrigemMassa, type Roof, type Slab } from './types.ts';
 
 /** Solta o vínculo do contorno quando o elemento é movido/girado/espelhado (a cópia herda a origem; decisão 0023 §8.2b). */
@@ -42,7 +43,14 @@ export function transformSlab(s: Slab, t: Transform, copy = false): Slab {
     const l = Math.hypot(dx, dy) || 1;
     slope = { origin: o, dir: { x: dx / l, y: dy / l }, percent: slope.percent };
   }
-  const movida = detach({ ...s, boundary: pts(s.boundary), holes: s.holes.map(pts), slope }, copy);
+  const giro = (graus: number): number => {
+    const r = (graus * Math.PI) / 180;
+    const o = applyTransform(t, { x: 0, y: 0 });
+    const e = applyTransform(t, { x: Math.cos(r), y: Math.sin(r) });
+    return (Math.atan2(e.y - o.y, e.x - o.x) * 180) / Math.PI;
+  };
+  const direcao = s.direcaoArmadura ? { direcaoArmadura: transformarDirecao(s.direcaoArmadura, giro, t.kind === 'mirror', s.boundary.length) } : {};
+  const movida = detach({ ...s, boundary: pts(s.boundary), holes: s.holes.map(pts), slope, ...direcao }, copy);
   return copy ? semOrigemMassa(movida) : movida;
 }
 

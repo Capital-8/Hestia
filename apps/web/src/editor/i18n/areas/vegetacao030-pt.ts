@@ -6,6 +6,8 @@ export const PT_VEG030 = {
   tool_trepadeira: 'Trepadeira',
   veg_panel: 'Vegetação',
   veg_species: 'Espécie',
+  veg_search: 'Buscar espécie',
+  veg_search_empty: 'Nenhuma espécie encontrada',
   veg_g_arvores: 'Árvores',
   veg_g_palmeiras: 'Palmeiras',
   veg_g_arbustos: 'Arbustos',

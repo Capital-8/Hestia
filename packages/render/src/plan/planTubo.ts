@@ -3,7 +3,7 @@ import { corpoNaPlanta, geometriaConexaoPlanta, type CorpoResolvido, type Detalh
 import { classeDoEletroduto, matrizDoComponente, type Component, type ConjuntoSimbolos, type Id, type Lang, type ModoPlantaPlaca, type Project } from '@hestia/model';
 import { mix } from './color.ts';
 import { corDoPapel } from './planComponentsGeo.ts';
-import type { FillOp, LabelOp, PlanTheme, StrokeOp } from './types.ts';
+import type { Espessura, FillOp, LabelOp, PlanTheme, StrokeOp } from './types.ts';
 import { algumaEtiquetaLigada, type EtiquetasMep } from '@hestia/model';
 import { ancoraEtiquetaTubo, PRIORIDADE_ETIQUETA, textoEtiquetaTubo, type EtiquetaMep } from './planEtiquetasMep.ts';
 
@@ -56,6 +56,8 @@ export interface OpcoesTubo {
   eletrodutoEletrico?: boolean;
   /** Quadro da vista em metros do modelo (prancha/PDF): a anotação procura área livre já dentro dele. */
   quadro?: { minX: number; minY: number; maxX: number; maxY: number };
+  /** Espessura e cor da linha das instalações na tabela de penas; ausente = projeto sem a tabela. */
+  penaRede?: Espessura & { color?: string };
   /** Projeto da vista (para a geometria compartilhada das conexões); ausente = só tubos pelo caminho de corpos. */
   projeto?: Project;
 }

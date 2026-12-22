@@ -8,6 +8,9 @@
 .veg-mini .veg-vaso { fill: #b4a595; }
 .veg-faixa { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; flex: 1 1 300px; min-width: 0; max-width: 100%; }
 .veg-especies { display: flex; flex: 1 1 auto; gap: 4px; min-width: 0; max-width: min(520px, 100%); overflow-x: auto; padding: 2px 0; }
+/* Busca por nome popular (em qualquer idioma) ou científico. */
+.veg-busca { flex: none; width: 118px; max-width: 100%; font: inherit; font-size: 11px; padding: 2px 6px; border: 1px solid var(--border, #8886); border-radius: 6px; background: transparent; color: inherit; }
+.veg-vazio { align-self: center; font-size: 11px; opacity: 0.7; white-space: nowrap; }
 /* Cada espécie mantém a largura: o nome quebra dentro do botão e a fileira rola, em vez de os nomes se encostarem. */
 .veg-esp { display: flex; flex: none; flex-direction: column; align-items: center; gap: 1px; width: 58px; padding: 3px 2px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: inherit; font-size: 10px; line-height: 1.15; text-align: center; cursor: pointer; }
 .veg-esp .veg-nome { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }

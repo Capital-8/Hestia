@@ -173,6 +173,8 @@ describe('legenda que não cabe é dividida em elétrica / incêndio+sinalizaç�
   it('em A2 retrato, a legenda grande demais cabe em duas vistas empilhadas', () => {
     const s = new ProjectStore(cenaProjeto(80));
     const sheetId = addSheetAction(s);
+    // Cenário dimensionado para a área útil de 10 mm de margem (com a de encadernação cabe menos na mesma folha).
+    s.exec({ type: 'updateSheet', id: sheetId, patch: { margins: undefined } });
     expect(changeSheetAction(s, sheetId, { size: 'A2', orientation: 'portrait' })).toBeNull();
     const view = { kind: 'mepLegend' as const, levelId: 'lv_0' };
     const inteira = contentSizeMm(s.project, view, 100);
@@ -215,13 +217,13 @@ describe('legenda de placas sem prancha órfã', () => {
       msg = e instanceof Error ? e.message : String(e);
     }
     expect(msg).toContain('A legenda precisa de');
-    expect(msg).toContain('400 x 277 mm');
+    expect(msg).toContain('385 x 277 mm');
     expect(s.project.sheets ?? []).toHaveLength(0);
     useUi.setState({ view: 'plan', sheetId: null, levelId: 'lv_0' });
     legendaDePlacasDoNivel(s, 'lv_0');
     expect(s.project.sheets ?? []).toHaveLength(0);
     const status = useUi.getState().status;
-    expect(typeof status === 'string' ? status : '').toContain('400 x 277 mm');
+    expect(typeof status === 'string' ? status : '').toContain('385 x 277 mm');
   });
 });
 
@@ -231,6 +233,8 @@ describe('fluidez da legenda em colunas com cenário grande', () => {
     zerarEstatisticasLegendaEletrica();
     const s = new ProjectStore(cenaGrande());
     const sheetId = addSheetAction(s);
+    // Cenário dimensionado para a área útil de 10 mm de margem (com a de encadernação cabe menos na mesma folha).
+    s.exec({ type: 'updateSheet', id: sheetId, patch: { margins: undefined } });
     const view = { kind: 'mepLegend' as const, levelId: 'lv_0' };
     const t0 = performance.now();
     addViewsAction(s, sheetId, [{ view, scale: 100 }]);
@@ -267,6 +271,8 @@ describe('fluidez da legenda em colunas com cenário grande', () => {
     zerarEstatisticasLegendaEletrica();
     const s = new ProjectStore(cenaGrande());
     const sheetId = addSheetAction(s);
+    // Cenário dimensionado para a área útil de 10 mm de margem (com a de encadernação cabe menos na mesma folha).
+    s.exec({ type: 'updateSheet', id: sheetId, patch: { margins: undefined } });
     const legenda = { kind: 'mepLegend' as const, levelId: 'lv_0' };
     const [legId] = addViewsAction(s, sheetId, [{ view: legenda, scale: 100 }]);
     const [tabId] = addViewsAction(s, sheetId, [{ view: { kind: 'areaTable' }, scale: 100 }]);
@@ -342,7 +348,7 @@ describe('mensagem de recusa com o tamanho necessário e a área útil nos 7 idi
           mensagem = e instanceof Error ? e.message : String(e);
         }
         expect(mensagem, lang).toContain(`${tamanho.w} x ${tamanho.h} mm`);
-        expect(mensagem, lang).toContain('400 x 277 mm');
+        expect(mensagem, lang).toContain('385 x 277 mm');
         expect(mensagem, lang).not.toContain('{');
         expect(sheetOf(s.project, sheetId)!.viewports, lang).toHaveLength(0);
       }
@@ -355,7 +361,7 @@ describe('mensagem de recusa com o tamanho necessário e a área útil nos 7 idi
       } catch (e) {
         pt = e instanceof Error ? e.message : String(e);
       }
-      expect(pt).toContain(t('pt', 'cvs_legend_does_not_fit', { w: 650, h: 250, aw: 400, ah: 277 }).slice(0, 25));
+      expect(pt).toContain(t('pt', 'cvs_legend_does_not_fit', { w: 650, h: 250, aw: 385, ah: 277 }).slice(0, 25));
       expect(pt).toContain('área útil');
     } finally {
       useI18n.setState({ lang: anterior });

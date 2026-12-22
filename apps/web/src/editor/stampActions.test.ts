@@ -60,7 +60,7 @@ describe('modelos de prancha', () => {
     expect(setSheetStampAction(s, id, { templateId: 'nao' })).not.toBeNull();
     const box = stampBoxOf(s.project, sheetOf(s.project, id)!);
     expect(box.y).toBeGreaterThan(200);
-    expect(box.x).toBe(10);
+    expect(box.x).toBe(25);
   });
 });
 

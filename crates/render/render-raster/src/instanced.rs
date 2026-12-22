@@ -234,6 +234,8 @@ pub struct InstancedRenderer {
     cached_material_key: Option<u64>,
     cached_material_set: Option<Arc<MaterialSet>>,
     cached_material_lookup: HashMap<String, (u32, bool, bool, bool)>,
+    /// Entrada já montada de cada material de vegetação, com a assinatura que a gerou.
+    cached_material_entries: HashMap<String, (u64, MaterialEntry)>,
     cached_scene_key: Option<u64>,
     cached_instances: Vec<CachedVegInstance>,
 }
@@ -287,68 +289,91 @@ fn scene_veg_cache_key(scene: &SceneSnapshot, meshes: &HashMap<String, LocalAsse
     h
 }
 
-fn veg_materials_cache_key(
-    scene: &SceneSnapshot,
+/// Material de vegetação que o quadro precisa, com tudo o que a montagem da entrada lê.
+struct VegMaterialItem<'a> {
+    material: &'a SceneMaterial,
+    extents: [f32; 4],
+    max_side_cap: Option<u32>,
+    /// Muda quando muda o resultado da entrada (exceto `extents`, reaplicado sem remontar).
+    signature: u64,
+}
+
+/// Lista os materiais usados pelas malhas de vegetação presentes (entidades e grupos de cada malha),
+/// ordenados por id. Mover, inserir ou apagar plantas de espécies já presentes não altera o resultado.
+///
+/// `mesh_info` devolve grupos e limites da malha residente; `image_revision`, o contador de registro
+/// da textura no uploader (`0` = sem imagem).
+fn veg_material_plan<'a, 'm>(
+    scene: &'a SceneSnapshot,
+    mesh_info: impl Fn(&str) -> Option<(&'m [MeshGroup], [f32; 6])>,
     config: MaterialUploadConfig,
-    cpu_images_len: usize,
-    meshes: &HashMap<String, LocalAssetMesh>,
+    image_revision: impl Fn(&str) -> u64,
+) -> Vec<VegMaterialItem<'a>> {
+    let by_id: HashMap<&str, &SceneMaterial> = scene.materials.iter().rev().map(|m| (m.id.as_str(), m)).collect();
+    let mut seen: HashSet<&str> = HashSet::new();
+    let mut plan: Vec<VegMaterialItem<'a>> = Vec::new();
+    for entity in &scene.entities {
+        if !is_vegetation_entity_kind(&entity.kind) && !is_vegetation_asset_kind(&entity.kind) {
+            continue;
+        }
+        let Some(mesh) = &entity.mesh else { continue };
+        let Some((groups, bounds)) = mesh_info(&mesh.hash) else {
+            continue;
+        };
+        let group_ids = groups.iter().filter_map(|g| g.material_id.as_deref());
+        for mat_id in entity.material_ids.iter().map(String::as_str).chain(group_ids) {
+            let Some(&material) = by_id.get(mat_id) else { continue };
+            if !seen.insert(material.id.as_str()) {
+                continue;
+            }
+            let max_side_cap = is_bark_like_material(material)
+                .then_some(config.veg_bark_max_side)
+                .filter(|&m| m < u32::MAX);
+            plan.push(VegMaterialItem {
+                material,
+                extents: world_extents(bounds),
+                max_side_cap,
+                signature: veg_material_signature(material, config, max_side_cap, &image_revision),
+            });
+        }
+    }
+    plan.sort_by(|a, b| a.material.id.cmp(&b.material.id));
+    plan
+}
+
+/// Assinatura de um material: o material inteiro (`Debug`, nenhum campo fica de fora), os
+/// controles de upload que o alcançam e a revisão de cada textura referenciada.
+fn veg_material_signature(
+    material: &SceneMaterial,
+    config: MaterialUploadConfig,
+    max_side_cap: Option<u32>,
+    image_revision: &impl Fn(&str) -> u64,
 ) -> u64 {
     let mut h = 0xcbf2_9ce4_8422_2325_u64;
-    fnv_str(&mut h, &scene.scene_hash.value);
+    fnv_str(&mut h, &format!("{material:?}"));
     fnv_bytes(&mut h, &config.texture_max_side.to_le_bytes());
-    fnv_bytes(&mut h, &config.veg_bark_max_side.to_le_bytes());
+    fnv_bytes(&mut h, &max_side_cap.unwrap_or(u32::MAX).to_le_bytes());
     fnv_f32(&mut h, config.normal_strength);
     fnv_bytes(&mut h, &[u8::from(config.global_anti_tiling)]);
-    fnv_f32(&mut h, config.emissive_scale);
-    fnv_bytes(&mut h, &(cpu_images_len as u64).to_le_bytes());
-    fnv_bytes(&mut h, &(scene.textures.len() as u64).to_le_bytes());
-    for t in &scene.textures {
-        fnv_str(&mut h, &t.id);
-        fnv_str(&mut h, &t.hash);
+    // A escala emissiva acompanha a hora do dia: só interessa a quem emite.
+    if material.emissive.is_some() {
+        fnv_f32(&mut h, config.emissive_scale);
     }
-    fnv_bytes(&mut h, &(scene.materials.len() as u64).to_le_bytes());
-    for m in &scene.materials {
-        fnv_str(&mut h, &m.id);
-        fnv_str(&mut h, &m.color);
-        fnv_f32(&mut h, m.gloss);
-        fnv_f32(&mut h, m.opacity);
-        fnv_f32(&mut h, m.metalness);
-        fnv_f32(&mut h, m.normal_scale);
-        fnv_f32(&mut h, m.clearcoat);
-        fnv_f32(&mut h, m.clearcoat_roughness);
-        fnv_bytes(&mut h, &[m.alpha_mode as u8, u8::from(m.double_sided), m.uv_source as u8]);
-        if let Some(c) = m.alpha_cutoff {
-            fnv_bytes(&mut h, &[1]);
-            fnv_f32(&mut h, c);
-        } else {
-            fnv_bytes(&mut h, &[0]);
-        }
-        fnv_bytes(&mut h, &(m.textures.len() as u64).to_le_bytes());
-        for t in &m.textures {
-            fnv_bytes(&mut h, &[t.slot as u8]);
-            fnv_str(&mut h, &t.texture_id);
-        }
-        if let Some(sh) = &m.sheen {
-            fnv_bytes(&mut h, &[1]);
-            fnv_str(&mut h, &sh.color);
-            fnv_f32(&mut h, sh.roughness);
-            fnv_f32(&mut h, sh.intensity);
-        } else {
-            fnv_bytes(&mut h, &[0]);
-        }
-        if let Some(e) = &m.emissive {
-            fnv_bytes(&mut h, &[1]);
-            fnv_str(&mut h, &e.color);
-            fnv_f32(&mut h, e.intensity);
-        } else {
-            fnv_bytes(&mut h, &[0]);
-        }
+    for t in &material.textures {
+        fnv_bytes(&mut h, &image_revision(&t.texture_id).to_le_bytes());
     }
-    let mut mesh_hashes: Vec<&str> = meshes.keys().map(String::as_str).collect();
-    mesh_hashes.sort_unstable();
-    fnv_bytes(&mut h, &(mesh_hashes.len() as u64).to_le_bytes());
-    for mh in mesh_hashes {
-        fnv_str(&mut h, mh);
+    h
+}
+
+fn veg_material_set_key(plan: &[VegMaterialItem<'_>]) -> u64 {
+    let mut h = 0xcbf2_9ce4_8422_2325_u64;
+    fnv_bytes(&mut h, &(plan.len() as u64).to_le_bytes());
+    for item in plan {
+        fnv_str(&mut h, &item.material.id);
+        fnv_bytes(&mut h, &item.signature.to_le_bytes());
+        for v in item.extents {
+            fnv_f32(&mut h, v);
+        }
     }
     h
 }
@@ -508,6 +533,7 @@ impl InstancedRenderer {
             cached_material_key: None,
             cached_material_set: None,
             cached_material_lookup: HashMap::new(),
+            cached_material_entries: HashMap::new(),
             cached_scene_key: None,
             cached_instances: Vec::new(),
         }
@@ -658,53 +684,50 @@ impl InstancedRenderer {
         self.sync_meshes(gpu, scene);
         gpu.queue.write_buffer(&self.wind_buffer, 0, bytemuck::bytes_of(&wind));
 
-        let mat_key = veg_materials_cache_key(scene, config, uploader.cpu_images().len(), &self.meshes);
+        let meshes = &self.meshes;
+        let plan = veg_material_plan(
+            scene,
+            |hash| meshes.get(hash).map(|m| (m.groups.as_slice(), m.gpu.bounds)),
+            config,
+            |texture_id| uploader.image_revision(texture_id),
+        );
+        let mat_key = veg_material_set_key(&plan);
         if self.cached_material_key != Some(mat_key) || self.cached_material_set.is_none() {
             let mut materials = vec![MaterialEntry::plain(MaterialGpu::neutral(), false)];
             let mut lookup: HashMap<String, (u32, bool, bool, bool)> = HashMap::new();
-            let mut register_mat = |mat_id: &str, extents: [f32; 4]| {
-                if lookup.contains_key(mat_id) {
-                    return;
-                }
-                if let Some(mat) = scene.materials.iter().find(|m| m.id == mat_id) {
-                    let max_side_cap = is_bark_like_material(mat)
-                        .then_some(config.veg_bark_max_side)
-                        .filter(|&m| m < u32::MAX);
-                    let mut entry = uploader.material_entry_with_max_side(gpu, mat, config, extents, max_side_cap);
-                    // Texturas botânicas (uvSource = mesh) carregam a cor média do mapa em `color`
-                    // como reserva; com o mapa carregado, o fator deve ficar branco para não elevar
-                    // o albedo ao quadrado.
-                    if entry.color.is_some() {
-                        entry.gpu.color[0] = 1.0;
-                        entry.gpu.color[1] = 1.0;
-                        entry.gpu.color[2] = 1.0;
+            let mut entries = HashMap::with_capacity(plan.len());
+            let cached = &self.cached_material_entries;
+            uploader.prepare_chains(
+                plan.iter()
+                    .filter(|item| cached.get(&item.material.id).is_none_or(|(signature, _)| *signature != item.signature))
+                    .map(|item| (item.material, item.max_side_cap)),
+            );
+            for item in &plan {
+                // Só o material novo ou alterado volta a resolver texturas; os demais saem do cache.
+                let mut entry = match self.cached_material_entries.remove(&item.material.id) {
+                    Some((signature, entry)) if signature == item.signature => entry,
+                    _ => {
+                        let mut entry = uploader.material_entry_with_max_side(gpu, item.material, config, item.extents, item.max_side_cap);
+                        // Texturas botânicas (uvSource = mesh) carregam a cor média do mapa em `color`
+                        // como reserva; com o mapa carregado, o fator deve ficar branco para não elevar
+                        // o albedo ao quadrado.
+                        if entry.color.is_some() {
+                            entry.gpu.color[0] = 1.0;
+                            entry.gpu.color[1] = 1.0;
+                            entry.gpu.color[2] = 1.0;
+                        }
+                        entry
                     }
-                    let idx = materials.len() as u32;
-                    let transparent = entry.transparent;
-                    let double_sided = entry.double_sided;
-                    let alpha_mask = entry.gpu.flags[0] == 1;
-                    materials.push(entry);
-                    lookup.insert(mat_id.to_owned(), (idx, transparent, double_sided, alpha_mask));
-                }
-            };
-            for entity in &scene.entities {
-                if !is_vegetation_entity_kind(&entity.kind) && !is_vegetation_asset_kind(&entity.kind) {
-                    continue;
-                }
-                let Some(mesh) = &entity.mesh else { continue };
-                let Some(asset) = self.meshes.get(&mesh.hash) else {
-                    continue;
                 };
-                let extents = world_extents(asset.gpu.bounds);
-                for mat_id in &entity.material_ids {
-                    register_mat(mat_id, extents);
-                }
-                for g in &asset.groups {
-                    if let Some(mat_id) = g.material_id.as_deref() {
-                        register_mat(mat_id, extents);
-                    }
-                }
+                // `extents.w` carrega o código de sheen/folha e não vem da malha.
+                entry.gpu.extents[..3].copy_from_slice(&item.extents[..3]);
+                let idx = materials.len() as u32;
+                lookup.insert(item.material.id.clone(), (idx, entry.transparent, entry.double_sided, entry.gpu.flags[0] == 1));
+                entries.insert(item.material.id.clone(), (item.signature, entry.clone()));
+                materials.push(entry);
             }
+            uploader.finish_chains();
+            self.cached_material_entries = entries;
             self.cached_material_set = Some(Arc::new(pipelines.material_set(gpu, &materials)));
             self.cached_material_lookup = lookup;
             self.cached_material_key = Some(mat_key);
@@ -1437,6 +1460,146 @@ mod tests {
         folha.double_sided = true;
         folha.subsurface = 0.5;
         assert!(!is_bark_like_material(&folha));
+    }
+
+    use render_core::scene::{MaterialTexture, SceneEntity, TextureSlot};
+
+    const BOUNDS: [f32; 6] = [-1.0, -1.0, 0.0, 1.0, 1.0, 2.0];
+
+    fn grupo(material: &str) -> MeshGroup {
+        MeshGroup {
+            start: 0,
+            count: 3,
+            material_id: Some(material.to_owned()),
+        }
+    }
+
+    fn planta(id: &str, mesh: &str) -> SceneEntity {
+        let mut e = SceneEntity::new(id, "vegetation");
+        e.mesh = Some(SceneMesh::shared(mesh));
+        e
+    }
+
+    fn material(id: &str, textura: &str) -> SceneMaterial {
+        let mut m: SceneMaterial = serde_json::from_value(serde_json::json!({ "id": id, "color": "#336633", "gloss": 0.2 })).expect("material");
+        m.textures = vec![MaterialTexture {
+            slot: TextureSlot::Color,
+            texture_id: textura.to_owned(),
+        }];
+        m
+    }
+
+    fn cena() -> SceneSnapshot {
+        let mut s: SceneSnapshot = serde_json::from_value(serde_json::json!({
+            "contract": "render-scene/1.3",
+            "projectId": "p", "projectName": "p", "revision": 1,
+            "units": { "length": "m", "angle": "rad" },
+            "axes": { "up": "z", "handedness": "right", "east": "x", "north": "y" },
+            "sceneHash": { "algo": "sha256", "value": "0".repeat(64) },
+            "camera": { "projection": "perspective", "position": { "x": 0, "y": -5, "z": 2 }, "target": { "x": 0, "y": 0, "z": 1 },
+                        "up": { "x": 0, "y": 0, "z": 1 }, "fovY": 0.8, "near": 0.1, "far": 100 },
+            "entities": [], "materials": [], "lights": [],
+            "terrain": { "entityId": null, "planeFallback": { "color": "#9d9c96", "roughness": 0.95 } }
+        }))
+        .expect("cena");
+        s.entities = vec![planta("v1", "ipe"), planta("v2", "ipe")];
+        s.materials = vec![material("folha", "t_folha"), material("palha", "t_palha")];
+        s
+    }
+
+    /// Chave do conjunto com duas espécies conhecidas (`ipe` usa `folha`; `jeriva` usa `palha`).
+    fn chave(s: &SceneSnapshot, uploader: &MeshUploader, config: MaterialUploadConfig) -> u64 {
+        let malhas: HashMap<&str, Vec<MeshGroup>> = [("ipe", vec![grupo("folha")]), ("jeriva", vec![grupo("palha")])].into();
+        veg_material_set_key(&veg_material_plan(
+            s,
+            |h| malhas.get(h).map(|g| (g.as_slice(), BOUNDS)),
+            config,
+            |t| uploader.image_revision(t),
+        ))
+    }
+
+    fn pixel(v: u8) -> crate::texture_cpu::CpuImage {
+        crate::texture_cpu::CpuImage {
+            width: 1,
+            height: 1,
+            rgba: vec![v; 4],
+        }
+    }
+
+    #[test]
+    fn editar_plantas_de_especie_presente_nao_refaz_materiais() {
+        let mut s = cena();
+        let up = MeshUploader::new();
+        let cfg = MaterialUploadConfig::default();
+        let base = chave(&s, &up, cfg);
+        s.scene_hash = render_core::scene::SceneHash::sha256("f".repeat(64));
+        s.revision += 1;
+        s.entities[0].transform.0[12] += 1.2;
+        assert_eq!(base, chave(&s, &up, cfg), "mover");
+        s.entities.push(planta("v3", "ipe"));
+        assert_eq!(base, chave(&s, &up, cfg), "inserir");
+        s.entities.remove(0);
+        assert_eq!(base, chave(&s, &up, cfg), "apagar");
+        s.entities.push(SceneEntity::new("parede", "wall"));
+        assert_eq!(base, chave(&s, &up, cfg), "editar parede");
+        let mut noite = cfg;
+        noite.emissive_scale = 7.0;
+        assert_eq!(base, chave(&s, &up, noite), "hora do dia não alcança material sem emissivo");
+    }
+
+    #[test]
+    fn primeira_planta_de_especie_nova_refaz_materiais() {
+        let mut s = cena();
+        let up = MeshUploader::new();
+        let cfg = MaterialUploadConfig::default();
+        let base = chave(&s, &up, cfg);
+        s.entities.push(planta("j1", "jeriva"));
+        assert_ne!(base, chave(&s, &up, cfg));
+    }
+
+    #[test]
+    fn trocar_material_refaz_materiais() {
+        let mut s = cena();
+        let up = MeshUploader::new();
+        let cfg = MaterialUploadConfig::default();
+        let base = chave(&s, &up, cfg);
+        type Muda = fn(&mut SceneSnapshot);
+        let casos: [(&str, Muda); 6] = [
+            ("cor", |s| s.materials[0].color = "#ff0000".to_owned()),
+            ("subsuperfície", |s| s.materials[0].subsurface = 0.4),
+            ("refração", |s| s.materials[0].ior = Some(1.3)),
+            ("mapeamento", |s| s.materials[0].texture_mapping.scale_meters = 3.0),
+            ("textura referenciada", |s| s.materials[0].textures[0].texture_id = "t_outra".to_owned()),
+            ("vínculo da entidade", |s| s.entities[0].material_ids = vec!["palha".to_owned()]),
+        ];
+        for (nome, muda) in casos {
+            let mut editada = s.clone();
+            muda(&mut editada);
+            assert_ne!(base, chave(&editada, &up, cfg), "{nome}");
+        }
+        s.materials[1].color = "#ff0000".to_owned();
+        assert_eq!(base, chave(&s, &up, cfg), "material que nenhuma planta usa");
+    }
+
+    #[test]
+    fn trocar_textura_ou_configuracao_refaz_materiais() {
+        let s = cena();
+        let mut up = MeshUploader::new();
+        let cfg = MaterialUploadConfig::default();
+        let sem_imagem = chave(&s, &up, cfg);
+        up.register_image("t_folha", pixel(10));
+        let carregada = chave(&s, &up, cfg);
+        assert_ne!(sem_imagem, carregada, "textura carregada");
+        up.register_image("t_folha", pixel(200));
+        let trocada = chave(&s, &up, cfg);
+        assert_ne!(carregada, trocada, "mesmo id, outros pixels, mesma contagem de imagens");
+        up.unregister_image("t_folha");
+        assert_ne!(trocada, chave(&s, &up, cfg), "textura removida");
+        up.register_image("t_palha", pixel(1));
+        let base = chave(&s, &up, cfg);
+        let mut menor = cfg;
+        menor.texture_max_side = 512;
+        assert_ne!(base, chave(&s, &up, menor), "teto de textura");
     }
 
     #[test]

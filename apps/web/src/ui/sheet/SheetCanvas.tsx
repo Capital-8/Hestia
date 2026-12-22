@@ -1,7 +1,7 @@
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactElement, RefObject } from 'react';
 import type { SheetLayer, SheetLayers } from '@hestia/render';
 import type { Sheet } from '@hestia/model';
-import { viewportOffset } from '@hestia/model';
+import { viewportOffset, sheetInnerBox } from '@hestia/model';
 import { ViewportLayer, useRefinedZoom } from './SheetLayers.tsx';
 import { GroupContent, n } from './SheetGroupContent.tsx';
 import { useT } from '../../editor/i18n.ts';
@@ -39,7 +39,7 @@ export interface SheetCanvasProps {
   /** Deslocamento do conteúdo em preview (pan do conteúdo), por id. */
   contentPreview: Record<string, { x: number; y: number }> | null;
   /** Vista sendo arrastada do navegador: retângulo tracejado no lugar onde vai entrar. */
-  dropPreview: { box: PaperBox; label: string; scale: number; adjusted: boolean } | null;
+  dropPreview: { box: PaperBox; label: string; scale: number; adjusted: boolean; partes?: PaperBox[] } | null;
   /** Ferramenta Alinhar ativa: referência, candidata sob o cursor, fila (Ctrl+clique) e fantasma do alvo. */
   align: { ref: SheetAlignFeature | null; candidate: SheetAlignFeature | null; queue: readonly SheetAlignFeature[]; ghost: { box: PaperBox; delta: { x: number; y: number } } | null } | null;
   /** Ferramenta Mover ativa: fantasmas no destino, ponto base e marcador de captura. */
@@ -107,7 +107,7 @@ export function SheetCanvas(props: SheetCanvasProps): ReactElement {
   const single = selected.length === 1 ? selected[0]! : null;
   const handleBox = single ? (preview?.[single.id] ?? { x: single.at.x, y: single.at.y, w: single.size.w, h: single.size.h }) : null;
   const handleMm = 7 / camera.zoom;
-  const inner = { x0: sheet.margin, y0: sheet.margin, x1: W - sheet.margin, y1: H - sheet.margin };
+  const inner = sheetInnerBox(sheet);
 
   const layerOf = new Map<string, SheetLayer>(layers.layers.map((ly) => [ly.id, ly]));
   const viewportLayers = sheet.viewports.map((v) => {
@@ -302,6 +302,9 @@ export function SheetCanvas(props: SheetCanvasProps): ReactElement {
             strokeWidth={1.4 / camera.zoom}
             strokeDasharray={`${6 / camera.zoom} ${4 / camera.zoom}`}
           />
+          {dropPreview.partes?.map((b, i) => (
+            <rect key={i} x={b.x} y={H - b.y - b.h} width={b.w} height={b.h} fill="rgba(29,111,224,.08)" stroke="#1d6fe0" strokeWidth={0.6 / camera.zoom} />
+          ))}
           <text
             x={dropPreview.box.x + 2.5 / camera.zoom}
             y={H - dropPreview.box.y - dropPreview.box.h + 13 / camera.zoom}
@@ -312,7 +315,9 @@ export function SheetCanvas(props: SheetCanvasProps): ReactElement {
             paintOrder="stroke"
             fontFamily="Helvetica, Arial, sans-serif"
           >
-            {t(dropPreview.adjusted ? 'cvs_drop_preview_adjusted' : 'cvs_drop_preview', { label: dropPreview.label, scale: dropPreview.scale })}
+            {dropPreview.partes
+              ? t('cvs_drop_preview_det', { label: dropPreview.label, n: dropPreview.partes.length })
+              : t(dropPreview.adjusted ? 'cvs_drop_preview_adjusted' : 'cvs_drop_preview', { label: dropPreview.label, scale: dropPreview.scale })}
           </text>
         </g>
       ) : null}
@@ -361,11 +366,11 @@ export function SheetCanvas(props: SheetCanvasProps): ReactElement {
         </g>
       ) : null}
 
-      {/* Seleção múltipla: contorno leve em todas */}
+      {/* Seleção múltipla: só o contorno (um véu por cima mudaria a cor do desenho na tela) */}
       {selection.length > 1
         ? selected.map((v) => {
             const b = preview?.[v.id] ?? { x: v.at.x, y: v.at.y, w: v.size.w, h: v.size.h };
-            return <rect key={`m-${v.id}`} x={b.x} y={H - b.y - b.h} width={b.w} height={b.h} fill="rgba(29,111,224,.06)" stroke="#1d6fe0" strokeWidth={0.4 / camera.zoom} pointerEvents="none" />;
+            return <rect key={`m-${v.id}`} x={b.x} y={H - b.y - b.h} width={b.w} height={b.h} fill="none" stroke="#1d6fe0" strokeWidth={0.4 / camera.zoom} pointerEvents="none" />;
           })
         : null}
     </svg>

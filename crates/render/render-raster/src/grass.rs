@@ -109,6 +109,60 @@ pub struct GrassFieldCache {
 }
 
 impl GrassFieldCache {
+    /// Assinatura de tudo o que [`Self::build`] lê. Plantas ficam de fora (não hospedam nem tapam a
+    /// grama) e, sem nenhum material com grama, a geometria também: editar não refaz o campo.
+    ///
+    /// `image_revision` é o contador de registro da textura no uploader.
+    #[must_use]
+    pub fn source_key(scene: &SceneSnapshot, image_revision: impl Fn(&str) -> u64) -> u64 {
+        let mut key = 0xcbf2_9ce4_8422_2325_u64;
+        let mut any = false;
+        for mat in &scene.materials {
+            let Some(params) = grass_params_from_override(scene.overrides.get(&mat.id)) else {
+                continue;
+            };
+            any = true;
+            mix_str(&mut key, &format!("{mat:?}{params:?}"));
+            for t in &mat.textures {
+                mix_u64(&mut key, image_revision(&t.texture_id));
+            }
+        }
+        if !any {
+            return key;
+        }
+        // Água (`optics`) também recorta a grama.
+        for mat in &scene.materials {
+            let water = mat.optics.as_ref().is_some_and(|o| o.ripple.is_some() || o.absorption.is_some());
+            mix_str(&mut key, &mat.id);
+            mix_u64(&mut key, u64::from(water));
+        }
+        for entity in &scene.entities {
+            if !entity.visible
+                || entity.kind == "lamp_diffuser"
+                || is_vegetation_entity_kind(&entity.kind)
+                || is_vegetation_asset_kind(&entity.kind)
+            {
+                continue;
+            }
+            let Some(mesh) = &entity.mesh else { continue };
+            mix_str(&mut key, &entity.kind);
+            mix_str(&mut key, &mesh.hash);
+            mix_u64(&mut key, mesh.positions.len() as u64);
+            for c in entity.transform.0 {
+                mix_u64(&mut key, u64::from(c.to_bits()));
+            }
+            for id in &entity.material_ids {
+                mix_str(&mut key, id);
+            }
+            for g in &mesh.groups {
+                mix_u64(&mut key, u64::from(g.start));
+                mix_u64(&mut key, u64::from(g.count));
+                mix_str(&mut key, g.material_id.as_deref().unwrap_or(""));
+            }
+        }
+        key
+    }
+
     #[must_use]
     pub fn build(scene: &SceneSnapshot, images: &HashMap<String, Arc<CpuImage>>) -> Self {
         let mut grass_mats: HashMap<&str, (&SceneMaterial, GrassParams, [f32; 3], f32, Option<Arc<CpuImage>>)> = HashMap::new();
@@ -1077,6 +1131,47 @@ mod tests {
             assert!(!inside_pool, "lâmina invadiu piscina em {:?}", b.pos_h);
             assert!(b.pos_h[2].abs() < 0.01, "lâmina fora do plano z=0: {:?}", b.pos_h);
         }
+    }
+
+    #[test]
+    fn assinatura_da_grama_ignora_plantas_e_segue_o_hospedeiro() {
+        let mut snap: SceneSnapshot = serde_json::from_value(json!({
+            "contract": "render-scene/1.3",
+            "projectId": "p", "projectName": "p", "revision": 1,
+            "units": { "length": "m", "angle": "rad" },
+            "axes": { "up": "z", "handedness": "right", "east": "x", "north": "y" },
+            "sceneHash": { "algo": "sha256", "value": "0".repeat(64) },
+            "camera": { "projection": "perspective", "position": { "x": 0, "y": -5, "z": 2 }, "target": { "x": 0, "y": 0, "z": 1 },
+                        "up": { "x": 0, "y": 0, "z": 1 }, "fovY": 0.8, "near": 0.1, "far": 100 },
+            "entities": [], "lights": [],
+            "materials": [{ "id": "g", "color": "#3f6528", "gloss": 0.1, "textures": [{ "slot": "color", "textureId": "t" }] }],
+            "terrain": { "entityId": null, "planeFallback": { "color": "#9d9c96", "roughness": 0.95 } }
+        }))
+        .expect("cena");
+        let mut chao = SceneEntity::new("chao", "floor");
+        chao.material_ids = vec!["g".to_owned()];
+        chao.mesh = Some(SceneMesh::shared("h_chao"));
+        snap.entities = vec![chao];
+        let sem_grama = GrassFieldCache::source_key(&snap, |_| 0);
+        snap.entities[0].transform.0[12] = 1.0;
+        assert_eq!(sem_grama, GrassFieldCache::source_key(&snap, |_| 0), "sem grama, geometria não conta");
+
+        let ov: MaterialOverride = serde_json::from_value(json!({ "params": { "grassEnabled": true } })).expect("override");
+        snap.overrides.insert("g".to_owned(), ov);
+        let base = GrassFieldCache::source_key(&snap, |_| 0);
+        assert_ne!(sem_grama, base);
+        let mut planta = SceneEntity::new("v1", "vegetation");
+        planta.mesh = Some(SceneMesh::shared("h_planta"));
+        snap.entities.push(planta);
+        snap.revision += 1;
+        assert_eq!(base, GrassFieldCache::source_key(&snap, |_| 0), "planta não conta");
+        assert_ne!(base, GrassFieldCache::source_key(&snap, |_| 1), "textura trocada");
+        let mut movido = snap.clone();
+        movido.entities[0].transform.0[12] = 2.0;
+        assert_ne!(base, GrassFieldCache::source_key(&movido, |_| 0), "hospedeiro movido");
+        let mut cor = snap.clone();
+        cor.materials[0].color = "#ff0000".to_owned();
+        assert_ne!(base, GrassFieldCache::source_key(&cor, |_| 0), "material trocado");
     }
 
     #[test]

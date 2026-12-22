@@ -290,24 +290,25 @@ fn raio_fonte(t: &Tabelas, n: usize, r: f64, mu: f64, mu_s: f64, nu: f64, passos
 }
 
 /// Monta uma tabela 4D de `f(r, μ, μ_s, ν)` nos nós da grade (ordem de `idx4`).
-fn tabela_nos<T>(f: impl Fn(f64, f64, f64, f64) -> T) -> Vec<T> {
-    let mut v = Vec::with_capacity(GRADE_R * GRADE_MU * GRADE_MU_S * GRADE_NU);
-    for i_r in 0..GRADE_R {
+fn tabela_nos<T: Send>(f: impl Fn(f64, f64, f64, f64) -> T + Sync) -> Vec<T> {
+    // Cada fatia `(r, μ)` é independente: threads diferentes dão a mesma tabela, bit a bit.
+    let fatias: Vec<(usize, usize)> = (0..GRADE_R).flat_map(|i_r| (0..GRADE_MU).map(move |i_m| (i_r, i_m))).collect();
+    let fatia = |&(i_r, i_m): &(usize, usize)| {
         let r = b::R_BOTTOM_KM + altitude_no(i_r);
-        for i_m in 0..GRADE_MU {
-            let mu = mu_no(i_m);
-            let sx = (1.0 - mu * mu).max(0.0).sqrt();
-            for i_s in 0..GRADE_MU_S {
-                let mu_s = mus_no(i_s);
-                let ss = (1.0 - mu_s * mu_s).max(0.0).sqrt();
-                for i_q in 0..GRADE_NU {
-                    let nu = mu * mu_s + sx * ss * nup_no(i_q);
-                    v.push(f(r, mu, mu_s, nu));
-                }
+        let mu = mu_no(i_m);
+        let sx = (1.0 - mu * mu).max(0.0).sqrt();
+        let mut v = Vec::with_capacity(GRADE_MU_S * GRADE_NU);
+        for i_s in 0..GRADE_MU_S {
+            let mu_s = mus_no(i_s);
+            let ss = (1.0 - mu_s * mu_s).max(0.0).sqrt();
+            for i_q in 0..GRADE_NU {
+                let nu = mu * mu_s + sx * ss * nup_no(i_q);
+                v.push(f(r, mu, mu_s, nu));
             }
         }
-    }
-    v
+        v
+    };
+    render_core::paralelo::mapear(&fatias, fatia).into_iter().flatten().collect()
 }
 
 /// Irradiância `E_k(r, μ_s)` da ordem `k` no plano horizontal (hemisfério superior, sem solo).
@@ -392,15 +393,109 @@ fn gera_todas() -> Tabelas {
     t
 }
 
+fn serialize_vec3_f64(out: &mut Vec<u8>, v: &[[f64; 3]]) {
+    for texel in v {
+        for c in texel {
+            out.extend_from_slice(&c.to_le_bytes());
+        }
+    }
+}
+
+fn deserialize_vec3_f64(cursor: &mut &[u8], count: usize) -> Option<Vec<[f64; 3]>> {
+    let bytes_needed = count.checked_mul(24)?;
+    if cursor.len() < bytes_needed {
+        return None;
+    }
+    let (slice, rest) = cursor.split_at(bytes_needed);
+    *cursor = rest;
+    let mut out = Vec::with_capacity(count);
+    for chunk in slice.chunks_exact(24) {
+        let v = [
+            f64::from_le_bytes(chunk[0..8].try_into().ok()?),
+            f64::from_le_bytes(chunk[8..16].try_into().ok()?),
+            f64::from_le_bytes(chunk[16..24].try_into().ok()?),
+        ];
+        if !v[0].is_finite() || !v[1].is_finite() || !v[2].is_finite() {
+            return None;
+        }
+        out.push(v);
+    }
+    Some(out)
+}
+
+fn multiplo_payload_len() -> usize {
+    let n4 = GRADE_R * GRADE_MU * GRADE_MU_S * GRADE_NU;
+    let ne = GRADE_R * GRADE_MU_S;
+    let ng = GRADE_R * GRADE_MU;
+    let total_vec3 = ng + ORDENS_MAX * n4 + ORDENS_MAX * ne + (ORDENS_MAX - 1) * n4 * 2;
+    total_vec3 * 24
+}
+
+fn encode_tabelas(t: &Tabelas) -> Vec<u8> {
+    let mut out = Vec::with_capacity(multiplo_payload_len());
+    serialize_vec3_f64(&mut out, &t.tg);
+    for k in 1..=ORDENS_MAX {
+        serialize_vec3_f64(&mut out, &t.s[k]);
+        serialize_vec3_f64(&mut out, &t.e[k]);
+    }
+    for n in 2..=ORDENS_MAX {
+        serialize_vec3_f64(&mut out, &t.ir[n]);
+        serialize_vec3_f64(&mut out, &t.im[n]);
+    }
+    out
+}
+
+fn decode_tabelas(bytes: &[u8]) -> Option<Tabelas> {
+    let n4 = GRADE_R * GRADE_MU * GRADE_MU_S * GRADE_NU;
+    let ne = GRADE_R * GRADE_MU_S;
+    let ng = GRADE_R * GRADE_MU;
+    let mut cur = bytes;
+    let tg = deserialize_vec3_f64(&mut cur, ng)?;
+    let mut s = vec![Vec::new()];
+    let mut e = vec![Vec::new()];
+    for _ in 1..=ORDENS_MAX {
+        s.push(deserialize_vec3_f64(&mut cur, n4)?);
+        e.push(deserialize_vec3_f64(&mut cur, ne)?);
+    }
+    let mut ir = vec![Vec::new(), Vec::new()];
+    let mut im = vec![Vec::new(), Vec::new()];
+    for _ in 2..=ORDENS_MAX {
+        ir.push(deserialize_vec3_f64(&mut cur, n4)?);
+        im.push(deserialize_vec3_f64(&mut cur, n4)?);
+    }
+    if !cur.is_empty() {
+        return None;
+    }
+    Some(Tabelas { s, e, ir, im, tg })
+}
+
 /// Força o cálculo das tabelas (aquecimento em segundo plano).
 pub fn aquecer() {
     let _ = tabelas();
 }
 
-/// Tabelas (calculadas uma vez por processo).
+/// Tabelas (cache em disco + `OnceLock`, bit-idênticas).
 fn tabelas() -> &'static Tabelas {
     static T: OnceLock<Tabelas> = OnceLock::new();
-    T.get_or_init(gera_todas)
+    T.get_or_init(|| {
+        let expected_bytes = multiplo_payload_len();
+        let cache_dir = crate::tables_disk_cache::disk_cache_enabled()
+            .then(crate::tables_disk_cache::default_cache_dir)
+            .flatten();
+        let ch = crate::tables_disk_cache::multiplo_const_hash();
+        if let Some(dir) = cache_dir.as_deref() {
+            if let Some(bytes) = crate::tables_disk_cache::load_table_bytes(dir, "multiplo", ch, expected_bytes) {
+                if let Some(t) = decode_tabelas(&bytes) {
+                    return t;
+                }
+            }
+        }
+        let t = gera_todas();
+        if let Some(dir) = cache_dir.as_deref() {
+            crate::tables_disk_cache::store_table_bytes(dir, "multiplo", ch, &encode_tabelas(&t));
+        }
+        t
+    })
 }
 
 /// Gera as tabelas do zero (sem cache), para medir tempo e hash em execuções repetidas.

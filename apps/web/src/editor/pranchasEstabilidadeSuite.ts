@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applySheetCommand, makeLevel, migrateProject, serializeProject, projectSheets, sheetOf, viewportIssue, type Id, type Project, type ProjectStore } from '@hestia/model';
+import { applySheetCommand, makeLevel, migrateProject, serializeProject, projectSheets, sheetOf, viewportIssue, type Id, type Project, type ProjectStore, sheetInnerBox } from '@hestia/model';
 import { exportSheetsPdf } from '@hestia/io';
 import { buildBigProject, createSheets, drawIsFinite, drawOf, drawSummary, standardSheetPlans, type BigProjectSpec } from './pranchasFixture.ts';
 import { duplicateSheetCommand, moveViewportAction, resizeViewportAction, setViewportScaleAction, sheetDrawLists, sheetsPdfOf } from './sheetActions.ts';
@@ -158,7 +158,7 @@ export function pranchasEstabilidadeSuite(label: string, spec: BigProjectSpec, l
       store.exec({ type: 'upsertLevel', level: makeLevel({ id: 'lv_vazio', name: 'Vazio', elevation: 99 }) });
       const host = sheetIds[3]!;
       const sheetHost = sheetOf(store.project, host)!;
-      store.exec({ type: 'addViewport', sheetId: host, viewport: { id: 'vp_vazio', view: { kind: 'plan', levelId: 'lv_vazio' }, at: { x: sheetHost.margin + 1, y: sheetHost.margin + 1 }, size: { w: 30, h: 30 }, scale: 100 } });
+      store.exec({ type: 'addViewport', sheetId: host, viewport: { id: 'vp_vazio', view: { kind: 'plan', levelId: 'lv_vazio' }, at: { x: sheetInnerBox(sheetHost).x0 + 1, y: sheetInnerBox(sheetHost).y0 + 1 }, size: { w: 30, h: 30 }, scale: 100 } });
       const lastLevel = 'lv_vazio';
       const idsWith = (pred: (v: ReturnType<typeof sheetOf>) => boolean): Id[] => sheetIds.filter((s) => pred(sheetOf(store.project, s)));
       const nBefore = projectSheets(store.project).reduce((a, s) => a + s.viewports.length, 0);

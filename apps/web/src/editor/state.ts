@@ -47,7 +47,7 @@ export interface FaceStudioState {
  * Quem quiser seguir o sistema ou usar o escuro escolhe no menu Arquivo; a escolha vale só para a sessão.
  */
 export const DEFAULT_THEME: ThemePref = 'light';
-export type DialogKind = 'wallType' | 'floorType' | 'materials' | 'levels' | 'openingType' | 'start' | 'shortcuts' | 'shortcutsConfig' | 'about' | 'schedule' | 'floorSchedule' | 'slabType' | 'slabSchedule' | 'ceilingType' | 'ceilingSchedule' | 'roofType' | 'roofSchedule' | 'stairType' | 'stairSchedule' | 'rampType' | 'guardaCorpoType' | 'massSecoes' | 'normaGuardaCorpo' | 'rampSchedule' | 'guardaCorpoSchedule' | 'openingSchedule' | 'vegetacaoSchedule' | 'graphicsVisibility' | 'projections' | 'filledRegionTypes' | 'disciplineConfig' | 'lineWeights' | 'lineStyles' | 'dxfLayers' | 'sheet' | 'addView' | 'renumberSheets' | 'revision' | 'publish' | 'roomSchedule' | 'roomCategories' | 'cotasAuto' | 'dimensionFamilies' | 'tagFamilies' | 'roomLabelFamilies' | 'tagAll' | 'renumerarMarcas' | 'textFamilies' | 'spotFamilies' | 'revisionCloudFamilies' | 'northArrowFamilies' | 'terrainTypes' | 'terrainContourFamilies' | 'terrainSpotFamilies' | 'lotFamilies' | 'moveLevel' | 'levelMoveConflict' | 'gridType' | 'units' | 'dimensions' | 'hostedLoss' | 'confirmacao' | 'roofStep' | 'alerta' | 'areaMerge' | 'importCad' | 'manageCad' | 'redeDiagnostico' | 'circuitos' | 'quantitativosEletricos' | 'quantitativosHidraulicos' | 'quadroDeCargas' | 'diagramaUnifilar' | 'sistemas' | 'etiquetasMep' | 'notasProjeto' | 'tabelasDimensionamento' | 'pecasDoTipo' | 'aparelhoSanitario' | 'experimentos' | 'optionalComponents' | 'selectLevels' | 'updatePrompt' | 'salvarSemPasta' | 'externalTools' | 'collab' | 'columnType' | 'beamType' | 'footingType' | 'pileType' | 'columnSchedule' | 'beamSchedule' | 'footingSchedule' | 'massSchedule' | 'massPisos' | 'massParedes' | 'wallTilt' | null | 'pluginDialog' | 'pluginManager' | 'pluginResult' | 'pluginBatchPreview' | 'pluginSchedule' | 'importFurniture' /* SUPLEMENTOS: diálogos de suplemento */ | 'penSets' | 'guia' | 'stampEditor' | 'sheetTemplates' | 'sheetLayout';
+export type DialogKind = 'wallType' | 'floorType' | 'materials' | 'levels' | 'openingType' | 'start' | 'shortcuts' | 'shortcutsConfig' | 'about' | 'schedule' | 'floorSchedule' | 'slabType' | 'slabSchedule' | 'ceilingType' | 'ceilingSchedule' | 'roofType' | 'roofSchedule' | 'stairType' | 'stairSchedule' | 'rampType' | 'guardaCorpoType' | 'massSecoes' | 'normaGuardaCorpo' | 'rampSchedule' | 'guardaCorpoSchedule' | 'openingSchedule' | 'vegetacaoSchedule' | 'graphicsVisibility' | 'projections' | 'filledRegionTypes' | 'disciplineConfig' | 'lineWeights' | 'lineStyles' | 'dxfLayers' | 'sheet' | 'addView' | 'renumberSheets' | 'revision' | 'publish' | 'roomSchedule' | 'roomCategories' | 'cotasAuto' | 'dimensionFamilies' | 'tagFamilies' | 'roomLabelFamilies' | 'tagAll' | 'renumerarMarcas' | 'textFamilies' | 'spotFamilies' | 'revisionCloudFamilies' | 'northArrowFamilies' | 'terrainTypes' | 'terrainContourFamilies' | 'terrainSpotFamilies' | 'lotFamilies' | 'moveLevel' | 'levelMoveConflict' | 'gridType' | 'units' | 'dimensions' | 'hostedLoss' | 'confirmacao' | 'roofStep' | 'alerta' | 'areaMerge' | 'importCad' | 'manageCad' | 'redeDiagnostico' | 'circuitos' | 'quantitativosEletricos' | 'quantitativosHidraulicos' | 'quadroDeCargas' | 'diagramaUnifilar' | 'sistemas' | 'etiquetasMep' | 'notasProjeto' | 'tabelasDimensionamento' | 'pecasDoTipo' | 'aparelhoSanitario' | 'experimentos' | 'optionalComponents' | 'selectLevels' | 'updatePrompt' | 'salvarSemPasta' | 'externalTools' | 'collab' | 'columnType' | 'beamType' | 'footingType' | 'pileType' | 'columnSchedule' | 'beamSchedule' | 'footingSchedule' | 'massSchedule' | 'massPisos' | 'massParedes' | 'wallTilt' | null | 'pluginDialog' | 'pluginManager' | 'pluginResult' | 'pluginBatchPreview' | 'pluginSchedule' | 'importFurniture' /* SUPLEMENTOS: diálogos de suplemento */ | 'penSets' | 'guia' | 'stampEditor' | 'sheetTemplates' | 'sheetLayout' | 'titleData';
 
 export interface UiState {
   tool: ToolId;
@@ -141,7 +141,7 @@ export interface UiState {
   /** Alvos personalizados arrastados pela alça azul das cotas temporárias (`${dimKey}` → alvo). */
   dimTargets: Record<string, DimCustomTarget>;
   /** Escolha de nova referência de uma ponta de cota permanente (Shift+clique na alça): o próximo clique na planta é o alvo. */
-  dimRefPick: { dimId: string; slot: 'a' | 'b' } | null;
+  dimRefPick: { dimId: string; slot: 'a' | 'b' } | null; direcaoPick: Id | null;
   /** Família que o diálogo de famílias abre selecionada (botão "Editar família…" da cota); some ao abrir. */
   dimFamilyFocus: string | null;
   tagFamilyFocus: string | null;
@@ -474,7 +474,7 @@ export const useUi = create<UiState>(() => ({
   previewTick: 0,
   dimOverrides: {},
   dimTargets: {},
-  dimRefPick: null,
+  dimRefPick: null, direcaoPick: null,
   dimFamilyFocus: null,
   tagFamilyFocus: null,
   dimsSuspendedVersion: null,

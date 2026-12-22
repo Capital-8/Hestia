@@ -4,6 +4,7 @@ import { marcasIguaisDoElemento } from '@hestia/render';
 import { editor, useProject } from '../../editor/controller.ts';
 import { abrirDetalheEstrutural, colocarDetalheNaPrancha, mostrarNoModelo } from '../../editor/detalhamentoAcoes.ts';
 import { assinarDetalhamento, gerarDetalhe, notificarDetalhamento, versaoDetalhamento, type TipoDetalhamento } from '../../editor/detalhamentoEstrutural.ts';
+import { dragDetalhe } from './arraste.ts';
 import { atualizarEmLote, type Lote } from '../../editor/detalhamentoLote.ts';
 import { arvoreDeDetalhamento, type CategoriaDetalhamento, type GrupoCategoria, type LinhaDetalhamento } from '../../editor/detalhamentoNavegador.ts';
 import { idDoNivel, idDoResumo, RESUMOS } from '../../editor/detalhamentoVirtual.ts';
@@ -84,6 +85,7 @@ function LinhaNode({ linha }: { linha: LinhaDetalhamento }): ReactElement {
       mark={marcaDaDisciplina(p, 'estrutura')}
       title={linha.marcas.join(', ')}
       onOpen={abrir}
+      drag={dragDetalhe(linha.id, linha.rotulo)}
       menu={[
         { label: t('btn_open'), run: abrir },
         { label: t('det031_mostrar_modelo'), run: () => { mostrarNoModelo(linha.ids); } },
@@ -162,7 +164,7 @@ function NodeVirtual({ id, rotulo, icone }: { id: Id; rotulo: string; icone: str
   const { t } = useT();
   const ativo = useUi((s) => s.view === 'detalhe' && s.detalheElementId === id);
   const abrir = (): void => abrirDetalheEstrutural(id);
-  return <Node id={`det:${id}`} label={rotulo} icon={icone} bold={ativo} onOpen={abrir} menu={[{ label: t('btn_open'), run: abrir }]} />;
+  return <Node id={`det:${id}`} label={rotulo} icon={icone} bold={ativo} onOpen={abrir} drag={dragDetalhe(id, rotulo)} menu={[{ label: t('btn_open'), run: abrir }]} />;
 }
 
 function CategoriaNode({ grupo, filtrando, controle }: { grupo: GrupoCategoria; filtrando: boolean; controle: ControleDeLote }): ReactElement {
@@ -214,6 +216,7 @@ export function DetalhamentosTree(): ReactElement {
     lote,
     atualizarTodos: (grupo, linhas) => {
       loteRef.current?.cancelar();
+      const porId = new Map(linhas.map((l) => [l.id, l.rotulo]));
       const ids = linhas.filter((l) => l.estado === 'desatualizado').map((l) => l.id);
       setLote({ grupo, feitos: 0, total: ids.length });
       const novo = atualizarEmLote(editor.store, ids, lang, (feitos, total) => {
@@ -224,6 +227,10 @@ export function DetalhamentosTree(): ReactElement {
         if (loteRef.current !== novo) return;
         loteRef.current = null;
         setLote(null);
+        if (novo.falhas.length > 0) {
+          const marcas = novo.falhas.map((id) => porId.get(id) ?? id).join(', ');
+          useUi.setState({ status: { key: 'det031_lote_falhas', args: { marcas } } });
+        }
       });
     },
     parar: () => {
