@@ -106,12 +106,18 @@ Todas as texturas deste diretório são assets botânicos procedurais gerados es
 | `folha_araucaria.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
 | `folha_araucaria_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
 | `folha_araucaria_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_araucaria_copa.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_araucaria_copa_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_araucaria_copa_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
 | `folha_bordo.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
 | `folha_bordo_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
 | `folha_bordo_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
 | `folha_carvalho.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
 | `folha_carvalho_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
 | `folha_carvalho_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_carvalho_copa.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_carvalho_copa_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_carvalho_copa_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
 | `folha_chorao.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
 | `folha_chorao_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
 | `folha_chorao_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
@@ -162,6 +168,9 @@ Todas as texturas deste diretório são assets botânicos procedurais gerados es
 | `tronco_araucaria.jpg` | Albedo Bark | 1024×1024 | `JPG` | CC0 1.0 Universal |
 | `tronco_araucaria_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
 | `tronco_araucaria_roughness.jpg` | Roughness | 1024×1024 | `JPG` | CC0 1.0 Universal |
+| `tronco_araucaria_cinza.jpg` | Albedo Bark | 1024×1024 | `JPG` | CC0 1.0 Universal |
+| `tronco_araucaria_cinza_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `tronco_araucaria_cinza_roughness.jpg` | Roughness | 1024×1024 | `JPG` | CC0 1.0 Universal |
 | `tronco_coqueiro.jpg` | Albedo Bark | 1024×1024 | `JPG` | CC0 1.0 Universal |
 | `tronco_coqueiro_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
 | `tronco_coqueiro_roughness.jpg` | Roughness | 1024×1024 | `JPG` | CC0 1.0 Universal |

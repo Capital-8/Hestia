@@ -42,6 +42,10 @@ export interface Cartao {
   /** Centro usado para as normais de volume (a copa sombreia como massa, não como chapas soltas). */
   centro: Vec3;
   volume: number;
+  /** Só dois triângulos, dobrados na diagonal (copas com muitas cartelas). */
+  diagonal?: boolean;
+  /** A frente da cartela olha para fora da massa: o verso não vira a normal para longe de quem vê. */
+  paraFora?: boolean;
 }
 
 export class ConstrutorNovas extends ConstrutorMalha {
@@ -67,7 +71,8 @@ export class ConstrutorNovas extends ConstrutorMalha {
     let r = norm3(sub3(k.lado, scale3(f, k.lado[0] * f[0] + k.lado[1] * f[1] + k.lado[2] * f[2])));
     if (len3(sub3(k.lado, scale3(f, 0))) < 1e-6) r = [1, 0, 0];
     let up = norm3(cross3(r, f));
-    if (up[2] < 0) {
+    const fora = k.paraFora ? sub3(k.c, k.centro) : ([0, 0, 1] as Vec3);
+    if (up[0] * fora[0] + up[1] * fora[1] + up[2] * fora[2] < 0) {
       up = scale3(up, -1);
       r = scale3(r, -1);
     }
@@ -89,6 +94,15 @@ export class ConstrutorNovas extends ConstrutorMalha {
       return;
     }
     const asa = scale3(up, hw * 0.34);
+    if (k.diagonal) {
+      const a = v(add3(base, scale3(r, -hw)), u0, v0, 0.35);
+      const b = v(add3(add3(base, scale3(r, hw)), asa), u1, v0, 0.35);
+      const c = v(add3(ponta, scale3(r, hw)), u1, v1, 1);
+      const d = v(add3(add3(ponta, scale3(r, -hw)), asa), u0, v1, 1);
+      this.tri(k.slot, a, b, c);
+      this.tri(k.slot, a, c, d);
+      return;
+    }
     const bl = v(add3(add3(base, scale3(r, -hw * 0.94)), asa), u0, v0, 0.35);
     const bc = v(base, um, v0, 0.35);
     const br = v(add3(add3(base, scale3(r, hw * 0.94)), asa), u1, v0, 0.35);

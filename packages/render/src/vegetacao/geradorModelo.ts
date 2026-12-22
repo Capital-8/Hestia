@@ -128,7 +128,8 @@ function suavizar(nos: No[], fixos: number, vezes: number): void {
 
 function desenharGalhos(m: ConstrutorModelo, nos: No[], pe: number): void {
   const lod = m.b.lod;
-  const minimo = lod === 0 ? 0 : lod === 1 ? 0.018 : 0.04;
+  // as pontas mais finas ficam escondidas dentro das cartelas: não gastam triângulos
+  const minimo = lod === 0 ? 0.015 : lod === 1 ? 0.025 : 0.015;
   const inicios: [number, number][] = [[-1, 0]];
   while (inicios.length > 0) {
     const [pai, ini] = inicios.pop()!;
@@ -144,7 +145,7 @@ function desenharGalhos(m: ConstrutorModelo, nos: No[], pe: number): void {
     for (;;) {
       const n = nos[k]!;
       const fim = n.filhos.length === 0;
-      const salto = lod === 0 ? 1 : lod === 1 ? 2 : 3;
+      const salto = lod === 0 ? (n.r > 0.05 ? 1 : 3) : lod === 1 ? (n.r > 0.05 ? 2 : 4) : 12;
       if (conta % salto === 0 || fim || n.filhos.length > 1) {
         pts.push(n.p);
         rads.push(n.r);
@@ -156,7 +157,7 @@ function desenharGalhos(m: ConstrutorModelo, nos: No[], pe: number): void {
       k = maior;
     }
     const r0 = rads[0]!;
-    const cheio = r0 > 0.3 ? 20 : r0 > 0.12 ? 11 : r0 > 0.045 ? 7 : r0 > 0.018 ? 5 : 3;
+    const cheio = r0 > 0.3 ? 14 : r0 > 0.12 ? 8 : r0 > 0.05 ? 5 : 3;
     m.tubo(pts, rads, lod === 0 ? cheio : Math.max(3, Math.round(cheio * (lod === 1 ? 0.65 : 0.4))), pai < 0 ? pe : 0, ini * 0.37);
   }
 }
@@ -168,8 +169,17 @@ const QUADROS: readonly (readonly [number, number, number, number])[] = [
   [0.504, 0.504, 0.996, 0.996],
 ];
 
-/** Carvalho adulto: tronco curto e grosso, pernadas pesadas quase horizontais e copa larga feita de várias massas. */
-export function construirCarvalhoModelo(b: ConstrutorNovas, H: number, D: number, raio: number, rngDe: (chave: number) => () => number): void {
+interface Esqueleto {
+  nos: No[];
+  lobos: Lobo[];
+}
+
+/** O esqueleto é o mesmo nos três níveis de detalhe e a colonização é a parte cara: o último fica guardado. */
+let ultimoCarvalho: { chave: string; e: Esqueleto } | undefined;
+
+function esqueletoCarvalho(H: number, D: number, raio: number, rngDe: (chave: number) => () => number): Esqueleto {
+  const chave = `${H}|${D}|${raio}|${rngDe(1)()}`;
+  if (ultimoCarvalho?.chave === chave) return ultimoCarvalho.e;
   const R = D * 0.5;
   const rng = rngDe(1);
   // massas da copa: anel baixo e largo, anel do meio e coroa, todas de tamanho e altura diferentes
@@ -178,16 +188,18 @@ export function construirCarvalhoModelo(b: ConstrutorNovas, H: number, D: number
     lobos.push({ c: [Math.cos(az) * rad, Math.sin(az) * rad, z], r: [r, r, r * achata] });
   };
   const giro = rng() * 6.28;
-  // muitas massas médias sob uma cúpula larga e baixa: contorno irregular, com vãos entre elas
-  const n0 = 44;
+  // massas de tamanhos bem diferentes sob uma cúpula baixa; o raio varia com a direção (contorno irregular, com vãos)
+  const n0 = 40;
   for (let i = 0; i < n0; i++) {
     const q = Math.sqrt((i + 0.6) / n0);
-    const rad = R * 0.88 * q * (0.9 + 0.16 * rng());
-    const cupula = Math.sqrt(Math.max(0, 1 - (0.9 * q) ** 2));
-    const topo = 0.3 + 0.58 * cupula;
-    const meio = 0.34 + (topo - 0.34) * (0.25 + 0.35 * rng());
-    const z = H * (i % 5 < 2 && q > 0.3 ? meio : topo - 0.05 * rng());
-    massa(giro + i * OURO + (rng() - 0.5) * 0.3, rad, z, R * (0.17 + 0.08 * rng()), 0.62);
+    const az = giro + i * OURO + (rng() - 0.5) * 0.45;
+    const perfil = 1 + 0.16 * Math.sin(az * 2 + giro) + 0.11 * Math.sin(az * 3 + 1.7);
+    const rad = R * 0.9 * q * perfil * (0.85 + 0.28 * rng());
+    const cupula = Math.sqrt(Math.max(0, 1 - (0.92 * q) ** 2));
+    const topo = 0.3 + 0.56 * cupula + 0.07 * (rng() - 0.5);
+    const meio = 0.27 + (topo - 0.27) * (0.15 + 0.4 * rng());
+    const z = H * (i % 5 < 2 && q > 0.3 ? meio : topo);
+    massa(az, rad, z, R * (0.13 + 0.15 * rng() * rng() + 0.03 * (1 - q)), 0.6);
   }
 
   const pontos: Vec3[] = [];
@@ -197,37 +209,56 @@ export function construirCarvalhoModelo(b: ConstrutorNovas, H: number, D: number
       const d = dirDe(rng() * 6.283, Math.asin(2 * rng() - 1));
       const q = Math.pow(rng(), 0.42);
       if (d[2] < -0.35 && q > 0.7) continue; // por baixo a copa é mais aberta
-      pontos.push([l.c[0] + d[0] * l.r[0] * q, l.c[1] + d[1] * l.r[1] * q, l.c[2] + d[2] * l.r[2] * q]);
+      const z = l.c[2] + d[2] * l.r[2] * q;
+      if (z > H * 0.23) pontos.push([l.c[0] + d[0] * l.r[0] * q, l.c[1] + d[1] * l.r[1] * q, z]);
     }
   }
 
   const passo = D * 0.021;
   const nos: No[] = [];
-  const alturaFuste = H * 0.16;
+  const alturaFuste = H * 0.13;
   const nf = Math.max(3, Math.round(alturaFuste / passo));
   for (let i = 0; i <= nf; i++) {
     const t = i / nf;
     nos.push({ p: [Math.sin(t * 2.4) * raio * 0.2, Math.sin(t * 1.7 + 1) * raio * 0.25 - raio * 0.21, alturaFuste * t - (i === 0 ? 0.12 : 0)], pai: i - 1, filhos: i < nf ? [i + 1] : [], r: 0 });
   }
-  // sete pernadas pesadas, longas e tortuosas abrem cedo do fuste; a colonização continua a partir delas
+  // sete pernadas pesadas, longas e tortas abrem cedo do fuste, com cotovelos; a colonização continua a partir delas
   const rp = rngDe(5);
+  const pernadas: { nos: number[]; r: number }[] = [];
   for (let i = 0; i < 7; i++) {
     let pai = nf - (i % 3);
     const az = giro + i * OURO + (rp() - 0.5) * 0.4;
     const deitada = i < 5;
-    const n = (deitada ? 13 : 8) + Math.floor(rp() * 4);
-    let a = az;
+    const n = (deitada ? 14 : 8) + Math.floor(rp() * 4);
+    const ramo: number[] = [];
+    let desvio = 0;
+    let queda = 0;
     for (let k = 0; k < n; k++) {
-      a = az + Math.sin(k * 0.75 + i * 1.9) * 0.42;
-      const elev = (deitada ? (k < 4 ? 0.7 : 0.24) : 1.15) + Math.sin(k * 0.95 + i * 2.3) * (k < 3 ? 0.08 : 0.34);
+      // cotovelo a cada três passos: a direção muda de vez, não em curva regular
+      if (k % 3 === 0) {
+        desvio = (rp() - 0.5) * 1.5;
+        queda = (rp() - 0.5) * (k < 3 ? 0.2 : 0.6);
+      }
+      const elev = Math.max(-0.08, (deitada ? (k < 4 ? 0.55 : 0.18) : 1.0) + queda);
       nos[pai]!.filhos.push(nos.length);
-      nos.push({ p: add3(nos[pai]!.p, scale3(dirDe(a, elev), passo)), pai, filhos: [], r: 0 });
+      nos.push({ p: add3(nos[pai]!.p, scale3(dirDe(az + desvio, elev), passo)), pai, filhos: [], r: 0 });
       pai = nos.length - 1;
+      ramo.push(pai);
     }
+    pernadas.push({ nos: ramo, r: raio * (deitada ? 0.5 - 0.04 * (i % 3) : 0.36) });
   }
   colonizar(nos, pontos, passo, D * 0.16, passo * 1.35, 0.03, rngDe(2));
   engrossar(nos, 0.008, raio, 2.45);
-  suavizar(nos, nf, 2);
+  for (const p of pernadas) p.nos.forEach((k, j) => (nos[k]!.r = Math.max(nos[k]!.r, p.r * Math.pow(1 - j / p.nos.length, 0.85) + 0.03)));
+  suavizar(nos, nf, 1);
+  const e: Esqueleto = { nos, lobos };
+  ultimoCarvalho = { chave, e };
+  return e;
+}
+
+/** Carvalho adulto: tronco curto e grosso, pernadas pesadas e tortas e copa larga, baixa e irregular. */
+export function construirCarvalhoModelo(b: ConstrutorNovas, H: number, D: number, raio: number, rngDe: (chave: number) => () => number): void {
+  const { nos, lobos } = esqueletoCarvalho(H, D, raio, rngDe);
 
   const m = new ConstrutorModelo(b);
   desenharGalhos(m, nos, 0.75);
@@ -246,7 +277,7 @@ export function construirCarvalhoModelo(b: ConstrutorNovas, H: number, D: number
     m.tubo(pts, rads, b.lod === 0 ? 8 : b.lod === 1 ? 5 : 3);
   }
 
-  folhagem(b, nos, lobos, D * 0.032, 9, H * 0.24, rngDe);
+  folhagem(b, nos, lobos, D * 0.043, 6.1, H * 0.19, rngDe);
 }
 
 /** Raminhos presos aos galhos finos; a normal segue a massa e o quadrante segue a profundidade (oclusão própria). */
@@ -270,7 +301,7 @@ function folhagem(b: ConstrutorNovas, nos: No[], lobos: Lobo[], tam: number, por
     if (q > 1.3) return; // galho de passagem, fora das massas: fica nu
     const baixo = (melhor.c[2] - no.p[2]) / melhor.r[2];
     const luz = q - 0.45 * Math.max(0, baixo) + 0.1;
-    for (let k = 0; k < porNo; k++) {
+    for (let k = 0; k < Math.floor(porNo) + (i % 5 < (porNo % 1) * 5 ? 1 : 0); k++) {
       // todos os sorteios acontecem em todos os níveis: o raminho que fica é o mesmo
       const [s1, s2, s3, s4, s5, s6] = [rng(), rng(), rng(), rng(), rng(), rng()];
       if (s6 > fracao) continue;
@@ -292,7 +323,8 @@ function folhagem(b: ConstrutorNovas, nos: No[], lobos: Lobo[], tam: number, por
           larg: comp * 1.05,
           uv: QUADROS[sombra > 0.78 ? (s5 > 0.5 ? 0 : 1) : sombra > 0.5 ? 2 : 3]!,
           centro: [melhor.c[0], melhor.c[1], melhor.c[2] - melhor.r[2] * 0.5],
-          volume: 0.7,
+          volume: 0.42,
+          diagonal: true,
         },
         escala,
       );
@@ -313,8 +345,8 @@ export function construirAraucariaModelo(b: ConstrutorNovas, H: number, D: numbe
 
   const tufo = (c: Vec3, eixoRamo: Vec3, r: number, luz: number, semente: number): void => {
     const q = rngDe(1000 + semente);
-    const total = 26;
-    const fracao = lod === 0 ? 1 : lod === 1 ? 0.45 : 0.18;
+    const total = 36;
+    const fracao = lod === 0 ? 1 : lod === 1 ? 0.4 : 0.16;
     for (let k = 0; k < total; k++) {
       const [a, e, s, g, u] = [q(), q(), q(), q(), q()];
       if (((k * 11) % total) / total >= fracao) continue;
@@ -335,28 +367,30 @@ export function construirAraucariaModelo(b: ConstrutorNovas, H: number, D: numbe
           uv: QUADROS[claro > 0.72 ? (u > 0.5 ? 0 : 1) : claro > 0.4 ? 2 : 3]!,
           centro: [c[0], c[1], c[2] - r * 0.5],
           volume: 0.78,
+          diagonal: true,
         },
-        lod === 0 ? 1 : lod === 1 ? 1.25 : 1.7,
+        lod === 0 ? 1 : lod === 1 ? 1.35 : 1.9,
       );
     }
   };
 
-  const niveis = 7;
+  const niveis = 6;
   let semente = 0;
   for (let w = 0; w < niveis; w++) {
     const t = w / (niveis - 1);
-    const z0 = H * (0.66 + 0.25 * t);
-    const ramos = 5 + (w % 3);
+    // copa em taça achatada: os ramos de baixo são longos e sobem na ponta até quase a altura do topo
+    const z0 = H * (0.71 + 0.2 * t);
+    const ramos = 5 + (w % 2);
     const giro = rng() * 6.283;
     for (let i = 0; i < ramos; i++) {
       const az = giro + (i / ramos) * 6.283 + (rng() - 0.5) * 0.35;
-      const comp = R * (0.9 - 0.42 * t) * (0.78 + 0.26 * rng());
-      const sobe = H * (0.045 + 0.02 * rng()) * (1 + 0.5 * t);
-      const reto = comp * (0.06 + 0.42 * t);
+      const comp = R * (0.92 - 0.36 * t * t) * (0.86 + 0.2 * rng());
+      const sobe = H * (0.1 - 0.07 * t) * (0.7 + 0.55 * rng());
+      const reto = comp * (0.02 + 0.1 * t);
       const o = eixo(z0 + (rng() - 0.5) * 0.3);
       const no = (s: number): Vec3 => {
         const a = az + Math.sin(s * 2.6 + i) * 0.08;
-        return [o[0] + Math.cos(a) * comp * s, o[1] + Math.sin(a) * comp * s, o[2] + reto * s + sobe * Math.pow(s, 2.8)];
+        return [o[0] + Math.cos(a) * comp * s, o[1] + Math.sin(a) * comp * s, o[2] + reto * s + sobe * Math.pow(s, 3.2)];
       };
       const rb = raio * (0.26 - 0.08 * t);
       const nP = lod === 0 ? 9 : lod === 1 ? 5 : 3;
@@ -370,9 +404,9 @@ export function construirAraucariaModelo(b: ConstrutorNovas, H: number, D: numbe
         const d = norm3([Math.cos(az + lado * 1.0), Math.sin(az + lado * 1.0), 0.45 + 0.35 * rng()]);
         const fim = add3(p, scale3(d, lado === 0 ? c0 * 0.35 : c0));
         if (lod < 2) m.tubo([p, add3(mix3(p, fim, 0.55), [0, 0, -c0 * 0.07]), fim], [rb * 0.45, rb * 0.38, rb * 0.28], lod === 0 ? 5 : 3);
-        tufo(fim, d, R * (0.115 + 0.03 * rng()), 0.5 + 0.15 * t, semente++);
+        tufo(fim, d, R * (0.122 + 0.032 * rng()), 0.5 + 0.15 * t, semente++);
       }
     }
   }
-  for (let k = 0; k < 6; k++) tufo(add3(eixo(H * 0.94), scale3(dirDe(k * 1.05, 0.4), R * 0.14)), [0, 0, 1], R * 0.14, 0.65, semente++);
+  for (let k = 0; k < 6; k++) tufo(add3(eixo(H * 0.93), scale3(dirDe(k * 1.05, 0.2), R * 0.2)), [0, 0, 1], R * 0.15, 0.65, semente++);
 }

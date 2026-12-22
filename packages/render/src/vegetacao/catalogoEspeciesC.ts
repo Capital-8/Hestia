@@ -65,11 +65,11 @@ function especie(d: Dados): EspecieVegetacao {
 
 /** Terceiro grupo: as árvores mais usadas em projeto, a araucária e o coqueiro. */
 export const ESPECIES_GRUPO_C: readonly EspecieVegetacao[] = [
-  especie({ id: 'araucaria', cientifico: 'Araucaria angustifolia', h: 18, min: 8, max: 35, copa: 13, tronco: 0.7, folha: 'araucaria_copa', casca: 'araucaria', cascaTint: '#d3d6cc', subsup: 0.2, rug: 0.8, corte: 0.34, vento: 0.45, cor: '#2f5d3a', simbolo: 'araucaria' }),
+  especie({ id: 'araucaria', cientifico: 'Araucaria angustifolia', h: 18, min: 8, max: 35, copa: 13, tronco: 0.7, folha: 'araucaria_copa', casca: 'araucaria_cinza', subsup: 0.2, rug: 0.8, corte: 0.34, vento: 0.45, cor: '#2f5d3a', simbolo: 'araucaria' }),
   especie({ id: 'flamboyant', cientifico: 'Delonix regia', h: 9, min: 4, max: 15, copa: 12, tronco: 0.55, folha: 'flamboyant', flor: 'flamboyant', casca: 'liso', cor: '#d5481f' }),
   especie({ id: 'sibipiruna', cientifico: 'Cenostigma pluviosum', h: 11, min: 5, max: 18, copa: 10, tronco: 0.5, folha: 'sibipiruna', flor: 'sibipiruna', casca: 'rugoso', cor: '#7f9a2e' }),
   especie({ id: 'jacaranda_mimoso', cientifico: 'Jacaranda mimosifolia', h: 10, min: 5, max: 15, copa: 8.5, tronco: 0.42, folha: 'jacaranda', flor: 'jacaranda', casca: 'rugoso', cascaTint: '#f4ece0', cor: '#8272c4' }),
-  especie({ id: 'carvalho', cientifico: 'Quercus robur', h: 15, min: 6, max: 30, copa: 25, tronco: 1.5, folha: 'carvalho_copa', casca: 'rugoso', subsup: 0.18, rug: 0.86, vento: 0.6, cor: '#4c7a2c' }),
+  especie({ id: 'carvalho', cientifico: 'Quercus robur', h: 15, min: 6, max: 30, copa: 25, tronco: 1.5, folha: 'carvalho_copa', casca: 'rugoso', subsup: 0.36, rug: 0.86, vento: 0.6, cor: '#4c7a2c' }),
   especie({ id: 'eucalipto', cientifico: 'Eucalyptus globulus', h: 20, min: 8, max: 40, copa: 7, tronco: 0.48, folha: 'eucalipto', casca: 'eucalipto', vento: 0.95, cor: '#6f9478' }),
   especie({ id: 'mangueira', cientifico: 'Mangifera indica', h: 11, min: 4, max: 22, copa: 11, tronco: 0.7, folha: 'mangueira', casca: 'rugoso', capitel: 'manga_casca', rug: 0.32, vento: 0.6, cascaTint: '#d8cfc4', cor: '#2f6428' }),
   especie({ id: 'salgueiro_chorao', cientifico: 'Salix babylonica', h: 9, min: 4, max: 18, copa: 9, tronco: 0.55, folha: 'chorao', casca: 'rugoso', vento: 1.15, cor: '#7f9c3c', simbolo: 'pendente' }),
