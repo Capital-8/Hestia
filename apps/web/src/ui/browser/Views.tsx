@@ -854,6 +854,7 @@ export function SheetsTree(): ReactElement {
             }
           },
         },
+        { label: t('selo_data_open'), run: () => useUi.setState({ dialog: 'titleData', dialogArg: null }) },
         { label: t('prn29_sheet_templates'), run: () => useUi.setState({ dialog: 'sheetTemplates', dialogArg: null }) },
         { label: t('prn29_stamp_editor'), run: () => useUi.setState({ dialog: 'stampEditor', dialogArg: null }) },
         { label: t('cvn_br_renumber_sheets'), disabled: sheets.length === 0, run: () => useUi.setState({ dialog: 'renumberSheets', dialogArg: null }) },

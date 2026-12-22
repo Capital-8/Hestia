@@ -367,6 +367,7 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
       return 'Excluir vista da prancha';
     case 'setSheetOrder':
       return 'Reordenar pranchas';
+    case 'setTitleData':
     case 'upsertStampTemplate':
       return 'Salvar modelo de carimbo';
     case 'removeStampTemplate':

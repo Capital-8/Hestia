@@ -70,6 +70,8 @@ export interface FolhaEntrada {
   orientation?: SheetOrientation;
   margem?: number;
   margin?: number;
+  /** Margem por lado; vence `margem`/`margin`. */
+  margens?: { left: number; right: number; top: number; bottom: number };
   paperMm?: { w: number; h: number };
   /** Tamanho final já orientado (mm); vence `formato`/`paperMm`. */
   larguraMm?: number;
@@ -196,7 +198,8 @@ function normalizarFolha(folha: FolhaEntrada): { inner: Caixa; selo: RetanguloMm
     altura = orientacao === 'landscape' ? base.w : base.h;
   }
   const margem = Number.isFinite(folha.margem) ? Math.max(0, folha.margem!) : Number.isFinite(folha.margin) ? Math.max(0, folha.margin!) : 10;
-  const inner: Caixa = { x0: margem, y0: margem, x1: largura - margem, y1: altura - margem };
+  const lados = folha.margens ?? { left: margem, right: margem, top: margem, bottom: margem };
+  const inner: Caixa = { x0: lados.left, y0: lados.bottom, x1: largura - lados.right, y1: altura - lados.top };
   const seloEntrada = folha.selo === undefined ? folha.stamp : folha.selo;
   let selo: RetanguloMm | null;
   if (seloEntrada === null) {

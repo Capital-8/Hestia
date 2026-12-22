@@ -472,7 +472,7 @@ export function gerarPranchas(base: Project): { project: Project; pranchas: Pran
     }
   };
   const folha = (numero: string, nome: string, size: Sheet['size'], orientation: Sheet['orientation']): string => {
-    const sh = { ...newSheet(store.project, HOJE), number: numero, name: nome, size, orientation, discipline: 'Estrutura' };
+    const sh = { ...newSheet(store.project, HOJE), margins: undefined, number: numero, name: nome, size, orientation, discipline: 'Estrutura' };
     store.exec({ type: 'addSheet', sheet: sh });
     return sh.id;
   };

@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { listarOpcoesQuadroDeCargas } from '@hestia/engine';
-import { areaPlansOf, planViewsOfLevel, sheetDimsMm, type Project, type Sheet, type SheetViewSource } from '@hestia/model';
+import { areaPlansOf, planViewsOfLevel, sheetDimsMm, type Project, type Sheet, type SheetViewSource, sheetInnerBox } from '@hestia/model';
 import { prefetchViewportParts } from '@hestia/render';
 import { useI18n } from '../../editor/i18n.ts';
 import { dragPlacement } from '../../editor/sheetInsert.ts';
@@ -42,7 +42,8 @@ export function useSheetPrefetch(project: Project, sheet: Sheet | null): void {
     window.addEventListener('keydown', touch, true);
     const queue = draggableViews(project);
     const lang = useI18n.getState().lang;
-    const inner = { x: sheet.margin, y: sheet.margin };
+    const box = sheetInnerBox(sheet);
+    const inner = { x: box.x0, y: box.y0 };
     const paperH = sheetDimsMm(sheet).h;
     const step = (): void => {
       if (!alive) return;

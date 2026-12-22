@@ -84,11 +84,11 @@ describe('arrastar um item de Detalhamentos para a prancha', () => {
     const sheet = folha(s, 'A4');
     const prep = bloco(prepararArraste(s.project, sheet, 'c1', 'pt'));
     expect(prep.formato).toBeDefined();
-    soltarDetalhe(s, sheet.id, prep, { x: 10, y: 10 }, 'pt');
+    soltarDetalhe(s, sheet.id, prep, { x: 30, y: 10 }, 'pt');
     expect(sheetOf(s.project, sheet.id)!.size).toBe(prep.formato);
     s.undo();
     expect(sheetOf(s.project, sheet.id)!.size).toBe('A4');
-    s.exec({ type: 'addViewport', sheetId: sheet.id, viewport: { id: 'v0', view: { kind: 'plan', levelId: 'lv_0' }, at: { x: 10, y: 10 }, size: { w: 40, h: 40 }, scale: 500 } });
+    s.exec({ type: 'addViewport', sheetId: sheet.id, viewport: { id: 'v0', view: { kind: 'plan', levelId: 'lv_0' }, at: { x: 30, y: 10 }, size: { w: 40, h: 40 }, scale: 500 } });
     expect(prepararArraste(s.project, sheetOf(s.project, sheet.id)!, 'c1', 'pt').tipo).toBe('naoCabe');
   });
 });

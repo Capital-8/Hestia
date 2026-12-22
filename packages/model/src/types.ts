@@ -19,7 +19,7 @@ import type { Localizacao } from './localizacao.ts';
 import type { Mass } from './massTypes.ts';
 import type { PerfilNorma } from './guardaCorpoNorma.ts';
 import type { ViewRange } from './viewRange.ts';
-import type { Sheet, SheetViewLabelConfig } from './sheet.ts';
+import type { Sheet, SheetViewLabelConfig, ProjectTitleData } from './sheet.ts';
 import type { SheetTemplate, StampTemplate } from './stamp.ts';
 import type { View3DPoint } from './view3dPoints.ts';
 import type { Grid, GridType } from './grid.ts';
@@ -1578,6 +1578,8 @@ export interface Project {
   sheetViewLabel?: SheetViewLabelConfig;
   /** Modelos de carimbo e de prancha do projeto (os embutidos valem sem estar aqui). Ver `stamp.ts`. */
   stampTemplates?: StampTemplate[];
+  /** Dados da obra e do escritório herdados pelos carimbos de todas as pranchas; ausente = só o que cada prancha tem. */
+  titleData?: ProjectTitleData;
   sheetTemplates?: SheetTemplate[];
   /** Grades de eixos (Revit: Grid); ausente = nenhuma. Ver `grid.ts`. */
   grids?: Grid[];
