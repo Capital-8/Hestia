@@ -5,7 +5,7 @@
 
 import type { ActionContext, ActionDef, ActionResult, JsonValue } from '@hestia/action-api';
 import { analisarProjetoResolvido } from '@hestia/engine';
-import { PERFIL_PADRAO, TODAS_AS_REGRAS, type Project } from '@hestia/model';
+import { PERFIL_PADRAO, TODAS_AS_REGRAS, type Project, notaArquitetonicaDoProjeto } from '@hestia/model';
 
 const MAX_ACHADOS_RESPOSTA = 40;
 const TITULO_POR_REGRA = new Map(TODAS_AS_REGRAS.map((r) => [r.id, r.titulo]));
@@ -62,8 +62,13 @@ export const criticoQueryAction: ActionDef = {
       elementoIds: prob.elementoIds,
     }));
 
+    // Moradias ganham também a nota arquitetônica, com as medidas que a justificam.
+    const arquitetura = notaArquitetonicaDoProjeto(p, res.planta);
     const resultado = {
       notaGeral: res.notaGeral,
+      ...(arquitetura
+        ? { arquitetura: { nota: arquitetura.nota, itens: arquitetura.itens, medidas: arquitetura.medidas, achados: arquitetura.achados.slice(0, 12).map((a) => a.texto) } }
+        : {}),
       grave: res.problemas.filter((x) => x.nivel === 'grave').length,
       importante: res.problemas.filter((x) => x.nivel === 'importante').length,
       observacao: res.problemas.filter((x) => x.nivel === 'observacao').length,

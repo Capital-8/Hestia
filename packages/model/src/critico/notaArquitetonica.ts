@@ -58,6 +58,8 @@ export interface ModeloNota {
   /** Área ocupada por escadas em cada pavimento (não conta como corredor). */
   readonly escadas?: readonly { readonly pavimento: number; readonly ret: RetNota }[];
   readonly pedido?: PedidoNota;
+  /** `true` quando os retângulos já são as medidas úteis (face interna), sem descontar paredes. */
+  readonly medidasUteis?: boolean;
 }
 
 export type ItemNota = 'proporcao' | 'circulacao' | 'setorizacao' | 'mobiliario' | 'luz' | 'implantacao' | 'programa';
@@ -97,6 +99,9 @@ export const PESOS_NOTA: Readonly<Record<ItemNota, number>> = {
   implantacao: 1.5,
 };
 
+/** Área de varanda (m²) a partir da qual se cobra proporção com a parte fechada. */
+const VARANDA_FOLGADA = 24;
+
 /** Meia espessura típica de parede: converte medida de eixo em medida útil. */
 const PAREDE = 0.14;
 
@@ -117,10 +122,10 @@ const MOVEIS: Partial<Record<UsoAmbiente, { menor: number; maior: number; area: 
 
 /** Área acima da qual o cômodo desperdiça construção (m²). */
 const AREA_MAXIMA: Partial<Record<UsoAmbiente, number>> = {
-  sala: 48,
+  sala: 45,
   cozinha: 22,
-  quarto: 28,
-  banho: 10,
+  quarto: 24,
+  banho: 8,
   lavabo: 4.5,
   closet: 11,
   servico: 10,
@@ -216,6 +221,7 @@ export function notaArquitetonica(m: ModeloNota): NotaArquitetonica {
     achados.push({ item, texto, ambienteIds });
   };
   const porId = new Map(m.ambientes.map((a) => [a.id, a] as const));
+  const parede = m.medidasUteis ? 0 : PAREDE;
   const viz = (id: string): AmbienteNota[] =>
     m.ligacoes
       .flatMap((l) => (l.a === id ? [l.b] : l.b === id ? [l.a] : []))
@@ -231,7 +237,7 @@ export function notaArquitetonica(m: ModeloNota): NotaArquitetonica {
   const comForma = m.ambientes.filter((a) => a.uso !== 'circulacao' && !ABERTOS.has(a.uso) && a.uso !== 'escada');
   for (const a of comForma) {
     const r = maiorRetangulo(a.rets);
-    const lados = [r.x1 - r.x0 - PAREDE, r.y1 - r.y0 - PAREDE];
+    const lados = [r.x1 - r.x0 - parede, r.y1 - r.y0 - parede];
     const razao = Math.max(...lados) / Math.max(0.1, Math.min(...lados));
     pior = Math.max(pior, razao);
     const permanencia = PERMANENCIA.has(a.uso);
@@ -337,7 +343,7 @@ export function notaArquitetonica(m: ModeloNota): NotaArquitetonica {
     const min = MOVEIS[a.uso];
     if (!min) continue;
     const r = maiorRetangulo(a.rets);
-    const lados = [r.x1 - r.x0 - PAREDE, r.y1 - r.y0 - PAREDE];
+    const lados = [r.x1 - r.x0 - parede, r.y1 - r.y0 - parede];
     if (Math.min(...lados) < min.menor - 0.01 || Math.max(...lados) < min.maior - 0.01 || areaDe(a) < min.area) {
       naoCabem++;
       achar('mobiliario', `${a.nome} (${num(lados[0]!)} × ${num(lados[1]!)} m úteis): não cabem ${min.itens}.`, [a.id]);
@@ -348,7 +354,15 @@ export function notaArquitetonica(m: ModeloNota): NotaArquitetonica {
     areaDe(a) - (a.uso === 'circulacao' ? a.rets.reduce((t, r) => t + escadasDe(a).reduce((u, e) => u + sobreposta(r, e), 0), 0) : 0);
   const excessos = m.ambientes.filter((a) => areaUtil(a) > (AREA_MAXIMA[a.uso] ?? Infinity));
   for (const a of excessos) achar('mobiliario', `${a.nome}: ${num(areaUtil(a))} m², área desperdiçada.`, [a.id]);
-  const mobiliario = limitar(10 - naoCabem * 3.5 - excessos.reduce((s, a) => s + Math.min(3, 1 + (areaUtil(a) / (AREA_MAXIMA[a.uso] ?? 1) - 1) * 4), 0));
+  // A sala é o maior cômodo de convívio: menor que a cozinha, a planta está mal repartida.
+  const salas = m.ambientes.filter((a) => a.uso === 'sala');
+  const areaSalas = salas.reduce((s, a) => s + areaDe(a), 0);
+  const maiorCozinha = Math.max(0, ...m.ambientes.filter((a) => a.uso === 'cozinha').map(areaDe));
+  const salaPequena = areaSalas > 0 && maiorCozinha > areaSalas * 1.02;
+  if (salaPequena) achar('mobiliario', `Sala (${num(areaSalas)} m²) menor que a cozinha (${num(maiorCozinha)} m²).`, salas.map((a) => a.id));
+  const mobiliario = limitar(
+    10 - naoCabem * 3.5 - (salaPequena ? 2 : 0) - excessos.reduce((s, a) => s + Math.min(3, 1 + (areaUtil(a) / (AREA_MAXIMA[a.uso] ?? 1) - 1) * 4), 0),
+  );
 
   // ---- luz e ventilação
   let exigidos = 0;
@@ -417,6 +431,17 @@ export function notaArquitetonica(m: ModeloNota): NotaArquitetonica {
   else achar('implantacao', 'Volume é uma caixa simples, sem recorte nem jogo de volumes.');
   const varandas = m.ambientes.filter((a) => a.uso === 'varanda');
   if (varandas.some((v) => viz(v.id).some((o) => o.uso === 'sala' || o.uso === 'cozinha' || o.uso === 'jantar'))) implantacao += 0.5;
+  // Área aberta coberta muito grande perto da parte fechada é obra cara sem uso definido.
+  const abertaDemais = [...new Set(m.ambientes.map((a) => a.pavimento))].some((pav) => {
+    const doPavimento = m.ambientes.filter((a) => a.pavimento === pav);
+    const aberta = doPavimento.filter((a) => a.uso === 'varanda').reduce((s, a) => s + areaDe(a), 0);
+    const fechada = doPavimento.filter((a) => !ABERTOS.has(a.uso)).reduce((s, a) => s + areaDe(a), 0);
+    return aberta > VARANDA_FOLGADA && aberta > fechada * 0.25;
+  });
+  if (abertaDemais) {
+    implantacao -= 2;
+    achar('implantacao', 'Varanda desproporcional à casa: área aberta grande sem uso definido.');
+  }
   implantacao = limitar(implantacao);
 
   const itens: Record<ItemNota, number> = {
