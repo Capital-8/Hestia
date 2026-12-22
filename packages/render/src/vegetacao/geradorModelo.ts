@@ -201,8 +201,22 @@ export function construirCarvalhoModelo(b: ConstrutorNovas, H: number, D: number
     const t = i / nf;
     nos.push({ p: [Math.sin(t * 2.4) * raio * 0.35, Math.sin(t * 1.7 + 1) * raio * 0.25 - raio * 0.21, alturaFuste * t - (i === 0 ? 0.12 : 0)], pai: i - 1, filhos: i < nf ? [i + 1] : [], r: 0 });
   }
-  colonizar(nos, pontos, passo, D * 0.5, passo * 1.5, 0.05, rngDe(2));
-  engrossar(nos, 0.007, raio, 2.35);
+  // cinco pernadas pesadas abrem do fuste em alturas diferentes; a colonização continua a partir delas
+  const rp = rngDe(5);
+  for (let i = 0; i < 5; i++) {
+    let pai = nf - (i % 3);
+    const az = giro + i * 1.2566 + (rp() - 0.5) * 0.45;
+    const elev = 0.32 + 0.4 * rp();
+    const n = 5 + Math.floor(rp() * 3);
+    for (let k = 0; k < n; k++) {
+      const d = dirDe(az + Math.sin(k * 1.1 + i) * 0.3, elev + Math.sin(k * 0.9 + i * 2) * 0.22);
+      nos[pai]!.filhos.push(nos.length);
+      nos.push({ p: add3(nos[pai]!.p, scale3(d, passo)), pai, filhos: [], r: 0 });
+      pai = nos.length - 1;
+    }
+  }
+  colonizar(nos, pontos, passo, D * 0.24, passo * 1.5, 0.05, rngDe(2));
+  engrossar(nos, 0.008, raio, 2.6);
   suavizar(nos, nf, 2);
 
   const m = new ConstrutorModelo(b);
@@ -222,17 +236,17 @@ export function construirCarvalhoModelo(b: ConstrutorNovas, H: number, D: number
     m.tubo(pts, rads, b.lod === 0 ? 8 : b.lod === 1 ? 5 : 3);
   }
 
-  folhagem(b, nos, lobos, D * 0.05, 5, rngDe);
+  folhagem(b, nos, lobos, D * 0.045, 8, H * 0.27, rngDe);
 }
 
 /** Raminhos presos aos galhos finos; a normal segue a massa e o quadrante segue a profundidade (oclusão própria). */
-function folhagem(b: ConstrutorNovas, nos: No[], lobos: Lobo[], tam: number, porNo: number, rngDe: (chave: number) => () => number): void {
+function folhagem(b: ConstrutorNovas, nos: No[], lobos: Lobo[], tam: number, porNo: number, base: number, rngDe: (chave: number) => () => number): void {
   const rng = rngDe(4);
   const lod: Lod = b.lod;
   const fracao = lod === 0 ? 1 : lod === 1 ? 0.42 : 0.15;
   const escala = lod === 0 ? 1 : lod === 1 ? 1.45 : 2.25;
   nos.forEach((no, i) => {
-    if (no.r > 0.02 || no.pai < 0) return;
+    if (no.r > 0.032 || no.pai < 0 || no.p[2] < base) return;
     const eixo = norm3(sub3(no.p, nos[no.pai]!.p));
     let melhor = lobos[0]!;
     let q = Infinity;
@@ -250,10 +264,10 @@ function folhagem(b: ConstrutorNovas, nos: No[], lobos: Lobo[], tam: number, por
       const [s1, s2, s3, s4, s5, s6] = [rng(), rng(), rng(), rng(), rng(), rng()];
       if (s6 > fracao) continue;
       const az = i * OURO + k * 2.1 + s1;
-      const lado = dirDe(az, (s2 - 0.35) * 1.3);
+      const lado = dirDe(az, (s2 - 0.38) * 2.2);
       const dir = norm3(add3(scale3(eixo, 0.55), lado));
       const comp = tam * (0.8 + 0.45 * s3);
-      const rola = (s4 - 0.5) * 1.5;
+      const rola = (s4 - 0.5) * 2.4;
       const l0 = norm3(cross3(dir, [0.01, 0, 1]));
       const l1 = norm3(add3(scale3(l0, Math.cos(rola)), scale3(cross3(dir, l0), Math.sin(rola))));
       const sombra = luz + (s5 - 0.5) * 0.35;
@@ -264,7 +278,7 @@ function folhagem(b: ConstrutorNovas, nos: No[], lobos: Lobo[], tam: number, por
           dir,
           lado: l1,
           comp,
-          larg: comp * 0.95,
+          larg: comp * 1.05,
           uv: QUADROS[sombra > 0.78 ? (s5 > 0.5 ? 0 : 1) : sombra > 0.5 ? 2 : 3]!,
           centro: [melhor.c[0], melhor.c[1], melhor.c[2] - melhor.r[2] * 0.5],
           volume: 0.7,
