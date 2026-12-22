@@ -1,7 +1,7 @@
 import type { MultiPolygon, Ring } from '@hestia/geom';
 import { caixaDoComponente, componenteAtravessaCota, montarArvoreSistemas, nosSemPeca, pecaNaPlanta, pegadaDoComponente, resolverComponente, secoesDoComponenteNoZ, type DetalhePlanta, type NoArvore, type PecaResolvida } from '@hestia/engine';
 import { algumaEtiquetaLigada, ehEletrodutoEletrico, familiaDoComponente, levelElevation, type Component, type Lang, type Project } from '@hestia/model';
-import { mix } from './color.ts'; import { recortarTuboSobreConexoes } from './planComponentsRecorte.ts';
+import { mix } from './color.ts'; import { recortarFillsDoTubo, recortarTuboSobreConexoes } from './planComponentsRecorte.ts';
 import { aneisDosCorpos, anelDaPecaEmPlanta, anelRetangulo, corDoPapel, corDosCorpos, pontoNoMundo } from './planComponentsGeo.ts';
 import { aneisDasPecas, desenharPecasEmPlanta } from './planComponentsPecas.ts';
 import { simboloLuminariaEmPlanta } from './planLuminaria.ts';
@@ -178,7 +178,7 @@ function desenharCorpoDoComponente(
   const eletrodutoEletrico = tubo.eletrodutoEletrico ?? (familia ? ehEletrodutoEletrico(familia) : res.categoria === 'eletroduto');
   const tec = tuboNaPlanta(c, res, theme, detalhe, sombreado, aramado, { ...tubo, eletrodutoEletrico, projeto: p });
   if (tec) {
-    fills.push(...tec.fills);
+    fills.push(...recortarFillsDoTubo(p, c, tec.fills));
     strokes.push(...recortarTuboSobreConexoes(p, c, res, tec.strokes));
     labels.push(...tec.labels);
     // Conexão com etiqueta ligada (ficha F8): nome da família e DN, no ponto do componente.

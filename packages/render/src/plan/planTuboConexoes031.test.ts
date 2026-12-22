@@ -150,6 +150,31 @@ describe('conexões de tubo na planta (031): contorno único e bocas nas pontas 
     });
   }
 
+  it('o preenchimento do tubo para na boca da peça (não sobra além da redução afunilada)', () => {
+    for (const id of ['fam_pvc_esgoto_reducao_excentrica', 'fam_pvc_soldavel_luva_reducao', 'fam_pvc_esgoto_joelho90']) {
+      const { p, geo } = cena(CASOS.find((c) => c.id === id)!);
+      const tubos = opsDe(p).fills.flatMap((f) => f.polygons).filter((poly) => JSON.stringify(poly[0]) !== JSON.stringify(geo.contorno));
+      expect(tubos.length).toBeGreaterThanOrEqual(2);
+      // Cada tubo se compara com a boca em que está ligado (a mais próxima do preenchimento dele).
+      for (const poly of tubos) {
+        const anel = poly[0]!;
+        const meio = { x: anel.reduce((t, q) => t + q.x, 0) / anel.length, y: anel.reduce((t, q) => t + q.y, 0) / anel.length };
+        const boca = [...geo.bocas].sort((m, n) => Math.hypot(m.ponto.x - meio.x, m.ponto.y - meio.y) - Math.hypot(n.ponto.x - meio.x, n.ponto.y - meio.y))[0]!;
+        for (const q of anel) expect(dot(delta(q, boca.ponto), boca.direcao), `${id} ${boca.id}`).toBeGreaterThan(-1e-6);
+      }
+    }
+  });
+
+  it('o limiar do eixo é registrado mesmo abaixo dele, para a aproximação refazer o desenho', () => {
+    const { p, geo } = cena(CASOS.find((c) => c.id === 'fam_pvc_esgoto_joelho90')!);
+    const limiar = 16 / geo.diametroReferencia;
+    const vistos: number[] = [];
+    componentsPlanOps(p, p.levels[0]!.id, LIGHT, undefined, false, 'medium', false, { zoom: limiar / 2, limiar: (z) => vistos.push(z) });
+    expect(vistos.some((z) => Math.abs(z - limiar) < 1e-9)).toBe(true);
+    // Tubos: cada um registra o limiar do próprio diâmetro, também sem o eixo desenhado.
+    expect(vistos.filter((z) => z > limiar / 2 + 1e-9).length).toBeGreaterThanOrEqual(3);
+  });
+
   it('joelho 45°/90°: corpo em arco no ângulo real e as duas bolsas mais largas nas pontas', () => {
     for (const [id, , angulo] of [
       ['fam_pvc_esgoto_joelho45', HP, 45],

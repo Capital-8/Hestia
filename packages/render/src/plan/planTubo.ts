@@ -303,8 +303,9 @@ function desenharConexaoNaPlanta(
       fills.push({ polygons: [[geo.contorno]], color: corFill ?? mix(theme.bg, theme.inkSoft, 0.07), alpha: corFill ? 1 : 0.85 });
     }
     strokes.push({ pts: geo.contorno, closed: true, widthPx: 1, color: cor, alpha: 1, ...dash });
+    // O limiar do eixo vale nos dois sentidos: registrado também abaixo dele, para a aproximação refazer o desenho.
+    if (zoom !== undefined) registrarLimiar(LARGURA_EIXO_PX / maiorDe);
     if (zoom !== undefined && maiorDe * zoom >= LARGURA_EIXO_PX) {
-      registrarLimiar(LARGURA_EIXO_PX / maiorDe);
       if (geo.eixo.length >= 2) strokes.push({ pts: geo.eixo, closed: false, widthPx: 1, color: cor, alpha: 0.5, dash: [8, 3] });
     }
   }
@@ -424,8 +425,8 @@ export function tuboNaPlanta(
         linha(paralela(pts, -p.raio), false, extra);
       }
     }
+    if (zoom !== undefined) registrarLimiar(LARGURA_EIXO_PX / maiorDe);
     if (zoom !== undefined && maiorDe * zoom >= LARGURA_EIXO_PX) {
-      registrarLimiar(LARGURA_EIXO_PX / maiorDe);
       for (const p of partes) if (p.forma.tipo !== 'vertical') linha(eixoDe(p.forma), false, { alpha: 0.5, dash: [8, 3] });
     }
   }

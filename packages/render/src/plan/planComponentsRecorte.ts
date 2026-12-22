@@ -1,7 +1,7 @@
 import { pointInRing, type Ring, type Vec2 } from '@hestia/geom';
 import { geometriaConexaoPlanta } from '@hestia/engine';
 import { isComponent, type Component, type Project } from '@hestia/model';
-import type { StrokeOp } from './types.ts';
+import type { FillOp, StrokeOp } from './types.ts';
 
 /** Caixa (m) de uma lista de pontos XY. */
 function caixaDosPontos(pts: readonly Vec2[]): { minX: number; minY: number; maxX: number; maxY: number } {
@@ -189,4 +189,39 @@ export function recortarTuboSobreConexoes(p: Project, c: Component, res: unknown
   const recortado = strokes.flatMap((s) => recortarTraco(s, aneis, planos));
   CACHE_RECORTE_TUBO.set(c, { res, vizinhos, aneis, planos, fonte: strokes, strokes: recortado });
   return recortado;
+}
+
+/** Parte do anel do lado externo da boca (recorte por semiplano). */
+function recortarAnel(ring: Ring, hp: PlanoBoca): Ring {
+  const lado = (q: Vec2): number => (q.x - hp.ponto.x) * hp.direcao.x + (q.y - hp.ponto.y) * hp.direcao.y;
+  if (ring.every((q) => lado(q) >= -1e-9)) return ring;
+  const out: Ring = [];
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i]!, b = ring[(i + 1) % ring.length]!;
+    const da = lado(a), db = lado(b);
+    if (da >= 0) out.push(a);
+    if (da * db < 0) out.push(lerp(a, b, da / (da - db)));
+  }
+  return out;
+}
+
+/**
+ * O preenchimento do tubo também para na boca da peça: a ponta dentro da bolsa sobrava além do contorno afunilado da redução.
+ * Só corta nas bocas das conexões ligadas ao tubo; sem ligação devolve os mesmos `fills`.
+ */
+export function recortarFillsDoTubo(p: Project, c: Component, fills: FillOp[]): FillOp[] {
+  if (!c.ligacoes || fills.length === 0) return fills;
+  const planos: PlanoBoca[] = [];
+  for (const con of Object.values(c.ligacoes)) {
+    const nb = con?.componenteId ? p.elements[con.componenteId] : undefined;
+    if (!isComponent(nb) || nb.levelId !== c.levelId) continue;
+    if (p.componentFamilies?.[nb.familyId]?.categoria !== 'conexao_tubo') continue;
+    const boca = geometriaConexaoPlanta(p, nb)?.bocas.find((b) => b.id === con!.ligacaoId);
+    if (boca && Math.hypot(boca.direcao.x, boca.direcao.y) > 0.2) planos.push({ ponto: boca.ponto, direcao: boca.direcao });
+  }
+  if (planos.length === 0) return fills;
+  return fills.map((f) => ({
+    ...f,
+    polygons: f.polygons.map((poly) => poly.map((ring) => planos.reduce(recortarAnel, ring))).filter((poly) => (poly[0]?.length ?? 0) >= 3),
+  }));
 }
