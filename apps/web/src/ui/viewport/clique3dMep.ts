@@ -4,7 +4,7 @@
  */
 
 /** Ferramentas de traçado MEP: o clique no 3D pertence à ferramenta, não à seleção. */
-export const FERRAMENTAS_DE_TRACADO_MEP: ReadonlySet<string> = new Set(['tubo', 'duto', 'eletroduto', 'ligar']);
+export const FERRAMENTAS_DE_TRACADO_MEP: ReadonlySet<string> = new Set(['tubo', 'duto', 'eletroduto', 'bandeja', 'ligar']);
 
 export function ferramentaDeTracadoMep(id: string): boolean {
   return FERRAMENTAS_DE_TRACADO_MEP.has(id);
@@ -16,7 +16,8 @@ export function ferramentaDeTracadoMep(id: string): boolean {
  * alça da peça já selecionada (que só aparece nela).
  */
 export function conectorLigaNoClique(id: string): boolean {
-  return ferramentaDeTracadoMep(id);
+  // A bandeja não tem porta de tubo: o clique dela segue direto para o traçado.
+  return id !== 'bandeja' && ferramentaDeTracadoMep(id);
 }
 
 /** Com Tubo/Eletroduto/Ligar o corpo da peça não é arrastado: o clique é do traçado. Nas demais ferramentas, mantém o arrasto. */

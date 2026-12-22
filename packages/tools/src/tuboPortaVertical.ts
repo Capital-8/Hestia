@@ -1,0 +1,61 @@
+import type { RegrasConexao } from '@hestia/engine';
+import type { Project, Familia } from '@hestia/model';
+import type { PontoTubo } from './tuboGeometria.ts';
+import { recuosDoJoelho } from './tuboPrumada.ts';
+import { diametroExterno } from './tuboViabilidade.ts';
+
+/*
+ * Porta que aponta na vertical (saída do vaso, ralo, aparelho com boca para baixo ou para cima): o tubo tem de sair dela, ou
+ * chegar nela, pelo eixo. Quando o trecho pedido entraria de lado (mesma cota da boca), o programa abre a descida (ou a subida)
+ * e a curva sozinho, correndo o horizontal numa cota afastada da boca, com o caimento do trecho a partir dela.
+ */
+
+/** Componente vertical mínima da direção da porta para ela contar como vertical. */
+const VERTICAL = 0.9;
+const HORIZONTAL_NULA = 0.001;
+/** Folga (m) e afastamento mínimo (m) entre a boca e o trecho horizontal. PROVISÓRIOS, não vêm de catálogo: CONFERIR. */
+const FOLGA = 0.02;
+const AFASTAMENTO_MINIMO = 0.1;
+
+export interface EntradaPortaVertical {
+  projeto: Project;
+  familia: Familia;
+  regras: RegrasConexao | null;
+  dn: number;
+  declividade: number;
+}
+
+/** +1 boca para cima, -1 para baixo, 0 se a porta não é vertical (ou o ponto não é porta). */
+const sentido = (p: PontoTubo): number => (p.direcao && Math.abs(p.direcao[2] ?? 0) >= VERTICAL ? Math.sign(p.direcao[2] ?? 0) : 0);
+const presa = (p: PontoTubo): boolean => p.alvo !== null || p.derivacao === true;
+const ponto = (x: number, y: number, z: number): PontoTubo => ({ xyz: [x, y, z], alvo: null });
+
+/** Cadeia de pontos (com `a` e `b` possivelmente reposicionados) ou `null` quando o trecho já sai/chega pelo eixo. */
+export function caminhoDePortaVertical(e: EntradaPortaVertical, a: PontoTubo, b: PontoTubo): PontoTubo[] | null {
+  const sa = sentido(a);
+  const sb = sentido(b);
+  if ((sa === 0) === (sb === 0)) return null;
+  const [ax, ay, az] = a.xyz;
+  const [bx, by, bz] = b.xyz;
+  if (Math.hypot(bx - ax, by - ay) < HORIZONTAL_NULA) return null;
+  const [r0, r1] = recuosDoJoelho(e.projeto, e.regras, e.dn, [0, 0, 0], [1, 0, 0], [1, 1, 0]);
+  const recuo = Math.max(r0, r1);
+  const d = Math.max(3 * recuo, 2 * recuo + diametroExterno(e.familia, e.dn) / 1000 + FOLGA, AFASTAMENTO_MINIMO);
+  const queda = (e.declividade / 100) * Math.hypot(bx - ax, by - ay);
+  const alem = (z: number, boca: number, s: number): number => (s > 0 ? Math.max(z, boca + d) : Math.min(z, boca - d));
+  if (sa !== 0) {
+    // Sai da boca: já sai pelo eixo se o outro ponto está além dela o bastante (a prumada de sempre faz a curva).
+    if ((bz - az) * sa >= d - 1e-6) return null;
+    const zh = alem(bz, az, sa);
+    const fim = presa(b) ? [ponto(bx, by, zh), b] : [{ ...b, xyz: [bx, by, zh + queda] as [number, number, number] }];
+    return [a, ponto(ax, ay, zh), ...fim];
+  }
+  // Chega na boca: o último trecho é vertical, vindo do lado para onde ela aponta.
+  let zh = alem(az, bz, sb);
+  const canto = alem(zh + queda, bz, sb);
+  zh = canto - queda;
+  // Ponta livre no começo do traçado: ela já nasce na cota do horizontal, sem prumada sobrando.
+  const inicio = !presa(a) ? { ...a, xyz: [ax, ay, zh] as [number, number, number] } : a;
+  const descida = presa(a) && Math.abs(az - zh) > 1e-4 ? [ponto(ax, ay, zh)] : [];
+  return [inicio, ...descida, ponto(bx, by, canto), b];
+}

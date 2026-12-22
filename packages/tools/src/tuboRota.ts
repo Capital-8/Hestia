@@ -8,6 +8,7 @@ import { planejarPrumada, recuosDoJoelho, type ModoCota, type PlanoPrumada } fro
 import { sugestaoDeBloqueio } from './tuboBloqueio.ts';
 import { diametroExterno, viabilidadeDoTrecho } from './tuboViabilidade.ts';
 import { desvioEntrePontas } from './tuboDesvio.ts';
+import { caminhoDePortaVertical } from './tuboPortaVertical.ts';
 import { emendarCadeia, recuosDaEmenda } from './tuboBarras.ts';
 import { dxMaximoDaReducao, trechosComExcentrica, type TrechoDeslocado } from './tuboExcentrica.ts';
 import type { Lang } from './i18n.ts';
@@ -125,7 +126,7 @@ export function planoSemDerivacao(e: EntradaRota, a: PontoTubo, b: PontoTubo, av
   if ((saida || dirB || obliquo) && (e.respeitaEntradas || obliquo) && e.declividade === 0 && e.modo !== 'diagonal') {
     avisos.push('Sem caminho em 90° que respeite a direção das entradas: o trecho foi ligado direto e a rede pode acusar ligação incompatível.');
   }
-  return planejarPrumada(a.xyz, b.xyz, e.modo, e.declividade, e.ctx.familia.id, e.regras);
+  return planejarPrumada(a.xyz, b.xyz, e.modo, e.declividade, e.ctx.familia.id, e.regras, b.patamar);
 }
 
 /** Famílias do projeto mais as da biblioteca que as regras citam (a conta de recuo vale antes de a conexão estar gravada). */
@@ -338,8 +339,9 @@ function verificarComDerivacao(e: EntradaRota, a: PontoTubo, b: PontoTubo, aviso
   const sobB = b.derivacao ? tuboSob(e.projeto, fam, b.xyz, 1e-6, 1e-6) : null;
   const fams = familiasDasRegras(e.projeto, regras);
   const planos: Array<{ plano: PlanoCadeia; reta: boolean }> = [];
-  const reta = planejarPrumada(a.xyz, b.xyz, e.modo, e.declividade, fam, e.regras);
-  if (reta.bloqueio === null && reta.intermediarios.length === 0) planos.push({ plano: { pts: [a, b], dns: [e.dn] }, reta: true });
+  const reta = planejarPrumada(a.xyz, b.xyz, e.modo, e.declividade, fam, e.regras, b.patamar);
+  const pts = [a, ...(reta.intermediarios ?? []).map((q): PontoTubo => ({ xyz: [q[0], q[1], q[2]], alvo: null })), b];
+  if (reta.bloqueio === null && (pts.length === 2 || (e.declividade !== 0 && b.patamar !== undefined))) planos.push({ plano: { pts, dns: pts.slice(1).map(() => e.dn) }, reta: true });
   if (e.declividade === 0) planos.push(...rotasEmEixos(e, a, b, sobA, sobB).map((plano) => ({ plano, reta: false })));
   let erroReta: Verificacao | null = null;
   let erroRota: Verificacao | null = null;
@@ -395,6 +397,8 @@ export function verificarTraco(e: EntradaRota, a0: PontoTubo, b0: PontoTubo, avi
   const { a, b } = nivelarPontas(e, a0, b0);
   const impossivel = bloqueioDeDerivacao(e.ctx, e.regras, a, b);
   if (impossivel) return impossivel;
+  const boca = e.respeitaEntradas ? null : caminhoDePortaVertical({ projeto: e.projeto, familia: e.ctx.familia, regras: e.regras, dn: e.dn, declividade: e.declividade }, a, b);
+  if (boca) return conferirCadeia(e, { pts: boca, dns: boca.slice(1).map(() => e.dn) }, avisos, true);
   // Ficha F6b: duas pontas de tubo de eixos paralelos e deslocados se ligam por um desvio com duas curvas.
   const desvio = desvioEntrePontas(e, a, b);
   if (desvio && 'motivo' in desvio) return { bloqueio: desvio, pts: [a, b], cadeia: [] };

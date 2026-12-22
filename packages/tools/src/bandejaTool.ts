@@ -23,6 +23,11 @@ export function tipoDeEletrocalha(): TipoTubulacao | undefined {
   return TIPOS_TUBULACAO.find((t) => /eletrocalha/.test(t.id) || String(t.dominio) === 'eletrocalha');
 }
 
+/** A família é o trecho reto de algum tipo de eletrocalha. */
+function ehFamiliaDeBandeja(id: string | undefined): id is string {
+  return id !== undefined && TIPOS_TUBULACAO.some((t) => String(t.dominio) === 'eletrocalha' && t.regras.tubo === id);
+}
+
 /** Ajustes que a barra de opções edita: largura (mm), cota (m, 0 = a do ponto) e modo de cota. */
 export const opcoesBandeja: OpcoesTraco = { dn: larguraInicialDaBandeja(), z: 0, declividade: 0, modoCota: 'subir_primeiro', familiaId: FAMILIA_BANDEJA };
 
@@ -31,7 +36,11 @@ export const CONFIG_BANDEJA: ConfigTraco = {
   nome: 'Bandeja',
   hint: 'Bandeja: clique o ponto inicial e o seguinte (cada mudança de direção ganha curva; clique numa bandeja para derivar com tê; Shift trava no eixo). Esc encerra a cadeia.',
   opcoes: opcoesBandeja,
-  familiaInicial: (_fams, escolhida) => escolhida ?? FAMILIA_BANDEJA,
+  familiaInicial: (_fams, escolhida) => {
+    // Só famílias de eletrocalha: a escolha que ficou da ferramenta Tubo não vale aqui.
+    if (ehFamiliaDeBandeja(escolhida)) return escolhida;
+    return ehFamiliaDeBandeja(opcoesBandeja.familiaId) ? opcoesBandeja.familiaId : FAMILIA_BANDEJA;
+  },
   luvaEmLinha: false,
   respeitaEntradas: true,
 };

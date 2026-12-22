@@ -230,6 +230,14 @@ export class EletrodutoTool extends TuboTool {
     if (sem) return sem;
     const rota = this.rotaDoPlanejador(ctx, a, b);
     if (rota) return planejarCadeiaFlexivel(this.env.project(), ctx.familia, this.opc.dn, this.env.levelId(), rota);
+    // Cota pedida no meio do traçado: sobe (ou desce) na prumada e segue na horizontal, como nos demais sistemas.
+    if (b.patamar !== undefined) {
+      const canto = this.opc.modoCota === 'andar_primeiro' ? b.xyz : a.xyz;
+      const meio: PontoTubo = { xyz: [canto[0], canto[1], b.patamar], alvo: null };
+      if (Math.abs((this.opc.modoCota === 'andar_primeiro' ? b : a).xyz[2] - b.patamar) > 1e-3) {
+        return planejarCadeiaFlexivel(this.env.project(), ctx.familia, this.opc.dn, this.env.levelId(), [a, meio, b]);
+      }
+    }
     const ptsCurva = pontosParedeCurva(this.env.project(), this.env.levelId(), a, b, true, false, false);
     if (ptsCurva) {
       return planejarCadeiaFlexivel(this.env.project(), ctx.familia, this.opc.dn, this.env.levelId(), ptsCurva);

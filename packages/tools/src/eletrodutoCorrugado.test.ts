@@ -69,20 +69,20 @@ describe('Eletroduto corrugado: traçado livre', () => {
     clickAt(t, 1, 1);
     expect(Object.keys(ctx.store.project.componentFamilies ?? {})).toEqual([CORRUGADO]);
   });
-  it('mudança de cota entre cliques (painel muda o z): o trecho fica inclinado, sem prumada nem peça', () => {
+  it('mudança de cota entre cliques (painel muda o z): sobe na prumada e segue na nova cota, sem peça (como nos demais sistemas)', () => {
     const { ctx, t } = ambiente();
     clickAt(t, 0, 0);
     clickAt(t, 1, 0);
     opcoesEletroduto.z = 1.4;
     clickAt(t, 2, 0);
     const ts = trechos(ctx);
-    expect(ts).toHaveLength(2);
-    expect(comps(ctx)).toHaveLength(2);
-    const ext = ts.map((c) => extremosDoTubo(ctx.store.project, c)!).sort((a, b) => a.a[0] - b.a[0]);
-    expect(ext[0]!.b[2] - ext[0]!.a[2]).toBeCloseTo(0, 6);
-    expect(ext[1]!.a[2]).toBeCloseTo(0.5, 6);
-    expect(ext[1]!.b[2]).toBeCloseTo(1.4, 6);
-    expect(ts.filter((c) => Math.abs((c.inclinacao?.[0] ?? Math.PI / 2) - Math.PI / 2) > 1e-6)).toHaveLength(1);
+    expect(ts).toHaveLength(3);
+    expect(comps(ctx)).toHaveLength(3);
+    const ext = ts.map((c) => extremosDoTubo(ctx.store.project, c)!);
+    const prumada = ext.filter((e) => Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1]) < 1e-6);
+    expect(prumada).toHaveLength(1);
+    expect(Math.abs(prumada[0]!.b[2] - prumada[0]!.a[2])).toBeCloseTo(0.9, 6);
+    expect(Math.max(...ext.flatMap((e) => [e.a[2], e.b[2]]))).toBeCloseTo(1.4, 6);
     expect(avisosDeRede(ctx)).toEqual([]);
   });
   it('a rede fica sem avisos de afastada, incompatível, coladas ou curvatura nos cantos válidos', () => {

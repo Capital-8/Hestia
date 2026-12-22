@@ -15,6 +15,8 @@ export interface PontoTubo {
   emenda?: 'luva' | 'bolsa_direta' | 'sem_peca';
   /** Direção (unitária, para fora) da PONTA de um tubo do mesmo tipo em que o ponto encaixou (F6b: desvio entre eixos paralelos). */
   saidaDeTubo?: [number, number, number];
+  /** Cota (m) do canto da prumada pedida num trecho com declividade (ver `tuboCota.ts`). */
+  patamar?: number;
 }
 
 /** Extremos de um tubo do projeto no mundo (m), o DN (mm) e os ids das ligações do início (`idA`) e do fim (`idB`). */

@@ -21,6 +21,7 @@ import { eixosHospedeirosNoPonto, pontosParedeCurva, snapDirecaoHospedeiro } fro
 import { toleranciaDaCaptura3d } from './snapPlano3d.ts';
 import { marcadoresPortas3d, resolvePontoTubo3d, segmentosVerificacao3d } from './planoTresD.ts';
 import { elevacaoDoNivel, paraAbsoluto } from './quadroZ.ts';
+import { cotaDoFim } from './tuboCota.ts';
 import { previewTuboNaVista, quadroAtivo, resolvePontoTuboNaVista } from './tuboCorteHelper.ts';
 import type { PointerInfo, SegmentoPrevia3D, ToolEnv } from './types.ts';
 
@@ -30,6 +31,8 @@ export { CONFIG_TUBO, FAMILIA_TUBO_BIBLIOTECA, FAMILIA_TUBO_PADRAO, FAMILIAS_FOR
 
 /** Tolerância mínima (m) da captura de ligação aberta; cresce com o zoom (8 px). */
 const TOLERANCIA_MINIMA = 0.05;
+/** Captura de porta, meio de tubo e aparelho em pixels de tela, como os demais snaps (planta e corte). */
+const TOLERANCIA_PORTA_PX = 10;
 
 /**
  * Ferramenta Tubo (ficha C5): dois cliques criam UMA instância da família de tubo entre os pontos (`trechoDeTubo`) e a conectam às
@@ -68,6 +71,10 @@ export class TuboTool extends ToolBase {
   private guiasCache: { chave: string; segs: SegmentoPrevia3D[] } | null = null;
   /** Último deslocamento vertical mostrado (m), para o campo Subir/Descer da barra de opções. */
   private alturaVerticalAtual = 0;
+  /** Cota da ferramenta quando o ponto inicial do trecho foi fixado: se o usuário a mudar, ela vale como cota pedida. */
+  private cotaRef: number | null = null;
+  /** Cota em que a cadeia está depois do último trecho (inclui subidas pelo eixo Z); `null` no começo do traçado. */
+  private cotaDaCadeia: number | null = null;
   /** Face do primeiro clique: o traçado continua no plano dela enquanto o cursor não apontar outra face. */
   private face3d: Face3D | null = null;
   /** Dica da inferência 3D (eixo, face, referência) para a prévia. */
@@ -102,6 +109,8 @@ export class TuboTool extends ToolBase {
     this.sentidoVertical = 1;
     this.guiasCache = null;
     this.alturaVerticalAtual = 0;
+    this.cotaRef = null;
+    this.cotaDaCadeia = null;
     this.face3d = null;
     this.rotulo3d = null;
     this.ultimoClique = null;
@@ -292,20 +301,25 @@ export class TuboTool extends ToolBase {
     const q = quadroAtivo(this.env);
     if (q) {
       this.cursor3d = null;
-      const tol = Math.max(TOLERANCIA_MINIMA, 8 * this.env.metersPerPixel());
-      const r = resolvePontoTuboNaVista(this.env, q, p, ctx, this.inicio, ehFim, (pt, ex) => this.snap(pt as PointerInfo, ex).point, tol, this.bitolaLivre(ctx), this.opc.declividade, true);
+      const tol = TOLERANCIA_PORTA_PX * this.env.metersPerPixel();
+      const r = resolvePontoTuboNaVista(this.env, q, p, ctx, this.inicio, ehFim, (pt, ex) => this.snap(pt as PointerInfo, ex).point, tol, this.bitolaLivre(ctx), true);
       this.porta = r.porta; this.meio = r.meio;
-      return r.pt;
+      if (!ehFim || !this.inicio || r.pt.alvo || r.pt.derivacao || (this.declividade(ctx) === 0 && this.cotaPedida() === null)) return r.pt;
+      // Corte/elevação: apontar outra altura que não a do caimento é pedir essa cota.
+      const pelaQueda = cotaDoFim(this.inicio.xyz, r.pt.xyz[0], r.pt.xyz[1], this.declividade(ctx), null, this.opc.modoCota).z;
+      const apontada = Math.abs(r.pt.xyz[2] - pelaQueda) > Math.max(tol, TOLERANCIA_MINIMA) ? r.pt.xyz[2] : this.cotaPedida();
+      return this.comCota(ctx, r.pt, apontada);
     }
     if (p.ray3d || p.hitZ !== undefined) {
       // 3D: tolerância em pixels de tela na profundidade do cursor (a escala da planta não vale na perspectiva).
       const tol = p.tela3d ? toleranciaDaCaptura3d(p, [p.raw.x, p.raw.y, p.hitZ ?? 0]) : Math.max(TOLERANCIA_MINIMA, 10 * this.env.metersPerPixel());
       const eixoForcado = p.shift ? (this.eixoForcado ?? this.ultimoEixo) : this.eixoForcado;
-      const r = resolvePontoTubo3d(this.env, p, ctx, this.inicio, ehFim, tol, this.bitolaLivre(ctx), this.opc.declividade, this.opc.z, {
+      const r = resolvePontoTubo3d(this.env, p, ctx, this.inicio, ehFim, tol, this.bitolaLivre(ctx), (ehFim ? this.cotaPedida() ?? this.cotaDaCadeia : null) ?? this.opc.z, {
         eixoForcado,
         face: this.face3d,
         lang: this.uiLang(),
         travarVertical: this.verticalTravado,
+        ...(ehFim && this.cotaPedida() !== null ? { cotaPedida: this.opc.z } : {}),
       });
       this.porta = r.porta; this.meio = r.meio; this.cursor3d = r.cursor3d;
       this.rotulo3d = r.rotulo ?? null;
@@ -316,10 +330,17 @@ export class TuboTool extends ToolBase {
       if (r.rotuloEixo && this.inicio) {
         this.eixoAtivo = { origem: { x: this.inicio.xyz[0], y: this.inicio.xyz[1] }, ponto: { x: r.pt.xyz[0], y: r.pt.xyz[1] }, rotulo: r.rotuloEixo };
       }
-      return r.pt;
+      // Ponto livre fora do eixo Z: a cota segue a mesma regra da planta (cota pedida vence; senão, o caimento).
+      const h = this.inicio ? Math.hypot(r.pt.xyz[0] - this.inicio.xyz[0], r.pt.xyz[1] - this.inicio.xyz[1]) : 0;
+      const eixoZ = this.verticalTravado || r.eixo === 'z' || eixoForcado === 'z' || (h < 1e-3 && this.cotaPedida() === null);
+      if (!ehFim || !this.inicio || r.pt.alvo || r.pt.derivacao || eixoZ || p.ctrl) return r.pt;
+      if (this.declividade(ctx) === 0 && this.cotaPedida() === null) return r.pt;
+      const pt = this.comCota(ctx, r.pt, this.cotaPedida());
+      this.cursor3d = paraAbsoluto(this.env.project(), this.env.levelId(), pt.xyz);
+      return pt;
     }
     this.cursor3d = null;
-    const tol = Math.max(TOLERANCIA_MINIMA, 8 * this.env.metersPerPixel());
+    const tol = TOLERANCIA_PORTA_PX * this.env.metersPerPixel();
     const projeto = this.env.project();
     const regras = regrasDoDominio(ctx, projeto, this.opc.dn);
     const pontaAtual = ehFim ? ctx.pontas.fim : ctx.pontas.inicio;
@@ -373,8 +394,29 @@ export class TuboTool extends ToolBase {
     this.meio = sob;
     if (sob) return { xyz: sob.xyz, alvo: null, derivacao: true };
     // Declividade (M2): o ponto FINAL livre sobe ou desce em % da distância em planta; ponto encaixado ou derivação mantém a cota do alvo.
-    const z = ehFim && this.inicio && this.declividade(ctx) !== 0 ? this.inicio.xyz[2] + (this.declividade(ctx) / 100) * Math.hypot(at.x - this.inicio.xyz[0], at.y - this.inicio.xyz[1]) : this.cotaLivre(ctx, ehFim);
-    return { xyz: [at.x, at.y, z], alvo: null };
+    const livre: PontoTubo = { xyz: [at.x, at.y, this.cotaBase(ctx, ehFim)], alvo: null };
+    if (!ehFim || !this.inicio || (this.declividade(ctx) === 0 && this.cotaPedida() === null)) return livre;
+    return this.comCota(ctx, livre, this.cotaPedida());
+  }
+
+  /** Cota que o usuário mudou depois de fixar o ponto inicial, ou `null` se segue a mesma. */
+  private cotaPedida(): number | null {
+    return this.cotaRef !== null && Math.abs(this.opc.z - this.cotaRef) > 1e-4 ? this.opc.z : null;
+  }
+
+  /** Cota do ponto livre sem declividade: a pedida, a da cadeia em curso ou a da ferramenta. */
+  private cotaBase(ctx: ContextoTraco, ehFim: boolean): number {
+    return this.cotaPedida() ?? (ehFim ? this.cotaDaCadeia : null) ?? this.cotaLivre(ctx, ehFim);
+  }
+
+  /** Ponto final livre com a cota da regra única (`tuboCota.ts`). */
+  private comCota(ctx: ContextoTraco, pt: PontoTubo, pedida: number | null): PontoTubo {
+    const a = (this.inicio as PontoTubo).xyz;
+    const [x, y] = pt.xyz;
+    const decl = this.declividade(ctx);
+    if (decl === 0 && pedida === null) return pt;
+    const c = cotaDoFim(a, x, y, decl, pedida, this.opc.modoCota);
+    return { ...pt, xyz: [x, y, c.z], ...(c.patamar !== undefined ? { patamar: c.patamar } : {}) };
   }
 
   /**
@@ -401,6 +443,8 @@ export class TuboTool extends ToolBase {
   /** Ficha F5, 'Criar tubo a partir daqui': começa o traçado em `origem` (porta livre ou meio de tubo), como se o primeiro clique fosse ali. */
   iniciarEm(origem: PontoTubo): void {
     this.inicio = origem;
+    this.cotaRef = this.opc.z;
+    this.cotaDaCadeia = null;
     this.bloqueio = null;
     this.env.say(`${this.cfg.nome}: clique o ponto final${origem.derivacao ? ' (a partir do meio do tubo: o tubo será dividido e entra o tê ou a junção)' : ''}.`);
   }
@@ -499,6 +543,8 @@ export class TuboTool extends ToolBase {
     }
     if (!this.inicio) {
       this.inicio = pt;
+      this.cotaRef = this.opc.z;
+      this.cotaDaCadeia = null;
       this.sentidoVertical = 1;
       this.guiasCache = null;
       const face = p.superficies3d?.[0];
@@ -618,7 +664,7 @@ export class TuboTool extends ToolBase {
    */
   private chaveVerificacao(ctx: ContextoTraco, a: PontoTubo, b: PontoTubo): string {
     const ponto = (q: PontoTubo): string =>
-      `${q.xyz.join(',')}|${q.derivacao === true ? 'd' : ''}|${q.alvo !== null ? `${q.alvo.componentId}:${q.alvo.ligacaoId}` : ''}|${q.direcao?.join(',') ?? ''}|${q.emenda ?? ''}|${q.saidaDeTubo?.join(',') ?? ''}`;
+      `${q.xyz.join(',')}|${q.derivacao === true ? 'd' : ''}|${q.alvo !== null ? `${q.alvo.componentId}:${q.alvo.ligacaoId}` : ''}|${q.direcao?.join(',') ?? ''}|${q.emenda ?? ''}|${q.patamar ?? ''}|${q.saidaDeTubo?.join(',') ?? ''}`;
     return [
       this.id, ctx.familia.id, ctx.pontas.inicio.id, ctx.pontas.fim.id,
       this.opc.dn, `${ctx.secaoDuto?.L ?? ''}x${ctx.secaoDuto?.A ?? ''}`, this.opc.z, this.opc.modoCota, this.opc.declividade, this.opc.usarDeclividadePadrao === true ? '1' : '0',
@@ -735,13 +781,17 @@ export class TuboTool extends ToolBase {
     avisos.push(...(this.cfg.avisosDepois?.(this.env.project(), cadeia.map((c) => c.id)) ?? []));
     const extra = avisos.length ? ' ' + avisos.join(' ') : '';
     const id = (cadeia[cadeia.length - 1] as Component).id;
+    // Fim REAL da cadeia (a porta vertical pode reposicionar a ponta livre): é dele que o traçado continua.
+    const fim = (pts[pts.length - 1] as PontoTubo).xyz;
+    this.cotaRef = this.opc.z;
+    this.cotaDaCadeia = fim[2];
     if (b.alvo || b.derivacao) {
       this.inicio = null;
       this.env.say(`${this.cfg.nome} ligado à rede. Clique para iniciar outro trecho; Esc sai.` + extra);
     } else {
       const ant = pts[pts.length - 2]?.xyz ?? a.xyz;
-      const n = Math.hypot(b.xyz[0] - ant[0], b.xyz[1] - ant[1], b.xyz[2] - ant[2]) || 1;
-      this.inicio = { xyz: b.xyz, alvo: { componentId: id, ligacaoId: ctx.pontas.fim.id }, saidaDeTubo: [(b.xyz[0] - ant[0]) / n, (b.xyz[1] - ant[1]) / n, (b.xyz[2] - ant[2]) / n] };
+      const n = Math.hypot(fim[0] - ant[0], fim[1] - ant[1], fim[2] - ant[2]) || 1;
+      this.inicio = { xyz: fim, alvo: { componentId: id, ligacaoId: ctx.pontas.fim.id }, saidaDeTubo: [(fim[0] - ant[0]) / n, (fim[1] - ant[1]) / n, (fim[2] - ant[2]) / n] };
       this.env.say(`${this.cfg.nome} criado. Clique o próximo ponto para continuar; Esc encerra a cadeia.` + extra);
     }
     return true;
@@ -762,7 +812,7 @@ export class TuboTool extends ToolBase {
       cursor3d: this.cursor3d,
       quadro: quadroAtivo(this.env),
       declividade: this.declividade(ctx),
-      cotaLivre: this.cotaLivre(ctx, true),
+      cotaLivre: this.cotaBase(ctx, true),
       lang: this.uiLang(),
       ...(this.zTravado() ? { travadoZ: this.sentidoVertical } : {}),
     });
@@ -771,7 +821,10 @@ export class TuboTool extends ToolBase {
       this.env.say(r.erro);
       return false;
     }
-    this.criar(ctx, this.inicio, { xyz: r.xyz, alvo: null });
+    const alvo: PontoTubo = { xyz: r.xyz, alvo: null };
+    const vertical = this.zTravado() || Math.hypot(r.xyz[0] - this.inicio.xyz[0], r.xyz[1] - this.inicio.xyz[1]) < 1e-3;
+    const pedida = r.cota ? r.xyz[2] : this.cotaPedida();
+    this.criar(ctx, this.inicio, !vertical ? this.comCota(ctx, alvo, pedida) : alvo);
     this.eixoForcado = null;
     this.sentidoVertical = 1;
     return true;
