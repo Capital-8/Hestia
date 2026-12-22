@@ -219,7 +219,7 @@ export function DetalheView({ elementId }: { elementId: string }): ReactElement 
   const el = project.elements[elementId];
   const detalhavel = !virtual && ehElementoDetalhavel(el) ? el : null;
   const tipo = detalhavel ? tipoDetalhavelDoElemento(project, detalhavel) : null;
-  const marca = virtual ? (rotuloVirtual(project, elementId, lang) ?? elementId) : detalhavel ? marcaDoElementoDetalhavel(detalhavel) : elementId;
+  const marca = virtual ? (rotuloVirtual(project, elementId, lang) ?? elementId) : detalhavel ? marcaDoElementoDetalhavel(detalhavel, project) : elementId;
   const iguais = detalhavel ? gruposDePecasIguais(project).porId.get(elementId) : undefined;
 
   // Gera ao abrir (uma vez por idioma/elemento) e ao pedir Atualizar; nunca depende do projeto nem da câmera.

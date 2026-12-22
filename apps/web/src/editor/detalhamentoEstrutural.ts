@@ -27,6 +27,7 @@ import {
   detalharPilar,
   detalharSapata,
   detalharViga,
+  marcasDeExibicao,
   type DetalheElemento,
   type OpcoesDetalhe,
 } from '@hestia/render';
@@ -88,8 +89,12 @@ export function zerarEstatisticasDetalhamento(): void {
   geracoes = 0;
 }
 
-/** Marca estrutural exibida: `marca`, depois `mark`, depois o id. */
-export function marcaDoElementoDetalhavel(elemento: ElementoEstrutural): string {
+/** Marca estrutural exibida: a automática do projeto (L1, L2…), a marca, o `mark` ou o id sem projeto. */
+export function marcaDoElementoDetalhavel(elemento: ElementoEstrutural, project?: Project): string {
+  if (project) {
+    const auto = marcasDeExibicao(project).get(elemento.id);
+    if (auto) return auto;
+  }
   const marca = typeof elemento.marca === 'string' ? elemento.marca.trim() : '';
   if (marca !== '') return marca;
   const mark = typeof (elemento as { mark?: unknown }).mark === 'string' ? (elemento as { mark: string }).mark.trim() : '';
@@ -113,7 +118,7 @@ export function listarDetalhamentos(project: Project): ItemDetalhamento[] {
     if (!e || !ehElementoDetalhavel(e)) continue;
     const tipo = tipoDetalhavelDoElemento(project, e);
     if (!tipo) continue;
-    out.push({ id: e.id, tipo, marca: marcaDoElementoDetalhavel(e), elemento: e });
+    out.push({ id: e.id, tipo, marca: marcaDoElementoDetalhavel(e, project), elemento: e });
   }
   out.sort((a, b) => (a.elemento.order ?? 0) - (b.elemento.order ?? 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   return out;

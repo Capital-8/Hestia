@@ -51,7 +51,7 @@ export function tabOf(p: Project, v: OpenView): { icon: 'plan' | 'roof' | 'cube'
       if (virtual) return { icon: 'detail', label: virtual };
       const el = p.elements[v.elementId];
       if (!el || !isElementoEstrutural(el) || !tipoDetalhavelDoElemento(p, el)) return null;
-      return { icon: 'detail', label: t(lang, 'det031_aba', { marca: marcaDoElementoDetalhavel(el) }) };
+      return { icon: 'detail', label: t(lang, 'det031_aba', { marca: marcaDoElementoDetalhavel(el, p) }) };
     }
     case 'face': {
       const el = p.elements[v.elementId];

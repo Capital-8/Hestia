@@ -4,7 +4,7 @@ import { chaveOpcoes, comCache } from './cacheDetalhe.ts';
 import { chamadaDaPosicao, corDaMalha } from './chamadas.ts';
 import { cotasComPernas, formaDaPosicao } from './formaTrechos.ts';
 import { extensao, montarBase, type BaseElemento, type GrupoBarras } from './baseElemento.ts';
-import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoCota, textoCotaMm, textoTrecho } from './estilo.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoCota, textoCotaMm, textoEspacamento, textoTrecho } from './estilo.ts';
 import { desenhosDeDobramento } from './formaDetalhe.ts';
 import { Pincel } from './pincel.ts';
 import { blocoDe, comporBlocosEmLinhas, comporBlocosQuebrando } from './compor.ts';
@@ -15,6 +15,7 @@ import { marcaCorteGen } from './simbolos.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
 import type { DesenhoDetalhe, DetalheElemento, OpcoesDetalhe } from './tipos.ts';
 import { direcaoDoGrupo, malhasPorDirecao } from './sapataContexto.ts';
+import { marcaDeTitulo } from './iguais.ts';
 
 const E = ESTILO_DESENHO_DETALHAMENTO;
 
@@ -31,8 +32,6 @@ export interface ContextoLaje {
   giro: number;
   /** Ponto do projeto no quadro local (mesma origem do contorno). */
   local: (q: Vec2) => Vec2;
-  /** Direção local (u ou v) em que corre a regra "X" (a principal); o rótulo segue a regra, não o quadro girado. */
-  eixoRegraX: 'u' | 'v';
   base: BaseElemento;
   contorno: Vec2[];
   espessura: number;
@@ -47,13 +46,35 @@ export function giroDoDesenho(graus: number): number {
   return graus > 135 ? graus - 180 : graus > 45 ? graus - 90 : graus;
 }
 
+/** Ângulo real (graus do projeto) das barras que correm no eixo `dir` do quadro girado `giro`. */
+export function grausDaDirecaoNoDesenho(giro: number, dir: 'u' | 'v'): number {
+  return normalizarGrausDirecao(giro + (dir === 'v' ? 90 : 0));
+}
+
+const textoAngulo = (graus: number, lang: ContextoLaje['base']['lang']): string => `${textoEspacamento(graus, lang)}°`;
+
+/** Rótulo da direção real das barras no desenho: eixo X/Y nos múltiplos de 90° e o ângulo no intermediário. */
+export function rotuloDirecaoDaLaje(lang: ContextoLaje['base']['lang'], giro: number, dir: 'u' | 'v'): string {
+  const graus = grausDaDirecaoNoDesenho(giro, dir);
+  if (graus === 0) return tx(lang, 'direcaoX');
+  if (graus === 90) return tx(lang, 'direcaoY');
+  return `${tx(lang, 'direcao')} ${textoAngulo(graus, lang)}`;
+}
+
+/** Abreviatura da direção real das barras para as chamadas do corte: X, Y ou o ângulo. */
+export function abreviacaoDirecaoDaLaje(giro: number, dir: 'u' | 'v', lang: ContextoLaje['base']['lang']): string {
+  const graus = grausDaDirecaoNoDesenho(giro, dir);
+  if (graus === 0) return 'X';
+  if (graus === 90) return 'Y';
+  return textoAngulo(graus, lang);
+}
+
 export function montarContextoLaje(project: Project, id: string, opcoes: OpcoesDetalhe): ContextoLaje | null {
   const slab = project.elements[id];
   if (!slab || !isSlab(slab)) return null;
   const tipo = project.slabTypes[slab.typeId];
   const graus = grausDirecaoLaje(project, slab);
   const giro = giroDoDesenho(graus);
-  const eixoRegraX: 'u' | 'v' = normalizarGrausDirecao(graus - giro) === 90 ? 'v' : 'u';
   const { cos, sen } = cosSenDirecao(giro);
   const gira = (q: Vec2): Vec2 => (giro === 0 ? q : { x: q.x * cos + q.y * sen, y: q.y * cos - q.x * sen });
   const mundo = (q: Vec2): Vec2 => (giro === 0 ? q : { x: q.x * cos - q.y * sen, y: q.x * sen + q.y * cos });
@@ -63,7 +84,7 @@ export function montarContextoLaje(project: Project, id: string, opcoes: OpcoesD
   const minX = Math.min(...xs);
   const minY = Math.min(...ys);
   // z local: zero na face de baixo da ESTRUTURA da laje (acabamento e argamassa não entram no desenho da armadura).
-  const base0 = montarBase(project, slab, slab.marca ?? (slab.mark || slab.id), (q) => {
+  const base0 = montarBase(project, slab, marcaDeTitulo(project, slab), (q) => {
     const g = gira({ x: q[0], y: q[1] });
     return { u: g.x - minX, v: g.y - minY, z: q[2] };
   }, opcoes);
@@ -82,7 +103,6 @@ export function montarContextoLaje(project: Project, id: string, opcoes: OpcoesD
       const g = gira(q);
       return { x: g.x - minX, y: g.y - minY };
     },
-    eixoRegraX,
     base: desloca(base0),
     contorno: anel.map((q) => ({ x: q.x - minX, y: q.y - minY })),
     espessura: faixa.espessura,
@@ -167,7 +187,7 @@ function desenharPlanta(c: ContextoLaje, face: 'sup' | 'inf', dir: 'u' | 'v'): D
   p.cotaH(0, W, -p.m(6), textoCota(W), { abaixo: true });
   p.cotaV(0, H, -p.m(6), textoCota(H), { lado: 'esq' });
   const nomeFace = tx(lang, face === 'inf' ? 'armacaoPositiva' : 'armacaoNegativa');
-  const nome = `${c.base.marca} ${nomeFace} ${tx(lang, dir === c.eixoRegraX ? 'direcaoX' : 'direcaoY')}`;
+  const nome = `${c.base.marca} ${nomeFace} ${rotuloDirecaoDaLaje(lang, c.giro, dir)}`;
   const cb = p.caixa();
   p.titulo({ x: 0, y: cb.maxY + p.m(E.texto.tituloMm + 6) }, nome, textoEscalaImpresso(lang, c.escalaPlanta));
   return {
@@ -202,7 +222,7 @@ function desenharCorte(c: ContextoLaje, eixo: 'u' | 'v' = 'u'): DesenhoDetalhe {
     // A mesma posição pode estar em cima e embaixo, e nas duas direções: a chamada diz qual das malhas é.
     const face = faceDe(g);
     faces.add(face);
-    const texto = `${chamadaDaPosicao(g.posicao, lang, g.barras.length)} (${tx(lang, face === 'sup' ? 'abrevSup' : 'abrevInf')} ${dir === c.eixoRegraX ? 'X' : 'Y'})`;
+    const texto = `${chamadaDaPosicao(g.posicao, lang, g.barras.length)} (${tx(lang, face === 'sup' ? 'abrevSup' : 'abrevInf')} ${abreviacaoDirecaoDaLaje(c.giro, dir, lang)})`;
     if (dir === eixo) {
       p.linha(cor, [{ x: 0.02, y: z }, { x: W - 0.02, y: z }]);
       alvos.push({ texto, ponto: { x: W - 0.02, y: z } });
@@ -239,12 +259,12 @@ const apoiosPossiveis = (project: Project, slab: Slab): unknown[] => Object.valu
  */
 export function detalharLaje(project: Project, lajeId: string, opcoes: OpcoesDetalhe = {}): DetalheElemento {
   const slab = project.elements[lajeId];
-  if (!slab || !isSlab(slab)) return { elementoId: lajeId, marca: lajeId, desenhos: [], avisos: ['nao-e-laje'] };
+  if (!slab || !isSlab(slab)) return { elementoId: lajeId, marca: '', desenhos: [], avisos: ['nao-e-laje'] };
   const tipo = project.slabTypes[slab.typeId];
   const armadura = gerarArmaduraEstrutural(project, slab);
   return comCache(slab, chaveOpcoes(opcoes, project), [slab, tipo, armadura, project.levels, ...apoiosPossiveis(project, slab), project.slabTypes, project.beamTypes], () => {
     const c = montarContextoLaje(project, lajeId, opcoes);
-    if (!c) return { elementoId: lajeId, marca: lajeId, desenhos: [], avisos: ['nao-e-laje'] };
+    if (!c) return { elementoId: lajeId, marca: '', desenhos: [], avisos: ['nao-e-laje'] };
     if (c.base.avisos.includes('sem-armadura')) return { elementoId: lajeId, marca: c.base.marca, desenhos: [], avisos: c.base.avisos };
     const principais: DesenhoDetalhe[] = [];
     for (const face of ['inf', 'sup'] as const) for (const dir of ['u', 'v'] as const) {

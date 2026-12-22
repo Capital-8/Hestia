@@ -35,6 +35,7 @@ const TEXTOS = {
   cobrimento: { pt: 'COBRIMENTO', en: 'COVER', es: 'RECUBRIMIENTO', de: 'ÜBERDECKUNG', fr: 'ENROBAGE', it: 'COPRIFERRO', pl: 'OTULINA' },
   armacaoPositiva: { pt: 'ARMAÇÃO POSITIVA', en: 'POSITIVE REINFORCEMENT', es: 'ARMADURA POSITIVA', de: 'FELDBEWEHRUNG', fr: 'ARMATURE POSITIVE', it: 'ARMATURA POSITIVA', pl: 'ZBROJENIE DOLNE' },
   armacaoNegativa: { pt: 'ARMAÇÃO NEGATIVA', en: 'NEGATIVE REINFORCEMENT', es: 'ARMADURA NEGATIVA', de: 'STÜTZBEWEHRUNG', fr: 'ARMATURE NÉGATIVE', it: 'ARMATURA NEGATIVA', pl: 'ZBROJENIE GÓRNE' },
+  direcao: { pt: 'DIREÇÃO', en: 'DIRECTION', es: 'DIRECCIÓN', de: 'RICHTUNG', fr: 'DIRECTION', it: 'DIREZIONE', pl: 'KIERUNEK' },
   direcaoX: { pt: 'DIREÇÃO X', en: 'X DIRECTION', es: 'DIRECCIÓN X', de: 'X-RICHTUNG', fr: 'DIRECTION X', it: 'DIREZIONE X', pl: 'KIERUNEK X' },
   direcaoY: { pt: 'DIREÇÃO Y', en: 'Y DIRECTION', es: 'DIRECCIÓN Y', de: 'Y-RICHTUNG', fr: 'DIRECTION Y', it: 'DIREZIONE Y', pl: 'KIERUNEK Y' },
   estribos: { pt: '(ESTRIBOS)', en: '(STIRRUPS)', es: '(ESTRIBOS)', de: '(BÜGEL)', fr: '(ÉTRIERS)', it: '(STAFFE)', pl: '(STRZEMIONA)' },

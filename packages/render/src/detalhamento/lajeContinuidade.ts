@@ -8,6 +8,7 @@ import { direcaoDoGrupo, malhasPorDirecao } from './sapataContexto.ts';
 import { tx } from './textos.ts';
 import type { DesenhoDetalhe } from './tipos.ts';
 import type { ContextoLaje } from './laje.ts';
+import { marcaDaPeca } from './iguais.ts';
 
 const E = ESTILO_DESENHO_DETALHAMENTO;
 const ESCALA = 20;
@@ -23,7 +24,7 @@ interface Apoio {
   vizinha: { marca: string; espessura: number } | null;
 }
 
-const marcaDe = (e: { marca?: string; mark?: string; id: string }): string => e.marca ?? (e.mark ? e.mark : e.id);
+const marcaDe = (project: Project, e: Parameters<typeof marcaDaPeca>[0]): string => marcaDaPeca(e, project);
 
 /**
  * Procura o apoio da laje: a viga do mesmo nível que corre ao longo de uma borda do retângulo envolvente (até 25 cm) e a laje
@@ -54,7 +55,7 @@ function acharApoio(project: Project, slab: Slab, c: ContextoLaje): Apoio {
       if (paralelo && dist < 0.25 && dist < melhorDist) {
         const tipo = findBeamType(project, v.typeId);
         melhorDist = dist;
-        melhor = { corte: b.corte, eixo: ax[k]!, lado: b.lado, viga: { marca: marcaDe(v), largura: tipo.width, altura: tipo.depth }, vizinha: null };
+        melhor = { corte: b.corte, eixo: ax[k]!, lado: b.lado, viga: { marca: marcaDe(project, v), largura: tipo.width, altura: tipo.depth }, vizinha: null };
       }
     }
   }
@@ -66,7 +67,7 @@ function acharApoio(project: Project, slab: Slab, c: ContextoLaje): Apoio {
     const lado = cotas.some((d) => d * escolhido.lado < -0.2);
     if (toca && lado) {
       const tipo = project.slabTypes[o.typeId];
-      escolhido.vizinha = { marca: marcaDe(o), espessura: tipo ? faixaEstrutural(tipo).espessura : c.espessura };
+      escolhido.vizinha = { marca: marcaDe(project, o), espessura: tipo ? faixaEstrutural(tipo).espessura : c.espessura };
       break;
     }
   }
