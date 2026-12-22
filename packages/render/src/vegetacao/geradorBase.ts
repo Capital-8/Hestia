@@ -133,19 +133,3 @@ export function hashSeed(id: string, variacao: number, lod: number): number {
 }
 
 export type UvRect = readonly [number, number, number, number];
-
-const QUAD_ATLAS_RECTS: readonly UvRect[] = [
-  [0.005, 0.005, 0.495, 0.495],
-  [0.505, 0.005, 0.995, 0.495],
-  [0.005, 0.505, 0.495, 0.995],
-  [0.505, 0.505, 0.995, 0.995],
-];
-
-export function pickQuadUvRect(rng: () => number): UvRect {
-  const r = rng();
-  if (r < 0.35) return QUAD_ATLAS_RECTS[0]!;
-  if (r < 0.70) return QUAD_ATLAS_RECTS[1]!;
-  if (r < 0.90) return QUAD_ATLAS_RECTS[2]!;
-  return QUAD_ATLAS_RECTS[3]!;
-}
-
