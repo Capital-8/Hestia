@@ -13,7 +13,9 @@ import {
 import { editor } from '../editor/controller.ts';
 import { I18N, useI18n } from '../editor/i18n.ts';
 import { ComponentePropriedadesQuadro } from './ComponentePropriedadesQuadro.tsx';
-import { alternarEspelhoDoQuadro, alternarPortaDoQuadro, alternarPortaDoQuadroNoElemento } from './componentPropAcoes.ts';
+import { alternarPortaDoQuadro, alternarPortaDoQuadroNoElemento } from './componentPropAcoes.ts';
+import { cameraDeFrenteDoQuadro, verLigacoesDoQuadro } from './quadroVerLigacoes.ts';
+import { consumirCameraPendente } from '../editor/vista3dAoVivo.ts';
 
 function projetoCom(valores: Record<string, string | number | boolean> = {}, comParede = false): { familia: Familia; componente: Component } {
   const p = createEmptyProject('pt');
@@ -29,22 +31,22 @@ function projetoCom(valores: Record<string, string | number | boolean> = {}, com
   return { familia, componente };
 }
 
-describe('painel Porta e espelho do quadro', () => {
-  it('mostra botões de um clique, deslizantes 0–120° e 0–100°, lados e porta transparente via kit', () => {
+describe('painel Porta do quadro', () => {
+  it('mostra botões de um clique, deslizante 0–120°, lado e porta transparente via kit, sem espelho', () => {
     useI18n.setState({ lang: 'pt' });
     const { familia, componente } = projetoCom();
     const html = renderToStaticMarkup(createElement(ComponentePropriedadesQuadro, { familia, components: [componente] }));
-    for (const texto of ['Porta e espelho', 'Abrir porta', 'Abrir espelho', 'Ângulo da porta', 'Ângulo do espelho', 'Lado da dobradiça', 'Dobradiça do espelho', 'Porta transparente', 'Esquerda', 'Direita', 'Lateral', 'Superior']) {
+    for (const texto of ['Abrir porta', 'Ver ligações', 'Ângulo da porta', 'Lado da dobradiça', 'Porta transparente', 'Esquerda', 'Direita']) {
       expect(html, texto).toContain(texto);
     }
     expect(html).toMatch(/type="range"[^>]*min="0"[^>]*max="120"/);
-    expect(html).toMatch(/type="range"[^>]*min="0"[^>]*max="100"/);
+    expect(html).not.toMatch(/espelho/i);
     expect(html).toContain('class="btn');
     expect(html).toContain('class="kit-secao');
     expect(html).toContain('class="qp-range"');
   });
 
-  it('abrir/fechar porta e espelho muda os valores com desfazer; duplo clique usa a mesma ação', () => {
+  it('abrir/fechar a porta muda os valores com desfazer; duplo clique usa a mesma ação', () => {
     useI18n.setState({ lang: 'pt' });
     const { componente } = projetoCom();
     const s = editor.store;
@@ -59,12 +61,23 @@ describe('painel Porta e espelho do quadro', () => {
     s.undo();
     expect((s.project.elements.qd as Component).values).toMatchObject({ anguloPorta: 90 });
 
-    alternarEspelhoDoQuadro(s, ['qd']);
-    expect((s.project.elements.qd as Component).values).toMatchObject({ anguloEspelho: 90 });
-    s.undo();
-    expect((s.project.elements.qd as Component).values?.anguloEspelho).toBeUndefined();
     expect(alternarPortaDoQuadroNoElemento(s, 'nao_existe')).toBe(false);
     expect(componente.id).toBe('qd');
+  });
+
+  it('"Ver ligações" abre a porta até o fim num passo do desfazer e pede a câmera de frente em ortogonal', () => {
+    useI18n.setState({ lang: 'pt' });
+    projetoCom();
+    const s = editor.store;
+    verLigacoesDoQuadro(s, 'qd');
+    expect((s.project.elements.qd as Component).values).toMatchObject({ mostrarInterior: true, anguloPorta: 120 });
+    const camera = cameraDeFrenteDoQuadro(s.project, 'qd')!;
+    expect(camera).toMatchObject({ azimuth: -Math.PI / 2, elevation: 0, ortho: true });
+    expect(camera.target.x).toBeCloseTo(0.2, 6);
+    expect(camera.target.z).toBeCloseTo(1.5, 6);
+    expect(consumirCameraPendente()).toEqual(camera);
+    s.undo();
+    expect((s.project.elements.qd as Component).values?.anguloPorta).toBeUndefined();
   });
 
   it('mostra aviso de colisão no painel quando a porta aberta cruza parede, sem bloquear', () => {
@@ -79,8 +92,7 @@ describe('painel Porta e espelho do quadro', () => {
   it('os textos novos existem nos sete idiomas', () => {
     const chaves = [
       'qx_grp_porta', 'qx_abrir_porta', 'qx_fechar_porta', 'qx_angulo_porta', 'qx_lado_dobradica', 'qx_lado_esquerda',
-      'qx_lado_direita', 'qx_porta_transparente', 'qx_abrir_espelho', 'qx_fechar_espelho', 'qx_angulo_espelho',
-      'qx_lado_espelho', 'qx_lado_espelho_lateral', 'qx_lado_espelho_superior', 'qx_dica_espelho', 'qx_colisao_porta',
+      'qx_lado_direita', 'qx_porta_transparente', 'qx_ver_ligacoes', 'qx_colisao_porta',
     ] as const;
     for (const lang of ['pt', 'en', 'es', 'de', 'fr', 'it', 'pl'] as const) {
       const dic = I18N[lang] as Record<string, string>;

@@ -39,6 +39,8 @@ import {
   type RotaFioFisico,
 } from './quadroFiacaoRoteador.ts';
 import { pontosDasEntradasDeEletroduto } from './quadroGeometria.ts';
+import { pontasFisicasDaFiacao, type TocoDoQuadro } from './quadroFiacaoPontas.ts';
+import { anilhasDaFiacao, circuitoDoFio, rotulosDosCircuitosDoQuadro, type AnilhaDoFio } from './quadroFiacaoRotulos.ts';
 
 /*
  * Leitura agregada da fiação física do quadro (ficha elet-quadro-fiacao): monta obstáculos/terminais, chama o roteador
@@ -66,6 +68,9 @@ export const diagnosticoFiacaoQuadro: DiagnosticoFiacaoQuadro = {
 
 export interface ResultadoFiacaoQuadro {
   chaveLayout: string;
+  /** Pontas físicas de cada fio (boca de eletroduto ou borne), no plano do quadro. */
+  pontas: Map<string, { de: PontoRoteavelFiacao; para: PontoRoteavelFiacao }>;
+  tocos: TocoDoQuadro[];
   L: number;
   A: number;
   P: number;
@@ -87,7 +92,7 @@ const CACHE_ROTAS = new Map<string, ResultadoFiacaoQuadro>();
 const TETO_CACHE_ROTAS = 64;
 
 /** Hash estável do layout que afeta a rota: dimensões, trilhos, módulos, barramentos, pontos e fios. */
-export function chaveDeLayoutDaFiacao(p: Pick<Project, 'componentFamilies'>, c: Component): string {
+export function chaveDeLayoutDaFiacao(p: Pick<Project, 'componentFamilies'>, c: Component, portas: Readonly<Record<string, string>> = {}): string {
   const dim = dimensoesBasicasDoQuadro(p, c);
   const trilhos = trilhosDoQuadro(p, c);
   const barras = barramentosDoQuadro(c);
@@ -101,6 +106,8 @@ export function chaveDeLayoutDaFiacao(p: Pick<Project, 'componentFamilies'>, c: 
     modulos: (c.modulos ?? []).map((m) => [m.id, m.tipo, m.polos, m.corrente, m.trilho, m.slot, m.posicaoPotenciaMm, m.dimensoesPotenciaMm, m.tamanhoCarcaca, m.fusivel]),
     barras: barras.map((b) => [b.id, b.funcao, b.terminais, b.montagem, b.lado, b.posicaoLado, b.xMm, b.zMm, b.rotacao, b.orientacao, b.distanciaMm, b.margemMm, b.distanciaEspelhoMm, b.alturaMm, b.profundidadeMm, b.trilho, b.slot]),
     fios: fios.map((f) => [f.id, f.de, f.para, f.funcao, f.secaoMm2, f.cor, f.ponteira, f.ordem, f.canal]),
+    circuitos: (c.modulos ?? []).map((m) => m.circuitoId ?? ''),
+    portas: Object.entries(portas).sort(([a], [b]) => a.localeCompare(b)),
     cfg: [cfg.fatorRaioCurva, cfg.folgaMm, cfg.margemObstaculoMm, cfg.margemBordaMm],
     pontos: pontos.map((x) => [x.id, x.posicao[0], x.posicao[2], x.fuga.dx, x.fuga.dz]),
     entradas: entradas.map((x) => [x.id, x.posicao[0], x.posicao[2], x.direcao[0], x.direcao[2]]),
@@ -108,7 +115,9 @@ export function chaveDeLayoutDaFiacao(p: Pick<Project, 'componentFamilies'>, c: 
   return JSON.stringify(dados);
 }
 
-function montarContexto(p: Pick<Project, 'componentFamilies'>, c: Component): Omit<ResultadoFiacaoQuadro, 'roteamento' | 'rotas' | 'avisos' | 'cruzamentos' | 'canais' | 'chaveLayout'> {
+type ContextoDaFiacao = Omit<ResultadoFiacaoQuadro, 'roteamento' | 'rotas' | 'avisos' | 'cruzamentos' | 'canais' | 'chaveLayout' | 'pontas' | 'tocos'>;
+
+function montarContexto(p: Pick<Project, 'componentFamilies'>, c: Component): ContextoDaFiacao {
   const dim = dimensoesBasicasDoQuadro(p, c);
   const trilhos = trilhosDoQuadro(p, c);
   const layout = layoutDosModulosDoQuadro(c.modulos ?? [], dim, trilhos);
@@ -135,19 +144,12 @@ function montarContexto(p: Pick<Project, 'componentFamilies'>, c: Component): Om
   };
 }
 
-function pontosComoMapaRoteavel(
-  ctx: Omit<ResultadoFiacaoQuadro, 'roteamento' | 'rotas' | 'avisos' | 'cruzamentos' | 'canais' | 'chaveLayout'>,
-): Map<string, PontoRoteavelFiacao> {
-  const out = new Map<string, PontoRoteavelFiacao>();
-  for (const [id, pt] of ctx.pontos) out.set(id, { id, posicao: pt.posicao, fuga: pt.fuga });
-  for (const s of ctx.pontosSaida) if (!out.has(s.id)) out.set(s.id, { id: s.id, posicao: s.posicao, fuga: s.fuga });
-  // Eletrodutos da família vêm de pontosDeConexaoDoQuadro; os genéricos de knockout ficam disponíveis por id.
-  return out;
-}
-
-/** Resultado completo do roteamento com cache pelo hash do layout (só recalcula quando módulos/barramentos/fios mudam). */
-export function resultadoFiacaoDoQuadro(p: Pick<Project, 'componentFamilies'>, c: Component): ResultadoFiacaoQuadro {
-  const chave = chaveDeLayoutDaFiacao(p, c);
+/**
+ * Resultado completo do roteamento com cache pelo hash do layout (só recalcula quando módulos/barramentos/fios mudam).
+ * `portas` é a entrada de cada circuito com eletroduto ligado (ver `portasDosCircuitosDoQuadro`).
+ */
+export function resultadoFiacaoDoQuadro(p: Pick<Project, 'componentFamilies'>, c: Component, portas: Readonly<Record<string, string>> = {}): ResultadoFiacaoQuadro {
+  const chave = chaveDeLayoutDaFiacao(p, c, portas);
   const emCache = CACHE_ROTAS.get(chave);
   if (emCache) {
     diagnosticoFiacaoQuadro.acertos += 1;
@@ -155,7 +157,7 @@ export function resultadoFiacaoDoQuadro(p: Pick<Project, 'componentFamilies'>, c
   }
   diagnosticoFiacaoQuadro.calculos += 1;
   const base = montarContexto(p, c);
-  const pontosRot = pontosComoMapaRoteavel(base);
+  const fisicas = pontasFisicasDaFiacao(base, c, portas);
   const fileiras = new Map<number, { indice: number; zMin: number; zMax: number }>();
   for (const d of base.layout) {
     if (!(d.trilho >= 1)) continue;
@@ -164,8 +166,8 @@ export function resultadoFiacaoDoQuadro(p: Pick<Project, 'componentFamilies'>, c
     if (!atual) fileiras.set(d.trilho, { indice: d.trilho, zMin: r.z, zMax: r.z + r.altura });
     else { atual.zMin = Math.min(atual.zMin, r.z); atual.zMax = Math.max(atual.zMax, r.z + r.altura); }
   }
-  const fiosRot: FioRoteavelFiacao[] = base.fios.map((f) => ({
-    id: f.id, de: f.de, para: f.para, diametroMm: diametroExternoDoFio(f.secaoMm2),
+  const fiosRot: FioRoteavelFiacao[] = fisicas.fios.map(({ fio: f, de, para, tronco }) => ({
+    id: f.id, de, para, ...(tronco !== undefined ? { tronco } : {}), diametroMm: diametroExternoDoFio(f.secaoMm2),
     grupo: `${f.circuitoId ?? ''}|${f.funcao}`,
     funcao: f.funcao,
     ...(f.ordem !== undefined ? { ordem: f.ordem } : {}),
@@ -175,7 +177,7 @@ export function resultadoFiacaoDoQuadro(p: Pick<Project, 'componentFamilies'>, c
   const roteamento = rotearFiosNoPlano({
     L: base.L, A: base.A, P: base.P,
     obstaculos: base.obstaculos,
-    pontos: pontosRot,
+    pontos: fisicas.pontos,
     fios: fiosRot,
     margemObstaculoMm: base.config.margemObstaculoMm,
     margemBordaMm: base.config.margemBordaMm,
@@ -183,9 +185,21 @@ export function resultadoFiacaoDoQuadro(p: Pick<Project, 'componentFamilies'>, c
     fatorRaioCurva: base.config.fatorRaioCurva,
     fileiras: [...fileiras.values()].sort((a, b) => a.indice - b.indice),
   });
+  // As rotas voltam a falar dos ids lógicos; as pontas físicas vão à parte.
+  const pontas: ResultadoFiacaoQuadro['pontas'] = new Map();
+  const logicos = new Map(base.fios.map((f) => [f.id, f] as const));
+  for (const rota of roteamento.lista) {
+    const de = fisicas.pontos.get(rota.de);
+    const para = fisicas.pontos.get(rota.para);
+    if (de && para) pontas.set(rota.fioId, { de, para });
+    rota.de = logicos.get(rota.fioId)!.de;
+    rota.para = logicos.get(rota.fioId)!.para;
+  }
   const resultado: ResultadoFiacaoQuadro = {
     chaveLayout: chave,
     ...base,
+    pontas,
+    tocos: fisicas.tocos,
     roteamento,
     rotas: roteamento.rotas,
     avisos: roteamento.avisos,
@@ -222,12 +236,17 @@ export interface SelecaoFiacao {
 }
 
 /** Fios destacados ao selecionar um fio, um módulo (pelas pontas) ou um circuito. */
-export function fiosEmDestaqueDoQuadro(p: Pick<Project, 'componentFamilies'>, c: Component, selecao: SelecaoFiacao): Set<string> {
-  const { fios } = resultadoFiacaoDoQuadro(p, c);
+export function fiosEmDestaqueDoQuadro(p: Pick<Project, 'componentFamilies'>, c: Component, selecao: SelecaoFiacao, portas: Readonly<Record<string, string>> = {}): Set<string> {
+  const { fios, pontos } = resultadoFiacaoDoQuadro(p, c, portas);
   const out = new Set<string>();
+  // Escolher um condutor destaca o caminho inteiro: todos os do mesmo circuito, ou os ramos do mesmo pente.
+  const escolhido = selecao.fioId ? fios.find((f) => f.id === selecao.fioId) : undefined;
+  const circuito = selecao.circuitoId ?? (escolhido ? circuitoDoFio(escolhido, c, pontos) : undefined);
+  const pente = escolhido && !circuito && escolhido.para.startsWith('borne_entrada_') ? escolhido.de : undefined;
   for (const f of fios) {
     if (selecao.fioId && f.id === selecao.fioId) { out.add(f.id); continue; }
-    if (selecao.circuitoId && f.circuitoId === selecao.circuitoId) { out.add(f.id); continue; }
+    if (circuito && circuitoDoFio(f, c, pontos) === circuito) { out.add(f.id); continue; }
+    if (pente !== undefined && f.de === pente && f.para.startsWith('borne_entrada_')) { out.add(f.id); continue; }
     if (selecao.moduloId) {
       if (f.de.includes(selecao.moduloId) || f.para.includes(selecao.moduloId)) out.add(f.id);
     }
@@ -315,8 +334,8 @@ export interface MateriaisFiosResumo {
 }
 
 /** Materiais da fiação: metros de fio por cor/seção e número de ponteiras por tipo/cor/comprimento. */
-export function materiaisDosFiosDoQuadro(p: Pick<Project, 'componentFamilies'>, c: Component): MateriaisFiosResumo {
-  const res = resultadoFiacaoDoQuadro(p, c);
+export function materiaisDosFiosDoQuadro(p: Pick<Project, 'componentFamilies'>, c: Component, portas: Readonly<Record<string, string>> = {}): MateriaisFiosResumo {
+  const res = resultadoFiacaoDoQuadro(p, c, portas);
   const mapaFios = new Map<string, MaterialFioLinha>();
   const mapaPonteiras = new Map<string, MaterialPonteiraLinha>();
   let totalM = 0;
@@ -365,11 +384,15 @@ export interface VistaFrontalFiacao {
   avisos: AvisoRoteamentoFiacao[];
   cruzamentos: CruzamentoFiacao[];
   canais: CanalRoteamentoFiacao[];
+  /** Tocos de eletroduto com o número dos circuitos que passam por eles. */
+  tocos: Array<TocoDoQuadro & { texto: string }>;
+  /** Número do circuito junto às duas pontas de cada condutor. */
+  anilhas: AnilhaDoFio[];
 }
 
 /** Vista frontal 2D da fiação (mesma rota do roteador/3D), com módulos, barramentos, rótulos nas duas pontas e lista. */
-export function vistaFrontalDaFiacao(p: Pick<Project, 'componentFamilies' | 'circuitosEletricos'>, c: Component): VistaFrontalFiacao {
-  const res = resultadoFiacaoDoQuadro(p, c);
+export function vistaFrontalDaFiacao(p: Pick<Project, 'componentFamilies' | 'circuitosEletricos'>, c: Component, portas: Readonly<Record<string, string>> = {}): VistaFrontalFiacao {
+  const res = resultadoFiacaoDoQuadro(p, c, portas);
   const porIdSeq = new Map((c.modulos ?? []).map((m) => [m.id, m] as const));
   const pontos = res.pontos;
   const porIdPonto = new Map<string, PontoLigacaoQuadro>(pontos);
@@ -448,9 +471,17 @@ export function vistaFrontalDaFiacao(p: Pick<Project, 'componentFamilies' | 'cir
       excedeCanal: rota.excedeCanal, semRota: rota.semRota,
     });
   }
+  const nomes: Record<Id, string> = {};
+  for (const m of c.modulos ?? []) {
+    const nome = m.circuitoId === undefined ? undefined : p.circuitosEletricos?.[m.circuitoId]?.nome;
+    if (nome !== undefined) nomes[m.circuitoId!] = nome;
+  }
+  const numeros = rotulosDosCircuitosDoQuadro(c, nomes);
   return {
+    tocos: res.tocos.map((t) => ({ ...t, texto: t.circuitos.map((id) => numeros[id] ?? '').filter(Boolean).join(' ') })),
+    anilhas: anilhasDaFiacao(res, c, numeros),
     L: res.L, A: res.A, P: res.P, modulos, barramentos: barramentosVista, trilhos: trilhosVista,
-    fios: fiosVista, lista, materiais: materiaisDosFiosDoQuadro(p, c), avisos: res.avisos,
+    fios: fiosVista, lista, materiais: materiaisDosFiosDoQuadro(p, c, portas), avisos: res.avisos,
     cruzamentos: res.cruzamentos, canais: res.canais,
   };
 }

@@ -37,13 +37,13 @@ import {
   classeDaCorDoCondutor,
   ligarAutomaticamenteQuadro,
   pontosDeConexaoDoQuadro,
-  rotasDasLigacoesDoQuadro,
   validarLigacoesQuadro,
   type PontoLigacaoQuadro,
   type ResultadoLigacaoAutomatica,
   type RotaLigacaoQuadro,
 } from './quadroLigacoes.ts';
 import { layoutDosModulosDoQuadro } from './quadroGeometria.ts';
+import { resultadoFiacaoDoQuadro } from './quadroFiacaoVista.ts';
 import { rotuloDoModulo } from './quadroMontagem.ts';
 import type { ConfigFiacaoQuadro, FioQuadro } from './quadroFiacao.ts';
 import { validarFiosDoQuadro } from './quadroFiacaoValidacao.ts';
@@ -98,6 +98,8 @@ interface EntradaCacheInterior {
   pentes: Component['pentesQuadro'];
   valores: Component['values'];
   tipoId: Component['typeId'];
+  fios: FioQuadro[] | undefined;
+  config: ConfigFiacaoQuadro | undefined;
   dados: InteriorQuadroCalculado;
 }
 
@@ -117,6 +119,20 @@ interface EntradaCacheValidacao {
 const CACHE_INTERIOR = new WeakMap<Component, EntradaCacheInterior>();
 const CACHE_VALIDACAO = new WeakMap<Component, EntradaCacheValidacao>();
 
+/** Caminho de cada ligação lógica: o do fio físico correspondente (mesmo traçado do 3D e da vista da fiação). */
+function rotasDasLigacoes(p: Pick<Project, 'componentFamilies'>, c: Component): Map<string, RotaLigacaoQuadro> {
+  const out = new Map<string, RotaLigacaoQuadro>();
+  if (!Array.isArray(c.ligacoesQuadro) || c.ligacoesQuadro.length === 0) return out;
+  const res = resultadoFiacaoDoQuadro(p, c);
+  for (const l of c.ligacoesQuadro) {
+    if (!l || typeof l !== 'object') continue;
+    const fio = res.fios.find((f) => f.id === `f_${l.id}`) ?? res.fios.find((f) => f.de === l.origem && f.para === l.destino);
+    const rota = fio ? res.rotas.get(fio.id) : undefined;
+    if (rota && !rota.semRota) out.set(l.id, { pontos: rota.pontos, raios: rota.raios });
+  }
+  return out;
+}
+
 function calcularInterior(p: Pick<Project, 'componentFamilies'>, c: Component): InteriorQuadroCalculado {
   const familia = p.componentFamilies?.[c.familyId];
   const guardada = CACHE_INTERIOR.get(c);
@@ -127,6 +143,8 @@ function calcularInterior(p: Pick<Project, 'componentFamilies'>, c: Component): 
     guardada.trilhos === c.trilhosQuadro &&
     guardada.barramentos === c.barramentosQuadro &&
     guardada.ligacoes === c.ligacoesQuadro &&
+    guardada.fios === (c.fiosQuadro ?? c.fios) &&
+    guardada.config === c.configFiacaoQuadro &&
     guardada.pentes === c.pentesQuadro &&
     guardada.valores === c.values &&
     guardada.tipoId === c.typeId
@@ -142,7 +160,7 @@ function calcularInterior(p: Pick<Project, 'componentFamilies'>, c: Component): 
   const ligacoes = Array.isArray(c.ligacoesQuadro) ? c.ligacoesQuadro : [];
   const layout = layoutDosModulosDoQuadro(c.modulos ?? [], dimensoes, trilhos);
   const pontos = pontosDeConexaoDoQuadro(p, c, trilhos);
-  const rotas = rotasDasLigacoesDoQuadro(p, c, trilhos).rotas;
+  const rotas = rotasDasLigacoes(p, c);
   const informacoesDeBarramento = new Map<string, InfoBarramentoQuadro>();
   const pontosDeBarramento = new Map<string, PontoBarramentoQuadro[]>();
   for (const b of barramentos) {
@@ -169,6 +187,8 @@ function calcularInterior(p: Pick<Project, 'componentFamilies'>, c: Component): 
     trilhos: c.trilhosQuadro,
     barramentos: c.barramentosQuadro,
     ligacoes: c.ligacoesQuadro,
+    fios: c.fiosQuadro ?? c.fios,
+    config: c.configFiacaoQuadro,
     pentes: c.pentesQuadro,
     valores: c.values,
     tipoId: c.typeId,
@@ -351,7 +371,7 @@ export function ligarQuadroAutomaticamente(
 
 /**
  * Migração por leitura (0.3.1, sem bump de esquema): quadros antigos sem `trilhosQuadro` (ou ainda no layout antigo
- * colado no alto) recebem os trilhos distribuídos na altura útil do espelho; sem `barramentosQuadro` recebem 1 neutro
+ * colado no alto) recebem os trilhos distribuídos na altura útil da caixa; sem `barramentosQuadro` recebem 1 neutro
  * e 1 terra nas posições antigas, e os ids legados `bar_` das ligações passam para `bus_`. Sem perda de módulos,
  * ligações ou personalizações; idempotente.
  */

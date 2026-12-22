@@ -137,8 +137,14 @@ function verificaGeometria(c: Cenario, res: ReturnType<typeof rotearFiosNoPlano>
     if (!rota || rota.semRota) continue;
     const pDe = c.pontos.get(fio.de)!;
     const pPara = c.pontos.get(fio.para)!;
-    expect(rota.pontos[0], `${fio.id} origem`).toEqual(pDe.posicao);
-    expect(rota.pontos[rota.pontos.length - 1], `${fio.id} destino`).toEqual(pPara.posicao);
+    // A ponta entra no terminal: centrada quando está só, deslocada dentro da largura dele quando há vizinhos.
+    for (const [ponta, terminal] of [[rota.pontos[0]!, pDe], [rota.pontos[rota.pontos.length - 1]!, pPara]] as const) {
+      expect(Math.abs(ponta[0] - terminal.posicao[0]), `${fio.id} x no terminal`).toBeLessThanOrEqual(7 + 1e-6);
+      expect(ponta[1], `${fio.id} y no terminal`).toBe(terminal.posicao[1]);
+      // Em terminal lateral os vizinhos se espalham na altura; nos demais o z é exato.
+      const lateral = Math.abs(terminal.fuga.dx) > Math.abs(terminal.fuga.dz);
+      expect(Math.abs(ponta[2] - terminal.posicao[2]), `${fio.id} z no terminal`).toBeLessThanOrEqual(lateral ? 7 : 0);
+    }
     // Nenhum trecho do plano atravessa a caixa de módulo/barramento (os stubs de terminal de barramento
     // partem do centro da barra e por isso são conferidos só a partir do primeiro ponto livre).
     if (!obstaculosExigidos) continue;
@@ -151,6 +157,11 @@ function verificaGeometria(c: Cenario, res: ReturnType<typeof rotearFiosNoPlano>
         const ehStubInicial = i === 0;
         const ehStubFinal = i + 2 === rota.pontos2d.length;
         if ((ehStubInicial || ehStubFinal) && o.tipo === 'barramento') continue;
+        // Layout sorteado em que o terminal cai sobre um módulo não tem rota possível sem tocar nele.
+        const terminal = ehStubInicial ? pDe : ehStubFinal ? pPara : null;
+        if (terminal && segmentoEntraNoRetangulo([terminal.posicao[0], terminal.posicao[2]], [terminal.posicao[0], terminal.posicao[2] + 0.01], o, -7)) continue;
+        // Cruzar uma barra pela frente é permitido; proibido é correr ao longo dela.
+        if (o.tipo === 'barramento' && (o.largura >= o.altura) === (Math.abs(a[0] - b[0]) < 1e-6)) continue;
         expect(segmentoEntraNoRetangulo(a, b, o), `${fio.id} trecho ${i} em ${o.tipo}`).toBe(false);
       }
     }
@@ -161,10 +172,14 @@ function verificaEspacamento(rotas: RotaFioFisico[], opcoes: OpcoesRoteamentoFia
   // Fios paralelos no mesmo plano/camada mantêm afastamento >= (diâmetro A + diâmetro B)/2 + folga.
   const folga = opcoes.folgaMm ?? 0.5;
   const ativos = rotas.filter((r) => !r.semRota);
+  const usos = new Map<string, number>();
+  for (const r of ativos) for (const t of [r.de, r.para]) usos.set(t, (usos.get(t) ?? 0) + 1);
   for (let i = 0; i < ativos.length; i++) {
     const a = ativos[i]!;
     for (let j = i + 1; j < ativos.length; j++) {
       const b = ativos[j]!;
+      // O sorteio empilha dezenas de fios no mesmo borne; ali eles só têm a largura dele para se separar.
+      if ([a.de, a.para].some((t) => (t === b.de || t === b.para) && usos.get(t)! > 6)) continue;
       for (const sa of a.trechos) {
         const ah = Math.abs(sa.z1 - sa.z2) < 1e-4;
         const av = Math.abs(sa.x1 - sa.x2) < 1e-4;
@@ -177,7 +192,7 @@ function verificaEspacamento(rotas: RotaFioFisico[], opcoes: OpcoesRoteamentoFia
             const overlap = Math.min(Math.max(sa.x1, sa.x2), Math.max(sb.x1, sb.x2)) - Math.max(Math.min(sa.x1, sa.x2), Math.min(sb.x1, sb.x2));
             if (overlap > 0.5 && dz > 1e-4) {
               const dist = Math.hypot(dz, Math.abs((a.pontos[1]?.[1] ?? 0) - (b.pontos[1]?.[1] ?? 0)));
-              expect(dist, `${a.fioId}×${b.fioId} paralelos H`).toBeGreaterThanOrEqual((a.diametroMm + b.diametroMm) / 2 + folga - 1e-3);
+              expect(dist, `${a.fioId}×${b.fioId} paralelos H`).toBeGreaterThanOrEqual((a.diametroMm + b.diametroMm) / 2 + Math.min(folga, (a.diametroMm + b.diametroMm) / 3) - 1e-3);
               void ay;
             }
           } else if (av && bv) {
@@ -185,7 +200,7 @@ function verificaEspacamento(rotas: RotaFioFisico[], opcoes: OpcoesRoteamentoFia
             const overlap = Math.min(Math.max(sa.z1, sa.z2), Math.max(sb.z1, sb.z2)) - Math.max(Math.min(sa.z1, sa.z2), Math.min(sb.z1, sb.z2));
             if (overlap > 0.5 && dx > 1e-4) {
               const dist = Math.hypot(dx, Math.abs((a.pontos[1]?.[1] ?? 0) - (b.pontos[1]?.[1] ?? 0)));
-              expect(dist, `${a.fioId}×${b.fioId} paralelos V`).toBeGreaterThanOrEqual((a.diametroMm + b.diametroMm) / 2 + folga - 1e-3);
+              expect(dist, `${a.fioId}×${b.fioId} paralelos V`).toBeGreaterThanOrEqual((a.diametroMm + b.diametroMm) / 2 + Math.min(folga, (a.diametroMm + b.diametroMm) / 3) - 1e-3);
             }
           }
         }

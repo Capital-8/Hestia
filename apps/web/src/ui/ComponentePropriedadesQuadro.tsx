@@ -1,6 +1,5 @@
 import { useMemo, useState, type ReactElement } from 'react';
 import {
-  ANGULO_ESPELHO_QUADRO_MAX,
   ANGULO_PORTA_QUADRO_MAX,
   ID_QUADRO_ELETRICO,
   MODULOS_DIN,
@@ -23,14 +22,15 @@ import { editor, useProject } from '../editor/controller.ts';
 import { useT, type Dict } from '../editor/i18n.ts';
 import { useUi } from '../editor/state.ts';
 import { Alternar, Aviso, Botao, CampoNumero, CampoTexto, Deslizante, Dica, LinhaCampo, Lista, Secao, Vazio } from './kit/index.ts';
-import { aplicarValorDeParametro, alternarEspelhoDoQuadro, alternarPortaDoQuadro } from './componentPropAcoes.ts';
+import { aplicarValorDeParametro, alternarPortaDoQuadro } from './componentPropAcoes.ts';
+import { verLigacoesDoQuadro } from './quadroVerLigacoes.ts';
 import { QuadroMontagemSecao } from './QuadroMontagemSecao.tsx';
 import './quadroPropriedades.css';
 
 /*
  * Painel "Montagem" do quadro de distribuição: vista frontal 2D com arrastar do catálogo, edição com desfazer,
  * auto-montagem com resumo antes de aplicar, validações, lista de materiais e o painel interno anterior (lista de
- * módulos e porta/espelho). Só controles do kit e textos dos sete idiomas.
+ * módulos e porta). Só controles do kit e textos dos sete idiomas.
  */
 
 interface Props {
@@ -40,7 +40,6 @@ interface Props {
 
 const TIPOS: readonly TipoModuloQuadro[] = TIPOS_MODULO_QUADRO_TODOS;
 const SESSAO_PORTA = { chave: 'quadro-porta-angulo' } as const;
-const SESSAO_ESPELHO = { chave: 'quadro-espelho-angulo' } as const;
 
 function proximoId(modulos: readonly ModuloQuadro[]): string {
   const usados = new Set(modulos.map((m) => m.id));
@@ -131,9 +130,9 @@ export function ComponentePropriedadesQuadro({ familia, components }: Props): Re
     executar(() => alternarPortaDoQuadro(editor.store, [unica.id]));
   };
 
-  const alternarEspelho = (): void => {
+  const verLigacoes = (): void => {
     if (!unica) return;
-    executar(() => alternarEspelhoDoQuadro(editor.store, [unica.id]));
+    executar(() => verLigacoesDoQuadro(editor.store, unica.id));
   };
 
   return (
@@ -144,7 +143,7 @@ export function ComponentePropriedadesQuadro({ familia, components }: Props): Re
       mostrarInterior={!!porta?.mostrarInterior || (porta?.anguloPorta ?? 0) > 0}
       onAlternarInterior={() => gravarParametro('mostrarInterior', !(porta?.mostrarInterior ?? false))}
     />
-    <Secao titulo={t('qx_grp_porta')} recolhivel aberta estadoId="quadro.porta-espelho">
+    <Secao titulo={t('qx_grp_porta')} recolhivel aberta estadoId="quadro.porta">
       {!unica || !porta ? (
         <Dica>{t('qx_uma_instancia')}</Dica>
       ) : (
@@ -153,8 +152,8 @@ export function ComponentePropriedadesQuadro({ familia, components }: Props): Re
             <Botao variante="secondary" ligado={porta.anguloPorta > 0 || porta.mostrarInterior} onClick={alternarPorta}>
               {porta.anguloPorta > 0 || porta.mostrarInterior ? t('qx_fechar_porta') : t('qx_abrir_porta')}
             </Botao>
-            <Botao variante="secondary" ligado={porta.anguloEspelho > 0} onClick={alternarEspelho}>
-              {porta.anguloEspelho > 0 ? t('qx_fechar_espelho') : t('qx_abrir_espelho')}
+            <Botao variante="secondary" onClick={verLigacoes}>
+              {t('qx_ver_ligacoes')}
             </Botao>
           </div>
           <LinhaCampo rotulo={t('qx_angulo_porta')} unidade="°">
@@ -189,34 +188,6 @@ export function ComponentePropriedadesQuadro({ familia, components }: Props): Re
               <Alternar id={id} checked={porta.portaTransparente} ariaLabel={t('qx_porta_transparente')} onChange={(v) => gravarParametro('portaTransparente', v)} />
             )}
           </LinhaCampo>
-          <LinhaCampo rotulo={t('qx_angulo_espelho')} unidade="°">
-            {(id) => (
-              <Deslizante
-                id={id}
-                className="qp-range"
-                min={0}
-                max={ANGULO_ESPELHO_QUADRO_MAX}
-                step={1}
-                value={porta.anguloEspelho}
-                ariaLabel={t('qx_angulo_espelho')}
-                onChange={(v) => gravarParametro('anguloEspelho', v, SESSAO_ESPELHO)}
-              />
-            )}
-          </LinhaCampo>
-          <LinhaCampo rotulo={t('qx_lado_espelho')}>
-            {(id) => (
-              <Lista
-                id={id}
-                value={porta.ladoEspelho}
-                opcoes={[
-                  { valor: 'lateral', rotulo: t('qx_lado_espelho_lateral') },
-                  { valor: 'superior', rotulo: t('qx_lado_espelho_superior') },
-                ]}
-                onChange={(v) => gravarParametro('ladoEspelho', v === 'superior' ? 'superior' : 'lateral')}
-              />
-            )}
-          </LinhaCampo>
-          <Dica>{t('qx_dica_espelho')}</Dica>
           {colisao?.colide && <Aviso nivel="aviso">{t('qx_colisao_porta')}</Aviso>}
         </>
       )}

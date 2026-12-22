@@ -67,8 +67,8 @@ describe('quadro: E1 moldura inteira fechada e aro com vão central no modo inte
         const furo = aro.forma.perfil.furos[0]!;
         const us = furo.filter((_, i) => i % 2 === 0);
         const vs = furo.filter((_, i) => i % 2 === 1);
-        expect(Math.max(...us) - Math.min(...us)).toBeCloseTo(0.368, 3);
-        expect(Math.max(...vs) - Math.min(...vs)).toBeCloseTo(0.468, 3);
+        expect(Math.max(...us) - Math.min(...us)).toBeCloseTo(0.382, 3);
+        expect(Math.max(...vs) - Math.min(...vs)).toBeCloseTo(0.482, 3);
       }
       for (const id of ['trilho1', 'barramentoNeutro', 'caixaParede', 'fundoCaixa']) {
         expect((aberta.corpos ?? []).some((c) => c.id === id), id).toBe(true);

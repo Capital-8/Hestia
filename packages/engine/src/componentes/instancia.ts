@@ -1,4 +1,4 @@
-import { caixaLocalDaPlaca, ehFamiliaPlacaParametrica, isComponent, levelAbove, levelElevation, matrizDoComponente, PARAM_ORIENTACAO_CAIXA, valoresComModoDaPlaca, valoresComTipicosDoQuadro, type Component, type Familia, type Project, type Valor } from '@hestia/model';
+import { caixaLocalDaPlaca, ehFamiliaPlacaParametrica, isComponent, levelAbove, levelElevation, matrizDoComponente, PARAM_ORIENTACAO_CAIXA, portasDosCircuitosDoQuadro, valoresComModoDaPlaca, valoresComTipicosDoQuadro, type Component, type Familia, type Project, type Valor } from '@hestia/model';
 import { convexHull, ringArea, union, v2, type MultiPolygon, type Vec2 } from '@hestia/geom';
 import type { Malha, MalhasDasPecas } from './malha.ts';
 import { malhaDasPecas } from './malha.ts';
@@ -55,6 +55,18 @@ function chaveDoInterior(c: Component): string {
   const s = JSON.stringify([c.trilhosQuadro, c.barramentosQuadro, c.ligacoesQuadro, c.fiosQuadro, c.fios, c.configFiacaoQuadro, c.pentesQuadro, c.coresLigacoesQuadro]);
   ASSINATURA_INTERIOR.set(c, s);
   return s;
+}
+
+/** Entrada de eletroduto e número de cada circuito, para a fiação do quadro (só com o interior à vista). */
+function marcasDaFiacao(p: Project, c: Component, valores: Component['values']): { portasCircuitos?: Record<string, string>; rotulosCircuitos?: Record<string, string> } {
+  const aberto = valores?.mostrarInterior === true || Number(valores?.anguloPorta ?? 0) > 0;
+  if (!aberto || !(c.modulos ?? []).some((m) => m.circuitoId !== undefined)) return {};
+  const nomes: Record<string, string> = {};
+  for (const m of c.modulos ?? []) {
+    const nome = m.circuitoId === undefined ? undefined : p.circuitosEletricos?.[m.circuitoId]?.nome;
+    if (nome !== undefined) nomes[m.circuitoId!] = nome;
+  }
+  return { portasCircuitos: portasDosCircuitosDoQuadro(p, c), rotulosCircuitos: nomes };
 }
 
 function interiorDaInstancia(c: Component) {
@@ -144,7 +156,10 @@ export function resolverComponente(p: Project, c: Component): ResolucaoFamilia {
   const lang = p.lang ?? 'pt';
   const tetoMm = Math.round(p.defaults.wallHeight * 1000 * 1000) / 1000;
   const modulosChave = chaveDosModulos(c.modulos);
-  const interiorChave = chaveDoInterior(c);
+  let interior = interiorDaInstancia(c);
+  const marcas = interior ? marcasDaFiacao(p, c, valores) : {};
+  if (interior) interior = { ...interior, ...marcas };
+  const interiorChave = `${chaveDoInterior(c)}${marcas.portasCircuitos ? JSON.stringify(marcas) : ''}`;
   // Fluxo dos circuitos do quadro (ficha elet-quadro-fluxo): só é construído com o interior aberto e a opção ligada.
   const fluxo = fluxoDoComponente3d(p, c);
   const fluxoChave = fluxo.chave;
@@ -170,7 +185,7 @@ export function resolverComponente(p: Project, c: Component): ResolucaoFamilia {
       lang,
       tetoMm,
       ...(c.modulos ? { modulosQuadro: c.modulos } : {}),
-      ...(interiorDaInstancia(c) !== undefined ? { interiorQuadro: interiorDaInstancia(c)! } : {}),
+      ...(interior !== undefined ? { interiorQuadro: interior } : {}),
       ...(fluxo.corpos.length > 0 ? { fluxoCorpos: fluxo.corpos } : {}),
     })
     : { pecas: [], ferragens: [], env: {}, erros: [{ onde: 'familia', mensagem: 'Família do componente não existe no projeto.' }] };

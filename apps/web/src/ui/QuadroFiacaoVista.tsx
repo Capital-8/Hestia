@@ -3,8 +3,9 @@ import type { VistaFrontalFiacao } from '@hestia/model';
 import { useT } from '../editor/i18n.ts';
 
 /*
- * Vista frontal 2D da fiação (ficha elet-quadro-fiacao): desenha os módulos, os barramentos e TODOS os fios com a
- * MESMA rota do 3D, cada fio com número/etiqueta nas duas pontas. Só SVG com classes do CSS do painel; sem estilo solto.
+ * Vista frontal 2D da fiação (fichas elet-quadro-fiacao e quadro-ligacoes-visiveis): tocos de eletroduto, módulos,
+ * barramentos e TODOS os fios com a MESMA rota do 3D, com o número do circuito nas duas pontas. Escolher um condutor
+ * destaca o caminho inteiro e esmaece os outros. Só SVG com classes do CSS do painel; sem estilo solto.
  */
 
 interface Props {
@@ -38,6 +39,11 @@ function caminhoDoFio(pts: ReadonlyArray<readonly [number, number]>, raios: read
   return d;
 }
 
+/** Nome do módulo quando cabe; no módulo estreito, o número do circuito. */
+function rotuloNoModulo(etiqueta: string, cabe: number): string {
+  return etiqueta.length <= cabe ? etiqueta : (/\d+/.exec(etiqueta)?.[0] ?? etiqueta.slice(0, cabe));
+}
+
 export function QuadroFiacaoVista({ vista, destaque, onSelecionarFio }: Props): ReactElement {
   const { t } = useT();
   const A = vista.A;
@@ -45,7 +51,7 @@ export function QuadroFiacaoVista({ vista, destaque, onSelecionarFio }: Props): 
   return (
     <svg
       className="qp-vista qf-vista"
-      viewBox={`0 0 ${vista.L} ${A}`}
+      viewBox={`-8 -8 ${vista.L + 16} ${A + 16}`}
       role="img"
       aria-label={t('qfi_vista')}
       data-vista-fiacao="quadro"
@@ -75,37 +81,21 @@ export function QuadroFiacaoVista({ vista, destaque, onSelecionarFio }: Props): 
           <title>{b.rotulo}</title>
         </g>
       ))}
-      {vista.fios.map((f) => {
-        const d = caminhoDoFio(f.rota.pontos2d, f.rota.raios, A);
-        const apagado = temDestaque && !destaque!.has(f.fio.id);
-        const destacado = temDestaque && destaque!.has(f.fio.id);
-        const classe = `qf-fio ${f.classeCor}${destacado ? ' qf-fio-destacado' : ''}${apagado ? ' qf-fio-apagado' : ''}`;
-        if (d === '') return null;
+      {vista.tocos.map((toco) => {
+        const vertical = toco.face === 'cima' || toco.face === 'baixo';
+        const x = vertical ? toco.x - toco.largura / 2 : toco.face === 'esquerda' ? toco.x - 6 : toco.x;
+        const y = A - (vertical ? (toco.face === 'cima' ? toco.z + 6 : toco.z) : toco.z + toco.largura / 2);
         return (
-          <g
-            key={`fio-${f.fio.id}`}
-            className="qf-fio-grupo"
-            data-fio-id={f.fio.id}
-            data-funcao={f.funcao}
-            data-secao={f.secaoMm2}
-            onClick={() => onSelecionarFio?.(f.fio.id)}
-          >
-            <title>{`${f.etiqueta} · ${f.deRotulo} → ${f.paraRotulo}`}</title>
-            <path className={classe} d={d} fill="none" />
-            <circle className={`qf-ponteira qf-ponteira-${f.ponteira.cor}`} cx={f.rotuloDe.x} cy={A - f.rotuloDe.z} r="1.4" />
-            <circle className={`qf-ponteira qf-ponteira-${f.ponteira.cor}`} cx={f.rotuloPara.x} cy={A - f.rotuloPara.z} r="1.4" />
-            <text
-              className="qf-fio-rotulo"
-              x={f.rotuloDe.x}
-              y={A - f.rotuloDe.z - 1.8}
-              textAnchor="middle"
-            >{f.etiqueta}</text>
-            <text
-              className="qf-fio-rotulo"
-              x={f.rotuloPara.x}
-              y={A - f.rotuloPara.z - 1.8}
-              textAnchor="middle"
-            >{f.etiqueta}</text>
+          <g key={`toco-${toco.id}`} data-toco={toco.id}>
+            <rect
+              className={toco.alimentacao ? 'qf-toco qf-toco-alimentacao' : 'qf-toco'}
+              x={x}
+              y={y}
+              width={vertical ? toco.largura : 6}
+              height={vertical ? 6 : toco.largura}
+              rx="1"
+            />
+            <title>{toco.alimentacao ? t('qfi_toco_alimentacao') : toco.texto}</title>
           </g>
         );
       })}
@@ -122,11 +112,58 @@ export function QuadroFiacaoVista({ vista, destaque, onSelecionarFio }: Props): 
           <text
             className="qf-modulo-rotulo"
             x={m.xCentroMm}
-            y={A - (m.zCentroMm + m.alturaMm / 2) + 6}
+            y={A - m.zCentroMm}
             textAnchor="middle"
-          >{m.etiqueta.length > 8 ? m.etiqueta.slice(0, 7) : m.etiqueta}</text>
+          >{rotuloNoModulo(m.etiqueta, Math.max(2, Math.floor(m.larguraMm / 2.8)))}</text>
         </g>
       ))}
+      {vista.fios.map((f) => {
+        const d = caminhoDoFio(f.rota.pontos2d, f.rota.raios, A);
+        const apagado = temDestaque && !destaque!.has(f.fio.id);
+        const destacado = temDestaque && destaque!.has(f.fio.id);
+        const classe = `qf-fio ${f.classeCor}${destacado ? ' qf-fio-destacado' : ''}${apagado ? ' qf-fio-apagado' : ''}`;
+        if (d === '') return null;
+        return (
+          <g
+            key={`fio-${f.fio.id}`}
+            className="qf-fio-grupo"
+            data-fio-id={f.fio.id}
+            data-funcao={f.funcao}
+            data-secao={f.secaoMm2}
+            data-destaque={destacado ? 'sim' : apagado ? 'nao' : undefined}
+            onClick={() => onSelecionarFio?.(f.fio.id)}
+          >
+            <title>{`${f.etiqueta} · ${f.deRotulo} → ${f.paraRotulo}`}</title>
+            <path className={classe} d={d} fill="none" />
+            <circle className={`qf-ponteira qf-ponteira-${f.ponteira.cor}`} cx={f.rotuloDe.x} cy={A - f.rotuloDe.z} r="1.4" />
+            <circle className={`qf-ponteira qf-ponteira-${f.ponteira.cor}`} cx={f.rotuloPara.x} cy={A - f.rotuloPara.z} r="1.4" />
+          </g>
+        );
+      })}
+      {vista.anilhas.map((a, i) => {
+        const apagado = temDestaque && !destaque!.has(a.fioId);
+        const largura = a.texto.length * 2.6 + 1.6;
+        return (
+          <g
+            key={`anilha-${a.fioId}-${i}`}
+            className={apagado ? 'qf-anilha qf-anilha-apagada' : 'qf-anilha'}
+            data-anilha={a.fioId}
+            onClick={() => onSelecionarFio?.(a.fioId)}
+          >
+            <rect className="qf-anilha-fundo" x={a.x - largura / 2} y={A - a.z - 2.6} width={largura} height={5.2} rx="1" />
+            <text className="qf-anilha-numero" x={a.x} y={A - a.z + 1.5} textAnchor="middle">{a.texto}</text>
+          </g>
+        );
+      })}
+      {vista.tocos.map((toco) => {
+        const rotulo = toco.alimentacao ? t('qfi_toco_alimentacao') : toco.texto;
+        if (rotulo === '') return null;
+        const x = toco.face === 'esquerda' ? toco.x - 3 : toco.face === 'direita' ? toco.x + 3 : toco.x;
+        const z = toco.face === 'cima' ? toco.z + 8 : toco.face === 'baixo' ? toco.z - 5 : toco.z + toco.largura / 2 + 2;
+        return (
+          <text key={`toco-rotulo-${toco.id}`} className="qf-toco-rotulo" x={x} y={A - z} textAnchor="middle">{rotulo}</text>
+        );
+      })}
     </svg>
   );
 }

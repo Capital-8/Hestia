@@ -63,6 +63,9 @@ export function viewSourceBaseIssue(p: SourceProject, view: SheetViewSource, lan
   if (view.kind === 'unifilar' && view.quadroId !== undefined && p.elements !== undefined && p.elements[view.quadroId]?.kind !== 'component') {
     return translate(lang, 'md_cmd_panel_missing');
   }
+  if (view.kind === 'esquemaQuadro' && p.elements !== undefined && p.elements[view.quadroId]?.kind !== 'component') {
+    return translate(lang, 'md_cmd_panel_missing');
+  }
   // Detalhe de família (D6b): a instância e o detalhe da família dela precisam existir. Sem `elements` na fonte não há o que conferir.
   if (view.kind === 'familyDetail' && p.elements !== undefined) {
     const c = p.elements[view.componentId];
