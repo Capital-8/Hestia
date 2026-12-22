@@ -1,16 +1,19 @@
-import { dist, type Vec2 } from '@hestia/geom';
+import { dist, norm, sub, type Vec2 } from '@hestia/geom';
 import {
   sectionLabelOf,
   sectionMarkGeometry,
-  sectionSheetNumberOf,
   sectionMarkLookOf,
+  sectionSheetNumberOf,
   sectionPath,
   type Id,
   type Project,
+  type SectionMarkGeometry,
   type SectionMarkStyle,
+  type SectionView,
 } from '@hestia/model';
 import { espessuraDeCorte, type PlanPaint } from './style.ts';
 import type { Espessura, FillOp, LabelOp, PlanTheme, StrokeOp } from './types.ts';
+import { findMarkerShift, movingMarkOf, obstacleOf, type MarkObstacle } from './markAvoidance.ts';
 
 /** Marca de corte ou elevação. `dashed` é a pré-visualização da ferramenta. */
 export interface MarkSpec {
@@ -28,6 +31,8 @@ export interface MarkSpec {
   /** Aparência configurada na vista; ausente = padrão. */
   mark?: SectionMarkStyle;
   selected?: boolean;
+  /** Deslocamento do marcador ao longo da linha (m), calculado só no desenho; nunca gravado no projeto. */
+  markerShift?: number;
 }
 
 export interface MarkOps {
@@ -63,17 +68,29 @@ const circulo = (c: Vec2, r: number): Vec2[] =>
     return { x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r };
   });
 
-/**
- * Linha de corte/elevação em planta: traço-ponto (corte) ou contínua (elevação), com seta curta em cada extremidade
- * apontando para o lado de visão (esquerda de a→b) e o rótulo nas pontas. A geometria nasce em mm de papel
- * (`sectionMarkGeometry`), então a marca tem o mesmo tamanho na tela e na prancha.
- */
-export function sectionMarkOps(m: MarkSpec, theme: PlanTheme, look?: Partial<MarkLook>): MarkOps {
+/** Geometria da marca a partir do spec, sem os estilos de pintura. */
+function geometryOf(m: MarkSpec, mPerMm: number): SectionMarkGeometry {
+  const label = m.dashed ? undefined : m.label;
+  return sectionMarkGeometry(
+    m.a,
+    m.b,
+    m.elevation ? 'elevation' : 'section',
+    label,
+    mPerMm,
+    m.mark,
+    m.dashed,
+    m.dashed ? undefined : m.sheetLabel,
+    m.vertices,
+    m.showLine !== false,
+    m.markerShift ?? 0,
+  );
+}
+
+/** Converte a geometria da marca em preenchimentos, traços e rótulos no estilo pedido. */
+function opsFromGeometry(m: MarkSpec, g: SectionMarkGeometry, theme: PlanTheme, look?: Partial<MarkLook>): MarkOps {
   if (dist(m.a, m.b) < 1e-9) return EMPTY;
   const scale = look?.scale ?? 100;
   const mPerMm = scale / 1000;
-  const label = m.dashed ? undefined : m.label;
-  const g = sectionMarkGeometry(m.a, m.b, m.elevation ? 'elevation' : 'section', label, mPerMm, m.mark, m.dashed, m.dashed ? undefined : m.sheetLabel, m.vertices, m.showLine !== false);
   const color = m.dashed ? theme.accent : m.selected ? look?.selectColor ?? theme.select : look?.color ?? theme.ink;
   const espessura: Espessura = look?.espessura ?? { widthPx: m.dashed ? 1.5 : m.elevation ? 1 : 1.2 };
   const fontMm = look?.fontMm ?? sectionMarkLookOf(m.elevation ? 'elevation' : 'section', m.mark).textMm;
@@ -93,8 +110,37 @@ export function sectionMarkOps(m: MarkSpec, theme: PlanTheme, look?: Partial<Mar
 }
 
 /**
+ * Linha de corte/elevação em planta: traço-ponto (corte) ou contínua (elevação), com seta curta em cada extremidade
+ * apontando para o lado de visão (esquerda de a→b) e o rótulo nas pontas. A geometria nasce em mm de papel
+ * (`sectionMarkGeometry`), então a marca tem o mesmo tamanho na tela e na prancha.
+ */
+export function sectionMarkOps(m: MarkSpec, theme: PlanTheme, look?: Partial<MarkLook>): MarkOps {
+  if (dist(m.a, m.b) < 1e-9) return EMPTY;
+  const scale = look?.scale ?? 100;
+  const g = geometryOf(m, scale / 1000);
+  return opsFromGeometry(m, g, theme, look);
+}
+
+/** Comprimento do caminho da vista, para limitar o deslocamento do marcador à própria linha. */
+function pathLengthOf(a: Vec2, b: Vec2, vertices?: readonly Vec2[]): number {
+  const pts = [a, ...(vertices ?? []), b];
+  let total = 0;
+  for (let i = 1; i < pts.length; i++) total += dist(pts[i - 1]!, pts[i]!);
+  return total;
+}
+
+interface MarkItem {
+  view: SectionView;
+  spec: MarkSpec;
+  geometry: SectionMarkGeometry;
+  look: Partial<MarkLook>;
+}
+
+/**
  * Todas as marcas de cortes e elevações do projeto, para a planta. A categoria `annotation` manda na visibilidade,
- * cor e espessura; a vista selecionada sai na cor de seleção.
+ * cor e espessura; a vista selecionada sai na cor de seleção. O marcador de elevação que cai sobre um marcador ou uma
+ * linha de corte desliza ao longo da própria linha de elevação (determinístico, só no desenho): a mesma geometria vale
+ * para a tela, a prancha e o PDF, e o projeto não é alterado.
  */
 export function sectionMarksOf(
   p: Pick<Project, 'views' | 'elements' | 'sheets'>,
@@ -106,26 +152,67 @@ export function sectionMarksOf(
 ): MarkOps {
   const out: MarkOps = { fills: [], strokes: [], labels: [] };
   if (!paint.visible) return out;
+  const mPerMm = scale / 1000;
+  const items: MarkItem[] = [];
   for (const view of p.views) {
     if (view.mark?.visible === false) continue;
     const path = sectionPath(p, view);
     const a = path[0]!, b = path[path.length - 1]!;
     const vertices = path.slice(1, -1);
-    const m = sectionMarkOps(
-      { a, b, ...(vertices.length > 0 ? { vertices } : {}), label: sectionLabelOf(view), sheetLabel: sectionSheetNumberOf(p, view.id), elevation: view.kind === 'elevation', showLine: view.kind !== 'elevation' || opts.elevationLines !== false, mark: view.mark, selected: selection.includes(view.id) },
-      theme,
-      {
-        color: paint.color ?? theme.ink,
-        espessura: paint.pen ? paint.pen['cutMark.ends'] : espessuraDeCorte(paint),
-        ...(paint.pen ? { espessuraMeio: paint.pen['cutMark.mid'], espessuraBolha: paint.pen.dim } : {}),
-        fontMm: sectionMarkLookOf(view.kind, view.mark).textMm,
-        selectColor: theme.select,
-        scale,
-      },
-    );
-    out.fills.push(...m.fills);
-    out.strokes.push(...m.strokes);
-    out.labels.push(...m.labels);
+    const elevation = view.kind === 'elevation';
+    const spec: MarkSpec = {
+      a,
+      b,
+      ...(vertices.length > 0 ? { vertices } : {}),
+      label: sectionLabelOf(view),
+      sheetLabel: sectionSheetNumberOf(p, view.id),
+      elevation,
+      showLine: !elevation || opts.elevationLines !== false,
+      mark: view.mark,
+      selected: selection.includes(view.id),
+    };
+    const look: Partial<MarkLook> = {
+      color: paint.color ?? theme.ink,
+      espessura: paint.pen ? paint.pen['cutMark.ends'] : espessuraDeCorte(paint),
+      ...(paint.pen ? { espessuraMeio: paint.pen['cutMark.mid'], espessuraBolha: paint.pen.dim } : {}),
+      fontMm: sectionMarkLookOf(view.kind, view.mark).textMm,
+      selectColor: theme.select,
+      scale,
+    };
+    items.push({ view, spec, geometry: geometryOf(spec, mPerMm), look });
+  }
+  const obstacles: MarkObstacle[] = [];
+  for (const it of items) {
+    if (it.view.kind === 'elevation') continue;
+    const obs = obstacleOf(it.geometry);
+    if (it.spec.showLine) {
+      // A linha de corte conta inteira (tracejado e vãos): o marcador não fica no vão de um traço-ponto por acaso.
+      // Os pedaços tracejados já não importam: o caminho inteiro os substitui.
+      obs.segments = [];
+      const pts = [it.spec.a, ...(it.spec.vertices ?? []), it.spec.b];
+      for (let i = 1; i < pts.length; i++) obs.segments.push([pts[i - 1]!, pts[i]!] as const);
+    }
+    obstacles.push(obs);
+  }
+  for (const item of items) {
+    if (item.view.kind !== 'elevation') continue;
+    const look = item.spec.mark;
+    if (sectionMarkLookOf('elevation', look).placement !== 'middle') continue;
+    const marker = movingMarkOf(item.geometry);
+    if (marker.circles.length === 0 && marker.polygons.length === 0) continue;
+    const len = pathLengthOf(item.spec.a, item.spec.b, item.spec.vertices);
+    const u = norm(sub(item.spec.b, item.spec.a));
+    const shift = findMarkerShift(marker, obstacles, u, len / 2, mPerMm);
+    if (shift !== 0) {
+      item.spec = { ...item.spec, markerShift: shift };
+      item.geometry = geometryOf(item.spec, mPerMm);
+    }
+  }
+  for (const item of items) {
+    const o = opsFromGeometry(item.spec, item.geometry, theme, item.look);
+    out.fills.push(...o.fills);
+    out.strokes.push(...o.strokes);
+    out.labels.push(...o.labels);
   }
   return out;
 }

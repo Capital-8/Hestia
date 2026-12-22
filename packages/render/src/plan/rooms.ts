@@ -4,12 +4,14 @@ import type { ResolvedRoom } from '@hestia/engine';
 import { classePisoAntiderrapanteDe, roomLabelFamilyFor, roomLabelSizesFor, type DetailLevel, type Id, type Project, type ResolvedUnits, type TagField } from '@hestia/model';
 import { belowFloorOps, fmtArea, labelPoint, type FloorOps } from './floors.ts';
 import { roomTagLines } from './areaPlan.ts';
-import { ambientesDoNivel } from './resolucao.ts';
+import { ambientesDoNivel, escadasDoNivel } from './resolucao.ts';
 import { penOuMm } from './penas.ts';
 import { surfaceColor, type PlanPaint } from './style.ts';
 import type { PlanTheme } from './types.ts';
 import { numeroLegendaPisoAntiderrapante, simboloPisoAntiderrapanteOps } from './pisoAntiderrapante.ts';
 import { fmtNumLang, t, type Lang } from '../i18n.ts';
+import { planFootprint } from './stairs.ts';
+import { freeLabelPoint, labelObstaclesOf } from './labelAvoidance.ts';
 
 /** Cor padrão do ambiente (sem cor própria): cinza-azulado claro, mais escuro no tema escuro. */
 const ROOM_DEFAULT = '#b8c4d4';
@@ -82,6 +84,9 @@ export function roomOps(
 ): FloorOps {
   const out = empty();
   const fillBase = dark ? theme.bg : '#ffffff';
+  // Pegadas das escadas visíveis: o rótulo automático do ambiente desvia delas; o posicionado à mão fica onde está.
+  const escadas = escadasDoNivel(p, levelId).filter((s) => !hidden?.has(s.id));
+  const obstaculos = escadas.length > 0 ? labelObstaclesOf(escadas.map((s) => planFootprint(s))) : [];
   for (const r of ambientesDoNivel(p, levelId)) {
     if (!r.polygon || hidden?.has(r.roomId)) continue;
     const color = surfaceColor(ROOM_DEFAULT, fillBase, dark ? 0.6 : 0.78, paint);
@@ -107,8 +112,21 @@ export function roomOps(
         const duas = lines.length > 1;
         const firstDy = duas ? -((sizes.nameMm + ROOM_LINE_GAP_MM) / 2) : 0;
         const secondDy = duas ? (sizes.infoMm + ROOM_LINE_GAP_MM) / 2 : 0;
-        out.labels.push({ at, text: lines[0]!, ...rotation, ...style, papel: { escala: scale, fontMm: sizes.nameMm, ...(duas ? { desvio: { mm: Math.abs(firstDy), uy: Math.sign(firstDy) || -1 } } : {}) }, tone: 'info' });
-        if (lines[1]) out.labels.push({ at, text: lines[1], ...rotation, ...style, papel: { escala: scale, fontMm: sizes.infoMm, desvio: { mm: secondDy, uy: 1 } }, tone: 'info' });
+        let labelAt = at;
+        const manual = room?.kind === 'room' && room.labelPosition !== undefined && room.labelPosition !== null;
+        if (!manual && obstaculos.length > 0) {
+          const mPerMm = scale / 1000;
+          const linhaW = lines.slice(0, 2).map((line, i) => line.length * (i === 0 ? sizes.nameMm : sizes.infoMm) * 0.62);
+          const maxW = Math.max(1, ...linhaW);
+          const totalH = duas ? sizes.nameMm + ROOM_LINE_GAP_MM + sizes.infoMm : sizes.nameMm;
+          let hw = (maxW / 2 + 0.2) * mPerMm;
+          let hh = (totalH / 2 + 0.2) * mPerMm;
+          const graus = room?.kind === 'room' && room.labelRotation ? room.labelRotation : 0;
+          if (Math.abs(graus) % 180 !== 0) [hw, hh] = [hh, hw];
+          labelAt = freeLabelPoint(at, hw, hh, r.polygon, obstaculos);
+        }
+        out.labels.push({ at: labelAt, text: lines[0]!, ...rotation, ...style, papel: { escala: scale, fontMm: sizes.nameMm, ...(duas ? { desvio: { mm: Math.abs(firstDy), uy: Math.sign(firstDy) || -1 } } : {}) }, tone: 'info' });
+        if (lines[1]) out.labels.push({ at: labelAt, text: lines[1], ...rotation, ...style, papel: { escala: scale, fontMm: sizes.infoMm, desvio: { mm: secondDy, uy: 1 } }, tone: 'info' });
       }
     }
     if (room?.kind === 'room') {
