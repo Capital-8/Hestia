@@ -77,3 +77,17 @@ Todas as texturas deste diretório são assets botânicos procedurais gerados es
 | `fronde_palmeira_imperial.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
 | `fronde_palmeira_imperial_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
 | `fronde_palmeira_imperial_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_ixora.png` | Albedo | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_ixora_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_ixora_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_areca.png` | Albedo | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_areca_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_areca_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_espada_sao_jorge.png` | Albedo | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_espada_sao_jorge_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_espada_sao_jorge_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `casca_dracena.png` | Albedo | 512×512 | `PNG` | CC0 1.0 Universal |
+| `casca_dracena_normal.png` | NormalGL | 512×512 | `PNG` | CC0 1.0 Universal |
+| `casca_dracena_roughness.png` | Roughness | 512×512 | `PNG` | CC0 1.0 Universal |
+
+Folhas e flores atuais são geradas por `scripts/vegetacao/gerar_texturas.py`.
