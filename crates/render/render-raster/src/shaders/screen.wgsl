@@ -872,9 +872,9 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
     }
     let is_foliage = ext_is_foliage(ext);
     let foliage_sub = ext_subsurface(ext);
-    if (n_dot_l > 0.0 && sun.z > 0.0 && shadow.counts.x > 0u && geom_sun_cos > 0.0) {
+    if (n_dot_l > 0.0 && sun.z > -0.015 && shadow.counts.x > 0u && geom_sun_cos > 0.0) {
         visibility = sun_visibility(world, geom, sun, vec2<u32>(coord), linear_depth(depth));
-    } else if (is_foliage && foliage_sub > 0.0 && sun.z > 0.0 && shadow.counts.x > 0u) {
+    } else if (is_foliage && foliage_sub > 0.0 && sun.z > -0.015 && shadow.counts.x > 0u) {
         visibility = sun_visibility(world, geom, sun, vec2<u32>(coord), linear_depth(depth));
     }
     // F4.3 (híbrida): `min(CSM, RT)`. Com o RT desligado a textura é 1, e o `min` devolve a CSM exata.
@@ -930,11 +930,12 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
             subsurface_weight,
         );
         direct = sun_shade + diffuse * sky_fill;
-        if (is_foliage && subsurface_weight > 0.0 && sun.z > 0.0) {
+        if (is_foliage && subsurface_weight > 0.0 && sun.z > -0.015) {
             let back_ndotl = max(-n_dot_l_raw, 0.0);
             let grazing_back = 0.25 * smoothstep(-0.30, 0.35, -geom_sun_cos);
             let back_view = pow(clamp(dot(-view, normalize(sun + normal * 0.35)), 0.0, 1.0), 2.4);
-            let foliage_trans_w = subsurface_weight * (0.78 * max(back_ndotl, grazing_back) + 0.72 * back_view * smoothstep(-0.35, 0.25, -geom_sun_cos));
+            let sun_hor_fade = smoothstep(-0.014, 0.025, sun.z);
+            let foliage_trans_w = subsurface_weight * sun_hor_fade * (0.78 * max(back_ndotl, grazing_back) + 0.72 * back_view * smoothstep(-0.35, 0.25, -geom_sun_cos));
             let foliage_tint = albedo * vec3<f32>(1.65, 1.48, 0.28);
             direct = direct + foliage_tint * frame.sun_color.rgb * (visibility * cloud_visibility * foliage_trans_w);
         }
