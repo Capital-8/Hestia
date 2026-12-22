@@ -66,8 +66,8 @@ function registraTextura(
       uri,
       hash: `estudio:${uri}`,
       colorSpace,
-      width: uri.includes('casca_') || uri.includes('capitel_') ? 2048 : 1024,
-      height: uri.includes('casca_') || uri.includes('capitel_') ? 2048 : 1024,
+      width: uri.includes('casca_dracena') ? 512 : uri.includes('casca_') || uri.includes('capitel_') ? 2048 : 1024,
+      height: uri.includes('casca_dracena') ? 512 : uri.includes('casca_') || uri.includes('capitel_') ? 2048 : 1024,
     });
   }
   return id;
@@ -129,20 +129,19 @@ export function registrarMateriaisEspecie(
         const tx = [{ slot: 'color', textureId: tC }];
         if (tN) tx.push({ slot: 'normal', textureId: tN });
         if (tR) tx.push({ slot: 'roughness', textureId: tR });
-        const flor3dOpaca = sp.id === 'ipe_amarelo';
         return {
           name: `${sp.id} Flor`,
           color: corDoSlot(sp, 'flor'),
-          gloss: flor3dOpaca ? 0.54 : 0.42,
+          gloss: 0.42,
           opacity: 1.0,
           metalness: 0.0,
-          alphaMode: flor3dOpaca ? 'opaque' : 'mask',
-          alphaCutoff: flor3dOpaca ? 0.0 : 0.42,
+          alphaMode: 'mask',
+          alphaCutoff: 0.42,
           doubleSided: true,
-          normalScale: flor3dOpaca ? 0.55 : 0.65,
+          normalScale: 0.65,
           uvSource: 'mesh',
-          subsurface: flor3dOpaca ? 0.48 : 0.72,
-          optics: { diffuseTransmission: flor3dOpaca ? 0.48 : 0.72 },
+          subsurface: 0.72,
+          optics: { diffuseTransmission: 0.72 },
           textureMapping: { scaleMeters: 1, rotationDeg: 0, offsetMeters: [0, 0], repeat: false, variation: false },
           textures: tx,
         };
