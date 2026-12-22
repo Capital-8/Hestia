@@ -27,6 +27,7 @@ import {
   type Opening,
   type OpeningType,
   type Project,
+  type UsoAmbiente,
   type Wall,
 } from '@hestia/model';
 import { nextRoomNumber } from '@hestia/tools';
@@ -43,6 +44,8 @@ export interface OpcoesMaterializar {
   readonly altura: number;
   readonly desloca: Vec2;
   readonly tipos: TiposConstrucao;
+  /** Piso de cada uso; ausente = `tipos.pisoTipoId` em toda a casa. */
+  readonly pisoDoUso?: (uso: UsoAmbiente) => string;
   /** Retângulos (locais) cobertos pela laje deste nível. */
   readonly coberto: readonly Ret[];
   /** Guarda-corpo nas bordas abertas (pavimento elevado). */
@@ -52,6 +55,7 @@ export interface OpcoesMaterializar {
 export interface PavimentoCriado {
   readonly ambientes: { id: string; nome: string; uso: string; area: number }[];
   readonly paredes: string[];
+  readonly paredePorTrecho: ReadonlyMap<string, string>;
   readonly lajeId: string;
   readonly contorno: Vec2[];
   readonly pisos: string[];
@@ -192,7 +196,6 @@ export function materializarPlano(
   aplicar({ type: 'addSlab', slab });
 
   const resolvidos = resolveRooms(sim, o.levelId);
-  const espPiso = floorTypeThickness(sim.floorTypes[o.tipos.pisoTipoId]!);
   const ambientes: PavimentoCriado['ambientes'] = [];
   const pisos: string[] = [];
   const forros: string[] = [];
@@ -205,13 +208,14 @@ export function materializarPlano(
     ambientes.push({ id: roomId, nome: c.nome, uso: c.uso, area: Math.round(sala.area * 100) / 100 });
     const boundary = semFechamento(sala.polygon[0]!);
     const holes = sala.polygon.slice(1).map(semFechamento);
+    const pisoTipoId = o.pisoDoUso?.(c.uso) ?? o.tipos.pisoTipoId;
     const floor = makeFloor({
       id: ctx.newId('fl'),
-      typeId: o.tipos.pisoTipoId,
+      typeId: pisoTipoId,
       levelId: o.levelId,
       boundary,
       ...(holes.length ? { holes } : {}),
-      heightOffset: espPiso,
+      heightOffset: floorTypeThickness(sim.floorTypes[pisoTipoId]!),
     });
     aplicar({ type: 'addFloor', floor });
     pisos.push(floor.id);
@@ -358,6 +362,7 @@ export function materializarPlano(
   return {
     ambientes,
     paredes: [...paredePorTrecho.values()].map((w) => w.id),
+    paredePorTrecho: new Map([...paredePorTrecho].map(([chave, w]) => [chave, w.id])),
     lajeId: slab.id,
     contorno,
     pisos,
@@ -472,54 +477,4 @@ export function vigasDeTransicao(
     baixo.pilares.push(coluna.id);
   }
   return vigas;
-}
-
-const MATERIAL_DESTAQUE = 'mat_madeira';
-
-/** Revestimento de destaque no volume da entrada (o pano da porta, na largura da sala), para a fachada não ficar lisa. */
-export function destacarEntrada(
-  sim: Project,
-  commands: Command[],
-  pavimentos: readonly { levelId: string; geometria: GeometriaPavimento; comodos: PavimentoPlano['comodos'] }[],
-  desloca: Vec2,
-): void {
-  if (!sim.materials[MATERIAL_DESTAQUE]) return;
-  const porta = pavimentos[0]?.geometria.portas.find((d) => d.tipo === 'entrada' && d.destino === 'sala');
-  if (!porta) return;
-  const deitada = Math.abs(porta.trecho.a.y - porta.trecho.b.y) < 1e-6;
-  const [linha, eixo] = deitada ? (['y', 'x'] as const) : (['x', 'y'] as const);
-  const fixo = porta.trecho.a[linha];
-  const meioDaPorta = { x: porta.trecho.a.x, y: porta.trecho.a.y };
-  meioDaPorta[eixo] += porta.posicao;
-  const sala = pavimentos[0]!.comodos.find((c) => c.chave === 'sala');
-  const naSala = (d: number): boolean => {
-    const q = { ...meioDaPorta, [linha]: fixo + d * 0.3 };
-    return sala?.rets.some((r) => q.x > r.x0 && q.x < r.x1 && q.y > r.y0 && q.y < r.y1) === true;
-  };
-  // Sentido para fora ao longo do eixo perpendicular ao pano.
-  const fora = naSala(1) ? -1 : 1;
-  const [de, ate] = deitada ? (['x0', 'x1'] as const) : (['y0', 'y1'] as const);
-  const daSala = { de: Math.min(...(sala?.rets ?? []).map((r) => r[de])), ate: Math.max(...(sala?.rets ?? []).map((r) => r[ate])) };
-  for (const pav of pavimentos) {
-    const trechos = pav.geometria.trechos.filter((t) => {
-      if (t.tipo !== 'externa' || Math.abs(t.a[linha] - fixo) > 0.05 || Math.abs(t.b[linha] - fixo) > 0.05) return false;
-      const centro = (t.a[eixo] + t.b[eixo]) / 2;
-      if (centro < daSala.de || centro > daSala.ate) return false;
-      const q = { x: (t.a.x + t.b.x) / 2, y: (t.a.y + t.b.y) / 2 };
-      q[linha] += fora * 0.3;
-      return !pav.comodos.some((c) => !ehAberto(c.uso) && c.rets.some((r) => q.x > r.x0 && q.x < r.x1 && q.y > r.y0 && q.y < r.y1));
-    });
-    for (const parede of Object.values(sim.elements)) {
-      if (parede.kind !== 'wall' || parede.levelId !== pav.levelId) continue;
-      if (Math.abs(parede.a[linha] - fixo - desloca[linha]) > 0.05 || Math.abs(parede.b[linha] - fixo - desloca[linha]) > 0.05) continue;
-      const meio = (parede.a[eixo] + parede.b[eixo]) / 2 - desloca[eixo];
-      if (!trechos.some((t) => meio > Math.min(t.a[eixo], t.b[eixo]) && meio < Math.max(t.a[eixo], t.b[eixo]))) continue;
-      // A face externa fica à esquerda de a→b, salvo parede invertida.
-      const esquerda = deitada ? Math.sign(parede.b.x - parede.a.x) * fora : -Math.sign(parede.b.y - parede.a.y) * fora;
-      const externa = (esquerda > 0) !== (parede.flipped === true);
-      const cmd: Command = { type: 'setFacePaint', elementId: parede.id, entry: { face: externa ? 'sideExt' : 'sideInt', layer: 'all', materialId: MATERIAL_DESTAQUE } };
-      applyCommand(sim, cmd);
-      commands.push(cmd);
-    }
-  }
 }

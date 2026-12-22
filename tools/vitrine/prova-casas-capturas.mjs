@@ -232,6 +232,15 @@ function cameraDaSala(p, groundId, caixaTerreo) {
     return q.map((a, i) => ({ a, b: q[(i + 1) % 4] }));
   });
   const sobEscada = (q) => escadas.some((c) => q.x > c.x0 - 0.7 && q.x < c.x1 + 0.7 && q.y > c.y0 - 0.7 && q.y < c.y1 + 0.7);
+  // Longe também dos móveis em pé: armário colado na câmera tapa a sala.
+  const pecas = Object.values(p.elements ?? {}).filter((e) => e && e.kind === 'component' && e.levelId === groundId && Number(e.z ?? 0) < 1.7 && Number(e.values?.A ?? 800) > 100);
+  const livreDeMovel = (q) => !pecas.some((e) => {
+    const c = Math.cos(e.rotation ?? 0), s = Math.sin(e.rotation ?? 0);
+    const L = Number(e.values?.L ?? 600) / 1000, P = Number(e.values?.P ?? 600) / 1000;
+    const cx = Number(e.x) + (c * L - s * P) / 2, cy = Number(e.y) + (s * L + c * P) / 2;
+    const w = Math.abs(c) * L + Math.abs(s) * P, h = Math.abs(s) * L + Math.abs(c) * P;
+    return Math.abs(q.x - cx) < w / 2 + 0.6 && Math.abs(q.y - cy) < h / 2 + 0.6;
+  });
   const naSala = (q) => q.x > r.x0 && q.x < r.x1 && q.y > r.y0 && q.y < r.y1;
   // O olho fica no ponto do chão mais afastado dos móveis, sem nada no caminho, para a vista atravessar a sala.
   // Primeiro com a escada fora do caminho; se não houver ponto assim, só as paredes contam.
@@ -240,7 +249,7 @@ function cameraDaSala(p, groundId, caixaTerreo) {
     let longe = 0;
     for (const q of celulas) {
       const d = Math.hypot(q.x - alvo.x, q.y - alvo.y);
-      if (d > longe && naSala(q) && distParede(q) >= 0.3 && !sobEscada(q) && !obstaculos.some((w) => cruza(q, alvo, w.a, w.b))) { canto = q; longe = d; }
+      if (d > longe && naSala(q) && distParede(q) >= 0.3 && !sobEscada(q) && livreDeMovel(q) && !obstaculos.some((w) => cruza(q, alvo, w.a, w.b))) { canto = q; longe = d; }
     }
     if (canto && longe >= 2.5) break;
   }

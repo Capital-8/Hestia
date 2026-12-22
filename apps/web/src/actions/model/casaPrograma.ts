@@ -5,10 +5,12 @@
  */
 
 import { ActionError, type ActionDef, type ActionResult, type JsonValue, type ParamSchema } from '@hestia/action-api';
-import { applyCommand, type Command, type Project, type RoofShape } from '@hestia/model';
+import { applyCommand, floorTypeThickness, type Command, type Project, type RoofShape } from '@hestia/model';
 import { PONTO_SCHEMA, afirmarSemErrosNovos, booleano, lerProjeto, nivelDe, numeroOpcional, texto, tipoDe } from './common.ts';
 import { anexarTelhado, tipoParedeSegura, type TiposConstrucao } from './plantaMaterializar.ts';
-import { destacarEntrada, materializarPlano } from './projeto/materializar.ts';
+import { destacarEntrada, pintarAmbientes, pintarPontas, pisosPorUso } from './projeto/acabamentos.ts';
+import { materializarPlano } from './projeto/materializar.ts';
+import { materializarMoveis } from './projeto/mobilia/materializar.ts';
 import { CAMPOS_PROGRAMA, PROGRAMA_EMBRULHADO, escolherSolucao, implantar, semEmbrulho } from './projeto/programa.ts';
 import { contagens, linhasDeAmbientes, resumoDaCasa } from './projeto/resultado.ts';
 
@@ -26,6 +28,7 @@ export const CAMPOS_ACABAMENTO: Readonly<Record<string, ParamSchema>> = {
   telhado: { type: 'boolean', description: { pt: 'Cobertura com topo das paredes anexado (padrão true).', en: 'Roof (default true).' } },
   telhadoForma: { type: 'string', enum: [...FORMAS_TELHADO] },
   telhadoTipoId: { type: 'string', minLength: 1 },
+  mobiliar: { type: 'boolean', description: { pt: 'Colocar móveis, louças e luminárias nos lugares previstos na planta (padrão false).', en: 'Place furniture, fixtures and lights (default false).' } },
 };
 
 export function tiposDeConstrucao(p: Project, params: Readonly<Record<string, JsonValue>>): TiposConstrucao {
@@ -80,19 +83,26 @@ function criarCasa(ctx: Parameters<ActionDef['run']>[0], params: Readonly<Record
   const sim = structuredClone(p);
   const commands: Command[] = [];
   const pavimento = planta.pavimentos[0]!;
+  const tipos = tiposDeConstrucao(p, params);
   const mat = materializarPlano(ctx, sim, commands, pavimento, geometrias[0]!, {
     levelId: nivel.id,
     altura,
     desloca: escolha.desloca,
-    tipos: tiposDeConstrucao(p, params),
+    tipos,
+    ...(params.pisoTipoId === undefined ? { pisoDoUso: pisosPorUso(sim, commands, tipos.pisoTipoId) } : {}),
     coberto: pavimento.comodos.flatMap((c) => c.rets),
   });
-  destacarEntrada(sim, commands, [{ levelId: nivel.id, geometria: geometrias[0]!, comodos: pavimento.comodos }], escolha.desloca);
+  const moveis = escolha.solucao.moveis?.[0] ?? [];
+  pintarAmbientes(sim, commands, pavimento, geometrias[0]!, mat.paredePorTrecho, moveis);
+  pintarPontas(sim, commands, geometrias[0]!, mat.paredePorTrecho);
+  destacarEntrada(sim, commands, [{ geometria: geometrias[0]!, comodos: pavimento.comodos, paredePorTrecho: mat.paredePorTrecho }]);
 
   const telhado = telhadoDe(p, params, mat.contorno.length);
   const telhadoId = telhado
     ? anexarTelhado(ctx, sim, commands, nivel, altura, mat.contorno, mat.paredes, telhado.tipoId, telhado.forma)
     : null;
+
+  const mobilia = booleano(params.mobiliar, 'mobiliar', false) ? materializarMoveis(ctx, sim, commands, nivel.id, moveis, escolha.desloca, floorTypeThickness(sim.floorTypes[tipos.pisoTipoId]!)) : null;
 
   const implantacao = implantar(sim, params, escolha, nivel.id, ctx.newId);
   for (const c of implantacao.commands) {
@@ -111,6 +121,7 @@ function criarCasa(ctx: Parameters<ActionDef['run']>[0], params: Readonly<Record
       criados: contagens(mat),
       lajeId: mat.lajeId,
       ...(telhadoId ? { telhadoId } : {}),
+      ...(mobilia ? { moveis: mobilia.componentes.length } : {}),
     },
   };
 }

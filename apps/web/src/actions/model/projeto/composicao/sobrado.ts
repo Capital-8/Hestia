@@ -18,6 +18,8 @@ const LAVABO = 1.55;
 const HALL_MINIMO = 1.5;
 /** Avanço da varanda de entrada diante do hall. */
 const ALPENDRE = 1.55;
+/** Diante de hall estreito o alpendre avança mais, para caber quem chega e duas poltronas. */
+const alpendreDe = (hall: number): number => r4(Math.max(ALPENDRE, Math.min(2.1, 3.4 / hall)));
 /** Hall curto do sobrado, de eixo a eixo: 1,08 m livres. */
 const HALL = 1.2;
 /** Profundidade do estar nos fundos do sobrado estreito (m). */
@@ -199,11 +201,13 @@ function terreoLargo(p: Programa, o: { xs: number; W: number; ca: number; cb: nu
   }
   const xg = r4(x0 + Wg);
   if (xs - xg < HALL_MINIMO || xs - xg > 2.9) return null;
-  const yg = r4(yc1 - PROF_GARAGEM);
+  // Recuo curto diante da vaga não serve a nada: a garagem vem até o plano da fachada.
+  const recuoDaVaga = r4(yc1 - PROF_GARAGEM);
+  const yg = recuoDaVaga < 1.2 ? 0 : recuoDaVaga;
   if (vagas > 0) m.add('garagem', Wg >= 5.4 ? 'Garagem (2 vagas)' : 'Garagem', 'garagem', ret(x0, yg, xg, yc1));
   // O hall de entrada termina no pé da escada; dali em diante a passagem é da sala.
   m.add('hall', 'Hall', 'circulacao', ret(xs, antes, xd, yc0), ret(xg, 0, xs, yc0));
-  if (p.varanda) m.add('varanda', 'Varanda', 'varanda', ret(xg, -ALPENDRE, xs - xg >= 2 ? xs : xd, 0));
+  if (p.varanda) m.add('varanda', 'Varanda', 'varanda', ret(xg, -alpendreDe(xs - xg), xs, 0));
   // Diante da escada: lavabo com janela para a frente, de porta para o hall.
   if (p.lavabo) {
     if (antes < 1.3) return null;

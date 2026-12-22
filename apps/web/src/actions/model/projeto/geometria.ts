@@ -267,13 +267,24 @@ function bloquearJanelasNaEscada(trechos: readonly Trecho[], vao: Ret, ocupados:
   }
 }
 
-export function geometriaDe(pav: PavimentoPlano, vaoEscada?: Ret): GeometriaPavimento {
-  const trechos = trechosDe(pav, vaoEscada);
-  const usoDe = new Map(pav.comodos.map((c) => [c.chave, c.uso] as const));
+/** Sobreposição tolerada entre os giros de duas portas (m): negativa = pede folga entre eles. */
+const FOLGA_DE_GIRO = -0.02;
+
+interface PortasPostas {
+  readonly ocupados: Map<string, Ocupado[]>;
+  readonly portas: PortaNoTrecho[];
+  readonly falhas: Ligacao[];
+  /** Portas cuja folha bate na de outra. */
+  readonly choques: Ligacao[];
+}
+
+/** Coloca as portas na ordem dada: cada uma toma o melhor canto que as anteriores deixaram. */
+function colocarPortas(pav: PavimentoPlano, trechos: readonly Trecho[], ligacoes: readonly Ligacao[], vaoEscada?: Ret): PortasPostas {
   const ocupados = new Map<string, Ocupado[]>();
   const portas: PortaNoTrecho[] = [];
   const falhas: Ligacao[] = [];
   const giros: Ret[] = [];
+  const choques: Ligacao[] = [];
   // Portas mantêm um passo da escada; as janelas só a parede encostada (abaixo).
   const daEscada = new Map<string, Ocupado[]>();
   if (vaoEscada) bloquearPelaEscada(trechos, vaoEscada, daEscada);
@@ -281,7 +292,7 @@ export function geometriaDe(pav: PavimentoPlano, vaoEscada?: Ret): GeometriaPavi
     new Map(trechos.map((t) => [t.chave, [...(ocupados.get(t.chave) ?? []), ...(daEscada.get(t.chave) ?? [])]] as const));
 
   const frente = Math.min(...pav.comodos.flatMap((c) => c.rets.map((r) => r.y0)));
-  for (const l of pav.ligacoes) {
+  for (const l of ligacoes) {
     // A entrada pela sala quer a fachada da frente; a saída de serviço pela cozinha, os lados e os fundos.
     const peso = l.b !== 'exterior' || l.tipo !== 'entrada' ? 0 : l.a === 'sala' ? 1 : -1;
     const daFrente = (t: Trecho): number => (Math.abs(t.a.y - frente) < EPS && Math.abs(t.b.y - frente) < EPS ? peso : 0);
@@ -326,7 +337,7 @@ export function geometriaDe(pav: PavimentoPlano, vaoEscada?: Ret): GeometriaPavi
         const posicao =
           alinhamento === 'centro' ? (de + ate) / 2 : alinhamento === 'inicio' ? de + boneca + larguraVao / 2 : ate - boneca - larguraVao / 2;
         const giro = gira ? areaDoGiro(c.t, posicao, larguraVao, c.sentido) : null;
-        const livreDeGiro = !giro || giros.every((g) => Math.min(g.x1, giro.x1) - Math.max(g.x0, giro.x0) < 0.05 || Math.min(g.y1, giro.y1) - Math.max(g.y0, giro.y0) < 0.05);
+        const livreDeGiro = !giro || giros.every((g) => Math.min(g.x1, giro.x1) - Math.max(g.x0, giro.x0) < FOLGA_DE_GIRO || Math.min(g.y1, giro.y1) - Math.max(g.y0, giro.y0) < FOLGA_DE_GIRO);
         const noCanto = !gira || (alinhamento === 'inicio' && c.noInicio) || (alinhamento === 'fim' && c.noFim);
         const custo = (livreDeGiro ? 0 : 2) + (noCanto ? 0 : 1);
         if (!escolhida || custo < escolhida.custo) escolhida = { c, alinhamento, posicao, giro, custo };
@@ -334,14 +345,32 @@ export function geometriaDe(pav: PavimentoPlano, vaoEscada?: Ret): GeometriaPavi
       }
     }
     const { c: escolhido, alinhamento, posicao, giro } = escolhida!;
+    if (escolhida!.custo >= 2) choques.push(l);
     if (giro) giros.push(giro);
     ocupar(ocupados, escolhido.t, posicao, larguraVao);
     portas.push({ trecho: escolhido.t, destino: l.a, tipo: l.tipo, largura: larguraVao, alinhamento, posicao: r4(posicao) });
   }
+  return { ocupados, portas, falhas, choques };
+}
+
+export function geometriaDe(pav: PavimentoPlano, vaoEscada?: Ret): GeometriaPavimento {
+  const trechos = trechosDe(pav, vaoEscada);
+  const usoDe = new Map(pav.comodos.map((c) => [c.chave, c.uso] as const));
+  let postas = colocarPortas(pav, trechos, pav.ligacoes, vaoEscada);
+  // Folhas que se chocam: a porta prejudicada escolhe primeiro e a outra se acomoda.
+  let ordem = pav.ligacoes;
+  for (let vez = 0; vez < 3 && postas.choques.length > 0; vez++) {
+    const primeiro = postas.choques;
+    ordem = [...primeiro, ...ordem.filter((l) => !primeiro.includes(l))];
+    const outra = colocarPortas(pav, trechos, ordem, vaoEscada);
+    if (outra.falhas.length <= postas.falhas.length && outra.choques.length < postas.choques.length) postas = outra;
+  }
+  const { ocupados, portas, falhas } = postas;
 
   // A escada não passa na frente de janela: o trecho de parede encostado nela fica cego.
   if (vaoEscada) bloquearJanelasNaEscada(trechos, vaoEscada, ocupados);
   const janelas: JanelaNoTrecho[] = [];
+  const frente = Math.min(...pav.comodos.flatMap((c) => c.rets.map((r) => r.y0)));
   const ladoDeFora = (t: Trecho, chave: string): number => {
     const outro = t.entre[0] === chave ? t.entre[1] : t.entre[0];
     if (outro === 'exterior') return 0;

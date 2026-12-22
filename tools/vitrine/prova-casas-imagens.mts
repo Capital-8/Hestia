@@ -12,7 +12,6 @@ import { docsActions } from '../../apps/web/src/actions/docs/index.ts';
 import { modelActions } from '../../apps/web/src/actions/model/index.ts';
 import type { Caso } from '../../apps/web/src/actions/model/casasProvaLista.ts';
 import { PROGRAMAS_DE_ESTUDO } from '../arquiteto/programas-estudo.ts';
-import { mobiliar } from './mobiliar.mts';
 
 const registry = createActionRegistry([...modelActions, ...docsActions]);
 const BASE = process.env.PROVA_CASAS_DIR ?? '/home/dennylson/hestia-tools/arquiteto-031/prova-casas';
@@ -32,10 +31,7 @@ async function gerar(caso: Caso): Promise<Project> {
     for (const c of (saida.commands ?? []) as readonly Command[]) applyCommand(ensaio, c);
   };
   // As imagens sempre levam a cobertura, para mostrar o volume (o teste cobre os casos sem telhado).
-  await rodar(caso.acao, { ...(caso.params as Record<string, unknown>), telhado: true });
-  const moveis = mobiliar(ensaio, (prefixo) => `${prefixo}_${++seq}`);
-  for (const c of moveis.commands) applyCommand(ensaio, c);
-  if (moveis.semLugar.length) console.log(`${caso.id} sem lugar: ${moveis.semLugar.join('; ')}`);
+  await rodar(caso.acao, { ...(caso.params as Record<string, unknown>), telhado: true, mobiliar: true });
   for (const e of Object.values(ensaio.elements)) {
     if (e.kind === 'room') applyCommand(ensaio, { type: 'updateRoom', id: e.id, patch: { labelFields: ['name', 'area'] } });
   }
@@ -48,7 +44,8 @@ async function gerar(caso: Caso): Promise<Project> {
   return ensaio;
 }
 
-for (const caso of PROGRAMAS_DE_ESTUDO) {
+const filtro = process.argv.slice(2).filter((a) => a !== '--');
+for (const caso of PROGRAMAS_DE_ESTUDO.filter((c) => filtro.length === 0 || filtro.includes(c.id))) {
   const projeto = await gerar(caso);
   const pasta = path.join(BASE, caso.id);
   mkdirSync(pasta, { recursive: true });

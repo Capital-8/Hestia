@@ -197,10 +197,10 @@ export function portasVistasDaEntrada(planta: Planta, g: GeometriaPavimento): nu
     const deitado = Math.abs(d.trecho.a.y - d.trecho.b.y) < 1e-6;
     return deitado ? { x: d.trecho.a.x + d.posicao, y: d.trecho.a.y, deitado } : { x: d.trecho.a.x, y: d.trecho.a.y + d.posicao, deitado };
   };
-  const entrada = g.portas.find((d) => d.tipo === 'entrada' && d.destino === 'sala');
+  const entrada = g.portas.find((d) => d.tipo === 'entrada' && (d.destino === 'sala' || d.destino === 'hall'));
   if (!entrada) return 0;
   const e = centro(entrada);
-  const sala = planta.pavimentos[0]!.comodos.find((c) => c.chave === 'sala')!;
+  const sala = planta.pavimentos[0]!.comodos.find((c) => c.chave === entrada.destino)!;
   const dentro = (x: number, y: number): boolean => sala.rets.some((r) => x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1);
   const n = e.deitado ? { x: 0, y: dentro(e.x, e.y + 0.3) ? 1 : -1 } : { x: dentro(e.x + 0.3, e.y) ? 1 : -1, y: 0 };
   const meia = entrada.largura / 2 + 0.3;

@@ -85,7 +85,7 @@ const modulos = (L: number): Record<string, number> => {
 function completarQuarto(e: Espaco, cama: Movel): void {
   const c = caixaDoMovel(cama);
   const t: Ret = cama.frente === 'N' ? { x0: c.x0 - 0.45, x1: c.x1 + 0.45, y0: c.y0 + 0.9, y1: c.y1 + 0.35 } : cama.frente === 'S' ? { x0: c.x0 - 0.45, x1: c.x1 + 0.45, y0: c.y0 - 0.35, y1: c.y1 - 0.9 } : cama.frente === 'L' ? { x0: c.x0 + 0.9, x1: c.x1 + 0.35, y0: c.y0 - 0.45, y1: c.y1 + 0.45 } : { x0: c.x0 - 0.35, x1: c.x1 - 0.9, y0: c.y0 - 0.45, y1: c.y1 + 0.45 };
-  if (e.cabe(t, { zonas: false, moveis: false })) e.por(movel(e.chave, 'fam_bloco_caixa', t, 'S', { solto: true, valores: { A: 12, material: 'mat_tecido_linho' } }));
+  if (e.cabe(t, { zonas: false, moveis: false })) e.por(movel(e.chave, 'fam_bloco_caixa', t, 'S', { solto: true, valores: { A: 12, material: 'comp_tecido_la' } }));
   // Escrivaninha com cadeira.
   for (const L of [1.2, 1.0]) {
     for (const f of [...e.faces].sort((a, b) => Number(b.externa) - Number(a.externa))) {

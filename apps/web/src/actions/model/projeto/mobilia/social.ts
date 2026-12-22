@@ -105,7 +105,7 @@ export function completarEstar(e: Espaco): void {
   for (const Lt of [Math.min(2.9, sofa.L + 0.5), sofa.L, sofa.L - 0.4]) {
     const tapete = faixa(-0.3, fundoTapete, Lt);
     if (!e.cabe(tapete, { zonas: false, moveis: false })) continue;
-    e.por(movel(e.chave, 'fam_bloco_caixa', tapete, 'S', { solto: true, valores: { A: 12, material: 'mat_tecido_linho' } }));
+    e.por(movel(e.chave, 'fam_bloco_caixa', tapete, 'S', { solto: true, valores: { A: 12, material: 'comp_tecido_la' } }));
     break;
   }
   if (vao >= 1.7) e.tentar(movel(e.chave, 'fam_mesa_centro', faixa(0.45, 0.45 + Math.min(0.6, vao - 1.05), 1.0), sofa.frente));

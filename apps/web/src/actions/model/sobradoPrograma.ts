@@ -17,6 +17,8 @@ import {
   type Level,
   type Project,
   type RoofShape,
+  floorTypeThickness,
+  wallThicknessOf,
 } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import { componentesDe, direcao } from '../circulation/common.ts';
@@ -38,7 +40,9 @@ import { planejarSobrado, type FormatoEscadaSobrado } from './layoutSobrado.ts';
 import { montarPlanoEscadaSobrado, type PlanoEscadaSobrado } from './layoutSobradoAux.ts';
 import { anexarTelhado, materializarPavimento, tipoParedeSegura } from './plantaMaterializar.ts';
 import type { Trecho } from './projeto/geometria.ts';
-import { destacarEntrada, materializarPlano, vigasDeTransicao } from './projeto/materializar.ts';
+import { destacarEntrada, pintarAmbientes, pintarPontas, pisosPorUso } from './projeto/acabamentos.ts';
+import { contornoDe, materializarPlano, vigasDeTransicao } from './projeto/materializar.ts';
+import { materializarMoveis } from './projeto/mobilia/materializar.ts';
 import { CAMPOS_PROGRAMA, PROGRAMA_EMBRULHADO, comprimentoEscadaU, escolherSolucao, implantar, semEmbrulho } from './projeto/programa.ts';
 import { contagens, linhasDeAmbientes, resumoDaCasa } from './projeto/resultado.ts';
 
@@ -224,11 +228,13 @@ function criarSobradoGerado(ctx: Parameters<ActionDef['run']>[0], params: Readon
   const retsBaixo = baixo.comodos.flatMap((c) => c.rets);
   const retsAlto = alto.comodos.flatMap((c) => c.rets);
 
+  const pisoDoUso = params.pisoTipoId === undefined ? { pisoDoUso: pisosPorUso(sim, commands, tipos.pisoTipoId) } : {};
   const resTer = materializarPlano(ctx, sim, commands, baixo, geometrias[0]!, {
     levelId: terreo.id,
     altura,
     desloca: escolha.desloca,
     tipos,
+    ...pisoDoUso,
     coberto: retsBaixo,
     vaoEscada: planta.escada?.vao,
   });
@@ -238,6 +244,7 @@ function criarSobradoGerado(ctx: Parameters<ActionDef['run']>[0], params: Readon
     altura,
     desloca: escolha.desloca,
     tipos,
+    ...pisoDoUso,
     coberto: [...retsAlto, ...retsBaixo],
     guardaCorpoTipoId,
     vaoEscada: planta.escada?.vao,
@@ -251,14 +258,19 @@ function criarSobradoGerado(ctx: Parameters<ActionDef['run']>[0], params: Readon
     escolha.desloca,
   );
 
+  const moveis = [escolha.solucao.moveis?.[0] ?? [], escolha.solucao.moveis?.[1] ?? []] as const;
+  const pavimentos = [
+    { pavimento: baixo, geometria: geometrias[0]!, criado: resTer },
+    { pavimento: alto, geometria: geometrias[1]!, criado: resSup },
+  ];
+  pavimentos.forEach((q, i) => {
+    pintarAmbientes(sim, commands, q.pavimento, q.geometria, q.criado.paredePorTrecho, moveis[i]!);
+    pintarPontas(sim, commands, q.geometria, q.criado.paredePorTrecho);
+  });
   destacarEntrada(
     sim,
     commands,
-    [
-      { levelId: terreo.id, geometria: geometrias[0]!, comodos: baixo.comodos },
-      { levelId: superior.id, geometria: geometrias[1]!, comodos: alto.comodos },
-    ],
-    escolha.desloca,
+    pavimentos.map((q) => ({ geometria: q.geometria, comodos: q.pavimento.comodos, paredePorTrecho: q.criado.paredePorTrecho })),
   );
 
   const vao = planta.escada!.vao;
@@ -292,9 +304,14 @@ function criarSobradoGerado(ctx: Parameters<ActionDef['run']>[0], params: Readon
     adicionarGuarda(ctx, sim, commands, superior.id, guardaCorpoTipoId, caminho),
   );
 
-  const telhado = telhadoDe(sim, params, resSup.contorno.length);
+  // O telhado cobre só o pavimento de cima; garagem e varanda que passam dele ficam sob a própria laje.
+  const contornoAlto = contornoDe(retsAlto, wallThicknessOf(sim.wallTypes[tipos.extWallTypeId]!) / 2, escolha.desloca);
+  const telhado = telhadoDe(sim, params, contornoAlto.length);
   const telhadoId = telhado
-    ? anexarTelhado(ctx, sim, commands, superior, altura, resSup.contorno, resSup.paredes, telhado.tipoId, telhado.forma)
+    ? anexarTelhado(ctx, sim, commands, superior, altura, contornoAlto, resSup.paredes, telhado.tipoId, telhado.forma)
+    : null;
+  const mobilia = booleano(params.mobiliar, 'mobiliar', false)
+    ? [terreo, superior].map((nivel, i) => materializarMoveis(ctx, sim, commands, nivel.id, moveis[i]!, escolha.desloca, floorTypeThickness(sim.floorTypes[tipos.pisoTipoId]!)).componentes.length)
     : null;
 
   const implantacao = implantar(sim, params, escolha, terreo.id, ctx.newId);
@@ -321,6 +338,7 @@ function criarSobradoGerado(ctx: Parameters<ActionDef['run']>[0], params: Readon
       terreo: { ambientes: linhasDeAmbientes(resTer), criados: contagens(resTer), lajeId: resTer.lajeId },
       superior: { ambientes: linhasDeAmbientes(resSup), criados: contagens(resSup), lajeId: resSup.lajeId },
       ...(telhadoId ? { telhadoId } : {}),
+      ...(mobilia ? { moveis: mobilia[0]! + mobilia[1]! } : {}),
     },
   };
 }
