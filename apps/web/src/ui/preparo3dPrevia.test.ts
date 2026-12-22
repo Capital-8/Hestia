@@ -5,7 +5,7 @@ import type { Id, Project } from '@hestia/model';
 import type { Scene3DOptions } from '@hestia/render';
 import { FOLGA_GESTO_MS, definirPreviaFerramenta, interacaoAtiva, marcarInteracao, marcarPonteiro, ocupadoComFerramenta, previaFerramentaAtiva, quandoLivre, quandoParado, reiniciarInteracaoParaTeste } from '../editor/interacaoAtiva.ts';
 import { criarMontagemVista3d } from './montagemVista3d.ts';
-import { Montagem3dProgressiva, type CenaMontagem, type FonteNiveis, type FonteWorker } from './montagem3dProgressiva.ts';
+import { Montagem3dProgressiva, type CenaMontagem, type FonteNiveis } from './montagem3dProgressiva.ts';
 import { criarAgendaPreparo3d } from './preparo3dOcioso.ts';
 
 const OPT: Scene3DOptions = { edges: false, shadows: false, dark: false };
@@ -42,28 +42,6 @@ function fonteContada(): FonteNiveis & { calculados: Id[] } {
       return nivelFalso(id);
     },
   };
-}
-
-/** Worker simulado que guarda pedidos até o teste entregar. */
-class WorkerFalso implements FonteWorker {
-  private emCurso = new Map<Id, { resolver: (n: ResolvedLevel) => void; rejeitar: (e: unknown) => void }>();
-  iniciar(): void {}
-  pedir(id: Id): Promise<ResolvedLevel> {
-    return new Promise((resolver, rejeitar) => this.emCurso.set(id, { resolver, rejeitar }));
-  }
-  entregar(id: Id): void {
-    const p = this.emCurso.get(id);
-    if (!p) return;
-    this.emCurso.delete(id);
-    p.resolver(nivelFalso(id));
-  }
-  cancelar(): void {
-    for (const p of this.emCurso.values()) p.rejeitar(new Error('cancelado'));
-    this.emCurso.clear();
-  }
-  encerrar(): void {
-    this.cancelar();
-  }
 }
 
 const assentar = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
