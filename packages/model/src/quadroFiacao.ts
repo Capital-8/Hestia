@@ -401,7 +401,9 @@ export function fiosDasLigacoesDoQuadro(p: Pick<Project, 'componentFamilies' | '
         : funcaoPonta && funcaoPonta !== 'neutro' && funcaoPonta !== 'terra'
           ? funcaoPonta
           : fase === 'S' ? 'faseS' : fase === 'T' ? 'faseT' : 'faseR';
-    const circuitoId = ma?.circuitoId ?? mb?.circuitoId ?? pontos.get(l.origem)?.circuitoId ?? pontos.get(l.destino)?.circuitoId;
+    // Do borne de um módulo para a entrada de outro, o condutor é do circuito de quem recebe (proteção geral → disjuntor).
+    const doModulo = l.destino.startsWith('borne_entrada_') ? mb?.circuitoId ?? ma?.circuitoId : ma?.circuitoId ?? mb?.circuitoId;
+    const circuitoId = doModulo ?? pontos.get(l.origem)?.circuitoId ?? pontos.get(l.destino)?.circuitoId;
     return {
       id: `f_${l.id}`,
       de: l.origem,

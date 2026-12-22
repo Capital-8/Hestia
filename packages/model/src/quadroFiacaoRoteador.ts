@@ -4,7 +4,7 @@ import {
 } from './quadroFiacaoRoteadorTipos.ts';
 import { complemento, pontosComoMapa, criarRotaVaziaFiacao, rotuloCanalHorizontal, rotuloCanalVertical, segmentosDe } from './quadroFiacaoRoteadorGeometria.ts';
 import { aplicarAvisosCapacidadeFiacao, marcarRotasEmCanalExcedido } from './quadroFiacaoRoteadorPos.ts';
-import { rotearEmRaias, type FioRaia, type PontaRaia, type RetanguloRaia, type SentidoPino } from './quadroFiacaoRaias.ts';
+import { rotearNaGrade, type FioGrade, type PontaGrade, type RetanguloGrade, type SentidoPino } from './quadroFiacaoGrade.ts';
 
 export type {
   AvisoRoteamentoFiacao, CanalRoteamentoFiacao, CruzamentoFiacao, FioRoteavelFiacao, FileiraParaRotuloFiacao,
@@ -13,16 +13,18 @@ export type {
 } from './quadroFiacaoRoteadorTipos.ts';
 
 /*
- * Roteador físico da fiação interna do quadro: função PURA e determinística no plano frontal (x, z em mm). As raias
- * (`quadroFiacaoRaias.ts`) não deixam dois condutores coincidirem nem passarem atrás de módulo; aqui elas ganham a
+ * Roteador físico da fiação interna do quadro: função PURA e determinística no plano frontal (x, z em mm). A grade
+ * (`quadroFiacaoGrade.ts`) não deixa dois condutores coincidirem nem passarem atrás de módulo; aqui eles ganham a
  * profundidade (pinos no plano do borne, trechos horizontais à frente), os canais de capacidade, os avisos e a
  * contagem de cruzamentos. Medidas em mm; valores típicos de mercado (conferir).
  */
 
 /** Espessura mínima da parede da caixa mais folga: as raias não chegam mais perto que isso da borda. */
-const BORDA_MINIMA_MM = 10;
+const BORDA_MINIMA_MM = 14;
 /** Quanto os trechos horizontais ficam à frente dos bornes, para os cruzamentos lerem como por cima e por baixo. */
 const FRENTE_DA_RAIA_MM = 7.5;
+/** Maior raio desenhado numa curva do condutor. */
+const RAIO_DA_CURVA_MM = 4;
 
 /** Roteia todos os fios no plano frontal. Puro: mesma entrada devolve sempre a mesma saída. */
 export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRoteamentoFiacao {
@@ -35,13 +37,13 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
   const borda = Math.min(Math.min(L, A) / 4, Math.max(BORDA_MINIMA_MM, margemBordaPedida));
   const pontos = pontosComoMapa(opcoes.pontos);
 
-  const modulos: RetanguloRaia[] = [];
-  const barras: RetanguloRaia[] = [];
-  const todos: RetanguloRaia[] = [];
+  const modulos: RetanguloGrade[] = [];
+  const barras: RetanguloGrade[] = [];
+  const todos: RetanguloGrade[] = [];
   for (const o of opcoes.obstaculos) {
     if (!o || !(Number.isFinite(o.x) && Number.isFinite(o.z) && o.largura > 0 && o.altura > 0)) continue;
     const tipo = 'tipo' in o ? o.tipo : undefined;
-    const ret = (m: number): RetanguloRaia => ({ x0: o.x - m, x1: o.x + o.largura + m, z0: o.z - m, z1: o.z + o.altura + m });
+    const ret = (m: number): RetanguloGrade => ({ x0: o.x - m, x1: o.x + o.largura + m, z0: o.z - m, z1: o.z + o.altura + m });
     todos.push(ret(margemObstaculo));
     if (tipo === 'modulo') modulos.push(ret(margemObstaculo));
     else if (tipo === 'barramento') barras.push(ret(0.5));
@@ -67,7 +69,7 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
 
   const avisos: AvisoRoteamentoFiacao[] = [];
   const rotas = new Map<string, RotaFioFisico>();
-  const roteaveis: FioRaia[] = [];
+  const roteaveis: FioGrade[] = [];
   const profundidade = new Map<string, readonly [number, number]>();
   let menorY = Infinity;
   for (const fio of opcoes.fios) {
@@ -80,21 +82,28 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
         : { codigo: 'fio-sem-origem', severidade: 'erro', mensagem: `O fio "${fio.id}" não tem origem válida (${fio.de || 'vazio'}).`, fioId: fio.id });
       continue;
     }
-    const ponta = (p: typeof pDe): PontaRaia => ({
-      terminal: p.id, x: p.posicao[0], z: p.posicao[2], sentido: sentidoDe(p.fuga.dx, p.fuga.dz, p.posicao[2]), meiaJanela: p.meiaJanela ?? 7,
-    });
+    // Barra deitada tem saída para os dois lados: o condutor sai do lado em que está a outra ponta.
+    const ponta = (p: typeof pDe, outra: typeof pDe): PontaGrade => {
+      let sentido = sentidoDe(p.fuga.dx, p.fuga.dz, p.posicao[2]);
+      // Toco numa boca da caixa: a fuga aponta para fora, e o condutor segue dela para dentro.
+      if (p.id.includes('~')) sentido = sentido === 'cima' ? 'baixo' : sentido === 'baixo' ? 'cima' : sentido === 'esquerda' ? 'direita' : 'esquerda';
+      if (p.id.startsWith('bus_') && (sentido === 'cima' || sentido === 'baixo') && Math.abs(outra.posicao[2] - p.posicao[2]) > 8) {
+        sentido = outra.posicao[2] > p.posicao[2] ? 'cima' : 'baixo';
+      }
+      return { terminal: p.id.split('~')[0]!, x: p.posicao[0], z: p.posicao[2], sentido, meiaJanela: p.meiaJanela ?? 7 };
+    };
     profundidade.set(fio.id, [pDe.posicao[1], pPara.posicao[1]]);
     menorY = Math.min(menorY, pDe.posicao[1], pPara.posicao[1]);
     const lado = ladoDoCanal(fio.canal);
     roteaveis.push({
-      id: fio.id, a: ponta(pDe), b: ponta(pPara), diametro: fio.diametroMm,
+      id: fio.id, a: ponta(pDe, pPara), b: ponta(pPara, pDe), diametro: fio.diametroMm,
       ...(fio.ordem !== undefined && Number.isFinite(fio.ordem) ? { ordem: fio.ordem } : {}),
       ...(fio.tronco !== undefined ? { tronco: fio.tronco } : {}),
       ...(lado ? { lado } : {}),
     });
   }
 
-  const plano = rotearEmRaias({ xMin: borda, xMax: L - borda, zMin: borda, zMax: A - borda, modulos, barras, fios: roteaveis, folga });
+  const plano = rotearNaGrade({ xMin: borda, xMax: L - borda, zMin: borda, zMax: A - borda, modulos, barras, fios: roteaveis, folga });
   const yRaia = Number.isFinite(opcoes.yFioMm) ? (opcoes.yFioMm as number) : Math.max(4, (Number.isFinite(menorY) ? menorY : 20) - FRENTE_DA_RAIA_MM);
   const tronco = new Map(roteaveis.map((f) => [f.id, f.tronco] as const));
 
@@ -127,7 +136,8 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
         continue;
       }
       const ultimo = i + 2 === plan.length;
-      // Pinos no plano do borne; raias horizontais à frente; corredor lateral no plano do borne de origem.
+      // Pinos no plano do borne; trechos deitados à frente; trechos em pé no plano do borne de origem, para quem cruza
+      // não se encostar. A troca de plano é um passo na própria curva e o condutor segue inteiro.
       const y = i === 0 ? yDe : ultimo ? yPara : Math.abs(a[1] - b[1]) < 1e-6 ? yRaia : yDe;
       juntar([a[0], y, a[1]]);
       juntar([b[0], y, b[1]]);
@@ -144,7 +154,7 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
     for (let i = 1; i + 1 < pontos3.length; i++) {
       const antes = Math.hypot(...([0, 1, 2].map((k) => pontos3[i]![k]! - pontos3[i - 1]![k]!) as [number, number, number]));
       const depois = Math.hypot(...([0, 1, 2].map((k) => pontos3[i + 1]![k]! - pontos3[i]![k]!) as [number, number, number]));
-      raios.push(r3(Math.max(0, Math.min(2, fatorRaio * diametro, antes * 0.45, depois * 0.45))));
+      raios.push(r3(Math.max(0, Math.min(RAIO_DA_CURVA_MM, fatorRaio * diametro, antes * 0.45, depois * 0.45))));
     }
     const trechos = segmentosDe(plan);
     const usados: string[] = [];

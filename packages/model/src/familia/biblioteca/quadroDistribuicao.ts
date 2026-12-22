@@ -87,10 +87,10 @@ export const FAMILIA_QUADRO_ELETRICO: Familia = familiaEletrica({
   parametros: [
     PARAM_DN, PARAM_MONTAGEM, PARAM_MODULOS_DIN, PARAM_MOSTRAR_INTERIOR, PARAM_ANGULO_PORTA, PARAM_LADO_DOBRADICA, PARAM_PORTA_TRANSPARENTE, PARAM_LIMITE_DESBALANCEAMENTO, PARAM_PENTE_MODULOS, PARAM_USAR_CAIXA_MOLDADA_GERAL,
     PARAM_ALAVANCA_COR, PARAM_ALAVANCA_POSICAO, PARAM_DPS_FALHA, PARAM_FASE, PARAM_MOSTRAR_FIACAO,
-    dimensao('L', 'Largura, CONFERIR', 400), dimensao('A', 'Altura, CONFERIR', 500), dimensao('P', 'Profundidade, CONFERIR', 120), PARAM_POSICOES, PARAM_HINST,
+    dimensao('L', 'Largura, CONFERIR', 346), dimensao('A', 'Altura, CONFERIR', 286), dimensao('P', 'Profundidade, CONFERIR', 108), PARAM_POSICOES, PARAM_HINST,
     derivado('e', 'Espessura da chapa, CONFERIR', ESPESSURA_CAIXA),
-    derivado('trilhos', 'Número de trilhos DIN', '(modulosDIN == 18 ? 1 : (modulosDIN == 54 ? 3 : (modulosDIN == 72 ? 4 : (modulosDIN == 96 ? 4 : max(1, ceil(modulosDIN / 12))))))'),
-    derivado('posicoesPorTrilho', 'Posições DIN por trilho', '(modulosDIN == 18 ? 18 : (modulosDIN == 54 ? 18 : (modulosDIN == 72 ? 18 : (modulosDIN == 96 ? 24 : ceil(modulosDIN / trilhos)))))'),
+    derivado('trilhos', 'Número de trilhos DIN', '(modulosDIN == 18 ? 1 : (modulosDIN == 36 ? 2 : (modulosDIN == 54 ? 3 : (modulosDIN == 72 ? 4 : (modulosDIN == 96 ? 4 : max(1, ceil(modulosDIN / 12)))))))'),
+    derivado('posicoesPorTrilho', 'Posições DIN por trilho', '(modulosDIN == 18 ? 18 : (modulosDIN == 36 ? 18 : (modulosDIN == 54 ? 18 : (modulosDIN == 72 ? 18 : (modulosDIN == 96 ? 24 : ceil(modulosDIN / trilhos))))))'),
     derivado('barraLargura', 'Largura do barramento', 'max(32, (L - 64) / 2 - 4)'),
     derivado('nTerminais', 'Terminais por barramento', 'clamp(floor(barraLargura / 12), 4, 12)'),
     derivado('zBarramento', 'Altura dos barramentos', 'max(28, (A - 70 - (trilhos - 1) * 120) - 95)'),
@@ -114,7 +114,7 @@ export const FAMILIA_QUADRO_ELETRICO: Familia = familiaEletrica({
     entrada('l', 'Entrada inferior 4', ['5 * L / 6', 'P / 2', '0'], ['0', '0', '-1']),
   ],
   ifc: { classe: 'IFCELECTRICDISTRIBUTIONBOARD', tipoPredefinido: 'DISTRIBUTIONBOARD' },
-  tipos: DNS_QUADRO.map((dn) => ({ id: `dn${dn}`, nome: `DN ${dn} (${POSICOES_PADRAO} posições)`, valores: { DN: dn, L: 400, A: 500, P: 120, posicoes: POSICOES_PADRAO, hInst: 1500 } })),
+  tipos: DNS_QUADRO.map((dn) => ({ id: `dn${dn}`, nome: `DN ${dn} (${POSICOES_PADRAO} posições)`, valores: { DN: dn, L: 346, A: 286, P: 108, posicoes: POSICOES_PADRAO, hInst: 1500 } })),
   // DN 20: o mesmo da ferramenta Eletroduto e das entradas das caixas de luz do catálogo (ficha C8a); com o DN 25 o eletroduto padrão não ligava no quadro.
   tipoPadrao: 'dn20',
 });

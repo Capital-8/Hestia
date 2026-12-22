@@ -30,6 +30,8 @@ export const diagnosticoFiacao3d: DiagnosticoFiacao3d = {
 
 const CACHE_CORPOS = new Map<string, Corpo[]>();
 const TETO_CACHE_CORPOS = 64;
+/** Onde a fiação de cada arranjo foi desenhada no 3D (deslocamento local, mm): o destaque sobrepõe no mesmo lugar. */
+const BASE_DO_LAYOUT = new Map<string, readonly [number, number, number]>();
 
 interface AcumuladorMalha {
   posicoes: number[];
@@ -61,20 +63,25 @@ function mul(a: Eco, k: number): [number, number, number] {
   return [a[0] * k, a[1] * k, a[2] * k];
 }
 
-/** Adiciona um tubo de seção circular (lados) ao longo de uma polilinha, com curvas suaves nos cantos. */
+/**
+ * Adiciona um tubo de seção circular (lados) ao longo de uma polilinha, com curvas suaves nos cantos. É uma malha só,
+ * sem emendas: onde a espessura muda, o anel afina ou engrossa dentro da curva.
+ */
 function adicionarTubo(
   acc: AcumuladorMalha,
   pontos: ReadonlyArray<readonly [number, number, number]>,
   raios: readonly number[],
-  diametroMm: number,
+  diametros: readonly number[],
   base: readonly [number, number, number],
-  lados = 6,
-  passosCurva = 3,
+  lados = 8,
+  passosCurva = 4,
 ): void {
   if (pontos.length < 2) return;
-  const raio = Math.max(0.15, diametroMm / 2);
+  const raioDoTrecho = (k: number): number => Math.max(0.15, (diametros[k] ?? diametros[diametros.length - 1] ?? 1) / 2);
   // Amostra os cantos com curvas quadráticas tangentes (a rota já traz os raios mínimos).
   const centro: Array<[number, number, number]> = [pontos[0] as [number, number, number]];
+  const espessura: number[] = [raioDoTrecho(0)];
+  const juntar = (p: [number, number, number], r: number): void => { centro.push(p); espessura.push(r); };
   const n = pontos.length;
   for (let i = 1; i < n - 1; i++) {
     const a = pontos[i - 1]!;
@@ -92,24 +99,27 @@ function adicionarTubo(
       const p0 = sub(b, mul(u1, t));
       const p2 = add(b, u2, t);
       const ante = centro[centro.length - 1]!;
-      if (Math.hypot(p0[0] - ante[0], p0[1] - ante[1], p0[2] - ante[2]) > 1e-4) centro.push(p0);
+      if (Math.hypot(p0[0] - ante[0], p0[1] - ante[1], p0[2] - ante[2]) > 1e-4) juntar(p0, raioDoTrecho(i - 1));
       for (let s = 1; s <= passosCurva; s++) {
         const u = s / passosCurva;
         const a1 = add(mul(p0, (1 - u) * (1 - u)), mul(b, 2 * (1 - u) * u));
         const p = add(a1, mul(p2, u * u));
-        centro.push(p);
+        juntar(p, raioDoTrecho(i - 1) * (1 - u) + raioDoTrecho(i) * u);
       }
     } else {
-      centro.push(b as [number, number, number]);
+      juntar(b as [number, number, number], (raioDoTrecho(i - 1) + raioDoTrecho(i)) / 2);
     }
   }
-  centro.push(pontos[n - 1] as [number, number, number]);
+  juntar(pontos[n - 1] as [number, number, number], raioDoTrecho(n - 2));
   // Remove pontos repetidos consecutivos.
   const pts: Array<[number, number, number]> = [];
-  for (const p of centro) {
+  const raiosDosAneis: number[] = [];
+  for (let k = 0; k < centro.length; k++) {
+    const p = centro[k]!;
     const u = pts[pts.length - 1];
     if (u && Math.hypot(p[0] - u[0], p[1] - u[1], p[2] - u[2]) < 1e-4) continue;
     pts.push(p);
+    raiosDosAneis.push(espessura[k]!);
   }
   if (pts.length < 2) return;
   const baseDe = acc.posicoes.length / 3;
@@ -131,8 +141,8 @@ function adicionarTubo(
     const pc: [number, number, number] = [m(p[0] + base[0]), m(p[1] + base[1]), m(p[2] + base[2])];
     for (let s = 0; s < lados; s++) {
       const ang = (s / lados) * Math.PI * 2;
-      const dx = Math.cos(ang) * raio;
-      const dy = Math.sin(ang) * raio;
+      const dx = Math.cos(ang) * raiosDosAneis[i]!;
+      const dy = Math.sin(ang) * raiosDosAneis[i]!;
       acc.posicoes.push(
         pc[0] + m(dx * nrm[0] + dy * bin[0]),
         pc[1] + m(dx * nrm[1] + dy * bin[1]),
@@ -247,6 +257,9 @@ export function corposDaFiacaoDoQuadro(
 ): Corpo[] {
   const res = resultadoFiacaoDoQuadro(p, c, marcas.portas);
   if (res.fios.length === 0) return [];
+  BASE_DO_LAYOUT.delete(res.chaveLayout);
+  BASE_DO_LAYOUT.set(res.chaveLayout, base);
+  if (BASE_DO_LAYOUT.size > TETO_CACHE_CORPOS) BASE_DO_LAYOUT.delete(BASE_DO_LAYOUT.keys().next().value!);
   const chave = `${res.chaveLayout}|${base[0]},${base[1]},${base[2]}|${JSON.stringify(marcas.rotulos ?? {})}`;
   const guardado = CACHE_CORPOS.get(chave);
   if (guardado) {
@@ -269,14 +282,8 @@ export function corposDaFiacaoDoQuadro(
     const cor = corEfetivaDoFio(fio, config);
     const material = materialDoIsolamentoDoFio(cor);
     const acumulador = pegar(porMaterial, material, () => ({ acc: { posicoes: [], indices: [] }, qtd: 0, cor }));
-    // Um tubo por sequência de trechos de mesma espessura.
     const larguraDe = (k: number): number => rota.espessuras?.[k] ?? rota.diametroMm;
-    for (let ini = 0; ini + 1 < rota.pontos.length;) {
-      let fim = ini + 1;
-      while (fim + 1 < rota.pontos.length && Math.abs(larguraDe(fim) - larguraDe(ini)) < 0.05) fim += 1;
-      adicionarTubo(acumulador.acc, rota.pontos.slice(ini, fim + 1), rota.raios.slice(ini, fim - 1), larguraDe(ini), base, 6, 3);
-      ini = fim;
-    }
+    adicionarTubo(acumulador.acc, rota.pontos, rota.raios, rota.pontos.slice(1).map((_, k) => larguraDe(k)), base);
     acumulador.qtd += 1;
     // Ponteiras nas duas pontas: cilindro curto na direção do primeiro/último trecho.
     const ponteira = ponteiraEfetivaDoFio(fio, config);
@@ -336,4 +343,52 @@ export function corposDaFiacaoDoQuadro(
 /** Limpa o cache 3D da fiação (testes). */
 export function limparCacheFiacao3d(): void {
   CACHE_CORPOS.clear();
+}
+
+export interface DestaqueDaFiacao3d {
+  /** Deslocamento local (mm) da fiação na instância. */
+  base: readonly [number, number, number];
+  /** Condutores fora do destaque, um pouco mais grossos, para velar os originais. */
+  apagados: { posicoes: number[]; indices: number[] };
+  /** Condutores destacados, por cor de isolamento. */
+  destacados: Array<{ cor: string; posicoes: number[]; indices: number[] }>;
+}
+
+/** Deslocamento local (mm) com que a fiação desse arranjo foi desenhada no 3D, se já foi. */
+export function baseDaFiacao3d(chaveLayout: string): readonly [number, number, number] | undefined {
+  return BASE_DO_LAYOUT.get(chaveLayout);
+}
+
+/**
+ * Malhas que se sobrepõem à fiação já desenhada para destacar os condutores escolhidos e velar os demais. Posições em
+ * metros no sistema local da família. Usa as rotas em cache: destacar não roteia de novo. `null` se a fiação desse
+ * arranjo ainda não foi desenhada no 3D.
+ */
+export function destaqueDaFiacao3d(
+  p: Pick<Project, 'componentFamilies'>,
+  c: Component,
+  fioIds: ReadonlySet<string>,
+  portas: Readonly<Record<string, string>> = {},
+): DestaqueDaFiacao3d | null {
+  const res = resultadoFiacaoDoQuadro(p, c, portas);
+  const base = BASE_DO_LAYOUT.get(res.chaveLayout);
+  if (!base || res.fios.length === 0) return null;
+  const config = configuracaoFiacaoDoQuadro(c);
+  const apagados: AcumuladorMalha = { posicoes: [], indices: [] };
+  const porCor = new Map<string, AcumuladorMalha>();
+  res.fios.forEach((bruto, i) => {
+    const fio = normalizarFioQuadro(bruto, i);
+    const rota = res.rotas.get(fio.id);
+    if (!rota || rota.semRota || rota.pontos.length < 2) return;
+    const escolhido = fioIds.has(fio.id);
+    let acc = apagados;
+    if (escolhido) {
+      const cor = corEfetivaDoFio(fio, config);
+      acc = porCor.get(cor) ?? { posicoes: [], indices: [] };
+      porCor.set(cor, acc);
+    }
+    const diametros = rota.pontos.slice(1).map((_, k) => (rota.espessuras?.[k] ?? rota.diametroMm) + (escolhido ? 1.2 : 0.6));
+    adicionarTubo(acc, rota.pontos, rota.raios, diametros, base, escolhido ? 8 : 6, 3);
+  });
+  return { base, apagados, destacados: [...porCor].map(([cor, acc]) => ({ cor, ...acc })) };
 }

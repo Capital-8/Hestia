@@ -14,29 +14,29 @@ import {
  */
 
 const ESPERADO: ReadonlyArray<readonly [number, number, number, number, number, number]> = [
-  [4, 136, 221, 1, 4, 4],
-  [8, 200, 250, 1, 8, 8],
-  [12, 275, 210, 1, 12, 12],
-  [18, 380, 210, 1, 18, 18],
-  [24, 330, 360, 2, 12, 24],
-  [36, 330, 460, 3, 12, 36],
-  [54, 380, 460, 3, 18, 54],
-  [72, 380, 610, 4, 18, 72],
-  [96, 490, 610, 4, 24, 96],
+  [4, 202, 286, 1, 4, 4],
+  [8, 274, 286, 1, 8, 8],
+  [12, 346, 286, 1, 12, 12],
+  [18, 454, 286, 1, 18, 18],
+  [24, 346, 436, 2, 12, 24],
+  [36, 454, 436, 2, 18, 36],
+  [54, 454, 626, 3, 18, 54],
+  [72, 454, 776, 4, 18, 72],
+  [96, 562, 776, 4, 24, 96],
 ];
 
 describe('quadro: E5 proporção e trilhos da tabela típica', () => {
-  it('a tabela tem 12 deitado, 24 em duas fileiras de 12, 36 em três de 12, 54 em três de 18 e 72/96 em quatro', () => {
+  it('a tabela tem 12 deitado, 24 em duas fileiras de 12, 36 em duas de 18, 54 em três de 18 e 72/96 em quatro', () => {
     for (const [n, L, A, trilhos, porTrilho, posicoes] of ESPERADO) {
       const tip = dimensoesTipicasQuadro(n, 'embutir');
-      expect(tip, `${n}`).toEqual({ L, A, P: 95, trilhos, posicoesPorTrilho: porTrilho, posicoes });
-      expect(DIMENSOES_TIPICAS_QUADRO[n as (typeof MODULOS_DIN)[number]], `${n} tabela`).toMatchObject({ L, A, P: 95, trilhos, posicoesPorTrilho: porTrilho });
+      expect(tip, `${n}`).toEqual({ L, A, P: 108, trilhos, posicoesPorTrilho: porTrilho, posicoes });
+      expect(DIMENSOES_TIPICAS_QUADRO[n as (typeof MODULOS_DIN)[number]], `${n} tabela`).toMatchObject({ L, A, P: 108, trilhos, posicoesPorTrilho: porTrilho });
       expect(trilhosPorModulosDin(n), `${n} trilhos`).toBe(trilhos);
       expect(posicoesPorTrilhoDe(n), `${n} por trilho`).toBe(porTrilho);
       expect(dimensoesTipicasQuadro(n, 'sobrepor').P).toBe(100);
     }
-    expect(dimensoesTipicasQuadro(12)).toMatchObject({ L: 275, A: 210 });
-    expect(dimensoesTipicasQuadro(24)).toMatchObject({ L: 330, A: 360 });
+    expect(dimensoesTipicasQuadro(12)).toMatchObject({ L: 346, A: 286 });
+    expect(dimensoesTipicasQuadro(24)).toMatchObject({ L: 346, A: 436 });
     expect(DIMENSOES_TIPICAS_QUADRO[12].L).toBeGreaterThan(DIMENSOES_TIPICAS_QUADRO[12].A);
     expect(DIMENSOES_TIPICAS_QUADRO[24].trilhos).toBe(2);
     expect(DIMENSOES_TIPICAS_QUADRO[24].posicoesPorTrilho).toBe(12);

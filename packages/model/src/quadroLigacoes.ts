@@ -41,6 +41,7 @@ import {
   layoutDosModulosDoQuadro,
   pontosDasEntradasDeEletroduto,
 } from './quadroGeometria.ts';
+import { ordemDasSaidas } from './quadroFiacaoPontas.ts';
 
 /*
  * Ligações internas (fiação) do quadro de distribuição (ficha elet-quadro-trilhos): catálogo de pontos nomeados
@@ -657,7 +658,7 @@ export function ligarAutomaticamenteQuadro(p: Pick<Project, 'componentFamilies' 
   let barramentos = [...barramentosDoQuadro(c)].map((b) => ({ ...b }));
   let barramentosCriados = 0;
   if (barramentos.length === 0) {
-    barramentos = barramentosPadraoNovosDoQuadro({ L: dim.L, A: dim.A }).map((b) => ({ ...b }));
+    barramentos = barramentosPadraoNovosDoQuadro(dim).map((b) => ({ ...b }));
     barramentosCriados += barramentos.length;
   }
   const usadosIdsBar = new Set(barramentos.map((b) => b.id));
@@ -757,11 +758,24 @@ export function ligarAutomaticamenteQuadro(p: Pick<Project, 'componentFamilies' 
     for (let t = 1; t <= total; t++) if ((mapa.get(t) ?? 0) < LIMITE_CONDUTORES_TERMINAL) return true;
     return false;
   };
-  const alocarEm = (bar: BarramentoQuadro): number => {
+  /** Terminal com vaga mais perto do ponto que vai ligar (menor fio); sem vaga nenhuma, o menos carregado. */
+  const terminalPerto = (bar: BarramentoQuadro, mapa: ReadonlyMap<number, number>, alvo: [number, number, number]) => {
+    const info = infoDe(bar);
+    const eixo = info.eixo === 'x' ? 0 : 2;
+    let melhor: { terminal: number; excedeu: boolean; quantidade: number } | null = null;
+    let menor = Infinity;
+    for (const pt of pontosDoBarramento(info)) {
+      if (pt.terminal === undefined || (mapa.get(pt.terminal) ?? 0) >= LIMITE_CONDUTORES_TERMINAL) continue;
+      const d = Math.abs(pt.posicao[eixo] - alvo[eixo]);
+      if (d < menor - 1e-6) { menor = d; melhor = { terminal: pt.terminal, excedeu: false, quantidade: (mapa.get(pt.terminal) ?? 0) + 1 }; }
+    }
+    return melhor;
+  };
+  const alocarEm = (bar: BarramentoQuadro, alvo?: [number, number, number]): number => {
     const total = terminaisValidosDoBarramento(bar.terminais) ? bar.terminais : 4;
     let mapa = ocupados.get(bar.id);
     if (!mapa) { mapa = new Map(); ocupados.set(bar.id, mapa); }
-    const escolha = escolherTerminalDoBarramento(mapa, total, LIMITE_CONDUTORES_TERMINAL);
+    const escolha = (alvo ? terminalPerto(bar, mapa, alvo) : null) ?? escolherTerminalDoBarramento(mapa, total, LIMITE_CONDUTORES_TERMINAL);
     mapa.set(escolha.terminal, escolha.quantidade);
     if (escolha.excedeu) {
       avisos.push(`O barramento "${bar.rotulo?.trim() || bar.id}" passou de ${LIMITE_CONDUTORES_TERMINAL} condutores no terminal ${nomeDoTerminal(bar.funcao, escolha.terminal)}.`);
@@ -773,7 +787,10 @@ export function ligarAutomaticamenteQuadro(p: Pick<Project, 'componentFamilies' 
     pos: [number, number, number],
     criarSeVazio: () => BarramentoQuadro,
   ): BarramentoQuadro => {
-    const candidatas = barramentos.filter((b) => b && typeof b === 'object' && predicado(b) && livreNaBarra(b));
+    let candidatas = barramentos.filter((b) => b && typeof b === 'object' && predicado(b) && livreNaBarra(b));
+    // Com barras em cima e embaixo, o circuito usa a do lado por onde sai (a mesma regra das bocas).
+    const doLado = candidatas.filter((b) => infoDe(b).lado === (pos[2] > dim.A / 2 + 1 ? 'topo' : 'base'));
+    if (doLado.length > 0 && candidatas.some((b) => infoDe(b).lado === 'topo') && candidatas.some((b) => infoDe(b).lado === 'base')) candidatas = doLado;
     if (candidatas.length === 0) return criarSeVazio();
     candidatas.sort((a, b) => {
       const ia = infoDe(a);
@@ -782,8 +799,31 @@ export function ligarAutomaticamenteQuadro(p: Pick<Project, 'componentFamilies' 
     });
     return candidatas[0]!;
   };
+  /** Onde o módulo do ponto está: x do próprio borne e altura do meio do módulo. */
+  const lugarDe = (pontoId: string): [number, number, number] => {
+    const pt = porPontoId.get(pontoId);
+    const pos = posDe(pontoId);
+    const doModulo = pt?.moduloId === undefined ? [] : pontosPorModulo.get(pt.moduloId) ?? [];
+    if (doModulo.length === 0) return pos;
+    const zs = doModulo.map((q) => q.posicao[2]);
+    return [pos[0], pos[1], (Math.min(...zs) + Math.max(...zs)) / 2];
+  };
+  // Neutro e terra de circuito terminam na boca do eletroduto: o terminal bom é o que está em cima dela.
+  const comCircuito = modulos.filter((m) => m.circuitoId !== undefined && !['DR2P', 'DR4P', 'GERAL', 'SECCIONADOR', 'DPS'].includes(m.tipo) && bornesDe(m).length > 0);
+  const saidas = ordemDasSaidas(
+    comCircuito.map((m) => { const [x, , z] = lugarDe(bornesDe(m)[0]!.id); return { id: m.id, x, z }; }),
+    modulos.filter((m) => bornesDe(m).length > 0).map((m) => lugarDe(bornesDe(m)[0]!.id)[2]),
+    dim.L, dim.A,
+  );
+  const xDaSaida = new Map<Id, number>();
+  for (const lista of [saidas.cima, saidas.baixo]) lista.forEach((id, k) => xDaSaida.set(id, 17 + ((k + 0.5) / lista.length) * (dim.L - 34)));
+  const alvoNaBarra = (barra: BarramentoQuadro, pontoModulo: string): [number, number, number] => {
+    const [x, y, z] = lugarDe(pontoModulo);
+    const modulo = porPontoId.get(pontoModulo)?.moduloId;
+    return [infoDe(barra).eixo === 'x' && modulo !== undefined ? xDaSaida.get(modulo) ?? x : x, y, z];
+  };
   const ligarNoTerminal = (barra: BarramentoQuadro, pontoModulo: string, tipo: TipoCondutorQuadro, corrente: number): void => {
-    const t = alocarEm(barra);
+    const t = alocarEm(barra, alvoNaBarra(barra, pontoModulo));
     adicionar(idDoPontoTerminal(barra.id, t), pontoModulo, tipo, corrente);
   };
 
@@ -915,7 +955,7 @@ export function ligarAutomaticamenteQuadro(p: Pick<Project, 'componentFamilies' 
     if (pontoEntradaDr) {
       const barraEntrada = escolherBarra(
         (b) => b.funcao === 'neutro' && b.origemDrId === undefined,
-        posDe(pontoEntradaDr.id),
+        lugarDe(pontoEntradaDr.id),
         () => criarBar('neutro', Math.max(8, circuitos.length + 1)),
       );
       ligarNoTerminal(barraEntrada, pontoEntradaDr.id, 'neutro', dr.corrente);
@@ -928,7 +968,7 @@ export function ligarAutomaticamenteQuadro(p: Pick<Project, 'componentFamilies' 
     } else {
       const barraSaida = escolherBarra(
         (b) => b.funcao === 'neutro' && b.origemDrId === undefined,
-        posDe(pontoSaidaDr.id),
+        lugarDe(pontoSaidaDr.id),
         () => criarBar('neutro', Math.max(8, circuitos.length + 1)),
       );
       ligarNoTerminal(barraSaida, pontoSaidaDr.id, 'neutro', dr.corrente);
@@ -949,7 +989,7 @@ export function ligarAutomaticamenteQuadro(p: Pick<Project, 'componentFamilies' 
       else {
         const barra = escolherBarra(
           (b) => b.funcao === 'neutro' && (dedicada ? b.id === dedicada.id : b.origemDrId === undefined),
-          posDe(entradaNeutro.id),
+          lugarDe(entradaNeutro.id),
           () => criarBar('neutro', Math.max(8, circuitos.length + 1)),
         );
         ligarNoTerminal(barra, entradaNeutro.id, 'neutro', m.corrente);
@@ -963,7 +1003,7 @@ export function ligarAutomaticamenteQuadro(p: Pick<Project, 'componentFamilies' 
     } else {
       const barra = escolherBarra(
         (b) => b.funcao === 'neutro',
-        posDe(pontoNeutro.id),
+        lugarDe(pontoNeutro.id),
         () => criarBar('neutro', Math.max(8, circuitos.length + 1)),
       );
       ligarNoTerminal(barra, pontoNeutro.id, 'neutro', m.corrente);
@@ -978,7 +1018,7 @@ export function ligarAutomaticamenteQuadro(p: Pick<Project, 'componentFamilies' 
     for (const pontoTerra of terrasDe(m)) {
       const barra = escolherBarra(
         (b) => b.funcao === 'terra',
-        posDe(pontoTerra.id),
+        lugarDe(pontoTerra.id),
         () => criarBar('terra', Math.max(8, circuitos.length + modulos.length + 2)),
       );
       ligarNoTerminal(barra, pontoTerra.id, 'terra', m.corrente);
@@ -994,6 +1034,14 @@ export function ligarAutomaticamenteQuadro(p: Pick<Project, 'componentFamilies' 
       const idCarga = `circuito_${m.circuitoId}_${m.id}_${pt.rotulo ?? ''}`;
       if (!porPontoId.has(idCarga)) continue;
       adicionar(pt.id, idCarga, pt.funcao === 'neutro' ? 'neutro' : 'fase', m.corrente);
+    }
+  }
+  // Barras repetidas (em cima e embaixo) são um barramento só: um jumper leva o neutro e o terra a cada uma em uso.
+  for (const [principal, funcao, tipo] of [[barraNeutroEntrada, 'neutro', 'neutro'], [barraTerraEntrada, 'terra', 'terra']] as const) {
+    for (const outra of barramentos) {
+      if (!outra || outra.id === principal.id || outra.funcao !== funcao || outra.origemDrId !== undefined) continue;
+      if (!ocupados.get(outra.id)?.size) continue;
+      adicionar(idDoPontoTerminal(principal.id, alocarEm(principal)), idDoPontoEntradaBarramento(outra.id), tipo, correnteGeral);
     }
   }
   // Ponte/equipotencial liga dois barramentos (preferência pelo mesmo papel de condutor para não unir neutro e terra).

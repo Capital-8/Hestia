@@ -247,11 +247,19 @@ export function fiosEmDestaqueDoQuadro(p: Pick<Project, 'componentFamilies'>, c:
     if (selecao.fioId && f.id === selecao.fioId) { out.add(f.id); continue; }
     if (circuito && circuitoDoFio(f, c, pontos) === circuito) { out.add(f.id); continue; }
     if (pente !== undefined && f.de === pente && f.para.startsWith('borne_entrada_')) { out.add(f.id); continue; }
-    if (selecao.moduloId) {
-      if (f.de.includes(selecao.moduloId) || f.para.includes(selecao.moduloId)) out.add(f.id);
+    // Módulo sem circuito próprio (geral, proteção): os condutores que chegam ou saem dele.
+    if (selecao.moduloId && !circuito) {
+      if (pontos.get(f.de)?.moduloId === selecao.moduloId || pontos.get(f.para)?.moduloId === selecao.moduloId) out.add(f.id);
     }
   }
   return out;
+}
+
+/** Circuito a que um condutor do quadro pertence, se pertence a algum. */
+export function circuitoDoFioDoQuadro(p: Pick<Project, 'componentFamilies'>, c: Component, fioId: string, portas: Readonly<Record<string, string>> = {}): Id | undefined {
+  const { fios, pontos } = resultadoFiacaoDoQuadro(p, c, portas);
+  const fio = fios.find((f) => f.id === fioId);
+  return fio ? circuitoDoFio(fio, c, pontos) : undefined;
 }
 
 function nomeDoPontoNaLista(pt: PontoLigacaoQuadro | undefined, id: string): string {

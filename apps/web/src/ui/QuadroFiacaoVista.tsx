@@ -12,6 +12,7 @@ interface Props {
   vista: VistaFrontalFiacao;
   destaque?: ReadonlySet<string>;
   onSelecionarFio?: (fioId: string) => void;
+  onSelecionarModulo?: (moduloId: string) => void;
 }
 
 function caminhoDoFio(pts: ReadonlyArray<readonly [number, number]>, raios: readonly number[], A: number): string {
@@ -44,7 +45,7 @@ function rotuloNoModulo(etiqueta: string, cabe: number): string {
   return etiqueta.length <= cabe ? etiqueta : (/\d+/.exec(etiqueta)?.[0] ?? etiqueta.slice(0, cabe));
 }
 
-export function QuadroFiacaoVista({ vista, destaque, onSelecionarFio }: Props): ReactElement {
+export function QuadroFiacaoVista({ vista, destaque, onSelecionarFio, onSelecionarModulo }: Props): ReactElement {
   const { t } = useT();
   const A = vista.A;
   const temDestaque = !!destaque && destaque.size > 0;
@@ -100,7 +101,7 @@ export function QuadroFiacaoVista({ vista, destaque, onSelecionarFio }: Props): 
         );
       })}
       {vista.modulos.map((m) => (
-        <g key={`mod-${m.moduloId}`} className={`qf-modulo qf-modulo-${m.tipo}`} data-modulo-id={m.moduloId}>
+        <g key={`mod-${m.moduloId}`} className={`qf-modulo qf-modulo-${m.tipo}`} data-modulo-id={m.moduloId} onClick={() => onSelecionarModulo?.(m.moduloId)}>
           <rect
             className="qf-modulo-corpo"
             x={m.xInicioMm}

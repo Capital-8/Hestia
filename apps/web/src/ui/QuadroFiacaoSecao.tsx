@@ -3,6 +3,7 @@ import {
   CORES_FIO_QUADRO,
   FUNCOES_FIO_QUADRO,
   SECOES_FIO_QUADRO,
+  circuitoDoFioDoQuadro,
   configuracaoFiacaoDoQuadro,
   exportarListaDeLigacoesCsv,
   fiosDoQuadro,
@@ -19,6 +20,7 @@ import {
   type Project,
 } from '@hestia/model';
 import { editor } from '../editor/controller.ts';
+import { destacarNoQuadro } from '../editor/destaqueFiacao.ts';
 import { useT, type Dict } from '../editor/i18n.ts';
 import { useUi } from '../editor/state.ts';
 import { Alternar, Botao, CampoNumero, CampoTexto, Dica, LinhaCampo, Lista, Secao, Vazio } from './kit/index.ts';
@@ -106,11 +108,23 @@ export function QuadroFiacaoSecao({ projeto, componente, moduloSelecionadoId = n
   const visiveis = useMemo(() => fios
     .map((f, i) => normalizarFioQuadro(f, i))
     .filter((f) => (filtroCircuito === '' || f.circuitoId === filtroCircuito) && (filtroFuncao === '' || f.funcao === filtroFuncao)), [fios, filtroCircuito, filtroFuncao]);
+  // O destaque de sessão (disjuntor, cabo, circuito) vale aqui também, e é o mesmo do 3D.
+  const circuitoUi = useUi((s) => s.circuitoDestaque) ?? null;
+  const moduloUi = useUi((s) => s.moduloDestaque) ?? null;
+  const moduloEscolhido = moduloSelecionadoId ?? (moduloUi?.quadroId === componente.id ? moduloUi.moduloId : null);
   const destaque = useMemo(() => fiosEmDestaqueDoQuadro(projeto, componente, {
     fioId: selecionadoFio,
-    moduloId: moduloSelecionadoId,
-    circuitoId: filtroCircuito || null,
-  }, portas), [projeto, componente, selecionadoFio, moduloSelecionadoId, filtroCircuito, portas]);
+    moduloId: moduloEscolhido,
+    circuitoId: filtroCircuito || circuitoUi,
+  }, portas), [projeto, componente, selecionadoFio, moduloEscolhido, filtroCircuito, circuitoUi, portas]);
+  // Escolher um condutor na vista destaca o circuito dele (2D e 3D); o mesmo de novo desfaz.
+  const escolherFio = (id: string): void => {
+    const desfaz = selecionadoFio === id;
+    setSelecionadoFio(desfaz ? null : id);
+    const circuitoId = desfaz ? undefined : circuitoDoFioDoQuadro(projeto, componente, id, portas);
+    if (circuitoId && circuitoId === circuitoUi) return;
+    destacarNoQuadro(componente, circuitoId ? { circuitoId } : null);
+  };
   const mostrarFiacao = projeto.componentFamilies?.[componente.familyId]?.parametros.some((q) => q.id === 'mostrarFiacao')
     ? componente.values?.mostrarFiacao !== false
     : true;
@@ -170,7 +184,12 @@ export function QuadroFiacaoSecao({ projeto, componente, moduloSelecionadoId = n
       {avisoResumo && <div className="qp-resumo">{avisoResumo}</div>}
       <div className="qp-resumo">{t('qfi_resumo', { fios: fios.length, rotas: vista.fios.filter((f) => !f.rota.semRota).length, cruzamentos: vista.cruzamentos.length, canais: vista.canais.filter((c) => c.excede).length })}</div>
       <div className="qp-resumo">{t('qfi_vista')}</div>
-      <QuadroFiacaoVista vista={vista} destaque={destaque} onSelecionarFio={(id) => setSelecionadoFio((atual) => (atual === id ? null : id))} />
+      <QuadroFiacaoVista
+        vista={vista}
+        destaque={destaque}
+        onSelecionarFio={escolherFio}
+        onSelecionarModulo={(moduloId) => { setSelecionadoFio(null); destacarNoQuadro(componente, { moduloId }); }}
+      />
       <div className="qtr-campos">
         <LinhaCampo rotulo={t('qfi_filtro_circuito')}>
           {(id) => (

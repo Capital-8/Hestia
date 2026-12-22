@@ -52,9 +52,9 @@ describe('quadro: porta articulada — parâmetros e corpo', () => {
     const trans = f.parametros.find((p) => p.id === 'portaTransparente')!;
     expect(trans.tipo).toBe('booleano');
     expect(trans.padrao).toBe(false);
-    expect(f.parametros.find((p) => p.id === 'L')!.padrao).toBe(400);
-    expect(f.parametros.find((p) => p.id === 'A')!.padrao).toBe(500);
-    expect(f.parametros.find((p) => p.id === 'P')!.padrao).toBe(120);
+    expect(f.parametros.find((p) => p.id === 'L')!.padrao).toBe(346);
+    expect(f.parametros.find((p) => p.id === 'A')!.padrao).toBe(286);
+    expect(f.parametros.find((p) => p.id === 'P')!.padrao).toBe(108);
     expect(validarFamilia(f).filter((p) => p.nivel === 'erro')).toEqual([]);
   });
 
@@ -74,7 +74,7 @@ describe('quadro: porta articulada — parâmetros e corpo', () => {
     const { p, c } = projetoCom({ anguloPorta: 60, ladoDobradica: 'direita', portaTransparente: true });
     expect(valoresDaPortaDoQuadro(p, c)).toMatchObject({
       anguloPorta: 60, anguloEfetivo: 60, ladoDobradica: 'direita', portaTransparente: true,
-      mostrarInterior: false, L: 400, A: 500, P: 120,
+      mostrarInterior: false, L: 346, A: 286, P: 108,
     });
     const legado = projetoCom({ mostrarInterior: true });
     expect(valoresDaPortaDoQuadro(legado.p, legado.c)).toMatchObject({ anguloPorta: 0, anguloEfetivo: 90, mostrarInterior: true });
