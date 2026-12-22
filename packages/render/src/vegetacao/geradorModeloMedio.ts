@@ -43,6 +43,8 @@ export interface PerfilModelo {
     desde: number;
   };
   frutos?: { quantos: number; raio: number; alongado: number };
+  /** Frutos miúdos agarrados nos troncos (jabuticaba). */
+  noTronco?: { quantos: number; raio: number };
 }
 
 const OURO = 2.399963229728653;
@@ -347,6 +349,17 @@ export function construirModelo(
       const c = add3(no.p, [sai[0] * p.tam * 0.5, sai[1] * p.tam * 0.5, -p.tam * 0.45]);
       b.fruto(c, p.frutos.raio, p.frutos.alongado);
       if (lod < 2) b.galho([no.p, mix3(no.p, c, 0.6), add3(c, [0, 0, p.frutos.raio * p.frutos.alongado])], [0.008, 0.007, 0.006], 3, 1);
+    }
+  }
+  if (p.noTronco && lod < 2) {
+    const fr = rngDe(9500);
+    const lenho = nos.filter((no) => no.r > 0.025 && no.p[2] > 0.1 && no.p[2] < H * 0.45);
+    const n = lod === 0 ? p.noTronco.quantos : Math.round(p.noTronco.quantos * 0.4);
+    for (let i = 0; i < n && lenho.length > 0; i++) {
+      const no = lenho[Math.floor(fr() * lenho.length)]!;
+      const sai = dirDe(fr() * 6.283, (fr() - 0.5) * 0.8);
+      const solto: Vec3 = [(fr() - 0.5) * 0.08, (fr() - 0.5) * 0.08, (fr() - 0.5) * 0.12];
+      b.addIcoSphereDot('fruto', add3(add3(no.p, scale3(sai, no.r + p.noTronco.raio * 0.5)), solto), p.noTronco.raio * (lod === 0 ? 1 : 1.4));
     }
   }
 }

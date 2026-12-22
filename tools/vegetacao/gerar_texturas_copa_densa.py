@@ -193,6 +193,8 @@ DENSAS = {
     "folha_mangueira": (raminho_mangueira, 0.55, 61),
     "folha_manaca": (_folhagem_oval(((60, 104, 42), (112, 150, 58)), 0.125, 0.46, 8, 2), 0.74, 71),
     "folha_reseda": (_folhagem_oval(((82, 118, 42), (134, 162, 60)), 0.098, 0.58, 10, 1), 0.74, 81),
+    "folha_oiti": (_folhagem_oval(((58, 98, 40), (104, 142, 58)), 0.12, 0.50, 8, 2), 0.82, 101),
+    "folha_jabuticabeira": (_folhagem_oval(((68, 108, 34), (124, 154, 52)), 0.11, 0.38, 10, 1), 0.78, 111),
 }
 FLORES_DENSAS = {"flor_manaca": (flores_manaca, 91), "flor_reseda": (cacho_reseda, 95)}
 

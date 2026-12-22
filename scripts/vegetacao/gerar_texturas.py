@@ -506,10 +506,9 @@ def casca_dracena():
     print(f"  'casca_dracena.png': '#{m[0]:02x}{m[1]:02x}{m[2]:02x}'")
 
 
+# jabuticabeira e oiti: folhas miúdas em tools/vegetacao/gerar_texturas_copa_densa.py
 GERADORES = {
     "folha_ipe": folha_ipe,
-    "folha_jabuticabeira": lambda: atlas_ramo("folha_jabuticabeira", 310, 420, 0.105, 0.046, [(78, 122, 40), (96, 140, 46), (64, 104, 34)], 0.36, forma="lanceolada", nervuras=4),
-    "folha_oiti": lambda: atlas_ramo("folha_oiti", 320, 115, 0.145, 0.074, [(56, 100, 40), (70, 116, 44), (88, 130, 52)], 0.32, forma="elipse", nervuras=6),
     "folha_quaresmeira": lambda: atlas_ramo("folha_quaresmeira", 330, 100, 0.160, 0.082, [(62, 100, 40), (78, 116, 46), (52, 86, 36)], 0.58, forma="ovada", nervuras=3, nervura=(128, 156, 86)),
     "folha_arbusto_buxinho": lambda: atlas_ramo("folha_arbusto_buxinho", 340, 190, 0.100, 0.066, [(70, 116, 38), (90, 136, 46), (58, 100, 34)], 0.4, forma="obovada", nervuras=2),
     "folha_ixora": lambda: atlas_ramo("folha_ixora", 350, 110, 0.140, 0.076, [(60, 108, 40), (78, 126, 46), (50, 92, 34)], 0.3, forma="obovada", nervuras=5),

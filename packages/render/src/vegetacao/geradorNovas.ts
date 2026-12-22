@@ -52,6 +52,16 @@ const CONSTRUTORES: Readonly<Record<string, Construcao>> = {
     envelope: 'irregular', baseCopa: 0.46, garfo: 0.5, fustes: 1, torto: 0.14, primarios: 6, tufos: 62, raioTufo: 0.24, achatar: 1.2,
     cartoes: 30, comp: 0.66, larg: 0.54, elevacao: -1.15, variacaoElev: 0.6, raiz: 0.25,
   }),
+  // espécies do primeiro grupo que ainda liam como bolas
+  oiti: modelo({
+    base: 0.3, garfo: 0.22, fustes: 1, torto: 0.3, pernadas: 5, massas: 34, massa: [0.2, 0.32], achata: 0.82, borda: 0.44, cume: 0.89,
+    raminhos: 8600, tam: 0.46, largura: 0.95, elevacao: -0.1, grossura: 1.1,
+  }),
+  jabuticabeira: modelo({
+    base: 0.24, garfo: 0.12, fustes: 5, torto: 0.35, pernadas: 2, massas: 32, massa: [0.17, 0.29], achata: 0.85, borda: 0.4, cume: 0.88,
+    raminhos: 7200, tam: 0.3, largura: 0.95, elevacao: 0.05, grossura: 1.15,
+    noTronco: { quantos: 110, raio: 0.03 },
+  }),
   mangueira: modelo({
     base: 0.17, garfo: 0.15, fustes: 1, torto: 0.35, pernadas: 5, massas: 34, massa: [0.24, 0.34], achata: 0.82, borda: 0.34, cume: 0.88,
     raminhos: 6200, tam: 0.98, largura: 0.9, elevacao: -0.5,
