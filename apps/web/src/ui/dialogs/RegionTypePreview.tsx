@@ -12,6 +12,9 @@ const H = 120;
 const EXTERNO = [{ x: 14, y: 12 }, { x: 226, y: 12 }, { x: 226, y: 108 }, { x: 14, y: 108 }];
 const FURO = [{ x: 92, y: 40 }, { x: 148, y: 40 }, { x: 148, y: 80 }, { x: 92, y: 80 }];
 
+/** A hachura é gerada com y para cima (como na planta) e volta espelhada para o SVG. */
+const espelhar = (r: readonly { x: number; y: number }[]): { x: number; y: number }[] => r.map((p) => ({ x: p.x, y: -p.y }));
+
 const ring = (r: readonly { x: number; y: number }[]): string => r.map((p) => `${p.x},${p.y}`).join(' ');
 
 /**
@@ -25,7 +28,7 @@ export function RegionTypePreview({ type }: { type: FilledRegionType }): ReactEl
   // "Cor do papel" acompanha a superfície da prévia (a mesma de `.dim-style-preview`); a cor escolhida é dado do tipo.
   const bg = type.background === null ? 'none' : type.background === 'paper' ? 'var(--panel)' : type.background;
   const spacing = type.hatchSpacingMm * PX_MM;
-  const segs = type.hatch === 'none' || type.hatch === 'solid' ? [] : hatchSegments([EXTERNO, FURO], type.hatch, spacing, type.hatchAngleDeg);
+  const segs = type.hatch === 'none' || type.hatch === 'solid' ? [] : hatchSegments([espelhar(EXTERNO), espelhar(FURO)], type.hatch, spacing, type.hatchAngleDeg);
   const style = type.borderStyleId === null ? null : lineStyleFor(p, { styleId: type.borderStyleId });
   const mm = style ? lineWeightMm(graphicsOf(p).lineWeights, style.weight, 100) : 0;
   const dash = style && style.pattern !== 'solid' ? ({ dashed: '12 6', hidden: '6 4', dotted: '2 5', 'dash-dot': '18 4 2 4' } as const)[style.pattern] : undefined;
@@ -46,7 +49,7 @@ export function RegionTypePreview({ type }: { type: FilledRegionType }): ReactEl
       />
       <g stroke={hatchColor} strokeWidth={Math.max(0.5, type.hatchLineMm * PX_MM)} strokeLinecap="butt" clipPath="url(#frd-clip)">
         {segs.map((s, i) => (
-          <line key={i} x1={s.a.x} y1={s.a.y} x2={s.b.x} y2={s.b.y} strokeWidth={s.dot ? Math.max(1, 0.3 * PX_MM) : undefined} />
+          <line key={i} x1={s.a.x} y1={-s.a.y} x2={s.b.x} y2={-s.b.y} strokeWidth={s.dot ? Math.max(1, 0.3 * PX_MM) : undefined} />
         ))}
       </g>
       {style ? (

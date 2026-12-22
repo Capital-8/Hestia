@@ -55,6 +55,9 @@ export function PadraoSelect({ id, label, value, onChange }: { id: string; label
     gypsum: t('dlt_hatch_gypsum'),
     timberEnd: t('dlt_hatch_timberEnd'),
     steel: t('dlt_hatch_steel'),
+    aluminum: t('dlt_hatch_aluminum'),
+    water: t('dlt_hatch_water'),
+    glass: t('frd_h_glass'),
   };
   return (
     <LinhaCampo rotulo={label}>

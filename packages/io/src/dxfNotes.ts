@@ -2,7 +2,7 @@ import { angularDimensionGeometry, dimensionFormatStyle, dimensionGeometry, dime
 import { resolveAngularDimension } from '@hestia/engine';
 import type { DxfPoint } from './dxf.ts';
 import type { DxfTextEntity } from './dxfDoc.ts';
-import { dxfPatternLines, type DxfHatchEntity } from './dxfHatch.ts';
+import { dxfHatchPatterns, type DxfHatchEntity } from './dxfHatch.ts';
 
 /** Camadas das anotações da planta (decisão 0019): cotas em LINE e TEXT; textos livres em TEXT. */
 export const DXF_LAYER_COTAS = 'COTAS';
@@ -197,8 +197,9 @@ export function regionsDxfOf(p: Project, regions: readonly DetailRegion[], scale
     if (type.background !== null && type.background !== 'paper' && type.hatch !== 'solid') hatches.push({ kind: 'hatch', loops, pattern: 'SOLID', solid: true, ...rgb(type.background) });
     if (type.hatch === 'solid') hatches.push({ kind: 'hatch', loops, pattern: 'SOLID', solid: true, ...rgb(type.hatchColor) });
     else if (type.hatch !== 'none') {
-      const lines = dxfPatternLines(type.hatch, type.hatchSpacingMm * mPerMm);
-      if (lines.length) hatches.push({ kind: 'hatch', loops, pattern: `HESTIA_${type.hatch.toUpperCase()}`, angle: type.hatchAngleDeg, lines, ...rgb(type.hatchColor) });
+      for (const h of dxfHatchPatterns(type.hatch, type.hatchSpacingMm * mPerMm, type.hatchAngleDeg)) {
+        hatches.push({ kind: 'hatch', loops, pattern: h.pattern, scale: h.scale, angle: type.hatchAngleDeg, lines: h.lines, ...rgb(type.hatchColor) });
+      }
     }
   }
   return { regions: rings, ...(hatches.length ? { hatches } : {}) };

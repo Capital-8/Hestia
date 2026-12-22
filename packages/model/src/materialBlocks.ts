@@ -190,7 +190,7 @@ export function materialEfetivo(m: Material): MaterialEfetivo {
   };
 }
 
-const HATCHES: ReadonlySet<string> = new Set(['solid', 'diagonal', 'cross', 'dots', 'gesso', 'none', 'brick', 'concrete', 'timber', 'insulation', 'earth', 'cmu', 'exposedBrick', 'rcConcrete', 'stone', 'gravel', 'sand', 'eps', 'woolZigzag', 'gypsum', 'timberEnd', 'steel', 'horizontal', 'vertical', 'fill', 'grass', 'glass']);
+const HATCHES: ReadonlySet<string> = new Set(['solid', 'diagonal', 'cross', 'dots', 'gesso', 'none', 'brick', 'concrete', 'timber', 'insulation', 'earth', 'cmu', 'exposedBrick', 'rcConcrete', 'stone', 'gravel', 'sand', 'eps', 'woolZigzag', 'gypsum', 'timberEnd', 'steel', 'horizontal', 'vertical', 'fill', 'grass', 'glass', 'aluminum', 'water']);
 
 function limpaCamada(c: unknown): PadraoCor | undefined {
   if (!c || typeof c !== 'object') return undefined;
