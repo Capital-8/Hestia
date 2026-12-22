@@ -881,7 +881,7 @@ impl ColorSpace {
 /// (DirectX); o sidecar inverte o canal G no carregamento, antes dos mips. Valor fora de `gl`/`dx` é
 /// erro de parse (enum fechado).
 // spec: CONTRATO-CENA §3.5 (normalConvention, default gl)
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum NormalConvention {
     #[default]

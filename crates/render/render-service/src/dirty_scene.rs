@@ -4,7 +4,7 @@
 //! recalcular `enclosure_faces`/`scene_bounds` ou invalidar sombras do Sol quando apenas a câmera,
 //! uma luminária ou as propriedades escalares de um material mudaram.
 
-use render_core::scene::{SceneEntity, SceneLight, SceneMaterial, SceneSnapshot};
+use render_core::scene::{SceneAnisotropy, SceneEntity, SceneLight, SceneMaterial, SceneOptics, SceneSnapshot, SceneTexture};
 use render_raster::MaterialUploadConfig;
 
 /// Classificação do que mudou entre dois quadros consecutivos.
@@ -139,15 +139,68 @@ fn hash_material_structure(h: &mut u64, m: &SceneMaterial) {
     }
 }
 
+fn fnv_opt_f32(h: &mut u64, v: Option<f32>) {
+    fnv_bytes(h, &[u8::from(v.is_some())]);
+    fnv_f32(h, v.unwrap_or(0.0));
+}
+
+fn hash_optics(h: &mut u64, optics: Option<&SceneOptics>) {
+    fnv_bytes(h, &[u8::from(optics.is_some())]);
+    let Some(SceneOptics {
+        diffuse_transmission,
+        absorption,
+        ripple,
+    }) = optics
+    else {
+        return;
+    };
+    fnv_f32(h, *diffuse_transmission);
+    fnv_bytes(h, &[u8::from(absorption.is_some()), u8::from(ripple.is_some())]);
+    if let Some(a) = absorption {
+        fnv_str(h, &a.color);
+        fnv_f32(h, a.distance);
+    }
+    if let Some(r) = ripple {
+        fnv_f32(h, r.amplitude);
+        fnv_f32(h, r.wavelength);
+        fnv_f32(h, r.phase);
+    }
+}
+
 fn hash_material_factors(h: &mut u64, m: &SceneMaterial) {
-    fnv_str(h, &m.color);
-    fnv_f32(h, m.gloss);
-    fnv_f32(h, m.opacity);
-    fnv_f32(h, m.metalness);
-    fnv_f32(h, m.normal_scale);
-    fnv_f32(h, m.clearcoat);
-    fnv_f32(h, m.clearcoat_roughness);
-    if let Some(sh) = &m.sheen {
+    // Desestruturação completa de propósito: um campo novo no contrato não compila até alguém decidir
+    // aqui se ele muda a imagem (era assim que subsuperfície, IOR e óptica ficavam de fora).
+    let SceneMaterial {
+        // Em `hash_material_structure`.
+        id: _,
+        alpha_mode: _,
+        double_sided: _,
+        textures: _,
+        uv_source: _,
+        alpha_cutoff: _,
+        // Rótulo, não muda a imagem.
+        name: _,
+        color,
+        gloss,
+        opacity,
+        metalness,
+        normal_scale,
+        texture_mapping,
+        emissive,
+        clearcoat,
+        clearcoat_roughness,
+        subsurface,
+        sheen,
+        anisotropy,
+        height_scale,
+        ior,
+        optics,
+    } = m;
+    fnv_str(h, color);
+    for v in [gloss, opacity, metalness, normal_scale, clearcoat, clearcoat_roughness, subsurface] {
+        fnv_f32(h, *v);
+    }
+    if let Some(sh) = sheen {
         fnv_bytes(h, &[1]);
         fnv_str(h, &sh.color);
         fnv_f32(h, sh.roughness);
@@ -155,18 +208,41 @@ fn hash_material_factors(h: &mut u64, m: &SceneMaterial) {
     } else {
         fnv_bytes(h, &[0]);
     }
-    if let Some(e) = &m.emissive {
+    if let Some(e) = emissive {
         fnv_bytes(h, &[1]);
         fnv_str(h, &e.color);
         fnv_f32(h, e.intensity);
     } else {
         fnv_bytes(h, &[0]);
     }
-    fnv_f32(h, m.texture_mapping.scale_meters);
-    fnv_f32(h, m.texture_mapping.rotation_deg);
-    fnv_f32(h, m.texture_mapping.offset_meters[0]);
-    fnv_f32(h, m.texture_mapping.offset_meters[1]);
-    fnv_bytes(h, &[u8::from(m.texture_mapping.repeat), u8::from(m.texture_mapping.variation)]);
+    if let Some(SceneAnisotropy { strength, rotation_deg }) = anisotropy {
+        fnv_bytes(h, &[1]);
+        fnv_f32(h, *strength);
+        fnv_f32(h, *rotation_deg);
+    } else {
+        fnv_bytes(h, &[0]);
+    }
+    fnv_opt_f32(h, *height_scale);
+    fnv_opt_f32(h, *ior);
+    hash_optics(h, optics.as_ref());
+    fnv_f32(h, texture_mapping.scale_meters);
+    fnv_f32(h, texture_mapping.rotation_deg);
+    fnv_f32(h, texture_mapping.offset_meters[0]);
+    fnv_f32(h, texture_mapping.offset_meters[1]);
+    fnv_bytes(h, &[u8::from(texture_mapping.repeat), u8::from(texture_mapping.variation)]);
+}
+
+/// Assinatura das texturas da cena: tudo o que faz o `TextureLoader` reler os pixels de um id.
+#[must_use]
+pub fn textures_signature(textures: &[SceneTexture]) -> u64 {
+    let mut h = 0xcbf2_9ce4_8422_2325_u64;
+    fnv_u64(&mut h, textures.len() as u64);
+    for t in textures {
+        fnv_str(&mut h, &t.id);
+        fnv_str(&mut h, &t.hash);
+        fnv_str(&mut h, t.normal_convention.as_str());
+    }
+    h
 }
 
 /// Assinaturas de estrutura (id/texturas/alpha/doubleSided) e fatores escalares de todos os materiais.
@@ -322,5 +398,78 @@ mod tests {
         let sig2 = compute_upload_signature(&scene2, &[], &[], &scene2.lights, cfg);
         assert_eq!(sig2.diff_from(Some(sig0)), UploadChange::Full);
         assert_eq!(scene2.lights[0].kind, LightKind::Point);
+    }
+
+    #[test]
+    fn cada_fator_do_material_estatico_atualiza_a_previa() {
+        use render_core::scene::{SceneAbsorption, SceneRipple};
+        let cfg = MaterialUploadConfig::default();
+        type Edicao = fn(&mut SceneMaterial);
+        let edicoes: [(&str, Edicao); 8] = [
+            ("subsuperfície", |m| m.subsurface = 0.4),
+            ("refração", |m| m.ior = Some(1.33)),
+            ("altura", |m| m.height_scale = Some(0.02)),
+            ("anisotropia", |m| {
+                m.anisotropy = Some(SceneAnisotropy {
+                    strength: 0.5,
+                    rotation_deg: 0.0,
+                });
+            }),
+            ("transmissão difusa", |m| {
+                m.optics = Some(SceneOptics {
+                    diffuse_transmission: 0.5,
+                    ..SceneOptics::default()
+                });
+            }),
+            ("absorção", |m| {
+                m.optics = Some(SceneOptics {
+                    absorption: Some(SceneAbsorption {
+                        color: "#88ccff".to_owned(),
+                        distance: 2.0,
+                    }),
+                    ..SceneOptics::default()
+                });
+            }),
+            ("ondulação", |m| {
+                m.optics = Some(SceneOptics {
+                    ripple: Some(SceneRipple {
+                        amplitude: 0.01,
+                        wavelength: 0.35,
+                        phase: 0.0,
+                    }),
+                    ..SceneOptics::default()
+                });
+            }),
+            ("fase da ondulação", |m| {
+                m.optics = Some(SceneOptics {
+                    ripple: Some(SceneRipple {
+                        amplitude: 0.01,
+                        wavelength: 0.35,
+                        phase: 1.0,
+                    }),
+                    ..SceneOptics::default()
+                });
+            }),
+        ];
+        let mut vistas = vec![compute_upload_signature(&base_scene(), &[], &[], &[], cfg)];
+        for (nome, editar) in edicoes {
+            let mut scene = base_scene();
+            editar(&mut scene.materials[0]);
+            let sig = compute_upload_signature(&scene, &[], &[], &[], cfg);
+            for anterior in &vistas {
+                assert_eq!(sig.diff_from(Some(*anterior)), UploadChange::MaterialFactorsOnly, "{nome}");
+            }
+            vistas.push(sig);
+        }
+    }
+
+    #[test]
+    fn mudar_so_a_convencao_do_mapa_normal_muda_a_assinatura_das_texturas() {
+        let mut t: SceneTexture =
+            serde_json::from_str(r#"{ "id": "n", "mime": "image/png", "hash": "h", "uri": "n.png" }"#).unwrap();
+        let gl = textures_signature(std::slice::from_ref(&t));
+        assert_eq!(gl, textures_signature(std::slice::from_ref(&t)));
+        t.normal_convention = render_core::scene::NormalConvention::Dx;
+        assert_ne!(gl, textures_signature(std::slice::from_ref(&t)));
     }
 }
