@@ -58,6 +58,8 @@ export interface Bloco {
 export const FAIXA_SUITE = 2.25;
 export const PATAMAR_ESCADA = 1.15;
 export const LARGURA_VAO_ESCADA = 2.35;
+/** Eixo a eixo, dá os 1,20 m úteis de um closet. */
+const LARGURA_MINIMA_CLOSET = 1.35;
 
 export const profundidadeModulo = (m: Modulo): number => m.prof + (m.tipo === 'suite' ? (m.faixa ?? FAIXA_SUITE) : 0) + (m.tipo === 'escada' ? PATAMAR_ESCADA : 0);
 
@@ -142,19 +144,19 @@ export function montarBloco(o: OpcoesBloco): Bloco {
       const faixaU: [number, number] = m.faixaPrimeiro ? [u0, u0 + faixa] : [u1 - faixa, u1];
       comodo(m.chave, m.nome, 'quarto', mapa(...quartoU, v0, v1), true);
       ligacoes.push({ a: m.chave, b: 'circulacao', tipo: 'interna' });
-      const largBanho = Math.min(2.3, Math.max(1.8, c - (m.closet ? 1.6 : 1.1)));
+      // Closet estreito não serve: nesse caso o banheiro ocupa toda a largura.
+      const desejada = Math.min(2.3, Math.max(1.8, c - (m.closet ? 1.6 : 1.1)));
+      const largBanho = c - desejada >= LARGURA_MINIMA_CLOSET ? desejada : c;
       const vBanho = col === 0 ? v0 + largBanho : v1 - largBanho;
       const chaveBanho = `banho_${m.chave}`;
       comodo(chaveBanho, m.nomeBanho ?? 'Banheiro Suíte', 'banho', mapa(...faixaU, ...entre(vFora, vBanho)), true);
-      const resto = mapa(...faixaU, ...entre(vBanho, vDentro));
-      if (m.closet) {
+      if (largBanho >= c) ligacoes.push({ a: chaveBanho, b: m.chave, tipo: 'banho' });
+      else {
+        // A sobra ao lado do banheiro é sempre closet: somada ao quarto, ele sairia em L.
         const chaveCloset = `closet_${m.chave}`;
-        comodo(chaveCloset, 'Closet', 'closet', resto, true);
+        comodo(chaveCloset, 'Closet', 'closet', mapa(...faixaU, ...entre(vBanho, vDentro)), true);
         ligacoes.push({ a: chaveCloset, b: m.chave, tipo: 'vao' });
         ligacoes.push({ a: chaveBanho, b: chaveCloset, tipo: 'banho' });
-      } else {
-        comodo(m.chave, m.nome, 'quarto', resto, true);
-        ligacoes.push({ a: chaveBanho, b: m.chave, tipo: 'banho' });
       }
       faixasDeQuarto.push({ chave: m.chave, col, u0: quartoU[0], u1: quartoU[1] });
       fimCorredor = Math.max(fimCorredor, quartoU[0] + Math.min(1.15, quartoU[1] - quartoU[0]));

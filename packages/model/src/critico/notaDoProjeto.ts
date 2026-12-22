@@ -55,6 +55,23 @@ function vaosDeEscada(p: Project, pavimentoDe: ReadonlyMap<Id, number>): NonNull
   });
 }
 
+/**
+ * Ocupação das escadas como o crítico a mede: o contorno inteiro, com o patamar. Sem a geometria da escada,
+ * valem as linhas dos espelhos.
+ */
+function escadasDaNota(p: Project, planta: PlantaAnalisavel, pavimentoDe: ReadonlyMap<Id, number>): NonNullable<ModeloNota['escadas']>[number][] {
+  const doContorno = planta.pavimentos
+    .flatMap((pav) => pav.escadas)
+    .filter((e) => e.tipo === 'escada')
+    .flatMap((e) => {
+      const pts = e.contorno.flat();
+      if (pts.length === 0) return [];
+      const ret = { x0: Math.min(...pts.map((q) => q.x)), y0: Math.min(...pts.map((q) => q.y)), x1: Math.max(...pts.map((q) => q.x)), y1: Math.max(...pts.map((q) => q.y)) };
+      return [e.pavimentoBaseId, e.pavimentoTopoId].flatMap((id) => (id && pavimentoDe.has(id) ? [{ pavimento: pavimentoDe.get(id)!, ret }] : []));
+    });
+  return doContorno.length > 0 ? doContorno : vaosDeEscada(p, pavimentoDe);
+}
+
 export function modeloDeNotaDaPlanta(p: Project, planta: PlantaAnalisavel): ModeloNota {
   const pavimentos = planta.pavimentos.filter((pav) => pav.ambientes.length > 0);
   const conexoes = pavimentos.flatMap((pav) => pav.conexoes);
@@ -100,7 +117,7 @@ export function modeloDeNotaDaPlanta(p: Project, planta: PlantaAnalisavel): Mode
     ambientes,
     ligacoes,
     janelas: todos.filter((a) => a.areaJanelas > 0).map((a) => ({ ambienteId: a.id, area: a.areaJanelas })),
-    escadas: vaosDeEscada(p, new Map(pavimentos.map((pav, i) => [pav.id, i] as const))),
+    escadas: escadasDaNota(p, planta, new Map(pavimentos.map((pav, i) => [pav.id, i] as const))),
     pilares: pavimentos.flatMap((pav, i) => (pav.pilares ?? []).map((c) => ({ pavimento: i, x: c.at.x, y: c.at.y }))),
     medidasUteis: true,
   };

@@ -301,6 +301,8 @@ export interface PlantaAnalisavel {
   entradaPrincipal: { aberturaId: Id; ambienteId: Id; pavimentoId: Id } | null;
   /** O que não pôde ser lido (para o relatório). */
   avisos: string[];
+  /** Lotes do projeto: contorno anti-horário e, por lado, o papel e o recuo pedido. */
+  lotes?: Array<{ id: Id; contorno: Vec2[]; lados: Array<{ papel: string; recuo: number }> }>;
   /** Achados construtivos estruturados (produzidos pelo motor quando a análise construtiva está ligada). */
   construtivo?: readonly AchadoConstrutivo[];
 }

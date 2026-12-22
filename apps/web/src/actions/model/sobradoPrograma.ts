@@ -39,7 +39,7 @@ import { montarPlanoEscadaSobrado, type PlanoEscadaSobrado } from './layoutSobra
 import { anexarTelhado, materializarPavimento, tipoParedeSegura } from './plantaMaterializar.ts';
 import type { Trecho } from './projeto/geometria.ts';
 import { destacarEntrada, materializarPlano, vigasDeTransicao } from './projeto/materializar.ts';
-import { CAMPOS_PROGRAMA, PROGRAMA_EMBRULHADO, comprimentoEscadaU, escolherSolucao, semEmbrulho } from './projeto/programa.ts';
+import { CAMPOS_PROGRAMA, PROGRAMA_EMBRULHADO, comprimentoEscadaU, escolherSolucao, implantar, semEmbrulho } from './projeto/programa.ts';
 import { contagens, linhasDeAmbientes, resumoDaCasa } from './projeto/resultado.ts';
 
 const FORMATOS_ESCADA: readonly FormatoEscadaSobrado[] = ['auto', 'reta', 'L', 'U'];
@@ -288,12 +288,18 @@ function criarSobradoGerado(ctx: Parameters<ActionDef['run']>[0], params: Readon
     ? anexarTelhado(ctx, sim, commands, superior, altura, resSup.contorno, resSup.paredes, telhado.tipoId, telhado.forma)
     : null;
 
+  const implantacao = implantar(sim, params, escolha, terreo.id, ctx.newId);
+  for (const c of implantacao.commands) {
+    applyCommand(sim, c);
+    commands.push(c);
+  }
+
   afirmarSemErrosNovos(p, sim, 'o sobrado gerado');
 
   return {
     commands,
     result: {
-      ...resumoDaCasa(escolha),
+      ...resumoDaCasa({ ...escolha, premissas: [...escolha.premissas, ...implantacao.premissas] }),
       tipologia: planta.tipologia,
       terreoLevelId: terreo.id,
       superiorLevelId: superior.id,

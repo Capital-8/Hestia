@@ -19,6 +19,9 @@ export interface Solucao {
   criterio: number;
 }
 
+/** Comprimento do vão além dos lances (m). */
+const FOLGA_DA_CHEGADA = 0.25;
+
 export function pedidoDe(p: Programa): PedidoNota {
   return {
     quartos: p.quartos + p.quartosTerreo,
@@ -43,7 +46,9 @@ export function modeloDaPlanta(planta: Planta, geometrias: readonly GeometriaPav
   );
   if (planta.pavimentos.length > 1) ligacoes.push({ a: 'sala', b: 'circulacao', tipo: 'escada' });
   const janelas = geometrias.flatMap((g) => g.janelas.map((j) => ({ ambienteId: j.ambiente, area: j.area })));
-  const escadas = planta.escada ? [{ pavimento: 1, ret: planta.escada.vao }] : [];
+  // A projeção dos lances, como o crítico a mede: o vão tem ainda a folga da chegada.
+  const v = planta.escada?.vao;
+  const escadas = v ? [{ pavimento: 1, ret: { x0: v.x0 + 0.045, y0: v.y0, x1: v.x1 - 0.045, y1: v.y1 - FOLGA_DA_CHEGADA } }] : [];
   return { ambientes, ligacoes, janelas, escadas, pedido };
 }
 
@@ -97,6 +102,15 @@ export function contiguo(rets: readonly Ret[]): boolean {
     });
   }
   return vistos.size === rets.length;
+}
+
+/** Lavabos sem nenhuma parede na face externa do pavimento. */
+function lavabosSemJanela(planta: Planta): number {
+  return planta.pavimentos.reduce((n, pav) => {
+    const caixa = caixaDe(pav.comodos);
+    const naFace = (r: Ret): boolean => r.x0 <= caixa.x0 + 0.05 || r.x1 >= caixa.x1 - 0.05 || r.y0 <= caixa.y0 + 0.05 || r.y1 >= caixa.y1 - 0.05;
+    return n + pav.comodos.filter((c) => c.uso === 'lavabo' && !c.rets.some(naFace)).length;
+  }, 0);
 }
 
 const MOLHADOS = new Set(['banho', 'lavabo', 'cozinha', 'servico']);
@@ -185,6 +199,9 @@ export function portasVistasDaEntrada(planta: Planta, g: GeometriaPavimento): nu
   }).length;
 }
 
+/** Pontos que uma planta reprovada perde na escolha: nenhuma vantagem de desempate a põe na frente de uma aprovada. */
+const REPROVADA_NA_ESCOLHA = 10;
+
 /** Área coberta aberta além disto é obra sem uso: pesa na escolha. */
 const ABERTA_FOLGADA = 25;
 
@@ -203,7 +220,8 @@ export function avaliar(planta: Planta, p: Programa, pedido: PedidoNota): Soluca
     // Entrada que mostra porta de quarto ou banho: tenta a porta mais para um lado da parede.
     if (geometrias.length === 0 && portasVistasDaEntrada(planta, g) > 0) {
       const porta = pav.ligacoes.find((l) => l.tipo === 'entrada' && l.a === 'sala');
-      for (const alinhamento of porta ? (['inicio', 'fim', 'centro'] as const) : []) {
+      // Porta já presa ao canto fica onde está: a vista pesa na escolha entre as candidatas.
+      for (const alinhamento of porta && !porta.alinhamento ? (['inicio', 'fim', 'centro'] as const) : []) {
         const antes = porta!.alinhamento;
         porta!.alinhamento = alinhamento;
         const outra = geometriaDe(pav, planta.escada?.vao);
@@ -223,7 +241,8 @@ export function avaliar(planta: Planta, p: Programa, pedido: PedidoNota): Soluca
   // Desempate: sem defeito eliminatório, depois a nota; área e corredor pesam pouco.
   // Reprovar custa um ponto fixo, sem igualar entre si as plantas que reprovam.
   const media = nota.semTeto ?? nota.nota;
-  let criterio = media - (media > nota.nota ? 1 : 0) - nota.medidas.moveisNaoCabem * 0.6 - nota.medidas.semJanela * 0.8 - (10 - nota.itens.luz) * 0.15 + nota.itens.proporcao * 0.04 + nota.itens.circulacao * 0.02 - areaConstruida * 0.004 - nota.medidas.maiorCorredor * 0.02 - semPrumada * 0.35;
+  let criterio = media - (nota.reprovado ? REPROVADA_NA_ESCOLHA : 0) - nota.medidas.moveisNaoCabem * 0.6 - nota.medidas.semJanela * 0.8 - (10 - nota.itens.luz) * 0.15 + nota.itens.proporcao * 0.04 + nota.itens.circulacao * 0.02 - areaConstruida * 0.004 - nota.medidas.maiorCorredor * 0.02 - semPrumada * 0.35;
+  criterio -= lavabosSemJanela(planta) * 0.15;
   criterio -= paredeSemApoio(geometrias) * 0.015;
   const transicao = pilaresDeTransicao(planta, geometrias);
   criterio -= transicao.naPorta * 0.8 + transicao.total * 0.05;

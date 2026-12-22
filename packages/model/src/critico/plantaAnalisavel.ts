@@ -1,5 +1,6 @@
 import { boxOf, pointInPolygon, type Polygon, type Vec2 } from '@hestia/geom';
 import { levelAbove, levelElevation, wallType } from '../queries.ts';
+import { isLot } from '../lot.ts';
 import { localizacaoDe } from '../localizacao.ts';
 import { roomCeilingHeight, roomsOnLevel } from '../room.ts';
 import { isBeam, isColumn, isComponent, isOpening, isRamp, isSlab, isStair, isWall, type Component, type Id, type Opening, type Project } from '../types.ts';
@@ -437,5 +438,8 @@ export function plantaAnalisavel(p: Project, geo: EntradaGeometria): PlantaAnali
     }
   }
 
-  return { pavimentos, ligacoes, norteDefinido: p.localizacao !== undefined, entradaPrincipal, avisos };
+  const lotes = Object.values(p.elements)
+    .filter(isLot)
+    .map((l) => ({ id: l.id, contorno: l.contorno, lados: l.lados }));
+  return { pavimentos, ligacoes, norteDefinido: p.localizacao !== undefined, entradaPrincipal, avisos, ...(lotes.length ? { lotes } : {}) };
 }

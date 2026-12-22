@@ -4,7 +4,7 @@
  * abertas nem outra peça; móvel alto não fica na frente de janela. O que não couber é devolvido em `semLugar`.
  */
 import { caixaDoComponente, resolveRooms } from '@hestia/engine';
-import { BIBLIOTECA_BASE, applyCommand, dependenciasDaFamilia, isOpening, isWall, levelRoomSeparators, openingType, type Command, type Component, type Familia, type Project } from '@hestia/model';
+import { BIBLIOTECA_BASE, PERFIL_PADRAO, REGRAS_MOVEIS_QUARTO, applyCommand, categoriaDoMovel, dependenciasDaFamilia, isOpening, isWall, levelRoomSeparators, openingType, type Command, type Component, type ContextoRegra, type Familia, type MovelResumo, type Project } from '@hestia/model';
 
 interface Pt {
   x: number;
@@ -25,6 +25,8 @@ interface Peca {
   onde: 'parede' | 'canto' | 'meio';
   /** Folga livre exigida à volta (m), além da própria caixa. */
   folga?: number;
+  /** A folga vale também para as paredes, não só para as outras peças. */
+  afastada?: boolean;
   /** Encostar ao lado desta peça já colocada. */
   junto?: string;
   /** Peça que só entra se esta couber de frente para ela (sofá e rack se decidem juntos). */
@@ -33,13 +35,12 @@ interface Peca {
   senaoEm?: string;
 }
 
+/** Passagem (m) à volta da mesa de jantar. */
+const PASSAGEM_DA_MESA = 0.6;
+
 const PECAS: Record<string, Peca[]> = {
-  quarto: [
-    { familia: 'fam_cama', larguras: [1380, 880], onde: 'parede' },
-    { familia: 'fam_guarda_roupa_conjunto', larguras: [1800, 1500, 1200, 900], onde: 'canto' },
-    { familia: 'fam_criado_mudo', onde: 'parede', junto: 'fam_cama' },
-    { familia: 'fam_criado_mudo', onde: 'parede', junto: 'fam_cama' },
-  ],
+  // O quarto é arrumado em conjunto (`arrumarQuarto`).
+  quarto: [],
   sala: [
     { familia: 'fam_rack', larguras: [1800, 1400, 1100], onde: 'parede', par: { familia: 'fam_sofa', larguras: [2000, 1600, 1400], onde: 'meio' } },
   ],
@@ -231,7 +232,7 @@ export function mobiliar(p: Project, newId: (prefixo: string) => string): { comm
             const r = { x0: Math.min(...cantos.map((q) => q.x)), y0: Math.min(...cantos.map((q) => q.y)), x1: Math.max(...cantos.map((q) => q.x)), y1: Math.max(...cantos.map((q) => q.y)) };
             const { dx, dy } = encosto(r);
             const caixa = { x0: r.x0 + dx, y0: r.y0 + dy, x1: r.x1 + dx, y1: r.y1 + dy };
-            if (!cabeNoAnel(anel, caixa)) return;
+            if (!cabeNoAnel(anel, peca.afastada ? crescer(caixa, peca.folga ?? 0) : caixa)) return;
             const comFolga = crescer(caixa, peca.folga ?? 0);
             if (proibido.some((q) => sobrepoe(caixa, q)) || postas.some((q) => sobrepoe(comFolga, q.caixa))) return;
             if (local.altura > 1.2 && janelas.some((q) => sobrepoe(caixa, q))) return;
@@ -290,7 +291,119 @@ export function mobiliar(p: Project, newId: (prefixo: string) => string): { comm
         return posta;
       };
 
+      /** Resumo de uma peça posta num lugar, como o crítico a lê. */
+      const resumoDe = (familia: Familia, l: Lugar, id: string): MovelResumo => {
+        const local = caixaLocal(familia, nivel.id, l.values);
+        const cos = Math.cos(l.rotation);
+        const sin = Math.sin(l.rotation);
+        const retangulo = [[local.x0, local.y0], [local.x1, local.y0], [local.x1, local.y1], [local.x0, local.y1]].map(([x, y]) => ({ x: l.x + x! * cos - y! * sin, y: l.y + x! * sin + y! * cos })) as MovelResumo['retangulo'];
+        return {
+          id,
+          origem: 'componente',
+          nome: familia.nome,
+          familiaId: familia.id,
+          categoriaFamilia: familia.categoria,
+          categoria: categoriaDoMovel(familia.id, familia.nome),
+          pavimentoId: nivel.id,
+          ambienteId: sala.id,
+          retangulo,
+          centro: { x: (l.caixa.x0 + l.caixa.x1) / 2, y: (l.caixa.y0 + l.caixa.y1) / 2 },
+          largura: local.x1 - local.x0,
+          profundidade: local.y1 - local.y0,
+          rotacao: l.rotation,
+          espelhado: false,
+          z: 0,
+          altura: local.altura,
+          frente: { x: Math.sin(l.rotation), y: -Math.cos(l.rotation) },
+          naParede: false,
+          fonteCaixa: 'caixa',
+        };
+      };
+      /** As regras de quarto do crítico aplicadas a um arranjo: vazio = aceito. */
+      const reprovado = (moveis: MovelResumo[]): boolean => {
+        const portasEJanelas = vaos.filter((v) => noAnel(v.meio, v.n) !== 0).map((v, i) => {
+          const L = Math.hypot(v.b.x - v.a.x, v.b.y - v.a.y) || 1;
+          return { id: `ab_${i}`, tipo: v.porta ? 'porta' : 'janela', centro: v.meio, u: { x: (v.b.x - v.a.x) / L, y: (v.b.y - v.a.y) / L }, largura: L, espessuraParede: 0.15 };
+        });
+        const ambiente = { id: sala.id, nome: sala.name, poligono: [anel], aberturaIds: portasEJanelas.map((o) => o.id) };
+        const pav = { id: nivel.id, nome: nivel.name, ambientes: [ambiente], aberturas: portasEJanelas, moveis };
+        const ctx = { planta: { pavimentos: [pav] }, perfil: PERFIL_PADRAO } as unknown as ContextoRegra;
+        return REGRAS_MOVEIS_QUARTO.some((r) => r.verifica(ctx).length > 0);
+      };
+      /** Criado encostado num lado da cama, na linha da cabeceira. */
+      const criadoAoLado = (cama: Lugar, lado: -1 | 1): Lugar | null => {
+        const familia = familiaDe('fam_criado_mudo');
+        const local = caixaLocal(familia, nivel.id, {});
+        const n = cama.n;
+        const t = { x: -n.y, y: n.x };
+        const rotation = cama.rotation;
+        const cos = Math.cos(rotation);
+        const sin = Math.sin(rotation);
+        const cantos = [[local.x0, local.y0], [local.x1, local.y0], [local.x1, local.y1], [local.x0, local.y1]].map(([x, y]) => ({ x: x! * cos - y! * sin, y: x! * sin + y! * cos }));
+        const r = { x0: Math.min(...cantos.map((q) => q.x)), y0: Math.min(...cantos.map((q) => q.y)), x1: Math.max(...cantos.map((q) => q.x)), y1: Math.max(...cantos.map((q) => q.y)) };
+        const horizontal = Math.abs(t.x) > 0.5;
+        const paraMais = (horizontal ? t.x : t.y) * lado > 0;
+        const dx = horizontal ? (paraMais ? cama.caixa.x1 + 0.01 - r.x0 : cama.caixa.x0 - 0.01 - r.x1) : n.x > 0 ? cama.caixa.x0 - r.x0 : cama.caixa.x1 - r.x1;
+        const dy = horizontal ? (n.y > 0 ? cama.caixa.y0 - r.y0 : cama.caixa.y1 - r.y1) : paraMais ? cama.caixa.y1 + 0.01 - r.y0 : cama.caixa.y0 - 0.01 - r.y1;
+        const caixa = { x0: r.x0 + dx, y0: r.y0 + dy, x1: r.x1 + dx, y1: r.y1 + dy };
+        if (!cabeNoAnel(anel, caixa) || proibido.some((q) => sobrepoe(caixa, q))) return null;
+        return { nota: 0, values: {}, x: dx, y: dy, rotation, caixa, n };
+      };
+      /**
+       * Cama, criados e armário decididos juntos: a primeira combinação sem reprovação, da cama maior para a menor e,
+       * sem lugar para o armário (suíte com closet, por exemplo), o conjunto sem ele.
+       */
+      const arrumarQuarto = (): void => {
+        const cama = familiaDe('fam_cama');
+        const criado = familiaDe('fam_criado_mudo');
+        const armario = familiaDe('fam_guarda_roupa_conjunto');
+        const temCloset = salas.some((s) => s.name.toLowerCase().startsWith('closet'));
+        for (const comArmario of [true, false]) {
+          for (const larguraCama of [1380, 880]) {
+            const camas = lugares({ familia: cama.id, larguras: [larguraCama], onde: 'parede' }, cama);
+            let tentadas = 0;
+            for (let i = 0; i < camas.length && tentadas < 60; i += 2) {
+              const c = camas[i]!;
+              const criados = ([-1, 1] as const).map((lado) => criadoAoLado(c, lado)).filter((x): x is Lugar => !!x);
+              if (larguraCama >= 1200 && criados.length < 2) continue;
+              const base = [resumoDe(cama, c, 'cama'), ...criados.map((x, k) => resumoDe(criado, x, `criado_${k}`))];
+              if (reprovado(base)) continue;
+              tentadas++;
+              const por3 = (): void => {
+                por(cama, c);
+                for (const x of criados) por(criado, x);
+              };
+              if (!comArmario) {
+                por3();
+                if (!temCloset) semLugar.push(`${nivel.name} / ${sala.name}: ${armario.nome}`);
+                return;
+              }
+              const antes = postas.length;
+              postas.push({ familia: cama.id, caixa: c.caixa, n: c.n }, ...criados.map((x) => ({ familia: criado.id, caixa: x.caixa, n: x.n })));
+              let escolhido: Lugar | undefined;
+              for (const L of [1800, 1500, 1200, 900]) {
+                const opcoes = lugares({ familia: armario.id, larguras: [L], onde: 'canto' }, armario);
+                for (let k = 0; k < opcoes.length && k < 90 && !escolhido; k += 3) {
+                  if (!reprovado([...base, resumoDe(armario, opcoes[k]!, 'armario')])) escolhido = opcoes[k];
+                }
+                if (escolhido) break;
+              }
+              postas.length = antes;
+              if (!escolhido) continue;
+              por3();
+              por(armario, escolhido);
+              return;
+            }
+          }
+        }
+        semLugar.push(`${nivel.name} / ${sala.name}: cama`);
+      };
+
       const usos = usosDe(sala.name);
+      if (usos.includes('quarto')) {
+        arrumarQuarto();
+        continue;
+      }
       const extras = pendentes.filter((x) => usos.includes(x.uso));
       for (const peca of [...usos.flatMap((u) => PECAS[u] ?? []), ...extras.flatMap((): Peca[] => [
         { familia: 'fam_mesa', larguras: [900, 700], onde: 'parede' },
@@ -298,7 +411,9 @@ export function mobiliar(p: Project, newId: (prefixo: string) => string): { comm
         { familia: 'fam_cadeira', onde: 'meio', junto: 'fam_mesa' },
       ])]) {
         const familia = familiaDe(peca.familia);
-        const opcoes = lugares(peca, familia);
+        // Mesa: primeiro com a passagem inteira à volta, paredes incluídas.
+        let opcoes = peca.folga ? lugares({ ...peca, folga: PASSAGEM_DA_MESA, afastada: true }, familia) : [];
+        if (opcoes.length === 0) opcoes = lugares(peca, familia);
         if (peca.par) {
           const outra = familiaDe(peca.par.familia);
           let colocado = false;

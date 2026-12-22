@@ -238,6 +238,22 @@ function bloquearPelaEscada(trechos: readonly Trecho[], vao: Ret, ocupados: Map<
   }
 }
 
+/** Folga entre a projeção da escada e um vão de janela na parede em que ela encosta (m). */
+const FOLGA_ESCADA_JANELA = 0.1;
+
+function bloquearJanelasNaEscada(trechos: readonly Trecho[], vao: Ret, ocupados: Map<string, Ocupado[]>): void {
+  for (const t of trechos) {
+    const deitado = Math.abs(t.a.y - t.b.y) < EPS;
+    const fixo = deitado ? t.a.y : t.a.x;
+    if (!(deitado ? [vao.y0, vao.y1] : [vao.x0, vao.x1]).some((b) => Math.abs(b - fixo) < 0.25)) continue;
+    const inicio = deitado ? t.a.x : t.a.y;
+    const de = (deitado ? vao.x0 : vao.y0) - inicio - FOLGA_ESCADA_JANELA;
+    const ate = (deitado ? vao.x1 : vao.y1) - inicio + FOLGA_ESCADA_JANELA;
+    if (ate <= 0 || de >= comprimento(t)) continue;
+    ocupados.set(t.chave, [...(ocupados.get(t.chave) ?? []), { de, ate }]);
+  }
+}
+
 export function geometriaDe(pav: PavimentoPlano, vaoEscada?: Ret): GeometriaPavimento {
   const trechos = trechosDe(pav);
   const usoDe = new Map(pav.comodos.map((c) => [c.chave, c.uso] as const));
@@ -245,7 +261,7 @@ export function geometriaDe(pav: PavimentoPlano, vaoEscada?: Ret): GeometriaPavi
   const portas: PortaNoTrecho[] = [];
   const falhas: Ligacao[] = [];
   const giros: Ret[] = [];
-  // Só as portas evitam o vão da escada; janela ali continua valendo.
+  // Portas mantêm um passo da escada; as janelas só a parede encostada (abaixo).
   const daEscada = new Map<string, Ocupado[]>();
   if (vaoEscada) bloquearPelaEscada(trechos, vaoEscada, daEscada);
   const comEscada = (): Map<string, Ocupado[]> =>
@@ -310,6 +326,8 @@ export function geometriaDe(pav: PavimentoPlano, vaoEscada?: Ret): GeometriaPavi
     portas.push({ trecho: escolhido.t, destino: l.a, tipo: l.tipo, largura: larguraVao, alinhamento, posicao: r4(posicao) });
   }
 
+  // A escada não passa na frente de janela: o trecho de parede encostado nela fica cego.
+  if (vaoEscada) bloquearJanelasNaEscada(trechos, vaoEscada, ocupados);
   const janelas: JanelaNoTrecho[] = [];
   const ladoDeFora = (t: Trecho, chave: string): number => {
     const outro = t.entre[0] === chave ? t.entre[1] : t.entre[0];

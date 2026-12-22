@@ -7,6 +7,8 @@ import { REGRAS_FLUXO } from './fluxo.ts';
 import { REGRAS_FUNCIONAIS } from './funcional.ts';
 import { REGRAS_LUZ_AR } from './luzAr.ts';
 import { REGRAS_MOBILIARIO } from './mobiliario.ts';
+import { REGRAS_MOVEIS_QUARTO } from './moveisQuarto.ts';
+import { REGRAS_LOTE } from './lote.ts';
 import { REGRAS_PORTAS } from './portas.ts';
 import { REGRAS_RACIONALIDADE } from './racionalidade.ts';
 import { REGRAS_REPROVACAO } from './reprovacoes.ts';
@@ -26,6 +28,8 @@ export const TODAS_AS_REGRAS: readonly Regra[] = [
   ...REGRAS_PORTAS,
   ...REGRAS_RACIONALIDADE,
   ...REGRAS_REPROVACAO,
+  ...REGRAS_MOVEIS_QUARTO,
+  ...REGRAS_LOTE,
   ...REGRAS_CONSTRUTIVO,
 ];
 
@@ -42,4 +46,6 @@ export * from './portas.ts';
 export * from './racionalidade.ts';
 export * from './construtivo.ts';
 export * from './reprovacoes.ts';
+export * from './moveisQuarto.ts';
+export * from './lote.ts';
 export { moveisDoAmbiente, rotuloUso, vizinhos } from './util.ts';

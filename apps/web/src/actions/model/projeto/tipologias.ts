@@ -12,6 +12,7 @@
 
 import { LARGURA_VAO_ESCADA, montarBloco, profundidadeModulo, type Modulo } from './bloco.ts';
 import { H, LARG_GARAGEM, Montagem, PROF_GARAGEM, PROF_VARANDA_FRENTE, ligarSocial } from './montagem.ts';
+import { sobradoNucleo } from './sobradoNucleo.ts';
 import { sobradoFaixas } from './sobradoFaixas.ts';
 import { limitarA, r4, ret, subtrair, type Comodo, type Planta, type Programa, type Ret } from './tipos.ts';
 
@@ -414,15 +415,11 @@ function* sobrado(p: Programa): Generator<Planta> {
               q.suite = true;
               const b = sup.add('banho_quarto_1', p.suites === 1 ? 'Banheiro Suíte' : 'Banheiro Suíte 1', 'banho', ret(W - Wb, yB - 2.2, W, yB));
               b.suite = true;
-              if (p.closet) {
-                const k = sup.add('closet_quarto_1', 'Closet', 'closet', ret(W - Wb, Bv, W, yB - 2.2));
-                k.suite = true;
-                sup.liga('closet_quarto_1', 'quarto_1', 'vao', 'centro');
-                sup.liga('banho_quarto_1', 'closet_quarto_1', 'banho');
-              } else {
-                q.rets.push(ret(W - Wb, Bv, W, yB - 2.2));
-                sup.liga('banho_quarto_1', 'quarto_1', 'banho');
-              }
+              // O que sobra ao lado do banheiro é closet: somado ao quarto, ele sairia em L.
+              const k = sup.add('closet_quarto_1', 'Closet', 'closet', ret(W - Wb, Bv, W, yB - 2.2));
+              k.suite = true;
+              sup.liga('closet_quarto_1', 'quarto_1', 'vao', 'centro');
+              sup.liga('banho_quarto_1', 'closet_quarto_1', 'banho');
               sup.liga('quarto_1', 'circulacao', 'interna');
               if (xM >= 1.2 && p.varanda) sup.add('varanda_sup', 'Varanda', 'varanda', ret(0, Bv, xM, yB));
               else if (xM > 0) q.rets.push(ret(0, Bv, xM, yB));
@@ -514,9 +511,15 @@ function* sobrado(p: Programa): Generator<Planta> {
             let xFundo = 0;
             if (temServicoFundo) {
               xFundo = r4(Math.min(Wk, 2.2));
-              const profServ = p.quartosTerreo > 0 ? D - Yk : Math.min(D - Yk, 2.4);
+              let profServ = p.quartosTerreo > 0 ? D - Yk : Math.min(D - Yk, 2.4);
+              // Sobra rasa demais para varanda fica no serviço.
+              if (D - Yk - profServ < 1.2) profServ = D - Yk;
               inf.add('servico', 'Área de Serviço', 'servico', ret(0, Yk, xFundo, Yk + profServ));
-              if (D - Yk - profServ > 0.05) inf.add('gourmet', 'Varanda Gourmet', 'varanda', ret(0, Yk + profServ, xFundo, D));
+              if (D - Yk - profServ > 0.05) {
+                inf.add('gourmet', 'Varanda Gourmet', 'varanda', ret(0, Yk + profServ, xFundo, D));
+                inf.liga('servico', 'gourmet', 'entrada');
+                inf.liga('gourmet', 'exterior', 'aberta');
+              }
             }
             if (p.quartosTerreo > 0) {
               inf.add('circulacao_t', 'Circulação Térreo', 'circulacao', ret(xFundo, Yk, W, Yk + 1.15));
@@ -548,7 +551,15 @@ function* sobrado(p: Programa): Generator<Planta> {
                 ...(D - yQ > 0.05 ? [ret(xFundo, yQ, x, D)] : []),
                 ...(yQ - yBanho > 0.05 ? [ret(xFundo + larg, yBanho, xFundo + larg + Wbt, yQ)] : []),
               ];
-              if (livres.length > 0) inf.add('gourmet', 'Varanda Gourmet', 'varanda', ...livres);
+              if (livres.length > 0) {
+                // A varanda tem de ser alcançada por dentro: pelo hall ou, se não encosta nele, por um quarto.
+                const porHall = W - x >= 1.4;
+                if (!porHall && D - yQ <= 0.05) continue;
+                const jaExiste = inf.tem('gourmet');
+                inf.add('gourmet', 'Varanda Gourmet', 'varanda', ...livres);
+                inf.liga(porHall ? 'circulacao_t' : 'quarto_t1', 'gourmet', porHall ? 'entrada' : 'correr');
+                if (!jaExiste) inf.liga('gourmet', 'exterior', 'aberta');
+              }
             } else {
               inf.add('gourmet', 'Varanda Gourmet', 'varanda', ret(xFundo, Yk, W, D));
               inf.liga('sala', 'gourmet', 'correr');
@@ -579,6 +590,7 @@ function* sobrado(p: Programa): Generator<Planta> {
 
 export function* candidatas(p: Programa): Generator<Planta> {
   if (p.pavimentos === 2) {
+    yield* sobradoNucleo(p);
     yield* sobrado(p);
     yield* sobradoFaixas(p);
     return;

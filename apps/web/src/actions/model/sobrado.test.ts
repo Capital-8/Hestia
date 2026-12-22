@@ -12,6 +12,7 @@ import {
   PERFIL_PADRAO,
   notaCriticaDe,
   applyCommand,
+  isLot,
   createEmptyProject,
   isFloor,
   isGuardaCorpo,
@@ -168,6 +169,16 @@ function verificarGeometriaECritico(p: Project, superiorId: string, notaMin = 7.
 }
 
 describe('sobrado.criar', () => {
+  it('cria o lote com a rua na frente e recuo frontal de pelo menos 5 m', async () => {
+    const c = cenario();
+    await c.run('sobrado.criar', { quartosSuperior: 3, suites: 1 });
+    const lotes = Object.values(c.ensaio.elements).filter(isLot);
+    expect(lotes).toHaveLength(1);
+    const lados = lotes[0]!.lados;
+    expect(lados.find((l) => l.papel === 'frente')!.recuo).toBeGreaterThanOrEqual(5);
+    for (const l of lados.filter((x) => x.papel === 'lateral')) expect(l.recuo).toBeGreaterThanOrEqual(1.5);
+  });
+
   it('gera sobrado 3 suítes completo (escada em U, vão na laje, guarda-corpo, prumadas empilhadas)', async () => {
     const c = cenario();
     const res = await c.run('sobrado.criar', {

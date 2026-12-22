@@ -8,7 +8,7 @@
 import { ActionError, type JsonValue, type ParamSchema } from '@hestia/action-api';
 import { riserCountFor, treadFor, treadRuleOf } from '@hestia/engine';
 import type { Vec2 } from '@hestia/geom';
-import { isTerrain, type Project } from '@hestia/model';
+import { isLot, isTerrain, localizacaoDe, makeLot, type Command, type Project } from '@hestia/model';
 import { gerarPlantas, type Solucao } from './gerar.ts';
 import { r4, type Programa } from './tipos.ts';
 
@@ -40,7 +40,8 @@ export const CAMPOS_PROGRAMA: Readonly<Record<string, ParamSchema>> = {
   profundidade: metros(5, 200, 'Profundidade da casa pelo eixo (m); ausente = pelo terreno.'),
   terrenoLargura: metros(4, 300, 'Frente do lote (m), quando o pedido informar.'),
   terrenoProfundidade: metros(8, 500, 'Fundo do lote (m).'),
-  recuoFrontal: metros(0, 30, 'Recuo da frente (m); padrão 3.'),
+  recuoFrontal: metros(0, 30, 'Recuo da frente (m); padrão 5.'),
+  norte: metros(-360, 360, 'Direção do norte em graus, a partir do fundo do lote no sentido horário; 0 = a rua fica ao sul.'),
   recuoLateral: metros(0, 30, 'Recuo lateral (m); padrão 1,5.'),
   recuoFundos: metros(0, 30, 'Recuo dos fundos (m); padrão 2.'),
   variacao: inteiro(0, 5, 'Escolhe outra solução gerada (0 = a melhor).'),
@@ -178,7 +179,21 @@ interface Envelope {
   readonly y0: number;
   readonly centrar: boolean;
   readonly nota?: string;
+  /** Lote que deu origem ao envelope (ausente quando o pedido não informou terreno). */
+  readonly lote?: Lote;
+  readonly recuos: Recuos;
 }
+
+export interface Recuos {
+  readonly frente: number;
+  readonly lateralEsquerda: number;
+  readonly lateralDireita: number;
+  readonly fundos: number;
+}
+
+export const RECUO_FRENTE = 5;
+export const RECUO_LATERAL = 1.5;
+export const RECUO_FUNDOS = 2;
 
 const m = (v: number): string => v.toFixed(2).replace('.', ',');
 
@@ -199,9 +214,9 @@ function envelopes(p: Project, params: Params, levelId: string): Envelope[] {
           profundidade: fundoInformado ?? doProjeto?.profundidade ?? 30,
         }
       : doProjeto;
-  const frontal = numero(params, 'recuoFrontal') ?? 3;
+  const frontal = numero(params, 'recuoFrontal') ?? RECUO_FRENTE;
   const lateral = numero(params, 'recuoLateral');
-  const fundos = numero(params, 'recuoFundos') ?? 2;
+  const fundos = numero(params, 'recuoFundos') ?? RECUO_FUNDOS;
   const fixo = (v: Envelope): Envelope => ({
     ...v,
     largura: largura ?? v.largura,
@@ -209,7 +224,10 @@ function envelopes(p: Project, params: Params, levelId: string): Envelope[] {
     larguraFixa: largura !== undefined,
     ...(origem ? { x0: origem.x ?? 0, y0: origem.y ?? 0, centrar: false } : {}),
   });
-  if (!lote) return [fixo({ largura: 16, profundidade: 24, larguraFixa: false, x0: 0, y0: 0, centrar: false })];
+  if (!lote) {
+    const recuos = { frente: frontal, lateralEsquerda: lateral ?? RECUO_LATERAL, lateralDireita: lateral ?? RECUO_LATERAL, fundos };
+    return [fixo({ largura: 16, profundidade: 24, larguraFixa: false, x0: 0, y0: 0, centrar: false, recuos })];
+  }
 
   const laterais: { e: number; d: number; nota?: string }[] =
     lateral !== undefined
@@ -227,6 +245,8 @@ function envelopes(p: Project, params: Params, levelId: string): Envelope[] {
       x0: r4(lote.x0 + l.e),
       y0: r4(lote.y0 + frontal),
       centrar: true,
+      lote,
+      recuos: { frente: frontal, lateralEsquerda: l.e, lateralDireita: l.d, fundos },
       ...(l.nota && largura === undefined ? { nota: l.nota } : {}),
     }),
   );
@@ -239,7 +259,13 @@ export interface Escolha {
   readonly programa: Programa;
   readonly premissas: string[];
   readonly alternativas: number;
+  /** Lote informado (ou `null`: o lote é suposto em torno da casa) e os recuos usados. */
+  readonly lote: Lote | null;
+  readonly recuos: Recuos;
 }
+
+/** Recuo frontal (m) em que um carro para fora da casa. */
+const VAGA_DESCOBERTA = 5;
 
 /** Gera e escolhe a solução; relaxa o pedido em etapas e, se nada couber, explica as medidas mínimas. */
 export function escolherSolucao(
@@ -257,6 +283,10 @@ export function escolherSolucao(
   if (base.garagem > 0) concessoes.push({ programa: { ...base, garagem: 0, varanda: false }, nota: 'sem garagem coberta: não coube' });
 
   const lista = envelopes(p, params, opcoes.levelId);
+  // Garagem que ninguém pediu não pode custar a planta: sem ela, se só assim sair uma aprovada.
+  const garagemPadrao = vagasDe(params) === undefined && base.garagem > 0;
+  const reprovada = (s: Solucao): boolean => s.nota.reprovado === true;
+  let comGaragemReprovada: Escolha | null = null;
   for (const concessao of concessoes) {
     for (const env of lista) {
       const programa: Programa = {
@@ -272,15 +302,34 @@ export function escolherSolucao(
       const caixaX = Math.min(...solucao.planta.pavimentos.flatMap((pav) => pav.comodos.flatMap((c) => c.rets.map((r) => r.x0))));
       const caixaY = Math.min(...solucao.planta.pavimentos.flatMap((pav) => pav.comodos.flatMap((c) => c.rets.map((r) => r.y0))));
       const folga = env.centrar ? Math.max(0, (env.largura - solucao.largura) / 2) : 0;
-      return {
+      const escolha: Escolha = {
         solucao,
         desloca: { x: r4(env.x0 + folga - caixaX), y: r4(env.y0 - caixaY) },
         programa,
         premissas: [...pedido.premissas, ...(concessao.nota ? [concessao.nota] : []), ...(env.nota ? [env.nota] : [])],
         alternativas: solucoes.length,
+        lote: env.lote ?? null,
+        recuos: env.recuos,
+      };
+      if (!garagemPadrao || !reprovada(solucao)) return comGaragemReprovada && reprovada(solucao) ? comGaragemReprovada : escolha;
+      comGaragemReprovada ??= escolha;
+      const semGaragem = gerarPlantas({ ...programa, garagem: 0 });
+      const aprovada = semGaragem.find((s) => !reprovada(s));
+      if (!aprovada) return comGaragemReprovada;
+      const vaga = env.recuos.frente >= VAGA_DESCOBERTA ? 'vaga descoberta no recuo da frente' : 'sem vaga no terreno';
+      const x = Math.min(...aprovada.planta.pavimentos.flatMap((pav) => pav.comodos.flatMap((c) => c.rets.map((r) => r.x0))));
+      const y = Math.min(...aprovada.planta.pavimentos.flatMap((pav) => pav.comodos.flatMap((c) => c.rets.map((r) => r.y0))));
+      return {
+        ...escolha,
+        solucao: aprovada,
+        desloca: { x: r4(env.x0 + (env.centrar ? Math.max(0, (env.largura - aprovada.largura) / 2) : 0) - x), y: r4(env.y0 - y) },
+        programa: { ...programa, garagem: 0 },
+        premissas: [...escolha.premissas.filter((t) => !t.startsWith('garagem coberta')), `sem garagem fechada, para a planta não perder a sala: ${vaga} (informe "garagem" para exigir)`],
+        alternativas: semGaragem.length,
       };
     }
   }
+  if (comGaragemReprovada) return comGaragemReprovada;
 
   const livre = gerarPlantas({ ...base, larguraMax: 60, profundidadeMax: 60, comprimentoEscada: opcoes.comprimentoEscada }, 40);
   const env = lista[lista.length - 1]!;
@@ -292,4 +341,55 @@ export function escolherSolucao(
     `nenhuma planta coube em ${m(env.largura)} × ${m(env.profundidade)} m${minimo}. ` +
       'Aumente "largura"/"profundidade" ou o lote, reduza recuos ou o programa.',
   );
+}
+
+/**
+ * O lote do projeto: o informado, ou um suposto em volta da casa com os recuos usados. A rua é o lado da frente
+ * (menor `y`) e o norte, o fundo do lote, salvo `norte` no pedido. Projeto que já tem lote não ganha outro.
+ */
+export function implantar(
+  p: Project,
+  params: Params,
+  escolha: Escolha,
+  levelId: string,
+  newId: (prefixo: string) => string,
+): { commands: Command[]; premissas: string[] } {
+  const commands: Command[] = [];
+  const premissas: string[] = [];
+  const norte = numero(params, 'norte');
+  if (norte !== undefined) commands.push({ type: 'setLocalizacao', localizacao: { ...localizacaoDe(p), norteVerdadeiro: (norte * Math.PI) / 180 } });
+  if (Object.values(p.elements).some(isLot)) return { commands, premissas };
+  const { recuos, solucao, desloca } = escolha;
+  let lote = escolha.lote;
+  if (!lote) {
+    const rets = solucao.planta.pavimentos.flatMap((pav) => pav.comodos.flatMap((c) => c.rets));
+    const x0 = Math.min(...rets.map((r) => r.x0)) + desloca.x - recuos.lateralEsquerda;
+    const y0 = Math.min(...rets.map((r) => r.y0)) + desloca.y - recuos.frente;
+    lote = {
+      x0: r4(x0),
+      y0: r4(y0),
+      largura: r4(Math.max(...rets.map((r) => r.x1)) + desloca.x + recuos.lateralDireita - x0),
+      profundidade: r4(Math.max(...rets.map((r) => r.y1)) + desloca.y + recuos.fundos - y0),
+    };
+    premissas.push(`lote suposto de ${m(lote.largura)} × ${m(lote.profundidade)} m (frente ${m(recuos.frente)}, laterais ${m(recuos.lateralEsquerda)}, fundos ${m(recuos.fundos)} m de recuo): informe o terreno real`);
+  }
+  premissas.push(norte === undefined ? 'rua na frente da casa e norte para os fundos (informe "norte" para mudar)' : 'rua na frente da casa');
+  const { x0, y0 } = lote;
+  const x1 = r4(x0 + lote.largura);
+  const y1 = r4(y0 + lote.profundidade);
+  commands.push({
+    type: 'addLot',
+    lot: makeLot({
+      id: newId('lot'),
+      levelId,
+      contorno: [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }],
+      lados: [
+        { papel: 'frente', recuo: recuos.frente },
+        { papel: 'lateral', recuo: recuos.lateralDireita },
+        { papel: 'fundo', recuo: recuos.fundos },
+        { papel: 'lateral', recuo: recuos.lateralEsquerda },
+      ],
+    }),
+  });
+  return { commands, premissas };
 }

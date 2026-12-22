@@ -77,6 +77,8 @@ export interface NotaArquitetonica {
   readonly nota: number;
   /** A mesma média sem o teto de reprovação: o gerador compara com ela plantas que reprovam no mesmo ponto. */
   readonly semTeto?: number;
+  /** Há um defeito que reprova, mesmo quando a média já fica abaixo do teto. */
+  readonly reprovado?: boolean;
   readonly itens: Readonly<Record<ItemNota, number>>;
   readonly medidas: {
     readonly ambientes: number;
@@ -180,6 +182,19 @@ export const LARGURA_APROVEITAVEL = 0.9;
 export const SOBRA_TOLERADA = 0.6;
 /** Distância (m) das paredes a partir da qual um pilar está solto no ambiente. */
 export const PILAR_SOLTO = 0.45;
+/** Área do cômodo dividida pela do retângulo envolvente: abaixo disto o quarto é em L ou tem cauda. */
+export const FORMA_QUARTO_MINIMA = 0.8;
+/** Faixa mais estreita que isto dentro de um quarto é corredor, não quarto (m); e a área que já conta. */
+export const LARGURA_CAUDA = 1.5;
+export const AREA_CAUDA = 2.25;
+/** Diferença entre a fração de circulação medida por eixo e pelas faces das paredes. */
+const FOLGA_DO_EIXO = 0.006;
+
+/** Fração do pavimento que a circulação pode ocupar sem a escada, e a área a partir da qual se cobra (m²). */
+export const CIRCULACAO_MAXIMA = 0.12;
+export const CIRCULACAO_COBRADA = 5;
+/** Casa de um pavimento tolera um corredor curto: abaixo desta área a fração não se cobra (m²). */
+export const CIRCULACAO_COBRADA_TERREA = 10;
 /** Teto da nota quando há um defeito que um arquiteto reprovaria. */
 export const TETO_REPROVADO = 6.5;
 
@@ -263,6 +278,32 @@ const NOTA_VAZIA: NotaArquitetonica = {
   },
   achados: [{ item: 'eliminatorio', texto: 'Não há construção para avaliar: o projeto não tem ambientes.', ambienteIds: [] }],
 };
+
+/** Lado (m, de eixo a eixo) do quadrado que a sala precisa ter fora da projeção da escada. */
+export const SALA_LIVRE = 2.75;
+const PASSO_DA_BUSCA = 0.05;
+
+interface Caixa {
+  readonly x0: number;
+  readonly y0: number;
+  readonly x1: number;
+  readonly y1: number;
+}
+
+/** Há um quadrado de lado `lado` dentro dos retângulos e fora dos obstáculos? */
+export function cabeQuadrado(rets: readonly Caixa[], obstaculos: readonly Caixa[], lado: number): boolean {
+  const comum = (a: Caixa, b: Caixa): number => Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
+  // Basta testar os quadrados encostados numa borda de retângulo ou de obstáculo, em x e em y.
+  const xs = [...rets.map((r) => r.x0), ...rets.map((r) => r.x1 - lado), ...obstaculos.map((r) => r.x1), ...obstaculos.map((r) => r.x0 - lado)];
+  const ys = [...rets.map((r) => r.y0), ...rets.map((r) => r.y1 - lado), ...obstaculos.map((r) => r.y1), ...obstaculos.map((r) => r.y0 - lado)];
+  return xs.some((x) =>
+    ys.some((y) => {
+      const q = { x0: x + PASSO_DA_BUSCA, y0: y + PASSO_DA_BUSCA, x1: x + lado - PASSO_DA_BUSCA, y1: y + lado - PASSO_DA_BUSCA };
+      const dentro = rets.reduce((s, r) => s + comum(q, r), 0);
+      return dentro >= (q.x1 - q.x0) * (q.y1 - q.y0) - 0.01 && obstaculos.every((o) => comum(q, o) < 0.01);
+    }),
+  );
+}
 
 export function notaArquitetonica(m: ModeloNota): NotaArquitetonica {
   if (m.ambientes.length === 0) return NOTA_VAZIA;
@@ -404,15 +445,43 @@ export function notaArquitetonica(m: ModeloNota): NotaArquitetonica {
     reprovado = true;
     achar('implantacao', `Pilar solto no meio de ${onde.nome}.`, [onde.id]);
   }
+  // Quarto em L ou com cauda de corredor.
+  for (const a of m.ambientes) {
+    if (a.uso !== 'quarto' || a.rets.length < 2) continue;
+    const xs = a.rets.flatMap((r) => [r.x0, r.x1]);
+    const ys = a.rets.flatMap((r) => [r.y0, r.y1]);
+    const forma = areaDe(a) / ((Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys)));
+    const cauda = areaEstreita(a.rets, LARGURA_CAUDA + parede);
+    if (forma >= FORMA_QUARTO_MINIMA && cauda <= AREA_CAUDA) continue;
+    reprovado = true;
+    achar('proporcao', `${a.nome}: quarto recortado (em L ou com faixa de corredor).`, [a.id]);
+  }
+
   // Mesma conta do crítico, por pavimento: circulação (sem a escada) acima de 12 % reprova.
-  const circulacaoDemais = [...new Set(m.ambientes.map((a) => a.pavimento))].some((pav) => {
+  const pisos = [...new Set(m.ambientes.map((a) => a.pavimento))];
+  const cobrada = pisos.length > 1 ? CIRCULACAO_COBRADA : CIRCULACAO_COBRADA_TERREA;
+  const circulacaoDemais = pisos.some((pav) => {
     const doPavimento = m.ambientes.filter((a) => a.pavimento === pav);
     const livre = doPavimento
       .filter((a) => a.uso === 'circulacao')
       .reduce((s, a) => s + areaDe(a) - a.rets.reduce((t, r) => t + escadasDe(a).reduce((u, e) => u + sobreposta(r, e), 0), 0), 0);
-    return livre > 10 && livre > doPavimento.reduce((s, a) => s + areaDe(a), 0) * 0.12;
+    // Medindo por eixo a conta sai um pouco menor que a das faces das paredes: a folga evita escolher no limite.
+    const limite = CIRCULACAO_MAXIMA - (m.medidasUteis ? 0 : FOLGA_DO_EIXO);
+    return livre > cobrada && livre > doPavimento.reduce((s, a) => s + areaDe(a), 0) * limite;
   });
-  if (circulacaoDemais) reprovado = true;
+  if (circulacaoDemais) {
+    reprovado = true;
+    achar('circulacao', `Um pavimento tem mais de ${num(CIRCULACAO_MAXIMA * 100)} % da área só em circulação.`);
+  }
+
+  // A escada não pode tomar a sala: fora da projeção dela precisa sobrar um espaço de estar.
+  const salasDoTerreo = m.ambientes.filter((a) => a.uso === 'sala' && a.pavimento === 0);
+  const projecoes = (m.escadas ?? []).map((e) => e.ret);
+  const comEscada = salasDoTerreo.filter((a) => projecoes.some((e) => dentroComFolga(a.rets, (e.x0 + e.x1) / 2, (e.y0 + e.y1) / 2, 0)));
+  if (comEscada.length > 0 && !salasDoTerreo.some((a) => cabeQuadrado(a.rets, projecoes, SALA_LIVRE))) {
+    reprovado = true;
+    achar('mobiliario', `${comEscada[0]!.nome}: a escada toma a sala, sem espaço de estar fora da projeção dela.`, comEscada.map((a) => a.id));
+  }
 
   // ---- móveis
   let naoCabem = 0;
@@ -548,6 +617,7 @@ export function notaArquitetonica(m: ModeloNota): NotaArquitetonica {
   return {
     nota: r1(nota),
     semTeto: r1(semTeto),
+    ...(reprovado ? { reprovado: true } : {}),
     itens,
     medidas: {
       ambientes: m.ambientes.length,
