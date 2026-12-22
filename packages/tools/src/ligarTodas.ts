@@ -1,10 +1,11 @@
+import { dominioDaFamiliaDeTubo, ligacoesDoComponenteNoMundo, resolverComponente } from '@hestia/engine';
 import { isComponent, ProjectStore, type Command, type Component, type Id, type Project } from '@hestia/model';
 import { planejarLigacao, type AlternativaLigacao, type DestinoLigacao } from './ligarRota.ts';
 import { langOf } from './i18n.ts';
 import { pickRoomAt } from './roomPick.ts';
 import { ligacoesAbertas, type LigacaoAberta } from './tuboApoio.ts';
-import { extremosDoTubo } from './tuboGeometria.ts';
-import { meioDeTubo } from './tuboMeio.ts';
+import { extremosDoTubo, tubosDoDominio } from './tuboGeometria.ts';
+import { meioDeTubo, type MeioDeTubo } from './tuboMeio.ts';
 import { DOMINIOS_DE_TUBO } from './tuboOrigem.ts';
 import { aplicarPlanoTrecho, problemasNovos } from './tuboPegadoresPlano.ts';
 import type { ToolEnv } from './types.ts';
@@ -86,6 +87,17 @@ const ehTuboReal = (p: Project, comp: Component): boolean => {
   return cat === 'tubulacao' || cat === 'eletroduto';
 };
 
+/** Portas abertas de um componente (resolve só ele; não obriga a varrer o projeto inteiro). */
+function portasAbertasDoComponente(p: Project, c: Component): LigacaoAberta[] {
+  if (!p.componentFamilies?.[c.familyId]?.ligacoes?.length) return [];
+  const res = resolverComponente(p, c);
+  const out: LigacaoAberta[] = [];
+  for (const lig of ligacoesDoComponenteNoMundo(res, c)) {
+    if (c.ligacoes?.[lig.id] === undefined) out.push({ componentId: c.id, lig });
+  }
+  return out;
+}
+
 const dist2d = (a: readonly number[], b: readonly number[]): number => Math.hypot((a[0] ?? 0) - (b[0] ?? 0), (a[1] ?? 0) - (b[1] ?? 0));
 
 const segsCruzam2d = (
@@ -107,13 +119,10 @@ const segsCruzam2d = (
   return t > 0.05 && t < 0.95 && u > 0.05 && u < 0.95;
 };
 
-function cruzaTuboNoMesmoNivel(p: Project, alt: AlternativaLigacao): boolean {
+function cruzaTuboNoMesmoNivel(p: Project, alt: AlternativaLigacao, dominio: string): boolean {
   if (alt.fantasmas.length === 0) return false;
-  const tubos = Object.values(p.elements)
-    .filter(isComponent)
-    .filter((c) => ehTuboReal(p, c))
-    .map((c) => ({ c, ext: extremosDoTubo(p, c) }))
-    .filter((x): x is { c: Component; ext: NonNullable<ReturnType<typeof extremosDoTubo>> } => x.ext !== null);
+  // Só cruza com tubos do MESMO sistema: água e esgoto (ou outro sistema) cruzam em cotas diferentes sem serem o mesmo nó.
+  const tubos = tubosDoDominio(p, dominio);
   for (const f of alt.fantasmas) {
     const zMinF = Math.min(f.a[2], f.b[2]);
     const zMaxF = Math.max(f.a[2], f.b[2]);
@@ -128,22 +137,41 @@ function cruzaTuboNoMesmoNivel(p: Project, alt: AlternativaLigacao): boolean {
   return false;
 }
 
+function ordenarPortas(portas: LigacaoAberta[]): LigacaoAberta[] {
+  return [...portas].sort((a, b) => a.lig.dominio.localeCompare(b.lig.dominio) || a.componentId.localeCompare(b.componentId) || a.lig.id.localeCompare(b.lig.id));
+}
+
 function coletarPortasAlvo(p: Project, opc: OpcoesLigarTodas, levelId: Id): LigacaoAberta[] {
   const idSet = opc.ids && opc.ids.length > 0 ? new Set(opc.ids) : null;
-  const todas = ligacoesAbertas(p).filter((l) => {
-    const c = p.elements[l.componentId];
-    if (!isComponent(c) || c.levelId !== levelId) return false;
-    if (!DOMINIOS_DE_TUBO.has(l.lig.dominio)) return false;
-    if (idSet && !idSet.has(l.componentId)) return false;
-    if (opc.roomId) {
-      const sala = pickRoomAt(p, levelId, { x: c.x, y: c.y });
-      if (sala !== opc.roomId) return false;
+  const todas: LigacaoAberta[] = [];
+  if (idSet) {
+    // Seleção explícita: resolve só os componentes selecionados; o resto do projeto não é recalculado.
+    for (const id of idSet) {
+      const c = p.elements[id];
+      if (!isComponent(c) || c.levelId !== levelId) continue;
+      if (opc.roomId) {
+        const sala = pickRoomAt(p, levelId, { x: c.x, y: c.y });
+        if (sala !== opc.roomId) continue;
+      }
+      for (const l of portasAbertasDoComponente(p, c)) {
+        if (DOMINIOS_DE_TUBO.has(l.lig.dominio)) todas.push(l);
+      }
     }
-    return true;
-  });
+  } else {
+    for (const l of ligacoesAbertas(p)) {
+      const c = p.elements[l.componentId];
+      if (!isComponent(c) || c.levelId !== levelId) continue;
+      if (!DOMINIOS_DE_TUBO.has(l.lig.dominio)) continue;
+      if (opc.roomId) {
+        const sala = pickRoomAt(p, levelId, { x: c.x, y: c.y });
+        if (sala !== opc.roomId) continue;
+      }
+      todas.push(l);
+    }
+  }
   const aparelhos = todas.filter((l) => !ehConexaoOuTubo(p, p.elements[l.componentId] as Component));
   const lista = aparelhos.length > 0 ? aparelhos : todas;
-  return [...lista].sort((a, b) => a.lig.dominio.localeCompare(b.lig.dominio) || a.componentId.localeCompare(b.componentId) || a.lig.id.localeCompare(b.lig.id));
+  return ordenarPortas(lista);
 }
 
 function destinosParaPorta(
@@ -155,7 +183,7 @@ function destinosParaPorta(
 ): DestinoLigacao[] {
   const out: DestinoLigacao[] = [];
   const origPos = orig.lig.posicaoMundo;
-  const dnOrig = typeof orig.lig.dnNominal === 'number' ? orig.lig.dnNominal : Math.round(orig.lig.diametro * 1000);
+  const aceitos = orig.lig.aceita.filter((d) => DOMINIOS_DE_TUBO.has(d));
 
   // 1) Destino explícito ("Ligar à rede"): ponta aberta ou meio do tubo indicado.
   if (opc.redeDestinoId && opc.redeDestinoId !== orig.componentId) {
@@ -165,54 +193,79 @@ function destinosParaPorta(
         ? meioDeTubo(p, compD.familyId, { x: origPos[0], y: origPos[1] }, origPos[2], 30, 0.15, 30, orig.componentId)
         : null;
       if (meio && meio.c.id === compD.id) out.push({ tipo: 'meio', meio });
-      const portasD = ligacoesAbertas(p)
-        .filter((l) => l.componentId === opc.redeDestinoId)
-        .sort((a, b) => dist2d(origPos, a.lig.posicaoMundo) - dist2d(origPos, b.lig.posicaoMundo));
+      const portasD = portasAbertasDoComponente(p, compD).sort((a, b) => dist2d(origPos, a.lig.posicaoMundo) - dist2d(origPos, b.lig.posicaoMundo));
       for (const pd of portasD) out.push({ tipo: 'porta', alvo: pd });
       return out;
     }
   }
 
-  // 2) Meios de tubos compatíveis no nível (ramal na rede principal mais próxima).
-  const familiasTubo = new Set<string>();
-  const famsComCentro: Array<{ d: number; dz: number; dest: DestinoLigacao }> = [];
-  for (const e of Object.values(p.elements)) {
-    if (!isComponent(e) || e.levelId !== levelId || e.id === orig.componentId || !ehTuboReal(p, e)) continue;
-    const ext = extremosDoTubo(p, e);
-    if (!ext || ext.dn < dnOrig - 0.5) continue;
-    familiasTubo.add(e.familyId);
-  }
-  for (const famId of familiasTubo) {
-    const meio = meioDeTubo(p, famId, { x: origPos[0], y: origPos[1] }, origPos[2], 30, 0.15, 30, orig.componentId);
-    if (meio && meio.ext.dn >= dnOrig - 0.5) {
-      famsComCentro.push({ d: dist2d(origPos, meio.xyz), dz: 0, dest: { tipo: 'meio', meio } });
+  // 2) Meios e pontas de tubos do MESMO sistema (índice por domínio já memoizado no projeto).
+  const raio = 30;
+  const margem = 0.15;
+  const cands: Array<{ d: number; dz: number; dest: DestinoLigacao }> = [];
+  const tubosVistos = new Set<Id>();
+  for (const dom of aceitos) {
+    for (const { c: e, ext } of tubosDoDominio(p, dom)) {
+      if (e.levelId !== levelId || e.id === orig.componentId || tubosVistos.has(e.id)) continue;
+      // Confirma que o tubo aceita o domínio da origem (uma família sem tipo próprio pode declarar outro domínio).
+      const domTubo = dominioDaFamiliaDeTubo(e.familyId, p) ?? dom;
+      if (!aceitos.some((d) => d === domTubo)) continue;
+      tubosVistos.add(e.id);
+      const [dx, dy, dz] = [ext.b[0] - ext.a[0], ext.b[1] - ext.a[1], ext.b[2] - ext.a[2]];
+      const h2 = dx * dx + dy * dy;
+      if (h2 >= 1e-12) {
+        const t = ((origPos[0] - ext.a[0]) * dx + (origPos[1] - ext.a[1]) * dy) / h2;
+        const L = Math.hypot(dx, dy, dz);
+        if (t * L >= margem && (1 - t) * L >= margem) {
+          const xyz: [number, number, number] = [ext.a[0] + t * dx, ext.a[1] + t * dy, ext.a[2] + t * dz];
+          const dPlano = Math.hypot(xyz[0] - origPos[0], xyz[1] - origPos[1]);
+          if (dPlano <= raio && Math.abs(xyz[2] - origPos[2]) <= raio) {
+            const meio: MeioDeTubo = { c: e, ext, xyz };
+            cands.push({ d: dPlano, dz: Math.abs(xyz[2] - origPos[2]), dest: { tipo: 'meio', meio } });
+          }
+        }
+      }
+      // Pontas abertas do tubo, quando perto da origem (evita resolver tubos distantes só para ler a porta).
+      const dA = dist2d(origPos, ext.a);
+      const dB = dist2d(origPos, ext.b);
+      if (dA <= raio || dB <= raio) {
+        for (const l of portasAbertasDoComponente(p, e)) {
+          if (!aceitos.includes(l.lig.dominio) || !l.lig.aceita.includes(orig.lig.dominio)) continue;
+          if (orig.lig.fluxo !== 'ambos' && l.lig.fluxo !== 'ambos' && orig.lig.fluxo === l.lig.fluxo) continue;
+          if (aparelhoIds.has(e.id)) {
+            const cat = p.componentFamilies?.[e.familyId]?.categoria;
+            if (cat === 'loucas' || cat === 'equipamento') continue;
+          }
+          cands.push({ d: dist2d(origPos, l.lig.posicaoMundo), dz: 0, dest: { tipo: 'porta', alvo: l } });
+        }
+      }
     }
   }
 
   // 3) Pontas abertas / prumadas compatíveis (evita ligar diretamente a outro aparelho se existe rede/prumada).
-  const abertas = ligacoesAbertas(p).filter((l) => {
-    if (l.componentId === orig.componentId) return false;
-    const c = p.elements[l.componentId];
-    if (!isComponent(c) || c.levelId !== levelId) return false;
-    if (!orig.lig.aceita.includes(l.lig.dominio) || !l.lig.aceita.includes(orig.lig.dominio)) return false;
-    if (orig.lig.fluxo !== 'ambos' && l.lig.fluxo !== 'ambos' && orig.lig.fluxo === l.lig.fluxo) return false;
-    if (aparelhoIds.has(l.componentId)) {
-      const cat = p.componentFamilies?.[c.familyId]?.categoria;
-      if (cat === 'loucas' || cat === 'equipamento') return false;
+  for (const e of Object.values(p.elements)) {
+    if (!isComponent(e) || e.levelId !== levelId || e.id === orig.componentId) continue;
+    if (ehTuboReal(p, e)) continue; // pontas de tubo já entraram pelo índice acima
+    const fam = p.componentFamilies?.[e.familyId];
+    if (!fam?.ligacoes?.length) continue;
+    const temDominioAceito = fam.ligacoes.some((l) => l.quando !== undefined || aceitos.includes(l.dominio));
+    if (!temDominioAceito) continue;
+    for (const l of portasAbertasDoComponente(p, e)) {
+      if (!aceitos.includes(l.lig.dominio) || !l.lig.aceita.includes(orig.lig.dominio)) continue;
+      if (orig.lig.fluxo !== 'ambos' && l.lig.fluxo !== 'ambos' && orig.lig.fluxo === l.lig.fluxo) continue;
+      if (aparelhoIds.has(e.id)) {
+        const cat = p.componentFamilies?.[e.familyId]?.categoria;
+        if (cat === 'loucas' || cat === 'equipamento') continue;
+      }
+      const ehPrumada = /prumada/i.test(e.familyId) || /prumada/i.test(e.mark);
+      const d = dist2d(origPos, l.lig.posicaoMundo) - (ehPrumada ? 0.5 : 0);
+      // Prumada no mesmo ponto em planta (base e topo): desempata pela cota, para a origem acima pegar o topo e a origem abaixo, a base.
+      cands.push({ d, dz: ehPrumada ? Math.abs(l.lig.posicaoMundo[2] - origPos[2]) : 0, dest: { tipo: 'porta', alvo: l } });
     }
-    return true;
-  });
-
-  for (const l of abertas) {
-    const comp = p.elements[l.componentId] as Component;
-    const ehPrumada = /prumada/i.test(comp.familyId) || /prumada/i.test(comp.mark);
-    const d = dist2d(origPos, l.lig.posicaoMundo) - (ehPrumada ? 0.5 : 0);
-    // Prumada no mesmo ponto em planta (base e topo): desempata pela cota, para a origem acima pegar o topo e a origem abaixo, a base.
-    famsComCentro.push({ d, dz: ehPrumada ? Math.abs(l.lig.posicaoMundo[2] - origPos[2]) : 0, dest: { tipo: 'porta', alvo: l } });
   }
 
-  famsComCentro.sort((x, y) => (Math.abs(x.d - y.d) > 1e-6 ? x.d - y.d : x.dz - y.dz));
-  for (const item of famsComCentro.slice(0, 6)) out.push(item.dest);
+  cands.sort((x, y) => (Math.abs(x.d - y.d) > 1e-6 ? x.d - y.d : x.dz - y.dz));
+  for (const item of cands.slice(0, 6)) out.push(item.dest);
   return out;
 }
 
@@ -239,8 +292,11 @@ export function ligarTodasAsPortas(env: ToolEnv, opc: OpcoesLigarTodas = {}): Re
       ? `${store.project.componentFamilies?.[comp.familyId]?.nome ?? comp.familyId}${comp.mark ? ` (${comp.mark})` : ''}`
       : origBase.componentId;
 
-    // Reconfirma que a porta segue aberta depois das ligações anteriores deste mesmo lote.
-    const atualOrig = ligacoesAbertas(store.project).find((l) => l.componentId === origBase.componentId && l.lig.id === origBase.lig.id);
+    // Reconfirma que a porta segue aberta depois das ligações anteriores deste mesmo lote (resolve só esta peça).
+    const atualComp = store.project.elements[origBase.componentId];
+    const atualOrig = isComponent(atualComp)
+      ? portasAbertasDoComponente(store.project, atualComp).find((l) => l.lig.id === origBase.lig.id) ?? null
+      : null;
     if (!atualOrig) {
       itens.push({ componentId: origBase.componentId, nomePeca, ligacaoId: origBase.lig.id, dominio: origBase.lig.dominio, estado: 'ligada', destino: 'Ligada em conjunto no lote' });
       ligadas++;
@@ -266,6 +322,13 @@ export function ligarTodasAsPortas(env: ToolEnv, opc: OpcoesLigarTodas = {}): Re
     let concluiu = false;
     let ultimoMotivo = 'Não foi possível encontrar rota sem cruzamento.';
     let ultimaSugestao: string | undefined;
+    let motivoRegistrado = false;
+    const registrarMotivo = (motivo: string, sugestao?: string): void => {
+      if (motivoRegistrado) return;
+      ultimoMotivo = motivo;
+      ultimaSugestao = sugestao;
+      motivoRegistrado = true;
+    };
 
     for (const dest of candidatos) {
       // O lote confere a rede depois de gravar no rascunho: não precisa ensaiar cada uma das rotas aqui. Como as
@@ -273,13 +336,12 @@ export function ligarTodasAsPortas(env: ToolEnv, opc: OpcoesLigarTodas = {}): Re
       const alts = planejarLigacao(store.project, atualOrig, dest, opc.declividade === undefined ? { lang: langOf(env), ensaiar: false } : { declividade: opc.declividade, lang: langOf(env), ensaiar: false });
       const semBloq = alts.filter((a) => a.bloqueado === undefined);
       if (semBloq.length === 0) {
-        ultimoMotivo = alts[0]?.bloqueado ?? ultimoMotivo;
-        ultimaSugestao = alts[0]?.sugestao ?? undefined;
+        if (alts[0]?.bloqueado) registrarMotivo(alts[0].bloqueado, alts[0].sugestao ?? undefined);
         continue;
       }
       let cruzou = false;
       for (const alt of semBloq) {
-        if (cruzaTuboNoMesmoNivel(store.project, alt)) {
+        if (cruzaTuboNoMesmoNivel(store.project, alt, atualOrig.lig.dominio)) {
           cruzou = true;
           continue;
         }
@@ -294,17 +356,17 @@ export function ligarTodasAsPortas(env: ToolEnv, opc: OpcoesLigarTodas = {}): Re
           res = aplicarPlanoTrecho(ambienteGravador(store, env, tmpCmds), alt, 'Ligar porta', { ensaiar: false });
         } catch (erro) {
           store = new ProjectStore(antesDaPorta);
-          ultimoMotivo = erro instanceof Error ? erro.message : String(erro);
+          registrarMotivo(erro instanceof Error ? erro.message : String(erro));
           continue;
         }
         if (!res.ok) {
           store = new ProjectStore(antesDaPorta);
-          ultimoMotivo = res.motivo;
+          registrarMotivo(res.motivo);
           continue;
         }
         if (problemasNovos(antesDaPorta, store.project).length > 0) {
           store = new ProjectStore(antesDaPorta);
-          ultimoMotivo = 'A ligação geraria erro geométrico na rede.';
+          registrarMotivo('A ligação geraria erro geométrico na rede.');
           continue;
         }
         gravados.push(...tmpCmds);
@@ -322,8 +384,7 @@ export function ligarTodasAsPortas(env: ToolEnv, opc: OpcoesLigarTodas = {}): Re
       }
       if (concluiu) break;
       if (cruzou) {
-        ultimoMotivo = 'Rota cruzaria um tubo existente no mesmo nível.';
-        ultimaSugestao = 'Ajuste a cota do tubo ou ligue manualmente com a ferramenta Ligar.';
+        registrarMotivo('Rota cruzaria um tubo existente no mesmo nível.', 'Ajuste a cota do tubo ou ligue manualmente com a ferramenta Ligar.');
       }
     }
 
