@@ -77,3 +77,118 @@ Todas as texturas deste diretório são assets botânicos procedurais gerados es
 | `fronde_palmeira_imperial.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
 | `fronde_palmeira_imperial_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
 | `fronde_palmeira_imperial_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `coco_verde.jpg` | Albedo Bark | 1024×1024 | `JPG` | CC0 1.0 Universal |
+| `coco_verde_roughness.jpg` | Roughness | 1024×1024 | `JPG` | CC0 1.0 Universal |
+| `flor_flamboyant.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `flor_flamboyant_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `flor_flamboyant_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `flor_jacaranda.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `flor_jacaranda_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `flor_jacaranda_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `flor_jasmim_manga.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `flor_jasmim_manga_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `flor_jasmim_manga_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `flor_manaca.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `flor_manaca_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `flor_manaca_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `flor_pau_brasil.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `flor_pau_brasil_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `flor_pau_brasil_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `flor_pitanga.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `flor_pitanga_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `flor_pitanga_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `flor_reseda.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `flor_reseda_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `flor_reseda_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `flor_sibipiruna.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `flor_sibipiruna_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `flor_sibipiruna_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_araucaria.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_araucaria_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_araucaria_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_araucaria_copa.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_araucaria_copa_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_araucaria_copa_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_bordo.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_bordo_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_bordo_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_carvalho.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_carvalho_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_carvalho_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_carvalho_copa.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_carvalho_copa_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_carvalho_copa_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_chorao.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_chorao_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_chorao_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_cipreste.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_cipreste_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_cipreste_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_coqueiro.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_coqueiro_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_coqueiro_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_eucalipto.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_eucalipto_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_eucalipto_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_flamboyant.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_flamboyant_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_flamboyant_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_jacaranda.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_jacaranda_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_jacaranda_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_jasmim_manga.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_jasmim_manga_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_jasmim_manga_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_manaca.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_manaca_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_manaca_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_mangueira.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_mangueira_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_mangueira_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_oliveira.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_oliveira_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_oliveira_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_pau_brasil.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_pau_brasil_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_pau_brasil_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_pinheiro.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_pinheiro_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_pinheiro_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_pitangueira.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_pitangueira_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_pitangueira_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_reseda.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_reseda_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_reseda_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_sibipiruna.png` | Albedo+Alpha Cutout (16px dilated) | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_sibipiruna_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `folha_sibipiruna_roughness.png` | Roughness | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `manga_casca.jpg` | Albedo Bark | 1024×1024 | `JPG` | CC0 1.0 Universal |
+| `manga_casca_roughness.jpg` | Roughness | 1024×1024 | `JPG` | CC0 1.0 Universal |
+| `tronco_araucaria.jpg` | Albedo Bark | 1024×1024 | `JPG` | CC0 1.0 Universal |
+| `tronco_araucaria_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `tronco_araucaria_roughness.jpg` | Roughness | 1024×1024 | `JPG` | CC0 1.0 Universal |
+| `tronco_araucaria_cinza.jpg` | Albedo Bark | 1024×1024 | `JPG` | CC0 1.0 Universal |
+| `tronco_araucaria_cinza_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `tronco_araucaria_cinza_roughness.jpg` | Roughness | 1024×1024 | `JPG` | CC0 1.0 Universal |
+| `tronco_coqueiro.jpg` | Albedo Bark | 1024×1024 | `JPG` | CC0 1.0 Universal |
+| `tronco_coqueiro_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `tronco_coqueiro_roughness.jpg` | Roughness | 1024×1024 | `JPG` | CC0 1.0 Universal |
+| `tronco_espinhos.jpg` | Albedo Bark | 1024×1024 | `JPG` | CC0 1.0 Universal |
+| `tronco_espinhos_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `tronco_espinhos_roughness.jpg` | Roughness | 1024×1024 | `JPG` | CC0 1.0 Universal |
+| `tronco_eucalipto.jpg` | Albedo Bark | 1024×1024 | `JPG` | CC0 1.0 Universal |
+| `tronco_eucalipto_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `tronco_eucalipto_roughness.jpg` | Roughness | 1024×1024 | `JPG` | CC0 1.0 Universal |
+| `tronco_liso.jpg` | Albedo Bark | 1024×1024 | `JPG` | CC0 1.0 Universal |
+| `tronco_liso_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `tronco_liso_roughness.jpg` | Roughness | 1024×1024 | `JPG` | CC0 1.0 Universal |
+| `tronco_mosqueado.jpg` | Albedo Bark | 1024×1024 | `JPG` | CC0 1.0 Universal |
+| `tronco_mosqueado_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `tronco_mosqueado_roughness.jpg` | Roughness | 1024×1024 | `JPG` | CC0 1.0 Universal |
+| `tronco_oliveira.jpg` | Albedo Bark | 1024×1024 | `JPG` | CC0 1.0 Universal |
+| `tronco_oliveira_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `tronco_oliveira_roughness.jpg` | Roughness | 1024×1024 | `JPG` | CC0 1.0 Universal |
+| `tronco_rugoso.jpg` | Albedo Bark | 1024×1024 | `JPG` | CC0 1.0 Universal |
+| `tronco_rugoso_normal.png` | NormalGL | 1024×1024 | `PNG` | CC0 1.0 Universal |
+| `tronco_rugoso_roughness.jpg` | Roughness | 1024×1024 | `JPG` | CC0 1.0 Universal |

@@ -9,6 +9,7 @@ import {
   type SlotVegetacao,
 } from './gerador.ts';
 import { corDoSlot } from './coresTexturas.ts';
+import { ehEspecieNova } from './geradorNovas.ts';
 
 export interface CenaSnapshotVegetacao {
   contract: 'render-scene/1.3';
@@ -130,6 +131,8 @@ export function registrarMateriaisEspecie(
         if (tN) tx.push({ slot: 'normal', textureId: tN });
         if (tR) tx.push({ slot: 'roughness', textureId: tR });
         const flor3dOpaca = sp.id === 'ipe_amarelo';
+        // A luz que atravessa folha puxa para o verde-amarelado; nas flores do terceiro grupo isso mudaria a cor.
+        const translucidez = ehEspecieNova(sp.id) ? 0.05 : flor3dOpaca ? 0.48 : 0.72;
         return {
           name: `${sp.id} Flor`,
           color: corDoSlot(sp, 'flor'),
@@ -141,8 +144,8 @@ export function registrarMateriaisEspecie(
           doubleSided: true,
           normalScale: flor3dOpaca ? 0.55 : 0.65,
           uvSource: 'mesh',
-          subsurface: flor3dOpaca ? 0.48 : 0.72,
-          optics: { diffuseTransmission: flor3dOpaca ? 0.48 : 0.72 },
+          subsurface: translucidez,
+          optics: { diffuseTransmission: translucidez },
           textureMapping: { scaleMeters: 1, rotationDeg: 0, offsetMeters: [0, 0], repeat: false, variation: false },
           textures: tx,
         };

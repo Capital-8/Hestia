@@ -60,6 +60,38 @@ export function silhuetaPlantaGeom(simbolo: SimboloPlanta2d, t: number, base: nu
         tracos: [[{ x: t - r * 0.85, y: base + h * 0.84 }, { x: t, y: base + h * 0.70 }, { x: t + r * 0.85, y: base + h * 0.84 }]],
       };
     }
+    case 'araucaria': {
+      const meia = Math.min(r * 0.09, Math.max(0.04, r * 0.07));
+      const em = (dx: number, z: number): Vec2 => ({ x: t + r * dx, y: base + h * z });
+      return {
+        aneis: [
+          [em(0, 0.68), em(0.55, 0.72), em(1, 0.86), em(0.75, 0.9), em(0.45, 0.98), em(0, 1), em(-0.45, 0.98), em(-0.75, 0.9), em(-1, 0.86), em(-0.55, 0.72)],
+          retangulo(t, base, base + h * 0.9, meia),
+        ],
+        tracos: [-1, 1].flatMap((s) => [[em(0, 0.63), em(0.6 * s, 0.66), em(0.9 * s, 0.8)], [em(0, 0.78), em(0.5 * s, 0.8), em(0.7 * s, 0.9)]]),
+      };
+    }
+    case 'conifera': {
+      const meia = Math.min(r * 0.12, Math.max(0.03, r * 0.08));
+      const em = (dx: number, z: number): Vec2 => ({ x: t + r * dx, y: base + h * z });
+      const direita = [em(1, 0.1), em(0.55, 0.3), em(0.75, 0.33), em(0.38, 0.55), em(0.54, 0.58), em(0.2, 0.78), em(0.3, 0.8)];
+      const esquerda = direita.map((q) => ({ x: 2 * t - q.x, y: q.y })).reverse();
+      return { aneis: [[...direita, em(0, 1), ...esquerda], retangulo(t, base, base + h * 0.1, meia)], tracos: [] };
+    }
+    case 'coluna':
+      return { aneis: [elipse(t, base + h * 0.52, r, h * 0.48), retangulo(t, base, base + h * 0.04, Math.max(0.03, r * 0.15))], tracos: [] };
+    case 'pendente': {
+      const meia = Math.min(r * 0.12, Math.max(0.03, r * 0.08));
+      const em = (dx: number, z: number): Vec2 => ({ x: t + r * dx, y: base + h * z });
+      const cupula = Array.from({ length: 17 }, (_, i) => {
+        const a = Math.PI - (i / 16) * Math.PI;
+        return em(Math.cos(a), 0.66 + 0.34 * Math.sin(a));
+      });
+      return {
+        aneis: [[...cupula, em(0.86, 0.22), em(0.55, 0.4), em(0.25, 0.3), em(0, 0.46), em(-0.25, 0.3), em(-0.55, 0.4), em(-0.86, 0.22)], retangulo(t, base, base + h * 0.5, meia)],
+        tracos: [-0.7, -0.35, 0.35, 0.7].map((d) => [em(d, 0.8), em(d * 1.1, 0.34)]),
+      };
+    }
     case 'arbusto':
     case 'forracao':
     case 'vaso':

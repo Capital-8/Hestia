@@ -1,22 +1,24 @@
-import type { ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import type { ItemMisturaVegetacao } from '@hestia/model';
-import { CATALOGO_VEGETACAO, ESPECIES_PILOTO } from '@hestia/render';
+import { CATALOGO_VEGETACAO, ESPECIES_NOVAS, ESPECIES_PILOTO } from '@hestia/render';
 import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { Alternar, CampoNumero, Segmentado } from '../kit/index.ts';
 import { MiniaturaEspecie } from './MiniaturaEspecie.tsx';
 import { nomeDaEspecie } from './nomes.ts';
+import { filtrarEspecies } from './buscaEspecies.ts';
 import { VentoVegetacaoCampos } from './VentoVegetacaoCampos.tsx';
 import './vegetacao.css';
 
 /** A biblioteca mostra só as espécies com o visual aprovado; o catálogo completo segue valendo para abrir projetos. */
-const ESPECIES = ESPECIES_PILOTO.flatMap((id) => CATALOGO_VEGETACAO.filter((e) => e.id === id));
+const ESPECIES = [...ESPECIES_PILOTO, ...ESPECIES_NOVAS].flatMap((id) => CATALOGO_VEGETACAO.filter((e) => e.id === id));
 
 type FerramentaVeg = 'planta' | 'pincel' | 'trepadeira';
 
 /** Faixa das ferramentas de vegetação: espécie (com miniaturas), medidas, regra do pincel e vento. Só kit de UI. */
 export function VegetacaoOptionsBar({ tool }: { tool: FerramentaVeg }): ReactElement {
   const { t } = useT();
+  const [busca, setBusca] = useState('');
   const o = useUi((s) => s.options);
   const set = (patch: Partial<typeof o>): void => useUi.setState({ options: { ...useUi.getState().options, ...patch } });
   const ativa = o.plantaEspecieId ?? 'clusia';
@@ -40,8 +42,10 @@ export function VegetacaoOptionsBar({ tool }: { tool: FerramentaVeg }): ReactEle
 
   return (
     <div className="veg-faixa">
+      <input type="search" className="veg-busca" value={busca} placeholder={t('veg_search')} aria-label={t('veg_search')} onChange={(e) => setBusca(e.target.value)} />
       <div className="veg-especies" role="listbox" aria-label={t('veg_species')}>
-        {ESPECIES.map((sp) => {
+        {filtrarEspecies(ESPECIES, busca).length === 0 ? <span className="veg-vazio">{t('veg_search_empty')}</span> : null}
+        {filtrarEspecies(ESPECIES, busca).map((sp) => {
           const naMistura = mistura.find((m) => m.especieId === sp.id);
           const marcada = noPincel ? !!naMistura : sp.id === ativa;
           return (

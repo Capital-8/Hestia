@@ -8,6 +8,8 @@ export const ES_VEG030: Record<ChaveVeg030, string> = {
   tool_trepadeira: 'Trepadora',
   veg_panel: 'Vegetación',
   veg_species: 'Especie',
+  veg_search: 'Buscar especie',
+  veg_search_empty: 'Ninguna especie encontrada',
   veg_g_arvores: 'Árboles',
   veg_g_palmeiras: 'Palmeras',
   veg_g_arbustos: 'Arbustos',

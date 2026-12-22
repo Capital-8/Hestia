@@ -1,5 +1,6 @@
 import { fatoresDeIdade, obterEspecieVegetacao, type EspecieVegetacao, type IdadeVegetacao } from './catalogo.ts';
 import { ConstrutorMalha } from './construtorMalha.ts';
+import { buildNovaLod, ehEspecieNova } from './geradorNovas.ts';
 import { buildArvoreLod } from './geradorArvore.ts';
 import { buildArbustoLod, buildPalmeiraLod } from './geradorOutros.ts';
 import {
@@ -160,6 +161,7 @@ function buildLod(
   lod: 0 | 1 | 2,
   floracao: number,
 ): GeometriaMalhaVegetacao {
+  if (ehEspecieNova(sp.id)) return buildNovaLod(sp, H, D, variacao, lod, floracao);
   switch (sp.grupo) {
     case 'arvores':
       return buildArvoreLod(sp, H, D, variacao, lod, floracao);
@@ -176,7 +178,7 @@ function buildLod(
 
 /** Memória curta das malhas geradas (a mesma espécie/LOD não é reconstruída a cada atualização da cena). */
 const MALHAS = new Map<string, MalhaVegetacaoCompleta>();
-const MALHAS_MAX = 16;
+const MALHAS_MAX = 48;
 
 export function gerarMalhaVegetacao(opts: OpcoesGeracaoVegetacao): MalhaVegetacaoCompleta {
   const sp = obterEspecieVegetacao(opts.especieId);

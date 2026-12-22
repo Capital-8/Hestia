@@ -315,7 +315,8 @@ fn fs_gbuffer_instanced(in: VsOut, @builtin(front_facing) front: bool) -> GBuffe
     let ao = select(1.0, ao_s.r, has_ao);
     let emissive_radiance = m.emissive.rgb * m.emissive.a * select(vec3<f32>(1.0), emissive_s.rgb, has_emissive);
     let emissive_b_bits = u32(round(emissive_encode(emissive_radiance.b) * 127.0));
-    let specular_off = select(0u, 1u, m.params.z <= 0.0);
+    // Folha fosca (rugosidade alta): sem o lóbulo especular, que no rasante virava manchas brancas na copa.
+    let specular_off = select(0u, 1u, m.params.z <= 0.0 || (is_foliage && m.params.x >= 0.75));
 
     var out: GBufferOut;
     out.albedo = vec4<f32>(color_s.rgb * m.color.rgb * in.tint * back_tint, ao);
