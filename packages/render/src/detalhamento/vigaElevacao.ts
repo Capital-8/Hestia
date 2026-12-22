@@ -103,8 +103,27 @@ function armaduraInterna(p: Pincel, c: ContextoViga): void {
   }
 }
 
+/** Centro do texto mais perto do meio da barra em que nenhum eixo de apoio o cruza; sem vão que o caiba, o próprio meio. */
+function centroForaDosEixos(xm: number, meia: number, s0: number, s1: number, eixos: readonly number[]): number {
+  if (!eixos.some((s) => Math.abs(s - xm) < meia)) return xm;
+  const marcos = [s0, ...eixos.filter((s) => s > s0 && s < s1).sort((a, b) => a - b), s1];
+  let melhor = xm;
+  let dist = Infinity;
+  for (let i = 1; i < marcos.length; i++) {
+    const de = marcos[i - 1]! + meia;
+    const ate = marcos[i]! - meia;
+    if (de > ate) continue;
+    const x = Math.max(de, Math.min(ate, xm));
+    if (Math.abs(x - xm) < dist) {
+      melhor = x;
+      dist = Math.abs(x - xm);
+    }
+  }
+  return melhor;
+}
+
 /** Uma linha de barra fora do corpo da viga: traço grosso com as pernas, chamada, cota reta e cotas das pernas. */
-function linhaDeBarra(p: Pincel, l: LinhaBarra, y: number, acima: boolean, lang: Lang, L: number, neg?: { s: number }, emendas: readonly LinhaBarra[] = []): void {
+function linhaDeBarra(p: Pincel, l: LinhaBarra, y: number, acima: boolean, lang: Lang, L: number, neg?: { s: number }, emendas: readonly LinhaBarra[] = [], eixos: readonly number[] = []): void {
   const dir = acima ? -1 : 1;
   const s0 = l.sMin;
   const s1 = l.sMax;
@@ -117,12 +136,13 @@ function linhaDeBarra(p: Pincel, l: LinhaBarra, y: number, acima: boolean, lang:
   // Trechos escritos = os do detalhe de dobramento (somam o C da chamada); nunca a medida projetada do desenho.
   const reto = l.cotas ? textoTrecho(l.cotas.reto, lang) : '';
   const chamada = l.face === 'pele' ? `${chamadaDaPosicao(l.posicao, lang, l.quantidade)} (${tx(lang, 'pele')})` : chamadaDaPosicao(l.posicao, lang, l.quantidade);
+  const xLivre = (texto: string): number => centroForaDosEixos(xm, p.m(larguraTextoMm(texto, E.texto.corpoMm)) / 2 + p.m(0.8), s0, s1, eixos);
   if (acima) {
-    p.textoSobre(xm, y, chamada, { center: true });
-    p.textoSob(xm, y, reto, { center: true });
+    p.textoSobre(xLivre(chamada), y, chamada, { center: true });
+    p.textoSob(xLivre(reto), y, reto, { center: true });
   } else {
-    p.textoSobre(xm, y, reto, { center: true });
-    p.textoSob(xm, y, chamada, { center: true });
+    p.textoSobre(xLivre(reto), y, reto, { center: true });
+    p.textoSob(xLivre(chamada), y, chamada, { center: true });
   }
   const gap = p.m(1);
   const meio = (perna: number): number => y + (dir * perna) / 2 - p.m(E.texto.corpoMm * 0.37);
@@ -288,13 +308,14 @@ export function desenharElevacao(c: ContextoViga): DesenhoDetalhe {
   // Linhas de barra: pele e superiores acima; inferiores abaixo (as mais compridas ficam mais longe da viga).
   const sup = c.linhas.filter((l) => l.face !== 'inf').sort((a, b) => (a.face === 'pele' ? -1 : 0) - (b.face === 'pele' ? -1 : 0) || a.retoM - b.retoM);
   const inf = c.linhas.filter((l) => l.face === 'inf').sort((a, b) => a.retoM - b.retoM);
+  const apoiosS = [...c.apoios, ...c.intermediarios].map((a) => a.s);
   const postas: { l: LinhaBarra; y: number }[] = [];
   let yTopo = H + p.m(FOLGA_CORPO_MM) - p.m(1);
   const negDaLinha = (l: LinhaBarra): { s: number } | undefined => negativaDaLinha(c, l);
   const alcas: AlcaDetalhe[] = [];
   for (const l of juntarEmendadas(sup)) {
     const neg = negDaLinha(l);
-    linhaDeBarra(p, l, yTopo, true, c.lang, q.L, neg, sup);
+    linhaDeBarra(p, l, yTopo, true, c.lang, q.L, neg, sup, apoiosS);
     postas.push({ l, y: yTopo });
     const conf = neg ? c.negativas.find((n) => (n.apoio?.s ?? n.negativa.s) === neg.s) : undefined;
     if (conf) {
@@ -308,11 +329,10 @@ export function desenharElevacao(c: ContextoViga): DesenhoDetalhe {
   }
   let yBase = yFaixa + p.m(1.5) - p.m(PASSO_LINHA_MM) * 0 - p.m(6);
   for (const l of juntarEmendadas(inf)) {
-    linhaDeBarra(p, l, yBase, false, c.lang, q.L, undefined, inf);
+    linhaDeBarra(p, l, yBase, false, c.lang, q.L, undefined, inf, apoiosS);
     postas.push({ l, y: yBase });
     yBase -= p.m(PASSO_LINHA_MM);
   }
-  const apoiosS = [...c.apoios, ...c.intermediarios].map((a) => a.s);
   cotasDeEmenda(p, postas, c.lang, apoiosS);
   // Marcas de corte (seta + letra) acima e abaixo da viga.
   for (const cr of c.cortes) {

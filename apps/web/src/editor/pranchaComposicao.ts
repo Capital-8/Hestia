@@ -140,6 +140,11 @@ function reduzirFolha(
       const d = tentarDistribuir(project, { ...molde, ...formato }, vistas, largura);
       if (d?.folhas.length === 1) return { ...formato, viewports: viewportsDe(d.folhas[0]!, fontes) };
     }
+    // Folha de uma peça só (com ou sem a planta do pavimento): os desenhos dela podem ocupar qualquer canto livre, sem o bloco em linhas.
+    if (new Set(vistas.flatMap((v) => (v.elemento && !v.elemento.startsWith('nivel:') ? [v.elemento] : []))).size === 1) {
+      const d = tentarDistribuir(project, { ...molde, ...formato }, vistas.map(({ elemento: _peca, ...v }) => v), LARGURAS_DA_PECA_MM[0]);
+      if (d?.folhas.length === 1) return { ...formato, viewports: viewportsDe(d.folhas[0]!, fontes) };
+    }
   }
   return null;
 }
