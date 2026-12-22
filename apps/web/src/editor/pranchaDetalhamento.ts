@@ -182,7 +182,7 @@ export function criarPranchaDetalhamento(store: ProjectStore, opts: OpcoesPranch
       // O resumo entra primeiro: fica no canto superior direito.
       itens.unshift({ view, vista: vistaDeTabelaDistribuivel(scheduleTableSizeMm(p, view, lang), `resumo:${newViewportId()}`) });
     }
-    const plano = planejarColocacao(p, itens, { nome, ...(opts.today ? { today: opts.today } : {}) });
+    const plano = planejarColocacao(p, itens, { nome, reduzir: true, ...(opts.today ? { today: opts.today } : {}) });
     if (!plano) throw new Error(t(lang, 'dph_err_no_space'));
     pendencias.push({ plano, ...(resumo ? { resumo } : {}) });
   }

@@ -320,6 +320,7 @@ function conteudoDaTabela(p: Project, view: ScheduleView, lang: Lang): PaperTabl
       return pesosProporcionais({
         title: title('rn_sheet_schedule_rebar'),
         widthMm: 190,
+        grade: true,
         columns: [
           { label: t(lang, 'rn_rebar_col_pos'), weight: 0.16 },
           { label: t(lang, 'rn_rebar_col_diameter'), weight: 0.14, right: true },
@@ -347,6 +348,7 @@ function conteudoDaTabela(p: Project, view: ScheduleView, lang: Lang): PaperTabl
       return pesosProporcionais({
         title: title(table === 'tabelaPesos' ? 'rn_sheet_schedule_tabela_pesos' : 'rn_sheet_schedule_resumo_aco'),
         widthMm: 165,
+        grade: true,
         columns: [
           { label: t(lang, 'rn_rebar_col_diameter'), weight: 0.26, right: true },
           { label: t(lang, 'rn_rebar_col_total_m'), weight: 0.4, right: true },

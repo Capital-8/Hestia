@@ -40,8 +40,8 @@ import {
   type SlabType,
 } from '@hestia/model';
 
-import { scheduleTableContent } from '@hestia/render';
 import { criarPranchaDetalhamento } from '../../apps/web/src/editor/pranchaDetalhamento.ts';
+import { colocarTabelaFerrosNaPrancha } from '../../apps/web/src/editor/tabelaFerrosSheet.ts';
 import { newSheet } from '../../apps/web/src/editor/sheetActions.ts';
 import { insertViewsWithMode } from '../../apps/web/src/editor/sheetInsertPreview.ts';
 
@@ -392,28 +392,24 @@ export function gerarPranchas(base: Project): { project: Project; pranchas: Pran
     });
   }
 
-  // detalhamento de uma amostra de peças pela prancha automática do app: uma folha por tipo e pavimento (fundação,
+  // detalhamento de TODAS as peças da casa pela prancha automática do app: folhas por tipo e pavimento (fundação,
   // pilares, vigas e lajes), numeradas em sequência a partir de E-201
-  const amostra = ['F-C05', 'F-C14', 'F-C16', 'E-C17', 'P-C01', 'P-C03', 'P-C16', 'P-C17', 'V-S01', 'V-S06', 'V-S14', 'V-S18', 'L-SUP'];
   tenta('detalhamento por tipo e pavimento', () => {
-    const r = criarPranchaDetalhamento(store, { ids: amostra.filter((id) => store.project.elements[id]), today: HOJE });
+    const r = criarPranchaDetalhamento(store, { today: HOJE });
     r.sheetIds.forEach((id, i) => registra(id, `E-${201 + i}`, sheetOf(store.project, id)!.name));
   });
 
-  // tabela de ferros do projeto (em blocos lado a lado), resumo de aço e pesos
+  // tabela de ferros do projeto em blocos lado a lado, em quantas folhas forem precisas; resumo de aço e pesos
   tenta('tabela de ferros', () => {
-    const id = folha('E-301', 'Tabela de ferros do projeto', 'A0', 'landscape');
-    const total = scheduleTableContent(store.project, { kind: 'scheduleTable', table: 'ferros' }).rows.length;
-    const n = 5;
-    const por = Math.ceil(total / n);
-    const blocos = Array.from({ length: n }, (_, i) => ({ linhaInicio: i * por, linhaFim: Math.min(total, (i + 1) * por) }));
-    insertViewsWithMode(store, id, [{ kind: 'scheduleTable', table: 'ferros', blocos }], 'natural');
-    pranchas.push({ id, numero: 'E-301', nome: 'Tabela de ferros do projeto', vistas: sheetOf(store.project, id)!.viewports.length });
+    const id = folha('E-301', 'Tabela de ferros do projeto', 'A1', 'landscape');
+    const r = colocarTabelaFerrosNaPrancha(store, id);
+    r.sheetIds.forEach((sheetId, i) => registra(sheetId, `E-${301 + i}`, 'Tabela de ferros do projeto'));
   });
   tenta('resumo de aço e pesos', () => {
-    const id = folha('E-302', 'Resumo de aço e tabela de pesos', 'A2', 'landscape');
+    const numero = `E-${301 + pranchas.filter((x) => x.numero.startsWith('E-3')).length}`;
+    const id = folha(numero, 'Resumo de aço e tabela de pesos', 'A3', 'landscape');
     insertViewsWithMode(store, id, [{ kind: 'scheduleTable', table: 'resumoAco' }, { kind: 'scheduleTable', table: 'tabelaPesos' }], 'natural');
-    pranchas.push({ id, numero: 'E-302', nome: 'Resumo de aço e tabela de pesos', vistas: sheetOf(store.project, id)!.viewports.length });
+    pranchas.push({ id, numero, nome: 'Resumo de aço e tabela de pesos', vistas: sheetOf(store.project, id)!.viewports.length });
   });
 
   void projectSheets;

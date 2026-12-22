@@ -9,11 +9,13 @@ import {
   newViewportId,
   projectSheets,
   sheetOf,
+  SHEET_PAPER_MM,
   type ElementoEstrutural,
   type Id,
   type Project,
   type ProjectStore,
   type Sheet,
+  type SheetOrientation,
   type SheetSize,
   type SheetViewSource,
   type SheetViewport,
@@ -24,6 +26,7 @@ import {
   marcasIguaisDoElemento,
   type FolhaDistribuida,
   type Lang,
+  type ResultadoDistribuicao,
   type TipoVistaDistribuida,
   type VistaDistribuivel,
 } from '@hestia/render';
@@ -57,10 +60,13 @@ export interface VistaDeComposicao {
   comum?: string;
 }
 
-/** Largura do bloco de uma peça na folha (mm): os desenhos quebram em linhas e as peças ficam lado a lado. */
-const LARGURA_DA_PECA_MM = 400;
+/**
+ * Larguras possíveis do bloco de uma peça na folha (mm): os desenhos quebram em linhas e os blocos se encaixam. Estreito
+ * põe peças lado a lado, largo empilha peças baixas; fica a que gasta menos papel (a primeira, em caso de empate).
+ */
+const LARGURAS_DA_PECA_MM = [400, 270, 540, 640, 820] as const;
 
-const ENCAIXE = { larguraUnidadeMm: LARGURA_DA_PECA_MM, porCantos: true } as const;
+const encaixe = (larguraUnidadeMm: number): { larguraUnidadeMm: number; porCantos: true } => ({ larguraUnidadeMm, porCantos: true });
 
 /** Folga de papel em volta do desenho dentro da vista (mm). */
 const MARGEM_VISTA_MM = 2;
@@ -116,6 +122,66 @@ export function vistasColocadas(project: Project): Map<string, { sheetId: Id; vi
 
 const FOLHAS: readonly SheetSize[] = ['A1', 'A0'];
 
+/** Formatos menores, da menor à maior área: a folha que sobra quase vazia passa para o menor em que tudo cabe. */
+const FOLHAS_REDUZIDAS: readonly { size: SheetSize; orientation: SheetOrientation }[] = [
+  { size: 'A3', orientation: 'landscape' },
+  { size: 'A2', orientation: 'landscape' },
+  { size: 'A2', orientation: 'portrait' },
+];
+
+const areaDaFolha = (f: Pick<FolhaPlanejada, 'size'>): number => SHEET_PAPER_MM[f.size].w * SHEET_PAPER_MM[f.size].h;
+
+/** A menor folha em que as vistas de uma folha grande cabem sozinhas; `null` quando precisam dela inteira. */
+function reduzirFolha(
+  project: Project,
+  molde: Sheet,
+  vistas: readonly VistaDistribuivel[],
+  fontes: ReadonlyMap<string, SheetViewSource>,
+): FolhaPlanejada | null {
+  for (const formato of FOLHAS_REDUZIDAS) {
+    for (const largura of LARGURAS_DA_PECA_MM) {
+      const d = tentarDistribuir(project, { ...molde, ...formato }, vistas, largura);
+      if (d?.folhas.length === 1) return { ...formato, viewports: viewportsDe(d.folhas[0]!, fontes) };
+    }
+  }
+  return null;
+}
+
+/** A distribuição das vistas na folha com uma largura de bloco; `null` quando alguma vista não cabe. */
+function tentarDistribuir(project: Project, sheet: Sheet, vistas: readonly VistaDistribuivel[], largura: number): ResultadoDistribuicao | null {
+  try {
+    return distribuirVistasDaPrancha(vistas, folhaDaPrancha(project, sheet, obstaculosDosViewports(sheet.viewports)), encaixe(largura));
+  } catch {
+    return null;
+  }
+}
+
+/** Folhas novas no formato do molde que gastam menos papel entre as larguras de bloco, cada uma já reduzida. */
+function folhasNovas(
+  project: Project,
+  molde: Sheet,
+  vistas: readonly VistaDistribuivel[],
+  fontes: ReadonlyMap<string, SheetViewSource>,
+  reduzir: boolean,
+): FolhaPlanejada[] | null {
+  let melhor: FolhaPlanejada[] | null = null;
+  let menorArea = Infinity;
+  for (const largura of LARGURAS_DA_PECA_MM) {
+    const d = tentarDistribuir(project, molde, vistas, largura);
+    if (!d) continue;
+    const folhas = d.folhas.map((f) => {
+      const ids = new Set(f.vistas.map((v) => v.id));
+      return (reduzir ? reduzirFolha(project, molde, vistas.filter((v) => ids.has(v.id)), fontes) : null) ?? { size: molde.size, orientation: molde.orientation, viewports: viewportsDe(f, fontes) };
+    });
+    const area = folhas.reduce((s, f) => s + areaDaFolha(f), 0);
+    if (area < menorArea) {
+      menorArea = area;
+      melhor = folhas;
+    }
+  }
+  return melhor;
+}
+
 export interface DestinoDaPrancha {
   nome: string;
   /** Prancha escolhida pelo usuário; vence o nome. */
@@ -123,6 +189,11 @@ export interface DestinoDaPrancha {
   /** Ignora as pranchas existentes. */
   nova?: boolean;
   today?: Date;
+  /**
+   * Folha nova que sobra quase vazia passa para o menor formato em que tudo cabe (geração em lote). Colocando peça por
+   * peça fica desligado, para as próximas caberem na mesma folha.
+   */
+  reduzir?: boolean;
 }
 
 export interface Colocacao {
@@ -131,10 +202,16 @@ export interface Colocacao {
   criouPrancha: boolean;
 }
 
+export interface FolhaPlanejada {
+  size: SheetSize;
+  orientation: SheetOrientation;
+  viewports: SheetViewport[];
+}
+
 /** Lugar já decidido para as vistas; aplicar não pode mais falhar por falta de espaço. */
 export type PlanoDeColocacao =
   | { tipo: 'existente'; sheetId: Id; viewports: SheetViewport[] }
-  | { tipo: 'novas'; molde: Sheet; folhas: SheetViewport[][]; today?: Date };
+  | { tipo: 'novas'; molde: Sheet; folhas: FolhaPlanejada[]; today?: Date };
 
 const viewportsDe = (folha: FolhaDistribuida, fontes: ReadonlyMap<string, SheetViewSource>): SheetViewport[] =>
   folha.vistas.map((vd) => {
@@ -157,11 +234,10 @@ export function planejarColocacao(project: Project, itens: readonly VistaDeCompo
       ? sheetOf(project, destino.sheetId)
       : projectSheets(project).filter((s) => s.name === destino.nome).at(-1);
   if (existente) {
-    try {
-      const d = distribuirVistasDaPrancha(vistas, folhaDaPrancha(project, existente, obstaculosDosViewports(existente.viewports)), ENCAIXE);
-      if (d.folhas.length === 1) return { tipo: 'existente', sheetId: existente.id, viewports: viewportsDe(d.folhas[0]!, fontes) };
-    } catch {
-      // Sem lugar livre na folha existente: segue para uma folha nova.
+    // Sem lugar livre na folha existente: segue para uma folha nova.
+    for (const largura of LARGURAS_DA_PECA_MM) {
+      const d = tentarDistribuir(project, existente, vistas, largura);
+      if (d?.folhas.length === 1) return { tipo: 'existente', sheetId: existente.id, viewports: viewportsDe(d.folhas[0]!, fontes) };
     }
   }
 
@@ -176,12 +252,8 @@ export function planejarColocacao(project: Project, itens: readonly VistaDeCompo
       titleBlock: { ...base.titleBlock, project: project.name },
       viewports: [],
     };
-    try {
-      const d = distribuirVistasDaPrancha(vistas, folhaDaPrancha(project, molde), ENCAIXE);
-      return { tipo: 'novas', molde, folhas: d.folhas.map((f) => viewportsDe(f, fontes)), ...(destino.today ? { today: destino.today } : {}) };
-    } catch {
-      continue;
-    }
+    const folhas = folhasNovas(project, molde, vistas, fontes, destino.reduzir === true);
+    if (folhas) return { tipo: 'novas', molde, folhas, ...(destino.today ? { today: destino.today } : {}) };
   }
   return null;
 }
@@ -194,9 +266,10 @@ export function aplicarColocacao(store: ProjectStore, plano: PlanoDeColocacao, r
   }
   const sheetIds: Id[] = [];
   const viewportIds: Id[] = [];
-  for (const [i, viewports] of plano.folhas.entries()) {
+  for (const [i, { size, orientation, viewports }] of plano.folhas.entries()) {
     const nova = newSheet(store.project, plano.today);
-    const sheet: Sheet = i === 0 ? { ...plano.molde, number: nova.number, viewports } : { ...novaPranchaDoMolde(plano.molde, nova), viewports };
+    const base: Sheet = i === 0 ? { ...plano.molde, number: nova.number } : novaPranchaDoMolde(plano.molde, nova);
+    const sheet: Sheet = { ...base, size, orientation, viewports };
     store.exec({ type: 'addSheet', sheet }, rotulo);
     sheetIds.push(sheet.id);
     viewportIds.push(...viewports.map((v) => v.id));

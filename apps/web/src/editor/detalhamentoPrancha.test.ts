@@ -129,9 +129,9 @@ describe('Criar prancha de detalhamento', () => {
     let total = 0;
     for (const sheet of sheets) {
       total += sheet.viewports.length;
-      expect(sheet.size).toBe('A1');
-      expect(sheet.orientation).toBe('landscape');
-      expect(sheetDimsMm(sheet)).toEqual({ w: 841, h: 594 });
+      // a folha é o menor formato em que as peças cabem (nada de A1 quase vazia)
+      expect(['A3', 'A2', 'A1']).toContain(sheet.size);
+      expect(sheetDimsMm(sheet).w).toBeLessThanOrEqual(841);
       expect(sheet.titleBlock.project).toBe('Casa detalhada');
       conferirFolha(s, sheet.id);
       const inner = sheetInnerBox(sheet);
@@ -140,6 +140,7 @@ describe('Criar prancha de detalhamento', () => {
       expect(resumoVp.at.y + resumoVp.size.h).toBeCloseTo(inner.y1, 6);
     }
     expect(r.viewports).toBe(total);
+    expect(sheets.some((x) => x.size !== 'A1')).toBe(true);
 
     // Pedir de novo não duplica nada.
     const de_novo = criarPranchaDetalhamento(s, { ids: ['b1', 'c1', 'f1'] });
