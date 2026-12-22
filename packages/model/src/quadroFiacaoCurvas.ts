@@ -374,6 +374,8 @@ interface Trecho {
   /** Posição (ao longo) e sentido (+1 para o lado de coordenada maior) de cada saída. */
   saidas: Array<[number, number]>;
   d: number;
+  /** Jumper de borne a borne de módulo na lateral: anda rente aos módulos, por dentro dos demais. */
+  junto?: boolean;
 }
 
 interface Item {
@@ -383,11 +385,17 @@ interface Item {
   b: number;
   d: number;
   saidas: Array<[number, number]>;
+  junto: boolean;
 }
 
+/** Peso de um jumper ficar por fora de um condutor comprido: maior que os cruzamentos que isso evitaria. */
+const PESO_FORA_DO_LUGAR = 1000;
+
 /** Cruzamentos quando `baixo` fica em coordenada menor que `alto` no mesmo vão. */
-function custoDaOrdem(baixo: Item, alto: Item): number {
+function custoDaOrdem(baixo: Item, alto: Item, modulos?: 'alto' | 'baixo'): number {
   let n = 0;
+  if (modulos === 'alto' && baixo.junto && !alto.junto) n += PESO_FORA_DO_LUGAR;
+  if (modulos === 'baixo' && alto.junto && !baixo.junto) n += PESO_FORA_DO_LUGAR;
   for (const [u, s] of baixo.saidas) if (s > 0 && u > alto.a + 0.2 && u < alto.b - 0.2) n += 1;
   for (const [u, s] of alto.saidas) if (s < 0 && u > baixo.a + 0.2 && u < baixo.b - 0.2) n += 1;
   return n;
@@ -397,26 +405,27 @@ function custoDaOrdem(baixo: Item, alto: Item): number {
  * Ordena os trechos de um vão para cruzar o mínimo e devolve o lugar de cada um (mm a partir da primeira linha) e a
  * largura total do feixe.
  */
-function ordenarFeixe(trechos: readonly Trecho[], foraNoFim: boolean): { lugar: Map<Trecho, number>; largura: number } {
+function ordenarFeixe(trechos: readonly Trecho[], foraNoFim: boolean, modulos?: 'alto' | 'baixo'): { lugar: Map<Trecho, number>; largura: number } {
   const porGrupo = new Map<string, Item>();
   for (const t of trechos) {
     let item = porGrupo.get(t.grupo);
-    if (!item) { item = { grupo: t.grupo, trechos: [], a: t.a, b: t.b, d: t.d, saidas: [] }; porGrupo.set(t.grupo, item); }
+    if (!item) { item = { grupo: t.grupo, trechos: [], a: t.a, b: t.b, d: t.d, saidas: [], junto: false }; porGrupo.set(t.grupo, item); }
     item.trechos.push(t);
     item.a = Math.min(item.a, t.a);
     item.b = Math.max(item.b, t.b);
     item.d = Math.max(item.d, t.d);
+    item.junto ||= t.junto === true;
     for (const s of t.saidas) if (!item.saidas.some((q) => Math.abs(q[0] - s[0]) < 0.5 && q[1] === s[1])) item.saidas.push(s);
   }
   const itens = [...porGrupo.values()].sort((x, y) => x.b - x.a - (y.b - y.a) || x.a - y.a || x.grupo.localeCompare(y.grupo));
   const ordem: Item[] = [];
   const melhorLugar = (item: Item): number => {
     // custo(k) = os que ficam abaixo (0..k−1) mais os que ficam acima (k..).
-    let custo = ordem.reduce((s, q) => s + custoDaOrdem(item, q), 0);
+    let custo = ordem.reduce((s, q) => s + custoDaOrdem(item, q, modulos), 0);
     let menor = custo;
     let lugar = 0;
     for (let k = 1; k <= ordem.length; k++) {
-      custo += custoDaOrdem(ordem[k - 1]!, item) - custoDaOrdem(item, ordem[k - 1]!);
+      custo += custoDaOrdem(ordem[k - 1]!, item, modulos) - custoDaOrdem(item, ordem[k - 1]!, modulos);
       // No empate o mais comprido fica por fora do encosto: os curtos fazem curvas baixas, junto da fileira.
       if (custo < menor || (foraNoFim && custo === menor)) { menor = custo; lugar = k; }
     }
@@ -467,6 +476,7 @@ export function tracarCurvas(o: OpcoesCurvas): Map<string, TracadoDoFio> {
     if (r.z1 < ultima.z0) vaos[fileiras.length]![0] = Math.max(vaos[fileiras.length]![0], Math.min(vaos[fileiras.length]![1] - 8, r.z1));
   }
   const laterais: Array<[number, number]> = [[o.xMin, esquerda], [direita, o.xMax]];
+  const semBarraEmPe = deitadas.length === o.barras.length;
   for (const r of o.barras) {
     if (r.x1 - r.x0 >= r.z1 - r.z0) continue;
     if (r.x1 <= esquerda) laterais[0]![0] = Math.max(laterais[0]![0], Math.min(r.x1, esquerda - 8));
@@ -610,6 +620,12 @@ export function tracarCurvas(o: OpcoesCurvas): Map<string, TracadoDoFio> {
         emVao[f.v2]!.push(t2);
         emLado[s]!.push(l);
         refs[i] = { a: t1, b: t2, l };
+        // Com barra em pé a lateral já é apertada e a ordem só por cruzamentos é a que não os empurra para cima dela.
+        if (semBarraEmPe && fileiraDe(de.p) >= 0 && fileiraDe(para.p) >= 0) {
+          l.junto = true;
+          if (fileiras.length === 1 && f.v1 === 0) t1.junto = true;
+          if (fileiras.length === 1 && f.v2 === 0) t2.junto = true;
+        }
       }
     } else if (de.vao < 0 && para.vao < 0) {
       if (f.lado >= 0) {
@@ -644,9 +660,9 @@ export function tracarCurvas(o: OpcoesCurvas): Map<string, TracadoDoFio> {
   const margem = folgaDaFileira(Math.min(4.5, maiorD));
   const coordenada = new Map<Trecho, number>();
   const nivel = new Map<Trecho, number>();
-  const assentar = (trechos: Trecho[], dada: [number, number], encosto: 'baixo' | 'alto' | 'meio', lateral = false, reserva?: [number, number]): void => {
+  const assentar = (trechos: Trecho[], dada: [number, number], encosto: 'baixo' | 'alto' | 'meio', lateral = false, reserva?: [number, number], rente = false): void => {
     if (trechos.length === 0) return;
-    const { lugar, largura } = ordenarFeixe(trechos, encosto !== 'alto');
+    const { lugar, largura } = ordenarFeixe(trechos, encosto !== 'alto', lateral || rente ? (encosto === 'alto' ? 'alto' : 'baixo') : undefined);
     // Lateral lotada (caixa menor que o padrão): o feixe passa também na frente da barra em pé, mais fundo ou mais raso.
     const faixa = reserva && largura * APERTO_DA_RESERVA > dada[1] - dada[0] ? reserva : dada;
     const livre = faixa[1] - faixa[0];
@@ -679,7 +695,7 @@ export function tracarCurvas(o: OpcoesCurvas): Map<string, TracadoDoFio> {
     const hi = Math.min(...zs.map(([a, b]) => Math.max(a, b)));
     assentar(usados, lo < hi ? [lo, hi] : [hi, lo], 'meio');
   }
-  vaos.forEach((faixa, i) => assentar(emVao[i]!, faixa, fileiras.length === 0 ? 'meio' : i === 0 ? 'baixo' : i === vaos.length - 1 ? 'alto' : 'meio'));
+  vaos.forEach((faixa, i) => assentar(emVao[i]!, faixa, fileiras.length === 0 ? 'meio' : i === 0 ? 'baixo' : i === vaos.length - 1 ? 'alto' : 'meio', false, undefined, i === 0 && fileiras.length === 1));
   assentar(emLado[0]!, laterais[0]!, 'alto', true, [o.xMin, esquerda]);
   assentar(emLado[1]!, laterais[1]!, 'baixo', true, [direita, o.xMax]);
 
