@@ -19,8 +19,10 @@ export const agendarNoOcioso: Agendador = (passo) => {
 
 export interface Lote {
   cancelar: () => void;
-  /** Resolve quando terminar (ou ao cancelar), com a quantidade gerada. */
+  /** Resolve quando terminar (ou ao cancelar), com a quantidade processada. */
   fim: Promise<number>;
+  /** Ids cujo detalhamento lançou exceção; o lote seguiu para as peças seguintes. */
+  falhas: readonly Id[];
 }
 
 export function atualizarEmLote(
@@ -33,12 +35,17 @@ export function atualizarEmLote(
 ): Lote {
   let cancelado = false;
   let i = 0;
+  const falhas: Id[] = [];
   const fim = new Promise<number>((resolver) => {
     const passo = (): void => {
       const limite = agora() + FATIA_MS;
       while (!cancelado && i < ids.length && agora() < limite) {
         const id = ids[i++]!;
-        gerarDetalhe(store, id, { lang, perfil: 'cor', marcasIguais: marcasIguaisDoElemento(store.project, id) });
+        try {
+          gerarDetalhe(store, id, { lang, perfil: 'cor', marcasIguais: marcasIguaisDoElemento(store.project, id) });
+        } catch {
+          falhas.push(id);
+        }
       }
       aoAndar(i, ids.length);
       notificarDetalhamento();
@@ -47,5 +54,5 @@ export function atualizarEmLote(
     };
     agendar(passo);
   });
-  return { cancelar: () => { cancelado = true; }, fim };
+  return { cancelar: () => { cancelado = true; }, fim, falhas };
 }

@@ -216,6 +216,7 @@ export function DetalhamentosTree(): ReactElement {
     lote,
     atualizarTodos: (grupo, linhas) => {
       loteRef.current?.cancelar();
+      const porId = new Map(linhas.map((l) => [l.id, l.rotulo]));
       const ids = linhas.filter((l) => l.estado === 'desatualizado').map((l) => l.id);
       setLote({ grupo, feitos: 0, total: ids.length });
       const novo = atualizarEmLote(editor.store, ids, lang, (feitos, total) => {
@@ -226,6 +227,10 @@ export function DetalhamentosTree(): ReactElement {
         if (loteRef.current !== novo) return;
         loteRef.current = null;
         setLote(null);
+        if (novo.falhas.length > 0) {
+          const marcas = novo.falhas.map((id) => porId.get(id) ?? id).join(', ');
+          useUi.setState({ status: { key: 'det031_lote_falhas', args: { marcas } } });
+        }
       });
     },
     parar: () => {

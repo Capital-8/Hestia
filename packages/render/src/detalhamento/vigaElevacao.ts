@@ -106,7 +106,7 @@ function armaduraInterna(p: Pincel, c: ContextoViga): void {
 }
 
 /** Centro do texto mais perto do meio da barra em que nenhum eixo de apoio o cruza; sem vão que o caiba, o próprio meio. */
-function centroForaDosEixos(xm: number, meia: number, s0: number, s1: number, eixos: readonly number[]): number {
+export function centroForaDosEixos(xm: number, meia: number, s0: number, s1: number, eixos: readonly number[]): number {
   if (!eixos.some((s) => Math.abs(s - xm) < meia)) return xm;
   const marcos = [s0, ...eixos.filter((s) => s > s0 && s < s1).sort((a, b) => a - b), s1];
   let melhor = xm;

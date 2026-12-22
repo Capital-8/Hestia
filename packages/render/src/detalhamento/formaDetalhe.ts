@@ -239,8 +239,12 @@ function desenharEstriboDeFechoEmU(posicao: PosicaoBarra, barra: ArmaduraBarra, 
   p.textoVertical(-W - folga - p.m(fonte * 0.5), 0, cota(vert[1]!.cm));
   // pontas: a cota junto de cada perna do U (dentro do estribo), com o ângulo do gancho ao lado do canto
   const [e1, e2] = [e.pts[0]!, e.pts[e.pts.length - 1]!];
+  const pontasCotadas: { x: number; y: number; t: string }[] = [];
   [e1, e2].forEach((q, i) => {
     const t = cota(f.trechos[i === 0 ? 0 : 5]!.cm);
+    // As duas pernas do mesmo gancho ficam vizinhas: a cota igual é escrita uma só vez.
+    if (pontasCotadas.some((o) => o.t === t && Math.hypot(o.x - q.x, o.y - q.y) < p.m(8))) return;
+    pontasCotadas.push({ x: q.x, y: q.y, t });
     p.texto({ x: q.x + p.m(1), y: q.y - p.m(fonte * (i === 0 ? 0.2 : 1.1)) }, t, { fontMm: E.texto.notaMm });
   });
   // ângulo do gancho à direita do U, por dentro do estribo
