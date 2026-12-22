@@ -10,7 +10,8 @@ import { createActionRegistry, type ActionContext, type ProjectSnapshot } from '
 import { applyCommand, createEmptyProject, serializeProject, type Command, type Project } from '@hestia/model';
 import { docsActions } from '../../apps/web/src/actions/docs/index.ts';
 import { modelActions } from '../../apps/web/src/actions/model/index.ts';
-import { CASOS, type Caso } from '../../apps/web/src/actions/model/casasProvaLista.ts';
+import type { Caso } from '../../apps/web/src/actions/model/casasProvaLista.ts';
+import { PROGRAMAS_DE_ESTUDO } from '../arquiteto/programas-estudo.ts';
 import { mobiliar } from './mobiliar.mts';
 
 const registry = createActionRegistry([...modelActions, ...docsActions]);
@@ -47,14 +48,7 @@ async function gerar(caso: Caso): Promise<Project> {
   return ensaio;
 }
 
-/** Os três pedidos do teste com modelo, com os parâmetros que o modelo usou: entram mobiliados e em 3D. */
-const PEDIDOS: readonly Caso[] = [
-  { id: 'pedido1', acao: 'casa.criar', params: { quartos: 3, suites: 1, closet: true, cozinhaIntegrada: false, lavanderia: true, varanda: true, garagem: 2, telhado: true, terrenoLargura: 12, terrenoProfundidade: 30 }, desc: 'pedido 1', falhasConhecidas: [] },
-  { id: 'pedido2', acao: 'sobrado.criar', params: { quartosSuperior: 4, quartosTerreo: 0, suites: 2, lavabo: true, garagem: 1, varanda: true, terrenoLargura: 10, terrenoProfundidade: 25 }, desc: 'pedido 2', falhasConhecidas: [] },
-  { id: 'pedido3', acao: 'casa.criar', params: { quartos: 3, escritorio: true }, desc: 'pedido 3', falhasConhecidas: [] },
-];
-
-for (const caso of [...CASOS, ...PEDIDOS]) {
+for (const caso of PROGRAMAS_DE_ESTUDO) {
   const projeto = await gerar(caso);
   const pasta = path.join(BASE, caso.id);
   mkdirSync(pasta, { recursive: true });

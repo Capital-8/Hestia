@@ -119,6 +119,13 @@ export function lerProgramaDaCasa(params: Params, pavimentos: 1 | 2): Pedido {
   if (!Number.isInteger(banheiros) || banheiros < minimoBanheiros || banheiros > 5) {
     throw new ActionError('invalid_params', `"${sobrado ? 'banheirosSuperior' : 'banheiros'}" deve ser um inteiro entre ${minimoBanheiros} e 5 (há ${suites} suíte(s))`);
   }
+  // Visita não atravessa quarto: com todos os banheiros dentro de suítes, a casa ganha um lavabo.
+  const socialEmCima = banheiros > suites || quartos > suites;
+  let lavabo = logico(params, sobrado, 'lavabo');
+  if (!lavabo && quartos > 0 && !socialEmCima && quartosTerreo === 0) {
+    lavabo = true;
+    premissas.push('lavabo social incluído: todos os banheiros pedidos ficam dentro das suítes');
+  }
   const vagas = vagasDe(params);
   if (vagas === undefined) premissas.push('garagem coberta para 1 carro (informe "garagem": 0 para não ter)');
   return {
@@ -129,7 +136,7 @@ export function lerProgramaDaCasa(params: Params, pavimentos: 1 | 2): Pedido {
       suites,
       banheiros,
       closet: logico(params, false, 'closet'),
-      lavabo: logico(params, sobrado, 'lavabo'),
+      lavabo,
       lavanderia: logico(params, true, 'lavanderia', 'areaServico'),
       escritorio: logico(params, false, 'escritorio'),
       cozinhaIntegrada: logico(params, false, 'cozinhaIntegrada'),
@@ -277,15 +284,18 @@ export function escolherSolucao(
   const base = pedido.programa;
   const variacao = inteiroEntre(numero(params, 'variacao') ?? 0, 'variacao', 0, 5);
 
+  // Garagem que ninguém pediu não pode custar a planta: sem ela, se só assim sair uma aprovada.
+  const garagemPadrao = vagasDe(params) === undefined && base.garagem > 0;
   const concessoes: { programa: typeof base; nota?: string }[] = [{ programa: base }];
+  if (garagemPadrao) concessoes.push({ programa: { ...base, garagem: 0 }, nota: 'sem garagem coberta: não coube com o resto do programa (informe "garagem" para exigir)' });
   if (base.garagem === 2) concessoes.push({ programa: { ...base, garagem: 1 }, nota: 'só 1 vaga coberta cabe no lote' });
   if (base.varanda) concessoes.push({ programa: { ...base, garagem: Math.min(1, base.garagem), varanda: false }, nota: 'sem varanda: não coube' });
   if (base.garagem > 0) concessoes.push({ programa: { ...base, garagem: 0, varanda: false }, nota: 'sem garagem coberta: não coube' });
 
   const lista = envelopes(p, params, opcoes.levelId);
-  // Garagem que ninguém pediu não pode custar a planta: sem ela, se só assim sair uma aprovada.
-  const garagemPadrao = vagasDe(params) === undefined && base.garagem > 0;
   const reprovada = (s: Solucao): boolean => s.nota.reprovado === true;
+  // Planta que largou a garagem no caminho também passa pela rodada sem ela, em que o espaço é de quem mora.
+  const semVaga = (s: Solucao): boolean => !s.planta.pavimentos[0]!.comodos.some((c) => c.uso === 'garagem');
   let comGaragemReprovada: Escolha | null = null;
   for (const concessao of concessoes) {
     for (const env of lista) {
@@ -306,12 +316,12 @@ export function escolherSolucao(
         solucao,
         desloca: { x: r4(env.x0 + folga - caixaX), y: r4(env.y0 - caixaY) },
         programa,
-        premissas: [...pedido.premissas, ...(concessao.nota ? [concessao.nota] : []), ...(env.nota ? [env.nota] : [])],
+        premissas: [...pedido.premissas.filter((t) => programa.garagem > 0 || !t.startsWith('garagem coberta')), ...(concessao.nota ? [concessao.nota] : []), ...(env.nota ? [env.nota] : [])],
         alternativas: solucoes.length,
         lote: env.lote ?? null,
         recuos: env.recuos,
       };
-      if (!garagemPadrao || !reprovada(solucao)) return comGaragemReprovada && reprovada(solucao) ? comGaragemReprovada : escolha;
+      if (!garagemPadrao || programa.garagem === 0 || !(reprovada(solucao) || semVaga(solucao))) return comGaragemReprovada && reprovada(solucao) ? comGaragemReprovada : escolha;
       comGaragemReprovada ??= escolha;
       const semGaragem = gerarPlantas({ ...programa, garagem: 0 });
       const aprovada = semGaragem.find((s) => !reprovada(s));

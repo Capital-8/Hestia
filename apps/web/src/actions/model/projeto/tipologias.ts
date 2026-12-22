@@ -10,6 +10,8 @@
  * - `sobrado-faixas` (`sobradoFaixas.ts`): escada numa baia lateral e cômodos em duas faixas (lotes rasos).
  */
 
+import { sobradoEstreito, sobradoLargo, sobradoMinimo } from './composicao/sobrado.ts';
+import { terreaEstreita, terreaLarga, terreaMinima, terreaSemGaragem } from './composicao/terrea.ts';
 import { LARGURA_VAO_ESCADA, montarBloco, profundidadeModulo, type Modulo } from './bloco.ts';
 import { H, LARG_GARAGEM, Montagem, PROF_GARAGEM, PROF_VARANDA_FRENTE, ligarSocial } from './montagem.ts';
 import { sobradoNucleo } from './sobradoNucleo.ts';
@@ -588,6 +590,21 @@ function* sobrado(p: Programa): Generator<Planta> {
   }
 }
 
+/** Casas compostas por inteiro em volta dos móveis e da escada: a primeira escolha. */
+export function* composicoes(p: Programa): Generator<Planta> {
+  if (p.pavimentos === 2) {
+    yield* sobradoLargo(p);
+    yield* sobradoEstreito(p);
+    yield* sobradoMinimo(p);
+    return;
+  }
+  yield* terreaLarga(p);
+  yield* terreaSemGaragem(p);
+  yield* terreaEstreita(p);
+  yield* terreaMinima(p);
+}
+
+/** Tipologias por faixas e núcleos, para o programa ou o terreno em que nenhuma composição cabe. */
 export function* candidatas(p: Programa): Generator<Planta> {
   if (p.pavimentos === 2) {
     yield* sobradoNucleo(p);
