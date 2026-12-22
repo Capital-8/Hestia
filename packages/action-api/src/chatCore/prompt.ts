@@ -11,7 +11,10 @@ export interface ChatToolDefinition {
 
 const PARAMS: Readonly<Record<string, unknown>> = {
   type: 'object',
-  description: 'parâmetros da ação; o registro do host valida os campos',
+  description:
+    'OBRIGATÓRIO sempre que a ação tem campos: objeto com os campos da ação (nunca os escreva fora de "params"). ' +
+    'Ex.: {"programa":{"quartos":3,"suites":1}} para fluxo.propor.',
+  additionalProperties: true,
 };
 
 export const CHAT_SYSTEM_PROMPT =
@@ -92,6 +95,7 @@ export const CHAT_TOOLS: readonly ChatToolDefinition[] = [
       description:
         'Executa uma ação headless do registro do host. apply=false (padrão) só ensaia: devolve o diff e NÃO grava. ' +
         'apply=true grava o lote atômico (um único desfazer). Use "hestia_schema" para descobrir id e parâmetros. ' +
+        'Os campos da ação vão SEMPRE em "params", ex.: {"id":"fluxo.propor","params":{"programa":{"quartos":3,"suites":1}},"apply":false}. ' +
         'Para criar casa/sobrado/ambientes novos, chame primeiro "fluxo.propor" (somente leitura) e aguarde a aprovação do usuário.',
       parameters: {
         type: 'object',
