@@ -31,6 +31,7 @@ const HATCH_KEY: Record<HatchKind, keyof Dict> = {
   gravel: 'dlt_hatch_gravel', sand: 'dlt_hatch_sand', eps: 'dlt_hatch_eps', woolZigzag: 'dlt_hatch_woolZigzag', gypsum: 'dlt_hatch_gypsum',
   timberEnd: 'dlt_hatch_timberEnd', steel: 'dlt_hatch_steel',
   horizontal: 'frd_h_horizontal', vertical: 'frd_h_vertical', fill: 'frd_h_fill', grass: 'frd_h_grass', glass: 'frd_h_glass',
+  aluminum: 'dlt_hatch_aluminum', water: 'dlt_hatch_water',
 };
 const LABEL_KEY: Record<FilledRegionLabelMode, keyof Dict> = { none: 'frd_label_none', name: 'frd_label_name', area: 'frd_label_area', both: 'frd_label_both' };
 const AUTO = 'auto';

@@ -31,7 +31,7 @@ describe('material do corpo', () => {
     expect(new Set(MATERIAIS_INSTALACOES.map((m) => m.id)).size).toBe(MATERIAIS_INSTALACOES.length);
     for (const m of MATERIAIS_INSTALACOES) {
       expect(m.cor).toMatch(/^#[0-9a-f]{6}$/);
-      expect(['solid', 'diagonal', 'cross']).toContain(m.hachura);
+      expect(['solid', 'steel', 'concrete']).toContain(m.hachura);
     }
     for (const id of ['comp_pvc_branco', 'comp_pvc_marrom', 'comp_pvc_azul', 'comp_aco_galv', 'comp_concreto']) expect(corDoMaterialInstalacao(id)).toBeDefined();
   });

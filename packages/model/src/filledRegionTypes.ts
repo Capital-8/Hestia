@@ -17,7 +17,7 @@ export const FILLED_REGION_HATCHES: readonly HatchKind[] = [
   'none', 'solid', 'diagonal', 'cross', 'horizontal', 'vertical',
   'concrete', 'earth', 'fill', 'grass', 'timber', 'glass', 'sand', 'gravel',
   'brick', 'insulation', 'gesso', 'dots',
-  'cmu', 'exposedBrick', 'rcConcrete', 'stone', 'eps', 'woolZigzag', 'gypsum', 'timberEnd', 'steel',
+  'cmu', 'exposedBrick', 'rcConcrete', 'stone', 'eps', 'woolZigzag', 'gypsum', 'timberEnd', 'steel', 'aluminum', 'water',
 ];
 
 /** Tipo (família) de Região preenchida. */

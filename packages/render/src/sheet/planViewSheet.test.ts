@@ -25,9 +25,10 @@ const fnv = (s: string): string => {
  * Referência da prancha antiga (sem `planId`): igual ao código de antes da etapa 2.4 em tudo menos no visual. O hash foi
  * atualizado quando a linha oculta passou a ser o visual de prancha de CAD (superfícies em papel, hachura cinza em mm de papel):
  * só mudam cores e espessuras de traço, e o comprimento do JSON continua o mesmo. Atualizado de novo quando as hachuras
- * passaram a levar `role: 'hatch'` na prancha (chave aditiva: +1320 caracteres, mesma geometria e mesmas cores).
+ * passaram a levar `role: 'hatch'` na prancha (chave aditiva: +1320 caracteres, mesma geometria e mesmas cores), e com os
+ * padrões de hachura novos (a alvenaria passou a ter uma direção só).
  */
-const PRANCHA_ANTIGA = { hash: '0855a315', len: 20128 };
+const PRANCHA_ANTIGA = { hash: '59324528', len: 19087 };
 
 function projeto(): ProjectStore {
   const s = new ProjectStore(createEmptyProject());

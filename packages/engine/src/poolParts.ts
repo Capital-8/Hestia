@@ -134,7 +134,7 @@ export function poolParts(p: Project, source: Pool): PoolPart[] {
 
   // Água: o corpo inteiro até o nível d'água (a superfície passa por cima da mureta dos lados infinitos).
   const surface = poolWaterSurface(pool, type);
-  add({ kind: 'water', materialId: waterMat, poly: surface, z0: lv.bottom, z1: lv.waterTop, hatch: 'eps' });
+  add({ kind: 'water', materialId: waterMat, poly: surface, z0: lv.bottom, z1: lv.waterTop, hatch: 'water' });
 
   // Calha dos lados infinitos: canal externo mais baixo, com mureta externa e cabeceiras.
   const tr = poolTroughOf(pool);

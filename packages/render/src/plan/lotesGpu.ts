@@ -1,8 +1,7 @@
 import { ringArea, triangulate, type Mesh2D, type Polygon, type Vec2 } from '@hestia/geom';
 import { Color } from 'three';
-import type { HatchKind } from '@hestia/model';
+import { HATCH_KINDS, type HatchKind } from '@hestia/model';
 import { DOT_LEN, DOT_PX, HATCH_PX, HATCH_SPACING } from './hatch.ts';
-import { primCode } from './hatchDefs.ts';
 import { kPapel } from './espessura.ts';
 import type { FillOp, HachuraPapel, PesoPapel, StrokeOp } from './types.ts';
 
@@ -76,40 +75,20 @@ export interface LoteGpu {
   corRgba?: Float32Array;
 }
 
-/**
- * Código do padrão de hachura no shader (0 = nenhum; o sólido é só um preenchimento). 5 a 9 são os padrões de prancha:
- * o fragment shader os desenha com as mesmas contas do gerador de CPU (`hatch.ts`).
- */
-export const CODIGO_HACHURA: Record<HatchKind, number> = {
-  none: 0,
-  solid: 0,
-  diagonal: 1,
-  cross: 2,
-  gesso: 3,
-  dots: 4,
-  brick: 5,
-  concrete: 6,
-  timber: 7,
-  insulation: 8,
-  earth: 9,
-  // Padrões por primitivas (`hatchDefs.ts`): o código é o índice na tabela somado a PRIM_CODE_BASE.
-  cmu: primCode('cmu')!,
-  exposedBrick: primCode('exposedBrick')!,
-  rcConcrete: primCode('rcConcrete')!,
-  stone: primCode('stone')!,
-  gravel: primCode('gravel')!,
-  sand: primCode('sand')!,
-  eps: primCode('eps')!,
-  woolZigzag: primCode('woolZigzag')!,
-  gypsum: primCode('gypsum')!,
-  timberEnd: primCode('timberEnd')!,
-  steel: primCode('steel')!,
-  horizontal: primCode('horizontal')!,
-  vertical: primCode('vertical')!,
-  fill: primCode('fill')!,
-  grass: primCode('grass')!,
-  glass: primCode('glass')!,
-};
+/** Ordem dos códigos de shader (o código é a posição + 1); `diagonal` e `cross` são 1 e 2. */
+const ORDEM_CODIGOS: readonly HatchKind[] = ['diagonal', 'cross', ...HATCH_KINDS.filter((k) => k !== 'none' && k !== 'solid' && k !== 'diagonal' && k !== 'cross')];
+
+/** Código do padrão de hachura no shader (0 = nenhum; o sólido é só um preenchimento). */
+export const CODIGO_HACHURA = Object.fromEntries([
+  ['none', 0],
+  ['solid', 0],
+  ...ORDEM_CODIGOS.map((k, i) => [k, i + 1]),
+]) as Record<HatchKind, number>;
+
+/** Padrão de um código de shader; `undefined` para 0. */
+export function kindDoCodigo(code: number): HatchKind | undefined {
+  return ORDEM_CODIGOS[code - 1];
+}
 
 /** Parâmetros da hachura procedural (uniformes do material; os mesmos números do padrão vetorial antigo). */
 export const HACHURA_GPU = { espaco: HATCH_SPACING, linhaPx: HATCH_PX, pontoPx: DOT_PX, pontoM: DOT_LEN } as const;

@@ -120,31 +120,18 @@ describe('hachura de padrão na folha (B6)', () => {
     }
   });
 
-  it('timber: linhas horizontais e passo de 1,2 mm entre linhas sucessivas', () => {
-    const parts = hatchPartsOf([square(0, 0, 10, 10)], 'timber', '#333333');
+  it('horizontal: linhas horizontais e passo de 1,5 mm entre linhas sucessivas', () => {
+    const parts = hatchPartsOf([square(0, 0, 10, 10)], 'horizontal', '#333333');
     expect(parts.paths.length).toBeGreaterThan(0);
     for (const path of parts.paths) expect(Math.abs(path.pts[1]!.y - path.pts[0]!.y)).toBeLessThan(1e-9);
     const ys = [...new Set(parts.paths.map((p) => p.pts[0]!.y))].sort((a, b) => a - b);
     expect(ys.length).toBeGreaterThan(1);
-    for (let i = 1; i < ys.length; i++) expect(Math.abs(ys[i]! - ys[i - 1]! - 1.2)).toBeLessThan(1e-9);
+    for (let i = 1; i < ys.length; i++) expect(Math.abs(ys[i]! - ys[i - 1]! - 1.5)).toBeLessThan(1e-9);
   });
 
-  it('brick: duas direções e ~3 traços a 45° para cada traço a −45°', () => {
-    const parts = hatchPartsOf([square(0, 0, 10, 10)], 'brick', '#333333');
-    const up = parts.paths.filter(({ pts: [a, b] }) => Math.sign(b!.x - a!.x) * Math.sign(b!.y - a!.y) > 0).length;
-    const down = parts.paths.filter(({ pts: [a, b] }) => Math.sign(b!.x - a!.x) * Math.sign(b!.y - a!.y) < 0).length;
-    expect(up).toBeGreaterThan(0);
-    expect(down).toBeGreaterThan(0);
-    expect(Math.abs(up / down - 3)).toBeLessThanOrEqual(1);
-  });
-
-  it('insulation: traços de até 2,25 mm e fase 0 na origem da reta', () => {
-    const parts = hatchPartsOf([square(0, 0, 10, 10)], 'insulation', '#333333');
-    expect(parts.paths.length).toBeGreaterThan(0);
-    for (const path of parts.paths) {
-      expect(Math.hypot(path.pts[1]!.x - path.pts[0]!.x, path.pts[1]!.y - path.pts[0]!.y)).toBeLessThanOrEqual(2.25 + 1e-9);
-    }
-    expect(parts.paths.some((p) => Math.hypot(p.pts[0]!.x, p.pts[0]!.y) < 1e-9)).toBe(true);
+  it('brick usa o mesmo padrão da diagonal também na folha', () => {
+    const polys = [square(0, 0, 10, 10)];
+    expect(hatchPartsOf(polys, 'brick', '#333333')).toEqual(hatchPartsOf(polys, 'diagonal', '#333333'));
   });
 
   it('concrete: há pelo menos um ponto e pelo menos uma linha', () => {
@@ -153,18 +140,19 @@ describe('hachura de padrão na folha (B6)', () => {
     expect(parts.fills.some((f) => f.polygons.length > 0)).toBe(true);
   });
 
-  it('padrões antigos: saída literal inalterada no quadrado 10×10', () => {
+  it('saída literal dos padrões básicos no quadrado 10×10', () => {
     const polys = [square(0, 0, 10, 10)];
     expect(hatchPartsOf(polys, 'none', '#000000')).toEqual({ fills: [], paths: [], texts: [] });
     expect(hatchPartsOf(polys, 'solid', '#112233').paths).toHaveLength(0);
     expect(hatchPartsOf(polys, 'solid', '#112233').fills).toEqual([{ polygons: polys, color: '#112233' }]);
     expect(hatchPartsOf(polys, 'diagonal', '#333333').paths).toHaveLength(9);
-    expect(hatchPartsOf(polys, 'cross', '#333333').paths).toHaveLength(18);
+    expect(hatchPartsOf(polys, 'cross', '#333333').paths).toHaveLength(21);
     const dots = hatchPartsOf(polys, 'dots', '#444444');
     expect(dots.paths).toHaveLength(0);
     expect(dots.fills).toHaveLength(1);
-    expect(dots.fills[0]!.polygons).toHaveLength(16);
-    expect(hatchPartsOf(polys, 'gesso', '#333333')).toEqual({ fills: [], paths: [], texts: [] });
+    expect(dots.fills[0]!.polygons).toHaveLength(20);
+    // O gesso passou a sair na folha com o mesmo padrão da planta.
+    expect(hatchPartsOf(polys, 'gesso', '#333333').paths).toHaveLength(49);
   });
 
   it('partsOf leva a hachura do preenchimento da planta para a folha, antes dos traços', () => {

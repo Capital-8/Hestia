@@ -129,7 +129,7 @@ describe('preenchimentos sem aresta interna da triangulação', () => {
     const dl = buildPlanDrawList(input(p));
     semArestaInterna(dl);
     const preenchimento = dl.fills[0]!;
-    expect(preenchimento.hatch?.kind).toBe('cross');
+    expect(preenchimento.hatch?.kind).toBe('concrete');
     expect(preenchimento.polygons).toEqual([[RECT]]);
     expect(dl.strokes).toEqual([]);
   });
