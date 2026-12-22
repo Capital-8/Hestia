@@ -17,6 +17,7 @@
 //! - [`delta`] — aplicação atômica de `SceneDelta` sobre `baseRevision` exata (`§4`);
 //! - [`bvh`] — BVH2 em CPU (build por SAH) e interseção de referência (`SPEC-GI-RT-SOMBRAS §3.2`);
 //! - [`ies`] — parser IESNA LM-63 com perfil normalizado (`SPEC-ILUMINACAO-ARTIFICIAL §8.7`);
+//! - [`paralelo`] — divisão de trabalho de CPU em threads com resultado determinístico;
 //! - [`exr`] — escritor OpenEXR scanline `f32` linear (`SPEC-COLOR-MANAGEMENT §7.2`).
 
 pub mod bvh;
@@ -29,6 +30,7 @@ pub mod ies;
 pub mod limits;
 pub mod math;
 pub mod niveis;
+pub mod paralelo;
 pub mod params;
 pub mod quality;
 pub mod scene;

@@ -2089,6 +2089,8 @@ impl FrameGraph {
     /// Cria o grafo bloqueante (sidecar nativo, testes e benchmark).
     #[cfg(not(target_arch = "wasm32"))]
     pub fn new(width: u32, height: u32) -> Result<Self, FrameError> {
+        // O primeiro quadro precisa das tabelas do céu: elas andam enquanto o dispositivo abre e a cena chega.
+        render_atmosphere::aquecer_tabelas_cpu_em_segundo_plano();
         let gpu = GpuContext::new_blocking()?;
         Ok(Self::from_gpu(gpu, width, height))
     }
@@ -2098,6 +2100,7 @@ impl FrameGraph {
     /// um [`FrameError`], nunca pânico; o chamador volta ao caminho por readback.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn new_with_surface(width: u32, height: u32, target: render_raster::gpu::SurfaceTarget) -> Result<Self, FrameError> {
+        render_atmosphere::aquecer_tabelas_cpu_em_segundo_plano();
         let gpu = GpuContext::new_with_surface_blocking(target)?;
         let view_format = gpu
             .surface
@@ -3470,20 +3473,21 @@ impl FrameGraph {
     ) -> Result<(), FrameError> {
         let plan = QualityPlan::for_capture(settings);
         let guard = CapturePrepGuard { cancel, deadline_at: None };
-        self.prepare_capture_clouds(scene, camera, settings, &plan, &guard, &mut |_| {})
+        self.prepare_capture_clouds_inner(scene, camera, settings, &plan, &guard, &mut |_| {}, true)
     }
 
     /// Compila todos os pipelines da captura executando um quadro mínimo descartado (64×36 px,
-    /// 1 amostra) pelo mesmo caminho em blocos: passe 0, traçado/ruído em blocos e finalização.
+    /// 1 amostra) sobre uma cena sintética mínima (um triângulo opaco e um fino translúcido),
+    /// sem subir as malhas, texturas ou vegetação da cena real na GPU secundária.
     #[cfg(feature = "native")]
     pub fn aquecer_pipelines_da_captura(
         &mut self,
-        scene: &SceneSnapshot,
-        camera: &Camera,
+        _scene: &SceneSnapshot,
+        _camera: &Camera,
         settings: &RenderSettings,
         cancel: &dyn Fn() -> bool,
     ) -> Result<(), FrameError> {
-        let _ = (scene, camera, settings, cancel);
+        let (cena_min, cam_min) = cena_minima_aquecimento();
         let mut progresso = |_done: u32, _total: u32| {};
         let mut opts = crate::captura_blocos::TiledCaptureOptions {
             target_w: 64,
@@ -3497,7 +3501,13 @@ impl FrameGraph {
             run_final_oidn: true,
             base: None,
         };
-        let _ = self.run_tiled_capture(scene, camera, settings, &mut opts)?;
+        let _ = self.run_tiled_capture(&cena_min, &cam_min, settings, &mut opts)?;
+        // Descarta os recursos transitórios da cena sintética para não vazar VRAM/estado na captura real.
+        self.tlas = None;
+        self.tlas_key = None;
+        self.rt_scene = None;
+        self.cached_upload = None;
+        self.cached_upload_sig = None;
         Ok(())
     }
 
@@ -3622,6 +3632,20 @@ impl FrameGraph {
         guard: &CapturePrepGuard<'_>,
         progress: &mut dyn FnMut(f64),
     ) -> Result<(), FrameError> {
+        self.prepare_capture_clouds_inner(scene, camera, settings, plan, guard, progress, false)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn prepare_capture_clouds_inner(
+        &mut self,
+        scene: &SceneSnapshot,
+        camera: &Camera,
+        settings: &RenderSettings,
+        plan: &QualityPlan,
+        guard: &CapturePrepGuard<'_>,
+        progress: &mut dyn FnMut(f64),
+        background_warmup: bool,
+    ) -> Result<(), FrameError> {
         let profile_cloud = std::env::var_os("HESTIA_CAPTURE_PROFILE").is_some();
         let occ_t0 = Instant::now();
         let sky_occluded = self.is_sky_completely_occluded(scene, camera);
@@ -3723,7 +3747,17 @@ impl FrameGraph {
         let mut shadow_steps = 0_u32;
         let mut submit_ms = 0.0_f64;
         let mut poll_ms = 0.0_f64;
-        for step in 0..CAPTURE_CLOUD_PREP_MAX_FRAMES {
+        let (max_steps, poll_every, cloud_budget, shadow_budget) = if background_warmup {
+            (CAPTURE_CLOUD_PREP_MAX_FRAMES * 16, 1_u32, 1_u32, 1_u32)
+        } else {
+            (
+                CAPTURE_CLOUD_PREP_MAX_FRAMES,
+                CAPTURE_PREP_CLOUD_REPORT_EVERY,
+                render_atmosphere::clouds_cache::CLOUD_CACHE_BLOCKS_PER_FRAME,
+                render_atmosphere::clouds_cache::CLOUD_SHADOW_BLOCKS_PER_FRAME,
+            )
+        };
+        for step in 0..max_steps {
             guard.check()?;
             let Some(link) = self.atmosphere.as_mut() else {
                 // Céu GPU indisponível: o gradiente analítico não tem cache de nuvens.
@@ -3736,7 +3770,7 @@ impl FrameGraph {
             });
             let visivel = work.radiance && step == 0;
             let st0 = Instant::now();
-            let ran = link.encode_still_cloud_cache_step(
+            let ran = link.encode_still_cloud_cache_step_with_budget(
                 &self.gpu.device,
                 &self.gpu.queue,
                 &mut encoder,
@@ -3744,6 +3778,8 @@ impl FrameGraph {
                 settings,
                 &atmosphere_plan,
                 visivel.then_some(&visible_blocks as &dyn Fn([u32; 4]) -> bool),
+                cloud_budget,
+                shadow_budget,
             );
             self.gpu.queue.submit(Some(encoder.finish()));
             submit_ms += st0.elapsed().as_secs_f64() * 1000.0;
@@ -3754,17 +3790,25 @@ impl FrameGraph {
             if ran.is_none() || link.cloud_cache_ready() {
                 break;
             }
-            if (step + 1).is_multiple_of(CAPTURE_PREP_CLOUD_REPORT_EVERY) {
+            if (step + 1).is_multiple_of(poll_every) {
                 // Limita a fila e o tempo de cada submissão (timeout do driver) sem esperar a cada passo.
                 let pt0 = Instant::now();
                 let _ = self.gpu.device.poll(wgpu::PollType::wait_indefinitely());
                 poll_ms += pt0.elapsed().as_secs_f64() * 1000.0;
-                progress((f64::from(step + 1) / f64::from(CAPTURE_CLOUD_PREP_MAX_FRAMES)).min(0.99));
+                progress((f64::from(step + 1) / f64::from(max_steps)).min(0.99));
+                if background_warmup {
+                    guard.check()?;
+                    // Cede uma fatia de quadro à fila da prévia ao vivo entre blocos do aquecimento.
+                    std::thread::sleep(std::time::Duration::from_millis(15));
+                }
             }
         }
         let pt0 = Instant::now();
         let _ = self.gpu.device.poll(wgpu::PollType::wait_indefinitely());
         poll_ms += pt0.elapsed().as_secs_f64() * 1000.0;
+        if background_warmup {
+            guard.check()?;
+        }
         let save_t0 = Instant::now();
         if let Some(link) = self.atmosphere.as_ref() {
             link.save_still_cloud_disk_cache(&self.gpu.queue, camera_pos, settings, &atmosphere_plan);
@@ -4090,18 +4134,7 @@ impl FrameGraph {
             veg_near_tri_budget: if still { u32::MAX } else { 1_200_000 },
             veg_lod_dist_scale: self.veg_lod_dist_scale_override.unwrap_or(if still { 2.5 } else { 1.0 }),
         };
-        let textures_sig = {
-            let mut h = 0xcbf2_9ce4_8422_2325_u64;
-            for t in &scene.textures {
-                for b in t.id.as_bytes() {
-                    h = (h ^ u64::from(*b)).wrapping_mul(0x0000_0100_0000_01b3);
-                }
-                for b in t.hash.as_bytes() {
-                    h = (h ^ u64::from(*b)).wrapping_mul(0x0000_0100_0000_01b3);
-                }
-            }
-            h ^ (scene.textures.len() as u64).rotate_left(17)
-        };
+        let textures_sig = crate::dirty_scene::textures_signature(&scene.textures);
         let upload_sig = crate::dirty_scene::compute_upload_signature(scene, extra_entities, extra_materials, scene_lights, upload_cfg);
         let mut upload_change = upload_sig.diff_from(self.cached_upload_sig);
         if self.cached_upload.as_ref().is_none_or(|(_, _, _, _, _, ts)| *ts != textures_sig) {
@@ -8439,6 +8472,10 @@ impl FrameGraph {
                                 } else {
                                     base_batch
                                 }
+                            } else if !use_ai_denoise && needs_aa && !all_sky && cur_batch_idx < 16 {
+                                // Sem redutor de ruído, mantém peso igual (4 spp) em até 16 posições Halton
+                                // subpixel; antes os lotes 4..6 recebiam 16 spp cada (75% do peso) e geravam degraus.
+                                orc.max_spp.saturating_sub(samples_done).min(4).max(1)
                             } else {
                                 base_batch
                             };
@@ -8450,7 +8487,8 @@ impl FrameGraph {
                                 break 'tiles;
                             }
                             let mut sky_encoded_this_batch = false;
-                            let need_gbuffer = cur_batch_idx == 0 || (needs_aa && cur_batch_idx < 8);
+                            let max_aa_gb = if !use_ai_denoise { 16 } else { 8 };
+                            let need_gbuffer = cur_batch_idx == 0 || (needs_aa && cur_batch_idx < max_aa_gb);
                             if need_gbuffer {
                                 let jitter = if cur_batch_idx == 0 {
                                     [0.0, 0.0]
@@ -9816,6 +9854,78 @@ fn mat4_to_uniform(matrix: &render_core::Mat4) -> [[f32; 4]; 4] {
         [matrix.0[8], matrix.0[9], matrix.0[10], matrix.0[11]],
         [matrix.0[12], matrix.0[13], matrix.0[14], matrix.0[15]],
     ]
+}
+
+/// Cena sintética mínima para compilar todos os pipelines da captura (um triângulo opaco e um fino
+/// translúcido, sem texturas nem vegetação) sem subir a cena real na GPU de aquecimento.
+#[cfg(feature = "native")]
+fn cena_minima_aquecimento() -> (SceneSnapshot, Camera) {
+    use render_core::scene::{AlphaMode, SceneEntity, SceneMaterial, SceneMesh};
+    let mut opaco_mat = SceneMaterial::renderer_default();
+    opaco_mat.id = "warm_opaque".to_owned();
+    opaco_mat.color = "#888888".to_owned();
+    opaco_mat.gloss = 0.2;
+
+    let mut vidro_mat = SceneMaterial::renderer_default();
+    vidro_mat.id = "warm_glass".to_owned();
+    vidro_mat.color = "#d8eefc".to_owned();
+    vidro_mat.opacity = 0.25;
+    vidro_mat.gloss = 0.98;
+    vidro_mat.alpha_mode = AlphaMode::Blend;
+    vidro_mat.double_sided = true;
+    vidro_mat.ior = Some(1.5);
+
+    let mut opaco_mesh = SceneMesh::default();
+    opaco_mesh.hash = "blake3:warm_opaque_tri".to_owned();
+    opaco_mesh.positions = vec![-1.0, 2.0, 0.0, 1.0, 2.0, 0.0, 0.0, 2.0, 2.0];
+    opaco_mesh.normals = vec![0.0, -1.0, 0.0, 0.0, -1.0, 0.0, 0.0, -1.0, 0.0];
+    opaco_mesh.uvs = vec![0.0, 0.0, 1.0, 0.0, 0.5, 1.0];
+    opaco_mesh.indices = vec![0, 1, 2];
+
+    let mut vidro_mesh = SceneMesh::default();
+    vidro_mesh.hash = "blake3:warm_glass_tri".to_owned();
+    vidro_mesh.positions = vec![-0.4, 1.0, 0.3, 0.4, 1.0, 0.3, 0.0, 1.0, 1.3];
+    vidro_mesh.normals = vec![0.0, -1.0, 0.0, 0.0, -1.0, 0.0, 0.0, -1.0, 0.0];
+    vidro_mesh.uvs = vec![0.0, 0.0, 1.0, 0.0, 0.5, 1.0];
+    vidro_mesh.indices = vec![0, 1, 2];
+
+    let mut e_opaco = SceneEntity::new("warm_e_opaque", "wall");
+    e_opaco.mesh = Some(opaco_mesh);
+    e_opaco.material_ids = vec![opaco_mat.id.clone()];
+
+    let mut e_vidro = SceneEntity::new("warm_e_glass", "window");
+    e_vidro.mesh = Some(vidro_mesh);
+    e_vidro.material_ids = vec![vidro_mat.id.clone()];
+
+    let camera = Camera {
+        projection: render_core::camera::Projection::Perspective,
+        position: Vec3::new(0.0, -2.0, 1.0),
+        target: Vec3::new(0.0, 2.0, 1.0),
+        up: Vec3::new(0.0, 0.0, 1.0),
+        fov_y: 0.9,
+        ortho_height: 0.0,
+        near: 0.1,
+        far: 100.0,
+    };
+
+    let scene = SceneSnapshot {
+        contract: "render-scene/1.3".to_owned(),
+        project_id: "warm".to_owned(),
+        project_name: "warm".to_owned(),
+        revision: 1,
+        units: Default::default(),
+        axes: Default::default(),
+        scene_hash: SceneHash::sha256("0".repeat(64)),
+        entities: vec![e_opaco, e_vidro],
+        materials: vec![opaco_mat, vidro_mat],
+        textures: Vec::new(),
+        lights: Vec::new(),
+        camera,
+        terrain: Default::default(),
+        visibility: Default::default(),
+        overrides: Default::default(),
+    };
+    (scene, camera)
 }
 
 /// Endereço dos tipos usados pelo exemplo/teste que precisam só do formato de saída.

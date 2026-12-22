@@ -2,8 +2,10 @@
 import type { KeyboardEvent as ReactKeyboardEvent, ReactElement } from 'react';
 import {
   ARMADURA_PADROES,
+  normalizarGrausDirecao,
   raioDobraCentroM,
   type ArmaduraDef,
+  type DirecaoArmaduraLaje,
   type ArmaduraDirecao,
   type ArmaduraFace,
   type ArmaduraPapel,
@@ -48,6 +50,10 @@ export interface GeometriaPreviaArmadura {
   secaoArmadura?: SecaoArmaduraPrev;
   /** Bloco sob estaca: estacas configuradas. */
   piles?: EstacaPreviaArmadura[];
+  /** Direção da armadura da laje (graus, ângulo principal das regras X); ausente = eixos do projeto. */
+  direcaoGraus?: number;
+  /** Direção da armadura da laje (campo do modelo), quando a geometria vem de uma laje. */
+  direcaoArmadura?: DirecaoArmaduraLaje;
 }
 
 /** Nível do projeto para representar o término do arranque por nível + deslocamento. */
@@ -1476,6 +1482,18 @@ function FormaParede({
   );
 }
 
+/** Ângulo da direção principal da laje para a prévia (regra X): graus resolvidos, ou o ângulo do campo do modelo. */
+function anguloDirecaoPrevia(geometria: GeometriaPreviaArmadura | undefined): number {
+  if (typeof geometria?.direcaoGraus === 'number' && Number.isFinite(geometria.direcaoGraus)) {
+    return normalizarGrausDirecao(geometria.direcaoGraus);
+  }
+  const d = geometria?.direcaoArmadura;
+  if (d?.modo === 'angulo' && typeof d.graus === 'number' && Number.isFinite(d.graus)) {
+    return normalizarGrausDirecao(d.graus);
+  }
+  return 0;
+}
+
 function FormaSuperficie({
   regras,
   selecionada,
@@ -1495,6 +1513,10 @@ function FormaSuperficie({
   const scale = h / thickPlanM;
   const coverBase = ARMADURA_PADROES.recobrimentoMm / 1000;
   const fatura = thickPlanM;
+  const anguloDirecao = tipoSuperficie === 'slab' ? anguloDirecaoPrevia(geometria) : 0;
+  // A prévia é um corte pelos eixos do projeto: com a direção principal mais perto do eixo Y (ex.: 90°), as regras X
+  // correm para fora do plano (pontos) e as Y correm no plano (linha), trocando o desenho das malhas.
+  const trocaEixos = anguloDirecao > 45 && anguloDirecao < 135;
   const planCamadas = planejarCamadasSuperficiePrev(regras, fatura);
   const ativo = regras[selecionada];
   const evS = eventosFace('superior', ativo, tipoSuperficie, disabled, selecionada, 'S', onFace);
@@ -1514,7 +1536,8 @@ function FormaSuperficie({
         const rad = bitolaM(r) / 2;
         const cover = r.recobrimentoMm !== undefined ? coverM(r) : coverBase;
         if (r.papel === 'malha') {
-          const dirX = r.direcao !== 'y' && r.direcao !== 'vertical';
+          const dirXRegra = r.direcao !== 'y' && r.direcao !== 'vertical';
+          const dirX = tipoSuperficie === 'slab' && trocaEixos ? !dirXRegra : dirXRegra;
           const faces = surfaceFacesPreview(r.face);
           const sp = Math.max(0.05, (r.espacamentoCm ?? 15) / 100);
           const nEst = r.quantidade !== undefined
@@ -2243,6 +2266,7 @@ export function ArmaduraPrevia({
           data-tipo={tipo}
           data-geometria={forma}
           data-forma-sapata={tipo === 'footing' ? formaSapataEf : undefined}
+          data-direcao-laje={tipo === 'slab' ? anguloDirecaoPrevia(geometria) : undefined}
         >
           {tipo === 'column' && (
             <FormaColuna regras={regras} selecionada={selecionada} resumos={resumos} disabled={disabled} onSelecionar={onSelecionar} onFace={onFace} geometria={geometria} />

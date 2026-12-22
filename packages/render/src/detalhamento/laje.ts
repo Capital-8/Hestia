@@ -1,4 +1,4 @@
-import { faixaEstrutural, gerarArmaduraEstrutural, isSlab, levelElevation, slabRiseAt, type Project, type Slab } from '@hestia/model';
+import { cosSenDirecao, faixaEstrutural, gerarArmaduraEstrutural, grausDirecaoLaje, isSlab, levelElevation, normalizarGrausDirecao, slabRiseAt, type Project, type Slab } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import { chaveOpcoes, comCache } from './cacheDetalhe.ts';
 import { chamadaDaPosicao, corDaMalha } from './chamadas.ts';
@@ -24,6 +24,15 @@ const LARGURA_ALVO_MM = 420;
 
 export interface ContextoLaje {
   slab: Slab;
+  /**
+   * Giro do quadro do desenho (graus, de -45 a 45): a direção da armadura levada ao eixo mais próximo, para as barras saírem
+   * retas na folha sem virar a laje. Zero sem direção definida ou com ela num dos eixos do projeto.
+   */
+  giro: number;
+  /** Ponto do projeto no quadro local (mesma origem do contorno). */
+  local: (q: Vec2) => Vec2;
+  /** Direção local (u ou v) em que corre a regra "X" (a principal); o rótulo segue a regra, não o quadro girado. */
+  eixoRegraX: 'u' | 'v';
   base: BaseElemento;
   contorno: Vec2[];
   espessura: number;
@@ -33,19 +42,34 @@ export interface ContextoLaje {
   escalaCorte: number;
 }
 
+/** Giro do desenho para a direção `graus` (em [0, 180)): o menor que põe as barras na horizontal e na vertical. */
+export function giroDoDesenho(graus: number): number {
+  return graus > 135 ? graus - 180 : graus > 45 ? graus - 90 : graus;
+}
+
 export function montarContextoLaje(project: Project, id: string, opcoes: OpcoesDetalhe): ContextoLaje | null {
   const slab = project.elements[id];
   if (!slab || !isSlab(slab)) return null;
   const tipo = project.slabTypes[slab.typeId];
-  const xs = slab.boundary.map((q) => q.x);
-  const ys = slab.boundary.map((q) => q.y);
+  const graus = grausDirecaoLaje(project, slab);
+  const giro = giroDoDesenho(graus);
+  const eixoRegraX: 'u' | 'v' = normalizarGrausDirecao(graus - giro) === 90 ? 'v' : 'u';
+  const { cos, sen } = cosSenDirecao(giro);
+  const gira = (q: Vec2): Vec2 => (giro === 0 ? q : { x: q.x * cos + q.y * sen, y: q.y * cos - q.x * sen });
+  const mundo = (q: Vec2): Vec2 => (giro === 0 ? q : { x: q.x * cos - q.y * sen, y: q.x * sen + q.y * cos });
+  const anel = slab.boundary.map(gira);
+  const xs = anel.map((q) => q.x);
+  const ys = anel.map((q) => q.y);
   const minX = Math.min(...xs);
   const minY = Math.min(...ys);
   // z local: zero na face de baixo da ESTRUTURA da laje (acabamento e argamassa não entram no desenho da armadura).
-  const base0 = montarBase(project, slab, slab.marca ?? (slab.mark || slab.id), (q) => ({ u: q[0] - minX, v: q[1] - minY, z: q[2] }), opcoes);
+  const base0 = montarBase(project, slab, slab.marca ?? (slab.mark || slab.id), (q) => {
+    const g = gira({ x: q[0], y: q[1] });
+    return { u: g.x - minX, v: g.y - minY, z: q[2] };
+  }, opcoes);
   const faixa = tipo ? faixaEstrutural(tipo) : { recuo: 0, espessura: 0.12 };
   const z0 = levelElevation(project, slab.levelId) + slab.heightOffset - faixa.recuo - faixa.espessura;
-  const altura = (q: { u: number; v: number; z: number }): number => q.z - z0 - slabRiseAt(slab.slope, { x: q.u + minX, y: q.v + minY });
+  const altura = (q: { u: number; v: number; z: number }): number => q.z - z0 - slabRiseAt(slab.slope, mundo({ x: q.u + minX, y: q.v + minY }));
   const desloca = (b: BaseElemento): BaseElemento => ({
     ...b,
     barras: b.barras.map((x) => ({ ...x, pts: x.pts.map((q) => ({ ...q, z: altura(q) })) })),
@@ -53,8 +77,14 @@ export function montarContextoLaje(project: Project, id: string, opcoes: OpcoesD
   });
   return {
     slab,
+    giro,
+    local: (q) => {
+      const g = gira(q);
+      return { x: g.x - minX, y: g.y - minY };
+    },
+    eixoRegraX,
     base: desloca(base0),
-    contorno: slab.boundary.map((q) => ({ x: q.x - minX, y: q.y - minY })),
+    contorno: anel.map((q) => ({ x: q.x - minX, y: q.y - minY })),
     espessura: faixa.espessura,
     larguraU: Math.max(...xs) - minX,
     larguraV: Math.max(...ys) - minY,
@@ -137,7 +167,7 @@ function desenharPlanta(c: ContextoLaje, face: 'sup' | 'inf', dir: 'u' | 'v'): D
   p.cotaH(0, W, -p.m(6), textoCota(W), { abaixo: true });
   p.cotaV(0, H, -p.m(6), textoCota(H), { lado: 'esq' });
   const nomeFace = tx(lang, face === 'inf' ? 'armacaoPositiva' : 'armacaoNegativa');
-  const nome = `${c.base.marca} ${nomeFace} ${tx(lang, dir === 'u' ? 'direcaoX' : 'direcaoY')}`;
+  const nome = `${c.base.marca} ${nomeFace} ${tx(lang, dir === c.eixoRegraX ? 'direcaoX' : 'direcaoY')}`;
   const cb = p.caixa();
   p.titulo({ x: 0, y: cb.maxY + p.m(E.texto.tituloMm + 6) }, nome, textoEscalaImpresso(lang, c.escalaPlanta));
   return {
@@ -172,7 +202,7 @@ function desenharCorte(c: ContextoLaje, eixo: 'u' | 'v' = 'u'): DesenhoDetalhe {
     // A mesma posição pode estar em cima e embaixo, e nas duas direções: a chamada diz qual das malhas é.
     const face = faceDe(g);
     faces.add(face);
-    const texto = `${chamadaDaPosicao(g.posicao, lang, g.barras.length)} (${tx(lang, face === 'sup' ? 'abrevSup' : 'abrevInf')} ${dir === 'u' ? 'X' : 'Y'})`;
+    const texto = `${chamadaDaPosicao(g.posicao, lang, g.barras.length)} (${tx(lang, face === 'sup' ? 'abrevSup' : 'abrevInf')} ${dir === c.eixoRegraX ? 'X' : 'Y'})`;
     if (dir === eixo) {
       p.linha(cor, [{ x: 0.02, y: z }, { x: W - 0.02, y: z }]);
       alvos.push({ texto, ponto: { x: W - 0.02, y: z } });

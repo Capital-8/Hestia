@@ -36,6 +36,7 @@ const MIGRADOS = [
   'ColumnTypeDialog.tsx',
   'BeamTypeDialog.tsx',
   'FootingTypeDialog.tsx',
+  'PileTypeDialog.tsx',
   'ExtraAnnotationFamilyDialogs.tsx',
   'RoomLabelFamiliesDialog.tsx',
 ];

@@ -848,8 +848,8 @@ fn cobertura_parcial_da_aresta(c: &CapturaFeita, por_coluna: bool) -> (u32, u32)
                     fim += 1;
                 }
                 let largura = fim - p + 1;
-                let claro_ini = lum(p.saturating_sub(3), q) > 0.85;
-                let claro_fim = lum((fim + 3).min(n_p - 1), q) > 0.85;
+                let claro_ini = lum(p.saturating_sub(3), q) > 0.65;
+                let claro_fim = lum((fim + 3).min(n_p - 1), q) > 0.65;
                 if (2..=24).contains(&largura) && claro_ini && claro_fim {
                     linhas += 1;
                     // Cobertura parcial: pixel entre a barra e o céu e visivelmente diferente do céu (o
@@ -1580,6 +1580,10 @@ fn previa_de_interior_iluminado_so_pelo_ceu_fica_perto_da_captura_final() {
         sala.settings["atmosphere"]["sun"]["intensity"] = json!(sun_intensity);
 
         let (lp, lc, previa, captura) = medir_previa_convergida_e_captura(rotulo, &sala);
+        if let Ok(dir) = std::env::var("HESTIA_DIAG_PNG") {
+            salvar_png(&dir, &format!("previa-{rotulo}.png"), 1920, 1080, &previa);
+            salvar_png(&dir, &format!("captura-{rotulo}.png"), captura.largura, captura.altura, &captura.rgba);
+        }
         let razao = lp / lc;
         let razao_int = razao_interior_sem_ceu(&previa, 1920, 1080, &captura);
         eprintln!(

@@ -800,7 +800,12 @@ describe('segmentos múltiplos, plano inválido, filtros e determinismo', () => 
       janela: { uMin: 1.5, uMax: 2.5, vMin: -0.5, vMax: 6.5 },
       modo: 'elevacao',
     };
-    expect(projetarArmaduras(p, plano).linhas).toHaveLength(8);
+    const tudo = projetarArmaduras(p, plano);
+    expect(new Set(tudo.linhas.map((d) => d.barraId)).size).toBe(8);
+    // As 4 barras do pilar de baixo seguem no de cima (3 trechos: fuste, dobra e espera de 0,50 m); as de cima são retas.
+    expect(tudo.linhas.filter((d) => d.elementoId === 'c1')).toHaveLength(12);
+    expect(tudo.linhas.filter((d) => d.elementoId === 'c2')).toHaveLength(4);
+    expect(Math.max(...tudo.linhas.filter((d) => d.elementoId === 'c1').map((d) => Math.max(d.a.v, d.b.v)))).toBeCloseTo(3.5, 6);
     const soNivel1 = projetarArmaduras(p, plano, { levelIds: ['lv_1'] });
     expect(soNivel1.linhas).toHaveLength(4);
     expect(soNivel1.linhas.every((d) => d.elementoId === 'c2')).toBe(true);

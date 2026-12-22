@@ -18,7 +18,7 @@ import {
 import { tituloDeIguais } from './iguais.ts';
 import type { Lang } from '../i18n.ts';
 import { cotasComPernas, formaDaPosicao } from './formaTrechos.ts';
-import type { PerfilCor } from './estilo.ts';
+import type { PapelTraco, PerfilCor } from './estilo.ts';
 import type { OpcoesDetalhe } from './tipos.ts';
 import {
   apoiosDaViga,
@@ -87,6 +87,7 @@ export interface ContextoViga {
   cortes: CorteViga[];
   lang: Lang;
   perfil: PerfilCor;
+  coresTraco?: Readonly<Partial<Record<PapelTraco, string>>>;
   escalaElevacao: number;
   escalaCorte: number;
   avisos: string[];
@@ -231,6 +232,7 @@ export function montarContextoViga(project: Project, beamId: string, opcoes: Opc
     cortes,
     lang: opcoes.lang ?? project.lang ?? 'pt',
     perfil: opcoes.perfil ?? 'mono',
+    ...(opcoes.coresTraco ? { coresTraco: opcoes.coresTraco } : {}),
     escalaElevacao: opcoes.escalaElevacao ?? 50,
     escalaCorte: opcoes.escalaCorte ?? 25,
     avisos,

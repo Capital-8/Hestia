@@ -17,14 +17,16 @@ interface FerramentaVertical {
   alturaVerticalAtualM?(): number;
 }
 
+const ferramentaAtiva = (): FerramentaVertical => editor.activeTool as unknown as FerramentaVertical;
+
 export function TuboTraco3dOptions(): ReactElement {
   const { t } = useT();
-  useUi((s) => s.previewTick);
-  useUi((s) => s.tool);
   const [, force] = useReducer((n: number) => n + 1, 0);
-  const ativo = editor.activeTool as unknown as FerramentaVertical;
-  const emAndamento = ativo.emAndamento?.() === true;
-  const vertical = ativo.verticalAtivo?.() === true;
+  const ativo = ferramentaAtiva();
+  // Assina só os valores mostrados: o movimento do mouse que não muda nenhum deles não redesenha a barra.
+  const emAndamento = useUi(() => ferramentaAtiva().emAndamento?.() === true);
+  const vertical = useUi(() => ferramentaAtiva().verticalAtivo?.() === true);
+  const altura = useUi(() => ferramentaAtiva().alturaVerticalAtualM?.() ?? 0);
   return (
     <>
       <Botao
@@ -45,7 +47,7 @@ export function TuboTraco3dOptions(): ReactElement {
           <CampoNumero
             id="opt-tubo-subir-descer"
             quantity="length"
-            value={ativo.alturaVerticalAtualM?.() ?? 0}
+            value={altura}
             onCommit={(v) => {
               ativo.aplicarAltura?.(v);
               force();

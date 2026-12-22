@@ -452,9 +452,15 @@ fn constantes_da_sombra_rasante_batem_com_params_rs() {
 fn passe_de_sombra_grava_bias_do_caster_em_frag_depth() {
     let (module, _) = validate("shadow", SHADOW_SHADER);
     let entries: Vec<(&str, ShaderStage)> = module.entry_points.iter().map(|entry| (entry.name.as_str(), entry.stage)).collect();
+    // Commit b7fb19e98 adicionou o par com recorte alpha para folhas e copas.
     assert_eq!(
         entries,
-        vec![("vs_shadow", ShaderStage::Vertex), ("fs_shadow", ShaderStage::Fragment)],
+        vec![
+            ("vs_shadow", ShaderStage::Vertex),
+            ("fs_shadow", ShaderStage::Fragment),
+            ("vs_shadow_masked", ShaderStage::Vertex),
+            ("fs_shadow_masked", ShaderStage::Fragment),
+        ],
         "{entries:?}"
     );
     let ty = module

@@ -4,6 +4,7 @@
  * medem o comprimento desenvolvido e a forma desdobrada (cotas em mm), montam a tabela por elemento/geral, o resumo de
  * aço por bitola e por aço e exportam CSV. Nada aqui dimensiona nem verifica norma: só organiza o que o usuário montou.
  */
+import { grausDirecaoLaje } from './direcaoLaje.ts';
 import { ESTILO_DETALHAMENTO, separadorDecimalDetalhamento } from './estiloDetalhamento.ts';
 import { dependenciaDasEmendas } from './vigaEmendas.ts';
 import { faixaEstrutural } from './wallType.ts';
@@ -759,6 +760,7 @@ function depsDoElemento(project: Project, element: ElementoEstrutural, tipo: Arm
   const cotasDosNiveis = project.levels.map((l) => `${l.id}:${l.elevation}`).join('|');
   const deps: unknown[] = [element, tipo, cotasDosNiveis, project.columnTypes, project.beamTypes, project.footingTypes, project.pileTypes];
   if (element.kind === 'footing' && element.columnId) deps.push(project.elements[element.columnId]);
+  if (element.kind === 'slab') deps.push(grausDirecaoLaje(project, element));
   if (element.kind === 'beam' && tipo) deps.push(dependenciaDasEmendas(project, element, armaduraEfetiva(element, tipo)));
   return deps;
 }

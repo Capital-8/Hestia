@@ -9,6 +9,9 @@ const holder = vi.hoisted(() => ({ store: null as unknown as ProjectStore }));
 vi.mock('../editor/controller.ts', () => ({
   useProject: () => holder.store.project,
   editor: {
+    get project() {
+      return holder.store.project;
+    },
     get store() {
       return holder.store;
     },

@@ -503,6 +503,7 @@ fn mix_mat_state(hash: &mut u64, scene: &SceneSnapshot, mat_id: &str) {
         mix_bytes(hash, &m.opacity.to_bits().to_le_bytes());
         mix_bytes(hash, &m.gloss.to_bits().to_le_bytes());
         mix_bytes(hash, &m.metalness.to_bits().to_le_bytes());
+        mix_bytes(hash, &m.subsurface.to_bits().to_le_bytes());
         mix_bytes(hash, &[u8::from(m.double_sided), m.alpha_mode as u8]);
         if let Some(ior) = m.ior {
             mix_bytes(hash, &ior.to_bits().to_le_bytes());
