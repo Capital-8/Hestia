@@ -232,7 +232,9 @@ function syncOne(
     case 'slab': {
       if (!isSlab(target)) return null;
       const { id: _id, kind: _kind, levelId: _levelId, order: _order, ...rest } = from;
-      return { type: 'updateElements', ids: [target.id], patch: rest };
+      const d = rest.direcaoArmadura;
+      const vigaId = d?.modo === 'viga' ? remapLinkedId(link, targetMember, d.vigaId) : undefined;
+      return { type: 'updateElements', ids: [target.id], patch: vigaId && d ? { ...rest, direcaoArmadura: { ...d, vigaId } } : rest };
     }
     case 'ceiling': {
       if (!isCeiling(target)) return null;

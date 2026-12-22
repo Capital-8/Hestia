@@ -52,6 +52,7 @@ import { CacheDeMassas3d, contornoDaBase, massasDoNivel, montarLoteDeMassas, tem
 import { geometriaDoLoteDeMassas, malhaDeMassas, materiaisDoLote, reservaDaBase } from './massaGrupo3d.ts';
 import { caixaDaSelecao } from './selecao3d.ts';
 import { EixosDaOrigem3d } from './eixosOrigem3d.ts';
+import { SetasDirecaoLaje3d } from './setaDirecaoLaje3d.ts';
 
 /** O mínimo do renderer que o gancho de quadro da cena lê (o three chama `scene.onBeforeRender` com o renderer real). */
 export interface RendererDeQuadro {
@@ -297,6 +298,8 @@ export class ModelScene {
   private grupoRealceCortina: GrupoDeRealceCortina[] = [];
   /** Realce do subelemento de cortina (Tab ou clique, ADR 0056 fase 2): traços sobre o modelo. */
   private realceSub = new RealceSubelementoCortina();
+  /** Setas da direção da armadura das lajes selecionadas (planta e 3D seguem o mesmo dado). */
+  private setasDirecao = new SetasDirecaoLaje3d(this.scene);
   private conjuntoDaSelecao: { ref: readonly Id[]; ids: Set<Id> } | null = null;
   /** Malhas só de picking no wireframe (fora do modelo; ver `buildPickLayer`). */
   private pickLayer = new THREE.Object3D();
@@ -456,12 +459,13 @@ export class ModelScene {
     this.scene.add(this.niveis3d);
     this.scene.add(this.eixosOrigem.group);
     // Camadas de edição nunca saem na captura 3D (ver `ocultarAjudasDaCaptura3D`): datum, picking e realces.
-    for (const camada of [this.pickLayer, this.realces.camada, this.realceCortina.camada, this.realceSub.camada]) {
+    for (const camada of [this.pickLayer, this.realces.camada, this.realceCortina.camada, this.realceSub.camada, this.setasDirecao.camada]) {
       camada.userData = { ...camada.userData, naoCapturar: true };
     }
     this.scene.add(this.realces.camada);
     this.scene.add(this.realceCortina.camada);
     this.scene.add(this.realceSub.camada);
+    this.scene.add(this.setasDirecao.camada);
     this.scene.add(this.sobreposicoesPlugin.grupo);
     this.scene.add(this.armaduras.grupo);
     // Gancho de quadro do three (antes da lista de desenho e antes do passe de sombra): é onde o orçamento de sombra e o
@@ -579,6 +583,7 @@ export class ModelScene {
     this.realceCortina.definir('sel', selection, sel);
     this.realceCortina.definir('hov', hovIds, hovEstilo);
     this.realceCortina.definir('aviso', aviso, avisoEstilo);
+    this.setasDirecao.atualizar(this.projeto, selection, color, this.ocultos);
   }
 
   /** Realce do subelemento da parede cortina selecionada (linha, segmento ou célula; `null` tira). ADR 0056, fase 2. */
@@ -703,6 +708,7 @@ export class ModelScene {
       this.realces.camada,
       this.realceCortina.camada,
       this.realceSub.camada,
+      this.setasDirecao.camada,
       this.eixosOrigem.group,
       this.ground,
       this.grid,
@@ -2168,6 +2174,7 @@ export class ModelScene {
       this.realces.camada,
       this.realceCortina.camada,
       this.realceSub.camada,
+      this.setasDirecao.camada,
       this.eixosOrigem.group,
       this.lote3d,
     ];
@@ -2216,6 +2223,7 @@ export class ModelScene {
     this.grupoRealceCortina = [];
     this.realceCortina.dispose();
     this.realceSub.dispose();
+    this.setasDirecao.dispose();
     const todas = new Set([...this.cenaNiveis, ...this.cache.limpar()]);
     this.cenaNiveis = [];
     for (const e of todas) disposeNivel(e);

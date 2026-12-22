@@ -30,10 +30,6 @@ const marcaDe = (e: { marca?: string; mark?: string; id: string }): string => e.
  * vizinha que toca a mesma borda. Sem viga nem vizinha, a borda mais distante da origem vira um apoio genérico.
  */
 function acharApoio(project: Project, slab: Slab, c: ContextoLaje): Apoio {
-  const xs = slab.boundary.map((q) => q.x);
-  const ys = slab.boundary.map((q) => q.y);
-  const minX = Math.min(...xs);
-  const minY = Math.min(...ys);
   const W = c.larguraU;
   const H = c.larguraV;
   const bordas: { corte: 'u' | 'v'; coord: number; lado: -1 | 1 }[] = [
@@ -48,8 +44,9 @@ function acharApoio(project: Project, slab: Slab, c: ContextoLaje): Apoio {
   let melhorDist = Infinity;
   for (const b of bordas) {
     for (const v of vigas) {
-      const ax = [v.a.x - minX, v.a.y - minY];
-      const bx = [v.b.x - minX, v.b.y - minY];
+      const [la, lb] = [c.local(v.a), c.local(v.b)];
+      const ax = [la.x, la.y];
+      const bx = [lb.x, lb.y];
       // A viga corre ao longo da borda: nos dois pontos a coordenada do eixo de corte é praticamente a mesma.
       const k = b.corte === 'u' ? 0 : 1;
       const paralelo = Math.abs(ax[k]! - bx[k]!) < 0.05;
@@ -64,8 +61,9 @@ function acharApoio(project: Project, slab: Slab, c: ContextoLaje): Apoio {
   const escolhido: Apoio = melhor ?? { corte: bordas[0]!.corte, eixo: bordas[0]!.coord, lado: bordas[0]!.lado, viga: null, vizinha: null };
   // Laje vizinha: tem vértice sobre a reta do apoio, do outro lado.
   for (const o of outras) {
-    const toca = o.boundary.some((q) => Math.abs((escolhido.corte === 'u' ? q.x - minX : q.y - minY) - escolhido.eixo) < 0.3);
-    const lado = o.boundary.some((q) => ((escolhido.corte === 'u' ? q.x - minX : q.y - minY) - escolhido.eixo) * escolhido.lado < -0.2);
+    const cotas = o.boundary.map((q) => (escolhido.corte === 'u' ? c.local(q).x : c.local(q).y) - escolhido.eixo);
+    const toca = cotas.some((d) => Math.abs(d) < 0.3);
+    const lado = cotas.some((d) => d * escolhido.lado < -0.2);
     if (toca && lado) {
       const tipo = project.slabTypes[o.typeId];
       escolhido.vizinha = { marca: marcaDe(o), espessura: tipo ? faixaEstrutural(tipo).espessura : c.espessura };

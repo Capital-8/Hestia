@@ -2410,6 +2410,15 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     // Sem essa ferramenta (seleção): seleciona o elemento sob o cursor; Shift/Ctrl acrescenta ou alterna (decisão 0016 §3).
     // Clique no vazio deseleciona.
     if (!d.moved && d.pick && paneState().view === '3d') {
+      const direcaoPick = useUi.getState().direcaoPick;
+      if (direcaoPick) {
+        const hitDirecao = pick3dAt(s);
+        const elDirecao = elementoSelecionavel3d(s);
+        editor.pointer('click', { raw: hitDirecao ?? { x: 0, y: 0 }, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey, hit3d: elDirecao?.id ?? null, hitZ: elDirecao?.point.z });
+        drag.current = { mode: 'none', start: s, last: s, moved: false, pick: false };
+        useUi.setState((st) => ({ previewTick: st.previewTick + 1 }));
+        return;
+      }
       const fp = paneState().facePaint;
       if (!useContaGotas3d.getState().ativo && !fp.active && editor.activeTool.id === 'select') {
         // Clique num disjuntor ou cabo de um quadro aberto: destaca só aquele circuito.

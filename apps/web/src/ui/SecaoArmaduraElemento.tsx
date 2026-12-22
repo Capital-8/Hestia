@@ -9,6 +9,7 @@ import {
   columnTypeMap,
   findPileType,
   footingTypeMap,
+  grausDirecaoLaje,
   isBeam,
   isColumn,
   isFloor,
@@ -170,6 +171,13 @@ export function geometriaPreviaDoElemento(project: Project, elemento: ElementoAr
     return { thicknessM: t ? faixaEstrutural(t).espessura : undefined };
   }
   const t = project.slabTypes[elemento.typeId];
+  if (elemento.kind === 'slab') {
+    return {
+      thicknessM: t ? faixaEstrutural(t).espessura : undefined,
+      direcaoGraus: grausDirecaoLaje(project, elemento),
+      ...(elemento.direcaoArmadura ? { direcaoArmadura: elemento.direcaoArmadura } : {}),
+    };
+  }
   return { thicknessM: t ? faixaEstrutural(t).espessura : undefined };
 }
 

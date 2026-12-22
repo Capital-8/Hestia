@@ -61,6 +61,7 @@ import {
   wallLength,
 } from './queries.ts';
 import { slabRiseAt } from './slab.ts';
+import { cosSenDirecao, grausDirecaoLaje } from './direcaoLaje.ts';
 import {
   isBeam,
   isColumn,
@@ -4077,15 +4078,21 @@ function generateSurface(
     sink.avisos.push(`Elemento ${el.id}: tipo sem espessura de camadas válida.`);
     return;
   }
-  const boundary = cleanRing(el.boundary);
+  // Direção da armadura da laje: a malha é gerada no quadro girado (X = direção principal) e cada barra volta ao mundo.
+  const graus = el.kind === 'slab' ? grausDirecaoLaje(project, el) : 0;
+  const { cos, sen } = cosSenDirecao(graus);
+  const local = (q: Vec2): Vec2 => (graus === 0 ? q : { x: q.x * cos + q.y * sen, y: q.y * cos - q.x * sen });
+  const mundo = (q: Vec2): Vec2 => (graus === 0 ? q : { x: q.x * cos - q.y * sen, y: q.x * sen + q.y * cos });
+  const noMundo = (pts: P3[]): P3[] => (graus === 0 ? pts : pts.map(([x, y, z]) => { const q = mundo({ x, y }); return [q.x, q.y, z]; }));
+  const boundary = cleanRing(el.boundary).map(local);
   if (boundary.length < 3) {
     sink.avisos.push(`Elemento ${el.id}: contorno inválido para geração de armadura.`);
     return;
   }
-  const holes = (el.holes ?? []).map(cleanRing).filter((h) => h.length >= 3);
+  const holes = (el.holes ?? []).map(cleanRing).filter((h) => h.length >= 3).map((h) => h.map(local));
   const topBase = levelElevation(project, el.levelId) + el.heightOffset - recuo;
   const slope = el.kind === 'slab' ? el.slope : null;
-  const topZAt = (pt: Vec2): number => topBase + slabRiseAt(slope, pt);
+  const topZAt = (pt: Vec2): number => topBase + slabRiseAt(slope, mundo(pt));
   const box = boxOf(boundary);
   const camadas = planejarCamadasSuperficie(regras, thickness);
   const avisarMalha = (texto: string): void => {
@@ -4145,7 +4152,7 @@ function generateSurface(
                 : topo - thickness + cover + rad;
             };
             const res = barraMalhaHorizontalComGanchos(pA, pB, zA, zB, face, regra, limitesZ, avisarMalha, el.id, alvoOpostoZ);
-            if (!pushBar(sink, regra, regra.papel, face, res.pontos, { camada: info.camada, ganchos: res.ganchos })) return;
+            if (!pushBar(sink, regra, regra.papel, face, noMundo(res.pontos), { camada: info.camada, ganchos: res.ganchos })) return;
           }
         }
       }
@@ -4166,7 +4173,7 @@ function generateSurface(
           for (const face of faces) {
             const zA = face === 'inferior' ? topZAt(pA) - thickness + inset : topZAt(pA) - inset;
             const zB = face === 'inferior' ? topZAt(pB) - thickness + inset : topZAt(pB) - inset;
-            if (!pushBar(sink, regra, regra.papel, face, [[pA.x, pA.y, zA], [pB.x, pB.y, zB]])) return;
+            if (!pushBar(sink, regra, regra.papel, face, noMundo([[pA.x, pA.y, zA], [pB.x, pB.y, zB]]))) return;
           }
         }
       }
@@ -5342,7 +5349,7 @@ function dependenciasArmadura(
       }
     }
   } else if (element.kind === 'slab' || element.kind === 'floor') {
-    deps.push(levelElevation(project, element.levelId));
+    deps.push(levelElevation(project, element.levelId), element.kind === 'slab' ? grausDirecaoLaje(project, element) : 0);
   } else if (element.kind === 'footing') {
     const e = element as Footing;
     deps.push(levelElevation(project, e.levelId));
