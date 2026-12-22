@@ -219,7 +219,7 @@ export function zerarEstatisticasTuboPlanta(): void {
   estatisticasTubo.acertos = 0;
 }
 
-function idDosValoresDoTubo(v: Component['values']): string {
+function idDosValoresDoTubo(v: object | undefined): string {
   if (!v) return '';
   let id = ID_VALORES_TUBO.get(v);
   if (id === undefined) {
@@ -235,7 +235,7 @@ function chaveDoTubo(c: Component, theme: PlanTheme, detalhe: DetalhePlanta, som
     theme.inkSoft, theme.bg, detalhe, sombreado ? 1 : 0, aramado ? 1 : 0,
     opc.zoom ?? '', opc.rotulo === true ? 1 : 0, opc.escala ?? '', opc.sistema ?? '',
     JSON.stringify(opc.etiquetas ?? null), eletrico ? 1 : 0, categoria,
-    c.x, c.y, c.z, c.rotation, c.mirrored ? 1 : 0, inc, giro, c.typeId ?? '', idDosValoresDoTubo(c.values),
+    c.x, c.y, c.z, c.rotation, c.mirrored ? 1 : 0, inc, giro, c.typeId ?? '', idDosValoresDoTubo(c.values), idDosValoresDoTubo(c.ligacoes),
   ].join('|');
 }
 

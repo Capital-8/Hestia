@@ -151,7 +151,7 @@ describe('conexões de tubo na planta (031): contorno único e bocas nas pontas 
   }
 
   it('joelho 45°/90°: corpo em arco no ângulo real e as duas bolsas mais largas nas pontas', () => {
-    for (const [id, incl, angulo] of [
+    for (const [id, , angulo] of [
       ['fam_pvc_esgoto_joelho45', HP, 45],
       ['fam_pvc_esgoto_joelho90', HP, 90],
       ['fam_pvc_soldavel_joelho45', HP, 45],

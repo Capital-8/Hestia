@@ -49,28 +49,32 @@ export function zerarEstatisticasConexoesPlanta(): void {
   estatisticas.acertos = 0;
 }
 
-const ID_VALORES = new WeakMap<object, number>();
-let proximoIdValores = 1;
+const ID_OBJETOS = new WeakMap<object, number>();
+let proximoIdObjetos = 1;
 
-function idDosValores(v: Component['values']): string {
+function idDeObjeto(v: object | undefined): string {
   if (!v) return '';
-  let id = ID_VALORES.get(v);
+  let id = ID_OBJETOS.get(v);
   if (id === undefined) {
-    id = proximoIdValores++;
-    ID_VALORES.set(v, id);
+    id = proximoIdObjetos++;
+    ID_OBJETOS.set(v, id);
   }
   return String(id);
 }
 
 function chaveDoComponente(c: Component): string {
   const [inc, giro] = c.inclinacao ?? [0, 0];
-  return [c.x, c.y, c.z, c.rotation, c.mirrored ? 1 : 0, inc, giro, c.typeId ?? '', idDosValores(c.values)].join('|');
+  return [
+    c.x, c.y, c.z, c.rotation, c.mirrored ? 1 : 0, inc, giro, c.typeId ?? '',
+    idDeObjeto(c.values), idDeObjeto(c.ligacoes),
+  ].join('|');
 }
 
 interface CacheConexao {
   familias: unknown;
   familia: unknown;
   chave: string;
+  res: unknown;
   valor: GeometriaConexaoPlanta | null;
 }
 
@@ -83,16 +87,16 @@ const CACHE = new WeakMap<Component, CacheConexao>();
 export function geometriaConexaoPlanta(p: Project, c: Component, res?: ResolucaoFamilia): GeometriaConexaoPlanta | null {
   const familias = p.componentFamilies;
   const familia = p.componentFamilies?.[c.familyId];
+  const resolucao = res ?? resolverComponente(p, c);
   const chave = chaveDoComponente(c);
   const guardado = CACHE.get(c);
-  if (guardado && guardado.familias === familias && guardado.familia === familia && guardado.chave === chave) {
+  if (guardado && guardado.familias === familias && guardado.familia === familia && guardado.chave === chave && guardado.res === resolucao) {
     estatisticas.acertos++;
     return guardado.valor;
   }
   estatisticas.calculos++;
-  const resolucao = res ?? resolverComponente(p, c);
   const valor = construirGeometria(c, resolucao);
-  CACHE.set(c, { familias, familia, chave, valor });
+  CACHE.set(c, { familias, familia, chave, res: resolucao, valor });
   return valor;
 }
 
