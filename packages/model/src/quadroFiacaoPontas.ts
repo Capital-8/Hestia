@@ -86,8 +86,8 @@ const FUGA: Record<FaceDoQuadro, { dx: number; dz: number }> = {
 };
 
 /**
- * Por onde sai cada circuito sem eletroduto ligado, e em que ordem da esquerda para a direita. Com duas fileiras ou
- * mais, os das fileiras de cima saem por cima e os demais por baixo (com uma só, todos por baixo: o alimentador entra
+ * Por onde sai cada circuito sem eletroduto ligado, e em que ordem da esquerda para a direita. Com três fileiras ou
+ * mais, os das fileiras de cima saem por cima e os demais por baixo (com menos, todos por baixo: o alimentador entra
  * por cima). Quem precisa contornar outra fileira fica nas bocas das pontas, junto do corredor lateral por onde desce
  * ou sobe, sem cruzar quem sai reto pelo meio.
  */
@@ -97,12 +97,16 @@ export function ordemDasSaidas(
   L: number,
   A: number,
 ): { cima: Id[]; baixo: Id[] } {
-  const varias = alturasDosModulos.length > 0 && Math.max(...alturasDosModulos) - Math.min(...alturasDosModulos) > 40;
-  const porCima = (q: { z: number }): boolean => varias && q.z > A / 2 + 1;
+  const tresOuMais = alturasDosModulos.length > 0 && Math.max(...alturasDosModulos) - Math.min(...alturasDosModulos) > 200;
+  const porCima = (q: { z: number }): boolean => tresOuMais && q.z > A / 2 + 1;
   const face = (lado: 'cima' | 'baixo'): Id[] => {
     const lista = circuitos.filter((q) => porCima(q) === (lado === 'cima'));
     const junto = lado === 'cima' ? Math.max(...lista.map((q) => q.z)) : Math.min(...lista.map((q) => q.z));
     const setor = (q: { x: number; z: number }): number => (Math.abs(q.z - junto) <= 40 ? 1 : q.x < L / 2 ? 0 : 2);
+    if (lado === 'cima') {
+      // Dão a volta pela lateral: quem está mais perto dela faz a curva de dentro e chega à boca mais longe dela.
+      return [...lista].sort((a, b) => Number(a.x >= L / 2) - Number(b.x >= L / 2) || b.x - a.x || a.id.localeCompare(b.id)).map((q) => q.id);
+    }
     return [...lista].sort((a, b) => setor(a) - setor(b) || a.x - b.x || a.id.localeCompare(b.id)).map((q) => q.id);
   };
   return { cima: face('cima'), baixo: face('baixo') };
@@ -162,6 +166,9 @@ export function pontasFisicasDaFiacao(e: EntradaDasPontas, c: Component, portas:
   const todasAlturas = (c.modulos ?? []).map((m) => alturaDoModulo(m.id)).filter((z): z is number => z !== undefined);
   const semPorta = [...centroDoCircuito.keys()].filter((cir) => portas[cir] === undefined || !todasAsPortas.has(portas[cir]!));
   const saidas = ordemDasSaidas(semPorta.map((cir) => ({ id: cir, x: x(cir), z: alturas.get(cir) ?? 0 })), todasAlturas, L, A);
+  // Lugar de cada circuito numa boca, com ou sem eletroduto ligado: os condutores do mesmo circuito ficam juntos.
+  const geral = ordemDasSaidas([...centroDoCircuito.keys()].map((cir) => ({ id: cir, x: x(cir), z: alturas.get(cir) ?? 0 })), todasAlturas, L, A);
+  const vez = new Map([...geral.cima, ...geral.baixo].map((cir, i) => [cir, i] as const));
   const portaDoCircuito = new Map<Id, Porta>();
   for (const cir of centroDoCircuito.keys()) {
     const escolhida = portas[cir] !== undefined ? todasAsPortas.get(portas[cir]!) : undefined;
@@ -208,8 +215,9 @@ export function pontasFisicasDaFiacao(e: EntradaDasPontas, c: Component, portas:
   const tocos: TocoDoQuadro[] = [];
   const usadas = [...vagas.keys()].map((id) => todasAsPortas.get(id)!).sort((a, b) => a.face.localeCompare(b.face) || a.x - b.x || a.z - b.z);
   // Primeiro a largura e o lugar desejado de cada toco; depois os tocos de uma mesma face se afastam sem sobrepor.
+  const papel = (v: Vaga): number => (v.fio.funcao === 'terra' ? 0 : v.fio.funcao === 'neutro' ? 1 : 2);
   const planos = usadas.map((porta) => {
-    const lista = vagas.get(porta.id)!.sort((a, b) => a.outroX - b.outroX || (a.circuito ?? '').localeCompare(b.circuito ?? '') || a.fio.id.localeCompare(b.fio.id));
+    const lista = vagas.get(porta.id)!.sort((a, b) => (vez.get(a.circuito ?? '') ?? -1) - (vez.get(b.circuito ?? '') ?? -1) || papel(a) - papel(b) || a.outroX - b.outroX || (a.circuito ?? '').localeCompare(b.circuito ?? '') || a.fio.id.localeCompare(b.fio.id));
     const horizontal = porta.face === 'cima' || porta.face === 'baixo';
     const comprimento = horizontal ? L : A;
     const naFace = usadas.filter((q) => q.face === porta.face);
