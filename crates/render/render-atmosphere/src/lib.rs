@@ -39,6 +39,7 @@ pub mod nishita_cpu;
 pub mod params;
 pub mod sky_gpu;
 pub mod solar;
+pub mod tables_disk_cache;
 pub mod tables_gpu;
 
 pub use gpu_params::SkyUniform;
