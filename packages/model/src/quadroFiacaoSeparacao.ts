@@ -29,6 +29,7 @@ const ENCONTROS_POR_FIO = 3000;
 const FOLGA_MM = 0.5;
 const CELULA_MM = 8;
 const PASSADAS = 30;
+const ALISAMENTOS = 2;
 /** Junto do terminal comum os condutores têm de se encontrar. */
 const JUNTO_DO_TERMINAL_MM = 8;
 
@@ -192,8 +193,13 @@ export function separarNoEspaco(fios: readonly FioParaSeparar[]): Array<Readonly
       a.y[k] = nivelY(Math.floor(estado / R) % NIVEIS);
       estado = de[estado]!;
     }
-    a.y[0] = a.original[0]!;
-    a.y[n - 1] = a.original[n - 1]!;
+    // Alisa só o que foi mudado (quina em tubo fino aparece riscada). Feito já, para os outros verem a forma final.
+    let mudanca = a.y.map((v, k) => (k === 0 || k === n - 1 ? 0 : v - a.original[k]!));
+    for (let volta = 0; volta < ALISAMENTOS; volta++) {
+      const antes = mudanca;
+      mudanca = antes.map((v, k) => (k === 0 || k === n - 1 ? 0 : (antes[k - 1]! + 2 * v + antes[k + 1]!) / 4));
+    }
+    a.y = a.original.map((v, k) => v + mudanca[k]!);
     mexidos.add(i);
   };
   for (let passada = 0; passada < PASSADAS && trabalho < TETO_DE_CUSTOS; passada++) {
@@ -207,8 +213,7 @@ export function separarNoEspaco(fios: readonly FioParaSeparar[]): Array<Readonly
     const a = am[i]!;
     const n = a.y.length;
     // Tira o serrilhado dos níveis e os pontos que sobram numa reta.
-    const y = Float64Array.from(a.y);
-    for (let k = 1; k + 1 < n; k++) y[k] = (a.y[k - 1]! + 2 * a.y[k]! + a.y[k + 1]!) / 4;
+    const y = a.y;
     const [ini, fim] = [f.pontos[0]!, f.pontos[f.pontos.length - 1]!];
     const out: P3[] = [[ini[0], ini[1], ini[2]]];
     let ancora = 0;
