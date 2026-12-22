@@ -47,15 +47,19 @@ describe('composição contínua do detalhamento: todo tipo de peça', () => {
     for (const f of formas) {
       // A legenda fecha a conta: C = a + b + … = total (anel: C = ø × π + sobra = total, com a soma entre parênteses).
       const textos = f.lista.labels.map((l) => l.text);
-      const anel = textos.map((t) => /^C = ø[\d.]+ × π [+-] (\d+) = (\d+) cm {2}\((\d+) \+ (\d+)\)/.exec(t)).find((m) => m);
+      const anel = textos.map((t) => /^C = ø[\d.]+ × π (?:\+ [\d.]+ \+ [\d.]+|[+-] \d+) = (\d+) cm {2}\((\d+) \+ (\d+)\)/.exec(t)).find((m) => m);
       if (anel) {
-        expect(Number(anel[3]) + Number(anel[4]), f.id).toBe(Number(anel[2]));
+        expect(Number(anel[2]) + Number(anel[3]), f.id).toBe(Number(anel[1]));
         continue;
       }
-      const soma = textos.find((t) => /^C = \d+(?: \+ \d+)* = \d+ cm/.test(t));
+      // Barra reta: um trecho só, sem soma a mostrar.
+      if (textos.some((t) => /^C = \d+ cm$/.test(t))) continue;
+      // Trecho com meio centímetro (lados iguais dividindo 1 cm) sai com a vírgula do idioma: 34,5.
+      const re = /^C = (\d+(?:[.,]5)?(?: \+ \d+(?:[.,]5)?)*) = (\d+) cm/;
+      const soma = textos.find((t) => re.test(t));
       expect(soma, f.id).toBeDefined();
-      const m = /^C = (\d+(?: \+ \d+)*) = (\d+) cm/.exec(soma!)!;
-      const parcelas = m[1]!.split(' + ').map(Number);
+      const m = re.exec(soma!)!;
+      const parcelas = m[1]!.split(' + ').map((v) => Number(v.replace(',', '.')));
       expect(parcelas.reduce((s, q) => s + q, 0), f.id).toBe(Number(m[2]));
     }
   });

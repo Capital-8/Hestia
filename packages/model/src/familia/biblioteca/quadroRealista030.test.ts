@@ -30,15 +30,15 @@ const QUADRO = 'fam_quadro_distribuicao_eletrico';
 
 /** Valores de referência escolhidos (mm), literais de teste, iguais à tabela do documento da família. */
 const REFERENCIA: ReadonlyArray<readonly [number, number, number, number, number, number]> = [
-  [4, 136, 221, 95, 1, 4],
-  [8, 200, 250, 95, 1, 8],
-  [12, 275, 210, 95, 1, 12],
-  [18, 380, 210, 95, 1, 18],
-  [24, 330, 360, 95, 2, 12],
-  [36, 330, 460, 95, 3, 12],
-  [54, 380, 460, 95, 3, 18],
-  [72, 380, 610, 95, 4, 18],
-  [96, 490, 610, 95, 4, 24],
+  [4, 202, 286, 108, 1, 4],
+  [8, 274, 286, 108, 1, 8],
+  [12, 346, 286, 108, 1, 12],
+  [18, 454, 286, 108, 1, 18],
+  [24, 346, 436, 108, 2, 12],
+  [36, 454, 436, 108, 2, 18],
+  [54, 454, 626, 108, 3, 18],
+  [72, 454, 776, 108, 4, 18],
+  [96, 562, 776, 108, 4, 24],
 ];
 
 const comp = (id: string, extra: Partial<Component> = {}): Omit<Component, 'order'> => ({
@@ -58,9 +58,9 @@ describe('quadro: parâmetros de montagem e módulos DIN', () => {
     const f = FAMILIA_QUADRO_ELETRICO;
     expect(f.tipos.map((t) => t.id)).toEqual(['dn20', 'dn25', 'dn32']);
     expect(f.ligacoes).toHaveLength(12);
-    expect(f.parametros.find((p) => p.id === 'L')!.padrao).toBe(400);
-    expect(f.parametros.find((p) => p.id === 'A')!.padrao).toBe(500);
-    expect(f.parametros.find((p) => p.id === 'P')!.padrao).toBe(120);
+    expect(f.parametros.find((p) => p.id === 'L')!.padrao).toBe(346);
+    expect(f.parametros.find((p) => p.id === 'A')!.padrao).toBe(286);
+    expect(f.parametros.find((p) => p.id === 'P')!.padrao).toBe(108);
     expect(f.parametros.find((p) => p.id === 'posicoes')!.padrao).toBe(12);
   });
 

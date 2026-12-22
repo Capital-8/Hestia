@@ -1,6 +1,8 @@
-import { createEmptyProject, ID_QUADRO_ELETRICO, makeWall, ProjectStore, type Component } from '@hestia/model';
+import { createEmptyProject, dimensoesBasicasDoQuadro, ID_QUADRO_ELETRICO, makeWall, ProjectStore, type Component } from '@hestia/model';
 import { describe, expect, it } from 'vitest';
+import { caixaDoComponente } from '../componentes/instancia.ts';
 import { comandosDoQuadro, planejarQuadroNaParede, proximoNomeDeQuadro } from './quadroEletrico.ts';
+import { faceDaParede } from './paredeEletrica.ts';
 
 /*
  * Quadro na parede (ficha M54): centro a 1500 mm pela nota, nome QD1, QD2..., posições, recusas e um passo de desfazer.
@@ -58,7 +60,19 @@ describe('M54: quadro na parede', () => {
     const comps = Object.values(s.project.elements).filter((e): e is Component => e.kind === 'component');
     expect(comps).toHaveLength(1);
     expect(comps[0]!.caixaId).toBeUndefined();
-    expect(comps[0]!.x).toBeCloseTo(2 + 0.2, 6);
+    const q = comps[0]!;
+    const dim = dimensoesBasicasDoQuadro(s.project, q);
+    const face = faceDaParede(s.project, 'w1', 'lv_0', 'esquerda');
+    if (!face.ok) throw new Error(face.motivo);
+    // A origem é um canto da frente: sobre a face, a meia largura do ponto clicado.
+    expect(q.x).toBeCloseTo(2 + dim.L / 2000, 6);
+    expect(q.y).toBeCloseTo(face.face.meia, 6);
+    // O volume desenhado fica centrado no clique e entra na parede sem atravessá-la; a frente sobra poucos milímetros.
+    const b = caixaDoComponente(s.project, q)!;
+    expect((b.min[0] + b.max[0]) / 2).toBeCloseTo(2, 2);
+    expect(b.max[1] - face.face.meia).toBeLessThan(0.01);
+    expect(b.min[1]).toBeCloseTo(face.face.meia - dim.P / 1000, 3);
+    expect(b.min[1]).toBeGreaterThan(-face.face.meia);
   });
 
   it('um Ctrl+Z desfaz o quadro e o nome', () => {

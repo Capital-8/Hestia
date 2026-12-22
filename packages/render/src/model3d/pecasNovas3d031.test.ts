@@ -215,7 +215,7 @@ describe('3D das peças novas: D5 a D9', () => {
     let sequencia = 0;
     for (const s of [1, 3, 5]) {
       const plano = planejarPontoNaParede(store.project, {
-        familiaId: 'fam_tomada_2p_t', paredeId: 'w1', nivelId: levelId, posicaoAoLongo: s, agrupar: false,
+        familiaId: 'fam_tomada_2p_t', paredeId: 'w1', nivelId: levelId, posicaoAoLongo: s, agrupar: false, separado: true,
         novoId: (prefixo) => `${prefixo}_${s}_${++sequencia}`,
       });
       expect(plano.ok).toBe(true);

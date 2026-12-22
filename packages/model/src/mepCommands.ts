@@ -42,9 +42,16 @@ function ligacaoDa(p: Project, c: Component, ligacaoId: string): Ligacao {
   return l;
 }
 
-/** Sistema a que a instância já pertence (o primeiro, em ordem de ligação), ou `undefined`. */
-function sistemaDaInstancia(c: Component): Id | undefined {
-  for (const cx of Object.values(c.ligacoes ?? {})) if (cx.sistemaId !== undefined) return cx.sistemaId;
+/** Sistema a que a instância já pertence pelas portas do domínio da conexão nova (ignora portas de outros domínios, como a água fria num vaso que também tem esgoto), ou `undefined`. */
+function sistemaDaInstancia(p: Project, c: Component, dominios: readonly string[]): Id | undefined {
+  const fam = p.componentFamilies?.[c.familyId];
+  for (const [portaId, cx] of Object.entries(c.ligacoes ?? {})) {
+    if (cx.sistemaId === undefined) continue;
+    const porta = fam?.ligacoes?.find((l) => l.id === portaId);
+    // Porta de domínio diferente da conexão nova não define o sistema dela.
+    if (porta !== undefined && !dominios.includes(porta.dominio)) continue;
+    return cx.sistemaId;
+  }
   return undefined;
 }
 
@@ -136,9 +143,11 @@ function conectar(p: Project, c: Extract<MepCommand, { type: 'connectComponents'
     throw new Error('Não é possível fundir sistemas de domínios diferentes.');
   }
 
-  // Sistema: o de `a` vira o de `b` quando diferem; sem nenhum, nasce um do domínio da ligação de `a`.
-  const sa = sistemaDaInstancia(a);
-  const sb = sistemaDaInstancia(b);
+  // Sistema: o de `a` vira o de `b` quando diferem; sem nenhum, nasce um do domínio da ligação de `a`. Num aparelho que
+  // serve dois sistemas (água fria e esgoto, por exemplo), só conta o sistema do domínio desta conexão.
+  const dominiosConexao = la.dominio === lb.dominio ? [la.dominio] : [la.dominio, lb.dominio];
+  const sa = sistemaDaInstancia(p, a, dominiosConexao);
+  const sb = sistemaDaInstancia(p, b, dominiosConexao);
   const sistemas = { ...(p.sistemasMep ?? {}) };
   if (sa !== undefined && !sistemas[sa]) throw new Error('Sistema de MEP inexistente: ' + sa);
   if (sb !== undefined && !sistemas[sb]) throw new Error('Sistema de MEP inexistente: ' + sb);

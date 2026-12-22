@@ -15,7 +15,7 @@ import {
 } from './index.ts';
 
 /*
- * Porta articulada e espelho interno do quadro de distribuição (ficha elet-quadro-porta): parâmetros, valores padrão,
+ * Porta articulada do quadro de distribuição (ficha elet-quadro-porta): parâmetros, valores padrão,
  * corpo da porta com origem na dobradiça e rotação por expressão, colisão simples do giro com parede/piso.
  */
 
@@ -52,23 +52,10 @@ describe('quadro: porta articulada — parâmetros e corpo', () => {
     const trans = f.parametros.find((p) => p.id === 'portaTransparente')!;
     expect(trans.tipo).toBe('booleano');
     expect(trans.padrao).toBe(false);
-    expect(f.parametros.find((p) => p.id === 'L')!.padrao).toBe(400);
-    expect(f.parametros.find((p) => p.id === 'A')!.padrao).toBe(500);
-    expect(f.parametros.find((p) => p.id === 'P')!.padrao).toBe(120);
+    expect(f.parametros.find((p) => p.id === 'L')!.padrao).toBe(346);
+    expect(f.parametros.find((p) => p.id === 'A')!.padrao).toBe(286);
+    expect(f.parametros.find((p) => p.id === 'P')!.padrao).toBe(108);
     expect(validarFamilia(f).filter((p) => p.nivel === 'erro')).toEqual([]);
-  });
-
-  it('expõe ângulo do espelho (0–100) e lado do espelho (lateral|superior)', () => {
-    const f = FAMILIA_QUADRO_ELETRICO;
-    const ang = f.parametros.find((p) => p.id === 'anguloEspelho')!;
-    expect(ang.tipo).toBe('numero');
-    expect(ang.padrao).toBe(0);
-    expect(ang.min).toBe(0);
-    expect(ang.max).toBe(100);
-    const lado = f.parametros.find((p) => p.id === 'ladoEspelho')!;
-    expect(lado.tipo).toBe('enum');
-    expect(lado.padrao).toBe('lateral');
-    expect(lado.opcoes!.map((o) => o.valor)).toEqual(['lateral', 'superior']);
   });
 
   it('o corpo da porta tem origem na dobradiça e rotação em Z por expressão do ângulo', () => {
@@ -78,21 +65,16 @@ describe('quadro: porta articulada — parâmetros e corpo', () => {
     expect(porta.quadro.origem[0]).toContain('ladoDobradica');
     expect(porta.quadro.rotacao![2]).toContain('anguloPorta');
     expect(porta.quadro.rotacao![2]).toContain('ladoDobradica');
-    const espelho = corpos.find((c) => c.id === 'espelhoRecortes')!;
-    expect(espelho).toBeTruthy();
-    expect(espelho.quadro.origem[0]).toContain('ladoEspelho');
-    expect(espelho.quadro.origem[2]).toContain('ladoEspelho');
-    expect(espelho.quadro.rotacao!.join(' ')).toContain('anguloEspelho');
     const dobradicas = corpos.filter((c) => c.id.startsWith('dobradica'));
     expect(dobradicas.length).toBeGreaterThanOrEqual(2);
     expect(dobradicas.length).toBeLessThanOrEqual(3);
   });
 
   it('lê os valores efetivos da instância e abre 90° no modo legado mostrarInterior', () => {
-    const { p, c } = projetoCom({ anguloPorta: 60, ladoDobradica: 'direita', portaTransparente: true, anguloEspelho: 40, ladoEspelho: 'superior' });
+    const { p, c } = projetoCom({ anguloPorta: 60, ladoDobradica: 'direita', portaTransparente: true });
     expect(valoresDaPortaDoQuadro(p, c)).toMatchObject({
       anguloPorta: 60, anguloEfetivo: 60, ladoDobradica: 'direita', portaTransparente: true,
-      anguloEspelho: 40, ladoEspelho: 'superior', mostrarInterior: false, L: 400, A: 500, P: 120,
+      mostrarInterior: false, L: 346, A: 286, P: 108,
     });
     const legado = projetoCom({ mostrarInterior: true });
     expect(valoresDaPortaDoQuadro(legado.p, legado.c)).toMatchObject({ anguloPorta: 0, anguloEfetivo: 90, mostrarInterior: true });

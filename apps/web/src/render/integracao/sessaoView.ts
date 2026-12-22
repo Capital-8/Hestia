@@ -680,6 +680,7 @@ export class IntegracaoRenderView {
       up: { ...k.camera.up },
       fovY: k.camera.fovY,
       ...(k.hour !== undefined ? { hour: k.hour } : {}),
+      ...(k.date !== undefined ? { date: k.date } : {}),
       easing: (k.easing ?? 'ease-in-out') as 'ease-in-out' | 'ease-in' | 'ease-out' | 'linear',
       smoothStartStop: true,
       transition: k.transition,

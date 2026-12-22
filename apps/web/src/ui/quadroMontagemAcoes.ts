@@ -167,7 +167,7 @@ export function moverModuloDoQuadro(store: ProjectStore, quadroId: Id, moduloId:
     const atuais = c.modulos ?? [];
     const alvo = atuais.find((m) => m.id === moduloId);
     if (!alvo) return { ok: false, codigo: 'inexistente', mensagem: `Módulo inexistente no quadro: ${moduloId}` };
-    if (ehModuloDePotencia(alvo.tipo)) return { ok: false, codigo: 'quadro-potencia-posicao', mensagem: 'A caixa moldada ocupa posição de potência no espelho; edite a posição x/z do módulo.' };
+    if (ehModuloDePotencia(alvo.tipo)) return { ok: false, codigo: 'quadro-potencia-posicao', mensagem: 'A caixa moldada ocupa posição de potência na placa de montagem; edite a posição x/z do módulo.' };
     const d = dimensoesMontagemDoQuadro(store.project, c);
     const check = podeColocarModulo(atuais, { tipo: alvo.tipo, polos: alvo.polos, trilho, slot, ...(alvo.fusivel !== undefined ? { fusivel: alvo.fusivel } : {}) }, d, alvo.id);
     if (!check.ok) return check;
@@ -289,7 +289,7 @@ export function apagarModuloDoQuadro(store: ProjectStore, quadroId: Id, moduloId
   }
 }
 
-/** Move a caixa moldada para uma posição de potência (x, z em mm do espelho); valida caber e não sobrepor. */
+/** Move a caixa moldada para uma posição de potência (x, z em mm da placa de montagem); valida caber e não sobrepor. */
 export function moverModuloPotencia(store: ProjectStore, quadroId: Id, moduloId: Id, x: number, z: number): ResultadoPosicaoModulo {
   try {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return { ok: false, codigo: 'quadro-potencia-posicao', mensagem: 'A posição de potência precisa de x e z numéricos (mm).' };

@@ -30,7 +30,7 @@ function cena(tubo: string, paredes: Paredes): ProjectStore {
 }
 
 function ponto(store: ProjectStore, familiaId: string, parede: string, aoLongo: number): Component {
-  const plano = planejarPontoNaParede(store.project, { familiaId, paredeId: parede, nivelId: 'lv_0', posicaoAoLongo: aoLongo, agrupar: false, novoId: ids });
+  const plano = planejarPontoNaParede(store.project, { familiaId, paredeId: parede, nivelId: 'lv_0', posicaoAoLongo: aoLongo, agrupar: false, separado: true, novoId: ids });
   expect(plano.ok).toBe(true);
   store.transaction('Ponto elétrico', () => comandosDoPlano(plano).forEach((c) => store.exec(c)));
   return store.project.elements[plano.dispositivoId!] as Component;

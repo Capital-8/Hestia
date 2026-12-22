@@ -101,7 +101,7 @@ describe('terreno no corte: operações de desenho', () => {
     const st = new ProjectStore(p);
     st.exec({ type: 'updateTerrain', id: 'tn_t2', patch: { materialId: 'mat_concreto' } });
     const com = buildSectionDrawList(entrada(st.project, secao()));
-    expect(com.fills[0]!.hatch?.kind).toBe('cross');
+    expect(com.fills[0]!.hatch?.kind).toBe('concrete');
   });
 
   it('o corpo cortado usa a cor do SOLO do tipo (não a da superfície); sem solo no tipo, a da superfície', () => {

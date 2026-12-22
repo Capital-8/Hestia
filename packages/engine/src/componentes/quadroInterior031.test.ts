@@ -19,8 +19,7 @@ import { resolverComponente } from './instancia.ts';
 
 /*
  * Ficha elet-fix-quadro-interior: o interior do quadro precisa ser gerado no lugar certo e não ficar atrás de uma
- * tampa fechada. Cobre a correção do espelho no modo legado `mostrarInterior` e o deslocamento da fiação física
- * (hInst − A / 2 e montagem) somado às rotas no plano do espelho.
+ * tampa fechada. Cobre o deslocamento da fiação física (hInst − A / 2 e montagem) somado às rotas no plano dos módulos.
  */
 
 type Corpos = NonNullable<ReturnType<typeof resolverComponente>['corpos']>;
@@ -69,7 +68,7 @@ function projetoComAutoMontagem(): { p: Project; qd: Component; auto: ReturnType
   const qdBase: Component = {
     id: 'qd', kind: 'component', familyId: ID_QUADRO_ELETRICO, typeId: 'dn20', levelId: 'lv_0', order: 1,
     x: 4.2, y: 5.908, z: 0, rotation: 0, mirrored: false, mark: 'QD1',
-    values: { modulosDIN: 24, L: 330, A: 360, P: 95, posicoes: 24, mostrarInterior: true, espelhoInterno: false },
+    values: { modulosDIN: 24, L: 330, A: 360, P: 95, posicoes: 24, mostrarInterior: true },
     trilhosQuadro: TRILHOS_24,
     hospedeiro: { tipo: 'parede', id: 'w1', lado: 'esquerda', aoLongo: 3.8, profundidadeMm: 0 },
   };
@@ -121,10 +120,6 @@ describe('quadro: interior 24 DIN com auto-montagem de 10 circuitos', () => {
     expect(corpos.some((c) => c.id === 'caixaParede')).toBe(true);
     expect(corpos.some((c) => c.id === 'fundoCaixa')).toBe(true);
 
-    // Modo legado mostrarInterior: o espelho abre (não é uma tampa fechada na frente dos módulos).
-    const espelho = corpos.find((c) => c.id === 'espelhoRecortes')!;
-    expect(espelho).toBeDefined();
-    expect(bboxMm([espelho]).min[1]).toBeLessThan(-200);
     const porta = corpos.find((c) => c.id === 'portaAberta')!;
     expect(bboxMm([porta]).min[1]).toBeLessThan(-300);
 
@@ -189,15 +184,12 @@ describe('quadro: interior 24 DIN com auto-montagem de 10 circuitos', () => {
     expect(bf.min[1]).toBeGreaterThan(0);
     expect(bf.max[1]).toBeLessThan(96);
 
-    // Fluxo dos 10 circuitos: cabos coloridos dos bornes até as entradas de topo (cota até hInst + A / 2 = 1680 mm).
+    // Fluxo: os circuitos que a fiação física já desenha não ganham cabo repetido; sobra só o cx4, sem ligação.
     const fluxo = corpos.filter((c) => c.id.startsWith('qfluxo_int_'));
-    expect(fluxo).toHaveLength(30);
+    expect(fluxo.map((c) => c.id).sort()).toEqual(['qfluxo_int_cx4_fase', 'qfluxo_int_cx4_neutro', 'qfluxo_int_cx4_terra']);
     const bfluxo = bboxMm(fluxo);
     expect(bfluxo.max[2]).toBeGreaterThan(1670);
     expect(bfluxo.min[2]).toBeGreaterThan(1300);
-    expect(corpos.some((c) => c.id === 'qfluxo_int_cx1_fase')).toBe(true);
-    expect(corpos.some((c) => c.id === 'qfluxo_int_cx1_neutro')).toBe(true);
-    expect(corpos.some((c) => c.id === 'qfluxo_int_cx1_terra')).toBe(true);
   });
 
   it('na montagem sobrepor a fiação física acompanha o recuo em Y da caixa', () => {

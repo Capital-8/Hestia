@@ -19,7 +19,7 @@ describe('corte da piscina: sólidos e água', () => {
   it('a caixa corta com hachura de concreto armado e a água com hachura própria', () => {
     const s = sectionOfPool(proj(pool()), pool(), { a: { x: -5, y: 0 }, b: { x: 5, y: 0 }, depth: 4 });
     expect(s.cut.filter((c) => c.kind === 'wall' || c.kind === 'floor').every((c) => c.hatch === 'rcConcrete')).toBe(true);
-    expect(s.cut.find((c) => c.kind === 'water')!.hatch).toBe('eps');
+    expect(s.cut.find((c) => c.kind === 'water')!.hatch).toBe('water');
   });
   it('a água fica só dentro da caixa, até o nível d’água (-0,15) e sem o banco', () => {
     const p = pool({ internals: [{ id: 'b', kind: 'bench', side: 'left', width: 3, length: 0.5, depth: 0.4 }] });

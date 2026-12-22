@@ -1,11 +1,13 @@
 import {
   barrasDoElemento,
   posicoesComBarrasDoElemento,
+  chavePosicaoBarra,
   type ArmaduraBarra,
   type ElementoEstrutural,
   type PosicaoBarra,
   type Project,
 } from '@hestia/model';
+import { tituloDeIguais } from './iguais.ts';
 import type { Vec2 } from '@hestia/geom';
 import type { Lang } from '../i18n.ts';
 import type { PerfilCor } from './estilo.ts';
@@ -30,18 +32,20 @@ export interface BarraLocal {
 export interface GrupoBarras {
   posicao: PosicaoBarra;
   barras: BarraLocal[];
+  /** A barra representativa da posição na tabela: dá a cor dela em todos os desenhos. */
+  representante?: ArmaduraBarra;
 }
 
 export interface BaseElemento {
   marca: string;
+  /** Marca do título dos desenhos (com as peças iguais). */
+  tituloMarca: string;
   barras: BarraLocal[];
   grupos: GrupoBarras[];
   lang: Lang;
   perfil: PerfilCor;
   avisos: string[];
 }
-
-const assinatura = (b: { bitolaMm: number; comprimentoM: number; papel: string }): string => `${b.papel}|${b.bitolaMm}|${b.comprimentoM.toFixed(4)}`;
 
 /** Quadro local de um elemento em planta: origem em `at` (mais a excentricidade), eixos girados pela rotação. */
 export function quadroPlanta(at: Vec2, rotacao: number, z0: number, excentricidade: Vec2 = { x: 0, y: 0 }): (p: readonly [number, number, number]) => PontoLocal {
@@ -59,20 +63,21 @@ export function montarBase(project: Project, elemento: ElementoEstrutural, marca
   const avisos: string[] = [];
   const pos = posicoesComBarrasDoElemento(project, elemento);
   if (pos.length === 0) avisos.push('sem-armadura');
-  const porAssinatura = new Map<string, BarraLocal[]>();
+  // Cada posição é dona exatamente das barras da sua chave (a mesma da tabela): posições de mesmo comprimento e forma
+  // diferente não misturam barras.
+  const porChave = new Map<string, BarraLocal[]>();
   for (const b of barras) {
-    const k = assinatura(b.barra);
-    const l = porAssinatura.get(k);
+    const k = chavePosicaoBarra(b.barra);
+    const l = porChave.get(k);
     if (l) l.push(b);
-    else porAssinatura.set(k, [b]);
+    else porChave.set(k, [b]);
   }
   const grupos: GrupoBarras[] = [];
   for (const { posicao, barra } of pos) {
-    if (!barra) continue;
-    const g = porAssinatura.get(assinatura(barra));
-    if (g && g.length > 0) grupos.push({ posicao, barras: g });
+    const g = porChave.get(posicao.chave);
+    if (g && g.length > 0) grupos.push({ posicao, barras: g, ...(barra ? { representante: barra } : {}) });
   }
-  return { marca, barras, grupos, lang: opcoes.lang ?? project.lang ?? 'pt', perfil: opcoes.perfil ?? 'mono', avisos };
+  return { marca, tituloMarca: tituloDeIguais(marca, opcoes.marcasIguais), barras, grupos, lang: opcoes.lang ?? project.lang ?? 'pt', perfil: opcoes.perfil ?? 'mono', avisos };
 }
 
 /** Altura média (z) de uma barra local. */

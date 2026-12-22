@@ -290,14 +290,14 @@ describe('módulos DIN: dimensões, alavanca, bornes e cores', () => {
     expect(corDoMaterial(corpos.find((q) => q.id === 'barramentoNeutro')?.material)).toBe(CORES.barraNeutro);
     expect(corDoMaterial(corpos.find((q) => q.id === 'barramentoTerra')?.material)).toBe(CORES.barraTerra);
     const listras = corpos.filter((q) => q.id === 'barramentoTerraFaixas');
-    expect(listras.length).toBe(11);
+    expect(listras.length).toBe(10);
     for (const l of listras) expect(corDoMaterial(l.material)).toBe(CORES.barraTerraFaixa);
-    expect(corpos.filter((q) => q.id === 'terminaisNeutro')).toHaveLength(12);
+    expect(corpos.filter((q) => q.id === 'terminaisNeutro')).toHaveLength(11);
     for (const t of corpos.filter((q) => q.id === 'terminaisNeutro' || q.id === 'terminaisTerra')) {
       expect(corDoMaterial(t.material)).toBe(CORES.latao);
     }
-    expect(corpos.filter((q) => q.id === 'parafusosNeutro')).toHaveLength(12);
-    expect(corpos.filter((q) => q.id === 'parafusosTerra')).toHaveLength(12);
+    expect(corpos.filter((q) => q.id === 'parafusosNeutro')).toHaveLength(11);
+    expect(corpos.filter((q) => q.id === 'parafusosTerra')).toHaveLength(11);
     const fasesEsperadas: Record<string, string> = {
       R: CORES.faseVermelho, S_branco: CORES.faseBranco, S_preto: CORES.fasePreto, T_marrom: CORES.faseMarrom, T_azul: CORES.faseAzul,
     };

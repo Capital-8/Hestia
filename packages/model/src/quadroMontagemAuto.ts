@@ -207,7 +207,7 @@ export function gerarAutoMontagem(p: Project, quadroId: Id, opcoes: { usarCaixaM
     const ocupados = dispostos.map((x) => ({ x: x.xInicioMm, z: x.zCentroMm - x.alturaMm / 2, largura: x.larguraMm, altura: x.alturaMm }));
     const pos = posicaoLivreParaPotencia(d, dim.larguraMm, dim.alturaMm, ocupados);
     if (!pos.ok) {
-      avisos.push(`O disjuntor de caixa moldada como geral não coube no espelho (${dim.larguraMm} × ${dim.alturaMm} mm); escolha uma posição de potência ou aumente o quadro.`);
+      avisos.push(`O disjuntor de caixa moldada como geral não coube na placa de montagem (${dim.larguraMm} × ${dim.alturaMm} mm); escolha uma posição de potência ou aumente o quadro.`);
       continue;
     }
     comPotenciaSegura.push({ ...m, posicaoPotenciaMm: { x: pos.x, z: pos.z } });

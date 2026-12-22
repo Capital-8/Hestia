@@ -113,8 +113,8 @@ describe('revisão 031: remoção e duplicação de trilhos', () => {
   it('duplica trilho só dentro da caixa e a 143 mm dos existentes, sem esmagar contra o teto', () => {
     const { p, c } = projetoCom({}, { modulosDIN: 24 });
     const dim = dimensoesBasicasDoQuadro(p, c);
-    expect(dim.L).toBe(330);
-    expect(dim.A).toBe(360);
+    expect(dim.L).toBe(346);
+    expect(dim.A).toBe(436);
 
     // Dois trilhos ocupando as faixas válidas: não há onde duplicar.
     expect(duplicarTrilhoQuadro([trilho('t1', 280), trilho('t2', 130)], 't1', dim)).toBeNull();

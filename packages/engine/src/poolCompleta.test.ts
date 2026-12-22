@@ -115,7 +115,7 @@ describe('corte', () => {
   it('água com hachura e degraus no corte; elevada aparece na elevação', () => {
     const pool = piscina({ topOffset: 2, params: { center: { x: 0, y: 0 }, width: 4, length: 8 }, internals: [{ id: 'k', kind: 'bench', side: 'left', width: 3, length: 0.5, depth: 0.4 }] });
     const s = sectionOfPool(projeto(pool), pool, { a: { x: -5, y: 0 }, b: { x: 5, y: 0 }, depth: 5 });
-    expect(s.cut.find((c) => c.kind === 'water')!.hatch).toBe('eps');
+    expect(s.cut.find((c) => c.kind === 'water')!.hatch).toBe('water');
     expect(s.cut.some((c) => c.kind === 'internal')).toBe(true);
     const e = sectionOfPool(projeto(pool), pool, { a: { x: -5, y: -9 }, b: { x: 5, y: -9 }, depth: 20 });
     expect(e.beyond.length).toBeGreaterThan(0);

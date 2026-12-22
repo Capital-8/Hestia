@@ -144,8 +144,17 @@ fn registrar_ociosa_gpu(perfil: &mut PerfilVideo, quadros: &mut [QuadroVideoPerf
     }
 }
 
-fn prepare_frame_settings(base_settings: &CoreSettings, hour: Option<f64>, focus_distance_m: Option<f64>, aperture_f_stop: Option<f64>) -> CoreSettings {
+fn prepare_frame_settings(
+    base_settings: &CoreSettings,
+    hour: Option<f64>,
+    date: Option<&str>,
+    focus_distance_m: Option<f64>,
+    aperture_f_stop: Option<f64>,
+) -> CoreSettings {
     let mut frame_settings = base_settings.clone();
+    if let Some(d) = date {
+        frame_settings.atmosphere.date = d.to_owned();
+    }
     if let Some(h) = hour {
         frame_settings.atmosphere.time_of_day = h;
     }
@@ -270,7 +279,13 @@ fn run_sequential_loop(
             (f64::from(frame_idx) / f64::from(request.path.fps)).min(request.path.duration_seconds)
         };
         let sample_state = interpolate_video_frame(&request.path, base_camera, time_s);
-        let frame_settings = prepare_frame_settings(base_settings, sample_state.hour, sample_state.focus_distance_m, sample_state.aperture_f_stop);
+        let frame_settings = prepare_frame_settings(
+            base_settings,
+            sample_state.hour,
+            sample_state.date.as_deref(),
+            sample_state.focus_distance_m,
+            sample_state.aperture_f_stop,
+        );
         let sun = render_atmosphere::astronomy::CelestialState::from_settings(&frame_settings).sun.dir_world;
         let cur_sig = crate::video_reuse::VideoFrameSignature::from_camera(
             request.output.width,
@@ -753,7 +768,13 @@ fn run_parallel_pipeline_loop(
                     (f64::from(frame_idx) / f64::from(request.path.fps)).min(request.path.duration_seconds)
                 };
                 let sample_state = interpolate_video_frame(&request.path, base_camera, time_s);
-                let frame_settings = prepare_frame_settings(base_settings, sample_state.hour, sample_state.focus_distance_m, sample_state.aperture_f_stop);
+                let frame_settings = prepare_frame_settings(
+            base_settings,
+            sample_state.hour,
+            sample_state.date.as_deref(),
+            sample_state.focus_distance_m,
+            sample_state.aperture_f_stop,
+        );
                 let sun = render_atmosphere::astronomy::CelestialState::from_settings(&frame_settings).sun.dir_world;
                 let cur_sig = crate::video_reuse::VideoFrameSignature::from_camera(
                     request.output.width,
@@ -1370,6 +1391,7 @@ mod tests {
                         up: Some(Vec3 { x: 0.0, y: 0.0, z: 1.0 }),
                         fov_y: 1.0,
                         hour: Some(10.0),
+                        date: None,
                         easing: "ease-in-out".to_owned(),
                         smooth_start_stop: true,
                         transition: Some(VideoTransition::Smooth),
@@ -1384,6 +1406,7 @@ mod tests {
                         up: Some(Vec3 { x: 0.0, y: 0.0, z: 1.0 }),
                         fov_y: 1.0,
                         hour: Some(16.0),
+                        date: None,
                         easing: "ease-in-out".to_owned(),
                         smooth_start_stop: true,
                         transition: Some(VideoTransition::Smooth),

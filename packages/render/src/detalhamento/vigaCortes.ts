@@ -3,6 +3,7 @@ import { beamProfileRingSZ, type ArmaduraBarra } from '@hestia/model';
 import { ESTILO_DESENHO_DETALHAMENTO, textoBitola, textoCota, larguraTextoMm } from './estilo.ts';
 import { chamadaDaPosicao } from './chamadas.ts';
 import { desenharEstriboDesdobrado } from './formaEstribo.ts';
+import { cotasDoEstribo, formaDaPosicao } from './formaTrechos.ts';
 import { Pincel } from './pincel.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
 import type { DesenhoDetalhe } from './tipos.ts';
@@ -18,11 +19,13 @@ interface Ponto {
   raio: number;
   pele: boolean;
   neg: boolean;
+  numero: number | undefined;
 }
 
 interface LinhaLegenda {
   n: number;
   bitolaMm: number;
+  numero: number | undefined;
   hMedia: number;
   xDireita: number;
   pele: boolean;
@@ -35,7 +38,7 @@ function pontosNoCorte(c: ContextoViga, s: number): Ponto[] {
     if (papel === 'estribo' || papel === 'estriboVertical') continue;
     const x = cruzamentoNoCorte(b, s);
     if (!x) continue;
-    out.push({ x: -x.n, h: x.h, bitolaMm: b.barra.bitolaMm, raio: barraRaio(b.barra), pele: papel === 'pele', neg: ehNegativa(c, b.barra, b.pts.map((q) => q.s)) });
+    out.push({ x: -x.n, h: x.h, bitolaMm: b.barra.bitolaMm, raio: barraRaio(b.barra), pele: papel === 'pele', neg: ehNegativa(c, b.barra, b.pts.map((q) => q.s)), numero: c.numeros.get(b.barra) });
   }
   return out;
 }
@@ -58,7 +61,7 @@ const barraRaio = (b: ArmaduraBarra): number => b.raioM ?? b.bitolaMm / 2000;
 function agruparLegenda(pts: readonly Ponto[]): LinhaLegenda[] {
   const grupos: Ponto[][] = [];
   for (const p of [...pts].sort((a, b) => b.h - a.h)) {
-    const g = grupos.find((gr) => gr[0]!.pele === p.pele && gr[0]!.bitolaMm === p.bitolaMm && (p.pele || Math.abs(gr[0]!.h - p.h) < 0.012));
+    const g = grupos.find((gr) => gr[0]!.pele === p.pele && gr[0]!.bitolaMm === p.bitolaMm && gr[0]!.numero === p.numero && (p.pele || Math.abs(gr[0]!.h - p.h) < 0.012));
     if (g) g.push(p);
     else grupos.push([p]);
   }
@@ -66,6 +69,7 @@ function agruparLegenda(pts: readonly Ponto[]): LinhaLegenda[] {
     .map((g) => ({
       n: g.length,
       bitolaMm: g[0]!.bitolaMm,
+      numero: g[0]!.numero,
       hMedia: g.reduce((a, q) => a + q.h, 0) / g.length,
       xDireita: Math.max(...g.map((q) => q.x + q.raio)),
       pele: g[0]!.pele,
@@ -118,7 +122,7 @@ export function desenharCorte(c: ContextoViga, corte: CorteViga): DesenhoDetalhe
   for (const l of linhas) {
     const yTxt = Math.min(l.hMedia, yAnterior - passo);
     yAnterior = yTxt;
-    const rot = `${l.n} ${textoBitola(l.bitolaMm, c.lang)}${l.pele ? ` (${tx(c.lang, 'pele')})` : ''}`;
+    const rot = `${l.n} ${l.numero ? `N${l.numero} ` : ''}${textoBitola(l.bitolaMm, c.lang)}${l.pele ? ` (${tx(c.lang, 'pele')})` : ''}`;
     const cotovelo = Math.max(l.xDireita, maxX) + p.m(3);
     p.linha('lider', [{ x: l.xDireita + p.m(0.4), y: l.hMedia }, { x: cotovelo, y: l.hMedia }, { x: xTexto - p.m(1), y: yTxt }]);
     p.texto({ x: xTexto, y: yTxt - p.m(E.texto.corpoMm * 0.37) }, rot);
@@ -132,15 +136,8 @@ export function desenharCorte(c: ContextoViga, corte: CorteViga): DesenhoDetalhe
     const barra = est.barra.barra;
     const gancho = barra.ganchos?.[0];
     const caminho = est.barra.pts.map((q) => ({ x: -q.n, y: q.h }));
-    const r = desenharEstriboDesdobrado(
-      p,
-      caminho,
-      cx,
-      yAbaixo,
-      { larguraMm: forma.cotasMm[0] ?? 0, alturaMm: forma.cotasMm[1] ?? 0, anguloGancho: gancho?.anguloGraus ?? 0 },
-      (gancho?.comprimentoRetoM ?? 0) * 1000,
-      c.lang,
-    );
+    const cotas = cotasDoEstribo(formaDaPosicao(barra, est.e.posicao.comprimentoUnitarioCm), forma.cotasMm[0] ?? 0, forma.cotasMm[1] ?? 0);
+    const r = desenharEstriboDesdobrado(p, caminho, cx, yAbaixo, { cotas, anguloGancho: gancho?.anguloGraus ?? 0, lang: c.lang, ...(gancho ? { raioM: gancho.raioDobraM, retoM: gancho.comprimentoRetoM } : {}) });
     const chamada = chamadaDaPosicao(est.e.posicao, c.lang, est.n, espacamentoNominalCm(est.zona, est.e.posicao.espacamentoCm));
     p.texto({ x: cx, y: r.yMin - p.m(E.texto.corpoMm * 0.8) }, chamada, { center: true });
     yAbaixo = r.yMin;

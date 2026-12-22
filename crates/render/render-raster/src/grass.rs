@@ -365,19 +365,31 @@ pub fn generate_grass_blades(cache: &GrassFieldCache, camera_pos: [f32; 3], max_
 
     // Primeira passagem: estima contagem total dentro do raio para respeitar `max_blades` uniformemente.
     let mut expected_total = 0.0_f32;
-    let mut active_surfs: Vec<(usize, f32)> = Vec::new();
+    let cam_min_x = camera_pos[0] - r_lim;
+    let cam_max_x = camera_pos[0] + r_lim;
+    let cam_min_y = camera_pos[1] - r_lim;
+    let cam_max_y = camera_pos[1] + r_lim;
+    let mut active_surfs: Vec<(usize, f32, f32, f32, f32, f32, bool)> = Vec::new();
     for (i, s) in cache.surfaces.iter().enumerate() {
-        let min_x = s.p0[0].min(s.p1[0]).min(s.p2[0]) - r_lim;
-        let max_x = s.p0[0].max(s.p1[0]).max(s.p2[0]) + r_lim;
-        let min_y = s.p0[1].min(s.p1[1]).min(s.p2[1]) - r_lim;
-        let max_y = s.p0[1].max(s.p1[1]).max(s.p2[1]) + r_lim;
-        if camera_pos[0] < min_x || camera_pos[0] > max_x || camera_pos[1] < min_y || camera_pos[1] > max_y {
+        let tri_min_x = s.p0[0].min(s.p1[0]).min(s.p2[0]);
+        let tri_max_x = s.p0[0].max(s.p1[0]).max(s.p2[0]);
+        let tri_min_y = s.p0[1].min(s.p1[1]).min(s.p2[1]);
+        let tri_max_y = s.p0[1].max(s.p1[1]).max(s.p2[1]);
+        let ov_min_x = tri_min_x.max(cam_min_x);
+        let ov_max_x = tri_max_x.min(cam_max_x);
+        let ov_min_y = tri_min_y.max(cam_min_y);
+        let ov_max_y = tri_max_y.min(cam_max_y);
+        if ov_max_x <= ov_min_x || ov_max_y <= ov_min_y {
             continue;
         }
-        let target = s.area * GRASS_BASE_BLADES_PER_M2 * s.params.density.clamp(0.1, 2.0);
+        let tri_box_area = ((tri_max_x - tri_min_x) * (tri_max_y - tri_min_y)).max(1e-4);
+        let ov_area = (ov_max_x - ov_min_x) * (ov_max_y - ov_min_y);
+        let overlap_frac = (ov_area / tri_box_area).clamp(0.0, 1.0);
+        let eff_area = s.area * overlap_frac;
+        let target = eff_area * GRASS_BASE_BLADES_PER_M2 * s.params.density.clamp(0.1, 2.0);
         if target >= 0.5 {
             expected_total += target;
-            active_surfs.push((i, target));
+            active_surfs.push((i, target, ov_min_x, ov_max_x, ov_min_y, ov_max_y, overlap_frac < 0.75));
         }
     }
     let budget_scale = if expected_total > max_blades as f32 {
@@ -386,7 +398,7 @@ pub fn generate_grass_blades(cache: &GrassFieldCache, camera_pos: [f32; 3], max_
         1.0
     };
 
-    for (surf_idx, raw_count) in active_surfs {
+    for (surf_idx, raw_count, ov_min_x, ov_max_x, ov_min_y, ov_max_y, use_clipped_sampling) in active_surfs {
         let s = &cache.surfaces[surf_idx];
         let count = ((raw_count * budget_scale).round() as usize).min(max_blades.saturating_sub(out.len()));
         if count == 0 {
@@ -398,18 +410,53 @@ pub fn generate_grass_blades(cache: &GrassFieldCache, camera_pos: [f32; 3], max_
         let bend_base = s.params.curvature.clamp(0.0, 1.0);
         let dry_ratio = s.params.dry_ratio.clamp(0.0, 1.0);
 
-        for k in 0..count {
+        let e0x = s.p1[0] - s.p0[0];
+        let e0y = s.p1[1] - s.p0[1];
+        let e1x = s.p2[0] - s.p0[0];
+        let e1y = s.p2[1] - s.p0[1];
+        let det = e0x * e1y - e1x * e0y;
+        let inv_det = if det.abs() > 1e-8 { 1.0 / det } else { 0.0 };
+        let attempts_max = if use_clipped_sampling {
+            count.saturating_mul(3).max(count)
+        } else {
+            count
+        };
+        let mut emitted = 0_usize;
+
+        for k in 0..attempts_max {
+            if emitted >= count {
+                break;
+            }
             let h0 = hash_u32(seed_base ^ (k as u32).wrapping_mul(1_597_334_677));
             let r1 = hash01(h0);
             let r2 = hash01(h0 ^ 0x68e3_1da4);
-            let sr1 = r1.sqrt();
-            let u = 1.0 - sr1;
-            let v = r2 * sr1;
-            let w = 1.0 - u - v;
-
-            let wx = s.p0[0] * w + s.p1[0] * u + s.p2[0] * v;
-            let wy = s.p0[1] * w + s.p1[1] * u + s.p2[1] * v;
-            let wz = s.p0[2] * w + s.p1[2] * u + s.p2[2] * v;
+            let (wx, wy, wz, w, u, v) = if use_clipped_sampling {
+                if inv_det == 0.0 {
+                    break;
+                }
+                let wx = ov_min_x + r1 * (ov_max_x - ov_min_x);
+                let wy = ov_min_y + r2 * (ov_max_y - ov_min_y);
+                let rx = wx - s.p0[0];
+                let ry = wy - s.p0[1];
+                let u = (rx * e1y - ry * e1x) * inv_det;
+                let v = (e0x * ry - e0y * rx) * inv_det;
+                let w = 1.0 - u - v;
+                if w < 0.0 || u < 0.0 || v < 0.0 {
+                    continue;
+                }
+                let wz = s.p0[2] * w + s.p1[2] * u + s.p2[2] * v;
+                (wx, wy, wz, w, u, v)
+            } else {
+                let sr1 = r1.sqrt();
+                let u = 1.0 - sr1;
+                let v = r2 * sr1;
+                let w = 1.0 - u - v;
+                let wx = s.p0[0] * w + s.p1[0] * u + s.p2[0] * v;
+                let wy = s.p0[1] * w + s.p1[1] * u + s.p2[1] * v;
+                let wz = s.p0[2] * w + s.p1[2] * u + s.p2[2] * v;
+                (wx, wy, wz, w, u, v)
+            };
+            emitted += 1;
 
             let dx = wx - camera_pos[0];
             let dy = wy - camera_pos[1];
@@ -437,10 +484,11 @@ pub fn generate_grass_blades(cache: &GrassFieldCache, camera_pos: [f32; 3], max_
             let half_w = (0.0055 + 0.018 * h_m).clamp(0.0045, 0.013);
 
             let tex_col = sample_host_color(s, wx, wy, w, u, v);
+            let patch = grass_patch_tint(wx, wy, h0);
             let col = [
-                tex_col[0] * s.base_color_lin[0],
-                tex_col[1] * s.base_color_lin[1],
-                tex_col[2] * s.base_color_lin[2],
+                tex_col[0] * s.base_color_lin[0] * patch[0],
+                tex_col[1] * s.base_color_lin[1] * patch[1],
+                tex_col[2] * s.base_color_lin[2] * patch[2],
             ];
             let dry = if hash01(h0 ^ 0x0370_7344) < dry_ratio {
                 0.55 + 0.45 * hash01(h0 ^ 0xa409_3822)
@@ -850,6 +898,42 @@ fn hash01(x: u32) -> f32 {
     f32::from_bits(0x3f80_0000 | (hash_u32(x) >> 9)) - 1.0
 }
 
+fn value_noise_2d(x: f32, y: f32, seed: u32) -> f32 {
+    let ix = x.floor() as i32;
+    let iy = y.floor() as i32;
+    let fx = x - x.floor();
+    let fy = y - y.floor();
+    let ux = fx * fx * (3.0 - 2.0 * fx);
+    let uy = fy * fy * (3.0 - 2.0 * fy);
+    let h = |gx: i32, gy: i32| -> f32 {
+        let k = (gx as u32)
+            .wrapping_mul(374_761_393)
+            .wrapping_add((gy as u32).wrapping_mul(668_265_263))
+            ^ seed;
+        hash01(k)
+    };
+    let a = h(ix, iy);
+    let b = h(ix + 1, iy);
+    let c = h(ix, iy + 1);
+    let d = h(ix + 1, iy + 1);
+    (a + (b - a) * ux) + ((c - a) + (a - b - c + d) * ux) * uy
+}
+
+fn grass_patch_tint(wx: f32, wy: f32, seed: u32) -> [f32; 3] {
+    // Macro manchas orgânicas (~3–7 m) quebrando a uniformidade sem padrão repetitivo.
+    let n_broad = value_noise_2d(wx * 0.14, wy * 0.14, 0x51a7_3d21) * 2.0 - 1.0;
+    let n_mid = value_noise_2d(wx * 0.31 + 11.7, wy * 0.31 - 5.3, 0x9c4e_21b7) * 2.0 - 1.0;
+    let n_hue = value_noise_2d(wx * 0.22 - 3.9, wy * 0.22 + 8.4, 0x2f81_c653) * 2.0 - 1.0;
+    let blade_j = (hash01(seed ^ 0x7a3b_19d5) * 2.0 - 1.0) * 0.08;
+    let lum = (1.0 + 0.14 * n_broad + 0.08 * n_mid + blade_j).clamp(0.74, 1.28);
+    let warm = n_hue * 0.10;
+    [
+        (lum * (1.0 + warm)).clamp(0.0, 1.5),
+        (lum * (1.0 - warm * 0.35 + 0.03 * n_mid)).clamp(0.0, 1.5),
+        (lum * (1.0 - warm * 0.85)).clamp(0.0, 1.5),
+    ]
+}
+
 fn mix_u64(acc: &mut u64, v: u64) {
     for b in v.to_le_bytes() {
         *acc = (*acc ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3);
@@ -993,5 +1077,92 @@ mod tests {
             assert!(!inside_pool, "lâmina invadiu piscina em {:?}", b.pos_h);
             assert!(b.pos_h[2].abs() < 0.01, "lâmina fora do plano z=0: {:?}", b.pos_h);
         }
+    }
+
+    #[test]
+    fn geracao_em_terreno_grande_mantem_densidade_perto_da_camera() {
+        use std::collections::BTreeMap;
+        let mut terreno = SceneEntity::new("ter_grande", "floor");
+        terreno.material_ids = vec!["grama_m".to_owned()];
+        terreno.mesh = Some(SceneMesh {
+            hash: "h_ter_grande".to_owned(),
+            vertex_count: 4,
+            index_count: 6,
+            topology: Topology::Triangles,
+            positions: vec![-52.0, -52.0, 0.0, 52.0, -52.0, 0.0, 52.0, 52.0, 0.0, -52.0, 52.0, 0.0],
+            normals: vec![0.0, 0.0, 1.0].repeat(4),
+            uvs: vec![0.0, 0.0, 20.0, 0.0, 20.0, 20.0, 0.0, 20.0],
+            indices: vec![0, 1, 2, 0, 2, 3],
+            ..SceneMesh::default()
+        });
+        let mat_grama = SceneMaterial {
+            id: "grama_m".to_owned(),
+            name: None,
+            color: "#3f6528".to_owned(),
+            gloss: 0.16,
+            opacity: 1.0,
+            metalness: 0.0,
+            alpha_mode: render_core::scene::AlphaMode::Opaque,
+            double_sided: false,
+            normal_scale: 1.0,
+            textures: vec![],
+            texture_mapping: Default::default(),
+            uv_source: UvSource::World,
+            emissive: None,
+            alpha_cutoff: None,
+            clearcoat: 0.0,
+            clearcoat_roughness: 0.005,
+            subsurface: 0.0,
+            sheen: None,
+            anisotropy: None,
+            height_scale: None,
+            ior: None,
+            optics: None,
+        };
+        let mut params = BTreeMap::new();
+        params.insert("grassEnabled".to_owned(), serde_json::Value::Bool(true));
+        params.insert("grassHeightM".to_owned(), json!(0.16));
+        params.insert("grassDensity".to_owned(), json!(1.65));
+        let mut overrides = BTreeMap::new();
+        overrides.insert(
+            "grama_m".to_owned(),
+            MaterialOverride {
+                params: Some(params),
+                ..Default::default()
+            },
+        );
+        let snap = SceneSnapshot {
+            contract: "render-scene/1.3".to_owned(),
+            project_id: "p".to_owned(),
+            project_name: "p".to_owned(),
+            revision: 1,
+            units: Default::default(),
+            axes: Default::default(),
+            scene_hash: SceneHash::sha256("1".repeat(64)),
+            entities: vec![terreno],
+            materials: vec![mat_grama],
+            textures: vec![],
+            lights: vec![],
+            camera: Default::default(),
+            terrain: Default::default(),
+            visibility: Default::default(),
+            overrides,
+        };
+        let cache = GrassFieldCache::build(&snap, &HashMap::new());
+        let blades = generate_grass_blades(&cache, [0.0, -14.0, 2.0], GRASS_MAX_RADIUS_M, MAX_GRASS_BLADES_GPU);
+        let near_count = blades
+            .iter()
+            .filter(|b| {
+                let dx = b.pos_h[0];
+                let dy = b.pos_h[1] + 14.0;
+                let dz = b.pos_h[2] - 2.0;
+                dx * dx + dy * dy + dz * dz <= 14.0 * 14.0
+            })
+            .count();
+        assert!(
+            near_count >= 25_000,
+            "terreno 104x104 m deve manter >= 25 000 lâminas a até 14 m (obteve {near_count}, total {})",
+            blades.len()
+        );
     }
 }

@@ -43,12 +43,12 @@ describe('pilar', () => {
     }
   });
 
-  it('seção com um símbolo por barra dentro do estribo, legenda por grupo e estribo desdobrado com a chamada da zona', () => {
+  it('seção com um símbolo por barra dentro do estribo, legenda por grupo e estribo desdobrado com a quantidade total da posição', () => {
     const d = detalharPilar(E.project, 'p2', EN);
     const s = des(d, 'secao-lance-1');
     const t = textos(s);
     expect(t).toContain('30');
-    expect(t.some((x) => /^12 N2 ø6\.3 c\/15 C=\d+$/.test(x))).toBe(true);
+    expect(t.some((x) => /^25 N2 ø6\.3 C=\d+$/.test(x))).toBe(true);
     expect(t.filter((x) => /ø12\.5$/.test(x)).join(' ')).toMatch(/3 N1 ø12\.5|ø12\.5/);
     // Cada barra é um único polígono cheio (sem anel em volta): o concreto é o 1º preenchimento, os demais são as barras.
     const estribo = s.lista.strokes.find((x) => x.role === 'estribo-corte')!;
@@ -99,11 +99,12 @@ describe('pilar', () => {
 describe('sapata', () => {
   it('planta e corte A 1:25 mais as formas das barras dobradas', () => {
     const d = detalharSapata(E.project, 's_p1', EN);
-    expect(ids(d)).toEqual(expect.arrayContaining(['planta', 'corte-A', 'forma-N1', 'forma-N2', 'forma-N3']));
+    // Pilar P1 usa N1 e N2: a sapata dele começa em N3 (numeração única do conjunto).
+    expect(ids(d)).toEqual(expect.arrayContaining(['planta', 'corte-A', 'forma-N3', 'forma-N4', 'forma-N5']));
     expect(des(d, 'planta').textoEscala).toBe('SCALE 1:25');
     expect(textos(des(d, 'planta'))).toEqual(expect.arrayContaining(['150', '120', 'A']));
     const t = textos(des(d, 'corte-A'));
-    expect(t.some((x) => /^14 N1 ø8\.0 c\/12 C=\d+$/.test(x))).toBe(true);
+    expect(t.some((x) => /^14 N3 ø8\.0 c\/12 C=\d+$/.test(x))).toBe(true);
     expect(t).toEqual(expect.arrayContaining(['50', '-50', '-100']));
   });
 
@@ -204,8 +205,10 @@ describe('tema 9: tabela de ferros e tabela de pesos por elemento', () => {
   });
   it('todos os elementos estruturais armados terminam com as duas tabelas', () => {
     for (const d of [detalharSapata(E.project, 's_p1', EN), detalharBloco(E.project, 'b1', EN), detalharEstaca(E.project, 'e1', EN), detalharLaje(E.project, 'l1', EN)]) {
-      expect(ids(d).slice(-3)).toEqual(['tabela-ferros', 'resumo', 'ganchos']);
+      expect(ids(d).filter((i) => !i.endsWith('-estacas')).slice(-3)).toEqual(['tabela-ferros', 'resumo', 'ganchos']);
     }
+    // Bloco com gaiola nas estacas: quadros próprios das estacas, depois dos do bloco.
+    expect(ids(detalharBloco(E.project, 'b1', EN)).slice(-5)).toEqual(['tabela-ferros', 'resumo', 'tabela-ferros-estacas', 'resumo-estacas', 'ganchos']);
   });
 });
 

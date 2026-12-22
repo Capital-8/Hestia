@@ -218,6 +218,7 @@ pub fn upload_config_signature(cfg: MaterialUploadConfig) -> u64 {
     fnv_f32(&mut h, cfg.normal_strength);
     fnv_bytes(&mut h, &[u8::from(cfg.global_anti_tiling)]);
     fnv_f32(&mut h, cfg.emissive_scale);
+    fnv_u64(&mut h, u64::from(cfg.veg_bark_max_side));
     h
 }
 

@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { abrirDetalhamentoDaSelecao, comAbrirDetalhamento, elementoDetalhavelDe, ID_ABRIR_DETALHAMENTO } from '../editor/detalhamentoAcoes.ts';
 import { isElementoEstrutural, isFacePaintableElement, isWall, type Id } from '@hestia/model';
 import { sistemasDoComponente } from '@hestia/engine';
 import { selectedTypeId, aplicarPlanoPecaEmLinha, planejarPecaEmLinha, type SectionMarkMenuTarget, type ToolEnv, type ToolId } from '@hestia/tools';
@@ -102,7 +103,8 @@ export function abrirMenuDeContexto(
   const ctx = section ? { ...base, sectionVertex: section.kind === 'vertex', sectionLine: section.kind === 'line' } : base;
   const noVazio = alvo === null ? { ...ctx, hasSelection: false, selectionKinds: [], singleType: false, canCopy: false } : ctx;
   const editavel = noVazio.hasSelection && idPerimetroEditavel(editor.project, useUi.getState().selection) !== null;
-  const itens = comEditarPerimetro(buildContextMenu(noVazio), noVazio.lang, editavel);
+  const detalhavel = noVazio.hasSelection && elementoDetalhavelDe(editor.project, useUi.getState().selection) !== null;
+  const itens = comAbrirDetalhamento(comEditarPerimetro(buildContextMenu(noVazio), noVazio.lang, editavel), noVazio.lang, detalhavel);
   const componentes = componentesDaSelecao(editor.project, useUi.getState().selection);
   const comComp = comComponente(itens, noVazio, noVazio.lang, componentes, editor.project.componentFamilies, editor.project);
   useCanvasMenu.setState({ menu: { x, y, ctx: noVazio, items: comComp, ...(mundo ? { mundo } : {}), ...(section ? { section } : {}) } });
@@ -228,6 +230,7 @@ export function executaComandoDoMenu(id: string, view: MenuView, camera: Camera3
     case 'isolateCategory': temporarySelectedCategory(true); return;
     case 'revealHidden': toggleRevealHidden(); return;
     case EDITAR_PERIMETRO_ID: editarPerimetroSelecionado(); return;
+    case ID_ABRIR_DETALHAMENTO: abrirDetalhamentoDaSelecao(editor.project, useUi.getState().selection); return;
     case 'faceStudio': {
       const sel = useUi.getState().selection;
       if (sel.length !== 1) return;

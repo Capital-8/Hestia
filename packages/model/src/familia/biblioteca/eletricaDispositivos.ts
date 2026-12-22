@@ -8,6 +8,7 @@ import { parametroLed } from './pecasEletricasPlacas.ts';
 import { simboloInterruptorEsquematico, simboloTomadaEsquematico } from './mepSimbolosEletrica.ts';
 import { ALTURAS_PADRAO_ELETRICA } from './alturasPadraoEletrica.ts';
 import { comprimento } from './novosApoio.ts';
+import { comOrientacaoECaixa } from './eletricaEncaixe.ts';
 
 /*
  * Tomada 2P+T e interruptor simples (ficha F5; forma refeita na ficha elet-fix-placa-aparencia). O corpo é uma placa 4×2
@@ -35,7 +36,7 @@ const SIMBOLO_TOMADA: Simbolo2D = simboloTomadaEsquematico('simples');
 
 const SIMBOLO_INTERRUPTOR: Simbolo2D = simboloInterruptorEsquematico('simples');
 
-export const FAMILIA_TOMADA_2P_T: Familia = familiaEletrica({
+export const FAMILIA_TOMADA_2P_T: Familia = comOrientacaoECaixa(familiaEletrica({
   id: 'fam_tomada_2p_t',
   nome: 'Tomada 2P+T',
   categoria: 'dispositivo_eletrico',
@@ -48,7 +49,7 @@ export const FAMILIA_TOMADA_2P_T: Familia = familiaEletrica({
   tipos: tiposDn([20, 25], () => ({ L: 76, A: 114, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.baixa })),
   tipoPadrao: 'dn20',
   simbolos: [SIMBOLO_TOMADA],
-});
+}), '4x2');
 
 const TIPOS_INTERRUPTOR: Tipo[] = [
   { id: 'simples', nome: 'Interruptor 1 tecla 76 × 114 (1,10 m)', valores: { DN: 20, L: 76, A: 114, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.interruptor, teclas: 1 } },
@@ -58,7 +59,7 @@ const TIPOS_INTERRUPTOR: Tipo[] = [
 
 const PARAM_TECLAS: Parametro = { id: 'teclas', nome: 'Número de teclas', tipo: 'inteiro', escopo: 'instancia', padrao: 1, min: 1, max: 3, passo: 1, grupo: 'Geometria' };
 
-export const FAMILIA_INTERRUPTOR_SIMPLES: Familia = familiaEletrica({
+export const FAMILIA_INTERRUPTOR_SIMPLES: Familia = comOrientacaoECaixa(familiaEletrica({
   id: 'fam_interruptor_simples',
   nome: 'Interruptor simples',
   categoria: 'dispositivo_eletrico',
@@ -71,7 +72,7 @@ export const FAMILIA_INTERRUPTOR_SIMPLES: Familia = familiaEletrica({
   tipos: TIPOS_INTERRUPTOR,
   tipoPadrao: 'simples',
   simbolos: [SIMBOLO_INTERRUPTOR],
-});
+}), '4x2');
 
 /** Tomada e interruptor do ramo elétrico (ficha F5). */
 /** Família de placa 4×2 com módulos empilhados (ficha elet-oito-modelos): tomada dupla/tripla e combinações. */
@@ -85,7 +86,7 @@ function familiaComposicao(
   classeIfc: ClasseIfc,
   simbolo: Simbolo2D,
 ): Familia {
-  return familiaEletrica({
+  return comOrientacaoECaixa(familiaEletrica({
     id,
     nome,
     categoria: 'dispositivo_eletrico',
@@ -98,7 +99,7 @@ function familiaComposicao(
     tipos: tiposDn([20], () => ({ L: 76, A: 114, P: 50, hInst: itens.includes('tecla') ? ALTURAS_PADRAO_ELETRICA.interruptor : ALTURAS_PADRAO_ELETRICA.baixa })),
     tipoPadrao: 'dn20',
     simbolos: [simbolo],
-  });
+  }), '4x2');
 }
 
 export const FAMILIA_TOMADA_DUPLA_4X2: Familia = familiaComposicao(

@@ -1,4 +1,5 @@
 import { columnElevationSpan, columnPolygon, findColumnType, isColumn, type Column, type ColumnType, type Project } from '@hestia/model';
+import { tituloDeIguais } from './iguais.ts';
 import type { Vec2 } from '@hestia/geom';
 import { montarBase, quadroPlanta, type BarraLocal, type BaseElemento, type GrupoBarras } from './baseElemento.ts';
 import { ESTILO_DESENHO_DETALHAMENTO } from './estilo.ts';
@@ -71,7 +72,7 @@ export function montarContextoPilar(project: Project, id: string, opcoes: Opcoes
     anel,
     larguraU: Math.max(...us) - Math.min(...us),
     larguraV: Math.max(...vs) - Math.min(...vs),
-    tituloMarca: [marca, ...(opcoes.marcasIguais ?? [])].join('='),
+    tituloMarca: tituloDeIguais(marca, opcoes.marcasIguais),
     nomeBase: nivel(coluna.levelId) ?? '',
     nomeTopo: nivel(coluna.topLevelId),
     escalaSecao: opcoes.escalaCorte ?? escalaDaSecao(base.barras.filter((b) => b.barra.papel !== 'estribo' && b.barra.papel !== 'estriboVertical').map((b) => b.barra.raioM ?? b.barra.bitolaMm / 2000)),

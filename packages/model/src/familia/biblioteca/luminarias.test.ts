@@ -158,7 +158,7 @@ describe('luminárias: ligações por tipo', () => {
         const env = ambiente(f, tipo.id);
         const dn = Number(tipo.valores['DN']);
         for (const l of f.ligacoes ?? []) {
-          if (l.id === 'soquete') expect(numero(l.diametro ?? '0', env)).toBeGreaterThan(0);
+          if (l.id === 'soquete' || l.sistema === 'Soquete') expect(numero(l.diametro ?? '0', env)).toBeGreaterThan(0);
           else expect(numero(l.diametro ?? '0', env)).toBeCloseTo(l.dominio === 'eletroduto' ? diametroCatalogo(dn) : deDn(dn), 9);
           expect(Math.hypot(...l.direcao.map((s) => numero(s, env)))).toBeCloseTo(1, 9);
         }

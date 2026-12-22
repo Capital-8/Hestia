@@ -194,6 +194,9 @@ export const textoCota = (m: number): string => String(cmDe(m));
 /** Símbolo decimal do idioma: vírgula, exceto em inglês (o mesmo critério das chamadas da tabela de ferros). */
 export const simboloDecimal = (lang?: Lang): ',' | '.' => (lang === 'en' ? '.' : ',');
 
+/** Cota de trecho em cm: inteiro, ou com meio centímetro no símbolo decimal do idioma. */
+export const textoTrecho = (cm: number, lang?: Lang): string => (Number.isInteger(cm) ? String(cm) : cm.toFixed(1).replace('.', simboloDecimal(lang)));
+
 /** Número com `casas` casas fixas e o símbolo decimal do idioma. */
 export const numeroNoIdioma = (v: number, casas: number, lang?: Lang): string => {
   const t = Number.isFinite(v) ? v.toFixed(casas) : (0).toFixed(casas);

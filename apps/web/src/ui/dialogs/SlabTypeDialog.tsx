@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from 'react';
-import { formatQuantity, type Id, type Layer, type SlabType, slabTypeThickness, temPrioridadeEmpatada, validarArmadura } from '@hestia/model';
+import { faixaEstrutural, formatQuantity, type Id, type Layer, type SlabType, slabTypeThickness, temPrioridadeEmpatada, validarArmadura } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { duplicateSlabType, slabTypeDeleteBlock, slabTypeError, slabTypeUsage, tryDeleteSlabType } from '../../editor/slabTypeActions.ts';
@@ -114,7 +114,7 @@ export function SlabTypeDialog({ typeId, elementoId }: { typeId: string; element
             regras={draft.armadura ?? []}
             onChange={(regras) => setDraft((d) => (d ? comArmadura(d, regras) : d))}
             idPrefix="slb-arm"
-            geometria={{ thicknessM: slabTypeThickness(draft) }}
+            geometria={{ thicknessM: faixaEstrutural(draft).espessura }}
           />
         ) : (
           <FamilyHint>{t('arm_estrutural_dica')}</FamilyHint>

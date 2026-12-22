@@ -693,9 +693,8 @@ function ganchoRetangular(x0: number, y0: number, x1: number, y1: number, ang: n
 
 /**
  * Estribo circular (espelha `estriboCircular2D`): anel circular completo (raio `r` constante, sem curva de transição
- * para dentro) fechado tangencialmente por um **gancho em U com a mesma silhueta local do estribo retangular**
- * (arcos de dobra em torno de `C = (r − R, 0)` e pontas retas paralelas/afastadas no 135°). `ang = 0` = anel fechado
- * exato sem ganchos.
+ * para dentro) fechado tangencialmente por um **gancho em U** (arcos de dobra em torno de `C = (r − R, 0)`; com o
+ * padrão de 90° as pontas entram paralelas, uma de cada lado da barra). `ang = 0` = anel fechado exato sem ganchos.
  */
 function estriboCirculoPreview(
   r: number,
@@ -715,8 +714,8 @@ function estriboCirculoPreview(
   const R = Math.max(2.2, r * 0.16);
   const tail = Math.max(3, r * 0.28);
   const cxH = r - R;
-  const anguloTopo = A - 45;
-  const anguloBase = 45 - A;
+  const anguloTopo = A;
+  const anguloBase = -A;
   const varredura = Math.abs(anguloTopo - anguloBase);
   const passosTotais = Math.max(4, Math.round(varredura / 22.5));
   const passosPre = Math.max(1, Math.round(passosTotais * 0.5));
@@ -881,7 +880,8 @@ function FormaColuna({
         if (r.papel === 'estribo') {
           const cover = coverM(r);
           const R = raioDobraCentroM(r.bitolaMm, materialDe(r));
-          const ang = anguloGanchoPreview(r.gancho, ARMADURA_PADROES.ganchoEstriboGraus);
+          const anelCircular = round && !secaoArmaduraQuadrada;
+          const ang = anguloGanchoPreview(r.gancho, anelCircular ? ARMADURA_PADROES.ganchoEstriboCircularGraus : ARMADURA_PADROES.ganchoEstriboGraus);
           if (round && secaoArmaduraQuadrada) {
             // Gaiola quadrada inscrita no concreto circular (mesma construção do gerador): quadrado arredondado
             // com cantos sobre o raio interno disponível (`W = R + (maxRad - R)/√2`).

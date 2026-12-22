@@ -18,6 +18,8 @@ export interface AlcaNoPapel {
 
 export interface DesenhoNoPapel {
   id: string;
+  /** Tipo do desenho (para a lista de partes da aba). */
+  tipo: DesenhoDetalhe['tipo'];
   titulo: string;
   textoEscala: string;
   /** Canto inferior esquerdo do desenho na folha virtual (mm, y para cima). */
@@ -150,6 +152,7 @@ export function layoutDetalheEmPapel(detalhe: DetalheElemento): DetalheEmPapel {
       }
       desenhos.push({
         id: m.desenho.id,
+        tipo: m.desenho.tipo,
         titulo,
         textoEscala: escala,
         x: drawX,
@@ -190,7 +193,7 @@ function layoutComposicao(detalhe: DetalheElemento): DetalheEmPapel {
     partes.texts.push(...convertido.texts);
     if (convertido.images?.length) partes.images = [...(partes.images ?? []), ...convertido.images];
     if (convertido.hachuras?.length) partes.hachuras = [...(partes.hachuras ?? []), ...convertido.hachuras];
-    desenhos.push({ id: d.id, titulo: d.titulo || d.id, textoEscala: d.textoEscala, x: drawX, y: drawY, w: m.w, h: m.h, coluna: 0, linha: 0, ...(d.alcas ? { alcas: alcasNoPapel(d, drawX, drawY, m.k) } : {}) });
+    desenhos.push({ id: d.id, tipo: d.tipo, titulo: d.titulo || d.id, textoEscala: d.textoEscala, x: drawX, y: drawY, w: m.w, h: m.h, coluna: 0, linha: 0, ...(d.alcas ? { alcas: alcasNoPapel(d, drawX, drawY, m.k) } : {}) });
   }
   return { widthMm, heightMm, colunas: 1, linhas: 1, desenhos, partes };
 }

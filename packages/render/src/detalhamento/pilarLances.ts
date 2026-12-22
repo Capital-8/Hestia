@@ -15,6 +15,7 @@ import type { GrupoBarras, PontoLocal } from './baseElemento.ts';
 import type { PosicaoBarra } from '@hestia/model';
 import { arranquesDoPilar, fundacaoDoPilar } from './pilarArranque.ts';
 import { recortarPorCota, type JanelaPilar } from './pilarRecorte.ts';
+import { tracejado } from './linhasUnicas.ts';
 
 const E = ESTILO_DESENHO_DETALHAMENTO;
 
@@ -74,6 +75,8 @@ export interface OpcoesLances {
   total: number;
   /** Os lances desenhados começam no lance mais baixo da pilha (só então há arranque da fundação). */
   comFundacao: boolean;
+  /** Marca do pilar (a do lance mais baixo da pilha, com as dos pilares iguais); vale para todos os lances. */
+  marcaBase?: string;
 }
 
 /**
@@ -162,11 +165,20 @@ export function desenharLances(project: Project, pilha: readonly LancePilha[], r
     // A armadura própria do lance de cima não aparece (só o concreto dele); as barras que sobem do lance pedido, sim.
     if (i > alvo) return;
     for (const b of lista) {
+      // Do lance de baixo só interessa o que sobe para este lance: em cinza interrompido, só o número e o lance.
+      const antigo = i < alvo;
+      if (antigo && b.z1 <= faixas[alvo]!.z0 + 0.02) continue;
       const x = xCol(b.coluna);
       const junta = faixas[i]!.z1;
       // Cada família com a sua cor: barra do lance (âmbar), arranque da fundação (tijolo) e o que passa do nível para o lance
       // de cima, o transpasse (verde-azulado).
       const desenhaBarra = (pts: Vec2[], arranque: boolean): void => {
+        if (antigo) {
+          for (const parte of recortarPorCota(pts, zLo, zHi)) {
+            for (let k = 0; k + 1 < parte.length; k++) tracejado(p, 'lider', parte[k]!, parte[k + 1]!, 2, 1.2, 0.5);
+          }
+          return;
+        }
         if (arranque) {
           for (const parte of recortarPorCota(pts, zLo, zHi)) p.linha('barra-arranque', parte);
           return;
@@ -190,7 +202,7 @@ export function desenharLances(project: Project, pilha: readonly LancePilha[], r
         } else desenhaBarra([{ x, y: b.z0 }, { x, y: b.z1 }], false);
       }
       // Nos trechos dos lances vizinhos só a posição (a chamada completa está no detalhamento do próprio lance).
-      const txt = i === alvo ? chamadaDaPosicao(b.posicao, lang) + (b.marcaOrigem ? ` (${b.marcaOrigem})` : '') : `N${b.posicao.numero}`;
+      const txt = i === alvo ? chamadaDaPosicao(b.posicao, lang) + (b.marcaOrigem ? ` (${b.marcaOrigem})` : '') : `N${b.posicao.numero} (${tx(lang, 'lanceTitulo').toLowerCase()} ${rec.numero + i - alvo})`;
       const meia = m((txt.length * E.texto.corpoMm * E.larguraCaractere) / 2);
       const lim = { z0: Math.max(Math.min(faixas[i]!.z0, b.z0), zLo), z1: Math.min(faixas[i]!.z1, zHi) };
       if (lim.z1 <= lim.z0) continue;
@@ -267,7 +279,7 @@ export function desenharLances(project: Project, pilha: readonly LancePilha[], r
   });
   const larguraNiveisMm = Math.max(0, ...niveis.map((n) => larguraTextoMm(n.nome, E.texto.notaMm))) + 8;
   const wSec = Math.max(...secoes.map((d) => tamanhoDoDesenhoMm(d).w));
-  const nome = `${c0.tituloMarca} - ${tx(lang, 'lanceTitulo')} ${rec.numero}`;
+  const nome = `${rec.marcaBase ?? c0.tituloMarca} - ${tx(lang, 'lanceTitulo')} ${rec.numero}`;
   const topoMostrado = Number.isFinite(zHi) ? zHi : H;
   p.reservar({ x: -m(wSec + larguraNiveisMm + 28), y: 0 });
   const escalaTxt = `${textoEscalaImpresso(lang, escala)} / 1:${c0.escalaSecao}`;

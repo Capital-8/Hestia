@@ -67,8 +67,8 @@ describe('quadro: E1 moldura inteira fechada e aro com vão central no modo inte
         const furo = aro.forma.perfil.furos[0]!;
         const us = furo.filter((_, i) => i % 2 === 0);
         const vs = furo.filter((_, i) => i % 2 === 1);
-        expect(Math.max(...us) - Math.min(...us)).toBeCloseTo(0.368, 3);
-        expect(Math.max(...vs) - Math.min(...vs)).toBeCloseTo(0.468, 3);
+        expect(Math.max(...us) - Math.min(...us)).toBeCloseTo(0.324, 3);
+        expect(Math.max(...vs) - Math.min(...vs)).toBeCloseTo(0.264, 3);
       }
       for (const id of ['trilho1', 'barramentoNeutro', 'caixaParede', 'fundoCaixa']) {
         expect((aberta.corpos ?? []).some((c) => c.id === id), id).toBe(true);
@@ -90,23 +90,23 @@ describe('quadro: E6 knockouts visíveis com a porta fechada', () => {
     expect(corpos.filter((c) => c.id === 'nocauteFundo')).toHaveLength(4);
     expect(corpos.filter((c) => c.id === 'nocauteLateralEsq')).toHaveLength(2);
     expect(corpos.filter((c) => c.id === 'nocauteLateralDir')).toHaveLength(2);
-    const L = 400, P = 120;
+    const L = 346, P = 108;
     for (let i = 0; i < 4; i++) {
       const topo = bboxMm([corpos.filter((c) => c.id === 'nocauteTopo').sort((a, b) => a.indice - b.indice)[i]!]);
       expect((topo.min[0] + topo.max[0]) / 2).toBeCloseTo(L * (i + 1) / 5, 3);
       expect((topo.min[1] + topo.max[1]) / 2).toBeCloseTo(P / 2, 3);
-      // hInst 1500 com A 500: baseZ = 1250 mm.
-      expect((topo.min[2] + topo.max[2]) / 2).toBeCloseTo(1749, 3);
+      // hInst 1500 com A 286: baseZ = 1357 mm; as entradas ficam nas faces do corpo, 10 mm para dentro da tampa.
+      expect((topo.min[2] + topo.max[2]) / 2).toBeCloseTo(1632, 3);
       expect(topo.max[0] - topo.min[0]).toBeCloseTo(i === 0 || i === 3 ? 25 : 32, 2);
       const fundo = bboxMm([corpos.filter((c) => c.id === 'nocauteFundo').sort((a, b) => a.indice - b.indice)[i]!]);
-      expect((fundo.min[2] + fundo.max[2]) / 2).toBeCloseTo(1251, 3);
+      expect((fundo.min[2] + fundo.max[2]) / 2).toBeCloseTo(1368, 3);
     }
     const esq = bboxMm(corpos.filter((c) => c.id === 'nocauteLateralEsq'));
     const dir = bboxMm(corpos.filter((c) => c.id === 'nocauteLateralDir'));
-    expect(esq.min[0]).toBeCloseTo(0, 3);
-    expect(esq.max[0]).toBeCloseTo(2, 3);
-    expect(dir.min[0]).toBeCloseTo(L - 2, 3);
-    expect(dir.max[0]).toBeCloseTo(L, 3);
+    expect(esq.min[0]).toBeCloseTo(10, 3);
+    expect(esq.max[0]).toBeCloseTo(12, 3);
+    expect(dir.min[0]).toBeCloseTo(L - 12, 3);
+    expect(dir.max[0]).toBeCloseTo(L - 10, 3);
   });
 });
 
@@ -136,14 +136,14 @@ describe('quadro: E7 acabamento branco fosco, porta em tiras, fumê, cantos e fe
     const tiras = (r.corpos ?? []).filter((q) => q.id === 'portaRebaixo');
     expect(tiras).toHaveLength(2);
     const caixas = tiras.map((t) => bboxMm([t])).sort((a, b) => a.min[2] - b.min[2]);
-    // hInst 1500 com A 360 (24 módulos): as tiras vão de 1320 a 1680 mm.
-    expect(caixas[0]!.min[2]).toBeCloseTo(1320, 3);
-    expect(caixas[1]!.max[2]).toBeCloseTo(1680, 3);
+    // hInst 1500 com A 436 (24 módulos): as tiras vão de 1282 a 1718 mm.
+    expect(caixas[0]!.min[2]).toBeCloseTo(1282, 3);
+    expect(caixas[1]!.max[2]).toBeCloseTo(1718, 3);
     const fenda = caixas[1]!.min[2] - caixas[0]!.max[2];
     expect(fenda).toBeGreaterThan(1);
     expect(fenda).toBeLessThanOrEqual(3);
     for (const b of caixas) {
-      expect(b.max[0] - b.min[0]).toBeCloseTo(330, 3);
+      expect(b.max[0] - b.min[0]).toBeCloseTo(346, 3);
       expect(b.max[2] - b.min[2]).toBeGreaterThan(170);
     }
   });

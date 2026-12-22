@@ -5,10 +5,10 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use bytemuck::{Pod, Zeroable};
-use render_core::scene::{MeshGroup, SceneMesh, SceneSnapshot};
+use render_core::scene::{AlphaMode, MeshGroup, SceneMaterial, SceneMesh, SceneSnapshot};
 use render_core::wind::WindSpeciesKind;
 use render_core::{
-    collect_lod_map, is_vegetation_asset_kind, is_vegetation_entity_kind, parse_vegetation_instance_meta, Mat4, Vec3,
+    collect_lod_map, is_vegetation_asset_kind, is_vegetation_entity_kind, parse_vegetation_instance_meta, parse_vegetation_lod_refs, Mat4, Vec3,
 };
 use wgpu::util::DeviceExt;
 
@@ -137,10 +137,90 @@ pub struct InstancedDrawList {
     pub bind_group: Option<wgpu::BindGroup>,
 }
 
+/// Cache por revisão de cena dos metadados, matrizes e referências LOD de cada instância de vegetação.
+struct CachedVegInstance {
+    id: String,
+    mesh_hash: String,
+    lod1_hash: Option<String>,
+    lod2_hash: Option<String>,
+    world_bounds: [f32; 6],
+    center: Vec3,
+    model_cols: [[f32; 4]; 4],
+    normal_mat: [[f32; 4]; 4],
+    tint_lin: [f32; 3],
+    wind_phase: f32,
+    wind_amp: f32,
+    is_palm: bool,
+    species_kind: WindSpeciesKind,
+    material_ids: Vec<String>,
+    lod0_tris: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct LodBudgetCandidate {
+    cache_idx: usize,
+    dist: f32,
+    lod0_tris: u32,
+    has_lod1: bool,
+    was_budget_promoted: bool,
+    chosen_lod: u8,
+    now_budget_promoted: bool,
+}
+
+/// Verdadeiro para materiais opacos de casca/capitel sem translucidez foliar (elegíveis ao teto da prévia).
+#[must_use]
+pub fn is_bark_like_material(mat: &SceneMaterial) -> bool {
+    mat.alpha_mode == AlphaMode::Opaque && mat.subsurface <= 0.0 && !mat.double_sided
+}
+
+/// Aplica orçamento de triângulos LOD0 próximos na prévia com histerese de ±15% para evitar salto visual.
+fn apply_near_tri_budget(candidates: &mut [LodBudgetCandidate], budget_tris: u32) {
+    if budget_tris == u32::MAX || candidates.is_empty() {
+        for c in candidates.iter_mut() {
+            c.now_budget_promoted = false;
+        }
+        return;
+    }
+    let budget = u64::from(budget_tris);
+    let low_watermark = (budget as f64 * 0.85).round() as u64;
+    let mut used = 0_u64;
+    let mut order: Vec<usize> = Vec::new();
+    for (idx, c) in candidates.iter_mut().enumerate() {
+        c.now_budget_promoted = false;
+        if c.chosen_lod != 0 {
+            continue;
+        }
+        if c.has_lod1 {
+            order.push(idx);
+        } else {
+            used = used.saturating_add(u64::from(c.lod0_tris));
+        }
+    }
+    order.sort_by(|&a, &b| {
+        candidates[a]
+            .dist
+            .total_cmp(&candidates[b].dist)
+            .then_with(|| candidates[a].cache_idx.cmp(&candidates[b].cache_idx))
+    });
+    for idx in order {
+        let c = &mut candidates[idx];
+        let tris = u64::from(c.lod0_tris);
+        let limit = if c.was_budget_promoted { low_watermark } else { budget };
+        if used.saturating_add(tris) <= limit {
+            used = used.saturating_add(tris);
+            c.now_budget_promoted = false;
+        } else {
+            c.chosen_lod = 1;
+            c.now_budget_promoted = true;
+        }
+    }
+}
+
 /// Cache de malhas locais de vegetação + seleção de LOD com histerese por id de entidade.
 pub struct InstancedRenderer {
     meshes: HashMap<String, LocalAssetMesh>,
     lod_state: HashMap<String, u8>,
+    budget_promoted: HashSet<String>,
     pipeline_double_sided: wgpu::RenderPipeline,
     pipeline_single_sided: wgpu::RenderPipeline,
     shadow_pipeline: wgpu::RenderPipeline,
@@ -154,6 +234,8 @@ pub struct InstancedRenderer {
     cached_material_key: Option<u64>,
     cached_material_set: Option<Arc<MaterialSet>>,
     cached_material_lookup: HashMap<String, (u32, bool, bool, bool)>,
+    cached_scene_key: Option<u64>,
+    cached_instances: Vec<CachedVegInstance>,
 }
 
 #[inline]
@@ -175,6 +257,36 @@ fn fnv_f32(h: &mut u64, v: f32) {
     fnv_bytes(h, &v.to_bits().to_le_bytes());
 }
 
+fn scene_veg_cache_key(scene: &SceneSnapshot, meshes: &HashMap<String, LocalAssetMesh>) -> u64 {
+    let mut h = 0xcbf2_9ce4_8422_2325_u64;
+    fnv_str(&mut h, &scene.scene_hash.value);
+    fnv_bytes(&mut h, &scene.revision.to_le_bytes());
+    fnv_bytes(&mut h, &(scene.entities.len() as u64).to_le_bytes());
+    for e in &scene.entities {
+        let is_inst = is_vegetation_entity_kind(&e.kind);
+        let is_asset = is_vegetation_asset_kind(&e.kind);
+        if !is_inst && !is_asset {
+            continue;
+        }
+        fnv_bytes(&mut h, &[u8::from(e.visible), u8::from(is_inst)]);
+        fnv_str(&mut h, &e.id);
+        if let Some(name) = e.name.as_deref() {
+            fnv_str(&mut h, name);
+        }
+        if let Some(mesh) = &e.mesh {
+            fnv_str(&mut h, &mesh.hash);
+        }
+        for c in e.transform.0 {
+            fnv_f32(&mut h, c);
+        }
+        for mid in &e.material_ids {
+            fnv_str(&mut h, mid);
+        }
+    }
+    fnv_bytes(&mut h, &(meshes.len() as u64).to_le_bytes());
+    h
+}
+
 fn veg_materials_cache_key(
     scene: &SceneSnapshot,
     config: MaterialUploadConfig,
@@ -184,6 +296,7 @@ fn veg_materials_cache_key(
     let mut h = 0xcbf2_9ce4_8422_2325_u64;
     fnv_str(&mut h, &scene.scene_hash.value);
     fnv_bytes(&mut h, &config.texture_max_side.to_le_bytes());
+    fnv_bytes(&mut h, &config.veg_bark_max_side.to_le_bytes());
     fnv_f32(&mut h, config.normal_strength);
     fnv_bytes(&mut h, &[u8::from(config.global_anti_tiling)]);
     fnv_f32(&mut h, config.emissive_scale);
@@ -381,6 +494,7 @@ impl InstancedRenderer {
         Self {
             meshes: HashMap::new(),
             lod_state: HashMap::new(),
+            budget_promoted: HashSet::new(),
             pipeline_double_sided,
             pipeline_single_sided,
             shadow_pipeline,
@@ -394,7 +508,89 @@ impl InstancedRenderer {
             cached_material_key: None,
             cached_material_set: None,
             cached_material_lookup: HashMap::new(),
+            cached_scene_key: None,
+            cached_instances: Vec::new(),
         }
+    }
+
+    /// Bytes de buffers GPU mantidos pelo instanciador (malhas locais + buffer de instâncias).
+    #[must_use]
+    pub fn gpu_bytes(&self) -> u64 {
+        let mesh_bytes: u64 = self.meshes.values().map(|m| m.gpu.bytes).sum();
+        let inst_bytes = (self.cached_instance_capacity * std::mem::size_of::<InstanceGpu>()) as u64;
+        mesh_bytes + inst_bytes
+    }
+
+    /// Reconstrói o cache de metadados/LOD por instância apenas quando a revisão da vegetação muda.
+    fn sync_instance_cache(&mut self, scene: &SceneSnapshot) {
+        let key = scene_veg_cache_key(scene, &self.meshes);
+        if self.cached_scene_key == Some(key) {
+            return;
+        }
+        let lod_map = collect_lod_map(scene);
+        let mut items = Vec::new();
+        for entity in &scene.entities {
+            if !entity.visible || !is_vegetation_entity_kind(&entity.kind) {
+                continue;
+            }
+            let Some(mesh) = &entity.mesh else { continue };
+            let Some(base_asset) = self.meshes.get(&mesh.hash) else {
+                continue;
+            };
+            let world_bounds = transform_bounds(base_asset.gpu.bounds, &entity.transform);
+            let center = Vec3::new(
+                0.5 * (world_bounds[0] + world_bounds[3]),
+                0.5 * (world_bounds[1] + world_bounds[4]),
+                0.5 * (world_bounds[2] + world_bounds[5]),
+            );
+            let asset_refs = lod_map.get(&mesh.hash);
+            let name_refs = parse_vegetation_lod_refs(entity.name.as_deref());
+            let lod1_hash = asset_refs
+                .and_then(|r| r.lod1_hash.clone())
+                .or(name_refs.lod1_hash)
+                .filter(|h| self.meshes.contains_key(h.as_str()));
+            let lod2_hash = asset_refs
+                .and_then(|r| r.lod2_hash.clone())
+                .or(name_refs.lod2_hash)
+                .filter(|h| self.meshes.contains_key(h.as_str()));
+            let meta = parse_vegetation_instance_meta(entity.name.as_deref());
+            let tint_lin = [
+                srgb_to_linear(meta.tint_srgb[0]),
+                srgb_to_linear(meta.tint_srgb[1]),
+                srgb_to_linear(meta.tint_srgb[2]),
+            ];
+            let height = (base_asset.gpu.bounds[5] - base_asset.gpu.bounds[2]).max(0.15);
+            let species_kind = meta
+                .species_kind
+                .and_then(WindSpeciesKind::from_code)
+                .unwrap_or_else(|| {
+                    WindSpeciesKind::infer(
+                        meta.is_palm,
+                        meta.wind_amp,
+                        height * entity.transform.0[10].abs().max(0.1),
+                        None,
+                    )
+                });
+            items.push(CachedVegInstance {
+                id: entity.id.clone(),
+                mesh_hash: mesh.hash.clone(),
+                lod1_hash,
+                lod2_hash,
+                world_bounds,
+                center,
+                model_cols: cols_from_mat4(&entity.transform),
+                normal_mat: normal_matrix_cols(&entity.transform),
+                tint_lin,
+                wind_phase: meta.wind_phase,
+                wind_amp: meta.wind_amp,
+                is_palm: meta.is_palm || species_kind == WindSpeciesKind::Palm,
+                species_kind,
+                material_ids: entity.material_ids.clone(),
+                lod0_tris: base_asset.gpu.index_count / 3,
+            });
+        }
+        self.cached_instances = items;
+        self.cached_scene_key = Some(key);
     }
 
     /// Garante que todas as malhas locais (`vegetation` / `vine` / `vegetation_asset`) estejam residentes.
@@ -471,7 +667,18 @@ impl InstancedRenderer {
                     return;
                 }
                 if let Some(mat) = scene.materials.iter().find(|m| m.id == mat_id) {
-                    let entry = uploader.material_entry(gpu, mat, config, extents);
+                    let max_side_cap = is_bark_like_material(mat)
+                        .then_some(config.veg_bark_max_side)
+                        .filter(|&m| m < u32::MAX);
+                    let mut entry = uploader.material_entry_with_max_side(gpu, mat, config, extents, max_side_cap);
+                    // Texturas botânicas (uvSource = mesh) carregam a cor média do mapa em `color`
+                    // como reserva; com o mapa carregado, o fator deve ficar branco para não elevar
+                    // o albedo ao quadrado.
+                    if entry.color.is_some() {
+                        entry.gpu.color[0] = 1.0;
+                        entry.gpu.color[1] = 1.0;
+                        entry.gpu.color[2] = 1.0;
+                    }
                     let idx = materials.len() as u32;
                     let transparent = entry.transparent;
                     let double_sided = entry.double_sided;
@@ -504,7 +711,7 @@ impl InstancedRenderer {
         }
         let material_set = Arc::clone(self.cached_material_set.as_ref().expect("cached_material_set preenchido acima"));
 
-        let lod_map = collect_lod_map(scene);
+        self.sync_instance_cache(scene);
 
         // Agrupa instâncias visíveis por (mesh_hash, group_idx)
         #[derive(Hash, PartialEq, Eq)]
@@ -514,118 +721,118 @@ impl InstancedRenderer {
         }
         let mut grouped: HashMap<BatchKey, (Arc<GpuMesh>, u32, u32, u32, bool, bool, Vec<InstanceGpu>)> = HashMap::new();
         let mut active_ids = HashSet::new();
+        let mut candidates: Vec<LodBudgetCandidate> = Vec::new();
 
-        for entity in &scene.entities {
-            if !entity.visible || !is_vegetation_entity_kind(&entity.kind) {
+        for (cache_idx, inst) in self.cached_instances.iter().enumerate() {
+            if !frustum.intersects_aabb(inst.world_bounds) {
                 continue;
             }
-            let Some(mesh) = &entity.mesh else { continue };
-            let Some(base_asset) = self.meshes.get(&mesh.hash) else {
-                continue;
-            };
-            let world_bounds = transform_bounds(base_asset.gpu.bounds, &entity.transform);
-            if !frustum.intersects_aabb(world_bounds) {
-                continue;
+            active_ids.insert(inst.id.clone());
+            let dist = (inst.center - camera_pos).length();
+            let prev_lod = self.lod_state.get(&inst.id).copied().unwrap_or(0);
+            let chosen_lod = select_lod_with_hysteresis_scaled(dist, prev_lod, config.veg_lod_dist_scale);
+            candidates.push(LodBudgetCandidate {
+                cache_idx,
+                dist,
+                lod0_tris: inst.lod0_tris,
+                has_lod1: inst.lod1_hash.is_some(),
+                was_budget_promoted: self.budget_promoted.contains(&inst.id),
+                chosen_lod,
+                now_budget_promoted: false,
+            });
+        }
+
+        apply_near_tri_budget(&mut candidates, config.veg_near_tri_budget);
+
+        let mut next_budget_promoted = HashSet::new();
+        for cand in &candidates {
+            let inst = &self.cached_instances[cand.cache_idx];
+            if cand.now_budget_promoted {
+                next_budget_promoted.insert(inst.id.clone());
             }
-            active_ids.insert(entity.id.clone());
+            self.lod_state.insert(inst.id.clone(), cand.chosen_lod);
 
-            let center = Vec3::new(
-                0.5 * (world_bounds[0] + world_bounds[3]),
-                0.5 * (world_bounds[1] + world_bounds[4]),
-                0.5 * (world_bounds[2] + world_bounds[5]),
-            );
-            let dist = (center - camera_pos).length();
-            let prev_lod = self.lod_state.get(&entity.id).copied().unwrap_or(0);
-            let chosen_lod = select_lod_with_hysteresis(dist, prev_lod);
-            self.lod_state.insert(entity.id.clone(), chosen_lod);
-
-            let chosen_hash = match chosen_lod {
-                2 => lod_map
-                    .get(&mesh.hash)
-                    .and_then(|r| r.lod2_hash.as_ref())
-                    .filter(|h| self.meshes.contains_key(h.as_str()))
-                    .or_else(|| {
-                        lod_map
-                            .get(&mesh.hash)
-                            .and_then(|r| r.lod1_hash.as_ref())
-                            .filter(|h| self.meshes.contains_key(h.as_str()))
-                    })
-                    .unwrap_or(&mesh.hash),
-                1 => lod_map
-                    .get(&mesh.hash)
-                    .and_then(|r| r.lod1_hash.as_ref())
-                    .filter(|h| self.meshes.contains_key(h.as_str()))
-                    .unwrap_or(&mesh.hash),
-                _ => &mesh.hash,
+            let chosen_hash = match cand.chosen_lod {
+                2 => inst.lod2_hash.as_deref().or(inst.lod1_hash.as_deref()).unwrap_or(&inst.mesh_hash),
+                1 => inst.lod1_hash.as_deref().unwrap_or(&inst.mesh_hash),
+                _ => &inst.mesh_hash,
             };
 
             let Some(asset) = self.meshes.get(chosen_hash) else {
                 continue;
             };
-
-            let meta = parse_vegetation_instance_meta(entity.name.as_deref());
-            let tint_lin = [
-                srgb_to_linear(meta.tint_srgb[0]),
-                srgb_to_linear(meta.tint_srgb[1]),
-                srgb_to_linear(meta.tint_srgb[2]),
-            ];
-            let normal_mat = normal_matrix_cols(&entity.transform);
-            let model_cols = cols_from_mat4(&entity.transform);
             let min_z = asset.gpu.bounds[2];
             let height = (asset.gpu.bounds[5] - asset.gpu.bounds[2]).max(0.15);
-
-            let fallback_mat_id = entity
+            let fallback_mat_id = inst
                 .material_ids
                 .first()
                 .map(String::as_str)
                 .or_else(|| asset.groups.first().and_then(|g| g.material_id.as_deref()));
 
-            let groups: Vec<(usize, u32, u32, Option<&str>)> = if asset.groups.is_empty() {
-                vec![(0, 0, asset.gpu.index_count, fallback_mat_id)]
-            } else {
-                asset
-                    .groups
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, g)| g.count > 0)
-                    .map(|(gi, g)| (gi, g.start, g.count, g.material_id.as_deref().or(fallback_mat_id)))
-                    .collect()
-            };
-
-            for (gi, first_index, index_count, mat_id_opt) in groups {
-                let (mat_idx, transparent, double_sided, alpha_mask) = mat_id_opt
+            if asset.groups.is_empty() {
+                let (mat_idx, transparent, double_sided, alpha_mask) = fallback_mat_id
                     .and_then(|mat_id| self.cached_material_lookup.get(mat_id).copied())
                     .unwrap_or((0, false, false, false));
-                if transparent {
-                    continue;
+                if !transparent {
+                    let inst_gpu = InstanceGpu {
+                        model: inst.model_cols,
+                        normal_mat: inst.normal_mat,
+                        tint_phase: [inst.tint_lin[0], inst.tint_lin[1], inst.tint_lin[2], inst.wind_phase],
+                        extra: [inst.wind_amp, min_z, 1.0 / height, mat_idx as f32],
+                        wind_flags: [
+                            if inst.is_palm { 1.0 } else { 0.0 },
+                            if cand.chosen_lod >= 2 { 1.0 } else { 0.0 },
+                            1.0,
+                            f32::from(inst.species_kind.code()),
+                        ],
+                    };
+                    let key = BatchKey {
+                        mesh_hash: chosen_hash.to_owned(),
+                        group_idx: 0,
+                    };
+                    grouped
+                        .entry(key)
+                        .or_insert_with(|| (Arc::clone(&asset.gpu), 0, asset.gpu.index_count, mat_idx, double_sided, alpha_mask, Vec::new()))
+                        .6
+                        .push(inst_gpu);
                 }
-                let species = meta
-                    .species_kind
-                    .and_then(WindSpeciesKind::from_code)
-                    .unwrap_or_else(|| WindSpeciesKind::infer(meta.is_palm, meta.wind_amp, height * entity.transform.0[10].abs().max(0.1), None));
-                let inst_gpu = InstanceGpu {
-                    model: model_cols,
-                    normal_mat,
-                    tint_phase: [tint_lin[0], tint_lin[1], tint_lin[2], meta.wind_phase],
-                    extra: [meta.wind_amp, min_z, 1.0 / height, mat_idx as f32],
-                    wind_flags: [
-                        if meta.is_palm || species == WindSpeciesKind::Palm { 1.0 } else { 0.0 },
-                        if chosen_lod >= 2 { 1.0 } else { 0.0 },
-                        1.0,
-                        f32::from(species.code()),
-                    ],
-                };
-                let key = BatchKey {
-                    mesh_hash: chosen_hash.clone(),
-                    group_idx: gi,
-                };
-                grouped
-                    .entry(key)
-                    .or_insert_with(|| (Arc::clone(&asset.gpu), first_index, index_count, mat_idx, double_sided, alpha_mask, Vec::new()))
-                    .6
-                    .push(inst_gpu);
+            } else {
+                for (gi, g) in asset.groups.iter().enumerate() {
+                    if g.count == 0 {
+                        continue;
+                    }
+                    let mat_id_opt = g.material_id.as_deref().or(fallback_mat_id);
+                    let (mat_idx, transparent, double_sided, alpha_mask) = mat_id_opt
+                        .and_then(|mat_id| self.cached_material_lookup.get(mat_id).copied())
+                        .unwrap_or((0, false, false, false));
+                    if transparent {
+                        continue;
+                    }
+                    let inst_gpu = InstanceGpu {
+                        model: inst.model_cols,
+                        normal_mat: inst.normal_mat,
+                        tint_phase: [inst.tint_lin[0], inst.tint_lin[1], inst.tint_lin[2], inst.wind_phase],
+                        extra: [inst.wind_amp, min_z, 1.0 / height, mat_idx as f32],
+                        wind_flags: [
+                            if inst.is_palm { 1.0 } else { 0.0 },
+                            if cand.chosen_lod >= 2 { 1.0 } else { 0.0 },
+                            1.0,
+                            f32::from(inst.species_kind.code()),
+                        ],
+                    };
+                    let key = BatchKey {
+                        mesh_hash: chosen_hash.to_owned(),
+                        group_idx: gi,
+                    };
+                    grouped
+                        .entry(key)
+                        .or_insert_with(|| (Arc::clone(&asset.gpu), g.start, g.count, mat_idx, double_sided, alpha_mask, Vec::new()))
+                        .6
+                        .push(inst_gpu);
+                }
             }
         }
+        self.budget_promoted = next_budget_promoted;
         self.lod_state.retain(|id, _| active_ids.contains(id));
 
         let mut keys: Vec<BatchKey> = grouped.keys().map(|k| BatchKey { mesh_hash: k.mesh_hash.clone(), group_idx: k.group_idx }).collect();
@@ -814,39 +1021,48 @@ impl InstancedRenderer {
     }
 }
 
-/// Seleção de LOD (`0`, `1` ou `2`) com histerese de `VEGETATION_LOD_HYSTERESIS_M` para evitar saltos.
+/// Seleção de LOD (`0`, `1` ou `2`) com histerese de `VEGETATION_LOD_HYSTERESIS_M` escalada por `dist_scale`.
 #[must_use]
-pub fn select_lod_with_hysteresis(distance_m: f32, prev_lod: u8) -> u8 {
-    let h = VEGETATION_LOD_HYSTERESIS_M;
+pub fn select_lod_with_hysteresis_scaled(distance_m: f32, prev_lod: u8, dist_scale: f32) -> u8 {
+    let s = dist_scale.max(0.25);
+    let d1 = VEGETATION_LOD1_DIST_M * s;
+    let d2 = VEGETATION_LOD2_DIST_M * s;
+    let h = VEGETATION_LOD_HYSTERESIS_M * s;
     match prev_lod {
         0 => {
-            if distance_m > VEGETATION_LOD2_DIST_M + h {
+            if distance_m > d2 + h {
                 2
-            } else if distance_m > VEGETATION_LOD1_DIST_M + h {
+            } else if distance_m > d1 + h {
                 1
             } else {
                 0
             }
         }
         1 => {
-            if distance_m < VEGETATION_LOD1_DIST_M - h {
+            if distance_m < d1 - h {
                 0
-            } else if distance_m > VEGETATION_LOD2_DIST_M + h {
+            } else if distance_m > d2 + h {
                 2
             } else {
                 1
             }
         }
         _ => {
-            if distance_m < VEGETATION_LOD1_DIST_M - h {
+            if distance_m < d1 - h {
                 0
-            } else if distance_m < VEGETATION_LOD2_DIST_M - h {
+            } else if distance_m < d2 - h {
                 1
             } else {
                 2
             }
         }
     }
+}
+
+/// Seleção de LOD (`0`, `1` ou `2`) com histerese de `VEGETATION_LOD_HYSTERESIS_M` para evitar saltos.
+#[must_use]
+pub fn select_lod_with_hysteresis(distance_m: f32, prev_lod: u8) -> u8 {
+    select_lod_with_hysteresis_scaled(distance_m, prev_lod, 1.0)
 }
 
 fn upload_local_mesh(gpu: &GpuContext, mesh: &SceneMesh) -> LocalAssetMesh {
@@ -1041,6 +1257,45 @@ mod tests {
     }
 
     #[test]
+    fn lod_escala_video_e_orcamento_ilimitado_evitam_troca_proxima() {
+        assert_eq!(select_lod_with_hysteresis_scaled(11.0, 0, 1.0), 0);
+        assert_eq!(select_lod_with_hysteresis_scaled(13.6, 0, 1.0), 1);
+        assert_eq!(select_lod_with_hysteresis_scaled(30.0, 1, 1.0), 1);
+        assert_eq!(select_lod_with_hysteresis_scaled(34.0, 1, 1.0), 2);
+        assert_eq!(select_lod_with_hysteresis_scaled(13.0, 0, 2.5), 0);
+        assert_eq!(select_lod_with_hysteresis_scaled(25.0, 0, 2.5), 0);
+        assert_eq!(select_lod_with_hysteresis_scaled(34.0, 0, 2.5), 1);
+        assert_eq!(select_lod_with_hysteresis_scaled(85.0, 1, 2.5), 2);
+
+        let mut cands = [
+            LodBudgetCandidate {
+                cache_idx: 0,
+                dist: 8.0,
+                lod0_tris: 900_000,
+                has_lod1: true,
+                was_budget_promoted: false,
+                chosen_lod: 0,
+                now_budget_promoted: false,
+            },
+            LodBudgetCandidate {
+                cache_idx: 1,
+                dist: 10.0,
+                lod0_tris: 900_000,
+                has_lod1: true,
+                was_budget_promoted: false,
+                chosen_lod: 0,
+                now_budget_promoted: false,
+            },
+        ];
+        apply_near_tri_budget(&mut cands, u32::MAX);
+        assert_eq!(cands[0].chosen_lod, 0);
+        assert_eq!(cands[1].chosen_lod, 0);
+        apply_near_tri_budget(&mut cands, 1_200_000);
+        assert_eq!(cands[0].chosen_lod, 0);
+        assert_eq!(cands[1].chosen_lod, 1);
+    }
+
+    #[test]
     fn validacao_naga_dos_shaders_instanciados() {
         for (nome, src) in [("gbuffer_instanced", GBUFFER_INSTANCED_SHADER), ("shadow_instanced", SHADOW_INSTANCED_SHADER)] {
             let module = wgpu::naga::front::wgsl::parse_str(src).unwrap_or_else(|e| panic!("{nome}: {}", e.emit_to_string(src)));
@@ -1124,5 +1379,90 @@ mod tests {
         let p_palm = eval_wind_local_cpu(pos, weights, &palm, wind);
         assert!(p_palm[0] > p_tree[0], "palmeira deve dobrar frondes a favor do vento");
         assert!(p_palm[2] < p_tree[2], "frondes de palmeira descem ligeiramente sob vento forte");
+    }
+
+    #[test]
+    fn orcamento_triangulos_proximos_promove_distantes_com_histerese() {
+        let mut cands = vec![
+            LodBudgetCandidate { cache_idx: 0, dist: 3.0, lod0_tris: 500, has_lod1: true, was_budget_promoted: false, chosen_lod: 0, now_budget_promoted: false },
+            LodBudgetCandidate { cache_idx: 1, dist: 6.0, lod0_tris: 500, has_lod1: true, was_budget_promoted: false, chosen_lod: 0, now_budget_promoted: false },
+            LodBudgetCandidate { cache_idx: 2, dist: 9.0, lod0_tris: 500, has_lod1: true, was_budget_promoted: false, chosen_lod: 0, now_budget_promoted: false },
+        ];
+        // Orçamento de 1100 mantém as 2 mais próximas em LOD0 e promove a 3ª para LOD1.
+        apply_near_tri_budget(&mut cands, 1100);
+        assert_eq!(cands[0].chosen_lod, 0);
+        assert_eq!(cands[1].chosen_lod, 0);
+        assert_eq!(cands[2].chosen_lod, 1);
+        assert!(cands[2].now_budget_promoted);
+
+        // Com histerese (85% de 1100 = 935), mesmo com as 2 primeiras ocupando 1000, a 2ª ainda promove se já estava marcada.
+        let mut hyst = vec![
+            LodBudgetCandidate { cache_idx: 0, dist: 3.0, lod0_tris: 500, has_lod1: true, was_budget_promoted: false, chosen_lod: 0, now_budget_promoted: false },
+            LodBudgetCandidate { cache_idx: 1, dist: 6.0, lod0_tris: 500, has_lod1: true, was_budget_promoted: true, chosen_lod: 0, now_budget_promoted: false },
+        ];
+        apply_near_tri_budget(&mut hyst, 1100);
+        assert_eq!(hyst[0].chosen_lod, 0);
+        assert_eq!(hyst[1].chosen_lod, 1);
+    }
+
+    #[test]
+    fn classificacao_casca_ignora_folha_com_recorte_ou_subsuperficie() {
+        let casca = SceneMaterial {
+            id: "casca".to_owned(),
+            name: None,
+            color: "#716555".to_owned(),
+            gloss: 0.22,
+            opacity: 1.0,
+            metalness: 0.0,
+            alpha_mode: AlphaMode::Opaque,
+            double_sided: false,
+            normal_scale: 1.0,
+            textures: vec![],
+            texture_mapping: Default::default(),
+            uv_source: render_core::scene::UvSource::Mesh,
+            emissive: None,
+            alpha_cutoff: None,
+            clearcoat: 0.0,
+            clearcoat_roughness: 0.0,
+            subsurface: 0.0,
+            sheen: None,
+            anisotropy: None,
+            height_scale: None,
+            ior: None,
+            optics: None,
+        };
+        assert!(is_bark_like_material(&casca));
+        let mut folha = casca.clone();
+        folha.alpha_mode = AlphaMode::Mask;
+        folha.double_sided = true;
+        folha.subsurface = 0.5;
+        assert!(!is_bark_like_material(&folha));
+    }
+
+    #[test]
+    fn chave_cache_vegetacao_muda_com_visibilidade_ou_transform() {
+        let mut s = SceneSnapshot {
+            contract: "render-scene/1.3".to_owned(),
+            project_id: "p".to_owned(),
+            project_name: "p".to_owned(),
+            revision: 1,
+            units: Default::default(),
+            axes: Default::default(),
+            scene_hash: render_core::scene::SceneHash::sha256("a".repeat(64)),
+            entities: vec![render_core::scene::SceneEntity::new("v1", "vegetation")],
+            materials: vec![],
+            textures: vec![],
+            lights: vec![],
+            camera: Default::default(),
+            terrain: Default::default(),
+            visibility: Default::default(),
+            overrides: Default::default(),
+        };
+        let empty = HashMap::new();
+        let k1 = scene_veg_cache_key(&s, &empty);
+        assert_eq!(k1, scene_veg_cache_key(&s, &empty));
+        s.entities[0].visible = false;
+        let k2 = scene_veg_cache_key(&s, &empty);
+        assert_ne!(k1, k2);
     }
 }

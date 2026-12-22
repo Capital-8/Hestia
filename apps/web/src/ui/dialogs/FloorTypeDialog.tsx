@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from 'react';
-import { type FloorType, floorTypeThickness, formatQuantity, type Id, type Layer, temPrioridadeEmpatada, validarArmadura } from '@hestia/model';
+import { faixaEstrutural, type FloorType, floorTypeThickness, formatQuantity, type Id, type Layer, temPrioridadeEmpatada, validarArmadura } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { duplicateFloorType, floorTypeDeleteBlock, floorTypeError, floorTypeUsage, tryDeleteFloorType } from '../../editor/typeActions.ts';
@@ -114,7 +114,7 @@ export function FloorTypeDialog({ typeId, elementoId }: { typeId: string; elemen
             regras={draft.armadura ?? []}
             onChange={(regras) => setDraft((d) => (d ? comArmadura(d, regras) : d))}
             idPrefix="flr-arm"
-            geometria={{ thicknessM: floorTypeThickness(draft) }}
+            geometria={{ thicknessM: faixaEstrutural(draft).espessura }}
           />
         ) : (
           <FamilyHint>{t('arm_estrutural_dica')}</FamilyHint>

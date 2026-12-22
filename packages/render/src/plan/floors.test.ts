@@ -73,12 +73,12 @@ describe('piso na planta (D1)', () => {
   it('médio: hachura do material da camada de topo só com zoom a partir de 40 px/m', () => {
     const p = floorProject('ft_madeira');
     expect(floorFill(p, 'medium', 10).fills[0]!.hatch).toBeUndefined();
-    expect(floorFill(p, 'medium', 100).fills[0]!.hatch?.kind).toBe('diagonal');
+    expect(floorFill(p, 'medium', 100).fills[0]!.hatch?.kind).toBe('timber');
   });
 
   it('fino: hachura mesmo em zoom baixo', () => {
     const p = floorProject('ft_madeira');
-    expect(floorFill(p, 'fine', 10).fills[0]!.hatch?.kind).toBe('diagonal');
+    expect(floorFill(p, 'fine', 10).fills[0]!.hatch?.kind).toBe('timber');
   });
 
   it('contorno como faixa preenchida (fica atrás das paredes), com o furo também contornado', () => {

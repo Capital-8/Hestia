@@ -85,13 +85,13 @@ describe('projeto antigo sem tabela de penas', () => {
   });
 });
 
-/** Impressões do código anterior à tabela única de penas (commit 48eeefcf0). */
+/** Impressões do código anterior à tabela única de penas (commit 48eeefcf0), regravadas com os padrões de hachura novos. */
 const GOLDEN = {
-  planta50: '847c218395b0f97e1aa3d920711bcdcc31bcaff1',
+  planta50: 'f613a4f5390ffb3941e82848ebfcf10d9e899d35',
   planta100: '88ab5682e34b1b065147bf3d120032edc1f344bd',
-  corte50: '12265898a97329187540dac38b597c0fce8e882d',
-  corte100: '767de05b91893060d7db05d5bb08d6d7c5ef017e',
-  salvos50: '78177dd3c9f1de71d0ae3f4c919e3b6078a44308',
+  corte50: '4c204f389588c1852ca6d20397841d1266191015',
+  corte100: 'f7e67320b17fd47cd26547df3a3885747b1c5366',
+  salvos50: '29a0e5263f65a1df02b41f947b58cc6054273e70',
   salvos100: '1f6a581667cff69601d79276731f1d339d90aac6',
-  salvosCorte50: 'f663ca4500fd04b0f7b45ae335c3411a3a6fe5c0',
+  salvosCorte50: 'a575295215a783252c66950c5cd145463362d918',
 };

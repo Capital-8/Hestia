@@ -56,12 +56,12 @@ const modulo = (id: string, extra: Partial<ModuloQuadro> = {}): ModuloQuadro => 
 describe('trilhos distribuídos na altura útil e posição editável', () => {
   it('distribui 1, 2, 3 e 4 trilhos por igual na altura útil, com margem de topo e faixa de base', () => {
     const casos = [
-      [12, 210, 1],
-      [24, 360, 2],
-      [36, 460, 3],
-      [54, 460, 3],
-      [72, 610, 4],
-      [96, 610, 4],
+      [12, 286, 1],
+      [24, 436, 2],
+      [36, 436, 2],
+      [54, 626, 3],
+      [72, 776, 4],
+      [96, 776, 4],
     ] as const;
     for (const [din, A, n] of casos) {
       const { p, c } = projetoCom({}, { modulosDIN: din });
@@ -117,9 +117,22 @@ describe('trilhos distribuídos na altura útil e posição editável', () => {
     p.elements.qd = { ...(p.elements.qd as Component), trilhosQuadro: legado } as Component;
     const migrado = migrateProject(JSON.parse(JSON.stringify(p)));
     const c = migrado.elements.qd as Component;
-    expect(c.trilhosQuadro!.map((t) => t.z)).toEqual([280, 130]);
+    // Sem L/A escolhidos à mão, a caixa passa à medida atual e os trilhos gravados sozinhos acompanham.
+    expect(c.trilhosQuadro!.map((t) => t.z)).toEqual([293, 143]);
     // Idempotente: segunda leitura não muda nada.
     expect(normalizarInteriorDosQuadros(migrado)).toBe(migrado);
+
+    // Quem escolheu L/A mantém a caixa: o layout antigo vira o padrão daquela altura.
+    const { p: p3 } = projetoCom({ trilhosQuadro: legado }, { modulosDIN: 24, L: 330, A: 360 });
+    const migrado3 = migrateProject(JSON.parse(JSON.stringify(p3)));
+    expect((migrado3.elements.qd as Component).trilhosQuadro!.map((t) => t.z)).toEqual([280, 130]);
+
+    // Gravado pela tabela anterior (distribuído na altura de 360, sem L/A): também acompanha a caixa nova.
+    const anteriores = [{ ...legado[0]!, z: 280 }, { ...legado[1]!, z: 130 }];
+    const { p: p4 } = projetoCom({ trilhosQuadro: anteriores }, { modulosDIN: 24 });
+    const migrado4 = migrateProject(JSON.parse(JSON.stringify(p4)));
+    expect((migrado4.elements.qd as Component).trilhosQuadro!.map((t) => t.z)).toEqual([293, 143]);
+    expect(normalizarInteriorDosQuadros(migrado4)).toBe(migrado4);
 
     const custom = [{ ...legado[0]!, z: 250 }, { ...legado[1]!, z: 140 }];
     const { p: p2 } = projetoCom({ trilhosQuadro: custom }, { modulosDIN: 24 });
@@ -140,16 +153,18 @@ describe('lista de barramentos por lado, tipo, cor e terminais', () => {
     const c = s.project.elements.q1 as Component;
     expect(c.barramentosQuadro).toHaveLength(2);
     expect(c.barramentosQuadro!.map((b) => b.funcao)).toEqual(['neutro', 'terra']);
-    expect(c.barramentosQuadro![0]).toMatchObject({ lado: 'base', montagem: 'fundo', terminais: 10 });
-    expect(c.trilhosQuadro!.map((t) => t.z)).toEqual([280, 130]);
+    // Duas fileiras com sobra dos lados: neutro em pé à esquerda e terra em pé à direita.
+    expect(c.barramentosQuadro![0]).toMatchObject({ lado: 'esquerda', montagem: 'fundo' });
+    expect(c.barramentosQuadro![1]).toMatchObject({ lado: 'direita', montagem: 'fundo' });
+    expect(c.trilhosQuadro!.map((t) => t.z)).toEqual([293, 143]);
     expect(c.barramentosQuadro!.map((b) => b.id)).toEqual(['b1', 'b2']);
   });
 
   it('resolve os lados topo/base/laterais/livre com orientação automática, distância editável e 4 a 36 terminais', () => {
     const { p, c } = projetoCom({}, { modulosDIN: 24 });
     const dim = dimensoesBasicasDoQuadro(p, c);
-    expect(dim.L).toBe(330);
-    expect(dim.A).toBe(360);
+    expect(dim.L).toBe(346);
+    expect(dim.A).toBe(436);
     const topo = barramentoPadraoNoLado({ L: dim.L, A: dim.A }, 'faseR', 'bo', 'topo', 36);
     const infoTopo = infoDoBarramento(p, c, topo);
     expect(infoTopo.lado).toBe('topo');

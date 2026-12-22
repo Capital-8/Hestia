@@ -4,7 +4,12 @@ import {
   posicoesPorTrilhoDe,
   trilhosPorModulosDin,
 } from './quadroModulos.ts';
-import { LARGURA_MODULO_DIN_MM, passoMinimoEntreFileiras } from './quadroCapacidade.ts';
+import {
+  ALTURA_TIPICA_POR_FILEIRAS_QUADRO_MM,
+  LARGURA_MODULO_DIN_MM,
+  PASSO_TIPICO_TRILHOS_QUADRO_MM,
+  passoMinimoEntreFileiras,
+} from './quadroCapacidade.ts';
 import {
   ALTURA_TRILHO_POR_TIPO_MM,
   ESPACAMENTO_MIN_TRILHOS_QUADRO_MM,
@@ -18,13 +23,15 @@ import {
  * antigos, no quadro novo e nos limites de arrasto/edição do painel. Valores típicos de mercado (conferir), em mm.
  */
 
-/** Margem do topo do espelho até a envoltória dos módulos da primeira fileira, em mm (CONFERIR). */
-export const MARGEM_TOPO_ESPELHO_TRILHO_MM = 30;
+/** Margem do topo da caixa até a envoltória dos módulos da primeira fileira, em mm (CONFERIR). */
+export const MARGEM_TOPO_TRILHO_MM = 30;
 /** Faixa da base reservada a barramentos, bornes e fiação, em mm (CONFERIR). */
 export const FAIXA_BASE_BARRAMENTOS_QUADRO_MM = 80;
+/** Altura mínima abaixo da última fileira quando as fileiras descem para abrir a margem de topo. */
+export const FAIXA_BASE_MINIMA_FIACAO_MM = 40;
 /** Altura máxima instalada de um módulo DIN sobre o trilho, em mm (módulo geral). */
 export const ALTURA_MODULO_MAXIMO_TRILHO_MM = 100;
-/** Folga mínima da borda do espelho para o perfil do trilho, em mm (CONFERIR). */
+/** Folga mínima da borda da caixa para o perfil do trilho, em mm (CONFERIR). */
 export const FOLGA_BORDA_TRILHO_QUADRO_MM = MARGEM_CAIXA_QUADRO_MM;
 
 export interface DimensoesParaTrilhos {
@@ -38,16 +45,16 @@ export interface DimensoesParaTrilhos {
 }
 
 /**
- * Alturas dos eixos dos trilhos (mm a partir da base do espelho), do mais alto para o mais baixo. Mantém o layout
+ * Alturas dos eixos dos trilhos (mm a partir da base da caixa), do mais alto para o mais baixo. Mantém o layout
  * tradicional quando o passo entre eixos já respeita o passo mínimo entre fileiras; quando fica apertado, distribui
- * com o passo mínimo dentro dos limites do espelho (nunca deixa duas fileiras abaixo do mínimo).
+ * com o passo mínimo dentro dos limites da caixa (nunca deixa duas fileiras abaixo do mínimo).
  */
 export function distribuirAlturasDosTrilhos(A: number, quantidade: number): number[] {
   const n = Math.max(1, Math.round(Number.isFinite(quantidade) ? quantidade : 1));
   if (!(Number.isFinite(A) && A > 0)) return Array.from({ length: n }, () => 0);
   const meia = ALTURA_MODULO_MAXIMO_TRILHO_MM / 2;
   let base = FAIXA_BASE_BARRAMENTOS_QUADRO_MM + meia;
-  let topo = A - MARGEM_TOPO_ESPELHO_TRILHO_MM - meia;
+  let topo = A - MARGEM_TOPO_TRILHO_MM - meia;
   if (topo < base) {
     const minimo = MARGEM_CAIXA_QUADRO_MM + meia;
     const maximo = A - MARGEM_CAIXA_QUADRO_MM - meia;
@@ -57,6 +64,11 @@ export function distribuirAlturasDosTrilhos(A: number, quantidade: number): numb
     } else {
       base = topo = A / 2;
     }
+  }
+  // Medida típica: duas fileiras ou mais ficam centradas a 150 mm, com folga igual em cima e embaixo.
+  if (n > 1 && A === ALTURA_TIPICA_POR_FILEIRAS_QUADRO_MM[n]) {
+    const primeiro = A / 2 + ((n - 1) * PASSO_TIPICO_TRILHOS_QUADRO_MM) / 2;
+    return Array.from({ length: n }, (_, i) => primeiro - i * PASSO_TIPICO_TRILHOS_QUADRO_MM);
   }
   if (n === 1) {
     const z = (base + topo) / 2;
@@ -71,6 +83,11 @@ export function distribuirAlturasDosTrilhos(A: number, quantidade: number): numb
     const maximoCentro = A - MARGEM_CAIXA_QUADRO_MM - meia;
     let novoBase = centro - spanNecessario / 2;
     let novoTopo = centro + spanNecessario / 2;
+    // A fiação da primeira fileira precisa de altura acima dela: mantém a margem de topo quando sobra base.
+    if (novoTopo > topo && topo - spanNecessario >= FAIXA_BASE_MINIMA_FIACAO_MM + meia) {
+      novoTopo = topo;
+      novoBase = topo - spanNecessario;
+    }
     if (novoBase < minimoCentro) {
       novoBase = minimoCentro;
       novoTopo = Math.min(maximoCentro, novoBase + spanNecessario);
@@ -93,7 +110,7 @@ export function distribuirAlturasDosTrilhos(A: number, quantidade: number): numb
   });
 }
 
-/** Trilhos padrão distribuídos na altura útil do espelho (mesmos ids t1..tn e comprimento útil da tabela típica/configurado). */
+/** Trilhos padrão distribuídos na altura útil da caixa (mesmos ids t1..tn e comprimento útil da tabela típica/configurado). */
 export function trilhosDistribuidosDoQuadro(dim: DimensoesParaTrilhos): TrilhoQuadro[] {
   const modulosDIN = dim.modulosDIN ?? 12;
   const n = Math.max(1, Math.round(Number.isFinite(dim.trilhos) ? (dim.trilhos as number) : trilhosPorModulosDin(modulosDIN)));
@@ -164,7 +181,7 @@ export interface LimitesVerticaisTrilho {
   minimoEntreEixos: number;
 }
 
-/** Limite de centro do trilho para o módulo caber no espelho (altura máxima + margem da caixa). */
+/** Limite de centro do trilho para o módulo caber na caixa (altura máxima + margem da caixa). */
 export function limitesDaCaixaParaTrilho(A: number, tipo?: TrilhoQuadro['tipo']): { min: number; max: number } {
   const meiaCaixa = Math.max(ALTURA_MODULO_MAXIMO_TRILHO_MM / 2, (ALTURA_TRILHO_POR_TIPO_MM[tipo ?? 'din35'] ?? 35) / 2);
   const min = MARGEM_CAIXA_QUADRO_MM + meiaCaixa;
@@ -173,7 +190,7 @@ export function limitesDaCaixaParaTrilho(A: number, tipo?: TrilhoQuadro['tipo'])
 }
 
 /**
- * Limites verticais do eixo do trilho `trilhoId`: não sai do espelho (deixa a altura do módulo e a folga dos bornes)
+ * Limites verticais do eixo do trilho `trilhoId`: não sai da caixa (deixa a altura do módulo e a folga dos bornes)
  * e não encosta nos trilhos vizinhos (distância mínima de 100 mm entre eixos). Devolve também o intervalo total.
  */
 export function limitesVerticaisDoTrilho(
@@ -203,7 +220,7 @@ export type ResultadoPosicaoVerticalTrilho =
   | { ok: true; min: number; max: number }
   | { ok: false; codigo: string; mensagem: string; min: number; max: number };
 
-/** Valida a nova altura (mm a partir da base do espelho) de um trilho antes de arrastar ou editar. */
+/** Valida a nova altura (mm a partir da base da caixa) de um trilho antes de arrastar ou editar. */
 export function validarPosicaoVerticalDoTrilho(
   trilhos: readonly TrilhoQuadro[],
   trilhoId: string,
@@ -223,7 +240,7 @@ export function validarPosicaoVerticalDoTrilho(
     return {
       ok: false,
       codigo: 'quadro-trilho-fora-espelho',
-      mensagem: `O trilho não pode sair do espelho: a altura precisa ficar entre ${Math.round(caixa.min * 10) / 10} e ${Math.round(caixa.max * 10) / 10} mm (altura do módulo e folga dos bornes).`,
+      mensagem: `O trilho não pode sair da caixa: a altura precisa ficar entre ${Math.round(caixa.min * 10) / 10} e ${Math.round(caixa.max * 10) / 10} mm (altura do módulo e folga dos bornes).`,
       min: caixa.min,
       max: caixa.max,
     };

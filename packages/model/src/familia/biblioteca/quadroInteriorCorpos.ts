@@ -12,7 +12,6 @@ import {
   type TrilhoQuadro,
 } from '../../quadroTipos.ts';
 import { interiorDoQuadro } from '../../quadroInterior.ts';
-import { materialDoCondutor } from '../../quadroLigacoes.ts';
 import { corposDosBarramentosDoInterior } from './quadroBarramentosCorpos.ts';
 import { corposDaFiacaoDoQuadro } from './quadroFiacaoCorpos.ts';
 import type { ConfigFiacaoQuadro, FioQuadro } from '../../quadroFiacao.ts';
@@ -126,6 +125,10 @@ export interface InteriorInstanciaQuadro {
   configFiacaoQuadro?: ConfigFiacaoQuadro;
   pentesQuadro?: PenteQuadro[];
   coresLigacoesQuadro?: CoresLigacoesQuadro;
+  /** Entrada de eletroduto (id do ponto) por onde sai cada circuito ligado no modelo. */
+  portasCircuitos?: Record<string, string>;
+  /** Nome de cada circuito, para o número das anilhas. */
+  rotulosCircuitos?: Record<string, string>;
 }
 
 /** O quadro tem algum dado de interior configurável gravado na instância? */
@@ -250,7 +253,10 @@ export function corposDoInteriorQuadroConfiguravel(
       ));
       void xC;
     });
-    for (const pe of dados.pentes) {
+    // Com a fiação à vista o pente desenhado é o montado (dentes nos bornes); esta faixa é só a reserva no trilho.
+    const comFiacao = env.mostrarFiacao !== false && env.mostrarFiacao !== 'false' && env.mostrarFiacao !== 0
+      && (interior.ligacoesQuadro !== undefined || interior.fiosQuadro !== undefined || interior.fios !== undefined);
+    for (const pe of comFiacao ? [] : dados.pentes) {
       const t = dados.trilhos[pe.trilho - 1];
       if (!t || pe.comprimento <= 0) continue;
       const largura = Math.max(4, pe.comprimento * 18 - 8);
@@ -289,40 +295,14 @@ export function corposDoInteriorQuadroConfiguravel(
 
   const mostrarFiacao = env.mostrarFiacao !== false && env.mostrarFiacao !== 'false' && env.mostrarFiacao !== 0;
   // Fiação física (ficha elet-quadro-fiacao): tubos agrupados por cor + ponteiras, mesma rota do 2D.
-  if (mostrarFiacao && (interior.fiosQuadro !== undefined || interior.fios !== undefined || interior.configFiacaoQuadro !== undefined)) {
+  if (mostrarFiacao && (interior.ligacoesQuadro !== undefined || interior.fiosQuadro !== undefined || interior.fios !== undefined || interior.configFiacaoQuadro !== undefined)) {
     // A fiação física é roteada no plano do espelho (z 0..A, y local): leva o mesmo deslocamento de instância
     // (hInst − A/2 e montagem) dos trilhos, barramentos e módulos.
     const b = DESLOCAMENTO_BASE_INTERIOR_QUADRO_MM;
-    saida.push(...corposDaFiacaoDoQuadro(fakeProject, fakeComponent, [b[0] + base[0], b[1] + base[1], b[2] + base[2]]));
-  }
-  // Fiação interna antiga (ligações lógicas sem fios físicos): tubo fino com curva suave seguindo a rota ortogonal.
-  if (mostrarFiacao && interior.ligacoesQuadro !== undefined && (interior.fiosQuadro === undefined && interior.fios === undefined)) {
-    for (const l of dados.ligacoes) {
-      const rota = dados.rotas.get(l.id);
-      if (!rota || rota.pontos.length < 2) continue;
-      const material = materialDoCondutor({ coresLigacoesQuadro: interior.coresLigacoesQuadro }, l.tipo);
-      const diametro = Math.max(0.9, Math.min(3.2, Math.sqrt(Math.max(0.5, l.secaoMm2)) * 0.9));
-      const pontos = rota.pontos.slice(0, 64);
-      const raios = rota.raios.slice(0, Math.max(0, pontos.length - 2));
-      const b = DESLOCAMENTO_BASE_INTERIOR_QUADRO_MM;
-      const desloc: readonly [number, number, number] = [b[0] + base[0], b[1] + base[1], b[2] + base[2]];
-      saida.push(corpo(
-        `qint_fio_${l.id}`,
-        `Condutor ${l.tipo} (${l.secaoMm2} mm²) da ligação ${l.id}`,
-        'tubo',
-        {
-          tipo: 'varredura',
-          perfil: { tipo: 'circulo', diametro: mm(diametro), segmentos: '6' },
-          caminho: {
-            pontos: pontos.map((p) => [mm(p[0] + desloc[0]), mm(p[1] + desloc[1]), mm(p[2] + desloc[2])] as Ponto3),
-            ...(raios.length > 0 ? { raios: raios.map((r) => mm(r)) } : {}),
-            segmentosPorCurva: '4',
-          },
-        },
-        origemComBase(0, 0, 0, base),
-        material,
-      ));
-    }
+    saida.push(...corposDaFiacaoDoQuadro(fakeProject, fakeComponent, [b[0] + base[0], b[1] + base[1], b[2] + base[2]], {
+      ...(interior.portasCircuitos ? { portas: interior.portasCircuitos } : {}),
+      ...(interior.rotulosCircuitos ? { rotulos: interior.rotulosCircuitos } : {}),
+    }));
   }
   return saida;
 }

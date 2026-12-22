@@ -66,6 +66,8 @@ export const FAMILIA_PLAFON_REDONDO: Familia = familiaLuminaria({
     corpoCilindro('base', 'Base de fixação do plafon', 'corpo', 'L / 2', 'P / 2', 'hInst + A - 8', 'L * 0.7', '8', MATERIAL_CORPO),
     corpoCilindro('prensaFundo', 'Glândula de entrada no fundo', 'generico', 'L / 2', 'P - 6', 'hInst + A / 2', '16', '6', MATERIAL_DRIVER, ['-90', '0', '0']),
     corpoCilindro('prensaLateral', 'Glândula de entrada lateral', 'generico', 'L - 6', 'P / 2', 'hInst + A / 2', '16', '6', MATERIAL_DRIVER, ['0', '90', '0']),
+    // Soquete E27 horizontal dentro do bojo, no mesmo plano e eixo do sub-corpo A60 (base encaixada de x0 a x0 + 28).
+    corpoCilindro('soquete', 'Soquete do plafon', 'generico', 'max(0, min(L - 109, L / 2 - 54))', 'P / 2', 'hInst + A / 2', '42', '32', MATERIAL_DRIVER, ['0', '90', '0']),
     ...corposLampadas('plafon', {
       a60: { origem: ['max(0, min(L - 109, L / 2 - 54))', 'P / 2', 'hInst + A / 2'], rotacao: ['0', '90', '0'] },
       gu10: { origem: ['L / 2', 'P / 2', 'hInst + A - 12'], rotacao: ['180', '0', '0'] },
@@ -98,6 +100,8 @@ export const FAMILIA_PLAFON_QUADRADO: Familia = familiaLuminaria({
     corpoAux('base', 'Base de fixação do plafon quadrado', 'corpo', { tipo: 'extrusao', perfil: retanguloPerfil('max(40, L * 0.7)', 'max(40, P * 0.7)', '4'), comprimento: '8' }, { origem: ['L / 2', 'P / 2', 'hInst + A - 8'] }, MATERIAL_CORPO),
     corpoCilindro('prensaFundo', 'Glândula de entrada no fundo', 'generico', 'L / 2', 'P - 6', 'hInst + A / 2', '16', '6', MATERIAL_DRIVER, ['-90', '0', '0']),
     corpoCilindro('prensaLateral', 'Glândula de entrada lateral', 'generico', 'L - 6', 'P / 2', 'hInst + A / 2', '16', '6', MATERIAL_DRIVER, ['0', '90', '0']),
+    // Soquete E27 horizontal dentro do bojo, no mesmo plano e eixo do sub-corpo A60 (base encaixada de x0 a x0 + 28).
+    corpoCilindro('soquete', 'Soquete do plafon quadrado', 'generico', 'max(0, min(L - 109, L / 2 - 54))', 'P / 2', 'hInst + A / 2', '42', '32', MATERIAL_DRIVER, ['0', '90', '0']),
     ...corposLampadas('plafonQ', {
       a60: { origem: ['max(0, min(L - 109, L / 2 - 54))', 'P / 2', 'hInst + A / 2'], rotacao: ['0', '90', '0'] },
       gu10: { origem: ['L / 2', 'P / 2', 'hInst + A - 12'], rotacao: ['180', '0', '0'] },
@@ -203,7 +207,8 @@ export const FAMILIA_SPOT_EMBUTIDO: Familia = familiaLuminaria({
     corpoAux('soquete', 'Soquete do spot', 'generico', { tipo: 'extrusao', perfil: circuloPerfil('max(20, L * 0.4)', '12'), comprimento: 'min(30, A * 0.4)' }, { origem: ['L / 2', 'P / 2', 'hInst + A - min(30, A * 0.4) - 2'] }, MATERIAL_DRIVER),
     ...corposLampadas('spot', {
       gu10: { origem: ['L / 2', 'P / 2', 'hInst + A - 12'], rotacao: ['180', '0', '0'] },
-      a60: { origem: ['L / 2 - 54', 'P / 2', 'hInst + A / 2'], rotacao: ['0', '90', '0'] },
+      // A60 no mesmo eixo e orientação da boca do soquete (centro do topo, para baixo).
+      a60: { origem: ['L / 2', 'P / 2', 'hInst + A - 1'], rotacao: ['180', '0', '0'] },
       t8: { origem: ['0', 'P / 2', 'hInst + A / 2'] },
     }),
   ],
@@ -232,10 +237,11 @@ export const FAMILIA_SPOT_SOBREPOR: Familia = familiaLuminaria({
     corpoAux('base', 'Base do spot de sobrepor', 'corpo', { tipo: 'extrusao', perfil: circuloPerfil('L * 0.72', '24'), comprimento: '8' }, { origem: ['L / 2', 'P / 2', 'hInst + A - 8'] }, MATERIAL_CORPO),
     corpoAux('aro', 'Aro flangeado do spot de sobrepor', 'corpo', { tipo: 'extrusao', perfil: anelPerfil('L', 'L - 12', '24'), comprimento: 'E' }, { origem: ['L / 2', 'P / 2', 'hInst'] }, MATERIAL_LUMINARIA),
     corpoAux('refletor', 'Refletor do spot de sobrepor', 'corpo', { tipo: 'transicao', perfilA: circuloPerfil('L * 0.72', '16'), perfilB: circuloPerfil('L * 0.32', '16'), comprimento: 'max(12, A - E - 18)' }, { origem: ['L / 2', 'P / 2', 'hInst + E + 4'] }, MATERIAL_LUMINARIA),
-    corpoAux('soquete', 'Soquete do spot de sobrepor', 'generico', { tipo: 'extrusao', perfil: circuloPerfil('max(20, L * 0.4)', '16'), comprimento: 'min(30, A * 0.4)' }, { origem: ['L / 2', 'P / 2', 'hInst + A - min(30, A * 0.4) - 10'] }, MATERIAL_DRIVER),
+    corpoAux('soquete', 'Soquete do spot de sobrepor', 'generico', { tipo: 'extrusao', perfil: circuloPerfil('max(20, L * 0.4)', '16'), comprimento: 'min(30, A * 0.4)' }, { origem: ['L / 2', 'P / 2', 'hInst + A - min(30, A * 0.4) - 2'] }, MATERIAL_DRIVER),
     ...corposLampadas('spotS', {
       gu10: { origem: ['L / 2', 'P / 2', 'hInst + A - 12'], rotacao: ['180', '0', '0'] },
-      a60: { origem: ['L / 2 - 54', 'P / 2', 'hInst + A / 2'], rotacao: ['0', '90', '0'] },
+      // A60 no mesmo eixo e orientação da boca do soquete (centro do topo, para baixo).
+      a60: { origem: ['L / 2', 'P / 2', 'hInst + A - 1'], rotacao: ['180', '0', '0'] },
       t8: { origem: ['0', 'P / 2', 'hInst + A / 2'] },
     }),
   ],
@@ -261,10 +267,11 @@ function corposCabecaSpotTrilho(sufixo: string, x: string, quando?: string): Cor
     corpoAux(id('articulacao'), 'Articulação da cabeça do spot de trilho', 'generico', { tipo: 'extrusao', perfil: circuloPerfil('14', '12'), comprimento: '22' }, { origem: [x, 'P / 2', 'hInst + A - 30'], rotacao: ['0', '90', '0'] }, MATERIAL_CORPO, extra({ detalhe3d: ['medio', 'fino'] })),
     corpoAux(id('aro'), 'Aro do spot de trilho', 'corpo', { tipo: 'extrusao', perfil: anelPerfil('L', 'max(12, L - 12)', '24'), comprimento: 'E' }, { origem: [x, 'P / 2', 'hInst'] }, MATERIAL_LUMINARIA, extra()),
     corpoAux(id('refletor'), 'Refletor do spot de trilho', 'corpo', { tipo: 'transicao', perfilA: circuloPerfil('L * 0.72', '12'), perfilB: circuloPerfil('L * 0.32', '12'), comprimento: 'max(12, A - E - 36)' }, { origem: [x, 'P / 2', 'hInst + E + 4'] }, MATERIAL_LUMINARIA, extra()),
-    corpoAux(id('soquete'), 'Soquete do spot de trilho', 'generico', { tipo: 'extrusao', perfil: circuloPerfil('max(16, L * 0.4)', '12'), comprimento: 'min(26, A * 0.35)' }, { origem: [x, 'P / 2', 'hInst + A - min(26, A * 0.35) - 26'] }, MATERIAL_DRIVER, extra()),
+    corpoAux(id('soquete'), 'Soquete do spot de trilho', 'generico', { tipo: 'extrusao', perfil: circuloPerfil('max(16, L * 0.4)', '12'), comprimento: 'min(26, A * 0.35)' }, { origem: [x, 'P / 2', 'hInst + A - min(26, A * 0.35) - 2'] }, MATERIAL_DRIVER, extra()),
     ...corposLampadas(`spotT${sufixo}`, {
       gu10: { origem: [x, 'P / 2', 'hInst + A - 12'], rotacao: ['180', '0', '0'], ...(quando === undefined ? {} : { quando }) },
-      a60: { origem: [`(${x}) - 54`, 'P / 2', 'hInst + A / 2'], rotacao: ['0', '90', '0'], ...(quando === undefined ? {} : { quando }) },
+      // A60 no mesmo eixo e orientação da boca do soquete da cabeça (centro do topo, para baixo).
+      a60: { origem: [x, 'P / 2', 'hInst + A - 1'], rotacao: ['180', '0', '0'], ...(quando === undefined ? {} : { quando }) },
       t8: { origem: [x, 'P / 2', 'hInst + A / 2'], ...(quando === undefined ? {} : { quando }) },
     }),
   ];

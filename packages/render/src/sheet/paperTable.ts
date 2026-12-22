@@ -21,13 +21,21 @@ export interface PaperTableContent {
   columns: PaperTableColumn[];
   rows: PaperTableRow[];
   widthMm: number;
+  /** Quadro de obra (ferros, resumo): texto maior, linhas entre linhas e colunas e faixa nas linhas de grupo. */
+  grade?: boolean;
 }
 
 const INK = '#16181c';
 const GREY = '#8a929c';
+/** Texto do cabeçalho: escuro o bastante para ler impresso (o cinza claro fica só nas linhas). */
+const HEAD_INK = '#3a414a';
 const TITLE_MM = 3.2;
-const HEAD_MM = 2;
-const BODY_MM = 1.95;
+const HEAD_MM = 2.3;
+const BODY_MM = 2.3;
+/** Texto das células nos quadros com grade. */
+const BODY_GRADE_MM = 2.8;
+const GRID_MM = 0.09;
+const GROUP_FILL = '#e6e9ed';
 const LINE_MM = 0.15;
 const BORDER_MM = 0.25;
 const PAD_MM = 3;
@@ -64,12 +72,13 @@ export function paperTablePartsOf(vp: Pick<SheetViewport, 'at' | 'size'>, conten
   const text = (at: { x: number; y: number }, value: string, sizeMm: number, color = INK, center = false): void => {
     out.texts.push({ at, text: value, sizeMm, rotation: 0, center, color });
   };
-  const line = (y: number, color = grey): void => {
-    out.paths.push({ pts: [{ x: x0, y }, { x: x1, y }], closed: false, widthMm: LINE_MM, color });
+  const line = (y: number, color = grey, widthMm = LINE_MM): void => {
+    out.paths.push({ pts: [{ x: x0, y }, { x: x1, y }], closed: false, widthMm, color });
   };
   out.paths.push({ pts: [{ x: x0, y: yBottom }, { x: x1, y: yBottom }, { x: x1, y: yTop }, { x: x0, y: yTop }], closed: true, widthMm: BORDER_MM, color: ink });
   text({ x: x0 + 1.2, y: yTop - 3.2 }, content.title, TITLE_MM, ink);
 
+  const corpo = content.grade ? BODY_GRADE_MM : BODY_MM;
   const totalWeight = Math.max(1e-6, content.columns.reduce((s, c) => s + c.weight, 0));
   const xs: number[] = [];
   let cx = x0;
@@ -81,9 +90,10 @@ export function paperTablePartsOf(vp: Pick<SheetViewport, 'at' | 'size'>, conten
   content.columns.forEach((c, i) => {
     const right = c.right === true;
     const xHeader = right ? (xs[i + 1] ?? x1) - 1 - larguraTextoMm(c.label, HEAD_MM) : xs[i]! + 1;
-    text({ x: xHeader, y: headerY }, c.label, HEAD_MM, grey);
+    text({ x: xHeader, y: headerY }, c.label, HEAD_MM, HEAD_INK);
   });
   line(headerY - 2);
+  const topoDasLinhas = headerY - 2;
   let y = headerY - 2;
   if (content.rows.length === 0) {
     text({ x: x0 + 1.2, y: y - 3.2 }, t(lang, 'rn_sheet_empty'), BODY_MM, grey);
@@ -97,16 +107,25 @@ export function paperTablePartsOf(vp: Pick<SheetViewport, 'at' | 'size'>, conten
     }
     if (row.strong && drawn > 0) line(y - 0.5, ink);
     const baseline = y - 3.2;
+    // linha de grupo (só o nome da peça): faixa de fundo para achar a peça na tabela
+    if (content.grade && row.strong && row.cells.slice(1).every((c) => c === '')) {
+      const base = y - PAPER_TABLE_ROW_MM + 0.4;
+      out.fills.push({ polygons: [[[{ x: x0, y: base }, { x: x1, y: base }, { x: x1, y: y - 0.5 }, { x: x0, y: y - 0.5 }]]], color: GROUP_FILL });
+    }
+    if (content.grade && !row.strong) line(y - PAPER_TABLE_ROW_MM + 0.4, grey, GRID_MM);
     row.cells.forEach((cell, i) => {
       const c = content.columns[i];
       const x = xs[i] ?? x0;
-      const size = row.strong ? BODY_MM + 0.1 : BODY_MM;
+      const size = row.strong ? corpo + 0.1 : corpo;
       const right = c?.right === true;
       const xCell = right ? (xs[i + 1] ?? x1) - 1 - larguraTextoMm(cell, size) : x + 1;
       text({ x: xCell, y: baseline }, cell, size, ink);
     });
     y -= PAPER_TABLE_ROW_MM;
     drawn++;
+  }
+  if (content.grade) {
+    for (const x of xs.slice(1)) out.paths.push({ pts: [{ x, y: y + 0.4 }, { x, y: topoDasLinhas + HEAD_H_MM }], closed: false, widthMm: GRID_MM, color: grey });
   }
   return out;
 }

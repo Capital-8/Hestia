@@ -330,4 +330,17 @@ mod tests {
             "saída fora dos limites: {first:?}"
         );
     }
+
+    #[test]
+    fn screen_wgsl_passa_irradiancia_no_shade_ext_sem_autoiluminacao_noturna() {
+        let src = include_str!("shaders/screen.wgsl");
+        assert!(
+            src.contains("shade_ext(\n            diffuse * sun_light_no_ndotl,"),
+            "sol deve multiplicar diffuse por sun_light_no_ndotl antes de shade_ext"
+        );
+        assert!(
+            src.contains("shade_ext(\n                                diffuse * incident_no_ndotl,"),
+            "luz artificial deve multiplicar diffuse por incident_no_ndotl antes de shade_ext"
+        );
+    }
 }

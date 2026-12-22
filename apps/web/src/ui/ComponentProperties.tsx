@@ -232,7 +232,12 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
             value={efetivo.misto ? VALOR_MISTO : String(efetivo.valor ?? '')}
             opcoes={[
               ...(efetivo.misto ? [{ valor: VALOR_MISTO, rotulo: tm('mov_variados'), desabilitada: true }] : []),
-              ...(param.opcoes ?? []).map((o) => ({ valor: String(o.valor), rotulo: o.rotulo ?? String(o.valor) })),
+              ...(param.opcoes ?? []).map((o) => ({
+                valor: String(o.valor),
+                rotulo: param.id === 'orientacao'
+                  ? (String(o.valor) === 'deitada' ? tm('elet_orientacao_deitada') : tm('elet_orientacao_em_pe'))
+                  : (o.rotulo ?? String(o.valor)),
+              })),
             ]}
             onChange={(v) => {
               if (v === VALOR_MISTO) return;
@@ -248,7 +253,7 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
     }
     return (
       <div key={param.id}>
-        <Row label={param.nome} htmlFor={id}>
+        <Row label={param.id === 'orientacao' ? tm('elet_orientacao_nome') : param.nome} htmlFor={id}>
           {entrada}
           {limites !== null && <span className="hint" title={tm('mov_faixa_aceita', { faixa: limites.faixa })}> {limites.rotulo}</span>}
         </Row>

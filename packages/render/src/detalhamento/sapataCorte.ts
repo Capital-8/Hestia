@@ -6,13 +6,14 @@ import { marcaNivel } from './simbolos.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
 import { extensao, type BarraLocal } from './baseElemento.ts';
 import type { DesenhoDetalhe } from './tipos.ts';
+import { LinhasUnicas } from './linhasUnicas.ts';
 import { direcaoDoGrupo, malhasPorDirecao, type ContextoSapata } from './sapataContexto.ts';
 
 const E = ESTILO_DESENHO_DETALHAMENTO;
-const ALTURA_PILAR_M = 0.5;
+export const ALTURA_PILAR_M = 0.5;
 
 /** Trecho da polilinha (u, z) até a altura `zMax` (o resto sai do desenho com a ruptura do pilar). */
-function cortarEmZ(pts: readonly Vec2[], zMax: number): Vec2[] {
+export function cortarEmZ(pts: readonly Vec2[], zMax: number): Vec2[] {
   const out: Vec2[] = [];
   for (let i = 0; i < pts.length; i++) {
     const q = pts[i]!;
@@ -66,22 +67,19 @@ export function desenharCorteSapata(c: ContextoSapata): DesenhoDetalhe {
       const linha: Vec2[] = b.pts.map((q) => ({ x: q.u, y: q.z }));
       p.linha('barra', linha);
       const e = extensao(b, 'u');
-      alvos.push({ texto: chamadaDaPosicao(g.posicao, lang), ponto: { x: e.max, y: z } });
+      alvos.push({ texto: chamadaDaPosicao(g.posicao, lang, g.barras.length), ponto: { x: e.max, y: z } });
     } else {
       // Barras que cruzam o corte: círculos cheios na posição de cada uma.
       const bs = [...g.barras].sort((a, b) => posU(a) - posU(b));
       for (const b of bs) p.ponto({ x: posU(b), y: z }, b.barra.raioM ?? b.barra.bitolaMm / 2000, p.paleta.barra);
-      alvos.push({ texto: chamadaDaPosicao(g.posicao, lang), ponto: { x: posU(bs[bs.length - 1]!), y: z } });
+      alvos.push({ texto: chamadaDaPosicao(g.posicao, lang, g.barras.length), ponto: { x: posU(bs[bs.length - 1]!), y: z } });
     }
   }
-  const vistas = new Set<string>();
+  const unicas = new LinhasUnicas(p);
   for (const g of arranques) {
     for (const b of g.barras) {
       const linha: Vec2[] = cortarEmZ(b.pts.map((q) => ({ x: q.u, y: q.z })), zPilar - p.m(1));
-      const chave = linha.map((q) => `${q.x.toFixed(3)},${q.y.toFixed(3)}`).join(';');
-      if (linha.length < 2 || vistas.has(chave)) continue;
-      vistas.add(chave);
-      p.linha('barra-arranque', linha);
+      unicas.linha('barra-arranque', linha);
     }
     // A chamada toca o trecho vertical da barra (o ponto mais alto), não a perna dobrada do pé.
     const altoU = (b: BarraLocal): number => b.pts.reduce((m, q) => (q.z > m.z ? q : m), b.pts[0]!).u;

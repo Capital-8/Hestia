@@ -35,6 +35,19 @@ export function coreRange(t: { layers: readonly Layer[] }): { first: number; las
   return { first, last };
 }
 
+/**
+ * A parte de concreto de um piso ou laje (camadas de cima para baixo): `recuo` é o que fica acima da estrutura
+ * (acabamento, argamassa) e `espessura` vai do primeiro ao último layer de estrutura. Sem estrutura, o tipo inteiro.
+ * É a espessura da armadura, dos cortes dela e do volume de concreto.
+ */
+export function faixaEstrutural(t: { layers: readonly Layer[] }): { recuo: number; espessura: number } {
+  const { first, last } = coreRange(t);
+  const antes = (i: number): number => t.layers.slice(0, i).reduce((s, l) => s + l.thickness, 0);
+  const recuo = antes(first);
+  const espessura = antes(last + 1) - recuo;
+  return espessura > 0 ? { recuo, espessura } : { recuo: 0, espessura: antes(t.layers.length) };
+}
+
 export interface LayerSpan {
   index: number;
   layer: Layer;

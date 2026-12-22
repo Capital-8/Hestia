@@ -109,7 +109,15 @@ export type SheetViewSource =
    * (`marca` + `elementKind`), com as barras que o usuário montou. `part` escolhe a vista (elevação/corte/planta);
    * ausente = todas as partes do tipo, com as escalas de convenção (`PARTES_DETALHE_ARMADURA`).
    */
-  | { kind: 'armaduraDetail'; elementId?: Id; marca?: string; elementKind?: ArmaduraDetailKind; part?: ArmaduraDetailPart }
+  | {
+      kind: 'armaduraDetail';
+      elementId?: Id;
+      marca?: string;
+      elementKind?: ArmaduraDetailKind;
+      part?: ArmaduraDetailPart;
+      /** Aditivo: desenho(s) da composição do detalhamento de `elementId` (ids juntados com "+"), em tamanho de papel fixo. */
+      desenho?: string;
+    }
   /** Lista automática das pranchas do projeto (número, título e revisão), desenhada em mm de papel. */
   | { kind: 'sheetList' }
   /**
@@ -130,6 +138,8 @@ export type SheetViewSource =
   | { kind: 'tabelaDimensionamentoHidraulico' }
   /** Diagrama unifilar do quadro de cargas; `quadroId` ausente = quadro virtual "Sem quadro". */
   | { kind: 'unifilar'; quadroId?: Id }
+  /** Esquema de montagem de um quadro (vista de frente com a fiação e os números dos circuitos). */
+  | { kind: 'esquemaQuadro'; quadroId: Id }
   | { kind: 'section'; sectionId: Id }
   /** Detalhe de uma instância de família (D6b): `detailId` é o id do detalhe do tipo da instância. A escala vem do viewport. */
   | { kind: 'familyDetail'; componentId: Id; detailId: string }

@@ -21,7 +21,8 @@ import { malhaDosCorpos } from './corposMalha.ts';
 
 const QUADRO = ID_QUADRO_ELETRICO;
 /** Junção elet-hosp (hInst): com 24 módulos (A = 360) e hInst = 1500, baseZ = 1500 − 360 / 2 = 1320 mm. */
-const BASE_Z = 1320;
+// hInst 1500 com A 436 (24 módulos).
+const BASE_Z = 1282;
 
 function bboxMm(corpos: NonNullable<ReturnType<typeof resolverComponente>['corpos']>): { min: [number, number, number]; max: [number, number, number] } {
   const m = malhaDosCorpos(corpos).solidas;

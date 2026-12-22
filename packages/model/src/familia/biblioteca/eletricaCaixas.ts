@@ -4,6 +4,7 @@ import type { Ligacao } from '../tiposLigacao.ts';
 import { corpoEletrico, deEletrico, dimensao, ESPESSURA_CAIXA, familiaEletrica, ligacaoEletrica, parametroDnEletrico, tiposDn } from './eletricaApoio.ts';
 import { simboloCaixaEsquematico } from './mepSimbolosEletrica.ts';
 import { comprimento, derivado } from './novosApoio.ts';
+import { parametroOrientacaoCaixa } from './eletricaEncaixe.ts';
 
 /*
  * Caixas de embutir e de passagem (ficha elet-caixas). A convenção continua a das caixas antigas: X largura, Y profundidade,
@@ -53,12 +54,17 @@ function paredesConicas(material: string): Corpo[] {
   ];
 }
 
-/** Orelhas de fixação com furo passante (anel), nas laterais da caixa, separadas por `dFix`. */
-function orelhasFixacao(material: string, yBase: string, rotacao: Ponto3, zBase = 'hInst'): Corpo[] {
+/**
+ * Orelhas de fixação com furo passante (anel), separadas por `dFix`. Em `eixo = 'z'` (caixa 4×2 em pé) ficam no eixo
+ * vertical, coincidindo com os parafusos da placa 4×2; em `eixo = 'x'` (caixa 4×4) ficam no eixo horizontal.
+ */
+function orelhasFixacao(material: string, yBase: string, rotacao: Ponto3, zBase = 'hInst', eixo: 'x' | 'z' = 'x'): Corpo[] {
   const perfil = (): Perfil => ({ tipo: 'anel', diametroExterno: '12', diametroInterno: 'dFuro', segmentos: '12' });
+  const p1: Ponto3 = eixo === 'z' ? ['L / 2', yBase, `${zBase} + A / 2 - dFix / 2`] : ['L / 2 - dFix / 2', yBase, `${zBase} + A / 2`];
+  const p2: Ponto3 = eixo === 'z' ? ['L / 2', yBase, `${zBase} + A / 2 + dFix / 2`] : ['L / 2 + dFix / 2', yBase, `${zBase} + A / 2`];
   return [
-    corpoCx('orelhaEsq', 'Orelha de fixação esquerda', 'generico', { tipo: 'extrusao', perfil: perfil(), comprimento: '4' }, ['L / 2 - dFix / 2', yBase, `${zBase} + A / 2`], material, rotacao),
-    corpoCx('orelhaDir', 'Orelha de fixação direita', 'generico', { tipo: 'extrusao', perfil: perfil(), comprimento: '4' }, ['L / 2 + dFix / 2', yBase, `${zBase} + A / 2`], material, rotacao),
+    corpoCx('orelhaEsq', 'Orelha de fixação esquerda', 'generico', { tipo: 'extrusao', perfil: perfil(), comprimento: '4' }, p1, material, rotacao),
+    corpoCx('orelhaDir', 'Orelha de fixação direita', 'generico', { tipo: 'extrusao', perfil: perfil(), comprimento: '4' }, p2, material, rotacao),
   ];
 }
 
@@ -107,12 +113,13 @@ function ligacoesDaCaixa(y = 'P / 2', yFundo = 'P', zBase = 'hInst'): Ligacao[] 
 
 /** Knockouts extras de 1/2" (20 mm) e 1" (32 mm) no topo, na base e no fundo (o 3/4" de 25 mm fica nos centros a..e). */
 const EXTRAS: ReadonlyArray<{ id: string; nome: string; face: 'c' | 'd' | 'e'; x: string; diametro: string }> = [
-  { id: 'c12', nome: 'Entrada superior esquerda (1/2 polegada)', face: 'c', x: 'L * 0.2', diametro: '20' },
-  { id: 'c1', nome: 'Entrada superior direita (1 polegada)', face: 'c', x: 'L * 0.8', diametro: '32' },
-  { id: 'd12', nome: 'Entrada inferior esquerda (1/2 polegada)', face: 'd', x: 'L * 0.2', diametro: '20' },
-  { id: 'd1', nome: 'Entrada inferior direita (1 polegada)', face: 'd', x: 'L * 0.8', diametro: '32' },
-  { id: 'e12', nome: 'Entrada de fundo esquerda (1/2 polegada)', face: 'e', x: 'L * 0.2', diametro: '20' },
-  { id: 'e1', nome: 'Entrada de fundo direita (1 polegada)', face: 'e', x: 'L * 0.8', diametro: '32' },
+  // Os furos ficam dentro da largura da caixa (em pé, 4×2 = 50 mm): o aro de 1/2" ocupa 12,5 mm de raio e o de 1" 18,5 mm.
+  { id: 'c12', nome: 'Entrada superior esquerda (1/2 polegada)', face: 'c', x: 'max(12.5, L * 0.2)', diametro: '20' },
+  { id: 'c1', nome: 'Entrada superior direita (1 polegada)', face: 'c', x: 'min(L - 18.5, L * 0.8)', diametro: '32' },
+  { id: 'd12', nome: 'Entrada inferior esquerda (1/2 polegada)', face: 'd', x: 'max(12.5, L * 0.2)', diametro: '20' },
+  { id: 'd1', nome: 'Entrada inferior direita (1 polegada)', face: 'd', x: 'min(L - 18.5, L * 0.8)', diametro: '32' },
+  { id: 'e12', nome: 'Entrada de fundo esquerda (1/2 polegada)', face: 'e', x: 'max(12.5, L * 0.2)', diametro: '20' },
+  { id: 'e1', nome: 'Entrada de fundo direita (1 polegada)', face: 'e', x: 'min(L - 18.5, L * 0.8)', diametro: '32' },
 ];
 
 function ligacoesExtras(): Ligacao[] {
@@ -127,7 +134,7 @@ function corposNocautes(material: string): Corpo[] {
   const pares: Array<{ id: string; nome: string; diametro: string; pos: Ponto3; rot?: Ponto3 }> = [
     { id: 'nocaute_a', nome: 'Nocaute esquerdo (3/4 polegada)', diametro: '25', pos: ['0', 'P / 2', 'hInst + A / 2'], rot: RY_NEG },
     { id: 'nocaute_b', nome: 'Nocaute direito (3/4 polegada)', diametro: '25', pos: ['L', 'P / 2', 'hInst + A / 2'], rot: RY_POS },
-    { id: 'nocaute_c', nome: 'Nocaute superior central (3/4 polegada)', diametro: '25', pos: ['L / 2', 'P / 2', 'hInst + A'] },
+    { id: 'nocaute_c', nome: 'Nocaute superior central (3/4 polegada)', diametro: '25', pos: ['L / 2', 'P / 2', 'hInst + A'], rot: RX180 },
     { id: 'nocaute_d', nome: 'Nocaute inferior central (3/4 polegada)', diametro: '25', pos: ['L / 2', 'P / 2', 'hInst'] },
     { id: 'nocaute_e', nome: 'Nocaute de fundo central (3/4 polegada)', diametro: '25', pos: ['L / 2', 'P', 'hInst + A / 2'], rot: FACE },
     // O nocaute inferior fica com o disco para dentro do envelope (sem rotação), como na altura hInst.
@@ -142,7 +149,7 @@ function corposNocautes(material: string): Corpo[] {
   for (const k of EXTRAS) {
     if (k.face === 'c') {
       const pos: Ponto3 = [k.x, 'P / 2', 'hInst + A'];
-      c.push(nocaute(`nocaute_${k.id}`, `Nocaute superior ${k.diametro} mm`, k.diametro, pos, undefined, material), nocauteAro(`nocaute_${k.id}`, `Nocaute superior ${k.diametro} mm`, k.diametro, pos, undefined, material));
+      c.push(nocaute(`nocaute_${k.id}`, `Nocaute superior ${k.diametro} mm`, k.diametro, pos, RX180, material), nocauteAro(`nocaute_${k.id}`, `Nocaute superior ${k.diametro} mm`, k.diametro, pos, RX180, material));
     } else if (k.face === 'd') {
       const pos: Ponto3 = [k.x, 'P / 2', 'hInst'];
       c.push(nocaute(`nocaute_${k.id}`, `Nocaute inferior ${k.diametro} mm`, k.diametro, pos, undefined, material), nocauteAro(`nocaute_${k.id}`, `Nocaute inferior ${k.diametro} mm`, k.diametro, pos, undefined, material));
@@ -160,7 +167,7 @@ function vazioParedeRetangular(material: string): Corpo {
   return { ...vazio, vazio: true, vazioHospedeiro: true };
 }
 
-function corposCaixaRetangular(material: string): Corpo[] {
+function corposCaixaRetangular(material: string, eixoOrelhas: 'x' | 'z' = 'x'): Corpo[] {
   const espRebordo = 'min(6, min(L, A) * 0.09)';
   const rebordo = corpoCx('rebordo', 'Rebordo frontal reforçado', 'corpo', {
     tipo: 'extrusao',
@@ -172,7 +179,7 @@ function corposCaixaRetangular(material: string): Corpo[] {
     rebordo,
     placaRetangular('fundo', 'Fundo', 'corpo', 'P - e', 'e', material),
     ...paredesConicas(material),
-    ...orelhasFixacao(material, 'P - e', RX90),
+    ...orelhasFixacao(material, 'P - e', RX90, 'hInst', eixoOrelhas),
     ...orelhasInternas(material),
     ...corposNocautes(material),
     vazioParedeRetangular(material),
@@ -187,6 +194,7 @@ const PARAMETROS_RETANGULARES = (L: number, A: number, P: number, dns: readonly 
   dimensao('P', 'Profundidade', P),
   { ...comprimento('hInst', 'Altura de instalação (piso → fundo)', hInstPadrao, 0, 4000, 10), grupo: 'Fixação' },
   derivado('e', 'Espessura da parede', ESPESSURA_CAIXA),
+  parametroOrientacaoCaixa,
   medidaInstancia('conicidade', 'Conicidade da parede (mm)', 1, 0.2, 5, 0.2, 'Geometria'),
   medidaInstancia('dFix', 'Distância entre furos de fixação (mm), CONFERIR', 60, 30, 120, 1),
   medidaInstancia('dFuro', 'Diâmetro do furo de fixação (mm)', 4.5, 2, 10, 0.5),
@@ -196,14 +204,14 @@ const CAIXA_4X2 = familiaEletrica({
   id: 'fam_caixa_4x2',
   nome: 'Caixa de embutir 4×2',
   categoria: 'dispositivo_eletrico',
-  descricao: 'Caixa de embutir 4×2 polegadas em PVC amarelo opaco (100 × 50 × 50 mm típicos, conferir): parede com leve conicidade, rebordo frontal reforçado, fundo, orelhas de fixação com furo, duas orelhas internas e knockouts em relevo de 1/2, 3/4 e 1 polegada no topo, na base, nas laterais e no fundo. Face aberta em y = 0; altura de instalação padrão de 0,30 m; entradas de eletroduto exatamente nos furos.',
+  descricao: 'Caixa de embutir 4×2 polegadas em PVC amarelo opaco (50 × 100 × 50 mm típicos em pé, conferir): parede com leve conicidade, rebordo frontal reforçado, fundo, orelhas de fixação com furo alinhadas aos parafusos da placa 4×2, duas orelhas internas e knockouts em relevo de 1/2, 3/4 e 1 polegada no topo, na base, nas laterais e no fundo. Face aberta em y = 0; altura de instalação padrão de 0,30 m; entradas de eletroduto exatamente nos furos. A orientação é parâmetro da caixa: em pé por padrão (4×2 em retrato) ou deitada (girada 90° para calha).',
   hospedagem: 'parede',
-  parametros: PARAMETROS_RETANGULARES(100, 50, 50, [20, 25], 300),
-  corpos: corposCaixaRetangular(AMARELO),
+  parametros: PARAMETROS_RETANGULARES(50, 100, 50, [20, 25], 300),
+  corpos: corposCaixaRetangular(AMARELO, 'z'),
   ligacoes: [...ligacoesDaCaixa(), ...ligacoesExtras()],
   simbolos: [simboloCaixaEsquematico('4x2')],
   ifc: { classe: 'IFCJUNCTIONBOX', tipoPredefinido: 'POWER' },
-  tipos: tiposDn([20, 25], () => ({ L: 100, A: 50, P: 50, hInst: 300 })),
+  tipos: tiposDn([20, 25], () => ({ L: 50, A: 100, P: 50, hInst: 300 })),
   tipoPadrao: 'dn20',
   verificacoes: CABE,
 });
@@ -212,7 +220,7 @@ const CAIXA_4X4 = familiaEletrica({
   id: 'fam_caixa_4x4',
   nome: 'Caixa de embutir 4×4',
   categoria: 'dispositivo_eletrico',
-  descricao: 'Caixa de embutir 4×4 polegadas em PVC laranja opaco (100 × 100 × 50 mm típicos, conferir): parede com leve conicidade, rebordo frontal reforçado, fundo, orelhas de fixação com furo, duas orelhas internas e knockouts em relevo de 1/2, 3/4 e 1 polegada no topo, na base, nas laterais e no fundo. Face aberta em y = 0; altura de instalação padrão de 1,10 m; entradas de eletroduto exatamente nos furos.',
+  descricao: 'Caixa de embutir 4×4 polegadas em PVC laranja opaco (100 × 100 × 50 mm típicos, conferir): parede com leve conicidade, rebordo frontal reforçado, fundo, orelhas de fixação com furo, duas orelhas internas e knockouts em relevo de 1/2, 3/4 e 1 polegada no topo, na base, nas laterais e no fundo. Face aberta em y = 0; altura de instalação padrão de 1,10 m; entradas de eletroduto exatamente nos furos. A orientação é parâmetro da caixa: em pé por padrão ou deitada (girada 90°).',
   hospedagem: 'parede',
   parametros: PARAMETROS_RETANGULARES(100, 100, 50, [20, 25, 32, 40], 1100),
   corpos: corposCaixaRetangular(LARANJA),

@@ -98,6 +98,7 @@ function sourceName(p: Project, view: SheetViewSource, lang: Lang): string {
   if (view.kind === 'preventivoNotes') return tituloNotasGeraisPreventivo(lang);
   if (view.kind === 'tabelaDimensionamentoHidraulico') return translate(lang, 'rn_sheet_hidro_table');
   if (view.kind === 'unifilar') return translate(lang, 'rn_sheet_unifilar');
+  if (view.kind === 'esquemaQuadro') return translate(lang, 'rn_sheet_panel_layout');
   if (view.kind === 'section') {
     const found = p.views.find((v) => v.id === view.sectionId);
     return found ? sectionTitleOf(found) : missing;
@@ -149,6 +150,8 @@ export function furnitureParts(p: Project, s: Sheet, lang: Lang = 'pt'): Viewpor
     }
     // Texto e imagem livres não têm legenda de vista.
     if (v.view.kind === 'freeText' || v.view.kind === 'freeImage') continue;
+    // A composição do detalhamento já traz título e escala dentro do desenho.
+    if (v.view.kind === 'armaduraDetail' && v.view.desenho !== undefined) continue;
     const label = resolveViewportLabel(v, s, p, viewportNumberText(p, v, viewIndex));
     if (!label.show) continue;
     const name = captionOf(p, v.view, v, lang);

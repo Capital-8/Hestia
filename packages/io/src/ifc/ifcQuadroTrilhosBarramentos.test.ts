@@ -3,6 +3,7 @@ import {
   createEmptyProject,
   familiaDaBiblioteca,
   ID_QUADRO_ELETRICO,
+  migrateProject,
   type BarramentoQuadro,
   type Component,
   type Project,
@@ -32,14 +33,15 @@ const BARRAS: BarramentoQuadro[] = [
 ];
 const LIGACOES = [{ id: 'l1', origem: 'bus_b1_t1', destino: 'borne_neutro_m1', tipo: 'neutro' as const, secaoMm2: 1.5 }];
 
-function projeto(comBarras = true): Project {
+/** `medidas`: L e A escolhidos à mão; sem eles valem os da tabela do tamanho. */
+function projeto(comBarras = true, medidas: { L?: number; A?: number } = { L: 330, A: 360 }): Project {
   const p = createEmptyProject('quadro-trilhos-2');
   const familia = structuredClone(familiaDaBiblioteca(ID_QUADRO_ELETRICO)!);
   p.componentFamilies = { [familia.id]: familia };
   const c: Component = {
     id: 'qd', kind: 'component', familyId: ID_QUADRO_ELETRICO, typeId: 'dn20', levelId: 'lv_0', order: 1,
     x: 1, y: 2, z: 0, rotation: 0, mirrored: false, mark: 'QD1',
-    values: { modulosDIN: 24, mostrarInterior: true, anguloPorta: 45, anguloEspelho: 40 },
+    values: { modulosDIN: 24, mostrarInterior: true, anguloPorta: 45, anguloEspelho: 40, ...medidas },
     ...(comBarras ? { trilhosQuadro: TRILHOS, barramentosQuadro: BARRAS, ligacoesQuadro: LIGACOES } : {}),
   };
   p.elements.qd = c;
@@ -67,5 +69,27 @@ describe('IFC do quadro: trilhos distribuídos e barramentos da lista', () => {
     expect(c.trilhosQuadro).toEqual(TRILHOS);
     expect(c.barramentosQuadro).toEqual(BARRAS);
     expect(c.ligacoesQuadro).toEqual(LIGACOES);
+    expect(c.values).toMatchObject({ L: 330, A: 360 });
+  });
+
+  /*
+   * Sem L nem A o quadro segue a tabela do tamanho; trilhos que são a distribuição automática da tabela anterior
+   * acompanham a caixa nova. Vale igual ao abrir o arquivo próprio: o IFC não muda nada por conta dele.
+   */
+  it('quadro antigo sem medidas: o IFC lê os mesmos trilhos que a abertura do projeto', () => {
+    const antigo = projeto(true, {});
+    const aberto = migrateProject(JSON.parse(JSON.stringify(antigo))).elements.qd as Component;
+    const lido = importIfc(exportIfc(antigo, EMPTY, { timestamp: TS })).project.elements.qd as Component;
+    expect(aberto.trilhosQuadro!.map((t) => [t.z, t.recuoEsquerdo])).toEqual([[293, 65], [143, 65]]);
+    expect(lido.trilhosQuadro).toEqual(aberto.trilhosQuadro);
+    expect(lido.barramentosQuadro).toEqual(BARRAS);
+  });
+
+  it('quadro sem medidas com trilhos movidos à mão: ficam onde estavam', () => {
+    const movido = projeto(true, {});
+    const c = movido.elements.qd as Component;
+    c.trilhosQuadro = TRILHOS.map((t, i) => ({ ...t, z: 300 - i * 180 }));
+    const lido = importIfc(exportIfc(movido, EMPTY, { timestamp: TS })).project.elements.qd as Component;
+    expect(lido.trilhosQuadro).toEqual(c.trilhosQuadro);
   });
 });

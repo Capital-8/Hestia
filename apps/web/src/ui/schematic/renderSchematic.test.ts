@@ -59,8 +59,8 @@ describe('SchematicDrawing', () => {
     expect(s).toContain('paint-order="stroke"');
   });
 
-  it('desenha hachura com pattern', () => {
-    expect(html()).toContain('<pattern');
+  it('desenha a hachura com os traços do padrão do programa', () => {
+    expect(html()).toContain('<circle');
   });
 
   it('garante tamanho minimo do texto', () => {

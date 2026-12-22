@@ -8,6 +8,7 @@ export * from './redeEletrica.ts';
 export * from './alturasPontos.ts';
 export * from './paredeEletrica.ts';
 export * from './pontoNaParede.ts';
+export * from './encaixeComponente.ts';
 export * from './comandos.ts';
 export * from './limitesCircuito.ts';
 export * from './eletrodutoFacil.ts';

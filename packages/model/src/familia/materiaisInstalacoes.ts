@@ -1,3 +1,4 @@
+import type { HatchKind } from '../types.ts';
 import {
   definicaoMaterialUnico,
   definicoesPorFonte,
@@ -24,7 +25,7 @@ export interface MaterialInstalacao {
   gloss: number;
   opacity: number;
   /** Hachura de corte (padrão de desenho da seção). */
-  hachura: 'solid' | 'diagonal' | 'cross';
+  hachura: HatchKind;
 }
 
 export const MATERIAL_NEUTRO = 'comp_cinza_neutro';
@@ -36,7 +37,7 @@ export const MATERIAIS_INSTALACOES: readonly MaterialInstalacao[] = definicoesPo
   cor: d.cor,
   gloss: d.gloss,
   opacity: d.opacidade,
-  hachura: (d.hachura === 'diagonal' || d.hachura === 'cross' ? d.hachura : 'solid'),
+  hachura: d.hachura,
 }));
 
 const POR_ID: Readonly<Record<string, MaterialInstalacao>> = Object.fromEntries(MATERIAIS_INSTALACOES.map((m) => [m.id, m]));

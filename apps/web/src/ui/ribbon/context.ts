@@ -50,7 +50,7 @@ const CATEGORY: Record<string, { label: Txt; panels: RibbonPanel[] }> = {
   door: { label: t('Portas', 'Doors'), panels: [panel('hospedeiro', t('Hospedeiro', 'Host'), tool('rehost'))] },
   window: { label: t('Janelas', 'Windows'), panels: [panel('hospedeiro', t('Hospedeiro', 'Host'), tool('rehost'))] },
   floor: { label: t('Pisos', 'Floors'), panels: [PERIMETRO] },
-  slab: { label: t('Lajes', 'Slabs'), panels: [panel('editar-forma', t('Editar forma', 'Shape Editing'), tool('slope')), PERIMETRO] },
+  slab: { label: t('Lajes', 'Slabs'), panels: [panel('editar-forma', t('Editar forma', 'Shape Editing'), tool('slope')), PERIMETRO, panel('modificar-laje-det', t('Laje', 'Slab'), act('abrirDetalhamento'))] },
   ceiling: { label: t('Forros', 'Ceilings'), panels: [PERIMETRO] },
   roof: { label: t('Telhados', 'Roofs'), panels: [panel('modificar-telhado', t('Modificar telhado', 'Modify Roof'), tool('roofarrow'), act('attachWallsBelowRoof')), PERIMETRO] },
   stair: { label: t('Escadas', 'Stairs'), panels: [panel('escada', t('Escada', 'Stair'), act('stairSketch'), act('stairTypes'), act('schedStairs', 'large', t('Tabela de escadas', 'Stair Schedule')))] },
@@ -59,19 +59,23 @@ const CATEGORY: Record<string, { label: Txt; panels: RibbonPanel[] }> = {
   column: {
     label: t('Pilares estruturais', 'Structural Columns'),
     panels: [
-      panel('modificar-pilar', t('Pilar', 'Column'), act('structuralRotate90'), act('structuralEditType'), act('schedColumns', 'large', t('Tabela de pilares', 'Column Schedule'))),
+      panel('modificar-pilar', t('Pilar', 'Column'), act('structuralRotate90'), act('structuralEditType'), act('abrirDetalhamento'), act('schedColumns', 'large', t('Tabela de pilares', 'Column Schedule'))),
     ],
   },
   beam: {
     label: t('Quadro estrutural (Vigas)', 'Structural Framing (Beams)'),
     panels: [
-      panel('modificar-viga', t('Viga', 'Beam'), act('structuralEditType'), act('schedBeams', 'large', t('Tabela de vigas', 'Beam Schedule'))),
+      panel('modificar-viga', t('Viga', 'Beam'), act('structuralEditType'), act('abrirDetalhamento'), act('schedBeams', 'large', t('Tabela de vigas', 'Beam Schedule'))),
     ],
+  },
+  pile: {
+    label: t('Fundações estruturais', 'Structural Foundations'),
+    panels: [panel('modificar-estaca', t('Fundação', 'Foundation'), act('abrirDetalhamento'))],
   },
   footing: {
     label: t('Fundações estruturais', 'Structural Foundations'),
     panels: [
-      panel('modificar-sapata', t('Fundação', 'Foundation'), act('structuralRotate90'), act('footingAtColumns'), act('structuralEditType'), act('schedFootings', 'large', t('Tabela de sapatas', 'Footing Schedule'))),
+      panel('modificar-sapata', t('Fundação', 'Foundation'), act('structuralRotate90'), act('footingAtColumns'), act('structuralEditType'), act('abrirDetalhamento'), act('schedFootings', 'large', t('Tabela de sapatas', 'Footing Schedule'))),
     ],
   },
 };

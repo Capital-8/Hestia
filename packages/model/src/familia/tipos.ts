@@ -415,6 +415,12 @@ export interface Familia {
   verificacoes?: Verificacao[];
   /** Classe IFC de exportação; ausente = a da categoria (CONTRATO.md §6). */
   ifc?: { classe: ClasseIfc; tipoPredefinido?: string };
+  /**
+   * Caixa de embutir embutida na própria peça (tomada/interruptor com caixa, ficha elet-caixa-encaixe): `4x2`, `4x4` ou
+   * `auto` (4x2 quando L <= 80, 4x4 caso contrário). Ausente = peça sem caixa (fichas antigas continuam como estavam).
+   * Campo aditivo, sem bump de SCHEMA_VERSION.
+   */
+  caixaEmbutida?: '4x2' | '4x4' | 'auto';
   /** Restrição de topo por nível (0.2.9, aditivo); ausente = só a altura fixa da família. */
   restricaoTopo?: RestricaoTopoFamilia;
   /** Abertura vertical automática nos hospedeiros que o componente atravessa (0.2.9, aditivo). */

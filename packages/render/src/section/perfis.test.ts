@@ -78,7 +78,7 @@ describe('corte e elevação com o batente em peça única', () => {
     const d = buildSectionDrawList(comFixture(true));
     const emL = d.fills.filter((f) => rings(f.polygons).some((r) => r.length === 6));
     expect(emL).toHaveLength(1);
-    expect(emL[0]!.hatch?.kind).toBe('diagonal'); // mat_madeira, o material do batente do ot_p90
+    expect(emL[0]!.hatch?.kind).toBe('timber'); // mat_madeira, o material do batente do ot_p90
   });
 
   it('corte transversal: a ombreira aparece como retângulo (D × H), sem arestas internas de batedor', () => {

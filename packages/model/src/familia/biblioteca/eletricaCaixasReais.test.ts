@@ -8,7 +8,7 @@ import { createEmptyProject } from '../../defaults.ts';
 
 /*
  * Semelhança e faces das caixas reais (ficha elet-caixas). Referências escolhidas (valores típicos de mercado, conferir):
- * 4×2 = 102 × 51 × 50 mm (nominal 4" × 2" com profundidade típica dentro da faixa 45–54); 4×4 e octogonal = 102 × 102 × 50;
+ * 4×2 em pé = 51 × 102 × 50 mm (nominal 4" × 2" com profundidade típica dentro da faixa 45–54); 4×4 e octogonal = 102 × 102 × 50;
  * passagem de sobrepor e de piso = 100/150/200 × 100/150/200 × 60; caixa de luminária = 100 × 100 × 50. Tudo literal.
  */
 
@@ -68,7 +68,7 @@ function conferirLigacaoNaSuperficie(pos: number[], dir: number[], min: number[]
 
 describe('semelhança das caixas reais: medidas dentro de ±5% da referência escolhida', () => {
   for (const [id, ref] of [
-    ['fam_caixa_4x2', [102, 51, 50]],
+    ['fam_caixa_4x2', [51, 102, 50]],
     ['fam_caixa_4x4', [102, 102, 50]],
     ['fam_caixa_octogonal', [102, 102, 50]],
   ] as const) {

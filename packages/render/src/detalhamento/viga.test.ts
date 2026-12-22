@@ -1,3 +1,4 @@
+import { createEmptyProject, makeBeam, makeColumn, type ArmaduraDef } from '@hestia/model';
 import { describe, expect, it } from 'vitest';
 import { cmDe, ESTILO_DESENHO_DETALHAMENTO, ORDEM_CAMADAS } from './estilo.ts';
 import { detalharViga } from './viga.ts';
@@ -57,7 +58,7 @@ describe('elevação: estribos, apoios e chamadas', () => {
   it('zonas de estribo com espaçamento próprio: cada faixa escreve o seu c/ (10, 15, 10) e a soma fecha', () => {
     const faixas = textos(des('v2', 'elevacao')).filter((x) => /^\d+ N5 c\//.test(x));
     expect(faixas).toEqual(['13 N5 c/10', '24 N5 c/15', '12 N5 c/10']);
-    expect(textos(des('v2', 'corte-A'))).toContain('13 N5 ø5.0 c/10 C=135');
+    expect(textos(des('v2', 'corte-A'))).toContain('13 N5 ø5.0 c/10 C=140');
   });
 
   it('as linhas verticais de estribo ficam nas posições reais (uma por estribo, passo igual ao do app)', () => {
@@ -76,8 +77,11 @@ describe('elevação: estribos, apoios e chamadas', () => {
     const t = textos(des('v1', 'elevacao'));
     expect(t).toContain('2 N2 ø10.0 C=417');
     expect(t).toContain('3 N3 ø12.5 C=422');
-    expect(t).toContain('389');
-    expect(t.filter((x) => x === '10').length).toBeGreaterThanOrEqual(2);
+    // O trecho reto escrito é o do detalhe de dobramento (com meio arco de cada dobra), não a medida do desenho.
+    expect(t).not.toContain('389');
+    expect(t).toContain('392');
+    // Pernas também: a mesma cota do detalhe (12, com meia curva), e não os 10 de reta medidos no desenho.
+    expect(t.filter((x) => x === '12').length).toBeGreaterThanOrEqual(2);
   });
 
   it('pilares de apoio nomeados, vão livre, seção e nota de cotas', () => {
@@ -120,7 +124,7 @@ describe('cortes: preenchimento, barras e legendas', () => {
     const cheios = c.lista.fills.filter((f) => f.color === c.lista.fills[1]!.color);
     expect(c.lista.fills.length).toBeGreaterThanOrEqual(1 + 7);
     expect(cheios.length).toBeGreaterThanOrEqual(7);
-    expect(textos(c)).toEqual(expect.arrayContaining(['3 ø12.5', '2 ø10.0']));
+    expect(textos(c)).toEqual(expect.arrayContaining(['3 N3 ø12.5', '2 N1 ø10.0', '2 N2 ø10.0']));
   });
 
   it('seção sem cota de cobrimento: só largura e altura, e a chamada do estribo com a quantidade da zona', () => {
@@ -128,7 +132,7 @@ describe('cortes: preenchimento, barras e legendas', () => {
     const t = textos(c);
     expect(t).toContain('15');
     expect(t).toContain('40');
-    expect(t.some((x) => /^28 N4 ø5\.0 c\/15 C=95$/.test(x))).toBe(true);
+    expect(t.some((x) => /^28 N4 ø5\.0 c\/15 C=100$/.test(x))).toBe(true);
     expect(t.some((x) => /cob/i.test(x))).toBe(false);
   });
 
@@ -143,8 +147,8 @@ describe('cortes: preenchimento, barras e legendas', () => {
 describe('forma desdobrada e ganchos', () => {
   it('estribo desdobrado traz a geometria real da barra, cotas reais e o ângulo do gancho', () => {
     const c = des('v1', 'corte-A');
-    expect(textos(c)).toEqual(expect.arrayContaining(['9.5', '34.5', '135°']));
-    const forma = c.lista.strokes.find((s) => s.role === 'forma')!;
+    expect(textos(c)).toEqual(expect.arrayContaining(['9', '34', '135°']));
+    const forma = c.lista.strokes.find((s) => s.role === 'estribo-corte' && s.pts.length > 20)!;
     expect(forma.pts.length).toBeGreaterThan(20);
   });
 
@@ -160,14 +164,14 @@ describe('forma desdobrada e ganchos', () => {
 
   it('detalhe de ganchos com 90/135/180 graus e tabela só das bitolas usadas', () => {
     const g = des('v1', 'ganchos');
-    expect(textos(g)).toEqual(expect.arrayContaining(['90°', '135°', '180°', 'stirrup only', 'slab only']));
+    expect(textos(g)).toEqual(expect.arrayContaining(['90°', '135°', '180°', 'rectangular stirrup', 'also circular stirrup', 'slab only']));
     expect(textos(g)).toContain('12.5');
     expect(textos(g)).not.toContain('16');
   });
 
   it('simbologia com exemplos reais da viga', () => {
     const s = des('v1', 'simbologia');
-    expect(textos(s)).toEqual(expect.arrayContaining(['REINFORCEMENT SYMBOL TABLE', '28 N4 ø5.0 c/15 C=95']));
+    expect(textos(s)).toEqual(expect.arrayContaining(['REINFORCEMENT SYMBOL TABLE', '28 N4 ø5.0 c/15 C=100']));
   });
 });
 
@@ -214,5 +218,50 @@ describe('camadas, determinismo, idiomas e cores', () => {
     const c = des('v1', 'elevacao').caixa;
     expect(c.maxX - c.minX).toBeGreaterThan(4.2);
     expect(c.maxX - c.minX).toBeLessThan(5);
+  });
+});
+
+describe('viga mais longa que a barra comercial', () => {
+  const vigaLonga = (): DesenhoDetalhe => {
+    const p = createEmptyProject();
+    const id = Object.keys(p.beamTypes!)[0]!;
+    const armadura: ArmaduraDef[] = [
+      { papel: 'longitudinal', face: 'inferior', bitolaMm: 12.5, quantidade: 2 },
+      { papel: 'longitudinal', face: 'superior', bitolaMm: 10, quantidade: 2 },
+      { papel: 'estribo', bitolaMm: 5, espacamentoCm: 15 },
+    ];
+    p.beamTypes![id] = { ...p.beamTypes![id]!, armadura };
+    p.elements.v = { ...makeBeam({ id: 'v', typeId: id, levelId: 'lv_0', a: { x: 0, y: 0 }, b: { x: 16, y: 0 } }), order: 1 };
+    for (const [i, x] of [0, 8, 16].entries()) p.elements[`c${i}`] = { ...makeColumn({ id: `c${i}`, typeId: 'ct_conc_20x40', levelId: 'lv_0', at: { x, y: 0 }, height: 3 }), order: 2 + i };
+    return detalharViga(p, 'v')!.desenhos.find((x) => x.id === 'elevacao')!;
+  };
+
+  it('a barra sai em duas peças e cada transpasse é cotado (40 diâmetros)', () => {
+    const textos = vigaLonga().lista.labels.map((l) => l.text);
+    expect(textos.filter((t) => t.startsWith('emenda ')).sort()).toEqual(['emenda 40', 'emenda 50']);
+  });
+});
+
+describe('forma desdobrada com perna curta', () => {
+  it('a cota vertical da perna não fica debaixo do arco do ângulo', () => {
+    let conferidas = 0;
+    for (const { id } of VIGAS_TESTE) {
+      for (const d of detalharViga(projetoDeTeste(), id)?.desenhos ?? []) {
+        if (d.tipo !== 'forma') continue;
+        const mm = d.escala / 1000;
+        for (const l of d.lista.labels.filter((x) => x.rotation === 90)) {
+          const f = l.papel?.fontMm ?? 2;
+          // Miolo do texto vertical: largura de meio corpo para cada lado do eixo, altura de um caractere por algarismo.
+          const x = l.at.x - f * 0.175 * mm;
+          const dentro = d.lista.strokes
+            .filter((s) => s.role === 'cota' && s.pts.length > 2)
+            .flatMap((s) => s.pts)
+            .filter((q) => Math.abs(q.x - x) < f * 0.45 * mm && Math.abs(q.y - l.at.y) < l.text.length * f * 0.25 * mm);
+          expect(dentro, `${id} ${d.id} "${l.text}"`).toEqual([]);
+          conferidas += 1;
+        }
+      }
+    }
+    expect(conferidas).toBeGreaterThan(0);
   });
 });

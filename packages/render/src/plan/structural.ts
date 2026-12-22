@@ -6,6 +6,7 @@ import {
   beamMidPoint,
   beamPolygon,
   beamProfileDims,
+  columnElevationSpan,
   columnsOnLevel,
   columnPolygon,
   findBeamType,
@@ -17,7 +18,9 @@ import {
   pilePolygon,
   pilesOnLevel,
   isBeam,
+  isColumn,
   unitsOf,
+  type Column,
   type DetailLevel,
   type Id,
   type Project,
@@ -40,6 +43,23 @@ export interface StructuralPlanParts {
   columns: FloorOps;
 }
 
+/** Quanto o topo do pilar pode ficar abaixo do nível e ainda "chegar" nele (o fundo das vigas do piso). */
+const CHEGA_ATE_M = 0.75;
+
+/** Pilares lançados em outro nível que chegam ao piso do nível ou passam por ele, sem os que já têm pilar ali em cima. */
+function pilaresQueChegam(p: Project, levelId: Id): Column[] {
+  const nivel = p.levels.find((l) => l.id === levelId);
+  if (!nivel) return [];
+  const proprios = columnsOnLevel(p, levelId);
+  const lugar = (c: Column): string => `${c.at.x.toFixed(2)};${c.at.y.toFixed(2)}`;
+  const ocupados = new Set(proprios.map(lugar));
+  return Object.values(p.elements).filter((e): e is Column => {
+    if (!isColumn(e) || e.levelId === levelId || ocupados.has(lugar(e))) return false;
+    const { z0, z1 } = columnElevationSpan(p, e);
+    return z0 < nivel.elevation - 0.01 && z1 >= nivel.elevation - CHEGA_ATE_M;
+  });
+}
+
 export function structuralPlanParts(
   p: Project,
   levelId: Id,
@@ -49,6 +69,8 @@ export function structuralPlanParts(
   hidden?: ReadonlySet<Id>,
   paintColumn?: PlanPaint,
   scale = 100,
+  /** Planta de formas (disciplina de estrutura): desenha também os pilares de baixo que chegam ou passam pelo nível. */
+  comPilaresQueChegam = false,
 ): StructuralPlanParts {
   const footings: FloorOps = { fills: [], strokes: [], labels: [] };
   const beams: FloorOps = { fills: [], strokes: [], labels: [] };
@@ -111,7 +133,7 @@ export function structuralPlanParts(
 
   // Pilares: cor sólida de concreto e contorno em corte + marca/código se showTags.
   const cutEsp = espessuraDeCorte(pc);
-  for (const c of columnsOnLevel(p, levelId)) {
+  for (const c of comPilaresQueChegam ? [...columnsOnLevel(p, levelId), ...pilaresQueChegam(p, levelId)] : columnsOnLevel(p, levelId)) {
     if (hidden?.has(c.id)) continue;
     const t = findColumnType(p, c.typeId);
     const poly = columnPolygon(c, t);

@@ -1,7 +1,7 @@
 import { LIMITES, LIMITES_CORPO, ID_QUADRO_ELETRICO, corposDosModulosDoQuadro, corposDoInteriorQuadroConfiguravel, disporModulosQuadro, filtrarCorposInteriorLegado, problemaDaMalha, subdividir, tentar, triangulosDaMalha, type Corpo, type Env, type Familia, type FormaCorpo, type InteriorInstanciaQuadro, type ModuloQuadro, type OpcoesModulosDin, type Perfil } from '@hestia/model';
 import { resolverCaminho } from './corposCaminho.ts';
-import { resolverLigacoes } from './corposLigacoes.ts';
 import { corposDaPlaca, type OpcoesPlacaCorpos } from './placaCorpos.ts';
+import { resolverLigacoesOrientadas } from './orientarCaixa.ts';
 import { malhaDosCorpos, marcarDetalhePequenoReduzido } from './corposMalha.ts';
 import { resolverPerfil } from './corposPerfil.ts';
 import { comporEspelho, resolverDeformadores, resolverEspelhoParaCopia, resolverMatriz } from './resolverTransformacoes.ts';
@@ -407,7 +407,7 @@ function caixaDaMalha(posicoes: readonly number[]): CaixaCorpos | null {
   return { min, max };
 }
 
-/** Corpos dos módulos DIN da instância (um por módulo), só com o interior visível, o espelho aberto e a família do quadro. */
+/** Corpos dos módulos DIN da instância (um por módulo), só com o interior visível (porta aberta) e a família do quadro. */
 function corposDosModulosDaInstancia(
   f: Familia,
   env: Env,
@@ -417,8 +417,7 @@ function corposDosModulosDaInstancia(
   if (!modulos || modulos.length === 0 || f.id !== ID_QUADRO_ELETRICO) return [];
   const num = (v: unknown, padrao: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : padrao);
   const interior = env.mostrarInterior === true || num(env.anguloPorta, 0) > 0;
-  const espelhoAberto = env.mostrarInterior === true || num(env.anguloEspelho, 0) > 0;
-  if (!interior || !espelhoAberto) return [];
+  if (!interior) return [];
   const L = num(env.L, 400);
   const A = num(env.A, 500);
   const P = num(env.P, 120);
@@ -470,14 +469,14 @@ export function resolverCorposDaFamilia(
 
   if (reduzirPequenos) marcarDetalhePequenoReduzido(corpos);
 
+  const { corpos: orientados, ligacoes } = resolverLigacoesOrientadas(f, env, corpos, erros);
+
   let caixaCorpos: CaixaCorpos | null = null;
-  if (corpos.length > 0) {
-    const malha = malhaDosCorpos(corpos, { semCortes: true, reduzirPequenos });
+  if (orientados.length > 0) {
+    const malha = malhaDosCorpos(orientados, { semCortes: true, reduzirPequenos });
     for (const mensagem of malha.erros) erros.push({ onde: 'corpos', mensagem });
     caixaCorpos = caixaDaMalha(malha.solidas.positions);
   }
 
-  const ligacoes = resolverLigacoes(f, env);
-  for (const d of ligacoes.diagnosticos) erros.push({ onde: d.onde, mensagem: d.mensagem });
-  return { corpos, ligacoes: ligacoes.ligacoes, caixaCorpos, erros };
+  return { corpos: orientados, ligacoes, caixaCorpos, erros };
 }

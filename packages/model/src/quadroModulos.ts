@@ -101,9 +101,9 @@ export interface DimensoesTipicasQuadro {
 
 /*
  * CONFERIR: tabela de valores típicos de mercado por quantidade de módulos DIN, GERADA pelas funções de capacidade
- * (`quadroCapacidade.ts`) a partir de (fileiras, posições por fileira) + folgas de projeto. 18 é 1×18, 54 é 3×18,
- * 72 é 4×18 e 96 é 4×24; P é 95 mm (embutir) ou 100 mm (sobrepor). A tabela antiga continua reconhecida para instâncias
- * já salvas com L/A antigos (ver DIMENSOES_TIPICAS_LEGADAS_QUADRO).
+ * (`quadroCapacidade.ts`) a partir de (fileiras, posições por fileira) + folgas de projeto. 18 é 1×18, 36 é 2×18, 54 é
+ * 3×18, 72 é 4×18 e 96 é 4×24; P é 108 mm (embutir) ou 100 mm (sobrepor). Tabelas anteriores continuam reconhecidas
+ * para instâncias já salvas (ver DIMENSOES_TIPICAS_LEGADAS_QUADRO e DIMENSOES_TIPICAS_ANTERIORES_QUADRO).
  */
 function gerarTabelaTipica(): Readonly<Record<ModulosDin, Omit<DimensoesTipicasQuadro, 'posicoes'>>> {
   const out: Record<number, Omit<DimensoesTipicasQuadro, 'posicoes'>> = {};
@@ -129,6 +129,32 @@ export const DIMENSOES_TIPICAS_LEGADAS_QUADRO: Readonly<Record<number, Omit<Dime
   36: { L: 330, A: 460, P: 95, trilhos: 3, posicoesPorTrilho: 12 },
   54: { L: 330, A: 680, P: 95, trilhos: 5, posicoesPorTrilho: 11 },
 };
+
+/**
+ * Largura e altura (mm) que a tabela anterior gravava sozinha: quem as tem na instância não escolheu a medida à mão,
+ * então trocar o número de módulos DIN pode substituí-las pelas novas.
+ */
+export const DIMENSOES_TIPICAS_ANTERIORES_QUADRO: Readonly<Record<number, { L: number; A: number; P: number }>> = {
+  4: { L: 136, A: 221, P: 95 },
+  8: { L: 200, A: 250, P: 95 },
+  12: { L: 275, A: 210, P: 95 },
+  18: { L: 380, A: 210, P: 95 },
+  24: { L: 330, A: 360, P: 95 },
+  36: { L: 330, A: 460, P: 95 },
+  54: { L: 380, A: 460, P: 95 },
+  72: { L: 380, A: 610, P: 95 },
+  96: { L: 490, A: 610, P: 95 },
+};
+
+/** O valor gravado é o que a tabela (atual ou anterior) preenche sozinha para este tamanho e montagem? */
+export function ehMedidaDeTabelaDoQuadro(modulosDIN: number, montagem: MontagemQuadro, dim: 'L' | 'A' | 'P', valor: number): boolean {
+  const igual = (v: number | undefined): boolean => v !== undefined && Math.abs(valor - v) < 1e-6;
+  const anterior = DIMENSOES_TIPICAS_ANTERIORES_QUADRO[modulosDIN];
+  const legada = DIMENSOES_TIPICAS_LEGADAS_QUADRO[modulosDIN];
+  if (igual(dimensoesTipicasQuadro(modulosDIN, montagem)[dim])) return true;
+  if (dim === 'P') return igual(montagem === 'sobrepor' ? 100 : anterior?.P);
+  return igual(anterior?.[dim]) || igual(legada?.[dim]);
+}
 
 /** Quantos trilhos o quadro tem para a quantidade de módulos DIN (tabela típica; tamanho desconhecido cai em 12/por fileira). */
 export function trilhosPorModulosDin(modulosDIN: number): number {

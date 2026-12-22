@@ -161,6 +161,10 @@
 .qf-fio-grupo { cursor: pointer; }
 .qf-fio { stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; fill: none; pointer-events: stroke; }
 .qf-fio-destacado { stroke-width: 2.1; }
+.qf-pente { cursor: pointer; }
+.qf-pente-barra { stroke-width: 4.4; }
+.qf-pente-dente { stroke-width: 2.8; }
+.qf-pente-destacado .qf-pente-barra { stroke-width: 5.4; }
 .qf-fio-apagado { opacity: 0.18; }
 .qf-fio-rotulo { fill: var(--fg); font-size: 4.4px; font-weight: 600; pointer-events: none; }
 .qf-ponteira { stroke: var(--line-strong); stroke-width: 0.4; }
@@ -173,6 +177,13 @@
 .qf-ponteira-branco { fill: var(--sheet); }
 .qf-ponteira-marrom { fill: var(--warn); }
 .qf-ponteira-cinza { fill: var(--fg-soft); }
+.qf-toco { fill: color-mix(in srgb, var(--fg-soft) 55%, var(--sheet)); stroke: var(--line-strong); stroke-width: 0.6; }
+.qf-toco-alimentacao { fill: var(--warn); }
+.qf-toco-rotulo { fill: var(--fg); font-size: 5px; font-weight: 600; pointer-events: none; }
+.qf-anilha { cursor: pointer; }
+.qf-anilha-fundo { fill: var(--sheet); stroke: var(--line-strong); stroke-width: 0.35; }
+.qf-anilha-numero { fill: var(--fg); font-size: 4.2px; font-weight: 700; pointer-events: none; }
+.qf-anilha-apagada { opacity: 0.18; }
 .qf-item.sel { border-color: var(--accent); }
 .qf-faixa-ponteira { align-items: flex-start; }
 .qf-tabela-wrap { margin: 4px 8px 8px; overflow-x: auto; max-height: min(260px, 40vh); overflow-y: auto; border: 1px solid var(--line); border-radius: var(--r, 3px); box-sizing: border-box; }

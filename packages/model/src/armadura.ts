@@ -27,10 +27,12 @@ import {
   type Vec2,
 } from '@hestia/geom';
 import { negativasComoRegras } from './vigaApoios.ts';
+import { faixaEstrutural } from './wallType.ts';
 import { comprimentoTranspasseM, pilarAcima } from './pilarContinuidade.ts';
+import { COMPRIMENTO_BARRA_PADRAO_MM, EMENDA_PADRAO_DIAMETROS, partirNoComprimentoMaximo, type ZonasDeEmenda } from './emendaBarras.ts';
+import { dependenciaDasEmendas, zonasDeEmendaDaViga } from './vigaEmendas.ts';
 import { beamArc, beamElevationSpan, beamJustifyOffsets, beamLength, type Beam, type BeamType } from './beam.ts';
 import { columnElevationSpan, type Column, type ColumnType } from './column.ts';
-import { floorTypeThickness } from './floor.ts';
 import {
   findPileType,
   footingCenteredRectWorld,
@@ -58,7 +60,7 @@ import {
   wallHeight,
   wallLength,
 } from './queries.ts';
-import { slabRiseAt, slabTypeThickness } from './slab.ts';
+import { slabRiseAt } from './slab.ts';
 import {
   isBeam,
   isColumn,
@@ -180,6 +182,13 @@ export interface ArmaduraDef {
   transpasseSuperiorMm?: number;
   /** Transpasse superior em múltiplos do diâmetro da barra (alternativa a `transpasseSuperiorMm`). */
   transpasseSuperiorDiametros?: number;
+  /**
+   * Comprimento de barra comprada (mm): barra aberta mais longa sai dividida e emendada por transpasse. Ausente = 12 m;
+   * 0 = não dividir. Não vale para estribos nem grampos.
+   */
+  comprimentoMaximoMm?: number;
+  /** Transpasse da emenda das barras divididas, em diâmetros. Ausente = 40. */
+  emendaDiametros?: number;
   /** Arranque de sapata: nível de destino do topo do arranque (elevação do nível + deslocamento). */
   arranqueNivelId?: string;
   /** Arranque de sapata: deslocamento vertical somado à elevação de `arranqueNivelId` (m). */
@@ -236,6 +245,8 @@ export const ARMADURA_PADROES = {
   material: 'CA-50',
   /** Gancho padrão de estribos (graus). */
   ganchoEstriboGraus: 135,
+  /** Estribo circular (pilar redondo e estaca): 90° para dentro, as duas pontas paralelas, uma de cada lado da barra. */
+  ganchoEstriboCircularGraus: 90,
   /** Gancho padrão de bordas/aberturas/conectores/arranques (graus). */
   ganchoBordaGraus: 90,
 } as const;
@@ -243,7 +254,8 @@ export const ARMADURA_PADROES = {
 /**
  * Constantes didáticas de dobra/gancho (regra simplificada).
  * `fatorPino` é o diâmetro interno do pino (mandril) em múltiplos de Ø; o raio da LINHA DO EIXO é
- * `(fatorPino + 1) × Ø / 2` (pino 4Ø → eixo 2,5Ø). `fatorReto` é o trecho reto do gancho em múltiplos de Ø.
+ * `(fatorPino + 1) × Ø / 2` (pino 4Ø → eixo 2,5Ø). `fatorReto` é o trecho reto do gancho em múltiplos de Ø, nunca
+ * menor que `retoMinimoMm` (vale para todo gancho, inclusive o de comprimento fixo digitado).
  */
 export const ARMADURA_DOBRAS = {
   pinos: {
@@ -255,6 +267,8 @@ export const ARMADURA_DOBRAS = {
   },
   /** Trecho reto mínimo do gancho por ângulo (múltiplos de Ø). 180° documentado como 10Ø. */
   fatorReto: { 90: 10, 135: 5, 180: 10 } as Record<number, number>,
+  /** Menor ponta reta de um gancho (mm). */
+  retoMinimoMm: 50,
   /** Segmentos por arco (4–8 pontos/segmentos por arco de 90/135/180°). */
   segmentosArco: { 90: 4, 135: 6, 180: 8 } as Record<number, number>,
 } as const;
@@ -327,7 +341,7 @@ function parametrosGancho(regra: ArmaduraDef, angulo: ArmaduraGanchoAngulo, pont
   return {
     angulo,
     raio: raioDobraCentroM(regra.bitolaMm, materialOf(regra)),
-    reto: fixo !== null ? fixo : auto,
+    reto: fixo !== null ? Math.max(fixo, ARMADURA_DOBRAS.retoMinimoMm / 1000) : auto,
     modo,
   };
 }
@@ -448,6 +462,12 @@ export function validarArmadura(lista: unknown, contexto = 'armadura'): string[]
     if (r.transpasseSuperiorDiametros !== undefined && (!isNum(r.transpasseSuperiorDiametros) || r.transpasseSuperiorDiametros < 0 || r.transpasseSuperiorDiametros > 100)) {
       issues.push(msg(contexto, `${p}: transpasseSuperiorDiametros deve estar entre 0 e 100.`));
     }
+    if (r.comprimentoMaximoMm !== undefined && (!isNum(r.comprimentoMaximoMm) || (r.comprimentoMaximoMm !== 0 && (r.comprimentoMaximoMm < 3000 || r.comprimentoMaximoMm > 30000)))) {
+      issues.push(msg(contexto, `${p}: comprimentoMaximoMm deve ser 0 ou estar entre 3000 e 30000 mm.`));
+    }
+    if (r.emendaDiametros !== undefined && (!isNum(r.emendaDiametros) || r.emendaDiametros < 0 || r.emendaDiametros > 100)) {
+      issues.push(msg(contexto, `${p}: emendaDiametros deve estar entre 0 e 100.`));
+    }
     if (r.arranqueDeslocamentoM !== undefined && (!isNum(r.arranqueDeslocamentoM) || r.arranqueDeslocamentoM < -1000 || r.arranqueDeslocamentoM > 1000)) {
       issues.push(msg(contexto, `${p}: arranqueDeslocamentoM deve estar entre -1000 e 1000 m.`));
     }
@@ -552,7 +572,7 @@ export function comprimentoRetoGanchoM(bitolaMm: number, anguloGraus: number): n
   const a = Number(anguloGraus);
   if (!(a > 0)) return 0;
   const fator = ARMADURA_DOBRAS.fatorReto[a] ?? (a >= 150 ? 10 : 5);
-  return (fator * bitolaMm) / 1000;
+  return Math.max(fator * bitolaMm, ARMADURA_DOBRAS.retoMinimoMm) / 1000;
 }
 
 /** Segmentos usados para densificar um arco (4 para 90°, 6 para 135°, 8 para 180°). */
@@ -592,12 +612,16 @@ export interface ArmaduraBarra {
   ganchos?: ArmaduraGanchoAplicado[];
   /** Camada adotada em malhas/vigas (0 = mais externa). Aditivo. */
   camada?: number;
+  /** Marca comum às peças de uma barra maior que o comprimento comercial, emendadas entre si por transpasse. Aditivo. */
+  emenda?: string;
   /** Recobrimento da regra que gerou a barra (mm), aditivo. */
   recobrimentoMm?: number;
   /** Espaçamento da regra que gerou a barra (cm), quando houver; usado na chamada da tabela de ferros. Aditivo. */
   espacamentoCm?: number;
   /** Espaçamento local entre estribos (m) na posição desta barra, aditivo (usado pelo corte por faixa). */
   espacamentoM?: number;
+  /** Barra da gaiola de uma estaca dentro do bloco: índice da estaca no tipo do bloco. Aditivo. */
+  estacaIndice?: number;
 }
 
 export interface ArmaduraResumo {
@@ -1350,7 +1374,10 @@ function peleSidesDe(face: ArmaduraFace | undefined): { sides: PeleSide[]; aviso
   return { sides: ['lateralA', 'lateralB'], aviso: true };
 }
 
-function pontosCirculo(raio: number, count: number, fase = Math.PI / 4): Vec2[] {
+/** Posição angular da primeira barra de uma gaiola circular: é nela que os ganchos do estribo circular fecham. */
+export const FASE_GAIOLA_CIRCULAR = Math.PI / 4;
+
+function pontosCirculo(raio: number, count: number, fase = FASE_GAIOLA_CIRCULAR): Vec2[] {
   if (count <= 0) return [];
   if (count === 1) return [{ x: 0, y: 0 }];
   return Array.from({ length: count }, (_, i) => {
@@ -1385,7 +1412,7 @@ const rotCW2 = (p: [number, number]): [number, number] => [p[1], -p[0]];
  * `anguloGraus = 0` gera o laço fechado sem ganchos. Com 135°, os dois trechos retos ficam paralelos, inclinados
  * para dentro do canto, abraçando o longitudinal de canto sem sobrepor os ramos principais.
  */
-function estriboRetangular2D(
+export function estriboRetangular2D(
   W: number,
   H: number,
   R: number,
@@ -1488,24 +1515,23 @@ function estriboRetangular2D(
 }
 
 /**
- * Estribo circular (pilar redondo/estaca): **anel circular completo** de raio de eixo `Rc`, sem curva de transição
- * para dentro, fechado por um **gancho em U com a mesma silhueta local do gancho do estribo retangular**.
+ * Estribo circular (pilar redondo/estaca): **anel circular completo** de raio de eixo `Rc` fechado por dois ganchos de
+ * `anguloGraus` que abraçam a mesma barra longitudinal, a da posição angular `anguloFecho` (a primeira da gaiola).
  *
- * O U é construído no mesmo referencial local do canto retangular: os dois arcos de dobra (`A` = 90/135/180°, mesmo
- * centro `C = (Rc − R, 0)` e raio `R`) formam a silhueta contínua do gancho, de `A−45°` até `45°−A` (para 135°:
- * semicírculo 90°→−90°; para 90°: arco 45°→−45°; para 180°: arco 135°→−135°), com duas pontas retas de comprimento
- * `compReto` (no 135°, paralelas, separadas por `2·R` e com as pontas afastadas, sem se tocar). O ponto médio desse
- * arco é `T = (Rc, 0)`, interno-tangente ao anel; o caminho percorre a metade superior do U até `T`, dá a volta
- * circular completa tocando `T` e continua pela metade inferior do U até a outra ponta. Assim o anel permanece
- * perfeitamente circular (sem entortar a curva para dentro antes do gancho) e o U só curva a partir do cruzamento
- * tangencial em `T`. `A = 0` gera anel fechado exato sem ganchos.
+ * Cada ponta sai do anel no ponto de tangência `T`, dobra `A` graus (medidos a partir da direção do anel) com raio `R`,
+ * centro `C = (Rc − R, 0)` no referencial do fecho, e segue reta por `compReto`. A barra encostada por dentro do anel
+ * em `T` fica dentro das duas dobras. O padrão é `A = 90°`: num laço circular os dois ramos chegam em `T` em sentidos
+ * opostos, e só com a dobra de 90° as pontas entram no núcleo paralelas (afastadas de `2R`, uma de cada lado da barra),
+ * fechando em U sem se cruzar. Outro ângulo só quando a regra o pede. `A = 0` gera anel fechado exato sem ganchos.
+ * A ponta reta nunca passa do centro da seção (seções pequenas com barra grossa).
  */
-function estriboCircular2D(
+export function estriboCircular2D(
   Rc: number,
   R: number,
   anguloGraus: number,
   compReto: number,
   raioDobraM: number,
+  anguloFecho = 0,
 ): Estribo2D {
   const A = anguloGraus;
   if (!(A > 0)) {
@@ -1517,9 +1543,11 @@ function estriboCircular2D(
     }
     return { pontos: loop, ganchos: [] };
   }
+  const reto = Math.min(compReto, Math.max(0, Rc - R));
   const rad = (graus: number): number => (graus * Math.PI) / 180;
-  const anguloTopo = A - 45;
-  const anguloBase = 45 - A;
+  // o ângulo no centro da dobra é o quanto a barra vira a partir da direção do anel
+  const anguloTopo = A;
+  const anguloBase = -A;
   const varredura = Math.abs(anguloTopo - anguloBase);
   const passosTotais = Math.max(4, Math.round(varredura / 22.5));
   const passosPre = Math.max(1, Math.round(passosTotais * (varredura > 0 ? Math.abs(anguloTopo) / varredura : 0.5)));
@@ -1541,8 +1569,8 @@ function estriboCircular2D(
   const P2 = arcoPos[arcoPos.length - 1]!;
   const t1 = tangenteHoraria(anguloTopo);
   const t2 = tangenteHoraria(anguloBase);
-  const E1: Vec2 = { x: P1.x - compReto * t1.x, y: P1.y - compReto * t1.y };
-  const E2: Vec2 = { x: P2.x + compReto * t2.x, y: P2.y + compReto * t2.y };
+  const E1: Vec2 = { x: P1.x - reto * t1.x, y: P1.y - reto * t1.y };
+  const E2: Vec2 = { x: P2.x + reto * t2.x, y: P2.y + reto * t2.y };
   const NAnel = 96;
   const anel: Vec2[] = [];
   for (let i = 0; i <= NAnel; i++) {
@@ -1562,11 +1590,13 @@ function estriboCircular2D(
   for (let i = 1; i <= NAnel; i++) add(anel[i]!);
   for (let i = 1; i < arcoPos.length; i++) add(arcoPos[i]!);
   add(E2);
+  const c = Math.cos(anguloFecho);
+  const sn = Math.sin(anguloFecho);
   return {
-    pontos: pts,
+    pontos: anguloFecho === 0 ? pts : pts.map((q) => ({ x: q.x * c - q.y * sn, y: q.x * sn + q.y * c })),
     ganchos: [
-      { anguloGraus: A as ArmaduraGanchoAngulo, comprimentoRetoM: compReto, raioDobraM },
-      { anguloGraus: A as ArmaduraGanchoAngulo, comprimentoRetoM: compReto, raioDobraM },
+      { anguloGraus: A as ArmaduraGanchoAngulo, comprimentoRetoM: reto, raioDobraM },
+      { anguloGraus: A as ArmaduraGanchoAngulo, comprimentoRetoM: reto, raioDobraM },
     ],
   };
 }
@@ -1692,6 +1722,10 @@ interface Sink {
   avisos: string[];
   seq: number;
   capAvisado: boolean;
+  /** Centro do elemento em planta: para que lado a barra emendada se afasta. */
+  centro?: { x: number; y: number };
+  /** Onde a emenda de uma barra longa pode cair, por face. Ausente = peças iguais. */
+  zonasDeEmenda?: (face: ArmaduraFace | undefined, pontos: readonly P3[]) => ZonasDeEmenda | undefined;
 }
 
 function pushBar(
@@ -1700,7 +1734,7 @@ function pushBar(
   papel: ArmaduraPapel,
   face: ArmaduraFace | undefined,
   pontos: P3[],
-  opts: { ganchos?: ArmaduraGanchoAplicado[]; camada?: number; prefixo?: string; espacamentoM?: number } = {},
+  opts: { ganchos?: ArmaduraGanchoAplicado[]; camada?: number; prefixo?: string; espacamentoM?: number; emenda?: string } = {},
 ): boolean {
   if (sink.barras.length >= ARMADURA_LIMITS.maxBarrasPorRegra) {
     if (!sink.capAvisado) {
@@ -1717,6 +1751,25 @@ function pushBar(
   }
   const comprimentoM = comprimentoPolilinha3D(clean);
   if (!(comprimentoM > 1e-9)) return true;
+  if (papel !== 'estribo' && papel !== 'estriboVertical' && papel !== 'conector') {
+    const d = regra.bitolaMm / 1000;
+    const maximoM = (regra.comprimentoMaximoMm ?? COMPRIMENTO_BARRA_PADRAO_MM) / 1000;
+    const pecas = partirNoComprimentoMaximo(clean, maximoM, (regra.emendaDiametros ?? EMENDA_PADRAO_DIAMETROS) * d, d, sink.centro, comprimentoM > maximoM ? sink.zonasDeEmenda?.(face, clean) : undefined);
+    if (pecas) {
+      const ganchos = opts.ganchos ?? [];
+      // as peças de uma mesma barra levam a mesma marca, para o desenho cotar o transpasse entre elas
+      const emenda = `${opts.prefixo ?? sink.prefix}:e${sink.seq + 1}`;
+      // com um gancho só, ele é da ponta em que o caminho vira
+      const viraNoInicio = ganchos.length === 1 && comecaVirando(clean);
+      return pecas.every((peca, k) => {
+        const daPeca = [
+          ...(k === 0 && (ganchos.length > 1 || viraNoInicio) ? ganchos.slice(0, 1) : []),
+          ...(k === pecas.length - 1 && (ganchos.length > 1 || (ganchos.length === 1 && !viraNoInicio)) ? ganchos.slice(-1) : []),
+        ];
+        return pushBar(sink, { ...regra, comprimentoMaximoMm: 0 }, papel, face, peca, { ...opts, ganchos: daPeca, emenda });
+      });
+    }
+  }
   sink.seq += 1;
   const id = `${opts.prefixo ?? sink.prefix}:b${sink.seq}`;
   const bitolaMm = regra.bitolaMm;
@@ -1734,6 +1787,7 @@ function pushBar(
     raioM: diametroM / 2,
     comprimentoCorteM: comprimentoM,
     ganchos: (opts.ganchos ?? []).map((g) => ({ ...g })),
+    ...(opts.emenda !== undefined ? { emenda: opts.emenda } : {}),
     ...(opts.camada !== undefined ? { camada: opts.camada } : {}),
     ...(opts.espacamentoM !== undefined && Number.isFinite(opts.espacamentoM) && opts.espacamentoM > 0
       ? { espacamentoM: opts.espacamentoM }
@@ -1744,6 +1798,16 @@ function pushBar(
       : {}),
   });
   return true;
+}
+
+/** O primeiro trecho faz ângulo com o corpo da barra (há dobra na ponta inicial). */
+function comecaVirando(pts: readonly P3[]): boolean {
+  if (pts.length < 3) return false;
+  const u = [pts[1]![0] - pts[0]![0], pts[1]![1] - pts[0]![1], pts[1]![2] - pts[0]![2]];
+  const meio = Math.floor(pts.length / 2);
+  const v = [pts[meio]![0] - pts[meio - 1]![0], pts[meio]![1] - pts[meio - 1]![1], pts[meio]![2] - pts[meio - 1]![2]];
+  const c = (u[0]! * v[0]! + u[1]! * v[1]! + u[2]! * v[2]!) / (Math.hypot(...u) * Math.hypot(...v) || 1);
+  return c < 0.85;
 }
 
 const ZERO_RESUMO = (): ArmaduraResumo => ({ pesoTotalKg: 0, porBitola: {}, porPapel: {} });
@@ -2925,12 +2989,12 @@ function generateColumn(project: Project, col: Column, type: ColumnType, regras:
         continue;
       }
       const estacoes = estacoesComZonas(lo, hi, regra, 20);
-      const ang = anguloGancho(regra.gancho, ARMADURA_PADROES.ganchoEstriboGraus);
+      const ang = anguloGancho(regra.gancho, stay ? ARMADURA_PADROES.ganchoEstriboCircularGraus : ARMADURA_PADROES.ganchoEstriboGraus);
       const hookLen = ang > 0 ? comprimentoRetoGanchoM(regra.bitolaMm, ang) : 0;
       for (let i = 0; i < estacoes.length; i++) {
         const z = span.z0 + estacoes[i]!;
         const corner = i % 2 === 0 ? 0 : 3;
-        const est = stay ? estriboCircular2D(W, R, ang, hookLen, R) : estriboRetangular2D(W, H, R, corner, ang, hookLen, R);
+        const est = stay ? estriboCircular2D(W, R, ang, hookLen, R, FASE_GAIOLA_CIRCULAR) : estriboRetangular2D(W, H, R, corner, ang, hookLen, R);
         const pts = est.pontos.map((p) => toWorld(p, z));
         const ganchos: ArmaduraGanchoAplicado[] = est.ganchos.map((g) => ({ ...g }));
         const espacamentoM = espacamentoLocalEstacoes(estacoes, i, regra, 20);
@@ -4007,7 +4071,8 @@ function generateSurface(
   regras: ArmaduraDef[],
   sink: Sink,
 ): void {
-  const thickness = el.kind === 'slab' ? slabTypeThickness(type as SlabType) : floorTypeThickness(type as FloorType);
+  // A ferragem fica só na estrutura: acabamento e argamassa acima ou abaixo dela não contam.
+  const { recuo, espessura: thickness } = faixaEstrutural(type as SlabType | FloorType);
   if (!(thickness > 0)) {
     sink.avisos.push(`Elemento ${el.id}: tipo sem espessura de camadas válida.`);
     return;
@@ -4018,7 +4083,7 @@ function generateSurface(
     return;
   }
   const holes = (el.holes ?? []).map(cleanRing).filter((h) => h.length >= 3);
-  const topBase = levelElevation(project, el.levelId) + el.heightOffset;
+  const topBase = levelElevation(project, el.levelId) + el.heightOffset - recuo;
   const slope = el.kind === 'slab' ? el.slope : null;
   const topZAt = (pt: Vec2): number => topBase + slabRiseAt(slope, pt);
   const box = boxOf(boundary);
@@ -4958,10 +5023,10 @@ function generatePileArmorCore(
         continue;
       }
       const R = raioDobraCentroM(regra.bitolaMm, materialOf(regra));
-      const ang = anguloUnicoEstribo(regra, ARMADURA_PADROES.ganchoEstriboGraus);
+      const isSquare = secao === 'quadrada';
+      const ang = anguloUnicoEstribo(regra, isSquare ? ARMADURA_PADROES.ganchoEstriboGraus : ARMADURA_PADROES.ganchoEstriboCircularGraus);
       const hookLen = ang > 0 ? parametrosGancho(regra, ang, 'fim').reto : 0;
       const estacoes = estacoesNaFaixa(zLoEst, zHiEst, regra, 20);
-      const isSquare = secao === 'quadrada';
       if (isSquare) {
         const radEst = d / 2;
         const maxRadCenter = Math.max(0, radius - cover - radEst);
@@ -4984,7 +5049,7 @@ function generatePileArmorCore(
         }
         for (let k = 0; k < estacoes.length; k++) {
           const z = estacoes[k]!;
-          const est = estriboCircular2D(Rc, R, ang, hookLen, R);
+          const est = estriboCircular2D(Rc, R, ang, hookLen, R, FASE_GAIOLA_CIRCULAR);
           const pts: P3[] = est.pontos.map((p) => [center.x + p.x, center.y + p.y, z]);
           if (!pushBar(sink, regra, regra.papel, regra.face, pts, { ganchos: est.ganchos.map((g) => ({ ...g })) })) return;
         }
@@ -5006,6 +5071,7 @@ function generatePileArmor(
 ): void {
   const pileType = findPileType(project, pile.pileTypeId);
   const span = footingElevationSpan(project, e, type);
+  const antes = sink.barras.length;
   generatePileArmorCore(
     e,
     `estaca ${pileIndex + 1}`,
@@ -5021,6 +5087,7 @@ function generatePileArmor(
     },
     sink,
   );
+  for (let i = antes; i < sink.barras.length; i++) sink.barras[i]!.estacaIndice = pileIndex;
 }
 
 /** Gera a armadura de uma estaca isolada (fuste circular, do topo à ponta). */
@@ -5139,6 +5206,14 @@ function gerarArmaduraEstruturalDireto(
     capAvisado: false,
   };
 
+  if (element.kind === 'beam') {
+    sink.centro = { x: (element.a.x + element.b.x) / 2, y: (element.a.y + element.b.y) / 2 };
+    sink.zonasDeEmenda = (face, pontos) => zonasDeEmendaDaViga(project, element, face, pontos);
+  } else if (element.kind === 'slab' || element.kind === 'floor') {
+    const b = element.boundary;
+    if (b.length > 0) sink.centro = { x: b.reduce((s, q) => s + q.x, 0) / b.length, y: b.reduce((s, q) => s + q.y, 0) / b.length };
+  }
+
   try {
     switch (element.kind) {
       case 'column':
@@ -5253,6 +5328,7 @@ function dependenciasArmadura(
     deps.push(ac ? ac.coluna : null, ac ? ac.tipo : null);
   } else if (element.kind === 'beam') {
     deps.push(levelElevation(project, element.levelId));
+    deps.push(dependenciaDasEmendas(project, element, rawRules));
   } else if (element.kind === 'wall') {
     deps.push(wallBaseElevation(project, element), wallHeight(project, element));
     const aberturas = openingsOfWall(project, element.id);

@@ -148,7 +148,7 @@ fn resolve_tri_surface(scene: &SceneSnapshot, material: Option<&SceneMaterial>) 
     // para evitar que paredes/pisos texturizados espelhem 100 % da luz nos rebotes secundários.
     if mat.textures.iter().any(|t| t.slot == render_core::scene::TextureSlot::Color) {
         let sum = gpu.color[0] + gpu.color[1] + gpu.color[2];
-        if foliage_trans <= 0.0 || sum > 1.5 {
+        if sum > 1.5 {
             for c in &mut gpu.color[..3] {
                 *c *= 0.28;
             }

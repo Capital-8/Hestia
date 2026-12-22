@@ -1,5 +1,7 @@
 import type * as THREE from 'three';
-import { primsOfCode } from './hatchDefs.ts';
+import { hatchDensity, hatchFamilies } from '@hestia/model';
+import { hatchIsDense } from './hatchGen.ts';
+import { kindDoCodigo } from './lotesGpu.ts';
 import type { Viewport } from '../viewport.ts';
 import type { PlanScene } from './gpuPlan.ts';
 
@@ -106,70 +108,52 @@ export function malhasNaOrdem(scene: PlanScene): THREE.Mesh[] {
  * Cobertura (0 a 1) da hachura no pixel centrado neste ponto do mundo: a mesma conta analítica do fragment shader
  * (`FRAGMENT_HACHURA`), que suaviza as linhas, os pontos e as bordas dos tracejados em vez de pintar pixels inteiros.
  */
-export function hachuraCobertura(kind: number, x0: number, y0: number, zoom: number, zoomMin: number, espaco: number, linhaPx: number, pontoPx: number, pontoM: number, angRad = 0): number {
+export function hachuraCobertura(kind: number, x0: number, y0: number, zoom: number, zoomMin: number, espaco: number, linhaPx: number, pontoPx: number, _pontoM: number, angRad = 0): number {
   if (zoom < zoomMin) return 0;
-  // Padrão girado: avalia o padrão de sempre no ponto girado de −ângulo (a mesma conta do fragment shader).
+  if (kind === 0) return 1;
+  const padrao = kindDoCodigo(kind);
+  if (!padrao) return 0;
+  // Padrão girado: avalia o padrão no ponto girado de −ângulo (a mesma conta do fragment shader).
   const ca = Math.cos(angRad);
   const sa = Math.sin(angRad);
-  const x = angRad === 0 ? x0 : ca * x0 + sa * y0;
-  const y = angRad === 0 ? y0 : -sa * x0 + ca * y0;
-  if (kind === 0) return 1;
-  const COS45 = 0.7071067811865476;
+  const x = (angRad === 0 ? x0 : ca * x0 + sa * y0) / espaco;
+  const y = (angRad === 0 ? y0 : -sa * x0 + ca * y0) / espaco;
+  const z = espaco * zoom;
   const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
   const mod = (a: number, b: number): number => a - b * Math.floor(a / b);
-  const cobLinha = (s: number, p: number, w: number): number => {
-    // Passo menor que um pixel: as linhas não se resolvem (moiré); vale a densidade média, um tom uniforme.
-    const passoPx = p * zoom;
-    if (passoPx < 1) return Math.min(1, w / passoPx);
-    const k = Math.floor(s / p + 0.5);
-    const d = Math.abs(s - k * p) * zoom;
-    return Math.min(w, clamp01(0.5 * w + 0.5 - d));
-  };
-  const cobTraco = (u: number, per: number, on: number, fase: number): number => {
-    const f = mod(u - fase, per);
-    const sd = f <= on ? Math.min(f, on - f) : -Math.min(f - on, per - f);
-    return clamp01(0.5 + sd * zoom);
-  };
-  const diag1 = (-x + y) * COS45;
-  const diag2 = (x + y) * COS45;
-  let c = 0;
-  if (kind === 1 || kind === 2) {
-    c = cobLinha(diag1, espaco, linhaPx);
-    if (kind === 2) c = Math.max(c, cobLinha(diag2, espaco, linhaPx));
-  } else if (kind === 3) {
-    c = cobLinha(y, espaco, linhaPx) * cobTraco(x, espaco, (espaco * 10) / 16, 0);
-  } else if (kind === 4) {
-    c = cobLinha(y, espaco, pontoPx) * cobTraco(x, espaco, pontoM, 0.5 * espaco);
-  } else if (kind === 5) {
-    c = Math.max(cobLinha(diag1, espaco, linhaPx), cobLinha(diag2, 3 * espaco, linhaPx));
-  } else if (kind === 6) {
-    const passo = 1.3 * espaco;
-    const linha = Math.floor(y / passo + 0.5);
-    const desl = Math.abs(linha) % 2 > 0.5 ? 0.5 * passo : 0;
-    c = Math.max(cobLinha(diag1, 3 * espaco, linhaPx), cobLinha(y, passo, pontoPx) * cobTraco(x, passo, pontoM, desl));
-  } else if (kind === 7) {
-    c = cobLinha(y, 0.8 * espaco, linhaPx);
-  } else if (kind === 8) {
-    c = cobLinha(diag1, espaco, linhaPx) * cobTraco(diag2, 2.25 * espaco, 1.5 * espaco, 0);
-  } else if (kind === 9) {
-    c = cobLinha(diag2, 2 * espaco, linhaPx) * cobTraco((x - y) * COS45, 2 * espaco, espaco, 0);
+  if (z < 3 && hatchIsDense(padrao)) {
+    const d = hatchDensity(padrao);
+    const pd = (0.75 * pontoPx) / z;
+    const media = Math.min(0.18, (d.lines * linhaPx) / z + d.dots * pd * pd);
+    return media < 0.02 ? 0 : media;
   }
-  if (kind >= 10) {
-    for (const pr of primsOfCode(kind)) {
-      let cp = 0;
-      if (pr.t === 'line') {
-        const a = (pr.ang * Math.PI) / 180;
-        const sn = -Math.sin(a) * x + Math.cos(a) * y;
-        const un = Math.cos(a) * x + Math.sin(a) * y;
-        cp = cobLinha(sn - (pr.shift ?? 0) * espaco, pr.pitch * espaco, linhaPx);
-        if (pr.on !== undefined && pr.off !== undefined) cp *= cobTraco(un, (pr.on + pr.off) * espaco, pr.on * espaco, (pr.phase ?? 0) * espaco);
-      } else {
-        const passo = pr.pitch * espaco;
-        const linha = Math.floor(y / passo + 0.5);
-        const desl = Math.abs(linha) % 2 > 0.5 ? 0.5 * passo : 0;
-        cp = cobLinha(y, passo, pontoPx) * cobTraco(x, passo, pontoM, desl);
+  let c = 0;
+  for (const f of hatchFamilies(padrao)) {
+    const w = f.thick ? pontoPx : linhaPx;
+    const raio = 0.375 * pontoPx;
+    const s = -f.sin * x + f.cos * y - f.s0;
+    const k = Math.floor(s / f.spacing + 0.5);
+    const d = Math.abs(s - k * f.spacing) * z;
+    const passoPx = f.spacing * z;
+    if (passoPx >= 1 && d > Math.max(0.5 * w, raio) + 0.5) continue;
+    const linha = passoPx < 1 ? Math.min(1, w / passoPx) : Math.min(w, clamp01(0.5 * w + 0.5 - d));
+    if (f.dashes.length === 0) {
+      c = Math.max(c, linha);
+      continue;
+    }
+    const per = f.period;
+    const u = mod(f.cos * x + f.sin * y - f.u0 - k * f.shift, per);
+    let ini = 0;
+    for (const v of f.dashes) {
+      const len = Math.abs(v);
+      if (v > 0) {
+        const sd = Math.max(Math.min(u - ini, ini + len - u), Math.min(u - per - ini, ini + len - u + per), Math.min(u + per - ini, ini + len - u - per));
+        c = Math.max(c, linha * clamp01(0.5 + sd * z));
+      } else if (v === 0) {
+        const a = Math.abs(u - ini);
+        c = Math.max(c, clamp01(raio + 0.5 - Math.hypot(Math.min(a, per - a) * z, d)));
       }
-      c = Math.max(c, cp);
+      ini += len;
     }
   }
   return c < 0.02 ? 0 : c;
@@ -259,7 +243,7 @@ export function rasterizarMalhas(malhas: readonly THREE.Mesh[], cam: THREE.Ortho
               u.uEspaco!.value as number,
               Math.min((u.uLinhaTeto?.value as number | undefined) ?? 1e9, Math.max(u.uLinhaPx!.value as number, ((u.uLinhaM?.value as number | undefined) ?? 0) * zoom)),
               Math.min((u.uPontoTeto?.value as number | undefined) ?? 1e9, Math.max(u.uPontoPx!.value as number, ((u.uPontoE?.value as number | undefined) ?? 0) * zoom)),
-              u.uPontoM!.value as number,
+              (u.uPontoM?.value as number | undefined) ?? 0,
               (u.uAng?.value as number | undefined) ?? 0,
             );
             if (cob <= 0) continue;

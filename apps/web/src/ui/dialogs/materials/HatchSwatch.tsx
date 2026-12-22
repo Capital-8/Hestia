@@ -53,12 +53,15 @@ export function HatchSwatch({ kind, w = 14, h = 10, color = COR_PADRAO, label }:
   return (
     <svg className="hatch-swatch" viewBox={`0 0 ${w} ${h}`} width={w * 2.6} height={h * 2.6} role="img" aria-label={label}>
       <rect className="hatch-swatch-fundo" x={0} y={0} width={w} height={h} stroke="currentColor" strokeWidth={0.3} />
+      {/* As partes vêm com y para cima (o papel); o SVG tem y para baixo. */}
+      <g transform={`matrix(1 0 0 -1 0 ${h})`}>
       {partes.fills.map((fill, i) => (
         <path key={`f${i}`} d={caminhoDe(fill)} fill={fill.color} fillRule="evenodd" />
       ))}
       {partes.paths.map((path, i) => (
         <polyline key={`p${i}`} fill="none" stroke={path.color} strokeWidth={path.widthMm} points={pontosDe(path)} />
       ))}
+      </g>
     </svg>
   );
 }

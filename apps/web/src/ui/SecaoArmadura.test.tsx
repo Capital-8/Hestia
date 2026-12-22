@@ -784,7 +784,7 @@ describe('ArmaduraPrevia: mapeamento fiel (geometria real, camadas, circular e s
     expect(contem(html, 'data-geometria="round"')).toBe(true);
     expect(contem(html, 'data-forma="round"')).toBe(true);
     expect(contem(html, 'data-estribo="circular"')).toBe(true);
-    expect(contem(html, 'data-gancho="135"')).toBe(true);
+    expect(contem(html, 'data-gancho="90"')).toBe(true);
     expect(html).toMatch(/<circle[^>]*class="arm-svg-concreto"[^>]*data-forma="round"|data-forma="round"[^>]*class="arm-svg-concreto"/);
     const dots = svgPrevia(html).match(/class="arm-svg-dot arm-svg-c-longitudinal/g) ?? [];
     expect(dots.length).toBe(8);
@@ -1489,9 +1489,9 @@ describe('ArmaduraPrevia: piramidal, bloco sob estaca, armadura quadrada e ganch
     const inicioGrupo = preview.search(/data-papel="estribo"[^>]*data-estribo="circular"/);
     expect(inicioGrupo).toBeGreaterThanOrEqual(0);
     const grupoEstribo = preview.slice(inicioGrupo);
-    expect(grupoEstribo).toContain('data-gancho="135"');
+    expect(grupoEstribo).toContain('data-gancho="90"');
     expect(grupoEstribo).toContain('data-gancho-fechamento="circular"');
-    const caminhos = [...grupoEstribo.matchAll(/<path[^>]*class="arm-svg-gancho"[^>]*data-gancho="135"[^>]*>/g)].map((m) => m[0]);
+    const caminhos = [...grupoEstribo.matchAll(/<path[^>]*class="arm-svg-gancho"[^>]*data-gancho="90"[^>]*>/g)].map((m) => m[0]);
     expect(caminhos).toHaveLength(2);
     expect(caminhos.filter((tag) => tag.includes('data-gancho-ponta="inicio"'))).toHaveLength(1);
     expect(caminhos.filter((tag) => tag.includes('data-gancho-ponta="fim"'))).toHaveLength(1);
@@ -1510,7 +1510,7 @@ describe('ArmaduraPrevia: piramidal, bloco sob estaca, armadura quadrada e ganch
     const hooks = caminhos.map(pontosDePath);
     for (const pts of hooks) expect(pts.length).toBeGreaterThanOrEqual(6);
     // Cada gancho tem uma ponta reta (primeiro segmento do gancho 1 / último segmento do gancho 2) de tamanho
-    // 5Ø no mesmo sentido geométrico (paralelas), formando as duas pernas do U.
+    // no mesmo sentido geométrico (paralelas), formando as duas pernas do U (dobra de 90° para dentro).
     const h0 = hooks[0]!;
     const h1 = hooks[1]!;
     const tail0 = { a: h0[0]!, b: h0[1]! };

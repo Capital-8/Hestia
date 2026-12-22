@@ -58,12 +58,12 @@ const ALT = JANELA_MODULO_REF.altura;
 export const LARG_MODULO_REF = LARG;
 export const ALT_MODULO_REF = ALT;
 
-/** Parafusos de fixação cromados com fenda em cruz, 80 mm entre centros (±40 mm do centro da placa). */
+/** Parafusos de fixação cromados com fenda em cruz, 60 mm entre centros (±30 mm do centro da placa), coincidindo com as orelhas da caixa. */
 function parafusosReferencia(): Corpo[] {
   const saida: Corpo[] = [];
   for (const [n, z] of [
-    ['1', 'hInst + A / 2 - 40'],
-    ['2', 'hInst + A / 2 + 40'],
+    ['1', 'hInst + A / 2 - 30'],
+    ['2', 'hInst + A / 2 + 30'],
   ] as const) {
     saida.push(
       redondo(`furo_fixacao_${n}`, `Parafuso de fixação ${n}`, 'generico', 'L / 2', '-6.5', z, '5.6', '0.5', MAT_METAL, '16', FACE),
