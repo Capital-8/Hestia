@@ -1,4 +1,4 @@
-import type { SheetViewSource } from '@hestia/model';
+import type { Id, SheetViewSource } from '@hestia/model';
 
 /**
  * Arraste de uma vista do Navegador de projeto para a prancha (estilo Revit). O `dataTransfer` protege o conteúdo
@@ -9,10 +9,8 @@ import type { SheetViewSource } from '@hestia/model';
 /** Tipo próprio no `dataTransfer` (o mesmo em `Node.drag`). */
 export const SHEET_VIEW_MIME = 'application/x-hestia-view';
 
-export interface SheetDragSource {
-  view: SheetViewSource;
-  label: string;
-}
+/** Uma vista do navegador, ou um item de "Detalhamentos" (entra com todas as vistas dele; ver `detalheArraste.ts`). */
+export type SheetDragSource = { label: string } & ({ view: SheetViewSource; detalhe?: undefined } | { detalhe: Id; view?: undefined });
 
 let current: SheetDragSource | null = null;
 

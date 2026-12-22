@@ -60,7 +60,7 @@ const IGUAIS_EM_TODOS = new Set([
 const IGUAIS_POR_IDIOMA: Record<Idioma, readonly string[]> = {
   es: ['m31_nao', 'm31_fn_te', 'm12_te', 'm71_nao', 'm60_cor', 'm67_col_condutor', 'm67_col_fator'],
   de: ['m31_emenda_uniao', 'm67_col_situacao', 'dsc_peca_alarme'],
-  fr: ['m31_emenda_uniao', 'm12_direto', 'm71_col_desc', 'm67_escolha_sugestao', 'm67_col_secao', 'm67_col_circuitos', 'm58_aba_circuitos', 'dsc_peca_chuveiro', 'guia_casa_terrea_16_titulo'],
+  fr: ['m31_sis_ar', 'm31_emenda_uniao', 'm12_direto', 'm71_col_desc', 'm67_escolha_sugestao', 'm67_col_secao', 'm67_col_circuitos', 'm58_aba_circuitos', 'dsc_peca_chuveiro', 'guia_casa_terrea_16_titulo'],
   it: ['m31_nao', 'm31_fn_te', 'm12_te', 'm71_nao'],
   pl: ['dsc_peca_alarme'],
 };

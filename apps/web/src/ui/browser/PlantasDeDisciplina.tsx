@@ -5,28 +5,19 @@ import { pedirConfirmacao } from '../../editor/confirmacaoPrompt.ts';
 import { iconeDaDisciplina } from '../../editor/iconeDaDisciplina.ts';
 import { t, useT, type Lang } from '../../editor/i18n.ts';
 import { criarPlantaDeDisciplina, duplicarPlanta, excluirPlanta, renomearPlanta, rotuloDaDisciplina } from '../../editor/planViewActions.ts';
-import { beginSheetDrag, endSheetDrag, SHEET_VIEW_MIME } from '../../editor/sheetDrag.ts';
+import { dragView } from './arraste.ts';
 import { useUi } from '../../editor/state.ts';
 import type { OpenView } from '../../editor/openViews.ts';
 import { activateView } from '../../editor/viewTabActions.ts';
 import { planKey, viewKey } from '../../editor/viewIdentity.ts';
 import { useUnits } from '../useUnits.ts';
 import { disciplinaDoNivel, marcaDaDisciplina } from './navModos.ts';
-import { Node, type DragData, type MenuItem } from './Tree.tsx';
+import { Node, type MenuItem } from './Tree.tsx';
 
 /**
  * Plantas de disciplina sob cada nível no navegador (decisão 0060, etapa 4.1): listagem, destaque e os menus de
  * criar/duplicar/renomear/excluir. Toda escrita passa por `planViewActions` (um passo de desfazer cada).
  */
-
-/** Tornar a planta arrastável para a prancha; a planta de disciplina vai com o `planId` da prancha. */
-const arrastarVista = (view: { kind: 'plan'; levelId: Id; planId?: Id }, label: string): DragData => ({
-  type: SHEET_VIEW_MIME,
-  value: JSON.stringify(view),
-  label,
-  onStart: () => beginSheetDrag({ view, label }),
-  onEnd: endSheetDrag,
-});
 
 /** Campos da vista ativa que decidem o destaque no navegador. */
 export interface CamposDaVistaAtiva {
@@ -148,7 +139,7 @@ export function PlantaDeDisciplinaNode({ plan }: { plan: PlanView }): ReactEleme
       mark={marcaDaDisciplina(editor.project, plan.discipline)}
       title={t('cvn_br_discipline_plan_title', { discipline: rotuloDaDisciplina(editor.project, lang, plan.discipline) })}
       onOpen={open}
-      drag={arrastarVista({ kind: 'plan', levelId: plan.levelId, planId: plan.id }, t('cvn_br_drag_discipline_plan', { name: plan.name }))}
+      drag={dragView({ kind: 'plan', levelId: plan.levelId, planId: plan.id }, t('cvn_br_drag_discipline_plan', { name: plan.name }))}
       menu={menuDaPlantaDeDisciplina(plan, lang, start)}
     />
   );
@@ -185,7 +176,7 @@ export function PlantaPadraoNode({ level, plans, title: titleOverride }: { level
       mark={marcaDaDisciplina(editor.project, disciplinaDoNivel(level))}
       title={title}
       onOpen={openDefault}
-      drag={arrastarVista({ kind: 'plan', levelId: level.id }, t('cvn_br_drag_plan', { name: level.name }))}
+      drag={dragView({ kind: 'plan', levelId: level.id }, t('cvn_br_drag_plan', { name: level.name }))}
       menu={menuDoNivel(level.id, lang)}
     />
   );
