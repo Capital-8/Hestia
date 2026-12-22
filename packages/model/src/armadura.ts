@@ -611,6 +611,8 @@ export interface ArmaduraBarra {
   ganchos?: ArmaduraGanchoAplicado[];
   /** Camada adotada em malhas/vigas (0 = mais externa). Aditivo. */
   camada?: number;
+  /** Marca comum às peças de uma barra maior que o comprimento comercial, emendadas entre si por transpasse. Aditivo. */
+  emenda?: string;
   /** Recobrimento da regra que gerou a barra (mm), aditivo. */
   recobrimentoMm?: number;
   /** Espaçamento da regra que gerou a barra (cm), quando houver; usado na chamada da tabela de ferros. Aditivo. */
@@ -1729,7 +1731,7 @@ function pushBar(
   papel: ArmaduraPapel,
   face: ArmaduraFace | undefined,
   pontos: P3[],
-  opts: { ganchos?: ArmaduraGanchoAplicado[]; camada?: number; prefixo?: string; espacamentoM?: number } = {},
+  opts: { ganchos?: ArmaduraGanchoAplicado[]; camada?: number; prefixo?: string; espacamentoM?: number; emenda?: string } = {},
 ): boolean {
   if (sink.barras.length >= ARMADURA_LIMITS.maxBarrasPorRegra) {
     if (!sink.capAvisado) {
@@ -1752,6 +1754,8 @@ function pushBar(
     const pecas = partirNoComprimentoMaximo(clean, maximoM, (regra.emendaDiametros ?? EMENDA_PADRAO_DIAMETROS) * d, d, sink.centro);
     if (pecas) {
       const ganchos = opts.ganchos ?? [];
+      // as peças de uma mesma barra levam a mesma marca, para o desenho cotar o transpasse entre elas
+      const emenda = `${opts.prefixo ?? sink.prefix}:e${sink.seq + 1}`;
       // com um gancho só, ele é da ponta em que o caminho vira
       const viraNoInicio = ganchos.length === 1 && comecaVirando(clean);
       return pecas.every((peca, k) => {
@@ -1759,7 +1763,7 @@ function pushBar(
           ...(k === 0 && (ganchos.length > 1 || viraNoInicio) ? ganchos.slice(0, 1) : []),
           ...(k === pecas.length - 1 && (ganchos.length > 1 || (ganchos.length === 1 && !viraNoInicio)) ? ganchos.slice(-1) : []),
         ];
-        return pushBar(sink, { ...regra, comprimentoMaximoMm: 0 }, papel, face, peca, { ...opts, ganchos: daPeca });
+        return pushBar(sink, { ...regra, comprimentoMaximoMm: 0 }, papel, face, peca, { ...opts, ganchos: daPeca, emenda });
       });
     }
   }
@@ -1780,6 +1784,7 @@ function pushBar(
     raioM: diametroM / 2,
     comprimentoCorteM: comprimentoM,
     ganchos: (opts.ganchos ?? []).map((g) => ({ ...g })),
+    ...(opts.emenda !== undefined ? { emenda: opts.emenda } : {}),
     ...(opts.camada !== undefined ? { camada: opts.camada } : {}),
     ...(opts.espacamentoM !== undefined && Number.isFinite(opts.espacamentoM) && opts.espacamentoM > 0
       ? { espacamentoM: opts.espacamentoM }

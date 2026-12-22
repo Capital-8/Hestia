@@ -104,7 +104,7 @@ function armaduraInterna(p: Pincel, c: ContextoViga): void {
 }
 
 /** Uma linha de barra fora do corpo da viga: traço grosso com as pernas, chamada, cota reta e cotas das pernas. */
-function linhaDeBarra(p: Pincel, l: LinhaBarra, y: number, acima: boolean, lang: Lang, L: number, neg?: { s: number }): void {
+function linhaDeBarra(p: Pincel, l: LinhaBarra, y: number, acima: boolean, lang: Lang, L: number, neg?: { s: number }, emendas: readonly LinhaBarra[] = []): void {
   const dir = acima ? -1 : 1;
   const s0 = l.sMin;
   const s1 = l.sMax;
@@ -140,8 +140,51 @@ function linhaDeBarra(p: Pincel, l: LinhaBarra, y: number, acima: boolean, lang:
     if (l.sMax - neg.s > 0.01) p.cotaH(neg.s, l.sMax, yc, textoCota(l.sMax - neg.s), { abaixo: acima });
     return;
   }
-  if (l.sMin > 0.06 && l.sMin < L / 3) p.cotaH(0, l.sMin, yd, textoCota(l.sMin), { abaixo: acima });
-  if (L - l.sMax > 0.06 && L - l.sMax < L / 3) p.cotaH(l.sMax, L, yd, textoCota(L - l.sMax), { abaixo: acima });
+  // A ponta que transpassa com a peça vizinha é cotada pelo transpasse, não pela distância ao eixo.
+  const emendada = (s: number): boolean => emendas.some((o) => o !== l && saoEmendadas(l, o) && s > o.sMin + 0.01 && s < o.sMax - 0.01);
+  if (l.sMin > 0.06 && l.sMin < L / 3 && !emendada(l.sMin)) p.cotaH(0, l.sMin, yd, textoCota(l.sMin), { abaixo: acima });
+  if (L - l.sMax > 0.06 && L - l.sMax < L / 3 && !emendada(l.sMax)) p.cotaH(l.sMax, L, yd, textoCota(L - l.sMax), { abaixo: acima });
+}
+
+/** Duas linhas são peças da mesma barra dividida, com as pontas sobrepostas. */
+function saoEmendadas(a: LinhaBarra, b: LinhaBarra): boolean {
+  const marca = a.barraProj.barra.emenda;
+  return marca !== undefined && marca === b.barraProj.barra.emenda && a.face === b.face && Math.min(a.sMax, b.sMax) - Math.max(a.sMin, b.sMin) > 0.01;
+}
+
+/** Peças de uma mesma barra em linhas vizinhas (da ponta A para a B), sem mexer na ordem das demais. */
+function juntarEmendadas(linhas: readonly LinhaBarra[]): LinhaBarra[] {
+  const out: LinhaBarra[] = [];
+  const postas = new Set<LinhaBarra>();
+  for (const l of linhas) {
+    if (postas.has(l)) continue;
+    const marca = l.barraProj.barra.emenda;
+    const grupo = marca === undefined ? [l] : linhas.filter((o) => !postas.has(o) && o.face === l.face && o.barraProj.barra.emenda === marca).sort((a, b) => a.sMin - b.sMin);
+    for (const o of grupo) {
+      postas.add(o);
+      out.push(o);
+    }
+  }
+  return out;
+}
+
+/** Cota de cada transpasse entre duas linhas já desenhadas: limites do trecho sobreposto e o comprimento. */
+function cotasDeEmenda(p: Pincel, linhas: readonly { l: LinhaBarra; y: number }[], lang: Lang): void {
+  for (let i = 0; i < linhas.length; i++) {
+    const a = linhas[i]!;
+    for (const b of linhas.slice(i + 1)) {
+      if (!saoEmendadas(a.l, b.l)) continue;
+      const de = Math.max(a.l.sMin, b.l.sMin);
+      const ate = Math.min(a.l.sMax, b.l.sMax);
+      const y = (a.y + b.y) / 2;
+      for (const x of [de, ate]) p.seg('cota', { x, y: Math.min(a.y, b.y) - p.m(0.8) }, { x, y: Math.max(a.y, b.y) + p.m(0.8) });
+      p.seg('cota', { x: de, y }, { x: ate, y });
+      p.tique({ x: de, y });
+      p.tique({ x: ate, y });
+      // Ao lado do trecho sobreposto: no meio dele costuma passar o eixo de um apoio.
+      p.texto({ x: ate + p.m(1.5), y: y - p.m(E.texto.notaMm * 0.37) }, `${tx(lang, 'emenda')} ${textoCota(ate - de)}`, { fontMm: E.texto.notaMm });
+    }
+  }
 }
 
 function marcaDeCorte(p: Pincel, c: ContextoViga, id: string, s: number, y: number, para: 1 | -1): void {
@@ -240,12 +283,14 @@ export function desenharElevacao(c: ContextoViga): DesenhoDetalhe {
   // Linhas de barra: pele e superiores acima; inferiores abaixo (as mais compridas ficam mais longe da viga).
   const sup = c.linhas.filter((l) => l.face !== 'inf').sort((a, b) => (a.face === 'pele' ? -1 : 0) - (b.face === 'pele' ? -1 : 0) || a.retoM - b.retoM);
   const inf = c.linhas.filter((l) => l.face === 'inf').sort((a, b) => a.retoM - b.retoM);
+  const postas: { l: LinhaBarra; y: number }[] = [];
   let yTopo = H + p.m(FOLGA_CORPO_MM) - p.m(1);
   const negDaLinha = (l: LinhaBarra): { s: number } | undefined => negativaDaLinha(c, l);
   const alcas: AlcaDetalhe[] = [];
-  for (const l of sup) {
+  for (const l of juntarEmendadas(sup)) {
     const neg = negDaLinha(l);
-    linhaDeBarra(p, l, yTopo, true, c.lang, q.L, neg);
+    linhaDeBarra(p, l, yTopo, true, c.lang, q.L, neg, sup);
+    postas.push({ l, y: yTopo });
     const conf = neg ? c.negativas.find((n) => (n.apoio?.s ?? n.negativa.s) === neg.s) : undefined;
     if (conf) {
       const ini = conf.negativa.s - conf.negativa.esquerdaM;
@@ -257,10 +302,12 @@ export function desenharElevacao(c: ContextoViga): DesenhoDetalhe {
     yTopo += p.m(PASSO_LINHA_MM + (neg ? 6 : 0));
   }
   let yBase = yFaixa + p.m(1.5) - p.m(PASSO_LINHA_MM) * 0 - p.m(6);
-  for (const l of inf) {
-    linhaDeBarra(p, l, yBase, false, c.lang, q.L);
+  for (const l of juntarEmendadas(inf)) {
+    linhaDeBarra(p, l, yBase, false, c.lang, q.L, undefined, inf);
+    postas.push({ l, y: yBase });
     yBase -= p.m(PASSO_LINHA_MM);
   }
+  cotasDeEmenda(p, postas, c.lang);
   // Marcas de corte (seta + letra) acima e abaixo da viga.
   for (const cr of c.cortes) {
     marcaDeCorte(p, c, cr.id, cr.s, H + p.m(1), 1);

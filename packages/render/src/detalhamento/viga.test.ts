@@ -1,3 +1,4 @@
+import { createEmptyProject, makeBeam, makeColumn, type ArmaduraDef } from '@hestia/model';
 import { describe, expect, it } from 'vitest';
 import { cmDe, ESTILO_DESENHO_DETALHAMENTO, ORDEM_CAMADAS } from './estilo.ts';
 import { detalharViga } from './viga.ts';
@@ -217,5 +218,26 @@ describe('camadas, determinismo, idiomas e cores', () => {
     const c = des('v1', 'elevacao').caixa;
     expect(c.maxX - c.minX).toBeGreaterThan(4.2);
     expect(c.maxX - c.minX).toBeLessThan(5);
+  });
+});
+
+describe('viga mais longa que a barra comercial', () => {
+  const vigaLonga = (): DesenhoDetalhe => {
+    const p = createEmptyProject();
+    const id = Object.keys(p.beamTypes!)[0]!;
+    const armadura: ArmaduraDef[] = [
+      { papel: 'longitudinal', face: 'inferior', bitolaMm: 12.5, quantidade: 2 },
+      { papel: 'longitudinal', face: 'superior', bitolaMm: 10, quantidade: 2 },
+      { papel: 'estribo', bitolaMm: 5, espacamentoCm: 15 },
+    ];
+    p.beamTypes![id] = { ...p.beamTypes![id]!, armadura };
+    p.elements.v = { ...makeBeam({ id: 'v', typeId: id, levelId: 'lv_0', a: { x: 0, y: 0 }, b: { x: 16, y: 0 } }), order: 1 };
+    for (const [i, x] of [0, 8, 16].entries()) p.elements[`c${i}`] = { ...makeColumn({ id: `c${i}`, typeId: 'ct_conc_20x40', levelId: 'lv_0', at: { x, y: 0 }, height: 3 }), order: 2 + i };
+    return detalharViga(p, 'v')!.desenhos.find((x) => x.id === 'elevacao')!;
+  };
+
+  it('a barra sai em duas peças e cada transpasse é cotado (40 diâmetros)', () => {
+    const textos = vigaLonga().lista.labels.map((l) => l.text);
+    expect(textos.filter((t) => t.startsWith('emenda ')).sort()).toEqual(['emenda 40', 'emenda 50']);
   });
 });
