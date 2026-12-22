@@ -35,6 +35,15 @@ function strokeOps(s: PdfPath): string {
   return `${rgbOperands(s.color)} RG ${toPt(s.widthMm)} w ${dash} ${pathOps(s.pts)}${s.closed ? ' h' : ''} S`;
 }
 
+/** `π` não existe na codificação da fonte de texto: o trecho sai na fonte de símbolos, no mesmo corpo. */
+function showText(text: string, size: string): string {
+  return text
+    .split('π')
+    .map((parte) => (parte === '' ? '' : `${pdfString(parte)} Tj`))
+    .join(` /F2 ${size} Tf (p) Tj /F1 ${size} Tf `)
+    .trim();
+}
+
 function textOps(t: PdfText): string {
   if (t.text === '') return '';
   const theta = (t.rotation * Math.PI) / 180;
@@ -44,7 +53,7 @@ function textOps(t: PdfText): string {
   const half = t.center ? textWidthMm(t.text, t.sizeMm) / 2 : 0;
   const x = t.at.x - half * cos;
   const y = t.at.y - half * sin;
-  return `BT /F1 ${toPt(t.sizeMm)} Tf ${rgbOperands(t.color)} rg ${num(cos)} ${num(sin)} ${num(-sin)} ${num(cos)} ${toPt(x)} ${toPt(y)} Tm ${pdfString(t.text)} Tj ET`;
+  return `BT /F1 ${toPt(t.sizeMm)} Tf ${rgbOperands(t.color)} rg ${num(cos)} ${num(sin)} ${num(-sin)} ${num(cos)} ${toPt(x)} ${toPt(y)} Tm ${showText(t.text, toPt(t.sizeMm))} ET`;
 }
 
 /** Imagem na página: matriz que leva o quadrado unitário à caixa em mm de papel; `name` é o recurso da página. */

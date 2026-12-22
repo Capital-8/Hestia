@@ -106,9 +106,10 @@ describe('acabamento do desenho das armaduras nos cortes', () => {
     const r = projetarArmaduras(p, plano);
     const pontas = r.linhas.filter((l) => l.gancho?.ponta === true && l.gancho.anguloGraus === 135 && l.papel === 'estribo');
     expect(pontas).toHaveLength(2);
-    const escala = 20;
+    // escala 1:50: a ponta real (5 cm) fica abaixo do mínimo legível em papel (7,5 cm) e é esticada
+    const escala = 50;
     const minM = (COMPRIMENTO_MIN_PONTA_GANCHO_MM * escala) / 1000;
-    expect(minM).toBeCloseTo(0.03, 9);
+    expect(minM).toBeCloseTo(0.075, 9);
     const secao = computeSection(p, sectionLineOf(p, p.views[0]!));
     const ops = opsDeArmadurasDaSecao({
       project: p,
@@ -121,8 +122,8 @@ describe('acabamento do desenho das armaduras nos cortes', () => {
     const estribos = ops.strokes.filter((s) => s.role === 'armadura:estribo');
     for (const prim of pontas) {
       const original = Math.hypot(prim.b.u - prim.a.u, prim.b.v - prim.a.v);
-      expect(original).toBeCloseTo(0.025, 6);
-      // Uma ponta do segmento original é mantida e a outra recua/avança para 0,03 m (comprimento literal em papel 1,5 mm × 20).
+      expect(original).toBeCloseTo(0.05, 6);
+      // Uma ponta do segmento original é mantida e a outra recua/avança para 0,075 m (comprimento literal em papel 1,5 mm × 50).
       const achada = estribos.some((s) => {
         if (s.pts.length !== 2) return false;
         const [q0, q1] = s.pts;

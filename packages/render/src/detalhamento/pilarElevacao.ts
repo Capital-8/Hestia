@@ -12,6 +12,7 @@ import { extensao, type GrupoBarras } from './baseElemento.ts';
 import { fundacaoDoPilar } from './pilarArranque.ts';
 import type { LancePilha } from './pilarPilha.ts';
 import { recortarPorCota, type JanelaPilar } from './pilarRecorte.ts';
+import { LinhasUnicas, tracejado } from './linhasUnicas.ts';
 
 const E = ESTILO_DESENHO_DETALHAMENTO;
 
@@ -28,7 +29,7 @@ export function desenharElevacaoPilha(
   pilha: readonly LancePilha[],
   ctxs: readonly ContextoPilar[],
   vista: 'H' | 'B',
-  rec: { alvo: number; numero: number; comFundacao: boolean },
+  rec: { alvo: number; numero: number; comFundacao: boolean; marcaBase?: string },
   janela: JanelaPilar,
 ): DesenhoDetalhe {
   const { zLo, zHi } = janela;
@@ -53,6 +54,7 @@ export function desenharElevacaoPilha(
     if (fund.marca) p.texto({ x: fb + p.m(2), y: fund.z0 + p.m(1) }, fund.marca, { fontMm: E.texto.notaMm });
   }
   const vistas = new Set<string>();
+  const unicas = new LinhasUnicas(p);
   const barrasDoLance: { y0: number; y1: number; txt: string; x: number }[] = [];
   const colunasTexto: { x: number; z0: number; z1: number }[] = [];
   ctxs.forEach((c, i) => {
@@ -70,6 +72,9 @@ export function desenharElevacaoPilha(
     c.base.grupos.forEach((g) => {
       // A armadura própria do lance de cima não aparece: só o concreto dele e as barras que sobem do lance pedido.
       if (ehEstribo(g) || i > alvo) return;
+      // Do lance de baixo só interessa o que sobe para este lance (em cinza interrompido, só o número).
+      const deBaixo = i < alvo;
+      if (deBaixo && !g.barras.some((bl) => z0 + extensao(bl, 'z').max > pilha[alvo]!.z0 - zBase + 0.02)) return;
       let xBarra = 0;
       for (const bl of g.barras) {
         const linha: Vec2[] = bl.pts.map((q) => ({ x: q[eixo], y: z0 + q.z }));
@@ -77,14 +82,17 @@ export function desenharElevacaoPilha(
         if (vistas.has(chave)) continue;
         vistas.add(chave);
         // Parte da barra do lance (âmbar) e o que passa do topo do lance, o transpasse (verde-azulado).
-        for (const parte of recortarPorCota(linha, zLo, Math.min(zHi, z1))) p.linha('barra', parte);
-        for (const parte of recortarPorCota(linha, Math.max(zLo, z1), zHi)) p.linha('barra', parte);
+        if (deBaixo) {
+          for (const parte of recortarPorCota(linha, zLo, zHi)) {
+            for (let k = 0; k + 1 < parte.length; k++) tracejado(p, 'lider', parte[k]!, parte[k + 1]!, 2, 1.2, 0.5);
+          }
+        } else for (const parte of recortarPorCota(linha, zLo, zHi)) unicas.linha('barra', parte);
         xBarra = linha[0]!.x;
       }
       const ext = extensao(g.barras[0]!, 'z');
-      barrasDoLance.push({ y0: Math.max(zLo, z0 + Math.max(0, ext.min)), y1: Math.min(zHi, z0 + Math.min(c.altura, ext.max)), txt: i === alvo ? chamadaDaPosicao(g.posicao, lang, undefined, undefined) : `N${g.posicao.numero}`, x: xBarra });
+      barrasDoLance.push({ y0: Math.max(zLo, z0 + Math.max(0, ext.min)), y1: Math.min(zHi, z0 + Math.min(c.altura, ext.max)), txt: deBaixo ? `N${g.posicao.numero} (${tx(lang, 'lanceTitulo').toLowerCase()} ${rec.numero + i - alvo})` : chamadaDaPosicao(g.posicao, lang, undefined, undefined), x: xBarra });
     });
-    for (const e of i > alvo ? [] : estribosDoPilar(c)) {
+    for (const e of i !== alvo ? [] : estribosDoPilar(c)) {
       for (const bl of e.grupo.barras) {
         const ex = extensao(bl, eixo);
         const z = z0 + bl.pts.reduce((s, q) => s + q.z, 0) / bl.pts.length;
@@ -157,7 +165,7 @@ export function desenharElevacaoPilha(
     }
   });
 
-  const nome = `${c0.tituloMarca} ${tx(lang, vista === 'H' ? 'vistaH' : 'vistaB')}`;
+  const nome = `${rec.marcaBase ?? c0.tituloMarca} ${tx(lang, vista === 'H' ? 'vistaH' : 'vistaB')}`;
   const cb = p.caixa();
   p.titulo({ x: xe, y: cb.maxY + p.m(E.texto.subtituloMm + 5) }, nome, textoEscalaImpresso(lang, c0.escalaVista));
   return { id: `vista-${vista}`, tipo: 'elevacao', titulo: nome, escala: c0.escalaVista, textoEscala: textoEscalaImpresso(lang, c0.escalaVista), lista: p.lista(), caixa: p.caixa() };

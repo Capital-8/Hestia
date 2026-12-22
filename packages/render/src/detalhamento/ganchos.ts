@@ -70,14 +70,15 @@ export function desenharGanchosDe(bitolas: readonly number[], c: { lang: Lang; p
   const p = new Pincel(ESCALA_GANCHOS, c.perfil);
   const ref = (bitolas[bitolas.length - 1] ?? 10) / 1000;
   const ganchos: Array<[number, string, string | null]> = [
-    [90, 'a', null],
+    [90, 'a', tx(c.lang, 'ganchoEstriboCircular')],
     [135, 'b', tx(c.lang, 'ganchoEstribo')],
     [180, 'c', tx(c.lang, 'ganchoLaje')],
   ];
   let y = 0;
   for (const [ang, letra, nota] of ganchos) {
     ganchoTipico(p, { x: 0, y }, ang, ref, comprimentoRetoGanchoM(ref * 1000, ang), letra, nota, c.lang);
-    y -= p.m(ang === 180 ? 28 : 34);
+    // Antes do gancho de 180° entra a volta dele, que sobe mais quanto maior a bitola.
+    y -= p.m(ang === 180 ? 28 : 34) + (ang === 135 ? 2 * Math.max(ref * 2.5, 0.012) + ref : 0);
   }
   // Tabela: bitola x comprimento da perna reta (cm) de cada gancho.
   const x0 = p.m(62);
@@ -96,6 +97,8 @@ export function desenharGanchosDe(bitolas: readonly number[], c: { lang: Lang; p
   });
   const yFim = yTab - todas.length * rowH;
   p.seg('tabela', { x: x0, y: yFim }, { x: x0 + 4 * colW, y: yFim });
+  // a, b, c são só o trecho reto depois da curva; a cota de trecho de cada posição inclui a curva (detalhe de dobramento).
+  p.texto({ x: x0, y: yFim - p.m(E.texto.notaMm + 1.6) }, tx(c.lang, 'ganchoTrechoReto'), { fontMm: E.texto.notaMm });
   for (let j = 0; j <= 4; j++) p.seg('tabela', { x: x0 + j * colW, y: yTab }, { x: x0 + j * colW, y: yFim });
   void larguraTextoMm;
   const cb = p.caixa();

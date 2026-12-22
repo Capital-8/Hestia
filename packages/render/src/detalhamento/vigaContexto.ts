@@ -3,6 +3,8 @@ import {
   findBeamType,
   isBeam,
   posicoesComBarrasDoElemento,
+  chavePosicaoBarra,
+  type ArmaduraBarra,
   type Beam,
   type BeamType,
   conferirNegativas,
@@ -13,7 +15,9 @@ import {
   type Project,
   type VaoViga,
 } from '@hestia/model';
+import { tituloDeIguais } from './iguais.ts';
 import type { Lang } from '../i18n.ts';
+import { cotasComPernas, formaDaPosicao } from './formaTrechos.ts';
 import type { PerfilCor } from './estilo.ts';
 import type { OpcoesDetalhe } from './tipos.ts';
 import {
@@ -32,6 +36,8 @@ import {
 /** Uma posição (N) de barra longitudinal ou de pele pronta para virar uma linha da elevação (tudo em m reais). */
 export interface LinhaBarra {
   posicao: PosicaoBarra;
+  /** Barras desta linha (mesma face e mesmo trecho). */
+  quantidade: number;
   face: 'sup' | 'inf' | 'pele';
   sMin: number;
   sMax: number;
@@ -40,8 +46,10 @@ export interface LinhaBarra {
   /** Pernas dobradas nas pontas (m); 0 = sem perna. Apontam para dentro da viga. */
   perna0: number;
   perna1: number;
-  /** Trecho reto entre as dobras (m), o que se cota sobre a barra. */
+  /** Trecho reto entre as dobras (m), medida do desenho. */
   retoM: number;
+  /** Cotas escritas (cm): os trechos do detalhe de dobramento, com `perna0` do lado de `sMin`. `null` = só o detalhe descreve. */
+  cotas: { reto: number; perna0?: number; perna1?: number } | null;
   barraProj: BarraProjetada;
 }
 
@@ -62,6 +70,8 @@ export interface ContextoViga {
   beam: Beam;
   tipo: BeamType;
   marca: string;
+  /** Marca do título da elevação (com as vigas iguais). */
+  tituloMarca: string;
   q: QuadroViga;
   apoios: ApoioViga[];
   /** Apoios intermediários (pilares e vigas de apoio que cruzam o eixo) e os vãos derivados, com os nomes `V1a`, `V1b`. */
@@ -70,6 +80,8 @@ export interface ContextoViga {
   /** Negativas lançadas conferidas com os apoios de hoje. */
   negativas: NegativaConferida[];
   barras: BarraProjetada[];
+  /** Número da posição (N) de cada barra. */
+  numeros: Map<ArmaduraBarra, number>;
   linhas: LinhaBarra[];
   estribos: PosicaoEstribo[];
   cortes: CorteViga[];
@@ -80,9 +92,7 @@ export interface ContextoViga {
   avisos: string[];
 }
 
-const assinatura = (b: { bitolaMm: number; comprimentoM: number; papel: string }): string => `${b.papel}|${b.bitolaMm}|${b.comprimentoM.toFixed(4)}`;
-
-function linhaDaPosicao(posicao: PosicaoBarra, bp: BarraProjetada, altura: number): LinhaBarra {
+function linhaDaPosicao(posicao: PosicaoBarra, bp: BarraProjetada, quantidade: number, altura: number): LinhaBarra {
   const ss = bp.pts.map((p) => p.s);
   const sMin = Math.min(...ss);
   const sMax = Math.max(...ss);
@@ -104,7 +114,15 @@ function linhaDaPosicao(posicao: PosicaoBarra, bp: BarraProjetada, altura: numbe
     retoM = c[0]!;
   }
   const face: LinhaBarra['face'] = posicao.papel === 'pele' ? 'pele' : h >= altura / 2 ? 'sup' : 'inf';
-  return { posicao, face, sMin, sMax, h, perna0, perna1, retoM, barraProj: bp };
+  const trechos = cotasComPernas(formaDaPosicao(bp.barra, posicao.comprimentoUnitarioCm));
+  // Os trechos vêm na ordem dos pontos da barra; se ela corre de sMax para sMin, a primeira perna é a do lado de sMax.
+  const invertida = (bp.pts[0]?.s ?? 0) > (bp.pts[bp.pts.length - 1]?.s ?? 0);
+  let cotas: LinhaBarra['cotas'] = null;
+  if (trechos) {
+    const [p0, p1] = invertida ? [trechos.fim, trechos.inicio] : [trechos.inicio, trechos.fim];
+    cotas = { reto: trechos.principal, ...(p0 !== undefined ? { perna0: p0 } : {}), ...(p1 !== undefined ? { perna1: p1 } : {}) };
+  }
+  return { posicao, quantidade, face, sMin, sMax, h, perna0, perna1, retoM, cotas, barraProj: bp };
 }
 
 /** Monta tudo o que os desenhos da viga leem do app; `null` quando o elemento não é uma viga. */
@@ -117,23 +135,36 @@ export function montarContextoViga(project: Project, beamId: string, opcoes: Opc
   const barras = projetarBarras(q, barrasDoElemento(project, beam));
   const pos = posicoesComBarrasDoElemento(project, beam);
   if (pos.length === 0) avisos.push('sem-armadura');
-  const porAssinatura = new Map<string, BarraProjetada[]>();
+  // Cada posição é dona exatamente das barras da sua chave (a mesma da tabela).
+  const porChave = new Map<string, BarraProjetada[]>();
   for (const b of barras) {
-    const k = assinatura(b.barra);
-    const l = porAssinatura.get(k);
+    const k = chavePosicaoBarra(b.barra);
+    const l = porChave.get(k);
     if (l) l.push(b);
-    else porAssinatura.set(k, [b]);
+    else porChave.set(k, [b]);
   }
   const linhas: LinhaBarra[] = [];
+  const numeros = new Map<ArmaduraBarra, number>();
   const estribos: PosicaoEstribo[] = [];
-  for (const { posicao, barra } of pos) {
-    if (!barra) continue;
-    const grupo = porAssinatura.get(assinatura(barra));
+  for (const { posicao } of pos) {
+    const grupo = porChave.get(posicao.chave);
     if (!grupo || grupo.length === 0) continue;
+    for (const b of grupo) numeros.set(b.barra, posicao.numero);
     if (posicao.papel === 'estribo' || posicao.papel === 'estriboVertical') {
       estribos.push({ posicao, zonas: zonasDeEstribo(grupo), modelo: grupo[0]! });
     } else if (posicao.papel === 'longitudinal' || posicao.papel === 'pele') {
-      linhas.push(linhaDaPosicao(posicao, grupo[0]!, q.altura));
+      // Uma linha por face e por trecho ocupado: a mesma posição pode estar em cima e embaixo, ou nas duas pontas da viga;
+      // cada linha mostra a SUA quantidade, e a soma é a quantidade da tabela.
+      const partes = new Map<string, BarraProjetada[]>();
+      for (const b of grupo) {
+        const ss = b.pts.map((p) => p.s);
+        const h = b.pts.reduce((a, p) => a + p.h, 0) / Math.max(1, b.pts.length);
+        const k = `${posicao.papel === 'pele' ? 'pele' : h >= q.altura / 2 ? 'sup' : 'inf'}|${Math.min(...ss).toFixed(2)}|${Math.max(...ss).toFixed(2)}`;
+        const l = partes.get(k);
+        if (l) l.push(b);
+        else partes.set(k, [b]);
+      }
+      for (const parte of partes.values()) linhas.push(linhaDaPosicao(posicao, parte[0]!, parte.length, q.altura));
     }
   }
   const marca = beam.marca ?? (beam.mark || beam.id);
@@ -187,12 +218,14 @@ export function montarContextoViga(project: Project, beamId: string, opcoes: Opc
     beam,
     tipo,
     marca,
+    tituloMarca: tituloDeIguais(marca, opcoes.marcasIguais),
     q,
     apoios: apoiosDaViga(project, beam, q.L),
     intermediarios,
     vaos,
     negativas: conferirNegativas(beam, apoiosIntermediariosDaViga(project, beam)),
     barras,
+    numeros,
     linhas,
     estribos,
     cortes,

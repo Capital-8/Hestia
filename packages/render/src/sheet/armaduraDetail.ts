@@ -13,6 +13,7 @@ import { emptyParts, type SheetPath, type SheetText, type ViewportParts } from '
 import { INK, type DesenhoDetalhe, type PontoDetalhe } from './armaduraDetailComum.ts';
 import { ESTILO_DESENHO_DETALHAMENTO } from '../detalhamento/estilo.ts';
 import { desenhoDoElemento } from './armaduraDetailElementos.ts';
+import { partesDaVista, tamanhoDaVista } from '../detalhamento/composicaoPrancha.ts';
 
 /*
  * Detalhe de armadura na prancha (apresentação, sem cálculo nem verificação): desenha o concreto do elemento e as
@@ -83,6 +84,7 @@ function medidasMm(p: Project, view: ArmaduraDetailSource, scale: number): {
 
 /** Tamanho (mm de papel) do detalhe na escala dada. */
 export function armaduraDetailContentMm(p: Project, view: ArmaduraDetailSource, scale: number): { w: number; h: number } {
+  if (view.desenho !== undefined) return tamanhoDaVista(p, view, p.lang ?? 'pt') ?? { w: 60, h: 40 };
   const m = medidasMm(p, view, scale);
   if (!m) return { w: 60, h: 40 };
   return { w: m.w, h: m.h };
@@ -107,7 +109,11 @@ export function nomeDoElementoDetalheArmadura(p: Project, view: ArmaduraDetailSo
 export function armaduraDetailPartsOf(p: Project, vp: SheetViewport, lang: Lang = 'pt'): ViewportParts {
   if (vp.view.kind !== 'armaduraDetail') return emptyParts();
   const view = vp.view;
-  const m = medidasMm(p, view, vp.scale);
+  if (view.desenho !== undefined) {
+    const partes = partesDaVista(p, view, lang, viewportAnchor(vp));
+    if (partes) return partes;
+  }
+  const m = view.desenho !== undefined ? null : medidasMm(p, view, vp.scale);
   const out = emptyParts();
   if (!m) {
     const a = viewportAnchor(vp);

@@ -1,4 +1,5 @@
 import { isElementoEstrutural, isFacePaintableElement, rotuloDaDisciplina, sheetOf, view3dViewOf, type FaceLayerTarget, type FaceSlot, type Id, type Project } from '@hestia/model';
+import { rotuloVirtual } from './detalhamentoVirtual.ts';
 import { openAreaPlan } from './areaPlanActions.ts';
 import { editor } from './controller.ts';
 import { marcaDoElementoDetalhavel, tipoDetalhavelDoElemento } from './detalhamentoEstrutural.ts';
@@ -46,6 +47,8 @@ export function tabOf(p: Project, v: OpenView): { icon: 'plan' | 'roof' | 'cube'
       return sh ? { icon: 'plan', label: `${sh.number} ${sh.name}` } : null;
     }
     case 'detalhe': {
+      const virtual = rotuloVirtual(p, v.elementId, lang);
+      if (virtual) return { icon: 'detail', label: virtual };
       const el = p.elements[v.elementId];
       if (!el || !isElementoEstrutural(el) || !tipoDetalhavelDoElemento(p, el)) return null;
       return { icon: 'detail', label: t(lang, 'det031_aba', { marca: marcaDoElementoDetalhavel(el) }) };

@@ -1,6 +1,7 @@
 /* eslint-disable max-lines -- seção única reúne modelos prontos, validação, cartões de edição e resumo no mesmo componente. */
 import { useEffect, useId, useState, type ReactElement } from 'react';
 import {
+  ARMADURA_DOBRAS,
   ARMADURA_LIMITS,
   ARMADURA_PADROES,
   validarArmadura,
@@ -526,7 +527,7 @@ export function modoDobraUI(
   return inicio !== '' ? inicio : ler(regraAtual.dobraFimModo);
 }
 
-/** Trecho reto da dobra exibido em mm (converte `dobra*Diametros` existente para mm; default seguro 10Ø). */
+/** Trecho reto da dobra exibido em mm (converte `dobra*Diametros` existente para mm; default seguro 10Ø), nunca abaixo da menor ponta reta. */
 export function comprimentoDobraMm(regraAtual: ArmaduraDef, ponta: PontaDobra = 'inicio'): number {
   const ler = (p: 'inicio' | 'fim'): number | undefined => {
     const mm = p === 'inicio' ? regraAtual.dobraInicioMm : regraAtual.dobraFimMm;
@@ -537,9 +538,10 @@ export function comprimentoDobraMm(regraAtual: ArmaduraDef, ponta: PontaDobra = 
     }
     return undefined;
   };
-  if (ponta === 'inicio') return ler('inicio') ?? Math.round((Number.isFinite(regraAtual.bitolaMm) ? regraAtual.bitolaMm : 10) * 10);
-  if (ponta === 'fim') return ler('fim') ?? Math.round((Number.isFinite(regraAtual.bitolaMm) ? regraAtual.bitolaMm : 10) * 10);
-  return ler('inicio') ?? ler('fim') ?? Math.round((Number.isFinite(regraAtual.bitolaMm) ? regraAtual.bitolaMm : 10) * 10);
+  const piso = (v: number): number => Math.max(v, ARMADURA_DOBRAS.retoMinimoMm);
+  if (ponta === 'inicio') return piso(ler('inicio') ?? Math.round((Number.isFinite(regraAtual.bitolaMm) ? regraAtual.bitolaMm : 10) * 10));
+  if (ponta === 'fim') return piso(ler('fim') ?? Math.round((Number.isFinite(regraAtual.bitolaMm) ? regraAtual.bitolaMm : 10) * 10));
+  return piso(ler('inicio') ?? ler('fim') ?? Math.round((Number.isFinite(regraAtual.bitolaMm) ? regraAtual.bitolaMm : 10) * 10));
 }
 
 /**
@@ -594,7 +596,7 @@ export function definirModoDobra(
         delete out[diamKey];
       } else if (!temMm && !temDiam) {
         const bitola = Number.isFinite(out.bitolaMm) ? out.bitolaMm : 10;
-        out[mmKey] = Math.max(0, Math.round(bitola * 10));
+        out[mmKey] = Math.max(ARMADURA_DOBRAS.retoMinimoMm, Math.round(bitola * 10));
       }
     } else {
       delete out[mmKey];
@@ -1400,7 +1402,7 @@ function CartaoRegra({
                           value={comprimentoDobraMm(regraAtual, ponta)}
                           decimals={0}
                           unit="mm"
-                          min={ARMADURA_LIMITS.dobraFixaMinMm}
+                          min={Math.max(ARMADURA_LIMITS.dobraFixaMinMm, ARMADURA_DOBRAS.retoMinimoMm)}
                           max={ARMADURA_LIMITS.dobraFixaMaxMm}
                           disabled={disabled}
                           onCommit={(v) => onUpdate(definirComprimentoDobra(regraAtual, Math.round(v), ponta))}
@@ -1428,7 +1430,7 @@ function CartaoRegra({
                         value={comprimentoDobraMm(regraAtual, 'ambas')}
                         decimals={0}
                         unit="mm"
-                        min={ARMADURA_LIMITS.dobraFixaMinMm}
+                        min={Math.max(ARMADURA_LIMITS.dobraFixaMinMm, ARMADURA_DOBRAS.retoMinimoMm)}
                         max={ARMADURA_LIMITS.dobraFixaMaxMm}
                         disabled={disabled}
                         onCommit={(v) => onUpdate(definirComprimentoDobra(regraAtual, Math.round(v), 'ambas'))}

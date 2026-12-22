@@ -3238,5 +3238,21 @@
     "fr": "Dessine une dalle structurelle avec un type structurel, dans le même mode de contour que l’outil Dalle.",
     "it": "Disegna un solaio strutturale con un tipo strutturale, nello stesso modo di contorno dello strumento Solaio.",
     "pl": "Rysuje strop konstrukcyjny z typem konstrukcyjnym, w tym samym trybie obrysu narzędzia Strop."
+  },
+  {
+    "pt": "Abrir detalhamento",
+    "es": "Abrir detalle de armado",
+    "de": "Bewehrungszeichnung öffnen",
+    "fr": "Ouvrir le ferraillage",
+    "it": "Apri armatura",
+    "pl": "Otwórz zbrojenie"
+  },
+  {
+    "pt": "Abre a aba de detalhamento da peça selecionada: elevação, seções, barras desdobradas e tabela de ferros.",
+    "es": "Abre la pestaña de detalle de la pieza seleccionada: alzado, secciones, barras desplegadas y cuadro de hierros.",
+    "de": "Öffnet die Bewehrungszeichnung des gewählten Bauteils: Ansicht, Schnitte, Biegeformen und Stahlliste.",
+    "fr": "Ouvre le ferraillage de la pièce sélectionnée : élévation, coupes, barres façonnées et nomenclature.",
+    "it": "Apre la scheda di armatura del pezzo selezionato: prospetto, sezioni, ferri sagomati e distinta.",
+    "pl": "Otwiera zbrojenie wybranego elementu: widok, przekroje, kształty prętów i zestawienie."
   }
 ]

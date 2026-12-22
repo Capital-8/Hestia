@@ -167,7 +167,7 @@ describe('projeto estrutural da casa vitrine', () => {
 
   it('cria as pranchas de estrutura (formas, detalhes e tabelas)', () => {
     const nums = projectSheets(proj).map((s) => s.number);
-    for (const n of ['E-101', 'E-102', 'E-103', 'E-201', 'E-202', 'E-203', 'E-204', 'E-205', 'E-301', 'E-302']) expect(nums, n).toContain(n);
+    for (const n of ['E-101', 'E-102', 'E-103', 'E-201', 'E-202', 'E-203', 'E-204', 'E-205', 'E-206', 'E-207', 'E-208', 'E-301', 'E-302']) expect(nums, n).toContain(n);
     for (const s of projectSheets(proj).filter((x) => x.number.startsWith('E-'))) expect(s.viewports.length, s.number).toBeGreaterThan(0);
   });
 

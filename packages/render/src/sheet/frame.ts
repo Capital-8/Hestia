@@ -150,6 +150,8 @@ export function furnitureParts(p: Project, s: Sheet, lang: Lang = 'pt'): Viewpor
     }
     // Texto e imagem livres não têm legenda de vista.
     if (v.view.kind === 'freeText' || v.view.kind === 'freeImage') continue;
+    // A composição do detalhamento já traz título e escala dentro do desenho.
+    if (v.view.kind === 'armaduraDetail' && v.view.desenho !== undefined) continue;
     const label = resolveViewportLabel(v, s, p, viewportNumberText(p, v, viewIndex));
     if (!label.show) continue;
     const name = captionOf(p, v.view, v, lang);

@@ -1,9 +1,10 @@
-import { gerarArmaduraEstrutural, isSlab, slabTypeThickness, type Project, type Slab } from '@hestia/model';
+import { faixaEstrutural, gerarArmaduraEstrutural, isSlab, levelElevation, slabRiseAt, type Project, type Slab } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import { chaveOpcoes, comCache } from './cacheDetalhe.ts';
-import { chamadaDaPosicao } from './chamadas.ts';
+import { chamadaDaPosicao, corDaMalha } from './chamadas.ts';
+import { cotasComPernas, formaDaPosicao } from './formaTrechos.ts';
 import { extensao, montarBase, type BaseElemento, type GrupoBarras } from './baseElemento.ts';
-import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoCota, textoCotaMm } from './estilo.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoCota, textoCotaMm, textoTrecho } from './estilo.ts';
 import { desenhosDeDobramento } from './formaDetalhe.ts';
 import { Pincel } from './pincel.ts';
 import { blocoDe, comporBlocosEmLinhas, comporBlocosQuebrando } from './compor.ts';
@@ -13,7 +14,7 @@ import { desenhosDasTabelas } from './tabelaFerrosDesenho.ts';
 import { marcaCorteGen } from './simbolos.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
 import type { DesenhoDetalhe, DetalheElemento, OpcoesDetalhe } from './tipos.ts';
-import { direcaoDoGrupo } from './sapataContexto.ts';
+import { direcaoDoGrupo, malhasPorDirecao } from './sapataContexto.ts';
 
 const E = ESTILO_DESENHO_DETALHAMENTO;
 
@@ -32,7 +33,7 @@ export interface ContextoLaje {
   escalaCorte: number;
 }
 
-function montarContexto(project: Project, id: string, opcoes: OpcoesDetalhe): ContextoLaje | null {
+export function montarContextoLaje(project: Project, id: string, opcoes: OpcoesDetalhe): ContextoLaje | null {
   const slab = project.elements[id];
   if (!slab || !isSlab(slab)) return null;
   const tipo = project.slabTypes[slab.typeId];
@@ -40,22 +41,21 @@ function montarContexto(project: Project, id: string, opcoes: OpcoesDetalhe): Co
   const ys = slab.boundary.map((q) => q.y);
   const minX = Math.min(...xs);
   const minY = Math.min(...ys);
-  // z local: zero na face de baixo da laje (a barra mais baixa menos o recobrimento não é calculado: usa a base das barras).
+  // z local: zero na face de baixo da ESTRUTURA da laje (acabamento e argamassa não entram no desenho da armadura).
   const base0 = montarBase(project, slab, slab.marca ?? (slab.mark || slab.id), (q) => ({ u: q[0] - minX, v: q[1] - minY, z: q[2] }), opcoes);
-  const zMin = base0.barras.length ? Math.min(...base0.barras.flatMap((b) => b.pts.map((q) => q.z))) : 0;
-  const rec = (base0.barras.find((b) => b.barra.recobrimentoMm !== undefined)?.barra.recobrimentoMm ?? 25) / 1000;
-  const z0 = zMin - rec - (base0.barras[0]?.barra.bitolaMm ?? 0) / 2000;
+  const faixa = tipo ? faixaEstrutural(tipo) : { recuo: 0, espessura: 0.12 };
+  const z0 = levelElevation(project, slab.levelId) + slab.heightOffset - faixa.recuo - faixa.espessura;
+  const altura = (q: { u: number; v: number; z: number }): number => q.z - z0 - slabRiseAt(slab.slope, { x: q.u + minX, y: q.v + minY });
   const desloca = (b: BaseElemento): BaseElemento => ({
     ...b,
-    barras: b.barras.map((x) => ({ ...x, pts: x.pts.map((q) => ({ ...q, z: q.z - z0 })) })),
-    grupos: b.grupos.map((g) => ({ ...g, barras: g.barras.map((x) => ({ ...x, pts: x.pts.map((q) => ({ ...q, z: q.z - z0 })) })) })),
+    barras: b.barras.map((x) => ({ ...x, pts: x.pts.map((q) => ({ ...q, z: altura(q) })) })),
+    grupos: b.grupos.map((g) => ({ ...g, barras: g.barras.map((x) => ({ ...x, pts: x.pts.map((q) => ({ ...q, z: altura(q) })) })) })),
   });
-  void tipo;
   return {
     slab,
     base: desloca(base0),
     contorno: slab.boundary.map((q) => ({ x: q.x - minX, y: q.y - minY })),
-    espessura: tipo ? slabTypeThickness(tipo) : 0.12,
+    espessura: faixa.espessura,
     larguraU: Math.max(...xs) - minX,
     larguraV: Math.max(...ys) - minY,
     escalaPlanta: opcoes.escalaElevacao ?? 50,
@@ -71,7 +71,7 @@ const faceDe = (g: GrupoBarras): 'sup' | 'inf' => {
 /** Planta 1:50 de uma face (positiva ou negativa) numa direção: barras, cota do trecho com a chamada, laje em círculo, seta da direção principal. */
 function desenharPlanta(c: ContextoLaje, face: 'sup' | 'inf', dir: 'u' | 'v'): DesenhoDetalhe | null {
   const { lang, perfil } = c.base;
-  const grupos = c.base.grupos.filter((g) => g.posicao.papel === 'malha' && faceDe(g) === face && direcaoDoGrupo(g) === dir);
+  const grupos = malhasPorDirecao(c.base.grupos).filter((g) => faceDe(g) === face && direcaoDoGrupo(g) === dir);
   if (grupos.length === 0) return null;
   const p = new Pincel(c.escalaPlanta, perfil);
   p.preencher(c.contorno, p.paleta.concreto);
@@ -79,27 +79,35 @@ function desenharPlanta(c: ContextoLaje, face: 'sup' | 'inf', dir: 'u' | 'v'): D
   const W = c.larguraU;
   const H = c.larguraV;
   const cruz = dir === 'u' ? 'v' : 'u';
+  /** Áreas ocupadas pelas chamadas e trechos, para o círculo da laje não cobri-las. */
+  const textosOcupados: { x0: number; y0: number; x1: number; y1: number }[] = [];
   grupos.forEach((g) => {
     const ord = [...g.barras].sort((a, b) => extensao(a, cruz).min - extensao(b, cruz).min);
     // Todas as barras do grupo, finas e claras; a do meio vira a representante, grossa, com a chamada e o trecho reto.
     ord.forEach((b) => {
       const e = extensao(b, dir);
       const k = extensao(b, cruz).min;
-      p.linha('estribo', dir === 'u' ? [{ x: e.min, y: k }, { x: e.max, y: k }] : [{ x: k, y: e.min }, { x: k, y: e.max }]);
+      // Cor da posição (a mesma da tabela), em traço fino; a representativa vai grossa.
+      p.linha('barra-interna', dir === 'u' ? [{ x: e.min, y: k }, { x: e.max, y: k }] : [{ x: k, y: e.min }, { x: k, y: e.max }], corDaMalha(g) === 'barra-negativa' ? { cor: p.paleta.negativa } : {});
     });
     const rep = ord[Math.floor(ord.length / 2)]!;
     const e = extensao(rep, dir);
     const k = extensao(rep, cruz).min;
-    p.linha(face === 'sup' ? 'barra-negativa' : 'barra', dir === 'u' ? [{ x: e.min, y: k }, { x: e.max, y: k }] : [{ x: k, y: e.min }, { x: k, y: e.max }]);
-    const txt = chamadaDaPosicao(g.posicao, lang);
-    const reto = textoCota(e.max - e.min);
-    const perna = Math.min(...g.posicao.forma.cotasMm);
+    p.linha(corDaMalha(g), dir === 'u' ? [{ x: e.min, y: k }, { x: e.max, y: k }] : [{ x: k, y: e.min }, { x: k, y: e.max }]);
+    const txt = chamadaDaPosicao(g.posicao, lang, g.barras.length);
+    // Trecho e perna escritos = os do detalhe de dobramento da posição (somam o C da chamada).
+    const cotas = cotasComPernas(formaDaPosicao(rep.barra, g.posicao.comprimentoUnitarioCm));
+    const reto = cotas ? textoTrecho(cotas.principal, lang) : '';
+    const perna = cotas ? (cotas.inicio ?? cotas.fim) : undefined;
+    const meioW = p.m(larguraTextoMm(txt, E.texto.corpoMm));
+    if (dir === 'u') textosOcupados.push({ x0: (e.min + e.max - meioW) / 2, x1: (e.min + e.max + meioW) / 2, y0: k - p.m(5), y1: k + p.m(5) });
+    else textosOcupados.push({ x0: k, x1: k + p.m(1.5) + meioW, y0: (e.min + e.max) / 2 - p.m(6), y1: (e.min + e.max) / 2 + p.m(4) });
     if (dir === 'u') {
       const xm = (e.min + e.max) / 2;
       p.preencher([{ x: xm - p.m(larguraTextoMm(txt, E.texto.corpoMm)) / 2, y: k - p.m(0.5) }, { x: xm + p.m(larguraTextoMm(txt, E.texto.corpoMm)) / 2, y: k - p.m(0.5) }, { x: xm + p.m(larguraTextoMm(txt, E.texto.corpoMm)) / 2, y: k + p.m(E.texto.corpoMm + 1.2) }, { x: xm - p.m(larguraTextoMm(txt, E.texto.corpoMm)) / 2, y: k + p.m(E.texto.corpoMm + 1.2) }], p.paleta.concreto);
       p.textoSobre(xm, k, txt, { center: true });
       p.textoSob(xm, k, reto, { center: true });
-      if (g.posicao.forma.codigo === 'U' && perna > 0) p.texto({ x: e.min + p.m(1.5), y: k - p.m(3) }, textoCotaMm(perna, lang), { fontMm: E.texto.notaMm });
+      if (perna !== undefined) p.texto({ x: e.min + p.m(1.5), y: k - p.m(3) }, textoTrecho(perna, lang), { fontMm: E.texto.notaMm });
     } else {
       p.texto({ x: k + p.m(1.5), y: (e.min + e.max) / 2 }, txt);
       p.texto({ x: k + p.m(1.5), y: (e.min + e.max) / 2 - p.m(E.texto.corpoMm * 1.3) }, reto, { fontMm: E.texto.notaMm });
@@ -107,9 +115,16 @@ function desenharPlanta(c: ContextoLaje, face: 'sup' | 'inf', dir: 'u' | 'v'): D
   });
   // Laje em círculo com a marca e a espessura, e a seta da direção da armadura.
   // Fora da barra representativa (que passa pelo meio), para não cobrir a chamada nem o trecho reto.
-  const cx = dir === 'u' ? W / 2 : W * 0.25;
-  const cy = dir === 'u' ? H * 0.25 : H / 2;
   const rc = p.m(8);
+  const meiaSeta = rc + p.m(15);
+  const candidatos: [number, number][] = [];
+  for (const fy of dir === 'u' ? [0.25, 0.75, 0.15, 0.85] : [0.5, 0.25, 0.75]) for (const fx of dir === 'u' ? [0.5, 0.25, 0.75] : [0.25, 0.75, 0.5, 0.12]) candidatos.push([W * fx, H * fy]);
+  const livre = ([x, y]: [number, number]): boolean => {
+    const hx = dir === 'u' ? meiaSeta : rc + p.m(2);
+    const hy = dir === 'u' ? rc + p.m(2) : meiaSeta;
+    return !textosOcupados.some((o) => o.x0 < x + hx && o.x1 > x - hx && o.y0 < y + hy && o.y1 > y - hy);
+  };
+  const [cx, cy] = candidatos.find(livre) ?? candidatos[0]!;
   p.preencher(p.pontosArco({ x: cx, y: cy }, rc, 0, 360, 24), p.paleta.papel);
   p.linha('contorno-concreto', p.pontosArco({ x: cx, y: cy }, rc, 0, 360, 24), { closed: true });
   p.texto({ x: cx, y: cy + p.m(1) }, c.base.marca, { center: true });
@@ -148,17 +163,23 @@ function desenharCorte(c: ContextoLaje, eixo: 'u' | 'v' = 'u'): DesenhoDetalhe {
   p.linha('contorno-concreto', [corpo[0]!, corpo[1]!, corpo[2]!, corpo[3]!]);
   p.ruptura(-p.m(0.001), 0, 0);
   const alvos: { texto: string; ponto: Vec2 }[] = [];
-  for (const g of c.base.grupos.filter((q) => q.posicao.papel === 'malha')) {
+  const faces = new Set<'sup' | 'inf'>();
+  for (const g of malhasPorDirecao(c.base.grupos)) {
     const dir = direcaoDoGrupo(g);
     const b = g.barras[0]!;
     const z = b.pts.reduce((a, q) => a + q.z, 0) / b.pts.length;
+    const cor = corDaMalha(g);
+    // A mesma posição pode estar em cima e embaixo, e nas duas direções: a chamada diz qual das malhas é.
+    const face = faceDe(g);
+    faces.add(face);
+    const texto = `${chamadaDaPosicao(g.posicao, lang, g.barras.length)} (${tx(lang, face === 'sup' ? 'abrevSup' : 'abrevInf')} ${dir === 'u' ? 'X' : 'Y'})`;
     if (dir === eixo) {
-      p.linha(z > c.espessura / 2 ? 'barra-negativa' : 'barra', [{ x: 0.02, y: z }, { x: W - 0.02, y: z }]);
-      alvos.push({ texto: chamadaDaPosicao(g.posicao, lang), ponto: { x: W - 0.02, y: z } });
+      p.linha(cor, [{ x: 0.02, y: z }, { x: W - 0.02, y: z }]);
+      alvos.push({ texto, ponto: { x: W - 0.02, y: z } });
     } else {
       const us = g.barras.map((q) => q.pts[0]![eixo]).filter((x) => x >= 0 && x <= W).sort((a, b) => a - b);
-      for (const x of us) p.ponto({ x, y: z }, b.barra.raioM ?? b.barra.bitolaMm / 2000, z > c.espessura / 2 ? p.paleta.negativa : p.paleta.barra);
-      if (us.length) alvos.push({ texto: chamadaDaPosicao(g.posicao, lang), ponto: { x: us[us.length - 1]!, y: z } });
+      for (const x of us) p.ponto({ x, y: z }, b.barra.raioM ?? b.barra.bitolaMm / 2000, cor === 'barra-negativa' ? p.paleta.negativa : p.paleta.barra);
+      if (us.length) alvos.push({ texto, ponto: { x: us[us.length - 1]!, y: z } });
     }
   }
   p.cotaV(0, T, -p.m(6), textoCota(T), { lado: 'esq' });
@@ -170,7 +191,7 @@ function desenharCorte(c: ContextoLaje, eixo: 'u' | 'v' = 'u'): DesenhoDetalhe {
     p.texto({ x: W + p.m(9), y }, a.texto);
   });
   const letra = eixo === 'u' ? 'A' : 'B';
-  const nome = `${c.base.marca} ${tx(lang, 'corte')} ${letra}`;
+  const nome = `${c.base.marca} ${tx(lang, 'corte')} ${letra}${faces.size > 1 ? ` (${tx(lang, 'positivaENegativa')})` : ''}`;
   const cb = p.caixa();
   p.titulo({ x: 0, y: cb.maxY + p.m(E.texto.tituloMm + 6) }, nome, textoEscalaImpresso(lang, c.escalaCorte));
   void marcaCorteGen;
@@ -192,7 +213,7 @@ export function detalharLaje(project: Project, lajeId: string, opcoes: OpcoesDet
   const tipo = project.slabTypes[slab.typeId];
   const armadura = gerarArmaduraEstrutural(project, slab);
   return comCache(slab, chaveOpcoes(opcoes, project), [slab, tipo, armadura, project.levels, ...apoiosPossiveis(project, slab), project.slabTypes, project.beamTypes], () => {
-    const c = montarContexto(project, lajeId, opcoes);
+    const c = montarContextoLaje(project, lajeId, opcoes);
     if (!c) return { elementoId: lajeId, marca: lajeId, desenhos: [], avisos: ['nao-e-laje'] };
     if (c.base.avisos.includes('sem-armadura')) return { elementoId: lajeId, marca: c.base.marca, desenhos: [], avisos: c.base.avisos };
     const principais: DesenhoDetalhe[] = [];

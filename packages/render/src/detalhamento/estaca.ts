@@ -1,4 +1,5 @@
-import { findPileType, gerarArmaduraEstrutural, isPile, pileElevationSpan, type Pile, type PileType, type Project } from '@hestia/model';
+import { findPileType, gerarArmaduraEstrutural, isPile, pileElevationSpan, type Project } from '@hestia/model';
+import type { ContextoSapata } from './sapataContexto.ts';
 import type { Vec2 } from '@hestia/geom';
 import { chaveOpcoes, comCache } from './cacheDetalhe.ts';
 import { chamadaDaPosicao } from './chamadas.ts';
@@ -21,8 +22,6 @@ const TOPO_VISIVEL_M = 1.4;
 const PONTA_VISIVEL_M = 0.7;
 
 interface ContextoEstaca {
-  pile: Pile;
-  tipo: PileType;
   base: BaseElemento;
   raio: number;
   comprimento: number;
@@ -38,7 +37,7 @@ function montarContexto(project: Project, id: string, opcoes: OpcoesDetalhe): Co
   const span = pileElevationSpan(project, pile);
   const base = montarBase(project, pile, pile.marca ?? (pile.mark || pile.id), quadroPlanta(pile.at, pile.rotation, span.z0), opcoes);
   const rec = base.barras.find((b) => b.barra.recobrimentoMm !== undefined)?.barra.recobrimentoMm ?? tipo.recobrimentoMm ?? 25;
-  return { pile, tipo, base, raio: tipo.radiusM, comprimento: span.length, zTopo: span.z1, zPonta: span.z0, recobrimentoMm: rec };
+  return { base, raio: tipo.radiusM, comprimento: span.length, zTopo: span.z1, zPonta: span.z0, recobrimentoMm: rec };
 }
 
 const raioDe = (b: BarraLocal): number => b.barra.raioM ?? b.barra.bitolaMm / 2000;
@@ -70,7 +69,8 @@ function desenharSecao(c: ContextoEstaca): DesenhoDetalhe {
     // Um símbolo por barra, no diâmetro real (com um mínimo legível).
     const rs = Math.max(raioDe(b), p.m(E.simbolo.barraSecaoMinMm));
     p.preencher(p.pontosArco(q, rs, 0, 360, 16).slice(0, 16), p.paleta.barra);
-    pts.push({ x: q.x, y: q.y, bitolaMm: b.barra.bitolaMm, raio: rs });
+    const numero = c.base.grupos.find((g) => g.barras.some((o) => o.barra === b.barra))?.posicao.numero;
+    pts.push({ x: q.x, y: q.y, bitolaMm: b.barra.bitolaMm, raio: rs, ...(numero !== undefined ? { numero } : {}) });
   }
   p.cotaH(-r, r, -r - p.m(5), `ø${textoCota(2 * r)}`, { abaixo: true });
   // Cobrimento (cotado na estaca) à esquerda e diâmetro da gaiola.
@@ -161,10 +161,43 @@ function desenharVista(c: ContextoEstaca): DesenhoDetalhe {
       p.cotaV(Math.min(z0, z1), Math.max(z0, z1, Math.min(z0, z1) + 0.05), xd + p.m(1), `${tx(lang, 'horizontais')}: ${chamadaDaPosicao(est.posicao, lang, z.n, espacamentoNominalCm(z, est.posicao.espacamentoCm))}`);
     }
   }
-  const nome = `${c.base.marca} ${tx(lang, 'vista')}`;
+  const nome = `${c.base.tituloMarca} ${tx(lang, 'vista')}`;
   const cb = p.caixa();
   p.titulo({ x: -r, y: cb.maxY + p.m(E.texto.tituloMm + 6) }, nome, textoEscalaImpresso(lang, escala));
   return { id: 'vista', tipo: 'elevacao', titulo: nome, escala, textoEscala: textoEscalaImpresso(lang, escala), lista: p.lista(), caixa: p.caixa() };
+}
+
+/**
+ * O detalhe da estaca de um bloco (seção e vista), um por tipo de estaca, com as posições do próprio bloco: os desenhos
+ * do bloco só mostram a ferragem dele, e a da gaiola aparece aqui.
+ */
+export function desenhosDasEstacasDoBloco(bloco: ContextoSapata): DesenhoDetalhe[] {
+  const out: DesenhoDetalhe[] = [];
+  const feitos = new Set<string>();
+  const tipos = (bloco.tipo.piles ?? []).map((q) => q.pileTypeId);
+  const varios = new Set(tipos).size > 1;
+  bloco.estacas.forEach((e, i) => {
+    const chave = tipos[i] ?? '';
+    if (feitos.has(chave)) return;
+    const local = (b: BarraLocal): BarraLocal => ({ barra: b.barra, pts: b.pts.map((q) => ({ u: q.u - e.u, v: q.v - e.v, z: q.z + e.abaixoM })) });
+    const grupos = bloco.base.grupos
+      .map((g) => ({ posicao: g.posicao, barras: g.barras.filter((b) => b.barra.estacaIndice === i).map(local) }))
+      .filter((g) => g.barras.length > 0);
+    if (grupos.length === 0) return;
+    feitos.add(chave);
+    const marca = `${tx(bloco.base.lang, 'famEstacas')} ${bloco.base.marca}${varios ? ` ø${Math.round(e.raio * 200)}` : ''}`;
+    const barras = grupos.flatMap((g) => g.barras);
+    const c: ContextoEstaca = {
+      base: { ...bloco.base, marca, tituloMarca: marca, grupos, barras },
+      raio: e.raio,
+      comprimento: e.abaixoM + e.penetracaoM,
+      zTopo: bloco.zBase + e.penetracaoM,
+      zPonta: bloco.zBase - e.abaixoM,
+      recobrimentoMm: barras.find((b) => b.barra.recobrimentoMm !== undefined)?.barra.recobrimentoMm ?? 25,
+    };
+    out.push(...[desenharSecao(c), desenharVista(c)].map((d) => ({ ...d, id: `estaca-${feitos.size}-${d.id}` })));
+  });
+  return out;
 }
 
 /**

@@ -16,9 +16,11 @@ import {
   type ArmaduraDef,
   type Element,
   type Project,
+  viewportIssue,
 } from '@hestia/model';
 import { editor } from './controller.ts';
 import { colocarDetalheNaPrancha } from './detalhamentoAcoes.ts';
+import { blocosDaPrancha, detalharElemento } from '@hestia/render';
 import { layoutDetalheEmPapel } from './detalheLayout.ts';
 import {
   estadoDetalhe,
@@ -50,6 +52,7 @@ function projetoPequeno(): ProjectStore {
     type: 'upsertSlabType',
     slabType: {
       ...s.project.slabTypes['ls_mac12']!,
+      estrutural: true,
       armadura: [
         { papel: 'malha', direcao: 'x', face: 'inferior', bitolaMm: 8, espacamentoCm: 15, gancho: 90 },
         { papel: 'malha', direcao: 'y', face: 'inferior', bitolaMm: 6.3, espacamentoCm: 20, gancho: 90 },
@@ -74,8 +77,9 @@ function projetoGrande(): ProjectStore {
     el[x.id] = { ...(e as Element), order: ordem++ } as Element;
   };
   for (let i = 0; i < 100; i++) {
-    add(makeColumn({ id: `c${i}`, typeId: 'ct_conc_20x40', levelId: 'lv_0', at: { x: i % 10, y: Math.floor(i / 10) }, height: 3, marca: `P${i}` }));
-    add(makeBeam({ id: `v${i}`, typeId: 'bt_conc_15x40', levelId: 'lv_0', a: { x: i % 10, y: Math.floor(i / 10) }, b: { x: (i % 10) + 1, y: Math.floor(i / 10) }, marca: `V${i}` }));
+    // Todas diferentes entre si: o pior caso da árvore é não juntar nenhuma peça.
+    add(makeColumn({ id: `c${i}`, typeId: 'ct_conc_20x40', levelId: 'lv_0', at: { x: i % 10, y: Math.floor(i / 10) }, height: 3 + i * 0.01, marca: `P${i}` }));
+    add(makeBeam({ id: `v${i}`, typeId: 'bt_conc_15x40', levelId: 'lv_0', a: { x: i % 10, y: Math.floor(i / 10) }, b: { x: (i % 10) + 1 + i * 0.01, y: Math.floor(i / 10) }, marca: `V${i}` }));
   }
   for (let i = 0; i < 80; i++) add(makeFooting({ id: `s${i}`, typeId: 'ft_iso_100x100', levelId: 'lv_0', at: { x: i % 10, y: 20 + Math.floor(i / 10) }, marca: `S${i}` }));
   for (let i = 0; i < 60; i++) add(makePile({ id: `e${i}`, typeId: 'pt_conc_30', levelId: 'lv_0', at: { x: i % 10, y: 40 + Math.floor(i / 10) }, length: 4, marca: `E${i}` }));
@@ -108,9 +112,9 @@ describe('detalhamento estrutural no app: lista, estado e aba', () => {
     expect(estatisticasDetalhamento().geracoes).toBe(0);
   });
 
-  it('o indicador fica desatualizado antes de gerar, atualizado depois e volta a desatualizar quando o elemento muda', () => {
+  it('o indicador não acusa nada antes de gerar, fica atualizado depois e desatualiza quando o elemento muda', () => {
     const s = projetoPequeno();
-    expect(estadoDetalhe(s.project, 'v1')).toBe('desatualizado');
+    expect(estadoDetalhe(s.project, 'v1')).toBe('naoGerado');
     const detalhe = gerarDetalhe(s, 'v1', { lang: 'pt' });
     expect(detalhe?.desenhos.length).toBeGreaterThan(0);
     expect(estatisticasDetalhamento().geracoes).toBe(1);
@@ -180,34 +184,53 @@ describe('detalhamento estrutural no app: lista, estado e aba', () => {
 });
 
 describe('colocar o detalhamento na prancha', () => {
-  it('cria a prancha quando não há nenhuma e insere as partes do elemento na maior escala padrão que cabe', () => {
+  const vistas = (s: ProjectStore, sheetId: string) => sheetOf(s.project, sheetId)!.viewports;
+
+  it('cria a folha do tipo e do pavimento com a composição da aba, sem moldura e sem repetir', () => {
     const s = projetoPequeno();
     const r = colocarDetalheNaPrancha(s, 'v1');
     expect(r.criouPrancha).toBe(true);
-    expect(r.viewportIds).toHaveLength(2);
     const sheet = sheetOf(s.project, r.sheetId)!;
-    expect(sheet.viewports).toHaveLength(2);
-    expect(sheet.viewports.map((v) => v.scale)).toEqual([20, 20]);
-    expect(sheet.viewports.map((v) => (v.view.kind === 'armaduraDetail' ? v.view.part : null))).toEqual(['elevation', 'section']);
-    expect(sheet.viewports.every((v) => v.view.kind === 'armaduraDetail' && v.view.elementId === 'v1')).toBe(true);
+    expect(sheet.name).toBe(`Vigas – ${s.project.levels.find((n) => n.id === 'lv_0')!.name}`);
+    expect(sheet.size).toBe('A1');
+    const det = detalharElemento(s.project, 'v1', { lang: 'pt', perfil: 'cor' })!;
+    const desenhos = vistas(s, r.sheetId).map((v) => (v.view.kind === 'armaduraDetail' ? v.view.desenho : null));
+    expect(desenhos).toEqual(blocosDaPrancha(det).map((b) => b.desenho));
+    expect(vistas(s, r.sheetId).every((v) => v.view.kind === 'armaduraDetail' && v.view.elementId === 'v1' && v.frame === false)).toBe(true);
+    for (const v of vistas(s, r.sheetId)) expect(viewportIssue(sheet, v)).toBeNull();
+
+    // Pedir de novo abre a folha que já tem o desenho, sem duplicar.
+    const de_novo = colocarDetalheNaPrancha(s, 'v1');
+    expect(de_novo.sheetId).toBe(r.sheetId);
+    expect(de_novo.criouPrancha).toBe(false);
+    expect(projectSheets(s.project)).toHaveLength(1);
+    expect(vistas(s, r.sheetId)).toHaveLength(r.viewportIds.length);
     // Um único desfazer remove a prancha inteira (prancha + vistas).
     s.undo();
     expect(projectSheets(s.project)).toHaveLength(0);
   });
 
-  it('escolhe uma prancha existente ou cria outra quando pedido', () => {
+  it('separa pilares, vigas e fundação em folhas próprias e respeita a folha escolhida', () => {
     const s = projetoPequeno();
     const r1 = colocarDetalheNaPrancha(s, 'c1');
-    expect(r1.criouPrancha).toBe(true);
-    expect(sheetOf(s.project, r1.sheetId)!.viewports.map((v) => v.scale)).toEqual([20, 20]);
+    expect(sheetOf(s.project, r1.sheetId)!.name.startsWith('Pilares – ')).toBe(true);
+    const antes = vistas(s, r1.sheetId).length;
     const r2 = colocarDetalheNaPrancha(s, 'v1', { sheetId: r1.sheetId });
     expect(r2.criouPrancha).toBe(false);
     expect(r2.sheetId).toBe(r1.sheetId);
-    expect(sheetOf(s.project, r1.sheetId)!.viewports).toHaveLength(4);
-    const r3 = colocarDetalheNaPrancha(s, 's1', { nova: true });
+    expect(vistas(s, r1.sheetId)).toHaveLength(antes + r2.viewportIds.length);
+    const r3 = colocarDetalheNaPrancha(s, 's1');
     expect(r3.criouPrancha).toBe(true);
-    expect(r3.sheetId).not.toBe(r1.sheetId);
-    expect(sheetOf(s.project, r3.sheetId)!.viewports.map((v) => v.scale)).toEqual([10, 10]);
+    expect(sheetOf(s.project, r3.sheetId)!.name).toBe('Fundação');
+    const r4 = colocarDetalheNaPrancha(s, 'e1');
+    expect(r4.sheetId).toBe(r3.sheetId);
+  });
+
+  it('laje vai para a folha de lajes do pavimento', () => {
+    const s = projetoPequeno();
+    const r = colocarDetalheNaPrancha(s, 'l1');
+    expect(sheetOf(s.project, r.sheetId)!.name.startsWith('Lajes – ')).toBe(true);
+    expect(r.viewportIds.length).toBeGreaterThan(0);
   });
 });
 
@@ -226,24 +249,25 @@ describe('categoria Detalhamentos: 400 elementos e marcação', () => {
     const dtHtml = performance.now() - t1;
     expect(html).toContain('data-node="g:detalhamentos"');
     expect(html).toContain('Detalhamentos');
-    expect((html.match(/data-node="det:/g) ?? []).length).toBe(400);
-    expect(html).toContain('data-node="det:v0"');
-    expect(html).toContain('data-node="det:l59"');
+    // Grupos grandes começam fechados: só os cabeçalhos com contador são montados.
+    for (const g of ['g:det:fundacao', 'g:det:pilar', 'g:det:pilar:lv_0', 'g:det:viga', 'g:det:laje', 'g:det:resumos']) expect(html).toContain(`data-node="${g}"`);
+    // nada foi desenhado ainda: os cabeçalhos mostram só a contagem
+    expect(html).not.toContain('desatualizados</span>');
     expect(estatisticasDetalhamento().geracoes).toBe(0);
     // Gerar um dos 400 (abrir a aba) conta uma geração só; selecionar ou editar outro não gera nem invalida os demais.
     gerarDetalhe(editor.store, 'v0', { lang: 'pt' });
     expect(estatisticasDetalhamento().geracoes).toBe(1);
     expect(estadoDetalhe(editor.project, 'v0')).toBe('atualizado');
-    expect(estadoDetalhe(editor.project, 'v1')).toBe('desatualizado');
+    expect(estadoDetalhe(editor.project, 'v1')).toBe('naoGerado');
     useUi.setState({ selection: ['v0'] });
     expect(estatisticasDetalhamento().geracoes).toBe(1);
     editor.store.exec({ type: 'updateElements', ids: ['v1'], patch: { marca: 'VX' } });
     expect(estadoDetalhe(editor.project, 'v0')).toBe('atualizado');
-    expect(estadoDetalhe(editor.project, 'v1')).toBe('desatualizado');
+    expect(estadoDetalhe(editor.project, 'v1')).toBe('naoGerado');
     expect(estatisticasDetalhamento().geracoes).toBe(1);
     console.log(`DETALHAMENTOS 400 itens: lista ${dtLista.toFixed(1)} ms, categoria ${dtHtml.toFixed(1)} ms, gerações ${estatisticasDetalhamento().geracoes}`);
     expect(dtLista).toBeLessThan(100);
-    expect(dtHtml).toBeLessThan(1500);
+    expect(dtHtml).toBeLessThan(400);
   });
 
   it('o item mostra marca, categoria e o indicador atualizado/desatualizado', () => {
@@ -253,8 +277,7 @@ describe('categoria Detalhamentos: 400 elementos e marcação', () => {
     expect(html).toContain('data-node="det:v1"');
     expect(html).toContain('V1');
     expect(html).toContain('Viga');
-    expect(html).toContain('data-estado="desatualizado"');
-    expect(html).toContain('Desatualizado');
+    expect(html).not.toContain('data-estado=');
     gerarDetalhe(editor.store, 'v1', { lang: 'pt' });
     html = renderToStaticMarkup(createElement(DetalhamentosTree));
     expect(html).toContain('data-estado="atualizado"');
@@ -262,6 +285,7 @@ describe('categoria Detalhamentos: 400 elementos e marcação', () => {
     editor.store.exec({ type: 'updateElements', ids: ['v1'], patch: { marca: 'V2' } });
     html = renderToStaticMarkup(createElement(DetalhamentosTree));
     expect(html).toContain('data-estado="desatualizado"');
+    expect(html).toContain('Desatualizado');
     expect(html).toContain('V2');
   });
 

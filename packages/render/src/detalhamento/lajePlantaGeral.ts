@@ -1,6 +1,6 @@
-import { findBeamType, isBeam, isSlab, slabTypeThickness, type Beam, type Project, type Slab } from '@hestia/model';
+import { faixaEstrutural, findBeamType, isBeam, isSlab, type Beam, type Project, type Slab } from '@hestia/model';
 import { intersection, type Vec2 } from '@hestia/geom';
-import { ESTILO_DESENHO_DETALHAMENTO, textoCota, textoCotaMm } from './estilo.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoCota, textoCotaMm } from './estilo.ts';
 import type { ContextoLaje } from './laje.ts';
 import { Pincel } from './pincel.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
@@ -47,7 +47,7 @@ export function desenharPlantaGeralLaje(project: Project, c: ContextoLaje): Dese
   for (const s of vizinhas) {
     for (const parte of dentro(s.boundary)) p.linha('forma', parte, { closed: true, mm: 0.18 });
     const tipo = project.slabTypes[s.typeId];
-    const h = tipo ? slabTypeThickness(tipo) : c.espessura;
+    const h = tipo ? faixaEstrutural(tipo).espessura : c.espessura;
     const maior = dentro(s.boundary).sort((a, b) => b.length - a.length)[0];
     if (maior) {
       const q = centro(maior);
@@ -55,6 +55,7 @@ export function desenharPlantaGeralLaje(project: Project, c: ContextoLaje): Dese
       p.texto({ x: q.x, y: q.y - p.m(E.texto.corpoMm * 0.9) }, `${tx(lang, 'espessura')}=${textoCotaMm(h * 1000, lang)}`, { center: true, fontMm: E.texto.notaMm });
     }
   }
+  const rotulosDeViga: { anel: Vec2[]; nome: string }[] = [];
   for (const v of vigas) {
     const larg = findBeamType(project, v.typeId).width;
     const d = Math.hypot(v.b.x - v.a.x, v.b.y - v.a.y) || 1;
@@ -63,10 +64,31 @@ export function desenharPlantaGeralLaje(project: Project, c: ContextoLaje): Dese
     const partes = dentro(ret);
     for (const parte of partes) p.linha('contorno-concreto', parte, { closed: true });
     const maior = partes.sort((a, b) => b.length - a.length)[0];
-    if (maior) {
-      const topo = maior.reduce((m, q) => (q.y > m.y ? q : m), maior[0]!);
-      p.texto({ x: topo.x, y: topo.y + p.m(2.5) }, v.marca ?? (v.mark || v.id), { center: true, fontMm: E.texto.notaMm });
-    }
+    if (maior) rotulosDeViga.push({ anel: maior, nome: v.marca ?? (v.mark || v.id) });
+  }
+  // Marcas das vigas FORA das linhas: ao lado do trecho (viga deitada: acima; em pé: à esquerda, texto na vertical),
+  // deslizando ao longo da própria viga quando outra marca já ocupa o lugar.
+  const ocupadas: { x0: number; y0: number; x1: number; y1: number }[] = [];
+  for (const r of rotulosDeViga) {
+    const rx = r.anel.map((q) => q.x);
+    const ry = r.anel.map((q) => q.y);
+    const [x0, x1, y0, y1] = [Math.min(...rx), Math.max(...rx), Math.min(...ry), Math.max(...ry)];
+    const deitada = x1 - x0 >= y1 - y0;
+    const w = p.m(larguraTextoMm(r.nome, E.texto.notaMm));
+    const h = p.m(E.texto.notaMm);
+    const caixaEm = (t: number): { x0: number; y0: number; x1: number; y1: number } => {
+      if (deitada) {
+        const cx = x0 + (x1 - x0) * t;
+        return { x0: cx - w / 2, y0: y1 + p.m(0.8), x1: cx + w / 2, y1: y1 + p.m(0.8) + h };
+      }
+      const cy = y0 + (y1 - y0) * t;
+      return { x0: x0 - p.m(0.8) - h, y0: cy - w / 2, x1: x0 - p.m(0.8), y1: cy + w / 2 };
+    };
+    const livre = (c2: { x0: number; y0: number; x1: number; y1: number }): boolean => !ocupadas.some((o) => c2.x0 < o.x1 && c2.x1 > o.x0 && c2.y0 < o.y1 && c2.y1 > o.y0);
+    const caixa = [0.5, 0.3, 0.7, 0.15, 0.85].map(caixaEm).find(livre) ?? caixaEm(0.5);
+    ocupadas.push(caixa);
+    if (deitada) p.texto({ x: (caixa.x0 + caixa.x1) / 2, y: caixa.y0 }, r.nome, { center: true, fontMm: E.texto.notaMm });
+    else p.textoVertical(caixa.x1 - p.m(0.2), (caixa.y0 + caixa.y1) / 2, r.nome, { fontMm: E.texto.notaMm });
   }
   p.cotaH(0, c.larguraU, -MARGEM_M - p.m(6), textoCota(c.larguraU), { abaixo: true });
   p.cotaV(0, c.larguraV, -MARGEM_M - p.m(6), textoCota(c.larguraV), { lado: 'esq' });

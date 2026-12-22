@@ -39,7 +39,7 @@ describe('desenho das chamadas: forma real, fundo opaco, líder e agrupamento', 
     expect(geometriaDaForma({ codigo: 'gancho180', cotas: [{ rotulo: 'A', mm: 1000 }, { rotulo: 'B', mm: 500 }], cotasMm: [1000, 500] }).segmentos.length).toBeGreaterThanOrEqual(4);
     const ops = opsDaFormaDesdobrada({
       forma: { codigo: 'estriboRetangular', cotas: [{ rotulo: 'A', mm: 145 }, { rotulo: 'B', mm: 345 }], cotasMm: [145, 345] },
-      textoChamada: '16 N2 ø5,0 c/20 C=105',
+      textoChamada: '16 N2 ø5,0 c/20 C=110',
       at: { x: 1, y: 1 },
       escala: 50,
       cor: '#111',
@@ -82,7 +82,7 @@ describe('desenho das chamadas: forma real, fundo opaco, líder e agrupamento', 
     const textos = out.labels.filter((l) => l.text.includes('ø'));
     // 2 posições N × 2 pilares com o mesmo texto => só 2 rótulos (agrupados).
     expect(textos).toHaveLength(2);
-    expect(textos.map((l) => l.text).sort()).toEqual(['16 N2 ø5,0 c/20 C=105', '4 N1 ø12,5 C=294']);
+    expect(textos.map((l) => l.text).sort()).toEqual(['16 N2 ø5,0 c/20 C=110', '4 N1 ø12,5 C=294']);
     // Fundo opaco atrás de cada texto.
     const mascaras = out.labels.filter((l) => l.maskBoundary && l.text === '');
     expect(mascaras).toHaveLength(2);

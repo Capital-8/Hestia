@@ -1,10 +1,10 @@
-import { findBeamType, isBeam, isSlab, slabTypeThickness, type Beam, type Project, type Slab } from '@hestia/model';
+import { faixaEstrutural, findBeamType, isBeam, isSlab, type Beam, type Project, type Slab } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
-import { chamadaDaPosicao } from './chamadas.ts';
+import { chamadaDaPosicao, corDaMalha } from './chamadas.ts';
 import { extensao, type GrupoBarras } from './baseElemento.ts';
 import { ESTILO_DESENHO_DETALHAMENTO, textoCota } from './estilo.ts';
 import { Pincel } from './pincel.ts';
-import { direcaoDoGrupo } from './sapataContexto.ts';
+import { direcaoDoGrupo, malhasPorDirecao } from './sapataContexto.ts';
 import { tx } from './textos.ts';
 import type { DesenhoDetalhe } from './tipos.ts';
 import type { ContextoLaje } from './laje.ts';
@@ -68,7 +68,7 @@ function acharApoio(project: Project, slab: Slab, c: ContextoLaje): Apoio {
     const lado = o.boundary.some((q) => ((escolhido.corte === 'u' ? q.x - minX : q.y - minY) - escolhido.eixo) * escolhido.lado < -0.2);
     if (toca && lado) {
       const tipo = project.slabTypes[o.typeId];
-      escolhido.vizinha = { marca: marcaDe(o), espessura: tipo ? slabTypeThickness(tipo) : c.espessura };
+      escolhido.vizinha = { marca: marcaDe(o), espessura: tipo ? faixaEstrutural(tipo).espessura : c.espessura };
       break;
     }
   }
@@ -90,10 +90,16 @@ const ehSuperior = (g: GrupoBarras): boolean => g.barras[0]!.barra.face === 'sup
  */
 export function desenharContinuidade(project: Project, c: ContextoLaje): DesenhoDetalhe | null {
   const { lang, perfil } = c.base;
-  const sup = c.base.grupos.filter((g) => g.posicao.papel === 'malha' && ehSuperior(g));
+  const sup = malhasPorDirecao(c.base.grupos).filter((g) => ehSuperior(g));
   if (sup.length === 0) return null;
   const ap = acharApoio(project, c.slab, c);
-  const atravessam = sup.filter((g) => direcaoDoGrupo(g) === ap.corte);
+  // Só as barras que de fato chegam ao apoio entram no detalhe (a primeira do grupo pode estar longe dele).
+  const noApoio = (g: GrupoBarras): GrupoBarras['barras'][number] | undefined =>
+    g.barras.find((b) => {
+      const e = extensao(b, ap.corte);
+      return e.min <= ap.eixo + 0.3 && e.max >= ap.eixo - 0.3;
+    });
+  const atravessam = sup.filter((g) => direcaoDoGrupo(g) === ap.corte && noApoio(g));
   const distribuicao = sup.filter((g) => direcaoDoGrupo(g) !== ap.corte);
   const p = new Pincel(ESCALA, perfil);
   const T = c.espessura;
@@ -116,7 +122,7 @@ export function desenharContinuidade(project: Project, c: ContextoLaje): Desenho
   // Barras que atravessam o apoio (negativas): linha grossa, com a perna do gancho para baixo no fim junto ao apoio.
   const alvos: { texto: string; ponto: Vec2 }[] = [];
   for (const g of atravessam) {
-    const b = g.barras[0]!;
+    const b = noApoio(g)!;
     const e = extensao(b, ap.corte);
     const z = zMedio(g);
     const x0 = Math.max(X(e.min), -VISIVEL);
@@ -125,8 +131,8 @@ export function desenharContinuidade(project: Project, c: ContextoLaje): Desenho
     const proximo = lado === -1 ? x1 : x0;
     const gancho = g.posicao.forma.codigo !== 'reta' && perna > 0 ? [{ x: proximo, y: z - perna }] : [];
     const linha = lado === -1 ? [{ x: x0, y: z }, { x: x1, y: z }, ...gancho] : [...gancho, { x: x0, y: z }, { x: x1, y: z }];
-    p.linha('barra', linha);
-    alvos.push({ texto: chamadaDaPosicao(g.posicao, lang), ponto: { x: lado === -1 ? x0 + (x1 - x0) * 0.3 : x1 - (x1 - x0) * 0.3, y: z } });
+    p.linha(corDaMalha(g), linha);
+    alvos.push({ texto: chamadaDaPosicao(g.posicao, lang, g.barras.length), ponto: { x: lado === -1 ? x0 + (x1 - x0) * 0.3 : x1 - (x1 - x0) * 0.3, y: z } });
   }
   // Barras da outra direção: aparecem em ponto, nas posições em que cruzam o corte.
   for (const g of distribuicao) {
@@ -137,11 +143,11 @@ export function desenharContinuidade(project: Project, c: ContextoLaje): Desenho
       const q = b.pts[0]![ap.corte];
       const x = X(q);
       if (Math.abs(x) <= VISIVEL && x * lado >= 0) {
-        p.ponto({ x, y: z }, raio, p.paleta.barra);
+        p.ponto({ x, y: z }, raio, corDaMalha(g) === 'barra-negativa' ? p.paleta.negativa : p.paleta.barra);
         ultimo = { x, y: z };
       }
     }
-    if (ultimo) alvos.push({ texto: chamadaDaPosicao(g.posicao, lang), ponto: ultimo });
+    if (ultimo) alvos.push({ texto: chamadaDaPosicao(g.posicao, lang, g.barras.length), ponto: ultimo });
   }
   alvos.sort((a, b) => b.ponto.y - a.ponto.y);
   const passo = p.m(E.texto.corpoMm * 1.8);
@@ -178,12 +184,12 @@ export function desenharContinuidade(project: Project, c: ContextoLaje): Desenho
     for (const x of xs) p.linha('estribo', [{ x, y: y0 }, { x, y: y0 + hP }]);
   }
   atravessam.forEach((g, i) => {
-    const e = extensao(g.barras[0]!, ap.corte);
+    const e = extensao(noApoio(g)!, ap.corte);
     const yy = y0 + hP * ((i + 1) / (atravessam.length + 1));
-    p.linha('barra', [{ x: Math.max(X(e.min), -VISIVEL), y: yy }, { x: Math.min(X(e.max), VISIVEL), y: yy }]);
-    p.texto({ x: lado === -1 ? -VISIVEL + p.m(2) : p.m(2), y: yy + p.m(1.2) }, chamadaDaPosicao(g.posicao, lang));
+    p.linha(corDaMalha(g), [{ x: Math.max(X(e.min), -VISIVEL), y: yy }, { x: Math.min(X(e.max), VISIVEL), y: yy }]);
+    p.texto({ x: lado === -1 ? -VISIVEL + p.m(2) : p.m(2), y: yy + p.m(1.2) }, chamadaDaPosicao(g.posicao, lang, g.barras.length));
   });
-  distribuicao.forEach((g, i) => p.texto({ x: xEsq, y: y0 + hP + p.m(3 + i * (E.texto.corpoMm + 1)) }, chamadaDaPosicao(g.posicao, lang)));
+  distribuicao.forEach((g, i) => p.texto({ x: xEsq, y: y0 + hP + p.m(3 + i * (E.texto.corpoMm + 1)) }, chamadaDaPosicao(g.posicao, lang, g.barras.length)));
   const nome = `${tx(lang, 'continuidadeNegativa')}`;
   const cb = p.caixa();
   p.titulo({ x: cb.minX, y: cb.maxY + p.m(E.texto.tituloMm + 6) }, nome, '');

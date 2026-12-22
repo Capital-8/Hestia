@@ -1,4 +1,5 @@
 import { desenhosDasTabelas } from './tabelaFerrosDesenho.ts';
+import { tituloDeIguais } from './iguais.ts';
 import { desenhosDeDobramento } from './formaDetalhe.ts';
 import { findColumnType, gerarArmaduraEstrutural, isColumn, type Project } from '@hestia/model';
 import { blocoDe, comporBlocosEmLinhas, comporBlocosQuebrando, type Bloco } from './compor.ts';
@@ -9,6 +10,7 @@ import { desenharLances } from './pilarLances.ts';
 import { pilhaDoPilar } from './pilarPilha.ts';
 import { lancesDoRecorte } from './pilarRecorte.ts';
 import { desenharSecaoPilar } from './pilarSecao.ts';
+import { tx } from './textos.ts';
 import type { DesenhoDetalhe, DetalheElemento, OpcoesDetalhe } from './tipos.ts';
 
 /** Largura alvo (mm de papel) das linhas da composição: as tabelas e os ganchos quebram em linhas dessa largura. */
@@ -35,7 +37,10 @@ export function detalharPilar(project: Project, pilarId: string, opcoes: OpcoesD
     if (!c) return { elementoId: pilarId, marca: pilarId, desenhos: [], avisos: ['nao-e-pilar'] };
     if (c.base.avisos.includes('sem-armadura')) return { elementoId: pilarId, marca: c.base.marca, desenhos: [], avisos: c.base.avisos };
     const rec = lancesDoRecorte(pilha, pilarId);
-    const sub = { alvo: rec.alvo, numero: rec.numero, total: rec.total, comFundacao: rec.lances[0] === pilha[0] && rec.alvo === 0 };
+    const base = pilha[0]!.coluna;
+    const marcaPilar = base.marca ?? (base.mark || base.id);
+    const marcaBase = tituloDeIguais(marcaPilar, opcoes.marcasIguais);
+    const sub = { alvo: rec.alvo, numero: rec.numero, total: rec.total, comFundacao: rec.lances[0] === pilha[0] && rec.alvo === 0, ...(rec.total > 1 ? { marcaBase } : {}) };
     const lances = desenharLances(project, rec.lances, sub, opcoes);
     const ctxs = rec.lances.map((l) => montarContextoPilar(project, l.coluna.id, opcoes)!);
     const topo: Bloco[] = [];
@@ -50,7 +55,9 @@ export function detalharPilar(project: Project, pilarId: string, opcoes: OpcoesD
         topo.push({ ...blocoDe(d), ref: (0 - d.caixa.minY) * k });
       }
     }
-    const resto: DesenhoDetalhe[] = [...desenhosDeDobramento(project, pilarId, c.base.lang, c.base.perfil), ...desenhosDasTabelas(project, pilarId, c.base.marca, c.base.lang, c.base.perfil, opcoes.perdaPct)];
+    // O quadro leva a mesma marca do título (a da pilha e o lance), não a marca interna do trecho de cima.
+    const marcaQuadro = lances && rec.total > 1 ? `${marcaPilar} - ${tx(c.base.lang, 'lanceTitulo')} ${rec.numero}` : undefined;
+    const resto: DesenhoDetalhe[] = [...desenhosDeDobramento(project, pilarId, c.base.lang, c.base.perfil), ...desenhosDasTabelas(project, pilarId, c.base.marca, c.base.lang, c.base.perfil, opcoes.perdaPct, undefined, true, undefined, marcaQuadro)];
     const linhas = [topo, ...comporBlocosQuebrando(resto.map(blocoDe), LARGURA_ALVO_MM)];
     const { desenhos, composicao } = comporBlocosEmLinhas(linhas);
     return { elementoId: pilarId, marca: c.base.marca, desenhos, composicao, avisos: c.base.avisos };

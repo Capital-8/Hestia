@@ -12,11 +12,14 @@ export interface PontoLegenda {
   bitolaMm: number;
   raio: number;
   pele?: boolean;
+  /** Número da posição (N) da barra, quando a legenda deve dizer qual é. */
+  numero?: number;
 }
 
 interface LinhaLegenda {
   n: number;
   bitolaMm: number;
+  numero?: number | undefined;
   y: number;
   xDireita: number;
   pele: boolean;
@@ -25,7 +28,7 @@ interface LinhaLegenda {
 function agrupar(pts: readonly PontoLegenda[], porBitola: boolean): LinhaLegenda[] {
   const grupos: { itens: PontoLegenda[] }[] = [];
   for (const q of [...pts].sort((a, b) => b.y - a.y)) {
-    const g = grupos.find((x) => x.itens[0]!.bitolaMm === q.bitolaMm && !!x.itens[0]!.pele === !!q.pele && (q.pele || porBitola || Math.abs(x.itens[0]!.y - q.y) < 0.012));
+    const g = grupos.find((x) => x.itens[0]!.bitolaMm === q.bitolaMm && x.itens[0]!.numero === q.numero && !!x.itens[0]!.pele === !!q.pele && (q.pele || porBitola || Math.abs(x.itens[0]!.y - q.y) < 0.012));
     if (g) g.itens.push(q);
     else grupos.push({ itens: [q] });
   }
@@ -36,6 +39,7 @@ function agrupar(pts: readonly PontoLegenda[], porBitola: boolean): LinhaLegenda
       y: g.itens.reduce((a, q) => a + q.y, 0) / g.itens.length,
       xDireita: Math.max(...g.itens.map((q) => q.x + q.raio)),
       pele: !!g.itens[0]!.pele,
+      numero: g.itens[0]!.numero,
     }))
     .sort((a, b) => b.y - a.y);
 }
@@ -49,7 +53,7 @@ export function legendarPontos(p: Pincel, pts: readonly PontoLegenda[], lang: La
   for (const l of linhas) {
     const yTxt = Math.min(l.y, yAnterior - passo);
     yAnterior = yTxt;
-    const rot = `${l.n} ${textoBitola(l.bitolaMm, lang)}${l.pele ? ` (${tx(lang, 'pele')})` : ''}`;
+    const rot = `${l.n} ${l.numero ? `N${l.numero} ` : ''}${textoBitola(l.bitolaMm, lang)}${l.pele ? ` (${tx(lang, 'pele')})` : ''}`;
     const cotovelo = Math.max(l.xDireita, xBorda) + p.m(3);
     p.linha('lider', [{ x: l.xDireita + p.m(0.4), y: l.y }, { x: cotovelo, y: l.y }, { x: xTexto - p.m(1), y: yTxt }]);
     p.texto({ x: xTexto, y: yTxt - p.m(E.texto.corpoMm * 0.37) }, rot);

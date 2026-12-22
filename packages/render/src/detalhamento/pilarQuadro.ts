@@ -15,7 +15,7 @@ const E = ESTILO_DESENHO_DETALHAMENTO;
  * as cotas, e a legenda de toda a armadura (barras e estribos). É o quadro por lance da referência, reduzido ao único lance
  * que o app gera por pilar.
  */
-export function desenharQuadroLances(c: ContextoPilar): DesenhoDetalhe {
+export function desenharQuadroLances(c: ContextoPilar, numero = 1): DesenhoDetalhe {
   const { lang, perfil } = c.base;
   const esc = c.escalaVista;
   const p = new Pincel(esc, perfil);
@@ -38,7 +38,7 @@ export function desenharQuadroLances(c: ContextoPilar): DesenhoDetalhe {
           { texto: tx(lang, 'armadura'), col: 3, fonteMm: nF },
         ],
       },
-      { alturaMm: alturaLinha, celulas: [{ texto: '1', col: 0 }] },
+      { alturaMm: alturaLinha, celulas: [{ texto: String(numero), col: 0 }] },
     ],
     5,
   );

@@ -94,12 +94,13 @@ describe('detalhe de armadura na prancha (apresentação, sem cálculo)', () => 
     const rsize = scheduleTableSizeMm(p, vres, 'pt');
     const rvp: SheetViewport = { id: 'rv', view: vres, at: { x: 10, y: 10 }, size: rsize, scale: 100 };
     const rt = scheduleTablePartsOf(p, rvp, vres, 'pt').texts.map((t) => t.text);
-    expect(rt).toContain('Resumo de aço');
+    // Quadro por peças diz de quem é a soma.
+    expect(rt).toContain('Resumo de aço - Vigas, Térreo (1 peça)');
     expect(rt).toContain('COMP. TOTAL (m)');
     expect(rt).toContain('PESO (kg)');
     expect(rt.some((t) => t.startsWith('Ø'))).toBe(true);
     const en = scheduleTablePartsOf(p, rvp, vres, 'en').texts.map((t) => t.text);
-    expect(en).toContain('Steel summary');
+    expect(en.some((t) => t.startsWith('Steel summary - '))).toBe(true);
     expect(en).toContain('WEIGHT (kg)');
   });
 });

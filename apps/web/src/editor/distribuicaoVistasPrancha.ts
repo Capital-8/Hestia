@@ -14,6 +14,7 @@ import {
   distribuirVistas,
   ESCALAS_PADRAO_DISTRIBUICAO,
   type FolhaEntrada,
+  type OpcoesDistribuicao,
   type RetanguloMm,
   type ResultadoDistribuicao,
   type VistaDistribuivel,
@@ -92,8 +93,9 @@ export function vistaDeTabelaDistribuivel(
 export function distribuirVistasDaPrancha(
   vistas: readonly VistaDistribuivel[],
   folha: FolhaEntrada,
+  opcoes: OpcoesDistribuicao = {},
 ): ResultadoDistribuicao {
-  return distribuirVistas(vistas, folha);
+  return distribuirVistas(vistas, folha, opcoes);
 }
 
 /** Prancha nova no mesmo formato/molde da primeira, com numeração seguinte do projeto. */

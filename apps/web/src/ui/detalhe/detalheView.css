@@ -173,3 +173,57 @@
 .vaos-rotulo {
   color: var(--fg-soft);
 }
+
+/* Coluna de partes do desenho (elevação, seções, barras, tabela) à esquerda do palco. */
+.detalhe-corpo {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.detalhe-partes {
+  flex: 0 0 150px;
+  overflow: auto;
+  padding: 6px;
+  border-right: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 12px;
+}
+
+.detalhe-partes button {
+  display: block;
+  width: 100%;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.detalhe-partes button:hover {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.detalhe-partes .detalhe-ajustar {
+  margin-bottom: 6px;
+  border: 1px solid var(--line);
+  text-align: center;
+}
+
+.detalhe-partes .detalhe-parte-nome {
+  font-weight: 600;
+  margin-top: 4px;
+}
+
+.detalhe-partes ul {
+  margin: 0;
+  padding: 0 0 0 10px;
+  list-style: none;
+  color: var(--fg-soft);
+}

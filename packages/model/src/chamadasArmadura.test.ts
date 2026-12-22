@@ -30,7 +30,7 @@ describe('chamadas de armadura: texto e formato', () => {
   it('devolve a chamada de cada posição N no formato qtd Npos øbitola c/esp C=cm', () => {
     const s = cenario();
     const chamadas = chamadasDoElemento(s.project, 'c1');
-    expect(chamadas.map((c) => c.chamada)).toEqual(['4 N1 ø12,5 C=294', '16 N2 ø5,0 c/20 C=105']);
+    expect(chamadas.map((c) => c.chamada)).toEqual(['4 N1 ø12,5 C=294', '16 N2 ø5,0 c/20 C=110']);
     expect(chamadas.map((c) => c.chave.length > 0 && c.barra !== undefined)).toEqual([true, true]);
   });
 
@@ -39,7 +39,7 @@ describe('chamadas de armadura: texto e formato', () => {
     const pos = posicionarChamadasArmadura(
       [
         { id: 'a', ancora: at, texto: '4 N1 ø12.5 C=294' },
-        { id: 'b', ancora: at, texto: '16 N2 ø5.0 c/20 C=105' },
+        { id: 'b', ancora: at, texto: '16 N2 ø5.0 c/20 C=110' },
         { id: 'c', ancora: at, texto: '10 N3 ø8.0 c/20 C=236', fixa: true, atual: { x: 9, y: 9 } },
       ],
       { escala: 100, fontMm: 1.6 },
@@ -54,7 +54,7 @@ describe('chamadas de armadura: texto e formato', () => {
       y0: p.y - 0.08, y1: p.y + 0.08,
     });
     const a = box('4 N1 ø12.5 C=294', pos.get('a')!);
-    const b = box('16 N2 ø5.0 c/20 C=105', pos.get('b')!);
+    const b = box('16 N2 ø5.0 c/20 C=110', pos.get('b')!);
     expect(a.x1 <= b.x0 || b.x1 <= a.x0 || a.y1 <= b.y0 || b.y1 <= a.y0).toBe(true);
   });
 });

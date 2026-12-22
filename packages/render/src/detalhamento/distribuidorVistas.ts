@@ -88,6 +88,13 @@ export interface OpcoesDistribuicao {
   escalas?: readonly number[];
   textoMinMm?: number;
   maxFolhas?: number;
+  /** Largura máxima do bloco de um elemento (mm): as vistas dele quebram em linhas e os blocos ficam lado a lado. */
+  larguraUnidadeMm?: number;
+  /**
+   * Encaixa os blocos pelos cantos livres (o mais alto e mais à esquerda), em toda a área útil, em vez de linhas e de
+   * uma região reservada às tabelas: aproveita melhor a folha quando os blocos têm alturas muito diferentes.
+   */
+  porCantos?: boolean;
 }
 
 export interface VistaDistribuida {
@@ -163,6 +170,8 @@ interface ContextoFolha {
   obstaculos: RetanguloMm[];
   folga: number;
   areaLivre: number;
+  larguraUnidade: number;
+  porCantos: boolean;
 }
 
 const EPS = 1e-6;
@@ -346,49 +355,55 @@ function posicionarLegendas(
   return out;
 }
 
-/** Blocos por elemento: as vistas do elemento em linhas internas (principal + cortes na primeira linha), com folga. */
-function montarBlocos(desenhos: readonly Medida[], maxLargura: number, folga: number): Bloco[] {
-  const unidades = montarUnidades(desenhos);
-  const blocos: Bloco[] = [];
-  for (const u of unidades) {
+/** Vistas de um elemento em linhas internas de até `limite` (principal + cortes na primeira), com folga. */
+function blocoEmLinhas(medidas: readonly Medida[], limite: number, folga: number): Bloco {
+  const linhas: Medida[][] = [];
+  let linha: Medida[] = [];
+  let largura = 0;
+  for (const m of medidas) {
+    const precisa = linha.length === 0 ? m.w : largura + folga + m.w;
+    if (linha.length > 0 && precisa > limite + EPS) {
+      linhas.push(linha);
+      linha = [];
+      largura = 0;
+    }
+    linha.push(m);
+    largura = linha.length === 1 ? m.w : largura + folga + m.w;
+  }
+  if (linha.length > 0) linhas.push(linha);
+  const alturas = linhas.map((l) => Math.max(...l.map((m) => m.h)));
+  const w = Math.max(...linhas.map((l) => l.reduce((s, m, i) => s + m.w + (i > 0 ? folga : 0), 0)));
+  const h = alturas.reduce((s, a) => s + a, 0) + Math.max(0, linhas.length - 1) * folga;
+  const vistas: Bloco['vistas'] = [];
+  let yTopo = h;
+  for (let i = 0; i < linhas.length; i++) {
+    const l = linhas[i]!;
+    const linhaH = alturas[i]!;
+    let x = 0;
+    for (const m of l) {
+      vistas.push({ medida: m, x, y: yTopo - m.h });
+      x += m.w + folga;
+    }
+    yTopo -= linhaH + folga;
+  }
+  return { vistas, w, h };
+}
+
+/**
+ * Blocos por elemento. Com `larguraUnidade`, o bloco quebra nela; se assim ficar mais alto que a folha, volta a usar a
+ * largura toda (para o elemento não se partir em vistas soltas).
+ */
+function montarBlocos(desenhos: readonly Medida[], maxLargura: number, folga: number, larguraUnidade = Infinity, alturaMax = Infinity): Bloco[] {
+  return montarUnidades(desenhos).map((u) => {
     if (u.medidas.length === 1) {
       const m = u.medidas[0]!;
-      blocos.push({ vistas: [{ medida: m, x: 0, y: 0 }], w: m.w, h: m.h });
-      continue;
+      return { vistas: [{ medida: m, x: 0, y: 0 }], w: m.w, h: m.h };
     }
-    const linhas: Medida[][] = [];
-    let linha: Medida[] = [];
-    let largura = 0;
-    const limite = Math.max(maxLargura, 0.1);
-    for (const m of u.medidas) {
-      const precisa = linha.length === 0 ? m.w : largura + folga + m.w;
-      if (linha.length > 0 && precisa > limite + EPS) {
-        linhas.push(linha);
-        linha = [];
-        largura = 0;
-      }
-      linha.push(m);
-      largura = linha.length === 1 ? m.w : largura + folga + m.w;
-    }
-    if (linha.length > 0) linhas.push(linha);
-    const alturas = linhas.map((l) => Math.max(...l.map((m) => m.h)));
-    const w = Math.max(...linhas.map((l) => l.reduce((s, m, i) => s + m.w + (i > 0 ? folga : 0), 0)));
-    const h = alturas.reduce((s, a) => s + a, 0) + Math.max(0, linhas.length - 1) * folga;
-    const vistas: Bloco['vistas'] = [];
-    let yTopo = h;
-    for (let i = 0; i < linhas.length; i++) {
-      const l = linhas[i]!;
-      const linhaH = alturas[i]!;
-      let x = 0;
-      for (const m of l) {
-        vistas.push({ medida: m, x, y: yTopo - m.h });
-        x += m.w + folga;
-      }
-      yTopo -= linhaH + folga;
-    }
-    blocos.push({ vistas, w, h });
-  }
-  return blocos;
+    const toda = Math.max(maxLargura, 0.1);
+    const limite = Math.max(Math.min(toda, Math.max(larguraUnidade, ...u.medidas.map((m) => m.w))), 0.1);
+    const bloco = blocoEmLinhas(u.medidas, limite, folga);
+    return bloco.h > alturaMax + EPS && limite < toda ? blocoEmLinhas(u.medidas, toda, folga) : bloco;
+  });
 }
 
 /** Empacota blocos em linhas de cima para baixo, alinhados pelas bordas, desviando de selo/legendas/obstáculos. */
@@ -474,6 +489,31 @@ function empacotarBlocos(
     cursorX = x + bloco.w + folga;
     alturaLinha = Math.max(alturaLinha, bloco.h);
     temNaLinha = true;
+  }
+  return out;
+}
+
+/** Coloca cada bloco no canto livre mais alto (e, empatando, mais à esquerda), desviando do que já está na folha. */
+function empacotarPorCantos(blocos: readonly Bloco[], regiao: Caixa, obstaculos: readonly RetanguloMm[], folga: number): Colocado[] | null {
+  const ocupados: RetanguloMm[] = [...obstaculos];
+  const out: Colocado[] = [];
+  for (const bloco of blocos) {
+    const xs = [regiao.x0, ...ocupados.map((o) => o.x + o.w + folga)].filter((x) => x + bloco.w <= regiao.x1 + EPS).sort((a, b) => a - b);
+    const topos = [regiao.y1, ...ocupados.map((o) => o.y - folga)].filter((y) => y - bloco.h >= regiao.y0 - EPS).sort((a, b) => b - a);
+    let lugar: { x: number; y: number } | null = null;
+    for (const topo of topos) {
+      for (const x of xs) {
+        const r = { x, y: topo - bloco.h, w: bloco.w, h: bloco.h };
+        if (!ocupados.some((o) => colideCom(r, o, folga))) {
+          lugar = { x, y: r.y };
+          break;
+        }
+      }
+      if (lugar) break;
+    }
+    if (!lugar) return null;
+    ocupados.push({ x: lugar.x, y: lugar.y, w: bloco.w, h: bloco.h });
+    for (const v of bloco.vistas) out.push({ idx: v.medida.idx, x: lugar.x + v.x, y: lugar.y + v.y, w: v.medida.w, h: v.medida.h, escala: v.medida.escala });
   }
   return out;
 }
@@ -586,9 +626,20 @@ function empacotarUmaFolha(
   const larguraTotal = inner.x1 - inner.x0;
   const alturaTotal = inner.y1 - inner.y0;
 
+  if (ctx.porCantos) {
+    const colocadosTabelas = empacotarTabelasDireita(tabelas, ctx, obstaculos);
+    if (!colocadosTabelas) return null;
+    const ocupados = [...obstaculos, ...colocadosTabelas.map((c) => ({ x: c.x, y: c.y, w: c.w, h: c.h }))];
+    const blocos = montarBlocos(desenhos, larguraTotal, folga, ctx.larguraUnidade, alturaTotal);
+    const colocadosDes = empacotarPorCantos(blocos, inner, ocupados, folga);
+    if (!colocadosDes) return null;
+    const colocados = [...colocadosLegendas, ...colocadosTabelas, ...colocadosDes];
+    return validarLayout(colocados, medidas, ctx) ? { colocados } : null;
+  }
+
   if (tabelas.length === 0) {
     if (desenhos.some((d) => d.w > larguraTotal + EPS || d.h > alturaTotal + EPS)) return null;
-    const blocos = montarBlocos(desenhos, larguraTotal, folga);
+    const blocos = montarBlocos(desenhos, larguraTotal, folga, ctx.larguraUnidade);
     const colocados = empacotarBlocos(blocos, inner, obstaculos, folga);
     if (!colocados) return null;
     return { colocados: [...colocadosLegendas, ...colocados] };
@@ -607,7 +658,7 @@ function empacotarUmaFolha(
     if (regiaoDesenhos.x1 - regiaoDesenhos.x0 > EPS) {
       const larguraReg = regiaoDesenhos.x1 - regiaoDesenhos.x0;
       if (!desenhos.some((d) => d.w > larguraReg + EPS || d.h > alturaTotal + EPS)) {
-        const blocos = montarBlocos(desenhos, larguraReg, folga);
+        const blocos = montarBlocos(desenhos, larguraReg, folga, ctx.larguraUnidade);
         const colocadosDes = empacotarBlocos(blocos, regiaoDesenhos, obstaculos, folga);
         if (colocadosDes) {
           const colocados = [...colocadosLegendas, ...colocadosTabelas, ...colocadosDes];
@@ -633,7 +684,7 @@ function empacotarUmaFolha(
   const topoDesenhos = tab.topo + (tab.colocados.length > 0 ? folga : 0);
   const regiaoDesenhos: Caixa = { x0: inner.x0, y0: topoDesenhos, x1: inner.x1, y1: inner.y1 };
   if (regiaoDesenhos.y1 - regiaoDesenhos.y0 <= EPS) return null;
-  const blocos = montarBlocos(desenhos, larguraTotal, folga);
+  const blocos = montarBlocos(desenhos, larguraTotal, folga, ctx.larguraUnidade);
   const colocadosDes = empacotarBlocos(blocos, regiaoDesenhos, obstaculos, folga);
   if (!colocadosDes) return null;
   const colocados = [...colocadosLegendas, ...tab.colocados, ...colocadosDes];
@@ -715,6 +766,8 @@ export function distribuirVistas(
     obstaculos,
     folga,
     areaLivre: areaLivreDe(inner, selo, obstaculos),
+    larguraUnidade: opcoes.larguraUnidadeMm !== undefined && opcoes.larguraUnidadeMm > 0 ? opcoes.larguraUnidadeMm : Infinity,
+    porCantos: opcoes.porCantos === true,
   };
   if (vistas.length === 0) {
     return { folhas: [], vistas: [], escala: listaEscalas[0]!, areaUtilMm2: ctx.areaLivre, ocupacao: 0 };
@@ -770,7 +823,9 @@ export function distribuirVistas(
       fila.shift();
       continue;
     }
-    if (atual.length > 0) {
+    // Folha só com tabelas e legendas não se fecha: o bloco que não coube ao lado delas é quebrado em vistas.
+    const soAuxiliares = ctx.porCantos && unidade.length > 1 && atual.every((m) => m.vista.tipo === 'tabela' || m.vista.tipo === 'legenda');
+    if (atual.length > 0 && !soAuxiliares) {
       const fechado = tentarPagina(atual);
       if (!fechado) throw new Error('Falha ao fechar folha de vistas.');
       paginas.push({ colocados: fechado.colocados, medidas: atual });

@@ -8,7 +8,7 @@ import { desenharSimbologia } from './simbologia.ts';
 import { desenharCorte } from './vigaCortes.ts';
 import { montarContextoViga } from './vigaContexto.ts';
 import { colunasDeApoio } from './vigaDados.ts';
-import { desenharElevacao } from './vigaElevacao.ts';
+import { chavesNegativas, desenharElevacao } from './vigaElevacao.ts';
 
 interface Entrada {
   deps: readonly unknown[];
@@ -74,10 +74,10 @@ function montar(project: Project, beamId: string, opcoes: OpcoesDetalhe): Detalh
   // A primeira seção fica AO LADO da elevação; as demais (uma por vão distinto) seguem na linha de baixo com as formas desdobradas.
   const resto: DesenhoDetalhe[] = [
     ...cortes.slice(1),
-    ...desenhosDeDobramento(project, beamId, c.lang, c.perfil),
+    ...desenhosDeDobramento(project, beamId, c.lang, c.perfil, chavesNegativas(c)),
     desenharGanchos(c),
     desenharSimbologia(c),
-    ...desenhosDasTabelas(project, beamId, c.marca, c.lang, c.perfil, opcoes.perdaPct, undefined, false),
+    ...desenhosDasTabelas(project, beamId, c.marca, c.lang, c.perfil, opcoes.perdaPct, undefined, false, chavesNegativas(c)),
   ];
   const linhas: Bloco[][] = [[blocoDe(elevacao), ...(cortes[0] ? [blocoDe(cortes[0])] : [])], ...comporBlocosQuebrando(resto.map(blocoDe), LARGURA_ALVO_MM)];
   const { desenhos, composicao } = comporBlocosEmLinhas(linhas);
