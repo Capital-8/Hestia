@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { barrasDoElemento, footingShapeDims, footingTypeMap, isBeam, isColumn, isFooting, isSlab, type Project } from '@hestia/model';
 import { describe, expect, it } from 'vitest';
 import { detalharArmacaoDoNivel, detalharBloco, detalharLaje, detalharPilar, detalharViga } from './index.ts';
+import { larguraTextoMm } from './estilo.ts';
 import { tracoCoberto } from './linhasUnicas.ts';
 import type { DesenhoDetalhe, DetalheElemento } from './tipos.ts';
 
@@ -119,5 +120,29 @@ describe('planta de armação do pavimento', () => {
       expect(somaChamadas(d.desenhos.flatMap(textos)), levelId).toBe(total);
       expect(d.desenhos.every((x) => x.id === 'nivel-positiva' || x.id === 'nivel-negativa')).toBe(true);
     }
+  });
+});
+
+describe('planta de armação: textos fora das barras', () => {
+  it('nenhuma chamada de barra fica com outra barra passando por baixo', () => {
+    const sobre: string[] = [];
+    let chamadas = 0;
+    for (const levelId of new Set(lajes.map((s) => s.levelId))) {
+      for (const d of detalharArmacaoDoNivel(project, levelId, PT).desenhos) {
+        const mm = d.escala / 1000;
+        const barras = d.lista.strokes.filter((s) => s.role === 'barra' || s.role === 'barra-negativa').flatMap((s) => s.pts.slice(1).map((b, i) => [s.pts[i]!, b] as const));
+        for (const l of d.lista.labels.filter((x) => /^\d+ N\d+ /.test(x.text))) {
+          chamadas += 1;
+          const f = l.papel?.fontMm ?? 2;
+          const w = larguraTextoMm(l.text, f) * mm * 0.95;
+          const de = l.rotation ? { x: l.at.x - f * 0.6 * mm, y: l.at.y - w / 2 } : { x: l.at.x - w / 2, y: l.at.y + 0.05 * f * mm };
+          const ate = l.rotation ? { x: l.at.x + f * 0.1 * mm, y: l.at.y + w / 2 } : { x: l.at.x + w / 2, y: l.at.y + f * 0.7 * mm };
+          const cortada = barras.some(([a, b]) => Math.max(a.x, b.x) > de.x && Math.min(a.x, b.x) < ate.x && Math.max(a.y, b.y) > de.y && Math.min(a.y, b.y) < ate.y);
+          if (cortada) sobre.push(`${d.id} ${levelId} ${l.text}`);
+        }
+      }
+    }
+    expect(chamadas).toBeGreaterThan(20);
+    expect(sobre).toEqual([]);
   });
 });

@@ -115,8 +115,18 @@ function desenharFace(project: Project, lajes: readonly LajeDoNivel[], vigas: re
   const postas: { dir: 'u' | 'v'; a0: number; a1: number; k: number; k0: number; k1: number; bitola: number; laje: Slab }[] = [];
 
   const papel = face === 'sup' ? 'barra-negativa' : 'barra';
-  for (const { l, faixas } of trechos) {
-    for (const t of faixas) {
+  const P = (dir: 'u' | 'v', ao: number, cr: number): Vec2 => loc(dir === 'u' ? { x: ao, y: cr } : { x: cr, y: ao });
+  /** Linhas já desenhadas (barras e faixas cobertas), como caixas sem espessura: nenhum texto deve ficar sobre elas. */
+  const linhas: Caixa[] = [];
+  const linha = (dir: 'u' | 'v', de: number, ate: number, cr: number): Caixa =>
+    dir === 'u' ? { x0: de, x1: ate, y0: cr, y1: cr } : { x0: cr, x1: cr, y0: de, y1: ate };
+  /** Posição ao longo da faixa coberta onde passa a linha da largura. */
+  const aoDaFaixa = (dir: 'u' | 'v', a0: number, a1: number): number => a0 + (a1 - a0) * (dir === 'u' ? 0.12 : 0.88);
+
+  // 1a passada: a barra representativa de cada faixa, o transpasse e a linha da largura. Só depois de todas as linhas
+  // postas os textos escolhem lugar.
+  const faixasPostas = trechos.flatMap(({ l, faixas }) =>
+    faixas.map((t) => {
       const cruz = cruzDe(t.dir);
       const ks = t.barras.map((b) => extensao(b, cruz).min).sort((a, b) => a - b);
       const eixoBarra = t.dir === 'u' ? l.origem.x : l.origem.y;
@@ -126,97 +136,113 @@ function desenharFace(project: Project, lajes: readonly LajeDoNivel[], vigas: re
       const a1 = e.max + eixoBarra;
       const k0 = ks[0]! + eixoCruz;
       const k1 = ks[ks.length - 1]! + eixoCruz;
-      const txt = chamadaDaPosicao(t.grupo.posicao, lang, t.barras.length);
-      const cotas = cotasComPernas(formaDaPosicao(t.barras[0]!.barra, t.grupo.posicao.comprimentoUnitarioCm));
-      const somaTrechos = cotas
-        ? [cotas.inicio, cotas.principal, cotas.fim].filter((v): v is number => v !== undefined).map((v) => textoTrecho(v, lang)).join(' + ')
-        : '';
-      // A numeração é a de cada laje (a das tabelas dela): com mais de uma laje na planta, o trecho diz de qual é.
-      const trechoTxt = lajes.length > 1 ? [somaTrechos, marcaDe(l.c.slab)].filter(Boolean).join('  ·  ') : somaTrechos;
-      const larg = p.m(Math.max(larguraTextoMm(txt, E.texto.corpoMm), larguraTextoMm(trechoTxt, E.texto.notaMm)));
       // Barra que emenda numa já posta: representada logo ao lado dela, para o transpasse aparecer e ser cotado.
       const bitola = t.grupo.posicao.bitolaMm;
       const emendada = postas.find((o) => o.dir === t.dir && o.laje === l.c.slab && o.bitola === bitola && o.k0 < k1 + 0.05 && o.k1 > k0 - 0.05 && sobreposicao(o, a0, a1) > 0);
-      const kEmenda = emendada ? Math.min(k1, Math.max(k0, emendada.k + p.m(2.4))) : null;
-      // Posição da barra representativa dentro da faixa e do texto ao longo dela: a primeira combinação livre.
+      // Barra representativa dentro da faixa: longe das paralelas já postas, para os textos das duas caberem.
       const meio = t.dir === 'u' ? 0.42 : 0.58;
-      const fracs = [meio, 0.5, 0.3, 0.7, 0.18, 0.82, 0.06, 0.94];
-      let escolhido: { k: number; s: number; caixa: Caixa } | null = null;
-      for (const f of fracs) {
-        const k = kEmenda ?? ks[Math.round(f * (ks.length - 1))]! + eixoCruz;
-        for (const g of [0.5, 0.3, 0.7, 0.2, 0.8]) {
-          const s = a0 + (a1 - a0) * g;
-          const caixa: Caixa =
-            t.dir === 'u'
-              ? { x0: s - larg / 2, x1: s + larg / 2, y0: k - p.m(E.texto.notaMm + 1.4), y1: k + p.m(E.texto.corpoMm + 1) }
-              : { x0: k - p.m(E.texto.corpoMm + 1), x1: k + p.m(E.texto.notaMm + 1.4), y0: s - larg / 2, y1: s + larg / 2 };
-          if (livre(caixa)) {
-            escolhido = { k, s, caixa };
-            break;
-          }
-        }
-        if (escolhido) break;
-      }
-      if (!escolhido) {
-        const k = kEmenda ?? ks[Math.round(meio * (ks.length - 1))]! + eixoCruz;
-        const s = (a0 + a1) / 2;
-        escolhido = { k, s, caixa: { x0: s, x1: s, y0: k, y1: k } };
-      }
-      ocupadas.push(escolhido.caixa);
-      const { k, s } = escolhido;
-      const P = (ao: number, cr: number): Vec2 => loc(t.dir === 'u' ? { x: ao, y: cr } : { x: cr, y: ao });
-      p.linha(papel, [P(a0, k), P(a1, k)]);
+      const candidatas = [meio, 0.5, 0.3, 0.7, 0.18, 0.82, 0.06, 0.94].map((f) => ks[Math.round(f * (ks.length - 1))]! + eixoCruz);
+      const afastada = (k: number): boolean => !postas.some((o) => o.dir === t.dir && Math.abs(o.k - k) < p.m(7) && o.a0 < a1 && o.a1 > a0);
+      const k = emendada ? Math.min(k1, Math.max(k0, emendada.k + p.m(2.4))) : (candidatas.find(afastada) ?? candidatas[0]!);
+      const cotas = cotasComPernas(formaDaPosicao(t.barras[0]!.barra, t.grupo.posicao.comprimentoUnitarioCm));
+      p.linha(papel, [P(t.dir, a0, k), P(t.dir, a1, k)]);
       // Dobra nas pontas, rebatida no plano (só a marca da perna; o valor está no texto).
-      if (cotas?.inicio !== undefined) p.linha(papel, [P(a0, k), P(a0, k - p.m(2))]);
-      if (cotas?.fim !== undefined) p.linha(papel, [P(a1, k), P(a1, k - p.m(2))]);
-      const q = P(s, k);
-      if (t.dir === 'u') {
-        p.texto({ x: q.x, y: q.y + p.m(0.9) }, txt, { center: true });
-        if (trechoTxt) p.texto({ x: q.x, y: q.y - p.m(E.texto.notaMm + 0.4) }, trechoTxt, { center: true, fontMm: E.texto.notaMm });
-      } else {
-        p.textoVertical(q.x - p.m(E.texto.corpoMm * 0.6 + 0.6), q.y, txt);
-        if (trechoTxt) p.textoVertical(q.x + p.m(E.texto.notaMm * 0.6 + 0.6), q.y, trechoTxt, { fontMm: E.texto.notaMm });
-      }
+      if (cotas?.inicio !== undefined) p.linha(papel, [P(t.dir, a0, k), P(t.dir, a0, k - p.m(2))]);
+      if (cotas?.fim !== undefined) p.linha(papel, [P(t.dir, a1, k), P(t.dir, a1, k - p.m(2))]);
+      const propria = linha(t.dir, a0, a1, k);
+      linhas.push(propria);
       // Transpasse com a barra em que emenda: os limites do trecho sobreposto e o comprimento.
       if (emendada) {
         const de = Math.max(a0, emendada.a0);
         const ate = Math.min(a1, emendada.a1);
         const alto = Math.max(k, emendada.k) + p.m(1.4);
-        p.linha('cota', [P(de, alto), P(ate, alto)]);
+        p.linha('cota', [P(t.dir, de, alto), P(t.dir, ate, alto)]);
         for (const x of [de, ate]) {
-          p.linha('cota', [P(x, Math.min(k, emendada.k) - p.m(0.8)), P(x, alto + p.m(0.8))]);
-          p.tique(P(x, alto));
+          p.linha('cota', [P(t.dir, x, Math.min(k, emendada.k) - p.m(0.8)), P(t.dir, x, alto + p.m(0.8))]);
+          p.tique(P(t.dir, x, alto));
         }
         const rotulo = `${tx(lang, 'emenda')} ${textoCota(ate - de)}`;
+        const meia = p.m(larguraTextoMm(rotulo, E.texto.notaMm)) / 2;
+        const alt = p.m(E.texto.notaMm + 1);
+        const centro = (de + ate) / 2;
         if (t.dir === 'u') {
-          const c = P((de + ate) / 2, alto);
+          const c = P(t.dir, centro, alto);
           p.texto({ x: c.x, y: c.y + p.m(0.7) }, rotulo, { center: true, fontMm: E.texto.notaMm });
+          ocupadas.push({ x0: centro - meia, x1: centro + meia, y0: alto, y1: alto + alt });
         } else {
-          const c = P((de + ate) / 2, alto);
+          const c = P(t.dir, centro, alto);
           p.textoVertical(c.x + p.m(E.texto.notaMm * 0.8 + 0.4), c.y, rotulo, { fontMm: E.texto.notaMm });
+          ocupadas.push({ x0: alto, x1: alto + alt + p.m(0.6), y0: centro - meia, y1: centro + meia });
         }
       }
       postas.push({ dir: t.dir, a0, a1, k, k0, k1, bitola, laje: l.c.slab });
-      // Faixa coberta pela posição: linha fina atravessada, com os limites, a largura e o ponto na barra representada.
+      // Faixa coberta pela posição: linha fina atravessada, com os limites e o ponto na barra representada.
       if (ks.length > 1) {
-        const ao = a0 + (a1 - a0) * (t.dir === 'u' ? 0.12 : 0.88);
-        p.linha('cota', [P(ao, k0), P(ao, k1)]);
-        p.tique(P(ao, k0));
-        p.tique(P(ao, k1));
-        p.ponto(P(ao, k), 0, p.paleta.cota);
-        const largura = textoCota(k1 - k0);
-        const meia = p.m(larguraTextoMm(largura, E.texto.notaMm)) / 2;
-        const alt = p.m(E.texto.notaMm + 0.6);
-        for (const f of [0.28, 0.72, 0.5, 0.12, 0.88]) {
-          const c = k0 + (k1 - k0) * f;
-          const caixa: Caixa = t.dir === 'u' ? { x0: ao - alt, x1: ao, y0: c - meia, y1: c + meia } : { x0: c - meia, x1: c + meia, y0: ao, y1: ao + alt };
-          if (Math.abs(c - k) < p.m(3) || (!livre(caixa) && f !== 0.88)) continue;
-          ocupadas.push(caixa);
-          const q2 = P(ao, c);
-          if (t.dir === 'u') p.textoVertical(q2.x - p.m(E.texto.notaMm * 0.6), q2.y, largura, { fontMm: E.texto.notaMm });
-          else p.texto({ x: q2.x, y: q2.y + p.m(0.7) }, largura, { center: true, fontMm: E.texto.notaMm });
-          break;
-        }
+        const ao = aoDaFaixa(t.dir, a0, a1);
+        p.linha('cota', [P(t.dir, ao, k0), P(t.dir, ao, k1)]);
+        p.tique(P(t.dir, ao, k0));
+        p.tique(P(t.dir, ao, k1));
+        p.ponto(P(t.dir, ao, k), 0, p.paleta.cota);
+        linhas.push(linha(cruzDe(t.dir), k0, k1, ao));
+      }
+      return { l, t, ks, a0, a1, k, k0, k1, cotas, propria };
+    }),
+  );
+
+  // 2a passada: chamada e comprimentos de cada barra no ponto dela em que nenhuma outra linha passa por baixo.
+  const passos = [0.5, 0.45, 0.55, 0.4, 0.6, 0.35, 0.65, 0.3, 0.7, 0.25, 0.75, 0.2, 0.8, 0.15, 0.85, 0.1, 0.9, 0.05, 0.95];
+  for (const { l, t, ks, a0, a1, k, k0, k1, cotas, propria } of faixasPostas) {
+    const txt = chamadaDaPosicao(t.grupo.posicao, lang, t.barras.length);
+    const somaTrechos = cotas
+      ? [cotas.inicio, cotas.principal, cotas.fim].filter((v): v is number => v !== undefined).map((v) => textoTrecho(v, lang)).join(' + ')
+      : '';
+    // A numeração é a de cada laje (a das tabelas dela): com mais de uma laje na planta, o trecho diz de qual é.
+    const trechoTxt = lajes.length > 1 ? [somaTrechos, marcaDe(l.c.slab)].filter(Boolean).join('  ·  ') : somaTrechos;
+    const larg = p.m(Math.max(larguraTextoMm(txt, E.texto.corpoMm), larguraTextoMm(trechoTxt, E.texto.notaMm)));
+    let escolhido: { s: number; caixa: Caixa; cruzadas: number } | null = null;
+    // Barra curta ou toda atravessada: o texto pode sair pela ponta dela, na mesma linha.
+    const fora = larg / 2 + p.m(1.2);
+    for (const s of [...passos.map((g) => a0 + (a1 - a0) * g), a1 + fora, a0 - fora]) {
+      const caixa: Caixa =
+        t.dir === 'u'
+          ? { x0: s - larg / 2, x1: s + larg / 2, y0: k - p.m(E.texto.notaMm + 1.4), y1: k + p.m(E.texto.corpoMm + 1) }
+          : { x0: k - p.m(E.texto.corpoMm + 1), x1: k + p.m(E.texto.notaMm + 1.4), y0: s - larg / 2, y1: s + larg / 2 };
+      // Texto sobre texto é o pior; depois, o menor número de linhas por baixo.
+      const cruzadas = (livre(caixa) ? 0 : 1000) + linhas.reduce((n, o) => n + (o !== propria && cruza(caixa, o) ? 1 : 0), 0);
+      if (!escolhido || cruzadas < escolhido.cruzadas) escolhido = { s, caixa, cruzadas };
+      if (cruzadas === 0) break;
+    }
+    const { s, caixa } = escolhido!;
+    ocupadas.push(caixa);
+    const q = P(t.dir, s, k);
+    if (t.dir === 'u') {
+      p.texto({ x: q.x, y: q.y + p.m(0.9) }, txt, { center: true });
+      if (trechoTxt) p.texto({ x: q.x, y: q.y - p.m(E.texto.notaMm + 0.4) }, trechoTxt, { center: true, fontMm: E.texto.notaMm });
+    } else {
+      p.textoVertical(q.x - p.m(E.texto.corpoMm * 0.6 + 0.6), q.y, txt);
+      if (trechoTxt) p.textoVertical(q.x + p.m(E.texto.notaMm * 0.6 + 0.6), q.y, trechoTxt, { fontMm: E.texto.notaMm });
+    }
+    // Largura da faixa coberta, ao lado da linha dela.
+    if (ks.length > 1) {
+      const ao = aoDaFaixa(t.dir, a0, a1);
+      const largura = textoCota(k1 - k0);
+      const meia = p.m(larguraTextoMm(largura, E.texto.notaMm)) / 2;
+      const alt = p.m(E.texto.notaMm + 0.6);
+      let melhor: { c: number; caixa: Caixa; cruzadas: number } | null = null;
+      for (const f of [0.28, 0.72, 0.5, 0.12, 0.88, 0.2, 0.8, 0.4, 0.6]) {
+        const c = k0 + (k1 - k0) * f;
+        const alvo: Caixa = t.dir === 'u' ? { x0: ao - alt, x1: ao, y0: c - meia, y1: c + meia } : { x0: c - meia, x1: c + meia, y0: ao, y1: ao + alt };
+        if (Math.abs(c - k) < p.m(3)) continue;
+        const cruzadas = (livre(alvo) ? 0 : 1000) + linhas.reduce((n, o) => n + (cruza(alvo, o) ? 1 : 0), 0);
+        if (!melhor || cruzadas < melhor.cruzadas) melhor = { c, caixa: alvo, cruzadas };
+        if (cruzadas === 0) break;
+      }
+      // Sem lugar livre de texto, a largura fica sem rótulo (a linha e os limites continuam).
+      if (melhor && melhor.cruzadas < 1000) {
+        ocupadas.push(melhor.caixa);
+        const q2 = P(t.dir, ao, melhor.c);
+        if (t.dir === 'u') p.textoVertical(q2.x - p.m(E.texto.notaMm * 0.6), q2.y, largura, { fontMm: E.texto.notaMm });
+        else p.texto({ x: q2.x, y: q2.y + p.m(0.7) }, largura, { center: true, fontMm: E.texto.notaMm });
       }
     }
   }
