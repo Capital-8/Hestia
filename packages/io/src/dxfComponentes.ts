@@ -1,5 +1,5 @@
 import { classeDoComponenteEletroduto, conjuntoSimbolosAtivo, ehFamiliaPlacaDePlanta, isComponent, planGraphicsOf, type Component, type Id, type Project } from '@hestia/model';
-import { pegadaDoComponente, simbolosDoComponenteNoConjunto, type PrimitivoResolvido, type SimboloResolvido } from '@hestia/engine';
+import { geometriaConexaoPlanta, pegadaDoComponente, simbolosDoComponenteNoConjunto, type PrimitivoResolvido, type SimboloResolvido } from '@hestia/engine';
 import type { DxfPoint } from './dxf.ts';
 import type { DxfPolylineEntity, DxfTextEntity } from './dxfDoc.ts';
 import type { DxfHatchEntity } from './dxfHatch.ts';
@@ -172,10 +172,16 @@ export function dxfComponentEntities(p: Project, levelId: Id, layer = DXF_LAYER_
     const visiveis = (resolvidos ?? []).filter((s) => s.vistas.includes('planta') && s.plano === 'xy');
     const substitui = visiveis.some((s) => s.substituiGeometria);
     if (!substitui) {
-      for (const poly of pegadaDoComponente(p, comp)) {
-        for (const ring of poly) {
-          if (ring.length < 3) continue;
-          out.push({ kind: 'polyline', layer, points: ring.map(pointOf), closed: true, color: COMPONENT_COLOR, ...(tracejado ? { dashed: true } : {}) });
+      // Conexões de tubo: o MESMO contorno único da planta (gerador compartilhado), em vez da caixa da pegada.
+      const geo = familia?.categoria === 'conexao_tubo' ? geometriaConexaoPlanta(p, comp) : null;
+      if (geo?.contorno && geo.contorno.length >= 3) {
+        out.push({ kind: 'polyline', layer, points: geo.contorno.map(pointOf), closed: true, color: COMPONENT_COLOR, ...(tracejado ? { dashed: true } : {}) });
+      } else {
+        for (const poly of pegadaDoComponente(p, comp)) {
+          for (const ring of poly) {
+            if (ring.length < 3) continue;
+            out.push({ kind: 'polyline', layer, points: ring.map(pointOf), closed: true, color: COMPONENT_COLOR, ...(tracejado ? { dashed: true } : {}) });
+          }
         }
       }
     }
