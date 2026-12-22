@@ -66,7 +66,7 @@ pub const fn idle_rt_accum_bytes(width: u32, height: u32) -> u64 {
     (width as u64 * height as u64 + cw as u64 * ch as u64) * 16
 }
 
-/// Palavras de um registro do traço próprio (dono + 3 superfícies × 4); 1 registro a cada 4 pixels.
+/// Palavras de um registro do traço próprio (dono + 3 superfícies × 4); 1 registro a cada 2 pixels.
 pub const IDLE_RT_FILL_RECORD_WORDS: u64 = 13;
 
 /// Bytes da guia de superfícies (4 palavras por pixel + 2 por célula difusa) e da memória do traço próprio.

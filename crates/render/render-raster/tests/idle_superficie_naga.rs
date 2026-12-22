@@ -31,9 +31,14 @@ fn traco_proprio_so_com_a_coleta_fechada() {
 fn guia_e_memoria_esparsa_do_traco_cabem_em_qhd() {
     let (cw, ch) = idle_rt_cells(1280, 720);
     assert_eq!(IDLE_RT_FILL_RECORD_WORDS, 13);
-    assert_eq!(idle_rt_guide_bytes(1280, 720), (1280 * 720 * 4 + u64::from(cw) * u64::from(ch) * 2 + 1280 * 720 / 4 * 13) * 4);
-    // ≈ 7,3 palavras por pixel: 108 MB em QHD (eram 22 palavras, 324 MB).
-    assert!(idle_rt_guide_bytes(2560, 1440) < 110 * 1024 * 1024);
+    // Commit 7372ad08d: 1 registro a cada 2 pixels (`IDLE_FILL_PIXELS_PER_RECORD = 2u`).
+    assert!(IDLE_RT_WGSL.contains("const IDLE_FILL_PIXELS_PER_RECORD: u32 = 2u;"));
+    assert_eq!(
+        idle_rt_guide_bytes(1280, 720),
+        (1280 * 720 * 4 + u64::from(cw) * u64::from(ch) * 2 + (1280 * 720 / 2) * 13) * 4
+    );
+    // 11 palavras por pixel: ~161,1 MiB em QHD (antes eram 22 palavras, ~324 MiB).
+    assert!(idle_rt_guide_bytes(2560, 1440) < 170 * 1024 * 1024);
 }
 
 #[test]
