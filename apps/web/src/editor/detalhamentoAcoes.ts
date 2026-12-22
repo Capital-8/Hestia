@@ -12,6 +12,7 @@ import {
   categoriaDePrancha,
   nomeDaPrancha,
   planejarColocacao,
+  elementosComVistasColocadas,
   vistasColocadas,
   vistasDaComposicao,
   type Colocacao,
@@ -107,13 +108,22 @@ export function colocarDetalheNaPrancha(store: ProjectStore, elementoId: Id, opt
   if (!elemento || !ehElementoDetalhavel(elemento)) {
     throw new Error(t(lang, 'det031_erro_missing'));
   }
-  const rep = gruposDePecasIguais(project).porId.get(elementoId)?.ids[0] ?? elementoId;
+  const idsDoGrupo = gruposDePecasIguais(project).porId.get(elementoId)?.ids ?? [elementoId];
+  const colocadas = vistasColocadas(project);
+  const semDestinoFixo = !opts.nova && !opts.sheetId;
+  // Se o grupo já tem uma peça representada numa prancha, ela continua sendo a representante (o desenho já colocado
+  // vale para qualquer id do grupo, mesmo que uma peça nova com marca menor mude a ordem natural).
+  const rep = semDestinoFixo
+    ? (() => {
+        const colocados = elementosComVistasColocadas(colocadas);
+        return idsDoGrupo.find((id) => colocados.has(id)) ?? idsDoGrupo[0]!;
+      })()
+    : (idsDoGrupo[0] ?? elementoId);
   const peca = project.elements[rep] as typeof elemento;
   let itens = vistasDaComposicao(project, rep, lang);
   if (itens.length === 0) throw new Error(t(lang, 'det031_erro_sem_prancha'));
 
-  if (!opts.nova && !opts.sheetId) {
-    const colocadas = vistasColocadas(project);
+  if (semDestinoFixo) {
     const faltam = itens.filter((i) => !colocadas.has(i.vista.id));
     if (faltam.length === 0) {
       const onde = itens.map((i) => colocadas.get(i.vista.id)!);

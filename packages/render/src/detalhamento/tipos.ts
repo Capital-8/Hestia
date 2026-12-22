@@ -1,7 +1,7 @@
 import type { Id } from '@hestia/model';
 import type { PlanDrawList } from '../plan/types.ts';
 import type { Lang } from '../i18n.ts';
-import type { PerfilCor } from './estilo.ts';
+import type { PapelTraco, PerfilCor } from './estilo.ts';
 
 /** Tipo de cada desenho do conjunto de detalhamento de um elemento. */
 export type TipoDesenhoDetalhe = 'elevacao' | 'corte' | 'forma' | 'ganchos' | 'simbologia' | 'tabela';
@@ -77,4 +77,6 @@ export interface OpcoesDetalhe {
   marcasIguais?: string[];
   /** Acréscimo percentual de perda mostrado no cabeçalho do peso (padrão 0). */
   perdaPct?: number;
+  /** Cores efetivas das penas do projeto, quando já conhecidas na geração (legenda usa a cor real). */
+  coresTraco?: Readonly<Partial<Record<PapelTraco, string>>>;
 }

@@ -69,6 +69,7 @@ const TEXTOS = {
   lancesTitulo: { pt: 'Lances', en: 'Stories', es: 'Tramos', de: 'Abschnitte', fr: 'Travées', it: 'Tratti', pl: 'Odcinki' },
   famPositiva: { pt: 'Positiva', en: 'Positive', es: 'Positiva', de: 'Feldbewehrung', fr: 'Positive', it: 'Positiva', pl: 'Dolna' },
   famSuperior: { pt: 'Superior', en: 'Top', es: 'Superior', de: 'Oben', fr: 'Supérieure', it: 'Superiore', pl: 'Górna' },
+  famLongitudinal: { pt: 'Longitudinal', en: 'Longitudinal', es: 'Longitudinal', de: 'Längsbewehrung', fr: 'Longitudinal', it: 'Longitudinale', pl: 'Podłużne' },
   grupoFundacao: { pt: 'Fundação', en: 'Foundation', es: 'Cimentación', de: 'Gründung', fr: 'Fondations', it: 'Fondazioni', pl: 'Fundamenty' },
   grupoPilares: { pt: 'Pilares', en: 'Columns', es: 'Pilares', de: 'Stützen', fr: 'Poteaux', it: 'Pilastri', pl: 'Słupy' },
   grupoVigas: { pt: 'Vigas', en: 'Beams', es: 'Vigas', de: 'Balken', fr: 'Poutres', it: 'Travi', pl: 'Belki' },

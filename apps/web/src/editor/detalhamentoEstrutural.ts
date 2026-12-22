@@ -19,6 +19,7 @@ import {
 import {
   ajustesDePenas,
   aplicarPenas,
+  coresDasPenas,
   detalharBloco,
   detalharEstaca,
   detalharLaje,
@@ -196,10 +197,12 @@ export function gerarDetalhe(store: ProjectStore, elementoId: Id, opcoes: Opcoes
   const deps = depsDoElemento(project, e);
   // Penas do projeto: só o que mudou em relação ao padrão entra (e na assinatura, para o cache refazer ao mudar a pena).
   const ajustes = ajustesDePenas(penTableOf(project), opcoes.perfil ?? 'mono');
+  const coresTraco = coresDasPenas(ajustes);
   const assinatura = `${opcoes.lang ?? project.lang ?? 'pt'}|${opcoes.perfil ?? 'mono'}|${JSON.stringify(ajustes)}|${opcoes.escalaElevacao ?? 0}|${opcoes.escalaCorte ?? 0}|${(opcoes.marcasIguais ?? []).join('=')}|${opcoes.perdaPct ?? 0}`;
   const anterior = GERADOS.get(e);
   if (!forcar && anterior && anterior.assinatura === assinatura && depsIguais(anterior.deps, deps)) return anterior.resultado;
-  const resultado = aplicarPenas(gerarDoElemento(project, e, tipo, opcoes), ajustes);
+  const opcoesComCores: OpcoesDetalhe = Object.keys(coresTraco).length > 0 ? { ...opcoes, coresTraco } : opcoes;
+  const resultado = aplicarPenas(gerarDoElemento(project, e, tipo, opcoesComCores), ajustes);
   GERADOS.set(e, { resultado, deps, assinatura });
   const gerados = JA_GERADOS.get(project.materials) ?? new Set<Id>();
   JA_GERADOS.set(project.materials, gerados.add(elementoId));
