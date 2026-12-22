@@ -72,7 +72,7 @@ use render_raster::pathtrace_cpu::{
 };
 #[cfg(feature = "native")]
 use render_raster::pathtrace_cpu::{capture_batch_spp, extract_window_portals, CAPTURE_AA_SUBPIXEL_BATCHES, PATHTRACE_FLAG_HAS_PORTALS};
-use render_raster::rt::tlas::{build_tlas_cpu, build_tlas_cpu_with_dynamic, build_tlas_cpu_with_wind, TlasDynamicState, TlasGpu};
+use render_raster::rt::tlas::{build_tlas_cpu_cached, build_tlas_cpu_with_dynamic, build_tlas_cpu_with_wind, TlasBlasCache, TlasDynamicState, TlasGpu};
 use render_raster::rt::{
     cone_cos_for_light_tan, upload_tri_surfaces, GpuBvh, RtLightShadowInputs, RtLightShadowParams, RtLightShadowPass, RtShadowInputs, RtShadowParams,
     RtShadowPass, WorldTriCache,
@@ -1739,10 +1739,12 @@ pub struct FrameGraph {
     /// Passe procedural de gramado 3D aplicado em materiais habilitados.
     grass: GrassPass,
     grass_cache: Option<GrassFieldCache>,
-    grass_source_key: Option<(SceneHash, u64)>,
+    grass_source_key: Option<u64>,
     grass_state: Option<GrassGpuState>,
     /// TLAS/BLAS + atlas de máscaras alpha para vegetação no RT e path tracing.
     tlas: Option<TlasGpu>,
+    /// BLASes da vegetação reaproveitados quando o TLAS é refeito por uma edição.
+    tlas_blas_cache: TlasBlasCache,
     tlas_key: Option<(SceneHash, u64)>,
     /// Estado dinâmico (banco de 8 poses) para atualização in-place do TLAS em vídeo.
     tlas_dynamic: Option<TlasDynamicState>,
@@ -2397,6 +2399,7 @@ impl FrameGraph {
             grass_state: None,
             tlas: None,
             tlas_key: None,
+            tlas_blas_cache: TlasBlasCache::default(),
             tlas_dynamic: None,
             tlas_dynamic_built: false,
             video_wind_time: None,
@@ -4294,8 +4297,8 @@ impl FrameGraph {
             self.shadow_cache_key = None;
             self.wind_shadow_frame = self.wind_shadow_frame.wrapping_add(1);
         }
-        let grass_src_key = (scene.scene_hash.clone(), materials_fold);
-        if self.grass_source_key.as_ref() != Some(&grass_src_key) {
+        let grass_src_key = GrassFieldCache::source_key(scene, |id| self.uploader.image_revision(id));
+        if self.grass_source_key != Some(grass_src_key) {
             self.grass_cache = Some(GrassFieldCache::build(scene, self.uploader.cpu_images()));
             self.grass_source_key = Some(grass_src_key);
         }
@@ -4591,11 +4594,11 @@ impl FrameGraph {
                     self.tlas_dynamic = dyn_state;
                     self.tlas_dynamic_built = true;
                 } else {
-                    let tlas_cpu = build_tlas_cpu(scene, self.uploader.cpu_images());
+                    let tlas_cpu = build_tlas_cpu_cached(scene, self.uploader.cpu_images(), &mut self.tlas_blas_cache);
                     self.tlas = if tlas_cpu.params.instance_count == 0 && tlas_cpu.params.static_alpha_count == 0 {
                         None
                     } else {
-                        Some(TlasGpu::upload(&self.gpu, &tlas_cpu))
+                        Some(TlasGpu::upload_reusing(&self.gpu, &tlas_cpu, self.tlas.as_ref()))
                     };
                     self.tlas_dynamic = None;
                     self.tlas_dynamic_built = false;
@@ -7905,6 +7908,8 @@ impl FrameGraph {
             veg_near_tri_budget: u32::MAX,
             veg_lod_dist_scale: self.veg_lod_dist_scale_override.unwrap_or(2.5),
         };
+        // O grafo aquecido pode ter sido preparado antes de uma edição que trouxe textura nova.
+        let _ = self.sync_textures(scene);
         let upload = self
             .uploader
             .upload_scene_with_config(&mut self.gpu, scene, extra_entities, extra_materials, upload_cfg);
@@ -7952,8 +7957,8 @@ impl FrameGraph {
             &full_frustum,
             capture_wind,
         );
-        let grass_src_key = (scene.scene_hash.clone(), materials_fold);
-        if self.grass_source_key.as_ref() != Some(&grass_src_key) {
+        let grass_src_key = GrassFieldCache::source_key(scene, |id| self.uploader.image_revision(id));
+        if self.grass_source_key != Some(grass_src_key) {
             self.grass_cache = Some(GrassFieldCache::build(scene, self.uploader.cpu_images()));
             self.grass_source_key = Some(grass_src_key);
         }
@@ -7976,7 +7981,7 @@ impl FrameGraph {
             let tlas_cpu = if capture_wind_active {
                 build_tlas_cpu_with_wind(scene, self.uploader.cpu_images(), Some((&wind_cfg, capture_wind_t, capture_wind_dir)))
             } else {
-                build_tlas_cpu(scene, self.uploader.cpu_images())
+                build_tlas_cpu_cached(scene, self.uploader.cpu_images(), &mut self.tlas_blas_cache)
             };
             self.tlas = if tlas_cpu.params.instance_count == 0 && tlas_cpu.params.static_alpha_count == 0 {
                 None

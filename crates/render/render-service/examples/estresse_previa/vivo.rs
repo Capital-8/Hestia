@@ -1,8 +1,9 @@
 //! Estresse em **tempo real** da prévia com vegetação: o mesmo caminho do app
 //! (`SceneChannel` → `SceneState` → `PreviewRenderer::tick`, canal `shm` 1280×720), câmera andando
-//! entre as plantas e edições (mover, inserir, apagar) por `scene.delta` v2.
+//! entre as plantas e edições (mover, inserir, apagar) por `scene.delta` v2. Com `--parede`, as
+//! edições movem uma parede no meio da plantação.
 //!
-//! `HESTIA_TEXTURE_ROOTS=<repo>/apps/web/public estresse_previa --vegetacao cena.json --saida pasta [--real-min 5] [--edicao-s 3] [--largura 1280 --altura 720]`
+//! `HESTIA_TEXTURE_ROOTS=<repo>/apps/web/public estresse_previa --vegetacao cena.json --saida pasta [--real-min 5] [--edicao-s 3] [--parede] [--largura 1280 --altura 720]`
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -111,6 +112,8 @@ struct Plantas {
     lista: Vec<Value>,
     novas: u32,
     vez: u32,
+    /// `--parede`: as edições movem esta parede, e as plantas ficam paradas.
+    parede: Option<Value>,
 }
 
 impl Plantas {
@@ -131,6 +134,14 @@ impl Plantas {
 
     /// Devolve (tipo, upserts, removes).
     fn proxima(&mut self, frente: &Aresta) -> (&'static str, Vec<Value>, Vec<String>) {
+        if let Some(p) = self.parede.as_mut() {
+            self.vez += 1;
+            p["transform"][12] = json!(f64::from(frente.x));
+            p["transform"][13] = json!(f64::from(frente.y) + f64::from(self.vez % 3) * 0.4);
+            let mut e = p.clone();
+            e["mesh"] = json!({ "hash": p["mesh"]["hash"], "vertexCount": 8, "indexCount": 36, "topology": "triangles", "shared": true });
+            return ("parede", vec![e], vec![]);
+        }
         let caso = self.vez % 3;
         self.vez += 1;
         match caso {
@@ -169,6 +180,19 @@ fn salvar_png(leitor: &ShmReader, caminho: &std::path::Path) {
     let g = leitor.geometry();
     let png = render_post::encode_png_srgb_with_alpha(g.width, g.height, &px, false).expect("png");
     std::fs::write(caminho, png).expect("gravar png");
+}
+
+/// Parede de 6 × 0,2 × 3 m, com o primeiro material opaco da cena.
+fn parede(material: &str) -> Value {
+    let (x, y, z) = (3.0, 0.1, 3.0);
+    let positions = [-x, -y, 0.0, x, -y, 0.0, x, y, 0.0, -x, y, 0.0, -x, -y, z, x, -y, z, x, y, z, -x, y, z];
+    let indices = [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7];
+    json!({
+        "id": "parede_estresse", "kind": "wall", "visible": true, "materialIds": [material],
+        "transform": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+        "mesh": { "hash": "rotulo_malha_da_parede", "vertexCount": 8, "indexCount": 36, "topology": "triangles",
+                  "positions": positions.to_vec(), "indices": indices.to_vec() }
+    })
 }
 
 fn hashes_reais(snapshot: Value) -> Value {
@@ -226,17 +250,35 @@ pub fn main() -> i32 {
     let mut snapshot: Value = serde_json::from_str(&texto).expect("JSON");
     drop(texto);
     println!("carga: JSON → valor {:.0} ms", t.elapsed().as_secs_f64() * 1e3);
+    let com_parede = std::env::args().any(|a| a == "--parede");
+    if com_parede {
+        let material = snapshot["materials"][0]["id"].clone();
+        let p = parede(material.as_str().expect("material"));
+        snapshot["entities"].as_array_mut().expect("entidades").push(p);
+    }
     // O gerador grava hashes de rótulo; o caminho do app confere o BLAKE3 do conteúdo (`§5.1`).
     let t_h = Instant::now();
     snapshot = hashes_reais(snapshot);
     println!("preparo do roteiro (não conta como carga): hashes de malha {:.0} ms", t_h.elapsed().as_secs_f64() * 1e3);
-    // Vento ligado e animado na prévia.
-    snapshot["overrides"]["__hestia_wind"]["params"]["windPreviewLive"] = json!(true);
+    // `--especie-nova <material>`: conferência por imagem. A espécie que usa o material fica fora do
+    // snapshot, entra por `scene.delta` e o quadro incremental é comparado com o de um grafo novo.
+    let especie_nova = arg("--especie-nova");
+    let mut retidas: Vec<Value> = Vec::new();
+    if let Some(termo) = &especie_nova {
+        let entidades = snapshot["entities"].as_array_mut().expect("entidades");
+        let usa = |e: &Value| e["materialIds"].as_array().is_some_and(|m| m.iter().any(|id| id.as_str().is_some_and(|id| id.contains(termo.as_str()))));
+        retidas = entidades.iter().filter(|e| usa(e)).cloned().collect();
+        entidades.retain(|e| !usa(e));
+        assert!(!retidas.is_empty(), "nenhuma planta usa {termo}");
+    }
+    // Vento ligado e animado na prévia (parado na conferência, para os quadros serem comparáveis).
+    snapshot["overrides"]["__hestia_wind"]["params"]["windPreviewLive"] = json!(especie_nova.is_none());
     let camera: CoreCamera = serde_json::from_value(snapshot["camera"].clone()).expect("camera");
     let mut plantas = Plantas {
         lista: snapshot["entities"].as_array().expect("entidades").iter().filter(|e| e["kind"] == "vegetation").cloned().collect(),
         novas: 0,
         vez: 0,
+        parede: snapshot["entities"].as_array().expect("entidades").iter().find(|e| e["id"] == "parede_estresse").cloned(),
     };
     let n_inicial = plantas.lista.len();
 
@@ -296,6 +338,35 @@ pub fn main() -> i32 {
             overrides: 0,
         })
     };
+
+    if !retidas.is_empty() {
+        // Câmera parada a 7 m de uma planta da espécie que ainda vai entrar.
+        let alvo = retidas.iter().find(|e| e["kind"] == "vegetation").expect("instância retida");
+        let (x, y) = (alvo["transform"][12].as_f64().expect("x") as f32, alvo["transform"][13].as_f64().expect("y") as f32);
+        let mut cam = camera;
+        (cam.position.x, cam.position.y, cam.position.z) = (x - 7.0, y - 2.0, 2.2);
+        (cam.target.x, cam.target.y, cam.target.z) = (x, y, 2.0);
+        let assentar = |r: &mut PreviewRenderer, estado: &SceneState, nome: &str, segundos: u64| {
+            let ini = Instant::now();
+            while ini.elapsed() < Duration::from_secs(segundos) {
+                tick(r, estado, &cam, 1).expect("tique");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            salvar_png(&leitor, &saida.join(nome));
+        };
+        assentar(&mut r, &estado, "1-sem-a-especie.png", 20);
+        let rev = estado.revision() + 1;
+        let msg = json!({ "t": "scene.delta", "seq": 2, "sceneRevision": rev, "upserts": retidas, "removes": [] });
+        canal.on_json(serde_json::from_value(msg).expect("delta"), &mut estado, 0).expect("aplicar");
+        assert_eq!(estado.revision(), rev, "delta não aplicado");
+        assentar(&mut r, &estado, "2-inserida-incremental.png", 10);
+        drop(r);
+        r = PreviewRenderer::open().expect("reabrir prévia");
+        assentar(&mut r, &estado, "3-mesma-cena-grafo-novo.png", 20);
+        drop(r);
+        drop(escritor);
+        return 0;
+    }
 
     // Primeiro quadro.
     let (cam0, _) = pose(&camera, 0.0);
@@ -499,7 +570,7 @@ pub fn main() -> i32 {
         pct(&apply_ms, 0.5),
         pct(&apply_ms, 1.0)
     );
-    for tipo in ["mover", "inserir", "apagar"] {
+    for tipo in ["mover", "inserir", "apagar", "parede"] {
         let v: Vec<f64> = lat_tipo.iter().filter(|(t, _)| *t == tipo).map(|(_, m)| *m).collect();
         println!("  {tipo}: n {} · p50 {:.0} · pior {:.0} ms", v.len(), pct(&v, 0.5), pct(&v, 1.0));
     }

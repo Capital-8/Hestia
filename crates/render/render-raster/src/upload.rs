@@ -130,6 +130,9 @@ pub struct MeshUploader {
     bytes: u64,
     /// Bytes decodificados das texturas registradas (fonte; não é evictada).
     images: HashMap<String, Arc<CpuImage>>,
+    /// Contador de registros: identifica a versão dos pixels de cada `id` para caches de materiais.
+    image_revisions: HashMap<String, u64>,
+    next_image_revision: u64,
     /// Cadeias de mips por `id#slot` (LRU por bytes, `TEXTURE_CPU_BUDGET_BYTES`).
     chains: TextureCache,
     /// Texturas da GPU por `id#slot` (LRU por bytes, `TEXTURE_GPU_BUDGET_BYTES`).
@@ -158,6 +161,8 @@ impl MeshUploader {
             cache: HashMap::new(),
             bytes: 0,
             images: HashMap::new(),
+            image_revisions: HashMap::new(),
+            next_image_revision: 0,
             chains: TextureCache::new(cpu_bytes),
             gpu_textures: ByteLru::new(gpu_bytes),
             last_texture_max_side: u32::MAX,
@@ -199,10 +204,18 @@ impl MeshUploader {
         &self.images
     }
 
+    /// Versão dos pixels registrados em `id` (`0` = sem imagem). Muda a cada novo registro.
+    #[must_use]
+    pub fn image_revision(&self, id: &str) -> u64 {
+        self.image_revisions.get(id).copied().unwrap_or(0)
+    }
+
     /// Registra os pixels de uma textura (`id` do contrato). Substitui um registro anterior do mesmo id
     /// e descarta as cadeias e texturas da GPU que ficaram velhas.
     pub fn register_image(&mut self, id: &str, image: CpuImage) {
         self.images.insert(id.to_owned(), Arc::new(image));
+        self.next_image_revision += 1;
+        self.image_revisions.insert(id.to_owned(), self.next_image_revision);
         self.drop_derived(id);
     }
 
@@ -210,6 +223,7 @@ impl MeshUploader {
     /// volta a usar o fator. Devolve `true` se o id estava registrado.
     pub fn unregister_image(&mut self, id: &str) -> bool {
         let existed = self.images.remove(id).is_some();
+        self.image_revisions.remove(id);
         self.drop_derived(id);
         existed
     }
