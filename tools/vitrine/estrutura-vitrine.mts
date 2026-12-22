@@ -17,10 +17,11 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import {
-  beamMidPoint, type ElementTag,
+  type ElementTag,
   atribuicoesDeMarcasTabelaFerros,
   projectSheets,
   sheetOf,
+  sheetDimsMm,
   type Sheet,
   makeBeam,
   view3dOf,
@@ -42,6 +43,7 @@ import {
 
 import { criarPranchaDetalhamento } from '../../apps/web/src/editor/pranchaDetalhamento.ts';
 import { colocarTabelaFerrosNaPrancha } from '../../apps/web/src/editor/tabelaFerrosSheet.ts';
+import { levelBox } from '@hestia/render';
 import { newSheet } from '../../apps/web/src/editor/sheetActions.ts';
 import { insertViewsWithMode } from '../../apps/web/src/editor/sheetInsertPreview.ts';
 
@@ -312,8 +314,13 @@ export function gerarEstrutura(base: Project): ResultadoEstrutura {
     exec({ type: 'addPlanView', plan: { id, levelId, name, discipline: 'estrutura', hidden: { categories: ocultas } } as never }, id);
     exec({ type: 'setPlanGraphics', planId: id, patch: { scale: 50 } as never }, `${id} escala`);
   }
-  // camada estrutural das plantas de formas: marca de cada peça (pilar que chega, viga, laje, sapata) como etiqueta
-  // da vista; as marcas de corte da arquitetura saem da planta de formas
+  // camada estrutural das plantas de formas: marca de cada peça (pilar que chega, viga com a seção, laje, sapata) como
+  // etiqueta da vista, em tamanho de obra, e as cotas entre eixos de cada vão; as marcas de corte saem da planta
+  const etiqueta = (id: string, name: string, format: string, shape: 'rect' | 'circle' | 'none', textMm: number): void => {
+    exec({ type: 'upsertTagFamily', family: { id, name, format, shape, textMm, fill: true } } as Command, `família ${name}`);
+  };
+  etiqueta('tagfam_est_peca', 'Estrutura — marca', '{mark}', 'rect', 3);
+  etiqueta('tagfam_est_viga', 'Estrutura — viga', '{mark} {width}×{height}', 'none', 2.5);
   const cortes = store.project.views.map((v) => v.id);
   for (const [id, levelId] of plantas) {
     const plan = (store.project.planViews ?? []).find((x) => x.id === id);
@@ -325,19 +332,56 @@ export function gerarEstrutura(base: Project): ResultadoEstrutura {
       if (e.kind === 'column' && e.levelId === nivelDosPilares) at = { x: e.at.x + 0.3, y: e.at.y + 0.28 };
       else if (e.kind === 'footing' && e.levelId === levelId) at = { x: e.at.x - 0.45, y: e.at.y - 0.4 };
       else if (e.kind === 'beam' && e.levelId === levelId) {
-        const m = beamMidPoint(e);
-        const horizontal = Math.abs(e.b.x - e.a.x) >= Math.abs(e.b.y - e.a.y);
-        // o meio de uma viga de dois vãos cai sobre o pilar: a marca anda para dentro do vão
-        const sobrePilar = Object.values(store.project.elements).some((c) => c.kind === 'column' && Math.hypot(c.at.x - m.x, c.at.y - m.y) < 0.7);
-        const anda = sobrePilar ? 0.9 : 0;
-        at = horizontal ? { x: m.x + anda, y: m.y + 0.24 } : { x: m.x - 0.24, y: m.y + anda };
+        // a marca vai no meio do maior trecho livre entre os pilares que a viga cruza, para não cair sobre eles
+        const comp = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y);
+        const u = { x: (e.b.x - e.a.x) / comp, y: (e.b.y - e.a.y) / comp };
+        const cortes = [0, comp];
+        for (const c of Object.values(store.project.elements)) {
+          if (c.kind !== 'column') continue;
+          const t = (c.at.x - e.a.x) * u.x + (c.at.y - e.a.y) * u.y;
+          const fora = Math.abs((c.at.x - e.a.x) * u.y - (c.at.y - e.a.y) * u.x);
+          if (fora < 0.4 && t > 0.3 && t < comp - 0.3) cortes.push(t);
+        }
+        cortes.sort((a, b) => a - b);
+        let meio = comp / 2;
+        let maior = 0;
+        for (let k = 1; k < cortes.length; k++) {
+          if (cortes[k]! - cortes[k - 1]! > maior + 0.01) {
+            maior = cortes[k]! - cortes[k - 1]!;
+            meio = (cortes[k]! + cortes[k - 1]!) / 2;
+          }
+        }
+        const m = { x: e.a.x + u.x * meio, y: e.a.y + u.y * meio };
+        const horizontal = Math.abs(u.x) >= Math.abs(u.y);
+        at = horizontal ? { x: m.x, y: m.y + 0.24 } : { x: m.x - 0.24, y: m.y };
       } else if (e.kind === 'slab' && e.levelId === levelId && e.boundary.length > 0 && store.project.slabTypes[e.typeId]?.estrutural === true) {
         at = { x: e.boundary.reduce((a, q) => a + q.x, 0) / e.boundary.length, y: e.boundary.reduce((a, q) => a + q.y, 0) / e.boundary.length };
       }
       if (!at) continue;
-      const item: ElementTag = { id: `tag_${id}_${e.id}`, hostId: e.id, at, property: 'mark', familyId: 'tagfam_marca', orientation: 'horizontal', leader: false };
+      const item: ElementTag = { id: `tag_${id}_${e.id}`, hostId: e.id, at, property: 'mark', familyId: e.kind === 'beam' ? 'tagfam_est_viga' : 'tagfam_est_peca', orientation: e.kind === 'beam' && Math.abs(e.b.x - e.a.x) < Math.abs(e.b.y - e.a.y) ? 'vertical' : 'horizontal', leader: false };
       exec({ type: 'addTag', levelId, planId: id, item } as Command, `marca ${e.id} em ${id}`);
     }
+    // eixos: onde há pilar ou ponta de viga; uma cota por vão embaixo e à esquerda, e a total por fora
+    const pontos: { x: number; y: number }[] = [];
+    for (const e of Object.values(store.project.elements)) {
+      if (e.kind === 'column' && e.levelId === nivelDosPilares) pontos.push(e.at);
+      else if (e.kind === 'beam' && e.levelId === levelId) pontos.push(e.a, e.b);
+      else if (e.kind === 'footing' && e.levelId === levelId) pontos.push(e.at);
+    }
+    if (pontos.length === 0) continue;
+    const eixos = (v: number[]): number[] => v.sort((a, b) => a - b).filter((x, i, l) => i === 0 || x - l[i - 1]! > 0.4);
+    const xs = eixos(pontos.map((q) => q.x));
+    const ys = eixos(pontos.map((q) => q.y));
+    const x0 = xs[0]! - 1.0;
+    const y0 = ys[0]! - 1.0;
+    const cota = (nome: string, a: { x: number; y: number }, b: { x: number; y: number }, offset: number, mode: 'horizontal' | 'vertical'): void => {
+      const dimension = { id: `cota_${id}_${nome}`, a, b, offset, mode, unit: 'cm', showUnit: false, precision: 0, textHeight: 2.5 };
+      exec({ type: 'addDimension', levelId, planId: id, dimension } as Command, `cota ${nome} em ${id}`);
+    };
+    for (let i = 1; i < xs.length; i++) cota(`x${i}`, { x: xs[i - 1]!, y: y0 }, { x: xs[i]!, y: y0 }, 0, 'horizontal');
+    for (let i = 1; i < ys.length; i++) cota(`y${i}`, { x: x0, y: ys[i - 1]! }, { x: x0, y: ys[i]! }, 0, 'vertical');
+    cota('xt', { x: xs[0]!, y: y0 - 0.5 }, { x: xs.at(-1)!, y: y0 - 0.5 }, 0, 'horizontal');
+    cota('yt', { x: x0 - 0.5, y: ys[0]! }, { x: x0 - 0.5, y: ys.at(-1)! }, 0, 'vertical');
   }
   // vista 3D salva só com a disciplina de estrutura (arquitetura oculta) e outra com tudo
   const v3 = view3dOf(store.project);
@@ -353,6 +397,33 @@ export function gerarEstrutura(base: Project): ResultadoEstrutura {
 export interface PranchaCriada { id: string; numero: string; nome: string; vistas: number }
 
 const HOJE = new Date(2026, 11, 21);
+
+/** Quadro (mm de papel em 1:50) que mostra a obra do nível e as cotas da planta; `centro` = onde cai o centro do nível. */
+function quadroDaPlanta(p: Project, levelId: string, planId: string): { w: number; h: number; centro: { x: number; y: number } } {
+  // o que a planta mostra: estrutura e paredes do nível (o beiral do telhado não conta)
+  const pontos: { x: number; y: number }[] = [];
+  for (const e of Object.values(p.elements)) {
+    if (!('levelId' in e) || e.levelId !== levelId) continue;
+    if (e.kind === 'beam' || e.kind === 'wall') pontos.push(e.a, e.b);
+    else if (e.kind === 'column') pontos.push(e.at);
+    else if (e.kind === 'footing') pontos.push({ x: e.at.x - 0.9, y: e.at.y - 0.9 }, { x: e.at.x + 0.9, y: e.at.y + 0.9 });
+    // a laje não é desenhada na forma: só a marca dela, no centro
+    else if (e.kind === 'slab' && e.boundary.length > 0) pontos.push({ x: e.boundary.reduce((s, q) => s + q.x, 0) / e.boundary.length, y: e.boundary.reduce((s, q) => s + q.y, 0) / e.boundary.length });
+  }
+  for (const d of (p.planViews ?? []).find((v) => v.id === planId)?.annotations?.dimensions ?? []) {
+    pontos.push({ x: d.a.x - 0.4, y: d.a.y - 0.4 }, d.b);
+  }
+  const xs = pontos.map((q) => q.x);
+  const ys = pontos.map((q) => q.y);
+  const minX = Math.min(...xs) - 0.15;
+  const minY = Math.min(...ys) - 0.15;
+  const nivel = levelBox(p, levelId)!;
+  return {
+    w: (Math.max(...xs) + 0.65 - minX) * 20,
+    h: (Math.max(...ys) + 0.4 - minY) * 20,
+    centro: { x: ((nivel.minX + nivel.maxX) / 2 - minX) * 20, y: ((nivel.minY + nivel.maxY) / 2 - minY) * 20 },
+  };
+}
 
 /** Acrescenta as plantas de formas e as pranchas de detalhamento à estrutura, usando as funções do app. */
 export function gerarPranchas(base: Project): { project: Project; pranchas: PranchaCriada[]; falhas: string[] } {
@@ -386,8 +457,15 @@ export function gerarPranchas(base: Project): { project: Project; pranchas: Pran
   ];
   for (const [numero, nome, levelId, planId] of plantas) {
     tenta(nome, () => {
-      const id = folha(numero, nome, 'A1', 'portrait');
-      insertViewsWithMode(store, id, [{ kind: 'plan', levelId, planId }], 'natural');
+      // a planta entra em 1:50 com o quadro abrindo até as cotas, na menor folha em que isso cabe
+      const quadro = quadroDaPlanta(store.project, levelId, planId);
+      const size = quadro.w <= 400 && quadro.h <= 525 ? 'A2' : 'A1';
+      const id = folha(numero, nome, size, 'portrait');
+      insertViewsWithMode(store, id, [{ kind: 'plan', levelId, planId }], 'auto');
+      const vp = sheetOf(store.project, id)!.viewports[0]!;
+      const dims = sheetDimsMm(sheetOf(store.project, id)!);
+      const at = { x: (dims.w - quadro.w) / 2, y: (dims.h - quadro.h) / 2 + 12 };
+      store.exec({ type: 'updateViewport', sheetId: id, id: vp.id, patch: { at, size: { w: quadro.w, h: quadro.h }, scale: 50, anchor: { x: at.x + quadro.centro.x, y: at.y + quadro.centro.y } } } as Command);
       pranchas.push({ id, numero, nome, vistas: sheetOf(store.project, id)!.viewports.length });
     });
   }

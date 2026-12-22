@@ -45,9 +45,12 @@ export function elementTagValues(p: Project, hostId: Id, withUnit = false): Part
     height: opening ? formatQuantity(units, 'length', openingHeight(openingType(p, e), e), { withUnit })
       : e.kind === 'wall' ? formatQuantity(units, 'length', wallHeight(p, e), { withUnit })
       : e.kind === 'room' ? formatQuantity(units, 'length', e.ceilingHeight ?? p.defaults.wallHeight, { withUnit })
-      : e.kind === 'beam' || e.kind === 'footing'
-        ? (type && 'height' in type ? formatQuantity(units, 'smallLength', type.height, { withUnit }) : '')
-        : '',
+      // seção da peça: a altura de viga e pilar é `depth`; a da sapata, a espessura
+      : e.kind === 'beam' || e.kind === 'column'
+        ? (type && 'depth' in type ? formatQuantity(units, 'smallLength', type.depth, { withUnit }) : '')
+        : e.kind === 'footing'
+          ? (type && 'thickness' in type ? formatQuantity(units, 'smallLength', type.thickness, { withUnit }) : '')
+          : '',
   };
 }
 
