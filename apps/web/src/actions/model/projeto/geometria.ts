@@ -54,17 +54,17 @@ export const LARGURA_PORTA: Record<Exclude<TipoPorta, 'aberta'>, number> = {
   correr: 1.6,
 };
 
-interface TipoJanela {
+export interface TipoJanela {
   readonly id: string;
   readonly largura: number;
   readonly area: number;
 }
 
 const J = (id: string, largura: number, alturaJ: number): TipoJanela => ({ id, largura, area: largura * alturaJ });
-const JANELAS_SALA = [J('ot_j240', 2.4, 1.2), J('ot_j200', 2.0, 1.2), J('ot_j150', 1.5, 1.0), J('ot_j120', 1.2, 1.2), J('ot_j60', 0.6, 0.6)];
-const JANELAS_QUARTO = [J('ot_j200', 2.0, 1.2), J('ot_j150', 1.5, 1.0), J('ot_j120', 1.2, 1.2), J('ot_j60', 0.6, 0.6)];
-const JANELAS_MENOR = [J('ot_j120', 1.2, 1.2), J('ot_j60', 0.6, 0.6)];
-const JANELAS_BANHO = [J('ot_jb80', 0.8, 0.5), J('ot_j60', 0.6, 0.6)];
+export const JANELAS_SALA = [J('ot_j240', 2.4, 1.2), J('ot_j200', 2.0, 1.2), J('ot_j150', 1.5, 1.0), J('ot_j120', 1.2, 1.2), J('ot_j60', 0.6, 0.6)];
+export const JANELAS_QUARTO = [J('ot_j200', 2.0, 1.2), J('ot_j150', 1.5, 1.0), J('ot_j120', 1.2, 1.2), J('ot_j60', 0.6, 0.6)];
+export const JANELAS_MENOR = [J('ot_j120', 1.2, 1.2), J('ot_j60', 0.6, 0.6)];
+export const JANELAS_BANHO = [J('ot_jb80', 0.8, 0.5), J('ot_j60', 0.6, 0.6)];
 
 const EPS = 1e-4;
 const FOLGA_CANTO = 0.14;
@@ -76,7 +76,7 @@ function donoEm(comodos: readonly Comodo[], x: number, y: number): Comodo | unde
   return comodos.find((c) => c.rets.some((r) => x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1));
 }
 
-export function trechosDe(pav: PavimentoPlano): Trecho[] {
+export function trechosDe(pav: PavimentoPlano, vaoEscada?: Ret): Trecho[] {
   const comodos = pav.comodos;
   const rets = comodos.flatMap((c) => c.rets);
   const xs = unicos(rets.flatMap((r) => [r.x0, r.x1]));
@@ -99,14 +99,27 @@ export function trechosDe(pav: PavimentoPlano): Trecho[] {
     if (abertas.has(`${p.chave}|${q.chave}`)) return 'aberta';
     return ehAberto(p.uso) || ehAberto(q.uso) ? 'externa' : 'interna';
   };
+  // Escada solta entre o hall e a sala ganha parede do lado da sala: ela encosta ali, e o sofá do outro lado também.
+  const fechaEscada = (p: Comodo | undefined, q: Comodo | undefined, x: number, y: number): boolean => {
+    const v = vaoEscada;
+    if (!v || !p || !q || y < v.y0 || y > v.y1 || (Math.abs(x - v.x0) > 0.02 && Math.abs(x - v.x1) > 0.02)) return false;
+    const [dona, outra] = donoEm(comodos, (v.x0 + v.x1) / 2, y) === p ? [p, q] : [q, p];
+    if (dona.uso !== 'circulacao' || outra.uso !== 'sala') return false;
+    const oposto = donoEm(comodos, Math.abs(x - v.x0) <= 0.02 ? v.x1 + 0.02 : v.x0 - 0.02, y);
+    return oposto === dona || (oposto !== undefined && abertas.has(`${dona.chave}|${oposto.chave}`));
+  };
+  // Atrás do patamar da escada também há parede: aberto, ele daria num desnível de meio pé-direito.
+  const fechaPatamar = (p: Comodo | undefined, q: Comodo | undefined, x: number, y: number): boolean =>
+    vaoEscada !== undefined && p !== undefined && q !== undefined && Math.abs(y - vaoEscada.y0) <= 0.02 && x > vaoEscada.x0 && x < vaoEscada.x1 && [p, q].every((c) => c.uso === 'sala' || c.uso === 'circulacao');
   const varrer = (h: boolean, fixos: number[], cortes: number[]): void => {
     for (const fixo of fixos) {
       for (let i = 0; i < cortes.length - 1; i++) {
         const meio = (cortes[i]! + cortes[i + 1]!) / 2;
         const p = h ? donoEm(comodos, meio, fixo - 0.01) : donoEm(comodos, fixo - 0.01, meio);
         const q = h ? donoEm(comodos, meio, fixo + 0.01) : donoEm(comodos, fixo + 0.01, meio);
-        const tipo = classificar(p, q);
+        let tipo = classificar(p, q);
         if (!tipo) continue;
+        if (tipo === 'aberta' && (h ? fechaPatamar(p, q, meio, fixo) : fechaEscada(p, q, fixo, meio))) tipo = 'interna';
         atomos.push({ h, fixo, de: cortes[i]!, ate: cortes[i + 1]!, entre: [p?.chave ?? 'exterior', q?.chave ?? 'exterior'], tipo });
       }
     }
@@ -179,7 +192,7 @@ function ocupar(ocupados: Map<string, Ocupado[]>, t: Trecho, centro: number, lar
 const SOCIAL_DE_FRENTE: ReadonlySet<UsoAmbiente> = new Set(['sala', 'quarto']);
 
 /** Área de janela recomendada e tipos candidatos por uso. */
-function regraJanela(uso: UsoAmbiente, area: number): { alvo: number; tipos: readonly TipoJanela[]; max: number } | null {
+export function regraJanela(uso: UsoAmbiente, area: number): { alvo: number; tipos: readonly TipoJanela[]; max: number } | null {
   if (uso === 'sala' || uso === 'jantar') return { alvo: area / 7, tipos: JANELAS_SALA, max: 3 };
   if (uso === 'quarto' || uso === 'escritorio') return { alvo: area / 8, tipos: JANELAS_QUARTO, max: 2 };
   if (uso === 'cozinha') return { alvo: area / 9, tipos: JANELAS_QUARTO.slice(1), max: 2 };
@@ -255,7 +268,7 @@ function bloquearJanelasNaEscada(trechos: readonly Trecho[], vao: Ret, ocupados:
 }
 
 export function geometriaDe(pav: PavimentoPlano, vaoEscada?: Ret): GeometriaPavimento {
-  const trechos = trechosDe(pav);
+  const trechos = trechosDe(pav, vaoEscada);
   const usoDe = new Map(pav.comodos.map((c) => [c.chave, c.uso] as const));
   const ocupados = new Map<string, Ocupado[]>();
   const portas: PortaNoTrecho[] = [];

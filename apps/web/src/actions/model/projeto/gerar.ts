@@ -6,6 +6,8 @@
 
 import { notaArquitetonica, type ModeloNota, type NotaArquitetonica, type PedidoNota } from '@hestia/model';
 import { caixaDe, geometriaDe, type GeometriaPavimento, type PortaNoTrecho, type Trecho } from './geometria.ts';
+import { comporJanelas, panosCegos, type JanelaPosta } from './janelas.ts';
+import { mobiliarPlanta, type PlantaMobiliada } from './mobilia/index.ts';
 import { candidatas, composicoes } from './tipologias.ts';
 import { areaComodo, areaRet, type Planta, type Programa, type Ret } from './tipos.ts';
 
@@ -17,6 +19,9 @@ export interface Solucao {
   profundidade: number;
   areaConstruida: number;
   criterio: number;
+  /** Móveis de cada pavimento e o que não coube (só nas finalistas). */
+  moveis?: PlantaMobiliada['moveis'];
+  faltas?: PlantaMobiliada['faltas'];
 }
 
 /** Comprimento do vão além dos lances (m). */
@@ -296,6 +301,27 @@ function amostrar<T>(lista: readonly T[], teto: number): readonly T[] {
   return Array.from({ length: teto }, (_, i) => lista[Math.floor(i * passo)]!);
 }
 
+/** Plantas que chegam a receber móveis e janelas antes da escolha. */
+const FINALISTAS = 14;
+
+/** Mobília, abre as janelas no que sobrou das paredes e refaz a nota com elas. */
+export function finalizar(s: Solucao, p: Programa, pedido: PedidoNota): Solucao {
+  const mobilia = mobiliarPlanta(s.planta, s.geometrias, p);
+  const janelas: JanelaPosta[][] = [];
+  let cego = 0;
+  s.planta.pavimentos.forEach((pav, i) => {
+    const js = comporJanelas(pav, s.geometrias[i]!, mobilia.moveis[i]!, s.planta.escada?.vao, janelas[i - 1] ?? []);
+    janelas.push(js);
+    cego += panosCegos(s.geometrias[i]!, js, new Map(pav.comodos.map((c) => [c.chave, c.uso] as const)));
+  });
+  const geometrias = s.geometrias.map((g, i) => ({ ...g, janelas: janelas[i]! }));
+  const nota = notaArquitetonica(modeloDaPlanta(s.planta, geometrias, pedido));
+  const media = nota.semTeto ?? nota.nota;
+  const antes = s.nota.semTeto ?? s.nota.nota;
+  const criterio = s.criterio + (media - antes) - (nota.reprovado && !s.nota.reprovado ? REPROVADA_NA_ESCOLHA : 0) - (nota.medidas.semJanela - s.nota.medidas.semJanela) * 0.8 - mobilia.perda - cego * 0.25;
+  return { ...s, geometrias, nota, criterio, moveis: mobilia.moveis, faltas: mobilia.faltas };
+}
+
 /** Nota a partir da qual uma composição dispensa as demais tipologias. */
 const NOTA_DA_COMPOSICAO = 8.5;
 
@@ -313,5 +339,10 @@ export function gerarPlantas(p: Programa, quantas = 6): Solucao[] {
   };
   avaliarTodas([...composicoes(p)], MAX_AVALIADAS);
   if (![...porForma.values()].some((s) => !s.nota.reprovado && s.nota.nota >= NOTA_DA_COMPOSICAO)) avaliarTodas([...candidatas(p)], MAX_AVALIADAS);
-  return [...porForma.values()].sort((a, b) => b.criterio - a.criterio).slice(0, quantas);
+  const ordem = [...porForma.values()].sort((a, b) => b.criterio - a.criterio);
+  return ordem
+    .slice(0, Math.max(quantas, FINALISTAS))
+    .map((s) => finalizar(s, p, pedido))
+    .sort((a, b) => b.criterio - a.criterio)
+    .slice(0, quantas);
 }

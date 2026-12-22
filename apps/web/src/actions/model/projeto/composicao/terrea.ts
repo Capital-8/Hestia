@@ -12,7 +12,7 @@ import { limitarA, r4, ret, type Planta, type Programa } from '../tipos.ts';
 import { deitada, divisoes, emPe, montarAla } from './ala.ts';
 import { CORREDOR, itensDoPrograma, type Item } from './itens.ts';
 
-export const GARAGEM: Record<number, number> = { 0: 0, 1: 3.2, 2: 5.6 };
+export const GARAGEM: Record<number, number> = { 0: 0, 1: 3.2, 2: 5.4 };
 export const PROF_GARAGEM = 5.3;
 const VARANDA = 1.55;
 /** Mínimos dos setores (m). */
@@ -159,7 +159,7 @@ export function* terreaSemGaragem(p: Programa): Generator<Planta> {
   if (p.quartos < 1 || p.garagem > 0) return;
   const { quartos, banhos, escritorio } = itensDoPrograma(p);
   const itens: Item[] = [...quartos, ...banhos, ...(escritorio ? [escritorio] : [])];
-  for (const Ws of [4.4, 4.6, 5.0]) {
+  for (const Ws of [4.0, 4.4, 5.0]) {
     for (const [ca, cb] of [[3.3, 3.45], [3.4, 3.48], [3.3, 4.1], [3.45, 4.1]] as const) {
       const D = r4(ca + CORREDOR + cb);
       if (D > p.profundidadeMax + 1e-6) continue;
@@ -168,7 +168,7 @@ export function* terreaSemGaragem(p: Programa): Generator<Planta> {
       // Sem fundo para a varanda inteira, ela é um recuo na ponta, diante da porta.
       const recuo = p.varanda && varanda === 0 ? 2.05 : 0;
       for (const Wk of [2.6, 2.9, 3.2]) {
-        const wf = p.lavanderia || p.lavabo ? SERVICO : 0;
+        const wf = p.lavanderia || p.lavabo ? (Wk < 2.7 ? 1.6 : SERVICO) : 0;
         for (const d of divisoes(itens)) {
           if (d.a.length === 0 || d.b.length === 0) continue;
           for (const dono of ['b', 'a'] as const) {
@@ -189,7 +189,7 @@ export function* terreaSemGaragem(p: Programa): Generator<Planta> {
             if (wf > 0) {
               const x0 = r4(Ws + Wk);
               const x1 = r4(x0 + wf);
-              const yl = p.lavabo ? r4(p.lavanderia ? yc1 + 1.4 : D) : yc1;
+              const yl = p.lavabo ? r4(p.lavanderia ? yc1 + 1.35 : D) : yc1;
               if (p.lavabo) {
                 m.add('lavabo', 'Lavabo', 'lavabo', ret(x0, yc1, x1, yl));
                 m.liga('lavabo', 'circulacao', 'banho');
@@ -290,7 +290,7 @@ export function* terreaMinima(p: Programa): Generator<Planta> {
   if (p.quartos !== 1 || p.garagem > 0 || p.suites > 0 || p.escritorio) return;
   for (const W of larguras(p, 5.8, 7.6, 0.4)) {
     for (const Dq of [3.2, 3.4]) {
-      for (const Ds of [4.3, 4.6, 4.9]) {
+      for (const Ds of [4.3, 4.6, 4.8]) {
         const D = r4(Dq + Ds);
         if (D > p.profundidadeMax + 1e-6) continue;
         // Frente: cozinha à esquerda, atrás da varanda de entrada; o estar ocupa o resto da fachada.

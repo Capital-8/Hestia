@@ -10,8 +10,8 @@
 import { LARGURA_VAO_ESCADA as VAO } from '../bloco.ts';
 import { Montagem } from '../montagem.ts';
 import { limitarA, r4, ret, type Planta, type Programa, type Ret } from '../tipos.ts';
-import { alcancar, deitada, divisoes, enfileirar, montarAla } from './ala.ts';
-import { construir, CORREDOR, frenteParaPorta, itensDoPrograma, medidaDe, PASSO_DA_PORTA, type Item, type Mapa, type Posto } from './itens.ts';
+import { alcancar, deitada, enfileirar, montarAla } from './ala.ts';
+import { construir, frenteParaPorta, itensDoPrograma, medidaDe, PASSO_DA_PORTA, type Item, type Mapa, type Posto } from './itens.ts';
 import { GARAGEM, PROF_GARAGEM } from './terrea.ts';
 
 const LAVABO = 1.55;
@@ -20,6 +20,8 @@ const HALL_MINIMO = 1.5;
 const ALPENDRE = 1.55;
 /** Hall curto do sobrado, de eixo a eixo: 1,08 m livres. */
 const HALL = 1.2;
+/** Profundidade do estar nos fundos do sobrado estreito (m). */
+const ESTAR_FUNDO = 4.2;
 /** Terraço maior que isto é laje sem uso. */
 const TERRACO = 3.2;
 
@@ -192,8 +194,8 @@ function terreoLargo(p: Programa, o: { xs: number; W: number; ca: number; cb: nu
   let Wg = 0;
   if (vagas > 0) {
     const alvo = vagas === 2 && vao - GARAGEM[2]! >= HALL_MINIMO ? GARAGEM[2]! : GARAGEM[1]!;
-    Wg = r4(Math.max(alvo, vao - 2.6));
-    if (Wg - alvo > 0.8) return null;
+    // A sobra de largura fica com a garagem antes de alargar o hall.
+    Wg = r4(Math.max(alvo, Math.min(alvo + 0.8, vao - 1.8)));
   }
   const xg = r4(x0 + Wg);
   if (xs - xg < HALL_MINIMO || xs - xg > 2.9) return null;
@@ -365,9 +367,9 @@ export function* sobradoEstreito(p: Programa): Generator<Planta> {
           sup.liga(mestre.chave, 'circulacao', 'interna');
           // Coluna dos banheiros, depois da chegada da escada.
           for (const b of banhos) {
-            sup.add(b.chave, b.nome, 'banho', ret(0, yA, xa, yA + 1.75));
+            sup.add(b.chave, b.nome, 'banho', ret(0, yA, xa, yA + 1.8));
             sup.liga(b.chave, 'circulacao', 'banho');
-            yA = r4(yA + 1.75);
+            yA = r4(yA + 1.8);
           }
           // Coluna dos quartos.
           let yB = F;
@@ -445,7 +447,7 @@ export function* sobradoEstreito(p: Programa): Generator<Planta> {
           const comGaragem = p.garagem > 0;
           const xg = r4(Math.min(xb + 0.1, W - 3.2));
           if (comGaragem && xg < xa + 1.2) continue;
-          const Pv = p.varanda ? 1.55 : 0;
+          const Pv = p.varanda ? 1.75 : 0;
           const xe = comGaragem ? xg : xb;
           if (comGaragem) inf.add('garagem', 'Garagem', 'garagem', ret(xg, 0, W, PROF_GARAGEM));
           if (Pv > 0) inf.add('varanda', 'Varanda', 'varanda', ret(0, 0, xe, Pv));
@@ -467,7 +469,9 @@ export function* sobradoEstreito(p: Programa): Generator<Planta> {
           if (yk1 - yk0 > 4.8) continue;
           inf.add('cozinha', 'Cozinha', 'cozinha', ret(x0k, yk0, W, yk1));
           if (!comGaragem) inf.add('hall', 'Hall', 'circulacao', ret(x0k, Pv, W, yCol));
-          const Dterreo = r4(Math.max(fim, yk1 + (T > 4 ? 4.2 : 3.7)));
+          // Estar com a medida dos móveis; o que o andar de cima avançar além dele cobre a varanda dos fundos.
+          const pedida = r4(Math.max(fim, yk1 + (T > 4 ? 4.2 : 3.7)));
+          const Dterreo = p.varanda && pedida - yk1 > ESTAR_FUNDO + 0.6 ? r4(yk1 + ESTAR_FUNDO) : pedida;
           if (Dterreo > p.profundidadeMax + 1e-6 || Dterreo - yk1 > 5.2 || !comGaragem) continue;
           inf.add('jantar', 'Sala de Jantar', 'jantar', ret(0, yJ, x0k, yk1));
           inf.add('sala', 'Sala de Estar', 'sala', ret(0, yk1, W, Dterreo));
@@ -475,11 +479,11 @@ export function* sobradoEstreito(p: Programa): Generator<Planta> {
           inf.liga('jantar', 'hall', 'aberta');
           inf.liga('jantar', 'sala', 'aberta');
           if (p.varanda && p.profundidadeMax - Dterreo >= 2.4) {
-            inf.add('gourmet', 'Varanda Gourmet', 'varanda', ret(0, Dterreo, W, Dterreo + 2.4));
+            inf.add('gourmet', 'Varanda Gourmet', 'varanda', ret(0, Dterreo, W, Math.abs(fim - Dterreo - 2.4) < 0.5 ? fim : Dterreo + 2.4));
             inf.liga('sala', 'gourmet', 'correr');
             inf.liga('gourmet', 'exterior', 'aberta');
           }
-                if (Dterreo - fim > 0.05) {
+          if (Dterreo - fim > 0.05) {
             // O estar dos fundos passa do andar de cima: laje sobre ele, terraço quando há largura.
             const vizinho = naPonta?.chave ?? (sup.tem('estar_intimo') ? 'estar_intimo' : meio[meio.length - 1]?.chave);
             if (vizinho && Dterreo - fim >= 1.5) {
@@ -529,11 +533,11 @@ export function* sobradoMinimo(p: Programa): Generator<Planta> {
         inf.add('hall', 'Hall', 'circulacao', vao, ret(0, yChega, xh, D));
         inf.liga('hall', 'sala', 'aberta');
         // Fundos: cozinha aberta para a passagem; lavabo e serviço na última faixa, com janela.
-        const faixa = p.lavabo || p.lavanderia ? 1.8 : 0;
+        const faixa = p.lavabo || p.lavanderia ? 1.7 : 0;
         const yk = r4(D - faixa);
         if (yk - ys < 2.5) continue;
         inf.add('cozinha', 'Cozinha', 'cozinha', ret(xh, ys, W, yk));
-        const xl = p.lavabo ? r4(xh + (p.lavanderia ? 1.35 : 1.45)) : xh;
+        const xl = p.lavabo ? r4(xh + 1.45) : xh;
         if (p.lavabo) {
           inf.add('lavabo', 'Lavabo', 'lavabo', ret(xh, yk, xl, D));
           inf.liga('lavabo', 'hall', 'banho');

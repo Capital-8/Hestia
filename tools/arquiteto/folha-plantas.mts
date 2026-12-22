@@ -20,6 +20,7 @@ lista.forEach(({ id, acao, params }, i) => {
   const escolha = escolherSolucao(vazio, params, { levelId: 'lv_0', pavimentos: acao === 'sobrado.criar' ? 2 : 1, comprimentoEscada: comprimentoEscadaU(vazio, 3) });
   const s: Solucao | undefined = escolha.solucao;
   console.log(id, s ? `${s.planta.tipologia} nota ${s.nota.nota} ${JSON.stringify(s.nota.itens)}` : 'SEM SOLUÇÃO', `${Date.now() - t0} ms`, `alternativas ${escolha.alternativas}`);
+  if (s?.faltas?.length) console.log('     ! faltas:', s.faltas.join('; '));
   if (s) for (const a of s.nota.achados) console.log('     -', a.item, a.texto);
   corpo += desenhar(s, id, (i % COLS) * CW, Math.floor(i / COLS) * CH);
 });

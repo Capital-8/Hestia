@@ -27,7 +27,7 @@ export const COMPRIMENTO_BANHO = 2.5;
 /** Trecho de corredor que uma porta com batente e canto pede. */
 export const PASSO_DA_PORTA = 1.1;
 
-export const faixaDaSuite = (c: number): number => (c >= FUNDO_COM_CLOSET ? 1.8 : 1.75);
+export const faixaDaSuite = (c: number): number => (c >= FUNDO_COM_CLOSET ? 1.8 : 1.65);
 
 export interface Medida {
   readonly min: number;
@@ -41,12 +41,14 @@ export function medidaDe(i: Item, c: number): Medida | null {
   if (i.tipo === 'suite') {
     if (!comCloset && c > FUNDO_BANHO_INTEIRO) return null;
     const f = faixaDaSuite(c);
-    const min = i.mestre ? Math.max(3.05, 11.5 / c) : Math.max(2.9, 9.7 / c);
-    const ideal = i.mestre ? Math.max(3.6, 15 / c) : Math.max(3.1, 11.5 / c);
+    // Sem closet na faixa, o armário fica diante da cama: 1,94 + 0,60 de passagem + 0,52.
+    const semCloset = comCloset ? 0 : 3.24;
+    const min = Math.max(semCloset, i.mestre ? Math.max(3.05, 11.5 / c) : Math.max(2.9, 9.7 / c));
+    const ideal = Math.max(semCloset, i.mestre ? Math.max(3.6, 15 / c) : Math.max(3.1, 11.5 / c));
     const max = i.mestre ? Math.max(4.4, 18 / c) : Math.max(3.4, 13.5 / c);
     return { min: r4(min + f), ideal: r4(ideal + f), max: r4(max + f) };
   }
-  if (i.tipo === 'quarto') return { min: r4(Math.max(2.85, 9.3 / c)), ideal: r4(Math.max(3.0, 10.8 / c)), max: r4(Math.max(3.3, 13 / c)) };
+  if (i.tipo === 'quarto') return { min: r4(Math.max(3.0, 10.4 / c)), ideal: r4(Math.max(3.24, 11 / c)), max: r4(Math.max(3.5, 13 / c)) };
   if (i.tipo === 'escritorio') return { min: 2.4, ideal: 2.7, max: 3.3 };
   if (!comCloset && c > FUNDO_BANHO_INTEIRO) return null;
   return { min: 1.7, ideal: 1.85, max: 2.1 };
