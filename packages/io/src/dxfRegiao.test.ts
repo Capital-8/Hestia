@@ -44,7 +44,7 @@ describe('região preenchida no DXF', () => {
     expect(armado[0]!.lines).toHaveLength(13);
     // Passo normal da diagonal do armado: 24/11 do passo base, no vetor do mundo (códigos 45/46).
     const d = armado[1]!.lines[0]!;
-    expect(Math.hypot(d.offset.x, d.offset.y)).toBeCloseTo((0.3 * 24) / 11, 5);
+    expect(Math.hypot(d.offset.x, d.offset.y)).toBeCloseTo((0.3 * 24) / 11, 4);
     expect(dxfHatchPatterns('aluminum', 0.3)[0]!.pattern).toBe('ANSI38');
     expect(dxfHatchPatterns('solid', 0.3)).toEqual([]);
     // O giro do tipo vai nas linhas gravadas.

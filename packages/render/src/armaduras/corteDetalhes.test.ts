@@ -195,7 +195,7 @@ describe('acabamento do desenho das armaduras nos cortes', () => {
     });
     const hachuras = dl.fills.filter((f) => f.hatch);
     expect(hachuras.length).toBeGreaterThan(0);
-    const armada = hachuras.find((f) => f.hatch?.kind === 'cross')!;
+    const armada = hachuras.find((f) => f.hatch?.kind === 'concrete')!;
     expect(armada.hatch!.alpha).toBeCloseTo(0.6, 9);
     if (armada.hatch!.papel) {
       expect(armada.hatch!.papel.lineMm).toBeLessThan(0.09);

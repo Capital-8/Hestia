@@ -14,7 +14,7 @@ export type Caminho = readonly [string, ...string[]];
 /** Grava um campo do material. `valor` vazio (undefined, '', lista vazia) remove o campo; bloco vazio some. */
 export type Editar = (bloco: BlocoMaterial, caminho: Caminho, valor: unknown, agora?: boolean) => void;
 
-/** Os 21 padrões de hachura que o editor oferece (o `gesso` é do tipo de forro, não do material). */
+/** Os 24 padrões de hachura que o editor oferece (o `gesso` é do tipo de forro, não do material). */
 export const PADROES: readonly HatchKind[] = [
   'none', 'diagonal', 'cross', 'dots', 'solid', 'brick', 'concrete', 'timber', 'insulation', 'earth',
   'cmu', 'exposedBrick', 'rcConcrete', 'stone', 'gravel', 'sand', 'eps', 'woolZigzag', 'gypsum', 'timberEnd', 'steel', 'aluminum', 'water', 'glass',

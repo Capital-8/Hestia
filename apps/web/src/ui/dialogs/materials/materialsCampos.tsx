@@ -30,7 +30,7 @@ export function CorOpcional({ id, label, value, reserva, onChange }: { id: strin
   );
 }
 
-/** Seletor de padrão de hachura entre os 21 padrões do editor. */
+/** Seletor de padrão de hachura entre os 24 padrões do editor. */
 export function PadraoSelect({ id, label, value, onChange }: { id: string; label: string; value: HatchKind; onChange: (v: HatchKind) => void }): ReactElement {
   const { t } = useT();
   const rotulo: Record<string, string> = {

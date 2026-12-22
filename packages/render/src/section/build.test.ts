@@ -56,7 +56,7 @@ describe('desenho do corte com escada', () => {
     const draw = buildSectionDrawList(input({ a: v(-1, 0), b: v(6, 0), depth: 2 }));
     const hatched = draw.fills.filter((f) => f.hatch);
     expect(hatched.length).toBeGreaterThan(0);
-    expect(hatched.some((f) => f.hatch?.kind === 'cross')).toBe(true);
+    expect(hatched.some((f) => f.hatch?.kind === 'concrete')).toBe(true);
     // Corte da escada: peso 4 em 1:100 = 0,35 mm de papel (2,1 px no zoom 60), em tinta cheia.
     expect(draw.strokes.some((s) => s.closed && s.widthPx === 2.1 && s.papel?.mm === 0.35 && s.color === LIGHT.ink)).toBe(true);
   });
@@ -570,7 +570,7 @@ describe('elevação e corte a partir do modelo único', () => {
     const o = input.section.openings[0]!;
     const d = buildSectionDrawList(input);
     const coreW = o.model.core.s1 - o.model.core.s0;
-    const hatched = d.fills.filter((f) => f.hatch?.kind === 'cross');
+    const hatched = d.fills.filter((f) => f.hatch?.kind === 'concrete');
     expect(hatched.some((f) => Math.abs(largura(f.polygons) - coreW) < 1e-6 && Math.abs(altura(f.polygons) - 0.2) < 1e-6)).toBe(true);
     const cx = (o.t0 + o.t1) / 2;
     const jamb = o.model.parts.find((x) => x.role === 'jamb')!;

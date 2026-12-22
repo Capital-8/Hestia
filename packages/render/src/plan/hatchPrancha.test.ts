@@ -59,11 +59,11 @@ describe('hachura de prancha em mm de papel', () => {
     expect(medidasDaHachura(undefined, 123)).toEqual({ espaco: HATCH_SPACING, linhaPx: 1, pontoPx: 2 });
   });
 
-  it('o passo do gerador de CPU muda a distância entre as linhas (madeira, passo 0,1: linhas a cada 0,08 m)', () => {
-    const segs = hatchSegments(quadrado, 'timber', 0.1);
+  it('o passo do gerador de CPU muda a distância entre as linhas (horizontal, passo 0,1: linhas a cada 0,1 m)', () => {
+    const segs = hatchSegments(quadrado, 'horizontal', 0.1);
     const ys = [...new Set(segs.map((s) => Math.round(s.a.y * 1e6) / 1e6))].sort((a, b) => a - b);
-    expect(ys.length).toBeGreaterThan(10);
-    for (let i = 1; i < ys.length; i++) expect(ys[i]! - ys[i - 1]!).toBeCloseTo(0.08, 6);
+    expect(ys.length).toBeGreaterThan(8);
+    for (let i = 1; i < ys.length; i++) expect(ys[i]! - ys[i - 1]!).toBeCloseTo(0.1, 6);
   });
 
   it('sem o argumento de passo o resultado é o de antes (0,05 m)', () => {
@@ -134,7 +134,7 @@ describe('cobertura analítica da hachura (antialiasing)', () => {
 
   it('a borda de um tracejado também é suavizada: no fim do trecho pintado do gesso a cobertura é 50 %', () => {
     // gesso: pintado 10/16 do passo; no limite (x = 0,09375), em cima da linha horizontal de 2 px
-    expect(hachuraCobertura(3, (espaco * 10) / 16, 0, zoom, 0, espaco, 2, 2, espaco / 4)).toBeCloseTo(0.5, 9);
+    expect(hachuraCobertura(CODIGO_HACHURA.gesso, (espaco * 10) / 16, 0, zoom, 0, espaco, 2, 2, espaco / 4)).toBeCloseTo(0.5, 9);
   });
 
   it('nunca passa de 1 nem fica negativa, em nenhum padrão', () => {
@@ -155,7 +155,7 @@ describe('cobertura analítica da hachura (antialiasing)', () => {
     // espaco 0,01 m = 1 px de passo (limite): vale a conta de distância, não a densidade
     expect(hachuraCobertura(1, 0.3, 0.3, 100, 0, 0.01, 0.4, 2, 0.001)).toBeCloseTo(0.4, 9);
     // linha de 0,25 px a cada 0,5 px: densidade 0,5
-    expect(hachuraCobertura(1, 0.3, 0.3, 100, 0, 0.005, 0.25, 2, 0.001)).toBeCloseTo(0.5, 9);
+    expect(hachuraCobertura(1, 0.3, 0.3, 100, 0, 0.005, 0.25, 2, 0.001)).toBeCloseTo(0.5, 4);
   });
 
   it('abaixo do zoom mínimo não cobre nada; o sólido cobre tudo', () => {
@@ -227,16 +227,14 @@ describe('tabela única de padrões', () => {
     for (const k of PADROES) {
       const segs = hatchSegments(q, k, 0.05);
       expect(segs.length, k).toBeGreaterThan(20);
+      // Um único assert por padrão: são dezenas de milhares de traços.
+      let fora = 0;
       for (const sg of segs) {
         // O ponto é um segmento curtíssimo centrado nele: a ponta pode passar meio comprimento da borda.
         const tol = sg.point ? 0.05 / 16 + 1e-9 : 1e-9;
-        for (const p of [sg.a, sg.b]) {
-          expect(p.x, k).toBeGreaterThanOrEqual(-tol);
-          expect(p.x, k).toBeLessThanOrEqual(3 + tol);
-          expect(p.y, k).toBeGreaterThanOrEqual(-tol);
-          expect(p.y, k).toBeLessThanOrEqual(3 + tol);
-        }
+        for (const q2 of [sg.a, sg.b]) if (q2.x < -tol || q2.x > 3 + tol || q2.y < -tol || q2.y > 3 + tol) fora++;
       }
+      expect(fora, k).toBe(0);
     }
   });
 

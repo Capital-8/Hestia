@@ -65,8 +65,8 @@ describe('laje na planta (D1)', () => {
 
   it('hachura do material estrutural só com zoom a partir de 40 px/m (médio); no fino, sempre; no grosseiro, nunca', () => {
     expect(slabOps(slabProject(), 'medium', 10).fills[0]!.hatch).toBeUndefined();
-    expect(slabOps(slabProject(), 'medium', 100).fills[0]!.hatch?.kind).toBe('cross');
-    expect(slabOps(slabProject(), 'fine', 10).fills[0]!.hatch?.kind).toBe('cross');
+    expect(slabOps(slabProject(), 'medium', 100).fills[0]!.hatch?.kind).toBe('concrete');
+    expect(slabOps(slabProject(), 'fine', 10).fills[0]!.hatch?.kind).toBe('concrete');
     expect(slabOps(slabProject(), 'coarse', 100).fills[0]!.hatch).toBeUndefined();
   });
 
