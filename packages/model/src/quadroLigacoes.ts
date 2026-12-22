@@ -2,7 +2,7 @@
 import type { Component, Id, Project } from './types.ts';
 import type { ModuloQuadro } from './quadroModulos.ts';
 import type { CircuitoEletrico } from './circuitosEletricos.ts';
-import {
+import { ALTURA_BARRAMENTO_PADRAO_MM,
   LIMITE_CONDUTORES_TERMINAL,
   PASSO_TERMINAL_BARRAMENTO_MM,
   DISTANCIA_BORDA_BARRAMENTO_QUADRO_MM,
@@ -290,12 +290,12 @@ export function pontosDeConexaoDoQuadro(
       funcaoBorne: 'entrada',
     });
   }
-  const terraEmCima = barramentosDoQuadro(c).some((b) => b?.funcao === 'terra' && ladoDoBarramento(b) === 'topo');
+  const terraEmCima = barramentosDoQuadro(c).find((b) => b?.funcao === 'terra' && ladoDoBarramento(b) === 'topo');
   // Ponto de aterramento da carcaça/fundo metálico da caixa (símbolo e terminal próprio).
   out.push({
     id: 'terra_carcaca', nome: 'Aterramento da carcaça', categoria: 'terra_carcaca', papel: 'terra',
     // Junto da ponta por onde o alimentador entra na barra de terra: em cima quando há barra de terra ali.
-    posicao: [20, Math.max(4, dim.P - 10), terraEmCima ? dim.A - 58 : 12], direcao: [0, 0, 1], fuga: { dx: 0, dz: 10 },
+    posicao: [20, Math.max(4, dim.P - 10), terraEmCima ? dim.A - (terraEmCima.distanciaMm ?? 38) - ALTURA_BARRAMENTO_PADRAO_MM - 6 : 12], direcao: [0, 0, 1], fuga: { dx: 0, dz: 10 },
     rotulo: 'PE', funcao: 'terra', funcaoBorne: 'terra',
   });
   return out;

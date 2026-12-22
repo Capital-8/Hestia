@@ -346,6 +346,8 @@ export function barramentoPadraoNoLado(
 const FOLGA_LATERAL_DA_BARRA_MM = 16;
 /** Distância das barras deitadas até a borda (de cima ou de baixo): o terra junto da boca, o neutro logo depois. */
 const DISTANCIA_BARRA_DEITADA_MM = { neutro: 62, terra: 38 } as const;
+/** Três fileiras ou mais: o dobro de condutores em cada boca; as barras se afastam para os números se escalonarem. */
+const DISTANCIA_BARRA_DEITADA_CHEIA_MM = { neutro: 68, terra: 44 } as const;
 
 export interface DimensoesParaBarramentos {
   L: number;
@@ -372,7 +374,7 @@ export function barramentosPadraoNovosDoQuadro(dim: DimensoesParaBarramentos): B
   // Barras da largura toda: o neutro e o terra de cada circuito saem do terminal que está em cima da boca dele.
   const n = Math.max(TERMINAIS_BARRAMENTO_MIN, Math.min(TERMINAIS_BARRAMENTO_MAX, Math.floor((dim.L - 2 * FOLGA_LATERAL_DA_BARRA_MM) / PASSO_TERMINAL_BARRAMENTO_MM)));
   const deitada = (funcao: 'neutro' | 'terra', id: string, lado: 'base' | 'topo'): BarramentoQuadro => {
-    const distanciaMm = DISTANCIA_BARRA_DEITADA_MM[funcao];
+    const distanciaMm = (trilhos <= 2 ? DISTANCIA_BARRA_DEITADA_MM : DISTANCIA_BARRA_DEITADA_CHEIA_MM)[funcao];
     return {
       ...barramentoPadraoNoLado(dim, funcao, id, lado, n),
       // Terra meio terminal ao lado: os fios do neutro passam entre os terminais do terra.
