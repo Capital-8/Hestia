@@ -1,13 +1,13 @@
 /* eslint-disable max-lines -- exceção de armadura do elemento, auxiliares de dados e indicador no painel no mesmo módulo. */
 import { useId, useMemo, useState, type ReactElement } from 'react';
 import {
+  faixaEstrutural,
   ARMADURA_PADROES,
   armaduraEfetiva,
   beamTypeMap,
   clonarRegrasArmadura,
   columnTypeMap,
   findPileType,
-  floorTypeThickness,
   footingTypeMap,
   isBeam,
   isColumn,
@@ -18,7 +18,6 @@ import {
   isWall,
   pileTypeMap,
   recobrimentoEfetivo,
-  slabTypeThickness,
   wallThicknessOf,
   type ArmaduraDef,
   type ArmaduraTipo,
@@ -168,10 +167,10 @@ export function geometriaPreviaDoElemento(project: Project, elemento: ElementoAr
   }
   if (elemento.kind === 'floor') {
     const t = project.floorTypes[elemento.typeId];
-    return { thicknessM: t ? floorTypeThickness(t) : undefined };
+    return { thicknessM: t ? faixaEstrutural(t).espessura : undefined };
   }
   const t = project.slabTypes[elemento.typeId];
-  return { thicknessM: t ? slabTypeThickness(t) : undefined };
+  return { thicknessM: t ? faixaEstrutural(t).espessura : undefined };
 }
 
 /** Volta os elementos a usar a armadura do tipo (limpa a exceção própria e o recobrimento próprio). */

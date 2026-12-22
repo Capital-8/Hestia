@@ -1,4 +1,4 @@
-import { findBeamType, isBeam, isSlab, slabTypeThickness, type Beam, type Project, type Slab } from '@hestia/model';
+import { faixaEstrutural, findBeamType, isBeam, isSlab, type Beam, type Project, type Slab } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import { chamadaDaPosicao } from './chamadas.ts';
 import { extensao, type GrupoBarras } from './baseElemento.ts';
@@ -68,7 +68,7 @@ function acharApoio(project: Project, slab: Slab, c: ContextoLaje): Apoio {
     const lado = o.boundary.some((q) => ((escolhido.corte === 'u' ? q.x - minX : q.y - minY) - escolhido.eixo) * escolhido.lado < -0.2);
     if (toca && lado) {
       const tipo = project.slabTypes[o.typeId];
-      escolhido.vizinha = { marca: marcaDe(o), espessura: tipo ? slabTypeThickness(tipo) : c.espessura };
+      escolhido.vizinha = { marca: marcaDe(o), espessura: tipo ? faixaEstrutural(tipo).espessura : c.espessura };
       break;
     }
   }

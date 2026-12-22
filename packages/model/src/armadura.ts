@@ -27,12 +27,12 @@ import {
   type Vec2,
 } from '@hestia/geom';
 import { negativasComoRegras } from './vigaApoios.ts';
+import { faixaEstrutural } from './wallType.ts';
 import { comprimentoTranspasseM, pilarAcima } from './pilarContinuidade.ts';
 import { COMPRIMENTO_BARRA_PADRAO_MM, EMENDA_PADRAO_DIAMETROS, partirNoComprimentoMaximo, type ZonasDeEmenda } from './emendaBarras.ts';
 import { dependenciaDasEmendas, zonasDeEmendaDaViga } from './vigaEmendas.ts';
 import { beamArc, beamElevationSpan, beamJustifyOffsets, beamLength, type Beam, type BeamType } from './beam.ts';
 import { columnElevationSpan, type Column, type ColumnType } from './column.ts';
-import { floorTypeThickness } from './floor.ts';
 import {
   findPileType,
   footingCenteredRectWorld,
@@ -60,7 +60,7 @@ import {
   wallHeight,
   wallLength,
 } from './queries.ts';
-import { slabRiseAt, slabTypeThickness } from './slab.ts';
+import { slabRiseAt } from './slab.ts';
 import {
   isBeam,
   isColumn,
@@ -4071,7 +4071,8 @@ function generateSurface(
   regras: ArmaduraDef[],
   sink: Sink,
 ): void {
-  const thickness = el.kind === 'slab' ? slabTypeThickness(type as SlabType) : floorTypeThickness(type as FloorType);
+  // A ferragem fica só na estrutura: acabamento e argamassa acima ou abaixo dela não contam.
+  const { recuo, espessura: thickness } = faixaEstrutural(type as SlabType | FloorType);
   if (!(thickness > 0)) {
     sink.avisos.push(`Elemento ${el.id}: tipo sem espessura de camadas válida.`);
     return;
@@ -4082,7 +4083,7 @@ function generateSurface(
     return;
   }
   const holes = (el.holes ?? []).map(cleanRing).filter((h) => h.length >= 3);
-  const topBase = levelElevation(project, el.levelId) + el.heightOffset;
+  const topBase = levelElevation(project, el.levelId) + el.heightOffset - recuo;
   const slope = el.kind === 'slab' ? el.slope : null;
   const topZAt = (pt: Vec2): number => topBase + slabRiseAt(slope, pt);
   const box = boxOf(boundary);

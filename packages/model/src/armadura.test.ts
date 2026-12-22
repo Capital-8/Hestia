@@ -2251,6 +2251,8 @@ describe('armadura: ganchos por ponta, malhas com ganchos, estribo perimetral de
     const ps = createEmptyProject();
     const ts = {
       ...ps.slabTypes['ls_mac15']!,
+      // só concreto: os limites abaixo são os da estrutura (camadas de acabamento têm teste próprio)
+      layers: [{ ...ps.slabTypes['ls_mac15']!.layers.at(-1)!, thickness: 0.17 }],
       estrutural: true,
       armadura: [
         { papel: 'malha', direcao: 'x', face: 'inferior', bitolaMm: 8, espacamentoCm: 20, ganchoInicio: 90, ganchoFim: 90 },

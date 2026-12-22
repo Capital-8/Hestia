@@ -6,6 +6,7 @@
  */
 import { ESTILO_DETALHAMENTO, separadorDecimalDetalhamento } from './estiloDetalhamento.ts';
 import { dependenciaDasEmendas } from './vigaEmendas.ts';
+import { faixaEstrutural } from './wallType.ts';
 import type { Lang } from './i18n.ts';
 import { comprimentoImpressoM } from './formaTrechos.ts';
 import {
@@ -27,8 +28,8 @@ import { beamLength, beamSectionArea } from './beam.ts';
 import { columnElevationSpan, columnSectionArea, columnSectionPerimeter } from './column.ts';
 import { findPileType, footingShapeDims, pileElevationSpan, type FootingType, type PileType } from './footing.ts';
 import { footingProperties } from './structuralProps.ts';
-import { floorArea, floorTypeThickness } from './floor.ts';
-import { slabArea, slabTypeThickness } from './slab.ts';
+import { floorArea } from './floor.ts';
+import { slabArea } from './slab.ts';
 import { wallHeight, wallLength } from './queries.ts';
 import { wallThicknessOf } from './wallType.ts';
 import { armaduraEfetiva, comprimentoPolilinha3D, gerarArmaduraEstrutural, pesoAcoKgPorMetro, type ArmaduraBarra, type ArmaduraTipo } from './armadura.ts';
@@ -729,13 +730,13 @@ function geometriaDoElemento(project: Project, element: ElementoEstrutural, tipo
   if (isFloor(element)) {
     const t = tipo as FloorType;
     const area = floorArea(element);
-    const th = floorTypeThickness(t);
+    const th = faixaEstrutural(t).espessura;
     return { volume: area * th, forma: area };
   }
   if (isSlab(element)) {
     const t = tipo as SlabType;
     const area = slabArea(element);
-    const th = slabTypeThickness(t);
+    const th = faixaEstrutural(t).espessura;
     return { volume: area * th, forma: area };
   }
   return { volume: 0, forma: 0 };

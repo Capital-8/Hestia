@@ -1,4 +1,4 @@
-import { gerarArmaduraEstrutural, isSlab, slabTypeThickness, type Project, type Slab } from '@hestia/model';
+import { faixaEstrutural, gerarArmaduraEstrutural, isSlab, levelElevation, slabRiseAt, type Project, type Slab } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import { chaveOpcoes, comCache } from './cacheDetalhe.ts';
 import { chamadaDaPosicao } from './chamadas.ts';
@@ -41,22 +41,21 @@ export function montarContextoLaje(project: Project, id: string, opcoes: OpcoesD
   const ys = slab.boundary.map((q) => q.y);
   const minX = Math.min(...xs);
   const minY = Math.min(...ys);
-  // z local: zero na face de baixo da laje (a barra mais baixa menos o recobrimento não é calculado: usa a base das barras).
+  // z local: zero na face de baixo da ESTRUTURA da laje (acabamento e argamassa não entram no desenho da armadura).
   const base0 = montarBase(project, slab, slab.marca ?? (slab.mark || slab.id), (q) => ({ u: q[0] - minX, v: q[1] - minY, z: q[2] }), opcoes);
-  const zMin = base0.barras.length ? Math.min(...base0.barras.flatMap((b) => b.pts.map((q) => q.z))) : 0;
-  const rec = (base0.barras.find((b) => b.barra.recobrimentoMm !== undefined)?.barra.recobrimentoMm ?? 25) / 1000;
-  const z0 = zMin - rec - (base0.barras[0]?.barra.bitolaMm ?? 0) / 2000;
+  const faixa = tipo ? faixaEstrutural(tipo) : { recuo: 0, espessura: 0.12 };
+  const z0 = levelElevation(project, slab.levelId) + slab.heightOffset - faixa.recuo - faixa.espessura;
+  const altura = (q: { u: number; v: number; z: number }): number => q.z - z0 - slabRiseAt(slab.slope, { x: q.u + minX, y: q.v + minY });
   const desloca = (b: BaseElemento): BaseElemento => ({
     ...b,
-    barras: b.barras.map((x) => ({ ...x, pts: x.pts.map((q) => ({ ...q, z: q.z - z0 })) })),
-    grupos: b.grupos.map((g) => ({ ...g, barras: g.barras.map((x) => ({ ...x, pts: x.pts.map((q) => ({ ...q, z: q.z - z0 })) })) })),
+    barras: b.barras.map((x) => ({ ...x, pts: x.pts.map((q) => ({ ...q, z: altura(q) })) })),
+    grupos: b.grupos.map((g) => ({ ...g, barras: g.barras.map((x) => ({ ...x, pts: x.pts.map((q) => ({ ...q, z: altura(q) })) })) })),
   });
-  void tipo;
   return {
     slab,
     base: desloca(base0),
     contorno: slab.boundary.map((q) => ({ x: q.x - minX, y: q.y - minY })),
-    espessura: tipo ? slabTypeThickness(tipo) : 0.12,
+    espessura: faixa.espessura,
     larguraU: Math.max(...xs) - minX,
     larguraV: Math.max(...ys) - minY,
     escalaPlanta: opcoes.escalaElevacao ?? 50,

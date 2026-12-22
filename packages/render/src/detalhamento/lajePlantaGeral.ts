@@ -1,4 +1,4 @@
-import { findBeamType, isBeam, isSlab, slabTypeThickness, type Beam, type Project, type Slab } from '@hestia/model';
+import { faixaEstrutural, findBeamType, isBeam, isSlab, type Beam, type Project, type Slab } from '@hestia/model';
 import { intersection, type Vec2 } from '@hestia/geom';
 import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoCota, textoCotaMm } from './estilo.ts';
 import type { ContextoLaje } from './laje.ts';
@@ -47,7 +47,7 @@ export function desenharPlantaGeralLaje(project: Project, c: ContextoLaje): Dese
   for (const s of vizinhas) {
     for (const parte of dentro(s.boundary)) p.linha('forma', parte, { closed: true, mm: 0.18 });
     const tipo = project.slabTypes[s.typeId];
-    const h = tipo ? slabTypeThickness(tipo) : c.espessura;
+    const h = tipo ? faixaEstrutural(tipo).espessura : c.espessura;
     const maior = dentro(s.boundary).sort((a, b) => b.length - a.length)[0];
     if (maior) {
       const q = centro(maior);
