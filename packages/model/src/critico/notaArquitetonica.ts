@@ -73,8 +73,10 @@ export interface AchadoNota {
 }
 
 export interface NotaArquitetonica {
-  /** 0 a 10. Defeito eliminatório limita a 4; sem construção é 0. */
+  /** 0 a 10. Defeito eliminatório limita a 4; defeito que reprova, a `TETO_REPROVADO`; sem construção é 0. */
   readonly nota: number;
+  /** A mesma média sem o teto de reprovação: o gerador compara com ela plantas que reprovam no mesmo ponto. */
+  readonly semTeto?: number;
   readonly itens: Readonly<Record<ItemNota, number>>;
   readonly medidas: {
     readonly ambientes: number;
@@ -402,7 +404,15 @@ export function notaArquitetonica(m: ModeloNota): NotaArquitetonica {
     reprovado = true;
     achar('implantacao', `Pilar solto no meio de ${onde.nome}.`, [onde.id]);
   }
-  if (pct > 0.15 && areaCirc > 10) reprovado = true;
+  // Mesma conta do crítico, por pavimento: circulação (sem a escada) acima de 12 % reprova.
+  const circulacaoDemais = [...new Set(m.ambientes.map((a) => a.pavimento))].some((pav) => {
+    const doPavimento = m.ambientes.filter((a) => a.pavimento === pav);
+    const livre = doPavimento
+      .filter((a) => a.uso === 'circulacao')
+      .reduce((s, a) => s + areaDe(a) - a.rets.reduce((t, r) => t + escadasDe(a).reduce((u, e) => u + sobreposta(r, e), 0), 0), 0);
+    return livre > 10 && livre > doPavimento.reduce((s, a) => s + areaDe(a), 0) * 0.12;
+  });
+  if (circulacaoDemais) reprovado = true;
 
   // ---- móveis
   let naoCabem = 0;
@@ -531,11 +541,13 @@ export function notaArquitetonica(m: ModeloNota): NotaArquitetonica {
   // Um item muito ruim não se compensa com os outros.
   const minimo = Math.min(itens.proporcao, itens.circulacao, itens.setorizacao, itens.mobiliario, itens.programa);
   nota = Math.min(nota, minimo + 3);
-  if (reprovado) nota = Math.min(nota, TETO_REPROVADO);
   if (eliminatorios.length > 0) nota = Math.min(nota, 4);
+  const semTeto = nota;
+  if (reprovado) nota = Math.min(nota, TETO_REPROVADO);
 
   return {
     nota: r1(nota),
+    semTeto: r1(semTeto),
     itens,
     medidas: {
       ambientes: m.ambientes.length,

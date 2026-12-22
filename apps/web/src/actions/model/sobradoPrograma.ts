@@ -221,6 +221,7 @@ function criarSobradoGerado(ctx: Parameters<ActionDef['run']>[0], params: Readon
     desloca: escolha.desloca,
     tipos,
     coberto: retsBaixo,
+    vaoEscada: planta.escada?.vao,
   });
   // A laje de cima cobre também o que o térreo tem fora do pavimento superior.
   const resSup = materializarPlano(ctx, sim, commands, alto, geometrias[1]!, {
@@ -230,6 +231,7 @@ function criarSobradoGerado(ctx: Parameters<ActionDef['run']>[0], params: Readon
     tipos,
     coberto: [...retsAlto, ...retsBaixo],
     guardaCorpoTipoId,
+    vaoEscada: planta.escada?.vao,
   });
   const vigas = vigasDeTransicao(
     ctx,

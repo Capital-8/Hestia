@@ -69,6 +69,21 @@ export interface Programa {
 
 export const r4 = (v: number): number => Math.round(v * 10000) / 10000;
 export const ret = (x0: number, y0: number, x1: number, y1: number): Ret => ({ x0: r4(x0), y0: r4(y0), x1: r4(x1), y1: r4(y1) });
+/** Os retângulos sem a área do `buraco`, em pedaços que não se sobrepõem a ele. */
+export function subtrair(rets: readonly Ret[], buraco: Ret): Ret[] {
+  return rets.flatMap((r) => {
+    if (r.x1 <= buraco.x0 || r.x0 >= buraco.x1 || r.y1 <= buraco.y0 || r.y0 >= buraco.y1) return [r];
+    const x0 = Math.max(r.x0, buraco.x0);
+    const x1 = Math.min(r.x1, buraco.x1);
+    return [
+      ret(r.x0, r.y0, x0, r.y1),
+      ret(x1, r.y0, r.x1, r.y1),
+      ret(x0, r.y0, x1, buraco.y0),
+      ret(x0, buraco.y1, x1, r.y1),
+    ].filter((q) => q.x1 - q.x0 > 0.05 && q.y1 - q.y0 > 0.05);
+  });
+}
+
 export const largura = (r: Ret): number => r.x1 - r.x0;
 export const altura = (r: Ret): number => r.y1 - r.y0;
 export const areaRet = (r: Ret): number => largura(r) * altura(r);

@@ -15,6 +15,7 @@ import {
   makeColumn,
   makeFloor,
   makeGuardaCorpo,
+  maiorRetangulo,
   makeRoom,
   makeSlab,
   makeWall,
@@ -33,9 +34,11 @@ import { applyCommand, semFechamento } from '../common.ts';
 import { escolherTipoAbertura, type TiposConstrucao } from '../plantaMaterializar.ts';
 import { metrosSemApoio } from './gerar.ts';
 import { comprimento, ehAberto, type GeometriaPavimento, type PortaNoTrecho } from './geometria.ts';
-import { r4, type Comodo, type PavimentoPlano, type Ret } from './tipos.ts';
+import { r4, subtrair, type Comodo, type PavimentoPlano, type Ret } from './tipos.ts';
 
 export interface OpcoesMaterializar {
+  /** Vão da escada em coordenadas da planta: rótulo de ambiente não cai sobre ela. */
+  readonly vaoEscada?: Ret;
   readonly levelId: string;
   readonly altura: number;
   readonly desloca: Vec2;
@@ -95,8 +98,10 @@ export function contornoDe(rets: readonly Ret[], folga: number, desloca: Vec2): 
   return areaDoAnel(maior) < 0 ? [...maior].reverse() : maior;
 }
 
-const pontoDentro = (c: Comodo, desloca: Vec2): Vec2 => {
-  const r = [...c.rets].sort((a, b) => (b.x1 - b.x0) * (b.y1 - b.y0) - (a.x1 - a.x0) * (a.y1 - a.y0))[0]!;
+/** Ponto do rótulo do ambiente: no meio do maior retângulo livre, nunca em cima da escada. */
+const pontoDentro = (c: Comodo, desloca: Vec2, vaoEscada?: Ret): Vec2 => {
+  const livres = vaoEscada ? subtrair(c.rets, vaoEscada) : [];
+  const r = livres.length > 0 ? maiorRetangulo(livres) : [...c.rets].sort((a, b) => (b.x1 - b.x0) * (b.y1 - b.y0) - (a.x1 - a.x0) * (a.y1 - a.y0))[0]!;
   return { x: r4((r.x0 + r.x1) / 2 + desloca.x), y: r4((r.y0 + r.y1) / 2 + desloca.y) };
 };
 
@@ -175,7 +180,7 @@ export function materializarPlano(
       levelId: o.levelId,
       name: c.nome,
       number: String(nextRoomNumber(sim, o.levelId)),
-      point: pontoDentro(c, o.desloca),
+      point: pontoDentro(c, o.desloca, o.vaoEscada),
     });
     aplicar({ type: 'addRoom', room });
     salaPorChave.set(c.chave, room.id);

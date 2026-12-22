@@ -13,7 +13,7 @@
 import { LARGURA_VAO_ESCADA, montarBloco, profundidadeModulo, type Modulo } from './bloco.ts';
 import { H, LARG_GARAGEM, Montagem, PROF_GARAGEM, PROF_VARANDA_FRENTE, ligarSocial } from './montagem.ts';
 import { sobradoFaixas } from './sobradoFaixas.ts';
-import { limitarA, r4, ret, type Comodo, type Planta, type Programa, type Ret } from './tipos.ts';
+import { limitarA, r4, ret, subtrair, type Comodo, type Planta, type Programa, type Ret } from './tipos.ts';
 
 /** Larguras candidatas entre o mínimo e o máximo do programa. */
 function larguras(p: Programa, min: number, max: number, passo = 0.45): number[] {
@@ -367,6 +367,9 @@ function* compacta(p: Programa): Generator<Planta> {
   }
 }
 
+/** Profundidade do lavabo encostado no pé da escada. */
+const PROF_LAVABO_ESCADA = 1.35;
+
 function* sobrado(p: Programa): Generator<Planta> {
   const sociais = Math.max(p.quartos > p.suites ? 1 : 0, p.banheiros - p.suites);
   const vagasOpcoes = p.garagem >= 2 ? [2, 1] : [p.garagem];
@@ -550,6 +553,15 @@ function* sobrado(p: Programa): Generator<Planta> {
               inf.add('gourmet', 'Varanda Gourmet', 'varanda', ret(xFundo, Yk, W, D));
               inf.liga('sala', 'gourmet', 'correr');
               inf.liga('gourmet', 'exterior', 'aberta');
+            }
+            // Escada solta no meio da sala: o lavabo passa para o pé dela e a encaixa entre duas paredes.
+            const lavabo = inf.comodos.find((x) => x.chave === 'lavabo');
+            const encaixe = ret(vaoT.x0, vaoT.y0 - PROF_LAVABO_ESCADA, W, vaoT.y0);
+            const passagem = encaixe.x0 - (vagas > 0 ? Wg : Wk);
+            if (lavabo && encaixe.y0 - y1f >= 1.5 && passagem >= 1.2) {
+              const sala = inf.comodos.find((x) => x.chave === 'sala')!;
+              sala.rets = subtrair([...sala.rets, ...lavabo.rets], encaixe);
+              lavabo.rets = [encaixe];
             }
             if (!escadaDireita) inf.espelhar(W);
             ligarSocial(inf, p);

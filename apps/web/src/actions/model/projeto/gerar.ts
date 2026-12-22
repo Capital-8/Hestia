@@ -221,7 +221,9 @@ export function avaliar(planta: Planta, p: Programa, pedido: PedidoNota): Soluca
   // Banheiro de cima fora das áreas molhadas de baixo pede desvio de tubulação pelo forro.
   const semPrumada = banhosSemPrumada(planta);
   // Desempate: sem defeito eliminatório, depois a nota; área e corredor pesam pouco.
-  let criterio = nota.nota - nota.medidas.moveisNaoCabem * 0.6 - nota.medidas.semJanela * 0.8 - (10 - nota.itens.luz) * 0.15 + nota.itens.proporcao * 0.04 + nota.itens.circulacao * 0.02 - areaConstruida * 0.004 - nota.medidas.maiorCorredor * 0.02 - semPrumada * 0.35;
+  // Reprovar custa um ponto fixo, sem igualar entre si as plantas que reprovam.
+  const media = nota.semTeto ?? nota.nota;
+  let criterio = media - (media > nota.nota ? 1 : 0) - nota.medidas.moveisNaoCabem * 0.6 - nota.medidas.semJanela * 0.8 - (10 - nota.itens.luz) * 0.15 + nota.itens.proporcao * 0.04 + nota.itens.circulacao * 0.02 - areaConstruida * 0.004 - nota.medidas.maiorCorredor * 0.02 - semPrumada * 0.35;
   criterio -= paredeSemApoio(geometrias) * 0.015;
   const transicao = pilaresDeTransicao(planta, geometrias);
   criterio -= transicao.naPorta * 0.8 + transicao.total * 0.05;

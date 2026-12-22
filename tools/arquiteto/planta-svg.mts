@@ -8,6 +8,26 @@ import path from 'node:path';
 import { resolveRooms } from '@hestia/engine';
 import { isColumn, isOpening, isStair, isWall, maiorRetangulo, openingType, levelRoomSeparators, retangulosDoContorno, type Project } from '@hestia/model';
 
+interface Caixa {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+/** O retângulo sem a área de `b`. */
+function semArea(r: Caixa, b: Caixa): Caixa[] {
+  if (r.x1 <= b.x0 || r.x0 >= b.x1 || r.y1 <= b.y0 || r.y0 >= b.y1) return [r];
+  const x0 = Math.max(r.x0, b.x0);
+  const x1 = Math.min(r.x1, b.x1);
+  return [
+    { ...r, x1: x0 },
+    { ...r, x0: x1 },
+    { x0, y0: r.y0, x1, y1: b.y0 },
+    { x0, y0: b.y1, x1, y1: r.y1 },
+  ].filter((q) => q.x1 - q.x0 > 0.05 && q.y1 - q.y0 > 0.05);
+}
+
 /** Divide o nome no espaço mais próximo do meio. */
 function emDuasLinhas(nome: string): string[] {
   const cortes = [...nome].flatMap((c, i) => (c === ' ' ? [i] : []));
@@ -67,11 +87,23 @@ for (const arquivo of arquivos) {
         partes.push(`<path d="M${X(folha.x)} ${Y(folha.y)} Q${X(em(ponta, lado * t.width * 0.7).x)} ${Y(em(ponta, lado * t.width * 0.7).y)} ${X(em(ponta).x)} ${Y(em(ponta).y)}" fill="none" stroke="#a33" stroke-width="1"/>`);
       } else if (t.leaves > 0) linha(em(o.offset - t.width / 2, 0.05), em(o.offset + t.width / 2, -0.05), '#a33', 2);
     }
+    // Contorno da escada (lances e patamares) e a marca de subida.
+    const caixasDeEscada = els.filter(isStair).filter((s) => s.levelId === nivel.id || s.topLevelId === nivel.id).flatMap((st) => {
+      type Trecho = { a: { x: number; y: number }; b: { x: number; y: number } };
+      const pts = (st.components as unknown as { boundary?: Trecho[]; risers?: Trecho[] }[]).flatMap((c) => [...(c.boundary ?? []), ...(c.risers ?? [])].flatMap((r) => [r.a, r.b]));
+      if (pts.length === 0) return [];
+      const e = { x0: Math.min(...pts.map((q) => q.x)), y0: Math.min(...pts.map((q) => q.y)), x1: Math.max(...pts.map((q) => q.x)), y1: Math.max(...pts.map((q) => q.y)) };
+      partes.push(`<rect x="${X(e.x0)}" y="${Y(e.y1)}" width="${(e.x1 - e.x0) * S}" height="${(e.y1 - e.y0) * S}" fill="none" stroke="#a60" stroke-width="1.5"/>`);
+      partes.push(`<text x="${X((e.x0 + e.x1) / 2)}" y="${Y(e.y0) - 3}" font-size="8" text-anchor="middle" fill="#a60">${st.levelId === nivel.id ? 'sobe' : 'desce'}</text>`);
+      return [e];
+    });
     for (const r of resolveRooms(p, nivel.id)) {
       const room = p.elements[r.roomId] as unknown as { name: string; point: { x: number; y: number } };
       // O rótulo vai no maior retângulo do ambiente, quebrado e reduzido até caber nele.
       const anel = r.polygon?.[0];
-      const caixa = anel ? maiorRetangulo(retangulosDoContorno(anel)) : null;
+      // A escada não recebe rótulo: sai dos retângulos antes de escolher o maior.
+      const rets = anel ? retangulosDoContorno(anel).flatMap((q) => caixasDeEscada.reduce((l, e) => l.flatMap((p) => semArea(p, e)), [q])) : [];
+      const caixa = rets.length > 0 ? maiorRetangulo(rets) : null;
       const centro = caixa ? { x: (caixa.x0 + caixa.x1) / 2, y: (caixa.y0 + caixa.y1) / 2 } : room.point;
       const util = caixa ? (caixa.x1 - caixa.x0) * S - 4 : 80;
       const linhasDoNome = room.name.length * 5.4 > util ? emDuasLinhas(room.name) : [room.name];
