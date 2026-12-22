@@ -35,3 +35,16 @@ Os limites estão como constantes no exemplo (`LIMITE_QUADRO_MS`,
 `LIMITE_CRESCIMENTO_MEMORIA_PCT`, `LIMITE_REINICIOS`) e qualquer alteração deve ser justificada
 aqui e no relatório da execução. Um adaptador de software é aceito para fumaça do roteiro, mas o
 próprio exemplo avisa que nesse caso os tempos não valem como orçamento de GPU.
+
+## Vegetação em tempo real (`--vegetacao`)
+
+```sh
+node tests/render/reference/generate-estresse-veg.mjs --count 5000 --species 19 --out cena.json
+HESTIA_TEXTURE_ROOTS="$PWD/apps/web/public" cargo run --release -p render-service --example estresse_previa -- \
+  --vegetacao cena.json --saida pasta [--real-min 5] [--edicao-s 3] [--largura 1280 --altura 720]
+```
+
+Roda em tempo **real** pelo caminho da sessão (`scene.delta` v2, `PreviewRenderer::tick`, canal `shm`),
+com a câmera andando entre as plantas e edições periódicas (mover, inserir, apagar). Imprime o tempo do
+primeiro quadro, uma linha a cada 30 s, latência das edições, memória e erros; salva 4 quadros em
+`pasta`. Sem `HESTIA_TEXTURE_ROOTS` o exemplo aborta, porque a cena ficaria sem textura.

@@ -1,6 +1,6 @@
 // Gera cena de estresse de vegetação real do catálogo (R7 B1) com 1.000, 3.000 ou 5.000 instâncias
-// e 5 ou 20 espécies/variações reais, preservando fase e amplitude de vento por `id` (C5).
-// Uso: node tests/render/reference/generate-estresse-veg.mjs --count 1000|3000|5000 --species 5|20 --out <arquivo.json>
+// e 5, 19 (todo o catálogo) ou 20 espécies/variações reais, preservando fase e amplitude de vento por `id` (C5).
+// Uso: node tests/render/reference/generate-estresse-veg.mjs --count 1000|3000|5000 --species 5|19|20 --out <arquivo.json>
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -131,9 +131,12 @@ const ESPECIES_20 = [
   { id: 'espada_de_sao_jorge', variacao: 0 },
 ];
 
+// Catálogo real: cada espécie uma vez (sem variação repetida).
+const ESPECIES_19 = ESPECIES_20.filter((e) => !(e.id === 'ipe_amarelo' && e.variacao === 1));
+
 function main() {
   const { count, species, out } = parseArgs(process.argv.slice(2));
-  const lista = species >= 20 ? ESPECIES_20 : ESPECIES_5;
+  const lista = species >= 20 ? ESPECIES_20 : species >= 19 ? ESPECIES_19 : ESPECIES_5;
   const halfExtent = Math.max(45, Math.sqrt(count) * 1.9);
 
   const materials = [

@@ -11,6 +11,9 @@
 use std::path::PathBuf;
 use std::time::Instant;
 
+#[path = "estresse_previa/vivo.rs"]
+mod vivo;
+
 use render_core::scene::{SceneLight, SceneSnapshot};
 use render_core::settings::RenderSettings;
 use render_service::frame_graph::FrameGraph;
@@ -213,6 +216,10 @@ fn executar(cfg: &Config) -> Resumo {
 }
 
 fn main() {
+    // `--vegetacao <cena.json>`: roteiro em tempo real (ver `vivo`), separado do simulado.
+    if std::env::args().any(|a| a == "--vegetacao") {
+        std::process::exit(vivo::main());
+    }
     let cfg = parse_args();
     let resumo = executar(&cfg);
     println!("estresse_previa: {} minutos simulados ({} quadros, {}×{})", cfg.minutos, resumo.quadros, cfg.largura, cfg.altura);
