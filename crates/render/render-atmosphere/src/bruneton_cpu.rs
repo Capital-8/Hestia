@@ -207,16 +207,18 @@ pub fn transmittance(r_km: f64, mu: f64) -> [f64; 3] {
 /// Gera a LUT de transmitância 256×64 (linha-maior: índice = y·256 + x; x ↔ u_r, y ↔ u_μ).
 #[must_use]
 pub fn transmittance_lut() -> Vec<[f32; 3]> {
-    let mut lut = Vec::with_capacity(TRANSMITTANCE_WIDTH * TRANSMITTANCE_HEIGHT);
-    for y in 0..TRANSMITTANCE_HEIGHT {
-        for x in 0..TRANSMITTANCE_WIDTH {
-            let uv_x = (x as f64 + 0.5) / TRANSMITTANCE_WIDTH as f64;
-            let uv_y = (y as f64 + 0.5) / TRANSMITTANCE_HEIGHT as f64;
-            let [r, mu] = uv_to_rmu(uv_x, uv_y);
-            lut.push(transmittance(r, mu).map(|t| t as f32));
-        }
-    }
-    lut
+    let linhas: Vec<usize> = (0..TRANSMITTANCE_HEIGHT).collect();
+    let linha = |&y: &usize| -> Vec<[f32; 3]> {
+        (0..TRANSMITTANCE_WIDTH)
+            .map(|x| {
+                let uv_x = (x as f64 + 0.5) / TRANSMITTANCE_WIDTH as f64;
+                let uv_y = (y as f64 + 0.5) / TRANSMITTANCE_HEIGHT as f64;
+                let [r, mu] = uv_to_rmu(uv_x, uv_y);
+                transmittance(r, mu).map(|t| t as f32)
+            })
+            .collect()
+    };
+    render_core::paralelo::mapear(&linhas, linha).concat()
 }
 
 /// Força o cálculo da LUT de transmitância (aquecimento em segundo plano).
@@ -224,10 +226,49 @@ pub fn aquecer() {
     let _ = cached_transmittance();
 }
 
-/// LUT de transmitância compartilhada (calculada uma vez, por `OnceLock`, de forma determinística).
+/// LUT de transmitância compartilhada (cache em disco + `OnceLock`, bit-idêntica).
 pub(crate) fn cached_transmittance() -> &'static [[f32; 3]] {
     static LUT: OnceLock<Vec<[f32; 3]>> = OnceLock::new();
-    LUT.get_or_init(transmittance_lut)
+    LUT.get_or_init(|| {
+        let count = TRANSMITTANCE_WIDTH * TRANSMITTANCE_HEIGHT;
+        let expected_bytes = count * 3 * std::mem::size_of::<f32>();
+        let cache_dir = crate::tables_disk_cache::disk_cache_enabled()
+            .then(crate::tables_disk_cache::default_cache_dir)
+            .flatten();
+        let ch = crate::tables_disk_cache::transmittance_const_hash();
+        if let Some(dir) = cache_dir.as_deref() {
+            if let Some(bytes) = crate::tables_disk_cache::load_table_bytes(dir, "transmittance", ch, expected_bytes) {
+                let mut lut = Vec::with_capacity(count);
+                let mut valid = true;
+                for chunk in bytes.chunks_exact(12) {
+                    let v = [
+                        f32::from_le_bytes(chunk[0..4].try_into().unwrap()),
+                        f32::from_le_bytes(chunk[4..8].try_into().unwrap()),
+                        f32::from_le_bytes(chunk[8..12].try_into().unwrap()),
+                    ];
+                    if !v[0].is_finite() || !v[1].is_finite() || !v[2].is_finite() {
+                        valid = false;
+                        break;
+                    }
+                    lut.push(v);
+                }
+                if valid && lut.len() == count {
+                    return lut;
+                }
+            }
+        }
+        let lut = transmittance_lut();
+        if let Some(dir) = cache_dir.as_deref() {
+            let mut bytes = Vec::with_capacity(expected_bytes);
+            for texel in &lut {
+                for ch_v in texel {
+                    bytes.extend_from_slice(&ch_v.to_le_bytes());
+                }
+            }
+            crate::tables_disk_cache::store_table_bytes(dir, "transmittance", ch, &bytes);
+        }
+        lut
+    })
 }
 
 /// Consulta bilinear da LUT de transmitância para `(r, μ)`.

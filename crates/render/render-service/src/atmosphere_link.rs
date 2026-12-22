@@ -2856,6 +2856,34 @@ impl AtmosphereLink {
         plan: &AtmospherePlan,
         visible_blocks: Option<&dyn Fn([u32; 4]) -> bool>,
     ) -> Option<CloudCacheRun> {
+        self.encode_still_cloud_cache_step_with_budget(
+            device,
+            queue,
+            encoder,
+            camera_pos,
+            settings,
+            plan,
+            visible_blocks,
+            CLOUD_CACHE_BLOCKS_PER_FRAME,
+            render_atmosphere::clouds_cache::CLOUD_SHADOW_BLOCKS_PER_FRAME,
+        )
+    }
+
+    /// Igual a [`Self::encode_still_cloud_cache_step`], mas com orçamento explícito de blocos por
+    /// submissão (usado pelo aquecimento em segundo plano para não disputar a GPU com a prévia).
+    #[allow(clippy::too_many_arguments)]
+    pub fn encode_still_cloud_cache_step_with_budget(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        camera_pos: [f32; 3],
+        settings: &RenderSettings,
+        plan: &AtmospherePlan,
+        visible_blocks: Option<&dyn Fn([u32; 4]) -> bool>,
+        cloud_blocks_per_frame: u32,
+        shadow_blocks_per_frame: u32,
+    ) -> Option<CloudCacheRun> {
         render_atmosphere::aquecer_tabelas_cpu_em_segundo_plano();
         self.ensure_clouds(device, queue, plan, true);
         if !self.clouds_enabled_frame {
@@ -2876,8 +2904,8 @@ impl AtmosphereLink {
             encoder,
             &frame,
             key,
-            CLOUD_CACHE_BLOCKS_PER_FRAME,
-            render_atmosphere::clouds_cache::CLOUD_SHADOW_BLOCKS_PER_FRAME,
+            cloud_blocks_per_frame.max(1),
+            shadow_blocks_per_frame.max(1),
             accum,
             work.features(),
         );

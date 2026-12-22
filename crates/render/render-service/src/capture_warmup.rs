@@ -188,7 +188,7 @@ impl MaquinaAquecimento {
                 };
                 false
             }
-            FaseAquecimento::Aguardando { chave: atual, .. } if atual == chave => false,
+            FaseAquecimento::Aguardando { chave: atual, .. } if atual.config == chave.config => false,
             FaseAquecimento::Aguardando { .. } => {
                 self.fase = FaseAquecimento::Aguardando {
                     chave: chave.clone(),
@@ -475,7 +475,9 @@ fn inicializar_redutor_ruido(settings: &render_core::settings::RenderSettings, c
         return;
     }
     let cores = thread::available_parallelism().map(std::num::NonZeroUsize::get).unwrap_or(2);
-    let threads = render_post::oidn::oidn_thread_limit(cores, std::env::var(render_post::oidn::OIDN_THREADS_ENV).ok().as_deref());
+    // No aquecimento em segundo plano limita as threads para não roubar CPU da prévia ao vivo.
+    let cores_bg = (cores / 2).clamp(1, 2);
+    let threads = render_post::oidn::oidn_thread_limit(cores_bg, std::env::var(render_post::oidn::OIDN_THREADS_ENV).ok().as_deref());
     let Ok(mut sessao) = render_post::oidn::OidnSession::open(Some(threads)) else {
         return;
     };
@@ -501,24 +503,44 @@ pub fn executar_aquecimento(pedido: &PedidoAquecimento, cancelar: &dyn Fn() -> b
     if cancelar() {
         return None;
     }
-    let mut graph = crate::frame_graph::FrameGraph::new(pedido.largura, pedido.altura).ok()?;
+    let profile = std::env::var_os("HESTIA_WARMUP_PROFILE").is_some();
+    let t_all = std::time::Instant::now();
+    // Tamanho mínimo: o job redimensiona para `(coarse_w, coarse_h)` ao capturar; evita alocar um
+    // segundo canvas cheio em VRAM enquanto o usuário edita a prévia.
+    let t = std::time::Instant::now();
+    let mut graph = crate::frame_graph::FrameGraph::new(64, 36).ok()?;
+    let ms_new = t.elapsed().as_secs_f64() * 1e3;
     if cancelar() {
         return None;
     }
     graph.set_capture_cloud_snapshot(pedido.nuvens);
+    let t = std::time::Instant::now();
     graph.warm_capture_resources(&pedido.settings);
+    let ms_res = t.elapsed().as_secs_f64() * 1e3;
     if cancelar() {
         return None;
     }
+    let t = std::time::Instant::now();
     graph.aquecer_nuvens_da_captura(&pedido.cena, &pedido.camera, &pedido.settings, cancelar).ok()?;
+    let ms_clouds = t.elapsed().as_secs_f64() * 1e3;
     if cancelar() {
         return None;
     }
+    let t = std::time::Instant::now();
     inicializar_redutor_ruido(&pedido.settings, cancelar);
+    let ms_oidn = t.elapsed().as_secs_f64() * 1e3;
     if cancelar() {
         return None;
     }
+    let t = std::time::Instant::now();
     graph.aquecer_pipelines_da_captura(&pedido.cena, &pedido.camera, &pedido.settings, cancelar).ok()?;
+    let ms_pipe = t.elapsed().as_secs_f64() * 1e3;
+    if profile {
+        eprintln!(
+            "WARMUP_PROFILE new={ms_new:.0}ms res={ms_res:.0}ms clouds={ms_clouds:.0}ms oidn={ms_oidn:.0}ms pipe={ms_pipe:.0}ms total={:.0}ms",
+            t_all.elapsed().as_secs_f64() * 1e3
+        );
+    }
     if cancelar() {
         return None;
     }
@@ -729,6 +751,19 @@ mod tests {
         assert!(!aquecimento.observar(&chave(&base, 3), 1_800));
         assert_eq!(aquecimento.estado(), Some(EstadoAquecimento::Pronto));
         assert_eq!(aquecimento.take(), Some(42));
+    }
+
+    #[test]
+    fn edicao_de_cena_nao_adia_aquecimento_aguardando() {
+        let base = RenderSettings::default();
+        let mut maquina = MaquinaAquecimento::nova();
+        let k1 = chave(&base, 1);
+        let k2 = chave(&base, 2);
+        maquina.observar(&k1, 100);
+        // Edições frequentes (< 1500 ms) não devem empurrar o prazo quando a config é a mesma.
+        assert!(!maquina.observar(&k2, 1_000));
+        assert_eq!(maquina.iniciar_se_devido(1_599), None);
+        assert_eq!(maquina.iniciar_se_devido(1_600), Some(k1));
     }
 
     #[test]

@@ -705,6 +705,12 @@ impl<V: Clone> ByteLru<V> {
         true
     }
 
+    /// `true` se a chave está residente (não conta como uso).
+    #[must_use]
+    pub fn contains(&self, key: &str) -> bool {
+        self.entries.contains_key(key)
+    }
+
     /// Busca e marca a entrada como usada agora.
     pub fn get(&mut self, key: &str) -> Option<V> {
         self.clock += 1;
@@ -762,12 +768,6 @@ impl<V: Clone> ByteLru<V> {
     pub fn clear(&mut self) {
         self.entries.clear();
         self.bytes = 0;
-    }
-
-    /// Verdadeiro se a chave está residente (sem marcar como usada).
-    #[must_use]
-    pub fn contains(&self, key: &str) -> bool {
-        self.entries.contains_key(key)
     }
 }
 

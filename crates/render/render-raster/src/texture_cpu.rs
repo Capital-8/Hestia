@@ -10,7 +10,7 @@
 //! O cache é LRU por uso com orçamento em bytes (fecha `DV-67` para texturas).
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use render_core::scene::NormalConvention;
 
@@ -213,15 +213,15 @@ pub fn downscale_to_max_side(base: &CpuImage, max_side: u32, kind: MipKind) -> C
     if max_side == 0 || base.width == 0 || base.height == 0 || (base.width <= max_side && base.height <= max_side) {
         return base.clone();
     }
-    let mut current = base.clone();
+    let mut current = std::borrow::Cow::Borrowed(base);
     while (current.width / 2).max(1) >= max_side || (current.height / 2).max(1) >= max_side {
         if current.width <= max_side && current.height <= max_side {
             break;
         }
-        current = downsample(&current, kind);
+        current = std::borrow::Cow::Owned(downsample(&current, kind));
     }
     if current.width <= max_side && current.height <= max_side {
-        return current;
+        return current.into_owned();
     }
     let (tw, th) = if current.width >= current.height {
         let th = ((u64::from(current.height) * u64::from(max_side)) / u64::from(current.width)).max(1) as u32;
@@ -260,21 +260,28 @@ pub fn downscale_to_max_side(base: &CpuImage, max_side: u32, kind: MipKind) -> C
 /// Cadeia de mips; o nível 0 é cópia da base e a cadeia termina em 1×1.
 #[must_use]
 pub fn mip_chain(base: &CpuImage, kind: MipKind) -> Vec<CpuImage> {
-    let mut chain = vec![base.clone()];
-    if base.width == 0 || base.height == 0 {
-        return chain;
-    }
+    mip_chain_owned(base.clone(), kind)
+}
+
+/// Como [`mip_chain`], com a base movida para o nível 0 (sem cópia).
+#[must_use]
+pub fn mip_chain_owned(base: CpuImage, kind: MipKind) -> Vec<CpuImage> {
     let target_cov = match kind {
-        MipKind::SrgbAlphaCoverage { cutoff } => alpha_coverage_fraction(base, cutoff),
+        MipKind::SrgbAlphaCoverage { cutoff } => alpha_coverage_fraction(&base, cutoff),
         _ => None,
     };
-    let mut current = base.clone();
-    while current.width > 1 || current.height > 1 {
-        current = downsample(&current, kind);
-        if let (MipKind::SrgbAlphaCoverage { cutoff }, Some(target)) = (kind, target_cov) {
-            rescale_alpha_to_coverage(&mut current, cutoff, target);
+    let vazia = base.width == 0 || base.height == 0;
+    let mut chain = vec![base];
+    while !vazia {
+        let last = &chain[chain.len() - 1];
+        if last.width <= 1 && last.height <= 1 {
+            break;
         }
-        chain.push(current.clone());
+        let mut next = downsample(last, kind);
+        if let (MipKind::SrgbAlphaCoverage { cutoff }, Some(target)) = (kind, target_cov) {
+            rescale_alpha_to_coverage(&mut next, cutoff, target);
+        }
+        chain.push(next);
     }
     chain
 }
@@ -296,15 +303,19 @@ fn rescale_alpha_to_coverage(image: &mut CpuImage, cutoff: f32, target_frac: f32
         return;
     }
     let thresh = (cutoff.clamp(0.0, 1.0) * BYTE_MAX).round();
+    // A cobertura só depende de quantos texels há de cada alfa: a busca lê o histograma, não a imagem.
+    let mut histogram = [0_usize; 256];
+    for px in image.rgba.chunks_exact(4) {
+        histogram[usize::from(px[3])] += 1;
+    }
     let mut lo = 0.1_f32;
     let mut hi = 4.0_f32;
     for _ in 0..10 {
         let mid = 0.5 * (lo + hi);
-        let covered = image
-            .rgba
-            .chunks_exact(4)
-            .filter(|px| (f32::from(px[3]) * mid).min(BYTE_MAX) >= thresh)
-            .count();
+        let covered: usize = (0..=u8::MAX)
+            .filter(|&alpha| (f32::from(alpha) * mid).min(BYTE_MAX) >= thresh)
+            .map(|alpha| histogram[usize::from(alpha)])
+            .sum();
         let frac = covered as f32 / total as f32;
         if frac < target_frac {
             lo = mid;
@@ -387,9 +398,63 @@ fn mip_normal(samples: &[[u8; 4]; 4]) -> [u8; 4] {
 
 fn mean_srgb_channel(samples: &[[u8; 4]; 4], channel: usize) -> u8 {
     // spec: SPEC-COLOR-MANAGEMENT §7.3 (média de 4 amostras em linear)
-    let linear = samples.iter().map(|sample| srgb_to_linear(f32::from(sample[channel]) / BYTE_MAX)).sum::<f32>() / 4.0;
-    let encoded = linear_to_srgb(linear);
-    (encoded * BYTE_MAX).round().clamp(0.0, BYTE_MAX) as u8
+    let tables = &*SRGB_TABLES;
+    let linear = samples.iter().map(|sample| tables.decode[usize::from(sample[channel])]).sum::<f32>() / 4.0;
+    tables.encode(linear)
+}
+
+/// Divisões de `[0, 1]` no índice de partida da codificação sRGB (cada uma cobre no máximo um byte).
+const SRGB_ENCODE_BINS: usize = 4096;
+
+/// EOTF e OETF sRGB de 8 bits tabeladas. O resultado é o mesmo byte das fórmulas exatas: a
+/// decodificação guarda os 256 valores e a codificação guarda, para cada byte, o menor `f32` que
+/// arredonda para ele.
+struct SrgbTables {
+    decode: [f32; 256],
+    /// `threshold[b]` = menor linear cujo byte codificado é `>= b`.
+    threshold: [f32; 256],
+    /// Byte do início de cada divisão de `[0, 1]`.
+    start: Vec<u8>,
+}
+
+static SRGB_TABLES: LazyLock<SrgbTables> = LazyLock::new(SrgbTables::new);
+
+/// Byte sRGB de um valor linear pela OETF exata.
+fn encode_srgb_exact(linear: f32) -> u8 {
+    (linear_to_srgb(linear) * BYTE_MAX).round().clamp(0.0, BYTE_MAX) as u8
+}
+
+impl SrgbTables {
+    fn new() -> Self {
+        let decode = std::array::from_fn(|byte| srgb_to_linear(byte as f32 / BYTE_MAX));
+        // Bissecção nos bits: `f32` positivos têm a mesma ordem dos seus bits.
+        let threshold = std::array::from_fn(|byte| {
+            let (mut lo, mut hi) = (0_u32, 1.0_f32.to_bits());
+            while lo < hi {
+                let mid = lo + (hi - lo) / 2;
+                if usize::from(encode_srgb_exact(f32::from_bits(mid))) >= byte {
+                    hi = mid;
+                } else {
+                    lo = mid + 1;
+                }
+            }
+            f32::from_bits(lo)
+        });
+        let start = (0..=SRGB_ENCODE_BINS)
+            .map(|bin| encode_srgb_exact(bin as f32 / SRGB_ENCODE_BINS as f32))
+            .collect();
+        Self { decode, threshold, start }
+    }
+
+    /// Byte sRGB de `linear` em `[0, 1]` (média de valores decodificados).
+    #[inline]
+    fn encode(&self, linear: f32) -> u8 {
+        let mut byte = self.start[(linear * SRGB_ENCODE_BINS as f32) as usize];
+        while byte < u8::MAX && linear >= self.threshold[usize::from(byte) + 1] {
+            byte += 1;
+        }
+        byte
+    }
 }
 
 fn mean_channel(samples: &[[u8; 4]; 4], channel: usize) -> u8 {
@@ -485,6 +550,12 @@ impl TextureCache {
         });
         self.bytes = self.bytes.saturating_sub(removed_bytes);
         removed_count
+    }
+
+    /// `true` se a chave está residente (não conta como uso).
+    #[must_use]
+    pub fn contains(&self, key: &str) -> bool {
+        self.entries.contains_key(key)
     }
 
     /// Busca e marca a cadeia como usada agora.
@@ -846,5 +917,57 @@ mod tests {
         let cov2 = alpha_coverage_fraction(&chain[2], 0.5).unwrap();
         assert!((cov1 - cov0).abs() <= 0.08, "cov0={cov0}, cov1={cov1}");
         assert!((cov2 - cov0).abs() <= 0.12, "cov0={cov0}, cov2={cov2}");
+    }
+
+    /// Imagem pseudoaleatória determinística.
+    fn ruido(width: u32, height: u32) -> CpuImage {
+        let mut x = 0x9e37_79b9_u32;
+        let rgba = (0..width * height * 4)
+            .map(|_| {
+                x ^= x << 13;
+                x ^= x >> 17;
+                x ^= x << 5;
+                (x >> 24) as u8
+            })
+            .collect();
+        CpuImage { width, height, rgba }
+    }
+
+    #[test]
+    fn codificacao_srgb_tabelada_da_o_mesmo_byte_da_formula() {
+        let t = &*SRGB_TABLES;
+        for byte in 0..=u8::MAX {
+            assert_eq!(t.decode[usize::from(byte)].to_bits(), srgb_to_linear(f32::from(byte) / BYTE_MAX).to_bits());
+            // Em volta de cada limiar, onde uma fórmula não monótona apareceria.
+            let centro = t.threshold[usize::from(byte)].to_bits();
+            for bits in centro.saturating_sub(3000)..=(centro + 3000).min(1.0_f32.to_bits()) {
+                let v = f32::from_bits(bits);
+                assert_eq!(t.encode(v), encode_srgb_exact(v), "linear {v}");
+            }
+        }
+        for i in 0..=1_000_000_u32 {
+            let v = i as f32 / 1_000_000.0;
+            assert_eq!(t.encode(v), encode_srgb_exact(v), "linear {v}");
+        }
+    }
+
+    #[test]
+    fn mips_srgb_iguais_aos_da_formula_direta() {
+        let base = ruido(64, 48);
+        let direto = |s: &[[u8; 4]; 4], c: usize| {
+            encode_srgb_exact(s.iter().map(|p| srgb_to_linear(f32::from(p[c]) / BYTE_MAX)).sum::<f32>() / 4.0)
+        };
+        let nivel = &mip_chain(&base, MipKind::SrgbColor)[1];
+        for y in 0..24 {
+            for x in 0..32 {
+                let s = [
+                    texel(&base, 2 * x, 2 * y),
+                    texel(&base, 2 * x + 1, 2 * y),
+                    texel(&base, 2 * x, 2 * y + 1),
+                    texel(&base, 2 * x + 1, 2 * y + 1),
+                ];
+                assert_eq!(texel(nivel, x, y)[..3], [direto(&s, 0), direto(&s, 1), direto(&s, 2)]);
+            }
+        }
     }
 }

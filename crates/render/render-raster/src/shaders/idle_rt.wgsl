@@ -23,7 +23,7 @@ const IDLE_GLASS_RAYS: u32 = 2u;
 // fica e o pixel para de traçar.
 const IDLE_FILL_SLOTS: u32 = 3u;
 const IDLE_FILL_SLOT_WORDS: u32 = 4u;
-// Memória esparsa: só os pixels que traçam (peças finas) ocupam registro; 1 registro a cada 4 pixels.
+// Memória esparsa: só os pixels que traçam (peças finas) ocupam registro; 1 registro a cada 2 pixels.
 const IDLE_FILL_RECORD_WORDS: u32 = 1u + IDLE_FILL_SLOTS * IDLE_FILL_SLOT_WORDS;
 const IDLE_FILL_PIXELS_PER_RECORD: u32 = 2u;
 const IDLE_FILL_PROBES: u32 = 16u;

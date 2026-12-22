@@ -536,8 +536,13 @@ fn fs_tonemap(in: VsOut) -> @location(0) vec4<f32> {
                         detail_out = detail * (1.0 + 0.12 * hl_compress);
                     } else {
                         let d_diff = detail / (1.0 + detail * 0.72 * hl_compress);
+                        // Junto a arestas escuras contra o céu claro, `base_peak` cai pela média
+                        // borrada; sem este teto o detalhe positivo gerava halo acima do céu plano.
+                        let flat_ex = max(log_p - knee, 0.0);
+                        let flat_out = knee + flat_ex / (1.0 + flat_ex / headroom);
+                        let d_diff_clamped = select(d_diff, min(d_diff, max(flat_out - base_out, 0.0)), log_p > knee);
                         let t_em = smoothstep(2.0, 3.2, detail);
-                        detail_out = mix(d_diff, min(detail, 3.8), t_em);
+                        detail_out = mix(d_diff_clamped, min(detail, 3.8), t_em);
                     }
                     let gain_hl = clamp(exp2((base_out + detail_out) - log_p), 0.02, 1.0);
                     color *= mix(1.0, gain_hl, region_gate);

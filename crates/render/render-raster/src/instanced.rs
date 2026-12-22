@@ -696,6 +696,12 @@ impl InstancedRenderer {
             let mut materials = vec![MaterialEntry::plain(MaterialGpu::neutral(), false)];
             let mut lookup: HashMap<String, (u32, bool, bool, bool)> = HashMap::new();
             let mut entries = HashMap::with_capacity(plan.len());
+            let cached = &self.cached_material_entries;
+            uploader.prepare_chains(
+                plan.iter()
+                    .filter(|item| cached.get(&item.material.id).is_none_or(|(signature, _)| *signature != item.signature))
+                    .map(|item| (item.material, item.max_side_cap)),
+            );
             for item in &plan {
                 // Só o material novo ou alterado volta a resolver texturas; os demais saem do cache.
                 let mut entry = match self.cached_material_entries.remove(&item.material.id) {
@@ -720,6 +726,7 @@ impl InstancedRenderer {
                 entries.insert(item.material.id.clone(), (item.signature, entry.clone()));
                 materials.push(entry);
             }
+            uploader.finish_chains();
             self.cached_material_entries = entries;
             self.cached_material_set = Some(Arc::new(pipelines.material_set(gpu, &materials)));
             self.cached_material_lookup = lookup;
