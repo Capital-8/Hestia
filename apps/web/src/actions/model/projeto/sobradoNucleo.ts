@@ -127,8 +127,7 @@ function recuarQuartos(m: Montagem): boolean {
     if (fundoRestante < 2.75 || frente.some((r) => r.y1 - corte < 0.05) || area(c.rets) - corte * largura < AREA_MIN_QUARTO) return false;
     const chave = `varanda_${c.chave}`;
     // O nome não repete o do quarto: ela é área aberta, não dormitório.
-    const outras = m.comodos.filter((x) => x.nome.startsWith('Varanda da Frente')).length;
-    const sacada = m.add(chave, outras ? `Varanda da Frente ${outras + 1}` : 'Varanda da Frente', 'varanda', ...frente.map((r) => ret(r.x0, 0, r.x1, corte)));
+    const sacada = m.add(chave, 'Varanda da Frente', 'varanda', ...frente.map((r) => ret(r.x0, 0, r.x1, corte)));
     // A sacada da frente que já abria para o quarto passa a fazer parte desta: recuado, ele não a alcançaria.
     for (const antiga of m.ligacoes.filter((l) => l.a === c.chave && (l.b === 'varanda_pe' || l.b === 'varanda_banho')).map((l) => l.b)) {
       sacada.rets.push(...m.comodos.find((x) => x.chave === antiga)!.rets);
@@ -139,6 +138,8 @@ function recuarQuartos(m: Montagem): boolean {
     m.liga(c.chave, chave, 'correr');
     m.liga(chave, 'exterior', 'aberta');
   }
+  const daFrente = m.comodos.filter((c) => c.nome === 'Varanda da Frente');
+  if (daFrente.length > 1) daFrente.forEach((c, k) => (c.nome = `Varanda da Frente ${k + 1}`));
   return true;
 }
 
