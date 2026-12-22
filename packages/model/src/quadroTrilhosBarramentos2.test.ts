@@ -4,6 +4,7 @@ import {
   ID_QUADRO_ELETRICO,
   ProjectStore,
   barramentoPadraoNoLado,
+  barramentosPadraoNovosDoQuadro,
   barramentosDoQuadro,
   comprimentoDoBarramentoMm,
   createEmptyProject,
@@ -137,7 +138,8 @@ describe('trilhos distribuídos na altura útil e posição editável', () => {
     const custom = [{ ...legado[0]!, z: 250 }, { ...legado[1]!, z: 140 }];
     const { p: p2 } = projetoCom({ trilhosQuadro: custom }, { modulosDIN: 24 });
     const migrado2 = migrateProject(JSON.parse(JSON.stringify(p2)));
-    expect((migrado2.elements.qd as Component).trilhosQuadro).toEqual(custom);
+    // Ajustado à mão: recentralizado na caixa nova (346 x 436), com o mesmo afastamento entre fileiras.
+    expect((migrado2.elements.qd as Component).trilhosQuadro).toEqual(custom.map((t) => ({ ...t, z: t.z + 38, recuoEsquerdo: 65, recuoDireito: 65 })));
   });
 });
 
@@ -266,7 +268,7 @@ describe('lista de barramentos por lado, tipo, cor e terminais', () => {
 });
 
 describe('conversão de projetos antigos e ligações pela lista', () => {
-  it('sem lista converte na leitura em 1 neutro + 1 terra nas posições antigas, sem perder ligações', () => {
+  it('sem lista converte na leitura em 1 neutro + 1 terra da caixa, sem perder ligações', () => {
     const { p } = projetoCom({}, { modulosDIN: 24 }, [modulo('m1', { circuitoId: 'c1' })]);
     // Ligação antiga de módulo (persistida sem barras) e id legado de barramento para conferir reescrita.
     p.elements.qd = {
@@ -277,10 +279,8 @@ describe('conversão de projetos antigos e ligações pela lista', () => {
     } as Component;
     const migrado = migrateProject(JSON.parse(JSON.stringify(p)));
     const c = migrado.elements.qd as Component;
-    // 24 DIN: L=330, A=360, 2 trilhos -> barraLargura 129, 10 terminais, z=75, xN=96.5, xT=233.5.
-    expect(c.barramentosQuadro).toHaveLength(2);
-    expect(c.barramentosQuadro![0]).toMatchObject({ funcao: 'neutro', terminais: 10, xMm: 96.5, zMm: 75, lado: 'livre' });
-    expect(c.barramentosQuadro![1]).toMatchObject({ funcao: 'terra', terminais: 10, xMm: 233.5, zMm: 75, lado: 'livre' });
+    // Sem L/A próprios, o quadro adota a caixa atual com os barramentos do quadro novo.
+    expect(c.barramentosQuadro).toEqual(barramentosPadraoNovosDoQuadro(dimensoesBasicasDoQuadro(migrado, c)));
     expect(c.ligacoesQuadro).toEqual([{ id: 'l1', origem: 'entrada_geral', destino: 'borne_entrada_m1', tipo: 'fase', secaoMm2: 1.5 }]);
 
     // Projeto da ficha anterior (com lista e links bar_): troca para bus_ sem perder as ligações.

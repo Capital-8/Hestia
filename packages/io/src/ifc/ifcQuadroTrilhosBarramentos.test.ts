@@ -73,8 +73,7 @@ describe('IFC do quadro: trilhos distribuídos e barramentos da lista', () => {
   });
 
   /*
-   * Sem L nem A o quadro segue a tabela do tamanho; trilhos que são a distribuição automática da tabela anterior
-   * acompanham a caixa nova. Vale igual ao abrir o arquivo próprio: o IFC não muda nada por conta dele.
+   * Sem L nem A o quadro segue a tabela do tamanho; trilhos e barramentos acompanham a caixa nova. Vale igual ao abrir o arquivo próprio: o IFC não muda nada por conta dele.
    */
   it('quadro antigo sem medidas: o IFC lê os mesmos trilhos que a abertura do projeto', () => {
     const antigo = projeto(true, {});
@@ -82,14 +81,14 @@ describe('IFC do quadro: trilhos distribuídos e barramentos da lista', () => {
     const lido = importIfc(exportIfc(antigo, EMPTY, { timestamp: TS })).project.elements.qd as Component;
     expect(aberto.trilhosQuadro!.map((t) => [t.z, t.recuoEsquerdo])).toEqual([[293, 65], [143, 65]]);
     expect(lido.trilhosQuadro).toEqual(aberto.trilhosQuadro);
-    expect(lido.barramentosQuadro).toEqual(BARRAS);
+    expect(lido.barramentosQuadro).toEqual(aberto.barramentosQuadro);
   });
 
-  it('quadro sem medidas com trilhos movidos à mão: ficam onde estavam', () => {
+  it('quadro sem medidas com trilhos movidos à mão: são recentralizados uma vez só', () => {
     const movido = projeto(true, {});
     const c = movido.elements.qd as Component;
     c.trilhosQuadro = TRILHOS.map((t, i) => ({ ...t, z: 300 - i * 180 }));
     const lido = importIfc(exportIfc(movido, EMPTY, { timestamp: TS })).project.elements.qd as Component;
-    expect(lido.trilhosQuadro).toEqual(c.trilhosQuadro);
+    expect(lido.trilhosQuadro).toEqual(c.trilhosQuadro.map((t) => ({ ...t, z: t.z + 38, recuoEsquerdo: 65, recuoDireito: 65 })));
   });
 });

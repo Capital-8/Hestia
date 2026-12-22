@@ -1,10 +1,7 @@
 import type { Component, Project } from './types.ts';
 import type { Familia } from './familia/tipos.ts';
-import {
-  DIMENSOES_TIPICAS_ANTERIORES_QUADRO,
-  dimensoesTipicasQuadro,
-  type ModuloQuadro,
-} from './quadroModulos.ts';
+import type { ModuloQuadro } from './quadroModulos.ts';
+import { adotarCaixaAtualDoQuadro, dimensoesDaTabelaAnterior } from './quadroTamanhoNovo.ts';
 import type {
   BarramentoQuadro,
   CoresLigacoesQuadro,
@@ -374,29 +371,6 @@ export function ligarQuadroAutomaticamente(
 }
 
 /**
- * Quem não escolheu L nem A à mão e está na medida de tabela atual foi gravado na tabela anterior: devolve as medidas
- * daquela tabela, para reconhecer o que foi gravado sozinho nela (null quando a medida é própria da instância).
- */
-function dimensoesDaTabelaAnterior(c: Component, dim: ReturnType<typeof dimensoesBasicasDoQuadro>): ReturnType<typeof dimensoesBasicasDoQuadro> | null {
-  if (c.values?.L !== undefined || c.values?.A !== undefined) return null;
-  const antes = DIMENSOES_TIPICAS_ANTERIORES_QUADRO[dim.modulosDIN];
-  const atual = dimensoesTipicasQuadro(dim.modulosDIN, dim.montagem);
-  if (!antes || dim.L !== atual.L || dim.A !== atual.A) return null;
-  return { ...dim, L: antes.L, A: antes.A };
-}
-
-/** Os trilhos gravados são os que o quadro novo recebia sozinho nestas medidas (ou o layout antigo delas)? */
-function trilhosSaoPadraoDe(trilhos: readonly TrilhoQuadro[], dim: ReturnType<typeof dimensoesBasicasDoQuadro>): boolean {
-  if (trilhosSaoLayoutLegado(trilhos, dim)) return true;
-  const padrao = trilhosDistribuidosDoQuadro(dim);
-  return trilhos.length === padrao.length && trilhos.every((t, i) => {
-    const q = padrao[i]!;
-    return t.id === q.id && Math.abs(t.z - q.z) < 1e-6 && Math.abs(t.recuoEsquerdo - q.recuoEsquerdo) < 1e-6
-      && Math.abs(t.recuoDireito - q.recuoDireito) < 1e-6 && t.comprimentoModulos === q.comprimentoModulos;
-  });
-}
-
-/**
  * Migração por leitura (0.3.1, sem bump de esquema): quadros antigos sem `trilhosQuadro` (ou ainda no layout antigo
  * colado no alto) recebem os trilhos distribuídos na altura útil da caixa; sem `barramentosQuadro` recebem 1 neutro
  * e 1 terra nas posições antigas, e os ids legados `bar_` das ligações passam para `bus_`. Sem perda de módulos,
@@ -415,14 +389,15 @@ export function normalizarInteriorDosQuadros(p: Project): Project {
     let next = el;
     const dim = dimensoesBasicasDoQuadro(p, el);
     const anterior = dimensoesDaTabelaAnterior(el, dim);
+    if (anterior !== null) next = adotarCaixaAtualDoQuadro(el, dim, anterior);
     if (next.trilhosQuadro === undefined) {
       next = { ...next, trilhosQuadro: trilhosDistribuidosDoQuadro(dim) };
-    } else if (trilhosSaoLayoutLegado(next.trilhosQuadro, dim) || (anterior !== null && trilhosSaoPadraoDe(next.trilhosQuadro, anterior))) {
+    } else if (anterior === null && trilhosSaoLayoutLegado(next.trilhosQuadro, dim)) {
       next = { ...next, trilhosQuadro: trilhosDistribuidosDoQuadro(dim) };
     }
     if (next.barramentosQuadro === undefined) {
       const trilhosCount = next.trilhosQuadro?.length ?? dim.trilhos;
-      next = { ...next, barramentosQuadro: barramentosPadraoLegado(anterior ?? dim, trilhosCount) };
+      next = { ...next, barramentosQuadro: barramentosPadraoLegado(dim, trilhosCount) };
     } else if (Array.isArray(next.barramentosQuadro)) {
       const normal = normalizarBarramentosParaLeitura(next.barramentosQuadro);
       if (normal.mudou) next = { ...next, barramentosQuadro: normal.barramentos };
