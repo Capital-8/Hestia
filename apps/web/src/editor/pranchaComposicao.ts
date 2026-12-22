@@ -9,7 +9,6 @@ import {
   newViewportId,
   projectSheets,
   sheetOf,
-  SHEET_PAPER_MM,
   type ElementoEstrutural,
   type Id,
   type Project,
@@ -129,8 +128,6 @@ const FOLHAS_REDUZIDAS: readonly { size: SheetSize; orientation: SheetOrientatio
   { size: 'A2', orientation: 'portrait' },
 ];
 
-const areaDaFolha = (f: Pick<FolhaPlanejada, 'size'>): number => SHEET_PAPER_MM[f.size].w * SHEET_PAPER_MM[f.size].h;
-
 /** A menor folha em que as vistas de uma folha grande cabem sozinhas; `null` quando precisam dela inteira. */
 function reduzirFolha(
   project: Project,
@@ -156,7 +153,10 @@ function tentarDistribuir(project: Project, sheet: Sheet, vistas: readonly Vista
   }
 }
 
-/** Folhas novas no formato do molde que gastam menos papel entre as larguras de bloco, cada uma já reduzida. */
+/**
+ * Folhas novas no formato do molde, uma de cada vez: entra a largura de bloco que põe mais vistas na folha (no empate,
+ * a primeira da lista). `null` quando alguma vista não cabe no formato.
+ */
 function folhasNovas(
   project: Project,
   molde: Sheet,
@@ -164,22 +164,22 @@ function folhasNovas(
   fontes: ReadonlyMap<string, SheetViewSource>,
   reduzir: boolean,
 ): FolhaPlanejada[] | null {
-  let melhor: FolhaPlanejada[] | null = null;
-  let menorArea = Infinity;
-  for (const largura of LARGURAS_DA_PECA_MM) {
-    const d = tentarDistribuir(project, molde, vistas, largura);
-    if (!d) continue;
-    const folhas = d.folhas.map((f) => {
-      const ids = new Set(f.vistas.map((v) => v.id));
-      return (reduzir ? reduzirFolha(project, molde, vistas.filter((v) => ids.has(v.id)), fontes) : null) ?? { size: molde.size, orientation: molde.orientation, viewports: viewportsDe(f, fontes) };
-    });
-    const area = folhas.reduce((s, f) => s + areaDaFolha(f), 0);
-    if (area < menorArea) {
-      menorArea = area;
-      melhor = folhas;
+  const folhas: FolhaPlanejada[] = [];
+  let faltam = vistas;
+  while (faltam.length > 0) {
+    let cheia: FolhaDistribuida | null = null;
+    for (const largura of LARGURAS_DA_PECA_MM) {
+      const primeira = tentarDistribuir(project, molde, faltam, largura)?.folhas[0];
+      if (primeira && (!cheia || primeira.vistas.length > cheia.vistas.length)) cheia = primeira;
+      if (cheia?.vistas.length === faltam.length) break;
     }
+    if (!cheia) return null;
+    const ids = new Set(cheia.vistas.map((v) => v.id));
+    const reduzida = reduzir ? reduzirFolha(project, molde, faltam.filter((v) => ids.has(v.id)), fontes) : null;
+    folhas.push(reduzida ?? { size: molde.size, orientation: molde.orientation, viewports: viewportsDe(cheia, fontes) });
+    faltam = faltam.filter((v) => !ids.has(v.id));
   }
-  return melhor;
+  return folhas;
 }
 
 export interface DestinoDaPrancha {

@@ -25,6 +25,7 @@ import {
   type Sheet,
   makeBeam,
   view3dOf,
+  columnElevationSpan,
   makeColumn,
   makeFooting,
   makePile,
@@ -33,6 +34,7 @@ import {
   serializeProject,
   type ArmaduraDef,
   type BeamType,
+  type Column,
   type ColumnType,
   type Command,
   type FootingType,
@@ -43,7 +45,7 @@ import {
 
 import { criarPranchaDetalhamento } from '../../apps/web/src/editor/pranchaDetalhamento.ts';
 import { colocarTabelaFerrosNaPrancha } from '../../apps/web/src/editor/tabelaFerrosSheet.ts';
-import { levelBox } from '@hestia/render';
+import { levelBox, pilhaDoPilar } from '@hestia/render';
 import { newSheet } from '../../apps/web/src/editor/sheetActions.ts';
 import { insertViewsWithMode } from '../../apps/web/src/editor/sheetInsertPreview.ts';
 
@@ -310,7 +312,7 @@ export function gerarEstrutura(base: Project): ResultadoEstrutura {
   // plantas de formas (disciplina de estrutura)
   const plantas: Array<[string, string, string]> = [['pv_est_fund', T, 'Fundação e baldrames'], ['pv_est_sup', S, 'Formas do pavimento superior'], ['pv_est_cob', C, 'Formas da cobertura']];
   for (const [id, levelId, name] of plantas) {
-    const ocultas = ['component', 'room', 'plumbingFixture', 'electricalFixture', 'mechanicalEquipment', 'stair', 'railing', 'vegetacao', 'pool', 'ramp', 'site', 'lot', 'floor', 'ceiling', 'brise', 'mass', 'slab'];
+    const ocultas = ['wall', 'door', 'window', 'roof', 'component', 'room', 'plumbingFixture', 'electricalFixture', 'mechanicalEquipment', 'stair', 'railing', 'vegetacao', 'pool', 'ramp', 'site', 'lot', 'floor', 'ceiling', 'brise', 'mass', 'slab'];
     exec({ type: 'addPlanView', plan: { id, levelId, name, discipline: 'estrutura', hidden: { categories: ocultas } } as never }, id);
     exec({ type: 'setPlanGraphics', planId: id, patch: { scale: 50 } as never }, `${id} escala`);
   }
@@ -325,11 +327,27 @@ export function gerarEstrutura(base: Project): ResultadoEstrutura {
   for (const [id, levelId] of plantas) {
     const plan = (store.project.planViews ?? []).find((x) => x.id === id);
     if (!plan) continue;
-    exec({ type: 'updatePlanView', id, patch: { hidden: { ...plan.hidden, elements: cortes } } } as Command, `${id} sem cortes`);
-    const nivelDosPilares = levelId === S ? T : levelId === C ? S : T;
+    const separadores = (store.project.levels.find((l) => l.id === levelId)!.roomSeparators ?? []).map((r) => r.id);
+    exec({ type: 'updatePlanView', id, patch: { hidden: { ...plan.hidden, elements: [...cortes, ...separadores] } } } as Command, `${id} sem cortes`);
+    // os pilares que a planta desenha (os que chegam de baixo e os que nascem no nível), sempre com a marca do
+    // primeiro lance, que é o nome do pilar no detalhamento
+    const lugar = (q: { x: number; y: number }): string => `${q.x.toFixed(2)};${q.y.toFixed(2)}`;
+    const elevacao = store.project.levels.find((l) => l.id === levelId)!.elevation;
+    const porLugar = new Map<string, Column>();
+    for (const e of Object.values(store.project.elements)) {
+      if (e.kind !== 'column') continue;
+      const { z0, z1 } = columnElevationSpan(store.project, e);
+      const chega = e.levelId !== levelId && z0 < elevacao - 0.01 && z1 >= elevacao - 0.75;
+      if (chega || (e.levelId === levelId && !porLugar.has(lugar(e.at)))) porLugar.set(lugar(e.at), e);
+    }
+    const pilaresDaPlanta = [...porLugar.values()];
     for (const e of Object.values(store.project.elements)) {
       let at: { x: number; y: number } | null = null;
-      if (e.kind === 'column' && e.levelId === nivelDosPilares) at = { x: e.at.x + 0.3, y: e.at.y + 0.28 };
+      let hostId = e.id;
+      if (e.kind === 'column' && pilaresDaPlanta.includes(e)) {
+        at = { x: e.at.x + 0.3, y: e.at.y + 0.28 };
+        hostId = pilhaDoPilar(store.project, e)[0]!.coluna.id;
+      }
       else if (e.kind === 'footing' && e.levelId === levelId) at = { x: e.at.x - 0.45, y: e.at.y - 0.4 };
       else if (e.kind === 'beam' && e.levelId === levelId) {
         // a marca vai no meio do maior trecho livre entre os pilares que a viga cruza, para não cair sobre eles
@@ -358,13 +376,13 @@ export function gerarEstrutura(base: Project): ResultadoEstrutura {
         at = { x: e.boundary.reduce((a, q) => a + q.x, 0) / e.boundary.length, y: e.boundary.reduce((a, q) => a + q.y, 0) / e.boundary.length };
       }
       if (!at) continue;
-      const item: ElementTag = { id: `tag_${id}_${e.id}`, hostId: e.id, at, property: 'mark', familyId: e.kind === 'beam' ? 'tagfam_est_viga' : 'tagfam_est_peca', orientation: e.kind === 'beam' && Math.abs(e.b.x - e.a.x) < Math.abs(e.b.y - e.a.y) ? 'vertical' : 'horizontal', leader: false };
+      const item: ElementTag = { id: `tag_${id}_${e.id}`, hostId, at, property: 'mark', familyId: e.kind === 'beam' ? 'tagfam_est_viga' : 'tagfam_est_peca', orientation: e.kind === 'beam' && Math.abs(e.b.x - e.a.x) < Math.abs(e.b.y - e.a.y) ? 'vertical' : 'horizontal', leader: false };
       exec({ type: 'addTag', levelId, planId: id, item } as Command, `marca ${e.id} em ${id}`);
     }
     // eixos: onde há pilar ou ponta de viga; uma cota por vão embaixo e à esquerda, e a total por fora
     const pontos: { x: number; y: number }[] = [];
     for (const e of Object.values(store.project.elements)) {
-      if (e.kind === 'column' && e.levelId === nivelDosPilares) pontos.push(e.at);
+      if (e.kind === 'column' && pilaresDaPlanta.includes(e)) pontos.push(e.at);
       else if (e.kind === 'beam' && e.levelId === levelId) pontos.push(e.a, e.b);
       else if (e.kind === 'footing' && e.levelId === levelId) pontos.push(e.at);
     }
@@ -404,11 +422,11 @@ function quadroDaPlanta(p: Project, levelId: string, planId: string): { w: numbe
   const pontos: { x: number; y: number }[] = [];
   for (const e of Object.values(p.elements)) {
     if (!('levelId' in e) || e.levelId !== levelId) continue;
-    if (e.kind === 'beam' || e.kind === 'wall') pontos.push(e.a, e.b);
+    if (e.kind === 'beam') pontos.push(e.a, e.b);
     else if (e.kind === 'column') pontos.push(e.at);
     else if (e.kind === 'footing') pontos.push({ x: e.at.x - 0.9, y: e.at.y - 0.9 }, { x: e.at.x + 0.9, y: e.at.y + 0.9 });
     // a laje não é desenhada na forma: só a marca dela, no centro
-    else if (e.kind === 'slab' && e.boundary.length > 0) pontos.push({ x: e.boundary.reduce((s, q) => s + q.x, 0) / e.boundary.length, y: e.boundary.reduce((s, q) => s + q.y, 0) / e.boundary.length });
+    else if (e.kind === 'slab' && e.boundary.length > 0) pontos.push({ x: e.boundary.reduce((s, q) => s + q.x, 0) / e.boundary.length, y: e.boundary.reduce((s, q) => s + q.y, 0) / e.boundary.length - 0.3 });
   }
   for (const d of (p.planViews ?? []).find((v) => v.id === planId)?.annotations?.dimensions ?? []) {
     pontos.push({ x: d.a.x - 0.4, y: d.a.y - 0.4 }, d.b);
