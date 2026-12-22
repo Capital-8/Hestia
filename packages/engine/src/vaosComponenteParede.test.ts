@@ -43,8 +43,8 @@ describe('vão de componente hospedado: planta, corte, quantitativos e avisos', 
   });
 
   it('corte: o nicho aparece em seção (a parede perde 0,05 de profundidade x 0,10 m de altura)', () => {
-    const sem = computeSection(projeto(false).project, { a: { x: 2.025, y: -1 }, b: { x: 2.025, y: 4 }, depth: 5 }, ['lv_0']);
-    const com = computeSection(projeto(true).project, { a: { x: 2.025, y: -1 }, b: { x: 2.025, y: 4 }, depth: 5 }, ['lv_0']);
+    const sem = computeSection(projeto(false).project, { a: { x: 2, y: -1 }, b: { x: 2, y: 4 }, depth: 5 }, ['lv_0']);
+    const com = computeSection(projeto(true).project, { a: { x: 2, y: -1 }, b: { x: 2, y: 4 }, depth: 5 }, ['lv_0']);
     const areaCorte = (s: typeof sem) => s.cut.reduce((acc, r) => acc + multiArea(r.polygons), 0);
     expect(areaCorte(sem)).toBeCloseTo(4 * 0 + 0.184 * 3, 5);
     expect(areaCorte(sem) - areaCorte(com)).toBeCloseTo(0.05 * 0.1, 7);

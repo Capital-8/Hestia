@@ -21,8 +21,8 @@ describe('conjunto padrão do programa no painel: duplicar, editar, exportar e i
     expect(copia.origem).toBe('escritorio');
     expect(copia.id).toBe('minha_copia');
     expect(copia.escala).toBe('papel');
-    // 69 símbolos elétricos (58 + 11 das placas, tomadas e interruptores reais) + 6 do preventivo (extintores, hidrantes,
-    // avisador, bloco de emergência) em tamanho de papel.
+    // 71 símbolos elétricos (58 + 13 das placas, tomadas e interruptores reais, incluindo duplo e triplo) + 6 do
+    // preventivo (extintores, hidrantes, avisador, bloco de emergência) em tamanho de papel.
     expect(Object.keys(copia.desenhos)).toHaveLength(77);
     for (const chave of Object.keys(padrao.desenhos)) expect(copia.desenhos[chave], chave).toEqual(padrao.desenhos[chave]);
     expect(copia.desenhos.fam_refletor).not.toBe(padrao.desenhos.fam_refletor);
