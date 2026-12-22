@@ -271,7 +271,8 @@ export function corposDaFiacaoDoQuadro(
     acumulador.qtd += 1;
     // Ponteiras nas duas pontas: cilindro curto na direção do primeiro/último trecho.
     const ponteira = ponteiraEfetivaDoFio(fio, config);
-    const matP = materialDaPonteiraDoFio(ponteira.cor);
+    // Um condutor, uma cor de borne a borne: a ponteira acompanha o isolamento, salvo cor escolhida no próprio fio.
+    const matP = fio.ponteira?.cor !== undefined ? materialDaPonteiraDoFio(ponteira.cor) : material;
     const accP = pegar(ponteiras, matP, () => ({ acc: { posicoes: [], indices: [] }, qtd: 0 }));
     const p0 = rota.pontos[0]!;
     const p1 = rota.pontos[1]!;

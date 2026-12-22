@@ -16,7 +16,7 @@ function sala(): ProjectStore {
 
 function inserir(store: ProjectStore, familiaId: string, x: number): Component {
   iniciarInsercaoBloco(familiaId, 'clique', store);
-  moverInsercaoBloco({ x, y: 5.9 }, { pxPorM: 100, desligarSnap: false });
+  moverInsercaoBloco({ x, y: 5.9 }, { semEncaixe: false });
   const id = confirmarInsercaoBloco(false, store)!;
   const c = store.project.elements[id];
   if (!isComponent(c)) throw new Error('não inseriu');

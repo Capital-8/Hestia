@@ -44,6 +44,7 @@ export interface EntradaDasPontas {
 const BOCA_BAIXO_MM = 17;
 const BOCA_CIMA_MM = 17;
 const BOCA_LADO_MM = 17;
+const PROFUNDIDADES_NA_BOCA_MM = [6, 0, -6] as const;
 
 const SEM_DERIVACAO = new Set(['DR2P', 'DR4P', 'GERAL', 'SECCIONADOR', 'SECCIONADORA', 'DPS', 'CONTATOR', 'RELE', 'RELE_IMPULSO', 'RELE_DE_IMPULSO']);
 
@@ -229,12 +230,14 @@ export function pontasFisicasDaFiacao(e: EntradaDasPontas, c: Component, portas:
   // Onde entra cada condutor do alimentador: reto sobre o borne que alimenta; os demais ao lado, no mesmo toco.
   const alvoDoAlimentador = (v: Vaga): PontoLigacaoQuadro | undefined => doPonto(v.ponta === 'de' ? v.fio.para : v.fio.de);
   const xAlimentador = new Map<Vaga, number>();
+  const soltasEmOrdem: Vaga[] = [];
   if (alimentacao.length > 0) {
     for (const v of alimentacao) {
       const t = alvoDoAlimentador(v);
       if (t && t.id.startsWith('borne_entrada_')) xAlimentador.set(v, t.posicao[0]);
     }
     const soltas = alimentacao.filter((v) => !xAlimentador.has(v)).sort((a, b) => a.outroX - b.outroX || a.fio.id.localeCompare(b.fio.id));
+    soltasEmOrdem.push(...soltas);
     const diretos = [...xAlimentador.values()];
     const esquerda = diretos.length > 0 ? Math.min(...diretos) : L / 2;
     const direita = diretos.length > 0 ? Math.max(...diretos) : L / 2 - 7;
@@ -292,7 +295,8 @@ export function pontasFisicasDaFiacao(e: EntradaDasPontas, c: Component, portas:
       const logico = doPonto(v.ponta === 'de' ? v.fio.de : v.fio.para);
       pontos.set(v.id, {
         id: v.id,
-        posicao: [horizontal ? s : porta.x, logico?.posicao[1] ?? 40, horizontal ? porta.z : s],
+        // Vizinhos na boca em profundidades alternadas: os lugares são mais juntos que a espessura dos condutores.
+        posicao: [horizontal ? s : porta.x, (logico?.posicao[1] ?? 40) + PROFUNDIDADES_NA_BOCA_MM[i % 3]!, horizontal ? porta.z : s],
         fuga: FUGA[porta.face],
         meiaJanela: passo * 0.35,
       });
@@ -315,7 +319,8 @@ export function pontasFisicasDaFiacao(e: EntradaDasPontas, c: Component, portas:
       const t = alvoDoAlimentador(v);
       pontos.set(v.id, {
         id: v.id,
-        posicao: [x, t?.id.startsWith('borne_entrada_') ? t.posicao[1] : logico?.posicao[1] ?? 40, A - BOCA_CIMA_MM],
+        // Os que entram ao lado dos diretos (neutro e terra, grossos) passam um à frente e outro atrás.
+        posicao: [x, t?.id.startsWith('borne_entrada_') ? t.posicao[1] : (logico?.posicao[1] ?? 40) + (soltasEmOrdem.indexOf(v) % 2 === 0 ? -6 : 6), A - BOCA_CIMA_MM],
         fuga: FUGA.cima,
         meiaJanela: t?.id.startsWith('borne_entrada_') ? 6 : 2,
       });
