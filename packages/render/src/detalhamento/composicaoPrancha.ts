@@ -16,6 +16,7 @@ import { detalharLaje } from './laje.ts';
 import { detalharArmacaoDoNivel } from './lajeNivel.ts';
 import { ajustesDePenas, aplicarPenas } from './penas.ts';
 import { detalharPilar } from './pilar.ts';
+import { quadroDoPilar } from './resumos.ts';
 import { detalharSapata } from './sapata.ts';
 import type { DesenhoDetalhe, DetalheElemento, OpcoesDetalhe } from './tipos.ts';
 import { detalharViga } from './viga.ts';
@@ -107,7 +108,10 @@ export function desenhosDaVista(project: Project, fonte: FonteDaPrancha, lang: L
     ? ganchosGerais(project, lang)
     : nivel
       ? (isSlab(e) ? detalharArmacaoDoNivel(project, e.levelId, opcoes) : null)
-      : detalharElemento(project, fonte.elementId, opcoes);
+      // Quadro de pilares (resumo): um bloco por lance, preso ao próprio pilar.
+      : ids[0]!.startsWith('quadro-')
+        ? { elementoId: e.id, marca: '', desenhos: quadroDoPilar(project, e.id, opcoes), avisos: [] }
+        : detalharElemento(project, fonte.elementId, opcoes);
   if (!det) return [];
   const comPenas = aplicarPenas(det, ajustesDePenas(penTableOf(project), PERFIL));
   return comPenas.desenhos.filter((d) => ids.includes(d.id));

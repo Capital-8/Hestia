@@ -82,7 +82,7 @@ export function SheetStage({ sheetId }: { sheetId: string }): ReactElement {
     zoom: camera.zoom,
     snap,
     grid,
-    onAdded: (id) => setSel([id]),
+    onAdded: (ids) => setSel(ids),
   });
 
   const zoomToSelection = useCallback(() => {
