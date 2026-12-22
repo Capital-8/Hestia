@@ -7,7 +7,6 @@ import { textoEscalaImpresso, tx } from './textos.ts';
 import type { DesenhoDetalhe } from './tipos.ts';
 
 const E = ESTILO_DESENHO_DETALHAMENTO;
-const ESCALA = 100;
 const MARGEM_M = 1.2;
 
 const centro = (pts: readonly Vec2[]): Vec2 => ({ x: pts.reduce((a, q) => a + q.x, 0) / pts.length, y: pts.reduce((a, q) => a + q.y, 0) / pts.length });
@@ -31,7 +30,8 @@ export function desenharPlantaGeralLaje(project: Project, c: ContextoLaje): Dese
   const vizinhas = todos.filter((e): e is Slab => isSlab(e) && e.id !== slab.id && e.levelId === slab.levelId && e.boundary.some(perto));
   const vigas = todos.filter((e): e is Beam => isBeam(e) && e.levelId === slab.levelId && (perto(e.a) || perto(e.b)));
   if (vizinhas.length === 0 && vigas.length === 0) return null;
-  const p = new Pincel(ESCALA, perfil);
+  const escala = c.escalaPlantaGeral;
+  const p = new Pincel(escala, perfil);
   const loc = (q: Vec2): Vec2 => ({ x: q.x - minX, y: q.y - minY });
   p.preencher(slab.boundary.map(loc), p.paleta.concreto);
   p.linha('contorno-concreto', slab.boundary.map(loc), { closed: true });
@@ -94,6 +94,6 @@ export function desenharPlantaGeralLaje(project: Project, c: ContextoLaje): Dese
   p.cotaV(0, c.larguraV, -MARGEM_M - p.m(6), textoCota(c.larguraV), { lado: 'esq' });
   const nome = `${tx(lang, 'laje')} ${c.base.marca} - ${tx(lang, 'planta')}`;
   const cb = p.caixa();
-  p.titulo({ x: cb.minX, y: cb.maxY + p.m(E.texto.tituloMm + 6) }, nome, textoEscalaImpresso(lang, ESCALA));
-  return { id: 'planta-geral', tipo: 'elevacao', titulo: nome, escala: ESCALA, textoEscala: textoEscalaImpresso(lang, ESCALA), lista: p.lista(), caixa: p.caixa() };
+  p.titulo({ x: cb.minX, y: cb.maxY + p.m(E.texto.tituloMm + 6) }, nome, textoEscalaImpresso(lang, escala));
+  return { id: 'planta-geral', tipo: 'elevacao', titulo: nome, escala, textoEscala: textoEscalaImpresso(lang, escala), lista: p.lista(), caixa: p.caixa() };
 }

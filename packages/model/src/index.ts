@@ -1,5 +1,6 @@
 export type { Vec2 } from '@hestia/geom';
 export * from './types.ts';
+export * from './detalhamentoEscalas.ts';
 export * from './detailLineGeom.ts';
 export * from './materialBlocks.ts';
 export * from './hatchPatterns.ts';

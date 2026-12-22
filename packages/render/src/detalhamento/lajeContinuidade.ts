@@ -10,7 +10,6 @@ import type { DesenhoDetalhe } from './tipos.ts';
 import type { ContextoLaje } from './laje.ts';
 
 const E = ESTILO_DESENHO_DETALHAMENTO;
-const ESCALA = 20;
 const VISIVEL = 0.6;
 
 interface Apoio {
@@ -90,6 +89,7 @@ const ehSuperior = (g: GrupoBarras): boolean => g.barras[0]!.barra.face === 'sup
  */
 export function desenharContinuidade(project: Project, c: ContextoLaje): DesenhoDetalhe | null {
   const { lang, perfil } = c.base;
+  const escala = c.escalaContinuidade;
   const sup = malhasPorDirecao(c.base.grupos).filter((g) => ehSuperior(g));
   if (sup.length === 0) return null;
   const ap = acharApoio(project, c.slab, c);
@@ -101,7 +101,7 @@ export function desenharContinuidade(project: Project, c: ContextoLaje): Desenho
     });
   const atravessam = sup.filter((g) => direcaoDoGrupo(g) === ap.corte && noApoio(g));
   const distribuicao = sup.filter((g) => direcaoDoGrupo(g) !== ap.corte);
-  const p = new Pincel(ESCALA, perfil);
+  const p = new Pincel(escala, perfil);
   const T = c.espessura;
   const bw = ap.viga?.largura ?? 0.15;
   const bd = ap.viga ? Math.max(ap.viga.altura, T + 0.05) : 0;
@@ -195,5 +195,5 @@ export function desenharContinuidade(project: Project, c: ContextoLaje): Desenho
   p.titulo({ x: cb.minX, y: cb.maxY + p.m(E.texto.tituloMm + 6) }, nome, '');
   p.texto({ x: xEsq, y: y0 - p.m(E.texto.corpoMm + 6) }, tx(lang, 'planta'), { fontMm: E.texto.notaMm });
   p.texto({ x: xEsq, y: -p.m(E.texto.corpoMm + 8) }, tx(lang, 'vistaFrontal'), { fontMm: E.texto.notaMm });
-  return { id: 'continuidade', tipo: 'corte', titulo: nome, escala: ESCALA, textoEscala: `${tx(lang, 'escala')} 1:${ESCALA}`, lista: p.lista(), caixa: p.caixa() };
+  return { id: 'continuidade', tipo: 'corte', titulo: nome, escala, textoEscala: `${tx(lang, 'escala')} 1:${escala}`, lista: p.lista(), caixa: p.caixa() };
 }

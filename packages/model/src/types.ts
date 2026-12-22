@@ -62,6 +62,7 @@ import type { SobreposicoesDe } from './sobreposicoes.ts';
 import type { ConjuntoSimbolos } from './conjuntosSimbolos.ts';
 import type { Lang } from './i18n.ts';
 import type { ModuloQuadro } from './quadroModulos.ts';
+import type { EscalaDetalhamentoPeca, EscalasDetalhamento } from './detalhamentoEscalas.ts';
 
 export type Id = string;
 /** v33: apresentação por disciplina (tom + clareamento + opacidade) em `DisciplineProfile` e `PlanView.tones`, terreno/lote em Arquitetura e vistas 3D salvas (`Project.view3dViews`) (plano de UX das disciplinas, 2026-11-23). A migração 32 → 33 é identidade: tudo é opcional e ausente vale o comportamento anterior; o bump existe porque um programa antigo ignoraria os campos novos e os apagaria ao salvar. */
@@ -1320,7 +1321,7 @@ export interface ProjectSettings {
   autoMarks?: boolean;
   /** Unidades do projeto (ausente = padrões de `defaultUnits()`). */
   units?: UnitsSettings;
-  /** Perfil de norma do guarda-corpo do projeto (ausente = `perfil_br`). Só gera avisos. */
+    /** Perfil de norma do guarda-corpo do projeto (ausente = `perfil_br`). Só gera avisos. */
   normaGuardaCorpoId?: Id;
   /** Etiquetas MEP da planta (ficha F8): cada categoria liga e desliga; ausente = tudo desligado. Aditivo, sem bump de SCHEMA_VERSION. */
   etiquetasMep?: Partial<EtiquetasMep>;
@@ -1531,6 +1532,16 @@ export interface Project {
   nextOrder: number;
   defaults: ProjectDefaults;
   settings: ProjectSettings;
+  /**
+   * Escalas iniciais dos desenhos de detalhamento estrutural, por tipo de desenho (elevação, corte, barras
+   * desdobradas, ganchos e planta). OPCIONAL e aditivo: ausente = as escalas de sempre, sem mudar arquivo antigo.
+   */
+  detalhamentoEscalas?: EscalasDetalhamento;
+  /**
+   * Escalas próprias de cada peça do detalhamento (sobrepõem o padrão do projeto). OPCIONAL e aditivo: ausente = usa o
+   * projeto. `desenhos` guarda a escala de um desenho específico da peça (id do bloco); ausente = a do tipo.
+   */
+  detalhamentoEscalasPorElemento?: Record<Id, EscalaDetalhamentoPeca>;
   /** Cortes e elevações do projeto (aparecem na árvore de vistas). */
   views: SectionView[];
   /** Pesos de linha, estilo por categoria e detalhe por escala (decisão 0015); ausente = padrão. */

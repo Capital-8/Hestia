@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
-import { penTableOf, projectSheets } from '@hestia/model';
-import { ajustesDePenas, aplicarPenas, gruposDePecasIguais, marcasIguaisDoElemento, tituloDeIguais } from '@hestia/render';
+import { penTableOf, projectSheets, ESCALAS_DETALHAMENTO_OPCOES, type EscalaDetalhamentoPeca, type TipoEscalaDetalhamento } from '@hestia/model';
+import { ajustesDePenas, aplicarPenas, configuracaoEscalasDaPeca, escalasDetalhamentoDaPeca, gruposDePecasIguais, marcasIguaisDoElemento, tituloDeIguais } from '@hestia/render';
 import { editor, useProject } from '../../editor/controller.ts';
 import { avisoDetalhamento, ehElementoDetalhavel, estadoDetalhe, gerarDetalhe, marcaDoElementoDetalhavel, notificarDetalhamento, tipoDetalhavelDoElemento, type EstadoDetalhe } from '../../editor/detalhamentoEstrutural.ts';
 import { colocarDetalheNaPrancha, mostrarNoModelo } from '../../editor/detalhamentoAcoes.ts';
+import { definirEscalaDetalhamentoElemento } from '../../editor/detalhamentoEscalasAcoes.ts';
 import { gerarVirtual, lerVirtual, rotuloVirtual } from '../../editor/detalhamentoVirtual.ts';
 import { categoriaDePrancha, nomeDaPrancha } from '../../editor/pranchaComposicao.ts';
 import { criarPranchaDetalhamento } from '../../editor/pranchaDetalhamento.ts';
@@ -33,6 +34,46 @@ const ESTADO_CHAVE: Record<EstadoDetalhe, keyof Dict> = {
   desatualizado: 'det031_desatualizado',
   naoGerado: 'det031_atualizado',
 };
+
+const TIPOS_DE_ESCALA: readonly { tipo: TipoEscalaDetalhamento; chave: keyof Dict }[] = [
+  { tipo: 'elevacao', chave: 'det031_escala_tipo_elevacao' },
+  { tipo: 'corte', chave: 'det031_escala_tipo_corte' },
+  { tipo: 'forma', chave: 'det031_escala_tipo_forma' },
+  { tipo: 'ganchos', chave: 'det031_escala_tipo_ganchos' },
+  { tipo: 'planta', chave: 'det031_escala_tipo_planta' },
+];
+
+/** Escala dos desenhos da peça por tipo, com a opção de voltar ao padrão do projeto (um passo de desfazer). */
+function EscalasDaPeca({ elementId, config }: { elementId: string; config: EscalaDetalhamentoPeca }): ReactElement {
+  const { t } = useT();
+  return (
+    <div className="detalhe-escalas" role="group" aria-label={t('det031_escalas_titulo')}>
+      <span className="detalhe-escalas-rotulo">{t('det031_escalas_titulo')}</span>
+      {TIPOS_DE_ESCALA.map(({ tipo, chave }) => {
+        const valor = config[tipo];
+        const opcoes = [
+          { valor: 'padrao', rotulo: t('det031_escala_usar_padrao') },
+          ...(valor !== undefined && !(ESCALAS_DETALHAMENTO_OPCOES as readonly number[]).includes(valor)
+            ? [{ valor: String(valor), rotulo: `1:${valor}` }]
+            : []),
+          ...ESCALAS_DETALHAMENTO_OPCOES.map((k) => ({ valor: String(k), rotulo: `1:${k}` })),
+        ];
+        return (
+          <label key={tipo} className="detalhe-escala">
+            <span>{t(chave)}</span>
+            <ListaSuspensa
+              className="detalhe-select"
+              ariaLabel={`${t('det031_escalas_titulo')} · ${t(chave)}`}
+              value={valor !== undefined ? String(valor) : 'padrao'}
+              opcoes={opcoes}
+              onChange={(v) => { definirEscalaDetalhamentoElemento(editor.store, elementId, tipo, v === 'padrao' ? undefined : Number(v)); }}
+            />
+          </label>
+        );
+      })}
+    </div>
+  );
+}
 
 /** Zoom mínimo (px por mm de papel) da primeira abertura: abaixo disso o texto do desenho não se lê. */
 const ZOOM_DE_LEITURA = 2.6;
@@ -221,15 +262,19 @@ export function DetalheView({ elementId }: { elementId: string }): ReactElement 
   const tipo = detalhavel ? tipoDetalhavelDoElemento(project, detalhavel) : null;
   const marca = virtual ? (rotuloVirtual(project, elementId, lang) ?? elementId) : detalhavel ? marcaDoElementoDetalhavel(detalhavel) : elementId;
   const iguais = detalhavel ? gruposDePecasIguais(project).porId.get(elementId) : undefined;
+  const configEscalas = detalhavel ? configuracaoEscalasDaPeca(project, elementId) : undefined;
+  const chaveEscalas = detalhavel
+    ? JSON.stringify({ tipos: escalasDetalhamentoDaPeca(project, elementId), desenhos: configEscalas?.desenhos ?? null })
+    : '';
 
-  // Gera ao abrir (uma vez por idioma/elemento) e ao pedir Atualizar; nunca depende do projeto nem da câmera.
+  // Gera ao abrir (uma vez por idioma/elemento), ao pedir Atualizar e quando a escala da peça muda; nunca depende da câmera.
   const detalhe = useMemo(() => {
     if (lerVirtual(elementId)) {
       const d = gerarVirtual(editor.project, elementId, { lang, perfil });
       return d ? aplicarPenas(d, ajustesDePenas(penTableOf(editor.project), perfil)) : null;
     }
     return gerarDetalhe(editor.store, elementId, { lang, perfil, marcasIguais: marcasIguaisDoElemento(editor.project, elementId) }, refresh > 0);
-  }, [elementId, lang, refresh, perfil]);
+  }, [elementId, lang, refresh, perfil, chaveEscalas]); // eslint-disable-line react-hooks/exhaustive-deps -- chaveEscalas dispara a regeração quando a escala da peça muda (lida em gerarDetalhe).
   const layout = useMemo(() => (detalhe ? layoutDetalheEmPapel(detalhe) : null), [detalhe]);
   const estado = detalhavel ? estadoDetalhe(project, elementId) : null;
   useEffect(() => {
@@ -320,6 +365,7 @@ export function DetalheView({ elementId }: { elementId: string }): ReactElement 
         {pecasDaAba.length > 0 ? <Botao variante="secondary" onClick={() => { mostrarNoModelo(pecasDaAba); }}>{t('det031_mostrar_modelo')}</Botao> : null}
         {virtual?.tipo === 'resumo' ? null : <Botao variante="primary" onClick={colocar}>{t('det031_colocar_prancha')}</Botao>}
       </div>
+      {detalhavel && configEscalas ? <EscalasDaPeca elementId={elementId} config={configEscalas} /> : null}
       {detalhe && detalhe.avisos.length > 0 ? (
         <div className="detalhe-avisos" role="status" data-avisos={detalhe.avisos.join(',')}>
           {detalhe.avisos.map((a) => avisoDetalhamento(a, (k) => t(k))).join(' · ')}

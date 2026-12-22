@@ -19,6 +19,8 @@ import {
 import {
   ajustesDePenas,
   aplicarPenas,
+  blocosDaPrancha,
+  configuracaoEscalasDaPeca,
   coresDasPenas,
   detalharBloco,
   detalharEstaca,
@@ -26,6 +28,10 @@ import {
   detalharPilar,
   detalharSapata,
   detalharViga,
+  escalaPropriaDoDesenho,
+  escalasDetalhamentoDaPeca,
+  opcoesComEscalasDaPeca,
+  opcoesComEscalasDoDesenho,
   type DetalheElemento,
   type OpcoesDetalhe,
 } from '@hestia/render';
@@ -53,9 +59,19 @@ interface RegistroDetalhe {
   resultado: DetalheElemento;
   deps: readonly unknown[];
   assinatura: string;
+  escalas: string;
+}
+
+function chaveEscalasDaPeca(project: Project, elementoId: Id): string {
+  const e = escalasDetalhamentoDaPeca(project, elementoId);
+  const desenhos = configuracaoEscalasDaPeca(project, elementoId).desenhos ?? null;
+  return `${e.elevacao ?? ''}|${e.corte ?? ''}|${e.forma ?? ''}|${e.ganchos ?? ''}|${e.planta ?? ''}|${JSON.stringify(desenhos)}`;
 }
 
 const GERADOS = new WeakMap<ElementoEstrutural, RegistroDetalhe>();
+/** Cache por escala/assinatura (limitado) para voltar a uma escala já gerada sem refazer o desenho. */
+const GERADOS_POR_ASSINATURA = new WeakMap<ElementoEstrutural, Map<string, RegistroDetalhe>>();
+const MAX_POR_ASSINATURA = 16;
 
 let geracoes = 0;
 let versao = 0;
@@ -162,7 +178,37 @@ export function estadoDetalhe(project: Project, elementoId: Id): EstadoDetalhe {
   const reg = GERADOS.get(e);
   // nunca desenhado não é "desatualizado" (o desenho sai do modelo quando pedido); já desenhado e editado depois é
   if (!reg) return JA_GERADOS.get(project.materials)?.has(elementoId) ? 'desatualizado' : 'naoGerado';
-  return depsIguais(reg.deps, depsDoElemento(project, e)) ? 'atualizado' : 'desatualizado';
+  return depsIguais(reg.deps, depsDoElemento(project, e)) && reg.escalas === chaveEscalasDaPeca(project, elementoId) ? 'atualizado' : 'desatualizado';
+}
+
+/**
+ * Um desenho da peça pode ter escala própria (o "só este desenho" da prancha). O conjunto é regerado na escala do
+ * bloco e, para os desenhos com escala própria, o bloco é substituído pelo regerado naquela escala.
+ */
+function comEscalasPropriasDosDesenhos(
+  project: Project,
+  elemento: ElementoEstrutural,
+  tipo: TipoDetalhamento,
+  base: DetalheElemento,
+  opcoes: OpcoesDetalhe,
+): DetalheElemento {
+  const desenhosCfg = configuracaoEscalasDaPeca(project, elemento.id).desenhos;
+  if (!desenhosCfg || Object.keys(desenhosCfg).length === 0) return base;
+  const desenhos: DetalheElemento['desenhos'] = [];
+  let mudou = false;
+  for (const b of blocosDaPrancha(base)) {
+    if (escalaPropriaDoDesenho(project, elemento.id, b.desenho) === undefined) {
+      desenhos.push(...b.desenhos);
+      continue;
+    }
+    const regerado = gerarDoElemento(project, elemento, tipo, opcoesComEscalasDoDesenho(project, elemento.id, b.desenho, opcoes));
+    const bloco = blocosDaPrancha(regerado).find((x) => x.desenho === b.desenho);
+    desenhos.push(...(bloco?.desenhos ?? b.desenhos));
+    mudou = true;
+  }
+  if (!mudou) return base;
+  const { composicao: _composicao, ...resto } = base;
+  return { ...resto, desenhos };
 }
 
 /** Chamadas ao gerador do módulo, conforme a categoria estrutural. */
@@ -198,12 +244,38 @@ export function gerarDetalhe(store: ProjectStore, elementoId: Id, opcoes: Opcoes
   // Penas do projeto: só o que mudou em relação ao padrão entra (e na assinatura, para o cache refazer ao mudar a pena).
   const ajustes = ajustesDePenas(penTableOf(project), opcoes.perfil ?? 'mono');
   const coresTraco = coresDasPenas(ajustes);
-  const assinatura = `${opcoes.lang ?? project.lang ?? 'pt'}|${opcoes.perfil ?? 'mono'}|${JSON.stringify(ajustes)}|${opcoes.escalaElevacao ?? 0}|${opcoes.escalaCorte ?? 0}|${(opcoes.marcasIguais ?? []).join('=')}|${opcoes.perdaPct ?? 0}`;
+  const efetivas = opcoesComEscalasDaPeca(project, elementoId, opcoes);
+  const escalas = chaveEscalasDaPeca(project, elementoId);
+  const assinatura = `${efetivas.lang ?? project.lang ?? 'pt'}|${efetivas.perfil ?? 'mono'}|${JSON.stringify(ajustes)}|${efetivas.escalaElevacao ?? 0}|${efetivas.escalaCorte ?? 0}|${efetivas.escalaForma ?? 0}|${efetivas.escalaGanchos ?? 0}|${efetivas.escalaPlanta ?? 0}|${(efetivas.marcasIguais ?? []).join('=')}|${efetivas.perdaPct ?? 0}|${escalas}`;
   const anterior = GERADOS.get(e);
   if (!forcar && anterior && anterior.assinatura === assinatura && depsIguais(anterior.deps, deps)) return anterior.resultado;
-  const opcoesComCores: OpcoesDetalhe = Object.keys(coresTraco).length > 0 ? { ...opcoes, coresTraco } : opcoes;
-  const resultado = aplicarPenas(gerarDoElemento(project, e, tipo, opcoesComCores), ajustes);
-  GERADOS.set(e, { resultado, deps, assinatura });
+  if (!forcar) {
+    const cache = GERADOS_POR_ASSINATURA.get(e);
+    const salvo = cache?.get(assinatura);
+    if (salvo && depsIguais(salvo.deps, deps)) {
+      GERADOS.set(e, salvo);
+      return salvo.resultado;
+    }
+  }
+  const opcoesComCores: OpcoesDetalhe = Object.keys(coresTraco).length > 0 ? { ...efetivas, coresTraco } : efetivas;
+  const base = gerarDoElemento(project, e, tipo, opcoesComCores);
+  const resultado = aplicarPenas(comEscalasPropriasDosDesenhos(project, e, tipo, base, opcoesComCores), ajustes);
+  const registro: RegistroDetalhe = { resultado, deps, assinatura, escalas };
+  GERADOS.set(e, registro);
+  if (!forcar) {
+    let cache = GERADOS_POR_ASSINATURA.get(e);
+    if (!cache) {
+      cache = new Map();
+      GERADOS_POR_ASSINATURA.set(e, cache);
+    }
+    cache.delete(assinatura);
+    cache.set(assinatura, registro);
+    while (cache.size > MAX_POR_ASSINATURA) {
+      const primeira = cache.keys().next().value;
+      if (primeira === undefined) break;
+      cache.delete(primeira);
+    }
+  }
   const gerados = JA_GERADOS.get(project.materials) ?? new Set<Id>();
   JA_GERADOS.set(project.materials, gerados.add(elementoId));
   return resultado;

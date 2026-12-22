@@ -13,7 +13,7 @@ const E = ESTILO_DESENHO_DETALHAMENTO;
 /** Planta do bloco sobre estacas 1:25: contorno, estacas em círculo, estribos, cotas entre eixos e marcas dos cortes A e B. */
 export function desenharPlantaBloco(c: ContextoSapata): DesenhoDetalhe {
   const { lang, perfil } = c.base;
-  const p = new Pincel(c.escala, perfil);
+  const p = new Pincel(c.escalaPlanta, perfil);
   const us = c.contorno.map((q) => q.x);
   const vs = c.contorno.map((q) => q.y);
   const minU = Math.min(...us);
@@ -103,8 +103,8 @@ export function desenharPlantaBloco(c: ContextoSapata): DesenhoDetalhe {
   }
   const cb = p.caixa();
   const yVista = cb.maxY + p.m(E.texto.subtituloMm + 6);
-  p.titulo({ x: minU, y: yVista }, tx(lang, 'planta').toUpperCase(), textoEscalaImpresso(lang, c.escala));
+  p.titulo({ x: minU, y: yVista }, tx(lang, 'planta').toUpperCase(), textoEscalaImpresso(lang, c.escalaPlanta));
   const rotuloEstacas = c.estacas.length > 0 ? ` ${c.estacas.length}xø${diam}` : '';
   p.titulo({ x: minU, y: yVista + p.m(E.texto.subtituloMm + E.texto.corpoMm + 7) }, `${c.base.tituloMarca}${rotuloEstacas}`, '', { elemento: true });
-  return { id: 'planta', tipo: 'elevacao', titulo: nome, escala: c.escala, textoEscala: textoEscalaImpresso(lang, c.escala), lista: p.lista(), caixa: p.caixa() };
+  return { id: 'planta', tipo: 'elevacao', titulo: nome, escala: c.escalaPlanta, textoEscala: textoEscalaImpresso(lang, c.escalaPlanta), lista: p.lista(), caixa: p.caixa() };
 }

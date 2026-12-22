@@ -31,7 +31,7 @@ function cortarAbaixo(pts: readonly Vec2[], zMin: number): Vec2[] {
 export function desenharCorteBloco(c: ContextoSapata, letra: 'A' | 'B'): DesenhoDetalhe {
   const { lang, perfil } = c.base;
   const eixo = letra === 'A' ? 'u' : 'v';
-  const p = new Pincel(c.escala, perfil);
+  const p = new Pincel(c.escalaCorte, perfil);
   const T = c.espessura;
   const larg = letra === 'A' ? c.larguraU : c.larguraV;
   const x0 = -larg / 2;
@@ -132,7 +132,7 @@ export function desenharCorteBloco(c: ContextoSapata, letra: 'A' | 'B'): Desenho
 
   const nome = `${tx(lang, 'corte')} ${letra}-${letra}`;
   const cb = p.caixa();
-  p.titulo({ x: x0, y: cb.maxY + p.m(E.texto.subtituloMm + 6) }, nome.toUpperCase(), textoEscalaImpresso(lang, c.escala));
+  p.titulo({ x: x0, y: cb.maxY + p.m(E.texto.subtituloMm + 6) }, nome.toUpperCase(), textoEscalaImpresso(lang, c.escalaCorte));
   void chamadaDaPosicao;
-  return { id: `corte-${letra}`, tipo: 'corte', titulo: `${c.base.marca} ${nome}`, escala: c.escala, textoEscala: textoEscalaImpresso(lang, c.escala), lista: p.lista(), caixa: p.caixa() };
+  return { id: `corte-${letra}`, tipo: 'corte', titulo: `${c.base.marca} ${nome}`, escala: c.escalaCorte, textoEscala: textoEscalaImpresso(lang, c.escalaCorte), lista: p.lista(), caixa: p.caixa() };
 }

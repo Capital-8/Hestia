@@ -12,6 +12,7 @@ import { lancesDoRecorte } from './pilarRecorte.ts';
 import { desenharSecaoPilar } from './pilarSecao.ts';
 import { tx } from './textos.ts';
 import type { DesenhoDetalhe, DetalheElemento, OpcoesDetalhe } from './tipos.ts';
+import { opcoesComEscalasDaPeca } from './escalasDetalhamento.ts';
 
 /** Largura alvo (mm de papel) das linhas da composição: as tabelas e os ganchos quebram em linhas dessa largura. */
 const LARGURA_ALVO_MM = 420;
@@ -24,6 +25,7 @@ const LARGURA_ALVO_MM = 420;
 export function detalharPilar(project: Project, pilarId: string, opcoes: OpcoesDetalhe = {}): DetalheElemento {
   const coluna = project.elements[pilarId];
   if (!coluna || !isColumn(coluna)) return { elementoId: pilarId, marca: pilarId, desenhos: [], avisos: ['nao-e-pilar'] };
+  opcoes = opcoesComEscalasDaPeca(project, pilarId, opcoes);
   const tipo = findColumnType(project, coluna.typeId);
   const pilha = pilhaDoPilar(project, coluna);
   const deps: unknown[] = [coluna, tipo, gerarArmaduraEstrutural(project, coluna, tipo), project.levels];
@@ -57,7 +59,7 @@ export function detalharPilar(project: Project, pilarId: string, opcoes: OpcoesD
     }
     // O quadro leva a mesma marca do título (a da pilha e o lance), não a marca interna do trecho de cima.
     const marcaQuadro = lances && rec.total > 1 ? `${marcaPilar} - ${tx(c.base.lang, 'lanceTitulo')} ${rec.numero}` : undefined;
-    const resto: DesenhoDetalhe[] = [...desenhosDeDobramento(project, pilarId, c.base.lang, c.base.perfil), ...desenhosDasTabelas(project, pilarId, c.base.marca, c.base.lang, c.base.perfil, opcoes.perdaPct, undefined, true, undefined, marcaQuadro)];
+    const resto: DesenhoDetalhe[] = [...desenhosDeDobramento(project, pilarId, c.base.lang, c.base.perfil, undefined, opcoes.escalaForma), ...desenhosDasTabelas(project, pilarId, c.base.marca, c.base.lang, c.base.perfil, opcoes.perdaPct, undefined, true, undefined, marcaQuadro, opcoes.escalaGanchos)];
     const linhas = [topo, ...comporBlocosQuebrando(resto.map(blocoDe), LARGURA_ALVO_MM)];
     const { desenhos, composicao } = comporBlocosEmLinhas(linhas);
     return { elementoId: pilarId, marca: c.base.marca, desenhos, composicao, avisos: c.base.avisos };

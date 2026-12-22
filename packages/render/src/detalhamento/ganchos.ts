@@ -62,12 +62,13 @@ function ganchoTipico(p: Pincel, o: Vec2, angulo: number, bitolaM: number, perna
 
 /** Detalhe típico dos ganchos de 90, 135 e 180 graus com a tabela de comprimentos retos por bitola usada na viga. */
 export function desenharGanchos(c: ContextoViga): DesenhoDetalhe {
-  return desenharGanchosDe(bitolasDaViga(c), c);
+  return desenharGanchosDe(bitolasDaViga(c), { lang: c.lang, perfil: c.perfil, escala: c.escalaGanchos });
 }
 
-/** O mesmo detalhe para qualquer elemento: bitolas usadas, idioma e perfil de cor. */
-export function desenharGanchosDe(bitolas: readonly number[], c: { lang: Lang; perfil: PerfilCor }): DesenhoDetalhe {
-  const p = new Pincel(ESCALA_GANCHOS, c.perfil);
+/** O mesmo detalhe para qualquer elemento: bitolas usadas, idioma, perfil de cor e, se pedido, a escala do detalhe. */
+export function desenharGanchosDe(bitolas: readonly number[], c: { lang: Lang; perfil: PerfilCor; escala?: number }): DesenhoDetalhe {
+  const escala = typeof c.escala === 'number' && Number.isFinite(c.escala) && c.escala > 0 ? c.escala : ESCALA_GANCHOS;
+  const p = new Pincel(escala, c.perfil);
   const ref = (bitolas[bitolas.length - 1] ?? 10) / 1000;
   const ganchos: Array<[number, string, string | null]> = [
     [90, 'a', tx(c.lang, 'ganchoEstriboCircular')],
@@ -103,6 +104,6 @@ export function desenharGanchosDe(bitolas: readonly number[], c: { lang: Lang; p
   void larguraTextoMm;
   const cb = p.caixa();
   const nome = tx(c.lang, 'ganchos');
-  p.titulo({ x: cb.minX, y: cb.maxY + p.m(E.texto.tituloMm + 8) }, nome, textoEscalaImpresso(c.lang, ESCALA_GANCHOS));
-  return { id: 'ganchos', tipo: 'ganchos', titulo: nome, escala: ESCALA_GANCHOS, textoEscala: textoEscalaImpresso(c.lang, ESCALA_GANCHOS), lista: p.lista(), caixa: p.caixa() };
+  p.titulo({ x: cb.minX, y: cb.maxY + p.m(E.texto.tituloMm + 8) }, nome, textoEscalaImpresso(c.lang, escala));
+  return { id: 'ganchos', tipo: 'ganchos', titulo: nome, escala, textoEscala: textoEscalaImpresso(c.lang, escala), lista: p.lista(), caixa: p.caixa() };
 }
