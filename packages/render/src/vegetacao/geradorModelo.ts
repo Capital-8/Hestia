@@ -6,14 +6,14 @@ import { ConstrutorNovas, dirDe, type Lod } from './geradorNovasBase.ts';
  * grossura vem da soma dos galhos que cada trecho sustenta e as folhas são raminhos densos presos aos galhos finos.
  * O esqueleto é o mesmo nos três níveis de detalhe.
  */
-interface No {
+export interface No {
   p: Vec3;
   pai: number;
   filhos: number[];
   r: number;
 }
 
-interface Lobo {
+export interface Lobo {
   c: Vec3;
   r: Vec3;
 }
@@ -21,7 +21,7 @@ interface Lobo {
 const OURO = 2.399963229728653;
 const REPETE_CASCA_M = 0.95;
 
-class ConstrutorModelo {
+export class ConstrutorModelo {
   readonly b: ConstrutorNovas;
 
   constructor(b: ConstrutorNovas) {
@@ -61,7 +61,7 @@ class ConstrutorModelo {
   }
 }
 
-function colonizar(nos: No[], pontos: Vec3[], passo: number, alcance: number, corte: number, peso: number, rng: () => number): void {
+export function colonizar(nos: No[], pontos: Vec3[], passo: number, alcance: number, corte: number, peso: number, rng: () => number): void {
   const perto = pontos.map(() => -1);
   const dist = pontos.map(() => Infinity);
   const vivo = pontos.map(() => true);
@@ -106,7 +106,7 @@ function colonizar(nos: No[], pontos: Vec3[], passo: number, alcance: number, co
 }
 
 /** Grossura pela soma dos galhos sustentados, ajustada para o tronco ter o raio pedido. */
-function engrossar(nos: No[], ponta: number, raioTronco: number, expoente: number): void {
+export function engrossar(nos: No[], ponta: number, raioTronco: number, expoente: number): void {
   for (let i = nos.length - 1; i >= 0; i--) {
     const n = nos[i]!;
     n.r = n.filhos.length === 0 ? 1 : Math.pow(n.filhos.reduce((s, f) => s + Math.pow(nos[f]!.r, expoente), 0), 1 / expoente) * 1.002;
@@ -115,7 +115,7 @@ function engrossar(nos: No[], ponta: number, raioTronco: number, expoente: numbe
   for (const n of nos) n.r = ponta * Math.pow(n.r, g);
 }
 
-function suavizar(nos: No[], fixos: number, vezes: number): void {
+export function suavizar(nos: No[], fixos: number, vezes: number): void {
   for (let v = 0; v < vezes; v++) {
     const novo = nos.map((n, i): Vec3 => {
       if (i < fixos || n.filhos.length === 0) return n.p;
@@ -126,10 +126,10 @@ function suavizar(nos: No[], fixos: number, vezes: number): void {
   }
 }
 
-function desenharGalhos(m: ConstrutorModelo, nos: No[], pe: number): void {
+export function desenharGalhos(m: ConstrutorModelo, nos: No[], pe: number, fino = 1): void {
   const lod = m.b.lod;
   // as pontas mais finas ficam escondidas dentro das cartelas: não gastam triângulos
-  const minimo = lod === 0 ? 0.015 : lod === 1 ? 0.025 : 0.015;
+  const minimo = (lod === 0 ? 0.015 : lod === 1 ? 0.025 : 0.015) * fino;
   const inicios: [number, number][] = [[-1, 0]];
   while (inicios.length > 0) {
     const [pai, ini] = inicios.pop()!;

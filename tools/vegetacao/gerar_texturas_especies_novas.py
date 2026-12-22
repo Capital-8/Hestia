@@ -662,15 +662,19 @@ FLORES = {
 }
 
 
+# Estas são refeitas por gerar_texturas_copa_densa.py (ficam na lista para as sementes das outras não mudarem).
+NA_COPA_DENSA = {"folha_oliveira", "folha_mangueira", "folha_manaca", "folha_reseda", "flor_manaca", "flor_reseda"}
+
+
 def main():
     pedidos = set(sys.argv[1:])
     os.makedirs(OUT, exist_ok=True)
     for i, (nome, (fn, rugos, velho)) in enumerate(FOLHAS.items()):
-        if not pedidos or nome in pedidos:
+        if (not pedidos or nome in pedidos) and nome not in NA_COPA_DENSA:
             atlas(nome, fn, rugos=rugos, semente=101 + i, velho=velho)
             print(nome, flush=True)
     for i, (nome, fn) in enumerate(FLORES.items()):
-        if not pedidos or nome in pedidos:
+        if (not pedidos or nome in pedidos) and nome not in NA_COPA_DENSA:
             atlas(nome, fn, rugos=0.55, semente=201 + i, velho=False)
             print(nome, flush=True)
     if not pedidos or "cascas" in pedidos:

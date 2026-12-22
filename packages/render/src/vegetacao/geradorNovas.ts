@@ -3,6 +3,7 @@ import { hashSeed, mulberry32, type GeometriaMalhaVegetacao } from './geradorBas
 import { ConstrutorNovas, type Lod } from './geradorNovasBase.ts';
 import { construirCopa, type PerfilCopa } from './geradorNovasCopa.ts';
 import { construirAraucariaModelo, construirCarvalhoModelo } from './geradorModelo.ts';
+import { construirModelo, type PerfilModelo } from './geradorModeloMedio.ts';
 import {
   construirChorao,
   construirCipreste,
@@ -18,6 +19,11 @@ const copa =
   (p: PerfilCopa): Construcao =>
   (b, H, D, raio, floracao, rngDe) =>
     construirCopa(b, p, H, D, raio, floracao, rngDe);
+
+const modelo =
+  (p: PerfilModelo): Construcao =>
+  (b, H, D, raio, floracao, rngDe) =>
+    construirModelo(b, p, H, D, raio, floracao, rngDe);
 
 const CONSTRUTORES: Readonly<Record<string, Construcao>> = {
   araucaria: (b, H, D, raio, _f, rngDe) => construirAraucariaModelo(b, H, D, raio, rngDe),
@@ -46,24 +52,26 @@ const CONSTRUTORES: Readonly<Record<string, Construcao>> = {
     envelope: 'irregular', baseCopa: 0.46, garfo: 0.5, fustes: 1, torto: 0.14, primarios: 6, tufos: 62, raioTufo: 0.24, achatar: 1.2,
     cartoes: 30, comp: 0.66, larg: 0.54, elevacao: -1.15, variacaoElev: 0.6, raiz: 0.25,
   }),
-  mangueira: copa({
-    envelope: 'domo', baseCopa: 0.2, garfo: 0.17, fustes: 1, torto: 0.1, primarios: 8, tufos: 116, raioTufo: 0.21, achatar: 0.88,
-    cartoes: 23, comp: 0.8, larg: 0.8, elevacao: -0.2, variacaoElev: 1.1,
-    frutos: { quantos: 46, raio: 0.065, alongado: 1.4 },
+  mangueira: modelo({
+    base: 0.17, garfo: 0.15, fustes: 1, torto: 0.35, pernadas: 5, massas: 34, massa: [0.24, 0.34], achata: 0.82, borda: 0.34, cume: 0.88,
+    raminhos: 6200, tam: 0.98, largura: 0.9, elevacao: -0.5,
+    frutos: { quantos: 40, raio: 0.065, alongado: 1.4 },
   }),
-  oliveira: copa({
-    envelope: 'irregular', baseCopa: 0.34, garfo: 0.3, fustes: 2, torto: 0.42, primarios: 7, tufos: 70, raioTufo: 0.2, achatar: 0.8,
-    cartoes: 24, comp: 0.4, larg: 0.36, elevacao: 0.4, variacaoElev: 1.4, raiz: 0.8,
+  // um tronco curto, grosso e retorcido; copa irregular e arejada de folhas miúdas e prateadas
+  oliveira: modelo({
+    base: 0.34, garfo: 0.19, fustes: 1, torto: 0.75, pernadas: 4, massas: 22, massa: [0.22, 0.34], achata: 0.78, borda: 0.48, cume: 0.88,
+    raminhos: 6400, tam: 0.38, largura: 0.85, elevacao: 0.05, grossura: 1.35,
   }),
-  manaca_da_serra: copa({
-    envelope: 'domo', baseCopa: 0.3, garfo: 0.24, fustes: 2, torto: 0.14, primarios: 6, tufos: 66, raioTufo: 0.2, achatar: 0.85,
-    cartoes: 18, comp: 0.42, larg: 0.4, elevacao: 0.1, variacaoElev: 1.0,
-    flor: { onde: 'todo', fracao: 0.92, cartoes: 13, comp: 0.46, larg: 0.46, elevacao: 0.35, fora: 1.2 },
+  manaca_da_serra: modelo({
+    base: 0.28, garfo: 0.16, fustes: 2, torto: 0.4, pernadas: 3, massas: 26, massa: [0.2, 0.32], achata: 0.82, borda: 0.44, cume: 0.9,
+    raminhos: 4600, tam: 0.38, largura: 0.95, elevacao: -0.05, grossura: 1.25,
+    flor: { cachos: 850, tam: 0.27, largura: 1, emPe: false, desde: -0.35 },
   }),
-  reseda: copa({
-    envelope: 'vaso', baseCopa: 0.4, garfo: 0.14, fustes: 4, torto: 0.14, primarios: 8, tufos: 52, raioTufo: 0.21, achatar: 0.8,
-    cartoes: 18, comp: 0.34, larg: 0.32, elevacao: 0.25, variacaoElev: 1.1,
-    flor: { onde: 'topo', fracao: 0.95, cartoes: 9, comp: 0.54, larg: 0.48, elevacao: 0.7, fora: 1.12 },
+  // vários fustes lisos abrindo em vaso, com cachos cônicos em pé na ponta dos galhos
+  reseda: modelo({
+    base: 0.34, garfo: 0.18, fustes: 4, torto: 0.3, pernadas: 2, massas: 30, massa: [0.14, 0.26], achata: 0.78, borda: 0.46, cume: 0.85,
+    raminhos: 4200, tam: 0.28, largura: 0.95, elevacao: 0.05, grossura: 1.2,
+    flor: { cachos: 220, tam: 0.42, largura: 0.72, emPe: true, desde: 0.05 },
   }),
   pitangueira: copa({
     envelope: 'domo', baseCopa: 0.18, garfo: 0.14, fustes: 4, torto: 0.2, primarios: 8, tufos: 74, raioTufo: 0.2, achatar: 0.85,
