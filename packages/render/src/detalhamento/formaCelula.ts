@@ -4,6 +4,7 @@ import type { Lang } from '../i18n.ts';
 import { larguraTextoMm, textoTrecho, type PapelTraco } from './estilo.ts';
 import type { FormaTrechos } from './formaTrechos.ts';
 import type { Pincel } from './pincel.ts';
+import { anelEsquematico, estriboEsquematico } from './formaEstribo.ts';
 
 /** Caixa de uma célula da grade em mm de papel (x para a direita, y para baixo a partir do topo da tabela). */
 export interface CaixaCelula {
@@ -40,13 +41,16 @@ export function desenharFormaNaCelula(p: Pincel, f: FormaTrechos | null, box: Ca
     // Estribo circular: o caminho real (anel e ganchos) reduzido à célula, com o diâmetro.
     const r = Math.min(h / 2 - 1.2, 4.6);
     const c = { x: box.x0 + w * 0.32, y: box.y0 + h / 2 };
-    const k = r / f.anelRaioM;
-    const caminho = f.anelPontos ? f.anelPontos.map((q) => ({ x: X(c.x + q.x * k), y: Y(c.y - q.y * k) })) : p.pontosArco({ x: X(c.x), y: Y(c.y) }, p.m(r), 0, 360, 36);
-    p.linha(papel, caminho);
+    const e = anelEsquematico(r, 0, 0, 1, 2);
+    p.linha(papel, e.pts.map((q) => ({ x: X(c.x + q.x), y: Y(c.y - q.y) })));
     p.texto({ x: X(c.x + r + 2), y: Y(c.y + FONTE_MM * 0.37) }, `ø${Math.round(f.anelRaioM * 2000) / 10}`.replace('.', ','), { fontMm: FONTE_MM });
     return;
   }
   const n = f.trechos.length;
+  if (ehEstribo(f)) {
+    desenharEstriboNaCelula(p, f, box, papel, lang);
+    return;
+  }
   const angs = f.trechos.map((_, k) => Math.atan2(f.vertices[k + 1]!.y - f.vertices[k]!.y, f.vertices[k + 1]!.x - f.vertices[k]!.x));
   const maxMm = Math.max(...f.trechos.map((t) => t.mm));
   const larguraAlvo = Math.max(14, w - 8);
@@ -128,6 +132,38 @@ export function desenharFormaNaCelula(p: Pincel, f: FormaTrechos | null, box: Ca
       by = uy / ul;
     }
     const dist = d.desvio ? 2.4 : 2.7;
-    p.texto({ x: X(v.x + bx * dist - tw / 2), y: Y(v.y + by * dist + f2 * 0.3) }, txt, { fontMm: f2 });
+    // O ângulo não pode cair em cima de uma cota: tenta por dentro da dobra, mais fundo e por fora.
+    const livre = (s: number): boolean =>
+      !feitos.some((q) => Math.abs(q.x - (v.x + bx * s)) < (larguraTextoMm(q.t, fonte) + tw) / 2 + 0.3 && Math.abs(q.y - (v.y + by * s)) < (fonte + f2) / 2);
+    const em = [dist, dist + 1.8, -dist, dist + 3.6, -dist - 1.8].find(livre) ?? dist;
+    feitos.push({ x: v.x + bx * em, y: v.y + by * em, t: txt });
+    p.texto({ x: X(v.x + bx * em - tw / 2), y: Y(v.y + by * em + f2 * 0.3) }, txt, { fontMm: f2 });
   });
+}
+
+/** Ponta, quatro lados e ponta, com ganchos de 135° ou mais. */
+const ehEstribo = (f: FormaTrechos): boolean => f.trechos.length === 6 && f.dobras.length === 5 && f.dobras[0]!.anguloGraus >= 125 && f.dobras[4]!.anguloGraus >= 125;
+
+/** Estribo na célula: o retângulo (proporção comprimida) com os dois ganchos em U no mesmo canto e as cotas dos lados. */
+function desenharEstriboNaCelula(p: Pincel, f: FormaTrechos, box: CaixaCelula, papel: PapelTraco, lang?: Lang): void {
+  const lados = f.trechos.slice(1, 5);
+  const par = lados[0]!.mm + lados[2]!.mm >= lados[1]!.mm + lados[3]!.mm;
+  const horiz = par ? [lados[0]!, lados[2]!] : [lados[1]!, lados[3]!];
+  const vert = par ? [lados[1]!, lados[3]!] : [lados[0]!, lados[2]!];
+  const h = box.y1 - box.y0;
+  const w = box.x1 - box.x0;
+  const H = h / 2 - 3;
+  const razao = Math.sqrt((horiz[0]!.mm + horiz[1]!.mm) / Math.max(1, vert[0]!.mm + vert[1]!.mm));
+  const W = Math.min(w / 2 - 9, H * Math.max(1, razao) * 1.15);
+  const c = { x: box.x0 + w / 2, y: box.y0 + h / 2 };
+  const e = estriboEsquematico(W, H, 0, 0, 1.1, 2.6);
+  p.linha(papel, e.pts.map((q) => ({ x: p.m(c.x + q.x), y: -p.m(c.y - q.y) })));
+  const cota = (cm: number): string => textoTrecho(cm, lang);
+  const texto = (x: number, y: number, t: string): void => p.texto({ x: p.m(x - larguraTextoMm(t, FONTE_MM) / 2), y: -p.m(y + FONTE_MM * 0.35) }, t, { fontMm: FONTE_MM });
+  texto(c.x, c.y - H - 1.3, cota(horiz[0]!.cm));
+  texto(c.x, c.y + H + 1.3, cota(horiz[1]!.cm));
+  texto(c.x + W + 1 + larguraTextoMm(cota(vert[0]!.cm), FONTE_MM) / 2, c.y, cota(vert[0]!.cm));
+  texto(c.x - W - 1 - larguraTextoMm(cota(vert[1]!.cm), FONTE_MM) / 2, c.y, cota(vert[1]!.cm));
+  // a ponta do gancho (igual nas duas), junto do U
+  texto(c.x - W + 6.2, c.y - H + 3.2, cota(f.trechos[0]!.cm));
 }

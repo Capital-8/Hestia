@@ -25,9 +25,11 @@ export interface PaperTableContent {
 
 const INK = '#16181c';
 const GREY = '#8a929c';
+/** Texto do cabeçalho: escuro o bastante para ler impresso (o cinza claro fica só nas linhas). */
+const HEAD_INK = '#3a414a';
 const TITLE_MM = 3.2;
-const HEAD_MM = 2;
-const BODY_MM = 1.95;
+const HEAD_MM = 2.3;
+const BODY_MM = 2.3;
 const LINE_MM = 0.15;
 const BORDER_MM = 0.25;
 const PAD_MM = 3;
@@ -81,7 +83,7 @@ export function paperTablePartsOf(vp: Pick<SheetViewport, 'at' | 'size'>, conten
   content.columns.forEach((c, i) => {
     const right = c.right === true;
     const xHeader = right ? (xs[i + 1] ?? x1) - 1 - larguraTextoMm(c.label, HEAD_MM) : xs[i]! + 1;
-    text({ x: xHeader, y: headerY }, c.label, HEAD_MM, grey);
+    text({ x: xHeader, y: headerY }, c.label, HEAD_MM, HEAD_INK);
   });
   line(headerY - 2);
   let y = headerY - 2;

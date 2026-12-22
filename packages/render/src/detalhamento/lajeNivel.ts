@@ -73,6 +73,22 @@ const marcaDe = (e: { marca?: string; mark?: string; id: string }): string => e.
 
 const ehSuperior = (b: BarraLocal): boolean => b.barra.face === 'superior' || (b.barra.face !== 'inferior' && b.pts.reduce((a, q) => a + q.z, 0) / b.pts.length > 0.06);
 
+/** Quanto a barra `a0..a1` sobrepõe uma já posta, quando é emenda (sobreposição curta nas pontas, não barras paralelas). */
+function sobreposicao(o: { a0: number; a1: number }, a0: number, a1: number): number {
+  const s = Math.min(a1, o.a1) - Math.max(a0, o.a0);
+  return s > 0.05 && s < 1.6 && (a0 > o.a0 + 1) === (a1 > o.a1 + 1) && Math.abs(a0 - o.a0) > 1 ? s : 0;
+}
+
+function pontoNoContorno(q: Vec2, anel: readonly Vec2[]): boolean {
+  let dentro = false;
+  for (let i = 0, j = anel.length - 1; i < anel.length; j = i++) {
+    const a = anel[i]!;
+    const b = anel[j]!;
+    if (a.y > q.y !== b.y > q.y && q.x < ((b.x - a.x) * (q.y - a.y)) / (b.y - a.y) + a.x) dentro = !dentro;
+  }
+  return dentro;
+}
+
 /** Planta de uma face com todas as lajes do nível: uma barra representativa por faixa, cotada, com a faixa que ela cobre. */
 function desenharFace(project: Project, lajes: readonly LajeDoNivel[], vigas: readonly Beam[], face: 'inf' | 'sup', nomeNivel: string, base: Vec2, lang: ContextoLaje['base']['lang'], perfil: ContextoLaje['base']['perfil']): DesenhoDetalhe | null {
   const trechos = lajes.map((l) => ({
@@ -84,7 +100,6 @@ function desenharFace(project: Project, lajes: readonly LajeDoNivel[], vigas: re
   if (trechos.every((t) => t.faixas.length === 0)) return null;
   const p = new Pincel(ESCALA, perfil);
   const loc = (q: Vec2): Vec2 => ({ x: q.x - base.x, y: q.y - base.y });
-  for (const l of lajes) p.preencher(l.c.slab.boundary.map(loc), p.paleta.concreto);
   for (const v of vigas) {
     const larg = findBeamType(project, v.typeId).width;
     const d = Math.hypot(v.b.x - v.a.x, v.b.y - v.a.y) || 1;
@@ -96,16 +111,8 @@ function desenharFace(project: Project, lajes: readonly LajeDoNivel[], vigas: re
 
   const ocupadas: Caixa[] = [];
   const livre = (c: Caixa): boolean => !ocupadas.some((o) => cruza(c, o));
-  // Marca e espessura de cada laje primeiro: os textos das barras desviam delas.
-  for (const l of lajes) {
-    const xs = l.c.slab.boundary.map((q) => loc(q).x);
-    const ys = l.c.slab.boundary.map((q) => loc(q).y);
-    const x = Math.min(...xs) + (Math.max(...xs) - Math.min(...xs)) * 0.18;
-    const y = Math.min(...ys) + (Math.max(...ys) - Math.min(...ys)) * 0.82;
-    p.texto({ x, y }, marcaDe(l.c.slab), { center: true });
-    p.texto({ x, y: y - p.m(E.texto.corpoMm * 1.2) }, `${tx(lang, 'espessura')}=${textoCotaMm(l.c.espessura * 1000, lang)}`, { center: true, fontMm: E.texto.notaMm });
-    ocupadas.push({ x0: x - p.m(8), x1: x + p.m(8), y0: y - p.m(E.texto.corpoMm * 1.4), y1: y + p.m(E.texto.corpoMm) });
-  }
+  /** Barras representativas já postas (quadro da planta): para os rótulos desviarem e para achar as emendas. */
+  const postas: { dir: 'u' | 'v'; a0: number; a1: number; k: number; k0: number; k1: number; bitola: number; laje: Slab }[] = [];
 
   const papel = face === 'sup' ? 'barra-negativa' : 'barra';
   for (const { l, faixas } of trechos) {
@@ -127,12 +134,16 @@ function desenharFace(project: Project, lajes: readonly LajeDoNivel[], vigas: re
       // A numeração é a de cada laje (a das tabelas dela): com mais de uma laje na planta, o trecho diz de qual é.
       const trechoTxt = lajes.length > 1 ? [somaTrechos, marcaDe(l.c.slab)].filter(Boolean).join('  ·  ') : somaTrechos;
       const larg = p.m(Math.max(larguraTextoMm(txt, E.texto.corpoMm), larguraTextoMm(trechoTxt, E.texto.notaMm)));
+      // Barra que emenda numa já posta: representada logo ao lado dela, para o transpasse aparecer e ser cotado.
+      const bitola = t.grupo.posicao.bitolaMm;
+      const emendada = postas.find((o) => o.dir === t.dir && o.laje === l.c.slab && o.bitola === bitola && o.k0 < k1 + 0.05 && o.k1 > k0 - 0.05 && sobreposicao(o, a0, a1) > 0);
+      const kEmenda = emendada ? Math.min(k1, Math.max(k0, emendada.k + p.m(2.4))) : null;
       // Posição da barra representativa dentro da faixa e do texto ao longo dela: a primeira combinação livre.
       const meio = t.dir === 'u' ? 0.42 : 0.58;
       const fracs = [meio, 0.5, 0.3, 0.7, 0.18, 0.82, 0.06, 0.94];
       let escolhido: { k: number; s: number; caixa: Caixa } | null = null;
       for (const f of fracs) {
-        const k = ks[Math.round(f * (ks.length - 1))]! + eixoCruz;
+        const k = kEmenda ?? ks[Math.round(f * (ks.length - 1))]! + eixoCruz;
         for (const g of [0.5, 0.3, 0.7, 0.2, 0.8]) {
           const s = a0 + (a1 - a0) * g;
           const caixa: Caixa =
@@ -147,7 +158,7 @@ function desenharFace(project: Project, lajes: readonly LajeDoNivel[], vigas: re
         if (escolhido) break;
       }
       if (!escolhido) {
-        const k = ks[Math.round(meio * (ks.length - 1))]! + eixoCruz;
+        const k = kEmenda ?? ks[Math.round(meio * (ks.length - 1))]! + eixoCruz;
         const s = (a0 + a1) / 2;
         escolhido = { k, s, caixa: { x0: s, x1: s, y0: k, y1: k } };
       }
@@ -166,15 +177,81 @@ function desenharFace(project: Project, lajes: readonly LajeDoNivel[], vigas: re
         p.textoVertical(q.x - p.m(E.texto.corpoMm * 0.6 + 0.6), q.y, txt);
         if (trechoTxt) p.textoVertical(q.x + p.m(E.texto.notaMm * 0.6 + 0.6), q.y, trechoTxt, { fontMm: E.texto.notaMm });
       }
-      // Faixa coberta pela posição: linha fina atravessada, com os limites e o ponto na barra representada.
+      // Transpasse com a barra em que emenda: os limites do trecho sobreposto e o comprimento.
+      if (emendada) {
+        const de = Math.max(a0, emendada.a0);
+        const ate = Math.min(a1, emendada.a1);
+        const alto = Math.max(k, emendada.k) + p.m(1.4);
+        p.linha('cota', [P(de, alto), P(ate, alto)]);
+        for (const x of [de, ate]) {
+          p.linha('cota', [P(x, Math.min(k, emendada.k) - p.m(0.8)), P(x, alto + p.m(0.8))]);
+          p.tique(P(x, alto));
+        }
+        const rotulo = `${tx(lang, 'emenda')} ${textoCota(ate - de)}`;
+        if (t.dir === 'u') {
+          const c = P((de + ate) / 2, alto);
+          p.texto({ x: c.x, y: c.y + p.m(0.7) }, rotulo, { center: true, fontMm: E.texto.notaMm });
+        } else {
+          const c = P((de + ate) / 2, alto);
+          p.textoVertical(c.x + p.m(E.texto.notaMm * 0.8 + 0.4), c.y, rotulo, { fontMm: E.texto.notaMm });
+        }
+      }
+      postas.push({ dir: t.dir, a0, a1, k, k0, k1, bitola, laje: l.c.slab });
+      // Faixa coberta pela posição: linha fina atravessada, com os limites, a largura e o ponto na barra representada.
       if (ks.length > 1) {
         const ao = a0 + (a1 - a0) * (t.dir === 'u' ? 0.12 : 0.88);
         p.linha('cota', [P(ao, k0), P(ao, k1)]);
         p.tique(P(ao, k0));
         p.tique(P(ao, k1));
         p.ponto(P(ao, k), 0, p.paleta.cota);
+        const largura = textoCota(k1 - k0);
+        const meia = p.m(larguraTextoMm(largura, E.texto.notaMm)) / 2;
+        const alt = p.m(E.texto.notaMm + 0.6);
+        for (const f of [0.28, 0.72, 0.5, 0.12, 0.88]) {
+          const c = k0 + (k1 - k0) * f;
+          const caixa: Caixa = t.dir === 'u' ? { x0: ao - alt, x1: ao, y0: c - meia, y1: c + meia } : { x0: c - meia, x1: c + meia, y0: ao, y1: ao + alt };
+          if (Math.abs(c - k) < p.m(3) || (!livre(caixa) && f !== 0.88)) continue;
+          ocupadas.push(caixa);
+          const q2 = P(ao, c);
+          if (t.dir === 'u') p.textoVertical(q2.x - p.m(E.texto.notaMm * 0.6), q2.y, largura, { fontMm: E.texto.notaMm });
+          else p.texto({ x: q2.x, y: q2.y + p.m(0.7) }, largura, { center: true, fontMm: E.texto.notaMm });
+          break;
+        }
       }
     }
+  }
+
+  // Marca e espessura de cada laje num ponto sem barra, viga nem texto.
+  const caixasDasVigas: Caixa[] = vigas.map((v) => {
+    const meia = findBeamType(project, v.typeId).width / 2;
+    return { x0: Math.min(v.a.x, v.b.x) - meia, x1: Math.max(v.a.x, v.b.x) + meia, y0: Math.min(v.a.y, v.b.y) - meia, y1: Math.max(v.a.y, v.b.y) + meia };
+  });
+  for (const l of lajes) {
+    const xs = l.c.slab.boundary.map((q) => q.x);
+    const ys = l.c.slab.boundary.map((q) => q.y);
+    const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const meiaL = p.m(6);
+    const acima = p.m(E.texto.corpoMm + 0.6);
+    const abaixo = p.m(E.texto.corpoMm * 1.6);
+    let lugar: Vec2 | null = null;
+    for (const fy of [0.82, 0.68, 0.3, 0.18, 0.55, 0.9, 0.42]) {
+      for (const fx of [0.18, 0.32, 0.68, 0.82, 0.5, 0.08, 0.92]) {
+        const q = { x: minX + (maxX - minX) * fx, y: minY + (maxY - minY) * fy };
+        if (!pontoNoContorno(q, l.c.slab.boundary)) continue;
+        const caixa: Caixa = { x0: q.x - meiaL, x1: q.x + meiaL, y0: q.y - abaixo, y1: q.y + acima };
+        const cortaBarra = postas.some((o) =>
+          o.dir === 'u' ? o.k > caixa.y0 && o.k < caixa.y1 && o.a0 < caixa.x1 && o.a1 > caixa.x0 : o.k > caixa.x0 && o.k < caixa.x1 && o.a0 < caixa.y1 && o.a1 > caixa.y0,
+        );
+        if (!cortaBarra && livre(caixa) && !caixasDasVigas.some((v) => cruza(caixa, v))) {
+          lugar = q;
+          break;
+        }
+      }
+      if (lugar) break;
+    }
+    const q = loc(lugar ?? { x: minX + (maxX - minX) * 0.18, y: minY + (maxY - minY) * 0.82 });
+    p.texto(q, marcaDe(l.c.slab), { center: true });
+    p.texto({ x: q.x, y: q.y - p.m(E.texto.corpoMm * 1.2) }, `${tx(lang, 'espessura')}=${textoCotaMm(l.c.espessura * 1000, lang)}`, { center: true, fontMm: E.texto.notaMm });
   }
 
   const todos = lajes.flatMap((l) => l.c.slab.boundary.map(loc));

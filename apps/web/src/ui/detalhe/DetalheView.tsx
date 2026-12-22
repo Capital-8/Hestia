@@ -31,6 +31,7 @@ const TIPO_CHAVE: Record<string, keyof Dict> = {
 const ESTADO_CHAVE: Record<EstadoDetalhe, keyof Dict> = {
   atualizado: 'det031_atualizado',
   desatualizado: 'det031_desatualizado',
+  naoGerado: 'det031_atualizado',
 };
 
 /** Zoom mínimo (px por mm de papel) da primeira abertura: abaixo disso o texto do desenho não se lê. */
@@ -39,7 +40,8 @@ const ZOOM_DE_LEITURA = 2.6;
 /** Primeira abertura: a largura toda (ou o zoom de leitura, o que for maior), a partir do canto superior esquerdo. */
 export function cameraDeLeitura(paper: SheetSize, view: SheetSize): SheetCamera {
   const zoom = clampZoom(Math.max((view.w - 32) / Math.max(1, paper.w), ZOOM_DE_LEITURA));
-  return { cx: Math.min(paper.w / 2, view.w / (2 * zoom)), cy: Math.min(paper.h / 2, view.h / (2 * zoom)), zoom };
+  // y para cima: o topo da folha é paper.h
+  return { cx: Math.min(paper.w / 2, view.w / (2 * zoom)), cy: Math.max(paper.h / 2, paper.h - view.h / (2 * zoom)), zoom };
 }
 
 type Parte = keyof Dict;
@@ -95,8 +97,8 @@ function DetalheStage({ elementId, marca, layout, aoEditarNegativa }: { elementI
   const boxRef = useRef<HTMLDivElement>(null);
   const papel = useMemo<SheetSize>(() => ({ w: layout.widthMm, h: layout.heightMm }), [layout]);
   const { view, camera, setCamera, fit, zoomTo } = useSheetCamera(`detalhe:${elementId}`, papel, boxRef, cameraDeLeitura);
-  // O papel da aba tem y para cima; a câmera, para baixo.
-  const irPara = (d: DesenhoNoPapel): void => zoomTo({ x: d.x - 3, y: layout.heightMm - d.y - d.h - 3, w: d.w + 6, h: d.h + 6 });
+  // Desenho e câmera têm y para cima (o viewBox é que inverte).
+  const irPara = (d: DesenhoNoPapel): void => zoomTo({ x: d.x - 3, y: d.y - 3, w: d.w + 6, h: d.h + 6 });
   const arraste = useRef<{ x: number; y: number } | null>(null);
   // Alça em arraste: comprimento provisório (m) mostrado na hora; só grava ao soltar (um passo de desfazer).
   const [alcaAtiva, setAlcaAtiva] = useState<{ alca: AlcaNoPapel; comprimentoM: number } | null>(null);

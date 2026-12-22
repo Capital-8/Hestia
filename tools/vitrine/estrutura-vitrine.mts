@@ -17,6 +17,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import {
+  beamMidPoint, type ElementTag,
   atribuicoesDeMarcasTabelaFerros,
   projectSheets,
   sheetOf,
@@ -40,7 +41,6 @@ import {
 } from '@hestia/model';
 
 import { scheduleTableContent } from '@hestia/render';
-import { colocarDetalheNaPrancha } from '../../apps/web/src/editor/detalhamentoAcoes.ts';
 import { criarPranchaDetalhamento } from '../../apps/web/src/editor/pranchaDetalhamento.ts';
 import { newSheet } from '../../apps/web/src/editor/sheetActions.ts';
 import { insertViewsWithMode } from '../../apps/web/src/editor/sheetInsertPreview.ts';
@@ -312,6 +312,33 @@ export function gerarEstrutura(base: Project): ResultadoEstrutura {
     exec({ type: 'addPlanView', plan: { id, levelId, name, discipline: 'estrutura', hidden: { categories: ocultas } } as never }, id);
     exec({ type: 'setPlanGraphics', planId: id, patch: { scale: 50 } as never }, `${id} escala`);
   }
+  // camada estrutural das plantas de formas: marca de cada peça (pilar que chega, viga, laje, sapata) como etiqueta
+  // da vista; as marcas de corte da arquitetura saem da planta de formas
+  const cortes = store.project.views.map((v) => v.id);
+  for (const [id, levelId] of plantas) {
+    const plan = (store.project.planViews ?? []).find((x) => x.id === id);
+    if (!plan) continue;
+    exec({ type: 'updatePlanView', id, patch: { hidden: { ...plan.hidden, elements: cortes } } } as Command, `${id} sem cortes`);
+    const nivelDosPilares = levelId === S ? T : levelId === C ? S : T;
+    for (const e of Object.values(store.project.elements)) {
+      let at: { x: number; y: number } | null = null;
+      if (e.kind === 'column' && e.levelId === nivelDosPilares) at = { x: e.at.x + 0.3, y: e.at.y + 0.28 };
+      else if (e.kind === 'footing' && e.levelId === levelId) at = { x: e.at.x - 0.45, y: e.at.y - 0.4 };
+      else if (e.kind === 'beam' && e.levelId === levelId) {
+        const m = beamMidPoint(e);
+        const horizontal = Math.abs(e.b.x - e.a.x) >= Math.abs(e.b.y - e.a.y);
+        // o meio de uma viga de dois vãos cai sobre o pilar: a marca anda para dentro do vão
+        const sobrePilar = Object.values(store.project.elements).some((c) => c.kind === 'column' && Math.hypot(c.at.x - m.x, c.at.y - m.y) < 0.7);
+        const anda = sobrePilar ? 0.9 : 0;
+        at = horizontal ? { x: m.x + anda, y: m.y + 0.24 } : { x: m.x - 0.24, y: m.y + anda };
+      } else if (e.kind === 'slab' && e.levelId === levelId && e.boundary.length > 0 && store.project.slabTypes[e.typeId]?.estrutural === true) {
+        at = { x: e.boundary.reduce((a, q) => a + q.x, 0) / e.boundary.length, y: e.boundary.reduce((a, q) => a + q.y, 0) / e.boundary.length };
+      }
+      if (!at) continue;
+      const item: ElementTag = { id: `tag_${id}_${e.id}`, hostId: e.id, at, property: 'mark', familyId: 'tagfam_marca', orientation: 'horizontal', leader: false };
+      exec({ type: 'addTag', levelId, planId: id, item } as Command, `marca ${e.id} em ${id}`);
+    }
+  }
   // vista 3D salva só com a disciplina de estrutura (arquitetura oculta) e outra com tudo
   const v3 = view3dOf(store.project);
   exec({ type: 'addView3d', view: { id: 'v3d_estrutura', name: '3D — Estrutura isolada', discipline: 'estrutura', camera: { azimuth: -40, elevation: 28, distance: 48, target: { x: 10, y: 15, z: 1.5 }, ortho: false }, settings: { ...v3, discipline: 'estrutura' }, tones: { arquitetura: 'hidden', hidrossanitario: 'hidden', eletrico: 'hidden', hvac: 'hidden' } } } as Command, 'vista 3D estrutura');
@@ -365,29 +392,12 @@ export function gerarPranchas(base: Project): { project: Project; pranchas: Pran
     });
   }
 
-  // detalhamentos por tipo de elemento (função de prancha automática do app)
-  const grupos: Array<[string, string, string[]]> = [
-    ['E-201', 'Detalhamento de pilares', ['P-C03', 'P-C01', 'P-C17']],
-    ['E-202', 'Detalhamento de vigas', ['V-S06', 'V-S14']],
-    ['E-203', 'Detalhamento de fundação', ['F-C05', 'F-C14', 'F-C16', 'E-C17']],
-  ];
-  for (const [numero, nome, marcasOuIds] of grupos) {
-    tenta(nome, () => {
-      const ids = marcasOuIds.map((id) => id).filter((id) => store.project.elements[id]);
-      const r = criarPranchaDetalhamento(store, { ids, today: HOJE });
-      registra(r.sheetId, numero, nome);
-    });
-  }
-
-  // detalhes isolados pelo "Colocar na prancha": viga de transição e viga de 7,8 m
-  tenta('detalhes adicionais de vigas', () => {
-    const r = colocarDetalheNaPrancha(store, 'V-S01', { nova: true, today: HOJE });
-    colocarDetalheNaPrancha(store, 'V-S18', { sheetId: r.sheetId });
-    registra(r.sheetId, 'E-204', 'Vigas de grande vão');
-  });
-  tenta('detalhes adicionais de pilares', () => {
-    const r = colocarDetalheNaPrancha(store, 'P-C16', { nova: true, today: HOJE });
-    registra(r.sheetId, 'E-205', 'Pilar contínuo (7,8 m)');
+  // detalhamento de uma amostra de peças pela prancha automática do app: uma folha por tipo e pavimento (fundação,
+  // pilares, vigas e lajes), numeradas em sequência a partir de E-201
+  const amostra = ['F-C05', 'F-C14', 'F-C16', 'E-C17', 'P-C01', 'P-C03', 'P-C16', 'P-C17', 'V-S01', 'V-S06', 'V-S14', 'V-S18', 'L-SUP'];
+  tenta('detalhamento por tipo e pavimento', () => {
+    const r = criarPranchaDetalhamento(store, { ids: amostra.filter((id) => store.project.elements[id]), today: HOJE });
+    r.sheetIds.forEach((id, i) => registra(id, `E-${201 + i}`, sheetOf(store.project, id)!.name));
   });
 
   // tabela de ferros do projeto (em blocos lado a lado), resumo de aço e pesos

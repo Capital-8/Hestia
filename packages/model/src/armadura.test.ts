@@ -1484,7 +1484,7 @@ describe('armadura: validação, distribuição simétrica, pilar circular, matr
     }
   });
 
-  it('pilar circular: estribo circular real (raio largura/2 − cob − Øest/2), fechamento em gancho em U com pontas paralelas afastadas e longitinais envolvidos', () => {
+  it('pilar circular: estribo circular real (raio largura/2 − cob − Øest/2), ganchos de 135° abraçando a mesma barra e longitudinais envolvidos', () => {
     const p = createEmptyProject();
     const cover = 0.025;
     const half = 0.15;
@@ -1543,35 +1543,32 @@ describe('armadura: validação, distribuição simétrica, pilar circular, matr
       expect(Math.max(...raios)).toBeCloseTo(Rc, 9);
       expect(raios.every((q) => q <= Rc + 1e-9)).toBe(true);
       expect(raios.filter((q) => Math.abs(q - Rc) < 1e-9).length).toBeGreaterThan(16);
-      // Fechamento em U de verdade (igual ao canto do estribo retangular girado para dentro): duas pontas retas
-      // paralelas, de comprimento 5Ø, separadas por 2·R = 5Ø, com as pontas afastadas — não se tocam nem cruzam.
+      // Os dois ganchos dobram em volta da primeira barra da gaiola (45°): ponta reta de 5Ø entrando no núcleo a 45° do
+      // raio, uma de cada lado (num laço circular os ramos chegam em sentidos opostos, então as pontas se cruzam).
       const compHook = 5 * dEst;
       const raioDobra = 2.5 * dEst;
-      const p0 = { x: est.pontos[0]![0] - 1, y: est.pontos[0]![1] - 2 };
-      const p1 = { x: est.pontos[1]![0] - 1, y: est.pontos[1]![1] - 2 };
-      const q0 = { x: est.pontos[est.pontos.length - 2]![0] - 1, y: est.pontos[est.pontos.length - 2]![1] - 2 };
-      const q1 = { x: est.pontos[est.pontos.length - 1]![0] - 1, y: est.pontos[est.pontos.length - 1]![1] - 2 };
-      expect(Math.hypot(p1.x - p0.x, p1.y - p0.y)).toBeCloseTo(compHook, 9);
-      expect(Math.hypot(q1.x - q0.x, q1.y - q0.y)).toBeCloseTo(compHook, 9);
-      const v1 = { x: p1.x - p0.x, y: p1.y - p0.y };
-      const v2 = { x: q1.x - q0.x, y: q1.y - q0.y };
-      expect(Math.abs(v1.x * v2.y - v1.y * v2.x)).toBeLessThan(1e-9);
-      const separacaoPontas =
-        Math.abs((q0.x - p1.x) * v1.y - (q0.y - p1.y) * v1.x) / Math.hypot(v1.x, v1.y);
-      expect(separacaoPontas).toBeCloseTo(2 * raioDobra, 9);
-      expect(separacaoPontas).toBeGreaterThan(4 * dEst);
-      expect(Math.hypot(q1.x - p0.x, q1.y - p0.y)).toBeCloseTo(2 * raioDobra, 9);
-      expect(segmentosCruzam2D(p0, p1, q0, q1)).toBe(false);
+      const u = { x: Math.SQRT1_2, y: Math.SQRT1_2 };
+      const centroDobra = { x: (Rc - raioDobra) * u.x, y: (Rc - raioDobra) * u.y };
+      const abracada = posLong.find((q) => Math.abs(Math.atan2(q.y, q.x) - Math.PI / 4) < 1e-6)!;
+      expect(abracada).toBeTruthy();
+      expect(Math.hypot(abracada.x - centroDobra.x, abracada.y - centroDobra.y) + radLong).toBeLessThanOrEqual(raioDobra - radEst + 1e-9);
+      const local = (i: number): { x: number; y: number } => ({ x: est.pontos.at(i)![0] - 1, y: est.pontos.at(i)![1] - 2 });
+      for (const [ponta, dobra] of [[local(0), local(1)], [local(-1), local(-2)]]) {
+        const perna = { x: ponta!.x - dobra!.x, y: ponta!.y - dobra!.y };
+        expect(Math.hypot(perna.x, perna.y)).toBeCloseTo(compHook, 9);
+        expect(-(perna.x * u.x + perna.y * u.y) / compHook).toBeCloseTo(Math.SQRT1_2, 9);
+      }
+      expect(segmentosCruzam2D(local(0), local(1), local(-2), local(-1))).toBe(true);
       const minRaio = Math.min(...raios);
       expect(minRaio).toBeLessThan(Rc - 2 * raioDobra);
       expect(est.comprimentoM).toBeGreaterThan(2 * Math.PI * Rc + 0.1);
       expect(est.comprimentoM).toBeLessThan(2 * Math.PI * Rc + 0.2);
-      // Os dois ganchos ficam junto ao fechamento (ângulo ~0), com o U interno ao anel.
+      // Os dois ganchos ficam junto ao fechamento (a 45°), por dentro do anel.
       const noSetorFechamento = est.pontos.filter((q) => {
         const rx = q[0] - 1;
         const ry = q[1] - 2;
         const ang = Math.atan2(ry, rx);
-        return Math.abs(ang) < 0.25 && Math.hypot(rx, ry) < Rc - 1e-6;
+        return Math.abs(ang - Math.PI / 4) < 0.6 && Math.hypot(rx, ry) < Rc - 1e-6;
       });
       expect(noSetorFechamento.length).toBeGreaterThan(2);
       // Envolve todos os longitudinais: o centro de cada barra fica dentro do raio do estribo.
@@ -1608,66 +1605,22 @@ describe('armadura: validação, distribuição simétrica, pilar circular, matr
     }
   });
 
-  it('estribo circular mantém a mesma silhueta local de gancho em U do estribo retangular (90/135/180°)', () => {
-    const gerar = (shape: 'rect' | 'round', gancho: 90 | 135 | 180): ArmaduraGerada => {
-      const p = createEmptyProject();
-      const typeId = shape === 'round' ? 'ct_round_30' : 'ct_conc_30x30';
-      const base = p.columnTypes![typeId]!;
-      const regras: ArmaduraDef[] = [
-        { papel: 'longitudinal', bitolaMm: 12.5, quantidade: 4 },
-        { papel: 'estribo', bitolaMm: 8, quantidade: 1, gancho },
-      ];
-      const tipo = { ...base, width: 0.3, depth: 0.3, armadura: regras };
-      p.columnTypes![typeId] = tipo;
-      const col = { ...makeColumn({ id: 'c_hook', typeId, levelId: 'lv_0', at: { x: 0, y: 0 }, height: 3 }), order: 1 };
-      p.elements.c_hook = col;
-      const r = gerarArmaduraEstrutural(p, col, tipo);
-      expect(r.avisos, `${shape} gancho=${gancho}`).toEqual([]);
-      return r;
-    };
+  it('estribo circular: cada gancho vira o ângulo pedido a partir da direção do anel (90/135/180°)', () => {
     for (const gancho of [90, 135, 180] as const) {
-      const segs = (ARMADURA_DOBRAS.segmentosArco as Record<number, number>)[gancho] ?? Math.max(4, Math.round(gancho / 22.5));
-      const nHook = segs + 2;
-      const pontosGancho = (b: ArmaduraBarra | undefined): Array<[number, number]> => {
-        expect(b, `${gancho}`).toBeTruthy();
-        return [...b!.pontos.slice(0, nHook), ...b!.pontos.slice(-nHook)].map((q) => [q[0], q[1]]);
-      };
-      const unicos = (pts: Array<[number, number]>): Array<[number, number]> => {
-        const out: Array<[number, number]> = [];
-        for (const p of pts) {
-          if (!out.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 1e-6)) out.push(p);
-        }
-        return out;
-      };
-      const assinatura = (pts: Array<[number, number]>): number[] => {
-        const d: number[] = [];
-        for (let i = 0; i < pts.length; i++) {
-          for (let j = i + 1; j < pts.length; j++) {
-            d.push(Math.hypot(pts[i]![0] - pts[j]![0], pts[i]![1] - pts[j]![1]));
-          }
-        }
-        return d.sort((a, b) => a - b);
-      };
-      const rect = gerar('rect', gancho).barras.find((b) => b.papel === 'estribo');
-      const round = gerar('round', gancho).barras.find((b) => b.papel === 'estribo');
+      const p = createEmptyProject();
+      const tipo = { ...p.columnTypes!['ct_round_30']!, armadura: [{ papel: 'longitudinal', bitolaMm: 12.5, quantidade: 4 }, { papel: 'estribo', bitolaMm: 8, quantidade: 1, gancho }] as ArmaduraDef[] };
+      p.columnTypes!['ct_round_30'] = tipo;
+      const col = { ...makeColumn({ id: 'c_hook', typeId: 'ct_round_30', levelId: 'lv_0', at: { x: 0, y: 0 }, height: 3 }), order: 1 };
+      p.elements.c_hook = col;
+      const est = gerarArmaduraEstrutural(p, col, tipo).barras.find((b) => b.papel === 'estribo')!;
+      // direção do anel no fecho (45°), percorrido no sentido horário
+      const anel = { x: Math.SQRT1_2, y: -Math.SQRT1_2 };
+      const perna = { x: est.pontos[1]![0] - est.pontos[0]![0], y: est.pontos[1]![1] - est.pontos[0]![1] };
+      const l = Math.hypot(perna.x, perna.y);
+      const giro = (Math.acos(Math.max(-1, Math.min(1, (perna.x * anel.x + perna.y * anel.y) / l))) * 180) / Math.PI;
+      expect(giro, `gancho ${gancho}`).toBeCloseTo(gancho, 4);
       const Rc = 0.15 - 0.025 - 0.004;
-      // Silhueta do estribo retangular: união dos dois arcos + pontas (remove pontos repetidos da sobreposição).
-      const silhuetaRect = unicos(pontosGancho(rect));
-      // Silhueta do circular: pontos dos ganchos/pontas (fora do anel de raio Rc) + ponto de tangência T=(Rc,0),
-      // remove a repetição de T em cada metade do U.
-      const interior = round!.pontos
-        .map((q) => [q[0], q[1]] as [number, number])
-        .filter((q) => Math.hypot(q[0], q[1]) < Rc - 1e-7);
-      const silhuetaCircular = unicos([...interior, [Rc, 0]]);
-      expect(silhuetaCircular).toHaveLength(silhuetaRect.length);
-      const sr = assinatura(silhuetaRect);
-      const sc = assinatura(silhuetaCircular);
-      expect(sc).toHaveLength(sr.length);
-      const maiorDiferenca = Math.max(...sc.map((v, i) => Math.abs(v - sr[i]!)));
-      expect(maiorDiferenca, `silhueta local do gancho ${gancho}°`).toBeLessThan(1e-6);
-      // O anel circular em si é uma circunferência exata em todos os pontos de raio Rc (sem curva para dentro).
-      const anel = round!.pontos.filter((q) => Math.abs(Math.hypot(q[0], q[1]) - Rc) <= 1e-9);
-      expect(anel.length).toBeGreaterThan(50);
+      expect(est.pontos.filter((q) => Math.abs(Math.hypot(q[0], q[1]) - Rc) <= 1e-9).length).toBeGreaterThan(50);
     }
   });
 

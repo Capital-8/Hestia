@@ -53,7 +53,14 @@ export function nomeDaPrancha(project: Project, categoria: CategoriaDePrancha, l
 export interface VistaDeComposicao {
   vista: VistaDistribuivel;
   view: SheetViewSource;
+  /** Desenho igual em várias peças (ganchos, simbologia): o texto dele, para a folha levar um só. */
+  comum?: string;
 }
+
+/** Largura do bloco de uma peça na folha (mm): os desenhos quebram em linhas e as peças ficam lado a lado. */
+const LARGURA_DA_PECA_MM = 400;
+
+const ENCAIXE = { larguraUnidadeMm: LARGURA_DA_PECA_MM, porCantos: true } as const;
 
 /** Folga de papel em volta do desenho dentro da vista (mm). */
 const MARGEM_VISTA_MM = 2;
@@ -89,7 +96,11 @@ export function vistaDoBloco(elementoId: Id, desenho: string, w: number, h: numb
 export function vistasDaComposicao(project: Project, elementoId: Id, lang: Lang): VistaDeComposicao[] {
   const det = detalharElemento(project, elementoId, { lang, perfil: 'cor', marcasIguais: marcasIguaisDoElemento(project, elementoId) });
   if (!det) return [];
-  return blocosDaPrancha(det).map((b) => vistaDoBloco(elementoId, b.desenho, b.w, b.h, b.escala));
+  return blocosDaPrancha(det).map((b) => {
+    const item = vistaDoBloco(elementoId, b.desenho, b.w, b.h, b.escala);
+    if (b.desenho !== 'ganchos' && b.desenho !== 'simbologia') return item;
+    return { ...item, comum: `${b.desenho}:${b.desenhos.flatMap((d) => d.lista.labels.map((l) => l.text)).join('|')}` };
+  });
 }
 
 /** Vistas de armadura já colocadas: "elemento:desenho" → prancha e vista. */
@@ -147,7 +158,7 @@ export function planejarColocacao(project: Project, itens: readonly VistaDeCompo
       : projectSheets(project).filter((s) => s.name === destino.nome).at(-1);
   if (existente) {
     try {
-      const d = distribuirVistasDaPrancha(vistas, folhaDaPrancha(project, existente, obstaculosDosViewports(existente.viewports)));
+      const d = distribuirVistasDaPrancha(vistas, folhaDaPrancha(project, existente, obstaculosDosViewports(existente.viewports)), ENCAIXE);
       if (d.folhas.length === 1) return { tipo: 'existente', sheetId: existente.id, viewports: viewportsDe(d.folhas[0]!, fontes) };
     } catch {
       // Sem lugar livre na folha existente: segue para uma folha nova.
@@ -166,7 +177,7 @@ export function planejarColocacao(project: Project, itens: readonly VistaDeCompo
       viewports: [],
     };
     try {
-      const d = distribuirVistasDaPrancha(vistas, folhaDaPrancha(project, molde));
+      const d = distribuirVistasDaPrancha(vistas, folhaDaPrancha(project, molde), ENCAIXE);
       return { tipo: 'novas', molde, folhas: d.folhas.map((f) => viewportsDe(f, fontes)), ...(destino.today ? { today: destino.today } : {}) };
     } catch {
       continue;

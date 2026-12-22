@@ -157,12 +157,12 @@ export function desenharSecaoPilar(c: ContextoPilar, opts: OpcoesSecaoPilar = {}
     if (forma.codigo === 'estriboRetangular') {
       const caminho = modelo.b.pts.map((q) => ({ x: q.u, y: q.v }));
       const cotas = cotasDoEstribo(formaDaPosicao(modelo.b.barra, modelo.grupo.posicao.comprimentoUnitarioCm), forma.cotasMm[0] ?? 0, forma.cotasMm[1] ?? 0);
-      const r = desenharEstriboDesdobrado(p, caminho, cx, yAbaixo, { cotas, lang, anguloGancho: gancho?.anguloGraus ?? 0, ampliacao: opts.titulo === false ? 1 : AMPLIACAO_FORMA });
+      const r = desenharEstriboDesdobrado(p, caminho, cx, yAbaixo, { cotas, lang, anguloGancho: gancho?.anguloGraus ?? 0, ...(gancho ? { raioM: gancho.raioDobraM, retoM: gancho.comprimentoRetoM } : {}), ampliacao: opts.titulo === false ? 1 : AMPLIACAO_FORMA });
       p.texto({ x: cx, y: r.yMin - p.m(E.texto.corpoMm * 0.8) }, chamada, { center: true });
     } else if (forma.codigo === 'estriboCircular') {
       const caminho = modelo.b.pts.map((q) => ({ x: q.u, y: q.v }));
       const anel = formaDaPosicao(modelo.b.barra, modelo.grupo.posicao.comprimentoUnitarioCm)?.anelRaioM;
-      const r = desenharEstriboCircular(p, caminho, cx, yAbaixo, { diametroMm: anel ? anel * 2000 : (forma.cotasMm[0] ?? 0), anguloGancho: gancho?.anguloGraus ?? 0 }, lang);
+      const r = desenharEstriboCircular(p, caminho, cx, yAbaixo, { diametroMm: anel ? anel * 2000 : (forma.cotasMm[0] ?? 0), anguloGancho: gancho?.anguloGraus ?? 0, ...(gancho ? { raioM: gancho.raioDobraM, retoM: gancho.comprimentoRetoM } : {}) }, lang);
       p.texto({ x: cx, y: r.yMin - p.m(E.texto.corpoMm * 0.8) }, chamada, { center: true });
     } else {
       p.texto({ x: cx, y: yAbaixo - p.m(E.texto.corpoMm) }, chamada, { center: true });

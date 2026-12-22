@@ -2,7 +2,7 @@
  * O detalhamento na prancha é a MESMA composição da aba de detalhamento (formas por posição em verdadeira grandeza,
  * cores por família, penas do projeto): cada vista da prancha mostra um bloco da composição, em tamanho de papel fixo.
  */
-import { footingShapeDims, footingTypeMap, isBeam, isColumn, isFooting, isPile, isSlab, penTableOf, type Id, type Project } from '@hestia/model';
+import { footingShapeDims, footingTypeMap, isBeam, isColumn, isFooting, isPile, isSlab, penTableOf, resumoArmaduraProjeto, type Id, type Project } from '@hestia/model';
 import type { Lang } from '../i18n.ts';
 import { LIGHT } from '../plan/types.ts';
 import { partsOf } from '../sheet/convert.ts';
@@ -10,6 +10,7 @@ import { emptyParts, type ViewportParts } from '../sheet/types.ts';
 import { detalharBloco } from './bloco.ts';
 import { tamanhoDoDesenhoMm } from './compor.ts';
 import { detalharEstaca } from './estaca.ts';
+import { desenharGanchosDe } from './ganchos.ts';
 import { marcasIguaisDoElemento } from './iguais.ts';
 import { detalharLaje } from './laje.ts';
 import { detalharArmacaoDoNivel } from './lajeNivel.ts';
@@ -84,6 +85,15 @@ export interface FonteDaPrancha {
 
 const PERFIL = 'cor' as const;
 
+/** Desenho de folha (não de uma peça): os ganchos típicos com todas as bitolas do projeto. */
+export const DESENHO_GANCHOS_GERAIS = 'ganchos-gerais';
+
+function ganchosGerais(project: Project, lang: Lang): DetalheElemento {
+  const bitolas = Object.keys(resumoArmaduraProjeto(project).porBitola).map(Number).filter((b) => b > 0).sort((a, b) => a - b);
+  const d = desenharGanchosDe(bitolas, { lang, perfil: PERFIL });
+  return { elementoId: '', marca: '', desenhos: [{ ...d, id: DESENHO_GANCHOS_GERAIS, posicao: { x: 0, y: 0 } }], avisos: [] };
+}
+
 /** Desenhos pedidos por uma vista, com as penas do projeto; vazio quando o elemento ou o desenho já não existem. */
 export function desenhosDaVista(project: Project, fonte: FonteDaPrancha, lang: Lang): DesenhoDetalhe[] {
   if (fonte.elementId === undefined || !fonte.desenho) return [];
@@ -93,7 +103,11 @@ export function desenhosDaVista(project: Project, fonte: FonteDaPrancha, lang: L
   const nivel = ids[0]!.startsWith('nivel-');
   const opcoes: OpcoesDetalhe = { lang, perfil: PERFIL, ...(nivel ? {} : { marcasIguais: marcasIguaisDoElemento(project, fonte.elementId) }) };
   // A planta do pavimento é pedida por uma laje do nível (a vista continua presa a um elemento do modelo).
-  const det = nivel ? (isSlab(e) ? detalharArmacaoDoNivel(project, e.levelId, opcoes) : null) : detalharElemento(project, fonte.elementId, opcoes);
+  const det = ids[0] === DESENHO_GANCHOS_GERAIS
+    ? ganchosGerais(project, lang)
+    : nivel
+      ? (isSlab(e) ? detalharArmacaoDoNivel(project, e.levelId, opcoes) : null)
+      : detalharElemento(project, fonte.elementId, opcoes);
   if (!det) return [];
   const comPenas = aplicarPenas(det, ajustesDePenas(penTableOf(project), PERFIL));
   return comPenas.desenhos.filter((d) => ids.includes(d.id));

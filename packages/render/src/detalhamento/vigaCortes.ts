@@ -137,7 +137,7 @@ export function desenharCorte(c: ContextoViga, corte: CorteViga): DesenhoDetalhe
     const gancho = barra.ganchos?.[0];
     const caminho = est.barra.pts.map((q) => ({ x: -q.n, y: q.h }));
     const cotas = cotasDoEstribo(formaDaPosicao(barra, est.e.posicao.comprimentoUnitarioCm), forma.cotasMm[0] ?? 0, forma.cotasMm[1] ?? 0);
-    const r = desenharEstriboDesdobrado(p, caminho, cx, yAbaixo, { cotas, anguloGancho: gancho?.anguloGraus ?? 0, lang: c.lang });
+    const r = desenharEstriboDesdobrado(p, caminho, cx, yAbaixo, { cotas, anguloGancho: gancho?.anguloGraus ?? 0, lang: c.lang, ...(gancho ? { raioM: gancho.raioDobraM, retoM: gancho.comprimentoRetoM } : {}) });
     const chamada = chamadaDaPosicao(est.e.posicao, c.lang, est.n, espacamentoNominalCm(est.zona, est.e.posicao.espacamentoCm));
     p.texto({ x: cx, y: r.yMin - p.m(E.texto.corpoMm * 0.8) }, chamada, { center: true });
     yAbaixo = r.yMin;

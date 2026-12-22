@@ -1,12 +1,17 @@
 /* Categoria "Detalhamentos" no navegador: marca, tipo e indicador discreto de atualizado/desatualizado. */
 .det031-item {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
+  width: 100%;
 }
 
 .det031-marca {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: 600;
 }
 
@@ -15,25 +20,20 @@
   font-size: 11px;
 }
 
+/* Estado em um sinal só (o texto vai na dica): ↻ desatualizado, ✓ em dia. A marca fica com o espaço. */
 .det031-estado {
+  flex: none;
   margin-left: auto;
-  padding: 0 4px;
-  border-radius: 3px;
-  font-size: 10px;
+  font-size: 12px;
   line-height: 15px;
-  color: var(--fg-soft);
-  border: 1px solid var(--line);
-  white-space: nowrap;
 }
 
 .det031-estado[data-estado='atualizado'] {
   color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
 }
 
 .det031-estado[data-estado='desatualizado'] {
   color: var(--warn);
-  border-color: color-mix(in srgb, var(--warn) 55%, var(--line));
 }
 
 /* Grupos com contador e "Atualizar todos". */
@@ -42,100 +42,18 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
-  width: 100%;
 }
 
 .det031-grupo-nome {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.det031-cont {
-  font-size: 11px;
-  color: var(--fg-soft);
-  white-space: nowrap;
-}
-
-.det031-cont[data-desat='true'] {
-  color: var(--warn);
-}
-
-.det031-acao {
-  margin-left: auto;
-  padding: 0 6px;
-  border: 1px solid var(--line);
-  border-radius: 3px;
-  background: transparent;
-  color: var(--fg);
-  font-size: 11px;
-  line-height: 16px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.det031-acao:hover {
-  border-color: var(--accent);
-}
-
-/* Ponto discreto nas peças que ainda não estão em nenhuma prancha. */
-.det031-semprancha {
-  width: 6px;
-  height: 6px;
   flex: none;
-  border-radius: 50%;
-  border: 1px solid var(--fg-soft);
-}
-
-.det031-filtros {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 3px 6px 5px 20px;
-}
-
-.det031-busca {
-  flex: 1 1 100%;
-  min-width: 0;
-  padding: 2px 6px;
-  border: 1px solid var(--line);
-  border-radius: 3px;
-  background: var(--panel);
-  color: var(--fg);
-  font-size: 12px;
-}
-
-.det031-filtro {
-  padding: 1px 6px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: transparent;
-  color: var(--fg-soft);
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.det031-filtro[aria-pressed='true'] {
-  border-color: var(--accent);
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-}
-
-/* Grupos com contador e "Atualizar todos". */
-.det031-grupo {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.det031-grupo-nome {
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .det031-cont {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 11px;
   color: var(--fg-soft);
   white-space: nowrap;

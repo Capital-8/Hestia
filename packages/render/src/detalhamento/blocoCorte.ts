@@ -27,7 +27,7 @@ function cortarAbaixo(pts: readonly Vec2[], zMin: number): Vec2[] {
   return out;
 }
 
-/** Corte A (pelo eixo u) ou B (pelo eixo v) do bloco: bloco, cabeça e fuste das estacas, estribos e barras das estacas, arrasamento e cotas. */
+/** Corte A (pelo eixo u) ou B (pelo eixo v) do bloco: bloco, cabeça e fuste das estacas, armadura do bloco, arrasamento e cotas. */
 export function desenharCorteBloco(c: ContextoSapata, letra: 'A' | 'B'): DesenhoDetalhe {
   const { lang, perfil } = c.base;
   const eixo = letra === 'A' ? 'u' : 'v';
@@ -83,15 +83,12 @@ export function desenharCorteBloco(c: ContextoSapata, letra: 'A' | 'B'): Desenho
     p.ruptura(a0 - p.m(1), a1 + p.m(1), zPilar);
   }
 
-  // Barras e estribos projetados no plano do corte (a, z). Da gaiola das estacas entram só as estacas cortadas.
+  // Barras e estribos projetados no plano do corte (a, z).
   const unicas = new LinhasUnicas(p);
-  const cortadas = new Set(naLinha.map((e) => c.estacas.indexOf(e)));
   const rotulados = new Set<number>();
   for (const g of c.base.grupos) {
-    const forma = g.posicao.forma.codigo;
     const papel = g.posicao.papel;
     for (const b of g.barras) {
-      if (b.barra.estacaIndice !== undefined && !cortadas.has(b.barra.estacaIndice)) continue;
       const linhaPts: Vec2[] = b.pts.map((q) => ({ x: q[eixo], y: q.z }));
       const abaixoOk = cortarAbaixo(linhaPts, zMin);
       const cortada = papel === 'arranque' ? cortarEmZ(abaixoOk, zPilar - p.m(1)) : abaixoOk;
@@ -105,11 +102,7 @@ export function desenharCorteBloco(c: ContextoSapata, letra: 'A' | 'B'): Desenho
           p.texto({ x: alto.x - p.m(5), y: alto.y - p.m(2) }, `N${g.posicao.numero}`, { fontMm: E.texto.notaMm, cor: p.paleta.arranque });
         }
       }
-      else if (forma === 'estriboCircular') {
-        const ys = b.pts.reduce((a, q) => a + q.z, 0) / b.pts.length;
-        const es = b.pts.map((q) => q[eixo]);
-        if (ys >= zMin) p.seg('estribo', { x: Math.min(...es), y: ys }, { x: Math.max(...es), y: ys });
-      } else {
+      else {
         unicas.linha('estribo-corte', cortada);
         // Marca onde cada posição de estribo entra no corte: o número junto da primeira barra cortada.
         if (!rotulados.has(g.posicao.numero)) {

@@ -66,12 +66,13 @@ function LinhaNode({ linha }: { linha: LinhaDetalhamento }): ReactElement {
     gerarDetalhe(editor.store, linha.id, { lang, perfil: 'cor', marcasIguais: marcasIguaisDoElemento(editor.project, linha.id) }, true);
     notificarDetalhamento();
   };
+  const estado = t(linha.estado === 'desatualizado' ? 'det031_desatualizado' : 'det031_atualizado');
   const label = (
     <span className="det031-item">
       <span className="det031-marca">{linha.rotulo}</span>
       {linha.categoria === 'fundacao' ? <span className="det031-tipo">{t(TIPO_CHAVE[linha.tipo])}</span> : null}
       {linha.semPrancha ? <span className="det031-semprancha" title={t('det031_sem_prancha')} aria-label={t('det031_sem_prancha')} /> : null}
-      <span className="det031-estado" data-estado={linha.estado}>{t(linha.estado === 'atualizado' ? 'det031_atualizado' : 'det031_desatualizado')}</span>
+      {linha.estado === 'naoGerado' ? null : <span className="det031-estado" data-estado={linha.estado} title={estado} aria-label={estado}>{linha.estado === 'atualizado' ? '✓' : '↻'}</span>}
     </span>
   );
   return (
@@ -139,8 +140,8 @@ function GrupoNode({ id, nome, icone, linhas, aberto, controle, children }: Prop
   const label = (
     <span className="det031-grupo">
       <span className="det031-grupo-nome">{nome}</span>
-      <span className="det031-cont" data-desat={desatualizados > 0}>
-        {desatualizados > 0 ? t('det031_contagem_desat', { n: total, d: desatualizados }) : t('det031_contagem', { n: total })}
+      <span className="det031-cont" data-desat={desatualizados > 0} title={desatualizados > 0 ? t('det031_contagem_desat', { n: total, d: desatualizados }) : undefined}>
+        {desatualizados > 0 ? `${total} · ${desatualizados} ↻` : t('det031_contagem', { n: total })}
       </span>
       {meu
         ? botao(`${t('det031_parar')} ${meu.feitos}/${meu.total}`, t('det031_atualizando', { feitos: meu.feitos, total: meu.total }), controle.parar)

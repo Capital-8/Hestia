@@ -19,6 +19,7 @@ import {
 } from '@hestia/model';
 import {
   compararMarcas,
+  DESENHO_GANCHOS_GERAIS,
   detalharArmacaoDoNivel,
   gruposDePecasIguais,
   marcaDeTitulo,
@@ -106,14 +107,37 @@ function folhasDoPedido(p: Project, ids: readonly Id[]): Folha[] {
     ORDEM.indexOf(a.categoria) - ORDEM.indexOf(b.categoria) || (cota.get(a.levelId) ?? 0) - (cota.get(b.levelId) ?? 0));
 }
 
+/**
+ * Desenhos da folha sem repetição: um detalhe de ganchos (com todas as bitolas) e uma tabela de simbologia, junto ao
+ * carimbo, no lugar dos de cada peça; a tabela de pesos de cada peça sai porque a folha leva o resumo de aço.
+ */
+function semRepetidos(p: Project, itens: readonly VistaDeComposicao[], ancora: Id, lang: Lang): VistaDeComposicao[] {
+  const proprios = itens.filter((i) => i.comum === undefined && !i.vista.id.includes(':resumo'));
+  const legendas: VistaDeComposicao[] = [];
+  const legenda = (item: VistaDeComposicao): void => {
+    const { elemento: _peca, ...vista } = item.vista;
+    legendas.push({ ...item, vista: { ...vista, tipo: 'legenda' } });
+  };
+  if (itens.some((i) => i.comum?.startsWith('ganchos:'))) {
+    const size = tamanhoDaVista(p, { elementId: ancora, desenho: DESENHO_GANCHOS_GERAIS }, lang);
+    if (size) legenda(vistaDoBloco(ancora, DESENHO_GANCHOS_GERAIS, size.w, size.h, 5));
+  }
+  const simbologia = itens.find((i) => i.comum?.startsWith('simbologia:'));
+  if (simbologia) legenda(simbologia);
+  return [...legendas, ...proprios];
+}
+
 /** Vistas de uma folha: nas lajes, a planta de armação do pavimento e depois as tabelas de cada laje. */
 function vistasDaFolha(p: Project, f: Folha, lang: Lang): VistaDeComposicao[] {
-  const itens = f.representantes.flatMap((id) => vistasDaComposicao(p, id, lang));
+  const itens = semRepetidos(p, f.representantes.flatMap((id) => vistasDaComposicao(p, id, lang)), f.representantes[0]!, lang);
   if (f.categoria !== 'laje' || itens.length === 0) return itens;
   const ancora = f.representantes[0]!;
   const planta = (detalharArmacaoDoNivel(p, f.levelId, { lang, perfil: 'cor' })?.desenhos ?? []).flatMap((d) => {
     const size = tamanhoDaVista(p, { elementId: ancora, desenho: d.id }, lang);
-    return size ? [vistaDoBloco(ancora, d.id, size.w, size.h, d.escala)] : [];
+    if (!size) return [];
+    const item = vistaDoBloco(ancora, d.id, size.w, size.h, d.escala);
+    // As plantas do pavimento são um bloco próprio (não se juntam às tabelas da primeira laje).
+    return [{ ...item, vista: { ...item.vista, elemento: `nivel:${f.levelId}` } }];
   });
   if (planta.length === 0) return itens;
   return [...planta, ...itens.filter((i) => i.vista.tipo !== 'planta' && !i.vista.id.endsWith(':continuidade'))];

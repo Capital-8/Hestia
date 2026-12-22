@@ -7,6 +7,7 @@ import { arcoDeAngulo, caixaDoTexto, type CaixaTexto } from './formaBarra.ts';
 import { formaDaPosicao, type FormaTrechos } from './formaTrechos.ts';
 import { arredondar } from './geometriaBarra.ts';
 import { Pincel } from './pincel.ts';
+import { anelEsquematico, desenharBarraDoCanto, estriboEsquematico, GANCHO_MIN_MM } from './formaEstribo.ts';
 import { textoEscalaImpresso } from './textos.ts';
 import type { DesenhoDetalhe } from './tipos.ts';
 
@@ -33,6 +34,7 @@ export function desenharDetalheDobramento(posicao: PosicaoBarra, barra: Armadura
   const f = formaDaPosicao(barra, posicao.comprimentoUnitarioCm);
   if (!f) return null;
   if (f.anelRaioM) return desenharAnel(posicao, barra, f, { raioM: f.anelRaioM }, lang, perfil);
+  if (ehEstriboComGanchos(f)) return desenharEstriboDeFechoEmU(posicao, barra, f, lang, perfil, variosPassos);
   const n = f.trechos.length;
   const nome = `N${posicao.numero}`;
   const papel: PapelTraco = tirante && posicao.papel === 'malha' ? 'barra-tirante' : papelDaPosicao(posicao, barra, negativa);
@@ -185,6 +187,62 @@ export function desenhosDeDobramento(project: Project, elementoId: Id, lang: Lan
 export type { FormaTrechos };
 
 
+/** Estribo retangular fechado por dois ganchos: ponta, quatro lados e ponta, com os ganchos a 135° ou 180°. */
+export function ehEstriboComGanchos(f: FormaTrechos): boolean {
+  return f.trechos.length === 6 && f.dobras.length === 5 && f.dobras[0]!.anguloGraus >= 125 && f.dobras[4]!.anguloGraus >= 125 && f.dobras.slice(1, 4).every((d) => Math.abs(d.anguloGraus - 90) < 3);
+}
+
+/**
+ * Detalhe do estribo: forma esquemática com os lados em escala e os dois ganchos dobrando em volta da barra do canto
+ * (U de pernas paralelas, legível mesmo em estribo grande), a cota de cada lado e da ponta, o ângulo e a soma que fecha
+ * com o comprimento unitário.
+ */
+function desenharEstriboDeFechoEmU(posicao: PosicaoBarra, barra: ArmaduraBarra, f: FormaTrechos, lang: Lang, perfil: PerfilCor, variosPassos: boolean): DesenhoDetalhe {
+  const nome = `N${posicao.numero}`;
+  const lados = f.trechos.slice(1, 5);
+  // lados opostos alternam: o par maior fica na horizontal
+  const par = lados[0]!.mm + lados[2]!.mm >= lados[1]!.mm + lados[3]!.mm;
+  const horiz = (par ? [lados[0]!, lados[2]!] : [lados[1]!, lados[3]!]);
+  const vert = (par ? [lados[1]!, lados[3]!] : [lados[0]!, lados[2]!]);
+  const larg = (horiz[0]!.mm + horiz[1]!.mm) / 2000;
+  const alt = (vert[0]!.mm + vert[1]!.mm) / 2000;
+  const escala = ESCALAS.find((s) => (larg * 1000) / s <= LARGURA_MAX_MM * 0.75 && (alt * 1000) / s <= ALTURA_MAX_MM) ?? ESCALAS[ESCALAS.length - 1]!;
+  const p = new Pincel(escala, perfil);
+  const gancho = barra.ganchos?.[0];
+  const raioM = gancho?.raioDobraM ?? (barra.bitolaMm / 1000) * 2.5;
+  // tamanho mínimo no papel da forma (o que é curto demais no estribo real fica maior só aqui; as cotas são as reais)
+  const W = Math.max(larg / 2, p.m(9));
+  const H = Math.max(alt / 2, p.m(9));
+  const e = estriboEsquematico(W, H, raioM, gancho?.comprimentoRetoM ?? 0.05, p.m(GANCHO_MIN_MM.raio), p.m(GANCHO_MIN_MM.ponta), 3, f.dobras[0]!.anguloGraus);
+  desenharBarraDoCanto(p, e.canto.c, e.canto.r);
+  p.linha(papelDaPosicao(posicao, barra, false), e.pts);
+  const fonte = E.texto.corpoMm;
+  const folga = p.m(1.8);
+  const cota = (cm: number): string => textoTrecho(cm, lang);
+  const centrado = (x: number, y: number, t: string): void => p.texto({ x: x - p.m(larguraTextoMm(t, fonte)) / 2, y }, t, { fontMm: fonte });
+  centrado(0, H + folga, cota(horiz[0]!.cm));
+  centrado(0, -H - folga - p.m(fonte * 0.75), cota(horiz[1]!.cm));
+  p.textoVertical(W + folga + p.m(fonte * 0.5), 0, cota(vert[0]!.cm));
+  p.textoVertical(-W - folga - p.m(fonte * 0.5), 0, cota(vert[1]!.cm));
+  // pontas: a cota junto de cada perna do U (dentro do estribo), com o ângulo do gancho ao lado do canto
+  const [e1, e2] = [e.pts[0]!, e.pts[e.pts.length - 1]!];
+  [e1, e2].forEach((q, i) => {
+    const t = cota(f.trechos[i === 0 ? 0 : 5]!.cm);
+    p.texto({ x: q.x + p.m(1), y: q.y - p.m(fonte * (i === 0 ? 0.2 : 1.1)) }, t, { fontMm: E.texto.notaMm });
+  });
+  // ângulo do gancho à direita do U, por dentro do estribo
+  p.texto({ x: Math.max(e1.x, e2.x) + p.m(5), y: H - p.m(1.2 + E.texto.notaMm) }, `${numeroBr(f.dobras[0]!.anguloGraus, lang, 0)}°`, { fontMm: E.texto.notaMm });
+  const cb = p.caixa();
+  let y = cb.minY - p.m(2.2);
+  p.texto({ x: 0, y: y - p.m(fonte * 0.75) }, chamadaDaPosicao(posicao, lang, posicao.quantidade, variosPassos ? null : posicao.espacamentoCm), { center: true });
+  y -= p.m(fonte + 1.4);
+  p.texto({ x: 0, y: y - p.m(E.texto.notaMm * 0.75) }, `C = ${f.trechos.map((t) => cota(t.cm)).join(' + ')} = ${f.totalCm} cm  R = ${numeroBr(raioM * 100, lang, 1)} cm`, { center: true, fontMm: E.texto.notaMm });
+  const escTxt = textoEscalaImpresso(lang, escala);
+  const cb2 = p.caixa();
+  p.titulo({ x: 0, y: cb2.maxY + p.m(2) + p.m(E.texto.tituloMm + 5) }, nome, escTxt, { center: true });
+  return { id: `forma-${nome}`, tipo: 'forma', titulo: nome, escala, textoEscala: escTxt, lista: p.lista(), caixa: p.caixa() };
+}
+
 /**
  * Estribo circular: o CAMINHO real da barra (círculo e ganchos) em verdadeira grandeza, com o diâmetro, o ângulo do
  * gancho, o comprimento de cada gancho (a sobra dividida pelas duas pontas) e a conta C = ø × π + gancho + gancho.
@@ -196,7 +254,13 @@ function desenharAnel(posicao: PosicaoBarra, barra: ArmaduraBarra, f: FormaTrech
   const p = new Pincel(escala, perfil);
   const circ = Math.round(Math.PI * D * 100);
   const sobra = f.totalCm - circ;
-  const pts = f.anelPontos ?? p.pontosArco({ x: 0, y: 0 }, anel.raioM, 0, 360, 72);
+  const g0 = barra.ganchos?.[0];
+  let pts = f.anelPontos ?? p.pontosArco({ x: 0, y: 0 }, anel.raioM, 0, 360, 72);
+  if (g0) {
+    const e = anelEsquematico(anel.raioM, g0.raioDobraM, g0.comprimentoRetoM, p.m(GANCHO_MIN_MM.raio), p.m(GANCHO_MIN_MM.ponta), g0.anguloGraus);
+    desenharBarraDoCanto(p, e.canto.c, e.canto.r);
+    pts = e.pts;
+  }
   p.linha('estribo-corte', pts);
   const dTxt = `ø${numeroBr(D * 100, lang, 1)}`;
   p.cotaH(-anel.raioM, anel.raioM, -anel.raioM - p.m(4), dTxt, { abaixo: true });
@@ -206,7 +270,7 @@ function desenharAnel(posicao: PosicaoBarra, barra: ArmaduraBarra, f: FormaTrech
   // Ângulo e comprimento junto da ponta de cada gancho, do lado de fora do anel (uma vez só quando as pontas coincidem).
   const pontas = [pts[0]!, pts[pts.length - 1]!];
   const juntas = Math.hypot(pontas[0]!.x - pontas[1]!.x, pontas[0]!.y - pontas[1]!.y) < p.m(8);
-  if (sobra > 0 && f.anelPontos) {
+  if (sobra > 0 && (f.anelPontos || g0)) {
     pontas.slice(0, juntas ? 1 : 2).forEach((q) => {
       const r = Math.hypot(q.x, q.y) || 1;
       const dir = { x: q.x / r, y: q.y / r };

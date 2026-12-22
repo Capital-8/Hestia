@@ -50,6 +50,7 @@ const TEXTOS = {
   pesoCol: { pt: 'PESO', en: 'WEIGHT', es: 'PESO', de: 'GEWICHT', fr: 'POIDS', it: 'PESO', pl: 'MASA' },
   laje: { pt: 'LAJE', en: 'SLAB', es: 'LOSA', de: 'PLATTE', fr: 'DALLE', it: 'SOLAIO', pl: 'PŁYTA' },
   espessura: { pt: 'h', en: 'h', es: 'h', de: 'd', fr: 'e', it: 'h', pl: 'h' },
+  emenda: { pt: 'emenda', en: 'lap', es: 'empalme', de: 'Stoß', fr: 'recouvr.', it: 'giunzione', pl: 'zakład' },
   principal: { pt: 'ARMADURA PRINCIPAL', en: 'MAIN REINFORCEMENT', es: 'ARMADURA PRINCIPAL', de: 'HAUPTBEWEHRUNG', fr: 'ARMATURE PRINCIPALE', it: 'ARMATURA PRINCIPALE', pl: 'ZBROJENIE GŁÓWNE' },
   continuidade: { pt: 'DETALHE DE CONTINUIDADE', en: 'CONTINUITY DETAIL', es: 'DETALLE DE CONTINUIDAD', de: 'ANSCHLUSSDETAIL', fr: 'DÉTAIL DE CONTINUITÉ', it: 'DETTAGLIO DI CONTINUITÀ', pl: 'SZCZEGÓŁ CIĄGŁOŚCI' },
   volumeConcreto: { pt: 'VOLUME DE CONCRETO', en: 'CONCRETE VOLUME', es: 'VOLUMEN DE HORMIGÓN', de: 'BETONVOLUMEN', fr: 'VOLUME DE BÉTON', it: 'VOLUME DI CALCESTRUZZO', pl: 'OBJĘTOŚĆ BETONU' },

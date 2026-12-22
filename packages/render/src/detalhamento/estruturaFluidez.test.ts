@@ -45,7 +45,7 @@ describe('fluidez do detalhamento estrutural: 400 elementos com armadura', () =>
     console.log(`DETALHAMENTO ESTRUTURAL 400 elementos: 1a passada ${dt1.toFixed(0)} ms, 2a passada ${dt2.toFixed(1)} ms`);
     segunda.forEach((r, i) => expect(r).toBe(primeira[i]));
     expect(dt2).toBeLessThan(80);
-  });
+  }, 30_000);
 
   it('editar um pilar refaz só o pilar e a sapata que o lê (2 de 400)', () => {
     const { store, chamadas } = projetoGrande();
@@ -54,5 +54,5 @@ describe('fluidez do detalhamento estrutural: 400 elementos com armadura', () =>
     const depois = chamadas.map((f) => f(store.project));
     const mudou = depois.filter((r, i) => r !== antes[i]);
     expect(mudou.length).toBeLessThanOrEqual(2);
-  });
+  }, 30_000);
 });

@@ -112,9 +112,9 @@ describe('detalhamento estrutural no app: lista, estado e aba', () => {
     expect(estatisticasDetalhamento().geracoes).toBe(0);
   });
 
-  it('o indicador fica desatualizado antes de gerar, atualizado depois e volta a desatualizar quando o elemento muda', () => {
+  it('o indicador não acusa nada antes de gerar, fica atualizado depois e desatualiza quando o elemento muda', () => {
     const s = projetoPequeno();
-    expect(estadoDetalhe(s.project, 'v1')).toBe('desatualizado');
+    expect(estadoDetalhe(s.project, 'v1')).toBe('naoGerado');
     const detalhe = gerarDetalhe(s, 'v1', { lang: 'pt' });
     expect(detalhe?.desenhos.length).toBeGreaterThan(0);
     expect(estatisticasDetalhamento().geracoes).toBe(1);
@@ -251,18 +251,19 @@ describe('categoria Detalhamentos: 400 elementos e marcação', () => {
     expect(html).toContain('Detalhamentos');
     // Grupos grandes começam fechados: só os cabeçalhos com contador são montados.
     for (const g of ['g:det:fundacao', 'g:det:pilar', 'g:det:pilar:lv_0', 'g:det:viga', 'g:det:laje', 'g:det:resumos']) expect(html).toContain(`data-node="${g}"`);
-    expect(html).toContain('100 · 100 desatualizados');
+    // nada foi desenhado ainda: os cabeçalhos mostram só a contagem
+    expect(html).not.toContain('desatualizados</span>');
     expect(estatisticasDetalhamento().geracoes).toBe(0);
     // Gerar um dos 400 (abrir a aba) conta uma geração só; selecionar ou editar outro não gera nem invalida os demais.
     gerarDetalhe(editor.store, 'v0', { lang: 'pt' });
     expect(estatisticasDetalhamento().geracoes).toBe(1);
     expect(estadoDetalhe(editor.project, 'v0')).toBe('atualizado');
-    expect(estadoDetalhe(editor.project, 'v1')).toBe('desatualizado');
+    expect(estadoDetalhe(editor.project, 'v1')).toBe('naoGerado');
     useUi.setState({ selection: ['v0'] });
     expect(estatisticasDetalhamento().geracoes).toBe(1);
     editor.store.exec({ type: 'updateElements', ids: ['v1'], patch: { marca: 'VX' } });
     expect(estadoDetalhe(editor.project, 'v0')).toBe('atualizado');
-    expect(estadoDetalhe(editor.project, 'v1')).toBe('desatualizado');
+    expect(estadoDetalhe(editor.project, 'v1')).toBe('naoGerado');
     expect(estatisticasDetalhamento().geracoes).toBe(1);
     console.log(`DETALHAMENTOS 400 itens: lista ${dtLista.toFixed(1)} ms, categoria ${dtHtml.toFixed(1)} ms, gerações ${estatisticasDetalhamento().geracoes}`);
     expect(dtLista).toBeLessThan(100);
@@ -276,8 +277,7 @@ describe('categoria Detalhamentos: 400 elementos e marcação', () => {
     expect(html).toContain('data-node="det:v1"');
     expect(html).toContain('V1');
     expect(html).toContain('Viga');
-    expect(html).toContain('data-estado="desatualizado"');
-    expect(html).toContain('Desatualizado');
+    expect(html).not.toContain('data-estado=');
     gerarDetalhe(editor.store, 'v1', { lang: 'pt' });
     html = renderToStaticMarkup(createElement(DetalhamentosTree));
     expect(html).toContain('data-estado="atualizado"');
@@ -285,6 +285,7 @@ describe('categoria Detalhamentos: 400 elementos e marcação', () => {
     editor.store.exec({ type: 'updateElements', ids: ['v1'], patch: { marca: 'V2' } });
     html = renderToStaticMarkup(createElement(DetalhamentosTree));
     expect(html).toContain('data-estado="desatualizado"');
+    expect(html).toContain('Desatualizado');
     expect(html).toContain('V2');
   });
 

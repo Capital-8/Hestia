@@ -6,6 +6,7 @@
  */
 import { ESTILO_DETALHAMENTO, separadorDecimalDetalhamento } from './estiloDetalhamento.ts';
 import type { Lang } from './i18n.ts';
+import { comprimentoImpressoM } from './formaTrechos.ts';
 import {
   isBeam,
   isColumn,
@@ -784,7 +785,8 @@ function calcularElemento(project: Project, element: ElementoEstrutural): Result
   for (const barra of barras) {
     const forma = formaDaBarra(barra);
     const chave = chavePosicaoBarra(barra, forma);
-    const comprimentoM = comprimentoDesenvolvidoM(barra);
+    // soma das cotas impressas (ver `formaTrechos.ts`): a tabela e o peso fecham com o desenho
+    const comprimentoM = comprimentoImpressoM(barra, comprimentoDesenvolvidoM(barra));
     const existente = porChave.get(chave);
     if (existente) existente.quantidade += 1;
     else {

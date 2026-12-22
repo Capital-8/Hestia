@@ -10,7 +10,7 @@ import { LinhasUnicas, tracejado } from './linhasUnicas.ts';
 
 const E = ESTILO_DESENHO_DETALHAMENTO;
 
-/** Planta do bloco sobre estacas 1:25: contorno, estacas em círculo com a gaiola, estribos, cotas entre eixos e marcas dos cortes A e B. */
+/** Planta do bloco sobre estacas 1:25: contorno, estacas em círculo, estribos, cotas entre eixos e marcas dos cortes A e B. */
 export function desenharPlantaBloco(c: ContextoSapata): DesenhoDetalhe {
   const { lang, perfil } = c.base;
   const p = new Pincel(c.escala, perfil);
@@ -35,18 +35,10 @@ export function desenharPlantaBloco(c: ContextoSapata): DesenhoDetalhe {
     const papelTraco = g.posicao.papel === 'malha' ? 'barra-tirante' : g.posicao.papel === 'arranque' ? 'barra-arranque' : 'estribo-corte';
     for (const b of g.barras) unicas.linha(papelTraco, b.pts.map((q) => ({ x: q.u, y: q.v })));
   }
-  // Estacas: círculo do fuste, gaiola e barras em pontos (as barras da estaca ficam por baixo do bloco).
+  // Estacas: só o círculo do fuste (a armadura delas está no detalhe da estaca).
   for (const e of c.estacas) {
     const circulo = p.pontosArco({ x: e.u, y: e.v }, e.raio, 0, 360, 36);
     p.linha('contorno-concreto', circulo, { closed: true, mm: 0.35 });
-  }
-  for (const g of c.base.grupos) {
-    if (g.posicao.papel !== 'longitudinal') continue;
-    for (const b of g.barras) p.ponto({ x: b.pts[0]!.u, y: b.pts[0]!.v }, b.barra.raioM ?? b.barra.bitolaMm / 2000, p.paleta.barra);
-  }
-  for (const g of c.base.grupos) {
-    if (g.posicao.forma.codigo !== 'estriboCircular') continue;
-    for (const b of g.barras) p.linha('estribo-corte', b.pts.map((q) => ({ x: q.u, y: q.v })));
   }
 
   // Pilar sobre o bloco: contorno e diagonais, como na sapata.
@@ -102,8 +94,7 @@ export function desenharPlantaBloco(c: ContextoSapata): DesenhoDetalhe {
   // Legenda das famílias de armadura que aparecem na planta (estacas × tirante × estribos).
   {
     const tem = (f: (g: (typeof c.base.grupos)[number]) => boolean): boolean => c.base.grupos.some(f);
-    const itens: { papel: 'barra' | 'barra-arranque' | 'barra-tirante' | 'estribo-corte'; nome: string }[] = [
-      ...(tem((g) => g.posicao.papel === 'longitudinal') ? [{ papel: 'barra' as const, nome: tx(lang, 'famEstacas') }] : []),
+    const itens: { papel: 'barra-arranque' | 'barra-tirante' | 'estribo-corte'; nome: string }[] = [
       ...(tem((g) => g.posicao.papel === 'malha') ? [{ papel: 'barra-tirante' as const, nome: tx(lang, 'famTirante') }] : []),
       ...(tem((g) => g.posicao.papel === 'arranque') ? [{ papel: 'barra-arranque' as const, nome: tx(lang, 'famArranque') }] : []),
       ...(tem((g) => g.posicao.papel === 'estribo' || g.posicao.papel === 'estriboVertical') ? [{ papel: 'estribo-corte' as const, nome: tx(lang, 'famEstribo') }] : []),

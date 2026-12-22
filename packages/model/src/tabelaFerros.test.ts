@@ -116,7 +116,7 @@ describe('tabela de ferros: formas, cotas e comprimento desenvolvido', () => {
     const red = gerarArmaduraEstrutural(s.project, s.project.elements.c2!);
     const circular = red.barras.find((b) => b.papel === 'estribo')!;
     expect(formaDaBarra(circular)).toMatchObject({ codigo: 'estriboCircular', cotasMm: [245] });
-    expect(comprimentoDesenvolvidoM(circular)).toBeCloseTo(0.858570892371401, 9);
+    expect(comprimentoDesenvolvidoM(circular)).toBeCloseTo(0.8780799245730136, 9);
 
     const laje = gerarArmaduraEstrutural(s.project, s.project.elements.l1!);
     const malha = laje.barras[0]!;

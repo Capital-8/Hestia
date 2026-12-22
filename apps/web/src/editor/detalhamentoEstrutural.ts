@@ -45,7 +45,7 @@ export function ehElementoDetalhavel(e: unknown): e is ElementoEstrutural {
   return isBeam(el) || isColumn(el) || isFooting(el) || isPile(el) || isSlab(el);
 }
 
-export type EstadoDetalhe = 'atualizado' | 'desatualizado';
+export type EstadoDetalhe = 'atualizado' | 'desatualizado' | 'naoGerado';
 
 /** Registro do último detalhe gerado, ligado ao próprio objeto do elemento (cache por objeto do gerador). */
 interface RegistroDetalhe {
@@ -146,6 +146,12 @@ function depsIguais(a: readonly unknown[], b: readonly unknown[]): boolean {
 }
 
 /**
+ * Peças já desenhadas nesta sessão: editar uma delas cria um objeto novo e é isso que a marca como desatualizada. A
+ * chave é o mapa de materiais, que atravessa as edições de elementos e muda quando outro projeto é aberto.
+ */
+const JA_GERADOS = new WeakMap<object, Set<Id>>();
+
+/**
  * Estado do detalhe sem gerar nada: atualizado quando o mesmo objeto do elemento e as dependências que o gerador lê
  * continuam os do último desenho; qualquer edição no elemento cria um objeto novo e o item fica desatualizado.
  */
@@ -153,7 +159,8 @@ export function estadoDetalhe(project: Project, elementoId: Id): EstadoDetalhe {
   const e = project.elements[elementoId];
   if (!e || !ehElementoDetalhavel(e)) return 'desatualizado';
   const reg = GERADOS.get(e);
-  if (!reg) return 'desatualizado';
+  // nunca desenhado não é "desatualizado" (o desenho sai do modelo quando pedido); já desenhado e editado depois é
+  if (!reg) return JA_GERADOS.get(project.materials)?.has(elementoId) ? 'desatualizado' : 'naoGerado';
   return depsIguais(reg.deps, depsDoElemento(project, e)) ? 'atualizado' : 'desatualizado';
 }
 
@@ -194,6 +201,8 @@ export function gerarDetalhe(store: ProjectStore, elementoId: Id, opcoes: Opcoes
   if (!forcar && anterior && anterior.assinatura === assinatura && depsIguais(anterior.deps, deps)) return anterior.resultado;
   const resultado = aplicarPenas(gerarDoElemento(project, e, tipo, opcoes), ajustes);
   GERADOS.set(e, { resultado, deps, assinatura });
+  const gerados = JA_GERADOS.get(project.materials) ?? new Set<Id>();
+  JA_GERADOS.set(project.materials, gerados.add(elementoId));
   return resultado;
 }
 

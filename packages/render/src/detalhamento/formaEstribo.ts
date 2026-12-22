@@ -1,4 +1,5 @@
 import type { Vec2 } from '@hestia/geom';
+import { estriboCircular2D, estriboRetangular2D, FASE_GAIOLA_CIRCULAR } from '@hestia/model';
 import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoCotaMm, textoTrecho } from './estilo.ts';
 import type { CotasEstribo } from './formaTrechos.ts';
 import type { Lang } from '../i18n.ts';
@@ -18,6 +19,54 @@ export interface DadosEstribo {
   anguloGancho: number;
   /** Ampliação da forma desdobrada em relação à escala do desenho (padrão `AMPLIACAO_FORMA`). */
   ampliacao?: number;
+  /** Raio de dobra e ponta reta reais do gancho (m); com eles a forma sai com o U legível. */
+  raioM?: number;
+  retoM?: number;
+}
+
+/** Tamanhos mínimos no papel (mm) do raio e da ponta do gancho: abaixo disso o U vira dois tracinhos que se tocam. */
+export const GANCHO_MIN_MM = { raio: 2.2, ponta: 5 };
+
+export interface FormaEsquematica {
+  /** Caminho do eixo da barra, centrado em (0, 0). */
+  pts: Vec2[];
+  /** Barra de canto (ou longitudinal) que o gancho envolve: centro e raio. */
+  canto: { c: Vec2; r: number };
+  raio: number;
+}
+
+/**
+ * Estribo retangular esquemático de meias dimensões `W`×`H`, com o raio de dobra e a ponta nunca menores que os mínimos
+ * pedidos (`raioMin`, `pontaMin`, na unidade do desenho). Os dois ganchos dobram em volta do MESMO canto, com o mesmo
+ * raio: ficam duas pernas retas paralelas, a `2·R` uma da outra, abraçando a barra do canto. A geometria é a mesma do
+ * modelo 3D (`estriboRetangular2D`), só com o gancho legível. `canto`: 0 = superior direito, 1 = inferior direito,
+ * 2 = inferior esquerdo, 3 = superior esquerdo.
+ */
+export function estriboEsquematico(W: number, H: number, raio: number, ponta: number, raioMin: number, pontaMin: number, canto = 3, angulo = 135): FormaEsquematica {
+  const lim = Math.min(W, H);
+  const R = Math.min(Math.max(raio, raioMin), lim * 0.45);
+  const reto = Math.min(Math.max(ponta, pontaMin), lim * 0.9);
+  const g = estriboRetangular2D(W, H, R, canto, angulo, reto, R);
+  const sx = canto < 2 ? 1 : -1;
+  const sy = canto === 0 || canto === 3 ? 1 : -1;
+  return { pts: g.pontos, canto: { c: { x: sx * (W - R), y: sy * (H - R) }, r: R * 0.55 }, raio: R };
+}
+
+/** Estribo circular esquemático de raio de eixo `Rc`: o anel com o gancho em U legível (mesma regra do retangular). */
+export function anelEsquematico(Rc: number, raio: number, ponta: number, raioMin: number, pontaMin: number, angulo = 135): FormaEsquematica {
+  const R = Math.min(Math.max(raio, raioMin), Rc * 0.3);
+  const reto = Math.min(Math.max(ponta, pontaMin), Rc * 0.8);
+  const g = estriboCircular2D(Rc, R, angulo, reto, R, FASE_GAIOLA_CIRCULAR);
+  // a barra abraçada encosta por dentro do anel, na posição do fecho (a mesma do 3D)
+  const rb = R * 0.55;
+  const d = Rc - rb;
+  return { pts: g.pontos, canto: { c: { x: d * Math.cos(FASE_GAIOLA_CIRCULAR), y: d * Math.sin(FASE_GAIOLA_CIRCULAR) }, r: rb }, raio: R };
+}
+
+/** Desenha a barra envolvida pelo gancho (ponto cheio dentro do U). */
+export function desenharBarraDoCanto(p: Pincel, c: Vec2, r: number): void {
+  const pts = p.pontosArco(c, r, 0, 360, 20).slice(0, 20);
+  p.preencher(pts, p.paleta.barra);
 }
 
 function interseccao(p0: Vec2, d0: Vec2, p1: Vec2, d1: Vec2): Vec2 | null {
@@ -96,7 +145,15 @@ export function desenharEstriboDesdobrado(p: Pincel, caminho: readonly Vec2[], c
   // A forma ampliada leva a própria escala: só escalas redondas, para o "ESC" escrito ser verdadeiro.
   const escalaForma = [5, 10, 15, 20, 25, 50].find((x) => x >= p.escala / kMax - 1e-9 && x <= p.escala) ?? p.escala;
   const k = p.escala / escalaForma;
-  const pts = caminho.map((q) => ({ x: cx + (q.x - (minX + maxX) / 2) * k, y: yTopo - (maxY - q.y) * k }));
+  let pts = caminho.map((q) => ({ x: cx + (q.x - (minX + maxX) / 2) * k, y: yTopo - (maxY - q.y) * k }));
+  if (d.anguloGancho > 0 && d.raioM !== undefined && d.retoM !== undefined && pts.length > 2) {
+    const meio = { x: cx, y: yTopo - ((maxY - minY) / 2) * k };
+    const dir = pts[0]!.x >= meio.x;
+    const alto = pts[0]!.y >= meio.y;
+    const f = estriboEsquematico(((maxX - minX) / 2) * k, ((maxY - minY) / 2) * k, d.raioM * k, d.retoM * k, p.m(GANCHO_MIN_MM.raio), p.m(GANCHO_MIN_MM.ponta), dir ? (alto ? 0 : 1) : alto ? 3 : 2, d.anguloGancho);
+    pts = f.pts.map((q) => ({ x: meio.x + q.x, y: meio.y + q.y }));
+    desenharBarraDoCanto(p, { x: meio.x + f.canto.c.x, y: meio.y + f.canto.c.y }, f.canto.r);
+  }
   p.linha('estribo-corte', pts);
   const bx0 = cx - ((maxX - minX) / 2) * k;
   const bx1 = cx + ((maxX - minX) / 2) * k;
@@ -122,8 +179,8 @@ export function desenharEstriboDesdobrado(p: Pincel, caminho: readonly Vec2[], c
   return { yMin };
 }
 
-/** Estribo circular desdobrado: o caminho real (arco e ganchos) ampliado, com a cota do diâmetro e o ângulo do gancho. */
-export function desenharEstriboCircular(p: Pincel, caminho: readonly Vec2[], cx: number, yTopo: number, d: { diametroMm: number; anguloGancho: number }, lang: Lang): { yMin: number } {
+/** Estribo circular desdobrado: o anel ampliado, com o gancho em U legível, a cota do diâmetro e o ângulo do gancho. */
+export function desenharEstriboCircular(p: Pincel, caminho: readonly Vec2[], cx: number, yTopo: number, d: { diametroMm: number; anguloGancho: number; raioM?: number; retoM?: number }, lang: Lang): { yMin: number } {
   let minX = Infinity;
   let maxX = -Infinity;
   let minY = Infinity;
@@ -134,12 +191,19 @@ export function desenharEstriboCircular(p: Pincel, caminho: readonly Vec2[], cx:
     minY = Math.min(minY, q.y);
     maxY = Math.max(maxY, q.y);
   }
-  const k = 1;
-  const pts = caminho.map((q) => ({ x: cx + (q.x - (minX + maxX) / 2) * k, y: yTopo - (maxY - q.y) * k }));
+  let pts = caminho.map((q) => ({ x: cx + (q.x - (minX + maxX) / 2), y: yTopo - (maxY - q.y) }));
+  const Rc = d.diametroMm / 2000;
+  if (d.anguloGancho > 0 && d.raioM !== undefined && d.retoM !== undefined && Rc > 0) {
+    const f = anelEsquematico(Rc, d.raioM, d.retoM, p.m(GANCHO_MIN_MM.raio), p.m(GANCHO_MIN_MM.ponta), d.anguloGancho);
+    const meio = { x: cx, y: yTopo - Rc };
+    pts = f.pts.map((q) => ({ x: meio.x + q.x, y: meio.y + q.y }));
+    minX = -Rc; maxX = Rc; minY = 0; maxY = 2 * Rc;
+    desenharBarraDoCanto(p, { x: meio.x + f.canto.c.x, y: meio.y + f.canto.c.y }, f.canto.r);
+  }
   p.linha('estribo-corte', pts);
-  const bx0 = cx - ((maxX - minX) / 2) * k;
-  const bx1 = cx + ((maxX - minX) / 2) * k;
-  const by1 = yTopo - (maxY - minY) * k;
+  const bx0 = cx - (maxX - minX) / 2;
+  const bx1 = cx + (maxX - minX) / 2;
+  const by1 = yTopo - (maxY - minY);
   p.cotaH(bx0, bx1, by1 - p.m(3.2), `ø${textoCotaMm(d.diametroMm, lang)}`, { abaixo: true });
   marcarGancho(p, pts, d.anguloGancho, '');
   return { yMin: by1 - p.m(3.2) - p.m(E.texto.corpoMm + 1.5) };

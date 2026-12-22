@@ -66,7 +66,8 @@ describe('navegador de detalhamentos', () => {
     expect(pilar!.niveis.map((n) => n.nome)).toEqual(['Térreo']);
     expect(pilar!.linhas.map((l) => l.rotulo)).toEqual(['P1=P2=P10', 'P3']);
     expect(pilar!.total).toBe(4);
-    expect(pilar!.desatualizados).toBe(4);
+    // nada foi desenhado ainda: nada está "desatualizado"
+    expect(pilar!.desatualizados).toBe(0);
     expect(viga!.niveis.map((n) => n.nome)).toEqual(['Superior']);
     expect(laje!.linhas.map((l) => l.rotulo)).toEqual(['L1']);
     expect(estatisticasDetalhamento().geracoes).toBe(0);
@@ -112,7 +113,7 @@ describe('navegador de detalhamentos', () => {
     outro.cancelar();
     while (passos.length) passos.shift()!();
     expect(await outro.fim).toBe(1);
-    expect(estadoDetalhe(s2.project, 'v1')).toBe('desatualizado');
+    expect(estadoDetalhe(s2.project, 'v1')).toBe('naoGerado');
   });
 
   it('resumos e planta de armação são abas próprias', () => {
