@@ -29,18 +29,18 @@ function buildForracaoLod(
   lod: 0 | 1 | 2,
   floracao: number,
 ): GeometriaMalhaVegetacao {
-  const rng = mulberry32(hashSeed(sp.id, variacao, lod));
   const builder = new ConstrutorMalha();
   const R = D * 0.5;
   const crownCenter: Vec3 = [0, 0, -0.35];
-  const count = lod === 0 ? 22 : lod === 1 ? 12 : 6;
-  const cLen = Math.min(0.28, R * 0.72) * (lod === 0 ? 1 : 1.35);
+  const count = lod === 0 ? 22 : lod === 1 ? 12 : 8;
+  const cLen = Math.min(0.28, R * 0.72) * (lod === 0 ? 1 : lod === 1 ? 1.05 : 1.10);
 
   for (let i = 0; i < count; i++) {
-    const r = R * 0.78 * Math.sqrt(i / count);
-    const th = i * 2.399963 + variacao;
+    const rng = mulberry32(hashSeed(sp.id, variacao, 100 + i));
+    const r = R * 0.78 * (count <= 8 ? (i % 2 === 0 ? 0.96 : 0.45) : Math.sqrt(count > 1 ? i / (count - 1) : 0));
+    const th = count <= 8 ? (i / count) * Math.PI * 2 + variacao : i * 2.399963 + variacao;
     const base: Vec3 = [Math.cos(th) * r, Math.sin(th) * r, 0.01];
-    const yaw = th + (rng() - 0.5) * 0.9;
+    const yaw = th + (rng() - 0.5) * (count <= 8 ? 0.25 : 0.9);
     const pitch = sp.id === 'barba_de_serpente' ? 0.52 + rng() * 0.45 : 0.18 + rng() * 0.28;
     builder.addCuppedLeafCard(
       'folha',
@@ -54,10 +54,10 @@ function buildForracaoLod(
       crownCenter,
       0.45,
     );
-    if (sp.texturaFlor && floracao > 0 && rng() < sp.razaoFlores * floracao) {
+    if (sp.texturaFlor && floracao > 0 && (i === 0 || rng() < sp.razaoFlores * floracao)) {
       builder.addCuppedLeafCard(
         'flor',
-        [base[0], base[1], H * (0.6 + 0.35 * rng())],
+        [base[0], base[1], H * (i === 0 ? 0.85 : 0.6 + 0.35 * rng())],
         [Math.cos(yaw + 1.0), Math.sin(yaw + 1.0), 0.75],
         [-Math.sin(yaw + 1.0), Math.cos(yaw + 1.0), 0],
         cLen * 0.45,
@@ -79,7 +79,6 @@ function buildVasoLod(
   variacao: number,
   lod: 0 | 1 | 2,
 ): GeometriaMalhaVegetacao {
-  const rng = mulberry32(hashSeed(sp.id, variacao, lod));
   const builder = new ConstrutorMalha();
   const R = D * 0.5;
   const potH = Math.min(0.40, H * 0.32);
@@ -92,7 +91,8 @@ function buildVasoLod(
 
   if (sp.id === 'espada_de_sao_jorge') {
     for (let i = 0; i < nBlades; i++) {
-      const th = i * 2.399963 + variacao;
+      const rng = mulberry32(hashSeed(sp.id, variacao, 300 + i));
+      const th = nBlades <= 6 ? (i / nBlades) * Math.PI * 2 + variacao : i * 2.399963 + variacao;
       const rad = potR * 0.58 * Math.sqrt(i / nBlades);
       const base: Vec3 = [Math.cos(th) * rad, Math.sin(th) * rad, zStart];
       const lean = 0.08 + rng() * 0.14;
@@ -116,19 +116,22 @@ function buildVasoLod(
   if (sp.id === 'samambaia') {
     const segs = lod === 0 ? 6 : 4;
     for (let i = 0; i < nBlades; i++) {
-      const th = i * 2.399963 + variacao;
-      const pitch = 0.18 + (i / nBlades) * 0.72;
-      const fLen = R * (0.78 + 0.25 * rng());
+      const rng = mulberry32(hashSeed(sp.id, variacao, 400 + i));
+      const th = nBlades <= 6 ? (i / nBlades) * Math.PI * 2 + variacao : i * 2.399963 + variacao;
+      const pitch = 0.18 + (nBlades > 1 ? i / (nBlades - 1) : 0) * 0.72;
+      const fLen = R * (i === nBlades - 1 ? 0.96 : 0.78 + 0.25 * rng());
       builder.addArchedPalmFrond('folha', [Math.cos(th) * potR * 0.3, Math.sin(th) * potR * 0.3, zStart + 0.04], th, pitch, fLen, 0.22, 0.82, segs, (rng() - 0.5) * 0.35);
     }
     return builder.build();
   }
 
   // Costela-de-adão: hastes arqueadas e amplas folhas fenestradas voltadas para a luz
-  for (let i = 0; i < Math.min(nBlades, lod === 0 ? 12 : lod === 1 ? 8 : 5); i++) {
-    const th = i * 2.399963 + variacao;
+  const nMonstera = Math.min(nBlades, lod === 0 ? 12 : lod === 1 ? 8 : 6);
+  for (let i = 0; i < nMonstera; i++) {
+    const rng = mulberry32(hashSeed(sp.id, variacao, 500 + i));
+    const th = nMonstera <= 6 ? (i / nMonstera) * Math.PI * 2 + variacao : i * 2.399963 + variacao;
     const base: Vec3 = [Math.cos(th) * potR * 0.25, Math.sin(th) * potR * 0.25, zStart];
-    const hStem = leafSpanH * (0.45 + 0.45 * rng());
+    const hStem = leafSpanH * (i === 0 ? 0.88 : 0.45 + 0.45 * rng());
     const reach = R * (0.42 + 0.38 * rng());
     const tip: Vec3 = [Math.cos(th) * reach, Math.sin(th) * reach, zStart + hStem];
     builder.addTaperedTube('casca', [base, mix3(base, tip, 0.55), tip], [0.014, 0.011, 0.008], lod === 0 ? 5 : 3, 1.0, 1.0);

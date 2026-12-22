@@ -45,6 +45,8 @@ pub struct MaterialUploadConfig {
     pub veg_bark_max_side: u32,
     /// Orçamento máximo de triângulos LOD0 próximos na prévia (`u32::MAX` na captura).
     pub veg_near_tri_budget: u32,
+    /// Multiplicador das distâncias de troca LOD da vegetação (`1.0` na prévia; `2.5` em vídeo/captura).
+    pub veg_lod_dist_scale: f32,
 }
 
 impl Default for MaterialUploadConfig {
@@ -56,6 +58,7 @@ impl Default for MaterialUploadConfig {
             emissive_scale: 1.0,
             veg_bark_max_side: u32::MAX,
             veg_near_tri_budget: u32::MAX,
+            veg_lod_dist_scale: 1.0,
         }
     }
 }

@@ -614,6 +614,8 @@ pub struct GpuVideoRenderer {
     last_cloud_prep_sun: Option<[f32; 3]>,
     last_cloud_prep_s: Option<f64>,
     video_cloud_clock_s: Option<f64>,
+    veg_lod_dist_scale_override: Option<f32>,
+    lock_fixed_exposure: bool,
 }
 
 fn sun_dot(a: [f32; 3], b: [f32; 3]) -> f32 {
@@ -634,7 +636,17 @@ impl GpuVideoRenderer {
             last_cloud_prep_sun: None,
             last_cloud_prep_s: None,
             video_cloud_clock_s: None,
+            veg_lod_dist_scale_override: None,
+            lock_fixed_exposure: false,
         }
+    }
+
+    pub fn set_veg_lod_dist_scale_override(&mut self, scale: Option<f32>) {
+        self.veg_lod_dist_scale_override = scale;
+    }
+
+    pub fn set_lock_fixed_exposure(&mut self, locked: bool) {
+        self.lock_fixed_exposure = locked;
     }
 
     pub fn take_graph(&mut self) -> Option<FrameGraph> {
@@ -712,13 +724,11 @@ impl GpuVideoRenderer {
         };
         let dynamic_sun = !is_first && self.prev_sun_dir.is_some_and(|p| sun_dot(p, sun) < 0.999_999);
         let cur_pre_exp = FrameGraph::pre_exp_stops_for_settings(scene, settings);
-        if dynamic_sun {
-            if let (Some(prev_ev), Some(prev_pre)) = (*locked_ev, self.prev_pre_exp_stops) {
-                *locked_ev = Some(prev_ev + (cur_pre_exp - prev_pre));
-            }
-        }
+        // Não somar/subtrair `cur_pre_exp - prev_pre` em `locked_ev`: a pré-exposição noturna já compensa
+        // a queda/subida física do céu, então o `EV` de buffer válido permanece suave o dia todo.
         let auto_exposure = settings.atmosphere.exposure.effective_mode().is_auto();
-        graph.set_measure_exposure_with_frozen(dynamic_sun && auto_exposure);
+        graph.set_measure_exposure_with_frozen(dynamic_sun && auto_exposure && !self.lock_fixed_exposure);
+        graph.set_veg_lod_dist_scale_override(self.veg_lod_dist_scale_override);
 
         let begun = graph.begin_video_frame(
             scene,
@@ -800,7 +810,7 @@ impl GpuVideoRenderer {
         );
         if locked_ev.is_none() {
             *locked_ev = state.frozen_ev();
-        } else if dynamic_sun && auto_exposure {
+        } else if dynamic_sun && auto_exposure && !self.lock_fixed_exposure {
             if let (Some(prev), Some(m)) = (*locked_ev, graph.last_metered_exposure_ev()) {
                 *locked_ev = Some(advance_video_exposure_ev(prev, m, fps));
             }

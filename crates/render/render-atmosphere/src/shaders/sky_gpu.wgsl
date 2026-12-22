@@ -443,14 +443,14 @@ fn night_sky_radiance_split(dir: vec3<f32>, sun: vec3<f32>, neutral_ibl: bool) -
         let mu_m = clamp(moon_d.z, MU_S_MIN, 1.0);
         let elev_k = smoothstep(0.03, 0.55, max(dir.z, 0.0));
         let sky_grad_col = select(
-            mix(vec3<f32>(0.55, 0.78, 1.25), vec3<f32>(0.18, 0.42, 1.55), elev_k) * mix(1.25, 0.55, elev_k),
+            mix(vec3<f32>(0.68, 0.80, 1.02), vec3<f32>(0.42, 0.56, 0.92), elev_k) * mix(1.10, 0.55, elev_k),
             mix(vec3<f32>(0.94, 0.96, 1.00), vec3<f32>(0.88, 0.91, 0.96), elev_k) * mix(1.05, 0.70, elev_k),
             neutral_ibl,
         );
-        let m_scat = sky_radiance(mu_m, dir.z, dot(dir, moon_d)) * (moon_scale * moon_gate * 1.45) * sky_grad_col;
+        let m_scat = sky_radiance(mu_m, dir.z, dot(dir, moon_d)) * (moon_scale * moon_gate * 1.15) * sky_grad_col;
         out += m_scat;
-        let blue_vis = mix(vec3<f32>(0.00018, 0.00046, 0.00145), vec3<f32>(0.00007, 0.00022, 0.00085), elev_k);
-        let blue_ibl = mix(vec3<f32>(0.00044, 0.00045, 0.00047), vec3<f32>(0.00024, 0.00025, 0.00027), elev_k);
+        let blue_vis = mix(vec3<f32>(0.016, 0.022, 0.034), vec3<f32>(0.008, 0.012, 0.021), elev_k);
+        let blue_ibl = mix(vec3<f32>(0.012, 0.013, 0.015), vec3<f32>(0.006, 0.007, 0.008), elev_k);
         let night_ground_haze = smoothstep(-0.14, 0.06, dir.z);
         let moon_blue_fill = select(blue_vis, blue_ibl, neutral_ibl) * clamp(moon_lux / 0.27, 0.0, 1.5) * mix(0.18, 1.0, night_ground_haze);
         out += moon_blue_fill * moon_gate;
@@ -479,16 +479,15 @@ fn night_sky_radiance_split(dir: vec3<f32>, sun: vec3<f32>, neutral_ibl: bool) -
             halo_out = base_m * halo * moon_gate;
         }
     }
-    // Luminescência atmosférica noturna residual com transição contínua no horizonte.
-    let night_gate = 1.0 - smoothstep(-0.31, -0.14, sun.z);
-    let hor_up = mix(0.20, 1.0, smoothstep(-0.12, 0.06, dir.z));
-    let airglow_band = 1.0 + 0.40 * exp(-max(dir.z, 0.0) * 5.5);
+    // Luminescência atmosférica noturna residual com transição contínua no horizonte (sem faixa de mar).
+    let night_gate = smoothstep(-0.02, -0.16, sun.z);
+    let hor_up = mix(0.28, 1.0, smoothstep(-0.12, 0.05, dir.z));
     let elev_air = smoothstep(0.02, 0.55, max(dir.z, 0.0));
-    let airglow_vis = mix(vec3<f32>(0.0014, 0.0026, 0.0062), vec3<f32>(0.00038, 0.00075, 0.0021), elev_air);
-    let airglow_col = select(airglow_vis, vec3<f32>(0.00021, 0.00022, 0.00024), neutral_ibl);
-    out += airglow_col * (night_gate * hor_up * airglow_band);
+    let airglow_vis = mix(vec3<f32>(0.068, 0.092, 0.145), vec3<f32>(0.036, 0.054, 0.092), elev_air);
+    let airglow_col = select(airglow_vis, vec3<f32>(0.052, 0.058, 0.068), neutral_ibl);
+    out += airglow_col * (night_gate * hor_up);
     if (dir.z < 0.0) {
-        out *= mix(1.0, 0.28, smoothstep(0.0, -0.22, dir.z));
+        out *= mix(1.0, 0.35, smoothstep(0.0, -0.18, dir.z));
     }
     return NightSkySplit(out, halo_out);
 }
@@ -539,7 +538,7 @@ fn star_field(dir: vec3<f32>, sky_lum: f32, moon_mask: f32) -> vec3<f32> {
     if (astro.night_params.w < 0.5 || star_b <= 0.0 || moon_mask > 0.98) {
         return vec3<f32>(0.0);
     }
-    let vis = (1.0 - smoothstep(0.008, 0.14, sky_lum)) * smoothstep(0.0, 0.05, dir.z) * (1.0 - moon_mask);
+    let vis = (1.0 - smoothstep(0.03, 0.25, sky_lum)) * smoothstep(0.0, 0.05, dir.z) * (1.0 - moon_mask);
     if (vis <= 0.0) {
         return vec3<f32>(0.0);
     }
@@ -558,9 +557,9 @@ fn star_field(dir: vec3<f32>, sky_lum: f32, moon_mask: f32) -> vec3<f32> {
     }
     let uv01 = uv * 0.5 + 0.5;
     let galactic = exp(-pow(dot(dir, normalize(vec3<f32>(0.42, -0.78, 0.46))), 2.0) * 14.0);
-    var s = star_layer(uv01, face, 88.0, 1u, 0.20, 0.92);
-    s += star_layer(uv01, face, 180.0, 2u, 0.28 + 0.14 * galactic, 0.32);
-    s += star_layer(uv01, face, 350.0, 3u, 0.22 + 0.24 * galactic, 0.09);
+    var s = star_layer(uv01, face, 88.0, 1u, 0.20, 5.0);
+    s += star_layer(uv01, face, 180.0, 2u, 0.28 + 0.14 * galactic, 2.0);
+    s += star_layer(uv01, face, 350.0, 3u, 0.22 + 0.24 * galactic, 0.65);
     let t_star = sun_transmittance(clamp(dir.z, 0.01, 1.0));
     return s * (vis * star_b) * t_star;
 }
@@ -588,16 +587,16 @@ fn sunset_warmth_impl(rgb: vec3<f32>, dir: vec3<f32>, sun: vec3<f32>, is_octa: b
         return rgb_clean;
     }
     let clean_base = vec3<f32>(rgb_clean.r, min(rgb_clean.g, mix(rgb_clean.g, rgb_clean.b * 0.88 + rgb_clean.r * 0.12, k_sun * 0.55)), rgb_clean.b);
-    let warm_hor = vec3<f32>(2.25, 1.02, 0.26);
-    let warm_mid = vec3<f32>(1.95, 0.76, 0.40);
-    let warm_hi = mix(vec3<f32>(0.42, 0.58, 1.18), vec3<f32>(0.76, 0.56, 0.82), pow(toward, 1.5));
-    let hue_solar = mix(mix(warm_hor, warm_mid, smoothstep(0.01, 0.18, h)), warm_hi, smoothstep(0.14, 0.56, h));
-    let hue_anti = mix(vec3<f32>(1.42, 0.80, 0.66), vec3<f32>(0.34, 0.52, 1.20), smoothstep(0.04, 0.36, h));
+    let warm_hor = vec3<f32>(1.32, 0.98, 0.70);
+    let warm_mid = vec3<f32>(1.22, 0.94, 0.76);
+    let warm_hi = mix(vec3<f32>(0.50, 0.64, 1.12), vec3<f32>(0.76, 0.62, 0.86), pow(toward, 1.5));
+    let hue_solar = mix(mix(warm_hor, warm_mid, smoothstep(0.0, 0.28, h)), warm_hi, smoothstep(0.20, 0.60, h));
+    let hue_anti = mix(vec3<f32>(1.26, 0.86, 0.74), vec3<f32>(0.44, 0.58, 1.12), smoothstep(0.04, 0.36, h));
     let hue = mix(hue_anti, hue_solar, smoothstep(0.12, 0.72, toward));
     let k = k_sun * (1.0 - 0.18 * smoothstep(0.20, 0.80, h)) * mix(0.68, 0.94, toward);
-    let glow_band = 1.0 + 0.32 * k_sun * pow(toward, 1.4) * (1.0 - smoothstep(0.06, 0.32, h));
-    let zenith_deep = mix(1.0, 0.76, k_sun * smoothstep(0.35, 0.85, h));
-    return mix(clean_base, lum * hue * glow_band * zenith_deep, 0.82 * k);
+    let glow_band = 1.0 + 0.08 * k_sun * pow(toward, 1.4) * (1.0 - smoothstep(0.06, 0.34, h));
+    let zenith_deep = mix(1.0, 0.82, k_sun * smoothstep(0.35, 0.85, h));
+    return mix(clean_base, lum * hue * glow_band * zenith_deep, 0.38 * k);
 }
 
 fn sunset_warmth(rgb: vec3<f32>, dir: vec3<f32>, sun: vec3<f32>) -> vec3<f32> {
@@ -628,6 +627,9 @@ fn sky_seen_radiance(dir: vec3<f32>, sun: vec3<f32>) -> SkySeen {
     }
     sky_rgb = sunset_warmth(layered_zenith(sky_rgb, eval_dir, sun), eval_dir, sun);
     sky_rgb = sky_boost(sky_rgb, sun);
+    let hor_soft = 1.0 - smoothstep(0.0, 0.11, max(eval_dir.z, 0.0));
+    let hor_l = dot(sky_rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
+    sky_rgb = mix(sky_rgb, vec3<f32>(hor_l) * vec3<f32>(1.01, 0.99, 0.96), 0.58 * hor_soft);
     if (below_day) {
         let down_t = smoothstep(0.0, -0.06, dir.z);
         let l_haze = dot(sky_rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
@@ -637,8 +639,10 @@ fn sky_seen_radiance(dir: vec3<f32>, sun: vec3<f32>) -> SkySeen {
     var moon_halo = vec3<f32>(0.0);
     if (astro.night_params.w > 0.5) {
         let sun_dep_deg = max(-asin(clamp(sun.z, -1.0, 1.0)) * 57.29578 - 1.0, 0.0);
-        let dep_smooth = (sun_dep_deg * sun_dep_deg) / (sun_dep_deg + 2.2);
-        let twi_fade = exp(-0.92 * dep_smooth) * smoothstep(-0.32, -0.16, sun.z);
+        let t_n = clamp(sun_dep_deg / 11.0, 0.0, 1.0);
+        let r_night = t_n * t_n * (3.0 - 2.0 * t_n);
+        let ref_pre = exp2(9.85 * r_night);
+        let twi_fade = clamp(pow(max(1.0 - r_night, 0.0), 0.75) / ref_pre, 0.0, 1.0);
         let obsc = clamp(astro.eclipse_extra.y, 0.0, 1.0);
         let ecl_dim = select(1.0, max(1.0 - 0.99984 * pow(obsc, 1.35), 0.00016), obsc > 0.001);
         sky_rgb *= twi_fade * ecl_dim;
@@ -713,8 +717,10 @@ fn fs_sky_octa(in: VsOut) -> @location(0) vec4<f32> {
     sky_rgb = sunset_warmth_impl(layered_zenith(sky_rgb, dir, sun), dir, sun, true);
     if (astro.night_params.w > 0.5) {
         let sun_dep_deg = max(-asin(clamp(sun.z, -1.0, 1.0)) * 57.29578 - 1.0, 0.0);
-        let dep_smooth = (sun_dep_deg * sun_dep_deg) / (sun_dep_deg + 2.2);
-        let twi_fade = exp(-0.92 * dep_smooth) * smoothstep(-0.34, -0.18, sun.z);
+        let t_n = clamp(sun_dep_deg / 11.0, 0.0, 1.0);
+        let r_night = t_n * t_n * (3.0 - 2.0 * t_n);
+        let ref_pre = exp2(9.85 * r_night);
+        let twi_fade = clamp(pow(max(1.0 - r_night, 0.0), 0.75) / ref_pre, 0.0, 1.0);
         let obsc = clamp(astro.eclipse_extra.y, 0.0, 1.0);
         let ecl_dim = select(1.0, max(1.0 - 0.9985 * pow(obsc, 1.35), 0.0015), obsc > 0.001);
         sky_rgb *= twi_fade * ecl_dim;

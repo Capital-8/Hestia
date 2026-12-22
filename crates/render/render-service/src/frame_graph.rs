@@ -365,11 +365,13 @@ fn compute_frame_sky(settings: &RenderSettings, scene_lights: &[render_core::sce
     let moon_i = (sun_cfg.moon_intensity as f32).max(0.0) * settings.sun_intensity();
     let sky_scale = settings.sky_intensity();
     let daylight = solar::ramp(celestial.sun.elevation_apparent_rad as f32, -8.0, 4.0);
+    let night_ramp = night_ramp_for_sun_elev(sun_elev_deg);
     let moon_up = ((moon_elev_deg + 0.3) / 1.0).clamp(0.0, 1.0);
     let sun_gone = ((-sun_elev_deg - 0.8) / 1.7).clamp(0.0, 1.0);
-    let dep = (-sun_elev_deg - 0.8).max(0.0);
-    let dep_smooth = (dep * dep) / (dep + 1.8);
-    let twi_keep = (-1.15 * dep_smooth).exp();
+    // Alinha o decaimento do crepúsculo à rampa noturna (referência independente de luminárias)
+    // para evitar vale escuro entre o fim do sol e a entrada do céu noturno.
+    let ref_pre = (9.85 * night_ramp).exp2();
+    let twi_keep = ((1.0 - night_ramp).powf(0.35) / ref_pre).clamp(0.0, 1.0);
     let twi_gone = 1.0 - twi_keep;
     let e_moon = celestial.moon.illuminance_lux as f32 * moon_i;
     let moon_dir_active = sun_elev_deg < -0.8 && moon_elev_deg > -0.3 && e_moon > 0.0;
@@ -394,8 +396,8 @@ fn compute_frame_sky(settings: &RenderSettings, scene_lights: &[render_core::sce
         } else {
             0.0
         };
-        let airglow_z = [1.4e-8_f32 * sky_scale, 2.0e-8 * sky_scale, 3.2e-8 * sky_scale];
-        let airglow_h = [2.0e-8_f32 * sky_scale, 2.8e-8 * sky_scale, 4.4e-8 * sky_scale];
+        let airglow_z = [1.05e-4_f32 * sky_scale, 1.15e-4 * sky_scale, 1.26e-4 * sky_scale];
+        let airglow_h = [1.20e-4_f32 * sky_scale, 1.32e-4 * sky_scale, 1.45e-4 * sky_scale];
         let z_base = [0.48 * moon_sky_r, 0.50 * moon_sky_r, 0.54 * moon_sky_r];
         let h_base = [0.78 * moon_sky_r, 0.79 * moon_sky_r, 0.82 * moon_sky_r];
         for c in 0..3 {
@@ -405,8 +407,8 @@ fn compute_frame_sky(settings: &RenderSettings, scene_lights: &[render_core::sce
             } else {
                 light_sky.sun_color[c] * solar_fade
             };
-            let night_z = z_base[c].max(airglow_z[c]);
-            let night_h = h_base[c].max(airglow_h[c]);
+            let night_z = z_base[c] + airglow_z[c];
+            let night_h = h_base[c] + airglow_h[c];
             light_sky.zenith[c] = light_sky.zenith[c] * (1.0 - twi_gone) + night_z * twi_gone;
             light_sky.horizon[c] = light_sky.horizon[c] * (1.0 - twi_gone) + night_h * twi_gone;
             light_sky.irradiance[c] = light_sky.horizon[c] * 0.65 + light_sky.zenith[c] * 0.35;
@@ -416,7 +418,6 @@ fn compute_frame_sky(settings: &RenderSettings, scene_lights: &[render_core::sce
         .with_sun_size(sun_cfg.effective_sun_size());
     let cloud_lighting = crate::atmosphere_link::cloud_lighting_from_celestial(settings, &celestial);
 
-    let night_ramp = night_ramp_for_sun_elev(sun_elev_deg);
     let artificial_scale = settings.artificial_light_scale();
     let max_light = scene_lights
         .iter()
@@ -453,14 +454,13 @@ fn compute_frame_sky(settings: &RenderSettings, scene_lights: &[render_core::sce
         let base = exposure_ev_limit_for(expo_mode, daylight);
         base + (16.0 - base) * night_ramp
     };
-    let night_ev_cap = if night_ramp > 0.0 {
-        // Preserva o breu realista da noite: lua cheia fica ~4 stops abaixo da luz do dia (~0,2 lx vs 100 000 lx).
-        let moon_gain = (e_moon / 0.05).clamp(0.0, 1.0);
-        let target_cap = if has_lamps { 2.5 } else { 1.8 + 1.1 * moon_gain };
-        let blend = (night_ramp / 0.45).clamp(0.0, 1.0);
-        let smooth_b = blend * blend * (3.0 - 2.0 * blend);
+    let dusk_cap_t = ((6.0 - sun_elev_deg) / 7.5).clamp(0.0, 1.0);
+    let dusk_cap_s = dusk_cap_t * dusk_cap_t * (3.0 - 2.0 * dusk_cap_t);
+    let night_ev_cap = if dusk_cap_s > 0.0 {
+        // Mantém o mesmo teto suave do crepúsculo à noite, evitando clarear após o anoitecer.
+        let target_cap = 1.65_f32;
         let start_cap = exposure_ev_limit_for(expo_mode, daylight).max(target_cap);
-        Some(start_cap + (target_cap - start_cap) * smooth_b)
+        Some(start_cap + (target_cap - start_cap) * dusk_cap_s)
     } else if solar_obsc > 0.92 {
         // Totalidade solar: evita que a auto-exposição em telefoto clareie o fundo para cinza claro.
         Some(0.8)
@@ -487,27 +487,21 @@ fn compute_frame_sky(settings: &RenderSettings, scene_lights: &[render_core::sce
         0.0
     };
     let dusk_light_factor = (1.0 - daylight).max(1.8 * sunset_k);
-    let light_night_boost = dusk_light_factor * (LIGHT_NIGHT_BOOST - 1.0);
+    // O reforço crepuscular só compensa quando `pre_exp_scale` ainda é baixo (pôr do sol);
+    // à noite, `pre_exp_scale` já eleva as luminárias no buffer HDR — nunca empilhar os dois.
+    let raw_dusk_scale = 1.0 + dusk_light_factor * (LIGHT_NIGHT_BOOST - 1.0);
+    let light_night_boost = (raw_dusk_scale / pre_exp_scale.max(1.0) - 1.0).max(0.0);
     // Em `exposure.wgsl`, `ev_alvo = ... + bias` ⇒ bias negativo escurece a imagem, positivo clareia.
-    let sunset_bias_gate = if !has_lamps { 1.0 } else { ((daylight - 0.1) / 0.25).clamp(0.0, 1.0) };
-    let sunset_ev_bias = -0.45 * sunset_k * sunset_bias_gate;
-    // Contém estouro nas paredes próximas em interiores/fachadas à noite sob luminárias (bias negativo escurece).
+    let day_ev_bias = -0.70 * day_k.max(sunset_k);
+    // Contém estouro nas paredes próximas sob luminárias sem desligar o bias no amanhecer/pôr do sol.
     let night_lamp_ev_bias = if has_lamps {
-        -1.25 * night_ramp * ((night_ramp - 0.2) / 0.3).clamp(0.0, 1.0)
+        -0.55 * night_ramp * ((night_ramp - 0.15) / 0.35).clamp(0.0, 1.0)
     } else {
         0.0
     };
-    let day_ev_bias = -0.70 * day_k * (1.0 - sunset_k);
-    let auto_ev_bias = sunset_ev_bias + night_lamp_ev_bias + day_ev_bias;
-    let sky_moon_boost = if has_lamps {
-        let t = ((night_ramp - 0.55) / 0.45).clamp(0.0, 1.0);
-        let s = t * t * (3.0 - 2.0 * t);
-        let moon_k = if moon_dir_active { moon_up } else { 0.0 };
-        (1.0 + 18.0 + 16.0 * moon_k).powf(s)
-    } else {
-        1.0
-    };
-    let sky_display_pre_exp = pre_exp_scale * sky_moon_boost;
+    let auto_ev_bias = day_ev_bias + night_lamp_ev_bias;
+    // O céu exibido usa sempre a mesma escala física de pré-exposição, com ou sem luminárias.
+    let sky_display_pre_exp = pre_exp_scale;
     let ibl_dir = light_sky.sun_direction;
 
     FrameSkyState {
@@ -1700,6 +1694,8 @@ pub struct FrameGraph {
     idle_frozen_ev: Option<f32>,
     /// Quando `true` no vídeo com sol dinâmico, roda o passe de medição de exposição sem alterar o tonemap atual.
     measure_exposure_with_frozen: bool,
+    /// Sobrescrita opcional do multiplicador de distância de troca LOD da vegetação (usada em validação/bench).
+    veg_lod_dist_scale_override: Option<f32>,
     /// Chave da última CSM rasterizada; permite pular draws das cascatas quando tudo está parado.
     shadow_cache_key: Option<ShadowCacheKey>,
     /// F6b: estado da última CSM em movimento para escalonar cascatas distantes (1..N) mantendo a 0 viva.
@@ -2366,6 +2362,7 @@ impl FrameGraph {
             last_fsr1_rcas_stops: render_post::fsr1_rcas_stops_from_sharpness(true, render_core::settings::SHARPNESS_STRENGTH_DEFAULT as f32),
             idle_frozen_ev: None,
             measure_exposure_with_frozen: false,
+            veg_lod_dist_scale_override: None,
             shadow_cache_key: None,
             last_shadow_frame: None,
             wind_shadow_frame: 0,
@@ -2838,6 +2835,11 @@ impl FrameGraph {
     /// Ativa medição de autoexposição em quadros congelados (usado em vídeos com sol/data variáveis).
     pub fn set_measure_exposure_with_frozen(&mut self, enable: bool) {
         self.measure_exposure_with_frozen = enable;
+    }
+
+    /// Sobrescreve o multiplicador das distâncias de troca LOD da vegetação (`None` usa padrão `2.5` em captura/vídeo e `1.0` na prévia).
+    pub fn set_veg_lod_dist_scale_override(&mut self, scale: Option<f32>) {
+        self.veg_lod_dist_scale_override = scale;
     }
 
     /// Lê o EV alvo mais recente medido pelo passe de exposição (sem alterar o tonemap aplicado).
@@ -4081,8 +4083,9 @@ impl FrameGraph {
             normal_strength: tex_cfg.normal_strength as f32,
             global_anti_tiling: tex_cfg.anti_tiling,
             emissive_scale: lamp_emissive_scale,
-            veg_bark_max_side: plan.texture_max_side.min(512),
-            veg_near_tri_budget: 1_200_000,
+            veg_bark_max_side: if still { plan.texture_max_side } else { plan.texture_max_side.min(512) },
+            veg_near_tri_budget: if still { u32::MAX } else { 1_200_000 },
+            veg_lod_dist_scale: self.veg_lod_dist_scale_override.unwrap_or(if still { 2.5 } else { 1.0 }),
         };
         let textures_sig = {
             let mut h = 0xcbf2_9ce4_8422_2325_u64;
@@ -4721,7 +4724,7 @@ impl FrameGraph {
             sun_dir: [sky.sun_direction[0], sky.sun_direction[1], sky.sun_direction[2], shadow_temporal_frame],
             sun_color: [sky.sun_color[0], sky.sun_color[1], sky.sun_color[2], 1.0],
             sky_zenith: [ddgi_sky.zenith[0], ddgi_sky.zenith[1], ddgi_sky.zenith[2], 1.0],
-            sky_horizon: [ddgi_sky.horizon[0], ddgi_sky.horizon[1], ddgi_sky.horizon[2], 1.0],
+            sky_horizon: [ddgi_sky.horizon[0], ddgi_sky.horizon[1], ddgi_sky.horizon[2], frame_sky.daylight],
             depth_ab: [depth_a, depth_b, GROUND_MASK_TOLERANCE_M, GROUND_MASK_DEPTH_STEPS],
             // Sem GI no quadro (BVH/volume ainda não prontos: abertura ou 1ª prévia depois de carregar o projeto) o
             // preenchimento de céu do interior é a única luz indireta (e o volume só vale depois da 1ª passada completa); com os 12 % da W66 (calibrados para o
@@ -7900,6 +7903,7 @@ impl FrameGraph {
             emissive_scale: lamp_emissive_scale,
             veg_bark_max_side: u32::MAX,
             veg_near_tri_budget: u32::MAX,
+            veg_lod_dist_scale: self.veg_lod_dist_scale_override.unwrap_or(2.5),
         };
         let upload = self
             .uploader
@@ -8464,7 +8468,7 @@ impl FrameGraph {
                                     sun_dir: [sun[0], sun[1], sun[2], 0.0],
                                     sun_color: [sky.sun_color[0], sky.sun_color[1], sky.sun_color[2], 1.0],
                                     sky_zenith: [ddgi_sky.zenith[0], ddgi_sky.zenith[1], ddgi_sky.zenith[2], 1.0],
-                                    sky_horizon: [ddgi_sky.horizon[0], ddgi_sky.horizon[1], ddgi_sky.horizon[2], 1.0],
+                                    sky_horizon: [ddgi_sky.horizon[0], ddgi_sky.horizon[1], ddgi_sky.horizon[2], frame_sky.daylight],
                                     depth_ab: [depth_a, depth_b, GROUND_MASK_TOLERANCE_M, GROUND_MASK_DEPTH_STEPS],
                                     lighting: [
                                         AMBIENT_STRENGTH,
@@ -10252,11 +10256,95 @@ mod casa_vitrine_v4_tests {
         let sky_only = compute_frame_sky(&settings, &[]);
         assert!(with_lamps.pre_exp_scale > 1.0, "cena noturna pré-exposta");
         assert!(with_lamps.pre_exp_stops > 0.0);
-        assert!(with_lamps.sky_display_pre_exp > with_lamps.pre_exp_scale);
+        assert_eq!(with_lamps.sky_display_pre_exp, with_lamps.pre_exp_scale);
         assert_eq!(sky_only.sky_display_pre_exp, sky_only.pre_exp_scale);
+        assert!(
+            (with_lamps.sky_display_pre_exp / with_lamps.pre_exp_scale - sky_only.sky_display_pre_exp / sky_only.pre_exp_scale).abs() < 1e-6,
+            "céu noturno deve ser invariante à presença de luminárias"
+        );
         assert!(with_lamps.auto_ev_bias < sky_only.auto_ev_bias, "luminárias pedem EV bias mais contido que cena só sob a lua");
-        assert_eq!(with_lamps.night_ev_cap, Some(2.5));
-        assert!(sky_only.night_ev_cap.is_some_and(|c| (1.8..=2.9 + 1e-4).contains(&c)));
+        assert!(with_lamps.night_ev_cap.is_some_and(|c| (1.6..=2.4 + 1e-4).contains(&c)));
+        assert!(sky_only.night_ev_cap.is_some_and(|c| (1.6..=2.4 + 1e-4).contains(&c)));
+    }
+
+    #[test]
+    fn crepusculo_e_noite_monotonicos_sem_vale_escuro() {
+        let mut settings = RenderSettings::default();
+        settings.atmosphere.latitude = -23.55;
+        settings.atmosphere.longitude = -46.63;
+        settings.atmosphere.time_zone = -3;
+        let lamps = [night_lamp()];
+        let lum = |fs: &FrameSkyState| {
+            0.2126 * fs.light_sky.irradiance[0]
+                + 0.7152 * fs.light_sky.irradiance[1]
+                + 0.0722 * fs.light_sky.irradiance[2]
+        };
+
+        // Anoitecer (2026-01-03 18.0h..21.0h): irradiância só cai (sem vale escuro antes da noite).
+        settings.atmosphere.date = "2026-01-03".to_owned();
+        let mut prev: Option<(f64, f32)> = None;
+        let mut l_twi = 0.0_f32;
+        let mut l_night = 0.0_f32;
+        for step in 0..=60 {
+            let h = 18.0 + step as f64 * 0.05;
+            settings.atmosphere.time_of_day = h;
+            let cur = lum(&compute_frame_sky(&settings, &lamps));
+            if (h - 19.2).abs() < 0.03 {
+                l_twi = cur;
+            }
+            if (h - 20.5).abs() < 0.03 {
+                l_night = cur;
+            }
+            if let Some((ph, p)) = prev {
+                assert!(
+                    cur <= p + 0.015,
+                    "subida indevida no anoitecer entre {ph:.2}h e {h:.2}h: {p:.4} -> {cur:.4}"
+                );
+            }
+            prev = Some((h, cur));
+        }
+        assert!(l_night < l_twi, "noite ({l_night:.4}) deve ser mais escura que crepúsculo ({l_twi:.4})");
+
+        // Amanhecer (2026-01-04 4.2h..6.3h): irradiância só sobe.
+        settings.atmosphere.date = "2026-01-04".to_owned();
+        prev = None;
+        for step in 0..=42 {
+            let h = 4.2 + step as f64 * 0.05;
+            settings.atmosphere.time_of_day = h;
+            let cur = lum(&compute_frame_sky(&settings, &lamps));
+            if let Some((ph, p)) = prev {
+                assert!(
+                    cur + 0.015 >= p,
+                    "queda indevida no amanhecer entre {ph:.2}h e {h:.2}h: {p:.4} -> {cur:.4}"
+                );
+            }
+            prev = Some((h, cur));
+        }
+    }
+
+    #[test]
+    fn noite_sem_duplo_boost_nas_luminarias_e_ceu_independe_de_luzes() {
+        let mut settings = RenderSettings::default();
+        settings.atmosphere.date = "2026-01-04".to_owned();
+        settings.atmosphere.latitude = -23.55;
+        settings.atmosphere.longitude = -46.63;
+        settings.atmosphere.time_zone = -3;
+        settings.atmosphere.time_of_day = 0.5;
+        let with_lamps = compute_frame_sky(&settings, &[night_lamp()]);
+        let sky_only = compute_frame_sky(&settings, &[]);
+        assert!(with_lamps.pre_exp_scale > 100.0);
+        assert_eq!(
+            with_lamps.light_night_boost, 0.0,
+            "à noite pre_exp_scale já eleva as luminárias — não pode empilhar light_night_boost"
+        );
+        for c in 0..3 {
+            let z_on = with_lamps.light_sky.zenith[c] / with_lamps.pre_exp_scale;
+            let z_off = sky_only.light_sky.zenith[c] / sky_only.pre_exp_scale;
+            assert!(
+                (z_on - z_off).abs() <= z_on.abs().max(1e-9) * 1e-4,
+                "irradiância do céu noturno variou ao ligar luminárias (canal {c}): {z_on} vs {z_off}"
+            );
+        }
     }
 
     #[test]

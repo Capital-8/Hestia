@@ -1021,9 +1021,11 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
     // distância mistura a cor do horizonte em TODO pixel e, com a auto-exposição clareando, virava
     // véu. Ela só entra na proporção do céu que o pixel realmente vê.
     let distance = linear_depth(depth);
-    let far_d = max(distance - 40.0, 0.0);
-    let haze = 1.0 - exp(-far_d * 0.0012);
-    let color = mix(direct, frame.sky_horizon.rgb, clamp(haze, 0.0, 0.85) * 0.5 * sky_visibility);
+    let far_d = max(distance - 25.0, 0.0);
+    let haze = 1.0 - exp(-far_d * 0.0045);
+    // `frame.sky_horizon.w` carrega `daylight` solar real (0 à noite, evitando faixa clara quando a Lua está alta).
+    let haze_day = clamp(frame.sky_horizon.w, 0.0, 1.0);
+    let color = mix(direct, frame.sky_horizon.rgb, clamp(haze, 0.0, 0.88) * 0.72 * sky_visibility * haze_day);
     return vec4<f32>(color, 1.0);
 }
 

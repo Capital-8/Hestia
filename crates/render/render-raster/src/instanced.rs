@@ -730,7 +730,7 @@ impl InstancedRenderer {
             active_ids.insert(inst.id.clone());
             let dist = (inst.center - camera_pos).length();
             let prev_lod = self.lod_state.get(&inst.id).copied().unwrap_or(0);
-            let chosen_lod = select_lod_with_hysteresis(dist, prev_lod);
+            let chosen_lod = select_lod_with_hysteresis_scaled(dist, prev_lod, config.veg_lod_dist_scale);
             candidates.push(LodBudgetCandidate {
                 cache_idx,
                 dist,
@@ -1021,39 +1021,48 @@ impl InstancedRenderer {
     }
 }
 
-/// Seleção de LOD (`0`, `1` ou `2`) com histerese de `VEGETATION_LOD_HYSTERESIS_M` para evitar saltos.
+/// Seleção de LOD (`0`, `1` ou `2`) com histerese de `VEGETATION_LOD_HYSTERESIS_M` escalada por `dist_scale`.
 #[must_use]
-pub fn select_lod_with_hysteresis(distance_m: f32, prev_lod: u8) -> u8 {
-    let h = VEGETATION_LOD_HYSTERESIS_M;
+pub fn select_lod_with_hysteresis_scaled(distance_m: f32, prev_lod: u8, dist_scale: f32) -> u8 {
+    let s = dist_scale.max(0.25);
+    let d1 = VEGETATION_LOD1_DIST_M * s;
+    let d2 = VEGETATION_LOD2_DIST_M * s;
+    let h = VEGETATION_LOD_HYSTERESIS_M * s;
     match prev_lod {
         0 => {
-            if distance_m > VEGETATION_LOD2_DIST_M + h {
+            if distance_m > d2 + h {
                 2
-            } else if distance_m > VEGETATION_LOD1_DIST_M + h {
+            } else if distance_m > d1 + h {
                 1
             } else {
                 0
             }
         }
         1 => {
-            if distance_m < VEGETATION_LOD1_DIST_M - h {
+            if distance_m < d1 - h {
                 0
-            } else if distance_m > VEGETATION_LOD2_DIST_M + h {
+            } else if distance_m > d2 + h {
                 2
             } else {
                 1
             }
         }
         _ => {
-            if distance_m < VEGETATION_LOD1_DIST_M - h {
+            if distance_m < d1 - h {
                 0
-            } else if distance_m < VEGETATION_LOD2_DIST_M - h {
+            } else if distance_m < d2 - h {
                 1
             } else {
                 2
             }
         }
     }
+}
+
+/// Seleção de LOD (`0`, `1` ou `2`) com histerese de `VEGETATION_LOD_HYSTERESIS_M` para evitar saltos.
+#[must_use]
+pub fn select_lod_with_hysteresis(distance_m: f32, prev_lod: u8) -> u8 {
+    select_lod_with_hysteresis_scaled(distance_m, prev_lod, 1.0)
 }
 
 fn upload_local_mesh(gpu: &GpuContext, mesh: &SceneMesh) -> LocalAssetMesh {
@@ -1245,6 +1254,45 @@ mod tests {
         assert_eq!(select_lod_with_hysteresis(34.0, 1), 2);
         assert_eq!(select_lod_with_hysteresis(31.0, 2), 2);
         assert_eq!(select_lod_with_hysteresis(29.0, 2), 1);
+    }
+
+    #[test]
+    fn lod_escala_video_e_orcamento_ilimitado_evitam_troca_proxima() {
+        assert_eq!(select_lod_with_hysteresis_scaled(11.0, 0, 1.0), 0);
+        assert_eq!(select_lod_with_hysteresis_scaled(13.6, 0, 1.0), 1);
+        assert_eq!(select_lod_with_hysteresis_scaled(30.0, 1, 1.0), 1);
+        assert_eq!(select_lod_with_hysteresis_scaled(34.0, 1, 1.0), 2);
+        assert_eq!(select_lod_with_hysteresis_scaled(13.0, 0, 2.5), 0);
+        assert_eq!(select_lod_with_hysteresis_scaled(25.0, 0, 2.5), 0);
+        assert_eq!(select_lod_with_hysteresis_scaled(34.0, 0, 2.5), 1);
+        assert_eq!(select_lod_with_hysteresis_scaled(85.0, 1, 2.5), 2);
+
+        let mut cands = [
+            LodBudgetCandidate {
+                cache_idx: 0,
+                dist: 8.0,
+                lod0_tris: 900_000,
+                has_lod1: true,
+                was_budget_promoted: false,
+                chosen_lod: 0,
+                now_budget_promoted: false,
+            },
+            LodBudgetCandidate {
+                cache_idx: 1,
+                dist: 10.0,
+                lod0_tris: 900_000,
+                has_lod1: true,
+                was_budget_promoted: false,
+                chosen_lod: 0,
+                now_budget_promoted: false,
+            },
+        ];
+        apply_near_tri_budget(&mut cands, u32::MAX);
+        assert_eq!(cands[0].chosen_lod, 0);
+        assert_eq!(cands[1].chosen_lod, 0);
+        apply_near_tri_budget(&mut cands, 1_200_000);
+        assert_eq!(cands[0].chosen_lod, 0);
+        assert_eq!(cands[1].chosen_lod, 1);
     }
 
     #[test]

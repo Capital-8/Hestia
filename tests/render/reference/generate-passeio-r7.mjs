@@ -153,7 +153,7 @@ function main() {
   const matVistas = new Set(materials.map((m) => m.id));
 
   const entities = [
-    criarPlanoGramado('TER-GRAMA', 52, 52, 'mat_grama'),
+    criarPlanoGramado('TER-GRAMA', 240, 240, 'mat_grama'),
     // Pavilhão simples ao fundo para evidenciar sombras sazonais e luzes noturnas suaves.
     criarCaixa('PISO-VARANDA', 0.0, 14.5, 0.0, 15.0, 5.4, 0.14, 'mat_piso_pedra'),
     criarCaixa('MURO-FUNDO', 0.0, 17.2, 0.0, 15.0, 0.28, 3.4, 'mat_muro_claro'),
@@ -264,7 +264,7 @@ function main() {
       color: '#ffd296',
       intensity: 65.0,
       range: 6.5,
-      innerConeDeg: 45,
+      innerConeDeg: 28,
       outerConeDeg: 95,
       castShadow: true,
     },
@@ -276,7 +276,7 @@ function main() {
       color: '#ffd296',
       intensity: 65.0,
       range: 6.5,
-      innerConeDeg: 45,
+      innerConeDeg: 28,
       outerConeDeg: 95,
       castShadow: true,
     },
@@ -368,7 +368,7 @@ function main() {
     { t: 4.3,  pos: [0.5, 5.2, 1.55],   look: [-0.3, 14.8, 4.0], fovY: 0.78 },
     { t: 7.3,  pos: [1.0, 5.8, 1.65],   look: [-0.2, 14.8, 4.6], fovY: 0.78 },
     { t: 8.6,  pos: [0.2, 4.8, 1.95],   look: [0.0, 14.5, 5.0],  fovY: 0.78 },
-    { t: 9.7,  pos: [-1.5, -2.0, 2.65], look: [0.4, 10.0, 6.0],  fovY: 0.78 },
+    { t: 9.7,  pos: [-0.2, -1.5, 2.35], look: [0.4, 10.0, 5.2],  fovY: 0.78 },
     { t: 10.3, pos: [-1.0, -5.0, 2.85], look: [0.2, 9.0, 5.6],   fovY: 0.78 },
     { t: 11.6, pos: [-0.2, -9.2, 2.90], look: [0.1, 8.0, 5.0],   fovY: 0.78 },
     { t: 14.5, pos: [0.3, -13.2, 2.70], look: [0.0, 6.8, 4.4],   fovY: 0.78 },

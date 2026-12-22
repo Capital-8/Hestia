@@ -579,6 +579,7 @@ fn default_settings() -> RenderSettings {
     let mut s: RenderSettings = serde_json::from_str(include_str!("../../../../tests/render/contract/fixtures/settings.default.json"))
         .expect("settings.default.json válido");
     s.atmosphere.time_of_day = 10.5;
+    s.atmosphere.grade.night_look = Some(false);
     s.quality.ai_denoise = Some(false);
     s
 }
@@ -743,6 +744,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut path_json: Option<PathBuf> = None;
     let mut probe_frames: Option<u32> = None;
     let mut max_frames: Option<u32> = None;
+    let mut fixed_phys_ev: Option<f32> = None;
+    let mut lod_scale: Option<f32> = None;
 
     let mut i = 1;
     while i < args.len() {
@@ -815,6 +818,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             "--max-frames" if i + 1 < args.len() => {
                 max_frames = Some(args[i + 1].parse()?);
+                i += 2;
+            }
+            "--fixed-phys-ev" if i + 1 < args.len() => {
+                fixed_phys_ev = Some(args[i + 1].parse()?);
+                i += 2;
+            }
+            "--lod-scale" if i + 1 < args.len() => {
+                lod_scale = Some(args[i + 1].parse()?);
                 i += 2;
             }
             "--only" if i + 1 < args.len() => {
@@ -1117,6 +1128,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             fs::create_dir_all(&frames_dir)?;
         }
         let mut renderer = GpuVideoRenderer::new(None, None, None);
+        renderer.set_veg_lod_dist_scale_override(lod_scale);
+        renderer.set_lock_fixed_exposure(fixed_phys_ev.is_some());
         let mut locked_ev: Option<f32> = None;
         let cancel = CancelToken::new();
         let live = LiveOutput::default();
@@ -1146,6 +1159,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             if let Some(h) = st.hour {
                 frame_settings.atmosphere.time_of_day = h;
+            }
+            let cur_pre_exp = render_service::frame_graph::FrameGraph::pre_exp_stops_for_settings(&scene, &frame_settings);
+            if let Some(phys_ev) = fixed_phys_ev {
+                locked_ev = Some(phys_ev + cur_pre_exp);
             }
             let req = VideoFrameRequest {
                 width,
@@ -1189,14 +1206,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 fs::write(frames_dir.join(format!("frame_{:05}.png", i + 1)), png)?;
             }
             let ev_val = locked_ev.unwrap_or(0.0);
+            let phys_ev_val = ev_val - cur_pre_exp;
             println!(
-                "q {:04}/{:04} t={:5.2}s {} {:05.2}h ev={:+5.2} lum={:6.2} dlum={:+6.2} mae={:5.2} ms={:6.1}",
+                "q {:04}/{:04} t={:5.2}s {} {:05.2}h ev={:+5.2} phys={:+5.2} pre={:+5.2} lum={:6.2} dlum={:+6.2} mae={:5.2} ms={:6.1}",
                 i + 1,
                 n_out,
                 time_s,
                 frame_settings.atmosphere.date,
                 frame_settings.atmosphere.time_of_day,
                 ev_val,
+                phys_ev_val,
+                cur_pre_exp,
                 mean_lum,
                 delta_lum,
                 frame_diff_mae,
@@ -1208,6 +1228,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "date": frame_settings.atmosphere.date,
                 "hour": frame_settings.atmosphere.time_of_day,
                 "ev": ev_val,
+                "phys_ev": phys_ev_val,
+                "pre_exp_stops": cur_pre_exp,
                 "mean_lum": mean_lum,
                 "delta_lum": delta_lum,
                 "frame_diff_mae": frame_diff_mae,

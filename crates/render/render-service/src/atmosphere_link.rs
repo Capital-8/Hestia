@@ -203,7 +203,7 @@ pub fn cloud_lighting_from_celestial(settings: &RenderSettings, celestial: &Cele
         let dep_smooth = (dep * dep) / (dep + 1.8);
         let twi_keep = (-1.15 * dep_smooth).exp();
         let twi_gone = 1.0 - twi_keep;
-        let airglow_c = [0.0055 * twi_gone, 0.0095 * twi_gone, 0.022 * twi_gone];
+        let airglow_c = [0.068 * twi_gone, 0.086 * twi_gone, 0.128 * twi_gone];
         let e_moon = celestial.moon.illuminance_lux as f32 * moon_i;
         let moon_active = moon_elev_deg > -0.3 && moon_i > 0.0 && e_moon > 0.0;
         let moon_up = if moon_active { ((moon_elev_deg + 0.3) / 1.0).clamp(0.0, 1.0) } else { 0.0 };
