@@ -174,7 +174,9 @@ impl MaquinaAquecimento {
         }
     }
 
-    /// Observa a configuração corrente. Devolve `true` quando havia trabalho em andamento que precisa
+    /// Observa a configuração corrente. Trabalho em andamento ou pronto sobrevive a uma edição que só
+    /// muda a revisão da cena: a captura reenvia a cena ao grafo aquecido, e refazê-lo a cada edição
+    /// disputava a GPU com a prévia. Devolve `true` quando havia trabalho em andamento que precisa
     /// ser cancelado. Uma chave nova reagenda o prazo a partir de `agora_ms`.
     pub fn observar(&mut self, chave: &ChaveAquecimento, agora_ms: u64) -> bool {
         let prazo_ms = agora_ms.saturating_add(ATRASO_INVALIDACAO_MS);
@@ -194,7 +196,7 @@ impl MaquinaAquecimento {
                 };
                 false
             }
-            FaseAquecimento::EmAndamento { chave: atual } if atual == chave => false,
+            FaseAquecimento::EmAndamento { chave: atual } if atual.config == chave.config => false,
             FaseAquecimento::EmAndamento { .. } => {
                 self.fase = FaseAquecimento::Aguardando {
                     chave: chave.clone(),
@@ -202,7 +204,7 @@ impl MaquinaAquecimento {
                 };
                 true
             }
-            FaseAquecimento::Pronto { chave: atual } if atual == chave => false,
+            FaseAquecimento::Pronto { chave: atual } if atual.config == chave.config => false,
             FaseAquecimento::Pronto { .. } => {
                 self.fase = FaseAquecimento::Aguardando {
                     chave: chave.clone(),
@@ -327,9 +329,9 @@ impl<T> AquecimentoCaptura<T> {
 
     /// Observa a configuração; muda o prazo e cancela o trabalho de chave antiga.
     pub fn observar(&mut self, chave: &ChaveAquecimento, agora_ms: u64) -> bool {
-        let mesma = self.maquina.chave() == Some(chave);
+        let antes = self.maquina.chave().cloned();
         let cancelar = self.maquina.observar(chave, agora_ms);
-        if !mesma {
+        if self.maquina.chave() != antes.as_ref() {
             self.pronto = None;
         }
         if cancelar {
@@ -709,6 +711,24 @@ mod tests {
         assert!(!maquina.observar(&k3, 3_000), "aguardando não tem thread para cancelar");
         assert_eq!(maquina.iniciar_se_devido(4_499), None, "o prazo reinicia na última alteração");
         assert_eq!(maquina.iniciar_se_devido(4_500), Some(k3));
+    }
+
+    #[test]
+    fn edicao_de_cena_nao_refaz_o_aquecimento_em_andamento_nem_o_pronto() {
+        let base = RenderSettings::default();
+        let k1 = chave(&base, 1);
+        let k2 = chave(&base, 2);
+        let mut aquecimento = AquecimentoCaptura::<u32>::novo();
+        aquecimento.observar(&k1, 0);
+        assert!(aquecimento.iniciar_se_devido(1_500, |_| Some(42)));
+        assert!(!aquecimento.observar(&k2, 1_600), "editar a cena não cancela");
+        let inicio = Instant::now();
+        while !aquecimento.sondar(1_700) && inicio.elapsed() < Duration::from_secs(2) {
+            thread::sleep(Duration::from_millis(1));
+        }
+        assert!(!aquecimento.observar(&chave(&base, 3), 1_800));
+        assert_eq!(aquecimento.estado(), Some(EstadoAquecimento::Pronto));
+        assert_eq!(aquecimento.take(), Some(42));
     }
 
     #[test]
