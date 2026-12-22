@@ -1,7 +1,7 @@
 import { type Project, type ValidationIssue } from '@hestia/model';
 import { avisosDoProjeto } from './avisosCalculo.ts';
 import { clienteAvisosCompartilhado } from './avisosCliente.ts';
-import { quandoLivre } from './interacaoAtiva.ts';
+import { quandoParado } from './interacaoAtiva.ts';
 
 export { avisosDoProjeto };
 
@@ -25,7 +25,7 @@ export function agendarAvisos(p: Project, receber: (avisos: ValidationIssue[]) =
   let soltarGesto: (() => void) | null = null;
   const timer = setTimeout(() => {
     // Não calcula (nem na thread principal, no caso sem worker) durante um gesto de câmera: espera o fim dele.
-    soltarGesto = quandoLivre(() => {
+    soltarGesto = quandoParado(() => {
       if (cancelado) return;
       const promessa = calcular(p);
       if (!promessa) return receber(avisosDoProjeto(p));

@@ -1,6 +1,6 @@
 import type { ResolvedLevel } from '@hestia/engine';
 import type { Id } from '@hestia/model';
-import { quandoLivre } from '../editor/interacaoAtiva.ts';
+import { quandoParado } from '../editor/interacaoAtiva.ts';
 import { useUi } from '../editor/state.ts';
 import { criarFonteNiveisWorker } from './montagem3dNiveis.ts';
 import { agendarPadrao, Montagem3dProgressiva, type CenaMontagem } from './montagem3dProgressiva.ts';
@@ -42,10 +42,10 @@ export function criarMontagemVista3d(
       const andamento = cena.prepararSelecao!(ORCAMENTO_PREPARO_MS);
       const fim = andamento.feitas >= andamento.total;
       publicarProgresso3d(montagem.total, montagem.total, { fracao: fim ? 1 : montagem.fracao(andamento), fase: 'selecao' });
-      if (!fim) agendarPadrao(() => quandoLivre(passo));
+      if (!fim) agendarPadrao(() => quandoParado(passo));
     };
     publicarProgresso3d(montagem.total, montagem.total, { fracao: montagem.fracao({ feitas: 0, total: 1 }), fase: 'selecao' });
-    agendarPadrao(() => quandoLivre(passo));
+    agendarPadrao(() => quandoParado(passo));
   };
   const montagem: Montagem3dProgressiva = new Montagem3dProgressiva({
     cena,
