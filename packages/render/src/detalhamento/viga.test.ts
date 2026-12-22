@@ -241,3 +241,27 @@ describe('viga mais longa que a barra comercial', () => {
     expect(textos.filter((t) => t.startsWith('emenda ')).sort()).toEqual(['emenda 40', 'emenda 50']);
   });
 });
+
+describe('forma desdobrada com perna curta', () => {
+  it('a cota vertical da perna não fica debaixo do arco do ângulo', () => {
+    let conferidas = 0;
+    for (const { id } of VIGAS_TESTE) {
+      for (const d of detalharViga(projetoDeTeste(), id)?.desenhos ?? []) {
+        if (d.tipo !== 'forma') continue;
+        const mm = d.escala / 1000;
+        for (const l of d.lista.labels.filter((x) => x.rotation === 90)) {
+          const f = l.papel?.fontMm ?? 2;
+          // Miolo do texto vertical: largura de meio corpo para cada lado do eixo, altura de um caractere por algarismo.
+          const x = l.at.x - f * 0.175 * mm;
+          const dentro = d.lista.strokes
+            .filter((s) => s.role === 'cota' && s.pts.length > 2)
+            .flatMap((s) => s.pts)
+            .filter((q) => Math.abs(q.x - x) < f * 0.45 * mm && Math.abs(q.y - l.at.y) < l.text.length * f * 0.25 * mm);
+          expect(dentro, `${id} ${d.id} "${l.text}"`).toEqual([]);
+          conferidas += 1;
+        }
+      }
+    }
+    expect(conferidas).toBeGreaterThan(0);
+  });
+});

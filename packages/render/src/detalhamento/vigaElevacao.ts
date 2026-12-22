@@ -169,7 +169,7 @@ function juntarEmendadas(linhas: readonly LinhaBarra[]): LinhaBarra[] {
 }
 
 /** Cota de cada transpasse entre duas linhas já desenhadas: limites do trecho sobreposto e o comprimento. */
-function cotasDeEmenda(p: Pincel, linhas: readonly { l: LinhaBarra; y: number }[], lang: Lang): void {
+function cotasDeEmenda(p: Pincel, linhas: readonly { l: LinhaBarra; y: number }[], lang: Lang, eixos: readonly number[]): void {
   for (let i = 0; i < linhas.length; i++) {
     const a = linhas[i]!;
     for (const b of linhas.slice(i + 1)) {
@@ -181,8 +181,13 @@ function cotasDeEmenda(p: Pincel, linhas: readonly { l: LinhaBarra; y: number }[
       p.seg('cota', { x: de, y }, { x: ate, y });
       p.tique({ x: de, y });
       p.tique({ x: ate, y });
-      // Ao lado do trecho sobreposto: no meio dele costuma passar o eixo de um apoio.
-      p.texto({ x: ate + p.m(1.5), y: y - p.m(E.texto.notaMm * 0.37) }, `${tx(lang, 'emenda')} ${textoCota(ate - de)}`, { fontMm: E.texto.notaMm });
+      // Ao lado do trecho sobreposto (no meio dele costuma passar o eixo de um apoio), do lado em que nenhum eixo cruza o texto.
+      const rotulo = `${tx(lang, 'emenda')} ${textoCota(ate - de)}`;
+      const w = p.m(larguraTextoMm(rotulo, E.texto.notaMm));
+      const direita = ate + p.m(1.5);
+      const cruza = (x: number): boolean => eixos.some((s) => s > x - p.m(0.5) && s < x + w + p.m(0.5));
+      const x = cruza(direita) && !cruza(de - p.m(1.5) - w) ? de - p.m(1.5) - w : direita;
+      p.texto({ x, y: y - p.m(E.texto.notaMm * 0.37) }, rotulo, { fontMm: E.texto.notaMm });
     }
   }
 }
@@ -307,7 +312,8 @@ export function desenharElevacao(c: ContextoViga): DesenhoDetalhe {
     postas.push({ l, y: yBase });
     yBase -= p.m(PASSO_LINHA_MM);
   }
-  cotasDeEmenda(p, postas, c.lang);
+  const apoiosS = [...c.apoios, ...c.intermediarios].map((a) => a.s);
+  cotasDeEmenda(p, postas, c.lang, apoiosS);
   // Marcas de corte (seta + letra) acima e abaixo da viga.
   for (const cr of c.cortes) {
     marcaDeCorte(p, c, cr.id, cr.s, H + p.m(1), 1);
@@ -322,8 +328,13 @@ export function desenharElevacao(c: ContextoViga): DesenhoDetalhe {
   // Legenda das famílias (positiva, negativa, estribo) abaixo do desenho, à esquerda.
   {
     const cbL = p.caixa();
+    // Superiores corridas e inferiores têm a mesma cor: a legenda nomeia as que existem.
+    const corridas = [
+      ...(c.linhas.some((l) => l.face === 'sup' && !negativaDaLinha(c, l)) ? [tx(c.lang, 'famSuperior')] : []),
+      ...(c.linhas.some((l) => l.face === 'inf') ? [tx(c.lang, 'famPositiva')] : []),
+    ];
     const itens: { papel: 'barra' | 'barra-negativa' | 'estribo'; nome: string }[] = [
-      { papel: 'barra', nome: tx(c.lang, 'famPositiva') },
+      ...(corridas.length > 0 ? [{ papel: 'barra' as const, nome: corridas.join(' / ') }] : []),
       ...(c.negativas.length > 0 ? [{ papel: 'barra-negativa' as const, nome: tx(c.lang, 'famNegativa') }] : []),
       { papel: 'estribo', nome: tx(c.lang, 'famEstribo') },
     ];

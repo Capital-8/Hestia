@@ -119,7 +119,18 @@ export function desenharDetalheDobramento(posicao: PosicaoBarra, barra: Armadura
     const vertical = Math.abs(dy) > Math.abs(dx) * 1.5;
     if (vertical) {
       const lado = nx >= 0 ? 1 : -1;
-      const xv = mx + lado * (folga + p.m(fonte * 0.5));
+      // Perna curta: o arco da dobra vizinha cairia sobre a cota; a cota passa para fora dele.
+      const raioArco = p.m(E.simbolo.setaMm * 1.6);
+      const noArco = [k - 1, k].some((d) => {
+        if (!f.dobras[d]) return false;
+        const v = pts[d + 1]!;
+        const de = Math.atan2(v.y - pts[d]!.y, v.x - pts[d]!.x);
+        const ate = Math.atan2(pts[d + 2]!.y - v.y, pts[d + 2]!.x - v.x);
+        const sx = Math.cos(de) + Math.cos(ate);
+        const sy = Math.sin(de) + Math.sin(ate);
+        return sx * lado > 0.3 && Math.abs(my + (Math.sign(sy) * -tw) / 2 - v.y) < raioArco + p.m(0.5);
+      });
+      const xv = mx + lado * (folga + p.m(fonte * 0.5) + (noArco ? raioArco : 0));
       p.textoVertical(xv, my, txt);
       ocupado.push({ x0: xv - p.m(fonte * 0.5), y0: my - tw / 2, x1: xv + p.m(fonte * 0.5), y1: my + tw / 2, texto: txt });
     } else {

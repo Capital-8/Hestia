@@ -68,6 +68,7 @@ const TEXTOS = {
   continuidadeNegativa: { pt: 'CONTINUIDADE DA ARMADURA NEGATIVA', en: 'NEGATIVE REINFORCEMENT AT THE SUPPORT', es: 'CONTINUIDAD DE LA ARMADURA NEGATIVA', de: 'DURCHLAUFENDE OBERE BEWEHRUNG', fr: 'CONTINUITÉ DE L\'ARMATURE SUPÉRIEURE', it: 'CONTINUITÀ DELL\'ARMATURA SUPERIORE', pl: 'CIĄGŁOŚĆ ZBROJENIA GÓRNEGO' },
   lancesTitulo: { pt: 'Lances', en: 'Stories', es: 'Tramos', de: 'Abschnitte', fr: 'Travées', it: 'Tratti', pl: 'Odcinki' },
   famPositiva: { pt: 'Positiva', en: 'Positive', es: 'Positiva', de: 'Feldbewehrung', fr: 'Positive', it: 'Positiva', pl: 'Dolna' },
+  famSuperior: { pt: 'Superior', en: 'Top', es: 'Superior', de: 'Oben', fr: 'Supérieure', it: 'Superiore', pl: 'Górna' },
   famNegativa: { pt: 'Negativa', en: 'Negative', es: 'Negativa', de: 'Stützbewehrung', fr: 'Chapeau', it: 'Negativa', pl: 'Górna nad podporą' },
   estacasDoBloco: { pt: 'Estacas do bloco', en: 'Cap piles', es: 'Pilotes del encepado', de: 'Pfähle des Pfahlkopfs', fr: 'Pieux de la semelle', it: 'Pali del plinto', pl: 'Pale oczepu' },
   famEstacas: { pt: 'Estacas', en: 'Piles', es: 'Pilotes', de: 'Pfähle', fr: 'Pieux', it: 'Pali', pl: 'Pale' },

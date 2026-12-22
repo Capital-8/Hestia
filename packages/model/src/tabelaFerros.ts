@@ -5,6 +5,7 @@
  * aço por bitola e por aço e exportam CSV. Nada aqui dimensiona nem verifica norma: só organiza o que o usuário montou.
  */
 import { ESTILO_DETALHAMENTO, separadorDecimalDetalhamento } from './estiloDetalhamento.ts';
+import { dependenciaDasEmendas } from './vigaEmendas.ts';
 import type { Lang } from './i18n.ts';
 import { comprimentoImpressoM } from './formaTrechos.ts';
 import {
@@ -757,6 +758,7 @@ function depsDoElemento(project: Project, element: ElementoEstrutural, tipo: Arm
   const cotasDosNiveis = project.levels.map((l) => `${l.id}:${l.elevation}`).join('|');
   const deps: unknown[] = [element, tipo, cotasDosNiveis, project.columnTypes, project.beamTypes, project.footingTypes, project.pileTypes];
   if (element.kind === 'footing' && element.columnId) deps.push(project.elements[element.columnId]);
+  if (element.kind === 'beam' && tipo) deps.push(dependenciaDasEmendas(project, element, armaduraEfetiva(element, tipo)));
   return deps;
 }
 

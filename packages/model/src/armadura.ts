@@ -28,7 +28,8 @@ import {
 } from '@hestia/geom';
 import { negativasComoRegras } from './vigaApoios.ts';
 import { comprimentoTranspasseM, pilarAcima } from './pilarContinuidade.ts';
-import { COMPRIMENTO_BARRA_PADRAO_MM, EMENDA_PADRAO_DIAMETROS, partirNoComprimentoMaximo } from './emendaBarras.ts';
+import { COMPRIMENTO_BARRA_PADRAO_MM, EMENDA_PADRAO_DIAMETROS, partirNoComprimentoMaximo, type ZonasDeEmenda } from './emendaBarras.ts';
+import { dependenciaDasEmendas, zonasDeEmendaDaViga } from './vigaEmendas.ts';
 import { beamArc, beamElevationSpan, beamJustifyOffsets, beamLength, type Beam, type BeamType } from './beam.ts';
 import { columnElevationSpan, type Column, type ColumnType } from './column.ts';
 import { floorTypeThickness } from './floor.ts';
@@ -1723,6 +1724,8 @@ interface Sink {
   capAvisado: boolean;
   /** Centro do elemento em planta: para que lado a barra emendada se afasta. */
   centro?: { x: number; y: number };
+  /** Onde a emenda de uma barra longa pode cair, por face. Ausente = peças iguais. */
+  zonasDeEmenda?: (face: ArmaduraFace | undefined, pontos: readonly P3[]) => ZonasDeEmenda | undefined;
 }
 
 function pushBar(
@@ -1751,7 +1754,7 @@ function pushBar(
   if (papel !== 'estribo' && papel !== 'estriboVertical' && papel !== 'conector') {
     const d = regra.bitolaMm / 1000;
     const maximoM = (regra.comprimentoMaximoMm ?? COMPRIMENTO_BARRA_PADRAO_MM) / 1000;
-    const pecas = partirNoComprimentoMaximo(clean, maximoM, (regra.emendaDiametros ?? EMENDA_PADRAO_DIAMETROS) * d, d, sink.centro);
+    const pecas = partirNoComprimentoMaximo(clean, maximoM, (regra.emendaDiametros ?? EMENDA_PADRAO_DIAMETROS) * d, d, sink.centro, comprimentoM > maximoM ? sink.zonasDeEmenda?.(face, clean) : undefined);
     if (pecas) {
       const ganchos = opts.ganchos ?? [];
       // as peças de uma mesma barra levam a mesma marca, para o desenho cotar o transpasse entre elas
@@ -5202,8 +5205,10 @@ function gerarArmaduraEstruturalDireto(
     capAvisado: false,
   };
 
-  if (element.kind === 'beam') sink.centro = { x: (element.a.x + element.b.x) / 2, y: (element.a.y + element.b.y) / 2 };
-  else if (element.kind === 'slab' || element.kind === 'floor') {
+  if (element.kind === 'beam') {
+    sink.centro = { x: (element.a.x + element.b.x) / 2, y: (element.a.y + element.b.y) / 2 };
+    sink.zonasDeEmenda = (face, pontos) => zonasDeEmendaDaViga(project, element, face, pontos);
+  } else if (element.kind === 'slab' || element.kind === 'floor') {
     const b = element.boundary;
     if (b.length > 0) sink.centro = { x: b.reduce((s, q) => s + q.x, 0) / b.length, y: b.reduce((s, q) => s + q.y, 0) / b.length };
   }
@@ -5322,6 +5327,7 @@ function dependenciasArmadura(
     deps.push(ac ? ac.coluna : null, ac ? ac.tipo : null);
   } else if (element.kind === 'beam') {
     deps.push(levelElevation(project, element.levelId));
+    deps.push(dependenciaDasEmendas(project, element, rawRules));
   } else if (element.kind === 'wall') {
     deps.push(wallBaseElevation(project, element), wallHeight(project, element));
     const aberturas = openingsOfWall(project, element.id);
