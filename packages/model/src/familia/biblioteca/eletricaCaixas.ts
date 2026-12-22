@@ -84,7 +84,7 @@ function nocaute(id: string, nome: string, diametro: string, origem: Ponto3, rot
 
 /** Aro saliente do knockout (o disco fica 0,8 mm mais baixo: relevo rebaixado, nunca anel plano). */
 function nocauteAro(id: string, nome: string, diametro: string, origem: Ponto3, rotacao: Ponto3 | undefined, material: string): Corpo {
-  return corpoCx(`${id}_aro`, `${nome} (aro em relevo)`, 'generico', { tipo: 'extrusao', perfil: { tipo: 'anel', diametroExterno: `(${diametro}) + 5`, diametroInterno: `(${diametro}) + 1.2`, segmentos: '12' }, comprimento: '1' }, origem, material, rotacao);
+  return corpoCx(`${id}_aro`, `${nome} (aro em relevo)`, 'generico', { tipo: 'extrusao', perfil: { tipo: 'anel', diametroExterno: `(${diametro}) + 3`, diametroInterno: `(${diametro}) + 1.2`, segmentos: '12' }, comprimento: '1' }, origem, material, rotacao);
 }
 
 /** Parâmetro numérico de instância, editável (valor típico de mercado, conferir). */
@@ -111,26 +111,41 @@ function ligacoesDaCaixa(y = 'P / 2', yFundo = 'P', zBase = 'hInst'): Ligacao[] 
   ];
 }
 
-/** Knockouts extras de 1/2" (20 mm) e 1" (32 mm) no topo, na base e no fundo (o 3/4" de 25 mm fica nos centros a..e). */
-const EXTRAS: ReadonlyArray<{ id: string; nome: string; face: 'c' | 'd' | 'e'; x: string; diametro: string }> = [
-  // Os furos ficam dentro da largura da caixa (em pé, 4×2 = 50 mm): o aro de 1/2" ocupa 12,5 mm de raio e o de 1" 18,5 mm.
-  { id: 'c12', nome: 'Entrada superior esquerda (1/2 polegada)', face: 'c', x: 'max(12.5, L * 0.2)', diametro: '20' },
-  { id: 'c1', nome: 'Entrada superior direita (1 polegada)', face: 'c', x: 'min(L - 18.5, L * 0.8)', diametro: '32' },
-  { id: 'd12', nome: 'Entrada inferior esquerda (1/2 polegada)', face: 'd', x: 'max(12.5, L * 0.2)', diametro: '20' },
-  { id: 'd1', nome: 'Entrada inferior direita (1 polegada)', face: 'd', x: 'min(L - 18.5, L * 0.8)', diametro: '32' },
-  { id: 'e12', nome: 'Entrada de fundo esquerda (1/2 polegada)', face: 'e', x: 'max(12.5, L * 0.2)', diametro: '20' },
-  { id: 'e1', nome: 'Entrada de fundo direita (1 polegada)', face: 'e', x: 'min(L - 18.5, L * 0.8)', diametro: '32' },
+/**
+ * Knockouts extras de 1/2" (20 mm) e 1" (32 mm), sem sobrepor o de 3/4" do centro (a..e) nem sair da face: o aro ocupa
+ * 11,5 mm de raio no de 1/2", 14 mm no de 3/4" e 17,5 mm no de 1". Na 4×2 o topo e a base (50 × 50 mm) só comportam o
+ * central; no fundo (50 × 100 mm) eles ficam um abaixo e outro acima. Na 4×4 ficam dos lados do central.
+ */
+interface NocauteExtra { id: string; nome: string; face: 'c' | 'd' | 'e'; x: string; z?: string; diametro: string }
+
+const EXTRAS_4X2: readonly NocauteExtra[] = [
+  { id: 'e12', nome: 'Entrada de fundo inferior (1/2 polegada)', face: 'e', x: 'L / 2', z: 'max(11.5, A * 0.2)', diametro: '20' },
+  { id: 'e1', nome: 'Entrada de fundo superior (1 polegada)', face: 'e', x: 'L / 2', z: 'A - 17.5', diametro: '32' },
 ];
 
-function ligacoesExtras(): Ligacao[] {
-  return EXTRAS.map((k) => {
+const ESQ_4X4 = 'max(11.5, L * 0.18)';
+const DIR_4X4 = 'min(L - 17.5, L * 0.825)';
+const EXTRAS_4X4: readonly NocauteExtra[] = [
+  { id: 'c12', nome: 'Entrada superior esquerda (1/2 polegada)', face: 'c', x: ESQ_4X4, diametro: '20' },
+  { id: 'c1', nome: 'Entrada superior direita (1 polegada)', face: 'c', x: DIR_4X4, diametro: '32' },
+  { id: 'd12', nome: 'Entrada inferior esquerda (1/2 polegada)', face: 'd', x: ESQ_4X4, diametro: '20' },
+  { id: 'd1', nome: 'Entrada inferior direita (1 polegada)', face: 'd', x: DIR_4X4, diametro: '32' },
+  { id: 'e12', nome: 'Entrada de fundo esquerda (1/2 polegada)', face: 'e', x: ESQ_4X4, diametro: '20' },
+  { id: 'e1', nome: 'Entrada de fundo direita (1 polegada)', face: 'e', x: DIR_4X4, diametro: '32' },
+];
+
+/** Cota do knockout de fundo: a meia altura, salvo quando ele tem lugar próprio na altura. */
+const zDoFundo = (k: NocauteExtra): string => `hInst + ${k.z ?? 'A / 2'}`;
+
+function ligacoesExtras(extras: readonly NocauteExtra[]): Ligacao[] {
+  return extras.map((k) => {
     if (k.face === 'c') return ligacaoEletrica(k.id, k.nome, 'eletroduto', [k.x, 'P / 2', 'hInst + A'], ['0', '0', '1'], { diametro: k.diametro });
     if (k.face === 'd') return ligacaoEletrica(k.id, k.nome, 'eletroduto', [k.x, 'P / 2', 'hInst'], ['0', '0', '-1'], { diametro: k.diametro });
-    return ligacaoEletrica(k.id, k.nome, 'eletroduto', [k.x, 'P', 'hInst + A / 2'], ['0', '1', '0'], { diametro: k.diametro });
+    return ligacaoEletrica(k.id, k.nome, 'eletroduto', [k.x, 'P', zDoFundo(k)], ['0', '1', '0'], { diametro: k.diametro });
   });
 }
 
-function corposNocautes(material: string): Corpo[] {
+function corposNocautes(material: string, extras: readonly NocauteExtra[]): Corpo[] {
   const pares: Array<{ id: string; nome: string; diametro: string; pos: Ponto3; rot?: Ponto3 }> = [
     { id: 'nocaute_a', nome: 'Nocaute esquerdo (3/4 polegada)', diametro: '25', pos: ['0', 'P / 2', 'hInst + A / 2'], rot: RY_NEG },
     { id: 'nocaute_b', nome: 'Nocaute direito (3/4 polegada)', diametro: '25', pos: ['L', 'P / 2', 'hInst + A / 2'], rot: RY_POS },
@@ -139,14 +154,14 @@ function corposNocautes(material: string): Corpo[] {
     { id: 'nocaute_e', nome: 'Nocaute de fundo central (3/4 polegada)', diametro: '25', pos: ['L / 2', 'P', 'hInst + A / 2'], rot: FACE },
     // O nocaute inferior fica com o disco para dentro do envelope (sem rotação), como na altura hInst.
     // 2º knockout de cada lado menor (esquerda e direita): o central a/b mantém a ligação antiga.
-    { id: 'nocaute_a2', nome: 'Nocaute esquerdo adicional (1/2 polegada)', diametro: '20', pos: ['0', 'P * 0.3', 'hInst + A * 0.3'], rot: RY_NEG },
-    { id: 'nocaute_b2', nome: 'Nocaute direito adicional (1/2 polegada)', diametro: '20', pos: ['L', 'P * 0.3', 'hInst + A * 0.3'], rot: RY_POS },
+    { id: 'nocaute_a2', nome: 'Nocaute esquerdo adicional (1/2 polegada)', diametro: '20', pos: ['0', 'P / 2', 'hInst + A * 0.2'], rot: RY_NEG },
+    { id: 'nocaute_b2', nome: 'Nocaute direito adicional (1/2 polegada)', diametro: '20', pos: ['L', 'P / 2', 'hInst + A * 0.2'], rot: RY_POS },
   ];
   const c: Corpo[] = [];
   for (const p of pares) {
     c.push(nocaute(p.id, p.nome, p.diametro, p.pos, p.rot, material), nocauteAro(p.id, p.nome, p.diametro, p.pos, p.rot, material));
   }
-  for (const k of EXTRAS) {
+  for (const k of extras) {
     if (k.face === 'c') {
       const pos: Ponto3 = [k.x, 'P / 2', 'hInst + A'];
       c.push(nocaute(`nocaute_${k.id}`, `Nocaute superior ${k.diametro} mm`, k.diametro, pos, RX180, material), nocauteAro(`nocaute_${k.id}`, `Nocaute superior ${k.diametro} mm`, k.diametro, pos, RX180, material));
@@ -154,7 +169,7 @@ function corposNocautes(material: string): Corpo[] {
       const pos: Ponto3 = [k.x, 'P / 2', 'hInst'];
       c.push(nocaute(`nocaute_${k.id}`, `Nocaute inferior ${k.diametro} mm`, k.diametro, pos, undefined, material), nocauteAro(`nocaute_${k.id}`, `Nocaute inferior ${k.diametro} mm`, k.diametro, pos, undefined, material));
     } else {
-      const pos: Ponto3 = [k.x, 'P', 'hInst + A / 2'];
+      const pos: Ponto3 = [k.x, 'P', zDoFundo(k)];
       c.push(nocaute(`nocaute_${k.id}`, `Nocaute de fundo ${k.diametro} mm`, k.diametro, pos, FACE, material), nocauteAro(`nocaute_${k.id}`, `Nocaute de fundo ${k.diametro} mm`, k.diametro, pos, FACE, material));
     }
   }
@@ -167,7 +182,7 @@ function vazioParedeRetangular(material: string): Corpo {
   return { ...vazio, vazio: true, vazioHospedeiro: true };
 }
 
-function corposCaixaRetangular(material: string, eixoOrelhas: 'x' | 'z' = 'x'): Corpo[] {
+function corposCaixaRetangular(material: string, extras: readonly NocauteExtra[], eixoOrelhas: 'x' | 'z' = 'x'): Corpo[] {
   const espRebordo = 'min(6, min(L, A) * 0.09)';
   const rebordo = corpoCx('rebordo', 'Rebordo frontal reforçado', 'corpo', {
     tipo: 'extrusao',
@@ -181,7 +196,7 @@ function corposCaixaRetangular(material: string, eixoOrelhas: 'x' | 'z' = 'x'): 
     ...paredesConicas(material),
     ...orelhasFixacao(material, 'P - e', RX90, 'hInst', eixoOrelhas),
     ...orelhasInternas(material),
-    ...corposNocautes(material),
+    ...corposNocautes(material, extras),
     vazioParedeRetangular(material),
   ];
 }
@@ -204,11 +219,11 @@ const CAIXA_4X2 = familiaEletrica({
   id: 'fam_caixa_4x2',
   nome: 'Caixa de embutir 4×2',
   categoria: 'dispositivo_eletrico',
-  descricao: 'Caixa de embutir 4×2 polegadas em PVC amarelo opaco (50 × 100 × 50 mm típicos em pé, conferir): parede com leve conicidade, rebordo frontal reforçado, fundo, orelhas de fixação com furo alinhadas aos parafusos da placa 4×2, duas orelhas internas e knockouts em relevo de 1/2, 3/4 e 1 polegada no topo, na base, nas laterais e no fundo. Face aberta em y = 0; altura de instalação padrão de 0,30 m; entradas de eletroduto exatamente nos furos. A orientação é parâmetro da caixa: em pé por padrão (4×2 em retrato) ou deitada (girada 90° para calha).',
+  descricao: 'Caixa de embutir 4×2 polegadas em PVC amarelo opaco (50 × 100 × 50 mm típicos em pé, conferir): parede com leve conicidade, rebordo frontal reforçado, fundo, orelhas de fixação com furo alinhadas aos parafusos da placa 4×2, duas orelhas internas e knockouts em relevo, sem sobreposição: 3/4 polegada no topo, na base e nas laterais (com 1/2 polegada abaixo), e 1/2, 3/4 e 1 polegada no fundo. Face aberta em y = 0; altura de instalação padrão de 0,30 m; entradas de eletroduto exatamente nos furos. A orientação é parâmetro da caixa: em pé por padrão (4×2 em retrato) ou deitada (girada 90° para calha).',
   hospedagem: 'parede',
   parametros: PARAMETROS_RETANGULARES(50, 100, 50, [20, 25], 300),
-  corpos: corposCaixaRetangular(AMARELO, 'z'),
-  ligacoes: [...ligacoesDaCaixa(), ...ligacoesExtras()],
+  corpos: corposCaixaRetangular(AMARELO, EXTRAS_4X2, 'z'),
+  ligacoes: [...ligacoesDaCaixa(), ...ligacoesExtras(EXTRAS_4X2)],
   simbolos: [simboloCaixaEsquematico('4x2')],
   ifc: { classe: 'IFCJUNCTIONBOX', tipoPredefinido: 'POWER' },
   tipos: tiposDn([20, 25], () => ({ L: 50, A: 100, P: 50, hInst: 300 })),
@@ -223,8 +238,8 @@ const CAIXA_4X4 = familiaEletrica({
   descricao: 'Caixa de embutir 4×4 polegadas em PVC laranja opaco (100 × 100 × 50 mm típicos, conferir): parede com leve conicidade, rebordo frontal reforçado, fundo, orelhas de fixação com furo, duas orelhas internas e knockouts em relevo de 1/2, 3/4 e 1 polegada no topo, na base, nas laterais e no fundo. Face aberta em y = 0; altura de instalação padrão de 1,10 m; entradas de eletroduto exatamente nos furos. A orientação é parâmetro da caixa: em pé por padrão ou deitada (girada 90°).',
   hospedagem: 'parede',
   parametros: PARAMETROS_RETANGULARES(100, 100, 50, [20, 25, 32, 40], 1100),
-  corpos: corposCaixaRetangular(LARANJA),
-  ligacoes: [...ligacoesDaCaixa(), ...ligacoesExtras()],
+  corpos: corposCaixaRetangular(LARANJA, EXTRAS_4X4),
+  ligacoes: [...ligacoesDaCaixa(), ...ligacoesExtras(EXTRAS_4X4)],
   simbolos: [simboloCaixaEsquematico('4x4')],
   ifc: { classe: 'IFCJUNCTIONBOX', tipoPredefinido: 'POWER' },
   tipos: tiposDn([20, 25, 32, 40], () => ({ L: 100, A: 100, P: 50, hInst: 1100 })),
@@ -306,7 +321,7 @@ function corposPassagemSobrepor(): Corpo[] {
   for (const e of entradas) {
     saida.push(
       corpoCx(e.id, e.nome, 'generico', { tipo: 'extrusao', perfil: { tipo: 'circulo', diametro: furo, segmentos: '12' }, comprimento: '0.5' }, e.pos, BRANCO, e.rot),
-      corpoCx(`${e.id}_aro`, `${e.nome} (aro em relevo)`, 'generico', { tipo: 'extrusao', perfil: { tipo: 'anel', diametroExterno: `(${furo}) + 5`, diametroInterno: `(${furo}) + 1.2`, segmentos: '12' }, comprimento: '1' }, e.pos, BRANCO, e.rot),
+      corpoCx(`${e.id}_aro`, `${e.nome} (aro em relevo)`, 'generico', { tipo: 'extrusao', perfil: { tipo: 'anel', diametroExterno: `(${furo}) + 3`, diametroInterno: `(${furo}) + 1.2`, segmentos: '12' }, comprimento: '1' }, e.pos, BRANCO, e.rot),
     );
   }
   return saida;

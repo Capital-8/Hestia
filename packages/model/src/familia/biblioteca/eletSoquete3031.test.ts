@@ -97,7 +97,7 @@ describe('elet-soquete3: materiais e geometria dos soquetes', () => {
     expect(soquete(familia('fam_luminaria_arandela'), 'dn20')).toMatchObject({ pos: [60, -50, 1908], dir: [0, 0, -1], diametro: 27, dentro: true });
     const pendente = familia('fam_luminaria_pendente');
     expect(validarFamilia(pendente).filter((p) => p.nivel === 'erro')).toEqual([]);
-    expect(soquete(pendente, 'dn20')).toMatchObject({ pos: [150, 150, 1811], dir: [0, 0, -1], diametro: 27, dentro: true });
+    expect(soquete(pendente, 'dn20')).toMatchObject({ pos: [150, 150, 1950], dir: [0, 0, -1], diametro: 27, dentro: false });
     expect(pendente.corpos?.find((c) => c.id === 'soquete')?.material).toBe('comp_pvc_branco_fosco');
     expect(pendente.corpos?.find((c) => c.id === 'cupula')?.material).toBe('comp_bojo_translucido');
     expect(pendente.corpos?.find((c) => c.id === 'difusor')?.material).toBe('comp_bojo_translucido');

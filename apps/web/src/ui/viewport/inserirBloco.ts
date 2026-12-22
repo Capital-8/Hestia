@@ -3,6 +3,7 @@ import {
   caixaLocalDoComponente,
   corposDoNivel,
   ehFamiliaPlaca,
+  encaixarComponenteEletrico,
   encaixarNaParede,
   facesDasParedes,
   origemDaPecaCentradaNoPonto,
@@ -572,7 +573,8 @@ export function confirmarInsercaoBloco(manterAtivo = true, store: ProjectStore =
     return idCriado;
   }
 
-  const componente = structuredClone(cur.rascunho);
+  let componente = structuredClone(cur.rascunho);
+  let caixaDaPeca: Id | undefined;
   if (!cur.aoConfirmar && !cur.posePrevia) {
     const hospedeiro = hospedeiroDaPecaNoPonto(store.project, cur.levelId, cur.familia, componente);
     if (hospedeiro) {
@@ -597,6 +599,14 @@ export function confirmarInsercaoBloco(manterAtivo = true, store: ProjectStore =
       componente.hospedeiro = h;
     }
   }
+  // Tomada/interruptor vêm com a caixa; soltos sobre uma caixa avulsa (ou o contrário) encaixam e andam juntos.
+  if (cur.familia.caixaEmbutida !== undefined) componente.caixaEmbutida = true;
+  if (cur.familia.hospedagem === 'parede') {
+    const enc = encaixarComponenteEletrico(store.project, componente, cur.familia);
+    componente = enc.componente;
+    if (enc.contraparte?.tipo === 'caixa' && cur.familia.caixaEmbutida !== undefined) componente.caixaId = enc.contraparte.id;
+    if (enc.contraparte?.tipo === 'peca' && (cur.familia.id === 'fam_caixa_4x2' || cur.familia.id === 'fam_caixa_4x4')) caixaDaPeca = enc.contraparte.id;
+  }
   try {
     store.transaction('Inserir bloco da biblioteca', () => {
       if (!cur.jaNoProjeto) {
@@ -606,6 +616,7 @@ export function confirmarInsercaoBloco(manterAtivo = true, store: ProjectStore =
       // Peça de incêndio (placa, extintor, hidrante...): a disciplina Preventivo entra na mesma transação, para nunca cair em Hidrossanitário.
       for (const c of comandosPresetParaPeca(store.project, cur.familia.id, cur.levelId, useI18n.getState().lang)) store.exec(c, undefined, useI18n.getState().lang);
       store.exec({ type: 'addComponent', component: componente });
+      if (caixaDaPeca !== undefined) store.exec({ type: 'setCaixaDoDispositivo', dispositivoId: caixaDaPeca, caixaId: componente.id });
     });
   } catch (e) {
     useUi.setState({ status: e instanceof Error ? e.message : 'Não foi possível inserir o módulo.' });
