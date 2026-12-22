@@ -59,6 +59,26 @@ pub fn slew_exposure_ev(prev: Option<f32>, target: Option<f32>, max_delta: f32) 
     }
 }
 
+/// Avança o EV de vídeo com assimetria semelhante ao olho humano: ao clarear (amanhecer)
+/// constringe mais rápido para acompanhar a queda da pré-exposição sem estourar; ao escurecer
+/// dilata suavemente.
+#[must_use]
+pub(crate) fn advance_video_exposure_ev(prev_ev: f32, metered_ev: f32, fps: u32) -> f32 {
+    if !prev_ev.is_finite() || !metered_ev.is_finite() {
+        return prev_ev;
+    }
+    let fps_scale = 30.0 / (fps.max(1) as f32);
+    let max_up = (0.60 * fps_scale).clamp(0.40, 3.0);
+    let max_down = (0.28 * fps_scale).clamp(0.18, 2.5);
+    let err = metered_ev - prev_ev;
+    let step = if err >= 0.0 {
+        (err * 0.72).min(max_up)
+    } else {
+        (err * 0.55).max(-max_down)
+    };
+    prev_ev + step
+}
+
 /// Total de quadros do vídeo (`max(1, round(duration * fps))`).
 #[must_use]
 pub fn frame_count(duration_seconds: f64, fps: u32) -> u32 {
@@ -765,10 +785,9 @@ impl GpuVideoRenderer {
         if locked_ev.is_none() {
             *locked_ev = state.frozen_ev();
         } else if dynamic_sun && auto_exposure {
-            let metered = graph.last_metered_exposure_ev();
-            let max_ev_delta = (0.14 * (30.0 / fps.max(1) as f32)).clamp(0.10, 2.5);
-            let target = metered.map(|m| locked_ev.map_or(m, |p| p + (m - p) * 0.40));
-            *locked_ev = slew_exposure_ev(*locked_ev, target, max_ev_delta);
+            if let (Some(prev), Some(m)) = (*locked_ev, graph.last_metered_exposure_ev()) {
+                *locked_ev = Some(advance_video_exposure_ev(prev, m, fps));
+            }
         }
         self.prev_pre_exp_stops = Some(cur_pre_exp);
         graph.set_measure_exposure_with_frozen(false);
@@ -1060,5 +1079,27 @@ mod tests {
         assert!((slew_exposure_ev(Some(0.0), Some(2.0), 0.22).unwrap() - 0.22).abs() < 1e-6);
         assert!((slew_exposure_ev(Some(1.0), Some(-3.0), 0.22).unwrap() - 0.78).abs() < 1e-6);
         assert!((slew_exposure_ev(Some(1.0), Some(1.05), 0.22).unwrap() - 1.05).abs() < 1e-6);
+    }
+
+    #[test]
+    fn slew_exposicao_amanhecer_nao_afunda_ev_com_pre_exposicao() {
+        let mut pre_prev = 9.85_f32;
+        let mut locked_ev = -2.50_f32;
+        let mut min_ev = locked_ev;
+        let mut max_err = 0.0_f32;
+        for step in 1..=60 {
+            let t = (step as f32 / 35.0).clamp(0.0, 1.0);
+            let pre_cur = 9.85 * (1.0 - t);
+            let phys_ev = -11.0 + 10.7 * t;
+            let metered = phys_ev + pre_cur;
+            locked_ev += pre_cur - pre_prev;
+            locked_ev = advance_video_exposure_ev(locked_ev, metered, 30);
+            pre_prev = pre_cur;
+            min_ev = min_ev.min(locked_ev);
+            max_err = max_err.max((locked_ev - metered).abs());
+        }
+        assert!(min_ev >= -3.5, "EV afundou demais no amanhecer: {min_ev}");
+        assert!((locked_ev - (-0.3)).abs() <= 0.4, "EV não convergiu para -0.3: {locked_ev}");
+        assert!(max_err <= 2.0, "erro transitório alto no amanhecer: {max_err}");
     }
 }

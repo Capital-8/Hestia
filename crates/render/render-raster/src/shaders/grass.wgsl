@@ -51,8 +51,8 @@ const GRASS_WIND_FREQ_GUST: f32 = 3.4;
 const GRASS_WIND_SPATIAL_K1: f32 = 1.15;
 const GRASS_WIND_SPATIAL_K2: f32 = 2.1;
 const GRASS_WIND_SWAY_SCALE: f32 = 0.36;
-const GRASS_ROOT_DARKEN: f32 = 0.72;
-const GRASS_TIP_BRIGHTEN: f32 = 1.22;
+const GRASS_ROOT_DARKEN: f32 = 0.44;
+const GRASS_TIP_BRIGHTEN: f32 = 1.16;
 const GRASS_DRY_TINT: vec3<f32> = vec3<f32>(0.58, 0.44, 0.19);
 const GRASS_BACK_TINT: vec3<f32> = vec3<f32>(1.08, 1.12, 0.94);
 

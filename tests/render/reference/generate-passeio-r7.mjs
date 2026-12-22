@@ -143,7 +143,7 @@ function classeVento(sp, overrideKind) {
 
 function main() {
   const materials = [
-    { id: 'mat_grama', name: 'Gramado Natural', color: '#5c8a3b', gloss: 0.16, opacity: 1.0, metalness: 0.0, alphaMode: 'opaque', doubleSided: false, textures: [] },
+    { id: 'mat_grama', name: 'Gramado Natural', color: '#3f6528', gloss: 0.16, opacity: 1.0, metalness: 0.0, alphaMode: 'opaque', doubleSided: false, textures: [] },
     { id: 'mat_piso_pedra', name: 'Pedra Clara', color: '#cdc8be', gloss: 0.20, opacity: 1.0, metalness: 0.0, alphaMode: 'opaque', doubleSided: false, textures: [] },
     { id: 'mat_muro_claro', name: 'Reboco Claro', color: '#ddd7cc', gloss: 0.12, opacity: 1.0, metalness: 0.0, alphaMode: 'opaque', doubleSided: false, textures: [] },
     { id: 'mat_madeira', name: 'Madeira Estrutural', color: '#7a5234', gloss: 0.24, opacity: 1.0, metalness: 0.0, alphaMode: 'opaque', doubleSided: false, textures: [] },
@@ -219,24 +219,29 @@ function main() {
     });
   }
 
-  // Alameda com corredor central livre (|x| >= 3.2 m para árvores grandes) para o voo entre troncos e sob copas.
-  plantar('ipe_amarelo', -4.2, -2.5, 0, 0.35, 1.0, 1.0, 'tree', 'ffffff');
-  plantar('oiti', 4.5, -1.8, 0, 1.15, 0.98, 1.02, 'tree', 'f4f8ee');
-  plantar('palmeira_imperial', -5.4, 3.8, 0, 0.65, 1.0, 1.0, 'palm', 'ffffff');
-  plantar('palmeira_imperial', 5.6, 5.2, 0, 2.05, 0.96, 0.98, 'palm', 'f7faf2');
+  // Alameda servindo Clipe 1 (passeio dia/noite), Clipe 2 (12 meses) e Clipe 3 (vento parado: grupo < 12 m e grupo 20-40 m).
+  // Câmera parada do Clipe 3: pos = (0.0, -14.0, 2.0), lookAt = (0.0, 12.0, 3.4).
+  // Grupo próximo (< 12 m): ipê (-3.8,-3.5 -> 11.2m), palmeira (4.4,-3.8 -> 11.1m), clúsias (-3.0,-5.8 -> 8.7m e 3.1,-5.4 -> 9.2m).
+  // Grupo distante (20-40 m): ipês (-9.2,18.8 -> 34.1m e 10.2,12.2 -> 28.1m), palmeira (8.8,19.6 -> 34.7m), clúsias (-8.8,10.5 -> 26.0m e 8.4,10.0 -> 25.4m).
+  plantar('ipe_amarelo', -3.8, -3.5, 0, 0.35, 1.0, 1.0, 'tree', 'ffffff');
+  plantar('palmeira_imperial', 4.4, -3.8, 0, 2.05, 0.96, 0.98, 'palm', 'f7faf2');
+  plantar('oiti', 5.8, 1.5, 0, 1.15, 0.98, 1.02, 'tree', 'f4f8ee');
+  plantar('palmeira_imperial', -5.4, 4.2, 0, 0.65, 1.0, 1.0, 'palm', 'ffffff');
   plantar('ipe_roxo', -4.8, 9.6, 0, 1.55, 0.95, 0.98, 'tree', 'ffffff');
   plantar('quaresmeira', 4.8, 10.4, 0, 2.65, 1.02, 1.0, 'tree', 'ffffff');
-  plantar('jeriva', -9.8, 1.4, 0, 0.45, 1.0, 1.02, 'palm', 'ffffff');
-  plantar('jeriva', 9.6, 2.8, 0, 1.85, 0.95, 0.98, 'palm', 'f2f7ec');
-  plantar('oiti', -10.8, 11.2, 0, 0.90, 1.05, 1.04, 'tree', 'eef3e8');
-  plantar('ipe_amarelo', 10.5, 12.0, 0, 2.25, 0.96, 0.98, 'tree', 'fff7e6');
+  plantar('jeriva', -10.8, 1.8, 0, 0.45, 1.0, 1.02, 'palm', 'ffffff');
+  plantar('jeriva', 10.4, 3.2, 0, 1.85, 0.95, 0.98, 'palm', 'f2f7ec');
+  plantar('oiti', -11.4, 12.2, 0, 0.90, 1.05, 1.04, 'tree', 'eef3e8');
+  plantar('ipe_amarelo', 10.2, 12.2, 0, 2.25, 0.96, 0.98, 'tree', 'fff7e6');
   plantar('ipe_amarelo', -9.2, 18.8, 0, 1.10, 1.04, 1.06, 'tree', 'ffffff');
   plantar('palmeira_imperial', 8.8, 19.6, 0, 0.30, 1.02, 1.04, 'palm', 'ffffff');
   plantar('oiti', 0.4, 21.8, 0, 2.10, 1.08, 1.05, 'tree', 'f4f8ee');
 
   // Camada média e baixa (arbustos e forração lateral sem bloquear o corredor do voo)
-  plantar('clusia', -3.0, -4.6, 0, 0.4, 1.0, 1.0, 'shrub', 'ffffff');
-  plantar('clusia', 3.1, -4.2, 0, 1.8, 0.96, 0.98, 'shrub', 'f2f6ee');
+  plantar('clusia', -3.0, -5.8, 0, 0.4, 1.0, 1.0, 'shrub', 'ffffff');
+  plantar('clusia', 3.1, -5.4, 0, 1.8, 0.96, 0.98, 'shrub', 'f2f6ee');
+  plantar('clusia', -8.8, 10.5, 0, 0.9, 1.12, 1.12, 'shrub', 'ffffff');
+  plantar('clusia', 8.4, 10.0, 0, 2.2, 1.10, 1.10, 'shrub', 'f2f6ee');
   plantar('ixora', -2.6, 1.2, 0, 0.8, 1.0, 1.0, 'shrub', 'ffffff');
   plantar('ixora', 2.7, 1.6, 0, 2.1, 0.98, 1.02, 'shrub', 'fff6f0');
   plantar('costela_de_adao', -3.4, 6.6, 0, 0.5, 1.0, 1.0, 'shrub', 'ffffff');
@@ -305,11 +310,11 @@ function main() {
     mat_grama: {
       params: {
         grassEnabled: true,
-        grassHeightM: 0.14,
-        grassHeightVariation: 0.38,
-        grassDensity: 1.45,
-        grassCurvature: 0.48,
-        grassDryRatio: 0.14,
+        grassHeightM: 0.16,
+        grassHeightVariation: 0.42,
+        grassDensity: 1.65,
+        grassCurvature: 0.50,
+        grassDryRatio: 0.18,
       },
     },
     __hestia_wind: {
@@ -349,12 +354,12 @@ function main() {
       near: 0.1,
       far: 500,
     },
-    terrain: { entityId: 'TER-GRAMA', planeFallback: { color: '#5c8a3b', roughness: 0.92 } },
+    terrain: { entityId: 'TER-GRAMA', planeFallback: { color: '#3f6528', roughness: 0.92 } },
     visibility: { mode: 'all', hiddenLevels: [], hiddenCategories: [] },
     overrides,
   };
 
-  // Percurso compartilhado de 15 s (entre troncos, sob copas, rente ao gramado e subindo levemente o olhar à noite).
+  // Percurso do Clipe 1 de 15 s (entre troncos, sob copas, rente ao gramado e subindo levemente o olhar à noite).
   const baseStops = [
     { t: 0.0, pos: [0.0, -15.5, 1.85], look: [0.0, 4.5, 3.4], fovY: 0.78 },
     { t: 1.8, pos: [-1.4, -9.2, 1.10], look: [0.6, 5.5, 2.8], fovY: 0.78 },
@@ -362,12 +367,12 @@ function main() {
     { t: 5.4, pos: [-0.8, 2.2, 2.35], look: [0.8, 12.8, 4.4], fovY: 0.78 },
     { t: 7.0, pos: [1.2, 6.2, 1.25], look: [-0.6, 15.2, 3.8], fovY: 0.78 },
     { t: 9.2, pos: [0.2, 4.8, 1.95], look: [0.0, 14.5, 5.0], fovY: 0.78 },
-    { t: 11.2, pos: [-1.5, -2.0, 2.65], look: [0.4, 10.0, 6.0], fovY: 0.78 },
-    { t: 13.0, pos: [0.8, -10.5, 3.05], look: [0.0, 7.5, 5.0], fovY: 0.78 },
+    { t: 11.0, pos: [-1.5, -2.0, 2.65], look: [0.4, 10.0, 6.0], fovY: 0.78 },
+    { t: 12.6, pos: [0.8, -10.5, 3.05], look: [0.0, 7.5, 5.0], fovY: 0.78 },
     { t: 15.0, pos: [0.0, -15.0, 2.55], look: [0.0, 6.5, 4.2], fovY: 0.78 },
   ];
 
-  // Clipe 1: Lua Cheia ao Norte (2026-01-03 -> 2026-01-04), crepúsculos suaves (~2 s cada) e noite comprimida.
+  // Clipe 1: Lua Cheia ao Norte (2026-01-03 -> 2026-01-04), crepúsculos suaves (~2.4 s no amanhecer) e noite comprimida.
   const c1Schedule = [
     { date: '2026-01-03', hour: 6.15 },
     { date: '2026-01-03', hour: 9.20 },
@@ -376,7 +381,7 @@ function main() {
     { date: '2026-01-03', hour: 18.35 },
     { date: '2026-01-03', hour: 19.65 },
     { date: '2026-01-04', hour: 0.50 },
-    { date: '2026-01-04', hour: 4.65 },
+    { date: '2026-01-04', hour: 4.45 },
     { date: '2026-01-04', hour: 6.25 },
   ];
 
@@ -403,16 +408,15 @@ function main() {
     })),
   };
 
-  // Clipe 2: mesmo percurso, hora fixa 10h, percorrendo 12 meses (2026-01-15 -> 2026-12-15).
+  // Clipe 2: enquadramento elevado mostrando gramado, passeio, sombras das árvores, pilares e muro da varanda ao longo de 12 meses.
+  const c2Stops = [
+    { t: 0.0, pos: [-7.8, -13.5, 4.5], look: [0.6, 5.5, 2.0], fovY: 0.78 },
+    { t: 7.5, pos: [-5.2, -13.0, 4.7], look: [0.6, 5.5, 2.0], fovY: 0.78 },
+    { t: 15.0, pos: [-7.8, -13.5, 4.5], look: [0.6, 5.5, 2.0], fovY: 0.78 },
+  ];
   const c2Dates = [
     '2026-01-15',
-    '2026-03-01',
-    '2026-04-15',
-    '2026-06-05',
-    '2026-07-20',
-    '2026-09-01',
-    '2026-10-15',
-    '2026-11-20',
+    '2026-06-21',
     '2026-12-15',
   ];
 
@@ -424,7 +428,7 @@ function main() {
     codec: 'auto',
     qualityMode: 'final',
     samplesPerFrame: 2,
-    keyframes: baseStops.map((s, idx) => ({
+    keyframes: c2Stops.map((s, idx) => ({
       timestampSeconds: s.t,
       position: { x: s.pos[0], y: s.pos[1], z: s.pos[2] },
       lookAt: { x: s.look[0], y: s.look[1], z: s.look[2] },
@@ -439,14 +443,54 @@ function main() {
     })),
   };
 
+  // Clipe 3: câmera PARADA por 6 s @ 30 fps (180 quadros), 10h fixas, mesma cena, vento 25 km/h e rajada 0.35.
+  const clipe3 = {
+    fps: 30,
+    durationSeconds: 6.0,
+    bitrate: 'maximum',
+    format: 'png',
+    codec: 'auto',
+    qualityMode: 'final',
+    samplesPerFrame: 2,
+    keyframes: [
+      {
+        timestampSeconds: 0.0,
+        position: { x: 0.0, y: -14.0, z: 2.0 },
+        lookAt: { x: 0.0, y: 12.0, z: 3.4 },
+        up: { x: 0, y: 0, z: 1 },
+        fovY: 0.78,
+        hour: 10.0,
+        date: '2026-03-21',
+        easing: 'linear',
+        smoothStartStop: false,
+        transition: 'smooth',
+        animateHour: false,
+      },
+      {
+        timestampSeconds: 6.0,
+        position: { x: 0.0, y: -14.0, z: 2.0 },
+        lookAt: { x: 0.0, y: 12.0, z: 3.4 },
+        up: { x: 0, y: 0, z: 1 },
+        fovY: 0.78,
+        hour: 10.0,
+        date: '2026-03-21',
+        easing: 'linear',
+        smoothStartStop: false,
+        transition: 'smooth',
+        animateHour: false,
+      },
+    ],
+  };
+
   fs.mkdirSync(outDir, { recursive: true });
   fs.writeFileSync(scenePath, JSON.stringify(snapshot));
   fs.writeFileSync(path.join(outDir, 'clipe1_dia_noite_path.json'), JSON.stringify(clipe1, null, 2));
   fs.writeFileSync(path.join(outDir, 'clipe2_12meses_path.json'), JSON.stringify(clipe2, null, 2));
+  fs.writeFileSync(path.join(outDir, 'clipe3_vento_path.json'), JSON.stringify(clipe3, null, 2));
   console.log(
     `Gerado ${scenePath}: ${seq} plantas, ${especiesConfig.length} espécies reais, ${textures.length} texturas, ${(fs.statSync(scenePath).size / (1024 * 1024)).toFixed(1)} MB`,
   );
-  console.log(`Gerados clipe1_dia_noite_path.json e clipe2_12meses_path.json em ${outDir}`);
+  console.log(`Gerados clipe1_dia_noite_path.json, clipe2_12meses_path.json e clipe3_vento_path.json em ${outDir}`);
 }
 
 main();

@@ -726,13 +726,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut only: Option<String> = None;
     let mut scene_path: Option<PathBuf> = None;
     let mut wind_speed = 25.0_f32;
+    let mut wind_speed_explicit = false;
     let mut wind_dir_deg = 25.0_f32;
     let mut wind_gust = 0.35_f32;
+    let mut wind_gust_explicit = false;
     let mut wind_loop = 0.0_f32;
     let mut hour_override: Option<f64> = None;
     let mut samples_explicit = false;
     let mut is_final = false;
     let mut no_oidn = false;
+    let mut no_lights = false;
+    let mut only_frame: Option<u32> = None;
     let mut extra_loop_frame = false;
     let mut no_save = false;
     let mut save_mid: Option<PathBuf> = None;
@@ -753,6 +757,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             "--speed" if i + 1 < args.len() => {
                 wind_speed = args[i + 1].parse()?;
+                wind_speed_explicit = true;
                 i += 2;
             }
             "--dir" if i + 1 < args.len() => {
@@ -761,6 +766,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             "--gust" if i + 1 < args.len() => {
                 wind_gust = args[i + 1].parse()?;
+                wind_gust_explicit = true;
                 i += 2;
             }
             "--loop" if i + 1 < args.len() => {
@@ -778,6 +784,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "--no-oidn" => {
                 no_oidn = true;
                 i += 1;
+            }
+            "--no-lights" => {
+                no_lights = true;
+                i += 1;
+            }
+            "--only-frame" if i + 1 < args.len() => {
+                only_frame = Some(args[i + 1].parse()?);
+                i += 2;
             }
             "--extra-loop-frame" => {
                 extra_loop_frame = true;
@@ -1054,7 +1068,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let raw_s = fs::read_to_string(&s_path)?;
         let val_s: Value = serde_json::from_str(&raw_s)?;
         let snap_val = val_s.get("snapshot").cloned().unwrap_or_else(|| val_s.clone());
-        let scene: SceneSnapshot = serde_json::from_value(snap_val)?;
+        let mut scene: SceneSnapshot = serde_json::from_value(snap_val)?;
+        if no_lights {
+            scene.lights.clear();
+        }
+        if wind_speed_explicit || wind_gust_explicit {
+            let entry = scene.overrides.entry("__hestia_wind".to_owned()).or_default();
+            let map = entry.params.get_or_insert_with(Default::default);
+            map.insert("windEnabled".to_owned(), Value::Bool(wind_speed > 0.0));
+            if wind_speed_explicit {
+                map.insert("windSpeedKmh".to_owned(), json!(wind_speed));
+            }
+            if wind_gust_explicit {
+                map.insert("windGust".to_owned(), json!(wind_gust));
+            }
+        }
         let raw_p = fs::read_to_string(&p_path)?;
         let vpath: render_protocol::render::VideoPath = serde_json::from_str(&raw_p)?;
 
@@ -1097,6 +1125,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut metrics: Vec<Value> = Vec::with_capacity(n_out as usize);
 
         for i in 0..n_out {
+            if let Some(target_q) = only_frame {
+                if i + 1 != target_q {
+                    continue;
+                }
+            }
             let time_s = if let Some(pn) = probe_frames {
                 if pn <= 1 {
                     0.0

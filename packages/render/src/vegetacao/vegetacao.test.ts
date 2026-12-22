@@ -79,4 +79,36 @@ describe('Catálogo e gerador 3D de vegetação 0.3.0', () => {
     expect(jovem.alturaM).toBeLessThan(adulta.alturaM);
     expect(adulta.alturaM).toBeLessThan(madura.alturaM);
   });
+
+  it('ipe_amarelo mantém volume da copa e cobertura de flores no LOD1 sem pop visual', () => {
+    const res = gerarMalhaVegetacao({
+      especieId: 'ipe_amarelo',
+      variacao: 0,
+      idade: 'adulta',
+      alturaM: 7.4,
+      diametroCopaM: 5.8,
+      floracao: 1.0,
+    });
+    const vol = (g: typeof res.lod0) => {
+      const dx = Math.max(0.01, g.boundsMax[0]! - g.boundsMin[0]!);
+      const dy = Math.max(0.01, g.boundsMax[1]! - g.boundsMin[1]!);
+      const dz = Math.max(0.01, g.boundsMax[2]! - g.boundsMin[2]!);
+      return dx * dy * dz;
+    };
+    const florTris = (g: typeof res.lod0) =>
+      g.groups.filter((gr) => gr.slot === 'flor').reduce((acc, gr) => acc + gr.count / 3, 0);
+
+    const v0 = vol(res.lod0);
+    const v1 = vol(res.lod1);
+    expect(v1 / v0).toBeGreaterThanOrEqual(0.75);
+    expect(Math.abs(res.lod1.boundsMax[0]! - res.lod0.boundsMax[0]!) / Math.max(0.5, res.lod0.boundsMax[0]!)).toBeLessThanOrEqual(0.10);
+    expect(Math.abs(res.lod1.boundsMax[1]! - res.lod0.boundsMax[1]!) / Math.max(0.5, res.lod0.boundsMax[1]!)).toBeLessThanOrEqual(0.10);
+    expect(Math.abs(res.lod1.boundsMax[2]! - res.lod0.boundsMax[2]!) / Math.max(0.5, res.lod0.boundsMax[2]!)).toBeLessThanOrEqual(0.10);
+
+    const fRatio = florTris(res.lod1) / Math.max(1, florTris(res.lod0));
+    expect(fRatio).toBeGreaterThanOrEqual(0.25);
+    expect(fRatio).toBeLessThanOrEqual(0.85);
+    expect(res.lod0.indexCount).toBeGreaterThan(res.lod1.indexCount);
+    expect(res.lod1.indexCount).toBeGreaterThan(res.lod2.indexCount);
+  });
 });

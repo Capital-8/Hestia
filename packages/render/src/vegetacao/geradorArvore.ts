@@ -90,7 +90,7 @@ function addTrumpetFlowerCacho(
     const side = norm3(cross3(dir, ref));
     const baseOff = add3(scale3(dir, radius * (0.18 + 0.62 * Math.sqrt(f))), scale3(side, (rng() - 0.5) * radius * 0.45));
     const bOrigin = add3(center, baseOff);
-    const flowerScale = detail === 2 ? 4.2 + rng() * 0.9 : detail === 1 ? 2.5 + rng() * 0.6 : 1.85 + rng() * 0.55;
+    const flowerScale = detail === 2 ? 4.2 + rng() * 0.9 : detail === 1 ? 2.15 + rng() * 0.45 : 1.85 + rng() * 0.55;
     builder.addTrumpetBlossom('flor', bOrigin, dir, flowerScale, detail, crownCenter);
   }
 }
@@ -154,8 +154,8 @@ export function buildArvoreLod(
   const flowerDetail: 0 | 1 | 2 = lod === 0 ? 0 : lod === 1 ? 1 : 2;
   const cardBaseLen = lod === 0 ? Math.min(0.86, R * 0.29) : lod === 1 ? Math.min(1.28, R * 0.46) : R * 0.96;
   const cardsPerTwig = isIpeAmarelo ? (lod === 0 ? 2 : 1) : lod === 0 ? 6 : lod === 1 ? 4 : 3;
-  const nSec = lod === 0 ? (isIpeAmarelo ? 6 : 4) : lod === 1 ? (isIpeAmarelo ? 4 : 3) : (isIpeAmarelo ? 3 : 2);
-  const nTer = lod === 0 ? (isIpeAmarelo ? 5 : 4) : lod === 1 ? (isIpeAmarelo ? 4 : 3) : (isIpeAmarelo ? 3 : 2);
+  const nSec = isIpeAmarelo ? (lod === 2 ? 4 : 6) : lod === 0 ? 4 : lod === 1 ? 3 : 2;
+  const nTer = isIpeAmarelo ? (lod === 2 ? 3 : 5) : lod === 0 ? 4 : lod === 1 ? 3 : 2;
   const pCurveSegs = lod === 0 ? 4 : lod === 1 ? 2 : 1;
   const sCurveSegs = lod === 0 ? 3 : 2;
 
@@ -209,8 +209,8 @@ export function buildArvoreLod(
 
       if (isIpeAmarelo) {
         if (blossomProb > 0.15) {
-          addTrumpetFlowerCacho(builder, sMid, sub3(sMid, anchor), crownCenter, lod === 0 ? 8 : 6, 0.13, flowerDetail, rng);
-          addTrumpetFlowerCacho(builder, sEnd, sub3(sEnd, sMid), crownCenter, lod === 0 ? 11 : 7, 0.15, flowerDetail, rng);
+          addTrumpetFlowerCacho(builder, sMid, sub3(sMid, anchor), crownCenter, lod === 0 ? 8 : lod === 1 ? 7 : 6, 0.13, flowerDetail, rng);
+          addTrumpetFlowerCacho(builder, sEnd, sub3(sEnd, sMid), crownCenter, lod === 0 ? 11 : lod === 1 ? 9 : 7, 0.15, flowerDetail, rng);
         }
         if (lod <= 1 && (blossomProb < 0.7 || rng() < 0.24)) {
           addSprayCluster(builder, 'folha', sMid, sub3(sMid, anchor), crownCenter, cardBaseLen * 0.65, cardBaseLen * 0.56, 2, rng, 0.55, cardBaseLen * 0.20, true);
@@ -255,9 +255,9 @@ export function buildArvoreLod(
             addSprayCluster(builder, 'folha', tStart, sub3(tTip, tStart), crownCenter, cardBaseLen * 0.68, cardBaseLen * 0.58, cardsPerTwig, rng, 0.60, cardBaseLen * 0.20, true);
           }
           if (blossomProb > 0) {
-            addTrumpetFlowerCacho(builder, tTip, sub3(tTip, tStart), crownCenter, lod === 0 ? 11 : lod === 1 ? 8 : 6, 0.14, flowerDetail, rng);
-            addTrumpetFlowerCacho(builder, tMid, sub3(tTip, tStart), crownCenter, lod === 0 ? 8 : 6, 0.12, flowerDetail, rng);
-            if (lod === 0) {
+            addTrumpetFlowerCacho(builder, tTip, sub3(tTip, tStart), crownCenter, lod === 0 ? 11 : lod === 1 ? 9 : 6, 0.14, flowerDetail, rng);
+            addTrumpetFlowerCacho(builder, tMid, sub3(tTip, tStart), crownCenter, lod === 0 ? 8 : lod === 1 ? 7 : 6, 0.12, flowerDetail, rng);
+            if (lod <= 1) {
               // Raminho lateral curto com cacho cheio, preenchendo a cúpula sem nenhuma flor solta no ar
               const bSideYaw = tAngle + (t % 2 === 0 ? 0.85 : -0.85);
               const bTip: Vec3 = [
@@ -265,8 +265,10 @@ export function buildArvoreLod(
                 tMid[1] + Math.sin(bSideYaw) * 0.34,
                 Math.min(H * 0.98, tMid[2] + 0.18),
               ];
-              builder.addTaperedTube('casca', [tMid, bTip], [sRadBase * 0.18, sRadBase * 0.08], 3, 1.0, 0.9);
-              addTrumpetFlowerCacho(builder, bTip, sub3(bTip, tMid), crownCenter, 7, 0.13, flowerDetail, rng);
+              if (lod === 0) {
+                builder.addTaperedTube('casca', [tMid, bTip], [sRadBase * 0.18, sRadBase * 0.08], 3, 1.0, 0.9);
+              }
+              addTrumpetFlowerCacho(builder, bTip, sub3(bTip, tMid), crownCenter, lod === 0 ? 7 : 6, 0.13, flowerDetail, rng);
             }
           }
         } else {
@@ -333,12 +335,14 @@ export function buildArvoreLod(
     const apexCurve = sampleCurve([leaderMid, apexMid, apexTop], [trunkR * 0.26, trunkR * 0.16, trunkR * 0.08], lod === 0 ? 3 : 2);
     builder.addTaperedTube('casca', apexCurve.pts, apexCurve.rads, Math.max(3, branchRadial - 1), 1.0, 0.6);
     if (isIpeAmarelo && blossomProb > 0.15) {
-      addTrumpetFlowerCacho(builder, apexMid, [Math.cos(aPhi), Math.sin(aPhi), 0.7], crownCenter, lod === 0 ? 11 : 7, 0.14, flowerDetail, rng);
-      addTrumpetFlowerCacho(builder, apexTop, [0, 0, 1], crownCenter, lod === 0 ? 14 : 9, 0.15, flowerDetail, rng);
-      if (lod === 0) {
+      addTrumpetFlowerCacho(builder, apexMid, [Math.cos(aPhi), Math.sin(aPhi), 0.7], crownCenter, lod === 0 ? 11 : lod === 1 ? 9 : 7, 0.14, flowerDetail, rng);
+      addTrumpetFlowerCacho(builder, apexTop, [0, 0, 1], crownCenter, lod === 0 ? 14 : lod === 1 ? 11 : 9, 0.15, flowerDetail, rng);
+      if (lod <= 1) {
         const subTip: Vec3 = [apexTop[0] + Math.cos(aPhi + 0.7) * 0.36, apexTop[1] + Math.sin(aPhi + 0.7) * 0.36, Math.min(H * 0.99, apexTop[2] - 0.10)];
-        builder.addTaperedTube('casca', [apexMid, subTip], [trunkR * 0.12, trunkR * 0.05], 3, 1.0, 0.9);
-        addTrumpetFlowerCacho(builder, subTip, sub3(subTip, apexMid), crownCenter, 10, 0.14, flowerDetail, rng);
+        if (lod === 0) {
+          builder.addTaperedTube('casca', [apexMid, subTip], [trunkR * 0.12, trunkR * 0.05], 3, 1.0, 0.9);
+        }
+        addTrumpetFlowerCacho(builder, subTip, sub3(subTip, apexMid), crownCenter, lod === 0 ? 10 : 8, 0.14, flowerDetail, rng);
       }
     } else {
       addSprayCluster(builder, 'folha', apexMid, [Math.cos(aPhi), Math.sin(aPhi), 0.7], crownCenter, cardBaseLen * 1.12, cardBaseLen * 0.92, cardsPerTwig, rng, 0.65, cardBaseLen * 0.42, useQuadAtlas);
@@ -358,8 +362,8 @@ export function buildArvoreLod(
       const skMid: Vec3 = [skStart[0] + Math.cos(kAng) * R * 0.44, skStart[1] + Math.sin(kAng) * R * 0.44, H * 0.47];
       const skEnd: Vec3 = [skStart[0] + Math.cos(kAng) * R * 0.76, skStart[1] + Math.sin(kAng) * R * 0.76, H * (0.43 + 0.08 * rng())];
       builder.addTaperedTube('casca', [skStart, skMid, skEnd], [trunkR * 0.24, trunkR * 0.15, trunkR * 0.07], Math.max(3, branchRadial - 1), 1.0, 0.7);
-      addTrumpetFlowerCacho(builder, skMid, sub3(skMid, skStart), crownCenter, lod === 0 ? 8 : 6, 0.14, flowerDetail, rng);
-      addTrumpetFlowerCacho(builder, skEnd, sub3(skEnd, skMid), crownCenter, lod === 0 ? 11 : 7, 0.15, flowerDetail, rng);
+      addTrumpetFlowerCacho(builder, skMid, sub3(skMid, skStart), crownCenter, lod === 0 ? 8 : lod === 1 ? 7 : 6, 0.14, flowerDetail, rng);
+      addTrumpetFlowerCacho(builder, skEnd, sub3(skEnd, skMid), crownCenter, lod === 0 ? 11 : lod === 1 ? 9 : 7, 0.15, flowerDetail, rng);
     }
   }
 
