@@ -97,10 +97,18 @@ export function esquemaQuadroPartsOf(p: Project, vp: SheetViewport, lang: Lang =
   }
   for (const f of e.fios) {
     const pts = f.pontos.map(([x, z]) => ({ x: X(x), y: Y(z) }));
-    const largura = Math.max(0.2, Math.min(0.9, f.diametro * k * 0.75));
-    if (f.cor === 'branco') out.paths.push({ pts, closed: false, widthMm: largura + 0.2, color: GREY });
-    out.paths.push({ pts, closed: false, widthMm: largura, color: COR_DO_FIO[f.cor] ?? INK });
-    if (f.cor === 'verdeAmarelo') out.paths.push({ pts, closed: false, widthMm: largura, color: '#f2c200', dashMm: [1.4, 1.4] });
+    // Um traço por sequência de trechos de mesma espessura.
+    const larguraDe = (n: number): number => Math.max(0.2, Math.min(0.9, (f.espessuras?.[n] ?? f.diametro) * k * 0.75));
+    for (let ini = 0; ini + 1 < pts.length;) {
+      let fim = ini + 1;
+      while (fim + 1 < pts.length && Math.abs(larguraDe(fim) - larguraDe(ini)) < 0.02) fim += 1;
+      const largura = larguraDe(ini);
+      const parte = pts.slice(ini, fim + 1);
+      if (f.cor === 'branco') out.paths.push({ pts: parte, closed: false, widthMm: largura + 0.2, color: GREY });
+      out.paths.push({ pts: parte, closed: false, widthMm: largura, color: COR_DO_FIO[f.cor] ?? INK });
+      if (f.cor === 'verdeAmarelo') out.paths.push({ pts: parte, closed: false, widthMm: largura, color: '#f2c200', dashMm: [1.4, 1.4] });
+      ini = fim;
+    }
   }
   // Número do circuito nas duas pontas: onde duas etiquetas se encostariam, a segunda sobe o condutor.
   const postas: Etiqueta[] = [];

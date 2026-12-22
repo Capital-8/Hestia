@@ -91,6 +91,9 @@ export interface RotaFioFisico {
   raios: number[];
   comprimentoMm: number;
   diametroMm: number;
+  /** Espessura desenhada de cada trecho de `pontos` e de `pontos2d`; `diametroMm` é a menor. */
+  espessuras?: number[];
+  espessuras2d?: number[];
   raioMinimoMm: number;
   camada: number;
   deslocamentoCamadaMm: number;

@@ -269,7 +269,14 @@ export function corposDaFiacaoDoQuadro(
     const cor = corEfetivaDoFio(fio, config);
     const material = materialDoIsolamentoDoFio(cor);
     const acumulador = pegar(porMaterial, material, () => ({ acc: { posicoes: [], indices: [] }, qtd: 0, cor }));
-    adicionarTubo(acumulador.acc, rota.pontos, rota.raios, rota.diametroMm, base, 6, 3);
+    // Um tubo por sequência de trechos de mesma espessura.
+    const larguraDe = (k: number): number => rota.espessuras?.[k] ?? rota.diametroMm;
+    for (let ini = 0; ini + 1 < rota.pontos.length;) {
+      let fim = ini + 1;
+      while (fim + 1 < rota.pontos.length && Math.abs(larguraDe(fim) - larguraDe(ini)) < 0.05) fim += 1;
+      adicionarTubo(acumulador.acc, rota.pontos.slice(ini, fim + 1), rota.raios.slice(ini, fim - 1), larguraDe(ini), base, 6, 3);
+      ini = fim;
+    }
     acumulador.qtd += 1;
     // Ponteiras nas duas pontas: cilindro curto na direção do primeiro/último trecho.
     const ponteira = ponteiraEfetivaDoFio(fio, config);
@@ -282,7 +289,7 @@ export function corposDaFiacaoDoQuadro(
     const dirIni = normalizar(sub(p1 as [number, number, number], p0 as [number, number, number]));
     const dirFim = normalizar(sub(pn1 as [number, number, number], pn as [number, number, number]));
     // A ponteira não engorda além das raias vizinhas nem passa do primeiro trecho.
-    const raioPon = Math.min(ponteira.diametroMm / 2, rota.diametroMm * 0.65);
+    const raioPon = Math.min(ponteira.diametroMm / 2, Math.min(larguraDe(0), larguraDe(rota.pontos.length - 2)) * 0.65);
     const atePonta = (a: readonly number[], b: readonly number[]): number => Math.min(ponteira.comprimentoMm, Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!, b[2]! - a[2]!));
     adicionarCilindro(accP.acc, p0 as [number, number, number], add(p0 as [number, number, number], dirIni, atePonta(p0, p1)), raioPon, base, 8);
     adicionarCilindro(accP.acc, pn as [number, number, number], add(pn as [number, number, number], dirFim, atePonta(pn, pn1)), raioPon, base, 8);

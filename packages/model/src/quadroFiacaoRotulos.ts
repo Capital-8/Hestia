@@ -81,10 +81,11 @@ export function anilhasDaFiacao(res: ResultadoFiacaoQuadro, c: Pick<Component, '
     const circuitoId = circuitoDoFio(fio, c, res.pontos);
     const texto = circuitoId === undefined ? '' : numeros[circuitoId] ?? '';
     if (!rota || rota.semRota || circuitoId === undefined || texto === '' || rota.pontos.length < 2) continue;
-    const meia = Math.max(1.1, Math.min(2.2, rota.diametroMm * 0.7));
-    const comprimento = texto.length * meia * 2.6 + 1.2;
     const n = rota.pontos.length;
-    for (const [a, b] of [[rota.pontos[0]!, rota.pontos[1]!], [rota.pontos[n - 1]!, rota.pontos[n - 2]!]] as const) {
+    for (const [a, b, trecho] of [[rota.pontos[0]!, rota.pontos[1]!, 0], [rota.pontos[n - 1]!, rota.pontos[n - 2]!, n - 2]] as const) {
+      const diametro = rota.espessuras?.[trecho] ?? rota.diametroMm;
+      const meia = Math.max(1.1, Math.min(2.2, diametro * 0.7));
+      const comprimento = texto.length * meia * 2.6 + 1.2;
       const dx = b[0] - a[0];
       const dz = b[2] - a[2];
       const d = Math.hypot(dx, dz);
@@ -93,7 +94,7 @@ export function anilhasDaFiacao(res: ResultadoFiacaoQuadro, c: Pick<Component, '
       const recuo = Math.min(9, Math.max(0, d - comprimento)) + comprimento / 2;
       out.push({
         fioId: fio.id, circuitoId, texto, x: a[0] + (dx / d) * recuo, z: a[2] + (dz / d) * recuo, y: a[1],
-        emPe: Math.abs(dz) >= Math.abs(dx), meia, comprimento, diametro: rota.diametroMm,
+        emPe: Math.abs(dz) >= Math.abs(dx), meia, comprimento, diametro,
       });
     }
   }

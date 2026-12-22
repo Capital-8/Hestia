@@ -92,7 +92,7 @@ function trechos(res: ResultadoFiacaoQuadro): Trecho[] {
       out.push({
         fio: rota.fioId, vertical, fixo: vertical ? ax : az,
         de: vertical ? Math.min(az, bz) : Math.min(ax, bx), ate: vertical ? Math.max(az, bz) : Math.max(ax, bx),
-        diametro: rota.diametroMm, ponta: i === 0 || i === pts.length - 2,
+        diametro: rota.espessuras2d![i]!, ponta: i === 0 || i === pts.length - 2,
       });
     }
   }

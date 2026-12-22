@@ -16,14 +16,13 @@ export interface MalhaMm {
   indices: number[];
 }
 
-type P3 = [number, number, number];
-
 const MATERIAL_TOCO = 'comp_pvc_cinza';
 const MATERIAL_TOCO_ALIMENTACAO = 'comp_pvc_laranja';
 const MATERIAL_PLACA = 'comp_placa_branco';
 const MATERIAL_NUMERO = 'comp_placa_preto';
 /** Espessura mínima da caixa antes do interior visível de frente. */
 const PAREDE_MM = 9;
+const MEIA_FUNDURA_DO_TOCO_MM = 9;
 
 /** Segmentos acesos de cada dígito: topo, sup. direito, inf. direito, base, inf. esquerdo, sup. esquerdo, meio. */
 const SEGMENTOS: Readonly<Record<string, string>> = {
@@ -55,27 +54,6 @@ function caixaEm(m: MalhaMm, x0: number, x1: number, y0: number, y1: number, z0:
   // Faces com a normal para fora.
   for (const [a, b, c, d] of [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]] as const) {
     m.indices.push(base + a, base + b, base + c, base + a, base + c, base + d);
-  }
-}
-
-/** Cilindro ao longo de x (eixo 0) ou z (eixo 2), com tampas. */
-function cilindroEm(m: MalhaMm, centro: P3, eixo: 0 | 2, comprimento: number, raio: number, lados = 16): void {
-  const base = m.posicoes.length / 3;
-  const ponto = (s: number, lado: number): P3 => {
-    const ang = (s / lados) * Math.PI * 2;
-    const u = Math.cos(ang) * raio;
-    const v = Math.sin(ang) * raio;
-    const t = (lado - 0.5) * comprimento;
-    return eixo === 2 ? [centro[0] + u, centro[1] + v, centro[2] + t] : [centro[0] + t, centro[1] + v, centro[2] + u];
-  };
-  for (const lado of [0, 1]) for (let s = 0; s < lados; s++) m.posicoes.push(...ponto(s, lado));
-  const c0 = base + lados * 2;
-  m.posicoes.push(...(eixo === 2 ? [centro[0], centro[1], centro[2] - comprimento / 2] : [centro[0] - comprimento / 2, centro[1], centro[2]]));
-  m.posicoes.push(...(eixo === 2 ? [centro[0], centro[1], centro[2] + comprimento / 2] : [centro[0] + comprimento / 2, centro[1], centro[2]]));
-  for (let s = 0; s < lados; s++) {
-    const t = (s + 1) % lados;
-    m.indices.push(base + s, base + t, base + lados + s, base + t, base + lados + t, base + lados + s);
-    m.indices.push(c0, base + t, base + s, c0 + 1, base + lados + s, base + lados + t);
   }
 }
 
@@ -116,33 +94,26 @@ export function malhasDasMarcasDaFiacao(res: ResultadoFiacaoQuadro, c: Component
   const yBoca = res.P / 2;
   for (const t of res.tocos) {
     const vertical = t.face === 'cima' || t.face === 'baixo';
-    const raio = Math.max(7, Math.min(13, t.largura / 2));
-    const parede = t.face === 'baixo' || t.face === 'esquerda' ? PAREDE_MM - 2 : (vertical ? res.A : res.L) - PAREDE_MM + 2;
+    const parede = t.face === 'baixo' || t.face === 'esquerda' ? PAREDE_MM - 4 : (vertical ? res.A : res.L) - PAREDE_MM + 4;
     const boca = vertical ? t.z : t.x;
-    const comprimento = Math.max(2, Math.abs(boca - parede));
-    const meio = (boca + parede) / 2;
+    const [n0, n1] = boca < parede ? [boca, parede] : [parede, boca];
     const material = t.alimentacao ? MATERIAL_TOCO_ALIMENTACAO : MATERIAL_TOCO;
     const grupo = t.alimentacao ? 'fiacao_toco_alimentacao' : 'fiacao_toco';
     const nome = t.alimentacao ? 'Entrada da alimentação geral' : 'Tocos de eletroduto de entrada e saída';
-    const malha = malhas.malha(material, grupo, nome);
-    // Boca larga: vários tubos lado a lado, para não virar um disco que cobre o quadro.
-    const vaos = Math.max(1, Math.ceil(t.largura / (raio * 2)));
-    for (let i = 0; i < vaos; i++) {
-      const desloc = (i - (vaos - 1) / 2) * (t.largura / vaos);
-      const centro: P3 = vertical ? [t.x + desloc, yBoca, meio] : [meio, yBoca, t.z + desloc];
-      cilindroEm(malha, centro, vertical ? 2 : 0, comprimento, Math.min(raio, t.largura / vaos / 2 + 0.5));
-    }
+    // Um toco só por entrada, da parede até onde os condutores entram.
+    const meia = t.largura / 2;
+    const frente = yBoca - MEIA_FUNDURA_DO_TOCO_MM;
+    const [x0, x1, z0, z1] = vertical ? [t.x - meia, t.x + meia, n0, n1] : [n0, n1, t.z - meia, t.z + meia];
+    caixaEm(malhas.malha(material, grupo, nome), x0, x1, frente, yBoca + MEIA_FUNDURA_DO_TOCO_MM, z0, z1);
     const numeros = t.circuitos.map((id) => nomes[id] ?? '').filter(Boolean);
     if (numeros.length === 0 || !vertical) continue;
-    // Placa com os circuitos do toco, na frente da boca, do lado de fora dos condutores.
+    // Placa com os circuitos na frente do próprio toco, na parte que o aro deixa à vista.
     const texto = numeros.join(' ');
-    const largura = Math.max(10, Math.min(46, texto.length * 4.2 + 3));
-    const altura = 7;
-    const zPlaca = t.face === 'baixo' ? PAREDE_MM + altura / 2 - 6 : res.A - PAREDE_MM - altura / 2 + 6;
-    const y = yBoca - raio - 6;
-    const x = Math.min(res.L - largura / 2 - PAREDE_MM, Math.max(largura / 2 + PAREDE_MM, t.x));
-    caixaEm(malhas.malha(MATERIAL_PLACA, 'fiacao_placa', 'Placas dos circuitos'), x - largura / 2, x + largura / 2, y, y + 0.6, zPlaca - altura / 2, zPlaca + altura / 2);
-    textoEm(malhas.malha(MATERIAL_NUMERO, 'fiacao_numero', 'Números dos circuitos'), texto, x, y, zPlaca, largura - 2, altura - 2);
+    const largura = Math.max(8, Math.min(t.largura, texto.length * 3.6 + 3));
+    const [p0, p1] = t.face === 'baixo' ? [PAREDE_MM, boca - 0.3] : [boca + 0.3, res.A - PAREDE_MM];
+    if (p1 - p0 < 2) continue;
+    caixaEm(malhas.malha(MATERIAL_PLACA, 'fiacao_placa', 'Placas dos circuitos'), t.x - largura / 2, t.x + largura / 2, frente - 0.6, frente, p0, p1);
+    textoEm(malhas.malha(MATERIAL_NUMERO, 'fiacao_numero', 'Números dos circuitos'), texto, t.x, frente - 0.6, (p0 + p1) / 2, largura - 2, p1 - p0 - 1);
   }
   // Anilhas: luva branca logo depois da ponteira, com o número ao longo do condutor.
   for (const a of anilhasDaFiacao(res, c, nomes)) {

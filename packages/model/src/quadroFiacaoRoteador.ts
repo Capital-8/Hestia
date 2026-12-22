@@ -103,13 +103,20 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
     if (!plan) continue;
     const [yDe, yPara] = profundidade.get(fio.id)!;
     const pontos3: Array<[number, number, number]> = [];
+    const porTrecho = plano.espessuras.get(fio.id) ?? [];
+    const espessuras: number[] = [];
+    let atual = 0;
     const juntar = (p: [number, number, number]): void => {
       const u = pontos3[pontos3.length - 1];
-      if (!u || Math.abs(u[0] - p[0]) > 1e-6 || Math.abs(u[1] - p[1]) > 1e-6 || Math.abs(u[2] - p[2]) > 1e-6) pontos3.push(p);
+      if (u && Math.abs(u[0] - p[0]) <= 1e-6 && Math.abs(u[1] - p[1]) <= 1e-6 && Math.abs(u[2] - p[2]) <= 1e-6) return;
+      // O trecho que chega a este ponto tem a espessura do trecho plano em curso (mudança de profundidade inclusa).
+      if (u) espessuras.push(r3(porTrecho[atual] ?? fio.diametroMm));
+      pontos3.push(p);
     };
     for (let i = 0; i + 1 < plan.length; i++) {
       const a = plan[i]!;
       const b = plan[i + 1]!;
+      atual = i;
       // Um trecho reto entre terminais de profundidades diferentes muda de profundidade no meio do caminho.
       if (plan.length === 2 && Math.abs(yDe - yPara) > 1e-6) {
         const meio = (a[1] + b[1]) / 2;
@@ -149,7 +156,7 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
     }
     rotas.set(fio.id, {
       fioId: fio.id, de: fio.de, para: fio.para, pontos: pontos3, pontos2d: plan, raios,
-      comprimentoMm: r3(comprimento), diametroMm: r3(diametro), raioMinimoMm: r3(fatorRaio * diametro),
+      comprimentoMm: r3(comprimento), diametroMm: r3(diametro), espessuras, espessuras2d: porTrecho.map(r3), raioMinimoMm: r3(fatorRaio * diametro),
       camada: 0, deslocamentoCamadaMm: 0, canais: usados, excedeCanal: false, semRota: false, cruzamentos: 0, trechos,
     });
   }

@@ -19,6 +19,8 @@ export interface FioDoEsquema {
   pontos: Array<[number, number]>;
   raios: number[];
   diametro: number;
+  /** Espessura de cada trecho de `pontos`. */
+  espessuras?: number[];
 }
 
 export interface EsquemaDeMontagem {
@@ -58,6 +60,7 @@ export function esquemaDeMontagemDoQuadro(p: Project, c: Component): EsquemaDeMo
       pontos: rota.pontos2d,
       raios: rota.raios,
       diametro: rota.diametroMm,
+      ...(rota.espessuras2d !== undefined ? { espessuras: rota.espessuras2d } : {}),
     });
   });
   return {

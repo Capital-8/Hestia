@@ -55,6 +55,8 @@ export interface ResultadoRaias {
   caminhos: Map<string, Array<[number, number]>>;
   /** Diâmetro desenhado: o real, reduzido quando as raias ficam mais juntas que ele. */
   diametros: Map<string, number>;
+  /** Espessura de cada trecho do caminho; `diametros` é a menor delas. */
+  espessuras: Map<string, number[]>;
   /** Faixas horizontais usadas, de cima para baixo. */
   faixas: Array<{ z0: number; z1: number }>;
 }
@@ -318,23 +320,23 @@ function distribuirFaixa(
 }
 
 /**
- * Último acerto dos diâmetros desenhados pela geometria final: onde dois trechos paralelos ficaram mais juntos que a
- * espessura deles (coluna rente a um pino, por exemplo), os dois afinam até sobrar vão entre eles.
+ * Último acerto das espessuras pela geometria final: onde dois trechos paralelos ficaram mais juntos que a espessura
+ * deles (coluna rente a um pino, por exemplo), os dois afinam até sobrar vão entre eles.
  */
-function afinarVizinhos(caminhos: ReadonlyMap<string, Array<[number, number]>>, diametros: Map<string, number>, folga: number): void {
-  const trechosPorEixo: Array<Array<{ id: string; fixo: number; de: number; ate: number }>> = [[], []];
+function afinarVizinhos(caminhos: ReadonlyMap<string, Array<[number, number]>>, espessuras: Map<string, number[]>, folga: number): void {
+  const porEixo: Array<Array<{ id: string; i: number; fixo: number; de: number; ate: number }>> = [[], []];
+  let alcance = 0;
   for (const [id, pts] of caminhos) {
     for (let i = 0; i + 1 < pts.length; i++) {
       const [ax, az] = pts[i]!;
       const [bx, bz] = pts[i + 1]!;
       const emPe = Math.abs(ax - bx) < 1e-6;
-      trechosPorEixo[emPe ? 0 : 1]!.push({ id, fixo: emPe ? ax : az, de: emPe ? Math.min(az, bz) : Math.min(ax, bx), ate: emPe ? Math.max(az, bz) : Math.max(ax, bx) });
+      porEixo[emPe ? 0 : 1]!.push({ id, i, fixo: emPe ? ax : az, de: emPe ? Math.min(az, bz) : Math.min(ax, bx), ate: emPe ? Math.max(az, bz) : Math.max(ax, bx) });
+      alcance = Math.max(alcance, espessuras.get(id)![i]!);
     }
   }
-  let alcance = 0;
-  for (const d of diametros.values()) alcance = Math.max(alcance, d);
   alcance += Math.min(folga, (alcance * 2) / 3);
-  for (const lista of trechosPorEixo) {
+  for (const lista of porEixo) {
     lista.sort((p, q) => p.fixo - q.fixo);
     for (let i = 0; i < lista.length; i++) {
       const a = lista[i]!;
@@ -342,12 +344,14 @@ function afinarVizinhos(caminhos: ReadonlyMap<string, Array<[number, number]>>, 
         const b = lista[j]!;
         const vao = b.fixo - a.fixo;
         if (a.id === b.id || vao <= 1e-4 || Math.min(a.ate, b.ate) - Math.max(a.de, b.de) <= 0.5) continue;
-        const soma = diametros.get(a.id)! + diametros.get(b.id)!;
+        const da = espessuras.get(a.id)!;
+        const db = espessuras.get(b.id)!;
+        const soma = da[a.i]! + db[b.i]!;
         // Vão pedido entre os eixos: metade da soma mais a folga (ou um terço da soma, o que for menor).
         const cabe = (soma * 5) / 6 <= vao ? soma : (soma / 3 <= folga ? (vao * 6) / 5 : Math.max((vao * 6) / 5, 2 * (vao - folga)));
         if (cabe >= soma) continue;
-        diametros.set(a.id, (diametros.get(a.id)! * cabe) / soma);
-        diametros.set(b.id, (diametros.get(b.id)! * cabe) / soma);
+        da[a.i] = (da[a.i]! * cabe) / soma;
+        db[b.i] = (db[b.i]! * cabe) / soma;
       }
     }
   }
@@ -420,10 +424,12 @@ export function rotearEmRaias(o: OpcoesRaias): ResultadoRaias {
       }
     }
   }
-  for (const lista of usos.values()) {
+  const passoLateral = new Map<string, number>();
+  for (const [terminal, lista] of usos) {
     lista.forEach(([m, k], i) => {
       const p = m.fio[k];
       const passo = Math.min(passoNominal, (2 * p.meiaJanela) / lista.length);
+      passoLateral.set(terminal, passo);
       m.fio = { ...m.fio, [k]: { ...p, z: p.z + (i - (lista.length - 1) / 2) * passo } };
     });
   }
@@ -679,48 +685,64 @@ export function rotearEmRaias(o: OpcoesRaias): ResultadoRaias {
   }
   const zDe = (g: Grupo, faixa: number): number => trechos.get(`${g.chave}|${faixa}`)!.z;
 
-  // Caminhos e diâmetros desenhados.
+  // Caminhos e espessuras desenhadas: cada trecho afina só onde as próprias raias ficam juntas.
   const caminhos = new Map<string, Array<[number, number]>>();
-  const diametros = new Map<string, number>();
+  const espessuras = new Map<string, number[]>();
   for (const g of listaGrupos) {
     for (const m of g.membros) {
       const { a, b } = m.fio;
       const pts: Array<[number, number]> = [];
-      const passos: number[] = [];
+      const larguras: number[] = [];
+      /** Leva o caminho até (x, z) por um trecho cujas vizinhas distam `passo`. */
+      const ir = (x: number, z: number, passo = passoNominal): void => {
+        const u = pts[pts.length - 1];
+        if (u && Math.abs(u[0] - x) <= 1e-6 && Math.abs(u[1] - z) <= 1e-6) return;
+        if (u) larguras.push(Math.min(m.fio.diametro, Math.max(passo * 0.6, passo - o.folga)));
+        pts.push([x, z]);
+      };
       const va = vertical(a);
       const vb = vertical(b);
       if (m.pinoA && m.pinoA === m.pinoB) {
-        pts.push([m.pinoA.x, a.z], [m.pinoA.x, b.z]);
-        passos.push(m.pinoA.passo);
+        ir(m.pinoA.x, a.z);
+        ir(m.pinoA.x, b.z, m.pinoA.passo);
       } else if (va && vb && m.fa === m.fb) {
         const z = zDe(g, m.fa);
-        pts.push([m.pinoA!.x, a.z], [m.pinoA!.x, z], [m.pinoB!.x, z], [m.pinoB!.x, b.z]);
-        passos.push(passoFaixa[m.fa]!, m.pinoA!.passo, m.pinoB!.passo);
+        ir(m.pinoA!.x, a.z);
+        ir(m.pinoA!.x, z, m.pinoA!.passo);
+        ir(m.pinoB!.x, z, passoFaixa[m.fa]!);
+        ir(m.pinoB!.x, b.z, m.pinoB!.passo);
       } else {
         const xA = xDe(g, m.colA!);
         const xB = xDe(g, m.colB!);
-        passos.push(passoColuna);
         if (va) {
           const z = zDe(g, m.fa);
-          pts.push([m.pinoA!.x, a.z], [m.pinoA!.x, z], [xA, z]);
-          passos.push(passoFaixa[m.fa]!, m.pinoA!.passo);
-        } else pts.push([a.x, a.z], [xA, a.z]);
+          ir(m.pinoA!.x, a.z);
+          ir(m.pinoA!.x, z, m.pinoA!.passo);
+          ir(xA, z, passoFaixa[m.fa]!);
+        } else {
+          ir(a.x, a.z);
+          ir(xA, a.z, passoLateral.get(a.terminal));
+        }
         if (m.travessia !== null) {
           const z = zDe(g, m.travessia);
-          pts.push([xA, z], [xB, z]);
-          passos.push(passoFaixa[m.travessia]!);
+          ir(xA, z, passoColuna);
+          ir(xB, z, passoFaixa[m.travessia]!);
         }
         if (vb) {
           const z = zDe(g, m.fb);
-          pts.push([xB, z], [m.pinoB!.x, z], [m.pinoB!.x, b.z]);
-          passos.push(passoFaixa[m.fb]!, m.pinoB!.passo);
-        } else pts.push([xB, b.z], [b.x, b.z]);
+          ir(xB, z, passoColuna);
+          ir(m.pinoB!.x, z, passoFaixa[m.fb]!);
+          ir(m.pinoB!.x, b.z, m.pinoB!.passo);
+        } else {
+          ir(xB, b.z, passoColuna);
+          ir(b.x, b.z, passoLateral.get(b.terminal));
+        }
       }
-      caminhos.set(m.fio.id, pts.filter((p, i) => i === 0 || Math.abs(p[0] - pts[i - 1]![0]) > 1e-6 || Math.abs(p[1] - pts[i - 1]![1]) > 1e-6));
-      const menor = Math.min(...passos);
-      diametros.set(m.fio.id, Math.min(m.fio.diametro, Math.max(menor * 0.6, menor - o.folga)));
+      caminhos.set(m.fio.id, pts);
+      espessuras.set(m.fio.id, larguras);
     }
   }
-  afinarVizinhos(caminhos, diametros, o.folga);
-  return { caminhos, diametros, faixas };
+  afinarVizinhos(caminhos, espessuras, o.folga);
+  const diametros = new Map(o.fios.map((f) => [f.id, Math.min(f.diametro, ...(espessuras.get(f.id) ?? []))] as const));
+  return { caminhos, diametros, espessuras, faixas };
 }
