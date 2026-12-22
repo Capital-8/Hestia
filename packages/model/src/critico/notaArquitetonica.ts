@@ -382,7 +382,12 @@ export function notaArquitetonica(m: ModeloNota): NotaArquitetonica {
     });
     const alvo = PERMANENCIA.has(a.uso) ? areaDe(a) / 9 : 0.25;
     if (propria >= alvo - 0.01 || (a.uso === 'servico' && ligaExterior(a.id))) atendidos++;
-    else if (propria > 0 || (integrada && (a.uso === 'sala' || a.uso === 'cozinha' || a.uso === 'jantar'))) atendidos += 0.7;
+    else if (propria > 0) atendidos += 0.7;
+    else if (integrada && (a.uso === 'sala' || a.uso === 'cozinha' || a.uso === 'jantar')) {
+      // Luz só emprestada do vizinho aberto: vale pouco, sobretudo na sala.
+      atendidos += a.uso === 'sala' ? 0.3 : 0.6;
+      if (a.uso === 'sala') achar('luz', `${a.nome} não tem janela própria: depende da luz do ambiente vizinho.`, [a.id]);
+    }
     else {
       semJanela++;
       achar('luz', `${a.nome} não tem janela para o exterior.`, [a.id]);

@@ -240,7 +240,8 @@ function criarSobradoGerado(ctx: Parameters<ActionDef['run']>[0], params: Readon
   );
 
   const vao = planta.escada!.vao;
-  const x0 = vao.x0 + escolha.desloca.x;
+  // Os dois lances ficam no meio do vão: sobra a mesma folga para a parede de cada lado.
+  const x0 = vao.x0 + escolha.desloca.x - 0.045;
   const y0 = vao.y0 + escolha.desloca.y;
   // O lance de chegada leva o degrau a mais: assim a borda do furo fica rente ao último espelho.
   const primeiro = Math.floor(espelhos / 2);

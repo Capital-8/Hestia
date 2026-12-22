@@ -4,6 +4,8 @@
  * Só vale para moradias: sem quarto nem sala não há programa residencial a conferir.
  */
 
+import { pointInPolygon } from '@hestia/geom';
+import { levelRoomSeparators } from '../annotations.ts';
 import { isStair, type Id, type Project } from '../types.ts';
 import { notaArquitetonica, type AmbienteNota, type ModeloNota, type NotaArquitetonica, type RetNota } from './notaArquitetonica.ts';
 import { normalizarTexto } from './uso.ts';
@@ -77,6 +79,20 @@ export function modeloDeNotaDaPlanta(p: Project, planta: PlantaAnalisavel): Mode
     })),
   );
   const ligacoes: ModeloNota['ligacoes'][number][] = conexoes.map((c) => ({ a: c.a, b: c.b, tipo: c.via }));
+  // Linha de separação: os dois lados são o mesmo espaço (a divisa por contorno nem sempre a enxerga).
+  for (const pav of pavimentos) {
+    for (const s of levelRoomSeparators(p, pav.id)) {
+      const L = Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y) || 1;
+      const n = { x: -(s.b.y - s.a.y) / L, y: (s.b.x - s.a.x) / L };
+      for (const t of [0.15, 0.5, 0.85]) {
+        const meio = { x: s.a.x + (s.b.x - s.a.x) * t, y: s.a.y + (s.b.y - s.a.y) * t };
+        const em = (d: number) => pav.ambientes.find((a) => pointInPolygon({ x: meio.x + n.x * d, y: meio.y + n.y * d }, a.poligono));
+        const a = em(0.08);
+        const b = em(-0.08);
+        if (a && b && a.id !== b.id) ligacoes.push({ a: a.id, b: b.id, tipo: 'aberta' });
+      }
+    }
+  }
   // Varanda e garagem sem parede dão para fora por natureza.
   for (const a of pavimentos[0]?.ambientes ?? []) if (a.uso === 'varanda' || a.uso === 'garagem') ligacoes.push({ a: a.id, b: 'exterior', tipo: 'aberta' });
   for (const l of planta.ligacoes) if (l.ambienteDe && l.ambientePara) ligacoes.push({ a: l.ambienteDe, b: l.ambientePara, tipo: 'escada' });

@@ -42,6 +42,7 @@ import {
   normalizarRelatorioCritico,
   propostaDeFluxograma,
   registrarConstrucaoVisual,
+  saidaDoGerador,
   type ActionContext,
   type ActionRunOutput,
   type ApplyOptions,
@@ -558,6 +559,7 @@ export async function rodarPedido(opcoes: OpcoesRodarPedido): Promise<ResultadoR
   let podeConstruir = guardaFluxograma.iniciarTurno(threadId);
   let estadoConstrucao: EstadoConstrucaoVisual = ESTADO_CONSTRUCAO_VISUAL_INICIAL;
   let aplicouDesdeCritico = false;
+  let soDoGerador = false;
   let rodadaCritico = 0;
   let rodadaVisual = 0;
   const controller = new AbortController();
@@ -769,6 +771,7 @@ export async function rodarPedido(opcoes: OpcoesRodarPedido): Promise<ResultadoR
       estadoConstrucao = registrarConstrucaoVisual(estadoConstrucao, nome, saida);
       if (aplicacaoEfetiva(nome, saida)) {
         aplicouDesdeCritico = true;
+        soDoGerador = saidaDoGerador(saida);
         if (acaoId) incrementar(contagemAcoesAplicadas, acaoId);
       }
       return saida;
@@ -820,6 +823,7 @@ export async function rodarPedido(opcoes: OpcoesRodarPedido): Promise<ResultadoR
           stopped: () => controller.signal.aborted,
           emitCritic: (report) => emitir({ type: 'critic', threadId, report }),
           assistantText: texto,
+          somenteGraves: soDoGerador,
         });
         if (fiscal.acao === 'parado') {
           status = 'erro';

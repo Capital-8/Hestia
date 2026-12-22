@@ -22,6 +22,8 @@ export interface Ligacao {
   b: string;
   tipo: TipoPorta;
   alinhamento?: 'inicio' | 'fim' | 'centro';
+  /** Sem parede para recebê-la, a porta é dispensada em vez de reprovar a planta. */
+  opcional?: boolean;
 }
 
 export interface PavimentoPlano {

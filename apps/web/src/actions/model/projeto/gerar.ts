@@ -5,9 +5,9 @@
  */
 
 import { notaArquitetonica, type ModeloNota, type NotaArquitetonica, type PedidoNota } from '@hestia/model';
-import { caixaDe, geometriaDe, type GeometriaPavimento, type Trecho } from './geometria.ts';
+import { caixaDe, geometriaDe, type GeometriaPavimento, type PortaNoTrecho, type Trecho } from './geometria.ts';
 import { candidatas } from './tipologias.ts';
-import { areaRet, type Planta, type Programa } from './tipos.ts';
+import { areaRet, type Planta, type Programa, type Ret } from './tipos.ts';
 
 export interface Solucao {
   planta: Planta;
@@ -53,20 +53,20 @@ function forma(s: Solucao): string {
   return `${s.planta.tipologia}|${salas.sort().join(';')}`;
 }
 
-const FRESTA = 0.06;
+/** Duas paredes paralelas a menos disto viram uma só (senão sobra um dente na planta). */
+const FRESTA = 0.21;
 
-/** Junta coordenadas quase iguais: frestas de poucos centímetros virariam paredes degeneradas. */
+/** Junta coordenadas quase iguais: frestas de poucos centímetros virariam paredes degeneradas ou dentes. */
 function alinhar(planta: Planta): void {
   const rets = [...planta.pavimentos.flatMap((pav) => pav.comodos.flatMap((c) => c.rets)), ...(planta.escada ? [planta.escada.vao] : [])];
   for (const eixo of [['x0', 'x1'], ['y0', 'y1']] as const) {
     const valores = rets.flatMap((r) => [r[eixo[0]], r[eixo[1]]]).sort((a, b) => a - b);
     const mapa = new Map<number, number>();
     let base = valores[0]!;
-    let anterior = base;
     for (const v of valores) {
-      if (v - anterior > FRESTA) base = v;
+      // Compara com o início do grupo: uma sequência de pequenos passos não arrasta a parede.
+      if (v - base > FRESTA) base = v;
       mapa.set(v, base);
-      anterior = v;
     }
     for (const r of rets as { x0: number; x1: number; y0: number; y1: number }[]) {
       r[eixo[0]] = mapa.get(r[eixo[0]]) ?? r[eixo[0]];
@@ -76,6 +76,27 @@ function alinhar(planta: Planta): void {
   for (const pav of planta.pavimentos) {
     for (const c of pav.comodos) c.rets = c.rets.filter((r) => r.x1 - r.x0 > FRESTA && r.y1 - r.y0 > FRESTA);
   }
+}
+
+/** Os retângulos do ambiente formam uma peça só (lados comuns com passagem); pedaço solto viraria vão fechado. */
+export function contiguo(rets: readonly Ret[]): boolean {
+  const toca = (a: Ret, b: Ret): boolean => {
+    const dx = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
+    const dy = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+    return (dx >= -0.01 && dy >= 0.5) || (dy >= -0.01 && dx >= 0.5);
+  };
+  const vistos = new Set([0]);
+  const fila = [0];
+  while (fila.length > 0) {
+    const i = fila.pop()!;
+    rets.forEach((r, j) => {
+      if (!vistos.has(j) && toca(rets[i]!, r)) {
+        vistos.add(j);
+        fila.push(j);
+      }
+    });
+  }
+  return vistos.size === rets.length;
 }
 
 const MOLHADOS = new Set(['banho', 'lavabo', 'cozinha', 'servico']);
@@ -115,6 +136,55 @@ export function paredeSemApoio(geometrias: readonly GeometriaPavimento[]): numbe
   return geometrias[1]!.trechos.filter((t) => t.tipo !== 'aberta').reduce((s, t) => s + metrosSemApoio(t, geometrias[0]!.trechos), 0);
 }
 
+/** Pilares de transição (parede de cima sobre área aberta): quantos surgem e quantos ficam diante de uma porta. */
+export function pilaresDeTransicao(planta: Planta, geometrias: readonly GeometriaPavimento[]): { total: number; naPorta: number } {
+  if (geometrias.length < 2) return { total: 0, naPorta: 0 };
+  const [baixo, cima] = [geometrias[0]!, geometrias[1]!];
+  const abertos = planta.pavimentos[0]!.comodos.filter((c) => c.uso === 'varanda' || c.uso === 'garagem').flatMap((c) => c.rets);
+  const portas = baixo.portas.map((d) => {
+    const deitado = Math.abs(d.trecho.a.y - d.trecho.b.y) < 1e-6;
+    return deitado ? { x: d.trecho.a.x + d.posicao, y: d.trecho.a.y } : { x: d.trecho.a.x, y: d.trecho.a.y + d.posicao };
+  });
+  const pontos = new Map<string, { x: number; y: number }>();
+  for (const t of cima.trechos) {
+    if (t.tipo === 'aberta' || metrosSemApoio(t, baixo.trechos) < 0.5) continue;
+    for (const q of [t.a, t.b]) {
+      const naParede = baixo.trechos.some(
+        (u) => u.tipo !== 'aberta' && q.x >= Math.min(u.a.x, u.b.x) - 0.1 && q.x <= Math.max(u.a.x, u.b.x) + 0.1 && q.y >= Math.min(u.a.y, u.b.y) - 0.1 && q.y <= Math.max(u.a.y, u.b.y) + 0.1,
+      );
+      if (!naParede && abertos.some((r) => q.x >= r.x0 - 0.05 && q.x <= r.x1 + 0.05 && q.y >= r.y0 - 0.05 && q.y <= r.y1 + 0.05)) {
+        pontos.set(`${q.x.toFixed(1)},${q.y.toFixed(1)}`, q);
+      }
+    }
+  }
+  const naPorta = [...pontos.values()].filter((q) => portas.some((d) => Math.hypot(d.x - q.x, d.y - q.y) < 1.3)).length;
+  return { total: pontos.size, naPorta };
+}
+
+/** Quantas portas de quarto ou banho ficam na linha de visão de quem abre a porta de entrada. */
+export function portasVistasDaEntrada(planta: Planta, g: GeometriaPavimento): number {
+  const usoDe = new Map(planta.pavimentos[0]!.comodos.map((c) => [c.chave, c.uso] as const));
+  const centro = (d: PortaNoTrecho) => {
+    const deitado = Math.abs(d.trecho.a.y - d.trecho.b.y) < 1e-6;
+    return deitado ? { x: d.trecho.a.x + d.posicao, y: d.trecho.a.y, deitado } : { x: d.trecho.a.x, y: d.trecho.a.y + d.posicao, deitado };
+  };
+  const entrada = g.portas.find((d) => d.tipo === 'entrada' && d.destino === 'sala');
+  if (!entrada) return 0;
+  const e = centro(entrada);
+  const sala = planta.pavimentos[0]!.comodos.find((c) => c.chave === 'sala')!;
+  const dentro = (x: number, y: number): boolean => sala.rets.some((r) => x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1);
+  const n = e.deitado ? { x: 0, y: dentro(e.x, e.y + 0.3) ? 1 : -1 } : { x: dentro(e.x + 0.3, e.y) ? 1 : -1, y: 0 };
+  const meia = entrada.largura / 2 + 0.3;
+  return g.portas.filter((d) => {
+    const uso = [usoDe.get(d.destino), usoDe.get(d.trecho.entre[0]), usoDe.get(d.trecho.entre[1])];
+    if (d === entrada || !uso.some((u) => u === 'quarto' || u === 'banho' || u === 'lavabo')) return false;
+    const q = centro(d);
+    const adiante = (q.x - e.x) * n.x + (q.y - e.y) * n.y;
+    const desvio = Math.abs((q.x - e.x) * n.y - (q.y - e.y) * n.x);
+    return adiante > 0.5 && desvio < meia;
+  }).length;
+}
+
 /** Área coberta aberta além disto é obra sem uso: pesa na escolha. */
 const ABERTA_FOLGADA = 25;
 
@@ -127,9 +197,23 @@ export function avaliar(planta: Planta, p: Programa, pedido: PedidoNota): Soluca
   if (largura > p.larguraMax + 1e-4 || profundidade > p.profundidadeMax + 1e-4) return null;
   const geometrias: GeometriaPavimento[] = [];
   for (const pav of planta.pavimentos) {
-    if (pav.comodos.some((c) => c.rets.length === 0)) return null;
-    const g = geometriaDe(pav, planta.escada?.vao);
+    if (pav.comodos.some((c) => c.rets.length === 0 || (c.uso !== 'varanda' && !contiguo(c.rets)))) return null;
+    let g = geometriaDe(pav, planta.escada?.vao);
     if (g.falhas.length > 0) return null;
+    // Entrada que mostra porta de quarto ou banho: tenta a porta mais para um lado da parede.
+    if (geometrias.length === 0 && portasVistasDaEntrada(planta, g) > 0) {
+      const porta = pav.ligacoes.find((l) => l.tipo === 'entrada' && l.a === 'sala');
+      for (const alinhamento of porta ? (['inicio', 'fim', 'centro'] as const) : []) {
+        const antes = porta!.alinhamento;
+        porta!.alinhamento = alinhamento;
+        const outra = geometriaDe(pav, planta.escada?.vao);
+        if (outra.falhas.length === 0 && portasVistasDaEntrada(planta, outra) === 0) {
+          g = outra;
+          break;
+        }
+        porta!.alinhamento = antes;
+      }
+    }
     geometrias.push(g);
   }
   const areaConstruida = planta.pavimentos.reduce((s, pav) => s + pav.comodos.reduce((t, c) => t + c.rets.reduce((u, r) => u + areaRet(r), 0), 0), 0);
@@ -137,8 +221,11 @@ export function avaliar(planta: Planta, p: Programa, pedido: PedidoNota): Soluca
   // Banheiro de cima fora das áreas molhadas de baixo pede desvio de tubulação pelo forro.
   const semPrumada = banhosSemPrumada(planta);
   // Desempate: sem defeito eliminatório, depois a nota; área e corredor pesam pouco.
-  let criterio = nota.nota + nota.itens.proporcao * 0.04 + nota.itens.circulacao * 0.02 - areaConstruida * 0.004 - nota.medidas.maiorCorredor * 0.02 - semPrumada * 0.35;
+  let criterio = nota.nota - nota.medidas.moveisNaoCabem * 0.6 - nota.medidas.semJanela * 0.8 - (10 - nota.itens.luz) * 0.15 + nota.itens.proporcao * 0.04 + nota.itens.circulacao * 0.02 - areaConstruida * 0.004 - nota.medidas.maiorCorredor * 0.02 - semPrumada * 0.35;
   criterio -= paredeSemApoio(geometrias) * 0.015;
+  const transicao = pilaresDeTransicao(planta, geometrias);
+  criterio -= transicao.naPorta * 0.8 + transicao.total * 0.05;
+  if (portasVistasDaEntrada(planta, geometrias[0]!) > 0) criterio -= 0.5;
   const aberta = planta.pavimentos.flatMap((pav) => pav.comodos.filter((c) => c.uso === 'varanda').flatMap((c) => c.rets)).reduce((s, r) => s + areaRet(r), 0);
   criterio -= Math.max(0, aberta - ABERTA_FOLGADA) * 0.012;
   if (p.larguraFixa) criterio -= (p.larguraMax - largura) * 0.3;

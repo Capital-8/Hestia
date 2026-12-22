@@ -232,8 +232,8 @@ export function plantaAnalisavel(p: Project, geo: EntradaGeometria): PlantaAnali
         const dc = divisaComum(A.poligono[0]!, B.poligono[0]!, 0.45);
         if (!dc) continue;
         adjacencias.push({ a: A.id, b: B.id, compartilhado: dc.compartilhado, separacao: dc.separacao });
-        if (dc.separacao < 0.02) {
-          conexoes.push({ a: A.id, b: B.id, via: 'aberta', largura: dc.compartilhado, pavimentoId: nivel.id });
+        if (dc.separacao < 0.02 || dc.encostado >= 0.45) {
+          conexoes.push({ a: A.id, b: B.id, via: 'aberta', largura: dc.separacao < 0.02 ? dc.compartilhado : dc.encostado, pavimentoId: nivel.id });
         }
       }
     }

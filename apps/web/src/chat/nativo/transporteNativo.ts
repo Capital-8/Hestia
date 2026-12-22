@@ -28,6 +28,7 @@ import {
   modeloTemVisao,
   randomHex,
   registrarConstrucaoVisual,
+  saidaDoGerador,
   type ChatToolContext,
   type ChatToolOutcome,
   type ChatToolPorts,
@@ -251,6 +252,7 @@ export function criarTransporteNativo(opcoes: TransporteNativoOpcoes = {}): Chat
     const contexto: ChatToolContext = politica.contexto(threadId, emitir, controller.signal);
     const comImagem = montado.messages.some((m) => typeof m.content !== 'string');
     let aplicouDesdeCritico = false;
+    let soDoGerador = false;
     let rodadaCritico = 0;
     let podeConstruir = guardaFluxograma.iniciarTurno(threadId);
     let rodadaVisual = 0;
@@ -265,7 +267,10 @@ export function criarTransporteNativo(opcoes: TransporteNativoOpcoes = {}): Chat
       }
       memoria.registrar(threadId, nome, saida);
       estadoConstrucao = registrarConstrucaoVisual(estadoConstrucao, nome, saida);
-      if (aplicacaoEfetiva(nome, saida)) aplicouDesdeCritico = true;
+      if (aplicacaoEfetiva(nome, saida)) {
+        aplicouDesdeCritico = true;
+        soDoGerador = saidaDoGerador(saida);
+      }
       return saida;
     };
 
@@ -291,6 +296,7 @@ export function criarTransporteNativo(opcoes: TransporteNativoOpcoes = {}): Chat
             stopped: parado,
             emitCritic: (report) => emitir({ type: 'critic', threadId, report }),
             assistantText: resposta.texto,
+            somenteGraves: soDoGerador,
           });
           if (fiscal.acao === 'parado') return;
           if (fiscal.acao === 'corrigir' && rodada < NATIVO_MAX_TOOL_ROUNDS - 1) {

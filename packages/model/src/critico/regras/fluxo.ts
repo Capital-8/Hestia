@@ -79,6 +79,11 @@ function montarGrafo(ctx: Parameters<Regra['verifica']>[0]): { nos: NoFluxo[]; a
       if (e.ambienteBaseId && e.ambienteTopoId) ligar(e.ambienteBaseId, e.ambienteTopoId, 'escada');
     }
   }
+  // Varanda e garagem no chão são abertas para fora: entrar por elas é entrar pela rua, mesmo sem porta.
+  const chao = ctx.planta.pavimentos.find((p) => p.ambientes.length > 0);
+  for (const a of chao?.ambientes ?? []) {
+    if (a.uso === 'varanda' || a.uso === 'garagem') arestas.push({ a: a.id, b: 'exterior', via: 'aberta' });
+  }
   for (const l of ctx.planta.ligacoes) {
     if (l.ambienteDe && l.ambientePara) ligar(l.ambienteDe, l.ambientePara, 'escada');
   }

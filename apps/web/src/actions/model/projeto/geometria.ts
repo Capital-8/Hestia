@@ -183,19 +183,41 @@ function regraJanela(uso: UsoAmbiente, area: number): { alvo: number; tipos: rea
   if (uso === 'cozinha') return { alvo: area / 9, tipos: JANELAS_QUARTO.slice(1), max: 2 };
   if (uso === 'servico') return { alvo: 0.3, tipos: JANELAS_MENOR, max: 1 };
   if (uso === 'banho' || uso === 'lavabo') return { alvo: 0.3, tipos: JANELAS_BANHO, max: 1 };
-  if (uso === 'circulacao') return { alvo: 0.5, tipos: JANELAS_MENOR, max: 1 };
+  // Só o corredor comprido pede janela; o hall pequeno não é cômodo.
+  if (uso === 'circulacao') return area >= 5 ? { alvo: 0.5, tipos: JANELAS_MENOR, max: 1 } : null;
   return null;
 }
 
-/** O ponto está sobre uma parede perpendicular ao trecho (há canto para a porta encostar). */
-function temCanto(trechos: readonly Trecho[], t: Trecho, q: { x: number; y: number }): boolean {
+/** Do ponto sai uma parede perpendicular ao trecho para o lado em que a folha gira (há onde ela encostar). */
+function temCanto(trechos: readonly Trecho[], t: Trecho, q: { x: number; y: number }, sentido: number): boolean {
   const deitado = Math.abs(t.a.y - t.b.y) < EPS;
+  const lado = { x: q.x + (deitado ? 0 : sentido * 0.1), y: q.y + (deitado ? sentido * 0.1 : 0) };
   return trechos.some((o) => {
     if (o.tipo === 'aberta' || Math.abs(o.a.y - o.b.y) < EPS === deitado) return false;
     return deitado
-      ? Math.abs(o.a.x - q.x) < EPS && q.y >= o.a.y - EPS && q.y <= o.b.y + EPS
-      : Math.abs(o.a.y - q.y) < EPS && q.x >= o.a.x - EPS && q.x <= o.b.x + EPS;
+      ? Math.abs(o.a.x - q.x) < EPS && lado.y >= o.a.y - EPS && lado.y <= o.b.y + EPS
+      : Math.abs(o.a.y - q.y) < EPS && lado.x >= o.a.x - EPS && lado.x <= o.b.x + EPS;
   });
+}
+
+/** Para que lado do trecho (+1: y ou x crescente) a folha gira: para a rua nas portas externas, senão para dentro de casa. */
+function sentidoDaFolha(comodos: readonly Comodo[], t: Trecho, destino: string): number {
+  const outro = t.entre[0] === destino ? t.entre[1] : t.entre[0];
+  const aberto = (chave: string): boolean => ehAberto(comodos.find((c) => c.chave === chave)?.uso ?? 'sala');
+  const gira = outro === 'exterior' ? outro : aberto(destino) ? outro : destino;
+  const deitado = Math.abs(t.a.y - t.b.y) < EPS;
+  const x = (t.a.x + t.b.x) / 2 + (deitado ? 0 : 0.05);
+  const y = (t.a.y + t.b.y) / 2 + (deitado ? 0.05 : 0);
+  return (donoEm(comodos, x, y)?.chave ?? 'exterior') === gira ? 1 : -1;
+}
+
+/** Quadrado varrido pela folha: a largura da porta ao longo da parede e outro tanto para o lado do giro. */
+function areaDoGiro(t: Trecho, posicao: number, largura: number, sentido: number): Ret {
+  const deitado = Math.abs(t.a.y - t.b.y) < EPS;
+  const inicio = (deitado ? t.a.x : t.a.y) + posicao - largura / 2;
+  const fixo = deitado ? t.a.y : t.a.x;
+  const [de, ate] = sentido > 0 ? [fixo, fixo + largura] : [fixo - largura, fixo];
+  return deitado ? { x0: inicio, y0: de, x1: inicio + largura, y1: ate } : { x0: de, y0: inicio, x1: ate, y1: inicio + largura };
 }
 
 /** Marca como ocupado o que um trecho tem encostado no vão da escada: porta ali daria no vazio ou nos degraus. */
@@ -220,6 +242,7 @@ export function geometriaDe(pav: PavimentoPlano, vaoEscada?: Ret): GeometriaPavi
   const ocupados = new Map<string, Ocupado[]>();
   const portas: PortaNoTrecho[] = [];
   const falhas: Ligacao[] = [];
+  const giros: Ret[] = [];
   // Só as portas evitam o vão da escada; janela ali continua valendo.
   const daEscada = new Map<string, Ocupado[]>();
   if (vaoEscada) bloquearPelaEscada(trechos, vaoEscada, daEscada);
@@ -227,33 +250,53 @@ export function geometriaDe(pav: PavimentoPlano, vaoEscada?: Ret): GeometriaPavi
     new Map(trechos.map((t) => [t.chave, [...(ocupados.get(t.chave) ?? []), ...(daEscada.get(t.chave) ?? [])]] as const));
 
   for (const l of pav.ligacoes) {
-    if (l.tipo === 'aberta') continue;
+    if (l.tipo === 'aberta') {
+      // Passagem aberta pede lado comum: sem ele o ambiente fica sem acesso.
+      const junta = trechos.some((t) => comprimento(t) >= 0.6 && ((t.entre[0] === l.a && t.entre[1] === l.b) || (t.entre[0] === l.b && t.entre[1] === l.a)));
+      if (l.b !== 'exterior' && !junta) falhas.push(l);
+      continue;
+    }
     const larguraVao = LARGURA_PORTA[l.tipo];
     const candidatos = trechos
       .filter((t) => t.tipo !== 'aberta' && ((t.entre[0] === l.a && t.entre[1] === l.b) || (t.entre[0] === l.b && t.entre[1] === l.a)))
       .map((t) => {
         const vao = livre(t, comEscada());
+        const sentido = sentidoDaFolha(pav.comodos, t, l.a);
         // Cantos alcançáveis: parede perpendicular na ponta e o vão livre chegando até ela.
         return {
           t,
           vao,
-          noInicio: vao.de <= FOLGA_CANTO + EPS && temCanto(trechos, t, t.a),
-          noFim: vao.ate >= comprimento(t) - FOLGA_CANTO - EPS && temCanto(trechos, t, t.b),
+          sentido,
+          noInicio: vao.de <= FOLGA_CANTO + EPS && temCanto(trechos, t, t.a, sentido),
+          noFim: vao.ate >= comprimento(t) - FOLGA_CANTO - EPS && temCanto(trechos, t, t.b, sentido),
         };
       })
       .filter((c) => c.vao.ate - c.vao.de >= larguraVao + 0.02)
       .sort((x, y) => Number(y.noInicio || y.noFim) - Number(x.noInicio || x.noFim) || y.vao.ate - y.vao.de - (x.vao.ate - x.vao.de));
-    const escolhido = candidatos[0];
-    if (!escolhido) {
-      falhas.push(l);
+    if (!candidatos[0]) {
+      if (!l.opcional) falhas.push(l);
       continue;
     }
-    const alinhamento =
-      l.alinhamento ?? (l.tipo === 'correr' || l.tipo === 'vao' ? 'centro' : escolhido.noInicio || !escolhido.noFim ? 'inicio' : 'fim');
-    const { de, ate } = escolhido.vao;
-    const boneca = Math.min(0.12, (ate - de - larguraVao) / 2);
-    const posicao =
-      alinhamento === 'centro' ? (de + ate) / 2 : alinhamento === 'inicio' ? de + boneca + larguraVao / 2 : ate - boneca - larguraVao / 2;
+    // Vale a primeira posição que encosta num canto sem cruzar o giro de outra porta; o cruzamento pesa mais.
+    const gira = l.tipo !== 'correr' && l.tipo !== 'vao';
+    let escolhida: { c: (typeof candidatos)[number]; alinhamento: PortaNoTrecho['alinhamento']; posicao: number; giro: Ret | null; custo: number } | undefined;
+    busca: for (const c of candidatos) {
+      const preferido = l.alinhamento ?? (!gira ? 'centro' : c.noInicio || !c.noFim ? 'inicio' : 'fim');
+      for (const alinhamento of l.alinhamento ? [preferido] : [preferido, ...(['inicio', 'fim', 'centro'] as const).filter((a) => a !== preferido)]) {
+        const { de, ate } = c.vao;
+        const boneca = Math.min(0.12, (ate - de - larguraVao) / 2);
+        const posicao =
+          alinhamento === 'centro' ? (de + ate) / 2 : alinhamento === 'inicio' ? de + boneca + larguraVao / 2 : ate - boneca - larguraVao / 2;
+        const giro = gira ? areaDoGiro(c.t, posicao, larguraVao, c.sentido) : null;
+        const livreDeGiro = !giro || giros.every((g) => Math.min(g.x1, giro.x1) - Math.max(g.x0, giro.x0) < 0.05 || Math.min(g.y1, giro.y1) - Math.max(g.y0, giro.y0) < 0.05);
+        const noCanto = !gira || (alinhamento === 'inicio' && c.noInicio) || (alinhamento === 'fim' && c.noFim);
+        const custo = (livreDeGiro ? 0 : 2) + (noCanto ? 0 : 1);
+        if (!escolhida || custo < escolhida.custo) escolhida = { c, alinhamento, posicao, giro, custo };
+        if (custo === 0) break busca;
+      }
+    }
+    const { c: escolhido, alinhamento, posicao, giro } = escolhida!;
+    if (giro) giros.push(giro);
     ocupar(ocupados, escolhido.t, posicao, larguraVao);
     portas.push({ trecho: escolhido.t, destino: l.a, tipo: l.tipo, largura: larguraVao, alinhamento, posicao: r4(posicao) });
   }

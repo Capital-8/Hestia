@@ -1104,6 +1104,11 @@ export function analisarConstrutivo(p: Project, cache: CacheConstrutivo = CACHE_
     // c) guarda-corpos
     const gcRuim: string[] = [];
     let nGc = 0;
+    const TOL_CHEGADA = 0.15;
+    const chegadas = resolveStairs(p).flatMap((s) => {
+      const ultimo = [...s.risers].sort((a, b) => b.z0 - a.z0)[0];
+      return ultimo && s.topLevelId ? [{ levelId: s.topLevelId, a: ultimo.a, b: ultimo.b }] : [];
+    });
     const gcs = els.filter((e): e is GuardaCorpo & { hospedeiro: HospedeiroManual } => e.kind === 'railing' && e.hospedeiro?.tipo === 'manual');
     for (const g of gcs) {
       nGc++;
@@ -1136,7 +1141,8 @@ export function analisarConstrutivo(p: Project, cache: CacheConstrutivo = CACHE_
             }),
             Infinity,
           );
-          if (Math.min(dp, dg) > TOL_D) gcRuim.push(`${g.id}: ponta ${i ? 'final' : 'inicial'} (${q.x}, ${q.y}) a ${(Math.min(dp, dg) * 100)['toFixed'](1)} cm da parede/guarda-corpo mais próximo`);
+          // A ponta que ladeia a boca de chegada de uma escada termina ali de propósito (é por onde se passa).
+          if (Math.min(dp, dg) > TOL_D && !chegadas.some((c) => c.levelId === g.levelId && dSeg(q, c.a, c.b) <= TOL_CHEGADA)) gcRuim.push(`${g.id}: ponta ${i ? 'final' : 'inicial'} (${q.x}, ${q.y}) a ${(Math.min(dp, dg) * 100)['toFixed'](1)} cm da parede/guarda-corpo mais próximo`);
         }
     }
     chk(

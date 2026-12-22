@@ -50,14 +50,19 @@ export function ligarSocial(m: Montagem, p: Programa): void {
     m.liga('varanda', 'exterior', 'aberta');
   } else m.liga('sala', 'exterior', 'entrada');
   m.liga('cozinha', 'sala', p.cozinhaIntegrada ? 'aberta' : 'vao');
-  if (m.tem('servico')) {
-    m.liga('servico', 'cozinha', 'interna');
-    m.liga('servico', 'exterior', 'entrada');
-  }
+  ligarServico(m);
   if (m.tem('garagem')) {
     m.liga('garagem', 'exterior', 'aberta');
     m.liga('cozinha', 'garagem', 'interna');
   }
   if (m.tem('lavabo')) m.liga('lavabo', 'sala', 'banho');
-  if (m.tem('circulacao')) m.liga('circulacao', 'sala', 'aberta');
+  if (m.tem('circulacao') && !m.ligacoes.some((l) => l.a === 'circulacao' && l.b === 'sala')) m.liga('circulacao', 'sala', 'aberta');
+}
+
+/** Saída de serviço: pela área de serviço quando há uma; senão, direto pela cozinha. */
+export function ligarServico(m: Montagem): void {
+  if (m.tem('servico')) {
+    m.liga('servico', 'cozinha', 'interna');
+    m.liga('servico', 'exterior', 'entrada');
+  } else m.ligacoes.push({ a: 'cozinha', b: 'exterior', tipo: 'entrada', opcional: true });
 }

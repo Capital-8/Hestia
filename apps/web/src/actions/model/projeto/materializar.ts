@@ -108,6 +108,27 @@ const TIPOS_DE_PORTA: Record<PortaNoTrecho['tipo'], readonly string[]> = {
   correr: ['ot_pc160', 'ot_p160'],
 };
 
+/** Vão máximo entre pilares de varanda ou garagem (m). */
+const VAO_ENTRE_PILARES = 5.2;
+
+/** Tira os pilares entre dois vizinhos alinhados que já vencem o vão: varanda não é uma paliçada. */
+function semIntermediarios(pontos: readonly Vec2[]): Vec2[] {
+  const restam = [...pontos];
+  for (let i = 0; i < restam.length; ) {
+    const q = restam[i]!;
+    const sobra = (['x', 'y'] as const).some((eixo) => {
+      const linha = eixo === 'x' ? 'y' : 'x';
+      const vizinhos = restam.filter((o) => o !== q && Math.abs(o[linha] - q[linha]) < 0.05);
+      const antes = Math.max(...vizinhos.filter((o) => o[eixo] < q[eixo]).map((o) => o[eixo]));
+      const depois = Math.min(...vizinhos.filter((o) => o[eixo] > q[eixo]).map((o) => o[eixo]));
+      return depois - antes <= VAO_ENTRE_PILARES;
+    });
+    if (sobra) restam.splice(i, 1);
+    else i++;
+  }
+  return restam;
+}
+
 export function materializarPlano(
   ctx: ActionContext,
   sim: Project,
@@ -229,17 +250,12 @@ export function materializarPlano(
         const y = meio.y + normal.y * 0.2;
         return x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1;
       }) === true;
-    // Porta que dá para fora (rua, varanda ou garagem) gira para fora; as internas, para dentro do destino.
+    // Só a porta para a rua gira para fora; a da varanda e a da garagem abrem para dentro de casa, onde há canto.
     const outro = t.entre[0] === porta.destino ? t.entre[1] : t.entre[0];
-    // A porta da garagem é de serviço: gira para dentro de casa.
-    const daGaragem = comodoDe.get(outro)?.uso === 'garagem';
-    const paraFora = daGaragem ? null : abertos.has(outro) || outro === 'exterior' ? outro : abertos.has(porta.destino) ? porta.destino : null;
-    let flipFacing: boolean;
-    if (paraFora === 'exterior') {
-      flipFacing = estaEm(t.entre[0] === 'exterior' ? t.entre[1] : t.entre[0]);
-    } else {
-      flipFacing = !estaEm(paraFora ?? porta.destino);
-    }
+    const paraRua = outro === 'exterior';
+    const flipFacing = paraRua
+      ? estaEm(t.entre[0] === 'exterior' ? t.entre[1] : t.entre[0])
+      : !estaEm(abertos.has(porta.destino) ? outro : porta.destino);
     const tipo = tipoDePorta(porta.tipo);
     const resto = comprimento(t) - porta.posicao;
     const opening: Opening = {
@@ -284,16 +300,22 @@ export function materializarPlano(
   const tiposPilar = columnTypeMap(sim);
   const tipoPilar = tiposPilar['ct_conc_30x30'] ?? Object.values(tiposPilar)[0];
   if (tipoPilar) {
+    // Canto encostado numa parede já está apoiado: pilar ali só atrapalharia portas e janelas.
+    const FACE = 0.2;
     const sustenta = (x: number, y: number): boolean =>
       geometria.trechos.some(
         (t) =>
           t.tipo !== 'aberta' &&
-          x >= Math.min(t.a.x, t.b.x) - 1e-4 &&
-          x <= Math.max(t.a.x, t.b.x) + 1e-4 &&
-          y >= Math.min(t.a.y, t.b.y) - 1e-4 &&
-          y <= Math.max(t.a.y, t.b.y) + 1e-4,
+          x >= Math.min(t.a.x, t.b.x) - FACE &&
+          x <= Math.max(t.a.x, t.b.x) + FACE &&
+          y >= Math.min(t.a.y, t.b.y) - FACE &&
+          y <= Math.max(t.a.y, t.b.y) + FACE,
       );
-    const postos: Vec2[] = [];
+    // Ponto cercado de construção pelos quatro lados é emenda de retângulos no meio do ambiente, não canto.
+    const todos = pavimento.comodos.flatMap((c) => c.rets);
+    const noMiolo = (x: number, y: number): boolean =>
+      [-1, 1].every((dx) => [-1, 1].every((dy) => todos.some((r) => x + dx * 0.02 > r.x0 && x + dx * 0.02 < r.x1 && y + dy * 0.02 > r.y0 && y + dy * 0.02 < r.y1)));
+    const cantos: Vec2[] = [];
     for (const c of pavimento.comodos.filter((x) => ehAberto(x.uso))) {
       for (const r of c.rets) {
         for (const [x, y] of [
@@ -302,13 +324,15 @@ export function materializarPlano(
           [r.x1, r.y1],
           [r.x0, r.y1],
         ] as const) {
-          if (sustenta(x, y) || postos.some((q) => Math.hypot(q.x - x, q.y - y) < 0.4)) continue;
-          postos.push({ x, y });
-          const coluna = makeColumn({ id: ctx.newId('col'), typeId: tipoPilar.id, levelId: o.levelId, at: mover({ x, y }), height: o.altura });
-          aplicar({ type: 'addColumn', column: coluna });
-          pilares.push(coluna.id);
+          if (sustenta(x, y) || noMiolo(x, y) || cantos.some((q) => Math.hypot(q.x - x, q.y - y) < 0.4)) continue;
+          cantos.push({ x, y });
         }
       }
+    }
+    for (const q of semIntermediarios(cantos)) {
+      const coluna = makeColumn({ id: ctx.newId('col'), typeId: tipoPilar.id, levelId: o.levelId, at: mover(q), height: o.altura });
+      aplicar({ type: 'addColumn', column: coluna });
+      pilares.push(coluna.id);
     }
   }
 

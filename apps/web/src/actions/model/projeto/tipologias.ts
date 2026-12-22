@@ -333,6 +333,7 @@ function* compacta(p: Programa): Generator<Planta> {
             if (suite) b.suite = true;
             m.liga('quarto_1', 'circulacao', 'interna');
             m.liga('banho_1', suite ? 'quarto_1' : 'circulacao', 'banho');
+            m.liga('circulacao', 'sala', 'vao');
             if (lavaboSocial) {
               // Lavabo junto da entrada, tirado do canto da sala.
               const sala = m.comodos.find((x) => x.chave === 'sala')!;

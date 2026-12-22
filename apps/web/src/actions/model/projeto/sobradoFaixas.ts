@@ -5,7 +5,7 @@
  */
 
 import { LARGURA_VAO_ESCADA } from './bloco.ts';
-import { H, LARG_GARAGEM, Montagem, PROF_GARAGEM } from './montagem.ts';
+import { H, LARG_GARAGEM, Montagem, PROF_GARAGEM, ligarServico } from './montagem.ts';
 import { areaRet, limitarA, r4, ret, type Planta, type Programa } from './tipos.ts';
 
 const LARGURA_BANHO_SUITE = 1.75;
@@ -242,7 +242,10 @@ function terreo(p: Programa, vagas: number, { W, yh, fundo, L }: Medidas): Monta
   if (vagas > 0) m.add('garagem', vagas === 2 ? 'Garagem (2 vagas)' : 'Garagem', 'garagem', ret(xg, 0, W, Gd));
   if (comVaranda) m.add('varanda', 'Varanda', 'varanda', ret(Ws, 0, xs, yv));
   if (xg - xs > 0.05) m.add('gourmet', 'Varanda Gourmet', 'varanda', ret(xs, 0, xg, yh));
-  const sala = (...r: ReturnType<typeof ret>[]) => m.add('sala', 'Sala de Estar e Jantar', 'sala', ...r);
+  const quartos = p.quartosTerreo;
+  // Em casa larga, o que sobra nos fundos vira jantar próprio (aberto para a sala) em vez de inchar o estar.
+  const comJantar = quartos === 0 && W * yh > 36 && W - (p.lavanderia ? 1.7 : 0) >= 9;
+  const sala = (...r: ReturnType<typeof ret>[]) => m.add('sala', comJantar ? 'Sala de Estar' : 'Sala de Estar e Jantar', 'sala', ...r);
   sala(ret(Ws, yv, xs, yh), ret(0, yh - L, Ws, yh));
   if (vagas > 0 && yH - Gd > 0.05) sala(ret(xg, Gd, W, yH));
 
@@ -256,22 +259,20 @@ function terreo(p: Programa, vagas: number, { W, yh, fundo, L }: Medidas): Monta
   }
   const lavaboNaFrente = p.lavabo && yh - L >= 1.5;
   const lavaboNosFundos = p.lavabo && !lavaboNaFrente;
-  const quartos = p.quartosTerreo;
   const larguraLavabo = r4(Math.max(1.4, Math.min(fundo, 3) / 1.9));
   const reservado = (lavaboNosFundos ? larguraLavabo : 0) + (quartos > 0 ? quartos * 2.75 + 1.7 : 0);
   const paraCozinha = W - x - reservado;
   if (paraCozinha < 2.4) return null;
-  const Wk = r4(paraCozinha > 6.4 ? 4.2 : quartos > 0 || lavaboNosFundos ? Math.min(paraCozinha, 4) : paraCozinha > 4.6 ? 3.6 : paraCozinha);
+  let Wk = r4(paraCozinha > 6.4 ? 4.2 : quartos > 0 || lavaboNosFundos ? Math.min(paraCozinha, 4) : paraCozinha > 4.6 ? 3.6 : paraCozinha);
+  // Sobra estreita depois do lavabo ficaria separada da cozinha por ele: a cozinha já nasce com ela.
+  if (quartos === 0 && lavaboNosFundos && paraCozinha - Wk < 2) Wk = paraCozinha;
   m.add('cozinha', 'Cozinha', 'cozinha', ret(x, yH, x + Wk, D));
-  if (p.lavanderia) {
-    m.liga('servico', 'cozinha', 'interna');
-    m.liga('servico', 'exterior', 'entrada');
-  }
+  ligarServico(m);
   m.liga('cozinha', 'sala', p.cozinhaIntegrada ? 'aberta' : 'vao');
   x = r4(x + Wk);
   if (lavaboNosFundos) {
     // Toda a profundidade da faixa: a porta fica no corredor e a janela na fachada.
-    const prof = Math.min(fundo, 3);
+    const prof = fundo < 3.6 ? fundo : 3;
     m.add('lavabo', 'Lavabo', 'lavabo', ret(x, yH, x + larguraLavabo, yH + prof));
     if (D - yH - prof > 0.05) m.add('cozinha', 'Cozinha', 'cozinha', ret(x, yH + prof, x + larguraLavabo, D));
     x = r4(x + larguraLavabo);
@@ -297,15 +298,39 @@ function terreo(p: Programa, vagas: number, { W, yh, fundo, L }: Medidas): Monta
     if (banho.y0 - yH > 0.05) m.add('circulacao_t', 'Circulação Térreo', 'circulacao', ret(banho.x0, yH, banho.x1, banho.y0));
     m.liga('circulacao_t', 'sala', 'aberta');
     sala(ret(0, yh, inicio, yH));
-    if (W - fimHall > 0.05) sala(ret(fimHall, yh, W, yH));
   } else sala(ret(0, yh, W, yH));
-  if (W - x > 0.05) {
+  // Depois do bloco dos quartos a sala só continua se ainda encosta nela por baixo; senão a sobra é varanda.
+  const salaSegue = quartos === 0 || xs - x >= 1;
+  if (quartos > 0 && salaSegue && W - x > 0.05) sala(ret(x, yh, W, yH));
+  if (!salaSegue && W - x > 0.05) {
+    // A faixa atrás da garagem também ficaria solta da sala: vai para a garagem.
+    if (vagas > 0 && yH - Gd > 0.05) {
+      const s = m.comodos.find((c) => c.chave === 'sala')!;
+      s.rets = s.rets.filter((r) => !(r.x0 >= xg - 0.01 && r.y0 >= Gd - 0.01));
+      m.comodos.find((c) => c.chave === 'garagem')!.rets.push(ret(xg, Gd, W, yh));
+    }
+    if (W - x >= 1.2) {
+      m.add('jardim_fundos', 'Varanda dos Fundos', 'varanda', ret(x, yh, W, D));
+    } else {
+      const ultimo = [...m.comodos].reverse().find((c) => c.uso === 'quarto' || c.chave === 'banho_t')!;
+      ultimo.rets.push(ret(x, yH, W, D));
+      m.comodos.find((c) => c.chave === 'circulacao_t')!.rets.push(ret(x, yh, W, yH));
+    }
+  } else if (W - x > 0.05) {
     // O resto dos fundos é o jantar, aberto para a sala; retalho estreito entra na cozinha.
+    const jantar = (largura: number): void => {
+      if (!comJantar) sala(ret(x, yH, x + largura, D));
+      else {
+        m.add('jantar', 'Sala de Jantar', 'jantar', ret(x, yH, x + largura, D));
+        m.liga('jantar', 'sala', 'aberta');
+      }
+    };
     if (W - x >= JANTAR_MAX + 1.6) {
-      sala(ret(x, yH, x + JANTAR_MAX, D));
+      jantar(JANTAR_MAX);
       m.add('gourmet_fundos', 'Varanda dos Fundos', 'varanda', ret(x + JANTAR_MAX, yH, W, D));
       m.liga('gourmet_fundos', 'exterior', 'aberta');
-    } else if (W - x >= 2) sala(ret(x, yH, W, D));
+    } else if (W - x >= 2.6) jantar(r4(W - x));
+    else if (W - x >= 2) sala(ret(x, yH, W, D));
     else if (quartos > 0) m.add('jardim_fundos', 'Varanda dos Fundos', 'varanda', ret(x, yH, W, D));
     else m.comodos.find((c) => c.chave === 'cozinha')!.rets.push(ret(x, yH, W, D));
   }
@@ -321,15 +346,14 @@ function terreo(p: Programa, vagas: number, { W, yh, fundo, L }: Medidas): Monta
     } else sala(ret(0, 0, Ws, antes));
   }
   if (p.lavabo) m.liga('lavabo', 'sala', 'banho');
+  // A porta da garagem tem uma parede só para encostar: escolhe o lugar antes da porta de entrada.
+  if (vagas > 0) m.liga('sala', 'garagem', 'interna');
 
   if (comVaranda) {
     m.liga('sala', 'varanda', 'entrada');
     m.liga('varanda', 'exterior', 'aberta');
   } else m.liga('sala', 'exterior', 'entrada');
-  if (vagas > 0) {
-    m.liga('garagem', 'exterior', 'aberta');
-    m.liga('sala', 'garagem', 'interna');
-  }
+  if (vagas > 0) m.liga('garagem', 'exterior', 'aberta');
   if (m.tem('gourmet')) {
     m.liga('sala', 'gourmet', 'correr');
     m.liga('gourmet', 'exterior', 'aberta');

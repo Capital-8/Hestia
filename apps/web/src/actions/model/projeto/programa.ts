@@ -273,7 +273,7 @@ export function escolherSolucao(
   const livre = gerarPlantas({ ...base, larguraMax: 60, profundidadeMax: 60, comprimentoEscada: opcoes.comprimentoEscada }, 40);
   const env = lista[lista.length - 1]!;
   const minimo = livre.length
-    ? `; este programa precisa de cerca de ${m(Math.min(...livre.map((s) => s.largura)))} m de largura ou ${m(Math.min(...livre.map((s) => s.profundidade)))} m de profundidade`
+    ? `; este programa precisa de pelo menos ${m(Math.min(...livre.map((s) => s.largura)))} m de largura construível e de pelo menos ${m(Math.min(...livre.map((s) => s.profundidade)))} m de profundidade`
     : '';
   throw new ActionError(
     'invalid_params',
