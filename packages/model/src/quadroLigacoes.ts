@@ -295,7 +295,7 @@ export function pontosDeConexaoDoQuadro(
   out.push({
     id: 'terra_carcaca', nome: 'Aterramento da carcaça', categoria: 'terra_carcaca', papel: 'terra',
     // Junto da ponta por onde o alimentador entra na barra de terra: em cima quando há barra de terra ali.
-    posicao: [14, Math.max(4, dim.P - 10), terraEmCima ? dim.A - 12 : 12], direcao: [0, 0, terraEmCima ? -1 : 1], fuga: { dx: 0, dz: terraEmCima ? -10 : 10 },
+    posicao: [14, Math.max(4, dim.P - 10), terraEmCima ? dim.A - 32 : 12], direcao: [0, 0, 1], fuga: { dx: 0, dz: 10 },
     rotulo: 'PE', funcao: 'terra', funcaoBorne: 'terra',
   });
   return out;
@@ -823,7 +823,11 @@ export function ligarAutomaticamenteQuadro(p: Pick<Project, 'componentFamilies' 
   const alvoNaBarra = (barra: BarramentoQuadro, pontoModulo: string): [number, number, number] => {
     const [x, y, z] = lugarDe(pontoModulo);
     const modulo = porPontoId.get(pontoModulo)?.moduloId;
-    return [infoDe(barra).eixo === 'x' && modulo !== undefined ? xDaSaida.get(modulo) ?? x : x, y, z];
+    const info = infoDe(barra);
+    if (info.eixo !== 'x' || modulo === undefined) return [x, y, z];
+    // Proteção sem saída de circuito desce pelo corredor lateral: usa a ponta da barra desse lado, sem cruzar as bocas.
+    const semSaida = barra.funcao === 'terra' || info.lado === 'base' ? (x < dim.L / 2 ? 0 : dim.L) : x;
+    return [xDaSaida.get(modulo) ?? semSaida, y, z];
   };
   const ligarNoTerminal = (barra: BarramentoQuadro, pontoModulo: string, tipo: TipoCondutorQuadro, corrente: number): void => {
     const t = alocarEm(barra, alvoNaBarra(barra, pontoModulo));

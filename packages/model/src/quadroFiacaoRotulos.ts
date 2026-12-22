@@ -90,6 +90,9 @@ export function anilhasDaFiacao(res: ResultadoFiacaoQuadro, c: Pick<Component, '
     if (!rota || rota.semRota || circuitoId === undefined || texto === '' || rota.pontos.length < 2) continue;
     for (const [pontos, ramoNaOrigem] of [[rota.pontos, true], [[...rota.pontos].reverse(), false]] as const) {
       if (ramoNaOrigem && fio.para.startsWith('borne_entrada_') && ramos.get(fio.de)! >= 2) continue;
+      // Na boca os condutores do circuito chegam juntos: o número vai só na fase, para não empilhar três iguais.
+      const naBoca = (ramoNaOrigem ? res.pontas.get(fio.id)?.de : res.pontas.get(fio.id)?.para)?.id.includes('~') === true;
+      if (naBoca && (fio.funcao === 'neutro' || fio.funcao === 'terra')) continue;
       const diametro = rota.diametroMm;
       const meia = Math.max(1.1, Math.min(2.2, diametro * 0.7));
       const comprimento = texto.length * meia * 2.6 + 1.2;
