@@ -153,9 +153,10 @@ describe('lista de barramentos por lado, tipo, cor e terminais', () => {
     const c = s.project.elements.q1 as Component;
     expect(c.barramentosQuadro).toHaveLength(2);
     expect(c.barramentosQuadro!.map((b) => b.funcao)).toEqual(['neutro', 'terra']);
-    // Duas fileiras com sobra dos lados: neutro em pé à esquerda e terra em pé à direita.
-    expect(c.barramentosQuadro![0]).toMatchObject({ lado: 'esquerda', montagem: 'fundo' });
-    expect(c.barramentosQuadro![1]).toMatchObject({ lado: 'direita', montagem: 'fundo' });
+    // Duas fileiras: neutro e terra deitados embaixo, em cima das bocas por onde saem os circuitos (os corredores
+    // laterais ficam para as alimentações).
+    expect(c.barramentosQuadro![0]).toMatchObject({ lado: 'base', montagem: 'fundo', orientacao: 'horizontal' });
+    expect(c.barramentosQuadro![1]).toMatchObject({ lado: 'base', montagem: 'fundo', orientacao: 'horizontal' });
     expect(c.trilhosQuadro!.map((t) => t.z)).toEqual([293, 143]);
     expect(c.barramentosQuadro!.map((b) => b.id)).toEqual(['b1', 'b2']);
   });
