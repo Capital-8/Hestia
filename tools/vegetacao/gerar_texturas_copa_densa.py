@@ -49,8 +49,15 @@ def raminho_carvalho(t, rnd, q):
             t.folha((x, y), a, c, c * 0.50, cor, barriga=0.62, lobos=3, curva=rnd.uniform(-0.25, 0.25), veios=2, nervura=1.22)
 
 
+def ramo_araucaria(t, rnd, q):
+    base.agulhas_araucaria(t, rnd, q)
+    a = np.asarray(t.cor, dtype=np.float32) * np.array(TONS[q], dtype=np.float32) * 1.12
+    t.cor = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+
+
 if __name__ == "__main__":
     base.atlas("folha_carvalho_copa", raminho_carvalho, rugos=0.84, forca=2.0, semente=31, velho=False)
     im = np.asarray(Image.open(base.os.path.join(base.OUT, "folha_carvalho_copa.png")), dtype=float)
     m = im[..., 3] > 110
     print("cor média #%02x%02x%02x" % tuple(int(v) for v in im[m][:, :3].mean(0)), "cobertura", m.mean())
+    base.atlas("folha_araucaria_copa", ramo_araucaria, rugos=0.80, forca=2.0, semente=41, velho=False)

@@ -65,7 +65,7 @@ function especie(d: Dados): EspecieVegetacao {
 
 /** Terceiro grupo: as árvores mais usadas em projeto, a araucária e o coqueiro. */
 export const ESPECIES_GRUPO_C: readonly EspecieVegetacao[] = [
-  especie({ id: 'araucaria', cientifico: 'Araucaria angustifolia', h: 18, min: 8, max: 35, copa: 13, tronco: 0.7, folha: 'araucaria', casca: 'araucaria', subsup: 0.4, rug: 0.52, corte: 0.34, vento: 0.45, cor: '#2f5d3a', simbolo: 'araucaria' }),
+  especie({ id: 'araucaria', cientifico: 'Araucaria angustifolia', h: 18, min: 8, max: 35, copa: 13, tronco: 0.7, folha: 'araucaria_copa', casca: 'araucaria', cascaTint: '#d3d6cc', subsup: 0.2, rug: 0.8, corte: 0.34, vento: 0.45, cor: '#2f5d3a', simbolo: 'araucaria' }),
   especie({ id: 'flamboyant', cientifico: 'Delonix regia', h: 9, min: 4, max: 15, copa: 12, tronco: 0.55, folha: 'flamboyant', flor: 'flamboyant', casca: 'liso', cor: '#d5481f' }),
   especie({ id: 'sibipiruna', cientifico: 'Cenostigma pluviosum', h: 11, min: 5, max: 18, copa: 10, tronco: 0.5, folha: 'sibipiruna', flor: 'sibipiruna', casca: 'rugoso', cor: '#7f9a2e' }),
   especie({ id: 'jacaranda_mimoso', cientifico: 'Jacaranda mimosifolia', h: 10, min: 5, max: 15, copa: 8.5, tronco: 0.42, folha: 'jacaranda', flor: 'jacaranda', casca: 'rugoso', cascaTint: '#f4ece0', cor: '#8272c4' }),

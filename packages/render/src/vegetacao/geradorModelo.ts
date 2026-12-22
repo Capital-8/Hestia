@@ -179,12 +179,14 @@ export function construirCarvalhoModelo(b: ConstrutorNovas, H: number, D: number
   };
   const giro = rng() * 6.28;
   // muitas massas médias sob uma cúpula larga e baixa: contorno irregular, com vãos entre elas
-  const n0 = 30;
+  const n0 = 44;
   for (let i = 0; i < n0; i++) {
     const q = Math.sqrt((i + 0.6) / n0);
     const rad = R * 0.88 * q * (0.9 + 0.16 * rng());
     const cupula = Math.sqrt(Math.max(0, 1 - (0.9 * q) ** 2));
-    const z = H * (0.31 + 0.55 * cupula) - H * (i % 3 === 0 ? 0.13 * rng() + 0.03 : 0.05 * rng());
+    const topo = 0.3 + 0.58 * cupula;
+    const meio = 0.34 + (topo - 0.34) * (0.25 + 0.35 * rng());
+    const z = H * (i % 5 < 2 && q > 0.3 ? meio : topo - 0.05 * rng());
     massa(giro + i * OURO + (rng() - 0.5) * 0.3, rad, z, R * (0.17 + 0.08 * rng()), 0.62);
   }
 
@@ -205,7 +207,7 @@ export function construirCarvalhoModelo(b: ConstrutorNovas, H: number, D: number
   const nf = Math.max(3, Math.round(alturaFuste / passo));
   for (let i = 0; i <= nf; i++) {
     const t = i / nf;
-    nos.push({ p: [Math.sin(t * 2.4) * raio * 0.35, Math.sin(t * 1.7 + 1) * raio * 0.25 - raio * 0.21, alturaFuste * t - (i === 0 ? 0.12 : 0)], pai: i - 1, filhos: i < nf ? [i + 1] : [], r: 0 });
+    nos.push({ p: [Math.sin(t * 2.4) * raio * 0.2, Math.sin(t * 1.7 + 1) * raio * 0.25 - raio * 0.21, alturaFuste * t - (i === 0 ? 0.12 : 0)], pai: i - 1, filhos: i < nf ? [i + 1] : [], r: 0 });
   }
   // sete pernadas pesadas, longas e tortuosas abrem cedo do fuste; a colonização continua a partir delas
   const rp = rngDe(5);
@@ -217,7 +219,7 @@ export function construirCarvalhoModelo(b: ConstrutorNovas, H: number, D: number
     let a = az;
     for (let k = 0; k < n; k++) {
       a = az + Math.sin(k * 0.75 + i * 1.9) * 0.42;
-      const elev = (deitada ? (k < 4 ? 0.62 : 0.16) : 0.95) + Math.sin(k * 0.95 + i * 2.3) * 0.34;
+      const elev = (deitada ? (k < 4 ? 0.7 : 0.24) : 1.15) + Math.sin(k * 0.95 + i * 2.3) * (k < 3 ? 0.08 : 0.34);
       nos[pai]!.filhos.push(nos.length);
       nos.push({ p: add3(nos[pai]!.p, scale3(dirDe(a, elev), passo)), pai, filhos: [], r: 0 });
       pai = nos.length - 1;
@@ -244,7 +246,7 @@ export function construirCarvalhoModelo(b: ConstrutorNovas, H: number, D: number
     m.tubo(pts, rads, b.lod === 0 ? 8 : b.lod === 1 ? 5 : 3);
   }
 
-  folhagem(b, nos, lobos, D * 0.032, 9, H * 0.2, rngDe);
+  folhagem(b, nos, lobos, D * 0.032, 9, H * 0.24, rngDe);
 }
 
 /** Raminhos presos aos galhos finos; a normal segue a massa e o quadrante segue a profundidade (oclusão própria). */
@@ -265,6 +267,7 @@ function folhagem(b: ConstrutorNovas, nos: No[], lobos: Lobo[], tam: number, por
         melhor = l;
       }
     }
+    if (q > 1.3) return; // galho de passagem, fora das massas: fica nu
     const baixo = (melhor.c[2] - no.p[2]) / melhor.r[2];
     const luz = q - 0.45 * Math.max(0, baixo) + 0.1;
     for (let k = 0; k < porNo; k++) {
@@ -295,4 +298,81 @@ function folhagem(b: ConstrutorNovas, nos: No[], lobos: Lobo[], tam: number, por
       );
     }
   });
+}
+
+/** Araucária adulta: fuste reto e limpo, verticilos que sobem nas pontas e tufos compactos só na extremidade dos ramos. */
+export function construirAraucariaModelo(b: ConstrutorNovas, H: number, D: number, raio: number, rngDe: (chave: number) => () => number): void {
+  const m = new ConstrutorModelo(b);
+  const R = D * 0.5;
+  const rng = rngDe(1);
+  const lod = b.lod;
+  const eixo = (z: number): Vec3 => [Math.sin(z * 0.21) * 0.1, Math.cos(z * 0.17) * 0.1 - 0.1, z];
+  const nT = lod === 0 ? 26 : lod === 1 ? 14 : 7;
+  const zs = Array.from({ length: nT + 1 }, (_, i) => -0.12 + (H * 0.94 + 0.12) * Math.pow(i / nT, 1.25));
+  m.tubo(zs.map(eixo), zs.map((z) => raio * (1 - 0.7 * Math.pow(Math.max(0, z) / H, 1.5))), lod === 0 ? 18 : lod === 1 ? 11 : 6, 0.35);
+
+  const tufo = (c: Vec3, eixoRamo: Vec3, r: number, luz: number, semente: number): void => {
+    const q = rngDe(1000 + semente);
+    const total = 26;
+    const fracao = lod === 0 ? 1 : lod === 1 ? 0.45 : 0.18;
+    for (let k = 0; k < total; k++) {
+      const [a, e, s, g, u] = [q(), q(), q(), q(), q()];
+      if (((k * 11) % total) / total >= fracao) continue;
+      const fora = dirDe(k * OURO + a, Math.asin(1 - (2 * (k + 0.5)) / total));
+      const dir = norm3(add3(add3(fora, scale3(eixoRamo, 0.35)), [0, 0, 0.15 + e * 0.2]));
+      const comp = r * (0.92 + 0.22 * s);
+      const l0 = norm3(cross3(dir, [0.01, 0, 1]));
+      const rola = g * 3.1;
+      const claro = luz + fora[2] * 0.35 + (u - 0.5) * 0.25;
+      b.cartao(
+        {
+          slot: 'folha',
+          c: add3(c, scale3(dir, comp * 0.46)),
+          dir,
+          lado: norm3(add3(scale3(l0, Math.cos(rola)), scale3(cross3(dir, l0), Math.sin(rola)))),
+          comp,
+          larg: comp * 0.7,
+          uv: QUADROS[claro > 0.72 ? (u > 0.5 ? 0 : 1) : claro > 0.4 ? 2 : 3]!,
+          centro: [c[0], c[1], c[2] - r * 0.5],
+          volume: 0.78,
+        },
+        lod === 0 ? 1 : lod === 1 ? 1.25 : 1.7,
+      );
+    }
+  };
+
+  const niveis = 7;
+  let semente = 0;
+  for (let w = 0; w < niveis; w++) {
+    const t = w / (niveis - 1);
+    const z0 = H * (0.66 + 0.23 * t);
+    const ramos = 5 + (w % 3);
+    const giro = rng() * 6.283;
+    for (let i = 0; i < ramos; i++) {
+      const az = giro + (i / ramos) * 6.283 + (rng() - 0.5) * 0.35;
+      const comp = R * (0.9 - 0.42 * t) * (0.78 + 0.26 * rng());
+      const sobe = H * (0.045 + 0.02 * rng()) * (1 + 0.5 * t);
+      const reto = comp * (0.06 + 0.42 * t);
+      const o = eixo(z0 + (rng() - 0.5) * 0.3);
+      const no = (s: number): Vec3 => {
+        const a = az + Math.sin(s * 2.6 + i) * 0.08;
+        return [o[0] + Math.cos(a) * comp * s, o[1] + Math.sin(a) * comp * s, o[2] + reto * s + sobe * Math.pow(s, 2.8)];
+      };
+      const rb = raio * (0.26 - 0.08 * t);
+      const nP = lod === 0 ? 9 : lod === 1 ? 5 : 3;
+      m.tubo(Array.from({ length: nP + 1 }, (_, k) => no(k / nP)), Array.from({ length: nP + 1 }, (_, k) => rb * (1 - 0.55 * (k / nP))), lod === 0 ? 8 : lod === 1 ? 5 : 3, 0, i);
+      const n = 4;
+      for (let k = 0; k < n; k++) {
+        const s = 0.64 + 0.36 * (k / (n - 1));
+        const p = no(s);
+        const lado = k === n - 1 ? 0 : k % 2 === 0 ? 1 : -1;
+        const c0 = R * (0.17 + 0.07 * rng());
+        const d = norm3([Math.cos(az + lado * 1.0), Math.sin(az + lado * 1.0), 0.45 + 0.35 * rng()]);
+        const fim = add3(p, scale3(d, lado === 0 ? c0 * 0.35 : c0));
+        if (lod < 2) m.tubo([p, add3(mix3(p, fim, 0.55), [0, 0, -c0 * 0.07]), fim], [rb * 0.45, rb * 0.38, rb * 0.28], lod === 0 ? 5 : 3);
+        tufo(fim, d, R * (0.125 + 0.03 * rng()), 0.5 + 0.15 * t, semente++);
+      }
+    }
+  }
+  for (let k = 0; k < 6; k++) tufo(add3(eixo(H * 0.94), scale3(dirDe(k * 1.05, 0.4), R * 0.14)), [0, 0, 1], R * 0.14, 0.65, semente++);
 }

@@ -2,9 +2,8 @@ import type { EspecieVegetacao } from './catalogoTipos.ts';
 import { hashSeed, mulberry32, type GeometriaMalhaVegetacao } from './geradorBase.ts';
 import { ConstrutorNovas, type Lod } from './geradorNovasBase.ts';
 import { construirCopa, type PerfilCopa } from './geradorNovasCopa.ts';
-import { construirCarvalhoModelo } from './geradorModelo.ts';
+import { construirAraucariaModelo, construirCarvalhoModelo } from './geradorModelo.ts';
 import {
-  construirAraucaria,
   construirChorao,
   construirCipreste,
   construirCoqueiro,
@@ -21,7 +20,7 @@ const copa =
     construirCopa(b, p, H, D, raio, floracao, rngDe);
 
 const CONSTRUTORES: Readonly<Record<string, Construcao>> = {
-  araucaria: (b, H, D, raio, _f, rngDe) => construirAraucaria(b, H, D, raio, rngDe),
+  araucaria: (b, H, D, raio, _f, rngDe) => construirAraucariaModelo(b, H, D, raio, rngDe),
   pinheiro_conico: (b, H, D, raio, _f, rngDe) => construirPinheiro(b, H, D, raio, rngDe),
   cipreste_colunar: (b, H, D, raio, _f, rngDe) => construirCipreste(b, H, D, raio, rngDe),
   salgueiro_chorao: (b, H, D, raio, _f, rngDe) => construirChorao(b, H, D, raio, rngDe),
