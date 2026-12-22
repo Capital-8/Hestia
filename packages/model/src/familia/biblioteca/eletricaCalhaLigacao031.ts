@@ -15,7 +15,7 @@ export const FAMILIA_ELETROCALHA_CAIXA_LIGACAO: Familia = (() => {
   const base = nova({
     id: 'fam_eletrocalha_caixa_ligacao',
     nome: 'Caixa de ligação de eletrocalha',
-    categoria: 'equipamento',
+    categoria: 'dispositivo_eletrico',
     disciplina: 'eletrico',
     descricao: 'Caixa de ligação para eletrocalha e leito de cabos, padrão 100×50 mm (largura P × altura A), comprimento L livre: duas portas retangulares de eletrocalha nas pontas A e B. Valor típico de mercado (conferir).',
     parametros: [

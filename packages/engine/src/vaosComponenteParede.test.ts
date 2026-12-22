@@ -32,9 +32,9 @@ describe('vão de componente hospedado: planta, corte, quantitativos e avisos', 
     const areaSem = sem.walls.w1!.layers.reduce((s, l) => s + multiArea(l.cut), 0);
     const areaCom = com.walls.w1!.layers.reduce((s, l) => s + multiArea(l.cut), 0);
     expect(areaSem).toBeCloseTo(4 * 0.184, 6);
-    // Vão 0,10 x 0,05 m dentro da espessura: 0,005 m² a menos por camada sobreposta.
-    expect(areaSem - areaCom).toBeCloseTo(0.1 * 0.05, 7);
-    expect(multiArea(sem.clusters[0]!.silhouette) - multiArea(com.clusters[0]!.silhouette)).toBeCloseTo(0.1 * 0.05, 7);
+    // Caixa 4×2 em pé (50 × 100 × 50 mm): em planta o vão tem largura 0,05 x profundidade 0,05 m.
+    expect(areaSem - areaCom).toBeCloseTo(0.05 * 0.05, 7);
+    expect(multiArea(sem.clusters[0]!.silhouette) - multiArea(com.clusters[0]!.silhouette)).toBeCloseTo(0.05 * 0.05, 7);
 
     const alto = resolveLevel(projeto(true).project, 'lv_0', undefined, { cutZ: 1.2 });
     expect(alto.walls.w1!.vaosComponente).toHaveLength(1);
@@ -42,12 +42,12 @@ describe('vão de componente hospedado: planta, corte, quantitativos e avisos', 
     expect(areaAlto).toBeCloseTo(areaSem, 7);
   });
 
-  it('corte: o nicho aparece em seção (a parede perde 0,05 x 0,05 m na altura do vão)', () => {
-    const sem = computeSection(projeto(false).project, { a: { x: 2, y: -1 }, b: { x: 2, y: 4 }, depth: 5 }, ['lv_0']);
-    const com = computeSection(projeto(true).project, { a: { x: 2, y: -1 }, b: { x: 2, y: 4 }, depth: 5 }, ['lv_0']);
+  it('corte: o nicho aparece em seção (a parede perde 0,05 de profundidade x 0,10 m de altura)', () => {
+    const sem = computeSection(projeto(false).project, { a: { x: 2.025, y: -1 }, b: { x: 2.025, y: 4 }, depth: 5 }, ['lv_0']);
+    const com = computeSection(projeto(true).project, { a: { x: 2.025, y: -1 }, b: { x: 2.025, y: 4 }, depth: 5 }, ['lv_0']);
     const areaCorte = (s: typeof sem) => s.cut.reduce((acc, r) => acc + multiArea(r.polygons), 0);
     expect(areaCorte(sem)).toBeCloseTo(4 * 0 + 0.184 * 3, 5);
-    expect(areaCorte(sem) - areaCorte(com)).toBeCloseTo(0.05 * 0.05, 7);
+    expect(areaCorte(sem) - areaCorte(com)).toBeCloseTo(0.05 * 0.1, 7);
     expect(com.cut.some((r) => r.sources.some((o) => o.wallId === 'w1'))).toBe(true);
   });
 
