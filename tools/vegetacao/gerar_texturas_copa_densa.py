@@ -50,9 +50,19 @@ def raminho_carvalho(t, rnd, q):
 
 
 def ramo_araucaria(t, rnd, q):
-    base.agulhas_araucaria(t, rnd, q)
-    a = np.asarray(t.cor, dtype=np.float32) * np.array(TONS[q], dtype=np.float32) * 1.12
-    t.cor = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+    """Escova: cinco ramos curtos em leque, cada um coberto de acículas curtas e finas em toda a volta."""
+    for k in (0, 4, 1, 3, 2):
+        a = math.pi / 2 + (k - 2) * 0.36 + rnd.uniform(-0.06, 0.06)
+        c = 0.86 - 0.07 * abs(k - 2) + rnd.uniform(-0.05, 0.03)
+        pts = [(0.5 + math.cos(a) * c * i / 8, 0.02 + math.sin(a) * c * i / 8) for i in range(9)]
+        t.linha(pts, (58, 60, 38), 0.022)
+        n = 300
+        for i in range(n):
+            s = 0.08 + 0.92 * i / n
+            ang = a + rnd.choice((-1, 1)) * rnd.uniform(0.15, 1.15) * (1.1 - 0.5 * s)
+            cor = base.mistura((34, 54, 34), (78, 98, 56), rnd.random())
+            cor = tuple(v * (0.75 + 0.35 * s) * TONS[q][j] for j, v in enumerate(cor))
+            t.folha(base.no_eixo(pts, min(1, s)), ang, rnd.uniform(0.055, 0.085), 0.011, cor, barriga=0.3, veios=0, nervura=1.15)
 
 
 if __name__ == "__main__":

@@ -331,7 +331,7 @@ export function construirAraucariaModelo(b: ConstrutorNovas, H: number, D: numbe
           dir,
           lado: norm3(add3(scale3(l0, Math.cos(rola)), scale3(cross3(dir, l0), Math.sin(rola)))),
           comp,
-          larg: comp * 0.7,
+          larg: comp * 0.95,
           uv: QUADROS[claro > 0.72 ? (u > 0.5 ? 0 : 1) : claro > 0.4 ? 2 : 3]!,
           centro: [c[0], c[1], c[2] - r * 0.5],
           volume: 0.78,
@@ -345,7 +345,7 @@ export function construirAraucariaModelo(b: ConstrutorNovas, H: number, D: numbe
   let semente = 0;
   for (let w = 0; w < niveis; w++) {
     const t = w / (niveis - 1);
-    const z0 = H * (0.66 + 0.23 * t);
+    const z0 = H * (0.66 + 0.25 * t);
     const ramos = 5 + (w % 3);
     const giro = rng() * 6.283;
     for (let i = 0; i < ramos; i++) {
@@ -361,16 +361,16 @@ export function construirAraucariaModelo(b: ConstrutorNovas, H: number, D: numbe
       const rb = raio * (0.26 - 0.08 * t);
       const nP = lod === 0 ? 9 : lod === 1 ? 5 : 3;
       m.tubo(Array.from({ length: nP + 1 }, (_, k) => no(k / nP)), Array.from({ length: nP + 1 }, (_, k) => rb * (1 - 0.55 * (k / nP))), lod === 0 ? 8 : lod === 1 ? 5 : 3, 0, i);
-      const n = 4;
+      const n = 3;
       for (let k = 0; k < n; k++) {
-        const s = 0.64 + 0.36 * (k / (n - 1));
+        const s = 0.7 + 0.3 * (k / (n - 1));
         const p = no(s);
         const lado = k === n - 1 ? 0 : k % 2 === 0 ? 1 : -1;
         const c0 = R * (0.17 + 0.07 * rng());
         const d = norm3([Math.cos(az + lado * 1.0), Math.sin(az + lado * 1.0), 0.45 + 0.35 * rng()]);
         const fim = add3(p, scale3(d, lado === 0 ? c0 * 0.35 : c0));
         if (lod < 2) m.tubo([p, add3(mix3(p, fim, 0.55), [0, 0, -c0 * 0.07]), fim], [rb * 0.45, rb * 0.38, rb * 0.28], lod === 0 ? 5 : 3);
-        tufo(fim, d, R * (0.125 + 0.03 * rng()), 0.5 + 0.15 * t, semente++);
+        tufo(fim, d, R * (0.115 + 0.03 * rng()), 0.5 + 0.15 * t, semente++);
       }
     }
   }
