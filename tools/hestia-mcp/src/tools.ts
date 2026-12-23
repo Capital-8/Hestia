@@ -10,6 +10,7 @@ import type { Cursor } from '../../../packages/action-api/src/session.ts';
 import { ActionError, type JsonValue, type ParamSchema } from '../../../packages/action-api/src/types.ts';
 import { exclusaoEmMassa } from '../../../packages/action-api/src/chatCore/util.ts';
 import { detalharComandos } from '../../../packages/action-api/src/chatCore/pedido.ts';
+import { detalharPedido } from './lugar.ts';
 import type { McpBridge } from './bridge.ts';
 import type { ApplyResult, HostConnection } from './host.ts';
 import {
@@ -220,7 +221,7 @@ const TOOLS: readonly ToolDef[] = [
         const confirmado = await bridge.confirmarGravacao(conn.sessionId, {
           title: id,
           summary: resumo,
-          detalhe: detalharComandos(commands),
+          detalhe: await detalharPedido(conn, id, params, commands),
           ...(exclusaoEmMassa(commands) ? { forcar: true } : {}),
         });
         if (!confirmado) {
@@ -501,13 +502,14 @@ const TOOLS: readonly ToolDef[] = [
     name: 'undo',
     description: 'Desfaz o lote da própria sessão; se o topo for de outra, recusa com undo_not_mine.',
     inputSchema: objeto({}),
-    run: async ({ conn }) => {
+    run: async ({ bridge, conn }) => {
       const resultado = await conn.transport.undo(conn.sessionId);
       if (!resultado.ok) {
         throw new ActionError(resultado.code === 'undo_not_mine' ? 'forbidden' : 'not_found', resultado.message, {
           hostCode: resultado.code,
         });
       }
+      bridge.registrarDesfeito();
       return textResult({ undone: true, rev: resultado.rev });
     },
   },

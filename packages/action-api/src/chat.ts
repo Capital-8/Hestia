@@ -160,14 +160,20 @@ export type ChatOpPedido = 'criar' | 'alterar' | 'excluir';
 export const CHAT_TIPOS_PEDIDO = [
   'parede', 'abertura', 'piso', 'laje', 'telhado', 'forro', 'ambiente', 'escada', 'rampa', 'piscina', 'guardacorpo',
   'pilar', 'viga', 'fundacao', 'movel', 'peca', 'nivel', 'circuito', 'prancha', 'outro',
+  'tomada', 'interruptor', 'luz', 'aparelho', 'caixa', 'tubo', 'eletroduto', 'duto', 'eletrocalha',
 ] as const;
 export type ChatTipoPedido = (typeof CHAT_TIPOS_PEDIDO)[number];
 /** Resumo do que um pedido faz, sem texto pronto: cada tela escreve no próprio idioma. */
 export interface ChatPedidoDetalhe {
   readonly nome?: string;
+  readonly lugar?: {
+    readonly pavimento?: string;
+    readonly ambiente?: string;
+    readonly parede?: 'norte' | 'sul' | 'leste' | 'oeste';
+  };
   readonly itens: readonly { readonly op: ChatOpPedido; readonly tipo: ChatTipoPedido; readonly n: number }[];
 }
-export type ChatResultadoPedido = 'aplicado' | 'recusado' | 'vencido' | 'falhou';
+export type ChatResultadoPedido = 'aplicado' | 'recusado' | 'vencido' | 'falhou' | 'desfeito';
 
 export type ChatEvent =
   | { readonly type: 'delta'; readonly threadId: string; readonly text: string }

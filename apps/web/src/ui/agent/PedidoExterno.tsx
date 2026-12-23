@@ -3,13 +3,14 @@
  * de alteração nunca vencer sem a pessoa saber.
  */
 
-import { type ReactElement } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
 import { useChat } from '../../chat/store.ts';
 import { useT } from '../../editor/i18n.ts';
 import { Botao } from '../kit/index.ts';
 import { Cartao } from './ChatGravacao.tsx';
 import { useLinhasDoPedido } from './textoPedido.ts';
+import { useVagaPedido } from './vagaPedido.ts';
 import './chatPanel.css';
 
 export function PedidoExterno(): ReactElement | null {
@@ -20,9 +21,31 @@ export function PedidoExterno(): ReactElement | null {
   const escondido = useChat((st) => (st.painelAberto ? null : st.proposta));
   const vencido = useChat((st) => st.avisoVencido);
   const pedido = externo ?? escondido;
+  const vaga = useVagaPedido((st) => st.vaga);
+  const caixa = useRef<HTMLDivElement>(null);
+  const [lugar, setLugar] = useState<CSSProperties>({});
+  // Com o painel aberto o cartão ocupa a vaga dele; continua num portal para ficar acima dos menus.
+  useLayoutEffect(() => {
+    const medir = (): void => {
+      const altura = caixa.current?.offsetHeight ?? 0;
+      if (altura !== useVagaPedido.getState().altura) useVagaPedido.setState({ altura });
+      const r = vaga?.isConnected ? vaga.getBoundingClientRect() : null;
+      const novo: CSSProperties = r ? { left: r.left, top: r.top, width: r.width, right: 'auto', bottom: 'auto' } : {};
+      setLugar((atual) => (JSON.stringify(atual) === JSON.stringify(novo) ? atual : novo));
+    };
+    medir();
+    if (typeof window === 'undefined' || typeof ResizeObserver === 'undefined') return undefined;
+    const observador = new ResizeObserver(medir);
+    for (const alvo of [vaga, vaga?.parentElement, caixa.current]) if (alvo) observador.observe(alvo);
+    window.addEventListener('resize', medir);
+    return () => {
+      observador.disconnect();
+      window.removeEventListener('resize', medir);
+    };
+  });
   if ((!pedido && !vencido) || typeof document === 'undefined') return null;
   return createPortal(
-    <div className="chat-flutuante">
+    <div ref={caixa} style={lugar} className="chat-flutuante">
       {pedido ? (
         <Cartao pedido={pedido} externo={pedido === externo} />
       ) : vencido ? (

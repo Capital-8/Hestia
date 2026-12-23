@@ -95,6 +95,8 @@ export class McpBridge {
   /** Pedido de escrita em curso (as tools são atendidas uma de cada vez). */
   private pedido: { proposalId: string; proposta: ChatProposta; vencido: boolean } | undefined;
   private readonly decididos = new Set<string>();
+  /** Pedidos gravados, para o registro dizer qual foi desfeito. */
+  private readonly aplicados: ChatProposta[] = [];
   private seqPedido = 0;
   /** Nome do cliente MCP (clientInfo.name) para a sessão deixar de aparecer como "opencode". */
   private nomeCliente: string | undefined;
@@ -260,11 +262,22 @@ export class McpBridge {
   encerrarPedido(resultado: ChatResultadoPedido): void {
     const pedido = this.pedido;
     if (!pedido) return;
-    const { title, summary, detalhe } = pedido.proposta;
+    if (resultado === 'aplicado') this.aplicados.push(pedido.proposta);
+    this.avisarFim(pedido.proposalId, resultado, pedido.proposta);
+  }
+
+  registrarDesfeito(): void {
+    const proposta = this.aplicados.pop();
+    this.seqPedido += 1;
+    if (proposta) this.avisarFim(`desfeito_${this.seqPedido}`, 'desfeito', proposta);
+  }
+
+  private avisarFim(proposalId: string, resultado: ChatResultadoPedido, proposta: ChatProposta): void {
+    const { title, summary, detalhe } = proposta;
     this.emitirChat({
       type: 'proposalEnd',
       threadId: 'mcp',
-      proposalId: pedido.proposalId,
+      proposalId,
       resultado,
       title,
       summary,

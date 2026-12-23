@@ -91,8 +91,20 @@ function lerCapturaVisual(valor: unknown): ChatVisualCapture | null {
   };
 }
 
-const RESULTADOS = ['aplicado', 'recusado', 'vencido', 'falhou'] as const;
+const RESULTADOS = ['aplicado', 'recusado', 'vencido', 'falhou', 'desfeito'] as const;
 const OPS = ['criar', 'alterar', 'excluir'] as const;
+
+const FACES = ['norte', 'sul', 'leste', 'oeste'] as const;
+
+function lerLugar(valor: unknown): ChatPedidoDetalhe['lugar'] {
+  if (!isRecord(valor)) return undefined;
+  const texto = (v: unknown): string => (typeof v === 'string' ? v.trim().slice(0, 80) : '');
+  const ambiente = texto(valor.ambiente);
+  const pavimento = texto(valor.pavimento);
+  const parede = FACES.find((f) => f === valor.parede);
+  const lugar = { ...(parede ? { parede } : {}), ...(ambiente ? { ambiente } : {}), ...(pavimento ? { pavimento } : {}) };
+  return Object.keys(lugar).length > 0 ? lugar : undefined;
+}
 
 function lerDetalhe(valor: unknown): ChatPedidoDetalhe | undefined {
   if (!isRecord(valor) || !Array.isArray(valor.itens)) return undefined;
@@ -104,7 +116,8 @@ function lerDetalhe(valor: unknown): ChatPedidoDetalhe | undefined {
   });
   if (itens.length === 0) return undefined;
   const nome = typeof valor.nome === 'string' ? valor.nome.trim().slice(0, 80) : '';
-  return { ...(nome ? { nome } : {}), itens };
+  const lugar = lerLugar(valor.lugar);
+  return { ...(nome ? { nome } : {}), ...(lugar ? { lugar } : {}), itens };
 }
 
 /** Valida o `data` do evento; formato desconhecido é ignorado (nunca derruba o painel). */

@@ -13,6 +13,7 @@ import { FluxogramaChat } from './FluxogramaChat.tsx';
 import { CartaoProposta, ControlesDeGravacao } from './ChatGravacao.tsx';
 import { fixarIdentidade } from './ChatRuntime.tsx';
 import { useLinhasDoPedido } from './textoPedido.ts';
+import { definirVaga, useVagaPedido } from './vagaPedido.ts';
 import { useAssistenteLocal } from '../../session/assistenteLocal.ts';
 import { ChatSessoes } from './ChatSessoes.tsx';
 import { abrirOpcoesIA } from './OpcoesIA.tsx';
@@ -99,6 +100,8 @@ export function ChatPanel(): ReactElement {
   const atividade = useChat((st) => st.atividadeExterna);
   const linhas = useLinhasDoPedido();
   const assistenteLigado = useAssistenteLocal((st) => st.ativo);
+  const temPedidoExterno = useChat((st) => st.propostaExterna !== null || st.avisoVencido !== null);
+  const alturaCartao = useVagaPedido((st) => st.altura);
   const [texto, setTexto] = useState('');
   const [confirmando, setConfirmando] = useState(false);
   const listaRef = useRef<HTMLDivElement | null>(null);
@@ -206,7 +209,7 @@ export function ChatPanel(): ReactElement {
         </div>
       )}
 
-      {conectado && (
+      {conectado && (!desktop || infoLoading || info?.host) && (
         <div className="chat-sub">
           <span className="chat-legenda chat-grow">
             {infoLoading
@@ -215,9 +218,7 @@ export function ChatPanel(): ReactElement {
                 : s.consultingBridge
               : info?.host
                 ? s.providerHost(info.host)
-                : desktop
-                  ? s.nativeReady
-                  : ''}
+                : ''}
           </span>
           {!desktop ? (
             <Botao
@@ -281,6 +282,8 @@ export function ChatPanel(): ReactElement {
       <ChatCritico />
 
       <CartaoProposta />
+
+      {temPedidoExterno ? <div ref={definirVaga} className="chat-vaga" style={{ height: alturaCartao }} /> : null}
 
       <footer className="chat-foot">
         <div className="chat-legenda">{s.undoNotice}</div>
