@@ -1,4 +1,4 @@
-import { hatchLayers, type HatchKind, type HatchLayer } from '@hestia/model';
+import { hatchLayers, type HatchKind, type HatchLayer, type TamanhoPeca } from '@hestia/model';
 import type { DxfPoint } from './dxf.ts';
 
 /**
@@ -77,21 +77,57 @@ function linesOf(layer: HatchLayer, p: number, angleDeg: number): DxfPatternLine
   });
 }
 
+/** Opções de exportação de um padrão no DXF: passo em metros, giro e tamanho real da peça. */
+export interface DxfHatchOptions {
+  p?: number;
+  angleDeg?: number;
+  tamanho?: TamanhoPeca;
+}
+
+const ehTamanho = (v: unknown): v is TamanhoPeca =>
+  typeof v === 'object' && v !== null && typeof (v as TamanhoPeca).larguraM === 'number' && typeof (v as TamanhoPeca).alturaM === 'number';
+
+function resolverDxf(
+  p: number | TamanhoPeca | DxfHatchOptions,
+  angleDeg: number | TamanhoPeca | DxfHatchOptions,
+  tamanho: TamanhoPeca | undefined,
+): { p: number; angleDeg: number; tamanho?: TamanhoPeca } {
+  if (typeof p === 'number') {
+    if (typeof angleDeg === 'number') return { p, angleDeg, ...(tamanho ? { tamanho } : {}) };
+    if (ehTamanho(angleDeg)) return { p, angleDeg: 0, tamanho: angleDeg };
+    const t = angleDeg.tamanho ?? tamanho;
+    return { p, angleDeg: angleDeg.angleDeg ?? 0, ...(t ? { tamanho: t } : {}) };
+  }
+  const ang = typeof angleDeg === 'number' ? angleDeg : 0;
+  if (ehTamanho(p)) return { p: 1, angleDeg: ang, tamanho: p };
+  return { p: p.p ?? 1, angleDeg: p.angleDeg ?? ang, ...(p.tamanho ? { tamanho: p.tamanho } : {}) };
+}
+
 /**
  * As HATCH do padrão `kind` para o passo base `p` (metros de desenho), giradas de `angleDeg`: uma por camada (concreto
- * armado são duas, o agregado e as diagonais). Vazio para `solid` e `none`.
+ * armado são duas, o agregado e as diagonais). Vazio para `solid` e `none`. Com `tamanho` real (metros), as retas já
+ * saem na peça pedida, em metros de desenho (o passo base é 1 m).
  */
-export function dxfHatchPatterns(kind: HatchKind, p: number, angleDeg = 0): DxfHatchPattern[] {
+export function dxfHatchPatterns(kind: HatchKind, p: number | TamanhoPeca | DxfHatchOptions, angleDeg: number | TamanhoPeca | DxfHatchOptions = 0, tamanho?: TamanhoPeca): DxfHatchPattern[] {
+  const a = resolverDxf(p, angleDeg, tamanho);
+  const tam = a.tamanho && Number.isFinite(a.tamanho.larguraM) && Number.isFinite(a.tamanho.alturaM) && a.tamanho.larguraM > 0 && a.tamanho.alturaM > 0 ? a.tamanho : undefined;
+  if (tam) {
+    return hatchLayers(kind, tam).map((layer) => ({
+      pattern: NOMES_EXPORTACAO[layer.key] ?? `HESTIA_${kind.toUpperCase()}`,
+      scale: 1,
+      lines: linesOf(layer, 1, a.angleDeg),
+    }));
+  }
   return hatchLayers(kind).map((layer) => ({
     pattern: NOMES_EXPORTACAO[layer.key] ?? `HESTIA_${kind.toUpperCase()}`,
-    scale: layer.scale * p,
-    lines: linesOf(layer, p, angleDeg),
+    scale: layer.scale * a.p,
+    lines: linesOf(layer, a.p, a.angleDeg),
   }));
 }
 
-/** Todas as retas do padrão `kind` (as camadas juntas). */
-export function dxfPatternLines(kind: HatchKind, p: number, angleDeg = 0): DxfPatternLine[] {
-  return dxfHatchPatterns(kind, p, angleDeg).flatMap((h) => h.lines);
+/** Todas as retas do padrão `kind` (as camadas juntas), no passo `p` ou no tamanho real da peça. */
+export function dxfPatternLines(kind: HatchKind, p: number | TamanhoPeca | DxfHatchOptions, angleDeg: number | TamanhoPeca | DxfHatchOptions = 0, tamanho?: TamanhoPeca): DxfPatternLine[] {
+  return dxfHatchPatterns(kind, p, angleDeg, tamanho).flatMap((h) => h.lines);
 }
 
 /** Corpo da entidade HATCH (depois do cabeçalho comum e do ponto de elevação): padrão, contornos e linhas do padrão. */

@@ -4,11 +4,11 @@ import { terrenoCorteOps, terrenoCorteRealce } from './terreno.ts';
 import { loteCorteOps } from './lote.ts';
 import { massaCorteOps } from './massa.ts';
 import { CLOSED, corposNoCorte, openingLinePaths, roofDrawingsOf, semFrestas, type ProjectedRing, type SectionBeyond, type SectionOpening, type SectionOrigin, type SectionResult } from '@hestia/engine';
-import { categoriaDoElemento, conjuntoSimbolosAtivo, cotaExibida, dimensionStyleOf, formatQuantity, GRAPHICS_CATEGORIES, MAPA_ACABAMENTOS, materialDoAcabamento, materialDoCatalogoUnico, SECTION_TEXT_MM, unitsOf, type Apresentacao, type GraphicsCategory, type HatchKind, type Id, type Material, type OpeningGlassKind, type Project, type ResolvedUnits, type SectionView, type Tone } from '@hestia/model';
+import { categoriaDoElemento, conjuntoSimbolosAtivo, cotaExibida, dimensionStyleOf, formatQuantity, GRAPHICS_CATEGORIES, MAPA_ACABAMENTOS, materialDoAcabamento, materialDoCatalogoUnico, SECTION_TEXT_MM, unitsOf, wallLayerTexturaOf, type Apresentacao, type GraphicsCategory, type HatchKind, type Id, type Material, type OpeningGlassKind, type Project, type ResolvedUnits, type SectionView, type TamanhoPeca, type Tone } from '@hestia/model';
 import { MATERIAIS_DE_COMPONENTE } from '../model3d/componentSolids.ts';
 import { APARENCIA_VIDRO, materialDoVidro, materialNoProjeto } from '../model3d/glassAppearance.ts';
 import { mix } from '../plan/color.ts';
-import { corDaHachuraPrancha, corPadraoCorte, corPadraoSuperficie, papelDaHachura, divisasDeCamada } from '../plan/materialPlan.ts';
+import { corDaHachuraPrancha, corPadraoCorte, corPadraoSuperficie, papelDaHachura, divisasDeCamada, rotacaoDaTexturaCamada } from '../plan/materialPlan.ts';
 import { thinHatches, thinStrokes } from '../plan/thin.ts';
 import type { PlanPaint, PlanVisual } from '../plan/style.ts';
 import type { Lang } from '../i18n.ts';
@@ -93,6 +93,13 @@ export const SECTION_HATCH_ZOOM_MIN = 40;
  */
 const HATCH_ZOOM_EPS = 1e-3;
 
+/** Giro da textura da camada de origem (parede, piso, laje, forro ou telhado) no corte/elevação. */
+function rotacaoDaCamadaDaOrigem(p: Project, b: SectionBeyond): number | undefined {
+  if (b.wallId !== undefined) return rotacaoDaTexturaCamada(wallLayerTexturaOf(p, b.wallId, b.layerIndex));
+  const e = [b.floorId, b.slabId, b.ceilingId, b.roofId].map((id) => (id === undefined ? undefined : p.elements[id])).find((x) => x !== undefined);
+  return e && rotacaoDaTexturaCamada((e.kind === 'floor' ? p.floorTypes[e.typeId]?.layers : e.kind === 'slab' ? p.slabTypes[e.typeId]?.layers : e.kind === 'ceiling' ? p.ceilingTypes[e.typeId]?.layers : e.kind === 'roof' ? p.roofTypes[e.typeId]?.layers : undefined)?.[b.layerIndex]?.textura);
+}
+
 const ringsOf = (m: MultiPolygon): Ring[] => m.flatMap((p) => p);
 
 const fmt = (u: ResolvedUnits, z: number): string => `${z >= 0 ? '+' : '−'}${formatQuantity(u, 'length', Math.abs(z), { withUnit: false })}`;
@@ -114,9 +121,7 @@ const materialComponente = (id: Id): Material | undefined => MATERIAIS_DE_COMPON
 export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   if (input.view?.kind === 'columnSection') return buildColumnSectionDrawList({ ...input, view: input.view });
   const { project: p, theme, viewport: v } = input;
-  const fills: FillOp[] = [];
-  const strokes: StrokeOp[] = [];
-  const labels: LabelOp[] = [];
+  const fills: FillOp[] = [], strokes: StrokeOp[] = [], labels: LabelOp[] = [];
   const paper = input.dark ? theme.bg : '#ffffff';
   const style = sectionStyleOf(p, v.zoom, input.toneCategories, input.apresentacoes, input.visual);
   const { detail, paint, visual, saved } = style;
@@ -144,8 +149,8 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   };
   /** Hachura do corte/elevação: a decisão do zoom virou `zoomMin` (o shader esconde abaixo dele, sem refazer a lista). */
   const hatchZoomMin = detail === 'fine' ? 0 : SECTION_HATCH_ZOOM_MIN - HATCH_ZOOM_EPS;
-  const hatchFor = (kind: HatchKind | undefined, color: string, pt?: PlanPaint, reforco = false): ReturnType<typeof hatchDeCorte> =>
-    hatchDeCorte(kind, color, paper, hatchZoomMin, wire, pt, reforco);
+  const hatchFor = (kind: HatchKind | undefined, color: string, pt?: PlanPaint, reforco = false, tamanho?: TamanhoPeca, angulo?: number): ReturnType<typeof hatchDeCorte> =>
+    hatchDeCorte(kind, color, paper, hatchZoomMin, wire, pt, reforco, tamanho, angulo);
   const halftone = (color: string, pt: PlanPaint): string => ((pt.clareamento ?? 0) > 0 ? mix(color, paper, pt.clareamento!) : color);
   /** Fator de opacidade das linhas: nunca abaixo de 0,3 para o traço não sumir. */
   const linhaOpacidade = (pt: PlanPaint): number => Math.max(0.3, Math.min(1, Math.max(0, pt.opacidade ?? 1)));
@@ -232,12 +237,13 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
       return;
     }
     silhouetteParts.push(b.polygons);
-    const cpB = corPadraoSuperficie(p.materials[b.materialId] ?? materialComponente(b.materialId), { dark: input.dark, detail: 'medium', paint: pt });
+    const rotB = rotacaoDaCamadaDaOrigem(p, b);
+    const cpB = corPadraoSuperficie(p.materials[b.materialId] ?? materialComponente(b.materialId), { dark: input.dark, detail: 'medium', paint: pt, ...(rotB !== undefined ? { rotacaoCamada: rotB } : {}) });
     const estB = estiloMepNoCorte(p, b.componentId, cpB.fundo, theme.ink, pt.color);
     if (!noFill) {
       const fade = 0.55 + 0.35 * (b.depth / maxDepth);
       const color = pt.visual === 'shaded' ? estB.fundo : mix(mix(estB.fundo, paper, 0.55), paper, fade * 0.35);
-      const hatch = cpB.padrao ? hatchFor(cpB.padrao.kind, hatchColor(cpB.padrao.color, pt), pt, owner ? temArmaduraNoElemento(owner.id) : false) : undefined;
+      const hatch = cpB.padrao ? hatchFor(cpB.padrao.kind, hatchColor(cpB.padrao.color, pt), pt, owner ? temArmaduraNoElemento(owner.id) : false, cpB.padrao.tamanho, cpB.padrao.angulo) : undefined;
       fills.push({ polygons: b.polygons, color: fillColor(color, pt), alpha: pt.alpha * pt.opacidade, hatch });
     }
     const line = mix(estB.borda, paper, 0.5 * (b.depth / maxDepth));
@@ -423,7 +429,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
         if (!noFill) {
           const color = pt.visual === 'shaded' ? estC.fundo : mix(estC.fundo, paper, input.dark ? 0.5 : 0.58);
           const reforco = sources.some(origemTemArmadura);
-          const hatch = cp.padrao ? hatchFor(cp.padrao.kind, hatchColor(cp.padrao.color, pt), pt, reforco) : undefined;
+          const hatch = cp.padrao ? hatchFor(cp.padrao.kind, hatchColor(cp.padrao.color, pt), pt, reforco, cp.padrao.tamanho, cp.padrao.angulo) : undefined;
           fills.push({ polygons, color: fillColor(color, pt), alpha: pt.alpha * pt.opacidade, hatch });
         }
         const line = cutLineColor(estC.borda, pt);
@@ -452,11 +458,12 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
     const line = halftone(mix(theme.ink, paper, 0.5 * (rd.depth / maxDepth)), pt);
     if (!noFill) {
       for (const f of rd.fills) {
-        const cpF = corPadraoSuperficie(p.materials[f.materialId], { dark: input.dark, detail: 'medium', paint: pt });
+        const rotF = rotacaoDaCamadaDaOrigem(p, f.sample);
+        const cpF = corPadraoSuperficie(p.materials[f.materialId], { dark: input.dark, detail: 'medium', paint: pt, ...(rotF !== undefined ? { rotacaoCamada: rotF } : {}) });
         const base = pt.color ?? cpF.fundo;
         const fade = 0.55 + 0.35 * (f.sample.depth / maxDepth);
         const color = pt.visual === 'shaded' ? base : mix(mix(base, paper, 0.55), paper, fade * 0.35);
-        const hatch = cpF.padrao ? hatchFor(cpF.padrao.kind, hatchColor(cpF.padrao.color, pt), pt) : undefined;
+        const hatch = cpF.padrao ? hatchFor(cpF.padrao.kind, hatchColor(cpF.padrao.color, pt), pt, false, cpF.padrao.tamanho, cpF.padrao.angulo) : undefined;
         fills.push({ polygons: f.polygons, color: fillColor(color, pt), alpha: pt.alpha * pt.opacidade, hatch });
       }
     }

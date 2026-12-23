@@ -5,7 +5,7 @@ import { formatQuantity, isRoof, unitSymbol, unitsOf, view3dOf, type DetailLevel
 import { ARC_TURN_DEG } from '@hestia/tools/src/roofGeom.ts';
 import type { Viewport } from '../viewport.ts';
 import { mix } from './color.ts';
-import { corPadraoSuperficie } from './materialPlan.ts';
+import { corPadraoSuperficie, rotacaoDaTexturaCamada } from './materialPlan.ts';
 import { fmtArea, labelPoint, outlineSelectionOps, SURFACE_TEXT_MM, type FloorOps } from './floors.ts';
 import { poligonoEm, tracoEm } from './marcadores.ts';
 import { slopeArrow } from './slabs.ts';
@@ -305,7 +305,8 @@ export function roofOps(roofs: ResolvedRoof[], p: Project, theme: PlanTheme, dar
     const base = roofFillBase(p, r, theme, dark, paint);
     // Hachura discreta, mas visível: o tom por água continua sendo o que diferencia as superfícies. O zoom mínimo vai
     // para o shader (`zoomMin`) e a geometria não muda com o zoom (o `resolverZoom` faz o mesmo no caminho CPU).
-    const cp = corPadraoSuperficie(m, { dark, detail, baseMisturaPadrao: base, misturaPadrao: 0.35 });
+    const rot = top ? rotacaoDaTexturaCamada(p.roofTypes[r.typeId]?.layers[top.layerIndex]?.textura) : undefined;
+    const cp = corPadraoSuperficie(m, { dark, detail, baseMisturaPadrao: base, misturaPadrao: 0.35, ...(rot !== undefined ? { rotacaoCamada: rot } : {}) });
     const hatch = cp.padrao ? { ...cp.padrao, alpha: 0.26, ...(fine ? {} : { zoomMin: 40 }) } : undefined;
     const aresta = emPrancha(paint) ? theme.ink : corDaAresta(base);
     for (const pl of r.planes) out.fills.push({ polygons: pl.polygon, color: emPrancha(paint) ? base : tomDaAgua(base, pl.up, pl.percent, sunAzimuth), alpha, hatch });

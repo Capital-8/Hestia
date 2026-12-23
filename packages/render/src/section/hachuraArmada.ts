@@ -1,5 +1,5 @@
 import type { SectionOrigin } from '@hestia/engine';
-import type { HatchKind, Id, Project } from '@hestia/model';
+import type { HatchKind, Id, Project, TamanhoPeca } from '@hestia/model';
 import { elementoEstruturalTemArmadura } from '../armaduras/coleta.ts';
 import { mix } from '../plan/color.ts';
 import { papelDaHachura } from '../plan/materialPlan.ts';
@@ -19,6 +19,10 @@ export interface HatchCorte {
   alpha?: number;
   zoomMin?: number;
   papel?: HachuraPapel;
+  /** Peça real do padrão de superfície, em metros (padrão de modelo). */
+  tamanho?: TamanhoPeca;
+  /** Giro do padrão em graus (textura da camada). */
+  angulo?: number;
 }
 
 /** Hachura do corte/elevação: `reforco` (elemento com armadura) clareia, afina e reduz a opacidade do concreto. */
@@ -30,6 +34,8 @@ export function hatchDeCorte(
   wire: boolean,
   pt?: PlanPaint,
   reforco = false,
+  tamanho?: TamanhoPeca,
+  angulo?: number,
 ): HatchCorte | undefined {
   if (wire || !kind || kind === 'none') return undefined;
   const papel = papelDaHachura(pt);
@@ -43,6 +49,8 @@ export function hatchDeCorte(
     ...(reforco ? { alpha: HACHURA_ARMADA_ALPHA } : {}),
     ...(hatchZoomMin > 0 ? { zoomMin: hatchZoomMin } : {}),
     ...(pap ? { papel: pap } : {}),
+    ...(tamanho ? { tamanho } : {}),
+    ...(angulo !== undefined && angulo !== 0 ? { angulo } : {}),
   };
 }
 

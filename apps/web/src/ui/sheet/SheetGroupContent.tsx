@@ -106,6 +106,7 @@ export const GroupContent = memo(function GroupContent({ g, h, zoomPxPorMm }: { 
     hachuras.forEach((x, i) => {
       if (!simplificadas[i]) return;
       for (let k = x.fillStart; k < x.fillStart + x.fillCount; k++) pularFill.add(k);
+      if (x.omitir) return;
       if (x.afterFill >= 0) {
         const base = corDoFill.get(x.afterFill) ?? g.fills[x.afterFill]?.color ?? '#ffffff';
         corDoFill.set(x.afterFill, misturar(base, x.color, x.cobertura));

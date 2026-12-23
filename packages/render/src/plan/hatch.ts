@@ -1,10 +1,16 @@
 import type { Polygon, Vec2 } from '@hestia/geom';
-import { hatchFamilies, type HatchKind } from '@hestia/model';
+import { hatchFamilies, type HatchKind, type TamanhoPeca } from '@hestia/model';
 import { familyStrokes } from './hatchGen.ts';
 import type { HachuraPapel } from './types.ts';
 
 /** Espaçamento entre linhas paralelas da hachura, em metros (o mesmo passo do padrão anterior de 16 px por 0,2 m). */
 export const HATCH_SPACING = 0.05;
+/** Módulo de referência das tramas no tamanho real (o mesmo de `hatchPatterns.ts`). */
+const REF_TRAMA_M = 0.05;
+/** Mínimo em pixels entre linhas para o padrão real ainda ser desenhado (abaixo vira mancha: omite). */
+export const HATCH_MIN_PITCH_PX = 3;
+/** Mínimo em mm de papel entre linhas para o padrão real sair no papel (abaixo omite). */
+export const HATCH_MIN_PITCH_MM = 0.8;
 /** Espessura das linhas de hachura, em pixels de tela: não engrossa nem afina com o zoom. */
 export const HATCH_PX = 1;
 /** Espessura e comprimento do ponto do padrão `dots`. */
@@ -26,6 +32,32 @@ export interface HatchSegment {
 }
 
 const cache = new WeakMap<Polygon, Map<string, HatchSegment[]>>();
+/** Cache por conteúdo do contorno: um projeto resolvido de novo (mover um elemento) reusa o traço dos não alterados. */
+const contentCache = new Map<string, HatchSegment[]>();
+const CONTENT_CACHE_MAX = 8192;
+const stats = { geracoes: 0, reusos: 0 };
+
+/** Assinatura estável dos anéis (coordenadas em metros) para o cache por conteúdo. */
+function assinaturaPoligono(poly: Polygon): string {
+  let s = '';
+  for (const ring of poly) {
+    s += '[';
+    for (const p of ring) s += `${p.x},${p.y};`;
+    s += ']';
+  }
+  return s;
+}
+
+/** Contadores do cache de segmentos (CPU/folha): o mesmo contorno e padrão não são recalculados. */
+export function estatisticasSegmentosHachura(): { geracoes: number; reusos: number } {
+  return { ...stats };
+}
+
+/** Zera os contadores do cache de segmentos. */
+export function zerarEstatisticasSegmentosHachura(): void {
+  stats.geracoes = 0;
+  stats.reusos = 0;
+}
 
 /**
  * Hachura vetorial de um contorno: segmentos recortados à região (regra par-ímpar, então furos ficam vazios), em metros.
@@ -33,19 +65,31 @@ const cache = new WeakMap<Polygon, Map<string, HatchSegment[]>>();
  * a mesma identidade que o triangulado de `gpuPlan` usa. `spacing` é o passo base em metros (padrão `HATCH_SPACING`); o
  * estilo de prancha o calcula em mm de papel pela escala da vista, e o comprimento do ponto acompanha (um quarto do passo).
  */
-export function hatchSegments(poly: Polygon, kind: HatchKind, spacing: number = HATCH_SPACING, angleDeg = 0): HatchSegment[] {
+export function hatchSegments(poly: Polygon, kind: HatchKind, spacing: number = HATCH_SPACING, angleDeg = 0, tamanho?: TamanhoPeca): HatchSegment[] {
   if (kind === 'none' || kind === 'solid') return [];
+  const tk = tamanho && Number.isFinite(tamanho.larguraM) && Number.isFinite(tamanho.alturaM) && tamanho.larguraM > 0 && tamanho.alturaM > 0
+    ? `@t${tamanho.larguraM}x${tamanho.alturaM}`
+    : '';
+  const key = `${kind}@${spacing}${tk}${angleDeg === 0 ? '' : `@${angleDeg}`}`;
   let byKind = cache.get(poly);
+  if (byKind) {
+    const hit = byKind.get(key);
+    if (hit) { stats.reusos++; return hit; }
+  }
+  const ck = `${key}|${assinaturaPoligono(poly)}`;
+  let out = contentCache.get(ck);
+  if (out) stats.reusos++;
+  else {
+    stats.geracoes++;
+    out = angleDeg === 0 ? build(poly, kind, spacing, tamanho) : buildRotated(poly, kind, spacing, angleDeg, tamanho);
+    if (contentCache.size >= CONTENT_CACHE_MAX) contentCache.clear();
+    contentCache.set(ck, out);
+  }
   if (!byKind) {
     byKind = new Map();
     cache.set(poly, byKind);
   }
-  const key = angleDeg === 0 ? `${kind}@${spacing}` : `${kind}@${spacing}@${angleDeg}`;
-  let out = byKind.get(key);
-  if (!out) {
-    out = angleDeg === 0 ? build(poly, kind, spacing) : buildRotated(poly, kind, spacing, angleDeg);
-    byKind.set(key, out);
-  }
+  byKind.set(key, out);
   return out;
 }
 
@@ -54,22 +98,25 @@ export function hatchSegments(poly: Polygon, kind: HatchKind, spacing: number = 
  * o padrão de sempre e gira os segmentos de volta. Com ângulo 0 não passa por aqui, então as hachuras dos materiais
  * saem exatamente como antes.
  */
-function buildRotated(poly: Polygon, kind: HatchKind, spacing: number, angleDeg: number): HatchSegment[] {
+function buildRotated(poly: Polygon, kind: HatchKind, spacing: number, angleDeg: number, tamanho?: TamanhoPeca): HatchSegment[] {
   const a = (angleDeg * Math.PI) / 180;
   const c = Math.cos(a);
   const s = Math.sin(a);
   const turn = (p: Vec2, k: number): Vec2 => ({ x: c * p.x - k * s * p.y, y: k * s * p.x + c * p.y });
   const back = poly.map((ring) => ring.map((p) => turn(p, -1)));
-  return build(back, kind, spacing).map((g) => ({ a: turn(g.a, 1), b: turn(g.b, 1), ...(g.dot ? { dot: true } : {}), ...(g.point ? { point: true } : {}) }));
+  return build(back, kind, spacing, tamanho).map((g) => ({ a: turn(g.a, 1), b: turn(g.b, 1), ...(g.dot ? { dot: true } : {}), ...(g.point ? { point: true } : {}) }));
 }
 
-function build(poly: Polygon, kind: HatchKind, p: number): HatchSegment[] {
+function build(poly: Polygon, kind: HatchKind, p: number, tamanho?: TamanhoPeca): HatchSegment[] {
   const out: HatchSegment[] = [];
-  for (const f of hatchFamilies(kind)) {
-    familyStrokes(poly, f, p, (a, b, stroke) => {
+  const real = tamanho !== undefined && Number.isFinite(tamanho.larguraM) && Number.isFinite(tamanho.alturaM) && tamanho.larguraM > 0 && tamanho.alturaM > 0;
+  const passo = real ? 1 : p;
+  const pontoMeio = (real ? REF_TRAMA_M * Math.min(tamanho!.larguraM, tamanho!.alturaM) : p) / 16;
+  for (const f of hatchFamilies(kind, real ? tamanho : undefined)) {
+    familyStrokes(poly, f, passo, (a, b, stroke) => {
       if (stroke === 'line') out.push({ a, b });
       else if (stroke === 'thick') out.push({ a, b, dot: true });
-      else out.push({ a: { x: a.x - p / 16, y: a.y }, b: { x: a.x + p / 16, y: a.y }, dot: true, point: true });
+      else out.push({ a: { x: a.x - pontoMeio, y: a.y }, b: { x: a.x + pontoMeio, y: a.y }, dot: true, point: true });
     });
   }
   return out;

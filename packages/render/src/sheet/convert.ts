@@ -1,4 +1,5 @@
 import type { Vec2 } from '@hestia/geom';
+import { hatchMinPitch } from '@hestia/model';
 import { mix } from '../plan/color.ts';
 import type { LabelOp, PlanDrawList, PlanTheme } from '../plan/types.ts';
 import { coberturaMediaHachura, HATCH_PITCH_MM, hatchPartsOf } from './hatch.ts';
@@ -108,6 +109,9 @@ export function partsOf(list: PlanDrawList, to: (q: Vec2) => SheetPoint, theme: 
   const fills: SheetFill[] = [];
   const paths: SheetPath[] = [];
   const hachuras: HachuraDeTela[] = [];
+  const origemMundo = to({ x: 0, y: 0 });
+  const metro = to({ x: 1, y: 0 });
+  const mmPorM = Math.hypot(metro.x - origemMundo.x, metro.y - origemMundo.y) || 1;
   for (const f of list.fills) {
     const polygons = f.polygons.map((poly) => poly.map((ring) => ring.map(to)));
     const base = { polygons, color: inkOf(f.color, f.alpha), ...(f.role ? { role: f.role } : {}) };
@@ -116,7 +120,10 @@ export function partsOf(list: PlanDrawList, to: (q: Vec2) => SheetPoint, theme: 
       continue;
     }
     const cor = inkOf(f.hatch.color, f.hatch.alpha ?? 1);
-    const hatch = hatchPartsOf(polygons, f.hatch.kind, cor, f.hatch.papel, f.hatch.angulo ?? 0);
+    const real = f.hatch.tamanho && Number.isFinite(f.hatch.tamanho.larguraM) && Number.isFinite(f.hatch.tamanho.alturaM) && f.hatch.tamanho.larguraM > 0 && f.hatch.tamanho.alturaM > 0 ? f.hatch.tamanho : undefined;
+    const hatch = real
+      ? hatchPartsOf(polygons, f.hatch.kind, cor, f.hatch.papel, f.hatch.angulo ?? 0, { tamanho: real, mmPorM, origemMm: origemMundo })
+      : hatchPartsOf(polygons, f.hatch.kind, cor, f.hatch.papel, f.hatch.angulo ?? 0);
     // Hachura sobre fundo transparente (alfa 0): não há o que pintar de branco por baixo, o papel e o modelo aparecem.
     const baseIndex = fills.length;
     if (f.alpha <= 0) fills.push(...hatch.fills);
@@ -129,7 +136,7 @@ export function partsOf(list: PlanDrawList, to: (q: Vec2) => SheetPoint, theme: 
     paths.push(...hatch.paths.map((p) => ({ ...p, role: 'hatch' })));
     if (f.hatch.kind !== 'none' && f.hatch.kind !== 'solid' && (hatch.paths.length > 0 || hatch.fills.length > 0)) {
       hachuras.push({
-        pitchMm: f.hatch.papel?.pitchMm ?? HATCH_PITCH_MM,
+        pitchMm: real ? hatchMinPitch(f.hatch.kind, real) * mmPorM : f.hatch.papel?.pitchMm ?? HATCH_PITCH_MM,
         color: cor,
         cobertura: coberturaMediaHachura(f.hatch.kind, f.hatch.papel),
         polygons,
@@ -138,6 +145,7 @@ export function partsOf(list: PlanDrawList, to: (q: Vec2) => SheetPoint, theme: 
         fillCount: hatch.fills.length,
         pathStart,
         pathCount: hatch.paths.length,
+        ...(real ? { omitir: true } : {}),
       });
     }
   }

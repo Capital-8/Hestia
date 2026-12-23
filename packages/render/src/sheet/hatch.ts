@@ -1,12 +1,13 @@
-import { hatchDensity, hatchFamilies, type HatchKind } from '@hestia/model';
+import { hatchDensity, hatchFamilies, hatchMinPitch, type HatchKind, type TamanhoPeca } from '@hestia/model';
 import { familyStrokes } from '../plan/hatchGen.ts';
-import { POINT_FACTOR } from '../plan/hatch.ts';
+import { HATCH_MIN_PITCH_MM, POINT_FACTOR } from '../plan/hatch.ts';
 import { emptyParts, type SheetPoint, type ViewportParts } from './types.ts';
 
 /**
  * Hachura de padrão de superfície na folha (B6 do roteiro de pranchas). A planta desenha a hachura com um padrão de
  * tela de 8 px; no papel o mesmo desenho sai em traços vetoriais de 0,15 mm, recortados ao polígono da superfície
- * pela regra par-ímpar (furos ficam vazios). Espaçamento em mm de papel, fixo, como o padrão de tela.
+ * pela regra par-ímpar (furos ficam vazios). Espaçamento em mm de papel, fixo, como o padrão de tela; com `tamanho`
+ * real (metros) o passo vale na escala da vista e abaixo de 0,8 mm no papel o padrão é omitido.
  */
 /** Passo entre retas paralelas de `diagonal` e `cross` (mm de papel). */
 export const HATCH_PITCH_MM = 1.5;
@@ -62,11 +63,90 @@ function insideRings(polys: Poly[], x: number, y: number): boolean {
   return inside;
 }
 
+/** Opções do padrão real na folha: peça em metros, conversão de metros para mm de papel e origem do mundo no papel. */
+export interface HatchPartsOptions {
+  tamanho?: TamanhoPeca;
+  /** Milímetros de papel por metro do mundo (escala da vista: 1000 / escala). */
+  mmPorM?: number;
+  /** Denominador da escala da vista (100 = 1:100); alternativa a `mmPorM`. */
+  escala?: number;
+  /** Posição do ponto (0, 0) do mundo na folha (mm): ancora o alinhamento do padrão ao mover/zoom. */
+  origemMm?: SheetPoint;
+}
+
+/** É um `TamanhoPeca` simples (largura/altura em metros)? */
+const ehTamanho = (v: unknown): v is TamanhoPeca =>
+  typeof v === 'object' && v !== null && typeof (v as TamanhoPeca).larguraM === 'number' && typeof (v as TamanhoPeca).alturaM === 'number';
+
+/** Padrão com tamanho real (metros): passo pedido em mm de papel, ancorado ao mundo e omitido quando denso demais. */
+function hatchPartsOfReal(
+  polys: Poly[],
+  kind: HatchKind,
+  color: string,
+  papel: { lineMm: number; dotMm: number; pitchMm?: number; escala?: number } | undefined,
+  angleDeg: number,
+  tamanho: TamanhoPeca,
+  mmPorM: number,
+  origemMm: SheetPoint,
+): ViewportParts {
+  const parts = emptyParts();
+  if (kind === 'none') return parts;
+  if (kind === 'solid') {
+    parts.fills.push({ polygons: polys, color });
+    return parts;
+  }
+  const pitchM = hatchMinPitch(kind, tamanho);
+  if (pitchM > 0 && pitchM * mmPorM < HATCH_MIN_PITCH_MM) return parts;
+  const lw = papel?.lineMm ?? LINE_MM;
+  const dot = papel?.dotMm ?? DOT_MM;
+  const a = (angleDeg * Math.PI) / 180;
+  const c = Math.cos(a);
+  const sn = Math.sin(a);
+  const toLocal = (p: SheetPoint): SheetPoint => {
+    const dx = p.x - origemMm.x;
+    const dy = p.y - origemMm.y;
+    return { x: c * dx + sn * dy, y: -sn * dx + c * dy };
+  };
+  const back = (p: SheetPoint): SheetPoint => ({ x: c * p.x - sn * p.y + origemMm.x, y: sn * p.x + c * p.y + origemMm.y });
+  const localPolys = polys.map((poly) => poly.map((ring) => ring.map(toLocal)));
+  const rings = localPolys.flat();
+  const squares: Poly[] = [];
+  const square = (q: SheetPoint, side: number): void => {
+    const h = side / 2;
+    const corners = [{ x: q.x - h, y: q.y - h }, { x: q.x + h, y: q.y - h }, { x: q.x + h, y: q.y + h }, { x: q.x - h, y: q.y + h }];
+    if (corners.every((p) => insideRings(localPolys, p.x, p.y))) squares.push([corners]);
+  };
+  for (const f of hatchFamilies(kind, tamanho)) {
+    familyStrokes(rings, f, mmPorM, (p1, p2, stroke) => {
+      if (stroke === 'line') parts.paths.push({ pts: [back(p1), back(p2)], closed: false, widthMm: lw, color });
+      else if (stroke === 'point') square(p1, POINT_FACTOR * dot);
+      else square({ x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 }, dot);
+    });
+  }
+  if (squares.length > 0) parts.fills.push({ polygons: squares.map((poly) => poly.map((ring) => ring.map(back))), color });
+  return parts;
+}
+
 /**
  * Partes de hachura de um polígono (já em mm de papel) para o padrão `kind`, na cor `color` (já misturada ao papel).
- * `solid` cobre o polígono com a cor da hachura; `none` não desenha nada.
+ * `solid` cobre o polígono com a cor da hachura; `none` não desenha nada. Com `tamanho` real na sexta posição (ou em
+ * `options.tamanho`), o padrão sai no tamanho pedido em metros, convertido por `mmPorM`/`escala` da vista.
  */
-export function hatchPartsOf(polys: Poly[], kind: HatchKind, color: string, papel?: { lineMm: number; dotMm: number; pitchMm?: number }, angleDeg = 0): ViewportParts {
+export function hatchPartsOf(
+  polys: Poly[],
+  kind: HatchKind,
+  color: string,
+  papel?: { lineMm: number; dotMm: number; pitchMm?: number; escala?: number },
+  angleDeg = 0,
+  opts?: HatchPartsOptions | TamanhoPeca,
+): ViewportParts {
+  const options: HatchPartsOptions | undefined =
+    opts === undefined ? undefined : ehTamanho(opts) ? { tamanho: opts } : (opts as HatchPartsOptions);
+  const tamanho = options?.tamanho && ehTamanho(options.tamanho) && Number.isFinite(options.tamanho.larguraM) && Number.isFinite(options.tamanho.alturaM) && options.tamanho.larguraM > 0 && options.tamanho.alturaM > 0 ? options.tamanho : undefined;
+  if (tamanho) {
+    const mmPorM = options?.mmPorM ?? (options?.escala && options.escala > 0 ? 1000 / options.escala : 1000 / (papel?.escala && papel.escala > 0 ? papel.escala : 100));
+    return hatchPartsOfReal(polys, kind, color, papel, angleDeg, tamanho, mmPorM, options?.origemMm ?? { x: 0, y: 0 });
+  }
   // Padrão girado: gira os anéis de −ângulo, gera o padrão de sempre e gira as partes de volta (ângulo 0 não passa por aqui).
   if (angleDeg !== 0 && kind !== 'solid' && kind !== 'none') {
     const a = (angleDeg * Math.PI) / 180;

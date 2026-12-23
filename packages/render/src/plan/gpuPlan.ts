@@ -3,7 +3,7 @@ import type { Viewport } from '../viewport.ts';
 import type { FillOp, PlanDrawList, StrokeOp } from './types.ts';
 import { CamadaGpu } from './camadaGpu.ts';
 import { FINA_LINHA_PX, FINA_PONTO_PX, PISO_LINHA_PX, PISO_PONTO_PX } from './hatch.ts';
-import { hatchDensity } from '@hestia/model';
+import { hatchDensity, hatchMinPitch } from '@hestia/model';
 import { hatchIsDense } from './hatchGen.ts';
 import { hatchTexture } from './hatchTexture.ts';
 import { CODIGO_HACHURA, HACHURA_GPU, montarLotesAgrupados, SEM_TETO, type LoteGpu } from './lotesGpu.ts';
@@ -206,6 +206,8 @@ uniform float uLinhaTeto;
 uniform float uPontoTeto;
 // Rotação do padrão (rad, anti-horária): 0 nas hachuras dos materiais.
 uniform float uAng;
+// Mínimo entre linhas do padrão, em unidades da textura: com tamanho real, abaixo de 3 px o padrão é omitido.
+uniform float uPitchMin;
 // Famílias do padrão (hatchTexture.ts), em múltiplos do passo base, e a densidade para o tom médio de longe.
 uniform highp sampler2D uFam;
 uniform int uNFam;
@@ -225,11 +227,12 @@ void main() {
   // Daqui em diante as medidas são em passos base; z = pixels por passo.
   vec2 m = vec2(ca * vMundoBruto.x + sa * vMundoBruto.y, -sa * vMundoBruto.x + ca * vMundoBruto.y) / uEspaco;
   float z = uEspaco * uZoom;
+  if (uPitchMin > 0.0 && uPitchMin * z < 3.0) discard;
   float c = 0.0;
   if (uKind == 0) {
     // Sólido: a cor de preenchimento inteira (o zoom mínimo continua valendo).
     c = 1.0;
-  } else if (uDenso > 0.5 && z < 3.0) {
+  } else if (uDenso > 0.5 && z < 3.0 && uPitchMin <= 0.0) {
     // Longe demais: tom médio (a mesma conta de coberturaMediaHachura).
     float pd = 0.75 * pontoPx / z;
     c = min(0.18, uMedia.x * linhaPx / z + uMedia.y * pd * pd);
@@ -374,8 +377,9 @@ export class PlanScene {
   private materialHachura(lote: LoteGpu): THREE.ShaderMaterial {
     const h = lote.hatch!;
     const papel = h.papel;
-    const { textura, familias } = hatchTexture(h.kind);
-    const densidade = hatchDensity(h.kind);
+    const real = h.tamanho && Number.isFinite(h.tamanho.larguraM) && Number.isFinite(h.tamanho.alturaM) && h.tamanho.larguraM > 0 && h.tamanho.alturaM > 0 ? h.tamanho : undefined;
+    const { textura, familias } = hatchTexture(h.kind, real);
+    const densidade = hatchDensity(h.kind, real);
     return new THREE.ShaderMaterial({
       uniforms: {
         uZoom: this.uZoom,
@@ -383,15 +387,17 @@ export class PlanScene {
         uCor: { value: new THREE.Color(lote.color) },
         uAlfa: { value: lote.alpha },
         uKind: { value: CODIGO_HACHURA[h.kind] },
-        uEspaco: { value: papel ? papel.pitchMm * (papel.escala / 1000) : HACHURA_GPU.espaco },
+        uEspaco: { value: real ? 1 : papel ? papel.pitchMm * (papel.escala / 1000) : HACHURA_GPU.espaco },
         uLinhaPx: { value: papel ? PISO_LINHA_PX : HACHURA_GPU.linhaPx },
         uPontoPx: { value: papel ? PISO_PONTO_PX : HACHURA_GPU.pontoPx },
         uLinhaM: { value: papel ? papel.lineMm * (papel.escala / 1000) : 0 },
         uPontoE: { value: papel ? papel.dotMm * (papel.escala / 1000) : 0 },
         uAng: { value: ((h.angulo ?? 0) * Math.PI) / 180 },
+        uPitchMin: { value: real ? hatchMinPitch(h.kind, real) : 0 },
+        uTamanho: { value: new THREE.Vector2(real ? real.larguraM : 0, real ? real.alturaM : 0) },
         uFam: { value: textura },
         uNFam: { value: familias },
-        uDenso: { value: hatchIsDense(h.kind) ? 1 : 0 },
+        uDenso: { value: hatchIsDense(h.kind, real) ? 1 : 0 },
         uMedia: { value: new THREE.Vector2(densidade.lines, densidade.dots) },
         uLinhaTeto: { value: papel && h.fina ? FINA_LINHA_PX : SEM_TETO },
         uPontoTeto: { value: papel && h.fina ? FINA_PONTO_PX : SEM_TETO },

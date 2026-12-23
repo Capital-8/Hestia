@@ -1,6 +1,6 @@
 import { ringArea, triangulate, type Mesh2D, type Polygon, type Vec2 } from '@hestia/geom';
 import { Color } from 'three';
-import { HATCH_KINDS, type HatchKind } from '@hestia/model';
+import { HATCH_KINDS, type HatchKind, type TamanhoPeca } from '@hestia/model';
 import { DOT_LEN, DOT_PX, HATCH_PX, HATCH_SPACING } from './hatch.ts';
 import { kPapel } from './espessura.ts';
 import type { FillOp, HachuraPapel, PesoPapel, StrokeOp } from './types.ts';
@@ -43,6 +43,8 @@ export interface HachuraLote {
   fina?: boolean;
   /** Rotação do padrão em graus; ausente = 0 (as hachuras dos materiais nunca a têm). */
   angulo?: number;
+  /** Peça real em metros (padrão de modelo): as famílias saem em metros e o passo base vale 1. */
+  tamanho?: TamanhoPeca;
 }
 
 /**
@@ -147,9 +149,11 @@ function acrescentarPreenchimento(para: ParaLote, f: FillOp): void {
     const chavePapel = papel ? `|p${papel.pitchMm}_${papel.lineMm}_${papel.dotMm}_${papel.escala}${fina ? '_fina' : ''}` : '';
     const angulo = f.hatch.angulo ?? 0;
     const chaveAngulo = angulo !== 0 ? `|a${angulo}` : '';
-    const programa = `h|${codigo}${chavePapel}${chaveAngulo}`;
-    const b = para(`h|${codigo}|${color}|${alpha}${chavePapel}${chaveAngulo}`, color, alpha, false, undefined, programa);
-    b.hatch = { kind, ...(papel ? { papel } : {}), ...(papel && fina ? { fina } : {}), ...(angulo !== 0 ? { angulo } : {}) };
+    const tamanho = f.hatch.tamanho;
+    const chaveTamanho = tamanho ? `|t${tamanho.larguraM}_${tamanho.alturaM}` : '';
+    const programa = `h|${codigo}${chavePapel}${chaveAngulo}${chaveTamanho}`;
+    const b = para(`h|${codigo}|${color}|${alpha}${chavePapel}${chaveAngulo}${chaveTamanho}`, color, alpha, false, undefined, programa);
+    b.hatch = { kind, ...(papel ? { papel } : {}), ...(papel && fina ? { fina } : {}), ...(angulo !== 0 ? { angulo } : {}), ...(tamanho ? { tamanho } : {}) };
     acrescentarMalha(b, m, zoomMin);
   }
 }
