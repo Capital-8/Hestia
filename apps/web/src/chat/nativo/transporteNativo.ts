@@ -214,7 +214,12 @@ export function criarTransporteNativo(opcoes: TransporteNativoOpcoes = {}): Chat
       res = await tentar(false);
     }
     if (res.rodada) return res.rodada;
-    const dica = comImagem ? ' (o provedor pode não aceitar imagens neste modelo)' : '';
+    const dica =
+      res.status === 401 || res.status === 403
+        ? ' — confira a chave em Arquivo ▸ Opções ▸ Inteligência artificial'
+        : comImagem
+          ? ' (o provedor pode não aceitar imagens neste modelo)'
+          : '';
     return {
       tipo: 'erro',
       mensagem: `o provedor recusou (HTTP ${res.status ?? 400}): ${res.message ?? 'erro desconhecido'}${dica}`,

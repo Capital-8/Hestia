@@ -376,11 +376,42 @@ async fn chave_valida_openrouter(client: &Client, base: &str, chave: &str) -> bo
     matches!(resp, Ok(r) if r.status().is_success())
 }
 
+/// Frase para quando o pedido nem chega ao provedor (sem internet, DNS, proxy, endereço errado).
+/// Só cita o host: nada do erro original entra na mensagem.
+#[must_use]
+pub fn mensagem_rede(base: &str, esgotou: bool) -> String {
+    let destino = Url::parse(base.trim())
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_owned))
+        .unwrap_or_else(|| "endereço informado".to_owned());
+    if esgotou {
+        format!("o provedor ({destino}) não respondeu a tempo. Confira a internet e tente de novo.")
+    } else {
+        format!(
+            "sem conexão com o provedor ({destino}). Confira a internet (ou o endereço personalizado) e tente de novo."
+        )
+    }
+}
+
+/// Falha ao pedir a lista de modelos: nada respondeu (rede) ou o provedor respondeu recusando.
+enum FalhaLista {
+    Rede(String),
+    Provedor(String),
+}
+
+impl From<FalhaLista> for String {
+    fn from(falha: FalhaLista) -> Self {
+        match falha {
+            FalhaLista::Rede(m) | FalhaLista::Provedor(m) => m,
+        }
+    }
+}
+
 async fn listar_modelos_na_base(
     client: &Client,
     base: &str,
     chave: &str,
-) -> Result<Vec<IaModeloDto>, String> {
+) -> Result<Vec<IaModeloDto>, FalhaLista> {
     let url = format!("{}/models", base.trim_end_matches('/'));
     let mut req = client
         .get(url)
@@ -389,44 +420,41 @@ async fn listar_modelos_na_base(
     if !chave.is_empty() {
         req = req.bearer_auth(chave);
     }
-    let resp = req.send().await.map_err(|erro| {
-        if erro.is_timeout() {
-            format!(
-                "não foi possível listar os modelos: o provedor não respondeu em {}s",
-                TIMEOUT_MODELOS.as_secs()
-            )
-        } else {
-            format!(
-                "não foi possível listar os modelos: {}",
-                redigir(&erro.to_string(), chave)
-            )
-        }
-    })?;
+    let resp = req
+        .send()
+        .await
+        .map_err(|erro| FalhaLista::Rede(mensagem_rede(base, erro.is_timeout())))?;
     let status = resp.status();
     let texto = resp.text().await.unwrap_or_default();
     if !status.is_success() {
         let detalhe = extrair_erro_http(status.as_u16(), &texto, chave);
-        return Err(format!(
+        return Err(FalhaLista::Provedor(format!(
             "o provedor recusou a lista de modelos (HTTP {}): {detalhe}",
             status.as_u16()
-        ));
+        )));
     }
     let json: Value = serde_json::from_str(&texto).map_err(|_| {
-        "resposta inválida do provedor: JSON malformado na lista de modelos".to_owned()
+        FalhaLista::Provedor(
+            "resposta inválida do provedor: JSON malformado na lista de modelos".to_owned(),
+        )
     })?;
-    normalizar_modelos(&json)
+    normalizar_modelos(&json).map_err(FalhaLista::Provedor)
 }
 
 async fn detectar_provedor(client: &Client, chave: &str) -> Result<IaModelosRes, String> {
     if chave.trim().is_empty() {
         return Err("cole a chave da IA para detectar o provedor".to_owned());
     }
+    // Sem nenhuma resposta, o problema é a rede, não a chave.
+    let mut algum_respondeu = false;
     for candidato in ordem_de_tentativa(chave) {
         if candidato.verifica_por_key && !chave_valida_openrouter(client, candidato.base, chave).await
         {
             continue;
         }
-        if let Ok(models) = listar_modelos_na_base(client, candidato.base, chave).await {
+        let lista = listar_modelos_na_base(client, candidato.base, chave).await;
+        algum_respondeu |= !matches!(lista, Err(FalhaLista::Rede(_)));
+        if let Ok(models) = lista {
             if models.is_empty() {
                 continue;
             }
@@ -443,6 +471,11 @@ async fn detectar_provedor(client: &Client, chave: &str) -> Result<IaModelosRes,
                 provider: Some(candidato.label.to_owned()),
             });
         }
+    }
+    if !algum_respondeu {
+        return Err(
+            "sem conexão com os provedores de IA. Confira a internet e tente de novo.".to_owned(),
+        );
     }
     Err(
         "não reconheci essa chave em nenhum provedor conhecido (OpenCode, OpenRouter, OpenAI, \
@@ -636,7 +669,7 @@ async fn executar_stream(
                 &app,
                 IaStreamEvento::Error {
                     stream_id: stream_id.clone(),
-                    message: redigir(&erro.to_string(), chave_str),
+                    message: mensagem_rede(&base, erro.is_timeout()),
                 },
             );
             limpar_stream_se_mesma_geracao(&stream_id, geracao);
@@ -682,12 +715,13 @@ async fn executar_stream(
                 }
             }
             Ok(None) => break,
-            Err(erro) => {
+            Err(_) => {
                 emitir_stream(
                     &app,
                     IaStreamEvento::Error {
                         stream_id: stream_id.clone(),
-                        message: redigir(&erro.to_string(), chave_str),
+                        message: "a conexão com o provedor caiu no meio da resposta. Tente de novo."
+                            .to_owned(),
                     },
                 );
                 limpar_stream_se_mesma_geracao(&stream_id, geracao);
@@ -830,6 +864,14 @@ mod tests {
             provedor_da_base("https://openrouter.ai/api/v1/").map(|p| p.id),
             Some("openrouter")
         );
+    }
+
+    #[test]
+    fn mensagem_de_rede_cita_so_o_host() {
+        let msg = mensagem_rede("https://opencode.ai/zen/go/v1", false);
+        assert!(msg.starts_with("sem conexão com o provedor (opencode.ai)"));
+        assert!(!msg.contains("/zen/go"));
+        assert!(mensagem_rede("https://api.openai.com/v1", true).contains("não respondeu a tempo"));
     }
 
     #[test]

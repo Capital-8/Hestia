@@ -62,6 +62,8 @@ export function OpcoesIA(): ReactElement {
   const conectado = desktop ? modoNativo : client.status === 'ready';
   const ocupado = client.status === 'connecting' || client.status === 'pairing';
   const testando = infoLoading || buscando;
+  // No programa instalado o chat é nativo mesmo sem chave: sem ela, não dizer "Conectado".
+  const semChave = desktop && conectado && info !== null && !info.configured;
   const erroDe = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
   useEffect(() => {
@@ -103,9 +105,9 @@ export function OpcoesIA(): ReactElement {
     <section className="ia-opcoes" aria-label={t('ia_opcoes_titulo')}>
       <h4 className="ia-opcoes-titulo">{t('ia_opcoes_titulo')}</h4>
       <div className="ia-opcoes-cab">
-        <span className={`ia-opcoes-badge${conectado ? ' on' : ''}`}>{t('ia_opcoes_estado')}</span>
+        <span className={`ia-opcoes-badge${conectado && !semChave ? ' on' : ''}`}>{t('ia_opcoes_estado')}</span>
         <span className="ia-opcoes-estado-texto">
-          {conectado ? t('ia_opcoes_conectado') : t('ia_opcoes_desconectado')}
+          {semChave ? t('ia_opcoes_sem_chave') : conectado ? t('ia_opcoes_conectado') : t('ia_opcoes_desconectado')}
         </span>
         <div className="ia-opcoes-acoes">
           <Botao variante="small" disabled={!conectado || testando} onClick={testar}>
