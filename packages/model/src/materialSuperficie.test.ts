@@ -62,10 +62,10 @@ describe('superficiePadraoDoMaterial', () => {
   });
 
   it('categorias explícitas do catálogo e materiais do usuário seguem a tabela', () => {
-    expect(superficiePadraoDoMaterial({ ...BASE, category: 'wood' })).toMatchObject({ padrao: 'horizontal' });
+    expect(superficiePadraoDoMaterial({ ...BASE, category: 'wood' })).toMatchObject({ padrao: 'planks' });
     expect(superficiePadraoDoMaterial({ ...BASE, category: 'stone' })).toMatchObject({ padrao: 'stone' });
     expect(superficiePadraoDoMaterial({ ...BASE, category: 'brick' })).toMatchObject({ padrao: 'exposedBrick' });
-    expect(superficiePadraoDoMaterial({ ...BASE, category: 'ceramic' })).toMatchObject({ padrao: 'cross' });
+    expect(superficiePadraoDoMaterial({ ...BASE, category: 'ceramic' })).toMatchObject({ padrao: 'tileGrid' });
     expect(superficiePadraoDoMaterial({ ...BASE, category: 'metal' })).toEqual({ padrao: 'none' });
     expect(superficiePadraoDoMaterial({ ...BASE, category: 'glass' })).toEqual({ padrao: 'none' });
     expect(superficiePadraoDoMaterial({ ...BASE, category: 'fabric' })).toEqual({ padrao: 'none' });
@@ -79,19 +79,19 @@ describe('superficiePadraoDoMaterial', () => {
     const porId = new Map(materials('pt').map((m) => [m.id, m]));
     for (const id of ['mat_madeira', 'mat_piso_madeira', 'mat_carvalho_claro', 'mat_piso_vinilico', 'mat_pvc_amadeirado']) {
       const r = superficiePadraoDoMaterial(porId.get(id)!);
-      expect(r.padrao, id).toBe('horizontal');
+      expect(r.padrao, id).toBe('planks');
       expect(r.padrao, id).not.toBe('timber');
       expect(r.tamanho!.larguraM, id).toBeGreaterThan(0);
       expect(r.tamanho!.alturaM, id).toBeGreaterThan(0);
     }
-    expect(superficiePadraoDoMaterial(porId.get('mat_madeira')!)).toEqual({ padrao: 'horizontal', tamanho: { larguraM: 0.15, alturaM: 1.2 } });
+    expect(superficiePadraoDoMaterial(porId.get('mat_madeira')!)).toEqual({ padrao: 'planks', tamanho: { larguraM: 0.15, alturaM: 1.2 } });
   });
 
   it('porcelanato/cerâmica, tijolo/bloco, pedra, telha, grama, brita, areia e água têm padrão próprio', () => {
     const porId = new Map(todosOsMateriais().map((m) => [m.id, m]));
     for (const id of ['mat_ceramica', 'mat_porcelanato', 'mat_ceramica_revestimento']) {
       const r = superficiePadraoDoMaterial(porId.get(id)!);
-      expect(r.padrao, id).toBe('cross');
+      expect(r.padrao, id).toBe('tileGrid');
       expect(r.tamanho!.larguraM, id).toBeGreaterThan(0);
       expect(r.tamanho!.alturaM, id).toBeGreaterThan(0);
     }
@@ -129,7 +129,7 @@ describe('superficiePadraoDoMaterial', () => {
   it('materialEfetivo devolve o tamanho e escolha explícita em graficos.superficie vence', () => {
     const madeira = DEFAULT_MATERIALS.find((m) => m.id === 'mat_madeira')!;
     const ef = materialEfetivo(madeira);
-    expect(ef.superficie.primeiroPlano).toEqual({ padrao: 'horizontal', cor: undefined, tamanho: { larguraM: 0.15, alturaM: 1.2 } });
+    expect(ef.superficie.primeiroPlano).toEqual({ padrao: 'planks', cor: undefined, tamanho: { larguraM: 0.15, alturaM: 1.2 } });
     expect(ef.corte.primeiroPlano.padrao).toBe('timber');
 
     const explicito = normalizarMaterial({
@@ -177,7 +177,7 @@ describe('projeto salvo sem graficos', () => {
     expect(aberto.materials.mat_madeira!.graficos).toBeUndefined();
     for (const m of Object.values(aberto.materials)) expect(m.graficos).toBeUndefined();
     expect(materialEfetivo(aberto.materials.mat_madeira!).superficie.primeiroPlano).toEqual(antes);
-    expect(antes).toEqual({ padrao: 'horizontal', cor: undefined, tamanho: { larguraM: 0.15, alturaM: 1.2 } });
+    expect(antes).toEqual({ padrao: 'planks', cor: undefined, tamanho: { larguraM: 0.15, alturaM: 1.2 } });
   });
 
   it('repetidas consultas usam o cache do mesmo material (decisão O(1))', () => {

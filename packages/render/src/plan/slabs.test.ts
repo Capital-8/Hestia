@@ -73,8 +73,8 @@ describe('laje na planta (D1)', () => {
     s.exec({ type: 'addSlab', slab: makeSlab({ id: 's', typeId: 'ls_teste_hatch', levelId: 'lv_0', boundary: RECT }) });
     const p = s.project;
     expect(slabOps(p, 'medium', 10).fills[0]!.hatch).toBeUndefined();
-    expect(slabOps(p, 'medium', 100).fills[0]!.hatch?.kind).toBe('horizontal');
-    expect(slabOps(p, 'fine', 10).fills[0]!.hatch?.kind).toBe('horizontal');
+    expect(slabOps(p, 'medium', 100).fills[0]!.hatch?.kind).toBe('planks');
+    expect(slabOps(p, 'fine', 10).fills[0]!.hatch?.kind).toBe('planks');
     expect(slabOps(p, 'coarse', 100).fills[0]!.hatch).toBeUndefined();
   });
 
