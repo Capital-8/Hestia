@@ -407,6 +407,20 @@ describe('a janela e a barra do app dizem o mesmo', () => {
   }, 30000);
 });
 
+describe('o 3D cabe na caixa', () => {
+  it.each([[2, 24, 6], [3, 54, 30]] as const)('%i fases, %i posições: nenhum ponto de fio fora da caixa; o terra é verde e amarelo', (fases, modulosDIN, n) => {
+    montar(fases, modulosDIN, n);
+    ok(arrumarTrilhos(editor.store, 'qd'));
+    const c = quadro();
+    const v = vistaFrontalDaFiacao(editor.store.project, c);
+    const fora = v.fios.flatMap((f) => f.rota.pontos.filter(([x, y, z]) => x < 0 || x > v.L || y < 0 || y > v.P || z < 0 || z > v.A).map((q) => `${f.fio.de}>${f.fio.para} ${q.map(Math.round)}`));
+    expect(fora).toEqual([]);
+    const corpos = resolverComponente(editor.store.project, { ...c, values: { ...c.values, mostrarInterior: true } }).corpos ?? [];
+    const materiais = new Set(corpos.map((k) => (k as { material?: string }).material));
+    expect(materiais.has('comp_fio_terra_verde_amarelo') && materiais.has('comp_barramento_terra_faixa_amarela')).toBe(true);
+  }, 30000);
+});
+
 describe('um número só por circuito', () => {
   it('o 3D, o desenho da fiação e o número do disjuntor concordam depois de arrumar e de trocar a ordem', () => {
     // Nomes sem algarismo e cadastro em ordem diferente da dos trilhos: o número não pode vir de nenhum dos dois.
