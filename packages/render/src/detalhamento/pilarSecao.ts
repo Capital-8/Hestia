@@ -107,7 +107,11 @@ export function desenharSecaoPilar(c: ContextoPilar, opts: OpcoesSecaoPilar = {}
     const folga = estriboPts ? distanciaAoCaminho(q, estriboPts) - p.m(0.14) : Infinity;
     const rs = Math.min(Math.max(r, p.m(E.simbolo.barraSecaoMinMm)), Math.max(folga, p.m(0.15)));
     if (vemDeBaixo) p.linha('forma', p.pontosArco(q, Math.max(rs - p.m(0.1), p.m(0.1)), 0, 360, 20), { closed: true, mm: 0.2, cor: p.paleta.barra });
-    else p.preencher(p.pontosArco(q, rs, 0, 360, 16).slice(0, 16), p.paleta.barra);
+    else {
+      const anelBarra = p.pontosArco(q, rs, 0, 360, 16).slice(0, 16);
+      p.preencher(anelBarra, p.paleta.barra);
+      p.linha('barra', anelBarra, { closed: true, mm: 0.18, cor: p.paleta.texto });
+    }
     const pos = numeroDe.get(b) ?? 0;
     const chave = `${pos}|${b.barra.bitolaMm}|${vemDeBaixo ? 1 : 0}`;
     const it = itens.get(chave);
@@ -129,11 +133,11 @@ export function desenharSecaoPilar(c: ContextoPilar, opts: OpcoesSecaoPilar = {}
     const xs = maxU + p.m(5);
     const ym = (minV + maxV) / 2;
     p.linha('simbolo-corte', [{ x: xs, y: ym + t * 0.7 }, { x: xs - t, y: ym }, { x: xs, y: ym - t * 0.7 }], { closed: true });
-    p.textoVertical(xs + p.m(3.4), ym, tx(lang, 'vistaH'), { fontMm: E.texto.notaMm });
+    p.textoVertical(xs + p.m(3.4), ym, tx(lang, 'vistaB'), { fontMm: E.texto.notaMm });
     const xm = (minU + maxU) / 2;
     const yb = minV - p.m(4);
     p.linha('simbolo-corte', [{ x: xm - t * 0.7, y: yb }, { x: xm, y: yb + t }, { x: xm + t * 0.7, y: yb }], { closed: true });
-    p.texto({ x: xm, y: yb - p.m(E.texto.notaMm + 0.8) }, tx(lang, 'vistaB'), { center: true, fontMm: E.texto.notaMm });
+    p.texto({ x: xm, y: yb - p.m(E.texto.notaMm + 0.8) }, tx(lang, 'vistaH'), { center: true, fontMm: E.texto.notaMm });
   }
   // Legendas abaixo da seção: um círculo (cheio = próprio, anel = vem de baixo) e `n Nx øbitola`.
   let yTxt = minV - p.m((opts.setasVista ? 9 : 4) + E.texto.corpoMm);

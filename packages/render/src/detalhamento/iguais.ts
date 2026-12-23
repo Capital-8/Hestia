@@ -166,10 +166,9 @@ const MARCAS_NO_TITULO = 6;
 
 /** Título de um desenho que vale para várias peças: "P3=P4=P5"; muitas peças viram "P3=P4=…=P19 (12x)". */
 export function tituloDeIguais(marca: string, iguais: readonly string[] | undefined): string {
-  const marcas = [marca, ...(iguais ?? [])];
+  const marcas = [...new Set([marca, ...(iguais ?? [])])].sort(compararMarcas);
   if (marcas.length <= MARCAS_NO_TITULO) return marcas.join('=');
-  const em = [...marcas].sort(compararMarcas);
-  return `${em[0]}=${em[1]}=…=${em[em.length - 1]} (${em.length}x)`;
+  return `${marcas[0]}=${marcas[1]}=…=${marcas[marcas.length - 1]} (${marcas.length}x)`;
 }
 
 /** Marcas das OUTRAS peças iguais à dada (vazio quando é única). */

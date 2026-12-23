@@ -154,6 +154,8 @@ function desenharCorteEscada(project: Project, stair: Stair, tipo: StairType, ma
         const sB = sA + t.tread;
         const zA = t.z0 + k * t.rise;
         const zB = zA + t.rise;
+        // Degrau é concreto (acima da laje inclinada), com o mesmo preenchimento cinza da laje.
+        p.preencher([{ x: sA, y: zA }, { x: sA, y: zB }, { x: sB, y: zB }], p.paleta.concreto);
         p.linha('contorno-concreto', [{ x: sA, y: zA }, { x: sA, y: zB }, { x: sB, y: zB }]);
       }
     } else {
@@ -200,9 +202,34 @@ function desenharCorteEscada(project: Project, stair: Stair, tipo: StairType, ma
     else porChave.set(k, [b]);
   }
   const cobrimento = 0.03;
+  const naZonaDoPatamar = (s: number): boolean => (!temPatamar && (s < -1e-9 || s > maxS + 1e-9));
   const faceZ = (s: number, face: ArmaduraBarra['face']): number => {
     const sup = superficieEm(s);
-    return face === 'superior' ? sup - cobrimento : sup - th + cobrimento;
+    const esp = naZonaDoPatamar(s) ? thLanding : th;
+    return face === 'superior' ? sup - cobrimento : sup - esp + cobrimento;
+  };
+  /** Caminho da barra longitudinal no corte: segue todos os pontos do modelo (dobra no patamar) e respeita a face. */
+  const caminhoLongitudinal = (pts: readonly { s: number; n: number; z: number }[], face: ArmaduraBarra['face']): Vec2[] => {
+    if (pts.length <= 2) {
+      const a0 = pts[0]!;
+      const b0 = pts[pts.length - 1]!;
+      return [{ x: a0.s, y: faceZ(a0.s, face) }, { x: b0.s, y: faceZ(b0.s, face) }];
+    }
+    const out: Vec2[] = [];
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const a = pts[i]!;
+      const b = pts[i + 1]!;
+      const patamar = (a.s < -1e-9 && b.s <= 1e-9) || (a.s >= maxS - 1e-9 && b.s > maxS + 1e-9);
+      const esp = patamar ? thLanding : th;
+      const zA = face === 'superior' ? a.z - cobrimento : a.z - esp + cobrimento;
+      const zB = face === 'superior' ? b.z - cobrimento : b.z - esp + cobrimento;
+      const pa = { x: a.s, y: zA };
+      const pb = { x: b.s, y: zB };
+      if (out.length === 0) out.push(pa);
+      else if (Math.hypot(out[out.length - 1]!.x - pa.x, out[out.length - 1]!.y - pa.y) > 1e-9) out.push(pa);
+      out.push(pb);
+    }
+    return out;
   };
   interface Alvo {
     texto: string;
@@ -234,14 +261,15 @@ function desenharCorteEscada(project: Project, stair: Stair, tipo: StairType, ma
         p.ponto({ x: sMeio, y: z }, b.raioM ?? b.bitolaMm / 2000, cor);
         if (!alvo) alvo = { x: sMeio, y: z };
       } else if (ds > 0.05) {
-        // Barra longitudinal: linha na face correspondente (superior ou inferior), evitando sobreposição repetida.
+        // Barra longitudinal: linha na face correspondente (superior ou inferior), seguindo a dobra do modelo.
         const chaveLinha = `${posicao.chave}|${face}|${sMin.toFixed(3)}|${sMax.toFixed(3)}`;
         if (vistas.has(chaveLinha)) continue;
         vistas.add(chaveLinha);
-        const a = { x: sMin, y: faceZ(sMin, face) };
-        const b2 = { x: sMax, y: faceZ(sMax, face) };
+        const caminho = caminhoLongitudinal(pts, face);
+        const a = caminho[0]!;
+        const b2 = caminho[caminho.length - 1]!;
         const papelLinha = ehEstribo ? 'estribo-corte' : face === 'superior' ? 'barra-negativa' : 'barra';
-        p.linha(papelLinha, [a, b2]);
+        p.linha(papelLinha, caminho);
         if (!alvo || Math.abs((sMin + sMax) / 2 - maxS / 2) < Math.abs((alvo.x - maxS / 2))) alvo = { x: (sMin + sMax) / 2, y: (a.y + b2.y) / 2 };
       }
     }
@@ -252,6 +280,26 @@ function desenharCorteEscada(project: Project, stair: Stair, tipo: StairType, ma
   // Cotas gerais e de nível.
   p.cotaH(-PLAT, maxS + PLAT, -p.m(10), textoCota(maxS), { abaixo: true });
   p.cotaV(0, z1 - z0, -PLAT - p.m(5), textoCota(z1 - z0), { lado: 'esq' });
+  // Cotas do degrau (piso e espelho), espessura da laje e comprimento dos patamares.
+  const runRef = tramos.find((t) => t.tipo === 'run');
+  if (runRef && runRef.risers > 0) {
+    const k = Math.floor(runRef.risers / 2);
+    const sA = runRef.s0 + k * runRef.tread;
+    const sB = sA + runRef.tread;
+    const zA = runRef.z0 + k * runRef.rise;
+    const zB = zA + runRef.rise;
+    p.cotaH(sA, sB, zB + p.m(4), textoCota(runRef.tread), { yRef: zB });
+    p.cotaV(zA, zB, sB + p.m(4), textoCota(runRef.rise), { xRef: sB });
+  }
+  {
+    const sMid = (runRef?.s0 ?? 0) + ((runRef?.s1 ?? maxS) - (runRef?.s0 ?? 0)) * 0.5;
+    const topoMeio = superficieEm(sMid);
+    p.cotaV(topoMeio - th, topoMeio, sMid + p.m(18), textoCota(th), { lado: 'dir' });
+  }
+  const patamaresDesenhados = temPatamar
+    ? tramos.filter((t) => t.tipo === 'landing').map((t) => ({ s0: t.s0, s1: t.s1, z: t.z0 }))
+    : [{ s0: -PLAT, s1: 0, z: 0 }, { s0: maxS, s1: maxS + PLAT, z: z1 - z0 }];
+  for (const q of patamaresDesenhados) p.cotaH(q.s0, q.s1, q.z + p.m(4), textoCota(q.s1 - q.s0), { yRef: q.z });
 
   // Legendas de patamar e apoio em posições livres, para não encobrir o desenho.
   if (!temPatamar) {
@@ -261,6 +309,11 @@ function desenharCorteEscada(project: Project, stair: Stair, tipo: StairType, ma
         { x: sx, y: sy },
         { x: sx - p.m(4), y: sy - p.m(4) },
         { x: sx + p.m(4), y: sy + p.m(4) },
+        { x: sx, y: sy - p.m(8) },
+        { x: sx - p.m(8), y: sy - p.m(4) },
+        { x: sx + p.m(8), y: sy - p.m(4) },
+        { x: sx - p.m(4), y: sy + p.m(4) },
+        { x: sx + p.m(4), y: sy - p.m(4) },
       ];
       p.textoEmLugar(txt, cands, { fontMm: E.texto.notaMm, center: true });
     }
@@ -271,6 +324,11 @@ function desenharCorteEscada(project: Project, stair: Stair, tipo: StairType, ma
       { x: a.x, y: a.y - p.m(3.2) },
       { x: a.x + a.s * p.m(5), y: a.y - p.m(1.8) },
       { x: a.x - a.s * p.m(5), y: a.y - p.m(1.8) },
+      { x: a.x, y: a.y - p.m(8) },
+      { x: a.x + a.s * p.m(9), y: a.y - p.m(4) },
+      { x: a.x - a.s * p.m(9), y: a.y - p.m(4) },
+      { x: a.x + a.s * p.m(5), y: a.y + p.m(2) },
+      { x: a.x - a.s * p.m(5), y: a.y + p.m(2) },
     ];
     p.textoEmLugar(txt, cands, { fontMm: E.texto.notaMm, center: true });
   }
