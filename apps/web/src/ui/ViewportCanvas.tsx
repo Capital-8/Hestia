@@ -504,6 +504,8 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     if (montagem.current.montados === 0) {
       shadersAquecidos.current = false;
       shadersAgendados.current = false;
+      // Posiciona a câmera antes do 1º pavimento para evitar rebuild de LOD após o `fit()` final.
+      if (!st.seen3d && !view3dViewIdAtivo(st)) m.enquadrarProjeto(p);
     }
     // Gancho de depuração (`?debug=1`): o e2e de perf espera `montados` chegar ao total de níveis. O autopreparo do
     // bench (`?bench=orbit`, WP-A0) observa o mesmo gancho para saber a hora de soltar os 300 quadros.

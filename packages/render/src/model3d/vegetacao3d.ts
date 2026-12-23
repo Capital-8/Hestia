@@ -84,6 +84,7 @@ export class Vegetacao3d {
   /** Provedor de mapas do app (o mesmo da cena 3D); sem ele ou enquanto carrega, vale a cor média da textura. */
   texturas: TexturasProvedor3D | null = null;
   private assinatura = '';
+  private baseAssinatura = '';
   private recursos: Array<{ dispose(): void }> = [];
   /** Contagem do último desenho: diagnóstico e testes. */
   instancias = 0;
@@ -93,18 +94,39 @@ export class Vegetacao3d {
     this.grupo.name = 'vegetacao';
   }
 
-  /** Reconstrói só se a vegetação (ou a versão das texturas) mudou. Devolve verdadeiro se refez. */
+  /** Reconstrói só se a vegetação mudou; quando só chegaram texturas novas, atualiza os mapas no lugar sem recriar malhas. */
   atualizar(p: Project, ocultos: ReadonlySet<Id>, visivel: boolean, versaoTexturas?: number): boolean {
     const base = visivel ? assinaturaVegetacao(p, ocultos) : '';
     const versao = versaoTexturas ?? this.texturas?.versao ?? 0;
     const ass = base ? `${base}@${versao}` : '';
     if (ass === this.assinatura) return false;
     this.assinatura = ass;
+    if (base && base === this.baseAssinatura) {
+      return this.aplicarTexturasNoLugar();
+    }
+    this.baseAssinatura = base;
     this.limpar();
     if (!base) return true;
     this.montarPlantas(p, ocultos);
     this.montarTrepadeiras(p, ocultos);
     return true;
+  }
+
+  private aplicarTexturasNoLugar(): boolean {
+    if (!this.texturas) return false;
+    let mudou = false;
+    for (const r of this.recursos) {
+      if (!(r instanceof THREE.MeshLambertMaterial)) continue;
+      const uri = r.userData?.textura as string | undefined;
+      if (!uri || r.map) continue;
+      const map = this.texturas.obter(uri)?.cor;
+      if (!map) continue;
+      r.map = map;
+      r.color.set('#ffffff');
+      r.needsUpdate = true;
+      mudou = true;
+    }
+    return mudou;
   }
 
   private materialDoSlot(sp: EspecieVegetacao, slot: SlotVegetacao): THREE.MeshLambertMaterial {
@@ -200,5 +222,6 @@ export class Vegetacao3d {
   dispose(): void {
     this.limpar();
     this.assinatura = '';
+    this.baseAssinatura = '';
   }
 }

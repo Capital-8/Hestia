@@ -20,6 +20,8 @@ export interface TexturasProvedor3D {
   obter(imagemId: string): MapasTextura3D | undefined;
   /** Sobe quando chega textura nova: entra na chave da cena para os materiais serem refeitos. */
   readonly versao: number;
+  /** Sobe apenas para texturas de arquitetura/materiais (exclui folhagens de vegetação, que atualizam no lugar). */
+  readonly versaoArquitetura?: number;
 }
 
 /** Parâmetros de mapeamento resolvidos (o que o shader recebe). */

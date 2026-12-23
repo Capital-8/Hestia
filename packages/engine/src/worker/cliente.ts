@@ -110,6 +110,13 @@ export class ClienteResolucao {
     }
   }
 
+  /** Cancela os pedidos pendentes de um único tipo (sem desligar o worker nem afetar outros consumidores compartilhados). */
+  cancelarPorTipo(tipo: TipoResolucao): void {
+    for (const p of [...this.pendentes.values()]) {
+      if (p.tipo === tipo) this.encerrarPedido(p.id, 'cancelado');
+    }
+  }
+
   /** Cancela todos os pedidos pendentes, sem desligar o worker. */
   cancelarTodos(): void {
     for (const pid of [...this.pendentes.keys()]) this.encerrarPedido(pid, 'cancelado');

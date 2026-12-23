@@ -76,6 +76,7 @@ export class LoteLinhasGpu {
 
   /** Ordena os segmentos pela ordem do projeto e corta a capacidade para o tamanho exato. */
   consolidar(ordem: readonly string[]): void {
+    if (this.cap === this.n && this.mesmaOrdem(ordem)) return;
     if (this.segmentos.size) {
       const novo = new Map<string, SegmentoLinha>();
       for (const id of ordem) {
@@ -102,6 +103,17 @@ export class LoteLinhasGpu {
     antiga.dispose();
     this.completo = true;
     this.sujo = true;
+  }
+
+  private mesmaOrdem(ordem: readonly string[]): boolean {
+    if (this.segmentos.size <= 1) return true;
+    const iter = this.segmentos.keys();
+    for (const id of ordem) {
+      if (!this.segmentos.has(id)) continue;
+      const prox = iter.next();
+      if (prox.done || prox.value !== id) return false;
+    }
+    return true;
   }
 
   finalizar(): boolean {

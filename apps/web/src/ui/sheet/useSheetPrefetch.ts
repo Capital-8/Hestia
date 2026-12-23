@@ -30,7 +30,7 @@ export function draggableViews(p: Project): SheetViewSource[] {
  */
 export function useSheetPrefetch(project: Project, sheet: Sheet | null): void {
   useEffect(() => {
-    if (!sheet) return;
+    if (!sheet || Object.keys(project.elements).length > 4000) return;
     let alive = true;
     let timer = 0;
     let last = performance.now();

@@ -8,7 +8,7 @@
  * - Na thread principal, `useVista3dAsync` devolve as partes em cache (ou `null` enquanto o worker roda)
  *   e dispara uma nova renderização ao receber a resposta, sem congelar nenhum quadro.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { garantirVista3dWasmUrl } from '@hestia/geom';
 import type { Project, SheetViewport } from '@hestia/model';
 import {
@@ -139,6 +139,24 @@ let proximoPedidoId = 1;
 const esperaPorId = new Map<number, (resp: RespostaVista3d) => void>();
 const cachePartes = new Map<string, ViewportParts>();
 const TETO_CACHE_PARTES = 16;
+const TEMPO_OCIOSO_WORKER_MS = 15_000;
+let timerOcioso: ReturnType<typeof setTimeout> | null = null;
+
+function cancelarTimerOcioso(): void {
+  if (timerOcioso !== null) {
+    clearTimeout(timerOcioso);
+    timerOcioso = null;
+  }
+}
+
+function agendarEncerramentoOcioso(): void {
+  cancelarTimerOcioso();
+  if (esperaPorId.size > 0 || !workerCompartilhado) return;
+  timerOcioso = setTimeout(() => {
+    timerOcioso = null;
+    if (esperaPorId.size === 0) encerrarVista3dWorker();
+  }, TEMPO_OCIOSO_WORKER_MS);
+}
 
 function urlDoWasm(): string | undefined {
   try {
@@ -159,6 +177,7 @@ function obterWorker(): Worker | null {
       const fn = esperaPorId.get(resp.id);
       esperaPorId.delete(resp.id);
       if (fn) fn(resp);
+      agendarEncerramentoOcioso();
     };
     w.onerror = () => {
       workerFalhou = true;
@@ -176,6 +195,7 @@ function obterWorker(): Worker | null {
 
 /** Encerra o worker de vista 3D e libera a memória do cache (útil ao trocar/fechar projeto ou poupar RAM no desktop). */
 export function encerrarVista3dWorker(): void {
+  cancelarTimerOcioso();
   if (workerCompartilhado) {
     try {
       workerCompartilhado.terminate();
@@ -263,12 +283,19 @@ export function useVista3dAsync(
         if (ativoRef.current) setRevisao((r) => r + 1);
       }
     });
+    cancelarTimerOcioso();
     w.postMessage(pedido);
     return () => {
       cancelado = true;
       esperaPorId.delete(id);
+      agendarEncerramentoOcioso();
     };
   }, [p, versao, chaveLista, faltando]);
+
+  const resolverVista3d = useCallback(
+    (vp: SheetViewport) => cachePartes.get(`${versao}|${chaveViewport3d(vp)}`) ?? null,
+    [versao, revisao],
+  );
 
   // Se não há Worker (ex.: testes/SSR) ou falhou, volta para o caminho síncrono original.
   if (typeof Worker === 'undefined' || workerFalhou) {
@@ -276,7 +303,7 @@ export function useVista3dAsync(
   }
 
   return {
-    resolverVista3d: (vp: SheetViewport) => cachePartes.get(`${versao}|${chaveViewport3d(vp)}`) ?? null,
+    resolverVista3d,
     pendente: faltando.length > 0,
   };
 }

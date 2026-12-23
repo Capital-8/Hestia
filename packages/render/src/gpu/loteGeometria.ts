@@ -205,6 +205,7 @@ export class LoteGeometriaGpu {
    * teriam folga de capacidade), embora a geometria fosse a mesma.
    */
   consolidar(ordem: readonly string[]): void {
+    if (this.capV === this.nV && this.capI === this.nI && this.mesmaOrdem(ordem)) return;
     this.reordenar(ordem);
     const totalV = this.nV;
     const totalI = this.nI;
@@ -245,6 +246,17 @@ export class LoteGeometriaGpu {
     antiga.dispose();
     this.completo = true;
     this.sujo = true;
+  }
+
+  private mesmaOrdem(ordem: readonly string[]): boolean {
+    if (this.segmentos.size <= 1) return true;
+    const iter = this.segmentos.keys();
+    for (const id of ordem) {
+      if (!this.segmentos.has(id)) continue;
+      const prox = iter.next();
+      if (prox.done || prox.value !== id) return false;
+    }
+    return true;
   }
 
   private reordenar(ordem: readonly string[]): void {

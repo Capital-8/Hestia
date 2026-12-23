@@ -196,7 +196,7 @@ export function liberarCenaVetorial(cena: CenaVetorial | null): void {
 export function construirVetoresVista3d(p: Project): VetoresDaCena | null {
   const vista = view3dOf(p);
   const projetoDeLinhas: Project = { ...p, view3d: { ...vista, style: 'hiddenLine', edges: true } };
-  const cena = new ModelScene();
+  const cena = new ModelScene({ semVegetacao: true });
   try {
     cena.update(projetoDeLinhas, p.levels.map((l) => resolveLevel(projetoDeLinhas, l.id)), { dark: false, edges: true, shadows: false });
     return cena.exportarVetores();

@@ -109,6 +109,11 @@ export class ResolucaoProgressiva {
     return this.versaoResolucao;
   }
 
+  /** Cliente de resolução compartilhado (evita abrir um segundo worker/Wasm e clonar o projeto inteiro). */
+  get clienteResolucao(): ClienteResolucao {
+    return this.cliente;
+  }
+
   /**
    * Abre um projeto: cancela o que restava do anterior e agenda o segundo plano. Devolve os níveis que devem ser
    * resolvidos já (o visível e o vizinho imediato), para o controller chamar `resolvido` neles.

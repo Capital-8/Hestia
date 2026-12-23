@@ -71,9 +71,11 @@ describe('regras puras de LOD dos componentes', () => {
     expect(usarLodSimples({ triangulos: 401, instanciasVisiveis: 100, pixels: 50, elegivel: false })).toBe(false);
   });
 
-  it('família elétrica, de preventivo e de quadro é elegível; arquitetura comum não', () => {
+  it('família MEP (elétrica, louças/hidrossanitário, preventivo e quadro) é elegível; arquitetura/marcenaria comum não', () => {
     const lampada = familiaDaBiblioteca('fam_lampada')!;
+    const vaso = familiaDaBiblioteca('fam_vaso_sanitario');
     expect(familiaElegivelLod(lampada, 'fam_lampada')).toBe(true);
+    expect(familiaElegivelLod(vaso ?? { categoria: 'loucas', disciplina: 'hidrossanitario' }, 'fam_vaso_sanitario')).toBe(true);
     expect(familiaElegivelLod(undefined, 'fam_inc_detector')).toBe(true);
     expect(familiaElegivelLod(undefined, 'fam_quadro_distribuicao')).toBe(true);
     expect(familiaElegivelLod(FAMILIA_ARMARIO, FAMILIA_ARMARIO.id)).toBe(false);
