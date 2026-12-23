@@ -388,7 +388,7 @@ function conteudoDaTabela(p: Project, view: ScheduleView, lang: Lang): PaperTabl
 function tituloComEscopo(p: Project, view: ScheduleView, titulo: string, lang: Lang): string {
   const pecas = (view.elementoIds ?? []).flatMap((id) => (p.elements[id] ? [p.elements[id]!] : []));
   if (pecas.length === 0) return titulo;
-  const grupos = new Set(pecas.map((e) => (e.kind === 'column' ? 'grupoPilares' : e.kind === 'beam' ? 'grupoVigas' : e.kind === 'slab' || e.kind === 'floor' ? 'grupoLajes' : 'grupoFundacao')));
+  const grupos = new Set(pecas.map((e) => (e.kind === 'column' ? 'grupoPilares' : e.kind === 'beam' ? 'grupoVigas' : e.kind === 'slab' || e.kind === 'floor' ? 'grupoLajes' : e.kind === 'stair' ? 'grupoEscadas' : 'grupoFundacao')));
   const niveis = new Set(pecas.map((e) => ('levelId' in e ? e.levelId : undefined)));
   const grupo = grupos.size === 1 ? tx(lang, [...grupos][0]!) : '';
   const nivel = niveis.size === 1 ? (p.levels.find((l) => l.id === [...niveis][0])?.name ?? '') : '';

@@ -63,11 +63,27 @@ describe('laje na planta (D1)', () => {
     expect(shaded.fills[0]!.color).toBe(CONCRETE);
   });
 
-  it('hachura do material estrutural só com zoom a partir de 40 px/m (médio); no fino, sempre; no grosseiro, nunca', () => {
-    expect(slabOps(slabProject(), 'medium', 10).fills[0]!.hatch).toBeUndefined();
-    expect(slabOps(slabProject(), 'medium', 100).fills[0]!.hatch?.kind).toBe('concrete');
-    expect(slabOps(slabProject(), 'fine', 10).fills[0]!.hatch?.kind).toBe('concrete');
-    expect(slabOps(slabProject(), 'coarse', 100).fills[0]!.hatch).toBeUndefined();
+  it('hachura do material estrutural com superfície só com zoom a partir de 40 px/m (médio); no fino, sempre; no grosseiro, nunca', () => {
+    const s = new ProjectStore(createEmptyProject());
+    const base = s.project.slabTypes.ls_mac15!;
+    s.exec({
+      type: 'upsertSlabType',
+      slabType: { ...base, id: 'ls_teste_hatch', layers: base.layers.map((l) => ({ ...l, materialId: 'mat_madeira' })) },
+    });
+    s.exec({ type: 'addSlab', slab: makeSlab({ id: 's', typeId: 'ls_teste_hatch', levelId: 'lv_0', boundary: RECT }) });
+    const p = s.project;
+    expect(slabOps(p, 'medium', 10).fills[0]!.hatch).toBeUndefined();
+    expect(slabOps(p, 'medium', 100).fills[0]!.hatch?.kind).toBe('horizontal');
+    expect(slabOps(p, 'fine', 10).fills[0]!.hatch?.kind).toBe('horizontal');
+    expect(slabOps(p, 'coarse', 100).fills[0]!.hatch).toBeUndefined();
+  });
+
+  it('laje de concreto sem piso: nenhuma hachura em planta em nenhum detalhe ou zoom', () => {
+    for (const detail of ['coarse', 'medium', 'fine'] as const) {
+      for (const zoom of [10, 100, 220]) {
+        expect(slabOps(slabProject(), detail, zoom).fills[0]!.hatch, `${detail} ${zoom}`).toBeUndefined();
+      }
+    }
   });
 
   it('grosseiro: só o preenchimento chapado, sem contorno nem seta', () => {

@@ -43,6 +43,8 @@ const PONTOS_PERMITIDOS_LAYERS = new Set([
   'packages/engine/src/critico/construtivo.ts',
   // Varredura das esquadrias (só testes): soma as camadas do tipo para conferir o volume removido pelo furo.
   'tests/helpers/varreduraFuro.ts',
+  // Falso positivo: soma camadas de tipos de laje, piso e forro; a espessura de parede já passa por wallThicknessOf.
+  'packages/engine/src/critico/construtivo.ts',
   // Núcleo do tipo de parede e o próprio tipo cortina (camada-sombra e validação).
   'packages/model/src/wallType.ts',
   'packages/model/src/wallCurtain.ts',

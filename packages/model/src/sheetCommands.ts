@@ -53,10 +53,10 @@ export function viewSourceBaseIssue(p: SourceProject, view: SheetViewSource, lan
   if (view.kind === 'areaPlan' && !(p.areaPlans ?? []).some((a) => a.id === view.planId)) return translate(lang, 'md_area_plan_missing');
   if (view.kind === 'section' && !p.views.some((v) => v.id === view.sectionId)) return translate(lang, 'md_cmd_section_missing');
   if (view.kind === 'armaduraDetail' && view.desenho !== undefined) {
-    // Composição do detalhamento: basta o elemento estrutural (inclusive laje) existir.
+    // Composição do detalhamento: basta o elemento estrutural (inclusive laje e escada) existir.
     const e = view.elementId !== undefined ? p.elements?.[view.elementId] : undefined;
     if (typeof view.desenho !== 'string' || view.desenho === '' || view.elementId === undefined) return translate(lang, 'md_cmd_armadura_detail_missing');
-    if (p.elements !== undefined && (!e || !['column', 'beam', 'footing', 'pile', 'slab'].includes(e.kind))) return translate(lang, 'md_cmd_armadura_detail_missing');
+    if (p.elements !== undefined && (!e || !['column', 'beam', 'footing', 'pile', 'slab', 'stair'].includes(e.kind))) return translate(lang, 'md_cmd_armadura_detail_missing');
   } else if (view.kind === 'armaduraDetail') {
     if (view.part !== undefined && !ehArmaduraDetailPart(view.part)) return translate(lang, 'md_cmd_armadura_detail_missing');
     if (view.elementKind !== undefined && !ehArmaduraDetailKind(view.elementKind)) return translate(lang, 'md_cmd_armadura_detail_missing');

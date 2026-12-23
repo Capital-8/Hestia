@@ -112,6 +112,10 @@ const categoryOf = (o: SectionOrigin, p: Project): GraphicsCategory => ownerOf(o
 
 const materialComponente = (id: Id): Material | undefined => MATERIAIS_DE_COMPONENTE[id] ?? (MAPA_ACABAMENTOS[id] ? materialDoAcabamento(MAPA_ACABAMENTOS[id]!) : undefined) ?? materialDoCatalogoUnico(id);
 
+/** Concreto e argamassa: o material só tem padrão no corte; na superfície vista ele fica liso. */
+const CONCRETO_IDS = new Set(['mat_concreto', 'mat_concreto_armado', 'mat_concreto_aparente', 'comp_concreto', 'mat_argamassa']);
+const padraoConcretoDeMaterial = (m: Material): boolean => CONCRETO_IDS.has(m.id) || ['concrete', 'concreto', 'argamassa', 'mortar'].includes((m.category ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase());
+
 /**
  * Lista de desenho do corte/elevação: x = distância ao longo da linha, y = cota. Os polígonos já são a parte visível
  * (linha oculta, no motor): aqui só se pinta. Segue a hierarquia de peso do Revit: o que é cortado leva hachura e
@@ -238,7 +242,9 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
     }
     silhouetteParts.push(b.polygons);
     const rotB = rotacaoDaCamadaDaOrigem(p, b);
-    const cpB = corPadraoSuperficie(p.materials[b.materialId] ?? materialComponente(b.materialId), { dark: input.dark, detail: 'medium', paint: pt, ...(rotB !== undefined ? { rotacaoCamada: rotB } : {}) });
+    const matB = p.materials[b.materialId] ?? materialComponente(b.materialId);
+    const cpB = corPadraoSuperficie(matB, { dark: input.dark, detail: 'medium', paint: pt, ...(rotB !== undefined ? { rotacaoCamada: rotB } : {}) }); if (matB && padraoConcretoDeMaterial(matB)) cpB.padrao = undefined;
+    // Superfície vista (além do plano): concreto/argamassa não recebem padrão de corte; o desenho do concreto é só onde o plano corta.
     const estB = estiloMepNoCorte(p, b.componentId, cpB.fundo, theme.ink, pt.color);
     if (!noFill) {
       const fade = 0.55 + 0.35 * (b.depth / maxDepth);
@@ -443,13 +449,8 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
       },
     }];
   });
-  const paintList: Paint[] = [
-    ...s.beyond.map((b): Paint => ({ depth: b.depth, cut: false, draw: () => drawBeyond(b) })),
-    ...s.openings.map((o): Paint => ({ depth: o.depth, cut: false, draw: () => drawOpening(o) })),
-    ...cutPaint,
-  ];
-  paintList.sort((x, y) => y.depth - x.depth || Number(x.cut) - Number(y.cut));
-  for (const item of paintList) item.draw();
+  const paintList: Paint[] = [...s.beyond.map((b): Paint => ({ depth: b.depth, cut: false, draw: () => drawBeyond(b) })), ...s.openings.map((o): Paint => ({ depth: o.depth, cut: false, draw: () => drawOpening(o) })), ...cutPaint];
+  paintList.sort((x, y) => y.depth - x.depth || Number(x.cut) - Number(y.cut)); for (const item of paintList) item.draw();
   // Telhado visto de fora (ver `roofDrawingsOf`): preenchimentos, silhueta e uma linha por divisa, no peso por proximidade.
   for (const rd of roofDrawingsOf(roofItems, s.roofEdges)) {
     const sample = rd.fills[0]?.sample ?? roofItems.find((x) => x.roofId === rd.roofId)!;
@@ -459,7 +460,8 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
     if (!noFill) {
       for (const f of rd.fills) {
         const rotF = rotacaoDaCamadaDaOrigem(p, f.sample);
-        const cpF = corPadraoSuperficie(p.materials[f.materialId], { dark: input.dark, detail: 'medium', paint: pt, ...(rotF !== undefined ? { rotacaoCamada: rotF } : {}) });
+        const matF = p.materials[f.materialId];
+        const cpF = corPadraoSuperficie(matF, { dark: input.dark, detail: 'medium', paint: pt, ...(rotF !== undefined ? { rotacaoCamada: rotF } : {}) }); if (matF && padraoConcretoDeMaterial(matF)) cpF.padrao = undefined;
         const base = pt.color ?? cpF.fundo;
         const fade = 0.55 + 0.35 * (f.sample.depth / maxDepth);
         const color = pt.visual === 'shaded' ? base : mix(mix(base, paper, 0.55), paper, fade * 0.35);
