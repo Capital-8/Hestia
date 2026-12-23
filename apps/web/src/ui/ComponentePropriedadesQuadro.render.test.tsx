@@ -30,7 +30,7 @@ describe('painel Montagem interna do quadro', () => {
     useI18n.setState({ lang: 'pt' });
     const { familia, componente } = projetoCom({ mostrarInterior: true, modulosDIN: 12 }, MODULOS);
     const html = renderToStaticMarkup(createElement(ComponentePropriedadesQuadro, { familia, components: [componente] }));
-    for (const texto of ['Montagem interna', 'Nome', 'QD 1', 'Montar quadro', 'a resolver', 'Ver ligações']) {
+    for (const texto of ['Montagem interna', 'Nome', 'QD 1', 'Montar quadro', 'A resolver', 'Ver ligações']) {
       expect(html, texto).toContain(texto);
     }
     for (const fora of ['Adicionar módulo', 'Catálogo de módulos', 'Barramentos', 'data-vista-montagem']) {

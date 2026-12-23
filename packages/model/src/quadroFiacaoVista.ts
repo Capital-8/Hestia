@@ -45,6 +45,7 @@ import {
 import { pontosDasEntradasDeEletroduto } from './quadroGeometria.ts';
 import { pontasFisicasDaFiacao, type TocoDoQuadro } from './quadroFiacaoPontas.ts';
 import { anilhasDaFiacao, circuitoDoFio, rotulosDosCircuitosDoQuadro, type AnilhaDoFio } from './quadroFiacaoRotulos.ts';
+import { numeracaoDosCircuitos } from './quadroMontarPente.ts';
 
 /*
  * Leitura agregada da fiação física do quadro (ficha elet-quadro-fiacao): monta obstáculos/terminais, chama o roteador
@@ -524,7 +525,7 @@ export function vistaFrontalDaFiacao(p: Pick<Project, 'componentFamilies' | 'cir
     const nome = m.circuitoId === undefined ? undefined : p.circuitosEletricos?.[m.circuitoId]?.nome;
     if (nome !== undefined) nomes[m.circuitoId!] = nome;
   }
-  const numeros = rotulosDosCircuitosDoQuadro(c, nomes);
+  const numeros = rotulosDosCircuitosDoQuadro(c, Object.fromEntries([...numeracaoDosCircuitos(p, c)].map(([id, n]) => [id, String(n)])));
   return {
     tocos: res.tocos.map((t) => ({ ...t, texto: t.circuitos.map((id) => numeros[id] ?? '').filter(Boolean).join(' ') })),
     anilhas: anilhasDaFiacao(res, c, numeros),

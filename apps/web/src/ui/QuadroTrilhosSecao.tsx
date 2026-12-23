@@ -107,7 +107,7 @@ export function QuadroTrilhosSecao({ projeto, componente, selecionadoId = null, 
               <li className="qp-item qtr-item" key={tr.id} data-trilho-id={tr.id}>
                 <div className="qp-item-txt">
                   <span className="qp-item-nome">{nome}</span>
-                  <span className="qp-item-meta">{tr.id} · {rotuloTipoTrilho(t, tr.tipo)} · {tr.comprimentoModulos} {t('qtr_slot').toLowerCase()}</span>
+                  <span className="qp-item-meta">{tr.id} · {rotuloTipoTrilho(t, tr.tipo)} · {t('qtr_modulos_trilho', { n: tr.comprimentoModulos })}</span>
                 </div>
                 <div className="qp-item-acoes">
                   <Botao variante="small" onClick={() => { const l = limitesDoTrilho(tr.id); executar(moverTrilhoDoQuadro(editor.store, componente.id, tr.id, Math.min(l.max, tr.z + 5))); }}>{t('qtr_subir_trilho')}</Botao>

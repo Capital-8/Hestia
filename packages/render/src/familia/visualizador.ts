@@ -761,7 +761,12 @@ export class VisualizadorFamilia {
   vistaAjustada(nome: 'iso' | 'frente'): void {
     if (this.destruido) return;
     this.ajustada = nome;
-    const centro = posicionarVistaAjustada(this.cameraVista, this.pecas, nome);
+    // Só o que está desenhado: peças escondidas (substituídas pelos corpos) e o que não é malha não contam.
+    const caixa = new THREE.Box3();
+    this.raiz.updateMatrixWorld(true);
+    for (const visual of this.visuais) if (visual.mesh.visible && !visual.peca.vazio) caixa.expandByObject(visual.mesh);
+    if (this.corposCena.temMalha()) caixa.expandByObject(this.corposCena.grupo);
+    const centro = posicionarVistaAjustada(this.cameraVista, caixa, nome);
     if (!centro) return;
     this.controles.target.copy(centro);
     this.controles.update();

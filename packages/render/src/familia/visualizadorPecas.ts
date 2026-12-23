@@ -374,13 +374,7 @@ export function aplicarSelecaoNasVisuais(
  * Câmera na direção pedida, na menor distância em que a caixa das peças cabe inteira (com 6 % de folga). Diferente do
  * enquadramento pela esfera, não desperdiça tela numa peça alta ou estreita.
  */
-export function posicionarVistaAjustada(camera: THREE.PerspectiveCamera, pecas: readonly PecaResolvida[], nome: keyof typeof DIRECOES_DE_VISTA): THREE.Vector3 | null {
-  const caixa = new THREE.Box3();
-  for (const p of pecas) {
-    if (p.vazio) continue;
-    caixa.expandByPoint(new THREE.Vector3(...p.origem));
-    caixa.expandByPoint(new THREE.Vector3(p.origem[0] + p.extensao[0], p.origem[1] + p.extensao[1], p.origem[2] + p.extensao[2]));
-  }
+export function posicionarVistaAjustada(camera: THREE.PerspectiveCamera, caixa: THREE.Box3, nome: keyof typeof DIRECOES_DE_VISTA): THREE.Vector3 | null {
   if (caixa.isEmpty()) return null;
   const centro = caixa.getCenter(new THREE.Vector3());
   const direcao = DIRECOES_DE_VISTA[nome].clone().normalize();

@@ -7,7 +7,7 @@ import { chegadaDoQuadro, PONTOS_FASE_CHEGADA } from './quadroChegada.ts';
 import { capacidadeDoBorne, condutoresNoBorne, contextoDeCapacidade, SECAO_DO_PROTETOR, secaoSomadaNoBorne } from './quadroMontarCapacidade.ts';
 import { pontosAlimentados } from './quadroMontarAlimentacao.ts';
 import { necessidadesDoQuadro } from './quadroMontarLigacao.ts';
-import { drDoModuloQuadro, ehDiferencial, ehEloDePente, fasesPorPosicao } from './quadroMontarPente.ts';
+import { drDoModuloQuadro, ehDiferencial, ehEloDePente, fasesPorPosicao, numeracaoDosCircuitos } from './quadroMontarPente.ts';
 
 /*
  * "Ligar o que falta": só acrescenta, nunca apaga nem troca o que a pessoa ligou. Disjuntores vizinhos da mesma fonte
@@ -306,6 +306,34 @@ export function ligarOQueFaltaQuadro(p: ProjetoQuadro, original: Component): Res
       alimentados = pontosAlimentados(pontos, fases, feitas);
       mudou = true;
       break;
+    }
+  }
+  // Neutro e terra dos circuitos ocupam as barras na ordem do número do circuito, para o par ser achado na obra.
+  const numeros = numeracaoDosCircuitos(p, c);
+  const grupos = new Map<string, { nova: LigacaoInternaQuadro; ponta: 'origem' | 'destino'; ordem: number }[]>();
+  for (const nova of novas) {
+    for (const ponta of ['origem', 'destino'] as const) {
+      const barraId = TERMINAL_DE_BARRA.exec(nova[ponta])?.[1];
+      const outro = porId.get(nova[ponta === 'origem' ? 'destino' : 'origem']);
+      const barra = barraId === undefined ? undefined : barras.get(barraId);
+      // O neutro e o terra de um circuito chegam na barra pelo borne do disjuntor dele ou pela própria saída.
+      const m = outro && moduloDe(outro);
+      const circuitoId = outro?.circuitoId ?? (m && !ehDiferencial(m.tipo) && m.tipo !== 'DPS' ? m.circuitoId : undefined);
+      if (!barra || circuitoId === undefined) continue;
+      const chave = `${barra.funcao}:${barra.origemDrId ?? ''}`;
+      (grupos.get(chave) ?? grupos.set(chave, []).get(chave)!).push({ nova, ponta, ordem: numeros.get(circuitoId) ?? Infinity });
+    }
+  }
+  for (const grupo of grupos.values()) {
+    const meus = new Set(grupo.map((x) => x.nova[x.ponta]));
+    const ocupados = new Set(feitas.flatMap((l) => [l.origem, l.destino]).filter((id) => !meus.has(id)));
+    const primeira = TERMINAL_DE_BARRA.exec(grupo[0]!.nova[grupo[0]!.ponta])![1]!;
+    const vagas = irmas(primeira).sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }))
+      .flatMap((b) => Array.from({ length: b.terminais }, (_, i) => `bus_${b.id}_t${i + 1}`))
+      .filter((id) => !ocupados.has(id));
+    for (const x of [...grupo].sort((a, b) => a.ordem - b.ordem)) {
+      const i = vagas.findIndex((id) => { const pt = porId.get(id); return !pt || x.nova.secaoMm2 <= secaoMaximaDoBorne(pt, undefined); });
+      if (i >= 0) x.nova[x.ponta] = vagas.splice(i, 1)[0]!;
     }
   }
   return { ligacoes: [...atuais.filter((l) => !removidas.includes(l.id)), ...novas], novas, semSolucao: semCaminho(), modulos, barrasPedidas, removidas };

@@ -121,6 +121,7 @@ export function novoModuloDoCatalogo(catalogoId: string, id: string, opcoes: Par
   if (opcoes.circuitoId !== undefined) base.circuitoId = opcoes.circuitoId;
   if (opcoes.circuitosIds !== undefined) base.circuitosIds = [...opcoes.circuitosIds];
   if (opcoes.fase !== undefined) base.fase = opcoes.fase;
+  if (opcoes.poloNeutro !== undefined) base.poloNeutro = opcoes.poloNeutro;
   if (opcoes.rotulo !== undefined) base.rotulo = opcoes.rotulo;
   if (opcoes.trilho !== undefined) base.trilho = opcoes.trilho;
   if (opcoes.slot !== undefined) base.slot = opcoes.slot;

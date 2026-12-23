@@ -63,9 +63,9 @@ describe('painel do quadro: seletor de tamanho acompanha caixa, trilhos e capaci
     editor.load(store.project, 'quadro-capacidade.hestia.json');
     useI18n.setState({ lang: 'pt' });
     const html = renderToStaticMarkup(createElement(JanelaMontarQuadro, { quadroId: c.id, onFechar: () => undefined }));
-    expect(html).toContain('Capacidade física: 24 posição(ões) DIN · 2 fileira(s) de 12 posição(ões)');
+    expect(html).toContain('Capacidade física (posições DIN): 24 · fileiras: 2 · posições por fileira: 12');
     expect(html).not.toContain('trilho 1 não cabe');
-    expect(html).not.toContain('Capacidade física: 15 posição(ões)');
+    expect(html).not.toContain('Capacidade física (posições DIN): 15');
   });
 
   it('os 12 módulos pedidos entram no quadro de 24 DIN (antes só 5 entravam)', () => {

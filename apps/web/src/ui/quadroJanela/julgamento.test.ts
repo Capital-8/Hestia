@@ -20,6 +20,7 @@ import {
   type Familia,
   type LigacaoInternaQuadro,
 } from '@hestia/model';
+import { resolverComponente } from '@hestia/engine';
 import { editor } from '../../editor/controller.ts';
 import { aplicarValorDeParametro } from '../componentPropAcoes.ts';
 import { arrumarTrilhos, colocarCircuito, colocarPeca, dimensionamentoDoQuadro, gravarChegada, ligarFaltantes, removerPeca } from './acoes.ts';
@@ -164,6 +165,42 @@ function neutrosForaDaBarra(): string[] {
 }
 
 describe.each(CASOS)('quadro de %i fase(s), %i posições', (fases, modulosDIN, n) => {
+  it('o protetor nasce com o polo de neutro, ligado na barra geral, e as barras seguem a ordem dos circuitos', () => {
+    montar(fases, modulosDIN, n);
+    const c = quadro();
+    const pontos = pontosDoQuadro();
+    const dps = c.modulos!.find((m) => m.tipo === 'DPS')!;
+    expect(dps.poloNeutro).toBe(true);
+    expect(dps.polos).toBe(fases + 1);
+    const barraDoDps = c.ligacoesQuadro!.flatMap((l) => {
+      const [a, b] = [pontos.get(l.origem)!, pontos.get(l.destino)!];
+      const par = a.moduloId === dps.id && a.funcao === 'neutro' ? b : b.moduloId === dps.id && b.funcao === 'neutro' ? a : undefined;
+      return par?.barramentoId ? [barramentosDoQuadro(c).find((x) => x.id === par.barramentoId)!] : [];
+    });
+    expect(barraDoDps).toHaveLength(1);
+    expect(barraDoDps[0]!.origemDrId).toBeUndefined();
+    expect(conferir().map((x) => x.codigo)).not.toContain('dps_sem_neutro');
+    const numeros = numeracaoDosCircuitos(editor.store.project, c);
+    const porBarra = new Map<string, { barra: string; terminal: number; circuito: number }[]>();
+    for (const l of c.ligacoesQuadro!) {
+      for (const [barra, outro] of [[l.origem, l.destino], [l.destino, l.origem]] as const) {
+        const m = /^bus_(.+)_t(\d+)$/.exec(barra);
+        const ponta = pontos.get(outro)!;
+        const modulo = c.modulos!.find((q) => q.id === ponta.moduloId);
+        const circuitoId = ponta.circuitoId ?? (modulo && !/^(DR|DPS)/.test(modulo.tipo) ? modulo.circuitoId : undefined);
+        if (m && circuitoId) (porBarra.get(m[1]!) ?? porBarra.set(m[1]!, []).get(m[1]!)!).push({ barra: m[1]!, terminal: Number(m[2]), circuito: numeros.get(circuitoId)! });
+      }
+    }
+    expect(porBarra.size).toBeGreaterThan(0);
+    for (const usos of porBarra.values()) {
+      const naOrdemDosBornes = [...usos].sort((a, b) => a.terminal - b.terminal).map((x) => x.circuito);
+      expect(naOrdemDosBornes).toEqual([...naOrdemDosBornes].sort((a, b) => a - b));
+      // Sem saltos: entre o primeiro e o último borne dos circuitos não sobra parafuso vazio.
+      const bornes = usos.map((x) => x.terminal);
+      for (let t = Math.min(...bornes); t <= Math.max(...bornes); t += 1) expect(apertos().has(`bus_${usos[0]!.barra}_t${t}`), `${usos[0]!.barra} t${t}`).toBe(true);
+    }
+  });
+
   it('liga sem erro, sem vários fios num borne, com pente na fase da posição e o neutro na barra certa', () => {
     montar(fases, modulosDIN, n);
     expect(erros()).toEqual([]);
@@ -356,4 +393,34 @@ describe('o que a pessoa lê', () => {
     expect(c.ligacoesQuadro!.some((l) => l.origem === 'entrada_geral_terra' && l.destino.endsWith('_entrada'))).toBe(true);
     expect(c.ligacoesQuadro!.some((l) => l.origem === 'entrada_geral_terra' && l.destino === 'terra_carcaca')).toBe(false);
   }, 120_000);
+});
+
+describe('um número só por circuito', () => {
+  it('o 3D, o desenho da fiação e o número do disjuntor concordam depois de arrumar e de trocar a ordem', () => {
+    // Nomes sem algarismo e cadastro em ordem diferente da dos trilhos: o número não pode vir de nenhum dos dois.
+    const circuitos = circuitosDe(2, 6);
+    Object.values(circuitos).forEach((x, i) => { x.nome = NOMES[i]!; });
+    carregar(24, circuitos);
+    chegada(2);
+    for (const peca of ['geral', 'dps-1p', 'dr-2p']) ok(colocarPeca(editor.store, 'qd', peca));
+    for (const i of [4, 2, 6, 1, 5, 3]) ok(colocarCircuito(editor.store, 'qd', `c${i}`));
+    const confere = (): void => {
+      const c = quadro();
+      const esperado = Object.fromEntries([...numeracaoDosCircuitos(editor.store.project, c)].map(([id, n]) => [id, String(n)]));
+      const vista = vistaFrontalDaFiacao(editor.store.project, c);
+      expect(vista.anilhas.length).toBeGreaterThan(0);
+      for (const a of vista.anilhas) expect(a.texto, a.circuitoId).toBe(esperado[a.circuitoId]);
+      const comPortaAberta = { ...c, values: { ...c.values, mostrarInterior: true } };
+      const corpos = resolverComponente(editor.store.project, comPortaAberta).corpos ?? [];
+      expect(corpos.map((k) => `${k.id} ${(k as { nome?: string }).nome ?? ''}`).join('; ')).toMatch(/fiacao|circuitos/i);
+    };
+    ok(ligarFaltantes(editor.store, 'qd'));
+    ok(arrumarTrilhos(editor.store, 'qd'));
+    confere();
+    ok(removerPeca(editor.store, 'qd', quadro().modulos!.find((m) => m.circuitoId === 'c4' && !/^DR/.test(m.tipo))!.id));
+    ok(colocarCircuito(editor.store, 'qd', 'c4'));
+    ok(ligarFaltantes(editor.store, 'qd'));
+    ok(arrumarTrilhos(editor.store, 'qd'));
+    confere();
+  }, 30000);
 });

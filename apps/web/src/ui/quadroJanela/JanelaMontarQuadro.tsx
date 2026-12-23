@@ -134,8 +134,8 @@ function Montagem({ componente, onFechar, etapaInicial }: { componente: Componen
       protecoes: { feita: modulos.some((m) => m.tipo === 'GERAL' || m.tipo === 'CAIXA_MOLDADA') && modulos.some((m) => m.tipo === 'DPS') },
       circuitos: { feita: circuitos.length > 0 && colocados === circuitos.length, ...(circuitos.length > 0 ? { contador: t('qmj_contador', { n: colocados, total: circuitos.length }) } : {}) },
       ligacoes: { feita: necessidades.length > 0 && atendidas === necessidades.length, ...(necessidades.length > 0 ? { contador: t('qmj_contador', { n: atendidas, total: necessidades.length }) } : {}) },
-      // Avisos ficam para quem monta decidir; o passo fecha quando não há erro.
-      conferir: { feita: modulos.length > 0 && !itens.some((i) => i.severidade === 'erro') },
+      // Só fecha sem nada a resolver; havendo pendência ou aviso, o passo mostra quantos são.
+      conferir: { feita: modulos.length > 0 && itens.length === 0, ...(modulos.length > 0 && itens.length > 0 ? { contador: String(itens.length) } : {}) },
     };
   }, [projeto, componente, qid, necessidades, itens, t]);
 
@@ -338,12 +338,14 @@ function Montagem({ componente, onFechar, etapaInicial }: { componente: Componen
           )}
         </div>
         <aside className="qmj-coluna qmj-direita">
+          <div className="qmj-rolagem">
           {selecao ? (
             <PainelSelecionado store={store} projeto={projeto} componente={componente} esquema={esquema} selecao={selecao} dimensionamento={dimensionamento} onSelecionar={selecionar} onErro={erro} />
           ) : (
             <PainelEtapa store={store} projeto={projeto} componente={componente} etapa={etapa} esquema={esquema} selecao={selecao} onSelecionar={selecionar} onErro={erro} />
           )}
           <Conferencia itens={itens} nomes={nomes} onMostrar={(i) => { setTela('montagem'); mostrar(i); }} />
+          </div>
           <div className="qmj-docs">
             <Botao variante="small" aria-pressed={tela === 'etiquetas'} onClick={() => setTela('etiquetas')}>{t('qmj_etiquetas')}</Botao>
             <Botao variante="small" aria-pressed={tela === 'documento'} onClick={() => setTela('documento')}>{t('qmj_diagrama_material')}</Botao>

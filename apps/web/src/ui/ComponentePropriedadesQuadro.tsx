@@ -59,7 +59,7 @@ export function ComponentePropriedadesQuadro({ familia, components }: Props): Re
   };
 
   return (
-    <>
+    <div className="qp-quadro">
     <Secao titulo={t('qx_grp_montagem')} recolhivel aberta estadoId="quadro.montagem">
       {!unica ? (
         <Dica>{t('qx_uma_instancia')}</Dica>
@@ -130,6 +130,6 @@ export function ComponentePropriedadesQuadro({ familia, components }: Props): Re
         </>
       )}
     </Secao>
-    </>
+    </div>
   );
 }

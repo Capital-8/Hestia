@@ -11,7 +11,9 @@
 .qmj-coluna > h3:first-child, .qmj-bloco:first-child h3 { margin-top: 0; }
 .qmj-centro { min-height: 0; min-width: 0; display: flex; gap: 8px; }
 .qmj-bloco { margin-bottom: 12px; }
-.qmj-docs { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 0 2px; background: var(--sheet); }
+.qmj-direita { display: flex; flex-direction: column; overflow: hidden; }
+.qmj-rolagem { flex: 1; min-height: 0; overflow: auto; }
+.qmj-docs { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 0 2px; border-top: 1px solid var(--line); background: var(--sheet); }
 
 /* 3D ao lado do desenho. */
 .qmj-3d { position: relative; flex: 0 0 46%; min-width: 0; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--line-strong); border-radius: var(--r); overflow: hidden; background: #dfe3e8; }

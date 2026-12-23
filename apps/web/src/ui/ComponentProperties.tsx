@@ -122,6 +122,12 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
   // No quadro de distribuição o painel fica no básico; o resto da montagem vive na janela "Montar quadro".
   const parametros = familia ? parametrosDeInstancia(familia).filter((p) => (!ehFamiliaBlocoEmergencia(familia) || !PARAMETROS_ANOTACAO_EMERGENCIA.includes(p.id))
     && (familia.id !== ID_QUADRO_ELETRICO || p.id === 'montagem' || p.id === 'modulosDIN')) : [];
+  const rotuloDoTipoDeQuadro = (tipo: { nome: string; valores: Record<string, unknown> }): string => {
+    const valores = components[0]?.values ?? {};
+    const modulos = valores.modulosDIN ?? familia?.parametros.find((x) => x.id === 'modulosDIN')?.padrao;
+    const instalacao = valores.montagem === 'sobrepor' ? t('qmj_sobrepor') : t('qmj_embutir');
+    return `${t('qmj_n_modulos', { n: Number(modulos) })}, ${instalacao} · DN ${String(tipo.valores.DN)}`;
+  };
   const placaParametrica = familia !== undefined && ehFamiliaPlaca(familia);
 
   const alterar = (patch: PatchComponente, rotulo: string): void => {
@@ -335,8 +341,8 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
               opcoes={[
                 ...(tipoComum.misto ? [{ valor: VALOR_MISTO, rotulo: tm('mov_variados'), desabilitada: true }] : []),
                 { valor: '', rotulo: t('mov_padrao_familia') },
-                // Projetos antigos guardam no nome do tipo do quadro uma contagem de posições que o tamanho escolhido substitui.
-                ...familia.tipos.map((x) => ({ valor: x.id, rotulo: familia.id === ID_QUADRO_ELETRICO ? x.nome.replace(/ \(\d+ posições\)$/, '') : x.nome })),
+                // No quadro o tipo só muda a entrada: o rótulo diz a caixa escolhida (tamanho e instalação) e o DN dela.
+                ...familia.tipos.map((x) => ({ valor: x.id, rotulo: familia.id === ID_QUADRO_ELETRICO ? rotuloDoTipoDeQuadro(x) : x.nome })),
               ]}
               onChange={(v) => {
                 if (v === VALOR_MISTO) return;

@@ -109,7 +109,7 @@ export function PainelSelecionado({ store, projeto, componente, esquema, selecao
         </LinhaCampo>
       )}
       {!tampa && m.tipo !== 'BORNE_PASSAGEM' && (
-        <LinhaCampo rotulo={t('qx_corrente')}>
+        <LinhaCampo rotulo={t(m.tipo === 'DPS' ? 'qmj_corrente_surto' : 'qx_corrente')}>
           {(id) => <Lista id={id} value={String(m.corrente)} opcoes={correntesDoTipoModulo(m.tipo, m.corrente).map((a) => ({ valor: String(a), rotulo: `${a} ${m.tipo === 'DPS' ? 'kA' : 'A'}` }))} onChange={(v) => editar({ corrente: Number(v) })} />}
         </LinhaCampo>
       )}
