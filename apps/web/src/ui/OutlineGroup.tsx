@@ -4,7 +4,7 @@ import { isFloor, isSlab, type Id, type OutlineSource, type ProjectStore } from 
 import { editor } from '../editor/controller.ts';
 import { t, useT, type Lang } from '../editor/i18n.ts';
 import { Group, Row } from './fields.tsx';
-import { Botao } from './kit/index.ts';
+import { Botao, Lista } from './kit/index.ts';
 import './outlineGroup.css';
 
 /** Só o que o grupo lê de um piso ou laje (decisão 0023 §8.2). */
@@ -115,11 +115,16 @@ export function OutlineGroup({ elements }: { elements: readonly OutlineHolder[] 
       <div className="hint" id="p-outline-state">{view.text}</div>
       {linkedIds.length > 0 && (
         <Row label={t('msc_outline_follow')} htmlFor="p-outline-ref">
-          <select id="p-outline-ref" className="select" value={reference ?? ''} onChange={(e) => runOutlineReference(editor.store, linkedIds, e.target.value === 'top' ? 'top' : 'base')}>
-            {reference === null && <option value="" disabled />}
-            <option value="base">{t('msc_outline_follow_base')}</option>
-            <option value="top">{t('msc_outline_follow_top')}</option>
-          </select>
+          <Lista
+            id="p-outline-ref"
+            value={reference ?? ''}
+            opcoes={[
+              ...(reference === null ? [{ valor: '', rotulo: '—' }] : []),
+              { valor: 'base', rotulo: t('msc_outline_follow_base') },
+              { valor: 'top', rotulo: t('msc_outline_follow_top') },
+            ]}
+            onChange={(v) => runOutlineReference(editor.store, linkedIds, v === 'top' ? 'top' : 'base')}
+          />
         </Row>
       )}
       <div className="outline-acoes">

@@ -14,6 +14,7 @@ import { OutlineGroup } from './OutlineGroup.tsx';
 import { TypeSelector } from './TypeSelector.tsx';
 import { IndicadorArmaduraPropria } from './SecaoArmaduraElemento.tsx';
 import { MarcaEstruturalIdentity } from './MarcaEstruturalIdentity.tsx';
+import { DadosPecaEstrutural } from './DadosPecaEstrutural.tsx';
 import { slabOptions } from './typeOptions.ts';
 import { registrarTipoLajeEstruturalEscolhido } from '../editor/lajeEstrutural.ts';
 
@@ -72,9 +73,16 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
   const percent = common(slabs, (s) => s.slope?.percent ?? null);
   const hasSlope = slabs.some((s) => s.slope !== null);
   const comments = common(slabs, (s) => s.comments);
+  const mark = common(slabs, (s) => s.mark ?? '');
   const single = slabs.length === 1 ? slabs[0]! : null;
   const dirPickActive = useUi((s) => single !== null && s.direcaoPick === single.id);
   const type = typeId.mixed ? null : p.slabTypes[typeId.value];
+  const camadaPrincipal = type ? (type.layers.find((l) => l.function === 'structure') ?? type.layers[0]) : undefined;
+  const tipoNome = type ? type.name : t('prd_opt_varied');
+  const material = camadaPrincipal
+    ? (p.materials[camadaPrincipal.materialId]?.name ?? camadaPrincipal.materialId)
+    : (type ? t('str_fld_none') : t('prd_opt_varied'));
+  const dimensoes = type ? [{ rotulo: t('prd_fld_total_thickness'), valor: fmt('smallLength', slabTypeThickness(type)) }] : [];
   const dirModeOf = (s: Slab): 'projeto' | 'automatica' | 'alinhada' | 'angulo' =>
     !s.direcaoArmadura ? 'projeto' : s.direcaoArmadura.modo === 'borda' || s.direcaoArmadura.modo === 'viga' ? 'alinhada' : s.direcaoArmadura.modo;
   const dirMode = common(slabs, dirModeOf);
@@ -125,6 +133,18 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
         onEdit={() => abrirDialogoDeTipo('slabType', typeId.value, single?.id)}
       />
       <IndicadorArmaduraPropria elemento={single} />
+      <OutlineGroup elements={slabs} />
+      <DadosPecaEstrutural
+        idPrefix="slab"
+        nome={mark.value}
+        nomeMisto={mark.mixed}
+        onNome={(v) => patch(ids, { mark: v })}
+        tipoNome={tipoNome}
+        material={material}
+        dimensoes={dimensoes}
+        regrasTipo={type?.armadura?.length ?? 0}
+        regrasProprias={single?.armadura !== undefined ? single.armadura.length : null}
+      />
       <Group title={t('prd_pgrp_constraints')}>
         <LevelField ids={ids} />
         <Row label={t('prd_fld_top_offset')} htmlFor="p-soff">
@@ -187,7 +207,6 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
           </>
         ) : null}
       </Group>
-      <OutlineGroup elements={slabs} />
       <Group title={t('prd_pgrp_construction')} open={false}>
         {type ? (
           <>

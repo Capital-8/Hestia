@@ -1,6 +1,6 @@
 import { useMemo, type ReactElement } from 'react';
 import { resolveBeamsOnLevel, type ResolvedBeam } from '@hestia/engine';
-import { type Beam, type BeamJustify, type Id } from '@hestia/model';
+import { findBeamType, type Beam, type BeamJustify, type Id } from '@hestia/model';
 import { editor, useProject } from '../editor/controller.ts';
 import { useT } from '../editor/i18n.ts';
 import { abrirDialogoDeTipo } from '../editor/dialogoDeTipo.ts';
@@ -9,6 +9,7 @@ import { LevelField } from './LevelField.tsx';
 import { TypeSelector } from './TypeSelector.tsx';
 import { IndicadorArmaduraPropria } from './SecaoArmaduraElemento.tsx';
 import { MarcaEstruturalIdentity } from './MarcaEstruturalIdentity.tsx';
+import { DadosPecaEstrutural } from './DadosPecaEstrutural.tsx';
 import { beamOptions } from './typeOptions.ts';
 import { useFormat } from './useUnits.ts';
 
@@ -28,9 +29,20 @@ export function BeamProperties({ items }: { items: Beam[] }): ReactElement {
   const ids = items.map((b) => b.id);
   const typeId = common(items, (b) => b.typeId);
   const zOffset = common(items, (b) => b.zOffset);
+  const sag = common(items, (b) => b.sag ?? 0);
+  const mark = common(items, (b) => b.mark ?? '');
   const justify = common(items, (b) => b.justify);
   const comments = common(items, (b) => b.comments);
   const single = items.length === 1 ? items[0]! : null;
+  const tipo = typeId.mixed ? null : findBeamType(p, typeId.value);
+  const tipoNome = tipo ? tipo.name : t('prd_opt_varied');
+  const material = tipo ? (p.materials[tipo.materialId]?.name ?? tipo.materialId) : t('prd_opt_varied');
+  const dimensoes = tipo
+    ? [
+      { rotulo: t('str_fld_section_width'), valor: fmt('length', tipo.width) },
+      { rotulo: t('str_fld_section_depth'), valor: fmt('length', tipo.depth) },
+    ]
+    : [];
 
   const resolved = useMemo(() => {
     const map = new Map<Id, ResolvedBeam>();
@@ -62,10 +74,24 @@ export function BeamProperties({ items }: { items: Beam[] }): ReactElement {
         onEdit={() => abrirDialogoDeTipo('beamType', typeId.value, single?.id)}
       />
       <IndicadorArmaduraPropria elemento={single} />
+      <DadosPecaEstrutural
+        idPrefix="beam"
+        nome={mark.value}
+        nomeMisto={mark.mixed}
+        onNome={(v) => patch(ids, { mark: v })}
+        tipoNome={tipoNome}
+        material={material}
+        dimensoes={dimensoes}
+        regrasTipo={tipo?.armadura?.length ?? 0}
+        regrasProprias={single?.armadura !== undefined ? single.armadura.length : null}
+      />
       <Group title={t('prd_pgrp_constraints')}>
         <LevelField ids={ids} label={t('egs_csv_col_nivel')} />
         <Row label={t('str_fld_z_offset')} htmlFor="bm-zoff">
           <NumField id="bm-zoff" value={zOffset.value} mixed={zOffset.mixed} onCommit={(v) => patch(ids, { zOffset: v })} quantity="length" />
+        </Row>
+        <Row label={t('prc_fld_arc_sag')} htmlFor="bm-sag">
+          <NumField id="bm-sag" value={sag.value} mixed={sag.mixed} onCommit={(v) => patch(ids, { sag: v })} quantity="length" />
         </Row>
         <Row label={t('str_fld_justify')} htmlFor="bm-just">
           <select

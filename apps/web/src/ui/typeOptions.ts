@@ -81,7 +81,7 @@ export function footingOptions(p: Project, lang: Lang = useI18n.getState().lang)
     id: t.id,
     name: t.name,
     code: t.code,
-    family: familyName('footing', lang),
+    family: t.shape === 'blocoEstaca' ? traduzir(lang, 'str_prop_type_bloco') : familyName('footing', lang),
     subject: { kind: 'footing', type: t },
   }));
 }

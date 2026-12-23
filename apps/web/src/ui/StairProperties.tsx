@@ -18,6 +18,7 @@ import { LevelField } from './LevelField.tsx';
 import { TypeSelector } from './TypeSelector.tsx';
 import { stairOptions } from './typeOptions.ts';
 import { CamposPisoAntiderrapante } from './preventivo/CamposPisoAntiderrapante.tsx';
+import { DadosPecaEstrutural } from './DadosPecaEstrutural.tsx';
 
 
 /** Um grau em radianos: os ângulos do caracol são guardados em rad e mostrados em graus. */
@@ -76,6 +77,15 @@ export function StairProperties({ stairs }: { stairs: Stair[] }): ReactElement {
   const antislip = commonOf(stairs, (s) => s.pisoAntiderrapante ?? '');
   const single = stairs.length === 1 ? stairs[0]! : null;
   const type = typeId.mixed ? null : p.stairTypes[typeId.value];
+  const tipoNome = type ? type.name : t('prb_opt_varied');
+  const material = type ? (p.materials[type.materialId]?.name ?? type.materialId) : t('prb_opt_varied');
+  const dimensoes = type
+    ? [
+      { rotulo: t('thb_info_riser'), valor: fmt('length', type.maxRiser) },
+      { rotulo: t('thb_info_tread'), valor: fmt('length', type.minTread) },
+      { rotulo: t('thb_info_width_min'), valor: fmt('length', type.minRunWidth) },
+    ]
+    : [];
   const noLevelAbove = single ? levelAbove(p, single.levelId) === null : false;
   const noOpening = !openingMode.mixed && openingMode.value === 'none';
   const headroomOff = !openingMode.mixed && openingMode.value !== 'headroom';
@@ -176,6 +186,16 @@ export function StairProperties({ stairs }: { stairs: Stair[] }): ReactElement {
         editDisabled={typeId.mixed}
         onSelect={(id) => patchHeight(ids, { typeId: id })}
         onEdit={() => useUi.setState({ dialog: 'stairType', dialogArg: typeId.value })}
+      />
+      <DadosPecaEstrutural
+        idPrefix="stair"
+        nome={mark.value}
+        nomeMisto={mark.mixed}
+        onNome={(v) => patch(ids, { mark: v })}
+        tipoNome={tipoNome}
+        material={material}
+        dimensoes={dimensoes}
+        regrasTipo={type?.armadura?.length ?? 0}
       />
       <Group title={t('prb_pgrp_constraints')}>
         {freePath && single ? (
