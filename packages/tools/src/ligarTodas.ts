@@ -1,4 +1,4 @@
-import { dominioDaFamiliaDeTubo, ligacoesDoComponenteNoMundo, resolverComponente } from '@hestia/engine';
+import { aparelhoDaFamilia, dominioDaFamiliaDeTubo, ligacoesDoComponenteNoMundo, normalizarNomeHidraulico, resolverComponente } from '@hestia/engine';
 import { isComponent, ProjectStore, type Command, type Component, type Familia, type Id, type Project } from '@hestia/model';
 import { planejarLigacao, type AlternativaLigacao, type DestinoLigacao } from './ligarRota.ts';
 import { langOf } from './i18n.ts';
@@ -76,15 +76,47 @@ const ehConexaoOuTubo = (p: Project, comp: Component): boolean => ['tubulacao', 
 
 const ehTuboReal = (p: Project, comp: Component): boolean => ['tubulacao', 'eletroduto'].includes(p.componentFamilies?.[comp.familyId]?.categoria ?? '');
 
+/** Nome da família (ou o id, na falta dela) reduzido para casar aparelhos, inclusive famílias do usuário. */
+function aparelhoDe(p: Project, c: Component): { id: string | null; nome: string } {
+  const nome = p.componentFamilies?.[c.familyId]?.nome ?? c.familyId;
+  return { id: aparelhoDaFamilia(c.familyId, nome)?.id ?? null, nome: normalizarNomeHidraulico(`${c.familyId} ${nome}`) };
+}
+
 /** Famílias em que o vaso sanitário nunca pode descarregar (ralos e caixas sifonadas são coletores de águas servidas, não de fezes). */
 function destinoProibidoParaVaso(p: Project, componentId: Id): boolean {
   const c = p.elements[componentId];
-  if (!isComponent(c)) return false;
-  return /ralo|caixa_sifonada/i.test(c.familyId);
+  if (!isComponent(c) || ehConexaoOuTubo(p, c)) return false;
+  const a = aparelhoDe(p, c);
+  return a.id === 'ralo' || /ralo\b|caixa[ _]sifonada/.test(a.nome);
 }
 
 function ehVaso(p: Project, c: Component): boolean {
-  return /vaso/i.test(c.familyId) || /vaso/i.test(p.componentFamilies?.[c.familyId]?.nome ?? '');
+  const a = aparelhoDe(p, c);
+  return a.id === 'vaso' || /bacia sanitaria/.test(a.nome);
+}
+
+/** Verdadeiro quando, pela rede já ligada, o esgoto da peça chega a uma ENTRADA de ralo ou caixa sifonada. */
+function descarregaEmRalo(p: Project, origemId: Id): boolean {
+  const fila: Id[] = [origemId];
+  const vistos = new Set<Id>(fila);
+  for (let i = 0; i < fila.length; i++) {
+    const de = fila[i] as Id;
+    const c = p.elements[de];
+    if (!isComponent(c)) continue;
+    for (const { componenteId } of Object.values(c.ligacoes ?? {})) {
+      const viz = p.elements[componenteId];
+      if (!isComponent(viz)) continue;
+      if (destinoProibidoParaVaso(p, componenteId)) {
+        const porEntrada = Object.entries(viz.ligacoes ?? {}).some(([porta, l]) => l.componenteId === de && porta.startsWith('entrada'));
+        if (porEntrada) return true;
+        continue;
+      }
+      if (vistos.has(componenteId) || !ehConexaoOuTubo(p, viz)) continue;
+      vistos.add(componenteId);
+      fila.push(componenteId);
+    }
+  }
+  return false;
 }
 
 /** Esgoto é por gravidade: nenhum ponto da rota pode ficar acima da cota da origem. */
@@ -237,6 +269,10 @@ function destinosParaPorta(
   if (opc.redeDestinoId && opc.redeDestinoId !== orig.componentId) {
     const compD = p.elements[opc.redeDestinoId];
     if (isComponent(compD) && compD.levelId === levelId) {
+      if (vaso && esgoto && destinoProibidoParaVaso(p, compD.id)) {
+        recusas.push(recusaRalo);
+        return out;
+      }
       const meio = extremosDoTubo(p, compD)
         ? meioDeTubo(p, compD.familyId, { x: origPos[0], y: origPos[1] }, origPos[2], 30, 0.15, 30, orig.componentId)
         : null;
@@ -304,7 +340,7 @@ function destinosParaPorta(
     if (ehTuboReal(p, e)) continue; // pontas de tubo já entraram pelo índice acima
     const fam = p.componentFamilies?.[e.familyId];
     if (!fam?.ligacoes?.length) continue;
-    if (vaso && orig.lig.dominio === 'esgoto' && destinoProibidoParaVaso(p, e.id)) {
+    if (vaso && esgoto && destinoProibidoParaVaso(p, e.id)) {
       if (!recusas.includes(recusaRalo)) recusas.push(recusaRalo);
       continue;
     }
@@ -440,6 +476,13 @@ export function ligarTodasAsPortas(env: ToolEnv, opc: OpcoesLigarTodas = {}): Re
         if (problemasNovos(antesDaPorta, store.project).length > 0) {
           store = new ProjectStore(antesDaPorta);
           registrarMotivo('A ligação geraria erro geométrico na rede.');
+          continue;
+        }
+        const origemComp = store.project.elements[atualOrig.componentId];
+        if (atualOrig.lig.dominio === 'esgoto' && isComponent(origemComp) && ehVaso(store.project, origemComp)
+          && descarregaEmRalo(store.project, atualOrig.componentId)) {
+          store = new ProjectStore(antesDaPorta);
+          registrarMotivo('Vaso sanitário não pode descarregar em ralo sifonado ou caixa sifonada.', 'Sugestão: leve a ligação a um ramal, coletor ou caixa de inspeção em cota adequada.');
           continue;
         }
         const depoisOrig = store.project.elements[atualOrig.componentId];

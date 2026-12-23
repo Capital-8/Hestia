@@ -41,8 +41,11 @@ export function tabelaDimensionamentoHidraulicoPartsOf(p: Project, vp: SheetView
   const w = x1 - x0;
   const largura = Math.max(0, w);
   const resultado = dimensionamentoHidraulicoDoProjeto(p);
-  // Trechos mínimos (2 a 5 cm) são sobras de peças/derivações, não corridas a dimensionar na tabela.
-  const linhas = resultado.linhas.filter((l) => l.comprimentoM >= 0.1);
+  // Trechos mínimos (2 a 5 cm) são sobras de peças/derivações: somem quando estão sem alerta ou quando um trecho maior já mostra
+  // a mesma informação. A carga é acumulada no cálculo, antes deste filtro; trecho curto com alerta próprio continua na tabela.
+  const chaveDaLinha = (l: (typeof resultado.linhas)[number]): string => JSON.stringify([l.dominio, l.acumulado, l.dnAtual, l.dnCalculado, l.status]);
+  const corridas = new Set(resultado.linhas.filter((l) => l.comprimentoM >= 0.1).map(chaveDaLinha));
+  const linhas = resultado.linhas.filter((l) => l.comprimentoM >= 0.1 || (l.status !== 'ok' && !corridas.has(chaveDaLinha(l))));
   const nomeDoTrecho = (tuboId: string, indice: number): string => {
     const e = p.elements[tuboId];
     const mark = isComponent(e) ? e.mark?.trim() : '';

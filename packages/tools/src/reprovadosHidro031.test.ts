@@ -7,7 +7,8 @@ import type { ToolEnv } from './types.ts';
 
 /*
  * Rejulgamento hidrossanitário (julg-hidro-031, RELATORIO-2): G1 (vaso nunca descarrega em ralo nem sobe por gravidade) e
- * G4 (lavatório, chuveiro e tanque ligam às entradas do ralo; a porta pendente diz o motivo).
+ * G4 (lavatório e tanque ligam às entradas do ralo; a porta pendente diz o motivo). O chuveiro não tem saída de esgoto:
+ * a água cai no piso e quem coleta é o ralo do box.
  */
 
 const ESGOTO = 'fam_pvc_esgoto_tubo_corte';
@@ -36,7 +37,7 @@ function familia(id: string): Familia {
 }
 
 function aparelho(store: ProjectStore, levelId: Id, id: string, familyId: string, x: number, y: number, values?: Record<string, number>, typeId?: string): Component {
-  const f = familiaDaBiblioteca(familyId)!;
+  const f = store.project.componentFamilies![familyId]!;
   const tipo = typeId ?? f.tipoPadrao ?? null;
   const valores = { ...(f.tipos.find((t) => t.id === tipo)?.valores ?? {}), ...(values ?? {}) };
   const c: Component = { id, kind: 'component', familyId, typeId: tipo, levelId, order: 1, x, y, z: 0, rotation: 0, mirrored: false, values: valores as never, mark: id };
@@ -127,11 +128,11 @@ describe('reprovados hidro 031: ligar todas as portas', () => {
       if (!ext) continue;
       expect(Math.max(ext.a[2], ext.b[2]), `trecho ${id} do vaso não pode subir`).toBeLessThanOrEqual(CLARO);
     }
-    // Os aparelhos de esgoto vão às entradas do ralo (lavatório, chuveiro e tanque).
-    for (const id of ['lav1', 'chu1', 'tan1']) {
+    // Os aparelhos de esgoto vão às entradas do ralo (lavatório e tanque).
+    for (const id of ['lav1', 'tan1']) {
       expect(res.itens.find((i) => i.componentId === id && i.dominio === 'esgoto')?.estado, `${id}: ${JSON.stringify(res.itens)}`).toBe('ligada');
     }
-    expect(ligacoesDe(p, 'ralo1').filter((id) => id.startsWith('entrada')).length).toBeGreaterThanOrEqual(3);
+    expect(ligacoesDe(p, 'ralo1').filter((id) => id.startsWith('entrada')).length).toBeGreaterThanOrEqual(2);
     const novos = Object.keys(p.elements).filter((id) => !antes.has(id));
     expect(novos.length).toBeGreaterThan(0);
   });
@@ -148,18 +149,35 @@ describe('reprovados hidro 031: ligar todas as portas', () => {
     expect(ligacoesDe(store.project, 'ralo1')).toEqual([]);
   });
 
-  it('G4: com só o ralo no pavimento, lavatório, chuveiro e tanque vão às entradas e o ralo explica a saída pendente', () => {
+  it('G4: com só o ralo no pavimento, lavatório e tanque vão às entradas e o ralo explica a saída pendente', () => {
     const { store, lv } = cenario(false);
-    const res = ligarTodasAsPortas(ambiente(store, lv), { ids: ['lav1', 'chu1', 'tan1', 'ralo1'] });
-    for (const id of ['lav1', 'chu1', 'tan1']) {
+    const res = ligarTodasAsPortas(ambiente(store, lv), { ids: ['lav1', 'tan1', 'ralo1'] });
+    for (const id of ['lav1', 'tan1']) {
       expect(res.itens.find((i) => i.componentId === id && i.dominio === 'esgoto')?.estado, `${id}: ${JSON.stringify(res.itens)}`).toBe('ligada');
     }
     const entradas = ligacoesDe(store.project, 'ralo1').filter((id) => id.startsWith('entrada'));
-    expect(entradas).toHaveLength(3);
+    expect(entradas).toHaveLength(2);
+    // Chuveiro não tem porta de esgoto: não conta como pendente nem como ligada.
+    const semChuveiro = ligarTodasAsPortas(ambiente(store, lv), { ids: ['chu1'] });
+    expect(semChuveiro.itens.filter((i) => i.dominio === 'esgoto')).toEqual([]);
     const raloSaida = res.itens.find((i) => i.componentId === 'ralo1' && i.ligacaoId === 'saida');
     expect(raloSaida?.estado, JSON.stringify(res)).toBe('pendente');
     expect(raloSaida?.motivo).toBeTruthy();
     // A porta pendente nomeia o domínio/bitola, não fica em branco.
     expect(raloSaida?.motivo ?? '').toMatch(/esgoto/i);
+  });
+
+  it('G1: "Ligar à rede" apontando o ralo (ou uma caixa sifonada do usuário) também recusa o vaso', () => {
+    const { store, lv } = cenario(false);
+    const minha = { ...familia('fam_ralo_sifonado'), id: 'fam_usuario_cx', nome: 'Caixa sifonada do banheiro' };
+    store.exec({ type: 'upsertFamily', family: minha });
+    aparelho(store, lv, 'cx1', 'fam_usuario_cx', 0.6, 2.0, { DN: 50, L: 100, P: 100, A: 300 }, 'dn50');
+    for (const destino of ['ralo1', 'cx1']) {
+      const res = ligarTodasAsPortas(ambiente(store, lv), { ids: ['vs1'], redeDestinoId: destino });
+      const vaso = res.itens.find((i) => i.componentId === 'vs1' && i.ligacaoId === 'esgoto');
+      expect(vaso?.estado, JSON.stringify(res)).toBe('pendente');
+      expect(vaso?.motivo ?? '').toMatch(/ralo|sifonad/i);
+      expect(ligacoesDe(store.project, 'vs1')).toEqual([]);
+    }
   });
 });
