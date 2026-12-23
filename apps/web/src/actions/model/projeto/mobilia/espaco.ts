@@ -167,6 +167,11 @@ export class Espaco {
     );
   }
 
+  /** Sem parede nem móvel na caixa, mesmo que ela passe para o cômodo aberto ao lado. */
+  desimpedido(r: Ret): boolean {
+    return !this.paredes.some((p) => cruza(p, r)) && !this.ocupado.some((m) => cruza(m, r));
+  }
+
   por(...ms: Movel[]): void {
     for (const m of ms) {
       this.moveis.push(m);

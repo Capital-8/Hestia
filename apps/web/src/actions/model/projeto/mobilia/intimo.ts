@@ -47,7 +47,7 @@ export function arranjarQuarto(e: Espaco, o: { mestre: boolean; temCloset: boole
           (Lc - 1.4) * 5 +
           (f.externa ? (f.daRua ? -3 : -1) : 1.5) -
           Math.abs(s - (f.de + f.ate) / 2) * 0.8 -
-          semCriado * (o.mestre ? 1.6 : 0.5);
+          semCriado * (o.mestre ? 3 : 1.5);
         if (o.temCloset) {
           if (melhor && base <= melhor.pontos) continue;
           e.por(cama, ...criados.filter((c) => e.cabe(caixaDoMovel(c))));

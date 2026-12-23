@@ -548,6 +548,7 @@ export function* sobradoMinimo(p: Programa): Generator<Planta> {
         }
         if (faixa > 0) inf.add(p.lavanderia ? 'servico' : 'cozinha', p.lavanderia ? 'Área de Serviço' : 'Cozinha', p.lavanderia ? 'servico' : 'cozinha', ret(xl, yk, W, D));
         ligarTerreo(inf, p, 'sala', 'sala');
+        inf.ligacoes.push({ a: 'sala', b: 'exterior', tipo: 'correr', opcional: true });
 
         for (const Fv of p.varanda ? [1.55, 2] : [0]) {
           const m = new Montagem();

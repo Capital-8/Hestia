@@ -10,7 +10,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { modelActions } from '../index.ts';
 import { comprimentoEscadaU, lerProgramaDaCasa } from './programa.ts';
 import { gerarPlantas, pilaresDeTransicao, type Solucao } from './gerar.ts';
-import type { Movel } from './mobilia/espaco.ts';
+import { movel, type Movel } from './mobilia/espaco.ts';
+import { defeitosDaPlanta, dentes } from './medidas.ts';
 import type { GeometriaPavimento } from './geometria.ts';
 import type { Planta, Ret } from './tipos.ts';
 
@@ -216,6 +217,54 @@ describe('defeitos de planta gerada', () => {
           expect(recuo <= 1e-6 || recuo >= 0.9 - 1e-6, `${tipo} ${programa} v${variacao} pav${pi}: recuo de ${recuo.toFixed(3)} m na frente`).toBe(true);
         }
       }
+    }
+  });
+
+  it('5. banheiro na frente, cozinha curta e TV diante de janela viram defeitos medidos', () => {
+    const planta: Planta = {
+      tipologia: 'teste',
+      pavimentos: [
+        {
+          comodos: [
+            { chave: 'sala', nome: 'Sala', uso: 'sala', rets: [{ x0: 0, y0: 0, x1: 4, y1: 5 }] },
+            { chave: 'banho', nome: 'Banheiro Social', uso: 'banho', rets: [{ x0: 4, y0: 0, x1: 6, y1: 2.5 }] },
+            { chave: 'cozinha', nome: 'Cozinha', uso: 'cozinha', rets: [{ x0: 4, y0: 2.5, x1: 7, y1: 5 }] },
+          ],
+          ligacoes: [],
+        },
+      ],
+    };
+    const frente = (entre: [string, string], x0: number, x1: number) => ({ chave: entre[1], a: { x: x0, y: 0 }, b: { x: x1, y: 0 }, entre, tipo: 'externa' as const });
+    const daSala = frente(['exterior', 'sala'], 0, 4);
+    const geometria: GeometriaPavimento = {
+      trechos: [daSala, frente(['exterior', 'banho'], 4, 6)],
+      portas: [],
+      janelas: [{ trecho: daSala, ambiente: 'sala', tipoId: 'ot_j200', largura: 2, area: 2.4, posicao: 2 }],
+      falhas: [],
+    };
+    const moveis = [
+      movel('sala', 'fam_sofa', { x0: 1, y0: 0.1, x1: 3, y1: 1 }, 'N'),
+      movel('cozinha', 'fam_base_pia', { x0: 4.1, y0: 4.3, x1: 5.1, y1: 4.9 }, 'S'),
+    ];
+    const programa = { ...lerProgramaDaCasa({ quartos: 1 }, 1).programa, larguraMax: 16, profundidadeMax: 24, larguraFixa: false, comprimentoEscada: comprimentoEscadaU(createEmptyProject('t', 'pt'), 3) };
+    const regras = defeitosDaPlanta({ planta, geometrias: [geometria], moveis: [moveis] }, programa).map((d) => d.regra);
+    expect(regras).toContain('banho.na_frente');
+    expect(regras).toContain('cozinha.bancada');
+    expect(regras).toContain('estar.janela_atras');
+    // O degrau de 0,5 m entre dois volumes é dente; o de 1 m não.
+    const volumes = (y: number): Planta => ({
+      tipologia: 'teste',
+      pavimentos: [{ comodos: [{ chave: 'a', nome: 'A', uso: 'sala', rets: [{ x0: 0, y0: 0, x1: 3, y1: 5 }, { x0: 3, y0: y, x1: 6, y1: 5 }] }], ligacoes: [] }],
+    });
+    expect(dentes(volumes(0.5))).toBe(1);
+    expect(dentes(volumes(1))).toBe(0);
+  });
+
+  it('6. nas plantas escolhidas há jantar posto, sem TV ou sofá diante de janela', () => {
+    for (const { programa, variacao, solucao } of plantas.filter((q) => q.variacao === 0)) {
+      const regras = (solucao.defeitos ?? []).map((d) => d.regra);
+      expect(regras, `${programa} v${variacao}`).not.toContain('estar.janela_atras');
+      expect(solucao.faltas?.some((f) => f.includes('mesa de jantar')), `${programa} v${variacao}`).toBe(false);
     }
   });
 });

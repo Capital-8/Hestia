@@ -10,6 +10,8 @@ const centroDe = (r: Ret): { x: number; y: number } => ({ x: (r.x0 + r.x1) / 2, 
 const PASSO = 0.15;
 const PROF_RACK = 0.38;
 const PROF_SOFA = 0.9;
+/** Folga mínima entre a mesa posta e o sofá (m). */
+const FOLGA_DO_SOFA = 0.25;
 /** Mesa de jantar posta, solta ou de parede. */
 export const MESAS: ReadonlySet<string> = new Set(['fam_mesa_cadeiras', 'fam_mesa_jantar']);
 
@@ -160,6 +162,9 @@ export function arranjarJantar(e: Espaco, perto?: { x: number; y: number }): num
       }
     }
     opcoes.sort((a, b) => a.d - b.d);
+    // Cadeira não encosta nas costas do sofá.
+    const sofas = e.moveis.filter((m) => m.familia === 'fam_sofa').map((m) => crescer(caixaDoMovel(m), FOLGA_DO_SOFA));
+    opcoes.splice(0, opcoes.length, ...opcoes.filter((o) => !sofas.some((z) => cruza(z, o.r))));
     for (const o of opcoes.slice(0, 30)) {
       if (!e.tentar(movel(e.chave, 'fam_mesa_cadeiras', o.r, o.frente, { valores: { P: 900, cadeiras: lugares } }))) continue;
       const c = centroDe(o.r);
@@ -183,7 +188,7 @@ function mesaDeParede(e: Espaco, alvo: { x: number; y: number }): number {
     const total = L + 2 * CADEIRA;
     const vagas = e.faces
       .flatMap((f) => [...posicoes(f, total)].map((s) => ({ f, s, r: naFace(f, s, total, PROF, 0.01) })))
-      .filter(({ r }) => e.cabe(r))
+      .filter(({ r }) => e.cabe(r) && !e.moveis.some((m) => m.familia === 'fam_sofa' && cruza(crescer(caixaDoMovel(m), FOLGA_DO_SOFA), r)))
       .sort((p, q) => Number(q.f.externa) - Number(p.f.externa) || Math.hypot(centroDe(p.r).x - alvo.x, centroDe(p.r).y - alvo.y) - Math.hypot(centroDe(q.r).x - alvo.x, centroDe(q.r).y - alvo.y));
     for (const { f, s } of vagas) {
       const pontas = deitada(f.n) ? (['L', 'O'] as const) : (['N', 'S'] as const);

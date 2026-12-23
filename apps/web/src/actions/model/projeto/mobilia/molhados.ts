@@ -168,7 +168,9 @@ export function arranjarCozinha(e: Espaco, comMaquina: boolean): number {
   return 0;
 }
 
-/** Na cozinha aberta, bancada alta solta com banquetas do lado da sala; devolve o comprimento. */
+/** Espaço atrás de quem senta na banqueta (m). */
+const ATRAS_DA_BANQUETA = 0.8;
+
 /** Folga de 0,9 m nas duas pontas da ilha, ou ponta encostada de vez na parede/móvel (península). */
 function pontasLivres(e: Espaco, caixa: Ret, aoLongoX: boolean): boolean {
   const FOLGA = 0.9;
@@ -178,23 +180,29 @@ function pontasLivres(e: Espaco, caixa: Ret, aoLongoX: boolean): boolean {
       ? { x0: dir < 0 ? caixa.x0 - FOLGA : caixa.x1, x1: dir < 0 ? caixa.x0 : caixa.x1 + FOLGA, y0: caixa.y0, y1: caixa.y1 }
       : { x0: caixa.x0, x1: caixa.x1, y0: dir < 0 ? caixa.y0 - FOLGA : caixa.y1, y1: dir < 0 ? caixa.y0 : caixa.y1 + FOLGA };
     if (e.cabe(folga, { zonas: false })) continue;
+    // Só parede serve de apoio à península: ilha encostada em geladeira tranca a porta dela.
     const toca: Ret = aoLongoX
       ? { x0: dir < 0 ? caixa.x0 - TOCA : caixa.x1, x1: dir < 0 ? caixa.x0 : caixa.x1 + TOCA, y0: caixa.y0, y1: caixa.y1 }
       : { x0: caixa.x0, x1: caixa.x1, y0: dir < 0 ? caixa.y0 - TOCA : caixa.y1, y1: dir < 0 ? caixa.y0 : caixa.y1 + TOCA };
-    if (e.cabe(toca, { zonas: false })) return false;
+    if (e.cabe(toca, { zonas: false, moveis: false })) return false;
   }
   return true;
 }
 
-export function porBancadaDeRefeicao(e: Espaco): number {
+/** Na cozinha aberta, bancada alta solta com banquetas do lado da sala; devolve o comprimento. */
+export function porBancadaDeRefeicao(e: Espaco, comBanquetas = true): number {
   const chao = e.moveis.filter((m) => !m.solto);
   const cx = chao.reduce((s, m) => s + m.x, 0) / Math.max(1, chao.length);
   const cy = chao.reduce((s, m) => s + m.y, 0) / Math.max(1, chao.length);
   for (const L of [1.8, 1.5, 1.2]) {
     let melhor: { d: number; pecas: Movel[] } | null = null;
     for (const r of e.rets) {
-      for (let x = r.x0 + 0.4; x <= r.x1 - 0.3; x += 0.15) {
-        for (let y = r.y0 + 0.4; y <= r.y1 - 0.3; y += 0.15) {
+      // Além da malha, as posições com a ponta rente a uma parede (península).
+      const rentes = (eixo: 'x' | 'y'): number[] =>
+        e.faces.filter((f) => (eixo === 'x' ? f.n === 'L' || f.n === 'O' : f.n === 'N' || f.n === 'S')).map((f) => f.fixo + (f.n === 'L' || f.n === 'N' ? 0.005 + L / 2 : -0.005 - L / 2));
+      const malha = (de: number, ate: number): number[] => Array.from({ length: Math.max(0, Math.floor((ate - de) / 0.15 + 1e-6) + 1) }, (_, k) => de + k * 0.15);
+      for (const x of [...malha(r.x0 + 0.4, r.x1 - 0.3), ...rentes('x')]) {
+        for (const y of [...malha(r.y0 + 0.4, r.y1 - 0.3), ...rentes('y')]) {
           for (const frente of ['N', 'S', 'L', 'O'] as const) {
             // `frente` é o lado das banquetas, oposto à bancada de trabalho.
             const [dx, dy] = frente === 'N' ? [0, 1] : frente === 'S' ? [0, -1] : frente === 'L' ? [1, 0] : [-1, 0];
@@ -205,11 +213,14 @@ export function porBancadaDeRefeicao(e: Espaco): number {
             // As banquetas olham para a cozinha de fora dela: do lado delas não há bancada por perto.
             const fora = { x0: caixa.x0 - (dx < 0 ? 1.6 : 0), x1: caixa.x1 + (dx > 0 ? 1.6 : 0), y0: caixa.y0 - (dy < 0 ? 1.6 : 0), y1: caixa.y1 + (dy > 0 ? 1.6 : 0) };
             if (chao.some((m) => cruza(caixaDoMovel(m), fora))) continue;
-            if (!e.cabe(caixa) || !e.cabe(tras, { zonas: false })) continue;
+            // Atrás de quem senta na banqueta ainda há 0,75 m: nada de banqueta virada para a parede.
+            const folga = comBanquetas ? ATRAS_DA_BANQUETA : 0.9;
+            const assento = { x0: caixa.x0 - (dx < 0 ? folga : 0), x1: caixa.x1 + (dx > 0 ? folga : 0), y0: caixa.y0 - (dy < 0 ? folga : 0), y1: caixa.y1 + (dy > 0 ? folga : 0) };
+            if (!e.cabe(caixa) || !e.cabe(tras, { zonas: false }) || !e.desimpedido(assento)) continue;
             if (!pontasLivres(e, caixa, dy !== 0)) continue;
             const d = Math.hypot(cx - x, cy - y);
             if (melhor && d >= melhor.d) continue;
-            const bancos = (L >= 1.5 ? [-0.45, 0.45] : [0]).map((k): Movel => {
+            const bancos = (comBanquetas ? (L >= 1.5 ? [-0.45, 0.45] : [0]) : []).map((k): Movel => {
               const [bx, by] = [x + dx * 0.4 + (dy !== 0 ? k : 0), y + dy * 0.4 + (dx !== 0 ? k : 0)];
               return { familia: 'fam_banqueta', ambiente: e.chave, x: bx, y: by, frente: OPOSTA[frente], L: 0.38, P: 0.38, solto: true };
             });

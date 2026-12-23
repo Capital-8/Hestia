@@ -4,15 +4,17 @@
  * paredes, ambientes, laje, pisos, forros, portas, janelas, pilares das varandas e cobertura.
  */
 
-import { ActionError, type ActionDef, type ActionResult, type JsonValue, type ParamSchema } from '@hestia/action-api';
-import { applyCommand, floorTypeThickness, type Command, type Project, type RoofShape } from '@hestia/model';
+import { ActionError, type ActionContext, type ActionDef, type ActionResult, type JsonValue, type ParamSchema } from '@hestia/action-api';
+import { applyCommand, beamTypeMap, floorTypeThickness, makeBeam, type Command, type Project, type RoofShape, type Vec2 } from '@hestia/model';
 import { PONTO_SCHEMA, afirmarSemErrosNovos, booleano, lerProjeto, nivelDe, numeroOpcional, texto, tipoDe } from './common.ts';
 import { anexarTelhado, tipoParedeSegura, type TiposConstrucao } from './plantaMaterializar.ts';
 import { destacarEntrada, pintarAmbientes, pintarPontas, pisosPorUso } from './projeto/acabamentos.ts';
+import type { GeometriaPavimento } from './projeto/geometria.ts';
 import { materializarPlano } from './projeto/materializar.ts';
 import { materializarMoveis } from './projeto/mobilia/materializar.ts';
 import { CAMPOS_PROGRAMA, PROGRAMA_EMBRULHADO, escolherSolucao, implantar, semEmbrulho } from './projeto/programa.ts';
 import { contagens, linhasDeAmbientes, resumoDaCasa } from './projeto/resultado.ts';
+import { r4 } from './projeto/tipos.ts';
 
 export const FORMAS_TELHADO: readonly RoofShape[] = ['gable', 'hip', 'shed'];
 
@@ -102,6 +104,8 @@ function criarCasa(ctx: Parameters<ActionDef['run']>[0], params: Readonly<Record
     ? anexarTelhado(ctx, sim, commands, nivel, altura, mat.contorno, mat.paredes, telhado.tipoId, telhado.forma)
     : null;
 
+  if (telhadoId) vigasDasAreasAbertas(ctx, sim, commands, nivel.id, altura, geometrias[0]!, escolha.desloca);
+
   const mobilia = booleano(params.mobiliar, 'mobiliar', false) ? materializarMoveis(ctx, sim, commands, nivel.id, moveis, escolha.desloca, floorTypeThickness(sim.floorTypes[tipos.pisoTipoId]!)) : null;
 
   const implantacao = implantar(sim, params, escolha, nivel.id, ctx.newId);
@@ -124,6 +128,20 @@ function criarCasa(ctx: Parameters<ActionDef['run']>[0], params: Readonly<Record
       ...(mobilia ? { moveis: mobilia.componentes.length } : {}),
     },
   };
+}
+
+/** Viga na beirada livre da varanda e da garagem: o telhado passa acima dos pilares e eles ficariam soltos. */
+function vigasDasAreasAbertas(ctx: ActionContext, sim: Project, commands: Command[], levelId: string, altura: number, geometria: GeometriaPavimento, desloca: Vec2): void {
+  const tipo = beamTypeMap(sim)['bt_conc_15x40'] ?? Object.values(beamTypeMap(sim))[0];
+  if (!tipo) return;
+  for (const t of geometria.trechos) {
+    if (t.tipo !== 'aberta' || !t.entre.includes('exterior')) continue;
+    const [a, b] = [t.a, t.b].map((q) => ({ x: r4(q.x + desloca.x), y: r4(q.y + desloca.y) }));
+    // O beiral sobe 18 cm até a linha da parede: a viga fecha esse vão.
+    const viga = makeBeam({ id: ctx.newId('b'), typeId: tipo.id, levelId, a: a!, b: b!, zOffset: r4(altura + 0.15) });
+    applyCommand(sim, { type: 'addBeam', beam: viga });
+    commands.push({ type: 'addBeam', beam: viga });
+  }
 }
 
 /** Ação de alto nível para criar uma casa completa a partir de um programa arquitetônico. */

@@ -98,7 +98,9 @@ export function mobiliarPlanta(planta: Planta, geometrias: readonly Pick<Geometr
         porAparador(e, [1.6, 1.2]);
       } else if (c.uso === 'cozinha') {
         const fixa = arranjarCozinha(e, p.lavanderia === false && !temServico);
-        const m = fixa > 0 && p.cozinhaIntegrada ? fixa + porBancadaDeRefeicao(e) : fixa;
+        const refeicao = fixa > 0 && p.cozinhaIntegrada ? porBancadaDeRefeicao(e) : 0;
+        // Sem lugar para sentar, a bancada solta ainda serve de preparo quando a fixa é curta.
+        const m = fixa + (refeicao || (fixa > 0 && fixa < 3 ? porBancadaDeRefeicao(e, false) : 0));
         if (m === 0) falta(`${c.nome}: bancada`, 2.5);
         else if (m < 2.4) falta(`${c.nome}: bancada de ${m.toFixed(1)} m`, 0.8);
         else perda += Math.max(0, 3 - m) * 0.5;

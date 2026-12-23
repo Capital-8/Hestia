@@ -1,9 +1,11 @@
 // Capturas das 12 casas de prova (C1..C5, S1..S7): sobe o servidor de desenvolvimento do app, abre cada projeto
-// gravado por tools/vitrine/prova-casas-imagens.mts e grava plantas de cada pavimento, vista aérea sudoeste de fora
+// gravado por tools/vitrine/prova-casas-imagens.mts e grava plantas de cada pavimento, fachada da frente, vista aérea sudoeste de fora
 // (câmera calculada pela caixa envolvente do projeto) e perspectiva de dentro da sala a 1,6 m. Encerra o servidor
 // e o navegador ao fim (por PID).
 //   node tools/vitrine/prova-casas-capturas.mjs [id ...]
-// Variáveis: PROVA_CASAS_DIR (pasta), PROVA_CASAS_SEM_GPU=1 (desenha o 3D por software).
+// Variáveis: PROVA_CASAS_DIR (pasta), PROVA_CASAS_SEM_3D=1 (só as plantas), PROVA_CASAS_SEM_PLANTA=1 (só o 3D),
+// PROVA_CASAS_SEM_GPU=1 (desenha o 3D por software). As plantas saem em branco no navegador com as opções de GPU:
+// rodar primeiro com SEM_3D e depois com SEM_PLANTA.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -159,6 +161,14 @@ function cameraAereaSudoeste(cx) {
   return { eye, target, fov };
 }
 
+/** A fachada da rua (menor y), de frente e um pouco acima, como quem olha da calçada do outro lado. */
+function cameraDaFachada(cx) {
+  const fov = 40;
+  const dist = (Math.max(cx.dx, cx.dz * 1.6, 1) / 2 / Math.tan((fov / 2) * Math.PI / 180) / 1.6) * 1.45 + 1;
+  const target = { x: cx.cx, y: cx.minY, z: cx.minZ + Math.max(cx.dz, 1) * 0.45 };
+  return { eye: { x: cx.cx, y: cx.minY - dist, z: target.z + 1 }, target, fov };
+}
+
 function cameraDaSala(p, groundId, caixaTerreo) {
   const lv = (p.levels ?? []).find((l) => l.id === groundId);
   const elev = lv?.elevation ?? 0;
@@ -233,7 +243,7 @@ function cameraDaSala(p, groundId, caixaTerreo) {
   });
   const sobEscada = (q) => escadas.some((c) => q.x > c.x0 - 0.7 && q.x < c.x1 + 0.7 && q.y > c.y0 - 0.7 && q.y < c.y1 + 0.7);
   // Longe também dos móveis em pé: armário colado na câmera tapa a sala.
-  const pecas = Object.values(p.elements ?? {}).filter((e) => e && e.kind === 'component' && e.levelId === groundId && Number(e.z ?? 0) < 1.7 && Number(e.values?.A ?? 800) > 100);
+  const pecas = Object.values(p.elements ?? {}).filter((e) => e && e.kind === 'component' && e.levelId === groundId && (/pendente/.test(e.familyId) || (Number(e.z ?? 0) < 1.7 && Number(e.values?.A ?? 800) > 100)));
   const livreDeMovel = (q) => !pecas.some((e) => {
     const c = Math.cos(e.rotation ?? 0), s = Math.sin(e.rotation ?? 0);
     const L = Number(e.values?.L ?? 600) / 1000, P = Number(e.values?.P ?? 600) / 1000;
@@ -247,9 +257,12 @@ function cameraDaSala(p, groundId, caixaTerreo) {
   let canto = null;
   for (const obstaculos of [[...paredes, ...lados], paredes]) {
     let longe = 0;
+    let nota = 0;
     for (const q of celulas) {
       const d = Math.hypot(q.x - alvo.x, q.y - alvo.y);
-      if (d > longe && naSala(q) && distParede(q) >= 0.3 && !sobEscada(q) && livreDeMovel(q) && !obstaculos.some((w) => cruza(q, alvo, w.a, w.b))) { canto = q; longe = d; }
+      // Distância conta até 4 m; a folga até a parede pesa, senão o olho vai para o fundo de um corredor.
+      const vale = Math.min(d, 4) + Math.min(distParede(q), 1.5) * 2;
+      if (vale > nota && naSala(q) && distParede(q) >= 0.3 && !sobEscada(q) && livreDeMovel(q) && !obstaculos.some((w) => cruza(q, alvo, w.a, w.b))) { canto = q; longe = d; nota = vale; }
     }
     if (canto && longe >= 2.5) break;
   }
@@ -263,7 +276,7 @@ try {
   browser = await chromium.launch({
     executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome',
     headless: true,
-    args: process.env.PROVA_CASAS_SEM_GPU
+    args: process.env.PROVA_CASAS_SEM_3D ? ['--no-sandbox'] : process.env.PROVA_CASAS_SEM_GPU
       ? ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
       : ['--no-sandbox', '--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=vulkan', '--enable-features=Vulkan', '--enable-unsafe-webgpu'],
   });
@@ -307,18 +320,26 @@ try {
 
     // Plantas numa janela maior: o lote em volta não pode deixar a casa ilegível.
     await page.setViewportSize({ width: 2600, height: 2600 });
-    for (let i = 0; i < niveis.length; i++) {
+    // Volta para a planta: a casa anterior pode ter ficado na vista 3D.
+    for (let i = 0; !process.env.PROVA_CASAS_SEM_PLANTA && i < niveis.length; i++) {
       const lv = niveis[i];
       const sufixo = i === 0 ? 'terreo' : i === 1 ? 'superior' : `nivel-${i + 1}`;
-      await page.evaluate((lid) => { window.__hestia.editor.selectLevel(lid); }, lv.id);
+      // A vista de planta leva o nível: sem ele o desenho fica em branco.
+      await page.evaluate(async (lid) => {
+        window.__hestia.editor.selectLevel(lid);
+        (await import('/src/editor/viewTabActions.ts')).activateView({ kind: 'plan', levelId: lid });
+      }, lv.id);
       await page.waitForTimeout(2500);
       await page.evaluate(() => window.__hestia.editor.zoomExtents());
       await page.waitForTimeout(2500);
       const f = path.join(pasta, `${id}-planta-${sufixo}.png`);
-      await page.locator('.canvas-wrap').first().screenshot({ path: f });
+      const bytes = (await page.locator('.canvas-wrap').first().screenshot({ path: f })).length;
       console.log('PNG', f);
+      // Imagem quase sem conteúdo comprime para poucos kB: a planta não foi desenhada.
+      if (bytes < 40000) { console.log('falha planta em branco', f); process.exitCode = 1; }
     }
 
+    if (process.env.PROVA_CASAS_SEM_3D) continue;
     await page.setViewportSize({ width: 1800, height: 1500 });
     await page.evaluate(async () => (await import('/src/editor/viewTabActions.ts')).activateView({ kind: '3d' }));
     // Sem as linhas de nível: nas imagens elas parecem traços soltos no céu.
@@ -327,7 +348,7 @@ try {
     await page.waitForFunction(() => window.__hestia3dModel, null, { timeout: 180000 });
     await page.waitForTimeout(ESPERA_3D);
 
-    for (const [nome, camera] of [['3d-externo-sudoeste', camExterna], ['3d-interior-sala', camSala]]) {
+    for (const [nome, camera] of [['fachada', cameraDaFachada(caixa)], ['3d-externo-sudoeste', camExterna], ['3d-interior-sala', camSala]]) {
       try {
         const r = await page.evaluate(async (q) => (await window.__hestia.actions()).capture.capture(q), { kind: '3d', camera, width: 1600, height: 1000 });
         grava(nome, r.base64);

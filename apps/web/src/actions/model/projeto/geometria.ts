@@ -292,10 +292,14 @@ function colocarPortas(pav: PavimentoPlano, trechos: readonly Trecho[], ligacoes
     new Map(trechos.map((t) => [t.chave, [...(ocupados.get(t.chave) ?? []), ...(daEscada.get(t.chave) ?? [])]] as const));
 
   const frente = Math.min(...pav.comodos.flatMap((c) => c.rets.map((r) => r.y0)));
+  const fundos = Math.max(...pav.comodos.flatMap((c) => c.rets.map((r) => r.y1)));
   for (const l of ligacoes) {
     // A entrada pela sala quer a fachada da frente; a saída de serviço pela cozinha, os lados e os fundos.
     const peso = l.b !== 'exterior' || l.tipo !== 'entrada' ? 0 : l.a === 'sala' ? 1 : -1;
     const daFrente = (t: Trecho): number => (Math.abs(t.a.y - frente) < EPS && Math.abs(t.b.y - frente) < EPS ? peso : 0);
+    // A porta de correr para o quintal vai na parede dos fundos, nunca na frente.
+    const quintal = l.tipo === 'correr' && l.b === 'exterior';
+    const aosFundos = (t: Trecho): number => (quintal && Math.abs(t.a.y - t.b.y) < EPS ? (Math.abs(t.a.y - fundos) < EPS ? 2 : Math.abs(t.a.y - frente) < EPS ? -2 : 1) : 0);
     if (l.tipo === 'aberta') {
       // Passagem aberta pede lado comum: sem ele o ambiente fica sem acesso.
       const junta = trechos.some((t) => comprimento(t) >= 0.6 && ((t.entre[0] === l.a && t.entre[1] === l.b) || (t.entre[0] === l.b && t.entre[1] === l.a)));
@@ -320,7 +324,7 @@ function colocarPortas(pav: PavimentoPlano, trechos: readonly Trecho[], ligacoes
       .filter((c) => c.vao.ate - c.vao.de >= larguraVao + 0.02)
       .sort(
         (x, y) =>
-          daFrente(y.t) - daFrente(x.t) || Number(y.noInicio || y.noFim) - Number(x.noInicio || x.noFim) || y.vao.ate - y.vao.de - (x.vao.ate - x.vao.de),
+          aosFundos(y.t) - aosFundos(x.t) || daFrente(y.t) - daFrente(x.t) || Number(y.noInicio || y.noFim) - Number(x.noInicio || x.noFim) || y.vao.ate - y.vao.de - (x.vao.ate - x.vao.de),
       );
     if (!candidatos[0]) {
       if (!l.opcional) falhas.push(l);

@@ -114,7 +114,7 @@ const TIPOS_DE_PORTA: Record<PortaNoTrecho['tipo'], readonly string[]> = {
   interna: ['ot_p80', 'ot_p70'],
   banho: ['ot_p70', 'ot_p80'],
   vao: ['ot_vao90', 'ot_p80'],
-  correr: ['ot_pc160', 'ot_p160'],
+  correr: ['ot_pcorrer_160_vid', 'ot_pc160', 'ot_p160'],
 };
 
 /** Vão máximo entre pilares de varanda ou garagem (m). */
@@ -373,6 +373,8 @@ export function materializarPlano(
     guardaCorpos,
   };
 }
+
+export const espessuraDaLaje = (p: Project, tipoId: string): number => p.slabTypes[tipoId]!.layers.reduce((soma, camada) => soma + camada.thickness, 0);
 
 /**
  * Vigas sob as paredes do superior que passam sobre sala ou área coberta aberta. O topo da viga fica na cota do piso

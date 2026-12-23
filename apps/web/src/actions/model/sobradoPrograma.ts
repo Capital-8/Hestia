@@ -41,7 +41,7 @@ import { montarPlanoEscadaSobrado, type PlanoEscadaSobrado } from './layoutSobra
 import { anexarTelhado, materializarPavimento, tipoParedeSegura } from './plantaMaterializar.ts';
 import type { Trecho } from './projeto/geometria.ts';
 import { destacarEntrada, pintarAmbientes, pintarPontas, pisosPorUso } from './projeto/acabamentos.ts';
-import { contornoDe, materializarPlano, vigasDeTransicao } from './projeto/materializar.ts';
+import { contornoDe, espessuraDaLaje, materializarPlano, vigasDeTransicao } from './projeto/materializar.ts';
 import { materializarMoveis } from './projeto/mobilia/materializar.ts';
 import { CAMPOS_PROGRAMA, PROGRAMA_EMBRULHADO, comprimentoEscadaU, escolherSolucao, implantar, semEmbrulho } from './projeto/programa.ts';
 import { contagens, linhasDeAmbientes, resumoDaCasa } from './projeto/resultado.ts';
@@ -229,9 +229,11 @@ function criarSobradoGerado(ctx: Parameters<ActionDef['run']>[0], params: Readon
   const retsAlto = alto.comodos.flatMap((c) => c.rets);
 
   const pisoDoUso = params.pisoTipoId === undefined ? { pisoDoUso: pisosPorUso(sim, commands, tipos.pisoTipoId) } : {};
+  // Parede do térreo sobe até a face de baixo da laje de cima: sem a fresta que mostrava o miolo da alvenaria.
+  const alturaTerreo = params.altura === undefined ? Math.max(altura, rise - espessuraDaLaje(sim, tipos.lajeTipoId)) : altura;
   const resTer = materializarPlano(ctx, sim, commands, baixo, geometrias[0]!, {
     levelId: terreo.id,
-    altura,
+    altura: alturaTerreo,
     desloca: escolha.desloca,
     tipos,
     ...pisoDoUso,
@@ -249,14 +251,8 @@ function criarSobradoGerado(ctx: Parameters<ActionDef['run']>[0], params: Readon
     guardaCorpoTipoId,
     vaoEscada: planta.escada?.vao,
   });
-  const vigas = vigasDeTransicao(
-    ctx,
-    sim,
-    commands,
-    { levelId: terreo.id, altura, pavimento: baixo, geometria: geometrias[0]!, pilares: resTer.pilares },
-    { levelId: superior.id, geometria: geometrias[1]! },
-    escolha.desloca,
-  );
+  const apoioDasVigas = { levelId: terreo.id, altura: alturaTerreo, pavimento: baixo, geometria: geometrias[0]!, pilares: resTer.pilares };
+  const vigas = vigasDeTransicao(ctx, sim, commands, apoioDasVigas, { levelId: superior.id, geometria: geometrias[1]! }, escolha.desloca);
 
   const moveis = [escolha.solucao.moveis?.[0] ?? [], escolha.solucao.moveis?.[1] ?? []] as const;
   const pavimentos = [

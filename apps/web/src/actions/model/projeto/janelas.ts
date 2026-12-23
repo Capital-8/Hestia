@@ -10,6 +10,8 @@ import { areaComodo, r4, type Comodo, type PavimentoPlano, type Ret } from './ti
 
 /** Maior trecho de parede externa sem abertura que passa sem tratamento (m). */
 export const PANO_CEGO = 3.6;
+/** Na parede de sala ou jantar virada para a rua ou para a varanda, o limite do pano cego é menor (m). */
+const PANO_CEGO_DA_SALA = 2.2;
 const CANTO = 0.25;
 const JUNTO_DE_VAO = 0.15;
 
@@ -77,13 +79,22 @@ export function comporJanelas(pav: PavimentoPlano, g: Pick<GeometriaPavimento, '
       .filter((m) => m.ambiente === w.c.chave && ['fam_base_pia', 'fam_escrivaninha', 'fam_mesa_escritorio_gavetas'].includes(m.familia))
       .filter((m) => Math.abs((w.h ? m.y : m.x) - (w.h ? w.t.a.y : w.t.a.x)) < 0.75)
       .map((m) => (w.h ? m.x : m.y) - origem);
-    const deBaixo = baixo.filter((j) => Math.abs((w.h ? j.y : j.x) - (w.h ? w.t.a.y : w.t.a.x)) < 0.1 && (Math.abs(j.trecho.a.y - j.trecho.b.y) < 1e-6) === w.h).map((j) => (w.h ? j.x : j.y) - origem);
-    return [...deBaixo, ...deMoveis];
+    return [...eixosDeBaixo(w), ...deMoveis];
+  };
+  /** Eixos das janelas de baixo viradas para o mesmo lado, mesmo em plano um pouco recuado. */
+  const eixosDeBaixo = (w: Parede): number[] => {
+    const origem = w.h ? w.t.a.x : w.t.a.y;
+    const plano = (j: JanelaPosta): number => Math.abs((w.h ? j.y : j.x) - (w.h ? w.t.a.y : w.t.a.x));
+    return baixo.filter((j) => plano(j) < (w.daRua ? 1.6 : 0.1) && (Math.abs(j.trecho.a.y - j.trecho.b.y) < 1e-6) === w.h).map((j) => (w.h ? j.x : j.y) - origem);
   };
   const abrir = (w: Parede, vao: [number, number], tipo: TipoJanela, alvo?: number): void => {
     const [a, b] = [vao[0] + tipo.largura / 2, vao[1] - tipo.largura / 2];
     let s = alvo ?? (vao[0] + vao[1]) / 2;
-    if (alvo === undefined) {
+    const origem = w.h ? w.t.a.x : w.t.a.y;
+    // Na rua, a de cima vai ao eixo exato da de baixo que caiba no vão, mesmo longe do meio.
+    const doPrumo = w.daRua ? eixosDeBaixo(w).filter((v) => v >= a - 1e-6 && v <= b + 1e-6 && !janelas.some((j) => j.trecho === w.t && Math.abs((w.h ? j.x : j.y) - origem - v) < tipo.largura)).sort((x, y) => Math.abs(x - s) - Math.abs(y - s))[0] : undefined;
+    if (doPrumo !== undefined && (alvo === undefined || Math.abs(doPrumo - s) < PRUMO * 2)) s = doPrumo;
+    else if (alvo === undefined) {
       const e = eixos(w).find((v) => Math.abs(v - s) < PRUMO * 2 && v >= a - 0.25 && v <= b + 0.25);
       if (e !== undefined) s = e;
     }
@@ -107,6 +118,8 @@ export function comporJanelas(pav: PavimentoPlano, g: Pick<GeometriaPavimento, '
           (x, y) =>
             x.w.fora - y.w.fora ||
             (n === 0 && (COMPRIDAS.has(c.uso) || c.uso === 'quarto' || c.uso === 'escritorio') ? Number(y.w.daRua && y.cabe >= 1.2) - Number(x.w.daRua && x.cabe >= 1.2) : 0) ||
+            // Banheiro que ficou na frente abre para a rua: a fachada não fica com um pano cego.
+            (c.uso === 'banho' ? Number(y.w.daRua) - Number(x.w.daRua) : 0) ||
             Math.min(y.cabe, 3) - Math.min(x.cabe, 3),
         );
       const v = vagas[0];
@@ -143,14 +156,15 @@ export function comporJanelas(pav: PavimentoPlano, g: Pick<GeometriaPavimento, '
         panos.push([cursor, v.s - v.l / 2]);
         cursor = v.s + v.l / 2;
       }
-      const pano = panos.filter(([a, b]) => b - a > PANO_CEGO).sort((a, b) => b[1] - b[0] - (a[1] - a[0]));
+      const limite = ws.some((w) => w.h && (w.daRua || w.fora === 1) && COMPRIDAS.has(w.c.uso)) ? PANO_CEGO_DA_SALA : PANO_CEGO;
+      const pano = panos.filter(([a, b]) => b - a > limite).sort((a, b) => b[1] - b[0] - (a[1] - a[0]));
       let abriu = false;
       for (const [a, b] of pano) {
         const meio = (a + b) / 2;
         const op = ws
           .flatMap((w) => w.livres.map((vao) => ({ w, vao, s: Math.max(vao[0] + 0.4, Math.min(vao[1] - 0.4, meio - pos(w)[0])) })))
           .map((o) => ({ ...o, d: Math.abs(o.s + pos(o.w)[0] - meio) }))
-          .filter((o) => o.d < (b - a) / 2 - 0.6 && o.w.c.uso !== 'despensa')
+          .filter((o) => o.d < (b - a) / 2 - 0.6 && o.w.c.uso !== 'despensa' && !(o.w.fora === 1 && (o.w.c.uso === 'banho' || o.w.c.uso === 'lavabo')))
           .sort((p, q) => p.d - q.d)[0];
         if (!op) continue;
         const cabe = op.vao[1] - op.vao[0];

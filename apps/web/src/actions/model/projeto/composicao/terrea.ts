@@ -141,6 +141,7 @@ export function* terreaLarga(p: Programa): Generator<Planta> {
               if (m.tem('lavabo')) m.liga('lavabo', PROF_GARAGEM + 1 < divisa ? 'sala' : 'jantar', 'banho');
               ligarBase(m, p, { cozinhaCom: 'jantar' });
               if (p.varanda && !p.larguraFixa && p.profundidadeMax - D >= 2.6) varandaDosFundos(m, Wg, Ws, D);
+              else saidaAosFundos(m);
               yield { tipologia: 'composta-larga', pavimentos: [m.pavimento()] };
             }
           }
@@ -154,6 +155,11 @@ function varandaDosFundos(m: Montagem, x0: number, x1: number, D: number): void 
   m.add('gourmet', 'Varanda Gourmet', 'varanda', ret(x0, D, x1, D + 2.6));
   m.liga('jantar', 'gourmet', 'correr');
   m.liga('gourmet', 'exterior', 'aberta');
+}
+
+/** Sem varanda nos fundos, o jantar ganha porta de correr para o quintal. */
+function saidaAosFundos(m: Montagem): void {
+  m.ligacoes.push({ a: 'jantar', b: 'exterior', tipo: 'correr', opcional: true });
 }
 
 export function* terreaSemGaragem(p: Programa): Generator<Planta> {
@@ -207,6 +213,7 @@ export function* terreaSemGaragem(p: Programa): Generator<Planta> {
             m.liga('circulacao', 'sala', 'aberta');
             ligarBase(m, p, { cozinhaCom: 'jantar' });
             if (p.varanda && !p.larguraFixa && p.profundidadeMax - D >= 2.6) varandaDosFundos(m, 0, Ws, D);
+            else saidaAosFundos(m);
             yield { tipologia: 'composta-sem-garagem', pavimentos: [m.pavimento()] };
           }
         }
@@ -274,6 +281,8 @@ export function* terreaEstreita(p: Programa): Generator<Planta> {
               m.liga('cozinha', mesa, p.cozinhaIntegrada ? 'aberta' : 'vao');
               m.liga('cozinha', 'garagem', 'interna');
               m.liga('garagem', 'exterior', 'aberta');
+              // Os quartos ocupam os fundos: a saída para o quintal é pela lateral do convívio.
+              m.ligacoes.push({ a: mesa, b: 'exterior', tipo: 'correr', opcional: true });
               if (p.lavanderia) {
                 m.liga('servico', 'cozinha', 'interna');
                 m.liga('servico', 'exterior', 'entrada');

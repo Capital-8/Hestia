@@ -7,6 +7,7 @@
 import { notaArquitetonica, TETO_REPROVADO, type ModeloNota, type NotaArquitetonica, type PedidoNota } from '@hestia/model';
 import { caixaDe, geometriaDe, type GeometriaPavimento, type PortaNoTrecho, type Trecho } from './geometria.ts';
 import { comporJanelas, panosCegos, type JanelaPosta } from './janelas.ts';
+import { banhosNaFrente, defeitosDaPlanta, dentes, pesoDoBanhoNaFrente, pesoDosDefeitos, type Defeito } from './medidas.ts';
 import { mobiliarPlanta, type PlantaMobiliada } from './mobilia/index.ts';
 import { candidatas, composicoes } from './tipologias.ts';
 import { areaComodo, areaRet, type Planta, type Programa, type Ret } from './tipos.ts';
@@ -22,6 +23,8 @@ export interface Solucao {
   /** Móveis de cada pavimento e o que não coube (só nas finalistas). */
   moveis?: PlantaMobiliada['moveis'];
   faltas?: PlantaMobiliada['faltas'];
+  /** Defeitos medidos na planta pronta (só nas finalistas). */
+  defeitos?: readonly Defeito[];
 }
 
 /** Comprimento do vão além dos lances (m). */
@@ -212,6 +215,7 @@ export function vigasDeTransicaoAbstratas(
   const ponto = (l: LinhaDeViga, v: number): { x: number; y: number } => (l.eixo === 'x' ? { x: v, y: l.fixo } : { x: l.fixo, y: v });
   const naParede = (q: { x: number; y: number }): boolean =>
     paredes.some((p) => q.x >= Math.min(p.a.x, p.b.x) - 0.1 && q.x <= Math.max(p.a.x, p.b.x) + 0.1 && q.y >= Math.min(p.a.y, p.b.y) - 0.1 && q.y <= Math.max(p.a.y, p.b.y) + 0.1);
+  const ehCanto = (q: { x: number; y: number }): boolean => todos.some((r) => [r.x0, r.x1].some((x) => Math.abs(x - q.x) < 0.05) && [r.y0, r.y1].some((y) => Math.abs(y - q.y) < 0.05));
   // Apoio em viga só vale no meio do vão dela: duas pontas que se encontram num canto não seguram nada.
   const emViga = (l: LinhaDeViga, v: number): boolean =>
     linhas.some((o) => o.eixo !== l.eixo && Math.abs(o.fixo - v) < 0.05 && l.fixo > o.de + 0.2 && l.fixo < o.ate - 0.2);
@@ -231,6 +235,12 @@ export function vigasDeTransicaoAbstratas(
         if (v === inicio) {
           // Já apoiada onde está: fica. Sem apoio no próprio ponto, a viga segue até a próxima referência (canto ou parede).
           if (naParede(q) || emViga(l, v)) {
+            resolvido = true;
+            break;
+          }
+          // Canto do pavimento de baixo (boca da garagem): o pilar fica nele, sem avançar até a saliência da entrada.
+          if (ehCanto(q) && !noMiolo(todos, q.x, q.y)) {
+            apoios.push(q);
             resolvido = true;
             break;
           }
@@ -427,6 +437,8 @@ export function avaliar(planta: Planta, p: Programa, pedido: PedidoNota): Soluca
   // Casa comprida em lote largo é um trem: longe da rua, com fachada curta.
   if (largura < p.larguraMax - 1) criterio -= Math.max(0, profundidade / largura - 1.6) * 0.8;
   if (p.larguraFixa) criterio -= (p.larguraMax - largura) * 0.3;
+  // Os defeitos que só dependem das paredes já pesam aqui, para as finalistas não virem todas com eles.
+  criterio -= banhosNaFrente(planta, geometrias).reduce((s, c) => s + pesoDoBanhoNaFrente(c), 0) + Math.min(1.5, dentes(planta) * 0.45);
   return { planta, geometrias, nota, largura, profundidade, areaConstruida, criterio };
 }
 
@@ -441,7 +453,7 @@ function amostrar<T>(lista: readonly T[], teto: number): readonly T[] {
 }
 
 /** Plantas que chegam a receber móveis e janelas antes da escolha. */
-const FINALISTAS = 14;
+const FINALISTAS = 16;
 
 /** Mobília, abre as janelas no que sobrou das paredes e refaz a nota com elas. */
 export function finalizar(s: Solucao, p: Programa, pedido: PedidoNota): Solucao {
@@ -460,7 +472,11 @@ export function finalizar(s: Solucao, p: Programa, pedido: PedidoNota): Solucao 
   const media = transicao.bloqueiaGaragem ? nota.nota : (nota.semTeto ?? nota.nota);
   const antes = s.nota.semTeto ?? s.nota.nota;
   const criterio = s.criterio + (media - antes) - (nota.reprovado && !s.nota.reprovado ? REPROVADA_NA_ESCOLHA : 0) - (nota.medidas.semJanela - s.nota.medidas.semJanela) * 0.8 - mobilia.perda - cego * 0.25;
-  return { ...s, geometrias, nota, criterio, moveis: mobilia.moveis, faltas: mobilia.faltas };
+  const pronta = { ...s, geometrias, nota, moveis: mobilia.moveis, faltas: mobilia.faltas };
+  const defeitos = defeitosDaPlanta(pronta, p);
+  // Banho na frente e dente já foram descontados na primeira passada.
+  const novos = defeitos.filter((d) => d.regra !== 'banho.na_frente' && d.regra !== 'volume.dente');
+  return { ...pronta, defeitos, criterio: criterio - pesoDosDefeitos(novos) };
 }
 
 /** Nota a partir da qual uma composição dispensa as demais tipologias. */
