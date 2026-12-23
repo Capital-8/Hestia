@@ -574,6 +574,8 @@ export function validarLigacoesQuadro(
       continue;
     }
     for (const m of c.modulos ?? []) {
+      // O próprio DR guarda a lista dos circuitos: o neutro de ENTRADA dele vai mesmo na barra geral.
+      if (m.tipo === 'DR2P' || m.tipo === 'DR4P') continue;
       const cirs = circuitosDoModulo(m);
       const protegido = cirs.some((x) => protegidos.includes(x));
       if (!protegido) continue;

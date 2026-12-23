@@ -47,40 +47,7 @@
 /* Seção Porta e espelho (ficha elet-quadro-porta): botões de um clique e deslizantes 0–120° / 0–100°, só tokens do tema. */
 .qp-acoes { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 8px 8px; box-sizing: border-box; }
 .qp-range { width: 100%; min-width: 0; accent-color: var(--accent); }
-/* Modo Montagem (ficha elet-quadro-montagem): vista frontal 2D, catálogo e edição; só tokens do tema. */
-.qp-vista { display: block; width: 100%; max-height: 320px; background: var(--sheet); border: 1px solid var(--line); border-radius: var(--r, 3px); margin: 4px 0 6px; }
-.qm-fundo { fill: var(--panel); stroke: var(--line-strong); stroke-width: 2; }
-.qm-trilho { fill: color-mix(in srgb, var(--fg-soft) 30%, var(--sheet)); stroke: var(--line-strong); stroke-width: 1; }
-.qm-trilho-rotulo { fill: var(--fg-soft); font-size: 7px; }
-.qm-pente { fill: var(--warn); stroke: var(--accent); stroke-width: 0.6; }
-.qm-barra-neutro { fill: var(--accent); stroke: var(--line-strong); stroke-width: 0.8; }
-.qm-barra-terra { fill: var(--ok); stroke: var(--line-strong); stroke-width: 0.8; }
-.qm-barra-rotulo { fill: var(--accent-fg); font-size: 7px; font-weight: 600; }
-.qm-modulo { cursor: pointer; }
-.qm-modulo .qm-corpo { fill: var(--sheet); stroke: var(--line-strong); stroke-width: 1; }
-.qm-modulo.qm-tipo-DR2P .qm-corpo, .qm-modulo.qm-tipo-DR4P .qm-corpo { fill: color-mix(in srgb, var(--line) 55%, var(--sheet)); }
-.qm-modulo.qm-tipo-DPS .qm-corpo { fill: color-mix(in srgb, var(--accent) 14%, var(--sheet)); }
-.qm-modulo.qm-tipo-GERAL .qm-corpo, .qm-modulo.qm-tipo-SECCIONADOR .qm-corpo, .qm-modulo.qm-tipo-CONTATOR .qm-corpo { fill: color-mix(in srgb, var(--fg) 22%, var(--sheet)); }
-.qm-modulo.qm-tipo-CEGO .qm-corpo { fill: color-mix(in srgb, var(--line) 35%, var(--sheet)); stroke-dasharray: 3 2; }
-.qm-modulo.sel .qm-corpo { stroke: var(--accent); stroke-width: 2.5; }
-.qm-alavanca { fill: var(--danger); stroke: var(--line-strong); stroke-width: 0.5; }
-.qm-modulo.off .qm-alavanca { fill: var(--fg-faint); }
-.qm-etiqueta { fill: var(--sheet); stroke: var(--line); stroke-width: 0.5; }
-.qm-etiqueta-txt { fill: var(--fg); font-size: 5.5px; pointer-events: none; }
-.qm-teste { fill: var(--accent); stroke: var(--sheet); stroke-width: 0.6; }
-.qm-janela { fill: var(--fg); stroke: var(--line-strong); stroke-width: 0.5; }
-.qm-borne { fill: var(--fg-soft); stroke: var(--sheet); stroke-width: 0.5; }
-.qm-fase-marca { fill: var(--fg-faint); }
-.qm-modulo.qm-fase-R .qm-fase-marca { fill: var(--danger); }
-.qm-modulo.qm-fase-S .qm-fase-marca { fill: var(--accent); }
-.qm-modulo.qm-fase-T .qm-fase-marca { fill: var(--ok); }
-/* O catálogo do painel do quadro fica acima do separador vertical sticky da paleta (`.lbl-split-wrap`, z-index 5):
-   sem isto, o botão que cai na coluna do separador recebe o `lbl-split` no clique em vez do próprio botão. */
-.qp-catalogo { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0 8px; position: relative; z-index: 6; }
-.qp-cat-item { display: inline-flex; }
-.qp-cat-item .btn { cursor: grab; }
 .qp-edit { border: 1px solid var(--line); border-radius: var(--r, 3px); padding: 6px; margin: 4px 0 8px; background: var(--panel); }
-.qp-previa { border-left: 3px solid var(--accent); padding: 4px 6px; margin: 4px 0 8px; background: var(--sheet); }
 /* Interior configurável do quadro (ficha elet-quadro-trilhos): trilhos, barramentos, fiação e pontos; só tokens do tema. */
 .qtr-lista { max-height: min(320px, 46vh); }
 .qtr-item { align-items: flex-start; }
@@ -89,16 +56,6 @@
 .qtr-terminal { display: inline-flex; flex-direction: column; gap: 1px; padding: 3px 6px; border: 1px solid var(--line); border-radius: var(--r, 3px); background: var(--panel); min-width: 0; max-width: 100%; box-sizing: border-box; }
 .qtr-terminal.ocupado { border-color: var(--accent); }
 .qtr-terminal-nome { font-size: 11px; font-weight: 600; color: var(--fg); overflow-wrap: anywhere; }
-.qtr-trilho-arrasto { cursor: ns-resize; }
-.qtr-barra-grupo { cursor: move; }
-.qm-barra-fase { fill: var(--warn); stroke: var(--line-strong); stroke-width: 0.8; }
-.qm-barra-faseR { fill: var(--danger); stroke: var(--line-strong); stroke-width: 0.8; }
-.qm-barra-faseS { fill: var(--sheet); stroke: var(--line-strong); stroke-width: 0.8; }
-.qm-barra-faseT { fill: var(--warn); stroke: var(--line-strong); stroke-width: 0.8; }
-.qm-barra-ponte { fill: color-mix(in srgb, var(--warn) 70%, var(--fg)); stroke: var(--line-strong); stroke-width: 0.8; }
-.qm-barra-outro { fill: color-mix(in srgb, var(--fg-soft) 55%, var(--sheet)); stroke: var(--line-strong); stroke-width: 0.8; }
-.qm-barra-faseS + .qm-barra-rotulo { fill: var(--fg); }
-.qm-fio { stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .qm-fio-cor-vermelho { stroke: var(--danger); }
 .qm-fio-cor-azul { stroke: var(--accent); }
 .qm-fio-cor-verde { stroke: var(--ok); }
@@ -108,40 +65,6 @@
 .qm-fio-cor-branco { stroke: var(--sheet); }
 .qm-fio-cor-marrom { stroke: var(--warn); }
 .qm-fio-cor-cinza { stroke: var(--fg-soft); }
-.qm-ponto { fill: var(--sheet); stroke: var(--fg-soft); stroke-width: 0.6; cursor: crosshair; }
-.qm-ponto-fase { stroke: var(--danger); }
-.qm-ponto-neutro { stroke: var(--accent); }
-.qm-ponto-terra { stroke: var(--ok); }
-.qm-ponto.sel { fill: var(--accent); stroke: var(--accent-fg); stroke-width: 1; }
-.qint-pontos .qm-ponto:focus { outline: none; stroke-width: 1.4; }
-/* Módulos ampliados do catálogo (ficha elet-disjuntores-potencia): símbolos 2D por tipo, só tokens do tema. */
-.qm-modulo.qm-tipo-CAIXA_MOLDADA .qm-corpo { fill: color-mix(in srgb, var(--fg) 70%, var(--sheet)); }
-.qm-modulo.qm-tipo-CAIXA_MOLDADA .qm-ccb-alavanca { fill: var(--fg); }
-.qm-modulo.qm-tipo-CAIXA_MOLDADA .qm-etiqueta { fill: var(--sheet); }
-.qm-modulo.qm-tipo-GUARDA_MOTOR .qm-corpo,
-.qm-modulo.qm-tipo-MEDIDOR .qm-corpo,
-.qm-modulo.qm-tipo-TEMPORIZADOR .qm-corpo,
-.qm-modulo.qm-tipo-SINALIZADOR .qm-corpo,
-.qm-modulo.qm-tipo-RELE_FALTA_FASE .qm-corpo,
-.qm-modulo.qm-tipo-BORNE_PASSAGEM .qm-corpo { fill: color-mix(in srgb, var(--line) 30%, var(--sheet)); }
-.qm-modulo.qm-tipo-FUSIVEL .qm-corpo { fill: color-mix(in srgb, var(--line) 45%, var(--sheet)); }
-.qm-modulo.qm-tipo-VOLTIMETRO .qm-corpo,
-.qm-modulo.qm-tipo-AMPERIMETRO .qm-corpo { fill: color-mix(in srgb, var(--fg) 55%, var(--sheet)); }
-.qm-modulo.qm-tipo-4P .qm-corpo,
-.qm-modulo.qm-tipo-1P_N .qm-corpo,
-.qm-modulo.qm-tipo-DIN_ALTO .qm-corpo { fill: var(--sheet); }
-.qm-knob { fill: var(--fg); stroke: var(--sheet); stroke-width: 0.6; }
-.qm-fusivel { fill: var(--sheet); stroke: var(--fg-soft); stroke-width: 0.8; }
-.qm-lcd { fill: var(--fg); stroke: var(--accent); stroke-width: 0.6; }
-.qm-lente { stroke: var(--line-strong); stroke-width: 0.6; }
-.qm-lente.qm-cor-verde, .qm-led { fill: var(--ok); }
-.qm-lente.qm-cor-amarelo, .qm-led-3 { fill: var(--warn); }
-.qm-lente.qm-cor-vermelho, .qm-led-2 { fill: var(--danger); }
-.qm-borne-canal { stroke: var(--line-strong); stroke-width: 0.6; }
-.qm-borne-canal.qm-cor-fase { fill: var(--danger); }
-.qm-borne-canal.qm-cor-neutro { fill: var(--accent); }
-.qm-borne-canal.qm-cor-terra { fill: var(--ok); }
-.qm-borne-canal.qm-cor-comando { fill: var(--warn); }
 /* Painel Fiação do quadro (ficha elet-quadro-fiacao): vista frontal, tabela de ligações e materiais; só tokens do tema. */
 .qf-vista { background: var(--sheet); }
 .qf-fundo { fill: var(--panel); stroke: var(--line-strong); stroke-width: 2; }

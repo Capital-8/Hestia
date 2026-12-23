@@ -79,7 +79,7 @@ import { cliqueAdiadoInicial, decidirCliqueAdiado, type EstadoCliqueAdiado } fro
 import { criarCoalescedorDeDeltas, criarCoalescedorDeValor, criarPedidoDeQuadro, memoizarVisibilidade, resumoDeVisibilidade, type AgendadorDeQuadro, type CoalescedorDeDeltas, type CoalescedorDeValor, type MemoDeVisibilidade, type PedidoDeQuadro } from './quadroRaf.ts';
 import { armarArrastoNoPonto, cancelarArrasto3d, cancelarArrastoComEsc, girarArrasto3d, girarComponentesSelecionados, moverArrastoNoPonto, ndcDoPonto, type ArrastoComponente3D } from './viewport/arrastoComponente3d.ts';
 import { chaveDicaGizmo, sincronizarModoGizmo, useModoGizmo } from '../editor/modoGizmo.ts';
-import { alternarPortaDoQuadroNoElemento } from './componentPropAcoes.ts';
+import { abrirMontagemSeForQuadro } from './quadroJanela/abrir.ts';
 import { alvoComponente3D, calcularNovaMedidaGizmoMm, calcularRotacaoGizmo, centroComponenteMundo, compensarPosicaoAoAlterarMedida, deslocamentoGizmoNoEixoM, eixoDoGizmo, limitesParametroComponente, snapProfundidadeNoVizinho } from './viewport/gizmoComponenteOps.ts';
 import { GizmoInput3D, type GizmoInput3DHandle } from './viewport/gizmoInput3d.tsx';
 import { pontoNoPlanoHorizontal } from './viewport/planoHorizontal.ts';
@@ -2513,13 +2513,13 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         }
       }
     }
-    // Duplo clique no quadro 3D (Selecionar): alterna a porta aberta/fechada com um passo de desfazer.
+    // Duplo clique no quadro 3D (Selecionar): abre a janela "Montar quadro".
     if (!d.moved && d.pick && e.button === 0 && editor.activeTool.id === 'select' && paneState().view === '3d') {
       const el = comoElementoDoProjeto(elementBrutoAt3d(s));
       const agora: CliqueAnterior = { t: performance.now(), x: s.x, y: s.y };
       if (el && !editor.bloqueadoNaVista(el.id) && ehDuploClique(ultimoClique3d.current, agora)) {
         ultimoClique3d.current = null;
-        if (alternarPortaDoQuadroNoElemento(editor.store, el.id)) useUi.setState((st) => ({ previewTick: st.previewTick + 1 }));
+        abrirMontagemSeForQuadro(editor.store.project, el.id);
       } else ultimoClique3d.current = el ? agora : null;
     }
     // Clique sem arrasto no corte ou na elevação: o mesmo caminho da 3D (clickSelect3d, que usa selectionAfterClick).

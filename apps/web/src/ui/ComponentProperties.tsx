@@ -18,6 +18,7 @@ import { ComponentPropEscolhas } from './ComponentPropEscolhas.tsx';
 import { ComponentFotometria } from './ComponentFotometria.tsx';
 import { ajustarLuminariasAoTeto, luminariasNoPiso } from './luminariaTeto.ts';
 import { ComponentePropriedadesMep } from './ComponentePropriedadesMep.tsx';
+import { abrirMontagemDoQuadro } from './quadroJanela/abrir.ts';
 import { ComponentePropriedadesQuadro } from './ComponentePropriedadesQuadro.tsx';
 import { ComponentePropriedadesPlaca } from './ComponentePropriedadesPlaca.tsx';
 import { ComponentePropriedadesEmergencia } from './ComponentePropriedadesEmergencia.tsx';
@@ -119,7 +120,9 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
   // Tubo criado sem tipo (pelo Ligar ou pela ferramenta Tubo) mostra no campo "Tipo" o DN ATUAL, não "Padrão da família".
   const tipoExibido = familia ? tipoQueMostraODn(p, familia, components) : null;
   const valorDoTipo = tipoComum.misto ? VALOR_MISTO : tipoExibido ?? tipoComum.valor;
-  const parametros = familia ? parametrosDeInstancia(familia).filter((p) => !ehFamiliaBlocoEmergencia(familia) || !PARAMETROS_ANOTACAO_EMERGENCIA.includes(p.id)) : [];
+  // No quadro de distribuição o painel fica no básico; o resto da montagem vive na janela "Montar quadro".
+  const parametros = familia ? parametrosDeInstancia(familia).filter((p) => (!ehFamiliaBlocoEmergencia(familia) || !PARAMETROS_ANOTACAO_EMERGENCIA.includes(p.id))
+    && (familia.id !== ID_QUADRO_ELETRICO || p.id === 'montagem' || p.id === 'modulosDIN')) : [];
   const placaParametrica = familia !== undefined && ehFamiliaPlaca(familia);
 
   const alterar = (patch: PatchComponente, rotulo: string): void => {
@@ -343,6 +346,12 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
           </Row>
         ) : (
           <div className="hint">{t('mov_sel_mesma_familia')}</div>
+        )}
+        {familia?.id === ID_QUADRO_ELETRICO && components.length === 1 && (
+          <div className="prow">
+            <span />
+            <Botao variante="primary" onClick={() => abrirMontagemDoQuadro(components[0]!.id)}>{t('qmj_montar')}</Botao>
+          </div>
         )}
         {familia && tipoDaFamiliaDeTubo(familia.id) ? <ReaplicarTipoBotao elementoId={components[0]?.id} /> : null}
       </Group>

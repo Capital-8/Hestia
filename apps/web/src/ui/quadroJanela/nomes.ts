@@ -1,0 +1,33 @@
+import type { Component, Project } from '@hestia/model';
+import type { useT } from '../../editor/i18n.ts';
+import type { Esquema } from './esquemaTipos.ts';
+
+/* Nomes curtos dos bornes, como o eletricista fala: "Chuveiro · L1", "Barra Neutro · 4", "Chegada do medidor · N". */
+
+type Traduzir = ReturnType<typeof useT>['t'];
+
+export function nomearTerminais(e: Esquema, p: Project, c: Component, t: Traduzir): Esquema {
+  const modulos = new Map((c.modulos ?? []).map((m) => [m.id, m]));
+  const donoDoModulo = (id: string): string => {
+    const m = modulos.get(id);
+    if (!m) return id;
+    if (m.tipo === 'GERAL' || m.tipo === 'CAIXA_MOLDADA') return t('qmj_peca_geral');
+    if (m.tipo === 'DPS') return t('qmj_peca_dps_1p');
+    if (m.tipo === 'DR2P' || m.tipo === 'DR4P') return t('qmj_peca_dr_2p');
+    return m.rotulo?.trim() || (m.circuitoId ? p.circuitosEletricos?.[m.circuitoId]?.nome : undefined) || t('qmj_peca_disjuntor_1p').replace(/ .*$/, '');
+  };
+  const terminais = new Map([...e.terminais].map(([id, b]) => {
+    let nome = b.nome;
+    if (b.categoria === 'entrada_geral') nome = t('qmj_borne_nome', { dono: t('qmj_chegada_titulo'), borne: b.rotulo });
+    else if (b.categoria === 'terra_carcaca') nome = t('qmj_carcaca');
+    else if (b.categoria === 'barramento' || b.categoria === 'barramento_entrada') {
+      const barra = e.barras.find((x) => x.id === b.barramentoId);
+      const rotulo = barra?.rotulo || (b.funcao === 'neutro' ? t('qmj_barra_neutro') : b.funcao === 'terra' ? t('qmj_barra_terra') : t('qmj_papel_fase'));
+      nome = t('qmj_borne_barra', { barra: rotulo, n: b.categoria === 'barramento' ? id.slice(id.lastIndexOf('_t') + 2) : t('qmj_borne_barra_entrada') });
+    } else if (b.categoria === 'circuito') {
+      nome = t('qmj_borne_nome', { dono: t('qmj_saida_circuito', { nome: p.circuitosEletricos?.[b.circuitoId ?? '']?.nome ?? b.circuitoId ?? '' }), borne: b.papel === 'neutro' ? 'N' : b.papel === 'terra' ? 'PE' : b.rotulo.replace(/^.*-T/, 'L') });
+    } else if (b.moduloId) nome = t('qmj_borne_nome', { dono: donoDoModulo(b.moduloId), borne: b.rotulo });
+    return [id, { ...b, nome }] as const;
+  }));
+  return { ...e, terminais };
+}

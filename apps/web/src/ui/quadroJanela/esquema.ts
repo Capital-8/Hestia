@@ -1,0 +1,302 @@
+import {
+  barramentosDoQuadro,
+  chegadaDoQuadro,
+  dimensoesMontagemDoQuadro,
+  ehModuloDePotencia,
+  ocupacaoDosModulos,
+  polosOcupados,
+  PONTOS_FASE_CHEGADA,
+  pontosDeConexaoDoQuadro,
+  resolverFluxoDoQuadro,
+  trilhosDoQuadro,
+  type BarramentoQuadro,
+  type Component,
+  type ModuloQuadro,
+  type PontoLigacaoQuadro,
+  type Project,
+} from '@hestia/model';
+import {
+  ALTURA_MODULO,
+  LARGURA_POSICAO,
+  type BarraEsquema,
+  type Esquema,
+  type FaceTerminal,
+  type ModuloEsquema,
+  type SaidaEsquema,
+  type TerminalEsquema,
+  type TrilhoEsquema,
+} from './esquemaTipos.ts';
+import { caminhoArredondado, planejarRotas, type FioParaRotear } from './esquemaRotas.ts';
+
+/*
+ * Monta o desenho do quadro em faixas empilhadas (chegada, barras de cima, fileiras, barras de baixo e saídas dos
+ * circuitos), com uma canaleta entre cada duas. A canaleta e os dutos crescem com a quantidade de fios.
+ */
+
+const MARGEM = 18;
+const MARGEM_TRILHO = 14;
+const PASSO_BARRA_MIN = 19;
+const PASSO_BARRA_MAX = 30;
+const PASSO_SAIDA = 26;
+
+interface TerminalDeFaixa extends Omit<TerminalEsquema, 'y' | 'canal'> { dy: number }
+
+interface Faixa {
+  altura: number;
+  terminais: TerminalDeFaixa[];
+  posicionar: (y: number, dx: number) => void;
+}
+
+function terminalDoPonto(pt: PontoLigacaoQuadro, x: number, dy: number, face: FaceTerminal, extra: Partial<TerminalDeFaixa> = {}): TerminalDeFaixa {
+  return {
+    id: pt.id,
+    x,
+    dy,
+    face,
+    papel: pt.papel,
+    funcao: pt.funcao ?? (pt.papel === 'fase' ? 'faseR' : pt.papel),
+    rotulo: pt.rotulo ?? '',
+    nome: pt.nome,
+    categoria: pt.categoria,
+    ...(pt.moduloId !== undefined ? { moduloId: pt.moduloId } : {}),
+    ...(pt.barramentoId !== undefined ? { barramentoId: pt.barramentoId } : {}),
+    ...(pt.circuitoId !== undefined ? { circuitoId: pt.circuitoId } : {}),
+    ...extra,
+  };
+}
+
+/** Borne auxiliar do circuito (neutro e terra que seguem direto para o eletroduto), fora do corpo do módulo. */
+export function ehBorneAuxiliar(pt: Pick<PontoLigacaoQuadro, 'funcaoBorne' | 'moduloId'>, tipoModulo: string | undefined): boolean {
+  if (pt.moduloId === undefined) return false;
+  return pt.funcaoBorne === 'neutro' || (pt.funcaoBorne === 'terra' && tipoModulo !== 'DPS');
+}
+
+export function montarEsquema(p: Project, c: Component): Esquema {
+  const dim = dimensoesMontagemDoQuadro(p, c);
+  const trilhos = trilhosDoQuadro(p, c);
+  const modulos = c.modulos ?? [];
+  const pontos = pontosDeConexaoDoQuadro(p, c, trilhos);
+  const porId = new Map(pontos.map((x) => [x.id, x]));
+  const pontosDoModulo = new Map<string, PontoLigacaoQuadro[]>();
+  for (const pt of pontos) {
+    if (pt.moduloId === undefined) continue;
+    const lista = pontosDoModulo.get(pt.moduloId) ?? [];
+    lista.push(pt);
+    pontosDoModulo.set(pt.moduloId, lista);
+  }
+  const ligacoes = c.ligacoesQuadro ?? [];
+  const comFio = new Set<string>();
+  for (const l of ligacoes) { comFio.add(l.origem); comFio.add(l.destino); }
+  const barras = barramentosDoQuadro(c);
+  const chegada = chegadaDoQuadro(p, c);
+  const ocupacao = ocupacaoDosModulos(modulos, dim);
+
+  const posicoesNaFileira = Math.max(12, ...trilhos.map((t) => Math.round(t.comprimentoModulos)));
+  const maiorBarra = Math.max(0, ...barras.map((b) => 64 + b.terminais * PASSO_BARRA_MIN));
+  const largura = Math.max(posicoesNaFileira * LARGURA_POSICAO + 2 * MARGEM_TRILHO, maiorBarra, 620);
+
+  const esqModulos: ModuloEsquema[] = [];
+  const esqTrilhos: TrilhoEsquema[] = [];
+  const esqBarras: BarraEsquema[] = [];
+  const esqSaidas: SaidaEsquema[] = [];
+  const faixas: Faixa[] = [];
+
+  // Chegada do medidor: pontas soltas.
+  const chegadaEsq = { x: 0, y: 0, w: 0, h: 58, lado: chegada.lado };
+  const faixaChegada = (face: FaceTerminal): Faixa => {
+    const ids = [...PONTOS_FASE_CHEGADA.slice(0, chegada.fases), 'entrada_geral_neutro', 'entrada_geral_terra', 'terra_carcaca'];
+    const w = ids.length * 48 + 24;
+    const x0 = chegada.lado === 'esquerda' ? 8 : chegada.lado === 'direita' ? largura - w - 8 : Math.max(8, (largura - w) / 2);
+    const terminais: TerminalDeFaixa[] = [];
+    ids.forEach((id, i) => {
+      const pt = porId.get(id);
+      if (pt) terminais.push(terminalDoPonto(pt, x0 + 36 + i * 48, face === 'baixo' ? 44 : 14, face));
+    });
+    return { altura: 58, terminais, posicionar: (y, dx) => { Object.assign(chegadaEsq, { x: x0 + dx, y, w }); } };
+  };
+
+  // Barras de neutro, terra e fase.
+  const faixaBarra = (b: BarramentoQuadro, face: FaceTerminal): Faixa => {
+    const passo = Math.max(PASSO_BARRA_MIN, Math.min(PASSO_BARRA_MAX, (largura - 72) / Math.max(1, b.terminais)));
+    const w = 56 + b.terminais * passo;
+    const x0 = Math.max(4, (largura - w) / 2);
+    const terminais: TerminalDeFaixa[] = [];
+    const entrada = porId.get(`bus_${b.id}_entrada`);
+    const dy = face === 'cima' ? 8 : 26;
+    if (entrada) terminais.push(terminalDoPonto(entrada, x0 + 16, dy, face));
+    for (let t = 1; t <= b.terminais; t += 1) {
+      const pt = porId.get(`bus_${b.id}_t${t}`);
+      if (pt) terminais.push(terminalDoPonto(pt, x0 + 44 + (t - 0.5) * passo, dy, face));
+    }
+    return {
+      altura: 34,
+      terminais,
+      posicionar: (y, dx) => {
+        esqBarras.push({
+          id: b.id, funcao: b.funcao, rotulo: (b.rotulo ?? b.nome ?? '').trim(), x: x0 + dx, y: y + (face === 'cima' ? 4 : 12), w, h: 18,
+          ...(b.origemDrId !== undefined ? { dedicadaDr: b.origemDrId } : {}),
+        });
+      },
+    };
+  };
+
+  // Bornes de um módulo: os de cima e os de baixo, igualmente espaçados na ordem real.
+  const terminaisDoModulo = (m: ModuloQuadro, x: number, w: number, topo: number, altura: number): TerminalDeFaixa[] => {
+    const proprios = (pontosDoModulo.get(m.id) ?? []).filter((pt) => !ehBorneAuxiliar(pt, m.tipo) && pt.categoria !== 'circuito');
+    const out: TerminalDeFaixa[] = [];
+    for (const lado of ['superior', 'inferior'] as const) {
+      const face: FaceTerminal = lado === 'superior' ? 'cima' : 'baixo';
+      const doLado = proprios.filter((pt) => (pt.lado ?? 'superior') === lado).sort((a, b) => a.posicao[0] - b.posicao[0]);
+      doLado.forEach((pt, i) => out.push(terminalDoPonto(pt, x + ((i + 0.5) / doLado.length) * w, lado === 'superior' ? topo : topo + altura, face)));
+    }
+    return out;
+  };
+
+  // A caixa moldada vai na placa, fora dos trilhos.
+  const foraDoTrilho = modulos.filter((m) => ehModuloDePotencia(m.tipo));
+  const faixaForaDoTrilho = (): Faixa => {
+    const itens = foraDoTrilho.map((m, i) => ({ m, x: MARGEM_TRILHO + i * 190, w: 170 }));
+    const terminais = itens.flatMap(({ m, x, w }) => terminaisDoModulo(m, x, w, 6, ALTURA_MODULO + 24));
+    return {
+      altura: ALTURA_MODULO + 36,
+      terminais,
+      posicionar: (y, dx) => {
+        for (const { m, x, w } of itens) esqModulos.push({ id: m.id, tipo: m.tipo, x: x + dx, y: y + 6, w, h: ALTURA_MODULO + 24, trilho: 0, slot: 0, polos: m.polos, foraDoTrilho: true });
+      },
+    };
+  };
+
+  const faixaTrilho = (numero: number): Faixa => {
+    const trilho = trilhos[numero - 1]!;
+    const comprimento = Math.round(trilho.comprimentoModulos);
+    const x0 = (largura - comprimento * LARGURA_POSICAO) / 2;
+    const itens = modulos
+      .filter((m) => !ehModuloDePotencia(m.tipo) && ocupacao.get(m.id)?.trilho === numero)
+      .map((m) => {
+        const o = ocupacao.get(m.id)!;
+        return { m, slot: o.slot, polos: polosOcupados(m), x: x0 + o.slot * LARGURA_POSICAO, w: Math.max(1, o.polos) * LARGURA_POSICAO };
+      });
+    const terminais = itens.flatMap(({ m, x, w }) => terminaisDoModulo(m, x, w, 6, ALTURA_MODULO));
+    return {
+      altura: ALTURA_MODULO + 12,
+      terminais,
+      posicionar: (y, dx) => {
+        esqTrilhos.push({ numero, x: x0 + dx, y: y + 6, w: comprimento * LARGURA_POSICAO, h: ALTURA_MODULO, comprimento });
+        for (const { m, x, w, slot, polos } of itens) esqModulos.push({ id: m.id, tipo: m.tipo, x: x + dx, y: y + 6, w, h: ALTURA_MODULO, trilho: numero, slot, polos, foraDoTrilho: false });
+      },
+    };
+  };
+
+  // Saídas: os condutores soltos de cada circuito, na ordem dos disjuntores.
+  const fluxo = resolverFluxoDoQuadro(p, c.id);
+  interface Grupo { m: ModuloQuadro; pts: PontoLigacaoQuadro[]; w: number }
+  const grupos: Grupo[] = modulos
+    .filter((m) => m.circuitoId !== undefined)
+    .sort((a, b) => {
+      const oa = ocupacao.get(a.id);
+      const ob = ocupacao.get(b.id);
+      return (oa?.trilho ?? 0) - (ob?.trilho ?? 0) || (oa?.slot ?? 0) - (ob?.slot ?? 0);
+    })
+    .map((m) => {
+      const prefixo = `circuito_${m.circuitoId}_${m.id}_`;
+      const fases = pontos.filter((pt) => pt.id.startsWith(prefixo));
+      const aux = (pontosDoModulo.get(m.id) ?? []).filter((pt) => ehBorneAuxiliar(pt, m.tipo));
+      // Circuito fase-fase não leva neutro; o borne só aparece se alguém já ligou um fio nele.
+      const querNeutro = polosOcupados(m) === 1;
+      const pts = [...fases, ...aux.filter((pt) => pt.papel !== 'neutro' || querNeutro || comFio.has(pt.id))];
+      return { m, pts, w: Math.max(104, pts.length * PASSO_SAIDA + 20) };
+    })
+    .filter((g) => g.pts.length > 0);
+  const linhas: Grupo[][] = [];
+  let usado = 0;
+  for (const g of grupos) {
+    if (linhas.length === 0 || usado + g.w + 8 > largura) { linhas.push([]); usado = 0; }
+    linhas[linhas.length - 1]!.push(g);
+    usado += g.w + 8;
+  }
+  const faixaSaidas = (linha: Grupo[]): Faixa => {
+    const total = linha.reduce((s, g) => s + g.w + 8, -8);
+    let x = Math.max(0, (largura - total) / 2);
+    const colocados = linha.map((g) => { const item = { g, x }; x += g.w + 8; return item; });
+    const terminais = colocados.flatMap(({ g, x: gx }) => g.pts.map((pt, i) => terminalDoPonto(
+      pt,
+      gx + g.w / 2 + (i - (g.pts.length - 1) / 2) * PASSO_SAIDA,
+      8,
+      'cima',
+      { moduloId: g.m.id, circuitoId: g.m.circuitoId! },
+    )));
+    return {
+      altura: 56,
+      terminais,
+      posicionar: (y, dx) => {
+        for (const { g, x: gx } of colocados) {
+          esqSaidas.push({ moduloId: g.m.id, circuitoId: g.m.circuitoId!, x: gx + dx, y, w: g.w, h: 56, eletroduto: fluxo.porCircuito.get(g.m.circuitoId!)?.entradaId ?? null });
+        }
+      },
+    };
+  };
+
+  if (chegada.lado !== 'baixo') faixas.push(faixaChegada('baixo'));
+  for (const b of barras.filter((x) => x.lado === 'topo')) faixas.push(faixaBarra(b, 'baixo'));
+  if (foraDoTrilho.length > 0) faixas.push(faixaForaDoTrilho());
+  for (let n = 1; n <= trilhos.length; n += 1) faixas.push(faixaTrilho(n));
+  for (const b of barras.filter((x) => x.lado !== 'topo')) faixas.push(faixaBarra(b, 'cima'));
+  for (const linha of linhas) faixas.push(faixaSaidas(linha));
+  if (chegada.lado === 'baixo') faixas.push(faixaChegada('cima'));
+
+  // Terminais por id, já com a canaleta de cada um (a canaleta i fica acima da faixa i).
+  const semY = new Map<string, TerminalEsquema & { faixa: number; dy: number }>();
+  faixas.forEach((f, i) => {
+    for (const t of f.terminais) semY.set(t.id, { ...t, y: 0, canal: t.face === 'cima' ? i : i + 1, faixa: i });
+  });
+  const achar = (id: string) => semY.get(id) ?? (id.startsWith('bar_') ? semY.get(`bus_${id.slice(4)}`) : undefined);
+
+  const paraRotear: FioParaRotear[] = [];
+  const fiosForaDaVista: string[] = [];
+  for (const l of ligacoes) {
+    const a = achar(l.origem);
+    const b = achar(l.destino);
+    if (a && b) paraRotear.push({ id: l.id, a, b });
+    else fiosForaDaVista.push(l.id);
+  }
+  const plano = planejarRotas(paraRotear, faixas.length + 1, largura);
+
+  // Alturas finais.
+  const topoCanal: number[] = [];
+  const topoFaixa: number[] = [];
+  let y = MARGEM;
+  for (let i = 0; i <= faixas.length; i += 1) {
+    topoCanal.push(y);
+    y += plano.alturaCanal[i]!;
+    if (i === faixas.length) break;
+    topoFaixa.push(y);
+    y += faixas[i]!.altura;
+  }
+  const xEsq = MARGEM + plano.dutoEsquerdo;
+  faixas.forEach((f, i) => f.posicionar(topoFaixa[i]!, xEsq));
+  for (const t of semY.values()) t.y = topoFaixa[t.faixa]! + t.dy;
+
+  const porLigacao = new Map(ligacoes.map((l) => [l.id, l]));
+  const fios = paraRotear.map((f) => {
+    const pts = plano.pontos(f, topoCanal, xEsq, xEsq + largura, xEsq);
+    const l = porLigacao.get(f.id)!;
+    const referencia = f.a.moduloId !== undefined ? f.a : f.b;
+    return { id: l.id, de: f.a.id, para: f.b.id, tipo: l.tipo, funcao: l.tipo === 'fase' ? referencia.funcao : l.tipo, secaoMm2: l.secaoMm2, pontos: pts, d: caminhoArredondado(pts) };
+  });
+
+  const terminais = new Map<string, TerminalEsquema>();
+  for (const t of semY.values()) terminais.set(t.id, { ...t, x: t.x + xEsq });
+
+  return {
+    largura: xEsq + largura + plano.dutoDireito + MARGEM,
+    altura: y + MARGEM,
+    modulos: esqModulos,
+    trilhos: esqTrilhos,
+    barras: esqBarras,
+    saidas: esqSaidas,
+    chegada: chegadaEsq,
+    terminais,
+    fios,
+    fiosForaDaVista,
+  };
+}

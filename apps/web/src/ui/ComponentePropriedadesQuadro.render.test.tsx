@@ -26,12 +26,15 @@ function projetoCom(valores: Record<string, string | number | boolean> = {}, mod
 }
 
 describe('painel Montagem interna do quadro', () => {
-  it('mostra a seção, a lista de módulos e os botões via kit', () => {
+  it('mostra só o básico: nome, pendências, o botão da janela e a porta', () => {
     useI18n.setState({ lang: 'pt' });
     const { familia, componente } = projetoCom({ mostrarInterior: true, modulosDIN: 12 }, MODULOS);
     const html = renderToStaticMarkup(createElement(ComponentePropriedadesQuadro, { familia, components: [componente] }));
-    for (const texto of ['Montagem interna', 'Módulo 1', 'Módulo 2', '1P', 'DR 2P', 'Adicionar módulo', 'Remover', 'Subir', 'Descer', 'c1', 'Sem circuito']) {
+    for (const texto of ['Montagem interna', 'Nome', 'QD 1', 'Montar quadro', 'a resolver', 'Ver ligações']) {
       expect(html, texto).toContain(texto);
+    }
+    for (const fora of ['Adicionar módulo', 'Catálogo de módulos', 'Barramentos', 'data-vista-montagem']) {
+      expect(html, fora).not.toContain(fora);
     }
     expect(html).toContain('class="btn');
     expect(html).toContain('class="kit-secao');

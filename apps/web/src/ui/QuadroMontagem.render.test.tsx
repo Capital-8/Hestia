@@ -12,7 +12,8 @@ import {
 } from '@hestia/model';
 import { editor } from '../editor/controller.ts';
 import { I18N, useI18n } from '../editor/i18n.ts';
-import { ComponentePropriedadesQuadro } from './ComponentePropriedadesQuadro.tsx';
+import { JanelaMontarQuadro } from './quadroJanela/JanelaMontarQuadro.tsx';
+import type { Etapa } from './quadroJanela/ColunaEsquerda.tsx';
 import {
   aplicarAutoMontagem,
   apagarModuloDoQuadro,
@@ -48,33 +49,32 @@ function projetoCom(modulos: ModuloQuadro[] = MODULOS, valores: Record<string, s
   return { familia, componente };
 }
 
-describe('painel Montagem do quadro (2D + catálogo + auto-montagem)', () => {
-  it('mostra a vista frontal 2D, catálogo completo, etiqueta do circuito, validações e materiais via kit', () => {
+const janela = (etapaInicial: Etapa = 'caixa'): string => renderToStaticMarkup(createElement(JanelaMontarQuadro, { quadroId: 'qd', onFechar: () => undefined, etapaInicial }));
+
+describe('janela Montar quadro (vista de frente, peças, auto-montagem e conferência)', () => {
+  it('mostra a vista, as peças oferecidas, os circuitos, a auto-montagem e a conferência via kit', () => {
     useI18n.setState({ lang: 'pt' });
-    const { familia, componente } = projetoCom();
-    const html = renderToStaticMarkup(createElement(ComponentePropriedadesQuadro, { familia, components: [componente] }));
+    projetoCom();
+    const html = janela('circuitos');
     for (const texto of [
-      'Montagem', 'Catálogo de módulos', 'Disjuntor 1P', 'Disjuntor 2P', 'Disjuntor 3P', 'DR 2P', 'DR 4P',
-      'DPS 1P', 'DPS 2P', 'DPS 3P', 'DPS 4P', 'Geral', 'Interruptor seccionador', 'Contator', 'Relé de impulso',
-      'Tomada DIN', 'Tampa cega', 'Vista frontal do interior', 'Barramentos N e PE', 'Barramento pente (cobre)',
-      'Auto-montagem pelos circuitos', 'Mostrar resumo', 'Validações da montagem', 'Lista de materiais do quadro',
-      'C1 Luz', 'Geral · 63 A', 'Alavanca ligada', 'Curva', 'Etiqueta',
+      'Montagem do quadro QD 1', 'Disjuntor 1P', 'Disjuntor 2P', 'Disjuntor 3P', 'DR', 'DPS', 'Geral', 'Seccionador',
+      'Contator', 'Relé de impulso', 'Tomada de trilho', 'Tampa cega', 'Pente', 'Auto-montagem pelos circuitos',
+      'Conferência', 'Ligar o que falta', 'Arrumar trilhos', 'C1 Luz', 'C2 Tomadas',
     ]) {
       expect(html, texto).toContain(texto);
     }
-    expect(html).toContain('data-vista-frontal="quadro"');
-    expect(html).toContain('class="qp-vista"');
+    expect(html).toContain('data-vista-montagem="quadro"');
     expect(html).toContain('data-modulo-id="m1"');
     expect(html).toContain('class="kit-secao');
     expect(html).not.toContain('style="');
   });
 
-  it('mostra aviso de montagem (módulo sem circuito) na vista do painel', () => {
+  it('avisa na conferência o disjuntor sem circuito', () => {
     useI18n.setState({ lang: 'pt' });
-    const { familia, componente } = projetoCom([{ id: 'm1', tipo: '1P', polos: 1, corrente: 16 }], { modulosDIN: 12 });
-    const html = renderToStaticMarkup(createElement(ComponentePropriedadesQuadro, { familia, components: [componente] }));
+    projetoCom([{ id: 'm1', tipo: '1P', polos: 1, corrente: 16 }], { modulosDIN: 12 });
+    const html = janela();
     expect(html).toContain('sem circuito atribuído');
-    expect(html).toContain('class="kit-aviso aviso"');
+    expect(html).toContain('data-codigo="disjuntor_sem_circuito"');
   });
 
   it('os textos novos existem nos sete idiomas', () => {

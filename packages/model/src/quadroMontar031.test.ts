@@ -1,0 +1,136 @@
+import { describe, expect, it } from 'vitest';
+import {
+  arrumarTrilhosDoQuadro,
+  barramentosDoQuadro,
+  chegadaDoQuadro,
+  compatibilidadeDeBornes,
+  conferirQuadro,
+  createEmptyProject,
+  disjuntorParaCircuito,
+  familiaDaBiblioteca,
+  ID_QUADRO_ELETRICO,
+  ligarOQueFaltaQuadro,
+  necessidadesDoQuadro,
+  validarLigacoesQuadro,
+  type CircuitoEletrico,
+  type Component,
+  type LigacaoInternaQuadro,
+  type ModuloQuadro,
+  type Project,
+} from './index.ts';
+
+/* Montagem manual do quadro: ligar o que falta nunca apaga o que a pessoa fez; arrumar, compatibilidade e conferência. */
+
+const circuito = (id: string, nome: string, tipo: CircuitoEletrico['tipo'], tensao: number, va: number): CircuitoEletrico => ({
+  id, nome, tipo, quadroId: 'qd', tensao, cor: '#d9480f', pontos: [{ componenteId: `p_${id}`, potenciaVA: va }],
+});
+
+const MODULOS: ModuloQuadro[] = [
+  { id: 'g', tipo: 'GERAL', polos: 2, corrente: 40, curva: 'C', fase: 'R', rotulo: 'Geral', trilho: 1, slot: 0 },
+  { id: 'dps', tipo: 'DPS', polos: 2, corrente: 20, fase: 'R', trilho: 1, slot: 2 },
+  { id: 'dr', tipo: 'DR2P', polos: 2, corrente: 40, fase: 'R', circuitosIds: ['c2'], trilho: 1, slot: 4 },
+  { id: 'm1', tipo: '1P', polos: 1, corrente: 10, curva: 'B', fase: 'R', circuitoId: 'c1', trilho: 1, slot: 6 },
+  { id: 'm2', tipo: '1P', polos: 1, corrente: 20, fase: 'S', circuitoId: 'c2', trilho: 1, slot: 7 },
+  { id: 'm5', tipo: '2P', polos: 2, corrente: 32, fase: 'R', circuitoId: 'c5', trilho: 1, slot: 8 },
+];
+
+function projeto(modulos: ModuloQuadro[] = MODULOS, ligacoes: LigacaoInternaQuadro[] = []): { p: Project; c: Component } {
+  const p = createEmptyProject('pt');
+  const familia = structuredClone(familiaDaBiblioteca(ID_QUADRO_ELETRICO)!);
+  p.componentFamilies = { [familia.id]: familia };
+  const c: Component = {
+    id: 'qd', kind: 'component', familyId: familia.id, typeId: 'dn20', levelId: 'lv_0', order: 1,
+    x: 0, y: 0, z: 0, rotation: 0, mirrored: false, mark: 'QD1', values: { modulosDIN: 36 }, modulos,
+    barramentosQuadro: [
+      { id: 'b1', funcao: 'neutro', terminais: 16, montagem: 'fundo', lado: 'base', distanciaMm: 62 },
+      { id: 'b2', funcao: 'terra', terminais: 16, montagem: 'fundo', lado: 'base', distanciaMm: 38 },
+      { id: 'b3', funcao: 'neutro', terminais: 8, montagem: 'fundo', lado: 'base', distanciaMm: 14, origemDrId: 'dr' },
+    ],
+    ligacoesQuadro: ligacoes,
+  };
+  p.elements.qd = c;
+  p.circuitosEletricos = Object.fromEntries([
+    circuito('c1', 'C1', 'iluminacao', 127, 600),
+    circuito('c2', 'C2', 'tomadas_uso_geral', 127, 1200),
+    circuito('c5', 'C5', 'tomadas_uso_especifico', 220, 5500),
+  ].map((x) => [x.id, x]));
+  return { p, c };
+}
+
+const DIM = { c1: { secaoMm2: 1.5, disjuntorA: 10 }, c2: { secaoMm2: 2.5, disjuntorA: 20 }, c5: { secaoMm2: 6, disjuntorA: 32 } };
+
+describe('ligar o que falta', () => {
+  it('num quadro sem fios atende todos os bornes, sem neutro no circuito fase-fase', () => {
+    const { p, c } = projeto();
+    expect(necessidadesDoQuadro(p, c).some((n) => n.pontoId === 'borne_neutro_m5')).toBe(false);
+    const r = ligarOQueFaltaQuadro(p, c);
+    expect(r.semSolucao).toEqual([]);
+    const completo = { ...c, ligacoesQuadro: r.ligacoes };
+    expect(necessidadesDoQuadro(p, completo).filter((n) => !n.atendida)).toEqual([]);
+    expect(r.ligacoes.some((l) => l.origem === 'borne_neutro_m5' || l.destino === 'borne_neutro_m5')).toBe(false);
+    expect(validarLigacoesQuadro(p, completo).filter((x) => x.severidade === 'erro')).toEqual([]);
+    // O neutro do circuito protegido pelo DR vai para a barra própria dele.
+    const doM2 = r.ligacoes.find((l) => l.origem === 'borne_neutro_m2' || l.destino === 'borne_neutro_m2')!;
+    expect([doM2.origem, doM2.destino].some((x) => x.startsWith('bus_b3_'))).toBe(true);
+  });
+
+  it('nunca apaga nem altera o que já foi ligado à mão, mesmo fora do padrão', () => {
+    const manual: LigacaoInternaQuadro[] = [
+      { id: 'l1', origem: 'entrada_geral', destino: 'borne_entrada_g', tipo: 'fase', secaoMm2: 16 },
+      // Escolhas incomuns: terminal distante e seção maior que a sugerida.
+      { id: 'l2', origem: 'bus_b2_t9', destino: 'borne_terra_m1', tipo: 'terra', secaoMm2: 6 },
+      { id: 'meu', origem: 'bus_b1_t1', destino: 'borne_neutro_m1', tipo: 'neutro', secaoMm2: 4 },
+    ];
+    const { p, c } = projeto(MODULOS, structuredClone(manual));
+    const r = ligarOQueFaltaQuadro(p, c);
+    expect(r.ligacoes.slice(0, 3)).toEqual(manual);
+    expect(new Set(r.ligacoes.map((l) => l.id)).size).toBe(r.ligacoes.length);
+    const pares = r.ligacoes.map((l) => [l.origem, l.destino].sort().join('|'));
+    expect(new Set(pares).size).toBe(pares.length);
+    // Os bornes já ligados não ganham um segundo fio, e o terminal ocupado não é reaproveitado.
+    for (const id of ['borne_entrada_g', 'borne_terra_m1', 'borne_neutro_m1', 'bus_b2_t9', 'bus_b1_t1']) {
+      expect(r.ligacoes.filter((l) => l.origem === id || l.destino === id), id).toHaveLength(1);
+    }
+    expect(necessidadesDoQuadro(p, { ...c, ligacoesQuadro: r.ligacoes }).filter((n) => !n.atendida)).toEqual([]);
+    // Rodar de novo não acrescenta nada.
+    expect(ligarOQueFaltaQuadro(p, { ...c, ligacoesQuadro: r.ligacoes }).novas).toEqual([]);
+  });
+});
+
+describe('compatibilidade, arrumação e conferência', () => {
+  it('recusa neutro em fase, ponta de outro circuito e avisa neutro fora da barra do DR', () => {
+    const { p, c } = projeto();
+    expect(compatibilidadeDeBornes(p, c, 'entrada_geral', 'borne_entrada_g')).toEqual({ nivel: 'ok' });
+    expect(compatibilidadeDeBornes(p, c, 'entrada_geral_neutro', 'borne_entrada_g')).toMatchObject({ nivel: 'nao', motivo: 'funcao' });
+    expect(compatibilidadeDeBornes(p, c, 'circuito_c1_m1_T1', 'borne_saida_m2')).toMatchObject({ nivel: 'nao', motivo: 'outro_circuito' });
+    expect(compatibilidadeDeBornes(p, c, 'circuito_c1_m1_T1', 'borne_saida_m1')).toEqual({ nivel: 'ok' });
+    expect(compatibilidadeDeBornes(p, c, 'borne_neutro_m2', 'bus_b1_t2')).toMatchObject({ nivel: 'aviso', motivo: 'barra_do_dr' });
+    expect(compatibilidadeDeBornes(p, c, 'borne_neutro_m2', 'bus_b3_t2')).toEqual({ nivel: 'ok' });
+    expect(compatibilidadeDeBornes(p, c, 'borne_neutro_m1', 'bus_b3_t2')).toMatchObject({ nivel: 'aviso', motivo: 'barra_do_dr' });
+  });
+
+  it('arrumar trilhos põe geral, DPS, DR com os seus e o resto, sem mexer nos fios', () => {
+    const embaralhado = [...MODULOS].reverse().map((m, i) => ({ ...m, trilho: 1, slot: i * 2 }));
+    const { p, c } = projeto(embaralhado);
+    const r = arrumarTrilhosDoQuadro(p, c);
+    expect(r.sobraram).toEqual([]);
+    const ordem = [...r.modulos].sort((a, b) => a.trilho! - b.trilho! || a.slot! - b.slot!).map((m) => m.id);
+    expect(ordem).toEqual(['g', 'dps', 'dr', 'm2', 'm1', 'm5']);
+    expect(r.modulos.map((m) => m.id)).toEqual(embaralhado.map((m) => m.id));
+  });
+
+  it('sugere o disjuntor do circuito pela tensão que chega e confere o que falta', () => {
+    const { p, c } = projeto([]);
+    expect(chegadaDoQuadro(p, c)).toMatchObject({ fases: 2, tensaoFaseNeutro: 127 });
+    expect(disjuntorParaCircuito(p, c, p.circuitosEletricos!.c5!, 32)).toMatchObject({ catalogoId: 'disjuntor-2p', corrente: 32, curva: 'C' });
+    expect(disjuntorParaCircuito(p, c, p.circuitosEletricos!.c1!, 10)).toMatchObject({ catalogoId: 'disjuntor-1p', curva: 'B' });
+    const vazio = conferirQuadro(p, c, DIM).map((x) => x.codigo);
+    expect(vazio).toEqual(expect.arrayContaining(['sem_geral', 'sem_dps', 'sem_dr', 'circuito_sem_disjuntor']));
+    const acima = projeto(MODULOS.map((m) => (m.id === 'm1' ? { ...m, corrente: 40 } : m)));
+    expect(conferirQuadro(acima.p, acima.c, DIM).some((x) => x.codigo === 'disjuntor_acima_cabo' && x.moduloId === 'm1')).toBe(true);
+    const montado = projeto();
+    const ligado = { ...montado.c, ligacoesQuadro: ligarOQueFaltaQuadro(montado.p, montado.c).ligacoes };
+    expect(conferirQuadro(montado.p, ligado, DIM).filter((x) => x.severidade === 'erro')).toEqual([]);
+    expect(barramentosDoQuadro(ligado)).toHaveLength(3);
+  });
+});

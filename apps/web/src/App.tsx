@@ -53,6 +53,7 @@ import { SheetLayoutDialog } from './ui/dialogs/SheetLayoutDialog.tsx';
 import { AddViewDialog } from './ui/dialogs/AddViewDialog.tsx';
 import { RenumberSheetsDialog } from './ui/dialogs/RenumberSheetsDialog.tsx';
 import { WallTiltDialog } from './ui/dialogs/WallTiltDialog.tsx';
+import { JanelaMontarQuadro } from './ui/quadroJanela/JanelaMontarQuadro.tsx';
 import { RevisionDialog } from './ui/dialogs/RevisionDialog.tsx';
 import { PublishDialog } from './ui/dialogs/PublishDialog.tsx';
 import { AutoCotaDialog } from './ui/dialogs/AutoCotaDialog.tsx';
@@ -194,6 +195,8 @@ function Dialogs(): ReactElement | null {
       const d = decodificarDialogoDeTipo(arg);
       return d.typeId ? <FloorTypeDialog typeId={d.typeId} elementoId={d.elementoId} /> : null;
     }
+    case 'montarQuadro':
+      return arg ? <JanelaMontarQuadro quadroId={arg} onFechar={() => useUi.setState({ dialog: null, dialogArg: null })} /> : null;
     case 'floorSchedule':
       return <FloorScheduleDialog />;
     case 'roomSchedule':

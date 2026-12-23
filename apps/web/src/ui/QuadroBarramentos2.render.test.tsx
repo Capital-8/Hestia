@@ -1,10 +1,8 @@
-import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import {
   FAMILIA_QUADRO_ELETRICO,
-  ID_QUADRO_ELETRICO,
   TIPOS_BARRAMENTO_QUADRO,
   createEmptyProject,
   trilhosDoQuadro,
@@ -14,7 +12,7 @@ import {
 } from '@hestia/model';
 import { editor } from '../editor/controller.ts';
 import { I18N, useI18n } from '../editor/i18n.ts';
-import { ComponentePropriedadesQuadro } from './ComponentePropriedadesQuadro.tsx';
+import { JanelaMontarQuadro } from './quadroJanela/JanelaMontarQuadro.tsx';
 import {
   adicionarBarramentoDoQuadro,
   atualizarBarramentoDoQuadro,
@@ -22,8 +20,6 @@ import {
   moverTrilhoDoQuadro,
   removerBarramentoDoQuadro,
 } from './quadroInteriorAcoes.ts';
-
-const css = readFileSync(new URL('./quadroPropriedades.css', import.meta.url), 'utf8');
 
 const MODULOS: ModuloQuadro[] = [
   { id: 'g', tipo: 'GERAL', polos: 3, corrente: 63, curva: 'C', ligado: true, fase: 'R', rotulo: 'Geral' },
@@ -50,12 +46,10 @@ function projetoCom(modulos: ModuloQuadro[] = MODULOS): { familia: Familia; comp
 }
 
 function montarHtml(componente: Component): string {
-  const p = editor.store.project;
-  const familia = p.componentFamilies?.[ID_QUADRO_ELETRICO] ?? FAMILIA_QUADRO_ELETRICO;
-  return renderToStaticMarkup(createElement(ComponentePropriedadesQuadro, { familia, components: [componente] }));
+  return renderToStaticMarkup(createElement(JanelaMontarQuadro, { quadroId: componente.id, onFechar: () => undefined }));
 }
 
-describe('painel Barramentos e trilhos distribuídos na aba de montagem', () => {
+describe('Barramentos e trilhos distribuídos na janela de montagem', () => {
   it('mostra a seção Barramentos com tipo/lado, lista, ações e validações usando o kit e sem estilo solto', () => {
     useI18n.setState({ lang: 'pt' });
     const { componente } = projetoCom();
@@ -73,9 +67,6 @@ describe('painel Barramentos e trilhos distribuídos na aba de montagem', () => 
     expect(html).toContain('data-barramento-id="b2"');
     expect(html).toContain('class="kit-secao');
     expect(html).not.toContain('style="');
-    expect(css).toContain('.qm-barra-faseR');
-    expect(css).toContain('.qm-barra-ponte');
-    expect(css).toContain('.qm-barra-outro');
   });
 
   it('os textos novos existem nos sete idiomas', () => {
