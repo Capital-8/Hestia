@@ -9,6 +9,7 @@ import { buildColumnSectionDrawList, buildSectionDrawList, sectionBox } from '..
 import type { SectionArmadurasOptions } from '../section/armaduras.ts';
 import { projetarSecaoHorizontalPilar } from '../armaduras/secaoPilar.ts';
 import { partsOf, toPaper, viewMappingOf } from './convert.ts';
+import { eletricosForaDoPreventivo } from './preventivo/redeNaFolha.ts';
 import { computeSectionCached, emPranchaDeArquitetura } from './partsCache.ts';
 import { paperTableHeightMm, paperTablePartsOf, type PaperTableRow } from './paperTable.ts';
 import { emptyParts, type ViewportParts } from './types.ts';
@@ -139,8 +140,8 @@ export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: La
   // O filtro de sistemas da planta vale também na prancha (antes só a tela o aplicava): a rede escondida some e o
   // meio-tom entra como meio-tom, como na vista ativa.
   const porSistema = efeitosDoFiltro(p, filtroDaVista(p, { tipo: 'planta', nivelId: levelId, plantaId: pid ?? null }));
-  // Disciplinas não se misturam na prancha: a elétrica não mostra placas/extintores do preventivo e o preventivo (e o
-  // plano de emergência) não mostra a rede elétrica.
+  // Disciplinas não se misturam na prancha: a elétrica não mostra placas/extintores do preventivo e o preventivo não mostra
+  // a rede elétrica comum (a de alarme e de iluminação de emergência fica).
   const ocultosDisciplina = new Set<Id>();
   if (plano.discipline === 'arquitetura' && emPranchaDeArquitetura(p, vp.id)) {
     // A planta numa prancha de arquitetura não desenha itens de outras disciplinas (luminárias, pontos, louças e equipamentos).
@@ -149,13 +150,13 @@ export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: La
       const d = disciplineOfElement(e, p);
       if (d !== 'arquitetura' && d !== 'geral') ocultosDisciplina.add(e.id);
     }
-  } else if (plano.discipline === 'eletrico' || plano.discipline === 'preventivo') {
+  } else if (plano.discipline === 'eletrico') {
     for (const e of Object.values(p.elements)) {
       if (!isComponent(e)) continue;
-      const d = disciplineOfElement(e, p);
-      if (plano.discipline === 'eletrico' && (d === 'preventivo' || e.familyId.startsWith('fam_inc_'))) ocultosDisciplina.add(e.id);
-      else if (plano.discipline === 'preventivo' && d === 'eletrico') ocultosDisciplina.add(e.id);
+      if (disciplineOfElement(e, p) === 'preventivo' || e.familyId.startsWith('fam_inc_')) ocultosDisciplina.add(e.id);
     }
+  } else if (plano.discipline === 'preventivo') {
+    for (const id of eletricosForaDoPreventivo(p)) ocultosDisciplina.add(id);
   }
   const pp = withSheetScale(p, { kind: 'plan', levelId, ...(pid === undefined ? {} : { planId: pid }) }, vp.scale);
   const centre = centreOf(levelBox(p, levelId));

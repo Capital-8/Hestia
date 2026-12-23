@@ -1,5 +1,5 @@
 import { portasDoNivel, rotasDoNivel, pontosDaRotaEmMetros } from '@hestia/engine';
-import type { Component, Id, Project, SheetViewport, SheetViewSource } from '@hestia/model';
+import { disciplineOfElement, type Component, type Id, type Project, type SheetViewport, type SheetViewSource } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import type { Lang } from '../../i18n.ts';
 import { levelBox } from '../../plan/molduraDoNivel.ts';
@@ -74,7 +74,10 @@ function coletar(p: Project, levelId: Id, aquiId: Id | undefined): Coleta {
   const marcadores: Marcador[] = [];
   const ocultar = new Set<Id>();
   for (const e of Object.values(p.elements)) {
-    if (e.kind !== 'component' || e.levelId !== levelId || !e.familyId.startsWith('fam_inc_')) continue;
+    if (e.kind !== 'component' || e.levelId !== levelId) continue;
+    // O plano de emergência é a planta de fuga: nenhuma rede elétrica, nem a de alarme ou de emergência.
+    if (disciplineOfElement(e, p) === 'eletrico') ocultar.add(e.id);
+    if (!e.familyId.startsWith('fam_inc_')) continue;
     const c = e as Component;
     ocultar.add(c.id);
     const tipo = tipoDaFamilia(c.familyId);

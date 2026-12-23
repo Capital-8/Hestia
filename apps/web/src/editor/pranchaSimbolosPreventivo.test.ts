@@ -126,32 +126,24 @@ function projetoDeRede(): Project {
 }
 
 describe('prancha: eletroduto na planta do Preventivo', () => {
-  // A folha do preventivo sai sem a rede elétrica (disciplinas não se misturam na prancha): o tracejado do trecho de
-  // piso é conferido na planta da Elétrica.
-  it('na planta do Preventivo o eletroduto não entra e o tubo de água segue contínuo', () => {
-    const list = listaDe(projetoDeRede(), { kind: 'plan', levelId: 'lv_0', planId: 'pv_prev' }, 50);
-    const paths = list.groups[0]!.paths;
-    expect(paths).toHaveLength(1);
-    expect(paths[0]!.dashMm).toBeUndefined();
-  });
-
-  it('na planta da Elétrica o trecho de piso sai tracejado e o de teto contínuo', () => {
+  it('o trecho de piso sai tracejado (como na Elétrica) e o de teto e o tubo de água contínuos', () => {
     const p = projetoDeRede();
-    p.planViews!.push({ id: 'pv_el', levelId: 'lv_0', name: 'Térreo - Elétrica', discipline: 'eletrico' });
-    const list = listaDe(p, { kind: 'plan', levelId: 'lv_0', planId: 'pv_el' }, 50);
-    const eletroduto = list.groups[0]!.paths.filter((s) => s.color.toLowerCase() === '#546e7a');
-    const tracejados = eletroduto.filter((s) => s.dashMm !== undefined);
-    const continuos = eletroduto.filter((s) => s.dashMm === undefined);
-    expect(tracejados.length).toBeGreaterThanOrEqual(1);
-    expect(continuos.length).toBeGreaterThanOrEqual(1);
-    for (const s of tracejados) {
-      expect(s.dashMm![0]).toBeCloseTo(1.0583333333333333, 9);
-      expect(s.dashMm![1]).toBeCloseTo(0.79375, 9);
-    }
-    const mediaY = (s: (typeof eletroduto)[number]): number => s.pts.reduce((a, q) => a + q.y, 0) / s.pts.length;
-    const yMaisAlto = Math.max(...tracejados.map(mediaY));
-    for (const s of continuos) expect(mediaY(s), 'só o piso é tracejado (y menor)').toBeGreaterThan(yMaisAlto);
-    expect(svgDaPrancha(list)).toContain('stroke-dasharray="1.058 0.794"');
+    const list = listaDe(p, { kind: 'plan', levelId: 'lv_0', planId: 'pv_prev' }, 50);
+    const paths = list.groups[0]!.paths;
+    // Na prancha as instalações saem em tinta cheia (não em meio-tom).
+    const linhas = paths.filter((s) => s.color.toLowerCase() === '#5f6268');
+    expect(linhas.length).toBeGreaterThanOrEqual(3);
+    const tracejados = linhas.filter((s) => s.dashMm !== undefined);
+    expect(tracejados).toHaveLength(1);
+    expect(tracejados[0]!.dashMm![0]).toBeCloseTo(1.0583333333333333, 9);
+    expect(tracejados[0]!.dashMm![1]).toBeCloseTo(0.79375, 9);
+    const mediaY = (s: (typeof paths)[number]): number => s.pts.reduce((a, q) => a + q.y, 0) / s.pts.length;
+    const yTracejado = mediaY(tracejados[0]!);
+    const continuos = linhas.filter((s) => s.dashMm === undefined);
+    expect(continuos.length).toBeGreaterThanOrEqual(2);
+    for (const s of continuos) expect(mediaY(s), 'só o piso é tracejado (y menor)').toBeGreaterThan(yTracejado);
+    const svg = svgDaPrancha(list);
+    expect(svg).toContain('stroke-dasharray="1.058 0.794"');
   });
 
   it('vista sem peças continua igual: sem traços nem textos de símbolos no grupo da planta', () => {
