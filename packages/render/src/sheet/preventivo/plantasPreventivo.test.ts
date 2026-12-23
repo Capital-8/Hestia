@@ -15,6 +15,7 @@ import {
   type Sheet,
 } from '@hestia/model';
 import { buildSheetDrawList } from '../build.ts';
+import { sheetCacheStats } from '../partsCache.ts';
 import { planoEmergenciaPartsOf } from './planoEmergencia.ts';
 import { planPartsOf } from '../viewports.ts';
 
@@ -91,9 +92,21 @@ describe('A-108/A-109: planta do preventivo sem lote/cortes, com nome de ambient
     const b = nums.get('2')!;
     expect(a).toBeDefined();
     expect(b).toBeDefined();
-    const raio = (2.5 * 100) / 1000;
-    const separados = Math.abs(a.at.x - b.at.x) >= 2 * raio - 1e-9 || Math.abs(a.at.y - b.at.y) >= 2 * raio - 1e-9;
-    expect(separados).toBe(true);
+    const distancia = Math.hypot(a.at.x - b.at.x, a.at.y - b.at.y);
+    expect(distancia).toBeGreaterThanOrEqual(5 - 1e-9);
+  });
+
+  it('trocar o selo da folha entre comum e preventivo refaz o desenho guardado em cache', () => {
+    const p = projeto(true, false);
+    const base = prancha({ kind: 'plan', levelId: 'lv_0' });
+    const comum = { ...base, stamp: { templateId: 'builtin:compact', anchor: 'bottom-right' as const } };
+    const preventivo = { ...base, stamp: { templateId: STAMP_PREVENTIVO_ID, anchor: 'bottom-right' as const } };
+    sheetCacheStats.clear();
+    const textosComum = buildSheetDrawList({ ...p, sheets: [comum] }, comum.id, 'pt')!.groups[0]!.texts.map((x) => x.text);
+    const textosPrev = buildSheetDrawList({ ...p, sheets: [preventivo] }, preventivo.id, 'pt')!.groups[0]!.texts.map((x) => x.text);
+    expect(textosComum.some((x) => x.includes('CORTE-UNICO') || x.includes('ELEVACAO-UNICA'))).toBe(true);
+    expect(textosPrev.some((x) => x.includes('CORTE-UNICO') || x.includes('ELEVACAO-UNICA'))).toBe(false);
+    expect(sheetCacheStats.parts().misses).toBe(2);
   });
 });
 

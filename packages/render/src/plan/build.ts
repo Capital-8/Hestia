@@ -497,7 +497,9 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
       const rotularOcultos = new Set<Id>();
       if (input.exibirNomesAmbientes === true) {
         for (const [id, e] of Object.entries(p.elements)) {
-          if (e.kind === 'room' && e.levelId === input.levelId && !input.revealed?.has(id)) rotularOcultos.add(id);
+          if (e.kind !== 'room' || e.levelId !== input.levelId) continue;
+          if (view?.hidden.has(id) === true || input.hidden?.has(id) || input.revealed?.has(id)) continue;
+          rotularOcultos.add(id);
         }
       } else if (disciplinaDaPlanta === 'eletrico') {
         for (const id of input.halftone ?? []) {

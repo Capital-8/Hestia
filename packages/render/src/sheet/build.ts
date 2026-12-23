@@ -132,7 +132,7 @@ export function buildSheetLayers(p: Project, sheetId: Id, lang: Lang = 'pt', opc
         }
       }
     }
-    const r = cachedViewportParts(p, v, lang, () => partsOfViewport(p, v, lang, ehPranchaPreventivo(s)), sig);
+    const r = cachedViewportParts(p, v, lang, () => partsOfViewport(p, v, lang, ehPranchaPreventivo(s)), sig, false, ehPranchaPreventivo(s) ? 'preventivo' : '');
     return { id: v.id, clip: clipOf(v), parts: r.parts, shift: r.shift };
   });
   return { widthMm: d.w, heightMm: d.h, layers, furniture: furnitureParts(p, s, lang) };
@@ -152,7 +152,7 @@ export function buildSheetDrawList(p: Project, sheetId: Id, lang: Lang = 'pt'): 
   const groups: SheetDrawList['groups'] = s.viewports.map((vRaw) => {
     const v = vRaw.estiloDetalhamento === undefined && s.estiloDetalhamento !== undefined ? { ...vRaw, estiloDetalhamento: s.estiloDetalhamento } : vRaw;
     // A hachura de tela (cor média no zoom baixo) é só da SVG da prancha: PDF/DXF recebem sempre os traços vetoriais.
-    const { hachuras: _hachuras, ...parts } = cachedViewportParts(p, v, lang, () => partsOfViewport(p, v, lang, ehPranchaPreventivo(s)), sig, true).parts;
+    const { hachuras: _hachuras, ...parts } = cachedViewportParts(p, v, lang, () => partsOfViewport(p, v, lang, ehPranchaPreventivo(s)), sig, true, ehPranchaPreventivo(s) ? 'preventivo' : '').parts;
     void _hachuras;
     return {
       // `clip: false` deixa o desenho transbordar a caixa (detalhes); ausente = recorta, como no Revit.

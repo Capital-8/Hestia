@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { pointInMulti, type Vec2 } from '@hestia/geom';
 import { resolveLevel } from '@hestia/engine';
-import { ProjectStore, createEmptyProject, makeFloor, makeRoom, makeWall, type Id, type Opening, type Project } from '@hestia/model';
+import { ProjectStore, createEmptyProject, hiddenElementIdsOf, makeFloor, makePlanView, makeRoom, makeWall, type Id, type Opening, type Project } from '@hestia/model';
 import { buildPlanGeometry, buildPlanScreenOverlay, buildPlanSelectionOverlay, type PlanInput } from './build.ts';
 import { planFrameUpdateOf, type PlanViewState } from './planFrame.ts';
 import { LIGHT } from './types.ts';
@@ -78,6 +78,22 @@ describe('Hide in View na planta: o oculto não é desenhado', () => {
     const sem = buildPlanGeometry(entrada(p, { hidden: new Set(['r1']) }));
     expect(sem.labels.map((l) => l.text)).not.toContain('Sala');
     expect(coberto(sem, 3, 2)).toBe(false);
+  });
+
+  it('ambiente oculto pelo usuário não volta como nome mesmo com exibirNomesAmbientes', () => {
+    const porInput = buildPlanGeometry(entrada(p, { hidden: new Set(['r1']), exibirNomesAmbientes: true }));
+    expect(porInput.labels.map((l) => l.text)).not.toContain('Sala');
+    const pv = makePlanView({ id: 'pv_prev', levelId: 'lv_0', name: 'Preventivo', discipline: 'preventivo', hidden: { elements: ['r1'], categories: [] } });
+    const porVista = buildPlanGeometry(entrada(
+      { ...p, planViews: [pv] },
+      { planId: pv.id, hidden: new Set(hiddenElementIdsOf(p, pv.hidden)), exibirNomesAmbientes: true },
+    ));
+    expect(porVista.labels.map((l) => l.text)).not.toContain('Sala');
+    const visivel = buildPlanGeometry(entrada(
+      { ...p, planViews: [pv] },
+      { planId: pv.id, hidden: new Set(hiddenElementIdsOf(p, pv.hidden)), exibirNomesAmbientes: true, revealed: new Set(['r1']) },
+    ));
+    expect(visivel.labels.map((l) => l.text)).toContain('Sala');
   });
 
   it('seleção de elemento oculto não deixa destaque na sobreposição', () => {

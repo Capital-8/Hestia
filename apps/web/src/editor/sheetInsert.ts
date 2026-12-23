@@ -32,7 +32,7 @@ import {
   type SheetViewSource,
   esquemaDeMontagemDoQuadro,
 } from '@hestia/model';
-import { areaTableLevelsSizeMm, armaduraDetailContentMm, caixaDaSecaoHorizontalPilar, computeSectionCached, detalhePreventivoContentMm, escalaDoDetalhePreventivo, familyDetailContentMm, mepSheetSizeMm, obraFrameBox, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, tamanhoDoEsquemaDoQuadro, STAMP_H, STAMP_W } from '@hestia/render';
+import { areaTableLevelsSizeMm, armaduraDetailContentMm, caixaDaSecaoHorizontalPilar, computeSectionCached, detalhePreventivoContentMm, escalaDoDetalhePreventivo, familyDetailContentMm, legendaPreventivoSizeMm, mepSheetSizeMm, obraFrameBox, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, tamanhoDoEsquemaDoQuadro, STAMP_H, STAMP_W } from '@hestia/render';
 import { t, useI18n } from './i18n.ts';
 import { addSheetAction, defaultViewSize, newSheet, SCALE_OPTIONS } from './sheetActions.ts';
 import { tamanhoComMarcadores } from './sheetMarcadores.ts';
@@ -111,6 +111,7 @@ export function contentSizeMm(p: Project, view: SheetViewSource, scale: number):
   if (view.kind === 'familyDetail') return familyDetailContentMm(p, view, scale) ?? fallbackSize(view);
   if (view.kind === 'detalhePreventivo') return detalhePreventivoContentMm(p, view, scale);
   if (view.kind === 'planoEmergencia') return planoEmergenciaContentMm(p, view, scale) ?? fallbackSize(view);
+  if (view.kind === 'mepLegend' && view.part === 'fire') return legendaPreventivoSizeMm(p, view);
   if (view.kind === 'mepLegend' || view.kind === 'loadSchedule' || view.kind === 'mepTable' || view.kind === 'preventivoTable' || view.kind === 'preventivoNotes') {
     const tamanho = mepSheetSizeMm(p, view);
     if (tamanho) return tamanho;

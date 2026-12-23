@@ -182,6 +182,7 @@ export { rampFootprint } from './plan/ramps.ts';
 export { labelPoint } from './plan/floors.ts';
 export { simboloPisoAntiderrapanteOps, COR_PISO_ANTIDERRAPANTE, RAIO_PISO_ANTIDERRAPANTE_MM, estatisticasSimboloPisoAntiderrapante, zerarEstatisticasSimboloPisoAntiderrapante, numeroLegendaPisoAntiderrapante } from './plan/pisoAntiderrapante.ts';
 export { estatisticasChamadaPreventivaPlanta, zerarEstatisticasChamadaPreventivaPlanta } from './plan/planComponents.ts';
+export { estatisticasBaloesDasChamadas, zerarEstatisticasBaloesDasChamadas } from './plan/planChamadasPreventivo.ts';
 export { estatisticasTuboPlanta, zerarEstatisticasTuboPlanta, TRACEJADO_ELETRODUTO_PISO } from './plan/planTubo.ts';
 export { estatisticasConexoesPlanta, zerarEstatisticasConexoesPlanta } from '@hestia/engine';
 export { estatisticasLetrasComando, etiquetasDeComando, letrasDeComando, zerarEstatisticasLetrasComando } from './plan/planComandos.ts';
@@ -205,6 +206,7 @@ export { familyDetailContentMm, type FamilyDetailSource } from './sheet/familyDe
 export { desenhoDoDetalhe, detalhePreventivoContentMm, detalhePreventivoPartsOf, escalaDoDetalhePreventivo, type DetalhePreventivoSource } from './sheet/preventivo/detalhes.ts';
 export { planoEmergenciaPartsOf, planoEmergenciaContentMm, LEGENDA_LARGURA as PLANO_EMERGENCIA_LEGENDA_MM } from './sheet/preventivo/planoEmergencia.ts';
 export { tp as textoPreventivo, nomeDoDetalhePreventivo, rotuloDoParametroPreventivo, type ChaveTextoPreventivo } from './sheet/preventivo/textos.ts';
+export { legendaPreventivoSizeMm } from './sheet/preventivo/legendaPreventivo.ts';
 export { legendaSoDePlacas, mepSheetPartsOf, mepSheetSizeMm, type TabelaMep, type TamanhoTabelaMep } from './sheet/mepTables.ts';
 export { scheduleTableContent, scheduleTablePartsOf, scheduleTableSizeMm } from './sheet/scheduleTables.ts';
 export { paginarTabelaLinhas, TABELA_BLOCO_ESPACO_MM, type BlocoTabelaPaginado, type OpcoesPaginacaoTabela, type PaginaTabelaPaginada, type PaginacaoTabela } from './sheet/tabelaPaginacao.ts';

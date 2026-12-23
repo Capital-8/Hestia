@@ -49,9 +49,9 @@ export const sheetCacheStats = {
 const r6 = (n: number): number => Math.round(n * 1e6) / 1e6;
 
 /** Chave do desenho de uma vista: tudo que muda o desenho, menos a posição absoluta da caixa. */
-export function viewportPartsKey(v: SheetViewport, lang: Lang): string {
+export function viewportPartsKey(v: SheetViewport, lang: Lang, contexto = ''): string {
   const a = viewportAnchor(v);
-  return JSON.stringify([lang, v.view, v.estiloDetalhamento ?? null, v.showSectionMarks ?? null, v.scale, r6(v.size.w), r6(v.size.h), r6(a.x - v.at.x), r6(a.y - v.at.y)]);
+  return JSON.stringify([lang, v.view, v.estiloDetalhamento ?? null, v.showSectionMarks ?? null, v.scale, r6(v.size.w), r6(v.size.h), r6(a.x - v.at.x), r6(a.y - v.at.y), contexto]);
 }
 
 function chaveSecao(line: SectionLine): string {
@@ -153,9 +153,10 @@ export function cachedViewportParts(
   compute: () => ViewportParts,
   sig: Sig = modelSig(p),
   exact = false,
+  contexto = '',
 ): { parts: ViewportParts; shift: SheetPoint } {
   if (!cacheable(v.view)) return { parts: compute(), shift: { x: 0, y: 0 } };
-  const key = viewportPartsKey(v, lang);
+  const key = viewportPartsKey(v, lang, contexto);
   // Assinatura por vista: o que a vista lê do projeto, sem invalidar as demais tabelas/vistas irmãs.
   if (v.view.kind === 'detalhePreventivo') {
     // O detalhe construtivo do preventivo é desenho puro (valores da própria vista): editar o modelo não o invalida.
