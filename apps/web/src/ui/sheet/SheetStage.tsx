@@ -53,9 +53,19 @@ export function SheetStage({ sheetId }: { sheetId: string }): ReactElement {
   const [fitScale, setFitScale] = useState(true);
   const [aplicarTodosEscala, setAplicarTodosEscala] = useState(false);
 
-  // Camadas por vista com cache (desenho de cada vista só é refeito quando o modelo ou a vista mudam); vistas 3D em 2º plano via worker/Rust.
+  // Camadas por vista com cache (desenho de cada vista só é refeito quando o modelo ou a vista mudam); vistas 3D e cortes em 2º plano via worker/Rust.
   const { resolverVista3d } = useVista3dAsync(p, editor.store.version, sheet?.viewports ?? []);
-  const layers = useMemo(() => buildSheetLayers(p, sheetId, lang, resolverVista3d ? { resolverVista3d } : undefined), [p, sheetId, lang, resolverVista3d]);
+  const temSecaoNaPrancha = Boolean(sheet?.viewports.some((v) => v.view.kind === 'section'));
+  const sectionTick = useUi((s) => (temSecaoNaPrancha ? s.previewTick : 0));
+  const resolverSecao = useCallback((sectionId: string) => {
+    if (editor.sectionFresh(sectionId)) return editor.sectionOf(sectionId);
+    editor.sectionOf(sectionId);
+    return null;
+  }, []);
+  const layers = useMemo(
+    () => buildSheetLayers(p, sheetId, lang, { ...(resolverVista3d ? { resolverVista3d } : {}), resolverSecao }),
+    [p, sheetId, lang, resolverVista3d, resolverSecao, sectionTick],
+  );
   const list = useMemo(() => (layers ? lazyDrawListOfLayers(layers) : null), [layers]);
   const paper = useMemo(() => (sheet ? sheetDimsMm(sheet) : { w: 420, h: 297 }), [sheet]);
   const { view, camera, setCamera, fit, zoomStep, actualSize, zoomTo, paperAt } = useSheetCamera(sheetId, paper, boxRef);

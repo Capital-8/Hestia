@@ -1,7 +1,7 @@
-import { sheetDimsMm, sheetOf, viewportClipped, type Id, type Project, type SheetViewport } from '@hestia/model';
+import { sectionLineOf, sheetDimsMm, sheetOf, viewportClipped, type Id, type Project, type SheetViewport } from '@hestia/model';
 import { furnitureParts } from './frame.ts';
 import { modelSig } from './cache.ts';
-import { cachedViewportParts } from './partsCache.ts';
+import { cachedViewportParts, semearSectionCache, temSectionCached } from './partsCache.ts';
 import { areaTablePartsOf, areaPlanPartsOf, planPartsOf, sectionPartsOf } from './viewports.ts';
 import { mepSheetPartsOf } from './mepTables.ts';
 import { tabelaDimensionamentoHidraulicoPartsOf } from './dimensionamentoHidraulico.ts';
@@ -15,7 +15,7 @@ import { freeImageParts, freeTextParts } from './freeItems.ts';
 import { scheduleTablePartsOf } from './scheduleTables.ts';
 import { armaduraDetailPartsOf } from './armaduraDetail.ts';
 import { sheetListPartsOf } from './sheetList.ts';
-import { prepararKernelEmNode } from '@hestia/engine';
+import { prepararKernelEmNode, type SectionResult } from '@hestia/engine';
 import { type SheetDrawList, type SheetPoint, type SheetRect, type ViewportParts } from './types.ts';
 import type { Lang } from '../i18n.ts';
 
@@ -92,10 +92,12 @@ export interface SheetLayers {
   furniture: ViewportParts;
 }
 
-/** Opções de montagem das camadas da prancha para a tela (permite resolver vistas 3D fora da thread principal). */
+/** Opções de montagem das camadas da prancha para a tela (permite resolver vistas 3D e cortes fora da thread principal). */
 export interface BuildSheetLayersOpcoes {
   /** Se fornecido, substitui o cálculo síncrono de vistas 3D (devolve `null` enquanto calcula em 2º plano). */
   resolverVista3d?: (v: SheetViewport) => ViewportParts | null;
+  /** Se fornecido, fornece cortes/elevações já calculados em 2º plano (`null` enquanto calcula; `undefined` usa cálculo síncrono). */
+  resolverSecao?: (sectionId: Id) => SectionResult | null | undefined;
 }
 
 /** Camadas da prancha para a tela (usa e alimenta o cache; mover uma vista não recalcula nenhum desenho). */
@@ -110,6 +112,20 @@ export function buildSheetLayers(p: Project, sheetId: Id, lang: Lang = 'pt', opc
     if (v.view.kind === '3d' && opcoes?.resolverVista3d) {
       const resolvida = opcoes.resolverVista3d(v);
       return { id: v.id, clip: clipOf(v), parts: resolvida ?? { fills: [], paths: [], texts: [] }, shift: { x: 0, y: 0 } };
+    }
+    if (v.view.kind === 'section' && opcoes?.resolverSecao) {
+      const sectionId = v.view.sectionId;
+      const secView = p.views.find((x) => x.id === sectionId);
+      if (secView) {
+        const line = sectionLineOf(p, secView);
+        if (!temSectionCached(p, line)) {
+          const res = opcoes.resolverSecao(sectionId);
+          if (res === null) {
+            return { id: v.id, clip: clipOf(v), parts: { fills: [], paths: [], texts: [] }, shift: { x: 0, y: 0 } };
+          }
+          if (res) semearSectionCache(p, line, res);
+        }
+      }
     }
     const r = cachedViewportParts(p, v, lang, () => partsOfViewport(p, v, lang), sig);
     return { id: v.id, clip: clipOf(v), parts: r.parts, shift: r.shift };

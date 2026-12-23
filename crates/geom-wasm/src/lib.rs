@@ -158,6 +158,8 @@ mod massa_testes_r2_fuzz;
 pub mod volume_sobreposicao;
 // Linhas ocultas da vista 3D vetorial na prancha (BVH + qualquer acerto).
 pub mod vista3d_bvh;
+// CSG BSP, silhueta por contorno e corte de corpos.
+pub mod corpos_corte;
 // Spike do furo por contorno (docs/estudo-esquadrias/19).
 pub mod furo_contorno;
 #[cfg(test)]

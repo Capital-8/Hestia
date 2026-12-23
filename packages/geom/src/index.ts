@@ -54,3 +54,14 @@ export {
   type ParamsVista3dWasm,
   type StatsCenaVista3dWasm,
 } from './ponteVista3d.ts';
+export {
+  carregarCorposCorteWasm,
+  corposCorteWasmCarregado,
+  cortarEProjetarCorposWasm,
+  limparCorposCorteWasm,
+  registrarInstanciaCorposCorte,
+  silhuetaDeAneisWasm,
+  subtrairMalhaCorposWasm,
+  type ExportsCorposCorte,
+  type ResultadoCortarProjetarWasm,
+} from './ponteCorposCorte.ts';
