@@ -81,6 +81,8 @@ export interface ModuloQuadro extends CamposPotenciaModulo {
   fase?: FaseModulo;
   /** Etiqueta legível do módulo; ausente = nome do circuito atribuído. */
   rotulo?: string;
+  /** Sensibilidade nominal do diferencial (mA); ausente = 30 mA (valor típico). Aditivo. */
+  sensibilidadeMa?: number;
   /** Posição explícita no trilho (1-based) e no slot (0-based, em módulos DIN); ausente = sequencial. */
   trilho?: number;
   slot?: number;

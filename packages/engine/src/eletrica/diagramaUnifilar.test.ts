@@ -163,3 +163,31 @@ describe('montarDiagramaUnifilar: quadro virtual e ausências', () => {
     expect(p).toEqual(antes);
   });
 });
+
+describe('montarDiagramaUnifilar: corrente, sensibilidade, grandeza e bitola da alimentação', () => {
+  it('lê os dados dos módulos e sugere a bitola da alimentação pela mesma tabela da montagem', () => {
+    const p = cena();
+    (p.elements.qd as Component).modulos = [
+      { id: 'g', tipo: 'GERAL', polos: 3, corrente: 63, curva: 'C', ligado: true },
+      { id: 'dr', tipo: 'DR2P', polos: 2, corrente: 40, curva: 'C', ligado: true },
+      { id: 'dps', tipo: 'DPS', polos: 2, corrente: 20, curva: 'C', ligado: true, capacidadeInterrupcaoKa: 20 },
+    ];
+    expect(montarDiagramaUnifilar(p, 'qd').alimentacao).toMatchObject({
+      disjuntorGeralA: 63,
+      dr: true,
+      drCorrenteA: 40,
+      drSensibilidadeMa: 30,
+      dps: true,
+      dpsCorrenteA: 20,
+      dpsCapacidadeInterrupcaoKa: 20,
+      secaoMm2: 25,
+    });
+  });
+
+  it('sem montagem nem bitola declarada não inventa seção; com geral declarado usa a seção sugerida', () => {
+    expect(montarDiagramaUnifilar(cena(), 'qd').alimentacao.secaoMm2).toBeNull();
+    const p = cena({ disjuntorGeral: 40, dr: true, dps: true });
+    expect(montarDiagramaUnifilar(p, 'qd').alimentacao).toMatchObject({ secaoMm2: 10, drSensibilidadeMa: 30 });
+  });
+});
+

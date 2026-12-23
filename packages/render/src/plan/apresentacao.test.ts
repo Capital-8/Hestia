@@ -63,4 +63,18 @@ describe('PlanPaint e paintOps com apresentação por categoria', () => {
     const ops = { fills: [], strokes: [], labels: [] };
     expect(paintOps(ops, defaultPaint('wall', 100), '#ffffff')).toBe(ops);
   });
+
+  it('paintOps preserva o tamanho real, o papel e o giro da hachura ao clarear ou aplicar meio-tom', () => {
+    const pt = { ...defaultPaint('floor', 100), halftone: true, clareamento: 0.5 };
+    const tamanho = { larguraM: 0.6, alturaM: 0.6 };
+    const papel = { pitchMm: 1.5, lineMm: 0.13, dotMm: 0.3, escala: 75 };
+    const fill: FillOp = {
+      polygons: [],
+      color: '#ffffff',
+      alpha: 1,
+      hatch: { kind: 'cross', color: '#454649', tamanho, papel, angulo: 30, zoomMin: 40 },
+    };
+    const out = paintOps({ fills: [fill], strokes: [], labels: [] }, pt, '#ffffff');
+    expect(out.fills[0]!.hatch).toMatchObject({ kind: 'cross', tamanho, papel, angulo: 30, zoomMin: 40 });
+  });
 });

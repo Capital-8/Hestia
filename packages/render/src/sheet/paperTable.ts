@@ -109,7 +109,11 @@ function gradeTablePartsOf(vp: Pick<SheetViewport, 'at' | 'size'>, content: Pape
   for (const y of [yTop, yAfterTitle, yAfterHead, ...rows.map((_, i) => yAfterHead - (i + 1) * rowH)]) {
     out.paths.push({ pts: [{ x: x0, y }, { x: x1, y }], closed: false, widthMm: lineMm, color: ink });
   }
-  for (const x of xs) out.paths.push({ pts: [{ x, y: yTop }, { x, y: gridBottom }], closed: false, widthMm: lineMm, color: ink });
+  // O título ocupa uma célula única: as linhas internas de coluna começam abaixo da faixa do título.
+  for (const [i, x] of xs.entries()) {
+    const yInicio = i === 0 || i === xs.length - 1 ? yTop : yAfterTitle;
+    out.paths.push({ pts: [{ x, y: yInicio }, { x, y: gridBottom }], closed: false, widthMm: lineMm, color: ink });
+  }
   // Título na faixa superior.
   text(x0 + 1.4, yTop - titleH / 2 - fontTitle * 0.35, content.title, fontTitle);
   // Cabeçalho.
