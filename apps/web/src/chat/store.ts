@@ -5,6 +5,7 @@
  * guardado para ESTE projeto (nunca de outro). O transporte é o WS do bridge. Eventos de outra thread são ignorados. O histórico enviado já sai truncado por `fitChatHistory` (contrato congelado).
  */
 
+import { ultimoPasso } from './passos.ts';
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
 import { newId } from '@hestia/model';
 import { createChatTransport, type ChatTransport } from './client.ts';
@@ -87,7 +88,7 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
 
     const registrarFim = (evento: Extract<ChatEvent, { type: 'proposalEnd' }>): void => {
       const { proposalId, resultado, title, summary, detalhe } = evento;
-      const item = { proposalId, resultado, title, summary, ...(detalhe ? { detalhe } : {}), at: agora() };
+      const item = { proposalId, resultado, title, summary, ...(detalhe ? { detalhe } : {}), at: agora(), ...(resultado === 'aplicado' && ultimoPasso() ? { passo: ultimoPasso()! } : {}) };
       const { proposta, propostaExterna, atividadeExterna } = get();
       set({
         atividadeExterna: [...atividadeExterna, item].slice(-50),

@@ -2,11 +2,9 @@
 
 import { useT } from '../../editor/i18n.ts';
 import type { ChatAlvo, ChatMudanca } from '@hestia/action-api';
-import type { ChatPedidoDetalhe } from '../../chat/types.ts';
 
-const UNIDADES = [
-  'parede', 'porta', 'janela', 'abertura', 'ambiente', 'peca', 'movel', 'piso', 'laje', 'telhado', 'forro', 'pilar', 'viga', 'escada',
-] as const;
+type ChatFace = NonNullable<ChatMudanca['canto']>;
+import type { ChatPedidoDetalhe } from '../../chat/types.ts';
 
 export interface PedidoDescrito {
   readonly title: string;
@@ -24,19 +22,30 @@ export function useLinhasDoPedido(pedido?: PedidoDescrito) {
   };
   const quantia = (campo: ChatMudanca['campo'], v: string | number): string => {
     if (typeof v === 'string') return v;
-    const escrever = (n: number, casas: number): string => new Intl.NumberFormat(lang, { maximumFractionDigits: casas }).format(n);
+    const escrever = (n: number, casas: number): string => new Intl.NumberFormat(lang, { minimumFractionDigits: campo === 'espessura' || casas < 2 ? 0 : 2, maximumFractionDigits: casas }).format(n);
     if (campo === 'rotacao' || campo === 'inclinacao') return `${escrever(v, 1)}°`;
     return campo === 'espessura' ? `${escrever(v * 100, 1)} cm` : `${escrever(v, 2)} m`;
   };
-  const mudanca = ({ campo, de, para }: ChatMudanca): string => {
+  const mudanca = ({ campo, de, para, canto, leste, norte }: ChatMudanca): string => {
+    if (campo === 'deslocamento') {
+      const andou = (v: number, sim: ChatFace, nao: ChatFace): string =>
+        Math.abs(v) < 0.005 ? '' : t(`ia_pedido_dir_${v > 0 ? sim : nao}`).replace('{n}', quantia(campo, Math.abs(v)));
+      return [andou(leste ?? 0, 'leste', 'oeste'), andou(norte ?? 0, 'norte', 'sul')].filter(Boolean).join(', ');
+    }
+    if (campo === 'posicao' && canto && typeof para === 'number') {
+      const frase = t(typeof de === 'number' ? 'ia_pedido_posicao_de_para' : 'ia_pedido_posicao_em');
+      return frase
+        .replace('{de}', typeof de === 'number' ? quantia(campo, de) : '')
+        .replace('{para}', quantia(campo, para))
+        .replace('{canto}', t(`ia_pedido_canto_${canto}`));
+    }
     const nome = t(`ia_pedido_campo_${campo}`);
     if (para === undefined) return nome;
     const depois = quantia(campo, para);
     return de === undefined ? `${nome} ${depois}` : `${nome} ${quantia(campo, de)} → ${depois}`;
   };
   const alvo = ({ op, tipo, nome, lugar, mudancas }: ChatAlvo): string => {
-    const singular = UNIDADES.find((u) => u === tipo);
-    const item = singular ? t(`ia_pedido_um_${singular}`) : t(`ia_pedido_tipo_${tipo}`);
+    const item = t(`ia_pedido_um_${tipo}`);
     const onde = lugarDe(lugar);
     // Só a espessura diz o que a troca de tipo faz; o nome do tipo fica para quando ela não muda.
     const lista = (mudancas ?? []).filter((m) => m.campo !== 'tipo' || !mudancas?.some((o) => o.campo === 'espessura'));
@@ -60,6 +69,7 @@ export function useLinhasDoPedido(pedido?: PedidoDescrito) {
       ...(detalhe.nome ? [`“${detalhe.nome}”`] : []),
       ...porOp,
       ...(detalhe.alvos ?? []).map(alvo),
+      ...(detalhe.medidas ? [detalhe.medidas.map(mudanca).join('; ')] : []),
       ...(onde.length ? [`${t('ia_pedido_onde')}: ${onde.join(' · ')}`] : []),
     ];
   };

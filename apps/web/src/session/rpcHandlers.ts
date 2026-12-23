@@ -24,6 +24,8 @@ import {
   type DescribedAction,
   type SessionInfo,
 } from '@hestia/action-api';
+import { passoDosComandos } from '@hestia/action-api';
+import { registrarPasso, rotuloDoPasso } from '../chat/passos.ts';
 import type { Command, ProjectStore } from '@hestia/model';
 import type { RehearsalDiff } from '../actions/preview.ts';
 import { capture, checkRev, describe, list, preview, revision, run } from '../actions/registry.ts';
@@ -34,6 +36,11 @@ import { sessions, type RpcHandler, type SessionService } from './host.ts';
 export type ApplyStore = Pick<ProjectStore, 'version' | 'canUndo' | 'exec' | 'transaction' | 'undo'> & {
   /** Versão do conteúdo (o Salvar não a muda); o dublê dos testes pode omitir e cair em `version`. */
   readonly contentVersion?: number;
+  /** Para dar nome ao passo de desfazer e acompanhar se foi desfeito; os dublês podem omitir. */
+  readonly project?: ProjectStore['project'];
+  readonly undoLabel?: ProjectStore['undoLabel'];
+  readonly subscribe?: ProjectStore['subscribe'];
+  readonly situacaoDoPasso?: ProjectStore['situacaoDoPasso'];
 };
 
 const versaoDe = (store: ApplyStore): number => store.contentVersion ?? store.version;
@@ -182,10 +189,16 @@ function aplicar(
   const store = portas.store;
   const antes = versaoDe(store);
   const grupo = chaveDoGrupo(grupos, sessaoId, params);
+  // O assistente manda o nome interno da ação; o Desfazer precisa dizer o que foi feito. Suplemento traz o próprio rótulo.
+  const doAssistente = !portas.sessions.pluginOf(sessaoId);
+  const resumo = doAssistente ? passoDosComandos(comandos, (id) => store.project?.elements[id]?.kind) : null;
+  // Sem resumo, um rótulo escrito em linguagem comum vale mais que o nome geral; o nome de uma ação, não.
+  const interno = /^(mutate|[a-z]+(\.[a-zA-Z]+)+)$/.test(rotulo);
+  const passo = doAssistente && (resumo || interno) ? rotuloDoPasso(resumo) : rotulo;
   let aplicados = 0;
   try {
     store.transaction(
-      rotulo,
+      passo,
       () => {
         for (const comando of comandos) {
           store.exec(comando as Command);
@@ -213,6 +226,7 @@ function aplicar(
     });
     return { ok: true, applied: 0, rev: portas.rev(), diff };
   }
+  if (doAssistente && store.undoLabel) registrarPasso(store, store.undoLabel);
   const passos = lembrete.passos;
   const topo = passos[passos.length - 1];
   if (grupo && topo && topo.dono === sessaoId && topo.grupo === grupo && topo.versao === antes) {

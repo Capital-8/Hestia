@@ -28,6 +28,8 @@ export interface AtividadeExterna {
   readonly summary: string;
   readonly detalhe?: ChatPedidoDetalhe;
   readonly at: number;
+  /** Rótulo do passo no histórico (só o que foi aplicado): diz se depois foi desfeito. */
+  readonly passo?: string;
 }
 
 export interface ChatState {

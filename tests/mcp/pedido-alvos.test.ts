@@ -86,7 +86,11 @@ describe('o que o cartão diz de cada elemento', () => {
     const c = await sala();
     const d = await detalharPedido(c.consultar, 'mutate', {}, [comando(tipo, c.ids[tipo], PATCH_DE_MOVER[tipo])]);
     expect(d.itens).toEqual([{ op: 'mover', tipo, n: 1 }]);
-    expect(d.alvos?.[0]?.mudancas).toEqual([{ campo: 'posicao', para: expect.any(Number) }]);
+    expect(d.alvos?.[0]?.mudancas).toEqual([
+      tipo === 'porta' || tipo === 'janela'
+        ? { campo: 'posicao', de: expect.any(Number), para: expect.any(Number), canto: 'oeste' }
+        : { campo: 'deslocamento', leste: expect.any(Number), norte: expect.any(Number) },
+    ]);
   });
 
   it.each(TIPOS)('apagar %s (ação)', async (tipo) => {
@@ -130,5 +134,29 @@ describe('o que o cartão diz de cada elemento', () => {
     const d = await detalharPedido(c.consultar, 'mutate', {}, [{ type: 'deleteElements', ids: [...c.paredes, c.ids.peca] }]);
     expect(d.alvos).toBeUndefined();
     expect(d.itens).toEqual([{ op: 'excluir', tipo: 'parede', n: 4 }, { op: 'excluir', tipo: 'peca', n: 1 }]);
+  });
+});
+
+describe('posição e tamanho do vão', () => {
+  it('mover porta diz de onde para onde, do canto oeste, qualquer que seja o sentido da parede', async () => {
+    const c = await sala();
+    // A parede sul vai de oeste para leste; a norte, ao contrário.
+    const porta = await detalharPedido(c.consultar, 'mutate', {}, [{ type: 'updateElements', ids: [c.ids.porta], patch: { offset: 1 } }]);
+    expect(porta.alvos?.[0]?.mudancas?.[0]).toEqual({ campo: 'posicao', de: 2, para: 1, canto: 'oeste' });
+    const janela = await detalharPedido(c.consultar, 'mutate', {}, [{ type: 'updateElements', ids: [c.ids.janela], patch: { offset: 1 } }]);
+    expect(janela.alvos?.[0]?.mudancas?.[0]).toEqual({ campo: 'posicao', de: 2, para: 3, canto: 'oeste' });
+  });
+
+  it('criar porta traz largura, altura e posição', async () => {
+    const c = await sala();
+    const tipo = Object.values(c.store.project.openingTypes).find((t) => t.kind === 'door')!;
+    const params = { hostId: c.paredes[1]!, typeId: tipo.id, offset: 1 };
+    const saida = await c.registry.run('abertura.criar', params, c.ctx());
+    const d = await detalharPedido(c.consultar, 'abertura.criar', params, saida.commands ?? []);
+    expect(d.medidas).toEqual([
+      { campo: 'largura', para: tipo.width },
+      { campo: 'altura', para: tipo.height },
+      { campo: 'posicao', para: 1, canto: 'sul' },
+    ]);
   });
 });

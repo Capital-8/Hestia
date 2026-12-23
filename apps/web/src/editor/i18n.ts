@@ -1,4 +1,5 @@
 /* eslint-disable max-lines */
+import { PREFIXO_PASSO } from '../chat/passos.ts';
 import { useMemo } from 'react';
 import { create } from 'zustand';
 import { safeGet, safeSet } from './storage.ts';
@@ -986,8 +987,18 @@ export function useT(): { t: (key: keyof Dict, args?: Record<string, string | nu
   return useMemo(() => ({ t: (key: keyof Dict, args?: Record<string, string | number>) => t(lang, key, args), lang }), [lang]);
 }
 
+/** Passo do assistente gravado como `ia:operação:tipo:quantos`: "Excluir porta", "Criar paredes (4)". */
+function textoDoPasso(rotulo: string, lang: Lang): string {
+  const [, op = '', tipo = '', n = ''] = rotulo.split(':');
+  if (!op || !tipo) return t(lang, 'ia_pedido_passo_geral');
+  const um = Number(n) <= 1;
+  const item = t(lang, `ia_pedido_${um ? 'um' : 'tipo'}_${tipo}` as keyof Dict);
+  return t(lang, `ia_pedido_um_${op}` as keyof Dict).replace('{item}', um ? item : `${item} (${n})`);
+}
+
 /** Resolve um `TextLike` para o texto do idioma ativo. */
 export function resolveText(v: TextLike, lang: Lang): string {
+  if (typeof v === 'string' && v.startsWith(PREFIXO_PASSO)) return textoDoPasso(v, lang);
   if (typeof v !== 'string') return t(lang, v.key, v.args);
   // Strings que são chaves do dicionário (ex.: rótulos de desfazer gravados no histórico) traduzem no render.
   return Object.hasOwn(I18N.pt, v) ? t(lang, v as keyof Dict) : v;

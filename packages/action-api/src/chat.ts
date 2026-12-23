@@ -164,13 +164,19 @@ export const CHAT_TIPOS_PEDIDO = [
 ] as const;
 export type ChatTipoPedido = (typeof CHAT_TIPOS_PEDIDO)[number];
 export const CHAT_CAMPOS_MUDANCA = [
-  'tipo', 'espessura', 'altura', 'largura', 'peitoril', 'nome', 'marca', 'posicao', 'rotacao', 'inclinacao', 'outras',
+  'tipo', 'espessura', 'altura', 'largura', 'peitoril', 'nome', 'marca', 'posicao', 'deslocamento', 'comprimento', 'rotacao', 'inclinacao', 'outras',
 ] as const;
-/** Um campo que muda. Comprimentos em metros, ângulos em graus; em `posicao`, `para` é a distância deslocada. */
+/**
+ * Um campo que muda. Comprimentos em metros, ângulos em graus. Em `posicao` (vãos), `de` e `para` são a distância do centro
+ * ao `canto` da parede; em `deslocamento`, `leste` e `norte` dizem quanto e para que lado o elemento anda.
+ */
 export interface ChatMudanca {
   readonly campo: (typeof CHAT_CAMPOS_MUDANCA)[number];
   readonly de?: string | number;
   readonly para?: string | number;
+  readonly canto?: 'norte' | 'sul' | 'leste' | 'oeste';
+  readonly leste?: number;
+  readonly norte?: number;
 }
 /** Elemento já existente que o pedido altera, move ou apaga. */
 export interface ChatAlvo {
@@ -192,6 +198,8 @@ export interface ChatPedidoDetalhe {
   readonly itens: readonly { readonly op: ChatOpPedido; readonly tipo: ChatTipoPedido; readonly n: number }[];
   /** Só quando são poucos; acima disso a contagem em `itens` basta. */
   readonly alvos?: readonly ChatAlvo[];
+  /** Tamanho e posição de um vão a criar. */
+  readonly medidas?: readonly ChatMudanca[];
 }
 export type ChatResultadoPedido = 'aplicado' | 'recusado' | 'vencido' | 'falhou' | 'desfeito';
 

@@ -123,6 +123,8 @@ interface Mexida {
   readonly id: string;
   readonly op: 'alterar' | 'excluir' | 'mover';
   readonly patch?: Record<string, unknown>;
+  /** Translação de um comando `transform`. */
+  readonly d?: unknown;
 }
 
 const planos = (commands: readonly unknown[]): Record<string, unknown>[] =>
@@ -135,7 +137,10 @@ function mexidas(c: Record<string, unknown>): Mexida[] | null {
   if (tipo === 'deleteElements' || /^(remove|delete)(Room|Ceiling|GuardaCorpo|Brise|Planta)$/.test(tipo)) {
     return ids.map((id) => ({ id, op: 'excluir' }));
   }
-  if (tipo === 'transform' && !c.copy) return ids.map((id) => ({ id, op: 'mover' }));
+  if (tipo === 'transform' && !c.copy) {
+    const t = registro(c.transform) ? c.transform : {};
+    return ids.map((id) => ({ id, op: t.kind === 'translate' ? 'mover' : 'alterar', ...(t.kind === 'translate' ? { d: t.d } : {}) }));
+  }
   if (tipo === 'setWallTilt') return ids.map((id) => ({ id, op: 'alterar', patch: { tilt: c.tilt } }));
   if (tipo === 'setWallEnds') {
     return ids.map((id) => ({ id, op: 'alterar', patch: { ...(c.a ? { a: c.a } : {}), ...(c.b ? { b: c.b } : {}) } }));
@@ -160,21 +165,61 @@ function distancia(a: unknown, b: unknown): number {
   return Math.hypot((numero(b.x) ?? 0) - (numero(a.x) ?? 0), (numero(b.y) ?? 0) - (numero(a.y) ?? 0));
 }
 
-function deslocamento(antes: Record<string, unknown>, patch: Record<string, unknown>): number | undefined {
-  const passos = [
-    patch.a ? distancia(antes.a, patch.a) : 0,
-    patch.b ? distancia(antes.b, patch.b) : 0,
-    patch.point ? distancia(antes.point, patch.point) : 0,
-    numero(patch.offset) !== undefined ? Math.abs((numero(patch.offset) ?? 0) - (numero(antes.offset) ?? 0)) : 0,
-    patch.x !== undefined || patch.y !== undefined ? distancia(antes, { x: patch.x ?? antes.x, y: patch.y ?? antes.y }) : 0,
-  ];
-  const maior = Math.max(...passos);
-  return maior > 1e-6 ? maior : undefined;
+type Canto = NonNullable<ChatMudanca['canto']>;
+
+/** Distância do centro do vão ao canto oeste da parede (ou sul, nas paredes em pé): não depende de como foi desenhada. */
+function doCanto(parede: Record<string, unknown> | undefined, offset: unknown): { canto: Canto; valor: number } | undefined {
+  const o = numero(offset);
+  const a = parede && registro(parede.a) ? parede.a : undefined;
+  const b = parede && registro(parede.b) ? parede.b : undefined;
+  if (o === undefined || !a || !b) return undefined;
+  const dx = (numero(b.x) ?? 0) - (numero(a.x) ?? 0);
+  const dy = (numero(b.y) ?? 0) - (numero(a.y) ?? 0);
+  const deitada = Math.abs(dx) >= Math.abs(dy);
+  const doInicio = deitada ? dx >= 0 : dy >= 0;
+  return { canto: deitada ? 'oeste' : 'sul', valor: doInicio ? o : distancia(a, b) - o };
+}
+
+async function lerElemento(consultar: ConsultaPedido, id: unknown): Promise<Record<string, unknown> | undefined> {
+  if (typeof id !== 'string') return undefined;
+  const lido = await consultar('elemento.ler', { id }).catch(() => undefined);
+  return registro(lido) && registro(lido.element) ? lido.element : undefined;
+}
+
+const vetor = (de: unknown, para: unknown): { x: number; y: number } | undefined =>
+  registro(de) && registro(para)
+    ? { x: (numero(para.x) ?? numero(de.x) ?? 0) - (numero(de.x) ?? 0), y: (numero(para.y) ?? numero(de.y) ?? 0) - (numero(de.y) ?? 0) }
+    : undefined;
+
+const andar = (v: { x: number; y: number }): ChatMudanca[] =>
+  Math.hypot(v.x, v.y) > 1e-6 ? [{ campo: 'deslocamento', leste: v.x, norte: v.y }] : [];
+
+async function posicaoDe(consultar: ConsultaPedido, antes: Record<string, unknown>, patch: Record<string, unknown>): Promise<ChatMudanca[]> {
+  if (numero(patch.offset) !== undefined) {
+    const parede = await lerElemento(consultar, patch.hostId ?? antes.hostId);
+    const de = doCanto(parede, antes.offset);
+    const para = doCanto(parede, patch.offset);
+    if (de && para && Math.abs(de.valor - para.valor) > 1e-6) {
+      return [{ campo: 'posicao', de: de.valor, para: para.valor, canto: para.canto }];
+    }
+    return [];
+  }
+  if (patch.point) return andar(vetor(antes.point, patch.point) ?? { x: 0, y: 0 });
+  if (patch.x !== undefined || patch.y !== undefined) return andar(vetor(antes, { x: patch.x, y: patch.y }) ?? { x: 0, y: 0 });
+  if (!patch.a && !patch.b) return [];
+  const a = vetor(antes.a, patch.a ?? antes.a) ?? { x: 0, y: 0 };
+  const b = vetor(antes.b, patch.b ?? antes.b) ?? { x: 0, y: 0 };
+  if (Math.hypot(a.x - b.x, a.y - b.y) < 1e-6) return andar(a);
+  const de = distancia(antes.a, antes.b);
+  const para = distancia(patch.a ?? antes.a, patch.b ?? antes.b);
+  return Math.abs(de - para) > 1e-6 ? [{ campo: 'comprimento', de, para }] : [{ campo: 'outras' }];
 }
 
 interface TipoLido {
   readonly name?: string;
   readonly espessura?: number;
+  readonly largura?: number;
+  readonly altura?: number;
 }
 
 async function tipoPorId(consultar: ConsultaPedido, typeId: unknown): Promise<TipoLido | undefined> {
@@ -191,8 +236,7 @@ async function mudancasDe(
   patch: Record<string, unknown>,
 ): Promise<ChatMudanca[]> {
   const saida: ChatMudanca[] = [];
-  const movido = deslocamento(antes, patch);
-  if (movido !== undefined) saida.push({ campo: 'posicao', para: movido });
+  saida.push(...(await posicaoDe(consultar, antes, patch)));
   let outras = false;
   for (const [chave, novo] of Object.entries(patch)) {
     const velho = antes[chave];
@@ -225,7 +269,7 @@ const graus = (v: unknown): number | undefined => {
 /** Os comandos de alteração só trazem ids: tipo, lugar e valor anterior vêm do projeto, antes de gravar. */
 async function alvosDoProjeto(consultar: ConsultaPedido, lista: readonly Mexida[]): Promise<ChatAlvo[]> {
   const alvos: ChatAlvo[] = [];
-  for (const { id, op, patch } of lista) {
+  for (const { id, op, patch, d } of lista) {
     const lido = await consultar('elemento.ler', { id }).catch(() => undefined);
     const antes = registro(lido) && registro(lido.element) ? lido.element : undefined;
     const tipo = TIPO_DO_ELEMENTO[String(antes?.kind)] ?? 'outro';
@@ -233,8 +277,9 @@ async function alvosDoProjeto(consultar: ConsultaPedido, lista: readonly Mexida[
       alvos.push({ op, tipo });
       continue;
     }
-    const mudancas = patch ? await mudancasDe(consultar, antes, lido.type, patch) : [];
-    const sohPosicao = mudancas.length > 0 && mudancas.every((m) => m.campo === 'posicao');
+    const passo = registro(d) ? andar({ x: numero(d.x) ?? 0, y: numero(d.y) ?? 0 }) : [];
+    const mudancas = patch ? await mudancasDe(consultar, antes, lido.type, patch) : passo;
+    const sohPosicao = mudancas.length > 0 && mudancas.every((m) => m.campo === 'posicao' || m.campo === 'deslocamento');
     const paredeId = antes.kind === 'wall' ? id : typeof antes.hostId === 'string' ? antes.hostId : undefined;
     const ondeParede = paredeId ? await paredeEAmbiente(consultar, paredeId) : undefined;
     const onde = ondeParede ?? (antes.kind === 'room' ? undefined : await ambienteProximo(consultar, id));
@@ -251,6 +296,44 @@ async function alvosDoProjeto(consultar: ConsultaPedido, lista: readonly Mexida[
     });
   }
   return alvos;
+}
+
+/** Tamanho e posição de um vão a criar, quando o pedido é de um só. */
+async function medidasDoVao(consultar: ConsultaPedido, commands: readonly Record<string, unknown>[]): Promise<ChatMudanca[]> {
+  const vaos = commands.filter((c) => c.type === 'addOpening' && registro(c.opening)).map((c) => c.opening as Record<string, unknown>);
+  const [vao] = vaos;
+  if (!vao || vaos.length > 1) return [];
+  const tipo = await tipoPorId(consultar, vao.typeId);
+  const largura = numero(vao.widthOverride) ?? tipo?.largura;
+  const altura = numero(vao.heightOverride) ?? tipo?.altura;
+  const onde = doCanto(await lerElemento(consultar, vao.hostId), vao.offset);
+  return [
+    ...(largura !== undefined ? [{ campo: 'largura' as const, para: largura }] : []),
+    ...(altura !== undefined ? [{ campo: 'altura' as const, para: altura }] : []),
+    ...(onde ? [{ campo: 'posicao' as const, para: onde.valor, canto: onde.canto }] : []),
+  ];
+}
+
+/** O passo de desfazer em uma frase: operação, tipo e quantos; `null` quando o lote mistura coisas demais. */
+export function passoDosComandos(
+  commands: readonly unknown[],
+  kindDe: (id: string) => string | undefined,
+): { op: ChatOpPedido; tipo: ChatTipoPedido; n: number } | null {
+  const todos = planos(commands);
+  const itens = new Map<string, { op: ChatOpPedido; tipo: ChatTipoPedido; n: number }>();
+  const somar = (op: ChatOpPedido, tipo: ChatTipoPedido, n: number): void => {
+    const atual = itens.get(`${op}:${tipo}`);
+    itens.set(`${op}:${tipo}`, { op, tipo, n: (atual?.n ?? 0) + n });
+  };
+  for (const { id, op, patch } of todos.flatMap((c) => mexidas(c) ?? [])) {
+    const chaves = Object.keys(patch ?? {});
+    const soPosicao = chaves.length > 0 && chaves.every((k) => DE_POSICAO.has(k));
+    somar(soPosicao ? 'mover' : op, TIPO_DO_ELEMENTO[kindDe(id) ?? ''] ?? 'outro', 1);
+  }
+  for (const i of detalharComandos(todos.filter((c) => !mexidas(c))).itens) somar(i.op, i.tipo, i.n);
+  const lista = [...itens.values()];
+  const principal = lista.find((i) => i.op === 'criar' && i.tipo === 'ambiente') ?? (lista.length === 1 ? lista[0] : undefined);
+  return principal && principal.tipo !== 'outro' ? principal : null;
 }
 
 export async function detalharPedido(
@@ -278,6 +361,8 @@ export async function detalharPedido(
       contagem.set(`${op}:${tipo}`, { ...atual, n: atual.n + 1 });
     }
     detalhe = { ...detalhe, itens: [...contagem.values()], ...(alvos.length > 0 && alvos.length <= MAX_ALVOS ? { alvos } : {}) };
+    const medidas = await medidasDoVao(consultar, todos);
+    if (medidas.length > 0) detalhe = { ...detalhe, medidas };
     // O lugar do que é criado: dos parâmetros ou do próprio elemento novo.
     const novo = todos.filter((c) => !mexidas(c)).flatMap((c) => Object.values(c).filter(registro));
     const doNovo = (chave: string): string | undefined =>

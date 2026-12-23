@@ -13,6 +13,7 @@ import { FluxogramaChat } from './FluxogramaChat.tsx';
 import { CartaoProposta, ControlesDeGravacao } from './ChatGravacao.tsx';
 import { fixarIdentidade } from './ChatRuntime.tsx';
 import { useLinhasDoPedido } from './textoPedido.ts';
+import { usePassos } from '../../chat/passos.ts';
 import { definirVaga, useVagaPedido } from './vagaPedido.ts';
 import { useAssistenteLocal } from '../../session/assistenteLocal.ts';
 import { ChatSessoes } from './ChatSessoes.tsx';
@@ -99,6 +100,7 @@ export function ChatPanel(): ReactElement {
   const client = useAgentUi((st) => st.client);
   const atividade = useChat((st) => st.atividadeExterna);
   const linhas = useLinhasDoPedido();
+  const desfeitos = usePassos((st) => st.desfeitos);
   const assistenteLigado = useAssistenteLocal((st) => st.ativo);
   const temPedidoExterno = useChat((st) => st.propostaExterna !== null || st.avisoVencido !== null);
   const alturaCartao = useVagaPedido((st) => st.altura);
@@ -267,7 +269,7 @@ export function ChatPanel(): ReactElement {
               {t('ia_assistente_titulo')} · {formatarData(item.at)}
             </div>
             <div className="chat-msg-texto">
-              <strong>{t(`ia_pedido_${item.resultado}`)}</strong>
+              <strong>{t(`ia_pedido_${item.passo && desfeitos.has(item.passo) ? 'desfeito' : item.resultado}`)}</strong>
               {linhas(item).map((linha) => (
                 <div key={linha}>{linha}</div>
               ))}

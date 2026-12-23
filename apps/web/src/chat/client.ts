@@ -106,10 +106,33 @@ function lerLugar(valor: unknown): ChatPedidoDetalhe['lugar'] {
   return Object.keys(lugar).length > 0 ? lugar : undefined;
 }
 
+const curto = (v: unknown): string | number | undefined =>
+  typeof v === 'string' ? v.slice(0, 80) : typeof v === 'number' && Number.isFinite(v) ? v : undefined;
+const finito = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+
+function lerMudancas(valor: unknown): NonNullable<ChatPedidoDetalhe['medidas']> {
+  return (Array.isArray(valor) ? valor.slice(0, 12) : []).flatMap((m: unknown) => {
+    if (!isRecord(m)) return [];
+    const campo = CHAT_CAMPOS_MUDANCA.find((c) => c === m.campo);
+    if (!campo) return [];
+    const de = curto(m.de);
+    const para = curto(m.para);
+    const canto = FACES.find((f) => f === m.canto);
+    const leste = finito(m.leste);
+    const norte = finito(m.norte);
+    return [{
+      campo,
+      ...(de !== undefined ? { de } : {}),
+      ...(para !== undefined ? { para } : {}),
+      ...(canto ? { canto } : {}),
+      ...(leste !== undefined ? { leste } : {}),
+      ...(norte !== undefined ? { norte } : {}),
+    }];
+  });
+}
+
 function lerAlvos(valor: unknown): ChatPedidoDetalhe['alvos'] {
   if (!Array.isArray(valor)) return undefined;
-  const curto = (v: unknown): string | number | undefined =>
-    typeof v === 'string' ? v.slice(0, 80) : typeof v === 'number' && Number.isFinite(v) ? v : undefined;
   const alvos = valor.slice(0, 4).flatMap((alvo: unknown) => {
     if (!isRecord(alvo)) return [];
     const op = (['alterar', 'mover', 'excluir'] as const).find((o) => o === alvo.op);
@@ -117,13 +140,7 @@ function lerAlvos(valor: unknown): ChatPedidoDetalhe['alvos'] {
     if (!op || !tipo) return [];
     const lugar = lerLugar(alvo.lugar);
     const nome = typeof alvo.nome === 'string' ? alvo.nome.trim().slice(0, 80) : '';
-    const mudancas = (Array.isArray(alvo.mudancas) ? alvo.mudancas.slice(0, 12) : []).flatMap((m: unknown) => {
-      if (!isRecord(m)) return [];
-      const campo = CHAT_CAMPOS_MUDANCA.find((c) => c === m.campo);
-      const de = curto(m.de);
-      const para = curto(m.para);
-      return campo ? [{ campo, ...(de !== undefined ? { de } : {}), ...(para !== undefined ? { para } : {}) }] : [];
-    });
+    const mudancas = lerMudancas(alvo.mudancas);
     return [{ op, tipo, ...(nome ? { nome } : {}), ...(lugar ? { lugar } : {}), ...(mudancas.length ? { mudancas } : {}) }];
   });
   return alvos.length ? alvos : undefined;
@@ -141,7 +158,8 @@ function lerDetalhe(valor: unknown): ChatPedidoDetalhe | undefined {
   const nome = typeof valor.nome === 'string' ? valor.nome.trim().slice(0, 80) : '';
   const lugar = lerLugar(valor.lugar);
   const alvos = lerAlvos(valor.alvos);
-  return { ...(nome ? { nome } : {}), ...(lugar ? { lugar } : {}), itens, ...(alvos ? { alvos } : {}) };
+  const medidas = lerMudancas(valor.medidas);
+  return { ...(nome ? { nome } : {}), ...(lugar ? { lugar } : {}), itens, ...(alvos ? { alvos } : {}), ...(medidas.length ? { medidas } : {}) };
 }
 
 /** Valida o `data` do evento; formato desconhecido é ignorado (nunca derruba o painel). */
