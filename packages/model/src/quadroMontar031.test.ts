@@ -222,3 +222,17 @@ describe('quantos fios cada borne recebe', () => {
     expect(itens.some((i) => i.codigo === 'quadro-terminal-sobrecarregado')).toBe(false);
   });
 });
+
+describe('conferência dos fios que faltam', () => {
+  it('só a carcaça vira aviso da caixa; o fio que segue para o circuito conta no disjuntor dele', () => {
+    const { p, c } = projeto();
+    const itens = conferirQuadro(p, c);
+    expect(itens.filter((x) => x.codigo === 'falta_terra_caixa').map((x) => x.pontoId)).toEqual(['terra_carcaca']);
+    const semPeca = itens.filter((x) => x.codigo === 'falta_fio' && !x.moduloId);
+    expect(semPeca).toEqual([]);
+    const doC5 = itens.filter((x) => x.codigo === 'falta_fio' && x.moduloId === 'm5');
+    expect(doC5).toHaveLength(1);
+    const pedidos = necessidadesDoQuadro(p, c).filter((n) => !n.atendida && n.circuitoId === 'c5');
+    expect(doC5[0]!.dados?.n).toBe(pedidos.length);
+  });
+});

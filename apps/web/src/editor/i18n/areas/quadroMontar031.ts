@@ -196,6 +196,7 @@ export const PT_QUADRO_MONTAR = {
   qmj_ver_tudo: 'Ver tudo',
   qmj_todos_os_fios: 'Todos os fios',
   qmj_recolher_fios: 'Recolher saídas',
+  qmj_conf_sem_alimentacao: '{nome}: ligado, mas sem caminho até a chegada do medidor ({papeis}).',
 } as const;
 
 type DQuadroMontar = Record<keyof typeof PT_QUADRO_MONTAR, string>;
@@ -395,6 +396,7 @@ export const EN_QUADRO_MONTAR: DQuadroMontar = {
   qmj_ver_tudo: 'See all',
   qmj_todos_os_fios: 'All wires',
   qmj_recolher_fios: 'Collapse outputs',
+  qmj_conf_sem_alimentacao: '{nome}: wired, but with no path back to the meter feed ({papeis}).',
 };
 
 export const ES_QUADRO_MONTAR: DQuadroMontar = {
@@ -592,6 +594,7 @@ export const ES_QUADRO_MONTAR: DQuadroMontar = {
   qmj_ver_tudo: 'Ver todo',
   qmj_todos_os_fios: 'Todos los cables',
   qmj_recolher_fios: 'Recoger salidas',
+  qmj_conf_sem_alimentacao: '{nome}: conectado, pero sin camino hasta la acometida del medidor ({papeis}).',
 };
 
 export const DE_QUADRO_MONTAR: DQuadroMontar = {
@@ -789,6 +792,7 @@ export const DE_QUADRO_MONTAR: DQuadroMontar = {
   qmj_ver_tudo: 'Alles zeigen',
   qmj_todos_os_fios: 'Alle Leitungen',
   qmj_recolher_fios: 'Abgänge einklappen',
+  qmj_conf_sem_alimentacao: '{nome}: verdrahtet, aber ohne Verbindung zur Zuleitung vom Zähler ({papeis}).',
 };
 
 export const FR_QUADRO_MONTAR: DQuadroMontar = {
@@ -986,6 +990,7 @@ export const FR_QUADRO_MONTAR: DQuadroMontar = {
   qmj_ver_tudo: 'Tout voir',
   qmj_todos_os_fios: 'Tous les fils',
   qmj_recolher_fios: 'Replier les départs',
+  qmj_conf_sem_alimentacao: '{nome} : câblé, mais sans liaison avec l’arrivée du compteur ({papeis}).',
 };
 
 export const IT_QUADRO_MONTAR: DQuadroMontar = {
@@ -1183,6 +1188,7 @@ export const IT_QUADRO_MONTAR: DQuadroMontar = {
   qmj_ver_tudo: 'Vedi tutto',
   qmj_todos_os_fios: 'Tutti i fili',
   qmj_recolher_fios: 'Comprimi le uscite',
+  qmj_conf_sem_alimentacao: '{nome}: cablato, ma senza collegamento con l’arrivo dal contatore ({papeis}).',
 };
 
 export const PL_QUADRO_MONTAR: DQuadroMontar = {
@@ -1380,4 +1386,5 @@ export const PL_QUADRO_MONTAR: DQuadroMontar = {
   qmj_ver_tudo: 'Pokaż całość',
   qmj_todos_os_fios: 'Wszystkie przewody',
   qmj_recolher_fios: 'Zwiń odpływy',
+  qmj_conf_sem_alimentacao: '{nome}: podłączone, ale bez połączenia z zasilaniem z licznika ({papeis}).',
 };

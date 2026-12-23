@@ -86,12 +86,14 @@ export function conferirQuadro(p: Project, c: Component, dimensionamento: Dimens
     if (m.polos < polos) out.push({ codigo: 'polos_do_circuito', severidade: 'erro', moduloId: m.id, circuitoId: x.id, dados: { nome: x.nome, tensao: x.tensao, polos } });
   }
 
-  // Um item por módulo (ou por barra) com os fios que faltam.
-  const faltas = new Map<string, { moduloId?: Id; circuitoId?: Id; pontoId: string; papeis: Set<string>; n: number; barra: boolean }>();
+  // Um item por módulo (ou por barra) com os fios que faltam, e outro com os que não vêm da chegada.
+  const faltas = new Map<string, { moduloId?: Id; circuitoId?: Id; pontoId: string; papeis: Set<string>; n: number; barra: boolean; ligada: boolean }>();
   for (const n of necessidadesDoQuadro(p, c)) {
     if (n.atendida) continue;
-    const chave = n.moduloId ?? n.pontoId;
-    const f = faltas.get(chave) ?? { ...(n.moduloId ? { moduloId: n.moduloId } : {}), ...(n.circuitoId ? { circuitoId: n.circuitoId } : {}), pontoId: n.pontoId, papeis: new Set<string>(), n: 0, barra: n.barramentoId !== undefined };
+    // O fio que segue para o circuito conta na peça que o protege.
+    const moduloId = n.moduloId ?? modulos.find((m) => n.pontoId.startsWith(`circuito_${n.circuitoId}_${m.id}_`))?.id;
+    const chave = moduloId ? `${moduloId}|${n.ligada}` : n.pontoId;
+    const f = faltas.get(chave) ?? { ...(moduloId ? { moduloId } : {}), ...(n.circuitoId ? { circuitoId: n.circuitoId } : {}), pontoId: n.pontoId, papeis: new Set<string>(), n: 0, barra: n.barramentoId !== undefined, ligada: n.ligada };
     f.papeis.add(n.papel);
     f.n += 1;
     faltas.set(chave, f);
@@ -100,7 +102,7 @@ export function conferirQuadro(p: Project, c: Component, dimensionamento: Dimens
     const m = f.moduloId ? modulos.find((q) => q.id === f.moduloId) : undefined;
     if (m && ehModuloPassivoQuadro(m.tipo)) continue;
     out.push({
-      codigo: m ? 'falta_fio' : f.barra ? 'barra_sem_alimentacao' : 'falta_terra_caixa',
+      codigo: m ? (f.ligada ? 'sem_alimentacao' : 'falta_fio') : f.barra ? 'barra_sem_alimentacao' : 'falta_terra_caixa',
       severidade: 'erro',
       pontoId: f.pontoId,
       ...(f.moduloId ? { moduloId: f.moduloId } : {}),

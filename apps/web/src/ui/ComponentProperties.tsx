@@ -18,7 +18,6 @@ import { ComponentPropEscolhas } from './ComponentPropEscolhas.tsx';
 import { ComponentFotometria } from './ComponentFotometria.tsx';
 import { ajustarLuminariasAoTeto, luminariasNoPiso } from './luminariaTeto.ts';
 import { ComponentePropriedadesMep } from './ComponentePropriedadesMep.tsx';
-import { abrirMontagemDoQuadro } from './quadroJanela/abrir.ts';
 import { ComponentePropriedadesQuadro } from './ComponentePropriedadesQuadro.tsx';
 import { ComponentePropriedadesPlaca } from './ComponentePropriedadesPlaca.tsx';
 import { ComponentePropriedadesEmergencia } from './ComponentePropriedadesEmergencia.tsx';
@@ -347,14 +346,10 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
         ) : (
           <div className="hint">{t('mov_sel_mesma_familia')}</div>
         )}
-        {familia?.id === ID_QUADRO_ELETRICO && components.length === 1 && (
-          <div className="prow">
-            <span />
-            <Botao variante="primary" onClick={() => abrirMontagemDoQuadro(components[0]!.id)}>{t('qmj_montar')}</Botao>
-          </div>
-        )}
         {familia && tipoDaFamiliaDeTubo(familia.id) ? <ReaplicarTipoBotao elementoId={components[0]?.id} /> : null}
       </Group>
+      {/* No quadro, o resumo e o botão "Montar quadro" vêm logo no alto do painel. */}
+      {familia?.id === ID_QUADRO_ELETRICO && <ComponentePropriedadesQuadro familia={familia} components={components} />}
       {familia && !placaParametrica && (
         <Group title={t('mov_grp_parametros')}>
           {parametros.length === 0 ? (
@@ -387,7 +382,6 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
         </Group>
       )}
       {familia && <ComponentePropriedadesMep familia={familia} components={components} />}
-      {familia?.id === ID_QUADRO_ELETRICO && <ComponentePropriedadesQuadro familia={familia} components={components} />}
       <ComponenteCondutores components={components} />
       {/* Auditoria P2-1: com famílias mistas (vaso + lavatório + chuveiro) o painel MEP não aparece; o lote continua acessível. */}
       {!familia && selecaoTemPortasMep(p, components) ? (

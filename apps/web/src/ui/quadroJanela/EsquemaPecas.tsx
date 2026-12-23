@@ -20,8 +20,8 @@ function Simbolo({ tipo, cx, y, w, cor }: { tipo: string; cx: number; y: number;
     return (
       <g>
         <rect className="qmj-alavanca" x={cx - meia} y={y} width={meia * 2} height="12" rx="2" />
-        <rect className="qmj-teste" x={cx - 7} y={y - 17} width="14" height="13" rx="2" />
-        <text className="qmj-teste-t" x={cx} y={y - 7}>T</text>
+        <rect className="qmj-teste" x={cx + meia + 4} y={y} width="13" height="12" rx="2" />
+        <text className="qmj-teste-t" x={cx + meia + 10.5} y={y + 9.5}>T</text>
       </g>
     );
   }

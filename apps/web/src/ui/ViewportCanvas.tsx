@@ -2557,6 +2557,8 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
           else if (regiaoId && useUi.getState().selection.length === 1 && useUi.getState().selection[0] === regiaoId) {
             editor.perimetro.edit(regiaoId);
           }
+          // Duplo clique no quadro de distribuição selecionado abre a janela "Montar quadro" (como na vista 3D).
+          else if (st2.view === 'plan' && useUi.getState().selection.length === 1 && abrirMontagemSeForQuadro(editor.project, useUi.getState().selection[0]!)) { /* aberta */ }
           // Duplo clique na linha de um corte/elevação selecionado acrescenta um vértice na projeção do clique.
           else if (st2.view === 'plan' && st2.planKind !== 'area') {
             const line = sectionMarkLineAt(editor.project, useUi.getState().selection, mundo, 1 / vv.zoom);

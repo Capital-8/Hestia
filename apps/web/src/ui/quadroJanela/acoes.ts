@@ -135,9 +135,11 @@ function abrirVagasNasBarras(store: ProjectStore, quadroId: Id, semFio: readonly
   const pontos = new Map(pontosDeConexaoDoQuadro(store.project, c).map((x) => [x.id, x]));
   const modulos = c.modulos ?? [];
   const faltam = new Map<string, { papel: 'neutro' | 'terra'; dr: Id | undefined; n: number }>();
+  const comFio = new Set((c.ligacoesQuadro ?? []).flatMap((l) => [l.origem, l.destino]));
   for (const id of semFio) {
     const pt = pontos.get(id);
-    if (!pt || (pt.papel !== 'neutro' && pt.papel !== 'terra') || pt.moduloId === undefined) continue;
+    // Borne que já tem fio não pede parafuso novo.
+    if (!pt || comFio.has(id) || (pt.papel !== 'neutro' && pt.papel !== 'terra') || pt.moduloId === undefined) continue;
     const m = modulos.find((q) => q.id === pt.moduloId);
     const dr = pt.papel === 'neutro' && m ? drDoModuloQuadro(modulos, m)?.id : undefined;
     const chave = `${pt.papel}|${dr ?? ''}`;
@@ -250,6 +252,9 @@ function secaoDoFio(p: Project, c: Component): (origem: string, destino: string)
     // Nenhum borne recebe mais do que comporta; a conferência avisa quando a corrente pediria mais.
     const limite = Math.min(...ends.map((x) => (x ? secaoMaximaDoBorne(x, x.moduloId === undefined ? undefined : modulos.get(x.moduloId)) : Infinity)));
     const caber = (s: number): number => Math.min(s, limite);
+    // Carcaça e entradas de barra são o tronco de neutro e terra: levam a bitola que chega do medidor.
+    const tronco = ends.find((x) => x?.categoria === 'terra_carcaca' || x?.categoria === 'barramento_entrada');
+    if (tronco && (tronco.papel === 'neutro' || tronco.papel === 'terra')) return caber(tronco.papel === 'neutro' ? chegada.secaoNeutroMm2 : chegada.secaoTerraMm2);
     // Fio de fase que chega a um borne de entrada é alimentação: vale a corrente de quem protege, não o cabo do circuito.
     const alimentacao = ends.some((x) => x?.categoria === 'modulo_entrada' && x.papel === 'fase') && !ends.some((x) => x?.categoria === 'circuito');
     if (alimentacao) {

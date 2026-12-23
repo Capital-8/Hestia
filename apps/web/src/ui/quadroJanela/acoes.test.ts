@@ -13,6 +13,7 @@ import {
   type Familia,
 } from '@hestia/model';
 import { editor } from '../../editor/controller.ts';
+import { adicionarBarramentoDoQuadro } from '../quadroInteriorAcoes.ts';
 import { colocarCircuito, colocarPeca, dimensionamentoDoQuadro, gravarChegada, ligarBornes, ligarFaltantes, removerPeca } from './acoes.ts';
 
 const circuito = (id: string, nome: string, tipo: CircuitoEletrico['tipo'], tensao: number, va: number): CircuitoEletrico => (
@@ -92,5 +93,15 @@ describe('ações da janela Montar quadro', () => {
     s.undo();
     expect(quadro().modulos).toHaveLength(2);
     expect(quadro().ligacoesQuadro).toHaveLength(2);
+  });
+
+  it('da carcaça à barra de terra vai a bitola do terra que chega, ligando à mão', () => {
+    quadroVazio();
+    const s = editor.store;
+    ok(gravarChegada(s, 'qd', { lado: 'cima', fases: 2, tensaoFaseNeutro: 127, secaoFaseMm2: 16, secaoNeutroMm2: 16, secaoTerraMm2: 10 }));
+    ok(adicionarBarramentoDoQuadro(s, 'qd', 'terra', 'base') as { ok: boolean; erro?: string });
+    const barra = pontosDeConexaoDoQuadro(s.project, quadro()).find((x) => x.categoria === 'barramento_entrada' && x.papel === 'terra')!;
+    ok(ligarBornes(s, 'qd', 'terra_carcaca', barra.id));
+    expect(quadro().ligacoesQuadro!.at(-1)!.secaoMm2).toBe(10);
   });
 });

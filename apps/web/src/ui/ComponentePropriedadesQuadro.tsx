@@ -76,7 +76,7 @@ export function ComponentePropriedadesQuadro({ familia, components }: Props): Re
             </Aviso>
           )}
           <div className="qp-acoes">
-            <Botao variante="secondary" onClick={() => abrirMontagemDoQuadro(unica.id)}>{t('qmj_montar')}</Botao>
+            <Botao variante="primary" onClick={() => abrirMontagemDoQuadro(unica.id)}>{t('qmj_montar')}</Botao>
           </div>
         </>
       )}
