@@ -164,7 +164,7 @@ describe('lajes: cor por posição, malhas identificadas no corte e só as vigas
     const desenhos = [...folha.desenhos, ...detalharArmacaoDoNivel(p, 'lv_0', PT).desenhos].filter((d) => /^(planta-(positiva|negativa)|nivel-|forma-N|corte-[AB])/.test(d.id));
     const cores = new Set(desenhos.flatMap((d) => [...corDe(d)]));
     expect([...cores]).toEqual(['barra']);
-    const corte = textos(des(folha, 'corte-A')).filter((t) => / N\d+ /.test(t));
+    const corte = textos(des(folha, 'corte-A')).filter((t) => /(^| )N\d+ /.test(t));
     expect(new Set(corte).size).toBe(corte.length);
     expect(corte.some((t) => t.endsWith('(sup. X)'))).toBe(true);
     expect(corte.some((t) => t.endsWith('(inf. X)'))).toBe(true);
@@ -174,7 +174,7 @@ describe('lajes: cor por posição, malhas identificadas no corte e só as vigas
   it('nenhuma chamada se repete nos cortes das lajes da vitrine', () => {
     for (const s of lajes) {
       for (const d of detalharLaje(project, s.id, PT).desenhos.filter((x) => x.id.startsWith('corte-'))) {
-        const chamadas = textos(d).filter((t) => / N\d+ /.test(t));
+        const chamadas = textos(d).filter((t) => /(^| )N\d+ /.test(t));
         expect(new Set(chamadas).size, `${s.id} ${d.id}`).toBe(chamadas.length);
       }
     }
