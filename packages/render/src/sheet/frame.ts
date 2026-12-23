@@ -155,7 +155,17 @@ export function furnitureParts(p: Project, s: Sheet, lang: Lang = 'pt'): Viewpor
     const label = resolveViewportLabel(v, s, p, viewportNumberText(p, v, viewIndex));
     if (!label.show) continue;
     const name = captionOf(p, v.view, v, lang);
-    const yBase = v.at.y - 3.5;
+    const semEscala = v.view.kind === '3d' || v.view.kind === 'mepLegend' || v.view.kind === 'loadSchedule' || v.view.kind === 'mepTable' || v.view.kind === 'preventivoTable' || v.view.kind === 'preventivoNotes' || v.view.kind === 'tabelaDimensionamentoHidraulico' || v.view.kind === 'scheduleTable' || v.view.kind === 'sheetList';
+    const detalhe = estiloDetalhamentoDaPrancha(s, v).ativo;
+    const escalaAbaixo = label.showScale && label.scalePosition !== 'beside';
+    const alturaAbaixo = (label.rule ? RULE_DROP_MM : 0) + (escalaAbaixo ? SCALE_LINE_GAP_MM + label.scaleSizeMm : 0);
+    const margem = 0.5;
+    let yBase = v.at.y - 3.5;
+    // Legenda abaixo da vista; se não couber dentro da moldura, vai para cima da vista (nunca sai do quadro).
+    if (yBase - alturaAbaixo < box.y0 + margem) {
+      const acima = v.at.y + v.size.h + 1.5 + alturaAbaixo;
+      yBase = acima + label.nameSizeMm <= box.y1 - margem ? acima : box.y0 + margem + alturaAbaixo;
+    }
     let xName = v.at.x;
     if (label.showNumber && label.number) {
       out.texts.push({ at: { x: v.at.x, y: yBase }, text: label.number, sizeMm: label.numberSizeMm, rotation: 0, center: false, color: paperInk });
@@ -168,8 +178,6 @@ export function furnitureParts(p: Project, s: Sheet, lang: Lang = 'pt'): Viewpor
       const w = Math.min(v.size.w, Math.max(20, v.size.w / 2));
       out.paths.push({ pts: [{ x: xName, y: yRule }, { x: xName + w, y: yRule }], closed: false, widthMm: VIEW_MM, color: paperInk });
     }
-    const semEscala = v.view.kind === '3d' || v.view.kind === 'mepLegend' || v.view.kind === 'loadSchedule' || v.view.kind === 'mepTable' || v.view.kind === 'preventivoTable' || v.view.kind === 'preventivoNotes' || v.view.kind === 'tabelaDimensionamentoHidraulico' || v.view.kind === 'scheduleTable' || v.view.kind === 'sheetList';
-    const detalhe = estiloDetalhamentoDaPrancha(s, v).ativo;
     if (label.showScale) {
       if (label.scalePosition === 'beside') {
         const xScale = xName + name.length * label.nameSizeMm * CHAR_W + SCALE_BESIDE_GAP_MM;

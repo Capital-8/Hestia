@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { cameraDaVista3D, sheetView3DCameraIssue, view3dOf, type Project, type SheetViewport } from '@hestia/model';
+import { cameraDaVista3D, disciplineOfElement, isComponent, planOf, projectSheets, sheetView3DCameraIssue, view3dOf, type GraphicsCategory, type Id, type Project, type SheetViewport } from '@hestia/model';
 import { resolveLevel } from '@hestia/engine';
 import { aplicarCameraNaOrbita, OrbitCamera } from '../model3d/orbit.ts';
 import { buildTriBvh, raycastTriBvh, type TriBvh } from '../model3d/triBvh.ts';
@@ -33,7 +33,7 @@ interface CenaVetorial extends VetoresDaCena {
  * representação é sempre de linhas; a geometria e a visibilidade de categorias são as da vista 3D do projeto.
  * Guarda só a última cena: um projeto editado (snapshots no histórico) não retém cenas antigas na memória.
  */
-let ultimaCena: { projeto: WeakRef<Project>; cena: CenaVetorial | null } | null = null;
+let ultimaCena: { projeto: WeakRef<Project>; isometrico: boolean; cena: CenaVetorial | null } | null = null;
 const liberarCena = new FinalizationRegistry<WeakRef<Project>>((ref) => {
   if (ultimaCena?.projeto === ref) ultimaCena = null;
 });
@@ -127,10 +127,39 @@ function prepararCena(vetores: VetoresDaCena): CenaVetorial | null {
   return { trianglePositions: vetores.trianglePositions, triangleIndices: vetores.triangleIndices, edges: arestas, box: vetores.box, bvh };
 }
 
+/** Categorias que ficam fora do isométrico de instalações (o edifício como contexto não esconde os tubos). */
+const CATEGORIAS_DO_EDIFICIO: readonly GraphicsCategory[] = [
+  'wall', 'door', 'window', 'floor', 'slab', 'roof', 'stair', 'railing', 'brise', 'vegetacao', 'mass', 'site', 'lot',
+  'room', 'annotation', 'generic', 'column', 'beam', 'footing', 'ceiling', 'ramp', 'pool', 'component',
+];
+/** O projeto tem alguma instalação (tubulação, aparelho, dispositivo ou equipamento MEP)? */
+function temInstalacoes(p: Project): boolean {
+  return Object.values(p.elements).some((e) => {
+    if (!isComponent(e)) return false;
+    const d = disciplineOfElement(e, p);
+    return d !== 'arquitetura' && d !== 'estrutura';
+  });
+}
+
+/** A vista está numa prancha hidrossanitária (pela disciplina da prancha ou por uma planta dessa disciplina nela)? */
+function emPranchaHidrossanitaria(p: Project, viewportId: Id): boolean {
+  const s = projectSheets(p).find((x) => x.viewports.some((v) => v.id === viewportId));
+  if (!s) return false;
+  if (/hidr|sanit|plumb|fontan/i.test(s.discipline ?? '')) return true;
+  return s.viewports.some((v) => v.view.kind === 'plan' && planOf(p, v.view.levelId, v.view.planId).discipline === 'hidrossanitario');
+}
+
 /** Monta uma cena própria (sem provedor) e devolve só a geometria vetorial. */
-function construirVetores(p: Project): VetoresDaCena | null {
+function construirVetores(p: Project, isometrico: boolean): VetoresDaCena | null {
   const vista = view3dOf(p);
-  const projetoDeLinhas: Project = { ...p, view3d: { ...vista, style: 'hiddenLine', edges: true } };
+  // Isométrico das instalações: na prancha hidrossanitária, com tubos/aparelhos no projeto, a vista mostra a rede em primeiro plano; o edifício
+  // (paredes, pisos, lajes, esquadrias) sai da frente para não esconder a tubulação atrás das paredes.
+  let overrides = vista.overrides;
+  if (isometrico && temInstalacoes(p)) {
+    overrides = { ...overrides };
+    for (const cat of CATEGORIAS_DO_EDIFICIO) overrides[cat] = { ...overrides[cat], visible: false };
+  }
+  const projetoDeLinhas: Project = { ...p, view3d: { ...vista, style: 'hiddenLine', edges: true, overrides } };
   const cena = new ModelScene();
   try {
     cena.update(projetoDeLinhas, p.levels.map((l) => resolveLevel(projetoDeLinhas, l.id)), { dark: false, edges: true, shadows: false });
@@ -140,15 +169,15 @@ function construirVetores(p: Project): VetoresDaCena | null {
   }
 }
 
-function cenaDe(p: Project): CenaVetorial | null {
-  if (ultimaCena?.projeto.deref() === p) return ultimaCena.cena;
+function cenaDe(p: Project, isometrico: boolean): CenaVetorial | null {
+  if (ultimaCena?.projeto.deref() === p && ultimaCena.isometrico === isometrico) return ultimaCena.cena;
   const out = prepararCena(
-    construirVetores(p) ?? { trianglePositions: new Float32Array(), triangleIndices: new Uint32Array(), edges: new Float32Array(), box: new THREE.Box3() },
+    construirVetores(p, isometrico) ?? { trianglePositions: new Float32Array(), triangleIndices: new Uint32Array(), edges: new Float32Array(), box: new THREE.Box3() },
   );
   estatisticas.construcoes++;
   const ref = new WeakRef(p);
   liberarCena.register(p, ref);
-  ultimaCena = { projeto: ref, cena: out };
+  ultimaCena = { projeto: ref, isometrico, cena: out };
   return out;
 }
 
@@ -257,7 +286,7 @@ function recortaSegmento(
 export function vista3dParts(p: Project, vp: SheetViewport): ViewportParts {
   const out = emptyParts();
   if (vp.view.kind !== '3d') return out;
-  const cena = cenaDe(p);
+  const cena = cenaDe(p, emPranchaHidrossanitaria(p, vp.id));
   if (!cena) return out;
   const orb = cameraDe(p, vp, cena.box);
   enquadrarNoQuadro(orb, cena.box);

@@ -11,6 +11,7 @@ import {
   type Project,
 } from '@hestia/model';
 import { categoriaDaFamilia } from './categoriaPeca.ts';
+import { catalogoDaSerie } from './catalogoConexoes.ts';
 import { CONEXOES_POR_DOMINIO } from './conexoesAutomaticas.ts';
 import { trechoMinimoDe } from './conformidadeConexoes.ts';
 import { diagnosticarRede, type CodigoDiagnostico } from './diagnosticoRede.ts';
@@ -21,6 +22,7 @@ import { comprimentoDoSegmento, trechoDeTubo } from './orientarSegmento.ts';
 import { posicionarConexao, TOLERANCIA_ANGULO, type ConexaoEncontro, type TipoConexao } from './posicaoConexao.ts';
 import { resolverFamilia } from './resolver.ts';
 import { bitolaPermitida, regrasDoTubo as regrasDoTuboPublicas, type TipoTubulacao } from './tiposTubulacao.ts';
+import { geracaoDasEdicoes } from './tiposTubulacaoEdicao.ts';
 import { dnDaInstancia, dot, lerTubo, norma, semErrosNovos, subtrai, tipoComDn, unitario } from './trocaBitolaGeometria.ts';
 import { pernasDaPeca, tipoEfetivoDoTubo, type PernaPeca } from './trocaPecaNo.ts';
 import type { Tubo, V3 } from './trocaBitolaTipos.ts';
@@ -186,6 +188,20 @@ function haReducao(fam: Familia, a: number, b: number): boolean {
   }) !== null;
 }
 
+/** Família da redução para o par `a`×`b`: a família padrão do tipo ou a especial da série (ex.: bucha longa 50×40). */
+function familiaDaReducaoDoPar(p: Project, tuboId: Id, famPadrao: Familia, a: number, b: number): Familia | undefined {
+  const maior = Math.max(a, b);
+  const menor = Math.min(a, b);
+  const especial = catalogoDaSerie(tuboId)?.reducaoPorPar?.[`${maior}x${menor}`];
+  return especial !== undefined ? familiaDe(p, especial) : famPadrao;
+}
+
+/** O par tem redução vendida (na família padrão ou numa especial da série)? */
+function haReducaoNoPar(p: Project, tuboId: Id, famPadrao: Familia, a: number, b: number): boolean {
+  const fam = familiaDaReducaoDoPar(p, tuboId, famPadrao, a, b);
+  return fam !== undefined && haReducao(fam, a, b);
+}
+
 /** DNs candidatos a intermediários do encadeamento (bitolas do tubo, do tipo, da redução e os extremos). */
 function dnsCandidatos(tubo: Tubo, tipo: TipoTubulacao | null, famRed: Familia, novoDn: number): number[] {
   const s = new Set<number>([novoDn, tubo.dn]);
@@ -223,7 +239,7 @@ function caminhoDeReducoes(p: Project, tubo: Tubo, tipo: TipoTubulacao | null, f
       return caminho;
     }
     for (const viz of candidatos) {
-      if (viz === atual || pai.has(viz) || !haReducao(famRed, atual, viz)) continue;
+      if (viz === atual || pai.has(viz) || !haReducaoNoPar(p, tubo.comp.familyId, famRed, atual, viz)) continue;
       pai.set(viz, atual);
       fila.push(viz);
     }
@@ -352,7 +368,6 @@ function planejarLado(
       sugestao: 'Escolha um DN com redução disponível ou troque a peça para o DN do tubo.',
     };
   }
-  if (!p.componentFamilies?.[famRed.id]) acc.upserts.set(famRed.id, structuredClone(famRed));
   const alinhamento = tipo?.alinhamentoExcentrica ? { alinhamento: tipo.alinhamentoExcentrica } : {};
 
   let atual = pontaPeca;
@@ -361,21 +376,26 @@ function planejarLado(
   let anteriorLig = novaPorta.id;
   for (let i = 0; i < caminho.length - 1; i++) {
     const dnProximo = caminho[i + 1] as number;
+    const famPasso = familiaDaReducaoDoPar(p, viz.comp.familyId, famRed, dnAtual, dnProximo);
+    if (!famPasso) {
+      return { ok: false, recusa: 'sem_reducao', motivo: `Não há redução DN ${dnAtual} x ${dnProximo} neste tipo de tubulação.` };
+    }
+    if (!p.componentFamilies?.[famPasso.id]) acc.upserts.set(famPasso.id, structuredClone(famPasso));
     const conexao: ConexaoEncontro = {
       tipo: 'reducao',
-      familiaId: famRed.id,
+      familiaId: famPasso.id,
       direcoes: [nega(u), u],
       diametros: [dnAtual, dnProximo],
       ...alinhamento,
     };
-    const base = posicionarConexao(famRed, [0, 0, 0], conexao);
+    const base = posicionarConexao(famPasso, [0, 0, 0], conexao);
     if (!base) {
       return { ok: false, recusa: 'sem_reducao', motivo: `A redução de DN ${dnAtual} para DN ${dnProximo} não pôde ser posicionada.` };
     }
     const temp: Component = {
       id: 'tmp',
       kind: 'component',
-      familyId: famRed.id,
+      familyId: famPasso.id,
       typeId: base.typeId ?? null,
       levelId: el.levelId,
       order: 0,
@@ -389,7 +409,7 @@ function planejarLado(
       mark: '',
     };
     const portasBase = ligacoesDoComponenteNoMundo(
-      resolverFamilia(famRed, { ...(base.typeId ? { tipoId: base.typeId } : {}), valores: { ...base.values, L: 1000 } }),
+      resolverFamilia(famPasso, { ...(base.typeId ? { tipoId: base.typeId } : {}), valores: { ...base.values, L: 1000 } }),
       temp,
     );
     const pertoBase = portasBase.find((l) => l.id === base.ligacoes[0]);
@@ -406,14 +426,14 @@ function planejarLado(
     const ancoraPerto = semTubo && encaixePeca !== 'ponta' ? pertoBase.posicaoMundo : pontoDoTubo(pertoBase);
     const deslocamento = subtrai(alvoPerto, ancoraPerto);
     const origem = somar([base.x, base.y, base.z], deslocamento);
-    const pos = posicionarConexao(famRed, origem, conexao);
+    const pos = posicionarConexao(famPasso, origem, conexao);
     if (!pos) {
       return { ok: false, recusa: 'sem_reducao', motivo: `A redução de DN ${dnAtual} para DN ${dnProximo} não pôde ser posicionada.` };
     }
     const tempFinal: Component = {
       id: 'tmp2',
       kind: 'component',
-      familyId: famRed.id,
+      familyId: famPasso.id,
       typeId: pos.typeId ?? null,
       levelId: el.levelId,
       order: 0,
@@ -427,7 +447,7 @@ function planejarLado(
       mark: '',
     };
     const portasFinal = ligacoesDoComponenteNoMundo(
-      resolverFamilia(famRed, { ...(pos.typeId ? { tipoId: pos.typeId } : {}), valores: { ...pos.values, L: 1000 } }),
+      resolverFamilia(famPasso, { ...(pos.typeId ? { tipoId: pos.typeId } : {}), valores: { ...pos.values, L: 1000 } }),
       tempFinal,
     );
     const longeFinal = portasFinal.find((l) => l.id === pos.ligacoes[1]);
@@ -437,7 +457,7 @@ function planejarLado(
     acc.adicionar.push({
       id: idRed,
       kind: 'component',
-      familyId: famRed.id,
+      familyId: famPasso.id,
       typeId: pos.typeId ?? null,
       levelId: el.levelId,
       order: 0,
@@ -623,6 +643,68 @@ export function planejarEncaixeDoTuboNaPorta(p: Project, porta: PortaConector, t
   const conf = verificarRascunho(p, comandos);
   if (!conf.ok) return recusaPorta('incompativel', `O encaixe deixaria a rede inconsistente: ${conf.motivo}`);
   return { ok: true, comandos, alertas: acc.alertas, reducoes: acc.reducoes };
+}
+
+/**
+ * Deslocamento (m, mundo) da ponta do TUBO em relação ao ponto da PORTA quando o encaixe automático precisa de redução/ampliação
+ * (ex.: tubo DN 50 chegando numa saída de vaso DN 100): o tubo mantém o DN e o eixo dele fica deslocado pela redução (inclusive a
+ * excentricidade). Zero quando o DN coincide. Usado pelo planejamento da rota para abrir a prumada já no eixo real do tubo.
+ */
+const DESLOCAMENTO_ENCAIXE = new WeakMap<Component, Map<string, { familias: unknown; geracao: string; d: [number, number, number] | null }>>();
+export function deslocamentoDoEncaixeNaPorta(
+  p: Project,
+  porta: PortaConector,
+  familiaTuboId: Id,
+  dominio: string,
+  dnTubo: number,
+): [number, number, number] | null {
+  const el = p.elements[porta.componenteId];
+  if (!isComponent(el)) return null;
+  const famTubo = familiaDe(p, familiaTuboId);
+  if (!famTubo) return null;
+  const portas = portasNoMundo(p, el);
+  const idx = portas.findIndex((l) => l.id === porta.ligacaoId);
+  const novaPorta = idx >= 0 ? portas[idx] : undefined;
+  if (!novaPorta) return null;
+  const dnPorta = dnDaPorta(p, el, novaPorta);
+  if (iguaisDn(dnPorta, dnTubo)) return [0, 0, 0];
+  const geracao = geracaoDasEdicoes(p);
+  let mapa = DESLOCAMENTO_ENCAIXE.get(el);
+  if (!mapa) {
+    mapa = new Map();
+    DESLOCAMENTO_ENCAIXE.set(el, mapa);
+  }
+  const chave = `${porta.ligacaoId}|${familiaTuboId}|${dnTubo}|${dnPorta}|${dominio}`;
+  const guardado = mapa.get(chave);
+  if (guardado && guardado.familias === p.componentFamilies && guardado.geracao === geracao) return guardado.d;
+
+  const u = unitario(novaPorta.direcaoMundo);
+  if (norma(u) < 0.5) return null;
+  const boca = novaPorta.posicaoMundo;
+  const longe: V3 = [boca[0] + u[0] * 2, boca[1] + u[1] * 2, boca[2] + u[2] * 2];
+  const temp = trechoDeTubo(longe, boca, { id: familiaTuboId }, dnTubo, { id: '__tmp_desloc_porta', levelId: el.levelId });
+  if (!temp) return null;
+  const p2: Project = p.componentFamilies?.[familiaTuboId] === famTubo
+    ? p
+    : { ...p, componentFamilies: { ...(p.componentFamilies ?? {}), [familiaTuboId]: famTubo } };
+  const viz = lerTubo(p2, temp);
+  if (!viz) return null;
+  const perna: PernaPeca = { idx, lig: novaPorta, viz: temp, vizLig: 'b', vizTubo: viz, dir: u, dn: dnTubo };
+  const acc: Acumulado = { upserts: new Map(), adicionar: [], atualizar: [], conectar: [], alertas: [], reducoes: 0, usados: new Set() };
+  const catDaPeca = categoriaDaFamilia(el.familyId)?.categoria ?? null;
+  const res = planejarLado(p2, el, perna, novaPorta, dnPorta, undefined, catDaPeca, acc);
+  let d: [number, number, number] | null = null;
+  if (res.ok) {
+    const upd = acc.atualizar.find((x) => x.id === temp.id);
+    if (upd) {
+      const atualizado: Component = { ...temp, ...upd.patch };
+      const portasFinais = ligacoesDoComponenteNoMundo(resolverComponente(p2, atualizado), atualizado);
+      const ponta = portasFinais.find((l) => l.id === 'b');
+      if (ponta) d = [ponta.posicaoMundo[0] - boca[0], ponta.posicaoMundo[1] - boca[1], ponta.posicaoMundo[2] - boca[2]];
+    }
+  }
+  mapa.set(chave, { familias: p.componentFamilies, geracao, d });
+  return d;
 }
 
 /**

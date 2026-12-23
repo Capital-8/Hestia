@@ -290,4 +290,56 @@ export const ICONES_MEP: Record<string, string> = {
     p('s1', 'M12.44 17.08L12.5 12.91L15.83 13.36L14.16 17.88ZM13.92 17.44L18.09 17.5L17.64 20.83L13.12 19.16ZM13.56 18.92L13.5 23.09L10.17 22.64L11.84 18.12ZM12.08 18.56L7.91 18.5L8.36 15.17L12.88 16.84Z') +
     p('s2', 'M11.6 18A1.4 1.4 0 1 0 14.4 18A1.4 1.4 0 1 0 11.6 18Z') +
     '<circle class="ic-bl" cx="19" cy="12" r="1.2"/>',
+  // Ralo (Hidráulica): grelha quadrada de piso com aro, catorze fendas radiais e o ralo no centro.
+  mepRalo:
+    p('s2', 'M4 4H28V28H4Z') +
+    p('s1', 'M7 7H25V25H7Z') +
+    '<circle class="ic-s3" cx="16" cy="16" r="7"/>' +
+    '<circle class="ic-bl" cx="16" cy="16" r="2"/>' +
+    p('ln', 'M16 9V12M16 20V23M9 16H12M20 16H23M11 11L13.2 13.2M18.8 18.8L21 21M21 11L18.8 13.2M13.2 18.8L11 21'),
+  // Caixa d'água (Hidráulica): reservatório cilíndrico com tampa e boca de inspeção sobre pés.
+  mepCaixaDagua:
+    p('s2', 'M5 10H27V24C27 26.2 22.1 28 16 28C9.9 28 5 26.2 5 24Z') +
+    p('s1', 'M5 10A11 4 0 1 0 27 10A11 4 0 1 0 5 10Z') +
+    p('s3', 'M9 9A7 2.2 0 1 0 23 9A7 2.2 0 1 0 9 9Z') +
+    p('bl', 'M0 0M13 6H19V9H13Z') +
+    p('ln', 'M8 27V30M24 27V30M16 28V30'),
+  // Caixa de inspeção (Hidráulica): tampa quadrada com parafusos nos cantos e o anel da boca no centro.
+  mepCaixaInspecao:
+    p('s2', 'M3 5H29V27H3Z') +
+    p('s1', 'M6 8H26V24H6Z') +
+    p('s3', 'M10 13H22V19H10Z') +
+    '<circle class="ic-ln" cx="8" cy="10" r="1"/><circle class="ic-ln" cx="24" cy="10" r="1"/><circle class="ic-ln" cx="8" cy="22" r="1"/><circle class="ic-ln" cx="24" cy="22" r="1"/>' +
+    '<circle class="ic-bl" cx="16" cy="16" r="2"/>',
+  // Caixa de gordura (Hidráulica): caixa retangular com entrada à esquerda, saída à direita e a camada de gordura em cima.
+  mepCaixaGordura:
+    p('s2', 'M4 10H28V26H4Z') +
+    p('s1', 'M4 10H28V14H4Z') +
+    p('s3', 'M4 26H28V29H4Z') +
+    p('ac', 'M1 18H7M25 22H31') +
+    p('fa', 'M8 16C11 14.5 14 17 17 15.5C20 14 23 16.5 25 15.5V18H8Z') +
+    '<circle class="ic-bl" cx="20" cy="22" r="1.6"/>',
+  // Sifão (Hidráulica): tubo em U (fecho hídrico) com as duas bocas para cima e a coluna de água azul.
+  mepSifao:
+    p('s1', 'M5 5H10V20C10 23.3 12.7 26 16 26C19.3 26 22 23.3 22 20V5H27V20C27 26.1 22.1 31 16 31C9.9 31 5 26.1 5 20Z') +
+    p('s3', 'M10 19H22V20C22 23.3 19.3 26 16 26C12.7 26 10 23.3 10 20Z') +
+    p('bl', 'M11.5 21H20.5C19.6 23.2 18 24.4 16 24.4C14 24.4 12.4 23.2 11.5 21Z') +
+    p('ln', 'M3 5H12M20 5H29'),
+  // Acessórios (Hidráulica): registro de gaveta com volante circular, corpo central e tubos nas duas pontas.
+  mepAcessorios:
+    p('s1', 'M2 14H11V18H2Z') +
+    p('s3', 'M2 18H11V22H2Z') +
+    p('s1', 'M21 14H30V18H21Z') +
+    p('s3', 'M21 18H30V22H21Z') +
+    p('s2', 'M11 11H21V25H11Z') +
+    p('ln', 'M16 11V5') +
+    '<circle class="ic-fa" cx="16" cy="4.5" r="3.2"/>' +
+    '<circle class="ic-s2" cx="16" cy="4.5" r="1.2"/>',
+  // Barrilete (Hidráulica): tubo coletor horizontal com três derivações verticais e flanges nas pontas.
+  mepBarrilete:
+    p('s2', 'M3 12H29V18H3Z') +
+    p('s3', 'M3 18H29V21H3Z') +
+    p('s1', 'M7 21V28H11V21ZM14.5 21V28H18.5V21ZM22 21V28H26V21Z') +
+    p('s1', 'M2 10H5V22H2ZM27 10H30V22H27Z') +
+    '<circle class="ic-bl" cx="9" cy="15" r="1.5"/><circle class="ic-bl" cx="16.5" cy="15" r="1.5"/><circle class="ic-bl" cx="24" cy="15" r="1.5"/>',
 };

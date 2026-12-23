@@ -18,9 +18,11 @@ export const PIXELS_DETALHE_LOD = 96;
 
 const CATEGORIAS_ELETRICAS = new Set(['dispositivo_eletrico', 'luminaria', 'eletroduto']);
 
-/** Família elétrica, de preventivo de incêndio ou de quadro (a lista de ids `fam_inc_`/`fam_quadro` cobre as antigas). */
-export function familiaElegivelLod(familia: Pick<Familia, 'categoria' | 'disciplina'> | undefined, familyId: string): boolean {
+/** Família elétrica, de preventivo de incêndio ou de quadro (a lista de ids `fam_inc_`/`fam_quadro` cobre as antigas).
+ *  Curvas e joelhos de eletroduto/eletrocalha nunca viram caixa no LOD: o proxy de caixa destruiria a forma curva. */
+export function familiaElegivelLod(familia: Pick<Familia, 'categoria' | 'disciplina' | 'nome'> | undefined, familyId: string): boolean {
   if (familyId.startsWith('fam_inc_') || familyId.startsWith('fam_quadro')) return true;
+  if (/curva|joelho/i.test(familyId) || (familia?.nome !== undefined && /curva|joelho/i.test(familia.nome))) return false;
   if (!familia) return false;
   return familia.disciplina === 'eletrico' || CATEGORIAS_ELETRICAS.has(familia.categoria);
 }

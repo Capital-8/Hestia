@@ -292,6 +292,7 @@ export class Editor {
     project: () => this.store.project,
     levelId: () => useUi.getState().levelId,
     isSectionView: () => { const st = useUi.getState(); return st.view === 'section' && !!st.sectionId; },
+    is3dView: () => useUi.getState().view === '3d',
     section: () => {
       const st = useUi.getState();
       if (st.view !== 'section' || !st.sectionId) return null;
