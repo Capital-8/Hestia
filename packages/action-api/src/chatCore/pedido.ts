@@ -1,11 +1,11 @@
 /** O que um lote de comandos vai fazer, em categorias que a tela traduz para o cartão de confirmação. */
 
-import type { ChatOpPedido, ChatPedidoDetalhe, ChatTipoPedido } from '../chat.ts';
+import type { ChatAlvo, ChatMudanca, ChatOpPedido, ChatPedidoDetalhe, ChatTipoPedido } from '../chat.ts';
 import type { JsonValue } from '../types.ts';
 
 const TIPOS: Readonly<Record<string, ChatTipoPedido>> = {
   Wall: 'parede', Opening: 'abertura', Floor: 'piso', Slab: 'laje', Roof: 'telhado', Ceiling: 'forro',
-  Room: 'ambiente', Stair: 'escada', Ramp: 'rampa', Pool: 'piscina', GuardaCorpo: 'guardacorpo', Column: 'pilar',
+  Room: 'ambiente', Door: 'porta', Window: 'janela', Stair: 'escada', Ramp: 'rampa', Pool: 'piscina', GuardaCorpo: 'guardacorpo', Column: 'pilar',
   Beam: 'viga', Footing: 'fundacao', Pile: 'fundacao', Furniture: 'movel', Component: 'peca', Generic: 'peca',
   Level: 'nivel', CircuitoEletrico: 'circuito', Sheet: 'prancha',
 };
@@ -34,6 +34,8 @@ export function detalharComandos(commands: readonly unknown[]): ChatPedidoDetalh
       const alvo = bruto[chave];
       if (!nome && registro(alvo) && typeof alvo.name === 'string' && alvo.name.trim()) nome = alvo.name.trim().slice(0, 80);
     }
+    const abertura = classe.tipo === 'abertura' && registro(bruto.opening) ? bruto.opening.kind : undefined;
+    if (abertura === 'door' || abertura === 'window') classe.tipo = abertura === 'door' ? 'porta' : 'janela';
     const lista = Array.isArray(bruto.ids) ? bruto.ids : Array.isArray(bruto.ceilings) ? bruto.ceilings : null;
     const id = `${classe.op}:${classe.tipo}`;
     const atual = contagem.get(id) ?? { ...classe, n: 0 };
@@ -84,11 +86,171 @@ async function paredeEAmbiente(consultar: ConsultaPedido, paredeId: string): Pro
   return { ambiente: ambiente.label, parede: faceDaParede(parede, ambiente) };
 }
 
+async function ambienteProximo(consultar: ConsultaPedido, id: string): Promise<ChatPedidoDetalhe['lugar']> {
+  const bruto = await consultar('elementos.listar', { limit: 500 });
+  const itens = registro(bruto) && Array.isArray(bruto.items) ? (bruto.items as unknown as Elemento[]) : [];
+  const alvo = itens.find((e) => e.id === id);
+  if (!alvo) return undefined;
+  const distancia = (e: Elemento): number => Math.hypot(e.x - alvo.x, e.y - alvo.y);
+  const ambiente = itens
+    .filter((e) => e.kind === 'room' && e.levelId === alvo.levelId && distancia(e) < 6)
+    .sort((a, b) => distancia(a) - distancia(b))[0];
+  return ambiente?.label ? { ambiente: ambiente.label } : undefined;
+}
+
+async function pavimentoDaParede(consultar: ConsultaPedido, paredeId: string): Promise<string | undefined> {
+  const bruto = await consultar('elemento.ler', { id: paredeId }).catch(() => undefined);
+  return registro(bruto) && registro(bruto.level) && typeof bruto.level.name === 'string' ? bruto.level.name : undefined;
+}
+
 async function nomeDoPavimento(consultar: ConsultaPedido, levelId: string): Promise<string | undefined> {
   const bruto = await consultar('niveis.listar', {});
   const niveis = registro(bruto) && Array.isArray(bruto.levels) ? bruto.levels : [];
   const nivel: unknown = niveis.find((n: unknown) => registro(n) && n.id === levelId);
   return registro(nivel) && typeof nivel.name === 'string' ? nivel.name : undefined;
+}
+
+const TIPO_DO_ELEMENTO: Readonly<Record<string, ChatTipoPedido>> = {
+  wall: 'parede', door: 'porta', window: 'janela', floor: 'piso', slab: 'laje', roof: 'telhado', ceiling: 'forro',
+  room: 'ambiente', stair: 'escada', ramp: 'rampa', pool: 'piscina', guardaCorpo: 'guardacorpo', column: 'pilar',
+  beam: 'viga', footing: 'fundacao', pile: 'fundacao', furniture: 'movel', component: 'peca', generic: 'peca',
+};
+
+/** Acima disto o cartão mostra só a contagem. */
+const MAX_ALVOS = 4;
+
+interface Mexida {
+  readonly id: string;
+  readonly op: 'alterar' | 'excluir' | 'mover';
+  readonly patch?: Record<string, unknown>;
+}
+
+const planos = (commands: readonly unknown[]): Record<string, unknown>[] =>
+  commands.filter(registro).flatMap((c) => (c.type === 'batch' && Array.isArray(c.commands) ? planos(c.commands) : [c]));
+
+/** Os comandos que mexem em elementos que já existem; `null` para os demais. */
+function mexidas(c: Record<string, unknown>): Mexida[] | null {
+  const tipo = typeof c.type === 'string' ? c.type : '';
+  const ids = (Array.isArray(c.ids) ? c.ids : [c.id]).filter((id): id is string => typeof id === 'string');
+  if (tipo === 'deleteElements' || /^(remove|delete)(Room|Ceiling|GuardaCorpo|Brise|Planta)$/.test(tipo)) {
+    return ids.map((id) => ({ id, op: 'excluir' }));
+  }
+  if (tipo === 'transform' && !c.copy) return ids.map((id) => ({ id, op: 'mover' }));
+  if (tipo === 'setWallTilt') return ids.map((id) => ({ id, op: 'alterar', patch: { tilt: c.tilt } }));
+  if (tipo === 'setWallEnds') {
+    return ids.map((id) => ({ id, op: 'alterar', patch: { ...(c.a ? { a: c.a } : {}), ...(c.b ? { b: c.b } : {}) } }));
+  }
+  if (/^update[A-Z]/.test(tipo) && registro(c.patch)) {
+    const patch = c.patch;
+    return ids.map((id) => ({ id, op: 'alterar', patch }));
+  }
+  return null;
+}
+
+const CAMPOS: Readonly<Record<string, ChatMudanca['campo']>> = {
+  typeId: 'tipo', height: 'altura', width: 'largura', widthOverride: 'largura', heightOverride: 'altura',
+  sillOverride: 'peitoril', name: 'nome', mark: 'marca', rotation: 'rotacao', tilt: 'inclinacao',
+};
+const DE_POSICAO = new Set(['a', 'b', 'x', 'y', 'offset', 'point', 'hostId']);
+
+const numero = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+
+function distancia(a: unknown, b: unknown): number {
+  if (!registro(a) || !registro(b)) return 0;
+  return Math.hypot((numero(b.x) ?? 0) - (numero(a.x) ?? 0), (numero(b.y) ?? 0) - (numero(a.y) ?? 0));
+}
+
+function deslocamento(antes: Record<string, unknown>, patch: Record<string, unknown>): number | undefined {
+  const passos = [
+    patch.a ? distancia(antes.a, patch.a) : 0,
+    patch.b ? distancia(antes.b, patch.b) : 0,
+    patch.point ? distancia(antes.point, patch.point) : 0,
+    numero(patch.offset) !== undefined ? Math.abs((numero(patch.offset) ?? 0) - (numero(antes.offset) ?? 0)) : 0,
+    patch.x !== undefined || patch.y !== undefined ? distancia(antes, { x: patch.x ?? antes.x, y: patch.y ?? antes.y }) : 0,
+  ];
+  const maior = Math.max(...passos);
+  return maior > 1e-6 ? maior : undefined;
+}
+
+interface TipoLido {
+  readonly name?: string;
+  readonly espessura?: number;
+}
+
+async function tipoPorId(consultar: ConsultaPedido, typeId: unknown): Promise<TipoLido | undefined> {
+  const bruto = await consultar('tipos.listar', {});
+  const categorias = registro(bruto) && Array.isArray(bruto.categories) ? bruto.categories : [];
+  const todos = categorias.flatMap((c: unknown) => (registro(c) && Array.isArray(c.items) ? (c.items as unknown[]) : []));
+  return todos.find((t) => registro(t) && t.id === typeId) as TipoLido | undefined;
+}
+
+async function mudancasDe(
+  consultar: ConsultaPedido,
+  antes: Record<string, unknown>,
+  tipoAtual: unknown,
+  patch: Record<string, unknown>,
+): Promise<ChatMudanca[]> {
+  const saida: ChatMudanca[] = [];
+  const movido = deslocamento(antes, patch);
+  if (movido !== undefined) saida.push({ campo: 'posicao', para: movido });
+  let outras = false;
+  for (const [chave, novo] of Object.entries(patch)) {
+    const velho = antes[chave];
+    if (DE_POSICAO.has(chave) || JSON.stringify(velho) === JSON.stringify(novo)) continue;
+    const campo = CAMPOS[chave];
+    if (campo === 'tipo') {
+      const de = registro(tipoAtual) ? (tipoAtual as TipoLido) : undefined;
+      const para = await tipoPorId(consultar, novo);
+      if (de?.espessura !== undefined && para?.espessura !== undefined && de.espessura !== para.espessura) {
+        saida.push({ campo: 'espessura', de: de.espessura, para: para.espessura });
+      }
+      saida.push({ campo, ...(de?.name ? { de: de.name } : {}), ...(para?.name ? { para: para.name } : {}) });
+    } else if (campo) {
+      const de = campo === 'rotacao' ? graus(velho) : valor(velho);
+      const para = campo === 'rotacao' ? graus(novo) : valor(novo);
+      saida.push({ campo, ...(de !== undefined ? { de } : {}), ...(para !== undefined ? { para } : {}) });
+    } else outras = true;
+  }
+  if (outras) saida.push({ campo: 'outras' });
+  return saida;
+}
+
+const valor = (v: unknown): string | number | undefined =>
+  typeof v === 'string' ? v.slice(0, 80) || undefined : numero(v);
+const graus = (v: unknown): number | undefined => {
+  const n = numero(v);
+  return n === undefined ? undefined : Math.round((n * 1800) / Math.PI) / 10;
+};
+
+/** Os comandos de alteração só trazem ids: tipo, lugar e valor anterior vêm do projeto, antes de gravar. */
+async function alvosDoProjeto(consultar: ConsultaPedido, lista: readonly Mexida[]): Promise<ChatAlvo[]> {
+  const alvos: ChatAlvo[] = [];
+  for (const { id, op, patch } of lista) {
+    const lido = await consultar('elemento.ler', { id }).catch(() => undefined);
+    const antes = registro(lido) && registro(lido.element) ? lido.element : undefined;
+    const tipo = TIPO_DO_ELEMENTO[String(antes?.kind)] ?? 'outro';
+    if (!antes || !registro(lido)) {
+      alvos.push({ op, tipo });
+      continue;
+    }
+    const mudancas = patch ? await mudancasDe(consultar, antes, lido.type, patch) : [];
+    const sohPosicao = mudancas.length > 0 && mudancas.every((m) => m.campo === 'posicao');
+    const paredeId = antes.kind === 'wall' ? id : typeof antes.hostId === 'string' ? antes.hostId : undefined;
+    const ondeParede = paredeId ? await paredeEAmbiente(consultar, paredeId) : undefined;
+    const onde = ondeParede ?? (antes.kind === 'room' ? undefined : await ambienteProximo(consultar, id));
+    const nivel = registro(lido.level) && typeof lido.level.name === 'string' ? lido.level.name : undefined;
+    const pavimento = nivel ?? (paredeId ? await pavimentoDaParede(consultar, paredeId) : undefined);
+    const lugar = { ...onde, ...(pavimento ? { pavimento } : {}) };
+    const nome = [antes.name, antes.mark].find((n): n is string => typeof n === 'string' && n.trim() !== '');
+    alvos.push({
+      op: sohPosicao ? 'mover' : op,
+      tipo,
+      ...(nome ? { nome: nome.trim().slice(0, 80) } : {}),
+      ...(Object.keys(lugar).length > 0 ? { lugar } : {}),
+      ...(mudancas.length > 0 ? { mudancas } : {}),
+    });
+  }
+  return alvos;
 }
 
 export async function detalharPedido(
@@ -97,7 +259,9 @@ export async function detalharPedido(
   params: unknown,
   commands: readonly unknown[],
 ): Promise<ChatPedidoDetalhe> {
-  let detalhe = detalharComandos(commands);
+  const todos = planos(commands);
+  const lista = todos.flatMap((c) => mexidas(c) ?? []);
+  let detalhe = detalharComandos(todos.filter((c) => !mexidas(c)));
   const dados = registro(params) ? params : {};
   const conhecida = PECA_DA_ACAO[acao];
   if (conhecida) {
@@ -105,13 +269,34 @@ export async function detalharPedido(
     const tipo = acao === 'ponto.criar' && ponto ? ponto : conhecida;
     detalhe = { ...detalhe, itens: detalhe.itens.map((i) => (i.op === 'criar' && i.tipo === 'peca' ? { ...i, tipo } : i)) };
   }
-  // Onde fica é um complemento: se não der para descobrir, o cartão sai sem ele.
+  // Tipo e lugar são um complemento: se não der para descobrir, o cartão sai sem eles.
   try {
-    const onde = typeof dados.paredeId === 'string' ? await paredeEAmbiente(consultar, dados.paredeId) : undefined;
-    const pavimento = typeof dados.levelId === 'string' ? await nomeDoPavimento(consultar, dados.levelId) : undefined;
+    const alvos = await alvosDoProjeto(consultar, lista.slice(0, 200));
+    const contagem = new Map(detalhe.itens.map((i) => [`${i.op}:${i.tipo}`, { ...i }]));
+    for (const { op, tipo } of alvos) {
+      const atual = contagem.get(`${op}:${tipo}`) ?? { op, tipo, n: 0 };
+      contagem.set(`${op}:${tipo}`, { ...atual, n: atual.n + 1 });
+    }
+    detalhe = { ...detalhe, itens: [...contagem.values()], ...(alvos.length > 0 && alvos.length <= MAX_ALVOS ? { alvos } : {}) };
+    // O lugar do que é criado: dos parâmetros ou do próprio elemento novo.
+    const novo = todos.filter((c) => !mexidas(c)).flatMap((c) => Object.values(c).filter(registro));
+    const doNovo = (chave: string): string | undefined =>
+      [dados[chave], ...novo.map((o) => o[chave])].find((v): v is string => typeof v === 'string');
+    const paredeId = doNovo('paredeId') ?? doNovo('hostId');
+    const onde = paredeId ? await paredeEAmbiente(consultar, paredeId) : undefined;
+    const levelId = doNovo('levelId');
+    const pavimento = levelId
+      ? await nomeDoPavimento(consultar, levelId)
+      : paredeId
+        ? await pavimentoDaParede(consultar, paredeId)
+        : undefined;
     const lugar = { ...onde, ...(pavimento ? { pavimento } : {}) };
     return Object.keys(lugar).length > 0 ? { ...detalhe, lugar } : detalhe;
   } catch {
-    return detalhe;
+    const semTipo = (['excluir', 'alterar', 'mover'] as const).flatMap((op) => {
+      const n = lista.filter((m) => m.op === op).length;
+      return n ? [{ op, tipo: 'outro' as const, n }] : [];
+    });
+    return { ...detalhe, itens: [...detalhe.itens, ...semTipo] };
   }
 }

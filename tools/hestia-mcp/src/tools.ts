@@ -9,7 +9,7 @@ import type { CaptureBBox, CaptureCamera, CaptureRequest } from '../../../packag
 import type { Cursor } from '../../../packages/action-api/src/session.ts';
 import { ActionError, type JsonValue, type ParamSchema } from '../../../packages/action-api/src/types.ts';
 import { exclusaoEmMassa } from '../../../packages/action-api/src/chatCore/util.ts';
-import { detalharComandos, detalharPedido } from '../../../packages/action-api/src/chatCore/pedido.ts';
+import { detalharPedido } from '../../../packages/action-api/src/chatCore/pedido.ts';
 import type { ConsultaPedido } from '../../../packages/action-api/src/chatCore/pedido.ts';
 import type { McpBridge } from './bridge.ts';
 import type { ApplyResult, HostConnection } from './host.ts';
@@ -256,6 +256,7 @@ const TOOLS: readonly ToolDef[] = [
         sessionId: conn.sessionId,
         rev: saida.rev,
         commands,
+        params,
         summary: resumo,
         ...(saida.result !== undefined ? { result: saida.result } : {}),
       });
@@ -298,7 +299,7 @@ const TOOLS: readonly ToolDef[] = [
       const confirmado = await bridge.confirmarGravacao(conn.sessionId, {
         title: proposta.label,
         summary: proposta.summary ?? `${proposta.commands.length} comandos`,
-        detalhe: detalharComandos(proposta.commands),
+        detalhe: await detalharPedido(consultaDe(conn), proposta.actionId, proposta.params ?? {}, proposta.commands),
         ...(exclusaoEmMassa(proposta.commands) ? { forcar: true } : {}),
       });
       if (!confirmado) {
@@ -355,7 +356,7 @@ const TOOLS: readonly ToolDef[] = [
         const confirmado = await bridge.confirmarGravacao(conn.sessionId, {
           title: label,
           summary: resumo,
-          detalhe: detalharComandos(commands),
+          detalhe: await detalharPedido(consultaDe(conn), 'mutate', {}, commands),
           ...(exclusaoEmMassa(commands) ? { forcar: true } : {}),
         });
         if (!confirmado) {

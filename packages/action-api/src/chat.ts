@@ -156,22 +156,42 @@ export interface ChatCriticReport {
   readonly rodada?: number;
 }
 
-export type ChatOpPedido = 'criar' | 'alterar' | 'excluir';
+export type ChatOpPedido = 'criar' | 'alterar' | 'mover' | 'excluir';
 export const CHAT_TIPOS_PEDIDO = [
   'parede', 'abertura', 'piso', 'laje', 'telhado', 'forro', 'ambiente', 'escada', 'rampa', 'piscina', 'guardacorpo',
   'pilar', 'viga', 'fundacao', 'movel', 'peca', 'nivel', 'circuito', 'prancha', 'outro',
-  'tomada', 'interruptor', 'luz', 'aparelho', 'caixa', 'tubo', 'eletroduto', 'duto', 'eletrocalha',
+  'tomada', 'interruptor', 'luz', 'aparelho', 'caixa', 'tubo', 'eletroduto', 'duto', 'eletrocalha', 'porta', 'janela',
 ] as const;
 export type ChatTipoPedido = (typeof CHAT_TIPOS_PEDIDO)[number];
+export const CHAT_CAMPOS_MUDANCA = [
+  'tipo', 'espessura', 'altura', 'largura', 'peitoril', 'nome', 'marca', 'posicao', 'rotacao', 'inclinacao', 'outras',
+] as const;
+/** Um campo que muda. Comprimentos em metros, ângulos em graus; em `posicao`, `para` é a distância deslocada. */
+export interface ChatMudanca {
+  readonly campo: (typeof CHAT_CAMPOS_MUDANCA)[number];
+  readonly de?: string | number;
+  readonly para?: string | number;
+}
+/** Elemento já existente que o pedido altera, move ou apaga. */
+export interface ChatAlvo {
+  readonly op: Exclude<ChatOpPedido, 'criar'>;
+  readonly tipo: ChatTipoPedido;
+  readonly nome?: string;
+  readonly lugar?: ChatLugarPedido;
+  readonly mudancas?: readonly ChatMudanca[];
+}
+export interface ChatLugarPedido {
+  readonly pavimento?: string;
+  readonly ambiente?: string;
+  readonly parede?: 'norte' | 'sul' | 'leste' | 'oeste';
+}
 /** Resumo do que um pedido faz, sem texto pronto: cada tela escreve no próprio idioma. */
 export interface ChatPedidoDetalhe {
   readonly nome?: string;
-  readonly lugar?: {
-    readonly pavimento?: string;
-    readonly ambiente?: string;
-    readonly parede?: 'norte' | 'sul' | 'leste' | 'oeste';
-  };
+  readonly lugar?: ChatLugarPedido;
   readonly itens: readonly { readonly op: ChatOpPedido; readonly tipo: ChatTipoPedido; readonly n: number }[];
+  /** Só quando são poucos; acima disso a contagem em `itens` basta. */
+  readonly alvos?: readonly ChatAlvo[];
 }
 export type ChatResultadoPedido = 'aplicado' | 'recusado' | 'vencido' | 'falhou' | 'desfeito';
 

@@ -106,6 +106,8 @@ export interface TipoResumido {
   id: Id;
   name: string;
   code?: string;
+  /** Paredes: soma das camadas, em metros. */
+  espessura?: number;
 }
 
 export function texto(valor: JsonValue | undefined, campo: string): string {
@@ -284,9 +286,15 @@ export function tiposDoProjeto(
   const fonte = mapas[categoria] ?? {};
   const saida: Record<string, TipoResumido> = {};
   for (const [id, bruto] of Object.entries(fonte)) {
-    const tipo = bruto as { name?: string; code?: string };
+    const tipo = bruto as { name?: string; code?: string; layers?: ReadonlyArray<{ thickness?: number }> };
     if (typeof tipo?.name !== 'string') continue;
-    saida[id] = { id, name: tipo.name, ...(typeof tipo.code === 'string' ? { code: tipo.code } : {}) };
+    const espessura = categoria === 'walls' ? (tipo.layers ?? []).reduce((soma, c) => soma + (c.thickness ?? 0), 0) : 0;
+    saida[id] = {
+      id,
+      name: tipo.name,
+      ...(typeof tipo.code === 'string' ? { code: tipo.code } : {}),
+      ...(espessura > 0 ? { espessura: Math.round(espessura * 10000) / 10000 } : {}),
+    };
   }
   return saida;
 }

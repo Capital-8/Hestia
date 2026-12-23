@@ -5,7 +5,7 @@
  * thread é ignorado. O bridge continua sendo o único que fala com o modelo (rede/chave).
  */
 
-import { CHAT_TIPOS_PEDIDO, type ChatPedidoDetalhe } from '@hestia/action-api';
+import { CHAT_CAMPOS_MUDANCA, CHAT_TIPOS_PEDIDO, type ChatPedidoDetalhe } from '@hestia/action-api';
 import {
   CHAT_EVENT_METHOD,
   CHAT_LIMITS,
@@ -92,7 +92,7 @@ function lerCapturaVisual(valor: unknown): ChatVisualCapture | null {
 }
 
 const RESULTADOS = ['aplicado', 'recusado', 'vencido', 'falhou', 'desfeito'] as const;
-const OPS = ['criar', 'alterar', 'excluir'] as const;
+const OPS = ['criar', 'alterar', 'mover', 'excluir'] as const;
 
 const FACES = ['norte', 'sul', 'leste', 'oeste'] as const;
 
@@ -106,6 +106,29 @@ function lerLugar(valor: unknown): ChatPedidoDetalhe['lugar'] {
   return Object.keys(lugar).length > 0 ? lugar : undefined;
 }
 
+function lerAlvos(valor: unknown): ChatPedidoDetalhe['alvos'] {
+  if (!Array.isArray(valor)) return undefined;
+  const curto = (v: unknown): string | number | undefined =>
+    typeof v === 'string' ? v.slice(0, 80) : typeof v === 'number' && Number.isFinite(v) ? v : undefined;
+  const alvos = valor.slice(0, 4).flatMap((alvo: unknown) => {
+    if (!isRecord(alvo)) return [];
+    const op = (['alterar', 'mover', 'excluir'] as const).find((o) => o === alvo.op);
+    const tipo = CHAT_TIPOS_PEDIDO.find((t) => t === alvo.tipo);
+    if (!op || !tipo) return [];
+    const lugar = lerLugar(alvo.lugar);
+    const nome = typeof alvo.nome === 'string' ? alvo.nome.trim().slice(0, 80) : '';
+    const mudancas = (Array.isArray(alvo.mudancas) ? alvo.mudancas.slice(0, 12) : []).flatMap((m: unknown) => {
+      if (!isRecord(m)) return [];
+      const campo = CHAT_CAMPOS_MUDANCA.find((c) => c === m.campo);
+      const de = curto(m.de);
+      const para = curto(m.para);
+      return campo ? [{ campo, ...(de !== undefined ? { de } : {}), ...(para !== undefined ? { para } : {}) }] : [];
+    });
+    return [{ op, tipo, ...(nome ? { nome } : {}), ...(lugar ? { lugar } : {}), ...(mudancas.length ? { mudancas } : {}) }];
+  });
+  return alvos.length ? alvos : undefined;
+}
+
 function lerDetalhe(valor: unknown): ChatPedidoDetalhe | undefined {
   if (!isRecord(valor) || !Array.isArray(valor.itens)) return undefined;
   const itens = valor.itens.slice(0, 60).flatMap((item: unknown) => {
@@ -117,7 +140,8 @@ function lerDetalhe(valor: unknown): ChatPedidoDetalhe | undefined {
   if (itens.length === 0) return undefined;
   const nome = typeof valor.nome === 'string' ? valor.nome.trim().slice(0, 80) : '';
   const lugar = lerLugar(valor.lugar);
-  return { ...(nome ? { nome } : {}), ...(lugar ? { lugar } : {}), itens };
+  const alvos = lerAlvos(valor.alvos);
+  return { ...(nome ? { nome } : {}), ...(lugar ? { lugar } : {}), itens, ...(alvos ? { alvos } : {}) };
 }
 
 /** Valida o `data` do evento; formato desconhecido é ignorado (nunca derruba o painel). */

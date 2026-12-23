@@ -66,6 +66,8 @@ interface Proposal {
   readonly sessionId: string;
   readonly rev: number;
   readonly commands: readonly unknown[];
+  /** Parâmetros da ação ensaiada: o cartão do `apply` diz o mesmo que o da ação direta. */
+  readonly params?: Readonly<Record<string, JsonValue>>;
   readonly result?: JsonValue;
   /** Resumo curto do diff para o cartão e para o resultado. */
   readonly summary?: string;

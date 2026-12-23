@@ -159,7 +159,7 @@ const PT: ChatStrings = {
   connectBridgeFirst: 'Conecte o bridge primeiro. O token do bridge é a senha local; a chave da IA vai aqui no ⚙.',
   notConfiguredBannerNative: 'Modelo não configurado. Use ⚙ para informar a chave da IA (salva no cofre do sistema) e escolher o modelo.',
   notConfiguredBannerBridge: 'Modelo não configurado. Use ⚙ para escolher o provedor e informar a chave (ela fica só no bridge).',
-  emptyThread: 'Sessão vazia. Pergunte algo ou peça uma alteração no modelo em edição (ex.: “crie uma sala 4×5 com porta e janela”).',
+  emptyThread: 'Esta conversa ainda está vazia. Pergunte algo ou peça uma alteração no modelo em edição (ex.: “crie uma sala 4×5 com porta e janela”).',
   assistantTyping: 'Arquiteto respondendo…',
   undoNotice: 'O Arquiteto pode alterar o projeto; cada pedido aplicado é um único passo de Desfazer.',
   inputLabel: 'Mensagem para o Arquiteto',
