@@ -17,6 +17,8 @@ export interface FioParaSeparar {
 
 const Y_MINIMO = 18;
 const Y_MAXIMO = 100;
+/** Face do fundo da caixa: passar daqui custa, e só se paga para não encostar em outra cor. */
+const FUNDO_DA_CAPA_MM = 95.5;
 const NIVEL_MM = 1;
 const NIVEIS = Math.floor((Y_MAXIMO - Y_MINIMO) / NIVEL_MM) + 1;
 const AMOSTRA_MM = 1.5;
@@ -167,7 +169,8 @@ export function separarNoEspaco(fios: readonly FioParaSeparar[]): Array<Readonly
         const desvio = Math.abs(nivelY(l) - a.original[k]!);
         if (desvio > folga) continue;
         // Cabo grosso é rígido: quem sai do lugar é o fino.
-        const aqui = firmeza * local[l]! + 0.004 * desvio * (fios[i]!.diametro / 3.4) ** 3;
+        const aqui = firmeza * local[l]! + 0.004 * desvio * (fios[i]!.diametro / 3.4) ** 3
+          + 1 * Math.max(0, nivelY(l) + fios[i]!.diametro / 2 - FUNDO_DA_CAPA_MM);
         for (let r = 0; r < R; r++) {
           const estado = (k * NIVEIS + l) * R + r;
           if (k === 0) { custo[estado] = aqui; continue; }

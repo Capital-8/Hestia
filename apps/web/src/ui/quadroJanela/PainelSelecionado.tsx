@@ -43,6 +43,15 @@ interface Props {
 
 const DISJUNTORES = new Set(['1P', '2P', '3P', '4P', '1P_N', 'DIN_ALTO']);
 
+
+/** A fase marcada de um bipolar é a do primeiro polo: a opção mostra o par que ele ocupa. */
+function opcoesDeFase(m: { polos: number; tipo: string; fase?: string }, fases: number): Array<{ valor: string; rotulo: string }> {
+  if (m.polos === 2 && DISJUNTORES.has(m.tipo as never) && fases > 1) {
+    const pares = fases === 3 ? ['R', 'S', 'T'] : m.fase === 'S' ? ['R', 'S'] : ['R'];
+    return pares.map((v) => ({ valor: v, rotulo: `L${'RST'.indexOf(v) + 1}+L${(('RST'.indexOf(v) + 1) % fases) + 1}` }));
+  }
+  return [{ valor: '', rotulo: '—' }, ...['R', 'S', 'T'].map((v, i) => ({ valor: v, rotulo: `L${i + 1}` }))];
+}
 export function PainelSelecionado({ store, projeto, componente, esquema, selecao, dimensionamento, onSelecionar, onErro }: Props): ReactElement {
   const { t } = useT();
   const qid = componente.id;
@@ -131,7 +140,7 @@ export function PainelSelecionado({ store, projeto, componente, esquema, selecao
       )}
       {!tampa && m.tipo !== 'DR4P' && (
         <LinhaCampo rotulo={t('qx_fase')}>
-          {(id) => <Lista id={id} value={m.fase ?? ''} opcoes={[{ valor: '', rotulo: '—' }, ...['R', 'S', 'T'].map((v, i) => ({ valor: v, rotulo: `L${i + 1}` }))]} onChange={(v) => editar({ fase: v === '' ? undefined : (v as 'R' | 'S' | 'T') })} />}
+          {(id) => <Lista id={id} value={m.fase ?? ''} opcoes={opcoesDeFase(m, chegadaDoQuadro(projeto, componente).fases)} onChange={(v) => editar({ fase: v === '' ? undefined : (v as 'R' | 'S' | 'T') })} />}
         </LinhaCampo>
       )}
       {m.tipo === 'DR4P' && chegadaDoQuadro(projeto, componente).fases < 3 && <Dica>{t('qmj_dr4p_polo_livre')}</Dica>}

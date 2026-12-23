@@ -94,7 +94,7 @@ export function ComponentePropriedadesQuadro({ familia, components }: Props): Re
               {t('qx_ver_ligacoes')}
             </Botao>
           </div>
-          <LinhaCampo rotulo={t('qx_angulo_porta')} unidade="°">
+          <LinhaCampo rotulo={t('qx_angulo_porta')} unidade={`${Math.round(porta.anguloPorta)}°`}>
             {(id) => (
               <Deslizante
                 id={id}

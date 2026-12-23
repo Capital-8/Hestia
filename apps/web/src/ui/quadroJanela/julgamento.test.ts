@@ -20,6 +20,8 @@ import {
   type Component,
   type Familia,
   type LigacaoInternaQuadro,
+  dimensoesBasicasDoQuadro,
+  trilhosDistribuidosDoQuadro,
 } from '@hestia/model';
 import { resolverComponente } from '@hestia/engine';
 import { editor } from '../../editor/controller.ts';
@@ -411,11 +413,27 @@ describe('o 3D cabe na caixa', () => {
   it.each([[2, 24, 6], [3, 54, 30]] as const)('%i fases, %i posições: nenhum ponto de fio fora da caixa; o terra é verde e amarelo', (fases, modulosDIN, n) => {
     montar(fases, modulosDIN, n);
     ok(arrumarTrilhos(editor.store, 'qd'));
-    const c = quadro();
+    // O tamanho escolhido na janela grava os trilhos na instância: é nesse caso que o desenho antigo tem de sumir.
+    const c = { ...quadro(), trilhosQuadro: trilhosDistribuidosDoQuadro(dimensoesBasicasDoQuadro(editor.store.project, quadro())) };
     const v = vistaFrontalDaFiacao(editor.store.project, c);
     const fora = v.fios.flatMap((f) => f.rota.pontos.filter(([x, y, z]) => x < 0 || x > v.L || y < 0 || y > v.P || z < 0 || z > v.A).map((q) => `${f.fio.de}>${f.fio.para} ${q.map(Math.round)}`));
     expect(fora).toEqual([]);
     const corpos = resolverComponente(editor.store.project, { ...c, values: { ...c.values, mostrarInterior: true } }).corpos ?? [];
+    // Nada do desenho antigo nem condutor a mais sobre a fiação feita, e as malhas inteiras dentro das paredes da caixa.
+    expect(corpos.filter((k) => /^rasgosTrilho|^trilho\d|^qfluxo_int/.test(k.id)).map((k) => k.id)).toEqual([]);
+    const caixa = corpos.find((k) => k.id === 'caixaParede')!;
+    expect(caixa).toBeDefined();
+    const chao = corpos.find((k) => k.id === 'qint_terra_carcaca_barra_3') as unknown as { origem: number[] };
+    const piso = (corpos.find((k) => k.id.startsWith('nocauteFundo')) as unknown as { origem: number[] }).origem[2]!;
+    expect(chao.origem[2]!).toBeGreaterThan(piso);
+    // Face de fora da parede de cima: meio da caixa mais metade da altura.
+    const teto = (caixa as unknown as { origem: number[] }).origem[2]! + v.A / 2000;
+    for (const k of corpos) {
+      const posicoes = (k as unknown as { forma: { posicoes?: number[] } }).forma.posicoes;
+      if (!posicoes || /toco|fluxo_ext/.test(k.id)) continue;
+      // As entradas do medidor chegam à parede; o resto fica abaixo dela.
+      for (let i = 2; i < posicoes.length; i += 3) expect(posicoes[i]!, k.id).toBeLessThanOrEqual(teto - 0.003);
+    }
     const materiais = new Set(corpos.map((k) => (k as { material?: string }).material));
     expect(materiais.has('comp_fio_terra_verde_amarelo') && materiais.has('comp_barramento_terra_faixa_amarela')).toBe(true);
   }, 30000);

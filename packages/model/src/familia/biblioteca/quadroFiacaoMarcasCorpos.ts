@@ -27,7 +27,7 @@ const MEIA_FUNDURA_DO_TOCO_MM = 9;
 /** Segmentos acesos de cada dígito: topo, sup. direito, inf. direito, base, inf. esquerdo, sup. esquerdo, meio. */
 const SEGMENTOS: Readonly<Record<string, string>> = {
   '0': 'abcdef', '1': 'bc', '2': 'abdeg', '3': 'abcdg', '4': 'bcfg', '5': 'acdfg', '6': 'acdefg', '7': 'abc',
-  '8': 'abcdefg', '9': 'abcdfg', '-': 'g',
+  '8': 'abcdefg', '9': 'abcdfg', '-': 'g', A: 'abcefg', B: 'cdefg', C: 'adef', D: 'bcdeg',
 };
 
 class Malhas {
@@ -118,6 +118,20 @@ export function malhasDasMarcasDaFiacao(res: ResultadoFiacaoQuadro, c: Component
     if (p1 - p0 < 2) continue;
     caixaEm(malhas.malha(MATERIAL_PLACA, 'fiacao_placa', 'Placas dos circuitos'), t.x - largura / 2, t.x + largura / 2, frente - 0.6, frente, p0, p1);
     textoEm(malhas.malha(MATERIAL_NUMERO, 'fiacao_numero', 'Números dos circuitos'), texto, t.x, frente - 0.6, (p0 + p1) / 2, largura - 2, p1 - p0 - 1);
+  }
+  // Na frente de cada disjuntor, o número do circuito em cima e a curva com a corrente embaixo, como no desenho.
+  for (const m of res.layout) {
+    if (m.tipo === 'DPS' || !(m.corrente > 0)) continue;
+    const y = m.yFrontalMm - 1;
+    const largura = Math.min(m.larguraMm - 3, 30);
+    const placa = (texto: string, z: number, altura: number): void => {
+      if (texto === '') return;
+      caixaEm(malhas.malha(MATERIAL_PLACA, 'fiacao_placa', 'Placas dos circuitos'), m.xCentroMm - largura / 2, m.xCentroMm + largura / 2, y, y + 0.6, z - altura / 2 - 0.8, z + altura / 2 + 0.8);
+      textoEm(malhas.malha(MATERIAL_NUMERO, 'fiacao_numero', 'Números dos circuitos'), texto, m.xCentroMm, y, z, largura - 1.5, altura);
+    };
+    const diferencial = m.tipo === 'DR2P' || m.tipo === 'DR4P';
+    placa(diferencial || m.circuitoId === undefined ? '' : nomes[m.circuitoId] ?? '', m.zCentroMm + 23, 8);
+    placa(diferencial ? `${m.corrente}A` : `${m.curva ?? 'C'}${m.corrente}`, m.zCentroMm - 24, 6);
   }
   // Anilhas: luva branca logo depois da ponteira, com o número ao longo do condutor.
   for (const a of anilhasDaFiacao(res, c, nomes)) {

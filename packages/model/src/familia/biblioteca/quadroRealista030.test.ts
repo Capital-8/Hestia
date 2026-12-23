@@ -95,14 +95,14 @@ describe('quadro: parâmetros de montagem e módulos DIN', () => {
     }
   });
 
-  it('cada módulo tem 18 mm por polo, 83/90/100 mm de altura e 70 mm de profundidade', () => {
+  it('cada módulo tem 18 mm por polo, 83/90 mm de altura e 70 mm de profundidade', () => {
     expect(dimensoesModuloQuadro('1P', 1)).toEqual({ larguraMm: 18, alturaMm: 83, profundidadeMm: 70 });
     expect(dimensoesModuloQuadro('2P', 2)).toEqual({ larguraMm: 36, alturaMm: 83, profundidadeMm: 70 });
     expect(dimensoesModuloQuadro('3P', 3)).toEqual({ larguraMm: 54, alturaMm: 83, profundidadeMm: 70 });
     expect(dimensoesModuloQuadro('DR2P', 2)).toEqual({ larguraMm: 36, alturaMm: 90, profundidadeMm: 70 });
     expect(dimensoesModuloQuadro('DR4P', 4)).toEqual({ larguraMm: 72, alturaMm: 90, profundidadeMm: 70 });
     expect(dimensoesModuloQuadro('DPS', 2)).toEqual({ larguraMm: 36, alturaMm: 90, profundidadeMm: 70 });
-    expect(dimensoesModuloQuadro('GERAL', 3)).toEqual({ larguraMm: 54, alturaMm: 100, profundidadeMm: 70 });
+    expect(dimensoesModuloQuadro('GERAL', 3)).toEqual({ larguraMm: 54, alturaMm: 83, profundidadeMm: 70 });
     expect(TIPOS_MODULO_QUADRO).toEqual(['1P', '2P', '3P', 'DR2P', 'DR4P', 'DPS', 'GERAL']);
   });
 
@@ -136,7 +136,7 @@ describe('quadro: disposição dos módulos, trilho, índice e borne de saída n
     });
     expect(disp[0]!.borneSaida.posicao[0]).toBeCloseTo(disp[0]!.xCentroMm, 6);
     expect(disp[0]!.borneSaida.posicao[1]).toBeCloseTo(95 / 2, 6);
-    expect(disp[0]!.borneSaida.posicao[2]).toBeCloseTo(505 - 70 - 50, 6);
+    expect(disp[0]!.borneSaida.posicao[2]).toBeCloseTo(505 - 70 - 41.5, 6);
     expect(disp[0]!.borneEntrada.id).toBe('borne_entrada_geral');
     expect(disp[0]!.borneEntrada.direcao).toEqual([0, 0, 1]);
   });
