@@ -107,7 +107,7 @@ export function exigencias(s: PlantaMedivel): Defeito[] {
       por('fachada.vazia', 0.8, `${frente.vaos.toFixed(1)} m de vãos em ${frente.parede.toFixed(1)} m de frente`);
     }
   });
-  for (const d of banhoDaSuiteMenor(s.planta)) por('suite.banho_menor', 2, d);
+  for (const d of banhoDaSuiteMenor(s.planta)) por('suite.banho_menor', PESO_DO_BANHO_MENOR, d);
   return out;
 }
 
@@ -118,6 +118,7 @@ export function banhoDaSuiteMenor(planta: Planta): string[] {
   return banhos.filter((c) => c.suite && areaComodo(c) < social - 0.15).map((c) => `${c.nome} ${areaComodo(c).toFixed(1)} m² < social ${social.toFixed(1)} m²`);
 }
 
+const PESO_DO_BANHO_MENOR = 1.2;
 const pesoDaCirculacao = (alem: number): number => Math.min(3, 1 + alem * 0.25);
 
 /** Halls e corredores de um pavimento e quanto passam do teto (a caixa da escada dentro do hall não é sobra). */
@@ -136,5 +137,5 @@ export function pesoDasExigenciasDeParede(planta: Planta): number {
     const c = circulacaoDe(planta, i);
     return t + (c.alem > 0.3 ? pesoDaCirculacao(c.alem) : 0);
   }, 0);
-  return circ + banhoDaSuiteMenor(planta).length * 2;
+  return circ + banhoDaSuiteMenor(planta).length * PESO_DO_BANHO_MENOR;
 }

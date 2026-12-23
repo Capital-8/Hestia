@@ -152,17 +152,19 @@ export function arranjarCozinha(e: Espaco, comMaquina: boolean): number {
       const antes = e.marca();
       if (!e.tentar(...chao)) continue;
       // Diante da bancada, 85 cm para trabalhar.
-      const folga = chao.every((m) => frenteLivre(e, m, 0.8));
+      // O armário de canto se abre pelo lado: o outro braço na frente dele não atrapalha.
+      const folga = chao.every((m) => m.familia === 'fam_armario_baixo' || frenteLivre(e, m, 0.8));
       if (!folga) {
         e.desfazer(antes);
         continue;
       }
+      const semAlto = e.marca();
       e.por(...alto);
-      if (!e.temOndeAbrir(0.8)) {
-        e.desfazer(antes);
-        continue;
-      }
-      return bancada;
+      if (e.temOndeAbrir(0.8)) return bancada;
+      // Cozinha pequena: os aéreos saem para a janela ficar sobre a bancada.
+      e.desfazer(semAlto);
+      if (e.temOndeAbrir(0.6)) return bancada;
+      e.desfazer(antes);
     }
   }
   return 0;
@@ -345,7 +347,7 @@ export function arranjarServico(e: Espaco): boolean {
         if (comArmario) pecas.push(movel(e.chave, 'fam_armario_lavanderia', naFace(f, s + 0.62 + L + 0.3, 0.58, 0.4, 0.01), f.n, { cega: true }));
         const antes = e.marca();
         if (!e.tentar(...pecas)) continue;
-        if (!e.faces.some((q) => q.externa) || e.temOndeAbrir(0.6)) return true;
+        if (!comArmario || e.temOndeAbrir(0.6)) return true;
         e.desfazer(antes);
       }
     }
@@ -355,6 +357,12 @@ export function arranjarServico(e: Espaco): boolean {
     for (const f of e.faces) {
       for (const [a, b] of e.livres(f, 0.62, 0.62)) {
         for (const s of [a + 0.31, b - 0.31]) if (e.tentar(movel(e.chave, familia, naFace(f, s, 0.6, 0.57, 0.01), f.n, familia === 'fam_base_pia' ? { valores: { A: 860 } } : {}))) return true;
+      }
+    }
+    // Serviço apertado: tanque estreito.
+    for (const f of familia === 'fam_base_pia' ? e.faces : []) {
+      for (const [a, b] of e.livres(f, 0.47, 0.47)) {
+        for (const s of [a + 0.235, b - 0.235]) if (e.tentar(movel(e.chave, familia, naFace(f, s, 0.45, 0.45, 0.01), f.n, { valores: { A: 860 } }))) return true;
       }
     }
     return false;

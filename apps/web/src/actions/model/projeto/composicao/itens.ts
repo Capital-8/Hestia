@@ -26,6 +26,8 @@ export const FUNDO_COM_CLOSET = 3.95;
 /** Até aqui um banheiro que ocupa todo o fundo da fileira ainda tem boa proporção (m). */
 export const FUNDO_BANHO_INTEIRO = 3.5;
 export const COMPRIMENTO_BANHO = 2.5;
+/** Comprimento máximo do banho de suíte quando o closet ainda guarda 1,65 m (m). */
+const BANHO_DA_SUITE = 3.1;
 /** Trecho de corredor que uma porta com batente e canto pede. */
 export const PASSO_DA_PORTA = 1.1;
 
@@ -125,7 +127,8 @@ export function construir(m: Montagem, p: Posto, c: number, mapa: Mapa, circulac
     }
     const comCloset = c - vCloset >= FUNDO_COM_CLOSET;
     // O closet pede 1,5 m livres de armário; o banho cede até 20 cm por isso.
-    const vBanho = comCloset ? r4(Math.max(c - COMPRIMENTO_BANHO, Math.min(vCloset + 1.65, c - COMPRIMENTO_BANHO + 0.2))) : 0;
+    // Fundo de sobra vai para o banho: o da suíte não fica menor que o social.
+    const vBanho = comCloset ? r4(Math.max(c - BANHO_DA_SUITE, Math.min(vCloset + 1.65, c - COMPRIMENTO_BANHO + 0.2))) : 0;
     const chaveBanho = `banho_${item.chave}`;
     const banho = m.add(chaveBanho, nomeDoBanho(item), 'banho', mapa(fa, fb, vBanho, c));
     banho.suite = true;
@@ -146,7 +149,7 @@ export function construir(m: Montagem, p: Posto, c: number, mapa: Mapa, circulac
   }
   if (item.tipo === 'banho') {
     if (fundoExt > 0) return false;
-    if (c >= FUNDO_COM_CLOSET || (item.contido && c - COMPRIMENTO_BANHO >= 0.65)) {
+    if (c >= FUNDO_COM_CLOSET) {
       // Fileira funda: o banheiro fica na fachada e um recuo do corredor dá a ele uma antecâmara.
       const v = r4(c - COMPRIMENTO_BANHO);
       m.add(item.chave, item.nome, 'banho', mapa(p.u0, p.u1, v, c));

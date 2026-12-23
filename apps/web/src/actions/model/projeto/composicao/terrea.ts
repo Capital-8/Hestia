@@ -20,7 +20,7 @@ const ESTAR = 3.55;
 const JANTAR = 2.9;
 /** Profundidade do serviço: porta de saída e janela na mesma parede. */
 const SERVICO = 2.1;
-const SERVICO_MINIMO = 1.85;
+const SERVICO_MINIMO = 1.95;
 const COZINHA = 2.7;
 const LAVABO = 1.4;
 
@@ -177,7 +177,7 @@ export function* terreaSemGaragem(p: Programa): Generator<Planta> {
       // Sem fundo para a varanda inteira, ela é um recuo na ponta, diante da porta.
       const recuo = p.varanda && varanda === 0 ? 2.05 : 0;
       for (const Wk of [2.6, 2.9, 3.2]) {
-        const wf = p.lavanderia || p.lavabo ? (Wk < 2.7 ? 1.6 : 1.9) : 0;
+        const wf = p.lavanderia || p.lavabo ? 2.2 : 0;
         for (const d of divisoes(itens)) {
           if (d.a.length === 0 || d.b.length === 0) continue;
           for (const dono of ['b', 'a'] as const) {
@@ -301,8 +301,9 @@ export function* terreaEstreita(p: Programa): Generator<Planta> {
 export function* terreaMinima(p: Programa): Generator<Planta> {
   if (p.quartos !== 1 || p.garagem > 0 || p.suites > 0 || p.escritorio) return;
   for (const W of larguras(p, 5.8, 7.6, 0.4)) {
-    for (const Dq of [3.2, 3.4]) {
-      for (const Ds of [4.3, 4.6, 4.8]) {
+    for (const Dq of p.lavanderia ? [3.0, 3.2, 3.4] : [3.2, 3.4]) {
+      for (const Ds of p.lavanderia ? [4.6, 4.75, 4.8] : [4.3, 4.6, 4.8]) {
+        for (const comRecuo of p.lavanderia && p.varanda ? [true, false] : [true]) {
         const D = r4(Dq + Ds);
         if (D > p.profundidadeMax + 1e-6) continue;
         // Frente: cozinha à esquerda, atrás da varanda de entrada; o estar ocupa o resto da fachada.
@@ -322,7 +323,7 @@ export function* terreaMinima(p: Programa): Generator<Planta> {
           m.add('cozinha', 'Cozinha', 'cozinha', ret(0, 0, Wk, ys));
           m.add('servico', 'Área de Serviço', 'servico', ret(0, ys, Wk, Ds));
           const xv = r4(W - 2);
-          if (p.varanda && xv - Wk >= 1.4) {
+          if (comRecuo && p.varanda && xv - Wk >= 1.4) {
             m.add('varanda', 'Varanda', 'varanda', ret(xv, 0, W, 1.55));
             m.add('sala', 'Sala de Estar e Jantar', 'sala', ret(Wk, 0, xv, 1.55), ret(Wk, 1.55, W, Ds));
           } else m.add('sala', 'Sala de Estar e Jantar', 'sala', ret(Wk, 0, W, Ds));
@@ -343,6 +344,7 @@ export function* terreaMinima(p: Programa): Generator<Planta> {
         m.liga('circulacao', 'sala', 'vao');
         ligarBase(m, p, { cozinhaCom: 'sala' });
         yield { tipologia: 'composta-minima', pavimentos: [m.pavimento()] };
+        }
       }
     }
   }

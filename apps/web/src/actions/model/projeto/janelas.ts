@@ -59,8 +59,8 @@ export function comporJanelas(pav: PavimentoPlano, g: Pick<GeometriaPavimento, '
       const faixa: Ret = h ? { x0: t.a.x, x1: t.b.x, y0: t.a.y - 0.36, y1: t.a.y + 0.36 } : { y0: t.a.y, y1: t.b.y, x0: t.a.x - 0.36, x1: t.a.x + 0.36 };
       // Parede curta de serviço tem de caber a porta e a janela: cantos e folgas mínimos.
       const apertada = c.uso === 'servico';
-      const canto = apertada ? 0.12 : CANTO;
-      const junto = apertada ? 0.08 : JUNTO_DE_VAO;
+      const canto = apertada ? 0.1 : CANTO;
+      const junto = apertada ? 0.05 : JUNTO_DE_VAO;
       const cortes: [number, number][] = [
         ...g.portas.filter((p) => p.trecho === t).map((p): [number, number] => [p.posicao - p.largura / 2 - junto, p.posicao + p.largura / 2 + junto]),
         ...cegos.filter(({ r }) => cruza(r, faixa)).map(({ r }): [number, number] => (h ? [r.x0 - origem - 0.04, r.x1 - origem + 0.04] : [r.y0 - origem - 0.04, r.y1 - origem + 0.04])),
@@ -117,7 +117,7 @@ export function comporJanelas(pav: PavimentoPlano, g: Pick<GeometriaPavimento, '
     let area = 0;
     for (let n = 0; n < regra.max && area < regra.alvo - 0.01; n++) {
       const vagas = paredes
-        .filter((w) => w.c === c && (w.fora < 2 || c.uso === 'servico' || c.uso === 'lavabo'))
+        .filter((w) => w.c === c && (w.fora < 2 || c.uso === 'lavabo'))
         .flatMap((w) => w.livres.map((vao) => ({ w, vao, cabe: vao[1] - vao[0] })))
         .filter((v) => v.cabe >= (n === 0 ? 0.6 : 1.2))
         .sort(
