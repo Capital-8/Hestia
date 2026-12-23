@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { fitMask } from './fitCount.ts';
+import { criarMedicaoDiferida } from './medicaoDiferida.ts';
 import { ehItemDeLista } from '../../editor/seletorNativo.ts';
 
 /**
@@ -86,13 +87,19 @@ export function FitRow({ items, className, role, ariaLabel, moreLabel, moreConte
     setMask(countFit(box.current, measure.current, more.current, moreW.current, priorities.current));
   }, [items]);
 
-  // Largura da caixa muda (janela, painel acoplado): refaz a conta.
+  // Largura da caixa muda (janela, painel acoplado): refaz a conta no próximo quadro. Mudar a máscara dentro do próprio
+  // callback do observador redimensiona a caixa (o acesso rápido é do tamanho do conteúdo) e faz o motor embutido do
+  // programa de mesa acusar "ResizeObserver loop completed with undelivered notifications".
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return undefined;
-    const ro = new ResizeObserver(() => setMask(countFit(box.current, measure.current, more.current, moreW.current, priorities.current)));
+    const medicao = criarMedicaoDiferida(() => setMask(countFit(box.current, measure.current, more.current, moreW.current, priorities.current)));
+    const ro = new ResizeObserver(() => medicao.agendar());
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => {
+      ro.disconnect();
+      medicao.cancelar();
+    };
   }, []);
 
   // Popup posicionado sob o botão "mais", alinhado à direita e dentro da tela.

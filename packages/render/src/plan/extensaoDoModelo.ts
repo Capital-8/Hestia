@@ -191,12 +191,35 @@ export function pontosDaExtensao(p: Project, levelId?: Id, soObra = false): Pont
 }
 
 /**
+ * Memória da caixa por projeto imutável e chave (modelo/obra + nível): o preparo de pranchas e a moldura pedem a mesma
+ * extensão várias vezes, e percorrer todos os elementos (com escadas/componentes resolvidos) custa caro. A cópia
+ * devolvida isola quem chama de alterar o valor guardado.
+ */
+const EXTENSAO_CACHE = new WeakMap<Project, Map<string, CaixaPlano | null>>();
+
+function caixaDaExtensao(p: Project, levelId: Id | undefined, soObra: boolean): CaixaPlano | null {
+  const chave = `${soObra ? 'obra' : 'modelo'}:${levelId ?? ''}`;
+  let porChave = EXTENSAO_CACHE.get(p);
+  if (porChave?.has(chave)) {
+    const guardada = porChave.get(chave) ?? null;
+    return guardada ? { ...guardada } : null;
+  }
+  const caixa = caixaDosPontos(pontosDaExtensao(p, levelId, soObra));
+  if (!porChave) {
+    porChave = new Map();
+    EXTENSAO_CACHE.set(p, porChave);
+  }
+  porChave.set(chave, caixa);
+  return caixa ? { ...caixa } : null;
+}
+
+/**
  * Caixa em planta (m, sem folga) de TODOS os elementos que aparecem em corte e elevação: paredes, esquadrias, pisos,
  * lajes, forros, telhados, escadas, rampas e guarda-corpos. Com `levelId`, só os daquele nível; sem ele, o modelo todo.
  * Null quando nada entra (modelo ou nível sem elemento desenhável).
  */
 export function extensaoDoModelo(p: Project, levelId?: Id): CaixaPlano | null {
-  return caixaDosPontos(pontosDaExtensao(p, levelId));
+  return caixaDaExtensao(p, levelId, false);
 }
 
 /**
@@ -204,7 +227,7 @@ export function extensaoDoModelo(p: Project, levelId?: Id): CaixaPlano | null {
  * é sítio, não edifício). É a base das elevações automáticas. Null sem nenhum elemento da obra.
  */
 export function extensaoDaObra(p: Project, levelId?: Id): CaixaPlano | null {
-  return caixaDosPontos(pontosDaExtensao(p, levelId, true));
+  return caixaDaExtensao(p, levelId, true);
 }
 
 function caixaDosPontos(pts: Pontos): CaixaPlano | null {

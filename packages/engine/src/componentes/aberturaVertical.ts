@@ -227,12 +227,23 @@ export function componenteAtravessaCota(p: Project, c: Component, zAbs: number):
   return ext.z0 <= zAbs + EPS && zAbs <= ext.z1 - EPS;
 }
 
+/**
+ * Memória por `p.elements` + biblioteca de famílias: a prancha e a resolução chamam isto várias vezes no mesmo projeto
+ * imutável, e a varredura de todos os elementos não precisa se repetir. Trocar uma família invalida pela identidade
+ * (`componentFamilies`), como uma edição imutável do projeto cria um objeto novo.
+ */
+const PROJETO_COM_ABERTURA = new WeakMap<Project['elements'], { families: Project['componentFamilies']; tem: boolean }>();
+
 /** Ids dos componentes com abertura vertical no projeto (para escolher o caminho TS sem despacho do kernel). */
 export function projetoComAberturaVertical(p: Project): boolean {
+  const guardado = PROJETO_COM_ABERTURA.get(p.elements);
+  if (guardado && guardado.families === p.componentFamilies) return guardado.tem;
+  let tem = false;
   for (const e of Object.values(p.elements)) {
-    if (e.kind === 'component' && componenteAbreVertical(p, e)) return true;
+    if (e.kind === 'component' && componenteAbreVertical(p, e)) { tem = true; break; }
   }
-  return false;
+  PROJETO_COM_ABERTURA.set(p.elements, { families: p.componentFamilies, tem });
+  return tem;
 }
 
 /** Hospedeiro horizontal (piso, laje, forro ou telhado) recortado pelos anéis dados. */
