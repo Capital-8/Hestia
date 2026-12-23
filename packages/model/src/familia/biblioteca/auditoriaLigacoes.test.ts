@@ -494,7 +494,7 @@ function ligacoesResolvidas(f: Familia, env: Env): LigacaoResolvida[] {
 }
 
 function dominiosPermitidos(f: Familia): ReadonlySet<string> {
-  if (f.id === 'fam_chuveiro_eletrico') return new Set(['agua_fria', 'eletrica_forca', 'eletroduto']);
+  if (f.id === 'fam_chuveiro_eletrico') return new Set(['agua_fria', 'esgoto', 'eletrica_forca', 'eletroduto']);
   if (f.id === 'fam_eletroduto_entrada_ponteira') return new Set(['eletroduto', 'eletrica_forca']);
   if (f.categoria === 'eletroduto') {
     return new Set(/calha|leito/.test(f.id) || f.id.startsWith('fam_eletrocalha') ? ['eletrocalha'] : ['eletroduto']);

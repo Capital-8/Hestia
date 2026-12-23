@@ -9,7 +9,7 @@ import { destaquesDeCircuitos, etiquetasDeCircuitos } from './planCircuitos.ts';
 import { etiquetasDeComando, linhasDeComandoNaPlanta } from './planComandos.ts';
 import { marcasDeCondutoresNaPlanta } from './planFiacao.ts';
 import { etiquetaConexaoFaltante, etiquetasDeAltura, mesclarEtiquetasMep, posicionarEtiquetasMep, PRIORIDADE_ETIQUETA, type EtiquetaMep } from './planEtiquetasMep.ts';
-import { desenharProjecaoDoComponente, ehFamiliaPrumada, prumadaAtravessaNivel, rotuloDaPrumada } from './planPrumada.ts';
+import { desenharProjecaoDoComponente, ehPrumadaDoComponente, prumadaAtravessaNivel, rotuloDaPrumada } from './planPrumada.ts';
 import { ajustarEtiquetasAoAmbiente, caixaDasOpsDoComponente } from './planEtiquetasAmbiente.ts';
 import type { CaixaRotulo } from './roofsRotulos.ts';
 import { simbolosDePlanta } from './planComponentsSimbolos.ts';
@@ -388,7 +388,7 @@ export function componentsPlanOps(
     if (e.kind !== 'component' || hidden?.has(e.id)) continue;
     const familia = p.componentFamilies?.[e.familyId];
     const noNivel = e.levelId === levelId;
-    const prumada = ehFamiliaPrumada(e.familyId);
+    const prumada = ehPrumadaDoComponente(p, e);
     const prumadaForaDoNivel = !noNivel && prumada && prumadaAtravessaNivel(p, e, zNivel);
     if (noNivel || prumadaForaDoNivel) {
       if (noNivel && ehFamiliaPlacaDePlanta(familia)) {

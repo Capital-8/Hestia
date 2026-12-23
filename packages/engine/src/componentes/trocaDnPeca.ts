@@ -539,6 +539,10 @@ function portasNoMundo(p: Project, comp: Component): LigacaoNoMundo[] {
  * diâmetro resolvido do conector (porta com medida própria, como o `dEntrada` da caixa de passagem).
  */
 function dnDaPorta(p: Project, comp: Component, porta: LigacaoNoMundo): number {
+  // Porta com diâmetro próprio literal (entrada de ralo/caixa, saída de aparelho): vale a medida da própria porta, não o DN da instância.
+  const def = p.componentFamilies?.[comp.familyId]?.ligacoes?.find((l) => l.id === porta.id);
+  const literal = typeof def?.diametro === 'string' && /^\s*\d+(?:[.,]\d+)?\s*$/.test(def.diametro) ? Number(def.diametro.replace(',', '.')) : null;
+  if (literal !== null && Number.isFinite(literal) && literal > 0) return literal;
   const proprio = comp.values?.DN;
   if (typeof proprio === 'number' && Number.isFinite(proprio) && proprio > 0) return proprio;
   const daPorta = dnNominalDaPorta(resolverComponente(p, comp), porta);
