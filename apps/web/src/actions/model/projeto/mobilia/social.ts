@@ -9,6 +9,8 @@ const centroDe = (r: Ret): { x: number; y: number } => ({ x: (r.x0 + r.x1) / 2, 
 /** Passo das posições ao longo da parede (m). */
 const PASSO = 0.15;
 const PROF_RACK = 0.38;
+/** Queda do pendente (mm): a cúpula fica acima da linha dos olhos e não tapa a sala. */
+const ALTURA_DO_PENDENTE = 850;
 const PROF_SOFA = 0.9;
 /** Folga mínima entre a mesa posta e o sofá (m). */
 const FOLGA_DO_SOFA = 0.25;
@@ -169,11 +171,11 @@ export function arranjarJantar(e: Espaco, perto?: { x: number; y: number }): num
     for (const o of opcoes.slice(0, 30)) {
       if (!e.tentar(movel(e.chave, 'fam_mesa_cadeiras', o.r, o.frente, { valores: { P: 900, cadeiras: lugares } }))) continue;
       const c = centroDe(o.r);
-      const n = L >= 1.8 ? 3 : 2;
+      const n = 2;
       for (let k = 0; k < n; k++) {
         const d = (k - (n - 1) / 2) * (L / (n + 0.4));
         const [x, y] = o.frente === 'S' ? [c.x + d, c.y] : [c.x, c.y + d];
-        e.por(movel(e.chave, 'fam_luz_pendente', { x0: x - 0.15, x1: x + 0.15, y0: y - 0.15, y1: y + 0.15 }, 'S', { solto: true, doTeto: 0, valores: { A: 1100 } }));
+        e.por(movel(e.chave, 'fam_luz_pendente', { x0: x - 0.15, x1: x + 0.15, y0: y - 0.15, y1: y + 0.15 }, 'S', { solto: true, doTeto: 0, valores: { A: ALTURA_DO_PENDENTE } }));
       }
       return lugares;
     }
@@ -197,7 +199,7 @@ function mesaDeParede(e: Espaco, alvo: { x: number; y: number }): number {
       const cadeiras = [-1, 1].map((d, k) => movel(e.chave, 'fam_cadeira', naFace(f, s + d * (L / 2 + CADEIRA / 2 - 0.06), CADEIRA, 0.45, 0.13), pontas[k]!));
       if (!e.tentar(mesa, ...cadeiras.map((c) => ({ ...c, solto: true })))) continue;
       const c = centroDe(naFace(f, s, L, PROF, 0.01));
-      e.por(movel(e.chave, 'fam_luz_pendente', { x0: c.x - 0.15, x1: c.x + 0.15, y0: c.y - 0.15, y1: c.y + 0.15 }, 'S', { solto: true, doTeto: 0, valores: { A: 1100 } }));
+      e.por(movel(e.chave, 'fam_luz_pendente', { x0: c.x - 0.15, x1: c.x + 0.15, y0: c.y - 0.15, y1: c.y + 0.15 }, 'S', { solto: true, doTeto: 0, valores: { A: ALTURA_DO_PENDENTE } }));
       return 2;
     }
   }

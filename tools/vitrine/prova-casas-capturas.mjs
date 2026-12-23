@@ -145,13 +145,13 @@ function caixaDoProjeto(p, levelId = null) {
   return { minX, minY, minZ, maxX, maxY, maxZ, cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, cz: (minZ + maxZ) / 2, dx: maxX - minX, dy: maxY - minY, dz: maxZ - minZ };
 }
 
-function cameraAereaSudoeste(cx) {
+function cameraAereaSudoeste(cx, azimute = 45) {
   const fov = 40;
   const dx = Math.max(cx.dx, 1), dy = Math.max(cx.dy, 1), dz = Math.max(cx.dz, 1);
   const raio = 0.5 * Math.hypot(dx, dy, dz);
   const dist = (raio / Math.sin((fov / 2) * Math.PI / 180)) * 1.12;
   const elevacao = (32 * Math.PI) / 180;
-  const az = (45 * Math.PI) / 180; // sudoeste: -x (oeste), -y (sul)
+  const az = (azimute * Math.PI) / 180; // 45 = sudoeste (-x, -y); 225 = nordeste: fundos e a outra lateral
   const target = { x: cx.cx, y: cx.cy, z: cx.minZ + dz * 0.42 };
   const eye = {
     x: target.x - Math.cos(elevacao) * Math.cos(az) * dist,
@@ -255,16 +255,26 @@ function cameraDaSala(p, groundId, caixaTerreo) {
   // O olho fica no ponto do chão mais afastado dos móveis, sem nada no caminho, para a vista atravessar a sala.
   // Primeiro com a escada fora do caminho; se não houver ponto assim, só as paredes contam.
   let canto = null;
-  for (const obstaculos of [[...paredes, ...lados], paredes]) {
+  // Quina de parede perto do olho e junto da linha de visada vira uma coluna no meio da imagem.
+  const pontas = paredes.flatMap((w) => [w.a, w.b]);
+  const semQuina = (q) => pontas.every((v) => {
+    const dx = alvo.x - q.x, dy = alvo.y - q.y;
+    const t = ((v.x - q.x) * dx + (v.y - q.y) * dy) / (dx * dx + dy * dy || 1);
+    if (Math.hypot(v.x - q.x, v.y - q.y) < 0.6) return false;
+    return t < 0 || t > 0.6 || Math.hypot(v.x - q.x - t * dx, v.y - q.y - t * dy) > 0.6;
+  });
+  // Do mais exigente (longe da parede e sem quina à frente) ao mínimo.
+  for (const [obstaculos, folga, limpo] of [[[...paredes, ...lados], 0.6, true], [[...paredes, ...lados], 0.45, false], [[...paredes, ...lados], 0.3, false], [paredes, 0.3, false]]) {
+    if (canto) break;
     let longe = 0;
     let nota = 0;
     for (const q of celulas) {
       const d = Math.hypot(q.x - alvo.x, q.y - alvo.y);
       // Distância conta até 4 m; a folga até a parede pesa, senão o olho vai para o fundo de um corredor.
       const vale = Math.min(d, 4) + Math.min(distParede(q), 1.5) * 2;
-      if (vale > nota && naSala(q) && distParede(q) >= 0.3 && !sobEscada(q) && livreDeMovel(q) && !obstaculos.some((w) => cruza(q, alvo, w.a, w.b))) { canto = q; longe = d; nota = vale; }
+      if (vale > nota && naSala(q) && distParede(q) >= folga && (!limpo || semQuina(q)) && !sobEscada(q) && livreDeMovel(q) && !obstaculos.some((w) => cruza(q, alvo, w.a, w.b))) { canto = q; longe = d; nota = vale; }
     }
-    if (canto && longe >= 2.5) break;
+    if (longe < 2.5 && folga > 0.3) canto = null;
   }
   canto ??= dentro;
   return { eye: { x: canto.x, y: canto.y, z: elev + 1.6 }, target: { ...alvo, z: elev + 0.9 }, fov: 75 };
@@ -355,7 +365,7 @@ try {
     await page.waitForFunction(() => window.__hestia3dModel, null, { timeout: 180000 });
     await page.waitForTimeout(ESPERA_3D);
 
-    for (const [nome, camera] of [['fachada', cameraDaFachada(caixa)], ['3d-externo-sudoeste', camExterna], ['3d-interior-sala', camSala]]) {
+    for (const [nome, camera] of [['fachada', cameraDaFachada(caixa)], ['3d-externo-sudoeste', camExterna], ['3d-externo-nordeste', cameraAereaSudoeste(caixa, 225)], ['3d-interior-sala', camSala]]) {
       try {
         const r = await page.evaluate(async (q) => (await window.__hestia.actions()).capture.capture(q), { kind: '3d', camera, width: 1600, height: 1000 });
         grava(nome, r.base64);
