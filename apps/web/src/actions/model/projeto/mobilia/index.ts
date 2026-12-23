@@ -54,7 +54,6 @@ export function mobiliarPlanta(planta: Planta, geometrias: readonly Pick<Geometr
     faltas.push(o);
     perda += pontos;
   };
-  const temServico = planta.pavimentos.some((pav) => pav.comodos.some((c) => c.uso === 'servico'));
   const temJantar = planta.pavimentos.some((pav) => pav.comodos.some((c) => c.uso === 'jantar'));
   const moveis = planta.pavimentos.map((pav, i) => {
     const abertos = new Set(pav.comodos.filter((c) => ABERTOS.has(c.uso)).map((c) => c.chave));
@@ -97,7 +96,7 @@ export function mobiliarPlanta(planta: Planta, geometrias: readonly Pick<Geometr
         if (lugares === 0) falta(`${c.nome}: mesa`, 2);
         porAparador(e, [1.6, 1.2]);
       } else if (c.uso === 'cozinha') {
-        const fixa = arranjarCozinha(e, p.lavanderia === false && !temServico);
+        const fixa = arranjarCozinha(e, false);
         const refeicao = fixa > 0 && p.cozinhaIntegrada ? porBancadaDeRefeicao(e) : 0;
         // Sem lugar para sentar, a bancada solta ainda serve de preparo quando a fixa é curta.
         const m = fixa + (refeicao || (fixa > 0 && fixa < 3 ? porBancadaDeRefeicao(e, false) : 0));

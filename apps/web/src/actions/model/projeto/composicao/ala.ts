@@ -92,13 +92,13 @@ export function montarAla(m: Montagem, o: Ala): AlaPronta | null {
     ext = { de: fim, ate: comp, h };
   } else fim = comp;
   m.add(chave, o.nomeCirculacao ?? 'Circulação', 'circulacao', o.planta(0, fim, a.c, a.c + h));
-  for (const [postos, c, mapa, dono] of [
-    [pa, a.c, mapaA, 'a'],
-    [pb, b.c, mapaB, 'b'],
+  for (const [postos, c, mapa, dono, frente] of [
+    [pa, a.c, mapaA, 'a', true],
+    [pb, b.c, mapaB, 'b', false],
   ] as const) {
     for (const p of postos) {
       const herda = dono === o.dono && p === ultimo ? ext : undefined;
-      if (!construir(m, p, c, mapa, chave, herda)) return null;
+      if (!construir(m, p, c, mapa, chave, herda, frente)) return null;
     }
   }
   return { comprimento: comp, fimCorredor: fim };

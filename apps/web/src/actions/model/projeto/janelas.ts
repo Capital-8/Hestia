@@ -10,7 +10,7 @@ import { caixaDoMovel, cruza, type Movel } from './mobilia/espaco.ts';
 import { areaComodo, r4, type Comodo, type PavimentoPlano, type Ret } from './tipos.ts';
 
 /** Maior trecho de parede externa sem abertura que passa sem tratamento (m). */
-export const PANO_CEGO = 3.6;
+export const PANO_CEGO = 2.2;
 /** Na parede de sala ou jantar virada para a rua ou para a varanda, o limite do pano cego é menor (m). */
 const PANO_CEGO_DA_SALA = 2.2;
 const CANTO = 0.25;

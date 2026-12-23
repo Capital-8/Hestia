@@ -307,6 +307,9 @@ function colocarPortas(pav: PavimentoPlano, trechos: readonly Trecho[], ligacoes
       continue;
     }
     const larguraVao = LARGURA_PORTA[l.tipo];
+    const entrada = l.tipo === 'entrada' && l.a !== 'cozinha' && l.a !== 'servico';
+    const paralelaARua = (c: { t: Trecho; noInicio: boolean; noFim: boolean }): number =>
+      entrada && Math.abs(c.t.a.y - c.t.b.y) < EPS && (c.noInicio || c.noFim) ? 1 : 0;
     const candidatos = trechos
       .filter((t) => t.tipo !== 'aberta' && ((t.entre[0] === l.a && t.entre[1] === l.b) || (t.entre[0] === l.b && t.entre[1] === l.a)))
       .map((t) => {
@@ -324,6 +327,7 @@ function colocarPortas(pav: PavimentoPlano, trechos: readonly Trecho[], ligacoes
       .filter((c) => c.vao.ate - c.vao.de >= larguraVao + 0.02)
       .sort(
         (x, y) =>
+          paralelaARua(y) - paralelaARua(x) ||
           aosFundos(y.t) - aosFundos(x.t) || daFrente(y.t) - daFrente(x.t) || Number(y.noInicio || y.noFim) - Number(x.noInicio || x.noFim) || y.vao.ate - y.vao.de - (x.vao.ate - x.vao.de),
       );
     if (!candidatos[0]) {

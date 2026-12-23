@@ -126,8 +126,11 @@ export function lerProgramaDaCasa(params: Params, pavimentos: 1 | 2): Pedido {
     lavabo = true;
     premissas.push('lavabo social incluído: todos os banheiros pedidos ficam dentro das suítes');
   }
-  // Toda casa tem área de serviço, com janela, a não ser que o pedido diga que não.
-  const lavanderia = logico(params, true, 'lavanderia', 'areaServico');
+  // Toda casa tem lugar próprio e ventilado para a lavadora, mesmo quando o pedido não pede lavanderia.
+  const lavanderia = true;
+  if (!logico(params, true, 'lavanderia', 'areaServico')) {
+    premissas.push('nicho de serviço incluído: toda casa tem lugar ventilado para a lavadora');
+  }
   const vagas = vagasDe(params);
   if (vagas === undefined) premissas.push('garagem coberta para 1 carro (informe "garagem": 0 para não ter)');
   return {

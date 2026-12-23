@@ -160,10 +160,10 @@ export function arranjarCozinha(e: Espaco, comMaquina: boolean): number {
       }
       const semAlto = e.marca();
       e.por(...alto);
-      if (e.temOndeAbrir(0.8)) return bancada;
+      if (e.temOndeAbrir(1.2)) return bancada;
       // Cozinha pequena: os aéreos saem para a janela ficar sobre a bancada.
       e.desfazer(semAlto);
-      if (e.temOndeAbrir(0.6)) return bancada;
+      if (e.temOndeAbrir(0.8)) return bancada;
       e.desfazer(antes);
     }
   }
@@ -269,7 +269,7 @@ export function arranjarBanho(e: Espaco, comChuveiro: boolean): number {
   // No lavabo as louças são as compactas.
   const largVaso = comChuveiro ? 0.66 : 0.58;
   const profBancada = comChuveiro ? 0.48 : 0.4;
-  const diante = comChuveiro ? 0.5 : 0.4;
+  const diante = 0.6;
   const boxes: { caixa: Ret; vidro: Movel[] }[] = [];
   if (comChuveiro) {
     for (const f of e.faces) {

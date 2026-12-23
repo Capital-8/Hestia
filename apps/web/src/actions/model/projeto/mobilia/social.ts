@@ -10,7 +10,7 @@ const centroDe = (r: Ret): { x: number; y: number } => ({ x: (r.x0 + r.x1) / 2, 
 const PASSO = 0.15;
 const PROF_RACK = 0.38;
 /** Queda do pendente (mm): a cúpula fica acima da linha dos olhos e não tapa a sala. */
-const ALTURA_DO_PENDENTE = 850;
+const ALTURA_DO_PENDENTE = 600;
 const PROF_SOFA = 0.9;
 /** Folga mínima entre a mesa posta e o sofá (m). */
 const FOLGA_DO_SOFA = 0.25;
@@ -113,11 +113,13 @@ export function completarEstar(e: Espaco): void {
     break;
   }
   if (vao >= 1.7) e.tentar(movel(e.chave, 'fam_mesa_centro', faixa(0.45, 0.45 + Math.min(0.6, vao - 1.05), 1.0), sofa.frente));
-  // Poltrona de lado para a TV, na lateral que tiver lugar.
+  // Poltrona de lado para a TV, na lateral que tiver lugar e sem fechar passagem nem encostar na mesa.
+  const moveisDePassagem = e.moveis.filter((m) => MESAS.has(m.familia) || m.familia === 'fam_cadeira' || m.familia === 'fam_cadeira_bracos');
   for (const lado of [1, -1]) {
     // Junto da mesa de centro, em L com o sofá: solta na lateral ela parece esquecida.
     const centro = s + lado * Math.max(sofa.L / 2, 1.12);
     const r = faixa(0.35, 1.15, 0.85, centro);
+    if (moveisDePassagem.some((m) => cruza(crescer(r, 0.45), caixaDoMovel(m)))) continue;
     const frente: Frente = h ? (lado > 0 ? 'O' : 'L') : lado > 0 ? 'S' : 'N';
     if (e.tentar(movel(e.chave, 'fam_poltrona', r, frente))) break;
   }

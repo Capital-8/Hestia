@@ -105,7 +105,7 @@ const nomeDoCloset = (i: Item): string => {
  * Constrói a peça. `ext` é o trecho do corredor (em `u`) que sobrou diante dela e passa a ser dela, com `h` de fundo.
  * Devolve `false` quando a peça não aceita a sobra.
  */
-export function construir(m: Montagem, p: Posto, c: number, mapa: Mapa, circulacao: string, ext?: { de: number; ate: number; h: number }): boolean {
+export function construir(m: Montagem, p: Posto, c: number, mapa: Mapa, circulacao: string, ext?: { de: number; ate: number; h: number }, frente = false): boolean {
   const { item } = p;
   const ligar = (chave: string, tipo: 'interna' | 'banho'): void => m.liga(chave, circulacao, tipo);
   const fundoExt = ext && ext.ate - ext.de > 0.05 ? ext.h : 0;
@@ -126,15 +126,22 @@ export function construir(m: Montagem, p: Posto, c: number, mapa: Mapa, circulac
       }
     }
     const comCloset = c - vCloset >= FUNDO_COM_CLOSET;
-    // O closet pede 1,5 m livres de armário; o banho cede até 20 cm por isso.
-    // Fundo de sobra vai para o banho: o da suíte não fica menor que o social.
     const vBanho = comCloset ? r4(Math.max(c - BANHO_DA_SUITE, Math.min(vCloset + 1.65, c - COMPRIMENTO_BANHO + 0.2))) : 0;
     const chaveBanho = `banho_${item.chave}`;
-    const banho = m.add(chaveBanho, nomeDoBanho(item), 'banho', mapa(fa, fb, vBanho, c));
+    // Na frente o banho fica atrás do closet/quarto (sem parede para a rua); nos fundos ele ocupa o lado de fora, com luz.
+    const profBanho = frente
+      ? comCloset
+        ? r4(Math.max(COMPRIMENTO_BANHO, c - vBanho))
+        : r4(Math.min(c, 2.4))
+      : Math.max(0, c - vBanho);
+    const vB0 = frente ? vCloset : r4(vCloset + vBanho);
+    const vB1 = frente ? r4(vCloset + profBanho) : c;
+    const banho = m.add(chaveBanho, nomeDoBanho(item), 'banho', mapa(fa, fb, vB0, vB1));
     banho.suite = true;
-    if (comCloset) {
+    const [k0, k1] = frente ? [vB1, c] : [vCloset, r4(vCloset + vBanho)];
+    if (k1 - k0 > 0.05) {
       const chaveCloset = `closet_${item.chave}`;
-      const closet = m.add(chaveCloset, nomeDoCloset(item), 'closet', mapa(fa, fb, vCloset, vBanho));
+      const closet = m.add(chaveCloset, nomeDoCloset(item), 'closet', mapa(fa, fb, k0, k1));
       closet.suite = true;
       m.liga(chaveCloset, item.chave, 'vao');
       m.liga(chaveBanho, chaveCloset, 'banho');
@@ -143,7 +150,10 @@ export function construir(m: Montagem, p: Posto, c: number, mapa: Mapa, circulac
       const eixo = Math.min(k.x1, b.x1) - Math.max(k.x0, b.x0) > 0.05 ? 'x' : 'y';
       const meio = (r: Ret): number => (eixo === 'x' ? r.x0 + r.x1 : r.y0 + r.y1);
       m.ligacoes[m.ligacoes.length - 1]!.alinhamento = meio(d) > meio(k) ? 'fim' : 'inicio';
-    } else m.liga(chaveBanho, item.chave, 'banho');
+    } else {
+      m.liga(chaveBanho, item.chave, 'banho');
+      if (frente && c - profBanho > 0.05) q.rets.push(mapa(fa, fb, r4(vCloset + profBanho), c));
+    }
     ligar(item.chave, 'interna');
     return true;
   }
