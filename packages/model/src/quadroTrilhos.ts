@@ -273,23 +273,15 @@ export function proximoQuadroQueComporta(
   trilhos: readonly TrilhoQuadro[] = trilhosDoQuadro(p, c),
 ): ProximoQuadroTamanho | null {
   const atual = dimensoesBasicasDoQuadro(p, c);
-  const inicio = MODULOS_DIN.findIndex((n) => n >= atual.modulosDIN);
-  const candidatos = inicio >= 0 ? MODULOS_DIN.slice(inicio) : [...MODULOS_DIN].reverse();
+  // "Aumentar para o próximo" é sempre o tamanho SEGUINTE da tabela (nunca devolve o tamanho atual e diz que aumentou):
+  // procura a partir do primeiro tamanho típico maior que o atual que comporte os trilhos existentes.
+  const inicio = MODULOS_DIN.findIndex((n) => n > atual.modulosDIN);
+  const candidatos = inicio >= 0 ? MODULOS_DIN.slice(inicio) : [];
   for (const n of candidatos) {
     const tip = dimensoesTipicasQuadro(n, atual.montagem);
-    if (n === atual.modulosDIN && currentCabe(trilhos, { L: atual.L, A: atual.A })) {
-      return { modulosDIN: n, L: atual.L, A: atual.A, P: atual.P, montagem: atual.montagem };
+    if (currentCabe(trilhos, { L: tip.L, A: tip.A })) {
+      return { modulosDIN: n, L: tip.L, A: tip.A, P: tip.P, montagem: atual.montagem };
     }
-    if (n > atual.modulosDIN || (n === atual.modulosDIN && !currentCabe(trilhos, { L: atual.L, A: atual.A }))) {
-      if (currentCabe(trilhos, { L: tip.L, A: tip.A })) {
-        return { modulosDIN: n, L: tip.L, A: tip.A, P: tip.P, montagem: atual.montagem };
-      }
-    }
-  }
-  // Último recurso: maior quadro típico, mantendo as posições dos trilhos como estão.
-  const maior = dimensoesTipicasQuadro(54, atual.montagem);
-  if (currentCabe(trilhos, { L: maior.L, A: maior.A }) && atual.modulosDIN !== 54) {
-    return { modulosDIN: 54, L: maior.L, A: maior.A, P: maior.P, montagem: atual.montagem };
   }
   return null;
 }

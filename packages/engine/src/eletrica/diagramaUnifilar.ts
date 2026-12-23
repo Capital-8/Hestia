@@ -1,4 +1,4 @@
-import { consultarCircuitos, type Id, type Project, type TipoCircuito } from '@hestia/model';
+import { consultarCircuitos, isComponent, type Id, type ModuloQuadro, type Project, type TipoCircuito } from '@hestia/model';
 import { dimensionarProjeto, type SituacaoDimensionamento } from './dimensionamento.ts';
 import { montarQuadroDeCargas } from './quadroDeCargas.ts';
 
@@ -39,9 +39,9 @@ export interface AlimentacaoDoDiagramaUnifilar {
   tensoesV: number[];
   /** Disjuntor geral declarado na instância do quadro; `null` quando não há valor. */
   disjuntorGeralA: number | null;
-  /** A instância declara proteção diferencial (`dr` verdadeiro). */
+  /** Há proteção diferencial na montagem do quadro ou declarada na instância (`dr` verdadeiro). */
   dr: boolean;
-  /** A instância declara protetor contra surto (`dps` verdadeiro). */
+  /** Há protetor contra surto na montagem do quadro ou declarado na instância (`dps` verdadeiro). */
   dps: boolean;
 }
 
@@ -81,6 +81,21 @@ function valoresDoQuadro(p: Project, quadroId: Id | null): Record<string, number
   return e?.kind === 'component' ? (e.values ?? {}) : {};
 }
 
+/** Módulos da montagem do quadro: é a montagem que diz o geral, os diferenciais e o surto que existem na placa. */
+function modulosDoQuadro(p: Project, quadroId: Id | null): readonly ModuloQuadro[] {
+  if (quadroId === null) return [];
+  const e = p.elements[quadroId];
+  return isComponent(e) && Array.isArray(e.modulos) ? e.modulos : [];
+}
+
+const TIPOS_GERAL = new Set(['GERAL', 'CAIXA_MOLDADA']);
+const TIPOS_DR = new Set(['DR2P', 'DR4P']);
+
+function geralDosModulos(modulos: readonly ModuloQuadro[]): number | null {
+  const g = modulos.find((m) => TIPOS_GERAL.has(m.tipo));
+  return g && Number.isFinite(g.corrente) && g.corrente > 0 ? g.corrente : null;
+}
+
 /**
  * Diagrama unifilar de um quadro (`quadroId`) ou do quadro virtual "Sem quadro" (`null`). Só lê: não altera o projeto e
  * não lança. Circuito com quadro inexistente conta em "Sem quadro", como no quadro de cargas.
@@ -106,6 +121,7 @@ export function montarDiagramaUnifilar(p: Project, quadroId: Id | null): Diagram
     };
   });
   const valores = valoresDoQuadro(p, quadroId);
+  const modulos = modulosDoQuadro(p, quadroId);
   const tensoesV = [...new Set(circuitos.map((c) => c.tensaoV))];
   if (tensoesV.length === 0) {
     const tensao = numeroDeclarado(valores, CHAVES_TENSAO);
@@ -117,9 +133,9 @@ export function montarDiagramaUnifilar(p: Project, quadroId: Id | null): Diagram
     posicoes: quadro.posicoes,
     alimentacao: {
       tensoesV,
-      disjuntorGeralA: numeroDeclarado(valores, CHAVES_GERAL),
-      dr: declarado(valores, CHAVES_DR),
-      dps: declarado(valores, CHAVES_DPS),
+      disjuntorGeralA: geralDosModulos(modulos) ?? numeroDeclarado(valores, CHAVES_GERAL),
+      dr: modulos.some((m) => TIPOS_DR.has(m.tipo)) || declarado(valores, CHAVES_DR),
+      dps: modulos.some((m) => m.tipo === 'DPS') || declarado(valores, CHAVES_DPS),
     },
     circuitos,
     totalVA: quadro.totalVA,

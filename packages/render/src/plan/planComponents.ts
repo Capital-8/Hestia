@@ -372,6 +372,7 @@ export function componentsPlanOps(
   detalhe: DetalhePlanta = 'medium',
   aramado = false,
   tubo: OpcoesTubo = {},
+  obstaculosExternos: readonly CaixaRotulo[] = [],
 ): { fills: FillOp[]; strokes: StrokeOp[]; labels: LabelOp[] } {
   const fills: FillOp[] = [];
   const aereos: FillOp[] = [];
@@ -380,7 +381,7 @@ export function componentsPlanOps(
   // Etiquetas MEP (ficha F8): ligadas, vão para `etq` e a colisão as resolve no fim. Desligadas, o caminho é o de sempre.
   const ligadas = tubo.etiquetas !== undefined && algumaEtiquetaLigada(tubo.etiquetas) && tubo.escala !== undefined;
   const etq: EtiquetaMep[] = [];
-  const obstaculos: CaixaRotulo[] = [];
+  const obstaculos: CaixaRotulo[] = [...obstaculosExternos];
   const sistemas = ligadas && tubo.etiquetas?.tuboSistema ? sistemaPorElemento(p) : undefined;
   const zNivel = levelElevation(p, levelId);
   // Legenda numerada única: o mesmo número vale para a chamada na planta, a legenda e o quantitativo (placas inclusas).

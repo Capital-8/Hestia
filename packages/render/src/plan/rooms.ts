@@ -254,6 +254,8 @@ export function roomOps(
   paint: PlanPaint,
   hideLabelRoomId?: Id,
   lang: Lang = 'pt',
+  /** Ambientes fora do desenho normal (meio-tom) que ainda devem mostrar o rótulo do nome na planta. */
+  rotularOcultos?: ReadonlySet<Id>,
 ): FloorOps {
   const out = empty();
   const fillBase = dark ? theme.bg : '#ffffff';
@@ -263,9 +265,13 @@ export function roomOps(
   const paredes = segmentosDeParede(p, levelId);
   const colocados: RetanguloModelo[] = [];
   for (const r of ambientesDoNivel(p, levelId)) {
-    if (!r.polygon || hidden?.has(r.roomId)) continue;
-    const color = surfaceColor(ROOM_DEFAULT, fillBase, dark ? 0.6 : 0.78, paint);
-    out.fills.push({ polygons: [r.polygon], color, alpha: 0.7 });
+    if (!r.polygon) continue;
+    const oculto = hidden?.has(r.roomId) === true;
+    if (oculto && !rotularOcultos?.has(r.roomId)) continue;
+    if (!oculto) {
+      const color = surfaceColor(ROOM_DEFAULT, fillBase, dark ? 0.6 : 0.78, paint);
+      out.fills.push({ polygons: [r.polygon], color, alpha: 0.7 });
+    }
     if (r.roomId === hideLabelRoomId) continue;
     const room = p.elements[r.roomId];
     const at = room?.kind === 'room' && room.labelPosition ? room.labelPosition : roomLabelAt(r);
@@ -308,7 +314,7 @@ export function roomOps(
         if (lines[1]) out.labels.push({ at: labelAt, text: lines[1], ...rotation, ...style, papel: { escala: scale, fontMm: sizes.infoMm, desvio: { mm: secondDy, uy: 1 } }, tone: 'info' });
       }
     }
-    if (room?.kind === 'room') {
+    if (!oculto && room?.kind === 'room') {
       const classe = classePisoAntiderrapanteDe(room);
       if (classe !== undefined) {
         const simboloAt = room.labelPosition ?? at ?? room.point;
@@ -321,7 +327,7 @@ export function roomOps(
       }
     }
     // Rótulo fora do ambiente: chamada reta até o ponto de referência (o rótulo é compartilhado por todas as vistas).
-    if (room?.kind === 'room' && room.labelPosition && r.polygon && !pointInPolygon(room.labelPosition, r.polygon)) {
+    if (!oculto && room?.kind === 'room' && room.labelPosition && r.polygon && !pointInPolygon(room.labelPosition, r.polygon)) {
       const anchor = room.referencePoint ?? roomLabelAt(r);
       if (anchor) out.strokes.push({ pts: [room.labelPosition, anchor], closed: false, widthPx: 1, papel: { mm: penOuMm(paint, 'dim', 0.13), escala: scale }, color: theme.ink, alpha: 0.95 });
     }
