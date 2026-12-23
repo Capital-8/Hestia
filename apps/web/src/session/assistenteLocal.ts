@@ -58,9 +58,14 @@ export function enderecoLocalAssistente(
   return hostLocalAssistente(loc.hostname ?? '');
 }
 
-/** Armazenamento desta aba: sobrevive à recarga e some ao fechar a aba. */
+/**
+ * Onde o código fica guardado. No programa instalado, no armazenamento do próprio app: o assistente tem o código
+ * gravado na configuração dele, então precisa continuar valendo depois de fechar e abrir o programa (só "Desligar"
+ * apaga). No navegador, só nesta aba: sobrevive à recarga e some ao fechar a aba.
+ */
 export function armazenamentoSessao(): AssistenteStorage | null {
   try {
+    if (emAppInstaladoAssistente() && typeof window !== 'undefined' && window.localStorage) return window.localStorage;
     if (typeof window !== 'undefined' && window.sessionStorage) return window.sessionStorage;
     if (typeof sessionStorage !== 'undefined') return sessionStorage;
   } catch {
