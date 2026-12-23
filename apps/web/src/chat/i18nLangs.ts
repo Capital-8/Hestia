@@ -37,7 +37,7 @@ export const EN: ChatStrings = {
   sessionsLabel: 'Conversations for this project',
   newSessionOption: 'New conversation',
   newSessionButton: 'New conversation',
-  newSessionEmptyHint: 'This conversation is still empty',
+  newSessionEmptyHint: 'You have no messages in this conversation yet',
   newSessionHint: 'Start a new conversation in this project (the current one is saved)',
 
   confirmBeforeApply: 'Confirm before applying',
@@ -169,7 +169,7 @@ export const ES: ChatStrings = {
   sessionsLabel: 'Conversaciones de este proyecto',
   newSessionOption: 'Nueva conversación',
   newSessionButton: 'Nueva conversación',
-  newSessionEmptyHint: 'Esta conversación aún está vacía',
+  newSessionEmptyHint: 'Todavía no hay mensajes suyos en esta conversación',
   newSessionHint: 'Iniciar una nueva conversación en este proyecto (la actual queda guardada)',
 
   confirmBeforeApply: 'Confirmar antes de aplicar',

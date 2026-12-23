@@ -235,7 +235,7 @@ export function ChatPanel(): ReactElement {
       )}
 
       {conectado && info && !info.configured && (
-        <div role="status" className="chat-aviso">
+        <div role="status" className={assistenteLigado ? 'chat-aviso chat-aviso-info' : 'chat-aviso'}>
           {assistenteLigado ? t('ia_assistente_sem_chave') : desktop ? s.notConfiguredBannerNative : s.notConfiguredBannerBridge}
         </div>
       )}

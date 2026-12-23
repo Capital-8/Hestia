@@ -1,6 +1,7 @@
 /** O que um lote de comandos vai fazer, em categorias que a tela traduz para o cartão de confirmação. */
 
 import type { ChatOpPedido, ChatPedidoDetalhe, ChatTipoPedido } from '../chat.ts';
+import type { JsonValue } from '../types.ts';
 
 const TIPOS: Readonly<Record<string, ChatTipoPedido>> = {
   Wall: 'parede', Opening: 'abertura', Floor: 'piso', Slab: 'laje', Roof: 'telhado', Ceiling: 'forro',
@@ -40,4 +41,77 @@ export function detalharComandos(commands: readonly unknown[]): ChatPedidoDetalh
     contagem.set(id, atual);
   }
   return { ...(nome ? { nome } : {}), itens: [...contagem.values()] };
+}
+
+/** Ações que criam uma coisa conhecida usando peças genéricas do catálogo. */
+const PECA_DA_ACAO: Readonly<Record<string, ChatTipoPedido>> = {
+  'ponto.criar': 'peca', 'aparelho.criar': 'aparelho', 'caixa.criar': 'caixa', 'tubo.criar': 'tubo',
+  'eletroduto.criar': 'eletroduto', 'duto.criar': 'duto', 'eletrocalha.criar': 'eletrocalha',
+};
+
+interface Elemento {
+  readonly id: string;
+  readonly kind: string;
+  readonly levelId?: string;
+  readonly label?: string;
+  readonly x: number;
+  readonly y: number;
+}
+
+export type Face = 'norte' | 'sul' | 'leste' | 'oeste';
+
+/** Lado do ambiente mais próximo em que a parede fica, pelo centro dos dois. */
+export function faceDaParede(parede: { x: number; y: number }, ambiente: { x: number; y: number }): Face {
+  const dx = parede.x - ambiente.x;
+  const dy = parede.y - ambiente.y;
+  if (Math.abs(dx) > Math.abs(dy)) return dx > 0 ? 'leste' : 'oeste';
+  return dy > 0 ? 'norte' : 'sul';
+}
+
+/** Leitura do projeto pelo mesmo registro de ações que o assistente usa. */
+export type ConsultaPedido = (kind: string, params: Readonly<Record<string, JsonValue>>) => Promise<unknown>;
+
+async function paredeEAmbiente(consultar: ConsultaPedido, paredeId: string): Promise<ChatPedidoDetalhe['lugar']> {
+  const bruto = await consultar('elementos.listar', { limit: 500 });
+  const itens = registro(bruto) && Array.isArray(bruto.items) ? (bruto.items as unknown as Elemento[]) : [];
+  const parede = itens.find((e) => e.id === paredeId);
+  if (!parede) return undefined;
+  const distancia = (e: Elemento): number => Math.hypot(e.x - parede.x, e.y - parede.y);
+  const ambiente = itens
+    .filter((e) => e.kind === 'room' && e.levelId === parede.levelId && distancia(e) < 15)
+    .sort((a, b) => distancia(a) - distancia(b))[0];
+  if (!ambiente?.label) return undefined;
+  return { ambiente: ambiente.label, parede: faceDaParede(parede, ambiente) };
+}
+
+async function nomeDoPavimento(consultar: ConsultaPedido, levelId: string): Promise<string | undefined> {
+  const bruto = await consultar('niveis.listar', {});
+  const niveis = registro(bruto) && Array.isArray(bruto.levels) ? bruto.levels : [];
+  const nivel: unknown = niveis.find((n: unknown) => registro(n) && n.id === levelId);
+  return registro(nivel) && typeof nivel.name === 'string' ? nivel.name : undefined;
+}
+
+export async function detalharPedido(
+  consultar: ConsultaPedido,
+  acao: string,
+  params: unknown,
+  commands: readonly unknown[],
+): Promise<ChatPedidoDetalhe> {
+  let detalhe = detalharComandos(commands);
+  const dados = registro(params) ? params : {};
+  const conhecida = PECA_DA_ACAO[acao];
+  if (conhecida) {
+    const ponto = dados.tipo === 'tomada' || dados.tipo === 'interruptor' || dados.tipo === 'luz' ? dados.tipo : null;
+    const tipo = acao === 'ponto.criar' && ponto ? ponto : conhecida;
+    detalhe = { ...detalhe, itens: detalhe.itens.map((i) => (i.op === 'criar' && i.tipo === 'peca' ? { ...i, tipo } : i)) };
+  }
+  // Onde fica é um complemento: se não der para descobrir, o cartão sai sem ele.
+  try {
+    const onde = typeof dados.paredeId === 'string' ? await paredeEAmbiente(consultar, dados.paredeId) : undefined;
+    const pavimento = typeof dados.levelId === 'string' ? await nomeDoPavimento(consultar, dados.levelId) : undefined;
+    const lugar = { ...onde, ...(pavimento ? { pavimento } : {}) };
+    return Object.keys(lugar).length > 0 ? { ...detalhe, lugar } : detalhe;
+  } catch {
+    return detalhe;
+  }
 }

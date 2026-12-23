@@ -494,3 +494,9 @@
 .chat-flutuante .chat-proposta {
   margin: 0;
 }
+
+/* Assistente local ligado sem chave é o normal, não um problema. */
+.chat-aviso.chat-aviso-info {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--sheet));
+}

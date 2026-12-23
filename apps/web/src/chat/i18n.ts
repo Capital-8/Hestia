@@ -179,7 +179,7 @@ const PT: ChatStrings = {
   sessionsLabel: 'Conversas deste projeto',
   newSessionOption: 'Nova conversa',
   newSessionButton: 'Nova conversa',
-  newSessionEmptyHint: 'Esta conversa ainda está vazia',
+  newSessionEmptyHint: 'Ainda não há mensagens suas nesta conversa',
   newSessionHint: 'Começar uma nova conversa neste projeto (a atual fica guardada)',
 
   confirmBeforeApply: 'Confirmar antes de aplicar',

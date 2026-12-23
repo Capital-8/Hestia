@@ -5,7 +5,7 @@
  */
 
 import type { ChatPedidoDetalhe } from '../chat.ts';
-import { detalharComandos } from './pedido.ts';
+import { detalharPedido } from './pedido.ts';
 import { normalizeCapture, type CaptureBBox, type CaptureCamera, type CaptureKind, type CaptureRequest, type CaptureResult } from '../capture.ts';
 import type { ChatCriticReport } from '../chat.ts';
 import { ActionError, type DescribedAction, type JsonValue } from '../types.ts';
@@ -208,7 +208,7 @@ async function executar(args: Args, portas: ChatToolPorts): Promise<ChatToolOutc
     } as unknown as JsonValue);
   }
   const contexto = portas.contexto;
-  if (contexto && !(await contexto.permitir({ title: id, summary: resumoDiff(diff), detalhe: detalharComandos(commands), ...(exclusaoEmMassa(commands) ? { forcar: true } : {}) }))) {
+  if (contexto && !(await contexto.permitir({ title: id, summary: resumoDiff(diff), detalhe: await detalharPedido(portas.query, id, parametros(args), commands), ...(exclusaoEmMassa(commands) ? { forcar: true } : {}) }))) {
     return saida('descartado pelo usuário', {
       ...base,
       dryRun: false,
