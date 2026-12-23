@@ -98,7 +98,8 @@ describe('pranchas 031: ocupação e junção de blocos', () => {
     // relação a espalhar cada vista solta (65,6% em 23 folhas).
     expect(media).toBeGreaterThan(0.58);
     expect(mediaAutomaticas).toBeGreaterThan(0.56);
-    expect(automaticas.length).toBeLessThanOrEqual(24);
+    // 25 desde que as tabelas de ferros e pesos de cada elemento passaram para a coluna à direita da folha.
+    expect(automaticas.length).toBeLessThanOrEqual(25);
 
     for (const s of folhas.filter((x) => x.number.startsWith('E-'))) conferirFolha(p, s);
   });
