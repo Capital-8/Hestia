@@ -81,9 +81,8 @@ export const CATALOGO_MODULOS_QUADRO: readonly ItemCatalogoModuloQuadro[] = [
   { id: 'contator', tipo: 'CONTATOR', polos: 3, correntePadrao: 32, curvaPadrao: 'C', polosOpcoes: [1, 2, 3, 4] },
   { id: 'rele-impulso', tipo: 'RELE_IMPULSO', polos: 1, correntePadrao: 16, curvaPadrao: 'C', polosOpcoes: [1, 2] },
   { id: 'tomada-din', tipo: 'TOMADA_DIN', polos: 1, correntePadrao: 16, curvaPadrao: 'C', polosOpcoes: [1, 2, 3, 4] },
+  // Tampa cega: peça única para vão vazio e reserva (projetos antigos com ESPACADOR ou TAMPA são a mesma peça).
   { id: 'cego', tipo: 'CEGO', polos: 1, correntePadrao: 16, curvaPadrao: 'C', polosOpcoes: [1, 2, 3, 4] },
-  { id: 'espacador', tipo: 'ESPACADOR', polos: 1, correntePadrao: 16, curvaPadrao: 'C', polosOpcoes: [1, 2, 3, 4] },
-  { id: 'tampa', tipo: 'TAMPA', polos: 1, correntePadrao: 16, curvaPadrao: 'C', polosOpcoes: [1, 2, 3, 4] },
   ...CATALOGO_MODULOS_QUADRO_POTENCIA,
 ];
 
@@ -647,14 +646,23 @@ const ORDEM_TIPO: Readonly<Record<string, number>> = {
   MEDIDOR: 18, VOLTIMETRO: 19, AMPERIMETRO: 20, SINALIZADOR: 21, TOMADA_DIN: 22, BORNE_PASSAGEM: 23, CEGO: 24, ESPACADOR: 25, TAMPA: 26,
 };
 
+/** A peça é a tampa cega? Inclui os tipos antigos de espaçador e tampa de fechamento. */
+export function ehTampaCega(tipo: string): boolean {
+  return tipo === 'CEGO' || tipo === 'ESPACADOR' || tipo === 'TAMPA';
+}
+
+/** Tipos oferecidos nos seletores: os tipos antigos de tampa continuam abrindo, mas não são mais oferecidos. */
+export const TIPOS_MODULO_QUADRO_OFERECIDOS: readonly TipoModuloQuadro[] = TIPOS_MODULO_QUADRO_TODOS.filter((t) => t !== 'ESPACADOR' && t !== 'TAMPA');
+
 /** Lista de materiais do quadro: módulos agrupados por tipo e corrente, em ordem estável. */
 export function materiaisDoQuadro(modulos: readonly ModuloQuadro[]): MaterialModuloQuadro[] {
   const mapa = new Map<string, MaterialModuloQuadro>();
   for (const m of modulos) {
-    const chave = `${m.tipo}|${m.corrente}`;
+    const tipo = ehTampaCega(m.tipo) ? 'CEGO' : m.tipo;
+    const chave = `${tipo}|${m.corrente}`;
     const linha = mapa.get(chave);
     if (linha) linha.quantidade += 1;
-    else mapa.set(chave, { tipo: m.tipo, corrente: m.corrente, quantidade: 1 });
+    else mapa.set(chave, { tipo, corrente: m.corrente, quantidade: 1 });
   }
   return [...mapa.values()].sort((a, b) => (ORDEM_TIPO[a.tipo] ?? 99) - (ORDEM_TIPO[b.tipo] ?? 99) || a.corrente - b.corrente);
 }

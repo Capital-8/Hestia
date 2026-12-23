@@ -56,7 +56,7 @@ describe('painel Montagem do quadro (2D + catálogo + auto-montagem)', () => {
     for (const texto of [
       'Montagem', 'Catálogo de módulos', 'Disjuntor 1P', 'Disjuntor 2P', 'Disjuntor 3P', 'DR 2P', 'DR 4P',
       'DPS 1P', 'DPS 2P', 'DPS 3P', 'DPS 4P', 'Geral', 'Interruptor seccionador', 'Contator', 'Relé de impulso',
-      'Tomada DIN', 'Bloco cego / reserva', 'Vista frontal do interior', 'Barramentos N e PE', 'Barramento pente (cobre)',
+      'Tomada DIN', 'Tampa cega', 'Vista frontal do interior', 'Barramentos N e PE', 'Barramento pente (cobre)',
       'Auto-montagem pelos circuitos', 'Mostrar resumo', 'Validações da montagem', 'Lista de materiais do quadro',
       'C1 Luz', 'Geral · 63 A', 'Alavanca ligada', 'Curva', 'Etiqueta',
     ]) {

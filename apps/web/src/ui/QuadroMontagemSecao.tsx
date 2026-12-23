@@ -7,7 +7,7 @@ import {
   FORMATOS_FUSIVEL,
   FUNCOES_BORNE,
   TAMANHOS_CARCACA,
-  TIPOS_MODULO_QUADRO_TODOS,
+  TIPOS_MODULO_QUADRO_OFERECIDOS,
   capacidadeFisicaDoQuadro,
   capacidadeInterrupcaoPadraoKa,
   conferirCapacidadeGeometricaQuadro,
@@ -74,7 +74,7 @@ interface Props {
   onAlternarInterior: () => void;
 }
 
-const TIPOS: readonly TipoModuloQuadro[] = TIPOS_MODULO_QUADRO_TODOS;
+const TIPOS: readonly TipoModuloQuadro[] = TIPOS_MODULO_QUADRO_OFERECIDOS;
 
 export function QuadroMontagemSecao({ projeto: p, componente, mostrarInterior, onAlternarInterior }: Props): ReactElement {
   const { t } = useT();

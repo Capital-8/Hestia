@@ -3,7 +3,7 @@ import {
   ANGULO_PORTA_QUADRO_MAX,
   ID_QUADRO_ELETRICO,
   MODULOS_DIN,
-  TIPOS_MODULO_QUADRO_TODOS,
+  TIPOS_MODULO_QUADRO_OFERECIDOS,
   colisaoDaPortaDoQuadro,
   correntesDoTipoModulo,
   correntePadraoDoTipo,
@@ -38,7 +38,7 @@ interface Props {
   components: readonly Component[];
 }
 
-const TIPOS: readonly TipoModuloQuadro[] = TIPOS_MODULO_QUADRO_TODOS;
+const TIPOS: readonly TipoModuloQuadro[] = TIPOS_MODULO_QUADRO_OFERECIDOS;
 const SESSAO_PORTA = { chave: 'quadro-porta-angulo' } as const;
 
 function proximoId(modulos: readonly ModuloQuadro[]): string {
