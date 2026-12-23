@@ -265,6 +265,15 @@ export class Montagem3dProgressiva {
     this.soFatias = this.todosProntos() !== null;
     if (this.soFatias) this.lote = 1;
     if (this.worker && !this.soFatias) this.worker.iniciar(p);
+    // Se houver gesto ativo de câmera no início (ex.: pré-aquecimento disparado com o usuário dando pan/zoom), adia a 1ª fatia.
+    if (this.emGesto()) {
+      this.agendar(() => this.esperarGesto(() => {
+        if (geracao !== this.geracao) return;
+        this.fatia(geracao);
+        if (this.worker && !this.soFatias && this.pendentes.length > 0) this.bombear(geracao);
+      }));
+      return;
+    }
     // Primeira fatia na hora: com worker, só o visível (o primeiro quadro mostra o pavimento ativo).
     this.fatia(geracao);
     if (this.worker && !this.soFatias && this.pendentes.length > 0) this.bombear(geracao);

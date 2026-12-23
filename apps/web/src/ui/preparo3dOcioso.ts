@@ -37,7 +37,7 @@ export interface OpcoesAgendaPreparo3d {
   /** Confere na hora de executar (a pessoa pode ter aberto o 3D ou apagado o projeto). */
   pode: () => boolean;
   iniciar: () => void;
-  /** Pausa nas edições antes de pedir o tempo ocioso (padrão 1500 ms). */
+  /** Pausa nas edições antes de pedir o tempo ocioso (padrão 2500 ms). */
   atrasoMs?: number;
   /** Agendador ocioso injetável (teste); o padrão é `agendarOciosoPadrao`. */
   agendarOcioso?: (tarefa: () => void) => () => void;
@@ -53,7 +53,7 @@ export interface OpcoesAgendaPreparo3d {
  */
 export function criarAgendaPreparo3d(opcoes: OpcoesAgendaPreparo3d): AgendaPreparo3d {
   const agendarOcioso = opcoes.agendarOcioso ?? agendarOciosoPadrao;
-  const atrasoMs = opcoes.atrasoMs ?? 1500;
+  const atrasoMs = opcoes.atrasoMs ?? 2500;
   const esperaOcupadoMs = opcoes.esperaOcupadoMs ?? 200;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let cancelarOcioso: (() => void) | null = null;
