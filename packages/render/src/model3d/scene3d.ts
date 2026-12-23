@@ -12,7 +12,7 @@ import { caixasEPrismasDaAbertura, montarAbertura, montarAberturaDoModelo } from
 import { materialNoProjeto } from './glassAppearance.ts';
 import { arestasDaSilhuetaDeCaixas } from './silhuetaCaixas3d.ts';
 import { arestasDosLotes, genericosAcimaDoOrcamento, geometriaDoLote, juntarLotes, loteDeGeometria } from './lotesMalha3d.ts';
-import { SombrasDaCena, SOMBRA_MAX_TRIANGULOS, prepararSombraDoQuadro, type FaixaDeSombra } from './sombras3d.ts';
+import { SombrasDaCena, SOMBRA_MAX_TRIANGULOS, prepararSombraDoQuadro, SOMBRA_INTENSIDADE, SOMBRA_OPACIDADE_CHAO, type FaixaDeSombra } from './sombras3d.ts';
 import { LotesPorFaixa, type Faixa3D } from './faixas3d.ts';
 import { BITS_PROFUNDIDADE, diagnosticarOrigem, diagnosticarProfundidade, type DiagnosticoOrigem, type DiagnosticoProfundidade } from './precisao3d.ts';
 import { buildEaveSolids } from './eaveSolids.ts';
@@ -470,21 +470,23 @@ export class ModelScene {
     this.scene.add(this.armaduras.grupo);
     // Gancho de quadro do three (antes da lista de desenho e antes do passe de sombra): é onde o orçamento de sombra e o
     // enquadramento do sol acontecem, com a câmera do quadro. Sem ele, a vista teria de chamar a cena a cada rAF.
-    this.scene.onBeforeRender = (renderer) => this.antesDeDesenhar(renderer as unknown as RendererDeQuadro);
+    this.scene.onBeforeRender = (renderer, _cena, camera) => this.antesDeDesenhar(renderer as unknown as RendererDeQuadro, camera);
     const hemi = new THREE.HemisphereLight(0xf4f7fb, 0xb9b2a4, 1.25);
     hemi.position.set(0, 0, 1);
     this.scene.add(hemi);
     this.sun.position.set(14, -10, 22);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
+    // O viés é recalculado pelo tamanho do texel a cada enquadramento (`viesDaSombra`); estes valem até o primeiro.
     this.sun.shadow.bias = -0.00025;
     this.sun.shadow.normalBias = 0.004;
+    this.sun.shadow.intensity = SOMBRA_INTENSIDADE;
     this.scene.add(this.sun);
     this.scene.add(this.sun.target);
     // Chão só com sombra: sem cor, o que está abaixo do nível 0 fica visível; a grade continua.
     this.ground = new THREE.Mesh(
       new THREE.PlaneGeometry(400, 400),
-      new THREE.ShadowMaterial({ color: 0x000000, opacity: 0.22, transparent: true, depthWrite: false }),
+      new THREE.ShadowMaterial({ color: 0x000000, opacity: SOMBRA_OPACIDADE_CHAO, transparent: true, depthWrite: false }),
     );
     this.ground.position.z = -0.03;
     this.ground.receiveShadow = true;
@@ -1675,7 +1677,7 @@ export class ModelScene {
    * quando o mapa de sombra vai ser refeito, aplica o orçamento de triângulos por faixa e enquadra a câmera do sol na
    * caixa das faixas escolhidas. Fora disso é só uma leitura de dois campos — nada muda com a câmera ou o realce.
    */
-  private antesDeDesenhar(renderer: RendererDeQuadro): void {
+  private antesDeDesenhar(renderer: RendererDeQuadro, camera: THREE.Camera): void {
     this.layoutNiveis();
     this.atualizarNevoa();
     this.eixosOrigem.atualizar(this.orbit.camera, renderer.getSize?.(this.tamanhoTela).y ?? 800);
@@ -1692,10 +1694,11 @@ export class ModelScene {
       sol: this.sun,
       alvo: this.orbit.target,
       direcao: this.direcaoSol,
-      camera: this.orbit.camera,
+      camera,
       distancia: this.orbit.distance,
       teto: this.sombraMaxTriangulos,
       tamanhoTela: this.tamanhoTela,
+      receptores: this.boxCache,
     });
   }
 

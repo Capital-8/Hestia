@@ -7,7 +7,13 @@ import {
   SombraSobDemanda,
   SombrasDaCena,
   aplicarSombra,
+  recorteDoVolume,
+  recorteParaOMapa,
+  recorteVencido,
+  recorteVisivel,
+  viesDaSombra,
   enquadrarSombra,
+  prepararSombraDoQuadro,
   orcamentoDeSombra,
   tamanhoDoMapaDeSombra,
   volumeDeSombra,
@@ -173,6 +179,15 @@ describe('enquadramento da câmera do sol: volume de sombra em vez do cubo da di
     expect(s.target.position.distanceTo(volume.getCenter(new THREE.Vector3()))).toBeLessThan(1e-9);
   });
 
+  it('atualiza as matrizes do sol e do alvo: o passe de sombra do mesmo quadro usa a posição nova', () => {
+    const s = sol();
+    s.position.set(14, -10, 22);
+    s.updateMatrixWorld();
+    enquadrarSombra(s, predioAlto(), sunDirection(30, 60));
+    expect(new THREE.Vector3().setFromMatrixPosition(s.matrixWorld).distanceTo(s.position)).toBeLessThan(1e-9);
+    expect(new THREE.Vector3().setFromMatrixPosition(s.target.matrixWorld).distanceTo(s.target.position)).toBeLessThan(1e-9);
+  });
+
   it('caixa vazia não mexe na câmera', () => {
     const s = sol();
     const antes = s.shadow.camera.left;
@@ -185,6 +200,59 @@ describe('enquadramento da câmera do sol: volume de sombra em vez do cubo da di
     const grande = enquadrarSombra(sol(), new THREE.Box3(new THREE.Vector3(-18, -26, 0), new THREE.Vector3(18, 26, 180)), dir)!;
     const pequena = enquadrarSombra(sol(), new THREE.Box3(new THREE.Vector3(-18, -26, 0), new THREE.Vector3(18, 26, 60)), dir)!;
     expect(pequena.texelM).toBeLessThan(grande.texelM);
+  });
+});
+
+describe('volume de sombra: o deslocamento não se acumula', () => {
+  it('cada canto desce ao chão uma vez só', () => {
+    const caixa = new THREE.Box3(new THREE.Vector3(0, 0, 2), new THREE.Vector3(1, 1, 3));
+    const dir = new THREE.Vector3(1, -1, 1).normalize();
+    const v = volumeDeSombra(caixa, dir);
+    expect(v.min.x).toBeCloseTo(-3, 9);
+    expect(v.max.y).toBeCloseTo(4, 9);
+    expect(v.max.x).toBeCloseTo(1, 9);
+    expect(v.min.y).toBeCloseTo(0, 9);
+  });
+});
+
+describe('recorte do mapa pelo que a câmera vê e viés pelo texel', () => {
+  const dir = sunDirection(324.46, 51.97);
+  const modelo = new THREE.Box3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(20, 0.3, 6));
+  const camera = (distancia: number): THREE.PerspectiveCamera => {
+    const c = new THREE.PerspectiveCamera(45, 1.4, 0.01, 2000);
+    c.up.set(0, 0, 1);
+    c.position.set(10, -distancia, 3);
+    c.lookAt(10, 0, 3);
+    return c;
+  };
+
+  it('perto da fachada o recorte é bem menor que o volume inteiro; de longe fica o volume inteiro', () => {
+    const inteiro = recorteDoVolume(modelo, dir);
+    const perto = recorteParaOMapa(recorteVisivel(camera(1), [modelo], dir), inteiro)!;
+    expect(perto.u1 - perto.u0).toBeLessThan((inteiro.u1 - inteiro.u0) / 4);
+    expect(recorteParaOMapa(recorteVisivel(camera(200), [modelo], dir), inteiro)).toBeNull();
+  });
+
+  it('o mapa só vence quando a câmera sai dele ou aproxima o bastante', () => {
+    const inteiro = recorteDoVolume(modelo, dir);
+    const visivel = recorteVisivel(camera(2), [modelo], dir);
+    const atual = recorteParaOMapa(visivel, inteiro);
+    expect(recorteVencido(atual, visivel, inteiro)).toBe(false);
+    expect(recorteVencido(atual, recorteVisivel(camera(40), [modelo], dir), inteiro)).toBe(true);
+    expect(recorteVencido(null, recorteVisivel(camera(1), [modelo], dir), inteiro)).toBe(true);
+  });
+
+  it('nada visível não recorta', () => {
+    const c = camera(2);
+    c.lookAt(10, -50, 3);
+    expect(recorteVisivel(c, [modelo], dir)).toBeNull();
+  });
+
+  it('o viés acompanha o texel, com piso e teto', () => {
+    expect(viesDaSombra(0.002, 7).normalBias).toBeCloseTo(0.003, 9);
+    expect(viesDaSombra(1e-6, 7).normalBias).toBe(0.0003);
+    expect(viesDaSombra(1, 7).normalBias).toBe(0.05);
+    expect(viesDaSombra(0.002, 7).bias).toBeLessThan(0);
   });
 });
 
@@ -272,6 +340,43 @@ describe('SombrasDaCena: prepara o passe só quando o mapa vai ser refeito', () 
     // Afastou muito: o mesmo volume precisa de menos texels.
     expect(sombras.resolucaoIdeal(sol, 0.5)).toBe(512);
     expect(sombras.resolucaoIdeal(sol, null)).toBeNull();
+  });
+});
+
+describe('recorte e gesto de câmera', () => {
+  it('em movimento usa o volume inteiro uma vez; parada, aperta o recorte', () => {
+    const sombras = new SombrasDaCena();
+    const receptores = new THREE.Box3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(20, 0.3, 6));
+    const faixas = [{ caixa: receptores, triangulos: 10, alvos: [] }];
+    const sol = new THREE.DirectionalLight();
+    const camera = new THREE.PerspectiveCamera(45, 1.4, 0.01, 2000);
+    camera.up.set(0, 0, 1);
+    const olhar = (x: number): void => {
+      camera.position.set(x, -1, 3);
+      camera.lookAt(x, 0, 3);
+    };
+    const r = { ...renderer(), getSize: (v: THREE.Vector2) => v.set(1400, 1000) };
+    const quadro = (adiar: boolean): boolean => {
+      r.shadowMap.needsUpdate = false;
+      sombras.sobDemanda.aplicar(r, adiar);
+      prepararSombraDoQuadro({
+        renderer: r, sombras, faixas, sol, camera, receptores, alvo: new THREE.Vector3(), direcao: sunDirection(324.46, 51.97),
+        distancia: 1, teto: SOMBRA_MAX_TRIANGULOS, tamanhoTela: new THREE.Vector2(),
+      });
+      return r.shadowMap.needsUpdate;
+    };
+    olhar(3);
+    expect(quadro(false)).toBe(true);
+    expect(sombras.recortado).toBe(true);
+    olhar(15);
+    expect(quadro(true)).toBe(true);
+    expect(sombras.recortado).toBe(false);
+    olhar(10);
+    expect(quadro(true)).toBe(false);
+    expect(sombras.sobDemanda.sujo).toBe(true);
+    expect(quadro(false)).toBe(true);
+    expect(sombras.recortado).toBe(true);
+    expect(quadro(false)).toBe(false);
   });
 });
 
