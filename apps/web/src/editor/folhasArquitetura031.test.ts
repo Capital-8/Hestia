@@ -196,7 +196,8 @@ describe('folhas de arquitetura A-00 a A-08 (revisão)', () => {
     const { list } = doDesenho('A-02');
     const g = list.groups[0]!;
     const hachuras = g.paths.filter((p) => p.role === 'hatch');
-    expect(hachuras.length).toBeGreaterThan(1000);
+    // 933 depois de a laje de concreto deixar de ter padrão de superfície na planta.
+    expect(hachuras.length).toBe(933);
     // A folha desenha a superfície dos pisos do exemplo com o padrão de material e a espessura de papel da escala.
     const plano = planOf(p, 'lv_0');
     const tons = tonsDaDisciplinaNoDesenho(p, plano.discipline, plano);

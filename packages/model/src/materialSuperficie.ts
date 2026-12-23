@@ -23,7 +23,6 @@ type FamiliaSuperficie =
   | 'fiadas'
   | 'pedra'
   | 'telha'
-  | 'concreto'
   | 'grama'
   | 'terra'
   | 'brita'
@@ -46,7 +45,6 @@ const PEDRA: RegraSuperficie = { familia: 'pedra', padrao: 'stone', tamanho: { l
 const TELHA_CERAMICA: RegraSuperficie = { familia: 'telha', padrao: 'exposedBrick', tamanho: { larguraM: 0.4, alturaM: 0.3 } };
 const TELHA_FIBRO: RegraSuperficie = { familia: 'telha', padrao: 'diagonal', tamanho: { larguraM: 0.4, alturaM: 0.3 } };
 const TELHA_METAL: RegraSuperficie = { familia: 'telha', padrao: 'horizontal', tamanho: { larguraM: 0.4, alturaM: 0.3 } };
-const CONCRETO: RegraSuperficie = { familia: 'concreto', padrao: 'concrete', tamanho: { larguraM: 1, alturaM: 1 } };
 const GRAMA: RegraSuperficie = { familia: 'grama', padrao: 'grass', tamanho: { larguraM: 1, alturaM: 1 } };
 const TERRA: RegraSuperficie = { familia: 'terra', padrao: 'earth', tamanho: { larguraM: 1, alturaM: 1 } };
 const BRITA: RegraSuperficie = { familia: 'brita', padrao: 'gravel', tamanho: { larguraM: 1, alturaM: 1 } };
@@ -89,6 +87,7 @@ const PEDRA_IDS: ReadonlySet<string> = new Set([
   'mat_pedra', 'mat_quartzo_branco', 'mat_marmore_carrara', 'mat_granito_sao_gabriel', 'mat_pedra_fachada',
 ]);
 
+/** Concreto (e argamassa): sem padrão de superfície; o desenho de concreto fica só no corte. */
 const CONCRETO_IDS: ReadonlySet<string> = new Set([
   'mat_concreto', 'mat_concreto_armado', 'mat_concreto_aparente', 'comp_concreto',
 ]);
@@ -113,7 +112,7 @@ function regraPorCategoria(categoria: string | undefined): RegraSuperficie | und
   if (c === 'brick' || c === 'tijolo' || c === 'alvenaria' || c === 'masonry') return FIADAS_TIJOLO;
   if (c === 'block' || c === 'bloco' || c === 'cmu') return FIADAS_BLOCO;
   if (c === 'ceramic' || c === 'ceramica' || c === 'ceramicapolida' || c === 'ceramica_polida' || c === 'porcelain' || c === 'porcelanato' || c === 'tile' || c === 'azulejo') return GRADE;
-  if (c === 'concrete' || c === 'concreto') return CONCRETO;
+  if (c === 'concrete' || c === 'concreto') return LISA;
   if (c === 'roof_tile' || c === 'telha' || c === 'telhado') return TELHA_CERAMICA;
   if (c === 'grass' || c === 'grama' || c === 'vegetacao') return GRAMA;
   if (c === 'earth' || c === 'soil' || c === 'terra' || c === 'solo') return TERRA;
@@ -136,7 +135,7 @@ function regraPorId(id: string): RegraSuperficie {
   if (TIJOLO_IDS.has(id)) return FIADAS_TIJOLO;
   if (BLOCO_IDS.has(id)) return FIADAS_BLOCO;
   if (PEDRA_IDS.has(id)) return PEDRA;
-  if (CONCRETO_IDS.has(id)) return CONCRETO;
+  if (CONCRETO_IDS.has(id)) return LISA;
   if (GRAMA_IDS.has(id)) return GRAMA;
   if (TERRA_IDS.has(id)) return TERRA;
   if (BRITA_IDS.has(id)) return BRITA;
@@ -187,7 +186,8 @@ const cache = new WeakMap<Material, CacheSuperficie>();
  * Decisão ÚNICA do padrão de superfície quando o usuário não escolheu um em `graficos.superficie`. Nunca lê nem
  * devolve a hachura de corte (`Material.hatch`): usa a tabela dos materiais do programa por categoria/id e, para
  * projeto já salvo sem blocos, deriva os mesmos valores na leitura (sem migrar nem gravar). Material desconhecido do
- * usuário é liso (`none`). O tamanho real vem junto para o desenho em escala real. Cache O(1) por material (WeakMap)
+ * usuário é liso (`none`), assim como concreto e argamassa. O tamanho real vem junto para o desenho em escala real.
+ * Cache O(1) por material (WeakMap)
  * evita refazer a decisão a cada redesenho.
  */
 export function superficiePadraoDoMaterial(material: Material): PadraoSuperficie {

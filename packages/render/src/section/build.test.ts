@@ -61,12 +61,12 @@ describe('desenho do corte com escada', () => {
     expect(draw.strokes.some((s) => s.closed && s.widthPx === 2.1 && s.papel?.mm === 0.35 && s.color === LIGHT.ink)).toBe(true);
   });
 
-  it('a elevação mostra a estrutura da escada como um contorno único além do plano, com a superfície do material e sem linha entre degraus', () => {
+  it('a elevação mostra a estrutura da escada como um contorno único além do plano, sem hachura de concreto e sem linha entre degraus', () => {
     const draw = buildSectionDrawList(input({ a: v(-1, -3), b: v(6, -3), depth: 6 }));
-    // Superfície vista (além do plano) usa a decisão de superfície do material (concreto -> padrão concreto), não a hachura de corte do tipo.
+    // Superfície vista (além do plano) usa a decisão de superfície do material: concreto não tem padrão de superfície.
     const hatched = draw.fills.filter((f) => f.hatch);
-    expect(hatched).toHaveLength(1);
-    expect(hatched[0]!.hatch?.kind).toBe('concrete');
+    expect(hatched).toHaveLength(0);
+    expect(draw.fills.length).toBeGreaterThan(0);
     // Os 15 degraus formam um só sólido: um preenchimento e um contorno fino fechado (o perfil dentado), sem linha vertical entre degraus.
     // (o peso varia com a proximidade, então "fino" é tudo abaixo da silhueta de 2,2 px)
     const thin = draw.strokes.filter((s) => s.closed && s.widthPx < 2.2);

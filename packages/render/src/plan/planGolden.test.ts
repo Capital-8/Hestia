@@ -159,7 +159,7 @@ describe('golden da planta padrão (caracterização do código de 2026-11-20)',
     expect(resumoOps(buildPlanGeometry(entrada(projetoAtual(), 'lv_0')))).toEqual({
       fills: 6,
       fillsContorno: 1,
-      fillsComHachura: 3,
+      fillsComHachura: 2, // laje de concreto não tem padrão de superfície
       strokes: 16,
       strokesFechados: 10,
       labels: 2,
@@ -174,7 +174,7 @@ describe('golden da planta padrão (caracterização do código de 2026-11-20)',
     expect(resumoOps(buildPlanGeometry(entrada(projetoAtual(), 'lv_1')))).toEqual({
       fills: 5,
       fillsContorno: 1,
-      fillsComHachura: 3,
+      fillsComHachura: 2, // laje de concreto não tem padrão de superfície
       strokes: 12,
       strokesFechados: 12,
       labels: 0,
