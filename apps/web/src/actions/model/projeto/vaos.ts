@@ -6,7 +6,7 @@
 import type { Vec2 } from '@hestia/model';
 
 /** Maior trecho de viga sem apoio (m). */
-export const VAO_MAXIMO = 5.5;
+export const VAO_MAXIMO = 6.5;
 const TOL = 0.2;
 
 export interface Segmento {
@@ -54,13 +54,21 @@ export function trechosSoltos(viga: Segmento, paredes: readonly Segmento[], pila
 }
 
 /** Onde pôr pilares para nenhum trecho solto passar do limite. */
-export function pilaresNoVao(viga: Segmento, paredes: readonly Segmento[], pilares: readonly Vec2[]): Vec2[] {
+export function pilaresNoVao(viga: Segmento, paredes: readonly Segmento[], pilares: readonly Vec2[], serve: (q: Vec2) => boolean = () => true): Vec2[] {
   const L = Math.hypot(viga.b.x - viga.a.x, viga.b.y - viga.a.y);
   return trechosSoltos(viga, paredes, pilares).flatMap(([s, t]) => {
     const n = Math.ceil((t - s) / VAO_MAXIMO - 1e-6);
+    const parte = (t - s) / n;
+    const em = (d: number): Vec2 => ({ x: viga.a.x + ((viga.b.x - viga.a.x) * d) / L, y: viga.a.y + ((viga.b.y - viga.a.y) * d) / L });
+    // Fora do ponto ideal enquanto os dois vãos continuarem dentro do limite; sem lugar, não entra pilar.
     return Array.from({ length: Math.max(0, n - 1) }, (_, i) => {
-      const k = (s + ((t - s) * (i + 1)) / n) / L;
-      return { x: viga.a.x + (viga.b.x - viga.a.x) * k, y: viga.a.y + (viga.b.y - viga.a.y) * k };
-    });
+      for (let k = 0; k <= 40; k++) {
+        const desvio = (k % 2 === 0 ? 1 : -1) * Math.ceil(k / 2) * 0.1;
+        if (Math.abs(desvio) > VAO_MAXIMO - parte + 1e-6) break;
+        const q = em(s + parte * (i + 1) + desvio);
+        if (serve(q)) return q;
+      }
+      return null;
+    }).filter((q): q is Vec2 => q !== null);
   });
 }

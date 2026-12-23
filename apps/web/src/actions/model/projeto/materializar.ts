@@ -421,7 +421,8 @@ export function vigasDeTransicao(
     aplicar({ type: 'addColumn', column: coluna });
     baixo.pilares.push(coluna.id);
   }
-  if (tipoPilar) apoiarVaos(ctx, sim, commands, vigas, baixo, tipoPilar.id);
+  const garagens = baixo.pavimento.comodos.filter((c) => c.uso === 'garagem').flatMap((c) => c.rets.map((r) => ({ x0: r.x0 + desloca.x, x1: r.x1 + desloca.x, y0: r.y0 + desloca.y, y1: r.y1 + desloca.y })));
+  if (tipoPilar) apoiarVaos(ctx, sim, commands, vigas, baixo, tipoPilar.id, garagens);
   return vigas;
 }
 
@@ -433,13 +434,25 @@ export function apoiarVaos(
   vigas: readonly string[],
   apoio: { levelId: string; altura: number; pilares: string[] },
   tipoPilarId: string,
+  /** Áreas, em coordenadas do projeto, em que pilar atrapalha (garagem). */
+  evitar: readonly Ret[] = [],
 ): void {
   const paredes = Object.values(sim.elements).filter((e): e is Wall => e.kind === 'wall' && e.levelId === apoio.levelId);
   const pontos = Object.values(sim.elements).flatMap((e) => (e.kind === 'column' && e.levelId === apoio.levelId ? [e.at] : []));
+  const vaos = Object.values(sim.elements).flatMap((e) => {
+    if (e.kind !== 'door' && e.kind !== 'window') return [];
+    const w = sim.elements[e.hostId];
+    const largura = sim.openingTypes[e.typeId]?.width ?? 0.9;
+    if (w?.kind !== 'wall' || w.levelId !== apoio.levelId) return [];
+    const k = e.offset / Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
+    return [{ x: w.a.x + (w.b.x - w.a.x) * k, y: w.a.y + (w.b.y - w.a.y) * k, meia: largura / 2 }];
+  });
+  const serve = (q: Vec2): boolean =>
+    !vaos.some((v) => Math.hypot(v.x - q.x, v.y - q.y) < v.meia + 0.35) && !evitar.some((r) => q.x > r.x0 + 0.2 && q.x < r.x1 - 0.2 && q.y > r.y0 - 0.2 && q.y < r.y1 - 0.2);
   for (const id of vigas) {
     const viga = sim.elements[id];
     if (viga?.kind !== 'beam') continue;
-    for (const at of pilaresNoVao(viga, paredes, pontos)) {
+    for (const at of pilaresNoVao(viga, paredes, pontos, serve)) {
       const column = makeColumn({ id: ctx.newId('col'), typeId: tipoPilarId, levelId: apoio.levelId, at: { x: r4(at.x), y: r4(at.y) }, height: apoio.altura });
       const cmd: Command = { type: 'addColumn', column };
       applyCommand(sim, cmd);

@@ -186,7 +186,8 @@ function pontasLivres(e: Espaco, caixa: Ret, aoLongoX: boolean): boolean {
     const toca: Ret = aoLongoX
       ? { x0: dir < 0 ? caixa.x0 - TOCA : caixa.x1, x1: dir < 0 ? caixa.x0 : caixa.x1 + TOCA, y0: caixa.y0, y1: caixa.y1 }
       : { x0: caixa.x0, x1: caixa.x1, y0: dir < 0 ? caixa.y0 - TOCA : caixa.y1, y1: dir < 0 ? caixa.y0 : caixa.y1 + TOCA };
-    if (e.cabe(toca, { zonas: false, moveis: false })) return false;
+    // Beirada aberta para o cômodo vizinho não é parede.
+    if (e.cabe(toca, { zonas: false, moveis: false }) || e.desimpedido(toca)) return false;
   }
   return true;
 }

@@ -498,10 +498,12 @@ export function gerarPlantas(p: Programa, quantas = 6): Solucao[] {
   };
   avaliarTodas([...composicoes(p)], MAX_AVALIADAS);
   if (![...porForma.values()].some((s) => !s.nota.reprovado && s.nota.nota >= NOTA_DA_COMPOSICAO)) avaliarTodas([...candidatas(p)], MAX_AVALIADAS);
-  const ordem = [...porForma.values()].sort((a, b) => b.criterio - a.criterio);
+  // Planta reprovada só entra quando não há outra: nenhuma soma de preferências passa isso.
+  const melhorPrimeiro = (a: Solucao, b: Solucao): number => Number(a.nota.reprovado === true) - Number(b.nota.reprovado === true) || b.criterio - a.criterio;
+  const ordem = [...porForma.values()].sort(melhorPrimeiro);
   return ordem
     .slice(0, Math.max(quantas, FINALISTAS))
     .map((s) => finalizar(s, p, pedido))
-    .sort((a, b) => b.criterio - a.criterio)
+    .sort(melhorPrimeiro)
     .slice(0, quantas);
 }

@@ -60,7 +60,7 @@ export function comporJanelas(pav: PavimentoPlano, g: Pick<GeometriaPavimento, '
       // Parede curta de serviço tem de caber a porta e a janela: cantos e folgas mínimos.
       const apertada = c.uso === 'servico';
       const canto = apertada ? 0.1 : CANTO;
-      const junto = apertada ? 0.05 : JUNTO_DE_VAO;
+      const junto = apertada ? 0.11 : JUNTO_DE_VAO;
       const cortes: [number, number][] = [
         ...g.portas.filter((p) => p.trecho === t).map((p): [number, number] => [p.posicao - p.largura / 2 - junto, p.posicao + p.largura / 2 + junto]),
         ...cegos.filter(({ r }) => cruza(r, faixa)).map(({ r }): [number, number] => (h ? [r.x0 - origem - 0.04, r.x1 - origem + 0.04] : [r.y0 - origem - 0.04, r.y1 - origem + 0.04])),

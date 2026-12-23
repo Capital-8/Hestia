@@ -19,8 +19,8 @@ const VARANDA = 1.55;
 const ESTAR = 3.55;
 const JANTAR = 2.9;
 /** Profundidade do serviço: porta de saída e janela na mesma parede. */
-const SERVICO = 2.1;
-const SERVICO_MINIMO = 1.95;
+const SERVICO = 2.2;
+const SERVICO_MINIMO = 2.05;
 const COZINHA = 2.7;
 const LAVABO = 1.4;
 
@@ -75,7 +75,7 @@ function colunaDeServico(m: Montagem, p: Programa, w: number, yg: number, D: num
     return true;
   }
   const comFaixa = p.lavanderia || lavabo || fundo > 4.7;
-  const faixa = !comFaixa ? 0 : limitarA(fundo - 3.3, SERVICO, 2.2);
+  const faixa = !comFaixa ? 0 : limitarA(fundo - 3.3, SERVICO, 2.3);
   if (fundo - faixa < COZINHA) return false;
   const y = r4(yg + faixa);
   if (faixa > 0) {
