@@ -209,10 +209,57 @@ function vaosDoCorpo(corpo: CorpoResolvido, reduzirPequenos: boolean): Malha[] {
   });
 }
 
+const TETO_CACHE_CSG = 32;
+const ASSINATURA_MALHA_CSG = new WeakMap<Malha, string>();
+const CACHE_SUBTRAIR = new Map<string, Malha>();
+
+function assinaturaDaMalha(m: Malha): string {
+  const guardada = ASSINATURA_MALHA_CSG.get(m);
+  if (guardada !== undefined) return guardada;
+  // Hash FNV-1a de posições/normais/índices + tamanhos (evita reexecutar BSP sobre malhas idênticas).
+  let h = 2166136261 >>> 0;
+  const misturar = (v: number): void => {
+    const k = Math.round(v * 1e6) | 0;
+    h ^= k;
+    h = Math.imul(h, 16777619) >>> 0;
+  };
+  misturar(m.positions.length);
+  misturar(m.normals.length);
+  misturar(m.indices.length);
+  for (let i = 0; i < m.positions.length; i++) misturar(m.positions[i]!);
+  for (let i = 0; i < m.indices.length; i++) misturar(m.indices[i]!);
+  const sig = `${h.toString(16)}:${m.positions.length}:${m.indices.length}`;
+  ASSINATURA_MALHA_CSG.set(m, sig);
+  return sig;
+}
+
+function subtrairMalhaGuardada(a: Malha, b: Malha): Malha {
+  if (a.indices.length === 0 || b.indices.length === 0) return a;
+  const chave = `${assinaturaDaMalha(a)}-${assinaturaDaMalha(b)}`;
+  const hit = CACHE_SUBTRAIR.get(chave);
+  if (hit) {
+    CACHE_SUBTRAIR.delete(chave);
+    CACHE_SUBTRAIR.set(chave, hit);
+    return hit;
+  }
+  const r = subtrairMalha(a, b);
+  CACHE_SUBTRAIR.set(chave, r);
+  while (CACHE_SUBTRAIR.size > TETO_CACHE_CSG) {
+    const antiga = CACHE_SUBTRAIR.keys().next().value;
+    if (antiga === undefined) break;
+    CACHE_SUBTRAIR.delete(antiga);
+  }
+  return r;
+}
+
+export function limparCacheCsgCorpos(): void {
+  CACHE_SUBTRAIR.clear();
+}
+
 function cortarPor(base: Malha, cortadores: readonly Malha[]): Malha {
   let atual = base;
   for (const v of cortadores) {
-    if (caixasSobrepoem(atual, v)) atual = subtrairMalha(atual, v);
+    if (caixasSobrepoem(atual, v)) atual = subtrairMalhaGuardada(atual, v);
   }
   return atual;
 }

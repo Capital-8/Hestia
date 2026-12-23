@@ -110,14 +110,24 @@ export class ClienteResolucao {
     }
   }
 
+  /** Cancela os pedidos pendentes de um único tipo (sem desligar o worker nem afetar outros consumidores compartilhados). */
+  cancelarPorTipo(tipo: TipoResolucao): void {
+    for (const p of [...this.pendentes.values()]) {
+      if (p.tipo === tipo) this.encerrarPedido(p.id, 'cancelado');
+    }
+  }
+
   /** Cancela todos os pedidos pendentes, sem desligar o worker. */
   cancelarTodos(): void {
     for (const pid of [...this.pendentes.keys()]) this.encerrarPedido(pid, 'cancelado');
+    // Solta a referência ao projeto anterior (troca/recarga de projeto não deve reter o grafo antigo).
+    this.enviado = null;
   }
 
   /** Cancela todos os pedidos e desliga o worker. Depois disso, `resolver` ainda funciona, na thread principal. */
   encerrar(): void {
     this.cancelarTodos();
+    this.enviado = null;
     const w = this.worker;
     this.worker = null;
     try {

@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { resolveLevel } from '@hestia/engine';
-import { createEmptyProject, emptyTitleBlock, makeView3DPoint, makeWall, view3dOf, type Project, type Sheet, type SheetViewport, type SheetView3DCamera } from '@hestia/model';
+import { computeSection, resolveLevel } from '@hestia/engine';
+import { createEmptyProject, emptyTitleBlock, makeView3DPoint, makeWall, sectionLineOf, view3dOf, type Project, type Sheet, type SheetViewport, type SheetView3DCamera } from '@hestia/model';
 import { ModelScene } from '../model3d/scene3d.ts';
+import { buildSheetLayers } from './build.ts';
+import { sheetCacheStats, temSectionCached } from './partsCache.ts';
 import { vista3dParts } from './vista3d.ts';
 
 export const sheet = (viewports: SheetViewport[]): Sheet => ({
@@ -158,5 +160,28 @@ describe('vista 3D vetorial na prancha', () => {
     expect(vetores.triangleIndices.length / 3).toBe(triangulos);
     expect(vetores.edges.length / 6).toBe(segmentos);
     cena.dispose();
+  });
+
+  it('buildSheetLayers com resolverSecao retorna camada vazia enquanto pendente e semeia cache ao receber resultado', () => {
+    sheetCacheStats.clear();
+    const base = casa();
+    const sec = { id: 'sec_t', name: 'Corte', kind: 'section' as const, a: { x: 2, y: -1 }, b: { x: 2, y: 4 }, depth: 2 };
+    const sh = sheet([
+      { id: 'vp_s', view: { kind: 'section', sectionId: sec.id }, at: { x: 20, y: 20 }, size: { w: 180, h: 120 }, scale: 100 },
+    ]);
+    const p: Project = { ...base, views: [sec], sheets: [sh] };
+    const line = sectionLineOf(p, sec);
+    expect(temSectionCached(p, line)).toBe(false);
+
+    const pendente = buildSheetLayers(p, sh.id, 'pt', { resolverSecao: () => null });
+    expect(pendente).not.toBeNull();
+    expect(pendente!.layers[0]!.parts.paths).toHaveLength(0);
+    expect(temSectionCached(p, line)).toBe(false);
+
+    const resultado = computeSection(p, line);
+    const pronta = buildSheetLayers(p, sh.id, 'pt', { resolverSecao: () => resultado });
+    expect(pronta).not.toBeNull();
+    expect(temSectionCached(p, line)).toBe(true);
+    expect(pronta!.layers[0]!.parts.paths.length).toBeGreaterThan(0);
   });
 });

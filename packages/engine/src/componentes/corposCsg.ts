@@ -1,3 +1,4 @@
+import { corposCorteWasmCarregado, subtrairMalhaCorposWasm } from '@hestia/geom';
 import type { Malha } from './malha.ts';
 
 /*
@@ -210,8 +211,19 @@ export function caixasSobrepoem(a: Malha, b: Malha): boolean {
     && ca[5] > cb[2] - EPS && ca[2] < cb[5] + EPS;
 }
 
-/** A − B. Qualquer entrada vazia devolve A copiada sem cortes. */
-export function subtrairMalha(a: Malha, b: Malha): Malha {
+/** A − B. Qualquer entrada vazia devolve A copiada sem cortes. Usa Rust/Wasm quando carregado; `forcarTs` ignora o Wasm. */
+export function subtrairMalha(a: Malha, b: Malha, forcarTs = false): Malha {
+  if (!forcarTs && corposCorteWasmCarregado() && a.indices.length > 0 && b.indices.length > 0) {
+    const r = subtrairMalhaCorposWasm(a.positions, a.normals, a.indices, b.positions, b.normals, b.indices);
+    if (r) {
+      return {
+        positions: r.positions,
+        normals: r.normals,
+        indices: r.indices,
+        pecaDoTriangulo: new Array<number>(r.indices.length / 3).fill(0),
+      };
+    }
+  }
   const pa = poligonos(a);
   if (pa.length === 0 || b.indices.length === 0) return paraMalha(pa);
   const na = new No(pa);

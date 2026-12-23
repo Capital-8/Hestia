@@ -93,18 +93,31 @@ export class MoveisDaCena {
   aoAtualizar: (() => void) | null = null;
   /** A última montagem deixou móveis na caixa, esperando a versão leve. */
   private pendentes = false;
-  private cancelar: () => void;
+  private cancelar: (() => void) | null = null;
+  private readonly recarregar: () => void;
 
   constructor(recarregar: () => void, opcoes: OpcoesMoveis = {}) {
+    this.recarregar = recarregar;
     this.opcoes = opcoes;
+  }
+
+  private desassinar(): void {
+    if (!this.cancelar) return;
+    this.cancelar();
+    this.cancelar = null;
+  }
+
+  private assinarSePreciso(): void {
+    if (this.cancelar) return;
     this.cancelar = filaDeVersoesLeves.aoConcluir(() => {
-      if (this.pendentes) recarregar();
+      if (this.pendentes) this.recarregar();
     });
   }
 
   /** Começo de uma atualização da cena. */
   inicio(): void {
     this.pendentes = false;
+    this.desassinar();
   }
 
   /** Acrescenta à chave de cada nível a qualidade pronta dos móveis dele (versão leve gerada = outra chave). */
@@ -120,12 +133,16 @@ export class MoveisDaCena {
   montar(grupo: THREE.Object3D, mats: Materiais3D, p: Project, levelId: Id, sombras: boolean, ocultos?: ReadonlySet<Id>): void {
     const m = moveisParaCena(mats, p, levelId, { ...this.opcoes, ...(ocultos ? { ocultos } : {}) }, sombras, () => this.aoAtualizar?.());
     if (!m) return;
-    if (m.plano.pendentes.length) this.pendentes = true;
+    if (m.plano.pendentes.length) {
+      this.pendentes = true;
+      this.assinarSePreciso();
+    }
     grupo.add(m.grupo);
   }
 
   dispose(): void {
-    this.cancelar();
+    this.pendentes = false;
+    this.desassinar();
     this.aoAtualizar = null;
   }
 }

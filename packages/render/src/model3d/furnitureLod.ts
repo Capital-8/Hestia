@@ -164,6 +164,11 @@ export class FilaDeVersoesLeves {
     return this.fila.length;
   }
 
+  /** Ouvintes registrados atualmente (diagnóstico e testes de retenção). */
+  get quantidadeOuvintes(): number {
+    return this.ouvintes.size;
+  }
+
   private agendar(): void {
     if (this.agendada) return;
     this.agendada = true;

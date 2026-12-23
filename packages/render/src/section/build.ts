@@ -176,7 +176,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   // `s` é a seção de sempre. A visibilidade por categoria (e o Hide in View) vale para eles como para os símbolos 2D:
   // o corpo de um componente oculto (cadeira, poltrona, louça) não é projetado.
   const corpoVisivel = (id: Id): boolean => { const e = p.elements[id]; return !isHidden(id) && paint[e ? categoriaDoElemento(e, p) ?? 'component' : 'component'].visible; };
-  const corpos = input.section.plano ? corposNoCorte(p, input.section.plano) : null;
+  const corpos = input.section.corpos ?? (input.section.plano ? corposNoCorte(p, input.section.plano) : null);
   const corposVisiveis = corpos && { cut: corpos.cut.filter((c) => corpoVisivel(c.componentId)), beyond: corpos.beyond.filter((b) => corpoVisivel(b.componentId)) };
   const comCorpos = corposVisiveis !== null && (corposVisiveis.cut.length > 0 || corposVisiveis.beyond.length > 0);
   const s: SectionResult = comCorpos ? { ...input.section, cut: [...input.section.cut, ...corposVisiveis.cut.map((c) => ({ materialId: c.materialId, polygons: c.polygons, sources: [{ componentId: c.componentId }] }))], beyond: [...input.section.beyond, ...corposVisiveis.beyond.map((b) => ({ ...b, layerIndex: 0 }))] } : input.section;
