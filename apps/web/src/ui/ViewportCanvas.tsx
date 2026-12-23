@@ -203,7 +203,9 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   const model = useRef<ModelScene>(null!);
   if (model.current === null) model.current = new ModelScene();
   model.current.texturas = texturas3d;
+  model.current.texturasProgressivas = true;
   model.current.cameraEmMovimento = emMovimento;
+  const texturaRafRef = useRef<number | null>(null);
   const gizmoComp = useRef<GizmoComponente3D | null>(null);
   const previaBlocoRef = useRef<PreviaComponente3D | null>(null);
   // Móveis (texturas e malhas leves chegam aos poucos): pede um quadro quando a cena de móveis termina de atualizar.
@@ -242,6 +244,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   const geracaoMontagem = useRef(0);
   /** Redesenho agendado para refazer a sombra depois do gesto de câmera (ver `renderQuadro`). */
   const sombraAdiada = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const viuQuadro3d = useRef(false);
   const montagem = useRef<Montagem3dProgressiva | null>(null);
   /** Shaders da cena 3D já compilados em segundo plano (o primeiro quadro a frio não paga a compilação). */
   const shadersAquecidos = useRef(false);
@@ -447,6 +450,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       controlador.current = null;
       fantasmas.current?.dispose();
       fantasmas.current = null;
+      viuQuadro3d.current = false;
       clearFaceHighlight();
     };
   }, [lang, clearFaceHighlight]);
@@ -541,6 +545,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     const desligar = texturas3d.aoMudar(() => {
       const aplicar = (): void => {
         cancelar = null;
+        model.current.acordarTexturas();
         modelKey.current = '';
         quadroRef.current?.invalidar();
         useUi.setState((x) => ({ previewTick: x.previewTick + 1 }));
@@ -811,7 +816,11 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
             camada.grupo.removeFromParent();
           }
         }
-      g.gpu.renderer.shadowMap.enabled = view3dOf(pEstilo).shadows;
+      // No 1º quadro 3D desliga o passe/shader de sombra para liberar pintura imediata; as sombras entram logo em seguida.
+      const primeiroQuadro3d = !viuQuadro3d.current;
+      if (primeiroQuadro3d) viuQuadro3d.current = true;
+      const sombraLigada = view3dOf(pEstilo).shadows;
+      g.gpu.renderer.shadowMap.enabled = sombraLigada && !primeiroQuadro3d;
       ajustarTamanhoGpu(g, w, h, dpr);
       // Animação da câmera (ViewCube, Início): avança a cada quadro e pede o próximo enquanto anima.
       if (m.orbit.step(performance.now())) {
@@ -822,16 +831,17 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       const pendente = consumirCameraPendente();
       if (pendente) aplicarCameraNaOrbita(m.orbit, pendente);
       m.orbit.setAspect(w, h);
-      // Sombra suja (edição) e gesto de câmera ativo: o mapa novo espera o fim do gesto; a órbita desenha com o anterior.
-      const adiarSombra = view3dOf(pEstilo).shadows && emMovimento();
+      // Sombra suja (edição) e gesto de câmera ativo (ou 1º quadro 3D): o mapa espera o próximo quadro para liberar o 1º quadro útil rápido.
+      const adiarSombra = sombraLigada && (emMovimento() || primeiroQuadro3d);
       m.sombra.aplicar(g.gpu.renderer, adiarSombra);
-      if (adiarSombra && m.sombra.sujo && sombraAdiada.current === null) {
+      if (adiarSombra && (m.sombra.sujo || primeiroQuadro3d) && sombraAdiada.current === null) {
+        const esperaSombra = primeiroQuadro3d && !emMovimento() ? 64 : Math.max(200, msAteParar() + 40);
         const agendarSombra = (): void => {
           sombraAdiada.current = setTimeout(() => {
             sombraAdiada.current = null;
             if (emMovimento()) { agendarSombra(); return; }
             useUi.setState((x) => ({ previewTick: x.previewTick + 1 }));
-          }, Math.max(200, msAteParar() + 40));
+          }, esperaSombra);
         };
         agendarSombra();
       }
@@ -843,9 +853,25 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         blocoAtivo && blocoAtivo.ultimoPonto ? blocoAtivo.rascunho : null,
       );
       m.renderizarComArmaduras(() => safeRender(g, m.scene, m.orbit.camera));
+      if (m.temTexturasPendentes && texturaRafRef.current === null) {
+        const avancar = (): void => {
+          texturaRafRef.current = null;
+          if (!visibleRef.current || paneState().view !== '3d') return;
+          if (emMovimento()) {
+            texturaRafRef.current = requestAnimationFrame(avancar);
+            return;
+          }
+          const renderer = gpuRef.current?.gpu.renderer as { initTexture?: (tex: THREE.Texture) => void } | undefined;
+          const restam = m.avancarTexturas(1, renderer);
+          agendarQuadroDiretoRef.current();
+          if (restam) texturaRafRef.current = requestAnimationFrame(avancar);
+        };
+        texturaRafRef.current = requestAnimationFrame(avancar);
+      }
       publish(NO_LABELS, null);
       return;
     }
+    viuQuadro3d.current = false;
     clearFaceHighlight();
     if (snap3dTipRef.current && snap3dTipRef.current.style.display !== 'none') snap3dTipRef.current.style.display = 'none';
     // Painel inativo: câmera 2D própria do canvas, enquadrando a vista dele; o ativo usa a do controlador (como sempre).
@@ -1134,7 +1160,10 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   // materiais e cache). Sem isso, abrir a prancha com vista 3D mantinha duas cópias da cena até o coletor de lixo agir.
   useEffect(() => {
     const m = model.current;
-    return () => { m.clearPluginOverlays(); m.clearArmaduras(); m.dispose(); overlayKey.current = ''; armaduraKey.current = ''; };
+    return () => {
+      if (texturaRafRef.current !== null) { cancelAnimationFrame(texturaRafRef.current); texturaRafRef.current = null; }
+      m.clearPluginOverlays(); m.clearArmaduras(); m.dispose(); overlayKey.current = ''; armaduraKey.current = '';
+    };
   }, []);
 
   // Entrou na prévia do Colar alinhado: o realce do cursor não fica preso ao elemento de antes.

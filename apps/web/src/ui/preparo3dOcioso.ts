@@ -6,10 +6,12 @@
 
 /** Acima deste total de elementos, evita pré-aquecer 3D/vistas em segundo plano logo na abertura (economia de RAM no desktop). */
 export const LIMITE_ELEMENTOS_PREAQUECER_3D = 4000;
+/** Limite para pré-montar a malha 3D inteira em segundo plano: acima disso a abertura progressiva da aba 3D entrega o 1º quadro bem mais rápido. */
+export const LIMITE_ELEMENTOS_PREAQUECER_MALHA_3D = 1000;
 
-/** Vale preparar a malha 3D? Ainda não viu o 3D, não está na aba 3D e o projeto tem o que montar (até o limite). */
+/** Vale preparar a malha 3D? Ainda não viu o 3D, não está na aba 3D e o projeto tem o que montar (até o limite da malha). */
 export function podePreaquecer3d(viu3d: boolean, vista: string, elementos: number): boolean {
-  return !viu3d && vista !== '3d' && elementos > 0 && elementos <= LIMITE_ELEMENTOS_PREAQUECER_3D;
+  return !viu3d && vista !== '3d' && elementos > 0 && elementos <= LIMITE_ELEMENTOS_PREAQUECER_MALHA_3D;
 }
 
 export interface AgendaPreparo3d {

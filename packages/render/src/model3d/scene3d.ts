@@ -355,6 +355,15 @@ export class ModelScene {
     this.vegetacao.texturas = p;
   }
   get texturas(): TexturasProvedor3D | null { return this.mats.texturas; }
+  set texturasProgressivas(v: boolean) { this.mats.texturasProgressivas = v; }
+  get texturasProgressivas(): boolean { return this.mats.texturasProgressivas; }
+  get temTexturasPendentes(): boolean { return this.mats.temTexturasPendentes; }
+  avancarTexturas(maxPorQuadro = 2, renderer?: { initTexture?: (tex: THREE.Texture) => void }): boolean {
+    return this.mats.avancarTexturas(maxPorQuadro, renderer);
+  }
+  acordarTexturas(): boolean {
+    return this.mats.acordarTexturas();
+  }
   /** Móveis importados: instâncias compartilhando geometria, versão leve em fatias (ver `furnitureCena.ts`). */
   readonly moveis = new MoveisDaCena(() => this.recarregarMoveis());
   /** Placas de sinalização: camada própria com geometria compartilhada por parâmetros (ver `placas3d.ts`). */
@@ -911,8 +920,12 @@ export class ModelScene {
     this.atualizarLote3d(p, levels);
     this.atualizarMassa(p, opt, levels);
     if (!this.semVegetacao) {
-      this.vegetacao.atualizar(p, this.ocultos, view.overrides.vegetacao?.visible !== false, this.versaoTexturas());
-      this.model.add(this.vegetacao.grupo);
+      // No modo progressivo, adia a vegetação enquanto os primeiros níveis ainda estão sendo montados (1º quadro rápido).
+      const adiarVeg = this.mats.texturasProgressivas && levels.length < p.levels.length && this.vegetacao.instancias === 0;
+      if (!adiarVeg) {
+        this.vegetacao.atualizar(p, this.ocultos, view.overrides.vegetacao?.visible !== false, this.versaoTexturas());
+        this.model.add(this.vegetacao.grupo);
+      }
     }
     this.pisoAntiderrapante.atualizar(
       p,

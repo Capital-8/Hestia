@@ -106,11 +106,16 @@ export function proximoLote(atual: number, duracaoMs: number, orcamentoMs: numbe
   return atual;
 }
 
-/** Agenda por tempo ocioso quando o navegador tem; senão por macrotarefa (o mesmo efeito de ceder a thread). */
+/** Agenda por tempo ocioso depois de ceder um quadro (`requestAnimationFrame`): sem `requestIdleCallback` (WebKitGTK), `setTimeout(0)` em laço sufocava a pintura do 1º quadro. */
 export function agendarPadrao(tarefa: () => void): void {
+  const raf = (globalThis as { requestAnimationFrame?: (f: () => void) => number }).requestAnimationFrame;
   const ric = (globalThis as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
-  if (typeof ric === 'function') ric(tarefa, { timeout: 100 });
-  else setTimeout(tarefa, 0);
+  const depois = (): void => {
+    if (typeof ric === 'function') ric(tarefa, { timeout: 100 });
+    else setTimeout(tarefa, 0);
+  };
+  if (typeof raf === 'function' && (typeof document === 'undefined' || !document.hidden)) raf(depois);
+  else depois();
 }
 
 /**
