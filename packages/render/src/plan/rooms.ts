@@ -101,12 +101,33 @@ function segmentosDeParede(p: Project, levelId: Id): SegmentoParede[] {
 
 interface RetanguloModelo { x0: number; y0: number; x1: number; y1: number }
 
-function caixaDoTexto(at: Vec2, w: number, h: number, rot: number): RetanguloModelo {
+/** Uma linha do rótulo em mm de papel: largura/altura e deslocamento vertical a partir do ponto do rótulo. */
+interface LinhaRotuloMm { larguraMm: number; alturaMm: number; dyMm: number }
+
+/** Caixa de todas as linhas do rótulo em mm de papel, em relação ao ponto de âncora (texto alinhado à esquerda). */
+function caixaDoRotulo(linhas: readonly LinhaRotuloMm[], rot: number): RetanguloModelo {
   const r = ((rot % 360) + 360) % 360;
-  if (r === 90) return { x0: at.x - h, x1: at.x, y0: at.y - w / 2, y1: at.y + w / 2 };
-  if (r === 270) return { x0: at.x, x1: at.x + h, y0: at.y - w / 2, y1: at.y + w / 2 };
-  if (r === 180) return { x0: at.x - w, x1: at.x, y0: at.y - h, y1: at.y };
-  return { x0: at.x - w / 2, x1: at.x + w / 2, y0: at.y, y1: at.y + h };
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const l of linhas) {
+    let bx0: number, bx1: number, by0: number, by1: number;
+    if (r === 90) {
+      bx0 = -l.alturaMm; bx1 = 0; by0 = l.dyMm; by1 = l.dyMm + l.larguraMm;
+    } else if (r === 180) {
+      bx0 = -l.larguraMm; bx1 = 0; by0 = l.dyMm - l.alturaMm; by1 = l.dyMm;
+    } else if (r === 270) {
+      bx0 = 0; bx1 = l.alturaMm; by0 = l.dyMm; by1 = l.dyMm + l.larguraMm;
+    } else {
+      bx0 = 0; bx1 = l.larguraMm; by0 = l.dyMm; by1 = l.dyMm + l.alturaMm;
+    }
+    x0 = Math.min(x0, bx0); x1 = Math.max(x1, bx1);
+    y0 = Math.min(y0, by0); y1 = Math.max(y1, by1);
+  }
+  return { x0, y0, x1, y1 };
+}
+
+function caixaDoRotuloEmModelo(at: Vec2, linhas: readonly LinhaRotuloMm[], rot: number, mPerMm: number): RetanguloModelo {
+  const c = caixaDoRotulo(linhas, rot);
+  return { x0: at.x + c.x0 * mPerMm, y0: at.y + c.y0 * mPerMm, x1: at.x + c.x1 * mPerMm, y1: at.y + c.y1 * mPerMm };
 }
 
 function segmentoCruzaCaixa(s: SegmentoParede, box: RetanguloModelo): boolean {
@@ -153,16 +174,17 @@ interface PosicaoRotulo { at: Vec2; rot: number }
  */
 function posicionarRotuloAmbiente(
   ref: Vec2,
-  linhaW: number,
-  linhaH: number,
+  linhas: readonly LinhaRotuloMm[],
+  mPerMm: number,
   polygon: ResolvedRoom['polygon'],
   obstaculos: readonly LabelObstacle[],
   paredes: readonly SegmentoParede[],
   colocados: readonly RetanguloModelo[],
   rotacaoExplicita: number | undefined,
 ): PosicaoRotulo {
+  const caixaEm = (at: Vec2, rot: number): RetanguloModelo => caixaDoRotuloEmModelo(at, linhas, rot, mPerMm);
   const valido = (at: Vec2, rot: number): RetanguloModelo | null => {
-    const box = caixaDoTexto(at, linhaW, linhaH, rot);
+    const box = caixaEm(at, rot);
     if (!caixaDentroDoPoligono(box, polygon)) return null;
     if (paredes.some((s) => segmentoCruzaCaixa(s, box))) return null;
     const cx = (box.x0 + box.x1) / 2;
@@ -183,9 +205,13 @@ function posicionarRotuloAmbiente(
     }
     const largo = x1 - x0;
     const alto = y1 - y0;
-    ordem = alto > largo * 1.25 && linhaW > linhaH ? [90, 0] : [0, 90];
+    const c0 = caixaDoRotulo(linhas, 0);
+    ordem = alto > largo * 1.25 && (c0.x1 - c0.x0) > (c0.y1 - c0.y0) ? [90, 0] : [0, 90];
   }
-  const passo = Math.max(0.2, Math.min(linhaW, linhaH) * 1.5);
+  const c0 = caixaDoRotulo(linhas, 0);
+  const larguraM = Math.max(0.01, c0.x1 - c0.x0) * mPerMm;
+  const alturaM = Math.max(0.01, c0.y1 - c0.y0) * mPerMm;
+  const passo = Math.max(0.2, Math.min(larguraM, alturaM) * 1.5);
   let raioMax = 1;
   for (const ring of polygon?.[0] ?? []) {
     raioMax = Math.max(raioMax, Math.abs(ring.x - ref.x), Math.abs(ring.y - ref.y));
@@ -264,20 +290,22 @@ export function roomOps(
         const grausExplicitos = room?.kind === 'room' && room.labelRotation ? room.labelRotation : undefined;
         const mPerMm = scale / 1000;
         const linhas = lines.slice(0, 2);
-        const largurasMm = linhas.map((line, i) => line.length * (i === 0 ? sizes.nameMm : sizes.infoMm) * 0.62);
-        const largura = Math.max(1, ...largurasMm) * mPerMm;
-        const altura = (duas ? sizes.nameMm + ROOM_LINE_GAP_MM + sizes.infoMm : sizes.nameMm) * mPerMm;
+        const linhasMm: LinhaRotuloMm[] = linhas.map((line, i) => ({
+          larguraMm: Math.max(0.01, line.length * (i === 0 ? sizes.nameMm : sizes.infoMm) * 0.62),
+          alturaMm: i === 0 ? sizes.nameMm : sizes.infoMm,
+          dyMm: !duas ? 0 : i === 0 ? (sizes.nameMm + ROOM_LINE_GAP_MM) / 2 : -(sizes.infoMm + ROOM_LINE_GAP_MM) / 2,
+        }));
         let labelAt = at;
         let graus = grausExplicitos ?? 0;
         if (!manual) {
-          const pos = posicionarRotuloAmbiente(at, largura, altura, r.polygon, obstaculos, paredes, colocados, grausExplicitos);
+          const pos = posicionarRotuloAmbiente(at, linhasMm, mPerMm, r.polygon, obstaculos, paredes, colocados, grausExplicitos);
           labelAt = pos.at;
           graus = pos.rot;
-          colocados.push(caixaDoTexto(labelAt, largura, altura, graus));
+          colocados.push(caixaDoRotuloEmModelo(labelAt, linhasMm, graus, mPerMm));
         }
         const rotation = graus ? { rotation: graus } : {};
-        out.labels.push({ at: labelAt, text: lines[0]!, center: true, auto: true, ...rotation, ...style, papel: { escala: scale, fontMm: sizes.nameMm, ...(duas ? { desvio: { mm: Math.abs(firstDy), uy: Math.sign(firstDy) || -1 } } : {}) }, tone: 'info' });
-        if (lines[1]) out.labels.push({ at: labelAt, text: lines[1], center: true, auto: true, ...rotation, ...style, papel: { escala: scale, fontMm: sizes.infoMm, desvio: { mm: secondDy, uy: 1 } }, tone: 'info' });
+        out.labels.push({ at: labelAt, text: lines[0]!, ...rotation, ...style, papel: { escala: scale, fontMm: sizes.nameMm, ...(duas ? { desvio: { mm: Math.abs(firstDy), uy: Math.sign(firstDy) || -1 } } : {}) }, tone: 'info' });
+        if (lines[1]) out.labels.push({ at: labelAt, text: lines[1], ...rotation, ...style, papel: { escala: scale, fontMm: sizes.infoMm, desvio: { mm: secondDy, uy: 1 } }, tone: 'info' });
       }
     }
     if (room?.kind === 'room') {
