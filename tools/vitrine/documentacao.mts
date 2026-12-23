@@ -35,6 +35,7 @@ import {
 import { areaTableAllRows, cotasAutomaticas, openingTagPoint, resolveRooms, buildOpeningSchedule, openingScheduleToCsv } from '@hestia/engine';
 import { buildSheetDrawList, computeSectionCached, extensaoDaObra, levelBox, sectionBox } from '@hestia/render';
 import { exportSheetsPdf } from '@hestia/io';
+import { pointInPolygon } from '@hestia/geom';
 import { sectionLineOf } from '@hestia/model';
 import { pdfSheetOf } from '../../apps/web/src/editor/sheetImages.ts';
 import { docsActions } from '../../apps/web/src/actions/docs/index.ts';
@@ -109,57 +110,14 @@ const TAG_ESQ = 'tagfam_vitrine_tipo';
 exec({ type: 'upsertTagFamily', family: { id: TAG_ESQ, name: 'Tipo de esquadria', format: '{type}', shape: 'circle', textMm: 2.2, fill: true } }, 'família de etiqueta');
 // hachura de piso em meio-tom nas plantas (Visibilidade/Gráficos da vista), para as paredes e cotas lerem primeiro
 for (const lv of ['lv_0', 'lv_1']) exec({ type: 'setLevelGraphics', levelId: lv, patch: { overrides: { floor: { halftone: true }, ceiling: { visible: false } } } }, `gráficos ${lv}`);
+exec({ type: 'setLevelGraphics', levelId: C, patch: { detail: 'coarse' } }, 'gráficos cobertura');
 
 // ================================================================== 3. plantas: cotas, cadeias internas, etiquetas
 const ESC_PLANTA = 50;
 
 /** Cotas automáticas do programa (mesmo serviço do diálogo e da ação `cotas.automaticas`). */
 async function cotasExternas(levelId: Id, extra: Record<string, unknown> = {}): Promise<void> {
-  await acao('cotas.automaticas', { levelId, lados: 'todos', escala: ESC_PLANTA, offsetMm: 12, espacamentoMm: 8, ...extra });
-}
-
-/** Faces das paredes de um nível cortadas por uma linha horizontal (y fixo) ou vertical (x fixo), em ordem. */
-function facesNaLinha(levelId: Id, eixo: 'x' | 'y', c: number, de: number, ate: number): number[] {
-  const faces: number[] = [];
-  for (const e of Object.values(pj().elements)) {
-    if (e.kind !== 'wall') continue;
-    const w = e as Wall;
-    if (w.levelId !== levelId || w.sag !== 0) continue;
-    const t = wallThicknessOf(pj().wallTypes[w.typeId]!);
-    // cadeia ao longo de x (linha y = c) corta paredes verticais, e vice-versa
-    const vertical = Math.abs(w.a.x - w.b.x) < 1e-6;
-    const horizontal = Math.abs(w.a.y - w.b.y) < 1e-6;
-    if (eixo === 'x' && vertical) {
-      const [y0, y1] = [Math.min(w.a.y, w.b.y), Math.max(w.a.y, w.b.y)];
-      if (c < y0 - t / 2 || c > y1 + t / 2) continue;
-      if (w.a.x < de || w.a.x > ate) continue;
-      faces.push(w.a.x - t / 2, w.a.x + t / 2);
-    } else if (eixo === 'y' && horizontal) {
-      const [x0, x1] = [Math.min(w.a.x, w.b.x), Math.max(w.a.x, w.b.x)];
-      if (c < x0 - t / 2 || c > x1 + t / 2) continue;
-      if (w.a.y < de || w.a.y > ate) continue;
-      faces.push(w.a.y - t / 2, w.a.y + t / 2);
-    }
-  }
-  return [...new Set(faces.map((f) => Math.round(f * 1000) / 1000))].sort((a, b) => a - b);
-}
-
-/** Cadeia de cotas interna (vãos livres e espessuras) ao longo de uma linha, como a ferramenta de cota contínua. */
-function cadeiaInterna(levelId: Id, eixo: 'x' | 'y', c: number, de = -1e9, ate = 1e9, planId?: Id): void {
-  const f = facesNaLinha(levelId, eixo, c, de, ate);
-  for (let i = 0; i + 1 < f.length; i++) {
-    const t0 = f[i]!;
-    const t1 = f[i + 1]!;
-    if (t1 - t0 < 0.05) continue;
-    const dim: Dimension = {
-      id: newId('dim'),
-      a: eixo === 'x' ? { x: t0, y: c } : { x: c, y: t0 },
-      b: eixo === 'x' ? { x: t1, y: c } : { x: c, y: t1 },
-      offset: 0,
-      mode: eixo === 'x' ? 'horizontal' : 'vertical',
-    };
-    exec({ type: 'addDimension', levelId, ...(planId ? { planId } : {}), dimension: dim }, `cadeia ${levelId} ${eixo}=${c}`);
-  }
+  await acao('cotas.automaticas', { levelId, lados: 'todos', escala: ESC_PLANTA, offsetMm: 8, espacamentoMm: 6, ...extra });
 }
 
 /** Etiqueta de tipo em todas as esquadrias do nível (equivale a "Etiquetar tudo" com a família "Tipo em hexágono"). */
@@ -197,14 +155,6 @@ await cotasExternas(S);
   nivelCob(15, 20, 7.25);
   nivelCob(5, 6, 6.35);
 }
-// cadeias internas principais (térreo: faixa de serviço/garagem e faixa social; superior: suítes e suíte máster)
-cadeiaInterna(T, 'x', 13.0);
-cadeiaInterna(T, 'y', 4.5, 5, 27);
-cadeiaInterna(T, 'y', 11.0, 5, 27);
-cadeiaInterna(S, 'x', 10.0);
-cadeiaInterna(S, 'x', 18.5);
-cadeiaInterna(S, 'y', 6.0, 3, 27);
-cadeiaInterna(S, 'y', 13.0, 3, 27);
 etiquetarEsquadrias(T);
 etiquetarEsquadrias(S);
 
@@ -264,7 +214,56 @@ for (const id of ['V-AA', V_A, V_B]) exec({ type: 'setViewHidden', target: { kin
     exec({ type: 'addView', view: { id: newId('v'), name: `Fachada ${spec.name.replace(/^Elevação\s*/i, '')}`, kind: 'elevation', a: spec.a, b: spec.b, depth: spec.depth, role: spec.role, auto: true, hidden: { categories: ['component', 'plumbingFixture', 'electricalFixture', 'mechanicalEquipment'] } } as SectionView }, `fachada ${spec.role}`);
   }
 }
+// nas fachadas leste/oeste o guarda-corpo da escada não aparece através da parede opaca
+for (const role of ['east', 'west']) {
+  const v = pj().views.find((x) => x.kind === 'elevation' && x.role === role);
+  if (v) exec({ type: 'setViewHidden', target: { kind: 'section', viewId: v.id }, hidden: { categories: ['component', 'plumbingFixture', 'electricalFixture', 'mechanicalEquipment', 'railing'] } }, `ocultar guarda-corpo ${role}`);
+}
 const fachada = (role: string): Id => pj().views.find((v) => v.kind === 'elevation' && v.role === role)!.id;
+
+/** Nomes dos ambientes cortados pela linha do corte/elevação (no plano (t,z), corpo 2,4 mm). */
+function nomesNaSecao(viewId: Id, levelId: Id): void {
+  const view = pj().views.find((v) => v.id === viewId)!;
+  const pts = [view.a, ...(view.vertices ?? []), view.b];
+  const rooms = resolveRooms(pj(), levelId).filter((r) => r.polygon && r.name && r.name.trim() !== '');
+  const spans = new Map<Id, { room: (typeof rooms)[number]; t0: number; t1: number; last: number }>();
+  let acc = 0;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const a = pts[i]!;
+    const b = pts[i + 1]!;
+    const L = Math.hypot(b.x - a.x, b.y - a.y);
+    if (L < 1e-6) continue;
+    for (let s = 0; s <= L + 1e-6; s += 0.2) {
+      const t = acc + Math.min(s, L);
+      const q = { x: a.x + ((b.x - a.x) * Math.min(s, L)) / L, y: a.y + ((b.y - a.y) * Math.min(s, L)) / L };
+      for (const r of rooms) {
+        if (!pointInPolygon(q, r.polygon!)) continue;
+        const cur = spans.get(r.roomId);
+        if (!cur) spans.set(r.roomId, { room: r, t0: t, t1: t, last: t });
+        else {
+          if (t - cur.last > 0.45) {
+            if (t - cur.last > cur.t1 - cur.t0) cur.t0 = t;
+            cur.last = t;
+          }
+          cur.t1 = Math.max(cur.t1, t);
+          if (cur.t0 > cur.t1) [cur.t0, cur.t1] = [cur.t1, cur.t0];
+          cur.last = t;
+        }
+      }
+    }
+    acc += L;
+  }
+  for (const { room, t0, t1 } of spans.values()) {
+    if (t1 - t0 < 1.2) continue;
+    const z = Math.min(1.6, Math.max(0.9, room.ceilingHeight - 0.6));
+    exec({ type: 'addText', levelId, sectionId: viewId, text: { id: newId('txt'), at: { x: (t0 + t1) / 2, y: z }, text: room.name, height: 2.4, rotation: 0 } }, `nome ${room.name} ${viewId}`);
+  }
+}
+// cotas verticais e nomes dos ambientes nos cortes da A-05
+for (const id of [V_A, V_B]) {
+  await acao('cotas.secao', { sectionId: id, levelId: T, escala: 50, lado: 'direita', offsetMm: 8, espacamentoMm: 6 });
+  nomesNaSecao(id, T);
+}
 
 // ================================================================== 6. plantas de área (quadro de áreas)
 for (const lv of [T, S]) await acao('plantaarea.criar', { levelId: lv, name: `Áreas — ${pj().levels.find((l) => l.id === lv)!.name}` });
@@ -284,56 +283,73 @@ const carimbo: StampTemplate = {
   frameMm: 0.5,
   fill: true,
   stretch: 'height',
+  revisions: { rowMm: 8, sizeMm: 2, cols: [2, 14, 34], byCol: 58, header: true, area: { x: 0, y: 356, w: W, h: 28 } },
   elements: [
-    // cabeçalho
-    { id: 'faixa', kind: 'rect', x: 0, y: H - 30, w: W, h: 30, widthMm: 0, fill: '#e4e7eb' },
-    ln('h0', 0, H - 30, W, H - 30, 0.35),
-    tx('marca', 4, H - 14, W - 8, 10, 'HESTIA', 7, { dy: 2 }),
-    tx('marca2', 4, H - 26, W - 8, 8, 'projeto exemplo — 0.2.9', 2.6, { dy: 2 }),
-    // projeto, cliente, endereço
-    tx('t-proj', 4, H - 38, W - 8, 5, 'PROJETO', 1.8),
-    fd('proj', 'project', 4, H - 52, W - 8, 14, 3.4, { dy: 6 }),
-    ln('h1', 0, H - 56, W, H - 56),
-    tx('t-cli', 4, H - 63, W - 8, 5, 'CLIENTE', 1.8),
-    fd('cli', 'client', 4, H - 73, W - 8, 9, 3, { dy: 3 }),
-    ln('h2', 0, H - 76, W, H - 76),
-    tx('t-end', 4, H - 83, W - 8, 5, 'ENDEREÇO', 1.8),
-    fd('end', 'address', 4, H - 95, W - 8, 11, 2.6, { dy: 4 }),
-    ln('h3', 0, H - 99, W, H - 99),
-    tx('t-aut', 4, H - 106, W - 8, 5, 'AUTORIA', 1.8),
-    fd('aut', 'author', 4, H - 117, W - 8, 10, 3, { dy: 3.5 }),
-    ln('h4', 0, H - 121, W, H - 121),
-    tx('t-disc', 4, H - 128, 30, 5, 'DISCIPLINA', 1.8),
-    fd('disc', 'discipline', 4, H - 138, 32, 9, 2.8, { dy: 3 }),
-    tx('t-st', 38, H - 128, 30, 5, 'SITUAÇÃO', 1.8),
-    fd('st', 'status', 38, H - 138, 32, 9, 2.8, { dy: 3 }),
-    ln('v-ds', 36, H - 121, 36, H - 141),
-    ln('h5', 0, H - 141, W, H - 141),
-    // notas gerais (texto fixo do modelo de carimbo)
-    tx('t-notas', 4, 150, W - 8, 5, 'NOTAS', 1.8),
-    tx('n1', 4, 143, W - 8, 4, 'Cotas em metros; níveis em metros.', 2),
-    tx('n2', 4, 138, W - 8, 4, 'Conferir medidas na obra.', 2),
-    tx('n3', 4, 133, W - 8, 4, 'Modelo e pranchas gerados no Hestia.', 2),
-    ln('h6', 0, 128, W, 128),
+    // cabeçalho (logotipo + marca)
+    { id: 'faixa', kind: 'rect', x: 0, y: H - 24, w: W, h: 24, widthMm: 0, fill: '#e4e7eb' },
+    ln('h0', 0, H - 24, W, H - 24, 0.35),
+    { id: 'logo', kind: 'logo', x: 3, y: H - 21, w: 22, h: 17, fallback: true },
+    tx('marca', 28, H - 12, W - 31, 8, 'HESTIA', 5.5, { dy: 2 }),
+    tx('marca2', 28, H - 21, W - 31, 6, 'projeto exemplo — 0.3.0', 2.2, { dy: 1.5 }),
+    ln('v-marca', 25, H - 24, 25, H, 0.25),
+    // projeto, cliente e endereço
+    tx('t-proj', 4, H - 31, W - 8, 5, 'PROJETO', 2.2, { textKey: 'project' }),
+    fd('proj', 'project', 4, H - 45, W - 8, 12, 3.2, { dy: 3 }),
+    ln('h1', 0, H - 47, W, H - 47),
+    tx('t-cli', 4, H - 54, W - 8, 5, 'CLIENTE', 2.2, { textKey: 'client' }),
+    fd('cli', 'client', 4, H - 66, W - 8, 10, 2.8, { dy: 2.5 }),
+    ln('h2', 0, H - 68, W, H - 68),
+    tx('t-end', 4, H - 75, W - 8, 5, 'ENDEREÇO', 2.2, { textKey: 'address' }),
+    fd('end', 'address', 4, H - 88, W - 8, 11, 2.4, { dy: 2, wrap: true }),
+    ln('h3', 0, H - 90, W, H - 90),
+    // autoria, disciplina e situação
+    tx('t-aut', 4, H - 97, W - 8, 5, 'AUTORIA', 2.2, { textKey: 'author' }),
+    fd('aut', 'author', 4, H - 109, W - 8, 10, 2.7, { dy: 2.5 }),
+    ln('h4', 0, H - 111, W, H - 111),
+    tx('t-disc', 4, H - 118, 29, 5, 'DISCIPLINA', 2.1, { textKey: 'discipline' }),
+    fd('disc', 'discipline', 4, H - 128, 29, 9, 2.5, { dy: 2 }),
+    tx('t-st', 38, H - 118, 30, 5, 'SITUAÇÃO', 2.1, { textKey: 'status' }),
+    fd('st', 'status', 38, H - 128, 30, 9, 2.5, { dy: 2 }),
+    ln('v-ds', 36, H - 128, 36, H - 111),
+    ln('h5', 0, H - 130, W, H - 130),
+    // responsável técnico, registro e assinatura
+    tx('t-resp', 4, H - 137, W - 8, 5, 'RESPONSÁVEL TÉCNICO', 2.2, { textKey: 'responsible' }),
+    fd('resp', 'responsible', 4, H - 148, W - 8, 9, 2.7, { dy: 2 }),
+    fd('resp-reg', 'responsibleRegistration', 4, H - 158, W - 8, 7, 2.3, { dy: 1.5, textKey: undefined }),
+    ln('sig-resp', 5, H - 162, W - 5, H - 162, 0.18),
+    ln('h6', 0, H - 165, W, H - 165),
+    // notas gerais
+    tx('t-notas', 4, 330, W - 8, 5, 'NOTAS', 2.2, { textKey: 'free' }),
+    tx('n1', 4, 321, W - 8, 5, 'Cotas em metros; níveis em metros.', 2.1),
+    tx('n2', 4, 314, W - 8, 5, 'Conferir medidas na obra.', 2.1),
+    tx('n3', 4, 307, W - 8, 5, 'Modelo e pranchas gerados no Hestia.', 2.1),
+    ln('h7', 0, 298, W, 298),
     // conteúdo da prancha
-    tx('t-folha', 4, 121, W - 8, 5, 'CONTEÚDO', 1.8),
-    fd('folha', 'sheetName', 4, 104, W - 8, 16, 3.6, { dy: 6 }),
-    ln('h7', 0, 100, W, 100),
-    tx('t-esc', 4, 93, 30, 5, 'ESCALA', 1.8),
-    fd('esc', 'scale', 4, 83, 32, 9, 3, { dy: 3 }),
-    tx('t-data', 38, 93, 30, 5, 'DATA', 1.8),
-    fd('data', 'date', 38, 83, 32, 9, 3, { dy: 3 }),
-    ln('v-ed', 36, 100, 36, 80),
-    ln('h8', 0, 80, W, 80),
-    tx('t-rev', 4, 73, 30, 5, 'REVISÃO', 1.8),
-    fd('rev', 'revision', 4, 63, 32, 9, 3, { dy: 3 }),
-    tx('t-resp', 38, 73, 30, 5, 'DESENHO', 1.8),
-    fd('resp', 'responsible', 38, 63, 32, 9, 2.6, { dy: 3 }),
-    ln('v-rr', 36, 80, 36, 60),
-    ln('h9', 0, 60, W, 60),
-    tx('t-num', 4, 53, W - 8, 5, 'PRANCHA', 1.8),
-    fd('num', 'sheetNumber', 4, 14, W - 8, 36, 16, { dy: 12, align: 'center' }),
-    fd('free', 'free', 4, 3, W - 8, 9, 2.6, { dy: 3, align: 'center' }),
+    tx('t-conteudo', 4, 289, W - 8, 5, 'CONTEÚDO', 2.2, { textKey: 'sheetName' }),
+    fd('folha', 'sheetName', 4, 252, W - 8, 34, 4.2, { dy: 4, wrap: true }),
+    ln('h8', 0, 244, W, 244),
+    // escala e data
+    tx('t-esc', 4, 235, 30, 5, 'ESCALA', 2.1, { textKey: 'scale' }),
+    fd('esc', 'scale', 4, 214, 30, 18, 3, { dy: 3 }),
+    tx('t-data', 38, 235, 30, 5, 'DATA', 2.1, { textKey: 'date' }),
+    fd('data', 'date', 38, 214, 30, 18, 3, { dy: 3 }),
+    ln('v-ed', 36, 235, 36, 210),
+    ln('h9', 0, 206, W, 206),
+    // revisão e número
+    tx('t-rev', 4, 197, 30, 5, 'REVISÃO', 2.1, { textKey: 'revision' }),
+    fd('rev', 'revision', 4, 176, 30, 18, 3, { dy: 3 }),
+    tx('t-prancha', 38, 197, 30, 5, 'PRANCHA', 2.1, { textKey: 'sheetNumber' }),
+    fd('num', 'sheetNumber', 38, 176, 30, 18, 4.5, { dy: 3, align: 'center' }),
+    ln('h10', 0, 170, W, 170),
+    // número grande da folha e "n/N"
+    tx('t-num', 4, 162, W - 8, 5, 'FOLHA', 2.2, { textKey: 'sheetOf' }),
+    fd('num2', 'sheetNumber', 4, 114, W - 8, 45, 16, { dy: 10, align: 'center' }),
+    ln('h11', 0, 108, W, 108),
+    fd('folha-n', 'sheetOf', 4, 82, W - 8, 24, 6, { dy: 4, align: 'center', label: 'FOLHA' }),
+    ln('h12', 0, 78, W, 78),
+    // observações
+    tx('t-obs', 4, 69, W - 8, 5, 'OBSERVAÇÕES', 2.2, { textKey: 'free' }),
+    fd('free', 'free', 4, 8, W - 8, 58, 2.6, { dy: 3, align: 'center', wrap: true }),
   ] as StampTemplate['elements'],
 };
 exec({ type: 'upsertStampTemplate', template: carimbo }, 'carimbo');
@@ -349,6 +365,8 @@ const titulo = (scaleNote: string): TitleBlock => ({
   address: 'Rua Exemplo, 100 — Lote 12, Quadra B — Cidade exemplo',
   author: 'Hestia — projeto exemplo',
   responsible: 'Hestia',
+  responsibleRegistration: 'Registro profissional de exemplo',
+  officeName: 'Hestia — projeto exemplo',
   status: 'Estudo',
   date: DATA,
   revision: 'R00',
@@ -458,11 +476,11 @@ corteNaPrancha(impl, 'V-AA', 50, { x: 340, y: 300 }, 'Corte CC — piscina e ter
 // A-02 térreo, A-03 superior, A-04 cobertura (1:50), todas com a mesma janela do modelo (vistas alinhadas entre pranchas)
 const CAIXA = { x0: -1.6, y0: 1.4, x1: 21.6, y1: 28.4 };
 const pt = nova('A-02', 'Planta baixa — térreo', '1:50');
-vista(pt, { kind: 'plan', levelId: T }, 50, { x: X0 + 125, y: Y0 + 22 }, CAIXA, 'Planta baixa — térreo');
+vista(pt, { kind: 'plan', levelId: T }, 75, { x: X0 + 224, y: Y0 + 25 }, CAIXA, 'Planta baixa — térreo', 6, { showSectionMarks: false });
 const ps = nova('A-03', 'Planta baixa — pavimento superior', '1:50');
-vista(ps, { kind: 'plan', levelId: S }, 50, { x: X0 + 125, y: Y0 + 22 }, CAIXA, 'Planta baixa — pavimento superior');
+vista(ps, { kind: 'plan', levelId: S }, 50, { x: X0 + 160, y: Y0 + 14 }, CAIXA, 'Planta baixa — pavimento superior', 6, { showSectionMarks: false });
 const pc = nova('A-04', 'Planta de cobertura', '1:50');
-vista(pc, { kind: 'plan', levelId: C }, 50, { x: X0 + 125, y: Y0 + 22 }, CAIXA, 'Planta de cobertura');
+vista(pc, { kind: 'plan', levelId: C }, 50, { x: X0 + 159, y: Y0 + 25 }, CAIXA, 'Planta de cobertura', 6, { showSectionMarks: false });
 
 // Linhas de nível de cortes e fachadas encurtadas na obra (ferramenta "extensão da linha de nível" da vista), para a
 // vista poder ser recortada justa sem cortar a cabeça do nível.
@@ -489,7 +507,7 @@ function corteNaPrancha(sheet: Id, id: Id, scale: number, at: { x: number; y: nu
 // A-05 cortes AA e BB (1:50); o AA é recortado na casa (o trecho da piscina está no corte CC)
 const pcortes = nova('A-05', 'Cortes AA e BB', '1:50');
 corteNaPrancha(pcortes, V_A, 50, { x: X0 + 10, y: 320 }, 'Corte AA — escada e pé-direito duplo', { t0: 0.6, t1: 25.2 });
-corteNaPrancha(pcortes, V_B, 50, { x: X0 + 10, y: Y0 + 30 }, 'Corte BB — transversal pelo estar');
+corteNaPrancha(pcortes, V_B, 50, { x: X0 + 10, y: Y0 + 110 }, 'Corte BB — transversal pelo estar');
 
 // A-06 fachadas sul e norte, A-07 leste e oeste (1:50)
 const pf1 = nova('A-06', 'Fachadas sul e norte', '1:50');
@@ -503,18 +521,21 @@ corteNaPrancha(pf2, fachada('west'), 50, { x: X0 + 10, y: Y0 + 30 }, 'Fachada oe
 {
   const n = areaTableAllRows(pj(), 'pt').length;
   const h = (n + 1) * 4.6 + 20;
-  exec({ type: 'addViewport', sheetId: impl, viewport: { id: newId('vpt'), view: { kind: 'areaTable' }, at: { x: 350, y: Y0 + 30 }, size: { w: 380, h }, scale: 100, title: 'Quadro de áreas', frame: false, label: { showScale: false } } }, 'quadro de áreas');
+  exec({ type: 'addViewport', sheetId: impl, viewport: { id: newId('vpt'), view: { kind: 'areaTable' }, at: { x: 350, y: Y0 + 30 }, size: { w: 185, h }, scale: 100, title: 'Quadro de áreas', frame: false, label: { showScale: false } } }, 'quadro de áreas');
+  const q = buildOpeningSchedule(pj(), 'pt');
+  const hq = (q.rows.length + 3) * 4.6 + 12;
+  exec({ type: 'addViewport', sheetId: impl, viewport: { id: newId('vpt'), view: { kind: 'scheduleTable', table: 'openings' }, at: { x: 545, y: Y0 + 30 }, size: { w: 210, h: hq }, scale: 100, title: 'Quadro de esquadrias', frame: false, label: { showScale: false } } }, 'quadro de esquadrias');
 }
 // A-08 perspectivas
 const pq = nova('A-08', 'Perspectivas', 'Sem escala');
-vista3d(pq, { x: X0 + 10, y: Y0 + 30 }, { w: 360, h: 530 }, 'Vista aérea (sudeste)', { az: 300, el: 34, dist: 95, alvo: { x: 10, y: 18, z: 1 } });
-vista3d(pq, { x: 385, y: Y0 + 30 }, { w: 370, h: 530 }, 'Piscina e varanda gourmet (noroeste)', { az: 128, el: 14, dist: 62, alvo: { x: 11, y: 20, z: 2.5 } });
+vista3d(pq, { x: X0 + 10, y: 340 }, { w: 355, h: 235 }, 'Vista aérea (sudeste)', { az: 300, el: 34, dist: 44, alvo: { x: 10, y: 18, z: 1 } });
+vista3d(pq, { x: 385, y: 390 }, { w: 365, h: 185 }, 'Piscina e varanda gourmet (noroeste)', { az: 128, el: 14, dist: 32, alvo: { x: 11, y: 20, z: 2.5 } });
 
 // lista de desenhos na capa (texto livre gerado da própria lista de pranchas)
 {
   const linhas = pranchas.map((p) => `${p.number}   ${p.name}`).join('\n');
   texto(capa, { x: 530, y: 140 }, { w: 225, h: 170 }, `LISTA DE DESENHOS\n\n${linhas}`, 4);
-  texto(capa, { x: X0 + 10, y: Y0 + 15 }, { w: 500, h: 110 }, 'CASA VITRINE\nResidência unifamiliar de alto padrão\n2 pavimentos · cerca de 467 m² de área útil · lote 20 × 40 m\nProjeto exemplo do Hestia 0.2.9', 8);
+  texto(capa, { x: X0 + 10, y: Y0 + 15 }, { w: 500, h: 110 }, 'CASA VITRINE\nResidência unifamiliar de alto padrão\n2 pavimentos · cerca de 467 m² de área útil · lote 20 × 40 m\nProjeto exemplo do Hestia 0.3.0', 8);
 }
 void X1;
 
