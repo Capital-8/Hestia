@@ -36,9 +36,16 @@ const HATCH_SCHEMA: ParamSchema = { type: 'string', enum: [...HATCHES] };
 const UNIDADE_SCHEMA: ParamSchema = { type: 'string', enum: [...UNIDADES] };
 const FAIXA_SCHEMA: ParamSchema = { type: 'number', minimum: 0, maximum: 1 };
 
+const TAMANHO_PECA_SCHEMA: ParamSchema = {
+  type: 'object',
+  properties: { larguraM: { type: 'number', minimum: 0.001 }, alturaM: { type: 'number', minimum: 0.001 } },
+  required: ['larguraM', 'alturaM'],
+  additionalProperties: false,
+};
+
 const PADRAO_COR_SCHEMA: ParamSchema = {
   type: 'object',
-  properties: { padrao: HATCH_SCHEMA, cor: COR_SCHEMA },
+  properties: { padrao: HATCH_SCHEMA, cor: COR_SCHEMA, tamanho: TAMANHO_PECA_SCHEMA },
   additionalProperties: false,
 };
 
@@ -182,6 +189,13 @@ function padraoCorDe(valor: JsonValue | undefined, campo: string): PadraoCor | u
     out.padrao = padrao as HatchKind;
   }
   if (o.cor !== undefined) out.cor = corDe(o.cor, `${campo}.cor`);
+  if (o.tamanho !== undefined) {
+    const t = objeto(o.tamanho, `${campo}.tamanho`);
+    const larguraM = numero(t.larguraM, `${campo}.tamanho.larguraM`);
+    const alturaM = numero(t.alturaM, `${campo}.tamanho.alturaM`);
+    if (!(larguraM > 0) || !(alturaM > 0)) throw new ActionError('invalid_params', `"${campo}.tamanho" deve ter largura e altura maiores que zero`);
+    out.tamanho = { larguraM, alturaM };
+  }
   return Object.keys(out).length > 0 ? out : undefined;
 }
 

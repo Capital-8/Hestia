@@ -121,8 +121,8 @@ describe('cor e hachura do material do tipo de telhado', () => {
     expect(roofOps([agua(P(0, 1), 30)], p, LIGHT, false, 'medium', VIEW).fills[0]!.hatch).toBeUndefined();
   });
 
-  it('material com hachura continua com o padrão de planta', () => {
-    expect(roofOps([agua(P(0, 1), 30)], createEmptyProject(), LIGHT, false, 'medium', VIEW).fills[0]!.hatch?.kind).toBe('diagonal');
+  it('material com padrão de superfície usa o padrão novo de planta, não a hachura de corte', () => {
+    expect(roofOps([agua(P(0, 1), 30)], createEmptyProject(), LIGHT, false, 'medium', VIEW).fills[0]!.hatch?.kind).toBe('exposedBrick');
   });
 });
 

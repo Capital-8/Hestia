@@ -232,7 +232,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
       return;
     }
     silhouetteParts.push(b.polygons);
-    const cpB = corPadraoSuperficie(p.materials[b.materialId] ?? materialComponente(b.materialId), { dark: input.dark, detail: 'medium', paint: pt, hachuraTipo: b.hatch ?? 'none' });
+    const cpB = corPadraoSuperficie(p.materials[b.materialId] ?? materialComponente(b.materialId), { dark: input.dark, detail: 'medium', paint: pt });
     const estB = estiloMepNoCorte(p, b.componentId, cpB.fundo, theme.ink, pt.color);
     if (!noFill) {
       const fade = 0.55 + 0.35 * (b.depth / maxDepth);
@@ -452,7 +452,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
     const line = halftone(mix(theme.ink, paper, 0.5 * (rd.depth / maxDepth)), pt);
     if (!noFill) {
       for (const f of rd.fills) {
-        const cpF = corPadraoSuperficie(p.materials[f.materialId], { dark: input.dark, detail: 'medium', paint: pt, hachuraTipo: f.sample.hatch ?? 'none' });
+        const cpF = corPadraoSuperficie(p.materials[f.materialId], { dark: input.dark, detail: 'medium', paint: pt });
         const base = pt.color ?? cpF.fundo;
         const fade = 0.55 + 0.35 * (f.sample.depth / maxDepth);
         const color = pt.visual === 'shaded' ? base : mix(mix(base, paper, 0.55), paper, fade * 0.35);
