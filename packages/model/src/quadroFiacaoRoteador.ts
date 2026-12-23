@@ -6,6 +6,7 @@ import { complemento, pontosComoMapa, criarRotaVaziaFiacao, rotuloCanalHorizonta
 import { aplicarAvisosCapacidadeFiacao, marcarRotasEmCanalExcedido } from './quadroFiacaoRoteadorPos.ts';
 import { amostrar, tracarCurvas, type FioCurva, type PontaCurva, type Ponto2, type RetanguloCurva, type SentidoPino } from './quadroFiacaoCurvas.ts';
 import { camadasDosFios, darProfundidade, type FioNaProfundidade } from './quadroFiacaoProfundidade.ts';
+import { separarNoEspaco } from './quadroFiacaoSeparacao.ts';
 
 export type {
   AvisoRoteamentoFiacao, CanalRoteamentoFiacao, CruzamentoFiacao, FioRoteavelFiacao, FileiraParaRotuloFiacao,
@@ -114,11 +115,20 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
   const yBase = Number.isFinite(opcoes.yFioMm) ? (opcoes.yFioMm as number) + 5 : Number.isFinite(menorY) ? menorY : 40;
   const fundos = camadasDosFios(naProfundidade, yBase);
 
+  const noEspaco = separarNoEspaco(naProfundidade.map((f, indice) => {
+    const fio = porId.get(f.id)!;
+    return {
+      pontos: darProfundidade(plano.get(f.id)!.pontos, f.yDe, f.yPara, fundos.y[indice]!, f.diametro),
+      diametro: f.diametro, grupo: fio.grupo ?? '', terminais: [f.terminalDe, f.terminalPara] as const,
+      ...(f.tronco !== undefined ? { tronco: f.tronco } : {}),
+    };
+  }));
+
   naProfundidade.forEach((f, indice) => {
     const fio = porId.get(f.id)!;
     const tracado = plano.get(f.id)!;
     const plan = tracado.pontos;
-    const pontos3 = darProfundidade(plan, f.yDe, f.yPara, fundos.y[indice]!, f.diametro);
+    const pontos3 = noEspaco[indice]! as Array<[number, number, number]>;
     let comprimento = 0;
     for (let i = 0; i + 1 < pontos3.length; i++) {
       const a = pontos3[i]!;

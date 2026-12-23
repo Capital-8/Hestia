@@ -1,5 +1,5 @@
 import type { Familia } from '../tipos.ts';
-import { parametrosComuns, parametrosFotometria } from './luminariasApoio.ts';
+import { corposLampadas, parametroLampada, parametrosComuns, parametrosFotometria } from './luminariasApoio.ts';
 import { comprimento, derivado, enumerado } from './novosApoio.ts';
 import {
   ALUMINIO,
@@ -45,17 +45,24 @@ const PENDENTE_CUPULA: Familia = familiaExtra({
     derivado('hCanop', 'Altura da canopla', 'min(30, max(8, A * 0.08))'),
     derivado('Db', 'Diâmetro do corpo', 'max(20, min(L, P) - 8)'),
     derivado('Dd', 'Diâmetro do difusor', 'max(16, min(L, P) - 16)'),
+    parametroLampada('a60'),
     ...parametrosFotometria(12, 1100, 3000),
   ],
   corpos: [
-    cilindroZ('difusor', 'Difusor do pendente', 'visor', 'Dd', 'E', 'L / 2', 'P / 2', '0', DIFUSOR),
-    cilindroZ('corpoRedondo', 'Cúpula redonda', 'corpo', 'Db', 'max(2, Hef - E)', 'L / 2', 'P / 2', 'E', TECIDO, { quando: 'estilo == "redondo"' }),
+    // Cúpula aberta embaixo: parede em anel, tampa no alto, aro aceso na boca e a lâmpada pendurada no soquete.
+    corpoEm('difusor', 'Aro difusor do pendente', 'visor', { tipo: 'extrusao', perfil: { tipo: 'anel', diametroExterno: 'Dd', diametroInterno: 'Dd - 12', segmentos: '24' }, comprimento: 'E' }, ['L / 2', 'P / 2', '0'], DIFUSOR),
+    corpoEm('corpoRedondo', 'Cúpula redonda', 'corpo', { tipo: 'extrusao', perfil: { tipo: 'anel', diametroExterno: 'Db', diametroInterno: 'Db - 6', segmentos: '24' }, comprimento: 'max(2, Hef - E)' }, ['L / 2', 'P / 2', '0'], TECIDO, { quando: 'estilo == "redondo"' }),
+    cilindroZ('tampaCupula', 'Tampa da cúpula redonda', 'corpo', 'Db', 'E', 'L / 2', 'P / 2', 'Hef - E', TECIDO, { quando: 'estilo == "redondo"' }),
+    cilindroZ('tampaDomo', 'Tampa da cúpula domo', 'corpo', 'min(L, P) * 0.45', 'E', 'L / 2', 'P / 2', 'Hef - E', BRANCO, { quando: 'estilo == "domo"' }),
+    cilindroZ('soquete', 'Soquete do pendente', 'generico', '42', '30', 'L / 2', 'P / 2', 'Hef - E - 30', PRETO),
+    ...corposLampadas('pendenteCupula', { a60: { origem: ['L / 2', 'P / 2', 'Hef - E'], rotacao: ['180', '0', '0'], quando: 'Hef >= 120' }, gu10: { origem: ['L / 2', 'P / 2', 'Hef - E - 30'], rotacao: ['180', '0', '0'] } }),
+    // Domo oco: casca de 3 mm girada em torno do eixo, da boca (raio R) ao topo (raio 0,45 R).
     corpoEm(
       'corpoDomo',
       'Cúpula domo',
       'corpo',
-      { tipo: 'transicao', perfilA: { tipo: 'circulo', diametro: 'min(L, P)', segmentos: '24' }, perfilB: { tipo: 'circulo', diametro: 'min(L, P) * 0.45', segmentos: '24' }, comprimento: 'max(2, Hef - E)' },
-      ['L / 2', 'P / 2', 'E'],
+      { tipo: 'revolucao', perfil: { tipo: 'poligono', pontos: [['min(L, P) / 2 - 3', '0'], ['min(L, P) / 2', '0'], ['min(L, P) * 0.225', 'max(2, Hef)'], ['min(L, P) * 0.225 - 3', 'max(2, Hef)']] }, angulo: '360', segmentos: '24' },
+      ['L / 2', 'P / 2', '0'],
       BRANCO,
       { quando: 'estilo == "domo"' },
     ),
@@ -287,7 +294,6 @@ const PLAFON_EMBUTIR: Familia = familiaExtra({
     direcaoLocal: { x: 0, y: 0, z: -1 },
   },
 });
-
 
 /** Luminárias extras 5 a 8 (pendente, poste/jardim, balizador de piso e plafon de embutir). */
 export const LUMINARIAS_EXTRAS_031_B: Familia[] = [

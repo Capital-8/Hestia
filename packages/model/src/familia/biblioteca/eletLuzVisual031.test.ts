@@ -150,7 +150,9 @@ describe('E12 — caixas 4×2/4×4 e caixa de passagem', () => {
         }
       }
       const ids = new Set(discos.map((c) => c.id));
-      for (const esperado of ['nocaute_c', 'nocaute_c12', 'nocaute_c1', 'nocaute_d', 'nocaute_d12', 'nocaute_d1', 'nocaute_e', 'nocaute_e12', 'nocaute_e1', 'nocaute_a', 'nocaute_a2', 'nocaute_b', 'nocaute_b2']) {
+      // Topo e base da 4×2 (50 × 50 mm) só comportam o knockout central.
+      const laterais = id === 'fam_caixa_4x2' ? [] : ['nocaute_c12', 'nocaute_c1', 'nocaute_d12', 'nocaute_d1'];
+      for (const esperado of ['nocaute_c', ...laterais, 'nocaute_d', 'nocaute_e', 'nocaute_e12', 'nocaute_e1', 'nocaute_a', 'nocaute_a2', 'nocaute_b', 'nocaute_b2']) {
         expect(ids.has(esperado), esperado).toBe(true);
       }
     });

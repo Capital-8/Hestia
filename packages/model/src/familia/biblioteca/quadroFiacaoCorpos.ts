@@ -271,7 +271,8 @@ export function corposDaFiacaoDoQuadro(
     acumulador.qtd += 1;
     // Ponteiras nas duas pontas: cilindro curto na direção do primeiro/último trecho.
     const ponteira = ponteiraEfetivaDoFio(fio, config);
-    const matP = materialDaPonteiraDoFio(ponteira.cor);
+    // Um condutor, uma cor de borne a borne: a ponteira acompanha o isolamento, salvo cor escolhida no próprio fio.
+    const matP = fio.ponteira?.cor !== undefined ? materialDaPonteiraDoFio(ponteira.cor) : material;
     const accP = pegar(ponteiras, matP, () => ({ acc: { posicoes: [], indices: [] }, qtd: 0 }));
     const p0 = rota.pontos[0]!;
     const p1 = rota.pontos[1]!;
@@ -280,7 +281,8 @@ export function corposDaFiacaoDoQuadro(
     const dirIni = normalizar(sub(p1 as [number, number, number], p0 as [number, number, number]));
     const dirFim = normalizar(sub(pn1 as [number, number, number], pn as [number, number, number]));
     // A ponteira acompanha a bitola desenhada (mal passa do isolamento) e não vai além do trecho reto da ponta.
-    const raioPon = Math.min(ponteira.diametroMm / 2, rota.diametroMm * 0.62);
+    // Passa um nada do isolamento: fecha a boca do tubo, que senão aparece oco na ponta.
+    const raioPon = rota.diametroMm * 0.52;
     const reto = rota.pontos2d;
     const atePonta = (a: readonly number[], b: readonly number[]): number => Math.min(ponteira.comprimentoMm, rota.raioMinimoMm / 2 + 3, Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!));
     const retoIni = atePonta(reto[0]!, reto[1]!);

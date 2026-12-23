@@ -21,6 +21,7 @@ import {
   simboloParede,
   tiposLuminaria,
 } from './luminariasApoio.ts';
+import { MATERIAL_BOJO_TRANSLUCIDO } from './lampadasMateriais.ts';
 import { LUMINARIAS_TETO, LUMINARIAS_TETO_NOVAS } from './luminariasTeto.ts';
 import { blocoY, blocoZ } from './luminariasExtras031Apoio.ts';
 
@@ -43,7 +44,8 @@ function perfilElipse(w: string, h: string, n = 20): Perfil {
 }
 
 /** Profundidade da cúpula (mm): curva o suficiente para ler como arandela e nunca menor que 52 mm. */
-const E_DIF_ARANDELA = 'max(52, min(P - 18, P * 0.65))';
+// Funda o bastante para o bulbo (raio 30, em y = −P/2) ficar todo dentro dela.
+const E_DIF_ARANDELA = 'max(52, min(P - 18, P * 0.82))';
 /** Face traseira da cúpula (perto da placa) e comprimento do braço curto até y = −6. */
 const Y_BACK_ARANDELA = `0 - P + (${E_DIF_ARANDELA})`;
 const DEPTH_BRACO_ARANDELA = `P - (${E_DIF_ARANDELA}) - 6`;
@@ -58,9 +60,9 @@ export const FAMILIA_ARANDELA: Familia = familiaLuminaria({
   corpos: [
     blocoY('placa', 'Placa de fixação', 'corpo', 'L * 0.72', 'A * 0.76', '6', 'L / 2', '-6', 'hInst + A / 2', 'comp_branco_eletrico', {}, 'min(L, A) * 0.12'),
     blocoY('braco', 'Braço curto', 'corpo', 'min(L, P) * 0.24', 'min(L, P) * 0.24', DEPTH_BRACO_ARANDELA, 'L / 2', Y_BACK_ARANDELA, 'hInst + A / 2', 'comp_pvc_branco_fosco', {}, 'min(L, P) * 0.06'),
-    blocoZ('tampaBase', 'Tampa inferior', 'corpo', 'L * 0.36', 'min(28, P * 0.35)', '8', 'L / 2', '0 - P * 0.55', 'hInst', 'comp_pvc_branco_fosco', {}, '4'),
-    blocoZ('tampaTopo', 'Tampa superior', 'corpo', 'L * 0.36', 'min(28, P * 0.35)', '8', 'L / 2', '0 - P * 0.55', 'hInst + A - 8', 'comp_pvc_branco_fosco', {}, '4'),
-    corpoAux('difusor', 'Cúpula difusora', 'visor', { tipo: 'transicao', perfilA: perfilElipse('L', 'A'), perfilB: perfilElipse('L * 0.62', 'A * 0.78'), comprimento: E_DIF_ARANDELA }, { origem: ['L / 2', Y_BACK_ARANDELA, 'hInst + A / 2'], rotacao: ['90', '0', '0'] }, 'comp_difusor_branco', { detalhe3d: ['medio', 'fino'] }),
+    blocoZ('tampaBase', 'Tampa inferior', 'corpo', 'L * 0.36', 'min(28, P * 0.35)', '16', 'L / 2', '0 - P * 0.55', 'hInst', 'comp_pvc_branco_fosco', {}, '4'),
+    blocoZ('tampaTopo', 'Tampa superior', 'corpo', 'L * 0.36', 'min(28, P * 0.35)', '16', 'L / 2', '0 - P * 0.55', 'hInst + A - 16', 'comp_pvc_branco_fosco', {}, '4'),
+    corpoAux('difusor', 'Cúpula difusora', 'visor', { tipo: 'transicao', perfilA: perfilElipse('L', 'A'), perfilB: perfilElipse('L * 0.62', 'A * 0.78'), comprimento: E_DIF_ARANDELA }, { origem: ['L / 2', Y_BACK_ARANDELA, 'hInst + A / 2'], rotacao: ['90', '0', '0'] }, MATERIAL_BOJO_TRANSLUCIDO, { detalhe3d: ['medio', 'fino'] }),
     corpoAux('soquete', 'Soquete da arandela', 'generico', { tipo: 'extrusao', perfil: circuloPerfil('42', '16'), comprimento: '30' }, { origem: ['L / 2', '0 - P / 2', 'hInst + 8'] }, MATERIAL_DRIVER, { detalhe3d: ['medio', 'fino'] }),
     ...corposLampadas('arandela', {
       a60: { origem: ['L / 2', '0 - P / 2', 'hInst + 8'] },
