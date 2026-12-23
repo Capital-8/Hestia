@@ -105,7 +105,7 @@ describe('atualizarAberturas: caminho rápido igual à remontagem completa', () 
       const rapido = new ModelScene();
       rapido.update(p0, niveisDe(p0), OPT);
       const lv1 = resolveLevel(p1, 'lv_1');
-      const antes = rapido['cenaNiveis'].map((e) => e.grupo);
+      const antes = rapido['cenaNiveis'].map((e: { grupo: unknown }) => e.grupo);
       const ok = rapido.atualizarAberturas(p1, p0, 'lv_1', ['a1', 'c1'], lv1, OPT);
       // Porta com término explícito de piso/laje no projeto: o piso muda com a porta, então a cena recusa (motivo 10).
       if (!ok && nome.includes('porta')) {
@@ -121,7 +121,7 @@ describe('atualizarAberturas: caminho rápido igual à remontagem completa', () 
       expect(arestas(rapido)).toEqual(arestas(completo));
       // Um update completo depois reaproveita todos os níveis (chaves renovadas, nenhum remontado).
       rapido.update(p1, niveisDe(p1), OPT);
-      expect(rapido['cenaNiveis'].map((e) => e.grupo)).toEqual(antes);
+      expect(rapido['cenaNiveis'].map((e: { grupo: unknown }) => e.grupo)).toEqual(antes);
       expect(triangulos(rapido)).toEqual(triangulos(completo));
       expect(arestas(rapido)).toEqual(arestas(completo));
       rapido.dispose();

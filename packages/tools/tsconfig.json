@@ -1,0 +1,21 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "emitDeclarationOnly": true,
+    "declaration": true,
+    "declarationMap": false,
+    "composite": true,
+    "incremental": true,
+    "rootDir": "src",
+    "outDir": "../../node_modules/.cache/tsc/tools",
+    "tsBuildInfoFile": "../../node_modules/.cache/tsc/tools.tsbuildinfo"
+  },
+  "include": ["src", "src/**/*.json"],
+  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx"],
+  "references": [
+    { "path": "../geom" },
+    { "path": "../model" },
+    { "path": "../engine" }
+  ]
+}
