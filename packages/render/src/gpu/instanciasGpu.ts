@@ -13,7 +13,6 @@ import { unirCaixas, type Caixa } from './loteGeometria.ts';
 interface Segmento {
   inicio: number;
   n: number;
-  matrizes: Float32Array;
   caixa: Caixa | null;
 }
 
@@ -92,7 +91,6 @@ export class InstanciasGpu {
     if (velho && velho.n === n) {
       this.matrizes.set(dados, velho.inicio * 16);
       this.faixaParcial(velho.inicio, n);
-      velho.matrizes = dados;
       velho.caixa = caixaDeMatrizes(dados);
       this.sujo = true;
       return;
@@ -103,7 +101,7 @@ export class InstanciasGpu {
     if (cresceu) this.completo = true;
     const inicio = this.total;
     this.matrizes.set(dados, inicio * 16);
-    this.segmentos.set(levelId, { inicio, n, matrizes: dados, caixa: caixaDeMatrizes(dados) });
+    this.segmentos.set(levelId, { inicio, n, caixa: caixaDeMatrizes(dados) });
     this.total += n;
     if (!this.completo) this.faixaParcial(inicio, n);
     this.sujo = true;
@@ -128,14 +126,24 @@ export class InstanciasGpu {
     }
     const total = this.total;
     if (total === 0) return;
-    if (this.cap !== total || !this.malhaAtual) this.recriarExato(total);
+    const oldMatrizes = this.matrizes;
+    const nova = new THREE.InstancedMesh(this.caixaUnitaria, this.material, total);
+    nova.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    const dst = nova.instanceMatrix.array as Float32Array;
     let inicio = 0;
     for (const s of this.segmentos.values()) {
+      if (s.n > 0) dst.set(oldMatrizes.subarray(s.inicio * 16, (s.inicio + s.n) * 16), inicio * 16);
       s.inicio = inicio;
-      s.caixa = caixaDeMatrizes(s.matrizes);
-      this.matrizes.set(s.matrizes, inicio * 16);
       inicio += s.n;
     }
+    const antiga = this.malhaAtual;
+    this.matrizes = dst;
+    this.cap = total;
+    nova.count = total;
+    nova.matrixAutoUpdate = false;
+    nova.userData = { kind: this.categoria, semPick: true };
+    antiga?.dispose();
+    this.malhaAtual = nova;
     this.completo = true;
     this.sujo = true;
   }
@@ -173,6 +181,9 @@ export class InstanciasGpu {
     this.malhaAtual?.dispose();
     this.malhaAtual = null;
     this.segmentos.clear();
+    this.matrizes = new Float32Array(0);
+    this.cap = 0;
+    this.total = 0;
   }
 
   private faixaParcial(inicio: number, n: number): void {
@@ -198,34 +209,17 @@ export class InstanciasGpu {
     return true;
   }
 
-  /** Recria a malha com capacidade exata (usado no fecho da montagem). */
-  private recriarExato(total: number): void {
-    const antiga = this.malhaAtual;
-    const nova = new THREE.InstancedMesh(this.caixaUnitaria, this.material, total);
-    nova.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    const matrizes = nova.instanceMatrix.array as Float32Array;
-    matrizes.set(this.matrizes.subarray(0, total * 16));
-    this.matrizes = matrizes;
-    this.cap = total;
-    nova.count = total;
-    nova.matrixAutoUpdate = false;
-    nova.userData = { kind: this.categoria, semPick: true };
-    antiga?.dispose();
-    this.malhaAtual = nova;
-  }
-
   private remontar(): void {
-    let total = 0;
-    for (const s of this.segmentos.values()) total += s.n;
-    this.garantir(total);
+    const ordenados = [...this.segmentos.values()].sort((a, b) => a.inicio - b.inicio);
     let inicio = 0;
-    for (const s of this.segmentos.values()) {
+    for (const s of ordenados) {
+      if (s.n > 0 && inicio !== s.inicio) {
+        this.matrizes.copyWithin(inicio * 16, s.inicio * 16, (s.inicio + s.n) * 16);
+      }
       s.inicio = inicio;
-      this.matrizes.set(s.matrizes, inicio * 16);
-      s.caixa = caixaDeMatrizes(s.matrizes);
       inicio += s.n;
     }
-    this.total = total;
+    this.total = inicio;
     this.completo = true;
     this.sujo = true;
   }

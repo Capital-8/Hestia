@@ -54,10 +54,29 @@ export function viewportPartsKey(v: SheetViewport, lang: Lang): string {
   return JSON.stringify([lang, v.view, v.estiloDetalhamento ?? null, v.showSectionMarks ?? null, v.scale, r6(v.size.w), r6(v.size.h), r6(a.x - v.at.x), r6(a.y - v.at.y)]);
 }
 
+function chaveSecao(line: SectionLine): string {
+  return JSON.stringify([line.a, line.b, line.depth, line.vertices ?? []]);
+}
+
+function assinaturaSecao(p: Project): Sig {
+  return [...modelSig(p), '|kernel|', assinaturaDoKernelDoDesenho()];
+}
+
+/** Indica se o corte/elevação já está em cache para a versão atual do modelo e do kernel. */
+export function temSectionCached(p: Project, line: SectionLine): boolean {
+  return sectionCache.get(chaveSecao(line), assinaturaSecao(p)) !== undefined;
+}
+
+/** Alimenta o cache de cortes da prancha com um resultado já calculado em segundo plano. */
+export function semearSectionCache(p: Project, line: SectionLine, value: SectionResult): void {
+  if (resultadoDeCorteVazio(value) && (kernelPendente() || !kernelDoDesenhoPronto())) return;
+  sectionCache.set(chaveSecao(line), assinaturaSecao(p), value);
+}
+
 /** Corte/elevação em cache: o motor só depende do modelo, da linha e da prontidão do kernel (a escala da vista não entra). */
 export function computeSectionCached(p: Project, line: SectionLine): SectionResult {
-  const key = JSON.stringify([line.a, line.b, line.depth, line.vertices ?? []]);
-  const sig = [...modelSig(p), '|kernel|', assinaturaDoKernelDoDesenho()];
+  const key = chaveSecao(line);
+  const sig = assinaturaSecao(p);
   const hit = sectionCache.get(key, sig);
   if (hit !== undefined) return hit;
   const value = computeSection(p, line);

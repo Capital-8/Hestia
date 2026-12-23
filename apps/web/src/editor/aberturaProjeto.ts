@@ -7,6 +7,7 @@ import { editor } from './controller.ts';
 import { restaurarDoCache } from './geometriaAbertura.ts';
 import { t, useI18n } from './i18n.ts';
 import { iniciarPreparo3d } from '../ui/preparo3d.ts';
+import { LIMITE_ELEMENTOS_PREAQUECER_3D } from '../ui/preparo3dOcioso.ts';
 import { PreparoProjeto, type TarefaPreparo } from './preparoProjeto.ts';
 import { useUi } from './state.ts';
 
@@ -109,6 +110,7 @@ export function tarefasDoPreparo(p: Project, ativo: Id): TarefaPreparo[] {
   const ids = p.levels.map((l) => l.id);
   const i0 = Math.max(0, ids.indexOf(ativo));
   const dist = (id: Id): number => Math.abs(ids.indexOf(id) - i0);
+  const muitoGrande = Object.keys(p.elements).length > LIMITE_ELEMENTOS_PREAQUECER_3D;
   const tarefas: TarefaPreparo[] = [];
   for (const id of ids) {
     // 1. vizinhos do ativo (distância 1) antes dos demais; 2. resolução de todos. O worker de resolução já corre sozinho
@@ -117,6 +119,8 @@ export function tarefasDoPreparo(p: Project, ativo: Id): TarefaPreparo[] {
   }
   for (const id of ids) {
     if (id === ativo) continue;
+    // Em projetos muito grandes (>4000 elementos), aquece apenas os vizinhos imediatos para poupar RAM.
+    if (muitoGrande && dist(id) > 1) continue;
     tarefas.push({
       id: `planta:${id}`,
       grupo: 'planta',
@@ -129,22 +133,26 @@ export function tarefasDoPreparo(p: Project, ativo: Id): TarefaPreparo[] {
       },
     });
   }
-  for (const v of p.views) {
+  const vistasPreparo = muitoGrande ? p.views.slice(0, 2) : p.views;
+  for (const v of vistasPreparo) {
     tarefas.push({ id: `corte:${v.id}`, grupo: 'corte', prioridade: 200, pesada: true, executar: () => void (editor.project === p && editor.sectionOf(v.id)) });
   }
-  // Por último: a malha 3D, para a aba abrir já montada. A montagem corre em fatias e no worker de resolução, como sempre.
-  tarefas.push({
-    id: 'malha3d',
-    grupo: 'malha3d',
-    prioridade: 300,
-    pesada: true,
-    executar: () =>
-      aguardar(() => {
-        if (editor.project !== p) return true;
-        const a = iniciarPreparo3d();
-        return !a || a.total === 0 || a.montados >= a.total;
-      }, 120000),
-  });
+  // Em projetos muito grandes (>4000 elementos), monta o 3D sob demanda ao abrir a aba 3D (evita pico RSS na abertura).
+  if (!muitoGrande) {
+    // Por último: a malha 3D, para a aba abrir já montada. A montagem corre em fatias e no worker de resolução, como sempre.
+    tarefas.push({
+      id: 'malha3d',
+      grupo: 'malha3d',
+      prioridade: 300,
+      pesada: true,
+      executar: () =>
+        aguardar(() => {
+          if (editor.project !== p) return true;
+          const a = iniciarPreparo3d();
+          return !a || a.total === 0 || a.montados >= a.total;
+        }, 120000),
+    });
+  }
   return tarefas;
 }
 

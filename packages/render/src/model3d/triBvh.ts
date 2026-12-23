@@ -137,6 +137,14 @@ export function buildTriBvh(positions: ArrayLike<number>, indices: ArrayLike<num
 
   build(0, triangles, 0);
   bvh.stats.nodes = next;
+  // Descarta a sobra alocada para o pior caso (folha de 1 triângulo): economiza ~6×–8× de RAM no fallback TS.
+  if (next < maxNodes) {
+    bvh.bounds = bvh.bounds.slice(0, next * 6);
+    bvh.left = bvh.left.slice(0, next);
+    bvh.right = bvh.right.slice(0, next);
+    bvh.first = bvh.first.slice(0, next);
+    bvh.count = bvh.count.slice(0, next);
+  }
   return bvh;
 }
 

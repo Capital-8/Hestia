@@ -1,4 +1,4 @@
-import { ringArea, union, type MultiPolygon, type Ring } from '@hestia/geom';
+import { corposCorteWasmCarregado, ringArea, silhuetaDeAneisWasm, union, type MultiPolygon, type Ring } from '@hestia/geom';
 
 /*
  * Silhueta de uma nuvem de triângulos projetados (todos anti-horários), pelo CONTORNO em vez da união dos triângulos. Cada triângulo
@@ -22,7 +22,26 @@ export const TRIANGULOS_DA_MALHA_GRANDE = 2000;
 export const gradeDaSilhueta = (triangulos: number): number => (triangulos > TRIANGULOS_DA_MALHA_GRANDE ? GRADE_GROSSA : GRADE_FINA);
 
 /** Contornos externos da união dos anéis (anti-horários, vértices já na grade), como pares x, y planos. */
-export function silhuetaDeAneis(aneis: readonly Ring[], grade: number = GRADE_FINA): number[][] {
+export function silhuetaDeAneis(aneis: readonly Ring[], grade: number = GRADE_FINA, forcarTs = false): number[][] {
+  if (!forcarTs && corposCorteWasmCarregado() && aneis.length > 0) {
+    let totalPts = 0;
+    for (const a of aneis) totalPts += a.length;
+    const pts = new Float64Array(totalPts * 2);
+    const starts = new Uint32Array(aneis.length + 1);
+    let cursor = 0;
+    for (let i = 0; i < aneis.length; i++) {
+      starts[i] = cursor;
+      const a = aneis[i]!;
+      for (let k = 0; k < a.length; k++) {
+        pts[cursor * 2] = a[k]!.x;
+        pts[cursor * 2 + 1] = a[k]!.y;
+        cursor++;
+      }
+    }
+    starts[aneis.length] = cursor;
+    const res = silhuetaDeAneisWasm(pts, starts, grade);
+    if (res !== null) return res;
+  }
   const ids = new Map<string, number>();
   const pontos: Array<{ x: number; y: number }> = [];
   const idDe = (p: { x: number; y: number }): number => {

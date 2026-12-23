@@ -269,10 +269,21 @@ function transformarMalha(m: Malha, mat: number[], espelha: boolean): Malha {
 const MALHAS_LOCAIS = new WeakMap<ResolucaoFamilia, MalhasDasPecas>();
 
 /**
- * Malha no mundo por instância. O projeto é imutável: uma edição troca o objeto do elemento; enquanto ele e a cota do
- * nível forem os mesmos, o resultado é o mesmo. Editar um elemento não retessela nem retransforma os demais do nível.
+ * Teto LRU de malhas em coordenadas de mundo: evita reter arrays JS encaixotados (`number[]`) para milhares de
+ * componentes ao mesmo tempo (o render 3D compacto usa `componentSolidsBase.ts`).
  */
-const MALHAS_NO_MUNDO = new WeakMap<Component, { res: ResolucaoFamilia; base: number; malhas: MalhasDasPecas }>();
+const TETO_CACHE_MALHAS_MUNDO = 512;
+
+/**
+ * Malha no mundo por instância (LRU limitado). O projeto é imutável: uma edição troca o objeto do elemento; enquanto ele
+ * e a cota do nível forem os mesmos, o resultado é o mesmo. Editar um elemento não retessela nem retransforma os demais.
+ */
+const MALHAS_NO_MUNDO = new Map<Component, { res: ResolucaoFamilia; base: number; malhas: MalhasDasPecas }>();
+
+/** Limpa o cache LRU de malhas em coordenadas de mundo (ao trocar de projeto ou em testes). */
+export function limparCacheMalhasMundo(): void {
+  MALHAS_NO_MUNDO.clear();
+}
 
 /**
  * Malha triangular da instância no MUNDO (mesmas malhas de `malhaDasPecas`, `solidas` e `vazios`, com `pecaDoTriangulo` apontando para o índice
@@ -296,13 +307,22 @@ export function malhaLocalDoComponente(res: ResolucaoFamilia): MalhasDasPecas {
 export function malhaDoComponente(p: Project, c: Component, res: ResolucaoFamilia = resolverComponente(p, c)): MalhasDasPecas {
   const base = levelElevation(p, c.levelId) + c.z;
   const guardada = MALHAS_NO_MUNDO.get(c);
-  if (guardada && guardada.res === res && guardada.base === base) return guardada.malhas;
+  if (guardada && guardada.res === res && guardada.base === base) {
+    MALHAS_NO_MUNDO.delete(c);
+    MALHAS_NO_MUNDO.set(c, guardada);
+    return guardada.malhas;
+  }
   const local = malhaLocalDoComponente(res);
   const mat = matrizDoComponente({ ...c, z: base });
   const malhas: MalhasDasPecas = {
     solidas: transformarMalha(local.solidas, mat, c.mirrored),
     vazios: transformarMalha(local.vazios, mat, c.mirrored),
   };
+  if (guardada) MALHAS_NO_MUNDO.delete(c);
+  else if (MALHAS_NO_MUNDO.size >= TETO_CACHE_MALHAS_MUNDO) {
+    const maisAntiga = MALHAS_NO_MUNDO.keys().next().value;
+    if (maisAntiga !== undefined) MALHAS_NO_MUNDO.delete(maisAntiga);
+  }
   MALHAS_NO_MUNDO.set(c, { res, base, malhas });
   return malhas;
 }
