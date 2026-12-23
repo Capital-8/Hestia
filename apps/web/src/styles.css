@@ -783,6 +783,11 @@ select option, select optgroup { line-height: 1.4; }
 .wsched-opt legend { color: var(--fg-soft); padding: 0 4px; }
 .wsched-opt label { display: inline-flex; align-items: center; gap: 4px; color: var(--fg-soft); }
 .wsched-scroll { overflow: auto; max-width: 100%; border: 1px solid var(--line); border-radius: var(--r); background: var(--sheet); }
+.wsched-virtual { max-height: min(52vh, 420px); }
+.wsched-th-sticky { position: sticky; top: 0; z-index: 1; background: var(--sheet); }
+.wsched-vrow { height: 26px; }
+.wsched-vrow td { padding-top: 2px; padding-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 280px; }
+.wsched-vspacer td { padding: 0; border: 0; height: calc(var(--h, 0) * 1px); line-height: 0; }
 .wsched { min-width: 880px; }
 .wsched th.num, .wsched td.num { text-align: right; }
 .wsched td.num { font-family: var(--font-mono); white-space: nowrap; }
@@ -841,6 +846,9 @@ select option, select optgroup { line-height: 1.4; }
 .issues-pop:focus { outline: none; }
 /* "Verificar rede" dentro do diálogo: a lista fica no fluxo do corpo (o balão flutuante da barra de estado a punha fora da tela). */
 .rede-diagnostico.issues-pop { position: static; width: auto; max-height: none; box-shadow: none; border: 0; padding: 6px 12px; }
+.rede-diagnostico .rede-lista { max-height: min(55vh, 420px); overflow-y: auto; margin: 0; padding: 0; list-style: none; }
+.rede-diagnostico .rede-vspacer { height: calc(var(--h, 0) * 1px); padding: 0; border: 0; pointer-events: none; }
+.rede-diagnostico .rede-vspacer + .issues-item { border-top: 0; }
 .issues-group + .issues-group { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; }
 .issues-group h3 { margin: 4px 12px; font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--fg-soft); }
 .issues-group.error h3 { color: var(--danger); }

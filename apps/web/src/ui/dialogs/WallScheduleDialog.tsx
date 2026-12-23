@@ -1,15 +1,21 @@
-import { useMemo, useState, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { formatQuantity, type Quantity, type ResolvedUnits } from '@hestia/model';
 import { buildCurtainSchedule, buildWallSchedule, scheduleToCsv, sumWallRows, type CurtainScheduleRow, type WallScheduleRow } from '@hestia/engine';
 import { useProject } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
+import { faixaVisivel } from '../../editor/sheetInsertSources.ts';
 import { cmpTexto, resolveText, t as translate, useI18n, dictOf, I18N, type Lang, type TextLike } from '../../editor/i18n.ts';
 import { saveText } from '../../editor/saveText.ts';
 import { Icon } from '../Icon.tsx';
 import { Dialog } from './Dialog.tsx';
-import { Botao, Dica, Lista, Rodape, Secao, Vazio } from '../kit/index.ts';
+import { Botao, Dica, Lista, Rodape, Secao, Vazio, vars } from '../kit/index.ts';
 import { scheduleCell, scheduleHeader } from './scheduleUnits.ts';
 import { useUnits } from '../useUnits.ts';
+
+/** Altura fixa de cada linha da tabela (a mesma do CSS `.wsched-vrow`) e janela inicial antes da primeira medição. */
+const LINHA_TABELA_PX = 26;
+const ALTURA_TABELA_PADRAO = 360;
+const FOLGA_LINHAS = 4;
 
 interface Col {
   key: keyof WallScheduleRow;
@@ -65,6 +71,9 @@ export function WallScheduleDialog(): ReactElement {
   const [typeId, setTypeId] = useState('');
   const [sort, setSort] = useState<Sort | null>(null);
   const [msg, setMsg] = useState<TextLike>('');
+  const roloRef = useRef<HTMLDivElement | null>(null);
+  const [rolagem, setRolagem] = useState(0);
+  const [alturaTabela, setAlturaTabela] = useState(ALTURA_TABELA_PADRAO);
 
   const types = useMemo(() => {
     const byId = new Map(schedule.rows.map((r) => [r.typeId, r.typeName] as const));
@@ -77,6 +86,33 @@ export function WallScheduleDialog(): ReactElement {
   }, [schedule, levelId, typeId, sort, lang]);
 
   const totals = useMemo(() => sumWallRows(visible), [visible]);
+
+  const temLinhas = visible.length > 0;
+  useEffect(() => {
+    const el = roloRef.current;
+    if (!el || !temLinhas) return undefined;
+    const medir = (): void => {
+      if (el.clientHeight > 0) setAlturaTabela(el.clientHeight);
+    };
+    medir();
+    const aoRolar = (): void => setRolagem(el.scrollTop);
+    el.addEventListener('scroll', aoRolar, { passive: true });
+    let observador: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      observador = new ResizeObserver(medir);
+      observador.observe(el);
+    }
+    return () => {
+      el.removeEventListener('scroll', aoRolar);
+      observador?.disconnect();
+    };
+  }, [temLinhas]);
+
+  const rolagemEfetiva = Math.min(Math.max(0, rolagem), Math.max(0, visible.length * LINHA_TABELA_PX - alturaTabela));
+  const { primeira, ultima } = faixaVisivel(visible.length, LINHA_TABELA_PX, rolagemEfetiva, alturaTabela, FOLGA_LINHAS);
+  const linhasVisiveis = visible.slice(primeira, ultima + 1);
+  const topoPx = Math.max(0, primeira * LINHA_TABELA_PX);
+  const fimPx = Math.max(0, (visible.length - 1 - ultima) * LINHA_TABELA_PX);
 
   const toggleSort = (key: keyof WallScheduleRow): void =>
     setSort((s) => (s && s.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: 1 }));
@@ -121,12 +157,12 @@ export function WallScheduleDialog(): ReactElement {
         schedule.rows.length === 0 ? <Vazio>{t.sched_empty_wall}</Vazio> : <Dica>{t.sched_none_wall}</Dica>
       ) : (
         <>
-          <div className="wsched-scroll">
+          <div ref={roloRef} className="wsched-scroll wsched-virtual">
             <table className="layers wsched">
               <thead>
                 <tr>
                   {COLS.map((c) => (
-                    <th key={c.key} className={c.decimals !== undefined ? 'num' : undefined} aria-sort={sort?.key === c.key ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}>
+                    <th key={c.key} className={`${c.decimals !== undefined ? 'num ' : ''}wsched-th-sticky`} aria-sort={sort?.key === c.key ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}>
                       {c.sortable === false ? (
                         c.quantity ? scheduleHeader(units, t[c.labelKey], c.quantity) : t[c.labelKey]
                       ) : (
@@ -140,8 +176,13 @@ export function WallScheduleDialog(): ReactElement {
                 </tr>
               </thead>
               <tbody>
-                {visible.map((r) => (
-                  <tr key={r.wallId}>
+                {primeira > 0 && (
+                  <tr className="wsched-vspacer" aria-hidden="true">
+                    <td colSpan={COLS.length} style={vars({ '--h': topoPx })} />
+                  </tr>
+                )}
+                {linhasVisiveis.map((r) => (
+                  <tr key={r.wallId} className="wsched-vrow">
                     {COLS.map((c) => (
                       <td key={c.key} className={c.decimals !== undefined ? 'num' : c.sortable === false ? 'layers-cell' : undefined} title={c.sortable === false ? r.layersSummary : undefined}>
                         {cellValue(r, c, units)}
@@ -149,6 +190,11 @@ export function WallScheduleDialog(): ReactElement {
                     ))}
                   </tr>
                 ))}
+                {ultima < visible.length - 1 && (
+                  <tr className="wsched-vspacer" aria-hidden="true">
+                    <td colSpan={COLS.length} style={vars({ '--h': fimPx })} />
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
