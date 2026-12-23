@@ -5,13 +5,14 @@ import { classePisoAntiderrapanteDe, roomLabelFamilyFor, roomLabelSizesFor, type
 import { belowFloorOps, fmtArea, labelPoint, type FloorOps } from './floors.ts';
 import { roomTagLines } from './areaPlan.ts';
 import { ambientesDoNivel, escadasDoNivel } from './resolucao.ts';
+import { planViewOf } from './view.ts';
 import { penOuMm } from './penas.ts';
 import { surfaceColor, type PlanPaint } from './style.ts';
 import type { PlanTheme } from './types.ts';
 import { numeroLegendaPisoAntiderrapante, simboloPisoAntiderrapanteOps } from './pisoAntiderrapante.ts';
 import { fmtNumLang, t, type Lang } from '../i18n.ts';
 import { planFootprint } from './stairs.ts';
-import { freeLabelPoint, labelObstaclesOf } from './labelAvoidance.ts';
+import { labelHitsObstacles, labelObstaclesOf, type LabelObstacle } from './labelAvoidance.ts';
 
 /** Cor padrão do ambiente (sem cor própria): cinza-azulado claro, mais escuro no tema escuro. */
 const ROOM_DEFAULT = '#b8c4d4';
@@ -61,6 +62,178 @@ export function roomFullText(r: ResolvedRoom, u: ResolvedUnits, fields?: readonl
  */
 export const roomLabelAt = (r: ResolvedRoom): Vec2 | null => (r.polygon ? labelPoint([r.polygon]) : null);
 
+/** Segmento de parede em planta (anel de camada/contorno já resolvido), em metros do modelo. */
+interface SegmentoParede { a: Vec2; b: Vec2; minX: number; minY: number; maxX: number; maxY: number }
+
+const SEGMENTOS_CACHE = new WeakMap<Project, Map<string, SegmentoParede[]>>();
+
+/** Segmentos das paredes do nível (para o rótulo automático não cair sobre a linha da parede). */
+function segmentosDeParede(p: Project, levelId: Id): SegmentoParede[] {
+  const chave = String(levelId);
+  let porNivel = SEGMENTOS_CACHE.get(p);
+  if (!porNivel) {
+    porNivel = new Map();
+    SEGMENTOS_CACHE.set(p, porNivel);
+  }
+  const hit = porNivel.get(chave);
+  if (hit) return hit;
+  const view = planViewOf(p, levelId);
+  const out: SegmentoParede[] = [];
+  const addAnel = (ring: readonly Vec2[]): void => {
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i]!;
+      const b = ring[(i + 1) % ring.length]!;
+      if (Math.abs(a.x - b.x) < 1e-9 && Math.abs(a.y - b.y) < 1e-9) continue;
+      out.push({
+        a, b,
+        minX: Math.min(a.x, b.x), minY: Math.min(a.y, b.y),
+        maxX: Math.max(a.x, b.x), maxY: Math.max(a.y, b.y),
+      });
+    }
+  };
+  for (const rw of Object.values(view.geo.walls)) {
+    for (const layer of rw.layers) for (const poly of layer.cut) for (const ring of poly) addAnel(ring);
+  }
+  for (const o of view.outlines) for (const poly of o.shape) for (const ring of poly) addAnel(ring);
+  porNivel.set(chave, out);
+  return out;
+}
+
+interface RetanguloModelo { x0: number; y0: number; x1: number; y1: number }
+
+/** Uma linha do rótulo em mm de papel: largura/altura e deslocamento vertical a partir do ponto do rótulo. */
+interface LinhaRotuloMm { larguraMm: number; alturaMm: number; dyMm: number }
+
+/** Caixa de todas as linhas do rótulo em mm de papel, em relação ao ponto de âncora (texto alinhado à esquerda). */
+function caixaDoRotulo(linhas: readonly LinhaRotuloMm[], rot: number): RetanguloModelo {
+  const r = ((rot % 360) + 360) % 360;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const l of linhas) {
+    let bx0: number, bx1: number, by0: number, by1: number;
+    if (r === 90) {
+      bx0 = -l.alturaMm; bx1 = 0; by0 = l.dyMm; by1 = l.dyMm + l.larguraMm;
+    } else if (r === 180) {
+      bx0 = -l.larguraMm; bx1 = 0; by0 = l.dyMm - l.alturaMm; by1 = l.dyMm;
+    } else if (r === 270) {
+      bx0 = 0; bx1 = l.alturaMm; by0 = l.dyMm; by1 = l.dyMm + l.larguraMm;
+    } else {
+      bx0 = 0; bx1 = l.larguraMm; by0 = l.dyMm; by1 = l.dyMm + l.alturaMm;
+    }
+    x0 = Math.min(x0, bx0); x1 = Math.max(x1, bx1);
+    y0 = Math.min(y0, by0); y1 = Math.max(y1, by1);
+  }
+  return { x0, y0, x1, y1 };
+}
+
+function caixaDoRotuloEmModelo(at: Vec2, linhas: readonly LinhaRotuloMm[], rot: number, mPerMm: number): RetanguloModelo {
+  const c = caixaDoRotulo(linhas, rot);
+  return { x0: at.x + c.x0 * mPerMm, y0: at.y + c.y0 * mPerMm, x1: at.x + c.x1 * mPerMm, y1: at.y + c.y1 * mPerMm };
+}
+
+function segmentoCruzaCaixa(s: SegmentoParede, box: RetanguloModelo): boolean {
+  if (s.maxX < box.x0 || s.minX > box.x1 || s.maxY < box.y0 || s.minY > box.y1) return false;
+  let t0 = 0;
+  let t1 = 1;
+  const dx = s.b.x - s.a.x;
+  const dy = s.b.y - s.a.y;
+  const clip = (p: number, q: number): boolean => {
+    if (Math.abs(p) < 1e-12) return q >= 0;
+    const t = q / p;
+    if (p < 0) {
+      if (t > t1) return false;
+      if (t > t0) t0 = t;
+    } else {
+      if (t < t0) return false;
+      if (t < t1) t1 = t;
+    }
+    return true;
+  };
+  return clip(-dx, s.a.x - box.x0) && clip(dx, box.x1 - s.a.x) && clip(-dy, s.a.y - box.y0) && clip(dy, box.y1 - s.a.y) && t0 <= t1;
+}
+
+function caixaDentroDoPoligono(box: RetanguloModelo, polygon: ResolvedRoom['polygon']): boolean {
+  if (!polygon) return true;
+  const cx = (box.x0 + box.x1) / 2;
+  const cy = (box.y0 + box.y1) / 2;
+  const pts: Vec2[] = [
+    { x: box.x0, y: box.y0 }, { x: box.x1, y: box.y0 }, { x: box.x1, y: box.y1 }, { x: box.x0, y: box.y1 },
+    { x: cx, y: cy }, { x: cx, y: box.y0 }, { x: cx, y: box.y1 }, { x: box.x0, y: cy }, { x: box.x1, y: cy },
+  ];
+  return pts.every((q) => pointInPolygon(q, polygon));
+}
+
+const caixasSobrepostas = (a: RetanguloModelo, b: RetanguloModelo, gap = 0): boolean =>
+  a.x0 < b.x1 + gap && b.x0 < a.x1 + gap && a.y0 < b.y1 + gap && b.y0 < a.y1 + gap;
+
+interface PosicaoRotulo { at: Vec2; rot: number }
+
+/**
+ * Posição do rótulo automático de ambiente: mantém o ponto de referência quando a caixa cabe inteira no ambiente,
+ * longe das paredes, das escadas e dos outros rótulos. Se não cabe, procura em anéis ao redor (primeiro mantendo a
+ * orientação, depois girando 90° em ambiente estreito e comprido). A posição manual do usuário não passa por aqui.
+ */
+function posicionarRotuloAmbiente(
+  ref: Vec2,
+  linhas: readonly LinhaRotuloMm[],
+  mPerMm: number,
+  polygon: ResolvedRoom['polygon'],
+  obstaculos: readonly LabelObstacle[],
+  paredes: readonly SegmentoParede[],
+  colocados: readonly RetanguloModelo[],
+  rotacaoExplicita: number | undefined,
+): PosicaoRotulo {
+  const caixaEm = (at: Vec2, rot: number): RetanguloModelo => caixaDoRotuloEmModelo(at, linhas, rot, mPerMm);
+  const valido = (at: Vec2, rot: number): RetanguloModelo | null => {
+    const box = caixaEm(at, rot);
+    if (!caixaDentroDoPoligono(box, polygon)) return null;
+    if (paredes.some((s) => segmentoCruzaCaixa(s, box))) return null;
+    const cx = (box.x0 + box.x1) / 2;
+    const cy = (box.y0 + box.y1) / 2;
+    if (labelHitsObstacles({ at: { x: cx, y: cy }, hw: (box.x1 - box.x0) / 2, hh: (box.y1 - box.y0) / 2 }, obstaculos)) return null;
+    if (colocados.some((c) => caixasSobrepostas(box, c, 0.03))) return null;
+    return box;
+  };
+  const rots = rotacaoExplicita !== undefined ? [rotacaoExplicita] : [0, 90];
+  for (const rot of rots) if (valido(ref, rot)) return { at: ref, rot };
+  // Ordem preferida para a busca: a orientação pedida ou a que aproveita a forma do ambiente.
+  let ordem = rots;
+  if (rotacaoExplicita === undefined) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const ring of polygon?.[0] ?? []) {
+      x0 = Math.min(x0, ring.x); x1 = Math.max(x1, ring.x);
+      y0 = Math.min(y0, ring.y); y1 = Math.max(y1, ring.y);
+    }
+    const largo = x1 - x0;
+    const alto = y1 - y0;
+    const c0 = caixaDoRotulo(linhas, 0);
+    ordem = alto > largo * 1.25 && (c0.x1 - c0.x0) > (c0.y1 - c0.y0) ? [90, 0] : [0, 90];
+  }
+  const c0 = caixaDoRotulo(linhas, 0);
+  const larguraM = Math.max(0.01, c0.x1 - c0.x0) * mPerMm;
+  const alturaM = Math.max(0.01, c0.y1 - c0.y0) * mPerMm;
+  const passo = Math.max(0.2, Math.min(larguraM, alturaM) * 1.5);
+  let raioMax = 1;
+  for (const ring of polygon?.[0] ?? []) {
+    raioMax = Math.max(raioMax, Math.abs(ring.x - ref.x), Math.abs(ring.y - ref.y));
+  }
+  const maxPassos = Math.min(80, Math.max(8, Math.ceil((raioMax * 1.5 + passo) / passo)));
+  const dirs: Vec2[] = [];
+  for (let k = 0; k < 16; k++) {
+    const a = (k * Math.PI) / 8;
+    dirs.push({ x: Math.cos(a), y: Math.sin(a) });
+  }
+  for (const rot of ordem) {
+    for (let k = 1; k <= maxPassos; k++) {
+      const d = passo * k;
+      for (const dir of dirs) {
+        const at = { x: ref.x + dir.x * d, y: ref.y + dir.y * d };
+        if (valido(at, rot)) return { at, rot };
+      }
+    }
+  }
+  return { at: ref, rot: rotacaoExplicita ?? 0 };
+}
+
 /**
  * Ambientes do nível na planta (D1, E3): preenchimento leve com a cor do ambiente (ou o padrão do tema) e rótulo no
  * centro com os campos configurados do ambiente (`Room.labelFields`, decisão 0037 ampliada: ausente = só o nome).
@@ -87,6 +260,8 @@ export function roomOps(
   // Pegadas das escadas visíveis: o rótulo automático do ambiente desvia delas; o posicionado à mão fica onde está.
   const escadas = escadasDoNivel(p, levelId).filter((s) => !hidden?.has(s.id));
   const obstaculos = escadas.length > 0 ? labelObstaclesOf(escadas.map((s) => planFootprint(s))) : [];
+  const paredes = segmentosDeParede(p, levelId);
+  const colocados: RetanguloModelo[] = [];
   for (const r of ambientesDoNivel(p, levelId)) {
     if (!r.polygon || hidden?.has(r.roomId)) continue;
     const color = surfaceColor(ROOM_DEFAULT, fillBase, dark ? 0.6 : 0.78, paint);
@@ -100,7 +275,6 @@ export function roomOps(
       // Sem nome e só o campo nome: o padrão "Ambiente N" da planta de piso (sem `labelFields`, a saída é a de hoje).
       if (fields.length === 1 && fields[0] === 'name' && lines.length === 0) lines.push(roomNameText(r, lang));
       if (lines.length > 0) {
-        const rotation = room?.kind === 'room' && room.labelRotation ? { rotation: room.labelRotation } : {};
         const family = roomLabelFamilyFor(p.settings, room?.kind === 'room' ? room.labelFamilyId : undefined);
         const sizes = roomLabelSizesFor(family, scale);
         const style = {
@@ -112,19 +286,24 @@ export function roomOps(
         const duas = lines.length > 1;
         const firstDy = duas ? -((sizes.nameMm + ROOM_LINE_GAP_MM) / 2) : 0;
         const secondDy = duas ? (sizes.infoMm + ROOM_LINE_GAP_MM) / 2 : 0;
-        let labelAt = at;
         const manual = room?.kind === 'room' && room.labelPosition !== undefined && room.labelPosition !== null;
-        if (!manual && obstaculos.length > 0) {
-          const mPerMm = scale / 1000;
-          const linhaW = lines.slice(0, 2).map((line, i) => line.length * (i === 0 ? sizes.nameMm : sizes.infoMm) * 0.62);
-          const maxW = Math.max(1, ...linhaW);
-          const totalH = duas ? sizes.nameMm + ROOM_LINE_GAP_MM + sizes.infoMm : sizes.nameMm;
-          let hw = (maxW / 2 + 0.2) * mPerMm;
-          let hh = (totalH / 2 + 0.2) * mPerMm;
-          const graus = room?.kind === 'room' && room.labelRotation ? room.labelRotation : 0;
-          if (Math.abs(graus) % 180 !== 0) [hw, hh] = [hh, hw];
-          labelAt = freeLabelPoint(at, hw, hh, r.polygon, obstaculos);
+        const grausExplicitos = room?.kind === 'room' && room.labelRotation ? room.labelRotation : undefined;
+        const mPerMm = scale / 1000;
+        const linhas = lines.slice(0, 2);
+        const linhasMm: LinhaRotuloMm[] = linhas.map((line, i) => ({
+          larguraMm: Math.max(0.01, line.length * (i === 0 ? sizes.nameMm : sizes.infoMm) * 0.62),
+          alturaMm: i === 0 ? sizes.nameMm : sizes.infoMm,
+          dyMm: !duas ? 0 : i === 0 ? (sizes.nameMm + ROOM_LINE_GAP_MM) / 2 : -(sizes.infoMm + ROOM_LINE_GAP_MM) / 2,
+        }));
+        let labelAt = at;
+        let graus = grausExplicitos ?? 0;
+        if (!manual) {
+          const pos = posicionarRotuloAmbiente(at, linhasMm, mPerMm, r.polygon, obstaculos, paredes, colocados, grausExplicitos);
+          labelAt = pos.at;
+          graus = pos.rot;
+          colocados.push(caixaDoRotuloEmModelo(labelAt, linhasMm, graus, mPerMm));
         }
+        const rotation = graus ? { rotation: graus } : {};
         out.labels.push({ at: labelAt, text: lines[0]!, ...rotation, ...style, papel: { escala: scale, fontMm: sizes.nameMm, ...(duas ? { desvio: { mm: Math.abs(firstDy), uy: Math.sign(firstDy) || -1 } } : {}) }, tone: 'info' });
         if (lines[1]) out.labels.push({ at: labelAt, text: lines[1], ...rotation, ...style, papel: { escala: scale, fontMm: sizes.infoMm, desvio: { mm: secondDy, uy: 1 } }, tone: 'info' });
       }

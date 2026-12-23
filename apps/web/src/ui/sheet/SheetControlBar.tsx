@@ -9,7 +9,7 @@ import { ListaSuspensa } from '../kit/ListaSuspensa.tsx';
 import { Alternar } from '../kit/campos.tsx';
 
 /** Escalas oferecidas na prancha (as mesmas de `sheetActions.SCALE_OPTIONS`, sem importar o editor aqui). */
-const SCALES = [5, 10, 20, 25, 50, 100, 200, 500] as const;
+const SCALES = [5, 10, 20, 25, 50, 75, 100, 200, 500] as const;
 /** Pixels de tela por mm a 100% (96 dpi), para mostrar o zoom relativo ao tamanho real. */
 const PX_PER_MM = 96 / 25.4;
 

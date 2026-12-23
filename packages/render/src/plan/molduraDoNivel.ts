@@ -1,7 +1,7 @@
 import { add, boxOf, mul, norm, perp, sub, type Vec2 } from '@hestia/geom';
 import { resolveAngularDimension } from '@hestia/engine';
 import { angularDimensionGeometry, dimensionPoints, isLot, levelDimensions, type Id, type Project } from '@hestia/model';
-import { extensaoDoModelo } from './extensaoDoModelo.ts';
+import { extensaoDaObra, extensaoDoModelo, type CaixaPlano } from './extensaoDoModelo.ts';
 
 /**
  * Caixa de tudo o que aparece do nível (paredes, escadas, rampas, guarda-corpos, lajes, pisos, forros, telhados...), com
@@ -14,12 +14,9 @@ export function levelBox(p: Project, levelId: Id): { minX: number; minY: number;
   return { minX: b.minX - pad, minY: b.minY - pad, maxX: b.maxX + pad, maxY: b.maxY + pad };
 }
 
-/**
- * Caixa para enquadrar a planta na vista: a de `levelBox` mais as cotas. A linha de cota fica deslocada das paredes
- * (`offset`), então sem ela o "Enquadrar" cortava as cotas da borda e deixava a barra de escala por cima delas.
- */
-export function levelFrameBox(p: Project, levelId: Id, comLotes = true): { minX: number; minY: number; maxX: number; maxY: number } | null {
-  const base = levelBox(p, levelId);
+function frameBoxOf(p: Project, levelId: Id, baseRaw: CaixaPlano | null, comLotes: boolean): { minX: number; minY: number; maxX: number; maxY: number } | null {
+  const pad = 0.5;
+  const base = baseRaw ? { minX: baseRaw.minX - pad, minY: baseRaw.minY - pad, maxX: baseRaw.maxX + pad, maxY: baseRaw.maxY + pad } : null;
   const pts: Vec2[] = [];
   // O lote aparece só na planta (não entra em corte nem elevação, ver `extensaoDoModelo`), mas "Enquadrar tudo" tem de mostrá-lo (E2E Q1b: o lote ficava fora da tela).
   if (comLotes) for (const e of Object.values(p.elements)) if (isLot(e) && e.levelId === levelId) pts.push(...e.contorno);
@@ -36,8 +33,20 @@ export function levelFrameBox(p: Project, levelId: Id, comLotes = true): { minX:
   if (!pts.length) return base;
   if (base) pts.push({ x: base.minX, y: base.minY }, { x: base.maxX, y: base.maxY });
   const b = boxOf(pts);
-  const pad = 0.5;
   return { minX: b.minX - pad, minY: b.minY - pad, maxX: b.maxX + pad, maxY: b.maxY + pad };
+}
+
+/**
+ * Caixa para enquadrar a planta na vista: a de `levelBox` mais as cotas. A linha de cota fica deslocada das paredes
+ * (`offset`), então sem ela o "Enquadrar" cortava as cotas da borda e deixava a barra de escala por cima delas.
+ */
+export function levelFrameBox(p: Project, levelId: Id, comLotes = true): { minX: number; minY: number; maxX: number; maxY: number } | null {
+  return frameBoxOf(p, levelId, extensaoDoModelo(p, levelId), comLotes);
+}
+
+/** Como `levelFrameBox`, mas sem terreno, regiões nem lote: a obra e as cotas (é o que a vista de prancha mostra). */
+export function obraFrameBox(p: Project, levelId: Id): { minX: number; minY: number; maxX: number; maxY: number } | null {
+  return frameBoxOf(p, levelId, extensaoDaObra(p, levelId), false);
 }
 
 /**

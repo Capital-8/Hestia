@@ -1,5 +1,5 @@
 import { SHEET_BINDING_MARGINS, esquemaDeMontagemDoQuadro, newSheetId, newViewportId, areaPlanOf, planViewFor, projectSheets, sectionLineOf, sheetInnerBox, sheetIssue, sheetOf, stampBoxOf, viewportAnchor, viewportIssue, type Command, type Id, type Project, type ProjectStore, type Sheet, type SheetViewport, type SheetViewSource } from '@hestia/model';
-import { areaTableLevelsSizeMm, armaduraDetailContentMm, caixaDaSecaoHorizontalPilar, computeSectionCached, buildSheetDrawList, detalhePreventivoContentMm, extensaoDaObra, familyDetailContentMm, levelBox, mepSheetSizeMm, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, tamanhoDoEsquemaDoQuadro, STAMP_W, stampHeightOf, type SheetDrawList } from '@hestia/render';
+import { areaTableLevelsSizeMm, armaduraDetailContentMm, caixaDaSecaoHorizontalPilar, computeSectionCached, buildSheetDrawList, detalhePreventivoContentMm, familyDetailContentMm, levelBox, mepSheetSizeMm, obraFrameBox, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, tamanhoDoEsquemaDoQuadro, STAMP_W, stampHeightOf, type SheetDrawList } from '@hestia/render';
 import { exportSheetsPdf } from '@hestia/io';
 import { pdfSheetOf } from './sheetImages.ts';
 import { fmtDate, t, useI18n, type Lang } from './i18n.ts';
@@ -15,7 +15,7 @@ import { comMarcadoresInteiros } from './sheetMarcadores.ts';
 const SPOT_STEP = 10;
 /** Tamanho padrão de uma vista nova (mm de papel); encolhe se não couber na área de desenho. */
 const DEFAULT_SIZE: Record<SheetViewSource['kind'], { w: number; h: number }> = { plan: { w: 180, h: 130 }, areaPlan: { w: 180, h: 130 }, areaTable: { w: 120, h: 120 }, scheduleTable: { w: 200, h: 120 }, armaduraDetail: { w: 180, h: 130 }, sheetList: { w: 180, h: 100 }, mepLegend: { w: 130, h: 60 }, loadSchedule: { w: 230, h: 120 }, mepTable: { w: 210, h: 140 }, preventivoTable: { w: 200, h: 60 }, preventivoNotes: { w: 200, h: 80 }, tabelaDimensionamentoHidraulico: { w: 180, h: 130 }, unifilar: { w: 160, h: 110 }, esquemaQuadro: { w: 200, h: 250 }, section: { w: 180, h: 100 }, familyDetail: { w: 180, h: 130 }, detalhePreventivo: { w: 180, h: 130 }, planoEmergencia: { w: 250, h: 170 }, '3d': { w: 180, h: 130 }, freeText: { w: 80, h: 30 }, freeImage: { w: 50, h: 50 } };
-export const SCALE_OPTIONS = [5, 10, 20, 25, 50, 100, 200, 500] as const;
+export const SCALE_OPTIONS = [5, 10, 20, 25, 50, 75, 100, 200, 500] as const;
 
 /** Número seguinte da prancha: A-101, A-102, … a partir do que já existe. */
 export function nextSheetNumber(p: Pick<Project, 'sheets'>): string {
@@ -230,12 +230,15 @@ export function viewContentBoxM(p: Project, view: SheetViewSource): { w: number;
   // A vista de prancha enquadra a OBRA (paredes, pisos, componentes...), não o terreno/regiões/lotes: o sítio pode ser
   // muito maior que o edifício e não deve inflar a caixa a ponto de não caber mais nada na folha.
   if (view.kind === 'plan') {
-    const b = extensaoDaObra(p, view.levelId);
+    // A moldura de planta inclui as cotas (e não o lote/terreno): a vista de prancha não pode cortar a cota da borda.
+    const frame = view.levelId ? obraFrameBox(p, view.levelId) : null;
+    const b = frame ? { minX: frame.minX + 0.5, minY: frame.minY + 0.5, maxX: frame.maxX - 0.5, maxY: frame.maxY - 0.5 } : null;
     return b ? { w: Math.max(0.1, b.maxX - b.minX), h: Math.max(0.1, b.maxY - b.minY) } : null;
   }
   if (view.kind === 'areaPlan') {
     const plan = areaPlanOf(p, view.planId);
-    const b = plan ? extensaoDaObra(p, plan.levelId) : null;
+    const frame = plan ? obraFrameBox(p, plan.levelId) : null;
+    const b = frame ? { minX: frame.minX + 0.5, minY: frame.minY + 0.5, maxX: frame.maxX - 0.5, maxY: frame.maxY - 0.5 } : null;
     return b ? { w: Math.max(0.1, b.maxX - b.minX), h: Math.max(0.1, b.maxY - b.minY) } : null;
   }
   if (view.kind === 'section') {
