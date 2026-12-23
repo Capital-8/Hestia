@@ -131,6 +131,7 @@ pub fn run() {
         .setup(|app| {
             // Bancada manual da prévia nativa (só com a feature e `HESTIA_NATIVO_BANCO`); no-op no app normal.
             render_nativo::banco_se_pedido(app.handle().clone());
+            assistente::renovar_copia_da_ponte(app.handle());
             Ok(())
         })
         .plugin(tauri_plugin_updater::Builder::new().build())
