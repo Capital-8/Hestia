@@ -142,19 +142,28 @@ export function montarBloco(o: OpcoesBloco): Bloco {
       const faixa = m.faixa ?? FAIXA_SUITE;
       const quartoU: [number, number] = m.faixaPrimeiro ? [u0 + faixa, u1] : [u0, u1 - faixa];
       const faixaU: [number, number] = m.faixaPrimeiro ? [u0, u0 + faixa] : [u1 - faixa, u1];
-      comodo(m.chave, m.nome, 'quarto', mapa(...quartoU, v0, v1), true);
+      const quarto = comodo(m.chave, m.nome, 'quarto', mapa(...quartoU, v0, v1), true);
       ligacoes.push({ a: m.chave, b: 'circulacao', tipo: 'interna' });
       // Closet estreito não serve: nesse caso o banheiro ocupa toda a largura.
       const desejada = Math.min(2.3, Math.max(1.8, c - (m.closet ? 1.6 : 1.1)));
       const largBanho = c - desejada >= LARGURA_MINIMA_CLOSET ? desejada : c;
+      // Na fileira da frente (bloco horizontal), o banheiro da suíte fica no lado do corredor: a rua recebe o quarto/closet.
+      const frente = o.horizontal && col === 0;
       const vBanho = col === 0 ? v0 + largBanho : v1 - largBanho;
       const chaveBanho = `banho_${m.chave}`;
-      comodo(chaveBanho, m.nomeBanho ?? 'Banheiro Suíte', 'banho', mapa(...faixaU, ...entre(vFora, vBanho)), true);
-      if (largBanho >= c) ligacoes.push({ a: chaveBanho, b: m.chave, tipo: 'banho' });
-      else {
+      const semCloset = largBanho >= c;
+      const profBanho = frente && semCloset ? Math.min(c, 2.4) : largBanho;
+      const faixaBanho = frente ? entre(v1 - profBanho, v1) : entre(vFora, vBanho);
+      const faixaCloset = frente ? entre(v0, v1 - largBanho) : entre(vBanho, vDentro);
+      comodo(chaveBanho, m.nomeBanho ?? 'Banheiro Suíte', 'banho', mapa(...faixaU, ...faixaBanho), true);
+      if (semCloset) {
+        ligacoes.push({ a: chaveBanho, b: m.chave, tipo: 'banho' });
+        // Sem closet, a sobra atrás do banheiro fica com o quarto: a frente recebe o quarto, não o banho.
+        if (frente && c - profBanho > 0.05) quarto.rets.push(mapa(...faixaU, ...entre(v0, v1 - profBanho)));
+      } else {
         // A sobra ao lado do banheiro é sempre closet: somada ao quarto, ele sairia em L.
         const chaveCloset = `closet_${m.chave}`;
-        comodo(chaveCloset, 'Closet', 'closet', mapa(...faixaU, ...entre(vBanho, vDentro)), true);
+        comodo(chaveCloset, 'Closet', 'closet', mapa(...faixaU, ...faixaCloset), true);
         ligacoes.push({ a: chaveCloset, b: m.chave, tipo: 'vao' });
         ligacoes.push({ a: chaveBanho, b: chaveCloset, tipo: 'banho' });
       }

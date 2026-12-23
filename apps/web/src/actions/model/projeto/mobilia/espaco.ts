@@ -141,7 +141,18 @@ export class Espaco {
     if (vaoEscada && this.rets.some((r) => cruza(r, vaoEscada, 0.05))) {
       this.paredes.push(vaoEscada);
       this.zonas.push({ x0: vaoEscada.x0, x1: vaoEscada.x1, y0: vaoEscada.y1, y1: vaoEscada.y1 + 1.0 });
-      this.entradas.push({ x: vaoEscada.x0 + (vaoEscada.x1 - vaoEscada.x0) * 0.75, y: vaoEscada.y1 + 0.4 });
+      // O ponto de acesso à escada precisa cair dentro deste cômodo: salas em L contornam o vão só de um lado.
+      const acesso = [vaoEscada.y1 + 0.4, vaoEscada.y1 + 0.25, vaoEscada.y1 + 0.55]
+        .map((y) => {
+          const faixas = this.rets
+            .filter((r) => y > r.y0 && y < r.y1)
+            .map((r): [number, number] => [Math.max(vaoEscada.x0, r.x0), Math.min(vaoEscada.x1, r.x1)])
+            .filter(([a, b]) => b - a > 0.05)
+            .sort((a, b) => b[1] - b[0] - (a[1] - a[0]));
+          return faixas[0] ? { x: (faixas[0][0] + faixas[0][1]) / 2, y } : null;
+        })
+        .find((p): p is { x: number; y: number } => p !== null);
+      if (acesso) this.entradas.push(acesso);
     } else if (vaoEscada) {
       // O pé da escada pode cair no cômodo vizinho.
       const pe = { x0: vaoEscada.x0, x1: vaoEscada.x1, y0: vaoEscada.y1, y1: vaoEscada.y1 + 1.0 };
@@ -224,9 +235,7 @@ export class Espaco {
       const j1 = Math.min(ny - 1, Math.floor((r.y1 + f - y0) / MALHA));
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) livre[j * nx + i] = 0;
     };
-    for (const p of this.paredes) fechar(p, MEIA_PASSAGEM - 0.02);
-    for (const m of this.ocupado) fechar(m, MEIA_PASSAGEM - 0.02);
-    const celula = (q: { x: number; y: number }): number => {
+    const acharCelula = (q: { x: number; y: number }): number => {
       const ci = Math.round((q.x - x0) / MALHA);
       const cj = Math.round((q.y - y0) / MALHA);
       let melhor = -1;
@@ -242,21 +251,61 @@ export class Espaco {
       }
       return melhor;
     };
-    const cel = pontos.map(celula);
-    if (cel.some((c) => c < 0)) return false;
-    const fila = [cel[0]!];
-    livre[cel[0]!] = 2;
-    while (fila.length) {
-      const c = fila.pop()!;
-      const i = c % nx;
-      for (const v of [i > 0 ? c - 1 : -1, i < nx - 1 ? c + 1 : -1, c - nx, c + nx]) {
-        if (v >= 0 && v < livre.length && livre[v] === 1) {
-          livre[v] = 2;
-          fila.push(v);
+    for (const p of this.paredes) fechar(p, MEIA_PASSAGEM - 0.02);
+    // Componentes já separados pela própria planta (escada, lavabo, hall aberto no meio) não são grudados por móvel:
+    // cada um mantém as suas entradas ligadas entre si.
+    const celBase = pontos.map(acharCelula);
+    const vistosBase = new Uint8Array(livre.length);
+    const agrupado = new Array<boolean>(pontos.length).fill(false);
+    const grupos: number[][] = [];
+    for (let i = 0; i < pontos.length; i++) {
+      if (agrupado[i]) continue;
+      const inicio = celBase[i]!;
+      if (inicio >= 0 && !vistosBase[inicio]) {
+        const fila = [inicio];
+        vistosBase[inicio] = 1;
+        while (fila.length) {
+          const c = fila.pop()!;
+          const ci = c % nx;
+          for (const v of [ci > 0 ? c - 1 : -1, ci < nx - 1 ? c + 1 : -1, c - nx, c + nx]) {
+            if (v >= 0 && v < livre.length && livre[v] === 1 && !vistosBase[v]) {
+              vistosBase[v] = 1;
+              fila.push(v);
+            }
+          }
         }
       }
+      const grupo: number[] = [];
+      for (let j = 0; j < pontos.length; j++) {
+        if (agrupado[j]) continue;
+        if (celBase[j] === inicio || (inicio >= 0 && celBase[j]! >= 0 && vistosBase[celBase[j]!])) {
+          agrupado[j] = true;
+          grupo.push(j);
+        }
+      }
+      grupos.push(grupo);
     }
-    return cel.every((c) => livre[c] === 2);
+    for (const m of this.ocupado) fechar(m, MEIA_PASSAGEM - 0.02);
+    const cel = pontos.map(acharCelula);
+    if (cel.some((c) => c < 0)) return false;
+    for (const grupo of grupos) {
+      if (grupo.length < 2) continue;
+      const vistos = new Uint8Array(livre.length);
+      const fila = [cel[grupo[0]!]!];
+      vistos[cel[grupo[0]!]!] = 1;
+      while (fila.length) {
+        const c = fila.pop()!;
+        const ci = c % nx;
+        for (const v of [ci > 0 ? c - 1 : -1, ci < nx - 1 ? c + 1 : -1, c - nx, c + nx]) {
+          if (v >= 0 && v < livre.length && livre[v] === 1 && !vistos[v]) {
+            vistos[v] = 1;
+            fila.push(v);
+          }
+        }
+      }
+      if (grupo.some((k) => !vistos[cel[k]!])) return false;
+    }
+    return true;
   }
 
   /** Intervalos da face em que uma caixa de `P` de fundo encosta sem conflito. */

@@ -110,7 +110,7 @@ export function* ala(p: Programa): Generator<Planta> {
     if (compacto && !p.larguraFixa && p.profundidadeMax > 10) continue;
     const mods = modulosIntimos(p, c, { banheirosSociais: sociais, compacto });
     const todosArranjos = arranjos(mods);
-    const semMolhadoNaFrente = todosArranjos.filter((a) => !a.a.some((m) => m.tipo === 'banho' || m.tipo === 'suite'));
+    const semMolhadoNaFrente = todosArranjos.filter((a) => !a.a.some((m) => m.tipo === 'banho'));
     for (const arr of semMolhadoNaFrente.length ? semMolhadoNaFrente : todosArranjos) {
       const comp = Math.max(
         arr.a.reduce((s, m) => s + profundidadeModulo(m), 0),

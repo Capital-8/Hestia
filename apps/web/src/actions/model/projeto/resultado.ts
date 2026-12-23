@@ -9,6 +9,8 @@ const d1 = (v: number): number => Math.round(v * 10) / 10;
 
 export function resumoDaCasa(escolha: Escolha): { [chave: string]: JsonValue } {
   const s = escolha.solucao;
+  const achados = s.nota.achados.slice(0, 4).map((a) => a.texto);
+  const alertas = [...achados, ...(s.faltas ?? []).filter((f) => !achados.includes(f))];
   return {
     largura: d2(s.largura),
     profundidade: d2(s.profundidade),
@@ -19,7 +21,7 @@ export function resumoDaCasa(escolha: Escolha): { [chave: string]: JsonValue } {
       maiorCorredor: d2(s.nota.medidas.maiorCorredor),
       piorProporcao: d2(s.nota.medidas.piorProporcao),
     },
-    alertas: s.nota.achados.slice(0, 4).map((a) => a.texto),
+    alertas,
     premissas: escolha.premissas,
     alternativas: Math.max(0, escolha.alternativas - 1),
   };

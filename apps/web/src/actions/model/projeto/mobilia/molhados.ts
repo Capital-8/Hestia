@@ -267,9 +267,9 @@ export function arranjarBanho(e: Espaco, comChuveiro: boolean): number {
   let melhor: { pontos: number; pecas: Movel[]; n: number } | null = null;
   const porta = e.zonas[0];
   // No lavabo as louças são as compactas.
-  const largVaso = comChuveiro ? 0.66 : 0.58;
+  const largVaso = comChuveiro ? 0.66 : 0.46;
   const profBancada = comChuveiro ? 0.48 : 0.4;
-  const diante = 0.6;
+  const diante = comChuveiro ? 0.5 : 0.4;
   const boxes: { caixa: Ret; vidro: Movel[] }[] = [];
   if (comChuveiro) {
     for (const f of e.faces) {

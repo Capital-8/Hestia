@@ -55,7 +55,7 @@ export function mobiliarPlanta(planta: Planta, geometrias: readonly Pick<Geometr
     perda += pontos;
   };
   const temJantar = planta.pavimentos.some((pav) => pav.comodos.some((c) => c.uso === 'jantar'));
-  const moveis = planta.pavimentos.map((pav, i) => {
+  const moveisPorPav = planta.pavimentos.map((pav, i) => {
     const abertos = new Set(pav.comodos.filter((c) => ABERTOS.has(c.uso)).map((c) => c.chave));
     const garagens = new Set(pav.comodos.filter((c) => c.uso === 'garagem').map((c) => c.chave));
     const rua = Math.min(...pav.comodos.filter((c) => !ABERTOS.has(c.uso)).flatMap((c) => c.rets.map((r) => r.y0)));
@@ -124,7 +124,33 @@ export function mobiliarPlanta(planta: Planta, geometrias: readonly Pick<Geometr
       return e.moveis;
     });
   });
-  return { moveis, faltas, perda };
+  // Ambiente obrigatório que saiu sem o essencial também vira falta: a escolha desconta e os alertas avisam.
+  const essenciais: Partial<Record<string, (f: string) => boolean>> = {
+    banho: (f) => f === 'fam_vaso_sanitario' || f === 'fam_bancada_banheiro' || f === 'fam_box_reto' || f === 'fam_box_canto',
+    lavabo: (f) => f === 'fam_vaso_sanitario' || f === 'fam_bancada_banheiro',
+    cozinha: (f) => f === 'fam_geladeira' || f === 'fam_base_pia' || f === 'fam_base_cooktop',
+    sala: (f) => f === 'fam_sofa' || f === 'fam_tv',
+    quarto: (f) => f === 'fam_cama',
+    jantar: (f) => f === 'fam_mesa_cadeiras' || f === 'fam_mesa_jantar',
+  };
+  planta.pavimentos.forEach((pav, i) => {
+    const moveis = moveisPorPav[i] ?? [];
+    for (const c of pav.comodos) {
+      const verificar = essenciais[c.uso];
+      if (!verificar) continue;
+      const meus = moveis.filter((m) => m.ambiente === c.chave).map((m) => m.familia);
+      const temCloset =
+        c.uso === 'quarto' &&
+        pav.ligacoes.some(
+          (l) =>
+            ((l.b === c.chave && l.a.startsWith('closet')) || (l.a === c.chave && l.b.startsWith('closet'))) &&
+            moveis.some((m) => m.ambiente === (l.a === c.chave ? l.b : l.a) && m.familia === 'fam_closet_aberto'),
+        );
+      if (meus.some(verificar) && (c.uso !== 'quarto' || temCloset || meus.includes('fam_guarda_roupa_conjunto'))) continue;
+      if (!faltas.some((f) => f.startsWith(`${c.nome}:`))) falta(`${c.nome}: mobiliário essencial`, 1.5);
+    }
+  });
+  return { moveis: moveisPorPav, faltas, perda };
 }
 
 /** No estar com jantar, a mesa procura o lado da cozinha. */

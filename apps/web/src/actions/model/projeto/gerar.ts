@@ -388,12 +388,10 @@ function batizarSuites(planta: Planta): void {
 }
 
 export function avaliar(planta: Planta, p: Programa, pedido: PedidoNota): Solucao | null {
-  alinhar(planta);
-  batizarSuites(planta);
+  alinhar(planta); batizarSuites(planta);
   // O envelope é a conferência barata: vem antes da geometria.
   const caixa = caixaDe(planta.pavimentos.flatMap((pav) => pav.comodos));
-  const largura = caixa.x1 - caixa.x0;
-  const profundidade = caixa.y1 - caixa.y0;
+  const largura = caixa.x1 - caixa.x0, profundidade = caixa.y1 - caixa.y0;
   if (largura > p.larguraMax + 1e-4 || profundidade > p.profundidadeMax + 1e-4) return null;
   const geometrias: GeometriaPavimento[] = [];
   for (const pav of planta.pavimentos) {
@@ -443,6 +441,9 @@ export function avaliar(planta: Planta, p: Programa, pedido: PedidoNota): Soluca
   // Os defeitos que só dependem das paredes já pesam aqui, para as finalistas não virem todas com eles.
   criterio -= banhosNaFrente(planta, geometrias).reduce((s, c) => s + pesoDoBanhoNaFrente(c), 0) + Math.min(1.5, dentes(planta) * 0.45);
   criterio -= pesoDasExigenciasDeParede(planta);
+  // Piso de área dos cômodos pedidos: quarto e suíte encolhidos não ganham a escolha.
+  const abaixoDoPiso = planta.pavimentos.flatMap((pav) => pav.comodos).reduce((s, c) => s + Math.max(0, (c.uso === 'quarto' ? (c.suite ? 12.8 : 10.9) : c.uso === 'cozinha' ? 9.0 : 0) - areaComodo(c)), 0);
+  if (abaixoDoPiso > 0) criterio -= abaixoDoPiso * 1.5 + 1.5;
   return { planta, geometrias, nota, largura, profundidade, areaConstruida, criterio };
 }
 
