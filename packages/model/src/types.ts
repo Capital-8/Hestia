@@ -21,6 +21,7 @@ import type { PerfilNorma } from './guardaCorpoNorma.ts';
 import type { ViewRange } from './viewRange.ts';
 import type { Sheet, SheetViewLabelConfig, ProjectTitleData } from './sheet.ts';
 import type { SheetTemplate, StampTemplate } from './stamp.ts';
+import type { ProjectStampField } from './stampFields.ts';
 import type { View3DPoint } from './view3dPoints.ts';
 import type { Grid, GridType } from './grid.ts';
 import type { GraphicsCategory, ProjectGraphics, View3DSettings, ViewGraphics, ViewHidden } from './graphics.ts';
@@ -1607,6 +1608,8 @@ export interface Project {
   stampTemplates?: StampTemplate[];
   /** Dados da obra e do escritório herdados pelos carimbos de todas as pranchas; ausente = só o que cada prancha tem. */
   titleData?: ProjectTitleData;
+  /** Campos de carimbo criados pelo usuário (nome e valor); ausente = nenhum. Ver `stampFields.ts`. */
+  stampFields?: ProjectStampField[];
   sheetTemplates?: SheetTemplate[];
   /** Grades de eixos (Revit: Grid); ausente = nenhuma. Ver `grid.ts`. */
   grids?: Grid[];

@@ -7,6 +7,12 @@ import {
 } from './sheet.ts';
 import { PRO_STAMPS, STAMP_PRO_CORNER_ID, STAMP_PRO_SIDE_ID, STAMP_PRO_STRIP_ID } from './stampPro.ts';
 import type { Lang } from './i18n.ts';
+import { gridValid, type StampGridEl } from './stampGrid.ts';
+import { customFieldOf, isCustomFieldKey, type ProjectStampField, type StampCustomKey } from './stampFields.ts';
+
+export * from './stampGrid.ts';
+export * from './stampFields.ts';
+export * from './stampFile.ts';
 import { PREVENTIVE_STAMP, SHEET_TEMPLATE_PREVENTIVO_ID, STAMP_PREVENTIVO_ID } from './stampPreventivo.ts';
 
 /**
@@ -46,6 +52,9 @@ export const STAMP_FIELD_KEYS = [
   'builtArea',
 ] as const;
 export type StampFieldKey = (typeof STAMP_FIELD_KEYS)[number];
+/** Campo embutido ou criado pelo usuário (`custom:<id>`). */
+export type StampFieldRef = StampFieldKey | StampCustomKey;
+export const isStampFieldRef = (k: unknown): k is StampFieldRef => typeof k === 'string' && ((STAMP_FIELD_KEYS as readonly string[]).includes(k) || isCustomFieldKey(k));
 
 export type StampTextAlign = 'left' | 'center' | 'right';
 export const STAMP_ALIGNS: readonly StampTextAlign[] = ['left', 'center', 'right'];
@@ -99,7 +108,7 @@ export interface StampTextEl {
 export interface StampFieldEl {
   id: string;
   kind: 'field';
-  field: StampFieldKey;
+  field: StampFieldRef;
   x: number;
   y: number;
   w: number;
@@ -126,7 +135,7 @@ export interface StampLogoEl {
   fallback?: boolean;
 }
 
-export type StampElement = StampLineEl | StampRectEl | StampTextEl | StampFieldEl | StampLogoEl;
+export type StampElement = StampLineEl | StampRectEl | StampTextEl | StampFieldEl | StampLogoEl | StampGridEl;
 export type StampElementKind = StampElement['kind'];
 
 /** Tabela de revisões do carimbo: uma linha por revisão, empilhada junto do bloco principal. */
@@ -386,9 +395,11 @@ function elementIssue(e: StampElement, lang: Lang): string | null {
     case 'text':
       return fin(e.x, e.y, e.w, e.h, e.sizeMm) && e.w >= 0 && e.h >= 0 && e.sizeMm > 0 && typeof e.text === 'string' && (e.dy === undefined || Number.isFinite(e.dy)) ? null : bad;
     case 'field':
-      return fin(e.x, e.y, e.w, e.h, e.sizeMm) && e.w >= 0 && e.h >= 0 && e.sizeMm > 0 && STAMP_FIELD_KEYS.includes(e.field) && (e.dy === undefined || Number.isFinite(e.dy)) ? null : bad;
+      return fin(e.x, e.y, e.w, e.h, e.sizeMm) && e.w >= 0 && e.h >= 0 && e.sizeMm > 0 && isStampFieldRef(e.field) && (e.dy === undefined || Number.isFinite(e.dy)) ? null : bad;
     case 'logo':
       return fin(e.x, e.y, e.w, e.h) && e.w > 0 && e.h > 0 ? stampImageIssue(e.src, lang) : bad;
+    case 'grid':
+      return fin(e.x, e.y, e.w, e.h, e.widthMm) && e.w > 0 && e.h > 0 && e.widthMm >= 0 && gridValid(e) && e.cells.every((c) => c.field === undefined || isStampFieldRef(c.field)) ? null : bad;
     default:
       return bad;
   }
@@ -434,40 +445,13 @@ export function cloneStampTemplate(t: StampTemplate, id: Id, name: string): Stam
   return { ...structuredCloneJson(t), id, name };
 }
 
-function structuredCloneJson<T>(v: T): T {
+export function structuredCloneJson<T>(v: T): T {
   return JSON.parse(JSON.stringify(v)) as T;
 }
 
-/** Formato do arquivo de modelo de carimbo (exportar/importar). */
-export interface StampTemplateFile {
-  format: 'hestia-stamp';
-  version: 1;
-  template: StampTemplate;
-}
-
-export function exportStampTemplate(t: StampTemplate): string {
-  const file: StampTemplateFile = { format: 'hestia-stamp', version: 1, template: structuredCloneJson(t) };
-  return JSON.stringify(file, null, 2);
-}
-
-/** Lê um arquivo de modelo; devolve o modelo (com id novo) ou o motivo da recusa. */
-export function parseStampTemplateFile(raw: string, newId: Id, lang: Lang = 'pt'): { template: StampTemplate } | { error: string } {
-  const invalid = msg(lang, 'Arquivo de modelo de carimbo inválido.', 'Invalid title block template file.', 'Archivo de plantilla de cajetín no válido.');
-  let data: unknown;
-  try {
-    data = JSON.parse(raw);
-  } catch {
-    return { error: invalid };
-  }
-  const file = data as Partial<StampTemplateFile> | null;
-  if (!file || file.format !== 'hestia-stamp' || file.version !== 1 || !file.template || !Array.isArray(file.template.elements)) return { error: invalid };
-  const template: StampTemplate = { ...structuredCloneJson(file.template), id: newId };
-  const issue = stampTemplateIssue(template, lang);
-  return issue ? { error: issue } : { template };
-}
-
 /** Texto do valor de um campo para uma prancha (a escala resumida vem pronta de quem desenha). */
-export function stampFieldValue(key: StampFieldKey, s: Pick<Sheet, 'number' | 'name' | 'discipline' | 'titleBlock'>, scaleText: string, sheetOfText = ''): string {
+export function stampFieldValue(key: StampFieldRef, s: Pick<Sheet, 'number' | 'name' | 'discipline' | 'titleBlock'>, scaleText: string, sheetOfText = '', fields?: readonly ProjectStampField[]): string {
+  if (isCustomFieldKey(key)) return customFieldOf(fields, key)?.value ?? '';
   const tb = s.titleBlock;
   switch (key) {
     case 'project': return tb.project;

@@ -5,7 +5,9 @@ import { useUi } from '../../editor/state.ts';
 import { useT, type Dict } from '../../editor/i18n.ts';
 import { Aviso, Botao, CampoTexto, LinhaCampo, Rodape, Secao } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
+import { StampFieldList } from './StampFields.tsx';
 import './kitMigrados.css';
+import './stampEditor.css';
 
 const GROUPS: readonly { title: keyof Dict; fields: readonly [ProjectTitleKey, keyof Dict][] }[] = [
   {
@@ -71,6 +73,9 @@ export function TitleDataDialog(): ReactElement {
           ) : null}
         </Secao>
       ))}
+      <Secao titulo={t('carimbo_fields')}>
+        <StampFieldList idPrefix="td-f" withValues />
+      </Secao>
       {err ? <Aviso nivel="erro">{err}</Aviso> : null}
     </Dialog>
   );

@@ -5,7 +5,7 @@ import { newId } from './ids.ts';
 import { projectSheets, sheetIssue, sheetOf, sheetView3DCameraIssue, viewportIssue, type Sheet, type SheetViewport, type SheetViewSource } from './sheet.ts';
 import type { Id, Project } from './types.ts';
 import { t as translate, type Lang } from './i18n.ts';
-import { BUILTIN_PREFIX, allStampTemplates, sheetTemplateIssue, stampImageIssue, stampTemplateIssue, type SheetTemplate, type StampTemplate } from './stamp.ts';
+import { BUILTIN_PREFIX, allStampTemplates, isCustomFieldKey, mapStampFieldRefs, sheetTemplateIssue, stampFieldsIssue, stampImageIssue, stampTemplateIssue, type ProjectStampField, type SheetTemplate, type StampTemplate } from './stamp.ts';
 
 /**
  * Comandos de pranchas (decisão 0022). Recusam com mensagem pt-BR e não alteram o projeto. Mudar tamanho, orientação ou
@@ -22,6 +22,8 @@ export type SheetCommand =
   /** Cria ou substitui um modelo de carimbo do projeto (os embutidos não se alteram). */
   | { type: 'upsertStampTemplate'; template: StampTemplate }
   | { type: 'setTitleData'; data: ProjectTitleData }
+  /** Grava a lista de campos criados pelo usuário (cria, renomeia, preenche e exclui; o excluído sai dos selos). */
+  | { type: 'setStampFields'; fields: ProjectStampField[] }
   /** Remove um modelo de carimbo; recusa se um modelo de prancha ou uma prancha ainda o usa. */
   | { type: 'removeStampTemplate'; id: Id }
   | { type: 'upsertSheetTemplate'; template: SheetTemplate }
@@ -166,6 +168,18 @@ export function applySheetCommand(p: Project, c: SheetCommand, lang: Lang = 'pt'
       const clean = Object.fromEntries(Object.entries(c.data).filter(([, v]) => typeof v === 'string' && v.trim() !== '')) as ProjectTitleData;
       if (Object.keys(clean).length > 0) p.titleData = clean;
       else delete p.titleData;
+      break;
+    }
+    case 'setStampFields': {
+      refuse(stampFieldsIssue(c.fields, lang));
+      const kept = new Set(c.fields.map((f) => f.id));
+      const removed = new Set((p.stampFields ?? []).filter((f) => !kept.has(f.id)).map((f) => f.id));
+      if (removed.size > 0 && p.stampTemplates) {
+        p.stampTemplates = p.stampTemplates.map((t) => mapStampFieldRefs(t, (k) => (isCustomFieldKey(k) && removed.has(k.slice(k.indexOf(':') + 1)) ? undefined : k)));
+      }
+      const clean = c.fields.map((f) => ({ id: f.id, name: f.name.trim(), ...(f.value?.trim() ? { value: f.value } : {}) }));
+      if (clean.length > 0) p.stampFields = clean;
+      else delete p.stampFields;
       break;
     }
     case 'upsertStampTemplate': {

@@ -9,7 +9,11 @@ import {
   sheetOf,
   sheetTemplateOf,
   stampBoxOf,
+  stampCustomFieldIds,
+  stampFieldsIssue,
   stampTemplateOf,
+  mergeStampFields,
+  type ProjectStampField,
   type Id,
   type Project,
   type ProjectStore,
@@ -193,6 +197,46 @@ export function setGuidesAction(store: ProjectStore, sheetId: Id, guides: SheetG
 }
 
 export const newGuide = (axis: 'x' | 'y', at: number): SheetGuide => ({ id: newId('gde'), axis, at });
+
+// ---- campos criados pelo usuário ---------------------------------------------------------------------------------
+
+/** Grava a lista de campos do projeto (um passo de desfazer). Devolve a recusa em texto, ou null. */
+export function setStampFieldsAction(store: ProjectStore, fields: ProjectStampField[]): string | null {
+  const issue = stampFieldsIssue(fields, lang());
+  if (issue) return issue;
+  try {
+    store.exec({ type: 'setStampFields', fields }, t(lang(), 'carimbo_undo_fields'));
+    return null;
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export function addStampFieldAction(store: ProjectStore, name: string): { id: Id } | { error: string } {
+  const id = newId('fld');
+  const error = setStampFieldsAction(store, [...(store.project.stampFields ?? []), { id, name }]);
+  return error ? { error } : { id };
+}
+
+export const updateStampFieldAction = (store: ProjectStore, id: Id, patch: { name?: string; value?: string }): string | null =>
+  setStampFieldsAction(store, (store.project.stampFields ?? []).map((f) => (f.id === id ? { ...f, ...patch } : f)));
+
+export const removeStampFieldAction = (store: ProjectStore, id: Id): string | null =>
+  setStampFieldsAction(store, (store.project.stampFields ?? []).filter((f) => f.id !== id));
+
+/** Quantos modelos do projeto usam o campo. */
+export const stampFieldUsage = (p: Pick<Project, 'stampTemplates'>, id: Id): number =>
+  (p.stampTemplates ?? []).filter((tpl) => stampCustomFieldIds(tpl).includes(id)).length;
+
+/** Traz para o projeto os campos de um modelo importado (mesmo nome = mesmo campo). */
+export function importStampFieldsAction(store: ProjectStore, incoming: readonly { id: string; name: string }[]): { idMap: Record<string, string>; added: string[] } | { error: string } {
+  const merged = mergeStampFields(store.project.stampFields ?? [], incoming, () => newId('fld'));
+  if (merged.added.length > 0) {
+    const error = setStampFieldsAction(store, merged.fields);
+    if (error) return { error };
+  }
+  return { idMap: merged.idMap, added: merged.added };
+}
 
 /** Novo id de modelo de carimbo (para quem monta a cópia). */
 export { newStampTemplateId, newSheetId };
