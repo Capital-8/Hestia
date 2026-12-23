@@ -91,7 +91,10 @@ function projetoForro(): Project {
   s.exec({ type: 'addCeiling', ceiling: makeCeiling({ id: 'c', typeId: 'ct_gesso', levelId: 'lv_0', boundary: caixa(0, 0, 4, 5), heightOffset: 2.6 }) });
   s.exec({ type: 'setLevelViewRange', levelId: 'lv_0', patch: { direction: 'up' } });
   s.exec({ type: 'setSettings', patch: { showTags: true } });
-  return s.project;
+  // Gesso é liso por padrão; o cenário escolhe um padrão para continuar conferindo a hachura entre zooms.
+  const projeto = s.project;
+  const materiais = Object.fromEntries(Object.entries(projeto.materials).map(([id, m]) => [id, { ...m, graficos: { ...m.graficos, superficie: { primeiroPlano: { padrao: 'gesso' as const } } } }]));
+  return { ...projeto, materials: materiais };
 }
 
 const PREVIA: PreviewItem[] = [
