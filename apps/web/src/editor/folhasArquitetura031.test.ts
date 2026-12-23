@@ -1,6 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { migrateProject, projectSheets, sheetInnerBox, stampBoxOf, type Project, type Sheet } from '@hestia/model';
+import { disciplineOfElement, migrateProject, planOf, projectSheets, sheetInnerBox, stampBoxOf, type Project, type Sheet } from '@hestia/model';
+import { floorFills } from '../../../../packages/render/src/plan/floors.ts';
+import { paintOps, planStyleOf } from '../../../../packages/render/src/plan/style.ts';
+import { tonsDaDisciplinaNoDesenho } from '../../../../packages/render/src/plan/disciplinaNoDesenho.ts';
+import { LIGHT } from '../../../../packages/render/src/plan/types.ts';
 import { buildSheetDrawList, type SheetDrawList } from '@hestia/render';
 
 type Box = { x0: number; y0: number; x1: number; y1: number };
@@ -185,5 +189,31 @@ describe('folhas de arquitetura A-00 a A-08 (revisão)', () => {
         expect(b.y1, `${numero} ${JSON.stringify(t.text)} borda superior`).toBeLessThanOrEqual(inner.y1 - 4);
       }
     }
+  });
+
+
+  it('A-02: pisos mostram o desenho de superfície e itens de outra disciplina não entram na planta de arquitetura', () => {
+    const { list } = doDesenho('A-02');
+    const g = list.groups[0]!;
+    const hachuras = g.paths.filter((p) => p.role === 'hatch');
+    expect(hachuras.length).toBeGreaterThan(1000);
+    // A folha desenha a superfície dos pisos do exemplo com o padrão de material e a espessura de papel da escala.
+    const plano = planOf(p, 'lv_0');
+    const tons = tonsDaDisciplinaNoDesenho(p, plano.discipline, plano);
+    const style = planStyleOf(p, 'lv_0', 1_000_000 / 75, 75, undefined, tons.apresentacoes);
+    const ops = floorFills(p, 'lv_0', LIGHT, false, style.detail, { cx: 0, cy: 0, zoom: 1_000_000 / 75, width: 315_333, height: 458_666 }, undefined, style.paint.floor, 75);
+    const painted = paintOps(ops, style.paint.floor, '#ffffff');
+    expect(painted.fills.find((f) => f.hatch?.kind === 'stone')?.hatch).toMatchObject({
+      kind: 'stone',
+      tamanho: { larguraM: 1, alturaM: 1 },
+      papel: { lineMm: 0.13, escala: 75 },
+    });
+    const semEletricos: Project = {
+      ...p,
+      elements: Object.fromEntries(Object.entries(p.elements).filter(([, e]) => !(e.kind === 'component' && e.levelId === 'lv_0' && disciplineOfElement(e, p) === 'eletrico'))),
+    };
+    const s2 = projectSheets(semEletricos).find((sh) => sh.number === 'A-02')!;
+    const g2 = buildSheetDrawList(semEletricos, s2.id, 'pt')!.groups[0]!;
+    expect(JSON.stringify({ paths: g2.paths, fills: g2.fills, texts: g2.texts })).toBe(JSON.stringify({ paths: g.paths, fills: g.fills, texts: g.texts }));
   });
 });

@@ -142,7 +142,14 @@ export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: La
   // Disciplinas não se misturam na prancha: a elétrica não mostra placas/extintores do preventivo e o preventivo (e o
   // plano de emergência) não mostra a rede elétrica.
   const ocultosDisciplina = new Set<Id>();
-  if (plano.discipline === 'eletrico' || plano.discipline === 'preventivo') {
+  if (plano.discipline === 'arquitetura') {
+    // A planta de arquitetura não desenha itens de outras disciplinas (luminárias, pontos, louças e equipamentos).
+    for (const e of Object.values(p.elements)) {
+      if (!isComponent(e)) continue;
+      const d = disciplineOfElement(e, p);
+      if (d !== 'arquitetura' && d !== 'geral') ocultosDisciplina.add(e.id);
+    }
+  } else if (plano.discipline === 'eletrico' || plano.discipline === 'preventivo') {
     for (const e of Object.values(p.elements)) {
       if (!isComponent(e)) continue;
       const d = disciplineOfElement(e, p);

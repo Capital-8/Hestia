@@ -162,6 +162,63 @@ describe('diagrama unifilar na prancha: montagem da folha', () => {
     // A legenda da vista (mobiliário da folha) usa o nome da vista e a escala.
     const mobiliario = lista!.groups[1]!.texts.map((t) => t.text);
     expect(mobiliario).toContain('Diagrama unifilar');
-    expect(mobiliario).toContain('1:50');
+    expect(mobiliario).toContain('Sem escala');
+    expect(mobiliario.join(' ')).not.toMatch(/1:\d+/);
   });
 });
+
+describe('diagrama unifilar na prancha: proteções detalhadas, DPS em paralelo e bitola', () => {
+  function cenaComModulos(): Project {
+    const p = cena({ disjuntorGeral: 63 });
+    (p.elements.qd as Component).modulos = [
+      { id: 'g', tipo: 'GERAL', polos: 3, corrente: 63, curva: 'C', ligado: true },
+      { id: 'dr', tipo: 'DR2P', polos: 2, corrente: 40, curva: 'C', ligado: true, sensibilidadeMa: 30 },
+      { id: 'dps', tipo: 'DPS', polos: 2, corrente: 20, curva: 'C', ligado: true, capacidadeInterrupcaoKa: 20 },
+    ];
+    return p;
+  }
+
+  it('rotula geral, diferencial com corrente e sensibilidade, surto com sua grandeza e alimentação com bitola', () => {
+    const t = textos(cenaComModulos());
+    expect(t).toContain('Geral 63 A');
+    expect(t).toContain('DR 40 A · 30 mA');
+    expect(t).toContain('DPS 20 A · 20 kA');
+    expect(t).toContain('Alimentação 25 mm²');
+  });
+
+  it('DPS é derivação em paralelo depois do diferencial, ligada ao símbolo de terra, fora do barramento', () => {
+    const partes = unifilarPartsOf(cenaComModulos(), vp(), 'pt');
+    const barra = partes.paths.find((s) => s.pts.length === 2 && s.pts[0]!.x === s.pts[1]!.x && Math.abs(s.pts[0]!.y - s.pts[1]!.y) > 40 && s.widthMm > 1);
+    expect(barra).toBeDefined();
+    const busX = barra!.pts[0]!.x;
+    // A caixa do DPS fica à esquerda do barramento (derivação), não em série sobre ele.
+    const caixas = partes.paths.filter((s) => s.closed && s.pts.length === 4);
+    expect(caixas.some((s) => Math.max(...s.pts.map((q) => q.x)) < busX - 1)).toBe(true);
+    // Símbolo de terra: três traços horizontais de larguras decrescentes abaixo da derivação.
+    const aterramento = partes.paths.filter((s) => !s.closed && s.pts.length === 2 && s.pts[0]!.y === s.pts[1]!.y && Math.max(s.pts[0]!.x, s.pts[1]!.x) < busX && Math.abs(s.pts[0]!.x - s.pts[1]!.x) > 1);
+    expect(aterramento.length).toBeGreaterThanOrEqual(3);
+    expect(partes.texts.map((t) => t.text)).toContain('Terra');
+  });
+
+  it('o desenho ocupa bem a caixa da vista e permanece dentro dela', () => {
+    const viewport = vp();
+    const partes = unifilarPartsOf(cenaComModulos(), viewport, 'pt');
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    const v = (x: number, y: number): void => { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); };
+    for (const pa of partes.paths) for (const q of pa.pts) v(q.x, q.y);
+    for (const f of partes.fills) for (const poly of f.polygons) for (const ring of poly) for (const q of ring) v(q.x, q.y);
+    for (const t of partes.texts) {
+      const w = t.text.length * t.sizeMm * 0.56;
+      const h = t.sizeMm;
+      v(t.center ? t.at.x - w / 2 : t.at.x, t.at.y);
+      v((t.center ? t.at.x - w / 2 : t.at.x) + w, t.at.y + h);
+    }
+    expect(minX).toBeGreaterThanOrEqual(viewport.at.x);
+    expect(maxX).toBeLessThanOrEqual(viewport.at.x + viewport.size.w);
+    expect(minY).toBeGreaterThanOrEqual(viewport.at.y);
+    expect(maxY).toBeLessThanOrEqual(viewport.at.y + viewport.size.h);
+    expect(maxX - minX).toBeGreaterThan(viewport.size.w * 0.6);
+    expect(maxY - minY).toBeGreaterThan(viewport.size.h * 0.7);
+  });
+});
+
