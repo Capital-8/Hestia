@@ -68,7 +68,7 @@ fn abrir_url_no_sistema(url: &str) -> Result<(), String> {
 
 /// Abre somente o formulário de envio do catálogo no navegador padrão (desktop/Tauri).
 #[tauri::command]
-pub fn abrir_url_externa(url: String) -> Result<(), String> {
+fn abrir_url_externa(url: String) -> Result<(), String> {
     if !url_externa_permitida(&url) {
         return Err("endereço não permitido para abertura externa".into());
     }
