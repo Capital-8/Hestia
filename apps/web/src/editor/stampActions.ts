@@ -25,6 +25,7 @@ import {
   type StampTemplate,
 } from '@hestia/model';
 import { t, useI18n } from './i18n.ts';
+import { viewportModelPoint, viewportModelPointOfView } from '@hestia/render';
 import { changeSheetAction, freeSpot, newSheet } from './sheetActions.ts';
 import { newId } from '@hestia/model';
 
@@ -159,7 +160,16 @@ function addFreeViewport(store: ProjectStore, sheetId: Id, view: SheetViewport['
   if (!s) throw new Error(t(lang(), 'cvs_sheet_missing_err'));
   const size = freeSize(s, want);
   const at = freeSpot(s, size, stampBoxOf(store.project, s));
-  const viewport: SheetViewport = { id: newViewportId(), view, at, size, scale: 1, frame: false, label: { show: false } };
+  const viewport: SheetViewport = {
+    id: newViewportId(),
+    view,
+    at,
+    size,
+    scale: 1,
+    anchorModel: viewportModelPointOfView(store.project, view, 1),
+    frame: false,
+    label: { show: false },
+  };
   store.exec({ type: 'addViewport', sheetId, viewport }, t(lang(), undoKey));
   return viewport.id;
 }
@@ -179,7 +189,18 @@ export function updateFreeTextAction(store: ProjectStore, sheetId: Id, vpId: Id,
   const vp = sheetOf(store.project, sheetId)?.viewports.find((v) => v.id === vpId);
   if (!vp || vp.view.kind !== 'freeText') return t(lang(), 'cvs_view_missing');
   try {
-    store.exec({ type: 'updateViewport', sheetId, id: vpId, patch: { view: { ...vp.view, ...patch } } }, t(lang(), 'prn29_undo_free_edit'));
+    store.exec(
+      {
+        type: 'updateViewport',
+        sheetId,
+        id: vpId,
+        patch: {
+          view: { ...vp.view, ...patch },
+          ...(vp.anchorModel ? {} : { anchorModel: viewportModelPoint(store.project, vp) }),
+        },
+      },
+      t(lang(), 'prn29_undo_free_edit'),
+    );
     return null;
   } catch (e) {
     return fail(e);

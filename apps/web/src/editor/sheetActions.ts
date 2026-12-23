@@ -1,5 +1,5 @@
 import { SHEET_BINDING_MARGINS, esquemaDeMontagemDoQuadro, newSheetId, newViewportId, areaPlanOf, planViewFor, projectSheets, sectionLineOf, sheetInnerBox, sheetIssue, sheetOf, stampBoxOf, viewportAnchor, viewportIssue, type Command, type Id, type Project, type ProjectStore, type Sheet, type SheetViewport, type SheetViewSource } from '@hestia/model';
-import { areaTableLevelsSizeMm, armaduraDetailContentMm, caixaDaSecaoHorizontalPilar, computeSectionCached, buildSheetDrawList, detalhePreventivoContentMm, familyDetailContentMm, levelBox, mepSheetSizeMm, obraFrameBox, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, tamanhoDoEsquemaDoQuadro, STAMP_W, stampHeightOf, type SheetDrawList } from '@hestia/render';
+import { areaTableLevelsSizeMm, armaduraDetailContentMm, caixaDaSecaoHorizontalPilar, computeSectionCached, buildSheetDrawList, detalhePreventivoContentMm, familyDetailContentMm, levelBox, mepSheetSizeMm, obraFrameBox, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, tamanhoDoEsquemaDoQuadro, viewportModelPoint, viewportModelPointOfView, STAMP_W, stampHeightOf, type SheetDrawList } from '@hestia/render';
 import { exportSheetsPdf } from '@hestia/io';
 import { pdfSheetOf } from './sheetImages.ts';
 import { fmtDate, t, useI18n, type Lang } from './i18n.ts';
@@ -109,6 +109,7 @@ export function duplicateSheetCommand(p: Pick<Project, 'sheets'>, id: Id): Comma
       at: { ...v.at },
       size: { ...v.size },
       ...(v.anchor ? { anchor: { ...v.anchor } } : {}),
+      ...(v.anchorModel ? { anchorModel: { ...v.anchorModel } } : {}),
       ...(v.label ? { label: { ...v.label } } : {}),
     })),
   };
@@ -209,7 +210,7 @@ export function addViewAction(store: ProjectStore, sheetId: Id, view: SheetViewS
     if (!fits) throw naoCabe();
     at = spot;
   }
-  const vp: SheetViewport = { id: newViewportId(), view, at, size, scale: vpScale };
+  const vp: SheetViewport = { id: newViewportId(), view, at, size, scale: vpScale, anchorModel: viewportModelPointOfView(store.project, view, vpScale) };
   store.exec({ type: 'addViewport', sheetId, viewport: vp }, t(lang, 'cvs_undo_add_view'));
   return vp.id;
 }
@@ -225,6 +226,7 @@ export function moveViewportAction(store: ProjectStore, sheetId: Id, vpId: Id, a
   const patch: Partial<Omit<SheetViewport, 'id'>> = { at: next };
   // A âncora acompanha a vista: o desenho continua no mesmo ponto relativo à caixa.
   if (vp.anchor) patch.anchor = { x: vp.anchor.x + (next.x - vp.at.x), y: vp.anchor.y + (next.y - vp.at.y) };
+  if (!vp.anchorModel) patch.anchorModel = viewportModelPoint(store.project, vp);
   try {
     store.exec({ type: 'updateViewport', sheetId, id: vpId, patch }, t(lang, 'cvs_undo_move_one'));
     return null;
@@ -309,6 +311,7 @@ export function resizeViewportAction(store: ProjectStore, sheetId: Id, vpId: Id,
     const patch: Partial<Omit<SheetViewport, 'id'>> = { at, size: { w, h } };
     // Sem âncora (arquivo antigo), fixa a posição atual do conteúdo: o primeiro redimensionamento já não pula.
     if (!vp.anchor) patch.anchor = viewportAnchor(vp);
+    if (!vp.anchorModel) patch.anchorModel = viewportModelPoint(store.project, vp);
     store.exec({ type: 'updateViewport', sheetId, id: vpId, patch }, t(lang, 'cvs_undo_resize_view'));
     return null;
   } catch (e) {
@@ -337,6 +340,7 @@ export function setViewportScaleAction(store: ProjectStore, sheetId: Id, vpId: I
     return definirEscalaDetalhamentoNaPrancha(store, sheetId, vpId, scale, { aplicarTodos, fitFrame, rotulo: t(lang, 'cvs_undo_change_scale') });
   }
   const patch: Partial<Omit<SheetViewport, 'id'>> = { scale };
+  if (!vp.anchorModel) patch.anchorModel = viewportModelPoint(store.project, vp);
   if (fitFrame) {
     const size = fitSizeMm(store.project, vp.view, scale);
     if (size) Object.assign(patch, centredBox(s, vp, size));
@@ -379,7 +383,7 @@ export function fitViewportAction(store: ProjectStore, sheetId: Id, vpId: Id, pa
   if (vp.locked === true) return t(lang, 'cvs_locked_frame');
   const next = centredBox(s, vp, size);
   try {
-    store.exec({ type: 'updateViewport', sheetId, id: vpId, patch: { at: next.at, size: next.size, anchor: next.anchor } }, t(lang, 'cvs_undo_fit_frame'));
+    store.exec({ type: 'updateViewport', sheetId, id: vpId, patch: { at: next.at, size: next.size, anchor: next.anchor, anchorModel: vp.anchorModel ?? viewportModelPoint(store.project, vp) } }, t(lang, 'cvs_undo_fit_frame'));
     return null;
   } catch (e) {
     return e instanceof Error ? e.message : t(lang, 'cvs_failed_fit_frame');
@@ -399,10 +403,7 @@ export function moveViewportContentAction(store: ProjectStore, sheetId: Id, vpId
   if (!(Number.isFinite(offset.x) && Number.isFinite(offset.y))) return t(lang, 'cvs_offset_finite');
   const base = viewportAnchor(vp);
   try {
-    store.exec(
-      { type: 'updateViewport', sheetId, id: vpId, patch: { anchor: { x: base.x + offset.x, y: base.y + offset.y }, offset: undefined } },
-      t(lang, 'cvs_undo_move_content'),
-    );
+    store.exec({ type: 'updateViewport', sheetId, id: vpId, patch: { anchor: { x: base.x + offset.x, y: base.y + offset.y }, offset: undefined, ...(vp.anchorModel ? {} : { anchorModel: viewportModelPoint(store.project, vp) }) } }, t(lang, 'cvs_undo_move_content'));
     return null;
   } catch (e) {
     return e instanceof Error ? e.message : t(lang, 'cvs_failed_move_content');
@@ -501,6 +502,7 @@ export function changeSheetAction(store: ProjectStore, sheetId: Id, patch: Parti
     const patch: Partial<Omit<SheetViewport, 'id'>> = { at: { x, y }, size: { w, h } };
     // A âncora acompanha o deslocamento (o desenho continua relativo à caixa) e a caixa nova.
     if (v.anchor) patch.anchor = { x: v.anchor.x + (x - v.at.x), y: v.anchor.y + (y - v.at.y) };
+    if (!v.anchorModel) patch.anchorModel = viewportModelPoint(store.project, v);
     cmds.push({ type: 'updateViewport', sheetId, id: v.id, patch });
   }
   try {

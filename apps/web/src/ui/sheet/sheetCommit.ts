@@ -1,4 +1,5 @@
 import type { Command, Id, ProjectStore, Sheet, SheetViewport } from '@hestia/model';
+import { viewportModelPoint } from '@hestia/render';
 import { t, useI18n } from '../../editor/i18n.ts';
 import { clampedAt } from '../../editor/sheetActions.ts';
 import type { PaperBox } from './sheetSelection.ts';
@@ -25,6 +26,7 @@ export function commitMove(store: ProjectStore, sheetId: Id, sheet: Sheet, ids: 
     const patch: Partial<Omit<SheetViewport, 'id'>> = { at };
     // A âncora acompanha a vista (o desenho continua no mesmo ponto relativo à caixa).
     if (vp.anchor) patch.anchor = { x: vp.anchor.x + (at.x - vp.at.x), y: vp.anchor.y + (at.y - vp.at.y) };
+    if (!vp.anchorModel) patch.anchorModel = viewportModelPoint(store.project, vp);
     cmds.push({ type: 'updateViewport', sheetId, id, patch });
   }
   if (cmds.length === 0) return null;

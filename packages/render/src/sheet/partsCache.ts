@@ -51,7 +51,19 @@ const r6 = (n: number): number => Math.round(n * 1e6) / 1e6;
 /** Chave do desenho de uma vista: tudo que muda o desenho, menos a posição absoluta da caixa. */
 export function viewportPartsKey(v: SheetViewport, lang: Lang): string {
   const a = viewportAnchor(v);
-  return JSON.stringify([lang, v.view, v.estiloDetalhamento ?? null, v.showSectionMarks ?? null, v.scale, r6(v.size.w), r6(v.size.h), r6(a.x - v.at.x), r6(a.y - v.at.y)]);
+  const am = v.anchorModel;
+  return JSON.stringify([
+    lang,
+    v.view,
+    v.estiloDetalhamento ?? null,
+    v.showSectionMarks ?? null,
+    v.scale,
+    r6(v.size.w),
+    r6(v.size.h),
+    r6(a.x - v.at.x),
+    r6(a.y - v.at.y),
+    am === undefined ? null : [r6(am.x), r6(am.y)],
+  ]);
 }
 
 function chaveSecao(line: SectionLine): string {

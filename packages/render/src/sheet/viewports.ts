@@ -9,6 +9,7 @@ import { buildColumnSectionDrawList, buildSectionDrawList, sectionBox } from '..
 import type { SectionArmadurasOptions } from '../section/armaduras.ts';
 import { projetarSecaoHorizontalPilar } from '../armaduras/secaoPilar.ts';
 import { partsOf, toPaper, viewMappingOf } from './convert.ts';
+import { viewportModelPoint } from './anchor.ts';
 import { computeSectionCached } from './partsCache.ts';
 import { paperTableHeightMm, paperTablePartsOf, type PaperTableRow } from './paperTable.ts';
 import { emptyParts, type ViewportParts } from './types.ts';
@@ -158,7 +159,7 @@ export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: La
     }
   }
   const pp = withSheetScale(p, { kind: 'plan', levelId, ...(pid === undefined ? {} : { planId: pid }) }, vp.scale);
-  const centre = centreOf(levelBox(p, levelId));
+  const centre = viewportModelPoint(p, vp, () => centreOf(levelBox(p, levelId)));
   const m = viewMappingOf(vp, centre);
   // A planta de disciplina é dona das anotações dela; a padrão usa as do nível, com as separações de ambiente.
   let oculto = comTonsOcultos(
@@ -214,7 +215,7 @@ export function areaPlanPartsOf(p: Project, planId: Id, vp: SheetViewport, lang:
   const plano = planOf(p, plan.levelId);
   const tons = tonsDaDisciplinaNoDesenho(p, plano.discipline, plano);
   const pp = withSheetScale(p, { kind: 'plan', levelId: plan.levelId }, vp.scale);
-  const centre = centreOf(levelBox(p, plan.levelId));
+  const centre = viewportModelPoint(p, vp, () => centreOf(levelBox(p, plan.levelId)));
   const m = viewMappingOf(vp, centre);
   // Anotações da planta de área: as próprias ou, sem conjunto próprio, as do nível.
   const oculto = comTonsOcultos(
@@ -357,12 +358,14 @@ export function sectionPartsOf(p: Project, sectionId: Id, vp: SheetViewport, lan
       ...(view.cutOffsetM !== undefined ? { cutOffsetM: view.cutOffsetM } : {}),
       escala: 20,
     });
-    const cx = (secao.caixa.minX + secao.caixa.maxX) / 2;
-    const cy = (secao.caixa.minY + secao.caixa.maxY) / 2;
-    const m = viewMappingOf(vp, { x: cx, y: cy });
+    const centre = viewportModelPoint(p, vp, () => ({
+      x: (secao.caixa.minX + secao.caixa.maxX) / 2,
+      y: (secao.caixa.minY + secao.caixa.maxY) / 2,
+    }));
+    const m = viewMappingOf(vp, centre);
     const list = buildColumnSectionDrawList({
       project: pp,
-      viewport: { cx, cy, zoom: m.zoom, width: m.width, height: m.height },
+      viewport: { cx: m.cx, cy: m.cy, zoom: m.zoom, width: m.width, height: m.height },
       theme: LIGHT,
       dark: false,
       showGrid: false,
@@ -373,7 +376,7 @@ export function sectionPartsOf(p: Project, sectionId: Id, vp: SheetViewport, lan
   }
   // O motor do corte não depende da escala nem de `sectionGraphics`: usa `p` para reaproveitar entre escalas e o worker.
   const section = computeSectionCached(p, sectionLineOf(p, view));
-  const m = viewMappingOf(vp, centreOf(sectionBox(section)));
+  const m = viewMappingOf(vp, viewportModelPoint(p, vp, () => centreOf(sectionBox(section))));
   // Hide in View da vista (elemento ou categoria), como na tela; o tom `hidden` da disciplina entra por `apresentacoes`.
   const oculto = ocultosNaPrancha(p, view.hidden, () => sectionAnnotationIds(view));
   const list = buildSectionDrawList({

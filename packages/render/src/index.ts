@@ -199,6 +199,7 @@ export { tabelaDimensionamentoHidraulicoPartsOf } from './sheet/dimensionamentoH
 export { unifilarPartsOf } from './sheet/unifilar.ts';
 export { esquemaQuadroPartsOf, tamanhoDoEsquemaDoQuadro } from './sheet/esquemaQuadro.ts';
 export { LABEL_MM, SHEET_PX_PER_MM, partsOf, toPaper, viewMappingOf } from './sheet/convert.ts';
+export { defaultViewportModelPoint, viewportModelPoint, viewportModelPointOfView } from './sheet/anchor.ts';
 export { sheetCacheStats, computeSectionCached, viewportPartsKey } from './sheet/partsCache.ts';
 export * from './sheet/vista3d.ts';
 export { familyDetailContentMm, type FamilyDetailSource } from './sheet/familyDetail.ts';

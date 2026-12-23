@@ -29,6 +29,7 @@ import {
   pilhaDoPilar,
   scheduleTableSizeMm,
   tamanhoDaVista,
+  viewportModelPoint,
   type Lang,
 } from '@hestia/render';
 import { t, useI18n } from './i18n.ts';
@@ -214,7 +215,18 @@ export function criarPranchaDetalhamento(store: ProjectStore, opts: OpcoesPranch
         if (resumo) {
           const vp = projectSheets(store.project).find((s) => s.id === resumo.sheetId)?.viewports.find((v) => v.id === resumo.viewportId);
           if (vp && vp.view.kind === 'scheduleTable') {
-            store.exec({ type: 'updateViewport', sheetId: resumo.sheetId, id: resumo.viewportId, patch: { view: { ...vp.view, elementoIds: resumo.elementoIds } } }, rotulo);
+            store.exec(
+              {
+                type: 'updateViewport',
+                sheetId: resumo.sheetId,
+                id: resumo.viewportId,
+                patch: {
+                  view: { ...vp.view, elementoIds: resumo.elementoIds },
+                  ...(vp.anchorModel ? {} : { anchorModel: viewportModelPoint(store.project, vp) }),
+                },
+              },
+              rotulo,
+            );
           }
         }
         const r = aplicarColocacao(store, plano, rotulo);

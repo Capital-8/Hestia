@@ -32,7 +32,7 @@ import {
   type SheetViewSource,
   esquemaDeMontagemDoQuadro,
 } from '@hestia/model';
-import { areaTableLevelsSizeMm, armaduraDetailContentMm, caixaDaSecaoHorizontalPilar, computeSectionCached, detalhePreventivoContentMm, escalaDoDetalhePreventivo, familyDetailContentMm, mepSheetSizeMm, obraFrameBox, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, tamanhoDoEsquemaDoQuadro, STAMP_H, STAMP_W } from '@hestia/render';
+import { areaTableLevelsSizeMm, armaduraDetailContentMm, caixaDaSecaoHorizontalPilar, computeSectionCached, detalhePreventivoContentMm, escalaDoDetalhePreventivo, familyDetailContentMm, mepSheetSizeMm, obraFrameBox, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, tamanhoDoEsquemaDoQuadro, viewportModelPoint, viewportModelPointOfView, STAMP_H, STAMP_W } from '@hestia/render';
 import { t, useI18n } from './i18n.ts';
 import { addSheetAction, defaultViewSize, freeSpot, newSheet, SCALE_OPTIONS } from './sheetActions.ts';
 import { tamanhoComMarcadores } from './sheetMarcadores.ts';
@@ -211,6 +211,7 @@ interface InsertPlano {
 
 /** Tenta encaixar uma vista no estado de plano (cópia), inclusive encostando a única vista existente no canto. */
 function planejarVista(
+  p: Project,
   sheet: Sheet,
   state: InsertPlano,
   view: SheetViewSource,
@@ -246,7 +247,14 @@ function planejarVista(
     }
   }
   if (!spot) return false;
-  state.planned.push({ id: newViewportId(), view, at: spot, size, scale });
+  state.planned.push({
+    id: newViewportId(),
+    view,
+    at: spot,
+    size,
+    scale,
+    anchorModel: viewportModelPointOfView(p, view, scale),
+  });
   return true;
 }
 
@@ -267,7 +275,7 @@ export function planViewsInsertion(p: Project, sheet: Sheet, reqs: readonly Inse
     if (!(Number.isFinite(scale) && scale > 0)) throw new Error(t(lang, 'cvs_scale_positive'));
     const size = tamanhoComMarcadores(p, req.view, scale, contentSizeMm(p, req.view, scale), innerSize);
     const tentativa: InsertPlano = { planned: [...state.planned], ...(state.movida ? { movida: state.movida } : {}) };
-    if (planejarVista(sheet, tentativa, req.view, scale, size, inner, innerSize, stamp, reqs.length)) {
+    if (planejarVista(p, sheet, tentativa, req.view, scale, size, inner, innerSize, stamp, reqs.length)) {
       state.planned = tentativa.planned;
       state.movida = tentativa.movida;
       continue;
@@ -281,7 +289,7 @@ export function planViewsInsertion(p: Project, sheet: Sheet, reqs: readonly Inse
       let cabe = true;
       for (const parte of partes) {
         const tamanhoParte = contentSizeMm(p, parte, scale);
-        if (!planejarVista(sheet, dividida, parte, scale, tamanhoParte, inner, innerSize, stamp, reqs.length)) {
+        if (!planejarVista(p, sheet, dividida, parte, scale, tamanhoParte, inner, innerSize, stamp, reqs.length)) {
           cabe = false;
           break;
         }
@@ -326,6 +334,7 @@ export function addViewsAction(store: ProjectStore, sheetId: Id, reqs: InsertReq
       const patch: Partial<Omit<SheetViewport, 'id'>> = {
         at: movida.at,
         ...(only.anchor ? { anchor: { x: only.anchor.x + dx, y: only.anchor.y + dy } } : {}),
+        ...(only.anchorModel ? {} : { anchorModel: viewportModelPoint(store.project, only) }),
       };
       store.exec({ type: 'updateViewport', sheetId, id: movida.id, patch }, t(lang, 'cvs_undo_move_one'));
     }
@@ -363,7 +372,14 @@ export function sheetsPerLevelAction(store: ProjectStore, scale = 100): Id[] {
         h: Math.max(1, Math.min(want.h, box.h)),
       };
       const at = { x: inner.x0 + SPACING_MM, y: inner.y0 + SPACING_MM };
-      const viewport: SheetViewport = { id: newViewportId(), view, at, size, scale: escala };
+      const viewport: SheetViewport = {
+        id: newViewportId(),
+        view,
+        at,
+        size,
+        scale: escala,
+        anchorModel: viewportModelPointOfView(store.project, view, escala),
+      };
       const issue = viewportIssue(sheet, viewport);
       if (issue) throw new Error(issue);
       store.exec({ type: 'addSheet', sheet }, t(lang, 'cvs_undo_create_sheet'));
@@ -431,7 +447,14 @@ export function preventivoSheetSetAction(store: ProjectStore, opts: { scale?: nu
         ah: mmTexto(box.y1 - box.y0),
       }));
     }
-    const vp: SheetViewport = { id: newViewportId(), view, at: pos, size: s, scale: vpScale };
+    const vp: SheetViewport = {
+      id: newViewportId(),
+      view,
+      at: pos,
+      size: s,
+      scale: vpScale,
+      anchorModel: viewportModelPointOfView(p, view, vpScale),
+    };
     const issue = viewportIssue(sheet, vp) ?? viewSourceIssue(p, view);
     if (issue) throw new Error(issue);
     sheet.viewports = [...sheet.viewports, vp];
@@ -591,7 +614,14 @@ export function addViewportAtAction(store: ProjectStore, sheetId: Id, view: Shee
   if (!sheet) throw new Error(t(lang, 'cvs_sheet_missing_err'));
   const issue = viewSourceIssue(store.project, view);
   if (issue) throw new Error(issue);
-  const viewport: SheetViewport = { id: newViewportId(), view, at: placement.at, size: placement.size, scale: placement.scale };
+  const viewport: SheetViewport = {
+    id: newViewportId(),
+    view,
+    at: placement.at,
+    size: placement.size,
+    scale: placement.scale,
+    anchorModel: viewportModelPointOfView(store.project, view, placement.scale),
+  };
   const invalid = viewportIssue(sheet, viewport);
   if (invalid) throw new Error(invalid);
   store.exec({ type: 'addViewport', sheetId, viewport }, t(lang, 'cvs_undo_add_view'));
