@@ -65,6 +65,8 @@ export interface SelectionLabelInput {
   columns?: number;
   beams?: number;
   footings?: number;
+  /** Blocos sobre estacas selecionados (contados à parte das sapatas para o cabeçalho não chamar bloco de sapata). */
+  footingBlocks?: number;
   piles?: number;
   /** Móveis importados (opcional). */
   furnitures?: number;
@@ -89,6 +91,7 @@ export function selectionLabel(c: SelectionLabelInput, lang: Lang = useI18n.getS
   if (c.cads) return plural(c.cads, t(lang, 'prc_sel_cad_one'), t(lang, 'prc_sel_cad_many'));
   if (c.columns) return plural(c.columns, t(lang, 'str_sel_column_one'), t(lang, 'str_sel_column_many'));
   if (c.beams) return plural(c.beams, t(lang, 'str_sel_beam_one'), t(lang, 'str_sel_beam_many'));
+  if (c.footingBlocks) return plural(c.footingBlocks, t(lang, 'str_sel_bloco_one'), t(lang, 'str_sel_bloco_many'));
   if (c.footings) return plural(c.footings, t(lang, 'str_sel_footing_one'), t(lang, 'str_sel_footing_many'));
   if (c.piles) return plural(c.piles, t(lang, 'str_sel_pile_one'), t(lang, 'str_sel_pile_many'));
   if (c.furnitures) return c.furnitures > 1 ? t(lang, 'fur_sel_many', { n: c.furnitures }) : t(lang, 'fur_sel_one');

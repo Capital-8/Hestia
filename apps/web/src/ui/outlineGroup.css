@@ -1,0 +1,8 @@
+/* Ações do grupo Contorno (piso/laje): alinhadas à margem do painel, na mesma linha dos demais campos. */
+.outline-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+}

@@ -27,6 +27,7 @@ const TIPO_CHAVE: Record<string, keyof Dict> = {
   bloco: 'det031_tipo_bloco',
   estaca: 'det031_tipo_estaca',
   laje: 'det031_tipo_laje',
+  escada: 'det031_tipo_escada',
 };
 
 const ESTADO_CHAVE: Record<EstadoDetalhe, keyof Dict> = {

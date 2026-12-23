@@ -7,6 +7,7 @@ import {
   isColumn,
   projectSheets,
   type ElementoEstrutural,
+  type Stair,
   type Id,
   type Project,
 } from '@hestia/model';
@@ -123,7 +124,7 @@ function linhasDoProjeto(project: Project, lang: Lang): LinhaBase[] {
   return linhas;
 }
 
-function lanceDoPilar(project: Project, e: ElementoEstrutural): number | undefined {
+function lanceDoPilar(project: Project, e: ElementoEstrutural | Stair): number | undefined {
   if (!isColumn(e)) return undefined;
   const pilha = pilhaDoPilar(project, e);
   return pilha.length > 1 ? pilha.findIndex((l) => l.coluna.id === e.id) + 1 : undefined;

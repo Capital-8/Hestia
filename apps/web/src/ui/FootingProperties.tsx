@@ -1,6 +1,6 @@
 import { useMemo, type ReactElement } from 'react';
 import { resolveFootingsOnLevel, type ResolvedFooting } from '@hestia/engine';
-import { isColumn, type Footing, type Id } from '@hestia/model';
+import { footingShapeDims, footingTypeMap, isColumn, type Footing, type Id } from '@hestia/model';
 import { editor, useProject } from '../editor/controller.ts';
 import { useT } from '../editor/i18n.ts';
 import { abrirDialogoDeTipo } from '../editor/dialogoDeTipo.ts';
@@ -36,6 +36,10 @@ export function FootingProperties({ items }: { items: Footing[] }): ReactElement
   const columnId = common(items, (f) => f.columnId ?? null);
   const comments = common(items, (f) => f.comments);
   const single = items.length === 1 ? items[0]! : null;
+  const blocos = items.length > 0 && items.every((f) => {
+    const tipo = footingTypeMap(p)[f.typeId];
+    return !!tipo && footingShapeDims(tipo).shape === 'blocoEstaca';
+  });
 
   const columns = useMemo(() => {
     return Object.values(p.elements).filter(isColumn);
@@ -62,8 +66,8 @@ export function FootingProperties({ items }: { items: Footing[] }): ReactElement
     <>
       <TypeSelector
         triggerId="prop-footingtype"
-        label={t('str_prop_type_footing')}
-        categoryLabel={t('str_cat_footings', { n: items.length })}
+        label={blocos ? t('str_prop_type_bloco') : t('str_prop_type_footing')}
+        categoryLabel={blocos ? t('str_cat_blocos', { n: items.length }) : t('str_cat_footings', { n: items.length })}
         options={footingOptions(p)}
         selectedId={typeId.mixed ? null : typeId.value}
         editDisabled={typeId.mixed}

@@ -82,7 +82,7 @@ export function colocarTabelaFerrosNaPrancha(
   };
   const atual = sheetIdAtual && sheetOf(store.project, sheetIdAtual) ? sheetIdAtual : projectSheets(store.project).at(-1)?.id;
   const criouPrancha = atual === undefined;
-  const modelo = atual ? sheetOf(store.project, atual)! : newSheet(store.project);
+  const modelo = atual ? sheetOf(store.project, atual)! : newSheet(store.project, new Date(), 'E');
 
   const inner = sheetInnerBox(modelo);
   const stamp = stampBoxOf(store.project, modelo);
@@ -114,7 +114,7 @@ export function colocarTabelaFerrosNaPrancha(
   store.transaction(t(lang, 'tf_undo_colocar'), () => {
     let alvoId: Id | undefined = atual;
     const criarNovaPrancha = (): Id => {
-      const nova = moldeDePrancha(newSheet(store.project), modelo);
+      const nova = moldeDePrancha(newSheet(store.project, new Date(), 'E'), modelo);
       store.exec({ type: 'addSheet', sheet: nova }, t(lang, 'cvs_undo_create_sheet'));
       if (!primeiraPranchaId) primeiraPranchaId = nova.id;
       return nova.id;

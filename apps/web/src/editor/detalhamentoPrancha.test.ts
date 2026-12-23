@@ -203,7 +203,7 @@ describe('Criar prancha de detalhamento', () => {
     expect(r.grupos).toBe(25);
     expect(r.sheetIds.length).toBeGreaterThanOrEqual(2);
     const sheets = r.sheetIds.map((id) => sheetOf(s.project, id)!);
-    expect(sheets.map((x) => x.number)).toEqual(r.sheetIds.map((_, i) => `A-${101 + i}`));
+    expect(sheets.map((x) => x.number)).toEqual(r.sheetIds.map((_, i) => `E-${101 + i}`));
     for (const sheet of sheets) conferirFolha(s, sheet.id);
     for (const id of ids) {
       const folhas = r.sheetIds.filter((sh) => elementosDaFolha(s, sh).includes(id));

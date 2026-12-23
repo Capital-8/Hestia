@@ -1,5 +1,6 @@
 import type { SheetViewport } from '@hestia/model';
 import { t, type Lang } from '../i18n.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm as larguraTextoEstilo } from '../detalhamento/estilo.ts';
 import { emptyParts, type ViewportParts } from './types.ts';
 
 /** Tabela de papel (mm) usada pelos quadros/quantitativos da prancha: mesma caixa, título, cabeçalho, linhas e totais. */
@@ -23,6 +24,8 @@ export interface PaperTableContent {
   widthMm: number;
   /** Quadro de obra (ferros, resumo): texto maior, linhas entre linhas e colunas e faixa nas linhas de grupo. */
   grade?: boolean;
+  /** Notas abaixo do quadro (volume de concreto, área de fôrma), no mesmo estilo das tabelas do detalhamento. */
+  notes?: string[];
 }
 
 const INK = '#16181c';
@@ -56,12 +59,90 @@ function larguraTextoMm(texto: string, sizeMm: number): number {
 }
 
 /** Altura da caixa (mm de papel) que acomoda título, cabeçalho, linhas e moldura. */
-export function paperTableHeightMm(rows: number): number {
-  return TITLE_H_MM + HEAD_H_MM + Math.max(1, rows) * PAPER_TABLE_ROW_MM + PAD_MM * 2 + 2;
+export function paperTableHeightMm(rows: number, notes = 0): number {
+  return TITLE_H_MM + HEAD_H_MM + Math.max(1, rows) * PAPER_TABLE_ROW_MM + PAD_MM * 2 + 2 + Math.max(0, notes) * 3.6;
+}
+
+/**
+ * Quadros de obra (grade): mesma linguagem visual das tabelas do detalhamento (`desenharGrade`), com grade completa,
+ * texto do corpo 3,4 mm, título 5,6 mm, linhas de 0,18 mm e sem moldura dupla. As notas (volume e fôrma) ficam abaixo
+ * do quadro, como nas tabelas dos elementos.
+ */
+function gradeTablePartsOf(vp: Pick<SheetViewport, 'at' | 'size'>, content: PaperTableContent, lang: Lang): ViewportParts {
+  const out = emptyParts();
+  const E = ESTILO_DESENHO_DETALHAMENTO;
+  const ink = INK;
+  const titleH = 7;
+  const headH = 5.6;
+  const rowH = 4.6;
+  const pad = 1.6;
+  const x0 = vp.at.x + pad;
+  const x1 = vp.at.x + vp.size.w - pad;
+  const yTop = vp.at.y + vp.size.h - pad;
+  const fontTitle = E.texto.tituloMm * 0.8;
+  const fontBody = E.texto.corpoMm;
+  const fontNote = E.texto.notaMm;
+  const lineMm = E.linhaMm.tabela;
+  const text = (x: number, y: number, value: string, sizeMm: number, center = false, color = ink): void => {
+    out.texts.push({ at: { x, y }, text: value, sizeMm, rotation: 0, center, color });
+  };
+  // Largura das colunas: comporta o maior texto de cada uma e distribui a sobra pelo peso.
+  const req = content.columns.map((c, i) => {
+    let w = larguraTextoEstilo(c.label, fontBody);
+    for (const r of content.rows) w = Math.max(w, larguraTextoEstilo(r.cells[i] ?? '', fontBody));
+    return w + 4.4;
+  });
+  const totalReq = req.reduce((s, w) => s + w, 0);
+  const totalW = x1 - x0;
+  const weights = content.columns.reduce((s, c) => s + c.weight, 0) || 1;
+  const widths = totalReq <= totalW
+    ? req.map((w, i) => w + ((totalW - totalReq) * content.columns[i]!.weight) / weights)
+    : req.map((w) => (w / totalReq) * totalW);
+  const xs = [x0];
+  for (const w of widths) xs.push(xs[xs.length - 1]! + w);
+  const rows = content.rows;
+  const yAfterTitle = yTop - titleH;
+  const yAfterHead = yAfterTitle - headH;
+  const yBottom = yAfterHead - Math.max(1, rows.length) * rowH;
+  const gridBottom = rows.length === 0 ? yAfterHead : yBottom;
+  // Linhas horizontais e verticais da grade (mesma espessura em toda a tabela).
+  for (const y of [yTop, yAfterTitle, yAfterHead, ...rows.map((_, i) => yAfterHead - (i + 1) * rowH)]) {
+    out.paths.push({ pts: [{ x: x0, y }, { x: x1, y }], closed: false, widthMm: lineMm, color: ink });
+  }
+  for (const x of xs) out.paths.push({ pts: [{ x, y: yTop }, { x, y: gridBottom }], closed: false, widthMm: lineMm, color: ink });
+  // Título na faixa superior.
+  text(x0 + 1.4, yTop - titleH / 2 - fontTitle * 0.35, content.title, fontTitle);
+  // Cabeçalho.
+  const yHeadBase = yAfterTitle - headH / 2 - fontBody * 0.35;
+  content.columns.forEach((c, i) => {
+    const cx = (xs[i]! + xs[i + 1]!) / 2;
+    if (c.right) text(xs[i + 1]! - 1.4 - larguraTextoEstilo(c.label, fontBody), yHeadBase, c.label, fontBody);
+    else text(cx, yHeadBase, c.label, fontBody, true);
+  });
+  if (rows.length === 0) {
+    text(x0 + 1.4, yAfterHead - rowH / 2 - fontBody * 0.35, t(lang, 'rn_sheet_empty'), fontBody);
+  }
+  rows.forEach((row, r) => {
+    const yc = yAfterHead - (r + 0.5) * rowH - fontBody * 0.35;
+    row.cells.forEach((cell, i) => {
+      const c = content.columns[i];
+      if (!c || cell === '') return;
+      if (c.right) text(xs[i + 1]! - 1.4 - larguraTextoEstilo(cell, fontBody), yc, cell, fontBody);
+      else text((xs[i]! + xs[i + 1]!) / 2, yc, cell, fontBody, true);
+    });
+  });
+  // Notas abaixo do quadro.
+  let yn = gridBottom - 1.6;
+  for (const note of content.notes ?? []) {
+    text(x0 + 1.2, yn - fontNote * 0.85, note, fontNote);
+    yn -= 3.6;
+  }
+  return out;
 }
 
 /** Desenha a tabela dentro da caixa da vista, em mm de papel (independe da escala). */
 export function paperTablePartsOf(vp: Pick<SheetViewport, 'at' | 'size'>, content: PaperTableContent, lang: Lang = 'pt'): ViewportParts {
+  if (content.grade) return gradeTablePartsOf(vp, content, lang);
   const out = emptyParts();
   const x0 = vp.at.x + PAD_MM;
   const x1 = vp.at.x + vp.size.w - PAD_MM;

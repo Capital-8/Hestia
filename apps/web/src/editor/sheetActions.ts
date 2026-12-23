@@ -17,20 +17,28 @@ const SPOT_STEP = 10;
 const DEFAULT_SIZE: Record<SheetViewSource['kind'], { w: number; h: number }> = { plan: { w: 180, h: 130 }, areaPlan: { w: 180, h: 130 }, areaTable: { w: 120, h: 120 }, scheduleTable: { w: 200, h: 120 }, armaduraDetail: { w: 180, h: 130 }, sheetList: { w: 180, h: 100 }, mepLegend: { w: 130, h: 60 }, loadSchedule: { w: 230, h: 120 }, mepTable: { w: 210, h: 140 }, preventivoTable: { w: 200, h: 60 }, preventivoNotes: { w: 200, h: 80 }, tabelaDimensionamentoHidraulico: { w: 180, h: 130 }, unifilar: { w: 160, h: 110 }, esquemaQuadro: { w: 200, h: 250 }, section: { w: 180, h: 100 }, familyDetail: { w: 180, h: 130 }, detalhePreventivo: { w: 180, h: 130 }, planoEmergencia: { w: 250, h: 170 }, '3d': { w: 180, h: 130 }, freeText: { w: 80, h: 30 }, freeImage: { w: 50, h: 50 } };
 export const SCALE_OPTIONS = [5, 10, 20, 25, 50, 75, 100, 200, 500] as const;
 
-/** Número seguinte da prancha: A-101, A-102, … a partir do que já existe. */
-export function nextSheetNumber(p: Pick<Project, 'sheets'>): string {
-  const used = new Set(projectSheets(p).map((s) => s.number));
-  let n = 101 + projectSheets(p).length;
-  while (used.has(`A-${n}`)) n++;
-  return `A-${n}`;
+/**
+ * Número seguinte da prancha com o prefixo dado: A-101, A-102, … (ou E-101 nas folhas estruturais) a partir do que
+ * já existe com o mesmo prefixo. Outro prefixo no projeto não desloca a sequência.
+ */
+export function nextSheetNumber(p: Pick<Project, 'sheets'>, prefix = 'A', start = 101): string {
+  const usados = new Set(projectSheets(p).map((s) => s.number));
+  let n = start;
+  for (const numero of usados) {
+    if (!numero.startsWith(`${prefix}-`)) continue;
+    const seq = Number(numero.slice(prefix.length + 1));
+    if (Number.isFinite(seq) && seq >= start) n = Math.max(n, Math.floor(seq) + 1);
+  }
+  while (usados.has(`${prefix}-${n}`)) n++;
+  return `${prefix}-${n}`;
 }
 
 /** Prancha nova, A3 deitada, com o carimbo preenchido com o nome do projeto e a data de hoje. */
-export function newSheet(p: Pick<Project, 'sheets' | 'name' | 'sheetViewLabel'>, today = new Date()): Sheet {
+export function newSheet(p: Pick<Project, 'sheets' | 'name' | 'sheetViewLabel'>, today = new Date(), prefix = 'A'): Sheet {
   const lang = useI18n.getState().lang;
   return {
     id: newSheetId(),
-    number: nextSheetNumber(p),
+    number: nextSheetNumber(p, prefix),
     name: t(lang, 'cvs_new_sheet'),
     size: 'A3',
     orientation: 'landscape',

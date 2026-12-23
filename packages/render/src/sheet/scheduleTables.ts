@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- quadro de quantitativos e tabelas de ferros das pranchas no mesmo módulo puro. */
 import {
   buildCeilingSchedule,
   buildFloorSchedule,
@@ -336,27 +337,49 @@ function conteudoDaTabela(p: Project, view: ScheduleView, lang: Lang): PaperTabl
     case 'tabelaPesos': {
       const tf = tabelaFerrosDoProjeto(projetoComEscopo(p, view), { lang, ...(view.perdaPct !== undefined ? { perdaPct: view.perdaPct } : {}) });
       const fmt = (v: number, casas: number): string => formatarNumeroTabelaFerros(v, casas, lang);
-      const rows: PaperTableRow[] = tf.resumo.porBitola.map((b) => ({
-        cells: [`Ø${fmt(b.bitolaMm, 1)}`, fmt(b.comprimentoTotalM, 3), fmt(b.pesoKg, 3)],
+      const fator = 1 + tf.perdaPct / 100;
+      // Mesma tabela de pesos das peças: classe do aço, bitola, comprimento e peso com 2 casas.
+      const porClasse = new Map<string, { material: string; bitolaMm: number; comprimentoTotalM: number; pesoKg: number }>();
+      for (const g of tf.grupos) {
+        for (const pos of g.posicoes) {
+          const material = pos.material?.trim() || '-';
+          const k = `${material}|${pos.bitolaMm}`;
+          const e = porClasse.get(k) ?? { material, bitolaMm: pos.bitolaMm, comprimentoTotalM: 0, pesoKg: 0 };
+          e.comprimentoTotalM += pos.comprimentoTotalM;
+          e.pesoKg += pos.pesoTotalKg * fator;
+          porClasse.set(k, e);
+        }
+      }
+      const linhas = [...porClasse.values()].sort((a, b) => a.bitolaMm - b.bitolaMm || (a.material < b.material ? -1 : a.material > b.material ? 1 : 0));
+      const rows: PaperTableRow[] = linhas.map((b) => ({
+        cells: [b.material, `Ø${fmt(b.bitolaMm, 1)}`, fmt(b.comprimentoTotalM, 2), fmt(b.pesoKg, 2)],
       }));
       rows.push({
         strong: true,
-        cells: [title('rn_sheet_schedule_total'), fmt(tf.resumo.total.comprimentoTotalM, 3), fmt(tf.resumo.total.pesoKg, 3)],
+        cells: [title('rn_sheet_schedule_total'), '', fmt(tf.resumo.total.comprimentoTotalM, 2), fmt(tf.resumo.total.pesoKg, 2)],
       });
-      const pesoLabel = table === 'tabelaPesos' && tf.perdaPct > 0
+      const pesoLabel = tf.perdaPct > 0
         ? `${t(lang, 'rn_rebar_col_weight')} +${fmt(tf.perdaPct, 2)}%`
         : t(lang, 'rn_rebar_col_weight');
-      return pesosProporcionais({
+      const notes = table === 'resumoAco'
+        ? [
+            `${tx(lang, 'volumeConcreto')} = ${fmt(tf.resumo.volumeConcretoM3, 2)} m³`,
+            `${tx(lang, 'areaForma')} = ${fmt(tf.resumo.areaFormaM2, 2)} m²`,
+          ]
+        : undefined;
+      return {
         title: tituloComEscopo(p, view, title(table === 'tabelaPesos' ? 'rn_sheet_schedule_tabela_pesos' : 'rn_sheet_schedule_resumo_aco'), lang),
-        widthMm: 165,
+        widthMm: 175,
         grade: true,
         columns: [
-          { label: t(lang, 'rn_rebar_col_diameter'), weight: 0.26, right: true },
-          { label: t(lang, 'rn_rebar_col_total_m'), weight: 0.4, right: true },
-          { label: pesoLabel, weight: 0.34, right: true },
+          { label: tx(lang, 'aco'), weight: 0.2 },
+          { label: t(lang, 'rn_rebar_col_diameter'), weight: 0.18, right: true },
+          { label: t(lang, 'rn_rebar_col_total_m'), weight: 0.32, right: true },
+          { label: pesoLabel, weight: 0.3, right: true },
         ],
         rows,
-      });
+        ...(notes ? { notes } : {}),
+      };
     }
   }
 }
@@ -403,14 +426,15 @@ export function scheduleTableSizeMm(p: Project, view: ScheduleView, lang: Lang =
   const content = conteudoDaTabela(p, view, lang);
   if (Array.isArray(view.blocos) && view.blocos.length > 0) {
     const total = content.rows.length;
-    const alturas = view.blocos.map((b) => {
+    const alturas = view.blocos.map((b, i) => {
       const { inicio, fim } = faixaDoBloco(b, total);
-      return paperTableHeightMm(fim - inicio);
+      const notas = i === view.blocos!.length - 1 ? (content.notes?.length ?? 0) : 0;
+      return paperTableHeightMm(fim - inicio, notas);
     });
     const w = view.blocos.length * content.widthMm + Math.max(0, view.blocos.length - 1) * TABELA_BLOCO_ESPACO_MM;
     return { w, h: Math.max(0, ...alturas) };
   }
-  return { w: content.widthMm, h: paperTableHeightMm(content.rows.length) };
+  return { w: content.widthMm, h: paperTableHeightMm(content.rows.length, content.notes?.length ?? 0) };
 }
 
 /** Desenho do quadro na caixa da vista, em mm de papel. */
@@ -422,8 +446,9 @@ export function scheduleTablePartsOf(p: Project, vp: SheetViewport, view: Schedu
   for (const [i, bloco] of view.blocos.entries()) {
     const { inicio, fim } = faixaDoBloco(bloco, total);
     const rows = content.rows.slice(inicio, fim);
-    const blocoContent: PaperTableContent = { ...content, rows };
-    const h = paperTableHeightMm(rows.length);
+    const ultimo = i === view.blocos.length - 1;
+    const blocoContent: PaperTableContent = { ...content, rows, ...(ultimo ? {} : { notes: undefined }) };
+    const h = paperTableHeightMm(rows.length, ultimo ? (content.notes?.length ?? 0) : 0);
     const x = vp.at.x + i * (content.widthMm + TABELA_BLOCO_ESPACO_MM);
     const y = vp.at.y + Math.max(0, vp.size.h - h);
     const partes = paperTablePartsOf({ at: { x, y }, size: { w: content.widthMm, h } }, blocoContent, lang);

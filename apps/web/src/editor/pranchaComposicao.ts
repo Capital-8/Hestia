@@ -6,6 +6,7 @@ import {
   isBeam,
   isColumn,
   isSlab,
+  isStair,
   newViewportId,
   projectSheets,
   sheetOf,
@@ -18,6 +19,7 @@ import {
   type SheetSize,
   type SheetViewSource,
   type SheetViewport,
+  type Stair,
 } from '@hestia/model';
 import {
   blocosDaPrancha,
@@ -45,8 +47,8 @@ import {
 
 export type CategoriaDePrancha = 'fundacao' | 'pilar' | 'viga' | 'laje';
 
-export const categoriaDePrancha = (e: ElementoEstrutural): CategoriaDePrancha =>
-  isColumn(e) ? 'pilar' : isBeam(e) ? 'viga' : isSlab(e) ? 'laje' : 'fundacao';
+export const categoriaDePrancha = (e: ElementoEstrutural | Stair): CategoriaDePrancha =>
+  isColumn(e) ? 'pilar' : isBeam(e) ? 'viga' : isSlab(e) ? 'laje' : isStair(e) ? 'laje' : 'fundacao';
 
 /** Nome da folha da categoria: a fundação é uma só; as demais são uma por pavimento. */
 export function nomeDaPrancha(project: Project, categoria: CategoriaDePrancha, levelId: Id, lang: Lang): string {
@@ -81,7 +83,8 @@ function tipoDaVista(desenho: string): TipoVistaDistribuida {
   if (id.startsWith('corte') || id.startsWith('secao')) return 'corte';
   if (id.startsWith('forma')) return 'forma';
   if (id === 'ganchos') return 'gancho';
-  // Tabelas e resumos do elemento ficam com ele (não vão para a coluna de tabelas da folha).
+  // Tabelas de ferros, resumos e pesos do elemento vão junto das demais tabelas, na coluna à direita da folha.
+  if (id.startsWith('tabela') || id === 'resumo' || id.startsWith('resumo')) return 'tabela';
   return 'outra';
 }
 
@@ -265,7 +268,8 @@ const viewportsDe = (folha: FolhaDistribuida, fontes: ReadonlyMap<string, SheetV
   folha.vistas.map((vd) => {
     const view = fontes.get(vd.id)!;
     const vp = viewportDaVistaDistribuida(vd, view, newViewportId());
-    return view.kind === 'armaduraDetail' ? { ...vp, frame: false } : vp;
+    const semMoldura = view.kind === 'armaduraDetail' || (view.kind === 'scheduleTable' && (view.table === 'resumoAco' || view.table === 'tabelaPesos' || view.table === 'ferros'));
+    return semMoldura ? { ...vp, frame: false } : vp;
   });
 
 /**
@@ -290,7 +294,7 @@ export function planejarColocacao(project: Project, itens: readonly VistaDeCompo
   }
 
   for (const size of FOLHAS) {
-    const base = newSheet(project, destino.today);
+    const base = newSheet(project, destino.today, 'E');
     const molde: Sheet = {
       ...base,
       name: destino.nome,
@@ -315,7 +319,7 @@ export function aplicarColocacao(store: ProjectStore, plano: PlanoDeColocacao, r
   const sheetIds: Id[] = [];
   const viewportIds: Id[] = [];
   for (const [i, { size, orientation, viewports }] of plano.folhas.entries()) {
-    const nova = newSheet(store.project, plano.today);
+    const nova = newSheet(store.project, plano.today, 'E');
     const base: Sheet = i === 0 ? { ...plano.molde, number: nova.number } : novaPranchaDoMolde(plano.molde, nova);
     const sheet: Sheet = { ...base, size, orientation, viewports };
     store.exec({ type: 'addSheet', sheet }, rotulo);
