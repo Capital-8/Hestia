@@ -280,21 +280,10 @@ function calcularPegadaParaClique(p: Project, c: Component, res: ResolucaoFamili
 
 interface CaixaComponente { minX: number; minY: number; maxX: number; maxY: number }
 const CAIXAS_COMPONENTE = new WeakMap<Component, { familias: unknown; caixa: CaixaComponente }>();
-/** Caixa local por resolução: mover/inserir outro componente não obriga a refazer a caixa local da família. */
-const CAIXAS_LOCAIS_POR_RESOLUCAO = new WeakMap<ResolucaoFamilia, { caixa: ReturnType<typeof caixaLocalDoComponente> }>();
-
-function caixaLocalEmCache(p: Project, c: Component): ReturnType<typeof caixaLocalDoComponente> {
-  const res = resolverComponente(p, c);
-  const guardada = CAIXAS_LOCAIS_POR_RESOLUCAO.get(res);
-  if (guardada) return guardada.caixa;
-  const caixa = caixaLocalDoComponente(p, c);
-  CAIXAS_LOCAIS_POR_RESOLUCAO.set(res, { caixa });
-  return caixa;
-}
 
 /** Caixa em planta do corpo local (peças ou caixa dos corpos), sem calcular a pegada. */
 function caixaDoCorpoEmPlanta(p: Project, c: Component): CaixaComponente | null {
-  const local = caixaLocalEmCache(p, c);
+  const local = caixaLocalDoComponente(p, c);
   if (!local) return null;
   const m = matrizDoComponente(c);
   const g = (i: number): number => m[i] ?? 0;
