@@ -1397,5 +1397,9 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
     case 'setElementLevel':
       applyElementLevel(p, c, lang);
       break;
+    default: {
+      const tipo = (c as { type?: unknown }).type;
+      throw new Error(`comando desconhecido: "${String(tipo).slice(0, 64)}"`);
+    }
   }
 }

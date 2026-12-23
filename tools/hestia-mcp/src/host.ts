@@ -272,7 +272,7 @@ export class WsTransport implements HostTransport {
       const resultado = await this.rpc('schema.describe', { id });
       return resultado === null || resultado === undefined ? undefined : (resultado as DescribedAction);
     } catch (erro) {
-      if (erro instanceof ActionError && erro.details?.appCode === 'not_found') return undefined;
+      if (erro instanceof ActionError && (erro.code === 'not_found' || erro.details?.appCode === 'not_found')) return undefined;
       throw erro;
     }
   }

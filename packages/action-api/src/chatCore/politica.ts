@@ -38,7 +38,7 @@ export class PoliticaDeGravacao {
         emit({ type: 'applied', threadId, count: aplicados });
       },
       permitir: async (proposta) => {
-        if (!this.confirmar) return true;
+        if (!this.confirmar && !proposta.forcar) return true;
         if (decisao !== undefined) return decisao;
         const proposalId = `prop_${this.instancia}_${++this.seq}`;
         decisao = await new Promise<boolean>((resolve) => {

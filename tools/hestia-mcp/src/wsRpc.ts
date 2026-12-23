@@ -5,7 +5,7 @@
  * recebem o envelope já parseado e devolvem/entregam envelopes prontos para o `enviar` do servidor.
  */
 
-import { ActionError } from '../../../packages/action-api/src/types.ts';
+import { ACTION_ERROR_CODES, ActionError, type ActionErrorCode } from '../../../packages/action-api/src/types.ts';
 import { WS_CLOSE, WsFrameError } from './wsFrames.ts';
 
 const RPC = '1.2' as const;
@@ -36,8 +36,9 @@ export function settlePending(valor: Record<string, unknown>, pendentes: Map<str
     if (typeof code !== 'string' || !code || typeof message !== 'string') {
       throw new WsFrameError('"error" precisa de code e message em texto', WS_CLOSE.protocol);
     }
+    const conhecido = (ACTION_ERROR_CODES as readonly string[]).includes(code) ? (code as ActionErrorCode) : 'internal';
     pendente.reject(
-      new ActionError('internal', `o app recusou a operação (${code}): ${message}`, {
+      new ActionError(conhecido, `o app recusou a operação (${code}): ${message}`, {
         appCode: code,
         ...(valor.error.details === undefined ? {} : { appDetails: valor.error.details }),
       }),
