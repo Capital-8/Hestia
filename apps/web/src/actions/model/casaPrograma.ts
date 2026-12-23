@@ -10,11 +10,12 @@ import { PONTO_SCHEMA, afirmarSemErrosNovos, booleano, lerProjeto, nivelDe, nume
 import { anexarTelhado, tipoParedeSegura, type TiposConstrucao } from './plantaMaterializar.ts';
 import { destacarEntrada, estiloDaFachada, pintarAmbientes, pintarFachada, pintarPontas, pisosPorUso } from './projeto/acabamentos.ts';
 import type { GeometriaPavimento } from './projeto/geometria.ts';
-import { apoiarVaos, materializarPlano } from './projeto/materializar.ts';
+import { materializarPlano } from './projeto/materializar.ts';
 import { materializarMoveis } from './projeto/mobilia/materializar.ts';
 import { CAMPOS_PROGRAMA, PROGRAMA_EMBRULHADO, escolherSolucao, implantar, semEmbrulho } from './projeto/programa.ts';
 import { contagens, linhasDeAmbientes, resumoDaCasa } from './projeto/resultado.ts';
 import { r4 } from './projeto/tipos.ts';
+import { apoiarVaos } from './projeto/vaos.ts';
 
 export const FORMAS_TELHADO: readonly RoofShape[] = ['gable', 'hip', 'shed'];
 

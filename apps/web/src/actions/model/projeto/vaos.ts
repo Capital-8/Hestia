@@ -3,7 +3,10 @@
  * passaria, entram pilares intermediários em partes iguais.
  */
 
-import type { Vec2 } from '@hestia/model';
+import type { ActionContext } from '@hestia/action-api';
+import { beamTypeMap, makeColumn, type Command, type Project, type Vec2, type Wall } from '@hestia/model';
+import { applyCommand } from '../common.ts';
+import { r4, type Ret } from './tipos.ts';
 
 /** Maior trecho de viga sem apoio (m). */
 export const VAO_MAXIMO = 6.5;
@@ -73,4 +76,47 @@ export function pilaresNoVao(viga: Segmento, paredes: readonly Segmento[], pilar
       return null;
     }).filter((q): q is Vec2 => q !== null);
   });
+}
+
+/** Pilares intermediários sob as vigas cujo vão passaria do limite. */
+export function apoiarVaos(
+  ctx: ActionContext,
+  sim: Project,
+  commands: Command[],
+  vigas: readonly string[],
+  apoio: { levelId: string; altura: number; pilares: string[] },
+  tipoPilarId: string,
+  /** Cômodos, em coordenadas do projeto, no meio dos quais o pilar atrapalha: ali a viga é que cresce. */
+  evitar: readonly Ret[] = [],
+): void {
+  const paredes = Object.values(sim.elements).filter((e): e is Wall => e.kind === 'wall' && e.levelId === apoio.levelId);
+  const pontos = Object.values(sim.elements).flatMap((e) => (e.kind === 'column' && e.levelId === apoio.levelId ? [e.at] : []));
+  const vaos = Object.values(sim.elements).flatMap((e) => {
+    if (e.kind !== 'door' && e.kind !== 'window') return [];
+    const w = sim.elements[e.hostId];
+    const largura = sim.openingTypes[e.typeId]?.width ?? 0.9;
+    if (w?.kind !== 'wall' || w.levelId !== apoio.levelId) return [];
+    const k = e.offset / Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
+    return [{ x: w.a.x + (w.b.x - w.a.x) * k, y: w.a.y + (w.b.y - w.a.y) * k, meia: largura / 2 }];
+  });
+  const serve = (q: Vec2): boolean =>
+    !vaos.some((v) => Math.hypot(v.x - q.x, v.y - q.y) < v.meia + 0.35) && !evitar.some((r) => q.x > r.x0 + 0.2 && q.x < r.x1 - 0.2 && q.y > r.y0 - 0.2 && q.y < r.y1 - 0.2);
+  for (const id of vigas) {
+    const viga = sim.elements[id];
+    if (viga?.kind !== 'beam') continue;
+    for (const at of pilaresNoVao(viga, paredes, pontos, serve)) {
+      const column = makeColumn({ id: ctx.newId('col'), typeId: tipoPilarId, levelId: apoio.levelId, at: { x: r4(at.x), y: r4(at.y) }, height: apoio.altura });
+      const cmd: Command = { type: 'addColumn', column };
+      applyCommand(sim, cmd);
+      commands.push(cmd);
+      pontos.push(column.at);
+      apoio.pilares.push(column.id);
+    }
+    const reforcada = beamTypeMap(sim)[VIGA_REFORCADA];
+    if (reforcada && trechosSoltos(viga, paredes, pontos).some(([a, b]) => b - a > VAO_MAXIMO + 0.01)) {
+      const cmd: Command = { type: 'updateElements', ids: [viga.id], patch: { typeId: reforcada.id } };
+      applyCommand(sim, cmd);
+      commands.push(cmd);
+    }
+  }
 }
