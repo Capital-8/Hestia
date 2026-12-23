@@ -22,10 +22,12 @@ describe('hachura do forro no corte e na elevação (decisão 0021, D3)', () => 
     expect(draw.fills.some((f) => f.hatch?.kind === 'gesso')).toBe(true);
   });
 
-  it('a elevação do forro (além do plano) também leva a hachura do tipo', () => {
+  it('a elevação do forro (além do plano) é superfície vista: não herda a hachura de corte do tipo', () => {
     const project = ceilingProject();
     const line = { a: { x: -1, y: -2 }, b: { x: 7, y: -2 }, depth: 8 };
     const draw = buildSectionDrawList({ project, section: computeSection(project, line), viewport: { cx: 3, cy: 1.3, zoom: 60, width: 800, height: 600 }, theme: LIGHT, dark: false, showGrid: false });
-    expect(draw.fills.some((f) => f.hatch?.kind === 'gesso')).toBe(true);
+    expect(draw.fills.some((f) => f.hatch?.kind === 'gesso')).toBe(false);
+    // mat_gesso é liso na superfície: não há hachura na elevação.
+    expect(draw.fills.every((f) => f.hatch === undefined)).toBe(true);
   });
 });

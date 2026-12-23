@@ -364,10 +364,13 @@ describe('hachura sólida (decisão 0015 §2.8)', () => {
       scenePlan.setDrawList(dl, VIEW);
       type Mat = { color?: { getHexString: () => string }; map?: unknown; uniforms?: Record<string, { value: unknown }> };
       const meshes = scenePlan.scene.children.flatMap((c) => c.children) as unknown as Array<{ material: Mat }>;
-      const solido = meshes.find((m) => (m.material.uniforms?.uCor?.value as { getHexString: () => string } | undefined)?.getHexString() === hatchColor!.slice(1));
-      expect(solido).toBeDefined();
-      expect(solido!.material.uniforms!.uKind!.value).toBe(0);
-      expect(meshes.every((m) => m.material.map === null || m.material.map === undefined)).toBe(true);
+      const corDe = (m: Mat): string | undefined => (m.uniforms?.uCor?.value as { getHexString: () => string } | undefined)?.getHexString();
+      const solidos = meshes.filter((m) => m.material.uniforms?.uKind?.value === 0 && corDe(m.material) === hatchColor!.slice(1));
+      expect(solidos.length).toBeGreaterThan(0);
+      for (const solido of solidos) {
+        expect(solido.material.uniforms!.uKind!.value).toBe(0);
+        expect(solido.material.map ?? null).toBeNull();
+      }
       expect(createCanvas).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();

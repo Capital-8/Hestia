@@ -56,7 +56,7 @@ describe('piso na planta (D1)', () => {
     const p = floorProject('ft_ceram');
     const fill = floorFill(p, 'medium').fills[0]!;
     expect(fill.color).toBe('#ffffff');
-    expect(fill.hatch).toBeUndefined();
+    expect(fill.hatch?.kind).toBe('cross');
     const shadedPaint = { ...defaultPaint('floor', 100), visual: 'shaded' as const };
     const shaded = resolverZoom(floorFills(p, 'lv_0', LIGHT, false, 'medium', VIEW(100), undefined, shadedPaint), 100);
     expect(shaded.fills[0]!.color).toBe('#e9e4da');
@@ -73,12 +73,12 @@ describe('piso na planta (D1)', () => {
   it('médio: hachura do material da camada de topo só com zoom a partir de 40 px/m', () => {
     const p = floorProject('ft_madeira');
     expect(floorFill(p, 'medium', 10).fills[0]!.hatch).toBeUndefined();
-    expect(floorFill(p, 'medium', 100).fills[0]!.hatch?.kind).toBe('timber');
+    expect(floorFill(p, 'medium', 100).fills[0]!.hatch?.kind).toBe('horizontal');
   });
 
   it('fino: hachura mesmo em zoom baixo', () => {
     const p = floorProject('ft_madeira');
-    expect(floorFill(p, 'fine', 10).fills[0]!.hatch?.kind).toBe('timber');
+    expect(floorFill(p, 'fine', 10).fills[0]!.hatch?.kind).toBe('horizontal');
   });
 
   it('contorno como faixa preenchida (fica atrás das paredes), com o furo também contornado', () => {

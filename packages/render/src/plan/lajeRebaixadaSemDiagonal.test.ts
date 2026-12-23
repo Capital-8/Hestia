@@ -73,7 +73,7 @@ describe('laje rebaixada na planta', () => {
     semSegmentoDiagonal(dl);
     // O preenchimento da laje e o do deck continuam lá (com hachura); nenhum traço liga cantos opostos da laje.
     expect(dl.fills.some((f) => f.hatch?.kind === 'concrete')).toBe(true);
-    expect(dl.fills.some((f) => f.hatch?.kind === 'timber')).toBe(true);
+    expect(dl.fills.some((f) => f.hatch?.kind === 'horizontal')).toBe(true);
     const opostos = new Set(['0,0|6,4', '6,4|0,0', '6,0|0,4', '0,4|6,0']);
     for (const s of dl.strokes) {
       for (const [a, b] of diagonais(s.pts, s.closed)) {

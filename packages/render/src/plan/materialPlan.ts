@@ -1,23 +1,23 @@
-import { materialEfetivo, type DetailLevel, type HatchKind, type Material } from '@hestia/model';
+import { materialEfetivo, type DetailLevel, type HatchKind, type Material, type TamanhoPeca } from '@hestia/model';
 import { mix } from './color.ts';
 import { hachuraDePrancha } from './hatch.ts';
 import type { PlanPaint } from './style.ts';
 import type { HachuraPapel } from './types.ts';
 
 /**
- * Decisão ÚNICA da cor de preenchimento (plano de fundo) e do padrão+cor (primeiro plano) de um material em planta e
- * corte (decisão 0056). Precedência: o que o TIPO do elemento define (`hachuraTipo`) ganha do material; depois
- * `material.graficos.{corte|superficie}`; depois `color`/`hatch` do material. Paredes e lajes cortadas usam
- * `graficos.corte`; superfícies (piso, forro, cobertura) usam `graficos.superficie`.
- * Sem blocos novos o resultado é idêntico ao que cada chamador calculava antes (mistura padrão só vale quando
- * `primeiroPlano.cor` é indefinida).
+ * Decisão ÚNICA da cor de preenchimento (plano de fundo) e do padrão+cor+tamanho (primeiro plano) de um material em
+ * planta e corte (decisão 0056). Precedência: no CORTE, o que o TIPO do elemento define (`hachuraTipo`) ganha do
+ * material; na SUPERFÍCIE VISTA o tipo nunca define hachura. Depois vem `material.graficos.{corte|superficie}` e,
+ * por fim, `color`/`hatch` do material no corte e o padrão de superfície do material (`superficiePadraoDoMaterial`) na
+ * superfície. Paredes e elementos cortados usam `graficos.corte`; superfícies visíveis (piso, forro, cobertura, laje
+ * vista em planta) usam `graficos.superficie`. A saída leva o `tamanho` real (m) quando há peça/trama.
  */
 export interface CtxPlanoMaterial {
   dark: boolean;
   detail: DetailLevel;
   /** Substituição de cor da vista (`PlanPaint.color`): vale para o fundo e para a mistura padrão do padrão. */
   paint?: Pick<PlanPaint, 'color'>;
-  /** Hachura definida pelo tipo do elemento (ex.: tipo de forro): ganha do material. */
+  /** Hachura definida pelo tipo do elemento (ex.: tipo de forro): vence no CORTE; ignorada na superfície. */
   hachuraTipo?: HatchKind;
   /** Cor de fundo quando não há material (ou ele não tem cor). Padrão: cinza `#999999`. */
   fundoReserva?: string;
@@ -30,8 +30,8 @@ export interface CtxPlanoMaterial {
 export interface CorPadraoPlano {
   /** Cor do material para o fundo (antes da mistura com o papel e da substituição da vista). */
   fundo: string;
-  /** Padrão e cor do primeiro plano; indefinido = sem padrão (`none`, material ausente ou nível grosseiro). */
-  padrao: { kind: HatchKind; color: string } | undefined;
+  /** Padrão, cor e tamanho real (m) do primeiro plano; indefinido = sem padrão (`none`, material ausente ou grosseiro). */
+  padrao: { kind: HatchKind; color: string; tamanho?: TamanhoPeca } | undefined;
 }
 
 function decidir(m: Material | undefined, ctx: CtxPlanoMaterial, camada: 'corte' | 'superficie'): CorPadraoPlano {
@@ -39,19 +39,21 @@ function decidir(m: Material | undefined, ctx: CtxPlanoMaterial, camada: 'corte'
   if (!m) return { fundo: reserva, padrao: undefined };
   const ef = materialEfetivo(m)[camada];
   const fundo = ef.planoDeFundo.cor;
-  const kind = ctx.hachuraTipo ?? ef.primeiroPlano.padrao;
+  // `hachuraTipo` é hachura de CORTE do tipo do elemento: nunca substitui o padrão de superfície vista.
+  const kind = (camada === 'corte' ? ctx.hachuraTipo : undefined) ?? ef.primeiroPlano.padrao;
   if (kind === 'none' || ctx.detail === 'coarse') return { fundo, padrao: undefined };
   const base = ctx.baseMisturaPadrao ?? ctx.paint?.color ?? m.color;
   const color = ef.primeiroPlano.cor ?? mix(base, ctx.dark ? '#ffffff' : '#000000', ctx.misturaPadrao ?? 0.45);
-  return { fundo, padrao: { kind, color } };
+  const tamanho = ef.primeiroPlano.tamanho;
+  return { fundo, padrao: { kind, color, ...(tamanho ? { tamanho } : {}) } };
 }
 
-/** Elemento cortado (parede, laje em planta, qualquer corte em seção). Usa `graficos.corte`. */
+/** Elemento cortado (parede em planta, qualquer corte em seção). Usa `graficos.corte`; `hachuraTipo` vale aqui. */
 export function corPadraoCorte(m: Material | undefined, ctx: CtxPlanoMaterial): CorPadraoPlano {
   return decidir(m, ctx, 'corte');
 }
 
-/** Superfície visível (piso, forro, cobertura). Usa `graficos.superficie`. */
+/** Superfície visível (piso, forro, cobertura, laje vista em planta). Usa `graficos.superficie`; `hachuraTipo` é ignorada. */
 export function corPadraoSuperficie(m: Material | undefined, ctx: CtxPlanoMaterial): CorPadraoPlano {
   return decidir(m, ctx, 'superficie');
 }

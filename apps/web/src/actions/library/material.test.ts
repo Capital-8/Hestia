@@ -120,6 +120,21 @@ describe('material.criar', () => {
     });
   });
 
+  it('aceita e preserva o tamanho real (m) da camada gráfica e recusa tamanho inválido', async () => {
+    const c = cenario();
+    const r = await c.run('material.criar', {
+      material: {
+        name: 'Piso com tamanho',
+        graficos: { superficie: { primeiroPlano: { padrao: 'cross', tamanho: { larguraM: 0.6, alturaM: 0.6 } } } },
+      },
+    });
+    const comando = r.comandos[0] as Extract<Command, { type: 'upsertMaterial' }>;
+    expect(comando.material.graficos).toEqual({ superficie: { primeiroPlano: { padrao: 'cross', tamanho: { larguraM: 0.6, alturaM: 0.6 } } } });
+    expect((await erroDe(c.run('material.criar', { material: { name: 'X', graficos: { superficie: { primeiroPlano: { tamanho: { larguraM: 0, alturaM: 0.6 } } } } } }))).code).toBe(
+      'invalid_params',
+    );
+  });
+
   it('aplica no projeto e não introduz erro novo de validação', async () => {
     const c = cenario();
     await c.run('material.criar', { material: { name: 'Material novo', color: '#010203' } });

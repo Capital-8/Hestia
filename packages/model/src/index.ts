@@ -3,6 +3,7 @@ export * from './types.ts';
 export * from './detalhamentoEscalas.ts';
 export * from './detailLineGeom.ts';
 export * from './materialBlocks.ts';
+export * from './materialSuperficie.ts';
 export * from './hatchPatterns.ts';
 export * from './materialEditorMeta.ts';
 export * from './categoriaMaterial.ts';
