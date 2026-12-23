@@ -93,6 +93,8 @@ export interface PlanInput {
   planId?: Id;
   /** Perfil de desenho; sem ele, a vista de área usa `areaPlanProfile` e a planta de piso usa `FLOOR_PLAN_PROFILE`. */
   profile?: PlanProfile;
+  /** Marcas de corte/elevação nesta vista; `false` esconde só as marcas (a planta continua). Ausente = mostra. */
+  sectionMarks?: boolean;
   /** Elementos ocultos nesta vista (Hide in View + temporário). */
   hidden?: ReadonlySet<Id>;
   /**
@@ -685,7 +687,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
 
   // Linhas de corte e elevação: aparecem em todas as plantas, porque o corte atravessa os níveis. Seguem a categoria
   // 'anotação' (visibilidade, cor e peso) e a escala da vista, com geometria em mm de papel.
-  if (profile.sectionMarks) {
+  if (profile.sectionMarks && input.sectionMarks !== false) {
     const graphics = areaPlan ? undefined : planGraphicsOf(p, input.levelId, input.planId);
     const elevationLines = areaPlan ? areaPlan.graphics.showElevationLines !== false : graphics?.elevationLines !== false;
     const marks = sectionMarksOf(pNotas, theme, paint.annotation, scale, input.selection, { elevationLines });
