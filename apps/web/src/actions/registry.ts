@@ -25,7 +25,9 @@ import { sessions } from '../session/host.ts';
 import { lerCena3D, prepararCena3D } from '../editor/vista3dAoVivo.ts';
 import { createCapturePort } from './capture.ts';
 import { criarCenaDeReserva, type CenaDeReserva } from './cenaDeReserva.ts';
+import { bibliotecaActions } from './biblioteca/index.ts';
 import { contentActions } from './content/index.ts';
+import { instalacoesActions } from './instalacoes/index.ts';
 import { circulationActions } from './circulation/index.ts';
 import { docsActions } from './docs/index.ts';
 import { libraryActions } from './library/index.ts';
@@ -85,6 +87,8 @@ export const actions = createActionRegistry([
   ...docsActions,
   ...contentActions,
   ...circulationActions,
+  ...instalacoesActions,
+  ...bibliotecaActions,
 ]);
 
 /**

@@ -81,6 +81,8 @@ export interface ActionDef {
   readonly group: ActionGroup;
   readonly title: Bilingual;
   readonly description?: Bilingual;
+  /** Nota curta de uso (quando usar, o que conferir), entregue ao Arquiteto como fonte única. */
+  readonly note?: Bilingual;
   readonly params?: ParamSchema;
   readonly headless: true;
   readonly mutates: boolean;
@@ -94,6 +96,8 @@ export interface DescribedAction {
   readonly permission: string;
   readonly title: Bilingual;
   readonly description?: Bilingual;
+  /** Nota curta de uso (quando usar, o que conferir), fonte única para a faixa, o chat e o MCP. */
+  readonly note?: Bilingual;
   readonly params?: ParamSchema;
   readonly mutates: boolean;
 }

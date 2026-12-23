@@ -164,6 +164,20 @@ function tuboAceitaDn(p: Project, tubo: Tubo, tipo: TipoTubulacao | null, dn: nu
 
 /** Existe redução para o par de DN nesta família? (a ordem não importa). */
 function haReducao(fam: Familia, a: number, b: number): boolean {
+  const maior = Math.max(a, b);
+  const menor = Math.min(a, b);
+  const perto = (x: number, y: number): boolean => Math.abs(x - y) <= 0.5;
+  const tipoDoPar = fam.tipos.some((t) => {
+    const dn = Number(t.valores.DN);
+    const dn2 = Number(t.valores.DN2);
+    if (Number.isFinite(dn) && Number.isFinite(dn2)) return perto(dn, maior) && perto(dn2, menor);
+    const m = /(\d+(?:[.,]\d+)?)\s*x\s*(\d+(?:[.,]\d+)?)/i.exec(t.nome);
+    if (!m) return false;
+    const p1 = Number(m[1]!.replace(',', '.'));
+    const p2 = Number(m[2]!.replace(',', '.'));
+    return perto(p1, maior) && perto(p2, menor);
+  });
+  if (fam.tipos.length > 0 && !tipoDoPar) return false;
   return posicionarConexao(fam, [0, 0, 0], {
     tipo: 'reducao',
     familiaId: fam.id,

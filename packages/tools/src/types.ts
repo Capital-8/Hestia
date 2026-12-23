@@ -493,6 +493,15 @@ export interface ToolOptions {
   componentFamilyId?: Id;
   /** Tipo da família (`null` = tipo padrão da família). */
   componentTypeId?: Id | null;
+  /** Ajustes da inserção de UM componente por ação headless (cota, giro, espelho, marca e valores); ausente = gesto da interface. */
+  insercaoComponente?: {
+    rotacao?: number;
+    espelhado?: boolean;
+    marca?: string;
+    valores?: Readonly<Record<string, number | string | boolean>>;
+    cota?: number;
+    semCaixaTeto?: boolean;
+  };
   /** Luminária de teto: coloca a caixa octogonal no forro junto com ela. Ausente = ligado; `false` desliga. */
   caixaNoForro?: boolean;
   /** Peça em linha (ferramenta `pecaLinha`): família escolhida e giro em torno do eixo (múltiplos de 90°). */
