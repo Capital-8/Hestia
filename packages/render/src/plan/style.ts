@@ -181,7 +181,7 @@ export function paintOps(ops: Ops, pt: PlanPaint, paper: string): Ops {
     if (f.contour) out.contour = true;
     if (f.faixa) out.faixa = f.faixa;
     if (f.deslocamentoPx) out.deslocamentoPx = f.deslocamentoPx;
-    if (f.hatch) out.hatch = { kind: f.hatch.kind, color: clarear(f.hatch.color), alpha: (f.hatch.alpha ?? 1) * k, ...(f.hatch.zoomMin !== undefined ? { zoomMin: f.hatch.zoomMin } : {}) };
+    if (f.hatch) out.hatch = { ...f.hatch, color: clarear(f.hatch.color), alpha: (f.hatch.alpha ?? 1) * k };
     fills.push(out);
   }
   let strokes = ops.strokes;

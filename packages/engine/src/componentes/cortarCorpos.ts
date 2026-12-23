@@ -1,4 +1,4 @@
-import { difference, intersection, ringArea, union, type MultiPolygon, type Ring } from '@hestia/geom';
+import { corposCorteWasmCarregado, cortarEProjetarCorposWasm, difference, intersection, ringArea, union, type MultiPolygon, type Ring } from '@hestia/geom';
 import { ehFamiliaPlacaParametrica, isComponent, levelElevation, matrizDoComponente, resolverMaterialVisualPeca, type Component, type Id, type Project } from '@hestia/model';
 import type { CorpoResolvido } from './corposTipos.ts';
 import { malhaDosCorpos } from './corposMalha.ts';
@@ -254,17 +254,37 @@ const filtrarPorVista = (corpos: CorpoResolvido[], vistas: VistaCorte[]): CorpoR
   corpos.map((c) => (vistas.some((v) => corpoNaVista(c, v)) ? c : { ...c, vazio: true }));
 
 /** Laços do corte de cada corpo pelo plano (índices da entrada; corpo fora da vista `corte`, vazio ou que não toca fica `[]`). */
-export function lacosDoCorte(corpos: CorpoResolvido[], plano: PlanoDeCorte, matriz?: MatrizColuna): number[][][] {
+export function lacosDoCorte(corpos: CorpoResolvido[], plano: PlanoDeCorte, matriz?: MatrizColuna, forcarTs = false): number[][][] {
   const saida: number[][][] = corpos.map(() => []);
   const modulo = Math.hypot(...plano.normal);
   if (corpos.length === 0 || modulo < 1e-12) return saida;
   const normal: P3 = [plano.normal[0] / modulo, plano.normal[1] / modulo, plano.normal[2] / modulo];
   const solidas = solidasDaVista(corpos, ['corte']);
   if (solidas.indices.length === 0) return saida;
+  const m = matriz ?? IDENTIDADE_4X4;
   // Plano que não atravessa o corpo (todos os vértices de um lado): nenhum triângulo cruza, então nenhum laço; poupa montar os triângulos.
-  const faixa = faixaDaMalha(solidas, matriz ?? IDENTIDADE_4X4, normal);
-  const desloc = deslocamentoAoPlano(matriz ?? IDENTIDADE_4X4, plano, normal);
+  const faixa = faixaDaMalha(solidas, m, normal);
+  const desloc = deslocamentoAoPlano(m, plano, normal);
   if (faixa.vmin + desloc > MARGEM_FAIXA || faixa.vmax + desloc < -MARGEM_FAIXA) return saida;
+  if (!forcarTs && corposCorteWasmCarregado()) {
+    const res = cortarEProjetarCorposWasm(solidas.positions, solidas.indices, solidas.pecaDoTriangulo, {
+      matriz: m,
+      origem: plano.origem,
+      normal,
+      profundidade: 0,
+      desloc,
+      fazerLacos: true,
+      fazerAlem: false,
+      soFrente: false,
+      grade: GRADE,
+    });
+    if (res) {
+      for (const [indice, lacos] of res.lacosPorCorpo) {
+        if (corpos[indice] !== undefined) saida[indice] = lacos;
+      }
+      return saida;
+    }
+  }
   for (const [indice, triangulos] of triangulosPorCorpo(solidas, matriz)) {
     if (corpos[indice] === undefined) continue;
     saida[indice] = encadear(segmentosDoCorte(triangulos, plano.origem, normal)).map(semColineares).filter((l) => l.length >= 3).map((laco) => laco.flatMap((p) => [p[0], p[1], p[2]]));
@@ -321,8 +341,8 @@ function mapaDoPlano(normal: readonly number[]): Mapa | null {
  * Corte dos corpos por um plano: `cortado` (laços por corpo, 3D) e `projetado` (silhueta de todos os corpos no plano, em (u, v)).
  * `matriz` opcional leva os corpos da família ao mundo antes de cortar (a instância no projeto); o plano então está no mundo.
  */
-export function cortarCorpos(corpos: CorpoResolvido[], plano: PlanoDeCorte, matriz?: MatrizColuna): CorteDosCorpos {
-  const cortado = lacosDoCorte(corpos, plano, matriz);
+export function cortarCorpos(corpos: CorpoResolvido[], plano: PlanoDeCorte, matriz?: MatrizColuna, forcarTs = false): CorteDosCorpos {
+  const cortado = lacosDoCorte(corpos, plano, matriz, forcarTs);
   const mapa = mapaDoPlano(plano.normal);
   return { cortado, projetado: mapa ? silhueta(triangulosDaVista(corpos, ['corte'], matriz), mapa, true) : [] };
 }
@@ -340,15 +360,17 @@ export function projetarCorposElevacao(corpos: CorpoResolvido[], eixo: 'x' | 'y'
  * Silhueta, na vista de corte, do que fica ATRÁS do plano (do lado de +normal, até `profundidade`): triângulos cujo centro está
  * nessa faixa, projetados em (t, z) com t = `normal.y, −normal.x` (a direção da linha de corte). Vale `corte` ou `elevacao`.
  */
-export function projetarCorposAlemDoPlano(corpos: CorpoResolvido[], plano: PlanoDeCorte, profundidade: number, matriz?: MatrizColuna): number[][] {
-  return alemDoPlano(corpos, plano, profundidade, matriz).contornos;
+export function projetarCorposAlemDoPlano(corpos: CorpoResolvido[], plano: PlanoDeCorte, profundidade: number, matriz?: MatrizColuna, forcarTs = false): number[][] {
+  return alemDoPlano(corpos, plano, profundidade, matriz, forcarTs).contornos;
 }
 
-function alemDoPlano(corpos: CorpoResolvido[], plano: PlanoDeCorte, profundidade: number, matriz?: MatrizColuna): { contornos: number[][]; distMin: number } {
+const TETO_PARCIAL_FAIXA = 64;
+
+function alemDoPlano(corpos: CorpoResolvido[], plano: PlanoDeCorte, profundidade: number, matriz?: MatrizColuna, forcarTs = false): { contornos: number[][]; distMin: number } {
   const modulo = Math.hypot(...plano.normal);
   const mapa = mapaDoPlano(plano.normal);
   if (modulo < 1e-12 || !mapa) return { contornos: [], distMin: 0 };
-  const n = plano.normal.map((v) => v / modulo);
+  const n = plano.normal.map((v) => v / modulo) as [number, number, number];
   const m = matriz ?? IDENTIDADE_4X4;
   const solidas = solidasDaVista(corpos, ['corte', 'elevacao']);
   if (solidas.indices.length === 0) return { contornos: [], distMin: 0 };
@@ -359,8 +381,25 @@ function alemDoPlano(corpos: CorpoResolvido[], plano: PlanoDeCorte, profundidade
   // Todos os triângulos na faixa (o caso de tubos e conexões numa elevação): a silhueta é a do corpo inteiro e só se desloca com a instância.
   if (faixa.cmin + desloc >= -EPS_PLANO + MARGEM_FAIXA && faixa.cmax + desloc <= profundidade - MARGEM_FAIXA) {
     if (!faixa.contornos0) {
-      const semTranslacao = [...m]; semTranslacao[12] = 0; semTranslacao[13] = 0; semTranslacao[14] = 0;
-      faixa.contornos0 = silhueta([...triangulosPorCorpo(solidas, semTranslacao).values()].flat(), mapa, true, solidas.indices.length / 3);
+      const grade = gradeDaSilhueta(solidas.indices.length / 3);
+      if (!forcarTs && corposCorteWasmCarregado()) {
+        const res = cortarEProjetarCorposWasm(solidas.positions, solidas.indices, solidas.pecaDoTriangulo, {
+          matriz: m,
+          origem: plano.origem,
+          normal: n,
+          profundidade,
+          desloc,
+          fazerLacos: false,
+          fazerAlem: true,
+          soFrente: true,
+          grade,
+        });
+        if (res) faixa.contornos0 = res.contornos;
+      }
+      if (!faixa.contornos0) {
+        const semTranslacao = [...m]; semTranslacao[12] = 0; semTranslacao[13] = 0; semTranslacao[14] = 0;
+        faixa.contornos0 = silhueta([...triangulosPorCorpo(solidas, semTranslacao).values()].flat(), mapa, true, solidas.indices.length / 3);
+      }
     }
     const du = (m[12] ?? 0) * mapa([1, 0, 0])[0] + (m[13] ?? 0) * mapa([0, 1, 0])[0];
     const dv = m[14] ?? 0;
@@ -372,17 +411,39 @@ function alemDoPlano(corpos: CorpoResolvido[], plano: PlanoDeCorte, profundidade
   const chaveDesloc = Math.round(desloc * 1e7);
   let parcial = faixa.parcial?.get(chaveDesloc);
   if (!parcial) {
-    const semTranslacao = [...m]; semTranslacao[12] = 0; semTranslacao[13] = 0; semTranslacao[14] = 0;
-    let distMin = Infinity;
-    const dentro = [...triangulosPorCorpo(solidas, semTranslacao).values()].flat().filter((tri) => {
-      const dist = ((tri[0][0] + tri[1][0] + tri[2][0]) * n[0]! + (tri[0][1] + tri[1][1] + tri[2][1]) * n[1]! + (tri[0][2] + tri[1][2] + tri[2][2]) * n[2]!) / 3 + desloc;
-      const ok = dist >= -EPS_PLANO && dist <= profundidade;
-      if (ok) distMin = Math.min(distMin, Math.max(0, dist));
-      return ok;
-    });
-    parcial = { contornos0: silhueta(dentro, mapa, false, solidas.indices.length / 3), distMin: Number.isFinite(distMin) ? distMin : 0 };
+    const grade = gradeDaSilhueta(solidas.indices.length / 3);
+    if (!forcarTs && corposCorteWasmCarregado()) {
+      const res = cortarEProjetarCorposWasm(solidas.positions, solidas.indices, solidas.pecaDoTriangulo, {
+        matriz: m,
+        origem: plano.origem,
+        normal: n,
+        profundidade,
+        desloc,
+        fazerLacos: false,
+        fazerAlem: true,
+        soFrente: false,
+        grade,
+      });
+      if (res) parcial = { contornos0: res.contornos, distMin: res.distMin };
+    }
+    if (!parcial) {
+      const semTranslacao = [...m]; semTranslacao[12] = 0; semTranslacao[13] = 0; semTranslacao[14] = 0;
+      let distMin = Infinity;
+      const dentro = [...triangulosPorCorpo(solidas, semTranslacao).values()].flat().filter((tri) => {
+        const dist = ((tri[0][0] + tri[1][0] + tri[2][0]) * n[0]! + (tri[0][1] + tri[1][1] + tri[2][1]) * n[1]! + (tri[0][2] + tri[1][2] + tri[2][2]) * n[2]!) / 3 + desloc;
+        const ok = dist >= -EPS_PLANO && dist <= profundidade;
+        if (ok) distMin = Math.min(distMin, Math.max(0, dist));
+        return ok;
+      });
+      parcial = { contornos0: silhueta(dentro, mapa, false, solidas.indices.length / 3), distMin: Number.isFinite(distMin) ? distMin : 0 };
+    }
     if (!faixa.parcial) faixa.parcial = new Map();
     faixa.parcial.set(chaveDesloc, parcial);
+    while (faixa.parcial.size > TETO_PARCIAL_FAIXA) {
+      const antiga = faixa.parcial.keys().next().value;
+      if (antiga === undefined) break;
+      faixa.parcial.delete(antiga);
+    }
   }
   const du = (m[12] ?? 0) * mapa([1, 0, 0])[0] + (m[13] ?? 0) * mapa([0, 1, 0])[0];
   const dv = m[14] ?? 0;
@@ -417,6 +478,7 @@ function poligonoDosLacos(lacos: number[][], line: SectionLine, d: { x: number; 
 interface CacheCorpos {
   levels: Project['levels'];
   fams: Project['componentFamilies'];
+  mats: Project['materials'];
   res: CorposNoCorte;
 }
 
@@ -424,14 +486,83 @@ const CORPOS_CORTE_CACHE = new WeakMap<Project['elements'], Map<string, CacheCor
 
 /** Resultado do corte/projeção de um componente por linha de corte: mover/inserir um não refaz os demais. */
 interface CorpoNoCorteDoComponente {
-  levels: Project['levels'];
-  fams: Project['componentFamilies'];
-  mats: Project['materials'];
+  assinaturaLocal: string;
   cut: Array<{ materialId: Id; polygons: MultiPolygon }>;
   beyond?: { materialId: Id; depth: number; polygons: MultiPolygon };
 }
-const CORPOS_POR_COMPONENTE = new WeakMap<Component, Map<string, CorpoNoCorteDoComponente>>();
-const TETO_CORTE_COMPONENTE = 4;
+/** Cache LRU limitado por `(componentId, chaveDoPlano)` — sobrevive a `structuredClone` (worker) e à reabertura do corte. */
+const CACHE_ELEMENTO_CORTE = new Map<string, CorpoNoCorteDoComponente>();
+const TETO_CACHE_ELEMENTO_CORTE = 4096;
+const ASSINATURA_COMP = new WeakMap<Component, string>();
+const ASSINATURA_FAM = new WeakMap<object, string>();
+const ASSINATURA_MAT = new WeakMap<object, string>();
+
+const statsCacheCorte = { hits: 0, misses: 0 };
+
+/** Estatísticas do cache de corte por elemento (diagnóstico e testes). */
+export function estatisticasCacheCorte(): { hits: number; misses: number; tamanho: number } {
+  return { ...statsCacheCorte, tamanho: CACHE_ELEMENTO_CORTE.size };
+}
+
+/** Limpa o cache de corte por elemento (testes ou troca de projeto). */
+export function limparCacheCorteCorpos(): void {
+  CACHE_ELEMENTO_CORTE.clear();
+  statsCacheCorte.hits = 0;
+  statsCacheCorte.misses = 0;
+}
+
+function assinaturaLocalDoComponente(p: Project, c: Component): string {
+  let sigC = ASSINATURA_COMP.get(c);
+  if (sigC === undefined) {
+    sigC = JSON.stringify([
+      c.familyId, c.typeId, c.levelId, c.x, c.y, c.z, c.rotation, c.mirrored,
+      c.values ?? null, c.modulos ?? null,
+      (c as unknown as { materiais?: unknown }).materiais ?? null,
+      (c as unknown as { pinturaPecas?: unknown }).pinturaPecas ?? null,
+    ]);
+    ASSINATURA_COMP.set(c, sigC);
+  }
+  const fam = p.componentFamilies?.[c.familyId];
+  let sigF = '';
+  if (fam) {
+    const f = ASSINATURA_FAM.get(fam);
+    if (f !== undefined) sigF = f;
+    else {
+      sigF = JSON.stringify(fam);
+      ASSINATURA_FAM.set(fam, sigF);
+    }
+  }
+  const elev = levelElevation(p, c.levelId);
+  return `${sigC}|z=${elev}|f=${sigF}`;
+}
+
+function guardarCorteDoComponente(chave: string, entry: CorpoNoCorteDoComponente): void {
+  CACHE_ELEMENTO_CORTE.delete(chave);
+  CACHE_ELEMENTO_CORTE.set(chave, entry);
+  while (CACHE_ELEMENTO_CORTE.size > TETO_CACHE_ELEMENTO_CORTE) {
+    const maisAntiga = CACHE_ELEMENTO_CORTE.keys().next().value;
+    if (maisAntiga === undefined) break;
+    CACHE_ELEMENTO_CORTE.delete(maisAntiga);
+  }
+}
+
+function assinaturaDosMateriaisUsados(p: Project, matIds: readonly Id[]): string {
+  const parts: string[] = [];
+  for (const id of matIds) {
+    const mat = p.materials?.[id];
+    if (!mat) {
+      parts.push(`${id}:-`);
+      continue;
+    }
+    let s = ASSINATURA_MAT.get(mat);
+    if (s === undefined) {
+      s = JSON.stringify(mat);
+      ASSINATURA_MAT.set(mat, s);
+    }
+    parts.push(`${id}:${s}`);
+  }
+  return parts.join(';');
+}
 
 /**
  * Corte e projeção dos corpos de todas as instâncias do projeto pela linha de corte (ficha B4), em (t, z) como o resto do
@@ -452,7 +583,7 @@ export function corposNoCorte(p: Project, line: SectionLine): CorposNoCorte {
   const chave = `${line.a.x.toFixed(4)},${line.a.y.toFixed(4)},${line.b.x.toFixed(4)},${line.b.y.toFixed(4)},${line.depth.toFixed(4)},${verts}`; // units-ok: chave interna de cache
   let porVista = CORPOS_CORTE_CACHE.get(p.elements);
   const hit = porVista?.get(chave);
-  if (hit && hit.levels === p.levels && hit.fams === p.componentFamilies) return hit.res;
+  if (hit && hit.levels === p.levels && hit.fams === p.componentFamilies && hit.mats === p.materials) return hit.res;
 
   const saida: CorposNoCorte = { cut: [], beyond: [] };
   const { length, d, n } = sectionFrame(line);
@@ -463,24 +594,97 @@ export function corposNoCorte(p: Project, line: SectionLine): CorposNoCorte {
     // As placas têm desenho próprio no corte/elevação (`desenhoPlacaNoCorte`): o relevo de 90 formas extrudadas não entra
     // no corte de corpos (silhueta cara e sem efeito visível).
     if (ehFamiliaPlacaParametrica(p.componentFamilies?.[c.familyId])) continue;
-    let porChave = CORPOS_POR_COMPONENTE.get(c);
-    const guardado = porChave?.get(chave);
-    if (guardado && guardado.levels === p.levels && guardado.fams === p.componentFamilies && guardado.mats === p.materials) {
-      for (const item of guardado.cut) saida.cut.push({ componentId: c.id, materialId: item.materialId, polygons: item.polygons });
-      if (guardado.beyond) saida.beyond.push({ componentId: c.id, ...guardado.beyond });
+    const chaveEl = `${c.id}\u0000${chave}`;
+    const sigBase = assinaturaLocalDoComponente(p, c);
+    const guardado = CACHE_ELEMENTO_CORTE.get(chaveEl);
+    if (guardado && guardado.assinaturaLocal.startsWith(`${sigBase}|m=`)) {
+      const matIds = [
+        ...guardado.cut.map((item) => item.materialId),
+        ...(guardado.beyond ? [guardado.beyond.materialId] : []),
+      ];
+      if (guardado.assinaturaLocal === `${sigBase}|m=${assinaturaDosMateriaisUsados(p, matIds)}`) {
+        statsCacheCorte.hits++;
+        // Renova posição LRU.
+        CACHE_ELEMENTO_CORTE.delete(chaveEl);
+        CACHE_ELEMENTO_CORTE.set(chaveEl, guardado);
+        for (const item of guardado.cut) saida.cut.push({ componentId: c.id, materialId: item.materialId, polygons: item.polygons });
+        if (guardado.beyond) saida.beyond.push({ componentId: c.id, ...guardado.beyond });
+        continue;
+      }
+    }
+    statsCacheCorte.misses++;
+    const corpos = resolverComponente(p, c).corpos ?? [];
+    if (corpos.length === 0) {
+      guardarCorteDoComponente(chaveEl, { assinaturaLocal: `${sigBase}|m=`, cut: [] });
       continue;
     }
-    const corpos = resolverComponente(p, c).corpos ?? [];
-    if (corpos.length === 0) continue;
     const matriz = matrizDoComponente(c);
     matriz[14] = (matriz[14] ?? 0) + levelElevation(p, c.levelId);
     const material = (corpo: CorpoResolvido): Id => resolverMaterialVisualPeca(c, 'generica', corpo.material ?? undefined);
     const cutDoComponente: CorpoNoCorteDoComponente['cut'] = [];
-    lacosDoCorte(corpos, plano, matriz).forEach((lacos, i) => {
-      const polygons = lacos.length > 0 ? poligonoDosLacos(lacos, line, d, length) : [];
-      if (polygons.length > 0) cutDoComponente.push({ materialId: material(corpos[i]!), polygons });
-    });
-    const alem = alemDoPlano(corpos, plano, line.depth, matriz);
+    let alem: { contornos: number[][]; distMin: number } | null = null;
+    // Travessia única Wasm: quando a mesma malha precisa de corte e projeção além do plano, os dados atravessam uma vez só.
+    if (corposCorteWasmCarregado()) {
+      const m = matriz;
+      const moduloN = Math.hypot(...plano.normal);
+      const nUnit: P3 = moduloN >= 1e-12 ? [plano.normal[0] / moduloN, plano.normal[1] / moduloN, plano.normal[2] / moduloN] : [0, 0, 0];
+      const solidasCorte = solidasDaVista(corpos, ['corte']);
+      const mesmaMalha = corpos.every((co) => co.vazio || co.vistas === null || (co.vistas.includes('corte') === co.vistas.includes('elevacao')));
+      if (moduloN >= 1e-12 && solidasCorte.indices.length > 0 && mesmaMalha) {
+        const faixa = faixaDaMalha(solidasCorte, m, nUnit);
+        const desloc = deslocamentoAoPlano(m, plano, nUnit);
+        const cruza = !(faixa.vmin + desloc > MARGEM_FAIXA || faixa.vmax + desloc < -MARGEM_FAIXA);
+        const naFaixaAlem = !(faixa.cmax + desloc < -EPS_PLANO - MARGEM_FAIXA || faixa.cmin + desloc > line.depth + MARGEM_FAIXA);
+        const todoAlem = naFaixaAlem && faixa.cmin + desloc >= -EPS_PLANO + MARGEM_FAIXA && faixa.cmax + desloc <= line.depth - MARGEM_FAIXA;
+        if (cruza && naFaixaAlem && !todoAlem) {
+          const grade = gradeDaSilhueta(solidasCorte.indices.length / 3);
+          const chaveDesloc = Math.round(desloc * 1e7);
+          const parcialHit = faixa.parcial?.get(chaveDesloc);
+          if (!parcialHit) {
+            const res = cortarEProjetarCorposWasm(solidasCorte.positions, solidasCorte.indices, solidasCorte.pecaDoTriangulo, {
+              matriz: m,
+              origem: plano.origem,
+              normal: nUnit,
+              profundidade: line.depth,
+              desloc,
+              fazerLacos: true,
+              fazerAlem: true,
+              soFrente: false,
+              grade,
+            });
+            if (res) {
+              for (const [i, lacos] of res.lacosPorCorpo) {
+                if (corpos[i] === undefined || lacos.length === 0) continue;
+                const polygons = poligonoDosLacos(lacos, line, d, length);
+                if (polygons.length > 0) cutDoComponente.push({ materialId: material(corpos[i]!), polygons });
+              }
+              const parcial = { contornos0: res.contornos, distMin: res.distMin };
+              if (!faixa.parcial) faixa.parcial = new Map();
+              faixa.parcial.set(chaveDesloc, parcial);
+              while (faixa.parcial.size > TETO_PARCIAL_FAIXA) {
+                const antiga = faixa.parcial.keys().next().value;
+                if (antiga === undefined) break;
+                faixa.parcial.delete(antiga);
+              }
+              const mapa = mapaDoPlano(plano.normal);
+              const du = mapa ? (m[12] ?? 0) * mapa([1, 0, 0])[0] + (m[13] ?? 0) * mapa([0, 1, 0])[0] : 0;
+              const dv = m[14] ?? 0;
+              alem = {
+                contornos: parcial.contornos0.map((flat) => flat.map((x, idx) => x + (idx % 2 === 0 ? du : dv))),
+                distMin: parcial.distMin,
+              };
+            }
+          }
+        }
+      }
+    }
+    if (alem === null) {
+      lacosDoCorte(corpos, plano, matriz).forEach((lacos, i) => {
+        const polygons = lacos.length > 0 ? poligonoDosLacos(lacos, line, d, length) : [];
+        if (polygons.length > 0) cutDoComponente.push({ materialId: material(corpos[i]!), polygons });
+      });
+      alem = alemDoPlano(corpos, plano, line.depth, matriz);
+    }
     const materialAlem = material(corpos.find((x) => !x.vazio) ?? corpos[0]!);
     const polygons: MultiPolygon = alem.contornos.map((flat) => {
       const anel: Ring = [];
@@ -488,20 +692,20 @@ export function corposNoCorte(p: Project, line: SectionLine): CorposNoCorte {
       return [anel];
     });
     const beyond = polygons.length > 0 ? { materialId: materialAlem, depth: alem.distMin, polygons } : undefined;
-    if (!porChave) {
-      porChave = new Map();
-      CORPOS_POR_COMPONENTE.set(c, porChave);
-    }
-    porChave.set(chave, { levels: p.levels, fams: p.componentFamilies, mats: p.materials, cut: cutDoComponente, ...(beyond ? { beyond } : {}) });
-    if (porChave.size > TETO_CORTE_COMPONENTE) {
-      const maisAntiga = porChave.keys().next().value;
-      if (maisAntiga !== undefined) porChave.delete(maisAntiga);
-    }
+    const matIds = [
+      ...cutDoComponente.map((item) => item.materialId),
+      ...(beyond ? [beyond.materialId] : []),
+    ];
+    guardarCorteDoComponente(chaveEl, {
+      assinaturaLocal: `${sigBase}|m=${assinaturaDosMateriaisUsados(p, matIds)}`,
+      cut: cutDoComponente,
+      ...(beyond ? { beyond } : {}),
+    });
     for (const item of cutDoComponente) saida.cut.push({ componentId: c.id, materialId: item.materialId, polygons: item.polygons });
     if (beyond) saida.beyond.push({ componentId: c.id, ...beyond });
   }
   if (!porVista) CORPOS_CORTE_CACHE.set(p.elements, (porVista = new Map()));
   if (porVista.size >= 8) porVista.clear();
-  porVista.set(chave, { levels: p.levels, fams: p.componentFamilies, res: saida });
+  porVista.set(chave, { levels: p.levels, fams: p.componentFamilies, mats: p.materials, res: saida });
   return saida;
 }

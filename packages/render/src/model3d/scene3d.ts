@@ -40,7 +40,7 @@ import { GRUPO_DE_REALCE_VAZIO, RealceDaCortina, type GrupoDeRealceCortina } fro
 import { buildLevelSolidsComCaixas } from './paredesInstanciadas3d.ts';
 import { CaixasDoNivel, chaveDaColecao, faixasDosIds, type ColecaoCaixas } from './caixasDoNivel3d.ts';
 import { arestasDasCaixas, criarCaixaUnitaria, geometriaDeCaixas } from './caixas3d.ts';
-import { buildCeilingSolids, buildFloorSolids, buildLevelSolids, buildRoofSolids, buildSlabSolids, filtrarParedesDoNivel, type ElementRange, type LoteSolido, type SolidBatch } from './solids.ts';
+import { buildCeilingSolids, buildFloorSolids, buildLevelSolids, buildRoofSolids, buildSlabSolids, filtrarParedesDoNivel, type ElementRange, type LoteSolido } from './solids.ts';
 import { buildPoolSolids } from './poolSolids.ts';
 import { Vegetacao3d } from './vegetacao3d.ts';
 import { buildBriseSolids } from './briseSolids.ts';
@@ -404,6 +404,8 @@ export class ModelScene {
 
   /** Junção sobre os níveis que tocam a faixa de cada nível (`projetoDaJuncao`), como a planta. Falso: projeto inteiro (referência). */
   private readonly reduzirJuncao: boolean;
+  /** Pula montagem da vegetação instanciada (ex.: vista vetorial de linhas ocultas em prancha). */
+  private readonly semVegetacao: boolean;
 
   /**
    * `tetoMalhasBytes`: teto do cache de malhas por nível (padrão `TETO_MALHAS_BYTES`). `reduzirJuncao` (padrão verdadeiro):
@@ -417,6 +419,7 @@ export class ModelScene {
       tetoMalhasBytes?: number;
       reduzirJuncao?: boolean;
       instanciar?: boolean;
+      semVegetacao?: boolean;
       niveisPorFaixa?: number;
       faixasMax?: number;
       sombraMaxTriangulos?: number;
@@ -428,6 +431,7 @@ export class ModelScene {
     if (opcoes.moveis) this.moveis.opcoes = opcoes.moveis;
     this.reduzirJuncao = opcoes.reduzirJuncao ?? true;
     this.instanciar = opcoes.instanciar ?? true;
+    this.semVegetacao = opcoes.semVegetacao ?? false;
     this.sombraMaxTriangulos = opcoes.sombraMaxTriangulos ?? SOMBRA_MAX_TRIANGULOS;
     this.lotes = new LotesPorFaixa({
       caixaUnitaria: this.caixaUnitaria,
@@ -827,19 +831,26 @@ export class ModelScene {
         view.style,
         // Decisão do projeto sobre as arestas dos genéricos: mudá-la refaz todos os níveis (senão um nível cacheado manteria as arestas).
         genericosAcimaDoOrcamento(p.elements),
-        this.versaoTexturas(),
+        // Com `instanciar: true`, `LotesPorFaixa` reaplica materiais em todo `update()` via `aplicarMaterial`, sem reconstruir geometria ao chegarem texturas.
+        this.instanciar ? 0 : (this.texturas?.versaoArquitetura ?? this.versaoTexturas()),
         // O tom e a apresentação por categoria mudam material e picking: entram na chave para o nível não reusar a malha antiga.
         JSON.stringify(opt.toneCategories ?? {}),
         JSON.stringify(opt.apresentacoes ?? {}),
-        this.lodAssinatura,
       ]),
       // A visibilidade entra só na chave do nível que contém o elemento (e na dos vizinhos): ocultar uma parede não remonta o resto.
       { ocultos: this.ocultos, revelados: this.revelados },
       // Guarda-corpo e massa têm lote e chave próprios (`atualizarGuardaCorpo`, `atualizarMassa`): mudar um não remonta o outro.
       { semGuardaCorpo: true, semMassa: true },
     );
+    // Cada nível recebe só o próprio plano de LOD (evita invalidar todos os níveis quando um novo entra na montagem progressiva).
+    for (const [id, plano] of this.lodPlanos) {
+      const k = chaves.get(id);
+      if (k !== undefined && plano.assinatura) chaves.set(id, `${k}|lod:${plano.assinatura}`);
+    }
     this.moveis.chaves(p, chaves, this.ocultos);
     const antes = this.cenaNiveis;
+    // Níveis ainda vivos na cena podem ter sido expulsos do LRU do cache acima de 128 MB: reaproveitar sem remontar.
+    const emCena = new Map(antes.map((e) => [e.levelId, e] as const));
     const atuais: EntradaNivel[] = [];
     const sobras: EntradaNivel[] = [];
     let escadas: Escadas | null = null;
@@ -849,7 +860,8 @@ export class ModelScene {
       // Nível provisório (resolução da versão anterior): a chave é do projeto atual, então a malha dele NÃO pode ir
       // para o cache — quando o nível correto chegar, a chave seria a mesma e o cache devolveria esta malha.
       const provisorio = opt.provisorios?.has(lv.levelId) === true;
-      const reuso = provisorio ? undefined : this.cache.buscar(lv.levelId, chave);
+      const emUso = emCena.get(lv.levelId);
+      const reuso = provisorio ? undefined : emUso && emUso.chave === chave ? emUso : this.cache.buscar(lv.levelId, chave);
       if (reuso) {
         for (const k of reuso.mats) this.mats.used.add(k);
         atuais.push(reuso);
@@ -874,8 +886,10 @@ export class ModelScene {
     this.atualizarTerreno(p, levels, opt);
     this.atualizarLote3d(p, levels);
     this.atualizarMassa(p, opt, levels);
-    this.vegetacao.atualizar(p, this.ocultos, view.overrides.vegetacao?.visible !== false, this.versaoTexturas());
-    this.model.add(this.vegetacao.grupo);
+    if (!this.semVegetacao) {
+      this.vegetacao.atualizar(p, this.ocultos, view.overrides.vegetacao?.visible !== false, this.versaoTexturas());
+      this.model.add(this.vegetacao.grupo);
+    }
     this.pisoAntiderrapante.atualizar(
       p,
       new Set(levels.map((l) => l.levelId)),
@@ -900,6 +914,15 @@ export class ModelScene {
         for (const m of res.instanciadas) this.model.add(m);
       }
       for (const l of res.arestas) this.model.add(l);
+      // Com faixa única, libera cópias redundantes já carregadas em `LoteGeometriaGpu` para níveis expulsos do cache.
+      if (this.lotes.quantidade === 1) {
+        for (const e of atuais) {
+          if (this.cache.contem(e)) continue;
+          delete e.lotes;
+          delete e.arestas;
+          delete e.arestasSolidas;
+        }
+      }
       this.faixasDeSombra = res.faixas.map((f) => ({
         caixa: f.caixa.isEmpty() ? null : f.caixa.clone(),
         triangulos: f.triangulos,
@@ -1024,7 +1047,7 @@ export class ModelScene {
     // A partir daqui nada falha: caixas e prismas novos (mesma montagem de `montarNivel`).
     const caixas = new CaixasDoNivel();
     for (const c of novasParedes.caixas) caixas.adicionar('wall', c.materialId, c.wallId, c.matriz, false);
-    const prismas: SolidBatch[] = [];
+    const prismas: LoteSolido[] = [];
     const mats = new Set<string>(entrada.mats);
     const matsAnt = this.mats.noNivel;
     this.mats.noNivel = mats;
@@ -1156,7 +1179,7 @@ export class ModelScene {
     for (const g of this.terrenoNaCena) this.model.add(g.grupo);
     this.model.add(this.lote3d);
     for (const g of this.massaNaCena) this.model.add(g.grupo);
-    this.model.add(this.vegetacao.grupo);
+    if (!this.semVegetacao) this.model.add(this.vegetacao.grupo);
     const res = this.lotes.atualizar(this.cenaNiveis, { instanciar: true, arestas: this.frame.edges, sombras: this.frame.shadows }, true);
     for (const m of res.solidas) this.model.add(m);
     for (const m of res.instanciadas) this.model.add(m);
@@ -1561,7 +1584,25 @@ export class ModelScene {
   private chavesPara(p: Project, opt: Scene3DOptions): Map<Id, string> {
     // A vista efetiva já traz o tom e a opacidade por categoria, que mudam o material e o picking: entram na chave do nível.
     const view = this.frame.view;
-    const chaves = chavesDeNivel(p, JSON.stringify([opt.dark, this.frame.edges, this.frame.shadows, view.style, genericosAcimaDoOrcamento(p.elements), this.versaoTexturas(), JSON.stringify(opt.toneCategories ?? {}), JSON.stringify(opt.apresentacoes ?? {}), this.lodAssinatura]), { ocultos: this.ocultos, revelados: this.revelados }, { semGuardaCorpo: true, semMassa: true, semPlacas: true });
+    const chaves = chavesDeNivel(
+      p,
+      JSON.stringify([
+        opt.dark,
+        this.frame.edges,
+        this.frame.shadows,
+        view.style,
+        genericosAcimaDoOrcamento(p.elements),
+        this.instanciar ? 0 : (this.texturas?.versaoArquitetura ?? this.versaoTexturas()),
+        JSON.stringify(opt.toneCategories ?? {}),
+        JSON.stringify(opt.apresentacoes ?? {}),
+      ]),
+      { ocultos: this.ocultos, revelados: this.revelados },
+      { semGuardaCorpo: true, semMassa: true, semPlacas: true },
+    );
+    for (const [id, plano] of this.lodPlanos) {
+      const k = chaves.get(id);
+      if (k !== undefined && plano.assinatura) chaves.set(id, `${k}|lod:${plano.assinatura}`);
+    }
     this.moveis.chaves(p, chaves, this.ocultos);
     return chaves;
   }
@@ -1590,6 +1631,8 @@ export class ModelScene {
     };
     this.model.traverse((o) => {
       if (!this.visivelNaCena(o)) return;
+      // Vegetação instanciada (folhagens com recorte alfa) não gera arestas vetoriais e pode multiplicar milhões de triângulos.
+      if (this.pertenceAVegetacao(o)) return;
       if (o instanceof THREE.LineSegments) {
         const pos = o.geometry.getAttribute('position');
         if (!pos) return;
@@ -1670,6 +1713,16 @@ export class ModelScene {
       if (!atual.visible) return false;
     }
     return true;
+  }
+
+  /** Vegetação (plantas/trepadeiras instanciadas) fica fora da exportação vetorial de linhas ocultas. */
+  private pertenceAVegetacao(o: THREE.Object3D): boolean {
+    for (let atual: THREE.Object3D | null = o; atual && atual !== this.model; atual = atual.parent) {
+      if (atual === this.vegetacao.grupo) return true;
+      const k = atual.userData?.kind;
+      if (k === 'planta' || k === 'trepadeira') return true;
+    }
+    return false;
   }
 
   /**
@@ -2070,23 +2123,25 @@ export class ModelScene {
         }
       }
       const arestasCaixas = montadas?.arestas;
-      const total = (arestasSolidas?.length ?? 0) + (arestasCaixas?.length ?? 0);
-      if (total) {
-        arestas = new Float32Array(total);
-        if (arestasSolidas) arestas.set(arestasSolidas, 0);
-        if (arestasCaixas) arestas.set(arestasCaixas, arestasSolidas?.length ?? 0);
+      if (arestasSolidas?.length && arestasCaixas?.length) {
+        arestas = new Float32Array(arestasSolidas.length + arestasCaixas.length);
+        arestas.set(arestasSolidas, 0);
+        arestas.set(arestasCaixas, arestasSolidas.length);
+      } else {
+        arestas = arestasSolidas?.length ? arestasSolidas : arestasCaixas?.length ? arestasCaixas : undefined;
       }
     }
     this.picks = picksAnt;
     this.mats.noNivel = matsAnt;
     const bytes = bytesDeNivel(grupo, picks, montadas?.colecoes, montadas?.arestas, this.instanciar ? lotes : [], arestasSolidas);
+    const bytesExtrasArestas = arestas && arestas !== arestasSolidas && arestas !== montadas?.arestas ? arestas.byteLength : 0;
     return {
       levelId: lv0.levelId,
       chave,
       grupo,
       picks,
       mats: [...mats],
-      bytes: bytes + (arestas?.byteLength ?? 0),
+      bytes: bytes + bytesExtrasArestas,
       ...(montadas ? { instancias: montadas.colecoes, arestasCaixas: montadas.arestas, arestasParedes: paredes.arestasPorParede } : {}),
       ...(this.instanciar ? { lotes, materiais: eave.materials, ...(arestasSolidas ? { arestasSolidas } : {}), ...(arestas ? { arestas } : {}) } : {}),
     };
@@ -2182,6 +2237,19 @@ export class ModelScene {
       this.lote3d,
     ];
     for (const o of partes) o.visible = !ligado;
+  }
+
+  /** Enquadra a câmera orbital pela caixa das cotas e da extensão do projeto antes da primeira montagem de malhas. */
+  enquadrarProjeto(p: Project): void {
+    if (p.levels.length === 0) return;
+    const b = levelProjectBox(p, LEVEL_LINE_OFFSET);
+    const cotas = p.levels.map((l) => l.elevation);
+    const caixa = new THREE.Box3(
+      new THREE.Vector3(b.minX - MARGEM_ENQUADRAMENTO_NIVEIS, b.minY - MARGEM_ENQUADRAMENTO_NIVEIS, Math.min(...cotas)),
+      new THREE.Vector3(b.maxX + MARGEM_ENQUADRAMENTO_NIVEIS, b.maxY + MARGEM_ENQUADRAMENTO_NIVEIS, Math.max(...cotas)),
+    );
+    this.orbit.fit(caixa);
+    this.lodDistancia = this.orbit.distance;
   }
 
   fit(): void {

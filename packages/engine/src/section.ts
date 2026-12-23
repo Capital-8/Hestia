@@ -36,6 +36,7 @@ import { membraneCutsOf, type SectionMembrane } from './sectionMembrane.ts';
 import { contornoDoOpeningNaSecao, faceComFuros, faixasNaVista, faixasSemVazio, geometriaDoVaoNaSecao, intervaloS, mapaDoFuroInclinado, recortaFurosInclinados, vazioDoVaoNaVista, vaosDeContornoDaParede, vaziosDoCorte, type SecaoSegmento } from './vaoContornoVistas.ts';
 import { tiltBandBeyond, tiltBandCut, tiltSectionMap } from './wallTiltSection.ts';
 import { projecaoDoVaoNaVista, recortarPorVaos, secaoDoVaoNaVista, vaoAfetaCamada } from './vaosComponenteParede.ts';
+import { corposNoCorte, type CorposNoCorte } from './componentes/cortarCorpos.ts';
 
 export { lineIntervals, limpaAneis, sectionFrame, semFrestas, type SectionLine } from './sectionGeom.ts';
 export { anexarParteDeslocada, comprimentoDaLinhaDeCorte, parteDeCorteVazia, pontosDaLinhaDeCorte, segmentosDoCorte, type SegmentoDoCorte } from './sectionSegmented.ts';
@@ -192,6 +193,11 @@ export interface SectionResult {
    * do objeto (chave do WeakMap) se perde no caminho. O guarda-corpo precisa do plano para pedir o corte ao kernel.
    */
   plano?: SectionLine;
+  /**
+   * Corpos das famílias cortados e projetados neste plano (calculados fora da thread principal no `resolveWorker`).
+   * Ausente = quem desenha pode chamar `corposNoCorte(p, plano)` como reserva.
+   */
+  corpos?: CorposNoCorte;
 }
 
 /**
@@ -522,6 +528,7 @@ export function assembleSection(p: Project, line: SectionLine, parts: readonly S
   const r = assembleSectionBase(p, line, parts);
   planosDasSecoes.set(r, line);
   r.plano = line;
+  if (r.length >= 1e-6) r.corpos = corposNoCorte(p, line);
   return r;
 }
 

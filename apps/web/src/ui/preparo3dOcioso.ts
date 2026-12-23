@@ -4,9 +4,12 @@
  * progresso aparece quando a aba abre no meio do preparo (`Progresso3D`). Só vale antes do primeiro uso do 3D.
  */
 
-/** Vale preparar a malha 3D? Ainda não viu o 3D, não está na aba 3D e o projeto tem o que montar. */
+/** Acima deste total de elementos, evita pré-aquecer 3D/vistas em segundo plano logo na abertura (economia de RAM no desktop). */
+export const LIMITE_ELEMENTOS_PREAQUECER_3D = 4000;
+
+/** Vale preparar a malha 3D? Ainda não viu o 3D, não está na aba 3D e o projeto tem o que montar (até o limite). */
 export function podePreaquecer3d(viu3d: boolean, vista: string, elementos: number): boolean {
-  return !viu3d && vista !== '3d' && elementos > 0;
+  return !viu3d && vista !== '3d' && elementos > 0 && elementos <= LIMITE_ELEMENTOS_PREAQUECER_3D;
 }
 
 export interface AgendaPreparo3d {

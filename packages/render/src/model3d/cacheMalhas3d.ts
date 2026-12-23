@@ -42,11 +42,11 @@ export interface EntradaNivel {
   /** Arestas das caixas por parede (as mesmas de `arestasCaixas`, para trocar só as de uma parede). */
   readonly arestasParedes?: ReadonlyMap<Id, readonly number[]>;
   /** Sólidos do nível fora das caixas (pisos, lajes, telhados, beirais, escadas e paredes não retangulares). */
-  readonly lotes?: readonly LoteSolido[];
+  lotes?: readonly LoteSolido[];
   /** Arestas dos sólidos do nível (pares de pontos), quando a vista as pede. */
-  readonly arestasSolidas?: Float32Array;
+  arestasSolidas?: Float32Array;
   /** Arestas de sólidos e caixas do nível já juntas (o que o gestor de GPU envia). */
-  readonly arestas?: Float32Array;
+  arestas?: Float32Array;
   /** Materiais que não estão no projeto (acabamentos de beiral): a cena os usa na cor da peça. */
   readonly materiais?: Readonly<Record<Id, Material>>;
 }

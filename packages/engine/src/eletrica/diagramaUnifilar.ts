@@ -1,4 +1,4 @@
-import { consultarCircuitos, isComponent, type Id, type ModuloQuadro, type Project, type TipoCircuito } from '@hestia/model';
+import { consultarCircuitos, isComponent, secaoSugeridaPorCorrenteA, type Id, type ModuloQuadro, type Project, type TipoCircuito } from '@hestia/model';
 import { dimensionarProjeto, type SituacaoDimensionamento } from './dimensionamento.ts';
 import { montarQuadroDeCargas } from './quadroDeCargas.ts';
 
@@ -15,6 +15,17 @@ const CHAVES_GERAL = ['disjuntorGeral', 'disjuntor_geral', 'geral'] as const;
 const CHAVES_TENSAO = ['tensao', 'tensaoV', 'tensao_v'] as const;
 const CHAVES_DR = ['dr', 'DR', 'dispositivoDiferencial'] as const;
 const CHAVES_DPS = ['dps', 'DPS', 'protetorSurto'] as const;
+const CHAVES_SECAO_ALIMENTACAO = [
+  'secaoAlimentador', 'secaoAlimentadorMm2', 'secaoAlimentacao', 'secaoAlimentacaoMm2', 'bitolaAlimentador', 'bitolaAlimentadorMm2',
+  'bitolaAlimentacao', 'bitolaAlimentacaoMm2', 'alimentadorSecao', 'alimentadorBitola', 'alimentacaoSecao', 'alimentacaoBitola',
+  'secaoMm2', 'bitolaMm2',
+] as const;
+const CHAVES_DR_CORRENTE = ['drCorrente', 'drCorrenteA', 'dr_corrente', 'correnteDr', 'correnteDR'] as const;
+const CHAVES_DR_SENSIBILIDADE = ['drSensibilidade', 'drSensibilidadeMa', 'drSensibilidade_mA', 'sensibilidadeDr', 'sensibilidadeMa', 'sensibilidade'] as const;
+const CHAVES_DPS_CORRENTE = ['dpsCorrente', 'dpsCorrenteA', 'dps_corrente', 'correnteDps', 'correnteDPS'] as const;
+const CHAVES_DPS_CAPACIDADE = [
+  'dpsCapacidade', 'dpsCapacidadeKa', 'dpsCapacidadeInterrupcaoKa', 'capacidadeDps', 'capacidadeDpsKa', 'dpsKa', 'surtoKa',
+] as const;
 
 export interface CircuitoDoDiagramaUnifilar {
   id: Id;
@@ -43,6 +54,16 @@ export interface AlimentacaoDoDiagramaUnifilar {
   dr: boolean;
   /** Há protetor contra surto na montagem do quadro ou declarado na instância (`dps` verdadeiro). */
   dps: boolean;
+  /** Seção do condutor de alimentação (mm²): declarada ou sugerida pela mesma tabela da montagem; `null` sem dado. */
+  secaoMm2: number | null;
+  /** Corrente nominal do primeiro diferencial (A), quando declarada ou na montagem. */
+  drCorrenteA: number | null;
+  /** Sensibilidade do diferencial (mA), quando há diferencial; padrão típico 30 mA. */
+  drSensibilidadeMa: number | null;
+  /** Corrente nominal do protetor de surto (A), quando declarada ou na montagem. */
+  dpsCorrenteA: number | null;
+  /** Capacidade de descarga do protetor de surto (kA), quando declarada. */
+  dpsCapacidadeInterrupcaoKa: number | null;
 }
 
 export interface DiagramaUnifilar {
@@ -63,6 +84,54 @@ function numeroDeclarado(valores: Record<string, number | string | boolean>, cha
     if (typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v))) return Number(v);
   }
   return null;
+}
+
+function numeroPositivoDeclarado(valores: Record<string, number | string | boolean>, chaves: readonly string[]): number | null {
+  for (const chave of chaves) {
+    const v = valores[chave];
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) return v;
+    if (typeof v === 'string' && v.trim() !== '') {
+      const limpo = v.trim().replace(',', '.').replace(/[^0-9.+-]/g, '');
+      const n = Number(limpo);
+      if (Number.isFinite(n) && n > 0) return n;
+    }
+  }
+  return null;
+}
+
+function numeroDoModulo(m: ModuloQuadro | undefined, chaves: readonly string[]): number | null {
+  if (!m) return null;
+  const cru = m as unknown as Record<string, unknown>;
+  for (const chave of chaves) {
+    const v = cru[chave];
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) return v;
+    if (typeof v === 'string' && v.trim() !== '') {
+      const limpo = v.trim().replace(',', '.').replace(/[^0-9.+-]/g, '');
+      const n = Number(limpo);
+      if (Number.isFinite(n) && n > 0) return n;
+    }
+  }
+  return null;
+}
+
+function secaoDaFiacaoDoQuadro(valores: Record<string, number | string | boolean>, quadroId: Id | null, p: Project): number | null {
+  if (quadroId === null) return null;
+  const e = p.elements[quadroId];
+  if (!isComponent(e)) return null;
+  let maior = 0;
+  const considerar = (valor: unknown): void => {
+    if (typeof valor === 'number' && Number.isFinite(valor) && valor > maior) maior = valor;
+  };
+  for (const l of e.ligacoesQuadro ?? []) {
+    if (!/entrada_geral|alimentador|alimentacao/i.test(`${l.origem} ${l.destino}`)) continue;
+    considerar(l.secaoMm2);
+  }
+  for (const f of e.fiosQuadro ?? e.fios ?? []) {
+    if (!/entrada_geral|alimentador|alimentacao/i.test(`${f.de} ${f.para}`)) continue;
+    considerar(f.secaoMm2);
+  }
+  if (maior > 0) return maior;
+  return numeroPositivoDeclarado(valores, CHAVES_SECAO_ALIMENTACAO);
 }
 
 function declarado(valores: Record<string, number | string | boolean>, chaves: readonly string[]): boolean {
@@ -127,15 +196,43 @@ export function montarDiagramaUnifilar(p: Project, quadroId: Id | null): Diagram
     const tensao = numeroDeclarado(valores, CHAVES_TENSAO);
     if (tensao !== null) tensoesV.push(tensao);
   }
+  const geralA = geralDosModulos(modulos) ?? numeroDeclarado(valores, CHAVES_GERAL);
+  const drModulo = modulos.find((m) => TIPOS_DR.has(m.tipo));
+  const dpsModulo = modulos.find((m) => m.tipo === 'DPS');
+  const dr = drModulo !== undefined || declarado(valores, CHAVES_DR);
+  const dps = dpsModulo !== undefined || declarado(valores, CHAVES_DPS);
+  const correnteDoModulo = (m: ModuloQuadro | undefined): number | null => (
+    m !== undefined && typeof m.corrente === 'number' && Number.isFinite(m.corrente) && m.corrente > 0 ? m.corrente : null
+  );
+  const drCorrenteA = correnteDoModulo(drModulo) ?? numeroPositivoDeclarado(valores, CHAVES_DR_CORRENTE);
+  const drSensibilidadeMa = dr
+    ? numeroDoModulo(drModulo, ['sensibilidadeMa', 'sensibilidade', 'sensibilidade_mA']) ?? numeroPositivoDeclarado(valores, CHAVES_DR_SENSIBILIDADE) ?? 30
+    : null;
+  const dpsCorrenteA = correnteDoModulo(dpsModulo) ?? numeroPositivoDeclarado(valores, CHAVES_DPS_CORRENTE);
+  const dpsCapacidadeInterrupcaoKa = numeroDoModulo(dpsModulo, ['capacidadeInterrupcaoKa', 'capacidadeKa', 'capacidadeInterrupcao', 'grandezaKa'])
+    ?? numeroPositivoDeclarado(valores, CHAVES_DPS_CAPACIDADE);
+  const temDadosAlimentacao = modulos.length > 0 || geralA !== null;
+  const correnteGeral = Math.max(
+    16,
+    geralA ?? 0,
+    ...modulos.map((m) => (typeof m.corrente === 'number' && Number.isFinite(m.corrente) && m.corrente > 0 ? m.corrente : 0)),
+  );
+  const secaoDeclarada = numeroPositivoDeclarado(valores, CHAVES_SECAO_ALIMENTACAO);
+  const secaoMm2 = secaoDeclarada ?? secaoDaFiacaoDoQuadro(valores, quadroId, p) ?? (temDadosAlimentacao ? secaoSugeridaPorCorrenteA(correnteGeral) : null);
   return {
     quadroId,
     nome: quadro.nome,
     posicoes: quadro.posicoes,
     alimentacao: {
       tensoesV,
-      disjuntorGeralA: geralDosModulos(modulos) ?? numeroDeclarado(valores, CHAVES_GERAL),
-      dr: modulos.some((m) => TIPOS_DR.has(m.tipo)) || declarado(valores, CHAVES_DR),
-      dps: modulos.some((m) => m.tipo === 'DPS') || declarado(valores, CHAVES_DPS),
+      disjuntorGeralA: geralA,
+      dr,
+      dps,
+      secaoMm2,
+      drCorrenteA,
+      drSensibilidadeMa,
+      dpsCorrenteA,
+      dpsCapacidadeInterrupcaoKa,
     },
     circuitos,
     totalVA: quadro.totalVA,

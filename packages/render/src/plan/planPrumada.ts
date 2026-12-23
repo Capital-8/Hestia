@@ -6,6 +6,19 @@ import type { LabelOp, PlanTheme, StrokeOp } from './types.ts';
 /** Marcador de prumada (marcadores de água, esgoto, gás, incêndio...): aparece em todos os pavimentos que atravessa. */
 export const ehFamiliaPrumada = (familiaId: string): boolean => familiaId.startsWith('fam_prumada_');
 
+/**
+ * Prumada em planta: o marcador de família (`fam_prumada_*`) e o trecho de tubo/eletroduto traçado na vertical
+ * (ferramenta Tubo entre cotas diferentes), que também atravessa os pavimentos como prumada.
+ */
+export function ehPrumadaDoComponente(p: Project, c: Component): boolean {
+  if (ehFamiliaPrumada(c.familyId)) return true;
+  const fam = p.componentFamilies?.[c.familyId];
+  if (!fam || (fam.categoria !== 'tubulacao' && fam.categoria !== 'eletroduto')) return false;
+  const inc = c.inclinacao?.[0];
+  if (typeof inc === 'number' && Number.isFinite(inc)) return Math.abs(Math.sin(inc)) < 0.05;
+  return Math.abs((matrizDoComponente(c)[10] ?? 0)) > 0.99;
+}
+
 /** Faixa vertical da prumada por instância (projeto imutável/famílias e nível): subir de pavimento não resolve de novo. */
 const EXTENSAO_PRUMADA = new WeakMap<Component, { familias: unknown; elevacao: number; ext: { z0: number; z1: number } | null }>();
 
@@ -34,6 +47,12 @@ export const NOME_PRUMADA: Readonly<Record<string, string>> = {
   fam_prumada_pluvial: 'Pluvial', fam_prumada_gas: 'Gás', fam_prumada_inc: 'Incêndio',
 };
 
+/** Nome curto do sistema de uma prumada feita por tubo (pelo domínio das portas da família). */
+const NOME_DOMINIO: Readonly<Record<string, string>> = {
+  agua_fria: 'Água fria', agua_quente: 'Água quente', esgoto: 'Esgoto', ventilacao: 'Ventilação', pluvial: 'Pluvial',
+  gas: 'Gás', incendio: 'Incêndio', eletroduto: 'Eletroduto', eletrocalha: 'Eletrocalha',
+};
+
 /** Sentido da prumada pelo eixo local +Z transformado pela pose: marcador de pé sobe; invertido desce. */
 export function sentidoDaPrumada(c: Component): 'sobe' | 'desce' {
   return matrizDoComponente(c)[10]! >= 0 ? 'sobe' : 'desce';
@@ -41,7 +60,8 @@ export function sentidoDaPrumada(c: Component): 'sobe' | 'desce' {
 
 /** Rótulo curto da prumada na planta: nome do sistema, DN e sentido (sobe/desce), ao lado do anel. */
 export function rotuloDaPrumada(c: Component, familia: Familia | undefined, escala: number): LabelOp | null {
-  const nome = NOME_PRUMADA[c.familyId] ?? (c.mark?.trim() || familia?.nome?.trim() || 'Prumada');
+  const dominio = familia?.ligacoes?.find((l) => typeof l.dominio === 'string')?.dominio;
+  const nome = NOME_PRUMADA[c.familyId] ?? (dominio ? NOME_DOMINIO[dominio] : undefined) ?? (c.mark?.trim() || familia?.nome?.trim() || 'Prumada');
   const dn = typeof c.values?.DN === 'number' && Number.isFinite(c.values.DN)
     ? c.values.DN
     : familia

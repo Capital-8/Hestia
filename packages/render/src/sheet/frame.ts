@@ -4,7 +4,7 @@ import { nomeDaParteDetalheArmadura, nomeDoElementoDetalheArmadura } from './arm
 import { emptyParts, type ViewportParts } from './types.ts';
 import { t as translate, type Lang } from '../i18n.ts';
 import { stampParts } from './stamp.ts';
-import { legendaSoDePlacas, tituloLegendaMep } from './mepTables.ts';
+import { tituloLegendaMep } from './mepTables.ts';
 import { nomeDoDetalhePreventivo, tp } from './preventivo/textos.ts';
 
 /** Altura das linhas do carimbo e largura da caixa (mm de papel). */
@@ -48,7 +48,7 @@ export function captionOf(p: Project, view: SheetViewSource, vp: SheetViewport, 
 /** Linha de escala da legenda, logo abaixo do nome: "1:50" (ou "ESC 1:50" no perfil de detalhamento). Vista 3D e tabela de papel não têm escala de desenho: "Sem escala". */
 export function scaleCaptionOf(view: SheetViewSource, vp: SheetViewport, lang: Lang = 'pt', detalhamento = false): string {
   // Legenda e tabelas são desenho em mm de papel: não têm escala de vista (como o 3D).
-  const semEscala = view.kind === 'freeText' || view.kind === 'freeImage' || view.kind === '3d' || view.kind === 'mepLegend' || view.kind === 'loadSchedule' || view.kind === 'mepTable' || view.kind === 'preventivoTable' || view.kind === 'preventivoNotes' || view.kind === 'tabelaDimensionamentoHidraulico' || view.kind === 'scheduleTable' || view.kind === 'sheetList';
+  const semEscala = view.kind === 'freeText' || view.kind === 'freeImage' || view.kind === '3d' || view.kind === 'mepLegend' || view.kind === 'loadSchedule' || view.kind === 'mepTable' || view.kind === 'preventivoTable' || view.kind === 'preventivoNotes' || view.kind === 'tabelaDimensionamentoHidraulico' || view.kind === 'scheduleTable' || view.kind === 'sheetList' || view.kind === 'unifilar' || view.kind === 'esquemaQuadro';
   return semEscala ? translate(lang, 'rn_sheet_no_scale') : detalhamento ? textoEscalaDetalhamento(vp.scale) : `1:${vp.scale}`;
 }
 
@@ -91,7 +91,7 @@ function sourceName(p: Project, view: SheetViewSource, lang: Lang): string {
     return part ? `${nome} · ${nomeDaParteDetalheArmadura(lang, part)}` : nome;
   }
   if (view.kind === 'sheetList') return translate(lang, 'rn_sheet_drawing_list');
-  if (view.kind === 'mepLegend') return view.part !== undefined ? tituloLegendaMep(p, view, lang) : translate(lang, legendaSoDePlacas(p, view.levelId, view.planId) ? 'rn_sheet_legend_plates' : 'rn_sheet_legend_electrical');
+  if (view.kind === 'mepLegend') return tituloLegendaMep(p, view, lang);
   if (view.kind === 'loadSchedule') return translate(lang, 'rn_sheet_load_schedule');
   if (view.kind === 'mepTable') return translate(lang, view.table === 'eletrico' ? 'rn_sheet_mep_table_electrical' : view.table === 'hidraulico' ? 'rn_sheet_mep_table_hydraulic' : view.table === 'incendio' ? 'rn_sheet_fire_table' : 'rn_sheet_plate_table');
   if (view.kind === 'preventivoTable') return tituloQuadroEspecificacao(view.equipamento, lang);
@@ -113,7 +113,7 @@ function sourceName(p: Project, view: SheetViewSource, lang: Lang): string {
 
 /** Escalas usadas na prancha, sem repetição, em ordem: "1:50 · 1:100". Só vistas com escala (o 3D não entra). */
 function scalesLine(s: Sheet, lang: Lang): string {
-  const comEscala = (v: SheetViewport): boolean => v.view.kind !== 'freeText' && v.view.kind !== 'freeImage' && v.view.kind !== '3d' && v.view.kind !== 'mepLegend' && v.view.kind !== 'loadSchedule' && v.view.kind !== 'mepTable' && v.view.kind !== 'preventivoTable' && v.view.kind !== 'preventivoNotes' && v.view.kind !== 'tabelaDimensionamentoHidraulico' && v.view.kind !== 'scheduleTable' && v.view.kind !== 'sheetList';
+  const comEscala = (v: SheetViewport): boolean => v.view.kind !== 'freeText' && v.view.kind !== 'freeImage' && v.view.kind !== '3d' && v.view.kind !== 'mepLegend' && v.view.kind !== 'loadSchedule' && v.view.kind !== 'mepTable' && v.view.kind !== 'preventivoTable' && v.view.kind !== 'preventivoNotes' && v.view.kind !== 'tabelaDimensionamentoHidraulico' && v.view.kind !== 'scheduleTable' && v.view.kind !== 'sheetList' && v.view.kind !== 'unifilar' && v.view.kind !== 'esquemaQuadro';
   const set = [...new Set(s.viewports.filter(comEscala).map((v) => v.scale))];
   return set.length ? set.map((k) => `1:${k}`).join(' · ') : translate(lang, 'rn_sheet_no_scale');
 }
@@ -155,7 +155,7 @@ export function furnitureParts(p: Project, s: Sheet, lang: Lang = 'pt'): Viewpor
     const label = resolveViewportLabel(v, s, p, viewportNumberText(p, v, viewIndex));
     if (!label.show) continue;
     const name = captionOf(p, v.view, v, lang);
-    const semEscala = v.view.kind === '3d' || v.view.kind === 'mepLegend' || v.view.kind === 'loadSchedule' || v.view.kind === 'mepTable' || v.view.kind === 'preventivoTable' || v.view.kind === 'preventivoNotes' || v.view.kind === 'tabelaDimensionamentoHidraulico' || v.view.kind === 'scheduleTable' || v.view.kind === 'sheetList';
+    const semEscala = v.view.kind === '3d' || v.view.kind === 'mepLegend' || v.view.kind === 'loadSchedule' || v.view.kind === 'mepTable' || v.view.kind === 'preventivoTable' || v.view.kind === 'preventivoNotes' || v.view.kind === 'tabelaDimensionamentoHidraulico' || v.view.kind === 'scheduleTable' || v.view.kind === 'sheetList' || v.view.kind === 'unifilar' || v.view.kind === 'esquemaQuadro';
     const detalhe = estiloDetalhamentoDaPrancha(s, v).ativo;
     const escalaAbaixo = label.showScale && label.scalePosition !== 'beside';
     const alturaAbaixo = (label.rule ? RULE_DROP_MM : 0) + (escalaAbaixo ? SCALE_LINE_GAP_MM + label.scaleSizeMm : 0);

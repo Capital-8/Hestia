@@ -1,10 +1,10 @@
 import type { Familia } from '@hestia/model';
 
 /*
- * LOD das famílias elétricas, de preventivo e de quadro (perf 3D): cada família com mais de ~400 triângulos por instância
- * ganha uma versão simples (caixa/cilindro com a mesma caixa envolvente e a cor principal), usada quando há mais de N
- * instâncias iguais visíveis ou quando a peça ocupa poucos pixels. No zoom (peça grande na tela), na seleção e no render a
- * malha detalhada continua valendo; a regra é pura e testável, quem aplica é `componentSolids.ts`/ModelScene.
+ * LOD das famílias MEP (elétricas, hidrossanitárias, HVAC, preventivo e quadros): cada família com mais de ~400 triângulos
+ * por instância ganha uma versão simples (caixa/cilindro com a mesma caixa envolvente e a cor principal), usada quando há
+ * mais de N instâncias iguais visíveis ou quando a peça ocupa poucos pixels. No zoom (peça grande na tela), na seleção e
+ * no render a malha detalhada continua valendo; arquitetura, marcenaria e mobiliário ficam fora do LOD simples.
  */
 
 /** Acima deste número de triângulos por instância a família participa do LOD simples. */
@@ -16,15 +16,25 @@ export const PIXELS_PEQUENOS_LOD = 24;
 /** A partir desta projeção (px) a peça está em zoom: volta sempre a malha detalhada. */
 export const PIXELS_DETALHE_LOD = 96;
 
-const CATEGORIAS_ELETRICAS = new Set(['dispositivo_eletrico', 'luminaria', 'eletroduto']);
+const CATEGORIAS_MEP = new Set([
+  'dispositivo_eletrico',
+  'luminaria',
+  'eletroduto',
+  'loucas',
+  'reservatorio',
+  'conexao_tubo',
+  'terminal_ar',
+  'equipamento',
+]);
+const DISCIPLINAS_MEP = new Set(['eletrico', 'hidrossanitario', 'hvac', 'preventivo']);
 
-/** Família elétrica, de preventivo de incêndio ou de quadro (a lista de ids `fam_inc_`/`fam_quadro` cobre as antigas).
+/** Família MEP (elétrica, hidrossanitária, HVAC, preventivo ou quadro); arquitetura/marcenaria/mobiliário retornam false.
  *  Curvas e joelhos de eletroduto/eletrocalha nunca viram caixa no LOD: o proxy de caixa destruiria a forma curva. */
 export function familiaElegivelLod(familia: Pick<Familia, 'categoria' | 'disciplina' | 'nome'> | undefined, familyId: string): boolean {
   if (familyId.startsWith('fam_inc_') || familyId.startsWith('fam_quadro')) return true;
   if (/curva|joelho/i.test(familyId) || (familia?.nome !== undefined && /curva|joelho/i.test(familia.nome))) return false;
   if (!familia) return false;
-  return familia.disciplina === 'eletrico' || CATEGORIAS_ELETRICAS.has(familia.categoria);
+  return (familia.disciplina !== undefined && DISCIPLINAS_MEP.has(familia.disciplina)) || CATEGORIAS_MEP.has(familia.categoria);
 }
 
 /** Maior lado da caixa (m) projetado em pixels na tela, pela distância à câmera e pelo campo de visão vertical. */

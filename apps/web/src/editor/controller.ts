@@ -5,7 +5,7 @@ import { ofertarMudancaDeDisciplina } from './ofertaDisciplina.ts';
 import { useSyncExternalStore } from 'react';
 import { CorteProvisorio } from './sectionLevelOptimistic.ts';
 import type { Vec2 } from '@hestia/geom';
-import { aoMudarKernelPendente, kernelPendente, cotasAutomaticas, cotasAutomaticasSubstituidas, cotasSecaoAutomaticasSubstituidas, cotasVerticaisSecao, KernelPendente, LevelResolveCache, resolveRooms, servicoTerreno, subelementosDaCortina, temTerreno, type AutoCotaOptions, type AutoCotaSecaoOptions, type ResolvedLevel, type SectionResult } from '@hestia/engine';
+import { aoMudarKernelPendente, kernelPendente, cotasAutomaticas, cotasAutomaticasSubstituidas, cotasSecaoAutomaticasSubstituidas, cotasVerticaisSecao, KernelPendente, LevelResolveCache, limparCacheCorteCorpos, limparCacheCsgCorpos, resolveRooms, servicoTerreno, subelementosDaCortina, temTerreno, type AutoCotaOptions, type AutoCotaSecaoOptions, type ResolvedLevel, type SectionResult } from '@hestia/engine';
 import {
   ProjectStore,
   copyLinkOf, syncWholeLinkCommand,
@@ -42,7 +42,8 @@ import { podeSelecionar } from '@hestia/tools/src/visibilidade.ts';
 import { ResolucaoCancelada } from '@hestia/engine/src/worker/protocolo.ts';
 import { agendarNovaTentativaDoCorte, ESPERAS_CORTE_MS, guardaResultadoDoCorte, resultadoDeCorteVazio } from './corteTentativa.ts';
 import type { ClienteResolucao } from '@hestia/engine/src/worker/cliente.ts';
-import { criarClienteResolucao } from './resolveWorker.ts';
+import { encerrarClientesAvisos } from './avisosCliente.ts';
+import { LIMITE_ELEMENTOS_PREAQUECER_3D } from '../ui/preparo3dOcioso.ts';
 import { vperf } from './vperf.ts';
 import { aquecerCorteNoWorker, emOciosidade, temParedeInclinada } from './aquecimentoCorte.ts';
 import { transfer } from './transfer.ts';
@@ -57,7 +58,8 @@ import { t, toolLabel, useI18n } from './i18n.ts';
 import { pedirConfirmacaoHostedLoss } from './hostedLossPrompt.ts';
 import { pedirConfirmacaoDegrauTelhado } from './roofStepPrompt.ts';
 import { pedirAlerta } from './alertaPrompt.ts';
-import { caixaDaSecaoHorizontalPilar, fitBox, levelFrameBox, linhasDoTerrenoNoCorte, panBy, referenceAt, roomTagLines, sectionBox, sectionItems, tagBoxModel, underlayIdOf, effectiveGridStep, zoomAt, type Viewport } from '@hestia/render';
+import { caixaDaSecaoHorizontalPilar, fitBox, levelFrameBox, limparCacheComponentes, linhasDoTerrenoNoCorte, panBy, referenceAt, roomTagLines, sectionBox, sectionItems, tagBoxModel, underlayIdOf, effectiveGridStep, zoomAt, type Viewport } from '@hestia/render';
+import { encerrarVista3dWorker, limparCacheVista3dWorker } from '../ui/sheet/vista3dWorker.ts';
 import { viewKeyOf, type ViewKeyFields } from './viewKey.ts';
 import { normalizaPlanViewId, planKey, planViewIdDe, viewKey as identityKey } from './viewIdentity.ts';
 import { opcoesDeEncaixeAtuais } from './encaixeComponente.ts';
@@ -244,6 +246,7 @@ export class Editor {
   private precalculando = false;
   /** Máximo de vistas calculadas em segundo plano por projeto (as primeiras da lista). */
   private static readonly MAX_PRECALCULO = 12;
+  private static readonly MAX_PRECALCULO_GRANDE = 2;
 
   /**
    * D5: depois que o projeto assenta (600 ms sem edição) e o navegador está ocioso, o worker calcula, uma vista por vez, os cortes e elevações que ainda não estão
@@ -265,7 +268,8 @@ export class Editor {
 
   private precalcularProximaVista(): void {
     const p = this.project;
-    const alvo = p.views.slice(0, Editor.MAX_PRECALCULO).find((v) => !this.sectionFresh(v.id) && !this.pedidoEmAndamento(v.id));
+    const limite = Object.keys(p.elements).length > LIMITE_ELEMENTOS_PREAQUECER_3D ? Editor.MAX_PRECALCULO_GRANDE : Editor.MAX_PRECALCULO;
+    const alvo = p.views.slice(0, limite).find((v) => !this.sectionFresh(v.id) && !this.pedidoEmAndamento(v.id));
     if (!alvo) { this.precalculando = false; return; }
     this.precalculando = true;
     this.sectionOf(alvo.id);
@@ -279,7 +283,7 @@ export class Editor {
     if (typeof Worker === 'undefined') return;
     if (!this.corteAquecido && (forcar || temParedeInclinada(this.project))) {
       this.corteAquecido = true;
-      this.sectionClient ??= criarClienteResolucao({ usarWorker: true });
+      this.sectionClient ??= this.fluxo.resolucao.clienteResolucao;
       void aquecerCorteNoWorker(this.sectionClient, undefined, () => {
         const st = useUi.getState();
         if (st.view === 'section' && st.sectionId) this.sectionOf(st.sectionId);
@@ -621,7 +625,7 @@ export class Editor {
     if (atual && atual.project === project && atual.geracao === geracao) return;
     const pedido = { project, geracao };
     this.sectionPending.set(id, pedido);
-    this.sectionClient ??= criarClienteResolucao({ usarWorker: true });
+    this.sectionClient ??= this.fluxo.resolucao.clienteResolucao;
     const version = this.store.version;
     const kernelProntoNoPedido = !kernelPendente();
     const encerrarPedido = (): void => {
@@ -1755,6 +1759,12 @@ export class Editor {
     else void abrirComCache(this.portasAbertura, p);
     this.viewports.clear();
     this.sectionCache.clear(); this.sectionPending.clear(); this.sectionToFrame.clear(); this.sectionClient?.cancelarTodos();
+    encerrarVista3dWorker();
+    limparCacheVista3dWorker();
+    encerrarClientesAvisos();
+    limparCacheComponentes();
+    limparCacheCorteCorpos();
+    limparCacheCsgCorpos();
     // Abas de vista são da sessão: projeto novo começa só com o nível ativo, sem herdar abas do anterior.
     // Carregar um projeto entra no editor (vale para a tela inicial, o gancho de depuração e os roteiros).
     useUi.setState({ tela: 'editor', selection: [], levelId: p.levels[0]?.id ?? 'lv_0', view: 'plan', planKind: 'floor', areaPlanId: null, planViewId: null, view3dViewId: null, sectionId: null, openViews: defaultOpenViews(p.levels.map((l) => l.id)), options: { ...useUi.getState().options, wallTypeId: p.defaults.wallTypeId, doorTypeId: p.defaults.doorTypeId, windowTypeId: p.defaults.windowTypeId, floorTypeId: keptFloorType(p, useUi.getState().options.floorTypeId), slabTypeId: keptSlabType(p, useUi.getState().options.slabTypeId) } });

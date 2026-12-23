@@ -1,6 +1,13 @@
 import * as THREE from 'three';
 import { cameraDaVista3D, disciplineOfElement, isComponent, planOf, projectSheets, sheetView3DCameraIssue, view3dOf, type GraphicsCategory, type Id, type Project, type SheetViewport } from '@hestia/model';
 import { resolveLevel } from '@hestia/engine';
+import {
+  criarCenaVista3dWasm,
+  destruirCenaVista3dWasm,
+  linhasOcultasVista3dWasm,
+  vista3dWasmCarregado,
+  type ParamsVista3dWasm,
+} from '@hestia/geom';
 import { aplicarCameraNaOrbita, OrbitCamera } from '../model3d/orbit.ts';
 import { buildTriBvh, raycastTriBvh, type TriBvh } from '../model3d/triBvh.ts';
 import { ModelScene, type VetoresDaCena } from '../model3d/scene3d.ts';
@@ -12,8 +19,9 @@ import { emptyParts, type ViewportParts } from './types.ts';
  * decidir quais estão visíveis (linhas ocultas) e recortar no quadro. Nenhuma geometria é recriada: os triângulos e as
  * arestas vêm de `ModelScene.exportarVetores()`, que lê o grupo do modelo que a GPU desenha.
  *
- * A visibilidade é testada por raio contra o BVH da mesma cena (do ponto para a câmera): é o equivalente exato do teste
- * de profundidade da GPU nos pontos amostrados, sem depender de um z-buffer em CPU e da sua interpolação.
+ * Quando o módulo Rust/Wasm (`vista3d_*`) está carregado, a deduplicação, o BVH e o teste de visibilidade (saída
+ * antecipada `any_hit`) rodam inteiramente em Rust em uma única travessia. Sem Wasm, a implementação TypeScript abaixo
+ * atende com a mesma semântica.
  */
 
 /** Passo de amostragem das arestas no papel, em mm (a saída continua vetorial: isto só decide a visibilidade). */
@@ -23,19 +31,29 @@ const TINTA = '#16181c';
 /** Espessura das arestas do 3D no papel (mm). */
 const TRACO_MM = 0.18;
 
-interface CenaVetorial extends VetoresDaCena {
-  bvh: TriBvh;
+export interface CenaVetorial {
+  trianglePositions: Float32Array;
+  triangleIndices: Uint32Array;
+  edges: Float32Array;
+  box: THREE.Box3;
+  bvh: TriBvh | null;
+  wasmHandle: number;
 }
 
 /**
  * Cena vetorial do projeto, montada uma vez por objeto de projeto. O `ModelScene` é descartado em seguida: ficam só os
- * triângulos, as arestas e o BVH (o que o papel precisa). O estilo é forçado para `hiddenLine` porque no papel a
- * representação é sempre de linhas; a geometria e a visibilidade de categorias são as da vista 3D do projeto.
- * Guarda só a última cena: um projeto editado (snapshots no histórico) não retém cenas antigas na memória.
+ * triângulos, as arestas e o BVH (ou o handle Wasm). Guarda só a última cena: um projeto editado (snapshots no
+ * histórico) não retém cenas antigas na memória.
  */
 let ultimaCena: { projeto: WeakRef<Project>; isometrico: boolean; cena: CenaVetorial | null } | null = null;
+const liberarHandleWasm = new FinalizationRegistry<number>((handle) => {
+  destruirCenaVista3dWasm(handle);
+});
 const liberarCena = new FinalizationRegistry<WeakRef<Project>>((ref) => {
-  if (ultimaCena?.projeto === ref) ultimaCena = null;
+  if (ultimaCena?.projeto === ref) {
+    if (ultimaCena.cena?.wasmHandle) destruirCenaVista3dWasm(ultimaCena.cena.wasmHandle);
+    ultimaCena = null;
+  }
 });
 const estatisticas = { construcoes: 0, arestasEntrada: 0, arestasSaida: 0, triangulos: 0, bytesTriangulos: 0, bytesIndices: 0, bytesArestas: 0 };
 
@@ -73,9 +91,48 @@ function hashPonto(x: number, y: number, z: number): number {
   return h >>> 0;
 }
 
-/** Triângulos e arestas em mundo → BVH + arestas sem duplicata (o que o teste de visibilidade consome). */
-function prepararCena(vetores: VetoresDaCena): CenaVetorial | null {
+/** Converte segmentos planos `[x0, y0, x1, y1, ...]` em `ViewportParts`. */
+export function segmentosParaParts(segs: Float32Array): ViewportParts {
+  const out = emptyParts();
+  const n = Math.floor(segs.length / 4);
+  for (let i = 0; i < n; i++) {
+    const o = i * 4;
+    out.paths.push({
+      pts: [{ x: segs[o]!, y: segs[o + 1]! }, { x: segs[o + 2]!, y: segs[o + 3]! }],
+      closed: false,
+      widthMm: TRACO_MM,
+      color: TINTA,
+    });
+  }
+  return out;
+}
+
+/** Prepara a cena vetorial (Wasm quando carregado; senão TS). `forcarTs` ignora o Wasm (usado pelos testes de paridade). */
+export function prepararCenaVetorial(vetores: VetoresDaCena, forcarTs = false): CenaVetorial | null {
   if (vetores.box.isEmpty() || vetores.triangleIndices.length === 0 || vetores.edges.length === 0) return null;
+
+  if (!forcarTs && vista3dWasmCarregado()) {
+    const criado = criarCenaVista3dWasm(vetores.trianglePositions, vetores.triangleIndices, vetores.edges);
+    if (criado) {
+      estatisticas.arestasEntrada = criado.stats.arestasEntrada;
+      estatisticas.arestasSaida = criado.stats.arestasSaida;
+      estatisticas.triangulos = criado.stats.triangulos;
+      estatisticas.bytesTriangulos = vetores.trianglePositions.byteLength;
+      estatisticas.bytesIndices = vetores.triangleIndices.byteLength;
+      estatisticas.bytesArestas = criado.stats.arestasSaida * 24;
+      const cena: CenaVetorial = {
+        trianglePositions: new Float32Array(0),
+        triangleIndices: new Uint32Array(0),
+        edges: new Float32Array(0),
+        box: vetores.box.clone(),
+        bvh: null,
+        wasmHandle: criado.handle,
+      };
+      liberarHandleWasm.register(cena, criado.handle, cena);
+      return cena;
+    }
+  }
+
   const entrada = vetores.edges;
   const segmentos = Math.floor(entrada.length / 6);
   let capacidade = 8;
@@ -124,7 +181,15 @@ function prepararCena(vetores: VetoresDaCena): CenaVetorial | null {
   estatisticas.bytesIndices = vetores.triangleIndices.byteLength;
   estatisticas.bytesArestas = arestas.byteLength;
   const bvh = buildTriBvh(vetores.trianglePositions, vetores.triangleIndices);
-  return { trianglePositions: vetores.trianglePositions, triangleIndices: vetores.triangleIndices, edges: arestas, box: vetores.box, bvh };
+  return { trianglePositions: vetores.trianglePositions, triangleIndices: vetores.triangleIndices, edges: arestas, box: vetores.box, bvh, wasmHandle: 0 };
+}
+
+/** Libera imediatamente o handle Wasm associado a uma cena vetorial (quando descartada). */
+export function liberarCenaVetorial(cena: CenaVetorial | null): void {
+  if (!cena || cena.wasmHandle === 0) return;
+  liberarHandleWasm.unregister(cena);
+  destruirCenaVista3dWasm(cena.wasmHandle);
+  cena.wasmHandle = 0;
 }
 
 /** Categorias que ficam fora do isométrico de instalações (o edifício como contexto não esconde os tubos). */
@@ -142,7 +207,7 @@ function temInstalacoes(p: Project): boolean {
 }
 
 /** A vista está numa prancha hidrossanitária (pela disciplina da prancha ou por uma planta dessa disciplina nela)? */
-function emPranchaHidrossanitaria(p: Project, viewportId: Id): boolean {
+export function emPranchaHidrossanitaria(p: Project, viewportId: Id): boolean {
   const s = projectSheets(p).find((x) => x.viewports.some((v) => v.id === viewportId));
   if (!s) return false;
   if (/hidr|sanit|plumb|fontan/i.test(s.discipline ?? '')) return true;
@@ -150,7 +215,7 @@ function emPranchaHidrossanitaria(p: Project, viewportId: Id): boolean {
 }
 
 /** Monta uma cena própria (sem provedor) e devolve só a geometria vetorial. */
-function construirVetores(p: Project, isometrico: boolean): VetoresDaCena | null {
+export function construirVetoresVista3d(p: Project, isometrico = false): VetoresDaCena | null {
   const vista = view3dOf(p);
   // Isométrico das instalações: na prancha hidrossanitária, com tubos/aparelhos no projeto, a vista mostra a rede em primeiro plano; o edifício
   // (paredes, pisos, lajes, esquadrias) sai da frente para não esconder a tubulação atrás das paredes.
@@ -160,7 +225,7 @@ function construirVetores(p: Project, isometrico: boolean): VetoresDaCena | null
     for (const cat of CATEGORIAS_DO_EDIFICIO) overrides[cat] = { ...overrides[cat], visible: false };
   }
   const projetoDeLinhas: Project = { ...p, view3d: { ...vista, style: 'hiddenLine', edges: true, overrides } };
-  const cena = new ModelScene();
+  const cena = new ModelScene({ semVegetacao: true });
   try {
     cena.update(projetoDeLinhas, p.levels.map((l) => resolveLevel(projetoDeLinhas, l.id)), { dark: false, edges: true, shadows: false });
     return cena.exportarVetores();
@@ -171,8 +236,9 @@ function construirVetores(p: Project, isometrico: boolean): VetoresDaCena | null
 
 function cenaDe(p: Project, isometrico: boolean): CenaVetorial | null {
   if (ultimaCena?.projeto.deref() === p && ultimaCena.isometrico === isometrico) return ultimaCena.cena;
-  const out = prepararCena(
-    construirVetores(p, isometrico) ?? { trianglePositions: new Float32Array(), triangleIndices: new Uint32Array(), edges: new Float32Array(), box: new THREE.Box3() },
+  if (ultimaCena?.cena) liberarCenaVetorial(ultimaCena.cena);
+  const out = prepararCenaVetorial(
+    construirVetoresVista3d(p, isometrico) ?? { trianglePositions: new Float32Array(), triangleIndices: new Uint32Array(), edges: new Float32Array(), box: new THREE.Box3() },
   );
   estatisticas.construcoes++;
   const ref = new WeakRef(p);
@@ -237,6 +303,36 @@ function enquadrarNoQuadro(orb: OrbitCamera, box: THREE.Box3, folga = 0.92): voi
   }
 }
 
+/** Calcula os parâmetros planos da câmera/viewport para o kernel Rust. */
+export function parametrosDaCameraVista3d(p: Project, vp: SheetViewport, box: THREE.Box3): ParamsVista3dWasm {
+  const orb = cameraDe(p, vp, box);
+  // Mesmo enquadramento do caminho TS: sem isto o kernel recortaria a vista que o TS mostra inteira.
+  enquadrarNoQuadro(orb, box);
+  const camera = orb.camera;
+  camera.updateMatrixWorld(true);
+  camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+  const viewProj = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  const perspectiva = camera instanceof THREE.PerspectiveCamera;
+  const diag = box.getSize(new THREE.Vector3()).length();
+  const dirCamera = new THREE.Vector3();
+  camera.getWorldDirection(dirCamera);
+  const dirParaCamera = dirCamera.clone().negate();
+  return {
+    viewProj: viewProj.elements,
+    view: camera.matrixWorldInverse.elements,
+    camPos: [camera.position.x, camera.position.y, camera.position.z],
+    dirParaCam: [dirParaCamera.x, dirParaCamera.y, dirParaCamera.z],
+    perspectiva,
+    epsPerto: camera.near * 1.02,
+    bias: Math.max(0.002, diag * 1e-5),
+    raioMax: diag * 3 + 10,
+    vpX: vp.at.x,
+    vpY: vp.at.y,
+    vpW: vp.size.w,
+    vpH: vp.size.h,
+  };
+}
+
 /** Ponto do mundo em mm de papel (y para cima no papel). */
 function paraPapel(
   p: THREE.Vector3,
@@ -279,15 +375,14 @@ function recortaSegmento(
   };
 }
 
-/**
- * Partes da vista 3D para a prancha: caminhos vetoriais em mm de papel, já recortados ao quadro. Sem modelo, devolve
- * vazio (a moldura e a legenda continuam sendo do compositor da prancha).
- */
-export function vista3dParts(p: Project, vp: SheetViewport): ViewportParts {
-  const out = emptyParts();
-  if (vp.view.kind !== '3d') return out;
-  const cena = cenaDe(p, emPranchaHidrossanitaria(p, vp.id));
-  if (!cena) return out;
+/** Calcula os segmentos visíveis planos `[x0, y0, x1, y1, ...]` a partir de uma cena preparada (Wasm ou TS). */
+export function segmentosDeCenaVista3d(cena: CenaVetorial, p: Project, vp: SheetViewport): Float32Array {
+  if (cena.wasmHandle !== 0) {
+    const res = linhasOcultasVista3dWasm(cena.wasmHandle, parametrosDaCameraVista3d(p, vp, cena.box));
+    if (res !== null) return res;
+  }
+  if (!cena.bvh) return new Float32Array(0);
+  const bvh = cena.bvh;
   const orb = cameraDe(p, vp, cena.box);
   enquadrarNoQuadro(orb, cena.box);
   const camera = orb.camera;
@@ -296,14 +391,12 @@ export function vista3dParts(p: Project, vp: SheetViewport): ViewportParts {
   const viewProj = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
 
   const perspectiva = camera instanceof THREE.PerspectiveCamera;
-  const near = camera.near;
-  const epsPerto = near * 1.02;
+  const epsPerto = camera.near * 1.02;
   const view = camera.matrixWorldInverse;
   const diag = cena.box.getSize(new THREE.Vector3()).length();
   const bias = Math.max(0.002, diag * 1e-5);
   const raioMax = diag * 3 + 10;
 
-  // Direções do teste de visibilidade: perspectiva = do ponto para a câmera; ortogonal = -frente da câmera.
   const dirCamera = new THREE.Vector3();
   camera.getWorldDirection(dirCamera);
   const dirParaCamera = dirCamera.clone().negate();
@@ -311,21 +404,22 @@ export function vista3dParts(p: Project, vp: SheetViewport): ViewportParts {
   const raio = new THREE.Ray();
   const dir = new THREE.Vector3();
 
-  const visivel3D = (p: THREE.Vector3): boolean => {
+  const visivel3D = (pt: THREE.Vector3): boolean => {
     if (perspectiva) {
-      dir.copy(camPos).sub(p);
+      dir.copy(camPos).sub(pt);
       const dist = dir.length();
       if (dist <= bias * 2) return false;
       dir.multiplyScalar(1 / dist);
-      raio.origin.copy(p).addScaledVector(dir, bias);
+      raio.origin.copy(pt).addScaledVector(dir, bias);
       raio.direction.copy(dir);
-      return raycastTriBvh(cena.bvh, raio, Math.max(0, dist - 2 * bias), THREE.DoubleSide) === null;
+      return raycastTriBvh(bvh, raio, Math.max(0, dist - 2 * bias), THREE.DoubleSide) === null;
     }
-    raio.origin.copy(p).addScaledVector(dirParaCamera, bias);
+    raio.origin.copy(pt).addScaledVector(dirParaCamera, bias);
     raio.direction.copy(dirParaCamera);
-    return raycastTriBvh(cena.bvh, raio, raioMax, THREE.DoubleSide) === null;
+    return raycastTriBvh(bvh, raio, raioMax, THREE.DoubleSide) === null;
   };
 
+  const out: number[] = [];
   const a = new THREE.Vector3();
   const b = new THREE.Vector3();
   const q = new THREE.Vector3();
@@ -340,18 +434,13 @@ export function vista3dParts(p: Project, vp: SheetViewport): ViewportParts {
   for (let i = 0; i + 5 < edges.length; i += 6) {
     a.set(edges[i]!, edges[i + 1]!, edges[i + 2]!);
     b.set(edges[i + 3]!, edges[i + 4]!, edges[i + 5]!);
-    // Corta o segmento no plano próximo (atrás da câmera não projeta).
     vv.copy(a).applyMatrix4(view);
     const da = -vv.z;
     vv.copy(b).applyMatrix4(view);
     const db = -vv.z;
     if (da < epsPerto && db < epsPerto) continue;
-    if (da < epsPerto) {
-      a.lerp(b, (epsPerto - da) / (db - da));
-    } else if (db < epsPerto) {
-      const s = (epsPerto - da) / (db - da);
-      b.lerp(a, 1 - s);
-    }
+    if (da < epsPerto) a.lerp(b, (epsPerto - da) / (db - da));
+    else if (db < epsPerto) b.lerp(a, 1 - (epsPerto - da) / (db - da));
     paraPapel(a, viewProj, vp, clip4, pa);
     paraPapel(b, viewProj, vp, clip4, pb);
     if (!Number.isFinite(pa.x) || !Number.isFinite(pb.x)) continue;
@@ -365,12 +454,9 @@ export function vista3dParts(p: Project, vp: SheetViewport): ViewportParts {
       return visivel3D(q);
     };
     const emitir = (r0: { x: number; y: number }, r1: { x: number; y: number }): void => {
-      if (Math.hypot(r1.x - r0.x, r1.y - r0.y) > 0.01) {
-        out.paths.push({ pts: [{ x: r0.x, y: r0.y }, { x: r1.x, y: r1.y }], closed: false, widthMm: TRACO_MM, color: TINTA });
-      }
+      if (Math.hypot(r1.x - r0.x, r1.y - r0.y) > 0.01) out.push(r0.x, r0.y, r1.x, r1.y);
     };
 
-    // Pré-teste grosso: a maioria das arestas é toda visível ou toda oculta. Só as mistas pagam a amostragem fina.
     const passos = comprimentoMm > 15 ? 4 : 2;
     let todas = true;
     let nenhuma = true;
@@ -385,8 +471,6 @@ export function vista3dParts(p: Project, vp: SheetViewport): ViewportParts {
       continue;
     }
 
-    // Mistura: amostragem uniforme no papel e união das corridas visíveis. Um único ponto oculto entre dois visíveis é
-    // ruído do teste, não buraco; uma ponte de 2 pontos já é oclusão de verdade.
     const n = Math.max(1, Math.min(2048, Math.ceil(comprimentoMm / PASSO_MM)));
     const vis: boolean[] = [];
     for (let k = 0; k <= n; k++) vis.push(visivelEm(k / n));
@@ -399,7 +483,7 @@ export function vista3dParts(p: Project, vp: SheetViewport): ViewportParts {
       let fim = k;
       while (fim + 1 <= n) {
         if (vis[fim + 1]) fim++;
-        else if (fim + 2 <= n && vis[fim + 2]) fim += 2; // ponte de um ponto
+        else if (fim + 2 <= n && vis[fim + 2]) fim += 2;
         else break;
       }
       q.lerpVectors(a, b, k / n);
@@ -411,5 +495,27 @@ export function vista3dParts(p: Project, vp: SheetViewport): ViewportParts {
       k = fim + 1;
     }
   }
-  return out;
+  return Float32Array.from(out);
+}
+
+/** Calcula os segmentos a partir de vetores brutos (útil no worker e nos testes de paridade). */
+export function vista3dPartsDeVetores(vetores: VetoresDaCena, p: Project, vp: SheetViewport, forcarTs = false): ViewportParts {
+  const cena = prepararCenaVetorial(vetores, forcarTs);
+  if (!cena) return emptyParts();
+  try {
+    return segmentosParaParts(segmentosDeCenaVista3d(cena, p, vp));
+  } finally {
+    liberarCenaVetorial(cena);
+  }
+}
+
+/**
+ * Partes da vista 3D para a prancha: caminhos vetoriais em mm de papel, já recortados ao quadro. Sem modelo, devolve
+ * vazio (a moldura e a legenda continuam sendo do compositor da prancha).
+ */
+export function vista3dParts(p: Project, vp: SheetViewport): ViewportParts {
+  if (vp.view.kind !== '3d') return emptyParts();
+  const cena = cenaDe(p, emPranchaHidrossanitaria(p, vp.id));
+  if (!cena) return emptyParts();
+  return segmentosParaParts(segmentosDeCenaVista3d(cena, p, vp));
 }

@@ -1,5 +1,5 @@
 import { dimensionamentoHidraulicoDoProjeto } from '@hestia/engine';
-import { unitsOf, type Project, type SheetViewport } from '@hestia/model';
+import { isComponent, unitsOf, type Project, type SheetViewport } from '@hestia/model';
 import { fmtNumLang as fmtNum, t, type Lang } from '../i18n.ts';
 import { emptyParts, type ViewportParts } from './types.ts';
 import type { DominioHidraulico } from '@hestia/engine';
@@ -41,6 +41,18 @@ export function tabelaDimensionamentoHidraulicoPartsOf(p: Project, vp: SheetView
   const w = x1 - x0;
   const largura = Math.max(0, w);
   const resultado = dimensionamentoHidraulicoDoProjeto(p);
+  // Trechos mínimos (2 a 5 cm) são sobras de peças/derivações: somem quando estão sem alerta ou quando um trecho maior já mostra
+  // a mesma informação. A carga é acumulada no cálculo, antes deste filtro; trecho curto com alerta próprio continua na tabela.
+  const chaveDaLinha = (l: (typeof resultado.linhas)[number]): string => JSON.stringify([l.dominio, l.acumulado, l.dnAtual, l.dnCalculado, l.status]);
+  const corridas = new Set(resultado.linhas.filter((l) => l.comprimentoM >= 0.1).map(chaveDaLinha));
+  const linhas = resultado.linhas.filter((l) => l.comprimentoM >= 0.1 || (l.status !== 'ok' && !corridas.has(chaveDaLinha(l))));
+  const nomeDoTrecho = (tuboId: string, indice: number): string => {
+    const e = p.elements[tuboId];
+    const mark = isComponent(e) ? e.mark?.trim() : '';
+    if (mark) return mark;
+    if (/^cm_[a-z0-9]+$/i.test(tuboId)) return t(lang, 'rn_hidro_trecho', { n: indice });
+    return tuboId;
+  };
   const dec = unitsOf(p).decimalSymbol;
   const linha = (y: number, color = GREY): void => {
     out.paths.push({ pts: [{ x: x0, y }, { x: x1, y }], closed: false, widthMm: 0.15, color });
@@ -49,7 +61,7 @@ export function tabelaDimensionamentoHidraulicoPartsOf(p: Project, vp: SheetView
   out.texts.push({ at: { x: x0 + 1.5, y: yTop + 1.2 }, text: t(lang, 'rn_sheet_hidro_table'), sizeMm: 2.7, rotation: 0, center: false, color: INK });
   const conferirY = yBottom + 1.2;
   out.texts.push({ at: { x: x0 + 1.5, y: conferirY }, text: t(lang, 'rn_hidro_conferir'), sizeMm: 1.8, rotation: 0, center: false, color: GREY });
-  if (resultado.linhas.length === 0) {
+  if (linhas.length === 0) {
     out.texts.push({ at: { x: x0 + 1.5, y: yTop - 2.5 }, text: t(lang, 'rn_hidro_vazio'), sizeMm: 2.2, rotation: 0, center: false, color: GREY });
     return out;
   }
@@ -61,12 +73,12 @@ export function tabelaDimensionamentoHidraulicoPartsOf(p: Project, vp: SheetView
   linha(headerY - 1.8);
   const topoDasLinhas = headerY - 1.8;
   const alturaDisponivel = topoDasLinhas - conferirY - 2;
-  const rowH = Math.max(2.4, Math.min(4.2, alturaDisponivel / Math.max(1, resultado.linhas.length)));
+  const rowH = Math.max(2.4, Math.min(4.2, alturaDisponivel / Math.max(1, linhas.length)));
   const maxLinhas = Math.max(1, Math.floor(alturaDisponivel / rowH));
-  resultado.linhas.slice(0, maxLinhas).forEach((l, i) => {
+  linhas.slice(0, maxLinhas).forEach((l, i) => {
     const y = topoDasLinhas - rowH * (i + 0.7);
     const valores: Record<string, string> = {
-      trecho: l.tuboId,
+      trecho: nomeDoTrecho(l.tuboId, i + 1),
       sistema: nomeDoDominio(l.dominio, lang),
       comp: fmtNum(l.comprimentoM, 2, dec),
       carga: fmtNum(l.acumulado, l.dominio === 'esgoto' ? 0 : 1, dec),

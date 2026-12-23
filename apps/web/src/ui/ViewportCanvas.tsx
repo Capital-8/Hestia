@@ -198,8 +198,10 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   const cpuRef = useRef<HTMLCanvasElement | null>(null);
   const pickGpu = useRef<PickGpu3d | null>(null);
   const pickSize = useRef({ w: 0, h: 0 });
-  const plan = useRef(new PlanScene());
-  const model = useRef(new ModelScene());
+  const plan = useRef<PlanScene>(null!);
+  if (plan.current === null) plan.current = new PlanScene();
+  const model = useRef<ModelScene>(null!);
+  if (model.current === null) model.current = new ModelScene();
   model.current.texturas = texturas3d;
   const gizmoComp = useRef<GizmoComponente3D | null>(null);
   const previaBlocoRef = useRef<PreviaComponente3D | null>(null);
@@ -504,6 +506,8 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     if (montagem.current.montados === 0) {
       shadersAquecidos.current = false;
       shadersAgendados.current = false;
+      // Posiciona a câmera antes do 1º pavimento para evitar rebuild de LOD após o `fit()` final.
+      if (!st.seen3d && !view3dViewIdAtivo(st)) m.enquadrarProjeto(p);
     }
     // Gancho de depuração (`?debug=1`): o e2e de perf espera `montados` chegar ao total de níveis. O autopreparo do
     // bench (`?bench=orbit`, WP-A0) observa o mesmo gancho para saber a hora de soltar os 300 quadros.

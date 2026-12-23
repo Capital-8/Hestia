@@ -142,7 +142,14 @@ export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: La
   // Disciplinas não se misturam na prancha: a elétrica não mostra placas/extintores do preventivo e o preventivo (e o
   // plano de emergência) não mostra a rede elétrica.
   const ocultosDisciplina = new Set<Id>();
-  if (plano.discipline === 'eletrico' || plano.discipline === 'preventivo') {
+  if (plano.discipline === 'arquitetura') {
+    // A planta de arquitetura não desenha itens de outras disciplinas (luminárias, pontos, louças e equipamentos).
+    for (const e of Object.values(p.elements)) {
+      if (!isComponent(e)) continue;
+      const d = disciplineOfElement(e, p);
+      if (d !== 'arquitetura' && d !== 'geral') ocultosDisciplina.add(e.id);
+    }
+  } else if (plano.discipline === 'eletrico' || plano.discipline === 'preventivo') {
     for (const e of Object.values(p.elements)) {
       if (!isComponent(e)) continue;
       const d = disciplineOfElement(e, p);
@@ -364,8 +371,8 @@ export function sectionPartsOf(p: Project, sectionId: Id, vp: SheetViewport, lan
     });
     return partsOf(list, toPaper(vp, m), LIGHT);
   }
-  // O motor do corte não depende da escala: o resultado é reaproveitado entre escalas e entre chamadas.
-  const section = computeSectionCached(pp, sectionLineOf(p, view));
+  // O motor do corte não depende da escala nem de `sectionGraphics`: usa `p` para reaproveitar entre escalas e o worker.
+  const section = computeSectionCached(p, sectionLineOf(p, view));
   const m = viewMappingOf(vp, centreOf(sectionBox(section)));
   // Hide in View da vista (elemento ou categoria), como na tela; o tom `hidden` da disciplina entra por `apresentacoes`.
   const oculto = ocultosNaPrancha(p, view.hidden, () => sectionAnnotationIds(view));

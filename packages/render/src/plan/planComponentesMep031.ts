@@ -2,7 +2,7 @@ import { dominioDaFamiliaDeTubo } from '@hestia/engine';
 import { familiaDoComponente, type Component, type Project } from '@hestia/model';
 import { FONTE_ETIQUETA_MM } from './planEtiquetasMep.ts';
 import { estiloDoSistema } from './planTubo.ts';
-import { sentidoDaPrumada } from './planPrumada.ts';
+import { ehPrumadaDoComponente, sentidoDaPrumada } from './planPrumada.ts';
 export { NOME_PRUMADA } from './planPrumada.ts';
 import type { LabelOp, PlanTheme, StrokeOp } from './types.ts';
 
@@ -45,7 +45,7 @@ export function etiquetaDaConexao(p: Project, c: Component, escala: number): Lab
 
 /** Símbolo de prumada em planta: anel destacado, cruz e seta de sentido (sobe/desce); o texto sai em `rotuloDaPrumada`. */
 export function desenharSimboloPrumada(p: Project, c: Component, theme: PlanTheme, strokes: StrokeOp[], _labels: LabelOp[]): void {
-  if (!c.familyId.startsWith('fam_prumada_')) return;
+  if (!ehPrumadaDoComponente(p, c)) return;
   const dn = typeof c.values?.DN === 'number' ? c.values.DN : Number((c.typeId ?? '').replace(/^dn/, '')) || 0;
   const dominio = dominioDoComponente(p, c);
   const cor = estiloDoSistema(dominio).color ?? theme.inkSoft;

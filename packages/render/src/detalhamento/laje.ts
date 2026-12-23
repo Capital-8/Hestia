@@ -17,6 +17,7 @@ import type { DesenhoDetalhe, DetalheElemento, OpcoesDetalhe } from './tipos.ts'
 import { direcaoDoGrupo, malhasPorDirecao } from './sapataContexto.ts';
 import { opcoesComEscalasDaPeca } from './escalasDetalhamento.ts';
 import { marcaDeTitulo } from './iguais.ts';
+import { apoiosDaLaje, desenharPecasDeApoio, rotularApoios } from './lajeApoios.ts';
 
 const E = ESTILO_DESENHO_DETALHAMENTO;
 
@@ -130,13 +131,17 @@ const faceDe = (g: GrupoBarras): 'sup' | 'inf' => {
  * barras), com a quantidade, o espaçamento e a faixa coberta cotada, a laje em círculo e a seta da direção principal.
  * Os textos escolhem lugar livre e nunca se sobrepõem.
  */
-function desenharPlanta(c: ContextoLaje, face: 'sup' | 'inf', dir: 'u' | 'v'): DesenhoDetalhe | null {
+function desenharPlanta(project: Project, c: ContextoLaje, face: 'sup' | 'inf', dir: 'u' | 'v'): DesenhoDetalhe | null {
   const { lang, perfil } = c.base;
   const grupos = malhasPorDirecao(c.base.grupos).filter((g) => faceDe(g) === face && direcaoDoGrupo(g) === dir);
   if (grupos.length === 0) return null;
   const p = new Pincel(c.escalaPlanta, perfil);
   p.preencher(c.contorno, p.paleta.concreto);
   p.linha('contorno-concreto', c.contorno, { closed: true });
+  const apoios = apoiosDaLaje(project, c.slab);
+  const xsCont = c.contorno.map((q) => q.x);
+  const ysCont = c.contorno.map((q) => q.y);
+  const apoiosDesenhados = apoios.length ? desenharPecasDeApoio(p, apoios, c.local, { x0: Math.min(...xsCont) - 0.6, y0: Math.min(...ysCont) - 0.6, x1: Math.max(...xsCont) + 0.6, y1: Math.max(...ysCont) + 0.6 }) : [];
   const W = c.larguraU;
   const H = c.larguraV;
   const cruz = dir === 'u' ? 'v' : 'u';
@@ -253,6 +258,7 @@ function desenharPlanta(c: ContextoLaje, face: 'sup' | 'inf', dir: 'u' | 'v'): D
       if (!p.colideTexto(caixaDoTexto(p, at, ptxt, { fontMm: pequeno }))) p.texto(at, ptxt, { fontMm: pequeno });
     }
   }
+  if (apoiosDesenhados.length) rotularApoios(p, apoiosDesenhados, { fontMm: pequeno });
   // Laje em círculo com a marca e a espessura, e a seta da direção da armadura, fora dos textos e das barras.
   const rc = p.m(8);
   const meiaSeta = rc + p.m(15);
@@ -367,6 +373,7 @@ function apoiosPossiveis(project: Project, slab: Slab): unknown[] {
       return perto(Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y));
     }
     if (e.kind === 'beam') return perto(e.a.x, e.a.y, e.b.x, e.b.y);
+    if (e.kind === 'column') return perto(e.at.x, e.at.y, e.at.x, e.at.y);
     return false;
   });
   porId.set(slab.id, lista);
@@ -385,13 +392,13 @@ export function detalharLaje(project: Project, lajeId: string, opcoes: OpcoesDet
   opcoes = opcoesComEscalasDaPeca(project, lajeId, opcoes);
   const tipo = project.slabTypes[slab.typeId];
   const armadura = gerarArmaduraEstrutural(project, slab);
-  return comCache(slab, chaveOpcoes(opcoes, project), [slab, tipo, armadura, project.levels, ...apoiosPossiveis(project, slab), project.slabTypes, project.beamTypes], () => {
+  return comCache(slab, chaveOpcoes(opcoes, project), [slab, tipo, armadura, project.levels, ...apoiosPossiveis(project, slab), project.slabTypes, project.beamTypes, project.columnTypes], () => {
     const c = montarContextoLaje(project, lajeId, opcoes);
     if (!c) return { elementoId: lajeId, marca: '', desenhos: [], avisos: ['nao-e-laje'] };
     if (c.base.avisos.includes('sem-armadura')) return { elementoId: lajeId, marca: c.base.marca, desenhos: [], avisos: c.base.avisos };
     const principais: DesenhoDetalhe[] = [];
     for (const face of ['inf', 'sup'] as const) for (const dir of ['u', 'v'] as const) {
-      const d = desenharPlanta(c, face, dir);
+      const d = desenharPlanta(project, c, face, dir);
       if (d) principais.push(d);
     }
     const apoio: DesenhoDetalhe[] = [desenharCorte(c, 'u'), desenharCorte(c, 'v')];

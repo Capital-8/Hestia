@@ -62,6 +62,20 @@ function linhaDoCircuito(c: CircuitoDoDiagramaUnifilar, lang: Lang, dec: ',' | '
   return [primeira + notas, `${disjuntorA} · ${secao} · ${tensao}`];
 }
 
+/** Símbolo de terra: três traços horizontais paralelos, de cima para baixo cada vez menores. */
+function terra(out: ViewportParts, x: number, y: number, em: number): void {
+  linha(out, [{ x: x - em * 1.2, y }, { x: x + em * 1.2, y }], 0.3, INK);
+  linha(out, [{ x: x - em * 0.78, y: y - em * 0.32 }, { x: x + em * 0.78, y: y - em * 0.32 }], 0.3, INK);
+  linha(out, [{ x: x - em * 0.36, y: y - em * 0.64 }, { x: x + em * 0.36, y: y - em * 0.64 }], 0.3, INK);
+}
+
+function rotuloComGrandeza(base: string, correnteA: number | null, extra: { valor: number; unidade: string; casas: number } | null, dec: ',' | '.'): string {
+  let texto = base;
+  if (correnteA !== null) texto += ` ${fmtNum(correnteA, 0, dec)} A`;
+  if (extra !== null) texto += ` · ${fmtNum(extra.valor, extra.casas, dec)} ${extra.unidade}`;
+  return texto;
+}
+
 /**
  * Diagrama unifilar de um quadro desenhado na caixa da vista, em mm de papel. Sem circuito: o aviso no centro. Quadro
  * inexistente não quebra a prancha: o nome vem do quadro de cargas como "Quadro inexistente" e a vista fica vazia.
@@ -76,16 +90,18 @@ export function unifilarPartsOf(p: Project, vp: SheetViewport, lang: Lang = 'pt'
   const y1 = vp.at.y + vp.size.h - 4;
   const largura = Math.max(1, x1 - x0);
   const altura = Math.max(1, y1 - y0);
-  const em = clamp(Math.min(largura / 58, altura / 36), 1.35, 2.6);
+  const em = clamp(Math.min(largura / 44, altura / 28), 1.35, 3.4);
   const dec = unitsOf(p).decimalSymbol;
 
   const titulo = diagrama.quadroId === null ? t(lang, 'rn_unif_no_panel') : diagrama.nome;
-  texto(out, x0, y1 - em * 0.6, trunc(titulo, Math.floor(largura / (0.56 * em * 1.35))), em * 1.35);
+  const tamTitulo = em * 1.25;
+  texto(out, x0, y1 - tamTitulo * 1.08, trunc(titulo, Math.floor(largura / (0.56 * tamTitulo))), tamTitulo);
   const subtitulo = [
     ...(diagrama.alimentacao.tensoesV.length ? [`${diagrama.alimentacao.tensoesV.map((v) => fmtNum(v, 0, dec)).join(' / ')} V`] : []),
     ...(diagrama.circuitos.length ? [t(lang, 'rn_unif_total', { v: fmtNum(diagrama.totalVA, 0, dec) })] : []),
   ].join(' · ');
-  if (subtitulo) texto(out, x0, y1 - em * 2.0, trunc(subtitulo, Math.floor(largura / (0.56 * em * 0.85))), em * 0.85, GREY);
+  const tamSub = em * 0.78;
+  if (subtitulo) texto(out, x0, y1 - tamSub * 2.75, trunc(subtitulo, Math.floor(largura / (0.56 * tamSub))), tamSub, GREY);
 
   if (diagrama.circuitos.length === 0) {
     texto(out, (x0 + x1) / 2, (y0 + y1) / 2, t(lang, 'rn_unif_no_circuits'), em, GREY, true);
@@ -93,78 +109,120 @@ export function unifilarPartsOf(p: Project, vp: SheetViewport, lang: Lang = 'pt'
   }
 
   const busX = x0 + Math.min(em * 12, largura * 0.24);
-  const feedTop = y1 - em * 2.6;
-  const mainH = em * 2.8;
+  const feedTop = y1 - em * 2.9;
+  const mainH = em * 2.3;
   const mainW = em * 3.4;
-  const yMainTop = feedTop - em * 1.5;
+  const yMainTop = feedTop - em * 1.0;
   const yMainBottom = yMainTop - mainH;
-  // Entrada: a linha de alimentação desce até o barramento passando pelo disjuntor geral e, se houver, por DR e DPS.
-  const entradaBottom = yMainBottom;
-  texto(out, busX + mainW / 2 + em * 0.6, feedTop - em * 0.2, t(lang, 'rn_unif_feed'), em * 0.85, GREY);
+  const secao = diagrama.alimentacao.secaoMm2;
+  const rotuloAlimentacao = secao === null
+    ? t(lang, 'rn_unif_feed')
+    // units-ok: seção do condutor em mm² (grandeza do projeto, não formatação livre)
+    : `${t(lang, 'rn_unif_feed')} ${fmtNum(secao, Number.isInteger(secao) ? 0 : 1, dec)} mm²`;
+  const tamAlim = em * 0.78;
+  texto(out, busX + mainW / 2 + em * 0.6, feedTop - tamAlim * 0.25, trunc(rotuloAlimentacao, Math.max(4, Math.floor((x1 - (busX + mainW / 2 + em * 0.6)) / (0.56 * tamAlim)))), tamAlim, GREY);
   disjuntor(out, busX - mainW / 2, yMainBottom, mainW, mainH);
   const geral = diagrama.alimentacao.disjuntorGeralA;
+  const tamGeral = em * 0.8;
   texto(
     out,
     busX + mainW / 2 + em * 0.6,
     yMainBottom + mainH * 0.35,
     geral === null ? t(lang, 'rn_unif_general_none') : t(lang, 'rn_unif_general', { a: fmtNum(geral, 0, dec) }),
-    em * 0.85,
+    tamGeral,
   );
 
-  let yProtecao = entradaBottom;
-  const protecao = (rotulo: string): void => {
-    const h = em * 2.2;
+  let yProtecao = yMainBottom;
+  if (diagrama.alimentacao.dr) {
+    const h = em * 2.0;
     const w = em * 4.2;
-    const y = yProtecao - em * 0.5 - h;
+    const y = yProtecao - em * 0.85 - h;
     disjuntor(out, busX - w / 2, y, w, h);
-    texto(out, busX + w / 2 + em * 0.6, y + h * 0.3, rotulo, em * 0.8, GREY);
+    const sensibilidade = diagrama.alimentacao.drSensibilidadeMa;
+    const casasSens = sensibilidade !== null && Math.abs(sensibilidade - Math.round(sensibilidade)) > 1e-9 ? 2 : 0;
+    const rotulo = rotuloComGrandeza(
+      t(lang, 'rn_unif_dr'),
+      diagrama.alimentacao.drCorrenteA,
+      sensibilidade === null ? null : { valor: sensibilidade, unidade: 'mA', casas: casasSens },
+      dec,
+    );
+    const tamDr = em * 0.78;
+    texto(out, busX + w / 2 + em * 0.6, y + h * 0.32, trunc(rotulo, Math.max(4, Math.floor((x1 - (busX + w / 2 + em * 0.6)) / (0.56 * tamDr)))), tamDr, GREY);
     yProtecao = y;
-  };
-  if (diagrama.alimentacao.dr) protecao(t(lang, 'rn_unif_dr'));
-  if (diagrama.alimentacao.dps) protecao(t(lang, 'rn_unif_dps'));
+  }
 
-  const busTop = yProtecao - em * 1.5;
-  const rowTop = busTop - em * 1.4;
-  const rowBottom = y0 + em * 4.2;
+  const busTop = yProtecao - em * 1.0;
+  const rowTop = busTop - em * 1.25;
+  const rowBottom = y0 + em * 4.4;
   const n = diagrama.circuitos.length;
-  const passo = Math.min(em * 7.5, Math.max(0, (rowTop - rowBottom) / n));
+  const passo = Math.max(0, (rowTop - rowBottom) / n);
   const primeiroY = rowTop - passo / 2;
   const ultimoY = primeiroY - passo * (n - 1);
-  const busBottom = ultimoY - Math.max(passo / 2, em * 1.2);
+  const busBottom = Math.max(rowBottom, ultimoY - passo / 2);
   linha(out, [{ x: busX, y: feedTop }, { x: busX, y: busBottom }], 1.1, INK);
 
-  const compacto = passo < em * 3.6;
+  // O protetor de surto é uma derivação em paralelo do barramento para a terra, no ponto depois do diferencial.
+  if (diagrama.alimentacao.dps) {
+    const xDps = Math.max(x0 + em * 3.6, busX - em * 6.5);
+    const wDps = em * 3.6;
+    const hDps = em * 2.0;
+    const yRamal = busTop - em * 0.35;
+    const yBoxTop = yRamal - em * 0.9;
+    const yBoxBottom = yBoxTop - hDps;
+    const yTerra = yBoxBottom - em * 0.95;
+    linha(out, [{ x: busX, y: yRamal }, { x: xDps, y: yRamal }, { x: xDps, y: yBoxTop }], 0.25, INK);
+    disjuntor(out, xDps - wDps / 2, yBoxBottom, wDps, hDps);
+    linha(out, [{ x: xDps, y: yBoxBottom }, { x: xDps, y: yTerra }], 0.25, INK);
+    terra(out, xDps, yTerra, em);
+    const capacidade = diagrama.alimentacao.dpsCapacidadeInterrupcaoKa;
+    const casasCap = capacidade !== null && Math.abs(capacidade - Math.round(capacidade)) > 1e-9 ? 1 : 0;
+    const rotulo = rotuloComGrandeza(
+      t(lang, 'rn_unif_dps'),
+      diagrama.alimentacao.dpsCorrenteA,
+      capacidade === null ? null : { valor: capacidade, unidade: 'kA', casas: casasCap },
+      dec,
+    );
+    const tamDps = em * 0.62;
+    const espacoCentro = Math.max(1, Math.min(xDps - x0, busX - xDps));
+    const maxChars = Math.max(4, Math.floor((2 * espacoCentro) / (0.56 * tamDps)));
+    texto(out, xDps, yTerra - tamDps * 1.5, trunc(rotulo, maxChars), tamDps, GREY, true);
+    texto(out, xDps + em * 1.15, yTerra + tamDps * 0.15, t(lang, 'rn_unif_ground'), em * 0.62, LIGHT);
+  }
+
+  const compacto = passo < em * 3.2;
   diagrama.circuitos.forEach((c, i) => {
     const y = primeiroY - passo * i;
-    const bw = em * 3.2;
-    const bh = clamp(passo * 0.62, em * 1.4, em * 2.2);
-    const xb = busX + em * 3.4;
+    const bw = em * 3.1;
+    const bh = clamp(passo * 0.55, em * 1.2, em * 2.0);
+    const xb = busX + em * 3.2;
     linha(out, [{ x: busX, y }, { x: xb, y }], 0.25, INK);
     disjuntor(out, xb, y - bh / 2, bw, bh);
-    const xt = xb + bw + em * 1.1;
-    const sw = em * 1.1;
+    const xt = xb + bw + em * 1.0;
+    const sw = em * 1.0;
     out.fills.push({ polygons: [[rectPts(xt, y - sw / 2, xt + sw, y + sw / 2)]], color: c.cor });
     const xTexto = xt + sw + em * 0.6;
     const linhas = linhaDoCircuito(c, lang, dec, compacto);
     const linha1 = linhas[0] ?? '';
     const linha2 = linhas[1] ?? '';
-    const tam1 = em * 0.9;
+    const tam1 = em * 0.86;
     // units-ok: seção do condutor em mm²; a largura em caracteres usa a mesma métrica do texto da prancha
     const maxChars = Math.max(6, Math.floor((x1 - xTexto) / (0.56 * tam1)));
-    texto(out, xTexto, y + (compacto ? tam1 * 0.1 : tam1 * 0.6), trunc(linha1, maxChars), tam1);
+    texto(out, xTexto, y + (compacto ? tam1 * 0.1 : tam1 * 0.55), trunc(linha1, maxChars), tam1);
     if (!compacto) {
-      const tam2 = em * 0.78;
-      texto(out, xTexto, y - em * 0.75, trunc(linha2, Math.max(6, Math.floor((x1 - xTexto) / (0.56 * tam2)))), tam2, GREY);
+      const tam2 = em * 0.74;
+      texto(out, xTexto, y - em * 0.72, trunc(linha2, Math.max(6, Math.floor((x1 - xTexto) / (0.56 * tam2)))), tam2, GREY);
     }
   });
 
-  texto(out, x0, y0 + em * 1.9, t(lang, 'rn_unif_total', { v: fmtNum(diagrama.totalVA, 0, dec) }), em * 0.85, INK);
+  const tamTotal = em * 0.82;
+  texto(out, x0, y0 + tamTotal * 2.25, t(lang, 'rn_unif_total', { v: fmtNum(diagrama.totalVA, 0, dec) }), tamTotal, INK);
+  const tamAviso = em * 0.66;
   texto(
     out,
     x0,
-    y0 + em * 0.8,
-    trunc(t(lang, 'rn_unif_warning'), Math.floor(largura / (0.56 * em * 0.68))),
-    em * 0.68,
+    y0 + tamAviso * 1.25,
+    trunc(t(lang, 'rn_unif_warning'), Math.floor(largura / (0.56 * tamAviso))),
+    tamAviso,
     LIGHT,
   );
   return out;
