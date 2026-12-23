@@ -1,7 +1,7 @@
 import { sectionLineOf, sheetDimsMm, sheetOf, viewportClipped, type Id, type Project, type SheetViewport } from '@hestia/model';
 import { furnitureParts } from './frame.ts';
 import { modelSig } from './cache.ts';
-import { cachedViewportParts, semearSectionCache, temSectionCached } from './partsCache.ts';
+import { cachedViewportParts, cacheable, semearSectionCache, temSectionCached, temViewportPartsCached } from './partsCache.ts';
 import { areaTablePartsOf, areaPlanPartsOf, planPartsOf, sectionPartsOf } from './viewports.ts';
 import { mepSheetPartsOf } from './mepTables.ts';
 import { tabelaDimensionamentoHidraulicoPartsOf } from './dimensionamentoHidraulico.ts';
@@ -15,14 +15,14 @@ import { freeImageParts, freeTextParts } from './freeItems.ts';
 import { scheduleTablePartsOf } from './scheduleTables.ts';
 import { armaduraDetailPartsOf } from './armaduraDetail.ts';
 import { sheetListPartsOf } from './sheetList.ts';
-import { prepararKernelEmNode, type SectionResult } from '@hestia/engine';
+import { prepararKernelEmNode, type ResolvedLevel, type SectionResult } from '@hestia/engine';
 import { type SheetDrawList, type SheetPoint, type SheetRect, type ViewportParts } from './types.ts';
 import type { Lang } from '../i18n.ts';
 
-function partsOfViewport(p: Project, v: SheetViewport, lang: Lang): ViewportParts {
+function partsOfViewport(p: Project, v: SheetViewport, lang: Lang, resolvedNivel?: ResolvedLevel): ViewportParts {
   switch (v.view.kind) {
     case 'plan':
-      return planPartsOf(p, v.view.levelId, v, lang, v.view.planId);
+      return planPartsOf(p, v.view.levelId, v, lang, v.view.planId, undefined, resolvedNivel);
     case 'areaPlan':
       return areaPlanPartsOf(p, v.view.planId, v, lang);
     case 'areaTable':
@@ -98,6 +98,10 @@ export interface BuildSheetLayersOpcoes {
   resolverVista3d?: (v: SheetViewport) => ViewportParts | null;
   /** Se fornecido, fornece cortes/elevações já calculados em 2º plano (`null` enquanto calcula; `undefined` usa cálculo síncrono). */
   resolverSecao?: (sectionId: Id) => SectionResult | null | undefined;
+  /** Se fornecido, fornece níveis já resolvidos para vistas de planta (`null` enquanto calcula; `undefined` usa cálculo síncrono). */
+  resolverNivel?: (levelId: Id) => ResolvedLevel | null | undefined;
+  /** Máximo de vistas não cacheadas calculadas nesta chamada (permite montagem progressiva 1 por quadro). */
+  limiteNovasVistas?: number;
 }
 
 /** Camadas da prancha para a tela (usa e alimenta o cache; mover uma vista não recalcula nenhum desenho). */
@@ -107,27 +111,39 @@ export function buildSheetLayers(p: Project, sheetId: Id, lang: Lang = 'pt', opc
   if (!s) return null;
   const d = sheetDimsMm(s);
   const sig = modelSig(p);
+  const limite = opcoes?.limiteNovasVistas;
+  let novas = 0;
+  const vazia = (v: SheetViewport): SheetLayer => ({ id: v.id, clip: clipOf(v), parts: { fills: [], paths: [], texts: [] }, shift: { x: 0, y: 0 } });
   const layers = s.viewports.map((vRaw): SheetLayer => {
     const v = vRaw.estiloDetalhamento === undefined && s.estiloDetalhamento !== undefined ? { ...vRaw, estiloDetalhamento: s.estiloDetalhamento } : vRaw;
     if (v.view.kind === '3d' && opcoes?.resolverVista3d) {
       const resolvida = opcoes.resolverVista3d(v);
       return { id: v.id, clip: clipOf(v), parts: resolvida ?? { fills: [], paths: [], texts: [] }, shift: { x: 0, y: 0 } };
     }
-    if (v.view.kind === 'section' && opcoes?.resolverSecao) {
+    const emCache = cacheable(v.view) && temViewportPartsCached(p, v, lang, sig);
+    if (!emCache && limite !== undefined && cacheable(v.view) && novas >= limite) {
+      return vazia(v);
+    }
+    let resolvedNivel: ResolvedLevel | undefined;
+    if (!emCache && v.view.kind === 'plan' && opcoes?.resolverNivel) {
+      const rn = opcoes.resolverNivel(v.view.levelId);
+      if (rn === null) return vazia(v);
+      resolvedNivel = rn;
+    }
+    if (!emCache && v.view.kind === 'section' && opcoes?.resolverSecao) {
       const sectionId = v.view.sectionId;
       const secView = p.views.find((x) => x.id === sectionId);
       if (secView) {
         const line = sectionLineOf(p, secView);
         if (!temSectionCached(p, line)) {
           const res = opcoes.resolverSecao(sectionId);
-          if (res === null) {
-            return { id: v.id, clip: clipOf(v), parts: { fills: [], paths: [], texts: [] }, shift: { x: 0, y: 0 } };
-          }
+          if (res === null) return vazia(v);
           if (res) semearSectionCache(p, line, res);
         }
       }
     }
-    const r = cachedViewportParts(p, v, lang, () => partsOfViewport(p, v, lang), sig);
+    if (!emCache && cacheable(v.view)) novas++;
+    const r = cachedViewportParts(p, v, lang, () => partsOfViewport(p, v, lang, resolvedNivel), sig);
     return { id: v.id, clip: clipOf(v), parts: r.parts, shift: r.shift };
   });
   return { widthMm: d.w, heightMm: d.h, layers, furniture: furnitureParts(p, s, lang) };

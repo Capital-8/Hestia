@@ -1,4 +1,4 @@
-import { areaTableAllRows, efeitosDoFiltro, filtroDaVista, levelAreaSummary, prepararKernelEmNode, resolveLevel } from '@hestia/engine';
+import { areaTableAllRows, efeitosDoFiltro, filtroDaVista, levelAreaSummary, prepararKernelEmNode, resolveLevel, type ResolvedLevel } from '@hestia/engine';
 import { DEFAULT_DISCIPLINE, areaPlanOf, disciplineOfElement, hiddenElementIdsOf, isComponent, levelGraphicsOf, planAnnotationIds, planGraphicsOf, planHiddenOf, planOf, planOwnsAnnotations, planViewFor, sectionAnnotationsOf, sectionGraphicsOf, sectionLineOf, unitsOf, type Id, type Project, type SectionAnnotations, type SheetViewport, type SheetViewSource, type ViewHidden } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import { buildPlanDrawListPapel, levelBox } from '../plan/build.ts';
@@ -128,7 +128,7 @@ function manterTextosNoQuadro(parts: ViewportParts, vp: SheetViewport): void {
  * (a prancha não quebra), com a ocultação do nível (`Level.hidden`). Nível inexistente: sem partes. `ocultosExtras` acrescenta
  * elementos a esconder só neste desenho (o plano de emergência troca os equipamentos por pictogramas).
  */
-export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: Lang = 'pt', planId?: Id, ocultosExtras?: ReadonlySet<Id>): ViewportParts {
+export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: Lang = 'pt', planId?: Id, ocultosExtras?: ReadonlySet<Id>, resolved?: ResolvedLevel): ViewportParts {
   prepararKernelEmNode();
   const level = p.levels.find((l) => l.id === levelId);
   if (!level) return emptyParts();
@@ -180,7 +180,7 @@ export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: La
     ...(oculto === undefined ? {} : { hidden: oculto }),
     ...(meioTom.size === 0 ? {} : { halftone: meioTom }),
     apresentacoes: tons.apresentacoes,
-    resolved: resolveLevel(p, levelId),
+    resolved: resolved ?? resolveLevel(p, levelId),
     below: null,
     viewport: { cx: m.cx, cy: m.cy, zoom: m.zoom, width: m.width, height: m.height },
     theme: LIGHT,

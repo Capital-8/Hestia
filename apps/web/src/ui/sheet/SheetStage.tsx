@@ -20,6 +20,7 @@ import { useSheetKeys } from './useSheetKeys.ts';
 import { useSheetMove } from './useSheetMove.ts';
 import { useSheetPrefetch } from './useSheetPrefetch.ts';
 import { useSheetSnapLines } from './useSheetSnapLines.ts';
+import { useSheetPartsAsync } from './sheetPartsWorker.ts';
 import { useVista3dAsync } from './vista3dWorker.ts';
 
 const say = (status: TextLike): void => useUi.setState({ status });
@@ -53,19 +54,81 @@ export function SheetStage({ sheetId }: { sheetId: string }): ReactElement {
   const [fitScale, setFitScale] = useState(true);
   const [aplicarTodosEscala, setAplicarTodosEscala] = useState(false);
 
-  // Camadas por vista com cache (desenho de cada vista só é refeito quando o modelo ou a vista mudam); vistas 3D e cortes em 2º plano via worker/Rust.
+  // Camadas por vista com cache (desenho de cada vista só é refeito quando o modelo ou a vista mudam); vistas 3D, plantas e cortes em 2º plano.
   const { resolverVista3d } = useVista3dAsync(p, editor.store.version, sheet?.viewports ?? []);
+  const { workerAtivo: sheetWorkerAtivo, revisao: sheetPartsRev } = useSheetPartsAsync(p, editor.store.version, sheet ?? null, lang);
   const temSecaoNaPrancha = Boolean(sheet?.viewports.some((v) => v.view.kind === 'section'));
-  const sectionTick = useUi((s) => (temSecaoNaPrancha ? s.previewTick : 0));
+  const temPlantaNaPrancha = Boolean(sheet?.viewports.some((v) => v.view.kind === 'plan'));
+  const sectionTick = useUi((s) => (!sheetWorkerAtivo && (temSecaoNaPrancha || temPlantaNaPrancha) ? s.previewTick : 0));
+  const [liberarVistas, setLiberarVistas] = useState(0);
+  const v3dLiberadasRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    setLiberarVistas(0);
+    v3dLiberadasRef.current = new Set();
+  }, [sheetId, p.elements, p.levels]);
   const resolverSecao = useCallback((sectionId: string) => {
+    if (sheetWorkerAtivo) return null;
     if (editor.sectionFresh(sectionId)) return editor.sectionOf(sectionId);
     editor.sectionOf(sectionId);
     return null;
-  }, []);
+  }, [sheetWorkerAtivo]);
+  const resolverNivel = useCallback((levelId: string) => {
+    if (sheetWorkerAtivo) return null;
+    return editor.resolucaoPronta(levelId);
+  }, [sheetWorkerAtivo]);
+  // Fallback sem worker dedicado: dispara a resolução no worker do editor uma única vez por mudança do modelo/prancha.
+  useEffect(() => {
+    if (!sheet || sheetWorkerAtivo) return;
+    const niveisPendentes = [...new Set(
+      sheet.viewports
+        .filter((v): v is typeof v & { view: { kind: 'plan'; levelId: string } } => v.view.kind === 'plan')
+        .map((v) => v.view.levelId)
+        .filter((id) => editor.resolucaoPronta(id) === null),
+    )];
+    if (niveisPendentes.length > 0) editor.fluxo.resolucao.preaquecerNiveis(niveisPendentes);
+    for (const v of sheet.viewports) {
+      if (v.view.kind === 'section' && !editor.sectionFresh(v.view.sectionId)) {
+        editor.sectionOf(v.view.sectionId);
+      }
+    }
+  }, [sheetWorkerAtivo, sheetId, sheet?.viewports.length, p.elements, p.levels]);
+  const resolverVista3dEscalonada = useCallback((v: SheetViewport) => {
+    if (!resolverVista3d) return null;
+    const pronta = resolverVista3d(v);
+    if (!pronta) return null;
+    if (v3dLiberadasRef.current.has(v.id)) return pronta;
+    return null;
+  }, [resolverVista3d]);
   const layers = useMemo(
-    () => buildSheetLayers(p, sheetId, lang, { ...(resolverVista3d ? { resolverVista3d } : {}), resolverSecao }),
-    [p, sheetId, lang, resolverVista3d, resolverSecao, sectionTick],
+    () => buildSheetLayers(p, sheetId, lang, {
+      ...(resolverVista3d ? { resolverVista3d: resolverVista3dEscalonada } : {}),
+      resolverSecao,
+      resolverNivel,
+      limiteNovasVistas: liberarVistas === 0 ? 0 : 1,
+    }),
+    [p, sheetId, lang, resolverVista3d, resolverVista3dEscalonada, resolverSecao, resolverNivel, sectionTick, sheetPartsRev, liberarVistas],
   );
+  // Libera no máximo 1 vista não cacheada (ou 3D recém-chegada) por quadro: quadro 0 desenha moldura/carimbo imediatamente.
+  useEffect(() => {
+    if (!sheet || !layers) return;
+    const v3dPronta = sheet.viewports.find((vp) => vp.view.kind === '3d' && resolverVista3d?.(vp) !== null && !v3dLiberadasRef.current.has(vp.id));
+    const outraPronta = layers.layers.some((ly, idx) => {
+      const vp = sheet.viewports[idx];
+      if (!vp || vp.view.kind === '3d' || vp.view.kind === 'freeText' || vp.view.kind === 'freeImage') return false;
+      const vazia = ly.parts.fills.length === 0 && ly.parts.paths.length === 0 && ly.parts.texts.length === 0 && !(ly.parts.images?.length);
+      if (!vazia) return false;
+      if (vp.view.kind === 'plan') return !sheetWorkerAtivo && editor.resolucaoPronta(vp.view.levelId) !== null;
+      if (vp.view.kind === 'section') return !sheetWorkerAtivo && editor.sectionFresh(vp.view.sectionId);
+      return true;
+    });
+    if (!outraPronta && !v3dPronta && liberarVistas > 0) return;
+    if (liberarVistas === 0 && sheet.viewports.length === 0) return;
+    const id = requestAnimationFrame(() => {
+      if (liberarVistas > 0 && v3dPronta && !outraPronta) v3dLiberadasRef.current.add(v3dPronta.id);
+      setLiberarVistas((n) => n + 1);
+    });
+    return () => cancelAnimationFrame(id);
+  }, [sheet, sheetWorkerAtivo, layers, liberarVistas, resolverVista3d, sectionTick, sheetPartsRev]);
   const list = useMemo(() => (layers ? lazyDrawListOfLayers(layers) : null), [layers]);
   const paper = useMemo(() => (sheet ? sheetDimsMm(sheet) : { w: 420, h: 297 }), [sheet]);
   const { view, camera, setCamera, fit, zoomStep, actualSize, zoomTo, paperAt } = useSheetCamera(sheetId, paper, boxRef);

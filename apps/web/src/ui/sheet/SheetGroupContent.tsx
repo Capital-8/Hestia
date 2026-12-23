@@ -5,7 +5,7 @@ import { hachuraSimplificada, type HachuraDeTela, type SheetGroup, type Viewport
 export const n = (v: number): string => (Math.round(v * 1000) / 1000).toString();
 
 /** Mistura duas cores #rrggbb por `t` (0..1): é a cor média da hachura sobre o preenchimento de base. */
-function misturar(a: string, b: string, t: number): string {
+export function misturar(a: string, b: string, t: number): string {
   const hex = (c: string): number => {
     const v = parseInt(c.slice(1, 7), 16);
     return Number.isFinite(v) ? v : 0;
@@ -32,24 +32,114 @@ export interface StrokeRun {
 
 /**
  * Funde traços CONSECUTIVOS de mesmo estilo num único elemento: a ordem de pintura não muda (só se juntam vizinhos) e o
- * tracejado recomeça a cada subcaminho, como antes. Reduz milhares de nós SVG por vista a algumas centenas.
+ * tracejado recomeça a cada subcaminho, como antes. Acumula em array para evitar concatenação quadrática em vistas grandes.
  */
 export function strokeRuns(paths: readonly SheetGroup['paths'][number][], h: number): StrokeRun[] {
   const out: StrokeRun[] = [];
-  let cur: StrokeRun | null = null;
+  let parts: string[] = [];
+  let cur: Omit<StrokeRun, 'd'> | null = null;
   let key = '';
+  const flush = (): void => {
+    if (!cur) return;
+    out.push({ d: parts.join(' '), ...cur });
+    parts = [];
+  };
   for (const s of paths) {
     const dash = s.dashMm ? `${n(s.dashMm[0])} ${n(s.dashMm[1])}` : undefined;
     const k = `${s.color}|${s.widthMm}|${dash ?? ''}`;
     const d = `M${s.pts.map((q) => at(q, h)).join(' L')}${s.closed ? 'Z' : ''}`;
     if (cur && k === key) {
-      cur.d += ` ${d}`;
+      parts.push(d);
     } else {
-      cur = { d, color: s.color, widthMm: s.widthMm, dash };
+      flush();
+      cur = { color: s.color, widthMm: s.widthMm, dash };
       key = k;
-      out.push(cur);
+      parts.push(d);
     }
   }
+  flush();
+  return out;
+}
+
+export interface FillRun {
+  key: string;
+  d: string;
+  color: string;
+}
+
+interface FillBox { x0: number; y0: number; x1: number; y1: number; }
+
+function fillBoxOf(f: SheetGroup['fills'][number]): FillBox {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const poly of f.polygons) {
+    for (const ring of poly) {
+      for (const q of ring) {
+        if (q.x < x0) x0 = q.x;
+        if (q.y < y0) y0 = q.y;
+        if (q.x > x1) x1 = q.x;
+        if (q.y > y1) y1 = q.y;
+      }
+    }
+  }
+  return { x0, y0, x1, y1 };
+}
+
+function caixasDisjuntas(a: FillBox, b: FillBox): boolean {
+  return a.x1 <= b.x0 || b.x1 <= a.x0 || a.y1 <= b.y0 || b.y1 <= a.y0;
+}
+
+/**
+ * Funde preenchimentos CONSECUTIVOS de mesma cor com caixas disjuntas (evita cancelamento de área do `evenodd`).
+ * Preserva a ordem exata de pintura e nunca junta índices pulados ou referenciados por hachura simplificada.
+ */
+export function fillRuns(
+  fills: readonly SheetGroup['fills'][number][],
+  ds: readonly string[],
+  boxes: readonly FillBox[],
+  prefix: string,
+  incluir: (k: number) => boolean,
+  corDe: (k: number) => string,
+  protegidos?: ReadonlySet<number>,
+): FillRun[] {
+  const out: FillRun[] = [];
+  let parts: string[] = [];
+  let color = '';
+  let key = '';
+  let uniao: FillBox | null = null;
+  let caixasGrupo: FillBox[] = [];
+  const flush = (): void => {
+    if (parts.length === 0) return;
+    out.push({ key, d: parts.join(' '), color });
+    parts = [];
+    caixasGrupo = [];
+    uniao = null;
+  };
+  for (let k = 0; k < fills.length; k++) {
+    if (!incluir(k)) { flush(); continue; }
+    const c = corDe(k);
+    const b = boxes[k]!;
+    const podeFundir = !protegidos?.has(k) && uniao !== null && c === color && (caixasDisjuntas(uniao, b) || caixasGrupo.every((x) => caixasDisjuntas(x, b)));
+    if (podeFundir && uniao) {
+      parts.push(ds[k]!);
+      caixasGrupo.push(b);
+      uniao = {
+        x0: Math.min(uniao.x0, b.x0),
+        y0: Math.min(uniao.y0, b.y0),
+        x1: Math.max(uniao.x1, b.x1),
+        y1: Math.max(uniao.y1, b.y1),
+      };
+    } else {
+      flush();
+      color = c;
+      key = `${prefix}${k}`;
+      parts.push(ds[k]!);
+      if (!protegidos?.has(k)) {
+        caixasGrupo.push(b);
+        uniao = b;
+      }
+    }
+  }
+  flush();
   return out;
 }
 
@@ -59,6 +149,8 @@ type Conteudo = Pick<SheetGroup, 'fills' | 'paths' | 'texts' | 'images'> & Pick<
 interface LayerStrings {
   h: number;
   fills: string[];
+  fillBoxes: FillBox[];
+  fillRunsBase: FillRun[];
   /** Traços das hachuras (prefixo dos `paths`), separados para a tela poder trocá-los pela cor média no zoom baixo. */
   hatchRuns: StrokeRun[];
   runs: StrokeRun[];
@@ -73,9 +165,15 @@ export function layerStrings(g: Conteudo, h: number): LayerStrings {
   const hachuras = g.hachuras ?? [];
   let nHatchPaths = 0;
   for (const x of hachuras) nHatchPaths = Math.max(nHatchPaths, x.pathStart + x.pathCount);
+  const fills = g.fills.map((f) => f.polygons.map((poly) => ringsD(poly, h)).join(' '));
+  const fillBoxes = g.fills.map(fillBoxOf);
+  const aposHachura = (k: number): boolean => (g.fills[k]?.role ?? '').startsWith('armadura:');
+  const fillRunsBase = fillRuns(g.fills, fills, fillBoxes, 'f', (k) => !aposHachura(k), (k) => g.fills[k]!.color);
   const v: LayerStrings = {
     h,
-    fills: g.fills.map((f) => f.polygons.map((poly) => ringsD(poly, h)).join(' ')),
+    fills,
+    fillBoxes,
+    fillRunsBase,
     hatchRuns: nHatchPaths > 0 ? strokeRuns(g.paths.slice(0, nHatchPaths), h) : [],
     runs: strokeRuns(nHatchPaths > 0 ? g.paths.slice(nHatchPaths) : g.paths, h),
     fallbackD: hachuras.map((x) => (x.afterFill < 0 ? x.polygons.map((poly) => ringsD(poly, h)).join(' ') : undefined)),
@@ -119,13 +217,15 @@ export const GroupContent = memo(function GroupContent({ g, h, zoomPxPorMm }: { 
   });
   const mostrarHachuraVetorial = !algumaSimples;
   const aposHachura = (k: number): boolean => (g.fills[k]?.role ?? '').startsWith('armadura:');
+  const baseRuns = algumaSimples
+    ? fillRuns(g.fills, st.fills, st.fillBoxes, 'f', (k) => !pularFill.has(k) && !aposHachura(k), (k) => corDoFill.get(k) ?? g.fills[k]!.color, corDoFill.size > 0 ? new Set(corDoFill.keys()) : undefined)
+    : st.fillRunsBase;
   return (
     <>
       {algumaSimples ? antesDosFills : null}
-      {g.fills.map((f, k) => {
-        if (pularFill.has(k) || aposHachura(k)) return null;
-        return <path key={`f${k}`} d={st.fills[k]} fill={corDoFill.get(k) ?? f.color} fillRule="evenodd" stroke="none" />;
-      })}
+      {baseRuns.map((r) => (
+        <path key={r.key} d={r.d} fill={r.color} fillRule="evenodd" stroke="none" />
+      ))}
       {(g.images ?? []).map((im, k) => (
         <image key={`i${k}`} href={im.src} x={n(im.at.x)} y={n(h - im.at.y - im.h)} width={n(im.w)} height={n(im.h)} preserveAspectRatio="none" />
       ))}

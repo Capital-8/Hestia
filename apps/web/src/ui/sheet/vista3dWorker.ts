@@ -284,9 +284,19 @@ export function useVista3dAsync(
       }
     });
     cancelarTimerOcioso();
-    w.postMessage(pedido);
+    // Evita clonar o projeto inteiro no mesmo quadro que o worker de plantas/cortes da prancha.
+    let timerPost: ReturnType<typeof setTimeout> | null = null;
+    if (precisaProjeto) {
+      timerPost = setTimeout(() => {
+        timerPost = null;
+        if (!cancelado) w.postMessage(pedido);
+      }, 48);
+    } else {
+      w.postMessage(pedido);
+    }
     return () => {
       cancelado = true;
+      if (timerPost !== null) clearTimeout(timerPost);
       esperaPorId.delete(id);
       agendarEncerramentoOcioso();
     };

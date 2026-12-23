@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { computeSection, resolveLevel } from '@hestia/engine';
 import { createEmptyProject, emptyTitleBlock, makeView3DPoint, makeWall, sectionLineOf, view3dOf, type Project, type Sheet, type SheetViewport, type SheetView3DCamera } from '@hestia/model';
 import { ModelScene } from '../model3d/scene3d.ts';
-import { buildSheetLayers } from './build.ts';
-import { sheetCacheStats, temSectionCached } from './partsCache.ts';
+import { buildSheetDrawList, buildSheetLayers } from './build.ts';
+import { sheetCacheStats, temSectionCached, temViewportPartsCached } from './partsCache.ts';
 import { vista3dParts } from './vista3d.ts';
 
 export const sheet = (viewports: SheetViewport[]): Sheet => ({
@@ -183,5 +183,93 @@ describe('vista 3D vetorial na prancha', () => {
     expect(pronta).not.toBeNull();
     expect(temSectionCached(p, line)).toBe(true);
     expect(pronta!.layers[0]!.parts.paths.length).toBeGreaterThan(0);
+  });
+
+  it('buildSheetLayers com limiteNovasVistas e resolverNivel monta vistas progressivamente sem bloquear', () => {
+    sheetCacheStats.clear();
+    const base = casa();
+    const lv = base.levels[0]!.id;
+    const sh = sheet([
+      { id: 'vp_p1', view: { kind: 'plan', levelId: lv }, at: { x: 10, y: 10 }, size: { w: 100, h: 100 }, scale: 100 },
+      { id: 'vp_p2', view: { kind: 'plan', levelId: lv }, at: { x: 120, y: 10 }, size: { w: 100, h: 100 }, scale: 50 },
+    ]);
+    const p: Project = { ...base, sheets: [sh] };
+    expect(temViewportPartsCached(p, sh.viewports[0]!, 'pt')).toBe(false);
+
+    // Limite 0: nenhuma vista nova é calculada (quadro 0 só desenha folha/carimbo).
+    const q0 = buildSheetLayers(p, sh.id, 'pt', { limiteNovasVistas: 0 })!;
+    expect(q0.layers[0]!.parts.paths).toHaveLength(0);
+    expect(q0.layers[1]!.parts.paths).toHaveLength(0);
+
+    // Nível pendente (null): não calcula síncrono nem grava no cache.
+    const pend = buildSheetLayers(p, sh.id, 'pt', { limiteNovasVistas: 1, resolverNivel: () => null })!;
+    expect(pend.layers[0]!.parts.paths).toHaveLength(0);
+    expect(temViewportPartsCached(p, sh.viewports[0]!, 'pt')).toBe(false);
+
+    // Limite 1: calcula somente a 1ª vista; a 2ª fica para o próximo quadro.
+    const q1 = buildSheetLayers(p, sh.id, 'pt', { limiteNovasVistas: 1 })!;
+    expect(q1.layers[0]!.parts.paths.length).toBeGreaterThan(0);
+    expect(q1.layers[1]!.parts.paths).toHaveLength(0);
+    expect(temViewportPartsCached(p, sh.viewports[0]!, 'pt')).toBe(true);
+    expect(temViewportPartsCached(p, sh.viewports[1]!, 'pt')).toBe(false);
+
+    // Próximo quadro com limite 1: reaproveita a 1ª do cache e calcula a 2ª.
+    const q2 = buildSheetLayers(p, sh.id, 'pt', { limiteNovasVistas: 1 })!;
+    expect(q2.layers[0]!.parts.paths.length).toBeGreaterThan(0);
+    expect(q2.layers[1]!.parts.paths.length).toBeGreaterThan(0);
+    expect(temViewportPartsCached(p, sh.viewports[1]!, 'pt')).toBe(true);
+  });
+
+  it('prancha com 4 vistas (planta, corte, fachada e 3D): montagem progressiva completa todas e exportação espera todas', () => {
+    sheetCacheStats.clear();
+    const base = casa();
+    const lv = base.levels[0]!.id;
+    const sec = { id: 'sec_t', name: 'Corte', kind: 'section' as const, a: { x: 2, y: -1 }, b: { x: 2, y: 4 }, depth: 2 };
+    const elev = { id: 'elev_t', name: 'Fachada', kind: 'elevation' as const, a: { x: -1, y: -1 }, b: { x: 5, y: -1 }, depth: 4 };
+    const sh = sheet([
+      { id: 'vp_plan', view: { kind: 'plan', levelId: lv }, at: { x: 10, y: 10 }, size: { w: 150, h: 100 }, scale: 100 },
+      { id: 'vp_sec', view: { kind: 'section', sectionId: sec.id }, at: { x: 170, y: 10 }, size: { w: 150, h: 100 }, scale: 100 },
+      { id: 'vp_elev', view: { kind: 'section', sectionId: elev.id }, at: { x: 10, y: 120 }, size: { w: 150, h: 100 }, scale: 100 },
+      { id: 'vp_3d', view: { kind: '3d' }, at: { x: 170, y: 120 }, size: { w: 150, h: 100 }, scale: 100 },
+    ]);
+    const p: Project = { ...base, views: [sec, elev], sheets: [sh] };
+
+    // 1) Exportação síncrona logo após quadro 0 (cache frio): nenhuma das 4 vistas pode sair em branco.
+    const q0 = buildSheetLayers(p, sh.id, 'pt', { limiteNovasVistas: 0, resolverNivel: () => null, resolverSecao: () => null, resolverVista3d: () => null })!;
+    expect(q0.layers.every((l) => l.parts.fills.length + l.parts.paths.length === 0)).toBe(true);
+    const draw = buildSheetDrawList(p, sh.id, 'pt')!;
+    expect(draw.groups).toHaveLength(5); // 4 vistas + moldura/carimbo
+    for (let i = 0; i < 4; i++) {
+      const g = draw.groups[i]!;
+      expect(g.fills.length + g.paths.length, `exportação da vista ${sh.viewports[i]!.id} não pode ficar em branco`).toBeGreaterThan(0);
+    }
+
+    // 2) Montagem progressiva na tela (simulando chegada assíncrona de nível, corte, fachada e 3D).
+    sheetCacheStats.clear();
+    let nivelPronto: ReturnType<typeof resolveLevel> | null = null;
+    const secoesProntas = new Map<string, ReturnType<typeof computeSection>>();
+    let partes3d: ReturnType<typeof vista3dParts> | null = null;
+    const frame = (limite: number) => buildSheetLayers(p, sh.id, 'pt', {
+      limiteNovasVistas: limite,
+      resolverNivel: () => nivelPronto,
+      resolverSecao: (id) => secoesProntas.get(id) ?? null,
+      resolverVista3d: () => partes3d,
+    })!;
+
+    // Quadro 0: nada pronto ainda.
+    frame(0);
+    // Chegam em tempos distintos: primeiro nível, depois corte, depois 3D, por último fachada.
+    nivelPronto = resolveLevel(p, lv);
+    frame(1);
+    secoesProntas.set(sec.id, computeSection(p, sectionLineOf(p, sec)));
+    frame(1);
+    partes3d = vista3dParts(p, sh.viewports[3]!);
+    frame(1);
+    secoesProntas.set(elev.id, computeSection(p, sectionLineOf(p, elev)));
+    const finalLayers = frame(1);
+    for (let i = 0; i < 4; i++) {
+      const ly = finalLayers.layers[i]!;
+      expect(ly.parts.fills.length + ly.parts.paths.length, `vista ${ly.id} não pode ficar em branco`).toBeGreaterThan(0);
+    }
   });
 });

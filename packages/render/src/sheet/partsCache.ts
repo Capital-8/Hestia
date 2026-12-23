@@ -146,6 +146,44 @@ function sigDaArmadura(p: Project, elementos: readonly Element[], extra: readonl
  * mesma posição (sem translação), para o PDF/DXF saírem bit a bit como o cálculo direto. Devolve o desenho e o
  * deslocamento a somar (zero quando a posição é a mesma do cache).
  */
+function sigDaViewport(p: Project, v: SheetViewport, baseSig: Sig): Sig {
+  let sig: Sig = baseSig;
+  if (v.view.kind === 'detalhePreventivo') {
+    sig = SEM_MODELO;
+  } else if (v.view.kind === 'preventivoTable') {
+    sig = [p.preventivoEspecificacoes?.[v.view.equipamento] ?? null];
+  } else if (v.view.kind === 'preventivoNotes') {
+    sig = [p.preventivoNotasGerais ?? null];
+  } else if (v.view.kind === 'armaduraDetail') {
+    const elId = v.view.elementId;
+    const escalas = elId !== undefined
+      ? [JSON.stringify(escalasDetalhamentoDaPeca(p, elId)), JSON.stringify(configuracaoEscalasDaPeca(p, elId).desenhos ?? null)]
+      : [];
+    sig = sigDaArmadura(p, elementosDoDetalhe(p, v.view), [v.view.elementId ?? null, v.view.marca ?? null, v.view.elementKind ?? null, v.view.part ?? null, v.view.desenho ?? null, ...escalas]);
+  } else if (v.view.kind === 'scheduleTable' && (v.view.table === 'ferros' || v.view.table === 'resumoAco' || v.view.table === 'tabelaPesos')) {
+    const ids = idsDoEscopo(p, v.view);
+    if (ids !== null) {
+      const elementos = ids.map((id) => p.elements[id]).filter((e): e is Element => !!e);
+      sig = sigDaArmadura(p, elementos, [v.view.table, ids.length, ...ids, v.view.perdaPct ?? 0]);
+    }
+  }
+  return [...sig, '|kernel|', assinaturaDoKernelDoDesenho()];
+}
+
+/** Indica se a vista já está em cache para a assinatura atual do modelo e do kernel (sem alterar LRU nem contadores). */
+export function temViewportPartsCached(p: Project, v: SheetViewport, lang: Lang, baseSig: Sig = modelSig(p)): boolean {
+  if (!cacheable(v.view)) return false;
+  return partsCache.has(viewportPartsKey(v, lang), sigDaViewport(p, v, baseSig));
+}
+
+/** Alimenta o cache de partes de uma vista já calculada fora da thread principal. */
+export function semearViewportParts(p: Project, v: SheetViewport, lang: Lang, parts: ViewportParts, baseSig: Sig = modelSig(p)): void {
+  if (!cacheable(v.view)) return;
+  const vazio = parts.fills.length === 0 && parts.paths.length === 0 && parts.texts.length === 0;
+  if (vazio && !kernelDoDesenhoPronto()) return;
+  partsCache.set(viewportPartsKey(v, lang), sigDaViewport(p, v, baseSig), { parts, at: { x: v.at.x, y: v.at.y } });
+}
+
 export function cachedViewportParts(
   p: Project,
   v: SheetViewport,
@@ -156,33 +194,8 @@ export function cachedViewportParts(
 ): { parts: ViewportParts; shift: SheetPoint } {
   if (!cacheable(v.view)) return { parts: compute(), shift: { x: 0, y: 0 } };
   const key = viewportPartsKey(v, lang);
-  // Assinatura por vista: o que a vista lê do projeto, sem invalidar as demais tabelas/vistas irmãs.
-  if (v.view.kind === 'detalhePreventivo') {
-    // O detalhe construtivo do preventivo é desenho puro (valores da própria vista): editar o modelo não o invalida.
-    sig = SEM_MODELO;
-  } else if (v.view.kind === 'preventivoTable') {
-    // Só a especificação do equipamento dessa tabela importa (editar outra tabela não a refaz).
-    sig = [p.preventivoEspecificacoes?.[v.view.equipamento] ?? null];
-  } else if (v.view.kind === 'preventivoNotes') {
-    // Só as notas gerais importam (editar o modelo ou uma especificação não refaz as notas).
-    sig = [p.preventivoNotasGerais ?? null];
-  } else if (v.view.kind === 'armaduraDetail') {
-    // Detalhe de armadura: só depende do elemento/marca desenhado (e das cotas de nível/tipos de estaca).
-    const elId = v.view.elementId;
-    const escalas = elId !== undefined
-      ? [JSON.stringify(escalasDetalhamentoDaPeca(p, elId)), JSON.stringify(configuracaoEscalasDaPeca(p, elId).desenhos ?? null)]
-      : [];
-    sig = sigDaArmadura(p, elementosDoDetalhe(p, v.view), [v.view.elementId ?? null, v.view.marca ?? null, v.view.elementKind ?? null, v.view.part ?? null, v.view.desenho ?? null, ...escalas]);
-  } else if (v.view.kind === 'scheduleTable' && (v.view.table === 'ferros' || v.view.table === 'resumoAco' || v.view.table === 'tabelaPesos')) {
-    // Tabela de ferros/resumo/tabela dos pesos: com escopo (elemento, marca ou ids) depende só desses elementos; sem escopo, do projeto.
-    const ids = idsDoEscopo(p, v.view);
-    if (ids !== null) {
-      const elementos = ids.map((id) => p.elements[id]).filter((e): e is Element => !!e);
-      sig = sigDaArmadura(p, elementos, [v.view.table, ids.length, ...ids, v.view.perdaPct ?? 0]);
-    }
-  }
-  // O desenho lê o kernel (corte, terreno, massa, guarda-corpo, cortina): a prontidão dele faz parte da assinatura.
-  sig = [...sig, '|kernel|', assinaturaDoKernelDoDesenho()];
+  // Assinatura por vista: o que a vista lê do projeto, sem invalidar as demais tabelas/vistas irmãs; inclui prontidão do kernel.
+  sig = sigDaViewport(p, v, sig);
   const hit = partsCache.get(key, sig);
   if (hit) {
     const shift = { x: v.at.x - hit.at.x, y: v.at.y - hit.at.y };

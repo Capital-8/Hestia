@@ -1,8 +1,12 @@
-import { memo, useEffect, useState, type ReactElement } from 'react';
+import { memo, useEffect, useRef, useState, type ReactElement } from 'react';
 import { hachuraSimplificada, type ViewportParts } from '@hestia/render';
 import type { SheetCamera, SheetSize } from './sheetCamera.ts';
 import type { PaperBox } from './sheetSelection.ts';
 import { GroupContent, n } from './SheetGroupContent.tsx';
+import { criarPintorCamada2d } from './sheetCanvas2d.ts';
+
+/** Acima deste número de primitivos (e recortada), a camada usa `<canvas>` 2D em fatias para evitar travamentos de SVG. */
+const LIMITE_PRIMITIVOS_CANVAS = 200;
 
 /** A troca entre linhas de hachura e cor média só muda de estado ao cruzar o período mínimo em pixels. */
 function hachurasMudamDeEstado(g: Pick<ViewportParts, 'hachuras'>, z0: number, z1: number): boolean {
@@ -23,11 +27,98 @@ const LayerBody = memo(function LayerBody({ vpId, g, h, zoomPxPorMm }: { vpId: s
 /** Acima desta área (px²) a camada deixa de ser promovida (não vale guardar um bitmap tão grande). */
 const MAX_PROMOTED_PX2 = 6e6;
 
+/** Camada `<canvas>` 2D pintada em fatias de ~10 ms por quadro (sem parsing/rasterização síncrona de megabytes de SVG). */
+const CanvasLayerBody = memo(function CanvasLayerBody({
+  vpId,
+  g,
+  h,
+  pxW,
+  pxH,
+  vbX,
+  vbY,
+  vbW,
+  vbH,
+  zoomPxPorMm,
+}: {
+  vpId: string;
+  g: ViewportParts;
+  h: number;
+  pxW: number;
+  pxH: number;
+  vbX: number;
+  vbY: number;
+  vbW: number;
+  vbH: number;
+  zoomPxPorMm: number;
+}): ReactElement {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const [pronto, setPronto] = useState(false);
+  const [revImg, setRevImg] = useState(0);
+  const dprBase = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1;
+  const area = Math.max(1, pxW * pxH);
+  const effDpr = Math.min(dprBase, Math.sqrt(MAX_PROMOTED_PX2 / area));
+  const cw = Math.max(1, Math.round(pxW * effDpr));
+  const ch = Math.max(1, Math.round(pxH * effDpr));
+  const prims = g.fills.length + g.paths.length;
+
+  useEffect(() => {
+    const cv = ref.current;
+    if (!cv) return;
+    if (cv.width !== cw) cv.width = cw;
+    if (cv.height !== ch) cv.height = ch;
+    const ctx = cv.getContext('2d');
+    if (!ctx) return;
+    setPronto(false);
+    const pintor = criarPintorCamada2d(ctx, g, {
+      larguraPx: cw,
+      alturaPx: ch,
+      vbX,
+      vbY,
+      vbW,
+      vbH,
+      H: h,
+      zoomPxPorMm,
+      aoCarregarImagem: () => setRevImg((r) => r + 1),
+    });
+    let raf = 0;
+    let cancelado = false;
+    const passo = (): void => {
+      if (cancelado) return;
+      if (pintor.avancar(10)) raf = requestAnimationFrame(passo);
+      else setPronto(true);
+    };
+    raf = requestAnimationFrame(passo);
+    return () => {
+      cancelado = true;
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [g, h, cw, ch, vbX, vbY, vbW, vbH, zoomPxPorMm, revImg]);
+
+  return (
+    <canvas
+      ref={ref}
+      data-vp-layer={vpId}
+      data-vp-prims={prims}
+      data-vp-ready={pronto ? '1' : '0'}
+      style={{ width: '100%', height: '100%', display: 'block', pointerEvents: 'none' }}
+    />
+  );
+}, (prev, next) =>
+  prev.vpId === next.vpId &&
+  prev.g === next.g &&
+  prev.h === next.h &&
+  Math.abs(prev.pxW - next.pxW) < 1 &&
+  Math.abs(prev.pxH - next.pxH) < 1 &&
+  prev.vbX === next.vbX &&
+  prev.vbY === next.vbY &&
+  prev.vbW === next.vbW &&
+  prev.vbH === next.vbH &&
+  !hachurasMudamDeEstado(next.g, prev.zoomPxPorMm, next.zoomPxPorMm));
+
 /**
- * Uma camada da folha (uma vista, ou a moldura e o carimbo): um `<svg>` próprio posicionado por CSS. Durante o pan, o
- * zoom e o arraste da vista só o `transform` muda: o navegador reaproveita o raster da camada em vez de repintar
- * milhares de traços a cada quadro. O tamanho CSS é fixo no zoom de referência (`base`) e o zoom corrente entra como
- * escala; quando o gesto termina o `base` alcança o zoom e a camada é rasterizada de novo, nítida.
+ * Uma camada da folha (uma vista, ou a moldura e o carimbo): `<svg>` para vistas leves/sem recorte e `<canvas>` 2D em
+ * fatias para vistas recortadas muito densas. Durante o pan, o zoom e o arraste só o `transform` muda; ao parar, o
+ * `base` alcança o zoom e a camada é refeita nítida.
  */
 export function ViewportLayer({
   vpId,
@@ -61,8 +152,11 @@ export function ViewportLayer({
   const sy = view.h / 2 - (box.y + box.h + mv.y - camera.cy) * z;
   const pxW = Math.max(1, box.w * base);
   const pxH = Math.max(1, box.h * base);
+  const vbX = box.x - shift.x - offset.x;
+  const vbY = H - box.y - box.h + shift.y + offset.y;
+  const usarCanvas = clip && (parts.fills.length + parts.paths.length) > LIMITE_PRIMITIVOS_CANVAS;
   // Mesmo recorte de antes: a caixa da vista; o desenho está na coordenada do cache, então o viewBox absorve o deslocamento.
-  const vb = `${n(box.x - shift.x - offset.x)} ${n(H - box.y - box.h + shift.y + offset.y)} ${n(box.w)} ${n(box.h)}`;
+  const vb = `${n(vbX)} ${n(vbY)} ${n(box.w)} ${n(box.h)}`;
   return (
     <div
       style={{
@@ -77,9 +171,24 @@ export function ViewportLayer({
         pointerEvents: 'none',
       }}
     >
-      <svg viewBox={vb} width="100%" height="100%" style={{ display: 'block', overflow: clip ? 'hidden' : 'visible' }} preserveAspectRatio="none" pointerEvents="none">
-        <LayerBody vpId={vpId} g={parts} h={H} zoomPxPorMm={camera.zoom} />
-      </svg>
+      {usarCanvas ? (
+        <CanvasLayerBody
+          vpId={vpId}
+          g={parts}
+          h={H}
+          pxW={pxW}
+          pxH={pxH}
+          vbX={vbX}
+          vbY={vbY}
+          vbW={box.w}
+          vbH={box.h}
+          zoomPxPorMm={base}
+        />
+      ) : (
+        <svg viewBox={vb} width="100%" height="100%" style={{ display: 'block', overflow: clip ? 'hidden' : 'visible' }} preserveAspectRatio="none" pointerEvents="none">
+          <LayerBody vpId={vpId} g={parts} h={H} zoomPxPorMm={camera.zoom} />
+        </svg>
+      )}
     </div>
   );
 }
