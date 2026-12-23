@@ -263,6 +263,17 @@ function cameraDaSala(p, groundId, caixaTerreo) {
     if (Math.hypot(v.x - q.x, v.y - q.y) < 0.6) return false;
     return t < 0 || t > 0.6 || Math.hypot(v.x - q.x - t * dx, v.y - q.y - t * dy) > 0.6;
   });
+  // Ponta solta de parede (boca de vão) perto e dentro do quadro vira um poste em primeiro plano.
+  const soltas = pontas.filter((v) => paredes.filter((w) => {
+    const dx = w.b.x - w.a.x, dy = w.b.y - w.a.y;
+    const t = Math.max(0, Math.min(1, ((v.x - w.a.x) * dx + (v.y - w.a.y) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(v.x - w.a.x - t * dx, v.y - w.a.y - t * dy) < 0.05;
+  }).length === 1);
+  const semPoste = (q) => soltas.every((v) => {
+    const ax = alvo.x - q.x, ay = alvo.y - q.y, bx = v.x - q.x, by = v.y - q.y;
+    const d = Math.hypot(bx, by);
+    return d > 3 || (ax * bx + ay * by) / (Math.hypot(ax, ay) * d || 1) < 0.7;
+  });
   // Do mais exigente (longe da parede e sem quina à frente) ao mínimo.
   for (const [obstaculos, folga, limpo] of [[[...paredes, ...lados], 0.6, true], [[...paredes, ...lados], 0.45, false], [[...paredes, ...lados], 0.3, false], [paredes, 0.3, false]]) {
     if (canto) break;
@@ -272,7 +283,7 @@ function cameraDaSala(p, groundId, caixaTerreo) {
       const d = Math.hypot(q.x - alvo.x, q.y - alvo.y);
       // Distância conta até 4 m; a folga até a parede pesa, senão o olho vai para o fundo de um corredor.
       const vale = Math.min(d, 4) + Math.min(distParede(q), 1.5) * 2;
-      if (vale > nota && naSala(q) && distParede(q) >= folga && (!limpo || semQuina(q)) && !sobEscada(q) && livreDeMovel(q) && !obstaculos.some((w) => cruza(q, alvo, w.a, w.b))) { canto = q; longe = d; nota = vale; }
+      if (vale > nota && naSala(q) && distParede(q) >= folga && (!limpo || (semQuina(q) && semPoste(q))) && !sobEscada(q) && livreDeMovel(q) && !obstaculos.some((w) => cruza(q, alvo, w.a, w.b))) { canto = q; longe = d; nota = vale; }
     }
     if (longe < 2.5 && folga > 0.3) canto = null;
   }

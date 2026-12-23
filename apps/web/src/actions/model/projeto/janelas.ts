@@ -178,7 +178,9 @@ export function comporJanelas(pav: PavimentoPlano, g: Pick<GeometriaPavimento, '
         const cabe = op.vao[1] - op.vao[0];
         // Na rua não entra quadradinho solto em sala ou quarto: ou uma janela de verdade, ou nada.
         const molhado = op.w.c.uso === 'banho' || op.w.c.uso === 'lavabo';
-        const tipo = medidas(op.w.c.uso).find((t) => t.largura <= Math.min(cabe, op.w.daRua ? 2 : 1.5) + 1e-6 && (!op.w.daRua || molhado || t.largura >= 1.2));
+        // Frente sem janela nenhuma é pior que uma pequena.
+        const temNaRua = janelas.some((j) => ws.some((w) => w.daRua && w.t === j.trecho));
+        const tipo = medidas(op.w.c.uso).find((t) => t.largura <= Math.min(cabe, op.w.daRua ? 2 : 1.5) + 1e-6 && (!op.w.daRua || molhado || t.largura >= 1.2 || !temNaRua));
         if (!tipo) continue;
         abrir(op.w, op.vao, tipo, op.s);
         abriu = true;
