@@ -7,6 +7,7 @@
 import { notaArquitetonica, TETO_REPROVADO, type ModeloNota, type NotaArquitetonica, type PedidoNota } from '@hestia/model';
 import { caixaDe, geometriaDe, type GeometriaPavimento, type PortaNoTrecho, type Trecho } from './geometria.ts';
 import { pesoDasExigenciasDeParede } from './exigencias.ts';
+import { nomearSuiteMaster } from './nomes.ts';
 import { comporJanelas, panosCegos, type JanelaPosta } from './janelas.ts';
 import { banhosNaFrente, defeitosDaPlanta, dentes, pesoDoBanhoNaFrente, pesoDosDefeitos, type Defeito } from './medidas.ts';
 import { mobiliarPlanta, type PlantaMobiliada } from './mobilia/index.ts';
@@ -504,7 +505,7 @@ export function gerarPlantas(p: Programa, quantas = 6): Solucao[] {
   const ordem = [...porForma.values()].sort(melhorPrimeiro);
   return ordem
     .slice(0, Math.max(quantas, FINALISTAS))
-    .map((s) => finalizar(s, p, pedido))
+    .map((s) => finalizar({ ...s, planta: nomearSuiteMaster(s.planta) }, p, pedido))
     .sort(melhorPrimeiro)
     .slice(0, quantas);
 }

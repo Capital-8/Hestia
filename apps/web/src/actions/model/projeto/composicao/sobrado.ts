@@ -156,7 +156,7 @@ function superiorLargo(
     const vizinho = frente.find((q) => Math.abs(q.u1 - xs) < 0.01) ?? frente.find((q) => Math.abs(q.u0 - xd) < 0.01);
     if (!vizinho || vizinho.item.tipo === 'banho') return null;
     const chave = 'varanda_frente';
-    m.add(chave, 'Sacada', 'varanda', ret(xs, 0, xd, antes));
+    m.add(chave, 'Varanda', 'varanda', ret(xs, 0, xd, antes));
     m.liga(vizinho.item.chave, chave, 'entrada');
     m.liga(chave, 'exterior', 'aberta');
   }
@@ -172,7 +172,7 @@ function superiorLargo(
       return { m, xs, W };
     }
     const chave = 'varanda_terraco';
-    m.add(chave, 'Terraço', 'varanda', ret(a, yc1, b, yc1 + cb));
+    m.add(chave, 'Varanda', 'varanda', ret(a, yc1, b, yc1 + cb));
     m.liga(chave, 'exterior', 'aberta');
     if (noHall) m.liga('circulacao', chave, 'correr');
     else {
@@ -371,7 +371,7 @@ export function* sobradoEstreito(p: Programa): Generator<Planta> {
             sup.liga(b.chave, k.chave, 'banho');
           } else {
             sup.add(mestre.chave, mestre.nome, 'quarto', ret(0, 0, xb, F));
-            sup.add('varanda_frente', 'Sacada', 'varanda', ret(xb, 0, W, F));
+            sup.add('varanda_frente', 'Varanda', 'varanda', ret(xb, 0, W, F));
             sup.liga(mestre.chave, 'varanda_frente', 'correr');
             sup.liga('varanda_frente', 'exterior', 'aberta');
           }
@@ -442,7 +442,7 @@ export function* sobradoEstreito(p: Programa): Generator<Planta> {
             } else {
               sup.add(naPonta.chave, naPonta.nome, 'quarto', ret(Math.max(0, r4(W - 4.4)) < 0.6 ? 0 : r4(W - 4.4), fim, W, topo));
               if (W - 4.4 >= 1.6) {
-                sup.add('varanda_fundos', 'Terraço', 'varanda', ret(0, fim, r4(W - 4.4), topo));
+                sup.add('varanda_fundos', 'Varanda', 'varanda', ret(0, fim, r4(W - 4.4), topo));
                 sup.liga(naPonta.chave, 'varanda_fundos', 'correr');
                 sup.liga('varanda_fundos', 'exterior', 'aberta');
               }
@@ -498,7 +498,7 @@ export function* sobradoEstreito(p: Programa): Generator<Planta> {
             // O estar dos fundos passa do andar de cima: laje sobre ele, terraço quando há largura.
             const vizinho = naPonta?.chave ?? (sup.tem('estar_intimo') ? 'estar_intimo' : meio[meio.length - 1]?.chave);
             if (vizinho && Dterreo - fim >= 1.5) {
-              sup.add('varanda_laje', 'Terraço', 'varanda', ret(xa, fim, W, Math.min(Dterreo, fim + 2.4)));
+              sup.add('varanda_laje', 'Varanda', 'varanda', ret(xa, fim, W, Math.min(Dterreo, fim + 2.4)));
               sup.liga(vizinho, 'varanda_laje', 'correr');
               sup.liga('varanda_laje', 'exterior', 'aberta');
             }
@@ -561,7 +561,7 @@ export function* sobradoMinimo(p: Programa): Generator<Planta> {
           const m = new Montagem();
           const suite = q.tipo === 'suite';
           if (Fv > 0) {
-            m.add('varanda_sup', 'Sacada', 'varanda', ret(0, 0, W, Fv));
+            m.add('varanda_sup', 'Varanda', 'varanda', ret(0, 0, W, Fv));
             m.liga(q.chave, 'varanda_sup', 'correr');
             m.liga('varanda_sup', 'exterior', 'aberta');
           }
