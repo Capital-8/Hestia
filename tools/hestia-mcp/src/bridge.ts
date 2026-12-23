@@ -55,6 +55,8 @@ export type EventSink = (name: string, data: unknown) => unknown;
 export interface BridgeOptions {
   /** Serviço de chat injetável nos testes; padrão lê o ambiente do processo. */
   readonly chat?: ChatService;
+  /** Quanto uma ferramenta espera o app parear antes de desistir (ms). */
+  readonly esperaAppMs?: number;
 }
 
 interface Proposal {
@@ -84,6 +86,7 @@ export class McpBridge {
   private proposals: Proposal[] = [];
   private seq = 0;
   private readonly chat: ChatService;
+  private readonly esperaAppMs: number;
   private eventSink: EventSink | undefined;
   /** initialize já negociou, mesmo sem app pareado (sessão abre na primeira ferramenta). */
   private negociado = false;
@@ -99,6 +102,7 @@ export class McpBridge {
     private readonly connectOptions: ConnectOptions = {},
     options: BridgeOptions = {},
   ) {
+    this.esperaAppMs = options.esperaAppMs ?? 3000;
     this.chat =
       options.chat ??
       new ChatService({
@@ -364,7 +368,8 @@ export class McpBridge {
     try {
       await this.garantirConexao();
     } catch (erro) {
-      if (!ehAppNaoPareado(erro)) throw erro;
+      // Porta ocupada ou código diferente não derrubam a negociação: a primeira ferramenta explica o motivo.
+      if (!ehAppNaoPareado(erro) && !this.transport.diagnostico?.()) throw erro;
     }
     this.negociado = true;
     this.mcpNegociado = true;
@@ -389,8 +394,11 @@ export class McpBridge {
     let conn = this.conn;
     if (!conn) {
       try {
+        await this.transport.aguardarApp?.(this.esperaAppMs);
         conn = await this.garantirConexao();
       } catch (erro) {
+        const motivo = this.transport.diagnostico?.();
+        if (motivo) return jsonRpcError(id, -32002, motivo, { code: 'forbidden', pareado: false });
         if (ehAppNaoPareado(erro)) {
           return jsonRpcError(
             id,
