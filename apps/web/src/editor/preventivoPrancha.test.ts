@@ -35,6 +35,7 @@ function projectWithRooms(): ProjectStore {
     s.exec({ type: 'addWall', wall: makeWall({ id: `w${i}`, typeId: 'wt_alv14', levelId: 'lv_0', a, b, locationLine: 'finishInterior' }) });
   });
   s.exec({ type: 'addRoom', room: makeRoom({ id: 'r1', levelId: 'lv_0', name: 'Sala', number: '101', point: { x: 2, y: 2.5 } }) });
+  s.exec({ type: 'addRoom', room: makeRoom({ id: 'r2', levelId: 'lv_1', name: 'Sala superior', number: '201', point: { x: 2, y: 2.5 } }) });
   const familia = structuredClone(familiaDaBiblioteca('fam_inc_extintor_pqs')!);
   s.exec({ type: 'upsertFamily', family: familia });
   const extintor: Component = {
@@ -49,16 +50,18 @@ describe('conjunto assistido de pranchas do preventivo', () => {
   it('cria uma prancha por pavimento, mais legenda e detalhes, com carimbo próprio e campos de pessoas vazios', () => {
     const s = projectWithRooms();
     const ids = preventivoSheetSetAction(s);
-    expect(ids).toHaveLength(s.project.levels.length + 2);
     const sheets = projectSheets(s.project);
-    expect(sheets).toHaveLength(4);
-    expect(sheets.map((sh) => sh.number)).toEqual(['A-101', 'A-102', 'A-103', 'A-104']);
-    expect(sheets.map((sh) => sh.name)).toEqual([
+    expect(ids).toHaveLength(sheets.length);
+    expect(sheets.map((sh) => sh.number)).toEqual(sheets.map((_, i) => `A-${101 + i}`));
+    const detalhes = sheets.filter((sh) => sh.name === 'Detalhes do preventivo');
+    expect(sheets.slice(0, s.project.levels.length).map((sh) => sh.name)).toEqual([
       'Preventivo — Térreo',
       'Preventivo — Pavimento 2',
-      'Legenda do preventivo',
-      'Detalhes do preventivo',
     ]);
+    expect(sheets[s.project.levels.length]!.name).toBe('Legenda do preventivo');
+    expect(detalhes.length).toBeGreaterThanOrEqual(1);
+    expect(sheets).toHaveLength(s.project.levels.length + 1 + detalhes.length);
+    expect(sheets.every((sh) => sh.viewports.length > 0)).toBe(true);
     for (const sh of sheets) {
       expect(sh.size).toBe('A1');
       expect(sh.orientation).toBe('landscape');
@@ -89,20 +92,21 @@ describe('conjunto assistido de pranchas do preventivo', () => {
 
     const legend = sheets[s.project.levels.length]!;
     expect(legend.viewports.map((v) => v.view)).toEqual([
-      { kind: 'mepLegend' },
+      { kind: 'mepLegend', part: 'fire' },
       { kind: 'areaTable', scope: 'levels' },
     ]);
 
-    const details = sheets[s.project.levels.length + 1]!;
-    expect(details.viewports).toHaveLength(1);
-    expect(details.viewports[0]!.view).toMatchObject({ kind: 'freeText', text: expect.stringContaining('Detalhes construtivos do preventivo') });
-    expect(details.viewports[0]!.view.kind === 'freeText' ? details.viewports[0]!.view.sizeMm : 0).toBeGreaterThan(0);
+    // A(s) prancha(s) de detalhes nascem preenchidas com os detalhes construtivos típicos (nada de folha vazia).
+    const detalhesVps = detalhes.flatMap((sh) => sh.viewports);
+    expect(detalhesVps).toHaveLength(7);
+    expect(detalhesVps.every((v) => v.view.kind === 'detalhePreventivo')).toBe(true);
+    for (const sh of detalhes) for (const vp of sh.viewports) expect(viewportIssue(sh, vp)).toBeNull();
   });
 
   it('um único desfazer remove o conjunto inteiro', () => {
     const s = projectWithRooms();
-    preventivoSheetSetAction(s);
-    expect(projectSheets(s.project)).toHaveLength(4);
+    const ids = preventivoSheetSetAction(s);
+    expect(projectSheets(s.project)).toHaveLength(ids.length);
     s.undo();
     expect(projectSheets(s.project)).toHaveLength(0);
   });
@@ -171,7 +175,8 @@ describe('fluidez do conjunto do preventivo em projeto grande', () => {
     expect(elementos).toBeGreaterThan(400);
     const ids = preventivoSheetSetAction(store);
     const createMs = performance.now() - t0;
-    expect(ids).toHaveLength(store.project.levels.length + 2);
+    expect(ids.length).toBeGreaterThanOrEqual(store.project.levels.length + 2);
+    expect(ids).toHaveLength(store.project.sheets?.length ?? 0);
 
     sheetCacheStats.clear();
     const allLayers = (): number => ids.reduce((n, id) => n + (buildSheetLayers(store.project, id, 'pt')?.layers.length ?? 0), 0);
@@ -179,7 +184,7 @@ describe('fluidez do conjunto do preventivo em projeto grande', () => {
     expect(allLayers()).toBeGreaterThan(0);
     const drawMs = performance.now() - t1;
     const first = sheetCacheStats.parts();
-    expect(first.misses).toBe(store.project.levels.length * 2 + 2);
+    expect(first.misses).toBe(store.project.levels.length * 2 + 2 + 7);
     expect(first.hits).toBe(0);
 
     // Desenhar de novo (pan/zoom/re-render) só acerta o cache.
@@ -207,6 +212,6 @@ describe('fluidez do conjunto do preventivo em projeto grande', () => {
     expect(createMs).toBeLessThan(5000);
     expect(drawMs).toBeLessThan(10000);
     expect(totalMs).toBeLessThan(15000);
-    expect(store.project.sheets).toHaveLength(store.project.levels.length + 2);
+    expect(store.project.sheets).toHaveLength(ids.length);
   }, 30000);
 });

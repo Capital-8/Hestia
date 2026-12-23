@@ -45,17 +45,17 @@ import { emptyParts, type SheetPoint, type SheetText, type ViewportParts } from 
 
 const INK = '#16181c';
 const GREY = '#8a929c';
-const TITLE_MM = 3.2;
-const HEAD_MM = 2;
-const BODY_MM = 1.9;
-const NOTE_MM = 1.65;
+const TITLE_MM = 4.2;
+const HEAD_MM = 2.5;
+const BODY_MM = 2.5;
+const NOTE_MM = 2.1;
 const LINE_MM = 0.15;
 const BORDER_MM = 0.25;
-const PAD_MM = 3;
-const TITLE_H_MM = 10;
-const HEAD_H_MM = 6;
-const ROW_H_MM = 5;
-const NOTE_H_MM = 9;
+const PAD_MM = 4;
+const TITLE_H_MM = 12;
+const HEAD_H_MM = 7.5;
+const ROW_H_MM = 6.4;
+const NOTE_H_MM = 10;
 /** Largura (mm de papel) de cada coluna da legenda e altura máxima antes de refluir para a coluna seguinte. */
 const LEGEND_COL_W_MM = 130;
 const LEGEND_MAX_COL_H_MM = 250;
@@ -130,7 +130,13 @@ function conteudoQuadroDeCargas(p: Project, view: Extract<SheetViewSource, { kin
     forte: true,
     celulas: [
       { texto: `${quadro.circuitos} circuito(s)` },
-      { texto: `${numero(p, quadro.totalVA, 0)} VA` },
+      { texto: '' },
+      { texto: '' },
+      { texto: '' },
+      { texto: `${numero(p, quadro.totalVA, 0)} VA`, direita: true },
+      { texto: '' },
+      { texto: '' },
+      { texto: '' },
       { texto: '' },
     ],
   });
@@ -456,7 +462,7 @@ function desenharTabela(out: ViewportParts, vp: SheetViewport, conteudo: Conteud
   const x1 = vp.at.x + vp.size.w - PAD_MM;
   const yTop = vp.at.y + vp.size.h - PAD_MM;
   const yBottom = vp.at.y + PAD_MM;
-  out.texts.push(texto({ x: x0, y: yTop - 2.5 }, conteudo.titulo, TITLE_MM));
+  out.texts.push(texto({ x: x0, y: yTop - 3.2 }, conteudo.titulo, TITLE_MM));
   const total = conteudo.larguras.reduce((s, w) => s + w, 0);
   const escala = (x1 - x0) / Math.max(1, total);
   let cx = x0;
@@ -478,10 +484,11 @@ function desenharTabela(out: ViewportParts, vp: SheetViewport, conteudo: Conteud
       const x = xs[i] ?? x0;
       textoDaCelula(out, x, xs[i + 1] ?? x1, y - 1.6, c.texto, BODY_MM, INK, c.direita === true);
     });
-    if (l.forte) linha(out, x0, x1, y - 0.8, INK);
+    // Linha acima da linha de total: nunca cruza o texto da própria linha.
+    if (l.forte) linha(out, x0, x1, y + 1.3, INK);
     y -= ROW_H_MM;
   }
-  out.paths.push({ pts: [{ x: x0, y: yBottom }, { x: x1, y: yBottom }, { x: x1, y: yTop + 1 }, { x: x0, y: yTop + 1 }], closed: true, widthMm: BORDER_MM, color: INK });
+  out.paths.push({ pts: [{ x: x0, y: yBottom }, { x: x1, y: yBottom }, { x: x1, y: yTop + 2 }, { x: x0, y: yTop + 2 }], closed: true, widthMm: BORDER_MM, color: INK });
   out.texts.push(texto({ x: x0, y: yBottom + 2 }, t(lang, 'rn_sheet_mep_check'), NOTE_MM, GREY));
 }
 
@@ -506,7 +513,7 @@ function desenharLegenda(out: ViewportParts, p: Project, vp: SheetViewport, view
   const { conteudo, colunas } = layoutLegenda(p, view, lang, vp.size.h, maxCols);
   const { linhas } = conteudo;
   const conjunto = conjuntoSimbolosAtivo(p, { planId: view.planId });
-  out.texts.push(texto({ x: x0, y: yTop - 2.5 }, t(lang, conteudo.tituloChave), TITLE_MM));
+  out.texts.push(texto({ x: x0, y: yTop - 3.2 }, t(lang, conteudo.tituloChave), TITLE_MM));
   linha(out, x0, x1, yTop - TITLE_H_MM, INK);
   const yInicio = yTop - TITLE_H_MM - LEGEND_FIRST_ROW_GAP_MM;
   if (linhas.length === 0) out.texts.push(texto({ x: x0, y: yInicio }, t(lang, 'rn_sheet_empty'), BODY_MM, GREY));
@@ -528,7 +535,7 @@ function desenharLegenda(out: ViewportParts, p: Project, vp: SheetViewport, view
       }
       if (linhaLegenda.tipo === 'eletrico') {
         const item = linhaLegenda.item;
-        const boxW = 15;
+        const boxW = 18;
         out.paths.push({ pts: [{ x: colX0, y: y - 4.2 }, { x: colX0 + boxW, y: y - 4.2 }, { x: colX0 + boxW, y: y + 1.2 }, { x: colX0, y: y + 1.2 }], closed: true, widthMm: LINE_MM, color: GREY });
         if (item.linha !== undefined) {
           out.paths.push({
@@ -549,7 +556,7 @@ function desenharLegenda(out: ViewportParts, p: Project, vp: SheetViewport, view
       }
       if (linhaLegenda.tipo === 'incendio') {
         const item = linhaLegenda.item;
-        const boxW = 15;
+        const boxW = 18;
         out.paths.push({ pts: [{ x: colX0, y: y - 4.2 }, { x: colX0 + boxW, y: y - 4.2 }, { x: colX0 + boxW, y: y + 1.2 }, { x: colX0, y: y + 1.2 }], closed: true, widthMm: LINE_MM, color: GREY });
         if (item.familiaId === FAMILIA_PISO_ANTIDERRAPANTE) {
           const pisoCentro = { x: colX0 + boxW / 2, y: y - 1.5 };
@@ -579,7 +586,7 @@ function desenharLegenda(out: ViewportParts, p: Project, vp: SheetViewport, view
       const pts = Array.from({ length: 20 }, (_, i) => ({ x: cx + raio * Math.cos((2 * Math.PI * i) / 20), y: cy + raio * Math.sin((2 * Math.PI * i) / 20) }));
       out.paths.push({ pts, closed: true, widthMm: LINE_MM, color: INK });
       out.texts.push(texto({ x: cx, y: cy - FONTE_CHAMADA_MM * 0.4 }, String(item.numero), FONTE_CHAMADA_MM, INK, true));
-      out.texts.push(texto({ x: colX0 + 8, y: y - 1.3 }, item.placa ? rotuloLegendaPlaca(item.placa, lang) : item.rotulo, 1.8, INK));
+      out.texts.push(texto({ x: colX0 + 8, y: y - 1.3 }, item.placa ? rotuloLegendaPlaca(item.placa, lang) : item.rotulo, 2.2, INK));
       y -= passo;
     }
   }
@@ -587,7 +594,7 @@ function desenharLegenda(out: ViewportParts, p: Project, vp: SheetViewport, view
     const xSep = vp.at.x + ci * LEGEND_COL_W_MM;
     out.paths.push({ pts: [{ x: xSep, y: yBottom }, { x: xSep, y: yTop + 1 }], closed: false, widthMm: LINE_MM, color: GREY });
   }
-  out.paths.push({ pts: [{ x: x0, y: yBottom }, { x: x1, y: yBottom }, { x: x1, y: yTop + 1 }, { x: x0, y: yTop + 1 }], closed: true, widthMm: BORDER_MM, color: INK });
+  out.paths.push({ pts: [{ x: x0, y: yBottom }, { x: x1, y: yBottom }, { x: x1, y: yTop + 2 }, { x: x0, y: yTop + 2 }], closed: true, widthMm: BORDER_MM, color: INK });
 }
 
 /** Partes da legenda/tabela MEP na caixa da vista (mm de papel). Origem inválida: sem partes. */

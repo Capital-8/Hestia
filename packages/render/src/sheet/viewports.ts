@@ -1,5 +1,5 @@
-import { areaTableAllRows, levelAreaSummary, prepararKernelEmNode, resolveLevel } from '@hestia/engine';
-import { DEFAULT_DISCIPLINE, areaPlanOf, hiddenElementIdsOf, levelGraphicsOf, planAnnotationIds, planGraphicsOf, planHiddenOf, planOf, planOwnsAnnotations, planViewFor, sectionAnnotationsOf, sectionGraphicsOf, sectionLineOf, unitsOf, type Id, type Project, type SectionAnnotations, type SheetViewport, type SheetViewSource, type ViewHidden } from '@hestia/model';
+import { areaTableAllRows, efeitosDoFiltro, filtroDaVista, levelAreaSummary, prepararKernelEmNode, resolveLevel } from '@hestia/engine';
+import { DEFAULT_DISCIPLINE, areaPlanOf, disciplineOfElement, hiddenElementIdsOf, isComponent, levelGraphicsOf, planAnnotationIds, planGraphicsOf, planHiddenOf, planOf, planOwnsAnnotations, planViewFor, sectionAnnotationsOf, sectionGraphicsOf, sectionLineOf, unitsOf, type Id, type Project, type SectionAnnotations, type SheetViewport, type SheetViewSource, type ViewHidden } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import { buildPlanDrawListPapel, levelBox } from '../plan/build.ts';
 import { apresentacoesDaDisciplinaNoDesenho, tonsDaDisciplinaNoDesenho } from '../plan/disciplinaNoDesenho.ts';
@@ -136,25 +136,42 @@ export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: La
   const pid = pv?.id;
   const plano = planOf(p, levelId, pid);
   const tons = tonsDaDisciplinaNoDesenho(p, plano.discipline, plano);
+  // O filtro de sistemas da planta vale também na prancha (antes só a tela o aplicava): a rede escondida some e o
+  // meio-tom entra como meio-tom, como na vista ativa.
+  const porSistema = efeitosDoFiltro(p, filtroDaVista(p, { tipo: 'planta', nivelId: levelId, plantaId: pid ?? null }));
+  // Disciplinas não se misturam na prancha: a elétrica não mostra placas/extintores do preventivo e o preventivo (e o
+  // plano de emergência) não mostra a rede elétrica.
+  const ocultosDisciplina = new Set<Id>();
+  if (plano.discipline === 'eletrico' || plano.discipline === 'preventivo') {
+    for (const e of Object.values(p.elements)) {
+      if (!isComponent(e)) continue;
+      const d = disciplineOfElement(e, p);
+      if (plano.discipline === 'eletrico' && (d === 'preventivo' || e.familyId.startsWith('fam_inc_'))) ocultosDisciplina.add(e.id);
+      else if (plano.discipline === 'preventivo' && d === 'eletrico') ocultosDisciplina.add(e.id);
+    }
+  }
   const pp = withSheetScale(p, { kind: 'plan', levelId, ...(pid === undefined ? {} : { planId: pid }) }, vp.scale);
   const centre = centreOf(levelBox(p, levelId));
   const m = viewMappingOf(vp, centre);
   // A planta de disciplina é dona das anotações dela; a padrão usa as do nível, com as separações de ambiente.
-  const oculto = comTonsOcultos(
+  let oculto = comTonsOcultos(
     comTonsOcultos(
       ocultosNaPrancha(p, planHiddenOf(p, levelId, pid), () =>
         pv ? planAnnotationIds(pv) : [...planAnnotationIds({ annotations: annotationsOfLevel(p, levelId) }), ...(level.roomSeparators ?? []).map((r) => r.id)],
       ),
       tons.hidden,
     ),
-    ocultosExtras ?? new Set<Id>(),
+    porSistema.ocultos,
   );
+  oculto = comTonsOcultos(comTonsOcultos(oculto, ocultosDisciplina), ocultosExtras ?? new Set<Id>());
+  const meioTom = new Set<Id>([...tons.halftone, ...porSistema.meioTom]);
+  for (const id of ocultosDisciplina) meioTom.delete(id);
   const list = buildPlanDrawListPapel({
     project: pp,
     levelId,
     ...(pid === undefined ? {} : { planId: pid }),
     ...(oculto === undefined ? {} : { hidden: oculto }),
-    ...(tons.halftone.size === 0 ? {} : { halftone: tons.halftone }),
+    ...(meioTom.size === 0 ? {} : { halftone: meioTom }),
     apresentacoes: tons.apresentacoes,
     resolved: resolveLevel(p, levelId),
     below: null,
