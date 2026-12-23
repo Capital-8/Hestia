@@ -76,13 +76,31 @@ export interface AnilhaDoFio {
 const planoDe = (p: ReadonlyArray<readonly [number, number, number]>): number =>
   p.slice(1).reduce((s, q, i) => s + Math.hypot(q[0] - p[i]![0], q[2] - p[i]![2]), 0);
 
-/** Anilhas nas duas pontas de cada condutor de circuito. */
+/** Folga entre duas anilhas e quantos lugares ao longo do condutor são tentados antes de aceitar a sobreposição. */
+const FOLGA_ENTRE_ANILHAS_MM = 0.4;
+const LUGARES_POR_ANILHA = 24;
+
+/** Área comum (mm²) entre duas anilhas vistas de frente. */
+function areaComum(a: AnilhaDoFio, b: AnilhaDoFio): number {
+  const w = (q: AnilhaDoFio): number => (q.emPe ? q.meia : q.comprimento / 2) + FOLGA_ENTRE_ANILHAS_MM / 2;
+  const h = (q: AnilhaDoFio): number => (q.emPe ? q.comprimento / 2 : q.meia) + FOLGA_ENTRE_ANILHAS_MM / 2;
+  const x = w(a) + w(b) - Math.abs(a.x - b.x);
+  const z = h(a) + h(b) - Math.abs(a.z - b.z);
+  return x > 0 && z > 0 ? x * z : 0;
+}
+
+/**
+ * Anilhas nas duas pontas de cada condutor de circuito. Onde os condutores chegam juntos (bocas e barras), cada uma
+ * anda ao longo do seu até um lugar livre, em degraus, para os números não se empilharem.
+ */
 export function anilhasDaFiacao(res: ResultadoFiacaoQuadro, c: Pick<Component, 'modulos'>, numeros: Readonly<Record<Id, string>>): AnilhaDoFio[] {
   const out: AnilhaDoFio[] = [];
   // Origem de um pente: um condutor só no terminal, que se abre adiante; ali não cabe o número de cada ramo.
   const ramos = new Map<string, number>();
   for (const f of res.fios) if (f.para.startsWith('borne_entrada_')) ramos.set(f.de, (ramos.get(f.de) ?? 0) + 1);
-  for (const fio of res.fios) {
+  // Os condutores curtos escolhem primeiro: são os que têm menos para onde levar a anilha.
+  const curtoPrimeiro = [...res.fios].sort((a, b) => (res.rotas.get(a.id)?.comprimentoMm ?? 0) - (res.rotas.get(b.id)?.comprimentoMm ?? 0) || a.id.localeCompare(b.id));
+  for (const fio of curtoPrimeiro) {
     const rota = res.rotas.get(fio.id);
     // O alimentador de um pente não é de um circuito só: não leva número.
     const circuitoId = res.pentes.some((b) => b.alimentador === fio.id) ? undefined : circuitoDoFio(fio, c, res.pontos);
@@ -91,25 +109,42 @@ export function anilhasDaFiacao(res: ResultadoFiacaoQuadro, c: Pick<Component, '
     for (const [pontos, ramoNaOrigem] of [[rota.pontos, true], [[...rota.pontos].reverse(), false]] as const) {
       if (ramoNaOrigem && fio.para.startsWith('borne_entrada_') && ramos.get(fio.de)! >= 2) continue;
       const diametro = rota.diametroMm;
-      const meia = Math.max(1.1, Math.min(2.2, diametro * 0.7));
+      const meia = Math.max(1.1, Math.min(1.5, diametro * 0.45));
       const comprimento = texto.length * meia * 2.6 + 1.2;
       // Depois da ponteira quando o condutor dá; medida ao longo dele, de frente.
-      let resto = Math.min(9, Math.max(0, planoDe(pontos) - comprimento)) + comprimento / 2;
-      for (let i = 0; i + 1 < pontos.length; i++) {
-        const a = pontos[i]!;
-        const b = pontos[i + 1]!;
-        const dx = b[0] - a[0];
-        const dz = b[2] - a[2];
-        const d = Math.hypot(dx, dz);
-        if (d < 1e-6) continue;
-        if (d < resto && i + 2 < pontos.length) { resto -= d; continue; }
-        const u = Math.min(1, resto / d);
-        out.push({
-          fioId: fio.id, circuitoId, texto, x: a[0] + dx * u, z: a[2] + dz * u, y: a[1] + (b[1] - a[1]) * u,
-          emPe: Math.abs(dz) >= Math.abs(dx), meia, comprimento, diametro,
-        });
-        break;
+      const total = planoDe(pontos);
+      const inicio = Math.min(9, Math.max(0, total - comprimento)) + comprimento / 2;
+      const naDistancia = (distancia: number): AnilhaDoFio | undefined => {
+        let resto = distancia;
+        for (let i = 0; i + 1 < pontos.length; i++) {
+          const a = pontos[i]!;
+          const b = pontos[i + 1]!;
+          const dx = b[0] - a[0];
+          const dz = b[2] - a[2];
+          const d = Math.hypot(dx, dz);
+          if (d < 1e-6) continue;
+          if (d < resto && i + 2 < pontos.length) { resto -= d; continue; }
+          const u = Math.min(1, resto / d);
+          return {
+            fioId: fio.id, circuitoId, texto, x: a[0] + dx * u, z: a[2] + dz * u, y: a[1] + (b[1] - a[1]) * u,
+            emPe: Math.abs(dz) >= Math.abs(dx), meia, comprimento, diametro,
+          };
+        }
+        return undefined;
+      };
+      let escolhida: AnilhaDoFio | undefined;
+      let menor = Infinity;
+      for (let k = 0; k < LUGARES_POR_ANILHA && menor > 0; k++) {
+        const distancia = inicio + k * 2.5;
+        // Não passa do meio: ali já é a ponta da outra anilha.
+        if (k > 0 && distancia + comprimento / 2 > total * 0.65) break;
+        const candidata = naDistancia(distancia);
+        if (!candidata) break;
+        let coberto = 0;
+        for (const q of out) coberto += areaComum(candidata, q);
+        if (coberto < menor) { menor = coberto; escolhida = candidata; }
       }
+      if (escolhida) out.push(escolhida);
     }
   }
   return out;

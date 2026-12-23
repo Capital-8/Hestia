@@ -229,15 +229,15 @@ describe('elet-lampadas: arandela com forma de arandela (cúpula curva e soquete
     expect(ay1 - ay0).toBeCloseTo(0.18, 4);
     expect(bx1 - bx0).toBeCloseTo(0.0744, 4);
     expect(by1 - by0).toBeCloseTo(0.1404, 4);
-    expect(forma.comprimento).toBeCloseTo(0.065, 6);
+    expect(forma.comprimento).toBeCloseTo(0.082, 6);
     const db = caixaDoCorpo(dif);
     expect(db.min[0]).toBeCloseTo(0, 4);
     expect(db.max[0]).toBeCloseTo(0.12, 4);
     expect(db.min[1]).toBeCloseTo(-0.1, 6);
-    expect(db.max[1]).toBeCloseTo(-0.035, 6);
+    expect(db.max[1]).toBeCloseTo(-0.018, 6);
     expect(db.min[2]).toBeCloseTo(1.9, 4);
     expect(db.max[2]).toBeCloseTo(2.08, 4);
-    expect(dif.material).toBe('comp_difusor_branco');
+    expect(dif.material).toBe('comp_bojo_translucido');
 
     const s = soquete(r);
     expect(s.posicao).toEqual([0.06, -0.05, 1.908]);

@@ -136,8 +136,8 @@ export function QuadroFiacaoVista({ vista, destaque, onSelecionarFio, onSelecion
           >
             <title>{`${f.etiqueta} · ${f.deRotulo} → ${f.paraRotulo}`}</title>
             <path className={classe} d={d} fill="none" />
-            <circle className={`qf-ponteira qf-ponteira-${f.ponteira.cor}`} cx={f.rotuloDe.x} cy={A - f.rotuloDe.z} r="1.4" />
-            <circle className={`qf-ponteira qf-ponteira-${f.ponteira.cor}`} cx={f.rotuloPara.x} cy={A - f.rotuloPara.z} r="1.4" />
+            <circle className={`qf-ponteira qf-ponteira-${f.fio.ponteira?.cor ?? f.cor}`} cx={f.rotuloDe.x} cy={A - f.rotuloDe.z} r="1.4" />
+            <circle className={`qf-ponteira qf-ponteira-${f.fio.ponteira?.cor ?? f.cor}`} cx={f.rotuloPara.x} cy={A - f.rotuloPara.z} r="1.4" />
           </g>
         );
       })}

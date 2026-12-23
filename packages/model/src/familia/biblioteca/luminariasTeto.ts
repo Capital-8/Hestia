@@ -317,20 +317,20 @@ export const FAMILIA_PENDENTE: Familia = familiaLuminaria({
     // Cúpula e difusor translúcidos: deixam ver a lâmpada e o soquete reais dentro do volume.
     corpoLuminaria('cupula', 'Cúpula', { tipo: 'transicao', perfilA: circuloPerfil('L'), perfilB: circuloPerfil('L / 2'), comprimento: 'A - E' }, { origem: ['L / 2', 'P / 2', 'hInst + E'] }, { material: MATERIAL_BOJO_TRANSLUCIDO }),
     corpoDifusor('difusor', 'Difusor do pendente', { tipo: 'extrusao', perfil: circuloPerfil('L - 10'), comprimento: 'E' }, { origem: ['L / 2', 'P / 2', 'hInst'] }, { material: MATERIAL_BOJO_TRANSLUCIDO }),
-    // Soquete visível no centro da cúpula, envolvendo o corpo da lâmpada a partir da boca (hInst + E + 8).
-    corpoCilindro('soquete', 'Soquete do pendente', 'generico', 'L / 2', 'P / 2', 'hInst + E + 8', '42', '30', MATERIAL_DRIVER),
+    // Soquete na ponta do cabo, no alto da cúpula: a lâmpada fica pendurada nele, com o bulbo para baixo.
+    corpoCilindro('soquete', 'Soquete do pendente', 'generico', 'L / 2', 'P / 2', 'hInst + A - 30', '42', '30', MATERIAL_DRIVER),
     corpoLuminaria('cabo', 'Cabo de suspensão', { tipo: 'extrusao', perfil: circuloPerfil('3'), comprimento: 'HC' }, { origem: ['L / 2', 'P / 2', 'hInst + A'] }),
     ...corposLampadas('pendente', {
-      a60: { origem: ['L / 2', 'P / 2', 'hInst + E + 8'] },
+      a60: { origem: ['L / 2', 'P / 2', 'hInst + A'], rotacao: ['180', '0', '0'] },
       gu10: { origem: ['L / 2', 'P / 2', 'hInst + A - 12'], rotacao: ['180', '0', '0'] },
       t8: { origem: ['0', 'P / 2', 'hInst + A / 2'] },
     }),
   ],
   ligacoes: [
     ...ligacoesLuminaria({ posicao: ['L / 2', 'P / 2', 'hInst + A + HC'], direcao: ['0', '0', '1'] }, { posicao: ['L / 2 + De / 2', 'P / 2', 'hInst + A + HC'], direcao: ['0', '0', '1'] }, ['esq', 'dir']),
-    // Boca do soquete no mesmo plano e eixo do sub-corpo A60 (hInst + E + 8, para dentro da cúpula): a lâmpada sobe
-    // dentro do bojo translúcido, com o soquete visível envolvendo a base.
-    { ...ligacaoSoquete(['L / 2', 'P / 2', 'hInst + E + 8'], ['0', '0', '-1']), propriedades: { corpoParaDentro: '1' } },
+    // Encaixe no mesmo plano e eixo do sub-corpo A60 (hInst + A): o eixo aponta para baixo e a lâmpada desce dentro
+    // da cúpula translúcida, com a base envolvida pelo soquete.
+    ligacaoSoquete(['L / 2', 'P / 2', 'hInst + A'], ['0', '0', '-1']),
   ],
   tipos: tiposLuminaria({ L: 300, A: 150, P: 300, HC: 600, hInst: 1800, E: 3, lampada: 'a60', potencia: 12, fluxoLuminoso: 1100, temperaturaCor: 3000 }),
   simbolos: [simboloTeto()],

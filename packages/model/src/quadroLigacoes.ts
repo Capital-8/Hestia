@@ -2,7 +2,7 @@
 import type { Component, Id, Project } from './types.ts';
 import type { ModuloQuadro } from './quadroModulos.ts';
 import type { CircuitoEletrico } from './circuitosEletricos.ts';
-import {
+import { ALTURA_BARRAMENTO_PADRAO_MM,
   LIMITE_CONDUTORES_TERMINAL,
   PASSO_TERMINAL_BARRAMENTO_MM,
   DISTANCIA_BORDA_BARRAMENTO_QUADRO_MM,
@@ -33,6 +33,7 @@ import {
   proximoIdBarramentoQuadro,
   terminaisValidosDoBarramento,
 } from './quadroBarramentos.ts';
+import { ladoDoBarramento } from './quadroBarramentosPosicao.ts';
 import {
   bornesDoModuloQuadro, ehModuloPassivoQuadro, type FuncaoBorneQuadro,
 } from './quadroBornes.ts';
@@ -289,10 +290,12 @@ export function pontosDeConexaoDoQuadro(
       funcaoBorne: 'entrada',
     });
   }
+  const terraEmCima = barramentosDoQuadro(c).find((b) => b?.funcao === 'terra' && ladoDoBarramento(b) === 'topo');
   // Ponto de aterramento da carcaça/fundo metálico da caixa (símbolo e terminal próprio).
   out.push({
     id: 'terra_carcaca', nome: 'Aterramento da carcaça', categoria: 'terra_carcaca', papel: 'terra',
-    posicao: [dim.L - 14, Math.max(4, dim.P - 10), 12], direcao: [0, 0, 1], fuga: { dx: 0, dz: 10 },
+    // Junto da ponta por onde o alimentador entra na barra de terra: em cima quando há barra de terra ali.
+    posicao: [20, Math.max(4, dim.P - 10), terraEmCima ? dim.A - (terraEmCima.distanciaMm ?? 38) - ALTURA_BARRAMENTO_PADRAO_MM - 6 : 12], direcao: [0, 0, 1], fuga: { dx: 0, dz: 10 },
     rotulo: 'PE', funcao: 'terra', funcaoBorne: 'terra',
   });
   return out;
@@ -820,7 +823,11 @@ export function ligarAutomaticamenteQuadro(p: Pick<Project, 'componentFamilies' 
   const alvoNaBarra = (barra: BarramentoQuadro, pontoModulo: string): [number, number, number] => {
     const [x, y, z] = lugarDe(pontoModulo);
     const modulo = porPontoId.get(pontoModulo)?.moduloId;
-    return [infoDe(barra).eixo === 'x' && modulo !== undefined ? xDaSaida.get(modulo) ?? x : x, y, z];
+    const info = infoDe(barra);
+    if (info.eixo !== 'x' || modulo === undefined) return [x, y, z];
+    // Proteção sem saída de circuito desce pelo corredor lateral: usa a ponta da barra desse lado, sem cruzar as bocas.
+    const semSaida = barra.funcao === 'terra' || info.lado === 'base' ? (x < dim.L / 2 ? 0 : dim.L) : x;
+    return [xDaSaida.get(modulo) ?? semSaida, y, z];
   };
   const ligarNoTerminal = (barra: BarramentoQuadro, pontoModulo: string, tipo: TipoCondutorQuadro, corrente: number): void => {
     const t = alocarEm(barra, alvoNaBarra(barra, pontoModulo));
