@@ -1,7 +1,7 @@
 import { footingTypeMap, gerarArmaduraEstrutural, isFooting, type Project } from '@hestia/model';
 import { chaveOpcoes, comCache } from './cacheDetalhe.ts';
 import { blocoDe, comporBlocosEmLinhas, comporBlocosQuebrando } from './compor.ts';
-import { desenharPlantaBloco } from './blocoPlanta.ts';
+import { camadaDoGrupo, desenharPlantaBloco, type CamadaBloco } from './blocoPlanta.ts';
 import { desenharCorteBloco } from './blocoCorte.ts';
 import { desenhosDeDobramento } from './formaDetalhe.ts';
 import { desenhosDasTabelas } from './tabelaFerrosDesenho.ts';
@@ -34,7 +34,12 @@ export function detalharBloco(project: Project, blocoId: string, opcoes: OpcoesD
     if (!c) return { elementoId: blocoId, marca: blocoId, desenhos: [], avisos: ['nao-e-bloco'] };
     if (c.base.avisos.includes('sem-armadura')) return { elementoId: blocoId, marca: c.base.marca, desenhos: [], avisos: c.base.avisos };
     const proprio = soDoBloco(c);
-    const principais: DesenhoDetalhe[] = [desenharPlantaBloco(proprio), desenharCorteBloco(proprio, 'A'), desenharCorteBloco(proprio, 'B')];
+    const ordemCamadas: CamadaBloco[] = ['arranque', 'tirante', 'estribo'];
+    const presentes = ordemCamadas.filter((cam) => proprio.base.grupos.some((g) => camadaDoGrupo(g) === cam)) ;
+    const planos: DesenhoDetalhe[] = presentes.length > 0
+      ? presentes.map((cam, i) => desenharPlantaBloco(proprio, cam, i === 0 ? 'planta' : `planta-${cam}`))
+      : [desenharPlantaBloco(proprio, 'todas', 'planta')];
+    const principais: DesenhoDetalhe[] = [...planos, desenharCorteBloco(proprio, 'A'), desenharCorteBloco(proprio, 'B')];
     const resto: DesenhoDetalhe[] = [];
     resto.push(...desenhosDeDobramento(project, blocoId, c.base.lang, c.base.perfil, undefined, opcoes.escalaForma));
     resto.push(...desenhosDasTabelas(project, blocoId, c.base.marca, c.base.lang, c.base.perfil, opcoes.perdaPct, undefined, true, undefined, undefined, opcoes.escalaGanchos));

@@ -35,6 +35,27 @@ export function propostaDeFluxograma(nome: string, args: unknown, resultado: unk
   return proposta as unknown as JsonValue;
 }
 
+/**
+ * O que volta ao modelo depois de `fluxo.propor`: o painel já recebeu o grafo inteiro, então bastam os nomes por
+ * setor, os conflitos e a previsão. Cada resultado fica no histórico e é reenviado em todas as rodadas seguintes.
+ */
+export function resumoDaPropostaParaModelo(proposta: JsonValue): JsonValue {
+  const p = proposta as Record<string, unknown>;
+  const grafo = p.grafo as { ambientes: ReadonlyArray<Record<string, unknown>> };
+  const nomes: Record<string, string[]> = {};
+  for (const a of grafo.ambientes) (nomes[String(a.setor ?? 'ambientes')] ??= []).push(String(a.nome));
+  const conflitos = Array.isArray(p.conflitos) ? p.conflitos.map((c) => String((c as Record<string, unknown>).descricao)) : [];
+  return {
+    id: 'fluxo.propor',
+    tipo: String(p.tipo),
+    ambientes: Object.fromEntries(Object.entries(nomes).map(([setor, lista]) => [setor, lista.join(', ')])),
+    conflitos,
+    ...(isRecord(p.previsao) ? { previsao: p.previsao as JsonValue } : {}),
+    proximoPasso:
+      'O usuário já vê o fluxograma. Responda em 1 ou 2 frases e PARE; após «Aprovar e construir», chame casa.criar ou sobrado.criar com os MESMOS campos (apply:true), sem consultar mais nada.',
+  };
+}
+
 export interface GuardaFluxograma {
   /** Abre um turno do usuário; devolve `true` quando o turno anterior deixou um fluxograma aguardando aprovação. */
   iniciarTurno(threadId: string): boolean;

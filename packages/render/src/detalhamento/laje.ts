@@ -1,23 +1,25 @@
-import { cosSenDirecao, faixaEstrutural, gerarArmaduraEstrutural, grausDirecaoLaje, isSlab, levelElevation, normalizarGrausDirecao, slabRiseAt, type Project, type Slab } from '@hestia/model';
+import { cosSenDirecao, faixaEstrutural, gerarArmaduraEstrutural, grausDirecaoLaje, isSlab, levelElevation, slabRiseAt, type Project, type Slab } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import { chaveOpcoes, comCache } from './cacheDetalhe.ts';
 import { chamadaDaPosicao, corDaMalha } from './chamadas.ts';
 import { cotasComPernas, formaDaPosicao } from './formaTrechos.ts';
-import { extensao, montarBase, type BaseElemento, type GrupoBarras } from './baseElemento.ts';
-import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoCota, textoCotaMm, textoEspacamento, textoTrecho } from './estilo.ts';
+import { extensao, montarBase, type BaseElemento } from './baseElemento.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoCota, textoCotaMm, textoTrecho } from './estilo.ts';
 import { desenhosDeDobramento } from './formaDetalhe.ts';
 import { caixaDoTexto, Pincel } from './pincel.ts';
 import { blocoDe, comporBlocosEmLinhas, comporBlocosQuebrando } from './compor.ts';
 import { desenharPlantaGeralLaje } from './lajePlantaGeral.ts';
 import { desenharContinuidade } from './lajeContinuidade.ts';
 import { desenhosDasTabelas } from './tabelaFerrosDesenho.ts';
-import { marcaCorteGen } from './simbolos.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
 import type { DesenhoDetalhe, DetalheElemento, OpcoesDetalhe } from './tipos.ts';
 import { direcaoDoGrupo, malhasPorDirecao } from './sapataContexto.ts';
 import { opcoesComEscalasDaPeca } from './escalasDetalhamento.ts';
 import { marcaDeTitulo } from './iguais.ts';
 import { apoiosDaLaje, desenharPecasDeApoio, rotularApoios } from './lajeApoios.ts';
+import { faceDe, giroDoDesenho, marcarLetrasDosCortes, marcarLinhasDosCortes, rotuloDirecaoDaLaje } from './lajeCorte.ts';
+import { desenharCorte } from './lajeCorteDesenho.ts';
+export { abreviacaoDirecaoDaLaje, giroDoDesenho, grausDaDirecaoNoDesenho, rotuloDirecaoDaLaje } from './lajeCorte.ts';
 
 const E = ESTILO_DESENHO_DETALHAMENTO;
 
@@ -47,33 +49,6 @@ export interface ContextoLaje {
   escalaContinuidade: number;
 }
 
-/** Giro do desenho para a direção `graus` (em [0, 180)): o menor que põe as barras na horizontal e na vertical. */
-export function giroDoDesenho(graus: number): number {
-  return graus > 135 ? graus - 180 : graus > 45 ? graus - 90 : graus;
-}
-
-/** Ângulo real (graus do projeto) das barras que correm no eixo `dir` do quadro girado `giro`. */
-export function grausDaDirecaoNoDesenho(giro: number, dir: 'u' | 'v'): number {
-  return normalizarGrausDirecao(giro + (dir === 'v' ? 90 : 0));
-}
-
-const textoAngulo = (graus: number, lang: ContextoLaje['base']['lang']): string => `${textoEspacamento(graus, lang)}°`;
-
-/** Rótulo da direção real das barras no desenho: eixo X/Y nos múltiplos de 90° e o ângulo no intermediário. */
-export function rotuloDirecaoDaLaje(lang: ContextoLaje['base']['lang'], giro: number, dir: 'u' | 'v'): string {
-  const graus = grausDaDirecaoNoDesenho(giro, dir);
-  if (graus === 0) return tx(lang, 'direcaoX');
-  if (graus === 90) return tx(lang, 'direcaoY');
-  return `${tx(lang, 'direcao')} ${textoAngulo(graus, lang)}`;
-}
-
-/** Abreviatura da direção real das barras para as chamadas do corte: X, Y ou o ângulo. */
-export function abreviacaoDirecaoDaLaje(giro: number, dir: 'u' | 'v', lang: ContextoLaje['base']['lang']): string {
-  const graus = grausDaDirecaoNoDesenho(giro, dir);
-  if (graus === 0) return 'X';
-  if (graus === 90) return 'Y';
-  return textoAngulo(graus, lang);
-}
 
 export function montarContextoLaje(project: Project, id: string, opcoes: OpcoesDetalhe): ContextoLaje | null {
   const slab = project.elements[id];
@@ -121,10 +96,6 @@ export function montarContextoLaje(project: Project, id: string, opcoes: OpcoesD
   };
 }
 
-const faceDe = (g: GrupoBarras): 'sup' | 'inf' => {
-  const b = g.barras[0]!;
-  return b.barra.face === 'superior' ? 'sup' : b.barra.face === 'inferior' ? 'inf' : b.pts.reduce((a, q) => a + q.z, 0) / b.pts.length > 0.06 ? 'sup' : 'inf';
-};
 
 /**
  * Planta 1:50 de uma face (positiva ou negativa) numa direção: uma barra representativa por posição (nunca todas as
@@ -142,6 +113,8 @@ function desenharPlanta(project: Project, c: ContextoLaje, face: 'sup' | 'inf', 
   const xsCont = c.contorno.map((q) => q.x);
   const ysCont = c.contorno.map((q) => q.y);
   const apoiosDesenhados = apoios.length ? desenharPecasDeApoio(p, apoios, c.local, { x0: Math.min(...xsCont) - 0.6, y0: Math.min(...ysCont) - 0.6, x1: Math.max(...xsCont) + 0.6, y1: Math.max(...ysCont) + 0.6 }) : [];
+  // A linha dos cortes A e B é a mesma que gera os cortes; as letras entram no fim, em lugar livre.
+  marcarLinhasDosCortes(c, p);
   const W = c.larguraU;
   const H = c.larguraV;
   const cruz = dir === 'u' ? 'v' : 'u';
@@ -286,6 +259,7 @@ function desenharPlanta(project: Project, c: ContextoLaje, face: 'sup' | 'inf', 
   const nome = `${c.base.marca} ${nomeFace} ${rotuloDirecaoDaLaje(lang, c.giro, dir)}`;
   const cb = p.caixa();
   p.titulo({ x: 0, y: cb.maxY + p.m(E.texto.tituloMm + 6) }, nome, textoEscalaImpresso(lang, c.escalaPlanta));
+  marcarLetrasDosCortes(c, p);
   return {
     id: `planta-${face === 'inf' ? 'positiva' : 'negativa'}-${dir === 'u' ? 'x' : 'y'}`,
     tipo: 'elevacao',
@@ -297,52 +271,6 @@ function desenharPlanta(project: Project, c: ContextoLaje, face: 'sup' | 'inf', 
   };
 }
 
-/** Corte da laje 1:25 pelo meio: espessura, malha inferior e superior (linhas e pontos nas cotas certas) e chamadas. */
-function desenharCorte(c: ContextoLaje, eixo: 'u' | 'v' = 'u'): DesenhoDetalhe {
-  const { lang, perfil } = c.base;
-  const p = new Pincel(c.escalaCorte, perfil);
-  const W = Math.min(eixo === 'u' ? c.larguraU : c.larguraV, 0.7);
-  const T = c.espessura;
-  const corpo: Vec2[] = [{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: T }, { x: 0, y: T }];
-  p.preencher(corpo, p.paleta.concreto);
-  p.linha('contorno-concreto', [corpo[0]!, corpo[3]!]);
-  p.linha('contorno-concreto', [corpo[0]!, corpo[1]!, corpo[2]!, corpo[3]!]);
-  p.ruptura(-p.m(0.001), 0, 0);
-  const alvos: { texto: string; ponto: Vec2 }[] = [];
-  const faces = new Set<'sup' | 'inf'>();
-  for (const g of malhasPorDirecao(c.base.grupos)) {
-    const dir = direcaoDoGrupo(g);
-    const b = g.barras[0]!;
-    const z = b.pts.reduce((a, q) => a + q.z, 0) / b.pts.length;
-    const cor = corDaMalha(g);
-    // A mesma posição pode estar em cima e embaixo, e nas duas direções: a chamada diz qual das malhas é.
-    const face = faceDe(g);
-    faces.add(face);
-    const texto = `${chamadaDaPosicao(g.posicao, lang, g.barras.length)} (${tx(lang, face === 'sup' ? 'abrevSup' : 'abrevInf')} ${abreviacaoDirecaoDaLaje(c.giro, dir, lang)})`;
-    if (dir === eixo) {
-      p.linha(cor, [{ x: 0.02, y: z }, { x: W - 0.02, y: z }]);
-      alvos.push({ texto, ponto: { x: W - 0.02, y: z } });
-    } else {
-      const us = g.barras.map((q) => q.pts[0]![eixo]).filter((x) => x >= 0 && x <= W).sort((a, b) => a - b);
-      for (const x of us) p.ponto({ x, y: z }, b.barra.raioM ?? b.barra.bitolaMm / 2000, cor === 'barra-negativa' ? p.paleta.negativa : p.paleta.barra);
-      if (us.length) alvos.push({ texto, ponto: { x: us[us.length - 1]!, y: z } });
-    }
-  }
-  p.cotaV(0, T, -p.m(6), textoCota(T), { lado: 'esq' });
-  alvos.sort((a, b) => b.ponto.y - a.ponto.y);
-  const passo = p.m(E.texto.corpoMm * 1.7);
-  alvos.forEach((a, i) => {
-    const y = T + p.m(6) - i * passo;
-    p.linha('lider', [a.ponto, { x: W + p.m(8), y: y + p.m(E.texto.corpoMm * 0.37) }]);
-    p.texto({ x: W + p.m(9), y }, a.texto);
-  });
-  const letra = eixo === 'u' ? 'A' : 'B';
-  const nome = `${c.base.marca} ${tx(lang, 'corte')} ${letra}${faces.size > 1 ? ` (${tx(lang, 'positivaENegativa')})` : ''}`;
-  const cb = p.caixa();
-  p.titulo({ x: 0, y: cb.maxY + p.m(E.texto.tituloMm + 6) }, nome, textoEscalaImpresso(lang, c.escalaCorte));
-  void marcaCorteGen;
-  return { id: `corte-${letra}`, tipo: 'corte', titulo: nome, escala: c.escalaCorte, textoEscala: textoEscalaImpresso(lang, c.escalaCorte), lista: p.lista(), caixa: p.caixa() };
-}
 
 /** Folga em planta (m) para considerar vigas e lajes vizinhas nas vistas de continuidade/planta geral. */
 const MARGEM_APOIO_M = 1.5;

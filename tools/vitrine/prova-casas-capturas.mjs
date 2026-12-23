@@ -1,8 +1,11 @@
 // Capturas das 12 casas de prova (C1..C5, S1..S7): sobe o servidor de desenvolvimento do app, abre cada projeto
-// gravado por tools/vitrine/prova-casas-imagens.mts e grava plantas de cada pavimento, vista aérea sudoeste de fora
+// gravado por tools/vitrine/prova-casas-imagens.mts e grava plantas de cada pavimento, fachada da frente, vista aérea sudoeste de fora
 // (câmera calculada pela caixa envolvente do projeto) e perspectiva de dentro da sala a 1,6 m. Encerra o servidor
 // e o navegador ao fim (por PID).
 //   node tools/vitrine/prova-casas-capturas.mjs [id ...]
+// Variáveis: PROVA_CASAS_DIR (pasta), PROVA_CASAS_SEM_3D=1 (só as plantas), PROVA_CASAS_SEM_PLANTA=1 (só o 3D),
+// PROVA_CASAS_SEM_GPU=1 (desenha o 3D por software). As plantas saem em branco no navegador com as opções de GPU:
+// rodar primeiro com SEM_3D e depois com SEM_PLANTA.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -109,9 +112,11 @@ function caixaDoProjeto(p, levelId = null) {
       case 'pool':
         addPts(e.boundary ?? e.outline, elev);
         break;
+      case 'lot':
+        // O lote não entra no enquadramento: as vistas 3D olham para a casa.
+        break;
       case 'terrain':
       case 'terrainRegion':
-      case 'lot':
         addPts(e.contorno ?? e.boundary, elev);
         if (Array.isArray(e.pontos)) {
           for (let i = 0; i + 1 < e.pontos.length; i += 3) add(e.pontos[i], e.pontos[i + 1], elev + (e.pontos[i + 2] ?? 0));
@@ -140,13 +145,13 @@ function caixaDoProjeto(p, levelId = null) {
   return { minX, minY, minZ, maxX, maxY, maxZ, cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, cz: (minZ + maxZ) / 2, dx: maxX - minX, dy: maxY - minY, dz: maxZ - minZ };
 }
 
-function cameraAereaSudoeste(cx) {
+function cameraAereaSudoeste(cx, azimute = 45) {
   const fov = 40;
   const dx = Math.max(cx.dx, 1), dy = Math.max(cx.dy, 1), dz = Math.max(cx.dz, 1);
   const raio = 0.5 * Math.hypot(dx, dy, dz);
   const dist = (raio / Math.sin((fov / 2) * Math.PI / 180)) * 1.12;
   const elevacao = (32 * Math.PI) / 180;
-  const az = (45 * Math.PI) / 180; // sudoeste: -x (oeste), -y (sul)
+  const az = (azimute * Math.PI) / 180; // 45 = sudoeste (-x, -y); 225 = nordeste: fundos e a outra lateral
   const target = { x: cx.cx, y: cx.cy, z: cx.minZ + dz * 0.42 };
   const eye = {
     x: target.x - Math.cos(elevacao) * Math.cos(az) * dist,
@@ -154,6 +159,14 @@ function cameraAereaSudoeste(cx) {
     z: target.z + Math.sin(elevacao) * dist,
   };
   return { eye, target, fov };
+}
+
+/** A fachada da rua (menor y), de frente e um pouco acima, como quem olha da calçada do outro lado. */
+function cameraDaFachada(cx) {
+  const fov = 40;
+  const dist = (Math.max(cx.dx, cx.dz * 1.6, 1) / 2 / Math.tan((fov / 2) * Math.PI / 180) / 1.6) * 1.45 + 1;
+  const target = { x: cx.cx, y: cx.minY, z: cx.minZ + Math.max(cx.dz, 1) * 0.45 };
+  return { eye: { x: cx.cx, y: cx.minY - dist, z: target.z + 1 }, target, fov };
 }
 
 function cameraDaSala(p, groundId, caixaTerreo) {
@@ -170,12 +183,112 @@ function cameraDaSala(p, groundId, caixaTerreo) {
     ?? achar((n) => n.includes('sala'))
     ?? quartos[0];
   const dentro = sala?.point ?? sala?.referencePoint;
-  let eye = dentro ? { x: dentro.x, y: dentro.y, z: elev + 1.6 } : { x: caixaTerreo.minX + caixaTerreo.dx * 0.25, y: caixaTerreo.minY + caixaTerreo.dy * 0.25, z: elev + 1.6 };
-  let target = { x: caixaTerreo.cx, y: caixaTerreo.cy, z: elev + 1.2 };
-  if (Math.hypot(target.x - eye.x, target.y - eye.y) < 0.35) {
-    target = { x: target.x + Math.max(0.5, caixaTerreo.dx * 0.15), y: target.y, z: target.z };
+  if (!dentro) return { eye: { x: caixaTerreo.minX + caixaTerreo.dx * 0.25, y: caixaTerreo.minY + caixaTerreo.dy * 0.25, z: elev + 1.6 }, target: { x: caixaTerreo.cx, y: caixaTerreo.cy, z: elev + 1.2 }, fov: 70 };
+  // Retângulo da sala: o primeiro trecho de parede em cada direção a partir do ponto do ambiente.
+  const paredes = Object.values(p.elements ?? {}).filter((e) => e && e.kind === 'wall' && e.levelId === groundId);
+  const lado = (eixo, sentido) => {
+    const outro = eixo === 'x' ? 'y' : 'x';
+    let melhor = Infinity;
+    for (const w of paredes) {
+      if (Math.abs(w.a[eixo] - w.b[eixo]) > 0.01) continue;
+      if (dentro[outro] < Math.min(w.a[outro], w.b[outro]) || dentro[outro] > Math.max(w.a[outro], w.b[outro])) continue;
+      const d = (w.a[eixo] - dentro[eixo]) * sentido;
+      if (d > 0.05 && d < melhor) melhor = d;
+    }
+    return dentro[eixo] + sentido * (Number.isFinite(melhor) ? melhor : 2);
+  };
+  const r = { x0: lado('x', -1), x1: lado('x', 1), y0: lado('y', -1), y1: lado('y', 1) };
+  const cruza = (a, b, c, d) => {
+    const lado2 = (p0, p1, q) => Math.sign((p1.x - p0.x) * (q.y - p0.y) - (p1.y - p0.y) * (q.x - p0.x));
+    return lado2(a, b, c) * lado2(a, b, d) < 0 && lado2(c, d, a) * lado2(c, d, b) < 0;
+  };
+  const distParede = (q) => Math.min(...paredes.map((w) => {
+    const dx = w.b.x - w.a.x, dy = w.b.y - w.a.y;
+    const t = Math.max(0, Math.min(1, ((q.x - w.a.x) * dx + (q.y - w.a.y) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(q.x - w.a.x - t * dx, q.y - w.a.y - t * dy);
+  }));
+  // Chão da sala: o que se alcança a partir do ponto do ambiente sem atravessar parede (cobre plantas em L).
+  const PASSO = 0.15;
+  const chave = (i, j) => `${i},${j}`;
+  const ponto = (i, j) => ({ x: dentro.x + i * PASSO + 0.0131, y: dentro.y + j * PASSO + 0.0173 });
+  const chao = new Map([[chave(0, 0), ponto(0, 0)]]);
+  const fila = [[0, 0]];
+  while (fila.length) {
+    const [i, j] = fila.pop();
+    const de = chao.get(chave(i, j));
+    for (const [u, v] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) {
+      if (chao.has(chave(u, v))) continue;
+      const q = ponto(u, v);
+      if (q.x < caixaTerreo.minX || q.x > caixaTerreo.maxX || q.y < caixaTerreo.minY || q.y > caixaTerreo.maxY) continue;
+      if (paredes.some((w) => cruza(de, q, w.a, w.b))) continue;
+      chao.set(chave(u, v), q);
+      fila.push([u, v]);
+    }
   }
-  return { eye, target, fov: 70 };
+  const celulas = [...chao.values()];
+  const moveis = Object.values(p.elements ?? {}).filter((e) => e && e.kind === 'component' && e.levelId === groundId
+    && Number(e.x) > r.x0 && Number(e.x) < r.x1 && Number(e.y) > r.y0 && Number(e.y) < r.y1
+    && celulas.some((q) => Math.hypot(q.x - Number(e.x), q.y - Number(e.y)) < 0.2));
+  const alvo = moveis.length
+    ? { x: moveis.reduce((t, m) => t + Number(m.x), 0) / moveis.length, y: moveis.reduce((t, m) => t + Number(m.y), 0) / moveis.length }
+    : { x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 };
+  // A escada tapa a vista como uma parede, e o olho não fica debaixo dela.
+  const escadas = Object.values(p.elements ?? {}).filter((e) => e && e.kind === 'stair' && e.levelId === groundId).map((e) => {
+    const c = caixaDoProjeto({ levels: p.levels, elements: { e } });
+    return { x0: c.minX, x1: c.maxX, y0: c.minY, y1: c.maxY };
+  });
+  const lados = escadas.flatMap((c) => {
+    const q = [{ x: c.x0, y: c.y0 }, { x: c.x1, y: c.y0 }, { x: c.x1, y: c.y1 }, { x: c.x0, y: c.y1 }];
+    return q.map((a, i) => ({ a, b: q[(i + 1) % 4] }));
+  });
+  const sobEscada = (q) => escadas.some((c) => q.x > c.x0 - 0.7 && q.x < c.x1 + 0.7 && q.y > c.y0 - 0.7 && q.y < c.y1 + 0.7);
+  // Longe também dos móveis em pé: armário colado na câmera tapa a sala.
+  const pecas = Object.values(p.elements ?? {}).filter((e) => e && e.kind === 'component' && e.levelId === groundId && (/pendente/.test(e.familyId) || (Number(e.z ?? 0) < 1.7 && Number(e.values?.A ?? 800) > 100)));
+  const livreDeMovel = (q) => !pecas.some((e) => {
+    const c = Math.cos(e.rotation ?? 0), s = Math.sin(e.rotation ?? 0);
+    const L = Number(e.values?.L ?? 600) / 1000, P = Number(e.values?.P ?? 600) / 1000;
+    const cx = Number(e.x) + (c * L - s * P) / 2, cy = Number(e.y) + (s * L + c * P) / 2;
+    const w = Math.abs(c) * L + Math.abs(s) * P, h = Math.abs(s) * L + Math.abs(c) * P;
+    return Math.abs(q.x - cx) < w / 2 + 0.6 && Math.abs(q.y - cy) < h / 2 + 0.6;
+  });
+  const naSala = (q) => q.x > r.x0 && q.x < r.x1 && q.y > r.y0 && q.y < r.y1;
+  // O olho fica no ponto do chão mais afastado dos móveis, sem nada no caminho, para a vista atravessar a sala.
+  // Primeiro com a escada fora do caminho; se não houver ponto assim, só as paredes contam.
+  let canto = null;
+  // Quina de parede perto do olho e junto da linha de visada vira uma coluna no meio da imagem.
+  const pontas = paredes.flatMap((w) => [w.a, w.b]);
+  const semQuina = (q) => pontas.every((v) => {
+    const dx = alvo.x - q.x, dy = alvo.y - q.y;
+    const t = ((v.x - q.x) * dx + (v.y - q.y) * dy) / (dx * dx + dy * dy || 1);
+    if (Math.hypot(v.x - q.x, v.y - q.y) < 0.6) return false;
+    return t < 0 || t > 0.6 || Math.hypot(v.x - q.x - t * dx, v.y - q.y - t * dy) > 0.6;
+  });
+  // Ponta solta de parede (boca de vão) perto e dentro do quadro vira um poste em primeiro plano.
+  const soltas = pontas.filter((v) => paredes.filter((w) => {
+    const dx = w.b.x - w.a.x, dy = w.b.y - w.a.y;
+    const t = Math.max(0, Math.min(1, ((v.x - w.a.x) * dx + (v.y - w.a.y) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(v.x - w.a.x - t * dx, v.y - w.a.y - t * dy) < 0.05;
+  }).length === 1);
+  const semPoste = (q) => soltas.every((v) => {
+    const ax = alvo.x - q.x, ay = alvo.y - q.y, bx = v.x - q.x, by = v.y - q.y;
+    const d = Math.hypot(bx, by);
+    return d > 3 || (ax * bx + ay * by) / (Math.hypot(ax, ay) * d || 1) < 0.7;
+  });
+  // Do mais exigente (longe da parede e sem quina à frente) ao mínimo.
+  for (const [obstaculos, folga, limpo] of [[[...paredes, ...lados], 0.6, true], [[...paredes, ...lados], 0.45, false], [[...paredes, ...lados], 0.3, false], [paredes, 0.3, false]]) {
+    if (canto) break;
+    let longe = 0;
+    let nota = 0;
+    for (const q of celulas) {
+      const d = Math.hypot(q.x - alvo.x, q.y - alvo.y);
+      // Distância conta até 4 m; a folga até a parede pesa, senão o olho vai para o fundo de um corredor.
+      const vale = Math.min(d, 4) + Math.min(distParede(q), 1.5) * 2;
+      if (vale > nota && naSala(q) && distParede(q) >= folga && (!limpo || (semQuina(q) && semPoste(q))) && !sobEscada(q) && livreDeMovel(q) && !obstaculos.some((w) => cruza(q, alvo, w.a, w.b))) { canto = q; longe = d; nota = vale; }
+    }
+    if (longe < 2.5 && folga > 0.3) canto = null;
+  }
+  canto ??= dentro;
+  return { eye: { x: canto.x, y: canto.y, z: elev + 1.6 }, target: { ...alvo, z: elev + 0.9 }, fov: 75 };
 }
 
 let browser;
@@ -184,7 +297,9 @@ try {
   browser = await chromium.launch({
     executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome',
     headless: true,
-    args: ['--no-sandbox', '--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=vulkan', '--enable-features=Vulkan', '--enable-unsafe-webgpu'],
+    args: process.env.PROVA_CASAS_SEM_3D ? ['--no-sandbox'] : process.env.PROVA_CASAS_SEM_GPU
+      ? ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
+      : ['--no-sandbox', '--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=vulkan', '--enable-features=Vulkan', '--enable-unsafe-webgpu'],
   });
   const page = await browser.newPage({ viewport: { width: 1800, height: 1500 } });
   page.on('pageerror', (e) => console.log('pageerror', e.message.slice(0, 200)));
@@ -224,24 +339,44 @@ try {
       console.log('PNG', f);
     };
 
-    for (let i = 0; i < niveis.length; i++) {
+    // Botões de navegação são da tela, não do desenho.
+    await page.addStyleTag({ content: '.navbar { display: none !important; }' });
+    // Plantas numa janela maior: o lote em volta não pode deixar a casa ilegível.
+    await page.setViewportSize({ width: 2600, height: 2600 });
+    // Volta para a planta: a casa anterior pode ter ficado na vista 3D.
+    for (let i = 0; !process.env.PROVA_CASAS_SEM_PLANTA && i < niveis.length; i++) {
       const lv = niveis[i];
       const sufixo = i === 0 ? 'terreo' : i === 1 ? 'superior' : `nivel-${i + 1}`;
-      await page.evaluate((lid) => { window.__hestia.editor.selectLevel(lid); }, lv.id);
+      // A vista de planta leva o nível: sem ele o desenho fica em branco.
+      await page.evaluate(async (lid) => {
+        window.__hestia.editor.selectLevel(lid);
+        (await import('/src/editor/viewTabActions.ts')).activateView({ kind: 'plan', levelId: lid });
+      }, lv.id);
       await page.waitForTimeout(2500);
+      // Luminária é assunto da planta de forro: na planta baixa vira um quadrado solto em cima do móvel.
+      await page.evaluate(async () => {
+        const luzes = Object.values(window.__hestia.editor.project.elements).filter((e) => e.kind === 'component' && e.familyId.startsWith('fam_luz')).map((e) => e.id);
+        (await import('/src/editor/viewVisibility.ts')).hideInView(luzes);
+      });
       await page.evaluate(() => window.__hestia.editor.zoomExtents());
       await page.waitForTimeout(2500);
       const f = path.join(pasta, `${id}-planta-${sufixo}.png`);
-      await page.locator('.canvas-wrap').first().screenshot({ path: f });
+      const bytes = (await page.locator('.canvas-wrap').first().screenshot({ path: f })).length;
       console.log('PNG', f);
+      // Imagem quase sem conteúdo comprime para poucos kB: a planta não foi desenhada.
+      if (bytes < 40000) { console.log('falha planta em branco', f); process.exitCode = 1; }
     }
 
+    if (process.env.PROVA_CASAS_SEM_3D) continue;
+    await page.setViewportSize({ width: 1800, height: 1500 });
     await page.evaluate(async () => (await import('/src/editor/viewTabActions.ts')).activateView({ kind: '3d' }));
+    // Sem as linhas de nível: nas imagens elas parecem traços soltos no céu.
+    await page.evaluate(async () => (await import('/src/editor/graphicsActions.ts')).editView3dAtual(window.__hestia.editor.store, null, { showLevels: false }));
     await page.evaluate(() => window.__hestia3dModel?.fit?.());
     await page.waitForFunction(() => window.__hestia3dModel, null, { timeout: 180000 });
     await page.waitForTimeout(ESPERA_3D);
 
-    for (const [nome, camera] of [['3d-externo-sudoeste', camExterna], ['3d-interior-sala', camSala]]) {
+    for (const [nome, camera] of [['fachada', cameraDaFachada(caixa)], ['3d-externo-sudoeste', camExterna], ['3d-externo-nordeste', cameraAereaSudoeste(caixa, 225)], ['3d-interior-sala', camSala]]) {
       try {
         const r = await page.evaluate(async (q) => (await window.__hestia.actions()).capture.capture(q), { kind: '3d', camera, width: 1600, height: 1000 });
         grava(nome, r.base64);

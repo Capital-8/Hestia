@@ -17,13 +17,7 @@ import {
   type SheetViewport,
   type TipoEscalaDetalhamento,
 } from '@hestia/model';
-import {
-  configuracaoEscalasDaPeca,
-  desenhosDaVista,
-  gruposDePecasIguais,
-  tamanhoDaVista,
-  tipoEscalaDoDesenho,
-} from '@hestia/render';
+import { configuracaoEscalasDaPeca, desenhosDaVista, gruposDePecasIguais, tamanhoDaVista, tipoEscalaDoDesenho, viewportModelPoint } from '@hestia/render';
 import { t, useI18n, type Lang } from './i18n.ts';
 
 interface Candidato {
@@ -58,6 +52,7 @@ const limitar = (v: number, min: number, max: number): number => Math.min(Math.m
 
 /** Caixa nova com o mesmo centro (e o mesmo respiro em volta do bloco), encaixada na folha. */
 function patchDoNovoTamanho(
+  project: Project,
   sheet: Sheet,
   vp: SheetViewport,
   baseAntiga: { w: number; h: number },
@@ -65,7 +60,8 @@ function patchDoNovoTamanho(
   escalaNova: number,
   ajustarMoldura: boolean,
 ): Partial<Omit<SheetViewport, 'id'>> {
-  if (!ajustarMoldura) return { scale: escalaNova };
+  const ancoraModel = vp.anchorModel ?? viewportModelPoint(project, vp);
+  if (!ajustarMoldura) return { scale: escalaNova, anchorModel: ancoraModel };
   const margemW = Math.max(0, vp.size.w - baseAntiga.w);
   const margemH = Math.max(0, vp.size.h - baseAntiga.h);
   const box = sheetInnerBox(sheet);
@@ -81,6 +77,7 @@ function patchDoNovoTamanho(
     at,
     size: { w, h },
     scale: escalaNova,
+    anchorModel: ancoraModel,
     ...(vp.anchor ? { anchor: { x: at.x + w / 2, y: at.y + h / 2 } } : {}),
   };
 }
@@ -106,7 +103,7 @@ function atualizarViewports(
       && Math.abs(baseNova.h - c.baseAntiga.h) < 1e-6
       && Math.abs(escalaNova - vp.scale) < 1e-6
     ) continue;
-    store.exec({ type: 'updateViewport', sheetId: c.sheetId, id: c.vpId, patch: patchDoNovoTamanho(sheet, vp, c.baseAntiga, baseNova, escalaNova, ajustarMoldura) }, rotulo);
+    store.exec({ type: 'updateViewport', sheetId: c.sheetId, id: c.vpId, patch: patchDoNovoTamanho(store.project, sheet, vp, c.baseAntiga, baseNova, escalaNova, ajustarMoldura) }, rotulo);
   }
 }
 

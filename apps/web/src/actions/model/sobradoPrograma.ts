@@ -1,7 +1,7 @@
 /**
- * Ação `sobrado.criar`: gera um sobrado completo de 2 pavimentos alinhados (térreo social + superior íntimo),
- * escada escolhida pelo espaço ('U', 'L' ou 'reta'), vão aberto automaticamente na laje superior, guarda-corpo
- * na borda do vão e prumadas hidráulicas empilhadas.
+ * Ação `sobrado.criar`: sobrado completo de 2 pavimentos sobre o mesmo contorno. Por padrão usa o gerador de
+ * `projeto/` (várias plantas pontuadas, escada em U, varanda e garagem); com `escadaFormato` "L" ou "reta" usa o
+ * planejador de faixas, que aceita esses formatos.
  */
 
 import { ActionError, type ActionDef, type ActionResult, type JsonValue, type ParamSchema } from '@hestia/action-api';
@@ -17,7 +17,10 @@ import {
   type Level,
   type Project,
   type RoofShape,
+  floorTypeThickness,
+  wallThicknessOf,
 } from '@hestia/model';
+import type { Vec2 } from '@hestia/geom';
 import { componentesDe, direcao } from '../circulation/common.ts';
 import { gerarPartesEscada } from '../circulation/escadasFormas.ts';
 import {
@@ -32,40 +35,32 @@ import {
   texto,
   tipoDe,
 } from './common.ts';
+import { CAMPOS_ACABAMENTO, FORMAS_TELHADO, telhadoDe, tiposDeConstrucao } from './casaPrograma.ts';
 import { planejarSobrado, type FormatoEscadaSobrado } from './layoutSobrado.ts';
+import { montarPlanoEscadaSobrado, type PlanoEscadaSobrado } from './layoutSobradoAux.ts';
 import { anexarTelhado, materializarPavimento, tipoParedeSegura } from './plantaMaterializar.ts';
+import type { Trecho } from './projeto/geometria.ts';
+import { destacarEntrada, estiloDaFachada, pintarAmbientes, pintarFachada, pintarPontas, pisosPorUso } from './projeto/acabamentos.ts';
+import { contornoDe, espessuraDaLaje, materializarPlano, vigasDeTransicao } from './projeto/materializar.ts';
+import { materializarMoveis } from './projeto/mobilia/materializar.ts';
+import { CAMPOS_PROGRAMA, PROGRAMA_EMBRULHADO, comprimentoEscadaU, escolherSolucao, implantar, semEmbrulho } from './projeto/programa.ts';
+import { contagens, linhasDeAmbientes, resumoDaCasa } from './projeto/resultado.ts';
 
-const FORMAS_TELHADO: readonly RoofShape[] = ['gable', 'hip', 'shed'];
 const FORMATOS_ESCADA: readonly FormatoEscadaSobrado[] = ['auto', 'reta', 'L', 'U'];
 
 const PARAMS: ParamSchema = {
   type: 'object',
   properties: {
     terreoLevelId: { type: 'string', minLength: 1, description: { pt: 'Nível do térreo (ausente = menor cota).', en: 'Ground floor level id.' } },
+    levelId: { type: 'string', minLength: 1, description: { pt: 'Apelido de "terreoLevelId".', en: 'Alias of terreoLevelId.' } },
     superiorLevelId: { type: 'string', minLength: 1, description: { pt: 'Nível superior (ausente = nível acima ou cria Pavimento 2).', en: 'Upper floor level id.' } },
-    origem: { ...PONTO_SCHEMA, description: { pt: 'Canto inferior esquerdo (m); padrão {x:0, y:0}.', en: 'Origin (m).' } },
-    quartosTerreo: { type: 'number', minimum: 0, maximum: 2, description: { pt: 'Quartos no térreo (0 permitido; padrão 0).', en: 'Ground bedrooms (default 0).' } },
-    quartosSuperior: { type: 'number', minimum: 1, maximum: 4, description: { pt: 'Quartos no pavimento superior (inclui suítes; padrão 3).', en: 'Upper bedrooms (default 3).' } },
-    suites: { type: 'number', minimum: 0, maximum: 4, description: { pt: 'Quantidade de suítes no superior; padrão 1.', en: 'Upper suites count (default 1).' } },
-    banheirosSuperior: { type: 'number', minimum: 1, maximum: 4, description: { pt: 'Total de banheiros no superior; padrão >= 1.', en: 'Upper bathrooms total.' } },
-    cozinhaIntegrada: { type: 'boolean', description: { pt: 'Integrar sala e cozinha; padrão false.', en: 'Open-plan living/kitchen.' } },
-    lavabo: { type: 'boolean', description: { pt: 'Incluir lavabo no térreo (padrão true).', en: 'Include ground powder room (default true).' } },
-    lavanderia: { type: 'boolean', description: { pt: 'Incluir área de serviço no térreo (padrão false).', en: 'Include laundry (default false).' } },
-    escadaFormato: { type: 'string', enum: [...FORMATOS_ESCADA], description: { pt: 'Formato da escada: auto, reta, L ou U (padrão auto).', en: 'Stair shape.' } },
-    largura: { type: 'number', minimum: 6, maximum: 200, description: { pt: 'Largura externa por eixo (m); ausente = automático.', en: 'Total width (m).' } },
-    profundidade: { type: 'number', minimum: 7, maximum: 200, description: { pt: 'Profundidade por eixo (m); ausente = automático.', en: 'Total depth (m).' } },
-    altura: { type: 'number', minimum: 2.4, maximum: 10, description: { pt: 'Altura das paredes (m); ausente = padrão do projeto.', en: 'Wall height (m).' } },
-    paredeExternaTipoId: { type: 'string', minLength: 1 },
-    paredeInternaTipoId: { type: 'string', minLength: 1 },
-    lajeTipoId: { type: 'string', minLength: 1 },
-    pisoTipoId: { type: 'string', minLength: 1 },
-    comForro: { type: 'boolean', description: { pt: 'Criar forros (padrão true).', en: 'Create ceilings (default true).' } },
-    forroTipoId: { type: 'string', minLength: 1 },
+    origem: { ...PONTO_SCHEMA, description: { pt: 'Canto inferior esquerdo da área construível (m); ausente = pelo terreno.', en: 'Origin (m).' } },
+    ...CAMPOS_PROGRAMA,
+    programa: PROGRAMA_EMBRULHADO,
+    ...CAMPOS_ACABAMENTO,
+    escadaFormato: { type: 'string', enum: [...FORMATOS_ESCADA], description: { pt: 'Formato da escada: auto (U), L ou reta.', en: 'Stair shape.' } },
     escadaTipoId: { type: 'string', minLength: 1 },
     guardaCorpoTipoId: { type: 'string', minLength: 1 },
-    telhado: { type: 'boolean', description: { pt: 'Incluir cobertura sobre o pavimento superior (padrão false).', en: 'Add roof above upper floor.' } },
-    telhadoForma: { type: 'string', enum: [...FORMAS_TELHADO], description: { pt: 'Forma do telhado: gable, hip ou shed.', en: 'Roof shape.' } },
-    telhadoTipoId: { type: 'string', minLength: 1 },
   },
   additionalProperties: false,
 };
@@ -87,31 +82,270 @@ function formatoEscadaDe(valor: JsonValue | undefined): FormatoEscadaSobrado {
   return s as FormatoEscadaSobrado;
 }
 
-function criarSobrado(ctx: Parameters<ActionDef['run']>[0], params: Readonly<Record<string, JsonValue>>): ActionResult {
+interface Niveis {
+  readonly p: Project;
+  readonly sim: Project;
+  readonly commands: Command[];
+  readonly terreo: Level;
+  readonly superior: Level;
+  readonly nivelSuperiorCriado: boolean;
+}
+
+function prepararNiveis(ctx: Parameters<ActionDef['run']>[0], params: Readonly<Record<string, JsonValue>>): Niveis {
   const p = lerProjeto(ctx);
   const sim = structuredClone(p);
   const commands: Command[] = [];
-
-  const terreo = nivelTerreo(sim, params.terreoLevelId);
-  let superior: Level;
-  let nivelSuperiorCriado = false;
+  const terreo = nivelTerreo(sim, params.terreoLevelId ?? params.levelId);
   if (params.superiorLevelId !== undefined) {
-    superior = nivelDe(sim, params.superiorLevelId, 'superiorLevelId');
+    const superior = nivelDe(sim, params.superiorLevelId, 'superiorLevelId');
     if (superior.elevation <= terreo.elevation + 1.5) {
       throw new ActionError('invalid_params', '"superiorLevelId" precisa estar acima do térreo');
     }
-  } else {
-    const acima = levelAbove(sim, terreo.id);
-    if (acima && acima.elevation > terreo.elevation + 1.5) {
-      superior = acima;
-    } else {
-      superior = makeLevel({ id: ctx.newId('lv'), name: 'Pavimento 2', elevation: terreo.elevation + 3 });
-      const cmdLv: Command = { type: 'upsertLevel', level: superior };
-      applyCommand(sim, cmdLv);
-      commands.push(cmdLv);
-      nivelSuperiorCriado = true;
-    }
+    return { p, sim, commands, terreo, superior, nivelSuperiorCriado: false };
   }
+  const acima = levelAbove(sim, terreo.id);
+  if (acima && acima.elevation > terreo.elevation + 1.5) {
+    return { p, sim, commands, terreo, superior: acima, nivelSuperiorCriado: false };
+  }
+  const superior = makeLevel({ id: ctx.newId('lv'), name: 'Pavimento 2', elevation: terreo.elevation + 3 });
+  const cmdLv: Command = { type: 'upsertLevel', level: superior };
+  applyCommand(sim, cmdLv);
+  commands.push(cmdLv);
+  return { p, sim, commands, terreo, superior, nivelSuperiorCriado: true };
+}
+
+function adicionarEscada(
+  ctx: Parameters<ActionDef['run']>[0],
+  sim: Project,
+  commands: Command[],
+  plano: PlanoEscadaSobrado,
+  o: { terreo: Level; superior: Level; escadaTipoId: string; espelhos: number; piso: number },
+): string {
+  const partes = gerarPartesEscada({
+    formato: plano.formato,
+    base: plano.base,
+    dir: direcao(plano.rotation),
+    rotation: plano.rotation,
+    width: plano.width,
+    espelhos: o.espelhos,
+    piso: o.piso,
+    turn: plano.turn,
+    landingDepth: plano.landingDepth,
+    gap: plano.gap,
+    risersFirst: plano.risersFirst,
+  });
+  const stair = makeStair({
+    id: ctx.newId('st'),
+    typeId: o.escadaTipoId,
+    levelId: o.terreo.id,
+    topLevelId: o.superior.id,
+    height: o.superior.elevation - o.terreo.elevation,
+    openingMode: 'full',
+    openingRect: plano.openingRect,
+    openingMargin: plano.openingMargin,
+    components: componentesDe(partes, (pref) => ctx.newId(pref)),
+  });
+  const stCmd: Command = { type: 'addStair', stair };
+  applyCommand(sim, stCmd);
+  commands.push(stCmd);
+  const stSim = sim.elements[stair.id];
+  const stRes = isStair(stSim) ? resolveStairOne(sim, stSim) : null;
+  const errosCroqui = stRes?.issues.filter((i) => i.severity === 'error') ?? [];
+  if (errosCroqui.length > 0) {
+    throw new ActionError('invalid_params', `croqui da escada do sobrado inválido: ${errosCroqui.map((i) => i.message).join('; ')}`);
+  }
+  return stair.id;
+}
+
+function adicionarGuarda(
+  ctx: Parameters<ActionDef['run']>[0],
+  sim: Project,
+  commands: Command[],
+  levelId: string,
+  typeId: string,
+  caminho: readonly Vec2[],
+): string {
+  const hosp: HospedeiroManual = {
+    tipo: 'manual',
+    uso: 'borda-laje',
+    caminho: caminho.map((q) => ({ x: q.x, y: q.y, dz: 0 })),
+    fechado: false,
+    ladoDeslocamento: 'esquerdo',
+  };
+  const guarda = makeGuardaCorpo({ id: ctx.newId('gc'), levelId, typeId, hospedeiro: hosp });
+  const cmd: Command = { type: 'addGuardaCorpo', guardaCorpo: guarda };
+  applyCommand(sim, cmd);
+  commands.push(cmd);
+  return guarda.id;
+}
+
+const LARGURA_ESCADA = 0.95;
+const VAO_ENTRE_LANCES = 0.1;
+const FAIXA_MORTA_NO_PE = 1.2;
+
+/** Guarda-corpo do furo: a borda de cima sobre o lance de saída e as laterais sem parede do pavimento superior. */
+function guardasDoFuro(paredes: readonly Trecho[], x0: number, y0: number, topo: number): Vec2[][] {
+  const temParede = (x: number): boolean =>
+    paredes.some((t) => {
+      if (t.tipo === 'aberta' || Math.abs(t.a.x - t.b.x) > 1e-6) return false;
+      const cobre = Math.min(Math.max(t.a.y, t.b.y), topo) - Math.max(Math.min(t.a.y, t.b.y), y0);
+      return Math.abs(t.a.x - x) < 0.3 && cobre > (topo - y0) / 2;
+    });
+  const esquerda = x0 + 0.14;
+  const direita = x0 + 0.22 + 2 * LARGURA_ESCADA + VAO_ENTRE_LANCES + 0.08;
+  const paredeEsquerda = temParede(esquerda);
+  const bordas: Vec2[][] = [
+    [{ x: paredeEsquerda ? x0 + 0.1 : esquerda, y: topo }, { x: x0 + 0.22 + LARGURA_ESCADA + VAO_ENTRE_LANCES / 2, y: topo }],
+  ];
+  // Faixa estreita entre o começo do furo e a parede da frente: a lateral segue até a parede e a fecha.
+  const pe = (x: number): number => {
+    const faces = paredes
+      .filter((t) => t.tipo !== 'aberta' && Math.abs(t.a.y - t.b.y) < 1e-6 && x >= Math.min(t.a.x, t.b.x) - 0.01 && x <= Math.max(t.a.x, t.b.x) + 0.01)
+      .map((t) => t.a.y)
+      .filter((y) => y < y0 - 0.02 && y > y0 - FAIXA_MORTA_NO_PE);
+    return faces.length ? Math.max(...faces) + 0.055 : y0;
+  };
+  if (!paredeEsquerda) bordas.push([{ x: esquerda, y: pe(esquerda) }, { x: esquerda, y: topo }]);
+  if (!temParede(direita)) bordas.push([{ x: direita, y: topo }, { x: direita, y: pe(direita) }]);
+  return bordas;
+}
+
+function criarSobradoGerado(ctx: Parameters<ActionDef['run']>[0], params: Readonly<Record<string, JsonValue>>): ActionResult {
+  const { p, sim, commands, terreo, superior, nivelSuperiorCriado } = prepararNiveis(ctx, params);
+  const rise = superior.elevation - terreo.elevation;
+  const altura = numeroOpcional(params.altura, 'altura') ?? Math.min(p.defaults.wallHeight, rise);
+  const escadaTipoId = tipoDe(sim.stairTypes, params.escadaTipoId, 'escadaTipoId', 'tipo de escada');
+  const stTipo = sim.stairTypes[escadaTipoId]!;
+  const espelhos = riserCountFor(rise, stTipo.maxRiser);
+  const piso = treadFor(rise / espelhos, treadRuleOf(stTipo));
+  const uLen = comprimentoEscadaU(sim, rise, escadaTipoId);
+
+  const escolha = escolherSolucao(sim, params, { levelId: terreo.id, pavimentos: 2, comprimentoEscada: uLen });
+  const { planta, geometrias } = escolha.solucao;
+  const [baixo, alto] = [planta.pavimentos[0]!, planta.pavimentos[1]!];
+  const tipos = tiposDeConstrucao(sim, params);
+  const guardaCorpoTipoId = tipoDe(sim.tiposGuardaCorpo ?? {}, params.guardaCorpoTipoId, 'guardaCorpoTipoId', 'tipo de guarda-corpo');
+  const retsBaixo = baixo.comodos.flatMap((c) => c.rets);
+  const retsAlto = alto.comodos.flatMap((c) => c.rets);
+
+  const pisoDoUso = params.pisoTipoId === undefined ? { pisoDoUso: pisosPorUso(sim, commands, tipos.pisoTipoId) } : {};
+  // Parede do térreo sobe até a face de baixo da laje de cima: sem a fresta que mostrava o miolo da alvenaria.
+  const alturaTerreo = params.altura === undefined ? Math.max(altura, rise - espessuraDaLaje(sim, tipos.lajeTipoId)) : altura;
+  const resTer = materializarPlano(ctx, sim, commands, baixo, geometrias[0]!, {
+    levelId: terreo.id,
+    altura: alturaTerreo,
+    desloca: escolha.desloca,
+    tipos,
+    ...pisoDoUso,
+    coberto: retsBaixo,
+    vaoEscada: planta.escada?.vao,
+  });
+  // A laje de cima cobre também o que o térreo tem fora do pavimento superior.
+  const resSup = materializarPlano(ctx, sim, commands, alto, geometrias[1]!, {
+    levelId: superior.id,
+    altura,
+    desloca: escolha.desloca,
+    tipos,
+    ...pisoDoUso,
+    coberto: [...retsAlto, ...retsBaixo],
+    guardaCorpoTipoId,
+    vaoEscada: planta.escada?.vao,
+  });
+  const apoioDasVigas = { levelId: terreo.id, altura: alturaTerreo, pavimento: baixo, geometria: geometrias[0]!, pilares: resTer.pilares };
+  const vigas = vigasDeTransicao(ctx, sim, commands, apoioDasVigas, { levelId: superior.id, geometria: geometrias[1]! }, escolha.desloca);
+
+  const moveis = [escolha.solucao.moveis?.[0] ?? [], escolha.solucao.moveis?.[1] ?? []] as const;
+  const pavimentos = [
+    { pavimento: baixo, geometria: geometrias[0]!, criado: resTer },
+    { pavimento: alto, geometria: geometrias[1]!, criado: resSup },
+  ];
+  pavimentos.forEach((q, i) => {
+    pintarAmbientes(sim, commands, q.pavimento, q.geometria, q.criado.paredePorTrecho, moveis[i]!);
+    pintarPontas(sim, commands, q.geometria, q.criado.paredePorTrecho);
+  });
+  const estilo = estiloDaFachada([...baixo.comodos, ...alto.comodos]);
+  for (const q of pavimentos) pintarFachada(sim, commands, q.pavimento.comodos, q.geometria, q.criado.paredePorTrecho, estilo.corpo);
+  destacarEntrada(
+    sim,
+    commands,
+    pavimentos.map((q) => ({ geometria: q.geometria, comodos: q.pavimento.comodos, paredePorTrecho: q.criado.paredePorTrecho })),
+    estilo.destaque,
+  );
+
+  const vao = planta.escada!.vao;
+  // Os dois lances ficam no meio do vão: sobra a mesma folga para a parede de cada lado.
+  const x0 = vao.x0 + escolha.desloca.x - 0.045;
+  const y0 = vao.y0 + escolha.desloca.y;
+  // O lance de chegada leva o degrau a mais: assim a borda do furo fica rente ao último espelho.
+  const primeiro = Math.floor(espelhos / 2);
+  const plano = montarPlanoEscadaSobrado({
+    formato: 'U',
+    x0,
+    y0,
+    y1: y0,
+    uLen: uLen - (espelhos % 2 === 1 ? piso : 0),
+    retaLen: 0,
+    n1U: primeiro,
+    n1L: 0,
+    n2L: 0,
+    piso,
+    wEscada: LARGURA_ESCADA,
+    patamar: LARGURA_ESCADA,
+    gapU: VAO_ENTRE_LANCES,
+  });
+  const escadaId = adicionarEscada(ctx, sim, commands, plano, { terreo, superior, escadaTipoId, espelhos, piso });
+  const paredesLocais = geometrias[1]!.trechos.map((t) => ({
+    ...t,
+    a: { x: t.a.x + escolha.desloca.x, y: t.a.y + escolha.desloca.y },
+    b: { x: t.b.x + escolha.desloca.x, y: t.b.y + escolha.desloca.y },
+  }));
+  const [guardaCorpoId] = guardasDoFuro(paredesLocais, x0, y0, y0 + 0.22 + uLen + 0.08).map((caminho) =>
+    adicionarGuarda(ctx, sim, commands, superior.id, guardaCorpoTipoId, caminho),
+  );
+
+  // O telhado cobre só o pavimento de cima; garagem e varanda que passam dele ficam sob a própria laje.
+  const contornoAlto = contornoDe(retsAlto, wallThicknessOf(sim.wallTypes[tipos.extWallTypeId]!) / 2, escolha.desloca);
+  const telhado = telhadoDe(sim, { ...(sim.roofTypes[estilo.telhado] ? { telhadoTipoId: estilo.telhado } : {}), ...params }, contornoAlto.length);
+  const telhadoId = telhado
+    ? anexarTelhado(ctx, sim, commands, superior, altura, contornoAlto, resSup.paredes, telhado.tipoId, telhado.forma)
+    : null;
+  const mobilia = booleano(params.mobiliar, 'mobiliar', false)
+    ? [terreo, superior].map((nivel, i) => materializarMoveis(ctx, sim, commands, nivel.id, moveis[i]!, escolha.desloca, floorTypeThickness(sim.floorTypes[tipos.pisoTipoId]!)).componentes.length)
+    : null;
+
+  const implantacao = implantar(sim, params, escolha, terreo.id, ctx.newId);
+  for (const c of implantacao.commands) {
+    applyCommand(sim, c);
+    commands.push(c);
+  }
+
+  afirmarSemErrosNovos(p, sim, 'o sobrado gerado');
+
+  return {
+    commands,
+    result: {
+      ...resumoDaCasa({ ...escolha, premissas: [...escolha.premissas, ...implantacao.premissas] }),
+      tipologia: planta.tipologia,
+      terreoLevelId: terreo.id,
+      superiorLevelId: superior.id,
+      nivelSuperiorCriado,
+      escadaId,
+      escadaFormato: 'U',
+      espelhos,
+      ...(guardaCorpoId ? { guardaCorpoId } : {}),
+      ...(vigas.length ? { vigas: vigas.length } : {}),
+      terreo: { ambientes: linhasDeAmbientes(resTer), criados: contagens(resTer), lajeId: resTer.lajeId },
+      superior: { ambientes: linhasDeAmbientes(resSup), criados: contagens(resSup), lajeId: resSup.lajeId },
+      ...(telhadoId ? { telhadoId } : {}),
+      ...(mobilia ? { moveis: mobilia[0]! + mobilia[1]! } : {}),
+    },
+  };
+}
+
+function criarSobrado(ctx: Parameters<ActionDef['run']>[0], params: Readonly<Record<string, JsonValue>>): ActionResult {
+  const escadaFormato = formatoEscadaDe(params.escadaFormato);
+  if (escadaFormato !== 'L' && escadaFormato !== 'reta') return criarSobradoGerado(ctx, params);
+  const { p, sim, commands, terreo, superior, nivelSuperiorCriado } = prepararNiveis(ctx, params);
 
   const origem = params.origem === undefined ? { x: 0, y: 0 } : ponto(params.origem, 'origem');
   const quartosTerreo = numeroOpcional(params.quartosTerreo, 'quartosTerreo') ?? 0;
@@ -125,7 +359,6 @@ function criarSobrado(ctx: Parameters<ActionDef['run']>[0], params: Readonly<Rec
   const comTelhado = booleano(params.telhado, 'telhado', false);
   const largura = numeroOpcional(params.largura, 'largura');
   const profundidade = numeroOpcional(params.profundidade, 'profundidade');
-  const escadaFormato = formatoEscadaDe(params.escadaFormato);
 
   const rise = superior.elevation - terreo.elevation;
   const altura = numeroOpcional(params.altura, 'altura') ?? Math.min(p.defaults.wallHeight, rise);
@@ -175,58 +408,8 @@ function criarSobrado(ctx: Parameters<ActionDef['run']>[0], params: Readonly<Rec
   const resTer = materializarPavimento(ctx, sim, commands, terreo.id, altura, planta.terreo, tipos, 'o térreo do sobrado');
   const resSup = materializarPavimento(ctx, sim, commands, superior.id, altura, planta.superior, tipos, 'o pavimento superior do sobrado');
 
-  const partes = gerarPartesEscada({
-    formato: planta.escada.formato,
-    base: planta.escada.base,
-    dir: direcao(planta.escada.rotation),
-    rotation: planta.escada.rotation,
-    width: planta.escada.width,
-    espelhos,
-    piso,
-    turn: planta.escada.turn,
-    landingDepth: planta.escada.landingDepth,
-    gap: planta.escada.gap,
-    risersFirst: planta.escada.risersFirst,
-  });
-
-  const stair = makeStair({
-    id: ctx.newId('st'),
-    typeId: escadaTipoId,
-    levelId: terreo.id,
-    topLevelId: superior.id,
-    height: rise,
-    openingMode: 'full',
-    openingRect: planta.escada.openingRect,
-    openingMargin: planta.escada.openingMargin,
-    components: componentesDe(partes, (pref) => ctx.newId(pref)),
-  });
-  const stCmd: Command = { type: 'addStair', stair };
-  applyCommand(sim, stCmd);
-  commands.push(stCmd);
-
-  const stSim = sim.elements[stair.id];
-  const stRes = isStair(stSim) ? resolveStairOne(sim, stSim) : null;
-  const errosCroqui = stRes?.issues.filter((i) => i.severity === 'error') ?? [];
-  if (errosCroqui.length > 0) {
-    throw new ActionError('invalid_params', `croqui da escada do sobrado inválido: ${errosCroqui.map((i) => i.message).join('; ')}`);
-  }
-
-  const hosp: HospedeiroManual = {
-    tipo: 'manual',
-    uso: 'borda-laje',
-    caminho: planta.escada.guardaCaminho.map((q) => ({ x: q.x, y: q.y, dz: 0 })),
-    fechado: false,
-    ladoDeslocamento: 'esquerdo',
-  };
-  const guarda = makeGuardaCorpo({
-    id: ctx.newId('gc'),
-    levelId: superior.id,
-    typeId: guardaCorpoTipoId,
-    hospedeiro: hosp,
-  });
-  const gcCmd: Command = { type: 'addGuardaCorpo', guardaCorpo: guarda };
-  applyCommand(sim, gcCmd);
-  commands.push(gcCmd);
+  const escadaId = adicionarEscada(ctx, sim, commands, planta.escada, { terreo, superior, escadaTipoId, espelhos, piso });
+  const guardaCorpoId = adicionarGuarda(ctx, sim, commands, superior.id, guardaCorpoTipoId, planta.escada.guardaCaminho);
 
   const paredesSup = [...resSup.paredePorChave.values()].map((w) => w.id);
   const telhadoId =
@@ -244,10 +427,10 @@ function criarSobrado(ctx: Parameters<ActionDef['run']>[0], params: Readonly<Rec
       terreoLevelId: terreo.id,
       superiorLevelId: superior.id,
       nivelSuperiorCriado,
-      escadaId: stair.id,
+      escadaId,
       escadaFormato: planta.escada.formato,
       espelhos,
-      guardaCorpoId: guarda.id,
+      guardaCorpoId,
       terreo: {
         ambientes: [...resTer.ambientes],
         lajeId: resTer.lajeId,
@@ -272,12 +455,12 @@ export const sobradoActions: readonly ActionDef[] = [
     group: 'model',
     title: { pt: 'Criar sobrado completo', en: 'Create 2-story house (sobrado)' },
     description: {
-      pt: 'Gera um sobrado completo de 2 pavimentos alinhados: térreo social (sala, cozinha, lavabo, lavanderia e quarto térreo opcionais), superior íntimo (quartos, suítes e banheiros com prumadas empilhadas), escada dimensionada (reta, L ou U), vão aberto automaticamente na laje superior e guarda-corpo na borda.',
+      pt: 'Cria em uma única chamada um sobrado completo e pronto: térreo social, pavimento íntimo, escada, guarda-corpo, varandas, garagem, lajes, pisos, forros e cobertura; várias plantas são pontuadas e a melhor é construída. Depois dela não é preciso consultar nem ajustar elementos.',
       en: 'Generates a complete aligned 2-story house with ground social rooms, upper bedrooms/suites, stacked wet rooms, sized stair, automatic upper slab opening, and guardrail.',
     },
     params: PARAMS,
     headless: true,
     mutates: true,
-    run: criarSobrado,
+    run: (ctx, params) => criarSobrado(ctx, semEmbrulho(params)),
   },
 ];

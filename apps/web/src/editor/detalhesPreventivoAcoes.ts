@@ -6,8 +6,10 @@ import {
   valorDetalhePreventivoIssue,
   type Id,
   type ProjectStore,
+  type SheetViewport,
   type SheetViewSource,
 } from '@hestia/model';
+import { viewportModelPoint } from '@hestia/render';
 import { t, useI18n } from './i18n.ts';
 import { contentSizeMm } from './sheetInsert.ts';
 
@@ -42,9 +44,12 @@ function caixaAtualizada(store: ProjectStore, sheetId: Id, viewportId: Id, view:
 }
 
 function gravar(store: ProjectStore, sheetId: Id, viewportId: Id, view: SheetViewSource, rotulo: string): string | null {
+  const vp = sheetOf(store.project, sheetId)?.viewports.find((v) => v.id === viewportId);
   const caixa = caixaAtualizada(store, sheetId, viewportId, view);
   if (!caixa) return t(useI18n.getState().lang, 'cvs_sheet_missing_err');
-  store.exec({ type: 'updateViewport', sheetId, id: viewportId, patch: { view, at: caixa.at, size: caixa.size } }, rotulo);
+  const patch: Partial<Omit<SheetViewport, 'id'>> = { view, at: caixa.at, size: caixa.size };
+  if (vp && !vp.anchorModel) patch.anchorModel = viewportModelPoint(store.project, vp);
+  store.exec({ type: 'updateViewport', sheetId, id: viewportId, patch }, rotulo);
   return null;
 }
 

@@ -3,7 +3,7 @@
 import { CHAT_LIMITS, type ChatEvent } from '../chat.ts';
 import { ActionError } from '../types.ts';
 import { CHAT_TOOL_RESULT_MAX, type ChatToolExecutor } from './tools.ts';
-import { propostaDeFluxograma } from './fluxograma.ts';
+import { propostaDeFluxograma, resumoDaPropostaParaModelo } from './fluxograma.ts';
 import { randomHex } from './util.ts';
 import { lerEventoSse, linhasSse, type RawToolCallDelta } from './wire.ts';
 
@@ -159,7 +159,8 @@ export async function executarFerramenta(
     const args = argsDaChamada(chamada.argumentos);
     const resultado = await executor(chamada.nome, args);
     const detalhe = detalheDe(resultado);
-    const conteudo = limitarTexto(serializar(resultado), CHAT_TOOL_RESULT_MAX);
+    const proposta = propostaDeFluxograma(chamada.nome, args, resultado);
+    const conteudo = limitarTexto(serializar(proposta ? resumoDaPropostaParaModelo(proposta) : resultado), CHAT_TOOL_RESULT_MAX);
     sessao.total.chars += conteudo.length;
     sessao.emit({
       type: 'tool',
@@ -169,7 +170,6 @@ export async function executarFerramenta(
       status: 'done',
       ...(detalhe === undefined ? {} : { detail: detalhe }),
     });
-    const proposta = propostaDeFluxograma(chamada.nome, args, resultado);
     if (proposta) sessao.emit({ type: 'fluxograma', threadId: sessao.threadId, proposta });
     return conteudo;
   } catch (erro) {

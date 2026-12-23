@@ -250,23 +250,30 @@ describe('casa.criar', () => {
     const aberturas = Object.values(c.ensaio.elements).filter(isOpening);
 
     expect(lajes).toHaveLength(1);
-    expect(res.result.ambientes as unknown[]).toHaveLength(6); // Sala, Cozinha, Circulação, Quarto 1, Banheiro, Quarto 2
-    expect(pisos).toHaveLength(6);
-    expect(forros).toHaveLength(6);
+    // Programa padrão: sala, cozinha, serviço, circulação, 2 quartos, banheiro, varanda e garagem.
+    const nomes = (res.result.ambientes as Array<{ nome: string }>).map((a) => a.nome);
+    expect(nomes).toEqual(expect.arrayContaining(['Cozinha', 'Área de Serviço', 'Circulação', 'Quarto 1', 'Quarto 2', 'Garagem', 'Varanda']));
+    const abertos = nomes.filter((n) => n.startsWith('Varanda') || n.startsWith('Garagem')).length;
+    expect(pisos).toHaveLength(nomes.length);
+    expect(forros).toHaveLength(nomes.length - abertos);
     expect(paredes.length).toBeGreaterThanOrEqual(10);
 
     // Todos os ambientes fecham circuito válido e os pisos ficam contidos na face interna.
     const resolvidos = resolveRooms(c.ensaio, 'lv_0');
-    expect(resolvidos).toHaveLength(6);
+    expect(resolvidos).toHaveLength(nomes.length);
     for (const r of resolvidos) {
       expect(r.problem).toBeNull();
       expect(r.polygon).not.toBeNull();
       expect(r.area).toBeGreaterThan(2.5);
     }
 
-    // Laje segue o perímetro externo e pisos repousam sobre a laje sem slab-floor-overlap.
-    const perim = outerPerimeter(c.ensaio, 'lv_0')!;
-    expect(boxOf(lajes[0]!.boundary)).toEqual(boxOf(perim));
+    // A laje cobre o perímetro das paredes (e as áreas abertas) e os pisos repousam sobre ela.
+    const perim = boxOf(outerPerimeter(c.ensaio, 'lv_0')!);
+    const laje = boxOf(lajes[0]!.boundary);
+    expect(laje.minX).toBeLessThanOrEqual(perim.minX + 1e-6);
+    expect(laje.minY).toBeLessThanOrEqual(perim.minY + 1e-6);
+    expect(laje.maxX).toBeGreaterThanOrEqual(perim.maxX - 1e-6);
+    expect(laje.maxY).toBeGreaterThanOrEqual(perim.maxY - 1e-6);
     for (const piso of pisos) {
       expect(piso.heightOffset).toBeCloseTo(floorTypeThickness(c.ensaio.floorTypes[piso.typeId]!), 6);
     }
@@ -302,8 +309,9 @@ describe('casa.criar', () => {
       telhado: true,
       telhadoForma: 'hip',
     });
+    // A largura pedida é ocupada; a profundidade é o limite.
     expect(res.result.largura).toBe(11);
-    expect(res.result.profundidade).toBe(9);
+    expect(res.result.profundidade).toBeLessThanOrEqual(9);
     const roof = Object.values(c.ensaio.elements).filter(isRoof)[0]!;
     expect(roof.shape).toBe('hip');
     const paredes = Object.values(c.ensaio.elements).filter(isWall);
@@ -322,12 +330,9 @@ describe('casa.criar', () => {
       banheiros: 1,
       lavanderia: true,
     });
-    expect((res.result.ambientes as Array<{ nome: string }>).map((a) => a.nome)).toEqual([
-      'Sala',
-      'Lavabo',
-      'Cozinha',
-      'Área de Serviço',
-    ]);
+    const nomes = (res.result.ambientes as Array<{ nome: string }>).map((a) => a.nome);
+    expect(nomes).toEqual(expect.arrayContaining(['Sala de Estar e Jantar', 'Lavabo', 'Cozinha', 'Área de Serviço']));
+    expect(nomes.filter((n) => n.startsWith('Quarto') || n.startsWith('Suíte'))).toEqual([]);
     const resolvidos = resolveRooms(c.ensaio, 'lv_0');
     expect(resolvidos.every((r) => r.problem === null)).toBe(true);
     expect(errosDe(c.ensaio)).toEqual([]);

@@ -8,6 +8,7 @@ import {
   isElementoEstrutural,
   isColumn,
   isSlab,
+  isStair,
   newViewportId,
   projectSheets,
   temArmaduraDefinida,
@@ -16,6 +17,7 @@ import {
   type Project,
   type ProjectStore,
   type SheetViewSource,
+  type Stair,
 } from '@hestia/model';
 import {
   compararMarcas,
@@ -27,6 +29,7 @@ import {
   pilhaDoPilar,
   scheduleTableSizeMm,
   tamanhoDaVista,
+  viewportModelPoint,
   type Lang,
 } from '@hestia/render';
 import { t, useI18n } from './i18n.ts';
@@ -74,7 +77,7 @@ interface Folha {
 
 const ORDEM: readonly CategoriaDePrancha[] = ['fundacao', 'pilar', 'viga', 'laje'];
 
-const temFerro = (p: Project, e: ElementoEstrutural): boolean => isSlab(e) || temArmaduraDefinida(p, e);
+const temFerro = (p: Project, e: ElementoEstrutural | Stair): boolean => isSlab(e) || isStair(e) || temArmaduraDefinida(p, e as ElementoEstrutural);
 
 /** Peças escolhidas separadas por folha, na ordem do projeto executivo: fundação e depois cada pavimento. */
 function folhasDoPedido(p: Project, ids: readonly Id[], colocados: ReadonlySet<Id>): Folha[] {
@@ -82,10 +85,10 @@ function folhasDoPedido(p: Project, ids: readonly Id[], colocados: ReadonlySet<I
   const folhas = new Map<string, Folha>();
   for (const id of new Set(ids)) {
     const e = p.elements[id];
-    if (!e || !isElementoEstrutural(e) || !temFerro(p, e)) continue;
+    if (!e || (!isElementoEstrutural(e) && !isStair(e)) || !temFerro(p, e)) continue;
     const idsDoGrupo = iguais.porId.get(id)?.ids ?? [id];
     const rep = idsDoGrupo.find((x) => colocados.has(x)) ?? idsDoGrupo[0]!;
-    const peca = p.elements[rep] as ElementoEstrutural;
+    const peca = p.elements[rep] as ElementoEstrutural | Stair;
     const categoria = categoriaDePrancha(peca);
     const levelId = (peca as { levelId: Id }).levelId;
     const chave = categoria === 'fundacao' ? categoria : `${categoria}|${levelId}`;
@@ -104,7 +107,7 @@ function folhasDoPedido(p: Project, ids: readonly Id[], colocados: ReadonlySet<I
   };
   for (const f of folhas.values()) {
     f.representantes.sort((a, b) =>
-      compararMarcas(marcaDeTitulo(p, p.elements[a] as ElementoEstrutural), marcaDeTitulo(p, p.elements[b] as ElementoEstrutural)) || lance(a) - lance(b));
+      compararMarcas(marcaDeTitulo(p, p.elements[a] as ElementoEstrutural | Stair), marcaDeTitulo(p, p.elements[b] as ElementoEstrutural | Stair)) || lance(a) - lance(b));
   }
   return [...folhas.values()].sort((a, b) =>
     ORDEM.indexOf(a.categoria) - ORDEM.indexOf(b.categoria) || (cota.get(a.levelId) ?? 0) - (cota.get(b.levelId) ?? 0));
@@ -161,7 +164,7 @@ function semLegendaNoResumo(store: ProjectStore, r: { sheetIds: readonly Id[]; v
 export function criarPranchaDetalhamento(store: ProjectStore, opts: OpcoesPranchaDetalhamento = {}): ResultadoPranchaDetalhamento {
   const lang = useI18n.getState().lang;
   const p = store.project;
-  const ids = opts.ids ?? Object.values(p.elements).filter((e) => isElementoEstrutural(e)).map((e) => e.id);
+  const ids = opts.ids ?? Object.values(p.elements).filter((e) => isElementoEstrutural(e) || isStair(e)).map((e) => e.id);
   const colocadas = vistasColocadas(p);
   const colocados = elementosComVistasColocadas(colocadas);
   interface Pendencia {
@@ -212,7 +215,18 @@ export function criarPranchaDetalhamento(store: ProjectStore, opts: OpcoesPranch
         if (resumo) {
           const vp = projectSheets(store.project).find((s) => s.id === resumo.sheetId)?.viewports.find((v) => v.id === resumo.viewportId);
           if (vp && vp.view.kind === 'scheduleTable') {
-            store.exec({ type: 'updateViewport', sheetId: resumo.sheetId, id: resumo.viewportId, patch: { view: { ...vp.view, elementoIds: resumo.elementoIds } } }, rotulo);
+            store.exec(
+              {
+                type: 'updateViewport',
+                sheetId: resumo.sheetId,
+                id: resumo.viewportId,
+                patch: {
+                  view: { ...vp.view, elementoIds: resumo.elementoIds },
+                  ...(vp.anchorModel ? {} : { anchorModel: viewportModelPoint(store.project, vp) }),
+                },
+              },
+              rotulo,
+            );
           }
         }
         const r = aplicarColocacao(store, plano, rotulo);

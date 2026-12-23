@@ -3,7 +3,7 @@ import { ambiente, INT, janela, montar, parede, perimetro, porta } from './fixtu
 
 /**
  * Apartamento 12 × 8 m com móveis BONS e RUINS para provar as regras de mobiliário:
- *  Quarto A: tudo certo (cama de casal centrada com 0,65 m de cada lado, guarda-roupa fora do arco da porta);
+ *  Quarto A: tudo certo (cama de casal com um criado de cada lado, guarda-roupa fora do arco da porta);
  *  Quarto B: cama de casal encostada na parede, a outra lateral com 0,42 m por causa da cômoda, e a cômoda no arco de giro da porta;
  *  Quarto C: 1,81 m de largura, não cabe cama de casal com circulação (sem móveis);
  *  Sala de estar: mesa de 1,60 m com folga em volta; Sala de jantar: mesa de 2,00 m a 0,15 m da parede.
@@ -19,7 +19,7 @@ const componente = (id: Id, familyId: Id, x: number, y: number, o: { rotacao?: n
 
 export function moveisCritico(): Project {
   const c: Command[] = [];
-  for (const f of ['fam_cama', 'fam_comoda', 'fam_guarda_roupa_modulo', 'fam_mesa_jantar']) {
+  for (const f of ['fam_cama', 'fam_comoda', 'fam_criado_mudo', 'fam_guarda_roupa_modulo', 'fam_mesa_jantar']) {
     const fam = familiaDaBiblioteca(f);
     if (fam) c.push({ type: 'upsertFamily', family: fam });
   }
@@ -62,6 +62,8 @@ export function moveisCritico(): Project {
   // móveis
   c.push(
     componente('M-camaA', 'fam_cama', 1.91, 1.6, { typeId: 'casal' }),
+    componente('M-criadoA1', 'fam_criado_mudo', 1.4, 3.13),
+    componente('M-criadoA2', 'fam_criado_mudo', 3.3, 3.13),
     componente('M-guardaA', 'fam_guarda_roupa_modulo', 1.9, 0.67, { rotacao: Math.PI, valores: { L: 1800, P: 600, A: 2400 } }),
     componente('M-camaB', 'fam_cama', 4.1, 1.6, { typeId: 'casal' }),
     componente('M-comodaB', 'fam_comoda', 5.9, 2.45, { valores: { L: 1000, P: 550 } }),

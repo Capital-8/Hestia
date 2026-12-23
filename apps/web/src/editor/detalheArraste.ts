@@ -4,7 +4,7 @@
  * já está numa prancha não é repetido; soltar grava um único passo de desfazer.
  */
 import { isSlab, newViewportId, projectSheets, sheetInnerBox, type Id, type Project, type ProjectStore, type Sheet, type SheetSize, type SheetViewport, type SheetViewSource } from '@hestia/model';
-import { detalharArmacaoDoNivel, detalharResumo, gruposDePecasIguais, scheduleTableSizeMm, tamanhoDaVista, type Lang, type VistaDistribuivel } from '@hestia/render';
+import { detalharArmacaoDoNivel, detalharResumo, gruposDePecasIguais, scheduleTableSizeMm, tamanhoDaVista, type Lang, type VistaDistribuivel, viewportModelPointOfView } from '@hestia/render';
 import { t } from './i18n.ts';
 import { lerVirtual } from './detalhamentoVirtual.ts';
 import { distribuirVistasDaPrancha, vistaDeTabelaDistribuivel } from './distribuicaoVistasPrancha.ts';
@@ -162,6 +162,7 @@ export function soltarDetalhe(store: ProjectStore, sheetId: Id, bloco: Extract<P
     at: { x: at.x + v.x, y: at.y + v.y },
     size: { w: v.w, h: v.h },
     scale: v.escala,
+    anchorModel: viewportModelPointOfView(store.project, v.view, v.escala),
     // O desenho do detalhamento e o quadro já têm o próprio título: sem moldura e sem legenda repetida.
     ...(v.view.kind === 'armaduraDetail' ? { frame: false } : { label: { show: false } }),
   }));
