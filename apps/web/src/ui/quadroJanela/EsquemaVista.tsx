@@ -2,9 +2,10 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEve
 import { chegadaDoQuadro, type Component, type Project } from '@hestia/model';
 import { useT } from '../../editor/i18n.ts';
 import { Botao } from '../kit/index.ts';
-import { corDoFio, temFaixaAmarela } from './cores.ts';
+import { corDoFio } from './cores.ts';
 import { Barras, Chegada, ModuloDesenho, Rotulos, Saidas, Trilhos } from './EsquemaPecas.tsx';
-import { LARGURA_POSICAO, type Esquema, type TerminalEsquema } from './esquemaTipos.ts';
+import { CamadaBornes, CamadaFios, CamadaPentes } from './EsquemaFios.tsx';
+import { LARGURA_POSICAO, type Esquema } from './esquemaTipos.ts';
 
 /*
  * Vista grande da montagem: desenho com zoom (roda), arrasto do fundo e "enquadrar"; peças arrastáveis para outra
@@ -30,6 +31,8 @@ export interface EsquemaVistaProps {
   onSelecionar: (s: SelecaoQuadro) => void;
   onMoverPeca: (moduloId: string, trilho: number, slot: number) => void;
   onSoltarNovo: (dados: { catalogoId?: string; circuitoId?: string }, trilho: number, slot: number) => void;
+  /** Mostra ou recolhe os fios das saídas num quadro cheio. */
+  onTodosOsFios: () => void;
 }
 
 interface Visao { k: number; x: number; y: number }
@@ -37,11 +40,14 @@ type Gesto =
   | { tipo: 'fundo'; px: number; py: number; ini: Visao }
   | { tipo: 'peca'; id: string; px: number; py: number; andou: boolean; alvo: { trilho: number; slot: number } | null };
 
+/** Abaixo disso os nomes dos bornes não se leem. */
+const ESCALA_LEGIVEL = 0.95;
+
 const limitar = (v: number, min: number, max: number): number => Math.max(min, Math.min(max, v));
 
 export function EsquemaVista({
   esquema, projeto, componente, selecao, fioNaMao, compatibilidade, destaque, alertas,
-  onBorne, onSelecionar, onMoverPeca, onSoltarNovo,
+  onBorne, onSelecionar, onMoverPeca, onSoltarNovo, onTodosOsFios,
 }: EsquemaVistaProps): ReactElement {
   const { t } = useT();
   const caixaRef = useRef<HTMLDivElement>(null);
@@ -50,17 +56,36 @@ export function EsquemaVista({
   const [manual, setManual] = useState(false);
   const [tamanho, setTamanho] = useState({ w: 0, h: 0 });
   const [gesto, setGesto] = useState<Gesto | null>(null);
-  const [ponteiro, setPonteiro] = useState<{ x: number; y: number } | null>(null);
+  // O fio na mão segue o mouse direto no SVG, sem redesenhar a janela a cada movimento.
+  const ponteiroRef = useRef<{ x: number; y: number } | null>(null);
+  const soltoRef = useRef<SVGPathElement>(null);
+  const pontaRef = useRef<SVGCircleElement>(null);
+  const borneRef = useRef(onBorne);
+  borneRef.current = onBorne;
+  const selecionarRef = useRef(onSelecionar);
+  selecionarRef.current = onSelecionar;
   const [sobreFio, setSobreFio] = useState<string | null>(null);
   const modulos = new Map((componente.modulos ?? []).map((m) => [m.id, m]));
 
+  // Abre pela largura, em escala que se lê; o que não couber na altura se alcança rolando.
   const enquadrar = useCallback((): void => {
     const { w, h } = tamanho;
     if (w <= 0 || h <= 0) return;
-    const k = Math.min(w / esquema.largura, h / esquema.altura, 1.6);
-    setVisao({ k, x: (w - esquema.largura * k) / 2, y: (h - esquema.altura * k) / 2 });
+    const inteiro = Math.min(w / esquema.largura, h / esquema.altura, 1.6);
+    const k = Math.max(inteiro, Math.min(w / esquema.largura, ESCALA_LEGIVEL));
+    setVisao({ k, x: (w - esquema.largura * k) / 2, y: Math.max(8, (h - esquema.altura * k) / 2) });
     setManual(false);
   }, [tamanho, esquema.largura, esquema.altura]);
+  const verTudo = (): void => {
+    const { w, h } = tamanho;
+    const k = Math.min(w / esquema.largura, h / esquema.altura, 1.6);
+    setVisao({ k, x: (w - esquema.largura * k) / 2, y: (h - esquema.altura * k) / 2 });
+    setManual(true);
+  };
+  // Recolher ou abrir os fios muda o tamanho do desenho: volta a enquadrar.
+  useEffect(() => { setManual(false); }, [esquema.recolhido]);
+  const tamanhoRef = useRef({ h: 0, altura: 0 });
+  tamanhoRef.current = { h: tamanho.h, altura: esquema.altura * visao.k };
 
   useLayoutEffect(() => {
     const el = caixaRef.current;
@@ -85,6 +110,14 @@ export function EsquemaVista({
     if (!el) return undefined;
     const roda = (e: WheelEvent): void => {
       e.preventDefault();
+      const { h, altura } = tamanhoRef.current;
+      // Quando o desenho passa da altura, a roda rola; com Ctrl (ou pinça) ela aproxima.
+      if (!e.ctrlKey && !e.metaKey && altura > h) {
+        const [dx, dy] = e.shiftKey ? [e.deltaY || e.deltaX, 0] : [e.deltaX, e.deltaY];
+        setVisao((v) => ({ ...v, x: v.x - dx, y: limitar(v.y - dy, h - altura - 40, 40) }));
+        setManual(true);
+        return;
+      }
       const r = el.getBoundingClientRect();
       zoomEm(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top);
     };
@@ -96,6 +129,21 @@ export function EsquemaVista({
     const r = svgRef.current?.getBoundingClientRect();
     return { x: (clientX - (r?.left ?? 0) - visao.x) / visao.k, y: (clientY - (r?.top ?? 0) - visao.y) / visao.k };
   };
+  const origem = fioNaMao ? esquema.terminais.get(fioNaMao) : undefined;
+  const seguirMouse = (p: { x: number; y: number }): void => {
+    ponteiroRef.current = p;
+    if (!origem) return;
+    soltoRef.current?.setAttribute('d', `M ${origem.x} ${origem.y} L ${p.x} ${p.y}`);
+    pontaRef.current?.setAttribute('cx', String(p.x));
+    pontaRef.current?.setAttribute('cy', String(p.y));
+  };
+  const apertarBorne = useRef((id: string, gesto: 'apertar' | 'soltar', clientX?: number, clientY?: number): void => {
+    if (clientX !== undefined && clientY !== undefined) ponteiroRef.current = noDesenhoRef.current(clientX, clientY);
+    borneRef.current(id, gesto);
+  }).current;
+  const escolherFio = useRef((id: string): void => selecionarRef.current({ tipo: 'fio', id })).current;
+  const noDesenhoRef = useRef(noDesenho);
+  noDesenhoRef.current = noDesenho;
   const vagaEm = (p: { x: number; y: number }, polos: number): { trilho: number; slot: number } | null => {
     const tr = esquema.trilhos.find((q) => p.y >= q.y - 20 && p.y <= q.y + q.h + 20);
     if (!tr) return null;
@@ -115,7 +163,7 @@ export function EsquemaVista({
     setGesto({ tipo: 'peca', id, px: e.clientX, py: e.clientY, andou: false, alvo: null });
   }, []);
   const mover = (e: ReactPointerEvent<SVGSVGElement>): void => {
-    if (fioNaMao) setPonteiro(noDesenho(e.clientX, e.clientY));
+    if (fioNaMao) seguirMouse(noDesenho(e.clientX, e.clientY));
     if (!gesto) return;
     const dx = e.clientX - gesto.px;
     const dy = e.clientY - gesto.py;
@@ -156,24 +204,15 @@ export function EsquemaVista({
   if (sobreFio) acesos.add(sobreFio);
   const fioSelecionado = selecao?.tipo === 'fio' ? selecao.id : null;
   if (fioSelecionado) acesos.add(fioSelecionado);
-  const origem = fioNaMao ? esquema.terminais.get(fioNaMao) : undefined;
   const alvoPeca = gesto?.tipo === 'peca' && gesto.andou ? gesto.alvo : null;
   const trilhoAlvo = alvoPeca ? esquema.trilhos.find((q) => q.numero === alvoPeca.trilho) : undefined;
   const polosArrastados = gesto?.tipo === 'peca' ? esquema.modulos.find((m) => m.id === gesto.id)?.polos ?? 1 : 1;
-
-  const rotuloDoBorne = (b: TerminalEsquema): string => {
-    if (b.categoria === 'circuito') return b.papel === 'neutro' ? 'N' : b.rotulo.replace(/^.*-T/, 'L');
-    if (b.categoria === 'barramento') return b.id.slice(b.id.lastIndexOf('_t') + 2);
-    if (b.categoria === 'barramento_entrada') return '▸';
-    if (b.categoria === 'terra_carcaca') return '⏚';
-    return b.rotulo;
-  };
 
   return (
     <div className="qmj-vista" ref={caixaRef}>
       <svg
         ref={svgRef}
-        className={`qmj-svg${fioNaMao ? ' com-fio' : ''}${acesos.size > 0 ? ' com-destaque' : ''}`}
+        className={`qmj-svg${fioNaMao ? ' com-fio' : ''}`}
         data-vista-montagem="quadro"
         role="img"
         aria-label={t('qx_vista_frontal')}
@@ -207,59 +246,26 @@ export function EsquemaVista({
           {trilhoAlvo && alvoPeca && (
             <rect className="qmj-alvo" x={trilhoAlvo.x + alvoPeca.slot * LARGURA_POSICAO} y={trilhoAlvo.y} width={Math.max(1, polosArrastados) * LARGURA_POSICAO} height={trilhoAlvo.h} rx="4" />
           )}
-          <g className="qmj-fios">
-            {esquema.fios.map((f) => (
-              <g
-                key={f.id}
-                className={`qmj-fio${acesos.has(f.id) ? ' aceso' : ''}${fioSelecionado === f.id ? ' sel' : ''}`}
-                data-ligacao-id={f.id}
-                data-de={f.de}
-                data-para={f.para}
-                onPointerEnter={() => setSobreFio(f.id)}
-                onPointerLeave={() => setSobreFio((v) => (v === f.id ? null : v))}
-                onPointerDown={(e) => { e.stopPropagation(); onSelecionar({ tipo: 'fio', id: f.id }); }}
-              >
-                <path className="qmj-fio-halo" d={f.d} />
-                <path className="qmj-fio-cor" d={f.d} stroke={corDoFio(componente, f.funcao)} />
-                {temFaixaAmarela(componente, f.funcao) && <path className="qmj-fio-faixa" d={f.d} />}
-                <path className="qmj-fio-toque" d={f.d} />
-                <title>{`${esquema.terminais.get(f.de)?.nome ?? f.de} → ${esquema.terminais.get(f.para)?.nome ?? f.para} · ${f.secaoMm2} mm²`}</title>
-              </g>
-            ))}
-          </g>
+          <CamadaPentes esquema={esquema} componente={componente} apagados={acesos.size > 0} onEscolher={escolherFio} />
+          <CamadaFios esquema={esquema} componente={componente} acesos={acesos} selecionado={fioSelecionado} onSobre={setSobreFio} onEscolher={escolherFio} />
           <Rotulos esquema={esquema} />
-          {origem && ponteiro && <path className="qmj-fio-solto" d={`M ${origem.x} ${origem.y} L ${ponteiro.x} ${ponteiro.y}`} stroke={corDoFio(componente, origem.funcao)} />}
-          <g className="qmj-bornes">
-            {[...esquema.terminais.values()].map((b) => {
-              const estado = fioNaMao === b.id ? 'origem' : compatibilidade?.get(b.id);
-              const dy = b.categoria === 'circuito' ? 17 : b.categoria === 'entrada_geral' || b.categoria === 'terra_carcaca' ? (b.face === 'baixo' ? -11 : 19)
-                : b.categoria.startsWith('barramento') ? (b.face === 'cima' ? 19 : -11) : b.face === 'cima' ? 17 : -10;
-              return (
-                <g
-                  key={b.id}
-                  className={`qmj-borne qmj-papel-${b.papel}${estado ? ` estado-${estado}` : ''}`}
-                  data-ponto-id={b.id}
-                  role="button"
-                  tabIndex={0}
-                  aria-label={b.nome}
-                  onPointerDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); setPonteiro(noDesenho(e.clientX, e.clientY)); onBorne(b.id, 'apertar'); }}
-                  onPointerUp={(e) => { if (e.button !== 0) return; e.stopPropagation(); onBorne(b.id, 'soltar'); }}
-                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); onBorne(b.id, 'apertar'); } }}
-                >
-                  <title>{b.nome}</title>
-                  <circle className="qmj-borne-area" cx={b.x} cy={b.y} r="10" />
-                  <circle className="qmj-borne-ponto" cx={b.x} cy={b.y} r="5" stroke={corDoFio(componente, b.funcao)} />
-                  <text className="qmj-borne-nome" x={b.x} y={b.y + dy}>{rotuloDoBorne(b)}</text>
-                </g>
-              );
-            })}
-          </g>
+          {origem && (
+            <g className="qmj-fio-na-mao">
+              <path ref={soltoRef} className="qmj-fio-solto" d={ponteiroRef.current ? `M ${origem.x} ${origem.y} L ${ponteiroRef.current.x} ${ponteiroRef.current.y}` : ''} stroke={corDoFio(componente, origem.funcao)} />
+              <circle ref={pontaRef} cx={ponteiroRef.current?.x ?? origem.x} cy={ponteiroRef.current?.y ?? origem.y} r="5" fill={corDoFio(componente, origem.funcao)} />
+            </g>
+          )}
+          <CamadaBornes esquema={esquema} componente={componente} fioNaMao={fioNaMao} compatibilidade={compatibilidade} onBorne={apertarBorne} onEscolher={escolherFio} onSobre={setSobreFio} />
         </g>
       </svg>
       <div className="qmj-zoom">
         <Botao variante="small" aria-label={t('qmj_mais_zoom')} title={t('qmj_mais_zoom')} onClick={() => zoomEm(1.25, tamanho.w / 2, tamanho.h / 2)}>+</Botao>
         <Botao variante="small" aria-label={t('qmj_menos_zoom')} title={t('qmj_menos_zoom')} onClick={() => zoomEm(0.8, tamanho.w / 2, tamanho.h / 2)}>−</Botao>
         <Botao variante="small" onClick={enquadrar}>{t('qmj_enquadrar')}</Botao>
+        <Botao variante="small" onClick={verTudo}>{t('qmj_ver_tudo')}</Botao>
+        {esquema.podeRecolher && (
+          <Botao variante="small" aria-pressed={!esquema.recolhido} onClick={onTodosOsFios}>{t(esquema.recolhido ? 'qmj_todos_os_fios' : 'qmj_recolher_fios')}</Botao>
+        )}
       </div>
     </div>
   );

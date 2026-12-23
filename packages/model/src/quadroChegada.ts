@@ -1,5 +1,7 @@
 import type { Component, Project } from './types.ts';
 import { polosPelaTensao } from './quadroMontagem.ts';
+import { totalDoCircuito } from './circuitosEletricos.ts';
+import { secaoSugeridaPorCorrenteA } from './quadroLigacoes.ts';
 
 /*
  * Chegada dos condutores do medidor ao quadro: por onde entram, quantas fases e a bitola. Dado opcional da instância;
@@ -24,9 +26,12 @@ type ProjetoChegada = Pick<Project, 'circuitosEletricos'>;
 /** Ids dos pontos de ligação das fases da chegada, na ordem L1, L2, L3. */
 export const PONTOS_FASE_CHEGADA = ['entrada_geral', 'entrada_geral_L2', 'entrada_geral_L3'] as const;
 
+const GERAIS_COMERCIAIS_A = [40, 50, 63, 80, 100, 125] as const;
+
 /** Chegada sugerida pelos circuitos do quadro. */
 export function chegadaSugeridaDoQuadro(p: ProjetoChegada, c: Pick<Component, 'id' | 'ligacoesQuadro'>): ChegadaQuadro {
-  const tensoes = Object.values(p.circuitosEletricos ?? {}).filter((x) => x.quadroId === c.id).map((x) => x.tensao);
+  const circuitos = Object.values(p.circuitosEletricos ?? {}).filter((x) => x.quadroId === c.id);
+  const tensoes = circuitos.map((x) => x.tensao);
   const bifasico = tensoes.some((v) => polosPelaTensao(v) === 2);
   const trifasico = tensoes.some((v) => polosPelaTensao(v) === 3);
   const tensaoFaseNeutro = tensoes.some((v) => v < 200) ? 127 : tensoes.length > 0 ? 220 : 127;
@@ -38,7 +43,11 @@ export function chegadaSugeridaDoQuadro(p: ProjetoChegada, c: Pick<Component, 'i
       else if (id === 'entrada_geral_L2' && fases < 2) fases = 2;
     }
   }
-  return { lado: 'cima', fases, tensaoFaseNeutro, secaoFaseMm2: 10, secaoNeutroMm2: 10, secaoTerraMm2: 10 };
+  // Bitola pela carga declarada: cabe o disjuntor geral de padrão comercial que atende a corrente por fase.
+  const carga = circuitos.reduce((s, x) => s + totalDoCircuito(x), 0) / (tensaoFaseNeutro * fases);
+  const geral = GERAIS_COMERCIAIS_A.find((a) => a >= carga) ?? GERAIS_COMERCIAIS_A[GERAIS_COMERCIAIS_A.length - 1]!;
+  const secao = Math.max(10, secaoSugeridaPorCorrenteA(geral));
+  return { lado: 'cima', fases, tensaoFaseNeutro, secaoFaseMm2: secao, secaoNeutroMm2: secao, secaoTerraMm2: Math.max(10, secao > 16 ? 16 : secao) };
 }
 
 /** Chegada gravada no quadro ou, sem ela, a sugerida. */

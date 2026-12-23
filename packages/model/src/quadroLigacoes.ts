@@ -420,7 +420,7 @@ function circuitosDoModulo(m: ModuloQuadro): string[] {
  * alimentador a montante; o alimentador do geral, a saída para barramento/circuito e os terminais sem módulo usam
  * a corrente do módulo presente ou a corrente geral informada.
  */
-function correnteDaConexaoQuadro(
+export function correnteDaConexaoQuadro(
   o: Pick<PontoLigacaoQuadro, 'moduloId' | 'funcaoBorne'> | undefined,
   d: Pick<PontoLigacaoQuadro, 'moduloId' | 'funcaoBorne'> | undefined,
   modulos: ReadonlyMap<Id, ModuloQuadro>,
@@ -440,6 +440,20 @@ function correnteDaConexaoQuadro(
   if (md) return entrada(d) ? cd : Math.max(cd, fallback);
   if (mo) return saida(o) ? co : Math.max(co, fallback);
   return fallback;
+}
+
+/**
+ * Maior seção que o borne recebe, em mm² (valores típicos, conferir na peça usada). A ponta solta de um cabo não tem
+ * limite.
+ */
+export function secaoMaximaDoBorne(pt: Pick<PontoLigacaoQuadro, 'categoria' | 'funcaoBorne'>, m: Pick<ModuloQuadro, 'tipo' | 'corrente'> | undefined): number {
+  if (pt.categoria === 'circuito' || pt.categoria === 'entrada_geral') return Infinity;
+  if (pt.categoria === 'terra_carcaca' || pt.categoria === 'barramento_entrada') return 50;
+  if (pt.categoria === 'barramento') return 25;
+  if (!m || ((pt.funcaoBorne === 'neutro' || pt.funcaoBorne === 'terra') && m.tipo !== 'DPS')) return Infinity;
+  if (m.tipo === 'CAIXA_MOLDADA') return 95;
+  if (m.tipo === 'DPS') return 35;
+  return m.corrente >= 80 ? 50 : 25;
 }
 
 /** Regras de validação da fiação interna, com mensagens claras. */
@@ -503,7 +517,10 @@ export function validarLigacoesQuadro(
     }
     // Seção abaixo da corrente exigida pela ligação (lado da carga quando há entrada de módulo a jusante).
     const corrente = correnteDaConexaoQuadro(o, d, modulos, 0);
-    if (corrente > 0 && typeof l.secaoMm2 === 'number' && Number.isFinite(l.secaoMm2) && l.secaoMm2 > 0 && !secaoSuportaCorrenteA(l.secaoMm2, corrente)) {
+    const moduloDo = (pt: PontoLigacaoQuadro): ModuloQuadro | undefined => (pt.moduloId === undefined ? undefined : modulos.get(pt.moduloId));
+    // A derivação do DPS não leva a carga; um fio já na maior seção que o borne recebe é aviso da conferência, não erro.
+    const noLimite = [o, d].some((pt) => moduloDo(pt)?.tipo === 'DPS') || l.secaoMm2 >= Math.min(secaoMaximaDoBorne(o, moduloDo(o)), secaoMaximaDoBorne(d, moduloDo(d)));
+    if (!noLimite && corrente > 0 && typeof l.secaoMm2 === 'number' && Number.isFinite(l.secaoMm2) && l.secaoMm2 > 0 && !secaoSuportaCorrenteA(l.secaoMm2, corrente)) {
       out.push({
         codigo: 'quadro-ligacao-secao-baixa',
         severidade: 'erro',

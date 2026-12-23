@@ -1,8 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import {
   barramentosDoQuadro,
   chegadaDoQuadro,
+  borneCompleto,
   compatibilidadeDePontos,
+  contextoDeCapacidade,
+  MOTIVOS_QUE_IMPEDEM,
   conferirQuadro,
   listarQuadros,
   necessidadesDoQuadro,
@@ -30,8 +33,9 @@ import {
 import { caminhoDoModulo } from './caminho.ts';
 import { ColunaEsquerda, type Etapa, type SituacaoEtapa } from './ColunaEsquerda.tsx';
 import { Conferencia } from './Conferencia.tsx';
+import { DocumentosQuadro } from './DocumentosQuadro.tsx';
 import { montarEsquema } from './esquema.ts';
-import { nomearTerminais } from './nomes.ts';
+import { nomearTerminais, nomesDasPecas } from './nomes.ts';
 import { EsquemaVista, type SelecaoQuadro } from './EsquemaVista.tsx';
 import { PainelEtapa } from './PainelEtapa.tsx';
 import { PainelSelecionado } from './PainelSelecionado.tsx';
@@ -48,6 +52,9 @@ export interface JanelaMontarQuadroProps {
   onFechar: () => void;
   etapaInicial?: Etapa;
 }
+
+// O 3D só carrega quando pedido.
+const Vista3dQuadro = lazy(() => import('./Vista3dQuadro.tsx'));
 
 type Mensagem = { nivel: 'info' | 'aviso' | 'erro'; texto: string } | null;
 
@@ -85,14 +92,20 @@ function Montagem({ componente, onFechar, etapaInicial }: { componente: Componen
   const [selecao, setSelecao] = useState<SelecaoQuadro>(null);
   const [fioNaMao, setFioNaMao] = useState<string | null>(null);
   const [mensagem, setMensagem] = useState<Mensagem>(null);
+  const [tela, setTela] = useState<'montagem' | 'etiquetas' | 'documento'>('montagem');
+  const [em3d, setEm3d] = useState(false);
   const fioRef = useRef<string | null>(null);
   const insistencia = useRef<string | null>(null);
+  const apertado = useRef<string | null>(null);
 
   const dimensionamento = useMemo(() => dimensionamentoDoQuadro(projeto), [projeto]);
-  const esquema = useMemo(() => nomearTerminais(montarEsquema(projeto, componente), projeto, componente, t), [projeto, componente, t]);
+  const [todosOsFios, setTodosOsFios] = useState(false);
+  const esquema = useMemo(() => nomearTerminais(montarEsquema(projeto, componente, { todosOsFios }), projeto, componente, t), [projeto, componente, t, todosOsFios]);
   const pontos = useMemo(() => new Map(pontosDeConexaoDoQuadro(projeto, componente).map((x) => [x.id, x])), [projeto, componente]);
+  const capacidade = useMemo(() => contextoDeCapacidade(projeto, componente, [...pontos.values()]), [projeto, componente, pontos]);
   const necessidades = useMemo(() => necessidadesDoQuadro(projeto, componente), [projeto, componente]);
   const itens = useMemo(() => conferirQuadro(projeto, componente, dimensionamento), [projeto, componente, dimensionamento]);
+  const nomes = useMemo(() => nomesDasPecas(projeto, componente, esquema, t), [projeto, componente, esquema, t]);
 
   const compatibilidade = useMemo(() => {
     const origem = fioNaMao ? pontos.get(fioNaMao) : undefined;
@@ -100,10 +113,10 @@ function Montagem({ componente, onFechar, etapaInicial }: { componente: Componen
     const mapa = new Map<string, 'ok' | 'aviso' | 'nao'>();
     for (const id of esquema.terminais.keys()) {
       const alvo = pontos.get(id);
-      if (alvo && id !== origem.id) mapa.set(id, compatibilidadeDePontos(componente, origem, alvo).nivel);
+      if (alvo && id !== origem.id) mapa.set(id, compatibilidadeDePontos(componente, origem, alvo, capacidade).nivel);
     }
     return mapa;
-  }, [fioNaMao, pontos, esquema, componente]);
+  }, [fioNaMao, pontos, esquema, componente, capacidade]);
 
   const destaque = useMemo(() => (selecao?.tipo === 'modulo' ? caminhoDoModulo(esquema, selecao.id) : new Set<string>()), [esquema, selecao]);
   const alertas = useMemo(() => new Set(itens.flatMap((i) => (i.severidade === 'erro' && i.moduloId ? [i.moduloId] : []))), [itens]);
@@ -140,10 +153,15 @@ function Montagem({ componente, onFechar, etapaInicial }: { componente: Componen
     const pa = pontos.get(a);
     const pb = pontos.get(b);
     if (!pa || !pb) return;
-    const comp = compatibilidadeDePontos(componente, pa, pb);
+    const comp = compatibilidadeDePontos(componente, pa, pb, capacidade);
     const motivo = comp.nivel === 'ok' ? '' : t(`qmj_motivo_${comp.motivo}` as keyof Dict);
+    // O borne não comporta: não há segunda tentativa; o fio continua na mão.
+    if (comp.nivel !== 'ok' && MOTIVOS_QUE_IMPEDEM.has(comp.motivo)) {
+      setMensagem({ nivel: 'aviso', texto: t('qmj_nao_cabe', { motivo }) });
+      return;
+    }
     // Combinação errada pede uma segunda tentativa: avisa, mas não impede quem sabe o que está fazendo.
-    if (comp.nivel === 'nao' && comp.motivo !== 'ja_ligado' && comp.motivo !== 'mesmo_borne' && insistencia.current !== `${a}|${b}`) {
+    if (comp.nivel === 'nao' && insistencia.current !== `${a}|${b}`) {
       insistencia.current = `${a}|${b}`;
       setMensagem({ nivel: 'aviso', texto: t('qmj_nao_combina', { motivo }) });
       return;
@@ -157,13 +175,19 @@ function Montagem({ componente, onFechar, etapaInicial }: { componente: Componen
   const onBorne = (id: string, gesto: 'apertar' | 'soltar'): void => {
     const atual = fioRef.current;
     if (gesto === 'soltar') {
-      if (atual && atual !== id) conectar(atual, id);
+      // Só quem arrastou de outro borne liga ao soltar; um clique não pode valer como segunda tentativa.
+      const inicio = apertado.current;
+      apertado.current = null;
+      if (atual && inicio !== null && inicio !== id && atual !== id) conectar(atual, id);
       return;
     }
+    apertado.current = id;
     if (!atual) {
       pegarFio(id);
       setSelecao(null);
-      setMensagem(null);
+      const pt = pontos.get(id);
+      const cheio = pt ? borneCompleto(componente, capacidade, pt) : null;
+      setMensagem(cheio ? { nivel: 'aviso', texto: t('qmj_origem_cheia', { motivo: t(`qmj_motivo_${cheio}` as keyof Dict) }) } : null);
     } else if (atual === id) pegarFio(null);
     else conectar(atual, id);
   };
@@ -262,6 +286,7 @@ function Montagem({ componente, onFechar, etapaInicial }: { componente: Componen
         <Botao variante="small" onClick={() => ligar(false)}>{t('qmj_ligar_falta')}</Botao>
         <Botao variante="small" onClick={arrumar}>{t('qmj_arrumar')}</Botao>
         <span className="qmj-barra-aviso">{mensagem && <Aviso nivel={mensagem.nivel}>{mensagem.texto}</Aviso>}{!mensagem && fioNaMao && <Aviso>{t('qmj_fio_na_mao', { nome: esquema.terminais.get(fioNaMao)?.nome ?? '' })}</Aviso>}</span>
+        <Botao variante="small" aria-pressed={em3d} onClick={() => setEm3d((v) => !v)}>{t(em3d ? 'qmj_fechar_3d' : 'qmj_ver_3d')}</Botao>
         <Botao variante="primary" onClick={onFechar}>{t('qmj_concluir')}</Botao>
       </div>
       <div className="qmj-corpo">
@@ -271,12 +296,15 @@ function Montagem({ componente, onFechar, etapaInicial }: { componente: Componen
           etapa={etapa}
           situacao={situacao}
           dimensionamento={dimensionamento}
-          onEtapa={(e) => { setEtapa(e); selecionar(null); }}
+          onEtapa={(e) => { setEtapa(e); setTela('montagem'); selecionar(null); }}
           onCircuito={onCircuito}
           onPeca={(id) => colocou(colocarPeca(store, qid, id))}
           onAlimentar={() => ligar(true)}
         />
-        <div className="qmj-centro">
+        <div className={`qmj-centro${em3d ? ' com-3d' : ''}`}>
+          {tela !== 'montagem' ? (
+            <DocumentosQuadro tipo={tela} projeto={projeto} componente={componente} dimensionamento={dimensionamento} onVoltar={() => setTela('montagem')} />
+          ) : (
           <EsquemaVista
             esquema={esquema}
             projeto={projeto}
@@ -285,6 +313,7 @@ function Montagem({ componente, onFechar, etapaInicial }: { componente: Componen
             fioNaMao={fioNaMao}
             compatibilidade={compatibilidade}
             destaque={destaque}
+            onTodosOsFios={() => setTodosOsFios((v) => !v)}
             alertas={alertas}
             onBorne={onBorne}
             onSelecionar={selecionar}
@@ -295,6 +324,12 @@ function Montagem({ componente, onFechar, etapaInicial }: { componente: Componen
             }}
             onSoltarNovo={(dados, trilho, slot) => colocou(dados.catalogoId ? colocarPeca(store, qid, dados.catalogoId, { trilho, slot }) : colocarCircuito(store, qid, dados.circuitoId!, { trilho, slot }))}
           />
+          )}
+          {em3d && (
+            <Suspense fallback={<div className="qmj-3d" />}>
+              <Vista3dQuadro projeto={projeto} componente={componente} />
+            </Suspense>
+          )}
         </div>
         <aside className="qmj-coluna qmj-direita">
           {selecao ? (
@@ -302,7 +337,11 @@ function Montagem({ componente, onFechar, etapaInicial }: { componente: Componen
           ) : (
             <PainelEtapa store={store} projeto={projeto} componente={componente} etapa={etapa} esquema={esquema} selecao={selecao} onSelecionar={selecionar} onErro={erro} />
           )}
-          <Conferencia itens={itens} onMostrar={mostrar} />
+          <Conferencia itens={itens} nomes={nomes} onMostrar={(i) => { setTela('montagem'); mostrar(i); }} />
+          <div className="qmj-docs">
+            <Botao variante="small" aria-pressed={tela === 'etiquetas'} onClick={() => setTela('etiquetas')}>{t('qmj_etiquetas')}</Botao>
+            <Botao variante="small" aria-pressed={tela === 'documento'} onClick={() => setTela('documento')}>{t('qmj_diagrama_material')}</Botao>
+          </div>
         </aside>
       </div>
     </Janela>

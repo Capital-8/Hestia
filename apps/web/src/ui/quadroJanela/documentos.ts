@@ -1,0 +1,275 @@
+import {
+  barramentosDoQuadro,
+  chegadaDoQuadro,
+  ehTampaCega,
+  listarQuadros,
+  parametrosDeMontagemDoQuadro,
+  dimensoesMontagemDoQuadro,
+  ocupacaoDosModulos,
+  polosOcupados,
+  rotuloDoModulo,
+  trilhosDoQuadro,
+  vistaFrontalDaFiacao,
+  type Component,
+  type DimensionamentoDoQuadro,
+  type ModuloQuadro,
+  type Project,
+} from '@hestia/model';
+import type { Dict, useT } from '../../editor/i18n.ts';
+
+/*
+ * Documentos do quadro montado: etiquetas da porta em tamanho real, diagrama unifilar, lista de material e a conferência
+ * final de obra. Só montam texto e SVG a partir do que está no quadro; nenhum cálculo novo.
+ */
+
+type Traduzir = ReturnType<typeof useT>['t'];
+
+const LARGURA_MODULO_MM = 18;
+const ALTURA_ETIQUETA_MM = 20;
+
+const ehDr = (m: ModuloQuadro): boolean => m.tipo === 'DR2P' || m.tipo === 'DR4P';
+const ehGeral = (m: ModuloQuadro): boolean => m.tipo === 'GERAL' || m.tipo === 'CAIXA_MOLDADA' || m.tipo === 'SECCIONADOR';
+const escapar = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const nomeDoQuadro = (p: Project, c: Component): string => listarQuadros(p).find((q) => q.id === c.id)?.nome ?? c.mark;
+const tipoLegivel = (t: Traduzir, tipo: string): string => t(`qx_tipo_${ehTampaCega(tipo) ? 'CEGO' : tipo}` as keyof Dict);
+
+/** Peças na ordem em que aparecem na caixa, com o número de cada circuito. */
+function pecasEmOrdem(p: Project, c: Component): { modulos: Array<{ m: ModuloQuadro; trilho: number; slot: number; polos: number }>; numero: Map<string, number> } {
+  const ocupacao = ocupacaoDosModulos(c.modulos ?? [], dimensoesMontagemDoQuadro(p, c));
+  const modulos = (c.modulos ?? [])
+    .flatMap((m) => {
+      const o = ocupacao.get(m.id);
+      return o ? [{ m, trilho: o.trilho, slot: o.slot, polos: Math.max(1, polosOcupados(m)) }] : [];
+    })
+    .sort((a, b) => a.trilho - b.trilho || a.slot - b.slot);
+  const numero = new Map<string, number>();
+  for (const { m } of modulos) if (m.circuitoId && !ehDr(m) && !numero.has(m.circuitoId)) numero.set(m.circuitoId, numero.size + 1);
+  return { modulos, numero };
+}
+
+export interface CelulaEtiqueta { slot: number; polos: number; titulo: string; texto: string; moduloId: string | null }
+export interface FaixaEtiquetas { trilho: number; posicoes: number; celulas: CelulaEtiqueta[] }
+
+export function etiquetasDaPorta(p: Project, c: Component, t: Traduzir): FaixaEtiquetas[] {
+  const { modulos, numero } = pecasEmOrdem(p, c);
+  return trilhosDoQuadro(p, c).map((trilho, i) => {
+    const n = i + 1;
+    const posicoes = Math.round(trilho.comprimentoModulos);
+    const celulas: CelulaEtiqueta[] = [];
+    let livre = 0;
+    const reservaAte = (slot: number): void => {
+      if (slot > livre) celulas.push({ slot: livre, polos: slot - livre, titulo: '', texto: t('qmj_reserva'), moduloId: null });
+    };
+    for (const x of modulos.filter((q) => q.trilho === n)) {
+      reservaAte(x.slot);
+      const { m } = x;
+      let titulo = '';
+      let texto: string;
+      if (ehDr(m)) {
+        titulo = 'DR';
+        const protegidos = [m.circuitoId, ...(m.circuitosIds ?? [])].flatMap((id) => (id && numero.has(id) ? [numero.get(id)!] : []));
+        texto = protegidos.length > 0 ? [...new Set(protegidos)].sort((a, b) => a - b).join(', ') : '';
+      } else if (ehGeral(m)) {
+        texto = t('qmj_peca_geral');
+        titulo = `${m.corrente} A`;
+      } else if (m.tipo === 'DPS') texto = 'DPS';
+      else if (ehTampaCega(m.tipo)) texto = m.rotulo?.trim() ?? '';
+      else {
+        titulo = m.circuitoId ? String(numero.get(m.circuitoId) ?? '') : '';
+        texto = m.circuitoId || m.rotulo?.trim() ? rotuloDoModulo(p, m) : t('qmj_reserva');
+      }
+      celulas.push({ slot: x.slot, polos: x.polos, titulo, texto, moduloId: m.id });
+      livre = x.slot + x.polos;
+    }
+    reservaAte(posicoes);
+    return { trilho: n, posicoes, celulas };
+  });
+}
+
+/** Quebra o texto em linhas que caibam na largura (aproximação pela largura média da letra). */
+export function quebrarTexto(texto: string, larguraMm: number, corpoMm: number, maxLinhas: number): string[] {
+  const porLinha = Math.max(2, Math.floor((larguraMm - 1) / (corpoMm * 0.55)));
+  const linhas: string[] = [];
+  let resto = texto.trim();
+  while (resto !== '' && linhas.length < maxLinhas) {
+    if (resto.length <= porLinha) {
+      linhas.push(resto);
+      resto = '';
+      break;
+    }
+    let corte = resto.lastIndexOf(' ', porLinha);
+    if (corte < 1) corte = porLinha - 1;
+    linhas.push(resto.slice(0, corte).trim() + (resto[corte] === ' ' ? '' : '-'));
+    resto = resto.slice(corte).trim();
+  }
+  if (resto !== '' && linhas.length > 0) linhas[linhas.length - 1] = `${linhas[linhas.length - 1]!.slice(0, porLinha - 1)}…`;
+  return linhas;
+}
+
+const svg = (w: number, h: number, unidade: string, corpo: string): string =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${w}${unidade}" height="${h}${unidade}" viewBox="0 0 ${w} ${h}" font-family="sans-serif"><rect width="${w}" height="${h}" fill="#fff"/>${corpo}</svg>`;
+
+/** Etiquetas em milímetros reais: imprimir em 100 % e recortar uma tira por fileira. */
+export function svgDasEtiquetas(p: Project, c: Component, t: Traduzir): string {
+  const faixas = etiquetasDaPorta(p, c, t);
+  const largura = Math.max(...faixas.map((f) => f.posicoes), 1) * LARGURA_MODULO_MM + 10;
+  const altura = 12 + faixas.length * (ALTURA_ETIQUETA_MM + 9);
+  let corpo = `<text x="5" y="7" font-size="4" font-weight="700">${escapar(nomeDoQuadro(p, c))}</text>`;
+  faixas.forEach((f, i) => {
+    const y = 12 + i * (ALTURA_ETIQUETA_MM + 9);
+    corpo += `<text x="5" y="${y + 2.5}" font-size="2.6" fill="#555">${escapar(t('qx_trilho', { n: f.trilho }))}</text>`;
+    for (const cel of f.celulas) {
+      const x = 5 + cel.slot * LARGURA_MODULO_MM;
+      const w = cel.polos * LARGURA_MODULO_MM;
+      const meio = x + w / 2;
+      corpo += `<rect x="${x}" y="${y + 4}" width="${w}" height="${ALTURA_ETIQUETA_MM}" fill="none" stroke="#000" stroke-width="0.25"/>`;
+      if (cel.titulo !== '') corpo += `<text x="${meio}" y="${y + 9}" font-size="3.6" font-weight="700" text-anchor="middle">${escapar(cel.titulo)}</text>`;
+      quebrarTexto(cel.texto, w, 2.6, cel.titulo === '' ? 4 : 3).forEach((linha, k) => {
+        corpo += `<text x="${meio}" y="${y + (cel.titulo === '' ? 10 : 13.5) + k * 3.2}" font-size="2.6" text-anchor="middle">${escapar(linha)}</text>`;
+      });
+    }
+  });
+  return svg(largura, altura, 'mm', corpo);
+}
+
+/** Diagrama unifilar do quadro: chegada, geral, DPS, cada DR com os seus circuitos e os demais circuitos. */
+export function svgDoDiagrama(p: Project, c: Component, t: Traduzir, dimensionamento: DimensionamentoDoQuadro): string {
+  const { modulos, numero } = pecasEmOrdem(p, c);
+  const chegada = chegadaDoQuadro(p, c);
+  const todos = modulos.map((x) => x.m);
+  const geral = todos.find(ehGeral);
+  const drs = todos.filter(ehDr);
+  const protegidosDe = (dr: ModuloQuadro): string[] => [dr.circuitoId, ...(dr.circuitosIds ?? [])].filter((x): x is string => !!x);
+  const ramais = todos.filter((m) => !ehDr(m) && !ehGeral(m) && m.tipo !== 'DPS' && !ehTampaCega(m.tipo));
+  const dps = todos.filter((m) => m.tipo === 'DPS');
+  const grupos: Array<{ dr: ModuloQuadro | null; itens: ModuloQuadro[] }> = [];
+  const usados = new Set<string>();
+  for (const dr of drs) {
+    const ids = new Set(protegidosDe(dr));
+    const itens = ramais.filter((m) => m.circuitoId !== undefined && ids.has(m.circuitoId) && !usados.has(m.id));
+    for (const m of itens) usados.add(m.id);
+    grupos.push({ dr, itens });
+  }
+  const soltos = ramais.filter((m) => !usados.has(m.id));
+  if (soltos.length > 0) grupos.push({ dr: null, itens: soltos });
+
+  const COLUNA = 116;
+  const colunasDps = dps.length > 0 ? 1 : 0;
+  const colunas = Math.max(1, colunasDps + grupos.reduce((s, g) => s + Math.max(1, g.itens.length), 0));
+  const largura = Math.max(520, colunas * COLUNA + 40);
+  const yBarra = 176;
+  const altura = 470;
+  const caixa = (x: number, y: number, linhas: string[], w = 96): string => {
+    const h = 14 + linhas.length * 13;
+    return `<rect x="${x - w / 2}" y="${y}" width="${w}" height="${h}" rx="4" fill="#fff" stroke="#1f2328"/>` +
+      linhas.map((l, i) => `<text x="${x}" y="${y + 18 + i * 13}" font-size="11" text-anchor="middle"${i === 0 ? ' font-weight="700"' : ''}>${escapar(l)}</text>`).join('');
+  };
+  const linha = (x1: number, y1: number, x2: number, y2: number): string => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#1f2328" stroke-width="1.4"/>`;
+  const disjuntor = (m: ModuloQuadro): string => `${m.curva ?? 'C'}${m.corrente} · ${m.polos}P`;
+  const fasesDe = (m: ModuloQuadro): string => {
+    const ordem = ['R', 'S', 'T'];
+    const i = Math.max(0, ordem.indexOf(m.fase ?? 'R'));
+    return Array.from({ length: Math.min(polosOcupados(m), chegada.fases) }, (_, k) => ordem[(i + k) % Math.max(1, chegada.fases)]).join('+');
+  };
+
+  const meio = largura / 2;
+  let corpo = `<text x="16" y="22" font-size="14" font-weight="700">${escapar(`${t('qmj_diagrama')} ${nomeDoQuadro(p, c)}`)}</text>`;
+  corpo += `<text x="${meio}" y="44" font-size="11" text-anchor="middle">${escapar(`${t('qmj_chegada_titulo')} · ${chegada.fases}F+N+T · ${chegada.secaoFaseMm2} mm² · ${chegada.tensaoFaseNeutro === 220 ? '220/380 V' : '127/220 V'}`)}</text>`;
+  corpo += linha(meio, 52, meio, 80);
+  if (geral) corpo += caixa(meio, 80, [t('qmj_peca_geral'), disjuntor(geral)]) + linha(meio, 120, meio, yBarra);
+  else corpo += linha(meio, 80, meio, yBarra);
+
+  let x = (largura - colunas * COLUNA) / 2 + COLUNA / 2;
+  const primeiro = x;
+  let ultimo = x;
+  if (dps.length > 0) {
+    corpo += linha(x, yBarra, x, 200) + caixa(x, 200, ['DPS', `${dps[0]!.corrente} kA · ${dps.length > 1 ? `${dps.length}×` : ''}${dps[0]!.polos}P`]);
+    corpo += linha(x, 240, x, 262) + linha(x - 12, 262, x + 12, 262) + linha(x - 8, 267, x + 8, 267) + linha(x - 4, 272, x + 4, 272);
+    x += COLUNA;
+  }
+  for (const g of grupos) {
+    const n = Math.max(1, g.itens.length);
+    const x0 = x;
+    const x1 = x + (n - 1) * COLUNA;
+    const centro = (x0 + x1) / 2;
+    ultimo = centro;
+    let topo = yBarra;
+    if (g.dr) {
+      corpo += linha(centro, yBarra, centro, 196) + caixa(centro, 196, ['DR', `${g.dr.corrente} A · ${g.dr.polos}P · 30 mA`]) + linha(centro, 236, centro, 256);
+      corpo += linha(x0, 256, x1, 256);
+      topo = 256;
+    } else if (n > 1) {
+      corpo += linha(centro, yBarra, centro, 256) + linha(x0, 256, x1, 256);
+      topo = 256;
+    }
+    g.itens.forEach((m, k) => {
+      const xi = x0 + k * COLUNA;
+      const circuito = m.circuitoId ? p.circuitosEletricos?.[m.circuitoId] : undefined;
+      const secao = m.circuitoId ? dimensionamento[m.circuitoId]?.secaoMm2 : null;
+      corpo += linha(xi, topo, xi, 278) + caixa(xi, 278, [disjuntor(m), fasesDe(m)]) + linha(xi, 318, xi, 340);
+      const num = m.circuitoId ? numero.get(m.circuitoId) : undefined;
+      corpo += `<text x="${xi}" y="356" font-size="13" font-weight="700" text-anchor="middle">${num ?? '—'}</text>`;
+      quebrarTexto(circuito?.nome ?? m.rotulo?.trim() ?? t('qmj_reserva'), 108, 11, 3).forEach((l, i) => {
+        corpo += `<text x="${xi}" y="${372 + i * 13}" font-size="11" text-anchor="middle">${escapar(l)}</text>`;
+      });
+      if (secao) corpo += `<text x="${xi}" y="416" font-size="11" text-anchor="middle">${secao} mm²</text>`;
+      if (circuito) corpo += `<text x="${xi}" y="430" font-size="10" fill="#555" text-anchor="middle">${circuito.tensao} V</text>`;
+    });
+    x = x1 + COLUNA;
+  }
+  corpo += linha(Math.min(primeiro, meio), yBarra, Math.max(ultimo, meio), yBarra);
+  corpo += `<text x="16" y="${altura - 14}" font-size="10" fill="#555">${escapar(t('qmj_valores_tipicos'))}</text>`;
+  return svg(largura, altura, '', corpo);
+}
+
+export interface ItemDeMaterial { descricao: string; quantidade: string }
+
+/** Como a peça é pedida no balcão: nome, polos e corrente (com a curva, nos disjuntores). */
+function descricaoDaPeca(t: Traduzir, m: ModuloQuadro): string {
+  if (ehTampaCega(m.tipo)) return tipoLegivel(t, m.tipo);
+  const polos = `${m.polos}P`;
+  if (ehDr(m)) return `${t('qmj_peca_dr_2p')} · ${polos} · ${m.corrente} A · 30 mA`;
+  if (m.tipo === 'DPS') return `${t('qmj_peca_dps_1p')} · ${polos} · ${m.corrente} kA`;
+  const corrente = m.curva !== undefined ? `${m.curva}${m.corrente}` : `${m.corrente} A`;
+  if (m.tipo === '1P' || m.tipo === '2P' || m.tipo === '3P') return `${t(`qmj_peca_disjuntor_${m.polos}p` as keyof Dict)} · ${corrente}`;
+  return `${tipoLegivel(t, m.tipo)} · ${polos} · ${corrente}`;
+}
+
+export function listaDeMaterial(p: Project, c: Component, t: Traduzir): ItemDeMaterial[] {
+  const q = parametrosDeMontagemDoQuadro(p, c);
+  const out: ItemDeMaterial[] = [{ descricao: `${t('qmj_quadro')} ${t('qmj_n_modulos', { n: q.modulosDIN })} · ${t(q.montagem === 'sobrepor' ? 'qmj_sobrepor' : 'qmj_embutir')}`, quantidade: '1' }];
+  const somar = (mapa: Map<string, number>, chave: string, n = 1): void => { mapa.set(chave, (mapa.get(chave) ?? 0) + n); };
+
+  const pecas = new Map<string, number>();
+  for (const m of c.modulos ?? []) somar(pecas, descricaoDaPeca(t, m));
+  for (const [descricao, n] of pecas) out.push({ descricao, quantidade: String(n) });
+
+  const barras = new Map<string, number>();
+  for (const b of barramentosDoQuadro(c)) {
+    const nome = b.funcao === 'neutro' ? t('qmj_barra_neutro') : b.funcao === 'terra' ? t('qmj_barra_terra') : t('qmj_barra');
+    somar(barras, `${nome} · ${t('qmj_n_terminais', { n: b.terminais })}`);
+  }
+  for (const [descricao, n] of barras) out.push({ descricao, quantidade: String(n) });
+
+  const vista = vistaFrontalDaFiacao(p, c);
+  if (vista.pentes.length > 0) out.push({ descricao: t('qmj_pente_material'), quantidade: String(vista.pentes.length) });
+  const condutores = new Map<string, number>();
+  for (const l of vista.lista) somar(condutores, `${l.secaoMm2}|${l.funcao}|${l.cor}`, l.comprimentoAproximadoM);
+  for (const [chave, metros] of [...condutores].sort((a, b) => Number(a[0].split('|')[0]) - Number(b[0].split('|')[0]))) {
+    const [secao, funcao] = chave.split('|') as [string, string];
+    const papel = funcao === 'neutro' || funcao === 'terra' ? t(`qmj_papel_${funcao}` as keyof Dict) : `${t('qmj_papel_fase')} ${funcao.replace('fase', '')}`;
+    out.push({ descricao: `${t('qmj_condutor')} ${secao} mm² · ${papel}`, quantidade: `${Math.max(0.1, Math.round(metros * 10) / 10)} m` });
+  }
+  return out;
+}
+
+/** Conferência final de obra: lembretes, sem promessa de cálculo. */
+export function conferenciaDeObra(t: Traduzir): string[] {
+  return (['qmj_obra_reapertar', 'qmj_obra_dr', 'qmj_obra_identificar', 'qmj_obra_tensao', 'qmj_obra_tampa'] as const).map((k) => t(k));
+}
+
+export function csvDoMaterial(p: Project, c: Component, t: Traduzir): string {
+  const celula = (s: string): string => (/[",\n\r;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
+  return [[t('qmj_col_item'), t('qmj_col_qtd')], ...listaDeMaterial(p, c, t).map((x) => [x.descricao, x.quantidade])]
+    .map((l) => l.map(celula).join(',')).join('\r\n');
+}

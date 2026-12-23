@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  capacidadeDoBorne,
+  condutoresNoBorne,
+  contextoDeCapacidade,
+  MOTIVOS_QUE_IMPEDEM,
+  pontosDeConexaoDoQuadro,
   arrumarTrilhosDoQuadro,
   barramentosDoQuadro,
   chegadaDoQuadro,
@@ -88,9 +93,11 @@ describe('ligar o que falta', () => {
     const pares = r.ligacoes.map((l) => [l.origem, l.destino].sort().join('|'));
     expect(new Set(pares).size).toBe(pares.length);
     // Os bornes já ligados não ganham um segundo fio, e o terminal ocupado não é reaproveitado.
-    for (const id of ['borne_entrada_g', 'borne_terra_m1', 'borne_neutro_m1', 'bus_b2_t9', 'bus_b1_t1']) {
+    for (const id of ['borne_terra_m1', 'borne_neutro_m1', 'bus_b2_t9', 'bus_b1_t1']) {
       expect(r.ligacoes.filter((l) => l.origem === id || l.destino === id), id).toHaveLength(1);
     }
+    // O borne de linha do geral recebe a chegada e, no máximo, a derivação do DPS.
+    expect(r.ligacoes.filter((l) => l.origem === 'borne_entrada_g' || l.destino === 'borne_entrada_g').length).toBeLessThanOrEqual(2);
     expect(necessidadesDoQuadro(p, { ...c, ligacoesQuadro: r.ligacoes }).filter((n) => !n.atendida)).toEqual([]);
     // Rodar de novo não acrescenta nada.
     expect(ligarOQueFaltaQuadro(p, { ...c, ligacoesQuadro: r.ligacoes }).novas).toEqual([]);
@@ -107,6 +114,17 @@ describe('compatibilidade, arrumação e conferência', () => {
     expect(compatibilidadeDeBornes(p, c, 'borne_neutro_m2', 'bus_b1_t2')).toMatchObject({ nivel: 'aviso', motivo: 'barra_do_dr' });
     expect(compatibilidadeDeBornes(p, c, 'borne_neutro_m2', 'bus_b3_t2')).toEqual({ nivel: 'ok' });
     expect(compatibilidadeDeBornes(p, c, 'borne_neutro_m1', 'bus_b3_t2')).toMatchObject({ nivel: 'aviso', motivo: 'barra_do_dr' });
+  });
+
+  it('a chegada não entra pelo borne de saída, não passa por fora do geral e nunca vai no terra sem insistência', () => {
+    const { p, c } = projeto();
+    expect(compatibilidadeDeBornes(p, c, 'entrada_geral', 'borne_saida_g')).toMatchObject({ nivel: 'nao', motivo: 'saida' });
+    expect(compatibilidadeDeBornes(p, c, 'borne_saida_m1', 'entrada_geral')).toMatchObject({ nivel: 'nao', motivo: 'saida' });
+    expect(compatibilidadeDeBornes(p, c, 'entrada_geral', 'borne_entrada_m1')).toMatchObject({ nivel: 'aviso', motivo: 'antes_do_geral' });
+    expect(compatibilidadeDeBornes(p, c, 'entrada_geral', 'borne_entrada_dps')).toEqual({ nivel: 'ok' });
+    expect(compatibilidadeDeBornes(p, c, 'entrada_geral', 'terra_carcaca')).toMatchObject({ nivel: 'nao', motivo: 'funcao' });
+    // A saída do geral alimentando as peças seguintes continua certa.
+    expect(compatibilidadeDeBornes(p, c, 'borne_saida_g', 'borne_entrada_m1')).toEqual({ nivel: 'ok' });
   });
 
   it('arrumar trilhos põe geral, DPS, DR com os seus e o resto, sem mexer nos fios', () => {
@@ -132,5 +150,75 @@ describe('compatibilidade, arrumação e conferência', () => {
     const ligado = { ...montado.c, ligacoesQuadro: ligarOQueFaltaQuadro(montado.p, montado.c).ligacoes };
     expect(conferirQuadro(montado.p, ligado, DIM).filter((x) => x.severidade === 'erro')).toEqual([]);
     expect(barramentosDoQuadro(ligado)).toHaveLength(3);
+  });
+});
+
+describe('quantos fios cada borne recebe', () => {
+  const fio = (origem: string, destino: string, i: number): LigacaoInternaQuadro => ({ id: `x${i}`, origem, destino, tipo: 'fase', secaoMm2: 10 });
+  const com = (pares: Array<[string, string]>, modulos: ModuloQuadro[] = MODULOS) => projeto(modulos, pares.map(([a, b], i) => fio(a, b, i)));
+  const comparar = (x: { p: Project; c: Component }, a: string, b: string) => compatibilidadeDeBornes(x.p, x.c, a, b);
+  const acima = (x: { p: Project; c: Component }): string[] => {
+    const pontos = pontosDeConexaoDoQuadro(x.p, x.c);
+    const ctx = contextoDeCapacidade(x.p, x.c, pontos);
+    return pontos.filter((pt) => condutoresNoBorne(ctx, pt, x.c.ligacoesQuadro ?? []) > capacidadeDoBorne(ctx, pt)).map((pt) => pt.id);
+  };
+
+  it('saída de disjuntor de circuito leva um condutor', () => {
+    const x = com([['borne_saida_m1', 'circuito_c1_m1_T1']]);
+    expect(comparar(x, 'borne_saida_m1', 'borne_entrada_m2')).toEqual({ nivel: 'nao', motivo: 'um_circuito' });
+    expect(MOTIVOS_QUE_IMPEDEM.has('um_circuito')).toBe(true);
+  });
+
+  it('parafuso de barra de neutro ou terra leva um fio', () => {
+    const x = com([['bus_b1_t1', 'borne_neutro_m1'], ['bus_b2_t1', 'borne_terra_m1']]);
+    expect(comparar(x, 'borne_neutro_m2', 'bus_b1_t1')).toEqual({ nivel: 'nao', motivo: 'um_fio' });
+    expect(comparar(x, 'borne_terra_m2', 'bus_b2_t1')).toEqual({ nivel: 'nao', motivo: 'um_fio' });
+    expect(comparar(x, 'borne_terra_m2', 'bus_b2_t2')).toEqual({ nivel: 'ok' });
+  });
+
+  it('a ponta da chegada é um condutor só', () => {
+    const x = com([['entrada_geral', 'borne_entrada_g']]);
+    expect(comparar(x, 'entrada_geral', 'borne_entrada_dps')).toEqual({ nivel: 'nao', motivo: 'ponta_usada' });
+  });
+
+  it('borne de entrada aceita o segundo fio com aviso de ponte e recusa o terceiro', () => {
+    expect(comparar(com([['entrada_geral', 'borne_entrada_g']]), 'borne_entrada_g', 'borne_entrada_dps')).toEqual({ nivel: 'aviso', motivo: 'ponte' });
+    const cheio = com([['entrada_geral', 'borne_entrada_g'], ['borne_entrada_g', 'borne_entrada_dps']]);
+    expect(comparar(cheio, 'borne_entrada_g', 'borne_entrada_dr')).toEqual({ nivel: 'nao', motivo: 'borne_cheio' });
+  });
+
+  it('saída do geral e do diferencial: os dentes do pente contam como um condutor só', () => {
+    const pente = com([['borne_saida_g', 'borne_entrada_m1'], ['borne_saida_g', 'borne_entrada_m2']]);
+    expect(comparar(pente, 'borne_saida_g', 'borne_entrada_m5')).toEqual({ nivel: 'ok' });
+    expect(comparar(pente, 'borne_saida_g', 'borne_entrada_dr')).toEqual({ nivel: 'aviso', motivo: 'ponte' });
+    const cheio = com([['borne_saida_g', 'borne_entrada_m1'], ['borne_saida_g', 'borne_entrada_dr']]);
+    expect(comparar(cheio, 'borne_saida_g', 'borne_entrada_dps')).toEqual({ nivel: 'nao', motivo: 'borne_cheio' });
+    // Sem pente no trilho, cada fio é um condutor.
+    const solto = com([['borne_saida_g', 'borne_entrada_m1'], ['borne_saida_g', 'borne_entrada_m2']]);
+    solto.c.pentesQuadro = [];
+    expect(comparar(solto, 'borne_saida_g', 'borne_entrada_m5')).toEqual({ nivel: 'nao', motivo: 'borne_cheio' });
+  });
+
+  it('ligar o que falta nunca passa do que o borne aceita, com ou sem pente', () => {
+    const extras: ModuloQuadro[] = [...MODULOS, { id: 'dr9', tipo: 'DR2P', polos: 2, corrente: 40, fase: 'R', circuitosIds: ['c1'], trilho: 1, slot: 10 }];
+    for (const pentes of [undefined, []]) {
+      const x = projeto(extras);
+      x.c.barramentosQuadro!.push({ id: 'b4', funcao: 'neutro', terminais: 8, montagem: 'fundo', lado: 'base', distanciaMm: 90, origemDrId: 'dr9' });
+      if (pentes) x.c.pentesQuadro = pentes;
+      const r = ligarOQueFaltaQuadro(x.p, x.c);
+      const depois = { p: x.p, c: { ...x.c, ligacoesQuadro: r.ligacoes } };
+      expect(acima(depois)).toEqual([]);
+      expect(r.semSolucao).toEqual([]);
+    }
+  });
+
+  it('projeto já montado fora da regra só recebe aviso', () => {
+    const x = com([['bus_b1_t1', 'borne_neutro_m1'], ['bus_b1_t1', 'borne_neutro_m2'], ['borne_saida_g', 'borne_entrada_dr'], ['borne_saida_g', 'borne_entrada_m1']]);
+    const itens = conferirQuadro(x.p, x.c, DIM);
+    expect(itens.filter((i) => i.codigo === 'borne_com_fios_demais')).toEqual([
+      expect.objectContaining({ severidade: 'aviso', pontoId: 'bus_b1_t1', dados: { n: 2, max: 1 } }),
+    ]);
+    expect(itens.find((i) => i.codigo === 'pontes')).toMatchObject({ severidade: 'aviso', dados: { n: 1 } });
+    expect(itens.some((i) => i.codigo === 'quadro-terminal-sobrecarregado')).toBe(false);
   });
 });

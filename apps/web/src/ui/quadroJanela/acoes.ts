@@ -2,6 +2,7 @@ import { dimensionarCircuito, dimensionarProjeto, verificarEscolha } from '@hest
 import {
   arrumarTrilhosDoQuadro,
   barramentosDoQuadro,
+  capacidadeDaSecaoA,
   ajustarFasesAChegada,
   chegadaDoQuadro,
   tabelasDoProjeto,
@@ -9,9 +10,16 @@ import {
   correntesDoTipoModulo,
   disjuntorParaCircuito,
   drDoModuloQuadro,
+  compatibilidadeDePontos,
+  contextoDeCapacidade,
+  MOTIVOS_QUE_IMPEDEM,
   ligarOQueFaltaQuadro,
   itemCatalogoModulo,
   pontosDeConexaoDoQuadro,
+  TERMINAIS_BARRAMENTO_MAX,
+  secaoMaximaDoBorne,
+  dimensoesMontagemDoQuadro,
+  secaoSugeridaPorCorrenteA,
   type ChegadaQuadro,
   type Component,
   type DimensionamentoDoQuadro,
@@ -44,7 +52,10 @@ export function dimensionamentoDoQuadro(p: Project): DimensionamentoDoQuadro {
       const manual = p.dimensionamentoEletrico?.escolhas?.[id];
       final = manual ? verificarEscolha(entrada, tabelas, manual) : dimensionarCircuito(entrada, tabelas);
     }
-    return [id, { secaoMm2: final.secaoSugeridaMm2, disjuntorA: final.disjuntorSugeridoA }];
+    // O disjuntor nunca fica acima do que o cabo suporta.
+    const { secaoSugeridaMm2: cabo, disjuntorSugeridoA: disjuntor } = final;
+    const secaoMm2 = cabo != null && disjuntor != null ? Math.max(cabo, secaoSugeridaPorCorrenteA(disjuntor)) : cabo;
+    return [id, { secaoMm2, disjuntorA: disjuntor }];
   }));
 }
 
@@ -98,6 +109,64 @@ export function garantirBarraDoDr(store: ProjectStore, quadroId: Id, dr: ModuloQ
   // Sem espaço físico a conferência continua avisando que o DR está sem barra própria.
   if (!r.ok) return;
   atualizarBarramentoDoQuadro(store, quadroId, r.valor.id, { origemDrId: dr.id, rotulo: 'N DR' });
+  // Um parafuso por circuito protegido.
+  crescerBarra(store, quadroId, r.valor.id, (dr.circuitosIds?.length ?? 1) + 1);
+}
+
+/** Aumenta a barra até `terminais` (ou o maior que couber), centrando-a quando a posição atual não comporta. */
+function crescerBarra(store: ProjectStore, quadroId: Id, barraId: string, terminais: number): boolean {
+  const c = quadroDe(store, quadroId);
+  const atual = barramentosDoQuadro(c).find((b) => b.id === barraId);
+  if (!atual) return false;
+  const meio = dimensoesMontagemDoQuadro(store.project, c).L / 2;
+  for (let n = Math.min(TERMINAIS_BARRAMENTO_MAX, terminais); n > atual.terminais; n -= 1) {
+    if (atualizarBarramentoDoQuadro(store, quadroId, barraId, { terminais: n }).ok) return true;
+    if (atualizarBarramentoDoQuadro(store, quadroId, barraId, { terminais: n, xMm: meio }).ok) return true;
+  }
+  return false;
+}
+
+/**
+ * Cada parafuso leva um fio: quando os bornes de neutro ou terra não cabem, a barra cresce (até o maior tamanho) ou
+ * entra outra. Devolve se alguma coisa mudou.
+ */
+function abrirVagasNasBarras(store: ProjectStore, quadroId: Id, semFio: readonly string[]): boolean {
+  const c = quadroDe(store, quadroId);
+  const pontos = new Map(pontosDeConexaoDoQuadro(store.project, c).map((x) => [x.id, x]));
+  const modulos = c.modulos ?? [];
+  const faltam = new Map<string, { papel: 'neutro' | 'terra'; dr: Id | undefined; n: number }>();
+  for (const id of semFio) {
+    const pt = pontos.get(id);
+    if (!pt || (pt.papel !== 'neutro' && pt.papel !== 'terra') || pt.moduloId === undefined) continue;
+    const m = modulos.find((q) => q.id === pt.moduloId);
+    const dr = pt.papel === 'neutro' && m ? drDoModuloQuadro(modulos, m)?.id : undefined;
+    const chave = `${pt.papel}|${dr ?? ''}`;
+    const atual = faltam.get(chave) ?? { papel: pt.papel, dr, n: 0 };
+    atual.n += 1;
+    faltam.set(chave, atual);
+  }
+  let mudou = false;
+  const barrasDo = (papel: 'neutro' | 'terra', dr: Id | undefined) => barramentosDoQuadro(quadroDe(store, quadroId)).filter((b) => b.funcao === papel && b.origemDrId === dr);
+  for (const { papel, dr, n } of faltam.values()) {
+    // Um parafuso a mais para a ponte entre barras.
+    let resta = n + 1;
+    const crescer = (id: string): void => {
+      const antes = barramentosDoQuadro(quadroDe(store, quadroId)).find((b) => b.id === id)!.terminais;
+      if (!crescerBarra(store, quadroId, id, antes + resta)) return;
+      resta -= barramentosDoQuadro(quadroDe(store, quadroId)).find((b) => b.id === id)!.terminais - antes;
+      mudou = true;
+    };
+    for (const b of barrasDo(papel, dr)) if (resta > 0) crescer(b.id);
+    while (resta > 0 && dr === undefined) {
+      let nova = adicionarBarramentoDoQuadro(store, quadroId, papel, 'base');
+      if (!nova.ok) nova = adicionarBarramentoDoQuadro(store, quadroId, papel, 'topo');
+      if (!nova.ok) break;
+      mudou = true;
+      resta -= nova.valor.terminais;
+      if (resta > 0) crescer(nova.valor.id);
+    }
+  }
+  return mudou;
 }
 
 export interface LugarNoTrilho { trilho: number; slot: number }
@@ -111,7 +180,13 @@ export function colocarPeca(store: ProjectStore, quadroId: Id, catalogoId: strin
     const { fases } = chegadaDoQuadro(store.project, c);
     const extra: Partial<Omit<ModuloQuadro, 'id' | 'tipo' | 'polos' | 'trilho' | 'slot'>> & { polos?: number } = {};
     let id = catalogoId;
-    if (catalogoId === 'geral') extra.polos = fases;
+    if (catalogoId === 'geral') {
+      extra.polos = fases;
+      // O geral não passa do que o cabo de chegada suporta: é o que ele protege.
+      const cabo = capacidadeDaSecaoA(chegadaDoQuadro(store.project, c).secaoFaseMm2);
+      const cabem = correntesDoTipoModulo('GERAL').filter((a) => a <= cabo);
+      if (cabem.length > 0) extra.corrente = Math.max(...cabem);
+    }
     if (catalogoId.startsWith('dps-')) id = `dps-${fases}p`;
     if (catalogoId === 'dr-2p' || catalogoId === 'dr-4p') {
       id = fases > 1 ? 'dr-4p' : 'dr-2p';
@@ -161,6 +236,7 @@ function secaoDoFio(p: Project, c: Component): (origem: string, destino: string)
   const modulos = new Map((c.modulos ?? []).map((m) => [m.id, m]));
   const dimensionamento = dimensionamentoDoQuadro(p);
   const chegada = chegadaDoQuadro(p, c);
+  const geral = (c.modulos ?? []).find((m) => m.tipo === 'GERAL' || m.tipo === 'CAIXA_MOLDADA' || m.tipo === 'SECCIONADOR');
   const cabo = (id: string): number | undefined => {
     const pt = pontos.get(id);
     const m = pt?.moduloId === undefined ? undefined : modulos.get(pt.moduloId);
@@ -168,10 +244,20 @@ function secaoDoFio(p: Project, c: Component): (origem: string, destino: string)
     return circuitoId ? dimensionamento[circuitoId]?.secaoMm2 ?? undefined : undefined;
   };
   return (origem, destino) => {
-    const daChegada = [origem, destino].map((id) => pontos.get(id)).find((x) => x?.categoria === 'entrada_geral');
+    const ends = [origem, destino].map((id) => pontos.get(id));
+    const daChegada = ends.find((x) => x?.categoria === 'entrada_geral');
     if (daChegada) return daChegada.papel === 'fase' ? chegada.secaoFaseMm2 : daChegada.papel === 'neutro' ? chegada.secaoNeutroMm2 : chegada.secaoTerraMm2;
+    // Nenhum borne recebe mais do que comporta; a conferência avisa quando a corrente pediria mais.
+    const limite = Math.min(...ends.map((x) => (x ? secaoMaximaDoBorne(x, x.moduloId === undefined ? undefined : modulos.get(x.moduloId)) : Infinity)));
+    const caber = (s: number): number => Math.min(s, limite);
+    // Fio de fase que chega a um borne de entrada é alimentação: vale a corrente de quem protege, não o cabo do circuito.
+    const alimentacao = ends.some((x) => x?.categoria === 'modulo_entrada' && x.papel === 'fase') && !ends.some((x) => x?.categoria === 'circuito');
+    if (alimentacao) {
+      const fonte = ends.map((x) => (x?.categoria === 'modulo_saida' && x.moduloId !== undefined ? modulos.get(x.moduloId) : undefined)).find(Boolean) ?? geral;
+      return fonte ? caber(secaoSugeridaPorCorrenteA(fonte.corrente)) : undefined;
+    }
     const circuito = Math.max(cabo(origem) ?? 0, cabo(destino) ?? 0);
-    return circuito > 0 ? circuito : undefined;
+    return circuito > 0 ? caber(circuito) : undefined;
   };
 }
 
@@ -185,8 +271,11 @@ export function ligarFaltantes(store: ProjectStore, quadroId: Id, soModulos?: (m
         if (!barramentosDoQuadro(c).some((b) => b.funcao === funcao && b.origemDrId === undefined)) adicionarBarramentoDoQuadro(store, quadroId, funcao, 'base');
       }
       for (const m of quadroDe(store, quadroId).modulos ?? []) if (m.tipo === 'DR2P' || m.tipo === 'DR4P') garantirBarraDoDr(store, quadroId, m);
+      let r = ligarOQueFaltaQuadro(store.project, quadroDe(store, quadroId));
+      for (let volta = 0; volta < 3 && r.semSolucao.length > 0 && abrirVagasNasBarras(store, quadroId, r.semSolucao); volta += 1) {
+        r = ligarOQueFaltaQuadro(store.project, quadroDe(store, quadroId));
+      }
       const c = quadroDe(store, quadroId);
-      const r = ligarOQueFaltaQuadro(store.project, c);
       let novas = r.novas;
       if (soModulos) {
         const alvos = new Set((c.modulos ?? []).filter(soModulos).map((m) => m.id));
@@ -195,7 +284,9 @@ export function ligarFaltantes(store: ProjectStore, quadroId: Id, soModulos?: (m
       }
       // O fio de um circuito acompanha o cabo calculado dele; o da chegada, a bitola informada.
       const secao = secaoDoFio(store.project, c);
-      novas = novas.map((l) => ({ ...l, secaoMm2: secao(l.origem, l.destino) ?? l.secaoMm2 }));
+      const pontos = new Map(pontosDeConexaoDoQuadro(store.project, c).map((x) => [x.id, x]));
+      const limite = (id: string): number => { const pt = pontos.get(id); return pt ? secaoMaximaDoBorne(pt, (c.modulos ?? []).find((m) => m.id === pt.moduloId)) : Infinity; };
+      novas = novas.map((l) => ({ ...l, secaoMm2: secao(l.origem, l.destino) ?? Math.min(l.secaoMm2, limite(l.origem), limite(l.destino)) }));
       if (novas.length > 0) store.exec({ type: 'setLigacoesQuadro', quadroId, ligacoes: [...(c.ligacoesQuadro ?? []), ...novas] });
       resultado = { novas: novas.length, semSolucao: r.semSolucao.length };
     });
@@ -224,6 +315,8 @@ export function ligarBornes(store: ProjectStore, quadroId: Id, origem: string, d
     const a = pontos.find((x) => x.id === origem);
     const b = pontos.find((x) => x.id === destino);
     if (!a || !b) throw new Error('Ponto de ligação inexistente no quadro.');
+    const comp = compatibilidadeDePontos(c, a, b, contextoDeCapacidade(store.project, c, pontos));
+    if (comp.nivel !== 'ok' && MOTIVOS_QUE_IMPEDEM.has(comp.motivo)) throw new Error('Este borne não recebe mais um condutor, ou a ligação já existe.');
     const secao = secaoDoFio(store.project, c)(origem, destino);
     store.transaction('Ligar bornes do quadro', () => {
       for (const [fonte, alvo] of [[a, b], [b, a]] as const) {

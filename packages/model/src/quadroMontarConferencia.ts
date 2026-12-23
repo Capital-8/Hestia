@@ -7,6 +7,8 @@ import { problemasDoInteriorQuadro } from './quadroInterior.ts';
 import { configuracaoDeMontagem, validarMontagemQuadro, ocupacaoDosModulos, dimensoesMontagemDoQuadro, polosOcupados, posicoesDoTrilhoEm } from './quadroMontagem.ts';
 import { tabelasDoProjeto } from './tabelasDimensionamentoPadrao.ts';
 import { drDoModuloQuadro, necessidadesDoQuadro } from './quadroMontarLigacao.ts';
+import { capacidadeDoBorne, condutoresNoBorne, contextoDeCapacidade, moduloDoDente } from './quadroMontarCapacidade.ts';
+import { correnteDaConexaoQuadro, pontosDeConexaoDoQuadro, secaoMaximaDoBorne, secaoSugeridaPorCorrenteA } from './quadroLigacoes.ts';
 import { cargaPorFaseNosPolos, polosDoCircuitoNaChegada } from './quadroMontarArranjo.ts';
 
 /*
@@ -31,7 +33,7 @@ export type DimensionamentoDoQuadro = Readonly<Record<Id, { secaoMm2: number | n
 /** Validações antigas que esta conferência já cobre com texto próprio, ou que só valem para a fiação física do 3D. */
 const COBERTOS = new Set([
   'quadro-modulo-sem-circuito', 'quadro-circuito-sem-modulo', 'quadro-modulo-sem-alimentacao', 'quadro-dps-sem-terra',
-  'quadro-dr-neutro-sem-barramento', 'quadro-fase-desbalanceada',
+  'quadro-dr-neutro-sem-barramento', 'quadro-fase-desbalanceada', 'quadro-terminal-sobrecarregado',
 ]);
 
 const TIPOS_DISJUNTOR = new Set(['1P', '2P', '3P', '4P', '1P_N', 'DIN_ALTO']);
@@ -41,7 +43,7 @@ export function conferirQuadro(p: Project, c: Component, dimensionamento: Dimens
   const modulos = c.modulos ?? [];
   const circuitos = Object.values(p.circuitosEletricos ?? {}).filter((x) => x.quadroId === c.id);
   const chegada = chegadaDoQuadro(p, c);
-  const nomeDe = (m: ModuloQuadro): string => m.rotulo?.trim() || (m.circuitoId ? p.circuitosEletricos?.[m.circuitoId]?.nome : '') || m.id;
+  const nomeDe = (m: ModuloQuadro): string => m.rotulo?.trim() || (m.circuitoId ? p.circuitosEletricos?.[m.circuitoId]?.nome : '') || '';
 
   const geral = modulos.find((m) => m.tipo === 'GERAL' || m.tipo === 'SECCIONADOR' || m.tipo === 'CAIXA_MOLDADA');
   if (modulos.length > 0 || circuitos.length > 0) {
@@ -58,7 +60,7 @@ export function conferirQuadro(p: Project, c: Component, dimensionamento: Dimens
   for (const dr of modulos.filter((m) => m.tipo === 'DR2P' || m.tipo === 'DR4P')) {
     for (const id of [dr.circuitoId, ...(dr.circuitosIds ?? [])]) if (id) protegidoPorDr.add(id);
     if (!dr.circuitoId && (dr.circuitosIds ?? []).length === 0) out.push({ codigo: 'dr_sem_circuitos', severidade: 'aviso', moduloId: dr.id });
-    else if (!barramentosDoQuadro(c).some((b) => b.funcao === 'neutro' && b.origemDrId === dr.id)) out.push({ codigo: 'dr_sem_barra', severidade: 'aviso', moduloId: dr.id, dados: { nome: nomeDe(dr) } });
+    else if (!barramentosDoQuadro(c).some((b) => b.funcao === 'neutro' && b.origemDrId === dr.id)) out.push({ codigo: 'dr_sem_barra', severidade: 'aviso', moduloId: dr.id, dados: { nome: nomeDe(dr), tipo: dr.tipo } });
   }
   const semDr = circuitos.filter((x) => x.tipo.startsWith('tomadas') && !protegidoPorDr.has(x.id));
   if (semDr.length > 0) out.push({ codigo: 'sem_dr', severidade: 'aviso', circuitoId: semDr[0]!.id, dados: { nomes: semDr.map((x) => x.nome).join(', ') } });
@@ -103,9 +105,46 @@ export function conferirQuadro(p: Project, c: Component, dimensionamento: Dimens
       pontoId: f.pontoId,
       ...(f.moduloId ? { moduloId: f.moduloId } : {}),
       ...(f.circuitoId ? { circuitoId: f.circuitoId } : {}),
-      dados: { nome: m ? nomeDe(m) : '', papeis: [...f.papeis].sort().join(','), n: f.n },
+      dados: { nome: m ? nomeDe(m) : '', tipo: m?.tipo ?? '', papeis: [...f.papeis].sort().join(','), n: f.n },
     });
   }
+
+  // Bornes com mais condutores do que aceitam (projetos já montados) e as pontes que o pente substituiria.
+  const pontos = pontosDeConexaoDoQuadro(p, c);
+  const ctx = contextoDeCapacidade(p, c, pontos);
+  let pontes = 0;
+  // A ponte de um trecho de pente para o seguinte faz parte do pente.
+  const entreTrechos = (a: string, b: string): boolean => ctx.dentes.has(a) && ctx.dentes.has(b) && ctx.blocos.get(moduloDoDente(a)) !== ctx.blocos.get(moduloDoDente(b));
+  const dps = new Set(pontos.filter((x) => modulos.find((m) => m.id === x.moduloId)?.tipo === 'DPS').map((x) => x.id));
+  for (const pt of pontos) {
+    const n = condutoresNoBorne(ctx, pt, c.ligacoesQuadro ?? []);
+    const max = capacidadeDoBorne(ctx, pt);
+    if (n > max) out.push({ codigo: 'borne_com_fios_demais', severidade: 'aviso', pontoId: pt.id, ...(pt.moduloId !== undefined ? { moduloId: pt.moduloId } : {}), dados: { n, max } });
+    else if (n === 2 && (pt.categoria === 'modulo_entrada' || pt.categoria === 'modulo_saida')) {
+      // Derivar o DPS do borne é o esperado; o pente só substitui ponte entre disjuntores e diferenciais.
+      const vaiAoDps = (c.ligacoesQuadro ?? []).some((l) => (l.origem === pt.id && dps.has(l.destino)) || (l.destino === pt.id && dps.has(l.origem)));
+      const doPente = (c.ligacoesQuadro ?? []).some((l) => (l.origem === pt.id && entreTrechos(pt.id, l.destino)) || (l.destino === pt.id && entreTrechos(pt.id, l.origem)));
+      if (!vaiAoDps && !doPente) pontes += 1;
+    }
+  }
+  // A corrente pede um cabo maior do que o borne recebe.
+  const porPonto = new Map(pontos.map((x) => [x.id, x]));
+  const porModulo = new Map(modulos.map((m) => [m.id, m]));
+  const apertados = (c.ligacoesQuadro ?? []).flatMap((l) => {
+    const o = porPonto.get(l.origem);
+    const d = porPonto.get(l.destino);
+    if (!o || !d) return [];
+    const pecas = [o, d].map((pt) => (pt.moduloId === undefined ? undefined : porModulo.get(pt.moduloId)));
+    if (pecas.some((m) => m?.tipo === 'DPS')) return [];
+    const pede = secaoSugeridaPorCorrenteA(correnteDaConexaoQuadro(o, d, porModulo, 0));
+    const max = Math.min(secaoMaximaDoBorne(o, pecas[0]), secaoMaximaDoBorne(d, pecas[1]));
+    return pede > max ? [{ id: l.id, pede, max }] : [];
+  });
+  if (apertados.length > 0) {
+    const pior = apertados.reduce((a, b) => (b.pede / b.max > a.pede / a.max ? b : a));
+    out.push({ codigo: 'secao_nao_cabe', severidade: 'aviso', dados: { n: apertados.length, pede: pior.pede, max: pior.max, ligacaoId: pior.id } });
+  }
+  if (pontes > 0) out.push({ codigo: 'pontes', severidade: 'aviso', dados: { n: pontes } });
 
   // Espaço de reserva: folga de pelo menos um quinto do que já está ocupado.
   const d = dimensoesMontagemDoQuadro(p, c);
@@ -116,12 +155,12 @@ export function conferirQuadro(p: Project, c: Component, dimensionamento: Dimens
 
   for (const m of modulos) {
     if (!m.circuitoId || m.fase === undefined || !TIPOS_DISJUNTOR.has(m.tipo)) continue;
-    if ((['R', 'S', 'T'] as const).indexOf(m.fase) >= chegada.fases) out.push({ codigo: 'fase_ausente', severidade: 'erro', moduloId: m.id, dados: { nome: nomeDe(m), fase: m.fase } });
+    if ((['R', 'S', 'T'] as const).indexOf(m.fase) >= chegada.fases) out.push({ codigo: 'fase_ausente', severidade: 'erro', moduloId: m.id, dados: { nome: nomeDe(m), tipo: m.tipo, fase: m.fase } });
   }
 
   // Disjuntor sem circuito pode ser reserva, mas costuma ser esquecimento.
   for (const m of modulos) {
-    if (TIPOS_DISJUNTOR.has(m.tipo) && !m.circuitoId) out.push({ codigo: 'disjuntor_sem_circuito', severidade: 'aviso', moduloId: m.id, dados: { nome: nomeDe(m) } });
+    if (TIPOS_DISJUNTOR.has(m.tipo) && !m.circuitoId) out.push({ codigo: 'disjuntor_sem_circuito', severidade: 'aviso', moduloId: m.id, dados: { nome: nomeDe(m), tipo: m.tipo } });
   }
 
   // Equilíbrio só entre as fases que de fato chegam (ou que já têm carga).

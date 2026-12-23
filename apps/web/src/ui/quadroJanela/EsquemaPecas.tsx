@@ -102,7 +102,7 @@ export const ModuloDesenho = memo(function ModuloDesenho({ item, modulo, projeto
     >
       <title>{`${nome} · ${nomeDoTipo}${corrente ? ` · ${corrente}` : ''}`}</title>
       <rect className="qmj-corpo" x={x + 1.5} y={y} width={w - 3} height={h} rx="4" />
-      {sigla !== '' && <text className="qmj-sigla" x={cx} y={y + 25}>{cortar(sigla, w, 7)}</text>}
+      {sigla !== '' && <text className="qmj-sigla" x={cx} y={y + 31}>{cortar(sigla, w, 7)}</text>}
       <Simbolo tipo={tipo} cx={cx} y={y + 46} w={w} cor={modulo.cor ?? 'verde'} />
       {corrente !== '' && <text className="qmj-corrente" x={cx} y={y + h - 38}>{corrente}</text>}
       <text className="qmj-nome" x={cx} y={tampa ? y + h / 2 : y + h - 23}>{cortar(nome, w - 4)}</text>
@@ -148,7 +148,7 @@ export const Rotulos = memo(function Rotulos({ esquema }: { esquema: Esquema }):
       ))}
       {esquema.barras.map((b) => (
         <text key={b.id} className="qmj-rotulo-faixa" x={b.x + b.w + 8} y={b.y + 13}>
-          {b.rotulo || (b.funcao === 'neutro' ? t('qmj_barra_neutro') : b.funcao === 'terra' ? t('qmj_barra_terra') : `${t('qmj_barra')} ${prefixoDoBarramento(b.funcao)}`)}
+          {b.rotulo || (b.funcao === 'neutro' ? t('qmj_barra_neutro') : b.funcao === 'terra' ? t('qmj_barra_terra') : `${t('qmj_barra')} ${prefixoDoBarramento(b.funcao)}`)}{b.indice !== undefined ? ` ${b.indice}` : ''}
         </text>
       ))}
     </g>
@@ -158,11 +158,15 @@ export const Rotulos = memo(function Rotulos({ esquema }: { esquema: Esquema }):
 export function Chegada({ esquema, chegada }: { esquema: Esquema; chegada: ChegadaQuadro }): ReactElement {
   const { t } = useT();
   const c = esquema.chegada;
+  // Chegando pela direita, o nome fica do lado de dentro para não sair do desenho.
+  const dentro = chegada.lado === 'direita';
+  const nomeX = dentro ? c.x - 8 : c.x + c.w + 8;
+  const ancora = dentro ? 'end' : 'start';
   return (
     <g className="qmj-chegada" data-chegada={chegada.lado}>
       <rect className="qmj-caixa-chegada" x={c.x} y={c.y} width={c.w} height={c.h} rx="6" />
-      <text className="qmj-rotulo-faixa" x={c.x + c.w + 8} y={c.y + 20}>{t('qmj_chegada_titulo')}</text>
-      <text className="qmj-sub" x={c.x + c.w + 8} y={c.y + 36}>{`${t(`qmj_lado_${chegada.lado}` as keyof Dict)} · ${chegada.fases}F+N+T · ${chegada.secaoFaseMm2} mm²`}</text>
+      <text className="qmj-rotulo-faixa" x={nomeX} y={c.y + 20} textAnchor={ancora}>{t('qmj_chegada_titulo')}</text>
+      <text className="qmj-sub" x={nomeX} y={c.y + 36} textAnchor={ancora}>{`${t(`qmj_lado_${chegada.lado}` as keyof Dict)} · ${chegada.fases}F+N+T · ${chegada.secaoFaseMm2} mm²`}</text>
     </g>
   );
 }
@@ -174,8 +178,8 @@ export function Saidas({ esquema, projeto }: { esquema: Esquema; projeto: Projec
       {esquema.saidas.map((s) => (
         <g key={s.moduloId} className="qmj-saida" data-saida={s.circuitoId}>
           <rect className="qmj-caixa-saida" x={s.x} y={s.y} width={s.w} height={s.h} rx="6" />
-          <text className="qmj-saida-nome" x={s.x + s.w / 2} y={s.y + 38}>{cortar(projeto.circuitosEletricos?.[s.circuitoId]?.nome ?? s.circuitoId, s.w - 6)}</text>
-          <text className="qmj-sub qmj-meio" x={s.x + s.w / 2} y={s.y + 50}>{s.eletroduto ? t('qmj_eletroduto_n', { n: s.eletroduto.toUpperCase() }) : t('qmj_eletroduto_sem')}</text>
+          <text className="qmj-saida-nome" x={s.x + s.w / 2} y={s.y + s.h - 18}>{cortar(projeto.circuitosEletricos?.[s.circuitoId]?.nome ?? s.circuitoId, s.w - 6)}</text>
+          <text className="qmj-sub qmj-meio" x={s.x + s.w / 2} y={s.y + s.h - 6}>{s.eletroduto ? t('qmj_eletroduto_n', { n: s.eletroduto.toUpperCase() }) : t('qmj_eletroduto_sem')}</text>
         </g>
       ))}
     </g>

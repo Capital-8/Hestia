@@ -1,6 +1,9 @@
 import {
   barramentosDoQuadro,
   chegadaDoQuadro,
+  contextoDeCapacidade,
+  moduloDoDente,
+  type ContextoCapacidade,
   dimensoesMontagemDoQuadro,
   ehModuloDePotencia,
   ocupacaoDosModulos,
@@ -21,6 +24,8 @@ import {
   type BarraEsquema,
   type Esquema,
   type FaceTerminal,
+  type FioEsquema,
+  type PenteEsquema,
   type ModuloEsquema,
   type SaidaEsquema,
   type TerminalEsquema,
@@ -34,10 +39,18 @@ import { caminhoArredondado, planejarRotas, type FioParaRotear } from './esquema
  */
 
 const MARGEM = 18;
-const MARGEM_TRILHO = 14;
+/** Folga ao lado das fileiras e das barras para os nomes ("Trilho 1", "Neutro") caberem inteiros. */
+const MARGEM_TRILHO = 68;
+const MARGEM_BARRA = 92;
 const PASSO_BARRA_MIN = 19;
 const PASSO_BARRA_MAX = 30;
 const PASSO_SAIDA = 26;
+/** Cabe a etiqueta de destino ("ND·29") sob cada ponta. */
+const PASSO_SAIDA_CURTO = 32;
+/** Acima disso os fios das saídas começam recolhidos. */
+const CIRCUITOS_PARA_RECOLHER = 10;
+const ENTRE_PENTES = 7;
+const FASES = ['faseR', 'faseS', 'faseT'];
 
 interface TerminalDeFaixa extends Omit<TerminalEsquema, 'y' | 'canal'> { dy: number }
 
@@ -71,7 +84,45 @@ export function ehBorneAuxiliar(pt: Pick<PontoLigacaoQuadro, 'funcaoBorne' | 'mo
   return pt.funcaoBorne === 'neutro' || (pt.funcaoBorne === 'terra' && tipoModulo !== 'DPS');
 }
 
-export function montarEsquema(p: Project, c: Component): Esquema {
+export interface OpcoesDoEsquema {
+  /** Desenha também os fios das saídas de um quadro cheio. */
+  todosOsFios?: boolean;
+}
+
+interface GrupoDoPente { bloco: number; trilho: number; nivel: number; fonte: string; membros: Array<{ ligacaoId: string; dente: string }> }
+
+/**
+ * Alimentações que são um pente: dois ou mais disjuntores do mesmo trecho vindos do mesmo ponto. Uma barra por ponto
+ * de origem (na prática, por fase), empilhadas.
+ */
+function gruposDePente(
+  ligacoes: readonly { id: string; origem: string; destino: string }[],
+  ctx: ContextoCapacidade,
+  trilhoDe: (moduloId: string) => number,
+  funcaoDe: (pontoId: string) => string,
+): GrupoDoPente[] {
+  const blocoDe = (id: string): number | undefined => (ctx.dentes.has(id) ? ctx.blocos.get(moduloDoDente(id)) : undefined);
+  const grupos = new Map<string, GrupoDoPente>();
+  for (const l of ligacoes) {
+    const [fonte, dente] = ctx.dentes.has(l.destino) && blocoDe(l.destino) !== blocoDe(l.origem) ? [l.origem, l.destino] : [l.destino, l.origem];
+    const bloco = blocoDe(dente);
+    if (bloco === undefined || bloco === blocoDe(fonte)) continue;
+    const chave = `${bloco}|${fonte}`;
+    const g = grupos.get(chave) ?? { bloco, trilho: trilhoDe(moduloDoDente(dente)), nivel: 0, fonte, membros: [] };
+    g.membros.push({ ligacaoId: l.id, dente });
+    grupos.set(chave, g);
+  }
+  const out = [...grupos.values()].filter((g) => g.membros.length > 1)
+    .sort((a, b) => a.bloco - b.bloco || FASES.indexOf(funcaoDe(a.membros[0]!.dente)) - FASES.indexOf(funcaoDe(b.membros[0]!.dente)));
+  const niveis = new Map<number, number>();
+  for (const g of out) {
+    g.nivel = niveis.get(g.bloco) ?? 0;
+    niveis.set(g.bloco, g.nivel + 1);
+  }
+  return out;
+}
+
+export function montarEsquema(p: Project, c: Component, opcoes: OpcoesDoEsquema = {}): Esquema {
   const dim = dimensoesMontagemDoQuadro(p, c);
   const trilhos = trilhosDoQuadro(p, c);
   const modulos = c.modulos ?? [];
@@ -90,9 +141,15 @@ export function montarEsquema(p: Project, c: Component): Esquema {
   const barras = barramentosDoQuadro(c);
   const chegada = chegadaDoQuadro(p, c);
   const ocupacao = ocupacaoDosModulos(modulos, dim);
+  const combs = gruposDePente(ligacoes, contextoDeCapacidade(p, c, pontos), (id) => ocupacao.get(id)?.trilho ?? 0, (id) => porId.get(id)?.funcao ?? '');
+  /** Folga acima das peças de um trilho para as barras de pente. */
+  const recuoDoTrilho = (numero: number): number => {
+    const niveis = Math.max(0, ...combs.filter((g) => g.trilho === numero).map((g) => g.nivel + 1));
+    return niveis > 0 ? 4 + niveis * ENTRE_PENTES : 0;
+  };
 
   const posicoesNaFileira = Math.max(12, ...trilhos.map((t) => Math.round(t.comprimentoModulos)));
-  const maiorBarra = Math.max(0, ...barras.map((b) => 64 + b.terminais * PASSO_BARRA_MIN));
+  const maiorBarra = Math.max(0, ...barras.map((b) => 56 + b.terminais * PASSO_BARRA_MIN + 2 * MARGEM_BARRA));
   const largura = Math.max(posicoesNaFileira * LARGURA_POSICAO + 2 * MARGEM_TRILHO, maiorBarra, 620);
 
   const esqModulos: ModuloEsquema[] = [];
@@ -117,7 +174,7 @@ export function montarEsquema(p: Project, c: Component): Esquema {
 
   // Barras de neutro, terra e fase.
   const faixaBarra = (b: BarramentoQuadro, face: FaceTerminal): Faixa => {
-    const passo = Math.max(PASSO_BARRA_MIN, Math.min(PASSO_BARRA_MAX, (largura - 72) / Math.max(1, b.terminais)));
+    const passo = Math.max(PASSO_BARRA_MIN, Math.min(PASSO_BARRA_MAX, (largura - 56 - 2 * MARGEM_BARRA) / Math.max(1, b.terminais)));
     const w = 56 + b.terminais * passo;
     const x0 = Math.max(4, (largura - w) / 2);
     const terminais: TerminalDeFaixa[] = [];
@@ -132,7 +189,9 @@ export function montarEsquema(p: Project, c: Component): Esquema {
       altura: 34,
       terminais,
       posicionar: (y, dx) => {
+        const iguais = barras.filter((q) => q.funcao === b.funcao && q.origemDrId === b.origemDrId);
         esqBarras.push({
+          ...(iguais.length > 1 ? { indice: iguais.findIndex((q) => q.id === b.id) + 1 } : {}),
           id: b.id, funcao: b.funcao, rotulo: (b.rotulo ?? b.nome ?? '').trim(), x: x0 + dx, y: y + (face === 'cima' ? 4 : 12), w, h: 18,
           ...(b.origemDrId !== undefined ? { dedicadaDr: b.origemDrId } : {}),
         });
@@ -176,13 +235,14 @@ export function montarEsquema(p: Project, c: Component): Esquema {
         const o = ocupacao.get(m.id)!;
         return { m, slot: o.slot, polos: polosOcupados(m), x: x0 + o.slot * LARGURA_POSICAO, w: Math.max(1, o.polos) * LARGURA_POSICAO };
       });
-    const terminais = itens.flatMap(({ m, x, w }) => terminaisDoModulo(m, x, w, 6, ALTURA_MODULO));
+    const topo = 6 + recuoDoTrilho(numero);
+    const terminais = itens.flatMap(({ m, x, w }) => terminaisDoModulo(m, x, w, topo, ALTURA_MODULO));
     return {
-      altura: ALTURA_MODULO + 12,
+      altura: ALTURA_MODULO + 6 + topo,
       terminais,
       posicionar: (y, dx) => {
-        esqTrilhos.push({ numero, x: x0 + dx, y: y + 6, w: comprimento * LARGURA_POSICAO, h: ALTURA_MODULO, comprimento });
-        for (const { m, x, w, slot, polos } of itens) esqModulos.push({ id: m.id, tipo: m.tipo, x: x + dx, y: y + 6, w, h: ALTURA_MODULO, trilho: numero, slot, polos, foraDoTrilho: false });
+        esqTrilhos.push({ numero, x: x0 + dx, y: y + topo, w: comprimento * LARGURA_POSICAO, h: ALTURA_MODULO, comprimento });
+        for (const { m, x, w, slot, polos } of itens) esqModulos.push({ id: m.id, tipo: m.tipo, x: x + dx, y: y + topo, w, h: ALTURA_MODULO, trilho: numero, slot, polos, foraDoTrilho: false });
       },
     };
   };
@@ -204,9 +264,17 @@ export function montarEsquema(p: Project, c: Component): Esquema {
       // Circuito fase-fase não leva neutro; o borne só aparece se alguém já ligou um fio nele.
       const querNeutro = polosOcupados(m) === 1;
       const pts = [...fases, ...aux.filter((pt) => pt.papel !== 'neutro' || querNeutro || comFio.has(pt.id))];
-      return { m, pts, w: Math.max(104, pts.length * PASSO_SAIDA + 20) };
+      return { m, pts };
     })
-    .filter((g) => g.pts.length > 0);
+    .filter((g) => g.pts.length > 0)
+    .map((g, _, todos): Grupo => ({
+      ...g,
+      w: todos.length > CIRCUITOS_PARA_RECOLHER && !opcoes.todosOsFios ? Math.max(104, g.pts.length * PASSO_SAIDA_CURTO + 24) : Math.max(104, g.pts.length * PASSO_SAIDA + 20),
+    }));
+  const podeRecolher = grupos.length > CIRCUITOS_PARA_RECOLHER;
+  const recolhido = podeRecolher && !opcoes.todosOsFios;
+  const passoSaida = recolhido ? PASSO_SAIDA_CURTO : PASSO_SAIDA;
+  const alturaSaida = recolhido ? 66 : 56;
   const linhas: Grupo[][] = [];
   let usado = 0;
   for (const g of grupos) {
@@ -220,17 +288,17 @@ export function montarEsquema(p: Project, c: Component): Esquema {
     const colocados = linha.map((g) => { const item = { g, x }; x += g.w + 8; return item; });
     const terminais = colocados.flatMap(({ g, x: gx }) => g.pts.map((pt, i) => terminalDoPonto(
       pt,
-      gx + g.w / 2 + (i - (g.pts.length - 1) / 2) * PASSO_SAIDA,
+      gx + g.w / 2 + (i - (g.pts.length - 1) / 2) * passoSaida,
       8,
       'cima',
       { moduloId: g.m.id, circuitoId: g.m.circuitoId! },
     )));
     return {
-      altura: 56,
+      altura: alturaSaida,
       terminais,
       posicionar: (y, dx) => {
         for (const { g, x: gx } of colocados) {
-          esqSaidas.push({ moduloId: g.m.id, circuitoId: g.m.circuitoId!, x: gx + dx, y, w: g.w, h: 56, eletroduto: fluxo.porCircuito.get(g.m.circuitoId!)?.entradaId ?? null });
+          esqSaidas.push({ moduloId: g.m.id, circuitoId: g.m.circuitoId!, x: gx + dx, y, w: g.w, h: alturaSaida, eletroduto: fluxo.porCircuito.get(g.m.circuitoId!)?.entradaId ?? null });
         }
       },
     };
@@ -251,13 +319,25 @@ export function montarEsquema(p: Project, c: Component): Esquema {
   });
   const achar = (id: string) => semY.get(id) ?? (id.startsWith('bar_') ? semY.get(`bus_${id.slice(4)}`) : undefined);
 
+  const saidaDe = new Set([...semY.values()].filter((t) => t.categoria === 'circuito' || (t.circuitoId !== undefined && t.categoria !== 'modulo_entrada' && t.categoria !== 'modulo_saida')).map((t) => t.id));
+  // O fio de alimentação de cada pente é o dente mais perto de onde ele vem; os outros dentes são a própria barra.
+  const dentesDePente = new Map<string, { grupo: GrupoDoPente; alimentador: string }>();
+  for (const g of combs) {
+    const de = achar(g.fonte)?.x ?? 0;
+    const alimentador = [...g.membros].sort((a, b) => Math.abs((achar(a.dente)?.x ?? 0) - de) - Math.abs((achar(b.dente)?.x ?? 0) - de))[0]!.ligacaoId;
+    for (const m of g.membros) dentesDePente.set(m.ligacaoId, { grupo: g, alimentador });
+  }
   const paraRotear: FioParaRotear[] = [];
+  const escondidos: Array<FioParaRotear & { oculto: 'pente' | 'recolhido' }> = [];
   const fiosForaDaVista: string[] = [];
   for (const l of ligacoes) {
     const a = achar(l.origem);
     const b = achar(l.destino);
-    if (a && b) paraRotear.push({ id: l.id, a, b });
-    else fiosForaDaVista.push(l.id);
+    if (!a || !b) { fiosForaDaVista.push(l.id); continue; }
+    const pente = dentesDePente.get(l.id);
+    if (pente && pente.alimentador !== l.id) escondidos.push({ id: l.id, a, b, oculto: 'pente' });
+    else if (recolhido && (saidaDe.has(a.id) || saidaDe.has(b.id))) escondidos.push({ id: l.id, a, b, oculto: 'recolhido' });
+    else paraRotear.push({ id: l.id, a, b });
   }
   const plano = planejarRotas(paraRotear, faixas.length + 1, largura);
 
@@ -277,15 +357,56 @@ export function montarEsquema(p: Project, c: Component): Esquema {
   for (const t of semY.values()) t.y = topoFaixa[t.faixa]! + t.dy;
 
   const porLigacao = new Map(ligacoes.map((l) => [l.id, l]));
-  const fios = paraRotear.map((f) => {
-    const pts = plano.pontos(f, topoCanal, xEsq, xEsq + largura, xEsq);
+  const fio = (f: FioParaRotear, pts: Array<[number, number]>, oculto?: 'pente' | 'recolhido'): FioEsquema => {
     const l = porLigacao.get(f.id)!;
     const referencia = f.a.moduloId !== undefined ? f.a : f.b;
-    return { id: l.id, de: f.a.id, para: f.b.id, tipo: l.tipo, funcao: l.tipo === 'fase' ? referencia.funcao : l.tipo, secaoMm2: l.secaoMm2, pontos: pts, d: caminhoArredondado(pts) };
-  });
+    return {
+      id: l.id, de: f.a.id, para: f.b.id, tipo: l.tipo, funcao: l.tipo === 'fase' ? referencia.funcao : l.tipo,
+      secaoMm2: l.secaoMm2, pontos: pts, d: caminhoArredondado(pts), ...(oculto ? { oculto } : {}),
+    };
+  };
+  const fios = paraRotear.map((f) => fio(f, plano.pontos(f, topoCanal, xEsq, xEsq + largura, xEsq)));
 
   const terminais = new Map<string, TerminalEsquema>();
-  for (const t of semY.values()) terminais.set(t.id, { ...t, x: t.x + xEsq });
+  for (const t of semY.values()) terminais.set(t.id, { ...t, x: t.x + xEsq, ...(comFio.has(t.id) ? { ligado: true } : {}) });
+  const achado = (id: string): TerminalEsquema => terminais.get(achar(id)!.id)!;
+
+  const pentes: PenteEsquema[] = combs.map((g) => {
+    const dentes = g.membros
+      .map((m) => ({ x: achado(m.dente).x, y: achado(m.dente).y, ligacaoId: m.ligacaoId, alimentador: dentesDePente.get(m.ligacaoId)!.alimentador === m.ligacaoId }))
+      .sort((a, b) => a.x - b.x);
+    const acima = achado(g.membros[0]!.dente).face === 'cima' ? -1 : 1;
+    return {
+      id: `pente_${g.bloco}_${g.nivel}`, funcao: achado(g.membros[0]!.dente).funcao, y: dentes[0]!.y + acima * (8 + g.nivel * ENTRE_PENTES),
+      x0: dentes[0]!.x - 7, x1: dentes[dentes.length - 1]!.x + 7, dentes,
+    };
+  });
+  const barraDoPente = new Map(pentes.flatMap((q) => q.dentes.map((d) => [d.ligacaoId, { q, d }] as const)));
+
+  // Etiqueta de cada ponta recolhida: a barra e o parafuso onde o fio termina.
+  const indices = new Map(esqBarras.map((b) => [b.id, b]));
+  const etiquetaDe = (t: TerminalEsquema): string => {
+    const b = t.barramentoId === undefined ? undefined : indices.get(t.barramentoId);
+    if (!b) return '';
+    const letra = b.dedicadaDr !== undefined ? 'ND' : b.funcao === 'neutro' ? 'N' : b.funcao === 'terra' ? 'T' : 'F';
+    const parafuso = /_t(\d+)$/.exec(t.id)?.[1] ?? '';
+    return b.indice !== undefined ? `${letra}${b.indice}·${parafuso}` : `${letra}${parafuso}`;
+  };
+  for (const f of escondidos) {
+    const a = terminais.get(f.a.id)!;
+    const b = terminais.get(f.b.id)!;
+    const dente = barraDoPente.get(f.id);
+    if (f.oculto === 'pente' && dente) {
+      const entrada = dente.q.dentes.find((d) => d.alimentador)!;
+      fios.push(fio(f, [[entrada.x, entrada.y], [entrada.x, dente.q.y], [dente.d.x, dente.q.y], [dente.d.x, dente.d.y]], 'pente'));
+      continue;
+    }
+    const meio = (a.y + b.y) / 2;
+    fios.push(fio(f, [[a.x, a.y], [a.x, meio], [b.x, meio], [b.x, b.y]], 'recolhido'));
+    const [saida, outro] = saidaDe.has(a.id) ? [a, b] : [b, a];
+    saida.etiqueta = etiquetaDe(outro);
+    saida.fioRecolhido = f.id;
+  }
 
   return {
     largura: xEsq + largura + plano.dutoDireito + MARGEM,
@@ -297,6 +418,9 @@ export function montarEsquema(p: Project, c: Component): Esquema {
     chegada: chegadaEsq,
     terminais,
     fios,
+    pentes,
+    podeRecolher,
+    recolhido,
     fiosForaDaVista,
   };
 }

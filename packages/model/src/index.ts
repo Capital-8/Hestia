@@ -270,6 +270,7 @@ export * from './quadroBarramentosResumo.ts';
 export * from './quadroLigacoes.ts';
 export * from './quadroChegada.ts';
 export * from './quadroMontarLigacao.ts';
+export * from './quadroMontarCapacidade.ts';
 export * from './quadroMontarArranjo.ts';
 export * from './quadroMontarConferencia.ts';
 export * from './quadroFiacao.ts';

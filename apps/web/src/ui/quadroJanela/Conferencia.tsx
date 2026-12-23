@@ -6,21 +6,25 @@ import { useT, type Dict } from '../../editor/i18n.ts';
 
 interface Props {
   itens: readonly ItemConferenciaQuadro[];
+  /** Nome de cada peça e circuito pelo identificador, para as mensagens não mostrarem código interno. */
+  nomes: ReadonlyMap<string, string>;
   onMostrar: (item: ItemConferenciaQuadro) => void;
 }
 
 type Traduzir = ReturnType<typeof useT>['t'];
 
-export function textoDaPendencia(t: Traduzir, item: ItemConferenciaQuadro): string {
-  if (item.mensagem) return item.mensagem;
+export function textoDaPendencia(t: Traduzir, item: ItemConferenciaQuadro, nomes: ReadonlyMap<string, string>): string {
+  if (item.mensagem) return item.mensagem.replace(/"([^"]+)"/g, (tudo, id: string) => (nomes.has(id) ? `"${nomes.get(id)!}"` : tudo));
   const dados = { ...(item.dados ?? {}) };
+  if (item.codigo === 'borne_com_fios_demais' && item.pontoId) dados.nome = nomes.get(item.pontoId) ?? '';
+  if (dados.nome === '' && typeof dados.tipo === 'string' && dados.tipo !== '') dados.nome = t(`qx_tipo_${dados.tipo}` as keyof Dict);
   if (typeof dados.papeis === 'string') {
     dados.papeis = dados.papeis.split(',').map((p) => t(`qmj_papel_${p}` as keyof Dict)).join(', ');
   }
   return t(`qmj_conf_${item.codigo}` as keyof Dict, dados);
 }
 
-export function Conferencia({ itens, onMostrar }: Props): ReactElement {
+export function Conferencia({ itens, nomes, onMostrar }: Props): ReactElement {
   const { t } = useT();
   const erros = itens.filter((i) => i.severidade === 'erro').length;
   return (
@@ -35,7 +39,7 @@ export function Conferencia({ itens, onMostrar }: Props): ReactElement {
             {itens.map((item, i) => (
               <li key={`${item.codigo}-${item.moduloId ?? item.pontoId ?? item.circuitoId ?? ''}-${i}`}>
                 <button type="button" className={`qmj-pendencia ${item.severidade}`} data-codigo={item.codigo} title={t('qmj_mostrar_onde')} onClick={() => onMostrar(item)}>
-                  {textoDaPendencia(t, item)}
+                  {textoDaPendencia(t, item, nomes)}
                 </button>
               </li>
             ))}

@@ -388,9 +388,17 @@ export function validarBarramentosQuadro(
     return false;
   };
   const terras = barramentos.filter((b) => b && typeof b === 'object' && b.funcao === 'terra');
+  // Barra ligada por ponte a outra que já tem carcaça também está aterrada.
+  const pontosDasTerras = new Map(terras.map((b) => [b.id, pontosComAlias(b)] as const));
+  const aterradas = new Set(terras.filter((b) => ligadoATerraCarcaca(pontosDasTerras.get(b.id)!)).map((b) => b.id));
+  const tocaAterrada = (pontos: ReadonlySet<string>): boolean => [...pontos].some((id) => (ligacoesPorPonto.get(id) ?? [])
+    .some((e) => [...aterradas].some((a) => pontosDasTerras.get(a)!.has(e.outro))));
+  for (let n = -1; n !== aterradas.size;) {
+    n = aterradas.size;
+    for (const b of terras) if (!aterradas.has(b.id) && tocaAterrada(pontosDasTerras.get(b.id)!)) aterradas.add(b.id);
+  }
   for (const b of terras) {
-    const ligado = ligadoATerraCarcaca(pontosComAlias(b));
-    if (!ligado && temLigacoesConfiguradas) {
+    if (!aterradas.has(b.id) && temLigacoesConfiguradas) {
       out.push({ codigo: 'quadro-terra-sem-carcaca', severidade: 'aviso', mensagem: `Barramento de terra "${b.rotulo?.trim() || b.id}" sem ligação à carcaça (ponto de aterramento da caixa).`, barramentoId: b.id });
     }
   }

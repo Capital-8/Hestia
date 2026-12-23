@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  capacidadeDoBorne,
+  condutoresNoBorne,
+  contextoDeCapacidade,
   createEmptyProject,
   familiaDaBiblioteca,
   ID_QUADRO_ELETRICO,
@@ -64,6 +67,8 @@ describe('ações da janela Montar quadro', () => {
         if (pt.categoria === 'entrada_geral') expect([16, 10], id).toContain(l.secaoMm2);
       }
     }
+    const ctx = contextoDeCapacidade(s.project, c, [...pontos.values()]);
+    expect([...pontos.values()].filter((pt) => condutoresNoBorne(ctx, pt, c.ligacoesQuadro!) > capacidadeDoBorne(ctx, pt)).map((pt) => pt.id)).toEqual([]);
     // O bifásico fica em R e S; nada sai da terceira fase numa chegada de duas.
     expect(c.modulos!.find((m) => m.circuitoId === 'c3')).toMatchObject({ polos: 2, fase: 'R' });
     expect(c.ligacoesQuadro!.some((l) => l.origem === 'entrada_geral_L3' || l.destino === 'entrada_geral_L3')).toBe(false);
@@ -79,6 +84,9 @@ describe('ações da janela Montar quadro', () => {
     ok(ligarBornes(s, 'qd', 'entrada_geral', `borne_entrada_${geral.id}`));
     ok(ligarBornes(s, 'qd', `borne_saida_${geral.id}_p2`, `borne_entrada_${disjuntor.id}`));
     expect(quadro().modulos!.find((m) => m.id === disjuntor.id)!.fase).toBe('S');
+    // A ponta da chegada já está no geral: não há como levar o mesmo condutor a outro borne.
+    expect(ligarBornes(s, 'qd', 'entrada_geral', `borne_entrada_${disjuntor.id}`).ok).toBe(false);
+    expect(quadro().ligacoesQuadro).toHaveLength(2);
     ok(removerPeca(s, 'qd', disjuntor.id));
     expect(quadro().ligacoesQuadro!.map((l) => [l.origem, l.destino])).toEqual([['entrada_geral', `borne_entrada_${geral.id}`]]);
     s.undo();

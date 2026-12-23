@@ -23,6 +23,11 @@ export interface TerminalEsquema {
   moduloId?: string;
   barramentoId?: string;
   circuitoId?: string;
+  /** Tem pelo menos um fio. */
+  ligado?: boolean;
+  /** Com o fio da saída recolhido: onde a outra ponta está ("N12", "T7") e qual ligação é. */
+  etiqueta?: string;
+  fioRecolhido?: string;
 }
 
 export interface ModuloEsquema {
@@ -39,7 +44,17 @@ export interface ModuloEsquema {
 }
 
 export interface TrilhoEsquema { numero: number; x: number; y: number; w: number; h: number; comprimento: number }
-export interface BarraEsquema { id: string; funcao: string; rotulo: string; x: number; y: number; w: number; h: number; dedicadaDr?: string }
+export interface BarraEsquema { id: string; funcao: string; rotulo: string; x: number; y: number; w: number; h: number; dedicadaDr?: string; indice?: number }
+
+/** Barramento pente de um trecho: uma barra só, com um dente em cada disjuntor e um fio de alimentação. */
+export interface PenteEsquema {
+  id: string;
+  funcao: string;
+  y: number;
+  x0: number;
+  x1: number;
+  dentes: Array<{ x: number; y: number; ligacaoId: string; alimentador: boolean }>;
+}
 export interface SaidaEsquema { moduloId: string; circuitoId: string; x: number; y: number; w: number; h: number; eletroduto: string | null }
 export interface ChegadaEsquema { x: number; y: number; w: number; h: number; lado: 'cima' | 'baixo' | 'esquerda' | 'direita' }
 
@@ -52,6 +67,8 @@ export interface FioEsquema {
   secaoMm2: number;
   d: string;
   pontos: ReadonlyArray<readonly [number, number]>;
+  /** Não desenhado na camada de base: é dente de pente ou fio de saída recolhido. Aparece ao ser destacado. */
+  oculto?: 'pente' | 'recolhido';
 }
 
 export interface Esquema {
@@ -64,6 +81,10 @@ export interface Esquema {
   chegada: ChegadaEsquema;
   terminais: ReadonlyMap<string, TerminalEsquema>;
   fios: FioEsquema[];
+  pentes: PenteEsquema[];
+  /** Há circuitos o bastante para valer recolher os fios das saídas; `recolhido` diz se estão. */
+  podeRecolher: boolean;
+  recolhido: boolean;
   /** Ligações do quadro cujo ponto não aparece neste desenho. */
   fiosForaDaVista: string[];
 }

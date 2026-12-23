@@ -571,7 +571,7 @@ export function validarMontagemQuadro(p: Project, c: Component, opcoes: Partial<
       }
     }
     for (const m of modulos) {
-      if (TIPOS_COM_CIRCUITO.has(m.tipo) && (m.circuitoId === undefined || !String(m.circuitoId).trim())) {
+      if (TIPOS_COM_CIRCUITO.has(m.tipo) && !m.circuitosIds?.length && (m.circuitoId === undefined || !String(m.circuitoId).trim())) {
         out.push({ codigo: 'quadro-modulo-sem-circuito', severidade: 'aviso', mensagem: `O módulo "${m.id}" (${m.tipo}) está sem circuito atribuído.`, moduloId: m.id });
       }
     }

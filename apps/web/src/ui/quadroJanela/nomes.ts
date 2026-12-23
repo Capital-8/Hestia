@@ -1,5 +1,5 @@
 import type { Component, Project } from '@hestia/model';
-import type { useT } from '../../editor/i18n.ts';
+import type { Dict, useT } from '../../editor/i18n.ts';
 import type { Esquema } from './esquemaTipos.ts';
 
 /* Nomes curtos dos bornes, como o eletricista fala: "Chuveiro · L1", "Barra Neutro · 4", "Chegada do medidor · N". */
@@ -22,12 +22,25 @@ export function nomearTerminais(e: Esquema, p: Project, c: Component, t: Traduzi
     else if (b.categoria === 'terra_carcaca') nome = t('qmj_carcaca');
     else if (b.categoria === 'barramento' || b.categoria === 'barramento_entrada') {
       const barra = e.barras.find((x) => x.id === b.barramentoId);
+      const indice = barra?.indice !== undefined ? ` ${barra.indice}` : '';
       const rotulo = barra?.rotulo || (b.funcao === 'neutro' ? t('qmj_barra_neutro') : b.funcao === 'terra' ? t('qmj_barra_terra') : t('qmj_papel_fase'));
-      nome = t('qmj_borne_barra', { barra: rotulo, n: b.categoria === 'barramento' ? id.slice(id.lastIndexOf('_t') + 2) : t('qmj_borne_barra_entrada') });
+      nome = t('qmj_borne_barra', { barra: `${rotulo}${indice}`, n: b.categoria === 'barramento' ? id.slice(id.lastIndexOf('_t') + 2) : t('qmj_borne_barra_entrada') });
     } else if (b.categoria === 'circuito') {
       nome = t('qmj_borne_nome', { dono: t('qmj_saida_circuito', { nome: p.circuitosEletricos?.[b.circuitoId ?? '']?.nome ?? b.circuitoId ?? '' }), borne: b.papel === 'neutro' ? 'N' : b.papel === 'terra' ? 'PE' : b.rotulo.replace(/^.*-T/, 'L') });
     } else if (b.moduloId) nome = t('qmj_borne_nome', { dono: donoDoModulo(b.moduloId), borne: b.rotulo });
     return [id, { ...b, nome }] as const;
   }));
   return { ...e, terminais };
+}
+
+/** Identificador interno → nome que a pessoa reconhece (peça ou circuito). */
+export function nomesDasPecas(p: Project, c: Component, e: Esquema, t: Traduzir): ReadonlyMap<string, string> {
+  const out = new Map<string, string>([...e.terminais].map(([id, b]) => [id, b.nome]));
+  for (const l of c.ligacoesQuadro ?? []) out.set(l.id, `${out.get(l.origem) ?? l.origem} → ${out.get(l.destino) ?? l.destino}`);
+  for (const b of e.barras) out.set(b.id, b.rotulo || (b.funcao === 'neutro' ? t('qmj_barra_neutro') : b.funcao === 'terra' ? t('qmj_barra_terra') : t('qmj_papel_fase')) + (b.indice !== undefined ? ` ${b.indice}` : ''));
+  for (const x of Object.values(p.circuitosEletricos ?? {})) out.set(x.id, x.nome);
+  for (const m of c.modulos ?? []) {
+    out.set(m.id, m.rotulo?.trim() || (m.circuitoId ? p.circuitosEletricos?.[m.circuitoId]?.nome : undefined) || t(`qx_tipo_${m.tipo}` as keyof Dict));
+  }
+  return out;
 }

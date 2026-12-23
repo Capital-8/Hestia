@@ -93,6 +93,15 @@ export function planejarPentes(e: EntradaDoPente): FiacaoComPentes {
     (porModulo.get(moduloId) ?? porModulo.set(moduloId, []).get(moduloId)!).push({ fio, ponto, moduloId, origem });
   }
 
+  // Quem é alimentado a partir do borne de outro disjuntor tem, para o pente, a mesma origem que ele.
+  const raiz = (c: Candidato, vistos = new Set<string>()): string => {
+    const de = e.pontos.get(c.fio.de);
+    if (!c.fio.de.startsWith('borne_entrada_') || de?.moduloId === undefined || vistos.has(de.moduloId)) return c.origem;
+    vistos.add(de.moduloId);
+    const acima = porModulo.get(de.moduloId)?.find((x) => x.fio.funcao === c.fio.funcao);
+    return acima ? raiz(acima, vistos) : c.origem;
+  };
+
   // Trechos: disjuntores seguidos no trilho com a mesma origem.
   const trechos: Candidato[][] = [];
   const emOrdem = [...e.layout].sort((a, b) => a.trilho - b.trilho || a.xInicioMm - b.xInicioMm);
@@ -104,7 +113,7 @@ export function planejarPentes(e: EntradaDoPente): FiacaoComPentes {
   };
   for (const d of emOrdem) {
     const dele = porModulo.get(d.moduloId);
-    const nova = dele ? `${d.trilho}|${[...new Set(dele.map((c) => c.origem))].sort().join('+')}` : '';
+    const nova = dele ? `${d.trilho}|${[...new Set(dele.map((c) => raiz(c)))].sort().join('+')}` : '';
     if (nova !== chave) fechar();
     chave = nova;
     if (dele) atual.push(...dele);
