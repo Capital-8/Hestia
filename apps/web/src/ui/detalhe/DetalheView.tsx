@@ -94,6 +94,7 @@ export function parteDoDesenho(d: Pick<DesenhoNoPapel, 'id' | 'tipo'>): Parte {
   if (d.id.startsWith('resumo')) return 'det031_resumo_titulo';
   switch (d.tipo) {
     case 'elevacao': return 'det031_parte_elevacao';
+    case 'planta': return 'det031_parte_planta';
     case 'corte': return 'det031_parte_corte';
     case 'forma': return 'det031_parte_forma';
     case 'ganchos': return 'det031_parte_ganchos';

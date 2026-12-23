@@ -4,6 +4,7 @@
  * medem o comprimento desenvolvido e a forma desdobrada (cotas em mm), montam a tabela por elemento/geral, o resumo de
  * aço por bitola e por aço e exportam CSV. Nada aqui dimensiona nem verifica norma: só organiza o que o usuário montou.
  */
+import { multiArea } from '@hestia/geom';
 import { grausDirecaoLaje } from './direcaoLaje.ts';
 import { ESTILO_DETALHAMENTO, separadorDecimalDetalhamento } from './estiloDetalhamento.ts';
 import { dependenciaDasEmendas } from './vigaEmendas.ts';
@@ -35,7 +36,7 @@ import { findPileType, footingShapeDims, pileElevationSpan, type FootingType, ty
 import { footingProperties } from './structuralProps.ts';
 import { floorArea } from './floor.ts';
 import { slabArea } from './slab.ts';
-import { wallHeight, wallLength } from './queries.ts';
+import { stairBaseZ, stairTopZ, wallHeight, wallLength } from './queries.ts';
 import { wallThicknessOf } from './wallType.ts';
 import { armaduraEfetiva, comprimentoPolilinha3D, gerarArmaduraEstrutural, pesoAcoKgPorMetro, type ArmaduraBarra, type ArmaduraTipo } from './armadura.ts';
 import { atribuicoesDeMarcasEstruturais, isElementoEstrutural, type ElementoEstrutural, type MarcaEstruturalAtribuicao } from './camposEstruturais.ts';
@@ -758,25 +759,40 @@ function geometriaDoElemento(project: Project, element: EstruturalOuEscada, tipo
   }
   if (isStair(element)) {
     const t = tipo as StairType;
-    let area = 0;
+    const thLance = t.structuralDepth > 0 ? t.structuralDepth : t.treadThickness > 0 ? t.treadThickness : 0.15;
+    const thPatamar = t.landingThickness > 0 ? t.landingThickness : thLance;
+    const totalRisers = Math.max(1, element.components.reduce((n, c) => n + (c.kind === 'run' ? c.risers.length : 0), 0));
+    const alturaTotal = Math.max(0, stairTopZ(project, element) - stairBaseZ(project, element));
+    let volume = 0;
+    let areaPlanta = 0;
     for (const c of element.components) {
       if (c.kind === 'run') {
-        const pts = c.boundaryLeft.flatMap((q) => [q.a, q.b]);
-        const ptsD = c.boundaryRight.flatMap((q) => [q.a, q.b]);
-        if (pts.length < 2 || ptsD.length < 2) continue;
-        const len = Math.hypot(c.boundaryLeft[0]!.b.x - c.boundaryLeft[0]!.a.x, c.boundaryLeft[0]!.b.y - c.boundaryLeft[0]!.a.y);
-        const width = Math.hypot(c.boundaryRight[0]!.a.x - c.boundaryLeft[0]!.a.x, c.boundaryRight[0]!.a.y - c.boundaryLeft[0]!.a.y);
-        area += Math.max(0, len) * Math.max(0, width);
+        if (c.boundaryLeft.length === 0 || c.boundaryRight.length === 0) continue;
+        // Comprimento real inclinado do lance (soma dos trechos do limite esquerdo) e largura entre as bordas.
+        let horizontal = 0;
+        for (const q of c.boundaryLeft) horizontal += Math.hypot(q.b.x - q.a.x, q.b.y - q.a.y);
+        const width = Math.hypot(
+          c.boundaryRight[0]!.a.x - c.boundaryLeft[0]!.a.x,
+          c.boundaryRight[0]!.a.y - c.boundaryLeft[0]!.a.y,
+        );
+        if (!(horizontal > 1e-9) || !(width > 1e-9)) continue;
+        const risers = Math.max(1, c.risers.length);
+        const alturaLance = (alturaTotal * risers) / totalRisers;
+        areaPlanta += horizontal * width;
+        // Laje inclinada pelo comprimento real + degraus (cunhas triangulares de piso × espelho).
+        const inclinado = Math.hypot(horizontal, alturaLance);
+        const degraus = (0.5 * horizontal * alturaLance) / risers;
+        volume += (inclinado * thLance + degraus) * width;
       } else {
         const pts = c.boundary.flatMap((q) => [q.a, q.b]);
         if (pts.length < 3) continue;
-        const xs = pts.map((q) => q.x);
-        const ys = pts.map((q) => q.y);
-        area += Math.max(0, Math.max(...xs) - Math.min(...xs)) * Math.max(0, Math.max(...ys) - Math.min(...ys));
+        // Contorno real do patamar (não a caixa envolvente).
+        const area = multiArea([[pts]]);
+        areaPlanta += Math.max(0, area);
+        volume += Math.max(0, area) * thPatamar;
       }
     }
-    const th = t.structuralDepth > 0 ? t.structuralDepth : t.treadThickness > 0 ? t.treadThickness : 0.15;
-    return { volume: area * th, forma: area * 2 };
+    return { volume, forma: areaPlanta * 2 };
   }
   return { volume: 0, forma: 0 };
 }

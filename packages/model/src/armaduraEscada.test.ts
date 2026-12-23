@@ -1,0 +1,340 @@
+import { describe, expect, it } from 'vitest';
+import {
+  barrasDoElemento,
+  createEmptyProject,
+  defaultStairTypeId,
+  makeBeam,
+  makeLevel,
+  makeStair,
+  tabelaFerrosDoProjeto,
+  type ArmaduraBarra,
+  type Element,
+  type Project,
+  type StairComponent,
+  type StairCurve,
+  type StairLanding,
+  type StairRun,
+} from './index.ts';
+
+const LV = [
+  makeLevel({ id: 'lv_0', name: 'Térreo', elevation: 0 }),
+  makeLevel({ id: 'lv_1', name: 'Superior', elevation: 3 }),
+];
+
+function linha(a: { x: number; y: number }, b: { x: number; y: number }): StairCurve {
+  return { a, b, sag: 0 };
+}
+
+function runReto(
+  id: string,
+  start: { x: number; y: number },
+  dir: { x: number; y: number },
+  width: number,
+  length: number,
+  risers: number,
+): StairRun {
+  const len = Math.hypot(dir.x, dir.y);
+  const ux = dir.x / len;
+  const uy = dir.y / len;
+  const nx = -uy;
+  const ny = ux;
+  const end = { x: start.x + ux * length, y: start.y + uy * length };
+  const rA = { x: start.x + nx * width, y: start.y + ny * width };
+  const rB = { x: end.x + nx * width, y: end.y + ny * width };
+  return {
+    id,
+    kind: 'run',
+    boundaryLeft: [linha(start, end)],
+    boundaryRight: [linha(rA, rB)],
+    risers: Array.from({ length: risers }, (_, i) => {
+      const t = i / Math.max(1, risers - 1);
+      return linha(
+        { x: start.x + ux * length * t, y: start.y + uy * length * t },
+        { x: rA.x + ux * length * t, y: rA.y + uy * length * t },
+      );
+    }),
+    path: [],
+  };
+}
+
+function patamarRet(id: string, x0: number, y0: number, x1: number, y1: number): StairLanding {
+  return {
+    id,
+    kind: 'landing',
+    boundary: [
+      linha({ x: x0, y: y0 }, { x: x1, y: y0 }),
+      linha({ x: x1, y: y0 }, { x: x1, y: y1 }),
+      linha({ x: x1, y: y1 }, { x: x0, y: y1 }),
+      linha({ x: x0, y: y1 }, { x: x0, y: y0 }),
+    ],
+  };
+}
+
+function projeto(
+  components: Array<StairRun | StairLanding>,
+  extras: { tipo?: Record<string, unknown>; stair?: Record<string, unknown>; beams?: Array<{ id: string; x: number; y0: number; y1: number; width: number; levelId?: string }> } = {},
+): { p: Project; id: string } {
+  const p = createEmptyProject('Escada armadura');
+  p.levels = LV.map((l) => ({ ...l }));
+  p.stairTypes[defaultStairTypeId] = {
+    ...p.stairTypes[defaultStairTypeId]!,
+    structuralDepth: 0.2,
+    landingThickness: 0.2,
+    ...extras.tipo,
+  } as never;
+  p.beamTypes = {
+    ...p.beamTypes,
+    bt_esc: { ...p.beamTypes['bt_conc_15x40']!, id: 'bt_esc', width: 0.5, depth: 0.4 },
+    bt_esc20: { ...p.beamTypes['bt_conc_15x40']!, id: 'bt_esc20', width: 0.2, depth: 0.4 },
+  };
+  const id = 'st';
+  const st = makeStair({
+    id,
+    typeId: defaultStairTypeId,
+    levelId: 'lv_0',
+    topLevelId: 'lv_1',
+    components: components as StairComponent[],
+    mark: 'ES1',
+    ...extras.stair,
+  });
+  const els: Record<string, Element> = { [id]: { ...st, order: 1 } as Element };
+  for (const [i, b] of (extras.beams ?? []).entries()) {
+    const tipo = b.width >= 0.4 ? 'bt_esc' : 'bt_esc20';
+    els[b.id] = {
+      ...makeBeam({
+        id: b.id,
+        typeId: tipo,
+        levelId: b.levelId ?? 'lv_1',
+        a: { x: b.x, y: b.y0 },
+        b: { x: b.x, y: b.y1 },
+      }),
+      order: i + 2,
+    } as Element;
+  }
+  p.elements = els;
+  return { p, id };
+}
+
+const barrasDa = (p: Project, id = 'st'): ArmaduraBarra[] => barrasDoElemento(p, id);
+
+function distanciaALinha(pt: readonly number[], a: { x: number; y: number }, u: { x: number; y: number }): number {
+  const nx = -u.y;
+  const ny = u.x;
+  return (pt[0]! - a.x) * nx + (pt[1]! - a.y) * ny;
+}
+
+describe('escada estrutural: barras, patamares, volume e apoio', () => {
+  it('item 1: primeira e última longitudinais dentro do concreto com cobrimento, em qualquer direção', () => {
+    for (const ang of [0, Math.PI / 2, (37 * Math.PI) / 180]) {
+      const dir = { x: Math.cos(ang), y: Math.sin(ang) };
+      const { p } = projeto([runReto('r1', { x: 2, y: -1 }, dir, 1.2, 4, 10)]);
+      const barras = barrasDa(p);
+      const long = barras.filter((b) => b.papel === 'malha' && b.bitolaMm === 8);
+      expect(long.length).toBeGreaterThanOrEqual(8);
+      const u = { x: dir.x / Math.hypot(dir.x, dir.y), y: dir.y / Math.hypot(dir.x, dir.y) };
+      // Ponto de referência da borda esquerda: o início do lance em (2,-1).
+      let minLat = Infinity;
+      let maxLat = -Infinity;
+      for (const b of long) {
+        for (const pt of b.pontos) {
+          const lat = distanciaALinha(pt, { x: 2, y: -1 }, u);
+          if (lat < minLat) minLat = lat;
+          if (lat > maxLat) maxLat = lat;
+        }
+      }
+      // Cobrimento lateral de 25 mm + raio de 4 mm = 29 mm em ambas as bordas (largura 1,20 m).
+      expect(minLat, `ang ${ang}`).toBeGreaterThanOrEqual(0.029 - 1e-6);
+      expect(maxLat, `ang ${ang}`).toBeLessThanOrEqual(1.2 - 0.029 + 1e-6);
+      // As barras extremas não coincidem com a borda (antes ficavam em 0 e 1,20).
+      expect(minLat).toBeCloseTo(0.029, 3);
+      expect(maxLat).toBeCloseTo(1.2 - 0.029, 3);
+    }
+  });
+
+  it('item 1: prolongamento até o apoio real (viga sob a ponta), valor do usuário no patamar e nada no ar sem patamar', () => {
+    // Viga de 0,50 m centrada na ponta x=4: face externa em x=4,25; cobrimento+raio 29 mm => 0,221 m.
+    const comApoio = projeto([runReto('r1', { x: 0, y: 0 }, { x: 1, y: 0 }, 1.2, 4, 10)], {
+      beams: [{ id: 'v1', x: 4, y0: -0.4, y1: 1.6, width: 0.5 }],
+    });
+    const bs = barrasDa(comApoio.p);
+    const maxX = Math.max(...bs.flatMap((b) => b.pontos.filter((q) => q[2] > 2.5).map((q) => q[0])));
+    expect(maxX).toBeCloseTo(4 + 0.221, 3);
+
+    // Patamar explícito de 1,50 m e valor do usuário de 0,90 m (corta no concreto antes da borda).
+    const comUsuario = projeto([runReto('r1', { x: 0, y: 0 }, { x: 1, y: 0 }, 1.2, 4, 10), patamarRet('p1', 4, 0, 5.5, 1.2)], {
+      tipo: { extensaoApoioM: 0.9 },
+    });
+    const bu = barrasDa(comUsuario.p);
+    const maxXU = Math.max(...bu.filter((b) => b.pontos.some((q) => q[0] < 3.99) && b.pontos.some((q) => q[2] > 2.5)).flatMap((b) => b.pontos.map((q) => q[0])));
+    expect(maxXU).toBeCloseTo(4 + 0.9, 3);
+
+    // Escada em L com patamar só no encontro: a ponta externa do 1º lance não tem patamar nem apoio.
+    const emL = projeto([
+      runReto('r1', { x: 0, y: 0 }, { x: 1, y: 0 }, 1.2, 4, 10),
+      patamarRet('p1', 4, 0, 5.2, 1.2),
+      runReto('r2', { x: 4, y: 1.2 }, { x: 0, y: 1 }, 1.2, 2.8, 6),
+    ]);
+    const bl = barrasDa(emL.p).filter((b) => b.lanceIndice === 0);
+    const minProj = Math.min(...bl.flatMap((b) => b.pontos.map((q) => q[0])));
+    expect(minProj).toBeGreaterThanOrEqual(0.028);
+  });
+
+  it('item 2: barras dentro da espessura da laje (face inferior/superior com cobrimento), não na linha dos degraus', () => {
+    const { p } = projeto([runReto('r1', { x: 0, y: 0 }, { x: 1, y: 0 }, 1.2, 4, 12)], {
+      tipo: {
+        structuralDepth: 0.2,
+        armadura: [
+          { papel: 'malha', direcao: 'x', face: 'inferior', bitolaMm: 8, espacamentoCm: 20 },
+          { papel: 'malha', direcao: 'x', face: 'superior', bitolaMm: 8, espacamentoCm: 20 },
+        ],
+      },
+    });
+    const barras = barrasDa(p);
+    const long = barras.filter((b) => b.papel === 'malha' && b.pontos.length >= 2 && Math.abs(b.pontos[0]![1] - b.pontos[1]![1]) < 1e-6);
+    expect(long.some((b) => b.face === 'inferior')).toBe(true);
+    expect(long.some((b) => b.face === 'superior')).toBe(true);
+    const H = 3;
+    for (const b of long) {
+      for (const pt of b.pontos) {
+        if (pt[0] < -1e-6 || pt[0] > 4 + 1e-6) continue;
+        const topo = (H * pt[0]) / 4;
+        if (b.face === 'superior') expect(pt[2]).toBeCloseTo(topo - 0.029, 6);
+        else {
+          expect(pt[2]).toBeGreaterThanOrEqual(topo - 0.2 + 0.029 - 1e-6);
+          expect(pt[2]).toBeLessThanOrEqual(topo - 0.029 + 1e-6);
+        }
+        expect(Math.abs(pt[2] - topo)).toBeGreaterThan(0.02);
+      }
+    }
+  });
+
+  it('item 3: longitudinal segue do lance para o patamar e termina ancorada no apoio (dobra vertical dentro da viga)', () => {
+    const { p } = projeto([runReto('r1', { x: 0, y: 0 }, { x: 1, y: 0 }, 1.2, 4, 10), patamarRet('p1', 4, 0, 5.2, 1.2)], {
+      beams: [{ id: 'v1', x: 5.2, y0: -0.4, y1: 1.6, width: 0.2 }],
+    });
+    const barras = barrasDa(p).filter((b) => b.lanceIndice === 0 && b.face === 'inferior' && b.bitolaMm === 8);
+    const ancoradas = barras.filter((b) => {
+      const pts = b.pontos;
+      if (pts.length < 3) return false;
+      const fim = pts[pts.length - 1]!;
+      const ant = pts[pts.length - 2]!;
+      const vertical = Math.abs(fim[0] - ant[0]) < 1e-9 && Math.abs(fim[1] - ant[1]) < 1e-9 && ant[2] - fim[2] > 0.05;
+      return vertical && fim[0] > 5.1 && fim[0] < 5.3 && fim[2] > 2.6;
+    });
+    expect(ancoradas.length).toBeGreaterThan(0);
+    const b = ancoradas[0]!;
+    const xs = b.pontos.map((q) => q[0]);
+    expect(Math.min(...xs)).toBeLessThan(4); // prolonga para dentro do lance (cruzando o canto)
+    expect(Math.max(...xs)).toBeCloseTo(5.2 + 0.1 - 0.029, 3); // ancorada na face oposta do apoio, com cobrimento
+    expect(b.pontos.some((q) => q[0] > 5.1 && q[2] < 2.85)).toBe(true);
+  });
+
+  it('item 4: no canto reentrante a barra de baixo não dobra: duas barras distintas se cruzam e se prolongam', () => {
+    const { p } = projeto([runReto('r1', { x: 0, y: 0 }, { x: 1, y: 0 }, 1.2, 4, 10), patamarRet('p1', 4, 0, 5.2, 1.2)]);
+    const barras = barrasDa(p).filter((b) => b.lanceIndice === 0 && b.face === 'inferior' && b.bitolaMm === 8);
+    // Barra do lance: segue reta na inclinação e passa da ponta x=4 (sem virar horizontal).
+    const reta = barras.find((b) => {
+      const inclinada = b.pontos.some((q) => q[0] > 4 + 0.02) && b.pontos.some((q) => q[0] < 4 - 0.5);
+      const ultimos = b.pontos.slice(-2);
+      return inclinada && ultimos.length === 2 && ultimos[1]![2] > ultimos[0]![2] + 0.02 && Math.abs(ultimos[1]![0] - ultimos[0]![0]) > 0.02;
+    });
+    // Barra horizontal do patamar: prolonga para trás do canto x=4 e para frente no patamar.
+    const horizontal = barras.find((b) => {
+      const xs = b.pontos.map((q) => q[0]);
+      const zs = b.pontos.map((q) => q[2]);
+      return b.pontos.length >= 2 && Math.min(...xs) < 4 - 0.02 && Math.max(...xs) > 4 + 0.02 && Math.abs(zs[0]! - zs[1]!) < 1e-9;
+    });
+    expect(reta, 'barra inclinada do lance').toBeDefined();
+    expect(horizontal, 'barra horizontal do patamar').toBeDefined();
+    expect(reta!.id).not.toBe(horizontal!.id);
+    // Cada uma é um traço reto próprio; nenhuma tem o canto dobrado ligando o lance ao patamar.
+    const ultReta = reta!.pontos[reta!.pontos.length - 1]!;
+    const antReta = reta!.pontos[reta!.pontos.length - 2]!;
+    expect(Math.abs(ultReta[2] - antReta[2])).toBeGreaterThan(0.02);
+    const h0 = horizontal!.pontos[0]!;
+    const h1 = horizontal!.pontos[1]!;
+    expect(Math.abs(h0[2] - h1[2])).toBeLessThan(1e-9);
+  });
+
+  it('item 5: armadura superior opcional nos apoios com bitola, espaçamento e comprimento do usuário', () => {
+    const sem = projeto([runReto('r1', { x: 0, y: 0 }, { x: 1, y: 0 }, 1.2, 4, 10)], {
+      beams: [{ id: 'v1', x: 4, y0: -0.4, y1: 1.6, width: 0.5 }],
+    });
+    expect(barrasDa(sem.p).some((b) => b.face === 'superior')).toBe(false);
+
+    const com = projeto([runReto('r1', { x: 0, y: 0 }, { x: 1, y: 0 }, 1.2, 4, 10)], {
+      tipo: { armaduraApoioSuperior: { bitolaMm: 10, espacamentoCm: 20, comprimentoM: 1.2 } },
+      beams: [{ id: 'v1', x: 4, y0: -0.4, y1: 1.6, width: 0.5 }],
+    });
+    const sup = barrasDa(com.p).filter((b) => b.face === 'superior' && b.bitolaMm === 10 && b.papel === 'longitudinal');
+    // Largura útil 1,20 - 2*0,03 = 1,14 m; 7 barras com espaçamento efetivo de 0,19 m (não passa de 20 cm).
+    expect(sup).toHaveLength(7);
+    for (const b of sup) {
+      expect(b.espacamentoCm).toBe(20);
+      expect(b.comprimentoM).toBeCloseTo(1.2, 3);
+      expect(b.pontos.length).toBeGreaterThanOrEqual(2);
+    }
+    // Espaçamento efetivo entre barras consecutivas na largura (y) não passa do pedido.
+    const ys = sup.map((b) => b.pontos[0]![1]).sort((a, b) => a - b);
+    for (let i = 1; i < ys.length; i++) expect(ys[i]! - ys[i - 1]!).toBeLessThanOrEqual(0.2 + 1e-6);
+  });
+
+  it('item 6: patamar pelo contorno real (barras recortadas e área/volume/forma sem a caixa envolvente)', () => {
+    const recortado: StairLanding = {
+      id: 'p1',
+      kind: 'landing',
+      boundary: [
+        linha({ x: 4, y: 0 }, { x: 6, y: 0 }),
+        linha({ x: 6, y: 0 }, { x: 6, y: 1 }),
+        linha({ x: 6, y: 1 }, { x: 5, y: 1 }),
+        linha({ x: 5, y: 1 }, { x: 5, y: 2 }),
+        linha({ x: 5, y: 2 }, { x: 4, y: 2 }),
+        linha({ x: 4, y: 2 }, { x: 4, y: 0 }),
+      ],
+    };
+    const { p } = projeto([runReto('r1', { x: 0, y: 0 }, { x: 1, y: 0 }, 1.2, 4, 10), recortado], {
+      tipo: {
+        structuralDepth: 0.2,
+        landingThickness: 0.15,
+        armadura: [
+          { papel: 'malha', direcao: 'x', face: 'inferior', bitolaMm: 8, espacamentoCm: 25 },
+          { papel: 'malha', direcao: 'y', face: 'inferior', bitolaMm: 8, espacamentoCm: 25 },
+        ],
+      },
+    });
+    const barras = barrasDa(p).filter((b) => b.pontos.every((q) => q[2] > 2.5));
+    expect(barras.length).toBeGreaterThan(0);
+    // Nenhum ponto na caixa envolvente fora do L (x>5 e y>1 é o canto vazio).
+    for (const b of barras) for (const q of b.pontos) expect(q[0] > 5.001 && q[1] > 1.001).toBe(false);
+
+    const tab = tabelaFerrosDoProjeto(p, { elementoIds: ['st'] });
+    const g = tab.grupos[0]!;
+    // Volume: lance 4 x 1,2, H=3, 10 degraus, h=0,20 => (hipot(4;3)*0,2 + 0,5*4*3/10)*1,2 = 1,92 m³;
+    // patamar L área 3,00 m² x 0,15 = 0,45 m³; total 2,37 m³ (a caixa 2x2 daria 2,52 m³).
+    expect(g.volumeConcretoM3).toBeCloseTo(2.37, 6);
+    // Forma: (4*1,2 + 3,0) * 2 = 15,60 m² (com caixa envolvente daria 17,60 m²).
+    expect(g.areaFormaM2).toBeCloseTo(15.6, 6);
+  });
+
+  it('item 7: volume = laje inclinada pelo comprimento real + degraus (conta conferida com literais)', () => {
+    // Lance: 4,00 m de projeção, altura 2,40 m (nível superior), largura 1,20 m, 12 degraus, espessura 0,20 m.
+    // hipot(4,00; 2,40) = 4,6647615 m; laje = 4,6647615*0,20*1,20 = 1,11954276 m³;
+    // degraus = 0,5*4,00*2,40/12*1,20 = 0,48 m³; total = 1,59954276 m³.
+    const p = createEmptyProject('Volume escada');
+    p.levels = [makeLevel({ id: 'lv_0', name: 'Térreo', elevation: 0 }), makeLevel({ id: 'lv_1', name: 'Piso', elevation: 2.4 })];
+    p.stairTypes[defaultStairTypeId] = { ...p.stairTypes[defaultStairTypeId]!, structuralDepth: 0.2, landingThickness: 0.2 } as never;
+    p.elements.st = {
+      ...makeStair({
+        id: 'st',
+        typeId: defaultStairTypeId,
+        levelId: 'lv_0',
+        topLevelId: 'lv_1',
+        components: [runReto('r1', { x: 0, y: 0 }, { x: 1, y: 0 }, 1.2, 4, 12)],
+        mark: 'ESV',
+      }),
+      order: 1,
+    } as Element;
+    const tab = tabelaFerrosDoProjeto(p, { elementoIds: ['st'] });
+    expect(tab.grupos[0]!.volumeConcretoM3).toBeCloseTo(1.5995427636, 7);
+  });
+});

@@ -255,32 +255,43 @@ describe('item 9: escada ESC-01', () => {
     const pos = posicoesComBarrasDoElemento(vitrine, 'ESC-01');
     const long = pos.find((p) => p.barra && p.barra.pontos.length === 4)!;
     expect(long.posicao.quantidade).toBe(8);
-    expect(long.posicao.comprimentoUnitarioCm).toBe(662);
+    expect(long.posicao.comprimentoUnitarioCm).toBe(641);
     const pts = long.barra!.pontos;
     expect(pts[0]![1]).toBeCloseTo(6.87, 3);
     expect(pts[1]![1]).toBeCloseTo(7.27, 3);
-    expect(pts[2]![1]).toBeCloseTo(12.2, 3);
-    expect(pts[3]![1]).toBeCloseTo(12.6, 3);
+    expect(pts[2]![1]).toBeCloseTo(7.27, 6);
+    expect(pts[3]![1]).toBeCloseTo(12.317, 3);
     expect(pts[0]![2]).toBeCloseTo(pts[1]![2]!, 6);
-    expect(pts[2]![2]).toBeCloseTo(pts[3]![2]!, 6);
+    expect(pts[2]![2]).toBeLessThan(pts[1]![2]!);
     const tab = textos(des(escada(), 'tabela-ferros'));
-    expect(tab).toContain('662');
-    expect(tab).toContain('52,99');
+    expect(tab).toContain('641');
+    expect(tab).toContain('51,30');
+    expect(tab).toContain('20,24');
   });
   it('corte A-A: degraus em concreto, barras no patamar, N1 em pontos e cotas de piso/espelho/laje/patamar sem sobrepor textos', () => {
     const c = des(escada(), 'corte-A');
     const passos = c.lista.fills.filter((f) => f.polygons[0]?.[0]?.length === 3 && f.color === '#a8a8a8');
     expect(passos.length).toBeGreaterThanOrEqual(18);
     const barrasLong = c.lista.strokes.filter((s) => s.role === 'barra');
-    expect(barrasLong).toHaveLength(1);
-    const caminho = barrasLong[0]!.pts;
-    expect(Math.min(...caminho.map((q) => q.x))).toBeCloseTo(-0.4, 3);
-    expect(Math.max(...caminho.map((q) => q.x))).toBeCloseTo(5.33, 3);
+    expect(barrasLong).toHaveLength(2);
+    const principal = barrasLong.find((s) => Math.min(...s.pts.map((q) => q.x)) < 0)!;
+    const travessa = barrasLong.find((s) => s !== principal)!;
+    expect(Math.min(...principal.pts.map((q) => q.x))).toBeCloseTo(-0.4, 3);
+    expect(Math.max(...principal.pts.map((q) => q.x))).toBeCloseTo(5.047, 3);
+    expect(Math.min(...travessa.pts.map((q) => q.x))).toBeCloseTo(4.813, 3);
+    expect(Math.max(...travessa.pts.map((q) => q.x))).toBeCloseTo(5.001, 3);
+    // A barra do patamar termina com a dobra vertical dentro do apoio (viga).
+    const fimT = travessa.pts[travessa.pts.length - 1]!;
+    const antT = travessa.pts[travessa.pts.length - 2]!;
+    expect(fimT.x).toBeCloseTo(antT.x, 6);
+    expect(antT.y - fimT.y).toBeCloseTo(0.1, 3);
     let trechosPatamar = 0;
-    for (let i = 0; i + 1 < caminho.length; i++) {
-      const a = caminho[i]!;
-      const b = caminho[i + 1]!;
-      if (Math.abs(a.y - b.y) < 1e-6 && Math.abs(a.x - b.x) > 0.2 && (a.x < 0.05 || a.x > 4.88)) trechosPatamar += 1;
+    for (const caminho of [principal.pts, travessa.pts]) {
+      for (let i = 0; i + 1 < caminho.length; i++) {
+        const a = caminho[i]!;
+        const b = caminho[i + 1]!;
+        if (Math.abs(a.y - b.y) < 1e-6 && Math.abs(a.x - b.x) > 0.15 && (a.x < 0.05 || a.x > 4.8 || b.x > 4.8)) trechosPatamar += 1;
+      }
     }
     expect(trechosPatamar).toBeGreaterThanOrEqual(2);
     const pontos = c.lista.fills.filter((f) => f.polygons[0]?.[0]?.length === 14 && f.color === '#e0b800');
