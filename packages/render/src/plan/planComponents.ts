@@ -1,5 +1,5 @@
 import type { MultiPolygon, Ring } from '@hestia/geom';
-import { caixaDoComponente, componenteAtravessaCota, nosSemPeca, pecaNaPlanta, pegadaDoComponente, resolverComponente, secoesDoComponenteNoZ, type DetalhePlanta, type PecaResolvida } from '@hestia/engine';
+import { caixaDoComponente, componenteAtravessaCota, nosSemPeca, pecaNaPlanta, pegadaDoComponente, resolverComponente, type DetalhePlanta, type PecaResolvida } from '@hestia/engine';
 import { algumaEtiquetaLigada, ehEletrodutoEletrico, familiaDoComponente, levelElevation, type Component, type Lang, type Project } from '@hestia/model';
 import { mix } from './color.ts'; import { recortarFillsDoTubo, recortarTuboSobreConexoes } from './planComponentsRecorte.ts';
 import { aneisDosCorpos, anelDaPecaEmPlanta, anelRetangulo, corDoPapel, corDosCorpos, pontoNoMundo } from './planComponentsGeo.ts';
@@ -9,6 +9,7 @@ import { destaquesDeCircuitos, etiquetasDeCircuitos } from './planCircuitos.ts';
 import { etiquetasDeComando, linhasDeComandoNaPlanta } from './planComandos.ts';
 import { marcasDeCondutoresNaPlanta } from './planFiacao.ts';
 import { etiquetaConexaoFaltante, etiquetasDeAltura, FONTE_ETIQUETA_MM, mesclarEtiquetasMep, posicionarEtiquetasMep, PRIORIDADE_ETIQUETA, type EtiquetaMep } from './planEtiquetasMep.ts';
+import { desenharProjecaoDoComponente, ehFamiliaPrumada, prumadaAtravessaNivel, rotuloDaPrumada } from './planPrumada.ts';
 import { ajustarEtiquetasAoAmbiente, caixaDasOpsDoComponente } from './planEtiquetasAmbiente.ts';
 import type { CaixaRotulo } from './roofsRotulos.ts';
 import { simbolosDePlanta } from './planComponentsSimbolos.ts';
@@ -291,13 +292,6 @@ function etiquetaDaConexao(p: Project, c: Component, escala: number): LabelOp | 
   return { at: { x: c.x, y: c.y }, text: texto, tone: 'soft', center: true, papel: { escala, fontMm: FONTE_ETIQUETA_MM, desvio: { mm: 3, ux: 0, uy: -1 } } };
 }
 
-/** Projeção tracejada de um componente de outro pavimento que atravessa a cota deste (ex.: chaminé na planta de cima). */
-function desenharProjecaoDoComponente(p: Project, c: Component, zNivel: number, theme: PlanTheme, strokes: StrokeOp[]): void {
-  for (const ring of secoesDoComponenteNoZ(p, c, zNivel, 0)) {
-    if (ring.length >= 3) strokes.push({ pts: ring, closed: true, widthPx: 1, color: theme.inkSoft, alpha: 0.75, dash: [4, 3] });
-  }
-}
-
 interface ResultadoChamadaPlanta {
   fills: FillOp[];
   strokes: StrokeOp[];
@@ -397,9 +391,12 @@ export function componentsPlanOps(
   const baloes = colecaoDeBaloes(p, levelId, hidden);
   for (const e of Object.values(p.elements)) {
     if (e.kind !== 'component' || hidden?.has(e.id)) continue;
-    if (e.levelId === levelId) {
-      const familia = p.componentFamilies?.[e.familyId];
-      if (ehFamiliaPlacaDePlanta(familia)) {
+    const familia = p.componentFamilies?.[e.familyId];
+    const noNivel = e.levelId === levelId;
+    const prumada = ehFamiliaPrumada(e.familyId);
+    const prumadaForaDoNivel = !noNivel && prumada && prumadaAtravessaNivel(p, e, zNivel);
+    if (noNivel || prumadaForaDoNivel) {
+      if (noNivel && ehFamiliaPlacaDePlanta(familia)) {
         const dados = dadosPlacaDoComponente(p, e, lang);
         if (dados) {
           const limiarSimplificada = limiarZoomPlacaSimplificada(dados, escala);
@@ -443,7 +440,11 @@ export function componentsPlanOps(
         const caixa = caixaDasOpsDoComponente(fills, strokes, inicioFills, inicioAereos, aereos, inicioStrokes);
         if (caixa) obstaculos.push(caixa);
       }
-    } else if (p.componentFamilies?.[e.familyId]?.aberturaVertical !== undefined && componenteAtravessaCota(p, e, zNivel)) {
+      if (prumada) {
+        const rotulo = rotuloDaPrumada(e, familia, escala);
+        if (rotulo) labels.push(rotulo);
+      }
+    } else if (familia?.aberturaVertical !== undefined && componenteAtravessaCota(p, e, zNivel)) {
       desenharProjecaoDoComponente(p, e, zNivel, theme, strokes);
     }
   }
