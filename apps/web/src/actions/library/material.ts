@@ -6,7 +6,16 @@
  */
 
 import { ActionError, type ActionDef, type ActionResult, type JsonValue } from '@hestia/action-api';
-import { materialUsage, type Material, type Project } from '@hestia/model';
+import {
+  MATERIAIS_INSTALACOES,
+  definicoesPorFonte,
+  materialDaInstalacao,
+  materialDoCatalogoUnico,
+  materialUsage,
+  type FonteMaterialUnico,
+  type Material,
+  type Project,
+} from '@hestia/model';
 import { lerProjeto, objeto, texto, textoOpcional } from '../site/common.ts';
 import { PARAMS_APAGAR, PARAMS_CRIAR, PARAMS_LISTAR, materialDe } from './materialForm.ts';
 
@@ -27,12 +36,32 @@ function combina(m: Material, termo: string): boolean {
   return campos.some((campo) => typeof campo === 'string' && normaliza(campo).includes(termo));
 }
 
+function materiaisDaBiblioteca(): Material[] {
+  const fontes: readonly FonteMaterialUnico[] = ['movel', 'papel', 'instalacao', 'placa', 'tecido', 'terreno'];
+  const vistos = new Map<string, Material>();
+  for (const d of fontes.flatMap((f) => definicoesPorFonte(f))) {
+    const id = d.idCatalogoProjeto ?? d.id;
+    if (vistos.has(id)) continue;
+    const m = materialDoCatalogoUnico(id, 'pt') ?? materialDoCatalogoUnico(d.id, 'pt');
+    if (m) vistos.set(id, m);
+  }
+  for (const inst of MATERIAIS_INSTALACOES) {
+    if (vistos.has(inst.id)) continue;
+    vistos.set(inst.id, materialDaInstalacao(inst));
+  }
+  return [...vistos.values()];
+}
+
 function listarMateriais(ctx: Parameters<ActionDef['run']>[0], params: Readonly<Record<string, JsonValue>>): ActionResult {
   const p: Project = lerProjeto(ctx);
   const termo = normaliza(textoOpcional(params.termo, 'termo')?.trim() ?? '');
   const classe = textoOpcional(params.classe, 'classe')?.trim();
   const unidade = textoOpcional(params.unidade, 'unidade');
-  const lista = Object.values(p.materials)
+  const origem = textoOpcional(params.origem, 'origem') ?? 'projeto';
+  if (origem !== 'projeto' && origem !== 'biblioteca' && origem !== 'todos') {
+    throw new ActionError('invalid_params', `"origem" inválida: "${origem}"`);
+  }
+  const doProjeto = origem === 'biblioteca' ? [] : Object.values(p.materials)
     .filter((m) => combina(m, termo))
     .filter((m) => classe === undefined || normaliza(m.identidade?.classe ?? '') === normaliza(classe))
     .filter((m) => unidade === undefined || m.unit === unidade)
@@ -47,10 +76,32 @@ function listarMateriais(ctx: Parameters<ActionDef['run']>[0], params: Readonly<
       cost: m.cost,
       unit: m.unit,
       usos: materialUsage(p, m.id),
+      origem: 'projeto' as const,
       ...(m.category !== undefined ? { category: m.category } : {}),
       ...(m.identidade?.classe !== undefined ? { classe: m.identidade.classe } : {}),
     }));
-  return { result: { materials: lista } };
+  const daBiblioteca = origem === 'projeto' ? [] : materiaisDaBiblioteca()
+    .filter((m) => combina(m, termo))
+    .filter((m) => classe === undefined || normaliza(m.identidade?.classe ?? m.category ?? '') === normaliza(classe))
+    .filter((m) => unidade === undefined || m.unit === unidade)
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt'))
+    .map((m) => ({
+      id: m.id,
+      name: m.name,
+      color: m.color,
+      hatch: m.hatch,
+      gloss: m.gloss,
+      opacity: m.opacity,
+      cost: m.cost,
+      unit: m.unit,
+      usos: 0,
+      origem: 'biblioteca' as const,
+      noProjeto: p.materials[m.id] !== undefined,
+      ...(m.category !== undefined ? { category: m.category } : {}),
+      ...(m.identidade?.classe !== undefined ? { classe: m.identidade.classe } : {}),
+    }));
+  const materials = origem === 'todos' ? [...doProjeto, ...daBiblioteca] : doProjeto.length > 0 || origem === 'projeto' ? doProjeto : daBiblioteca;
+  return { result: { materials } };
 }
 
 function apagarMaterial(ctx: Parameters<ActionDef['run']>[0], params: Readonly<Record<string, JsonValue>>): ActionResult {

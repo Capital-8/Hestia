@@ -60,6 +60,8 @@ import { INCENDIO_SUPORTES } from './incendioSuportes.ts';
 import { INCENDIO_PLANO_EMERGENCIA } from './incendioPlanoEmergencia.ts';
 import { GERADORES_MOVEIS } from './geradores.ts';
 import { GERADORES_CORTINA } from './geradoresCortina.ts';
+export { GERADORES_MOVEIS } from './geradores.ts';
+export { GERADORES_CORTINA } from './geradoresCortina.ts';
 
 /*
  * Biblioteca base de famílias AUTORAIS do Hestia (ADR 0049 §3.3: nenhum ativo de terceiros). Cada grupo vive em seu arquivo; este

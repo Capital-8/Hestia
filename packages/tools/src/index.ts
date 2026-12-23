@@ -48,13 +48,16 @@ export * from './furnitureTool.ts';
 export * from './tuboTool.ts';
 export * from './dutoTool.ts';
 export * from './eletrodutoTool.ts';
-export { BandejaTool, FAMILIA_BANDEJA, opcoesBandeja } from './bandejaTool.ts';
+export { BandejaTool, CONFIG_BANDEJA, FAMILIA_BANDEJA, opcoesBandeja } from './bandejaTool.ts';
 export * from './ligarRota.ts';
 export * from './ligarTodas.ts';
 export { LigarTool } from './ligarTool.ts';
 export { DOMINIOS_DE_TUBO, familiaDeTuboParaDominio, origemDaLigacao, origemDoComponente, type OrigemDoTraco, type SemOrigem } from './tuboOrigem.ts';
 export { alcaDeLigacao, ligacoesLivresDoSelecionado, registrarAlcasDeLigacao } from './ligacaoAlcas.ts';
-export { ehFamiliaDeTrechoDeTubo, ligacoesAbertas, ligacoesAbertasDoDominio, dominioDaPorta, type LigacaoAberta } from './tuboApoio.ts';
+export {
+  ehFamiliaDeTrechoDeTubo, ehFamiliaDeTubo, ligacoesAbertas, ligacoesAbertasDoDominio, dominioDaPorta, ligacaoProxima,
+  pontasDoTubo, semOrigem, regrasDoDominio, podeEncaixeDnNaPorta, type ContextoTraco, type LigacaoAberta,
+} from './tuboApoio.ts';
 export { extremosDoTubo, type PontoTubo } from './tuboGeometria.ts';
 export * from './tuboEixo3dGuias.ts';
 export * from './tuboVertical3d.ts';

@@ -46,7 +46,7 @@ export const CONFIG_DUTO: ConfigTraco = {
 
 /** Ferramenta de traçado de ar: o motor do Tubo com a configuração do Duto. */
 export class DutoTool extends TuboTool {
-  constructor(env: ToolEnv) {
-    super(env, CONFIG_DUTO);
+  constructor(env: ToolEnv, cfg: ConfigTraco = CONFIG_DUTO) {
+    super(env, cfg);
   }
 }

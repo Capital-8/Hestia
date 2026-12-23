@@ -1,0 +1,4 @@
+{
+  "extends": "../../../tsconfig.json",
+  "include": [".", "../biblioteca", "../registroUnico.ts", "../../../../../node_modules/vite/client.d.ts"]
+}

@@ -127,6 +127,7 @@ export class ComponentTool extends ToolBase {
   private draft(familia: Familia, at: Vec2, id: string, zRelOverride?: number, levelId: Id = this.env.levelId()): Component {
     const ori = decomporParaComponente(this.giro3d.matriz);
     const inclinacaoTeto = inclinacaoNoTeto(familia);
+    const ov = this.env.options().insercaoComponente;
     const base: Component = {
       id,
       kind: 'component',
@@ -135,12 +136,12 @@ export class ComponentTool extends ToolBase {
       levelId,
       x: at.x,
       y: at.y,
-      z: zRelOverride ?? 0,
-      rotation: ori.rotation,
+      z: ov?.cota ?? zRelOverride ?? 0,
+      rotation: ov?.rotacao ?? ori.rotation,
       ...(ori.inclinacao ? { inclinacao: ori.inclinacao } : inclinacaoTeto ? { inclinacao: inclinacaoTeto } : {}),
-      mirrored: this.mirrored,
-      values: undefined,
-      mark: '',
+      mirrored: ov?.espelhado ?? this.mirrored,
+      values: ov?.valores ? { ...ov.valores } : undefined,
+      mark: ov?.marca ?? '',
       order: 0,
       ...(familia.caixaEmbutida !== undefined ? { caixaEmbutida: true } : {}),
     };
@@ -148,7 +149,7 @@ export class ComponentTool extends ToolBase {
     const centrada = origemDaPecaCentradaNoPonto(this.env.project(), familia, base, at);
     const baseCentrada = centrada.x === at.x && centrada.y === at.y ? base : { ...base, x: centrada.x, y: centrada.y };
     if (zRelOverride !== undefined) return this.encaixarNoEletrico(familia, this.encaixarNoSoquete(familia, this.comHospedeiro(familia, baseCentrada)));
-    const z = zInicialNoNivel(this.env.project(), familia, baseCentrada.levelId, resolverComponente(this.env.project(), baseCentrada).env);
+    const z = ov?.cota ?? zInicialNoNivel(this.env.project(), familia, baseCentrada.levelId, resolverComponente(this.env.project(), baseCentrada).env);
     return this.encaixarNoEletrico(familia, this.encaixarNoSoquete(familia, this.comHospedeiro(familia, z === null ? baseCentrada : { ...baseCentrada, z })));
   }
 
@@ -298,7 +299,7 @@ export class ComponentTool extends ToolBase {
           this.env.exec({ type: 'setCaixaDoDispositivo', dispositivoId: enc.contraparte.id, caixaId: c.id });
         }
         // Luminária de teto liga em CAIXA: a octogonal entra acima dela, na cota do forro (opção "Caixa octogonal no forro", ligada por padrão).
-        if (this.env.options().caixaNoForro !== false) {
+        if (this.env.options().caixaNoForro !== false && this.env.options().insercaoComponente?.semCaixaTeto !== true) {
           const plano = planejarCaixaDeTeto(this.env.project(), c);
           if (plano) for (const cmd of plano.comandos) this.env.exec(cmd);
         }

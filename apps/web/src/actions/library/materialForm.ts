@@ -162,6 +162,14 @@ export const PARAMS_LISTAR: ParamSchema = {
     termo: { type: 'string', maxLength: 200 },
     classe: { type: 'string', maxLength: 80 },
     unidade: UNIDADE_SCHEMA,
+    origem: {
+      type: 'string',
+      enum: ['projeto', 'biblioteca', 'todos'],
+      description: {
+        pt: 'Onde listar: materiais do projeto (padrão), do catálogo da biblioteca ou os dois.',
+        en: 'Where to list: project materials (default), library catalog or both.',
+      },
+    },
   },
   additionalProperties: false,
 };
