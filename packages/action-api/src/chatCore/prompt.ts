@@ -65,10 +65,13 @@ export const MCP_ARQUITETO_NOTA =
   'sobrado.criar; o crítico (query projeto.criticar) e a conferência visual (capture) continuam valendo.';
 
 /**
- * Texto publicado nas instructions do MCP: o mesmo prompt do chat + a nota de nomes das ferramentas. No MCP quem
- * grava é `dryRun:false` (não existe `apply` em hestia_action), então o guia é publicado com esse nome.
+ * O guia do chat como o MCP o publica: lá quem grava é `dryRun:false` (não existe `apply` em hestia_action), então
+ * os nomes dos parâmetros são trocados; o resto é o mesmo texto.
  */
-export const MCP_SYSTEM_PROMPT = `${CHAT_SYSTEM_PROMPT.replaceAll('apply:true', 'dryRun:false').replaceAll('apply:false', 'dryRun:true')}\n\n${MCP_ARQUITETO_NOTA}`;
+export const MCP_GUIA = CHAT_SYSTEM_PROMPT.replaceAll('apply:true', 'dryRun:false').replaceAll('apply:false', 'dryRun:true');
+
+/** Texto publicado nas instructions do MCP: o guia + a nota de nomes das ferramentas. */
+export const MCP_SYSTEM_PROMPT = `${MCP_GUIA}\n\n${MCP_ARQUITETO_NOTA}`;
 
 export const CHAT_TOOLS: readonly ChatToolDefinition[] = [
   {

@@ -58,6 +58,12 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const texto = (valor: unknown, limite: number): boolean =>
   typeof valor === 'string' && valor.length > 0 && valor.length <= limite;
 
+/**
+ * O app com o código errado tenta de novo a cada poucos segundos; uma recusa antiga veio de outra página de passagem
+ * e não pode virar o diagnóstico de um app que só está fechado.
+ */
+const RECUSA_RECENTE_MS = 10_000;
+
 /** Servidor WS do bridge: escuta em loopback, pareia uma vez e transporta pedidos `id`/resposta. */
 export class WsServer {
   readonly options: WsServerOptions;
@@ -70,6 +76,7 @@ export class WsServer {
   private atualPort = 0;
   private seq = 0;
   private recusouCodigo = false;
+  private recusouEm = 0;
   private readonly inbound: RpcInbound;
   private readonly pendentes = new Map<string, Pending>();
   private aoDesconectar: (() => void) | undefined;
@@ -111,7 +118,7 @@ export class WsServer {
 
   /** A última tentativa de pareamento veio com outro código (e nenhuma deu certo depois). */
   get codigoRecusado(): boolean {
-    return this.recusouCodigo;
+    return this.recusouCodigo && Date.now() - this.recusouEm < RECUSA_RECENTE_MS;
   }
 
   get listening(): boolean {
@@ -391,6 +398,7 @@ export class WsServer {
       conn.gate.prove(clientNonce, proof);
     } catch (erro) {
       this.recusouCodigo = true;
+      this.recusouEm = Date.now();
       throw new WsFrameError(erro instanceof Error ? erro.message : String(erro), WS_CLOSE.policy);
     }
     this.recusouCodigo = false;

@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { CHAT_SYSTEM_PROMPT, CHAT_TOOLS } from '../../packages/action-api/src/chatCore/prompt.ts';
+import { CHAT_TOOLS, MCP_GUIA } from '../../packages/action-api/src/chatCore/prompt.ts';
 import { McpBridge } from '../../tools/hestia-mcp/src/bridge.ts';
 import { MockTransport } from '../../tools/hestia-mcp/src/host.ts';
 import { TOOL_NAMES } from '../../tools/hestia-mcp/src/tools.ts';
@@ -26,7 +26,7 @@ async function bridgeIniciada(): Promise<McpBridge> {
 }
 
 describe('guia do Arquiteto pelo MCP (fonte única)', () => {
-  it('initialize publica o mesmo CHAT_SYSTEM_PROMPT e declara prompts e resources', async () => {
+  it('initialize publica o guia do chat e declara prompts e resources', async () => {
     const bridge = await bridgeIniciada();
     const init = respostaDe<{
       instructions: string;
@@ -34,7 +34,7 @@ describe('guia do Arquiteto pelo MCP (fonte única)', () => {
     }>(
       await bridge.handle({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }),
     );
-    expect(init.instructions).toContain(CHAT_SYSTEM_PROMPT);
+    expect(init.instructions).toContain(MCP_GUIA);
     expect(init.instructions).toMatch(/fluxo\.propor/);
     expect(init.instructions).toMatch(/Aprovar e construir/);
     expect(init.instructions).toMatch(/CONFERÊNCIA VISUAL/i);
@@ -64,7 +64,7 @@ describe('guia do Arquiteto pelo MCP (fonte única)', () => {
       }),
     );
     const texto = obtido.messages[0]?.content.text ?? '';
-    expect(texto).toBe(CHAT_SYSTEM_PROMPT);
+    expect(texto).toBe(MCP_GUIA);
     expect(texto).toContain('fluxo.propor');
     expect(texto).toMatch(/Aprovar e construir/);
     expect(texto).toMatch(/CONFERÊNCIA VISUAL/i);
@@ -96,7 +96,7 @@ describe('guia do Arquiteto pelo MCP (fonte única)', () => {
       }),
     );
     expect(lido.contents).toEqual([
-      { uri: 'hestia://arquiteto', mimeType: 'text/plain', text: CHAT_SYSTEM_PROMPT },
+      { uri: 'hestia://arquiteto', mimeType: 'text/plain', text: MCP_GUIA },
     ]);
     expect(await bridge.handle({
       jsonrpc: '2.0',
