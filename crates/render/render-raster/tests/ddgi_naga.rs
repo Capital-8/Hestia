@@ -1,6 +1,6 @@
 //! Validação Naga e contratos de uniforme/constantes dos shaders DDGI (CPU, sem GPU).
 
-use render_raster::ddgi::{DdgiUniform, DDGI_COMPOSITE_WGSL, DDGI_TRACE_WGSL, DDGI_UPDATE_WGSL};
+use render_raster::ddgi::{DdgiUniform, DDGI_COMPOSITE_WGSL, DDGI_TRACE_VEG_WGSL, DDGI_TRACE_WGSL, DDGI_UPDATE_WGSL, DDGI_VEG_STORAGE_BUFFERS};
 use render_raster::params::{
     DDGI_BACKFACE_THRESHOLD, DDGI_DEPTH_INNER, DDGI_DEPTH_TILE, DDGI_EXTERNAL_PROBE_SKY_MIN, DDGI_IRRAD_INNER, DDGI_IRRAD_TILE, DDGI_MAX_AREA_LIGHTS,
     DDGI_MAX_DIST_M, DDGI_MAX_POINT_LIGHTS, DDGI_PROBE_SIDE_EPS, DDGI_RELOCATE_MAX_FRAC,
@@ -45,6 +45,7 @@ fn wgsl_f32(source: &str, name: &str) -> f32 {
 fn shaders_ddgi_validam_em_naga_com_capacidades_vazias() {
     for (name, source) in [
         ("ddgi_trace", DDGI_TRACE_WGSL),
+        ("ddgi_trace_veg", DDGI_TRACE_VEG_WGSL),
         ("ddgi_update", DDGI_UPDATE_WGSL),
         ("ddgi_composite", DDGI_COMPOSITE_WGSL),
     ] {
@@ -68,6 +69,11 @@ fn shaders_ddgi_validam_em_naga_com_capacidades_vazias() {
         .filter(|line| !line.trim_start().starts_with("//") && line.contains("var<storage,"))
         .count();
     assert!(storage_bindings <= 8, "storage bindings em ddgi_trace: {storage_bindings}");
+    let veg_bindings = DDGI_TRACE_VEG_WGSL
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("//") && line.contains("var<storage,"))
+        .count();
+    assert_eq!(veg_bindings as u32, DDGI_VEG_STORAGE_BUFFERS);
 }
 
 #[test]

@@ -24,8 +24,9 @@ use crate::rt::GpuBvh;
 /// Código WGSL composto para o traceador de caminhos (reutiliza BVH, luzes, área e IES).
 pub static PATHTRACE_WGSL: LazyLock<String> = LazyLock::new(|| {
     format!(
-        "{}\n{}\n{}\n{}\n{}",
+        "{}\n{}\n{}\n{}\n{}\n{}",
         include_str!("rt/rt_core.wgsl"),
+        include_str!("rt/veg_tlas.wgsl"),
         include_str!("shaders/lights.wgsl"),
         include_str!("shaders/area_lights.wgsl"),
         include_str!("shaders/ies.wgsl"),

@@ -12,6 +12,14 @@ struct DdgiRayHit {
     dir_pad: vec4<f32>,
 };
 
+struct DdgiVegHit {
+    hit: bool,
+    t: f32,
+    normal: vec3<f32>,
+    albedo: vec3<f32>,
+    transmission: f32,
+};
+
 struct DdgiFrame {
     grid_origin: vec4<f32>,
     grid_spacing: vec4<f32>,
@@ -238,6 +246,25 @@ fn sample_prev_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, view: vec3<f32>) ->
     return sum_irr / sum_w;
 }
 
+// Difusa de dupla face com a transmissão da folha, sol com sombra e o mesmo multirrebote das superfícies.
+fn ddgi_veg_radiance(p: vec3<f32>, dir: vec3<f32>, veg: DdgiVegHit) -> vec3<f32> {
+    let n = select(veg.normal, -veg.normal, dot(dir, veg.normal) > 0.0);
+    var rad = vec3<f32>(0.0);
+    let sun = normalize(ddgi.sun_dir.xyz);
+    let n_dot_sun = dot(n, sun);
+    let weight = select(-n_dot_sun * veg.transmission, n_dot_sun * (1.0 - veg.transmission), n_dot_sun > 0.0);
+    if (sun.z > 0.0 && weight > 0.0) {
+        let origin = p + n * select(-0.004, 0.004, n_dot_sun > 0.0);
+        if (traverse(origin, sun, 1e-4, DDGI_MAX_DIST, true).hit.prim == MISS && !ddgi_veg_any(origin, sun, DDGI_MAX_DIST)) {
+            rad = veg.albedo * ddgi.sun_color.rgb * weight;
+        }
+    }
+    let bounce = veg.albedo * sample_prev_ddgi(p, n, -dir) * ddgi.params.y;
+    let lum = 0.2126 * bounce.r + 0.7152 * bounce.g + 0.0722 * bounce.b;
+    rad = rad + mix(vec3<f32>(lum), bounce, 0.82);
+    return ddgi_clamp_radiance(rad, ddgi.params.z);
+}
+
 @compute @workgroup_size(64, 1, 1)
 fn cs_ddgi_trace(@builtin(global_invocation_id) gid: vec3<u32>) {
     let idx = gid.x;
@@ -277,6 +304,23 @@ fn cs_ddgi_trace(@builtin(global_invocation_id) gid: vec3<u32>) {
         }
     }
 
+    var back_face = false;
+    if (hit_tri) {
+        let s = tri_surfaces[tr.hit.prim];
+        back_face = s.emissive_flags.w <= 0.5 && dot(dir, s.normal_pad.xyz) > 0.0;
+    }
+    if (!back_face) {
+        let veg = ddgi_veg_closest(probe_pos, dir, hit_dist);
+        if (veg.hit) {
+            // Só a radiância muda. Distância e alfa continuam os da geometria fixa: o teste de visibilidade das
+            // sondas e a fração de céu (que protege interiores) não devem tratar folhas como paredes.
+            let rad = ddgi_veg_radiance(probe_pos + dir * veg.t, dir, veg);
+            let flag_dist = select(hit_dist, DDGI_MAX_DIST, !hit_tri && !hit_ground);
+            ray_hits[idx] = DdgiRayHit(vec4<f32>(rad, flag_dist), vec4<f32>(dir, 1.0));
+            return;
+        }
+    }
+
     if (!hit_tri && !hit_ground) {
         let sky_rad = ddgi_clamp_radiance(ddgi_sky_miss(dir), ddgi.params.z);
         ray_hits[idx] = DdgiRayHit(vec4<f32>(sky_rad, DDGI_MAX_DIST), vec4<f32>(dir, 1.0));
@@ -312,7 +356,7 @@ fn cs_ddgi_trace(@builtin(global_invocation_id) gid: vec3<u32>) {
     let n_dot_sun = dot(n_hit, sun);
     if (sun.z > 0.0 && n_dot_sun > 0.0) {
         let sun_tr = traverse(p_shadow, sun, 1e-4, DDGI_MAX_DIST, true);
-        if (sun_tr.hit.prim == MISS) {
+        if (sun_tr.hit.prim == MISS && !ddgi_veg_any(p_shadow, sun, DDGI_MAX_DIST)) {
             rad = rad + diffuse * ddgi.sun_color.rgb * n_dot_sun;
         }
     }

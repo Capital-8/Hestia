@@ -3120,6 +3120,7 @@ impl FrameGraph {
                     &DdgiTraceInputs {
                         bvh: &rt_scene.bvh,
                         tri_surfaces,
+                        tlas: self.tlas.as_ref(),
                         lights: &self.lights,
                     },
                 );
@@ -3215,6 +3216,7 @@ impl FrameGraph {
                     &DdgiTraceInputs {
                         bvh: &rt_scene.bvh,
                         tri_surfaces,
+                        tlas: self.tlas.as_ref(),
                         lights: &self.lights,
                     },
                 );
@@ -5872,6 +5874,7 @@ impl FrameGraph {
                         &DdgiTraceInputs {
                             bvh: &rt_scene.bvh,
                             tri_surfaces,
+                            tlas: self.tlas.as_ref(),
                             lights: &self.lights,
                         },
                     );
