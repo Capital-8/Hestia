@@ -16,6 +16,40 @@ Hestia gera o código sozinho, só em loopback, e mostra a configuração JSON p
 guardada somente na sessão da aba e volta sozinha ao recarregar sem parear de novo; o botão **Desligar** encerra a
 conexão e apaga o código. O código nunca vai para log nem para arquivo do projeto.
 
+O campo `command` da configuração depende de onde o app roda:
+
+- **App instalado:** o comando é o **caminho absoluto real** do executável único `hestia-mcp` empacotado ao lado do
+  executável do app (`bundle.externalBin`), resolvido pelo comando `assistente_caminho_mcp`; `args` fica vazio. O
+  executável roda sem o repositório e sem runtime JavaScript instalado na máquina do usuário.
+- **Navegador/desenvolvimento:** o comando é `node`, com
+  `args: ["node_modules/vite-node/vite-node.mjs", "tools/hestia-mcp/src/main.ts"]`, que sobe a ponte a partir da raiz
+  do repositório.
+
+## Executável único (app instalado)
+
+A ponte é empacotada como um executável único e entra no Tauri pelo mesmo mecanismo `externalBin` do renderizador
+(`desktop/src-tauri/tauri.conf.json`: `bundle.externalBin` inclui `binaries/hestia-mcp`, e
+`build.beforeBuildCommand` roda o script de build antes do empacotamento):
+
+```sh
+node scripts/dev/build-mcp-sidecar.mjs          # compila e copia para desktop/src-tauri/binaries/hestia-mcp-<triple>
+node scripts/dev/build-mcp-sidecar.mjs --check  # só verifica (exit 1 se faltar)
+./scripts/dev/build-mcp-sidecar.sh --check      # mesmo atalho em shell (Linux/macOS)
+TARGET_TRIPLE=x86_64-unknown-linux-gnu node scripts/dev/build-mcp-sidecar.mjs
+```
+
+O script é multiplataforma (Linux, Windows e macOS): junta as fontes e as dependências num único JavaScript, gera o
+executável para o alvo do host com o mecanismo de executável único do runtime (requer runtime 26 ou mais novo, com
+`--build-sea`) e grava o sufixo de alvo que o Tauri espera (`.exe` no Windows). No macOS universal, informe
+`HESTIA_MCP_NODE_ARM64` e `HESTIA_MCP_NODE_X64` para montar o binário universal; sem eles, gera o do host. O binário
+fica em `desktop/src-tauri/binaries/` e **não** entra no git (`desktop/src-tauri/binaries/hestia-mcp-*` no
+`.gitignore`); intermediários ficam no cache do usuário (`HESTIA_MCP_CACHE_DIR` sobrescreve). Em testes/diagnóstico,
+`HESTIA_MCP_BIN` aponta outro executável para o app, como `HESTIA_RENDERER_BIN` faz com o renderizador.
+
+No build do app (`cd desktop && npx tauri build`), o `beforeBuildCommand` executa o script antes de o Tauri copiar os
+`externalBin`. Para gerar/verificar o executável sem empacotar, rode `node scripts/dev/build-mcp-sidecar.mjs` ou
+`node scripts/dev/build-mcp-sidecar.mjs --check`.
+
 ## Rodar
 
 ```sh
@@ -287,7 +321,8 @@ provedor cancelando a stream, erro HTTP sem vazar a chave, truncamento do histó
 um cliente `net` (handshake/aceite, pareamento certo/errado/ausente, Host/Origin, uma conexão por vez, pedido e
 resposta por `id`, ping/pong/close, payload grande e `WsTransport` contra um app fake com `session.info`,
 `schema.list`, `apply` e erro propagado). `tests/mcp/transports.test.ts` mantém o portão do servidor e a fumaça por
-stdio.
+stdio. `tests/mcp/assistente-config.test.ts` sobe **exatamente** o `command` + `args` gerados pela configuração do app
+e confere `initialize`/`tools/list`, além de garantir que o código de pareamento não aparece em stdout nem stderr.
 
 ## Arquivos
 

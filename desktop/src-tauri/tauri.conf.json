@@ -4,6 +4,7 @@
   "version": "0.2.9",
   "identifier": "com.hestiabim.app",
   "build": {
+    "beforeBuildCommand": "node ../scripts/dev/build-mcp-sidecar.mjs",
     "frontendDist": "../../apps/web/dist"
   },
   "app": {
@@ -36,7 +37,8 @@
     ],
     "createUpdaterArtifacts": true,
     "externalBin": [
-      "binaries/hestia-renderer"
+      "binaries/hestia-renderer",
+      "binaries/hestia-mcp"
     ],
     "resources": [
       "resources/oidn/*",

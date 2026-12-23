@@ -35,6 +35,8 @@ export const PT_IA_CONFIG_031 = {
   ia_assistente_config_aria: 'Configuração do assistente para copiar',
   ia_assistente_erro_local: 'A conexão com o assistente só funciona nesta máquina (loopback).',
   ia_assistente_erro_gerar: 'Não foi possível gerar o código de conexão.',
+  ia_assistente_erro_executavel:
+    'Executável da ponte não encontrado no app instalado. Reinstale o Hestia ou rode o build do app.',
 } as const;
 
 type Chave = keyof typeof PT_IA_CONFIG_031;
@@ -75,6 +77,7 @@ export const EN_IA_CONFIG_031: Record<Chave, string> = {
   ia_assistente_config_aria: 'Assistant setup to copy',
   ia_assistente_erro_local: 'The assistant connection only works on this machine (loopback).',
   ia_assistente_erro_gerar: 'Could not generate the connection code.',
+  ia_assistente_erro_executavel: 'Bridge executable not found in the installed app. Reinstall Hestia or build the app.',
 };
 
 export const ES_IA_CONFIG_031: Record<Chave, string> = {
@@ -113,6 +116,8 @@ export const ES_IA_CONFIG_031: Record<Chave, string> = {
   ia_assistente_config_aria: 'Configuración del asistente para copiar',
   ia_assistente_erro_local: 'La conexión con el asistente solo funciona en esta máquina (loopback).',
   ia_assistente_erro_gerar: 'No fue posible generar el código de conexión.',
+  ia_assistente_erro_executavel:
+    'No se encontró el ejecutable del puente en la aplicación instalada. Reinstala Hestia o compila la aplicación.',
 };
 
 export const DE_IA_CONFIG_031: Record<Chave, string> = {
@@ -151,6 +156,8 @@ export const DE_IA_CONFIG_031: Record<Chave, string> = {
   ia_assistente_config_aria: 'Assistenten-Konfiguration zum Kopieren',
   ia_assistente_erro_local: 'Die Assistenten-Verbindung funktioniert nur auf diesem Rechner (Loopback).',
   ia_assistente_erro_gerar: 'Der Verbindungscode konnte nicht erzeugt werden.',
+  ia_assistente_erro_executavel:
+    'Die Brücken-Anwendung wurde in der installierten App nicht gefunden. Installiere Hestia neu oder erstelle die App.',
 };
 
 export const FR_IA_CONFIG_031: Record<Chave, string> = {
@@ -189,6 +196,8 @@ export const FR_IA_CONFIG_031: Record<Chave, string> = {
   ia_assistente_config_aria: 'Configuration de l’assistant à copier',
   ia_assistente_erro_local: 'La connexion à l’assistant ne fonctionne que sur cette machine (loopback).',
   ia_assistente_erro_gerar: 'Impossible de générer le code de connexion.',
+  ia_assistente_erro_executavel:
+    'L’exécutable du pont est introuvable dans l’application installée. Réinstallez Hestia ou reconstruisez l’application.',
 };
 
 export const IT_IA_CONFIG_031: Record<Chave, string> = {
@@ -227,6 +236,8 @@ export const IT_IA_CONFIG_031: Record<Chave, string> = {
   ia_assistente_config_aria: 'Configurazione dell’assistente da copiare',
   ia_assistente_erro_local: 'La connessione all’assistente funziona solo su questa macchina (loopback).',
   ia_assistente_erro_gerar: 'Impossibile generare il codice di connessione.',
+  ia_assistente_erro_executavel:
+    'Eseguibile del ponte non trovato nell’app installata. Reinstalla Hestia o ricompila l’app.',
 };
 
 export const PL_IA_CONFIG_031: Record<Chave, string> = {
@@ -265,4 +276,6 @@ export const PL_IA_CONFIG_031: Record<Chave, string> = {
   ia_assistente_config_aria: 'Konfiguracja asystenta do skopiowania',
   ia_assistente_erro_local: 'Połączenie z asystentem działa tylko na tej maszynie (loopback).',
   ia_assistente_erro_gerar: 'Nie udało się wygenerować kodu połączenia.',
+  ia_assistente_erro_executavel:
+    'Nie znaleziono pliku wykonywalnego mostu w zainstalowanej aplikacji. Zainstaluj ponownie Hestia lub zbuduj aplikację.',
 };

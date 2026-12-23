@@ -9,6 +9,8 @@ use tauri_plugin_updater::UpdaterExt;
 
 mod biblioteca;
 mod collab;
+// Ponte MCP externa: caminho absoluto do executável único empacotado como externalBin.
+mod assistente;
 // F1.8: sidecar `hestia-renderer` (spawn sob demanda, token, prévia).
 mod render;
 // 0.2.8: renderizacao externa com Blender Cycles em segundo plano a partir de .glb.
@@ -138,6 +140,7 @@ pub fn run() {
             verificar_atualizacao,
             instalar_atualizacao,
             abrir_url_externa,
+            assistente::assistente_caminho_mcp,
             biblioteca::biblioteca_escolher_raiz,
             biblioteca::biblioteca_escolher_destino,
             biblioteca::biblioteca_renomear,
