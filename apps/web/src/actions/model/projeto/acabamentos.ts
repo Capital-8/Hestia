@@ -134,13 +134,46 @@ function corDaParede(t: Trecho, lado: 0 | 1, c: Comodo, moveis: readonly Movel[]
   return null;
 }
 
-const DESTAQUE = 'mat_freijo';
+/** Aparência da casa vista de fora: cor do corpo, material do pano de entrada e telha. */
+export interface EstiloDaFachada {
+  readonly corpo: string;
+  readonly destaque: string;
+  readonly telhado: string;
+}
+
+const ESTILOS: readonly EstiloDaFachada[] = [
+  { corpo: 'mat_branco_gelo', destaque: 'mat_freijo', telhado: 'rt_ceramica' },
+  { corpo: 'mat_areia', destaque: 'mat_pedra_fachada', telhado: 'rt_ceramica' },
+  { corpo: 'mat_branco_gelo', destaque: 'mat_cinza_chumbo', telhado: 'rt_metalica' },
+  { corpo: 'mat_cinza_claro', destaque: 'mat_tijolo_aparente', telhado: 'rt_ceramica' },
+  { corpo: 'mat_areia', destaque: 'mat_azul_petroleo', telhado: 'rt_metalica' },
+  { corpo: 'mat_branco_gelo', destaque: 'mat_terracota', telhado: 'rt_ceramica' },
+];
+
+/** Estilo tirado da própria planta: a mesma casa sai sempre igual, casas diferentes variam. */
+export function estiloDaFachada(comodos: readonly Comodo[]): EstiloDaFachada {
+  let h = 0;
+  for (const c of comodos) for (const r of c.rets) h = (h * 31 + Math.round((r.x1 - r.x0) * 20) * 7 + Math.round((r.y1 - r.y0) * 20) + c.chave.length) % 100_003;
+  return ESTILOS[h % ESTILOS.length]!;
+}
+
+/** Faces de fora das paredes externas na cor do corpo da casa. */
+export function pintarFachada(sim: Project, commands: Command[], comodos: readonly Comodo[], geometria: GeometriaPavimento, paredePorTrecho: ReadonlyMap<string, string>, corpo: string): void {
+  const usoDe = new Map<string, UsoAmbiente>(comodos.map((c) => [c.chave, c.uso]));
+  for (const t of geometria.trechos) {
+    const paredeId = paredePorTrecho.get(t.chave);
+    if (t.tipo !== 'externa' || !paredeId) continue;
+    const fora = ([0, 1] as const).find((k) => t.entre[k] === 'exterior' || ehAberto(usoDe.get(t.entre[k]) ?? 'sala'));
+    if (fora !== undefined) pintar(sim, commands, paredeId, t, fora, corpo);
+  }
+}
 
 /** Fachada da entrada: o pano da porta, na largura do cômodo de chegada e nos dois pavimentos, em madeira. */
 export function destacarEntrada(
   sim: Project,
   commands: Command[],
   pavimentos: readonly { geometria: GeometriaPavimento; comodos: readonly Comodo[]; paredePorTrecho: ReadonlyMap<string, string> }[],
+  destaque: string,
 ): void {
   const terreo = pavimentos[0];
   if (!terreo) return;
@@ -166,7 +199,7 @@ export function destacarEntrada(
       const paredeId = pav.paredePorTrecho.get(t.chave);
       if (!paredeId || meio < inicio || meio > fim) continue;
       const fora = ([0, 1] as const).find((k) => t.entre[k] === 'exterior' || ehAberto(usoDe.get(t.entre[k]) ?? 'sala'));
-      if (fora !== undefined) pintar(sim, commands, paredeId, t, fora, DESTAQUE);
+      if (fora !== undefined) pintar(sim, commands, paredeId, t, fora, destaque);
     }
   }
 }

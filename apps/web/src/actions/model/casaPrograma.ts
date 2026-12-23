@@ -5,12 +5,12 @@
  */
 
 import { ActionError, type ActionContext, type ActionDef, type ActionResult, type JsonValue, type ParamSchema } from '@hestia/action-api';
-import { applyCommand, beamTypeMap, floorTypeThickness, makeBeam, type Command, type Project, type RoofShape, type Vec2 } from '@hestia/model';
+import { applyCommand, beamTypeMap, columnTypeMap, floorTypeThickness, makeBeam, type Command, type Project, type RoofShape, type Vec2 } from '@hestia/model';
 import { PONTO_SCHEMA, afirmarSemErrosNovos, booleano, lerProjeto, nivelDe, numeroOpcional, texto, tipoDe } from './common.ts';
 import { anexarTelhado, tipoParedeSegura, type TiposConstrucao } from './plantaMaterializar.ts';
-import { destacarEntrada, pintarAmbientes, pintarPontas, pisosPorUso } from './projeto/acabamentos.ts';
+import { destacarEntrada, estiloDaFachada, pintarAmbientes, pintarFachada, pintarPontas, pisosPorUso } from './projeto/acabamentos.ts';
 import type { GeometriaPavimento } from './projeto/geometria.ts';
-import { materializarPlano } from './projeto/materializar.ts';
+import { apoiarVaos, materializarPlano } from './projeto/materializar.ts';
 import { materializarMoveis } from './projeto/mobilia/materializar.ts';
 import { CAMPOS_PROGRAMA, PROGRAMA_EMBRULHADO, escolherSolucao, implantar, semEmbrulho } from './projeto/programa.ts';
 import { contagens, linhasDeAmbientes, resumoDaCasa } from './projeto/resultado.ts';
@@ -97,14 +97,16 @@ function criarCasa(ctx: Parameters<ActionDef['run']>[0], params: Readonly<Record
   const moveis = escolha.solucao.moveis?.[0] ?? [];
   pintarAmbientes(sim, commands, pavimento, geometrias[0]!, mat.paredePorTrecho, moveis);
   pintarPontas(sim, commands, geometrias[0]!, mat.paredePorTrecho);
-  destacarEntrada(sim, commands, [{ geometria: geometrias[0]!, comodos: pavimento.comodos, paredePorTrecho: mat.paredePorTrecho }]);
+  const estilo = estiloDaFachada(pavimento.comodos);
+  pintarFachada(sim, commands, pavimento.comodos, geometrias[0]!, mat.paredePorTrecho, estilo.corpo);
+  destacarEntrada(sim, commands, [{ geometria: geometrias[0]!, comodos: pavimento.comodos, paredePorTrecho: mat.paredePorTrecho }], estilo.destaque);
 
-  const telhado = telhadoDe(p, params, mat.contorno.length);
+  const telhado = telhadoDe(p, { ...(p.roofTypes[estilo.telhado] ? { telhadoTipoId: estilo.telhado } : {}), ...params }, mat.contorno.length);
   const telhadoId = telhado
     ? anexarTelhado(ctx, sim, commands, nivel, altura, mat.contorno, mat.paredes, telhado.tipoId, telhado.forma)
     : null;
 
-  if (telhadoId) vigasDasAreasAbertas(ctx, sim, commands, nivel.id, altura, geometrias[0]!, escolha.desloca);
+  if (telhadoId) vigasDasAreasAbertas(ctx, sim, commands, { levelId: nivel.id, altura, pilares: mat.pilares }, geometrias[0]!, escolha.desloca);
 
   const mobilia = booleano(params.mobiliar, 'mobiliar', false) ? materializarMoveis(ctx, sim, commands, nivel.id, moveis, escolha.desloca, floorTypeThickness(sim.floorTypes[tipos.pisoTipoId]!)) : null;
 
@@ -131,7 +133,9 @@ function criarCasa(ctx: Parameters<ActionDef['run']>[0], params: Readonly<Record
 }
 
 /** Viga na beirada livre da varanda e da garagem: o telhado passa acima dos pilares e eles ficariam soltos. */
-function vigasDasAreasAbertas(ctx: ActionContext, sim: Project, commands: Command[], levelId: string, altura: number, geometria: GeometriaPavimento, desloca: Vec2): void {
+function vigasDasAreasAbertas(ctx: ActionContext, sim: Project, commands: Command[], apoio: { levelId: string; altura: number; pilares: string[] }, geometria: GeometriaPavimento, desloca: Vec2): void {
+  const { levelId, altura } = apoio;
+  const vigas: string[] = [];
   const tipo = beamTypeMap(sim)['bt_conc_15x40'] ?? Object.values(beamTypeMap(sim))[0];
   if (!tipo) return;
   for (const t of geometria.trechos) {
@@ -141,7 +145,10 @@ function vigasDasAreasAbertas(ctx: ActionContext, sim: Project, commands: Comman
     const viga = makeBeam({ id: ctx.newId('b'), typeId: tipo.id, levelId, a: a!, b: b!, zOffset: r4(altura + 0.15) });
     applyCommand(sim, { type: 'addBeam', beam: viga });
     commands.push({ type: 'addBeam', beam: viga });
+    vigas.push(viga.id);
   }
+  const tipoPilar = columnTypeMap(sim)['ct_conc_30x30'] ?? Object.values(columnTypeMap(sim))[0];
+  if (tipoPilar) apoiarVaos(ctx, sim, commands, vigas, apoio, tipoPilar.id);
 }
 
 /** Ação de alto nível para criar uma casa completa a partir de um programa arquitetônico. */

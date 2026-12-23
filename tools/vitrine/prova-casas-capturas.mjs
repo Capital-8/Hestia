@@ -318,6 +318,8 @@ try {
       console.log('PNG', f);
     };
 
+    // Botões de navegação são da tela, não do desenho.
+    await page.addStyleTag({ content: '.navbar { display: none !important; }' });
     // Plantas numa janela maior: o lote em volta não pode deixar a casa ilegível.
     await page.setViewportSize({ width: 2600, height: 2600 });
     // Volta para a planta: a casa anterior pode ter ficado na vista 3D.
@@ -330,6 +332,11 @@ try {
         (await import('/src/editor/viewTabActions.ts')).activateView({ kind: 'plan', levelId: lid });
       }, lv.id);
       await page.waitForTimeout(2500);
+      // Luminária é assunto da planta de forro: na planta baixa vira um quadrado solto em cima do móvel.
+      await page.evaluate(async () => {
+        const luzes = Object.values(window.__hestia.editor.project.elements).filter((e) => e.kind === 'component' && e.familyId.startsWith('fam_luz')).map((e) => e.id);
+        (await import('/src/editor/viewVisibility.ts')).hideInView(luzes);
+      });
       await page.evaluate(() => window.__hestia.editor.zoomExtents());
       await page.waitForTimeout(2500);
       const f = path.join(pasta, `${id}-planta-${sufixo}.png`);

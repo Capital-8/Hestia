@@ -40,7 +40,7 @@ import { planejarSobrado, type FormatoEscadaSobrado } from './layoutSobrado.ts';
 import { montarPlanoEscadaSobrado, type PlanoEscadaSobrado } from './layoutSobradoAux.ts';
 import { anexarTelhado, materializarPavimento, tipoParedeSegura } from './plantaMaterializar.ts';
 import type { Trecho } from './projeto/geometria.ts';
-import { destacarEntrada, pintarAmbientes, pintarPontas, pisosPorUso } from './projeto/acabamentos.ts';
+import { destacarEntrada, estiloDaFachada, pintarAmbientes, pintarFachada, pintarPontas, pisosPorUso } from './projeto/acabamentos.ts';
 import { contornoDe, espessuraDaLaje, materializarPlano, vigasDeTransicao } from './projeto/materializar.ts';
 import { materializarMoveis } from './projeto/mobilia/materializar.ts';
 import { CAMPOS_PROGRAMA, PROGRAMA_EMBRULHADO, comprimentoEscadaU, escolherSolucao, implantar, semEmbrulho } from './projeto/programa.ts';
@@ -263,10 +263,13 @@ function criarSobradoGerado(ctx: Parameters<ActionDef['run']>[0], params: Readon
     pintarAmbientes(sim, commands, q.pavimento, q.geometria, q.criado.paredePorTrecho, moveis[i]!);
     pintarPontas(sim, commands, q.geometria, q.criado.paredePorTrecho);
   });
+  const estilo = estiloDaFachada([...baixo.comodos, ...alto.comodos]);
+  for (const q of pavimentos) pintarFachada(sim, commands, q.pavimento.comodos, q.geometria, q.criado.paredePorTrecho, estilo.corpo);
   destacarEntrada(
     sim,
     commands,
     pavimentos.map((q) => ({ geometria: q.geometria, comodos: q.pavimento.comodos, paredePorTrecho: q.criado.paredePorTrecho })),
+    estilo.destaque,
   );
 
   const vao = planta.escada!.vao;
@@ -302,7 +305,7 @@ function criarSobradoGerado(ctx: Parameters<ActionDef['run']>[0], params: Readon
 
   // O telhado cobre só o pavimento de cima; garagem e varanda que passam dele ficam sob a própria laje.
   const contornoAlto = contornoDe(retsAlto, wallThicknessOf(sim.wallTypes[tipos.extWallTypeId]!) / 2, escolha.desloca);
-  const telhado = telhadoDe(sim, params, contornoAlto.length);
+  const telhado = telhadoDe(sim, { ...(sim.roofTypes[estilo.telhado] ? { telhadoTipoId: estilo.telhado } : {}), ...params }, contornoAlto.length);
   const telhadoId = telhado
     ? anexarTelhado(ctx, sim, commands, superior, altura, contornoAlto, resSup.paredes, telhado.tipoId, telhado.forma)
     : null;

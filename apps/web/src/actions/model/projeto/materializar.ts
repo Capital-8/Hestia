@@ -35,6 +35,7 @@ import { applyCommand, semFechamento } from '../common.ts';
 import { escolherTipoAbertura, type TiposConstrucao } from '../plantaMaterializar.ts';
 import { noMiolo, vigasDeTransicaoAbstratas } from './gerar.ts';
 import { comprimento, ehAberto, type GeometriaPavimento, type PortaNoTrecho } from './geometria.ts';
+import { pilaresNoVao } from './vaos.ts';
 import { r4, subtrair, type Comodo, type PavimentoPlano, type Ret } from './tipos.ts';
 
 export interface OpcoesMaterializar {
@@ -420,5 +421,31 @@ export function vigasDeTransicao(
     aplicar({ type: 'addColumn', column: coluna });
     baixo.pilares.push(coluna.id);
   }
+  if (tipoPilar) apoiarVaos(ctx, sim, commands, vigas, baixo, tipoPilar.id);
   return vigas;
+}
+
+/** Pilares intermediários sob as vigas cujo vão passaria do limite. */
+export function apoiarVaos(
+  ctx: ActionContext,
+  sim: Project,
+  commands: Command[],
+  vigas: readonly string[],
+  apoio: { levelId: string; altura: number; pilares: string[] },
+  tipoPilarId: string,
+): void {
+  const paredes = Object.values(sim.elements).filter((e): e is Wall => e.kind === 'wall' && e.levelId === apoio.levelId);
+  const pontos = Object.values(sim.elements).flatMap((e) => (e.kind === 'column' && e.levelId === apoio.levelId ? [e.at] : []));
+  for (const id of vigas) {
+    const viga = sim.elements[id];
+    if (viga?.kind !== 'beam') continue;
+    for (const at of pilaresNoVao(viga, paredes, pontos)) {
+      const column = makeColumn({ id: ctx.newId('col'), typeId: tipoPilarId, levelId: apoio.levelId, at: { x: r4(at.x), y: r4(at.y) }, height: apoio.altura });
+      const cmd: Command = { type: 'addColumn', column };
+      applyCommand(sim, cmd);
+      commands.push(cmd);
+      pontos.push(column.at);
+      apoio.pilares.push(column.id);
+    }
+  }
 }

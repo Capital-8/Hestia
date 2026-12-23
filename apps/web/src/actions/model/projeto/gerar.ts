@@ -6,6 +6,7 @@
 
 import { notaArquitetonica, TETO_REPROVADO, type ModeloNota, type NotaArquitetonica, type PedidoNota } from '@hestia/model';
 import { caixaDe, geometriaDe, type GeometriaPavimento, type PortaNoTrecho, type Trecho } from './geometria.ts';
+import { pesoDasExigenciasDeParede } from './exigencias.ts';
 import { comporJanelas, panosCegos, type JanelaPosta } from './janelas.ts';
 import { banhosNaFrente, defeitosDaPlanta, dentes, pesoDoBanhoNaFrente, pesoDosDefeitos, type Defeito } from './medidas.ts';
 import { mobiliarPlanta, type PlantaMobiliada } from './mobilia/index.ts';
@@ -439,6 +440,7 @@ export function avaliar(planta: Planta, p: Programa, pedido: PedidoNota): Soluca
   if (p.larguraFixa) criterio -= (p.larguraMax - largura) * 0.3;
   // Os defeitos que só dependem das paredes já pesam aqui, para as finalistas não virem todas com eles.
   criterio -= banhosNaFrente(planta, geometrias).reduce((s, c) => s + pesoDoBanhoNaFrente(c), 0) + Math.min(1.5, dentes(planta) * 0.45);
+  criterio -= pesoDasExigenciasDeParede(planta);
   return { planta, geometrias, nota, largura, profundidade, areaConstruida, criterio };
 }
 
@@ -475,7 +477,7 @@ export function finalizar(s: Solucao, p: Programa, pedido: PedidoNota): Solucao 
   const pronta = { ...s, geometrias, nota, moveis: mobilia.moveis, faltas: mobilia.faltas };
   const defeitos = defeitosDaPlanta(pronta, p);
   // Banho na frente e dente já foram descontados na primeira passada.
-  const novos = defeitos.filter((d) => d.regra !== 'banho.na_frente' && d.regra !== 'volume.dente');
+  const novos = defeitos.filter((d) => !['banho.na_frente', 'volume.dente', 'circulacao.teto', 'suite.banho_menor'].includes(d.regra));
   return { ...pronta, defeitos, criterio: criterio - pesoDosDefeitos(novos) };
 }
 

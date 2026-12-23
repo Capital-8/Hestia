@@ -5,6 +5,7 @@
  */
 
 import { comprimento, regraJanela, JANELAS_BANHO, JANELAS_MENOR, JANELAS_QUARTO, JANELAS_SALA, type GeometriaPavimento, type JanelaNoTrecho, type TipoJanela, type Trecho } from './geometria.ts';
+import { tapaJanela } from './mobilia/alturas.ts';
 import { caixaDoMovel, cruza, type Movel } from './mobilia/espaco.ts';
 import { areaComodo, r4, type Comodo, type PavimentoPlano, type Ret } from './tipos.ts';
 
@@ -41,7 +42,8 @@ export function comporJanelas(pav: PavimentoPlano, g: Pick<GeometriaPavimento, '
   const usoDe = new Map(pav.comodos.map((c) => [c.chave, c.uso] as const));
   const fechados = pav.comodos.filter((c) => c.uso !== 'varanda' && c.uso !== 'garagem');
   const rua = Math.min(...fechados.flatMap((c) => c.rets.map((r) => r.y0)));
-  const cegos = moveis.filter((m) => m.cega).map((m) => ({ m, r: caixaDoMovel(m) }));
+    // Móvel dos dois lados da parede: o da varanda também fica na frente do vidro.
+  const cegos = moveis.filter(tapaJanela).map((m) => ({ m, r: caixaDoMovel(m) }));
   const paredes: Parede[] = [];
   for (const t of g.trechos) {
     if (t.tipo !== 'externa') continue;
@@ -54,16 +56,20 @@ export function comporJanelas(pav: PavimentoPlano, g: Pick<GeometriaPavimento, '
       if (fora < 0) continue;
       const L = comprimento(t);
       const origem = h ? t.a.x : t.a.y;
-      const faixa: Ret = h ? { x0: t.a.x, x1: t.b.x, y0: t.a.y - 0.25, y1: t.a.y + 0.25 } : { y0: t.a.y, y1: t.b.y, x0: t.a.x - 0.25, x1: t.a.x + 0.25 };
+      const faixa: Ret = h ? { x0: t.a.x, x1: t.b.x, y0: t.a.y - 0.36, y1: t.a.y + 0.36 } : { y0: t.a.y, y1: t.b.y, x0: t.a.x - 0.36, x1: t.a.x + 0.36 };
+      // Parede curta de serviço tem de caber a porta e a janela: cantos e folgas mínimos.
+      const apertada = c.uso === 'servico';
+      const canto = apertada ? 0.12 : CANTO;
+      const junto = apertada ? 0.08 : JUNTO_DE_VAO;
       const cortes: [number, number][] = [
-        ...g.portas.filter((p) => p.trecho === t).map((p): [number, number] => [p.posicao - p.largura / 2 - JUNTO_DE_VAO, p.posicao + p.largura / 2 + JUNTO_DE_VAO]),
-        ...cegos.filter(({ m, r }) => m.ambiente === c.chave && cruza(r, faixa)).map(({ r }): [number, number] => (h ? [r.x0 - origem - 0.04, r.x1 - origem + 0.04] : [r.y0 - origem - 0.04, r.y1 - origem + 0.04])),
+        ...g.portas.filter((p) => p.trecho === t).map((p): [number, number] => [p.posicao - p.largura / 2 - junto, p.posicao + p.largura / 2 + junto]),
+        ...cegos.filter(({ r }) => cruza(r, faixa)).map(({ r }): [number, number] => (h ? [r.x0 - origem - 0.04, r.x1 - origem + 0.04] : [r.y0 - origem - 0.04, r.y1 - origem + 0.04])),
         // Escada encostada na parede: os degraus cruzariam o vão.
         ...(vaoEscada && cruza(vaoEscada, faixa, 0.02) ? [(h ? [vaoEscada.x0 - origem - 0.1, vaoEscada.x1 - origem + 0.1] : [vaoEscada.y0 - origem - 0.1, vaoEscada.y1 - origem + 0.1]) as [number, number]] : []),
       ].sort((a, b) => a[0] - b[0]);
       const livres: [number, number][] = [];
-      let cursor = CANTO;
-      for (const [a, b] of [...cortes, [L - CANTO, L] as [number, number]]) {
+      let cursor = canto;
+      for (const [a, b] of [...cortes, [L - canto, L] as [number, number]]) {
         if (a - cursor >= 0.6) livres.push([cursor, a]);
         cursor = Math.max(cursor, b);
       }
@@ -116,6 +122,8 @@ export function comporJanelas(pav: PavimentoPlano, g: Pick<GeometriaPavimento, '
         .filter((v) => v.cabe >= (n === 0 ? 0.6 : 1.2))
         .sort(
           (x, y) =>
+            // O lavabo na frente abre para a rua, mesmo que seja pela varanda: é o vão da fachada de entrada.
+            (c.uso === 'lavabo' ? Number(y.w.daRua || y.w.fora === 1) - Number(x.w.daRua || x.w.fora === 1) : 0) ||
             x.w.fora - y.w.fora ||
             (n === 0 && (COMPRIDAS.has(c.uso) || c.uso === 'quarto' || c.uso === 'escritorio') ? Number(y.w.daRua && y.cabe >= 1.2) - Number(x.w.daRua && x.cabe >= 1.2) : 0) ||
             // Banheiro que ficou na frente abre para a rua: a fachada não fica com um pano cego.
@@ -156,7 +164,7 @@ export function comporJanelas(pav: PavimentoPlano, g: Pick<GeometriaPavimento, '
         panos.push([cursor, v.s - v.l / 2]);
         cursor = v.s + v.l / 2;
       }
-      const limite = ws.some((w) => w.h && (w.daRua || w.fora === 1) && COMPRIDAS.has(w.c.uso)) ? PANO_CEGO_DA_SALA : PANO_CEGO;
+      const limite = ws.some((w) => w.h && (w.daRua || (w.fora === 1 && COMPRIDAS.has(w.c.uso)))) ? PANO_CEGO_DA_SALA : PANO_CEGO;
       const pano = panos.filter(([a, b]) => b - a > limite).sort((a, b) => b[1] - b[0] - (a[1] - a[0]));
       let abriu = false;
       for (const [a, b] of pano) {

@@ -111,7 +111,14 @@ function superiorLargo(
     return antes < meio ? 'inicio' : 'fim';
   });
   if (!posF) return null;
-  posF[posF.length - 1]!.u1 = r4(u0 + larguraF);
+  // A sobra da fileira vai para o último cômodo que não seja banheiro: banheiro esticado passa o da suíte.
+  const resto = r4(u0 + larguraF - posF[posF.length - 1]!.u1);
+  const estica = Math.max(0, posF.reduce((ultimo, q, k) => (q.item.tipo === 'banho' ? ultimo : k), -1));
+  posF[estica]!.u1 = r4(posF[estica]!.u1 + resto);
+  for (const q of posF.slice(estica + 1)) {
+    q.u0 = r4(q.u0 + resto);
+    q.u1 = r4(q.u1 + resto);
+  }
 
   let hall: [number, number] = [xs, xd];
   hall = alcancar(alcancar(hall, frente, ca), posF, cb);
@@ -234,7 +241,7 @@ function terreoLargo(p: Programa, o: { xs: number; W: number; ca: number; cb: nu
   if (W - xe > 0.05) return null;
   if (p.quartosTerreo > 0) {
     const itens: Item[] = [
-      { tipo: 'banho', chave: 'banho_t', nome: 'Banheiro Térreo' },
+      { tipo: 'banho', chave: 'banho_t', nome: 'Banheiro Térreo', ...(p.suites > 0 ? { contido: true } : {}) },
       ...Array.from({ length: p.quartosTerreo }, (_, k): Item => ({ tipo: 'quarto', chave: `quarto_t${k + 1}`, nome: p.quartosTerreo === 1 ? 'Quarto Térreo' : `Quarto Térreo ${k + 1}` })),
     ];
     const cFrente = limitarA(ca, 3.2, 3.5);
@@ -465,7 +472,7 @@ export function* sobradoEstreito(p: Programa): Generator<Planta> {
           const x0k = xe;
           const yJ = yChega;
           // Sem lavanderia no programa, a faixa vira despensa quando a cozinha ficaria comprida demais.
-          const profServ = p.lavanderia ? 1.75 : yJ + 3.6 - yCol > 4.6 ? 1.6 : 0;
+          const profServ = p.lavanderia ? 2.1 : yJ + 3.6 - yCol > 4.6 ? 1.6 : 0;
           if (p.lavanderia) inf.add('servico', 'Área de Serviço', 'servico', ret(x0k, yCol, W, yCol + profServ));
           else if (profServ > 0) inf.add('despensa', 'Despensa', 'despensa', ret(x0k, yCol, W, yCol + profServ));
           const yk0 = r4(yCol + profServ);

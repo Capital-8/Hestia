@@ -15,6 +15,8 @@ export interface Item {
   readonly nome: string;
   /** Suíte principal: a maior da casa. */
   readonly mestre?: boolean;
+  /** Banho social de casa com suíte: menor que o da suíte. */
+  readonly contido?: boolean;
 }
 
 /** Largura do corredor de eixo a eixo: 1,20 m livres. */
@@ -51,7 +53,7 @@ export function medidaDe(i: Item, c: number): Medida | null {
   if (i.tipo === 'quarto') return { min: r4(Math.max(3.0, 10.4 / c)), ideal: r4(Math.max(3.24, 11 / c)), max: r4(Math.max(3.5, 13 / c)) };
   if (i.tipo === 'escritorio') return { min: 2.4, ideal: 2.7, max: 3.3 };
   if (!comCloset && c > FUNDO_BANHO_INTEIRO) return null;
-  return { min: 1.7, ideal: 1.85, max: 2.1 };
+  return i.contido ? { min: 1.5, ideal: 1.6, max: 1.65 } : { min: 1.7, ideal: 1.85, max: 2.1 };
 }
 
 /** Reparte `total` entre as peças, das mínimas para as ideais e destas para as máximas; a sobra volta em `resto`. */
@@ -144,7 +146,7 @@ export function construir(m: Montagem, p: Posto, c: number, mapa: Mapa, circulac
   }
   if (item.tipo === 'banho') {
     if (fundoExt > 0) return false;
-    if (c >= FUNDO_COM_CLOSET) {
+    if (c >= FUNDO_COM_CLOSET || (item.contido && c - COMPRIMENTO_BANHO >= 0.65)) {
       // Fileira funda: o banheiro fica na fachada e um recuo do corredor dá a ele uma antecâmara.
       const v = r4(c - COMPRIMENTO_BANHO);
       m.add(item.chave, item.nome, 'banho', mapa(p.u0, p.u1, v, c));
@@ -189,6 +191,6 @@ export function itensDoPrograma(p: Programa): Programado {
     quartos.push({ tipo: suite ? 'suite' : 'quarto', chave: `quarto_${i}`, nome, ...(suite && i === 1 ? { mestre: true } : {}) });
   }
   const sociais = Math.max(p.quartos > p.suites ? 1 : 0, p.banheiros - p.suites);
-  const banhos: Item[] = Array.from({ length: sociais }, (_, k) => ({ tipo: 'banho', chave: `banho_${k + 1}`, nome: sociais === 1 ? 'Banheiro Social' : `Banheiro ${k + 1}` }));
+  const banhos: Item[] = Array.from({ length: sociais }, (_, k) => ({ tipo: 'banho', chave: `banho_${k + 1}`, nome: sociais === 1 ? 'Banheiro Social' : `Banheiro ${k + 1}`, ...(p.suites > 0 ? { contido: true } : {}) }));
   return { quartos, banhos, escritorio: p.escritorio ? { tipo: 'escritorio', chave: 'escritorio', nome: 'Escritório' } : null };
 }

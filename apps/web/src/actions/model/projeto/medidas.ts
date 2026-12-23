@@ -4,6 +4,7 @@
  * por ajuste caso a caso.
  */
 
+import { exigencias } from './exigencias.ts';
 import type { GeometriaPavimento, Trecho } from './geometria.ts';
 import { caixaDoMovel, type Movel } from './mobilia/espaco.ts';
 import { areaComodo, areaRet, type Comodo, type Planta, type Programa, type Ret } from './tipos.ts';
@@ -171,6 +172,7 @@ export function defeitosDaPlanta(s: PlantaMedivel, p: Programa): Defeito[] {
     const sobra = circ - escada - total * 0.12;
     if (sobra > 1) por('circulacao.sobra', Math.min(1, sobra * 0.08), `${circ.toFixed(1)} m² de circulação`);
   }
+  out.push(...exigencias(s));
   return out;
 }
 

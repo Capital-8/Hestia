@@ -18,7 +18,9 @@ const VARANDA = 1.55;
 /** Mínimos dos setores (m). */
 const ESTAR = 3.55;
 const JANTAR = 2.9;
-const SERVICO = 1.7;
+/** Profundidade do serviço: porta de saída e janela na mesma parede. */
+const SERVICO = 2.1;
+const SERVICO_MINIMO = 1.85;
 const COZINHA = 2.7;
 const LAVABO = 1.4;
 
@@ -73,7 +75,7 @@ function colunaDeServico(m: Montagem, p: Programa, w: number, yg: number, D: num
     return true;
   }
   const comFaixa = p.lavanderia || lavabo || fundo > 4.7;
-  const faixa = !comFaixa ? 0 : limitarA(fundo - 3.3, SERVICO, 2.1);
+  const faixa = !comFaixa ? 0 : limitarA(fundo - 3.3, SERVICO, 2.2);
   if (fundo - faixa < COZINHA) return false;
   const y = r4(yg + faixa);
   if (faixa > 0) {
@@ -175,7 +177,7 @@ export function* terreaSemGaragem(p: Programa): Generator<Planta> {
       // Sem fundo para a varanda inteira, ela é um recuo na ponta, diante da porta.
       const recuo = p.varanda && varanda === 0 ? 2.05 : 0;
       for (const Wk of [2.6, 2.9, 3.2]) {
-        const wf = p.lavanderia || p.lavabo ? (Wk < 2.7 ? 1.6 : SERVICO) : 0;
+        const wf = p.lavanderia || p.lavabo ? (Wk < 2.7 ? 1.6 : 1.9) : 0;
         for (const d of divisoes(itens)) {
           if (d.a.length === 0 || d.b.length === 0) continue;
           for (const dono of ['b', 'a'] as const) {
@@ -310,17 +312,26 @@ export function* terreaMinima(p: Programa): Generator<Planta> {
         const Wh = 1.4;
         const Wq = r4(W - Wb - Wh);
         if (Wq < 2.9 || Wq > 4.2) continue;
-        const varanda = p.varanda ? 1.55 : 0;
         const xh = r4(Wq + Wh);
         const yh = r4(Ds + 1.3);
         const m = new Montagem();
-        if (varanda > 0) m.add('varanda', 'Varanda', 'varanda', ret(0, 0, Wk, varanda));
-        m.add('sala', 'Sala de Estar e Jantar', 'sala', ret(Wk, 0, W, Ds));
         if (p.lavanderia) {
-          m.add('servico', 'Área de Serviço', 'servico', ret(0, varanda, Wk, varanda + SERVICO));
-          if (Ds - varanda - SERVICO < COZINHA) continue;
+          // Cozinha na frente e serviço atrás dela, na lateral (porta e janela); a varanda é um recuo do estar.
+          const ys = r4(Ds - SERVICO_MINIMO);
+          if (ys < COZINHA) continue;
+          m.add('cozinha', 'Cozinha', 'cozinha', ret(0, 0, Wk, ys));
+          m.add('servico', 'Área de Serviço', 'servico', ret(0, ys, Wk, Ds));
+          const xv = r4(W - 2);
+          if (p.varanda && xv - Wk >= 1.4) {
+            m.add('varanda', 'Varanda', 'varanda', ret(xv, 0, W, 1.55));
+            m.add('sala', 'Sala de Estar e Jantar', 'sala', ret(Wk, 0, xv, 1.55), ret(Wk, 1.55, W, Ds));
+          } else m.add('sala', 'Sala de Estar e Jantar', 'sala', ret(Wk, 0, W, Ds));
+        } else {
+          const varanda = p.varanda ? 1.55 : 0;
+          if (varanda > 0) m.add('varanda', 'Varanda', 'varanda', ret(0, 0, Wk, varanda));
+          m.add('sala', 'Sala de Estar e Jantar', 'sala', ret(Wk, 0, W, Ds));
+          m.add('cozinha', 'Cozinha', 'cozinha', ret(0, varanda, Wk, Ds));
         }
-        m.add('cozinha', 'Cozinha', 'cozinha', ret(0, varanda + (p.lavanderia ? SERVICO : 0), Wk, Ds));
         m.add('quarto_1', 'Quarto', 'quarto', ret(0, Ds, Wq, D));
         m.add('circulacao', 'Circulação', 'circulacao', ret(Wq, Ds, xh, yh));
         const closet = m.add('closet_quarto_1', 'Closet', 'closet', ret(Wq, yh, xh, D));

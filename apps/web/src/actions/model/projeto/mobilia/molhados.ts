@@ -343,7 +343,10 @@ export function arranjarServico(e: Espaco): boolean {
         const s = a + 0.01;
         const pecas = [movel(e.chave, 'fam_maquina_lavar', naFace(f, s + 0.31, 0.6, 0.58, 0.01), f.n), movel(e.chave, 'fam_base_pia', naFace(f, s + 0.62 + L / 2, L, 0.56, 0.01), f.n, { valores: { A: 860 } })];
         if (comArmario) pecas.push(movel(e.chave, 'fam_armario_lavanderia', naFace(f, s + 0.62 + L + 0.3, 0.58, 0.4, 0.01), f.n, { cega: true }));
-        if (e.tentar(...pecas)) return true;
+        const antes = e.marca();
+        if (!e.tentar(...pecas)) continue;
+        if (!e.faces.some((q) => q.externa) || e.temOndeAbrir(0.6)) return true;
+        e.desfazer(antes);
       }
     }
   }

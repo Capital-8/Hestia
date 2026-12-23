@@ -129,16 +129,18 @@ function completarQuarto(e: Espaco, cama: Movel): void {
 export function arranjarCloset(e: Espaco): number {
   let total = 0;
   for (let vez = 0; vez < 2; vez++) {
-    let melhor: { m: Movel; L: number } | null = null;
+    let melhor: { m: Movel; L: number; valor: number } | null = null;
     for (const f of e.faces) {
       for (const P of [0.55, 0.45]) {
         for (const [a, b] of e.livres(f, P + 0.01, 0.9)) {
           const L = Math.min(b - a - 0.02, 3.6);
-          if (melhor && L <= melhor.L + 0.01) continue;
+          // Armário na parede da rua deixa a fachada cega: só ganha se for bem maior.
+          const valor = L - (f.daRua ? 1.2 : 0);
+          if (melhor && valor <= melhor.valor + 0.01) continue;
           const m = movel(e.chave, 'fam_closet_aberto', naFace(f, (a + b) / 2, L, P, 0.01), f.n, { cega: true, valores: { vaos: Math.max(2, Math.round(L / 0.7)) } });
           const antes = e.marca();
           e.por(m);
-          if (e.passa() && (frenteLivre(e, m, 0.78) || (vez === 0 && frenteLivre(e, m, 0.65)))) melhor = { m, L };
+          if (e.passa() && (frenteLivre(e, m, 0.78) || (vez === 0 && frenteLivre(e, m, 0.65)))) melhor = { m, L, valor };
           e.desfazer(antes);
         }
       }
