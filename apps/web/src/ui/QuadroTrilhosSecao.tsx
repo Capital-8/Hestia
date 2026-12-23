@@ -5,6 +5,7 @@ import {
   aumentoSugeridoParaTrilhos,
   dimensoesBasicasDoQuadro,
   pentesDoQuadro,
+  proximoQuadroQueComporta,
   problemasDoInteriorQuadro,
   trilhosDoQuadro,
   type Component,
@@ -56,7 +57,7 @@ export function QuadroTrilhosSecao({ projeto, componente, selecionadoId = null, 
   const dimensoes = useMemo(() => dimensoesBasicasDoQuadro(projeto, componente), [projeto, componente]);
   const modulos = useMemo(() => componente.modulos ?? [], [componente]);
   const selecionado = (selecionadoId ? modulos.find((m) => m.id === selecionadoId) : undefined) ?? modulos[0];
-  const aumento = useMemo(() => aumentoSugeridoParaTrilhos(projeto, componente, trilhos), [projeto, componente, trilhos]);
+  const aumento = useMemo(() => aumentoSugeridoParaTrilhos(projeto, componente, trilhos) ?? proximoQuadroQueComporta(projeto, componente, trilhos), [projeto, componente, trilhos]);
   const limitesDoTrilho = (id: string): { min: number; max: number } => {
     const lim = limitesVerticaisDoTrilho(trilhos, id, { A: dimensoes.A });
     return { min: lim.min, max: lim.max };
@@ -204,7 +205,7 @@ export function QuadroTrilhosSecao({ projeto, componente, selecionadoId = null, 
         <Botao variante="primary" onClick={() => executar(adicionarTrilhoDoQuadro(editor.store, componente.id))}>{t('qtr_adicionar_trilho')}</Botao>
       </div>
       {naoCabe && <Aviso nivel="aviso">{t('qtr_nao_comporta')}</Aviso>}
-      {aumento && naoCabe && (
+      {aumento && (
         <div className="qp-acoes">
           <Botao variante="secondary" onClick={() => executar(aumentarQuadroParaProximoDoQuadro(editor.store, componente.id))}>{t('qtr_aumentar_quadro')}</Botao>
         </div>

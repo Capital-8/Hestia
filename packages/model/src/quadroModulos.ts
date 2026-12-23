@@ -410,7 +410,9 @@ export function modulosCabemNoQuadro(
 export function parametrosDeMontagemDoQuadro(p: { componentFamilies?: Record<string, Familia> }, c: Pick<Component, 'familyId' | 'typeId' | 'values'>): { modulosDIN: number; montagem: MontagemQuadro } {
   const familia = p.componentFamilies?.[c.familyId];
   const tipo = familia?.tipos.find((t) => t.id === (c.typeId ?? familia.tipoPadrao));
-  const brutoDin = c.values?.modulosDIN ?? tipo?.valores.modulosDIN ?? familia?.parametros.find((q) => q.id === 'modulosDIN')?.padrao;
+  // `posicoes` é o nome antigo/do planejador para o total de posições DIN: quando `modulosDIN` não veio, lê dele para a
+  // capacidade acompanhar o quadro que nasceu com `posicoes: 24` em vez de cair no tamanho padrão 12.
+  const brutoDin = c.values?.modulosDIN ?? c.values?.posicoes ?? tipo?.valores.modulosDIN ?? familia?.parametros.find((q) => q.id === 'modulosDIN')?.padrao;
   const n = typeof brutoDin === 'number' ? brutoDin : Number(brutoDin);
   const modulosDIN = (MODULOS_DIN as readonly number[]).includes(n) ? n : 12;
   const brutoMontagem = c.values?.montagem ?? tipo?.valores.montagem ?? familia?.parametros.find((q) => q.id === 'montagem')?.padrao;
@@ -424,9 +426,10 @@ export function parametrosDeMontagemDoQuadro(p: { componentFamilies?: Record<str
  */
 export function valoresComTipicosDoQuadro(familia: Familia | undefined, c: Pick<Component, 'typeId' | 'values'>): Component['values'] {
   const values = c.values;
-  if (values?.modulosDIN === undefined) return values;
+  const din = values?.modulosDIN ?? values?.posicoes;
+  if (din === undefined || !values) return values;
   if (!familia || !familia.parametros.some((q) => q.id === 'modulosDIN')) return values;
-  const n = Number(values.modulosDIN);
+  const n = Number(din);
   if (!(MODULOS_DIN as readonly number[]).includes(n)) return values;
   const tipo = familia.tipos.find((t) => t.id === (c.typeId ?? familia.tipoPadrao));
   const montagemBruta = values.montagem ?? tipo?.valores.montagem ?? 'embutir';

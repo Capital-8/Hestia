@@ -1,5 +1,5 @@
 import { calcularCaminhoPelaLaje, podeEncaixarDnDiferente, raioMinimoMm, tipoDaFamiliaDeTubo, type PlanoLigacao, type PortaDeEletroduto } from '@hestia/engine';
-import { familiaDaBiblioteca, type Id, type ProjectStore } from '@hestia/model';
+import { familiaDaBiblioteca, isComponent, type Id, type Project, type ProjectStore } from '@hestia/model';
 import { FAMILIA_ELETRODUTO, opcoesEletroduto } from './eletrodutoTool.ts';
 import { planejarLigacao } from './ligarRota.ts';
 import { planejarLigacaoPorCaminho } from './ligarRotaCaminho.ts';
@@ -42,6 +42,15 @@ function ambiente(store: ProjectStore, levelId: Id, falas: string[]): ToolEnv {
 
 const nomeDaPorta = (q: PortaDeEletroduto): string => `${q.componentId}.${q.ligacaoId}`;
 
+/** Cada trecho pertence ao pavimento do ponto/caixa que ele liga (não ao pavimento aberto na vista). */
+function nivelDaRota(p: Project, de: PortaDeEletroduto, para: PortaDeEletroduto, padrao: Id): Id {
+  const a = p.elements[de.componentId];
+  if (isComponent(a)) return a.levelId;
+  const b = p.elements[para.componentId];
+  if (isComponent(b)) return b.levelId;
+  return padrao;
+}
+
 const acharPortaAberta = (abertas: readonly LigacaoAberta[], q: PortaDeEletroduto): LigacaoAberta | undefined =>
   abertas.find((l) => l.componentId === q.componentId && l.lig.id === q.ligacaoId);
 
@@ -64,6 +73,8 @@ export function gravarLigacoes(store: ProjectStore, levelId: Id, planos: readonl
     for (const plano of rotasParaGravar) {
       for (const r of plano.rotas) {
         falas.length = 0;
+        const nivel = nivelDaRota(store.project, r.de, r.para, levelId);
+        const envRota = nivel === levelId ? env : ambiente(store, nivel, falas);
         const abertas = ligacoesAbertas(store.project);
         const orig = acharPortaAberta(abertas, r.de);
         const dest = acharPortaAberta(abertas, r.para);
@@ -87,11 +98,11 @@ export function gravarLigacoes(store: ProjectStore, levelId: Id, planos: readonl
         const famTubo = store.project.componentFamilies?.[familiaTubo] ?? familiaDaBiblioteca(familiaTubo);
         const raioM = flexivel && tipoTubo && famTubo ? (raioMinimoMm(tipoTubo, famTubo, dnDe) ?? 120) / 1000 : 0.12;
         const caminho = flexivel
-          ? calcularCaminhoPelaLaje(store.project, levelId, r.de, r.para, plano.cotaM, { flexivel: true, raioMinimoM: raioM })
-          : (r.pontos ?? calcularCaminhoPelaLaje(store.project, levelId, r.de, r.para, plano.cotaM));
+          ? calcularCaminhoPelaLaje(store.project, nivel, r.de, r.para, plano.cotaM, { flexivel: true, raioMinimoM: raioM })
+          : (r.pontos ?? calcularCaminhoPelaLaje(store.project, nivel, r.de, r.para, plano.cotaM));
         const porLaje = planejarLigacaoPorCaminho(store.project, orig, dest, caminho, { dn: dnDe, familiaId: familiaTubo });
         if (porLaje.bloqueado === undefined) {
-          const applied = aplicarPlanoTrecho(env, porLaje, 'Ligar circuitos ao quadro');
+          const applied = aplicarPlanoTrecho(envRota, porLaje, 'Ligar circuitos ao quadro');
           if (applied.ok) resultado.gravados += Math.max(1, porLaje.fantasmas.length);
           else resultado.recusados.push({ circuitoId: plano.circuitoId, de: nomeDaPorta(r.de), para: nomeDaPorta(r.para), motivo: applied.motivo });
           continue;
@@ -100,7 +111,7 @@ export function gravarLigacoes(store: ProjectStore, levelId: Id, planos: readonl
         const bitolaMista = Math.abs(orig.lig.diametro - dest.lig.diametro) > 0.0005;
         if (bitolaMista) {
           const comTolerancia = planejarLigacaoPorCaminho(store.project, orig, dest, caminho, { dn: dnDe, familiaId: familiaTubo, ignorarBitolaPonta: true });
-          if (comTolerancia.bloqueado === undefined && (comTolerancia.passos ?? []).every((passo) => passo(env, []))) {
+          if (comTolerancia.bloqueado === undefined && (comTolerancia.passos ?? []).every((passo) => passo(envRota, []))) {
             resultado.gravados += Math.max(1, comTolerancia.fantasmas.length);
             continue;
           }
@@ -110,7 +121,7 @@ export function gravarLigacoes(store: ProjectStore, levelId: Id, planos: readonl
           resultado.recusados.push({ circuitoId: plano.circuitoId, de: nomeDaPorta(r.de), para: nomeDaPorta(r.para), motivo: alternativa.bloqueado });
           continue;
         }
-        const applied = aplicarPlanoTrecho(env, alternativa, 'Ligar circuitos ao quadro');
+        const applied = aplicarPlanoTrecho(envRota, alternativa, 'Ligar circuitos ao quadro');
         if (applied.ok) resultado.gravados += Math.max(1, alternativa.fantasmas.length);
         else resultado.recusados.push({ circuitoId: plano.circuitoId, de: nomeDaPorta(r.de), para: nomeDaPorta(r.para), motivo: applied.motivo });
       }

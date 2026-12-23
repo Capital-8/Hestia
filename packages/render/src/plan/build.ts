@@ -47,6 +47,8 @@ import { resolverZoom } from './zoomOps.ts';
 import { anotacoesSemOcultos, planContext,semAnotacoesOcultas, semElementosOcultos } from './planContext.ts';
 import { cadPlanOps } from './cad.ts';
 import { componentsPlanOps } from './planComponents.ts';
+import { caixaDaEtiqueta } from './planEtiquetasMep.ts';
+import type { CaixaRotulo } from './roofsRotulos.ts';
 import { destaquesDeFiltroSistemas } from './planFiltroSistemas.ts';
 import { areaPlanProfile, FLOOR_PLAN_PROFILE, type FillOp, type LabelOp, type PlanDrawList, type PlanOps, type PlanProfile, type PlanTheme, type StrokeOp } from './types.ts';
 import { projectionStrokes } from './projections.ts';
@@ -345,6 +347,8 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
 
   // Contexto do nível e da vista (o mesmo que a sobreposição usa): estilo, vista, geometria e ocultos.
   const { style, rp, view, up, geo, hidden, roofOff, roofHidden, stairs, ramps } = planContext(input);
+  // Disciplina da planta pedida (modelo): a planta elétrica imprime circuito, comando e DN por padrão e mantém o nome dos ambientes.
+  const disciplinaDaPlanta = input.planId === undefined ? undefined : planViewFor(p, input.levelId, input.planId)?.discipline;
   // As anotações e as marcas de corte leem o nível: o projeto sem as ocultas é o que elas desenham (Hide in View).
   const pNotas = semAnotacoesOcultas(p, input.levelId, hidden);
   const { detail, paint } = style;
@@ -476,13 +480,27 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
   // Vegetação do nível (0.3.0): símbolo por planta com o diâmetro real da copa, no estilo da categoria `vegetacao`.
   if (!rp) addOps(vegetacaoOps(p, input.levelId, hidden, theme, input.dark, paint.vegetacao, scale), paint.vegetacao, !rp);
   // Ambientes sobre os pisos (preenchimento leve e etiqueta com nome, número e área) e sob as paredes (decisão 0018).
+  const caixasRotulosAmbiente: CaixaRotulo[] = [];
   if (profile.rooms) {
     if (areaPlan) {
       const roomPlan: AreaPlan = profile.referenceLines ? areaPlan : { ...areaPlan, graphics: { ...areaPlan.graphics, referenceLines: 'never' } };
       const room = areaPlanRoomOps(p, roomPlan, theme, input.dark, scale, hidden, paint.room, resolveRooms(p, input.levelId), new Set(input.selection));
       fills.push(...room.fills); strokes.push(...room.strokes); labels.push(...room.labels);
+      for (const l of room.labels) { const c = caixaDaEtiqueta(l); if (c) caixasRotulosAmbiente.push(c); }
     } else {
-      addOps(roomOps(p, input.levelId, theme, input.dark, detail, style.scale, hidden, paint.room, input.hideLabelRoomId, input.lang), paint.room, !rp);
+      // Na planta elétrica os ambientes vêm em meio-tom (arquitetura é referência), mas o nome do ambiente continua
+      // sendo informação de obra: o rótulo sai mesmo com o ambiente fora da geometria normal.
+      const rotularOcultos = new Set<Id>();
+      if (disciplinaDaPlanta === 'eletrico') {
+        for (const id of input.halftone ?? []) {
+          const e = p.elements[id];
+          if (e?.kind !== 'room' || view?.hidden.has(id) === true || input.hidden?.has(id) || input.revealed?.has(id)) continue;
+          rotularOcultos.add(id);
+        }
+      }
+      const room = roomOps(p, input.levelId, theme, input.dark, detail, style.scale, hidden, paint.room, input.hideLabelRoomId, input.lang, rotularOcultos);
+      addOps(room, paint.room, !rp);
+      for (const l of room.labels) { const c = caixaDaEtiqueta(l); if (c) caixasRotulosAmbiente.push(c); }
     }
   }
   // Escadas do nível: depois dos pisos e lajes, antes das paredes (o degrau não cobre parede).
@@ -780,10 +798,13 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
       }
       if (mudou) hiddenComponentes = copia;
     }
+    const etiquetasDaVista = disciplinaDaPlanta === 'eletrico'
+      ? { ...etiquetasMepDe(p.settings), circuito: true, letraComando: true, tuboDn: true }
+      : etiquetasMepDe(p.settings);
     const comp = componentsPlanOps(p, input.levelId, theme, hiddenComponentes, style.visual === 'shaded', detail, wire, {
       zoom: v.zoom,
       limiar: (z) => limiares.registrar(z),
-      etiquetas: etiquetasMepDe(p.settings),
+      etiquetas: etiquetasDaVista,
       ...(paint.component.pen ? { penaRede: { ...paint.component.pen['mep.rede'], ...(paint.component.penTraco?.['mep.rede']?.color ? { color: paint.component.penTraco['mep.rede'].color } : {}) } } : {}),
       escala: scale,
       conjuntoSimbolos: conjuntoSimbolosAtivo(p, { planId: input.planId }),
@@ -792,7 +813,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
       ...(input.lang === undefined ? {} : { lang: input.lang }),
       ...(input.placaCompleta === true ? { placaCompleta: true } : {}),
       ...(input.quadroDoPapel === undefined ? {} : { quadro: input.quadroDoPapel }),
-    });
+    }, caixasRotulosAmbiente);
     // Tabela única de penas: o fio de 1 px dos símbolos dos componentes passa a ser a linha "em vista" dos componentes (papel).
     // Os tracejados (peças ocultas) levam a linha de tracejado; as demais, a linha "em vista" dos componentes.
     const linhaDeComponente = paint.component.pen?.['component.view'];
