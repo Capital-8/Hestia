@@ -1022,7 +1022,7 @@ export class ModelScene {
     // A partir daqui nada falha: caixas e prismas novos (mesma montagem de `montarNivel`).
     const caixas = new CaixasDoNivel();
     for (const c of novasParedes.caixas) caixas.adicionar('wall', c.materialId, c.wallId, c.matriz, false);
-    const prismas: SolidBatch[] = [];
+    const prismas: LoteSolido[] = [];
     const mats = new Set<string>(entrada.mats);
     const matsAnt = this.mats.noNivel;
     this.mats.noNivel = mats;

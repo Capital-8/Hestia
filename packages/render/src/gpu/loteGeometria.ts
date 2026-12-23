@@ -30,7 +30,7 @@ interface Segmento {
   nV: number;
   inicioI: number;
   nI: number;
-  dados: DadosLote;
+  ids: readonly ElementRange[];
   caixa: Caixa | null;
 }
 
@@ -87,12 +87,23 @@ export function mesclarLotes(lotes: readonly LoteSolido[]): DadosLote {
   for (const b of lotes) {
     const vBase = p / 3;
     const iBase = k;
-    for (let i = 0; i < b.positions.length; i++) positions[p + i] = b.positions[i]!;
-    if (comNormais) for (let i = 0; i < b.positions.length; i++) normals[p + i] = b.normals![i]!;
-    for (let i = 0; i < b.indices.length; i++) indices[k + i] = b.indices[i]! + vBase;
+    const bp = b.positions;
+    if (ArrayBuffer.isView(bp)) positions.set(bp as Float32Array | Float64Array, p);
+    else for (let i = 0; i < bp.length; i++) positions[p + i] = bp[i]!;
+    if (comNormais) {
+      const bn = b.normals!;
+      if (ArrayBuffer.isView(bn)) normals.set(bn as Float32Array | Float64Array, p);
+      else for (let i = 0; i < bp.length; i++) normals[p + i] = bn[i]!;
+    }
+    const bi = b.indices;
+    if (vBase === 0 && ArrayBuffer.isView(bi)) {
+      indices.set(bi as Uint32Array | Uint16Array, k);
+    } else {
+      for (let i = 0; i < bi.length; i++) indices[k + i] = bi[i]! + vBase;
+    }
     for (const r of b.ids) ids.push({ id: r.id, start: r.start + iBase, count: r.count });
-    p += b.positions.length;
-    k += b.indices.length;
+    p += bp.length;
+    k += bi.length;
   }
   return { positions, ...(comNormais ? { normals } : {}), indices, ids };
 }
@@ -161,7 +172,7 @@ export class LoteGeometriaGpu {
     const velho = this.segmentos.get(levelId);
     if (velho && velho.nV === nV && velho.nI === nI) {
       this.escrever(velho.inicioV, velho.inicioI, dados);
-      velho.dados = dados;
+      velho.ids = dados.ids;
       velho.caixa = caixaDePosicoes(dados.positions);
       // Envio parcial: só a faixa deste nível.
       this.faixasParciais(velho.inicioV, nV, velho.inicioI, nI);
@@ -174,7 +185,7 @@ export class LoteGeometriaGpu {
     const inicioV = this.nV;
     const inicioI = this.nI;
     this.escrever(inicioV, inicioI, dados);
-    this.segmentos.set(levelId, { inicioV, nV, inicioI, nI, dados, caixa: caixaDePosicoes(dados.positions) });
+    this.segmentos.set(levelId, { inicioV, nV, inicioI, nI, ids: dados.ids, caixa: caixaDePosicoes(dados.positions) });
     this.nV += nV;
     this.nI += nI;
     if (!this.completo) this.faixasParciais(inicioV, nV, inicioI, nI);
@@ -197,9 +208,32 @@ export class LoteGeometriaGpu {
     this.reordenar(ordem);
     const totalV = this.nV;
     const totalI = this.nI;
+    const oldPos = this.posicoes;
+    const oldNor = this.normais;
+    const oldIdx = this.indices;
     const pos = new Float32Array(totalV * 3);
     const nor = new Float32Array(this.chapado ? 0 : totalV * 3);
     const idx = new Uint32Array(totalI);
+    let inicioV = 0;
+    let inicioI = 0;
+    for (const s of this.segmentos.values()) {
+      if (s.nV > 0) {
+        pos.set(oldPos.subarray(s.inicioV * 3, (s.inicioV + s.nV) * 3), inicioV * 3);
+        if (!this.chapado) nor.set(oldNor.subarray(s.inicioV * 3, (s.inicioV + s.nV) * 3), inicioV * 3);
+      }
+      if (s.nI > 0) {
+        const delta = inicioV - s.inicioV;
+        if (delta === 0) {
+          idx.set(oldIdx.subarray(s.inicioI, s.inicioI + s.nI), inicioI);
+        } else {
+          for (let i = 0; i < s.nI; i++) idx[inicioI + i] = oldIdx[s.inicioI + i]! + delta;
+        }
+      }
+      s.inicioV = inicioV;
+      s.inicioI = inicioI;
+      inicioV += s.nV;
+      inicioI += s.nI;
+    }
     const antiga = this.geometria;
     this.posicoes = pos;
     this.normais = nor;
@@ -209,16 +243,6 @@ export class LoteGeometriaGpu {
     this.geometria = this.criarGeometria();
     this.malha.geometry = this.geometria;
     antiga.dispose();
-    let inicioV = 0;
-    let inicioI = 0;
-    for (const s of this.segmentos.values()) {
-      s.inicioV = inicioV;
-      s.inicioI = inicioI;
-      s.caixa = caixaDePosicoes(s.dados.positions);
-      this.escrever(inicioV, inicioI, s.dados);
-      inicioV += s.nV;
-      inicioI += s.nI;
-    }
     this.completo = true;
     this.sujo = true;
   }
@@ -254,7 +278,7 @@ export class LoteGeometriaGpu {
     if (!this.sujo) return false;
     const faixas: ElementRange[] = [];
     for (const s of this.segmentos.values()) {
-      for (const r of s.dados.ids) faixas.push({ id: r.id, start: s.inicioI + r.start, count: r.count });
+      for (const r of s.ids) faixas.push({ id: r.id, start: s.inicioI + r.start, count: r.count });
     }
     this.malha.userData = { kind: this.categoria, materialId: this.materialId, ranges: faixas };
     this.geometria.setDrawRange(0, this.nI);
@@ -282,6 +306,13 @@ export class LoteGeometriaGpu {
     this.orcamento.remover(this.chaveOrcamento);
     this.geometria.dispose();
     this.segmentos.clear();
+    this.posicoes = new Float32Array(0);
+    this.normais = new Float32Array(0);
+    this.indices = new Uint32Array(0);
+    this.capV = 0;
+    this.capI = 0;
+    this.nV = 0;
+    this.nI = 0;
   }
 
   private criarGeometria(): THREE.BufferGeometry {
@@ -320,10 +351,18 @@ export class LoteGeometriaGpu {
   private escrever(inicioV: number, inicioI: number, dados: DadosLote): void {
     const p = dados.positions;
     const n = dados.normals;
-    for (let i = 0; i < p.length; i++) this.posicoes[inicioV * 3 + i] = p[i]!;
-    if (!this.chapado && n) for (let i = 0; i < n.length; i++) this.normais[inicioV * 3 + i] = n[i]!;
+    if (ArrayBuffer.isView(p)) this.posicoes.set(p as Float32Array | Float64Array, inicioV * 3);
+    else for (let i = 0; i < p.length; i++) this.posicoes[inicioV * 3 + i] = p[i]!;
+    if (!this.chapado && n) {
+      if (ArrayBuffer.isView(n)) this.normais.set(n as Float32Array | Float64Array, inicioV * 3);
+      else for (let i = 0; i < n.length; i++) this.normais[inicioV * 3 + i] = n[i]!;
+    }
     const ix = dados.indices;
-    for (let i = 0; i < ix.length; i++) this.indices[inicioI + i] = ix[i]! + inicioV;
+    if (inicioV === 0 && ArrayBuffer.isView(ix)) {
+      this.indices.set(ix as Uint32Array | Uint16Array, inicioI);
+    } else {
+      for (let i = 0; i < ix.length; i++) this.indices[inicioI + i] = ix[i]! + inicioV;
+    }
   }
 
   /** Faixas de atualização parcial (posições, normais e índices), em elementos das arrays. */
@@ -338,27 +377,32 @@ export class LoteGeometriaGpu {
     if (nI > 0) idx.addUpdateRange(inicioI, nI);
   }
 
-  /** Remonta o lote inteiro (compactação depois de remover/trocar um segmento). */
+  /** Remonta o lote inteiro (compactação in-place sem reter cópia `dados` dos níveis). */
   private remontar(): void {
-    let totalV = 0;
-    let totalI = 0;
-    for (const s of this.segmentos.values()) {
-      totalV += s.nV;
-      totalI += s.nI;
-    }
-    this.garantir(totalV, totalI);
+    // Ordena pelo offset antigo para `copyWithin` nunca sobrescrever dados ainda não movidos.
+    const ordenados = [...this.segmentos.values()].sort((a, b) => a.inicioV - b.inicioV);
     let inicioV = 0;
     let inicioI = 0;
-    for (const s of this.segmentos.values()) {
+    for (const s of ordenados) {
+      if (s.nV > 0 && inicioV !== s.inicioV) {
+        this.posicoes.copyWithin(inicioV * 3, s.inicioV * 3, (s.inicioV + s.nV) * 3);
+        if (!this.chapado) this.normais.copyWithin(inicioV * 3, s.inicioV * 3, (s.inicioV + s.nV) * 3);
+      }
+      if (s.nI > 0) {
+        const delta = inicioV - s.inicioV;
+        if (delta === 0) {
+          if (inicioI !== s.inicioI) this.indices.copyWithin(inicioI, s.inicioI, s.inicioI + s.nI);
+        } else {
+          for (let i = 0; i < s.nI; i++) this.indices[inicioI + i] = this.indices[s.inicioI + i]! + delta;
+        }
+      }
       s.inicioV = inicioV;
       s.inicioI = inicioI;
-      this.escrever(inicioV, inicioI, s.dados);
-      s.caixa = caixaDePosicoes(s.dados.positions);
       inicioV += s.nV;
       inicioI += s.nI;
     }
-    this.nV = totalV;
-    this.nI = totalI;
+    this.nV = inicioV;
+    this.nI = inicioI;
     this.completo = true;
     this.sujo = true;
   }

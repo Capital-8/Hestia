@@ -10,7 +10,6 @@ import type { OrcamentoVram } from './orcamento.ts';
 interface SegmentoLinha {
   inicio: number;
   n: number;
-  posicoes: Float32Array;
   caixa: Caixa | null;
 }
 
@@ -55,7 +54,6 @@ export class LoteLinhasGpu {
     if (velho && velho.n === n) {
       this.posicoes.set(dados, velho.inicio * 3);
       (this.geometria.getAttribute('position') as THREE.BufferAttribute).addUpdateRange(velho.inicio * 3, n * 3);
-      velho.posicoes = dados;
       velho.caixa = caixaDePosicoes(dados);
       this.sujo = true;
       return;
@@ -64,7 +62,7 @@ export class LoteLinhasGpu {
     const cresceu = this.garantir(this.n + n);
     if (cresceu) this.completo = true;
     this.posicoes.set(dados, this.n * 3);
-    this.segmentos.set(levelId, { inicio: this.n, n, posicoes: dados, caixa: caixaDePosicoes(dados) });
+    this.segmentos.set(levelId, { inicio: this.n, n, caixa: caixaDePosicoes(dados) });
     this.n += n;
     if (!this.completo) (this.geometria.getAttribute('position') as THREE.BufferAttribute).addUpdateRange((this.n - n) * 3, n * 3);
     this.sujo = true;
@@ -88,19 +86,20 @@ export class LoteLinhasGpu {
       this.segmentos = novo;
     }
     const total = this.n;
+    const oldPos = this.posicoes;
+    const pos = new Float32Array(total * 3);
+    let inicio = 0;
+    for (const s of this.segmentos.values()) {
+      if (s.n > 0) pos.set(oldPos.subarray(s.inicio * 3, (s.inicio + s.n) * 3), inicio * 3);
+      s.inicio = inicio;
+      inicio += s.n;
+    }
     const antiga = this.geometria;
-    this.posicoes = new Float32Array(total * 3);
+    this.posicoes = pos;
     this.cap = total;
     this.geometria = this.criarGeometria();
     this.linhas.geometry = this.geometria;
     antiga.dispose();
-    let inicio = 0;
-    for (const s of this.segmentos.values()) {
-      s.inicio = inicio;
-      s.caixa = caixaDePosicoes(s.posicoes);
-      this.posicoes.set(s.posicoes, inicio * 3);
-      inicio += s.n;
-    }
     this.completo = true;
     this.sujo = true;
   }
@@ -133,6 +132,9 @@ export class LoteLinhasGpu {
     this.orcamento.remover(this.chaveOrcamento);
     this.geometria.dispose();
     this.segmentos.clear();
+    this.posicoes = new Float32Array(0);
+    this.cap = 0;
+    this.n = 0;
   }
 
   private criarGeometria(): THREE.BufferGeometry {
@@ -157,17 +159,16 @@ export class LoteLinhasGpu {
   }
 
   private remontar(): void {
-    let total = 0;
-    for (const s of this.segmentos.values()) total += s.n;
-    this.garantir(total);
+    const ordenados = [...this.segmentos.values()].sort((a, b) => a.inicio - b.inicio);
     let inicio = 0;
-    for (const s of this.segmentos.values()) {
+    for (const s of ordenados) {
+      if (s.n > 0 && inicio !== s.inicio) {
+        this.posicoes.copyWithin(inicio * 3, s.inicio * 3, (s.inicio + s.n) * 3);
+      }
       s.inicio = inicio;
-      this.posicoes.set(s.posicoes, inicio * 3);
-      s.caixa = caixaDePosicoes(s.posicoes);
       inicio += s.n;
     }
-    this.n = total;
+    this.n = inicio;
     this.completo = true;
     this.sujo = true;
   }

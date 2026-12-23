@@ -50,10 +50,11 @@ export function juntarLote(fontes: readonly LoteSolido[]): LoteSolido {
   // Sem normais em alguma fonte (genéricos, sombreamento chapado no shader), o lote juntado também não tem.
   const comNormais = fontes.every((f) => f.normals);
   const comUvs = fontes.every((f) => f.uvs !== undefined && f.uvs.length === (f.positions.length / 3) * 2);
-  const positions = new Array<number>(nPos);
-  const normals = new Array<number>(comNormais ? nNor : 0);
-  const uvs = new Array<number>(comUvs ? (nPos / 3) * 2 : 0);
-  const indices = new Array<number>(nIdx);
+  const todasTipadas = fontes.every((f) => ArrayBuffer.isView(f.positions) && (!comNormais || ArrayBuffer.isView(f.normals)) && ArrayBuffer.isView(f.indices));
+  const positions = todasTipadas ? new Float32Array(nPos) : new Array<number>(nPos);
+  const normals = todasTipadas ? new Float32Array(comNormais ? nNor : 0) : new Array<number>(comNormais ? nNor : 0);
+  const uvs = todasTipadas ? new Float32Array(comUvs ? (nPos / 3) * 2 : 0) : new Array<number>(comUvs ? (nPos / 3) * 2 : 0);
+  const indices = todasTipadas ? new Uint32Array(nIdx) : new Array<number>(nIdx);
   const ids: SolidBatch['ids'] = [];
   const arestasBase: NonNullable<LoteSolido['arestasBase']>[number][] = [];
   let p = 0;
@@ -63,10 +64,31 @@ export function juntarLote(fontes: readonly LoteSolido[]): LoteSolido {
   for (const f of fontes) {
     const vBase = p / 3;
     const iBase = k;
-    for (let j = 0; j < f.positions.length; j++) positions[p++] = f.positions[j]!;
-    if (comNormais) for (let j = 0; j < f.normals!.length; j++) normals[n++] = f.normals![j]!;
-    if (comUvs) for (let j = 0; j < f.uvs!.length; j++) uvs[u++] = f.uvs![j]!;
-    for (let j = 0; j < f.indices.length; j++) indices[k++] = f.indices[j]! + vBase;
+    if (todasTipadas) {
+      (positions as Float32Array).set(f.positions as Float32Array, p);
+      p += f.positions.length;
+      if (comNormais) {
+        (normals as Float32Array).set(f.normals as Float32Array, n);
+        n += f.normals!.length;
+      }
+      if (comUvs && ArrayBuffer.isView(f.uvs)) {
+        (uvs as Float32Array).set(f.uvs as Float32Array, u);
+        u += f.uvs!.length;
+      } else if (comUvs) {
+        for (let j = 0; j < f.uvs!.length; j++) uvs[u++] = f.uvs![j]!;
+      }
+      if (vBase === 0) {
+        (indices as Uint32Array).set(f.indices as Uint32Array, k);
+        k += f.indices.length;
+      } else {
+        for (let j = 0; j < f.indices.length; j++) indices[k++] = f.indices[j]! + vBase;
+      }
+    } else {
+      for (let j = 0; j < f.positions.length; j++) positions[p++] = f.positions[j]!;
+      if (comNormais) for (let j = 0; j < f.normals!.length; j++) normals[n++] = f.normals![j]!;
+      if (comUvs) for (let j = 0; j < f.uvs!.length; j++) uvs[u++] = f.uvs![j]!;
+      for (let j = 0; j < f.indices.length; j++) indices[k++] = f.indices[j]! + vBase;
+    }
     for (const r of f.ids) ids.push({ id: r.id, start: r.start + iBase, count: r.count });
     if (f.arestasBase) arestasBase.push(...f.arestasBase);
   }
@@ -80,13 +102,21 @@ export function juntarLotes(lotes: readonly LoteSolido[]): LoteSolido[] {
   return [...agruparLotes(lotes).values()].map((g) => juntarLote(g));
 }
 
-/** Geometria de um lote (posições, normais e índices), pronta para a malha. */
+/** Geometria de um lote (posições, normais e índices), pronta para a malha sem cópia desnecessária de TypedArrays. */
 export function geometriaDoLote(b: LoteSolido): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(b.positions, 3));
-  if (b.normals) g.setAttribute('normal', new THREE.Float32BufferAttribute(b.normals, 3));
-  if (b.uvs !== undefined) g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uvs, 2));
-  g.setIndex(Array.from(b.indices));
+  const pos = b.positions instanceof Float32Array ? b.positions : new Float32Array(b.positions);
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  if (b.normals) {
+    const nor = b.normals instanceof Float32Array ? b.normals : new Float32Array(b.normals);
+    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  }
+  if (b.uvs !== undefined) {
+    const uv = b.uvs instanceof Float32Array ? b.uvs : new Float32Array(b.uvs);
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  }
+  const idx = b.indices instanceof Uint32Array ? b.indices : new Uint32Array(b.indices);
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
   return g;
 }
 
@@ -154,8 +184,41 @@ function arestasDaBase(base: BaseDeArestasLote, limiar: number): number[] {
   return a;
 }
 
+class BufferFloat32 {
+  private buf = new Float32Array(1024);
+  len = 0;
+
+  private garantir(extra: number): void {
+    const nec = this.len + extra;
+    if (nec <= this.buf.length) return;
+    let cap = this.buf.length;
+    while (cap < nec) cap *= 2;
+    const novo = new Float32Array(cap);
+    novo.set(this.buf.subarray(0, this.len));
+    this.buf = novo;
+  }
+
+  push3(x: number, y: number, z: number): void {
+    this.garantir(3);
+    this.buf[this.len++] = x;
+    this.buf[this.len++] = y;
+    this.buf[this.len++] = z;
+  }
+
+  pushArray(arr: readonly number[]): void {
+    if (arr.length === 0) return;
+    this.garantir(arr.length);
+    this.buf.set(arr, this.len);
+    this.len += arr.length;
+  }
+
+  finish(): Float32Array {
+    return this.buf.slice(0, this.len);
+  }
+}
+
 /** Empilha as arestas locais transformadas pela matriz 4×4 coluna-maior da instância (sem recalcular as arestas). */
-function empilharArestasTransformadas(pos: number[], a: readonly number[], m: ArrayLike<number>): void {
+function empilharArestasTransformadas(pos: BufferFloat32, a: readonly number[], m: ArrayLike<number>): void {
   const m0 = m[0] ?? 1, m1 = m[1] ?? 0, m2 = m[2] ?? 0;
   const m4 = m[4] ?? 0, m5 = m[5] ?? 1, m6 = m[6] ?? 0;
   const m8 = m[8] ?? 0, m9 = m[9] ?? 0, m10 = m[10] ?? 1;
@@ -164,12 +227,12 @@ function empilharArestasTransformadas(pos: number[], a: readonly number[], m: Ar
     const x = a[i]!;
     const y = a[i + 1]!;
     const z = a[i + 2]!;
-    pos.push(m0 * x + m4 * y + m8 * z + m12, m1 * x + m5 * y + m9 * z + m13, m2 * x + m6 * y + m10 * z + m14);
+    pos.push3(m0 * x + m4 * y + m8 * z + m12, m1 * x + m5 * y + m9 * z + m13, m2 * x + m6 * y + m10 * z + m14);
   }
 }
 
 export function arestasDosLotes(lotes: readonly LoteSolido[], angulo: number, semGenericos?: boolean): THREE.BufferGeometry | null {
-  const pos: number[] = [];
+  const pos = new BufferFloat32();
   const pularGenericos = semGenericos ?? trianguloDosGenericos(lotes) > ORCAMENTO_TRIANGULOS_GENERICOS;
   for (const b of lotes) {
     if (!comTriangulos(b)) continue;
@@ -181,29 +244,37 @@ export function arestasDosLotes(lotes: readonly LoteSolido[], angulo: number, se
       continue;
     }
     // Mesmo critério e mesma saída do `THREE.EdgesGeometry`, sem o texto por vértice (ver `arestasRapidas3d.ts`).
-    for (const x of b.category === 'wall' ? arestasDeParede(b.positions, b.indices, limiar) : arestasPorAngulo(b.positions, b.indices, limiar)) pos.push(x);
+    pos.pushArray(b.category === 'wall' ? arestasDeParede(b.positions, b.indices, limiar) : arestasPorAngulo(b.positions, b.indices, limiar));
   }
-  if (!pos.length) return null;
+  if (pos.len === 0) return null;
   const out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('position', new THREE.BufferAttribute(pos.finish(), 3));
   return out;
 }
 
 /**
  * Lote de uma geometria indexada já no mundo do nível (ex.: a caixa de uma esquadria fixa, com a transformação do vão
- * aplicada), com uma faixa que cobre a geometria inteira para o elemento `id`.
+ * aplicada), com uma faixa que cobre a geometria inteira para o elemento `id`. Usa buffers tipados (zero `Array.from`).
  */
-export function loteDeGeometria(g: THREE.BufferGeometry, materialId: Id, category: GraphicsCategory, id: Id): SolidBatch {
+export function loteDeGeometria(g: THREE.BufferGeometry, materialId: Id, category: GraphicsCategory, id: Id): LoteSolido {
   const posicao = g.getAttribute('position');
   if (!g.getAttribute('normal')) g.computeVertexNormals();
-  // Extrusão (batente em L) não é indexada: os índices saem na ordem dos vértices.
-  const indices = g.index ? Array.from(g.index.array) : Array.from({ length: posicao.count }, (_, i) => i);
+  const normal = g.getAttribute('normal');
+  const posArr = posicao.array instanceof Float32Array ? new Float32Array(posicao.array) : Float32Array.from(posicao.array);
+  const norArr = normal.array instanceof Float32Array ? new Float32Array(normal.array) : Float32Array.from(normal.array);
+  let idxArr: Uint32Array;
+  if (g.index) {
+    idxArr = g.index.array instanceof Uint32Array ? new Uint32Array(g.index.array) : Uint32Array.from(g.index.array);
+  } else {
+    idxArr = new Uint32Array(posicao.count);
+    for (let i = 0; i < posicao.count; i++) idxArr[i] = i;
+  }
   return {
     materialId,
     category,
-    positions: Array.from(posicao.array),
-    normals: Array.from(g.getAttribute('normal').array),
-    indices,
-    ids: [{ id, start: 0, count: indices.length }],
+    positions: posArr,
+    normals: norArr,
+    indices: idxArr,
+    ids: [{ id, start: 0, count: idxArr.length }],
   };
 }
