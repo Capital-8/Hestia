@@ -1,4 +1,5 @@
 import type { Component, Project } from '../../types.ts';
+import { planOf } from '../../planView.ts';
 import { varianteDeTipo } from '../../conjuntosSimbolos.ts';
 import { classeDoComponenteEletroduto, ehEletrodutoEletrico } from '../../eletrodutoPlanta.ts';
 import { SISTEMAS_PADRAO } from '../../sistemasPadrao.ts';
@@ -257,17 +258,27 @@ export function legendaDaVista(p: Project, levelId?: string, planId?: string): I
   const nomesDeFamilia = new Map<string, string>();
   let temEletrodutoTetoParede = false;
   let temEletrodutoPiso = false;
+  let temEletricoNaVista = false;
   const dominiosUsados = new Set<string>();
   const diametersDeEletroduto = new Set<number>();
   const temCircuitoEletrico = Object.keys(p.circuitosEletricos ?? {}).length > 0;
+  // Planta de outra disciplina (hidráulica, incêndio, arquitetura…) não desenha condutores elétricos, mesmo que o
+  // pavimento tenha componentes elétricos no modelo.
+  const disciplinaDaPlanta = levelId !== undefined && planId !== undefined ? planOf(p, levelId, planId).discipline : undefined;
+  const vistaPodeDesenharEletrico = disciplinaDaPlanta === undefined || disciplinaDaPlanta === 'eletrico';
   for (const e of Object.values(p.elements)) {
     if (e.kind !== 'component') continue;
     if (levelId !== undefined && e.levelId !== levelId) continue;
     const familia = p.componentFamilies?.[e.familyId];
     if (familia?.nome) nomesDeFamilia.set(e.familyId, familia.nome);
+    if (
+      vistaPodeDesenharEletrico &&
+      familia?.disciplina === 'eletrico' &&
+      !/^fam_inc_/.test(familia.id)
+    ) temEletricoNaVista = true;
     const dominio = familia?.ligacoes?.find((l) => l.dominio)?.dominio;
     if (dominio) dominiosUsados.add(dominio);
-    const classeEletroduto = classeDoComponenteEletroduto(e, familia);
+    const classeEletroduto = vistaPodeDesenharEletrico ? classeDoComponenteEletroduto(e, familia) : null;
     if (classeEletroduto !== null) {
       const dn = dnDaInstancia(p, e);
       if (dn !== null) diametersDeEletroduto.add(dn);
@@ -314,7 +325,7 @@ export function legendaDaVista(p: Project, levelId?: string, planId?: string): I
     linha: 'continua',
     dnMm: dn,
   }));
-  const condutores: ItemLegendaEletrica[] = temCircuitoEletrico
+  const condutores: ItemLegendaEletrica[] = temCircuitoEletrico && temEletricoNaVista
     ? [
       { familiaId: 'condutor_fase', rotulo: 'Fase', simbolo: 'F', descricao: 'Condutor de fase', chave: 'condutor_fase', linha: 'continua', cor: '#c62828' },
       { familiaId: 'condutor_neutro', rotulo: 'Neutro', simbolo: 'N', descricao: 'Condutor neutro', chave: 'condutor_neutro', linha: 'continua', cor: '#1565c0' },

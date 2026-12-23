@@ -386,6 +386,9 @@ export function componentsPlanOps(
   // Base das chamadas numeradas e caixas dos símbolos: os balões são afastados dos símbolos depois de desenhar todos.
   const baloes = colecaoDeBaloes(p, levelId, hidden);
   const semRotuloDoPercurso = trechosSemRotuloDoPercurso(p, levelId, hidden);
+  // Etiquetas de tubo ligadas pelo usuário nas configurações do projeto são escolha dele: não ficam escondidas pelo
+  // resumo por percurso.
+  const etiquetasEscolhidas = p.settings?.etiquetasMep !== undefined && (p.settings.etiquetasMep.tuboDn || p.settings.etiquetasMep.tuboCota || p.settings.etiquetasMep.tuboDeclividade || p.settings.etiquetasMep.tuboSistema);
   for (const e of Object.values(p.elements)) {
     if (e.kind !== 'component' || hidden?.has(e.id)) continue;
     const familia = p.componentFamilies?.[e.familyId];
@@ -417,10 +420,9 @@ export function componentsPlanOps(
       }
       const dominioEl = dominioDoComponente(p, e);
       const sistemaEl = sistemas?.get(e.id) ?? (dominioEl ? SIGLA_DO_DOMINIO[dominioEl] ?? dominioEl : undefined);
-      const semRotulo = semRotuloDoPercurso.has(e.id);
       const opc: OpcoesTubo = ligadas
-        ? { ...tubo, sink: etq, sistema: sistemaEl, ...(semRotulo ? { semEtiquetaTubo: true } : {}) }
-        : semRotulo ? { ...tubo, semEtiquetaTubo: true } : tubo;
+        ? { ...tubo, sink: etq, sistema: sistemaEl, ...(semRotuloDoPercurso.has(e.id) && !etiquetasEscolhidas ? { semEtiquetaTubo: true } : {}) }
+        : semRotuloDoPercurso.has(e.id) && !etiquetasEscolhidas ? { ...tubo, semEtiquetaTubo: true } : tubo;
       const inicioFills = fills.length;
       const inicioAereos = aereos.length;
       const inicioStrokes = strokes.length;

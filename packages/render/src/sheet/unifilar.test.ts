@@ -76,7 +76,7 @@ describe('diagrama unifilar na prancha: conteúdo', () => {
     const t = textos(cena());
     expect(t).toContain('QD 1A');
     expect(t).toContain('Alimentação');
-    expect(t).toContain('Geral —');
+    expect(t).toContain('Geral 6 A (sugestão)');
     expect(t).toContain('Total 730 VA');
     expect(t).toContain('220 / 127 V');
   });

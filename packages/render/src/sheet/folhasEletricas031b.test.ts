@@ -139,18 +139,66 @@ describe('item 3: geral calculado pela carga do próprio quadro', () => {
     return p;
   }
 
-  it('QD2 com 31,6 kVA e geral montado de 200 A sai com o geral calculado pela carga (160 A)', () => {
+  it('QD2 com 31,6 kVA e geral montado de 200 A continua mostrando o montado (200 A) e devolve aviso', () => {
     const p = cena('CAIXA_MOLDADA', 200);
-    expect(montarDiagramaUnifilar(p, 'qd').totalVA).toBe(31600);
-    expect(montarDiagramaUnifilar(p, 'qd').alimentacao.disjuntorGeralA).toBe(160);
-    // A auto-montagem usa a mesma carga total pela maior tensão, não a soma das correntes dos ramais.
-    const auto = gerarAutoMontagem(p, 'qd');
-    expect(auto.modulos[0]).toMatchObject({ tipo: 'CAIXA_MOLDADA', corrente: 160 });
+    const d = montarDiagramaUnifilar(p, 'qd');
+    expect(d.totalVA).toBe(31600);
+    // O desenho mostra a peça que existe; a carga (10 kVA/127 V em uma fase + 21,6 kVA/220 V em outra = 98,18 A)
+    // fica como sugestão para a montagem automática, não troca o módulo montado de 200 A.
+    expect(d.alimentacao.disjuntorGeralA).toBe(200);
+    expect(d.alimentacao.disjuntorGeralSugerido).toBe(false);
+    expect(d.alimentacao.avisos).toHaveLength(1);
+    expect(d.alimentacao.avisos[0]).toContain('200 A');
+  });
+
+  it('sem módulo nem valor declarado, o geral calculado aparece marcado como sugestão', () => {
+    const p = cena('GERAL', 63);
+    (p.elements.qd as Component).modulos = [];
+    const a = montarDiagramaUnifilar(p, 'qd').alimentacao;
+    // 10 kVA em 127 V = 78,74 A na fase mais carregada; 21,6 kVA em 220 V (duas fases) = 98,18 A na outra; vale 98,18 A.
+    expect(a.disjuntorGeralA).toBe(63);
+    expect(a.disjuntorGeralSugerido).toBe(true);
   });
 
   it('mantém o geral montado pequeno (63 A) escolhido pelo projetista', () => {
     const p = cena('GERAL', 63);
-    expect(montarDiagramaUnifilar(p, 'qd').alimentacao.disjuntorGeralA).toBe(63);
+    const a = montarDiagramaUnifilar(p, 'qd').alimentacao;
+    expect(a.disjuntorGeralA).toBe(63);
+    expect(a.disjuntorGeralSugerido).toBe(false);
+    // O montado (63 A) está abaixo do calculado (98,18 A): não é "muito acima", não há aviso.
+    expect(a.avisos).toEqual([]);
+  });
+
+  it('auto-montagem: 127 V em mais de uma fase usa a fase mais carregada (5 × 2540 VA → 40 A, não 63 A)', () => {
+    const p = base([QUADRO, TOMADA]);
+    comp(p, 'qd', QUADRO, { mark: 'QD3' });
+    p.quadrosEletricos = { qd: { id: 'qd', nome: 'QD3' } };
+    p.circuitosEletricos = Object.fromEntries([1, 2, 3, 4, 5].map((n) => [`c${n}`, circuito(`c${n}`, `C${n}`, 127, 2540)]));
+    // 2540 / 127 = 20 A por circuito; repartidos, R = S = 40 A e T = 20 A → geral 40 A.
+    const auto = gerarAutoMontagem(p, 'qd');
+    expect(auto.modulos[0]).toMatchObject({ tipo: 'GERAL', corrente: 40 });
+  });
+
+  it('auto-montagem: duas fases = carga / tensão entre fases (11 kVA em 220 V → 50 A)', () => {
+    const p = base([QUADRO, TOMADA]);
+    comp(p, 'qd', QUADRO, { mark: 'QD4' });
+    p.quadrosEletricos = { qd: { id: 'qd', nome: 'QD4' } };
+    p.circuitosEletricos = { c1: circuito('c1', 'C1', 220, 11000) };
+    // 11000 / 220 = 50 A.
+    expect(gerarAutoMontagem(p, 'qd').modulos[0]).toMatchObject({ tipo: 'GERAL', corrente: 50 });
+  });
+
+  it('auto-montagem: três fases = carga / (√3 × tensão entre fases) (3 × 30 kVA em 380 V → 136,74 A → caixa 160 A)', () => {
+    const p = base([QUADRO, TOMADA]);
+    comp(p, 'qd', QUADRO, { mark: 'QD5' });
+    p.quadrosEletricos = { qd: { id: 'qd', nome: 'QD5' } };
+    p.circuitosEletricos = {
+      c1: circuito('c1', 'C1', 380, 30000),
+      c2: circuito('c2', 'C2', 380, 30000),
+      c3: circuito('c3', 'C3', 380, 30000),
+    };
+    // 30000 / (√3 × 380) = 45,58 A por circuito; × 3 = 136,74 A > 125 A → 160 A na caixa moldada.
+    expect(gerarAutoMontagem(p, 'qd').modulos[0]).toMatchObject({ tipo: 'CAIXA_MOLDADA', corrente: 160 });
   });
 });
 

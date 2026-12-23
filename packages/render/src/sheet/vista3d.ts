@@ -11,7 +11,7 @@ import {
 import { aplicarCameraNaOrbita, OrbitCamera } from '../model3d/orbit.ts';
 import { buildTriBvh, raycastTriBvh, type TriBvh } from '../model3d/triBvh.ts';
 import { ModelScene, type VetoresDaCena } from '../model3d/scene3d.ts';
-import { emptyParts, type ViewportParts } from './types.ts';
+import { emptyParts, type ViewportParts } from './types.ts'; import { emPranchaDeInstalacoes, overridesDaVista3d } from './vista3dInstalacoes.ts';
 
 /**
  * Vista 3D vetorial na prancha (decisão 0040). Usa a MESMA montagem da aba 3D (`ModelScene`) e a MESMA câmera
@@ -45,7 +45,7 @@ export interface CenaVetorial {
  * triângulos, as arestas e o BVH (ou o handle Wasm). Guarda só a última cena: um projeto editado (snapshots no
  * histórico) não retém cenas antigas na memória.
  */
-let ultimaCena: { projeto: WeakRef<Project>; cena: CenaVetorial | null } | null = null;
+let ultimaCena: { projeto: WeakRef<Project>; isometrico: boolean; cena: CenaVetorial | null } | null = null;
 const liberarHandleWasm = new FinalizationRegistry<number>((handle) => {
   destruirCenaVista3dWasm(handle);
 });
@@ -193,9 +193,11 @@ export function liberarCenaVetorial(cena: CenaVetorial | null): void {
 }
 
 /** Monta uma cena própria (sem provedor) e devolve só a geometria vetorial. */
-export function construirVetoresVista3d(p: Project): VetoresDaCena | null {
+export function construirVetoresVista3d(p: Project, isometrico = false): VetoresDaCena | null {
   const vista = view3dOf(p);
-  const projetoDeLinhas: Project = { ...p, view3d: { ...vista, style: 'hiddenLine', edges: true } };
+  // No isométrico de instalações, com tubos/aparelhos no projeto, a rede vem em primeiro plano e o edifício sai da
+  // frente para não ocultá-la (em prancha de arquitetura/estrutura o 3D continua mostrando o edifício inteiro).
+  const projetoDeLinhas: Project = { ...p, view3d: { ...vista, style: 'hiddenLine', edges: true, overrides: overridesDaVista3d(p, isometrico, vista.overrides) } };
   const cena = new ModelScene({ semVegetacao: true });
   try {
     cena.update(projetoDeLinhas, p.levels.map((l) => resolveLevel(projetoDeLinhas, l.id)), { dark: false, edges: true, shadows: false });
@@ -205,16 +207,16 @@ export function construirVetoresVista3d(p: Project): VetoresDaCena | null {
   }
 }
 
-function cenaDe(p: Project): CenaVetorial | null {
-  if (ultimaCena?.projeto.deref() === p) return ultimaCena.cena;
+function cenaDe(p: Project, isometrico: boolean): CenaVetorial | null {
+  if (ultimaCena?.projeto.deref() === p && ultimaCena.isometrico === isometrico) return ultimaCena.cena;
   if (ultimaCena?.cena) liberarCenaVetorial(ultimaCena.cena);
   const out = prepararCenaVetorial(
-    construirVetoresVista3d(p) ?? { trianglePositions: new Float32Array(), triangleIndices: new Uint32Array(), edges: new Float32Array(), box: new THREE.Box3() },
+    construirVetoresVista3d(p, isometrico) ?? { trianglePositions: new Float32Array(), triangleIndices: new Uint32Array(), edges: new Float32Array(), box: new THREE.Box3() },
   );
   estatisticas.construcoes++;
   const ref = new WeakRef(p);
   liberarCena.register(p, ref);
-  ultimaCena = { projeto: ref, cena: out };
+  ultimaCena = { projeto: ref, isometrico, cena: out };
   return out;
 }
 
@@ -486,7 +488,7 @@ export function vista3dPartsDeVetores(vetores: VetoresDaCena, p: Project, vp: Sh
  */
 export function vista3dParts(p: Project, vp: SheetViewport): ViewportParts {
   if (vp.view.kind !== '3d') return emptyParts();
-  const cena = cenaDe(p);
+  const cena = cenaDe(p, emPranchaDeInstalacoes(p, vp.id));
   if (!cena) return emptyParts();
   return segmentosParaParts(segmentosDeCenaVista3d(cena, p, vp));
 }

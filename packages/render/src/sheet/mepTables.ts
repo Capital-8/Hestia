@@ -12,6 +12,7 @@ import {
 } from '@hestia/engine';
 import {
   CAMPOS_ESPECIFICACAO,
+  correnteGeralDoQuadro,
   FONTE_CHAMADA_MM,
   RAIO_CHAMADA_MM,
   FAMILIA_PISO_ANTIDERRAPANTE,
@@ -129,8 +130,7 @@ function conteudoQuadroDeCargas(p: Project, view: Extract<SheetViewSource, { kin
   });
   const diagrama = montarDiagramaUnifilar(p, quadroId);
   const geral = diagrama.alimentacao.disjuntorGeralA;
-  const maxTensao = Math.max(0, ...diagrama.alimentacao.tensoesV);
-  const correnteA = maxTensao > 0 ? quadro.totalVA / maxTensao : null;
+  const correnteA = correnteGeralDoQuadro(quadro.linhas.map((l) => ({ tensao: l.tensao, potenciaVA: l.potenciaVA })));
   const moduloQuadro = quadroId === null ? undefined : p.elements[quadroId];
   const fases = moduloQuadro?.kind === 'component' ? (moduloQuadro.modulos ?? []).filter((m) => m.fase !== undefined) : [];
   const contagemFase = { R: 0, S: 0, T: 0 } as Record<string, number>;

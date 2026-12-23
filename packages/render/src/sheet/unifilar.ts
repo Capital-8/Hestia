@@ -124,11 +124,14 @@ export function unifilarPartsOf(p: Project, vp: SheetViewport, lang: Lang = 'pt'
   disjuntor(out, busX - mainW / 2, yMainBottom, mainW, mainH);
   const geral = diagrama.alimentacao.disjuntorGeralA;
   const tamGeral = em * 0.8;
+  const rotuloGeral = geral === null
+    ? t(lang, 'rn_unif_general_none')
+    : t(lang, diagrama.alimentacao.disjuntorGeralSugerido ? 'rn_unif_general_suggestion' : 'rn_unif_general', { a: fmtNum(geral, 0, dec) });
   texto(
     out,
     busX + mainW / 2 + em * 0.6,
     yMainBottom + mainH * 0.35,
-    geral === null ? t(lang, 'rn_unif_general_none') : t(lang, 'rn_unif_general', { a: fmtNum(geral, 0, dec) }),
+    rotuloGeral,
     tamGeral,
   );
 
