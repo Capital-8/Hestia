@@ -1,5 +1,13 @@
 {
-  "extends": "./tsconfig.base.json",
-  "include": ["packages/*/src", "apps/*/src", "tests"],
-  "exclude": ["node_modules", "dist"]
+  "files": [],
+  "references": [
+    { "path": "./packages/action-api" },
+    { "path": "./packages/geom" },
+    { "path": "./packages/plugin-api" },
+    { "path": "./packages/model" },
+    { "path": "./packages/engine" },
+    { "path": "./packages/tools" },
+    { "path": "./packages/io" },
+    { "path": "./packages/render" }
+  ]
 }

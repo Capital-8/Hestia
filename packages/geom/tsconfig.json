@@ -1,0 +1,17 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "emitDeclarationOnly": true,
+    "declaration": true,
+    "declarationMap": false,
+    "composite": true,
+    "incremental": true,
+    "rootDir": "src",
+    "outDir": "../../node_modules/.cache/tsc/geom",
+    "tsBuildInfoFile": "../../node_modules/.cache/tsc/geom.tsbuildinfo"
+  },
+  "include": ["src", "src/**/*.json"],
+  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx"],
+  "references": []
+}
