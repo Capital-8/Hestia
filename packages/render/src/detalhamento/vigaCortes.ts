@@ -103,7 +103,34 @@ export function desenharCorte(c: ContextoViga, corte: CorteViga): DesenhoDetalhe
   const anelEstribo = est ? est.barra.pts.map((q) => ({ x: -q.n, y: q.h })) : anel;
   if (est) p.linha('estribo-corte', anelEstribo);
   const pts = pontosNoCorte(c, corte.s);
-  // Círculos cheios inteiramente dentro do estribo (sem meia-lua causada pela linha do estribo sobre o círculo).
+  // O contorno do estribo inclui as pernas do gancho (para dentro da seção). Para manter o círculo inteiro dentro
+  // do estribo sem deslocar a barra do lugar, mede-se a folga no contorno externo (envoltória convexa), ignorando as
+  // pernas do gancho; o centro do círculo fica sempre na posição real da barra.
+  const envoltorio = (poly: readonly Vec2[]): Vec2[] => {
+    const ps = [...poly].map((q) => ({ x: q.x, y: q.y })).sort((a, b) => a.x - b.x || a.y - b.y);
+    const uniq: Vec2[] = [];
+    for (const q of ps) {
+      const u = uniq[uniq.length - 1];
+      if (!u || Math.abs(u.x - q.x) > 1e-12 || Math.abs(u.y - q.y) > 1e-12) uniq.push(q);
+    }
+    if (uniq.length <= 2) return uniq;
+    const cross = (o: Vec2, a: Vec2, b: Vec2): number => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+    const lower: Vec2[] = [];
+    for (const q of uniq) {
+      while (lower.length >= 2 && cross(lower[lower.length - 2]!, lower[lower.length - 1]!, q) <= 0) lower.pop();
+      lower.push(q);
+    }
+    const upper: Vec2[] = [];
+    for (let i = uniq.length - 1; i >= 0; i--) {
+      const q = uniq[i]!;
+      while (upper.length >= 2 && cross(upper[upper.length - 2]!, upper[upper.length - 1]!, q) <= 0) upper.pop();
+      upper.push(q);
+    }
+    lower.pop();
+    upper.pop();
+    return [...lower, ...upper];
+  };
+  const contorno = envoltorio(anelEstribo);
   const dentroDe = (q: Vec2, poly: readonly Vec2[]): boolean => {
     let dentro = false;
     for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -126,22 +153,13 @@ export function desenharCorte(c: ContextoViga, corte: CorteViga): DesenhoDetalhe
     }
     return d;
   };
-  const centro = { x: anelEstribo.reduce((s, q) => s + q.x, 0) / anelEstribo.length, y: anelEstribo.reduce((s, q) => s + q.y, 0) / anelEstribo.length };
   for (const q of pts) {
-    let c = { x: q.x, y: q.h };
+    const c = { x: q.x, y: q.h };
     let r = Math.max(q.raio, p.m(0.35));
-    // Afasta o símbolo do contorno quando o raio legível cruzaria o estribo; o centro continua dentro dele.
-    for (let passo = 0; passo < 8; passo++) {
-      const folga = dentroDe(c, anelEstribo) ? distArestas(c, anelEstribo) : -1;
-      if (folga >= r * 1.15) break;
-      const dx = centro.x - c.x;
-      const dy = centro.y - c.y;
-      const len = Math.hypot(dx, dy) || 1;
-      const mover = Math.min(len * 0.5, Math.max(r * 1.15 - folga, r * 0.2));
-      c = { x: c.x + (dx / len) * mover, y: c.y + (dy / len) * mover };
-    }
-    const folga = dentroDe(c, anelEstribo) ? distArestas(c, anelEstribo) : 0;
-    r = Math.min(r, Math.max(p.m(0.12), folga * 0.8));
+    const folga = dentroDe(c, contorno) ? distArestas(c, contorno) : 0;
+    // O círculo pode encolher até caber dentro da envoltória, mas o centro NUNCA sai da posição real da barra.
+    if (folga > 0) r = Math.min(r, Math.max(p.m(0.12), folga * 0.88));
+    else r = Math.max(p.m(0.12), r * 0.5);
     const circ: Vec2[] = [];
     for (let i = 0; i < 20; i++) {
       const a = (2 * Math.PI * i) / 20;

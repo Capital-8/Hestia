@@ -11,10 +11,14 @@ import {
   isFooting,
   isPile,
   isSlab,
+  isStair,
+  stairBaseZ,
+  stairTopZ,
   type Column,
   type ElementoEstrutural,
   type Id,
   type Project,
+  type Stair,
 } from '@hestia/model';
 import { pilhaDoPilar } from './pilarPilha.ts';
 import { apoiosDaViga } from './vigaDados.ts';
@@ -31,19 +35,20 @@ const COLATOR = new Intl.Collator('pt', { numeric: true, sensitivity: 'base' });
 export const compararMarcas = (a: string, b: string): number => COLATOR.compare(a, b);
 
 /** Marca estrutural exibida: `marca`, depois `mark`, depois a automática do projeto (ou o id sem projeto). */
-export function marcaDaPeca(e: ElementoEstrutural, project?: Project): string {
+export function marcaDaPeca(e: ElementoEstrutural | Stair, project?: Project): string {
   if (project) {
     const auto = marcasDeExibicao(project).get(e.id);
     if (auto) return auto;
   }
-  const marca = typeof e.marca === 'string' ? e.marca.trim() : '';
+  const marcaExplicita = (e as { marca?: unknown }).marca;
+  const marca = typeof marcaExplicita === 'string' ? marcaExplicita.trim() : '';
   if (marca !== '') return marca;
   const mark = typeof (e as { mark?: unknown }).mark === 'string' ? (e as { mark: string }).mark.trim() : '';
   return mark || e.id;
 }
 
 /** Marca da peça no título: no pilar de vários lances, a do lance mais baixo. */
-export function marcaDeTitulo(project: Project, e: ElementoEstrutural): string {
+export function marcaDeTitulo(project: Project, e: ElementoEstrutural | Stair): string {
   if (isColumn(e)) {
     const pilha = pilhaDoPilar(project, e);
     if (pilha.length > 1) return marcaDaPeca(pilha[0]!.coluna, project);
@@ -56,11 +61,11 @@ const mm = (v: number): number => Math.round(v * 1000);
 /** Campos que distinguem uma peça da outra sem mudar o desenho (identidade e posição). */
 const FORA_DA_ASSINATURA = new Set(['id', 'mark', 'marca', 'order', 'comments', 'name', 'at', 'a', 'b', 'rotation', 'columnId', 'boundary', 'holes', 'ifcGuid', 'guid']);
 
-const corpo = (e: ElementoEstrutural): string => JSON.stringify(e, (k, v: unknown) => (FORA_DA_ASSINATURA.has(k) ? undefined : v));
+const corpo = (e: ElementoEstrutural | Stair): string => JSON.stringify(e, (k, v: unknown) => (FORA_DA_ASSINATURA.has(k) ? undefined : v));
 
-const detalhavel = (e: unknown): e is ElementoEstrutural => {
+const detalhavel = (e: unknown): e is ElementoEstrutural | Stair => {
   const el = e as Parameters<typeof isBeam>[0];
-  return isBeam(el) || isColumn(el) || isFooting(el) || isPile(el) || isSlab(el);
+  return isBeam(el) || isColumn(el) || isFooting(el) || isPile(el) || isSlab(el) || isStair(el);
 };
 
 interface Apoios {
@@ -97,7 +102,7 @@ function indexarApoios(project: Project): Apoios {
   };
 }
 
-function assinatura(project: Project, e: ElementoEstrutural, apoios: Apoios): string {
+function assinatura(project: Project, e: ElementoEstrutural | Stair, apoios: Apoios): string {
   const partes: (string | number)[] = [corpo(e)];
   if (isBeam(e)) {
     const comprimento = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y);
@@ -117,6 +122,9 @@ function assinatura(project: Project, e: ElementoEstrutural, apoios: Apoios): st
   } else if (isSlab(e)) {
     // Negativas e continuidade dependem das lajes vizinhas: cada laje é um grupo próprio.
     partes.push(e.id);
+  } else if (isStair(e)) {
+    // Cota de base e topo e geometria dos lances/patamares definem o desenho da escada.
+    partes.push(mm(stairBaseZ(project, e)), mm(stairTopZ(project, e)));
   }
   return partes.join('|');
 }
@@ -169,6 +177,6 @@ export function marcasIguaisDoElemento(project: Project, id: Id): string[] {
   const g = gruposDePecasIguais(project).porId.get(id);
   const e = project.elements[id];
   if (!g || g.ids.length < 2 || !e) return [];
-  const propria = marcaDeTitulo(project, e as ElementoEstrutural);
+  const propria = marcaDeTitulo(project, e as ElementoEstrutural | Stair);
   return g.marcas.filter((m) => m !== propria);
 }

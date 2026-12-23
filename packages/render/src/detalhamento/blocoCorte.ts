@@ -49,7 +49,7 @@ export function desenharCorteBloco(c: ContextoSapata, letra: 'A' | 'B'): Desenho
     p.linha('contorno-concreto', fuste);
     if (e.abaixoM > ESTACA_VISIVEL_M) p.ruptura(ex - e.raio - p.m(1), ex + e.raio + p.m(1), baixo);
   }
-  // Estacas fora do plano do corte: aparecem em vista, só o contorno fino do fuste (como as de trás no corte B-B).
+  // Estacas fora do plano do corte: aparecem em vista (não cortadas), só o contorno fino do fuste, sem concreto cheio.
   const vistas = new Set<string>();
   for (const e of c.estacas) {
     if (naLinha.includes(e)) continue;
@@ -58,9 +58,8 @@ export function desenharCorteBloco(c: ContextoSapata, letra: 'A' | 'B'): Desenho
     if (vistas.has(chave)) continue;
     vistas.add(chave);
     const baixo = -Math.min(e.abaixoM, ESTACA_VISIVEL_M);
-    p.preencher([{ x: ex - e.raio, y: 0 }, { x: ex - e.raio, y: baixo }, { x: ex + e.raio, y: baixo }, { x: ex + e.raio, y: 0 }], p.paleta.concreto);
-    p.linha('lider', [{ x: ex - e.raio, y: 0 }, { x: ex - e.raio, y: baixo }, { x: ex + e.raio, y: baixo }, { x: ex + e.raio, y: 0 }]);
-    if (e.abaixoM > ESTACA_VISIVEL_M) p.ruptura(ex - e.raio - p.m(1), ex + e.raio + p.m(1), baixo);
+    p.linha('lider', [{ x: ex - e.raio, y: 0 }, { x: ex - e.raio, y: baixo }]);
+    p.linha('lider', [{ x: ex + e.raio, y: 0 }, { x: ex + e.raio, y: baixo }]);
   }
   p.preencher(corpo, p.paleta.concreto);
   p.linha('contorno-concreto', corpo, { closed: true });
@@ -121,8 +120,8 @@ export function desenharCorteBloco(c: ContextoSapata, letra: 'A' | 'B'): Desenho
   const eixos = naLinha.map((e) => (letra === 'A' ? e.u : e.v)).sort((a, b) => a - b);
   for (let i = 0; i + 1 < eixos.length; i++) p.cotaH(eixos[i]!, eixos[i + 1]!, zMin - p.m(8), textoCota(eixos[i + 1]! - eixos[i]!), { yRef: zMin, abaixo: true });
   const nv = (z: number): string => String(Math.round(z * 100));
-  marcaNivel(p, x0 - p.m(30), x0, T, nv(c.zTopo), -1);
-  marcaNivel(p, x0 - p.m(30), x0, 0, nv(c.zBase), -1);
+  marcaNivel(p, x0 - p.m(32), x0 - p.m(4), T, nv(c.zTopo), -1);
+  marcaNivel(p, x0 - p.m(32), x0 - p.m(4), 0, nv(c.zBase), -1);
   if (naLinha[0]) {
     const e = naLinha[0];
     const xa = (letra === 'A' ? e.u : e.v) + e.raio + p.m(3);
@@ -131,25 +130,23 @@ export function desenharCorteBloco(c: ContextoSapata, letra: 'A' | 'B'): Desenho
     if (e.abaixoM > 0) p.cotaV(zMin, 0, x1 + p.m(8), textoCota(e.abaixoM), { xRef: x1 });
   }
 
-  // Rótulos N das posições de estribo/arranque por último, desviando uns dos outros e das cotas já postas.
+  // Rótulos N das posições de estribo/arranque fora do concreto (à direita do bloco), sem cair sobre as barras do pilar.
   const fonte = E.texto.notaMm;
-  for (const r of rotulosCorte) {
+  const passoRot = fonte + 2;
+  rotulosCorte.forEach((r, k) => {
     const w = p.m(larguraTextoMm(r.texto, fonte));
-    const { x, y } = r.ancora;
+    const yBase = T + p.m(4 + k * passoRot);
     const cands: Vec2[] = [
-      { x: x + p.m(1.2), y: y + p.m(0.6) },
-      { x: x + p.m(1.2), y: y - p.m(fonte + 1) },
-      { x: x - p.m(1.2) - w, y: y + p.m(0.6) },
-      { x: x - p.m(1.2) - w, y: y - p.m(fonte + 1) },
-      { x: x - w / 2, y: y + p.m(fonte + 1.6) },
-      { x: x - w / 2, y: y - p.m(fonte * 2 + 1.6) },
-      { x: x + p.m(3), y: y + p.m(fonte * 2 + 1.6) },
-      { x: x - p.m(3) - w, y: y + p.m(fonte * 2 + 1.6) },
-      { x: x + p.m(3), y: y - p.m(fonte * 2 + 1.6) },
-      { x: x - p.m(3) - w, y: y - p.m(fonte * 2 + 1.6) },
+      { x: x1 + p.m(5), y: yBase },
+      { x: x1 + p.m(5), y: yBase - p.m(passoRot) },
+      { x: x1 + p.m(5) + w + p.m(4), y: yBase },
+      { x: x1 + p.m(5), y: yBase + p.m(passoRot) },
+      { x: x1 + p.m(5), y: T - p.m(4 + k * passoRot) },
     ];
-    p.textoEmLugar(r.texto, cands, { fontMm: fonte, cor: r.cor });
-  }
+    const caixa = p.textoEmLugar(r.texto, cands, { fontMm: fonte, cor: r.cor });
+    const yL = (caixa.y0 + caixa.y1) / 2;
+    p.linha('lider', [r.ancora, { x: x1 + p.m(2), y: r.ancora.y }, { x: caixa.x0 - p.m(1), y: yL }]);
+  });
   const nome = `${tx(lang, 'corte')} ${letra}-${letra}`;
   const cb = p.caixa();
   p.titulo({ x: x0, y: cb.maxY + p.m(E.texto.subtituloMm + 6) }, nome.toUpperCase(), textoEscalaImpresso(lang, c.escalaCorte));
