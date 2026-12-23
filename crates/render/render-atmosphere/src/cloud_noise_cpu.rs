@@ -307,6 +307,31 @@ fn to_snorm(value: f32) -> u8 {
     ((value.clamp(-1.0, 1.0) * 127.0).round() as i8) as u8
 }
 
+/// Preenche o volume fatia a fatia (eixo z), em paralelo onde há threads. Cada fatia só depende do seu
+/// índice, então o resultado é o mesmo do laço em série.
+fn por_fatia(data: &mut [u8], bytes_por_fatia: usize, preencher: impl Fn(usize, &mut [u8]) + Sync) {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let threads = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
+        let fatias = data.len() / bytes_por_fatia;
+        let por_thread = fatias.div_ceil(threads).max(1);
+        let preencher = &preencher;
+        std::thread::scope(|escopo| {
+            for (t, bloco) in data.chunks_mut(por_thread * bytes_por_fatia).enumerate() {
+                escopo.spawn(move || {
+                    for (i, fatia) in bloco.chunks_mut(bytes_por_fatia).enumerate() {
+                        preencher(t * por_thread + i, fatia);
+                    }
+                });
+            }
+        });
+    }
+    #[cfg(target_arch = "wasm32")]
+    for (z, fatia) in data.chunks_mut(bytes_por_fatia).enumerate() {
+        preencher(z, fatia);
+    }
+}
+
 /// Forma `size³` em `Rgba8Unorm`: R = Perlin-Worley, G/B/A = Worley em [`SHAPE_FREQUENCIES`].
 ///
 /// A geração é uma passada só (sem estado entre chamadas) e é a mais cara do módulo: os três
@@ -326,7 +351,8 @@ pub fn generate_shape(size: u32, seed: u32) -> Vec<u8> {
     let frequencies = SHAPE_FREQUENCIES;
     let mut data = vec![0u8; (size as usize).pow(3) * 4];
     let inverse = 1.0 / size as f32;
-    for z in 0..size {
+    por_fatia(&mut data, (size as usize).pow(2) * 4, |z, fatia| {
+        let z = z as u32;
         for y in 0..size {
             for x in 0..size {
                 let p = [(x as f32 + 0.5) * inverse, (y as f32 + 0.5) * inverse, (z as f32 + 0.5) * inverse];
@@ -336,14 +362,14 @@ pub fn generate_shape(size: u32, seed: u32) -> Vec<u8> {
                 let w2 = 1.0 - nearest_periodic(p, frequencies[2], &points[2]).clamp(0.0, 1.0);
                 let detail = (SHAPE_WORLEY_WEIGHTS[0] * w0 + SHAPE_WORLEY_WEIGHTS[1] * w1 + SHAPE_WORLEY_WEIGHTS[2] * w2) / SHAPE_WORLEY_NORM;
                 let red = (perlin * (WORLEY_EROSION_BASE + WORLEY_EROSION_GAIN * detail)).clamp(0.0, 1.0);
-                let index = ((z as usize * size as usize + y as usize) * size as usize + x as usize) * 4;
-                data[index] = to_unorm(red);
-                data[index + 1] = to_unorm(w0);
-                data[index + 2] = to_unorm(w1);
-                data[index + 3] = to_unorm(w2);
+                let index = (y as usize * size as usize + x as usize) * 4;
+                fatia[index] = to_unorm(red);
+                fatia[index + 1] = to_unorm(w0);
+                fatia[index + 2] = to_unorm(w1);
+                fatia[index + 3] = to_unorm(w2);
             }
         }
-    }
+    });
     data
 }
 
@@ -362,19 +388,20 @@ pub fn generate_detail(size: u32, seed: u32) -> Vec<u8> {
     let frequencies = DETAIL_FREQUENCIES;
     let mut data = vec![0u8; (size as usize).pow(3) * 4];
     let inverse = 1.0 / size as f32;
-    for z in 0..size {
+    por_fatia(&mut data, (size as usize).pow(2) * 4, |z, fatia| {
+        let z = z as u32;
         for y in 0..size {
             for x in 0..size {
                 let p = [(x as f32 + 0.5) * inverse, (y as f32 + 0.5) * inverse, (z as f32 + 0.5) * inverse];
-                let index = ((z as usize * size as usize + y as usize) * size as usize + x as usize) * 4;
+                let index = (y as usize * size as usize + x as usize) * 4;
                 for channel in 0..3 {
                     let value = 1.0 - nearest_periodic(p, frequencies[channel], &points[channel]).clamp(0.0, 1.0);
-                    data[index + channel] = to_unorm(value);
+                    fatia[index + channel] = to_unorm(value);
                 }
-                data[index + 3] = 255;
+                fatia[index + 3] = 255;
             }
         }
-    }
+    });
     data
 }
 
