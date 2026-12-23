@@ -1,7 +1,8 @@
-import type { Project, Sheet, StampFieldEl, StampFieldKey, StampTemplate, StampTextEl } from '@hestia/model';
-import { effectiveTitleBlock, projectSheets, resolveStampTemplate, stampFieldValue, stampMapping, stampOptionalRows, stampPlacement } from '@hestia/model';
+import type { ProjectStampField, Project, Sheet, StampFieldEl, StampFieldKey, StampFieldRef, StampGridCell, StampTemplate, StampTextEl } from '@hestia/model';
+import { customFieldOf, effectiveTitleBlock, isCustomFieldKey, projectSheets, stampCustomFieldIds, resolveStampTemplate, stampFieldValue, stampMapping, stampOptionalRows, stampPlacement } from '@hestia/model';
 import { t as translate, type DictKey, type Lang } from '../i18n.ts';
 import { fitImageBox } from './freeItems.ts';
+import { gridDrawing, type CellContent } from './stampGrid.ts';
 import type { ViewportParts } from './types.ts';
 
 /**
@@ -44,8 +45,9 @@ const WORDS: Record<Lang, { logo: string; description: string; by: string; rev: 
   pl: { logo: 'Logo', description: 'Opis', by: 'Przez', rev: 'Rew.' },
 };
 
-/** Rótulo curto de um campo no idioma (usado também pela interface do editor de carimbo). */
-export const stampFieldLabel = (key: StampFieldKey, lang: Lang = 'pt'): string => LABELS[lang][key];
+/** Rótulo curto de um campo no idioma (usado também pela interface do editor de carimbo); o criado usa o próprio nome. */
+export const stampFieldLabel = (key: StampFieldRef, lang: Lang = 'pt', fields?: readonly ProjectStampField[]): string =>
+  isCustomFieldKey(key) ? (customFieldOf(fields, key)?.name ?? '') : LABELS[lang][key];
 
 /** Os seis campos do carimbo antigo têm texto "Rótulo: valor" já traduzido nos 7 idiomas. */
 const LEGACY_KEYS: Partial<Record<StampFieldKey, DictKey>> = {
@@ -57,7 +59,13 @@ const LEGACY_KEYS: Partial<Record<StampFieldKey, DictKey>> = {
   scale: 'rn_sheet_tb_scale',
 };
 
-function fieldText(e: StampFieldEl, value: string, lang: Lang): string {
+function fieldText(e: StampFieldEl, value: string, lang: Lang, fields: readonly ProjectStampField[] | undefined): string {
+  if (isCustomFieldKey(e.field)) {
+    const own = customFieldOf(fields, e.field);
+    if (!own) return '';
+    if (e.label === '') return value;
+    return `${e.label ?? own.name}: ${value}`;
+  }
   if (e.label === '' || e.field === 'sheetTitle') return value;
   if (e.label !== undefined) return `${e.label}: ${value}`;
   const legacy = LEGACY_KEYS[e.field];
@@ -157,8 +165,19 @@ export function stampParts(out: ViewportParts, p: Project, sheet: Sheet, scaleTe
         put(e, e.textKey ? LABELS[lang][e.textKey] : e.text);
         break;
       case 'field':
-        put(e, fieldText(e, stampFieldValue(e.field, s, scaleText, sheetOfText), lang));
+        put(e, fieldText(e, stampFieldValue(e.field, s, scaleText, sheetOfText, p.stampFields), lang, p.stampFields));
         break;
+      case 'grid': {
+        const resolve = (c: StampGridCell): CellContent => {
+          if (c.field === undefined) return { label: '', value: c.text ?? '' };
+          if (isCustomFieldKey(c.field) && !customFieldOf(p.stampFields, c.field)) return { label: '', value: '' };
+          return { label: c.label ?? stampFieldLabel(c.field, lang, p.stampFields), value: stampFieldValue(c.field, s, scaleText, sheetOfText, p.stampFields) };
+        };
+        const drawing = gridDrawing(e, X, Y, resolve);
+        for (const [x1, y1, x2, y2] of drawing.segments) out.paths.push({ pts: [{ x: x1, y: y1 }, { x: x2, y: y2 }], closed: false, widthMm: e.widthMm, color: paperInk });
+        for (const t of drawing.texts) write(t.text, t.x, t.y, t.sizeMm, t.center);
+        break;
+      }
       case 'logo': {
         const src = e.src ?? s.logo ?? p.titleData?.logo;
         const area = { x: X(e.x), y: Y(e.y), w: X(e.x + e.w) - X(e.x), h: Y(e.y + e.h) - Y(e.y) };
@@ -243,7 +262,10 @@ export function stampParts(out: ViewportParts, p: Project, sheet: Sheet, scaleTe
  */
 export function stampPreviewParts(p: Project, tpl: StampTemplate, s: Sheet, lang: Lang = 'pt'): ViewportParts {
   const out: ViewportParts = { fills: [], paths: [], texts: [] };
+  // Na prévia, campo criado e ainda sem valor mostra o próprio nome, para se ver onde ele cai.
+  const used = new Set(stampCustomFieldIds(tpl));
+  const sample = used.size === 0 || !p.stampFields ? p : { ...p, stampFields: p.stampFields.map((f) => (f.value?.trim() || !used.has(f.id) ? f : { ...f, value: `‹${f.name}›` })) };
   const alone: Sheet = { ...s, size: 'A4', orientation: 'portrait', margin: 0, margins: undefined, paperMm: { w: tpl.w, h: tpl.h }, revisions: undefined, viewports: [], stamp: { templateId: tpl.id, anchor: 'bottom-right' } };
-  stampParts(out, p, alone, s.titleBlock.scaleNote?.trim() || '1:100', lang, { ...tpl, stretch: undefined, shrink: false });
+  stampParts(out, sample, alone, s.titleBlock.scaleNote?.trim() || '1:100', lang, { ...tpl, stretch: undefined, shrink: false });
   return out;
 }

@@ -213,6 +213,7 @@ export { sheetListPartsOf, sheetListSizeMm, sheetListContent } from './sheet/she
 export { paperTablePartsOf, paperTableHeightMm, type PaperTableContent, type PaperTableColumn, type PaperTableRow } from './sheet/paperTable.ts';
 export { STAMP_H, STAMP_W, captionOf, stampHeightOf } from './sheet/frame.ts';
 export { stampFieldLabel, stampPreviewParts } from './sheet/stamp.ts';
+export { textUnits, fitCellText, layoutCell } from './sheet/stampGrid.ts';
 export { dataUrlImageSize, fitImageBox, wrapFreeText } from './sheet/freeItems.ts';
 // Ambientes (decisão 0018, 0037): nome e centro de cada ambiente, o mesmo texto da planta de piso e do DXF.
 export { roomFullText, roomLabelAt, roomNameText } from './plan/rooms.ts';

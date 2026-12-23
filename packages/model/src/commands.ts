@@ -1060,6 +1060,7 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
     case 'removeViewport':
     case 'setSheetOrder':
     case 'setTitleData':
+    case 'setStampFields':
     case 'upsertStampTemplate':
     case 'removeStampTemplate':
     case 'upsertSheetTemplate':
