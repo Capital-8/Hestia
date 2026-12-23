@@ -32,7 +32,7 @@ const DISCIPLINAS_MEP = new Set(['eletrico', 'hidrossanitario', 'hvac', 'prevent
 export function familiaElegivelLod(familia: Pick<Familia, 'categoria' | 'disciplina'> | undefined, familyId: string): boolean {
   if (familyId.startsWith('fam_inc_') || familyId.startsWith('fam_quadro')) return true;
   if (!familia) return false;
-  return DISCIPLINAS_MEP.has(familia.disciplina) || CATEGORIAS_MEP.has(familia.categoria);
+  return (familia.disciplina !== undefined && DISCIPLINAS_MEP.has(familia.disciplina)) || CATEGORIAS_MEP.has(familia.categoria);
 }
 
 /** Maior lado da caixa (m) projetado em pixels na tela, pela distância à câmera e pelo campo de visão vertical. */

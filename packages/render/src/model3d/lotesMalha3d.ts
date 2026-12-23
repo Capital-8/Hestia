@@ -252,23 +252,26 @@ export function arestasDosLotes(lotes: readonly LoteSolido[], angulo: number, se
   return out;
 }
 
+/** Lote de `loteDeGeometria`: buffers tipados nas posições/normais e índices em array comum (compatível com `setIndex`). */
+export interface LoteDeGeometria extends LoteSolido {
+  positions: Float32Array;
+  normals: Float32Array;
+  indices: number[];
+}
+
 /**
  * Lote de uma geometria indexada já no mundo do nível (ex.: a caixa de uma esquadria fixa, com a transformação do vão
- * aplicada), com uma faixa que cobre a geometria inteira para o elemento `id`. Usa buffers tipados (zero `Array.from`).
+ * aplicada), com uma faixa que cobre a geometria inteira para o elemento `id`. Usa buffers tipados nas posições e normais.
  */
-export function loteDeGeometria(g: THREE.BufferGeometry, materialId: Id, category: GraphicsCategory, id: Id): LoteSolido {
+export function loteDeGeometria(g: THREE.BufferGeometry, materialId: Id, category: GraphicsCategory, id: Id): LoteDeGeometria {
   const posicao = g.getAttribute('position');
   if (!g.getAttribute('normal')) g.computeVertexNormals();
   const normal = g.getAttribute('normal');
   const posArr = posicao.array instanceof Float32Array ? new Float32Array(posicao.array) : Float32Array.from(posicao.array);
   const norArr = normal.array instanceof Float32Array ? new Float32Array(normal.array) : Float32Array.from(normal.array);
-  let idxArr: Uint32Array;
-  if (g.index) {
-    idxArr = g.index.array instanceof Uint32Array ? new Uint32Array(g.index.array) : Uint32Array.from(g.index.array);
-  } else {
-    idxArr = new Uint32Array(posicao.count);
-    for (let i = 0; i < posicao.count; i++) idxArr[i] = i;
-  }
+  // `indices` fica como array comum: `BufferGeometry.setIndex` só reconhece `Array` (um `Uint32Array` solto é tratado
+  // como atributo pronto e quebra quem lê `geometry.index.array`, como os conferidores de volume do perfil).
+  const idxArr: number[] = g.index ? Array.from(g.index.array) : Array.from({ length: posicao.count }, (_, i) => i);
   return {
     materialId,
     category,

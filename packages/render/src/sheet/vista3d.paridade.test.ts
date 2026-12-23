@@ -180,6 +180,22 @@ describe('paridade vista 3D e BVH (TypeScript vs Rust/Wasm)', () => {
     }
   });
 
+  it('modelo maior que o quadro é enquadrado igual no TS e no caminho Rust', () => {
+    const base = casa();
+    const vetores = construirVetoresVista3d(base)!;
+    // Câmera salva bem perto do centro: o modelo não cabe no quadro e `enquadrarNoQuadro` precisa afastá-la.
+    for (const ortho of [false, true]) {
+      const cam = CAM({ ortho, distance: 4, target: { x: 2, y: 1.5, z: 1.5 } });
+      const p = comPonto(base, cam);
+      const ponto = p.view3dPoints![0]!;
+      const vp = VP({ view: { kind: '3d', pointId: ponto.id }, size: { w: 90, h: 120 } });
+      const ts = vista3dPartsDeVetores({ ...vetores, box: vetores.box.clone() }, p, vp, true);
+      const rs = vista3dPartsDeVetores({ ...vetores, box: vetores.box.clone() }, p, vp, false);
+      expect(rs.paths.length).toBeGreaterThan(0);
+      medirParidadeSegmentos(ts.paths, rs.paths);
+    }
+  });
+
   it('lida com cena vazia e deduplica arestas invertidas exatamente como o TS', () => {
     const vazio = {
       trianglePositions: new Float32Array(0),

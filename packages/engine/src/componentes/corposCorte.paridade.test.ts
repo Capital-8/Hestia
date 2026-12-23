@@ -38,11 +38,16 @@ function areaDoContorno(flat: number[]): number {
 function corpoCaixa(w: number, d: number, h: number): CorpoResolvido {
   return {
     id: 'b',
+    nome: 'Caixa',
+    indice: 1,
+    papel: 'corpo',
     origem: [0, 0, 0],
     rotacao: [1, 0, 0, 0, 1, 0, 0, 0, 1],
     vazio: false,
     material: null,
+    detalhe3d: null,
     vistas: null,
+    grupo: null,
     forma: {
       tipo: 'extrusao',
       perfil: { externo: [0, 0, w, 0, w, d, 0, d], furos: [] },

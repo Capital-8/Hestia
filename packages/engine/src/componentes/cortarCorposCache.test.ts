@@ -110,7 +110,16 @@ describe('cache por elemento e plano em corposNoCorte', () => {
       ...movido,
       materials: {
         ...movido.materials,
-        mat_nao_usado_xyz: { id: 'mat_nao_usado_xyz', name: 'Outro', color: '#112233', hatch: 'none' },
+        mat_nao_usado_xyz: {
+          id: 'mat_nao_usado_xyz',
+          name: 'Outro',
+          color: '#112233',
+          hatch: 'none',
+          gloss: 0.1,
+          opacity: 1,
+          cost: 0,
+          unit: 'm2',
+        },
       },
     };
     corposNoCorte(outroMat, LINHA);

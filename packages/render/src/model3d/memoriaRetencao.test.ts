@@ -39,6 +39,7 @@ function projetoBasicoComParede(): Project {
         topProfile: null,
         mark: '',
         comments: '',
+        order: 1,
       },
     },
   };
@@ -104,11 +105,12 @@ describe('retenção de memória em uso contínuo', () => {
 
   it('enquadrarProjeto ajusta orbit.distance conforme extensão e cotas dos níveis', () => {
     const base = createEmptyProject('enquadramento-teste');
+    const lv = base.levels[0]!;
     const p: Project = {
       ...base,
       levels: [
-        { id: 'lv_0', name: 'Térreo', elevation: 0, order: 0 },
-        { id: 'lv_1', name: 'Cobertura', elevation: 36, order: 1 },
+        { ...lv, id: 'lv_0', name: 'Térreo', elevation: 0 },
+        { ...lv, id: 'lv_1', name: 'Cobertura', elevation: 36 },
       ],
     };
     const cena = new ModelScene();

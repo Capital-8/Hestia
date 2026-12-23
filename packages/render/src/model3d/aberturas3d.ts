@@ -7,8 +7,8 @@ import { referencialDaEsquadria } from './referencialInclinado3d.ts';
 import { curvaDoVao, curvarGeometria, pecaAcompanhaArco } from './curvaEsquadria3d.ts';
 import { deslocamentoDaPeca, geometriaDaPeca, geometriaRelativaAoPivo } from './geometriaPeca3d.ts';
 import { arestasDaUniaoDeCaixas, type CaixaAlinhada } from './silhuetaCaixas3d.ts';
-import { loteDeGeometria } from './lotesMalha3d.ts';
-import type { ElementRange, LoteSolido } from './solids.ts';
+import { loteDeGeometria, type LoteDeGeometria } from './lotesMalha3d.ts';
+import type { ElementRange } from './solids.ts';
 
 /** Desenha uma peça articulada (folha aberta) num pai: a geometria, o material, a categoria, as arestas e as faixas. */
 export type DesenhoPeca = (parent: THREE.Object3D, geo: THREE.BufferGeometry, m: Material | undefined, cat: GraphicsCategory, edges: boolean, ranges: ElementRange[]) => void;
@@ -19,7 +19,7 @@ export type DesenhoPeca = (parent: THREE.Object3D, geo: THREE.BufferGeometry, m:
  */
 export interface AberturaMontada {
   grupo: THREE.Group;
-  lotes: LoteSolido[];
+  lotes: LoteDeGeometria[];
   /** Silhueta dos grupos físicos (alizar): arestas já sem as juntas internas, em coordenadas do vão. */
   arestasGrupos: number[];
 }
@@ -81,7 +81,7 @@ export function montarAberturaDoModelo(
     grupo.matrix.multiply(ref);
     grupo.matrixAutoUpdate = false;
   }
-  const lotes: LoteSolido[] = [];
+  const lotes: LoteDeGeometria[] = [];
   const grupos = new Map<string, CaixaAlinhada[]>();
   // Cada peça da esquadria é um elemento inteiro: a faixa cobre a geometria toda (decisão 0016).
   const range = (count: number): ElementRange[] => [{ id: o.id, start: 0, count }];
@@ -118,7 +118,7 @@ export function montarAberturaDoModelo(
       let geo = (piece.profile ? geometriaDaPeca(piece) : new THREE.BoxGeometry(piece.w, piece.d, piece.h).translate(piece.x, piece.y, piece.z)).translate(d.dx, d.dy, d.dz);
       const curvada = !!curva && pecaAcompanhaArco(piece);
       if (curvada) geo = curvarGeometria(geo, curva, ref);
-      const lote: LoteSolido = loteDeGeometria(geo, piece.materialId, cat, o.id);
+      const lote: LoteDeGeometria = loteDeGeometria(geo, piece.materialId, cat, o.id);
       if (piece.group) {
         lotes.push({ ...lote, group: piece.group });
         // A silhueta unida é feita das caixas do grupo; uma peça com seção já é um sólido único.
