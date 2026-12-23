@@ -1,0 +1,92 @@
+/**
+ * "Conectar assistente": gera o código de pareamento no app (só loopback), mostra a configuração pronta para copiar,
+ * o estado da conexão e o botão de desligar. Funciona também no programa instalado.
+ */
+
+import { useEffect, useState, type ReactElement } from 'react';
+import { useT } from '../../editor/i18n.ts';
+import {
+  configuracaoAssistente,
+  copiarConfiguracaoAssistente,
+  desligarAssistenteLocal,
+  enderecoLocalAssistente,
+  iniciarAssistenteLocal,
+  restaurarAssistenteLocal,
+  useAssistenteLocal,
+} from '../../session/assistenteLocal.ts';
+import { AGENT_DEFAULT_PORT } from '../../session/wsClient.ts';
+import { useAgentUi } from '../../session/store.ts';
+import { Aviso, Botao, Dica } from '../kit/index.ts';
+
+export interface ConectarAssistenteProps {
+  /** Porta local da ponte; padrão 8791. */
+  readonly porta?: number;
+}
+
+export function ConectarAssistente({ porta = AGENT_DEFAULT_PORT }: ConectarAssistenteProps): ReactElement {
+  const { t } = useT();
+  const ativo = useAssistenteLocal((st) => st.ativo);
+  const conexao = useAssistenteLocal((st) => st.conexao);
+  const copiado = useAssistenteLocal((st) => st.copiado);
+  const client = useAgentUi((st) => st.client);
+  const [erro, setErro] = useState<string | null>(null);
+  const localPermitido = enderecoLocalAssistente();
+  const conectado = ativo && client.status === 'ready';
+
+  useEffect(() => {
+    if (localPermitido) restaurarAssistenteLocal();
+  }, [localPermitido]);
+
+  const conectar = (): void => {
+    setErro(null);
+    if (!localPermitido) {
+      setErro(t('ia_assistente_erro_local'));
+      return;
+    }
+    try {
+      iniciarAssistenteLocal(porta);
+    } catch {
+      setErro(t('ia_assistente_erro_gerar'));
+    }
+  };
+
+  const config = ativo && conexao ? configuracaoAssistente(conexao) : '';
+
+  return (
+    <div className="ia-assistente">
+      <div className="ia-assistente-cab">
+        <strong>{t('ia_assistente_titulo')}</strong>
+        {!ativo ? (
+          <Botao variante="primary" onClick={conectar} disabled={!localPermitido}>
+            {t('ia_assistente_conectar')}
+          </Botao>
+        ) : (
+          <div className="ia-opcoes-acoes">
+            <Botao variante="small" onClick={() => void copiarConfiguracaoAssistente()}>
+              {copiado ? t('ia_assistente_copiado') : t('ia_assistente_copiar')}
+            </Botao>
+            <Botao variante="danger" onClick={() => desligarAssistenteLocal()}>
+              {t('ia_assistente_desligar')}
+            </Botao>
+          </div>
+        )}
+      </div>
+      <Dica>{t('ia_assistente_dica')}</Dica>
+      {!localPermitido ? <Aviso nivel="erro">{t('ia_assistente_erro_local')}</Aviso> : null}
+      {erro ? <Aviso nivel="erro">{erro}</Aviso> : null}
+      {ativo ? (
+        <>
+          <div className="ia-assistente-estado" role="status" data-testid="ia-assistente-estado">
+            <span className={`ia-opcoes-badge${conectado ? ' on' : ''}`}>{t('ia_assistente_estado')}</span>
+            <span className="ia-opcoes-estado-texto">
+              {conectado ? t('ia_assistente_conectado') : t('ia_assistente_aguardando')}
+            </span>
+          </div>
+          <pre className="ia-assistente-config" aria-label={t('ia_assistente_config_aria')}>
+            <code>{config}</code>
+          </pre>
+        </>
+      ) : null}
+    </div>
+  );
+}

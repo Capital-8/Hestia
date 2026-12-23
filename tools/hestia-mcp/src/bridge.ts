@@ -8,6 +8,7 @@ import { normalizarRelatorioCritico } from '../../../packages/action-api/src/cha
 import { validateParams } from '../../../packages/action-api/src/params.ts';
 import type { JsonValue } from '../../../packages/action-api/src/types.ts';
 import { ActionError } from '../../../packages/action-api/src/types.ts';
+import { MCP_INSTRUCTIONS, getPrompt, listPrompts, listResources, mcpCapabilities, readResource } from './arquiteto.ts';
 import { ChatService } from './chat.ts';
 import { parseChatConfigureRequest } from './chatConfig.ts';
 import { parseChatModelsRequest } from './chatModels.ts';
@@ -86,6 +87,8 @@ export class McpBridge {
   private eventSink: EventSink | undefined;
   /** initialize já negociou, mesmo sem app pareado (sessão abre na primeira ferramenta). */
   private negociado = false;
+  /** O cliente MCP já negociou o protocolo (permanece mesmo se o app pareado cair depois). */
+  private mcpNegociado = false;
   /** Nome do cliente MCP (clientInfo.name) para a sessão deixar de aparecer como "opencode". */
   private nomeCliente: string | undefined;
   /** Confirmações abertas de escritas das tools MCP; canceladas se o app cair. */
@@ -122,6 +125,7 @@ export class McpBridge {
     this.conn = undefined;
     this.abrindo = undefined;
     this.negociado = false;
+    this.mcpNegociado = false;
     this.chat.dispose();
     // A sessão do agente não pode sobreviver ao bridge: sem isto ela fica aberta no host a cada reconexão.
     if (conn) await conn.transport.closeSession(conn.sessionId).catch(() => undefined);
@@ -332,6 +336,22 @@ export class McpBridge {
     if (method === 'ping') return jsonRpcSuccess(id, {});
     if (method === 'tools/list') return jsonRpcSuccess(id, { tools: TOOLS.map(toTool) });
     if (method === 'tools/call') return this.callTool(id, mensagem.params);
+    if (method === 'prompts/list') return jsonRpcSuccess(id, { prompts: listPrompts() });
+    if (method === 'prompts/get') {
+      try {
+        return jsonRpcSuccess(id, getPrompt(mensagem.params));
+      } catch (erro) {
+        return failureFrom(id, erro);
+      }
+    }
+    if (method === 'resources/list') return jsonRpcSuccess(id, { resources: listResources() });
+    if (method === 'resources/read') {
+      try {
+        return jsonRpcSuccess(id, readResource(mensagem.params));
+      } catch (erro) {
+        return failureFrom(id, erro);
+      }
+    }
     return jsonRpcError(id, -32601, `método desconhecido: "${method}"`);
   }
 
@@ -347,13 +367,12 @@ export class McpBridge {
       if (!ehAppNaoPareado(erro)) throw erro;
     }
     this.negociado = true;
+    this.mcpNegociado = true;
     return {
       protocolVersion: PROTOCOL_VERSION,
-      capabilities: { tools: { listChanged: false } },
+      capabilities: { tools: { listChanged: false }, ...mcpCapabilities() },
       serverInfo: { name: SERVER_NAME, version: SERVER_VERSION },
-      instructions:
-        'Bridge de ações do Hestia. Descubra com `schema`, leia com `query`/`capture`, ensaie com `action` ' +
-        '(dryRun) e grave com `apply`. Toda escrita é um lote atômico que `undo` desfaz.',
+      instructions: MCP_INSTRUCTIONS,
     };
   }
 
@@ -366,7 +385,7 @@ export class McpBridge {
     const bruto = params.arguments === undefined ? {} : params.arguments;
     const problemas = validateParams(def.inputSchema, bruto);
     if (problemas.length > 0) return jsonRpcError(id, -32602, 'argumentos inválidos', { issues: problemas });
-    if (!this.negociado && !this.conn) return jsonRpcError(id, -32002, 'servidor não inicializado: chame initialize');
+    if (!this.mcpNegociado) return jsonRpcError(id, -32002, 'servidor não inicializado: chame initialize');
     let conn = this.conn;
     if (!conn) {
       try {
@@ -376,7 +395,7 @@ export class McpBridge {
           return jsonRpcError(
             id,
             -32002,
-            'app não pareado: abra o Hestia no navegador, conclua o pareamento e chame a ferramenta de novo',
+            'app não está conectado (pareado): abra o Hestia, use "Conectar assistente" e chame a ferramenta de novo',
             { code: 'forbidden', pareado: false },
           );
         }

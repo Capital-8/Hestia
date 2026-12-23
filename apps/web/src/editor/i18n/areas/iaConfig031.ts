@@ -23,6 +23,18 @@ export const PT_IA_CONFIG_031 = {
   ia_opcoes_abrir: 'Abrir opções de IA',
   ia_opcoes_erro_porta: 'Porta inválida (1024..65535).',
   ia_opcoes_erro_token: 'Token curto: mínimo {n} caracteres.',
+  ia_assistente_titulo: 'Assistente local',
+  ia_assistente_dica: 'Gera o código nesta máquina (só loopback) e mostra a configuração pronta para copiar no assistente. A conexão volta sozinha ao recarregar.',
+  ia_assistente_conectar: 'Conectar assistente',
+  ia_assistente_estado: 'Estado da conexão',
+  ia_assistente_aguardando: 'Aguardando o assistente abrir a ponte local…',
+  ia_assistente_conectado: 'Assistente conectado',
+  ia_assistente_copiar: 'Copiar configuração',
+  ia_assistente_copiado: 'Configuração copiada',
+  ia_assistente_desligar: 'Desligar',
+  ia_assistente_config_aria: 'Configuração do assistente para copiar',
+  ia_assistente_erro_local: 'A conexão com o assistente só funciona nesta máquina (loopback).',
+  ia_assistente_erro_gerar: 'Não foi possível gerar o código de conexão.',
 } as const;
 
 type Chave = keyof typeof PT_IA_CONFIG_031;
@@ -51,6 +63,18 @@ export const EN_IA_CONFIG_031: Record<Chave, string> = {
   ia_opcoes_abrir: 'Open AI options',
   ia_opcoes_erro_porta: 'Invalid port (1024..65535).',
   ia_opcoes_erro_token: 'Token too short: minimum {n} characters.',
+  ia_assistente_titulo: 'Local assistant',
+  ia_assistente_dica: 'Generates the code on this machine (loopback only) and shows the ready-to-copy setup for the assistant. The connection returns by itself after a reload.',
+  ia_assistente_conectar: 'Connect assistant',
+  ia_assistente_estado: 'Connection status',
+  ia_assistente_aguardando: 'Waiting for the assistant to open the local bridge…',
+  ia_assistente_conectado: 'Assistant connected',
+  ia_assistente_copiar: 'Copy setup',
+  ia_assistente_copiado: 'Setup copied',
+  ia_assistente_desligar: 'Turn off',
+  ia_assistente_config_aria: 'Assistant setup to copy',
+  ia_assistente_erro_local: 'The assistant connection only works on this machine (loopback).',
+  ia_assistente_erro_gerar: 'Could not generate the connection code.',
 };
 
 export const ES_IA_CONFIG_031: Record<Chave, string> = {
@@ -77,6 +101,18 @@ export const ES_IA_CONFIG_031: Record<Chave, string> = {
   ia_opcoes_abrir: 'Abrir opciones de IA',
   ia_opcoes_erro_porta: 'Puerto inválido (1024..65535).',
   ia_opcoes_erro_token: 'Token demasiado corto: mínimo {n} caracteres.',
+  ia_assistente_titulo: 'Asistente local',
+  ia_assistente_dica: 'Genera el código en esta máquina (solo loopback) y muestra la configuración lista para copiar en el asistente. La conexión vuelve sola al recargar.',
+  ia_assistente_conectar: 'Conectar asistente',
+  ia_assistente_estado: 'Estado de la conexión',
+  ia_assistente_aguardando: 'Esperando a que el asistente abra el puente local…',
+  ia_assistente_conectado: 'Asistente conectado',
+  ia_assistente_copiar: 'Copiar configuración',
+  ia_assistente_copiado: 'Configuración copiada',
+  ia_assistente_desligar: 'Desconectar',
+  ia_assistente_config_aria: 'Configuración del asistente para copiar',
+  ia_assistente_erro_local: 'La conexión con el asistente solo funciona en esta máquina (loopback).',
+  ia_assistente_erro_gerar: 'No fue posible generar el código de conexión.',
 };
 
 export const DE_IA_CONFIG_031: Record<Chave, string> = {
@@ -103,6 +139,18 @@ export const DE_IA_CONFIG_031: Record<Chave, string> = {
   ia_opcoes_abrir: 'KI-Optionen öffnen',
   ia_opcoes_erro_porta: 'Ungültiger Port (1024..65535).',
   ia_opcoes_erro_token: 'Token zu kurz: mindestens {n} Zeichen.',
+  ia_assistente_titulo: 'Lokaler Assistent',
+  ia_assistente_dica: 'Erzeugt den Code auf diesem Rechner (nur Loopback) und zeigt die fertige Konfiguration zum Kopieren in den Assistenten. Die Verbindung kehrt nach dem Neuladen von selbst zurück.',
+  ia_assistente_conectar: 'Assistent verbinden',
+  ia_assistente_estado: 'Verbindungsstatus',
+  ia_assistente_aguardando: 'Warten auf den Assistenten, der die lokale Brücke öffnet…',
+  ia_assistente_conectado: 'Assistent verbunden',
+  ia_assistente_copiar: 'Konfiguration kopieren',
+  ia_assistente_copiado: 'Konfiguration kopiert',
+  ia_assistente_desligar: 'Ausschalten',
+  ia_assistente_config_aria: 'Assistenten-Konfiguration zum Kopieren',
+  ia_assistente_erro_local: 'Die Assistenten-Verbindung funktioniert nur auf diesem Rechner (Loopback).',
+  ia_assistente_erro_gerar: 'Der Verbindungscode konnte nicht erzeugt werden.',
 };
 
 export const FR_IA_CONFIG_031: Record<Chave, string> = {
@@ -129,6 +177,18 @@ export const FR_IA_CONFIG_031: Record<Chave, string> = {
   ia_opcoes_abrir: 'Ouvrir les options IA',
   ia_opcoes_erro_porta: 'Port invalide (1024..65535).',
   ia_opcoes_erro_token: 'Jeton trop court : minimum {n} caractères.',
+  ia_assistente_titulo: 'Assistant local',
+  ia_assistente_dica: 'Génère le code sur cette machine (loopback uniquement) et affiche la configuration prête à copier dans l’assistant. La connexion revient seule après un rechargement.',
+  ia_assistente_conectar: 'Connecter l’assistant',
+  ia_assistente_estado: 'État de la connexion',
+  ia_assistente_aguardando: 'En attente de l’assistant qui ouvre le pont local…',
+  ia_assistente_conectado: 'Assistant connecté',
+  ia_assistente_copiar: 'Copier la configuration',
+  ia_assistente_copiado: 'Configuration copiée',
+  ia_assistente_desligar: 'Désactiver',
+  ia_assistente_config_aria: 'Configuration de l’assistant à copier',
+  ia_assistente_erro_local: 'La connexion à l’assistant ne fonctionne que sur cette machine (loopback).',
+  ia_assistente_erro_gerar: 'Impossible de générer le code de connexion.',
 };
 
 export const IT_IA_CONFIG_031: Record<Chave, string> = {
@@ -155,6 +215,18 @@ export const IT_IA_CONFIG_031: Record<Chave, string> = {
   ia_opcoes_abrir: 'Apri opzioni IA',
   ia_opcoes_erro_porta: 'Porta non valida (1024..65535).',
   ia_opcoes_erro_token: 'Token troppo corto: minimo {n} caratteri.',
+  ia_assistente_titulo: 'Assistente locale',
+  ia_assistente_dica: 'Genera il codice su questa macchina (solo loopback) e mostra la configurazione pronta da copiare nell’assistente. La connessione ritorna da sola dopo il ricaricamento.',
+  ia_assistente_conectar: 'Connetti assistente',
+  ia_assistente_estado: 'Stato della connessione',
+  ia_assistente_aguardando: 'In attesa che l’assistente apra il ponte locale…',
+  ia_assistente_conectado: 'Assistente connesso',
+  ia_assistente_copiar: 'Copia configurazione',
+  ia_assistente_copiado: 'Configurazione copiata',
+  ia_assistente_desligar: 'Spegni',
+  ia_assistente_config_aria: 'Configurazione dell’assistente da copiare',
+  ia_assistente_erro_local: 'La connessione all’assistente funziona solo su questa macchina (loopback).',
+  ia_assistente_erro_gerar: 'Impossibile generare il codice di connessione.',
 };
 
 export const PL_IA_CONFIG_031: Record<Chave, string> = {
@@ -181,4 +253,16 @@ export const PL_IA_CONFIG_031: Record<Chave, string> = {
   ia_opcoes_abrir: 'Otwórz opcje SI',
   ia_opcoes_erro_porta: 'Nieprawidłowy port (1024..65535).',
   ia_opcoes_erro_token: 'Zbyt krótki token: minimum {n} znaków.',
+  ia_assistente_titulo: 'Lokalny asystent',
+  ia_assistente_dica: 'Tworzy kod na tej maszynie (tylko loopback) i pokazuje gotową konfigurację do skopiowania w asystencie. Po ponownym załadowaniu połączenie wraca samo.',
+  ia_assistente_conectar: 'Połącz asystenta',
+  ia_assistente_estado: 'Stan połączenia',
+  ia_assistente_aguardando: 'Oczekiwanie, aż asystent otworzy lokalny most…',
+  ia_assistente_conectado: 'Asystent połączony',
+  ia_assistente_copiar: 'Kopiuj konfigurację',
+  ia_assistente_copiado: 'Konfiguracja skopiowana',
+  ia_assistente_desligar: 'Wyłącz',
+  ia_assistente_config_aria: 'Konfiguracja asystenta do skopiowania',
+  ia_assistente_erro_local: 'Połączenie z asystentem działa tylko na tej maszynie (loopback).',
+  ia_assistente_erro_gerar: 'Nie udało się wygenerować kodu połączenia.',
 };

@@ -49,6 +49,24 @@ export const CHAT_SYSTEM_PROMPT =
   'Com telhado manual, anexe paredes com parede.editar {id, patch:{attachTopToRoof:true}}. ' +
   'Responda em português, curto, dizendo o que foi aplicado e as suposições (e que medidas de cômodo são entre eixos).';
 
+/** Nome do prompt publicado pelo MCP; o texto é o mesmo de CHAT_SYSTEM_PROMPT (fonte única). */
+export const MCP_ARQUITETO_PROMPT = 'arquiteto';
+/** URI do recurso MCP com o mesmo guia do Arquiteto. */
+export const MCP_ARQUITETO_RESOURCE_URI = 'hestia://arquiteto';
+/**
+ * Nota curta de superfície para o MCP: os nomes das ferramentas mudam, mas o jeito de trabalhar (fluxograma com
+ * aprovação, crítico e conferência visual) é o mesmo texto de `CHAT_SYSTEM_PROMPT`, sem cópia.
+ */
+export const MCP_ARQUITETO_NOTA =
+  'Nesta conexão MCP as ferramentas têm outro nome: query=hestia_query, schema=hestia_schema, ' +
+  'capture=hestia_capture, undo=hestia_undo e action/apply=hestia_action (dryRun:true ensaia; dryRun:false ou ' +
+  'apply com proposalId+rev grava; mutate envia comandos crus). O fluxograma continua obrigatório: action ' +
+  '{id:"fluxo.propor", params:{programa:{...}}} e aguarde a aprovação explícita do usuário antes de casa.criar ou ' +
+  'sobrado.criar; o crítico (query projeto.criticar) e a conferência visual (capture) continuam valendo.';
+
+/** Texto publicado nas instructions do MCP: o mesmo prompt do chat + a nota de nomes das ferramentas. */
+export const MCP_SYSTEM_PROMPT = `${CHAT_SYSTEM_PROMPT}\n\n${MCP_ARQUITETO_NOTA}`;
+
 export const CHAT_TOOLS: readonly ChatToolDefinition[] = [
   {
     type: 'function',

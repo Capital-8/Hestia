@@ -189,7 +189,10 @@ const TOOLS: readonly ToolDef[] = [
   },
   {
     name: 'action',
-    description: 'Executa ação headless pelo registro. dryRun (padrão true) ensaia e devolve proposalId.',
+    description:
+      'Executa ação headless pelo registro. dryRun (padrão true) ensaia e devolve proposalId; dryRun:false grava ' +
+      'com a política de confirmação. Para casa/sobrado/ambientes novos, chame antes fluxo.propor e aguarde a ' +
+      'aprovação do usuário.',
     inputSchema: objeto(
       {
         id: ID_ACAO,

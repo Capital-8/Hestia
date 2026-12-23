@@ -16,8 +16,11 @@ import { AGENT_DEFAULT_PORT, AGENT_MIN_TOKEN } from '../../session/wsClient.ts';
 import { Alternar, Aviso, Botao, Dica } from '../kit/index.ts';
 import { ChatConfigForm } from './ChatConfigForm.tsx';
 import { ChatConnect } from './ChatConnect.tsx';
+import { ConectarAssistente } from './ConectarAssistente.tsx';
 import './chatPanel.css';
 import './opcoesIA.css';
+
+export { ConectarAssistente } from './ConectarAssistente.tsx';
 
 /** Abre Arquivo ▸ Opções direto na subseção Inteligência artificial. */
 export function abrirOpcoesIA(): void {
@@ -90,6 +93,9 @@ export function OpcoesIA(): ReactElement {
     void testarConexaoIA();
   };
 
+  const portaNumero = Number(porta);
+  const portaAssistente =
+    Number.isInteger(portaNumero) && portaNumero >= 1024 && portaNumero <= 65535 ? portaNumero : AGENT_DEFAULT_PORT;
   const provedorAtual = info?.provider ?? info?.host ?? '—';
   const modeloAtual = info?.model || '—';
 
@@ -124,6 +130,8 @@ export function OpcoesIA(): ReactElement {
       </dl>
 
       {infoError ? <Aviso nivel="erro">{infoError}</Aviso> : null}
+
+      <ConectarAssistente porta={portaAssistente} />
 
       {!desktop && !conectado ? (
         <ChatConnect
