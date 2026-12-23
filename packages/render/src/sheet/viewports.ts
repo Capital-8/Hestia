@@ -1,5 +1,5 @@
 import { areaTableAllRows, efeitosDoFiltro, filtroDaVista, levelAreaSummary, prepararKernelEmNode, resolveLevel } from '@hestia/engine';
-import { DEFAULT_DISCIPLINE, areaPlanOf, disciplineOfElement, hiddenElementIdsOf, isComponent, levelGraphicsOf, planAnnotationIds, planGraphicsOf, planHiddenOf, planOf, planOwnsAnnotations, planViewFor, sectionAnnotationsOf, sectionGraphicsOf, sectionLineOf, unitsOf, type Id, type Project, type SectionAnnotations, type SheetViewport, type SheetViewSource, type ViewHidden } from '@hestia/model';
+import { DEFAULT_DISCIPLINE, acharPlantaIncendio, areaPlanOf, disciplineOfElement, hiddenElementIdsOf, isComponent, levelGraphicsOf, planAnnotationIds, planGraphicsOf, planHiddenOf, planOf, planOwnsAnnotations, planViewFor, sectionAnnotationsOf, sectionGraphicsOf, sectionLineOf, unitsOf, type Id, type Project, type SectionAnnotations, type SheetViewport, type SheetViewSource, type ViewHidden } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import { buildPlanDrawListPapel, levelBox } from '../plan/build.ts';
 import { apresentacoesDaDisciplinaNoDesenho, tonsDaDisciplinaNoDesenho } from '../plan/disciplinaNoDesenho.ts';
@@ -128,7 +128,14 @@ function manterTextosNoQuadro(parts: ViewportParts, vp: SheetViewport): void {
  * (a prancha não quebra), com a ocultação do nível (`Level.hidden`). Nível inexistente: sem partes. `ocultosExtras` acrescenta
  * elementos a esconder só neste desenho (o plano de emergência troca os equipamentos por pictogramas).
  */
-export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: Lang = 'pt', planId?: Id, ocultosExtras?: ReadonlySet<Id>): ViewportParts {
+export interface OpcoesPlantaPrancha {
+  /** Esconde lote, linhas de corte e marcadores de elevação (plantas de preventivo e emergência). */
+  semLoteEMarcas?: boolean;
+  /** Mostra os nomes dos ambientes mesmo quando a disciplina os apaga/meio-tom. */
+  exibirNomesAmbientes?: boolean;
+}
+
+export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: Lang = 'pt', planId?: Id, ocultosExtras?: ReadonlySet<Id>, opcoes?: OpcoesPlantaPrancha): ViewportParts {
   prepararKernelEmNode();
   const level = p.levels.find((l) => l.id === levelId);
   if (!level) return emptyParts();
@@ -136,6 +143,9 @@ export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: La
   const pid = pv?.id;
   const plano = planOf(p, levelId, pid);
   const tons = tonsDaDisciplinaNoDesenho(p, plano.discipline, plano);
+  const plantaPreventivo = plano.discipline === 'preventivo' || (pid !== undefined && acharPlantaIncendio(p, levelId)?.id === pid);
+  const esconderLoteEMarcas = opcoes?.semLoteEMarcas === true || plantaPreventivo;
+  const exibirNomesAmbientes = esconderLoteEMarcas || opcoes?.exibirNomesAmbientes === true || plantaPreventivo;
   // O filtro de sistemas da planta vale também na prancha (antes só a tela o aplicava): a rede escondida some e o
   // meio-tom entra como meio-tom, como na vista ativa.
   const porSistema = efeitosDoFiltro(p, filtroDaVista(p, { tipo: 'planta', nivelId: levelId, plantaId: pid ?? null }));
@@ -191,7 +201,9 @@ export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: La
     inference: null,
     showGrid: false,
     lang,
-    ...(vp.showSectionMarks === false ? { sectionMarks: false } : {}),
+    ...(vp.showSectionMarks === false || esconderLoteEMarcas ? { sectionMarks: false } : {}),
+    ...(esconderLoteEMarcas ? { semLote: true } : {}),
+    ...(exibirNomesAmbientes ? { exibirNomesAmbientes: true } : {}),
   });
   const parts = partsOf(list, toPaper(vp, m), LIGHT);
   manterTextosNoQuadro(parts, vp);

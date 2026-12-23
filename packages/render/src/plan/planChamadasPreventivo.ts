@@ -64,11 +64,26 @@ function segmentoCruzaCaixa(a: { x: number; y: number }, b: { x: number; y: numb
 /** Passos de busca: os mesmos das etiquetas MEP e anéis maiores em mm de papel para achar área livre de fato. */
 const PASSOS_BUSCA_MM: readonly (readonly [number, number])[] = (() => {
   const out: Array<readonly [number, number]> = [...PASSOS_ETIQUETA_MM];
-  for (const raio of [9, 12, 15, 18, 24, 30]) {
+  for (const raio of [9, 12, 15, 18, 24, 30, 36, 45, 60]) {
     for (const [ux, uy] of [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]] as const) {
       out.push([ux * raio, uy * raio]);
     }
   }
+  const vistos = new Set(out.map(([x, y]) => `${x},${y}`));
+  const grade: Array<readonly [number, number]> = [];
+  for (let ix = -12; ix <= 12; ix++) {
+    for (let iy = -12; iy <= 12; iy++) {
+      if (ix === 0 && iy === 0) continue;
+      const par: readonly [number, number] = [ix * 3, iy * 3];
+      const k = `${par[0]},${par[1]}`;
+      if (!vistos.has(k)) {
+        vistos.add(k);
+        grade.push(par);
+      }
+    }
+  }
+  grade.sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1]) || a[0] - b[0] || a[1] - b[1]);
+  out.push(...grade);
   return out;
 })();
 
@@ -304,7 +319,9 @@ export function posicionarBaloesDasChamadas(
     if (caixa) caixasDeTextosDosSimbolos.push(caixa);
   }
   const livre = (caixa: CaixaRotulo): boolean =>
-    !caixasDosSimbolos.some((o) => caixasSobrepostas(o, caixa)) && !baloesAceitos.some((o) => caixasSobrepostas(o, caixa));
+    !caixasDosSimbolos.some((o) => caixasSobrepostas(o, caixa))
+    && !caixasDeTextosDosSimbolos.some((o) => caixasSobrepostas(o, caixa))
+    && !baloesAceitos.some((o) => caixasSobrepostas(o, caixa));
   const deslocarCaixa = (caixa: CaixaRotulo, dxMm: number, dyMm: number): CaixaRotulo => {
     const ex = (dxMm * escala) / 1000;
     const ey = -(dyMm * escala) / 1000;
@@ -342,7 +359,7 @@ export function posicionarBaloesDasChamadas(
     const ancora = aindaDe(pend.pecas);
     const base = caixaDoBalao(centro, escala, pend.pecas.raioMm);
     const cabe = (caixa: CaixaRotulo, c: { x: number; y: number }): boolean => livre(caixa) && linhaLivre(c, ancora, pend.pecas.raioMm);
-    if (pend.fixa || cabe(base, centro)) {
+    if (cabe(base, centro)) {
       baloesAceitos.push(base);
       continue;
     }
@@ -355,6 +372,17 @@ export function posicionarBaloesDasChamadas(
         passo = [dx, dy];
         escolhida = tentativa;
         break;
+      }
+    }
+    // Se nenhuma posição livre também livrar a linha de chamada, ao menos tira o balão de cima de símbolos e de outros balões.
+    if (passo === null) {
+      for (const [dx, dy] of PASSOS_BUSCA_MM) {
+        const tentativa = deslocarCaixa(base, dx, dy);
+        if (livre(tentativa)) {
+          passo = [dx, dy];
+          escolhida = tentativa;
+          break;
+        }
       }
     }
     if (passo === null || escolhida === null) {

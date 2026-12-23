@@ -165,6 +165,10 @@ export interface PlanInput {
   modelOnly?: boolean;
   /** `'off'` desliga as projeções da própria planta; a planta de origem de uma projeção não encadeia as dela. */
   projections?: 'off';
+  /** Plantas de energia/preventivo/emergência não desenham o lote (contorno e textos dos lados). */
+  semLote?: boolean;
+  /** Mostra o nome dos ambientes mesmo quando a disciplina os põe em meio-tom/oculto (plantas de preventivo e emergência). */
+  exibirNomesAmbientes?: boolean;
   /**
    * Armaduras na planta (`off`/ausente = desenho de sempre). `sobrepor` acrescenta as barras ao desenho normal; `isolar`
    * esconde o desenho normal e deixa só as armaduras. Respeita `hidden`/categorias ocultas, escala e o plano de corte.
@@ -491,7 +495,11 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
       // Na planta elétrica os ambientes vêm em meio-tom (arquitetura é referência), mas o nome do ambiente continua
       // sendo informação de obra: o rótulo sai mesmo com o ambiente fora da geometria normal.
       const rotularOcultos = new Set<Id>();
-      if (disciplinaDaPlanta === 'eletrico') {
+      if (input.exibirNomesAmbientes === true) {
+        for (const [id, e] of Object.entries(p.elements)) {
+          if (e.kind === 'room' && e.levelId === input.levelId && !input.revealed?.has(id)) rotularOcultos.add(id);
+        }
+      } else if (disciplinaDaPlanta === 'eletrico') {
         for (const id of input.halftone ?? []) {
           const e = p.elements[id];
           if (e?.kind !== 'room' || view?.hidden.has(id) === true || input.hidden?.has(id) || input.revealed?.has(id)) continue;
@@ -558,7 +566,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
   // Guarda-corpos (decisao 0055): linhas do kernel Rust, no estilo da categoria de escadas.
   if (profile.stairs && input.guardaCorpo !== 'sem') addOps(guardaCorpoOps(p, input.levelId, ocultosDoGuardaCorpo(p, input.levelId, hidden, input.revealed, paint.railing.visible), theme, input.dark, paint.stair, view?.cutZ), paint.stair, !rp);
   // Lotes do nível (ficha P2): contorno, área edificável e texto dos lados, no estilo da categoria `lot`; só de planta (não entram em corte nem 3D).
-  if (!areaPlan) addOps(loteOpsDaPlanta(input, paint.lot, scale), paint.lot, !rp);
+  if (!areaPlan && input.semLote !== true) addOps(loteOpsDaPlanta(input, paint.lot, scale), paint.lot, !rp);
   // Elementos estruturais do nível (sapatas, vigas, pilares): sapatas antes das paredes, pilares em corte. Cada um no
   // estilo da SUA categoria gráfica (adendo 2 do ADR 0060: sapata, viga e pilar não compartilham mais o estilo).
   if (!rp) {

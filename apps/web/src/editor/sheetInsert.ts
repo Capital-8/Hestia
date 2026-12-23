@@ -34,8 +34,11 @@ import {
 } from '@hestia/model';
 import { areaTableLevelsSizeMm, armaduraDetailContentMm, caixaDaSecaoHorizontalPilar, computeSectionCached, detalhePreventivoContentMm, escalaDoDetalhePreventivo, familyDetailContentMm, mepSheetSizeMm, obraFrameBox, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, tamanhoDoEsquemaDoQuadro, STAMP_H, STAMP_W } from '@hestia/render';
 import { t, useI18n } from './i18n.ts';
-import { addSheetAction, defaultViewSize, freeSpot, newSheet, SCALE_OPTIONS } from './sheetActions.ts';
+import { addSheetAction, defaultViewSize, newSheet, SCALE_OPTIONS } from './sheetActions.ts';
 import { tamanhoComMarcadores } from './sheetMarcadores.ts';
+import { viewTitleReserveMm } from './sheetTitle.ts';
+
+export const titleReserveMm = viewTitleReserveMm;
 
 /**
  * Inserção em lote de vistas nas pranchas (decisão 0022): escolhe a escala que cabe, calcula o tamanho do conteúdo e
@@ -127,12 +130,13 @@ export function contentSizeMm(p: Project, view: SheetViewSource, scale: number):
   return view.kind === 'areaTable' ? { ...AREA_TABLE_SIZE } : { ...MODEL_3D_SIZE };
 }
 
-/** Lugar central da área de desenho para uma vista sozinha (mm de papel), encaixado na folha. */
-export function centredSpotFor(sheet: Pick<Sheet, 'size' | 'orientation' | 'margin'>, size: Size): { x: number; y: number } {
+/** Lugar central da área de desenho para uma vista sozinha (mm de papel), encaixado na folha com o título dentro dela. */
+export function centredSpotFor(sheet: Pick<Sheet, 'size' | 'orientation' | 'margin'> & Pick<Sheet, 'viewLabel'>, size: Size): { x: number; y: number } {
   const inner = sheetInnerBox(sheet);
+  const yCentro = inner.y0 + Math.max(0, (inner.y1 - inner.y0 - size.h) / 2);
   return {
     x: inner.x0 + Math.max(0, (inner.x1 - inner.x0 - size.w) / 2),
-    y: inner.y0 + Math.max(0, (inner.y1 - inner.y0 - size.h) / 2),
+    y: Math.max(yCentro, inner.y0 + titleReserveMm(sheet)),
   };
 }
 
@@ -160,7 +164,6 @@ export interface InsertRequest {
 }
 
 type Rect = { x: number; y: number; w: number; h: number };
-const overlaps = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 /**
  * Primeiro lugar livre para uma caixa nova na prancha, com 10 mm de afastamento das vistas existentes (e das já
@@ -169,22 +172,33 @@ const overlaps = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && b.x < a.x + a
 export function freeSpotFor(sheet: Sheet, planned: readonly SheetViewport[], size: Size, stampBox?: Rect): { x: number; y: number } | null {
   const inner = sheetInnerBox(sheet);
   const stamp: Rect = stampBox ?? { x: inner.x1 - STAMP_W, y: inner.y0, w: STAMP_W, h: STAMP_H };
-  // As vistas já planejadas entram como obstáculos crescidos: é o que garante os 10 mm entre elas.
+  const reserve = titleReserveMm(sheet);
+  // O título fica abaixo da caixa; os 10 mm de afastamento entre vistas já o acomodam (o título tem no máximo 7 mm).
   const obstacles = [...sheet.viewports, ...planned].map((v) => ({
-    ...v,
-    at: { x: v.at.x - SPACING_MM, y: v.at.y - SPACING_MM },
-    size: { w: v.size.w + SPACING_MM * 2, h: v.size.h + SPACING_MM * 2 },
+    x0: v.at.x - SPACING_MM,
+    y0: v.at.y - SPACING_MM,
+    x1: v.at.x + v.size.w + SPACING_MM,
+    y1: v.at.y + v.size.h + SPACING_MM,
   }));
-  const at = freeSpot({ ...sheet, viewports: obstacles }, size, stamp);
-  const rect: Rect = { x: at.x, y: at.y, w: size.w, h: size.h };
-  const fits =
-    at.x >= inner.x0 - 1e-6 &&
-    at.y >= inner.y0 - 1e-6 &&
-    at.x + size.w <= inner.x1 + 1e-6 &&
-    at.y + size.h <= inner.y1 + 1e-6 &&
-    !overlaps(rect, stamp) &&
-    !obstacles.some((o) => overlaps(rect, { x: o.at.x, y: o.at.y, w: o.size.w, h: o.size.h }));
-  return fits ? at : null;
+  const selo = { x0: stamp.x, y0: stamp.y, x1: stamp.x + stamp.w, y1: stamp.y + stamp.h };
+  const cruza = (a: { x0: number; y0: number; x1: number; y1: number }, b: { x0: number; y0: number; x1: number; y1: number }): boolean =>
+    a.x0 < b.x1 - 1e-9 && b.x0 < a.x1 - 1e-9 && a.y0 < b.y1 - 1e-9 && b.y0 < a.y1 - 1e-9;
+  // Posições candidatas: o canto da área útil e as bordas livres de cada obstáculo (não uma grade fixa de 10 mm, que
+  // perdia vãos apertados de medidas decimais entre dois detalhes).
+  const xCand = [...new Set([inner.x0, ...[...obstacles, selo].map((o) => o.x1)])].sort((a, b) => a - b);
+  const yCand = [...new Set([inner.y0 + reserve, ...[...obstacles, selo].map((o) => o.y1)]), stamp.y + stamp.h + reserve].sort((a, b) => a - b);
+  for (const atY of yCand) {
+    if (atY < inner.y0 + reserve - 1e-6 || atY + size.h > inner.y1 + 1e-6) continue;
+    for (const x0 of xCand) {
+      if (x0 < inner.x0 - 1e-6 || x0 + size.w > inner.x1 + 1e-6) continue;
+      const caixa = { x0, y0: atY, x1: x0 + size.w, y1: atY + size.h };
+      const comTitulo = { x0, y0: atY - reserve, x1: x0 + size.w, y1: atY + size.h };
+      if (cruza(comTitulo, selo)) continue;
+      if (obstacles.some((o) => cruza(caixa, o))) continue;
+      return { x: x0, y: atY };
+    }
+  }
+  return null;
 }
 
 /** Número em mm para as mensagens de recusa: inteiro ou uma casa decimal, sem sufixo inútil. */
@@ -216,12 +230,11 @@ function planejarVista(
   view: SheetViewSource,
   scale: number,
   size: Size,
-  inner: { x0: number; y0: number; x1: number; y1: number },
   innerSize: Size,
   stamp: Rect,
   reqsCount: number,
 ): boolean {
-  if (!(size.w <= innerSize.w + 1e-6 && size.h <= innerSize.h + 1e-6)) return false;
+  if (!(size.w <= innerSize.w + 1e-6 && size.h + titleReserveMm(sheet) <= innerSize.h + 1e-6)) return false;
   // Uma vista de desenho sozinha numa prancha vazia entra centrada na área útil, não encostada no canto.
   // Legenda e tabelas de papel empacotam do canto: assim duas tabelas grandes cabem na mesma folha.
   const centra = reqsCount === 1 && sheet.viewports.length === 0 && !empacotaNoCanto(view);
@@ -229,13 +242,9 @@ function planejarVista(
   if (!spot && state.planned.length === 0 && sheet.viewports.length === 1 && !state.movida) {
     const only = sheet.viewports[0]!;
     if (only.locked !== true) {
-      const canto = freeSpot({ ...sheet, viewports: [] }, only.size, stamp);
-      const rect = { x: canto.x, y: canto.y, w: only.size.w, h: only.size.h };
-      const cantoValido = canto.x >= inner.x0 - 1e-6 && canto.y >= inner.y0 - 1e-6
-        && canto.x + only.size.w <= inner.x1 + 1e-6 && canto.y + only.size.h <= inner.y1 + 1e-6
-        && !overlaps(rect, stamp);
-      const mudou = Math.abs(canto.x - only.at.x) > 1e-6 || Math.abs(canto.y - only.at.y) > 1e-6;
-      if (cantoValido && mudou) {
+      const canto = freeSpotFor({ ...sheet, viewports: [] }, [], only.size, stamp);
+      const mudou = canto !== null && (Math.abs(canto.x - only.at.x) > 1e-6 || Math.abs(canto.y - only.at.y) > 1e-6);
+      if (canto && mudou) {
         const comCanto = { ...sheet, viewports: [{ ...only, at: canto }] };
         const aindaCabe = freeSpotFor(comCanto, state.planned, size, stamp);
         if (aindaCabe) {
@@ -267,7 +276,7 @@ export function planViewsInsertion(p: Project, sheet: Sheet, reqs: readonly Inse
     if (!(Number.isFinite(scale) && scale > 0)) throw new Error(t(lang, 'cvs_scale_positive'));
     const size = tamanhoComMarcadores(p, req.view, scale, contentSizeMm(p, req.view, scale), innerSize);
     const tentativa: InsertPlano = { planned: [...state.planned], ...(state.movida ? { movida: state.movida } : {}) };
-    if (planejarVista(sheet, tentativa, req.view, scale, size, inner, innerSize, stamp, reqs.length)) {
+    if (planejarVista(sheet, tentativa, req.view, scale, size, innerSize, stamp, reqs.length)) {
       state.planned = tentativa.planned;
       state.movida = tentativa.movida;
       continue;
@@ -281,7 +290,7 @@ export function planViewsInsertion(p: Project, sheet: Sheet, reqs: readonly Inse
       let cabe = true;
       for (const parte of partes) {
         const tamanhoParte = contentSizeMm(p, parte, scale);
-        if (!planejarVista(sheet, dividida, parte, scale, tamanhoParte, inner, innerSize, stamp, reqs.length)) {
+        if (!planejarVista(sheet, dividida, parte, scale, tamanhoParte, innerSize, stamp, reqs.length)) {
           cabe = false;
           break;
         }
@@ -495,10 +504,16 @@ export function preventivoSheetSetAction(store: ProjectStore, opts: { scale?: nu
     seenDetails.add(key);
     detalhesViews.push({ kind: 'detalhePreventivo', detalhe: d.id });
   }
+  // Empacota os maiores detalhes primeiro: o encaixe em vão livre fica mais denso e um detalhe pequeno sozinho não
+  // abre uma prancha nova quando caberia no vão que sobrou da anterior.
+  const detalhesComTamanho = detalhesViews
+    .map((view) => {
+      const natural = naturalScaleOf(p, view);
+      return { view, natural, size: contentSizeMm(p, view, natural) };
+    })
+    .sort((a, b) => b.size.w * b.size.h - a.size.w * a.size.h || a.view.kind.localeCompare(b.view.kind));
   let detalhesSheet: Sheet | null = null;
-  for (const view of detalhesViews) {
-    const natural = naturalScaleOf(p, view);
-    const size = contentSizeMm(p, view, natural);
+  for (const { view, natural, size } of detalhesComTamanho) {
     if (!detalhesSheet) {
       detalhesSheet = nextSheet(t(lang, 'prevp_details_sheet_name'));
     } else if (!freeSpotFor(detalhesSheet, detalhesSheet.viewports, size, stampBoxOf(p, detalhesSheet))) {
@@ -576,7 +591,7 @@ export function dragPlacement(p: Project, sheet: Sheet, view: SheetViewSource, c
   return {
     at: {
       x: Math.min(Math.max(centre.x - size.w / 2, inner.x0), Math.max(inner.x0, inner.x1 - size.w)),
-      y: Math.min(Math.max(centre.y - size.h / 2, inner.y0), Math.max(inner.y0, inner.y1 - size.h)),
+      y: Math.min(Math.max(centre.y - size.h / 2, inner.y0 + titleReserveMm(sheet)), Math.max(inner.y0 + titleReserveMm(sheet), inner.y1 - size.h)),
     },
     size,
     scale,

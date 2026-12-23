@@ -226,7 +226,7 @@ export function planoEmergenciaPartsOf(p: Project, vp: SheetViewport, lang: Lang
   };
   const coleta = coletar(p, levelId, aquiId);
   const out = emptyParts();
-  const planta = planPartsOf(p, levelId, vpPlano, lang, planId, coleta.ocultar);
+  const planta = planPartsOf(p, levelId, vpPlano, lang, planId, coleta.ocultar, { semLoteEMarcas: true, exibirNomesAmbientes: true });
 
   const caixa = levelBox(p, levelId);
   const centro: Vec2 = caixa ? { x: (caixa.minX + caixa.maxX) / 2, y: (caixa.minY + caixa.maxY) / 2 } : { x: 0, y: 0 };

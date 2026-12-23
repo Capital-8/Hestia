@@ -5,6 +5,7 @@ import { pdfSheetOf } from './sheetImages.ts';
 import { fmtDate, t, useI18n, type Lang } from './i18n.ts';
 import { definirEscalaDetalhamentoNaPrancha } from './detalhamentoEscalasAcoes.ts';
 import { comMarcadoresInteiros } from './sheetMarcadores.ts';
+import { viewTitleReserveMm } from './sheetTitle.ts';
 
 /**
  * Ações sobre pranchas (decisão 0022): cada uma é um comando com desfazer. O que é função pura (número, posição, cópia)
@@ -193,21 +194,23 @@ export function addViewAction(store: ProjectStore, sheetId: Id, view: SheetViewS
   } else {
     // Primeiro lugar livre com 10 mm de afastamento das vistas existentes e sem tocar o carimbo; sem lugar, recusa.
     const spacing = 10;
+    const reserve = viewTitleReserveMm(s);
     const obstacles = s.viewports.map((v) => ({
       ...v,
       at: { x: v.at.x - spacing, y: v.at.y - spacing },
       size: { w: v.size.w + spacing * 2, h: v.size.h + spacing * 2 },
     }));
-    const spot = freeSpot({ ...s, viewports: obstacles }, size, stamp);
-    const rect: Rect = { x: spot.x, y: spot.y, w: size.w, h: size.h };
-    const fits = spot.x >= inner.x0 - 1e-6
+    const spot = freeSpot({ ...s, viewports: obstacles }, { w: size.w, h: size.h + reserve }, stamp);
+    const atSpot = { x: spot.x, y: spot.y + reserve };
+    const rect = { x: atSpot.x, y: spot.y, w: size.w, h: size.h + reserve };
+    const fits = atSpot.x >= inner.x0 - 1e-6
       && spot.y >= inner.y0 - 1e-6
-      && spot.x + size.w <= inner.x1 + 1e-6
-      && spot.y + size.h <= inner.y1 + 1e-6
+      && atSpot.x + size.w <= inner.x1 + 1e-6
+      && spot.y + size.h + reserve <= inner.y1 + 1e-6
       && !overlaps(rect, stamp)
-      && !obstacles.some((o) => overlaps(rect, { x: o.at.x, y: o.at.y, w: o.size.w, h: o.size.h }));
+      && !obstacles.some((o) => overlaps({ x: atSpot.x, y: atSpot.y, w: size.w, h: size.h }, { x: o.at.x, y: o.at.y, w: o.size.w, h: o.size.h }));
     if (!fits) throw naoCabe();
-    at = spot;
+    at = atSpot;
   }
   const vp: SheetViewport = { id: newViewportId(), view, at, size, scale: vpScale };
   store.exec({ type: 'addViewport', sheetId, viewport: vp }, t(lang, 'cvs_undo_add_view'));
