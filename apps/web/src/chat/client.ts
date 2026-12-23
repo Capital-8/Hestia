@@ -229,7 +229,11 @@ export function createChatTransport(agent: ChatAgent): ChatTransport {
     async decide(proposalId, apply) {
       const id = proposalId.trim();
       if (!id) return;
-      await agent.request('chat.decide', { proposalId: id, apply });
+      const r = await agent.request('chat.decide', { proposalId: id, apply });
+      // Cartão que já venceu (ou cujo pedido foi cancelado): clicar em Aplicar não pode parecer que gravou.
+      if (apply && isRecord(r) && r.decided === false) {
+        throw new Error('Este pedido já tinha vencido e nada foi alterado. Peça de novo ao assistente.');
+      }
     },
     async undo() {
       const r = await agent.request('chat.undo', {});
