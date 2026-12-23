@@ -167,11 +167,14 @@ export function createQueryActions(ports: QueryPorts = {}): readonly ActionDef[]
         const id = texto(params.id, 'id');
         const e = p.elements[id];
         if (!e) elementoInexistente(id);
+        const familiaId = 'familyId' in e ? e.familyId : undefined;
+        const familia = familiaId ? p.componentFamilies?.[familiaId] : undefined;
         return {
           result: {
             element: e,
             level: nivelDe(p, nivelDoElemento(e, p)),
             type: tipoDoElemento(e, p),
+            ...(familia ? { family: { name: familia.nome } } : {}),
           } as unknown as JsonValue,
         };
       },

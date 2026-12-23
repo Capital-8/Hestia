@@ -147,7 +147,7 @@ const PT: ChatStrings = {
   openAssistant: 'Abrir o Arquiteto',
   closeAssistant: 'Fechar o Arquiteto',
   configureProvider: 'Configurar o provedor',
-  configureProviderTitle: 'Configurar o provedor de IA (chave da IA)',
+  configureProviderTitle: 'Chave de IA',
   configuredStatus: (model) => `Configurado: ${model}`,
   notConfiguredStatus: 'modelo não configurado',
   bridgeDisconnected: 'bridge desconectado',

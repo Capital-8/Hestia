@@ -989,10 +989,10 @@ export function useT(): { t: (key: keyof Dict, args?: Record<string, string | nu
 
 /** Passo do assistente gravado como `ia:operação:tipo:quantos`: "Excluir porta", "Criar paredes (4)". */
 function textoDoPasso(rotulo: string, lang: Lang): string {
-  const [, op = '', tipo = '', n = ''] = rotulo.split(':');
+  const [, op = '', tipo = '', n = '', , ...familia] = rotulo.split(':');
   if (!op || !tipo) return t(lang, 'ia_pedido_passo_geral');
   const um = Number(n) <= 1;
-  const item = t(lang, `ia_pedido_${um ? 'um' : 'tipo'}_${tipo}` as keyof Dict);
+  const item = familia.join(':') || t(lang, `ia_pedido_${um ? 'um' : 'tipo'}_${tipo}` as keyof Dict);
   return t(lang, `ia_pedido_um_${op}` as keyof Dict).replace('{item}', um ? item : `${item} (${n})`);
 }
 

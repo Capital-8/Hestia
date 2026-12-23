@@ -194,6 +194,53 @@ const vetor = (de: unknown, para: unknown): { x: number; y: number } | undefined
 const andar = (v: { x: number; y: number }): ChatMudanca[] =>
   Math.hypot(v.x, v.y) > 1e-6 ? [{ campo: 'deslocamento', leste: v.x, norte: v.y }] : [];
 
+/** Distância ao longo da parede em que a peça está encostada, antes e depois; só se as duas posições forem na mesma. */
+async function aoLongoDaParede(
+  consultar: ConsultaPedido,
+  antes: Record<string, unknown>,
+  novo: { x: unknown; y: unknown },
+): Promise<ChatMudanca | undefined> {
+  const bruto = await consultar('elementos.listar', { kind: 'wall', limit: 80 });
+  const linhas = registro(bruto) && Array.isArray(bruto.items) ? (bruto.items as unknown as Elemento[]) : [];
+  const depois = { x: novo.x ?? antes.x, y: novo.y ?? antes.y };
+  for (const linha of linhas) {
+    if (linha.levelId !== antes.levelId) continue;
+    const parede = await lerElemento(consultar, linha.id);
+    if (!parede || !registro(parede.a) || !registro(parede.b)) continue;
+    const comprimento = distancia(parede.a, parede.b);
+    const ax = numero(parede.a.x) ?? 0;
+    const ay = numero(parede.a.y) ?? 0;
+    const ux = ((numero(parede.b.x) ?? 0) - ax) / comprimento;
+    const uy = ((numero(parede.b.y) ?? 0) - ay) / comprimento;
+    const sobre = (p: { x?: unknown; y?: unknown }): number | undefined => {
+      const dx = (numero(p.x) ?? 0) - ax;
+      const dy = (numero(p.y) ?? 0) - ay;
+      const t = dx * ux + dy * uy;
+      return Math.abs(dy * ux - dx * uy) < 0.3 && t >= 0 && t <= comprimento ? t : undefined;
+    };
+    const t0 = sobre(antes);
+    const t1 = sobre(depois);
+    if (t0 === undefined || t1 === undefined) continue;
+    const de = doCanto(parede, t0);
+    const para = doCanto(parede, t1);
+    if (de && para && Math.abs(de.valor - para.valor) > 1e-6) {
+      return { campo: 'posicao', de: de.valor, para: para.valor, canto: para.canto };
+    }
+  }
+  return undefined;
+}
+
+/** Nome da família: a que o lote carrega no projeto ou, se já é da biblioteca, a de lá. */
+async function nomeDaFamilia(consultar: ConsultaPedido, commands: readonly Record<string, unknown>[], id: unknown): Promise<string | undefined> {
+  if (typeof id !== 'string') return undefined;
+  const carregada = commands.find((c) => c.type === 'upsertFamily' && registro(c.family) && c.family.id === id);
+  if (carregada && registro(carregada.family) && typeof carregada.family.nome === 'string') return carregada.family.nome;
+  const bruto = await consultar('familia.listar', { termo: id }).catch(() => undefined);
+  const familias = registro(bruto) && Array.isArray(bruto.familias) ? bruto.familias : [];
+  const achada: unknown = familias.find((f: unknown) => registro(f) && f.id === id);
+  return registro(achada) && typeof achada.nome === 'string' ? achada.nome : undefined;
+}
+
 async function posicaoDe(consultar: ConsultaPedido, antes: Record<string, unknown>, patch: Record<string, unknown>): Promise<ChatMudanca[]> {
   if (numero(patch.offset) !== undefined) {
     const parede = await lerElemento(consultar, patch.hostId ?? antes.hostId);
@@ -205,7 +252,10 @@ async function posicaoDe(consultar: ConsultaPedido, antes: Record<string, unknow
     return [];
   }
   if (patch.point) return andar(vetor(antes.point, patch.point) ?? { x: 0, y: 0 });
-  if (patch.x !== undefined || patch.y !== undefined) return andar(vetor(antes, { x: patch.x, y: patch.y }) ?? { x: 0, y: 0 });
+  if (patch.x !== undefined || patch.y !== undefined) {
+    const naParede = await aoLongoDaParede(consultar, antes, { x: patch.x, y: patch.y });
+    return naParede ? [naParede] : andar(vetor(antes, { x: patch.x, y: patch.y }) ?? { x: 0, y: 0 });
+  }
   if (!patch.a && !patch.b) return [];
   const a = vetor(antes.a, patch.a ?? antes.a) ?? { x: 0, y: 0 };
   const b = vetor(antes.b, patch.b ?? antes.b) ?? { x: 0, y: 0 };
@@ -250,7 +300,8 @@ async function mudancasDe(
       }
       saida.push({ campo, ...(de?.name ? { de: de.name } : {}), ...(para?.name ? { para: para.name } : {}) });
     } else if (campo) {
-      const de = campo === 'rotacao' ? graus(velho) : valor(velho);
+      // Marca e nome vazios entram como '': a tela diz "sem marca" em vez de omitir o antes.
+      const de = campo === 'rotacao' ? graus(velho) : campo === 'marca' || campo === 'nome' ? (valor(velho) ?? '') : valor(velho);
       const para = campo === 'rotacao' ? graus(novo) : valor(novo);
       saida.push({ campo, ...(de !== undefined ? { de } : {}), ...(para !== undefined ? { para } : {}) });
     } else outras = true;
@@ -290,7 +341,8 @@ async function alvosDoProjeto(consultar: ConsultaPedido, lista: readonly Mexida[
     alvos.push({
       op: sohPosicao ? 'mover' : op,
       tipo,
-      ...(nome ? { nome: nome.trim().slice(0, 80) } : {}),
+      ...(registro(lido.family) && typeof lido.family.name === 'string' ? { item: lido.family.name.slice(0, 80) } : {}),
+      ...(nome && !(mudancas.some((m) => m.campo === 'marca' || m.campo === 'nome')) ? { nome: nome.trim().slice(0, 80) } : {}),
       ...(Object.keys(lugar).length > 0 ? { lugar } : {}),
       ...(mudancas.length > 0 ? { mudancas } : {}),
     });
@@ -318,7 +370,9 @@ async function medidasDoVao(consultar: ConsultaPedido, commands: readonly Record
 export function passoDosComandos(
   commands: readonly unknown[],
   kindDe: (id: string) => string | undefined,
-): { op: ChatOpPedido; tipo: ChatTipoPedido; n: number } | null {
+  /** Nome da família do elemento existente (por id) ou da que o lote cria. */
+  familiaDe: (alvo: { id?: string; familyId?: string }) => string | undefined = () => undefined,
+): { op: ChatOpPedido; tipo: ChatTipoPedido; n: number; nome?: string } | null {
   const todos = planos(commands);
   const itens = new Map<string, { op: ChatOpPedido; tipo: ChatTipoPedido; n: number }>();
   const somar = (op: ChatOpPedido, tipo: ChatTipoPedido, n: number): void => {
@@ -333,7 +387,14 @@ export function passoDosComandos(
   for (const i of detalharComandos(todos.filter((c) => !mexidas(c))).itens) somar(i.op, i.tipo, i.n);
   const lista = [...itens.values()];
   const principal = lista.find((i) => i.op === 'criar' && i.tipo === 'ambiente') ?? (lista.length === 1 ? lista[0] : undefined);
-  return principal && principal.tipo !== 'outro' ? principal : null;
+  if (!principal || principal.tipo === 'outro') return null;
+  if (principal.n !== 1 || principal.tipo === 'ambiente') return principal;
+  const [mexida] = todos.flatMap((c) => mexidas(c) ?? []);
+  const nova = todos.find((c) => c.type === 'addComponent' && registro(c.component));
+  const nome = mexida
+    ? familiaDe({ id: mexida.id })
+    : nova && familiaDe({ familyId: String((nova.component as Record<string, unknown>).familyId) });
+  return nome ? { ...principal, nome } : principal;
 }
 
 export async function detalharPedido(
@@ -363,6 +424,11 @@ export async function detalharPedido(
     detalhe = { ...detalhe, itens: [...contagem.values()], ...(alvos.length > 0 && alvos.length <= MAX_ALVOS ? { alvos } : {}) };
     const medidas = await medidasDoVao(consultar, todos);
     if (medidas.length > 0) detalhe = { ...detalhe, medidas };
+    const pecas = todos.filter((c) => c.type === 'addComponent' && registro(c.component));
+    if (!detalhe.nome && pecas.length === 1) {
+      const familia = await nomeDaFamilia(consultar, todos, (pecas[0]!.component as Record<string, unknown>).familyId);
+      if (familia) detalhe = { ...detalhe, nome: familia.slice(0, 80) };
+    }
     // O lugar do que é criado: dos parâmetros ou do próprio elemento novo.
     const novo = todos.filter((c) => !mexidas(c)).flatMap((c) => Object.values(c).filter(registro));
     const doNovo = (chave: string): string | undefined =>

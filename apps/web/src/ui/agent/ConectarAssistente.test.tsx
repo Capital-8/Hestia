@@ -94,7 +94,7 @@ describe('Conectar assistente', () => {
     const html = renderToStaticMarkup(<ConectarAssistente />);
     expect(html).toContain('Conectar assistente');
     expect(html).toContain('Não precisa de chave de IA');
-    expect(html).toContain('Clique em “Conectar assistente”.');
+    expect(html).toContain('Clique em “Conectar assistente” e depois em “Copiar configuração”.');
     expect(html).not.toContain('HESTIA_AGENT_TOKEN');
     expect(html).not.toContain('Desligar');
   });

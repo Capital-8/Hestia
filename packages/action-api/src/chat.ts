@@ -182,6 +182,8 @@ export interface ChatMudanca {
 export interface ChatAlvo {
   readonly op: Exclude<ChatOpPedido, 'criar'>;
   readonly tipo: ChatTipoPedido;
+  /** Componentes e móveis: o nome da família, no lugar da palavra genérica. */
+  readonly item?: string;
   readonly nome?: string;
   readonly lugar?: ChatLugarPedido;
   readonly mudancas?: readonly ChatMudanca[];

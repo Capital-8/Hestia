@@ -17,10 +17,10 @@ const vigiados = new WeakMap<Historico, Set<string>>();
 
 export const usePassos = create<{ readonly desfeitos: ReadonlySet<string> }>(() => ({ desfeitos: new Set() }));
 
-export function rotuloDoPasso(passo: { op: string; tipo: string; n: number } | null): string {
+export function rotuloDoPasso(passo: { op: string; tipo: string; n: number; nome?: string } | null): string {
   sequencia += 1;
-  const { op, tipo, n } = passo ?? { op: '', tipo: '', n: 0 };
-  return `${PREFIXO_PASSO}${op}:${tipo}:${n}:${sequencia}`;
+  const { op, tipo, n, nome } = passo ?? { op: '', tipo: '', n: 0 };
+  return `${PREFIXO_PASSO}${op}:${tipo}:${n}:${sequencia}:${nome ?? ''}`;
 }
 
 export const ultimoPasso = (): string | undefined => ultimo;

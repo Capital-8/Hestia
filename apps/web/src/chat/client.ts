@@ -141,7 +141,8 @@ function lerAlvos(valor: unknown): ChatPedidoDetalhe['alvos'] {
     const lugar = lerLugar(alvo.lugar);
     const nome = typeof alvo.nome === 'string' ? alvo.nome.trim().slice(0, 80) : '';
     const mudancas = lerMudancas(alvo.mudancas);
-    return [{ op, tipo, ...(nome ? { nome } : {}), ...(lugar ? { lugar } : {}), ...(mudancas.length ? { mudancas } : {}) }];
+    const item = typeof alvo.item === 'string' ? alvo.item.trim().slice(0, 80) : '';
+    return [{ op, tipo, ...(item ? { item } : {}), ...(nome ? { nome } : {}), ...(lugar ? { lugar } : {}), ...(mudancas.length ? { mudancas } : {}) }];
   });
   return alvos.length ? alvos : undefined;
 }

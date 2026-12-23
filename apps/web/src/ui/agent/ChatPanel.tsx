@@ -6,6 +6,7 @@ import { emAppDesktop } from '../../chat/nativo/portaTauri.ts';
 import { bindChatAgent, useChat } from '../../chat/store.ts';
 import type { ChatMessage, ChatRole } from '../../chat/types.ts';
 import { useT } from '../../editor/i18n.ts';
+import { useUi } from '../../editor/state.ts';
 import { disconnectAgent, useAgentUi } from '../../session/store.ts';
 import { Botao, Janela } from '../kit/index.ts';
 import { ChatCritico } from './ChatCritico.tsx';
@@ -109,6 +110,7 @@ export function ChatPanel(): ReactElement {
   const listaRef = useRef<HTMLDivElement | null>(null);
   const entradaRef = useRef<HTMLTextAreaElement | null>(null);
 
+  const menuAberto = useUi((u) => u.fileMenu);
   const desktop = emAppDesktop();
   const conectado = desktop ? modoNativo : client.status === 'ready';
 
@@ -191,7 +193,8 @@ export function ChatPanel(): ReactElement {
           <Botao
             variante="small"
             aria-label={s.configureProvider}
-            title={s.configureProviderTitle}
+            // O menu abre por cima do botão: sem título enquanto aberto, a dica não fica presa sobre ele.
+            title={menuAberto ? undefined : s.configureProviderTitle}
             onClick={() => abrirOpcoesIA()}
           >
             ⚙

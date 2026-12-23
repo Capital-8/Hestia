@@ -191,7 +191,16 @@ function aplicar(
   const grupo = chaveDoGrupo(grupos, sessaoId, params);
   // O assistente manda o nome interno da ação; o Desfazer precisa dizer o que foi feito. Suplemento traz o próprio rótulo.
   const doAssistente = !portas.sessions.pluginOf(sessaoId);
-  const resumo = doAssistente ? passoDosComandos(comandos, (id) => store.project?.elements[id]?.kind) : null;
+  const familiaDe = ({ id, familyId }: { id?: string; familyId?: string }): string | undefined => {
+    const elemento = id ? store.project?.elements[id] : undefined;
+    const familia = familyId ?? (elemento && 'familyId' in elemento ? elemento.familyId : undefined);
+    if (!familia) return undefined;
+    const doLote = (comandos as readonly { type?: string; family?: { id?: string; nome?: string } }[]).find(
+      (c) => c.type === 'upsertFamily' && c.family?.id === familia,
+    );
+    return store.project?.componentFamilies?.[familia]?.nome ?? doLote?.family?.nome;
+  };
+  const resumo = doAssistente ? passoDosComandos(comandos, (id) => store.project?.elements[id]?.kind, familiaDe) : null;
   // Sem resumo, um rótulo escrito em linguagem comum vale mais que o nome geral; o nome de uma ação, não.
   const interno = /^(mutate|[a-z]+(\.[a-zA-Z]+)+)$/.test(rotulo);
   const passo = doAssistente && (resumo || interno) ? rotuloDoPasso(resumo) : rotulo;

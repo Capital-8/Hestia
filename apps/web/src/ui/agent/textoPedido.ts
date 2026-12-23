@@ -41,11 +41,12 @@ export function useLinhasDoPedido(pedido?: PedidoDescrito) {
     }
     const nome = t(`ia_pedido_campo_${campo}`);
     if (para === undefined) return nome;
+    if (de === '' && (campo === 'marca' || campo === 'nome')) return `${t(`ia_pedido_sem_${campo}`)} → ${quantia(campo, para)}`;
     const depois = quantia(campo, para);
     return de === undefined ? `${nome} ${depois}` : `${nome} ${quantia(campo, de)} → ${depois}`;
   };
-  const alvo = ({ op, tipo, nome, lugar, mudancas }: ChatAlvo): string => {
-    const item = t(`ia_pedido_um_${tipo}`);
+  const alvo = ({ op, tipo, item: familia, nome, lugar, mudancas }: ChatAlvo): string => {
+    const item = familia ?? t(`ia_pedido_um_${tipo}`);
     const onde = lugarDe(lugar);
     // Só a espessura diz o que a troca de tipo faz; o nome do tipo fica para quando ela não muda.
     const lista = (mudancas ?? []).filter((m) => m.campo !== 'tipo' || !mudancas?.some((o) => o.campo === 'espessura'));

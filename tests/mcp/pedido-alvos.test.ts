@@ -2,11 +2,13 @@
 import { describe, expect, it } from 'vitest';
 import { createActionRegistry, type ActionContext, type JsonValue } from '@hestia/action-api';
 import { createEmptyProject, ProjectStore } from '@hestia/model';
-import { detalharPedido } from '../../packages/action-api/src/chatCore/pedido.ts';
+import { detalharPedido, passoDosComandos } from '../../packages/action-api/src/chatCore/pedido.ts';
 import { modelActions } from '../../apps/web/src/actions/model/index.ts';
 import { createQueryActions } from '../../apps/web/src/actions/query/index.ts';
 import { bibliotecaActions } from '../../apps/web/src/actions/biblioteca/index.ts';
 import { instalacoesActions } from '../../apps/web/src/actions/instalacoes/index.ts';
+import { resolveText } from '../../apps/web/src/editor/i18n.ts';
+import { rotuloDoPasso } from '../../apps/web/src/chat/passos.ts';
 import { parseChatEvent } from '../../apps/web/src/chat/client.ts';
 
 function cenario() {
@@ -158,5 +160,30 @@ describe('posição e tamanho do vão', () => {
       { campo: 'altura', para: tipo.height },
       { campo: 'posicao', para: 1, canto: 'sul' },
     ]);
+  });
+});
+
+describe('componentes dizem o que são', () => {
+  it('nome da família, marca antes e depois e posição ao longo da parede', async () => {
+    const c = await sala();
+    const familia = c.store.project.componentFamilies!['fam_vaso_sanitario']!.nome;
+    // A peça passa a ficar encostada na parede sul.
+    c.exec([{ type: 'updateComponent', id: c.ids.peca, patch: { x: 3, y: 0.1 } }]);
+    const d = await detalharPedido(c.consultar, 'mutate', {}, [{ type: 'updateComponent', id: c.ids.peca, patch: { x: 1, mark: 'T1' } }]);
+    expect(d.alvos?.[0]?.item).toBe(familia);
+    expect(d.alvos?.[0]?.mudancas).toEqual([
+      { campo: 'posicao', de: 3, para: 1, canto: 'oeste' },
+      { campo: 'marca', de: '', para: 'T1' },
+    ]);
+    const passo = passoDosComandos([{ type: 'updateComponent', id: c.ids.peca, patch: { mark: 'T1' } }], () => 'component', () => familia);
+    expect(resolveText(rotuloDoPasso(passo), 'pt')).toBe(`Alterar ${familia}`);
+  });
+
+  it('criar um componente diz o nome dele', async () => {
+    const c = await sala();
+    const params = { familyId: 'fam_vaso_sanitario', levelId: c.levelId, x: 2, y: 2 };
+    const saida = await c.registry.run('componente.inserir', params, c.ctx());
+    const d = await detalharPedido(c.consultar, 'componente.inserir', params, saida.commands ?? []);
+    expect(d.nome).toBe(c.store.project.componentFamilies!['fam_vaso_sanitario']!.nome);
   });
 });

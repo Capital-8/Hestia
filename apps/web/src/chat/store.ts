@@ -5,7 +5,7 @@
  * guardado para ESTE projeto (nunca de outro). O transporte é o WS do bridge. Eventos de outra thread são ignorados. O histórico enviado já sai truncado por `fitChatHistory` (contrato congelado).
  */
 
-import { ultimoPasso } from './passos.ts';
+import { cartaoDe, criarAgenteExterno } from './agenteExterno.ts';
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
 import { newId } from '@hestia/model';
 import { createChatTransport, type ChatTransport } from './client.ts';
@@ -16,6 +16,7 @@ import { aplicarFerramenta } from './ferramentas.ts';
 import { CONVERSA_ZERADA, juntarSessoes, resumoDe, semPlaceholderVazio, tituloDe } from './sessoes.ts';
 import { criarAcoesDeSessao } from './sessoesStore.ts';
 import { criarAcoesDeModelos } from './modelosStore.ts';
+import { criarAcoesDeConfiguracao } from './configStore.ts';
 import type { ChatState, ChatStoreOptions } from './storeTypes.ts';
 
 export type { ChatSessaoResumo } from './sessoes.ts';
@@ -29,7 +30,7 @@ import {
 } from './types.ts';
 import {
   armazenamentoDePrefs, lerConferirVisual, lerConfirmarAntes, lerLarguraPainel, lerProvedor, salvarConferirVisual,
-  salvarConfirmarAntes, salvarLarguraPainel, salvarProvedor,
+  salvarConfirmarAntes, salvarLarguraPainel,
 } from './prefs.ts';
 import { aplicarEventoVisual } from './conferenciaVisual.ts';
 import { clampLarguraChat } from './layoutPainel.ts';
@@ -45,9 +46,6 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
   const criarId = options.createId ?? newId;
   let transporte: ChatTransport | null = null;
   let cancelarEventos: (() => void) | null = null;
-  /** No app instalado o chat fala direto com o provedor; a ponte do assistente externo é um canal à parte. */
-  let externo: ChatTransport | null = null;
-  let cancelarExterno: (() => void) | null = null;
   let geracao = 0;
   /** Id devolvido pelo bridge no `chat.send`; os eventos dele podem chegar antes da resposta. */
   let remoto: string | null = null;
@@ -58,13 +56,6 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
     title: 'Conversa',
     messages: [],
     updatedAt: agora(),
-  });
-
-  const cartaoDe = (evento: Extract<ChatEvent, { type: 'proposal' }>) => ({
-    proposalId: evento.proposalId,
-    title: evento.title,
-    summary: evento.summary,
-    ...(evento.detalhe ? { detalhe: evento.detalhe } : {}),
   });
 
   const loja = create<ChatState>((set, get) => {
@@ -84,18 +75,6 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
       if (!atual.streaming) return;
       const id = remoto ?? atual.thread?.id;
       if (transporte && id) void transporte.cancel(id).catch(() => undefined);
-    };
-
-    const registrarFim = (evento: Extract<ChatEvent, { type: 'proposalEnd' }>): void => {
-      const { proposalId, resultado, title, summary, detalhe } = evento;
-      const item = { proposalId, resultado, title, summary, ...(detalhe ? { detalhe } : {}), at: agora(), ...(resultado === 'aplicado' && ultimoPasso() ? { passo: ultimoPasso()! } : {}) };
-      const { proposta, propostaExterna, atividadeExterna } = get();
-      set({
-        atividadeExterna: [...atividadeExterna, item].slice(-50),
-        ...(proposta?.proposalId === proposalId ? { proposta: null } : {}),
-        ...(propostaExterna?.proposalId === proposalId ? { propostaExterna: null } : {}),
-        ...(resultado === 'vencido' ? { avisoVencido: item } : {}),
-      });
     };
 
     const aplicarEvento = (evento: ChatEvent): void => {
@@ -189,20 +168,7 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
       void get().refreshInfo();
     };
 
-    const vincularAgenteExterno = (novo: ChatTransport | null): void => {
-      cancelarExterno?.();
-      cancelarExterno = null;
-      externo = novo;
-      set({ propostaExterna: null });
-      if (!novo) return;
-      cancelarExterno = novo.onEvent((evento) => {
-        // O assistente externo pede confirmação para gravar: sem este cartão o pedido dele fica parado até vencer.
-        if (evento.type === 'proposalEnd') registrarFim(evento);
-        if (evento.type !== 'proposal') return;
-        set({ propostaExterna: cartaoDe(evento), avisoVencido: null, painelAberto: true });
-      });
-      void novo.policy(get().confirmarAntes).catch(() => undefined);
-    };
+    const { registrarFim, vincularAgenteExterno, definirPoliticaExterna, decidirExterno } = criarAgenteExterno({ get, set, agora, mensagemDe });
 
     const acoesDeSessao = criarAcoesDeSessao<ChatState>({
       get,
@@ -255,7 +221,7 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
       definirConfirmar(valor) {
         set({ confirmarAntes: valor }); salvarConfirmarAntes(prefs, valor);
         void transporte?.policy(valor).catch((erro: unknown) => set({ error: mensagemDe(erro) }));
-        void externo?.policy(valor).catch((erro: unknown) => set({ error: mensagemDe(erro) }));
+        definirPoliticaExterna(valor);
       },
       definirConferirVisual(valor) {
         set({ conferirVisual: valor }); salvarConferirVisual(prefs, valor);
@@ -263,15 +229,7 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
       },
       async decidir(aplicar) {
         const { proposta, propostaExterna } = get();
-        if (!proposta && propostaExterna) {
-          set({ propostaExterna: null });
-          try {
-            await externo?.decide(propostaExterna.proposalId, aplicar);
-          } catch (erro) {
-            set({ error: mensagemDe(erro) });
-          }
-          return;
-        }
+        if (!proposta && propostaExterna) return decidirExterno(propostaExterna.proposalId, aplicar);
         if (!proposta || !transporte) return;
         set({ proposta: null });
         try {
@@ -324,48 +282,7 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
       closeConfig() {
         set({ configOpen: false, configError: null });
       },
-      async configurar(request) {
-        const atual = transporte;
-        if (!atual) {
-          set({ configOpen: true, saving: false, configError: 'Conecte o bridge em loopback para configurar o provedor.' });
-          return false;
-        }
-        const baseDoCatalogo = get().modelosBaseUrl;
-        set({ saving: true, configError: null });
-        try {
-          const info = await atual.configure(request);
-          if (transporte !== atual) return false;
-          const baseUrl = request.baseUrl.trim();
-          set({
-            info,
-            saving: false,
-            configError: null,
-            configOpen: !info.configured,
-            configBaseUrl: baseUrl,
-            configModel: info.model,
-          });
-          // Outra base é outro catálogo: some com a lista antiga (a chave fica fora disso).
-          if (baseDoCatalogo !== null && baseDoCatalogo !== baseUrl) get().limparModelos();
-          if (info.configured) salvarProvedor(prefs, { baseUrl, model: info.model });
-          return info.configured;
-        } catch (erro) {
-          if (transporte === atual) set({ saving: false, configOpen: true, configError: mensagemDe(erro) });
-          return false;
-        }
-      },
-      async esquecerChave() {
-        const atual = transporte;
-        if (!atual?.esquecerChave) return;
-        set({ saving: true, configError: null });
-        try {
-          const info = await atual.esquecerChave();
-          if (transporte !== atual) return;
-          get().limparModelos();
-          set({ info, saving: false, configError: null, configOpen: true });
-        } catch (erro) {
-          if (transporte === atual) set({ saving: false, configError: mensagemDe(erro) });
-        }
-      },
+      ...criarAcoesDeConfiguracao({ get, set, prefs, mensagemDe, transporte: () => transporte }),
       ...acoesDeModelos,
       async load(projectId) {
         cancelarEmCurso();
