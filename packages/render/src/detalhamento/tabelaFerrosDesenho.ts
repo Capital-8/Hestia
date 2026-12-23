@@ -118,7 +118,7 @@ function cabemOsTextos(larguras: readonly number[], linhas: readonly LinhaGrade[
 export function desenharTabelaFerros(d: DadosTabelaElemento, lang: Lang, perfil: PerfilCor): DesenhoDetalhe {
   const p = new Pincel(1, perfil);
   const fmt = (v: number, casas: number): string => formatarNumeroTabelaFerros(v, casas, lang);
-  const larguras = [14, 11, 13, 13, 16, 18, 17, 52];
+  const larguras = [14, 12, 13, 13, 16, 18, 17, 52];
   const nF = E.texto.notaMm;
   const cab: LinhaGrade[] = [
     caixaTitulo(`${t(lang, 'rn_sheet_schedule_rebar').toUpperCase()}`, larguras.length),
@@ -154,9 +154,12 @@ export function desenharTabelaFerros(d: DadosTabelaElemento, lang: Lang, perfil:
             desenho: (pp, caixa) => {
               const papel = papelNaTabela(d, q, barra);
               const ym = (caixa.y0 + caixa.y1) / 2;
-              pp.seg(papel, { x: pp.m(caixa.x0 + 1.2), y: -pp.m(ym) }, { x: pp.m(caixa.x0 + 3.6), y: -pp.m(ym) }, { mm: 0.9 });
               const f = E.texto.corpoMm;
-              pp.texto({ x: pp.m(caixa.x1 - 2 - larguraTextoMm(q.posicao, f)), y: -pp.m(ym + f * 0.35) }, q.posicao, { fontMm: f });
+              const texto = caixa.x1 - 2 - larguraTextoMm(q.posicao, f);
+              // A amostra encolhe para não encostar nas posições de três caracteres ("N10").
+              const fim = Math.min(caixa.x0 + 3.6, texto - 1);
+              pp.seg(papel, { x: pp.m(Math.max(caixa.x0 + 0.6, fim - 2.4)), y: -pp.m(ym) }, { x: pp.m(fim), y: -pp.m(ym) }, { mm: 0.9 });
+              pp.texto({ x: pp.m(texto), y: -pp.m(ym + f * 0.35) }, q.posicao, { fontMm: f });
             },
           },
           { texto: fmt(q.bitolaMm, 1), col: 2, alinhar: 'dir' },

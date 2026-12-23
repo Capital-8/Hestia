@@ -204,7 +204,9 @@ export function desenharLances(project: Project, pilha: readonly LancePilha[], r
       // Nos trechos dos lances vizinhos só a posição (a chamada completa está no detalhamento do próprio lance).
       const txt = i === alvo ? chamadaDaPosicao(b.posicao, lang) + (b.marcaOrigem ? ` (${b.marcaOrigem})` : '') : `N${b.posicao.numero} (${tx(lang, 'lanceTitulo').toLowerCase()} ${rec.numero + i - alvo})`;
       const meia = m((txt.length * E.texto.corpoMm * E.larguraCaractere) / 2);
-      const lim = { z0: Math.max(Math.min(faixas[i]!.z0, b.z0), zLo), z1: Math.min(faixas[i]!.z1, zHi) };
+      // A chamada do arranque fica acima do nível, para não passar sobre a linha do piso nem sobre a fundação.
+      const pe = b.trajeto ? faixas[i]!.z0 + m(1) : Math.min(faixas[i]!.z0, b.z0);
+      const lim = { z0: Math.max(pe, zLo), z1: Math.min(faixas[i]!.z1, zHi) };
       if (lim.z1 <= lim.z0) continue;
       const centro = Math.min(Math.max((Math.max(b.z0, zLo) + Math.min(b.z1, zHi)) / 2, lim.z0 + meia), Math.max(lim.z0 + meia, lim.z1 - meia));
       p.textoVertical(x + m(3.4), centro, txt, { cor: b.trajeto ? p.paleta.arranque : undefined });

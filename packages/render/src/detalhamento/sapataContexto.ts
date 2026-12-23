@@ -165,7 +165,8 @@ export function montarContextoSapata(project: Project, id: string, opcoes: Opcoe
       return { x: l.u, y: l.v };
     });
   }
-  const janela = { x0: Math.min(...us) - 0.3, x1: Math.max(...us) + 0.3, y0: Math.min(...vs) - 0.3, y1: Math.max(...vs) + 0.3 };
+  // Só um toco para fora do contorno: mais longe, o tracejado passava por cima das cotas da planta.
+  const janela = { x0: Math.min(...us) - 0.12, x1: Math.max(...us) + 0.12, y0: Math.min(...vs) - 0.12, y1: Math.max(...vs) + 0.12 };
   const vigas: [Vec2, Vec2][] = [];
   for (const e of vigasDoProjeto(project)) {
     const tv = findBeamType(project, e.typeId);

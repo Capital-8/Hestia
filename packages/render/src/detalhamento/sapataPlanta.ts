@@ -54,8 +54,8 @@ export function desenharPlantaSapata(c: ContextoSapata): DesenhoDetalhe {
       p.seg('lider', q[1]!, q[3]!);
     }
   }
-  p.tracoPonto({ x: minU - p.m(8), y: 0 }, { x: maxU + p.m(8), y: 0 });
-  p.tracoPonto({ x: 0, y: minV - p.m(8) }, { x: 0, y: maxV + p.m(8) });
+  p.tracoPonto({ x: minU - p.m(3), y: 0 }, { x: maxU + p.m(3), y: 0 });
+  p.tracoPonto({ x: 0, y: minV - p.m(3) }, { x: 0, y: maxV + p.m(3) });
 
   // Cotas externas: largura embaixo, comprimento à esquerda.
   p.cotaH(minU, maxU, minV - p.m(6), textoCota(maxU - minU), { abaixo: true });

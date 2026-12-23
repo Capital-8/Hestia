@@ -257,6 +257,13 @@ function desenharFace(project: Project, lajes: readonly LajeDoNivel[], vigas: re
     }),
   );
 
+  // As cotas totais da planta (postas no fim, à esquerda e abaixo) também ocupam lugar: nenhum rótulo de barra vai até elas.
+  const todosNoProjeto = lajes.flatMap((l) => l.c.slab.boundary);
+  const oeste = Math.min(...todosNoProjeto.map((q) => q.x)) - p.m(7);
+  const sul = Math.min(...todosNoProjeto.map((q) => q.y)) - p.m(7);
+  ocupadas.push({ x0: oeste - p.m(60), x1: oeste, y0: sul - p.m(30), y1: Math.max(...todosNoProjeto.map((q) => q.y)) });
+  ocupadas.push({ x0: oeste, x1: Math.max(...todosNoProjeto.map((q) => q.x)), y0: sul - p.m(30), y1: sul });
+
   // 2a passada: chamada e comprimentos de cada barra no ponto dela em que nenhuma outra linha passa por baixo.
   const passos = [0.5, 0.45, 0.55, 0.4, 0.6, 0.35, 0.65, 0.3, 0.7, 0.25, 0.75, 0.2, 0.8, 0.15, 0.85, 0.1, 0.9, 0.05, 0.95];
   for (const { l, t, ks, a0, a1, k, k0, k1, cotas, propria } of faixasPostas) {
@@ -299,11 +306,15 @@ function desenharFace(project: Project, lajes: readonly LajeDoNivel[], vigas: re
       const meia = p.m(larguraTextoMm(largura, E.texto.notaMm)) / 2;
       const alt = p.m(E.texto.notaMm + 0.6);
       let melhor: { c: number; caixa: Caixa; cruzadas: number } | null = null;
-      for (const f of [0.28, 0.72, 0.5, 0.12, 0.88, 0.2, 0.8, 0.4, 0.6]) {
+      // Por último, além das pontas da linha (faixa estreita demais para o número ficar entre os limites).
+      for (const f of [0.28, 0.72, 0.5, 0.12, 0.88, 0.2, 0.8, 0.4, 0.6, 1.8, -0.8]) {
         const c = k0 + (k1 - k0) * f;
         const alvo: Caixa = t.dir === 'u' ? { x0: ao - alt, x1: ao, y0: c - meia, y1: c + meia, giro } : { x0: c - meia, x1: c + meia, y0: ao, y1: ao + alt, giro };
         if (Math.abs(c - k) < p.m(3)) continue;
-        const cruzadas = (livre(alvo) ? 0 : 1000) + linhas.reduce((n, o) => n + (cruza(alvo, o) ? 1 : 0), 0);
+        // Com 1 mm de respiro: encostado num rótulo vizinho, os dois se leem como um só.
+        const folga = p.m(1);
+        const inflado: Caixa = { ...alvo, x0: alvo.x0 - folga, x1: alvo.x1 + folga, y0: alvo.y0 - folga, y1: alvo.y1 + folga };
+        const cruzadas = (livre(inflado) ? 0 : 1000) + linhas.reduce((n, o) => n + (cruza(alvo, o) ? 1 : 0), 0);
         if (!melhor || cruzadas < melhor.cruzadas) melhor = { c, caixa: alvo, cruzadas };
         if (cruzadas === 0) break;
       }

@@ -51,8 +51,8 @@ export function desenharPlantaBloco(c: ContextoSapata): DesenhoDetalhe {
     }
   }
 
-  p.tracoPonto({ x: minU - p.m(10), y: 0 }, { x: maxU + p.m(10), y: 0 });
-  p.tracoPonto({ x: 0, y: minV - p.m(10) }, { x: 0, y: maxV + p.m(10) });
+  p.tracoPonto({ x: minU - p.m(3), y: 0 }, { x: maxU + p.m(3), y: 0 });
+  p.tracoPonto({ x: 0, y: minV - p.m(3) }, { x: 0, y: maxV + p.m(3) });
 
   // Cotas: largura e comprimento do bloco, e as distâncias entre os eixos das estacas.
   p.cotaH(minU, maxU, minV - p.m(6), textoCota(maxU - minU), { abaixo: true });
