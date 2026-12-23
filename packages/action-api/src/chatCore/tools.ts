@@ -93,11 +93,72 @@ function textoOpcional(args: Args, chave: string, max: number): string | undefin
   return texto;
 }
 
+/** Chaves próprias da ferramenta; o que vier além delas é campo da ação escrito fora de "params". */
+const CHAVES_DA_FERRAMENTA = new Set(['id', 'kind', 'apply', 'params']);
+
+/**
+ * Parâmetros da ação, tolerante aos dois erros comuns de modelos: "params" como texto JSON e os campos da ação
+ * escritos na raiz dos argumentos (sem "params").
+ */
 function parametros(args: Args): Readonly<Record<string, JsonValue>> {
-  const valor = args.params;
-  if (valor === undefined || valor === null) return {};
-  if (!isRecord(valor)) throw new ActionError('invalid_params', '"params" deve ser objeto');
-  return valor as Readonly<Record<string, JsonValue>>;
+  let valor: unknown = args.params;
+  if (typeof valor === 'string' && valor.trim().startsWith('{')) {
+    try {
+      valor = JSON.parse(valor);
+    } catch {
+      throw new ActionError('invalid_params', '"params" veio como texto JSON inválido; envie um objeto');
+    }
+  }
+  if (valor !== undefined && valor !== null && !isRecord(valor)) {
+    throw new ActionError('invalid_params', '"params" deve ser objeto');
+  }
+  const soltos = Object.entries(args).filter(([chave]) => !CHAVES_DA_FERRAMENTA.has(chave));
+  return { ...Object.fromEntries(soltos), ...((valor ?? {}) as Record<string, JsonValue>) };
+}
+
+interface EsquemaCurto {
+  readonly type?: string;
+  readonly properties?: Readonly<Record<string, EsquemaCurto>>;
+  readonly required?: readonly string[];
+  readonly enum?: readonly unknown[];
+  readonly minimum?: number;
+  readonly maximum?: number;
+  readonly items?: EsquemaCurto;
+  readonly description?: { readonly pt?: string } | string;
+}
+
+/** Um campo do esquema em uma linha: tipo, faixa e descrição. */
+function campoEmLinha(esquema: EsquemaCurto, obrigatorio: boolean): JsonValue {
+  if (esquema.type === 'object' && esquema.properties) return camposCompactos(esquema);
+  if (esquema.type === 'array' && esquema.items?.properties) return [camposCompactos(esquema.items)];
+  const partes: string[] = [esquema.enum ? esquema.enum.join('|') : (esquema.type ?? 'valor')];
+  if (esquema.minimum !== undefined || esquema.maximum !== undefined) partes.push(`${esquema.minimum ?? ''}..${esquema.maximum ?? ''}`);
+  if (obrigatorio) partes.push('obrigatório');
+  const descricao = typeof esquema.description === 'string' ? esquema.description : esquema.description?.pt;
+  return descricao ? `${partes.join(' ')}: ${descricao}` : partes.join(' ');
+}
+
+function camposCompactos(esquema: EsquemaCurto): { [campo: string]: JsonValue } {
+  const exigidos = new Set(esquema.required ?? []);
+  return Object.fromEntries(
+    Object.entries(esquema.properties ?? {}).map(([campo, sub]) => [campo, campoEmLinha(sub, exigidos.has(campo))]),
+  );
+}
+
+/** Mensagem de erro de parâmetros com o que o modelo precisa para refazer a chamada. */
+async function erroComAjuda(erro: ActionError, id: string, enviados: number, portas: ChatToolPorts): Promise<ActionError> {
+  const descrita = await portas.describeAction(id);
+  const esquema = descrita?.params as EsquemaCurto | undefined;
+  const aninhado = esquema?.properties?.programa?.properties;
+  const campos = Object.keys(aninhado ?? esquema?.properties ?? {});
+  if (campos.length === 0) return erro;
+  const primeiro = esquema?.required?.[0] ?? (aninhado ? 'programa' : campos[0]);
+  const exemplo = `{"id":"${id}","params":{"${primeiro}":…},"apply":false}`;
+  const aviso = enviados === 0 ? 'A chamada veio SEM "params": os campos da ação vão dentro de "params". ' : '';
+  return new ActionError(
+    'invalid_params',
+    `${erro.message}. ${aviso}Formato: ${exemplo}. Campos aceitos por ${id}: ${campos.join(', ')}.`,
+  );
 }
 
 function booleanoOpcional(args: Args, chave: string, padrao: boolean): boolean {
@@ -172,17 +233,34 @@ async function descrever(args: Args, portas: ChatToolPorts): Promise<ChatToolOut
   if (id !== undefined) {
     const descrita = await portas.describeAction(id);
     if (!descrita) throw new ActionError('not_found', `ação desconhecida: "${id}"`);
-    return saida(id, descrita as unknown as JsonValue);
+    // Só o essencial, em português: a descrição inteira (todos os idiomas) é cara e é reenviada a cada rodada.
+    return saida(id, {
+      id: descrita.id,
+      mutates: descrita.mutates,
+      description: descrita.description?.pt ?? descrita.title?.pt ?? descrita.id,
+      params: camposCompactos((descrita.params ?? {}) as EsquemaCurto),
+    } as unknown as JsonValue);
   }
   const acoes = await portas.listActions();
-  const resumo = acoes.map((acao) => ({ id: acao.id, group: acao.group, mutates: acao.mutates }));
-  return saida(`${resumo.length} ações`, { count: resumo.length, actions: resumo });
+  const grupos: Record<string, string[]> = {};
+  for (const acao of acoes) (grupos[acao.group] ??= []).push(acao.id);
+  const resumo = Object.fromEntries(Object.entries(grupos).map(([grupo, ids]) => [grupo, ids.join(' ')]));
+  return saida(`${acoes.length} ações`, { count: acoes.length, actions: resumo });
 }
 
 async function executar(args: Args, portas: ChatToolPorts): Promise<ChatToolOutcome> {
   const id = textoObrigatorio(args, 'id', 160);
   const aplicar = booleanoOpcional(args, 'apply', false);
-  const saidaAcao = await portas.runAction(id, parametros(args));
+  const enviados = parametros(args);
+  let saidaAcao: ActionRunOutput;
+  try {
+    saidaAcao = await portas.runAction(id, enviados);
+  } catch (erro) {
+    if (erro instanceof ActionError && erro.code === 'invalid_params') {
+      throw await erroComAjuda(erro, id, Object.keys(enviados).length, portas);
+    }
+    throw erro;
+  }
   const commands = [...saidaAcao.commands];
   const base = {
     id,
@@ -191,7 +269,10 @@ async function executar(args: Args, portas: ChatToolPorts): Promise<ChatToolOutc
     ...(saidaAcao.result !== undefined ? { result: saidaAcao.result } : {}),
   };
   if (commands.length === 0) {
-    return saida('sem alterações', { ...base, applied: false } as unknown as JsonValue);
+    const semGravar = { ...base, applied: false } as unknown as JsonValue;
+    // O fluxograma vai inteiro para o painel desenhar (ao modelo segue só o resumo, ver `turn.ts`).
+    if (id === 'fluxo.propor') return { detail: 'fluxograma proposto', result: semGravar };
+    return saida('sem alterações', semGravar);
   }
   const ensaio = await portas.apply(id, commands, { baseRev: saidaAcao.rev, dryRun: true });
   if (!ensaio.ok) throw erroDeApply(ensaio);

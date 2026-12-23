@@ -1,5 +1,6 @@
 export * from './util.ts';
 export * from './wire.ts';
+export * from './historico.ts';
 export * from './memoria.ts';
 export * from './politica.ts';
 export * from './criticoFiscal.ts';

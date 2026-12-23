@@ -155,8 +155,10 @@ export function medirPoligono(poly: Polygon): MedidasPoligono {
 }
 
 /** Extensão e separação das divisas paralelas de dois anéis (≤ `maxSep`): usado para adjacência por parede e divisa aberta. */
-export function divisaComum(a: Ring, b: Ring, maxSep: number): { compartilhado: number; separacao: number } | null {
+export function divisaComum(a: Ring, b: Ring, maxSep: number): { compartilhado: number; separacao: number; encostado: number } | null {
   let total = 0;
+  // Trecho sem parede entre os dois: a média da separação não o esconde quando há também um lado com parede.
+  let encostado = 0;
   let sepSoma = 0;
   for (let i = 0; i < a.length; i++) {
     const p = a[i]!;
@@ -186,10 +188,11 @@ export function divisaComum(a: Ring, b: Ring, maxSep: number): { compartilhado: 
       if (hi - lo > 0.05) {
         total += hi - lo;
         sepSoma += (hi - lo) * sep;
+        if (sep < 0.02) encostado += hi - lo;
       }
     }
   }
-  return total > 0.1 ? { compartilhado: total, separacao: sepSoma / total } : null;
+  return total > 0.1 ? { compartilhado: total, separacao: sepSoma / total, encostado } : null;
 }
 
 export { convexHull };

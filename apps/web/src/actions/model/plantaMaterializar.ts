@@ -6,7 +6,7 @@
 
 import { ActionError, type ActionContext } from '@hestia/action-api';
 import { outerPerimeter, resolveRooms } from '@hestia/engine';
-import type { Vec2 } from '@hestia/geom';
+import { offsetMulti, type Vec2 } from '@hestia/geom';
 import {
   floorTypeThickness,
   isOpening,
@@ -302,6 +302,8 @@ export function materializarPavimento(
   return { paredePorChave, roomPorChave, ambientes, contornoLaje, lajeId: slab.id, pisos, forros, portas, janelas };
 }
 
+const BEIRAL = 0.5;
+
 /** Cria cobertura sobre o contorno e anexa o topo das paredes do último pavimento. */
 export function anexarTelhado(
   ctx: ActionContext,
@@ -317,13 +319,16 @@ export function anexarTelhado(
   const acima = levelAbove(sim, nivelTopo.id);
   const roofLevelId = acima && acima.elevation >= nivelTopo.elevation + altura ? acima.id : nivelTopo.id;
   const heightOffset = roofLevelId === nivelTopo.id ? altura : 0;
+  // O contorno do telhado é a linha do beiral: sai do contorno da casa (o balanço declarado sozinho não desenha nada).
+  const dilatado = offsetMulti([[[...contornoLaje]]], BEIRAL)[0]?.[0];
+  const beiral = dilatado ? semFechamento(dilatado) : [...contornoLaje];
   const roof = makeRoof({
     id: ctx.newId('rf'),
     typeId: telhadoTipoId,
     levelId: roofLevelId,
-    boundary: [...contornoLaje],
+    boundary: beiral,
     shape: telhadoForma,
-    edgeOverhangs: contornoLaje.map(() => 0.5),
+    edgeOverhangs: beiral.map(() => BEIRAL),
     heightOffset,
   });
   const rfCmd: Command = { type: 'addRoof', roof };

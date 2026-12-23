@@ -280,6 +280,10 @@ export interface PavimentoAnalisavel {
   escadas: EscadaResumo[];
   moveis: MovelResumo[];
   paredes: ParedeResumo[];
+  /** Pilares do pavimento. */
+  pilares?: Array<{ id: Id; at: Vec2 }>;
+  /** Espaços fechados por paredes sem ambiente cadastrado. */
+  vazios?: Array<{ area: number; ponto: Vec2 }>;
   /** Lajes do pavimento (contorno em planta). */
   lajes: LajeResumo[];
   /** Vigas do pavimento (eixo, largura em `espessura` e flecha em `sag`). */
@@ -297,6 +301,8 @@ export interface PlantaAnalisavel {
   entradaPrincipal: { aberturaId: Id; ambienteId: Id; pavimentoId: Id } | null;
   /** O que não pôde ser lido (para o relatório). */
   avisos: string[];
+  /** Lotes do projeto: contorno anti-horário e, por lado, o papel e o recuo pedido. */
+  lotes?: Array<{ id: Id; contorno: Vec2[]; lados: Array<{ papel: string; recuo: number }> }>;
   /** Achados construtivos estruturados (produzidos pelo motor quando a análise construtiva está ligada). */
   construtivo?: readonly AchadoConstrutivo[];
 }
@@ -333,6 +339,8 @@ export interface ProblemaCritico {
   sugestaoEstruturada?: SugestaoEstruturada;
   medido?: number;
   recomendado?: number;
+  /** Defeito que reprova: a nota não passa deste valor, por melhor que seja o resto. */
+  tetoNota?: number;
 }
 
 export interface ContextoRegra {
