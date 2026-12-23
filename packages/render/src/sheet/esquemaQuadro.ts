@@ -3,6 +3,7 @@
  * os barramentos, os tocos de eletroduto, cada condutor na cor da função e o número do circuito nas duas pontas. O
  * desenho é derivado do modelo a cada leitura (mesma rota do 3D) e se ajusta à caixa da vista.
  */
+import { dimensionarProjeto } from '@hestia/engine';
 import { esquemaDeMontagemDoQuadro, type EsquemaDeMontagem, type Project, type SheetViewport } from '@hestia/model';
 import { emptyParts, type ViewportParts } from './types.ts';
 import { t, type Lang } from '../i18n.ts';
@@ -67,12 +68,15 @@ export function esquemaQuadroPartsOf(p: Project, vp: SheetViewport, lang: Lang =
   }
   const e = esquemaDeMontagemDoQuadro(p, c);
   const colunas = Math.max(1, Math.floor((vp.size.w - 4) / 34));
-  const legendaH = Math.ceil(e.circuitos.length / colunas) * 3.2;
-  const k = Math.max(0.01, Math.min((vp.size.w - 6) / e.L, (vp.size.h - 6 - legendaH) / e.A));
+  const legendaH = Math.ceil(e.circuitos.length / colunas) * 3.4;
+  const TOPO_MM = 7;
+  const k = Math.max(0.01, Math.min((vp.size.w - 6) / e.L, (vp.size.h - 6 - legendaH - TOPO_MM) / e.A));
   const ox = vp.at.x + (vp.size.w - e.L * k) / 2;
-  const oy = vp.at.y + vp.size.h - 3 - e.A * k;
+  const oy = vp.at.y + vp.size.h - 3 - TOPO_MM - e.A * k;
   const X = (x: number): number => ox + x * k;
   const Y = (z: number): number => oy + z * k;
+  const nomeQuadro = (typeof c.mark === 'string' && c.mark.trim() !== '' ? c.mark.trim() : undefined) ?? p.quadrosEletricos?.[c.id]?.nome ?? vp.view.quadroId;
+  texto(out, vp.at.x + 3, vp.at.y + vp.size.h - 5, `${t(lang, 'rn_sheet_panel_layout')} — ${nomeQuadro}`, 3.2, INK, false);
   const rect = (r: { x: number; z: number; largura: number; altura: number }, fill: string | null, borda: string | null, w = 0.2): void =>
     caixa(out, X(r.x), Y(r.z), X(r.x + r.largura), Y(r.z + r.altura), fill, borda, w);
 
@@ -91,11 +95,16 @@ export function esquemaQuadroPartsOf(p: Project, vp: SheetViewport, lang: Lang =
     rect(m.rect, WHITE, INK, 0.3);
     const cx = X(m.rect.x + m.rect.largura / 2);
     const largura = m.rect.largura * k;
-    // Nome cortado no meio não informa: no módulo estreito fica só o número do circuito.
+    const tipo = m.tipo.toUpperCase();
+    const nomeTipo = tipo.startsWith('DR') ? t(lang, 'rn_unif_dr') : tipo.includes('DPS') ? t(lang, 'rn_unif_dps') : '';
+    const base = nomeTipo !== '' ? `${nomeTipo}${m.etiqueta !== '' ? ` ${m.etiqueta}` : ''}` : m.etiqueta;
     const cabe = Math.max(1, Math.floor(largura / 1.1));
-    const rotulo = m.etiqueta.length <= cabe ? m.etiqueta : m.numero !== '' ? '' : m.etiqueta.slice(0, cabe);
-    if (rotulo !== '') texto(out, cx, Y(m.rect.z + m.rect.altura * 0.58), rotulo, Math.min(2, largura / 3.4));
-    if (m.numero !== '') texto(out, cx, Y(m.rect.z + m.rect.altura * 0.32), m.numero, Math.min(2.8, largura / 2.4));
+    const rotulo = base.length <= cabe ? base : m.numero !== '' ? '' : base.slice(0, cabe);
+    if (rotulo !== '') {
+      const tam = Math.max(0.75, Math.min(2.1, largura / Math.max(1, rotulo.length * 0.62)));
+      texto(out, cx, Y(m.rect.z + m.rect.altura * 0.58), rotulo, tam);
+    }
+    if (m.numero !== '') texto(out, cx, Y(m.rect.z + m.rect.altura * 0.30), m.numero, Math.min(2.8, largura / 2.4));
   }
   for (const f of e.fios) {
     const pts = f.pontos.map(([x, z]) => ({ x: X(x), y: Y(z) }));
@@ -127,12 +136,17 @@ export function esquemaQuadroPartsOf(p: Project, vp: SheetViewport, lang: Lang =
     const h = tam + 0.4;
     let x = X(a.x);
     let y = Y(a.z);
-    for (let tentativa = 0; tentativa < 6; tentativa++) {
+    const dirY = a.z > e.A / 2 ? 1 : -1;
+    const dirX = a.x > e.L / 2 ? 1 : -1;
+    for (let tentativa = 0; tentativa < 16; tentativa++) {
       const bate = postas.some((q) => x - w / 2 < q.x1 && x + w / 2 > q.x0 && y - h / 2 < q.y1 && y + h / 2 > q.y0);
       if (!bate) break;
-      if (a.emPe) y += h * (a.z > e.A / 2 ? 1 : -1);
-      else x += w * (a.x > e.L / 2 ? 1 : -1);
+      if (tentativa < 8) y += dirY * h * 1.05;
+      else x += dirX * w * 1.05;
     }
+    // A etiqueta nunca sai da caixa da vista.
+    x = Math.max(vp.at.x + w / 2 + 0.5, Math.min(vp.at.x + vp.size.w - w / 2 - 0.5, x));
+    y = Math.max(vp.at.y + h / 2 + 0.5, Math.min(vp.at.y + vp.size.h - h / 2 - 0.5, y));
     postas.push({ x0: x - w / 2, y0: y - h / 2, x1: x + w / 2, y1: y + h / 2 });
     caixa(out, x - w / 2, y - h / 2, x + w / 2, y + h / 2, WHITE, COR_DO_FIO[e.fios.find((f) => f.id === a.fioId)?.cor ?? ''] ?? INK, 0.15);
     texto(out, x, y - tam * 0.36, a.texto, tam);
@@ -143,10 +157,19 @@ export function esquemaQuadroPartsOf(p: Project, vp: SheetViewport, lang: Lang =
     const acima = toco.face === 'cima';
     texto(out, X(toco.x), acima ? Y(toco.z + 7) : Y(toco.z - 9), rotulo, 1.8);
   }
+  const dim = dimensionarProjeto(p);
+  const larguraCol = Math.max(10, (vp.size.w - 6) / colunas);
+  const cabe = Math.max(4, Math.floor((larguraCol - 1) / (0.56 * 2)));
   e.circuitos.forEach((circ, i) => {
-    const x = vp.at.x + 3 + (i % colunas) * 34;
-    const y = oy - 3.4 - Math.floor(i / colunas) * 3.2;
-    texto(out, x, y, `${circ.numero} — ${circ.nome}`.slice(0, 26), 2, INK, false);
+    const x = vp.at.x + 3 + (i % colunas) * larguraCol;
+    const y = oy - 3.4 - Math.floor(i / colunas) * 3.4;
+    const circuito = p.circuitosEletricos?.[circ.id];
+    const ambiente = circuito?.notas?.trim() ? ` — ${circuito.notas.trim()}` : '';
+    const d = dim[circ.id]?.final;
+    const disj = d?.disjuntorSugeridoA == null ? '' : ` · ${Math.round(d.disjuntorSugeridoA)} A`;
+    const cabo = d?.secaoSugeridaMm2 == null ? '' : ` · ${d.secaoSugeridaMm2} mm²`; // units-ok: seção do condutor em mm²
+    const linha = `${circ.numero} — ${circ.nome}${ambiente}${disj}${cabo}`;
+    texto(out, x, y, linha.length <= cabe ? linha : `${linha.slice(0, cabe - 1)}…`, 2, INK, false);
   });
   return out;
 }

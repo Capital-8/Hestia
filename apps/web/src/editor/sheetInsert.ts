@@ -2,6 +2,8 @@
 import {
   areaPlanOf,
   acharPlantaIncendio,
+  DETALHES_PREVENTIVO,
+  disciplineOfElement,
   isComponent,
   itensLegendaPreventivo,
   legendaDaVista,
@@ -348,13 +350,19 @@ export function sheetsPerLevelAction(store: ProjectStore, scale = 100): Id[] {
       const sheet: Sheet = { ...newSheet(store.project), name: t(lang, 'cvs_plan_sheet_name', { level: level.name }) };
       const inner = sheetInnerBox(sheet);
       const view: SheetViewSource = { kind: 'plan', levelId: level.id };
-      const want = contentSizeMm(store.project, view, scale);
+      const box = { w: inner.x1 - inner.x0 - 2 * SPACING_MM, h: inner.y1 - inner.y0 - 2 * SPACING_MM };
+      let escala = scale;
+      let want = contentSizeMm(store.project, view, escala);
+      if (want.w > box.w + 1e-6 || want.h > box.h + 1e-6) {
+        escala = autoScaleForView(store.project, view, box);
+        want = contentSizeMm(store.project, view, escala);
+      }
       const size: Size = {
-        w: Math.max(1, Math.min(want.w, inner.x1 - inner.x0 - 2 * SPACING_MM)),
-        h: Math.max(1, Math.min(want.h, inner.y1 - inner.y0 - 2 * SPACING_MM)),
+        w: Math.max(1, Math.min(want.w, box.w)),
+        h: Math.max(1, Math.min(want.h, box.h)),
       };
       const at = { x: inner.x0 + SPACING_MM, y: inner.y0 + SPACING_MM };
-      const viewport: SheetViewport = { id: newViewportId(), view, at, size, scale };
+      const viewport: SheetViewport = { id: newViewportId(), view, at, size, scale: escala };
       const issue = viewportIssue(sheet, viewport);
       if (issue) throw new Error(issue);
       store.exec({ type: 'addSheet', sheet }, t(lang, 'cvs_undo_create_sheet'));
@@ -428,18 +436,29 @@ export function preventivoSheetSetAction(store: ProjectStore, opts: { scale?: nu
     sheet.viewports = [...sheet.viewports, vp];
   };
 
+  const temConteudoPreventivo = (levelId: Id): boolean =>
+    Object.values(p.elements).some((e) => 'levelId' in e && e.levelId === levelId && (e.kind === 'room' || (isComponent(e) && (e.familyId.startsWith('fam_inc_') || disciplineOfElement(e, p) === 'preventivo'))))
+    || Object.values(p.rotasFuga ?? {}).some((r) => r.nivelId === levelId);
   for (const level of p.levels) {
+    // Coberturas e pavimentos sem nenhum item de preventivo não geram prancha vazia.
+    if (!temConteudoPreventivo(level.id)) continue;
     const sheet = nextSheet(t(lang, 'prevp_floor_sheet_name', { level: level.name }));
     const pv = acharPlantaIncendio(p, level.id);
     const planView: SheetViewSource = pv ? { kind: 'plan', levelId: level.id, planId: pv.id } : { kind: 'plan', levelId: level.id };
     const inner = sheetInnerBox(sheet);
-    const want = contentSizeMm(p, planView, scale);
+    const boxPlanta = { w: inner.x1 - inner.x0 - 2 * SPACING_MM, h: inner.y1 - inner.y0 - 2 * SPACING_MM };
+    let escalaPlano = scale;
+    let want = contentSizeMm(p, planView, escalaPlano);
+    if (want.w > boxPlanta.w + 1e-6 || want.h > boxPlanta.h + 1e-6) {
+      escalaPlano = autoScaleForView(p, planView, boxPlanta);
+      want = contentSizeMm(p, planView, escalaPlano);
+    }
     const planSize: Size = {
-      w: Math.max(1, Math.min(want.w, inner.x1 - inner.x0 - 2 * SPACING_MM)),
-      h: Math.max(1, Math.min(want.h, inner.y1 - inner.y0 - 2 * SPACING_MM)),
+      w: Math.max(1, Math.min(want.w, boxPlanta.w)),
+      h: Math.max(1, Math.min(want.h, boxPlanta.h)),
     };
     const planAt = { x: inner.x0 + SPACING_MM, y: inner.y0 + SPACING_MM };
-    pushViewport(sheet, planView, scale, planSize, planAt);
+    pushViewport(sheet, planView, escalaPlano, planSize, planAt);
     pushViewport(sheet, { kind: 'areaTable', scope: 'levels', levelId: level.id }, 100);
     const issue = sheetIssue(sheet);
     if (issue) throw new Error(issue);
@@ -447,13 +466,16 @@ export function preventivoSheetSetAction(store: ProjectStore, opts: { scale?: nu
   }
 
   const legend = nextSheet(t(lang, 'prevp_legend_sheet_name'));
-  pushViewport(legend, { kind: 'mepLegend' }, 100);
+  // A prancha do preventivo não mistura a legenda elétrica: só incêndio e sinalização.
+  pushViewport(legend, { kind: 'mepLegend', part: 'fire' }, 100);
   pushViewport(legend, { kind: 'areaTable', scope: 'levels' }, 100);
   const legendIssue = sheetIssue(legend);
   if (legendIssue) throw new Error(legendIssue);
   created.push(legend);
 
-  const details = nextSheet(t(lang, 'prevp_details_sheet_name'));
+  // Detalhes: os das famílias de incêndio usadas mais os detalhes construtivos típicos (sempre disponíveis),
+  // divididos em pranchas quando não couberem numa só. Sem detalhe algum, nenhuma prancha vazia é criada.
+  const detalhesViews: SheetViewSource[] = [];
   const seenDetails = new Set<string>();
   for (const e of Object.values(p.elements)) {
     if (!isComponent(e) || !e.familyId.startsWith('fam_inc_')) continue;
@@ -463,24 +485,34 @@ export function preventivoSheetSetAction(store: ProjectStore, opts: { scale?: nu
       const key = `${e.familyId}:${detalhe.id}`;
       if (seenDetails.has(key)) continue;
       seenDetails.add(key);
-      const view: SheetViewSource = { kind: 'familyDetail', componentId: e.id, detailId: detalhe.id };
-      const natural = naturalScaleOf(p, view);
-      const size = contentSizeMm(p, view, natural);
-      if (!freeSpotFor(details, details.viewports, size, stampBoxOf(p, details))) continue;
-      pushViewport(details, view, natural);
+      detalhesViews.push({ kind: 'familyDetail', componentId: e.id, detailId: detalhe.id });
     }
   }
-  if (details.viewports.length === 0) {
-    const text: SheetViewSource = { kind: 'freeText', text: t(lang, 'prevp_details_placeholder'), sizeMm: 3.2 };
-    const inner = sheetInnerBox(details);
-    const want = { w: 180, h: 40 };
-    const size: Size = { w: Math.min(want.w, inner.x1 - inner.x0 - 2 * SPACING_MM), h: Math.min(want.h, inner.y1 - inner.y0 - 2 * SPACING_MM) };
-    const at = centredSpotFor(details, size);
-    pushViewport(details, text, 100, size, at);
+  for (const d of DETALHES_PREVENTIVO) {
+    const key = `prev:${d.id}`;
+    if (seenDetails.has(key)) continue;
+    seenDetails.add(key);
+    detalhesViews.push({ kind: 'detalhePreventivo', detalhe: d.id });
   }
-  const detailsIssue = sheetIssue(details);
-  if (detailsIssue) throw new Error(detailsIssue);
-  created.push(details);
+  let detalhesSheet: Sheet | null = null;
+  for (const view of detalhesViews) {
+    const natural = naturalScaleOf(p, view);
+    const size = contentSizeMm(p, view, natural);
+    if (!detalhesSheet) {
+      detalhesSheet = nextSheet(t(lang, 'prevp_details_sheet_name'));
+    } else if (!freeSpotFor(detalhesSheet, detalhesSheet.viewports, size, stampBoxOf(p, detalhesSheet))) {
+      const issue = sheetIssue(detalhesSheet);
+      if (issue) throw new Error(issue);
+      created.push(detalhesSheet);
+      detalhesSheet = nextSheet(t(lang, 'prevp_details_sheet_name'));
+    }
+    pushViewport(detalhesSheet, view, natural);
+  }
+  if (detalhesSheet) {
+    const detailsIssue = sheetIssue(detalhesSheet);
+    if (detailsIssue) throw new Error(detailsIssue);
+    created.push(detalhesSheet);
+  }
 
   store.exec(
     { type: 'batch', commands: created.map((sheet) => ({ type: 'addSheet' as const, sheet })) },
