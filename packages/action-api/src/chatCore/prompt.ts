@@ -64,8 +64,11 @@ export const MCP_ARQUITETO_NOTA =
   '{id:"fluxo.propor", params:{programa:{...}}} e aguarde a aprovação explícita do usuário antes de casa.criar ou ' +
   'sobrado.criar; o crítico (query projeto.criticar) e a conferência visual (capture) continuam valendo.';
 
-/** Texto publicado nas instructions do MCP: o mesmo prompt do chat + a nota de nomes das ferramentas. */
-export const MCP_SYSTEM_PROMPT = `${CHAT_SYSTEM_PROMPT}\n\n${MCP_ARQUITETO_NOTA}`;
+/**
+ * Texto publicado nas instructions do MCP: o mesmo prompt do chat + a nota de nomes das ferramentas. No MCP quem
+ * grava é `dryRun:false` (não existe `apply` em hestia_action), então o guia é publicado com esse nome.
+ */
+export const MCP_SYSTEM_PROMPT = `${CHAT_SYSTEM_PROMPT.replaceAll('apply:true', 'dryRun:false').replaceAll('apply:false', 'dryRun:true')}\n\n${MCP_ARQUITETO_NOTA}`;
 
 export const CHAT_TOOLS: readonly ChatToolDefinition[] = [
   {

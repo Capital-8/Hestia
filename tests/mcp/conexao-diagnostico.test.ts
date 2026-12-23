@@ -3,6 +3,8 @@ import { createServer } from 'node:net';
 import { describe, expect, it } from 'vitest';
 import { McpBridge } from '../../tools/hestia-mcp/src/bridge.ts';
 import { WsTransport } from '../../tools/hestia-mcp/src/host.ts';
+import { MCP_SYSTEM_PROMPT } from '../../packages/action-api/src/chatCore/prompt.ts';
+import { TOOLS } from '../../tools/hestia-mcp/src/tools.ts';
 
 const TOKEN = 'token-de-teste-com-32-caracteres!!';
 
@@ -10,6 +12,14 @@ async function chamar(bridge: McpBridge): Promise<string> {
   await bridge.handle({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
   return JSON.stringify(await bridge.handle({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'session.info', arguments: {} } }));
 }
+
+describe('guia publicado no MCP', () => {
+  it('só cita parâmetros que hestia_action aceita', () => {
+    const aceitos = Object.keys((TOOLS.find((t) => t.name === 'action')!.inputSchema as { properties: object }).properties);
+    expect(aceitos).toContain('dryRun');
+    expect(MCP_SYSTEM_PROMPT).not.toMatch(/apply:(true|false)/);
+  });
+});
 
 describe('bridge: por que o app não conectou', () => {
   it('diz que a porta está ocupada e tenta de novo quando ela libera', async () => {
