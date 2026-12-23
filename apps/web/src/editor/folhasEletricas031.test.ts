@@ -135,8 +135,8 @@ describe('folhas do preventivo: a planta escolhe a escala que cabe (não corta)'
     const floor = s.project.sheets!.find((sh) => sh.id === ids[0])!;
     const vp = floor.viewports.find((v) => v.view.kind === 'plan')!;
     expect(vp.scale).toBeGreaterThan(50);
-    // 20×30 m + folga a 1:100 = 230 × 330 mm (cabe em A1); a 1:50 daria 430 × 630 mm (não cabe). 1:75 não está no seletor.
-    expect(vp.scale).toBe(100);
+    // 20×30 m + folga a 1:75 = 297 × 430 mm (cabe em A1); a 1:50 daria 430 × 630 mm (não cabe).
+    expect(vp.scale).toBe(75);
     expect(vp.size.w).toBeCloseTo(20 * 1000 / vp.scale + 30, 6);
     expect(vp.size.h).toBeCloseTo(30 * 1000 / vp.scale + 30, 6);
     expect(vp.at.y).toBeGreaterThanOrEqual(floor.margin);
