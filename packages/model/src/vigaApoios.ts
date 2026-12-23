@@ -1,8 +1,10 @@
+/* eslint-disable max-lines -- índice espacial, cache incremental e regras de vãos/apoios no mesmo módulo. */
 import type { Vec2 } from '@hestia/geom';
+import { current, isDraft } from 'immer';
 import type { ArmaduraDef, ArmaduraZona } from './armadura.ts';
-import { beamElevationSpan, beamLength, findBeamType, type Beam } from './beam.ts';
-import { columnElevationSpan, columnPolygon, findColumnType } from './column.ts';
-import { isBeam, isColumn, type Id, type Project } from './types.ts';
+import { beamElevationSpan, beamLength, findBeamType, type Beam, type BeamType } from './beam.ts';
+import { columnElevationSpan, columnPolygon, findColumnType, type ColumnType } from './column.ts';
+import { isBeam, isColumn, type Column, type Id, type Project } from './types.ts';
 
 /**
  * Vão e apoios de uma viga que atravessa vários pilares (apresentação e lançamento, sem cálculo estrutural).
@@ -68,7 +70,68 @@ export function sufixoDoVao(i: number): string {
   return s;
 }
 
-const CACHE = new WeakMap<object, { tipos: unknown; porViga: Map<string, ApoioIntermediarioViga[]> }>();
+const TAM_CELULA = 4;
+const TOL_CAIXA = 0.02;
+
+interface PilarNoIndice {
+  tipo: 'pilar';
+  seq: number;
+  e: Column;
+  z0: number;
+  z1: number;
+  tp: ColumnType;
+  poly: Vec2[];
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+interface VigaNoIndice {
+  tipo: 'viga';
+  seq: number;
+  e: Beam;
+  z0: number;
+  z1: number;
+  tv: BeamType;
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+type RegistroApoio = PilarNoIndice | VigaNoIndice;
+
+interface CuboDeNivel {
+  celulas: Map<string, RegistroApoio[]>;
+  zMin: number;
+  zMax: number;
+}
+
+interface IndiceDeApoios {
+  porNivel: Map<Id, CuboDeNivel>;
+}
+
+interface CacheDaViga {
+  resultado: ApoioIntermediarioViga[];
+  deps: unknown[];
+  /** Índice do projeto para o qual `deps` foi validado: consultas repetidas no mesmo snapshot nem revalidam. */
+  indice?: IndiceDeApoios;
+}
+
+const INDICES = new WeakMap<Project, IndiceDeApoios>();
+const CACHE = new WeakMap<Beam, CacheDaViga>();
+const estatisticas = { calculos: 0, reaproveitamentos: 0, indices: 0 };
+
+/** Contadores do índice e do cálculo de apoios (para testes de fluidez). */
+export function estatisticasApoiosViga(): { calculos: number; reaproveitamentos: number; indices: number } {
+  return { ...estatisticas };
+}
+
+/** Zera os contadores (não apaga índices nem caches). */
+export function zerarEstatisticasApoiosViga(): void {
+  estatisticas.calculos = 0;
+  estatisticas.reaproveitamentos = 0;
+  estatisticas.indices = 0;
+}
 
 function eixoReto(beam: Beam): { ux: number; uy: number; L: number } | null {
   if ((beam.sag ?? 0) !== 0) return null;
@@ -87,20 +150,178 @@ function intersecaoEixos(a: Vec2, b: Vec2, c: Vec2, d: Vec2): { t: number; u: nu
   return { t, u };
 }
 
-function calcular(project: Project, beam: Beam): ApoioIntermediarioViga[] {
+function adicionarAoIndice(porNivel: Map<Id, CuboDeNivel>, rec: RegistroApoio, levelId: Id): void {
+  let cubo = porNivel.get(levelId);
+  if (!cubo) {
+    cubo = { celulas: new Map(), zMin: rec.z0, zMax: rec.z1 };
+    porNivel.set(levelId, cubo);
+  } else {
+    if (rec.z0 < cubo.zMin) cubo.zMin = rec.z0;
+    if (rec.z1 > cubo.zMax) cubo.zMax = rec.z1;
+  }
+  const x0 = Math.floor(rec.minX / TAM_CELULA);
+  const x1 = Math.floor(rec.maxX / TAM_CELULA);
+  const y0 = Math.floor(rec.minY / TAM_CELULA);
+  const y1 = Math.floor(rec.maxY / TAM_CELULA);
+  for (let x = x0; x <= x1; x++) {
+    for (let y = y0; y <= y1; y++) {
+      const chave = `${x},${y}`;
+      const lista = cubo.celulas.get(chave);
+      if (lista) lista.push(rec);
+      else cubo.celulas.set(chave, [rec]);
+    }
+  }
+}
+
+function construirIndice(project: Project): IndiceDeApoios {
+  const porNivel = new Map<Id, CuboDeNivel>();
+  let seq = 0;
+  for (const e of Object.values(project.elements)) {
+    if (!e) continue;
+    if (isColumn(e)) {
+      const tp = findColumnType(project, e.typeId);
+      const cs = columnElevationSpan(project, e);
+      const poly = columnPolygon(e, tp);
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+      for (const q of poly) {
+        if (q.x < minX) minX = q.x;
+        if (q.x > maxX) maxX = q.x;
+        if (q.y < minY) minY = q.y;
+        if (q.y > maxY) maxY = q.y;
+      }
+      adicionarAoIndice(porNivel, { tipo: 'pilar', seq: seq++, e, z0: cs.z0, z1: cs.z1, tp, poly, minX, maxX, minY, maxY }, e.levelId);
+    } else if (isBeam(e)) {
+      const tv = findBeamType(project, e.typeId);
+      const es = beamElevationSpan(project, e, tv);
+      const minX = Math.min(e.a.x, e.b.x);
+      const maxX = Math.max(e.a.x, e.b.x);
+      const minY = Math.min(e.a.y, e.b.y);
+      const maxY = Math.max(e.a.y, e.b.y);
+      adicionarAoIndice(porNivel, { tipo: 'viga', seq: seq++, e, z0: es.z0, z1: es.z1, tv, minX, maxX, minY, maxY }, e.levelId);
+    }
+  }
+  return { porNivel };
+}
+
+function indiceDoProjeto(project: Project): IndiceDeApoios {
+  let indice = INDICES.get(project);
+  if (!indice) {
+    indice = construirIndice(project);
+    estatisticas.indices += 1;
+    INDICES.set(project, indice);
+  }
+  return indice;
+}
+
+/** Candidatos da viga: só os pilares e vigas de apoio que de fato tocariam o eixo e ficariam entre as pontas. */
+function candidatosDaViga(
+  indice: IndiceDeApoios,
+  beam: Beam,
+  eixo: { ux: number; uy: number; L: number },
+  tipo: BeamType,
+  span: { z0: number; z1: number },
+): RegistroApoio[] {
+  const { ux, uy, L } = eixo;
+  const bx0 = Math.min(beam.a.x, beam.b.x);
+  const bx1 = Math.max(beam.a.x, beam.b.x);
+  const by0 = Math.min(beam.a.y, beam.b.y);
+  const by1 = Math.max(beam.a.y, beam.b.y);
+  const x0 = Math.floor((bx0 - TOL_CAIXA) / TAM_CELULA);
+  const x1 = Math.floor((bx1 + TOL_CAIXA) / TAM_CELULA);
+  const y0 = Math.floor((by0 - TOL_CAIXA) / TAM_CELULA);
+  const y1 = Math.floor((by1 + TOL_CAIXA) / TAM_CELULA);
+  const zMin = span.z0 - TOL_NIVEL;
+  const zMax = span.z1 + TOL_NIVEL;
+  const porSeq = new Map<number, RegistroApoio>();
+  for (const cubo of indice.porNivel.values()) {
+    if (cubo.zMax < zMin || cubo.zMin > zMax) continue;
+    for (let x = x0; x <= x1; x++) {
+      for (let y = y0; y <= y1; y++) {
+        const lista = cubo.celulas.get(`${x},${y}`);
+        if (!lista) continue;
+        for (const rec of lista) {
+          if (rec.e === beam || porSeq.has(rec.seq)) continue;
+          if (rec.maxX < bx0 - TOL_CAIXA || rec.minX > bx1 + TOL_CAIXA || rec.maxY < by0 - TOL_CAIXA || rec.minY > by1 + TOL_CAIXA) continue;
+          if (rec.tipo === 'pilar') {
+            const sobre = Math.min(rec.z1, span.z1) - Math.max(rec.z0, span.z0);
+            if (sobre < -TOL_NIVEL) continue;
+            let lo = Infinity;
+            let hi = -Infinity;
+            let nMin = Infinity;
+            let nMax = -Infinity;
+            for (const q of rec.poly) {
+              const dx = q.x - beam.a.x;
+              const dy = q.y - beam.a.y;
+              const s = dx * ux + dy * uy;
+              const n = -dx * uy + dy * ux;
+              lo = Math.min(lo, s);
+              hi = Math.max(hi, s);
+              nMin = Math.min(nMin, n);
+              nMax = Math.max(nMax, n);
+            }
+            if (nMin > 0.005 || nMax < -0.005) continue;
+            const s = (lo + hi) / 2;
+            const larguraM = Math.max(0.05, hi - lo);
+            if (!(s - larguraM / 2 > MARGEM_PONTA && s + larguraM / 2 < L - MARGEM_PONTA)) continue;
+          } else {
+            // Viga de apoio precisa ser mais alta que esta; as demais não influenciam no resultado.
+            if (!(rec.tv.depth > tipo.depth + 0.005)) continue;
+            const sobre = Math.min(rec.z1, span.z1) - Math.max(rec.z0, span.z0);
+            if (sobre < 0.05) continue;
+            const hit = intersecaoEixos(beam.a, beam.b, rec.e.a, rec.e.b);
+            if (!hit) continue;
+            const lenE = Math.hypot(rec.e.b.x - rec.e.a.x, rec.e.b.y - rec.e.a.y);
+            const tolU = lenE > 0 ? 0.05 / lenE : 0;
+            if (hit.u < -tolU || hit.u > 1 + tolU) continue;
+            const ang = Math.abs((rec.e.b.x - rec.e.a.x) * uy - (rec.e.b.y - rec.e.a.y) * ux) / (lenE || 1);
+            if (ang < 0.3) continue;
+            const s = hit.t * L;
+            const larguraM = Math.max(0.05, rec.tv.width / Math.max(ang, 0.3));
+            if (!(s - larguraM / 2 > MARGEM_PONTA && s + larguraM / 2 < L - MARGEM_PONTA)) continue;
+          }
+          porSeq.set(rec.seq, rec);
+        }
+      }
+    }
+  }
+  const out = [...porSeq.values()];
+  out.sort((a, b) => a.seq - b.seq);
+  return out;
+}
+
+function depsDaViga(beam: Beam, tipo: BeamType, span: { z0: number; z1: number }, candidatos: readonly RegistroApoio[]): unknown[] {
+  const deps: unknown[] = [beam.a.x, beam.a.y, beam.b.x, beam.b.y, tipo, span.z0, span.z1];
+  for (const rec of candidatos) {
+    if (rec.tipo === 'pilar') {
+      deps.push(rec.e, rec.e.id, rec.e.typeId, rec.e.at.x, rec.e.at.y, rec.e.rotation, rec.e.marca, rec.e.mark, rec.z0, rec.z1, rec.tp);
+    } else {
+      deps.push(rec.e, rec.e.id, rec.e.typeId, rec.e.a.x, rec.e.a.y, rec.e.b.x, rec.e.b.y, rec.e.marca, rec.e.mark, rec.z0, rec.z1, rec.tv);
+    }
+  }
+  return deps;
+}
+
+function mesmasDeps(a: readonly unknown[], b: readonly unknown[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (!Object.is(a[i], b[i])) return false;
+  return true;
+}
+
+function calcular(beam: Beam, tipo: BeamType, span: { z0: number; z1: number }, candidatos: readonly RegistroApoio[]): ApoioIntermediarioViga[] {
+  estatisticas.calculos += 1;
   const eixo = eixoReto(beam);
   if (!eixo) return [];
-  const tipo = findBeamType(project, beam.typeId);
-  const span = beamElevationSpan(project, beam, tipo);
   const { ux, uy, L } = eixo;
   const achados: (ApoioIntermediarioViga & { sobreposicao: number })[] = [];
-  for (const e of Object.values(project.elements)) {
-    if (!e || e === beam) continue;
-    if (isColumn(e)) {
-      const cs = columnElevationSpan(project, e);
-      const sobre = Math.min(cs.z1, span.z1) - Math.max(cs.z0, span.z0);
+  for (const rec of candidatos) {
+    if (rec.tipo === 'pilar') {
+      const e = rec.e;
+      const sobre = Math.min(rec.z1, span.z1) - Math.max(rec.z0, span.z0);
       if (sobre < -TOL_NIVEL) continue;
-      const poly = columnPolygon(e, findColumnType(project, e.typeId));
+      const poly = rec.poly;
       let lo = Infinity;
       let hi = -Infinity;
       let nMin = Infinity;
@@ -117,10 +338,10 @@ function calcular(project: Project, beam: Beam): ApoioIntermediarioViga[] {
       }
       if (nMin > 0.005 || nMax < -0.005) continue;
       achados.push({ tipo: 'pilar', id: e.id, nome: marcaDe(e), s: (lo + hi) / 2, larguraM: Math.max(0.05, hi - lo), sobreposicao: sobre });
-    } else if (isBeam(e)) {
-      const bt = findBeamType(project, e.typeId);
-      const es = beamElevationSpan(project, e, bt);
-      const sobre = Math.min(es.z1, span.z1) - Math.max(es.z0, span.z0);
+    } else {
+      const e = rec.e;
+      const bt = rec.tv;
+      const sobre = Math.min(rec.z1, span.z1) - Math.max(rec.z0, span.z0);
       if (sobre < 0.05) continue;
       // Viga de apoio: mais alta que esta e com o eixo tocando ou cruzando o eixo desta, fora das pontas.
       if (!(bt.depth > tipo.depth + 0.005)) continue;
@@ -151,16 +372,40 @@ function calcular(project: Project, beam: Beam): ApoioIntermediarioViga[] {
 }
 
 /** Apoios intermediários da viga (pilares e vigas de apoio que tocam o eixo), do ponto A ao B. Vigas em arco não têm. */
-export function apoiosIntermediariosDaViga(project: Project, beam: Beam): ApoioIntermediarioViga[] {
-  let e = CACHE.get(project.elements);
-  if (!e || e.tipos !== project.columnTypes) {
-    e = { tipos: project.columnTypes, porViga: new Map() };
-    CACHE.set(project.elements, e);
+export function apoiosIntermediariosDaViga(project: Project, beamEntrada: Beam): ApoioIntermediarioViga[] {
+  // Calcula sobre o estado plano: dentro de um rascunho do immer o proxy encarece cada leitura e quebra a identidade do cache.
+  const projeto = isDraft(project) ? (current(project) as Project) : project;
+  const beam = isDraft(beamEntrada) ? ((projeto.elements[beamEntrada.id] ?? (current(beamEntrada) as Beam)) as Beam) : beamEntrada;
+  const eixo = eixoReto(beam);
+  if (!eixo) {
+    const deps = [beam.a.x, beam.a.y, beam.b.x, beam.b.y, beam.sag ?? 0];
+    const hit = CACHE.get(beam);
+    if (hit && mesmasDeps(hit.deps, deps)) {
+      estatisticas.reaproveitamentos += 1;
+      return hit.resultado;
+    }
+    estatisticas.calculos += 1;
+    const resultado: ApoioIntermediarioViga[] = [];
+    CACHE.set(beam, { resultado, deps });
+    return resultado;
   }
-  const hit = e.porViga.get(beam.id);
-  if (hit) return hit;
-  const r = calcular(project, beam);
-  e.porViga.set(beam.id, r);
+  const indice = indiceDoProjeto(projeto);
+  const hit = CACHE.get(beam);
+  if (hit && hit.indice === indice) {
+    estatisticas.reaproveitamentos += 1;
+    return hit.resultado;
+  }
+  const tipo = findBeamType(projeto, beam.typeId);
+  const span = beamElevationSpan(projeto, beam, tipo);
+  const candidatos = candidatosDaViga(indice, beam, eixo, tipo, span);
+  const deps = depsDaViga(beam, tipo, span, candidatos);
+  if (hit && mesmasDeps(hit.deps, deps)) {
+    hit.indice = indice;
+    estatisticas.reaproveitamentos += 1;
+    return hit.resultado;
+  }
+  const r = calcular(beam, tipo, span, candidatos);
+  CACHE.set(beam, { resultado: r, deps, indice });
   return r;
 }
 
