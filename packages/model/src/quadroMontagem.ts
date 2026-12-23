@@ -471,6 +471,12 @@ export function moduloInvadeBarramento(
   return null;
 }
 
+/** Faixas ocupadas pelas barras no espelho (mm): a peça de placa (fora do trilho) não pode ficar por cima delas. */
+export function faixasDosBarramentosDoQuadro(p: Project, c: Component): Array<{ x: number; z: number; largura: number; altura: number }> {
+  const barras = Array.isArray(c.barramentosQuadro) ? c.barramentosQuadro : [];
+  return barras.filter((b) => b && typeof b === 'object').map((b) => infoDoBarramento(p, c, b).retangulo);
+}
+
 /** Validações de montagem com mensagem clara: trilho, capacidade física, barramentos, pente, circuitos e equilíbrio de fases. */
 export function validarMontagemQuadro(p: Project, c: Component, opcoes: Partial<ConfigMontagem> = {}): ProblemaMontagemQuadro[] {
   const out: ProblemaMontagemQuadro[] = [];
