@@ -7,6 +7,8 @@ import type { Vec2 } from '@hestia/model';
 
 /** Maior trecho de viga sem apoio (m). */
 export const VAO_MAXIMO = 6.5;
+/** Seção usada quando o vão passa do limite e o pilar cairia no meio de um cômodo. */
+export const VIGA_REFORCADA = 'bt_conc_20x50';
 const TOL = 0.2;
 
 export interface Segmento {

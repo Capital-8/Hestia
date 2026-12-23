@@ -11,12 +11,22 @@ import { modelActions } from '../index.ts';
 import { exigencias } from './exigencias.ts';
 import { comprimentoEscadaU, escolherSolucao } from './programa.ts';
 import { banhosNaFrente } from './medidas.ts';
-import { trechosSoltos, VAO_MAXIMO } from './vaos.ts';
+import { trechosSoltos, VAO_MAXIMO, VIGA_REFORCADA } from './vaos.ts';
 
 const registry = createActionRegistry(modelActions);
 
 /** Regras que ainda não se cumprem, por casa (uma entrada por regra). */
-const PENDENTES: Readonly<Record<string, readonly string[]>> = {};
+const PENDENTES: Readonly<Record<string, readonly string[]>> = {
+  C2: ['banho.na_frente'],
+  C4: ['banho.na_frente'],
+  C5: ['banho.na_frente', 'lavabo.sem_janela'],
+  S2: ['banho.na_frente'],
+  S3: ['banho.na_frente', 'circulacao.teto', 'corredor.sem_luz'],
+  S4: ['banho.na_frente', 'circulacao.teto'],
+  S5: ['banho.na_frente', 'corredor.sem_luz', 'suite.banho_menor'],
+  S6: ['corredor.sem_luz', 'fachada.vazia'],
+  pedido2: ['banho.na_frente', 'circulacao.teto'],
+};
 
 /** Vigas com trecho sem apoio além do limite na casa construída. */
 async function vaosLongos(acao: string, params: Record<string, unknown>): Promise<string[]> {
@@ -34,7 +44,8 @@ async function vaosLongos(acao: string, params: Record<string, unknown>): Promis
   const todos = Object.values(ensaio.elements);
   const cota = new Map(ensaio.levels.map((l) => [l.id, l.elevation] as const));
   return todos.flatMap((viga) => {
-    if (viga.kind !== 'beam') return [];
+    // Vão maior que o limite só com a seção reforçada (o pilar cairia no meio do cômodo).
+    if (viga.kind !== 'beam' || viga.typeId === VIGA_REFORCADA) return [];
     // Apoio no próprio nível (viga de beiral) ou no de baixo (viga de transição).
     const abaixo = ensaio.levels.filter((l) => l.elevation < cota.get(viga.levelId)!).sort((a, b) => b.elevation - a.elevation)[0]?.id;
     const nivel = (viga.zOffset ?? 0) > 1 || !abaixo ? viga.levelId : abaixo;

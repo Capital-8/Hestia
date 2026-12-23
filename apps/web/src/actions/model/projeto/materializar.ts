@@ -35,7 +35,7 @@ import { applyCommand, semFechamento } from '../common.ts';
 import { escolherTipoAbertura, type TiposConstrucao } from '../plantaMaterializar.ts';
 import { noMiolo, vigasDeTransicaoAbstratas } from './gerar.ts';
 import { comprimento, ehAberto, type GeometriaPavimento, type PortaNoTrecho } from './geometria.ts';
-import { pilaresNoVao } from './vaos.ts';
+import { pilaresNoVao, trechosSoltos, VAO_MAXIMO, VIGA_REFORCADA } from './vaos.ts';
 import { r4, subtrair, type Comodo, type PavimentoPlano, type Ret } from './tipos.ts';
 
 export interface OpcoesMaterializar {
@@ -421,8 +421,8 @@ export function vigasDeTransicao(
     aplicar({ type: 'addColumn', column: coluna });
     baixo.pilares.push(coluna.id);
   }
-  const garagens = baixo.pavimento.comodos.filter((c) => c.uso === 'garagem').flatMap((c) => c.rets.map((r) => ({ x0: r.x0 + desloca.x, x1: r.x1 + desloca.x, y0: r.y0 + desloca.y, y1: r.y1 + desloca.y })));
-  if (tipoPilar) apoiarVaos(ctx, sim, commands, vigas, baixo, tipoPilar.id, garagens);
+  const miolos = baixo.pavimento.comodos.flatMap((c) => c.rets.map((r) => ({ x0: r.x0 + desloca.x, x1: r.x1 + desloca.x, y0: r.y0 + desloca.y, y1: r.y1 + desloca.y })));
+  if (tipoPilar) apoiarVaos(ctx, sim, commands, vigas, baixo, tipoPilar.id, miolos);
   return vigas;
 }
 
@@ -434,7 +434,7 @@ export function apoiarVaos(
   vigas: readonly string[],
   apoio: { levelId: string; altura: number; pilares: string[] },
   tipoPilarId: string,
-  /** Áreas, em coordenadas do projeto, em que pilar atrapalha (garagem). */
+  /** Cômodos, em coordenadas do projeto, no meio dos quais o pilar atrapalha: ali a viga é que cresce. */
   evitar: readonly Ret[] = [],
 ): void {
   const paredes = Object.values(sim.elements).filter((e): e is Wall => e.kind === 'wall' && e.levelId === apoio.levelId);
@@ -459,6 +459,12 @@ export function apoiarVaos(
       commands.push(cmd);
       pontos.push(column.at);
       apoio.pilares.push(column.id);
+    }
+    const reforcada = beamTypeMap(sim)[VIGA_REFORCADA];
+    if (reforcada && trechosSoltos(viga, paredes, pontos).some(([a, b]) => b - a > VAO_MAXIMO + 0.01)) {
+      const cmd: Command = { type: 'updateElements', ids: [viga.id], patch: { typeId: reforcada.id } };
+      applyCommand(sim, cmd);
+      commands.push(cmd);
     }
   }
 }
