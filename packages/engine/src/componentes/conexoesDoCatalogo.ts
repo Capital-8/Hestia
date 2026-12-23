@@ -6,6 +6,7 @@ import { resolverNo } from './resolvedorNo.ts';
 import { dominioDoComponenteDeTubo } from './sistemaDeTubo.ts';
 import { dnDaInstancia } from './trocaBitolaGeometria.ts';
 import { tipoDaFamiliaDeTubo } from './tiposTubulacao.ts';
+import { contextoDoProjeto, type ContextoDoProjeto } from './contextoCache.ts';
 
 /*
  * Encontros de tubo que ficaram SEM PEÇA (ficha catálogo): duas pontas de tubo abertas, de trechos diferentes, que se tocam no
@@ -38,6 +39,27 @@ interface PontaAberta {
   dominio: string | null;
 }
 
+/** Pontas abertas de um componente, guardadas enquanto o projeto (fora `elements`) e o próprio componente não mudam. */
+const PONTAS_POR_COMPONENTE = new WeakMap<Component, { contexto: ContextoDoProjeto; pontas: PontaAberta[] }>();
+
+function pontasAbertasDoComponente(p: Project, e: Component, contexto: ContextoDoProjeto): PontaAberta[] {
+  if (!ehTubo(e, p)) return [];
+  const guardada = PONTAS_POR_COMPONENTE.get(e);
+  if (guardada && guardada.contexto === contexto) return guardada.pontas;
+  const pontas: PontaAberta[] = [];
+  const dn = dnDaInstancia(p, e);
+  if (dn !== null) {
+    const res = resolverComponente(p, e);
+    const dominio = dominioDoComponenteDeTubo(p, e);
+    for (const ligacao of ligacoesDoComponenteNoMundo(res, e)) {
+      if (e.ligacoes?.[ligacao.id]) continue; // ponta conectada: não é encontro aberto
+      pontas.push({ componente: e, ligacao, dn, familyId: e.familyId, dominio });
+    }
+  }
+  PONTAS_POR_COMPONENTE.set(e, { contexto, pontas });
+  return pontas;
+}
+
 const ehTubo = (c: Component, p: Project): boolean => {
   const categoria = p.componentFamilies?.[c.familyId]?.categoria;
   return categoria === 'tubulacao' || categoria === 'eletroduto';
@@ -68,16 +90,11 @@ const distancia = (a: readonly number[], b: readonly number[]): number =>
  * Determinístico: a saída segue a ordem dos ids das instâncias. Nunca lança.
  */
 export function nosSemPeca(p: Project): NoSemPeca[] {
+  const contexto = contextoDoProjeto(p);
   const pontas: PontaAberta[] = [];
   for (const e of Object.values(p.elements)) {
-    if (e.kind !== 'component' || !ehTubo(e, p)) continue;
-    const dn = dnDaInstancia(p, e);
-    if (dn === null) continue;
-    const res = resolverComponente(p, e);
-    for (const ligacao of ligacoesDoComponenteNoMundo(res, e)) {
-      if (e.ligacoes?.[ligacao.id]) continue; // ponta conectada: não é encontro aberto
-      pontas.push({ componente: e, ligacao, dn, familyId: e.familyId, dominio: dominioDoComponenteDeTubo(p, e) });
-    }
+    if (e.kind !== 'component') continue;
+    pontas.push(...pontasAbertasDoComponente(p, e, contexto));
   }
   const porCelula = new Map<string, PontaAberta[]>();
   const usadas = new Set<PontaAberta>();

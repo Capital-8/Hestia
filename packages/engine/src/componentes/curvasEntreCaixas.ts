@@ -30,25 +30,31 @@ function ehCaixa(p: Project, c: Component): boolean {
   return f?.categoria === 'dispositivo_eletrico' && (f.ligacoes ?? []).some((l) => l.dominio === 'eletroduto');
 }
 
-/** Peça da linha de eletroduto (tubo, curva, luva): o que forma o trecho entre caixas. */
-function ehPecaDeEletroduto(c: Component): boolean {
-  return TIPOS_ELETRODUTO.some((t) => Object.values(t.regras).includes(c.familyId));
-}
-
-/** Peso da peça no limite de curvas; 0 se não é curva. */
-function pesoDaCurva(c: Component): number {
-  for (const t of TIPOS_ELETRODUTO) {
-    for (const k of ['curva90', 'curva45'] as const) if (t.regras[k] !== '' && t.regras[k] === c.familyId) return PESO_CURVA[k];
-  }
-  return 0;
-}
-
 /**
  * Trechos de eletroduto do projeto, agrupados pelas conexões gravadas e cortados nas caixas. Função pura; nunca lança. Trecho sem
  * caixa e sem curva também aparece (a interface filtra por `curvas`).
  */
 export function trechosEntreCaixas(p: Project): TrechoEntreCaixas[] {
-  const pecas = Object.values(p.elements).filter((e): e is Component => isComponent(e) && ehPecaDeEletroduto(e));
+  const familiasDePeca = new Set<string>();
+  const pesos = new Map<string, number>();
+  for (const t of TIPOS_ELETRODUTO) {
+    for (const k of ['curva90', 'curva45'] as const) {
+      const fam = t.regras[k];
+      if (fam !== '' && !pesos.has(fam)) pesos.set(fam, PESO_CURVA[k]);
+    }
+    for (const fam of Object.values(t.regras)) familiasDePeca.add(fam);
+  }
+  const pecas = Object.values(p.elements).filter((e): e is Component => isComponent(e) && familiasDePeca.has(e.familyId));
+  const ordem = new Map(pecas.map((c, i): [Id, number] => [c.id, i]));
+  const caixaPorFamilia = new Map<string, boolean>();
+  const ehCaixaDe = (c: Component): boolean => {
+    let r = caixaPorFamilia.get(c.familyId);
+    if (r === undefined) {
+      r = ehCaixa(p, c);
+      caixaPorFamilia.set(c.familyId, r);
+    }
+    return r;
+  };
   const vistos = new Set<Id>();
   const saida: TrechoEntreCaixas[] = [];
   for (const inicio of pecas) {
@@ -62,16 +68,15 @@ export function trechosEntreCaixas(p: Project): TrechoEntreCaixas[] {
       for (const cx of Object.values(atual.ligacoes ?? {})) {
         const outro = p.elements[cx.componenteId];
         if (!isComponent(outro)) continue;
-        if (ehCaixa(p, outro)) caixas.add(outro.id);
-        else if (ehPecaDeEletroduto(outro) && !vistos.has(outro.id)) {
+        if (ehCaixaDe(outro)) caixas.add(outro.id);
+        else if (familiasDePeca.has(outro.familyId) && !vistos.has(outro.id)) {
           vistos.add(outro.id);
           pilha.push(outro);
         }
       }
     }
-    const ordem = new Map(pecas.map((c, i): [Id, number] => [c.id, i]));
     grupo.sort((a, b) => (ordem.get(a.id) ?? 0) - (ordem.get(b.id) ?? 0));
-    saida.push({ componentes: grupo.map((c) => c.id), curvas: grupo.reduce((s, c) => s + pesoDaCurva(c), 0), caixas: [...caixas] });
+    saida.push({ componentes: grupo.map((c) => c.id), curvas: grupo.reduce((s, c) => s + (pesos.get(c.familyId) ?? 0), 0), caixas: [...caixas] });
   }
   return saida;
 }

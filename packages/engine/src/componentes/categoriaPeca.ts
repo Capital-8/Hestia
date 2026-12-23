@@ -9,19 +9,36 @@ import { TIPOS_TUBULACAO, type TipoTubulacao } from './tiposTubulacao.ts';
  */
 
 const CHAVES: readonly CategoriaPeca[] = ['curva90', 'curva45', 'te', 'juncao45', 'luva', 'reducao', 'tampao'];
+const CATEGORIA_POR_FAMILIA = new Map<string, { categoria: CategoriaPeca; tipo?: TipoTubulacao } | null>();
 
 /** Categoria da família `familyId` e o tipo de tubulação a que pertence (`undefined` nas regras fixas do domínio); `null` se não é conexão. */
 export function categoriaDaFamilia(familyId: string): { categoria: CategoriaPeca; tipo?: TipoTubulacao } | null {
+  if (CATEGORIA_POR_FAMILIA.has(familyId)) return CATEGORIA_POR_FAMILIA.get(familyId) ?? null;
+  let resultado: { categoria: CategoriaPeca; tipo?: TipoTubulacao } | null = null;
   for (const tipo of TIPOS_TUBULACAO) {
     const c = CHAVES.find((k) => tipo.regras[k] === familyId) ?? (tipo.regrasRigidas ? CHAVES.find((k) => tipo.regrasRigidas?.[k] === familyId) : undefined);
-    if (c) return { categoria: c, tipo };
+    if (c) {
+      resultado = { categoria: c, tipo };
+      break;
+    }
   }
-  for (const [tubo, catalogo] of Object.entries(CATALOGO_DAS_SERIES)) {
-    if (Object.values(catalogo.reducaoPorPar ?? {}).includes(familyId)) return { categoria: 'reducao', tipo: TIPOS_TUBULACAO.find((t) => t.regras.tubo === tubo) };
+  if (resultado === null) {
+    for (const [tubo, catalogo] of Object.entries(CATALOGO_DAS_SERIES)) {
+      if (Object.values(catalogo.reducaoPorPar ?? {}).includes(familyId)) {
+        resultado = { categoria: 'reducao', tipo: TIPOS_TUBULACAO.find((t) => t.regras.tubo === tubo) };
+        break;
+      }
+    }
   }
-  for (const regras of Object.values(CONEXOES_POR_DOMINIO)) {
-    const c = CHAVES.find((k) => regras[k] === familyId);
-    if (c) return { categoria: c };
+  if (resultado === null) {
+    for (const regras of Object.values(CONEXOES_POR_DOMINIO)) {
+      const c = CHAVES.find((k) => regras[k] === familyId);
+      if (c) {
+        resultado = { categoria: c };
+        break;
+      }
+    }
   }
-  return null;
+  CATEGORIA_POR_FAMILIA.set(familyId, resultado);
+  return resultado;
 }

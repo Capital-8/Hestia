@@ -11,6 +11,7 @@ import { diagnosticarEletrica } from '../eletrica/diagnosticoEletrico.ts';
 import { afastamentoDoPar, ligacoesCompativeis, ligacoesDoComponenteNoMundo, type LigacaoNoMundo } from './ligacoesEncaixe.ts';
 import { geracaoDosTiposDeTubulacao } from './tiposTubulacao.ts';
 import { usarEdicoesDoProjeto } from './tiposTubulacaoEdicao.ts';
+import { contextoDoProjeto, type ContextoDoProjeto } from './contextoCache.ts';
 
 /*
  * Diagnóstico da REDE MEP (ficha C7, CONTRATO §3 e §7). Função pura: lê o projeto e devolve a lista de problemas com CÓDIGOS e
@@ -185,15 +186,6 @@ function diagnosticarCatalogo(c: Component, out: Diagnostico[]): void {
   });
 }
 
-/** Ligações de cada instância já no mundo (uma vez por instância, com reuso via `WeakMap`). */
-function ligacoesDoProjeto(p: Project, instancias: Component[]): Map<Id, LigacaoNoMundo[]> {
-  const mapa = new Map<Id, LigacaoNoMundo[]>();
-  for (const c of instancias) {
-    mapa.set(c.id, ligacoesDoComponenteNoMundo(resolverComponente(p, c), c));
-  }
-  return mapa;
-}
-
 /**
  * Ligações desta instância: as abertas sem tampão são sempre apontadas; as conexões só são comparadas (afastamento e
  * compatibilidade) quando a conexão da instância é íntegra (`integra`), porque com ela quebrada não há par confiável.
@@ -324,24 +316,90 @@ export function diagnosticarRede(p: Project): Diagnostico[] {
   return lista;
 }
 
+interface EntradaComponenteRede {
+  contexto: ContextoDoProjeto;
+  alvos: ReadonlyArray<readonly [Id, Component | undefined]>;
+  diagnosticos: readonly Diagnostico[];
+}
+
+interface LigacoesDoComponente {
+  contexto: ContextoDoProjeto;
+  ligacoes: LigacaoNoMundo[];
+}
+
 /**
  * Resultado por objeto de projeto (imutável: cada edição troca o objeto e invalida sozinha). Quem confere uma correção (`conferirCorrecao`),
  * a árvore de sistemas e o painel Verificar rede pedem o diagnóstico do MESMO projeto várias vezes (uma por aviso): era o diagnóstico
  * inteiro de novo a cada vez. Quem recebe a lista não a altera.
  */
 const DIAGNOSTICO_POR_PROJETO = new WeakMap<Project, { geracao: number; lista: Diagnostico[] }>();
+const DIAGNOSTICO_POR_COMPONENTE = new WeakMap<Component, EntradaComponenteRede>();
+const LIGACOES_POR_COMPONENTE = new WeakMap<Component, LigacoesDoComponente>();
+const estatisticas = { projetos: 0, componentes: 0 };
+
+/** Contadores de medição e testes: diagnósticos de projeto inteiro e de componentes recalculados desde o último reinício. */
+export function estatisticasDiagnosticoRede(): { projetos: number; componentes: number } {
+  return { ...estatisticas };
+}
+
+export function reiniciarEstatisticasDiagnosticoRede(): void {
+  estatisticas.projetos = 0;
+  estatisticas.componentes = 0;
+}
+
+function ligacoesDoComponente(p: Project, c: Component, contexto: ContextoDoProjeto): LigacaoNoMundo[] {
+  const guardada = LIGACOES_POR_COMPONENTE.get(c);
+  if (guardada && guardada.contexto === contexto) return guardada.ligacoes;
+  const ligacoes = ligacoesDoComponenteNoMundo(resolverComponente(p, c), c);
+  LIGACOES_POR_COMPONENTE.set(c, { contexto, ligacoes });
+  return ligacoes;
+}
+
+function alvosDoComponente(p: Project, c: Component): Array<readonly [Id, Component | undefined]> {
+  const ids = new Set<Id>();
+  for (const cx of Object.values(c.ligacoes ?? {})) ids.add(cx.componenteId);
+  return [...ids].map((id) => {
+    const outro = p.elements[id];
+    return [id, outro?.kind === 'component' ? outro : undefined] as const;
+  });
+}
+
+function entradaValida(entrada: EntradaComponenteRede | undefined, p: Project, contexto: ContextoDoProjeto): entrada is EntradaComponenteRede {
+  if (!entrada || entrada.contexto !== contexto) return false;
+  for (const [id, alvo] of entrada.alvos) {
+    const atual = p.elements[id];
+    if ((atual?.kind === 'component' ? atual : undefined) !== alvo) return false;
+  }
+  return true;
+}
+
+function diagnosticarDoComponente(p: Project, c: Component, noMundo: Map<Id, LigacaoNoMundo[]>): Diagnostico[] {
+  const out: Diagnostico[] = [];
+  const invalida = conexoesIssue(p, c);
+  if (invalida) out.push({ codigo: 'conexao_invalida', elementId: c.id, motivo: invalida });
+  diagnosticarConexoes(p, c, noMundo, invalida === null, out);
+  diagnosticarInclinacao(p, c, noMundo, out);
+  diagnosticarDnIncoerente(p, c, noMundo, out);
+  diagnosticarCatalogo(c, out);
+  return out;
+}
 
 function diagnosticarRedeSemMemoria(p: Project): Diagnostico[] {
+  const contexto = contextoDoProjeto(p);
   const instancias = Object.values(p.elements).filter((e): e is Component => e.kind === 'component');
-  const noMundo = ligacoesDoProjeto(p, instancias);
+  const noMundo = new Map<Id, LigacaoNoMundo[]>();
+  for (const c of instancias) noMundo.set(c.id, ligacoesDoComponente(p, c, contexto));
   const out: Diagnostico[] = [];
   for (const c of instancias) {
-    const invalida = conexoesIssue(p, c);
-    if (invalida) out.push({ codigo: 'conexao_invalida', elementId: c.id, motivo: invalida });
-    diagnosticarConexoes(p, c, noMundo, invalida === null, out);
-    diagnosticarInclinacao(p, c, noMundo, out);
-    diagnosticarDnIncoerente(p, c, noMundo, out);
-    diagnosticarCatalogo(c, out);
+    const guardada = DIAGNOSTICO_POR_COMPONENTE.get(c);
+    if (entradaValida(guardada, p, contexto)) {
+      for (const d of guardada.diagnosticos) out.push(d);
+      continue;
+    }
+    const diagnosticos = diagnosticarDoComponente(p, c, noMundo);
+    DIAGNOSTICO_POR_COMPONENTE.set(c, { contexto, alvos: alvosDoComponente(p, c), diagnosticos });
+    estatisticas.componentes++;
+    for (const d of diagnosticos) out.push(d);
   }
   // Encontros de tubo abertos que o catálogo da série não resolve (peça que falta), com o motivo estruturado.
   for (const no of nosSemPeca(p)) {
@@ -369,5 +427,6 @@ function diagnosticarRedeSemMemoria(p: Project): Diagnostico[] {
   for (const c of curvaturasFechadas(p)) out.push({ codigo: 'curvatura_fechada', elementId: c.elementId, valor: c.necessario, limite: c.disponivel });
   // Elétrica: circuitos, pontos e quadros (só traçado).
   out.push(...diagnosticarEletrica(p));
+  estatisticas.projetos++;
   return out;
 }
