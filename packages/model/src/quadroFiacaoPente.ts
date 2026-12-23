@@ -1,7 +1,7 @@
 /*
- * Barramento pente como peça física (ficha quadro-medidas-rotas): no lugar de um condutor do mesmo ponto até cada
- * disjuntor vizinho, uma barra isolada com um dente em cada borne de entrada e um só condutor de alimentação. A ligação
- * elétrica (lista lógica) não muda; muda o que se vê e o que se monta. Só cálculo (mm), puro e determinístico.
+ * Barramento pente como peça física (ficha quadro-medidas-rotas): uma barra isolada com um dente em cada borne de
+ * entrada e um só condutor de alimentação. Os dentes vêm escritos nas ligações (`pente`); quadros antigos, sem chegada
+ * informada, ainda têm o pente deduzido dos fios que partem do mesmo aparelho. Só cálculo (mm), puro e determinístico.
  */
 import type { FioQuadro, FuncaoFioQuadro } from './quadroFiacao.ts';
 import type { DisposicaoModuloQuadro, ModuloQuadro } from './quadroModulos.ts';
@@ -51,6 +51,8 @@ export interface EntradaDoPente {
   trilhos: readonly TrilhoQuadro[];
   pentes: readonly PenteQuadro[];
   modulos: readonly ModuloQuadro[];
+  /** Deduzir pentes dos fios em comum (quadros que nunca passaram pela janela de montagem). */
+  deduzir?: boolean;
 }
 
 export interface FiacaoComPentes {
@@ -67,11 +69,55 @@ interface Candidato {
   origem: string;
 }
 
+/** Pentes escritos nas ligações: os dentes saem da lista de fios e o fio que entra num deles os alimenta. */
+function pentesDeclarados(e: EntradaDoPente): FiacaoComPentes {
+  const fios = e.fios.filter((f) => !f.pente);
+  const trilhoDe = new Map(e.layout.map((d) => [d.moduloId, d.trilho] as const));
+  const circuitoDe = new Map(e.modulos.map((m) => [m.id, m.circuitoId] as const));
+  const grupos = new Map<string, { funcao: FuncaoFioQuadro; dentes: Map<string, DenteDoPente>; secaoMm2: number }>();
+  for (const f of e.fios) {
+    if (!f.pente) continue;
+    for (const id of [f.de, f.para]) {
+      const pt = e.pontos.get(id);
+      if (!pt || pt.moduloId === undefined) continue;
+      const chave = `${f.pente}|${pt.funcao}`;
+      const grupo = grupos.get(chave) ?? { funcao: pt.funcao!, dentes: new Map<string, DenteDoPente>(), secaoMm2: f.secaoMm2 };
+      const circuitoId = circuitoDe.get(pt.moduloId);
+      if (!grupo.dentes.has(id)) {
+        grupo.dentes.set(id, { x: pt.posicao[0], z: pt.posicao[2], moduloId: pt.moduloId, fioId: f.id, ...(circuitoId !== undefined ? { circuitoId } : {}) });
+      }
+      grupos.set(chave, grupo);
+    }
+  }
+  const pentes: PenteFisico[] = [];
+  const emOrdem = [...grupos.entries()].sort(([, a], [, b]) => ORDEM_DAS_FASES.indexOf(a.funcao) - ORDEM_DAS_FASES.indexOf(b.funcao));
+  const andares = new Map<string, number>();
+  for (const [chave, grupo] of emOrdem) {
+    const nome = chave.slice(0, chave.indexOf('|'));
+    const dentes = [...grupo.dentes.values()].sort((a, b) => a.x - b.x);
+    if (dentes.length === 0) continue;
+    const nivel = andares.get(nome) ?? 0;
+    andares.set(nome, nivel + 1);
+    const primeiro = e.pontos.get([...grupo.dentes.keys()].sort((a, b) => grupo.dentes.get(a)!.x - grupo.dentes.get(b)!.x)[0]!)!;
+    const alimentador = fios.find((f) => [[f.de, f.para], [f.para, f.de]].some(([dente, outro]) => grupo.dentes.has(dente!) && e.pontos.get(outro!)?.categoria !== 'barramento_entrada' && e.pontos.get(outro!)?.categoria !== 'circuito' && e.pontos.get(outro!)?.funcao === grupo.funcao));
+    pentes.push({
+      id: `pente_${nome}_${grupo.funcao}`, trilho: trilhoDe.get(dentes[0]!.moduloId) ?? 1, funcao: grupo.funcao, secaoMm2: grupo.secaoMm2,
+      z: Math.max(...dentes.map((d) => d.z)) + ACIMA_DO_BORNE_MM + nivel * ENTRE_BARRAS_MM,
+      y: primeiro.posicao[1] - 4 - nivel * 5,
+      x0: dentes[0]!.x - 4, x1: dentes[dentes.length - 1]!.x + 4, dentes, alimentador: alimentador?.id ?? '',
+    });
+  }
+  return { fios, pentes };
+}
+
 /**
  * Troca por pentes as alimentações de disjuntores vizinhos do mesmo trilho que vêm do mesmo aparelho (ou barra), uma
  * barra por fase. Quem fica fora do alcance do pente do trilho, ou é o único da sua fase no trecho, continua com fio.
  */
 export function planejarPentes(e: EntradaDoPente): FiacaoComPentes {
+  if (e.fios.some((f) => f.pente)) return pentesDeclarados(e);
+  // Ligado pela janela de montagem, o quadro mostra exatamente os fios que lista.
+  if (e.deduzir === false) return { fios: [...e.fios], pentes: [] };
   const porModulo = new Map<Id, Candidato[]>();
   const tipos = new Map(e.modulos.map((m) => [m.id, String(m.tipo)] as const));
   const alcance = (trilho: number, x: number): boolean => {

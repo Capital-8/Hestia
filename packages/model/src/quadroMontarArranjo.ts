@@ -5,7 +5,7 @@ import { correntesPadraoDoTipo } from './moduloDinPotenciaDados.ts';
 import { ehModuloDePotencia } from './moduloDinPotenciaMontagem.ts';
 import { totalDoCircuito, type CircuitoEletrico } from './circuitosEletricos.ts';
 import { chegadaDoQuadro, type ChegadaQuadro } from './quadroChegada.ts';
-import { drDoModuloQuadro } from './quadroMontarLigacao.ts';
+import { drDoModuloQuadro } from './quadroMontarPente.ts';
 
 /*
  * Arranjo dos módulos na montagem manual: criar o disjuntor de um circuito e arrumar os trilhos na ordem que o
@@ -87,8 +87,28 @@ export function ajustarFasesAChegada(p: Pick<Project, 'circuitosEletricos'>, mod
   return out;
 }
 
+/**
+ * Ordem dos disjuntores sob um mesmo pente. Com mais de uma fase, os de vários polos vêm primeiro e os de um polo são
+ * postos do maior para o menor em vaivém, para que as posições (que dão a fase) fiquem com cargas parecidas.
+ */
+function equilibrar(p: Pick<Project, 'circuitosEletricos'>, lista: readonly ModuloQuadro[], fases: number): ModuloQuadro[] {
+  if (fases < 2) return [...lista];
+  const carga = (m: ModuloQuadro): number => {
+    const circuito = m.circuitoId ? p.circuitosEletricos?.[m.circuitoId] : undefined;
+    return circuito ? totalDoCircuito(circuito) : 0;
+  };
+  const varios = lista.filter((m) => polosOcupados(m) > 1);
+  const um = lista.filter((m) => polosOcupados(m) === 1).sort((a, b) => carga(b) - carga(a));
+  const vaivem: ModuloQuadro[] = [];
+  for (let i = 0, ida = true; i < um.length; i += fases, ida = !ida) {
+    const volta = um.slice(i, i + fases);
+    vaivem.push(...(ida ? volta : volta.reverse()));
+  }
+  return [...varios, ...vaivem];
+}
+
 /** Ordem de montagem dos módulos, da esquerda para a direita e de cima para baixo. */
-export function ordemDeMontagemDoQuadro(p: Pick<Project, 'circuitosEletricos'>, modulos: readonly ModuloQuadro[]): ModuloQuadro[] {
+export function ordemDeMontagemDoQuadro(p: Pick<Project, 'circuitosEletricos'>, modulos: readonly ModuloQuadro[], fases = 1): ModuloQuadro[] {
   const nomeDe = (m: ModuloQuadro): string => (m.circuitoId ? p.circuitosEletricos?.[m.circuitoId]?.nome ?? '' : m.rotulo ?? '');
   const porCircuito = (a: ModuloQuadro, b: ModuloQuadro): number => nomeDe(a).localeCompare(nomeDe(b), undefined, { numeric: true });
   const resto = new Set(modulos.filter((m) => !ehModuloDePotencia(m.tipo)));
@@ -97,7 +117,7 @@ export function ordemDeMontagemDoQuadro(p: Pick<Project, 'circuitosEletricos'>, 
     const lista = [...resto].filter(filtro);
     if (ordem) lista.sort(ordem);
     for (const m of lista) resto.delete(m);
-    out.push(...lista);
+    out.push(...(ordem ? equilibrar(p, lista, fases) : lista));
     return lista;
   };
   tirar((m) => m.tipo === 'GERAL' || m.tipo === 'SECCIONADOR');
@@ -127,15 +147,27 @@ export function arrumarTrilhosDoQuadro(p: Project, c: Component): ResultadoArrum
   const atual = ocupacaoDosModulos(modulos, d);
   const posicao = new Map<Id, { trilho: number; slot: number }>();
   const sobraram: Id[] = [];
-  let trilho = 1;
-  let slot = 0;
-  for (const m of ordemDeMontagemDoQuadro(p, modulos)) {
-    const largura = polosOcupados(m);
-    while (trilho <= d.trilhos && slot + largura > posicoesDoTrilhoEm(d, trilho)) { trilho += 1; slot = 0; }
-    if (trilho > d.trilhos) { sobraram.push(m.id); continue; }
-    posicao.set(m.id, { trilho, slot });
-    slot += largura;
-  }
+  const ordem = ordemDeMontagemDoQuadro(p, modulos, chegadaDoQuadro(p, c).fases);
+  // Primeiro tentando deixar cada DR no mesmo trilho dos seus disjuntores; sem espaço para isso, em sequência.
+  const distribuir = (juntarGrupos: boolean): void => {
+    posicao.clear();
+    sobraram.length = 0;
+    let trilho = 1;
+    let slot = 0;
+    for (const m of ordem) {
+      const largura = polosOcupados(m);
+      if (juntarGrupos && (m.tipo === 'DR2P' || m.tipo === 'DR4P') && slot > 0 && trilho < d.trilhos) {
+        const grupo = ordem.filter((x) => drDoModuloQuadro(modulos, x)?.id === m.id).reduce((s, x) => s + polosOcupados(x), largura);
+        if (slot + grupo > posicoesDoTrilhoEm(d, trilho) && grupo <= posicoesDoTrilhoEm(d, trilho + 1)) { trilho += 1; slot = 0; }
+      }
+      while (trilho <= d.trilhos && slot + largura > posicoesDoTrilhoEm(d, trilho)) { trilho += 1; slot = 0; }
+      if (trilho > d.trilhos) { sobraram.push(m.id); continue; }
+      posicao.set(m.id, { trilho, slot });
+      slot += largura;
+    }
+  };
+  distribuir(true);
+  if (sobraram.length > 0) distribuir(false);
   if (sobraram.length > 0) {
     return { modulos: modulos.map((m) => ({ ...m, ...(atual.get(m.id) ? { trilho: atual.get(m.id)!.trilho, slot: atual.get(m.id)!.slot } : {}) })), sobraram };
   }

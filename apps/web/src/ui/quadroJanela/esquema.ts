@@ -1,9 +1,8 @@
 import {
   barramentosDoQuadro,
   chegadaDoQuadro,
-  contextoDeCapacidade,
-  moduloDoDente,
-  type ContextoCapacidade,
+  ehEloDePente,
+  pentesDasLigacoes,
   dimensoesMontagemDoQuadro,
   ehModuloDePotencia,
   ocupacaoDosModulos,
@@ -14,6 +13,7 @@ import {
   trilhosDoQuadro,
   type BarramentoQuadro,
   type Component,
+  type LigacaoInternaQuadro,
   type ModuloQuadro,
   type PontoLigacaoQuadro,
   type Project,
@@ -51,6 +51,8 @@ const PASSO_SAIDA_CURTO = 32;
 const CIRCUITOS_PARA_RECOLHER = 10;
 const ENTRE_PENTES = 7;
 const FASES = ['faseR', 'faseS', 'faseT'];
+/** Um nome só para cada fase, em todo o desenho e nos documentos. */
+export const NOME_DA_FASE: Readonly<Record<string, string>> = { faseR: 'L1', faseS: 'L2', faseT: 'L3' };
 
 interface TerminalDeFaixa extends Omit<TerminalEsquema, 'y' | 'canal'> { dy: number }
 
@@ -68,7 +70,7 @@ function terminalDoPonto(pt: PontoLigacaoQuadro, x: number, dy: number, face: Fa
     face,
     papel: pt.papel,
     funcao: pt.funcao ?? (pt.papel === 'fase' ? 'faseR' : pt.papel),
-    rotulo: pt.rotulo ?? '',
+    rotulo: pt.papel === 'fase' && pt.categoria !== 'circuito' ? NOME_DA_FASE[pt.funcao ?? ''] ?? pt.rotulo ?? '' : pt.rotulo ?? '',
     nome: pt.nome,
     categoria: pt.categoria,
     ...(pt.moduloId !== undefined ? { moduloId: pt.moduloId } : {}),
@@ -89,35 +91,43 @@ export interface OpcoesDoEsquema {
   todosOsFios?: boolean;
 }
 
-interface GrupoDoPente { bloco: number; trilho: number; nivel: number; fonte: string; membros: Array<{ ligacaoId: string; dente: string }> }
+/** Barra de uma fase de um pente: os bornes com dente e o fio que a alimenta. */
+export interface BarraDePente {
+  id: string;
+  pente: string;
+  funcao: string;
+  trilho: number;
+  nivel: number;
+  dentes: string[];
+  /** Elos (ligações) desta barra. */
+  elos: LigacaoInternaQuadro[];
+  alimentacao?: LigacaoInternaQuadro;
+}
 
-/**
- * Alimentações que são um pente: dois ou mais disjuntores do mesmo trecho vindos do mesmo ponto. Uma barra por ponto
- * de origem (na prática, por fase), empilhadas.
- */
-function gruposDePente(
-  ligacoes: readonly { id: string; origem: string; destino: string }[],
-  ctx: ContextoCapacidade,
+export function barrasDePente(
+  ligacoes: readonly LigacaoInternaQuadro[],
+  pontos: ReadonlyMap<string, PontoLigacaoQuadro>,
   trilhoDe: (moduloId: string) => number,
-  funcaoDe: (pontoId: string) => string,
-): GrupoDoPente[] {
-  const blocoDe = (id: string): number | undefined => (ctx.dentes.has(id) ? ctx.blocos.get(moduloDoDente(id)) : undefined);
-  const grupos = new Map<string, GrupoDoPente>();
-  for (const l of ligacoes) {
-    const [fonte, dente] = ctx.dentes.has(l.destino) && blocoDe(l.destino) !== blocoDe(l.origem) ? [l.origem, l.destino] : [l.destino, l.origem];
-    const bloco = blocoDe(dente);
-    if (bloco === undefined || bloco === blocoDe(fonte)) continue;
-    const chave = `${bloco}|${fonte}`;
-    const g = grupos.get(chave) ?? { bloco, trilho: trilhoDe(moduloDoDente(dente)), nivel: 0, fonte, membros: [] };
-    g.membros.push({ ligacaoId: l.id, dente });
-    grupos.set(chave, g);
-  }
-  const out = [...grupos.values()].filter((g) => g.membros.length > 1)
-    .sort((a, b) => a.bloco - b.bloco || FASES.indexOf(funcaoDe(a.membros[0]!.dente)) - FASES.indexOf(funcaoDe(b.membros[0]!.dente)));
-  const niveis = new Map<number, number>();
-  for (const g of out) {
-    g.nivel = niveis.get(g.bloco) ?? 0;
-    niveis.set(g.bloco, g.nivel + 1);
+): BarraDePente[] {
+  const out: BarraDePente[] = [];
+  for (const pente of pentesDasLigacoes(ligacoes, pontos)) {
+    let nivel = 0;
+    for (const funcao of FASES) {
+      const dentes = pente.bornes.filter((id) => pontos.get(id)?.funcao === funcao);
+      if (dentes.length === 0) continue;
+      const meus = new Set(dentes);
+      const elos = ligacoes.filter((l) => l.pente === pente.id && meus.has(l.origem));
+      const alimentacao = ligacoes.find((l) => {
+        if (ehEloDePente(l) || (!meus.has(l.origem) && !meus.has(l.destino))) return false;
+        const outro = pontos.get(meus.has(l.origem) ? l.destino : l.origem);
+        return outro !== undefined && outro.funcao === funcao && outro.categoria !== 'barramento_entrada' && outro.categoria !== 'circuito';
+      });
+      out.push({
+        id: `${pente.id}_${funcao}`, pente: pente.id, funcao, trilho: trilhoDe(pontos.get(dentes[0]!)!.moduloId!), nivel, dentes, elos,
+        ...(alimentacao ? { alimentacao } : {}),
+      });
+      nivel += 1;
+    }
   }
   return out;
 }
@@ -141,7 +151,7 @@ export function montarEsquema(p: Project, c: Component, opcoes: OpcoesDoEsquema 
   const barras = barramentosDoQuadro(c);
   const chegada = chegadaDoQuadro(p, c);
   const ocupacao = ocupacaoDosModulos(modulos, dim);
-  const combs = gruposDePente(ligacoes, contextoDeCapacidade(p, c, pontos), (id) => ocupacao.get(id)?.trilho ?? 0, (id) => porId.get(id)?.funcao ?? '');
+  const combs = barrasDePente(ligacoes, porId, (id) => ocupacao.get(id)?.trilho ?? 0);
   /** Folga acima das peças de um trilho para as barras de pente. */
   const recuoDoTrilho = (numero: number): number => {
     const niveis = Math.max(0, ...combs.filter((g) => g.trilho === numero).map((g) => g.nivel + 1));
@@ -161,7 +171,7 @@ export function montarEsquema(p: Project, c: Component, opcoes: OpcoesDoEsquema 
   // Chegada do medidor: pontas soltas.
   const chegadaEsq = { x: 0, y: 0, w: 0, h: 58, lado: chegada.lado };
   const faixaChegada = (face: FaceTerminal): Faixa => {
-    const ids = [...PONTOS_FASE_CHEGADA.slice(0, chegada.fases), 'entrada_geral_neutro', 'entrada_geral_terra', 'terra_carcaca'];
+    const ids = [...PONTOS_FASE_CHEGADA.slice(0, chegada.fases), 'entrada_geral_neutro', 'entrada_geral_terra'];
     const w = ids.length * 48 + 24;
     const x0 = chegada.lado === 'esquerda' ? 8 : chegada.lado === 'direita' ? largura - w - 8 : Math.max(8, (largura - w) / 2);
     const terminais: TerminalDeFaixa[] = [];
@@ -169,8 +179,13 @@ export function montarEsquema(p: Project, c: Component, opcoes: OpcoesDoEsquema 
       const pt = porId.get(id);
       if (pt) terminais.push(terminalDoPonto(pt, x0 + 36 + i * 48, face === 'baixo' ? 44 : 14, face));
     });
+    // O parafuso de terra da caixa não chega de fora: fica junto da barra de terra (sem barra, ao lado da chegada).
+    const carcaca = porId.get('terra_carcaca');
+    if (carcaca && !barraDaCarcaca) terminais.push(terminalDoPonto(carcaca, x0 + w + 40, face === 'baixo' ? 44 : 14, face));
     return { altura: 58, terminais, posicionar: (y, dx) => { Object.assign(chegadaEsq, { x: x0 + dx, y, w }); } };
   };
+
+  const barraDaCarcaca = barras.find((b) => b.funcao === 'terra');
 
   // Barras de neutro, terra e fase.
   const faixaBarra = (b: BarramentoQuadro, face: FaceTerminal): Faixa => {
@@ -185,6 +200,8 @@ export function montarEsquema(p: Project, c: Component, opcoes: OpcoesDoEsquema 
       const pt = porId.get(`bus_${b.id}_t${t}`);
       if (pt) terminais.push(terminalDoPonto(pt, x0 + 44 + (t - 0.5) * passo, dy, face));
     }
+    const carcaca = porId.get('terra_carcaca');
+    if (carcaca && b.id === barraDaCarcaca?.id) terminais.push(terminalDoPonto(carcaca, x0 + w + 30, dy, face));
     return {
       altura: 34,
       terminais,
@@ -320,13 +337,7 @@ export function montarEsquema(p: Project, c: Component, opcoes: OpcoesDoEsquema 
   const achar = (id: string) => semY.get(id) ?? (id.startsWith('bar_') ? semY.get(`bus_${id.slice(4)}`) : undefined);
 
   const saidaDe = new Set([...semY.values()].filter((t) => t.categoria === 'circuito' || (t.circuitoId !== undefined && t.categoria !== 'modulo_entrada' && t.categoria !== 'modulo_saida')).map((t) => t.id));
-  // O fio de alimentação de cada pente é o dente mais perto de onde ele vem; os outros dentes são a própria barra.
-  const dentesDePente = new Map<string, { grupo: GrupoDoPente; alimentador: string }>();
-  for (const g of combs) {
-    const de = achar(g.fonte)?.x ?? 0;
-    const alimentador = [...g.membros].sort((a, b) => Math.abs((achar(a.dente)?.x ?? 0) - de) - Math.abs((achar(b.dente)?.x ?? 0) - de))[0]!.ligacaoId;
-    for (const m of g.membros) dentesDePente.set(m.ligacaoId, { grupo: g, alimentador });
-  }
+  const dosElos = new Map(combs.flatMap((g) => g.elos.map((l) => [l.id, g] as const)));
   const paraRotear: FioParaRotear[] = [];
   const escondidos: Array<FioParaRotear & { oculto: 'pente' | 'recolhido' }> = [];
   const fiosForaDaVista: string[] = [];
@@ -334,8 +345,7 @@ export function montarEsquema(p: Project, c: Component, opcoes: OpcoesDoEsquema 
     const a = achar(l.origem);
     const b = achar(l.destino);
     if (!a || !b) { fiosForaDaVista.push(l.id); continue; }
-    const pente = dentesDePente.get(l.id);
-    if (pente && pente.alimentador !== l.id) escondidos.push({ id: l.id, a, b, oculto: 'pente' });
+    if (dosElos.has(l.id)) escondidos.push({ id: l.id, a, b, oculto: 'pente' });
     else if (recolhido && (saidaDe.has(a.id) || saidaDe.has(b.id))) escondidos.push({ id: l.id, a, b, oculto: 'recolhido' });
     else paraRotear.push({ id: l.id, a, b });
   }
@@ -372,16 +382,18 @@ export function montarEsquema(p: Project, c: Component, opcoes: OpcoesDoEsquema 
   const achado = (id: string): TerminalEsquema => terminais.get(achar(id)!.id)!;
 
   const pentes: PenteEsquema[] = combs.map((g) => {
-    const dentes = g.membros
-      .map((m) => ({ x: achado(m.dente).x, y: achado(m.dente).y, ligacaoId: m.ligacaoId, alimentador: dentesDePente.get(m.ligacaoId)!.alimentador === m.ligacaoId }))
+    const alimentado = g.alimentacao && (g.dentes.includes(g.alimentacao.destino) ? g.alimentacao.destino : g.alimentacao.origem);
+    const dentes = g.dentes
+      .map((id) => {
+        const t = achado(id);
+        const elo = (id === alimentado ? g.alimentacao : undefined) ?? g.elos.find((l) => l.destino === id) ?? g.elos[0]!;
+        return { x: t.x, y: t.y, pontoId: id, ligacaoId: elo.id, alimentador: id === alimentado };
+      })
       .sort((a, b) => a.x - b.x);
-    const acima = achado(g.membros[0]!.dente).face === 'cima' ? -1 : 1;
-    return {
-      id: `pente_${g.bloco}_${g.nivel}`, funcao: achado(g.membros[0]!.dente).funcao, y: dentes[0]!.y + acima * (8 + g.nivel * ENTRE_PENTES),
-      x0: dentes[0]!.x - 7, x1: dentes[dentes.length - 1]!.x + 7, dentes,
-    };
+    const acima = achado(g.dentes[0]!).face === 'cima' ? -1 : 1;
+    return { id: g.id, funcao: g.funcao, y: dentes[0]!.y + acima * (8 + g.nivel * ENTRE_PENTES), x0: dentes[0]!.x - 7, x1: dentes[dentes.length - 1]!.x + 7, dentes };
   });
-  const barraDoPente = new Map(pentes.flatMap((q) => q.dentes.map((d) => [d.ligacaoId, { q, d }] as const)));
+  const barraDoElo = new Map(combs.flatMap((g, i) => g.elos.map((l) => [l.id, pentes[i]!] as const)));
 
   // Etiqueta de cada ponta recolhida: a barra e o parafuso onde o fio termina.
   const indices = new Map(esqBarras.map((b) => [b.id, b]));
@@ -395,10 +407,9 @@ export function montarEsquema(p: Project, c: Component, opcoes: OpcoesDoEsquema 
   for (const f of escondidos) {
     const a = terminais.get(f.a.id)!;
     const b = terminais.get(f.b.id)!;
-    const dente = barraDoPente.get(f.id);
-    if (f.oculto === 'pente' && dente) {
-      const entrada = dente.q.dentes.find((d) => d.alimentador)!;
-      fios.push(fio(f, [[entrada.x, entrada.y], [entrada.x, dente.q.y], [dente.d.x, dente.q.y], [dente.d.x, dente.d.y]], 'pente'));
+    const barra = barraDoElo.get(f.id);
+    if (f.oculto === 'pente' && barra) {
+      fios.push(fio(f, [[a.x, a.y], [a.x, barra.y], [b.x, barra.y], [b.x, b.y]], 'pente'));
       continue;
     }
     const meio = (a.y + b.y) / 2;

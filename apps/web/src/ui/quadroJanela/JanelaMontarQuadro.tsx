@@ -133,7 +133,8 @@ function Montagem({ componente, onFechar, etapaInicial }: { componente: Componen
       protecoes: { feita: modulos.some((m) => m.tipo === 'GERAL' || m.tipo === 'CAIXA_MOLDADA') && modulos.some((m) => m.tipo === 'DPS') },
       circuitos: { feita: circuitos.length > 0 && colocados === circuitos.length, ...(circuitos.length > 0 ? { contador: t('qmj_contador', { n: colocados, total: circuitos.length }) } : {}) },
       ligacoes: { feita: necessidades.length > 0 && atendidas === necessidades.length, ...(necessidades.length > 0 ? { contador: t('qmj_contador', { n: atendidas, total: necessidades.length }) } : {}) },
-      conferir: { feita: modulos.length > 0 && itens.length === 0 },
+      // Avisos ficam para quem monta decidir; o passo fecha quando não há erro.
+      conferir: { feita: modulos.length > 0 && !itens.some((i) => i.severidade === 'erro') },
     };
   }, [projeto, componente, qid, necessidades, itens, t]);
 
@@ -239,8 +240,12 @@ function Montagem({ componente, onFechar, etapaInicial }: { componente: Componen
     const alvo = e.target instanceof HTMLElement ? e.target : null;
     const escrevendo = !!alvo?.closest('input, textarea, select, [role="listbox"], [role="combobox"]');
     if (e.key === 'Escape') {
-      if (fioRef.current) { pegarFio(null); setMensagem(null); return true; }
-      return false;
+      // Esc solta o fio ou a seleção; fechar a janela é pelo botão. Numa lista aberta, ela mesma trata.
+      if (!fioRef.current && alvo?.closest('select, [role="listbox"], [role="combobox"]')) return false;
+      pegarFio(null);
+      setMensagem(null);
+      setSelecao(null);
+      return true;
     }
     if (escrevendo) return false;
     const mod = e.ctrlKey || e.metaKey;

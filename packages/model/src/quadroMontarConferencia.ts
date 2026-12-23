@@ -6,8 +6,11 @@ import { chegadaDoQuadro } from './quadroChegada.ts';
 import { problemasDoInteriorQuadro } from './quadroInterior.ts';
 import { configuracaoDeMontagem, validarMontagemQuadro, ocupacaoDosModulos, dimensoesMontagemDoQuadro, polosOcupados, posicoesDoTrilhoEm } from './quadroMontagem.ts';
 import { tabelasDoProjeto } from './tabelasDimensionamentoPadrao.ts';
-import { drDoModuloQuadro, necessidadesDoQuadro } from './quadroMontarLigacao.ts';
-import { capacidadeDoBorne, condutoresNoBorne, contextoDeCapacidade, moduloDoDente } from './quadroMontarCapacidade.ts';
+import { necessidadesDoQuadro } from './quadroMontarLigacao.ts';
+import { drDoModuloQuadro } from './quadroMontarPente.ts';
+import { capacidadeDoBorne, condutoresNoBorne, contextoDeCapacidade } from './quadroMontarCapacidade.ts';
+import { ehEloDePente, problemasDosPentes } from './quadroMontarPente.ts';
+import { problemasDeProtecao } from './quadroMontarProtecao.ts';
 import { correnteDaConexaoQuadro, pontosDeConexaoDoQuadro, secaoMaximaDoBorne, secaoSugeridaPorCorrenteA } from './quadroLigacoes.ts';
 import { cargaPorFaseNosPolos, polosDoCircuitoNaChegada } from './quadroMontarArranjo.ts';
 
@@ -34,6 +37,9 @@ export type DimensionamentoDoQuadro = Readonly<Record<Id, { secaoMm2: number | n
 const COBERTOS = new Set([
   'quadro-modulo-sem-circuito', 'quadro-circuito-sem-modulo', 'quadro-modulo-sem-alimentacao', 'quadro-dps-sem-terra',
   'quadro-dr-neutro-sem-barramento', 'quadro-fase-desbalanceada', 'quadro-terminal-sobrecarregado',
+  'quadro-dr-neutro-barramento-errado',
+  // Somar as correntes dos disjuntores não diz nada: eles não carregam todos juntos.
+  'quadro-soma-correntes-geral',
 ]);
 
 const TIPOS_DISJUNTOR = new Set(['1P', '2P', '3P', '4P', '1P_N', 'DIN_ALTO']);
@@ -111,31 +117,38 @@ export function conferirQuadro(p: Project, c: Component, dimensionamento: Dimens
     });
   }
 
-  // Bornes com mais condutores do que aceitam (projetos já montados) e as pontes que o pente substituiria.
+  // Bornes com mais condutores do que aceitam (projetos montados à mão) e a ponte que um pente substituiria.
   const pontos = pontosDeConexaoDoQuadro(p, c);
-  const ctx = contextoDeCapacidade(p, c, pontos);
-  let pontes = 0;
-  // A ponte de um trecho de pente para o seguinte faz parte do pente.
-  const entreTrechos = (a: string, b: string): boolean => ctx.dentes.has(a) && ctx.dentes.has(b) && ctx.blocos.get(moduloDoDente(a)) !== ctx.blocos.get(moduloDoDente(b));
-  const dps = new Set(pontos.filter((x) => modulos.find((m) => m.id === x.moduloId)?.tipo === 'DPS').map((x) => x.id));
-  for (const pt of pontos) {
-    const n = condutoresNoBorne(ctx, pt, c.ligacoesQuadro ?? []);
-    const max = capacidadeDoBorne(ctx, pt);
-    if (n > max) out.push({ codigo: 'borne_com_fios_demais', severidade: 'aviso', pontoId: pt.id, ...(pt.moduloId !== undefined ? { moduloId: pt.moduloId } : {}), dados: { n, max } });
-    else if (n === 2 && (pt.categoria === 'modulo_entrada' || pt.categoria === 'modulo_saida')) {
-      // Derivar o DPS do borne é o esperado; o pente só substitui ponte entre disjuntores e diferenciais.
-      const vaiAoDps = (c.ligacoesQuadro ?? []).some((l) => (l.origem === pt.id && dps.has(l.destino)) || (l.destino === pt.id && dps.has(l.origem)));
-      const doPente = (c.ligacoesQuadro ?? []).some((l) => (l.origem === pt.id && entreTrechos(pt.id, l.destino)) || (l.destino === pt.id && entreTrechos(pt.id, l.origem)));
-      if (!vaiAoDps && !doPente) pontes += 1;
-    }
-  }
-  // A corrente pede um cabo maior do que o borne recebe.
   const porPonto = new Map(pontos.map((x) => [x.id, x]));
   const porModulo = new Map(modulos.map((m) => [m.id, m]));
-  const apertados = (c.ligacoesQuadro ?? []).flatMap((l) => {
+  const ligacoes = c.ligacoesQuadro ?? [];
+  const ctx = contextoDeCapacidade(p, c);
+  for (const pt of pontos) {
+    const n = condutoresNoBorne(ctx, pt, ligacoes);
+    const max = capacidadeDoBorne(ctx, pt);
+    const onde = { pontoId: pt.id, ...(pt.moduloId !== undefined ? { moduloId: pt.moduloId } : {}) };
+    if (n > max) out.push({ codigo: 'borne_com_fios_demais', severidade: 'erro', ...onde, dados: { n, max } });
+    // Borne do geral e de DR é feito para dois condutores; o aviso é para disjuntor de circuito.
+    else if (n === 2 && (pt.categoria === 'modulo_entrada' || pt.categoria === 'modulo_saida') && TIPOS_DISJUNTOR.has(porModulo.get(pt.moduloId ?? '')?.tipo ?? '')) {
+      // Derivar o DPS ou a barra de distribuição do borne é o esperado; ponte entre duas peças é o que um pente evita.
+      const derivacoes = ligacoes.filter((l) => l.origem === pt.id || l.destino === pt.id).filter((l) => {
+        const outro = porPonto.get(l.origem === pt.id ? l.destino : l.origem);
+        return ehEloDePente(l) || outro?.categoria === 'barramento_entrada' || porModulo.get(outro?.moduloId ?? '')?.tipo === 'DPS';
+      }).length;
+      const m = porModulo.get(pt.moduloId ?? '');
+      if (derivacoes === 0 && m) out.push({ codigo: 'pontes', severidade: 'aviso', ...onde, dados: { nome: nomeDe(m), tipo: m.tipo } });
+    }
+  }
+  for (const x of problemasDosPentes(p, c, porPonto, chegada.fases)) out.push({ codigo: `pente_${x.motivo}`, severidade: 'erro', moduloId: x.moduloId, dados: { nome: nomeDe(porModulo.get(x.moduloId)!), tipo: porModulo.get(x.moduloId)!.tipo } });
+  for (const x of problemasDeProtecao(c, pontos, chegada.fases)) {
+    const m = porModulo.get(x.moduloId ?? '');
+    out.push({ codigo: x.codigo, severidade: 'erro', pontoId: x.pontoId, ...(m ? { moduloId: m.id, dados: { nome: nomeDe(m), tipo: m.tipo } } : {}) });
+  }
+  // A corrente pede um cabo maior do que o borne recebe.
+  const apertados = ligacoes.flatMap((l) => {
     const o = porPonto.get(l.origem);
     const d = porPonto.get(l.destino);
-    if (!o || !d) return [];
+    if (!o || !d || ehEloDePente(l)) return [];
     const pecas = [o, d].map((pt) => (pt.moduloId === undefined ? undefined : porModulo.get(pt.moduloId)));
     if (pecas.some((m) => m?.tipo === 'DPS')) return [];
     const pede = secaoSugeridaPorCorrenteA(correnteDaConexaoQuadro(o, d, porModulo, 0));
@@ -144,9 +157,8 @@ export function conferirQuadro(p: Project, c: Component, dimensionamento: Dimens
   });
   if (apertados.length > 0) {
     const pior = apertados.reduce((a, b) => (b.pede / b.max > a.pede / a.max ? b : a));
-    out.push({ codigo: 'secao_nao_cabe', severidade: 'aviso', dados: { n: apertados.length, pede: pior.pede, max: pior.max, ligacaoId: pior.id } });
+    out.push({ codigo: 'secao_nao_cabe', severidade: 'erro', dados: { n: apertados.length, pede: pior.pede, max: pior.max, ligacaoId: pior.id } });
   }
-  if (pontes > 0) out.push({ codigo: 'pontes', severidade: 'aviso', dados: { n: pontes } });
 
   // Espaço de reserva: folga de pelo menos um quinto do que já está ocupado.
   const d = dimensoesMontagemDoQuadro(p, c);

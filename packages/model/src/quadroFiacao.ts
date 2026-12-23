@@ -1,3 +1,4 @@
+import { numeracaoDosFios } from './quadroMontarFios.ts';
 import type { Component, Id, Project } from './types.ts';
 import type { ModuloQuadro } from './quadroModulos.ts';
 import {
@@ -26,10 +27,10 @@ export type FuncaoFioQuadro = (typeof FUNCOES_FIO_QUADRO)[number];
 export const CORES_FIO_QUADRO = CORES_CONDUTOR_QUADRO;
 export type CorFioQuadro = CorCondutorQuadro;
 
-/** Cor padrão do isolamento por função. Fase R vermelho; S branco (ou preto na opção); T marrom (ou vermelho); N azul-claro; PE verde-amarelo. */
+/** Cor padrão do isolamento por função. Fase R vermelho; S preto (ou branco na opção); T marrom (ou vermelho); N azul-claro; PE verde-amarelo. */
 export const CORES_PADRAO_FIO_QUADRO: Readonly<Record<FuncaoFioQuadro, CorFioQuadro>> = {
   faseR: 'vermelho',
-  faseS: 'branco',
+  faseS: 'preto',
   faseT: 'marrom',
   neutro: 'azul',
   terra: 'verdeAmarelo',
@@ -124,6 +125,8 @@ export interface FioQuadro {
   etiqueta?: string;
   numero?: number;
   circuitoId?: Id;
+  /** Derivado de um elo de barramento pente (dente, não um fio). */
+  pente?: string;
   /** Override persistido de ordem e canal do fio. */
   ordem?: number;
   canal?: string;
@@ -389,6 +392,8 @@ export function fiosDasLigacoesDoQuadro(p: Pick<Project, 'componentFamilies' | '
     return undefined;
   };
   const funcaoDoPonto = (id: string): FuncaoFioQuadro | undefined => pontos.get(id)?.funcao;
+  // Quadro montado pela janela: o mesmo número da lista de fios.
+  const numero = c.chegadaQuadro ? numeracaoDosFios(p, c) : undefined;
   return ligacoes.map((l, i) => {
     const ma = moduloDoPonto(l.origem);
     const mb = moduloDoPonto(l.destino);
@@ -410,9 +415,10 @@ export function fiosDasLigacoesDoQuadro(p: Pick<Project, 'componentFamilies' | '
       para: l.destino,
       funcao,
       secaoMm2: l.secaoMm2,
-      numero: i + 1,
-      etiqueta: String(i + 1),
+      numero: numero?.get(l.id) ?? i + 1,
+      etiqueta: String(numero?.get(l.id) ?? i + 1),
       ...(circuitoId !== undefined ? { circuitoId } : {}),
+      ...(l.pente ? { pente: l.pente } : {}),
     };
   });
 }

@@ -37,8 +37,8 @@ import {
 const ARO_MM = 11;
 /** Quanto um condutor pode entrar no módulo para chegar ao próprio borne (mm). */
 const ENTRADA_NO_BORNE_MM = 7;
-/** Teto da parte do desenho encoberta por outro condutor (vãos laterais lotados). */
-const TETO_ENCOBERTO = { 8: 0.25, 12: 0.3, 24: 0.4, 54: 0.36 } as const;
+/** Teto da parte do desenho encoberta por outro condutor (vãos laterais lotados; o de 54 inclui a barra de neutro do DR). */
+const TETO_ENCOBERTO = { 8: 0.25, 12: 0.3, 24: 0.4, 54: 0.4 } as const;
 
 function lotado(posicoes: 8 | 12 | 24 | 54): { p: Project; c: Component } {
   const p = createEmptyProject(`visivel-${posicoes}`);

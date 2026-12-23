@@ -53,7 +53,7 @@ export interface PenteEsquema {
   y: number;
   x0: number;
   x1: number;
-  dentes: Array<{ x: number; y: number; ligacaoId: string; alimentador: boolean }>;
+  dentes: Array<{ x: number; y: number; pontoId: string; ligacaoId: string; alimentador: boolean }>;
 }
 export interface SaidaEsquema { moduloId: string; circuitoId: string; x: number; y: number; w: number; h: number; eletroduto: string | null }
 export interface ChegadaEsquema { x: number; y: number; w: number; h: number; lado: 'cima' | 'baixo' | 'esquerda' | 'direita' }

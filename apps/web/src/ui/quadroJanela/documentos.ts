@@ -2,10 +2,13 @@ import {
   barramentosDoQuadro,
   chegadaDoQuadro,
   ehTampaCega,
+  numeracaoDosCircuitos,
+  pecasNoTrilho,
+  pentesDasLigacoes,
+  pontosAlimentados,
+  pontosDeConexaoDoQuadro,
   listarQuadros,
   parametrosDeMontagemDoQuadro,
-  dimensoesMontagemDoQuadro,
-  ocupacaoDosModulos,
   polosOcupados,
   rotuloDoModulo,
   trilhosDoQuadro,
@@ -26,6 +29,8 @@ type Traduzir = ReturnType<typeof useT>['t'];
 
 const LARGURA_MODULO_MM = 18;
 const ALTURA_ETIQUETA_MM = 20;
+/** Sobra de cabo somada a cada pedaço na lista de material. */
+const SOBRA_POR_FIO_M = 0.15;
 
 const ehDr = (m: ModuloQuadro): boolean => m.tipo === 'DR2P' || m.tipo === 'DR4P';
 const ehGeral = (m: ModuloQuadro): boolean => m.tipo === 'GERAL' || m.tipo === 'CAIXA_MOLDADA' || m.tipo === 'SECCIONADOR';
@@ -33,25 +38,35 @@ const escapar = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&
 const nomeDoQuadro = (p: Project, c: Component): string => listarQuadros(p).find((q) => q.id === c.id)?.nome ?? c.mark;
 const tipoLegivel = (t: Traduzir, tipo: string): string => t(`qx_tipo_${ehTampaCega(tipo) ? 'CEGO' : tipo}` as keyof Dict);
 
-/** Peças na ordem em que aparecem na caixa, com o número de cada circuito. */
-function pecasEmOrdem(p: Project, c: Component): { modulos: Array<{ m: ModuloQuadro; trilho: number; slot: number; polos: number }>; numero: Map<string, number> } {
-  const ocupacao = ocupacaoDosModulos(c.modulos ?? [], dimensoesMontagemDoQuadro(p, c));
-  const modulos = (c.modulos ?? [])
-    .flatMap((m) => {
-      const o = ocupacao.get(m.id);
-      return o ? [{ m, trilho: o.trilho, slot: o.slot, polos: Math.max(1, polosOcupados(m)) }] : [];
-    })
-    .sort((a, b) => a.trilho - b.trilho || a.slot - b.slot);
-  const numero = new Map<string, number>();
-  for (const { m } of modulos) if (m.circuitoId && !ehDr(m) && !numero.has(m.circuitoId)) numero.set(m.circuitoId, numero.size + 1);
-  return { modulos, numero };
+const nomeDaFase = (f: string): string => `L${'RST'.indexOf(f) + 1}`;
+
+/** Sequências viram intervalos: 1, 2, 3, 4, 5, 7 → "1–5, 7". */
+export function intervalos(numeros: readonly number[]): string {
+  const em = [...new Set(numeros)].sort((a, b) => a - b);
+  const out: string[] = [];
+  for (let i = 0; i < em.length; i += 1) {
+    let j = i;
+    while (em[j + 1] === em[j]! + 1) j += 1;
+    out.push(j - i >= 2 ? `${em[i]}–${em[j]}` : em.slice(i, j + 1).join(', '));
+    i = j;
+  }
+  return out.join(', ');
 }
 
-export interface CelulaEtiqueta { slot: number; polos: number; titulo: string; texto: string; moduloId: string | null }
+/** O que o protetor contra surto tem de ter junto: depois do geral, ou antes dele (o geral não o desliga). */
+function dpsAntesDoGeral(p: Project, c: Component, geral: ModuloQuadro | undefined, dps: readonly ModuloQuadro[]): boolean {
+  if (!geral || dps.length === 0) return false;
+  const pontos = pontosDeConexaoDoQuadro(p, c);
+  const semGeral = pontosAlimentados(pontos, chegadaDoQuadro(p, c).fases, c.ligacoesQuadro ?? [], new Set([geral.id]));
+  return pontos.some((x) => dps.some((m) => m.id === x.moduloId) && x.categoria === 'modulo_entrada' && x.papel === 'fase' && semGeral.has(x.id));
+}
+
+export interface CelulaEtiqueta { slot: number; polos: number; titulo: string; texto: string; detalhe?: string; moduloId: string | null }
 export interface FaixaEtiquetas { trilho: number; posicoes: number; celulas: CelulaEtiqueta[] }
 
 export function etiquetasDaPorta(p: Project, c: Component, t: Traduzir): FaixaEtiquetas[] {
-  const { modulos, numero } = pecasEmOrdem(p, c);
+  const modulos = pecasNoTrilho(p, c);
+  const numero = numeracaoDosCircuitos(p, c);
   return trilhosDoQuadro(p, c).map((trilho, i) => {
     const n = i + 1;
     const posicoes = Math.round(trilho.comprimentoModulos);
@@ -65,20 +80,26 @@ export function etiquetasDaPorta(p: Project, c: Component, t: Traduzir): FaixaEt
       const { m } = x;
       let titulo = '';
       let texto: string;
+      let detalhe = '';
+      const disjuntor = `${m.curva ?? 'C'}${m.corrente}`;
       if (ehDr(m)) {
         titulo = 'DR';
         const protegidos = [m.circuitoId, ...(m.circuitosIds ?? [])].flatMap((id) => (id && numero.has(id) ? [numero.get(id)!] : []));
-        texto = protegidos.length > 0 ? [...new Set(protegidos)].sort((a, b) => a - b).join(', ') : '';
+        texto = intervalos(protegidos);
+        detalhe = `${m.corrente} A · 30 mA`;
       } else if (ehGeral(m)) {
         texto = t('qmj_peca_geral');
-        titulo = `${m.corrente} A`;
-      } else if (m.tipo === 'DPS') texto = 'DPS';
-      else if (ehTampaCega(m.tipo)) texto = m.rotulo?.trim() ?? '';
+        detalhe = disjuntor;
+      } else if (m.tipo === 'DPS') {
+        texto = 'DPS';
+        detalhe = `${m.corrente} kA`;
+      } else if (ehTampaCega(m.tipo)) texto = m.rotulo?.trim() ?? '';
       else {
         titulo = m.circuitoId ? String(numero.get(m.circuitoId) ?? '') : '';
         texto = m.circuitoId || m.rotulo?.trim() ? rotuloDoModulo(p, m) : t('qmj_reserva');
+        detalhe = disjuntor;
       }
-      celulas.push({ slot: x.slot, polos: x.polos, titulo, texto, moduloId: m.id });
+      celulas.push({ slot: x.slot, polos: x.polos, titulo, texto, ...(detalhe !== '' ? { detalhe } : {}), moduloId: m.id });
       livre = x.slot + x.polos;
     }
     reservaAte(posicoes);
@@ -124,7 +145,8 @@ export function svgDasEtiquetas(p: Project, c: Component, t: Traduzir): string {
       const meio = x + w / 2;
       corpo += `<rect x="${x}" y="${y + 4}" width="${w}" height="${ALTURA_ETIQUETA_MM}" fill="none" stroke="#000" stroke-width="0.25"/>`;
       if (cel.titulo !== '') corpo += `<text x="${meio}" y="${y + 9}" font-size="3.6" font-weight="700" text-anchor="middle">${escapar(cel.titulo)}</text>`;
-      quebrarTexto(cel.texto, w, 2.6, cel.titulo === '' ? 4 : 3).forEach((linha, k) => {
+      if (cel.detalhe !== undefined) corpo += `<text x="${meio}" y="${y + 23}" font-size="2.4" text-anchor="middle">${escapar(cel.detalhe)}</text>`;
+      quebrarTexto(cel.texto, w, 2.6, (cel.titulo === '' ? 4 : 3) - (cel.detalhe === undefined ? 0 : 1)).forEach((linha, k) => {
         corpo += `<text x="${meio}" y="${y + (cel.titulo === '' ? 10 : 13.5) + k * 3.2}" font-size="2.6" text-anchor="middle">${escapar(linha)}</text>`;
       });
     }
@@ -134,7 +156,8 @@ export function svgDasEtiquetas(p: Project, c: Component, t: Traduzir): string {
 
 /** Diagrama unifilar do quadro: chegada, geral, DPS, cada DR com os seus circuitos e os demais circuitos. */
 export function svgDoDiagrama(p: Project, c: Component, t: Traduzir, dimensionamento: DimensionamentoDoQuadro): string {
-  const { modulos, numero } = pecasEmOrdem(p, c);
+  const modulos = pecasNoTrilho(p, c);
+  const numero = numeracaoDosCircuitos(p, c);
   const chegada = chegadaDoQuadro(p, c);
   const todos = modulos.map((x) => x.m);
   const geral = todos.find(ehGeral);
@@ -169,7 +192,7 @@ export function svgDoDiagrama(p: Project, c: Component, t: Traduzir, dimensionam
   const fasesDe = (m: ModuloQuadro): string => {
     const ordem = ['R', 'S', 'T'];
     const i = Math.max(0, ordem.indexOf(m.fase ?? 'R'));
-    return Array.from({ length: Math.min(polosOcupados(m), chegada.fases) }, (_, k) => ordem[(i + k) % Math.max(1, chegada.fases)]).join('+');
+    return Array.from({ length: Math.min(polosOcupados(m), chegada.fases) }, (_, k) => nomeDaFase(ordem[(i + k) % Math.max(1, chegada.fases)]!)).join('+');
   };
 
   const meio = largura / 2;
@@ -180,10 +203,14 @@ export function svgDoDiagrama(p: Project, c: Component, t: Traduzir, dimensionam
   else corpo += linha(meio, 80, meio, yBarra);
 
   let x = (largura - colunas * COLUNA) / 2 + COLUNA / 2;
-  const primeiro = x;
-  let ultimo = x;
+  // O protetor contra surto sai de onde os fios mandam: antes ou depois do geral.
+  const antes = dpsAntesDoGeral(p, c, geral, dps);
+  const primeiro = dps.length > 0 && antes ? x + COLUNA : x;
+  let ultimo = primeiro;
   if (dps.length > 0) {
-    corpo += linha(x, yBarra, x, 200) + caixa(x, 200, ['DPS', `${dps[0]!.corrente} kA · ${dps.length > 1 ? `${dps.length}×` : ''}${dps[0]!.polos}P`]);
+    if (antes) corpo += linha(x, 66, meio, 66) + linha(x, 66, x, 200);
+    else corpo += linha(x, yBarra, x, 200);
+    corpo += caixa(x, 200, ['DPS', `${dps[0]!.corrente} kA · ${dps.length > 1 ? `${dps.length}×` : ''}${dps[0]!.polos}P`]);
     corpo += linha(x, 240, x, 262) + linha(x - 12, 262, x + 12, 262) + linha(x - 8, 267, x + 8, 267) + linha(x - 4, 272, x + 4, 272);
     x += COLUNA;
   }
@@ -252,13 +279,29 @@ export function listaDeMaterial(p: Project, c: Component, t: Traduzir): ItemDeMa
   for (const [descricao, n] of barras) out.push({ descricao, quantidade: String(n) });
 
   const vista = vistaFrontalDaFiacao(p, c);
-  if (vista.pentes.length > 0) out.push({ descricao: t('qmj_pente_material'), quantidade: String(vista.pentes.length) });
-  const condutores = new Map<string, number>();
-  for (const l of vista.lista) somar(condutores, `${l.secaoMm2}|${l.funcao}|${l.cor}`, l.comprimentoAproximadoM);
-  for (const [chave, metros] of [...condutores].sort((a, b) => Number(a[0].split('|')[0]) - Number(b[0].split('|')[0]))) {
+  // Pente: fases e comprimento, para cortar a barra. Sem elos gravados vale o que o desenho 3D deduz.
+  const pontos = new Map(pontosDeConexaoDoQuadro(p, c).map((x) => [x.id, x]));
+  const noTrilho = pecasNoTrilho(p, c);
+  const pentes = new Map<string, number>();
+  for (const pente of pentesDasLigacoes(c.ligacoesQuadro ?? [], pontos)) {
+    const dentes = noTrilho.filter((x) => pente.modulos.includes(x.m.id));
+    if (dentes.length === 0) continue;
+    const modulos = Math.max(...dentes.map((x) => x.slot + x.polos)) - Math.min(...dentes.map((x) => x.slot));
+    somar(pentes, t('qmj_pente_material', { fases: new Set(pente.bornes.map((id) => pontos.get(id)?.funcao)).size, modulos }));
+  }
+  if (pentes.size === 0) for (const b of vista.pentes) somar(pentes, t('qmj_pente_material', { fases: 1, modulos: Math.round((b.x1 - b.x0) / LARGURA_MODULO_MM) }));
+  for (const [descricao, n] of pentes) out.push({ descricao, quantidade: String(n) });
+  // Condutores: cada pedaço leva uma sobra para decapar e dar a volta, e o total sobe ao meio metro.
+  const condutores = new Map<string, { metros: number; n: number }>();
+  for (const l of vista.lista) {
+    const chave = `${l.secaoMm2}|${l.funcao}|${l.cor}`;
+    const atual = condutores.get(chave) ?? { metros: 0, n: 0 };
+    condutores.set(chave, { metros: atual.metros + l.comprimentoAproximadoM + SOBRA_POR_FIO_M, n: atual.n + 1 });
+  }
+  for (const [chave, { metros, n }] of [...condutores].sort((a, b) => Number(a[0].split('|')[0]) - Number(b[0].split('|')[0]))) {
     const [secao, funcao] = chave.split('|') as [string, string];
-    const papel = funcao === 'neutro' || funcao === 'terra' ? t(`qmj_papel_${funcao}` as keyof Dict) : `${t('qmj_papel_fase')} ${funcao.replace('fase', '')}`;
-    out.push({ descricao: `${t('qmj_condutor')} ${secao} mm² · ${papel}`, quantidade: `${Math.max(0.1, Math.round(metros * 10) / 10)} m` });
+    const papel = funcao === 'neutro' || funcao === 'terra' ? t(`qmj_papel_${funcao}` as keyof Dict) : `${t('qmj_papel_fase')} ${nomeDaFase(funcao.replace('fase', ''))}`;
+    out.push({ descricao: `${t('qmj_condutor')} ${secao} mm² · ${papel}`, quantidade: t('qmj_pedacos', { m: Math.ceil(metros * 2) / 2, n }) });
   }
   return out;
 }

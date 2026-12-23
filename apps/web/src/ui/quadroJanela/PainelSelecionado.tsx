@@ -1,10 +1,12 @@
 import type { ReactElement } from 'react';
 import {
+  chegadaDoQuadro,
   correntesDoTipoModulo,
   ehModuloPassivoQuadro,
   ehTampaCega,
   entradasDeEletrodutoDoQuadro,
   necessidadesDoQuadro,
+  numeracaoDosFios,
   rotuloDoModulo,
   SECOES_CONDUTOR_MM2,
   tabelasDoProjeto,
@@ -51,7 +53,7 @@ export function PainelSelecionado({ store, projeto, componente, esquema, selecao
     const nome = (id: string): string => esquema.terminais.get(id)?.nome ?? id;
     return (
       <section className="qmj-bloco" data-painel="fio">
-        <h3>{t('qmj_fio_selecionado')}</h3>
+        <h3>{t('qmj_fio_selecionado')}{numeracaoDosFios(projeto, componente).has(l.id) ? ` · ${numeracaoDosFios(projeto, componente).get(l.id)}` : ''}</h3>
         <p className="qmj-destino">{nome(l.origem)}<br />→ {nome(l.destino)}</p>
         <LinhaCampo rotulo={t('qmj_cabo')}>
           {(id) => (
@@ -107,7 +109,7 @@ export function PainelSelecionado({ store, projeto, componente, esquema, selecao
       )}
       {!tampa && m.tipo !== 'BORNE_PASSAGEM' && (
         <LinhaCampo rotulo={t('qx_corrente')}>
-          {(id) => <Lista id={id} value={String(m.corrente)} opcoes={correntesDoTipoModulo(m.tipo, m.corrente).map((a) => ({ valor: String(a), rotulo: `${a} A` }))} onChange={(v) => editar({ corrente: Number(v) })} />}
+          {(id) => <Lista id={id} value={String(m.corrente)} opcoes={correntesDoTipoModulo(m.tipo, m.corrente).map((a) => ({ valor: String(a), rotulo: `${a} ${m.tipo === 'DPS' ? 'kA' : 'A'}` }))} onChange={(v) => editar({ corrente: Number(v) })} />}
         </LinhaCampo>
       )}
       {(DISJUNTORES.has(m.tipo) || m.tipo === 'GERAL') && (
@@ -120,9 +122,15 @@ export function PainelSelecionado({ store, projeto, componente, esquema, selecao
           {(id) => <Lista id={id} value={String(m.polos)} opcoes={[1, 2, 3, 4].map((v) => ({ valor: String(v), rotulo: String(v) }))} onChange={(v) => editar({ polos: Number(v) })} />}
         </LinhaCampo>
       )}
+      {m.tipo === 'DPS' && (
+        <Alternar checked={m.poloNeutro === true} onChange={(v) => {
+          const { fases } = chegadaDoQuadro(projeto, componente);
+          editar({ poloNeutro: v ? true : undefined, polos: v ? fases + 1 : fases });
+        }}>{t('qmj_polo_neutro')}</Alternar>
+      )}
       {!tampa && m.tipo !== 'DR4P' && (
         <LinhaCampo rotulo={t('qx_fase')}>
-          {(id) => <Lista id={id} value={m.fase ?? ''} opcoes={[{ valor: '', rotulo: '—' }, ...['R', 'S', 'T'].map((v) => ({ valor: v, rotulo: v }))]} onChange={(v) => editar({ fase: v === '' ? undefined : (v as 'R' | 'S' | 'T') })} />}
+          {(id) => <Lista id={id} value={m.fase ?? ''} opcoes={[{ valor: '', rotulo: '—' }, ...['R', 'S', 'T'].map((v, i) => ({ valor: v, rotulo: `L${i + 1}` }))]} onChange={(v) => editar({ fase: v === '' ? undefined : (v as 'R' | 'S' | 'T') })} />}
         </LinhaCampo>
       )}
       {circuito && !ehDr && (

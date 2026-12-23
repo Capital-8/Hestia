@@ -35,6 +35,7 @@ import {
   posicoesQueCabemNoTrilho,
 } from './quadroCapacidade.ts';
 import { infoDoBarramento } from './quadroBarramentos.ts';
+import type { BarramentoQuadro } from './quadroTipos.ts';
 
 /*
  * Montagem profissional do quadro de distribuição (ficha elet-quadro-montagem): catálogo de módulos DIN, posicionamento
@@ -468,6 +469,26 @@ export function moduloInvadeBarramento(
     }
   }
   return null;
+}
+
+/**
+ * A barra fica livre das peças montadas? Com `reservarTrilhos`, também das vagas ainda vazias, onde uma peça entraria
+ * depois.
+ */
+export function barraLivreDasPecas(p: Project, c: Component, barra: BarramentoQuadro, reservarTrilhos = false): boolean {
+  const d = dimensoesMontagemDoQuadro(p, c);
+  const rBar = infoDoBarramento(p, c, barra).retangulo;
+  const pecas = disporModulosQuadro((c.modulos ?? []).filter((m) => !ehModuloDePotencia(m.tipo)), d)
+    .map((x) => ({ x: x.xInicioMm, z: x.zCentroMm - x.alturaMm / 2, largura: x.larguraMm, altura: x.alturaMm }));
+  if (reservarTrilhos) {
+    for (let trilho = 1; trilho <= d.trilhos; trilho += 1) {
+      const vaga = (slot: number) => disporModulosQuadro([{ id: 'vaga', tipo: '1P', polos: 1, corrente: 16, trilho, slot }], d)[0];
+      const primeira = vaga(0);
+      const ultima = vaga(Math.max(0, posicoesDoTrilhoEm(d, trilho) - 1));
+      if (primeira && ultima) pecas.push({ x: primeira.xInicioMm, z: primeira.zCentroMm - primeira.alturaMm / 2, largura: ultima.xInicioMm + ultima.larguraMm - primeira.xInicioMm, altura: primeira.alturaMm });
+    }
+  }
+  return pecas.every((r) => !(r.x < rBar.x + rBar.largura - 1e-6 && rBar.x < r.x + r.largura - 1e-6 && r.z < rBar.z + rBar.altura - 1e-6 && rBar.z < r.z + r.altura - 1e-6));
 }
 
 /** Faixas ocupadas pelas barras no espelho (mm): a peça de placa (fora do trilho) não pode ficar por cima delas. */

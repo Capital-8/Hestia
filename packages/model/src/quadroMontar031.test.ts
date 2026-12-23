@@ -62,15 +62,32 @@ function projeto(modulos: ModuloQuadro[] = MODULOS, ligacoes: LigacaoInternaQuad
   return { p, c };
 }
 
+/** Como a janela faz: liga o que dá, cria as barras de distribuição pedidas e liga de novo. */
+function ligarTudo(p: Project, c: Component) {
+  let atual = c;
+  const primeira = ligarOQueFaltaQuadro(p, atual);
+  let r = primeira;
+  for (let volta = 0; volta < 4; volta += 1) {
+    const barras = [...(atual.barramentosQuadro ?? []), ...r.barrasPedidas.map((b, i) => ({
+      id: `d${volta}${i}`, funcao: b.funcao, terminais: Math.max(4, b.terminais), montagem: 'fundo' as const, lado: 'base' as const,
+      distanciaMm: 110 + 24 * (volta * 3 + i), ...(b.origemDrId !== undefined ? { origemDrId: b.origemDrId } : {}),
+    }))];
+    atual = { ...atual, modulos: r.modulos, barramentosQuadro: barras, ligacoesQuadro: r.ligacoes };
+    if (r.barrasPedidas.length === 0) break;
+    r = ligarOQueFaltaQuadro(p, atual);
+  }
+  return { quadro: atual, ligacoes: atual.ligacoesQuadro!, semSolucao: r.semSolucao };
+}
+
 const DIM = { c1: { secaoMm2: 1.5, disjuntorA: 10 }, c2: { secaoMm2: 2.5, disjuntorA: 20 }, c5: { secaoMm2: 6, disjuntorA: 32 } };
 
 describe('ligar o que falta', () => {
   it('num quadro sem fios atende todos os bornes, sem neutro no circuito fase-fase', () => {
     const { p, c } = projeto();
     expect(necessidadesDoQuadro(p, c).some((n) => n.pontoId === 'borne_neutro_m5')).toBe(false);
-    const r = ligarOQueFaltaQuadro(p, c);
+    const r = ligarTudo(p, c);
     expect(r.semSolucao).toEqual([]);
-    const completo = { ...c, ligacoesQuadro: r.ligacoes };
+    const completo = r.quadro;
     expect(necessidadesDoQuadro(p, completo).filter((n) => !n.atendida)).toEqual([]);
     expect(r.ligacoes.some((l) => l.origem === 'borne_neutro_m5' || l.destino === 'borne_neutro_m5')).toBe(false);
     expect(validarLigacoesQuadro(p, completo).filter((x) => x.severidade === 'erro')).toEqual([]);
@@ -87,7 +104,7 @@ describe('ligar o que falta', () => {
       { id: 'meu', origem: 'bus_b1_t1', destino: 'borne_neutro_m1', tipo: 'neutro', secaoMm2: 4 },
     ];
     const { p, c } = projeto(MODULOS, structuredClone(manual));
-    const r = ligarOQueFaltaQuadro(p, c);
+    const r = ligarTudo(p, c);
     expect(r.ligacoes.slice(0, 3)).toEqual(manual);
     expect(new Set(r.ligacoes.map((l) => l.id)).size).toBe(r.ligacoes.length);
     const pares = r.ligacoes.map((l) => [l.origem, l.destino].sort().join('|'));
@@ -98,9 +115,9 @@ describe('ligar o que falta', () => {
     }
     // O borne de linha do geral recebe a chegada e, no máximo, a derivação do DPS.
     expect(r.ligacoes.filter((l) => l.origem === 'borne_entrada_g' || l.destino === 'borne_entrada_g').length).toBeLessThanOrEqual(2);
-    expect(necessidadesDoQuadro(p, { ...c, ligacoesQuadro: r.ligacoes }).filter((n) => !n.atendida)).toEqual([]);
+    expect(necessidadesDoQuadro(p, r.quadro).filter((n) => !n.atendida)).toEqual([]);
     // Rodar de novo não acrescenta nada.
-    expect(ligarOQueFaltaQuadro(p, { ...c, ligacoesQuadro: r.ligacoes }).novas).toEqual([]);
+    expect(ligarOQueFaltaQuadro(p, r.quadro).novas).toEqual([]);
   });
 });
 
@@ -133,7 +150,8 @@ describe('compatibilidade, arrumação e conferência', () => {
     const r = arrumarTrilhosDoQuadro(p, c);
     expect(r.sobraram).toEqual([]);
     const ordem = [...r.modulos].sort((a, b) => a.trilho! - b.trilho! || a.slot! - b.slot!).map((m) => m.id);
-    expect(ordem).toEqual(['g', 'dps', 'dr', 'm2', 'm1', 'm5']);
+    // Fora do grupo do DR, o de dois polos vem antes e os de um polo se alternam nas fases.
+    expect(ordem).toEqual(['g', 'dps', 'dr', 'm2', 'm5', 'm1']);
     expect(r.modulos.map((m) => m.id)).toEqual(embaralhado.map((m) => m.id));
   });
 
@@ -147,9 +165,9 @@ describe('compatibilidade, arrumação e conferência', () => {
     const acima = projeto(MODULOS.map((m) => (m.id === 'm1' ? { ...m, corrente: 40 } : m)));
     expect(conferirQuadro(acima.p, acima.c, DIM).some((x) => x.codigo === 'disjuntor_acima_cabo' && x.moduloId === 'm1')).toBe(true);
     const montado = projeto();
-    const ligado = { ...montado.c, ligacoesQuadro: ligarOQueFaltaQuadro(montado.p, montado.c).ligacoes };
+    const ligado = ligarTudo(montado.p, montado.c).quadro;
     expect(conferirQuadro(montado.p, ligado, DIM).filter((x) => x.severidade === 'erro')).toEqual([]);
-    expect(barramentosDoQuadro(ligado)).toHaveLength(3);
+    expect(barramentosDoQuadro(ligado).filter((b) => b.funcao === 'neutro' || b.funcao === 'terra')).toHaveLength(3);
   });
 });
 
@@ -187,16 +205,14 @@ describe('quantos fios cada borne recebe', () => {
     expect(comparar(cheio, 'borne_entrada_g', 'borne_entrada_dr')).toEqual({ nivel: 'nao', motivo: 'borne_cheio' });
   });
 
-  it('saída do geral e do diferencial: os dentes do pente contam como um condutor só', () => {
-    const pente = com([['borne_saida_g', 'borne_entrada_m1'], ['borne_saida_g', 'borne_entrada_m2']]);
-    expect(comparar(pente, 'borne_saida_g', 'borne_entrada_m5')).toEqual({ nivel: 'ok' });
-    expect(comparar(pente, 'borne_saida_g', 'borne_entrada_dr')).toEqual({ nivel: 'aviso', motivo: 'ponte' });
-    const cheio = com([['borne_saida_g', 'borne_entrada_m1'], ['borne_saida_g', 'borne_entrada_dr']]);
-    expect(comparar(cheio, 'borne_saida_g', 'borne_entrada_dps')).toEqual({ nivel: 'nao', motivo: 'borne_cheio' });
-    // Sem pente no trilho, cada fio é um condutor.
-    const solto = com([['borne_saida_g', 'borne_entrada_m1'], ['borne_saida_g', 'borne_entrada_m2']]);
-    solto.c.pentesQuadro = [];
-    expect(comparar(solto, 'borne_saida_g', 'borne_entrada_m5')).toEqual({ nivel: 'nao', motivo: 'borne_cheio' });
+  it('saída do geral e do diferencial: cada fio ocupa o borne, e o pente entra por um só', () => {
+    const fios = com([['borne_saida_g', 'borne_entrada_m1'], ['borne_saida_g', 'borne_entrada_m2']]);
+    expect(comparar(fios, 'borne_saida_g', 'borne_entrada_m5')).toEqual({ nivel: 'nao', motivo: 'borne_cheio' });
+    // Com os dentes escritos como pente, a saída do geral leva um fio só: o que o alimenta.
+    const pente = com([['borne_saida_g', 'borne_entrada_m1'], ['borne_entrada_m1', 'borne_entrada_m2']]);
+    pente.c.ligacoesQuadro![1]!.pente = 'p1';
+    expect(comparar(pente, 'borne_saida_g', 'borne_entrada_m5')).toEqual({ nivel: 'aviso', motivo: 'ponte' });
+    expect(acima(pente)).toEqual([]);
   });
 
   it('ligar o que falta nunca passa do que o borne aceita, com ou sem pente', () => {
@@ -205,20 +221,25 @@ describe('quantos fios cada borne recebe', () => {
       const x = projeto(extras);
       x.c.barramentosQuadro!.push({ id: 'b4', funcao: 'neutro', terminais: 8, montagem: 'fundo', lado: 'base', distanciaMm: 90, origemDrId: 'dr9' });
       if (pentes) x.c.pentesQuadro = pentes;
-      const r = ligarOQueFaltaQuadro(x.p, x.c);
-      const depois = { p: x.p, c: { ...x.c, ligacoesQuadro: r.ligacoes } };
+      const r = ligarTudo(x.p, x.c);
+      const depois = { p: x.p, c: r.quadro };
       expect(acima(depois)).toEqual([]);
       expect(r.semSolucao).toEqual([]);
     }
   });
 
-  it('projeto já montado fora da regra só recebe aviso', () => {
+  it('projeto já montado fora da regra não é alterado e a conferência aponta o borne', () => {
     const x = com([['bus_b1_t1', 'borne_neutro_m1'], ['bus_b1_t1', 'borne_neutro_m2'], ['borne_saida_g', 'borne_entrada_dr'], ['borne_saida_g', 'borne_entrada_m1']]);
     const itens = conferirQuadro(x.p, x.c, DIM);
     expect(itens.filter((i) => i.codigo === 'borne_com_fios_demais')).toEqual([
-      expect.objectContaining({ severidade: 'aviso', pontoId: 'bus_b1_t1', dados: { n: 2, max: 1 } }),
+      expect.objectContaining({ severidade: 'erro', pontoId: 'bus_b1_t1', dados: { n: 2, max: 1 } }),
     ]);
-    expect(itens.find((i) => i.codigo === 'pontes')).toMatchObject({ severidade: 'aviso', dados: { n: 1 } });
+    // Borne do geral é feito para dois condutores; num disjuntor de circuito o segundo vira aviso com o nome do borne.
+    expect(itens.find((i) => i.codigo === 'pontes')).toBeUndefined();
+    const ponte = com([['borne_saida_g', 'borne_entrada_m1'], ['borne_entrada_m1', 'borne_entrada_m2']]);
+    expect(conferirQuadro(ponte.p, ponte.c, DIM).filter((i) => i.codigo === 'pontes')).toEqual([
+      expect.objectContaining({ severidade: 'aviso', pontoId: 'borne_entrada_m1' }),
+    ]);
     expect(itens.some((i) => i.codigo === 'quadro-terminal-sobrecarregado')).toBe(false);
   });
 });

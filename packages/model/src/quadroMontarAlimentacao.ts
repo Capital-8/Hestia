@@ -22,6 +22,8 @@ export function pontosAlimentados(
   pontos: readonly PontoLigacaoQuadro[],
   fases: number,
   ligacoes: readonly Pick<LigacaoInternaQuadro, 'origem' | 'destino'>[],
+  /** Peças por dentro das quais a corrente não passa (para saber se algo chega contornando um diferencial). */
+  abertas: ReadonlySet<string> = new Set(),
 ): Set<string> {
   const porId = new Map(pontos.map((x) => [x.id, x]));
   const vizinhos = new Map<string, string[]>();
@@ -41,7 +43,7 @@ export function pontosAlimentados(
       if (primeiro === undefined) primeiroDaBarra.set(pt.barramentoId, pt.id);
       else unir(primeiro, pt.id);
     }
-    if (pt.categoria === 'modulo_saida') {
+    if (pt.categoria === 'modulo_saida' && !abertas.has(pt.moduloId ?? '')) {
       const entrada = entradaDoPolo(pt.id);
       if (entrada !== null && porId.has(entrada)) unir(entrada, pt.id);
     }

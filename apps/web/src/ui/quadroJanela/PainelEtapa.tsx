@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from 'react';
+import { Fragment, useState, type ReactElement } from 'react';
 import {
   chegadaDoQuadro,
   LADOS_CHEGADA_QUADRO,
@@ -20,6 +20,7 @@ import { QuadroBarramentosSecao } from '../QuadroBarramentosSecao.tsx';
 import { QuadroFiacaoSecao } from '../QuadroFiacaoSecao.tsx';
 import { QuadroFluxoSecao } from '../QuadroFluxoSecao.tsx';
 import { ajustarFases, gravarChegada, limparFiosSemPonta } from './acoes.ts';
+import { listaDeFios } from './listaDeFios.ts';
 import { SecaoCapacidade } from './SecaoCapacidade.tsx';
 import type { Etapa } from './ColunaEsquerda.tsx';
 import type { Esquema } from './esquemaTipos.ts';
@@ -183,18 +184,22 @@ function EtapaCircuitos({ store, projeto, componente, onSelecionar, onErro }: Pr
 
 function EtapaLigacoes({ projeto, componente, esquema, selecao, onSelecionar }: Props): ReactElement {
   const { t } = useT();
-  const nome = (id: string): string => esquema.terminais.get(id)?.nome ?? id;
-  const ligacoes = componente.ligacoesQuadro ?? [];
+  const grupos = listaDeFios(projeto, componente, esquema, t);
   return (
     <>
-      {ligacoes.length === 0 ? <p className="qmj-vazio">{t('qmj_sem_fios')}</p> : (
+      {grupos.length === 0 ? <p className="qmj-vazio">{t('qmj_sem_fios')}</p> : (
         <ul className="qmj-fios">
-          {ligacoes.map((l) => (
-            <li key={l.id}>
-              <button type="button" className={selecao?.tipo === 'fio' && selecao.id === l.id ? 'on' : ''} data-fio={l.id} onClick={() => onSelecionar({ tipo: 'fio', id: l.id })}>
-                {nome(l.origem)} → {nome(l.destino)} · {l.secaoMm2} mm²
-              </button>
-            </li>
+          {grupos.map((g) => (
+            <Fragment key={g.chave}>
+              <li className="qmj-fios-titulo">{g.titulo}</li>
+              {g.linhas.map((l) => (
+                <li key={l.ligacaoId}>
+                  <button type="button" className={selecao?.tipo === 'fio' && selecao.id === l.ligacaoId ? 'on' : ''} data-fio={l.ligacaoId} onClick={() => onSelecionar({ tipo: 'fio', id: l.ligacaoId })}>
+                    {l.texto}
+                  </button>
+                </li>
+              ))}
+            </Fragment>
           ))}
         </ul>
       )}

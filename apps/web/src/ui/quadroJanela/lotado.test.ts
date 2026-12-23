@@ -16,7 +16,7 @@ import {
 } from '@hestia/model';
 import { editor } from '../../editor/controller.ts';
 import { aplicarValorDeParametro } from '../componentPropAcoes.ts';
-import { colocarCircuito, colocarPeca, dimensionamentoDoQuadro, gravarChegada, ligarFaltantes } from './acoes.ts';
+import { arrumarTrilhos, colocarCircuito, colocarPeca, dimensionamentoDoQuadro, gravarChegada, ligarFaltantes } from './acoes.ts';
 import { caminhoDoModulo } from './caminho.ts';
 import { montarEsquema } from './esquema.ts';
 
@@ -55,6 +55,8 @@ describe('quadro lotado de 54 posições', () => {
     expect(gravarChegada(s, 'qd', chegadaSugeridaDoQuadro(s.project, quadro())).ok).toBe(true);
     for (const peca of ['geral', 'dps-1p', 'dr-2p']) expect(colocarPeca(s, 'qd', peca).ok, peca).toBe(true);
     for (let i = 1; i <= 40; i += 1) expect(colocarCircuito(s, 'qd', `c${i}`).ok, `c${i}`).toBe(true);
+    // O pente só existe entre vizinhos da mesma fonte: primeiro se arrumam os trilhos.
+    expect(arrumarTrilhos(s, 'qd').ok).toBe(true);
     const r = ligarFaltantes(s, 'qd');
     expect(r.ok && r.valor.semSolucao).toBe(0);
     const c = quadro();

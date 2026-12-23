@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
-import { chegadaDoQuadro, type Component, type Project } from '@hestia/model';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
+import { chegadaDoQuadro, numeracaoDosCircuitos, type Component, type Project } from '@hestia/model';
 import { useT } from '../../editor/i18n.ts';
 import { Botao } from '../kit/index.ts';
 import { corDoFio } from './cores.ts';
@@ -49,6 +49,7 @@ export function EsquemaVista({
   esquema, projeto, componente, selecao, fioNaMao, compatibilidade, destaque, alertas,
   onBorne, onSelecionar, onMoverPeca, onSoltarNovo, onTodosOsFios,
 }: EsquemaVistaProps): ReactElement {
+  const numeros = useMemo(() => numeracaoDosCircuitos(projeto, componente), [projeto, componente]);
   const { t } = useT();
   const caixaRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -228,7 +229,7 @@ export function EsquemaVista({
           <Trilhos esquema={esquema} />
           <Barras barras={esquema.barras} />
           <Chegada esquema={esquema} chegada={chegadaDoQuadro(projeto, componente)} />
-          <Saidas esquema={esquema} projeto={projeto} />
+          <Saidas esquema={esquema} projeto={projeto} numeros={numeros} />
           {esquema.modulos.map((item) => {
             const m = modulos.get(item.id);
             return m ? (
@@ -240,6 +241,7 @@ export function EsquemaVista({
                 selecionado={selecao?.tipo === 'modulo' && selecao.id === item.id}
                 alerta={alertas.has(item.id)}
                 onPointerDown={apertarPeca}
+                numero={m.circuitoId && !m.tipo.startsWith('DR') ? numeros.get(m.circuitoId) : undefined}
               />
             ) : null;
           })}

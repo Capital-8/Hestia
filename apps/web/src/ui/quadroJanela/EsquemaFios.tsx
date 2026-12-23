@@ -72,7 +72,7 @@ export const CamadaPentes = memo(function CamadaPentes({ esquema, componente, ap
             <line className="qmj-pente-barra" x1={p.x0} y1={p.y} x2={p.x1} y2={p.y} stroke={cor} />
             {p.dentes.map((d) => (
               <g
-                key={d.ligacaoId}
+                key={d.x}
                 data-dente={d.ligacaoId}
                 {...(d.alimentador ? {} : { 'data-ligacao-id': d.ligacaoId })}
                 onPointerDown={(e) => { e.stopPropagation(); onEscolher(d.ligacaoId); }}

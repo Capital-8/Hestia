@@ -88,7 +88,11 @@ ul.qmj-fios li button:hover, ul.qmj-fios li button.on { background: var(--accent
 .qmj-svg text.qmj-sigla { font-size: 12px; font-weight: 700; }
 .qmj-svg text.qmj-corrente { font-size: 12px; font-weight: 700; }
 .qmj-svg text.qmj-nome { font-size: 10px; fill: #4b5563; }
-.qmj-svg text.qmj-fase { font-size: 10px; font-weight: 700; fill: #2563eb; }
+.qmj-svg text.qmj-fase { font-size: 10px; font-weight: 700; fill: #2563eb; text-anchor: middle; }
+.qmj-svg text.qmj-numero { font-size: 19px; font-weight: 800; fill: #111827; text-anchor: middle; }
+.qmj-svg text.qmj-sensibilidade { font-size: 10px; font-weight: 700; text-anchor: middle; }
+.qmj-svg tspan.qmj-saida-numero { font-size: 14px; font-weight: 800; }
+ul.qmj-fios li.qmj-fios-titulo { margin: 6px 0 2px; font-size: 11px; font-weight: 700; color: var(--fg-dim, var(--fg)); }
 .qmj-svg text.qmj-teste-t, .qmj-svg text.qmj-visor-t { font-size: 10px; font-weight: 700; }
 .qmj-alavanca, .qmj-botao, .qmj-fusivel, .qmj-passagem { fill: #374151; }
 .qmj-teste, .qmj-visor { fill: #fde68a; stroke: #92700b; }

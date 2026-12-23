@@ -241,7 +241,18 @@ export function pontasFisicasDaFiacao(e: EntradaDasPontas, c: Component, portas:
     const diretos = [...xAlimentador.values()];
     const esquerda = diretos.length > 0 ? Math.min(...diretos) : L / 2;
     const direita = diretos.length > 0 ? Math.max(...diretos) : L / 2 - 7;
+    // Faixa horizontal ocupada pelas peças: quem vai direto a uma barra desce por fora dela.
+    const nasPecas = [...e.pontos.values()].filter((q) => q.categoria === 'modulo_entrada' || q.categoria === 'modulo_saida').map((q) => q.posicao[0]);
+    const [antesDasPecas, depoisDasPecas] = [Math.min(...nasPecas) - 16, Math.max(...nasPecas) + 16];
+    let porFora = 0;
     soltas.forEach((v, i) => {
+      const alvo = alvoDoAlimentador(v);
+      if (alvo && nasPecas.length > 0 && (alvo.categoria === 'barramento' || alvo.categoria === 'barramento_entrada')) {
+        const x = antesDasPecas - porFora * 6 >= 18 ? antesDasPecas - porFora * 6 : depoisDasPecas + porFora * 6;
+        porFora += 1;
+        xAlimentador.set(v, x);
+        return;
+      }
       // Alterna os lados conforme o destino, para não cruzar os condutores que descem retos.
       const paraEsquerda = v.outroX < (esquerda + direita) / 2;
       const n = soltas.slice(0, i).filter((u) => (u.outroX < (esquerda + direita) / 2) === paraEsquerda).length;

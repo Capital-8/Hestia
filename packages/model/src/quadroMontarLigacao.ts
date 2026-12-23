@@ -1,14 +1,13 @@
 import { pontosAlimentados } from './quadroMontarAlimentacao.ts';
 import type { Component, Project } from './types.ts';
 import type { ModuloQuadro } from './quadroModulos.ts';
-import type { LigacaoInternaQuadro } from './quadroTipos.ts';
-import type { BarramentoQuadro } from './quadroTipos.ts';
 import { barramentosDoQuadro } from './quadroBarramentos.ts';
 import { ehModuloPassivoQuadro } from './quadroBornes.ts';
-import { ligarAutomaticamenteQuadro, pontosDeConexaoDoQuadro, type PontoLigacaoQuadro } from './quadroLigacoes.ts';
+import { pontosDeConexaoDoQuadro, type PontoLigacaoQuadro } from './quadroLigacoes.ts';
 import { polosOcupados } from './quadroMontagem.ts';
 import { chegadaDoQuadro, PONTOS_FASE_CHEGADA } from './quadroChegada.ts';
-import { capacidadeDoBorne, condutoresNoBorne, contextoDeCapacidade, distribuirEmPontes, ehSaidaDeCircuito, PECAS_SEM_SAIDA_DE_CIRCUITO, type ContextoCapacidade } from './quadroMontarCapacidade.ts';
+import { capacidadeDoBorne, condutoresNoBorne, contextoDeCapacidade, ehSaidaDeCircuito, PECAS_SEM_SAIDA_DE_CIRCUITO, type ContextoCapacidade } from './quadroMontarCapacidade.ts';
+import { drDoModuloQuadro } from './quadroMontarPente.ts';
 
 /*
  * Montagem manual do quadro: o que ainda precisa de fio, quais bornes combinam entre si e o "ligar o que falta", que
@@ -32,22 +31,8 @@ export interface NecessidadeDeFio {
 
 const ehDr = (tipo: string): boolean => tipo === 'DR2P' || tipo === 'DR4P';
 
-function circuitosDe(m: ModuloQuadro): string[] {
-  const out = m.circuitoId ? [m.circuitoId] : [];
-  for (const id of m.circuitosIds ?? []) if (!out.includes(id)) out.push(id);
-  return out;
-}
-
 /** Peças que podem receber direto os condutores do medidor. */
 const PECAS_DE_ENTRADA = new Set(['GERAL', 'CAIXA_MOLDADA', 'SECCIONADOR']);
-
-/** DR que protege o módulo (algum circuito em comum), se houver. */
-export function drDoModuloQuadro(modulos: readonly ModuloQuadro[], m: ModuloQuadro): ModuloQuadro | undefined {
-  if (ehDr(m.tipo)) return undefined;
-  const cirs = circuitosDe(m);
-  if (cirs.length === 0) return undefined;
-  return modulos.find((dr) => ehDr(dr.tipo) && circuitosDe(dr).some((x) => cirs.includes(x)));
-}
 
 /** Fase que não chega a este quadro (a terceira numa alimentação de duas fases, por exemplo). */
 function faseSemChegada(funcao: string | undefined, fases: number): boolean {
@@ -95,6 +80,8 @@ export function necessidadesDoQuadro(p: ProjetoQuadro, c: Component): Necessidad
   for (const b of barramentosDoQuadro(c)) {
     if (b.funcao === 'ponte' || b.funcao === 'equipotencial' || b.funcao === 'outro' || faseSemChegada(b.funcao, fases)) continue;
     if (b.funcao === 'neutro' && b.origemDrId !== undefined) continue;
+    // Barra de distribuição sem nenhum fio está sobrando: não é um fio que falta.
+    if (b.funcao !== 'neutro' && b.funcao !== 'terra' && !(c.ligacoesQuadro ?? []).some((l) => l.origem.startsWith(`bus_${b.id}_`) || l.destino.startsWith(`bus_${b.id}_`))) continue;
     const pt = porId.get(`bus_${b.id}_entrada`);
     if (!pt) continue;
     // Barra alimentada por qualquer terminal também vale: o que conta é o caminho até a chegada.
@@ -186,8 +173,13 @@ export function compatibilidadeDePontos(c: Component, a: PontoLigacaoQuadro, b: 
     if (!m || !y.barramentoId || x.papel !== 'neutro') continue;
     const barra = barramentosDoQuadro(c).find((q) => q.id === y.barramentoId);
     const dr = drDoModuloQuadro(modulos, m);
-    if (dr && x.funcaoBorne !== 'entrada' && barra?.origemDrId !== dr.id) return { nivel: 'aviso', motivo: 'barra_do_dr' };
+    if (dr && barra?.origemDrId !== dr.id) return { nivel: 'aviso', motivo: 'barra_do_dr' };
     if (!dr && !ehDr(m.tipo) && barra?.origemDrId !== undefined) return { nivel: 'aviso', motivo: 'barra_do_dr' };
+  }
+  // Unir a barra do diferencial à barra geral de neutro também o faz desarmar.
+  if (a.papel === 'neutro' && b.papel === 'neutro' && a.barramentoId && b.barramentoId) {
+    const [ba, bb] = [a, b].map((x) => barramentosDoQuadro(c).find((q) => q.id === x.barramentoId));
+    if (ba?.origemDrId !== bb?.origemDrId) return { nivel: 'aviso', motivo: 'barra_do_dr' };
   }
   // Segundo fio no mesmo borne de alimentação: vale, mas o pente é melhor.
   for (const [x, y] of [[a, b], [b, a]] as const) {
@@ -196,138 +188,6 @@ export function compatibilidadeDePontos(c: Component, a: PontoLigacaoQuadro, b: 
     if (condutoresNoBorne(ctx, x, atuais) === 1 && condutoresNoBorne(ctx, x, [...atuais, { origem: x.id, destino: y.id }]) === 2) return { nivel: 'aviso', motivo: 'ponte' };
   }
   return { nivel: 'ok' };
-}
-
-export interface ResultadoLigarFaltantes {
-  /** Todas as ligações: as que já existiam, intactas, mais as novas. */
-  ligacoes: LigacaoInternaQuadro[];
-  novas: LigacaoInternaQuadro[];
-  /** Bornes que continuam sem fio. */
-  semSolucao: string[];
-}
-
-const TERMINAL_DE_BARRA = /^bus_(.+)_t(\d+)$/;
-
-/** Acrescenta fios só nos bornes que estão vazios; as barras precisam existir antes (inclusive as próprias de cada DR). */
-export function ligarOQueFaltaQuadro(p: ProjetoQuadro, c: Component): ResultadoLigarFaltantes {
-  const atuais = [...(c.ligacoesQuadro ?? [])];
-  const faltam = new Set(necessidadesDoQuadro(p, c).filter((n) => !n.atendida && !n.ligada).map((n) => n.pontoId));
-  const automaticas = ligarAutomaticamenteQuadro(p, c).ligacoes;
-  const { fases } = chegadaDoQuadro(p, c);
-  const semFase = new Set(pontosDeConexaoDoQuadro(p, c).filter((x) => x.papel === 'fase' && faseSemChegada(x.funcao, fases)).map((x) => x.id));
-  const barras = new Map(barramentosDoQuadro(c).map((b) => [b.id, b]));
-  const usados = new Set<string>();
-  const ids = new Set(atuais.map((l) => l.id));
-  const pares = new Set<string>();
-  for (const l of atuais) {
-    usados.add(l.origem);
-    usados.add(l.destino);
-    pares.add([l.origem, l.destino].sort().join('|'));
-  }
-  /** Barras que fazem o mesmo papel (mesma função e mesmo DR): são um barramento só, unido por ponte. */
-  const irmas = (barraId: string): BarramentoQuadro[] => {
-    const b = barras.get(barraId);
-    return b ? [b, ...[...barras.values()].filter((x) => x.id !== b.id && x.funcao === b.funcao && x.origemDrId === b.origemDrId)] : [];
-  };
-  /** Terminal livre mais próximo do sugerido, na mesma barra; sem vaga nela, numa barra do mesmo papel. */
-  const terminalLivre = (id: string): string => {
-    const m = TERMINAL_DE_BARRA.exec(id);
-    if (!m || !usados.has(id)) return id;
-    const quer = Number(m[2]);
-    for (const barra of irmas(m[1]!)) {
-      for (let d = 0; d < barra.terminais + quer; d += 1) {
-        for (const t of [quer + d, quer - d]) {
-          if (t >= 1 && t <= barra.terminais && !usados.has(`bus_${barra.id}_t${t}`)) return `bus_${barra.id}_t${t}`;
-        }
-      }
-    }
-    return id;
-  };
-  const pontos = pontosDeConexaoDoQuadro(p, c);
-  const porId = new Map(pontos.map((x) => [x.id, x]));
-  const ctx = contextoDeCapacidade(p, c, pontos);
-  // Nenhum borne fica com três fios: o excedente vira ponte antes de escolher o que acrescentar.
-  const sugeridas = distribuirEmPontes(ctx, porId, automaticas);
-  const feitas = [...atuais];
-  const cabe = (id: string, outro: string): boolean => {
-    const pt = porId.get(id);
-    return !pt || condutoresNoBorne(ctx, pt, [...feitas, { origem: id, destino: outro }]) <= capacidadeDoBorne(ctx, pt);
-  };
-  const vemDe = new Map(sugeridas.map((s) => [s.destino, s.origem]));
-  /** Origem com vaga: a sugerida ou, numa ponte, o borne anterior da mesma alimentação. */
-  const origemComVaga = (origem: string, destino: string): string | null => {
-    const vistos = new Set<string>();
-    for (let x: string | undefined = origem; x !== undefined && !vistos.has(x); x = vemDe.get(x)) {
-      vistos.add(x);
-      if (x !== destino && cabe(x, destino)) return x;
-    }
-    return null;
-  };
-  // Primeiro as saídas e alimentações, na ordem sugerida, que já distribui os terminais de forma organizada.
-  const novas: LigacaoInternaQuadro[] = [];
-  let n = 1;
-  const acrescentar = (modelo: Omit<LigacaoInternaQuadro, 'id' | 'origem' | 'destino'>, origem: string, destino: string): void => {
-    const par = [origem, destino].sort().join('|');
-    if (pares.has(par)) return;
-    while (ids.has(`l${n}`)) n += 1;
-    const nova = { ...modelo, id: `l${n}`, origem, destino };
-    ids.add(nova.id);
-    pares.add(par);
-    usados.add(origem);
-    usados.add(destino);
-    faltam.delete(origem);
-    faltam.delete(destino);
-    feitas.push(nova);
-    novas.push(nova);
-  };
-  const ligar = (s: LigacaoInternaQuadro): void => {
-    const atende = faltam.has(s.origem) ? s.origem : faltam.has(s.destino) ? s.destino : null;
-    if (atende === null || semFase.has(s.origem) || semFase.has(s.destino)) return;
-    const destino = s.destino === atende ? s.destino : terminalLivre(s.destino);
-    const pedida = s.origem === atende ? s.origem : terminalLivre(s.origem);
-    const origem = origemComVaga(pedida, destino);
-    if (origem === null || !cabe(destino, origem)) return;
-    acrescentar(s, origem, destino);
-  };
-  // As alimentações das barras primeiro: senão os circuitos ocupam o parafuso de onde a ponte sairia.
-  const ehDeBarra = (l: LigacaoInternaQuadro): boolean => l.destino.startsWith('bus_') && l.destino.endsWith('_entrada');
-  for (const s of sugeridas.filter(ehDeBarra)) ligar(s);
-  // Barra repetida que ficou sem alimentação recebe a ponte de uma irmã já alimentada.
-  for (const barra of barras.values()) {
-    const entrada = `bus_${barra.id}_entrada`;
-    if (!faltam.has(entrada) || (barra.funcao !== 'neutro' && barra.funcao !== 'terra')) continue;
-    for (const irma of irmas(barra.id).slice(1)) {
-      if (!usados.has(`bus_${irma.id}_entrada`)) continue;
-      const parafuso = Array.from({ length: irma.terminais }, (_, i) => `bus_${irma.id}_t${irma.terminais - i}`).find((id) => !usados.has(id));
-      if (parafuso === undefined) continue;
-      const alimenta = feitas.find((l) => l.destino === `bus_${irma.id}_entrada`);
-      acrescentar({ tipo: barra.funcao, secaoMm2: alimenta?.secaoMm2 ?? 10 }, parafuso, entrada);
-      break;
-    }
-  }
-  for (const s of sugeridas.filter((l) => !ehDeBarra(l))) ligar(s);
-  // Bornes com fio que não vem de lugar nenhum (serviram de ponte, ou ficaram unidos só entre si) recebem a fonte.
-  const pedidos = necessidadesDoQuadro(p, { ...c, ligacoesQuadro: feitas });
-  const emOrdem = [...sugeridas.filter(ehDeBarra), ...sugeridas.filter((l) => !ehDeBarra(l))];
-  let alimentados = pontosAlimentados(pontos, fases, feitas);
-  const semCaminho = (): string[] => pedidos.filter((x) => !alimentados.has(x.pontoId) || (x.barramentoId === undefined && !usados.has(x.pontoId))).map((x) => x.pontoId);
-  // Um fio por volta: o que ele alimenta deixa de precisar de fio próprio.
-  for (let mudou = true; mudou;) {
-    mudou = false;
-    const soltos = new Set(semCaminho());
-    for (const s of emOrdem) {
-      if (!soltos.has(s.destino) || semFase.has(s.origem) || semFase.has(s.destino)) continue;
-      const origem = origemComVaga(terminalLivre(s.origem), s.destino);
-      if (origem === null || !alimentados.has(origem) || !cabe(s.destino, origem)) continue;
-      const antes = novas.length;
-      acrescentar(s, origem, s.destino);
-      mudou = novas.length > antes;
-      if (!mudou) continue;
-      alimentados = pontosAlimentados(pontos, fases, feitas);
-      break;
-    }
-  }
-  return { ligacoes: [...atuais, ...novas], novas, semSolucao: semCaminho() };
 }
 
 /** Fases que chegam ao quadro, para dar nome e cor aos terminais da chegada. */

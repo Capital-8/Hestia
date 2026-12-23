@@ -79,6 +79,8 @@ export interface ModuloQuadro extends CamposPotenciaModulo {
   ligado?: boolean;
   /** Fase de alimentação (R, S ou T); ausente = não definida. */
   fase?: FaseModulo;
+  /** Protetor contra surto com um polo a mais para o neutro. */
+  poloNeutro?: boolean;
   /** Etiqueta legível do módulo; ausente = nome do circuito atribuído. */
   rotulo?: string;
   /** Posição explícita no trilho (1-based) e no slot (0-based, em módulos DIN); ausente = sequencial. */

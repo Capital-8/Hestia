@@ -1,5 +1,5 @@
 import { memo, type ReactElement, type PointerEvent as ReactPointerEvent } from 'react';
-import { ehTampaCega, prefixoDoBarramento, rotuloDoModulo, type ChegadaQuadro, type ModuloQuadro, type Project } from '@hestia/model';
+import { ehTampaCega, fasesDosPolosDoModulo, prefixoDoBarramento, rotuloDoModulo, type ChegadaQuadro, type ModuloQuadro, type Project } from '@hestia/model';
 import { useT, type Dict } from '../../editor/i18n.ts';
 import { LARGURA_POSICAO, type BarraEsquema, type Esquema, type ModuloEsquema } from './esquemaTipos.ts';
 
@@ -81,17 +81,21 @@ export interface ModuloDesenhoProps {
   projeto: Project;
   selecionado: boolean;
   alerta: boolean;
+  /** Número do circuito: o mesmo das etiquetas da porta e do diagrama. */
+  numero?: number | undefined;
   onPointerDown: (e: ReactPointerEvent<SVGGElement>, id: string) => void;
 }
 
-export const ModuloDesenho = memo(function ModuloDesenho({ item, modulo, projeto, selecionado, alerta, onPointerDown }: ModuloDesenhoProps): ReactElement {
+export const ModuloDesenho = memo(function ModuloDesenho({ item, modulo, projeto, selecionado, alerta, numero, onPointerDown }: ModuloDesenhoProps): ReactElement {
   const { t } = useT();
   const { x, y, w, h, tipo } = item;
   const cx = x + w / 2;
   const tampa = ehTampaCega(tipo);
   const nome = tampa ? (modulo.rotulo?.trim() || t('qx_tipo_CEGO')) : rotuloDoModulo(projeto, modulo);
   const nomeDoTipo = t(`qx_tipo_${tampa ? 'CEGO' : tipo}` as keyof Dict);
-  const corrente = tampa || tipo === 'BORNE_PASSAGEM' ? '' : DISJUNTORES.has(tipo) ? `${modulo.curva ?? 'C'}${modulo.corrente}` : `${modulo.corrente} A`;
+  const dr = tipo === 'DR2P' || tipo === 'DR4P';
+  const corrente = tampa || tipo === 'BORNE_PASSAGEM' ? '' : DISJUNTORES.has(tipo) ? `${modulo.curva ?? 'C'}${modulo.corrente}` : `${modulo.corrente} ${tipo === 'DPS' ? 'kA' : 'A'}`;
+  const fases = tipo === '1P' || tipo === '2P' || tipo === '3P' || tipo === '1P_N' ? fasesDosPolosDoModulo(modulo).filter((f) => f !== 'N').map((f) => `L${'RST'.indexOf(f) + 1}`).join('+') : '';
   const sigla = tipo === 'DR2P' || tipo === 'DR4P' ? 'DR' : tipo === 'DPS' ? 'DPS' : tipo === 'GERAL' || tipo === 'CAIXA_MOLDADA' ? t('qmj_sigla_geral') : '';
   return (
     <g
@@ -100,13 +104,15 @@ export const ModuloDesenho = memo(function ModuloDesenho({ item, modulo, projeto
       data-tipo={tipo}
       onPointerDown={(e) => onPointerDown(e, modulo.id)}
     >
-      <title>{`${nome} · ${nomeDoTipo}${corrente ? ` · ${corrente}` : ''}`}</title>
+      <title>{`${numero !== undefined ? `${numero} · ` : ''}${nome} · ${nomeDoTipo}${corrente ? ` · ${corrente}` : ''}${fases ? ` · ${fases}` : ''}`}</title>
       <rect className="qmj-corpo" x={x + 1.5} y={y} width={w - 3} height={h} rx="4" />
       {sigla !== '' && <text className="qmj-sigla" x={cx} y={y + 31}>{cortar(sigla, w, 7)}</text>}
       <Simbolo tipo={tipo} cx={cx} y={y + 46} w={w} cor={modulo.cor ?? 'verde'} />
       {corrente !== '' && <text className="qmj-corrente" x={cx} y={y + h - 38}>{corrente}</text>}
       <text className="qmj-nome" x={cx} y={tampa ? y + h / 2 : y + h - 23}>{cortar(nome, w - 4)}</text>
-      {modulo.fase && !tampa && tipo !== 'DR4P' && <text className="qmj-fase" x={x + 5} y={y + h - 38}>{modulo.fase}</text>}
+      {numero !== undefined && <text className="qmj-numero" x={cx} y={y + 39}>{numero}</text>}
+      {dr && <text className="qmj-sensibilidade" x={cx} y={y + h - 50}>30 mA</text>}
+      {fases !== '' && <text className="qmj-fase" x={cx} y={y + h - 9}>{fases}</text>}
     </g>
   );
 });
@@ -171,14 +177,18 @@ export function Chegada({ esquema, chegada }: { esquema: Esquema; chegada: Chega
   );
 }
 
-export function Saidas({ esquema, projeto }: { esquema: Esquema; projeto: Project }): ReactElement {
+export function Saidas({ esquema, projeto, numeros }: { esquema: Esquema; projeto: Project; numeros: ReadonlyMap<string, number> }): ReactElement {
   const { t } = useT();
   return (
     <g>
       {esquema.saidas.map((s) => (
         <g key={s.moduloId} className="qmj-saida" data-saida={s.circuitoId}>
           <rect className="qmj-caixa-saida" x={s.x} y={s.y} width={s.w} height={s.h} rx="6" />
-          <text className="qmj-saida-nome" x={s.x + s.w / 2} y={s.y + s.h - 18}>{cortar(projeto.circuitosEletricos?.[s.circuitoId]?.nome ?? s.circuitoId, s.w - 6)}</text>
+          <title>{`${numeros.get(s.circuitoId) ?? ''} · ${projeto.circuitosEletricos?.[s.circuitoId]?.nome ?? s.circuitoId}`}</title>
+          <text className="qmj-saida-nome" x={s.x + s.w / 2} y={s.y + s.h - 18}>
+            {numeros.has(s.circuitoId) && <tspan className="qmj-saida-numero">{numeros.get(s.circuitoId)} </tspan>}
+            {cortar(projeto.circuitosEletricos?.[s.circuitoId]?.nome ?? s.circuitoId, s.w - 30)}
+          </text>
           <text className="qmj-sub qmj-meio" x={s.x + s.w / 2} y={s.y + s.h - 6}>{s.eletroduto ? t('qmj_eletroduto_n', { n: s.eletroduto.toUpperCase() }) : t('qmj_eletroduto_sem')}</text>
         </g>
       ))}

@@ -136,6 +136,11 @@ export interface LigacaoInternaQuadro {
   tipo: TipoCondutorQuadro;
   /** Seção do condutor, em mm². */
   secaoMm2: number;
+  /**
+   * Presente num dente de barramento pente: não é um fio, e sim a união que a peça faz entre os bornes. Os elos com o
+   * mesmo id são a mesma peça; a alimentação dela é um fio comum num dos dentes.
+   */
+  pente?: string;
 }
 
 /** Cores configuráveis dos condutores por função (chaves do catálogo de cores do quadro). */
