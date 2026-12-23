@@ -250,7 +250,6 @@ export function resolvePontoTuboNaVista(
   snapFn: (p: { raw: Vec2; alt: boolean; shift: boolean }, extra?: { from?: Vec2 }) => Vec2,
   tol: number,
   bitolaLivre: boolean,
-  declividade: number,
   meioPermitido: boolean,
 ): { pt: PontoTubo; porta: LigacaoAberta | null; meio: MeioDeTubo | null } {
   const deTz = inicio ? proj2d(q, inicio.xyz) : undefined;
@@ -296,11 +295,7 @@ export function resolvePontoTuboNaVista(
     return { porta: null, meio, pt: { xyz: meio.xyz, alvo: null, derivacao: true } };
   }
   const vista = pontoDaVista(env, tz, { ultimoPonto: inicio?.xyz, toleranciaM: tol });
-  let wz = vista.z;
-  if (ehFim && inicio && declividade !== 0) {
-    wz = inicio.xyz[2] + (declividade / 100) * Math.hypot(vista.x - inicio.xyz[0], vista.y - inicio.xyz[1]);
-  }
-  return { porta: null, meio: null, pt: { xyz: [vista.x, vista.y, wz], alvo: null } };
+  return { porta: null, meio: null, pt: { xyz: [vista.x, vista.y, vista.z], alvo: null } };
 }
 
 /** Prévia do traçado `Tubo`/`Eletroduto` projetada em `(t, z)` na vista ativa. */

@@ -2,7 +2,7 @@ import { migrateProject, type Id, type Project } from '@hestia/model';
 import { publicarProgressoAbertura } from '../ui/progressoAbertura.ts';
 import { aquecerPlanta } from './aquecerPlanta.ts';
 import { usuarioEmGesto } from './atividadeUsuario.ts';
-import { interacaoAtiva } from './interacaoAtiva.ts';
+import { ocupadoComFerramenta } from './interacaoAtiva.ts';
 import { editor } from './controller.ts';
 import { restaurarDoCache } from './geometriaAbertura.ts';
 import { t, useI18n } from './i18n.ts';
@@ -63,7 +63,7 @@ function agendarOcioso(f: () => void, atrasoMs: number): () => void {
 const preparo = new PreparoProjeto({
   agendar: agendarOcioso,
   agora: () => performance.now(),
-  usuarioAtivo: (janelaMs) => usuarioEmGesto(janelaMs) || interacaoAtiva(),
+  usuarioAtivo: (janelaMs) => usuarioEmGesto(janelaMs) || ocupadoComFerramenta(),
   ociosoParaPesadasMs: 1500,
   intervaloPesadasMs: 300,
   aoProgresso: (p) => {

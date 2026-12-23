@@ -90,7 +90,7 @@ import { abrirLocalizacao, abrirLocalizacaoComNorte } from '../ui/dialogs/locali
 import { aceitaCaractereNumerico } from './entradaNumerica.ts';
 import { ligarMassa } from './massaLigacao.ts';
 import { collabManager, useCollab } from '../collab/session.ts';
-import { definirPreviaFerramenta, marcarInteracao } from './interacaoAtiva.ts';
+import { definirPreviaFerramenta, marcarPonteiro } from './interacaoAtiva.ts';
 import './curtainLineGrip.ts'; // alças da linha de grade da cortina (registra no select)
 import { acharAlvoDirecaoArmadura, direcaoDoAlvoArmadura } from './direcaoArmaduraPick.ts';
 
@@ -912,7 +912,7 @@ export class Editor {
   }
 
   pointer(kind: 'move' | 'down' | 'drag' | 'up' | 'click', info: PointerInfo, extra?: Partial<UiState>): void {
-    marcarInteracao();
+    marcarPonteiro();
     const ui = useUi.getState();
     // Escolha da borda ou viga da direção da armadura: o próximo clique no desenho é a referência; o gesto não seleciona.
     if (ui.direcaoPick) {
@@ -1007,7 +1007,7 @@ export class Editor {
     }
     // Depois de um clique que grava (a transação pode levar segundos num projeto grande), a folga recomeça daqui:
     // o trabalho de fundo não volta no meio do gesto que acabou de terminar.
-    marcarInteracao();
+    marcarPonteiro();
     this.bump(extra);
   }
 

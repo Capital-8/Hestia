@@ -192,13 +192,25 @@ describe('casos limite', () => {
     const v = viabilidadeDoTrecho(makeEnv().store.project, familia as Familia, 'esgoto', dominio?.regras ?? null, 100, { xyz: [0, 0, 2], alvo: null }, { xyz: [0.1, 0, 2], alvo: null }, { a: 0.058, b: 0.058 });
     expect(v.bloqueio).toMatch(/se sobrepõem/);
   });
-  it('declividade diferente de 0: o desnível é intencional e o trecho sai UM tubo inclinado, como antes', () => {
+  it('declividade sem mudar a cota: o desnível é o do caimento e o trecho sai UM tubo inclinado', () => {
     opcoesTubo.declividade = 1;
     const { ctx } = ambiente();
-    trecho(ctx, [0, 0], 0, [3, 0], 2);
+    trecho(ctx, [0, 0], 0, [3, 0], 0);
     expect(porFamilia(ctx, ESGOTO)).toHaveLength(1);
     expect(porFamilia(ctx, 'fam_pvc_esgoto_joelho90')).toHaveLength(0);
     expect(Number(porFamilia(ctx, ESGOTO)[0]?.values?.L)).toBeCloseTo(Math.hypot(3, 0.03) * 1000, 2);
+  });
+  it('declividade com a cota mudada no meio: sobe na prumada e o caimento parte da cota nova, como nos demais sistemas', () => {
+    opcoesTubo.declividade = 1;
+    const { ctx } = ambiente();
+    trecho(ctx, [0, 0], 0, [3, 0], 2);
+    expect(porFamilia(ctx, ESGOTO)).toHaveLength(2);
+    expect(porFamilia(ctx, 'fam_pvc_esgoto_joelho90')).toHaveLength(1);
+    const giros = porFamilia(ctx, ESGOTO).map((c) => c.inclinacao?.[0] ?? 0);
+    // Um trecho em pé e o outro quase deitado, com o caimento de 1 % (ângulo com a vertical = 90° ∓ atan 0,01).
+    expect(giros.filter((i) => Math.abs(Math.sin(i)) < 1e-6)).toHaveLength(1);
+    const deitado = giros.find((i) => Math.abs(Math.sin(i)) > 0.5)!;
+    expect(Math.abs(Math.cos(deitado))).toBeCloseTo(Math.sin(Math.atan(0.01)), 4);
   });
   it('F1 genérica no padrão (subir primeiro) também sobe na vertical e anda na horizontal', () => {
     opcoesTubo.dn = 50;

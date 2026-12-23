@@ -48,6 +48,7 @@ export * from './furnitureTool.ts';
 export * from './tuboTool.ts';
 export * from './dutoTool.ts';
 export * from './eletrodutoTool.ts';
+export { BandejaTool, FAMILIA_BANDEJA, opcoesBandeja } from './bandejaTool.ts';
 export * from './ligarRota.ts';
 export * from './ligarTodas.ts';
 export { LigarTool } from './ligarTool.ts';

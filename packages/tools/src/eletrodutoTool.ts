@@ -225,11 +225,23 @@ export class EletrodutoTool extends TuboTool {
         dns: v.dns,
       };
     }
+    return this.semVolta(this.verificarCorrugado(ctx, a, b), a, b);
+  }
+
+  private verificarCorrugado(ctx: ContextoTraco, a: PontoTubo, b: PontoTubo): Verificacao {
     // Corrugado não deriva (ficha F5): clicar no meio de outro trecho bloqueia com o motivo e a sugestão de caixa.
     const sem = bloqueioDeDerivacao(ctx, null, a, b);
     if (sem) return sem;
     const rota = this.rotaDoPlanejador(ctx, a, b);
     if (rota) return planejarCadeiaFlexivel(this.env.project(), ctx.familia, this.opc.dn, this.env.levelId(), rota);
+    // Cota pedida no meio do traçado: sobe (ou desce) na prumada e segue na horizontal, como nos demais sistemas.
+    if (b.patamar !== undefined) {
+      const canto = this.opc.modoCota === 'andar_primeiro' ? b.xyz : a.xyz;
+      const meio: PontoTubo = { xyz: [canto[0], canto[1], b.patamar], alvo: null };
+      if (Math.abs((this.opc.modoCota === 'andar_primeiro' ? b : a).xyz[2] - b.patamar) > 1e-3) {
+        return planejarCadeiaFlexivel(this.env.project(), ctx.familia, this.opc.dn, this.env.levelId(), [a, meio, b]);
+      }
+    }
     const ptsCurva = pontosParedeCurva(this.env.project(), this.env.levelId(), a, b, true, false, false);
     if (ptsCurva) {
       return planejarCadeiaFlexivel(this.env.project(), ctx.familia, this.opc.dn, this.env.levelId(), ptsCurva);

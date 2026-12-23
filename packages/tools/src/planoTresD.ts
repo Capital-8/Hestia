@@ -80,6 +80,8 @@ export interface ResultadoPonto3D {
 /** Ajustes do traçado 3D (T-traço): eixo escolhido/travado, face ativa e idioma das dicas. */
 export interface OpcoesTraco3D {
   eixoForcado?: Eixo3D | null;
+  /** Cota (m, relativa ao nível) que o usuário mudou no meio do traçado. */
+  cotaPedida?: number;
   face?: Face3D | null;
   lang?: Lang;
   /** Trava vertical (tecla V / botão Vertical): o ponto segue a projeção do raio no eixo Z a partir do início. */
@@ -325,7 +327,6 @@ export function resolvePontoTubo3d(
   ehFim: boolean,
   tol: number,
   bitolaLivre: boolean,
-  declividade: number,
   padraoZ: number,
   opcoes: OpcoesTraco3D = {},
 ): { pt: PontoTubo; porta: LigacaoAberta | null; meio: MeioDeTubo | null; cursor3d: V3; rotuloEixo?: string; rotulo?: string; eixo?: Eixo3D; face?: Face3D } {
@@ -356,8 +357,11 @@ export function resolvePontoTubo3d(
     const dominio = dominioDaFamiliaDeTubo(c.familyId, proj);
     return dominio === null || dominio === ctx.pontas.inicio.dominio;
   };
+  // Cota mudada no meio do traçado: o cursor vale no plano horizontal da cota NOVA (senão o ponto aparece deslocado do mouse).
+  const cotaNova = ehFim && inicioAbs && opcoes.cotaPedida !== undefined && !p.ctrl ? zAbsoluto(proj, nivel, opcoes.cotaPedida) : null;
   const res = pontoDoTresD(env, raio, {
-    ultimoPonto: inicioAbs,
+    ultimoPonto: cotaNova !== null && inicioAbs ? [inicioAbs[0], inicioAbs[1], cotaNova] : inicioAbs,
+    semSuperficies: cotaNova !== null && !opcoes.face,
     travarZ: p.ctrl,
     cotaPadrao: zAbsoluto(proj, nivel, padraoZ),
     toleranciaSnapM: tol,
@@ -454,7 +458,8 @@ export function resolvePontoTubo3d(
       : null;
     const inf = inferirTraco3d({
       projeto: proj,
-      inicio: inicioAbs ?? inicio.xyz,
+      // Cota pedida no meio do traçado: a inferência de eixo corre no plano dela, não no do ponto inicial.
+      inicio: opcoes.cotaPedida !== undefined && inicioAbs ? [inicioAbs[0], inicioAbs[1], zAbsoluto(proj, nivel, opcoes.cotaPedida)] : (inicioAbs ?? inicio.xyz),
       cursor: [rx, ry, wz],
       toleranciaM: Math.max(tol, 0.05),
       forcar: opcoes.eixoForcado ?? null,
@@ -485,9 +490,6 @@ export function resolvePontoTubo3d(
       rotulo = geo.rotulo || undefined;
       eixo = undefined;
     }
-  }
-  if (ehFim && inicio && declividade !== 0 && !p.ctrl && eixo !== 'z') {
-    wz = (inicioAbs?.[2] ?? inicio.xyz[2]) + (declividade / 100) * Math.hypot(rx - inicio.xyz[0], ry - inicio.xyz[1]);
   }
   const finalPt: V3 = [rx, ry, wz];
   return {

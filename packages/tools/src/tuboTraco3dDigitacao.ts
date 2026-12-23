@@ -54,25 +54,26 @@ export interface TextoDoTraco3D {
   travadoZ?: 1 | -1;
 }
 
-export type AlvoDigitado3D = { xyz: [number, number, number] } | { erro: string };
+/** `cota`: a cota foi pedida pelo usuário (altura, `x;y;z` com z, eixo Z), e não vem do cursor nem da declividade. */
+export type AlvoDigitado3D = { xyz: [number, number, number]; cota?: boolean } | { erro: string };
 
 /** Interpreta o texto digitado: `x;y;z` sempre é relativo; sem `;`, vale o campo do Tab. */
 export function resolverDigitacao3d(env: Pick<ToolEnv, 'project' | 'say'>, o: TextoDoTraco3D): AlvoDigitado3D | null {
   const u = unitsOf(env.project());
   const a = o.inicio;
   const relativa = lerCoordenadaRelativa(o.text, u);
-  if (relativa) return { xyz: [a[0] + relativa[0], a[1] + relativa[1], a[2] + relativa[2]] };
+  if (relativa) return { xyz: [a[0] + relativa[0], a[1] + relativa[1], a[2] + relativa[2]], ...(Math.abs(relativa[2]) > 1e-9 ? { cota: true } : {}) };
   if (o.text.includes(';')) return { erro: translate(o.lang, 'tl_3d_relative_invalid') };
 
   if (o.travadoZ !== undefined) {
     if (o.campo === 'angulo') return { erro: translate(o.lang, 'tl_3d_angle_invalid') };
     if (o.campo === 'altura') {
       const delta = parseQuantityText(o.text, u, 'length');
-      return delta === null ? { erro: translate(o.lang, 'tl_3d_height_invalid') } : { xyz: [a[0], a[1], a[2] + o.travadoZ * delta] };
+      return delta === null ? { erro: translate(o.lang, 'tl_3d_height_invalid') } : { xyz: [a[0], a[1], a[2] + o.travadoZ * delta], cota: true };
     }
     const v = lerComprimentoDigitado(env, o.text);
     if (v === null || v <= 0) return null;
-    return { xyz: [a[0], a[1], a[2] + o.travadoZ * v] };
+    return { xyz: [a[0], a[1], a[2] + o.travadoZ * v], cota: true };
   }
 
   if (o.campo === 'angulo') {
@@ -85,7 +86,7 @@ export function resolverDigitacao3d(env: Pick<ToolEnv, 'project' | 'say'>, o: Te
   }
   if (o.campo === 'altura') {
     const z = parseQuantityText(o.text, u, 'length');
-    return z === null ? { erro: translate(o.lang, 'tl_3d_height_invalid') } : { xyz: [o.ref.x, o.ref.y, z] };
+    return z === null ? { erro: translate(o.lang, 'tl_3d_height_invalid') } : { xyz: [o.ref.x, o.ref.y, z], cota: true };
   }
 
   const v = lerComprimentoDigitado(env, o.text);

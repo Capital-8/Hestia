@@ -1,4 +1,4 @@
-import { avaliarDerivacao, chaveComprimentoDaFamilia, comprimentoDoSegmento, familiasDeReducaoEspeciais, posicionarConexao, trechoDeTubo, type ConexaoEncontro, type PontoSegmento, type PosicaoConexao, type RegrasConexao, type TrechoEncontro } from '@hestia/engine';
+import { curvasVerticaisDe, rolagensDeSecao, avaliarDerivacao, chaveComprimentoDaFamilia, comprimentoDoSegmento, familiasDeReducaoEspeciais, posicionarConexao, trechoDeTubo, type ConexaoEncontro, type PontoSegmento, type PosicaoConexao, type RegrasConexao, type TrechoEncontro } from '@hestia/engine';
 import { familiaDaBiblioteca, isComponent, newId, type Id } from '@hestia/model';
 import { extremosDoTubo, tuboSob, type PontoTubo } from './tuboGeometria.ts';
 import type { ContextoTraco } from './tuboApoio.ts';
@@ -56,7 +56,7 @@ export function derivarNoMeio(env: ToolEnv, ctx: ContextoTraco, id: Id, minha: s
   }
   const idT2 = newId('cm');
   const familiaExistente = env.project().componentFamilies?.[t.familyId] ?? ctx.familia;
-  const segundo = trechoDeTubo(pt.xyz, ext.b, familiaExistente, ext.dn, { id: idT2, levelId: t.levelId });
+  const segundo = trechoDeTubo(pt.xyz, ext.b, familiaExistente, ext.dn, { id: idT2, levelId: t.levelId, giroAtual: t.inclinacao?.[1] });
   if (!segundo) return;
   const chaveComp = chaveComprimentoDaFamilia(familiaExistente.id);
   const primeiroL = comprimentoDoSegmento(ext.a, pt.xyz) * 1000;
@@ -102,7 +102,7 @@ export function aparar(env: ToolEnv, id: Id, ponta: 'a' | 'b', recuo: number, av
   const novo: PontoSegmento = [de[0] + (para[0] - de[0]) * k, de[1] + (para[1] - de[1]) * k, de[2] + (para[2] - de[2]) * k];
   const a = ponta === 'a' ? novo : ext.a;
   const b = ponta === 'a' ? ext.b : novo;
-  const t = trechoDeTubo(a, b, { id: c.familyId }, ext.dn, { id, levelId: c.levelId });
+  const t = trechoDeTubo(a, b, { id: c.familyId }, ext.dn, { id, levelId: c.levelId, giroAtual: c.inclinacao?.[1] });
   if (!t) return;
   env.exec({ type: 'updateComponent', id, patch: { x: t.x, y: t.y, z: t.z, rotation: t.rotation, inclinacao: t.inclinacao, values: { ...c.values, [chaveComp]: (total - recuo) * 1000 } } });
 }
@@ -126,10 +126,19 @@ export function garantirFamilias(env: ToolEnv, ctx: ContextoTraco, regras: Regra
   // A família do TUBO do tipo (`regras.tubo`) não entra por aqui: quem desenha já traz a dele (`ctx.familia.id`) e acrescentar
   // outro tubo ao projeto mudaria a família padrão de quem desenha sem escolher uma (o teste com tubo de fixture, por exemplo).
   const pecas = regras ? [...Object.entries(regras).filter(([chave]) => chave !== 'tubo').map(([, id]) => id), ...familiasDeReducaoEspeciais(regras.tubo)] : [];
-  const ids = new Set<string>([ctx.familia.id, ...pecas]);
+  const ids = new Set<string>([ctx.familia.id, ...pecas, ...(regras ? curvasVerticaisDe([regras.curva90, regras.curva45]) : [])]);
   for (const id of ids) {
     if (env.project().componentFamilies?.[id] !== undefined) continue;
     const f = familiaDaBiblioteca(id);
     if (f) env.exec({ type: 'upsertFamily', family: structuredClone(f) });
+  }
+}
+
+/** Acerta o giro dos trechos em pé de calha, leito e duto retangular ligados aos de planta (inclusive os que já existiam). */
+export function acertarRolagem(env: ToolEnv): void {
+  const projeto = env.project();
+  for (const [id, giro] of rolagensDeSecao(Object.values(projeto.elements)).giros) {
+    const c = projeto.elements[id];
+    if (isComponent(c)) env.exec({ type: 'updateComponent', id, patch: { inclinacao: [c.inclinacao?.[0] ?? 0, giro] } });
   }
 }

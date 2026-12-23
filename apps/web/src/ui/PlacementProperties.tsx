@@ -17,12 +17,13 @@ import { RampLevelsFields, rampLevelsValue } from './RampLevelsFields.tsx';
 import { abrirCaixaDeTexto } from './dialogs/TextDialog.tsx';
 import { stairRunFields, stairShapeOptions } from './stairRunFields.ts';
 import { TuboProperties } from './TuboProperties.tsx';
+import { BandejaProperties } from './BandejaProperties.tsx';
 import { PecaLinhaProperties } from './PecaLinhaProperties.tsx';
 import { GradeAmbienteProperties } from './GradeAmbienteProperties.tsx';
 import { ProfundidadeVistaCampo } from './ProfundidadeVistaCampo.tsx';
 import { avisoLimiteInclinacao, grauDeRad, radDeGrau, TILT_MAX_RAD } from '../editor/wallTiltActions.ts';
 
-const PLACE_TOOLS = new Set<ToolId>(['wall', 'door', 'window', 'floor', 'slab', 'slope', 'ceiling', 'roof', 'roofextrusion', 'stair', 'stairrun', 'ramp', 'railing', 'brise', 'room', 'roomsep', 'dimension', 'text', 'spotElevation', 'spotCoordinate', 'revisionCloud', 'northArrow', 'tag', 'detailLine', 'section', 'column', 'beam', 'footing', 'pile', 'tubo', 'duto', 'eletroduto', 'pecaLinha', 'gradeAmbiente']);
+const PLACE_TOOLS = new Set<ToolId>(['wall', 'door', 'window', 'floor', 'slab', 'slope', 'ceiling', 'roof', 'roofextrusion', 'stair', 'stairrun', 'ramp', 'railing', 'brise', 'room', 'roomsep', 'dimension', 'text', 'spotElevation', 'spotCoordinate', 'revisionCloud', 'northArrow', 'tag', 'detailLine', 'section', 'column', 'beam', 'footing', 'pile', 'tubo', 'duto', 'eletroduto', 'bandeja', 'pecaLinha', 'gradeAmbiente']);
 
 /** Linha de localização da parede: mesma lista de `LOCATION_LABEL`, traduzida pelo dicionário. */
 const LOCATION_KEY: Record<LocationLine, keyof Dict> = {
@@ -75,6 +76,7 @@ export function PlacementProperties({ tool }: { tool: ToolId }): ReactElement {
       {tool === 'tubo' && <TuboProperties />}
       {tool === 'duto' && <TuboProperties duto />}
       {tool === 'eletroduto' && <TuboProperties eletrico />}
+      {tool === 'bandeja' && <BandejaProperties />}
       {tool === 'pecaLinha' && <PecaLinhaProperties />}
       {tool === 'gradeAmbiente' && <GradeAmbienteProperties />}
       {(tool === 'tubo' || tool === 'duto' || tool === 'eletroduto' || tool === 'ligar' || tool === 'pecaLinha' || tool === 'component') && <ProfundidadeVistaCampo />}

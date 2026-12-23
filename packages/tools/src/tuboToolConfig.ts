@@ -1,5 +1,6 @@
 import { idTuboDoProjeto } from '@hestia/engine';
-import type { Id, Project } from '@hestia/model';
+import { familiaDaBiblioteca, type Id, type Project } from '@hestia/model';
+import { ehFamiliaDeTrechoDeTubo } from './tuboApoio.ts';
 import type { ModoCota } from './tuboPrumada.ts';
 
 /** Família de tubo de reserva: usada quando o projeto não tem o tubo real de nenhum domínio (`CONEXOES_POR_DOMINIO`, ficha F1). */
@@ -50,6 +51,11 @@ export const CONFIG_TUBO: ConfigTraco = {
   nome: 'Tubo',
   hint: 'Tubo: clique o ponto inicial e o final (Shift trava no eixo; digite o comprimento e Enter). Esc encerra a cadeia.',
   opcoes: opcoesTubo,
-  familiaInicial: (fams, escolhida) => escolhida ?? idTuboDoProjeto(fams) ?? (fams?.[FAMILIA_TUBO_PADRAO] ? FAMILIA_TUBO_PADRAO : FAMILIA_TUBO_BIBLIOTECA),
+  familiaInicial: (fams, escolhida) => {
+    // A escolha da ferramenta Componente (um móvel, um aparelho) fica nas opções: só vale aqui se for um trecho de tubo.
+    const f = escolhida === undefined ? undefined : (fams?.[escolhida] ?? familiaDaBiblioteca(escolhida));
+    if (escolhida !== undefined && (!f || ehFamiliaDeTrechoDeTubo(f))) return escolhida;
+    return idTuboDoProjeto(fams) ?? (fams?.[FAMILIA_TUBO_PADRAO] ? FAMILIA_TUBO_PADRAO : FAMILIA_TUBO_BIBLIOTECA);
+  },
   luvaEmLinha: true,
 };

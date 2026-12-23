@@ -1,6 +1,7 @@
 import type { Familia } from '../tipos.ts';
 import { comprimento } from './novosApoio.ts';
 import { corpoHvac, familiaHvac, ligacaoAr, ligacaoArRedonda, parametroEspessura, retanguloPlanta } from './hvacApoio.ts';
+import { FAMILIA_DUTO_CURVA_RETANGULAR } from './hvacDutos.ts';
 
 /*
  * Conexões de duto retangular (ficha 031): tê e redução, no padrão dos dutos de ar vizinhos (seção L × A, eixo dos trechos
@@ -185,3 +186,27 @@ export const DUTOS_CONEXOES_031: Familia[] = [
   FAMILIA_DUTO_LUVA_REDONDA,
   FAMILIA_DUTO_LUVA_RETANGULAR,
 ];
+
+/**
+ * Curva VERTICAL de duto retangular (90° ou 45°): a altura A fica no raio e a largura L na normal do plano, para a seção não
+ * girar entre o trecho horizontal e o vertical.
+ */
+export function curvaVerticalDeDuto(base: Familia): Familia {
+  return {
+    ...base,
+    id: `${base.id}_vert`,
+    nome: base.nome.replace('Curva de duto', 'Curva vertical de duto'),
+    descricao: `Curva vertical: a altura A acompanha o raio e a largura L fica na normal do plano. ${base.descricao}`,
+    corpos: (base.corpos ?? []).map((c) =>
+      c.forma.tipo === 'revolucao'
+        ? { ...c, forma: { ...c.forma, perfil: { tipo: 'retanguloOco' as const, largura: 'A', altura: 'L', espessura: 'e' }, afastamento: 'P - A / 2' }, quadro: { ...c.quadro, origem: ['0', '0', 'L / 2'] as [string, string, string] } }
+        : c,
+    ),
+    ligacoes: (base.ligacoes ?? []).map((l) => ({ ...l, posicao: [l.posicao[0], l.posicao[1], 'L / 2'] as typeof l.posicao })),
+    verificacoes: [{ id: 'raioMinimo', severidade: 'erro', condicao: 'P < A / 2', mensagem: 'Raio do eixo (P) menor que a meia altura (A / 2): a curva cruzaria o eixo.' }],
+    simbolos: [],
+  };
+}
+
+/** Curvas verticais do duto retangular (registradas na biblioteca; fora das listas do cadastro). */
+export const DUTOS_CURVAS_VERTICAIS: Familia[] = [FAMILIA_DUTO_CURVA_RETANGULAR, FAMILIA_DUTO_CURVA45_RETANGULAR].map(curvaVerticalDeDuto);

@@ -3,9 +3,9 @@ import { LevelResolveCache, type ResolvedLevel } from '@hestia/engine';
 import { projetoComPavimentos } from '@hestia/engine/src/worker/fixturePavimentos.ts';
 import type { Id, Project } from '@hestia/model';
 import type { Scene3DOptions } from '@hestia/render';
-import { FOLGA_GESTO_MS, definirPreviaFerramenta, interacaoAtiva, previaFerramentaAtiva, quandoLivre, reiniciarInteracaoParaTeste } from '../editor/interacaoAtiva.ts';
+import { FOLGA_GESTO_MS, definirPreviaFerramenta, interacaoAtiva, marcarInteracao, marcarPonteiro, ocupadoComFerramenta, previaFerramentaAtiva, quandoLivre, quandoParado, reiniciarInteracaoParaTeste } from '../editor/interacaoAtiva.ts';
 import { criarMontagemVista3d } from './montagemVista3d.ts';
-import { Montagem3dProgressiva, type CenaMontagem, type FonteNiveis, type FonteWorker } from './montagem3dProgressiva.ts';
+import { Montagem3dProgressiva, type CenaMontagem, type FonteNiveis } from './montagem3dProgressiva.ts';
 import { criarAgendaPreparo3d } from './preparo3dOcioso.ts';
 
 const OPT: Scene3DOptions = { edges: false, shadows: false, dark: false };
@@ -44,31 +44,9 @@ function fonteContada(): FonteNiveis & { calculados: Id[] } {
   };
 }
 
-/** Worker simulado que guarda pedidos até o teste entregar. */
-class WorkerFalso implements FonteWorker {
-  private emCurso = new Map<Id, { resolver: (n: ResolvedLevel) => void; rejeitar: (e: unknown) => void }>();
-  iniciar(): void {}
-  pedir(id: Id): Promise<ResolvedLevel> {
-    return new Promise((resolver, rejeitar) => this.emCurso.set(id, { resolver, rejeitar }));
-  }
-  entregar(id: Id): void {
-    const p = this.emCurso.get(id);
-    if (!p) return;
-    this.emCurso.delete(id);
-    p.resolver(nivelFalso(id));
-  }
-  cancelar(): void {
-    for (const p of this.emCurso.values()) p.rejeitar(new Error('cancelado'));
-    this.emCurso.clear();
-  }
-  encerrar(): void {
-    this.cancelar();
-  }
-}
-
 const assentar = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 
-describe('prévia de ferramenta adia o preparo em segundo plano', () => {
+describe('ferramenta ativa adia só o preparo opcional; o que o usuário grava aparece sem encerrar (regressão do Esc)', () => {
   let t = 0;
   beforeEach(() => {
     t = 1000;
@@ -79,76 +57,67 @@ describe('prévia de ferramenta adia o preparo em segundo plano', () => {
     vi.useRealTimers();
   });
 
-  it('enquanto a prévia está ativa, interacaoAtiva/quandoLivre esperam, mesmo sem eventos; ao encerrar, respeita a folga', () => {
-    expect(previaFerramentaAtiva()).toBe(false);
-    expect(interacaoAtiva()).toBe(false);
+  it('com a ferramenta ativa e o usuário parado não há gesto: só `ocupadoComFerramenta` continua verdadeiro', () => {
     definirPreviaFerramenta(true);
+    t += 5000;
     expect(previaFerramentaAtiva()).toBe(true);
-    expect(interacaoAtiva()).toBe(true);
-    t += 5000; // parado na prévia: continua ativa, não é só a folga do último evento
-    expect(interacaoAtiva()).toBe(true);
-
-    const acao = vi.fn();
-    const esperas: Array<() => void> = [];
-    quandoLivre(acao, (_ms, f) => esperas.push(f));
-    expect(acao).not.toHaveBeenCalled();
-    esperas.shift()!(); // ainda em prévia: tenta de novo, não executa
-    expect(acao).not.toHaveBeenCalled();
-    expect(esperas).toHaveLength(1);
-
-    definirPreviaFerramenta(false);
-    expect(previaFerramentaAtiva()).toBe(false);
-    t += FOLGA_GESTO_MS - 1;
-    esperas.shift()!();
-    expect(acao).not.toHaveBeenCalled(); // ainda dentro da folga
-    t += 2;
-    esperas.shift()!();
-    expect(acao).toHaveBeenCalledTimes(1);
-  });
-
-  it('duas respostas do worker durante a prévia não atualizam a cena até a prévia terminar; depois a montagem conclui', async () => {
-    const ids = ['a', 'b', 'c'];
-    const cena = new CenaContada();
-    const worker = new WorkerFalso();
-    const f = fila();
-    const esperas: Array<() => void> = [];
-    let atualizacoes = 0;
-    const m = new Montagem3dProgressiva({
-      cena,
-      fonte: fonteContada(),
-      worker,
-      aoAtualizar: () => atualizacoes++,
-      aoConcluir: () => undefined,
-      agendar: f.agendar,
-      quandoLivre: (acao) => quandoLivre(acao, (_ms, cb) => esperas.push(cb)),
-    });
-    m.iniciar(projetoDeIds(ids), OPT, 'a');
-    expect(cena.atualizacoes).toEqual([['a']]); // primeira fatia síncrona (visível)
-    const antes = cena.atualizacoes.length;
-
-    definirPreviaFerramenta(true);
-    worker.entregar('b');
-    worker.entregar('c');
-    await assentar();
-    // Mesmo com as duas respostas prontas, nada de `ModelScene.update` durante a prévia.
-    for (let i = 0; i < 20; i++) {
-      f.rodar();
-      // Cada tentativa de `quandoLivre` durante a prévia re-agenda uma espera; roda só as que já existiam.
-      for (const cb of esperas.splice(0)) cb();
-      expect(cena.atualizacoes).toHaveLength(antes);
-      expect(atualizacoes).toBe(cena.atualizacoes.length);
-    }
-    expect(m.montados).toBe(1);
-
+    expect(interacaoAtiva()).toBe(false);
+    expect(ocupadoComFerramenta()).toBe(true);
     definirPreviaFerramenta(false);
     t += FOLGA_GESTO_MS + 1;
-    for (let i = 0; i < 20 && (esperas.length > 0 || f.tamanho() > 0); i++) {
-      for (const cb of esperas.splice(0)) cb();
+    expect(ocupadoComFerramenta()).toBe(false);
+  });
+
+  it('o cursor em movimento adia o trabalho secundário (`quandoParado`), não a remontagem (`quandoLivre`)', () => {
+    marcarPonteiro();
+    const livre = vi.fn();
+    const parado = vi.fn();
+    const esperas: Array<() => void> = [];
+    quandoLivre(livre, (_ms, f) => esperas.push(f));
+    quandoParado(parado, (_ms, f) => esperas.push(f));
+    expect(livre).toHaveBeenCalledTimes(1);
+    expect(parado).not.toHaveBeenCalled();
+    t += FOLGA_GESTO_MS + 1;
+    esperas.shift()!();
+    expect(parado).toHaveBeenCalledTimes(1);
+  });
+
+  for (const ferramenta of ['wall', 'beam', 'column', 'footing', 'floor', 'slab', 'roof', 'stair', 'ramp', 'guardaCorpo', 'roomSeparator', 'door', 'window', 'component', 'tubo', 'duto', 'eletroduto', 'bandeja', 'pecaLinha', 'ligar']) {
+    it(`${ferramenta}: elemento confirmado entra na cena com a ferramenta ainda ativa`, async () => {
+      const ids = ['a'];
+      const cena = new CenaContada();
+      const f = fila();
+      const m = new Montagem3dProgressiva({ cena, fonte: fonteContada(), aoAtualizar: () => undefined, aoConcluir: () => undefined, agendar: f.agendar, adiarRevalidacao: true });
+      const antes = projetoDeIds(ids);
+      m.iniciar(antes, OPT, 'a');
       f.rodar();
-    }
-    // As respostas que chegaram durante a prévia entram depois e a montagem chega a todos os níveis, sem travar.
-    expect(cena.atualizacoes.at(-1)).toEqual(ids);
-    expect(m.montados).toBe(ids.length);
+      definirPreviaFerramenta(true);
+      marcarPonteiro(); // o clique que confirma
+      const depois = { ...antes, elements: { [ferramenta]: { id: ferramenta, kind: ferramenta, levelId: 'a' } } } as unknown as Project;
+      const feitas = cena.atualizacoes.length;
+      m.atualizar(depois, OPT, 'a');
+      f.rodar();
+      await assentar();
+      expect(cena.atualizacoes.length).toBeGreaterThan(feitas);
+    });
+  }
+
+  it('gesto de câmera continua adiando a remontagem até soltar', () => {
+    const cena = new CenaContada();
+    const f = fila();
+    const esperas: Array<() => void> = [];
+    const m = new Montagem3dProgressiva({ cena, fonte: fonteContada(), aoAtualizar: () => undefined, aoConcluir: () => undefined, agendar: f.agendar, adiarRevalidacao: true, quandoLivre: (acao) => quandoLivre(acao, (_ms, cb) => esperas.push(cb)) });
+    const antes = projetoDeIds(['a']);
+    m.iniciar(antes, OPT, 'a');
+    const feitas = cena.atualizacoes.length;
+    marcarInteracao();
+    m.atualizar({ ...antes, elements: { x: { id: 'x', kind: 'wall', levelId: 'a' } } } as unknown as Project, OPT, 'a');
+    f.rodar();
+    expect(cena.atualizacoes).toHaveLength(feitas);
+    t += FOLGA_GESTO_MS + 1;
+    for (const cb of esperas.splice(0)) cb();
+    f.rodar();
+    expect(cena.atualizacoes.length).toBeGreaterThan(feitas);
   });
 
   it('a agenda de preparo 3D espera a prévia terminar e tenta de novo (não inicia durante a prévia)', () => {
@@ -177,7 +146,7 @@ describe('prévia de ferramenta adia o preparo em segundo plano', () => {
     agenda.cancelar();
   });
 
-  it('a preparação da seleção 3D (BVH) não roda fatias durante a prévia e volta ao terminar', () => {
+  it('a preparação da seleção 3D (BVH) espera o cursor parar, sem exigir o fim da ferramenta', () => {
     vi.useFakeTimers();
     const p = projetoComPavimentos(1);
     const id = p.levels[0]!.id;
@@ -194,14 +163,11 @@ describe('prévia de ferramenta adia o preparo em segundo plano', () => {
       () => nivel,
     );
     definirPreviaFerramenta(true);
+    marcarPonteiro();
     m.iniciar(p, OPT, id);
     // A primeira fatia (visível) é síncrona e conclui; o preparo da seleção fica agendado.
     vi.advanceTimersByTime(0);
     expect(preparos).not.toHaveBeenCalled();
-    t += 1000;
-    vi.advanceTimersByTime(500); // continua ocupado pela prévia: nada de BVH
-    expect(preparos).not.toHaveBeenCalled();
-    definirPreviaFerramenta(false);
     t += FOLGA_GESTO_MS + 1;
     vi.advanceTimersByTime(200);
     expect(preparos).toHaveBeenCalledTimes(1);

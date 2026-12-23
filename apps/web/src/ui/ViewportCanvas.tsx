@@ -64,7 +64,7 @@ import { clicarNaFiacao3d, sincronizarDestaqueFiacao3d } from '../editor/destaqu
 import { useContaGotas3d } from './materiais/contaGotas3dStore.ts';
 import { abrirMenuDeContexto, viewDoMenu } from './useCanvasContextMenu.ts';
 import { useDark } from './useDark.ts';
-import { encerrarGesto, iniciarGesto, interacaoAtiva, marcarInteracao, msAteLiberar } from '../editor/interacaoAtiva.ts';
+import { emMovimento, encerrarGesto, iniciarGesto, marcarInteracao, marcarPonteiro, msAteParar, ocupadoComFerramenta } from '../editor/interacaoAtiva.ts';
 import { agendarPadrao, criarMontagemVista3d, type Montagem3dProgressiva } from './montagem3dProgressiva.ts';
 import { QuadroPlanta } from './quadroPlanta.ts';
 import { medirQuadro, useContarCommitPerf, usePerfDaUrl } from '../debug/perf/index.ts';
@@ -582,7 +582,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         return podePreaquecer3d(st.seen3d, st.view, Object.keys(editor.project.elements).length);
       },
       // Prévia viva (mover/girar/copiar/desenhar) ou gesto recente: o preparo 3D espera e tenta de novo depois.
-      ocupado: () => interacaoAtiva(),
+      ocupado: () => ocupadoComFerramenta(),
       iniciar: () => { iniciarPreparo3d(); },
     });
     const cancelarAssinatura = editor.store.subscribe(() => agenda.pedir());
@@ -794,13 +794,13 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       if (pendente) aplicarCameraNaOrbita(m.orbit, pendente);
       m.orbit.setAspect(w, h);
       // Sombra suja (edição) e gesto de câmera ativo: o mapa novo espera o fim do gesto; a órbita desenha com o anterior.
-      const adiarSombra = view3dOf(pEstilo).shadows && interacaoAtiva();
+      const adiarSombra = view3dOf(pEstilo).shadows && emMovimento();
       m.sombra.aplicar(g.gpu.renderer, adiarSombra);
       if (adiarSombra && m.sombra.sujo && sombraAdiada.current === null) {
         sombraAdiada.current = setTimeout(() => {
           sombraAdiada.current = null;
           useUi.setState((x) => ({ previewTick: x.previewTick + 1 }));
-        }, msAteLiberar() + 20);
+        }, msAteParar() + 20);
       }
       const alvoGizmo = !st.pastePreview && st.selection.length === 1 ? alvoComponente3D(p, st.selection[0]!) : null;
       gizmoComp.current?.atualizar(alvoGizmo, m.orbit.camera.position, sincronizarModoGizmo(alvoGizmo?.id ?? null));
@@ -1861,7 +1861,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
 
   const onMove = (e: RPointerEvent): void => {
     if (!isActiveRef.current) return;
-    marcarInteracao();
+    marcarPonteiro();
     const s = local(e);
     if (pointers.current.has(e.pointerId)) pointers.current.set(e.pointerId, s);
     if (rightPress.current) { if (Math.hypot(s.x - rightPress.current.start.x, s.y - rightPress.current.start.y) > 4) rightPress.current.moved = true; return; }

@@ -1,4 +1,4 @@
-import { avaliarDerivacao, avaliarEncontro, dominioDaFamiliaDeTubo, familiasDeReducaoEspeciais, planejarCaminhoEmbutido, posicionarConexao, tipoDaFamiliaDeTubo, trechoDeTubo, trechoMinimoDe, type PontoSegmento, type RegrasConexao } from '@hestia/engine';
+import { avaliarDerivacao, avaliarEncontro, curvasVerticaisDe, rolagensDeSecao, dominioDaFamiliaDeTubo, familiasDeReducaoEspeciais, planejarCaminhoEmbutido, posicionarConexao, tipoDaFamiliaDeTubo, trechoDeTubo, trechoMinimoDe, type PontoSegmento, type RegrasConexao } from '@hestia/engine';
 import { familiaDaBiblioteca, newId, type Component, type Familia, type Project } from '@hestia/model';
 import type { ContextoTraco } from './tuboApoio.ts';
 import { extremosDoTubo, tuboSob, type PontoTubo } from './tuboGeometria.ts';
@@ -8,6 +8,8 @@ import { planejarPrumada, recuosDoJoelho, type ModoCota, type PlanoPrumada } fro
 import { sugestaoDeBloqueio } from './tuboBloqueio.ts';
 import { diametroExterno, viabilidadeDoTrecho } from './tuboViabilidade.ts';
 import { desvioEntrePontas } from './tuboDesvio.ts';
+import { caminhoDePortaHorizontal, caminhoDePortaVertical } from './tuboPortaVertical.ts';
+import { virarForaDaSubida } from './tuboViradaDeSecao.ts';
 import { emendarCadeia, recuosDaEmenda } from './tuboBarras.ts';
 import { dxMaximoDaReducao, trechosComExcentrica, type TrechoDeslocado } from './tuboExcentrica.ts';
 import type { Lang } from './i18n.ts';
@@ -125,13 +127,13 @@ export function planoSemDerivacao(e: EntradaRota, a: PontoTubo, b: PontoTubo, av
   if ((saida || dirB || obliquo) && (e.respeitaEntradas || obliquo) && e.declividade === 0 && e.modo !== 'diagonal') {
     avisos.push('Sem caminho em 90° que respeite a direção das entradas: o trecho foi ligado direto e a rede pode acusar ligação incompatível.');
   }
-  return planejarPrumada(a.xyz, b.xyz, e.modo, e.declividade, e.ctx.familia.id, e.regras);
+  return planejarPrumada(a.xyz, b.xyz, e.modo, e.declividade, e.ctx.familia.id, e.regras, b.patamar);
 }
 
 /** Famílias do projeto mais as da biblioteca que as regras citam (a conta de recuo vale antes de a conexão estar gravada). */
 export function familiasDasRegras(p: Project, regras: RegrasConexao): Record<string, Familia> {
   const fams: Record<string, Familia> = {};
-  for (const id of [...Object.values(regras), ...familiasDeReducaoEspeciais(regras.tubo)]) {
+  for (const id of [...Object.values(regras), ...curvasVerticaisDe([regras.curva90, regras.curva45]), ...familiasDeReducaoEspeciais(regras.tubo)]) {
     const f = id !== '' ? (p.componentFamilies?.[id] ?? familiaDaBiblioteca(id)) : undefined;
     if (f) fams[id] = f;
   }
@@ -189,7 +191,7 @@ function pecaFaltando(e: EntradaRota, plano: PlanoCadeia, fams: Record<string, F
  */
 export function conferirCadeia(e: EntradaRota, plano0: PlanoCadeia, avisos: string[], exigirPecas: boolean): Verificacao {
   // Ficha F6b: o trecho maior que a barra do tipo ganha os pontos de emenda; sem emenda possível, bloqueia com motivo e sugestão.
-  const emendado = emendarCadeia(e, plano0);
+  const emendado = emendarCadeia(e, virarForaDaSubida(e, plano0, avisos));
   if ('motivo' in emendado) return { bloqueio: emendado, pts: plano0.pts, cadeia: [], dns: plano0.dns };
   const plano = emendado.plano;
   avisos.push(...emendado.avisos);
@@ -204,6 +206,15 @@ export function conferirCadeia(e: EntradaRota, plano0: PlanoCadeia, avisos: stri
   const valoresDuto = e.ctx.secaoDuto ? { valores: { L: e.ctx.secaoDuto.L, A: e.ctx.secaoDuto.A } } : {};
   const cadeia = trechos.map((t, k) => trechoDeTubo(t.de.xyz, t.para.xyz, e.ctx.familia, dns[k] as number, { id: newId('cm'), levelId: e.levelId, ...valoresDuto }));
   if (cadeia.some((c) => !c)) return { bloqueio: null, pts, cadeia, dns, trechos };
+  // Calha, leito e duto retangular: os trechos em pé acompanham o lado de cima dos de planta; se dois vizinhos pedem lados
+  // diferentes (virar para o lado no topo ou no pé de uma subida), não existe peça.
+  const novos = cadeia as Component[];
+  const rolagem = rolagensDeSecao([...Object.values(e.projeto.elements), ...novos]);
+  if (novos.some((c) => rolagem.torcidos.has(c.id))) return { bloqueio: { motivo: 'A seção teria de torcer: calha, leito e duto retangular não viram para o lado numa subida ou descida.', sugestao: 'Sugestão: faça a curva em planta antes de subir ou descer (ou siga na mesma direção).', naFala: true }, pts, cadeia, dns, trechos };
+  for (const c of novos) {
+    const giro = rolagem.giros.get(c.id);
+    if (giro !== undefined) c.inclinacao = [c.inclinacao?.[0] ?? 0, giro];
+  }
   if (exigirPecas && e.regras) {
     const falta = pecaFaltando(e, plano, familiasDasRegras(e.projeto, e.regras));
     if (falta) return { bloqueio: falta, pts, cadeia, dns, trechos };
@@ -338,8 +349,9 @@ function verificarComDerivacao(e: EntradaRota, a: PontoTubo, b: PontoTubo, aviso
   const sobB = b.derivacao ? tuboSob(e.projeto, fam, b.xyz, 1e-6, 1e-6) : null;
   const fams = familiasDasRegras(e.projeto, regras);
   const planos: Array<{ plano: PlanoCadeia; reta: boolean }> = [];
-  const reta = planejarPrumada(a.xyz, b.xyz, e.modo, e.declividade, fam, e.regras);
-  if (reta.bloqueio === null && reta.intermediarios.length === 0) planos.push({ plano: { pts: [a, b], dns: [e.dn] }, reta: true });
+  const reta = planejarPrumada(a.xyz, b.xyz, e.modo, e.declividade, fam, e.regras, b.patamar);
+  const pts = [a, ...(reta.intermediarios ?? []).map((q): PontoTubo => ({ xyz: [q[0], q[1], q[2]], alvo: null })), b];
+  if (reta.bloqueio === null && (pts.length === 2 || (e.declividade !== 0 && b.patamar !== undefined))) planos.push({ plano: { pts, dns: pts.slice(1).map(() => e.dn) }, reta: true });
   if (e.declividade === 0) planos.push(...rotasEmEixos(e, a, b, sobA, sobB).map((plano) => ({ plano, reta: false })));
   let erroReta: Verificacao | null = null;
   let erroRota: Verificacao | null = null;
@@ -395,6 +407,9 @@ export function verificarTraco(e: EntradaRota, a0: PontoTubo, b0: PontoTubo, avi
   const { a, b } = nivelarPontas(e, a0, b0);
   const impossivel = bloqueioDeDerivacao(e.ctx, e.regras, a, b);
   if (impossivel) return impossivel;
+  const entradaDaBoca = { projeto: e.projeto, familia: e.ctx.familia, regras: e.regras, dn: e.dn, declividade: e.declividade };
+  const boca = e.respeitaEntradas ? null : (caminhoDePortaVertical(entradaDaBoca, a, b) ?? caminhoDePortaHorizontal(entradaDaBoca, a, b));
+  if (boca) return conferirCadeia(e, { pts: boca, dns: boca.slice(1).map(() => e.dn) }, avisos, true);
   // Ficha F6b: duas pontas de tubo de eixos paralelos e deslocados se ligam por um desvio com duas curvas.
   const desvio = desvioEntrePontas(e, a, b);
   if (desvio && 'motivo' in desvio) return { bloqueio: desvio, pts: [a, b], cadeia: [] };
