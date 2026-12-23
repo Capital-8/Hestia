@@ -5,7 +5,7 @@ import { ofertarMudancaDeDisciplina } from './ofertaDisciplina.ts';
 import { useSyncExternalStore } from 'react';
 import { CorteProvisorio } from './sectionLevelOptimistic.ts';
 import type { Vec2 } from '@hestia/geom';
-import { aoMudarKernelPendente, kernelPendente, cotasAutomaticas, cotasAutomaticasSubstituidas, cotasSecaoAutomaticasSubstituidas, cotasVerticaisSecao, KernelPendente, LevelResolveCache, resolveRooms, servicoTerreno, subelementosDaCortina, temTerreno, type AutoCotaOptions, type AutoCotaSecaoOptions, type ResolvedLevel, type SectionResult } from '@hestia/engine';
+import { aoMudarKernelPendente, kernelPendente, cotasAutomaticas, cotasAutomaticasSubstituidas, cotasSecaoAutomaticasSubstituidas, cotasVerticaisSecao, KernelPendente, LevelResolveCache, limparCacheCorteCorpos, limparCacheCsgCorpos, resolveRooms, servicoTerreno, subelementosDaCortina, temTerreno, type AutoCotaOptions, type AutoCotaSecaoOptions, type ResolvedLevel, type SectionResult } from '@hestia/engine';
 import {
   ProjectStore,
   copyLinkOf, syncWholeLinkCommand,
@@ -58,7 +58,8 @@ import { t, toolLabel, useI18n } from './i18n.ts';
 import { pedirConfirmacaoHostedLoss } from './hostedLossPrompt.ts';
 import { pedirConfirmacaoDegrauTelhado } from './roofStepPrompt.ts';
 import { pedirAlerta } from './alertaPrompt.ts';
-import { caixaDaSecaoHorizontalPilar, fitBox, levelFrameBox, linhasDoTerrenoNoCorte, panBy, referenceAt, roomTagLines, sectionBox, sectionItems, tagBoxModel, underlayIdOf, effectiveGridStep, zoomAt, type Viewport } from '@hestia/render';
+import { caixaDaSecaoHorizontalPilar, fitBox, levelFrameBox, limparCacheComponentes, linhasDoTerrenoNoCorte, panBy, referenceAt, roomTagLines, sectionBox, sectionItems, tagBoxModel, underlayIdOf, effectiveGridStep, zoomAt, type Viewport } from '@hestia/render';
+import { encerrarVista3dWorker, limparCacheVista3dWorker } from '../ui/sheet/vista3dWorker.ts';
 import { viewKeyOf, type ViewKeyFields } from './viewKey.ts';
 import { normalizaPlanViewId, planKey, planViewIdDe, viewKey as identityKey } from './viewIdentity.ts';
 import { opcoesDeEncaixeAtuais } from './encaixeComponente.ts';
@@ -1757,7 +1758,12 @@ export class Editor {
     else void abrirComCache(this.portasAbertura, p);
     this.viewports.clear();
     this.sectionCache.clear(); this.sectionPending.clear(); this.sectionToFrame.clear(); this.sectionClient?.cancelarTodos();
+    encerrarVista3dWorker();
+    limparCacheVista3dWorker();
     encerrarClientesAvisos();
+    limparCacheComponentes();
+    limparCacheCorteCorpos();
+    limparCacheCsgCorpos();
     // Abas de vista são da sessão: projeto novo começa só com o nível ativo, sem herdar abas do anterior.
     // Carregar um projeto entra no editor (vale para a tela inicial, o gancho de depuração e os roteiros).
     useUi.setState({ tela: 'editor', selection: [], levelId: p.levels[0]?.id ?? 'lv_0', view: 'plan', planKind: 'floor', areaPlanId: null, planViewId: null, view3dViewId: null, sectionId: null, openViews: defaultOpenViews(p.levels.map((l) => l.id)), options: { ...useUi.getState().options, wallTypeId: p.defaults.wallTypeId, doorTypeId: p.defaults.doorTypeId, windowTypeId: p.defaults.windowTypeId, floorTypeId: keptFloorType(p, useUi.getState().options.floorTypeId), slabTypeId: keptSlabType(p, useUi.getState().options.slabTypeId) } });

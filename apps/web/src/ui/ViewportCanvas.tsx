@@ -198,8 +198,10 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   const cpuRef = useRef<HTMLCanvasElement | null>(null);
   const pickGpu = useRef<PickGpu3d | null>(null);
   const pickSize = useRef({ w: 0, h: 0 });
-  const plan = useRef(new PlanScene());
-  const model = useRef(new ModelScene());
+  const plan = useRef<PlanScene>(null!);
+  if (plan.current === null) plan.current = new PlanScene();
+  const model = useRef<ModelScene>(null!);
+  if (model.current === null) model.current = new ModelScene();
   model.current.texturas = texturas3d;
   const gizmoComp = useRef<GizmoComponente3D | null>(null);
   const previaBlocoRef = useRef<PreviaComponente3D | null>(null);

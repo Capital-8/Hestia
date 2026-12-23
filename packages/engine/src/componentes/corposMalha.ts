@@ -209,7 +209,7 @@ function vaosDoCorpo(corpo: CorpoResolvido, reduzirPequenos: boolean): Malha[] {
   });
 }
 
-const TETO_CACHE_CSG = 128;
+const TETO_CACHE_CSG = 32;
 const ASSINATURA_MALHA_CSG = new WeakMap<Malha, string>();
 const CACHE_SUBTRAIR = new Map<string, Malha>();
 
