@@ -9,7 +9,7 @@ import { buildColumnSectionDrawList, buildSectionDrawList, sectionBox } from '..
 import type { SectionArmadurasOptions } from '../section/armaduras.ts';
 import { projetarSecaoHorizontalPilar } from '../armaduras/secaoPilar.ts';
 import { partsOf, toPaper, viewMappingOf } from './convert.ts';
-import { computeSectionCached } from './partsCache.ts';
+import { computeSectionCached, emPranchaDeArquitetura } from './partsCache.ts';
 import { paperTableHeightMm, paperTablePartsOf, type PaperTableRow } from './paperTable.ts';
 import { emptyParts, type ViewportParts } from './types.ts';
 import { fmtNumLang as fmtNum, t, type Lang } from '../i18n.ts';
@@ -142,8 +142,8 @@ export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: La
   // Disciplinas não se misturam na prancha: a elétrica não mostra placas/extintores do preventivo e o preventivo (e o
   // plano de emergência) não mostra a rede elétrica.
   const ocultosDisciplina = new Set<Id>();
-  if (plano.discipline === 'arquitetura') {
-    // A planta de arquitetura não desenha itens de outras disciplinas (luminárias, pontos, louças e equipamentos).
+  if (plano.discipline === 'arquitetura' && emPranchaDeArquitetura(p, vp.id)) {
+    // A planta numa prancha de arquitetura não desenha itens de outras disciplinas (luminárias, pontos, louças e equipamentos).
     for (const e of Object.values(p.elements)) {
       if (!isComponent(e)) continue;
       const d = disciplineOfElement(e, p);

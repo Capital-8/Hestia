@@ -1,5 +1,5 @@
 import { computeSection, kernelPendente, type SectionLine, type SectionResult } from '@hestia/engine';
-import { elementosDoDetalheArmadura, viewportAnchor, type Element, type Id, type Project, type SheetViewport, type SheetViewSource } from '@hestia/model';
+import { elementosDoDetalheArmadura, projectSheets, viewportAnchor, type Element, type Id, type Project, type SheetViewport, type SheetViewSource } from '@hestia/model';
 import type { Lang } from '../i18n.ts';
 import { assinaturaDoKernelDoDesenho, kernelDoDesenhoPronto } from '../kernelPronto.ts';
 import { modelSig, SigCache, type Sig } from './cache.ts';
@@ -47,6 +47,12 @@ export const sheetCacheStats = {
 };
 
 const r6 = (n: number): number => Math.round(n * 1e6) / 1e6;
+
+/** A vista está numa prancha da disciplina Arquitetura? Só nessas a planta esconde os itens das outras disciplinas. */
+export function emPranchaDeArquitetura(p: Project, viewportId: Id): boolean {
+  const s = projectSheets(p).find((x) => x.viewports.some((v) => v.id === viewportId));
+  return /^(arquitetura|arquitectura|architecture)$/i.test(s?.discipline?.trim() ?? '');
+}
 
 /** Chave do desenho de uma vista: tudo que muda o desenho, menos a posição absoluta da caixa. */
 export function viewportPartsKey(v: SheetViewport, lang: Lang): string {
@@ -155,7 +161,8 @@ export function cachedViewportParts(
   exact = false,
 ): { parts: ViewportParts; shift: SheetPoint } {
   if (!cacheable(v.view)) return { parts: compute(), shift: { x: 0, y: 0 } };
-  const key = viewportPartsKey(v, lang);
+  // A mesma vista de planta desenha diferente numa prancha de arquitetura: não compartilha a entrada.
+  const key = viewportPartsKey(v, lang) + (v.view.kind === 'plan' && emPranchaDeArquitetura(p, v.id) ? '|arq' : '');
   // Assinatura por vista: o que a vista lê do projeto, sem invalidar as demais tabelas/vistas irmãs.
   if (v.view.kind === 'detalhePreventivo') {
     // O detalhe construtivo do preventivo é desenho puro (valores da própria vista): editar o modelo não o invalida.
