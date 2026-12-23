@@ -156,6 +156,8 @@ mod massa_testes_r2;
 #[cfg(test)]
 mod massa_testes_r2_fuzz;
 pub mod volume_sobreposicao;
+// Linhas ocultas da vista 3D vetorial na prancha (BVH + qualquer acerto).
+pub mod vista3d_bvh;
 // Spike do furo por contorno (docs/estudo-esquadrias/19).
 pub mod furo_contorno;
 #[cfg(test)]

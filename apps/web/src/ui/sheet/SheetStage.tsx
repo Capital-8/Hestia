@@ -20,6 +20,7 @@ import { useSheetKeys } from './useSheetKeys.ts';
 import { useSheetMove } from './useSheetMove.ts';
 import { useSheetPrefetch } from './useSheetPrefetch.ts';
 import { useSheetSnapLines } from './useSheetSnapLines.ts';
+import { useVista3dAsync } from './vista3dWorker.ts';
 
 const say = (status: TextLike): void => useUi.setState({ status });
 const refused = (e: unknown): TextLike => (e instanceof Error ? e.message : { key: 'cvs_refused' });
@@ -52,8 +53,9 @@ export function SheetStage({ sheetId }: { sheetId: string }): ReactElement {
   const [fitScale, setFitScale] = useState(true);
   const [aplicarTodosEscala, setAplicarTodosEscala] = useState(false);
 
-  // Camadas por vista com cache (desenho de cada vista só é refeito quando o modelo ou a vista mudam); `list` = coordenadas de papel.
-  const layers = useMemo(() => buildSheetLayers(p, sheetId, lang), [p, sheetId, lang]);
+  // Camadas por vista com cache (desenho de cada vista só é refeito quando o modelo ou a vista mudam); vistas 3D em 2º plano via worker/Rust.
+  const { resolverVista3d } = useVista3dAsync(p, editor.store.version, sheet?.viewports ?? []);
+  const layers = useMemo(() => buildSheetLayers(p, sheetId, lang, resolverVista3d ? { resolverVista3d } : undefined), [p, sheetId, lang, resolverVista3d]);
   const list = useMemo(() => (layers ? lazyDrawListOfLayers(layers) : null), [layers]);
   const paper = useMemo(() => (sheet ? sheetDimsMm(sheet) : { w: 420, h: 297 }), [sheet]);
   const { view, camera, setCamera, fit, zoomStep, actualSize, zoomTo, paperAt } = useSheetCamera(sheetId, paper, boxRef);

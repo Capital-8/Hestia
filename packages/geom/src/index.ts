@@ -38,3 +38,19 @@ export * from './curveFit.ts';
 export { carregarFuroContorno, furarParedePorContorno, furoContornoCarregado, type MalhaCamadaFuro, type ResultadoFuroParede, type VaoContorno } from './furoContorno.ts';
 export { carregarFuroPrisma, furarPrismas, furoPrismaCarregado, furoPrismaCurvoCarregado, furoPrismaExtCarregado, furoPrismaInclinadoCarregado, type CamadaPrisma, type MalhaCamadaPrisma, type OpcoesFuroPrisma, type PoligonoPlanta, type ResultadoPrismas, type TopoInclinado } from './furoPrisma.ts';
 export { carregarFuroQuant, furoQuantCarregado, furoRetornoCurvoCarregado, furoRetornoExtCarregado, quantificarParede, quantificarVao, retornoDoContorno, type EntradaRetornoContorno, type PontoContorno, type QuantidadeCamadaFurada, type QuantidadeParede, type QuantidadeVao, type ResultadoRetornoContorno, type VaoQuant } from './furoQuant.ts';
+export {
+  carregarVista3dWasm,
+  criarCenaVista3dWasm,
+  destruirCenaVista3dWasm,
+  garantirVista3dWasmUrl,
+  instanciaVista3dAtiva,
+  limparVista3dWasm,
+  linhasOcultasVista3dWasm,
+  raycastLoteVista3dWasm,
+  registrarInstanciaVista3d,
+  vista3dWasmCarregado,
+  type ExportsVista3d,
+  type InstanciaVista3d,
+  type ParamsVista3dWasm,
+  type StatsCenaVista3dWasm,
+} from './ponteVista3d.ts';

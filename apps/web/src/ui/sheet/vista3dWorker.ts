@@ -1,0 +1,282 @@
+/**
+ * Cálculo das linhas ocultas da vista 3D vetorial na prancha fora da thread principal.
+ *
+ * Mesmo padrão de `editor/resolveWorker.ts` e `render/integracao/cenaWorker.ts`:
+ * - Dentro do worker dedicado, mantém a última cena preparada (`CenaVetorial` + handle Rust/Wasm)
+ *   para a mesma versão do projeto, evitando remontar o `ModelScene` ao mover ou redimensionar a vista.
+ * - Transfere de volta apenas o `Float32Array` de segmentos `[x0, y0, x1, y1, ...]` (zero cópia).
+ * - Na thread principal, `useVista3dAsync` devolve as partes em cache (ou `null` enquanto o worker roda)
+ *   e dispara uma nova renderização ao receber a resposta, sem congelar nenhum quadro.
+ */
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { garantirVista3dWasmUrl } from '@hestia/geom';
+import type { Project, SheetViewport } from '@hestia/model';
+import {
+  construirVetoresVista3d,
+  liberarCenaVetorial,
+  prepararCenaVetorial,
+  segmentosDeCenaVista3d,
+  segmentosParaParts,
+  type CenaVetorial,
+  type ViewportParts,
+} from '@hestia/render';
+import * as THREE from 'three';
+
+const ehEscopoDeWorker = (): boolean => {
+  const g = globalThis as { WorkerGlobalScope?: new () => unknown; window?: unknown };
+  return g.window === undefined && typeof g.WorkerGlobalScope === 'function' && (globalThis as unknown) instanceof g.WorkerGlobalScope;
+};
+
+interface PedidoVista3d {
+  id: number;
+  versao: number;
+  projeto?: Project;
+  viewports: SheetViewport[];
+  urlWasm?: string;
+}
+
+interface ItemRespostaVista3d {
+  viewportId: string;
+  chave: string;
+  segs: Float32Array;
+}
+
+interface RespostaVista3d {
+  id: number;
+  versao: number;
+  itens: ItemRespostaVista3d[];
+  erro: string | null;
+}
+
+function chaveViewport3d(vp: SheetViewport): string {
+  return JSON.stringify([vp.id, vp.view, vp.at.x, vp.at.y, vp.size.w, vp.size.h, vp.scale]);
+}
+
+function instalarServidorVista3d(): void {
+  const escopo = globalThis as unknown as {
+    onmessage: ((ev: MessageEvent<PedidoVista3d>) => void) | null;
+    postMessage(msg: unknown, transfer?: Transferable[]): void;
+  };
+  let ultimoProjeto: Project | null = null;
+  let ultimaVersao = -1;
+  let cenaAtual: CenaVetorial | null = null;
+  let ultimoId = 0;
+
+  const processar = async (pedido: PedidoVista3d): Promise<void> => {
+    if (pedido.id < ultimoId) return;
+    try {
+      if (pedido.urlWasm) {
+        await garantirVista3dWasmUrl(pedido.urlWasm);
+      }
+      if (pedido.id < ultimoId) return;
+      if (pedido.projeto) {
+        if (cenaAtual) {
+          liberarCenaVetorial(cenaAtual);
+          cenaAtual = null;
+        }
+        ultimoProjeto = pedido.projeto;
+        ultimaVersao = pedido.versao;
+      } else if (!ultimoProjeto || ultimaVersao !== pedido.versao) {
+        escopo.postMessage({ id: pedido.id, versao: pedido.versao, itens: [], erro: 'projeto-ausente' } satisfies RespostaVista3d);
+        return;
+      }
+      if (!cenaAtual) {
+        const vetores = construirVetoresVista3d(ultimoProjeto) ?? {
+          trianglePositions: new Float32Array(0),
+          triangleIndices: new Uint32Array(0),
+          edges: new Float32Array(0),
+          box: new THREE.Box3(),
+        };
+        cenaAtual = prepararCenaVetorial(vetores);
+      }
+      const itens: ItemRespostaVista3d[] = [];
+      const transfer: Transferable[] = [];
+      if (cenaAtual) {
+        for (const vp of pedido.viewports) {
+          if (pedido.id < ultimoId) return;
+          const segs = segmentosDeCenaVista3d(cenaAtual, ultimoProjeto, vp);
+          itens.push({ viewportId: vp.id, chave: chaveViewport3d(vp), segs });
+          transfer.push(segs.buffer);
+        }
+      } else {
+        for (const vp of pedido.viewports) {
+          const segs = new Float32Array(0);
+          itens.push({ viewportId: vp.id, chave: chaveViewport3d(vp), segs });
+          transfer.push(segs.buffer);
+        }
+      }
+      escopo.postMessage({ id: pedido.id, versao: pedido.versao, itens, erro: null } satisfies RespostaVista3d, transfer);
+    } catch (e) {
+      escopo.postMessage({
+        id: pedido.id,
+        versao: pedido.versao,
+        itens: [],
+        erro: e instanceof Error ? e.message : String(e),
+      } satisfies RespostaVista3d);
+    }
+  };
+
+  escopo.onmessage = (ev) => {
+    const pedido = ev.data;
+    if (!pedido) return;
+    ultimoId = Math.max(ultimoId, pedido.id);
+    void processar(pedido);
+  };
+}
+
+if (ehEscopoDeWorker()) {
+  instalarServidorVista3d();
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Cliente singleton na thread principal (compartilhado entre pranchas; ocioso pode ser encerrado para poupar RAM).
+
+let workerCompartilhado: Worker | null = null;
+let workerFalhou = false;
+let versaoEnviada = -1;
+let projetoEnviado: WeakRef<Project> | null = null;
+let proximoPedidoId = 1;
+const esperaPorId = new Map<number, (resp: RespostaVista3d) => void>();
+const cachePartes = new Map<string, ViewportParts>();
+const TETO_CACHE_PARTES = 16;
+
+function urlDoWasm(): string | undefined {
+  try {
+    return new URL('geom_wasm.wasm', location.href).href;
+  } catch {
+    return undefined;
+  }
+}
+
+function obterWorker(): Worker | null {
+  if (workerFalhou || typeof Worker === 'undefined') return null;
+  if (workerCompartilhado) return workerCompartilhado;
+  try {
+    const w = new Worker(new URL('./vista3dWorker.ts', import.meta.url), { type: 'module' });
+    w.onmessage = (ev: MessageEvent<RespostaVista3d>) => {
+      const resp = ev.data;
+      if (!resp) return;
+      const fn = esperaPorId.get(resp.id);
+      esperaPorId.delete(resp.id);
+      if (fn) fn(resp);
+    };
+    w.onerror = () => {
+      workerFalhou = true;
+      encerrarVista3dWorker();
+    };
+    workerCompartilhado = w;
+    versaoEnviada = -1;
+    projetoEnviado = null;
+    return w;
+  } catch {
+    workerFalhou = true;
+    return null;
+  }
+}
+
+/** Encerra o worker de vista 3D e libera a memória do cache (útil ao trocar/fechar projeto ou poupar RAM no desktop). */
+export function encerrarVista3dWorker(): void {
+  if (workerCompartilhado) {
+    try {
+      workerCompartilhado.terminate();
+    } catch {
+      // ignora
+    }
+    workerCompartilhado = null;
+  }
+  esperaPorId.clear();
+  versaoEnviada = -1;
+  projetoEnviado = null;
+}
+
+export function limparCacheVista3dWorker(): void {
+  cachePartes.clear();
+}
+
+function guardarNoCache(chave: string, partes: ViewportParts): void {
+  cachePartes.delete(chave);
+  cachePartes.set(chave, partes);
+  while (cachePartes.size > TETO_CACHE_PARTES) {
+    const primeira = cachePartes.keys().next().value;
+    if (primeira === undefined) break;
+    cachePartes.delete(primeira);
+  }
+}
+
+/**
+ * Hook para `SheetStage`: resolve vistas 3D da prancha fora da thread principal.
+ * Devolve `resolverVista3d` (síncrono, lê o cache ou retorna `null` enquanto calcula) e `pendente`.
+ */
+export function useVista3dAsync(
+  p: Project,
+  versao: number,
+  viewports: readonly SheetViewport[],
+): { resolverVista3d: ((vp: SheetViewport) => ViewportParts | null) | undefined; pendente: boolean } {
+  const [revisao, setRevisao] = useState(0);
+  const viewports3d = useMemo(() => viewports.filter((v) => v.view.kind === '3d'), [viewports]);
+  const chaveLista = useMemo(
+    () => viewports3d.map((v) => `${versao}|${chaveViewport3d(v)}`).join('||'),
+    [versao, viewports3d],
+  );
+  const ativoRef = useRef(true);
+  useEffect(() => {
+    ativoRef.current = true;
+    return () => {
+      ativoRef.current = false;
+    };
+  }, []);
+
+  const faltando = useMemo(() => {
+    if (typeof Worker === 'undefined' || workerFalhou) return [];
+    return viewports3d.filter((v) => !cachePartes.has(`${versao}|${chaveViewport3d(v)}`));
+  }, [versao, viewports3d, revisao]);
+
+  useEffect(() => {
+    if (faltando.length === 0) return;
+    const w = obterWorker();
+    if (!w) return;
+    const id = proximoPedidoId++;
+    const precisaProjeto = versaoEnviada !== versao || projetoEnviado?.deref() !== p;
+    const pedido: PedidoVista3d = {
+      id,
+      versao,
+      ...(precisaProjeto ? { projeto: p } : {}),
+      viewports: faltando,
+      urlWasm: urlDoWasm(),
+    };
+    if (precisaProjeto) {
+      versaoEnviada = versao;
+      projetoEnviado = new WeakRef(p);
+    }
+    let cancelado = false;
+    esperaPorId.set(id, (resp) => {
+      if (resp.erro === 'projeto-ausente' && !cancelado) {
+        versaoEnviada = -1;
+        projetoEnviado = null;
+        if (ativoRef.current) setRevisao((r) => r + 1);
+        return;
+      }
+      if (resp.erro === null) {
+        for (const it of resp.itens) {
+          guardarNoCache(`${resp.versao}|${it.chave}`, segmentosParaParts(it.segs));
+        }
+        if (ativoRef.current) setRevisao((r) => r + 1);
+      }
+    });
+    w.postMessage(pedido);
+    return () => {
+      cancelado = true;
+      esperaPorId.delete(id);
+    };
+  }, [p, versao, chaveLista, faltando]);
+
+  // Se não há Worker (ex.: testes/SSR) ou falhou, volta para o caminho síncrono original.
+  if (typeof Worker === 'undefined' || workerFalhou) {
+    return { resolverVista3d: undefined, pendente: false };
+  }
+
+  return {
+    resolverVista3d: (vp: SheetViewport) => cachePartes.get(`${versao}|${chaveViewport3d(vp)}`) ?? null,
+    pendente: faltando.length > 0,
+  };
+}

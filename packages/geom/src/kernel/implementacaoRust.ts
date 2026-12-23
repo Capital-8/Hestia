@@ -9,6 +9,7 @@
 import { multiArea, type MultiPolygon } from '../polygon.ts';
 import { contarEntrada, escreverEntrada, lerSaida, type ExportsKernel } from './abis.ts';
 import { ERRO, ErroNaoImplementado, OP, VERSAO_ABI, type ImplKernel } from './contrato.ts';
+import { registrarInstanciaVista3d, vista3dWasmCarregado } from '../ponteVista3d.ts';
 
 /** Exportações que o ABI exige; a checagem em tempo de execução evita um wasm incompatível. */
 const EXPORTACOES_OBRIGATORIAS = [
@@ -168,5 +169,6 @@ export async function criarImplKernelDoWasm(fonte: ArrayBuffer | Uint8Array): Pr
     throw new Error(`kernel wasm: smoke test falhou — crate ainda é esqueleto ou ABI divergiu (${mensagem(e)})`);
   }
 
+  if (!vista3dWasmCarregado()) registrarInstanciaVista3d(instancia);
   return impl;
 }
