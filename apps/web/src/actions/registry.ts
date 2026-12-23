@@ -24,6 +24,7 @@ import { useUi } from '../editor/state.ts';
 import { sessions } from '../session/host.ts';
 import { lerCena3D, prepararCena3D } from '../editor/vista3dAoVivo.ts';
 import { createCapturePort } from './capture.ts';
+import { criarCenaDeReserva, type CenaDeReserva } from './cenaDeReserva.ts';
 import { contentActions } from './content/index.ts';
 import { circulationActions } from './circulation/index.ts';
 import { docsActions } from './docs/index.ts';
@@ -39,12 +40,34 @@ import { siteActions } from './site/index.ts';
 /** Revisão monotônica do host (reusa `ProjectStore.contentVersion`: o Salvar não a muda) e ids tocados por lote. */
 export const revision = new RevisionHost(editor.store);
 
+/** Cena 3D de reserva (captura 3D com planta/prancha/corte ativos): uma por versão do projeto e descartada ao trocar. */
+let reserva3d: { readonly versao: number; readonly cena: CenaDeReserva } | null = null;
+
+function prepararCenaDeReserva(): boolean {
+  if (!editor.project) return false;
+  const versao = editor.store.version;
+  if (reserva3d && reserva3d.versao === versao) return true;
+  reserva3d?.cena.modelo.dispose();
+  reserva3d = null;
+  if (editor.project.levels.length === 0) return false;
+  try {
+    reserva3d = { versao, cena: criarCenaDeReserva(editor.project) };
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function lerCenaDeReserva(): CenaDeReserva['viva'] | null {
+  return reserva3d?.versao === editor.store.version ? reserva3d.cena.viva : null;
+}
+
 /** Captura PNG determinística (planta, corte, 3D; prancha ainda não ligada). */
 export const capture = createCapturePort({
   read: () => editor.project,
   version: () => editor.store.version,
-  prepare3d: prepararCena3D,
-  scene3d: lerCena3D,
+  prepare3d: () => prepararCena3D() || prepararCenaDeReserva(),
+  scene3d: () => lerCena3D() ?? lerCenaDeReserva(),
 });
 
 const queryActions = createQueryActions({

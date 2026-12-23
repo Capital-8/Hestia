@@ -12,7 +12,7 @@ import { ChatService } from './chat.ts';
 import { parseChatConfigureRequest } from './chatConfig.ts';
 import { parseChatModelsRequest } from './chatModels.ts';
 import { parseChatSendRequest } from './chatRequest.ts';
-import { executeChatTool, type ChatToolContext, type ChatToolPorts } from './chatTools.ts';
+import { executeChatTool, type ChatProposta, type ChatToolContext, type ChatToolPorts } from './chatTools.ts';
 import { HostConnection, type ConnectOptions, type HostKind, type HostTransport } from './host.ts';
 import { isRecord, toolError } from './support.ts';
 import { TOOLS, toTool } from './tools.ts';
@@ -48,8 +48,8 @@ function idOf(value: unknown): JsonRpcId {
   return typeof value === 'string' || typeof value === 'number' ? value : null;
 }
 
-/** Sink do evento servidor→app (`chat.event`); no modo WS é o `sendEvent` do servidor. */
-export type EventSink = (name: string, data: unknown) => void;
+/** Sink do evento servidor→app (`chat.event`); no modo WS é o `sendEvent` do servidor. `false` = ninguém recebeu. */
+export type EventSink = (name: string, data: unknown) => unknown;
 
 export interface BridgeOptions {
   /** Serviço de chat injetável nos testes; padrão lê o ambiente do processo. */
@@ -64,6 +64,8 @@ interface Proposal {
   readonly rev: number;
   readonly commands: readonly unknown[];
   readonly result?: JsonValue;
+  /** Resumo curto do diff para o cartão e para o resultado. */
+  readonly summary?: string;
 }
 
 function failureFrom(id: JsonRpcId, erro: unknown): JsonRpcFailure {
@@ -82,6 +84,12 @@ export class McpBridge {
   private seq = 0;
   private readonly chat: ChatService;
   private eventSink: EventSink | undefined;
+  /** initialize já negociou, mesmo sem app pareado (sessão abre na primeira ferramenta). */
+  private negociado = false;
+  /** Nome do cliente MCP (clientInfo.name) para a sessão deixar de aparecer como "opencode". */
+  private nomeCliente: string | undefined;
+  /** Confirmações abertas de escritas das tools MCP; canceladas se o app cair. */
+  private readonly confirmacoes = new Set<AbortController>();
 
   constructor(
     private readonly transport: HostTransport,
@@ -103,14 +111,17 @@ export class McpBridge {
   }
 
   get initialized(): boolean {
-    return this.conn !== undefined;
+    return this.negociado || this.conn !== undefined;
   }
 
   /** Encerra recursos (servidor WS) e a sessão em memória; idempotente. */
   async dispose(): Promise<void> {
+    for (const c of this.confirmacoes) c.abort();
+    this.confirmacoes.clear();
     const conn = this.conn ?? (await this.abrindo?.catch(() => undefined));
     this.conn = undefined;
     this.abrindo = undefined;
+    this.negociado = false;
     this.chat.dispose();
     // A sessão do agente não pode sobreviver ao bridge: sem isto ela fica aberta no host a cada reconexão.
     if (conn) await conn.transport.closeSession(conn.sessionId).catch(() => undefined);
@@ -123,6 +134,9 @@ export class McpBridge {
    */
   appDesconectado(): void {
     this.conn = undefined;
+    this.negociado = false;
+    for (const c of this.confirmacoes) c.abort();
+    this.confirmacoes.clear();
     this.chat.dispose();
   }
 
@@ -189,11 +203,34 @@ export class McpBridge {
     throw new ActionError('not_found', `método RPC desconhecido: "${method}"`);
   }
 
-  private emitirChat(evento: ChatEvent): void {
+  private emitirChat(evento: ChatEvent): boolean {
     if (evento.type === 'error') {
       process.stderr.write(`[hestia-mcp] erro no chat (${evento.threadId}): ${evento.message}\n`);
     }
-    this.eventSink?.(CHAT_EVENT_METHOD, evento);
+    if (!this.eventSink) return false;
+    // Callbacks de teste podem devolver um número (push); só `false` explícito significa não entregue.
+    return this.eventSink(CHAT_EVENT_METHOD, evento) !== false;
+  }
+
+  /**
+   * Pede ao app a confirmação de uma escrita vinda das tools MCP (mesmo cartão do chat). Com a opção desligada, só
+   * pergunta quando a proposta é destrutiva (`forcar`). Sem app no modo mock, preserva o comportamento headless dos
+   * testes antigos; no modo WS sem app pareado, recusa em vez de aplicar.
+   */
+  async confirmarGravacao(sessionId: string, proposta: ChatProposta): Promise<boolean> {
+    if (!this.chat.politica.confirmarAntes && !proposta.forcar) return true;
+    if (!this.eventSink && this.transport.kind !== 'ws') return proposta.forcar !== true;
+    if (!this.eventSink) return false;
+    const controller = new AbortController();
+    this.confirmacoes.add(controller);
+    try {
+      const contexto = this.chat.politica.contexto(`mcp:${sessionId}`, (evento) => {
+        if (!this.emitirChat(evento) && evento.type === 'proposal') controller.abort();
+      }, controller.signal);
+      return await contexto.permitir(proposta);
+    } finally {
+      this.confirmacoes.delete(controller);
+    }
   }
 
   /** Executor do chat: abre a sessão do app sob demanda (o chat pode rodar antes de um cliente MCP inicializar). */
@@ -249,7 +286,13 @@ export class McpBridge {
         await atual.transport.closeSession(atual.sessionId).catch(() => undefined);
       }
     }
-    this.conn = await HostConnection.connect(this.transport, this.connectOptions);
+    const base = this.connectOptions;
+    const options: ConnectOptions = {
+      ...base,
+      ...(this.nomeCliente && base.name === undefined ? { name: this.nomeCliente } : {}),
+      ...(this.nomeCliente && base.agent === undefined ? { agent: this.nomeCliente } : {}),
+    };
+    this.conn = await HostConnection.connect(this.transport, options);
     return this.conn;
   }
 
@@ -281,7 +324,7 @@ export class McpBridge {
     if (mensagem.id === undefined) return null;
     if (method === 'initialize') {
       try {
-        return jsonRpcSuccess(id, await this.initialize());
+        return jsonRpcSuccess(id, await this.initialize(mensagem.params));
       } catch (erro) {
         return failureFrom(id, erro);
       }
@@ -292,9 +335,18 @@ export class McpBridge {
     return jsonRpcError(id, -32601, `método desconhecido: "${method}"`);
   }
 
-  /** Abre a sessão UMA vez (idempotente) e devolve a negociação MCP. */
-  private async initialize(): Promise<Record<string, unknown>> {
-    await this.garantirConexao();
+  /** Negocia sem exigir app pareado: a sessão abre na primeira ferramenta (e o erro claro é "pareie o app"). */
+  private async initialize(params: unknown): Promise<Record<string, unknown>> {
+    if (isRecord(params) && isRecord(params.clientInfo) && typeof params.clientInfo.name === 'string') {
+      const nome = params.clientInfo.name.trim().slice(0, 40);
+      if (nome) this.nomeCliente = nome;
+    }
+    try {
+      await this.garantirConexao();
+    } catch (erro) {
+      if (!ehAppNaoPareado(erro)) throw erro;
+    }
+    this.negociado = true;
     return {
       protocolVersion: PROTOCOL_VERSION,
       capabilities: { tools: { listChanged: false } },
@@ -314,8 +366,23 @@ export class McpBridge {
     const bruto = params.arguments === undefined ? {} : params.arguments;
     const problemas = validateParams(def.inputSchema, bruto);
     if (problemas.length > 0) return jsonRpcError(id, -32602, 'argumentos inválidos', { issues: problemas });
-    const conn = this.conn;
-    if (!conn) return jsonRpcError(id, -32002, 'servidor não inicializado: chame initialize');
+    if (!this.negociado && !this.conn) return jsonRpcError(id, -32002, 'servidor não inicializado: chame initialize');
+    let conn = this.conn;
+    if (!conn) {
+      try {
+        conn = await this.garantirConexao();
+      } catch (erro) {
+        if (ehAppNaoPareado(erro)) {
+          return jsonRpcError(
+            id,
+            -32002,
+            'app não pareado: abra o Hestia no navegador, conclua o pareamento e chame a ferramenta de novo',
+            { code: 'forbidden', pareado: false },
+          );
+        }
+        return failureFrom(id, erro);
+      }
+    }
     try {
       const resultado = await def.run({
         bridge: this,
@@ -346,4 +413,10 @@ export class McpBridge {
   dropProposal(id: string): void {
     this.proposals = this.proposals.filter((proposta) => proposta.id !== id);
   }
+}
+
+function ehAppNaoPareado(erro: unknown): boolean {
+  if (!(erro instanceof ActionError)) return false;
+  if (erro.code !== 'forbidden' && erro.code !== 'internal') return false;
+  return erro.details?.pareado === false || /paread/i.test(erro.message);
 }

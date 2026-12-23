@@ -9,6 +9,7 @@ import type { ChatCriticReport } from '../chat.ts';
 import { ActionError, type DescribedAction, type JsonValue } from '../types.ts';
 import {
   diffOf,
+  exclusaoEmMassa,
   isRecord,
   type ActionRunOutput,
   type ApplyOptions,
@@ -28,6 +29,8 @@ const DETAIL_MAX = 160;
 export interface ChatProposta {
   readonly title: string;
   readonly summary: string;
+  /** Exige confirmação mesmo com "Confirmar antes de aplicar" desligado (ex.: apagar muitos elementos). */
+  readonly forcar?: boolean;
 }
 
 /**
@@ -202,7 +205,7 @@ async function executar(args: Args, portas: ChatToolPorts): Promise<ChatToolOutc
     } as unknown as JsonValue);
   }
   const contexto = portas.contexto;
-  if (contexto && !(await contexto.permitir({ title: id, summary: resumoDiff(diff) }))) {
+  if (contexto && !(await contexto.permitir({ title: id, summary: resumoDiff(diff), ...(exclusaoEmMassa(commands) ? { forcar: true } : {}) }))) {
     return saida('descartado pelo usuário', {
       ...base,
       dryRun: false,

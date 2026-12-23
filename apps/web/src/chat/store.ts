@@ -76,6 +76,12 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
 
     const aplicarEvento = (evento: ChatEvent): void => {
       const { thread, streaming } = get();
+      // Cartão de confirmação de escrita externa (agente MCP) chega com o id da sessão do agente: vale para o app e
+      // abre o painel para a pessoa ver, mesmo sem stream de conversa ativo.
+      if (evento.type === 'proposal') {
+        set({ proposta: { proposalId: evento.proposalId, title: evento.title, summary: evento.summary }, painelAberto: true });
+        return;
+      }
       if (!thread) return;
       if (evento.threadId !== (remoto ?? thread.id)) return;
       if (evento.type === 'delta') {
@@ -98,11 +104,6 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
       if (evento.type === 'tool') {
         if (!streaming) return;
         set({ tools: aplicarFerramenta(get().tools, evento, agora()) });
-        return;
-      }
-      if (evento.type === 'proposal') {
-        if (!streaming) return;
-        set({ proposta: { proposalId: evento.proposalId, title: evento.title, summary: evento.summary } });
         return;
       }
       if (evento.type === 'applied') {

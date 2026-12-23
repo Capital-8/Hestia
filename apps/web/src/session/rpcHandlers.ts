@@ -107,10 +107,16 @@ function sessaoDe(portas: RpcPorts, params: Readonly<Record<string, unknown>>): 
   throw new ActionError('invalid_params', `"sessionId" é obrigatório (${abertas.length} sessões abertas)`);
 }
 
-/** Última gravação feita por RPC, para o desfazer só aceitar o próprio topo (D7). */
-interface Topo {
-  readonly versao: number;
+/** Um passo de desfazer gravado por RPC: versão depois do lote, versão antes e a sessão dona. */
+interface Passo {
+  versao: number;
+  readonly base: number;
   readonly dono: string;
+  readonly grupo?: object;
+}
+
+interface Lembrete {
+  passos: Passo[];
 }
 
 /** Chaves de agrupamento (`group`): lotes da mesma sessão e do mesmo grupo viram um único passo de desfazer. */
@@ -136,10 +142,14 @@ function chaveDoGrupo(grupos: Grupos, sessaoId: string, params: Readonly<Record<
   return chave;
 }
 
+function esquecerSessao(lembrete: Lembrete, sessaoId: string): void {
+  lembrete.passos = lembrete.passos.filter((passo) => passo.dono !== sessaoId);
+}
+
 function aplicar(
   portas: RpcPorts,
   params: Readonly<Record<string, unknown>>,
-  lembrete: { topo: Topo | null },
+  lembrete: Lembrete,
   grupos: Grupos,
 ): { ok: true; applied: number; rev: number; diff: RehearsalDiff } {
   const sessaoId = sessaoDe(portas, params);
@@ -151,14 +161,22 @@ function aplicar(
   if (typeof rev !== 'number' || !Number.isInteger(rev) || rev < 0) {
     throw new ActionError('invalid_params', '"rev" precisa ser inteiro >= 0');
   }
-  const atual = portas.checkRev(rev);
+  const dryRun = params.dryRun === true;
+  let atual: number;
+  try {
+    atual = portas.checkRev(rev);
+  } catch (erro) {
+    if (!dryRun) esquecerSessao(lembrete, sessaoId);
+    throw erro;
+  }
   const diff = portas.preview(comandos);
   if (!diff.ok) {
+    if (!dryRun) esquecerSessao(lembrete, sessaoId);
     const primeiro = diff.details[0]?.message ?? 'o lote deixaria o projeto inválido';
     throw new ActionError('invalid_params', primeiro, { rev: atual, errors: diff.errors });
   }
   // Ensaio pedido pelo cliente (prévia do agente/suplemento): devolve o diff sem tocar no histórico.
-  if (params.dryRun === true) {
+  if (dryRun) {
     return { ok: true, applied: 0, rev: atual, diff };
   }
   const store = portas.store;
@@ -179,9 +197,29 @@ function aplicar(
   } catch (erro) {
     // A transação já pode ter gravado patches antes de falhar: desfaz para manter "tudo ou nada".
     if (versaoDe(store) !== antes) store.undo();
+    esquecerSessao(lembrete, sessaoId);
     throw new ActionError('internal', `falha ao aplicar o lote: ${mensagemDe(erro)}`, { rev: portas.rev() });
   }
-  lembrete.topo = versaoDe(store) === antes ? lembrete.topo : { versao: versaoDe(store), dono: sessaoId };
+  const depois = versaoDe(store);
+  if (depois === antes) {
+    // Chamada que não mudou nada não vira passo de desfazer nem deixa o desfazer alcançar um lote anterior.
+    esquecerSessao(lembrete, sessaoId);
+    portas.sessions.audit.record({
+      sessionId: sessaoId,
+      pluginId: portas.sessions.pluginOf(sessaoId),
+      action: 'apply',
+      ok: true,
+      detail: rotulo,
+    });
+    return { ok: true, applied: 0, rev: portas.rev(), diff };
+  }
+  const passos = lembrete.passos;
+  const topo = passos[passos.length - 1];
+  if (grupo && topo && topo.dono === sessaoId && topo.grupo === grupo && topo.versao === antes) {
+    topo.versao = depois;
+  } else {
+    passos.push({ versao: depois, base: antes, dono: sessaoId, ...(grupo ? { grupo } : {}) });
+  }
   portas.sessions.audit.record({
     sessionId: sessaoId,
     pluginId: portas.sessions.pluginOf(sessaoId),
@@ -195,14 +233,15 @@ function aplicar(
 function desfazer(
   portas: RpcPorts,
   params: Readonly<Record<string, unknown>>,
-  lembrete: { topo: Topo | null },
+  lembrete: Lembrete,
 ): UndoOutcome {
   const sessaoId = sessaoDe(portas, params);
   const store = portas.store;
   if (!store.canUndo) {
     return { ok: false, code: 'empty', message: 'não há nada para desfazer no projeto' };
   }
-  const topo = lembrete.topo;
+  const passos = lembrete.passos;
+  const topo = passos[passos.length - 1];
   if (!topo || topo.dono !== sessaoId || topo.versao !== versaoDe(store)) {
     return {
       ok: false,
@@ -211,7 +250,14 @@ function desfazer(
     };
   }
   store.undo();
-  lembrete.topo = null;
+  passos.pop();
+  const agora = versaoDe(store);
+  if (passos.length > 0) {
+    const anterior = passos[passos.length - 1]!;
+    // Só continua desfazendo os passos contíguos da sessão; edição manual no meio interrompe a corrente.
+    if (anterior.versao === topo.base) anterior.versao = agora;
+    else passos.length = 0;
+  }
   const rev = portas.rev();
   portas.sessions.audit.record({
     sessionId: sessaoId,
@@ -296,7 +342,7 @@ function pedidoDeCaptura(params: Readonly<Record<string, unknown>>): CaptureRequ
 
 /** Constrói os handlers com as portas dadas; cada instância tem o próprio lembrete de desfazer. */
 export function createRpcHandlers(portas: RpcPorts): Readonly<Record<string, RpcHandler>> {
-  const lembrete: { topo: Topo | null } = { topo: null };
+  const lembrete: Lembrete = { passos: [] };
   const grupos: Grupos = new Map();
   return {
     'schema.list': () => ({ actions: portas.list() }),
