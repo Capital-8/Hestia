@@ -49,6 +49,8 @@ export interface ChatState {
   readonly conferirVisual: boolean;
   /** Cartão pendente (Aplicar/Descartar). */
   readonly proposta: { readonly proposalId: string; readonly title: string; readonly summary: string } | null;
+  /** Cartão pendente de um assistente externo (app instalado, onde o chat usa outro canal). */
+  readonly propostaExterna: ChatState['proposta'];
   /** Lotes gravados pelo pedido atual/último (>0 habilita "Desfazer este pedido"). */
   readonly pedidoAplicado: number;
   readonly desfazendo: boolean;
@@ -65,6 +67,7 @@ export interface ChatState {
   desfazerPedido(): Promise<void>;
   limparCritico(): void;
   setTransport(transport: ChatTransport | null): void;
+  vincularAgenteExterno(transport: ChatTransport | null): void;
   abrirPainel(): void;
   fecharPainel(): void;
   alternarPainel(): void;

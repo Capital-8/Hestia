@@ -841,3 +841,28 @@ suite('painel lateral docado (E2)', () => {
     expect(loja.getState().thread?.messages.at(-1)?.role).toBe('user');
   });
 });
+
+suite('assistente externo no app instalado', () => {
+  it('o pedido dele vira cartão e a resposta volta pelo mesmo canal, sem trocar o transporte do chat', async () => {
+    const chat = createChatStore();
+    const nativo = new TransporteFalso();
+    const ponte = new TransporteFalso();
+    chat.getState().setTransport(nativo);
+    chat.getState().vincularAgenteExterno(ponte);
+    ponte.emitir({ type: 'proposal', threadId: 'mcp:ses_1', proposalId: 'p1', title: 'Criar parede', summary: '1 parede' } as ChatEvent);
+    expect(chat.getState().propostaExterna?.proposalId).toBe('p1');
+    expect(chat.getState().painelAberto).toBe(true);
+
+    await chat.getState().decidir(true);
+    expect(ponte.decisoes).toEqual([{ proposalId: 'p1', apply: true }]);
+    expect(nativo.decisoes).toEqual([]);
+    expect(chat.getState().propostaExterna).toBeNull();
+
+    chat.getState().definirConfirmar(false);
+    expect(ponte.politicas.at(-1)).toBe(false);
+
+    chat.getState().vincularAgenteExterno(null);
+    await chat.getState().refreshInfo();
+    expect(chat.getState().info?.configured).toBe(true);
+  });
+});

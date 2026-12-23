@@ -8,6 +8,7 @@
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
 import { newId } from '@hestia/model';
 import { createChatTransport, type ChatTransport } from './client.ts';
+import { emAppDesktop } from './nativo/portaTauri.ts';
 import { createChatPersistence } from './persistence.ts';
 import { baixarMarkdown, threadToMarkdown } from './exportar.ts';
 import { aplicarFerramenta } from './ferramentas.ts';
@@ -43,6 +44,9 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
   const criarId = options.createId ?? newId;
   let transporte: ChatTransport | null = null;
   let cancelarEventos: (() => void) | null = null;
+  /** No app instalado o chat fala direto com o provedor; a ponte do assistente externo é um canal à parte. */
+  let externo: ChatTransport | null = null;
+  let cancelarExterno: (() => void) | null = null;
   let geracao = 0;
   /** Id devolvido pelo bridge no `chat.send`; os eventos dele podem chegar antes da resposta. */
   let remoto: string | null = null;
@@ -161,6 +165,23 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
       void get().refreshInfo();
     };
 
+    const vincularAgenteExterno = (novo: ChatTransport | null): void => {
+      cancelarExterno?.();
+      cancelarExterno = null;
+      externo = novo;
+      set({ propostaExterna: null });
+      if (!novo) return;
+      cancelarExterno = novo.onEvent((evento) => {
+        // O assistente externo pede confirmação para gravar: sem este cartão o pedido dele fica parado até vencer.
+        if (evento.type !== 'proposal') return;
+        set({
+          propostaExterna: { proposalId: evento.proposalId, title: evento.title, summary: evento.summary },
+          painelAberto: true,
+        });
+      });
+      void novo.policy(get().confirmarAntes).catch(() => undefined);
+    };
+
     const acoesDeSessao = criarAcoesDeSessao<ChatState>({
       get,
       set,
@@ -199,6 +220,7 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
       confirmarAntes: lerConfirmarAntes(prefs),
       conferirVisual: lerConferirVisual(prefs),
       proposta: null,
+      propostaExterna: null,
       fluxograma: null,
       pedidoAplicado: 0,
       desfazendo: false,
@@ -208,13 +230,23 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
       definirConfirmar(valor) {
         set({ confirmarAntes: valor }); salvarConfirmarAntes(prefs, valor);
         void transporte?.policy(valor).catch((erro: unknown) => set({ error: mensagemDe(erro) }));
+        void externo?.policy(valor).catch((erro: unknown) => set({ error: mensagemDe(erro) }));
       },
       definirConferirVisual(valor) {
         set({ conferirVisual: valor }); salvarConferirVisual(prefs, valor);
         void transporte?.visual?.(valor).catch((erro: unknown) => set({ error: mensagemDe(erro) }));
       },
       async decidir(aplicar) {
-        const { proposta } = get();
+        const { proposta, propostaExterna } = get();
+        if (!proposta && propostaExterna) {
+          set({ propostaExterna: null });
+          try {
+            await externo?.decide(propostaExterna.proposalId, aplicar);
+          } catch (erro) {
+            set({ error: mensagemDe(erro) });
+          }
+          return;
+        }
         if (!proposta || !transporte) return;
         set({ proposta: null });
         try {
@@ -245,6 +277,7 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
       modelosBaseUrl: null,
       modelosProvedor: null,
       setTransport: anexar,
+      vincularAgenteExterno,
       abrirPainel() {
         set({ painelAberto: true, ...(get().info?.configured === false ? { configOpen: true, configError: null } : {}) });
       },
@@ -450,5 +483,8 @@ export const useChat = createChatStore();
 
 /** Liga/desliga o transporte do chat ao cliente WS ativo (o painel chama ao conectar). */
 export function bindChatAgent(agent: AgentClient | null): void {
-  useChat.getState().setTransport(agent ? createChatTransport(agent) : null);
+  const canal = agent ? createChatTransport(agent) : null;
+  // No app instalado o transporte nativo (chave no cofre) nunca é trocado nem derrubado pela ponte.
+  if (emAppDesktop()) useChat.getState().vincularAgenteExterno(canal);
+  else useChat.getState().setTransport(canal);
 }

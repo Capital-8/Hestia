@@ -104,10 +104,10 @@ export function ChatRuntime(): null {
   }, [desktop]);
 
   useEffect(() => {
-    if (desktop) return undefined;
+    // Vale também no app instalado: é por aqui que chega o cartão de confirmação do assistente externo.
     bindChatAgent(client.status === 'ready' ? agentClient() : null);
     return () => bindChatAgent(null);
-  }, [desktop, client.status]);
+  }, [client.status]);
 
   useEffect(() => {
     const geracao = editor.geracaoDoProjeto;

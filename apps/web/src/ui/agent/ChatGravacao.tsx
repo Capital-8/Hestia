@@ -12,7 +12,7 @@ import { Alternar, Botao } from '../kit/index.ts';
 
 export function CartaoProposta(): ReactElement | null {
   const s = useChatI18n();
-  const proposta = useChat((st) => st.proposta);
+  const proposta = useChat((st) => st.proposta ?? st.propostaExterna);
   if (!proposta) return null;
   return (
     <div role="alertdialog" aria-label={s.proposalAria} className="chat-proposta">
