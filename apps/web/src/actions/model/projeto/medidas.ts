@@ -172,7 +172,7 @@ export function defeitosDaPlanta(s: PlantaMedivel, p: Programa): Defeito[] {
     const sobra = circ - escada - total * 0.12;
     if (sobra > 1) por('circulacao.sobra', Math.min(1, sobra * 0.08), `${circ.toFixed(1)} m² de circulação`);
   }
-  out.push(...exigencias(s));
+  out.push(...exigencias(s, { semServico: !p.lavanderia }));
   return out;
 }
 

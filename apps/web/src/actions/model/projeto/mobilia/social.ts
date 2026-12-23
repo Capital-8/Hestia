@@ -113,7 +113,8 @@ export function completarEstar(e: Espaco): void {
   if (vao >= 1.7) e.tentar(movel(e.chave, 'fam_mesa_centro', faixa(0.45, 0.45 + Math.min(0.6, vao - 1.05), 1.0), sofa.frente));
   // Poltrona de lado para a TV, na lateral que tiver lugar.
   for (const lado of [1, -1]) {
-    const centro = s + lado * (sofa.L / 2 + 0.55);
+    // Junto da mesa de centro, em L com o sofá: solta na lateral ela parece esquecida.
+    const centro = s + lado * Math.max(sofa.L / 2, 1.12);
     const r = faixa(0.35, 1.15, 0.85, centro);
     const frente: Frente = h ? (lado > 0 ? 'O' : 'L') : lado > 0 ? 'S' : 'N';
     if (e.tentar(movel(e.chave, 'fam_poltrona', r, frente))) break;

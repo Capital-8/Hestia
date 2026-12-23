@@ -240,8 +240,8 @@ export function porBancadaDeRefeicao(e: Espaco, comBanquetas = true): number {
   return 0;
 }
 
-/** Área livre de outros móveis e paredes diante da peça. */
-export function frenteLivre(e: Espaco, m: Movel, fundo: number): boolean {
+/** Faixa de `fundo` metros diante da peça. */
+export function dianteDaPeca(m: Movel, fundo: number): Ret {
   const d = m.P / 2;
   const w = m.L / 2 - 0.03;
   const r: Ret =
@@ -252,8 +252,11 @@ export function frenteLivre(e: Espaco, m: Movel, fundo: number): boolean {
         : m.frente === 'L'
           ? { x0: m.x + d + 0.005, x1: m.x + d + fundo, y0: m.y - w, y1: m.y + w }
           : { x0: m.x - d - fundo, x1: m.x - d - 0.005, y0: m.y - w, y1: m.y + w };
-  return e.cabe(r, { zonas: false });
+  return r;
 }
+
+/** Área livre de outros móveis e paredes diante da peça. */
+export const frenteLivre = (e: Espaco, m: Movel, fundo: number): boolean => e.cabe(dianteDaPeca(m, fundo), { zonas: false });
 
 /** Banheiro: chuveiro no fundo, vaso e bancada com espelho; devolve quantas das três peças couberam. */
 export function arranjarBanho(e: Espaco, comChuveiro: boolean): number {

@@ -1,8 +1,8 @@
 /** Arranjos do setor íntimo: cama de casal com passagem dos dois lados, armário, closet e escritório. */
 
 import type { Ret } from '../tipos.ts';
-import { caixaDoMovel, movel, naFace, OPOSTA, type Espaco, type Movel } from './espaco.ts';
-import { frenteLivre } from './molhados.ts';
+import { caixaDoMovel, cruza, movel, naFace, OPOSTA, type Espaco, type Movel } from './espaco.ts';
+import { dianteDaPeca, frenteLivre } from './molhados.ts';
 
 const COMPRIMENTO_CAMA = 1.94;
 const LADO = 0.6;
@@ -25,61 +25,69 @@ export function arranjarQuarto(e: Espaco, o: { mestre: boolean; temCloset: boole
   }
   let melhor = null as Opcao | null;
   const antes = e.marca();
-  for (const Lc of o.mestre ? [1.8, 1.6, 1.4] : [1.6, 1.4]) {
-    for (const f of e.faces) {
-      const min = f.de + Lc / 2 + LADO + 0.1;
-      const max = f.ate - Lc / 2 - LADO - 0.1;
-      if (max < min - 1e-6) continue;
-      const n = Math.max(1, Math.round((max - min) / 0.2));
-      const centros = new Set([(min + max) / 2, ...Array.from({ length: n + 1 }, (_, k) => min + ((max - min) * k) / n)]);
-      for (const s of centros) {
-        const caixa = naFace(f, s, Lc, COMPRIMENTO_CAMA, 0.02);
-        if (!e.cabe(caixa)) continue;
-        // Passagem dos dois lados e no pé.
-        const lados = [-1, 1].map((d) => naFace(f, s + d * (Lc / 2 + LADO / 2), LADO - 0.02, COMPRIMENTO_CAMA, 0.02));
-        const pe = naFace(f, s, Lc, LADO, COMPRIMENTO_CAMA + 0.02);
-        if (![...lados, pe].every((r) => e.cabe(r, { zonas: false }))) continue;
-        const cama = movel(e.chave, 'fam_cama', caixa, f.n, { cega: true });
-        const criados = [-1, 1].map((d) => movel(e.chave, 'fam_criado_mudo', naFace(f, s + d * (Lc / 2 + 0.27), 0.45, 0.4, 0.02), f.n));
-        const semCriado = criados.filter((c) => !e.cabe(caixaDoMovel(c))).length;
-        const base =
-          10 +
-          (Lc - 1.4) * 5 +
-          (f.externa ? (f.daRua ? -3 : -1) : 1.5) -
-          Math.abs(s - (f.de + f.ate) / 2) * 0.8 -
-          semCriado * (o.mestre ? 3 : 1.5);
-        if (o.temCloset) {
-          if (melhor && base <= melhor.pontos) continue;
-          e.por(cama, ...criados.filter((c) => e.cabe(caixaDoMovel(c))));
-          if (e.passa() && e.temOndeAbrir(1.2)) melhor = { pontos: base, cama, criados, armario: null };
-          e.desfazer(antes);
-          continue;
-        }
-        e.por(cama);
-        for (const La of [2.7, 2.4, 1.8, 1.6, 1.4]) {
-          if (melhor && base + La * 2 + 1 <= melhor.pontos) break;
-          for (const [g, P] of e.faces.flatMap((q) => [[q, 0.6], [q, 0.52]] as const)) {
-            for (const [a, b] of e.livres(g, P + 0.02, La + 0.02)) {
-              for (const q of [a + La / 2 + 0.01, b - La / 2 - 0.01]) {
-                const pontos = base + La * 2 + (g.externa ? -0.8 : 0.4) + (g.daRua ? -1.5 : 0) + (g === f ? -0.6 : 0) + (P - 0.6) * 4;
-                if (melhor && pontos <= melhor.pontos) continue;
-                const armario = movel(e.chave, 'fam_guarda_roupa_conjunto', naFace(g, q, La, P, 0.01), g.n, { cega: true, valores: modulos(La) });
-                const m = e.marca();
-                e.por(armario);
-                if (frenteLivre(e, armario, LADO) && e.passa() && e.temOndeAbrir(1.2)) melhor = { pontos, cama, criados, armario };
-                e.desfazer(m);
+  for (const apertado of [false, true]) {
+    for (const Lc of o.mestre ? [1.8, 1.6, 1.4] : [1.6, 1.4]) {
+      for (const f of e.faces) {
+        const min = f.de + Lc / 2 + LADO + 0.1;
+        const max = f.ate - Lc / 2 - LADO - 0.1;
+        if (max < min - 1e-6) continue;
+        const n = Math.max(1, Math.round((max - min) / 0.2));
+        const centros = new Set([(min + max) / 2, ...Array.from({ length: n + 1 }, (_, k) => min + ((max - min) * k) / n)]);
+        for (const s of centros) {
+          const caixa = naFace(f, s, Lc, COMPRIMENTO_CAMA, 0.02);
+          if (!e.cabe(caixa)) continue;
+          // Passagem dos dois lados e no pé.
+          const lados = [-1, 1].map((d) => naFace(f, s + d * (Lc / 2 + LADO / 2), LADO - 0.02, COMPRIMENTO_CAMA, 0.02));
+          const pe = naFace(f, s, Lc, LADO, COMPRIMENTO_CAMA + 0.02);
+          if (![...lados, pe].every((r) => e.cabe(r, { zonas: false }))) continue;
+          const cama = movel(e.chave, 'fam_cama', caixa, f.n, { cega: true });
+          const criados = [-1, 1].map((d) => movel(e.chave, 'fam_criado_mudo', naFace(f, s + d * (Lc / 2 + 0.27), 0.45, 0.4, 0.02), f.n));
+          const semCriado = criados.filter((c) => !e.cabe(caixaDoMovel(c))).length;
+          const base =
+            10 +
+            (Lc - 1.4) * 5 +
+            (f.externa ? (f.daRua ? -3 : -1) : 1.5) -
+            Math.abs(s - (f.de + f.ate) / 2) * 0.8 -
+            semCriado * (o.mestre ? 3 : 1.5);
+          if (o.temCloset) {
+            if (melhor && base <= melhor.pontos) continue;
+            e.por(cama, ...criados.filter((c) => e.cabe(caixaDoMovel(c))));
+            if (e.passa() && e.temOndeAbrir(1.2)) melhor = { pontos: base, cama, criados, armario: null };
+            e.desfazer(antes);
+            continue;
+          }
+          // Criados já no lugar: o armário precisa de passagem também diante deles; sem vaga assim, cede um criado.
+          e.por(cama, ...(apertado ? [] : criados.filter((c) => e.cabe(caixaDoMovel(c)))));
+          for (const La of [2.7, 2.4, 1.8, 1.6, 1.4]) {
+            if (melhor && base + La * 2 + 1 <= melhor.pontos) break;
+            for (const [g, P] of e.faces.flatMap((q) => [[q, 0.6], [q, 0.52]] as const)) {
+              for (const [a, b] of e.livres(g, P + 0.02, La + 0.02)) {
+                for (const q of [a + La / 2 + 0.01, b - La / 2 - 0.01]) {
+                  const pontos = base + La * 2 + (g.externa ? -0.8 : 0.4) + (g.daRua ? -1.5 : 0) + (g === f ? -0.6 : 0) + (P - 0.6) * 4;
+                  if (melhor && pontos <= melhor.pontos) continue;
+                  const armario = movel(e.chave, 'fam_guarda_roupa_conjunto', naFace(g, q, La, P, 0.01), g.n, { cega: true, valores: modulos(La) });
+                  const m = e.marca();
+                  e.por(armario);
+                  if (frenteLivre(e, armario, LADO) && e.passa() && e.temOndeAbrir(1.2)) melhor = { pontos, cama, criados, armario };
+                  e.desfazer(m);
+                }
               }
             }
           }
+          e.desfazer(antes);
         }
-        e.desfazer(antes);
       }
+      if (melhor && Lc <= melhor.cama.L) break;
     }
-    if (melhor && Lc <= melhor.cama.L) break;
+    if (melhor) break;
   }
   if (!melhor) return { cama: 0, armario: 0 };
   e.por(melhor.cama);
-  if (melhor.armario) e.por(melhor.armario);
+  if (melhor.armario) {
+    e.por(melhor.armario);
+    // A porta do armário precisa abrir: nada mais entra diante dele.
+    e.zonas.push(dianteDaPeca(melhor.armario, LADO));
+  }
   for (const c of melhor.criados) e.tentar(c);
   completarQuarto(e, melhor.cama);
   return { cama: melhor.cama.L, armario: melhor.armario?.L ?? 0 };
@@ -112,6 +120,8 @@ function completarQuarto(e: Espaco, cama: Movel): void {
           const mesa = movel(e.chave, 'fam_escrivaninha', naFace(f, s, L, PROF_ESCRIVANINHA, 0.01), f.n);
           if (distanciaEntreCaixas(caixaDoMovel(mesa), caixaCama) < LIVRE_ESCRIVANINHA_CAMA - 1e-6) continue;
           const cadeira = movel(e.chave, 'fam_cadeira', naFace(f, s, 0.45, 0.46, 0.5), OPOSTA[f.n]);
+          // A cadeira puxada também não fica diante do armário.
+          if (e.zonas.some((z) => cruza(z, caixaDoMovel(cadeira)))) continue;
           const antes = e.marca();
           e.por(mesa);
           if (e.passa()) {

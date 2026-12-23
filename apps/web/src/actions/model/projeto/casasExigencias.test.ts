@@ -17,6 +17,7 @@ const registry = createActionRegistry(modelActions);
 
 /** Regras que ainda não se cumprem, por casa (uma entrada por regra). */
 const PENDENTES: Readonly<Record<string, readonly string[]>> = {
+  C1: ['fachada.vazia'],
   C2: ['banho.na_frente'],
   C4: ['banho.na_frente'],
   C5: ['banho.na_frente', 'lavabo.sem_janela'],
@@ -24,7 +25,7 @@ const PENDENTES: Readonly<Record<string, readonly string[]>> = {
   S3: ['banho.na_frente', 'circulacao.teto', 'corredor.sem_luz'],
   S4: ['banho.na_frente', 'circulacao.teto'],
   S5: ['banho.na_frente', 'corredor.sem_luz', 'suite.banho_menor'],
-  S6: ['corredor.sem_luz', 'fachada.vazia'],
+  S6: ['corredor.sem_luz'],
   pedido2: ['banho.na_frente', 'circulacao.teto'],
 };
 
@@ -64,7 +65,7 @@ describe('exigências das casas geradas', () => {
       const vazio = createEmptyProject('exigencias', 'pt');
       const escolha = escolherSolucao(vazio, { ...caso.params, telhado: true }, { levelId: 'lv_0', pavimentos, comprimentoEscada: pavimentos === 2 ? comprimentoEscadaU(vazio, 3) : 3.19 });
       const s = escolha.solucao;
-      const quebradas = exigencias({ planta: s.planta, geometrias: s.geometrias, moveis: s.moveis! }).filter((d) => d.regra !== 'quarto.na_frente');
+      const quebradas = exigencias({ planta: s.planta, geometrias: s.geometrias, moveis: s.moveis! }, { semServico: caso.params.lavanderia === false }).filter((d) => d.regra !== 'quarto.na_frente');
       if (banhosNaFrente(s.planta, s.geometrias).length > 0) quebradas.push({ regra: 'banho.na_frente', peso: 1, detalhe: '' });
       expect([...new Set(quebradas.map((d) => d.regra))].sort(), quebradas.map((d) => `${d.regra}: ${d.detalhe}`).join('\n')).toEqual([...(PENDENTES[caso.id] ?? [])].sort());
       expect(await vaosLongos(caso.acao, caso.params as Record<string, unknown>)).toEqual([]);

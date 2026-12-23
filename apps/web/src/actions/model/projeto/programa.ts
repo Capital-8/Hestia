@@ -126,7 +126,8 @@ export function lerProgramaDaCasa(params: Params, pavimentos: 1 | 2): Pedido {
     lavabo = true;
     premissas.push('lavabo social incluído: todos os banheiros pedidos ficam dentro das suítes');
   }
-  if (!logico(params, true, 'lavanderia', 'areaServico')) premissas.push('área de serviço incluída: toda casa leva um lugar ventilado para a máquina e o tanque');
+  // Toda casa tem área de serviço, com janela, a não ser que o pedido diga que não.
+  const lavanderia = logico(params, true, 'lavanderia', 'areaServico');
   const vagas = vagasDe(params);
   if (vagas === undefined) premissas.push('garagem coberta para 1 carro (informe "garagem": 0 para não ter)');
   return {
@@ -138,8 +139,7 @@ export function lerProgramaDaCasa(params: Params, pavimentos: 1 | 2): Pedido {
       banheiros,
       closet: logico(params, false, 'closet'),
       lavabo,
-      // Toda casa tem área de serviço, com janela: sem ela a máquina de lavar acaba na cozinha.
-      lavanderia: true,
+      lavanderia,
       escritorio: logico(params, false, 'escritorio'),
       cozinhaIntegrada: logico(params, false, 'cozinhaIntegrada'),
       garagem: vagas ?? 1,

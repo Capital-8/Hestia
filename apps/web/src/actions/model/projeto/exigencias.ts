@@ -8,6 +8,7 @@
 import type { GeometriaPavimento, JanelaNoTrecho, Trecho } from './geometria.ts';
 import { tapaJanela } from './mobilia/alturas.ts';
 import { caixaDoMovel, cruza, type Movel } from './mobilia/espaco.ts';
+import { dianteDaPeca } from './mobilia/molhados.ts';
 import { areaComodo, type Comodo, type Planta, type Ret } from './tipos.ts';
 import type { Defeito, PlantaMedivel } from './medidas.ts';
 
@@ -73,13 +74,21 @@ export function frenteDeRua(planta: Planta, g: GeometriaPavimento, i: number): {
   return { parede, vaos, comodos: donos };
 }
 
-export function exigencias(s: PlantaMedivel): Defeito[] {
+/** Armário com menos de 0,6 m livres diante das portas. */
+export function armariosObstruidos(moveis: readonly Movel[]): Movel[] {
+  const noChao = moveis.filter((m) => !m.solto || m.familia.startsWith('fam_cadeira'));
+  return moveis.filter((a) => a.familia === 'fam_guarda_roupa_conjunto' && noChao.some((m) => m !== a && m.ambiente === a.ambiente && cruza(caixaDoMovel(m), dianteDaPeca(a, FRENTE_DO_ARMARIO), 0.02)));
+}
+
+const FRENTE_DO_ARMARIO = 0.58;
+
+export function exigencias(s: PlantaMedivel, pedido: { semServico?: boolean } = {}): Defeito[] {
   const out: Defeito[] = [];
   const por = (regra: string, peso: number, detalhe: string): void => {
     out.push({ regra, peso, detalhe });
   };
   const todos = s.planta.pavimentos.flatMap((pav) => pav.comodos);
-  if (!todos.some((c) => c.uso === 'servico')) por('servico.ausente', 3, 'sem área de serviço');
+  if (!pedido.semServico && !todos.some((c) => c.uso === 'servico')) por('servico.ausente', 3, 'sem área de serviço');
 
   s.planta.pavimentos.forEach((pav, i) => {
     const g = s.geometrias[i]!;
@@ -96,6 +105,7 @@ export function exigencias(s: PlantaMedivel): Defeito[] {
       }
     }
     for (const m of moveisNaJanela(g.janelas, moveis)) por('movel.na_janela', 1.2, `${nome.get(m.ambiente)}: ${m.familia}`);
+    for (const m of armariosObstruidos(moveis)) por('movel.armario_obstruido', 1.5, `${nome.get(m.ambiente)}`);
     for (const m of moveisNaPorta(g, moveis)) por('movel.na_porta', 2, `${nome.get(m.ambiente)}: ${m.familia}`);
 
     const circ = circulacaoDe(s.planta, i);
