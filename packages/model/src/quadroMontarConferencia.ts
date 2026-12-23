@@ -4,7 +4,7 @@ import { barramentosDoQuadro } from './quadroBarramentos.ts';
 import { ehModuloPassivoQuadro } from './quadroBornes.ts';
 import { chegadaDoQuadro } from './quadroChegada.ts';
 import { problemasDoInteriorQuadro } from './quadroInterior.ts';
-import { configuracaoDeMontagem, validarMontagemQuadro, ocupacaoDosModulos, dimensoesMontagemDoQuadro, polosOcupados, posicoesDoTrilhoEm } from './quadroMontagem.ts';
+import { configuracaoDeMontagem, validarMontagemQuadro, ocupacaoDosModulos, dimensoesMontagemDoQuadro, polosOcupados, posicoesDoTrilhoEm, cargaDasFasesDoQuadro } from './quadroMontagem.ts';
 import { tabelasDoProjeto } from './tabelasDimensionamentoPadrao.ts';
 import { necessidadesDoQuadro } from './quadroMontarLigacao.ts';
 import { drDoModuloQuadro } from './quadroMontarPente.ts';
@@ -13,7 +13,7 @@ import { pontosAlimentados } from './quadroMontarAlimentacao.ts';
 import { ehEloDePente, problemasDosPentes } from './quadroMontarPente.ts';
 import { problemasDeProtecao } from './quadroMontarProtecao.ts';
 import { correnteDaConexaoQuadro, pontosDeConexaoDoQuadro, secaoMaximaDoBorne, secaoSugeridaPorCorrenteA } from './quadroLigacoes.ts';
-import { cargaPorFaseNosPolos, polosDoCircuitoNaChegada } from './quadroMontarArranjo.ts';
+import { polosDoCircuitoNaChegada } from './quadroMontarArranjo.ts';
 
 /*
  * Conferência da montagem como um eletricista faria antes de fechar o quadro. Cada item diz onde está o problema
@@ -196,17 +196,13 @@ export function conferirQuadro(p: Project, c: Component, dimensionamento: Dimens
   }
 
   // Equilíbrio só entre as fases que de fato chegam (ou que já têm carga).
-  const porFase = cargaPorFaseNosPolos(p, modulos);
-  const presentes = (['R', 'S', 'T'] as const).filter((f, i) => i < chegada.fases || porFase[f] > 0);
-  const cargas = presentes.map((f) => porFase[f]);
-  const maior = Math.max(...cargas);
-  const diferenca = maior > 0 ? ((maior - Math.min(...cargas)) / maior) * 100 : 0;
+  const carga = cargaDasFasesDoQuadro(p, modulos, chegada.fases);
   const limite = configuracaoDeMontagem(p, c).limiteDesbalanceamentoPct;
-  if (presentes.length > 1 && maior > 0 && diferenca > limite + 1e-9) {
+  if (carga.desequilibrioPct > limite + 1e-9) {
     out.push({
       codigo: 'desequilibrio',
       severidade: 'aviso',
-      dados: { cargas: presentes.map((f) => `${f} ${Math.round(porFase[f])} VA`).join(' · '), pct: Math.round(diferenca), limite: Math.round(limite) },
+      dados: { cargas: carga.presentes.map((f) => `L${'RST'.indexOf(f) + 1} ${Math.round(carga.porFase[f])} VA`).join(' · '), pct: Math.round(carga.desequilibrioPct), limite: Math.round(limite) },
     });
   }
 

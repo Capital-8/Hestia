@@ -13,6 +13,7 @@ import {
   pontosDeConexaoDoQuadro,
   barramentosDoQuadro,
   secaoMaximaDoBorne,
+  validarMontagemQuadro,
   vistaFrontalDaFiacao,
   CORES_PADRAO_FIO_QUADRO,
   type CircuitoEletrico,
@@ -393,6 +394,17 @@ describe('o que a pessoa lê', () => {
     expect(c.ligacoesQuadro!.some((l) => l.origem === 'entrada_geral_terra' && l.destino.endsWith('_entrada'))).toBe(true);
     expect(c.ligacoesQuadro!.some((l) => l.origem === 'entrada_geral_terra' && l.destino === 'terra_carcaca')).toBe(false);
   }, 120_000);
+});
+
+describe('a janela e a barra do app dizem o mesmo', () => {
+  it.each([[2, 6], [3, 9]] as const)('quadro de %i fases montado: a barra não avisa o que a conferência não mostra', (fases, n) => {
+    montar(fases, 24, n);
+    ok(arrumarTrilhos(editor.store, 'qd'));
+    const naJanela = conferir();
+    const naBarra = validarMontagemQuadro(editor.store.project, quadro()).map((x) => x.codigo);
+    expect(naBarra).not.toContain('quadro-soma-correntes-geral');
+    expect(naBarra.includes('quadro-fase-desbalanceada')).toBe(naJanela.some((x) => x.codigo === 'desequilibrio'));
+  }, 30000);
 });
 
 describe('um número só por circuito', () => {

@@ -130,7 +130,8 @@ function Montagem({ componente, onFechar, etapaInicial }: { componente: Componen
     const barras = barramentosDoQuadro(componente);
     return {
       caixa: { feita: trilhosDoQuadro(projeto, componente).length > 0 && barras.some((b) => b.funcao === 'neutro') && barras.some((b) => b.funcao === 'terra') },
-      chegada: { feita: componente.chegadaQuadro !== undefined },
+      // Informar os dados não basta: o passo fecha com as pontas da chegada (fases, neutro e terra) ligadas.
+      chegada: { feita: componente.chegadaQuadro !== undefined && new Set((componente.ligacoesQuadro ?? []).flatMap((l) => [l.origem, l.destino]).filter((id) => id.startsWith('entrada_geral'))).size >= componente.chegadaQuadro.fases + 2 },
       protecoes: { feita: modulos.some((m) => m.tipo === 'GERAL' || m.tipo === 'CAIXA_MOLDADA') && modulos.some((m) => m.tipo === 'DPS') },
       circuitos: { feita: circuitos.length > 0 && colocados === circuitos.length, ...(circuitos.length > 0 ? { contador: t('qmj_contador', { n: colocados, total: circuitos.length }) } : {}) },
       ligacoes: { feita: necessidades.length > 0 && atendidas === necessidades.length, ...(necessidades.length > 0 ? { contador: t('qmj_contador', { n: atendidas, total: necessidades.length }) } : {}) },
@@ -302,7 +303,7 @@ function Montagem({ componente, onFechar, etapaInicial }: { componente: Componen
           etapa={etapa}
           situacao={situacao}
           dimensionamento={dimensionamento}
-          onEtapa={(e) => { setEtapa(e); setTela('montagem'); selecionar(null); }}
+          onEtapa={(e) => { setEtapa(e); setTela('montagem'); selecionar(null); setMensagem(null); }}
           onCircuito={onCircuito}
           onPeca={(id) => colocou(colocarPeca(store, qid, id))}
           onAlimentar={() => ligar(true)}

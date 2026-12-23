@@ -1,6 +1,6 @@
 import type { Component, Id, Project } from './types.ts';
 import type { FaseModulo, ModuloQuadro } from './quadroModulos.ts';
-import { calcularEquilibrioFases, dimensoesMontagemDoQuadro, ehTampaCega, ocupacaoDosModulos, polosOcupados, posicoesDoTrilhoEm } from './quadroMontagem.ts';
+import { cargaPorFaseNosPolos, dimensoesMontagemDoQuadro, ehTampaCega, ocupacaoDosModulos, polosOcupados, posicoesDoTrilhoEm } from './quadroMontagem.ts';
 import { correntesPadraoDoTipo } from './moduloDinPotenciaDados.ts';
 import { ehModuloDePotencia } from './moduloDinPotenciaMontagem.ts';
 import { totalDoCircuito, type CircuitoEletrico } from './circuitosEletricos.ts';
@@ -20,27 +20,10 @@ export function polosDoCircuitoNaChegada(tensaoV: number, chegada: Pick<ChegadaQ
   return 2;
 }
 
-const SEGUINTE: Readonly<Record<FaseModulo, FaseModulo>> = { R: 'S', S: 'T', T: 'R' };
-
-/**
- * Carga por fase como os bornes são alimentados: o bifásico divide a carga entre a fase marcada e a seguinte (as dos
- * seus dois polos).
- */
-export function cargaPorFaseNosPolos(p: Pick<Project, 'circuitosEletricos'>, modulos: readonly ModuloQuadro[]): Record<FaseModulo, number> {
-  const bifasicos = modulos.filter((m) => m.tipo === '2P' && m.circuitoId !== undefined && m.fase !== undefined);
-  const porFase = { ...calcularEquilibrioFases(p, modulos.filter((m) => !bifasicos.includes(m))).porFase };
-  for (const m of bifasicos) {
-    const circuito = p.circuitosEletricos?.[m.circuitoId!];
-    const metade = (circuito ? totalDoCircuito(circuito) : 0) / 2;
-    porFase[m.fase!] += metade;
-    porFase[SEGUINTE[m.fase!]] += metade;
-  }
-  return porFase;
-}
 
 /** Fase menos carregada entre as que chegam. */
 export function faseMenosCarregada(p: Pick<Project, 'circuitosEletricos'>, modulos: readonly ModuloQuadro[], fases: 1 | 2 | 3): FaseModulo {
-  const porFase = cargaPorFaseNosPolos(p, modulos);
+  const porFase = cargaPorFaseNosPolos(p, modulos, fases);
   const candidatas = (['R', 'S', 'T'] as const).slice(0, fases);
   return candidatas.reduce<FaseModulo>((m, f) => (porFase[f] < porFase[m] ? f : m), 'R');
 }

@@ -439,6 +439,39 @@ export function calcularEquilibrioFases(p: Pick<Project, 'circuitosEletricos'>, 
   return { porFase, total, desequilibrioPct };
 }
 
+/**
+ * Carga por fase como os bornes são alimentados: o bifásico divide a carga entre a fase marcada e a seguinte das que
+ * chegam (as dos seus dois polos).
+ */
+export function cargaPorFaseNosPolos(p: Pick<Project, 'circuitosEletricos'>, modulos: readonly ModuloQuadro[], fases: 1 | 2 | 3 = 3): Record<FaseModulo, number> {
+  const bifasicos = fases === 1 ? [] : modulos.filter((m) => m.tipo === '2P' && m.circuitoId !== undefined && m.fase !== undefined);
+  const porFase = { ...calcularEquilibrioFases(p, modulos.filter((m) => !bifasicos.includes(m))).porFase };
+  const ordem = ['R', 'S', 'T'] as const;
+  for (const m of bifasicos) {
+    const circuito = p.circuitosEletricos?.[m.circuitoId!];
+    const metade = (circuito ? totalDoCircuito(circuito) : 0) / 2;
+    porFase[m.fase!] += metade;
+    porFase[ordem[(ordem.indexOf(m.fase!) + 1) % fases]!] += metade;
+  }
+  return porFase;
+}
+
+export interface CargaDasFasesDoQuadro {
+  porFase: Record<FaseModulo, number>;
+  /** Fases que entram na conta: as que chegam (e alguma outra que já tenha carga). */
+  presentes: FaseModulo[];
+  desequilibrioPct: number;
+}
+
+/** A mesma conta de equilíbrio para a janela de montagem e para os avisos do modelo. */
+export function cargaDasFasesDoQuadro(p: Pick<Project, 'circuitosEletricos'>, modulos: readonly ModuloQuadro[], fases: 1 | 2 | 3): CargaDasFasesDoQuadro {
+  const porFase = cargaPorFaseNosPolos(p, modulos, fases);
+  const presentes = (['R', 'S', 'T'] as const).filter((f, i) => i < fases || porFase[f] > 0);
+  const cargas = presentes.map((f) => porFase[f]);
+  const maior = Math.max(...cargas);
+  return { porFase, presentes, desequilibrioPct: maior > 0 ? ((maior - Math.min(...cargas)) / maior) * 100 : 0 };
+}
+
 const TIPOS_COM_CIRCUITO = new Set<TipoModuloQuadro>(['1P', '2P', '3P', '4P', '1P_N', 'DIN_ALTO', 'DR2P', 'DR4P', 'CAIXA_MOLDADA', 'GUARDA_MOTOR', 'FUSIVEL']);
 
 /**
@@ -606,20 +639,25 @@ export function validarMontagemQuadro(p: Project, c: Component, opcoes: Partial<
     for (const cir of circuitosDoQuadro) {
       if (!cobertos.has(cir.id)) out.push({ codigo: 'quadro-circuito-sem-modulo', severidade: 'aviso', mensagem: `O circuito "${cir.nome}" deste quadro não tem módulo de proteção.`, circuitoId: cir.id });
     }
-    const eq = calcularEquilibrioFases(p, modulos);
-    if (eq.total > 0 && eq.desequilibrioPct > cfg.limiteDesbalanceamentoPct + 1e-9) {
+    // Quadro com a chegada informada usa as fases que de fato chegam; sem ela, as três.
+    const eq = c.chegadaQuadro
+      ? cargaDasFasesDoQuadro(p, modulos, c.chegadaQuadro.fases)
+      : { ...calcularEquilibrioFases(p, modulos), presentes: ['R', 'S', 'T'] as const };
+    if (eq.desequilibrioPct > cfg.limiteDesbalanceamentoPct + 1e-9) {
       const pct = (v: number): string => String(Math.round(v * 10) / 10).replace('.', ',');
+      const nomes = c.chegadaQuadro ? { R: 'L1', S: 'L2', T: 'L3' } : { R: 'R', S: 'S', T: 'T' };
       out.push({
         codigo: 'quadro-fase-desbalanceada',
         severidade: 'aviso',
-        mensagem: `Fases desbalanceadas: R ${pct(eq.porFase.R)}, S ${pct(eq.porFase.S)}, T ${pct(eq.porFase.T)} — desequilíbrio de ${pct(eq.desequilibrioPct)}% acima do limite de ${pct(cfg.limiteDesbalanceamentoPct)}%.`,
+        mensagem: `Fases desbalanceadas: ${eq.presentes.map((f) => `${nomes[f]} ${pct(eq.porFase[f])} VA`).join(', ')} — desequilíbrio de ${pct(eq.desequilibrioPct)}% acima do limite de ${pct(cfg.limiteDesbalanceamentoPct)}%.`,
       });
     }
     for (const prob of problemasDePotenciaNoQuadro(modulos, d, disp)) {
       out.push({ codigo: prob.codigo, severidade: 'erro', mensagem: prob.mensagem, ...(prob.moduloId !== undefined ? { moduloId: prob.moduloId } : {}) });
     }
     const geral = modulos.find((m) => m.tipo === 'CAIXA_MOLDADA') ?? modulos.find((m) => m.tipo === 'GERAL');
-    if (geral) {
+    // No quadro montado (chegada informada) não se avisa: os ramais não carregam todos juntos.
+    if (geral && !c.chegadaQuadro) {
       const tiposRamais = new Set<string>(['1P', '2P', '3P', '4P', '1P_N', 'DIN_ALTO', 'GUARDA_MOTOR']);
       const somaRamais = modulos
         .filter((m) => m.id !== geral.id && tiposRamais.has(m.tipo))
