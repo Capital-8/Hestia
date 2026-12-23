@@ -1,5 +1,5 @@
 import { pointInPolygon } from '@hestia/geom';
-import { localizarParedeNoPonto } from '@hestia/engine';
+import { localizarParedeNoPonto, valorDaFamilia } from '@hestia/engine';
 import {
   ceilingPolygon,
   ceilingsOnLevel,
@@ -21,7 +21,16 @@ import {
 export function hospedeiroDaPecaNoPonto(p: Project, levelId: Id, familia: Familia, c: Pick<Component, 'x' | 'y' | 'rotation'>): HospedeiroDePeca | undefined {
   const ponto = { x: c.x, y: c.y };
   if (familia.hospedagem === 'parede') {
-    const achada = localizarParedeNoPonto(p, levelId, ponto);
+    let achada = localizarParedeNoPonto(p, levelId, ponto);
+    // Louça de parede tem a frente em y = 0 e a parede em y = P: quando a frente já ficou longe da parede (encaixe
+    // pelo fundo), procura pelo meio da profundidade, que continua perto da face.
+    if (!achada && familia.categoria === 'loucas') {
+      const pr = valorDaFamilia(familia, undefined, 'P', 0) / 1000;
+      if (pr > 0) {
+        const meio = { x: c.x - Math.sin(c.rotation) * (pr / 2), y: c.y + Math.cos(c.rotation) * (pr / 2) };
+        achada = localizarParedeNoPonto(p, levelId, meio);
+      }
+    }
     if (achada) return { tipo: 'parede', id: achada.paredeId, lado: achada.lado, aoLongo: achada.posicaoAoLongo, profundidadeMm: 0 };
     if (familia.montagemTeto === undefined) return undefined;
     // Caixa de parede com montagem de teto (ex.: octogonal) sem parede sob o ponto: procura o forro/laje.

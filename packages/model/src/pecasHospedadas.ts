@@ -4,7 +4,7 @@ import { openingOffsetAfterEnds, type WallEndsPatch } from './hostedOffset.ts';
 import { t, type Lang } from './i18n.ts';
 import { slabRiseAt, slabTypeThickness } from './slab.ts';
 import { levelElevation, wallLength } from './queries.ts';
-import { larguraMm, poseDeTetoHospedada } from './pecasHospedadasTeto.ts';
+import { larguraMm, medidaMm, poseDeTetoHospedada } from './pecasHospedadasTeto.ts';
 import {
   isCeiling,
   isComponent,
@@ -257,7 +257,18 @@ function poseDaPecaHospedadaInterno(p: Project, c: Component, visitados: Set<Id>
       };
       return poseDaPlacaNaFace(p, c, centro, face.df, face.nf, h.profundidadeMm);
     }
-    return poseNaFace(face, h.aoLongo, larguraMm(p, c), h.profundidadeMm);
+    const base = poseNaFace(face, h.aoLongo, larguraMm(p, c), h.profundidadeMm);
+    // Louça sanitária de parede tem a frente em y = 0 e a parede em y = P: o fundo (local +Y) encosta na face e o
+    // corpo ocupa o lado livre, ao contrário do ponto elétrico (frente na face, corpo entrando na parede).
+    const familia = p.componentFamilies?.[c.familyId];
+    if (familia?.categoria === 'loucas') {
+      const profundidadeMm = medidaMm(p, c, 'P', 0);
+      if (profundidadeMm > 0) {
+        const pM = profundidadeMm / 1000;
+        return { ...base, x: base.x + face.nf.x * pM, y: base.y + face.nf.y * pM };
+      }
+    }
+    return base;
   }
   if (h.tipo === 'abertura') {
     const face = faceDaAbertura(p, h.id, h.lado, h.deslocamentoAoLongo);

@@ -1,6 +1,7 @@
-/* Paleta "Aparelho sanitário" (ficha M44): grupos de cartões com miniatura. */
+/* Paleta "Aparelho sanitário" (ficha M44): grupos de cartões com miniatura. A miniatura fica presa ao cartão
+ * (largura/altura fixas e corte) para não vazar sobre o cartão vizinho nem roubar o clique dele. */
 .apar-grupo { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; margin: 6px 0 12px; }
-.apar-cartao { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg-elev, transparent); color: var(--fg); cursor: pointer; font-size: 12px; text-align: center; }
+.apar-cartao { display: flex; flex-direction: column; align-items: center; box-sizing: border-box; gap: 4px; min-width: 0; padding: 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg-elev, transparent); color: var(--fg); cursor: pointer; font-size: 12px; text-align: center; overflow: hidden; }
 .apar-cartao:hover, .apar-cartao:focus-visible { border-color: var(--accent); background: var(--accent-soft); }
-.apar-cartao svg { width: var(--thumb-lg-w); height: var(--thumb-lg-h); }
+.apar-cartao > svg, .apar-cartao > img, .apar-cartao > .rv-thumb-svg { display: block; flex: 0 0 auto; width: var(--thumb-lg-w); height: var(--thumb-lg-h); max-width: 100%; max-height: var(--thumb-lg-h); object-fit: contain; pointer-events: none; }
 .apar-ultimo { display: flex; align-items: center; gap: 8px; margin: 6px 0; }

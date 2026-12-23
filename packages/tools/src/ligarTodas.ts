@@ -1,5 +1,5 @@
 import { dominioDaFamiliaDeTubo, ligacoesDoComponenteNoMundo, resolverComponente } from '@hestia/engine';
-import { isComponent, ProjectStore, type Command, type Component, type Id, type Project } from '@hestia/model';
+import { isComponent, ProjectStore, type Command, type Component, type Familia, type Id, type Project } from '@hestia/model';
 import { planejarLigacao, type AlternativaLigacao, type DestinoLigacao } from './ligarRota.ts';
 import { langOf } from './i18n.ts';
 import { pickRoomAt } from './roomPick.ts';
@@ -141,6 +141,29 @@ function ordenarPortas(portas: LigacaoAberta[]): LigacaoAberta[] {
   return [...portas].sort((a, b) => a.lig.dominio.localeCompare(b.lig.dominio) || a.componentId.localeCompare(b.componentId) || a.lig.id.localeCompare(b.lig.id));
 }
 
+/**
+ * Coletor de esgoto (ralo, caixa sifonada, caixa de gordura/inspeção): tem entrada e saída no mesmo domínio. As
+ * entradas recebem os aparelhos; só a saída (fluxo `saida`) vai à rede.
+ */
+function ehColetorEsgoto(familia: Pick<Familia, 'ligacoes'> | undefined): boolean {
+  let entrada = false;
+  let saida = false;
+  for (const l of familia?.ligacoes ?? []) {
+    if (l.dominio !== 'esgoto') continue;
+    if (l.fluxo === 'entrada') entrada = true;
+    else if (l.fluxo === 'saida') saida = true;
+  }
+  return entrada && saida;
+}
+
+/** Porta de saída canônica do coletor: só ela vai à rede; as demais faces de saída são alternativas e as entradas
+ * recebem os aparelhos. */
+function portaSaidaDoColetor(familia: Pick<Familia, 'ligacoes'> | undefined): string | null {
+  if (!ehColetorEsgoto(familia)) return null;
+  const saidas = (familia?.ligacoes ?? []).filter((l) => l.dominio === 'esgoto' && l.fluxo === 'saida');
+  return (saidas.find((l) => l.id === 'saida') ?? saidas[0])?.id ?? null;
+}
+
 function coletarPortasAlvo(p: Project, opc: OpcoesLigarTodas, levelId: Id): LigacaoAberta[] {
   const idSet = opc.ids && opc.ids.length > 0 ? new Set(opc.ids) : null;
   const todas: LigacaoAberta[] = [];
@@ -153,8 +176,11 @@ function coletarPortasAlvo(p: Project, opc: OpcoesLigarTodas, levelId: Id): Liga
         const sala = pickRoomAt(p, levelId, { x: c.x, y: c.y });
         if (sala !== opc.roomId) continue;
       }
+      const saidaColetor = portaSaidaDoColetor(p.componentFamilies?.[c.familyId]);
       for (const l of portasAbertasDoComponente(p, c)) {
-        if (DOMINIOS_DE_TUBO.has(l.lig.dominio)) todas.push(l);
+        if (!DOMINIOS_DE_TUBO.has(l.lig.dominio)) continue;
+        if (saidaColetor !== null && l.lig.dominio === 'esgoto' && l.lig.id !== saidaColetor) continue;
+        todas.push(l);
       }
     }
   } else {
@@ -166,6 +192,8 @@ function coletarPortasAlvo(p: Project, opc: OpcoesLigarTodas, levelId: Id): Liga
         const sala = pickRoomAt(p, levelId, { x: c.x, y: c.y });
         if (sala !== opc.roomId) continue;
       }
+      const saidaColetor = portaSaidaDoColetor(p.componentFamilies?.[c.familyId]);
+      if (saidaColetor !== null && l.lig.dominio === 'esgoto' && l.lig.id !== saidaColetor) continue;
       todas.push(l);
     }
   }

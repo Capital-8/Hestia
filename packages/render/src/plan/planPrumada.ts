@@ -1,0 +1,44 @@
+import { extensaoVerticalDoComponente, secoesDoComponenteNoZ, valorDaFamilia } from '@hestia/engine';
+import { levelElevation, matrizDoComponente, type Component, type Familia, type Project } from '@hestia/model';
+import { ancoraEtiquetaTubo } from './planEtiquetasMep.ts';
+import type { LabelOp, PlanTheme, StrokeOp } from './types.ts';
+
+/** Marcador de prumada (marcadores de água, esgoto, gás, incêndio...): aparece em todos os pavimentos que atravessa. */
+export const ehFamiliaPrumada = (familiaId: string): boolean => familiaId.startsWith('fam_prumada_');
+
+/** Faixa vertical da prumada por instância (projeto imutável/famílias e nível): subir de pavimento não resolve de novo. */
+const EXTENSAO_PRUMADA = new WeakMap<Component, { familias: unknown; elevacao: number; ext: { z0: number; z1: number } | null }>();
+
+/** A prumada ocupa a cota do pavimento (do seu pé ao topo declarado), inclusive as pontas. */
+export function prumadaAtravessaNivel(p: Project, c: Component, zNivel: number): boolean {
+  const elevacao = levelElevation(p, c.levelId);
+  const guardada = EXTENSAO_PRUMADA.get(c);
+  let ext = guardada && guardada.familias === p.componentFamilies && guardada.elevacao === elevacao ? guardada.ext : undefined;
+  if (ext === undefined) {
+    ext = extensaoVerticalDoComponente(p, c);
+    EXTENSAO_PRUMADA.set(c, { familias: p.componentFamilies, elevacao, ext });
+  }
+  return ext !== null && ext.z0 <= zNivel + 1e-6 && ext.z1 >= zNivel - 1e-6;
+}
+
+/** Projeção tracejada de um componente de outro pavimento que atravessa a cota deste (ex.: chaminé na planta de cima). */
+export function desenharProjecaoDoComponente(p: Project, c: Component, zNivel: number, theme: PlanTheme, strokes: StrokeOp[]): void {
+  for (const ring of secoesDoComponenteNoZ(p, c, zNivel, 0)) {
+    if (ring.length >= 3) strokes.push({ pts: ring, closed: true, widthPx: 1, color: theme.inkSoft, alpha: 0.75, dash: [4, 3] });
+  }
+}
+
+/** Rótulo da prumada na planta: nome, DN e sentido (sobe/desce), ao lado do anel. */
+export function rotuloDaPrumada(c: Component, familia: Familia | undefined, escala: number): LabelOp | null {
+  const nome = c.mark?.trim() || familia?.nome?.trim() || 'Prumada';
+  const dn = typeof c.values?.DN === 'number' && Number.isFinite(c.values.DN)
+    ? c.values.DN
+    : familia
+      ? valorDaFamilia(familia, c.typeId, 'DN', 0)
+      : 0;
+  // Sentido pelo eixo local +Z transformado pela pose: marcador de pé sobe; invertido desce.
+  const sentido = matrizDoComponente(c)[10]! >= 0 ? 'sobe' : 'desce';
+  const partes = [nome, ...(dn > 0 ? [`DN ${Math.round(dn)}`] : []), sentido];
+  const ancora = ancoraEtiquetaTubo({ x: c.x, y: c.y }, undefined, Math.max(dn, 0) / 2000, escala);
+  return { at: ancora.at, text: partes.join('  '), rotation: ancora.rotation, tone: 'soft', center: true, papel: ancora.papel };
+}
