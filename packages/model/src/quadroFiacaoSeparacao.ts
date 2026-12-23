@@ -166,7 +166,8 @@ export function separarNoEspaco(fios: readonly FioParaSeparar[]): Array<Readonly
       for (let l = 0; l < NIVEIS; l++) {
         const desvio = Math.abs(nivelY(l) - a.original[k]!);
         if (desvio > folga) continue;
-        const aqui = firmeza * local[l]! + 0.004 * desvio;
+        // Cabo grosso é rígido: quem sai do lugar é o fino.
+        const aqui = firmeza * local[l]! + 0.004 * desvio * (fios[i]!.diametro / 3.4) ** 3;
         for (let r = 0; r < R; r++) {
           const estado = (k * NIVEIS + l) * R + r;
           if (k === 0) { custo[estado] = aqui; continue; }
