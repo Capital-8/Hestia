@@ -3,9 +3,10 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import {
   beamElevationSpan, beamPolygon, columnElevationSpan, columnPolygon, elementosEstruturaisComArmadura, findColumnType,
   gerarArmaduraEstrutural, isBeam, isColumn, isWall, levelElevation, migrateProject, openingHeight, openingSill,
-  openingType, openingsOfWall, projectSheets, resumoArmaduraProjeto, tabelaFerrosDoProjeto, validateProject, wallThicknessOf, wallType,
+  openingType, openingsOfWall, projectSheets, sheetInnerBox, resumoArmaduraProjeto, tabelaFerrosDoProjeto, validateProject, wallThicknessOf, wallType,
   type Beam, type Column, type Project,
 } from '@hestia/model';
+import { levelBox } from '@hestia/render';
 import { carregarVitrineBase, gerarEstrutura, gerarPranchas, type ResultadoEstrutura } from '../../../../tools/vitrine/estrutura-vitrine.mts';
 
 const RAIZ = new URL('../../../../', import.meta.url).pathname;
@@ -169,6 +170,29 @@ describe('projeto estrutural da casa vitrine', () => {
     const nums = projectSheets(proj).map((s) => s.number);
     for (const n of ['E-101', 'E-102', 'E-103', 'E-201', 'E-202', 'E-203', 'E-204', 'E-205', 'E-206', 'E-207', 'E-208', 'E-301', 'E-302']) expect(nums, n).toContain(n);
     for (const s of projectSheets(proj).filter((x) => x.number.startsWith('E-'))) expect(s.viewports.length, s.number).toBeGreaterThan(0);
+  });
+
+  it('as plantas de formas respeitam a margem de encadernação e mostram todos os pilares que chegam ao nível', () => {
+    for (const s of projectSheets(proj).filter((x) => /^E-1/.test(x.number))) {
+      const inner = sheetInnerBox(s);
+      expect(inner.x0, s.number).toBe(25);
+      const vp = s.viewports[0]!;
+      expect(vp.at.x, s.number).toBeGreaterThanOrEqual(inner.x0 - 1e-6);
+      expect(vp.at.x + vp.size.w, s.number).toBeLessThanOrEqual(inner.x1 + 1e-6);
+      expect(vp.view.kind).toBe('plan');
+      if (vp.view.kind !== 'plan') continue;
+      const nivel = levelElevation(proj, vp.view.levelId);
+      for (const c of Object.values(proj.elements)) {
+        if (!isColumn(c)) continue;
+        const { z0, z1 } = columnElevationSpan(proj, c);
+        if (!(z0 < nivel - 0.01 && z1 >= nivel - 0.75)) continue;
+        // em 1:50, 1 m = 20 mm no papel; o ponto do modelo sob a âncora é a origem do desenho na folha
+        const centro = levelBox(proj, vp.view.levelId)!;
+        const x = vp.anchor!.x + (c.at.x - (centro.minX + centro.maxX) / 2) * 20;
+        expect(x, `${s.number} ${c.id}`).toBeGreaterThan(vp.at.x);
+        expect(x, `${s.number} ${c.id}`).toBeLessThan(vp.at.x + vp.size.w);
+      }
+    }
   });
 
   it('o arquivo gravado em modelos/ é igual ao gerado pelo script', () => {

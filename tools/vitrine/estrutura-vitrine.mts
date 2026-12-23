@@ -23,6 +23,7 @@ import {
   projectSheets,
   sheetOf,
   sheetDimsMm,
+  sheetInnerBox,
   type Sheet,
   makeBeam,
   view3dOf,
@@ -391,7 +392,8 @@ export function gerarEstrutura(base: Project): ResultadoEstrutura {
     const eixos = (v: number[]): number[] => v.sort((a, b) => a - b).filter((x, i, l) => i === 0 || x - l[i - 1]! > 0.4);
     const xs = eixos(pontos.map((q) => q.x));
     const ys = eixos(pontos.map((q) => q.y));
-    const x0 = xs[0]! - 1.0;
+    // cotas rentes à obra, para a planta em 1:50 caber na A2 com a margem de encadernação
+    const x0 = xs[0]! - 0.8;
     const y0 = ys[0]! - 1.0;
     const cota = (nome: string, a: { x: number; y: number }, b: { x: number; y: number }, offset: number, mode: 'horizontal' | 'vertical'): void => {
       const dimension = { id: `cota_${id}_${nome}`, a, b, offset, mode, unit: 'cm', showUnit: false, precision: 0, textHeight: 2.5 };
@@ -400,7 +402,7 @@ export function gerarEstrutura(base: Project): ResultadoEstrutura {
     for (let i = 1; i < xs.length; i++) cota(`x${i}`, { x: xs[i - 1]!, y: y0 }, { x: xs[i]!, y: y0 }, 0, 'horizontal');
     for (let i = 1; i < ys.length; i++) cota(`y${i}`, { x: x0, y: ys[i - 1]! }, { x: x0, y: ys[i]! }, 0, 'vertical');
     cota('xt', { x: xs[0]!, y: y0 - 0.5 }, { x: xs.at(-1)!, y: y0 - 0.5 }, 0, 'horizontal');
-    cota('yt', { x: x0 - 0.5, y: ys[0]! }, { x: x0 - 0.5, y: ys.at(-1)! }, 0, 'vertical');
+    cota('yt', { x: x0 - 0.35, y: ys[0]! }, { x: x0 - 0.35, y: ys.at(-1)! }, 0, 'vertical');
   }
   // vista 3D salva só com a disciplina de estrutura (arquitetura oculta) e outra com tudo
   const v3 = view3dOf(store.project);
@@ -430,7 +432,13 @@ function lajeForaDaPlanta(p: Project, laje: { boundary: { x: number; y: number }
 function quadroDaPlanta(p: Project, levelId: string, planId: string): { w: number; h: number; centro: { x: number; y: number } } {
   // o que a planta mostra: estrutura e paredes do nível (o beiral do telhado não conta)
   const pontos: { x: number; y: number }[] = [];
+  const elevacao = p.levels.find((l) => l.id === levelId)!.elevation;
   for (const e of Object.values(p.elements)) {
+    if (e.kind === 'column' && e.levelId !== levelId) {
+      // o pilar que chega de baixo também é desenhado na planta: sem ele o quadro cortava a última fila
+      const { z0, z1 } = columnElevationSpan(p, e);
+      if (z0 < elevacao - 0.01 && z1 >= elevacao - 0.75) pontos.push(e.at, { x: e.at.x + 0.65, y: e.at.y + 0.4 });
+    }
     if (!('levelId' in e) || e.levelId !== levelId) continue;
     if (e.kind === 'beam') pontos.push(e.a, e.b);
     else if (e.kind === 'column') pontos.push(e.at, { x: e.at.x + 0.65, y: e.at.y + 0.4 }); // a marca fica acima e à direita
@@ -439,15 +447,15 @@ function quadroDaPlanta(p: Project, levelId: string, planId: string): { w: numbe
     else if (e.kind === 'slab' && e.boundary.length > 0 && !lajeForaDaPlanta(p, e, levelId)) pontos.push({ x: e.boundary.reduce((s, q) => s + q.x, 0) / e.boundary.length, y: e.boundary.reduce((s, q) => s + q.y, 0) / e.boundary.length - 0.3 });
   }
   for (const d of (p.planViews ?? []).find((v) => v.id === planId)?.annotations?.dimensions ?? []) {
-    pontos.push({ x: d.a.x - 0.4, y: d.a.y - 0.4 }, d.b);
+    pontos.push({ x: d.a.x - 0.25, y: d.a.y - 0.4 }, d.b);
   }
   const xs = pontos.map((q) => q.x);
   const ys = pontos.map((q) => q.y);
-  const minX = Math.min(...xs) - 0.15;
+  const minX = Math.min(...xs) - 0.05;
   const minY = Math.min(...ys) - 0.15;
   const nivel = levelBox(p, levelId)!;
   return {
-    w: (Math.max(...xs) + 0.15 - minX) * 20,
+    w: (Math.max(...xs) + 0.05 - minX) * 20,
     h: (Math.max(...ys) + 0.15 - minY) * 20,
     centro: { x: ((nivel.minX + nivel.maxX) / 2 - minX) * 20, y: ((nivel.minY + nivel.maxY) / 2 - minY) * 20 },
   };
@@ -472,7 +480,7 @@ export function gerarPranchas(base: Project): { project: Project; pranchas: Pran
     }
   };
   const folha = (numero: string, nome: string, size: Sheet['size'], orientation: Sheet['orientation']): string => {
-    const sh = { ...newSheet(store.project, HOJE), margins: undefined, number: numero, name: nome, size, orientation, discipline: 'Estrutura' };
+    const sh = { ...newSheet(store.project, HOJE), number: numero, name: nome, size, orientation, discipline: 'Estrutura' };
     store.exec({ type: 'addSheet', sheet: sh });
     return sh.id;
   };
@@ -488,12 +496,13 @@ export function gerarPranchas(base: Project): { project: Project; pranchas: Pran
       // a planta entra em 1:50 com o quadro abrindo até as cotas, na menor folha em que isso cabe
       const quadro = quadroDaPlanta(store.project, levelId, planId);
       console.log('quadro', numero, Math.round(quadro.w), Math.round(quadro.h));
-      const size = quadro.w <= 404 && quadro.h <= 525 ? 'A2' : 'A1';
+      const size = quadro.w <= 385 && quadro.h <= 525 ? 'A2' : 'A1';
       const id = folha(numero, nome, size, 'portrait');
       insertViewsWithMode(store, id, [{ kind: 'plan', levelId, planId }], 'auto');
       const vp = sheetOf(store.project, id)!.viewports[0]!;
       const dims = sheetDimsMm(sheetOf(store.project, id)!);
-      const at = { x: (dims.w - quadro.w) / 2, y: (dims.h - quadro.h) / 2 + 12 };
+      const util = sheetInnerBox(sheetOf(store.project, id)!);
+      const at = { x: (util.x0 + util.x1 - quadro.w) / 2, y: (dims.h - quadro.h) / 2 + 12 };
       store.exec({ type: 'updateViewport', sheetId: id, id: vp.id, patch: { at, size: { w: quadro.w, h: quadro.h }, scale: 50, anchor: { x: at.x + quadro.centro.x, y: at.y + quadro.centro.y } } } as Command);
       pranchas.push({ id, numero, nome, vistas: sheetOf(store.project, id)!.viewports.length });
     });
@@ -516,7 +525,13 @@ export function gerarPranchas(base: Project): { project: Project; pranchas: Pran
     const numero = `E-${301 + pranchas.filter((x) => x.numero.startsWith('E-3')).length}`;
     const id = folha(numero, 'Resumo de aço e tabela de pesos', 'A3', 'landscape');
     insertViewsWithMode(store, id, [{ kind: 'scheduleTable', table: 'resumoAco' }, { kind: 'scheduleTable', table: 'tabelaPesos' }], 'natural');
-    for (const v of sheetOf(store.project, id)!.viewports) store.exec({ type: 'updateViewport', sheetId: id, id: v.id, patch: { label: { show: false } } });
+    // os dois quadros lado a lado, alinhados pelo topo da área útil (o modo natural os deixa soltos na folha)
+    const util = sheetInnerBox(sheetOf(store.project, id)!);
+    let x = util.x0;
+    for (const v of sheetOf(store.project, id)!.viewports) {
+      store.exec({ type: 'updateViewport', sheetId: id, id: v.id, patch: { at: { x, y: util.y1 - v.size.h }, label: { show: false } } });
+      x += v.size.w + 8;
+    }
     pranchas.push({ id, numero, nome: 'Resumo de aço e tabela de pesos', vistas: sheetOf(store.project, id)!.viewports.length });
   });
 

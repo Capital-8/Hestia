@@ -94,9 +94,11 @@ describe('pranchas 031: ocupação e junção de blocos', () => {
     const mediaAutomaticas = automaticas.reduce((soma, m) => soma + m.ocupacao, 0) / automaticas.length;
 
     // Antes da junção: 50,2% no modelo inteiro e 43,2% nas 35 folhas automáticas (E-201..E-235).
-    expect(media).toBeGreaterThan(0.60);
-    expect(mediaAutomaticas).toBeGreaterThan(0.60);
-    expect(automaticas.length).toBeLessThanOrEqual(23);
+    // As vistas de cada elemento ficam contíguas (ordem de leitura): custa uma folha e alguns pontos de ocupação em
+    // relação a espalhar cada vista solta (65,6% em 23 folhas).
+    expect(media).toBeGreaterThan(0.58);
+    expect(mediaAutomaticas).toBeGreaterThan(0.56);
+    expect(automaticas.length).toBeLessThanOrEqual(24);
 
     for (const s of folhas.filter((x) => x.number.startsWith('E-'))) conferirFolha(p, s);
   });

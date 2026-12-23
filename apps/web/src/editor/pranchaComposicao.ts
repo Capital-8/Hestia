@@ -64,12 +64,12 @@ export interface VistaDeComposicao {
 }
 
 /**
- * Larguras possíveis do bloco de uma peça na folha (mm): o encaixe livre põe cada vista como bloco próprio, então a
- * largura do bloco por elemento deixou de limitar o aproveitamento; fica o valor nominal para o contrato do distribuidor.
+ * Larguras possíveis do bloco de uma peça na folha (mm): o distribuidor escolhe a largura do bloco compacto de cada
+ * peça; fica o valor nominal para o contrato dele.
  */
 const LARGURAS_DA_PECA_MM = [400] as const;
 
-const encaixe = (larguraUnidadeMm: number): { larguraUnidadeMm: number; porCantos: true; blocosLivres: true } => ({ larguraUnidadeMm, porCantos: true, blocosLivres: true });
+const encaixe = (larguraUnidadeMm: number): { larguraUnidadeMm: number; porCantos: true; blocosCompactos: true } => ({ larguraUnidadeMm, porCantos: true, blocosCompactos: true });
 
 /** Folga de papel em volta do desenho dentro da vista (mm). */
 const MARGEM_VISTA_MM = 2;
