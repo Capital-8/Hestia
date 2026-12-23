@@ -92,7 +92,9 @@ function itensDoArraste(project: Project, id: Id, lang: Lang): Itens {
 
 /** Arranja as vistas num bloco que caiba na área útil (w x h). */
 function arranjar(itens: readonly VistaDeComposicao[], w: number, h: number): PreparoDeArraste {
-  const vistas: VistaDistribuivel[] = itens.map((i) => i.vista);
+  // O bloco arrastado é compacto: a coluna de tabelas à direita é regra da folha gerada e, aqui, esticaria o bloco
+  // até a largura toda da área útil.
+  const vistas: VistaDistribuivel[] = itens.map((i) => (i.vista.tipo === 'tabela' ? { ...i.vista, tipo: 'outra' } : i.vista));
   const fontes = new Map(itens.map((i) => [i.vista.id, i.view]));
   let melhor: { nota: number; bloco: PreparoDeArraste } | null = null;
   for (const largura of LARGURAS_MM) {

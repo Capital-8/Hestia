@@ -371,6 +371,8 @@ export class ModelScene {
   private lodDistancia = 14;
   /** Níveis que a cena mostra agora, e o cache de malhas por nível (ver `update`). */
   private cenaNiveis: EntradaNivel[] = [];
+  /** Malhas montadas com resolução provisória: levam a chave do projeto atual, mas não valem para ela. */
+  private readonly entradasProvisorias = new WeakSet<EntradaNivel>();
   /** Lote 3D dos guarda-corpos, um grupo por nível, com chave própria (fora das entradas de nível e do cache por nível). */
   private guardaCorpoNaCena: EntradaGuardaCorpo[] = [];
   /** Lote 3D das paredes cortina (instâncias do kernel), um grupo por nível, com chave própria por hash das cortinas. */
@@ -861,7 +863,7 @@ export class ModelScene {
       // para o cache — quando o nível correto chegar, a chave seria a mesma e o cache devolveria esta malha.
       const provisorio = opt.provisorios?.has(lv.levelId) === true;
       const emUso = emCena.get(lv.levelId);
-      const reuso = provisorio ? undefined : emUso && emUso.chave === chave ? emUso : this.cache.buscar(lv.levelId, chave);
+      const reuso = provisorio ? undefined : emUso && emUso.chave === chave && !this.entradasProvisorias.has(emUso) ? emUso : this.cache.buscar(lv.levelId, chave);
       if (reuso) {
         for (const k of reuso.mats) this.mats.used.add(k);
         atuais.push(reuso);
@@ -870,7 +872,9 @@ export class ModelScene {
       escadas ??= resolveStairs(p);
       rampas ??= resolveRamps(p);
       const nova = this.montarNivel(p, lv, chave, escadas, rampas);
-      if (!provisorio) {
+      if (provisorio) {
+        this.entradasProvisorias.add(nova);
+      } else {
         const velha = this.cache.guardar(nova);
         if (velha) sobras.push(velha);
       }

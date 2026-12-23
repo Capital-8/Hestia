@@ -307,6 +307,14 @@ export function gerarEstrutura(base: Project): ResultadoEstrutura {
   const lajes = Object.values(store.project.elements).filter((e) => e.kind === 'slab' && store.project.slabTypes[(e as { typeId: string }).typeId]?.estrutural === true).map((e) => e.id).sort();
   if (lajes.length > 0) exec({ type: 'updateElements', ids: lajes, patch: { estrutural: true } as never }, 'lajes estruturais');
 
+  // passeio de acesso: a borda norte da laje alinha no eixo da baldrame sul (y = 6,2); os pisos internos, que na casa vitrine
+  // começam em y = 5,9, recuam junto para não contar o concreto duas vezes sobre a laje
+  for (const id of ['L-ACESSO', 'F-GARAGEM', 'F-SOCIAL']) {
+    const e = store.project.elements[id];
+    if (e?.kind !== 'slab' && e?.kind !== 'floor') continue;
+    exec({ type: 'updateElements', ids: [id], patch: { boundary: e.boundary.map((q) => (q.y === 5.9 ? { ...q, y: 6.2 } : q)) } as never }, `apoio do passeio de acesso: ${id}`);
+  }
+
   // marcas estruturais (P, V, S, B, E, LJ), na ordem de lançamento
   const marcas = atribuicoesDeMarcasTabelaFerros(store.project);
   if (marcas.length > 0) exec({ type: 'setMarcasEstruturais', assignments: marcas }, 'marcas');
