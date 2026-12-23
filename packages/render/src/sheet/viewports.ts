@@ -167,6 +167,7 @@ export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: La
     inference: null,
     showGrid: false,
     lang,
+    ...(vp.showSectionMarks === false ? { sectionMarks: false } : {}),
   });
   const parts = partsOf(list, toPaper(vp, m), LIGHT);
   manterTextosNoQuadro(parts, vp);

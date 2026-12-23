@@ -248,6 +248,8 @@ export interface SheetViewport {
   offset?: Vec2;
   /** Recorta o desenho à caixa. `false` deixa o desenho transbordar (útil para detalhes). Ausente = recorta. */
   clip?: boolean;
+  /** Desenha marcas de corte/elevação na planta desta vista. `false` esconde só as marcas; ausente = mostra. */
+  showSectionMarks?: boolean;
   /** Desenha a moldura fina da vista. Ausente = desenha. */
   frame?: boolean;
   /** Como a legenda aparece. Ausente = legenda padrão. */
