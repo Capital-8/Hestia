@@ -206,6 +206,11 @@ describe('casos limite', () => {
     trecho(ctx, [0, 0], 0, [3, 0], 2);
     expect(porFamilia(ctx, ESGOTO)).toHaveLength(2);
     expect(porFamilia(ctx, 'fam_pvc_esgoto_joelho90')).toHaveLength(1);
+    const giros = porFamilia(ctx, ESGOTO).map((c) => c.inclinacao?.[0] ?? 0);
+    // Um trecho em pé e o outro quase deitado, com o caimento de 1 % (ângulo com a vertical = 90° ∓ atan 0,01).
+    expect(giros.filter((i) => Math.abs(Math.sin(i)) < 1e-6)).toHaveLength(1);
+    const deitado = giros.find((i) => Math.abs(Math.sin(i)) > 0.5)!;
+    expect(Math.abs(Math.cos(deitado))).toBeCloseTo(Math.sin(Math.atan(0.01)), 4);
   });
   it('F1 genérica no padrão (subir primeiro) também sobe na vertical e anda na horizontal', () => {
     opcoesTubo.dn = 50;

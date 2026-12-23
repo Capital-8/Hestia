@@ -277,11 +277,13 @@ describe('pegadores na água fria e na eletrocalha', () => {
     const ctx = redeEmL(CALHA, 25);
     const t1 = primeiro(ctx, CALHA);
     sel(ctx, t1.id);
-    opcoesTubo.z = 0.9;
+    // Rc = 2 P: a subida direta precisa de mais de 400 mm (as duas curvas verticais). Calha não passa por cima e volta.
+    opcoesTubo.z = 1;
     const meio = (t1.a[0] + t1.b[0]) / 2;
     arrastarComSelecionar(ctx, [meio, 0], [meio, 0], { ctrl: true });
-    expect(trechoDoProjeto(ctx.store.project, t1.id)!.a[2]).toBeCloseTo(0.9, 3);
-    expect(Object.values(ctx.store.project.elements).filter(isComponent).filter((c) => c.familyId === 'fam_eletrocalha_curva')).toHaveLength(5);
+    expect(trechoDoProjeto(ctx.store.project, t1.id)!.a[2]).toBeCloseTo(1, 3);
+    const curvas = Object.values(ctx.store.project.elements).filter(isComponent).map((c) => c.familyId).filter((f) => f.startsWith('fam_eletrocalha_curva')).sort();
+    expect(curvas).toEqual(['fam_eletrocalha_curva', 'fam_eletrocalha_curva_vert_ext', 'fam_eletrocalha_curva_vert_int']);
     expect(problemas(ctx.store.project)).toEqual([]);
   });
 });

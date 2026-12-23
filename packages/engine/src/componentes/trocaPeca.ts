@@ -156,7 +156,7 @@ export function planejarTrocaDePeca(p: Project, componenteId: Id, novaFamiliaId:
       }
       const nA = ehInicio ? novaPonta : t.a;
       const nB = ehInicio ? t.b : novaPonta;
-      const tuboAtualizado = trechoDeTubo(nA, nB, { id: t.comp.familyId }, t.dn, { id: t.comp.id, levelId: t.comp.levelId });
+      const tuboAtualizado = trechoDeTubo(nA, nB, { id: t.comp.familyId }, t.dn, { id: t.comp.id, levelId: t.comp.levelId, giroAtual: t.comp.inclinacao?.[1] });
       if (!tuboAtualizado) return { ok: false, recusa: 'incompativel', motivo: 'Não foi possível ajustar o trecho conectado.', comandos: [], alertas: [] };
       patchTubos.push({
         type: 'updateComponent',

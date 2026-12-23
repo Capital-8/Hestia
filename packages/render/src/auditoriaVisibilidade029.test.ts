@@ -457,7 +457,7 @@ function comDependencias(f: Familia): Familia[] {
   return out;
 }
 /** Famílias cuja geometria não passa pelo plano de corte (x = 2,05) quando a origem está em x = 2. */
-const X_DO_COMPONENTE: Record<string, number> = { fam_luminaria_ventilador_teto: 1.5, fam_duto_curva45_retangular: 1.8, fam_duto_curva45_redonda: 1.8 };
+const X_DO_COMPONENTE: Record<string, number> = { fam_luminaria_ventilador_teto: 1.5, fam_duto_curva45_retangular: 1.8, fam_duto_curva45_redonda: 1.8, fam_duto_curva45_retangular_vert: 1.8 };
 const CASOS_FAMILIA: Caso[] = FAMILIAS.map((f) => ({
   id: `familia:${f.id}`,
   grupo: `familia:${f.categoria ?? 'sem_categoria'}`,

@@ -45,6 +45,8 @@ export interface BaseTrecho {
   levelId: Id;
   /** Valores extras da instância (duto: L × A da seção, aditivo); o comprimento e o DN continuam vindo do trecho. */
   valores?: Record<string, number>;
+  /** Giro atual do trecho que está sendo refeito: se continuar em pé ou inclinado, a seção não volta a girar. */
+  giroAtual?: number;
 }
 
 /** Chave do parâmetro de comprimento da família: `P` nos dutos (seção L × A; L é a largura) e `L` nas demais. */
@@ -66,7 +68,8 @@ export function trechoDeTubo(a: PontoSegmento, b: PontoSegmento, familia: Pick<F
   if (!(L >= COMPRIMENTO_MINIMO) || !Number.isFinite(dn) || dn <= 0) return null;
   // Duto retangular/gira a seção 90° em torno do eixo para a largura L ficar na horizontal e a altura A na vertical.
   const chave = chaveComprimentoDaFamilia(familia.id);
-  const orient = orientarSegmento(a, b, chave === 'P' ? Math.PI / 2 : 0);
+  const inclinado = Math.abs(b[2] - a[2]) > 0.05 * L;
+  const orient = orientarSegmento(a, b, inclinado && base.giroAtual !== undefined ? base.giroAtual : chave === 'P' ? Math.PI / 2 : 0);
   return {
     id: base.id,
     kind: 'component',

@@ -12,7 +12,7 @@ import { nova } from './novosApoio.ts';
  */
 
 /** Material da chapa de duto, aro e grelha (metal do projeto). CONFERIR: acabamento de catálogo. */
-export const MATERIAL_CHAPA = 'mat_metal';
+export const MATERIAL_CHAPA = 'mat_aco_galvanizado';
 /** Material da unidade interna do split (branco de eletrodoméstico). CONFERIR. */
 export const MATERIAL_SPLIT = 'mat_eletro';
 

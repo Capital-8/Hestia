@@ -230,7 +230,7 @@ function atualizarTubo(viz: Tubo, vizLig: string, novaPonta: V3, trechoMin: numb
   const b = ehA ? viz.b : novaPonta;
   const comp = comprimentoDoSegmento(a, b);
   if (!(comp >= trechoMin - 1e-6)) return { erro: 'Um trecho ligado ficaria curto demais após a troca do DN da peça.' };
-  const t = trechoDeTubo(a, b, { id: viz.comp.familyId }, viz.dn, { id: viz.comp.id, levelId: viz.comp.levelId });
+  const t = trechoDeTubo(a, b, { id: viz.comp.familyId }, viz.dn, { id: viz.comp.id, levelId: viz.comp.levelId, giroAtual: viz.comp.inclinacao?.[1] });
   if (!t) return { erro: 'Não foi possível ajustar o trecho ligado à peça.' };
   return {
     type: 'updateComponent',

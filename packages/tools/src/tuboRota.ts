@@ -1,4 +1,4 @@
-import { avaliarDerivacao, avaliarEncontro, dominioDaFamiliaDeTubo, familiasDeReducaoEspeciais, planejarCaminhoEmbutido, posicionarConexao, tipoDaFamiliaDeTubo, trechoDeTubo, trechoMinimoDe, type PontoSegmento, type RegrasConexao } from '@hestia/engine';
+import { avaliarDerivacao, avaliarEncontro, curvasVerticaisDe, rolagensDeSecao, dominioDaFamiliaDeTubo, familiasDeReducaoEspeciais, planejarCaminhoEmbutido, posicionarConexao, tipoDaFamiliaDeTubo, trechoDeTubo, trechoMinimoDe, type PontoSegmento, type RegrasConexao } from '@hestia/engine';
 import { familiaDaBiblioteca, newId, type Component, type Familia, type Project } from '@hestia/model';
 import type { ContextoTraco } from './tuboApoio.ts';
 import { extremosDoTubo, tuboSob, type PontoTubo } from './tuboGeometria.ts';
@@ -9,6 +9,7 @@ import { sugestaoDeBloqueio } from './tuboBloqueio.ts';
 import { diametroExterno, viabilidadeDoTrecho } from './tuboViabilidade.ts';
 import { desvioEntrePontas } from './tuboDesvio.ts';
 import { caminhoDePortaHorizontal, caminhoDePortaVertical } from './tuboPortaVertical.ts';
+import { virarForaDaSubida } from './tuboViradaDeSecao.ts';
 import { emendarCadeia, recuosDaEmenda } from './tuboBarras.ts';
 import { dxMaximoDaReducao, trechosComExcentrica, type TrechoDeslocado } from './tuboExcentrica.ts';
 import type { Lang } from './i18n.ts';
@@ -132,7 +133,7 @@ export function planoSemDerivacao(e: EntradaRota, a: PontoTubo, b: PontoTubo, av
 /** Famílias do projeto mais as da biblioteca que as regras citam (a conta de recuo vale antes de a conexão estar gravada). */
 export function familiasDasRegras(p: Project, regras: RegrasConexao): Record<string, Familia> {
   const fams: Record<string, Familia> = {};
-  for (const id of [...Object.values(regras), ...familiasDeReducaoEspeciais(regras.tubo)]) {
+  for (const id of [...Object.values(regras), ...curvasVerticaisDe([regras.curva90, regras.curva45]), ...familiasDeReducaoEspeciais(regras.tubo)]) {
     const f = id !== '' ? (p.componentFamilies?.[id] ?? familiaDaBiblioteca(id)) : undefined;
     if (f) fams[id] = f;
   }
@@ -190,7 +191,7 @@ function pecaFaltando(e: EntradaRota, plano: PlanoCadeia, fams: Record<string, F
  */
 export function conferirCadeia(e: EntradaRota, plano0: PlanoCadeia, avisos: string[], exigirPecas: boolean): Verificacao {
   // Ficha F6b: o trecho maior que a barra do tipo ganha os pontos de emenda; sem emenda possível, bloqueia com motivo e sugestão.
-  const emendado = emendarCadeia(e, plano0);
+  const emendado = emendarCadeia(e, virarForaDaSubida(e, plano0, avisos));
   if ('motivo' in emendado) return { bloqueio: emendado, pts: plano0.pts, cadeia: [], dns: plano0.dns };
   const plano = emendado.plano;
   avisos.push(...emendado.avisos);
@@ -205,6 +206,15 @@ export function conferirCadeia(e: EntradaRota, plano0: PlanoCadeia, avisos: stri
   const valoresDuto = e.ctx.secaoDuto ? { valores: { L: e.ctx.secaoDuto.L, A: e.ctx.secaoDuto.A } } : {};
   const cadeia = trechos.map((t, k) => trechoDeTubo(t.de.xyz, t.para.xyz, e.ctx.familia, dns[k] as number, { id: newId('cm'), levelId: e.levelId, ...valoresDuto }));
   if (cadeia.some((c) => !c)) return { bloqueio: null, pts, cadeia, dns, trechos };
+  // Calha, leito e duto retangular: os trechos em pé acompanham o lado de cima dos de planta; se dois vizinhos pedem lados
+  // diferentes (virar para o lado no topo ou no pé de uma subida), não existe peça.
+  const novos = cadeia as Component[];
+  const rolagem = rolagensDeSecao([...Object.values(e.projeto.elements), ...novos]);
+  if (novos.some((c) => rolagem.torcidos.has(c.id))) return { bloqueio: { motivo: 'A seção teria de torcer: calha, leito e duto retangular não viram para o lado numa subida ou descida.', sugestao: 'Sugestão: faça a curva em planta antes de subir ou descer (ou siga na mesma direção).', naFala: true }, pts, cadeia, dns, trechos };
+  for (const c of novos) {
+    const giro = rolagem.giros.get(c.id);
+    if (giro !== undefined) c.inclinacao = [c.inclinacao?.[0] ?? 0, giro];
+  }
   if (exigirPecas && e.regras) {
     const falta = pecaFaltando(e, plano, familiasDasRegras(e.projeto, e.regras));
     if (falta) return { bloqueio: falta, pts, cadeia, dns, trechos };

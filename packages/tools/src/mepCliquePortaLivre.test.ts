@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { extremosDoTubo } from './tuboGeometria.ts';
+import { diagnosticarRede } from '@hestia/engine';
 import { familiaDaBiblioteca, isComponent, type Component, type Id, type SectionView } from '@hestia/model';
 import { FAMILIA_ELETRODUTO, opcoesEletroduto } from './eletrodutoTool.ts';
 import { LigarTool } from './ligarTool.ts';
@@ -114,7 +115,15 @@ describe('clique perto da porta livre começa o traçado nela', () => {
     const descida = tubos.find((s) => Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]) < 1e-3)!;
     expect(descida.a[0]).toBeCloseTo(x, 6);
     expect(descida.a[1]).toBeCloseTo(y, 6);
-    expect(Math.max(...tubos.flatMap((s) => [s.a[0], s.b[0]]))).toBeCloseTo(x + 1.5, 6);
+    const horizontal = tubos.find((s) => s !== descida)!;
+    expect(Math.max(horizontal.a[0], horizontal.b[0])).toBeCloseTo(x + 1.5, 6);
+    expect(horizontal.a[1]).toBeCloseTo(y, 6);
+    expect(horizontal.b[1]).toBeCloseTo(y, 6);
+    expect(horizontal.a[2]).toBeLessThan(descida.a[2] > descida.b[2] ? descida.a[2] : descida.b[2]);
+    // A descida sai ligada na boca do vaso e a rede não acusa nada além das pontas abertas.
+    const vaso = Object.values(store.project.elements).filter(isComponent).find((c) => !c.familyId.startsWith('fam_tubo') && Object.keys(c.ligacoes ?? {}).length > 0 && !/joelho|curva/.test(c.familyId));
+    expect(vaso).toBeDefined();
+    expect(diagnosticarRede(store.project).map((d) => d.codigo).filter((c) => !['ligacao_aberta', 'inclinacao_fora_limite', 'dispositivo_sem_eletroduto'].includes(c))).toEqual([]);
   });
 
   it('Eletroduto na planta: a caixa de passagem não se move e a origem é a porta', () => {

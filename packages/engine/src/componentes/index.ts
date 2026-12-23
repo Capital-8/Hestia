@@ -48,6 +48,7 @@ export * from './corposMalhaImportada.ts';
 export * from './corposLigacoes.ts';
 export * from './ligacoesEncaixe.ts';
 export * from './orientarSegmento.ts';
+export * from './rolagemDeSecao.ts';
 export * from './conexoesAutomaticas.ts';
 export * from './catalogoConexoes.ts';
 export * from './conexoesDoCatalogo.ts';

@@ -2,6 +2,7 @@ import type { Familia } from '@hestia/model';
 import type { AlinhamentoExcentrica } from './alinhamentoExcentrica.ts';
 import { avaliarPecaNoCatalogo, catalogoDaSerie, motivoDaPecaEmTexto, type CatalogoDaSerie, type MotivoPecaFaltante, type PecaDaComposicao } from './catalogoConexoes.ts';
 import { conferirLinha, empacotarLinha, rotuloDaCategoria, type CategoriaPeca, type PecaNaLinha, type RegraConformidade } from './conformidadeConexoes.ts';
+import { curvaDoPlano } from './rolagemDeSecao.ts';
 import { posicionarConexao, TOLERANCIA_ANGULO, type ConexaoEncontro, type RegrasConexao, type SecaoDuto, type TipoConexao } from './posicaoConexao.ts';
 
 /*
@@ -248,7 +249,7 @@ function resolverEncontro(entrada: EntradaNo, no: EncontroNo): SolucaoNo {
   }
   const curva: TipoConexao | null = Math.abs(angulo - 90) <= TOLERANCIA_ANGULO ? 'curva90' : Math.abs(angulo - 135) <= TOLERANCIA_ANGULO ? 'curva45' : null;
   if (!mesmoDn) return curva !== null && regras[curva] !== '' && regras.reducao !== '' ? ajustar(entrada, curva, [ta.dn, tb.dn]) : semSolucao('bitolas_diferentes_em_curva', 'Curva entre bitolas diferentes: coloque uma redução num trecho reto antes da curva.');
-  if (curva !== null) return faz(curva, regras[curva]);
+  if (curva !== null) return faz(curva, regras[curva] === '' ? '' : curvaDoPlano(regras[curva], ua, ub));
   return semSolucao('angulo_sem_peca', `Ângulo de ${Math.round(180 - angulo)}° sem conexão automática (só 0°, 45° e 90°).`);
 }
 
@@ -266,6 +267,7 @@ function resolverDerivacao(entrada: EntradaNo, no: DerivacaoNo): SolucaoNo {
   const angulo = Math.min(anguloGraus(ur, ua), anguloGraus(ur, ub));
   const secoes = [no.principal.secao, no.principal.secao, no.ramal.secao];
   const faz = (tipo: TipoConexao, id: string): SolucaoNo => fecha(entrada, tipo, id, [ua, ub, ur], [no.principal.dn, no.principal.dn, no.ramal.dn], anguloDaPeca(tipo), secoes);
+  if (no.principal.dominio === 'eletrocalha' && (Math.abs(ur[2]) > 0.1 || Math.abs(ua[2]) > 0.1)) return semSolucao('angulo_sem_peca', 'Não há tê vertical de calha: faça a subida ou a descida a partir de uma ponta do trecho.');
   if (Math.abs(anguloGraus(ur, ua) - 90) <= TOLERANCIA_ANGULO) return faz('te', regras.te);
   if (Math.abs(angulo - 45) <= TOLERANCIA_ANGULO) return faz('juncao45', regras.juncao45);
   return semSolucao('angulo_sem_peca', 'Derivação só a 90° (tê) ou 45° (junção): outro ângulo fica sem conexão.');

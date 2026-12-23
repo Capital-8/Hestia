@@ -115,7 +115,8 @@ function prumada(p: Project, t: TrechoAlvo, A0: V3, B0: V3): PlanoTrecho {
       // Rota que não sai e chega de frente para as portas não vale (a rede acusaria ligação incompatível).
       const semCaminho = avisos.find((x) => /Sem caminho em 90/.test(x));
       if (v.bloqueio || semCaminho) {
-        primeiro ??= { motivo: v.bloqueio?.motivo ?? 'não há caminho em 90° que saia e chegue de frente para as portas.', sugestao: v.bloqueio?.sugestao ?? 'Sugestão: mude a cota ou use um trecho mais longo.', a: de.xyz, b: para.xyz };
+        // O motivo dito é o do caminho direto: "torceria" só quando nenhum outro explica.
+        if (!primeiro || /torcer/.test(primeiro.motivo)) primeiro = { motivo: v.bloqueio?.motivo ?? 'não há caminho em 90° que saia e chegue de frente para as portas.', sugestao: v.bloqueio?.sugestao ?? 'Sugestão: mude a cota ou use um trecho mais longo.', a: de.xyz, b: para.xyz };
         continue;
       }
       const pts: PontoTubo[] = v.pts.length >= 2 ? v.pts : [de, para];

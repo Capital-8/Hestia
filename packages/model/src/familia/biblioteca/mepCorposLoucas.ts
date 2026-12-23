@@ -232,13 +232,13 @@ export function corposLavatorio(): Corpo[] {
       perfil: { tipo: 'circulo', diametro: '54', segmentos: '16' },
       comprimento: '8',
     }, ['L / 2', 'P - 8', 'max(100, hInst - 300)'], CR, ['-90', '0', '0']),
-    // Engate flexível: do ponto de água fria na parede até a base da torneira (o tubo da rede encosta nele).
+    // Engate flexível: do ponto de água fria na parede, por baixo da cuba, até a base da torneira (o tubo da rede encosta nele).
     corpo('engate', 'Engate flexível de água', 'tubo', {
       tipo: 'varredura',
       perfil: { tipo: 'circulo', diametro: '14', segmentos: '10' },
       caminho: {
-        pontos: [['L / 2 - 100', 'P', 'max(150, hInst - 250)'], ['L / 2 - 100', 'P - 45', 'max(150, hInst - 250)'], ['L / 2 - 100', 'P - 45', 'hInst - 60'], ['L / 2', 'P - 45', 'hInst + 20']],
-        raios: ['25', '25'],
+        pontos: [['L / 2 - 100', 'P', 'max(150, hInst - 250)'], ['L / 2 - 100', 'P - 45', 'max(150, hInst - 250)'], ['L / 2 - 100', 'P - 45', 'hInst - 60'], ['L / 2', 'P - 45', 'hInst - 10'], ['L / 2', 'P - 45', 'hInst + A']],
+        raios: ['25', '25', '15'],
         segmentosPorCurva: '5',
       },
     }, ['0', '0', '0'], CR),

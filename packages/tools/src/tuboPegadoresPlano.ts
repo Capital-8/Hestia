@@ -375,7 +375,7 @@ export function planejarPonta(p: Project, id: Id, fim: 'a' | 'b', destino: { x: 
 /** Comando que põe o trecho `t` nas pontas `a` e `b` (m) mantendo instância, família e DN; `null` se o segmento degenera. */
 export function comandoDePose(p: Project, t: TrechoAlvo, a: V3, b: V3): Command | null {
   const c = p.elements[t.id];
-  const novo = isComponent(c) ? trechoDeTubo(a, b, { id: c.familyId }, t.tubo.dn, { id: t.id, levelId: c.levelId }) : null;
+  const novo = isComponent(c) ? trechoDeTubo(a, b, { id: c.familyId }, t.tubo.dn, { id: t.id, levelId: c.levelId, giroAtual: c.inclinacao?.[1] }) : null;
   if (!isComponent(c) || !novo) return null;
   return { type: 'updateComponent', id: t.id, patch: { x: novo.x, y: novo.y, z: novo.z, rotation: novo.rotation, inclinacao: novo.inclinacao, values: { ...c.values, L: novo.values?.L ?? 0 } } };
 }

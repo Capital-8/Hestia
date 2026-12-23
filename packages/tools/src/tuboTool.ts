@@ -13,7 +13,7 @@ import { eixoDaSeta, mensagemDoCampo, promptDoCampo, proximoCampo, resolverDigit
 import { dominioDaPorta, ehFamiliaDeTrechoDeTubo, fantasmaDoTrecho, ligacaoProxima, ligacoesAbertasDoDominio, podeEncaixeDnNaPorta, pontasDoTubo, regrasDoDominio, secaoDoDuto, semOrigem, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
 import { itensDePortas } from './tuboPortas.ts';
 import { encaixarDnNaPorta } from './tuboEncaixeDn.ts';
-import { aparar, derivarNoMeio, garantirFamilias, inserirConexao, type Aparo } from './tuboDerivacao.ts';
+import { acertarRolagem, aparar, derivarNoMeio, garantirFamilias, inserirConexao, type Aparo } from './tuboDerivacao.ts';
 import { dxMaximoDaReducao } from './tuboExcentrica.ts';
 import { itensDoMeio, meioDeTubo, semDerivacao, type MeioDeTubo } from './tuboMeio.ts';
 import { conferirCadeia, verificarTraco, type EntradaRota, type Verificacao } from './tuboRota.ts';
@@ -493,6 +493,7 @@ export class TuboTool extends ToolBase {
         // Guias de eixo a partir do ponto inicial (Z azul para cima e para baixo, X vermelho, Y verde, mais finas).
         // Cache por início/escala/idioma: o comprimento em pixels continua legível sem refazer a conta a cada quadro.
         const mpp = p.tela3d ? p.tela3d.metrosPorPixel(inicioAbs) : undefined;
+        // units-ok: chave interna de cache das guias, não é texto de interface.
         const chaveGuias = `${inicioAbs[0].toFixed(4)},${inicioAbs[1].toFixed(4)},${inicioAbs[2].toFixed(4)}|${mpp !== undefined && Number.isFinite(mpp) && mpp > 0 ? mpp.toFixed(6) : ''}|${this.uiLang()}`;
         if (!this.guiasCache || this.guiasCache.chave !== chaveGuias) {
           this.guiasCache = { chave: chaveGuias, segs: guiasSegmentos3d(inicioAbs, this.uiLang(), mpp !== undefined ? { metrosPorPixel: mpp } : undefined) };
@@ -791,6 +792,7 @@ export class TuboTool extends ToolBase {
         });
         // Encurtar antes de alongar (F6b): a barra com os dois recuos não passa do máximo da família no meio da conta.
         for (const ap of [...this.aparos].sort((x, y) => y.recuo - x.recuo)) aparar(this.env, ap.id, ap.ponta, ap.recuo, avisos);
+        acertarRolagem(this.env);
       });
     } catch (e) {
       this.env.say(e instanceof Error ? e.message : String(e));

@@ -266,3 +266,39 @@ export function corposTeLeito(material: string): Corpo[] {
   ];
   return specs.map((e) => corpoDe(e, material));
 }
+
+/*
+ * Curvas VERTICAIS (subida e descida): mesma pose e mesmas bocas da curva de planta (plano XZ local), mas a seção fica em pé: a
+ * altura A é RADIAL (o fundo acompanha o arco) e a largura P fica na normal do plano, então as abas continuam nas mesmas
+ * laterais do trecho reto. Na INTERNA o aberto olha para o centro do arco; na EXTERNA, para fora.
+ */
+
+export type SentidoVertical = 'interna' | 'externa';
+
+const comArcoVertical = (pts: Pt[], sentido: SentidoVertical): Perfil => ({ tipo: 'poligono', pontos: pts.map(([w, h]): Pt => [sentido === 'interna' ? `Rc - (${h})` : `Rc + (${h})`, `(${w})`]) });
+
+/** Curva vertical de calha (U com aba) de `graus`. */
+export function corposCurvaVerticalCalha(material: string, graus: 90 | 45, sentido: SentidoVertical): Corpo[] {
+  return [corpoDe(revolucaoDoArco('curva', graus === 90 ? 'Curva vertical 90°' : 'Curva vertical 45°', comArcoVertical(contornoU(), sentido), graus, graus === 90 ? 12 : 6), material)];
+}
+
+/** Curva vertical de leito: dois trilhos em C e travessas no lado do fundo (o oposto ao aberto). */
+export function corposCurvaVerticalLeito(material: string, graus: 90 | 45, sentido: SentidoVertical, n: number): Corpo[] {
+  const trilho = (id: string, nome: string, lado: -1 | 1): Corpo => corpoDe(revolucaoDoArco(id, nome, comArcoVertical(contornoTrilho(lado), sentido), graus, graus === 90 ? 12 : 6), material);
+  const raio = sentido === 'interna' ? 'Rc + (A / 2 - A / 10)' : 'Rc - (A / 2 - A / 10)';
+  const ang = `(i - 0.5) * ${graus / n}`;
+  const travessa = corpoDe(
+    {
+      id: 'travessa',
+      nome: 'Travessa do leito',
+      papel: 'corpo',
+      // X do corpo na tangente, Y na largura (normal do plano), Z (extrusão) no raio.
+      forma: { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: LARGURA_TRAVESSA, altura: 'P - 2 * e' }, comprimento: ALTURA_TRAVESSA },
+      origem: [`Rc - (${raio} - (${ALTURA_TRAVESSA}) / 2) * cos(${ang})`, '0', `(${raio} - (${ALTURA_TRAVESSA}) / 2) * sin(${ang})`],
+      rotacao: ['0', `${ang} - 90`, '0'],
+      extra: { repetir: String(n) },
+    },
+    material,
+  );
+  return [trilho('trilhoEsq', 'Trilho lateral esquerdo', -1), trilho('trilhoDir', 'Trilho lateral direito', 1), travessa];
+}

@@ -7,7 +7,8 @@ import { extremosDoTubo } from './tuboGeometria.ts';
 import { opcoesTubo } from './tuboTool.ts';
 import type { OpcoesTraco } from './tuboToolConfig.ts';
 import { makeEnv, tool } from './testEnv.ts';
-import type { PointerInfo, ToolId } from './types.ts';
+import type { ToolId } from './index.ts';
+import type { PointerInfo } from './types.ts';
 
 /* Matriz da regra única do traçado: cada sistema, planta e 3D, mudança de cota no meio e eixo vertical. */
 

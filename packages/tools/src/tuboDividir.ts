@@ -46,7 +46,7 @@ function passoDividir(T: TrechoAlvo, X: V3, opcao: SplitTuboInserir, idSegundo: 
     if (!isComponent(c) || !fam || !pontas) return false;
     if (regras && opcao !== 'livre') garantirFamilias(env, { familia: fam, pontas }, regras, true);
     const primeiro = comandoDePose(pr0, T, T.a, X);
-    const segundo = trechoDeTubo(X, T.b, fam, T.tubo.dn, { id: idSegundo, levelId: c.levelId });
+    const segundo = trechoDeTubo(X, T.b, fam, T.tubo.dn, { id: idSegundo, levelId: c.levelId, giroAtual: c.inclinacao?.[1] });
     if (!primeiro || !segundo) return false;
     const antigoFim = c.ligacoes?.[T.tubo.idB];
     env.exec({ type: 'addComponent', component: { ...segundo, values: { ...c.values, ...(segundo.values ?? {}) } } });
@@ -86,7 +86,7 @@ export function ajustarPonta(env: ToolEnv, id: Id, ponta: 'a' | 'b', recuo: numb
   const n = Math.hypot(de[0] - para[0], de[1] - para[1], de[2] - para[2]) || 1;
   const k = -recuo / n;
   const novo: V3 = [de[0] + (de[0] - para[0]) * k, de[1] + (de[1] - para[1]) * k, de[2] + (de[2] - para[2]) * k];
-  const t = trechoDeTubo(ponta === 'a' ? novo : ext.a, ponta === 'a' ? ext.b : novo, { id: c.familyId }, ext.dn, { id, levelId: c.levelId });
+  const t = trechoDeTubo(ponta === 'a' ? novo : ext.a, ponta === 'a' ? ext.b : novo, { id: c.familyId }, ext.dn, { id, levelId: c.levelId, giroAtual: c.inclinacao?.[1] });
   const chaveComp = chaveComprimentoDaFamilia(c.familyId);
   if (t) env.exec({ type: 'updateComponent', id, patch: { x: t.x, y: t.y, z: t.z, rotation: t.rotation, inclinacao: t.inclinacao, values: { ...c.values, [chaveComp]: (t.values?.[chaveComp] ?? 0) } } });
 }
