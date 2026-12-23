@@ -44,7 +44,7 @@ use bytemuck::{Pod, Zeroable};
 use crate::cloud_noise::CloudNoise;
 use crate::cloud_noise_cpu::CloudNoiseFields;
 use crate::clouds_cache::{
-    blocks, cache_is_current, cache_key, CloudCacheFeatures, CloudCacheKey, CLOUD_CACHE_ACCUM_SAMPLES, CLOUD_CACHE_BLOCK, CLOUD_CACHE_BLOCKS_PER_FRAME,
+    blocks, cache_is_current, cache_key, merge_row_blocks, CloudCacheFeatures, CloudCacheKey, CLOUD_CACHE_ACCUM_SAMPLES, CLOUD_CACHE_BLOCK, CLOUD_CACHE_BLOCKS_PER_FRAME,
     CLOUD_CACHE_HEIGHT, CLOUD_CACHE_WIDTH, CLOUD_MAX_UNIFORMS_PER_FRAME, CLOUD_SHADOW_BLOCK, CLOUD_SHADOW_BLOCKS_PER_FRAME, CLOUD_SHADOW_SIZE, CLOUD_UNIFORM_STRIDE,
 };
 use crate::clouds_cpu::{CloudLighting, CloudsParams};
@@ -1555,16 +1555,15 @@ impl CloudsGpu {
         let mut raw = vec![0u8; stride * CLOUD_MAX_UNIFORMS_PER_FRAME];
         let uniform_size = std::mem::size_of::<CloudsUniform>();
         let packed_accum = (accum_pass & 0xffff) | ((accum_total & 0xffff) << 16);
+        let mask = self.cloud_block_visible.as_ref();
+        let cloud_rects = merge_row_blocks(&cloud_batch, |offset| mask.is_none_or(|m| m.get(batch_start + offset).copied().unwrap_or(true)));
+        let shadow_rects = merge_row_blocks(&shadow_batch, |_| true);
         let mut count = 0;
-        for (offset, block) in cloud_batch.iter().enumerate() {
+        for &(block, visible) in &cloud_rects {
             let mut value = *frame;
-            value.block = *block;
+            value.block = block;
             value.march[3] = packed_accum;
-            if self
-                .cloud_block_visible
-                .as_ref()
-                .is_some_and(|mask| !mask.get(batch_start + offset).copied().unwrap_or(true))
-            {
+            if !visible {
                 // Bloco fora do quadro: só alimenta o ambiente e os reflexos; marcha reduzida (≈ 1/6 do custo).
                 value.march[0] = (value.march[0] / CLOUD_HIDDEN_STEP_DIVISOR).max(CLOUD_HIDDEN_MIN_STEPS);
                 value.march[1] = (value.march[1] / CLOUD_HIDDEN_LIGHT_DIVISOR).max(CLOUD_HIDDEN_MIN_LIGHT_STEPS);
@@ -1573,9 +1572,9 @@ impl CloudsGpu {
             count += 1;
         }
         let shadow_base = count;
-        for block in &shadow_batch {
+        for &(block, _) in &shadow_rects {
             let mut value = *frame;
-            value.block = *block;
+            value.block = block;
             value.march[3] = packed_accum;
             raw[count * stride..count * stride + uniform_size].copy_from_slice(bytemuck::bytes_of(&value));
             count += 1;
@@ -1596,7 +1595,7 @@ impl CloudsGpu {
                 pass.set_pipeline(&self.clouds_pipeline);
                 pass.set_bind_group(1, bind, &[]);
                 pass.set_bind_group(2, self.noise.bind_group(), &[]);
-                for (index, block) in cloud_batch.iter().enumerate() {
+                for (index, (block, _)) in cloud_rects.iter().enumerate() {
                     pass.set_bind_group(0, &self.frame_bind, &[(index as u32) * CLOUD_UNIFORM_STRIDE as u32]);
                     pass.dispatch_workgroups(block[2].div_ceil(8), block[3].div_ceil(8), 1);
                 }
@@ -1609,7 +1608,7 @@ impl CloudsGpu {
                 pass.set_pipeline(&self.shadow_pipeline);
                 pass.set_bind_group(1, bind, &[]);
                 pass.set_bind_group(2, self.noise.bind_group(), &[]);
-                for (index, block) in shadow_batch.iter().enumerate() {
+                for (index, (block, _)) in shadow_rects.iter().enumerate() {
                     let offset = ((shadow_base + index) as u32) * CLOUD_UNIFORM_STRIDE as u32;
                     pass.set_bind_group(0, &self.frame_bind, &[offset]);
                     pass.dispatch_workgroups(block[2].div_ceil(8), block[3].div_ceil(8), 1);

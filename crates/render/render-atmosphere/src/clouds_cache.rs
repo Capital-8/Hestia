@@ -229,6 +229,24 @@ pub fn blocks(width: u32, height: u32, block: u32) -> Vec<[u32; 4]> {
     out
 }
 
+/// Junta blocos vizinhos na mesma linha com o mesmo sinal (marcha completa ou reduzida) num retângulo só.
+///
+/// Cada bloco era um despacho próprio e, gravando na mesma textura, a GPU os executava um de cada vez com
+/// ~4 mil invocações — bem abaixo do que ela comporta. O shader calcula cada texel por `block.xy + id`,
+/// então o retângulo maior produz exatamente os mesmos valores.
+#[must_use]
+pub fn merge_row_blocks(blocks: &[[u32; 4]], full: impl Fn(usize) -> bool) -> Vec<([u32; 4], bool)> {
+    let mut out: Vec<([u32; 4], bool)> = Vec::with_capacity(blocks.len());
+    for (index, &[x, y, w, h]) in blocks.iter().enumerate() {
+        let flag = full(index);
+        match out.last_mut() {
+            Some((rect, last)) if *last == flag && rect[1] == y && rect[3] == h && rect[0] + rect[2] == x => rect[2] += w,
+            _ => out.push(([x, y, w, h], flag)),
+        }
+    }
+    out
+}
+
 /// Quadros necessários para percorrer `total` blocos a `per_frame` por quadro.
 #[must_use]
 pub const fn frames_to_complete(total: u32, per_frame: u32) -> u32 {
@@ -410,6 +428,16 @@ pub fn cache_is_current(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn blocos_fundidos_cobrem_os_mesmos_texels_sem_misturar_marchas() {
+        let todos = blocks(256, 128, 64);
+        let fundidos = merge_row_blocks(&todos, |i| i != 1);
+        assert_eq!(
+            fundidos,
+            vec![([0, 0, 64, 64], true), ([64, 0, 64, 64], false), ([128, 0, 128, 64], true), ([0, 64, 256, 64], true)]
+        );
+    }
     use crate::clouds::CLOUD_SHADOW_EXTENT_M;
 
     fn params(density: f32) -> CloudsParams {
