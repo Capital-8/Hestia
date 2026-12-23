@@ -126,10 +126,65 @@ export interface ConfigAssistenteOpcoes {
   readonly args?: readonly string[];
 }
 
+export interface ComandoAssistente {
+  readonly comando: string;
+  readonly args: readonly string[];
+}
+
+/** Comando de desenvolvimento: roda a ponte direto do repositório (cwd na raiz), sem executável empacotado. */
+export const MCP_DEV_COMANDO = 'node';
+export const MCP_DEV_ARGS = ['node_modules/vite-node/vite-node.mjs', 'tools/hestia-mcp/src/main.ts'] as const;
+const MCP_COMANDO_TAURI = 'assistente_caminho_mcp';
+
+/** Comando de desenvolvimento que funciona a partir da raiz do repositório. */
+export function comandoDesenvolvimentoAssistente(): ComandoAssistente {
+  return { comando: MCP_DEV_COMANDO, args: [...MCP_DEV_ARGS] };
+}
+
+type InvokeTauri = (comando: string, args?: Record<string, unknown>) => Promise<unknown>;
+
+function invokeTauriAssistente(): InvokeTauri | null {
+  const w = globalThis as {
+    __TAURI__?: { core?: { invoke?: InvokeTauri } };
+    __TAURI_INTERNALS__?: { invoke?: InvokeTauri };
+  };
+  const invoke = w.__TAURI__?.core?.invoke ?? w.__TAURI_INTERNALS__?.invoke;
+  return typeof invoke === 'function' ? invoke : null;
+}
+
+/** `true` quando a página roda dentro do app instalado (há o `invoke` do Tauri). */
+export function emAppInstaladoAssistente(): boolean {
+  return invokeTauriAssistente() !== null;
+}
+
+/** Caminho absoluto real do executável único da ponte no app instalado (`externalBin`). */
+export async function caminhoExecutavelAssistente(): Promise<string> {
+  const invoke = invokeTauriAssistente();
+  if (!invoke) throw new Error('O caminho do executável só existe no app instalado.');
+  const bruto = await invoke(MCP_COMANDO_TAURI);
+  if (typeof bruto !== 'string' || !bruto.trim()) {
+    throw new Error('O app não devolveu o caminho do executável da ponte.');
+  }
+  return bruto.trim();
+}
+
+/**
+ * Comando a colar no assistente: no app instalado, o caminho absoluto do executável único da ponte; no
+ * navegador/desenvolvimento, o comando que sobe a ponte a partir do repositório.
+ */
+export async function comandoAssistente(): Promise<ComandoAssistente> {
+  if (emAppInstaladoAssistente()) {
+    return { comando: await caminhoExecutavelAssistente(), args: [] };
+  }
+  return comandoDesenvolvimentoAssistente();
+}
+
 /** Texto JSON pronto para colar na configuração do assistente (só endereço loopback). */
 export function configuracaoAssistente(conexao: ConexaoAssistente, opcoes: ConfigAssistenteOpcoes = {}): string {
-  const comando = opcoes.comando?.trim() || 'hestia-mcp';
-  const args = [...(opcoes.args ?? [])];
+  const informado = opcoes.comando?.trim();
+  const comando = informado || MCP_DEV_COMANDO;
+  const argsPadrao: readonly string[] = informado ? [] : MCP_DEV_ARGS;
+  const args = [...(opcoes.args ?? argsPadrao)];
   return JSON.stringify(
     {
       mcpServers: {
@@ -292,12 +347,19 @@ export function desligarAssistenteLocal(): void {
 export async function copiarConfiguracaoAssistente(): Promise<boolean> {
   const estado = useAssistenteLocal.getState();
   if (!estado.ativo || !estado.conexao) return false;
-  const texto = configuracaoAssistente(estado.conexao);
+  let texto: string;
+  try {
+    texto = configuracaoAssistente(estado.conexao, await comandoAssistente());
+  } catch (erro) {
+    const mensagem = erro instanceof Error ? erro.message : String(erro);
+    useAssistenteLocal.setState({ erro: mensagem.slice(0, 300) });
+    return false;
+  }
   try {
     const clip = typeof navigator === 'undefined' ? undefined : navigator.clipboard;
     if (!clip?.writeText) return false;
     await clip.writeText(texto);
-    useAssistenteLocal.setState({ copiado: true });
+    useAssistenteLocal.setState({ copiado: true, erro: null });
     return true;
   } catch {
     return false;

@@ -10,7 +10,9 @@ import { McpBridge, jsonRpcError, type JsonRpcId, type JsonRpcResponse } from '.
 import { WsTransport, transportFromEnv } from './host.ts';
 
 function log(mensagem: string): void {
-  process.stderr.write(`[hestia-mcp] ${mensagem}\n`);
+  const token = process.env.HESTIA_AGENT_TOKEN;
+  const segura = token && token.length > 0 ? mensagem.split(token).join('[token removido]') : mensagem;
+  process.stderr.write(`[hestia-mcp] ${segura}\n`);
 }
 
 function idOf(mensagem: unknown): JsonRpcId {

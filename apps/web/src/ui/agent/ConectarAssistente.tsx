@@ -6,13 +6,17 @@
 import { useEffect, useState, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
 import {
+  comandoAssistente,
+  comandoDesenvolvimentoAssistente,
   configuracaoAssistente,
   copiarConfiguracaoAssistente,
   desligarAssistenteLocal,
+  emAppInstaladoAssistente,
   enderecoLocalAssistente,
   iniciarAssistenteLocal,
   restaurarAssistenteLocal,
   useAssistenteLocal,
+  type ComandoAssistente,
 } from '../../session/assistenteLocal.ts';
 import { AGENT_DEFAULT_PORT } from '../../session/wsClient.ts';
 import { useAgentUi } from '../../session/store.ts';
@@ -30,12 +34,40 @@ export function ConectarAssistente({ porta = AGENT_DEFAULT_PORT }: ConectarAssis
   const copiado = useAssistenteLocal((st) => st.copiado);
   const client = useAgentUi((st) => st.client);
   const [erro, setErro] = useState<string | null>(null);
+  const instalado = emAppInstaladoAssistente();
+  const [comando, setComando] = useState<ComandoAssistente | null>(() =>
+    instalado ? null : comandoDesenvolvimentoAssistente(),
+  );
+  const [erroExecutavel, setErroExecutavel] = useState(false);
   const localPermitido = enderecoLocalAssistente();
   const conectado = ativo && client.status === 'ready';
 
   useEffect(() => {
     if (localPermitido) restaurarAssistenteLocal();
   }, [localPermitido]);
+
+  useEffect(() => {
+    if (!instalado) {
+      setComando(comandoDesenvolvimentoAssistente());
+      setErroExecutavel(false);
+      return;
+    }
+    let vivo = true;
+    setErroExecutavel(false);
+    void comandoAssistente()
+      .then((resolvido) => {
+        if (!vivo) return;
+        setComando(resolvido);
+      })
+      .catch(() => {
+        if (!vivo) return;
+        setComando(null);
+        setErroExecutavel(true);
+      });
+    return () => {
+      vivo = false;
+    };
+  }, [instalado]);
 
   const conectar = (): void => {
     setErro(null);
@@ -50,7 +82,7 @@ export function ConectarAssistente({ porta = AGENT_DEFAULT_PORT }: ConectarAssis
     }
   };
 
-  const config = ativo && conexao ? configuracaoAssistente(conexao) : '';
+  const config = ativo && conexao && comando ? configuracaoAssistente(conexao, comando) : '';
 
   return (
     <div className="ia-assistente">
@@ -73,6 +105,7 @@ export function ConectarAssistente({ porta = AGENT_DEFAULT_PORT }: ConectarAssis
       </div>
       <Dica>{t('ia_assistente_dica')}</Dica>
       {!localPermitido ? <Aviso nivel="erro">{t('ia_assistente_erro_local')}</Aviso> : null}
+      {erroExecutavel ? <Aviso nivel="erro">{t('ia_assistente_erro_executavel')}</Aviso> : null}
       {erro ? <Aviso nivel="erro">{erro}</Aviso> : null}
       {ativo ? (
         <>

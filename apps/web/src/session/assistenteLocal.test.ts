@@ -3,12 +3,16 @@ import { normalizeAgentToken } from './wsClient.ts';
 import {
   ASSISTENTE_CONEXAO_KEY,
   apagarConexaoAssistente,
+  comandoAssistente,
+  comandoDesenvolvimentoAssistente,
   configuracaoAssistente,
+  emAppInstaladoAssistente,
   enderecoLocalAssistente,
   gerarCodigoAssistente,
   hostLocalAssistente,
   lerConexaoAssistente,
   salvarConexaoAssistente,
+  useAssistenteLocal,
   type AssistenteStorage,
 } from './assistenteLocal.ts';
 
@@ -37,7 +41,7 @@ describe('código e configuração gerados pelo app', () => {
     expect(a).not.toBe(b);
   });
 
-  it('a configuração pronta tem o mesmo código, porta e só endereço loopback', () => {
+  it('a configuração pronta no navegador usa o comando do repositório, com o mesmo código, porta e só loopback', () => {
     const token = 'a'.repeat(48);
     const texto = configuracaoAssistente({ port: 8791, token });
     const json = JSON.parse(texto) as {
@@ -49,8 +53,12 @@ describe('código e configuração gerados pelo app', () => {
         };
       };
     };
-    expect(json.mcpServers.hestia.command).toBe('hestia-mcp');
-    expect(json.mcpServers.hestia.args).toEqual([]);
+    expect(json.mcpServers.hestia.command).toBe('node');
+    expect(json.mcpServers.hestia.args).toEqual([
+      'node_modules/vite-node/vite-node.mjs',
+      'tools/hestia-mcp/src/main.ts',
+    ]);
+    expect(json.mcpServers.hestia.command).not.toBe('hestia-mcp');
     expect(json.mcpServers.hestia.env).toEqual({
       HESTIA_TRANSPORT: 'ws',
       HESTIA_AGENT_BIND: '127.0.0.1',
@@ -58,6 +66,52 @@ describe('código e configuração gerados pelo app', () => {
       HESTIA_AGENT_TOKEN: token,
     });
     expect(texto).not.toMatch(/wss:\/\/|\/\/[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(?!\.1\b)/);
+  });
+
+  it('o app instalado usa o caminho absoluto do executável único, sem args', async () => {
+    const caminho = '/aplicativos/hestia/usr/bin/hestia-mcp';
+    const invoke = vi.fn(async (comando: string) => {
+      expect(comando).toBe('assistente_caminho_mcp');
+      return caminho;
+    });
+    vi.stubGlobal('__TAURI__', { core: { invoke } });
+    expect(emAppInstaladoAssistente()).toBe(true);
+    expect(await comandoAssistente()).toEqual({ comando: caminho, args: [] });
+    const json = JSON.parse(configuracaoAssistente({ port: 8791, token: 'a'.repeat(48) }, await comandoAssistente())) as {
+      mcpServers: { hestia: { command: string; args: string[] } };
+    };
+    expect(json.mcpServers.hestia.command).toBe(caminho);
+    expect(json.mcpServers.hestia.args).toEqual([]);
+    expect(invoke).toHaveBeenCalledTimes(2);
+  });
+
+  it('sem app instalado o comando é o de desenvolvimento e a cópia usa o resolvedor', async () => {
+    expect(emAppInstaladoAssistente()).toBe(false);
+    expect(comandoDesenvolvimentoAssistente()).toEqual({
+      comando: 'node',
+      args: ['node_modules/vite-node/vite-node.mjs', 'tools/hestia-mcp/src/main.ts'],
+    });
+    expect(await comandoAssistente()).toEqual(comandoDesenvolvimentoAssistente());
+
+    const escrito: string[] = [];
+    vi.stubGlobal('navigator', {
+      clipboard: { writeText: async (texto: string) => void escrito.push(texto) },
+    });
+    const anterior = useAssistenteLocal.getState();
+    try {
+      useAssistenteLocal.setState({
+        ativo: true,
+        conexao: { port: 8791, token: 'b'.repeat(48) },
+        erro: null,
+        copiado: false,
+      });
+      const { copiarConfiguracaoAssistente } = await import('./assistenteLocal.ts');
+      expect(await copiarConfiguracaoAssistente()).toBe(true);
+      const json = JSON.parse(escrito[0] ?? '{}') as { mcpServers: { hestia: { command: string } } };
+      expect(json.mcpServers.hestia.command).toBe('node');
+    } finally {
+      useAssistenteLocal.setState(anterior);
+    }
   });
 
   it('não escreve código em log', () => {
@@ -70,6 +124,7 @@ describe('código e configuração gerados pelo app', () => {
     const storage = memoria();
     salvarConexaoAssistente(storage, conexao);
     configuracaoAssistente(conexao);
+    configuracaoAssistente(conexao, { comando: '/caminho/absoluto/hestia-mcp' });
     lerConexaoAssistente(storage);
     expect(logs.join('\n')).not.toContain(conexao.token);
   });

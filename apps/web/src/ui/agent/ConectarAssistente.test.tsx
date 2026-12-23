@@ -45,6 +45,7 @@ const CHAVES = [
   'ia_assistente_config_aria',
   'ia_assistente_erro_local',
   'ia_assistente_erro_gerar',
+  'ia_assistente_erro_executavel',
 ] as const;
 
 function limpar(): void {
