@@ -1,4 +1,4 @@
-import { barrasDoElemento, cosSenDirecao, findBeamType, gerarArmaduraEstrutural, isBeam, isSlab, type Beam, type Project, type Slab } from '@hestia/model';
+import { barrasDoElemento, cosSenDirecao, gerarArmaduraEstrutural, isBeam, isColumn, isSlab, type Beam, type Project, type Slab } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import { chaveOpcoes, comCache } from './cacheDetalhe.ts';
 import { chamadaDaPosicao, corDaMalha } from './chamadas.ts';
@@ -13,6 +13,7 @@ import { textoEscalaImpresso, tx } from './textos.ts';
 import type { DesenhoDetalhe, DetalheElemento, OpcoesDetalhe } from './tipos.ts';
 import { opcoesComEscalasDoProjeto } from './escalasDetalhamento.ts';
 import { marcaDaPeca } from './iguais.ts';
+import { apoiosDasLajes, desenharPecasDeApoio, rotularApoios, type ApoioLaje } from './lajeApoios.ts';
 
 const E = ESTILO_DESENHO_DETALHAMENTO;
 
@@ -116,24 +117,8 @@ function pontoNoContorno(q: Vec2, anel: readonly Vec2[]): boolean {
 /** Quanto além das lajes uma viga ainda aparece na planta. */
 const FOLGA_VIGAS_M = 0.6;
 
-/** Trecho do segmento `a`-`b` dentro da janela; `null` quando ele passa fora. */
-function recortarNaJanela(a: Vec2, b: Vec2, j: Caixa): [Vec2, Vec2] | null {
-  let t0 = 0;
-  let t1 = 1;
-  const lados: [number, number][] = [[a.x - b.x, a.x - j.x0], [b.x - a.x, j.x1 - a.x], [a.y - b.y, a.y - j.y0], [b.y - a.y, j.y1 - a.y]];
-  for (const [p, q] of lados) {
-    if (Math.abs(p) < 1e-12) {
-      if (q < 0) return null;
-    } else if (p < 0) t0 = Math.max(t0, q / p);
-    else t1 = Math.min(t1, q / p);
-  }
-  if (t1 - t0 < 1e-9) return null;
-  const em = (t: number): Vec2 => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
-  return [em(t0), em(t1)];
-}
-
 /** Planta de uma face com todas as lajes do nível: uma barra representativa por faixa, cotada, com a faixa que ela cobre. */
-function desenharFace(project: Project, lajes: readonly LajeDoNivel[], vigas: readonly Beam[], face: 'inf' | 'sup', nomeNivel: string, base: Vec2, lang: ContextoLaje['base']['lang'], perfil: ContextoLaje['base']['perfil'], escala: number): DesenhoDetalhe | null {
+function desenharFace(project: Project, lajes: readonly LajeDoNivel[], apoios: readonly ApoioLaje[], face: 'inf' | 'sup', nomeNivel: string, base: Vec2, lang: ContextoLaje['base']['lang'], perfil: ContextoLaje['base']['perfil'], escala: number): DesenhoDetalhe | null {
   const trechos = lajes.map((l) => ({
     l,
     faixas: malhasPorDirecao(l.c.base.grupos)
@@ -143,20 +128,11 @@ function desenharFace(project: Project, lajes: readonly LajeDoNivel[], vigas: re
   if (trechos.every((t) => t.faixas.length === 0)) return null;
   const p = new Pincel(escala, perfil);
   const loc = (q: Vec2): Vec2 => ({ x: q.x - base.x, y: q.y - base.y });
-  // Só o que chega às lajes desta folha: viga (ou trecho) longe delas não informa nada e toma o papel.
-  const cantos = lajes.flatMap((l) => l.c.slab.boundary);
+  // Só o que encosta nas lajes desta folha: peça longe delas não informa nada e toma o papel. O que sai da janela
+  // é recortado com linha de ruptura, nunca cortado em silêncio.
+  const cantos = lajes.flatMap((l) => l.c.slab.boundary.map(loc));
   const janela: Caixa = { x0: Math.min(...cantos.map((q) => q.x)) - FOLGA_VIGAS_M, x1: Math.max(...cantos.map((q) => q.x)) + FOLGA_VIGAS_M, y0: Math.min(...cantos.map((q) => q.y)) - FOLGA_VIGAS_M, y1: Math.max(...cantos.map((q) => q.y)) + FOLGA_VIGAS_M };
-  const vigasPerto = vigas.flatMap((v) => {
-    const trecho = recortarNaJanela(v.a, v.b, janela);
-    return trecho ? [{ v, a: trecho[0], b: trecho[1] }] : [];
-  });
-  for (const { v, a, b } of vigasPerto) {
-    const larg = findBeamType(project, v.typeId).width;
-    const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-    const n = { x: (-(b.y - a.y) / d) * (larg / 2), y: ((b.x - a.x) / d) * (larg / 2) };
-    const ret = [{ x: a.x + n.x, y: a.y + n.y }, { x: b.x + n.x, y: b.y + n.y }, { x: b.x - n.x, y: b.y - n.y }, { x: a.x - n.x, y: a.y - n.y }].map(loc);
-    p.linha('contorno-concreto', ret, { closed: true, mm: 0.18 });
-  }
+  const pecasDesenhadas = desenharPecasDeApoio(p, apoios, loc, janela);
   for (const l of lajes) p.linha('contorno-concreto', l.c.slab.boundary.map(loc), { closed: true });
 
   const ocupadas: Caixa[] = [];
@@ -328,11 +304,8 @@ function desenharFace(project: Project, lajes: readonly LajeDoNivel[], vigas: re
     }
   }
 
-  // Marca e espessura de cada laje num ponto sem barra, viga nem texto.
-  const caixasDasVigas: Caixa[] = vigasPerto.map(({ v, a, b }) => {
-    const meia = findBeamType(project, v.typeId).width / 2;
-    return { x0: Math.min(a.x, b.x) - meia, x1: Math.max(a.x, b.x) + meia, y0: Math.min(a.y, b.y) - meia, y1: Math.max(a.y, b.y) + meia };
-  });
+  // Marca e espessura de cada laje num ponto sem barra, apoio nem texto.
+  const caixasDasVigas: Caixa[] = pecasDesenhadas.map((q) => q.caixa);
   for (const l of lajes) {
     const xs = l.c.slab.boundary.map((q) => q.x);
     const ys = l.c.slab.boundary.map((q) => q.y);
@@ -360,6 +333,7 @@ function desenharFace(project: Project, lajes: readonly LajeDoNivel[], vigas: re
     p.texto(q, marcaDe(project, l.c.slab), { center: true });
     p.texto({ x: q.x, y: q.y - p.m(E.texto.corpoMm * 1.2) }, `${tx(lang, 'espessura')}=${textoCotaMm(l.c.espessura * 1000, lang)}`, { center: true, fontMm: E.texto.notaMm });
   }
+  if (pecasDesenhadas.length) rotularApoios(p, pecasDesenhadas, { fontMm: E.texto.notaMm, evitar: caixasDasVigas });
 
   const todos = lajes.flatMap((l) => l.c.slab.boundary.map(loc));
   const minX = Math.min(...todos.map((q) => q.x));
@@ -389,7 +363,8 @@ export function detalharArmacaoDoNivel(project: Project, levelId: string, opcoes
   opcoes = opcoesComEscalasDoProjeto(project, opcoes);
   const escala = opcoes.escalaPlanta ?? opcoes.escalaElevacao ?? 50;
   const vigas = Object.values(project.elements).filter((e): e is Beam => isBeam(e) && e.levelId === levelId);
-  const deps: unknown[] = [...vigas, project.levels, project.slabTypes, project.beamTypes, ...slabs.flatMap((s) => [s, gerarArmaduraEstrutural(project, s)])];
+  const pilares = Object.values(project.elements).filter((e) => isColumn(e) && e.levelId === levelId);
+  const deps: unknown[] = [...vigas, ...pilares, project.levels, project.slabTypes, project.beamTypes, project.columnTypes, ...slabs.flatMap((s) => [s, gerarArmaduraEstrutural(project, s)])];
   return comCache(slabs[0]!, `nivel|${chaveOpcoes(opcoes, project)}`, deps, () => {
     const contextos = slabs.map((s) => montarContextoLaje(project, s.id, opcoes)!);
     const base = { x: Math.min(...slabs.flatMap((s) => s.boundary.map((q) => q.x))), y: Math.min(...slabs.flatMap((s) => s.boundary.map((q) => q.y))) };
@@ -398,7 +373,8 @@ export function detalharArmacaoDoNivel(project: Project, levelId: string, opcoes
       return { c, origem: { x: Math.min(...anel.map((q) => q.x)), y: Math.min(...anel.map((q) => q.y)) } };
     });
     const { lang, perfil } = contextos[0]!.base;
-    const desenhos = (['inf', 'sup'] as const).map((f) => desenharFace(project, lajes, vigas, f, nivel.name, base, lang, perfil, escala)).filter((d): d is DesenhoDetalhe => d !== null);
+    const apoios = apoiosDasLajes(project, slabs);
+    const desenhos = (['inf', 'sup'] as const).map((f) => desenharFace(project, lajes, apoios, f, nivel.name, base, lang, perfil, escala)).filter((d): d is DesenhoDetalhe => d !== null);
     const { desenhos: postos, composicao } = comporBlocosEmLinhas([desenhos.map(blocoDe)]);
     return { elementoId: id, marca: nivel.name, desenhos: postos, composicao, avisos: [] };
   });
