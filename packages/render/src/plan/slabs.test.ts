@@ -11,7 +11,6 @@ import type { Viewport } from '../viewport.ts';
 
 const RECT: Vec2[] = [{ x: 0, y: 0 }, { x: 6, y: 0 }, { x: 6, y: 4 }, { x: 0, y: 4 }];
 const HOLE: Vec2[] = [{ x: 2, y: 1.5 }, { x: 4, y: 1.5 }, { x: 4, y: 2.5 }, { x: 2, y: 2.5 }];
-const CONCRETE = '#8f9296';
 const VIEW = (zoom: number): Viewport => ({ cx: 3, cy: 2, zoom, width: 800, height: 600 });
 
 function slabProject(extra: Partial<Slab> = {}, settings: Partial<Project['settings']> = {}, typeId = 'ls_mac15'): Project {
@@ -47,7 +46,8 @@ describe('laje na planta (D1)', () => {
     const fill = slabOps(slabProject()).fills[0]!;
     expect(fill.color).toBe('#ffffff');
     const shaded = resolverZoom(slabFills(slabProject(), 'lv_0', LIGHT, false, 'medium', VIEW(100), undefined, { ...defaultPaint('slab', 100), visual: 'shaded' }), 100);
-    expect(shaded.fills[0]!.color).toBe(CONCRETE);
+    // ls_mac15: a superfície vista é a camada de topo não membrana (argamassa), não a estrutural.
+    expect(shaded.fills[0]!.color).toBe('#cdbfa9');
   });
 
   it('escuro: a laje fica no papel do tema escuro (DARK.bg)', () => {
@@ -55,15 +55,15 @@ describe('laje na planta (D1)', () => {
     expect(fill.color).toBe(DARK.bg);
   });
 
-  it('a camada estrutural manda na cor, mesmo quando não é a de topo (cobertura: argamassa em cima)', () => {
+  it('a superfície vista usa a camada de topo não membrana (cobertura: argamassa em cima), não a estrutural', () => {
     const p = slabProject({}, {}, 'ls_cobertura');
     const [s] = resolveSlabs(p, 'lv_0');
     expect(structuralLayer(p, s!)?.materialId).toBe('mat_concreto');
     const shaded = resolverZoom(slabFills(p, 'lv_0', LIGHT, false, 'medium', VIEW(100), undefined, { ...defaultPaint('slab', 100), visual: 'shaded' }), 100);
-    expect(shaded.fills[0]!.color).toBe(CONCRETE);
+    expect(shaded.fills[0]!.color).toBe('#cdbfa9');
   });
 
-  it('hachura do material estrutural com superfície só com zoom a partir de 40 px/m (médio); no fino, sempre; no grosseiro, nunca', () => {
+  it('hachura do acabamento segue o passo das linhas na tela (médio); no fino, sempre; no grosseiro, nunca', () => {
     const s = new ProjectStore(createEmptyProject());
     const base = s.project.slabTypes.ls_mac15!;
     s.exec({

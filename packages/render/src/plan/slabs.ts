@@ -3,7 +3,7 @@ import { fillRegionOf, type ElementJunction, type ResolvedSlab, type ResolvedSla
 import { cosSenDirecao, formatQuantity, grausDirecaoLaje, isSlab, unitsOf, type DetailLevel, type Id, type Project } from '@hestia/model';
 import type { Viewport } from '../viewport.ts';
 import { mix } from './color.ts';
-import { corDaHachuraPrancha, papelDaHachura, corPadraoSuperficie, rotacaoDaTexturaCamada } from './materialPlan.ts';
+import { corDaHachuraPrancha, papelDaHachura, corPadraoSuperficie, rotacaoDaTexturaCamada, zoomMinDaHachura } from './materialPlan.ts';
 import { juncaoDoNivel, lajesDoNivel } from './resolucao.ts';
 import { concatOps, fmtArea, labelPoint, membraneLineOps, outlineSelectionOps, SURFACE_TEXT_MM, type FloorOps } from './floors.ts';
 import { holeMarkOps } from './holeMarks.ts';
@@ -13,7 +13,10 @@ import type { Espessura, PlanTheme, StrokeOp } from './types.ts';
 
 const empty = (): FloorOps => ({ fills: [], strokes: [], labels: [] });
 
-/** Camada que dá a cor e a hachura da laje: a estrutural (função 'structure'); sem ela, a de topo. */
+/**
+ * Camada estrutural da laje (função 'structure'; sem ela, a de topo). Fica para corte, estrutura e legenda: a superfície
+ * vista de planta usa a camada de topo não membrana (o acabamento), ver `slabOpsOf`.
+ */
 export function structuralLayer(p: Project, s: ResolvedSlab): ResolvedSlabLayer | undefined {
   const layers = p.slabTypes[s.typeId]?.layers ?? [];
   return s.layers.find((l) => layers[l.layerIndex]?.function === 'structure') ?? s.layers.find((l) => !l.membrane);
@@ -68,11 +71,11 @@ export function directionArrow(dir: Vec2, at: Vec2, theme: PlanTheme): StrokeOp[
 }
 
 /**
- * Lajes do nível na planta (D1). Desenhadas antes dos pisos e das paredes: a laje fica por baixo do piso. Cor da
- * camada estrutural misturada com o papel (um tom mais escura que a do piso, 0,6 claro e 0,38 escuro); hachura em
- * médio/fino com zoom suficiente; contorno como faixa preenchida de 1,5 px (traços seriam cobertos pelos
- * preenchimentos seguintes). Com etiquetas ligadas, código e área. Com inclinação, seta de caimento e percentual
- * (fora do grosseiro).
+ * Lajes do nível na planta (D1). Desenhadas antes dos pisos e das paredes: a laje fica por baixo do piso. Cor do
+ * acabamento (camada de topo não membrana) misturada com o papel no sombreado; hachura do acabamento visível quando as
+ * linhas ficam legíveis na tela (no padrão real, pelo passo entre linhas); contorno como faixa preenchida de 1,5 px
+ * (traços seriam cobertos pelos preenchimentos seguintes). Com etiquetas ligadas, código e área. Com inclinação, seta de
+ * caimento e percentual (fora do grosseiro).
  */
 export function slabFills(
   p: Project,
@@ -104,12 +107,15 @@ export function slabOpsOf(p: Project, s: ResolvedSlab, theme: PlanTheme, dark: b
   if (region.length === 0) return out;
   const fillBase = dark ? theme.bg : '#ffffff';
   const fine = detail === 'fine';
-  const layer = structuralLayer(p, s);
+  // Acabamento visto de cima: a camada de topo não membrana; a estrutural só fica na cor quando não há acabamento.
+  const layer = top;
   const m = layer ? p.materials[layer.materialId] : undefined;
   const rot = layer ? rotacaoDaTexturaCamada(p.slabTypes[s.typeId]?.layers[layer.layerIndex]?.textura) : undefined;
   const cp = corPadraoSuperficie(m, { dark, detail, paint, ...(rot !== undefined ? { rotacaoCamada: rot } : {}) });
   const color = surfaceColor(cp.fundo, fillBase, dark ? 0.38 : 0.6, paint);
-  const hatch = cp.padrao ? { ...cp.padrao, color: corDaHachuraPrancha(cp.padrao.color, paint, theme.ink, fillBase), ...(papelDaHachura(paint) ? { papel: papelDaHachura(paint) } : {}), ...(fine ? {} : { zoomMin: 40 }) } : undefined;
+  const papel = papelDaHachura(paint);
+  const zoomMin = !fine && cp.padrao ? zoomMinDaHachura(cp.padrao, papel) : undefined;
+  const hatch = cp.padrao ? { ...cp.padrao, color: corDaHachuraPrancha(cp.padrao.color, paint, theme.ink, fillBase), ...(papel ? { papel } : {}), ...(zoomMin !== undefined ? { zoomMin } : {}) } : undefined;
   out.fills.push({ polygons: region, color, alpha: 1, hatch });
   out.strokes.push(...holeMarkOps(s.polygon, theme, paint, detail));
   const at = labelPoint(s.polygon);

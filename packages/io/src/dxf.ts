@@ -1,5 +1,6 @@
-import { DXF_LINE_WEIGHTS, DXF_LINE_WEIGHT_DEFAULT, type DxfLayerStyle, type GraphicsCategory, type Id, type Project } from '@hestia/model';
+import { DXF_LINE_WEIGHTS, DXF_LINE_WEIGHT_DEFAULT, type DxfLayerStyle, type GraphicsCategory, type HatchKind, type Id, type Project, type TamanhoPeca } from '@hestia/model';
 import { DXF_LAYER_COTAS, DXF_LAYER_DETALHE, DXF_LAYER_ETIQUETAS, DXF_LAYER_TEXTOS, dxfTextEntity, type DxfNoteText, type DxfNotes } from './dxfNotes.ts';
+import { dxfHatchPatterns } from './dxfHatch.ts';
 import { writeDxf2000, type DxfDoc, type DxfDocEntity, type DxfDocLayer, type DxfLineType, type DxfUnit } from './dxfDoc.ts';
 import { DXF_LAYER_GENERIC } from './dxfGeneric.ts';
 import { DXF_LAYER_LOTE, DXF_LAYER_LOTE_EDIFICAVEL, DXF_LAYER_TERRENO_BORDA, DXF_LAYER_TERRENO_CURVAS, DXF_LAYER_TERRENO_CURVAS_MESTRAS, DXF_LAYER_TERRENO_REGIAO, type DxfTerrenoPath } from './dxfPlantaTerreno.ts';
@@ -69,6 +70,9 @@ export interface DxfOpening {
   lineWeight?: number;
 }
 
+/** Acabamento da superfície vista no DXF: padrão do material da camada de topo não membrana, em metros, com o giro da textura. */
+export interface DxfSurfaceHatch { kind: HatchKind; tamanho?: TamanhoPeca; angulo?: number }
+
 /**
  * Geometria resolvida de um nível. Quem chama obtém com `resolveLevel` e `openingGeometry` do @hestia/engine:
  * o pacote io não pode importar o engine (docs/01 §1), então recebe só os dados.
@@ -84,9 +88,9 @@ export interface DxfLevelGeometry {
   /** Projeção (contorno) dos telhados fora do intervalo, tracejada na camada `TELHADO_PROJECAO`. */
   roofProjections?: DxfPolygons;
   /** Pisos do nível: contorno e furos em planta; `typeCode` é o código do tipo (vira a camada `PISO_<código>`). */
-  floors?: Array<{ outline: DxfPoint[]; holes: DxfPoint[][]; typeCode: string }>;
+  floors?: Array<{ outline: DxfPoint[]; holes: DxfPoint[][]; typeCode: string; hatch?: DxfSurfaceHatch }>;
   /** Lajes do nível: contorno e furos em planta; `typeCode` vira a camada `LAJE_<código>`. A inclinação não aparece na planta. */
-  slabs?: Array<{ outline: DxfPoint[]; holes: DxfPoint[][]; typeCode: string }>;
+  slabs?: Array<{ outline: DxfPoint[]; holes: DxfPoint[][]; typeCode: string; hatch?: DxfSurfaceHatch }>;
   /** Forros da planta de forro (decisão 0021): contorno e furos, na camada `FORRO`. Vazio na planta baixa. */
   ceilings?: Array<{ outline: DxfPoint[]; holes: DxfPoint[][] }>;
   /**
@@ -249,27 +253,12 @@ export const DXF_LAYER_ELEVACOES = 'ELEVACOES';
 /** Símbolos de vegetação em planta (copa com o diâmetro real e marca do tronco), na categoria `vegetacao`. */
 export const DXF_LAYER_VEGETACAO = 'HESTIA_VEGETACAO';
 
-/** Camada de cada estado de vão e de parede fora do corte. */
-const OPENING_LAYER: Record<DxfViewState, string> = {
-  cut: DXF_LAYER_OPENINGS,
-  'projection-above': DXF_LAYER_OPENING_ABOVE,
-  'projection-below': DXF_LAYER_OPENING_BELOW,
-  beyond: DXF_LAYER_OPENING_BEYOND,
-};
-const WALL_LAYER: Record<Exclude<DxfViewState, 'cut'>, string> = {
-  'projection-above': DXF_LAYER_WALL_ABOVE,
-  'projection-below': DXF_LAYER_WALL_BELOW,
-  beyond: DXF_LAYER_WALL_BEYOND,
-};
+const OPENING_LAYER: Record<DxfViewState, string> = { cut: DXF_LAYER_OPENINGS, 'projection-above': DXF_LAYER_OPENING_ABOVE, 'projection-below': DXF_LAYER_OPENING_BELOW, beyond: DXF_LAYER_OPENING_BEYOND };
+const WALL_LAYER: Record<Exclude<DxfViewState, 'cut'>, string> = { 'projection-above': DXF_LAYER_WALL_ABOVE, 'projection-below': DXF_LAYER_WALL_BELOW, beyond: DXF_LAYER_WALL_BEYOND };
 
 /** Texto para nome de camada: sem acentos, em maiúsculas, símbolos viram `_`. */
 function layerSafe(text: string): string {
-  return text
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '');
+  return text.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
 }
 
 /** Camada DXF de um material: `PAREDE_` + nome em maiúsculas, sem acentos nem símbolos. */
@@ -372,33 +361,11 @@ export function dxfLineWeight(centi: number): number {
  * materiais seguem em camadas próprias). `annotation` fica em 7 (branco/preto) e o importado em 8 (cinza).
  */
 export const DXF_CATEGORY_COLORS: Record<GraphicsCategory, number> = {
-  wall: 1,
-  door: 2,
-  window: 2,
-  floor: 5,
-  slab: 4,
-  roof: 3,
-  stair: 6,
-  railing: 9,
-  brise: 9,
-  vegetacao: 3,
-  site: 34,
-  lot: 1,
-  mass: 8,
-  room: 7,
-  annotation: 7,
-  generic: 8,
+  wall: 1, door: 2, window: 2, floor: 5, slab: 4, roof: 3, stair: 6, railing: 9, brise: 9,
+  vegetacao: 3, site: 34, lot: 1, mass: 8, room: 7, annotation: 7, generic: 8,
   // Categorias por elemento (etapa 4.5a): a cor da categoria de origem, para a saída DXF não mudar.
-  column: 1,
-  beam: 4,
-  footing: 4,
-  ceiling: 5,
-  pool: 0,
-  ramp: 6,
-  component: 8,
-  plumbingFixture: 8,
-  electricalFixture: 8,
-  mechanicalEquipment: 8,
+  column: 1, beam: 4, footing: 4, ceiling: 5, pool: 0, ramp: 6,
+  component: 8, plumbingFixture: 8, electricalFixture: 8, mechanicalEquipment: 8,
 };
 
 /** Estilo padrão de uma camada da planta: cor da categoria, tipo de linha do papel dela e a espessura pedida. */
@@ -594,6 +561,21 @@ export function dxfLayersOf(project: Project, geo: DxfLevelGeometry, lang: Lang 
     .sort();
 }
 
+/** Hachuras do acabamento de pisos e lajes: o padrão real do material, recortado ao contorno e aos furos. */
+function surfaceHatchEntities(geo: DxfLevelGeometry, lang: Lang): DxfDocEntity[] {
+  const out: DxfDocEntity[] = [];
+  const add = (surface: { outline: DxfPoint[]; holes: DxfPoint[][]; typeCode: string; hatch?: DxfSurfaceHatch }, layer: string): void => {
+    const h = surface.hatch, loops = [surface.outline, ...surface.holes];
+    if (!h || h.kind === 'none' || surface.outline.length < 3) return;
+    if (h.kind === 'solid') { out.push({ kind: 'hatch', layer, loops, pattern: 'SOLID', solid: true }); return; }
+    const angleDeg = h.angulo ?? 0;
+    for (const p of dxfHatchPatterns(h.kind, h.tamanho ? { tamanho: h.tamanho, angleDeg } : { p: 0.05, angleDeg })) out.push({ kind: 'hatch', layer, loops, pattern: p.pattern, scale: p.scale, lines: p.lines, ...(angleDeg !== 0 ? { angle: angleDeg } : {}) });
+  };
+  for (const s of geo.slabs ?? []) add(s, dxfLayerName(dxfLayerOfSlab(s.typeCode), lang));
+  for (const f of geo.floors ?? []) add(f, dxfLayerName(dxfLayerOfFloor(f.typeCode), lang));
+  return out;
+}
+
 /**
  * Documento R2000 (AC1015) da planta de um nível: unidades em metros ($INSUNITS 6), uma camada por material
  * (`PAREDE_<material>`), `PAREDE_CONTORNO` para o contorno externo e `ABERTURAS` para os vãos de corte. Elementos fora do
@@ -614,6 +596,7 @@ export function dxfDocOf(project: Project, levelId: Id, geo: DxfLevelGeometry, l
   const entities: DxfDocEntity[] = [
     ...shapes.map((s): DxfDocEntity => ({ kind: 'polyline', layer: dxfLayerName(s.layer, lang), points: s.pts, closed: s.closed !== false, ...(s.dashed === true ? { dashed: true } : {}), ...(s.lineWeight === undefined ? {} : { lineWeight: s.lineWeight }), ...(s.elevation === undefined ? {} : { elevation: s.elevation }) })),
     ...lines.map((l): DxfDocEntity => ({ kind: 'line', layer: dxfLayerName(l.layer, lang), a: l.a, b: l.b })),
+    ...surfaceHatchEntities(geo, lang),
     ...(geo.notes?.hatches ?? []).map((h): DxfDocEntity => ({ ...h, layer: dxfLayerName(DXF_LAYER_DETALHE, lang) })),
     ...texts.map((t) => dxfTextEntity({ ...t, layer: dxfLayerName(t.layer, lang) })),
   ];

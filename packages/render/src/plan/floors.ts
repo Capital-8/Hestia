@@ -3,7 +3,7 @@ import { fillRegionOf, lineIntervals, type ElementJunction, type ResolvedFloor }
 import { formatQuantity, unitsOf, type DetailLevel, type Id, type Project, type ResolvedUnits } from '@hestia/model';
 import type { Viewport } from '../viewport.ts';
 import { mix } from './color.ts';
-import { corDaHachuraPrancha, papelDaHachura, corPadraoSuperficie, rotacaoDaTexturaCamada } from './materialPlan.ts';
+import { corDaHachuraPrancha, papelDaHachura, corPadraoSuperficie, rotacaoDaTexturaCamada, zoomMinDaHachura } from './materialPlan.ts';
 import { holeMarkOps } from './holeMarks.ts';
 import { ALCA_PX, quadradoEm } from './marcadores.ts';
 import { juncaoDoNivel, pisosDoNivel } from './resolucao.ts';
@@ -110,7 +110,9 @@ export function floorOpsOf(p: Project, f: ResolvedFloor, theme: PlanTheme, dark:
   const rot = top && typeof top.layerIndex === 'number' ? rotacaoDaTexturaCamada(p.floorTypes[f.typeId]?.layers[top.layerIndex]?.textura) : undefined;
   const cp = corPadraoSuperficie(m, { dark, detail, paint, ...(rot !== undefined ? { rotacaoCamada: rot } : {}) });
   const color = surfaceColor(cp.fundo, fillBase, dark ? 0.42 : 0.74, paint);
-  const hatch = cp.padrao ? { ...cp.padrao, color: corDaHachuraPrancha(cp.padrao.color, paint, theme.ink, fillBase), ...(papelDaHachura(paint) ? { papel: papelDaHachura(paint) } : {}), ...(fine ? {} : { zoomMin: 40 }) } : undefined;
+  const papel = papelDaHachura(paint);
+  const zoomMin = !fine && cp.padrao ? zoomMinDaHachura(cp.padrao, papel) : undefined;
+  const hatch = cp.padrao ? { ...cp.padrao, color: corDaHachuraPrancha(cp.padrao.color, paint, theme.ink, fillBase), ...(papel ? { papel } : {}), ...(zoomMin !== undefined ? { zoomMin } : {}) } : undefined;
   out.fills.push({ polygons: region, color, alpha: 1, hatch });
   out.strokes.push(...holeMarkOps(f.polygon, theme, paint, detail));
   if (detail !== 'coarse') {

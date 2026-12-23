@@ -1,6 +1,6 @@
-import { decodificarChaveMaterialDaCamada, materialEfetivo, type DetailLevel, type HatchKind, type Material, type TamanhoPeca } from '@hestia/model';
+import { decodificarChaveMaterialDaCamada, hatchMinPitch, materialEfetivo, type DetailLevel, type HatchKind, type Id, type Material, type Project, type TamanhoPeca } from '@hestia/model';
 import { mix } from './color.ts';
-import { hachuraDePrancha } from './hatch.ts';
+import { HATCH_SPACING, HATCH_MIN_PITCH_PX, hachuraDePrancha } from './hatch.ts';
 import type { PlanPaint } from './style.ts';
 import type { HachuraPapel } from './types.ts';
 
@@ -75,6 +75,32 @@ export function corPadraoCorte(m: Material | undefined, ctx: CtxPlanoMaterial): 
 /** Superfície visível (piso, forro, cobertura, laje vista em planta). Usa `graficos.superficie`; `hachuraTipo` é ignorada. */
 export function corPadraoSuperficie(m: Material | undefined, ctx: CtxPlanoMaterial): CorPadraoPlano {
   return decidir(m, ctx, 'superficie');
+}
+
+/** Padrão da camada de topo não membrana de um piso ou laje (com a rotação da textura dessa camada). */
+export function padraoSuperficieDaCamada(
+  p: Pick<Project, 'materials'>,
+  tipoCamadas: readonly { textura?: { rotacao?: number } }[] | undefined,
+  layer: { materialId: Id; layerIndex: number } | undefined,
+  detail: DetailLevel = 'medium',
+): CorPadraoPlano['padrao'] {
+  if (!layer) return undefined;
+  const m = p.materials[layer.materialId];
+  const rot = rotacaoDaTexturaCamada(tipoCamadas?.[layer.layerIndex]?.textura);
+  return corPadraoSuperficie(m, { dark: false, detail, ...(rot !== undefined ? { rotacaoCamada: rot } : {}) }).padrao;
+}
+
+/**
+ * Zoom mínimo em que o padrão ainda é legível na tela: o passo entre linhas precisa de pelo menos
+ * `HATCH_MIN_PITCH_PX` pixels; abaixo disso ele viraria mancha e é omitido. Em prancha/PDF/DXF o padrão não depende do zoom.
+ */
+export function zoomMinDaHachura(padrao: { kind: HatchKind; tamanho?: TamanhoPeca }, papel?: HachuraPapel): number | undefined {
+  if (padrao.kind === 'none' || padrao.kind === 'solid') return undefined;
+  const passo = padrao.tamanho
+    ? hatchMinPitch(padrao.kind, padrao.tamanho)
+    : hatchMinPitch(padrao.kind) * (papel ? (papel.pitchMm * papel.escala) / 1000 : HATCH_SPACING);
+  if (!(passo > 0)) return undefined;
+  return HATCH_MIN_PITCH_PX / passo;
 }
 
 /**
