@@ -75,16 +75,16 @@ export const FAMILIA_TOMADA_DUPLA: Familia = comOrientacaoECaixa(familiaEletrica
   nome: 'Tomada dupla 2×(2P+T)',
   categoria: 'dispositivo_eletrico',
   descricao:
-    'Tomada dupla 2×(2P+T) em placa 4×4 branca fosca (114 × 114 mm típicos, conferir), uma peça com janela central de ~70% da largura dividida em posições 3 × 2: duas posições recebem módulos de tomada 2P+T e as demais recebem tampa cega lisa, com caixa traseira 4×4 reaproveitada e altura de instalação hInst (0,30 m padrão). Símbolo de planta com quatro círculos. Ponto de força e eletroduto saem do fundo. CONFERIR dimensões e potência.',
+    'Tomada dupla 2×(2P+T) em placa 4×2 retrato branca fosca (76 × 114 mm típicos, conferir), uma peça com janela central de ~57% × 57% dividida em duas posições empilhadas: duas posições recebem módulos de tomada 2P+T, com caixa traseira 4×2 reaproveitada e altura de instalação hInst (0,30 m padrão). Símbolo de planta com quatro círculos. Ponto de força e eletroduto saem do fundo. CONFERIR dimensões e potência.',
   hospedagem: 'parede',
-  parametros: [parametroDnEletrico([20, 25], 20), deEletrico(), dimensao('L', 'Largura', 114), dimensao('A', 'Altura', 114), dimensao('P', 'Profundidade', 50), HINST_TOMADA, parametroPotencia(1000), parametroTensao(), parametroLed()], // CONFERIR: valor típico de mercado (conferir)
+  parametros: [parametroDnEletrico([20, 25], 20), deEletrico(), dimensao('L', 'Largura', 76), dimensao('A', 'Altura', 114), dimensao('P', 'Profundidade', 50), HINST_TOMADA, parametroPotencia(1000), parametroTensao(), parametroLed()], // CONFERIR: valor típico de mercado (conferir)
   corpos: corposTomadaRealista(true, true),
   ligacoes: ligacoesDispositivo(),
   ifc: { classe: 'IFCOUTLET' },
-  tipos: tiposDn([20, 25], () => ({ L: 114, A: 114, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.baixa })), // CONFERIR: valor típico de mercado (conferir)
+  tipos: tiposDn([20, 25], () => ({ L: 76, A: 114, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.baixa })), // CONFERIR: valor típico de mercado (conferir)
   tipoPadrao: 'dn20',
   simbolos: [SIMBOLO_TOMADA_DUPLA],
-}), '4x4');
+}), '4x2');
 
 /** Tomada de uso específico (2P+T, 20 A): chuveiro, ar-condicionado, forno e afins, com tipo por potência e tensão. */
 export const FAMILIA_TOMADA_ESPECIFICA: Familia = comOrientacaoECaixa(familiaEletrica({

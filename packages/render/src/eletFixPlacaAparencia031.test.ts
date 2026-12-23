@@ -13,8 +13,8 @@ const CASOS: ReadonlyArray<readonly [string, string | null, Record<string, Valor
   ['fam_interruptor_simples', 'triplo', { tensao: 127 }, 76, 114, 1100],
   ['fam_interruptor_duplo', null, { tensao: 127 }, 76, 114, 1100],
   ['fam_interruptor_triplo', null, { tensao: 127 }, 76, 114, 1100],
-  ['fam_tomada_dupla', 'dn20', { tensao: 127 }, 114, 114, 300],
-  ['fam_interruptor_tomada', 'dn20', { tensao: 127 }, 114, 114, 1100],
+  ['fam_tomada_dupla', 'dn20', { tensao: 127 }, 76, 114, 300],
+  ['fam_interruptor_tomada', 'dn20', { tensao: 127 }, 76, 114, 1100],
   ['fam_placa_modular', 'm4', { modulos: 'tomada10,tecla,cego,tomada10', nModulos: 4, tensao: 127 }, 114, 114, 300],
 ];
 

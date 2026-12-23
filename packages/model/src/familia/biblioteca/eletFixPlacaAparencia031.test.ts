@@ -116,12 +116,12 @@ describe('placas modulares: forma e medidas da ficha elet-fix-placa-aparencia', 
   }
 
   for (const id of ['fam_tomada_dupla', 'fam_interruptor_tomada'] as const) {
-    it(`${id}: placa 4×4 114 × 114 × 50, janela 70% × 70% e caixa 4×4 reaproveitada`, () => {
+    it(`${id}: placa 4×2 retrato 76 × 114 × 50, janela 57% × 57% e caixa 4×2 reaproveitada`, () => {
       const f = familia(id);
       expect(validarFamilia(f).filter((p) => p.nivel === 'erro')).toEqual([]);
       for (const tipo of f.tipos) {
         const env = ambiente(f, tipo.id);
-        expect([numero('L', env), numero('A', env), numero('P', env)], `${id}/${tipo.id}`).toEqual([114, 114, 50]);
+        expect([numero('L', env), numero('A', env), numero('P', env)], `${id}/${tipo.id}`).toEqual([76, 114, 50]);
       }
       const espelho = (f.corpos ?? []).find((c) => c.id === 'espelho')!;
       const forma = espelho.forma;
@@ -130,16 +130,16 @@ describe('placas modulares: forma e medidas da ficha elet-fix-placa-aparencia', 
         const env = ambiente(f);
         expect(forma.perfil.raioCanto).toBe('2.5');
         expect(forma.chanfrarArestas).toBe('1');
-        expect(numero(forma.perfil.espessura, env)).toBeCloseTo(17.1, 9);
-        expect(114 - 2 * numero(forma.perfil.espessura, env)).toBeCloseTo(79.8, 9);
-        expect((114 - 2 * numero(forma.perfil.espessura, env)) / 114).toBeCloseTo(0.70, 9);
+        const espessura = numero(forma.perfil.espessura, env);
+        expect(76 - 2 * espessura).toBeCloseTo(43.32, 9);
+        expect((76 - 2 * espessura) / 76).toBeCloseTo(0.57, 9);
       }
-      const caixa = (f.corpos ?? []).find((c) => c.id === 'caixaFundo4x4')!;
-      expect(caixa.material).toBe('mat_pvc_laranja');
-      expect(caixa.quando).toBe('L > 80');
+      const caixa = (f.corpos ?? []).find((c) => c.id === 'caixaFundo4x2')!;
+      expect(caixa.material).toBe('mat_pvc_amarelo');
+      expect(caixa.quando).toBe('L <= 80');
       const formaCaixa = caixa.forma;
       if (formaCaixa.tipo === 'extrusao' && formaCaixa.perfil.tipo === 'retanguloOco') {
-        expect([formaCaixa.perfil.largura, formaCaixa.perfil.altura, formaCaixa.perfil.espessura]).toEqual(['min(100, L)', 'min(100, A)', '3']);
+        expect([formaCaixa.perfil.largura, formaCaixa.perfil.altura, formaCaixa.perfil.espessura]).toEqual(['50', 'min(100, A)', '3']);
       }
     });
   }

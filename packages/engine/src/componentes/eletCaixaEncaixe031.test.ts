@@ -154,8 +154,8 @@ describe('encaixe numérico: cada par caixa × peça (4×2 e 4×4), em pé e dei
   const PARES = [
     ['fam_caixa_4x2', 'fam_tomada_2p_t', 'dn20'],
     ['fam_caixa_4x2', 'fam_interruptor_simples', 'simples'],
-    ['fam_caixa_4x4', 'fam_tomada_dupla', 'dn20'],
-    ['fam_caixa_4x4', 'fam_interruptor_tomada', 'dn20'],
+    ['fam_caixa_4x2', 'fam_tomada_dupla', 'dn20'],
+    ['fam_caixa_4x2', 'fam_interruptor_tomada', 'dn20'],
   ] as const;
   const ORIENTACOES = ['em_pe', 'deitada'] as const;
   const ANGULOS = [0, 0.55, Math.PI / 2, 2.2, Math.PI];

@@ -91,17 +91,17 @@ describe('pontos elétricos: cadastro (ficha M50)', () => {
 });
 
 describe('pontos elétricos: tomada dupla e tomada de uso específico', () => {
-  it('tomada dupla dn20: força em (57, 50, 357) e eletroduto em (57, 50, 300)', () => {
+  it('tomada dupla dn20: força em (38, 50, 357) e eletroduto em (38, 50, 300)', () => {
     const f = porId('fam_tomada_dupla');
-    // Ficha elet-fix-placa-aparencia: placa 4×4 114 × 114 mm → centro em L / 2 = 57 e hInst + A / 2 = 357.
-    expect(posicao(f, 'dn20', 'forca')).toEqual([57, 50, 357]);
-    expect(posicao(f, 'dn20', 'eletroduto')).toEqual([57, 50, 300]);
+    // Caixa única 4×2: placa 4×2 retrato 76 × 114 mm → centro em L / 2 = 38 e hInst + A / 2 = 357.
+    expect(posicao(f, 'dn20', 'forca')).toEqual([38, 50, 357]);
+    expect(posicao(f, 'dn20', 'eletroduto')).toEqual([38, 50, 300]);
   });
 
-  it('tomada dupla: dois tipos por DN (dn20 e dn25), com 114 × 114 × 50', () => {
+  it('tomada dupla: dois tipos por DN (dn20 e dn25), com 76 × 114 × 50', () => {
     const f = porId('fam_tomada_dupla');
     expect(f.tipos.map((t) => t.id)).toEqual(['dn20', 'dn25']);
-    for (const t of f.tipos) expect([t.valores['L'], t.valores['A'], t.valores['P']]).toEqual([114, 114, 50]);
+    for (const t of f.tipos) expect([t.valores['L'], t.valores['A'], t.valores['P']]).toEqual([76, 114, 50]);
   });
 
   it('tomada de uso específico: quatro tipos, com o tipo padrão tue_127', () => {

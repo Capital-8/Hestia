@@ -18,7 +18,6 @@ export interface FioParaSeparar {
 const Y_MINIMO = 18;
 const Y_MAXIMO = 100;
 const NIVEL_MM = 1;
-const NIVEIS = Math.floor((Y_MAXIMO - Y_MINIMO) / NIVEL_MM) + 1;
 const AMOSTRA_MM = 1.5;
 /** Um nível por amostra, mudando de um em um: rampa de uns 30°, sem quina. */
 const RAMPAS = [-1, 0, 1] as const;
@@ -70,7 +69,9 @@ function amostrarFio(pontos: ReadonlyArray<readonly [number, number, number]>): 
 const celula = (x: number, z: number): number => (Math.floor(x / CELULA_MM) + 4096) * 8192 + Math.floor(z / CELULA_MM) + 4096;
 
 /** Devolve as linhas com a profundidade acertada; quem não encosta em ninguém sai como entrou (a mesma lista). */
-export function separarNoEspaco(fios: readonly FioParaSeparar[]): Array<ReadonlyArray<readonly [number, number, number]>> {
+export function separarNoEspaco(fios: readonly FioParaSeparar[], yMaximo = Y_MAXIMO): Array<ReadonlyArray<readonly [number, number, number]>> {
+  const yMax = Math.max(Y_MINIMO, Math.min(Y_MAXIMO, yMaximo));
+  const NIVEIS = Math.floor((yMax - Y_MINIMO) / NIVEL_MM) + 1;
   const am = fios.map((f) => amostrarFio(f.pontos));
   // De frente nada muda: quem passa em cada célula é calculado uma vez.
   const grade = new Map<number, number[]>();

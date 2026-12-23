@@ -25,11 +25,12 @@ const CELULA_MM = 12;
 const PASSO_MM = 3;
 
 /** Camada (índice) de cada fio: vizinhos de frente ficam separados em profundidade sempre que há camada livre. */
-export function camadasDosFios(fios: readonly FioNaProfundidade[], yBase: number): { camada: number[]; y: number[] } {
+export function camadasDosFios(fios: readonly FioNaProfundidade[], yBase: number, yMaximo = Y_MAXIMO): { camada: number[]; y: number[] } {
+  const yMax = Math.max(Y_MINIMO, Math.min(Y_MAXIMO, yMaximo));
   // Profundidades possíveis, da preferida (um pouco à frente dos bornes) para as mais afastadas.
-  const preferido = Math.min(Y_MAXIMO, Math.max(Y_MINIMO, yBase - 5));
+  const preferido = Math.min(yMax, Math.max(Y_MINIMO, yBase - 5));
   const ys: number[] = [];
-  for (let y = Y_MINIMO; y <= Y_MAXIMO; y += PASSO_DE_PROFUNDIDADE_MM) ys.push(y);
+  for (let y = Y_MINIMO; y <= yMax; y += PASSO_DE_PROFUNDIDADE_MM) ys.push(y);
   ys.sort((a, b) => Math.abs(a - preferido) - Math.abs(b - preferido) || a - b);
   const nuvens = fios.map((f) => amostrar(f.pontos, PASSO_MM));
   const celulas = new Map<number, number[]>();
@@ -101,7 +102,7 @@ export function camadasDosFios(fios: readonly FioNaProfundidade[], yBase: number
       y[i] = melhor;
     }
   }
-  const final = reacomodarNoEspaco(fios, y);
+  const final = reacomodarNoEspaco(fios, y, yMax);
   return { camada: final.map((v) => Math.round((v - Y_MINIMO) / 3)), y: final };
 }
 
@@ -156,7 +157,8 @@ const TETO_DE_COMPARACOES = 60e6;
  * Segunda passada, sobre o desenho no espaço: a escolha de camada não vê as passagens entre o borne e a camada. Quem
  * ainda entra em outro condutor ali tenta outras profundidades e fica com a que menos entra.
  */
-export function reacomodarNoEspaco(fios: readonly FioNaProfundidade[], y: readonly number[]): number[] {
+export function reacomodarNoEspaco(fios: readonly FioNaProfundidade[], y: readonly number[], yMaximo = Y_MAXIMO): number[] {
+  const yMax = Math.max(Y_MINIMO, Math.min(Y_MAXIMO, yMaximo));
   const out = [...y];
   type P3 = [number, number, number];
   const amostras = (i: number, yi: number): P3[] => {
@@ -213,7 +215,7 @@ export function reacomodarNoEspaco(fios: readonly FioNaProfundidade[], y: readon
     for (let i = 0; i < fios.length && comparacoes < TETO_DE_COMPARACOES; i++) {
       let menor = choque(i, nuvens[i]!, Infinity);
       if (menor < 2) continue;
-      for (let c = Y_MINIMO; c <= Y_MAXIMO && menor > 0 && comparacoes < TETO_DE_COMPARACOES; c += 4) {
+      for (let c = Y_MINIMO; c <= yMax && menor > 0 && comparacoes < TETO_DE_COMPARACOES; c += 4) {
         const nuvem = amostras(i, c);
         const n = choque(i, nuvem, menor);
         if (n < menor) { menor = n; out[i] = c; nuvens[i] = nuvem; }
