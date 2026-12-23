@@ -1,0 +1,120 @@
+import { createRequire } from 'node:module';
+import type React from 'react';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { useChat } from '../../chat/store.ts';
+import { I18N, useI18n } from '../../editor/i18n.ts';
+import { useAssistenteLocal } from '../../session/assistenteLocal.ts';
+import { useAgentUi } from '../../session/store.ts';
+import { ConectarAssistente } from './ConectarAssistente.tsx';
+import { OpcoesIA } from './OpcoesIA.tsx';
+
+vi.mock('react', async (importOriginal) => {
+  const real = await importOriginal<typeof import('react')>();
+  const vivo = ((subscribe: never, getSnapshot: never) =>
+    real.useSyncExternalStore(subscribe, getSnapshot, getSnapshot)) as typeof real.useSyncExternalStore;
+  return { ...real, useSyncExternalStore: vivo, default: { ...real, useSyncExternalStore: vivo } };
+});
+
+const reactReal = createRequire(import.meta.url)('react') as typeof React;
+const usarSyncOriginal = reactReal.useSyncExternalStore;
+
+beforeAll(() => {
+  reactReal.useSyncExternalStore = ((subscribe: never, getSnapshot: never) =>
+    usarSyncOriginal(subscribe, getSnapshot, getSnapshot)) as typeof React.useSyncExternalStore;
+});
+
+afterAll(() => {
+  reactReal.useSyncExternalStore = usarSyncOriginal;
+});
+
+const CHAT_INICIAL = useChat.getState();
+const AGENTE_INICIAL = useAgentUi.getState();
+const ASSISTENTE_INICIAL = useAssistenteLocal.getState();
+const IDIOMAS = ['pt', 'en', 'es', 'de', 'fr', 'it', 'pl'] as const;
+const CHAVES = [
+  'ia_assistente_titulo',
+  'ia_assistente_dica',
+  'ia_assistente_conectar',
+  'ia_assistente_estado',
+  'ia_assistente_aguardando',
+  'ia_assistente_conectado',
+  'ia_assistente_copiar',
+  'ia_assistente_copiado',
+  'ia_assistente_desligar',
+  'ia_assistente_config_aria',
+  'ia_assistente_erro_local',
+  'ia_assistente_erro_gerar',
+] as const;
+
+function limpar(): void {
+  useI18n.setState({ lang: 'pt' });
+  useChat.setState({
+    ...CHAT_INICIAL,
+    info: null,
+    infoError: null,
+    infoLoading: false,
+    modoNativo: false,
+    painelAberto: false,
+    configOpen: false,
+    confirmarAntes: true,
+    conferirVisual: true,
+    thread: null,
+    sessoes: [],
+    streaming: false,
+    error: null,
+    tools: [],
+    proposta: null,
+    pedidoAplicado: 0,
+    avisoDesfazer: null,
+    critico: null,
+  });
+  useAgentUi.setState({ ...AGENTE_INICIAL, client: { status: 'idle', message: 'Desconectado.', url: null } });
+  useAssistenteLocal.setState({ ...ASSISTENTE_INICIAL, ativo: false, conexao: null, erro: null, copiado: false });
+}
+
+beforeEach(limpar);
+afterEach(() => {
+  limpar();
+  vi.unstubAllGlobals();
+});
+
+describe('Conectar assistente', () => {
+  it('os textos novos existem nos sete idiomas, com o botão em português', () => {
+    for (const lang of IDIOMAS) {
+      const dic = I18N[lang] as unknown as Record<string, string | undefined>;
+      for (const chave of CHAVES) expect(dic[chave]?.trim(), `${lang}.${chave}`).toBeTruthy();
+    }
+    expect((I18N.pt as unknown as Record<string, string>).ia_assistente_conectar).toBe('Conectar assistente');
+    expect((I18N.en as unknown as Record<string, string>).ia_assistente_conectar).toBe('Connect assistant');
+  });
+
+  it('desligado mostra o botão "Conectar assistente"', () => {
+    const html = renderToStaticMarkup(<ConectarAssistente />);
+    expect(html).toContain('Conectar assistente');
+    expect(html).toContain('Gera o código nesta máquina');
+    expect(html).not.toContain('HESTIA_AGENT_TOKEN');
+    expect(html).not.toContain('Desligar');
+  });
+
+  it('ligado mostra estado, configuração pronta para copiar e o botão de desligar', () => {
+    const token = 'c'.repeat(48);
+    useAssistenteLocal.setState({ ativo: true, conexao: { port: 8791, token }, erro: null, copiado: false });
+    useAgentUi.setState({ client: { status: 'ready', message: '', url: null } });
+    const html = renderToStaticMarkup(<ConectarAssistente />);
+    expect(html).toContain('Assistente conectado');
+    expect(html).toContain('Copiar configuração');
+    expect(html).toContain('Desligar');
+    expect(html).toContain('HESTIA_AGENT_TOKEN');
+    expect(html).toContain(token);
+    expect(html).toContain('127.0.0.1');
+    expect(html).not.toContain('Conectar assistente');
+  });
+
+  it('aparece também no programa instalado (Opções ▸ Inteligência artificial)', () => {
+    vi.stubGlobal('__TAURI__', { core: { invoke: async () => undefined }, event: { listen: async () => () => undefined } });
+    const html = renderToStaticMarkup(<OpcoesIA />);
+    expect(html).toContain('Conectar assistente');
+    expect(html).toContain('ia-assistente');
+  });
+});

@@ -8,6 +8,14 @@ com o cliente de IA e fala com o host por `HostTransport`. O padrão é o **mock
 cliente de IA  ──stdio JSON-RPC 2.0──  bridge  ──HostTransport──  mock (padrão)  |  WsServer ──WS──  app (cliente)
 ```
 
+## Conectar pelo app
+
+No app, em **Arquivo ▸ Opções ▸ Inteligência artificial ▸ Conectar assistente** (também no programa instalado), o
+Hestia gera o código sozinho, só em loopback, e mostra a configuração JSON pronta para copiar no assistente
+(`HESTIA_TRANSPORT=ws`, `HESTIA_AGENT_BIND=127.0.0.1`, `HESTIA_AGENT_PORT` e `HESTIA_AGENT_TOKEN`). A conexão fica
+guardada somente na sessão da aba e volta sozinha ao recarregar sem parear de novo; o botão **Desligar** encerra a
+conexão e apaga o código. O código nunca vai para log nem para arquivo do projeto.
+
 ## Rodar
 
 ```sh
@@ -53,6 +61,36 @@ stderr. Variáveis:
 
 Propostas vivem em memória, presas à sessão e à revisão do ensaio; são descartadas ao aplicar (máximo de 32).
 `action`/`mutate` com `dryRun: false` aplicam na hora e não geram proposta.
+
+## Guia do Arquiteto publicado no MCP
+
+As `instructions` do `initialize`, o prompt `arquiteto` (`prompts/list`/`prompts/get`) e o recurso
+`hestia://arquiteto` (`resources/list`/`resources/read`) publicam o **mesmo** guia do Arquiteto que o chat interno usa
+(`CHAT_SYSTEM_PROMPT` em `packages/action-api/src/chatCore/prompt.ts`). A fonte é uma só: o MCP só acrescenta a nota
+curta de nomes das ferramentas. O guia cobre o fluxograma com aprovação antes de construir (`fluxo.propor`),
+a conferência visual e o crítico arquitetônico.
+
+## Paridade com o chat interno
+
+A tabela abaixo liga cada ferramenta do chat interno (`CHAT_TOOLS`) à ferramenta equivalente na ponte MCP. O teste
+`tests/mcp/arquiteto-paridade.test.ts` lê esta tabela e falha se o chat ganhar uma ferramenta que o MCP não tenha.
+
+| Ferramenta do chat | Ferramenta MCP | Observação |
+|---|---|---|
+| `hestia_query` | `query` | aceita qualquer consulta do grupo `query`; `action` cobre as demais leituras |
+| `hestia_schema` | `schema` | catálogo compacto com filtro/paginação ou descrição de uma ação |
+| `hestia_action` | `action`, `apply` | `action` ensaia com `dryRun:true` ou grava com `dryRun:false`; `apply` aplica a proposta |
+| `hestia_undo` | `undo` | desfaz o lote da própria sessão |
+| `hestia_capture` | `capture` | PNG de planta, 3D, corte ou prancha |
+
+Recursos do jeito de trabalhar do Arquiteto:
+
+| Recurso | Como o MCP publica |
+|---|---|
+| Fluxograma antes de construir | instruções, prompt `arquiteto` e recurso `hestia://arquiteto`; `fluxo.propor` via `action` |
+| Confirmar antes de aplicar | `chat.policy`/`chat.decide` + evento `proposal`; exclusão em massa sempre pergunta |
+| Crítico arquitetônico | `query` `projeto.criticar` (mesmo relatório normalizado do chat) |
+| Conferência visual | `capture` (mesmas capturas determinísticas do chat) |
 
 ## Transporte WS (servidor real)
 

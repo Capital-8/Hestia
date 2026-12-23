@@ -38,7 +38,7 @@ limpar() {
 }
 trap limpar INT TERM EXIT
 
-echo "[assistente] app  : http://127.0.0.1:${PORTA_APP}/?agent=1&token=${TOKEN}&port=${PORTA_AGENTE}"
+echo "[assistente] app  : http://127.0.0.1:${PORTA_APP}/?agent=1&port=${PORTA_AGENTE} (token não exibido)"
 echo "[assistente] ponte: ws://127.0.0.1:${PORTA_AGENTE}/agent"
 
 # Bridge (stdin aberto por um sleep; o bridge encerra quando o stdin fecha).
@@ -67,7 +67,7 @@ elif command -v open >/dev/null 2>&1; then
 fi
 
 echo
-echo "[assistente] abra: ${URL}"
+echo "[assistente] abra: http://127.0.0.1:${PORTA_APP}/?agent=1&port=${PORTA_AGENTE} (o token fica só no endereço aberto)"
 echo "[assistente] no painel, clique em ‘Configurar’ para escolher o provedor e colar a chave (só no bridge)."
 echo "[assistente] Ctrl+C encerra app e bridge."
 
