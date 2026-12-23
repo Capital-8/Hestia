@@ -128,7 +128,7 @@ function manterTextosNoQuadro(parts: ViewportParts, vp: SheetViewport): void {
  * (a prancha não quebra), com a ocultação do nível (`Level.hidden`). Nível inexistente: sem partes. `ocultosExtras` acrescenta
  * elementos a esconder só neste desenho (o plano de emergência troca os equipamentos por pictogramas).
  */
-export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: Lang = 'pt', planId?: Id, ocultosExtras?: ReadonlySet<Id>): ViewportParts {
+export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: Lang = 'pt', planId?: Id, ocultosExtras?: ReadonlySet<Id>, opcoes: { semMarcasSecao?: boolean } = {}): ViewportParts {
   prepararKernelEmNode();
   const level = p.levels.find((l) => l.id === levelId);
   if (!level) return emptyParts();
@@ -188,6 +188,7 @@ export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: La
     selection: [],
     hover: null,
     preview: [],
+    ...(opcoes.semMarcasSecao ? { sectionMarks: false } : {}),
     inference: null,
     showGrid: false,
     lang,

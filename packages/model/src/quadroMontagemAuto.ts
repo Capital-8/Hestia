@@ -68,7 +68,16 @@ export function gerarAutoMontagem(p: Project, quadroId: Id, opcoes: { usarCaixaM
   const usarMoldada = opcoes.usarCaixaMoldadaAcima125A ?? cfg.usarCaixaMoldadaAcima125A;
   const circuitos = Object.values(p.circuitosEletricos ?? {})
     .filter((c) => c.quadroId === quadroId)
-    .sort((a, b) => a.nome.localeCompare(b.nome) || (a.id < b.id ? -1 : 1));
+    .sort((a, b) => {
+    const ax = a.nome.match(/\d+|\D+/g) ?? [];
+    const bx = b.nome.match(/\d+|\D+/g) ?? [];
+    for (let i = 0; i < Math.min(ax.length, bx.length); i++) {
+      const x = ax[i]!, y = bx[i]!;
+      if (/^\d+$/.test(x) && /^\d+$/.test(y)) { const d = Number(x) - Number(y); if (d !== 0) return d; }
+      else { const d = x.localeCompare(y); if (d !== 0) return d; }
+    }
+    return ax.length - bx.length || (a.id < b.id ? -1 : 1);
+  });
   const tabela = tabelasDoProjeto(p).disjuntoresA;
   const avisos: string[] = [];
   const modulos: ModuloQuadro[] = [];
@@ -79,8 +88,12 @@ export function gerarAutoMontagem(p: Project, quadroId: Id, opcoes: { usarCaixaM
   // caixa moldada (regra visível e desativável); geral trifásico com caixa moldada usa 4 polos (3 fases + neutro).
   const cargaTotal = circuitos.reduce((s, c) => s + totalDoCircuito(c), 0);
   const tensaoGeral = circuitos.find((c) => c.tensao > 0)?.tensao ?? 127;
-  const ibGeral = tensaoGeral > 0 ? cargaTotal / tensaoGeral : 0;
-  const correnteTotalCalculada = circuitos.reduce((s, c) => s + (c.tensao > 0 ? totalDoCircuito(c) / c.tensao : 0), 0);
+  const tensoes = circuitos.map((c) => c.tensao).filter((v) => v > 0);
+  const maiorTensao = tensoes.length > 0 ? Math.max(...tensoes) : 127;
+  // A corrente geral vem da carga total do quadro pela maior tensão de alimentação (nas redes mistas de 127/220 V,
+  // dividir pela tensão de linha evita somar correntes de ramais em fases diferentes como se fossem série).
+  const ibGeral = maiorTensao > 0 ? cargaTotal / maiorTensao : 0;
+  const correnteTotalCalculada = ibGeral;
   const trifasico = tensaoGeral >= 300 || (circuitos.length > 0 && circuitos.every((c) => c.tensao >= 300));
   const bifasico = circuitos.some((c) => polosPelaTensao(c.tensao) >= 2) || tensaoGeral >= 200;
   if (usarMoldada && correnteTotalCalculada > 125) {
@@ -225,7 +238,7 @@ export function gerarAutoMontagem(p: Project, quadroId: Id, opcoes: { usarCaixaM
       const cir = p.circuitosEletricos?.[m.circuitoId!];
       return { modulo: m, va: cir ? Math.max(0, totalDoCircuito(cir)) : 0, nome: cir?.nome ?? m.rotulo ?? m.id };
     })
-    .sort((a, b) => b.va - a.va || a.nome.localeCompare(b.nome) || (a.modulo.id < b.modulo.id ? -1 : 1));
+    .sort((a, b) => b.va - a.va || a.nome.localeCompare(b.nome, 'pt', { numeric: true }) || (a.modulo.id < b.modulo.id ? -1 : 1));
   for (const { modulo, va } of disjuntoresComCircuito) {
     const fase = (['R', 'S', 'T'] as const).reduce((menor, f) => (carga[f] < carga[menor] ? f : menor), 'R');
     modulo.fase = fase;

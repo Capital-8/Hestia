@@ -99,7 +99,8 @@ export function esquemaQuadroPartsOf(p: Project, vp: SheetViewport, lang: Lang =
     const nomeTipo = tipo.startsWith('DR') ? t(lang, 'rn_unif_dr') : tipo.includes('DPS') ? t(lang, 'rn_unif_dps') : '';
     const base = nomeTipo !== '' ? `${nomeTipo}${m.etiqueta !== '' ? ` ${m.etiqueta}` : ''}` : m.etiqueta;
     const cabe = Math.max(1, Math.floor(largura / 1.1));
-    const rotulo = base.length <= cabe ? base : m.numero !== '' ? '' : base.slice(0, cabe);
+    const curto = nomeTipo !== '' ? nomeTipo : base;
+    const rotulo = base.length <= cabe ? base : curto.slice(0, cabe);
     if (rotulo !== '') {
       const tam = Math.max(0.75, Math.min(2.1, largura / Math.max(1, rotulo.length * 0.62)));
       texto(out, cx, Y(m.rect.z + m.rect.altura * 0.58), rotulo, tam);

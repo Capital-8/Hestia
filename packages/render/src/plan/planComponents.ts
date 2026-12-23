@@ -21,6 +21,7 @@ import { dadosAnotacaoEmergencia, desenharChamadaPreventivo, ehFamiliaPreventivo
 import { desenhoPlacaEmPlanta, limiarZoomPlacaSimplificada } from './planPlacas.ts';
 import { chamadaPreventivoEmPlanta, colecaoDeBaloes, posicionarBaloesDasChamadas, registrarBalaoDePlaca, registrarBalaoPreventivo } from './planChamadasPreventivo.ts';
 import { aplicarPenaDasRedes, ehDeInstalacao, sistemaPorElemento, temaDasRedes } from './planComponentsRedes.ts';
+import { trechosSemRotuloDoPercurso } from './planTubosPercursos.ts';
 
 /** Cota mínima (m) relativa ao pavimento a partir da qual o móvel é considerado aéreo (projeção tracejada). */
 const COTA_AEREO_M = 1.1;
@@ -384,6 +385,7 @@ export function componentsPlanOps(
   const numeros = numerosChamadaPreventivo(p, { levelId, ...(tubo.planId === undefined ? {} : { planId: tubo.planId }), lang });
   // Base das chamadas numeradas e caixas dos símbolos: os balões são afastados dos símbolos depois de desenhar todos.
   const baloes = colecaoDeBaloes(p, levelId, hidden);
+  const semRotuloDoPercurso = trechosSemRotuloDoPercurso(p, levelId, hidden);
   for (const e of Object.values(p.elements)) {
     if (e.kind !== 'component' || hidden?.has(e.id)) continue;
     const familia = p.componentFamilies?.[e.familyId];
@@ -415,7 +417,10 @@ export function componentsPlanOps(
       }
       const dominioEl = dominioDoComponente(p, e);
       const sistemaEl = sistemas?.get(e.id) ?? (dominioEl ? SIGLA_DO_DOMINIO[dominioEl] ?? dominioEl : undefined);
-      const opc = ligadas ? { ...tubo, sink: etq, sistema: sistemaEl } : tubo;
+      const semRotulo = semRotuloDoPercurso.has(e.id);
+      const opc: OpcoesTubo = ligadas
+        ? { ...tubo, sink: etq, sistema: sistemaEl, ...(semRotulo ? { semEtiquetaTubo: true } : {}) }
+        : semRotulo ? { ...tubo, semEtiquetaTubo: true } : tubo;
       const inicioFills = fills.length;
       const inicioAereos = aereos.length;
       const inicioStrokes = strokes.length;

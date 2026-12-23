@@ -1,4 +1,4 @@
-import { consultarCircuitos, isComponent, secaoSugeridaPorCorrenteA, type Id, type ModuloQuadro, type Project, type TipoCircuito } from '@hestia/model';
+import { CORRENTES_CAIXA_MOLDADA, consultarCircuitos, isComponent, secaoSugeridaPorCorrenteA, tabelasDoProjeto, type Id, type ModuloQuadro, type Project, type TipoCircuito } from '@hestia/model';
 import { dimensionarProjeto, type SituacaoDimensionamento } from './dimensionamento.ts';
 import { montarQuadroDeCargas } from './quadroDeCargas.ts';
 
@@ -166,6 +166,24 @@ function geralDosModulos(modulos: readonly ModuloQuadro[]): number | null {
 }
 
 /**
+ * Geral calculado pela carga do próprio quadro: corrente total = VA do quadro dividido pela maior tensão presente
+ * (nas redes mistas de 127/220 V, uma corrente de linha e não a soma das correntes de ramais). Acima de 125 A passsa
+ * à lista de caixa moldada; abaixo, à tabela de disjuntores do projeto. `null` sem carga ou sem tensão.
+ */
+function geralPelaCargaDoQuadro(p: Project, quadro: { linhas: { tensao: number }[]; totalVA: number }): number | null {
+  const tensoes = quadro.linhas.map((l) => l.tensao).filter((v) => Number.isFinite(v) && v > 0);
+  const maxT = tensoes.length > 0 ? Math.max(...tensoes) : 0;
+  if (maxT <= 0 || !(quadro.totalVA > 0)) return null;
+  const ib = quadro.totalVA / maxT;
+  if (ib > 125) {
+    const lista = [...CORRENTES_CAIXA_MOLDADA].sort((a, b) => a - b);
+    return lista.find((x) => x >= ib - 1e-9) ?? lista[lista.length - 1] ?? null;
+  }
+  const lista = [...tabelasDoProjeto(p).disjuntoresA].filter((x) => Number.isFinite(x) && x > 0).sort((a, b) => a - b);
+  return lista.find((x) => x >= ib - 1e-9) ?? lista[lista.length - 1] ?? null;
+}
+
+/**
  * Diagrama unifilar de um quadro (`quadroId`) ou do quadro virtual "Sem quadro" (`null`). Só lê: não altera o projeto e
  * não lança. Circuito com quadro inexistente conta em "Sem quadro", como no quadro de cargas.
  */
@@ -196,7 +214,15 @@ export function montarDiagramaUnifilar(p: Project, quadroId: Id | null): Diagram
     const tensao = numeroDeclarado(valores, CHAVES_TENSAO);
     if (tensao !== null) tensoesV.push(tensao);
   }
-  const geralA = geralDosModulos(modulos) ?? numeroDeclarado(valores, CHAVES_GERAL);
+  const moduloGeral = modulos.find((m) => TIPOS_GERAL.has(m.tipo));
+  const geralDoModulo = geralDosModulos(modulos);
+  const geralDeclaradoA = numeroDeclarado(valores, CHAVES_GERAL);
+  const geralCalculado = geralPelaCargaDoQuadro(p, quadro);
+  // O geral da montagem acima de 125 A (caixa moldada) ou o geral antigo grande demais é recalculado pela carga
+  // real do quadro; o geral pequeno declarado/montado continua sendo o escolhido pelo projetista.
+  const usarCalculado = geralDeclaradoA === null && geralCalculado !== null
+    && (moduloGeral?.tipo === 'CAIXA_MOLDADA' || (geralDoModulo !== null && geralDoModulo > 125));
+  const geralA = usarCalculado ? geralCalculado : (geralDoModulo ?? geralDeclaradoA);
   const drModulo = modulos.find((m) => TIPOS_DR.has(m.tipo));
   const dpsModulo = modulos.find((m) => m.tipo === 'DPS');
   const dr = drModulo !== undefined || declarado(valores, CHAVES_DR);

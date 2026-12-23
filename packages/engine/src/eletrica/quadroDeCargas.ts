@@ -64,7 +64,18 @@ export interface OpcaoQuadroDeCargas {
 export const NOME_SEM_QUADRO = 'Sem quadro';
 const NOME_QUADRO_INEXISTENTE = 'Quadro inexistente';
 
-const ordem = (a: CircuitoConsultado, b: CircuitoConsultado): number => a.nome.localeCompare(b.nome) || (a.id < b.id ? -1 : 1);
+function compararNomeCirculo(a: string, b: string): number {
+  const ax = a.match(/\d+|\D+/g) ?? [];
+  const bx = b.match(/\d+|\D+/g) ?? [];
+  for (let i = 0; i < Math.min(ax.length, bx.length); i++) {
+    const x = ax[i]!, y = bx[i]!;
+    const nx = /^\d+$/.test(x), ny = /^\d+$/.test(y);
+    if (nx && ny) { const d = Number(x) - Number(y); if (d !== 0) return d; }
+    else { const d = x.localeCompare(y); if (d !== 0) return d; }
+  }
+  return ax.length - bx.length;
+}
+const ordem = (a: CircuitoConsultado, b: CircuitoConsultado): number => compararNomeCirculo(a.nome, b.nome) || (a.id < b.id ? -1 : 1);
 
 /** Quadro do circuito se ele existe no projeto; senão `null` (Sem quadro). */
 function quadroEfetivo(circuito: CircuitoConsultado, ids: ReadonlySet<Id>): Id | null {

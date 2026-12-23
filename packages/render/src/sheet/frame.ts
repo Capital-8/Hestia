@@ -155,7 +155,9 @@ export function furnitureParts(p: Project, s: Sheet, lang: Lang = 'pt'): Viewpor
     const label = resolveViewportLabel(v, s, p, viewportNumberText(p, v, viewIndex));
     if (!label.show) continue;
     const name = captionOf(p, v.view, v, lang);
-    const yBase = v.at.y - 3.5;
+    // A legenda nunca fica abaixo da margem da folha (vista encostada no pé da moldura).
+    const yMinLegenda = box.y0 + label.nameSizeMm + 0.5;
+    const yBase = Math.max(v.at.y - 3.5, yMinLegenda);
     let xName = v.at.x;
     if (label.showNumber && label.number) {
       out.texts.push({ at: { x: v.at.x, y: yBase }, text: label.number, sizeMm: label.numberSizeMm, rotation: 0, center: false, color: paperInk });
@@ -175,8 +177,8 @@ export function furnitureParts(p: Project, s: Sheet, lang: Lang = 'pt'): Viewpor
         const xScale = xName + name.length * label.nameSizeMm * CHAR_W + SCALE_BESIDE_GAP_MM;
         out.texts.push({ at: { x: xScale, y: yBase }, text: scaleCaptionOf(v.view, v, lang, detalhe), sizeMm: label.scaleSizeMm, rotation: 0, center: false, color: paperInk });
       } else {
-        // Escala abaixo da linha (ou do nome, sem linha): a posição não depende de `rule`.
-        const yScale = yRule - SCALE_LINE_GAP_MM - label.scaleSizeMm;
+        // Escala abaixo da linha (ou do nome, sem linha): a posição não depende de `rule`, mas fica dentro da moldura.
+        const yScale = Math.max(yRule - SCALE_LINE_GAP_MM - label.scaleSizeMm, box.y0 + label.scaleSizeMm + 0.5);
         out.texts.push({ at: { x: xName, y: yScale }, text: scaleCaptionOf(v.view, v, lang, detalhe), sizeMm: label.scaleSizeMm, rotation: 0, center: false, color: paperInk });
       }
       if (label.scaleBar && !semEscala) scaleBarParts(out, xName + name.length * label.nameSizeMm * CHAR_W + SCALE_BAR_GAP_MM, yBase);

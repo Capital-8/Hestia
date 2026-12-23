@@ -491,7 +491,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
       // Na planta elétrica os ambientes vêm em meio-tom (arquitetura é referência), mas o nome do ambiente continua
       // sendo informação de obra: o rótulo sai mesmo com o ambiente fora da geometria normal.
       const rotularOcultos = new Set<Id>();
-      if (disciplinaDaPlanta === 'eletrico') {
+      if (disciplinaDaPlanta === 'eletrico' || disciplinaDaPlanta === 'preventivo') {
         for (const id of input.halftone ?? []) {
           const e = p.elements[id];
           if (e?.kind !== 'room' || view?.hidden.has(id) === true || input.hidden?.has(id) || input.revealed?.has(id)) continue;

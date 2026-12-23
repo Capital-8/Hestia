@@ -283,6 +283,18 @@ const barrasSeHouver = (p: Project, m: Acumulador['cortes']): { barras?: LinhaBa
 const cabosSeHouver = (l: LinhaCabo[]): { cabos?: LinhaCabo[] } => (l.length > 0 ? { cabos: l } : {});
 
 /** Quantitativos elétricos do projeto: por projeto e por circuito. Nunca lança. Circuito sem quadro ou ponto órfão é contado com o que existe. */
+function compararNomeDeCircuito(a: string, b: string): number {
+  const ax = a.match(/\d+|\D+/g) ?? [];
+  const bx = b.match(/\d+|\D+/g) ?? [];
+  for (let i = 0; i < Math.min(ax.length, bx.length); i++) {
+    const x = ax[i]!, y = bx[i]!;
+    const nx = /^\d+$/.test(x), ny = /^\d+$/.test(y);
+    if (nx && ny) { const d = Number(x) - Number(y); if (d !== 0) return d; }
+    else { const d = x.localeCompare(y); if (d !== 0) return d; }
+  }
+  return ax.length - bx.length;
+}
+
 export function quantitativosEletricosDoProjeto(p: Project): QuantitativosEletricos {
   const geral = novoAcumulador();
   const componentes: Component[] = Object.values(p.elements).filter(isComponent).sort((x, y) => x.id.localeCompare(y.id));
@@ -296,7 +308,7 @@ export function quantitativosEletricosDoProjeto(p: Project): QuantitativosEletri
   const quadros: QuadroQuantitativo[] = listarQuadros(p).map((q) => ({ id: q.id, nome: q.nome, posicoes: posicoesDoQuadro(p, q.componente) ?? null }));
 
   const circuitos = Object.values(p.circuitosEletricos ?? {})
-    .sort((x, y) => x.nome.localeCompare(y.nome) || (x.id < y.id ? -1 : 1))
+    .sort((x, y) => compararNomeDeCircuito(x.nome, y.nome) || (x.id < y.id ? -1 : 1))
     .map((c) => quantitativosDoCircuito(p, c, quadros));
 
   const materiaisQuadros = materiaisDosQuadrosDoProjeto(p);
