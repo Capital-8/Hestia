@@ -252,7 +252,8 @@ export function vigasDeTransicaoAbstratas(
           resolvido = true;
           break;
         }
-        if (!noMiolo(todos, q.x, q.y)) {
+        // Pilar novo vai num canto do térreo quando há um adiante: no meio de um pano ele cai na boca da garagem.
+        if (!noMiolo(todos, q.x, q.y) && (ehCanto(q) || !adiante.some((w) => (w - v) * sentido > 0.05 && ehCanto(ponto(l, w))))) {
           apoios.push(q);
           resolvido = true;
           break;

@@ -173,23 +173,20 @@ export function arranjarCozinha(e: Espaco, comMaquina: boolean): number {
 /** Espaço atrás de quem senta na banqueta (m). */
 const ATRAS_DA_BANQUETA = 0.8;
 
-/** Folga de 0,9 m nas duas pontas da ilha, ou ponta encostada de vez na parede/móvel (península). */
+/** A ilha tem 0,9 m livres nas duas pontas, dentro do próprio retângulo do cômodo. */
 function pontasLivres(e: Espaco, caixa: Ret, aoLongoX: boolean): boolean {
   const FOLGA = 0.9;
-  const TOCA = 0.02;
-  for (const dir of [-1, 1] as const) {
+  const [cx, cy] = [(caixa.x0 + caixa.x1) / 2, (caixa.y0 + caixa.y1) / 2];
+  const dono = e.rets.find((r) => cx > r.x0 && cx < r.x1 && cy > r.y0 && cy < r.y1);
+  if (!dono) return false;
+  const sobra = aoLongoX ? Math.min(caixa.x0 - dono.x0, dono.x1 - caixa.x1) : Math.min(caixa.y0 - dono.y0, dono.y1 - caixa.y1);
+  if (sobra < FOLGA - 1e-6) return false;
+  return ([-1, 1] as const).every((dir) => {
     const folga: Ret = aoLongoX
       ? { x0: dir < 0 ? caixa.x0 - FOLGA : caixa.x1, x1: dir < 0 ? caixa.x0 : caixa.x1 + FOLGA, y0: caixa.y0, y1: caixa.y1 }
       : { x0: caixa.x0, x1: caixa.x1, y0: dir < 0 ? caixa.y0 - FOLGA : caixa.y1, y1: dir < 0 ? caixa.y0 : caixa.y1 + FOLGA };
-    if (e.cabe(folga, { zonas: false })) continue;
-    // Só parede serve de apoio à península: ilha encostada em geladeira tranca a porta dela.
-    const toca: Ret = aoLongoX
-      ? { x0: dir < 0 ? caixa.x0 - TOCA : caixa.x1, x1: dir < 0 ? caixa.x0 : caixa.x1 + TOCA, y0: caixa.y0, y1: caixa.y1 }
-      : { x0: caixa.x0, x1: caixa.x1, y0: dir < 0 ? caixa.y0 - TOCA : caixa.y1, y1: dir < 0 ? caixa.y0 : caixa.y1 + TOCA };
-    // Beirada aberta para o cômodo vizinho não é parede.
-    if (e.cabe(toca, { zonas: false, moveis: false }) || e.desimpedido(toca)) return false;
-  }
-  return true;
+    return e.cabe(folga, { zonas: false });
+  });
 }
 
 /** Na cozinha aberta, bancada alta solta com banquetas do lado da sala; devolve o comprimento. */
