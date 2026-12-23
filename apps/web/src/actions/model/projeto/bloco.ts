@@ -167,7 +167,7 @@ export function montarBloco(o: OpcoesBloco): Bloco {
         ligacoes.push({ a: chaveCloset, b: m.chave, tipo: 'vao' });
         ligacoes.push({ a: chaveBanho, b: chaveCloset, tipo: 'banho' });
       }
-      faixasDeQuarto.push({ chave: m.chave, col, u0: quartoU[0], u1: quartoU[1] });
+      faixasDeQuarto.push({ chave: m.chave, col, u0, u1 });
       fimCorredor = Math.max(fimCorredor, quartoU[0] + Math.min(1.15, quartoU[1] - quartoU[0]));
       continue;
     }

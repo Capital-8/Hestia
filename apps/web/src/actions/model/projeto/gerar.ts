@@ -4,7 +4,7 @@
  * tipologias ou formas diferentes.
  */
 
-import { notaArquitetonica, TETO_REPROVADO, type ModeloNota, type NotaArquitetonica, type PedidoNota } from '@hestia/model';
+import { notaArquitetonica, TETO_REPROVADO, type NotaArquitetonica, type PedidoNota } from '@hestia/model';
 import { caixaDe, geometriaDe, type GeometriaPavimento, type PortaNoTrecho, type Trecho } from './geometria.ts';
 import { pesoDasExigenciasDeParede } from './exigencias.ts';
 import { nomearSuiteMaster } from './nomes.ts';
@@ -13,6 +13,10 @@ import { banhosNaFrente, defeitosDaPlanta, dentes, pesoDoBanhoNaFrente, pesoDosD
 import { mobiliarPlanta, type PlantaMobiliada } from './mobilia/index.ts';
 import { candidatas, composicoes } from './tipologias.ts';
 import { areaComodo, areaRet, type Planta, type Programa, type Ret } from './tipos.ts';
+import { chaveDoPrograma, memorizar } from './gerarCache.ts';
+import { modeloDaPlanta, pedidoDe } from './gerarModelo.ts';
+
+export { modeloDaPlanta, pedidoDe };
 
 export interface Solucao {
   planta: Planta;
@@ -27,49 +31,6 @@ export interface Solucao {
   faltas?: PlantaMobiliada['faltas'];
   /** Defeitos medidos na planta pronta (só nas finalistas). */
   defeitos?: readonly Defeito[];
-}
-
-/** Comprimento do vão além dos lances (m). */
-const FOLGA_DA_CHEGADA = 0.25;
-
-export function pedidoDe(p: Programa): PedidoNota {
-  return {
-    quartos: p.quartos + p.quartosTerreo,
-    suites: p.suites,
-    banheiros: p.banheiros,
-    garagem: p.garagem,
-    varanda: p.varanda,
-    closet: p.closet && p.suites > 0,
-    escritorio: p.escritorio,
-    lavabo: p.lavabo,
-    lavanderia: p.lavanderia,
-  };
-}
-
-/** Modelo da nota a partir da planta abstrata e da geometria de cada pavimento. */
-export function modeloDaPlanta(planta: Planta, geometrias: readonly GeometriaPavimento[], pedido: PedidoNota): ModeloNota {
-  const ambientes = planta.pavimentos.flatMap((pav, i) =>
-    pav.comodos.map((c) => ({ id: c.chave, nome: c.nome, uso: c.uso, pavimento: i, rets: c.rets, ...(c.suite ? { suite: true } : {}) })),
-  );
-  const ligacoes: ModeloNota['ligacoes'][number][] = planta.pavimentos.flatMap((pav) =>
-    pav.ligacoes.map((l) => ({ a: l.a, b: l.b, tipo: l.tipo === 'aberta' ? ('aberta' as const) : ('porta' as const) })),
-  );
-  let noHall = false;
-  if (planta.pavimentos.length > 1) {
-    // A escada sai do cômodo que contém o vão: o hall, quando há um, ou a sala.
-    const v = planta.escada?.vao;
-    const xm = v ? (v.x0 + v.x1) / 2 : 0;
-    const ym = v ? (v.y0 + v.y1) / 2 : 0;
-    const em = planta.pavimentos.map((pav) => pav.comodos.find((c) => c.rets.some((r) => xm > r.x0 && xm < r.x1 && ym > r.y0 && ym < r.y1)));
-    noHall = em[0]?.uso === 'circulacao';
-    ligacoes.push({ a: em[0]?.chave ?? 'sala', b: em[1]?.chave ?? 'circulacao', tipo: 'escada' });
-  }
-  const janelas = geometrias.flatMap((g) => g.janelas.map((j) => ({ ambienteId: j.ambiente, area: j.area })));
-  // A projeção dos lances, como o crítico a mede: o vão tem ainda a folga da chegada.
-  const v = planta.escada?.vao;
-  const lances = v ? { x0: v.x0 + 0.045, y0: v.y0, x1: v.x1 - 0.045, y1: v.y1 - FOLGA_DA_CHEGADA } : null;
-  const escadas = lances ? [...(noHall ? [{ pavimento: 0, ret: lances }] : []), { pavimento: 1, ret: lances }] : [];
-  return { ambientes, ligacoes, janelas, escadas, pedido };
 }
 
 /** Assinatura da forma: separa alternativas que só diferem em centímetros. */
@@ -487,11 +448,15 @@ export function finalizar(s: Solucao, p: Programa, pedido: PedidoNota): Solucao 
 /** Nota a partir da qual uma composição dispensa as demais tipologias. */
 const NOTA_DA_COMPOSICAO = 8.5;
 
-export function gerarPlantas(p: Programa, quantas = 6): Solucao[] {
-  const pedido = pedidoDe(p);
+/** Avalia as candidatas sem mobiliar: é o bastante para saber se o programa cabe e que medidas pede. */
+export function avaliarFormas(p: Programa, pedido: PedidoNota): Map<string, Solucao> {
   const porForma = new Map<string, Solucao>();
   const avaliarTodas = (lista: readonly Planta[], teto: number): void => {
+    const vistas = new Set<string>();
     for (const planta of amostrar(lista, teto)) {
+      const bruta = JSON.stringify(planta);
+      if (vistas.has(bruta)) continue;
+      vistas.add(bruta);
       const s = avaliar(planta, p, pedido);
       if (!s) continue;
       const id = forma(s);
@@ -501,12 +466,20 @@ export function gerarPlantas(p: Programa, quantas = 6): Solucao[] {
   };
   avaliarTodas([...composicoes(p)], MAX_AVALIADAS);
   if (![...porForma.values()].some((s) => !s.nota.reprovado && s.nota.nota >= NOTA_DA_COMPOSICAO)) avaliarTodas([...candidatas(p)], MAX_AVALIADAS);
-  // Planta reprovada só entra quando não há outra: nenhuma soma de preferências passa isso.
-  const melhorPrimeiro = (a: Solucao, b: Solucao): number => Number(a.nota.reprovado === true) - Number(b.nota.reprovado === true) || b.criterio - a.criterio;
-  const ordem = [...porForma.values()].sort(melhorPrimeiro);
-  return ordem
-    .slice(0, Math.max(quantas, FINALISTAS))
-    .map((s) => finalizar({ ...s, planta: nomearSuiteMaster(s.planta) }, p, pedido))
-    .sort(melhorPrimeiro)
-    .slice(0, quantas);
+  return porForma;
+}
+
+export function gerarPlantas(p: Programa, quantas = 6): Solucao[] {
+  return memorizar(chaveDoPrograma(p, quantas), () => {
+    const pedido = pedidoDe(p);
+    const porForma = avaliarFormas(p, pedido);
+    // Planta reprovada só entra quando não há outra: nenhuma soma de preferências passa isso.
+    const melhorPrimeiro = (a: Solucao, b: Solucao): number => Number(a.nota.reprovado === true) - Number(b.nota.reprovado === true) || b.criterio - a.criterio;
+    const ordem = [...porForma.values()].sort(melhorPrimeiro);
+    return ordem
+      .slice(0, Math.max(quantas, FINALISTAS))
+      .map((s) => finalizar({ ...s, planta: nomearSuiteMaster(s.planta) }, p, pedido))
+      .sort(melhorPrimeiro)
+      .slice(0, quantas);
+  });
 }

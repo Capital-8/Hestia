@@ -143,34 +143,45 @@ export function arranjarJantar(e: Espaco, perto?: { x: number; y: number }): num
     [1.2, 4, 0.18],
   ];
   for (const [L, lugares, folga] of mesas) {
-    const opcoes: { r: Ret; frente: Frente; d: number }[] = [];
-    for (const q of e.rets) {
-      for (let x = q.x0; x <= q.x1; x += 0.15) {
-        for (let y = q.y0; y <= q.y1; y += 0.15) {
-          for (const frente of ['S', 'L'] as const) {
-            const [w, h] = frente === 'S' ? [L, 1.92] : [1.92, L];
-            const r = { x0: x - w / 2, x1: x + w / 2, y0: y - h / 2, y1: y + h / 2 };
-            const d = Math.hypot(x - alvo.x, y - alvo.y);
-            if (opcoes.length && d > opcoes[0]!.d + 1.5) continue;
-            if (e.cabe(r) && e.cabe(crescer(r, folga), { zonas: false })) opcoes.push({ r, frente, d });
+    const sofas = e.moveis.filter((m) => m.familia === 'fam_sofa').map((m) => crescer(caixaDoMovel(m), FOLGA_DO_SOFA));
+    type Opcao = { r: Ret; frente: Frente; d: number; ordem: number };
+    const top: Opcao[] = [];
+    let pior = Number.POSITIVE_INFINITY;
+    const contar = (o: Opcao): void => {
+      if (top.length < 30) {
+        top.push(o);
+        if (top.length === 30) pior = Math.max(...top.map((x) => x.d));
+      } else if (o.d < pior) {
+        let k = 0;
+        for (let i = 1; i < top.length; i++) {
+          if (top[i]!.d > top[k]!.d || (top[i]!.d === top[k]!.d && top[i]!.ordem > top[k]!.ordem)) k = i;
+        }
+        top[k] = o;
+        pior = Math.max(...top.map((x) => x.d));
+      }
+    };
+    for (const q of e.posicoesDeMesa(L, folga)) {
+      const d = Math.hypot(q.x - alvo.x, q.y - alvo.y);
+      if (d > pior) continue;
+      if (sofas.some((z) => cruza(z, q.r))) continue;
+      if (!(e.cabe(q.r, { base: false }) && e.cabe(crescer(q.r, folga), { zonas: false, base: false }))) continue;
+      contar({ r: q.r, frente: q.frente, d, ordem: q.ordem });
+    }
+    // Sala pequena: a cabeceira da mesa encosta na parede.
+    if (top.length === 0 && L <= 1.6) {
+      let ordem = 0;
+      for (const f of e.faces) {
+        for (const s of posicoes(f, 1.92)) {
+          const r = naFace(f, s, 1.92, L, 0.01);
+          if (sofas.some((z) => cruza(z, r))) continue;
+          if (e.cabe(r) && e.cabe(naFace(f, s, 1.92 + folga * 2, L + folga, 0.01), { zonas: false })) {
+            contar({ r, frente: deitada(f.n) ? 'L' : 'S', d: Math.hypot((r.x0 + r.x1) / 2 - alvo.x, (r.y0 + r.y1) / 2 - alvo.y), ordem: ordem++ });
           }
         }
       }
     }
-    // Sala pequena: a cabeceira da mesa encosta na parede.
-    if (opcoes.length === 0 && L <= 1.6) {
-      for (const f of e.faces) {
-        for (const s of posicoes(f, 1.92)) {
-          const r = naFace(f, s, 1.92, L, 0.01);
-          if (e.cabe(r) && e.cabe(naFace(f, s, 1.92 + folga * 2, L + folga, 0.01), { zonas: false })) opcoes.push({ r, frente: deitada(f.n) ? 'L' : 'S', d: Math.hypot((r.x0 + r.x1) / 2 - alvo.x, (r.y0 + r.y1) / 2 - alvo.y) });
-        }
-      }
-    }
-    opcoes.sort((a, b) => a.d - b.d);
-    // Cadeira não encosta nas costas do sofá.
-    const sofas = e.moveis.filter((m) => m.familia === 'fam_sofa').map((m) => crescer(caixaDoMovel(m), FOLGA_DO_SOFA));
-    opcoes.splice(0, opcoes.length, ...opcoes.filter((o) => !sofas.some((z) => cruza(z, o.r))));
-    for (const o of opcoes.slice(0, 30)) {
+    const opcoes = top.sort((a, b) => a.d - b.d || a.ordem - b.ordem);
+    for (const o of opcoes) {
       if (!e.tentar(movel(e.chave, 'fam_mesa_cadeiras', o.r, o.frente, { valores: { P: 900, cadeiras: lugares } }))) continue;
       const c = centroDe(o.r);
       const n = 2;

@@ -20,6 +20,7 @@ import {
   makeSlab,
   makeWall,
   openingTypeById,
+  slabTypeThickness,
   wallConflict,
   wallThicknessOf,
   type Command,
@@ -375,7 +376,7 @@ export function materializarPlano(
   };
 }
 
-export const espessuraDaLaje = (p: Project, tipoId: string): number => p.slabTypes[tipoId]!.layers.reduce((soma, camada) => soma + camada.thickness, 0);
+export const espessuraDaLaje = (p: Project, tipoId: string): number => slabTypeThickness(p.slabTypes[tipoId]!);
 
 /**
  * Vigas sob as paredes do superior que passam sobre sala ou área coberta aberta. O topo da viga fica na cota do piso
