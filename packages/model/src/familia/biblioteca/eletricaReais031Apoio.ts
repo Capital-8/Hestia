@@ -158,6 +158,31 @@ export function simboloRedondo(nome: string, raio = 'De / 2', extra: Primitivo2D
   ]);
 }
 
+/** Símbolo em planta de curva de eletrocalha/leito: faixa em arco de raio Rc e largura P. */
+export function simboloCalhaCurva(graus: 45 | 90): Simbolo2D {
+  const g = String(graus);
+  const cosG = graus === 90 ? '0' : 'cos(45)';
+  const sinG = graus === 90 ? '1' : 'sin(45)';
+  const externo = 'Rc + P / 2';
+  const interno = 'max(0, Rc - P / 2)';
+  return simboloPlanta(`Planta da curva ${graus}° de eletrocalha`, [
+    { tipo: 'arco', centro: ['0', '0'], raio: externo, deGraus: '0', ateGraus: g },
+    { tipo: 'arco', centro: ['0', '0'], raio: interno, deGraus: '0', ateGraus: g },
+    { tipo: 'linha', de: [`(${interno})`, '0'], ate: [`(${externo})`, '0'] },
+    { tipo: 'linha', de: [`(${externo}) * ${cosG}`, `(${externo}) * ${sinG}`], ate: [`(${interno}) * ${cosG}`, `(${interno}) * ${sinG}`] },
+  ]);
+}
+
+/** Símbolo em planta de tê de eletrocalha/leito: principal em Y (±Ce) e ramal em +X até Ce, largura P. */
+export function simboloCalhaTe(): Simbolo2D {
+  const pts: [string, string][] = [
+    ['0 - P / 2', '0 - Ce'], ['P / 2', '0 - Ce'], ['P / 2', '0 - P / 2'],
+    ['Ce', '0 - P / 2'], ['Ce', 'P / 2'], ['P / 2', 'P / 2'],
+    ['P / 2', 'Ce'], ['0 - P / 2', 'Ce'],
+  ];
+  return simboloPlanta('Planta do tê de eletrocalha', [{ tipo: 'polilinha', pontos: pts, fechada: true }]);
+}
+
 export interface DadosReais {
   id: string;
   nome: string;

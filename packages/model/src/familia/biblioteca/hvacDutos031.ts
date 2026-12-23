@@ -1,6 +1,6 @@
 import type { Familia } from '../tipos.ts';
 import { comprimento } from './novosApoio.ts';
-import { corpoHvac, familiaHvac, ligacaoAr, ligacaoArRedonda, parametroEspessura, retanguloPlanta } from './hvacApoio.ts';
+import { corpoHvac, familiaHvac, ligacaoAr, ligacaoArRedonda, parametroEspessura, retanguloPlanta, simboloCurvaDutoPlanta, simboloTeDutoPlanta } from './hvacApoio.ts';
 import { FAMILIA_DUTO_CURVA_RETANGULAR } from './hvacDutos.ts';
 
 /*
@@ -26,7 +26,7 @@ export const FAMILIA_DUTO_TE_RETANGULAR: Familia = familiaHvac({
     ligacaoAr('b', 'Ponta B', 'ar_insuflamento', 'ambos', ['0', 'P / 2', '0'], ['0', '1', '0'], 'L', 'A'),
     ligacaoAr('c', 'Ramal C', 'ar_insuflamento', 'ambos', ['P / 2', '0', '0'], ['1', '0', '0'], 'L', 'A'),
   ],
-  simbolos: [{ id: 'planta', nome: 'Planta do tê de duto retangular', vistas: ['planta'], plano: 'xy', primitivos: [retanguloPlanta('0', '0', 'L', 'P')] }],
+  simbolos: [simboloTeDutoPlanta(false)],
   tipos: [
     { id: 'r300x200', nome: 'Tê retangular 300 × 200 (600)', valores: { L: 300, A: 200, P: 600, e: 1 } },
     { id: 'r400x250', nome: 'Tê retangular 400 × 250 (600)', valores: { L: 400, A: 250, P: 600, e: 1 } },
@@ -81,7 +81,7 @@ export const FAMILIA_DUTO_CURVA45_RETANGULAR: Familia = familiaHvac({
     ligacaoAr('b', 'Ponta B', 'ar_insuflamento', 'ambos', ['P * cos(45)', 'P * sin(45)', 'A / 2'], ['-sin(45)', 'cos(45)', '0'], 'L', 'A'),
   ],
   verificacoes: [{ id: 'raioMinimo', severidade: 'erro', condicao: 'P < L / 2', mensagem: 'Raio do eixo (P) menor que a meia largura (L / 2): a curva cruzaria o eixo.' }],
-  simbolos: [{ id: 'planta', nome: 'Planta da curva 45° de duto retangular', vistas: ['planta'], plano: 'xy', primitivos: [retanguloPlanta('0', '0', 'L', 'P')] }],
+  simbolos: [simboloCurvaDutoPlanta(45)],
   tipos: [
     { id: 'r300x200', nome: 'Curva retangular 45° 300 × 200 (raio 300)', valores: { L: 300, A: 200, P: 300, e: 1 } },
     { id: 'r400x250', nome: 'Curva retangular 45° 400 × 250 (raio 400)', valores: { L: 400, A: 250, P: 400, e: 1 } },
@@ -104,7 +104,7 @@ export const FAMILIA_DUTO_CURVA45_REDONDA: Familia = familiaHvac({
     ligacaoArRedonda('b', 'Ponta B', 'ar_insuflamento', 'ambos', ['P * cos(45)', 'P * sin(45)', 'L / 2'], ['-sin(45)', 'cos(45)', '0'], 'L - 2 * e'),
   ],
   verificacoes: [{ id: 'raioMinimo', severidade: 'erro', condicao: 'P < L / 2', mensagem: 'Raio do eixo (P) menor que a meia largura (L / 2): a curva cruzaria o eixo.' }],
-  simbolos: [{ id: 'planta', nome: 'Planta da curva 45° de duto redondo', vistas: ['planta'], plano: 'xy', primitivos: [retanguloPlanta('0', '0', 'L', 'P')] }],
+  simbolos: [simboloCurvaDutoPlanta(45)],
   tipos: [150, 200, 250].map((d) => ({ id: `d${d}`, nome: `Curva redonda 45° Ø${d} (raio ${d})`, valores: { L: d, A: d, P: d, e: 0.8 } })),
   tipoPadrao: 'd200',
   ifc: IFC_CONEXAO,
@@ -127,7 +127,7 @@ export const FAMILIA_DUTO_TE_REDONDO: Familia = familiaHvac({
     ligacaoArRedonda('c', 'Ramal C', 'ar_insuflamento', 'ambos', ['P / 2', '0', '0'], ['1', '0', '0'], 'L - 2 * e'),
   ],
   verificacoes: [{ id: 'diametroIgual', severidade: 'erro', condicao: 'A != L', mensagem: 'Tê redondo: A deve ser igual a L (diâmetro externo).' }],
-  simbolos: [{ id: 'planta', nome: 'Planta do tê de duto redondo', vistas: ['planta'], plano: 'xy', primitivos: [retanguloPlanta('0', '0', 'L', 'P')] }],
+  simbolos: [simboloTeDutoPlanta(true)],
   tipos: [
     { id: 'd200', nome: 'Tê redondo Ø200 (600)', valores: { L: 200, A: 200, P: 600, e: 0.8 } },
     { id: 'd250', nome: 'Tê redondo Ø250 (600)', valores: { L: 250, A: 250, P: 600, e: 0.8 } },

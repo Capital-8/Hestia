@@ -1,6 +1,7 @@
 import type { Component, Project } from '../../types.ts';
 import { varianteDeTipo } from '../../conjuntosSimbolos.ts';
 import { classeDoComponenteEletroduto, ehEletrodutoEletrico } from '../../eletrodutoPlanta.ts';
+import { SISTEMAS_PADRAO } from '../../sistemasPadrao.ts';
 
 /*
  * Legenda dos símbolos elétricos (ficha M57): as famílias de ponto e de caixa da 0.2.9 ganham um rótulo curto para a legenda da
@@ -31,6 +32,8 @@ export interface ItemLegendaEletrica {
   alturasMm?: number[];
   /** Linha de eletroduto: contínua (teto ou parede) ou tracejada (piso); ausente nas linhas de símbolo. */
   linha?: 'continua' | 'tracejada';
+  /** Cor do sistema hidrossanitário / de ar (linha da legenda na cor do sistema); ausente nas linhas elétricas. */
+  cor?: string;
 }
 
 /** Linha da legenda com a descrição montada a partir do rótulo. */
@@ -240,11 +243,14 @@ export function legendaDaVista(p: Project, levelId?: string, planId?: string): I
   const nomesDeFamilia = new Map<string, string>();
   let temEletrodutoTetoParede = false;
   let temEletrodutoPiso = false;
+  const dominiosUsados = new Set<string>();
   for (const e of Object.values(p.elements)) {
     if (e.kind !== 'component') continue;
     if (levelId !== undefined && e.levelId !== levelId) continue;
     const familia = p.componentFamilies?.[e.familyId];
     if (familia?.nome) nomesDeFamilia.set(e.familyId, familia.nome);
+    const dominio = familia?.ligacoes?.find((l) => l.dominio)?.dominio;
+    if (dominio) dominiosUsados.add(dominio);
     const classeEletroduto = classeDoComponenteEletroduto(e, familia);
     if (classeEletroduto === 'piso') temEletrodutoPiso = true;
     else if (classeEletroduto === 'continuo') temEletrodutoTetoParede = true;
@@ -299,7 +305,20 @@ export function legendaDaVista(p: Project, levelId?: string, planId?: string): I
     };
     extras.push(...itensDaFamilia(base, uso, prefixo, n));
   }
-  const itens = [...fixas, ...eletrodutos, ...extras];
+  const hidrossanitarios: ItemLegendaEletrica[] = [];
+  for (const sistema of SISTEMAS_PADRAO) {
+    if (!dominiosUsados.has(sistema.dominio)) continue;
+    if (sistema.dominio === 'eletroduto' || sistema.dominio === 'eletrocalha' || sistema.dominio === 'eletrica_forca') continue;
+    hidrossanitarios.push({
+      familiaId: `sistema:${sistema.dominio}`,
+      rotulo: sistema.nome,
+      simbolo: sistema.sigla,
+      descricao: `${sistema.nome}: linha na cor do sistema`,
+      chave: `sistema:${sistema.dominio}`,
+      cor: sistema.cor,
+    });
+  }
+  const itens = [...fixas, ...eletrodutos, ...hidrossanitarios, ...extras];
   porChave.set(chave, { familias: p.componentFamilies, itens });
   return itens;
 }

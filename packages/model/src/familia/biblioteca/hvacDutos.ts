@@ -1,7 +1,7 @@
 import type { Familia, Tipo } from '../tipos.ts';
 import type { Verificacao } from '../tiposRepresentacao.ts';
 import { comprimento } from './novosApoio.ts';
-import { corpoHvac, familiaHvac, ligacaoAr, ligacaoArRedonda, parametroEspessura } from './hvacApoio.ts';
+import { corpoHvac, familiaHvac, ligacaoAr, ligacaoArRedonda, parametroEspessura, simboloCurvaDutoPlanta } from './hvacApoio.ts';
 
 /*
  * Dutos de ar (ficha F8, ADR 0061). Os trechos retos correm pelo eixo +Z local (P é o comprimento, como nos tubos); a seção
@@ -82,6 +82,7 @@ export const FAMILIA_DUTO_CURVA_RETANGULAR: Familia = familiaHvac({
     ligacaoAr('b', 'Ponta B', 'ar_insuflamento', 'ambos', ['0', 'P', 'A / 2'], ['-1', '0', '0'], 'L', 'A'),
   ],
   verificacoes: VERIFICA_CURVA,
+  simbolos: [simboloCurvaDutoPlanta(90)],
   tipos: TIPOS_CURVA_RETANGULAR,
   tipoPadrao: 'r300x200',
   ifc: CLASSE_DUTO,
@@ -101,6 +102,7 @@ export const FAMILIA_DUTO_CURVA_REDONDA: Familia = familiaHvac({
     ligacaoArRedonda('b', 'Ponta B', 'ar_insuflamento', 'ambos', ['0', 'P', 'L / 2'], ['-1', '0', '0'], 'L - 2 * e'),
   ],
   verificacoes: [...VERIFICA_CURVA, { id: 'diametroIgual', severidade: 'erro', condicao: 'A != L', mensagem: 'Curva redonda: A deve ser igual a L (diâmetro externo).' }],
+  simbolos: [simboloCurvaDutoPlanta(90)],
   tipos: TIPOS_CURVA_REDONDA,
   tipoPadrao: 'd200',
   ifc: CLASSE_DUTO,

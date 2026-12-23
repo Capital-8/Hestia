@@ -1,5 +1,5 @@
-import { curvasVerticaisDe, rolagensDeSecao, avaliarDerivacao, chaveComprimentoDaFamilia, comprimentoDoSegmento, familiasDeReducaoEspeciais, posicionarConexao, trechoDeTubo, type ConexaoEncontro, type PontoSegmento, type PosicaoConexao, type RegrasConexao, type TrechoEncontro } from '@hestia/engine';
-import { familiaDaBiblioteca, isComponent, newId, type Id } from '@hestia/model';
+import { curvasVerticaisDe, rolagensDeSecao, avaliarDerivacao, chaveComprimentoDaFamilia, comprimentoDoSegmento, familiasDeReducaoEspeciais, ligacoesDoComponenteNoMundo, posicionarConexao, resolverComponente, trechoDeTubo, type ConexaoEncontro, type PontoSegmento, type PosicaoConexao, type RegrasConexao, type TrechoEncontro } from '@hestia/engine';
+import { familiaDaBiblioteca, isComponent, newId, type Component, type Id } from '@hestia/model';
 import { extremosDoTubo, tuboSob, type PontoTubo } from './tuboGeometria.ts';
 import type { ContextoTraco } from './tuboApoio.ts';
 import type { ToolEnv } from './types.ts';
@@ -38,6 +38,105 @@ export function inserirConexao(env: ToolEnv, c: ConexaoEncontro, ponto: PontoSeg
   return pos;
 }
 
+/** Ponto extremo do trecho vizinho mais distante de `pt` (o outro lado do trecho ligado à luva). */
+function extremoLonge(ext: { a: PontoSegmento; b: PontoSegmento }, pt: PontoSegmento): PontoSegmento {
+  const da = Math.hypot(ext.a[0] - pt[0], ext.a[1] - pt[1], ext.a[2] - pt[2]);
+  const db = Math.hypot(ext.b[0] - pt[0], ext.b[1] - pt[1], ext.b[2] - pt[2]);
+  return da >= db ? ext.a : ext.b;
+}
+
+/**
+ * Ramal que termina sobre uma luva automática (dois trechos colineares ligados por ela): troca a luva por tê/junção no mesmo
+ * ponto, movendo a luva para fora do nó (ela é removida) e ligando os dois trechos existentes mais o ramal novo.
+ */
+export function derivarSobreConexao(env: ToolEnv, ctx: ContextoTraco, id: Id, minha: string, ponta: 'a' | 'b', pt: PontoTubo, novo: TrechoEncontro, regras: RegrasConexao, avisos: string[]): boolean {
+  const p = env.project();
+  const clique = pt.xyz;
+  let alvo: Component | null = null;
+  let centroAlvo: [number, number, number] | null = null;
+  for (const e of Object.values(p.elements)) {
+    if (!isComponent(e) || e.levelId !== env.levelId()) continue;
+    const fam = p.componentFamilies?.[e.familyId];
+    if (fam?.categoria !== 'conexao_tubo' || (fam.ligacoes?.length ?? 0) !== 2) continue;
+    if (regras.luva !== '' && e.familyId !== regras.luva && !/luva/i.test(e.familyId)) continue;
+    // A própria cadeia nova pode trazer uma luva de redução entre seus trechos (rota que muda de DN): não é alvo.
+    if (Object.values(e.ligacoes ?? {}).some((l) => l?.componenteId === id)) continue;
+    const res = resolverComponente(p, e);
+    const ls = ligacoesDoComponenteNoMundo(res, e);
+    if (ls.length !== 2) continue;
+    const c: [number, number, number] = [0, 1, 2].map((k) => (ls.reduce((s, l) => s + (l.posicaoMundo[k] ?? 0), 0) / ls.length)) as [number, number, number];
+    if (Math.hypot(c[0] - clique[0], c[1] - clique[1]) > 0.2 || Math.abs(c[2] - clique[2]) > 0.2) continue;
+    alvo = e;
+    centroAlvo = c;
+    break;
+  }
+  if (!alvo || !centroAlvo) return false;
+  const ponto = centroAlvo;
+  // A ponta do ramal novo é levada ao centro real da luva (o clique pode ter caído na borda dela).
+  if (Math.hypot(clique[0] - ponto[0], clique[1] - ponto[1], clique[2] - ponto[2]) > 1e-5) {
+    const compNovo = p.elements[id];
+    const famNovo = isComponent(compNovo) ? p.componentFamilies?.[compNovo.familyId] : undefined;
+    if (isComponent(compNovo) && famNovo) {
+      const outro = ponta === 'a' ? novo.b : novo.a;
+      const de = ponta === 'a' ? ponto : outro;
+      const para = ponta === 'a' ? outro : ponto;
+      const t = trechoDeTubo(de, para, { id: compNovo.familyId }, novo.dn, { id, levelId: compNovo.levelId, giroAtual: compNovo.inclinacao?.[1] });
+      if (t) env.exec({ type: 'updateComponent', id, patch: { x: t.x, y: t.y, z: t.z, rotation: t.rotation, inclinacao: t.inclinacao, values: { ...(compNovo.values ?? {}), ...(t.values ?? {}) } } });
+    }
+  }
+  const viz: Array<{ c: Component; ext: NonNullable<ReturnType<typeof extremosDoTubo>>; ligId: string }> = [];
+  const vistos = new Set<Id>();
+  for (const [ligId, lig] of Object.entries(alvo.ligacoes ?? {})) {
+    const nb = lig?.componenteId ? p.elements[lig.componenteId] : undefined;
+    if (!isComponent(nb) || vistos.has(nb.id)) continue;
+    const liga = Object.entries(nb.ligacoes ?? {}).find(([, v]) => v.componenteId === alvo!.id);
+    const ext = extremosDoTubo(p, nb);
+    if (ext) { viz.push({ c: nb, ext, ligId: liga?.[0] ?? (ligId === 'a' ? 'b' : 'a') }); vistos.add(nb.id); }
+  }
+  if (viz.length < 2) { avisos.push('A luva sob o ponto não tem dois trechos ligados: o ramal fica solto.'); return false; }
+  const va = viz[0]!;
+  const vb = viz[1]!;
+  const dominio = ctx.pontas.inicio.dominio;
+  const dnDe = (v: typeof va): number => v.ext.dn > 0 ? v.ext.dn : Number(v.c.values?.DN ?? 0);
+  const r = avaliarDerivacao(
+    { a: extremoLonge(va.ext, ponto), b: extremoLonge(vb.ext, ponto), dn: dnDe(va), dominio, ...(va.ext.secao ? { secao: va.ext.secao } : {}) },
+    ponto,
+    { ...novo, dominio, ...(ctx.secaoDuto ? { secao: ctx.secaoDuto } : {}) },
+    ponta,
+    regras,
+  );
+  if (!r.conexao) { if (r.aviso) avisos.push(r.aviso); return false; }
+  const pos = posicionarConexao(p.componentFamilies?.[r.conexao.familiaId] ?? familiaDaBiblioteca(r.conexao.familiaId)!, ponto, r.conexao);
+  if (!pos) { avisos.push('A luva sobre o ponto não pôde ser trocada por uma conexão do sistema: o ramal fica solto.'); return false; }
+  env.exec({ type: 'deleteElements', ids: [alvo.id] });
+  const conectado = inserirConexao(env, r.conexao, ponto, [
+    { componentId: va.c.id, ligacaoId: va.ligId },
+    { componentId: vb.c.id, ligacaoId: vb.ligId },
+    { componentId: id, ligacaoId: minha },
+  ], avisos);
+  if (!conectado) { avisos.push('O ramal terminou sobre uma luva automática, mas a conexão não pôde ser gravada: ponta pendente.'); return false; }
+  // Os dois trechos vizinhos e o ramal são acertados às bocas da conexão nova (como no traçado comum).
+  for (const [k, v] of [[0, va], [1, vb]] as const) {
+    const comp = env.project().elements[v.c.id];
+    const ext = extremosDoTubo(env.project(), comp as Component);
+    if (!isComponent(comp) || !ext) continue;
+    const far = extremoLonge({ a: ext.a, b: ext.b }, ponto);
+    // Mantém a porta que estava na luva voltada para o nó: 'a' = início (z local 0), 'b' = fim.
+    const pontaNo = v.ligId === 'a' ? 'a' : 'b';
+    const de = pontaNo === 'a' ? ponto : far;
+    const para = pontaNo === 'a' ? far : ponto;
+    const t = trechoDeTubo(de, para, { id: comp.familyId }, ext.dn || dnDe(v), { id: comp.id, levelId: comp.levelId, giroAtual: comp.inclinacao?.[1] });
+    if (t) {
+      env.exec({ type: 'updateComponent', id: comp.id, patch: { x: t.x, y: t.y, z: t.z, rotation: t.rotation, inclinacao: t.inclinacao, values: { ...(comp.values ?? {}), ...(t.values ?? {}) } } });
+      aparar(env, comp.id, pontaNo, conectado.recuos[k] ?? 0, avisos);
+    }
+  }
+  const recuoRamal = conectado.recuos[2] ?? 0;
+  if (recuoRamal > 1e-9) aparar(env, id, ponta, recuoRamal, avisos);
+  avisos.push('Luva automática substituída pela conexão do ramal no ponto.');
+  return true;
+}
+
 /**
  * Derivação: divide o tubo sob `pt` em dois (o primeiro mantém o id e as ligações do início; o segundo leva a ligação do fim) e instala o
  * tê ou a junção ligando corrida, corrida e ramal. `minha` = ligação do trecho novo (`id`) que toca o meio. Os aparos entram em `aparos`.
@@ -49,6 +148,22 @@ export function derivarNoMeio(env: ToolEnv, ctx: ContextoTraco, id: Id, minha: s
   const dominio = ctx.pontas.inicio.dominio;
   const secao = ctx.secaoDuto ?? ext.secao;
   const r = avaliarDerivacao({ a: ext.a, b: ext.b, dn: ext.dn, dominio, ...(ext.secao ? { secao: ext.secao } : {}) }, pt.xyz, { ...novo, dominio, ...(secao ? { secao } : {}) }, ponta, regras);
+  const dominioRamal = ctx.pontas.inicio.dominio;
+  if (r.conexao && dominioRamal === 'esgoto') {
+    const saidaRamal = ponta === 'a'
+      ? [novo.b[0] - novo.a[0], novo.b[1] - novo.a[1], novo.b[2] - novo.a[2]]
+      : [novo.a[0] - novo.b[0], novo.a[1] - novo.b[1], novo.a[2] - novo.b[2]];
+    const tol = (ext.a[2] - ext.b[2]) > 0.002 ? [ext.b[0] - ext.a[0], ext.b[1] - ext.a[1], ext.b[2] - ext.a[2]] : (ext.b[2] - ext.a[2]) > 0.002 ? [ext.a[0] - ext.b[0], ext.a[1] - ext.b[1], ext.a[2] - ext.b[2]] : null;
+    if (r.conexao.tipo === 'juncao45' && tol) {
+      const n1 = Math.hypot(...saidaRamal) || 1; const n2 = Math.hypot(...tol) || 1;
+      const dot = (saidaRamal[0]! * tol[0]! + saidaRamal[1]! * tol[1]! + saidaRamal[2]! * tol[2]!) / (n1 * n2);
+      if (dot > 0.15) avisos.push('Junção 45° contra o fluxo do esgoto: o ramal entra no sentido da descida; refaça o ramal apontando para montante.');
+    }
+    const horiz = (v: number[]): boolean => { const l = Math.hypot(v[0]!, v[1]!, v[2]!); return l < 1e-9 || Math.abs(v[2]!) < 0.5 * l; };
+    if (r.conexao.tipo === 'te' && horiz([ext.b[0] - ext.a[0], ext.b[1] - ext.a[1], ext.b[2] - ext.a[2]]) && horiz(saidaRamal)) {
+      avisos.push('No esgoto horizontal não se usa tê de 90°: use junção 45° com curva de 45° para virar o ramal.');
+    }
+  }
   const fam = r.conexao ? env.project().componentFamilies?.[r.conexao.familiaId] : undefined;
   if (!r.conexao || !fam || !posicionarConexao(fam, pt.xyz, r.conexao)) {
     avisos.push(r.aviso ?? 'Derivação sem a família de conexão no projeto: o trecho fica solto.');
