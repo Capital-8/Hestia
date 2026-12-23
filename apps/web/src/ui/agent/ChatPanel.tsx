@@ -12,6 +12,8 @@ import { ChatCritico } from './ChatCritico.tsx';
 import { FluxogramaChat } from './FluxogramaChat.tsx';
 import { CartaoProposta, ControlesDeGravacao } from './ChatGravacao.tsx';
 import { fixarIdentidade } from './ChatRuntime.tsx';
+import { useLinhasDoPedido } from './textoPedido.ts';
+import { useAssistenteLocal } from '../../session/assistenteLocal.ts';
 import { ChatSessoes } from './ChatSessoes.tsx';
 import { abrirOpcoesIA } from './OpcoesIA.tsx';
 import './chatPanel.css';
@@ -94,6 +96,9 @@ export function ChatPanel(): ReactElement {
   const modoNativo = useChat((st) => st.modoNativo);
   const largura = useChat((st) => st.larguraPainel);
   const client = useAgentUi((st) => st.client);
+  const atividade = useChat((st) => st.atividadeExterna);
+  const linhas = useLinhasDoPedido();
+  const assistenteLigado = useAssistenteLocal((st) => st.ativo);
   const [texto, setTexto] = useState('');
   const [confirmando, setConfirmando] = useState(false);
   const listaRef = useRef<HTMLDivElement | null>(null);
@@ -172,7 +177,9 @@ export function ChatPanel(): ReactElement {
           {conectado
             ? info?.configured
               ? s.configuredStatus(info.model || s.modelSelectLabel)
-              : s.notConfiguredStatus
+              : assistenteLigado
+                ? t('ia_assistente_ativo_curto')
+                : s.notConfiguredStatus
             : s.bridgeDisconnected}
         </span>
         {conectado ? (
@@ -228,7 +235,7 @@ export function ChatPanel(): ReactElement {
 
       {conectado && info && !info.configured && (
         <div role="status" className="chat-aviso">
-          {desktop ? s.notConfiguredBannerNative : s.notConfiguredBannerBridge}
+          {assistenteLigado ? t('ia_assistente_sem_chave') : desktop ? s.notConfiguredBannerNative : s.notConfiguredBannerBridge}
         </div>
       )}
 
@@ -250,9 +257,22 @@ export function ChatPanel(): ReactElement {
           thread.messages.map((m, i) => (
             <Mensagem key={m.id} mensagem={m} ativo={streaming && i === thread.messages.length - 1} s={s} />
           ))
-        ) : (
+        ) : atividade.length === 0 ? (
           <div className="chat-legenda">{s.emptyThread}</div>
-        )}
+        ) : null}
+        {atividade.map((item) => (
+          <article key={`${item.proposalId}-${item.at}`} className="chat-msg chat-msg-outro">
+            <div className="chat-legenda">
+              {t('ia_assistente_titulo')} · {formatarData(item.at)}
+            </div>
+            <div className="chat-msg-texto">
+              <strong>{t(`ia_pedido_${item.resultado}`)}</strong>
+              {linhas(item).map((linha) => (
+                <div key={linha}>{linha}</div>
+              ))}
+            </div>
+          </article>
+        ))}
         <FluxogramaChat />
         <FerramentasStatus ferramentas={ferramentas} />
         {streaming && ferramentas.length === 0 ? <div className="chat-legenda-italico">{s.assistantTyping}</div> : null}

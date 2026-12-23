@@ -866,3 +866,20 @@ suite('assistente externo no app instalado', () => {
     expect(chat.getState().info?.configured).toBe(true);
   });
 });
+
+suite('registro do assistente externo', () => {
+  it('o fim do pedido tira o cartão, fica registrado e o vencido vira aviso', () => {
+    const chat = createChatStore();
+    const ponte = new TransporteFalso();
+    chat.getState().vincularAgenteExterno(ponte);
+    const detalhe = { nome: 'Sala', itens: [{ op: 'criar', tipo: 'parede', n: 4 }] } as const;
+    ponte.emitir({ type: 'proposal', threadId: 'mcp:ses_1', proposalId: 'p1', title: 'x', summary: '', detalhe } as ChatEvent);
+    expect(chat.getState().propostaExterna?.detalhe).toEqual(detalhe);
+    ponte.emitir({ type: 'proposalEnd', threadId: 'mcp', proposalId: 'p1', resultado: 'vencido', title: 'x', summary: '', detalhe } as ChatEvent);
+    expect(chat.getState().propostaExterna).toBeNull();
+    expect(chat.getState().avisoVencido?.proposalId).toBe('p1');
+    expect(chat.getState().atividadeExterna.map((a) => a.resultado)).toEqual(['vencido']);
+    chat.getState().dispensarAvisoVencido();
+    expect(chat.getState().avisoVencido).toBeNull();
+  });
+});

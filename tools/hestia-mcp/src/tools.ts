@@ -9,6 +9,7 @@ import type { CaptureBBox, CaptureCamera, CaptureRequest } from '../../../packag
 import type { Cursor } from '../../../packages/action-api/src/session.ts';
 import { ActionError, type JsonValue, type ParamSchema } from '../../../packages/action-api/src/types.ts';
 import { exclusaoEmMassa } from '../../../packages/action-api/src/chatCore/util.ts';
+import { detalharComandos } from '../../../packages/action-api/src/chatCore/pedido.ts';
 import type { McpBridge } from './bridge.ts';
 import type { ApplyResult, HostConnection } from './host.ts';
 import {
@@ -219,6 +220,7 @@ const TOOLS: readonly ToolDef[] = [
         const confirmado = await bridge.confirmarGravacao(conn.sessionId, {
           title: id,
           summary: resumo,
+          detalhe: detalharComandos(commands),
           ...(exclusaoEmMassa(commands) ? { forcar: true } : {}),
         });
         if (!confirmado) {
@@ -231,10 +233,11 @@ const TOOLS: readonly ToolDef[] = [
             rehearsal: ensaio.rehearsal,
             diff,
             result: saida.result ?? null,
-            message: 'o usuário não autorizou a gravação; nada foi alterado',
+            message: bridge.motivoDaRecusa(),
           });
         }
         const aplicado = await conn.transport.apply(conn.sessionId, id, commands, { baseRev: saida.rev });
+        bridge.encerrarPedido(aplicado.ok ? 'aplicado' : 'falhou');
         if (!aplicado.ok) throw fromApply(aplicado);
         return textResult({
           id,
@@ -294,6 +297,7 @@ const TOOLS: readonly ToolDef[] = [
       const confirmado = await bridge.confirmarGravacao(conn.sessionId, {
         title: proposta.label,
         summary: proposta.summary ?? `${proposta.commands.length} comandos`,
+        detalhe: detalharComandos(proposta.commands),
         ...(exclusaoEmMassa(proposta.commands) ? { forcar: true } : {}),
       });
       if (!confirmado) {
@@ -303,10 +307,11 @@ const TOOLS: readonly ToolDef[] = [
           applied: 0,
           rev: proposta.rev,
           discarded: true,
-          message: 'o usuário não autorizou a gravação; nada foi alterado',
+          message: bridge.motivoDaRecusa(),
         });
       }
       const aplicado = await conn.transport.apply(conn.sessionId, proposta.label, proposta.commands, { baseRev: rev });
+      bridge.encerrarPedido(aplicado.ok ? 'aplicado' : 'falhou');
       if (!aplicado.ok) throw fromApply(aplicado);
       bridge.dropProposal(proposta.id);
       return textResult({
@@ -349,6 +354,7 @@ const TOOLS: readonly ToolDef[] = [
         const confirmado = await bridge.confirmarGravacao(conn.sessionId, {
           title: label,
           summary: resumo,
+          detalhe: detalharComandos(commands),
           ...(exclusaoEmMassa(commands) ? { forcar: true } : {}),
         });
         if (!confirmado) {
@@ -360,10 +366,11 @@ const TOOLS: readonly ToolDef[] = [
             discarded: true,
             rehearsal: ensaio.rehearsal,
             diff,
-            message: 'o usuário não autorizou a gravação; nada foi alterado',
+            message: bridge.motivoDaRecusa(),
           });
         }
         const aplicado = await conn.transport.apply(conn.sessionId, label, commands, { baseRev: rev });
+        bridge.encerrarPedido(aplicado.ok ? 'aplicado' : 'falhou');
         if (!aplicado.ok) throw fromApply(aplicado);
         return textResult({
           dryRun: false,

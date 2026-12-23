@@ -59,6 +59,13 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
     updatedAt: agora(),
   });
 
+  const cartaoDe = (evento: Extract<ChatEvent, { type: 'proposal' }>) => ({
+    proposalId: evento.proposalId,
+    title: evento.title,
+    summary: evento.summary,
+    ...(evento.detalhe ? { detalhe: evento.detalhe } : {}),
+  });
+
   const loja = create<ChatState>((set, get) => {
     const gravar = (thread: ChatThread): void => {
       set({ thread, sessoes: juntarSessoes(get().sessoes, thread) });
@@ -78,12 +85,28 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
       if (transporte && id) void transporte.cancel(id).catch(() => undefined);
     };
 
+    const registrarFim = (evento: Extract<ChatEvent, { type: 'proposalEnd' }>): void => {
+      const { proposalId, resultado, title, summary, detalhe } = evento;
+      const item = { proposalId, resultado, title, summary, ...(detalhe ? { detalhe } : {}), at: agora() };
+      const { proposta, propostaExterna, atividadeExterna } = get();
+      set({
+        atividadeExterna: [...atividadeExterna, item].slice(-50),
+        ...(proposta?.proposalId === proposalId ? { proposta: null } : {}),
+        ...(propostaExterna?.proposalId === proposalId ? { propostaExterna: null } : {}),
+        ...(resultado === 'vencido' ? { avisoVencido: item } : {}),
+      });
+    };
+
     const aplicarEvento = (evento: ChatEvent): void => {
       const { thread, streaming } = get();
       // Cartão de confirmação de escrita externa (agente MCP) chega com o id da sessão do agente: vale para o app e
       // abre o painel para a pessoa ver, mesmo sem stream de conversa ativo.
       if (evento.type === 'proposal') {
-        set({ proposta: { proposalId: evento.proposalId, title: evento.title, summary: evento.summary }, painelAberto: true });
+        set({ proposta: cartaoDe(evento), painelAberto: true });
+        return;
+      }
+      if (evento.type === 'proposalEnd') {
+        registrarFim(evento);
         return;
       }
       if (!thread) return;
@@ -173,11 +196,9 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
       if (!novo) return;
       cancelarExterno = novo.onEvent((evento) => {
         // O assistente externo pede confirmação para gravar: sem este cartão o pedido dele fica parado até vencer.
+        if (evento.type === 'proposalEnd') registrarFim(evento);
         if (evento.type !== 'proposal') return;
-        set({
-          propostaExterna: { proposalId: evento.proposalId, title: evento.title, summary: evento.summary },
-          painelAberto: true,
-        });
+        set({ propostaExterna: cartaoDe(evento), avisoVencido: null, painelAberto: true });
       });
       void novo.policy(get().confirmarAntes).catch(() => undefined);
     };
@@ -221,6 +242,9 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
       conferirVisual: lerConferirVisual(prefs),
       proposta: null,
       propostaExterna: null,
+      atividadeExterna: [],
+      avisoVencido: null,
+      dispensarAvisoVencido: () => { set({ avisoVencido: null }); },
       fluxograma: null,
       pedidoAplicado: 0,
       desfazendo: false,

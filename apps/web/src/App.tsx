@@ -134,6 +134,7 @@ import { RemoverSuplementoDialog } from './ui/dialogs/RemoverSuplementoDialog.ts
 import { ChatPanel } from './ui/agent/ChatPanel.tsx';
 import { ChatBoundary } from './ui/agent/ChatBoundary.tsx';
 import { ChatRuntime } from './ui/agent/ChatRuntime.tsx';
+import { PedidoExterno } from './ui/agent/PedidoExterno.tsx';
 import { useChat } from './chat/store.ts';
 import { larguraChatEfetiva } from './chat/layoutPainel.ts';
 import { SupplementsDialog } from './ui/dialogs/SupplementsDialog.tsx';
@@ -650,6 +651,7 @@ export function App(): ReactElement {
       {!renderAtivo && <PluginPanels />} {/* SUPLEMENTOS (fase H): painéis laterais persistentes */}
       <PluginErrorToast />
       <ChatRuntime />
+      <PedidoExterno />
       <Dialogs />
       <RemoverSuplementoDialog />
       {/* A caixa de texto tem store próprio (não entra no DialogKind): aberta pela aba Anotar/painel do Texto. */}

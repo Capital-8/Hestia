@@ -69,7 +69,25 @@ async function tratarLinha(linha: string): Promise<void> {
 let buffer = '';
 let fila: Promise<void> = Promise.resolve();
 
+/** `ping` e desistências não esperam a fila: ela pode estar parada num cartão de confirmação. */
+function urgente(linha: string): boolean {
+  let m: { method?: unknown } | null;
+  try {
+    m = JSON.parse(linha) as { method?: unknown } | null;
+  } catch {
+    return false;
+  }
+  if (m?.method === 'notifications/cancelled') {
+    bridge.cancelarConfirmacoes();
+    return true;
+  }
+  if (m?.method !== 'ping') return false;
+  void tratarLinha(linha);
+  return true;
+}
+
 function agendar(linha: string): void {
+  if (urgente(linha)) return;
   fila = fila.then(() => tratarLinha(linha));
 }
 

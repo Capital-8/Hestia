@@ -3,7 +3,7 @@
  * Usada tanto pelo stdio (`main.ts`) quanto pelos testes em processo.
  */
 
-import { CHAT_EVENT_METHOD, type ChatCriticReport, type ChatEvent } from '../../../packages/action-api/src/chat.ts';
+import { CHAT_EVENT_METHOD, type ChatCriticReport, type ChatEvent, type ChatResultadoPedido } from '../../../packages/action-api/src/chat.ts';
 import { normalizarRelatorioCritico } from '../../../packages/action-api/src/chatCore/criticoFiscal.ts';
 import { validateParams } from '../../../packages/action-api/src/params.ts';
 import type { JsonValue } from '../../../packages/action-api/src/types.ts';
@@ -92,6 +92,10 @@ export class McpBridge {
   private negociado = false;
   /** O cliente MCP já negociou o protocolo (permanece mesmo se o app pareado cair depois). */
   private mcpNegociado = false;
+  /** Pedido de escrita em curso (as tools são atendidas uma de cada vez). */
+  private pedido: { proposalId: string; proposta: ChatProposta; vencido: boolean } | undefined;
+  private readonly decididos = new Set<string>();
+  private seqPedido = 0;
   /** Nome do cliente MCP (clientInfo.name) para a sessão deixar de aparecer como "opencode". */
   private nomeCliente: string | undefined;
   /** Confirmações abertas de escritas das tools MCP; canceladas se o app cair. */
@@ -194,6 +198,7 @@ export class McpBridge {
         throw new ActionError('invalid_params', '"proposalId" deve ter 1..64 caracteres');
       }
       if (typeof params.apply !== 'boolean') throw new ActionError('invalid_params', '"apply" deve ser booleano');
+      this.decididos.add(proposalId);
       return { decided: this.chat.politica.decidir(proposalId, params.apply) };
     }
     if (method === 'chat.undo') {
@@ -226,6 +231,9 @@ export class McpBridge {
    * testes antigos; no modo WS sem app pareado, recusa em vez de aplicar.
    */
   async confirmarGravacao(sessionId: string, proposta: ChatProposta): Promise<boolean> {
+    this.seqPedido += 1;
+    const pedido = { proposalId: `direto_${this.seqPedido}`, proposta, vencido: false };
+    this.pedido = pedido;
     if (!this.chat.politica.confirmarAntes && !proposta.forcar) return true;
     if (!this.eventSink && this.transport.kind !== 'ws') return proposta.forcar !== true;
     if (!this.eventSink) return false;
@@ -233,12 +241,47 @@ export class McpBridge {
     this.confirmacoes.add(controller);
     try {
       const contexto = this.chat.politica.contexto(`mcp:${sessionId}`, (evento) => {
+        if (evento.type === 'proposal') pedido.proposalId = evento.proposalId;
         if (!this.emitirChat(evento) && evento.type === 'proposal') controller.abort();
       }, controller.signal);
-      return await contexto.permitir(proposta);
+      const autorizado = await contexto.permitir(proposta);
+      if (!autorizado) {
+        pedido.vencido = !this.decididos.has(pedido.proposalId);
+        this.encerrarPedido(pedido.vencido ? 'vencido' : 'recusado');
+      }
+      return autorizado;
     } finally {
       this.confirmacoes.delete(controller);
+      this.decididos.delete(pedido.proposalId);
     }
+  }
+
+  /** Conta ao app como terminou o último pedido de escrita, para ficar registrado no painel. */
+  encerrarPedido(resultado: ChatResultadoPedido): void {
+    const pedido = this.pedido;
+    if (!pedido) return;
+    const { title, summary, detalhe } = pedido.proposta;
+    this.emitirChat({
+      type: 'proposalEnd',
+      threadId: 'mcp',
+      proposalId: pedido.proposalId,
+      resultado,
+      title,
+      summary,
+      ...(detalhe ? { detalhe } : {}),
+    });
+  }
+
+  /** Por que a escrita não foi autorizada, dito ao assistente. */
+  motivoDaRecusa(): string {
+    return this.pedido?.vencido
+      ? 'o pedido de confirmação venceu ou foi cancelado sem resposta do usuário; nada foi alterado. Avise o usuário e peça de novo'
+      : 'o usuário não autorizou a gravação; nada foi alterado';
+  }
+
+  /** O assistente desistiu do pedido: o cartão não pode continuar valendo. */
+  cancelarConfirmacoes(): void {
+    for (const c of this.confirmacoes) c.abort();
   }
 
   /** Executor do chat: abre a sessão do app sob demanda (o chat pode rodar antes de um cliente MCP inicializar). */

@@ -93,7 +93,8 @@ describe('Conectar assistente', () => {
   it('desligado mostra o botão "Conectar assistente"', () => {
     const html = renderToStaticMarkup(<ConectarAssistente />);
     expect(html).toContain('Conectar assistente');
-    expect(html).toContain('Gera o código nesta máquina');
+    expect(html).toContain('Não precisa de chave de IA');
+    expect(html).toContain('Clique em “Conectar assistente”.');
     expect(html).not.toContain('HESTIA_AGENT_TOKEN');
     expect(html).not.toContain('Desligar');
   });
@@ -107,7 +108,10 @@ describe('Conectar assistente', () => {
     expect(html).toContain('Copiar configuração');
     expect(html).toContain('Desligar');
     expect(html).toContain('HESTIA_AGENT_TOKEN');
-    expect(html).toContain(token);
+    // O código não fica aberto na tela; o Copiar leva o valor completo (ver configuracaoAssistente).
+    expect(html).not.toContain(token);
+    expect(html).toContain('••••••••');
+    expect(html).toContain('Cole na configuração de servidores MCP');
     expect(html).toContain('127.0.0.1');
     expect(html).not.toContain('Conectar assistente');
   });

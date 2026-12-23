@@ -5,6 +5,7 @@
  * thread é ignorado. O bridge continua sendo o único que fala com o modelo (rede/chave).
  */
 
+import { CHAT_TIPOS_PEDIDO, type ChatPedidoDetalhe } from '@hestia/action-api';
 import {
   CHAT_EVENT_METHOD,
   CHAT_LIMITS,
@@ -90,6 +91,22 @@ function lerCapturaVisual(valor: unknown): ChatVisualCapture | null {
   };
 }
 
+const RESULTADOS = ['aplicado', 'recusado', 'vencido', 'falhou'] as const;
+const OPS = ['criar', 'alterar', 'excluir'] as const;
+
+function lerDetalhe(valor: unknown): ChatPedidoDetalhe | undefined {
+  if (!isRecord(valor) || !Array.isArray(valor.itens)) return undefined;
+  const itens = valor.itens.slice(0, 60).flatMap((item: unknown) => {
+    if (!isRecord(item) || typeof item.n !== 'number' || !Number.isInteger(item.n) || item.n < 1) return [];
+    const op = OPS.find((o) => o === item.op);
+    const tipo = CHAT_TIPOS_PEDIDO.find((t) => t === item.tipo);
+    return op && tipo ? [{ op, tipo, n: item.n }] : [];
+  });
+  if (itens.length === 0) return undefined;
+  const nome = typeof valor.nome === 'string' ? valor.nome.trim().slice(0, 80) : '';
+  return { ...(nome ? { nome } : {}), itens };
+}
+
 /** Valida o `data` do evento; formato desconhecido é ignorado (nunca derruba o painel). */
 export function parseChatEvent(data: unknown): ChatEvent | null {
   if (!isRecord(data) || typeof data.threadId !== 'string' || data.threadId.length === 0) return null;
@@ -103,7 +120,22 @@ export function parseChatEvent(data: unknown): ChatEvent | null {
     if (typeof data.proposalId !== 'string' || !data.proposalId.trim()) return null;
     const title = typeof data.title === 'string' ? data.title.trim().slice(0, 160) : '';
     const summary = typeof data.summary === 'string' ? data.summary.trim().slice(0, 500) : '';
-    return { type: 'proposal', threadId, proposalId: data.proposalId.trim().slice(0, 64), title, summary };
+    const detalhe = lerDetalhe(data.detalhe);
+    return { type: 'proposal', threadId, proposalId: data.proposalId.trim().slice(0, 64), title, summary, ...(detalhe ? { detalhe } : {}) };
+  }
+  if (data.type === 'proposalEnd') {
+    const resultado = RESULTADOS.find((r) => r === data.resultado);
+    if (!resultado || typeof data.proposalId !== 'string' || !data.proposalId) return null;
+    const detalhe = lerDetalhe(data.detalhe);
+    return {
+      type: 'proposalEnd',
+      threadId,
+      proposalId: data.proposalId.slice(0, 64),
+      resultado,
+      title: typeof data.title === 'string' ? data.title.slice(0, 160) : '',
+      summary: typeof data.summary === 'string' ? data.summary.slice(0, 500) : '',
+      ...(detalhe ? { detalhe } : {}),
+    };
   }
   if (data.type === 'applied') {
     return typeof data.count === 'number' && Number.isInteger(data.count) && data.count > 0

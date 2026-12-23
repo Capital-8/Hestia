@@ -156,6 +156,19 @@ export interface ChatCriticReport {
   readonly rodada?: number;
 }
 
+export type ChatOpPedido = 'criar' | 'alterar' | 'excluir';
+export const CHAT_TIPOS_PEDIDO = [
+  'parede', 'abertura', 'piso', 'laje', 'telhado', 'forro', 'ambiente', 'escada', 'rampa', 'piscina', 'guardacorpo',
+  'pilar', 'viga', 'fundacao', 'movel', 'peca', 'nivel', 'circuito', 'prancha', 'outro',
+] as const;
+export type ChatTipoPedido = (typeof CHAT_TIPOS_PEDIDO)[number];
+/** Resumo do que um pedido faz, sem texto pronto: cada tela escreve no próprio idioma. */
+export interface ChatPedidoDetalhe {
+  readonly nome?: string;
+  readonly itens: readonly { readonly op: ChatOpPedido; readonly tipo: ChatTipoPedido; readonly n: number }[];
+}
+export type ChatResultadoPedido = 'aplicado' | 'recusado' | 'vencido' | 'falhou';
+
 export type ChatEvent =
   | { readonly type: 'delta'; readonly threadId: string; readonly text: string }
   | { readonly type: 'done'; readonly threadId: string }
@@ -175,6 +188,17 @@ export type ChatEvent =
       readonly proposalId: string;
       readonly title: string;
       readonly summary: string;
+      readonly detalhe?: ChatPedidoDetalhe;
+    }
+  /** Fim de um pedido do assistente externo: a tela registra o que aconteceu. */
+  | {
+      readonly type: 'proposalEnd';
+      readonly threadId: string;
+      readonly proposalId: string;
+      readonly resultado: ChatResultadoPedido;
+      readonly title: string;
+      readonly summary: string;
+      readonly detalhe?: ChatPedidoDetalhe;
     }
   /** Mais um lote do pedido foi gravado (`count` acumulado); habilita "Desfazer este pedido". */
   | { readonly type: 'applied'; readonly threadId: string; readonly count: number }
