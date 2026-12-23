@@ -11,6 +11,8 @@ import {
   numeroParam,
   retangulo,
   simboloCaixa,
+  simboloCalhaCurva,
+  simboloCalhaTe,
   simboloPlanta,
   anel,
 } from './eletricaReais031Apoio.ts';
@@ -120,7 +122,7 @@ export const FAMILIA_ELETROCALHA_CURVA_REAL: Familia = familiaReal({
   ifc: IFC_CURVA,
   tipos: tiposCalha((d) => ({ L: 2.5 * d.P, e: 1.5 })),
   tipoPadrao: 'c100x50',
-  simbolos: [simboloCaixa('0', '-P / 2', 'L', 'P / 2')],
+  simbolos: [simboloCalhaCurva(90)],
 });
 
 /** Tê de eletrocalha perfilada: principal ao longo de Z (pontas A e B) e ramal em +X (ponta C), U aberto em cima. */
@@ -141,7 +143,7 @@ export const FAMILIA_ELETROCALHA_TE_REAL: Familia = familiaReal({
   ifc: IFC_TE,
   tipos: tiposCalha((d) => ({ L: 4 * d.P, e: 1.5 })),
   tipoPadrao: 'c100x50',
-  simbolos: [simboloCaixa('0', '-P / 2', 'L', 'P / 2')],
+  simbolos: [simboloCalhaTe()],
 });
 
 /** Cruzamento de eletrocalha perfilada: quatro pontas (A/B em Z, C/D em X), U aberto em cima. */
@@ -294,7 +296,7 @@ export const FAMILIA_LEITO_CABOS_CURVA: Familia = familiaReal({
   ifc: IFC_CURVA,
   tipos: tiposCalha((d) => ({ L: 2.5 * d.P, e: 1.5 })),
   tipoPadrao: 'c100x50',
-  simbolos: [simboloCaixa('0', '-P / 2', 'L', 'P / 2')],
+  simbolos: [simboloCalhaCurva(90)],
 });
 
 /** Curva 45° de eletrocalha perfilada (ficha 031): revolução do perfil U (com aba) sobre arco de 45°, raio Rc = 2 P. */
@@ -311,7 +313,7 @@ export const FAMILIA_ELETROCALHA_PERFURADA_CURVA45: Familia = familiaReal({
   ifc: IFC_CURVA,
   tipos: tiposCalha((d) => ({ L: 2.5 * d.P, e: 1.5 })),
   tipoPadrao: 'c100x50',
-  simbolos: [simboloCaixa('0', '-P / 2', 'L', 'P / 2')],
+  simbolos: [simboloCalhaCurva(45)],
 });
 
 /** Curva 45° do leito de cabos (ficha 031): dois trilhos em C por revolução sobre arco de 45°, raio Rc = 2 P, e travessas radiais. */
@@ -332,7 +334,7 @@ export const FAMILIA_LEITO_CABOS_CURVA45: Familia = familiaReal({
   ifc: IFC_CURVA,
   tipos: tiposCalha((d) => ({ L: 2.5 * d.P, e: 1.5 })),
   tipoPadrao: 'c100x50',
-  simbolos: [simboloCaixa('0', '-P / 2', 'L', 'P / 2')],
+  simbolos: [simboloCalhaCurva(45)],
 });
 
 /** Tê de leito de cabos (ficha 031): principal ao longo de Z (pontas A e B) e ramal em +X (ponta C), com trilhos e travessas. */
@@ -356,7 +358,7 @@ export const FAMILIA_LEITO_CABOS_TE: Familia = familiaReal({
   ifc: IFC_TE,
   tipos: tiposCalha((d) => ({ L: 4 * d.P, e: 1.5 })),
   tipoPadrao: 'c100x50',
-  simbolos: [simboloCaixa('0', '-P / 2', 'L', 'P / 2')],
+  simbolos: [simboloCalhaTe()],
 });
 
 /** Eletrocalhas e leitos de cabos reais (registrados na biblioteca MEP). */

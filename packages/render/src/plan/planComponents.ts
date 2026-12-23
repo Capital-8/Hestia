@@ -1,6 +1,6 @@
 import type { MultiPolygon, Ring } from '@hestia/geom';
 import { caixaDoComponente, componenteAtravessaCota, nosSemPeca, pecaNaPlanta, pegadaDoComponente, resolverComponente, type DetalhePlanta, type PecaResolvida } from '@hestia/engine';
-import { algumaEtiquetaLigada, ehEletrodutoEletrico, familiaDoComponente, levelElevation, type Component, type Lang, type Project } from '@hestia/model';
+import { algumaEtiquetaLigada, ehEletrodutoEletrico, levelElevation, type Component, type Lang, type Project } from '@hestia/model';
 import { mix } from './color.ts'; import { recortarFillsDoTubo, recortarTuboSobreConexoes } from './planComponentsRecorte.ts';
 import { aneisDosCorpos, anelDaPecaEmPlanta, anelRetangulo, corDoPapel, corDosCorpos, pontoNoMundo } from './planComponentsGeo.ts';
 import { aneisDasPecas, desenharPecasEmPlanta } from './planComponentsPecas.ts';
@@ -8,12 +8,13 @@ import { simboloLuminariaEmPlanta } from './planLuminaria.ts';
 import { destaquesDeCircuitos, etiquetasDeCircuitos } from './planCircuitos.ts';
 import { etiquetasDeComando, linhasDeComandoNaPlanta } from './planComandos.ts';
 import { marcasDeCondutoresNaPlanta } from './planFiacao.ts';
-import { etiquetaConexaoFaltante, etiquetasDeAltura, FONTE_ETIQUETA_MM, mesclarEtiquetasMep, posicionarEtiquetasMep, PRIORIDADE_ETIQUETA, type EtiquetaMep } from './planEtiquetasMep.ts';
+import { etiquetaConexaoFaltante, etiquetasDeAltura, mesclarEtiquetasMep, posicionarEtiquetasMep, PRIORIDADE_ETIQUETA, type EtiquetaMep } from './planEtiquetasMep.ts';
 import { desenharProjecaoDoComponente, ehFamiliaPrumada, prumadaAtravessaNivel, rotuloDaPrumada } from './planPrumada.ts';
 import { ajustarEtiquetasAoAmbiente, caixaDasOpsDoComponente } from './planEtiquetasAmbiente.ts';
 import type { CaixaRotulo } from './roofsRotulos.ts';
 import { simbolosDePlanta } from './planComponentsSimbolos.ts';
 import { tuboNaPlanta, type OpcoesTubo } from './planTubo.ts';
+import { dominioDoComponente, desenharSimboloPrumada, etiquetaDaConexao, SIGLA_DO_DOMINIO } from './planComponentesMep031.ts';
 import type { FillOp, LabelOp, PlanTheme, StrokeOp } from './types.ts';
 import { dadosPlacaDoComponente, ehFamiliaPlacaDePlanta, vaoDaPortaDaPlaca } from '@hestia/model';
 import { dadosAnotacaoEmergencia, desenharChamadaPreventivo, ehFamiliaPreventivoComChamada, numerosChamadaPreventivo, textoAnotacaoEmergencia } from '@hestia/model';
@@ -257,6 +258,7 @@ export function desenharComponenteEmPlanta(
   if (!simb.substituiGeometria) desenharGeometriaDoComponente(p, c, theme, fills, strokes, sombreado, fillsAereos, detalhe, aramado, labels, tubo);
   fills.push(...simb.fills);
   strokes.push(...simb.strokes);
+  desenharSimboloPrumada(p, c, theme, strokes, labels);
 }
 
 /**
@@ -283,14 +285,6 @@ export function contornoDaPreviaEmPlanta(p: Project, c: Component, theme: PlanTh
   return strokes;
 }
 
-/** Nome curto da conexão ou do aparelho: família e DN (ex.: 'Joelho 90° DN 100'); vazio = sem etiqueta. */
-function etiquetaDaConexao(p: Project, c: Component, escala: number): LabelOp | null {
-  const nome = familiaDoComponente(p, c)?.nome?.trim() ?? '';
-  const dn = c.values?.DN;
-  const texto = [nome, typeof dn === 'number' ? `DN ${Math.round(dn)}` : ''].filter((t) => t !== '').join(' ');
-  if (texto === '') return null;
-  return { at: { x: c.x, y: c.y }, text: texto, tone: 'soft', center: true, papel: { escala, fontMm: FONTE_ETIQUETA_MM, desvio: { mm: 3, ux: 0, uy: -1 } } };
-}
 
 interface ResultadoChamadaPlanta {
   fills: FillOp[];
@@ -418,7 +412,9 @@ export function componentsPlanOps(
           continue;
         }
       }
-      const opc = ligadas ? { ...tubo, sink: etq, sistema: sistemas?.get(e.id) } : tubo;
+      const dominioEl = dominioDoComponente(p, e);
+      const sistemaEl = sistemas?.get(e.id) ?? (dominioEl ? SIGLA_DO_DOMINIO[dominioEl] ?? dominioEl : undefined);
+      const opc = ligadas ? { ...tubo, sink: etq, sistema: sistemaEl } : tubo;
       const inicioFills = fills.length;
       const inicioAereos = aereos.length;
       const inicioStrokes = strokes.length;

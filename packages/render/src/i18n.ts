@@ -1244,6 +1244,15 @@ function dictFor(lang: Lang): Record<DictKey, string> {
 
 /** Nomes dos desenhos elétricos e vazios padrão nos sete idiomas, pela chave do desenho (`familiaId` ou `familiaId#variante`). */
 const NOMES_SIMBOLOS_ELETRICOS: Record<string, Record<Lang, string>> = {
+  'sistema:agua_fria': { pt: 'Água fria', en: 'Cold water', es: 'Agua fría', de: 'Kaltwasser', fr: 'Eau froide', it: 'Acqua fredda', pl: 'Woda zimna' },
+  'sistema:agua_quente': { pt: 'Água quente', en: 'Hot water', es: 'Agua caliente', de: 'Warmwasser', fr: 'Eau chaude', it: 'Acqua calda', pl: 'Woda ciepła' },
+  'sistema:esgoto': { pt: 'Esgoto', en: 'Drainage', es: 'Desagüe', de: 'Entwässerung', fr: 'Évacuation', it: 'Scarico', pl: 'Kanalizacja' },
+  'sistema:ventilacao': { pt: 'Ventilação', en: 'Ventilation', es: 'Ventilación', de: 'Lüftung', fr: 'Ventilation', it: 'Ventilazione', pl: 'Wentylacja' },
+  'sistema:pluvial': { pt: 'Pluvial', en: 'Stormwater', es: 'Pluvial', de: 'Regenwasser', fr: 'Eaux pluviales', it: 'Acque meteoriche', pl: 'Wody opadowe' },
+  'sistema:gas': { pt: 'Gás', en: 'Gas', es: 'Gas', de: 'Gas', fr: 'Gaz', it: 'Gas', pl: 'Gaz' },
+  'sistema:incendio': { pt: 'Incêndio', en: 'Fire', es: 'Incendio', de: 'Brandschutz', fr: 'Incendie', it: 'Incendio', pl: 'Pożar' },
+  'sistema:ar_insuflamento': { pt: 'Ar insuflado', en: 'Supply air', es: 'Aire impulsado', de: 'Zuluft', fr: 'Air soufflé', it: 'Aria di mandata', pl: 'Powietrze nawiewne' },
+  'sistema:ar_retorno': { pt: 'Ar de retorno', en: 'Return air', es: 'Aire de retorno', de: 'Abluft', fr: 'Air repris', it: 'Aria di ritorno', pl: 'Powietrze wywiewne' },
   fam_tomada_2p_t: { pt: 'Tomada', en: 'Outlet', es: 'Toma', de: 'Steckdose', fr: 'Prise', it: 'Presa', pl: 'Gniazdo' },
   fam_tomada_dupla: { pt: 'Tomada dupla', en: 'Double outlet', es: 'Toma doble', de: 'Doppelsteckdose', fr: 'Double prise', it: 'Presa doppia', pl: 'Gniazdo podwójne' },
   fam_tomada_especifica: { pt: 'Tomada de uso específico', en: 'Dedicated outlet', es: 'Toma de uso específico', de: 'Spezialsteckdose', fr: 'Prise dédiée', it: 'Presa dedicata', pl: 'Gniazdo dedykowane' },

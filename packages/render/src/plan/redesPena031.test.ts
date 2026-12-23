@@ -68,7 +68,7 @@ describe('redes na planta: tinta cheia e pena própria mep.rede', () => {
     const p = cena();
     const lv = p.levels[0]!.id;
     const sem = componentsPlanOps(p, lv, LIGHT, undefined, false, 'medium', false, { escala: 50 });
-    expect(sem.strokes.some((s) => s.color === LIGHT.ink)).toBe(true);
+    expect(sem.strokes.some((s) => s.color === '#6d4c41')).toBe(true);
     expect(sem.strokes.some((s) => s.color === LIGHT.inkSoft)).toBe(true);
 
     const com = componentsPlanOps(p, lv, LIGHT, undefined, false, 'medium', false, {

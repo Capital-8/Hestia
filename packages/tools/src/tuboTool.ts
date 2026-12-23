@@ -13,7 +13,7 @@ import { eixoDaSeta, mensagemDoCampo, promptDoCampo, proximoCampo, resolverDigit
 import { dominioDaPorta, ehFamiliaDeTrechoDeTubo, fantasmaDoTrecho, ligacaoProxima, ligacoesAbertasDoDominio, podeEncaixeDnNaPorta, pontasDoTubo, regrasDoDominio, secaoDoDuto, semOrigem, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
 import { itensDePortas } from './tuboPortas.ts';
 import { encaixarDnNaPorta } from './tuboEncaixeDn.ts';
-import { acertarRolagem, aparar, derivarNoMeio, garantirFamilias, inserirConexao, type Aparo } from './tuboDerivacao.ts';
+import { acertarRolagem, aparar, derivarNoMeio, derivarSobreConexao, garantirFamilias, inserirConexao, type Aparo } from './tuboDerivacao.ts';
 import { dxMaximoDaReducao } from './tuboExcentrica.ts';
 import { itensDoMeio, meioDeTubo, semDerivacao, type MeioDeTubo } from './tuboMeio.ts';
 import { conferirCadeia, verificarTraco, type EntradaRota, type Verificacao } from './tuboRota.ts';
@@ -565,6 +565,12 @@ export class TuboTool extends ToolBase {
     this.sentidoVertical = 1;
   }
 
+  private tentarSobreLuva(ctx: ContextoTraco, id: Id, minha: string, ponta: 'a' | 'b', pt: PontoTubo, novo: TrechoEncontro, regras: RegrasConexao, avisos: string[]): boolean {
+    const antes = this.env.project();
+    const ok = derivarSobreConexao(this.env, ctx, id, minha, ponta, pt, novo, regras, avisos);
+    return ok && this.env.project() !== antes;
+  }
+
   /** Liga a ponta `ponta` ('a' início, 'b' fim) do trecho novo `id` ao que há no ponto `pt`: tubo aberto (curva, redução, luva) ou meio de tubo (tê). */
   protected ligarPonta(ctx: ContextoTraco, id: Id, ponta: 'a' | 'b', pt: PontoTubo, novo: TrechoEncontro, avisos: string[]): void {
     const minha = ponta === 'a' ? ctx.pontas.inicio.id : ctx.pontas.fim.id;
@@ -572,9 +578,11 @@ export class TuboTool extends ToolBase {
     const regras = regrasDoDominio(ctx, this.env.project(), this.opc.dn);
     const meuDominio = ctx.pontas.inicio.dominio;
     if (pt.derivacao) {
+      if (regras && this.tentarSobreLuva(ctx, id, minha, ponta, pt, novo, regras, avisos)) return;
       if (regras) derivarNoMeio(this.env, ctx, id, minha, ponta, pt, novo, regras, this.aparos, avisos);
       return;
     }
+    if (!pt.alvo && regras && this.tentarSobreLuva(ctx, id, minha, ponta, pt, novo, regras, avisos)) return;
     if (!pt.alvo) return;
     // Tubos só se conectam com o MESMO sistema: alvo de outro domínio passa sem peça e sem ligação.
     const dominioAlvo = dominioDaPorta(projeto, pt.alvo.componentId, pt.alvo.ligacaoId);
@@ -607,6 +615,13 @@ export class TuboTool extends ToolBase {
       regras,
       projeto.componentFamilies,
     );
+    if (r.conexao?.tipo === 'reducao' && ctx.pontas.inicio.dominio === 'esgoto' && isComponent(outro) && ext) {
+      const farNovo = ponta === 'a' ? novo.b : novo.a;
+      const farVelho = Math.hypot(ext.a[0] - pt.xyz[0], ext.a[1] - pt.xyz[1], ext.a[2] - pt.xyz[2]) > Math.hypot(ext.b[0] - pt.xyz[0], ext.b[1] - pt.xyz[1], ext.b[2] - pt.xyz[2]) ? ext.a : ext.b;
+      if (farVelho[2] - farNovo[2] > 0.002 && novo.dn < ext.dn) {
+        avisos.push(`No esgoto o diâmetro não pode diminuir a jusante (DN ${Math.round(ext.dn)} → DN ${Math.round(novo.dn)}): use o mesmo DN ou reduza antes da descida.`);
+      }
+    }
     if (r.aviso && !r.direto) {
       avisos.push(r.codigo === 'angulo_sem_peca' && ponta === 'a' ? avisoComSugestao(r.aviso, regras, { xyz: [...novo.a], alvo: null }, { xyz: [...novo.b], alvo: null }) : r.aviso);
       // Catálogo sem a luva da bitola (o tipo existe no projeto, mas sem essa ligação): mantém o aviso histórico de que
@@ -801,6 +816,24 @@ export class TuboTool extends ToolBase {
     }
     this.items = [];
     this.bloqueio = null;
+    // Nunca deixar tubo solto em silêncio: cada porta aberta da cadeia é listada com o motivo.
+    const projetoDepois = this.env.project();
+    const checarPonta = (componenteId: Id, ligacaoId: string, ponta: 'inicial' | 'final'): void => {
+      const comp = projetoDepois.elements[componenteId];
+      if (!isComponent(comp)) return;
+      if (comp.ligacoes?.[ligacaoId]?.componenteId) return;
+      const ponto = ponta === 'inicial' ? (pts[0] as PontoTubo).xyz : (pts[pts.length - 1] as PontoTubo).xyz;
+      const dominio = ctx.pontas.inicio.dominio;
+      const perto = ligacoesAbertasDoDominio(projetoDepois, dominio).some((l) =>
+        l.componentId !== componenteId &&
+        Math.hypot(l.lig.posicaoMundo[0] - ponto[0], l.lig.posicaoMundo[1] - ponto[1]) <= 0.15 && Math.abs(l.lig.posicaoMundo[2] - ponto[2]) <= 0.15,
+      );
+      avisos.push(`Porta pendente (${ponta}): ${perto ? 'há porta aberta próxima, mas ela não casou com esta ponta.' : `nenhuma porta ou tubo do sistema ${dominio} neste ponto.`}`);
+    };
+    const primeira = cadeia[0];
+    const ultima = cadeia[cadeia.length - 1];
+    if (primeira) checarPonta(primeira.id, ctx.pontas.inicio.id, 'inicial');
+    if (ultima) checarPonta(ultima.id, ctx.pontas.fim.id, 'final');
     avisos.push(...(this.cfg.avisosDepois?.(this.env.project(), cadeia.map((c) => c.id)) ?? []));
     const extra = avisos.length ? ' ' + avisos.join(' ') : '';
     const id = (cadeia[cadeia.length - 1] as Component).id;

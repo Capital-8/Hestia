@@ -2,7 +2,7 @@ import type { Familia, Tipo } from '../tipos.ts';
 import type { Ligacao } from '../tiposLigacao.ts';
 import { derivado } from './novosApoio.ts';
 import { corpoEletrico, dimensao, ESPESSURA_CALHA, familiaEletrica, ligacaoCalha, MATERIAL_ELETRICO } from './eletricaApoio.ts';
-import { simboloCaixa } from './eletricaReais031Apoio.ts';
+import { simboloCalhaCurva, simboloCalhaTe } from './eletricaReais031Apoio.ts';
 import { corposCurvaCalha, corposTeCalha, perfilUReta } from './eletricaCalhaForma.ts';
 
 /*
@@ -49,6 +49,7 @@ export const FAMILIA_ELETROCALHA_CURVA: Familia = familiaEletrica({
   ifc: { classe: 'IFCCABLECARRIERFITTING', tipoPredefinido: 'BEND' },
   tipos: tiposCalha((w) => 2.5 * w),
   tipoPadrao: 'l100',
+  simbolos: [simboloCalhaCurva(90)],
 });
 
 export const FAMILIA_ELETROCALHA_TE: Familia = familiaEletrica({
@@ -66,6 +67,7 @@ export const FAMILIA_ELETROCALHA_TE: Familia = familiaEletrica({
   ifc: { classe: 'IFCCABLECARRIERFITTING', tipoPredefinido: 'TEE' },
   tipos: tiposCalha((w) => 4 * w),
   tipoPadrao: 'l100',
+  simbolos: [simboloCalhaTe()],
 });
 
 /** Curva 45° da eletrocalha (ficha 031): 45° na planta, mesma seção e raio da curva de 90°. */
@@ -83,7 +85,7 @@ export const FAMILIA_ELETROCALHA_CURVA45: Familia = familiaEletrica({
   ifc: { classe: 'IFCCABLECARRIERFITTING', tipoPredefinido: 'BEND' },
   tipos: tiposCalha((w) => 2.5 * w),
   tipoPadrao: 'l100',
-  simbolos: [simboloCaixa('0', '-P / 2', 'L', 'P / 2')],
+  simbolos: [simboloCalhaCurva(45)],
 });
 
 /** Eletrocalhas do ramo elétrico (ficha F5): reta, curva e tê. */

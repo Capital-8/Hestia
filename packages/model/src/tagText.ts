@@ -5,7 +5,33 @@ import { unitsOf } from './units.ts';
 import { wallThicknessOf } from './wallType.ts';
 import { formatQuantity } from './unitsFormat.ts';
 import { posicaoDaChaveDoElemento } from './tabelaFerros.ts';
+import { SISTEMAS_PADRAO } from './sistemasPadrao.ts';
 import type { ElementTag, Id, Project } from './types.ts';
+
+const FAMILIAS_MEP_DE_REDE = new Set(['tubulacao', 'conexao_tubo', 'eletroduto', 'duto']);
+
+/** Rótulo curto de instalação: sistema (sigla) + tipo curto + DN; null para as famílias que não são de rede MEP. */
+function rotuloCurtoMep(p: Project, e: { familyId?: string; values?: Record<string, unknown> }): string | null {
+  const fam = e.familyId ? p.componentFamilies?.[e.familyId] : undefined;
+  if (!fam || !fam.categoria || !FAMILIAS_MEP_DE_REDE.has(fam.categoria)) return null;
+  const dominio = fam.ligacoes?.find((l) => l.dominio)?.dominio;
+  const sigla = SISTEMAS_PADRAO.find((x) => x.dominio === dominio)?.sigla ?? '';
+  const texto = `${fam.id ?? ''} ${fam.nome ?? ''}`.toLowerCase();
+  let curto = '';
+  if (/prumada/.test(texto)) curto = 'Prumada';
+  else if (/juncao|junção/.test(texto)) curto = 'Junção 45°';
+  else if (/\bte\b|tê/.test(texto)) curto = 'Tê';
+  else if (/reducao|redução|bucha/.test(texto)) curto = 'Redução';
+  else if (/joelho|curva/.test(texto)) curto = /45/.test(texto) ? 'Joelho 45°' : 'Joelho 90°';
+  else if (/luva/.test(texto)) curto = 'Luva';
+  else if (/tampao|tampão|cap/.test(texto)) curto = 'Tampão';
+  else if (/duto/.test(texto)) curto = 'Duto';
+  else if (/tubo|eletroduto/.test(texto)) curto = 'Tubo';
+  else curto = (fam.nome ?? '').trim().split(/\s+/)[0] ?? '';
+  const dn = e.values?.DN;
+  const partes = [sigla, curto, typeof dn === 'number' ? `DN ${Math.round(dn)}` : ''].filter((t) => t !== '');
+  return partes.length > 0 ? partes.join(' ') : null;
+}
 
 /** Valores dos parâmetros de um elemento, já formatados: a matéria-prima do modelo de rótulo da família. */
 export function elementTagValues(p: Project, hostId: Id, withUnit = false): Partial<Record<TagToken, string>> {
@@ -31,9 +57,10 @@ export function elementTagValues(p: Project, hostId: Id, withUnit = false): Part
     : undefined;
   const units = unitsOf(p);
   const opening = e.kind === 'door' || e.kind === 'window';
+  const curtoMep = e.kind === 'component' ? rotuloCurtoMep(p, e) : null;
   return {
-    type: componentFamily?.nome ?? ((type && 'code' in type ? type.code : '') || (type && 'name' in type ? type.name : '') || e.kind),
-    name: e.kind === 'room' ? e.name : componentFamily?.nome ?? (type && 'name' in type ? type.name : e.kind),
+    type: curtoMep ?? componentFamily?.nome ?? ((type && 'code' in type ? type.code : '') || (type && 'name' in type ? type.name : '') || e.kind),
+    name: curtoMep ?? (e.kind === 'room' ? e.name : componentFamily?.nome ?? (type && 'name' in type ? type.name : e.kind)),
     // Marca estrutural (`marca`) entra no token {mark}; portas, janelas e componentes continuam com `mark`.
     mark: 'mark' in e && typeof e.mark === 'string' && e.mark !== '' ? e.mark : 'marca' in e && typeof e.marca === 'string' ? e.marca : '',
     level: p.levels.find((l) => l.id === levelId)?.name ?? '',
