@@ -266,7 +266,7 @@ function desenharEstriboDeFechoEmU(posicao: PosicaoBarra, barra: ArmaduraBarra, 
  */
 function desenharAnel(posicao: PosicaoBarra, barra: ArmaduraBarra, f: FormaTrechos, anel: { raioM: number }, lang: Lang, perfil: PerfilCor, escalaForcada?: number): DesenhoDetalhe {
   const nome = `N${posicao.numero}`;
-  const D = anel.raioM * 2;
+  const D = f.anelDiametroExternoM ?? anel.raioM * 2;
   const forcar = typeof escalaForcada === 'number' && Number.isFinite(escalaForcada) && escalaForcada > 0;
   const escala = forcar ? escalaForcada! : ESCALAS.find((s) => (D * 1000) / s <= ALTURA_MAX_MM) ?? 100;
   const p = new Pincel(escala, perfil);
@@ -281,7 +281,7 @@ function desenharAnel(posicao: PosicaoBarra, barra: ArmaduraBarra, f: FormaTrech
   }
   p.linha('estribo-corte', pts);
   const dTxt = `ø${numeroBr(D * 100, lang, 1)}`;
-  p.cotaH(-anel.raioM, anel.raioM, -anel.raioM - p.m(4), dTxt, { abaixo: true });
+  p.cotaH(-D / 2, D / 2, -D / 2 - p.m(4), dTxt, { abaixo: true });
   const fonte = E.texto.corpoMm;
   const gancho = barra.ganchos?.[0];
   const meia = textoTrecho(Math.round(sobra * 5) / 10, lang);

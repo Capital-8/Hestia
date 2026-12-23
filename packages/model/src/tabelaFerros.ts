@@ -411,6 +411,10 @@ export function formaDaBarra(barra: Pick<ArmaduraBarra, 'pontos' | 'comprimentoM
   const minZ = Math.min(...zs), maxZ = Math.max(...zs);
   const zRange = maxZ - minZ;
 
+  const diametroM = typeof barra.diametroM === 'number' && Number.isFinite(barra.diametroM) && barra.diametroM > 0
+    ? barra.diametroM
+    : barra.bitolaMm / 1000;
+
   // Espiral: volta mais de uma vez em torno do eixo e sobe/desce ao longo dele.
   if (zRange > Math.max(0.02, total * 0.01)) {
     let somaAng = 0;
@@ -450,7 +454,8 @@ export function formaDaBarra(barra: Pick<ArmaduraBarra, 'pontos' | 'comprimentoM
       setores.add(Math.floor(((ang + Math.PI) / (2 * Math.PI)) * 12) % 12);
     }
     if (near / p2.length >= 0.55 && setores.size >= 9 && total > raioMedio * 2.5) {
-      return montarForma('estriboCircular', [mmInt(raioMedio * 2)]);
+      // Estribo circular medido pelo diâmetro externo: diâmetro do eixo mais a bitola.
+      return montarForma('estriboCircular', [mmInt(raioMedio * 2 + diametroM)]);
     }
   }
 
@@ -484,7 +489,8 @@ export function formaDaBarra(barra: Pick<ArmaduraBarra, 'pontos' | 'comprimentoM
         const c0 = cob('x', x0, y0, y1), c1 = cob('x', x1, y0, y1), c2 = cob('y', y0, x0, x1), c3 = cob('y', y1, x0, x1);
         const ok0 = c0 >= wy * 0.4, ok1 = c1 >= wy * 0.4, ok2 = c2 >= wx * 0.4, ok3 = c3 >= wx * 0.4;
         if (ok0 && ok1 && ok2 && ok3) {
-          const a = mmInt(wx), b = mmInt(wy);
+          // Estribo/grampo retangular medido pela face externa: cada lado do eixo mais a bitola.
+          const a = mmInt(wx + diametroM), b = mmInt(wy + diametroM);
           return montarForma('estriboRetangular', a <= b ? [a, b] : [b, a]);
         }
       }
@@ -492,9 +498,6 @@ export function formaDaBarra(barra: Pick<ArmaduraBarra, 'pontos' | 'comprimentoM
   }
 
   // Barras abertas (retas com gancho, L, U, Z, poligonais): corridas retas com comprimento acima do ruído dos arcos.
-  const diametroM = typeof barra.diametroM === 'number' && Number.isFinite(barra.diametroM) && barra.diametroM > 0
-    ? barra.diametroM
-    : barra.bitolaMm / 1000;
   const minCorrida = Math.max(0.002, 2.2 * diametroM);
   let corridas = corridasRetas(pts).filter((c) => c.len >= minCorrida);
   if (corridas.length === 0) corridas = corridasRetas(pts);

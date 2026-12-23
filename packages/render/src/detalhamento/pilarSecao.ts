@@ -161,8 +161,10 @@ export function desenharSecaoPilar(c: ContextoPilar, opts: OpcoesSecaoPilar = {}
       p.texto({ x: cx, y: r.yMin - p.m(E.texto.corpoMm * 0.8) }, chamada, { center: true });
     } else if (forma.codigo === 'estriboCircular') {
       const caminho = modelo.b.pts.map((q) => ({ x: q.u, y: q.v }));
-      const anel = formaDaPosicao(modelo.b.barra, modelo.grupo.posicao.comprimentoUnitarioCm)?.anelRaioM;
-      const r = desenharEstriboCircular(p, caminho, cx, yAbaixo, { diametroMm: anel ? anel * 2000 : (forma.cotasMm[0] ?? 0), anguloGancho: gancho?.anguloGraus ?? 0, ...(gancho ? { raioM: gancho.raioDobraM, retoM: gancho.comprimentoRetoM } : {}) }, lang);
+      const fAnel = formaDaPosicao(modelo.b.barra, modelo.grupo.posicao.comprimentoUnitarioCm);
+      const anel = fAnel?.anelRaioM;
+      const diametroMm = fAnel?.anelDiametroExternoM !== undefined ? fAnel.anelDiametroExternoM * 1000 : (anel ? anel * 2000 : (forma.cotasMm[0] ?? 0));
+      const r = desenharEstriboCircular(p, caminho, cx, yAbaixo, { diametroMm, anguloGancho: gancho?.anguloGraus ?? 0, ...(gancho ? { raioM: gancho.raioDobraM, retoM: gancho.comprimentoRetoM } : {}), ...(anel !== undefined ? { raioAnelM: anel } : {}) }, lang);
       p.texto({ x: cx, y: r.yMin - p.m(E.texto.corpoMm * 0.8) }, chamada, { center: true });
     } else {
       p.texto({ x: cx, y: yAbaixo - p.m(E.texto.corpoMm) }, chamada, { center: true });

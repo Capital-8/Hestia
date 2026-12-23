@@ -92,7 +92,7 @@ describe('pilar', () => {
 
   it('pilar iguais entram no título e pilar redondo ganha estribo circular', () => {
     expect(textos(des(detalharPilar(E.project, 'p1', { ...EN, marcasIguais: ['P7'] }), 'lances'))).toContain('P1=P7 - Story 1');
-    expect(textos(des(detalharPilar(E.project, 'p3', EN), 'secao-lance-1')).some((x) => x.startsWith('ø34'))).toBe(true);
+    expect(textos(des(detalharPilar(E.project, 'p3', EN), 'secao-lance-1')).some((x) => x.startsWith('ø35'))).toBe(true);
   });
 });
 
