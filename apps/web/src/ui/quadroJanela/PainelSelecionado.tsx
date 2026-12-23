@@ -26,6 +26,7 @@ import { garantirBarraDoDr, limparFiosSemPonta, removerPeca } from './acoes.ts';
 import { CamposAvancados } from './CamposAvancados.tsx';
 import type { Esquema } from './esquemaTipos.ts';
 import type { SelecaoQuadro } from './EsquemaVista.tsx';
+import { decimais } from './numero.ts';
 
 /* Propriedades do que está selecionado na vista: uma peça ou um fio. */
 
@@ -57,7 +58,7 @@ export function PainelSelecionado({ store, projeto, componente, esquema, selecao
         <p className="qmj-destino">{nome(l.origem)}<br />→ {nome(l.destino)}</p>
         <LinhaCampo rotulo={t('qmj_cabo')}>
           {(id) => (
-            <Lista id={id} value={String(l.secaoMm2)} opcoes={SECOES_CONDUTOR_MM2.map((s) => ({ valor: String(s), rotulo: `${s} mm²` }))}
+            <Lista id={id} value={String(l.secaoMm2)} opcoes={SECOES_CONDUTOR_MM2.map((s) => ({ valor: String(s), rotulo: `${decimais(s, t)} mm²` }))}
               onChange={(v) => resultado(atualizarLigacaoDoQuadro(store, qid, l.id, { secaoMm2: Number(v) }))} />
           )}
         </LinhaCampo>
@@ -133,12 +134,13 @@ export function PainelSelecionado({ store, projeto, componente, esquema, selecao
           {(id) => <Lista id={id} value={m.fase ?? ''} opcoes={[{ valor: '', rotulo: '—' }, ...['R', 'S', 'T'].map((v, i) => ({ valor: v, rotulo: `L${i + 1}` }))]} onChange={(v) => editar({ fase: v === '' ? undefined : (v as 'R' | 'S' | 'T') })} />}
         </LinhaCampo>
       )}
+      {m.tipo === 'DR4P' && chegadaDoQuadro(projeto, componente).fases < 3 && <Dica>{t('qmj_dr4p_polo_livre')}</Dica>}
       {circuito && !ehDr && (
         <>
           <LinhaCampo rotulo={t('qmj_cabo')}>
             {(id) => (
               <Lista id={id} value={escolhaSecao === undefined ? '' : String(escolhaSecao)}
-                opcoes={[{ valor: '', rotulo: t('qmj_cabo_calculado', { s: escolhaSecao === undefined ? d?.secaoMm2 ?? '?' : '—' }) }, ...tabelasDoProjeto(projeto).correntePorSecao.map((x) => ({ valor: String(x.secaoMm2), rotulo: `${x.secaoMm2} mm²` }))]}
+                opcoes={[{ valor: '', rotulo: t('qmj_cabo_calculado', { s: decimais(escolhaSecao === undefined ? d?.secaoMm2 ?? '?' : '—', t) }) }, ...tabelasDoProjeto(projeto).correntePorSecao.map((x) => ({ valor: String(x.secaoMm2), rotulo: `${decimais(x.secaoMm2, t)} mm²` }))]}
                 onChange={(v) => escolherCampo(store, circuito.id, 'secaoMm2', v === '' ? null : Number(v))} />
             )}
           </LinhaCampo>

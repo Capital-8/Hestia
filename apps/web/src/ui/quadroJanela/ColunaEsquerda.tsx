@@ -3,6 +3,7 @@ import { numeracaoDosCircuitos, totalDoCircuito, type Component, type Dimensiona
 import { useT, type Dict } from '../../editor/i18n.ts';
 import { Vazio } from '../kit/index.ts';
 import { TIPO_ARRASTO_CIRCUITO, TIPO_ARRASTO_PECA } from './EsquemaVista.tsx';
+import { decimais } from './numero.ts';
 
 /* Coluna esquerda da janela: o passo a passo (guia, sem bloquear), os circuitos do projeto e as peças. */
 
@@ -40,11 +41,12 @@ function arrastar(tipo: string, valor: string) {
 
 export function ColunaEsquerda({ projeto, componente, etapa, situacao, dimensionamento, onEtapa, onCircuito, onPeca, onAlimentar }: Props): ReactElement {
   const { t } = useT();
+  const numeros = numeracaoDosCircuitos(projeto, componente);
+  // Quem já tem número no trilho vem na ordem dele; o resto, pelo nome.
   const circuitos = Object.values(projeto.circuitosEletricos ?? {})
     .filter((c) => c.quadroId === componente.id)
-    .sort((a, b) => a.nome.localeCompare(b.nome, undefined, { numeric: true }));
+    .sort((a, b) => (numeros.get(a.id) ?? Infinity) - (numeros.get(b.id) ?? Infinity) || a.nome.localeCompare(b.nome, undefined, { numeric: true }));
   const noTrilho = new Set((componente.modulos ?? []).filter((m) => m.tipo !== 'DR2P' && m.tipo !== 'DR4P').map((m) => m.circuitoId));
-  const numeros = numeracaoDosCircuitos(projeto, componente);
   const nomePeca = (id: string): string => t(`qmj_peca_${id.replace(/-/g, '_')}` as keyof Dict);
 
   return (
@@ -78,7 +80,7 @@ export function ColunaEsquerda({ projeto, componente, etapa, situacao, dimension
                   onClick={() => onCircuito(c.id)}
                 >
                   <span className="qmj-cartao-nome">{numeros.has(c.id) && <b>{numeros.get(c.id)} · </b>}{c.nome}</span>
-                  <span className="qmj-cartao-meta">{Math.round(totalDoCircuito(c))} VA · {c.tensao} V → {d?.disjuntorA ?? '?'} A · {d?.secaoMm2 ?? '?'} mm²</span>
+                  <span className="qmj-cartao-meta">{Math.round(totalDoCircuito(c))} VA · {c.tensao} V → {d?.disjuntorA ?? '?'} A · {decimais(d?.secaoMm2 ?? '?', t)} mm²</span>
                   {colocado && <span className="qmj-cartao-selo">{t('qmj_no_trilho')}</span>}
                 </button>
               </li>

@@ -2,6 +2,7 @@ import { memo, type ReactElement, type PointerEvent as ReactPointerEvent } from 
 import { ehTampaCega, fasesDosPolosDoModulo, prefixoDoBarramento, rotuloDoModulo, type ChegadaQuadro, type ModuloQuadro, type Project } from '@hestia/model';
 import { useT, type Dict } from '../../editor/i18n.ts';
 import { LARGURA_POSICAO, type BarraEsquema, type Esquema, type ModuloEsquema } from './esquemaTipos.ts';
+import { decimais } from './numero.ts';
 
 /* Peças do desenho da janela: trilhos, módulos (cada tipo com a sua aparência), barras, chegada e saídas. */
 
@@ -10,6 +11,25 @@ const DISJUNTORES = new Set(['1P', '2P', '3P', '4P', '1P_N', 'DIN_ALTO', 'GERAL'
 export function cortar(texto: string, largura: number, porLetra = 5.6): string {
   const max = Math.max(2, Math.floor(largura / porLetra));
   return texto.length > max ? `${texto.slice(0, max - 1)}…` : texto;
+}
+
+/** Nome em até `maxLinhas` linhas curtas; palavra maior que a linha é abreviada com ponto, nunca some no meio. */
+export function linhasDoNome(nome: string, largura: number, maxLinhas = 3, porLetra = 5.3): string[] {
+  const max = Math.max(4, Math.floor(largura / porLetra));
+  const palavras = nome.split(/\s+/).filter(Boolean).map((p) => (p.length > max ? `${p.slice(0, max - 1)}.` : p));
+  const linhas: string[] = [];
+  for (const p of palavras) {
+    const ultima = linhas[linhas.length - 1];
+    if (ultima !== undefined && ultima.length + 1 + p.length <= max) linhas[linhas.length - 1] = `${ultima} ${p}`;
+    else linhas.push(p);
+  }
+  if (linhas.length <= maxLinhas) return linhas;
+  // O número no fim do nome é o que separa dois iguais: ele fica na última linha.
+  return [...linhas.slice(0, maxLinhas - 1), cortar(linhas.slice(maxLinhas - 1).join(' '), largura, porLetra)];
+}
+
+function Nome({ linhas, x, y, classe }: { linhas: readonly string[]; x: number; y: number; classe: string }): ReactElement {
+  return <text className={classe} x={x} y={y}>{linhas.map((l, i) => <tspan key={i} x={x} dy={i === 0 ? 0 : 11}>{l}</tspan>)}</text>;
 }
 
 /** Desenho que distingue cada tipo de peça, no meio do módulo. */
@@ -108,11 +128,11 @@ export const ModuloDesenho = memo(function ModuloDesenho({ item, modulo, projeto
       <rect className="qmj-corpo" x={x + 1.5} y={y} width={w - 3} height={h} rx="4" />
       {sigla !== '' && <text className="qmj-sigla" x={cx} y={y + 31}>{cortar(sigla, w, 7)}</text>}
       <Simbolo tipo={tipo} cx={cx} y={y + 46} w={w} cor={modulo.cor ?? 'verde'} />
-      {corrente !== '' && <text className="qmj-corrente" x={cx} y={y + h - 38}>{corrente}</text>}
-      <text className="qmj-nome" x={cx} y={tampa ? y + h / 2 : y + h - 23}>{cortar(nome, w - 4)}</text>
+      {corrente !== '' && <text className="qmj-corrente" x={cx} y={y + (dr ? 88 : 76)}>{corrente}</text>}
+      <Nome classe="qmj-nome" x={cx} y={tampa ? y + h / 2 : y + (dr ? 102 : 91)} linhas={linhasDoNome(nome, w - 4, dr ? 1 : 3, 4.7)} />
       {numero !== undefined && <text className="qmj-numero" x={cx} y={y + 39}>{numero}</text>}
-      {dr && <text className="qmj-sensibilidade" x={cx} y={y + h - 50}>30 mA</text>}
-      {fases !== '' && <text className="qmj-fase" x={cx} y={y + h - 9}>{fases}</text>}
+      {dr && <text className="qmj-sensibilidade" x={cx} y={y + 72}>30 mA</text>}
+      {fases !== '' && <text className="qmj-fase" x={cx} y={y + h - 21}>{fases}</text>}
     </g>
   );
 });
@@ -172,7 +192,7 @@ export function Chegada({ esquema, chegada }: { esquema: Esquema; chegada: Chega
     <g className="qmj-chegada" data-chegada={chegada.lado}>
       <rect className="qmj-caixa-chegada" x={c.x} y={c.y} width={c.w} height={c.h} rx="6" />
       <text className="qmj-rotulo-faixa" x={nomeX} y={c.y + 20} textAnchor={ancora}>{t('qmj_chegada_titulo')}</text>
-      <text className="qmj-sub" x={nomeX} y={c.y + 36} textAnchor={ancora}>{`${t(`qmj_lado_${chegada.lado}` as keyof Dict)} · ${chegada.fases}F+N+T · ${chegada.secaoFaseMm2} mm²`}</text>
+      <text className="qmj-sub" x={nomeX} y={c.y + 36} textAnchor={ancora}>{`${t(`qmj_lado_${chegada.lado}` as keyof Dict)} · ${chegada.fases}F+N+T · ${decimais(chegada.secaoFaseMm2, t)} mm²`}</text>
     </g>
   );
 }
@@ -185,10 +205,8 @@ export function Saidas({ esquema, projeto, numeros }: { esquema: Esquema; projet
         <g key={s.moduloId} className="qmj-saida" data-saida={s.circuitoId}>
           <rect className="qmj-caixa-saida" x={s.x} y={s.y} width={s.w} height={s.h} rx="6" />
           <title>{`${numeros.get(s.circuitoId) ?? ''} · ${projeto.circuitosEletricos?.[s.circuitoId]?.nome ?? s.circuitoId}`}</title>
-          <text className="qmj-saida-nome" x={s.x + s.w / 2} y={s.y + s.h - 18}>
-            {numeros.has(s.circuitoId) && <tspan className="qmj-saida-numero">{numeros.get(s.circuitoId)} </tspan>}
-            {cortar(projeto.circuitosEletricos?.[s.circuitoId]?.nome ?? s.circuitoId, s.w - 30)}
-          </text>
+          {numeros.has(s.circuitoId) && <text className="qmj-saida-numero" x={s.x + s.w / 2} y={s.y + s.h - 40}>{numeros.get(s.circuitoId)}</text>}
+          <Nome classe="qmj-saida-nome" x={s.x + s.w / 2} y={s.y + s.h - 28} linhas={linhasDoNome(projeto.circuitosEletricos?.[s.circuitoId]?.nome ?? s.circuitoId, s.w - 6, 2, 5.9)} />
           <text className="qmj-sub qmj-meio" x={s.x + s.w / 2} y={s.y + s.h - 6}>{s.eletroduto ? t('qmj_eletroduto_n', { n: s.eletroduto.toUpperCase() }) : t('qmj_eletroduto_sem')}</text>
         </g>
       ))}

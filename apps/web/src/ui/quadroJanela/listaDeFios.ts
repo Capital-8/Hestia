@@ -2,6 +2,7 @@ import { gruposDeFios, numeracaoDosFios, numeracaoDosCircuitos, type Component, 
 import type { useT } from '../../editor/i18n.ts';
 import { NOME_DA_FASE } from './esquema.ts';
 import type { Esquema } from './esquemaTipos.ts';
+import { decimais } from './numero.ts';
 
 /* A lista de fios como se usa na obra: numerada, separada por assunto e por circuito, com os pentes como uma peça. */
 
@@ -21,7 +22,7 @@ export function listaDeFios(p: Project, c: Component, esquema: Esquema, t: Tradu
   const nome = (id: string): string => esquema.terminais.get(id)?.nome ?? id;
   const linha = (id: string) => {
     const l = porId.get(id)!;
-    return { ligacaoId: id, texto: `${numero.get(id)} · ${nome(l.origem)} → ${nome(l.destino)} · ${l.secaoMm2} mm²` };
+    return { ligacaoId: id, texto: `${numero.get(id)} · ${nome(l.origem)} → ${nome(l.destino)} · ${decimais(l.secaoMm2, t)} mm²` };
   };
   const grupos: GrupoDaLista[] = gruposDeFios(p, c).map((g) => ({
     chave: g.circuitoId ?? g.tipo,

@@ -12,6 +12,7 @@ import {
   pontosAlimentados,
   pontosDeConexaoDoQuadro,
   barramentosDoQuadro,
+  secaoMaximaDoBorne,
   vistaFrontalDaFiacao,
   CORES_PADRAO_FIO_QUADRO,
   type CircuitoEletrico,
@@ -74,14 +75,14 @@ function ok(r: { ok: boolean; erro?: string }): void {
   expect(r.erro).toBeUndefined();
 }
 
-function chegada(fases: Fases): void {
-  ok(gravarChegada(editor.store, 'qd', { lado: 'cima', fases, tensaoFaseNeutro: fases === 1 ? 220 : 127, secaoFaseMm2: 25, secaoNeutroMm2: 25, secaoTerraMm2: 16 }));
+function chegada(fases: Fases, lado: 'cima' | 'baixo' = 'cima'): void {
+  ok(gravarChegada(editor.store, 'qd', { lado, fases, tensaoFaseNeutro: fases === 1 ? 220 : 127, secaoFaseMm2: 25, secaoNeutroMm2: 25, secaoTerraMm2: 16 }));
 }
 
 /** Monta como a janela: chegada, geral, DPS, DR, um disjuntor por circuito e "ligar o que falta". */
-function montar(fases: Fases, modulosDIN: number, n: number): void {
+function montar(fases: Fases, modulosDIN: number, n: number, lado: 'cima' | 'baixo' = 'cima'): void {
   carregar(modulosDIN, circuitosDe(fases, n));
-  chegada(fases);
+  chegada(fases, lado);
   for (const peca of ['geral', 'dps-1p', 'dr-2p']) ok(colocarPeca(editor.store, 'qd', peca));
   for (let i = 1; i <= n; i += 1) ok(colocarCircuito(editor.store, 'qd', `c${i}`));
   ok(ligarFaltantes(editor.store, 'qd'));
@@ -99,6 +100,24 @@ function apertos(): Map<string, { fios: number; dente: boolean }> {
     }
   }
   return out;
+}
+
+/** Borne de peça com dois fios cuja soma de seções passa do que ele recebe, e fio mais grosso que o borne. */
+function apertosGrossosDemais(): string[] {
+  const c = quadro();
+  const pontos = pontosDoQuadro();
+  const modulos = new Map((c.modulos ?? []).map((m) => [m.id, m]));
+  const limite = (id: string): number => secaoMaximaDoBorne(pontos.get(id)!, modulos.get(pontos.get(id)!.moduloId ?? ''));
+  const soma = new Map<string, number>();
+  const out: string[] = [];
+  for (const l of c.ligacoesQuadro ?? []) {
+    if (l.pente) continue;
+    for (const id of [l.origem, l.destino]) {
+      if (l.secaoMm2 > limite(id)) out.push(`${id}: fio de ${l.secaoMm2}`);
+      if (pontos.get(id)!.categoria.startsWith('modulo_')) soma.set(id, (soma.get(id) ?? 0) + l.secaoMm2);
+    }
+  }
+  return [...out, ...[...soma].flatMap(([id, s]) => (s > limite(id) ? [`${id}: soma ${s}`] : []))];
 }
 
 function bornesComFiosDemais(): string[] {
@@ -149,12 +168,14 @@ describe.each(CASOS)('quadro de %i fase(s), %i posições', (fases, modulosDIN, 
     montar(fases, modulosDIN, n);
     expect(erros()).toEqual([]);
     expect(bornesComFiosDemais()).toEqual([]);
+    expect(apertosGrossosDemais()).toEqual([]);
     expect(fasesForaDoPente(fases)).toEqual([]);
     expect(neutrosForaDaBarra()).toEqual([]);
     // Com os disjuntores arrumados (cada DR com os seus, juntos) os pentes aparecem.
     ok(arrumarTrilhos(editor.store, 'qd'));
     expect(erros()).toEqual([]);
     expect(bornesComFiosDemais()).toEqual([]);
+    expect(apertosGrossosDemais()).toEqual([]);
     const c = quadro();
     expect(pentesDasLigacoes(c.ligacoesQuadro!, pontosDoQuadro()).length).toBeGreaterThan(0);
     expect(fasesForaDoPente(fases)).toEqual([]);
@@ -179,6 +200,45 @@ describe.each(CASOS)('quadro de %i fase(s), %i posições', (fases, modulosDIN, 
     expect(numeros.size).toBe(n);
     expect(new Set(numeros.values()).size).toBe(n);
   }, 300_000);
+});
+
+describe.each(CASOS)('chegada por baixo: quadro de %i fase(s), %i posições', (fases, modulosDIN, n) => {
+  it('liga sem erro, com o neutro na barra certa e nenhum borne apertado demais', () => {
+    montar(fases, modulosDIN, n, 'baixo');
+    ok(arrumarTrilhos(editor.store, 'qd'));
+    expect(erros()).toEqual([]);
+    expect(bornesComFiosDemais()).toEqual([]);
+    expect(apertosGrossosDemais()).toEqual([]);
+    expect(neutrosForaDaBarra()).toEqual([]);
+    expect(fasesForaDoPente(fases)).toEqual([]);
+  }, 300_000);
+});
+
+describe('seção no borne e protetor', () => {
+  it('um fio mais grosso que o borne, ou dois cuja soma não cabe, é erro', () => {
+    montar(2, 24, 6);
+    const c = quadro();
+    const m = c.modulos!.find((q) => q.tipo === '1P')!;
+    const borne = `borne_entrada_${m.id}`;
+    const grosso = c.ligacoesQuadro!.map((l) => (!l.pente && (l.origem === borne || l.destino === borne) ? { ...l, secaoMm2: 50 } : l));
+    const saida = `borne_saida_${m.id}`;
+    editor.store.exec({ type: 'setLigacoesQuadro', quadroId: 'qd', ligacoes: grosso.some((l) => l.secaoMm2 === 50) ? grosso : c.ligacoesQuadro!.map((l) => (l.origem === saida || l.destino === saida ? { ...l, secaoMm2: 50 } : l)) });
+    expect(conferir().filter((x) => x.codigo === 'secao_nao_cabe' && x.severidade === 'erro')).toHaveLength(1);
+    editor.store.undo();
+    const geral = c.modulos!.find((q) => q.tipo === 'GERAL')!;
+    editor.store.exec({ type: 'setLigacoesQuadro', quadroId: 'qd', ligacoes: [...c.ligacoesQuadro!, ...['x1', 'x2'].map((id, i) => ({ id, tipo: 'fase' as const, secaoMm2: 16, origem: `borne_saida_${geral.id}`, destino: `borne_entrada_${c.modulos!.filter((q) => q.tipo === '1P')[i]!.id}` }))] });
+    expect(conferir().some((x) => x.codigo === 'soma_no_borne' && x.severidade === 'erro')).toBe(true);
+  }, 120_000);
+
+  it('protetor ligado antes do geral aparece na conferência', () => {
+    montar(2, 24, 6);
+    const c = quadro();
+    expect(conferir().some((x) => x.codigo === 'dps_antes_do_geral')).toBe(false);
+    const dps = c.modulos!.find((m) => m.tipo === 'DPS')!;
+    const borne = `borne_entrada_${dps.id}`;
+    editor.store.exec({ type: 'setLigacoesQuadro', quadroId: 'qd', ligacoes: c.ligacoesQuadro!.map((l) => (l.destino === borne ? { ...l, origem: 'entrada_geral' } : l)) });
+    expect(conferir().some((x) => x.codigo === 'dps_antes_do_geral')).toBe(true);
+  }, 120_000);
 });
 
 describe('montagem mexida depois de ligada', () => {

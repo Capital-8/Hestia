@@ -2,6 +2,7 @@ import {
   barramentosDoQuadro,
   chegadaDoQuadro,
   ehEloDePente,
+  numeracaoDosFios,
   pentesDasLigacoes,
   dimensoesMontagemDoQuadro,
   ehModuloDePotencia,
@@ -181,7 +182,7 @@ export function montarEsquema(p: Project, c: Component, opcoes: OpcoesDoEsquema 
     });
     // O parafuso de terra da caixa não chega de fora: fica junto da barra de terra (sem barra, ao lado da chegada).
     const carcaca = porId.get('terra_carcaca');
-    if (carcaca && !barraDaCarcaca) terminais.push(terminalDoPonto(carcaca, x0 + w + 40, face === 'baixo' ? 44 : 14, face));
+    if (carcaca && !barraDaCarcaca) terminais.push(terminalDoPonto(carcaca, Math.max(14, x0 - 26), face === 'baixo' ? 44 : 14, face));
     return { altura: 58, terminais, posicionar: (y, dx) => { Object.assign(chegadaEsq, { x: x0 + dx, y, w }); } };
   };
 
@@ -201,7 +202,7 @@ export function montarEsquema(p: Project, c: Component, opcoes: OpcoesDoEsquema 
       if (pt) terminais.push(terminalDoPonto(pt, x0 + 44 + (t - 0.5) * passo, dy, face));
     }
     const carcaca = porId.get('terra_carcaca');
-    if (carcaca && b.id === barraDaCarcaca?.id) terminais.push(terminalDoPonto(carcaca, x0 + w + 30, dy, face));
+    if (carcaca && b.id === barraDaCarcaca?.id) terminais.push(terminalDoPonto(carcaca, x0 + w + 72, dy, face));
     return {
       altura: 34,
       terminais,
@@ -291,7 +292,7 @@ export function montarEsquema(p: Project, c: Component, opcoes: OpcoesDoEsquema 
   const podeRecolher = grupos.length > CIRCUITOS_PARA_RECOLHER;
   const recolhido = podeRecolher && !opcoes.todosOsFios;
   const passoSaida = recolhido ? PASSO_SAIDA_CURTO : PASSO_SAIDA;
-  const alturaSaida = recolhido ? 66 : 56;
+  const alturaSaida = recolhido ? 90 : 80;
   const linhas: Grupo[][] = [];
   let usado = 0;
   for (const g of grupos) {
@@ -322,17 +323,26 @@ export function montarEsquema(p: Project, c: Component, opcoes: OpcoesDoEsquema 
   };
 
   if (chegada.lado !== 'baixo') faixas.push(faixaChegada('baixo'));
-  for (const b of barras.filter((x) => x.lado === 'topo')) faixas.push(faixaBarra(b, 'baixo'));
+  // A barra de distribuição de fase é desenhada logo abaixo da fileira da peça que a alimenta: os fios ficam curtos.
+  const ehDeFase = (b: BarramentoQuadro): boolean => b.funcao !== 'neutro' && b.funcao !== 'terra';
+  const geralDoQuadro = modulos.find((m) => m.tipo === 'GERAL' || m.tipo === 'SECCIONADOR');
+  const fileiraDaFonte = (b: BarramentoQuadro): number => Math.min(trilhos.length, Math.max(1, ocupacao.get(b.origemDrId ?? geralDoQuadro?.id ?? '')?.trilho ?? 1));
+  for (const b of barras.filter((x) => x.lado === 'topo' && !ehDeFase(x))) faixas.push(faixaBarra(b, 'baixo'));
   if (foraDoTrilho.length > 0) faixas.push(faixaForaDoTrilho());
-  for (let n = 1; n <= trilhos.length; n += 1) faixas.push(faixaTrilho(n));
-  for (const b of barras.filter((x) => x.lado !== 'topo')) faixas.push(faixaBarra(b, 'cima'));
+  for (let n = 1; n <= trilhos.length; n += 1) {
+    faixas.push(faixaTrilho(n));
+    for (const b of barras.filter((x) => ehDeFase(x) && fileiraDaFonte(x) === n)) faixas.push(faixaBarra(b, 'cima'));
+  }
+  for (const b of barras.filter((x) => x.lado !== 'topo' && !ehDeFase(x))) faixas.push(faixaBarra(b, 'cima'));
   for (const linha of linhas) faixas.push(faixaSaidas(linha));
   if (chegada.lado === 'baixo') faixas.push(faixaChegada('cima'));
 
   // Terminais por id, já com a canaleta de cada um (a canaleta i fica acima da faixa i).
   const semY = new Map<string, TerminalEsquema & { faixa: number; dy: number }>();
+  /** Polo de uma fase que não chega ao quadro (o diferencial de 4 polos em duas fases): fica sem uso. */
+  const sobra = (t: TerminalDeFaixa): boolean => t.papel === 'fase' && t.moduloId !== undefined && FASES.indexOf(t.funcao) >= chegada.fases;
   faixas.forEach((f, i) => {
-    for (const t of f.terminais) semY.set(t.id, { ...t, y: 0, canal: t.face === 'cima' ? i : i + 1, faixa: i });
+    for (const t of f.terminais) semY.set(t.id, { ...t, ...(sobra(t) && !comFio.has(t.id) ? { semUso: true } : {}), y: 0, canal: t.face === 'cima' ? i : i + 1, faixa: i });
   });
   const achar = (id: string) => semY.get(id) ?? (id.startsWith('bar_') ? semY.get(`bus_${id.slice(4)}`) : undefined);
 
@@ -367,12 +377,13 @@ export function montarEsquema(p: Project, c: Component, opcoes: OpcoesDoEsquema 
   for (const t of semY.values()) t.y = topoFaixa[t.faixa]! + t.dy;
 
   const porLigacao = new Map(ligacoes.map((l) => [l.id, l]));
+  const anilhas = numeracaoDosFios(p, c);
   const fio = (f: FioParaRotear, pts: Array<[number, number]>, oculto?: 'pente' | 'recolhido'): FioEsquema => {
     const l = porLigacao.get(f.id)!;
     const referencia = f.a.moduloId !== undefined ? f.a : f.b;
     return {
       id: l.id, de: f.a.id, para: f.b.id, tipo: l.tipo, funcao: l.tipo === 'fase' ? referencia.funcao : l.tipo,
-      secaoMm2: l.secaoMm2, pontos: pts, d: caminhoArredondado(pts), ...(oculto ? { oculto } : {}),
+      secaoMm2: l.secaoMm2, ...(anilhas.has(l.id) ? { numero: anilhas.get(l.id)! } : {}), pontos: pts, d: caminhoArredondado(pts), ...(oculto ? { oculto } : {}),
     };
   };
   const fios = paraRotear.map((f) => fio(f, plano.pontos(f, topoCanal, xEsq, xEsq + largura, xEsq)));

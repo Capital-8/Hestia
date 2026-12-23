@@ -25,6 +25,7 @@ import { SecaoCapacidade } from './SecaoCapacidade.tsx';
 import type { Etapa } from './ColunaEsquerda.tsx';
 import type { Esquema } from './esquemaTipos.ts';
 import type { SelecaoQuadro } from './EsquemaVista.tsx';
+import { decimais } from './numero.ts';
 
 /* Controles da etapa escolhida no passo a passo. Nenhuma etapa bloqueia as outras. */
 
@@ -102,7 +103,7 @@ function EtapaChegada({ store, projeto, componente, onErro }: Props): ReactEleme
   };
   const secao = (rotulo: keyof Dict, chave: 'secaoFaseMm2' | 'secaoNeutroMm2' | 'secaoTerraMm2'): ReactElement => (
     <LinhaCampo rotulo={t(rotulo)}>
-      {(id) => <Lista id={id} value={String(chegada[chave])} opcoes={[...new Set([...SECOES_DA_CHEGADA, chegada[chave]])].sort((a, b) => a - b).map((s) => ({ valor: String(s), rotulo: `${s} mm²` }))} onChange={(v) => mudar({ [chave]: Number(v) })} />}
+      {(id) => <Lista id={id} value={String(chegada[chave])} opcoes={[...new Set([...SECOES_DA_CHEGADA, chegada[chave]])].sort((a, b) => a - b).map((s) => ({ valor: String(s), rotulo: `${decimais(s, t)} mm²` }))} onChange={(v) => mudar({ [chave]: Number(v) })} />}
     </LinhaCampo>
   );
   return (

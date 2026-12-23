@@ -128,17 +128,17 @@ describe('compatibilidade, arrumação e conferência', () => {
     expect(compatibilidadeDeBornes(p, c, 'entrada_geral_neutro', 'borne_entrada_g')).toMatchObject({ nivel: 'nao', motivo: 'funcao' });
     expect(compatibilidadeDeBornes(p, c, 'circuito_c1_m1_T1', 'borne_saida_m2')).toMatchObject({ nivel: 'nao', motivo: 'outro_circuito' });
     expect(compatibilidadeDeBornes(p, c, 'circuito_c1_m1_T1', 'borne_saida_m1')).toEqual({ nivel: 'ok' });
-    expect(compatibilidadeDeBornes(p, c, 'borne_neutro_m2', 'bus_b1_t2')).toMatchObject({ nivel: 'aviso', motivo: 'barra_do_dr' });
+    expect(compatibilidadeDeBornes(p, c, 'borne_neutro_m2', 'bus_b1_t2')).toMatchObject({ nivel: 'nao', motivo: 'barra_do_dr' });
     expect(compatibilidadeDeBornes(p, c, 'borne_neutro_m2', 'bus_b3_t2')).toEqual({ nivel: 'ok' });
-    expect(compatibilidadeDeBornes(p, c, 'borne_neutro_m1', 'bus_b3_t2')).toMatchObject({ nivel: 'aviso', motivo: 'barra_do_dr' });
+    expect(compatibilidadeDeBornes(p, c, 'borne_neutro_m1', 'bus_b3_t2')).toMatchObject({ nivel: 'nao', motivo: 'barra_do_dr' });
   });
 
   it('a chegada não entra pelo borne de saída, não passa por fora do geral e nunca vai no terra sem insistência', () => {
     const { p, c } = projeto();
     expect(compatibilidadeDeBornes(p, c, 'entrada_geral', 'borne_saida_g')).toMatchObject({ nivel: 'nao', motivo: 'saida' });
     expect(compatibilidadeDeBornes(p, c, 'borne_saida_m1', 'entrada_geral')).toMatchObject({ nivel: 'nao', motivo: 'saida' });
-    expect(compatibilidadeDeBornes(p, c, 'entrada_geral', 'borne_entrada_m1')).toMatchObject({ nivel: 'aviso', motivo: 'antes_do_geral' });
-    expect(compatibilidadeDeBornes(p, c, 'entrada_geral', 'borne_entrada_dps')).toEqual({ nivel: 'ok' });
+    expect(compatibilidadeDeBornes(p, c, 'entrada_geral', 'borne_entrada_m1')).toMatchObject({ nivel: 'nao', motivo: 'antes_do_geral' });
+    expect(compatibilidadeDeBornes(p, c, 'entrada_geral', 'borne_entrada_dps')).toMatchObject({ nivel: 'aviso', motivo: 'antes_do_geral' });
     expect(compatibilidadeDeBornes(p, c, 'entrada_geral', 'terra_carcaca')).toMatchObject({ nivel: 'nao', motivo: 'funcao' });
     // A saída do geral alimentando as peças seguintes continua certa.
     expect(compatibilidadeDeBornes(p, c, 'borne_saida_g', 'borne_entrada_m1')).toEqual({ nivel: 'ok' });

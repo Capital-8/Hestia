@@ -158,12 +158,14 @@ export function compatibilidadeDePontos(c: Component, a: PontoLigacaoQuadro, b: 
     };
     const fa = fixa(a);
     const fb = fixa(b);
-    if (fa && fb && fa !== fb) return { nivel: 'aviso', motivo: 'fases' };
+    if (fa && fb && fa !== fb) return { nivel: 'nao', motivo: 'fases' };
     // Ligar a chegada direto num ramal ou numa barra deixa esse trecho fora do geral.
     if (modulos.some((m) => PECAS_DE_ENTRADA.has(m.tipo))) {
       for (const [x, y] of [[a, b], [b, a]] as const) {
         const m = modulo(y);
-        if (chegada(x) && (barra(y) || (m !== undefined && !PECAS_DE_ENTRADA.has(m.tipo) && m.tipo !== 'DPS' && m.tipo !== 'MEDIDOR'))) return { nivel: 'aviso', motivo: 'antes_do_geral' };
+        if (chegada(x) && (barra(y) || (m !== undefined && !PECAS_DE_ENTRADA.has(m.tipo) && m.tipo !== 'DPS' && m.tipo !== 'MEDIDOR'))) return { nivel: 'nao', motivo: 'antes_do_geral' };
+        // O protetor antes do geral é permitido, mas com ressalva: o geral não o desliga.
+        if (chegada(x) && m?.tipo === 'DPS') return { nivel: 'aviso', motivo: 'antes_do_geral' };
       }
     }
   }
@@ -173,13 +175,13 @@ export function compatibilidadeDePontos(c: Component, a: PontoLigacaoQuadro, b: 
     if (!m || !y.barramentoId || x.papel !== 'neutro') continue;
     const barra = barramentosDoQuadro(c).find((q) => q.id === y.barramentoId);
     const dr = drDoModuloQuadro(modulos, m);
-    if (dr && barra?.origemDrId !== dr.id) return { nivel: 'aviso', motivo: 'barra_do_dr' };
-    if (!dr && !ehDr(m.tipo) && barra?.origemDrId !== undefined) return { nivel: 'aviso', motivo: 'barra_do_dr' };
+    if (dr && barra?.origemDrId !== dr.id) return { nivel: 'nao', motivo: 'barra_do_dr' };
+    if (!dr && !ehDr(m.tipo) && barra?.origemDrId !== undefined) return { nivel: 'nao', motivo: 'barra_do_dr' };
   }
   // Unir a barra do diferencial à barra geral de neutro também o faz desarmar.
   if (a.papel === 'neutro' && b.papel === 'neutro' && a.barramentoId && b.barramentoId) {
     const [ba, bb] = [a, b].map((x) => barramentosDoQuadro(c).find((q) => q.id === x.barramentoId));
-    if (ba?.origemDrId !== bb?.origemDrId) return { nivel: 'aviso', motivo: 'barra_do_dr' };
+    if (ba?.origemDrId !== bb?.origemDrId) return { nivel: 'nao', motivo: 'barra_do_dr' };
   }
   // Segundo fio no mesmo borne de alimentação: vale, mas o pente é melhor.
   for (const [x, y] of [[a, b], [b, a]] as const) {

@@ -18,6 +18,8 @@ export function nomearTerminais(e: Esquema, p: Project, c: Component, t: Traduzi
   };
   const terminais = new Map([...e.terminais].map(([id, b]) => {
     let nome = b.nome;
+    // Textos curtos desenhados junto do borne.
+    const rotuloDesenhado = b.categoria === 'terra_carcaca' ? `⏚ ${t('qmj_borne_caixa')}` : b.semUso ? t('qmj_borne_sem_uso') : b.rotulo;
     if (b.categoria === 'entrada_geral') nome = t('qmj_borne_nome', { dono: t('qmj_chegada_titulo'), borne: b.rotulo });
     else if (b.categoria === 'terra_carcaca') nome = t('qmj_carcaca');
     else if (b.categoria === 'barramento' || b.categoria === 'barramento_entrada') {
@@ -28,7 +30,7 @@ export function nomearTerminais(e: Esquema, p: Project, c: Component, t: Traduzi
     } else if (b.categoria === 'circuito') {
       nome = t('qmj_borne_nome', { dono: t('qmj_saida_circuito', { nome: p.circuitosEletricos?.[b.circuitoId ?? '']?.nome ?? b.circuitoId ?? '' }), borne: b.papel === 'neutro' ? 'N' : b.papel === 'terra' ? 'PE' : b.rotulo.replace(/^.*-T/, 'L') });
     } else if (b.moduloId) nome = t('qmj_borne_nome', { dono: donoDoModulo(b.moduloId), borne: b.rotulo });
-    return [id, { ...b, nome }] as const;
+    return [id, { ...b, nome: b.semUso ? `${nome} (${t('qmj_borne_sem_uso')})` : nome, rotulo: rotuloDesenhado }] as const;
   }));
   return { ...e, terminais };
 }

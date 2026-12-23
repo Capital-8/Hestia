@@ -23,6 +23,7 @@ import {
   pontosDeConexaoDoQuadro,
   TERMINAIS_BARRAMENTO_MAX,
   secaoMaximaDoBorne,
+  SECAO_DO_PROTETOR,
   dimensoesMontagemDoQuadro,
   secaoSugeridaPorCorrenteA,
   type ChegadaQuadro,
@@ -239,7 +240,12 @@ export function colocarPeca(store: ProjectStore, quadroId: Id, catalogoId: strin
       const cabem = correntesDoTipoModulo('GERAL').filter((a) => a <= cabo);
       if (cabem.length > 0) extra.corrente = Math.max(...cabem);
     }
-    if (catalogoId.startsWith('dps-')) id = `dps-${fases}p`;
+    if (catalogoId.startsWith('dps-')) {
+      id = `dps-${fases}p`;
+      // Neutro e terra chegam separados: o neutro também precisa de proteção, com o polo dele.
+      extra.poloNeutro = true;
+      extra.polos = fases + 1;
+    }
     if (catalogoId === 'dr-2p' || catalogoId === 'dr-4p') {
       id = fases > 1 ? 'dr-4p' : 'dr-2p';
       const circuitos = tomadasSemDr(store.project, c);
@@ -298,6 +304,8 @@ function secaoDoFio(p: Project, c: Component): (origem: string, destino: string)
   };
   return (origem, destino) => {
     const ends = [origem, destino].map((id) => pontos.get(id));
+    // Fase, neutro e terra do protetor contra surto levam o mesmo condutor.
+    if (!ends.some((x) => x?.categoria === 'entrada_geral') && ends.some((x) => modulos.get(x?.moduloId ?? '')?.tipo === 'DPS')) return SECAO_DO_PROTETOR;
     const daChegada = ends.find((x) => x?.categoria === 'entrada_geral');
     if (daChegada) return daChegada.papel === 'fase' ? chegada.secaoFaseMm2 : daChegada.papel === 'neutro' ? chegada.secaoNeutroMm2 : chegada.secaoTerraMm2;
     // Nenhum borne recebe mais do que comporta; a conferência avisa quando a corrente pediria mais.
@@ -347,14 +355,17 @@ export function ligarFaltantes(store: ProjectStore, quadroId: Id, soModulos?: (m
           const pt = pontos.get(id);
           return pt?.categoria === 'barramento_entrada' || (pt?.categoria === 'modulo_entrada' && alvos.has(pt.moduloId ?? ''));
         };
-        novas = novas.filter((l) => l.tipo === 'fase' && (serve(l.origem) || serve(l.destino)));
+        const daFonte = new Set((c.ligacoesQuadro ?? []).filter((l) => r.removidas.includes(l.id)).map((l) => l.destino));
+        novas = novas.filter((l) => l.tipo === 'fase' && (serve(l.origem) || serve(l.destino) || daFonte.has(l.destino)));
       }
       // O fio de um circuito acompanha o cabo calculado dele; o da chegada, a bitola informada.
       const secao = secaoDoFio(store.project, c);
       const pontos = new Map(pontosDeConexaoDoQuadro(store.project, c).map((x) => [x.id, x]));
       const limite = (id: string): number => { const pt = pontos.get(id); return pt ? secaoMaximaDoBorne(pt, (c.modulos ?? []).find((m) => m.id === pt.moduloId)) : Infinity; };
-      novas = novas.map((l) => (l.pente ? l : { ...l, secaoMm2: secao(l.origem, l.destino) ?? Math.min(l.secaoMm2, limite(l.origem), limite(l.destino)) }));
-      if (novas.length > 0) store.exec({ type: 'setLigacoesQuadro', quadroId, ligacoes: [...(c.ligacoesQuadro ?? []), ...novas] });
+      // A distribuição das fases sai do plano com a seção já conferida contra cada borne; o resto segue o cabo.
+      const daDistribuicao = (l: LigacaoInternaQuadro): boolean => l.tipo === 'fase' && ![l.origem, l.destino].some((id) => (c.modulos ?? []).find((m) => m.id === pontos.get(id)?.moduloId)?.tipo === 'DPS') && ![l.origem, l.destino].some((id) => pontos.get(id)?.categoria === 'circuito' || pontos.get(id)?.categoria === 'entrada_geral');
+      novas = novas.map((l) => (l.pente || daDistribuicao(l) ? l : { ...l, secaoMm2: secao(l.origem, l.destino) ?? Math.min(l.secaoMm2, limite(l.origem), limite(l.destino)) }));
+      if (novas.length > 0 || r.removidas.length > 0) store.exec({ type: 'setLigacoesQuadro', quadroId, ligacoes: [...(c.ligacoesQuadro ?? []).filter((l) => !r.removidas.includes(l.id)), ...novas] });
       resultado = { novas: novas.length, semSolucao: r.semSolucao.length };
     });
     return resultado;

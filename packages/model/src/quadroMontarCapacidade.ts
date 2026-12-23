@@ -12,6 +12,9 @@ import type { LigacaoInternaQuadro } from './quadroTipos.ts';
 /** Proteções que alimentam outras peças (não têm condutor de circuito saindo para o eletroduto). */
 export const PECAS_SEM_SAIDA_DE_CIRCUITO: ReadonlySet<string> = new Set(['DR2P', 'DR4P', 'GERAL', 'SECCIONADOR', 'DPS', 'CAIXA_MOLDADA']);
 
+/** Condutor de fase do protetor contra surto (valor típico de mercado, conferir). */
+export const SECAO_DO_PROTETOR = 6;
+
 export interface ContextoCapacidade {
   modulos: readonly ModuloQuadro[];
 }
@@ -39,6 +42,16 @@ export function capacidadeDoBorne(ctx: ContextoCapacidade, pt: PontoLigacaoQuadr
   // Neutro e terra de circuito fora do corpo da peça: é a ponta do próprio fio.
   if (pt.funcaoBorne === 'neutro' || pt.funcaoBorne === 'terra') return 1;
   return ehSaidaDeCircuito(ctx, pt) ? 1 : 2;
+}
+
+/**
+ * Dois fios no mesmo aperto somam seção: devolve a soma quando há dois ou mais fios (o dente de pente não conta) num
+ * borne de peça, e zero nos demais casos.
+ */
+export function secaoSomadaNoBorne(pt: PontoLigacaoQuadro, ligacoes: readonly Pick<LigacaoInternaQuadro, 'origem' | 'destino' | 'pente' | 'secaoMm2'>[]): number {
+  if (pt.categoria !== 'modulo_entrada' && pt.categoria !== 'modulo_saida') return 0;
+  const fios = ligacoes.filter((l) => !l.pente && (normalizar(l.origem) === pt.id || normalizar(l.destino) === pt.id));
+  return fios.length < 2 ? 0 : fios.reduce((s, l) => s + l.secaoMm2, 0);
 }
 
 /** Condutores no borne: cada fio conta um; todos os elos de um mesmo pente são o único dente que ele tem ali. */

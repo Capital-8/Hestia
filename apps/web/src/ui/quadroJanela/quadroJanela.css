@@ -14,7 +14,9 @@
 .qmj-docs { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 0 2px; background: var(--sheet); }
 
 /* 3D ao lado do desenho. */
-.qmj-3d { position: relative; flex: 0 0 42%; min-width: 0; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--line-strong); border-radius: var(--r); overflow: hidden; background: #dfe3e8; }
+.qmj-3d { position: relative; flex: 0 0 46%; min-width: 0; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--line-strong); border-radius: var(--r); overflow: hidden; background: #dfe3e8; }
+.qmj-centro.amplo-3d > .qmj-vista, .qmj-centro.amplo-3d > .qmj-documento { display: none; }
+.qmj-centro.amplo-3d > .qmj-3d { flex: 1; }
 .qmj-3d-barra { position: absolute; top: 6px; left: 6px; display: flex; gap: 4px; z-index: 1; }
 .qmj-3d-caixa { flex: 1; min-height: 0; position: relative; }
 .qmj-3d-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
@@ -87,11 +89,11 @@ ul.qmj-fios li button:hover, ul.qmj-fios li button.on { background: var(--accent
 .qmj-svg text.qmj-sigla, .qmj-svg text.qmj-corrente, .qmj-svg text.qmj-nome, .qmj-svg text.qmj-teste-t, .qmj-svg text.qmj-visor-t { text-anchor: middle; }
 .qmj-svg text.qmj-sigla { font-size: 12px; font-weight: 700; }
 .qmj-svg text.qmj-corrente { font-size: 12px; font-weight: 700; }
-.qmj-svg text.qmj-nome { font-size: 10px; fill: #4b5563; }
+.qmj-svg text.qmj-nome { font-size: 9px; fill: #4b5563; }
 .qmj-svg text.qmj-fase { font-size: 10px; font-weight: 700; fill: #2563eb; text-anchor: middle; }
 .qmj-svg text.qmj-numero { font-size: 19px; font-weight: 800; fill: #111827; text-anchor: middle; }
 .qmj-svg text.qmj-sensibilidade { font-size: 10px; font-weight: 700; text-anchor: middle; }
-.qmj-svg tspan.qmj-saida-numero { font-size: 14px; font-weight: 800; }
+.qmj-svg text.qmj-saida-numero { font-size: 15px; font-weight: 800; text-anchor: middle; }
 ul.qmj-fios li.qmj-fios-titulo { margin: 6px 0 2px; font-size: 11px; font-weight: 700; color: var(--fg-dim, var(--fg)); }
 .qmj-svg text.qmj-teste-t, .qmj-svg text.qmj-visor-t { font-size: 10px; font-weight: 700; }
 .qmj-alavanca, .qmj-botao, .qmj-fusivel, .qmj-passagem { fill: #374151; }
@@ -129,6 +131,9 @@ ul.qmj-fios li.qmj-fios-titulo { margin: 6px 0 2px; font-size: 11px; font-weight
 .qmj-svg.com-fio .qmj-pente { pointer-events: none; }
 .qmj-svg text.qmj-etiqueta { font-size: 9.5px; font-weight: 700; text-anchor: middle; fill: #1f2328; pointer-events: auto; cursor: pointer; }
 .qmj-fios-acesos { pointer-events: none; }
+.qmj-anilha rect { fill: #fff; stroke: #1f2328; }
+.qmj-svg .qmj-anilha text { font-size: 10px; font-weight: 700; text-anchor: middle; }
+.qmj-legenda { position: absolute; left: 8px; bottom: 8px; max-width: calc(100% - 420px); padding: 2px 8px; border: 1px solid #c9ced6; border-radius: 4px; background: rgba(255, 255, 255, 0.92); color: #1f2328; font-size: 11px; }
 .qmj-fio.aceso .qmj-fio-halo { stroke: #ffd43b; stroke-width: 9; }
 .qmj-fio.sel .qmj-fio-halo { stroke: #2563eb; }
 .qmj-fio-na-mao circle { stroke: #1f2328; pointer-events: none; }
@@ -137,6 +142,8 @@ ul.qmj-fios li.qmj-fios-titulo { margin: 6px 0 2px; font-size: 11px; font-weight
 
 .qmj-borne { cursor: crosshair; outline: none; }
 .qmj-borne-area { fill: transparent; }
+.qmj-borne.sem-uso .qmj-borne-ponto { stroke: #9aa1ab; stroke-dasharray: 2 2; }
+.qmj-svg .qmj-borne.sem-uso text.qmj-borne-nome { fill: #6b7280; font-style: italic; }
 .qmj-borne-ponto { fill: #fff; stroke-width: 2.4; }
 .qmj-borne:hover .qmj-borne-ponto, .qmj-borne:focus-visible .qmj-borne-ponto { fill: #ffd43b; }
 .qmj-svg text.qmj-borne-nome { font-size: 9px; font-weight: 600; text-anchor: middle; fill: #374151; paint-order: stroke; stroke: #fff; stroke-width: 2.5px; }

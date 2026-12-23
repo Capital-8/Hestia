@@ -35,6 +35,9 @@ export interface EsquemaVistaProps {
   onTodosOsFios: () => void;
 }
 
+/** Abaixo disto o desenho inteiro vira um borrão. */
+const ESCALA_DE_CABER_TUDO = 0.46;
+
 interface Visao { k: number; x: number; y: number }
 type Gesto =
   | { tipo: 'fundo'; px: number; py: number; ini: Visao }
@@ -73,7 +76,8 @@ export function EsquemaVista({
     const { w, h } = tamanho;
     if (w <= 0 || h <= 0) return;
     const inteiro = Math.min(w / esquema.largura, h / esquema.altura, 1.6);
-    const k = Math.max(inteiro, Math.min(w / esquema.largura, ESCALA_LEGIVEL));
+    // Cabe tudo quando a escala ainda se lê; num quadro grande demais, abre pela largura e rola.
+    const k = inteiro >= ESCALA_DE_CABER_TUDO ? inteiro : Math.max(inteiro, Math.min(w / esquema.largura, ESCALA_LEGIVEL));
     setVisao({ k, x: (w - esquema.largura * k) / 2, y: Math.max(8, (h - esquema.altura * k) / 2) });
     setManual(false);
   }, [tamanho, esquema.largura, esquema.altura]);
@@ -260,6 +264,7 @@ export function EsquemaVista({
           <CamadaBornes esquema={esquema} componente={componente} fioNaMao={fioNaMao} compatibilidade={compatibilidade} onBorne={apertarBorne} onEscolher={escolherFio} onSobre={setSobreFio} />
         </g>
       </svg>
+      {esquema.recolhido && <div className="qmj-legenda">{t('qmj_legenda_saidas')}</div>}
       <div className="qmj-zoom">
         <Botao variante="small" aria-label={t('qmj_mais_zoom')} title={t('qmj_mais_zoom')} onClick={() => zoomEm(1.25, tamanho.w / 2, tamanho.h / 2)}>+</Botao>
         <Botao variante="small" aria-label={t('qmj_menos_zoom')} title={t('qmj_menos_zoom')} onClick={() => zoomEm(0.8, tamanho.w / 2, tamanho.h / 2)}>−</Botao>

@@ -1,5 +1,6 @@
 import { memo, useMemo, type ReactElement } from 'react';
 import type { Component } from '@hestia/model';
+import { useT } from '../../editor/i18n.ts';
 import { corDoFio, temFaixaAmarela } from './cores.ts';
 import type { Esquema, FioEsquema, TerminalEsquema } from './esquemaTipos.ts';
 
@@ -39,6 +40,7 @@ function Fio({ fio, componente, esquema, onSobre, onEscolher }: PropsDoFio & {
   onSobre: (atualizar: (atual: string | null) => string | null) => void;
   onEscolher: (id: string) => void;
 }): ReactElement {
+  const decimal = useT().t('qmj_decimal');
   return (
     <g
       className="qmj-fio"
@@ -51,7 +53,7 @@ function Fio({ fio, componente, esquema, onSobre, onEscolher }: PropsDoFio & {
     >
       <Tracos fio={fio} componente={componente} />
       <path className="qmj-fio-toque" d={fio.d} />
-      <title>{`${esquema.terminais.get(fio.de)?.nome ?? fio.de} → ${esquema.terminais.get(fio.para)?.nome ?? fio.para} · ${fio.secaoMm2} mm²`}</title>
+      <title>{`${fio.numero !== undefined ? `${fio.numero} · ` : ''}${esquema.terminais.get(fio.de)?.nome ?? fio.de} → ${esquema.terminais.get(fio.para)?.nome ?? fio.para} · ${String(fio.secaoMm2).replace('.', decimal)} mm²`}</title>
     </g>
   );
 }
@@ -105,7 +107,24 @@ export function CamadaFios({ esquema, componente, acesos, selecionado, onSobre, 
       <g className="qmj-fios-acesos">
         {[...acesos].flatMap((id) => {
           const f = porId.get(id);
-          return f ? [<g key={id} className={`qmj-fio aceso${selecionado === id ? ' sel' : ''}`} data-aceso={id}><Tracos fio={f} componente={componente} /></g>] : [];
+          if (!f) return [];
+          // Com o fio em destaque, o número da anilha aparece nas duas pontas.
+          const pontas = f.numero !== undefined && !f.oculto ? [f.pontos[0]!, f.pontos[f.pontos.length - 1]!] : [];
+          return [
+            <g key={id} className={`qmj-fio aceso${selecionado === id ? ' sel' : ''}`} data-aceso={id}>
+              <Tracos fio={f} componente={componente} />
+              {acesos.size <= 6 && pontas.map((pt, i) => {
+                const prox = f.pontos[i === 0 ? 1 : f.pontos.length - 2]!;
+                const y = pt[1] + Math.sign(prox[1] - pt[1]) * 20;
+                return (
+                  <g key={i} className="qmj-anilha">
+                    <rect x={pt[0] - 10} y={y - 7} width="20" height="13" rx="3" />
+                    <text x={pt[0]} y={y + 3}>{f.numero}</text>
+                  </g>
+                );
+              })}
+            </g>,
+          ];
         })}
       </g>
     </>
@@ -116,7 +135,6 @@ function rotuloDoBorne(b: TerminalEsquema): string {
   if (b.categoria === 'circuito') return b.papel === 'neutro' ? 'N' : b.rotulo.replace(/^.*-T/, 'L');
   if (b.categoria === 'barramento') return b.id.slice(b.id.lastIndexOf('_t') + 2);
   if (b.categoria === 'barramento_entrada') return '▸';
-  if (b.categoria === 'terra_carcaca') return '⏚';
   return b.rotulo;
 }
 
@@ -144,7 +162,7 @@ export const CamadaBornes = memo(function CamadaBornes({ esquema, componente, fi
         return (
           <g
             key={b.id}
-            className={`qmj-borne qmj-papel-${b.papel}${b.ligado ? ' ligado' : ''}${estado ? ` estado-${estado}` : ''}`}
+            className={`qmj-borne qmj-papel-${b.papel}${b.ligado ? ' ligado' : ''}${b.semUso ? ' sem-uso' : ''}${estado ? ` estado-${estado}` : ''}`}
             data-ponto-id={b.id}
             role="button"
             tabIndex={0}

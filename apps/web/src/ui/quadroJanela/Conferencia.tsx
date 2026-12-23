@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 import type { ItemConferenciaQuadro } from '@hestia/model';
 import { useT, type Dict } from '../../editor/i18n.ts';
+import { decimais } from './numero.ts';
 
 /* Lista de pendências da montagem. Cada item leva ao ponto do quadro onde está o problema. */
 
@@ -14,7 +15,7 @@ interface Props {
 type Traduzir = ReturnType<typeof useT>['t'];
 
 /** Pendências que falam de um borne, não da peça inteira. */
-const NOMEIAM_O_BORNE: ReadonlySet<string> = new Set(['borne_com_fios_demais', 'pontes', 'neutro_misturado']);
+const NOMEIAM_O_BORNE: ReadonlySet<string> = new Set(['borne_com_fios_demais', 'soma_no_borne', 'pontes', 'neutro_misturado']);
 
 export function textoDaPendencia(t: Traduzir, item: ItemConferenciaQuadro, nomes: ReadonlyMap<string, string>): string {
   if (item.mensagem) return item.mensagem.replace(/"([^"]+)"/g, (tudo, id: string) => (nomes.has(id) ? `"${nomes.get(id)!}"` : tudo));
@@ -24,6 +25,7 @@ export function textoDaPendencia(t: Traduzir, item: ItemConferenciaQuadro, nomes
   if (typeof dados.papeis === 'string') {
     dados.papeis = dados.papeis.split(',').map((p) => t(`qmj_papel_${p}` as keyof Dict)).join(', ');
   }
+  for (const [chave, v] of Object.entries(dados)) if (typeof v === 'number') dados[chave] = decimais(v, t);
   return t(`qmj_conf_${item.codigo}` as keyof Dict, dados);
 }
 

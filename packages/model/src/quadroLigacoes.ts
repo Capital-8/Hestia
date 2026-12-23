@@ -447,14 +447,17 @@ export function correnteDaConexaoQuadro(
  * Maior seção que o borne recebe, em mm² (valores típicos, conferir na peça usada). A ponta solta de um cabo não tem
  * limite.
  */
-export function secaoMaximaDoBorne(pt: Pick<PontoLigacaoQuadro, 'categoria' | 'funcaoBorne'>, m: Pick<ModuloQuadro, 'tipo' | 'corrente'> | undefined): number {
+export function secaoMaximaDoBorne(pt: Pick<PontoLigacaoQuadro, 'categoria' | 'funcaoBorne' | 'id' | 'papel'>, m: Pick<ModuloQuadro, 'tipo' | 'corrente'> | undefined): number {
   if (pt.categoria === 'circuito' || pt.categoria === 'entrada_geral') return Infinity;
   if (pt.categoria === 'terra_carcaca' || pt.categoria === 'barramento_entrada') return 50;
-  if (pt.categoria === 'barramento') return 25;
+  // Barra de distribuição de fase é feita para cabo grosso; nas de neutro e terra, só os dois primeiros parafusos.
+  if (pt.categoria === 'barramento') return pt.papel === 'fase' || /_t[12]$/.test(pt.id) ? 50 : 25;
   if (!m || ((pt.funcaoBorne === 'neutro' || pt.funcaoBorne === 'terra') && m.tipo !== 'DPS')) return Infinity;
   if (m.tipo === 'CAIXA_MOLDADA') return 95;
   if (m.tipo === 'DPS') return 35;
-  return m.corrente >= 80 ? 50 : 25;
+  if (m.corrente >= 80) return 50;
+  // Geral e diferencial de 40 A para cima têm borne maior que o do disjuntor de circuito (típico, conferir na peça).
+  return m.corrente >= 40 && (m.tipo === 'GERAL' || m.tipo === 'SECCIONADOR' || m.tipo === 'DR2P' || m.tipo === 'DR4P') ? 35 : 25;
 }
 
 /** Regras de validação da fiação interna, com mensagens claras. */

@@ -19,6 +19,7 @@ import {
   type Project,
 } from '@hestia/model';
 import type { Dict, useT } from '../../editor/i18n.ts';
+import { decimais } from './numero.ts';
 
 /*
  * Documentos do quadro montado: etiquetas da porta em tamanho real, diagrama unifilar, lista de material e a conferência
@@ -197,7 +198,7 @@ export function svgDoDiagrama(p: Project, c: Component, t: Traduzir, dimensionam
 
   const meio = largura / 2;
   let corpo = `<text x="16" y="22" font-size="14" font-weight="700">${escapar(`${t('qmj_diagrama')} ${nomeDoQuadro(p, c)}`)}</text>`;
-  corpo += `<text x="${meio}" y="44" font-size="11" text-anchor="middle">${escapar(`${t('qmj_chegada_titulo')} · ${chegada.fases}F+N+T · ${chegada.secaoFaseMm2} mm² · ${chegada.tensaoFaseNeutro === 220 ? '220/380 V' : '127/220 V'}`)}</text>`;
+  corpo += `<text x="${meio}" y="44" font-size="11" text-anchor="middle">${escapar(`${t('qmj_chegada_titulo')} · ${chegada.fases}F+N+T · ${decimais(chegada.secaoFaseMm2, t)} mm² · ${chegada.tensaoFaseNeutro === 220 ? '220/380 V' : '127/220 V'}`)}</text>`;
   corpo += linha(meio, 52, meio, 80);
   if (geral) corpo += caixa(meio, 80, [t('qmj_peca_geral'), disjuntor(geral)]) + linha(meio, 120, meio, yBarra);
   else corpo += linha(meio, 80, meio, yBarra);
@@ -239,7 +240,7 @@ export function svgDoDiagrama(p: Project, c: Component, t: Traduzir, dimensionam
       quebrarTexto(circuito?.nome ?? m.rotulo?.trim() ?? t('qmj_reserva'), 108, 11, 3).forEach((l, i) => {
         corpo += `<text x="${xi}" y="${372 + i * 13}" font-size="11" text-anchor="middle">${escapar(l)}</text>`;
       });
-      if (secao) corpo += `<text x="${xi}" y="416" font-size="11" text-anchor="middle">${secao} mm²</text>`;
+      if (secao) corpo += `<text x="${xi}" y="416" font-size="11" text-anchor="middle">${decimais(secao, t)} mm²</text>`;
       if (circuito) corpo += `<text x="${xi}" y="430" font-size="10" fill="#555" text-anchor="middle">${circuito.tensao} V</text>`;
     });
     x = x1 + COLUNA;
@@ -301,7 +302,7 @@ export function listaDeMaterial(p: Project, c: Component, t: Traduzir): ItemDeMa
   for (const [chave, { metros, n }] of [...condutores].sort((a, b) => Number(a[0].split('|')[0]) - Number(b[0].split('|')[0]))) {
     const [secao, funcao] = chave.split('|') as [string, string];
     const papel = funcao === 'neutro' || funcao === 'terra' ? t(`qmj_papel_${funcao}` as keyof Dict) : `${t('qmj_papel_fase')} ${nomeDaFase(funcao.replace('fase', ''))}`;
-    out.push({ descricao: `${t('qmj_condutor')} ${secao} mm² · ${papel}`, quantidade: t('qmj_pedacos', { m: Math.ceil(metros * 2) / 2, n }) });
+    out.push({ descricao: `${t('qmj_condutor')} ${decimais(secao, t)} mm² · ${papel}`, quantidade: t(n === 1 ? 'qmj_pedaco_um' : 'qmj_pedacos', { m: decimais(Math.ceil(metros * 2) / 2, t), n }) });
   }
   return out;
 }

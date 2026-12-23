@@ -100,6 +100,7 @@ function Montagem({ componente, onFechar, etapaInicial }: { componente: Componen
 
   const dimensionamento = useMemo(() => dimensionamentoDoQuadro(projeto), [projeto]);
   const [todosOsFios, setTodosOsFios] = useState(false);
+  const [amplo3d, setAmplo3d] = useState(false);
   const esquema = useMemo(() => nomearTerminais(montarEsquema(projeto, componente, { todosOsFios }), projeto, componente, t), [projeto, componente, t, todosOsFios]);
   const pontos = useMemo(() => new Map(pontosDeConexaoDoQuadro(projeto, componente).map((x) => [x.id, x])), [projeto, componente]);
   const capacidade = useMemo(() => contextoDeCapacidade(projeto, componente, [...pontos.values()]), [projeto, componente, pontos]);
@@ -306,7 +307,7 @@ function Montagem({ componente, onFechar, etapaInicial }: { componente: Componen
           onPeca={(id) => colocou(colocarPeca(store, qid, id))}
           onAlimentar={() => ligar(true)}
         />
-        <div className={`qmj-centro${em3d ? ' com-3d' : ''}`}>
+        <div className={`qmj-centro${em3d ? ' com-3d' : ''}${em3d && amplo3d ? ' amplo-3d' : ''}`}>
           {tela !== 'montagem' ? (
             <DocumentosQuadro tipo={tela} projeto={projeto} componente={componente} dimensionamento={dimensionamento} onVoltar={() => setTela('montagem')} />
           ) : (
@@ -332,7 +333,7 @@ function Montagem({ componente, onFechar, etapaInicial }: { componente: Componen
           )}
           {em3d && (
             <Suspense fallback={<div className="qmj-3d" />}>
-              <Vista3dQuadro projeto={projeto} componente={componente} />
+              <Vista3dQuadro projeto={projeto} componente={componente} amplo={amplo3d} onAmplo={() => setAmplo3d((v) => !v)} />
             </Suspense>
           )}
         </div>

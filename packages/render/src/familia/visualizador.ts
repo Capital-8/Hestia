@@ -52,7 +52,7 @@ export interface CortePlano {
   posicao: number;
 }
 
-import { aplicarSelecaoNasVisuais, assinaturaGeometriaPecas, criarMateriaisPeca, malhaDaPeca, materiaisDaPeca, montarFitasPeca, montarMarcadoresPeca, previewFaceDaPeca, aplicarOpacidadeNasPecas, planosDeCorte, posicionarVista, resolverAparenciaPeca, visivelComOcultas, type PecaNaCena } from './visualizadorPecas.ts';
+import { aplicarSelecaoNasVisuais, assinaturaGeometriaPecas, criarMateriaisPeca, malhaDaPeca, materiaisDaPeca, montarFitasPeca, montarMarcadoresPeca, previewFaceDaPeca, aplicarOpacidadeNasPecas, planosDeCorte, posicionarVista, posicionarVistaAjustada, resolverAparenciaPeca, visivelComOcultas, type PecaNaCena } from './visualizadorPecas.ts';
 import type { FitaVisual } from './fitasVisual.ts';
 import { pecaSobRaycaster, prepararRaycasterCanvas, tratarPointerMoveVisualizador, tratarPointerUpVisualizador } from './visualizadorPonteiro.ts';
 
@@ -127,6 +127,7 @@ export class VisualizadorFamilia {
   private inicioToque: { x: number; y: number } | null = null;
   private quadro: number | null = null;
   private enquadrou = false;
+  private ajustada: 'iso' | 'frente' | null = null;
   /** Enquadrou só com as peças (corpos ainda não tinham malha): reenquadra uma vez quando os corpos chegam. */
   private enquadrouSemCorpos = false;
   private destruido = false;
@@ -746,7 +747,22 @@ export class VisualizadorFamilia {
   /** Vistas rápidas: 'iso' (3/4 frontal), 'frente', 'lateral', 'planta'. Enquadra a esfera das peças. */
   vista(nome: 'iso' | 'frente' | 'lateral' | 'planta'): void {
     if (this.destruido) return;
+    if (this.ajustada !== null) {
+      this.vistaAjustada(this.ajustada);
+      return;
+    }
     const centro = posicionarVista(this.cameraVista, this.esfera, nome);
+    this.controles.target.copy(centro);
+    this.controles.update();
+    this.agendarDesenho();
+  }
+
+  /** Como `vista`, mas com a caixa das peças enchendo a tela. */
+  vistaAjustada(nome: 'iso' | 'frente'): void {
+    if (this.destruido) return;
+    this.ajustada = nome;
+    const centro = posicionarVistaAjustada(this.cameraVista, this.pecas, nome);
+    if (!centro) return;
     this.controles.target.copy(centro);
     this.controles.update();
     this.agendarDesenho();

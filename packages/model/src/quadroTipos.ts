@@ -141,6 +141,8 @@ export interface LigacaoInternaQuadro {
    * mesmo id são a mesma peça; a alimentação dela é um fio comum num dos dentes.
    */
   pente?: string;
+  /** Fio posto pelo "ligar o que falta": só este o programa pode passar para uma barra quando a fonte enche. */
+  automatico?: boolean;
 }
 
 /** Cores configuráveis dos condutores por função (chaves do catálogo de cores do quadro). */

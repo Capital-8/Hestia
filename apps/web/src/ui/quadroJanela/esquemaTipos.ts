@@ -23,6 +23,8 @@ export interface TerminalEsquema {
   moduloId?: string;
   barramentoId?: string;
   circuitoId?: string;
+  /** Polo de fase que não chega ao quadro. */
+  semUso?: boolean;
   /** Tem pelo menos um fio. */
   ligado?: boolean;
   /** Com o fio da saída recolhido: onde a outra ponta está ("N12", "T7") e qual ligação é. */
@@ -65,6 +67,8 @@ export interface FioEsquema {
   tipo: PapelFio;
   funcao: string;
   secaoMm2: number;
+  /** Número da anilha (o mesmo da lista de fios); dente de pente não tem. */
+  numero?: number;
   d: string;
   pontos: ReadonlyArray<readonly [number, number]>;
   /** Não desenhado na camada de base: é dente de pente ou fio de saída recolhido. Aparece ao ser destacado. */
@@ -89,5 +93,5 @@ export interface Esquema {
   fiosForaDaVista: string[];
 }
 
-export const LARGURA_POSICAO = 46;
-export const ALTURA_MODULO = 116;
+export const LARGURA_POSICAO = 52;
+export const ALTURA_MODULO = 146;

@@ -8,7 +8,8 @@ import { configuracaoDeMontagem, validarMontagemQuadro, ocupacaoDosModulos, dime
 import { tabelasDoProjeto } from './tabelasDimensionamentoPadrao.ts';
 import { necessidadesDoQuadro } from './quadroMontarLigacao.ts';
 import { drDoModuloQuadro } from './quadroMontarPente.ts';
-import { capacidadeDoBorne, condutoresNoBorne, contextoDeCapacidade } from './quadroMontarCapacidade.ts';
+import { capacidadeDoBorne, condutoresNoBorne, contextoDeCapacidade, secaoSomadaNoBorne } from './quadroMontarCapacidade.ts';
+import { pontosAlimentados } from './quadroMontarAlimentacao.ts';
 import { ehEloDePente, problemasDosPentes } from './quadroMontarPente.ts';
 import { problemasDeProtecao } from './quadroMontarProtecao.ts';
 import { correnteDaConexaoQuadro, pontosDeConexaoDoQuadro, secaoMaximaDoBorne, secaoSugeridaPorCorrenteA } from './quadroLigacoes.ts';
@@ -139,6 +140,22 @@ export function conferirQuadro(p: Project, c: Component, dimensionamento: Dimens
       if (derivacoes === 0 && m) out.push({ codigo: 'pontes', severidade: 'aviso', ...onde, dados: { nome: nomeDe(m), tipo: m.tipo } });
     }
   }
+  for (const pt of pontos) {
+    const soma = secaoSomadaNoBorne(pt, ligacoes);
+    const max = secaoMaximaDoBorne(pt, porModulo.get(pt.moduloId ?? ''));
+    if (soma > max) out.push({ codigo: 'soma_no_borne', severidade: 'erro', pontoId: pt.id, ...(pt.moduloId !== undefined ? { moduloId: pt.moduloId } : {}), dados: { soma, max } });
+  }
+  // Protetor contra surto que continua energizado com o geral desligado: sem proteção própria e sem como isolar.
+  const dps = modulos.filter((m) => m.tipo === 'DPS');
+  if (geral && dps.length > 0) {
+    const semGeral = pontosAlimentados(pontos, chegada.fases, ligacoes, new Set([geral.id]));
+    const antes = pontos.find((x) => x.categoria === 'modulo_entrada' && x.papel === 'fase' && dps.some((m) => m.id === x.moduloId) && semGeral.has(x.id));
+    if (antes) out.push({ codigo: 'dps_antes_do_geral', severidade: 'aviso', pontoId: antes.id, moduloId: antes.moduloId! });
+  }
+  for (const m of dps) if (!m.poloNeutro) out.push({ codigo: 'dps_sem_neutro', severidade: 'aviso', moduloId: m.id });
+  // Área molhada ou externa costuma pedir diferencial: sem o dado do ambiente, vale o nome do circuito.
+  const molhados = circuitos.filter((x) => !x.tipo.startsWith('tomadas') && !protegidoPorDr.has(x.id) && /extern|jardim|piscina|banh|lavanderia|varanda/i.test(x.nome));
+  if (molhados.length > 0) out.push({ codigo: 'molhado_sem_dr', severidade: 'aviso', circuitoId: molhados[0]!.id, dados: { nomes: molhados.map((x) => x.nome).join(', ') } });
   for (const x of problemasDosPentes(p, c, porPonto, chegada.fases)) out.push({ codigo: `pente_${x.motivo}`, severidade: 'erro', moduloId: x.moduloId, dados: { nome: nomeDe(porModulo.get(x.moduloId)!), tipo: porModulo.get(x.moduloId)!.tipo } });
   for (const x of problemasDeProtecao(c, pontos, chegada.fases)) {
     const m = porModulo.get(x.moduloId ?? '');
@@ -150,8 +167,9 @@ export function conferirQuadro(p: Project, c: Component, dimensionamento: Dimens
     const d = porPonto.get(l.destino);
     if (!o || !d || ehEloDePente(l)) return [];
     const pecas = [o, d].map((pt) => (pt.moduloId === undefined ? undefined : porModulo.get(pt.moduloId)));
-    if (pecas.some((m) => m?.tipo === 'DPS')) return [];
-    const pede = secaoSugeridaPorCorrenteA(correnteDaConexaoQuadro(o, d, porModulo, 0));
+    // O fio do protetor contra surto não segue a corrente do disjuntor, mas tem de caber no borne como os outros.
+    const pelaCorrente = pecas.some((m) => m?.tipo === 'DPS') ? 0 : secaoSugeridaPorCorrenteA(correnteDaConexaoQuadro(o, d, porModulo, 0));
+    const pede = Math.max(l.secaoMm2, pelaCorrente);
     const max = Math.min(secaoMaximaDoBorne(o, pecas[0]), secaoMaximaDoBorne(d, pecas[1]));
     return pede > max ? [{ id: l.id, pede, max }] : [];
   });

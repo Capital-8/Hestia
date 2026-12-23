@@ -2,9 +2,9 @@ import type { Component, Id, Project } from './types.ts';
 import type { ModuloQuadro } from './quadroModulos.ts';
 import type { BarramentoQuadro, LigacaoInternaQuadro } from './quadroTipos.ts';
 import { barramentosDoQuadro } from './quadroBarramentos.ts';
-import { ligarAutomaticamenteQuadro, pontosDeConexaoDoQuadro, secaoSugeridaPorCorrenteA, type PontoLigacaoQuadro } from './quadroLigacoes.ts';
+import { ligarAutomaticamenteQuadro, pontosDeConexaoDoQuadro, secaoMaximaDoBorne, secaoSugeridaPorCorrenteA, type PontoLigacaoQuadro } from './quadroLigacoes.ts';
 import { chegadaDoQuadro, PONTOS_FASE_CHEGADA } from './quadroChegada.ts';
-import { capacidadeDoBorne, condutoresNoBorne, contextoDeCapacidade } from './quadroMontarCapacidade.ts';
+import { capacidadeDoBorne, condutoresNoBorne, contextoDeCapacidade, SECAO_DO_PROTETOR, secaoSomadaNoBorne } from './quadroMontarCapacidade.ts';
 import { pontosAlimentados } from './quadroMontarAlimentacao.ts';
 import { necessidadesDoQuadro } from './quadroMontarLigacao.ts';
 import { drDoModuloQuadro, ehDiferencial, ehEloDePente, fasesPorPosicao } from './quadroMontarPente.ts';
@@ -18,8 +18,9 @@ import { drDoModuloQuadro, ehDiferencial, ehEloDePente, fasesPorPosicao } from '
 type ProjetoQuadro = Pick<Project, 'componentFamilies' | 'circuitosEletricos'>;
 type FuncaoDeFase = 'faseR' | 'faseS' | 'faseT';
 
-/** Maior seção que o parafuso de uma barra recebe: quem pede mais é ligado direto na fonte. */
-const SECAO_MAXIMA_DO_PARAFUSO = 25;
+/** Maior seção do dente de um barramento pente e do fio que o alimenta. */
+const SECAO_MAXIMA_DO_PENTE = 25;
+
 const FASES: readonly FuncaoDeFase[] = ['faseR', 'faseS', 'faseT'];
 const TERMINAL_DE_BARRA = /^bus_(.+)_t(\d+)$/;
 
@@ -40,6 +41,8 @@ export interface ResultadoLigarFaltantes {
   modulos: ModuloQuadro[];
   /** Barras de distribuição que precisam existir (ou crescer) antes de terminar. */
   barrasPedidas: BarraPedida[];
+  /** Fios automáticos que saíram da fonte para dar lugar à barra (o destino de cada um é alimentado por ela). */
+  removidas: string[];
 }
 
 /** Barras de fase depois do geral (sem DR) ou depois de um DR. */
@@ -59,6 +62,7 @@ export function ligarOQueFaltaQuadro(p: ProjetoQuadro, original: Component): Res
   const feitas = [...atuais];
   const novas: LigacaoInternaQuadro[] = [];
   const barrasPedidas: BarraPedida[] = [];
+  const removidas: string[] = [];
   const ids = new Set(atuais.map((l) => l.id));
   const usados = new Set<string>();
   const pares = new Set<string>();
@@ -72,7 +76,7 @@ export function ligarOQueFaltaQuadro(p: ProjetoQuadro, original: Component): Res
   const acrescentar = (modelo: Omit<LigacaoInternaQuadro, 'id' | 'origem' | 'destino'>, origem: string, destino: string): boolean => {
     if (pares.has(par(origem, destino))) return false;
     while (ids.has(`l${n}`)) n += 1;
-    const nova = { ...modelo, id: `l${n}`, origem, destino };
+    const nova = { ...modelo, id: `l${n}`, origem, destino, automatico: true };
     ids.add(nova.id);
     pares.add(par(origem, destino));
     usados.add(origem);
@@ -81,9 +85,13 @@ export function ligarOQueFaltaQuadro(p: ProjetoQuadro, original: Component): Res
     novas.push(nova);
     return true;
   };
-  const cabe = (id: string, outro: string): boolean => {
+  const moduloDe = (pt: PontoLigacaoQuadro): ModuloQuadro | undefined => modulos.find((m) => m.id === pt.moduloId);
+  /** O borne recebe mais este condutor: pela quantidade e pela soma das seções no mesmo aperto. */
+  const cabe = (id: string, outro: string, secaoMm2: number): boolean => {
     const pt = porId.get(id);
-    return !pt || condutoresNoBorne(ctx, pt, [...feitas, { origem: id, destino: outro }]) <= capacidadeDoBorne(ctx, pt);
+    if (!pt) return true;
+    const com = [...feitas, { origem: id, destino: outro, secaoMm2 }];
+    return condutoresNoBorne(ctx, pt, com) <= capacidadeDoBorne(ctx, pt) && secaoSomadaNoBorne(pt, com) <= secaoMaximaDoBorne(pt, moduloDe(pt));
   };
   const barras = new Map(barramentosDoQuadro(c).map((b) => [b.id, b]));
   /** Barras que fazem o mesmo papel (mesma função e mesmo DR): são um barramento só, unido por ponte. */
@@ -92,14 +100,15 @@ export function ligarOQueFaltaQuadro(p: ProjetoQuadro, original: Component): Res
     return b ? [b, ...[...barras.values()].filter((x) => x.id !== b.id && x.funcao === b.funcao && x.origemDrId === b.origemDrId)] : [];
   };
   /** Terminal livre mais próximo do sugerido, na mesma barra; sem vaga nela, numa barra do mesmo papel. */
-  const terminalLivre = (id: string): string => {
+  const terminalLivre = (id: string, secaoMm2: number): string => {
     const m = TERMINAL_DE_BARRA.exec(id);
-    if (!m || !usados.has(id)) return id;
+    const serve = (t: string): boolean => { const pt = porId.get(t); return !pt || secaoMm2 <= secaoMaximaDoBorne(pt, undefined); };
+    if (!m || (!usados.has(id) && serve(id))) return id;
     const quer = Number(m[2]);
     for (const barra of irmas(m[1]!)) {
       for (let d = 0; d < barra.terminais + quer; d += 1) {
         for (const t of [quer + d, quer - d]) {
-          if (t >= 1 && t <= barra.terminais && !usados.has(`bus_${barra.id}_t${t}`)) return `bus_${barra.id}_t${t}`;
+          if (t >= 1 && t <= barra.terminais && !usados.has(`bus_${barra.id}_t${t}`) && serve(`bus_${barra.id}_t${t}`)) return `bus_${barra.id}_t${t}`;
         }
       }
     }
@@ -115,16 +124,15 @@ export function ligarOQueFaltaQuadro(p: ProjetoQuadro, original: Component): Res
   const sugeridas = ligarAutomaticamenteQuadro(p, c).ligacoes.filter((l) => porId.has(l.origem) && porId.has(l.destino) && (l.tipo !== 'fase'
     || porId.get(l.destino)!.categoria === 'circuito'
     || (porId.get(l.origem)!.categoria === 'entrada_geral' && geral !== undefined && porId.get(l.destino)!.moduloId === geral.id)));
-  neutroDeDiferencialGrande(modulos, sugeridas, usados);
   const ehDeBarra = (l: LigacaoInternaQuadro): boolean => l.destino.startsWith('bus_') && l.destino.endsWith('_entrada');
   const emOrdem = [...sugeridas.filter(ehDeBarra), ...sugeridas.filter((l) => !ehDeBarra(l))];
   const semFio = new Set(pedidos.filter((x) => !x.atendida && !x.ligada).map((x) => x.pontoId));
   const ligar = (s: LigacaoInternaQuadro): void => {
     const atende = semFio.has(s.origem) ? s.origem : semFio.has(s.destino) ? s.destino : null;
     if (atende === null || semFase.has(s.origem) || semFase.has(s.destino)) return;
-    const destino = s.destino === atende ? s.destino : terminalLivre(s.destino);
-    const origem = s.origem === atende ? s.origem : terminalLivre(s.origem);
-    if (!cabe(origem, destino) || !cabe(destino, origem) || !acrescentar(s, origem, destino)) return;
+    const destino = s.destino === atende ? s.destino : terminalLivre(s.destino, s.secaoMm2);
+    const origem = s.origem === atende ? s.origem : terminalLivre(s.origem, s.secaoMm2);
+    if (!cabe(origem, destino, s.secaoMm2) || !cabe(destino, origem, s.secaoMm2) || !acrescentar(s, origem, destino)) return;
     semFio.delete(origem);
     semFio.delete(destino);
   };
@@ -157,7 +165,7 @@ export function ligarOQueFaltaQuadro(p: ProjetoQuadro, original: Component): Res
     while (idsDePente.has(`p${k}`)) k += 1;
     const id = `p${k}`;
     const todos = trecho.flatMap(entradasDeFase).filter((x) => !semFase.has(x.id));
-    const secaoMm2 = Math.min(SECAO_MAXIMA_DO_PARAFUSO, secaoSugeridaPorCorrenteA(correnteDaFonte(trecho[0]!)));
+    const secaoMm2 = Math.min(SECAO_MAXIMA_DO_PENTE, secaoSugeridaPorCorrenteA(correnteDaFonte(trecho[0]!)));
     for (const funcao of FASES) {
       const [primeiro, ...demais] = todos.filter((x) => x.funcao === funcao).sort((a, b) => a.posicao[2] - b.posicao[2] || a.posicao[0] - b.posicao[0]);
       for (const outro of demais) if (acrescentar({ tipo: 'fase', secaoMm2, pente: id }, primeiro!.id, outro.id)) idsDePente.add(id);
@@ -178,21 +186,23 @@ export function ligarOQueFaltaQuadro(p: ProjetoQuadro, original: Component): Res
   // Distribuição das fases: primeiro o que sai do geral (alimenta os DR), depois o que sai de cada DR.
   const fontes: Array<ModuloQuadro | undefined> = [geral, ...modulos.filter((m) => ehDiferencial(m.tipo))];
   const fonteDe = (m: ModuloQuadro): ModuloQuadro | undefined => (ehDiferencial(m.tipo) || m.tipo === 'DPS' ? geral : drDoModuloQuadro(modulos, m) ?? geral);
-  const moduloDe = (pt: PontoLigacaoQuadro): ModuloQuadro | undefined => modulos.find((m) => m.id === pt.moduloId);
   /** Borne de peça grande, que aguenta passar adiante a corrente dos vizinhos. */
   const repassa = (pt: PontoLigacaoQuadro): boolean => {
     const m = moduloDe(pt);
     return m !== undefined && (m.id === geral?.id || ehDiferencial(m.tipo));
   };
   /** Liga todos os destinos sem barra. Se algum não couber, não liga nenhum. */
-  const emCadeia = (saida: PontoLigacaoQuadro, destinos: readonly PontoLigacaoQuadro[], entradas: readonly PontoLigacaoQuadro[], modelo: (m: ModuloQuadro | undefined) => Omit<LigacaoInternaQuadro, 'id' | 'origem' | 'destino'>): boolean => {
+  const emCadeia = (saida: PontoLigacaoQuadro, destinos: readonly PontoLigacaoQuadro[], entradas: readonly PontoLigacaoQuadro[], modelo: (x: PontoLigacaoQuadro | undefined) => Omit<LigacaoInternaQuadro, 'id' | 'origem' | 'destino'>): boolean => {
     const antes = { feitas: feitas.length, novas: novas.length };
-    const ordem = [...destinos].sort((a, b) => Number(repassa(b)) - Number(repassa(a)) || Number(moduloDe(a)?.tipo === 'DPS') - Number(moduloDe(b)?.tipo === 'DPS'));
+    // Primeiro os diferenciais, depois o protetor (fio curto, direto da fonte), por fim os disjuntores.
+    const vez = (x: PontoLigacaoQuadro): number => (repassa(x) ? 0 : moduloDe(x)?.tipo === 'DPS' ? 1 : 2);
+    const ordem = [...destinos].sort((a, b) => vez(a) - vez(b));
     const alimentados = pontosAlimentados(pontos, fases, feitas);
     const origens = [saida, ...entradas.filter((x) => repassa(x) && alimentados.has(x.id))];
     for (const x of ordem) {
-      const origem = origens.find((o) => o.id !== x.id && cabe(o.id, x.id) && cabe(x.id, o.id));
-      if (origem && acrescentar(modelo(moduloDe(x)), origem.id, x.id)) {
+      const fio = modelo(x);
+      const origem = origens.find((o) => o.id !== x.id && cabe(o.id, x.id, fio.secaoMm2) && cabe(x.id, o.id, fio.secaoMm2));
+      if (origem && acrescentar(fio, origem.id, x.id)) {
         if (repassa(x)) origens.push(x);
         continue;
       }
@@ -228,24 +238,18 @@ export function ligarOQueFaltaQuadro(p: ProjetoQuadro, original: Component): Res
       const origemDrId = fonte && ehDiferencial(fonte.tipo) ? fonte.id : undefined;
       const daFase = barrasDeDistribuicao(c, funcao, origemDrId);
       const ehDps = (x: PontoLigacaoQuadro): boolean => moduloDe(x)?.tipo === 'DPS';
-      const naFonte = feitas.filter((l) => !ehEloDePente(l) && (l.origem === saida.id || l.destino === saida.id)).length;
-      const modelo = (m: ModuloQuadro | undefined): Omit<LigacaoInternaQuadro, 'id' | 'origem' | 'destino'> => ({
-        tipo: 'fase', secaoMm2: secaoSugeridaPorCorrenteA(fonte?.corrente ?? m?.corrente ?? 16),
-      });
-      const direto = (x: PontoLigacaoQuadro): void => {
-        if (cabe(saida.id, x.id) && cabe(x.id, saida.id)) acrescentar(modelo(moduloDe(x)), saida.id, x.id);
+      /** Seção pela proteção acima, sem passar do que o borne de destino recebe; sem destino, é a entrada da barra. */
+      const modelo = (x: PontoLigacaoQuadro | undefined): Omit<LigacaoInternaQuadro, 'id' | 'origem' | 'destino'> => {
+        const m = x && moduloDe(x);
+        const pela = secaoSugeridaPorCorrenteA(fonte?.corrente ?? m?.corrente ?? 16);
+        const teto = !x ? pela : m?.tipo === 'DPS' ? SECAO_DO_PROTETOR : secaoMaximaDoBorne(x, m);
+        return { tipo: 'fase', secaoMm2: Math.min(pela, teto) };
       };
-      // Sem barra, se couber: até dois condutores saem da fonte, e o que sobra deriva de um borne grande (o do geral
-      // ou o de um DR) que já recebe a mesma fase. Borne de disjuntor pequeno nunca repassa corrente.
+      // Sem barra, se couber: até dois condutores saem da fonte (somando o que o borne recebe), e o que sobra deriva de
+      // um borne grande (o do geral ou o de um DR) que já recebe a mesma fase. Disjuntor pequeno nunca repassa corrente.
       if (daFase.length === 0) {
         const tentativa = emCadeia(saida, destinos, entradas, modelo);
         if (tentativa) continue;
-      }
-      // O que pede um cabo maior que o parafuso da barra sai direto da fonte, e a barra deriva do borne dele.
-      const grande = destinos.find((x) => !ehDps(x) && secaoSugeridaPorCorrenteA(moduloDe(x)?.corrente ?? 0) > SECAO_MAXIMA_DO_PARAFUSO);
-      if (grande && naFonte === 0) {
-        direto(grande);
-        destinos = destinos.filter((x) => x !== grande);
       }
       if (destinos.length === 0) continue;
       const vagasDe = (b: BarramentoQuadro): string[] => Array.from({ length: b.terminais }, (_, i) => `bus_${b.id}_t${i + 1}`).filter((id) => !usados.has(id));
@@ -253,7 +257,7 @@ export function ligarOQueFaltaQuadro(p: ProjetoQuadro, original: Component): Res
       const semEntrada = daFase.filter((b) => !usados.has(`bus_${b.id}_entrada`)).length;
       if (livres < destinos.length + Math.max(0, semEntrada - 1)) {
         const ocupados = daFase.reduce((s, b) => s + b.terminais, 0) - livres;
-        barrasPedidas.push({ funcao, ...(origemDrId !== undefined ? { origemDrId } : {}), terminais: ocupados + destinos.length + daFase.length + 1 });
+        barrasPedidas.push({ funcao, ...(origemDrId !== undefined ? { origemDrId } : {}), terminais: ocupados + destinos.length + daFase.length + 2 });
         if (daFase.length === 0) continue;
       }
       // Barras da mesma fase são uma só: a primeira vem da fonte e cada outra, de um parafuso da anterior.
@@ -262,13 +266,29 @@ export function ligarOQueFaltaQuadro(p: ProjetoQuadro, original: Component): Res
         alimentados = pontosAlimentados(pontos, fases, feitas);
         if (alimentados.has(entrada)) return;
         const fontes = i > 0 ? vagasDe(daFase[i - 1]!).map((id) => porId.get(id)!) : [saida, ...entradas.filter((x) => alimentados.has(x.id) && !ehDps(x))];
-        const origem = fontes.find((x) => cabe(x.id, entrada) && (i === 0 || alimentados.has(x.id)));
-        if (origem) acrescentar(modelo(undefined), origem.id, entrada);
+        const fio = modelo(undefined);
+        const origem = fontes.find((x) => cabe(x.id, entrada, fio.secaoMm2) && (i === 0 || alimentados.has(x.id)));
+        if (origem) { acrescentar(fio, origem.id, entrada); return; }
+        if (i > 0) return;
+        // A fonte encheu com fios que o próprio programa pôs: um deles passa a sair da barra, e a barra toma o lugar.
+        for (const velho of feitas.filter((l) => l.automatico && !l.pente && l.origem === saida.id && porId.get(l.destino)?.categoria === 'modulo_entrada')) {
+          const antes = feitas.indexOf(velho);
+          feitas.splice(antes, 1);
+          if (!cabe(saida.id, entrada, fio.secaoMm2)) { feitas.splice(antes, 0, velho); continue; }
+          pares.delete(par(velho.origem, velho.destino));
+          usados.delete(velho.destino);
+          if (novas.includes(velho)) novas.splice(novas.indexOf(velho), 1);
+          else removidas.push(velho.id);
+          destinos.push(porId.get(velho.destino)!);
+          acrescentar(fio, saida.id, entrada);
+          return;
+        }
       });
       const vagas = daFase.flatMap(vagasDe);
       for (const x of destinos) {
         const vaga = vagas.find((id) => !usados.has(id));
-        if (vaga !== undefined && cabe(x.id, vaga)) acrescentar(modelo(moduloDe(x)), vaga, x.id);
+        const fio = modelo(x);
+        if (vaga !== undefined && cabe(x.id, vaga, fio.secaoMm2)) acrescentar(fio, vaga, x.id);
       }
     }
   }
@@ -281,28 +301,13 @@ export function ligarOQueFaltaQuadro(p: ProjetoQuadro, original: Component): Res
     const soltos = new Set(semCaminho());
     for (const s of emOrdem) {
       if (!soltos.has(s.destino) || semFase.has(s.origem) || semFase.has(s.destino)) continue;
-      const origem = terminalLivre(s.origem);
-      if (!alimentados.has(origem) || !cabe(origem, s.destino) || !cabe(s.destino, origem) || !acrescentar(s, origem, s.destino)) continue;
+      const origem = terminalLivre(s.origem, s.secaoMm2);
+      if (!alimentados.has(origem) || !cabe(origem, s.destino, s.secaoMm2) || !cabe(s.destino, origem, s.secaoMm2) || !acrescentar(s, origem, s.destino)) continue;
       alimentados = pontosAlimentados(pontos, fases, feitas);
       mudou = true;
       break;
     }
   }
-  return { ligacoes: [...atuais, ...novas], novas, semSolucao: semCaminho(), modulos, barrasPedidas };
+  return { ligacoes: [...atuais.filter((l) => !removidas.includes(l.id)), ...novas], novas, semSolucao: semCaminho(), modulos, barrasPedidas, removidas };
 }
 
-/**
- * Diferencial cuja corrente pede um cabo maior que o parafuso da barra: o neutro da chegada vai primeiro nele, e a
- * barra geral de neutro deriva do mesmo borne.
- */
-function neutroDeDiferencialGrande(modulos: readonly ModuloQuadro[], sugeridas: LigacaoInternaQuadro[], usados: ReadonlySet<string>): void {
-  const dr = modulos.find((m) => ehDiferencial(m.tipo) && secaoSugeridaPorCorrenteA(m.corrente) > SECAO_MAXIMA_DO_PARAFUSO);
-  if (!dr) return;
-  const borne = `borne_neutro_${dr.id}`;
-  const daChegada = sugeridas.findIndex((l) => l.origem === 'entrada_geral_neutro' && l.destino.endsWith('_entrada') && l.destino.startsWith('bus_'));
-  const doDr = sugeridas.findIndex((l) => l.destino === borne && TERMINAL_DE_BARRA.test(l.origem));
-  if (daChegada < 0 || doDr < 0 || usados.has('entrada_geral_neutro') || usados.has(borne)) return;
-  const barra = sugeridas[daChegada]!.destino;
-  sugeridas[daChegada] = { ...sugeridas[daChegada]!, destino: borne };
-  sugeridas[doDr] = { ...sugeridas[doDr]!, origem: borne, destino: barra };
-}

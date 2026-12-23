@@ -14,11 +14,16 @@ import { useMateriaisFamilia } from '../familia/familiaMateriais3d.ts';
 
 const ehDaPorta = (id: string): boolean => /porta|visor|dobradica|fecho|vazio/i.test(id);
 
-export default function Vista3dQuadro({ projeto, componente }: { projeto: Project; componente: Component }): ReactElement {
+export default function Vista3dQuadro({ projeto, componente, amplo, onAmplo }: { projeto: Project; componente: Component; amplo: boolean; onAmplo: () => void }): ReactElement {
   const { t } = useT();
   const materiais = useMateriaisFamilia();
   const caixaRef = useRef<HTMLDivElement>(null);
   const visualizadorRef = useRef<VisualizadorFamilia | null>(null);
+  const ultimaVista = useRef<'frente' | 'iso'>('frente');
+  const enquadrar = (nome: 'frente' | 'iso'): void => {
+    ultimaVista.current = nome;
+    visualizadorRef.current?.vistaAjustada(nome);
+  };
   const [indisponivel, setIndisponivel] = useState(false);
   const adiado = useDeferredValue(componente);
   const resolvido = useMemo(
@@ -42,7 +47,10 @@ export default function Vista3dQuadro({ projeto, componente }: { projeto: Projec
     caixa.append(canvas);
     v.redimensionar(caixa.clientWidth || 1, caixa.clientHeight || 1);
     visualizadorRef.current = v;
-    const observador = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => v.redimensionar(caixa.clientWidth || 1, caixa.clientHeight || 1));
+    const observador = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
+      v.redimensionar(caixa.clientWidth || 1, caixa.clientHeight || 1);
+      v.vistaAjustada(ultimaVista.current);
+    });
     observador?.observe(caixa);
     const parar = texturas3d.aoMudar(() => v.atualizarAparencia());
     return () => {
@@ -66,7 +74,7 @@ export default function Vista3dQuadro({ projeto, componente }: { projeto: Projec
     v.definirCorpos(((resolvido.corpos ?? []) as CorpoResolvido[]).filter((x) => !ehDaPorta(x.id)));
     v.definirSubstituirPecasPorCorpos(familia?.corposSubstituemPecas3d === true);
     if (!enquadrado.current) {
-      v.vista('frente');
+      v.vistaAjustada('frente');
       enquadrado.current = true;
     }
   }, [resolvido, materiais, projeto, adiado.familyId]);
@@ -74,8 +82,9 @@ export default function Vista3dQuadro({ projeto, componente }: { projeto: Projec
   return (
     <div className="qmj-3d" data-vista-3d="quadro">
       <div className="qmj-3d-barra">
-        <Botao variante="small" onClick={() => visualizadorRef.current?.vista('frente')}>{t('qmj_vista_frente')}</Botao>
-        <Botao variante="small" onClick={() => visualizadorRef.current?.vista('iso')}>{t('qmj_vista_iso')}</Botao>
+        <Botao variante="small" onClick={() => enquadrar('frente')}>{t('qmj_vista_frente')}</Botao>
+        <Botao variante="small" onClick={() => enquadrar('iso')}>{t('qmj_vista_iso')}</Botao>
+        <Botao variante="small" aria-pressed={amplo} onClick={onAmplo}>{t(amplo ? 'qmj_3d_reduzir' : 'qmj_3d_ampliar')}</Botao>
       </div>
       {indisponivel && <Dica>{t('qmj_3d_indisponivel')}</Dica>}
       <div className="qmj-3d-caixa" ref={caixaRef} />

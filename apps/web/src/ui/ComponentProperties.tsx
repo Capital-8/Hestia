@@ -335,7 +335,8 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
               opcoes={[
                 ...(tipoComum.misto ? [{ valor: VALOR_MISTO, rotulo: tm('mov_variados'), desabilitada: true }] : []),
                 { valor: '', rotulo: t('mov_padrao_familia') },
-                ...familia.tipos.map((x) => ({ valor: x.id, rotulo: x.nome })),
+                // Projetos antigos guardam no nome do tipo do quadro uma contagem de posições que o tamanho escolhido substitui.
+                ...familia.tipos.map((x) => ({ valor: x.id, rotulo: familia.id === ID_QUADRO_ELETRICO ? x.nome.replace(/ \(\d+ posições\)$/, '') : x.nome })),
               ]}
               onChange={(v) => {
                 if (v === VALOR_MISTO) return;
