@@ -109,7 +109,6 @@ const TAG_ESQ = 'tagfam_vitrine_tipo';
 exec({ type: 'upsertTagFamily', family: { id: TAG_ESQ, name: 'Tipo de esquadria', format: '{type}', shape: 'circle', textMm: 2.2, fill: true } }, 'família de etiqueta');
 // hachura de piso em meio-tom nas plantas (Visibilidade/Gráficos da vista), para as paredes e cotas lerem primeiro
 for (const lv of ['lv_0', 'lv_1']) exec({ type: 'setLevelGraphics', levelId: lv, patch: { overrides: { floor: { halftone: true }, ceiling: { visible: false } } } }, `gráficos ${lv}`);
-exec({ type: 'setLevelGraphics', levelId: 'lv_2', patch: { overrides: { slab: { halftone: true } } } }, 'gráficos cobertura');
 
 // ================================================================== 3. plantas: cotas, cadeias internas, etiquetas
 const ESC_PLANTA = 50;

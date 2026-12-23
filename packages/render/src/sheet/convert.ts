@@ -63,6 +63,31 @@ const shifted = (p: SheetPoint, dx: number, dy: number): SheetPoint => ({ x: p.x
 /** Cor da tinta de uma lista (texto, traços) com a transparência já misturada ao branco do papel. */
 const inkOf = (color: string, alpha: number): string => (alpha >= 1 ? color : mix(WHITE, color, Math.max(0, alpha)));
 
+/** Luminância relativa (sRGB) de uma cor hex; NaN quando não é hex RGB. */
+function luminancia(color: string): number {
+  const h = color.replace('#', '');
+  if (!/^[0-9a-f]{6}$/i.test(h)) return Number.NaN;
+  const canal = (i: number): number => {
+    const c = parseInt(h.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * canal(0) + 0.7152 * canal(2) + 0.0722 * canal(4);
+}
+
+/**
+ * Contraste mínimo da tinta no papel: traços, hachuras e contornos claros (meio-tom, cinza de projeção) são escurecidos
+ * em direção à tinta até ficarem legíveis na impressão; preenchimentos de papel e cores já escuras não mudam.
+ */
+function contrasteDePapel(color: string, ink: string): string {
+  const l = luminancia(color);
+  if (!Number.isFinite(l) || l <= 0.3) return color;
+  // Branco puro é papel, não tinta (máscaras e fundos não são escurecidos).
+  if (color.replace('#', '').toLowerCase() === 'ffffff') return color;
+  let out = color;
+  for (let i = 1; i <= 20 && luminancia(out) > 0.14; i++) out = mix(color, ink, i * 0.05);
+  return out;
+}
+
 /** Largura média de um caractere em relação à altura do texto (a mesma estimativa do anti-colisão de rótulos). */
 const CHAR_ASPECT = 0.62;
 
@@ -110,12 +135,13 @@ export function partsOf(list: PlanDrawList, to: (q: Vec2) => SheetPoint, theme: 
   const hachuras: HachuraDeTela[] = [];
   for (const f of list.fills) {
     const polygons = f.polygons.map((poly) => poly.map((ring) => ring.map(to)));
-    const base = { polygons, color: inkOf(f.color, f.alpha), ...(f.role ? { role: f.role } : {}) };
+    const corBase = f.contour ? contrasteDePapel(inkOf(f.color, f.alpha), theme.ink) : inkOf(f.color, f.alpha);
+    const base = { polygons, color: corBase, ...(f.role ? { role: f.role } : {}) };
     if (!f.hatch) {
       fills.push(base);
       continue;
     }
-    const cor = inkOf(f.hatch.color, f.hatch.alpha ?? 1);
+    const cor = contrasteDePapel(inkOf(f.hatch.color, f.hatch.alpha ?? 1), theme.ink);
     const hatch = hatchPartsOf(polygons, f.hatch.kind, cor, f.hatch.papel, f.hatch.angulo ?? 0);
     // Hachura sobre fundo transparente (alfa 0): não há o que pintar de branco por baixo, o papel e o modelo aparecem.
     const baseIndex = fills.length;
@@ -151,7 +177,7 @@ export function partsOf(list: PlanDrawList, to: (q: Vec2) => SheetPoint, theme: 
     // Alguns traços (viga, contorno de sapata) trazem `widthPx: 1` fixo com `papel`: o piso é o peso de papel, senão
     // saem com 0,001 mm e somem da prancha (issue #70).
     widthMm: s.papel ? Math.max(s.widthPx / SHEET_PX_PER_MM, s.papel.mm * (s.papel.fator ?? 1)) : s.widthPx * SCREEN_PX_MM,
-    color: inkOf(s.color, s.alpha),
+    color: contrasteDePapel(inkOf(s.color, s.alpha), theme.ink),
     ...(s.dash ? { dashMm: [s.dash[0] * SCREEN_PX_MM, s.dash[1] * SCREEN_PX_MM] as [number, number] } : {}),
   }));
   const badgeFills: SheetFill[] = [];

@@ -857,4 +857,4 @@ export function buildPlanDrawListPapel(input: PlanInput): PlanDrawList {
   };
 }
 
-export { elevationFrameBox, levelBox, levelFrameBox } from './molduraDoNivel.ts';
+export { elevationFrameBox, levelBox, levelFrameBox, obraFrameBox } from './molduraDoNivel.ts';

@@ -30,7 +30,7 @@ import {
   type SheetViewSource,
   esquemaDeMontagemDoQuadro,
 } from '@hestia/model';
-import { areaTableLevelsSizeMm, armaduraDetailContentMm, caixaDaSecaoHorizontalPilar, computeSectionCached, detalhePreventivoContentMm, escalaDoDetalhePreventivo, extensaoDaObra, familyDetailContentMm, mepSheetSizeMm, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, tamanhoDoEsquemaDoQuadro, STAMP_H, STAMP_W } from '@hestia/render';
+import { areaTableLevelsSizeMm, armaduraDetailContentMm, caixaDaSecaoHorizontalPilar, computeSectionCached, detalhePreventivoContentMm, escalaDoDetalhePreventivo, familyDetailContentMm, mepSheetSizeMm, obraFrameBox, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, tamanhoDoEsquemaDoQuadro, STAMP_H, STAMP_W } from '@hestia/render';
 import { t, useI18n } from './i18n.ts';
 import { addSheetAction, defaultViewSize, freeSpot, newSheet, SCALE_OPTIONS } from './sheetActions.ts';
 import { tamanhoComMarcadores } from './sheetMarcadores.ts';
@@ -75,8 +75,9 @@ export function contentSizeMm(p: Project, view: SheetViewSource, scale: number):
   const mmPerM = 1000 / scale;
   if (view.kind === 'plan' || view.kind === 'areaPlan') {
     const levelId = view.kind === 'plan' ? view.levelId : areaPlanOf(p, view.planId)?.levelId;
-    // A caixa da vista de prancha mede a obra, sem o terreno/regiões/lotes (o sítio pode ser muito maior que o edifício).
-    const box = levelId ? extensaoDaObra(p, levelId) : null;
+    // A caixa da vista de prancha mede a obra e as cotas, sem o terreno/regiões/lotes (o sítio pode ser muito maior que o edifício).
+    const frame = levelId ? obraFrameBox(p, levelId) : null;
+    const box = frame ? { minX: frame.minX + 0.5, minY: frame.minY + 0.5, maxX: frame.maxX - 0.5, maxY: frame.maxY - 0.5 } : null;
     if (!box) return fallbackSize(view);
     return {
       w: Math.max(0, box.maxX - box.minX) * mmPerM + CONTENT_PADDING_MM,

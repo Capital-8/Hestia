@@ -168,6 +168,46 @@ function cameraDe(p: Project, vp: SheetViewport, box: THREE.Box3): OrbitCamera {
   return orb;
 }
 
+/**
+ * Ajusta o enquadramento 3D à caixa da vista sem mudar direção, alvo nem projeção: se a caixa do modelo não cabe no
+ * quadro, afasta a câmera até as oito esquinas ficarem dentro com folga. Assim a prancha mostra o desenho inteiro em
+ * vez de recortá-lo na borda (o quadro da vista continua sendo a região de recorte).
+ */
+function enquadrarNoQuadro(orb: OrbitCamera, box: THREE.Box3, folga = 0.92): void {
+  if (box.isEmpty()) return;
+  const { min, max } = box;
+  const cantos = [
+    [min.x, min.y, min.z], [max.x, min.y, min.z], [min.x, max.y, min.z], [max.x, max.y, min.z],
+    [min.x, min.y, max.z], [max.x, min.y, max.z], [min.x, max.y, max.z], [max.x, max.y, max.z],
+  ] as const;
+  const q = new THREE.Vector3();
+  const ndc = new THREE.Vector3();
+  for (let iter = 0; iter < 8; iter++) {
+    orb.apply();
+    const cam = orb.camera;
+    cam.updateMatrixWorld(true);
+    cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
+    let maior = 0;
+    let atras = false;
+    for (const c of cantos) {
+      q.set(c[0], c[1], c[2]).applyMatrix4(cam.matrixWorldInverse);
+      if (q.z >= -1e-6) {
+        atras = true;
+        break;
+      }
+      ndc.set(c[0], c[1], c[2]).project(cam);
+      maior = Math.max(maior, Math.abs(ndc.x), Math.abs(ndc.y));
+    }
+    if (!atras && maior <= folga + 1e-6) return;
+    const fator = atras ? 1.5 : Math.max(1.02, maior / folga);
+    orb.distance = Math.min(600, orb.distance * fator);
+    if (orb.distance >= 600) {
+      orb.apply();
+      return;
+    }
+  }
+}
+
 /** Ponto do mundo em mm de papel (y para cima no papel). */
 function paraPapel(
   p: THREE.Vector3,
@@ -220,6 +260,7 @@ export function vista3dParts(p: Project, vp: SheetViewport): ViewportParts {
   const cena = cenaDe(p);
   if (!cena) return out;
   const orb = cameraDe(p, vp, cena.box);
+  enquadrarNoQuadro(orb, cena.box);
   const camera = orb.camera;
   camera.updateMatrixWorld(true);
   camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
