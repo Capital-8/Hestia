@@ -22,6 +22,7 @@ const TIPO_CHAVE: Record<TipoDetalhamento, keyof Dict> = {
   bloco: 'det031_tipo_bloco',
   estaca: 'det031_tipo_estaca',
   laje: 'det031_tipo_laje',
+  escada: 'det031_tipo_escada',
 };
 
 const ICONE: Record<TipoDetalhamento, string> = {
@@ -31,6 +32,7 @@ const ICONE: Record<TipoDetalhamento, string> = {
   bloco: 'footing',
   estaca: 'footing',
   laje: 'slab',
+  escada: 'detail',
 };
 
 const GRUPO_CHAVE: Record<CategoriaDetalhamento, keyof Dict> = {

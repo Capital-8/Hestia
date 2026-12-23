@@ -4,6 +4,8 @@ import { isFloor, isSlab, type Id, type OutlineSource, type ProjectStore } from 
 import { editor } from '../editor/controller.ts';
 import { t, useT, type Lang } from '../editor/i18n.ts';
 import { Group, Row } from './fields.tsx';
+import { Botao } from './kit/index.ts';
+import './outlineGroup.css';
 
 /** Só o que o grupo lê de um piso ou laje (decisão 0023 §8.2). */
 export interface OutlineHolder {
@@ -120,15 +122,13 @@ export function OutlineGroup({ elements }: { elements: readonly OutlineHolder[] 
           </select>
         </Row>
       )}
-      <div className="row">
-        <button className="btn small" disabled={view.detachIds.length === 0} onClick={() => runOutlineAction(editor.store, 'detach', view.detachIds)}>
+      <div className="outline-acoes">
+        <Botao variante="small" disabled={view.detachIds.length === 0} onClick={() => runOutlineAction(editor.store, 'detach', view.detachIds)}>
           {t('msc_outline_detach')}
-        </button>
-      </div>
-      <div className="row">
-        <button className="btn small" disabled={view.relinkIds.length === 0} onClick={() => runOutlineAction(editor.store, 'relink', view.relinkIds)}>
+        </Botao>
+        <Botao variante="small" disabled={view.relinkIds.length === 0} onClick={() => runOutlineAction(editor.store, 'relink', view.relinkIds)}>
           {t('msc_outline_relink')}
-        </button>
+        </Botao>
       </div>
     </Group>
   );

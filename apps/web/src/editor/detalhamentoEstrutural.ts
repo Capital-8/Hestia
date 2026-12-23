@@ -11,8 +11,10 @@ import {
   isFooting,
   isPile,
   isSlab,
+  isStair,
   penTableOf,
   type ElementoEstrutural,
+  type Stair,
   type Id,
   type Project,
   type ProjectStore,
@@ -28,6 +30,7 @@ import {
   detalharLaje,
   detalharPilar,
   detalharSapata,
+  detalharEscada,
   detalharViga,
   escalaPropriaDoDesenho,
   escalasDetalhamentoDaPeca,
@@ -39,19 +42,19 @@ import {
 } from '@hestia/render';
 
 /** Categoria estrutural detalhável no navegador e na aba de desenho. */
-export type TipoDetalhamento = 'viga' | 'pilar' | 'sapata' | 'bloco' | 'estaca' | 'laje';
+export type TipoDetalhamento = 'viga' | 'pilar' | 'sapata' | 'bloco' | 'estaca' | 'laje' | 'escada';
 
 export interface ItemDetalhamento {
   id: Id;
   tipo: TipoDetalhamento;
   marca: string;
-  elemento: ElementoEstrutural;
+  elemento: ElementoEstrutural | Stair;
 }
 
 /** Tipos estruturais que o detalhamento cobre (viga, pilar, sapata/bloco, estaca e laje). */
-export function ehElementoDetalhavel(e: unknown): e is ElementoEstrutural {
+export function ehElementoDetalhavel(e: unknown): e is ElementoEstrutural | Stair {
   const el = e as Parameters<typeof isBeam>[0];
-  return isBeam(el) || isColumn(el) || isFooting(el) || isPile(el) || isSlab(el);
+  return isBeam(el) || isColumn(el) || isFooting(el) || isPile(el) || isSlab(el) || isStair(el);
 }
 
 export type EstadoDetalhe = 'atualizado' | 'desatualizado' | 'naoGerado';
@@ -70,9 +73,9 @@ function chaveEscalasDaPeca(project: Project, elementoId: Id): string {
   return `${e.elevacao ?? ''}|${e.corte ?? ''}|${e.forma ?? ''}|${e.ganchos ?? ''}|${e.planta ?? ''}|${JSON.stringify(desenhos)}`;
 }
 
-const GERADOS = new WeakMap<ElementoEstrutural, RegistroDetalhe>();
+const GERADOS = new WeakMap<ElementoEstrutural | Stair, RegistroDetalhe>();
 /** Cache por escala/assinatura (limitado) para voltar a uma escala já gerada sem refazer o desenho. */
-const GERADOS_POR_ASSINATURA = new WeakMap<ElementoEstrutural, Map<string, RegistroDetalhe>>();
+const GERADOS_POR_ASSINATURA = new WeakMap<ElementoEstrutural | Stair, Map<string, RegistroDetalhe>>();
 const MAX_POR_ASSINATURA = 16;
 
 let geracoes = 0;
@@ -106,24 +109,25 @@ export function zerarEstatisticasDetalhamento(): void {
 }
 
 /** Marca estrutural exibida: a automática do projeto (L1, L2…), a marca, o `mark` ou o id sem projeto. */
-export function marcaDoElementoDetalhavel(elemento: ElementoEstrutural, project?: Project): string {
+export function marcaDoElementoDetalhavel(elemento: ElementoEstrutural | Stair, project?: Project): string {
   if (project) {
     const auto = marcasDeExibicao(project).get(elemento.id);
     if (auto) return auto;
   }
-  const marca = typeof elemento.marca === 'string' ? elemento.marca.trim() : '';
+  const marca = typeof (elemento as { marca?: unknown }).marca === 'string' ? ((elemento as { marca: string }).marca).trim() : '';
   if (marca !== '') return marca;
   const mark = typeof (elemento as { mark?: unknown }).mark === 'string' ? (elemento as { mark: string }).mark.trim() : '';
   return mark || elemento.id;
 }
 
 /** Tipo detalhável do elemento (viga, pilar, sapata, bloco, estaca, laje), ou null para os demais. */
-export function tipoDetalhavelDoElemento(project: Project, elemento: ElementoEstrutural): TipoDetalhamento | null {
+export function tipoDetalhavelDoElemento(project: Project, elemento: ElementoEstrutural | Stair): TipoDetalhamento | null {
   if (isBeam(elemento)) return 'viga';
   if (isColumn(elemento)) return 'pilar';
   if (isFooting(elemento)) return footingTypeMap(project)[elemento.typeId]?.shape === 'blocoEstaca' ? 'bloco' : 'sapata';
   if (isPile(elemento)) return 'estaca';
   if (isSlab(elemento)) return 'laje';
+  if (isStair(elemento)) return 'escada';
   return null;
 }
 
@@ -141,7 +145,7 @@ export function listarDetalhamentos(project: Project): ItemDetalhamento[] {
 }
 
 /** Dependências baratas lidas pelo gerador (referências dos objetos; nada é recalculado). */
-function depsDoElemento(project: Project, elemento: ElementoEstrutural): readonly unknown[] {
+function depsDoElemento(project: Project, elemento: ElementoEstrutural | Stair): readonly unknown[] {
   const tipo = tipoDetalhavelDoElemento(project, elemento);
   if (tipo === 'viga' && isBeam(elemento)) {
     // Os apoios intermediários (pilares e vigas de apoio) mudam o desenho: mover/remover um deles deixa o detalhe desatualizado.
@@ -151,6 +155,7 @@ function depsDoElemento(project: Project, elemento: ElementoEstrutural): readonl
   if (tipo === 'pilar' && isColumn(elemento)) return [findColumnType(project, elemento.typeId), project.levels];
   if (tipo === 'estaca' && isPile(elemento)) return [findPileType(project, elemento.typeId), project.levels];
   if (tipo === 'laje' && isSlab(elemento)) return [project.slabTypes[elemento.typeId], project.levels, grausDirecaoLaje(project, elemento)];
+  if (tipo === 'escada' && isStair(elemento)) return [project.stairTypes[elemento.typeId], project.levels, elemento.components];
   if (tipo === 'bloco' && isFooting(elemento)) {
     const ft = findFootingType(project, elemento.typeId);
     const pilares = (ft.piles ?? []).map((p) => project.pileTypes?.[p.pileTypeId]);
@@ -193,7 +198,7 @@ export function estadoDetalhe(project: Project, elementoId: Id): EstadoDetalhe {
  */
 function comEscalasPropriasDosDesenhos(
   project: Project,
-  elemento: ElementoEstrutural,
+  elemento: ElementoEstrutural | Stair,
   tipo: TipoDetalhamento,
   base: DetalheElemento,
   opcoes: OpcoesDetalhe,
@@ -218,7 +223,7 @@ function comEscalasPropriasDosDesenhos(
 }
 
 /** Chamadas ao gerador do módulo, conforme a categoria estrutural. */
-function gerarDoElemento(project: Project, elemento: ElementoEstrutural, tipo: TipoDetalhamento, opcoes: OpcoesDetalhe): DetalheElemento {
+function gerarDoElemento(project: Project, elemento: ElementoEstrutural | Stair, tipo: TipoDetalhamento, opcoes: OpcoesDetalhe): DetalheElemento {
   geracoes += 1;
   switch (tipo) {
     case 'viga':
@@ -233,6 +238,8 @@ function gerarDoElemento(project: Project, elemento: ElementoEstrutural, tipo: T
       return detalharEstaca(project, elemento.id, opcoes);
     case 'laje':
       return detalharLaje(project, elemento.id, opcoes);
+    case 'escada':
+      return detalharEscada(project, elemento.id, opcoes);
   }
 }
 

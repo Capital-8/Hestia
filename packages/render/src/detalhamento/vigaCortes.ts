@@ -100,9 +100,55 @@ export function desenharCorte(c: ContextoViga, corte: CorteViga): DesenhoDetalhe
   p.linha('contorno-concreto', anel, { closed: true });
 
   const est = estriboDoCorte(c, corte.s);
-  if (est) p.linha('estribo-corte', est.barra.pts.map((q) => ({ x: -q.n, y: q.h })));
+  const anelEstribo = est ? est.barra.pts.map((q) => ({ x: -q.n, y: q.h })) : anel;
+  if (est) p.linha('estribo-corte', anelEstribo);
   const pts = pontosNoCorte(c, corte.s);
-  for (const q of pts) p.ponto({ x: q.x, y: q.h }, q.raio, q.neg ? p.paleta.negativa : p.paleta.barra);
+  // Círculos cheios inteiramente dentro do estribo (sem meia-lua causada pela linha do estribo sobre o círculo).
+  const dentroDe = (q: Vec2, poly: readonly Vec2[]): boolean => {
+    let dentro = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const a = poly[i]!;
+      const b = poly[j]!;
+      if ((a.y > q.y) !== (b.y > q.y) && q.x < ((b.x - a.x) * (q.y - a.y)) / (b.y - a.y || 1e-12) + a.x) dentro = !dentro;
+    }
+    return dentro;
+  };
+  const distArestas = (q: Vec2, poly: readonly Vec2[]): number => {
+    let d = Infinity;
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i]!;
+      const b = poly[(i + 1) % poly.length]!;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const l2 = dx * dx + dy * dy;
+      const u = l2 < 1e-12 ? 0 : Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / l2));
+      d = Math.min(d, Math.hypot(q.x - (a.x + dx * u), q.y - (a.y + dy * u)));
+    }
+    return d;
+  };
+  const centro = { x: anelEstribo.reduce((s, q) => s + q.x, 0) / anelEstribo.length, y: anelEstribo.reduce((s, q) => s + q.y, 0) / anelEstribo.length };
+  for (const q of pts) {
+    let c = { x: q.x, y: q.h };
+    let r = Math.max(q.raio, p.m(0.35));
+    // Afasta o símbolo do contorno quando o raio legível cruzaria o estribo; o centro continua dentro dele.
+    for (let passo = 0; passo < 8; passo++) {
+      const folga = dentroDe(c, anelEstribo) ? distArestas(c, anelEstribo) : -1;
+      if (folga >= r * 1.15) break;
+      const dx = centro.x - c.x;
+      const dy = centro.y - c.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const mover = Math.min(len * 0.5, Math.max(r * 1.15 - folga, r * 0.2));
+      c = { x: c.x + (dx / len) * mover, y: c.y + (dy / len) * mover };
+    }
+    const folga = dentroDe(c, anelEstribo) ? distArestas(c, anelEstribo) : 0;
+    r = Math.min(r, Math.max(p.m(0.12), folga * 0.8));
+    const circ: Vec2[] = [];
+    for (let i = 0; i < 20; i++) {
+      const a = (2 * Math.PI * i) / 20;
+      circ.push({ x: c.x + r * Math.cos(a), y: c.y + r * Math.sin(a) });
+    }
+    p.preencher(circ, q.neg ? p.paleta.negativa : p.paleta.barra);
+  }
 
   const xs = anel.map((q) => q.x);
   const minX = Math.min(...xs);

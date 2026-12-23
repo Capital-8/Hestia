@@ -1,6 +1,7 @@
 import type { Vec2 } from '@hestia/geom';
 import { t, type Lang } from './i18n.ts';
 import type { Id } from './types.ts';
+import type { ArmaduraDef } from './armadura.ts';
 
 /** Segmento do croqui: reta (sag = 0) ou arco por flecha, mesma convenção das paredes (arcFromSagitta). */
 export interface StairCurve {
@@ -260,6 +261,8 @@ export interface StairType {
   bocelEnabled?: boolean;
   /** Projeção do bocel (m). */
   bocelProjection?: number;
+  /** Opcional aditivo: regras de armadura próprias da escada (ausente = padrão didático da escada). */
+  armadura?: ArmaduraDef[];
 }
 
 /** Valores padrão dos acabamentos de um tipo novo (desligados; bocel ligado com 1,5 cm, o limite do aviso). */

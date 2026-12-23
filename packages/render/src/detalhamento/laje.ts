@@ -6,7 +6,7 @@ import { cotasComPernas, formaDaPosicao } from './formaTrechos.ts';
 import { extensao, montarBase, type BaseElemento, type GrupoBarras } from './baseElemento.ts';
 import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoCota, textoCotaMm, textoEspacamento, textoTrecho } from './estilo.ts';
 import { desenhosDeDobramento } from './formaDetalhe.ts';
-import { Pincel } from './pincel.ts';
+import { caixaDoTexto, Pincel } from './pincel.ts';
 import { blocoDe, comporBlocosEmLinhas, comporBlocosQuebrando } from './compor.ts';
 import { desenharPlantaGeralLaje } from './lajePlantaGeral.ts';
 import { desenharContinuidade } from './lajeContinuidade.ts';
@@ -125,7 +125,11 @@ const faceDe = (g: GrupoBarras): 'sup' | 'inf' => {
   return b.barra.face === 'superior' ? 'sup' : b.barra.face === 'inferior' ? 'inf' : b.pts.reduce((a, q) => a + q.z, 0) / b.pts.length > 0.06 ? 'sup' : 'inf';
 };
 
-/** Planta 1:50 de uma face (positiva ou negativa) numa direção: barras, cota do trecho com a chamada, laje em círculo, seta da direção principal. */
+/**
+ * Planta 1:50 de uma face (positiva ou negativa) numa direção: uma barra representativa por posição (nunca todas as
+ * barras), com a quantidade, o espaçamento e a faixa coberta cotada, a laje em círculo e a seta da direção principal.
+ * Os textos escolhem lugar livre e nunca se sobrepõem.
+ */
 function desenharPlanta(c: ContextoLaje, face: 'sup' | 'inf', dir: 'u' | 'v'): DesenhoDetalhe | null {
   const { lang, perfil } = c.base;
   const grupos = malhasPorDirecao(c.base.grupos).filter((g) => faceDe(g) === face && direcaoDoGrupo(g) === dir);
@@ -136,52 +140,131 @@ function desenharPlanta(c: ContextoLaje, face: 'sup' | 'inf', dir: 'u' | 'v'): D
   const W = c.larguraU;
   const H = c.larguraV;
   const cruz = dir === 'u' ? 'v' : 'u';
-  /** Áreas ocupadas pelas chamadas e trechos, para o círculo da laje não cobri-las. */
-  const textosOcupados: { x0: number; y0: number; x1: number; y1: number }[] = [];
-  grupos.forEach((g) => {
+  /** Retângulo no desenho para o posicionamento dos rótulos (sem giro). */
+  interface Caixa { x0: number; y0: number; x1: number; y1: number }
+  const cruza = (a: Caixa, b: Caixa, folga = 0): boolean =>
+    a.x0 - folga < b.x1 && b.x0 - folga < a.x1 && a.y0 - folga < b.y1 && b.y0 - folga < a.y1;
+  const caixasExtras: Caixa[] = [];
+  const livre = (q: Caixa, folga = p.m(0.35)): boolean =>
+    !p.colideTexto(q, folga) && !caixasExtras.some((o) => cruza(q, o, folga));
+  /** Escreve um texto horizontal no primeiro candidato livre; devolve a caixa escolhida. */
+  const textoLivre = (candidatos: readonly Vec2[], texto: string, opts: { fontMm?: number; center?: boolean } = {}): Caixa => {
+    let melhor: { at: Vec2; caixa: Caixa; colisoes: number } | null = null;
+    for (const at of candidatos) {
+      const caixa = caixaDoTexto(p, at, texto, opts);
+      const colisoes = p.caixasDeTexto().filter((o) => cruza(caixa, o)).length + caixasExtras.filter((o) => cruza(caixa, o)).length;
+      if (colisoes === 0) {
+        p.texto(at, texto, opts);
+        caixasExtras.push(caixa);
+        return caixa;
+      }
+      if (!melhor || colisoes < melhor.colisoes) melhor = { at, caixa, colisoes };
+    }
+    const at = melhor!.at;
+    p.texto(at, texto, opts);
+    caixasExtras.push(melhor!.caixa);
+    return melhor!.caixa;
+  };
+  const pequeno = E.texto.notaMm;
+  const corpo = E.texto.corpoMm;
+  for (const g of grupos) {
     const ord = [...g.barras].sort((a, b) => extensao(a, cruz).min - extensao(b, cruz).min);
-    // Todas as barras do grupo, finas e claras; a do meio vira a representante, grossa, com a chamada e o trecho reto.
-    ord.forEach((b) => {
-      const e = extensao(b, dir);
-      const k = extensao(b, cruz).min;
-      // Cor da posição (a mesma da tabela), em traço fino; a representativa vai grossa.
-      p.linha('barra-interna', dir === 'u' ? [{ x: e.min, y: k }, { x: e.max, y: k }] : [{ x: k, y: e.min }, { x: k, y: e.max }], corDaMalha(g) === 'barra-negativa' ? { cor: p.paleta.negativa } : {});
-    });
     const rep = ord[Math.floor(ord.length / 2)]!;
     const e = extensao(rep, dir);
     const k = extensao(rep, cruz).min;
-    p.linha(corDaMalha(g), dir === 'u' ? [{ x: e.min, y: k }, { x: e.max, y: k }] : [{ x: k, y: e.min }, { x: k, y: e.max }]);
-    const txt = chamadaDaPosicao(g.posicao, lang, g.barras.length);
-    // Trecho e perna escritos = os do detalhe de dobramento da posição (somam o C da chamada).
+    const ks = ord.map((b) => extensao(b, cruz).min);
+    const k0 = Math.min(...ks);
+    const k1 = Math.max(...ks);
+    const papel = corDaMalha(g);
+    // Uma única barra representativa por posição; as demais da faixa vão na cota da faixa.
+    p.linha(papel, dir === 'u' ? [{ x: e.min, y: k }, { x: e.max, y: k }] : [{ x: k, y: e.min }, { x: k, y: e.max }]);
+    const espBarra = g.barras[0]?.barra.espacamentoCm;
+    const esp = g.posicao.espacamentoCm ?? g.representante?.espacamentoCm ?? espBarra;
+    const txt = chamadaDaPosicao(g.posicao, lang, g.barras.length, esp);
+    const usaEspacamento = esp !== undefined;
+    // Se o espaçamento não veio na posição, acrescenta a partir do que a regra guardou nas barras.
+    const chamada = usaEspacamento || espBarra === undefined
+      ? txt
+      : chamadaDaPosicao(g.posicao, lang, g.barras.length, espBarra);
     const cotas = cotasComPernas(formaDaPosicao(rep.barra, g.posicao.comprimentoUnitarioCm));
     const reto = cotas ? textoTrecho(cotas.principal, lang) : '';
     const perna = cotas ? (cotas.inicio ?? cotas.fim) : undefined;
-    const meioW = p.m(larguraTextoMm(txt, E.texto.corpoMm));
-    if (dir === 'u') textosOcupados.push({ x0: (e.min + e.max - meioW) / 2, x1: (e.min + e.max + meioW) / 2, y0: k - p.m(5), y1: k + p.m(5) });
-    else textosOcupados.push({ x0: k, x1: k + p.m(1.5) + meioW, y0: (e.min + e.max) / 2 - p.m(6), y1: (e.min + e.max) / 2 + p.m(4) });
-    if (dir === 'u') {
-      const xm = (e.min + e.max) / 2;
-      p.preencher([{ x: xm - p.m(larguraTextoMm(txt, E.texto.corpoMm)) / 2, y: k - p.m(0.5) }, { x: xm + p.m(larguraTextoMm(txt, E.texto.corpoMm)) / 2, y: k - p.m(0.5) }, { x: xm + p.m(larguraTextoMm(txt, E.texto.corpoMm)) / 2, y: k + p.m(E.texto.corpoMm + 1.2) }, { x: xm - p.m(larguraTextoMm(txt, E.texto.corpoMm)) / 2, y: k + p.m(E.texto.corpoMm + 1.2) }], p.paleta.concreto);
-      p.textoSobre(xm, k, txt, { center: true });
-      p.textoSob(xm, k, reto, { center: true });
-      if (perna !== undefined) p.texto({ x: e.min + p.m(1.5), y: k - p.m(3) }, textoTrecho(perna, lang), { fontMm: E.texto.notaMm });
-    } else {
-      p.texto({ x: k + p.m(1.5), y: (e.min + e.max) / 2 }, txt);
-      p.texto({ x: k + p.m(1.5), y: (e.min + e.max) / 2 - p.m(E.texto.corpoMm * 1.3) }, reto, { fontMm: E.texto.notaMm });
+    // Faixa coberta: cota perpendicular à barra representativa, com os limites de todas as barras da posição.
+    if (ord.length > 1) {
+      const aoLongo = e.min + (e.max - e.min) * 0.78;
+      const linhaFaixa = dir === 'u'
+        ? [{ x: aoLongo, y: k0 }, { x: aoLongo, y: k1 }]
+        : [{ x: k0, y: aoLongo }, { x: k1, y: aoLongo }];
+      p.linha('cota', linhaFaixa);
+      p.tique(linhaFaixa[0]!);
+      p.tique(linhaFaixa[1]!);
+      const faixaTxt = textoCota(k1 - k0);
+      const meioFaixa = (k0 + k1) / 2;
+      const candidatosFaixa: Vec2[] = dir === 'u'
+        ? [0.12, 0.88, 0.3, 0.7, 0.5].flatMap((f) => [
+            { x: aoLongo + p.m(1.4), y: k0 + (k1 - k0) * f - p.m(pequeno * 0.35) },
+            { x: aoLongo - p.m(1.4) - p.m(larguraTextoMm(faixaTxt, pequeno)), y: k0 + (k1 - k0) * f - p.m(pequeno * 0.35) },
+          ])
+        : [0.12, 0.88, 0.3, 0.7, 0.5].flatMap((f) => [
+            { x: k0 + (k1 - k0) * f - p.m(larguraTextoMm(faixaTxt, pequeno)) / 2, y: aoLongo + p.m(1.2) },
+            { x: k0 + (k1 - k0) * f - p.m(larguraTextoMm(faixaTxt, pequeno)) / 2, y: aoLongo - p.m(pequeno + 1.2) },
+          ]);
+      textoLivre(candidatosFaixa, faixaTxt, { fontMm: pequeno });
+      void meioFaixa;
     }
-  });
-  // Laje em círculo com a marca e a espessura, e a seta da direção da armadura.
-  // Fora da barra representativa (que passa pelo meio), para não cobrir a chamada nem o trecho reto.
+    // Chamada e trecho reto: posições ao longo da barra, acima/abaixo ou dos lados, sempre longe dos textos já postos.
+    const frac = [0.5, 0.35, 0.65, 0.22, 0.78, 0.12, 0.88, 0.3, 0.7, 0.42, 0.58];
+    const pontoCall = (f: number, desvio: number, texto: string): Vec2 => {
+      const s = e.min + (e.max - e.min) * f;
+      if (dir === 'u') return { x: s - p.m(larguraTextoMm(texto, corpo)) / 2, y: k + desvio };
+      return { x: k + desvio, y: s - p.m(corpo * 0.35) };
+    };
+    const callOpts = { fontMm: corpo };
+    const candidatosCall: Vec2[] = [];
+    for (const f of frac) {
+      if (dir === 'u') {
+        candidatosCall.push(pontoCall(f, p.m(1.1), chamada));
+        candidatosCall.push(pontoCall(f, -p.m(corpo + 1.1), chamada));
+      } else {
+        candidatosCall.push(pontoCall(f, p.m(1.4), chamada));
+        candidatosCall.push(pontoCall(f, -p.m(1.4) - p.m(larguraTextoMm(chamada, corpo)), chamada));
+      }
+    }
+    const caixaCall = textoLivre(candidatosCall, chamada, callOpts);
+    if (reto) {
+      // Trecho reto logo abaixo (ou acima) da chamada, no mesmo alinhamento; se ocupado, desloca para o outro lado.
+      const opts = { fontMm: pequeno };
+      const wCh = larguraTextoMm(chamada, corpo);
+      const wReto = larguraTextoMm(reto, pequeno);
+      const baseX = caixaCall.x0 + p.m((wCh - wReto) / 2);
+      const candReto: Vec2[] = [
+        { x: baseX, y: caixaCall.y0 - p.m(pequeno + 0.6) },
+        { x: baseX, y: caixaCall.y1 + p.m(0.6) },
+        { x: caixaCall.x0, y: caixaCall.y0 - p.m(pequeno + 0.6) },
+        { x: caixaCall.x1 - p.m(wReto), y: caixaCall.y0 - p.m(pequeno + 0.6) },
+      ];
+      textoLivre(candReto, reto, opts);
+    }
+    if (perna !== undefined) {
+      const ptxt = textoTrecho(perna, lang);
+      const at = dir === 'u'
+        ? { x: e.min + p.m(1.5), y: k - p.m(pequeno + 1.2) }
+        : { x: k + p.m(1.4), y: e.min - p.m(pequeno * 0.35) };
+      if (!p.colideTexto(caixaDoTexto(p, at, ptxt, { fontMm: pequeno }))) p.texto(at, ptxt, { fontMm: pequeno });
+    }
+  }
+  // Laje em círculo com a marca e a espessura, e a seta da direção da armadura, fora dos textos e das barras.
   const rc = p.m(8);
   const meiaSeta = rc + p.m(15);
   const candidatos: [number, number][] = [];
-  for (const fy of dir === 'u' ? [0.25, 0.75, 0.15, 0.85] : [0.5, 0.25, 0.75]) for (const fx of dir === 'u' ? [0.5, 0.25, 0.75] : [0.25, 0.75, 0.5, 0.12]) candidatos.push([W * fx, H * fy]);
-  const livre = ([x, y]: [number, number]): boolean => {
+  for (const fy of [0.25, 0.75, 0.15, 0.85, 0.5, 0.35, 0.65])
+    for (const fx of [0.5, 0.25, 0.75, 0.12, 0.88, 0.35, 0.65]) candidatos.push([W * fx, H * fy]);
+  const caixaDoCirculo = (x: number, y: number): Caixa => {
     const hx = dir === 'u' ? meiaSeta : rc + p.m(2);
     const hy = dir === 'u' ? rc + p.m(2) : meiaSeta;
-    return !textosOcupados.some((o) => o.x0 < x + hx && o.x1 > x - hx && o.y0 < y + hy && o.y1 > y - hy);
+    return { x0: x - hx, y0: y - hy, x1: x + hx, y1: y + hy };
   };
-  const [cx, cy] = candidatos.find(livre) ?? candidatos[0]!;
+  const [cx, cy] = candidatos.find(([x, y]) => livre(caixaDoCirculo(x, y), p.m(1))) ?? candidatos[0]!;
   p.preencher(p.pontosArco({ x: cx, y: cy }, rc, 0, 360, 24), p.paleta.papel);
   p.linha('contorno-concreto', p.pontosArco({ x: cx, y: cy }, rc, 0, 360, 24), { closed: true });
   p.texto({ x: cx, y: cy + p.m(1) }, c.base.marca, { center: true });
@@ -255,8 +338,40 @@ function desenharCorte(c: ContextoLaje, eixo: 'u' | 'v' = 'u'): DesenhoDetalhe {
   return { id: `corte-${letra}`, tipo: 'corte', titulo: nome, escala: c.escalaCorte, textoEscala: textoEscalaImpresso(lang, c.escalaCorte), lista: p.lista(), caixa: p.caixa() };
 }
 
-/** Vigas e outras lajes do mesmo nível: o que o detalhe de continuidade lê além da própria laje (identidades imutáveis, cache estável). */
-const apoiosPossiveis = (project: Project, slab: Slab): unknown[] => Object.values(project.elements).filter((e) => e !== slab && 'levelId' in e && e.levelId === slab.levelId && (e.kind === 'beam' || e.kind === 'slab'));
+/** Folga em planta (m) para considerar vigas e lajes vizinhas nas vistas de continuidade/planta geral. */
+const MARGEM_APOIO_M = 1.5;
+const VIZINHOS_CACHE = new WeakMap<Project['elements'], Map<string, unknown[]>>();
+
+/** Vigas e outras lajes do mesmo nível que chegam perto da laje (só o que as vistas de continuidade e a planta geral leem). */
+function apoiosPossiveis(project: Project, slab: Slab): unknown[] {
+  let porId = VIZINHOS_CACHE.get(project.elements);
+  if (!porId) {
+    porId = new Map();
+    VIZINHOS_CACHE.set(project.elements, porId);
+  }
+  const salvo = porId.get(slab.id);
+  if (salvo) return salvo;
+  const xs = slab.boundary.map((q) => q.x);
+  const ys = slab.boundary.map((q) => q.y);
+  const x0 = Math.min(...xs) - MARGEM_APOIO_M;
+  const x1 = Math.max(...xs) + MARGEM_APOIO_M;
+  const y0 = Math.min(...ys) - MARGEM_APOIO_M;
+  const y1 = Math.max(...ys) + MARGEM_APOIO_M;
+  const perto = (ax: number, ay: number, bx: number, by: number): boolean =>
+    Math.max(ax, bx) >= x0 && Math.min(ax, bx) <= x1 && Math.max(ay, by) >= y0 && Math.min(ay, by) <= y1;
+  const lista = Object.values(project.elements).filter((e) => {
+    if (!e || e === slab || !('levelId' in e) || e.levelId !== slab.levelId) return false;
+    if (e.kind === 'slab') {
+      const x = e.boundary.map((q) => q.x);
+      const y = e.boundary.map((q) => q.y);
+      return perto(Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y));
+    }
+    if (e.kind === 'beam') return perto(e.a.x, e.a.y, e.b.x, e.b.y);
+    return false;
+  });
+  porId.set(slab.id, lista);
+  return lista;
+}
 
 
 /**

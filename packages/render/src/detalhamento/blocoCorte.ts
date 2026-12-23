@@ -1,6 +1,6 @@
 import type { Vec2 } from '@hestia/geom';
 import { chamadaDaPosicao } from './chamadas.ts';
-import { ESTILO_DESENHO_DETALHAMENTO, textoCota } from './estilo.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoCota } from './estilo.ts';
 import { Pincel } from './pincel.ts';
 import { marcaNivel } from './simbolos.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
@@ -86,6 +86,7 @@ export function desenharCorteBloco(c: ContextoSapata, letra: 'A' | 'B'): Desenho
   // Barras e estribos projetados no plano do corte (a, z).
   const unicas = new LinhasUnicas(p);
   const rotulados = new Set<number>();
+  const rotulosCorte: { texto: string; ancora: Vec2; cor: string }[] = [];
   for (const g of c.base.grupos) {
     const papel = g.posicao.papel;
     for (const b of g.barras) {
@@ -99,7 +100,7 @@ export function desenharCorteBloco(c: ContextoSapata, letra: 'A' | 'B'): Desenho
         if (!rotulados.has(g.posicao.numero)) {
           rotulados.add(g.posicao.numero);
           const alto = cortada.reduce((m, q) => (q.y > m.y ? q : m), cortada[0]!);
-          p.texto({ x: alto.x - p.m(5), y: alto.y - p.m(2) }, `N${g.posicao.numero}`, { fontMm: E.texto.notaMm, cor: p.paleta.arranque });
+          rotulosCorte.push({ texto: `N${g.posicao.numero}`, ancora: alto, cor: p.paleta.arranque });
         }
       }
       else {
@@ -108,7 +109,7 @@ export function desenharCorteBloco(c: ContextoSapata, letra: 'A' | 'B'): Desenho
         if (!rotulados.has(g.posicao.numero)) {
           rotulados.add(g.posicao.numero);
           const alto = cortada.reduce((m, q) => (q.y > m.y ? q : m), cortada[0]!);
-          p.texto({ x: alto.x + p.m(1.2), y: alto.y + p.m(0.6) }, `N${g.posicao.numero}`, { fontMm: E.texto.notaMm, cor: p.paleta.estriboCorte });
+          rotulosCorte.push({ texto: `N${g.posicao.numero}`, ancora: alto, cor: p.paleta.estriboCorte });
         }
       }
     }
@@ -130,6 +131,25 @@ export function desenharCorteBloco(c: ContextoSapata, letra: 'A' | 'B'): Desenho
     if (e.abaixoM > 0) p.cotaV(zMin, 0, x1 + p.m(8), textoCota(e.abaixoM), { xRef: x1 });
   }
 
+  // Rótulos N das posições de estribo/arranque por último, desviando uns dos outros e das cotas já postas.
+  const fonte = E.texto.notaMm;
+  for (const r of rotulosCorte) {
+    const w = p.m(larguraTextoMm(r.texto, fonte));
+    const { x, y } = r.ancora;
+    const cands: Vec2[] = [
+      { x: x + p.m(1.2), y: y + p.m(0.6) },
+      { x: x + p.m(1.2), y: y - p.m(fonte + 1) },
+      { x: x - p.m(1.2) - w, y: y + p.m(0.6) },
+      { x: x - p.m(1.2) - w, y: y - p.m(fonte + 1) },
+      { x: x - w / 2, y: y + p.m(fonte + 1.6) },
+      { x: x - w / 2, y: y - p.m(fonte * 2 + 1.6) },
+      { x: x + p.m(3), y: y + p.m(fonte * 2 + 1.6) },
+      { x: x - p.m(3) - w, y: y + p.m(fonte * 2 + 1.6) },
+      { x: x + p.m(3), y: y - p.m(fonte * 2 + 1.6) },
+      { x: x - p.m(3) - w, y: y - p.m(fonte * 2 + 1.6) },
+    ];
+    p.textoEmLugar(r.texto, cands, { fontMm: fonte, cor: r.cor });
+  }
   const nome = `${tx(lang, 'corte')} ${letra}-${letra}`;
   const cb = p.caixa();
   p.titulo({ x: x0, y: cb.maxY + p.m(E.texto.subtituloMm + 6) }, nome.toUpperCase(), textoEscalaImpresso(lang, c.escalaCorte));

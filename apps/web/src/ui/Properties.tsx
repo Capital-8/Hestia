@@ -30,6 +30,7 @@ import {
   isBeam,
   isFooting,
   isPile,
+  footingTypeMap,
   isCurtainType,
   isWall,
   disciplinasDoProjeto,
@@ -660,6 +661,8 @@ export function Properties(): ReactElement {
   const columns = els.filter(isColumn);
   const beams = els.filter(isBeam);
   const footings = els.filter(isFooting);
+  const footingBlocks = footings.filter((f) => footingTypeMap(p)[f.typeId]?.shape === 'blocoEstaca');
+  const footingsIsoladas = footings.length - footingBlocks.length;
   const piles = els.filter(isPile);
   const pools = els.filter(isPool);
   const brises = els.filter(isBrise);
@@ -678,7 +681,7 @@ export function Properties(): ReactElement {
   // Nível selecionado no 3D: só ocupa o painel quando não há elementos na seleção nem ferramenta em colocação.
   const selectedLevel = useUi((s) => s.selectedLevel);
   const nivelSelecionado = count === 0 && !placing ? p.levels.find((l) => l.id === selectedLevel) : undefined;
-  const panelLabel = activeView === 'face' ? t('pro_fp_studio_pick_title') : perim.active ? PERIMETER_TITLE[perim.target] : placing ? t('prc_msg_placing_tool', { tool: toolLabel(tool, lang) }) : nivelSelecionado ? t('prc_msg_level_name', { name: nivelSelecionado.name }) : labelComponentes ?? rotuloDoSitio({ terrains: terrains.length, regions: regions.length, lots: lots.length, outros: count - terrains.length - regions.length - lots.length }, lang) ?? selectionLabel({ walls: walls.length, ops: ops.length, floors: floors.length, slabs: slabs.length, ceilings: ceilings.length, roofs: roofs.length, stairs: stairs.length, ramps: ramps.length, rooms: rooms.length, generics: generics.length, cads: cads.length, columns: columns.length, beams: beams.length, footings: footings.length, piles: piles.length, furnitures: furnitures.length, grade, view }, lang);
+  const panelLabel = activeView === 'face' ? t('pro_fp_studio_pick_title') : perim.active ? PERIMETER_TITLE[perim.target] : placing ? t('prc_msg_placing_tool', { tool: toolLabel(tool, lang) }) : nivelSelecionado ? t('prc_msg_level_name', { name: nivelSelecionado.name }) : labelComponentes ?? rotuloDoSitio({ terrains: terrains.length, regions: regions.length, lots: lots.length, outros: count - terrains.length - regions.length - lots.length }, lang) ?? selectionLabel({ walls: walls.length, ops: ops.length, floors: floors.length, slabs: slabs.length, ceilings: ceilings.length, roofs: roofs.length, stairs: stairs.length, ramps: ramps.length, rooms: rooms.length, generics: generics.length, cads: cads.length, columns: columns.length, beams: beams.length, footings: footingsIsoladas, footingBlocks: footingBlocks.length, piles: piles.length, furnitures: furnitures.length, grade, view }, lang);
   return (
     <aside className="side" aria-label={t('properties_title')}>
       <PanelHead panel="props" name={t('properties_title')} closeLabel={t('prc_aria_close_properties')} extra={<span style={{ color: 'var(--fg-faint)', fontWeight: 400 }}>{panelLabel}</span>}>

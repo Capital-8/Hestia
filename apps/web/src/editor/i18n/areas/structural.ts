@@ -17,9 +17,11 @@ export const PT_STRUCTURAL = {
   str_prop_type_column: 'Tipo de pilar',
   str_prop_type_beam: 'Tipo de viga',
   str_prop_type_footing: 'Tipo de sapata',
+  str_prop_type_bloco: 'Tipo de bloco',
   str_cat_columns: 'Pilares estruturais',
   str_cat_beams: 'Quadro estrutural (Vigas)',
   str_cat_footings: 'Fundações estruturais',
+  str_cat_blocos: 'Blocos ({n})',
 
   // Campos de posicionamento e propriedades
   str_fld_rotation: 'Rotação',
@@ -106,6 +108,8 @@ export const PT_STRUCTURAL = {
   str_sel_beam_one: 'viga',
   str_sel_beam_many: 'vigas',
   str_sel_footing_one: 'sapata',
+  str_sel_bloco_one: 'bloco',
+  str_sel_bloco_many: 'blocos',
   str_sel_footing_many: 'sapatas',
 
   // Armadura (seção nativa dos diálogos de tipo)
@@ -394,9 +398,11 @@ export const EN_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   str_prop_type_column: 'Column type',
   str_prop_type_beam: 'Beam type',
   str_prop_type_footing: 'Footing type',
+  str_prop_type_bloco: 'Pile cap type',
   str_cat_columns: 'Structural columns',
   str_cat_beams: 'Structural framing (Beams)',
   str_cat_footings: 'Structural foundations',
+  str_cat_blocos: 'Pile caps ({n})',
 
   str_fld_rotation: 'Rotation',
   str_fld_justify: 'Justification',
@@ -474,6 +480,8 @@ export const EN_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   str_sel_beam_one: 'beam',
   str_sel_beam_many: 'beams',
   str_sel_footing_one: 'footing',
+  str_sel_bloco_one: 'pile cap',
+  str_sel_bloco_many: 'pile caps',
   str_sel_footing_many: 'footings',
 
   // Reinforcement (native section in type dialogs)
@@ -762,9 +770,11 @@ export const ES_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   str_prop_type_column: 'Tipo de pilar',
   str_prop_type_beam: 'Tipo de viga',
   str_prop_type_footing: 'Tipo de zapata',
+  str_prop_type_bloco: 'Tipo de cabezal',
   str_cat_columns: 'Pilares estructurales',
   str_cat_beams: 'Armazón estructural (Vigas)',
   str_cat_footings: 'Cimentaciones estructurales',
+  str_cat_blocos: 'Cabezales ({n})',
 
   str_fld_rotation: 'Rotación',
   str_fld_justify: 'Justificación',
@@ -842,6 +852,8 @@ export const ES_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   str_sel_beam_one: 'viga',
   str_sel_beam_many: 'vigas',
   str_sel_footing_one: 'zapata',
+  str_sel_bloco_one: 'cabezal',
+  str_sel_bloco_many: 'cabezales',
   str_sel_footing_many: 'zapatas',
 
   // Armadura (sección nativa de los diálogos de tipo)
@@ -1130,9 +1142,11 @@ export const DE_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   str_prop_type_column: 'Stützentyp',
   str_prop_type_beam: 'Trägertyp',
   str_prop_type_footing: 'Fundamenttyp',
+  str_prop_type_bloco: 'Pfahlkopftyp',
   str_cat_columns: 'Tragwerksstützen',
   str_cat_beams: 'Tragwerksrahmen (Träger)',
   str_cat_footings: 'Tragwerksfundamente',
+  str_cat_blocos: 'Pfahlköpfe ({n})',
 
   str_fld_rotation: 'Drehung',
   str_fld_justify: 'Ausrichtung',
@@ -1210,6 +1224,8 @@ export const DE_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   str_sel_beam_one: 'Träger',
   str_sel_beam_many: 'Träger',
   str_sel_footing_one: 'Fundament',
+  str_sel_bloco_one: 'Pfahlkopf',
+  str_sel_bloco_many: 'Pfahlköpfe',
   str_sel_footing_many: 'Fundamente',
 
   // Bewehrung (native Sektion in Typdialogen)
@@ -1498,9 +1514,11 @@ export const FR_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   str_prop_type_column: 'Type de poteau',
   str_prop_type_beam: 'Type de poutre',
   str_prop_type_footing: 'Type de semelle',
+  str_prop_type_bloco: 'Type de massif',
   str_cat_columns: 'Poteaux porteurs',
   str_cat_beams: 'Ossature (Poutres)',
   str_cat_footings: 'Fondations structurelles',
+  str_cat_blocos: 'Massifs ({n})',
 
   str_fld_rotation: 'Rotation',
   str_fld_justify: 'Justification',
@@ -1578,6 +1596,8 @@ export const FR_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   str_sel_beam_one: 'poutre',
   str_sel_beam_many: 'poutres',
   str_sel_footing_one: 'semelle',
+  str_sel_bloco_one: 'massif',
+  str_sel_bloco_many: 'massifs',
   str_sel_footing_many: 'semelles',
 
   // Armatures (section native des dialogues de type)
@@ -1866,9 +1886,11 @@ export const IT_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   str_prop_type_column: 'Tipo di pilastro',
   str_prop_type_beam: 'Tipo di trave',
   str_prop_type_footing: 'Tipo di plinto',
+  str_prop_type_bloco: 'Tipo di plinto su pali',
   str_cat_columns: 'Pilastri strutturali',
   str_cat_beams: 'Telaio strutturale (Travi)',
   str_cat_footings: 'Fondazioni strutturali',
+  str_cat_blocos: 'Plinti su pali ({n})',
 
   str_fld_rotation: 'Rotazione',
   str_fld_justify: 'Giustificazione',
@@ -1946,6 +1968,8 @@ export const IT_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   str_sel_beam_one: 'trave',
   str_sel_beam_many: 'travi',
   str_sel_footing_one: 'plinto',
+  str_sel_bloco_one: 'plinto su pali',
+  str_sel_bloco_many: 'plinti su pali',
   str_sel_footing_many: 'plinti',
 
   // Armatura (sezione nativa dei dialoghi di tipo)
@@ -2234,9 +2258,11 @@ export const PL_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   str_prop_type_column: 'Typ słupa',
   str_prop_type_beam: 'Typ belki',
   str_prop_type_footing: 'Typ stopy',
+  str_prop_type_bloco: 'Typ głowicy palowej',
   str_cat_columns: 'Słupy konstrukcyjne',
   str_cat_beams: 'Konstrukcja (Belki)',
   str_cat_footings: 'Fundamenty konstrukcyjne',
+  str_cat_blocos: 'Głowice palowe ({n})',
 
   str_fld_rotation: 'Obrót',
   str_fld_justify: 'Wyrównanie',
@@ -2314,6 +2340,8 @@ export const PL_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   str_sel_beam_one: 'belka',
   str_sel_beam_many: 'belki',
   str_sel_footing_one: 'stopa',
+  str_sel_bloco_one: 'głowica palowa',
+  str_sel_bloco_many: 'głowice palowe',
   str_sel_footing_many: 'stopy',
 
   // Zbrojenie (sekcja natywna w oknach typów)

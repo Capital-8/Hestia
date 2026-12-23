@@ -56,6 +56,8 @@ import {
   openingType,
   openingsOfWall,
   wallArc,
+  stairBaseZ,
+  stairTopZ,
   wallBaseElevation,
   wallHeight,
   wallLength,
@@ -74,6 +76,10 @@ import {
   type Project,
   type Slab,
   type SlabType,
+  type Stair,
+  type StairLanding,
+  type StairRun,
+  type StairType,
   type Wall,
   type WallType,
 } from './types.ts';
@@ -637,7 +643,7 @@ export interface ArmaduraGerada {
   avisos: string[];
 }
 
-export type ArmaduraTipo = ColumnType | BeamType | FootingType | PileType | WallType | SlabType | FloorType;
+export type ArmaduraTipo = ColumnType | BeamType | FootingType | PileType | WallType | SlabType | FloorType | StairType;
 
 /** Campos de ferragem aceitos na instância de um elemento estrutural (aditivos, opcionais). */
 export interface ArmaduraElemento {
@@ -5117,6 +5123,107 @@ function generateStandalonePileArmor(project: Project, e: Pile, pileType: PileTy
   );
 }
 
+/** Regras didáticas padrão da escada quando o tipo não traz `armadura` própria (malha nas duas direções). */
+const ESCADA_REGRAS_PADRAO: ArmaduraDef[] = [
+  { papel: 'malha', direcao: 'x', face: 'inferior', bitolaMm: 8, espacamentoCm: 15 },
+  { papel: 'malha', direcao: 'y', face: 'inferior', bitolaMm: 6.3, espacamentoCm: 20 },
+];
+
+/**
+ * Gera a armadura própria da escada (lance e patamares) a partir das regras do tipo: barras longitudinais no sentido do
+ * lance, transversais na largura e malha no patamar. Apresentação geométrica simples, sem cálculo nem verificação.
+ */
+function generateStair(project: Project, e: Stair, _type: StairType, regras: ArmaduraDef[], sink: Sink): void {
+  const z0 = stairBaseZ(project, e);
+  const z1 = stairTopZ(project, e);
+  const H = z1 - z0;
+  const totalRisers = Math.max(1, e.components.reduce((n, c) => n + (c.kind === 'run' ? c.risers.length : 0), 0));
+  let riserAntes = 0;
+  const push = (regra: ArmaduraDef, papel: ArmaduraDef['papel'], face: ArmaduraDef['face'], pts: P3[], espM?: number): boolean =>
+    pushBar(sink, { ...regra, quantidade: undefined }, papel, face, pts, espM !== undefined ? { espacamentoM: espM } : {});
+  for (const comp of e.components) {
+    if (comp.kind === 'run') {
+      const run = comp as StairRun;
+      const l0 = run.boundaryLeft[0];
+      const l1 = run.boundaryLeft[run.boundaryLeft.length - 1];
+      const r0 = run.boundaryRight[0];
+      if (!l0 || !l1 || !r0) continue;
+      const start = l0.a;
+      const end = l1.b ?? l1.a;
+      const dx = end.x - start.x;
+      const dy = end.y - start.y;
+      const L = Math.hypot(dx, dy);
+      if (!(L > 1e-6)) continue;
+      const ux = dx / L;
+      const uy = dy / L;
+      const nx = -uy;
+      const ny = ux;
+      const width = Math.max(0.1, Math.hypot(r0.a.x - start.x, r0.a.y - start.y));
+      const nR = Math.max(1, run.risers.length);
+      const za = z0 + (riserAntes / totalRisers) * H;
+      const zb = z0 + ((riserAntes + nR) / totalRisers) * H;
+      riserAntes += nR;
+      for (const regra of regras) {
+        const espM = regra.espacamentoCm ? regra.espacamentoCm / 100 : 0.15;
+        if (regra.papel === 'longitudinal' || regra.papel === 'malha') {
+          if (regra.direcao === 'y' || regra.direcao === 'transversal') {
+            const n = regra.quantidade !== undefined ? Math.max(1, Math.round(regra.quantidade)) : Math.max(2, Math.floor(L / espM) + 1);
+            for (let i = 0; i < n; i++) {
+              const t = n === 1 ? 0.5 : i / (n - 1);
+              const cx = start.x + dx * t;
+              const cy = start.y + dy * t;
+              const z = za + (zb - za) * t;
+              if (!push(regra, regra.papel, regra.face ?? 'inferior', [[cx - nx * width / 2, cy - ny * width / 2, z], [cx + nx * width / 2, cy + ny * width / 2, z]], regra.espacamentoCm !== undefined ? espM : undefined)) return;
+            }
+          } else {
+            const n = regra.quantidade !== undefined ? Math.max(1, Math.round(regra.quantidade)) : Math.max(2, Math.floor(width / espM) + 1);
+            for (let i = 0; i < n; i++) {
+              const off = n === 1 ? 0 : -width / 2 + (width * i) / (n - 1);
+              const bx = nx * off;
+              const by = ny * off;
+              if (!push(regra, regra.papel, regra.face ?? 'inferior', [[start.x + bx, start.y + by, za], [end.x + bx, end.y + by, zb]], regra.espacamentoCm !== undefined ? espM : undefined)) return;
+            }
+          }
+        } else if (regra.papel === 'estribo' || regra.papel === 'estriboVertical') {
+          const n = regra.quantidade !== undefined ? Math.max(1, Math.round(regra.quantidade)) : Math.max(2, Math.floor(L / espM) + 1);
+          for (let i = 0; i < n; i++) {
+            const t = n === 1 ? 0.5 : i / (n - 1);
+            const cx = start.x + dx * t;
+            const cy = start.y + dy * t;
+            const z = za + (zb - za) * t;
+            if (!push(regra, regra.papel, regra.face, [[cx - nx * width / 2, cy - ny * width / 2, z], [cx + nx * width / 2, cy + ny * width / 2, z]], regra.espacamentoCm !== undefined ? espM : undefined)) return;
+          }
+        }
+      }
+    } else if (comp.kind === 'landing') {
+      const land = comp as StairLanding;
+      const pts = land.boundary.flatMap((c) => [c.a, c.b]);
+      if (pts.length < 3) continue;
+      const xs = pts.map((q) => q.x);
+      const ys = pts.map((q) => q.y);
+      const minX = Math.min(...xs);
+      const maxX = Math.max(...xs);
+      const minY = Math.min(...ys);
+      const maxY = Math.max(...ys);
+      const z = z0 + (riserAntes / totalRisers) * H;
+      for (const regra of regras) {
+        if (regra.papel !== 'malha' && regra.papel !== 'longitudinal') continue;
+        const espM = regra.espacamentoCm ? regra.espacamentoCm / 100 : 0.15;
+        const dx = regra.direcao === 'y' || regra.direcao === 'transversal';
+        const span = dx ? maxX - minX : maxY - minY;
+        const n = regra.quantidade !== undefined ? Math.max(1, Math.round(regra.quantidade)) : Math.max(2, Math.floor(span / espM) + 1);
+        for (let i = 0; i < n; i++) {
+          const t = n === 1 ? 0.5 : i / (n - 1);
+          const pts3: P3[] = dx
+            ? [[minX + span * t, minY, z], [minX + span * t, maxY, z]]
+            : [[minX, minY + span * t, z], [maxX, minY + span * t, z]];
+          if (!push(regra, regra.papel, regra.face ?? 'inferior', pts3, regra.espacamentoCm !== undefined ? espM : undefined)) return;
+        }
+      }
+    }
+  }
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // API principal
 // ---------------------------------------------------------------------------------------------------------------------
@@ -5137,6 +5244,8 @@ function resolveTipo(project: Project, element: Element): ArmaduraTipo | undefin
       return project.slabTypes[element.typeId];
     case 'floor':
       return project.floorTypes[element.typeId];
+    case 'stair':
+      return project.stairTypes?.[element.typeId];
     default:
       return undefined;
   }
@@ -5160,7 +5269,12 @@ function gerarArmaduraEstruturalDireto(
   const resolved = tipo ?? resolveTipo(project, element);
   if (!resolved) return vazio([`Tipo do elemento ${id} não encontrado.`]);
   // Caminho único: campos próprios da instância substituem os do tipo quando presentes.
-  const rawRules: unknown = armaduraEfetiva(element as ArmaduraElemento, resolved);
+  const armaStair = element.kind === 'stair'
+    ? ((element as { armadura?: unknown }).armadura ?? (resolved as { armadura?: unknown }).armadura)
+    : undefined;
+  const rawRules: unknown = element.kind === 'stair' && armaStair === undefined
+    ? ESCADA_REGRAS_PADRAO
+    : armaduraEfetiva(element as ArmaduraElemento, resolved);
   const footingBloque = element.kind === 'footing' ? (resolved as FootingType) : null;
   const temArmaduraEstacas =
     footingBloque?.shape === 'blocoEstaca' &&
@@ -5241,6 +5355,9 @@ function gerarArmaduraEstruturalDireto(
         break;
       case 'pile':
         generateStandalonePileArmor(project, element, resolved as PileType, sink);
+        break;
+      case 'stair':
+        generateStair(project, element as Stair, resolved as StairType, regras, sink);
         break;
       default:
         sink.avisos.push(`Elemento ${id}: tipo "${String((element as { kind?: unknown }).kind)}" não suporta armadura.`);
@@ -5350,6 +5467,8 @@ function dependenciasArmadura(
     }
   } else if (element.kind === 'slab' || element.kind === 'floor') {
     deps.push(levelElevation(project, element.levelId), element.kind === 'slab' ? grausDirecaoLaje(project, element) : 0);
+  } else if (element.kind === 'stair') {
+    deps.push(stairBaseZ(project, element as Stair), stairTopZ(project, element as Stair), (element as Stair).components);
   } else if (element.kind === 'footing') {
     const e = element as Footing;
     deps.push(levelElevation(project, e.levelId));
@@ -5445,7 +5564,16 @@ export function resumoArmaduraProjeto(project: Project): ArmaduraResumo {
     else if (isFloor(e)) tipo = project.floorTypes[e.typeId];
     else if (e.kind === 'footing') tipo = project.footingTypes?.[e.typeId];
     else if (e.kind === 'pile') tipo = project.pileTypes?.[e.typeId] ?? findPileType(project, e.typeId);
+    else if (e.kind === 'stair') tipo = project.stairTypes?.[e.typeId];
     else continue;
+    if (e.kind === 'stair') {
+      const proprio = (e as { armadura?: unknown }).armadura ?? (tipo as { armadura?: unknown }).armadura;
+      if (proprio === undefined) {
+        const g = gerarArmaduraEstrutural(project, e, tipo);
+        todas.push(...g.barras);
+        continue;
+      }
+    }
     if (!tipo) continue;
     const regrasEfetivas = armaduraEfetiva(e as ArmaduraElemento, tipo);
     const temRegras = Array.isArray(regrasEfetivas) && regrasEfetivas.length > 0;

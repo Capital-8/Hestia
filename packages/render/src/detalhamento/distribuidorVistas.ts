@@ -690,15 +690,25 @@ function empacotarTabelasDireita(
   let atual = inicioColuna(0);
   for (const m of ordenadas) {
     let colocado: { x: number; y: number } | null = null;
-    for (let tentativa = 0; tentativa < ordenadas.length + 2; tentativa++) {
+    const maxColunas = Math.max(1, Math.floor((larguraUtil + folga + EPS) / (colW + folga)));
+    for (let tentativa = 0; tentativa <= maxColunas && !colocado; tentativa++) {
       if (atual.x < inner.x0 - EPS) return null;
-      if (!colocado) {
-        const y = cursorY - m.h;
-        const x = atual.x + colW - m.w;
-        if (y >= inner.y0 - EPS) {
-          const r = { x, y, w: m.w, h: m.h };
-          if (dentro(r, inner) && !obstaculos.some((o) => colideCom(r, o, folga))) colocado = { x, y };
+      const x = atual.x + colW - m.w;
+      let y = cursorY - m.h;
+      // Desce na mesma coluna desviando dos obstáculos (vistas já na folha), em vez de desistir da coluna inteira.
+      for (let passo = 0; passo < obstaculos.length + 2 && y >= inner.y0 - EPS; passo++) {
+        const r = { x, y, w: m.w, h: m.h };
+        const bat = obstaculos.filter((o) => colideCom(r, o, folga)).sort((a, b) => b.y - a.y)[0];
+        if (!bat) {
+          if (dentro(r, inner)) {
+            colocado = { x, y };
+            break;
+          }
+          break;
         }
+        const abaixo = bat.y - folga - m.h;
+        if (!(abaixo < y - EPS)) break;
+        y = abaixo;
       }
       if (colocado) break;
       coluna += 1;

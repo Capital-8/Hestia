@@ -20,6 +20,26 @@ export interface OpcoesTexto {
   cor?: string;
 }
 
+export interface CaixaTextoMm {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+/** Caixa aproximada de um texto em coordenadas do desenho (mesma largura estimada de `Pincel.texto`). */
+export function caixaDoTexto(p: Pincel, at: Vec2, texto: string, opts: OpcoesTexto = {}): CaixaTextoMm {
+  const fontMm = opts.fontMm ?? ESTILO_DESENHO_DETALHAMENTO.texto.corpoMm;
+  const lw = p.m(larguraTextoMm(texto, fontMm));
+  const x0 = opts.center ? at.x - lw / 2 : at.x;
+  const linhas = texto.split('\n').length;
+  return { x0, y0: at.y, x1: x0 + lw, y1: at.y + p.m(fontMm * 0.8 * linhas) };
+}
+
+export function caixasSeCruzam(a: CaixaTextoMm, b: CaixaTextoMm, folga = 0): boolean {
+  return a.x0 - folga < b.x1 && b.x0 - folga < a.x1 && a.y0 - folga < b.y1 && b.y0 - folga < a.y1;
+}
+
 /**
  * Construtor de desenho em coordenadas do elemento (metros reais, y para cima) com as medidas de apresentação em mm de
  * papel da escala do desenho. Acumula fills/strokes/labels no formato `PlanDrawList` e calcula a caixa do conteúdo.
@@ -30,6 +50,7 @@ export class Pincel {
   private readonly fills: FillOp[] = [];
   private readonly strokes: StrokeOp[] = [];
   private readonly labels: LabelOp[] = [];
+  private readonly caixas: CaixaTextoMm[] = [];
   private minX = Infinity;
   private minY = Infinity;
   private maxX = -Infinity;
@@ -153,6 +174,7 @@ export class Pincel {
     const x0 = opts.center ? at.x - lw / 2 : at.x;
     this.cresce({ x: x0, y: at.y });
     this.cresce({ x: x0 + lw, y: at.y + this.m(fontMm * 0.8 * texto.split('\n').length) });
+    this.caixas.push(caixaDoTexto(this, at, texto, { ...opts, fontMm }));
     this.labels.push({
       at: { x: at.x, y: at.y },
       text: texto,
@@ -245,6 +267,7 @@ export class Pincel {
     const at = { x: x + this.m(fontMm * 0.175), y: yMid };
     this.cresce({ x: x - this.m(fontMm * 0.5), y: yMid - lw / 2 });
     this.cresce({ x: x + this.m(fontMm * 0.5), y: yMid + lw / 2 });
+    this.caixas.push({ x0: x - this.m(fontMm * 0.5), y0: yMid - lw / 2, x1: x + this.m(fontMm * 0.5), y1: yMid + lw / 2 });
     this.labels.push({
       at,
       text: texto,
@@ -267,6 +290,7 @@ export class Pincel {
     this.cresce({ x: c.x + dx, y: c.y + dy });
     // Mesma ancoragem do texto vertical: a meio caminho entre o centro (tela) e a linha de base (folha).
     const d = this.m(fontMm * 0.175);
+    this.caixas.push({ x0: c.x - dx, y0: c.y - dy, x1: c.x + dx, y1: c.y + dy });
     this.labels.push({
       at: { x: c.x + Math.sin(r) * d, y: c.y - Math.cos(r) * d },
       text: texto,
@@ -362,6 +386,35 @@ export class Pincel {
   }
 
   /** Lista de desenho com as camadas na ordem do estilo (concreto, eixos, estribos, barras, formas, cotas, chamadas). */
+  /** Caixas de todos os textos já escritos (para os rótulos novos não se sobreporem). */
+  caixasDeTexto(): readonly CaixaTextoMm[] {
+    return this.caixas;
+  }
+
+  colideTexto(caixa: CaixaTextoMm, folga = 0): boolean {
+    return this.caixas.some((c) => caixasSeCruzam(caixa, c, folga));
+  }
+
+  /**
+   * Escreve o texto no primeiro candidato cuja caixa não cruza nenhum texto já posto (ou no de menos colisões,
+   * quando nenhum está livre). Devolve a caixa escolhida. Útil para chamadas e rótulos de peças com muitos textos.
+   */
+  textoEmLugar(texto: string, candidatos: readonly Vec2[], opts: OpcoesTexto = {}, folga = 0): CaixaTextoMm {
+    let melhor: { at: Vec2; caixa: CaixaTextoMm; colisoes: number } | null = null;
+    for (const at of candidatos) {
+      const caixa = caixaDoTexto(this, at, texto, opts);
+      const colisoes = this.caixas.filter((c) => caixasSeCruzam(caixa, c, folga)).length;
+      if (colisoes === 0) {
+        this.texto(at, texto, opts);
+        return caixa;
+      }
+      if (!melhor || colisoes < melhor.colisoes) melhor = { at, caixa, colisoes };
+    }
+    const escolhido = melhor!;
+    this.texto(escolhido.at, texto, opts);
+    return escolhido.caixa;
+  }
+
   lista(): PlanDrawList {
     const rank = (s: StrokeOp): number => ORDEM_CAMADAS.indexOf((s.role ?? 'cota') as PapelTraco);
     const ordenados = this.strokes
