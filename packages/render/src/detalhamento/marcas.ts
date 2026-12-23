@@ -1,5 +1,6 @@
 import {
   isElementoEstrutural,
+  isStair,
   prefixoMarcaEstrutural,
   type ElementoEstrutural,
   type Id,
@@ -11,7 +12,7 @@ const PREFIXO_LAJE_EXIBICAO = 'L';
 
 const CACHE = new WeakMap<Project['elements'], Map<Id, string>>();
 
-const ordenar = (a: ElementoEstrutural, b: ElementoEstrutural): number =>
+const ordenar = (a: { order?: number; id: Id }, b: { order?: number; id: Id }): number =>
   (a.order ?? 0) - (b.order ?? 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 const prefixoDeExibicao = (project: Project, e: ElementoEstrutural): string =>
@@ -33,6 +34,7 @@ export function marcasDeExibicao(project: Project): ReadonlyMap<Id, string> {
   const elementos = Object.values(project.elements)
     .filter((e): e is ElementoEstrutural => isElementoEstrutural(e))
     .sort(ordenar);
+  const escadas = Object.values(project.elements).filter(isStair).sort(ordenar);
   const mapa = new Map<Id, string>();
   const usados = new Map<string, Set<string>>();
   const maximos = new Map<string, number>();
@@ -51,6 +53,10 @@ export function marcasDeExibicao(project: Project): ReadonlyMap<Id, string> {
       const k = chavePref(cat, pref);
       maximos.set(k, Math.max(maximos.get(k) ?? 0, n));
     }
+  }
+  for (const e of escadas) {
+    const explicita = typeof (e as unknown as { marca?: unknown }).marca === 'string' ? ((e as unknown as { marca: string }).marca).trim() : (typeof e.mark === 'string' ? e.mark.trim() : '');
+    if (explicita) mapa.set(e.id, explicita);
   }
   for (const e of elementos) {
     if (mapa.has(e.id)) continue;

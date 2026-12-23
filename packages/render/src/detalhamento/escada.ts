@@ -9,7 +9,6 @@ import {
   stairBaseZ,
   stairTopZ,
   type ArmaduraBarra,
-  type PosicaoBarra,
   type Project,
   type Stair,
   type StairRun,
@@ -18,7 +17,7 @@ import {
 import { chaveOpcoes, comCache } from './cacheDetalhe.ts';
 import { chamadaDaPosicao } from './chamadas.ts';
 import { blocoDe, comporBlocosEmLinhas, comporBlocosQuebrando } from './compor.ts';
-import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoCota } from './estilo.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, textoCota } from './estilo.ts';
 import { desenhosDeDobramento } from './formaDetalhe.ts';
 import { Pincel } from './pincel.ts';
 import { desenhosDasTabelas, desenharTabelaFerros, desenharTabelaPesos, type DadosTabelaElemento } from './tabelaFerrosDesenho.ts';
@@ -108,12 +107,36 @@ function desenharCorteEscada(project: Project, stair: Stair, tipo: StairType, ma
   const { tramos } = montarTramos(stair, z0, z1);
   const p = new Pincel(escala, perfil);
   const th = tipo.structuralDepth > 0 ? tipo.structuralDepth : tipo.treadThickness > 0 ? tipo.treadThickness : 0.15;
-  // Perfil longitudinal: degraus, laje e patamares (soma dos tramos).
-  let maxZ = 0;
+  const thLanding = tipo.landingThickness > 0 ? tipo.landingThickness : th;
+  const maxS = Math.max(0, ...tramos.map((t) => t.s1));
+  const ref = tramos.find((t) => t.tipo === 'run') ?? tramos[0] ?? { origin: { x: 0, y: 0 }, axis: { x: 1, y: 0 }, s0: 0 };
+  const paraLocal = (q: readonly [number, number, number]): { s: number; n: number; z: number } => {
+    const dx = q[0] - ref.origin.x;
+    const dy = q[1] - ref.origin.y;
+    return { s: ref.s0 + dx * ref.axis.x + dy * ref.axis.y, n: -dx * ref.axis.y + dy * ref.axis.x, z: q[2] - z0 };
+  };
+  const superficieEm = (s: number): number => {
+    let melhor: Tramo | null = null;
+    let dist = Infinity;
+    for (const t of tramos) {
+      const d = s < t.s0 ? t.s0 - s : s > t.s1 ? s - t.s1 : 0;
+      if (d < dist - 1e-9) {
+        dist = d;
+        melhor = t;
+      }
+    }
+    if (!melhor) return 0;
+    if (melhor.tipo === 'landing' || melhor.s1 - melhor.s0 < 1e-9) return melhor.z0;
+    const u = Math.max(0, Math.min(1, (s - melhor.s0) / (melhor.s1 - melhor.s0)));
+    return melhor.z0 + (melhor.z1 - melhor.z0) * u;
+
+  };
+  const temPatamar = tramos.some((t) => t.tipo === 'landing');
+  const PLAT = 0.45;
+  // Perfil longitudinal: patamares, degraus, laje inclinada e encontro com os apoios.
   for (const t of tramos) {
     if (t.tipo === 'run') {
       const zBase = t.z0 - th;
-      // Laje inclinada (polígono do concreto).
       p.preencher([
         { x: t.s0, y: zBase },
         { x: t.s1, y: t.z1 - th },
@@ -126,62 +149,154 @@ function desenharCorteEscada(project: Project, stair: Stair, tipo: StairType, ma
         { x: t.s1, y: t.z1 - th },
         { x: t.s1, y: t.z1 },
       ]);
-      // Degraus: piso horizontal e espelho vertical.
       for (let k = 0; k < t.risers; k++) {
         const sA = t.s0 + k * t.tread;
         const sB = sA + t.tread;
         const zA = t.z0 + k * t.rise;
         const zB = zA + t.rise;
         p.linha('contorno-concreto', [{ x: sA, y: zA }, { x: sA, y: zB }, { x: sB, y: zB }]);
-        maxZ = Math.max(maxZ, zB);
       }
     } else {
-      p.preencher([{ x: t.s0, y: t.z0 - th }, { x: t.s1, y: t.z0 - th }, { x: t.s1, y: t.z0 }, { x: t.s0, y: t.z0 }], p.paleta.concreto);
-      p.linha('contorno-concreto', [{ x: t.s0, y: t.z0 - th }, { x: t.s1, y: t.z0 - th }, { x: t.s1, y: t.z0 }, { x: t.s0, y: t.z0 }]);
-      maxZ = Math.max(maxZ, t.z0);
+      p.preencher([{ x: t.s0, y: t.z0 - thLanding }, { x: t.s1, y: t.z0 - thLanding }, { x: t.s1, y: t.z0 }, { x: t.s0, y: t.z0 }], p.paleta.concreto);
+      p.linha('contorno-concreto', [{ x: t.s0, y: t.z0 - thLanding }, { x: t.s1, y: t.z0 - thLanding }, { x: t.s1, y: t.z0 }, { x: t.s0, y: t.z0 }], { closed: true });
     }
   }
-  // Barras geradas para a própria escada: projeção no plano longitudinal (s, z) do desenho.
-  const ref = tramos[0] ?? { origin: { x: 0, y: 0 }, axis: { x: 1, y: 0 } };
-  const paraLocal = (q: readonly [number, number, number]): Vec2 => ({
-    x: (q[0] - ref.origin.x) * ref.axis.x + (q[1] - ref.origin.y) * ref.axis.y,
-    y: q[2] - z0,
-  });
+  if (!temPatamar) {
+    // Patamares de chegada e de partida, e os apoios sob eles.
+    const patamares = [
+      { s0: -PLAT, s1: 0, z: 0 },
+      { s0: maxS, s1: maxS + PLAT, z: z1 - z0 },
+    ];
+    for (const q of patamares) {
+      p.preencher([{ x: q.s0, y: q.z - thLanding }, { x: q.s1, y: q.z - thLanding }, { x: q.s1, y: q.z }, { x: q.s0, y: q.z }], p.paleta.concreto);
+      p.linha('contorno-concreto', [{ x: q.s0, y: q.z - thLanding }, { x: q.s1, y: q.z - thLanding }, { x: q.s1, y: q.z }, { x: q.s0, y: q.z }], { closed: true });
+    }
+  }
+  // Apoios: um bloco de concreto sob o patamar/arranque e outro no topo, com hachura simples (triângulo) e a palavra apoio.
+  const apoios: { x: number; y: number; s: number }[] = [];
+  const apPrimeiro = temPatamar ? tramos[0]!.s0 : -PLAT;
+  const apUltimo = temPatamar ? tramos[tramos.length - 1]!.s1 : maxS + PLAT;
+  const zBaseAp = temPatamar ? tramos[0]!.z0 - thLanding : -thLanding;
+  const zTopoAp = temPatamar ? tramos[tramos.length - 1]!.z0 - thLanding : z1 - z0 - thLanding;
+  for (const [sA, sB, zA, lado] of [
+    [apPrimeiro, apPrimeiro + Math.max(0.18, PLAT * 0.5), zBaseAp, -1],
+    [apUltimo - Math.max(0.18, PLAT * 0.5), apUltimo, zTopoAp, 1],
+  ] as const) {
+    const baseY = zA - p.m(4);
+    p.preencher([{ x: sA, y: baseY }, { x: sB, y: baseY }, { x: sB, y: zA }, { x: sA, y: zA }], p.paleta.concreto);
+    p.linha('contorno-concreto', [{ x: sA, y: baseY }, { x: sB, y: baseY }, { x: sB, y: zA }, { x: sA, y: zA }], { closed: true });
+    p.seg('lider', { x: sA, y: baseY }, { x: sB, y: zA });
+    apoios.push({ x: (sA + sB) / 2, y: zA - p.m(2.5), s: lado });
+  }
+
+  // Barras geradas para a escada: as longitudinais viram linhas na face certa; as transversais, pontos ao longo do lance.
   const barras = barrasDoElemento(project, stair.id);
   const posicoes = posicoesComBarrasDoElemento(project, stair.id);
-  const porChave = new Map<string, PosicaoBarra>();
-  for (const { posicao } of posicoes) porChave.set(posicao.chave, posicao);
+  const porChave = new Map<string, ArmaduraBarra[]>();
   for (const b of barras) {
-    const pts = b.pontos.map(paraLocal);
-    if (pts.length < 2) continue;
-    const pos = porChave.get(chavePosicaoBarra(b));
-    const papel = b.papel === 'estribo' || b.papel === 'estriboVertical'
-      ? 'estribo-corte'
-      : pos?.papel === 'malha' ? 'barra' : 'barra';
-    p.linha(papel, pts);
+    const k = chavePosicaoBarra(b);
+    const l = porChave.get(k);
+    if (l) l.push(b);
+    else porChave.set(k, [b]);
   }
-  // Chamadas das posições à direita, empilhadas sem sobrepor; líder curto até a barra representativa.
-  const maxS = Math.max(0, ...tramos.map((t) => t.s1));
-  const xTxt = maxS + p.m(10);
-  const passo = p.m(E.texto.corpoMm * 1.9);
-  let yTop = maxZ + p.m(3);
-  const usados = new Set<string>();
+  const cobrimento = 0.03;
+  const faceZ = (s: number, face: ArmaduraBarra['face']): number => {
+    const sup = superficieEm(s);
+    return face === 'superior' ? sup - cobrimento : sup - th + cobrimento;
+  };
+  interface Alvo {
+    texto: string;
+    ponto: Vec2;
+  }
+  const alvos: Alvo[] = [];
+  const vistas = new Set<string>();
   for (const { posicao, barra } of posicoes) {
-    if (usados.has(posicao.chave)) continue;
-    usados.add(posicao.chave);
-    const txt = chamadaDaPosicao(posicao, lang, posicao.quantidade);
-    const pts = barra ? barra.pontos.map(paraLocal) : [];
-    const alvo = pts.length > 0 ? pts[Math.floor(pts.length / 2)]! : { x: maxS, y: maxZ };
-    const larg = p.m(larguraTextoMm(txt, E.texto.corpoMm));
-    const cands: Vec2[] = [];
-    for (let k = 0; k < 6; k++) cands.push({ x: xTxt, y: yTop - k * passo });
-    const caixa = p.textoEmLugar(txt, cands, {}, p.m(0.6));
-    p.linha('lider', [alvo, { x: caixa.x0 - p.m(1.5), y: (caixa.y0 + caixa.y1) / 2 }]);
-    yTop = Math.min(yTop, caixa.y0 - p.m(1));
-    void larg;
+    const lista = porChave.get(posicao.chave) ?? (barra ? [barra] : []);
+    if (lista.length === 0) continue;
+    const ehEstribo = posicao.papel === 'estribo' || posicao.papel === 'estriboVertical';
+    let alvo: Vec2 | null = null;
+    const locaisPorBarra = lista.map((b) => ({ b, pts: b.pontos.map((q) => paraLocal(q)) }));
+    for (const { b, pts } of locaisPorBarra) {
+      if (pts.length < 2) continue;
+      const face = b.face ?? 'inferior';
+      const cor = ehEstribo ? p.paleta.estriboCorte : face === 'superior' ? p.paleta.negativa : p.paleta.barra;
+      const ss = pts.map((q) => q.s);
+      const ns = pts.map((q) => q.n);
+      const sMin = Math.min(...ss);
+      const sMax = Math.max(...ss);
+      const ds = sMax - sMin;
+      const dn = Math.max(...ns) - Math.min(...ns);
+      const transversal = ds <= Math.max(dn * 0.5, 0.04);
+      if (transversal && dn > 0.03) {
+        // Barra transversal: perpendicular ao corte longitudinal, aparece como ponto cheio.
+        const sMeio = (sMin + sMax) / 2;
+        const z = faceZ(sMeio, face);
+        p.ponto({ x: sMeio, y: z }, b.raioM ?? b.bitolaMm / 2000, cor);
+        if (!alvo) alvo = { x: sMeio, y: z };
+      } else if (ds > 0.05) {
+        // Barra longitudinal: linha na face correspondente (superior ou inferior), evitando sobreposição repetida.
+        const chaveLinha = `${posicao.chave}|${face}|${sMin.toFixed(3)}|${sMax.toFixed(3)}`;
+        if (vistas.has(chaveLinha)) continue;
+        vistas.add(chaveLinha);
+        const a = { x: sMin, y: faceZ(sMin, face) };
+        const b2 = { x: sMax, y: faceZ(sMax, face) };
+        const papelLinha = ehEstribo ? 'estribo-corte' : face === 'superior' ? 'barra-negativa' : 'barra';
+        p.linha(papelLinha, [a, b2]);
+        if (!alvo || Math.abs((sMin + sMax) / 2 - maxS / 2) < Math.abs((alvo.x - maxS / 2))) alvo = { x: (sMin + sMax) / 2, y: (a.y + b2.y) / 2 };
+      }
+    }
+    if (!alvo) alvo = { x: Math.max(0, maxS * 0.5), y: Math.max(0, z1 - z0 - th * 0.5) };
+    alvos.push({ texto: chamadaDaPosicao(posicao, lang, posicao.quantidade), ponto: alvo });
   }
-  p.cotaH(0, maxS, -p.m(6), textoCota(maxS), { abaixo: true });
-  p.cotaV(0, z1 - z0, -p.m(5), textoCota(z1 - z0), { lado: 'esq' });
+
+  // Cotas gerais e de nível.
+  p.cotaH(-PLAT, maxS + PLAT, -p.m(10), textoCota(maxS), { abaixo: true });
+  p.cotaV(0, z1 - z0, -PLAT - p.m(5), textoCota(z1 - z0), { lado: 'esq' });
+
+  // Legendas de patamar e apoio em posições livres, para não encobrir o desenho.
+  if (!temPatamar) {
+    for (const [sx, sy] of [[-PLAT / 2, -thLanding - p.m(2.5)], [maxS + PLAT / 2, z1 - z0 + p.m(1.5)]] as const) {
+      const txt = tx(lang, 'patamar');
+      const cands: Vec2[] = [
+        { x: sx, y: sy },
+        { x: sx - p.m(4), y: sy - p.m(4) },
+        { x: sx + p.m(4), y: sy + p.m(4) },
+      ];
+      p.textoEmLugar(txt, cands, { fontMm: E.texto.notaMm, center: true });
+    }
+  }
+  for (const a of apoios) {
+    const txt = tx(lang, 'apoio');
+    const cands: Vec2[] = [
+      { x: a.x, y: a.y - p.m(3.2) },
+      { x: a.x + a.s * p.m(5), y: a.y - p.m(1.8) },
+      { x: a.x - a.s * p.m(5), y: a.y - p.m(1.8) },
+    ];
+    p.textoEmLugar(txt, cands, { fontMm: E.texto.notaMm, center: true });
+  }
+
+  // Chamadas das posições à direita, cada uma na altura da barra que representa, empilhadas se vizinhas.
+  const xTxt = maxS + PLAT + p.m(12);
+  const passo = p.m(E.texto.corpoMm * 1.5);
+  alvos.sort((a, b) => b.ponto.y - a.ponto.y);
+  let yAnt = Infinity;
+  for (const a of alvos) {
+    const y0 = Math.min(a.ponto.y, yAnt - passo);
+    const cands: Vec2[] = [
+      { x: xTxt, y: y0 },
+      { x: xTxt, y: y0 + passo },
+      { x: xTxt, y: y0 - passo },
+      { x: xTxt, y: y0 + 2 * passo },
+      { x: xTxt, y: y0 - 2 * passo },
+    ];
+    const caixa = p.textoEmLugar(a.texto, cands, {});
+    const yLig = (caixa.y0 + caixa.y1) / 2;
+    const xFora = caixa.x0 - p.m(1.5);
+    const xSem = Math.max(maxS + PLAT + p.m(2), Math.min(xFora - p.m(1), xTxt - p.m(6)));
+    p.linha('lider', [a.ponto, { x: xSem, y: a.ponto.y }, { x: xFora, y: yLig }]);
+    yAnt = caixa.y0 - p.m(1);
+  }
+
   const nome = `${marca} ${tx(lang, 'corte')} A-A`;
   const cb = p.caixa();
   p.titulo({ x: cb.minX, y: cb.maxY + p.m(E.texto.tituloMm + 6) }, nome, textoEscalaImpresso(lang, escala));
