@@ -30,9 +30,8 @@ import {
   type SheetViewSource,
   type StampTemplate,
   type TitleBlock,
-  type Wall,
 } from '@hestia/model';
-import { areaTableAllRows, cotasAutomaticas, openingTagPoint, resolveRooms, buildOpeningSchedule, openingScheduleToCsv } from '@hestia/engine';
+import { areaTableAllRows, openingTagPoint, resolveRooms, buildOpeningSchedule, openingScheduleToCsv } from '@hestia/engine';
 import { buildSheetDrawList, computeSectionCached, extensaoDaObra, levelBox, sectionBox } from '@hestia/render';
 import { exportSheetsPdf } from '@hestia/io';
 import { pointInPolygon } from '@hestia/geom';
@@ -117,7 +116,7 @@ const ESC_PLANTA = 50;
 
 /** Cotas automáticas do programa (mesmo serviço do diálogo e da ação `cotas.automaticas`). */
 async function cotasExternas(levelId: Id, extra: Record<string, unknown> = {}): Promise<void> {
-  await acao('cotas.automaticas', { levelId, lados: 'todos', escala: ESC_PLANTA, offsetMm: 8, espacamentoMm: 6, ...extra });
+  await acao('cotas.automaticas', { levelId, lados: 'todos', escala: ESC_PLANTA, offsetMm: 12, espacamentoMm: 8, ...extra });
 }
 
 /** Etiqueta de tipo em todas as esquadrias do nível (equivale a "Etiquetar tudo" com a família "Tipo em hexágono"). */
@@ -132,8 +131,9 @@ function etiquetarEsquadrias(levelId: Id): void {
   }
 }
 
-await cotasExternas(T);
-await cotasExternas(S);
+// no térreo o lado norte cairia sobre a piscina/deck: as cotas ficam nos lados livres (sul, oeste e leste)
+for (const lado of ['sul', 'oeste', 'leste'] as const) await cotasExternas(T, { lados: lado, offsetMm: lado === 'sul' ? 12 : 16, espacamentoMm: lado === 'sul' ? 8 : 10 });
+for (const lado of ['sul', 'norte', 'oeste', 'leste'] as const) await cotasExternas(S, { lados: lado, offsetMm: lado === 'oeste' || lado === 'leste' ? 16 : 12, espacamentoMm: lado === 'oeste' || lado === 'leste' ? 10 : 8 });
 // cobertura: as cotas automáticas trabalham com paredes; a laje de cobertura é cotada pelos vértices (cota alinhada)
 {
   const d = (a: { x: number; y: number }, b: { x: number; y: number }, offset: number, mode: Dimension['mode']): void => {
@@ -159,11 +159,11 @@ etiquetarEsquadrias(T);
 etiquetarEsquadrias(S);
 
 // planta do térreo e superior sem o lote e o terreno (ficam na implantação)
-exec({ type: 'setViewHidden', target: { kind: 'plan', levelId: T }, hidden: { categories: ['lot', 'site'] } }, 'ocultar lote/terreno no térreo');
+for (const lv of [T, S, C]) exec({ type: 'setViewHidden', target: { kind: 'plan', levelId: lv }, hidden: { categories: ['lot', 'site'] } }, `ocultar lote/terreno ${lv}`);
 
 // ================================================================== 4. implantação (planta adicional do térreo)
 const PV_IMPL = 'pv_implantacao';
-exec({ type: 'addPlanView', plan: { id: PV_IMPL, levelId: T, discipline: 'arquitetura', name: 'Implantação e locação', hidden: { categories: ['component', 'room'] } } }, 'implantação');
+exec({ type: 'addPlanView', plan: { id: PV_IMPL, levelId: T, discipline: 'arquitetura', name: 'Implantação e locação', hidden: { categories: ['component', 'room', 'stair'] } } }, 'implantação');
 {
   // lote 20 × 40 e recuos (frente 5,0; laterais 1,5; fundo 3,0) cotados do alinhamento às faces da casa
   // faces externas das paredes do térreo (a casa, sem o muro e a área externa)
@@ -206,18 +206,18 @@ const V_A = rA.id as Id;
 exec({ type: 'updateView', id: V_A, patch: { a: { x: 11.35, y: 2 }, vertices: [{ x: 11.35, y: 13.2 }, { x: 14.5, y: 13.2 }], b: { x: 14.5, y: 40.5 } } }, 'corte A segmentado');
 const rB = await acao('secao.criar', { name: 'Corte BB — transversal pelo estar', kind: 'section', a: { x: -1.5, y: 18.6 }, b: { x: 21.5, y: 18.6 }, depth: 9, number: 'B', title: 'Corte BB — transversal pelo estar', levelId: T });
 const V_B = rB.id as Id;
-for (const id of ['V-AA', V_A, V_B]) exec({ type: 'setViewHidden', target: { kind: 'section', viewId: id }, hidden: { categories: ['component', 'plumbingFixture', 'electricalFixture', 'mechanicalEquipment'] } }, `ocultar símbolos ${id}`);
+for (const id of ['V-AA', V_A, V_B]) exec({ type: 'setViewHidden', target: { kind: 'section', viewId: id }, hidden: { categories: ['component', 'plumbingFixture', 'electricalFixture', 'mechanicalEquipment', 'lot'] } }, `ocultar símbolos ${id}`);
 {
   const caixa = extensaoDaObra(pj());
   if (!caixa) throw new Error('obra sem extensão');
   for (const spec of elevationSpecs(caixa, 4, 'pt')) {
-    exec({ type: 'addView', view: { id: newId('v'), name: `Fachada ${spec.name.replace(/^Elevação\s*/i, '')}`, kind: 'elevation', a: spec.a, b: spec.b, depth: spec.depth, role: spec.role, auto: true, hidden: { categories: ['component', 'plumbingFixture', 'electricalFixture', 'mechanicalEquipment'] } } as SectionView }, `fachada ${spec.role}`);
+    exec({ type: 'addView', view: { id: newId('v'), name: `Fachada ${spec.name.replace(/^Elevação\s*/i, '')}`, kind: 'elevation', a: spec.a, b: spec.b, depth: spec.depth, role: spec.role, auto: true, hidden: { categories: ['component', 'plumbingFixture', 'electricalFixture', 'mechanicalEquipment', 'lot', 'site'] } } as SectionView }, `fachada ${spec.role}`);
   }
 }
 // nas fachadas leste/oeste o guarda-corpo da escada não aparece através da parede opaca
 for (const role of ['east', 'west']) {
   const v = pj().views.find((x) => x.kind === 'elevation' && x.role === role);
-  if (v) exec({ type: 'setViewHidden', target: { kind: 'section', viewId: v.id }, hidden: { categories: ['component', 'plumbingFixture', 'electricalFixture', 'mechanicalEquipment', 'railing'] } }, `ocultar guarda-corpo ${role}`);
+  if (v) exec({ type: 'setViewHidden', target: { kind: 'section', viewId: v.id }, hidden: { categories: ['component', 'plumbingFixture', 'electricalFixture', 'mechanicalEquipment', 'lot', 'site', 'railing'] } }, `ocultar guarda-corpo ${role}`);
 }
 const fachada = (role: string): Id => pj().views.find((v) => v.kind === 'elevation' && v.role === role)!.id;
 
@@ -290,7 +290,7 @@ const carimbo: StampTemplate = {
     ln('h0', 0, H - 24, W, H - 24, 0.35),
     { id: 'logo', kind: 'logo', x: 3, y: H - 21, w: 22, h: 17, fallback: true },
     tx('marca', 28, H - 12, W - 31, 8, 'HESTIA', 5.5, { dy: 2 }),
-    tx('marca2', 28, H - 21, W - 31, 6, 'projeto exemplo — 0.3.0', 2.2, { dy: 1.5 }),
+    tx('marca2', 28, H - 21, W - 31, 6, 'projeto exemplo', 2.2, { dy: 1.5 }),
     ln('v-marca', 25, H - 24, 25, H, 0.25),
     // projeto, cliente e endereço
     tx('t-proj', 4, H - 31, W - 8, 5, 'PROJETO', 2.2, { textKey: 'project' }),
@@ -345,7 +345,7 @@ const carimbo: StampTemplate = {
     tx('t-num', 4, 162, W - 8, 5, 'FOLHA', 2.2, { textKey: 'sheetOf' }),
     fd('num2', 'sheetNumber', 4, 114, W - 8, 45, 16, { dy: 10, align: 'center' }),
     ln('h11', 0, 108, W, 108),
-    fd('folha-n', 'sheetOf', 4, 82, W - 8, 24, 6, { dy: 4, align: 'center', label: 'FOLHA' }),
+    fd('folha-n', 'sheetOf', 4, 82, W - 8, 24, 6, { dy: 4, align: 'center' }),
     ln('h12', 0, 78, W, 78),
     // observações
     tx('t-obs', 4, 69, W - 8, 5, 'OBSERVAÇÕES', 2.2, { textKey: 'free' }),
@@ -354,7 +354,7 @@ const carimbo: StampTemplate = {
 };
 exec({ type: 'upsertStampTemplate', template: carimbo }, 'carimbo');
 const TPL_ID = 'shtpl_casa_vitrine_a1';
-const modelo: SheetTemplate = { id: TPL_ID, name: 'Casa Vitrine — A1 paisagem', size: 'A1', orientation: 'landscape', margin: 10, stampId: STAMP_ID, anchor: 'bottom-right' };
+const modelo: SheetTemplate = { id: TPL_ID, name: 'Casa Vitrine — A1 paisagem', size: 'A1', orientation: 'landscape', margin: 10, margins: { left: 25, right: 10, top: 10, bottom: 10 }, stampId: STAMP_ID, anchor: 'bottom-right' };
 exec({ type: 'upsertSheetTemplate', template: modelo }, 'modelo de prancha');
 
 // ================================================================== 8. pranchas
@@ -384,6 +384,7 @@ function prancha(number: string, name: string, scaleNote: string): Id {
     size: modelo.size,
     orientation: modelo.orientation,
     margin: modelo.margin,
+    margins: modelo.margins,
     titleBlock: titulo(scaleNote),
     viewports: [],
     discipline: 'Arquitetura',
@@ -458,29 +459,26 @@ const nova = (number: string, name: string, scaleNote: string): Id => {
   pranchas.push({ id, number, name });
   return id;
 };
-const caixaCorte = (id: Id, extra = { e: 0, d: 0, b: 0, c: 0 }) => {
-  const b = caixaDoCorte(id);
-  return { x0: b.minX - extra.e, y0: b.minY - extra.b, x1: b.maxX + extra.d, y1: b.maxY + extra.c };
-};
-
 // A-00 capa (a lista de desenhos é preenchida no fim, quando todas as pranchas existem)
 const capa = nova('A-00', 'Capa e lista de desenhos', 'Sem escala');
-vista3d(capa, { x: X0 + 5, y: 140 }, { w: 500, h: 440 }, 'Perspectiva da rua (sudoeste)', { az: 238, el: 20, dist: 44, alvo: { x: 10, y: 16, z: 3 } });
-vista3d(capa, { x: 525, y: 330 }, { w: 230, h: 250 }, 'Perspectiva dos fundos (nordeste)', { az: 60, el: 18, dist: 48, alvo: { x: 10, y: 20, z: 2.5 } });
+vista3d(capa, { x: X0 + 25, y: 140 }, { w: 500, h: 440 }, 'Perspectiva da rua (sudoeste)', { az: 238, el: 20, dist: 44, alvo: { x: 10, y: 16, z: 3 } });
+vista3d(capa, { x: 540, y: 330 }, { w: 215, h: 250 }, 'Perspectiva dos fundos (nordeste)', { az: 60, el: 18, dist: 48, alvo: { x: 10, y: 20, z: 2.5 } });
 
 // A-01 implantação e locação 1:100 + corte CC (piscina e terreno) 1:50
 const impl = nova('A-01', 'Implantação, corte CC e quadro de áreas', 'Indicadas');
-vista(impl, { kind: 'plan', levelId: T, planId: PV_IMPL }, 100, { x: X0 + 10, y: Y0 + 30 }, { x0: -4.5, y0: -4, x1: 26, y1: 42 }, 'Implantação e locação');
-corteNaPrancha(impl, 'V-AA', 50, { x: 340, y: 300 }, 'Corte CC — piscina e terreno', { t0: 3, t1: 18 });
+vista(impl, { kind: 'plan', levelId: T, planId: PV_IMPL }, 100, { x: X0 + 25, y: Y0 + 25 }, { x0: -4.528, y0: -4.99, x1: 24.728, y1: 42.1 }, 'Implantação e locação');
+corteNaPrancha(impl, 'V-AA', 75, { x: 350, y: 300 }, 'Corte CC — piscina e terreno', { t0: 3, t1: 18 }, { x0: -0.05, y0: -1.55, x1: 24.95, y1: 7.35 });
+for (const lv of pj().levels) exec({ type: 'setSectionLevelExtent', sectionId: 'V-AA', levelId: lv.id, extent: { a: -0.2, b: 21.9 } }, 'nível V-AA');
 
 // A-02 térreo, A-03 superior, A-04 cobertura (1:50), todas com a mesma janela do modelo (vistas alinhadas entre pranchas)
 const CAIXA = { x0: -1.6, y0: 1.4, x1: 21.6, y1: 28.4 };
+const CAIXA_TERREO = { x0: -1.075, y0: -1.85, x1: 21.675, y1: 31.65 };
 const pt = nova('A-02', 'Planta baixa — térreo', '1:50');
-vista(pt, { kind: 'plan', levelId: T }, 75, { x: X0 + 224, y: Y0 + 25 }, CAIXA, 'Planta baixa — térreo', 6, { showSectionMarks: false });
+vista(pt, { kind: 'plan', levelId: T }, 75, { x: X0 + 224, y: Y0 + 25 }, CAIXA_TERREO, 'Planta baixa — térreo', 6, { showSectionMarks: false });
 const ps = nova('A-03', 'Planta baixa — pavimento superior', '1:50');
-vista(ps, { kind: 'plan', levelId: S }, 50, { x: X0 + 160, y: Y0 + 14 }, CAIXA, 'Planta baixa — pavimento superior', 6, { showSectionMarks: false });
+vista(ps, { kind: 'plan', levelId: S }, 50, { x: X0 + 160, y: Y0 + 14 }, { x0: -1.025, y0: 1.1, x1: 20.9, y1: 27.925 }, 'Planta baixa — pavimento superior', 6, { showSectionMarks: false });
 const pc = nova('A-04', 'Planta de cobertura', '1:50');
-vista(pc, { kind: 'plan', levelId: C }, 50, { x: X0 + 159, y: Y0 + 25 }, CAIXA, 'Planta de cobertura', 6, { showSectionMarks: false });
+vista(pc, { kind: 'plan', levelId: C }, 50, { x: X0 + 159, y: Y0 + 25 }, { x0: -0.825, y0: 2.6, x1: 20.9, y1: 27.725 }, 'Planta de cobertura', 6, { showSectionMarks: false });
 
 // Linhas de nível de cortes e fachadas encurtadas na obra (ferramenta "extensão da linha de nível" da vista), para a
 // vista poder ser recortada justa sem cortar a cabeça do nível.
@@ -496,26 +494,26 @@ function encurtarNiveis(id: Id, t0: number, t1: number): void {
   for (const lv of pj().levels) exec({ type: 'setSectionLevelExtent', sectionId: id, levelId: lv.id, extent: { a: t0, b: t1 } }, `nível ${id}`);
 }
 /** Corte/fachada na prancha: janela de t0−1,5 m até t1 + 1 m + cabeça do nível; altura pela caixa do desenho. */
-function corteNaPrancha(sheet: Id, id: Id, scale: number, at: { x: number; y: number }, nome: string, faixa?: { t0: number; t1: number }): void {
+function corteNaPrancha(sheet: Id, id: Id, scale: number, at: { x: number; y: number }, nome: string, faixa?: { t0: number; t1: number }, janela?: { x0: number; y0: number; x1: number; y1: number }): void {
   const f = faixa ?? faixaDaObra(id);
   encurtarNiveis(id, f.t0 - 1, f.t1 + 1);
   const b = caixaDoCorte(id);
   console.log('corte', nome, 'caixa', b.minX.toFixed(2), b.maxX.toFixed(2), b.minY.toFixed(2), b.maxY.toFixed(2), 'faixa', f.t0.toFixed(2), f.t1.toFixed(2));
-  vista(sheet, { kind: 'section', sectionId: id }, scale, at, { x0: f.t0 - 1.2, y0: b.minY - 0.3, x1: f.t1 + 3.2, y1: b.maxY + 0.3 }, nome);
+  vista(sheet, { kind: 'section', sectionId: id }, scale, at, janela ?? { x0: f.t0 - 1.2, y0: b.minY - 0.3, x1: f.t1 + 3.2, y1: b.maxY + 0.3 }, nome);
 }
 
 // A-05 cortes AA e BB (1:50); o AA é recortado na casa (o trecho da piscina está no corte CC)
 const pcortes = nova('A-05', 'Cortes AA e BB', '1:50');
-corteNaPrancha(pcortes, V_A, 50, { x: X0 + 10, y: 320 }, 'Corte AA — escada e pé-direito duplo', { t0: 0.6, t1: 25.2 });
-corteNaPrancha(pcortes, V_B, 50, { x: X0 + 10, y: Y0 + 110 }, 'Corte BB — transversal pelo estar');
+corteNaPrancha(pcortes, V_A, 50, { x: X0 + 20, y: 320 }, 'Corte AA — escada e pé-direito duplo', { t0: 0.6, t1: 25.2 }, { x0: -0.2, y0: -1.9, x1: 35.2, y1: 7.5 });
+corteNaPrancha(pcortes, V_B, 50, { x: X0 + 25, y: Y0 + 110 }, 'Corte BB — transversal pelo estar', undefined, { x0: 1, y0: -0.9, x1: 26.45, y1: 7.5 });
 
 // A-06 fachadas sul e norte, A-07 leste e oeste (1:50)
 const pf1 = nova('A-06', 'Fachadas sul e norte', '1:50');
-corteNaPrancha(pf1, fachada('south'), 50, { x: X0 + 10, y: 320 }, 'Fachada sul (rua)');
-corteNaPrancha(pf1, fachada('north'), 50, { x: X0 + 10, y: Y0 + 30 }, 'Fachada norte (piscina)');
+corteNaPrancha(pf1, fachada('south'), 50, { x: X0 + 25, y: 330 }, 'Fachada sul (rua)', undefined, { x0: -0.2, y0: -0.9, x1: 26.1, y1: 7.5 });
+corteNaPrancha(pf1, fachada('north'), 50, { x: X0 + 25, y: Y0 + 30 }, 'Fachada norte (piscina)', undefined, { x0: 2.9, y0: -0.9, x1: 28.5, y1: 7.5 });
 const pf2 = nova('A-07', 'Fachadas leste e oeste', '1:50');
-corteNaPrancha(pf2, fachada('east'), 50, { x: X0 + 10, y: 320 }, 'Fachada leste');
-corteNaPrancha(pf2, fachada('west'), 50, { x: X0 + 10, y: Y0 + 30 }, 'Fachada oeste');
+corteNaPrancha(pf2, fachada('east'), 50, { x: X0 + 20, y: 320 }, 'Fachada leste');
+corteNaPrancha(pf2, fachada('west'), 50, { x: X0 + 20, y: Y0 + 30 }, 'Fachada oeste');
 
 // quadro de áreas na prancha da implantação, sob o corte CC
 {
@@ -528,14 +526,14 @@ corteNaPrancha(pf2, fachada('west'), 50, { x: X0 + 10, y: Y0 + 30 }, 'Fachada oe
 }
 // A-08 perspectivas
 const pq = nova('A-08', 'Perspectivas', 'Sem escala');
-vista3d(pq, { x: X0 + 10, y: 340 }, { w: 355, h: 235 }, 'Vista aérea (sudeste)', { az: 300, el: 34, dist: 44, alvo: { x: 10, y: 18, z: 1 } });
+vista3d(pq, { x: X0 + 25, y: 340 }, { w: 355, h: 235 }, 'Vista aérea (sudeste)', { az: 300, el: 34, dist: 44, alvo: { x: 10, y: 18, z: 1 } });
 vista3d(pq, { x: 385, y: 390 }, { w: 365, h: 185 }, 'Piscina e varanda gourmet (noroeste)', { az: 128, el: 14, dist: 32, alvo: { x: 11, y: 20, z: 2.5 } });
 
 // lista de desenhos na capa (texto livre gerado da própria lista de pranchas)
 {
   const linhas = pranchas.map((p) => `${p.number}   ${p.name}`).join('\n');
-  texto(capa, { x: 530, y: 140 }, { w: 225, h: 170 }, `LISTA DE DESENHOS\n\n${linhas}`, 4);
-  texto(capa, { x: X0 + 10, y: Y0 + 15 }, { w: 500, h: 110 }, 'CASA VITRINE\nResidência unifamiliar de alto padrão\n2 pavimentos · cerca de 467 m² de área útil · lote 20 × 40 m\nProjeto exemplo do Hestia 0.3.0', 8);
+  texto(capa, { x: 540, y: 140 }, { w: 215, h: 170 }, `LISTA DE DESENHOS\n\n${linhas}`, 4);
+  texto(capa, { x: X0 + 25, y: Y0 + 15 }, { w: 500, h: 110 }, 'CASA VITRINE\nResidência unifamiliar de alto padrão\n2 pavimentos · cerca de 467 m² de área útil · lote 20 × 40 m\nProjeto exemplo do Hestia', 8);
 }
 void X1;
 
