@@ -58,7 +58,7 @@ describe('elevação: estribos, apoios e chamadas', () => {
   it('zonas de estribo com espaçamento próprio: cada faixa escreve o seu c/ (10, 15, 10) e a soma fecha', () => {
     const faixas = textos(des('v2', 'elevacao')).filter((x) => /^\d+ N5 c\//.test(x));
     expect(faixas).toEqual(['13 N5 c/10', '24 N5 c/15', '12 N5 c/10']);
-    expect(textos(des('v2', 'corte-A'))).toContain('13 N5 ø5.0 c/10 C=140');
+    expect(textos(des('v2', 'corte-A'))).toContain('13 N5 ø5.0 c/10 C=142');
   });
 
   it('as linhas verticais de estribo ficam nas posições reais (uma por estribo, passo igual ao do app)', () => {
@@ -132,7 +132,7 @@ describe('cortes: preenchimento, barras e legendas', () => {
     const t = textos(c);
     expect(t).toContain('15');
     expect(t).toContain('40');
-    expect(t.some((x) => /^28 N4 ø5\.0 c\/15 C=100$/.test(x))).toBe(true);
+    expect(t.some((x) => /^28 N4 ø5\.0 c\/15 C=102$/.test(x))).toBe(true);
     expect(t.some((x) => /cob/i.test(x))).toBe(false);
   });
 
@@ -147,7 +147,7 @@ describe('cortes: preenchimento, barras e legendas', () => {
 describe('forma desdobrada e ganchos', () => {
   it('estribo desdobrado traz a geometria real da barra, cotas reais e o ângulo do gancho', () => {
     const c = des('v1', 'corte-A');
-    expect(textos(c)).toEqual(expect.arrayContaining(['9', '34', '135°']));
+    expect(textos(c)).toEqual(expect.arrayContaining(['10', '35', '135°']));
     const forma = c.lista.strokes.find((s) => s.role === 'estribo-corte' && s.pts.length > 20)!;
     expect(forma.pts.length).toBeGreaterThan(20);
   });
@@ -171,7 +171,7 @@ describe('forma desdobrada e ganchos', () => {
 
   it('simbologia com exemplos reais da viga', () => {
     const s = des('v1', 'simbologia');
-    expect(textos(s)).toEqual(expect.arrayContaining(['REINFORCEMENT SYMBOL TABLE', '28 N4 ø5.0 c/15 C=100']));
+    expect(textos(s)).toEqual(expect.arrayContaining(['REINFORCEMENT SYMBOL TABLE', '28 N4 ø5.0 c/15 C=102']));
   });
 });
 

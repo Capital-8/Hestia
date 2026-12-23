@@ -5,14 +5,16 @@ import { formaDaBarra } from './tabelaFerros.ts';
  * Forma de uma barra desdobrada, trecho a trecho: a polilinha 3D que o app gerou vira uma sequência de trechos retos e de
  * dobras.
  *
- * CRITÉRIO DE MEDIDA (o mesmo no desenho, na tabela, no peso e no 3D): tudo é medido PELO EIXO DA BARRA. A cota de cada
- * trecho é o reto mais meia curva de cada dobra vizinha, e a soma das cotas é o comprimento unitário C.
+ * CRITÉRIO DE MEDIDA (o mesmo no desenho, na tabela, no peso e nas chamadas): as demais barras são medidas PELO EIXO DA
+ * BARRA; estribos e grampos fechados são medidos pela FACE EXTERNA. Nas barras comuns a cota de cada trecho é o reto mais
+ * meia curva de cada dobra vizinha, e a soma das cotas é o comprimento unitário C.
  *
- * Estribo fechado por ganchos: a cota da ponta (reto mais a parte curva que o gancho tem a mais que um canto) depende só da
- * bitola e do ângulo, ao centímetro, e é a mesma em qualquer estribo; os lados recebem o que falta para C, em passos de
- * meio centímetro, com os lados opostos iguais. No estribo quadrado os quatro lados saem iguais e C é a soma deles (até
- * 1 cm de diferença do caminho). No estribo circular, C = perímetro do anel (π·D) + as duas pontas, cada uma
- * com o reto e o arco inteiro do gancho (o anel dá a volta completa, não há canto que absorva parte do arco).
+ * Estribo/grampo retangular fechado: a cota de cada lado é a medida externa (seção menos o cobrimento dos dois lados),
+ * sem desconto de dobra; os ganchos mantêm a parcela atual (a cota da ponta, reto mais a parte curva que o gancho tem a
+ * mais que um canto, ao centímetro). C é a soma dos lados externos mais a parcela dos ganchos, e os lados recebem o que
+ * falta para C em passos de meio centímetro, com os lados opostos iguais. No estribo circular a medida do anel é o
+ * diâmetro externo, então C = perímetro externo (π·D) + as duas pontas, cada uma com o reto e o arco inteiro do gancho
+ * (o anel dá a volta completa, não há canto que absorva parte do arco). A geometria 3D não muda.
  */
 export interface TrechoForma {
   /** Comprimento exato do trecho (mm), com meio arco de cada dobra vizinha. */
@@ -40,6 +42,8 @@ export interface FormaTrechos {
   vertices: Vec2[];
   /** Barra em anel (estribo circular): raio (m) do círculo do eixo da barra; os trechos retos não descrevem a forma. */
   anelRaioM?: number;
+  /** Diâmetro externo do anel (m): diâmetro do eixo mais a bitola; é a medida cotada e a que entra em C. */
+  anelDiametroExternoM?: number;
   /** Ângulo do gancho do estribo circular (graus; 0 = anel sem gancho). */
   anelGanchoGraus?: number;
   /** Caminho real do anel no seu plano (m, centrado no círculo), com os ganchos. */
@@ -96,6 +100,52 @@ function fechaConta(valores: readonly number[], alvo: number): number[] {
 /** Ponta, quatro cantos de 90° e ponta, com ganchos de 135° ou mais nas duas extremidades. */
 const estriboDeGanchos = (d: readonly DobraForma[]): boolean => d.length === 5 && d[0]!.anguloGraus >= 125 && d[4]!.anguloGraus >= 125 && d.slice(1, 4).every((x) => Math.abs(x.anguloGraus - 90) < 3);
 
+/**
+ * Índices dos quatro lados de um estribo/grampo retangular fechado com dois ganchos (trechos 1..4; os ganchos são 0 e 5):
+ * os três cantos do meio são de 90° e os lados formam um retângulo (opostos paralelos, vizinhos perpendiculares).
+ * Falso para qualquer outra barra (L, U, malha, poligonal etc.).
+ */
+function ladosDoEstriboRetangular(retos: readonly { dirIni: V3; dirFim: V3 }[], dobras: readonly DobraForma[]): number[] | null {
+  if (retos.length !== 6 || dobras.length !== 5) return null;
+  if (!dobras.slice(1, 4).every((x) => Math.abs(x.anguloGraus - 90) < 3)) return null;
+  if (!(dobras[0]!.anguloGraus >= 75 && dobras[4]!.anguloGraus >= 75)) return null;
+  const dirs = [1, 2, 3, 4].map((k) => {
+    const v = retos[k]!.dirIni;
+    const l = len(v);
+    return l > 1e-12 ? [v[0] / l, v[1] / l, v[2] / l] as V3 : null;
+  });
+  if (dirs.some((v) => v === null)) return null;
+  const d = dirs as V3[];
+  const perp = (a: V3, b: V3): boolean => Math.abs(dot(a, b)) < 0.05;
+  const oposto = (a: V3, b: V3): boolean => dot(a, b) < -0.995;
+  if (!(oposto(d[0]!, d[2]!) && oposto(d[1]!, d[3]!))) return null;
+  if (!(perp(d[0]!, d[1]!) && perp(d[1]!, d[2]!) && perp(d[2]!, d[3]!) && perp(d[3]!, d[0]!))) return null;
+  return [1, 2, 3, 4];
+}
+
+/** Medida de cada lado pela face externa e pelo eixo: extensão do eixo na direção do lado, mais a bitola da barra. */
+function ladosExternosMm(pts: readonly V3[], retos: readonly { dirIni: V3 }[], lados: readonly number[], bitolaMm: number): Map<number, { eixoMm: number; externoMm: number }> {
+  const out = new Map<number, { eixoMm: number; externoMm: number }>();
+  for (const k of lados) {
+    const v = retos[k]!.dirIni;
+    const l = len(v);
+    if (!(l > 1e-12)) continue;
+    const u: V3 = [v[0] / l, v[1] / l, v[2] / l];
+    let min = Infinity;
+    let max = -Infinity;
+    for (const p of pts) {
+      const q = dot(p, u);
+      if (q < min) min = q;
+      if (q > max) max = q;
+    }
+    if (max > min) {
+      const eixoMm = (max - min) * 1000;
+      out.set(k, { eixoMm, externoMm: eixoMm + bitolaMm });
+    }
+  }
+  return out;
+}
+
 /** Cotas (cm) de um estribo de ganchos: pontas fixas ao centímetro, lados opostos iguais (ver o critério no topo). */
 function cotasDoFecho(cm: readonly number[], alvo: number): number[] | null {
   if (cm.length !== 6) return null;
@@ -104,8 +154,13 @@ function cotasDoFecho(cm: readonly number[], alvo: number): number[] | null {
   const w = (cm[1]! + cm[3]!) / 2;
   const h = (cm[2]! + cm[4]!) / 2;
   if (Math.abs(w - h) < 0.1) {
-    const lado = Math.round(resto / 2) / 2;
-    return [pontas[0]!, lado, lado, lado, lado, pontas[1]!];
+    const quarto = resto / 4;
+    const lado = Math.round(quarto * 2) / 2;
+    if (Math.abs(4 * lado - resto) < 1e-9) return [pontas[0]!, lado, lado, lado, lado, pontas[1]!];
+    // Resto ímpar em cm: um par fica meio centímetro acima/abaixo do outro, mantendo lados opostos iguais e a soma exata.
+    const menor = Math.floor(quarto * 2) / 2;
+    const maior = resto / 2 - menor;
+    return [pontas[0]!, maior, menor, maior, menor, pontas[1]!];
   }
   // o lado menor fica no meio centímetro mais próximo; o maior absorve o arredondamento
   const par = Math.round(2 * Math.min(w, h));
@@ -201,16 +256,17 @@ export function formaTrechosDaBarra(barra: { pontos: readonly (readonly [number,
     const anel = anelDaBarra(barra);
     if (anel && formaDaBarra(barra as Parameters<typeof formaDaBarra>[0]).codigo === 'estriboCircular') {
       r.anelRaioM = anel.raioM;
+      r.anelDiametroExternoM = 2 * anel.raioM + barra.bitolaMm / 1000;
       r.anelGanchoGraus = barra.ganchos?.[0]?.anguloGraus ?? 0;
       r.anelPontos = barra.pontos.map((q) => ({ x: q[anel.eixos[0]]! - anel.centro.x, y: q[anel.eixos[1]]! - anel.centro.y }));
-      // C = perímetro do anel + as duas pontas, cada uma com o reto mais o arco inteiro do gancho: o anel dá a volta
-      // completa, então não há dobra de canto para absorver parte do arco (diferente do estribo retangular).
+      // C = perímetro externo do anel (diâmetro externo) + as duas pontas, cada uma com o reto mais o arco inteiro do
+      // gancho: o anel dá a volta completa, então não há dobra de canto para absorver parte do arco (diferente do
+      // estribo retangular).
       const pontas = (barra.ganchos ?? []).map((g) => Math.round((g.comprimentoRetoM + (g.raioDobraM * g.anguloGraus * Math.PI) / 180) * 100));
-      if (pontas.length > 0) {
-        r.totalCm = Math.round(2 * Math.PI * anel.raioM * 100) + pontas.reduce((a, v) => a + v, 0);
-        const cms = fechaConta(r.trechos.map((t) => t.mm / 10), r.totalCm);
-        r.trechos = r.trechos.map((t, k) => ({ mm: t.mm, cm: cms[k]! }));
-      }
+      r.totalCm = Math.round(Math.PI * r.anelDiametroExternoM * 100) + pontas.reduce((a, v) => a + v, 0);
+      r.totalMm = r.totalCm * 10;
+      const cms = fechaConta(r.trechos.map((t) => t.mm / 10), r.totalCm);
+      r.trechos = r.trechos.map((t, k) => ({ mm: t.mm, cm: cms[k]! }));
     }
   }
   CACHE.set(barra, r);
@@ -305,9 +361,33 @@ function calcular(barra: { pontos: readonly (readonly [number, number, number])[
     const desvio = defl < 30;
     dobras.push({ deflexaoGraus: defl, anguloGraus: defl > 165 ? 180 : defl, desvio });
   }
-  const totalMm = total * 1000;
+  let totalMm = total * 1000;
   let totalCm = Math.round(totalMm / 10);
-  const fecho = estriboDeGanchos(dobras) ? cotasDoFecho(trechosMm.map((v) => v / 10), totalCm) : null;
+  const ladosEstribo = ladosDoEstriboRetangular(retos, dobras);
+  let fecho: number[] | null = null;
+  if (ladosEstribo) {
+    // Estribo/grampo retangular: lados pela face externa (eixo na direção do lado mais a bitola), sem desconto de
+    // dobra; os ganchos mantêm a parcela atual, que é o que sobra do caminho de hoje depois dos quatro lados
+    // medidos pelo eixo, dividida entre os dois ganchos.
+    const lados = ladosExternosMm(pts, retos, ladosEstribo, barra.bitolaMm);
+    if (lados.size === ladosEstribo.length) {
+      const caminhoMm = trechosMm.reduce((s, v) => s + v, 0);
+      const eixoLadosMm = ladosEstribo.reduce((s, k) => s + lados.get(k)!.eixoMm, 0);
+      const externoLadosMm = ladosEstribo.reduce((s, k) => s + lados.get(k)!.externoMm, 0);
+      const ganchosMm = Math.max(0, caminhoMm - eixoLadosMm);
+      const antes = [trechosMm[0]!, trechosMm[5]!];
+      const somaAntes = antes[0]! + antes[1]!;
+      const reparte = antes.map((v) => (somaAntes > 1e-9 ? (ganchosMm * v) / somaAntes : ganchosMm / 2));
+      for (const k of ladosEstribo) trechosMm[k] = lados.get(k)!.externoMm;
+      trechosMm[0] = reparte[0]!;
+      trechosMm[5] = reparte[1]!;
+      totalMm = externoLadosMm + ganchosMm;
+      totalCm = Math.round(totalMm / 10);
+      fecho = cotasDoFecho(trechosMm.map((v) => v / 10), totalCm);
+    }
+  } else if (estriboDeGanchos(dobras)) {
+    fecho = cotasDoFecho(trechosMm.map((v) => v / 10), totalCm);
+  }
   const cms = fecho ?? fechaConta(trechosMm.map((v) => v / 10), totalCm);
   if (fecho) totalCm = fecho.reduce((a, v) => a + v, 0);
   // Desdobra no plano: o trecho mais longo horizontal, pernas para baixo.

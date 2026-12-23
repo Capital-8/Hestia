@@ -30,7 +30,7 @@ describe('chamadas de armadura: texto e formato', () => {
   it('devolve a chamada de cada posição N no formato qtd Npos øbitola c/esp C=cm', () => {
     const s = cenario();
     const chamadas = chamadasDoElemento(s.project, 'c1');
-    expect(chamadas.map((c) => c.chamada)).toEqual(['4 N1 ø12,5 C=294', '16 N2 ø5,0 c/20 C=110']);
+    expect(chamadas.map((c) => c.chamada)).toEqual(['4 N1 ø12,5 C=294', '16 N2 ø5,0 c/20 C=112']);
     expect(chamadas.map((c) => c.chave.length > 0 && c.barra !== undefined)).toEqual([true, true]);
   });
 

@@ -66,10 +66,10 @@ describe('centroForaDosEixos: chamada e medida saem de cima do eixo do apoio', (
 });
 
 describe('detalhe do estribo: cota do gancho repetida lado a lado', () => {
-  it('o N4 (estribo 15x40) escreve o comprimento "7" do gancho uma só vez', () => {
+  it('o N4 (estribo 15x40) escreve o comprimento "6" do gancho uma só vez', () => {
     const det = detalharViga(projetoDeTeste(), 'v1', { lang: 'en' });
     const forma = det.desenhos.find((d) => d.id === 'forma-N4')!;
     expect(forma).toBeDefined();
-    expect(forma.lista.labels.filter((l) => l.text === '7')).toHaveLength(1);
+    expect(forma.lista.labels.filter((l) => l.text === '6')).toHaveLength(1);
   });
 });

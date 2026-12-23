@@ -85,10 +85,26 @@ describe('fecho do estribo em U', () => {
         expect(retoUsado).toBeCloseTo(Math.min(reto, Rc - R), 12);
         const ponta = Math.round((retoUsado + (R * Math.PI) / 2) * 100);
         expect(f.anelRaioM, `ø${bitola} Rc=${Rc}`).toBeCloseTo(Rc, 3);
-        expect(f.totalCm).toBe(Math.round(2 * Math.PI * Rc * 100) + 2 * ponta);
-        expect(Math.abs(f.totalCm - caminhoM(b.pontos) * 100)).toBeLessThanOrEqual(1.6);
+        const Dexterno = 2 * f.anelRaioM! + bitola / 1000;
+        expect(f.anelDiametroExternoM).toBeCloseTo(Dexterno, 12);
+        expect(f.totalCm).toBe(Math.round(Math.PI * Dexterno * 100) + 2 * ponta);
+        expect(Math.abs(f.totalCm - (caminhoM(b.pontos) * 100 + Math.PI * bitola / 10))).toBeLessThanOrEqual(1.6);
       }
     }
+  });
+
+  it('estribo retangular pela face externa: seção 30x30 cobrimento 3 barra 5 mm dá lados 24, e 15x60 dá 9x54', () => {
+    // O helper recebe a seção já livre do cobrimento e do raio da barra (extensão do eixo): 30 − 2·3 − 0,5 = 23,5 cm.
+    const q = barra(5, 0.235, 0.235);
+    const fq = formaTrechosDaBarra(q)!;
+    expect(fq.trechos.map((t) => t.cm)).toEqual([6, 24, 24, 24, 24, 6]);
+    expect(fq.totalCm).toBe(108);
+    const r = barra(5, 0.085, 0.535);
+    const fr = formaTrechosDaBarra(r)!;
+    expect(fr.trechos.map((t) => t.cm)).toEqual([6, 9, 54, 9, 54, 6]);
+    expect(fr.totalCm).toBe(138);
+    // A geometria 3D não muda: os pontos continuam os da barra pelo eixo.
+    expect(fq.vertices.length).toBe(7);
   });
 
   it('a soma das cotas é o C, a ponta é a mesma para a mesma bitola e o C não se afasta do caminho 3D', () => {
@@ -104,7 +120,7 @@ describe('fecho do estribo em U', () => {
         expect(cm[0], caso).toBe(cm[5]);
         expect(cm[1], caso).toBe(cm[3]);
         expect(cm[2], caso).toBe(cm[4]);
-        expect(Math.abs(f.totalCm - caminhoM(b.pontos) * 100), caso).toBeLessThanOrEqual(1.6);
+        expect(Math.abs(f.totalCm - (caminhoM(b.pontos) * 100 + 4 * bitola / 10)), caso).toBeLessThanOrEqual(0.6);
         expect(Math.round(comprimentoImpressoM(b, caminhoM(b.pontos)) * 100), caso).toBe(f.totalCm);
         pontas.add(cm[0]!);
       }

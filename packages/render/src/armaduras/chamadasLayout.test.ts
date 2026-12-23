@@ -82,7 +82,7 @@ describe('desenho das chamadas: forma real, fundo opaco, líder e agrupamento', 
     const textos = out.labels.filter((l) => l.text.includes('ø'));
     // 2 posições N × 2 pilares com o mesmo texto => só 2 rótulos (agrupados).
     expect(textos).toHaveLength(2);
-    expect(textos.map((l) => l.text).sort()).toEqual(['16 N2 ø5,0 c/20 C=110', '4 N1 ø12,5 C=294']);
+    expect(textos.map((l) => l.text).sort()).toEqual(['16 N2 ø5,0 c/20 C=112', '4 N1 ø12,5 C=294']);
     // Fundo opaco atrás de cada texto.
     const mascaras = out.labels.filter((l) => l.maskBoundary && l.text === '');
     expect(mascaras).toHaveLength(2);

@@ -180,7 +180,7 @@ export function desenharEstriboDesdobrado(p: Pincel, caminho: readonly Vec2[], c
 }
 
 /** Estribo circular desdobrado: o anel ampliado, com o gancho em U legível, a cota do diâmetro e o ângulo do gancho. */
-export function desenharEstriboCircular(p: Pincel, caminho: readonly Vec2[], cx: number, yTopo: number, d: { diametroMm: number; anguloGancho: number; raioM?: number; retoM?: number }, lang: Lang): { yMin: number } {
+export function desenharEstriboCircular(p: Pincel, caminho: readonly Vec2[], cx: number, yTopo: number, d: { diametroMm: number; anguloGancho: number; raioM?: number; retoM?: number; raioAnelM?: number }, lang: Lang): { yMin: number } {
   let minX = Infinity;
   let maxX = -Infinity;
   let minY = Infinity;
@@ -192,7 +192,7 @@ export function desenharEstriboCircular(p: Pincel, caminho: readonly Vec2[], cx:
     maxY = Math.max(maxY, q.y);
   }
   let pts = caminho.map((q) => ({ x: cx + (q.x - (minX + maxX) / 2), y: yTopo - (maxY - q.y) }));
-  const Rc = d.diametroMm / 2000;
+  const Rc = d.raioAnelM ?? d.diametroMm / 2000;
   if (d.anguloGancho > 0 && d.raioM !== undefined && d.retoM !== undefined && Rc > 0) {
     const f = anelEsquematico(Rc, d.raioM, d.retoM, p.m(GANCHO_MIN_MM.raio), p.m(GANCHO_MIN_MM.ponta), d.anguloGancho);
     const meio = { x: cx, y: yTopo - Rc };
