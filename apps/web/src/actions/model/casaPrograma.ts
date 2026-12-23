@@ -148,7 +148,7 @@ function vigasDasAreasAbertas(ctx: ActionContext, sim: Project, commands: Comman
     commands.push({ type: 'addBeam', beam: viga });
     vigas.push(viga.id);
   }
-  const tipoPilar = columnTypeMap(sim)['ct_conc_30x30'] ?? Object.values(columnTypeMap(sim))[0];
+  const tipoPilar = columnTypeMap(sim)['ct_conc_20x40'] ?? Object.values(columnTypeMap(sim))[0];
   if (tipoPilar) apoiarVaos(ctx, sim, commands, vigas, apoio, tipoPilar.id);
 }
 

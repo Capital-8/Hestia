@@ -308,7 +308,7 @@ export function materializarPlano(
   // Pilares nos cantos dos ambientes abertos que nenhuma parede segura.
   const pilares: string[] = [];
   const tiposPilar = columnTypeMap(sim);
-  const tipoPilar = tiposPilar['ct_conc_30x30'] ?? Object.values(tiposPilar)[0];
+  const tipoPilar = tiposPilar['ct_conc_20x40'] ?? Object.values(tiposPilar)[0];
   if (tipoPilar) {
     // Canto encostado numa parede já está apoiado: pilar ali só atrapalharia portas e janelas.
     const FACE = 0.2;
@@ -395,7 +395,7 @@ export function vigasDeTransicao(
     commands.push(cmd);
   };
   const tipoViga = beamTypeMap(sim)['bt_conc_15x40'] ?? Object.values(beamTypeMap(sim))[0];
-  const tipoPilar = columnTypeMap(sim)['ct_conc_30x30'] ?? Object.values(columnTypeMap(sim))[0];
+  const tipoPilar = columnTypeMap(sim)['ct_conc_20x40'] ?? Object.values(columnTypeMap(sim))[0];
   if (!tipoViga) return [];
   const mover = (q: { x: number; y: number }): Vec2 => ({ x: r4(q.x + desloca.x), y: r4(q.y + desloca.y) });
   const { linhas, apoios } = vigasDeTransicaoAbstratas(
