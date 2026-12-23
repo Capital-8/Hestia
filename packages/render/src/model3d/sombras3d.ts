@@ -12,6 +12,12 @@ export interface MapaDeSombraRenderer {
  */
 export class SombraSobDemanda {
   private suja = true;
+  private adiada = false;
+
+  /** Se o quadro corrente está num gesto de câmera (o último `aplicar` pediu para adiar). */
+  get adiando(): boolean {
+    return this.adiada;
+  }
 
   /** Marca o mapa como sujo: o próximo `aplicar` pede a nova geração. */
   marcar(): void {
@@ -30,6 +36,7 @@ export class SombraSobDemanda {
    */
   aplicar(renderer: MapaDeSombraRenderer, adiar = false): boolean {
     renderer.shadowMap.autoUpdate = false;
+    this.adiada = adiar;
     if (!this.suja || adiar) return false;
     renderer.shadowMap.needsUpdate = true;
     this.suja = false;
@@ -112,6 +119,146 @@ export function aplicarSombra(faixas: readonly FaixaDeSombra[], escolha: Escolha
   });
 }
 
+/** Retângulo no plano perpendicular à luz (eixos de `eixosDaLuz`, origem do mundo), em metros. */
+export interface RecorteDaLuz {
+  u0: number;
+  u1: number;
+  v0: number;
+  v1: number;
+}
+
+/** Eixos laterais da câmera do sol (os mesmos do `lookAt` com Z para cima). */
+function eixosDaLuz(dir: THREE.Vector3): { u: THREE.Vector3; v: THREE.Vector3 } {
+  const m = new THREE.Matrix4().lookAt(dir, new THREE.Vector3(), new THREE.Vector3(0, 0, 1));
+  return { u: new THREE.Vector3().setFromMatrixColumn(m, 0), v: new THREE.Vector3().setFromMatrixColumn(m, 1) };
+}
+
+const ARESTAS: ReadonlyArray<readonly [number, number]> = [
+  [0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7],
+];
+
+const cantosDaCaixa = (c: THREE.Box3): THREE.Vector3[] =>
+  Array.from({ length: 8 }, (_, i) => new THREE.Vector3(i & 1 ? c.max.x : c.min.x, i & 2 ? c.max.y : c.min.y, i & 4 ? c.max.z : c.min.z));
+
+/** Corta o segmento pelo lado de dentro dos planos (normal para dentro) e soma ao retângulo o que sobra. */
+function somarTrecho(r: RecorteDaLuz, a: THREE.Vector3, b: THREE.Vector3, planos: readonly THREE.Plane[], u: THREE.Vector3, v: THREE.Vector3): void {
+  let t0 = 0;
+  let t1 = 1;
+  for (const p of planos) {
+    const da = p.distanceToPoint(a) + 1e-6;
+    const db = p.distanceToPoint(b) + 1e-6;
+    if (da < 0 && db < 0) return;
+    if (da < 0) t0 = Math.max(t0, da / (da - db));
+    else if (db < 0) t1 = Math.min(t1, da / (da - db));
+    if (t0 > t1) return;
+  }
+  const q = new THREE.Vector3();
+  for (const t of [t0, t1]) {
+    q.lerpVectors(a, b, t);
+    const pu = q.dot(u);
+    const pv = q.dot(v);
+    r.u0 = Math.min(r.u0, pu);
+    r.u1 = Math.max(r.u1, pu);
+    r.v0 = Math.min(r.v0, pv);
+    r.v1 = Math.max(r.v1, pv);
+  }
+}
+
+/**
+ * Parte do plano da luz que a câmera enxerga: a interseção do tronco de visão com as caixas que recebem sombra (o modelo e
+ * a faixa do chão). Como a luz é direcional, quem projeta sombra num ponto visível tem a mesma posição lateral que ele:
+ * cortar o mapa por este retângulo não tira sombra nenhuma da tela. Null quando nada é visível.
+ */
+export function recorteVisivel(camera: THREE.Camera, receptores: readonly THREE.Box3[], direcao: THREE.Vector3): RecorteDaLuz | null {
+  const dir = direcao.clone().normalize();
+  const { u, v } = eixosDaLuz(dir);
+  camera.updateMatrixWorld();
+  const tronco = new THREE.Frustum().setFromProjectionMatrix(
+    new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+  );
+  const cantos = Array.from({ length: 8 }, (_, i) =>
+    new THREE.Vector3(i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1).unproject(camera),
+  );
+  const r: RecorteDaLuz = { u0: Infinity, u1: -Infinity, v0: Infinity, v1: -Infinity };
+  for (const caixa of receptores) {
+    if (caixa.isEmpty()) continue;
+    const daCaixa = [
+      new THREE.Plane(new THREE.Vector3(1, 0, 0), -caixa.min.x), new THREE.Plane(new THREE.Vector3(-1, 0, 0), caixa.max.x),
+      new THREE.Plane(new THREE.Vector3(0, 1, 0), -caixa.min.y), new THREE.Plane(new THREE.Vector3(0, -1, 0), caixa.max.y),
+      new THREE.Plane(new THREE.Vector3(0, 0, 1), -caixa.min.z), new THREE.Plane(new THREE.Vector3(0, 0, -1), caixa.max.z),
+    ];
+    const vertices = cantosDaCaixa(caixa);
+    for (const [i, j] of ARESTAS) {
+      somarTrecho(r, vertices[i]!, vertices[j]!, tronco.planes, u, v);
+      somarTrecho(r, cantos[i]!, cantos[j]!, daCaixa, u, v);
+    }
+  }
+  return r.u1 >= r.u0 ? r : null;
+}
+
+/** Folga do recorte (fração do maior lado, para cada lado): movimentos pequenos da câmera não refazem o mapa. */
+const FOLGA_RECORTE = 0.2;
+/** Recorte que ocupa mais que esta fração do volume inteiro não compensa: fica o volume inteiro, estável na órbita. */
+const GANHO_MINIMO = 0.6;
+
+const ladoMaior = (r: RecorteDaLuz): number => Math.max(r.u1 - r.u0, r.v1 - r.v0);
+
+/** Recorte a usar no mapa (com folga), ou null quando o volume inteiro é a melhor escolha. */
+export function recorteParaOMapa(visivel: RecorteDaLuz | null, inteiro: RecorteDaLuz): RecorteDaLuz | null {
+  if (!visivel) return null;
+  const folga = Math.max(0.05, ladoMaior(visivel) * FOLGA_RECORTE);
+  const r = {
+    u0: Math.max(inteiro.u0, visivel.u0 - folga),
+    u1: Math.min(inteiro.u1, visivel.u1 + folga),
+    v0: Math.max(inteiro.v0, visivel.v0 - folga),
+    v1: Math.min(inteiro.v1, visivel.v1 + folga),
+  };
+  if (r.u1 <= r.u0 || r.v1 <= r.v0 || ladoMaior(r) > ladoMaior(inteiro) * GANHO_MINIMO) return null;
+  return r;
+}
+
+/**
+ * Se o mapa atual (`atual`, null = volume inteiro) deixou de servir para o que a câmera vê: parte visível fora dele (perderia
+ * sombra) ou recorte novo com menos da metade do lado (dá para ganhar nitidez). Entre os dois, o mapa fica.
+ */
+export function recorteVencido(atual: RecorteDaLuz | null, visivel: RecorteDaLuz | null, inteiro: RecorteDaLuz): boolean {
+  if (!visivel) return false;
+  const ideal = recorteParaOMapa(visivel, inteiro);
+  if (!atual) return ideal !== null && ladoMaior(ideal) < ladoMaior(inteiro) * 0.5;
+  const dentro =
+    Math.max(visivel.u0, inteiro.u0) >= atual.u0 - 1e-6 && Math.min(visivel.u1, inteiro.u1) <= atual.u1 + 1e-6 &&
+    Math.max(visivel.v0, inteiro.v0) >= atual.v0 - 1e-6 && Math.min(visivel.v1, inteiro.v1) <= atual.v1 + 1e-6;
+  return !dentro || ladoMaior(ideal ?? inteiro) < ladoMaior(atual) * 0.5;
+}
+
+/** Retângulo que o volume inteiro ocupa no plano da luz. */
+export function recorteDoVolume(caixaProjetores: THREE.Box3, direcao: THREE.Vector3): RecorteDaLuz {
+  const dir = direcao.clone().normalize();
+  const { u, v } = eixosDaLuz(dir);
+  const r: RecorteDaLuz = { u0: Infinity, u1: -Infinity, v0: Infinity, v1: -Infinity };
+  for (const c of cantosDaCaixa(volumeDeSombra(caixaProjetores, dir))) somarTrecho(r, c, c, [], u, v);
+  return r;
+}
+
+/**
+ * Viés da sombra proporcional ao texel. Com valores fixos, o deslocamento ao longo da normal (milímetros) engolia peças
+ * mais finas que ele de perto e não cobria o degrau de um texel de longe (manchas onduladas nas paredes).
+ */
+export function viesDaSombra(texelM: number, faixaProfundidadeM: number): { bias: number; normalBias: number } {
+  return {
+    bias: -(0.5 * texelM) / Math.max(1, faixaProfundidadeM),
+    normalBias: Math.min(0.05, Math.max(0.0003, 1.5 * texelM)),
+  };
+}
+
+/**
+ * Força da sombra do sol (1 = sol totalmente cortado). A luz ambiente só varia com a inclinação vertical da face; em sombra
+ * total, um fio vertical e a parede atrás dele recebem a mesma luz e o fio some. A parcela de sol que passa devolve o volume.
+ */
+export const SOMBRA_INTENSIDADE = 0.7;
+/** Opacidade do chão de sombra, compensada para a sombra no chão continuar com o mesmo tom (0,22). */
+export const SOMBRA_OPACIDADE_CHAO = 0.22 / SOMBRA_INTENSIDADE;
+
 /** Medidas do enquadramento da câmera do sol (para o relatório e os testes). */
 export interface EnquadramentoSombra {
   largura: number;
@@ -153,7 +300,8 @@ export function volumeDeSombra(caixa: THREE.Box3, direcao: THREE.Vector3): THREE
   const chao = volume.min.z <= 0 ? volume.min.z : 0;
   const canto = new THREE.Vector3();
   for (let i = 0; i < 8; i++) {
-    canto.set(i & 1 ? volume.max.x : volume.min.x, i & 2 ? volume.max.y : volume.min.y, i & 4 ? volume.max.z : volume.min.z);
+    // Os cantos são os da caixa original: ler os de `volume`, que cresce a cada volta, acumulava o deslocamento.
+    canto.set(i & 1 ? caixa.max.x : caixa.min.x, i & 2 ? caixa.max.y : caixa.min.y, i & 4 ? caixa.max.z : caixa.min.z);
     const t = Math.max(0, (canto.z - chao) / dir.z);
     volume.expandByPoint(new THREE.Vector3(canto.x - dir.x * t, canto.y - dir.y * t, chao));
   }
@@ -170,6 +318,7 @@ export function enquadrarSombra(
   sol: THREE.DirectionalLight,
   caixaProjetores: THREE.Box3,
   direcao: THREE.Vector3,
+  recorte: RecorteDaLuz | null = null,
 ): EnquadramentoSombra | null {
   if (caixaProjetores.isEmpty()) return null;
   const dir = direcao.clone();
@@ -209,16 +358,32 @@ export function enquadrarSombra(
   cam.right = x1 + folgaLateral;
   cam.bottom = y0 - folgaLateral;
   cam.top = y1 + folgaLateral;
+  if (recorte) {
+    // Só os lados são cortados; a profundidade continua cobrindo todos os projetores.
+    const { u, v } = eixosDaLuz(dir);
+    const cu = centro.dot(u);
+    const cv = centro.dot(v);
+    cam.left = Math.max(cam.left, recorte.u0 - cu);
+    cam.right = Math.min(cam.right, recorte.u1 - cu);
+    cam.bottom = Math.max(cam.bottom, recorte.v0 - cv);
+    cam.top = Math.min(cam.top, recorte.v1 - cv);
+  }
   cam.near = Math.max(0.05, -z1 - folgaLateral);
   cam.far = Math.max(cam.near + 1, -z0 + folgaLateral);
   cam.updateProjectionMatrix();
   sol.position.copy(cam.position);
+  // Este passo roda no gancho de quadro, depois de o motor já ter atualizado as matrizes da cena: sem atualizar a do sol
+  // aqui, o mapa seria desenhado da posição antiga para o alvo novo (sombras sumindo até o próximo redesenho).
+  sol.updateMatrixWorld();
   sol.target.position.copy(centro);
   sol.target.updateMatrixWorld();
   const largura = cam.right - cam.left;
   const altura = cam.top - cam.bottom;
   const mapa = sol.shadow.mapSize;
   const texelM = Math.max(largura / Math.max(1, mapa.x), altura / Math.max(1, mapa.y));
+  const vies = viesDaSombra(texelM, cam.far - cam.near);
+  sol.shadow.bias = vies.bias;
+  sol.shadow.normalBias = vies.normalBias;
   return { largura, altura, texelM, mapa: Math.max(mapa.x, mapa.y), near: cam.near, far: cam.far };
 }
 
@@ -239,15 +404,29 @@ export function prepararSombraDoQuadro(op: {
   teto: number;
   /** Vetor de reuso do tamanho da tela (evita alocar por quadro). */
   tamanhoTela: THREE.Vector2;
+  /** Caixa (mundo) do que recebe sombra, além do chão: com ela o mapa acompanha o que a câmera vê. */
+  receptores?: THREE.Box3;
 }): void {
-  if (op.faixas.length === 0) return;
+  if (op.faixas.length === 0 || op.renderer.shadowMap.enabled === false) return;
   const metrosPorPixel = metrosPorPixelDaTela(op.renderer, op.camera, op.distancia, op.tamanhoTela);
   const sm = op.renderer.shadowMap;
   // LOD de sombra por distância: enquadramento novo (zoom) pede outro lado de mapa; refaz neste mesmo quadro, antes do
   // passe de sombra, para o mapa já nascer no tamanho certo (sem quadro com sombra velha).
+  const vista = op.receptores ? { camera: op.camera, receptores: op.receptores } : null;
   if (!sm.needsUpdate && op.sombras.resolucaoIdeal(op.sol, metrosPorPixel) !== null) sm.needsUpdate = true;
+  const adiando = op.sombras.sobDemanda.adiando;
+  if (!sm.needsUpdate && vista && op.sombras.vistaSaiuDoMapa(vista)) {
+    if (!adiando) sm.needsUpdate = true;
+    else {
+      // Gesto de câmera: a órbita não paga um passe por quadro. Um mapa recortado vira o do volume inteiro (nada fica sem
+      // sombra) uma vez só, e a marca de sujo faz a vista apertar o recorte quando a câmera parar.
+      op.sombras.marcar();
+      if (op.sombras.recortado) sm.needsUpdate = true;
+    }
+  }
   if (!sm.needsUpdate) return;
-  op.sombras.preparar(op.renderer, op.faixas, op.sol, op.alvo, op.direcao, op.teto, metrosPorPixel);
+  if (adiando) op.sombras.marcar();
+  op.sombras.preparar(op.renderer, op.faixas, op.sol, op.alvo, op.direcao, op.teto, metrosPorPixel, adiando ? null : vista);
 }
 
 /**
@@ -270,6 +449,28 @@ export function metrosPorPixelDaTela(
   const ortho = camera as THREE.OrthographicCamera;
   return (ortho.top - ortho.bottom) / altura;
 }
+/** O que a câmera do quadro enxerga: ela e a caixa dos receptores. */
+export interface VistaDaSombra {
+  camera: THREE.Camera;
+  receptores: THREE.Box3;
+}
+
+/** Parte visível (no plano da luz) dos receptores: o modelo e a faixa do chão onde a sombra cai. */
+function visivelDaVista(vista: VistaDaSombra, caixaProjetores: THREE.Box3, direcao: THREE.Vector3): RecorteDaLuz | null {
+  const volume = volumeDeSombra(caixaProjetores, direcao);
+  const chao = volume.clone();
+  chao.min.z = Math.min(volume.min.z, 0) - 0.05;
+  chao.max.z = Math.min(volume.min.z, 0) + 0.01;
+  return recorteVisivel(vista.camera, [vista.receptores, chao], direcao);
+}
+
+/** Lado (m) da região que o mapa cobre: o recorte, ou a maior dimensão do volume inteiro. */
+function regiaoDoMapa(caixaProjetores: THREE.Box3, direcao: THREE.Vector3, recorte: RecorteDaLuz | null): number {
+  if (recorte) return ladoMaior(recorte);
+  const t = volumeDeSombra(caixaProjetores, direcao).getSize(new THREE.Vector3());
+  return Math.max(t.x, t.y, t.z);
+}
+
 /**
  * Política de sombra da cena: mantém a sombra sob demanda e, quando o mapa vai mesmo ser refeito, aplica o orçamento de
  * triângulos por faixa e enquadra o sol no volume de sombra. É usada pelo gancho `scene.onBeforeRender` (via
@@ -277,6 +478,8 @@ export function metrosPorPixelDaTela(
  */
 export class SombrasDaCena {
   readonly sobDemanda = new SombraSobDemanda();
+  /** Recorte do mapa atual (null = volume inteiro). */
+  private _recorte: RecorteDaLuz | null = null;
   private _ultima: EscolhaDeSombra | null = null;
   private _enquadramento: EnquadramentoSombra | null = null;
 
@@ -301,10 +504,22 @@ export class SombrasDaCena {
    */
   resolucaoIdeal(sol: THREE.DirectionalLight, metrosPorPixel: number | null): number | null {
     if (metrosPorPixel === null || !(metrosPorPixel > 0) || !this._ultima?.caixa) return null;
-    const tamanho = volumeDeSombra(this._ultima.caixa, this._direcao).getSize(new THREE.Vector3());
-    const regiao = Math.max(tamanho.x, tamanho.y, tamanho.z);
+    const regiao = regiaoDoMapa(this._ultima.caixa, this._direcao, this._recorte);
     const ideal = tamanhoDoMapaDeSombra(regiao, metrosPorPixel);
     return ideal === sol.shadow.mapSize.x ? null : ideal;
+  }
+
+  /** Se o mapa atual cobre só um recorte do volume. */
+  get recortado(): boolean {
+    return this._recorte !== null;
+  }
+
+  /** Se a câmera passou a ver algo que o mapa atual não cobre bem (ver `recorteVencido`). */
+  vistaSaiuDoMapa(vista: VistaDaSombra): boolean {
+    const caixa = this._ultima?.caixa;
+    if (!caixa) return false;
+    const inteiro = recorteDoVolume(caixa, this._direcao);
+    return recorteVencido(this._recorte, visivelDaVista(vista, caixa, this._direcao), inteiro);
   }
 
   /** Direção do sol da última preparação (para dimensionar o mapa fora do passe de sombra). */
@@ -330,6 +545,7 @@ export class SombrasDaCena {
     direcao: THREE.Vector3,
     teto = SOMBRA_MAX_TRIANGULOS,
     metrosPorPixel: number | null = null,
+    vista: VistaDaSombra | null = null,
   ): EscolhaDeSombra | null {
     const sm = renderer.shadowMap;
     if (sm.enabled === false || !sm.needsUpdate) return null;
@@ -337,19 +553,19 @@ export class SombrasDaCena {
     aplicarSombra(faixas, escolha);
     this._ultima = escolha;
     this._direcao.copy(direcao);
+    this._recorte = null;
     if (escolha.caixa) {
+      if (vista) this._recorte = recorteParaOMapa(visivelDaVista(vista, escolha.caixa, direcao), recorteDoVolume(escolha.caixa, direcao));
       // O mapa é redimensionado antes do enquadramento (o texel medido é o do tamanho que vai ser usado neste passe).
       if (metrosPorPixel !== null && metrosPorPixel > 0) this.redimensionarMapa(sol, escolha.caixa, direcao, metrosPorPixel);
-      this._enquadramento = enquadrarSombra(sol, escolha.caixa, direcao);
+      this._enquadramento = enquadrarSombra(sol, escolha.caixa, direcao, this._recorte);
     } else this._enquadramento = null;
     return escolha;
   }
 
   /** Ajusta o lado do mapa ao volume de sombra e à tela; só troca a textura quando o tamanho muda (e libera a antiga). */
   private redimensionarMapa(sol: THREE.DirectionalLight, caixaProjetores: THREE.Box3, direcao: THREE.Vector3, metrosPorPixel: number): void {
-    const tamanho = volumeDeSombra(caixaProjetores, direcao).getSize(new THREE.Vector3());
-    const regiao = Math.max(tamanho.x, tamanho.y, tamanho.z);
-    const mapa = tamanhoDoMapaDeSombra(regiao, metrosPorPixel);
+    const mapa = tamanhoDoMapaDeSombra(regiaoDoMapa(caixaProjetores, direcao, this._recorte), metrosPorPixel);
     if (sol.shadow.mapSize.x === mapa && sol.shadow.mapSize.y === mapa) return;
     sol.shadow.mapSize.set(mapa, mapa);
     sol.shadow.map?.dispose();
