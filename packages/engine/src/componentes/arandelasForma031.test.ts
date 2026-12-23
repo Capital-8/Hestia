@@ -136,11 +136,11 @@ describe('arandelas de parede: forma real, cor clara e 3D/planta coerentes (CPU)
       expect(difusor!.min[1]).toBeLessThanOrEqual(-alvo.P + 0.01);
       expect(difusor!.min[1]).toBeGreaterThanOrEqual(-alvo.P - 1e-6);
       expect(difusor!.max[1] - difusor!.min[1]).toBeGreaterThanOrEqual(0.05);
-      expect(difusorMaterial).toBe('comp_difusor_branco');
+      expect(difusorMaterial).toBe(alvo.id === 'fam_luminaria_arandela' ? 'comp_bojo_translucido' : 'comp_difusor_branco');
       const md = materialDoCatalogoUnico(difusorMaterial!);
       expect(md).toBeDefined();
       expect(luminancia(md!.color)).toBeGreaterThan(0.85);
-      expect(md!.opacity).toBe(1);
+      expect(md!.opacity).toBeCloseTo(alvo.id === 'fam_luminaria_arandela' ? 0.4 : 1, 6);
       // Acabamento em cor clara: nenhum material quase preto.
       expect(materiais.has('mat_metal')).toBe(false);
       for (const id of materiais) {

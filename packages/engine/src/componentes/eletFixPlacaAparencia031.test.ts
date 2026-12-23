@@ -149,30 +149,52 @@ describe('placas modulares no motor: forma, janela e caixa reaproveitada', () =>
     });
   }
 
-  for (const [id, tipoId, hInst] of [
-    ['fam_tomada_dupla', 'dn20', 300],
-    ['fam_interruptor_tomada', 'dn20', 1100],
-    ['fam_placa_modular', 'm3', 300],
+  it('fam_placa_modular/m3: placa 4×4 114 × 114 mm, janela 70% × 70% (79,8 mm) centrada e caixa 4×4 100 × 100', () => {
+    const r = resolver('fam_placa_modular', 'm3', { modulos: 'tecla,tecla2,tecla3', nModulos: 3 });
+    const corpos = caixasDosCorpos(r.corpos ?? []);
+    const espelho = corpos.find((c) => c.corpo.id === 'espelho')!;
+    perto(espelho.caixa.max[0] - espelho.caixa.min[0], 114);
+    perto(espelho.caixa.max[2] - espelho.caixa.min[2], 114);
+    const furo = caixaDoPerfil(espelho.corpo)!;
+    perto(furo.max[0] - furo.min[0], 79.8);
+    perto(furo.max[2] - furo.min[2], 79.8);
+    perto((furo.min[0] + furo.max[0]) / 2, 0);
+    perto((furo.min[2] + furo.max[2]) / 2, 0);
+    perto(((espelho.caixa.max[0] - espelho.caixa.min[0]) - (furo.max[0] - furo.min[0])) / 2, 17.1);
+    const caixa = corpos.filter((c) => c.corpo.id.startsWith('caixaFundo'));
+    const bCaixa = unir(caixa.map((c) => c.caixa));
+    perto(bCaixa.max[0] - bCaixa.min[0], 100);
+    perto(bCaixa.max[2] - bCaixa.min[2], 100);
+    perto(bCaixa.min[1], 0);
+    perto(bCaixa.max[1], 50);
+    perto((bCaixa.min[0] + bCaixa.max[0]) / 2, 57);
+    perto((bCaixa.min[2] + bCaixa.max[2]) / 2, 300 + 57);
+  });
+
+  for (const [id, hInst] of [
+    ['fam_tomada_dupla', 300],
+    ['fam_interruptor_tomada', 1100],
   ] as const) {
-    it(`${id}: placa 4×4 114 × 114 mm, janela 70% × 70% (79,8 mm) centrada e caixa 4×4 100 × 100`, () => {
-      const r = resolver(id, tipoId, id === 'fam_placa_modular' ? { modulos: 'tecla,tecla2,tecla3', nModulos: 3 } : undefined);
+    it(`${id}: placa 4×2 76 × 114 mm, janela 57% × 57% (43,32 mm) centrada e caixa 4×2 50 × 100`, () => {
+      const r = resolver(id, 'dn20');
       const corpos = caixasDosCorpos(r.corpos ?? []);
       const espelho = corpos.find((c) => c.corpo.id === 'espelho')!;
-      perto(espelho.caixa.max[0] - espelho.caixa.min[0], 114);
+      perto(espelho.caixa.max[0] - espelho.caixa.min[0], 76);
       perto(espelho.caixa.max[2] - espelho.caixa.min[2], 114);
       const furo = caixaDoPerfil(espelho.corpo)!;
-      perto(furo.max[0] - furo.min[0], 79.8);
-      perto(furo.max[2] - furo.min[2], 79.8);
+      perto(furo.max[0] - furo.min[0], 43.32);
+      // O vão do espelho é fechado pelas barras superior/inferior até a janela visível de 64,98 mm (57% da altura).
+      perto(furo.max[2] - furo.min[2], 114 - 2 * 16.34);
       perto((furo.min[0] + furo.max[0]) / 2, 0);
       perto((furo.min[2] + furo.max[2]) / 2, 0);
-      perto(((espelho.caixa.max[0] - espelho.caixa.min[0]) - (furo.max[0] - furo.min[0])) / 2, 17.1);
+      perto(((espelho.caixa.max[0] - espelho.caixa.min[0]) - (furo.max[0] - furo.min[0])) / 2, 16.34);
       const caixa = corpos.filter((c) => c.corpo.id.startsWith('caixaFundo'));
       const bCaixa = unir(caixa.map((c) => c.caixa));
-      perto(bCaixa.max[0] - bCaixa.min[0], 100);
+      perto(bCaixa.max[0] - bCaixa.min[0], 50);
       perto(bCaixa.max[2] - bCaixa.min[2], 100);
       perto(bCaixa.min[1], 0);
       perto(bCaixa.max[1], 50);
-      perto((bCaixa.min[0] + bCaixa.max[0]) / 2, 57);
+      perto((bCaixa.min[0] + bCaixa.max[0]) / 2, 38);
       perto((bCaixa.min[2] + bCaixa.max[2]) / 2, hInst + 57);
     });
   }
@@ -278,15 +300,21 @@ describe('placas 4×4: janela única 3 × 2 preenchida por módulos e tampas ceg
     });
   }
 
-  it('tomada dupla e interruptor + tomada usam a mesma grade 3 × 2 e quatro tampas cegas lisas', () => {
-    for (const [id, reais] of [['fam_tomada_dupla', ['t1_face_clara', 't2_face_clara']], ['fam_interruptor_tomada', ['t1_face_clara', 's1_face_clara']]] as const) {
+  it('tomada dupla e interruptor + tomada usam a mesma placa 4×2 com dois módulos empilhados sem sobrepor', () => {
+    for (const [id, reais, faceIds] of [
+      ['fam_tomada_dupla', ['t1_face_clara', 't2_face_clara'], ['t1_face_clara', 't2_face_clara']],
+      ['fam_interruptor_tomada', ['t1_face_clara', 's1_face_clara'], ['s1_face_clara', 't1_face_clara']],
+    ] as const) {
       const r = resolver(id, 'dn20', { tensao: 127 });
       const corpos = caixasDosCorpos(r.corpos ?? []);
       for (const real of reais) expect(corpos.some((c) => c.corpo.id === real), `${id}.${real}`).toBe(true);
       const tampas = corpos.filter((c) => /^tampaPosicao\d+_face_clara$/.test(c.corpo.id));
-      expect(tampas).toHaveLength(4);
-      const faces = corpos.filter((c) => c.corpo.id.endsWith('_face_clara') && (c.corpo.id.startsWith('t1_') || c.corpo.id.startsWith('t2_') || c.corpo.id.startsWith('s1_') || c.corpo.id.startsWith('tampaPosicao')));
-      expect(faces).toHaveLength(6);
+      expect(tampas).toHaveLength(0);
+      const faces = corpos.filter((c) => c.corpo.id.endsWith('_face_clara') && (c.corpo.id.startsWith('t1_') || c.corpo.id.startsWith('t2_') || c.corpo.id.startsWith('s1_')));
+      expect(faces).toHaveLength(2);
+      const a = corpos.find((c) => c.corpo.id === faceIds[0])!.caixa;
+      const b = corpos.find((c) => c.corpo.id === faceIds[1])!.caixa;
+      expect(a.min[2]! >= b.max[2]! - 0.01 || b.min[2]! >= a.max[2]! - 0.01).toBe(true);
     }
   });
 });
@@ -307,8 +335,8 @@ describe('caixa reaproveitada, módulos dentro da abertura e furos de fixação 
       perto(espelho.caixa.max[1], 0);
       perto(caixa.min[1], 0);
       perto(caixa.max[1], 50);
-      const folga = id === 'fam_tomada_dupla' || id === 'fam_placa_modular' ? 7 : 7;
-      perto(espelho.caixa.min[0], caixa.min[0] - (id === 'fam_tomada_dupla' || id === 'fam_placa_modular' ? folga : 13));
+      const folga = id === 'fam_placa_modular' ? 7 : 7;
+      perto(espelho.caixa.min[0], caixa.min[0] - (id === 'fam_placa_modular' ? folga : 13));
       perto(espelho.caixa.min[2], caixa.min[2] - folga);
       if (id === 'fam_interruptor_triplo') {
         // Referência: placa maciça, as três teclas e as molduras ficam na frente do espelho, sem entrar na caixa.
@@ -341,7 +369,7 @@ describe('caixa reaproveitada, módulos dentro da abertura e furos de fixação 
       const furos = ['furo_fixacao_1', 'furo_fixacao_2'].map((fid) => r.corpos!.find((c) => c.id === fid)!);
       const p1 = [furos[0]!.origem[0] * 1000, furos[0]!.origem[2] * 1000] as const;
       const p2 = [furos[1]!.origem[0] * 1000, furos[1]!.origem[2] * 1000] as const;
-      const e4x4 = id === 'fam_tomada_dupla' || id === 'fam_placa_modular';
+      const e4x4 = id === 'fam_placa_modular';
       const separacao = 60;
       perto(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]), separacao);
       perto(Math.abs(p1[0] - p2[0]), e4x4 ? 60 : 0);

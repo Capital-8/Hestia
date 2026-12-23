@@ -2,7 +2,6 @@ import type { Corpo } from '../tiposCorpo.ts';
 import {
   FACE,
   FRENTE_MODULO,
-  JANELA_4X4,
   JANELA_CENTRAL_4X2,
   JANELA_TECLAS_4X2,
   JANELA_TOMADA_4X2,
@@ -304,7 +303,29 @@ export function corposModuloPorTipo(tipo: string, op: OpcoesSlot): Corpo[] {
   return corposPorTipo(tipo, op);
 }
 
-/** Tomada simples (10 A ou 20 A) em placa 4×2 ou tomada dupla em placa 4×4, com a caixa traseira reaproveitada. */
+/** Duas posições empilhadas (cima e baixo) na placa 4×2, dentro da janela 57% × 57%, sem sobreposição. */
+function celulasDuas4x2(): [
+  { x: string; z: string; largura: string; altura: string },
+  { x: string; z: string; largura: string; altura: string },
+] {
+  const largura = 'L * 0.57';
+  const altura = 'A * 0.57 / 2 - 1';
+  const dz = 'A * 0.57 / 4 + 0.5';
+  return [
+    { x: 'L / 2', z: `hInst + A / 2 + (${dz})`, largura, altura },
+    { x: 'L / 2', z: `hInst + A / 2 - (${dz})`, largura, altura },
+  ];
+}
+
+/** Espelho 4×2 de duas posições empilhadas, com o preenchimento central entre os dois módulos. */
+function chapaDuasPosicoes4x2(): Corpo[] {
+  return [
+    ...corposChapaPlaca({ janela: JANELA_TECLAS_4X2, barras: true }),
+    retalho('espelhoPreenchimentoMeio', 'Preenchimento central do espelho', 'tampa', 'L / 2', '-5.9', 'hInst + A / 2', 'L * 0.57', '2', '5.9', MAT_PLACA_BRANCA, '0', FACE),
+  ];
+}
+
+/** Tomada simples (10 A ou 20 A) em placa 4×2 ou tomada dupla em duas posições empilhadas na mesma placa 4×2. */
 export function corposTomadaPlaca(opcoes: { dupla: boolean; corrente: 10 | 20; moderno: boolean }): Corpo[] {
   const { dupla, corrente, moderno } = opcoes;
   if (!dupla) {
@@ -319,13 +340,11 @@ export function corposTomadaPlaca(opcoes: { dupla: boolean; corrente: 10 | 20; m
     };
     return [...corposChapaPlaca({ janela, barras: true }), ...corposModuloTomada(op, corrente)];
   }
-  const cel1 = celula4x4(1);
-  const cel2 = celula4x4(2);
+  const [topo, base] = celulasDuas4x2();
   return [
-    ...corposChapaPlaca({ janela: JANELA_4X4, barras: false }),
-    ...corposModuloTomada({ prefixo: 't1', ...cel1, moderno }, corrente),
-    ...corposModuloTomada({ prefixo: 't2', ...cel2, moderno }, corrente),
-    ...corposTampa4x4([3, 4, 5, 6], moderno),
+    ...chapaDuasPosicoes4x2(),
+    ...corposModuloTomada({ prefixo: 't1', ...topo, moderno }, corrente),
+    ...corposModuloTomada({ prefixo: 't2', ...base, moderno }, corrente),
   ];
 }
 
@@ -350,15 +369,13 @@ export function corposInterruptorPlaca(moderno: boolean, teclasExpr?: string): C
   ];
 }
 
-/** Tomada com interruptor em placa 4×4 (duas posições preenchidas e as demais com tampa cega lisa). */
+/** Tomada com interruptor em placa 4×2: tecla em cima e tomada embaixo, sem sobrepor. */
 export function corposTomadaInterruptorPlaca(moderno: boolean): Corpo[] {
-  const celTomada = celula4x4(1);
-  const celTecla = celula4x4(2);
+  const [topo, base] = celulasDuas4x2();
   return [
-    ...corposChapaPlaca({ janela: JANELA_4X4, barras: false }),
-    ...corposModuloTomada({ prefixo: 't1', ...celTomada, moderno }, 10),
-    ...corposModuloTeclas({ prefixo: 's1', ...celTecla, moderno }, 1),
-    ...corposTampa4x4([3, 4, 5, 6], moderno),
+    ...chapaDuasPosicoes4x2(),
+    ...corposModuloTeclas({ prefixo: 's1', ...topo, moderno }, 1),
+    ...corposModuloTomada({ prefixo: 't1', ...base, moderno }, 10),
   ];
 }
 

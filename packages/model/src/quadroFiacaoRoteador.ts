@@ -113,7 +113,11 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
     };
   });
   const yBase = Number.isFinite(opcoes.yFioMm) ? (opcoes.yFioMm as number) + 5 : Number.isFinite(menorY) ? menorY : 40;
-  const fundos = camadasDosFios(naProfundidade, yBase);
+  const P = typeof opcoes.P === 'number' && Number.isFinite(opcoes.P) && opcoes.P > 0 ? opcoes.P : undefined;
+  let maiorRaio = 0;
+  for (const f of roteaveis) maiorRaio = Math.max(maiorRaio, f.diametro / 2);
+  const yMaximo = P !== undefined ? P - maiorRaio : undefined;
+  const fundos = camadasDosFios(naProfundidade, yBase, yMaximo);
 
   const noEspaco = separarNoEspaco(naProfundidade.map((f, indice) => {
     const fio = porId.get(f.id)!;
@@ -122,7 +126,7 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
       diametro: f.diametro, grupo: fio.grupo ?? '', terminais: [f.terminalDe, f.terminalPara] as const,
       ...(f.tronco !== undefined ? { tronco: f.tronco } : {}),
     };
-  }));
+  }), yMaximo);
 
   naProfundidade.forEach((f, indice) => {
     const fio = porId.get(f.id)!;
