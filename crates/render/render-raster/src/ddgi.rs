@@ -20,7 +20,6 @@ use crate::params::{
     DDGI_MAX_RADIANCE, DDGI_MULTIBOUNCE_GAIN, DDGI_NORMAL_BIAS, DDGI_PROBES_CAPTURE, DDGI_RAYS_CAPTURE, DDGI_RELOCATE_MAX_FRAC, DDGI_VIEW_BIAS,
     HDR_F16_MAX,
 };
-use crate::rt::tlas::{TlasGpu, TlasParamsGpu};
 use crate::rt::GpuBvh;
 
 /// Fonte concatenado de traço (`rt_core + lights + area_lights + ddgi_trace.wgsl`).
@@ -32,25 +31,7 @@ pub const DDGI_TRACE_WGSL: &str = concat!(
     include_str!("shaders/area_lights.wgsl"),
     "\n",
     include_str!("shaders/ddgi_trace.wgsl"),
-    "\n",
-    include_str!("shaders/ddgi_veg_stub.wgsl"),
 );
-/// Traço das sondas que também vê a vegetação instanciada (usado só quando a cena tem instâncias).
-pub const DDGI_TRACE_VEG_WGSL: &str = concat!(
-    include_str!("rt/rt_core.wgsl"),
-    "\n",
-    include_str!("rt/veg_tlas.wgsl"),
-    "\n",
-    include_str!("shaders/lights.wgsl"),
-    "\n",
-    include_str!("shaders/area_lights.wgsl"),
-    "\n",
-    include_str!("shaders/ddgi_trace.wgsl"),
-    "\n",
-    include_str!("shaders/ddgi_veg.wgsl"),
-);
-/// Buffers de storage por estágio do traço com vegetação (5 da cena, 2 de luzes, 5 do TLAS).
-pub const DDGI_VEG_STORAGE_BUFFERS: u32 = 12;
 /// Shader de integração temporal/esférica das sondas (`ddgi_update.wgsl`).
 pub const DDGI_UPDATE_WGSL: &str = include_str!("shaders/ddgi_update.wgsl");
 /// Shader de composição cheia em `hdr` (`ddgi_composite.wgsl`).
@@ -147,8 +128,6 @@ pub struct DdgiTraceInputs<'a> {
     pub bvh: &'a GpuBvh,
     pub tri_surfaces: &'a wgpu::Buffer,
     pub lights: &'a FrameLights,
-    /// TLAS da vegetação; `None` ou sem instâncias usa o traço só com o BVH fixo.
-    pub tlas: Option<&'a TlasGpu>,
 }
 
 /// Entradas da composição em tela cheia (`hdr`).
@@ -179,8 +158,6 @@ pub struct DdgiPass {
     buffer_bytes: u64,
     _sampler: wgpu::Sampler,
     trace_pipeline: wgpu::ComputePipeline,
-    /// `None` em dispositivos sem os 12 buffers de storage por estágio que o TLAS exige.
-    trace_veg: Option<(wgpu::ComputePipeline, wgpu::BindGroupLayout)>,
     trace_bvh_layout: wgpu::BindGroupLayout,
     trace_lights_layout: wgpu::BindGroupLayout,
     trace_atlas_binds: [wgpu::BindGroup; 2],
@@ -468,49 +445,6 @@ impl DdgiPass {
             cache: None,
         });
 
-        let trace_veg = (limits.max_storage_buffers_per_shader_stage >= DDGI_VEG_STORAGE_BUFFERS).then(|| {
-            let mut entries = vec![uniform_entry(0, wgpu::ShaderStages::COMPUTE, std::mem::size_of::<TlasParamsGpu>() as u64)];
-            entries.extend((1..=5).map(|b| storage_entry(b, wgpu::ShaderStages::COMPUTE, true)));
-            entries.push(wgpu::BindGroupLayoutEntry {
-                binding: 6,
-                visibility: wgpu::ShaderStages::COMPUTE,
-                ty: wgpu::BindingType::Texture {
-                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                    view_dimension: wgpu::TextureViewDimension::D2Array,
-                    multisampled: false,
-                },
-                count: None,
-            });
-            entries.push(wgpu::BindGroupLayoutEntry {
-                binding: 7,
-                visibility: wgpu::ShaderStages::COMPUTE,
-                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                count: None,
-            });
-            let veg_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("hestia.ddgi.trace.veg"),
-                entries: &entries,
-            });
-            let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some("hestia.ddgi.trace.veg"),
-                source: wgpu::ShaderSource::Wgsl(DDGI_TRACE_VEG_WGSL.into()),
-            });
-            let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some("hestia.ddgi.trace.veg"),
-                bind_group_layouts: &[Some(&trace_bvh_layout), Some(&trace_lights_layout), Some(&trace_atlas_layout), Some(&veg_layout)],
-                immediate_size: 0,
-            });
-            let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-                label: Some("hestia.ddgi.trace.veg"),
-                layout: Some(&layout),
-                module: &module,
-                entry_point: Some("cs_ddgi_trace"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                cache: None,
-            });
-            (pipeline, veg_layout)
-        });
-
         let update_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("hestia.ddgi.update"),
             source: wgpu::ShaderSource::Wgsl(DDGI_UPDATE_WGSL.into()),
@@ -597,7 +531,6 @@ impl DdgiPass {
             buffer_bytes,
             _sampler: sampler,
             trace_pipeline,
-            trace_veg,
             trace_bvh_layout,
             trace_lights_layout,
             trace_atlas_binds,
@@ -726,53 +659,12 @@ impl DdgiPass {
                 },
             ],
         });
-        let veg = self
-            .trace_veg
-            .as_ref()
-            .zip(inputs.tlas.filter(|tlas| tlas.params.instance_count > 0))
-            .map(|((pipeline, layout), tlas)| {
-                let buffers = [
-                    &tlas.params_buf,
-                    &tlas.veg_nodes_buf,
-                    &tlas.tlas_instances_buf,
-                    &tlas.blas_tris_buf,
-                    &tlas.blas_surfaces_buf,
-                    &tlas.alpha_uvs_buf,
-                ];
-                let mut entries: Vec<wgpu::BindGroupEntry> = buffers
-                    .iter()
-                    .zip(0..)
-                    .map(|(buffer, binding)| wgpu::BindGroupEntry {
-                        binding,
-                        resource: buffer.as_entire_binding(),
-                    })
-                    .collect();
-                entries.push(wgpu::BindGroupEntry {
-                    binding: 6,
-                    resource: wgpu::BindingResource::TextureView(&tlas.atlas_view),
-                });
-                entries.push(wgpu::BindGroupEntry {
-                    binding: 7,
-                    resource: wgpu::BindingResource::Sampler(&tlas.atlas_sampler),
-                });
-                let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
-                    label: Some("hestia.ddgi.trace.veg"),
-                    layout,
-                    entries: &entries,
-                });
-                (pipeline, bind)
-            });
         let total_rays = uniform.dispatch[1] * uniform.dispatch[2];
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
             label: Some("ddgi-trace"),
             timestamp_writes: None,
         });
-        if let Some((pipeline, bind)) = veg.as_ref() {
-            pass.set_pipeline(pipeline);
-            pass.set_bind_group(3, bind, &[]);
-        } else {
-            pass.set_pipeline(&self.trace_pipeline);
-        }
+        pass.set_pipeline(&self.trace_pipeline);
         pass.set_bind_group(0, &bvh_bind, &[]);
         pass.set_bind_group(1, &lights_bind, &[]);
         pass.set_bind_group(2, &self.trace_atlas_binds[self.current], &[]);

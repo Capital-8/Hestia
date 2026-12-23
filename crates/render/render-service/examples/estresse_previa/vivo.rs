@@ -377,56 +377,6 @@ pub fn main() -> i32 {
         return 0;
     }
 
-    // `--foto T1,T2`: câmera parada no ponto `T` do percurso; grava a prévia com 4, 30 e 240 quadros e
-    // o traçado de caminhos da mesma cena e câmera (referência de cor), para conferência por imagem.
-    if let Some(instantes) = arg("--foto") {
-        for t_foto in instantes.split(',').filter_map(|v| v.parse::<f32>().ok()) {
-            let (cam, _) = pose(&camera, t_foto);
-            rev_cam += 1;
-            let ini = Instant::now();
-            let base = r.rendered();
-            for alvo in [4_u64, 30, 240] {
-                while r.rendered() - base < alvo && ini.elapsed() < Duration::from_secs(180) {
-                    tick(&mut r, &estado, &cam, rev_cam, &settings, settings_rev, settings_class.as_ref()).expect("tique");
-                    std::thread::sleep(Duration::from_millis(2));
-                }
-                salvar_png(&leitor, &saida.join(format!("previa-t{t_foto:.0}-q{alvo}.png")));
-            }
-        }
-        if std::env::args().any(|a| a == "--sem-referencia") {
-            return 0;
-        }
-        drop(r);
-        drop(escritor);
-        let mut cena_still = estado.render_snapshot().expect("snapshot de render");
-        let mut core: render_core::settings::RenderSettings = serde_json::from_value(serde_json::to_value(&settings).expect("val")).expect("core");
-        core.quality.ai_denoise = Some(true);
-        let mut grafo = render_service::frame_graph::FrameGraph::new(largura, altura).expect("GPU");
-        for t_foto in instantes.split(',').filter_map(|v| v.parse::<f32>().ok()) {
-            cena_still.camera = pose(&camera, t_foto).0;
-            for _ in 0..8 {
-                grafo.run_frame(&cena_still, &cena_still.camera, &core).expect("quadro");
-            }
-            let mut progresso = |_: u32, _: u32| {};
-            let mut opcoes = render_service::captura_blocos::TiledCaptureOptions {
-                target_w: largura,
-                target_h: altura,
-                explicit_samples: Some(64),
-                live: None,
-                cancel: &|| false,
-                stop: &|| false,
-                deadline_at: None,
-                on_progress: &mut progresso,
-                run_final_oidn: true,
-                base: None,
-            };
-            let q = grafo.run_tiled_capture(&cena_still, &cena_still.camera, &core, &mut opcoes).expect("captura").frame;
-            let png = render_post::encode_png_srgb_with_alpha(q.width, q.height, &q.pixels, false).expect("png");
-            std::fs::write(saida.join(format!("referencia-t{t_foto:.0}.png")), png).expect("gravar");
-        }
-        return 0;
-    }
-
     // Primeiro quadro.
     let (cam0, _) = pose(&camera, 0.0);
     let t = Instant::now();
