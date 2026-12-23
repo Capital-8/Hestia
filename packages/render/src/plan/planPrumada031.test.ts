@@ -50,7 +50,7 @@ describe('prumada em todos os pavimentos que atravessa (031 P1)', () => {
     const noTerreo = textos(p, lv0);
     const noPav2 = textos(p, lv1);
     for (const lista of [noTerreo, noPav2]) {
-      const rotulo = lista.find((t) => /Prumada de esgoto/.test(t));
+      const rotulo = lista.find((t) => /Esgoto/.test(t));
       expect(rotulo, JSON.stringify(lista)).toBeDefined();
       expect(rotulo).toContain('DN 100');
       expect(rotulo).toContain('sobe');
@@ -63,13 +63,13 @@ describe('prumada em todos os pavimentos que atravessa (031 P1)', () => {
     const { p, lv0, lv1 } = projeto();
     prumada(p, lv0, 'pr_curta', { values: { A: 2500, DN: 100, L: 100, P: 100 } });
     expect(textos(p, lv1)).toEqual([]);
-    expect(textos(p, lv0).some((t) => /Prumada de esgoto/.test(t) && /DN 100/.test(t))).toBe(true);
+    expect(textos(p, lv0).some((t) => /Esgoto/.test(t) && /DN 100/.test(t))).toBe(true);
   });
 
   it('prumada invertida (eixo local para baixo) mostra "desce"', () => {
     const { p, lv0 } = projeto();
     prumada(p, lv0, 'pr_desce', { inclinacao: [Math.PI, 0] });
-    expect(textos(p, lv0).some((t) => /Prumada de esgoto/.test(t) && t.includes('desce'))).toBe(true);
+    expect(textos(p, lv0).some((t) => /Esgoto/.test(t) && t.includes('desce'))).toBe(true);
   });
 
   it('o marcador da família é o mesmo que a biblioteca oferece (fam_prumada_*)', () => {

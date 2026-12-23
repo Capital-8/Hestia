@@ -1,6 +1,8 @@
 import { ringArea, union, type MultiPolygon, type Ring, type Vec2 } from '@hestia/geom';
-import { corpoNaPlanta, geometriaConexaoPlanta, type CorpoResolvido, type DetalhePlanta, type ResolucaoFamilia } from '@hestia/engine';
+import { corpoNaPlanta, dominioDaFamiliaDeTubo, geometriaConexaoPlanta, type CorpoResolvido, type DetalhePlanta, type ResolucaoFamilia } from '@hestia/engine';
 import { classeDoEletroduto, matrizDoComponente, type Component, type ConjuntoSimbolos, type Id, type Lang, type ModoPlantaPlaca, type Project } from '@hestia/model';
+import { estiloDoSistema } from './planEstiloSistema.ts';
+export { estiloDoSistema } from './planEstiloSistema.ts';
 import { mix } from './color.ts';
 import { corDoPapel } from './planComponentsGeo.ts';
 import type { Espessura, FillOp, LabelOp, PlanTheme, StrokeOp } from './types.ts';
@@ -67,6 +69,12 @@ type Forma =
   | { tipo: 'caminho'; pts: Vec2[]; zMin: number; zMax: number }
   | { tipo: 'vertical'; c: Vec2; za: number; dz: number };
 interface Parte { corpo: CorpoResolvido; forma: Forma; raio: number; furo: number }
+function dominioDoTubo(c: Component, res: { ligacoes?: ResolucaoFamilia['ligacoes'] }, projeto?: Project): string | undefined {
+  const daLig = res.ligacoes?.find((l) => typeof l.dominio === 'string')?.dominio;
+  if (daLig) return daLig;
+  return projeto ? (dominioDaFamiliaDeTubo(c.familyId, projeto) ?? undefined) : undefined;
+}
+
 
 const noMundo = (m: number[], c: CorpoResolvido, x: number, y: number, z: number): [number, number, number] => {
   const r = c.rotacao;
@@ -231,12 +239,12 @@ function idDosValoresDoTubo(v: object | undefined): string {
   return String(id);
 }
 
-function chaveDoTubo(c: Component, theme: PlanTheme, detalhe: DetalhePlanta, sombreado: boolean, aramado: boolean, opc: OpcoesTubo, eletrico: boolean, categoria: string): string {
+function chaveDoTubo(c: Component, theme: PlanTheme, detalhe: DetalhePlanta, sombreado: boolean, aramado: boolean, opc: OpcoesTubo, eletrico: boolean, categoria: string, dominio = ''): string {
   const [inc, giro] = c.inclinacao ?? [0, 0];
   return [
     theme.inkSoft, theme.bg, detalhe, sombreado ? 1 : 0, aramado ? 1 : 0,
     opc.zoom ?? '', opc.rotulo === true ? 1 : 0, opc.escala ?? '', opc.sistema ?? '',
-    JSON.stringify(opc.etiquetas ?? null), eletrico ? 1 : 0, categoria,
+    JSON.stringify(opc.etiquetas ?? null), eletrico ? 1 : 0, categoria, dominio,
     c.x, c.y, c.z, c.rotation, c.mirrored ? 1 : 0, inc, giro, c.typeId ?? '', idDosValoresDoTubo(c.values), idDosValoresDoTubo(c.ligacoes),
   ].join('|');
 }
@@ -280,17 +288,19 @@ function desenharConexaoNaPlanta(
   aramado: boolean,
   opc: OpcoesTubo,
   eletrico: boolean,
+  dominio?: string,
 ): ResultadoTuboPlanta | null {
   const projeto = opc.projeto;
   const geo = projeto ? geometriaConexaoPlanta(projeto, c, res) : null;
   if (!geo || !geo.contorno) return null;
-  const cor = theme.inkSoft;
+  const estiloSis = estiloDoSistema(dominio);
+  const cor = estiloSis.color ?? theme.inkSoft;
   const fills: FillOp[] = [];
   const strokes: StrokeOp[] = [];
   const labels: LabelOp[] = [];
   const limiares: number[] = [];
   const zr = zDosCorposDaConexao(c, corpos);
-  const dash = eletrico && classeDoEletroduto(zr.zMin, zr.zMax) === 'piso' ? { dash: TRACEJADO_ELETRODUTO_PISO } : {};
+  const dash = eletrico && classeDoEletroduto(zr.zMin, zr.zMax) === 'piso' ? { dash: TRACEJADO_ELETRODUTO_PISO } : estiloSis.dash ? { dash: estiloSis.dash } : {};
   const maiorDe = Math.max(geo.diametroReferencia, 1e-6);
   const zoom = opc.zoom;
   const registrarLimiar = (z: number): void => { limiares.push(z); opc.limiar?.(z); };
@@ -321,7 +331,7 @@ function desenharConexaoNaPlanta(
  */
 export function tuboNaPlanta(
   c: Component,
-  res: Pick<ResolucaoFamilia, 'corpos' | 'pecas'> & { categoria?: string },
+  res: Pick<ResolucaoFamilia, 'corpos' | 'pecas' | 'ligacoes'> & { categoria?: string },
   theme: PlanTheme,
   detalhe: DetalhePlanta,
   sombreado: boolean,
@@ -336,7 +346,8 @@ export function tuboNaPlanta(
   if (!soTuboOuConexao && !conexaoComTampa) return null;
   const eletrico = opc.eletrodutoEletrico ?? res.categoria === 'eletroduto';
   const categoria = res.categoria ?? '';
-  const chave = chaveDoTubo(c, theme, detalhe, sombreado, aramado, opc, eletrico, categoria);
+  const dominio = dominioDoTubo(c, res, opc.projeto);
+  const chave = chaveDoTubo(c, theme, detalhe, sombreado, aramado, opc, eletrico, categoria, dominio ?? '');
   const guardado = CACHE_TUBO_PLANTA.get(c);
   if (guardado && guardado.res === res) {
     const entrada = guardado.porChave.get(chave);
@@ -354,7 +365,7 @@ export function tuboNaPlanta(
 
   const ehConexao = res.categoria === 'conexao_tubo' || (soTuboOuConexao ? !papeis.has('tubo') && papeis.has('conexao') : conexaoComTampa);
   if (ehConexao) {
-    const daConexao = desenharConexaoNaPlanta(c, res as ResolucaoFamilia, corpos, theme, sombreado, aramado, opc, eletrico);
+    const daConexao = desenharConexaoNaPlanta(c, res as ResolucaoFamilia, corpos, theme, sombreado, aramado, opc, eletrico, dominio);
     if (daConexao) {
       const porChave = guardado && guardado.res === res ? guardado.porChave : new Map<string, ResultadoTuboPlanta>();
       if (!guardado || guardado.res !== res) CACHE_TUBO_PLANTA.set(c, { res: res as ResolucaoFamilia, porChave });
@@ -376,10 +387,11 @@ export function tuboNaPlanta(
     partes.push(p);
   }
 
-  const cor = theme.inkSoft;
+  const estiloSis = estiloDoSistema(dominio);
+  const cor = estiloSis.color ?? theme.inkSoft;
   const strokes: StrokeOp[] = [];
   const fills: FillOp[] = [];
-  const linha = (pts: Vec2[], closed: boolean, extra: Partial<StrokeOp> = {}): void => { strokes.push({ pts, closed, widthPx: 1, color: cor, alpha: 1, ...extra }); };
+  const linha = (pts: Vec2[], closed: boolean, extra: Partial<StrokeOp> = {}): void => { strokes.push({ pts, closed, widthPx: 1, color: cor, alpha: 1, ...(estiloSis.dash ? { dash: estiloSis.dash } : {}), ...extra }); };
   const labels: LabelOp[] = [];
   const limiares: number[] = [];
   const registrarLimiar = (z: number): void => { limiares.push(z); opc.limiar?.(z); };
@@ -430,6 +442,26 @@ export function tuboNaPlanta(
     if (zoom !== undefined) registrarLimiar(LARGURA_EIXO_PX / maiorDe);
     if (zoom !== undefined && maiorDe * zoom >= LARGURA_EIXO_PX) {
       for (const p of partes) if (p.forma.tipo !== 'vertical') linha(eixoDe(p.forma), false, { alpha: 0.5, dash: [8, 3] });
+    }
+  }
+  // Seta de fluxo do esgoto inclinado: aponta para a cota menor (sentido da queda), na cor do sistema.
+  if (dominio === 'esgoto') {
+    for (const p of partes) {
+      const f = p.forma;
+      if (f.tipo !== 'reta' || Math.abs(f.dz) < 0.002) continue;
+      const dx = f.b.x - f.a.x, dy = f.b.y - f.a.y;
+      const L = Math.hypot(dx, dy);
+      if (L < 0.1) continue;
+      const dir = f.dz < 0 ? 1 : -1;
+      const mx = (f.a.x + f.b.x) / 2, my = (f.a.y + f.b.y) / 2;
+      const ux = (dx / L) * dir, uy = (dy / L) * dir;
+      const ah = Math.max(p.raio * 2.2, 0.05);
+      const nx = -uy, ny = ux;
+      const ponta = { x: mx + ux * ah, y: my + uy * ah };
+      linha([{ x: mx - ux * ah, y: my - uy * ah }, ponta], false, { widthPx: 1 });
+      linha([ponta, { x: ponta.x - ux * ah * 0.7 + nx * ah * 0.45, y: ponta.y - uy * ah * 0.7 + ny * ah * 0.45 }], false, { widthPx: 1 });
+      linha([ponta, { x: ponta.x - ux * ah * 0.7 - nx * ah * 0.45, y: ponta.y - uy * ah * 0.7 - ny * ah * 0.45 }], false, { widthPx: 1 });
+      break;
     }
   }
   const etiquetasLigadas = opc.etiquetas !== undefined && algumaEtiquetaLigada(opc.etiquetas) && opc.escala !== undefined;

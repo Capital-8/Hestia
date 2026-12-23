@@ -537,12 +537,12 @@ function desenharLegenda(out: ViewportParts, p: Project, vp: SheetViewport, view
         const item = linhaLegenda.item;
         const boxW = 18;
         out.paths.push({ pts: [{ x: colX0, y: y - 4.2 }, { x: colX0 + boxW, y: y - 4.2 }, { x: colX0 + boxW, y: y + 1.2 }, { x: colX0, y: y + 1.2 }], closed: true, widthMm: LINE_MM, color: GREY });
-        if (item.linha !== undefined) {
+        if (item.linha !== undefined || item.cor !== undefined) {
           out.paths.push({
             pts: [{ x: colX0 + 2, y: y - 1.5 }, { x: colX0 + boxW - 2, y: y - 1.5 }],
             closed: false,
             widthMm: LINE_MM,
-            color: INK,
+            color: item.cor ?? INK,
             ...(item.linha === 'tracejada' ? { dashMm: [2, 1] as [number, number] } : {}),
           });
         } else {

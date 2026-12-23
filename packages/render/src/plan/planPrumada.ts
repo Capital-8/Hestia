@@ -28,17 +28,27 @@ export function desenharProjecaoDoComponente(p: Project, c: Component, zNivel: n
   }
 }
 
-/** Rótulo da prumada na planta: nome, DN e sentido (sobe/desce), ao lado do anel. */
+/** Nome curto do marcador de prumada por sistema. */
+export const NOME_PRUMADA: Readonly<Record<string, string>> = {
+  fam_prumada_af: 'Água fria', fam_prumada_aq: 'Água quente', fam_prumada_esgoto: 'Esgoto', fam_prumada_vent: 'Ventilação',
+  fam_prumada_pluvial: 'Pluvial', fam_prumada_gas: 'Gás', fam_prumada_inc: 'Incêndio',
+};
+
+/** Sentido da prumada pelo eixo local +Z transformado pela pose: marcador de pé sobe; invertido desce. */
+export function sentidoDaPrumada(c: Component): 'sobe' | 'desce' {
+  return matrizDoComponente(c)[10]! >= 0 ? 'sobe' : 'desce';
+}
+
+/** Rótulo curto da prumada na planta: nome do sistema, DN e sentido (sobe/desce), ao lado do anel. */
 export function rotuloDaPrumada(c: Component, familia: Familia | undefined, escala: number): LabelOp | null {
-  const nome = c.mark?.trim() || familia?.nome?.trim() || 'Prumada';
+  const nome = NOME_PRUMADA[c.familyId] ?? (c.mark?.trim() || familia?.nome?.trim() || 'Prumada');
   const dn = typeof c.values?.DN === 'number' && Number.isFinite(c.values.DN)
     ? c.values.DN
     : familia
       ? valorDaFamilia(familia, c.typeId, 'DN', 0)
       : 0;
-  // Sentido pelo eixo local +Z transformado pela pose: marcador de pé sobe; invertido desce.
-  const sentido = matrizDoComponente(c)[10]! >= 0 ? 'sobe' : 'desce';
+  const sentido = sentidoDaPrumada(c);
   const partes = [nome, ...(dn > 0 ? [`DN ${Math.round(dn)}`] : []), sentido];
   const ancora = ancoraEtiquetaTubo({ x: c.x, y: c.y }, undefined, Math.max(dn, 0) / 2000, escala);
-  return { at: ancora.at, text: partes.join('  '), rotation: ancora.rotation, tone: 'soft', center: true, papel: ancora.papel };
+  return { at: ancora.at, text: partes.join(' · '), rotation: ancora.rotation, tone: 'soft', center: true, papel: ancora.papel };
 }
