@@ -18,6 +18,13 @@ function common<T, K>(items: T[], get: (t: T) => K): { value: K; mixed: boolean 
   return { value: first, mixed: items.some((x) => get(x) !== first) };
 }
 
+/** Marca exibida no campo: a estrutural (`marca`) ou, em projeto antigo, o `mark` que ainda sai nas folhas. */
+function marcaDeExibicao(e: ElementoEstrutural): string {
+  const marca = typeof e.marca === 'string' ? e.marca : '';
+  if (marca.trim() !== '') return marca;
+  return typeof (e as { mark?: unknown }).mark === 'string' ? (e as { mark: string }).mark : '';
+}
+
 /**
  * Campo Marca do grupo Identidade para elementos estruturais: edição manual com validação de unicidade (sugerindo a
  * próxima livre), marca fixa automática, caixa "Fixar marca" e troca de marcas com outro elemento do mesmo tipo.
@@ -37,7 +44,7 @@ export function MarcaEstruturalIdentity({
   const [trocarAberto, setTrocarAberto] = useState(false);
   if (items.length === 0) return <></>;
   const ids = items.map((e) => e.id);
-  const marca = common(items, (e) => e.marca ?? '');
+  const marca = common(items, marcaDeExibicao);
   const fixa = common(items, (e) => e.marcaFixa === true);
   const single = items.length === 1 ? items[0]! : null;
 

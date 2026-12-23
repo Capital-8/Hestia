@@ -33,12 +33,10 @@ export function ColumnProperties({ items }: { items: Column[] }): ReactElement {
   const topOffset = common(items, (c) => c.topOffset);
   const height = common(items, (c) => c.height);
   const comments = common(items, (c) => c.comments);
-  const mark = common(items, (c) => c.mark ?? '');
   const rotation = common(items, (c) => c.rotation);
   const hasTopLevel = topLevelId.value !== null;
   const single = items.length === 1 ? items[0]! : null;
   const tipo = typeId.mixed ? null : findColumnType(p, typeId.value);
-  const tipoNome = tipo ? tipo.name : t('prd_opt_varied');
   const material = tipo ? (p.materials[tipo.materialId]?.name ?? tipo.materialId) : t('prd_opt_varied');
   const dimensoes = tipo
     ? (tipo.shape === 'round'
@@ -79,12 +77,9 @@ export function ColumnProperties({ items }: { items: Column[] }): ReactElement {
         onEdit={() => abrirDialogoDeTipo('columnType', typeId.value, single?.id)}
       />
       <IndicadorArmaduraPropria elemento={single} />
+      <MarcaEstruturalIdentity items={items} fieldId="col-mark" project={p} />
       <DadosPecaEstrutural
         idPrefix="column"
-        nome={mark.value}
-        nomeMisto={mark.mixed}
-        onNome={(v) => patch(ids, { mark: v })}
-        tipoNome={tipoNome}
         material={material}
         dimensoes={dimensoes}
         regrasTipo={tipo?.armadura?.length ?? 0}
@@ -135,7 +130,6 @@ export function ColumnProperties({ items }: { items: Column[] }): ReactElement {
         )}
       </Group>
       <Group title={t('prd_pgrp_identity')} open={false}>
-        <MarcaEstruturalIdentity items={items} fieldId="col-mark" project={p} />
         <Row label={t('prd_fld_comments')} htmlFor="col-comm"><TextField id="col-comm" value={comments.value} mixed={comments.mixed} onCommit={(v) => patch(ids, { comments: v })} /></Row>
       </Group>
     </>

@@ -30,12 +30,10 @@ export function BeamProperties({ items }: { items: Beam[] }): ReactElement {
   const typeId = common(items, (b) => b.typeId);
   const zOffset = common(items, (b) => b.zOffset);
   const sag = common(items, (b) => b.sag ?? 0);
-  const mark = common(items, (b) => b.mark ?? '');
   const justify = common(items, (b) => b.justify);
   const comments = common(items, (b) => b.comments);
   const single = items.length === 1 ? items[0]! : null;
   const tipo = typeId.mixed ? null : findBeamType(p, typeId.value);
-  const tipoNome = tipo ? tipo.name : t('prd_opt_varied');
   const material = tipo ? (p.materials[tipo.materialId]?.name ?? tipo.materialId) : t('prd_opt_varied');
   const dimensoes = tipo
     ? [
@@ -74,12 +72,9 @@ export function BeamProperties({ items }: { items: Beam[] }): ReactElement {
         onEdit={() => abrirDialogoDeTipo('beamType', typeId.value, single?.id)}
       />
       <IndicadorArmaduraPropria elemento={single} />
+      <MarcaEstruturalIdentity items={items} fieldId="bm-mark" project={p} />
       <DadosPecaEstrutural
         idPrefix="beam"
-        nome={mark.value}
-        nomeMisto={mark.mixed}
-        onNome={(v) => patch(ids, { mark: v })}
-        tipoNome={tipoNome}
         material={material}
         dimensoes={dimensoes}
         regrasTipo={tipo?.armadura?.length ?? 0}
@@ -125,7 +120,6 @@ export function BeamProperties({ items }: { items: Beam[] }): ReactElement {
         )}
       </Group>
       <Group title={t('prd_pgrp_identity')} open={false}>
-        <MarcaEstruturalIdentity items={items} fieldId="bm-mark" project={p} />
         <Row label={t('prd_fld_comments')} htmlFor="bm-comm"><TextField id="bm-comm" value={comments.value} mixed={comments.mixed} onCommit={(v) => patch(ids, { comments: v })} /></Row>
       </Group>
     </>

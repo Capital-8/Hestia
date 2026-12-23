@@ -36,7 +36,6 @@ export function FootingProperties({ items }: { items: Footing[] }): ReactElement
   const eccentric = common(items, (f) => Math.hypot(f.eccentricityX ?? 0, f.eccentricityY ?? 0) > 1e-6);
   const columnId = common(items, (f) => f.columnId ?? null);
   const comments = common(items, (f) => f.comments);
-  const mark = common(items, (f) => f.mark ?? '');
   const single = items.length === 1 ? items[0]! : null;
   const tipo = typeId.mixed ? null : findFootingType(p, typeId.value);
   const blocos = items.length > 0 && items.every((f) => {
@@ -44,7 +43,6 @@ export function FootingProperties({ items }: { items: Footing[] }): ReactElement
     return !!tp && footingShapeDims(tp).shape === 'blocoEstaca';
   });
   const ehBloco = tipo ? footingShapeDims(tipo).shape === 'blocoEstaca' : blocos;
-  const tipoNome = tipo ? tipo.name : t('prd_opt_varied');
   const material = tipo ? (p.materials[tipo.materialId]?.name ?? tipo.materialId) : t('prd_opt_varied');
   const dimensoes = tipo
     ? [
@@ -95,12 +93,9 @@ export function FootingProperties({ items }: { items: Footing[] }): ReactElement
         onEdit={() => abrirDialogoDeTipo('footingType', typeId.value, single?.id)}
       />
       <IndicadorArmaduraPropria elemento={single} />
+      <MarcaEstruturalIdentity items={items} fieldId="ft-mark" project={p} />
       <DadosPecaEstrutural
         idPrefix={blocos ? 'bloco' : 'footing'}
-        nome={mark.value}
-        nomeMisto={mark.mixed}
-        onNome={(v) => patch(ids, { mark: v })}
-        tipoNome={tipoNome}
         material={material}
         dimensoes={dimensoes}
         regrasTipo={tipo?.armadura?.length ?? 0}
@@ -181,7 +176,6 @@ export function FootingProperties({ items }: { items: Footing[] }): ReactElement
         )}
       </Group>
       <Group title={t('prd_pgrp_identity')} open={false}>
-        <MarcaEstruturalIdentity items={items} fieldId="ft-mark" project={p} />
         <Row label={t('prd_fld_comments')} htmlFor="ft-comm"><TextField id="ft-comm" value={comments.value} mixed={comments.mixed} onCommit={(v) => patch(ids, { comments: v })} /></Row>
       </Group>
     </>

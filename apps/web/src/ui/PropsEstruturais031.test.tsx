@@ -123,23 +123,25 @@ describe('rótulos por peça: bloco não é sapata', () => {
 });
 
 describe('campos completos por peça, agrupados e com unidade', () => {
-  it('cada uma das sete peças mostra Nome editável, Tipo, Material, dimensões com unidade e vínculo da armadura', () => {
+  it('cada uma das sete peças mostra um único campo de identificação perto do topo, Material, dimensões com unidade e vínculo da armadura', () => {
     const s = projetoDasPecas();
     editor.load(s.project, 'pecas-prop.hestia.json');
     const casos = [
-      { id: 'c1', prefixo: 'column', nome: 'NOME-P1', tipo: 'Pilar Concreto 20×40 cm', dims: ['0,20 m', '0,40 m'] },
-      { id: 'v1', prefixo: 'beam', nome: 'NOME-V1', tipo: 'Viga Concreto 15×40 cm', dims: ['0,15 m', '0,40 m'] },
-      { id: 's1', prefixo: 'footing', nome: 'NOME-S1', tipo: 'Sapata Isolada 100×100×40 cm', dims: ['1,00 m', '0,40 m'] },
-      { id: 'b1', prefixo: 'bloco', nome: 'NOME-B1', tipo: 'Bloco de Coroamento 80×80×60 cm', dims: ['0,80 m', '0,60 m'] },
-      { id: 'e1', prefixo: 'pile', nome: 'NOME-E1', tipo: 'Estaca de Concreto Ø30 cm', dims: ['0,30 m', '4,00 m'] },
-      { id: 'l1', prefixo: 'slab', nome: 'NOME-LJ1', tipo: 'Laje maciça 12', dims: ['12,0 cm'] },
-      { id: 'st1', prefixo: 'stair', nome: 'ESC-01', tipo: 'Escada', dims: ['0,18 m', '0,28 m', '0,80 m'] },
+      { id: 'c1', prefixo: 'column', campo: 'col-mark', identidade: 'P1', tipo: 'Pilar Concreto 20×40 cm', dims: ['0,20 m', '0,40 m'] },
+      { id: 'v1', prefixo: 'beam', campo: 'bm-mark', identidade: 'V1', tipo: 'Viga Concreto 15×40 cm', dims: ['0,15 m', '0,40 m'] },
+      { id: 's1', prefixo: 'footing', campo: 'ft-mark', identidade: 'S1', tipo: 'Sapata Isolada 100×100×40 cm', dims: ['1,00 m', '0,40 m'] },
+      { id: 'b1', prefixo: 'bloco', campo: 'ft-mark', identidade: 'B1', tipo: 'Bloco de Coroamento 80×80×60 cm', dims: ['0,80 m', '0,60 m'] },
+      { id: 'e1', prefixo: 'pile', campo: 'pile-mark', identidade: 'E1', tipo: 'Estaca de Concreto Ø30 cm', dims: ['0,30 m', '4,00 m'] },
+      { id: 'l1', prefixo: 'slab', campo: 'p-smark', identidade: 'LJ1', tipo: 'Laje maciça 12', dims: ['12,0 cm'] },
+      { id: 'st1', prefixo: 'stair', campo: 'p-smk', identidade: 'ESC-01', tipo: 'Escada', dims: ['0,18 m', '0,28 m', '0,80 m'] },
     ] as const;
     for (const c of casos) {
       selecionar(c.id);
       const out = html();
-      expect(out, c.id).toContain(`id="${c.prefixo}-nome"`);
-      expect(out, c.id).toContain(`value="${c.nome}"`);
+      expect(out, c.id).toContain(`id="${c.campo}"`);
+      expect(out, c.id).toContain(`value="${c.identidade}"`);
+      expect(out, c.id).not.toContain(`id="${c.prefixo}-nome"`);
+      expect(out.indexOf(`id="${c.campo}"`), c.id).toBeLessThan(out.indexOf('Tipo, dimensões e material'));
       expect(out, c.id).toContain('Tipo, dimensões e material');
       expect(out, c.id).toContain('Material');
       expect(out, c.id).toContain('CONCRETO-TESTE');

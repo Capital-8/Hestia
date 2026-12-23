@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import { useT } from '../editor/i18n.ts';
-import { CampoTexto, LinhaCampo, Secao } from './kit/index.ts';
+import { LinhaCampo, Secao } from './kit/index.ts';
 
 export interface DimensaoDaPeca {
   rotulo: string;
@@ -10,12 +10,6 @@ export interface DimensaoDaPeca {
 export interface DadosPecaEstruturalProps {
   /** Prefixo estável dos ids e do estado aberto/fechado das seções. */
   idPrefix: string;
-  /** Nome/marca editável da instância (campo `mark`). */
-  nome: string;
-  nomeMisto: boolean;
-  onNome: (nome: string) => void;
-  /** Nome do tipo (leitura: altera-se em Editar tipo). */
-  tipoNome: string;
   material: string;
   dimensoes: readonly DimensaoDaPeca[];
   /** Regras de armadura do tipo. */
@@ -25,15 +19,12 @@ export interface DadosPecaEstruturalProps {
 }
 
 /**
- * Resumo agrupado da peça estrutural no painel de propriedades: nome editável da instância, tipo, material e
- * dimensões do tipo (com unidade) num grupo, e o vínculo com a armadura (do tipo ou própria) noutro.
+ * Resumo agrupado da peça estrutural no painel de propriedades: material e dimensões do tipo (com unidade) num grupo,
+ * e o vínculo com a armadura (do tipo ou própria) noutro. O tipo fica no cabeçalho do painel e a identificação na
+ * marca estrutural (ou no `mark` da escada), logo acima, sem repetir os mesmos dados.
  */
 export function DadosPecaEstrutural({
   idPrefix,
-  nome,
-  nomeMisto,
-  onNome,
-  tipoNome,
   material,
   dimensoes,
   regrasTipo,
@@ -48,18 +39,6 @@ export function DadosPecaEstrutural({
   return (
     <>
       <Secao titulo={t('str_pgrp_type_material')} estadoId={`${idPrefix}.tipo-material`}>
-        <LinhaCampo rotulo={t('prd_fld_name')} id={`${idPrefix}-nome`}>
-          {(id) => (
-            <CampoTexto
-              id={id}
-              value={nome}
-              mixed={nomeMisto}
-              ariaLabel={t('prd_fld_name')}
-              onCommit={onNome}
-            />
-          )}
-        </LinhaCampo>
-        <LinhaCampo rotulo={t('col_type')} doTipo><span>{tipoNome}</span></LinhaCampo>
         <LinhaCampo rotulo={t('stt_f_materialId')} doTipo><span>{material}</span></LinhaCampo>
         {dimensoes.map((d) => (
           <LinhaCampo key={d.rotulo} rotulo={d.rotulo} doTipo><span>{d.valor}</span></LinhaCampo>

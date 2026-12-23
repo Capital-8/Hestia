@@ -77,7 +77,6 @@ export function StairProperties({ stairs }: { stairs: Stair[] }): ReactElement {
   const antislip = commonOf(stairs, (s) => s.pisoAntiderrapante ?? '');
   const single = stairs.length === 1 ? stairs[0]! : null;
   const type = typeId.mixed ? null : p.stairTypes[typeId.value];
-  const tipoNome = type ? type.name : t('prb_opt_varied');
   const material = type ? (p.materials[type.materialId]?.name ?? type.materialId) : t('prb_opt_varied');
   const dimensoes = type
     ? [
@@ -187,12 +186,9 @@ export function StairProperties({ stairs }: { stairs: Stair[] }): ReactElement {
         onSelect={(id) => patchHeight(ids, { typeId: id })}
         onEdit={() => useUi.setState({ dialog: 'stairType', dialogArg: typeId.value })}
       />
+      <Row label={t('prb_fld_mark')} htmlFor="p-smk"><TextField id="p-smk" value={mark.value} mixed={mark.mixed} onCommit={(v) => patch(ids, { mark: v })} /></Row>
       <DadosPecaEstrutural
         idPrefix="stair"
-        nome={mark.value}
-        nomeMisto={mark.mixed}
-        onNome={(v) => patch(ids, { mark: v })}
-        tipoNome={tipoNome}
         material={material}
         dimensoes={dimensoes}
         regrasTipo={type?.armadura?.length ?? 0}
@@ -347,7 +343,6 @@ export function StairProperties({ stairs }: { stairs: Stair[] }): ReactElement {
         )}
       </Group>
       <Group title={t('prb_pgrp_identity')} open={false}>
-        <Row label={t('prb_fld_mark')} htmlFor="p-smk"><TextField id="p-smk" value={mark.value} mixed={mark.mixed} onCommit={(v) => patch(ids, { mark: v })} /></Row>
         <Row label={t('prb_fld_comments')} htmlFor="p-scm"><TextField id="p-scm" value={comments.value} mixed={comments.mixed} onCommit={(v) => patch(ids, { comments: v })} /></Row>
       </Group>
       {type && (

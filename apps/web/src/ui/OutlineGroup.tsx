@@ -84,6 +84,7 @@ export function runOutlineAction(store: Pick<ProjectStore, 'project' | 'transact
 
 /** "Seguir: Base | Topo da parede" (T-F): grava `reference` na origem de cada elemento vinculado, num único passo de desfazer. */
 export function runOutlineReference(store: Pick<ProjectStore, 'project' | 'transaction' | 'exec'>, ids: Id[], reference: 'base' | 'top'): void {
+  if (reference !== 'base' && reference !== 'top') return;
   const alvo = ids.filter((id) => {
     const el = store.project.elements[id];
     return !!el && (isFloor(el) || isSlab(el)) && !!el.outlineSource?.linked && (el.outlineSource.reference ?? 'base') !== reference;
@@ -96,6 +97,12 @@ export function runOutlineReference(store: Pick<ProjectStore, 'project' | 'trans
       store.exec({ type: 'updateElements', ids: [id], patch: { outlineSource: { ...el.outlineSource, reference } } });
     }
   });
+}
+
+/** Aplica a escolha do seletor "Seguir": vazio/— (mistura) ou outro valor não alteram nada. */
+export function applyOutlineReferenceChoice(store: Pick<ProjectStore, 'project' | 'transaction' | 'exec'>, ids: Id[], choice: string): void {
+  if (choice !== 'base' && choice !== 'top') return;
+  runOutlineReference(store, ids, choice);
 }
 
 /** "Seguir" comum aos vinculados: 'base', 'top' ou null (misto). */
@@ -123,7 +130,7 @@ export function OutlineGroup({ elements }: { elements: readonly OutlineHolder[] 
               { valor: 'base', rotulo: t('msc_outline_follow_base') },
               { valor: 'top', rotulo: t('msc_outline_follow_top') },
             ]}
-            onChange={(v) => runOutlineReference(editor.store, linkedIds, v === 'top' ? 'top' : 'base')}
+            onChange={(v) => applyOutlineReferenceChoice(editor.store, linkedIds, v)}
           />
         </Row>
       )}

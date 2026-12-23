@@ -73,12 +73,10 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
   const percent = common(slabs, (s) => s.slope?.percent ?? null);
   const hasSlope = slabs.some((s) => s.slope !== null);
   const comments = common(slabs, (s) => s.comments);
-  const mark = common(slabs, (s) => s.mark ?? '');
   const single = slabs.length === 1 ? slabs[0]! : null;
   const dirPickActive = useUi((s) => single !== null && s.direcaoPick === single.id);
   const type = typeId.mixed ? null : p.slabTypes[typeId.value];
   const camadaPrincipal = type ? (type.layers.find((l) => l.function === 'structure') ?? type.layers[0]) : undefined;
-  const tipoNome = type ? type.name : t('prd_opt_varied');
   const material = camadaPrincipal
     ? (p.materials[camadaPrincipal.materialId]?.name ?? camadaPrincipal.materialId)
     : (type ? t('str_fld_none') : t('prd_opt_varied'));
@@ -133,13 +131,10 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
         onEdit={() => abrirDialogoDeTipo('slabType', typeId.value, single?.id)}
       />
       <IndicadorArmaduraPropria elemento={single} />
+      <MarcaEstruturalIdentity items={slabs} fieldId="p-smark" project={p} />
       <OutlineGroup elements={slabs} />
       <DadosPecaEstrutural
         idPrefix="slab"
-        nome={mark.value}
-        nomeMisto={mark.mixed}
-        onNome={(v) => patch(ids, { mark: v })}
-        tipoNome={tipoNome}
         material={material}
         dimensoes={dimensoes}
         regrasTipo={type?.armadura?.length ?? 0}
@@ -210,11 +205,10 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
       <Group title={t('prd_pgrp_construction')} open={false}>
         {type ? (
           <>
-            <Row label={t('prd_fld_total_thickness')} readOnly fromType><span className="val">{fmt('smallLength', slabTypeThickness(type))}</span></Row>
             {type.layers.map((l, i) => (
               <div className="prow ro" key={i}>
                 <span className="lbl" title={fnLabels[l.function]}>{fnLabels[l.function]}</span>
-                <span className="val soft" title={p.materials[l.materialId]?.name}>{fmt('smallLength', l.thickness)}</span>
+                <span className="val soft">{fmt('smallLength', l.thickness)}</span>
               </div>
             ))}
           </>
@@ -239,7 +233,6 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
         )}
       </Group>
       <Group title={t('prd_pgrp_identity')} open={false}>
-        <MarcaEstruturalIdentity items={slabs} fieldId="p-smark" project={p} />
         <Row label={t('prd_fld_comments')} htmlFor="p-scomm"><TextField id="p-scomm" value={comments.value} mixed={comments.mixed} onCommit={(v) => patch(ids, { comments: v })} /></Row>
       </Group>
     </>

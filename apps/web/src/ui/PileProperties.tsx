@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import { findPileType, pileElevationSpan, pileTypeMap, type Id, type Pile } from '@hestia/model';
+import { findPileType, pileTypeMap, type Id, type Pile } from '@hestia/model';
 import { editor, useProject } from '../editor/controller.ts';
 import { useT } from '../editor/i18n.ts';
 import { abrirDialogoDeTipo } from '../editor/dialogoDeTipo.ts';
@@ -30,21 +30,20 @@ export function PileProperties({ items }: { items: Pile[] }): ReactElement {
   const length = common(items, (x) => x.length);
   const topOffset = common(items, (x) => x.topOffset ?? 0);
   const rotation = common(items, (x) => x.rotation);
-  const mark = common(items, (x) => x.mark ?? '');
   const comments = common(items, (x) => x.comments);
   const single = items.length === 1 ? items[0]! : null;
   const tipoResumo = typeId.mixed ? null : (pileTypeMap(p)[typeId.value] ?? findPileType(p, typeId.value));
-  const tipo = single ? (pileTypeMap(p)[single.typeId] ?? findPileType(p, single.typeId)) : null;
-  const span = single ? pileElevationSpan(p, single) : null;
   const rotDeg = Math.round(((rotation.value * 180) / Math.PI) * 10) / 10;
-  const tipoNome = tipoResumo ? tipoResumo.name : t('prd_opt_varied');
   const material = tipoResumo ? (p.materials[tipoResumo.materialId]?.name ?? tipoResumo.materialId) : t('prd_opt_varied');
-  const dimensoes = tipoResumo
-    ? [
-      { rotulo: t('str_fld_diameter'), valor: fmt('length', tipoResumo.radiusM * 2) },
-      { rotulo: t('str_fld_pile_length'), valor: fmt('length', length.value) },
-    ]
-    : [];
+  const dimensoes = [
+    ...(tipoResumo
+      ? [{ rotulo: t('str_fld_diameter'), valor: fmt('length', tipoResumo.radiusM * 2) }]
+      : []),
+    {
+      rotulo: t('str_fld_pile_length'),
+      valor: length.mixed ? t('prd_opt_varied') : fmt('length', length.value),
+    },
+  ];
 
   return (
     <>
@@ -59,12 +58,9 @@ export function PileProperties({ items }: { items: Pile[] }): ReactElement {
         onEdit={() => abrirDialogoDeTipo('pileType', typeId.value, single?.id)}
       />
       <IndicadorArmaduraPropria elemento={single} />
+      <MarcaEstruturalIdentity items={items} fieldId="pile-mark" project={p} />
       <DadosPecaEstrutural
         idPrefix="pile"
-        nome={mark.value}
-        nomeMisto={mark.mixed}
-        onNome={(v) => patch(ids, { mark: v })}
-        tipoNome={tipoNome}
         material={material}
         dimensoes={dimensoes}
         regrasTipo={tipoResumo?.armadura?.length ?? 0}
@@ -82,16 +78,7 @@ export function PileProperties({ items }: { items: Pile[] }): ReactElement {
           <NumField id="pile-rot" value={rotDeg} mixed={rotation.mixed} suffix="°" decimals={1} onCommit={(deg) => patch(ids, { rotation: (deg * Math.PI) / 180 })} />
         </Row>
       </Group>
-      <Group title={t('prd_pgrp_dimensions')}>
-        {single && tipo && span ? (
-          <>
-            <Row label={t('str_fld_diameter')}><span className="val">{`Ø ${(tipo.radiusM * 2).toFixed(2)} m`}</span></Row>
-            <Row label={t('str_fld_pile_length')}><span className="val">{`${span.length.toFixed(2)} m`}</span></Row>
-          </>
-        ) : null}
-      </Group>
       <Group title={t('prd_pgrp_identity')} open={false}>
-        <MarcaEstruturalIdentity items={items} fieldId="pile-mark" project={p} />
         <Row label={t('prd_fld_comments')} htmlFor="pile-comm"><TextField id="pile-comm" value={comments.value} mixed={comments.mixed} onCommit={(v) => patch(ids, { comments: v })} /></Row>
       </Group>
     </>
