@@ -4,6 +4,7 @@
  * medidas em múltiplos do passo base `p` da vista (0,05 m na tela; 1,5 mm de papel em prancha).
  */
 import { HATCH_DATA, type HatchDataKey, type HatchRow } from './hatchPatternData.ts';
+import type { TamanhoPeca } from './materialSuperficie.ts';
 import type { HatchKind } from './types.ts';
 
 /** Família de retas: a reta `k` passa por `origem + k·deslocamento`, e os traços começam nesse ponto. */
@@ -109,14 +110,77 @@ const LAYERS: Record<HatchKind, () => HatchLayer[]> = {
 /** Todos os tipos de hachura. */
 export const HATCH_KINDS = Object.keys(LAYERS) as HatchKind[];
 
-const layerCache = new Map<HatchKind, readonly HatchLayer[]>();
+/**
+ * Módulo de referência das tramas (pedra, grama, concreto, terra...): 1 m de peça vale 0,05 m de passo base, o mesmo
+ * passo do padrão de tela. Assim o tamanho real 1×1 mantém a densidade atual e 2×2 dobra o módulo.
+ */
+const REF_TRAMA_M = 0.05;
 
-/** Camadas do padrão (vazio para `none`, `solid` e tipo desconhecido). */
-export function hatchLayers(kind: HatchKind): readonly HatchLayer[] {
-  let out = layerCache.get(kind);
+interface EscalaPadrao {
+  /** Metros por unidade nativa do padrão em x e y. */
+  kx: number;
+  ky: number;
+}
+
+/**
+ * Escala por eixo (metros por unidade do padrão) para o tamanho real da peça. Padrões de peça (grade, régua, fiada,
+ * bloco, ponto, diagonal) mapeiam as dimensões pedidas à célula nativa; as tramas usam o módulo de referência.
+ */
+function escalaDoTamanho(kind: HatchKind, t: TamanhoPeca | undefined): EscalaPadrao | undefined {
+  if (!t || !Number.isFinite(t.larguraM) || !Number.isFinite(t.alturaM) || !(t.larguraM > 0) || !(t.alturaM > 0)) return undefined;
+  const L = t.larguraM, A = t.alturaM;
+  switch (kind) {
+    // Régua horizontal: as linhas correm em x (comprimento) e repetem em y na largura da peça.
+    case 'horizontal': return { kx: A, ky: L };
+    case 'vertical': return { kx: L, ky: A };
+    // Fiadas: célula nativa 3×1,5 passos (comprimento × altura da fiada), com juntas alternadas.
+    case 'exposedBrick': return { kx: L / 3, ky: A / 1.5 };
+    case 'cmu': return { kx: L / 3, ky: A / 3 };
+    // Grade cruzada (malha a 45°/135°): passo normal nativo 10/11 do passo base.
+    case 'cross': return { kx: (L * 11) / 10, ky: (A * 11) / 10 };
+    case 'diagonal':
+    case 'brick': return { kx: L, ky: A };
+    case 'dots': return { kx: L, ky: A };
+    default: return { kx: REF_TRAMA_M * L, ky: REF_TRAMA_M * A };
+  }
+}
+
+function chaveTamanho(kind: HatchKind, tamanho?: TamanhoPeca): string {
+  if (!tamanho || !escalaDoTamanho(kind, tamanho)) return kind;
+  return `${kind}|${tamanho.larguraM}|${tamanho.alturaM}`;
+}
+
+/** Escala a camada nativa (em passos base) para metros, preservando a direção e o comprimento dos traços. */
+function escalarCamada(layer: HatchLayer, kx: number, ky: number): HatchLayer {
+  return {
+    key: layer.key,
+    scale: 1,
+    families: layer.families.map((f): HatchFamily => {
+      const a = (f.angle * Math.PI) / 180;
+      const c = Math.cos(a), s = Math.sin(a);
+      const kLinha = Math.hypot(kx * c, ky * s);
+      return {
+        angle: (Math.atan2(ky * s, kx * c) * 180) / Math.PI,
+        origin: { x: f.origin.x * kx, y: f.origin.y * ky },
+        offset: { x: f.offset.x * kx, y: f.offset.y * ky },
+        dashes: f.dashes.map((v) => v * kLinha),
+        ...(f.thick ? { thick: true } : {}),
+      };
+    }),
+  };
+}
+
+const layerCache = new Map<string, readonly HatchLayer[]>();
+
+/** Camadas do padrão (vazio para `none`, `solid` e tipo desconhecido). Com `tamanho`, as coordenadas saem em metros. */
+export function hatchLayers(kind: HatchKind, tamanho?: TamanhoPeca): readonly HatchLayer[] {
+  const key = chaveTamanho(kind, tamanho);
+  let out = layerCache.get(key);
   if (!out) {
-    out = LAYERS[kind]?.() ?? [];
-    layerCache.set(kind, out);
+    const base = LAYERS[kind]?.() ?? [];
+    const esc = escalaDoTamanho(kind, tamanho);
+    out = esc ? base.map((l) => escalarCamada(l, esc.kx, esc.ky)) : base;
+    layerCache.set(key, out);
   }
   return out;
 }
@@ -144,16 +208,40 @@ export function resolveHatchFamily(f: HatchFamily): HatchFamilyResolved | undefi
   };
 }
 
-const familyCache = new Map<HatchKind, readonly HatchFamilyResolved[]>();
+const familyCache = new Map<string, readonly HatchFamilyResolved[]>();
+const stats = { builds: 0, hits: 0 };
 
-/** Famílias resolvidas de todas as camadas do padrão, em cache por tipo. */
-export function hatchFamilies(kind: HatchKind): readonly HatchFamilyResolved[] {
-  let out = familyCache.get(kind);
+/** Contadores do cache de padrões (para testes de fluidez: padrão já calculado não é refeito). */
+export function estatisticasPadraoHachura(): { builds: number; hits: number } {
+  return { ...stats };
+}
+
+/** Zera os contadores do cache de padrões. */
+export function zerarEstatisticasPadraoHachura(): void {
+  stats.builds = 0;
+  stats.hits = 0;
+}
+
+/** Famílias resolvidas de todas as camadas do padrão, em cache por tipo (e tamanho real, em metros, quando informado). */
+export function hatchFamilies(kind: HatchKind, tamanho?: TamanhoPeca): readonly HatchFamilyResolved[] {
+  const key = chaveTamanho(kind, tamanho);
+  let out = familyCache.get(key);
   if (!out) {
-    out = hatchLayers(kind).flatMap((l) => l.families.flatMap((f) => resolveHatchFamily(f) ?? []));
-    familyCache.set(kind, out);
-  }
+    stats.builds++;
+    out = hatchLayers(kind, tamanho).flatMap((l) => l.families.flatMap((f) => resolveHatchFamily(f) ?? []));
+    familyCache.set(key, out);
+  } else stats.hits++;
   return out;
+}
+
+/** Menor passo do padrão (entre retas e períodos de traço), em metros com `tamanho` ou em passos base sem ele. */
+export function hatchMinPitch(kind: HatchKind, tamanho?: TamanhoPeca): number {
+  let min = Infinity;
+  for (const f of hatchFamilies(kind, tamanho)) {
+    if (f.spacing > 0 && f.spacing < min) min = f.spacing;
+    if (f.period > 0 && f.period < min) min = f.period;
+  }
+  return Number.isFinite(min) ? min : 0;
 }
 
 export interface HatchDensity {
@@ -164,10 +252,10 @@ export interface HatchDensity {
 }
 
 /** Densidade do padrão, para a cor média de longe. */
-export function hatchDensity(kind: HatchKind): HatchDensity {
+export function hatchDensity(kind: HatchKind, tamanho?: TamanhoPeca): HatchDensity {
   let lines = 0;
   let dots = 0;
-  for (const f of hatchFamilies(kind)) {
+  for (const f of hatchFamilies(kind, tamanho)) {
     if (f.period <= 0) { lines += 1 / f.spacing; continue; }
     const painted = f.dashes.reduce((t, v) => t + Math.max(0, v), 0);
     lines += painted / f.period / f.spacing;

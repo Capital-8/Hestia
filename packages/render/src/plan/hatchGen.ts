@@ -1,5 +1,5 @@
 import type { Ring, Vec2 } from '@hestia/geom';
-import { hatchFamilies, type HatchFamilyResolved, type HatchKind } from '@hestia/model';
+import { hatchFamilies, type HatchFamilyResolved, type HatchKind, type TamanhoPeca } from '@hestia/model';
 
 /** Tipo do traço gerado: reta ou trecho (`line`), ponto do padrão (`point`, `a` = `b`) e traço grosso (`thick`). */
 export type HatchStroke = 'line' | 'point' | 'thick';
@@ -70,7 +70,7 @@ export function familyStrokes(rings: ReadonlyArray<Ring>, f: HatchFamilyResolved
 }
 
 /** Padrão denso (muitas famílias ou com pontos): abaixo do passo mínimo legível vale o tom médio. */
-export function hatchIsDense(kind: HatchKind): boolean {
-  const fams = hatchFamilies(kind);
+export function hatchIsDense(kind: HatchKind, tamanho?: TamanhoPeca): boolean {
+  const fams = hatchFamilies(kind, tamanho);
   return fams.length > 4 || fams.some((f) => f.dashes.includes(0));
 }

@@ -1,14 +1,14 @@
 /* eslint-disable max-lines */
 import { pointInMulti, ringArea, union, type MultiPolygon, type Ring, type Vec2 } from '@hestia/geom';
 import { buildOpeningModel, cutLevelByJunction, esquadriasDaCortina, frameOfWall, modeloDaEsquadriaCortina, openingGeometry, viewClassOf, type OpeningGeometry, type OpeningModel, type ResolvedFloor, type ResolvedLevel, type ResolvedRoof, type ResolvedRoom, type ResolvedSlab, type ViewClass } from '@hestia/engine';
-import { classePisoAntiderrapanteDe, conjuntoSimbolosAtivo, etiquetasMepDe, levelElevation, wallBaseElevation, divisaCabeNoPapel, materiaisDeEstrutura, openingTypeById, dimensionStyleOf, isGeneric, isRamp, isRoom, isStair, levelDimensions, levelRoomSeparators, openingAngle2d, openingDetail2d, openingLeafPlan, openingPlanDisplay, openingShowSwing, openingSwingStyle, planAnnotationIds, planAnnotationsOf, planGraphicsOf, planViewFor, projectGrids, wallsCrossingCut, type Apresentacao, type AreaPlan, type DetailLevel, type GraphicsCategory, type HatchKind, type Id, type Opening, type Project, type Ramp, type Room, type Stair } from '@hestia/model';
+import { classePisoAntiderrapanteDe, conjuntoSimbolosAtivo, etiquetasMepDe, levelElevation, wallBaseElevation, divisaCabeNoPapel, materiaisDeEstrutura, openingTypeById, dimensionStyleOf, isGeneric, isRamp, isRoom, isStair, levelDimensions, levelRoomSeparators, openingAngle2d, openingDetail2d, openingLeafPlan, openingPlanDisplay, openingShowSwing, openingSwingStyle, planAnnotationIds, planAnnotationsOf, planGraphicsOf, planViewFor, projectGrids, wallsCrossingCut, type Apresentacao, type AreaPlan, type DetailLevel, type GraphicsCategory, type HatchKind, type Id, type Opening, type Project, type Ramp, type Room, type Stair, type TamanhoPeca } from '@hestia/model';
 import { resolveRooms } from '@hestia/engine';
 import { areaPlanLegendOps, areaPlanRoomOps, areaPlanTableOps, areaPlanTagOps } from './areaPlan.ts';
 import { aberturasDaParede, ambientesDoNivel, escadasDoNivel, juncaoDoNivel, paredesDoNivel, rampasDoNivel, telhadosDoNivel } from './resolucao.ts';
 import type { Inference, PreviewItem } from '@hestia/tools';
 import type { Viewport } from '../viewport.ts';
 import { mix } from './color.ts';
-import { corDaHachuraPrancha, corPadraoCorte, papelDaHachura } from './materialPlan.ts';
+import { corDaHachuraPrancha, corPadraoCorte, papelDaHachura, rotacaoDaTexturaCamada } from './materialPlan.ts';
 import { comPena, penOuMm } from './penas.ts';
 import { thinHatches, thinStrokes } from './thin.ts';
 import { gridStrokes } from './grid.ts';
@@ -196,12 +196,27 @@ const zoomDaEspessura = (emMetros: number, px: number): number => (emMetros > 0 
  * espessura equivalente. Com a hachura procedural, o zoom mínimo vai para o shader (`zoomMin`) e a geometria não muda com
  * o zoom: o fragmento some abaixo dele, e o `resolverZoom` faz o mesmo no caminho CPU.
  */
-function hachuraDaRegiao(padrao: { kind: HatchKind; color: string } | undefined, espessura: number, fine: boolean, pt: Pick<PlanPaint, 'visual' | 'prancha' | 'escala'>, ink: string, paper: string): FillOp['hatch'] {
+/** Giro da textura da camada do material numa parede do cluster (ajuste opcional `Layer.textura`). */
+function rotacaoDaCamadaDaParede(p: Project, wallIds: readonly Id[], materialId: Id): number | undefined {
+  for (const id of wallIds) {
+    const w = p.elements[id];
+    if (!w || w.kind !== 'wall') continue;
+    const wt = p.wallTypes[w.typeId] as { layers?: readonly { materialId: Id; textura?: { rotacao?: number } }[] } | undefined;
+    for (const l of wt?.layers ?? []) {
+      if (l.materialId !== materialId) continue;
+      const r = rotacaoDaTexturaCamada(l.textura);
+      if (r !== undefined) return r;
+    }
+  }
+  return undefined;
+}
+
+function hachuraDaRegiao(padrao: { kind: HatchKind; color: string; tamanho?: TamanhoPeca; angulo?: number } | undefined, espessura: number, fine: boolean, pt: Pick<PlanPaint, 'visual' | 'prancha' | 'escala'>, ink: string, paper: string): FillOp['hatch'] {
   if (!padrao) return undefined;
   const kind = padrao.kind;
   const color = corDaHachuraPrancha(padrao.color, pt, ink, paper);
   const papel = papelDaHachura(pt);
-  const extra = papel ? { papel } : {};
+  const extra = { ...(papel ? { papel } : {}), ...(padrao.tamanho ? { tamanho: padrao.tamanho } : {}), ...(padrao.angulo !== undefined ? { angulo: padrao.angulo } : {}) };
   if (fine) return { kind, color, ...extra };
   const zoomMin = Math.max(40, zoomDaEspessura(espessura, 5));
   if (!(zoomMin <= ZOOM_MAXIMO)) return undefined;
@@ -574,7 +589,8 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
         const regions = detail === 'coarse' ? [] : c.regions;
         for (const r of regions) {
           const m = p.materials[r.materialId];
-          const cp = corPadraoCorte(m, { dark: input.dark, detail, paint: paint.wall });
+          const rot = rotacaoDaCamadaDaParede(p, c.wallIds, r.materialId);
+          const cp = corPadraoCorte(m, { dark: input.dark, detail, paint: paint.wall, ...(rot !== undefined ? { rotacaoCamada: rot } : {}) });
           const polys = r.polygons;
           const thick = Math.max(0, ...polys.map((poly) => espessuraEquivalente(poly)));
           wallOps.fills.push({ polygons: polys, color: surfaceColor(cp.fundo, fillBase, fillT, paint.wall), alpha: 1, hatch: hachuraDaRegiao(cp.padrao, thick, fine, paint.wall, theme.ink, fillBase) });

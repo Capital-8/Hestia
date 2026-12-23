@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { hatchDensity, hatchFamilies } from '@hestia/model';
+import { hatchDensity, hatchFamilies, hatchMinPitch, type TamanhoPeca } from '@hestia/model';
 import { hatchIsDense } from './hatchGen.ts';
 import { kindDoCodigo } from './lotesGpu.ts';
 import type { Viewport } from '../viewport.ts';
@@ -108,27 +108,33 @@ export function malhasNaOrdem(scene: PlanScene): THREE.Mesh[] {
  * Cobertura (0 a 1) da hachura no pixel centrado neste ponto do mundo: a mesma conta analítica do fragment shader
  * (`FRAGMENT_HACHURA`), que suaviza as linhas, os pontos e as bordas dos tracejados em vez de pintar pixels inteiros.
  */
-export function hachuraCobertura(kind: number, x0: number, y0: number, zoom: number, zoomMin: number, espaco: number, linhaPx: number, pontoPx: number, _pontoM: number, angRad = 0): number {
+export function hachuraCobertura(kind: number, x0: number, y0: number, zoom: number, zoomMin: number, espaco: number, linhaPx: number, pontoPx: number, _pontoM: number, angRad = 0, tamanho?: TamanhoPeca): number {
   if (zoom < zoomMin) return 0;
   if (kind === 0) return 1;
   const padrao = kindDoCodigo(kind);
   if (!padrao) return 0;
+  const real = tamanho && Number.isFinite(tamanho.larguraM) && Number.isFinite(tamanho.alturaM) && tamanho.larguraM > 0 && tamanho.alturaM > 0 ? tamanho : undefined;
+  const z = espaco * zoom;
+  // Tamanho real visto muito de longe: linhas a menos de 3 px são omitidas (não viram mancha).
+  if (real) {
+    const passo = hatchMinPitch(padrao, real);
+    if (passo > 0 && passo * z < 3) return 0;
+  }
   // Padrão girado: avalia o padrão no ponto girado de −ângulo (a mesma conta do fragment shader).
   const ca = Math.cos(angRad);
   const sa = Math.sin(angRad);
   const x = (angRad === 0 ? x0 : ca * x0 + sa * y0) / espaco;
   const y = (angRad === 0 ? y0 : -sa * x0 + ca * y0) / espaco;
-  const z = espaco * zoom;
   const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
   const mod = (a: number, b: number): number => a - b * Math.floor(a / b);
-  if (z < 3 && hatchIsDense(padrao)) {
+  if (!real && z < 3 && hatchIsDense(padrao)) {
     const d = hatchDensity(padrao);
     const pd = (0.75 * pontoPx) / z;
     const media = Math.min(0.18, (d.lines * linhaPx) / z + d.dots * pd * pd);
     return media < 0.02 ? 0 : media;
   }
   let c = 0;
-  for (const f of hatchFamilies(padrao)) {
+  for (const f of hatchFamilies(padrao, real)) {
     const w = f.thick ? pontoPx : linhaPx;
     const raio = 0.375 * pontoPx;
     const s = -f.sin * x + f.cos * y - f.s0;
@@ -160,8 +166,8 @@ export function hachuraCobertura(kind: number, x0: number, y0: number, zoom: num
 }
 
 /** A hachura cobre este ponto do mundo? Verdadeiro quando a cobertura passa de 50 % (o centro da linha, na espessura cheia). */
-export function hachuraCobre(kind: number, x: number, y: number, zoom: number, zoomMin: number, espaco: number, linhaPx: number, pontoPx: number, pontoM: number, angRad = 0): boolean {
-  return hachuraCobertura(kind, x, y, zoom, zoomMin, espaco, linhaPx, pontoPx, pontoM, angRad) >= 0.5;
+export function hachuraCobre(kind: number, x: number, y: number, zoom: number, zoomMin: number, espaco: number, linhaPx: number, pontoPx: number, pontoM: number, angRad = 0, tamanho?: TamanhoPeca): boolean {
+  return hachuraCobertura(kind, x, y, zoom, zoomMin, espaco, linhaPx, pontoPx, pontoM, angRad, tamanho) >= 0.5;
 }
 
 /**
@@ -238,6 +244,8 @@ export function rasterizarMalhas(malhas: readonly THREE.Mesh[], cam: THREE.Ortho
             const u = mat.uniforms!;
             const wx = w0 * v0.wx + w1 * v1.wx + w2 * v2.wx;
             const wy = w0 * v0.wy + w1 * v1.wy + w2 * v2.wy;
+            const tv = u.uTamanho?.value as { x?: number; y?: number } | undefined;
+            const tam = tv && typeof tv.x === 'number' && typeof tv.y === 'number' && tv.x > 0 && tv.y > 0 ? { larguraM: tv.x, alturaM: tv.y } : undefined;
             cob = hachuraCobertura(
               u.uKind!.value as number, wx, wy, zoom, w0 * v0.zoomMin + w1 * v1.zoomMin + w2 * v2.zoomMin,
               u.uEspaco!.value as number,
@@ -245,6 +253,7 @@ export function rasterizarMalhas(malhas: readonly THREE.Mesh[], cam: THREE.Ortho
               Math.min((u.uPontoTeto?.value as number | undefined) ?? 1e9, Math.max(u.uPontoPx!.value as number, ((u.uPontoE?.value as number | undefined) ?? 0) * zoom)),
               (u.uPontoM?.value as number | undefined) ?? 0,
               (u.uAng?.value as number | undefined) ?? 0,
+              tam,
             );
             if (cob <= 0) continue;
           }

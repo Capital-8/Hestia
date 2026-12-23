@@ -191,8 +191,8 @@ export { poolOps, poolSelectionOps, poolPlanArea, centroid as poolCentroid } fro
 export { openingTagLabels } from './plan/openingTags.ts';
 // Pranchas (decisão 0022): lista de desenho da folha em mm de papel, para a tela e o PDF.
 export * from './sheet/types.ts';
-export { hatchPartsOf, HATCH_PITCH_MM, HATCH_MIN_PX, periodoHachuraPx, hachuraSimplificada, coberturaMediaHachura } from './sheet/hatch.ts';
-export { hatchSegments, type HatchSegment } from './plan/hatch.ts';
+export { hatchPartsOf, HATCH_PITCH_MM, HATCH_MIN_PX, periodoHachuraPx, hachuraSimplificada, coberturaMediaHachura, type HatchPartsOptions } from './sheet/hatch.ts';
+export { hatchSegments, HATCH_MIN_PITCH_PX, HATCH_MIN_PITCH_MM, estatisticasSegmentosHachura, zerarEstatisticasSegmentosHachura, type HatchSegment } from './plan/hatch.ts';
 export * from './sheet/build.ts';
 export { areaPlanPartsOf, areaTableLevelsSizeMm, areaTablePartsOf, planPartsOf, removedViewParts, sectionPartsOf } from './sheet/viewports.ts';
 export { tabelaDimensionamentoHidraulicoPartsOf } from './sheet/dimensionamentoHidraulico.ts';

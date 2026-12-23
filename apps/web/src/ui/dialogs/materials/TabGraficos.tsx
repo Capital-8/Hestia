@@ -1,7 +1,8 @@
 import type { ReactElement } from 'react';
-import type { HatchKind, Material } from '@hestia/model';
+import { materialEfetivo, type HatchKind, type Material } from '@hestia/model';
 import { useT } from '../../../editor/i18n.ts';
 import { Check } from '../../fields.tsx';
+import { CampoNumero, LinhaCampo } from '../../kit/index.ts';
 import { CorOpcional, PadraoSelect } from './materialsCampos.tsx';
 import { padraoEfetivoPrimeiro, type Editar } from './materialsLogic.ts';
 
@@ -50,6 +51,13 @@ function Camadas({ chave, titulo, m, editar }: { chave: 'superficie' | 'corte'; 
   const c = m.graficos?.[chave];
   const pp = c?.primeiroPlano;
   const pf = c?.planoDeFundo;
+  const tamanho = chave === 'superficie' ? pp?.tamanho ?? materialEfetivo(m).superficie.primeiroPlano.tamanho : pp?.tamanho;
+  const gravarTamanho = (campo: 'larguraM' | 'alturaM', v: number): void => {
+    const base = { larguraM: tamanho?.larguraM ?? v, alturaM: tamanho?.alturaM ?? v };
+    const prox = campo === 'larguraM' ? { ...base, larguraM: v } : { ...base, alturaM: v };
+    if (!(prox.larguraM > 0) || !(prox.alturaM > 0)) return;
+    editar('graficos', [chave, 'primeiroPlano', 'tamanho'], prox, true);
+  };
   return (
     <>
       <h4 className="mat-sec">{titulo}</h4>
@@ -67,6 +75,30 @@ function Camadas({ chave, titulo, m, editar }: { chave: 'superficie' | 'corte'; 
         reserva={m.color}
         onChange={(v) => editar('graficos', [chave, 'primeiroPlano', 'cor'], v, true)}
       />
+      {chave === 'superficie' ? (
+        <>
+          <LinhaCampo rotulo={t('dlt_mat_fld_piece_width')} id={`mat-g-${chave}-pp-largura`}>
+            <CampoNumero
+              id={`mat-g-${chave}-pp-largura`}
+              value={tamanho?.larguraM ?? null}
+              quantity="length"
+              min={0.001}
+              max={100}
+              onCommit={(v) => gravarTamanho('larguraM', v)}
+            />
+          </LinhaCampo>
+          <LinhaCampo rotulo={t('dlt_mat_fld_piece_height')} id={`mat-g-${chave}-pp-altura`}>
+            <CampoNumero
+              id={`mat-g-${chave}-pp-altura`}
+              value={tamanho?.alturaM ?? null}
+              quantity="length"
+              min={0.001}
+              max={100}
+              onCommit={(v) => gravarTamanho('alturaM', v)}
+            />
+          </LinhaCampo>
+        </>
+      ) : null}
       <p className="mat-sub">{t('dlt_mat_fld_bg')}</p>
       <PadraoSelect
         id={`mat-g-${chave}-pf-padrao`}

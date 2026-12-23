@@ -89,6 +89,8 @@ export interface HachuraDeTela {
   pathStart: number;
   /** Quantidade de traços da hachura em `paths`. */
   pathCount: number;
+  /** Padrão de tamanho real: abaixo do período mínimo na tela é omitido (não vira cor média/mancha). */
+  omitir?: boolean;
 }
 
 export interface SheetDrawList {

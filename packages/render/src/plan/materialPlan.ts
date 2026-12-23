@@ -1,4 +1,4 @@
-import { materialEfetivo, type DetailLevel, type HatchKind, type Material, type TamanhoPeca } from '@hestia/model';
+import { decodificarChaveMaterialDaCamada, materialEfetivo, type DetailLevel, type HatchKind, type Material, type TamanhoPeca } from '@hestia/model';
 import { mix } from './color.ts';
 import { hachuraDePrancha } from './hatch.ts';
 import type { PlanPaint } from './style.ts';
@@ -25,15 +25,33 @@ export interface CtxPlanoMaterial {
   misturaPadrao?: number;
   /** Cor base da mistura padrão, quando difere da cor do material (ex.: telhado, que usa a cor já misturada das águas). */
   baseMisturaPadrao?: string;
+  /** Giro da textura da camada (graus), quando a camada tem ajuste próprio; vence a textura do material. */
+  rotacaoCamada?: number;
 }
 
 export interface CorPadraoPlano {
   /** Cor do material para o fundo (antes da mistura com o papel e da substituição da vista). */
   fundo: string;
-  /** Padrão, cor e tamanho real (m) do primeiro plano; indefinido = sem padrão (`none`, material ausente ou grosseiro). */
-  padrao: { kind: HatchKind; color: string; tamanho?: TamanhoPeca } | undefined;
+  /** Padrão, cor, giro e tamanho real (m) do primeiro plano; indefinido = sem padrão (`none`, material ausente ou grosseiro). */
+  padrao: { kind: HatchKind; color: string; tamanho?: TamanhoPeca; angulo?: number } | undefined;
 }
 
+
+/** Giro (graus, normalizado em [0, 360)) de um ajuste de textura de camada; `undefined` se ausente/inválido/zero. */
+export function rotacaoDaTexturaCamada(textura: { rotacao?: number } | null | undefined): number | undefined {
+  const raw = textura?.rotacao;
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return undefined;
+  const r = ((raw % 360) + 360) % 360;
+  return r === 0 ? undefined : r;
+}
+
+/** Giro da textura do material (ou da chave de camada `@tx`) em graus normalizado em [0, 360). */
+function rotacaoDoMaterial(m: Material): number {
+  const daCamada = rotacaoDaTexturaCamada(m.aparencia?.textura);
+  if (daCamada !== undefined) return daCamada;
+  const dec = decodificarChaveMaterialDaCamada(m.id);
+  return dec.rotacao !== undefined ? ((dec.rotacao % 360) + 360) % 360 : 0;
+}
 function decidir(m: Material | undefined, ctx: CtxPlanoMaterial, camada: 'corte' | 'superficie'): CorPadraoPlano {
   const reserva = ctx.fundoReserva ?? '#999999';
   if (!m) return { fundo: reserva, padrao: undefined };
@@ -45,7 +63,8 @@ function decidir(m: Material | undefined, ctx: CtxPlanoMaterial, camada: 'corte'
   const base = ctx.baseMisturaPadrao ?? ctx.paint?.color ?? m.color;
   const color = ef.primeiroPlano.cor ?? mix(base, ctx.dark ? '#ffffff' : '#000000', ctx.misturaPadrao ?? 0.45);
   const tamanho = ef.primeiroPlano.tamanho;
-  return { fundo, padrao: { kind, color, ...(tamanho ? { tamanho } : {}) } };
+  const angulo = typeof ctx.rotacaoCamada === 'number' && Number.isFinite(ctx.rotacaoCamada) ? ((ctx.rotacaoCamada % 360) + 360) % 360 : rotacaoDoMaterial(m);
+  return { fundo, padrao: { kind, color, ...(tamanho ? { tamanho } : {}), ...(angulo !== 0 ? { angulo } : {}) } };
 }
 
 /** Elemento cortado (parede em planta, qualquer corte em seção). Usa `graficos.corte`; `hachuraTipo` vale aqui. */

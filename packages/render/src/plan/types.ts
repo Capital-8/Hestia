@@ -1,5 +1,5 @@
 import type { MultiPolygon, Vec2 } from '@hestia/geom';
-import type { AreaPlan, AreaPlanGraphics, HatchKind } from '@hestia/model';
+import type { AreaPlan, AreaPlanGraphics, HatchKind, TamanhoPeca } from '@hestia/model';
 
 /**
  * Hachura em mm de papel (estilo de prancha): o passo e a espessura valem no papel, na escala 1:`escala`, então a hachura
@@ -26,8 +26,9 @@ export interface FillOp {
    * aparece a partir deste zoom (px/m): o shader a esconde abaixo dele, e a geometria não muda com o zoom. `fina`: a opção
    * "Linhas finas (tela)" está ligada: a espessura da hachura de papel fica limitada a um fio (ver `medidasDaHachura`).
    * `angulo`: rotação do padrão em graus (anti-horário, em torno da origem do mundo); ausente ou 0 = o padrão de sempre.
+   * `tamanho`: peça real em metros (padrão de modelo); com ele o desenho sai no tamanho pedido, ancorado no mundo.
    */
-  hatch?: { kind: HatchKind; color: string; alpha?: number; zoomMin?: number; papel?: HachuraPapel; fina?: boolean; angulo?: number };
+  hatch?: { kind: HatchKind; color: string; alpha?: number; zoomMin?: number; papel?: HachuraPapel; fina?: boolean; angulo?: number; tamanho?: TamanhoPeca };
   /** Faixa de contorno do elemento (não é superfície): fica no estilo arame e não sofre a transparência da categoria. */
   contour?: boolean;
   /** Quadrante cheio de um símbolo de anotação (nível no corte): não é superfície do modelo nem sofre o estilo gráfico dele. */

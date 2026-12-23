@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import type { HatchKind } from '@hestia/model';
+import type { HatchKind, TamanhoPeca } from '@hestia/model';
 import { hatchPartsOf, type SheetFill, type SheetPath, type ViewportParts } from '@hestia/render';
 
 /** Cor padrão dos traços (o material pode gravar outra). */
@@ -10,11 +10,11 @@ const COR_SOLIDO = 'var(--chrome)';
 /** Partes já calculadas por padrão/tamanho/cor: a miniatura aparece em vários campos do diálogo. */
 const cache = new Map<string, ViewportParts>();
 
-function partesDe(kind: HatchKind, w: number, h: number, color: string): ViewportParts {
-  const chave = `${kind}|${w}|${h}|${color}`;
+function partesDe(kind: HatchKind, w: number, h: number, color: string, tamanho?: TamanhoPeca): ViewportParts {
+  const chave = `${kind}|${w}|${h}|${color}|${tamanho ? `${tamanho.larguraM}x${tamanho.alturaM}` : ''}`;
   const guardadas = cache.get(chave);
   if (guardadas) return guardadas;
-  const partes = hatchPartsOf([[[{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }]]], kind, color);
+  const partes = hatchPartsOf([[[{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }]]], kind, color, undefined, 0, tamanho ? { tamanho } : undefined);
   cache.set(chave, partes);
   return partes;
 }
@@ -47,9 +47,9 @@ function pontosDe(path: SheetPath): string {
  * Miniatura vetorial de um padrão de hachura. Reaproveita `hatchPartsOf` (mm de papel) num retângulo `w` × `h`;
  * o tamanho em px é ampliado para o desenho ficar legível no seletor.
  */
-export function HatchSwatch({ kind, w = 14, h = 10, color = COR_PADRAO, label }: { kind: HatchKind; w?: number; h?: number; color?: string; label: string }): ReactElement {
+export function HatchSwatch({ kind, w = 14, h = 10, color = COR_PADRAO, label, tamanho }: { kind: HatchKind; w?: number; h?: number; color?: string; label: string; tamanho?: TamanhoPeca }): ReactElement {
   const cor = kind === 'solid' ? COR_SOLIDO : color;
-  const partes = partesDe(kind, w, h, cor);
+  const partes = partesDe(kind, w, h, cor, tamanho);
   return (
     <svg className="hatch-swatch" viewBox={`0 0 ${w} ${h}`} width={w * 2.6} height={h * 2.6} role="img" aria-label={label}>
       <rect className="hatch-swatch-fundo" x={0} y={0} width={w} height={h} stroke="currentColor" strokeWidth={0.3} />
