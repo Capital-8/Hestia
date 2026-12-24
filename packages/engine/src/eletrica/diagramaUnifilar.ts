@@ -1,4 +1,4 @@
-import { CORRENTES_CAIXA_MOLDADA, consultarCircuitos, correnteGeralDoQuadro, isComponent, secaoSugeridaPorCorrenteA, tabelasDoProjeto, type Id, type ModuloQuadro, type Project, type TipoCircuito } from '@hestia/model';
+import { CORRENTES_CAIXA_MOLDADA, capacidadeAlimentacaoDoQuadro, consultarCircuitos, correnteGeralDoQuadro, escolherGeralAutomatico, isComponent, secaoSugeridaPorCorrenteA, tabelasDoProjeto, type Id, type ModuloQuadro, type Project, type TipoCircuito } from '@hestia/model';
 import { dimensionarProjeto, type SituacaoDimensionamento } from './dimensionamento.ts';
 import { montarQuadroDeCargas } from './quadroDeCargas.ts';
 
@@ -15,11 +15,6 @@ const CHAVES_GERAL = ['disjuntorGeral', 'disjuntor_geral', 'geral'] as const;
 const CHAVES_TENSAO = ['tensao', 'tensaoV', 'tensao_v'] as const;
 const CHAVES_DR = ['dr', 'DR', 'dispositivoDiferencial'] as const;
 const CHAVES_DPS = ['dps', 'DPS', 'protetorSurto'] as const;
-const CHAVES_SECAO_ALIMENTACAO = [
-  'secaoAlimentador', 'secaoAlimentadorMm2', 'secaoAlimentacao', 'secaoAlimentacaoMm2', 'bitolaAlimentador', 'bitolaAlimentadorMm2',
-  'bitolaAlimentacao', 'bitolaAlimentacaoMm2', 'alimentadorSecao', 'alimentadorBitola', 'alimentacaoSecao', 'alimentacaoBitola',
-  'secaoMm2', 'bitolaMm2',
-] as const;
 const CHAVES_DR_CORRENTE = ['drCorrente', 'drCorrenteA', 'dr_corrente', 'correnteDr', 'correnteDR'] as const;
 const CHAVES_DR_SENSIBILIDADE = ['drSensibilidade', 'drSensibilidadeMa', 'drSensibilidade_mA', 'sensibilidadeDr', 'sensibilidadeMa', 'sensibilidade'] as const;
 const CHAVES_DPS_CORRENTE = ['dpsCorrente', 'dpsCorrenteA', 'dps_corrente', 'correnteDps', 'correnteDPS'] as const;
@@ -130,7 +125,7 @@ function numeroDoModulo(m: ModuloQuadro | undefined, chaves: readonly string[]):
   return null;
 }
 
-function secaoDaFiacaoDoQuadro(valores: Record<string, number | string | boolean>, quadroId: Id | null, p: Project): number | null {
+function secaoDaFiacaoDoQuadro(quadroId: Id | null, p: Project): number | null {
   if (quadroId === null) return null;
   const e = p.elements[quadroId];
   if (!isComponent(e)) return null;
@@ -146,8 +141,7 @@ function secaoDaFiacaoDoQuadro(valores: Record<string, number | string | boolean
     if (!/entrada_geral|alimentador|alimentacao/i.test(`${f.de} ${f.para}`)) continue;
     considerar(f.secaoMm2);
   }
-  if (maior > 0) return maior;
-  return numeroPositivoDeclarado(valores, CHAVES_SECAO_ALIMENTACAO);
+  return maior > 0 ? maior : null;
 }
 
 function declarado(valores: Record<string, number | string | boolean>, chaves: readonly string[]): boolean {
@@ -188,9 +182,14 @@ const FOLGA_AVISO_GERAL = 0.2;
  * Geral sugerido pela carga do próprio quadro (mesma conta da auto-montagem, por tipo de rede e fase mais carregada).
  * Acima de 125 A passa à lista de caixa moldada; abaixo, à tabela de disjuntores do projeto. `null` sem carga ou tensão.
  */
-function geralPelaCargaDoQuadro(p: Project, quadro: { linhas: { tensao: number; potenciaVA: number }[]; totalVA: number }): number | null {
+function geralPelaCargaDoQuadro(p: Project, quadroId: Id | null, quadro: { linhas: { tensao: number; potenciaVA: number }[]; totalVA: number }): number | null {
   const ib = correnteGeralDoQuadro(quadro.linhas.map((l) => ({ tensao: l.tensao, potenciaVA: l.potenciaVA })));
   if (!(ib > 0)) return null;
+  const comp = quadroId === null ? undefined : p.elements[quadroId];
+  const capacidade = comp?.kind === 'component' ? capacidadeAlimentacaoDoQuadro(p, comp) : null;
+  if (capacidade !== null) {
+    return escolherGeralAutomatico(p, ib, capacidade, true, tabelasDoProjeto(p).disjuntoresA).corrente;
+  }
   if (ib > 125) {
     const lista = [...CORRENTES_CAIXA_MOLDADA].sort((a, b) => a - b);
     return lista.find((x) => x >= ib - 1e-9) ?? lista[lista.length - 1] ?? null;
@@ -253,7 +252,7 @@ export function montarDiagramaUnifilar(p: Project, quadroId: Id | null): Diagram
   }
   const geralDoModulo = geralDosModulos(modulos);
   const geralDeclaradoA = numeroDeclarado(valores, CHAVES_GERAL);
-  const geralCalculado = geralPelaCargaDoQuadro(p, quadro);
+  const geralCalculado = geralPelaCargaDoQuadro(p, quadroId, quadro);
   // O desenho só mostra peça que existe: o geral da montagem manda; sem módulo, vale o declarado; só sem nenhum dos
   // dois aparece o calculado, marcado como sugestão. O aviso compara o montado com a carga sem trocar o desenho.
   const disjuntorGeralSugerido = geralDoModulo === null && geralDeclaradoA === null && geralCalculado !== null;
@@ -280,8 +279,7 @@ export function montarDiagramaUnifilar(p: Project, quadroId: Id | null): Diagram
     geralA ?? 0,
     ...modulos.map((m) => (typeof m.corrente === 'number' && Number.isFinite(m.corrente) && m.corrente > 0 ? m.corrente : 0)),
   );
-  const secaoDeclarada = numeroPositivoDeclarado(valores, CHAVES_SECAO_ALIMENTACAO);
-  const secaoMm2 = secaoDeclarada ?? secaoDaFiacaoDoQuadro(valores, quadroId, p) ?? (temDadosAlimentacao ? secaoSugeridaPorCorrenteA(correnteGeral) : null);
+  const secaoMm2 = secaoDaFiacaoDoQuadro(quadroId, p) ?? (temDadosAlimentacao ? secaoSugeridaPorCorrenteA(correnteGeral) : null);
   return {
     quadroId,
     nome: quadro.nome,

@@ -237,7 +237,7 @@ export function unifilarPartsOf(p: Project, vp: SheetViewport, lang: Lang = 'pt'
 
   // O protetor de surto é uma derivação em paralelo do barramento para a terra, no ponto depois do diferencial.
   if (diagrama.alimentacao.dps) {
-    const xDps = Math.max(x0 + em * 3.6, busX - em * 6.5);
+    const xDps = Math.max(x0 + em * 3.6, busX - em * 2.6);
     const wDps = em * 3.6;
     const hDps = em * 2.0;
     const yRamal = busTop - em * 0.35;
@@ -256,10 +256,14 @@ export function unifilarPartsOf(p: Project, vp: SheetViewport, lang: Lang = 'pt'
       capacidade === null ? null : { valor: capacidade, unidade: 'kA', casas: casasCap },
       dec,
     );
-    const tamDps = Math.max(TEXTO_MIN_MM, em * 0.62);
-    // O rótulo fica encostado no topo da caixa do DPS, longe do símbolo de terra.
-    texto(out, xDps, yBoxTop + tamDps * 1.08, rotulo, tamDps, GREY, true);
-    texto(out, xDps + em * 1.15, yTerra + tamDps * 0.15, t(lang, 'rn_unif_ground'), Math.max(TEXTO_MIN_MM, em * 0.62), LIGHT);
+    const tamDps = Math.max(TEXTO_MIN_MM, Math.min(1.8, em * 0.62));
+    // O rótulo fica encostado no topo da caixa do DPS, deslocado para o lado da derivação (fora da linha que desce até a caixa).
+    const larguraRotuloDps = rotulo.length * LARGURA_CARACTERE * tamDps;
+    const yRotuloDps = yBoxTop + tamDps * 1.08;
+    const xEsq = xDps - larguraRotuloDps - 1.5;
+    const xRotuloDps = xEsq >= x0 + 0.5 ? xEsq + larguraRotuloDps / 2 : Math.min(x1 - larguraRotuloDps / 2 - 0.5, xDps + larguraRotuloDps / 2 + 1.5);
+    texto(out, xRotuloDps, yRotuloDps, rotulo, tamDps, GREY, true);
+    texto(out, xDps + em * 1.15, yTerra + tamDps * 0.15, t(lang, 'rn_unif_ground'), Math.max(TEXTO_MIN_MM, em * 0.62), LIGHT, true);
   }
 
   // Barramento horizontal de referência: recomeça na saída do geral e vai até o último ramal.

@@ -698,6 +698,8 @@ export interface MaterialModuloQuadro {
   tipo: TipoModuloQuadro;
   corrente: number;
   quantidade: number;
+  /** Capacidade de interrupção típica (kA), quando o módulo a declara (DPS e disjuntores de caixa moldada). */
+  capacidadeInterrupcaoKa?: number;
 }
 
 const ORDEM_TIPO: Readonly<Record<string, number>> = {

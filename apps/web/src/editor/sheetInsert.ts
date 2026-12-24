@@ -3,6 +3,7 @@ import {
   areaPlanOf,
   acharPlantaIncendio,
   DETALHES_PREVENTIVO,
+  SHEET_BINDING_MARGINS,
   disciplineOfElement,
   isComponent,
   itensLegendaPreventivo,
@@ -34,7 +35,8 @@ import {
   type SheetViewSource,
   esquemaDeMontagemDoQuadro,
 } from '@hestia/model';
-import { areaTableLevelsSizeMm, armaduraDetailContentMm, caixaDaSecaoHorizontalPilar, computeSectionCached, detalhePreventivoContentMm, escalaDoDetalhePreventivo, familyDetailContentMm, legendaPreventivoSizeMm, mepSheetSizeMm, obraFrameBox, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, tamanhoDoEsquemaDoQuadro, viewportModelPoint, viewportModelPointOfView, STAMP_H, STAMP_W, tamanhoDoUnifilarMm } from '@hestia/render';
+import { areaTableLevelsSizeMm, armaduraDetailContentMm, caixaDaSecaoHorizontalPilar, computeSectionCached, detalhePreventivoContentMm, escalaDoDetalhePreventivo, familyDetailContentMm, legendaPreventivoSizeMm, mepSheetSizeMm, obraFrameBox, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, tamanhoDoEsquemaDoQuadro, viewportModelPoint, viewportModelPointOfView, STAMP_H, STAMP_W, tamanhoDoUnifilarMm, extensaoDaObra, levelBox, mepSheetTemLinhas, t as tRender } from '@hestia/render';
+import { dimensionamentoHidraulicoDoProjeto, quantitativosHidraulicosDoProjeto } from '@hestia/engine';
 import { t, useI18n } from './i18n.ts';
 import { addSheetAction, defaultViewSize, newSheet, SCALE_OPTIONS } from './sheetActions.ts';
 import { tamanhoComMarcadores } from './sheetMarcadores.ts';
@@ -695,17 +697,99 @@ function ajustarVistaParaFolha(p: Project, sheet: Sheet, view: SheetViewSource, 
   return { scale: s, size };
 }
 
+
+/** Centro (m) da caixa da planta automática: obra + pontos da disciplina do nível (sem lote/terreno). */
+function caixaDaPlantaAutomatica(p: Project, view: Extract<SheetViewSource, { kind: 'plan' }>): { minX: number; minY: number; maxX: number; maxY: number } | null {
+  const plano = p.planViews?.find((x) => x.id === view.planId);
+  const disciplina = plano?.discipline;
+  // A edificação (paredes, lajes, esquadrias...) mais os pontos da disciplina desta planta; lote, terreno e as
+  // demais disciplinas ficam fora do enquadramento.
+  const elementos = Object.fromEntries(Object.entries(p.elements).filter(([, e]) => {
+    if (!isComponent(e)) return true;
+    if (disciplina === undefined || disciplina === 'arquitetura') return true;
+    const d = disciplineOfElement(e, p);
+    return d === disciplina || p.componentFamilies?.[e.familyId]?.disciplina === disciplina;
+  }));
+  const raw = extensaoDaObra({ ...p, elements: elementos }, view.levelId);
+  if (!raw) return null;
+  return { minX: raw.minX, minY: raw.minY, maxX: raw.maxX, maxY: raw.maxY };
+}
+
+function tamanhoDaPlantaAutomatica(p: Project, view: Extract<SheetViewSource, { kind: 'plan' }>, scale: number): { w: number; h: number } {
+  const box = caixaDaPlantaAutomatica(p, view);
+  if (!box) return contentSizeMm(p, view, scale);
+  const mmPerM = 1000 / scale;
+  return { w: Math.max(1, (box.maxX - box.minX) * mmPerM + 20), h: Math.max(1, (box.maxY - box.minY) * mmPerM + 20) };
+}
+
+function anchorDaPlantaAutomatica(p: Project, view: Extract<SheetViewSource, { kind: 'plan' }>, at: { x: number; y: number }, size: Size, scale: number): { x: number; y: number } | undefined {
+  const box = caixaDaPlantaAutomatica(p, view);
+  const level = levelBox(p, view.levelId);
+  if (!box || !level) return undefined;
+  const centroDesejado = { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 };
+  const centroNivel = { x: (level.minX + level.maxX) / 2, y: (level.minY + level.maxY) / 2 };
+  const k = 1000 / scale;
+  return {
+    x: at.x + size.w / 2 - (centroDesejado.x - centroNivel.x) * k,
+    y: at.y + size.h / 2 - (centroDesejado.y - centroNivel.y) * k,
+  };
+}
+
+/** A vista tem conteúdo para entrar na folha automática? (tabela sem linhas e 3D sem disciplina ficam de fora) */
+function vistaTemConteudo(p: Project, view: SheetViewSource, lang: Lang): boolean {
+  if (view.kind === 'tabelaDimensionamentoHidraulico') return dimensionamentoHidraulicoDoProjeto(p).linhas.length > 0;
+  if (view.kind === 'mepLegend' || view.kind === 'loadSchedule' || view.kind === 'mepTable' || view.kind === 'preventivoTable' || view.kind === 'preventivoNotes') {
+    if (view.kind === 'mepTable' && view.table === 'hidraulico') {
+      const q = quantitativosHidraulicosDoProjeto(p);
+      if (q.tubos.length === 0 && q.conexoes.length === 0 && q.totalBarras === 0) return false;
+    }
+    if (view.kind === 'mepTable' && view.table === 'eletrico') {
+      const temEletrico = Object.values(p.elements).some((e) => isComponent(e) && (disciplineOfElement(e, p) === 'eletrico' || p.componentFamilies?.[e.familyId]?.disciplina === 'eletrico'));
+      if (!temEletrico && Object.keys(p.circuitosEletricos ?? {}).length === 0) return false;
+    }
+    return mepSheetTemLinhas(p, view, lang);
+  }
+  if (view.kind === '3d') {
+    return Object.values(p.elements).some((e) => isComponent(e) && (() => {
+      const d = disciplineOfElement(e, p);
+      return d !== 'arquitetura' && d !== 'estrutura';
+    })());
+  }
+  return true;
+}
+
+
 /** Preenche uma folha nova com as vistas dadas, do alto à esquerda, reservando título e sem cruzar vista/selo. */
-function preencherFolha(p: Project, sheet: Sheet, defs: readonly DefVista[], lang: Lang): Sheet {
+function preencherFolha(p: Project, sheet: Sheet, defs: readonly DefVista[], lang: Lang, opcoes: { automatico?: boolean; centrar?: boolean } = {}): Sheet {
   const inner = sheetInnerBox(sheet);
   const innerSize = { w: inner.x1 - inner.x0, h: inner.y1 - inner.y0 };
   const stamp = stampBoxOf(p, sheet);
   const planned: SheetViewport[] = [];
   const tabelas = new Set<SheetViewSource['kind']>(['mepTable', 'loadSchedule', 'preventivoTable', 'preventivoNotes', 'scheduleTable', 'sheetList']);
   for (const def of defs) {
-    const ajustada = ajustarVistaParaFolha(p, sheet, def.view, def.scale);
-    let { size } = ajustada;
-    const { scale } = ajustada;
+    let size: Size;
+    let scale: number;
+    if (opcoes.automatico && def.view.kind === 'plan') {
+      const planView = def.view;
+      const util = { w: innerSize.w, h: innerSize.h - 14 };
+      scale = def.scale;
+      size = tamanhoDaPlantaAutomatica(p, planView, scale);
+      if (size.w > util.w + 1e-6 || size.h > util.h + 1e-6) {
+        const escalas = [...SCALE_OPTIONS].sort((a, b) => a - b);
+        const achada = escalas.find((k) => {
+          const c = tamanhoDaPlantaAutomatica(p, planView, k);
+          return c.w <= util.w + 1e-6 && c.h <= util.h + 1e-6;
+        });
+        if (achada !== undefined) {
+          scale = achada;
+          size = tamanhoDaPlantaAutomatica(p, planView, scale);
+        }
+      }
+    } else {
+      const ajustada = ajustarVistaParaFolha(p, sheet, def.view, def.scale);
+      size = ajustada.size;
+      scale = ajustada.scale;
+    }
     if (tabelas.has(def.view.kind) && size.w <= innerSize.w + 1e-6 && size.h > innerSize.h - 14 && innerSize.h - 14 >= 40) {
       // Tabela maior que a altura útil da folha: a vista fica com a altura possível e o desenho divide em colunas.
       size = { w: size.w, h: innerSize.h - 14 };
@@ -730,7 +814,40 @@ function preencherFolha(p: Project, sheet: Sheet, defs: readonly DefVista[], lan
         ah: mmTexto(innerSize.h),
       }));
     }
-    planned.push({ id: newViewportId(), view: def.view, at: spot, size, scale, anchorModel: viewportModelPointOfView(p, def.view, scale) });
+    const autoPlan = opcoes.automatico && def.view.kind === 'plan';
+    const vp: SheetViewport = {
+      id: newViewportId(), view: def.view, at: spot, size, scale,
+      anchorModel: viewportModelPointOfView(p, def.view, scale),
+      ...(autoPlan ? { showSectionMarks: false, frame: false } : {}),
+    };
+    if (autoPlan && def.view.kind === 'plan') {
+      const anchor = anchorDaPlantaAutomatica(p, def.view, spot, size, scale);
+      if (anchor) vp.anchor = anchor;
+    }
+    planned.push(vp);
+  }
+  if (opcoes.centrar && planned.length > 0) {
+    // Centraliza o conjunto na área útil (sem cruzar o carimbo): desloca o bloco inteiro.
+    const minX = Math.min(...planned.map((v) => v.at.x));
+    const maxX = Math.max(...planned.map((v) => v.at.x + v.size.w));
+    const minY = Math.min(...planned.map((v) => v.at.y));
+    const maxY = Math.max(...planned.map((v) => v.at.y + v.size.h));
+    let dx = (inner.x0 + inner.x1) / 2 - (minX + maxX) / 2;
+    let dy = (inner.y0 + inner.y1) / 2 - (minY + maxY) / 2;
+    dx = Math.max(inner.x0 - minX, Math.min(inner.x1 - maxX, dx));
+    dy = Math.max(inner.y0 - minY, Math.min(inner.y1 - maxY, dy));
+    const bateSelo = (ox: number, oy: number): boolean => planned.some((v) => {
+      const x0 = v.at.x + ox, x1 = x0 + v.size.w, y0 = v.at.y + oy, y1 = y0 + v.size.h + 14;
+      return x0 < stamp.x + stamp.w - 1e-6 && stamp.x < x1 - 1e-6 && y0 < stamp.y + stamp.h - 1e-6 && stamp.y < y1 - 1e-6;
+    });
+    if (bateSelo(dx, dy)) {
+      const acima = stamp.y + stamp.h + 10 - maxY;
+      if (!bateSelo(dx, acima)) dy = acima;
+    }
+    for (const v of planned) {
+      v.at = { x: v.at.x + dx, y: v.at.y + dy };
+      if (v.anchor) v.anchor = { x: v.anchor.x + dx, y: v.anchor.y + dy };
+    }
   }
   sheet.viewports = planned;
   const issue = sheetIssue(sheet) ?? planned.map((v) => viewportIssue(sheet, v) ?? viewSourceIssue(p, v.view)).find((x) => x !== null) ?? null;
@@ -738,7 +855,199 @@ function preencherFolha(p: Project, sheet: Sheet, defs: readonly DefVista[], lan
   return sheet;
 }
 
+
+interface ItemPacote { view: SheetViewSource; scale: number; size: Size }
+
+const GAP_PACOTE_MM = 10;
+const RESERVA_TITULO_PACOTE_MM = 14;
+
+/** Empacota itens em linhas no formato dado, centralizando o conjunto e evitando o carimbo. `null` se não cabe. */
+function empacotarItensNoFormato(itens: readonly ItemPacote[], size: Sheet['size']): Array<{ item: ItemPacote; at: { x: number; y: number } }> | null {
+  if (itens.length === 0) return [];
+  const temp: Pick<Sheet, 'size' | 'orientation' | 'margin' | 'margins'> = { size, orientation: 'landscape', margin: 10, margins: SHEET_BINDING_MARGINS };
+  const inner = sheetInnerBox(temp);
+  const innerW = inner.x1 - inner.x0;
+  const innerH = inner.y1 - inner.y0;
+  const stamp = { x: inner.x1 - STAMP_W, y: inner.y0, w: STAMP_W, h: STAMP_H };
+  const ordenados = [...itens].sort((a, b) => b.size.h - a.size.h || b.size.w - a.size.w || String(a.view.kind).localeCompare(String(b.view.kind)));
+  const rows: Array<{ items: ItemPacote[]; w: number; h: number }> = [];
+  let row: ItemPacote[] = [];
+  let rowW = 0;
+  let rowH = 0;
+  for (const item of ordenados) {
+    const slotW = item.size.w;
+    const slotH = item.size.h + RESERVA_TITULO_PACOTE_MM;
+    const precisa = row.length === 0 ? slotW : rowW + GAP_PACOTE_MM + slotW;
+    if (precisa <= innerW + 1e-6) {
+      row.push(item);
+      rowW = precisa;
+      rowH = Math.max(rowH, slotH);
+    } else {
+      if (row.length === 0) return null;
+      rows.push({ items: row, w: rowW, h: rowH });
+      row = [item];
+      rowW = slotW;
+      rowH = slotH;
+    }
+  }
+  if (row.length > 0) rows.push({ items: row, w: rowW, h: rowH });
+  const maxW = Math.max(...rows.map((r) => r.w));
+  const totalH = rows.reduce((s, r) => s + r.h, 0) + GAP_PACOTE_MM * (rows.length - 1);
+  if (maxW > innerW + 1e-6 || totalH > innerH + 1e-6) return null;
+
+  const montar = (deslocY: number): Array<{ item: ItemPacote; at: { x: number; y: number } }> => {
+    const xBloco = inner.x0 + (innerW - maxW) / 2;
+    let topo = inner.y0 + (innerH + totalH) / 2 + deslocY;
+    const out: Array<{ item: ItemPacote; at: { x: number; y: number } }> = [];
+    for (const r of rows) {
+      let x = xBloco + (maxW - r.w) / 2;
+      for (const item of r.items) {
+        out.push({ item, at: { x, y: topo - item.size.h } });
+        x += item.size.w + GAP_PACOTE_MM;
+      }
+      topo -= r.h + GAP_PACOTE_MM;
+    }
+    return out;
+  };
+  const cabe = (placements: Array<{ item: ItemPacote; at: { x: number; y: number } }>): boolean => placements.every(({ item, at }) => {
+    if (at.x < inner.x0 - 1e-6 || at.y < inner.y0 - 1e-6 || at.x + item.size.w > inner.x1 + 1e-6 || at.y + item.size.h > inner.y1 + 1e-6) return false;
+    const x0 = at.x, x1 = at.x + item.size.w, y0 = at.y - RESERVA_TITULO_PACOTE_MM, y1 = at.y + item.size.h;
+    return !(x0 < stamp.x + stamp.w - 1e-6 && stamp.x < x1 - 1e-6 && y0 < stamp.y + stamp.h - 1e-6 && stamp.y < y1 - 1e-6);
+  });
+  const centrarCaixas = (placements: Array<{ item: ItemPacote; at: { x: number; y: number } }>): Array<{ item: ItemPacote; at: { x: number; y: number } }> => {
+    if (placements.length === 0) return placements;
+    const minX = Math.min(...placements.map((q) => q.at.x));
+    const maxX = Math.max(...placements.map((q) => q.at.x + q.item.size.w));
+    const minY = Math.min(...placements.map((q) => q.at.y - RESERVA_TITULO_PACOTE_MM));
+    const maxY = Math.max(...placements.map((q) => q.at.y + q.item.size.h));
+    let dx = (inner.x0 + inner.x1) / 2 - (minX + maxX) / 2;
+    let dy = (inner.y0 + inner.y1) / 2 - (minY + maxY) / 2;
+    dx = Math.max(inner.x0 - minX, Math.min(inner.x1 - maxX, dx));
+    dy = Math.max(inner.y0 - minY, Math.min(inner.y1 - maxY, dy));
+    return placements.map((q) => ({ item: q.item, at: { x: q.at.x + dx, y: q.at.y + dy } }));
+  };
+  const base = centrarCaixas(montar(0));
+  if (cabe(base)) return base;
+  const slack = innerH - totalH;
+  for (let d = 1; d <= Math.ceil(slack); d += 1) {
+    const subiu = centrarCaixas(montar(Math.min(slack, d)));
+    if (cabe(subiu)) return subiu;
+  }
+  return null;
+}
+
+/** Agrupa as vistas de detalhe em folhas: enche cada folha até o formato máximo (A1) e escolhe o menor formato que cabe. */
+function agruparVistasEmFolhas(itens: readonly ItemPacote[]): Array<{ size: Sheet['size']; itens: ItemPacote[] }> {
+  const formatos: readonly Sheet['size'][] = ['A4', 'A3', 'A2', 'A1'];
+  const restantes = [...itens].sort((a, b) => b.size.w * b.size.h - a.size.w * a.size.h);
+  const grupos: ItemPacote[][] = [];
+  while (restantes.length > 0) {
+    if (empacotarItensNoFormato(restantes, 'A1')) {
+      grupos.push(restantes.splice(0, restantes.length));
+      break;
+    }
+    let k = restantes.length - 1;
+    while (k > 1 && !empacotarItensNoFormato(restantes.slice(0, k), 'A1')) k -= 1;
+    if (k <= 0) k = 1;
+    grupos.push(restantes.splice(0, k));
+  }
+  return grupos.map((itens) => {
+    const size = formatos.find((sz) => empacotarItensNoFormato(itens, sz)) ?? 'A0';
+    return { size, itens };
+  });
+}
+
 /** Folhas automáticas de instalações e preventivo derivadas do modelo, sem depender de pranchas gravadas. */
+const FORMATOS_AUTO: readonly Sheet['size'][] = ['A3', 'A2', 'A1'];
+const ESCALAS_NORMAIS: readonly number[] = [20, 25, 50, 75, 100];
+const GAP_AUTO_MM = 10;
+const RESERVA_AUTO_MM = 14;
+const OCUPACAO_MIN_AUTO = 0.55;
+
+interface ItemAuto {
+  view: SheetViewSource;
+  scale: number;
+  size: Size;
+}
+
+interface ColocacaoAuto {
+  item: ItemAuto;
+  at: { x: number; y: number };
+}
+
+interface RetAuto { x0: number; y0: number; x1: number; y1: number }
+
+function ocupaSlot(a: RetAuto, b: RetAuto): boolean {
+  return a.x0 < b.x1 - 1e-6 && b.x0 < a.x1 - 1e-6 && a.y0 < b.y1 - 1e-6 && b.y0 < a.y1 - 1e-6;
+}
+
+/**
+ * Empacota as vistas na folha por cantos livres: reserva 14 mm de título sob cada vista, mantém 10 mm entre
+ * vistas, evita o carimbo e centraliza o conjunto na área útil (margens iguais). Devolve null se não couber.
+ */
+function empacotarVistasAuto(p: Project, sheet: Sheet, itens: readonly ItemAuto[]): ColocacaoAuto[] | null {
+  if (itens.length === 0) return [];
+  const inner = sheetInnerBox(sheet);
+  const stamp = stampBoxOf(p, sheet);
+  const selo: RetAuto = { x0: stamp.x, y0: stamp.y, x1: stamp.x + stamp.w, y1: stamp.y + stamp.h };
+  const ordenados = itens.map((item, idx) => ({ item, idx })).sort((a, b) => b.item.size.h - a.item.size.h || b.item.size.w - a.item.size.w || a.idx - b.idx);
+  const colocados: Array<{ item: ItemAuto; idx: number; slot: RetAuto }> = [];
+  for (const { item, idx } of ordenados) {
+    const w = item.size.w;
+    const h = item.size.h + RESERVA_AUTO_MM;
+    const xsSet = new Set<number>([inner.x0, selo.x0, selo.x1, inner.x1 - w]);
+    const ysSet = new Set<number>([inner.y0, selo.y0, selo.y1, inner.y1 - h]);
+    for (const c of colocados) {
+      xsSet.add(c.slot.x0); xsSet.add(c.slot.x1 + GAP_AUTO_MM); xsSet.add(c.slot.x0 - w - GAP_AUTO_MM);
+      ysSet.add(c.slot.y0); ysSet.add(c.slot.y1 + GAP_AUTO_MM); ysSet.add(c.slot.y0 - h - GAP_AUTO_MM);
+    }
+    const xs = [...xsSet].sort((a, b) => a - b);
+    const ys = [...ysSet].sort((a, b) => a - b);
+    let melhor: { x: number; y: number } | null = null;
+    let melhorScore = Infinity;
+    for (const y of ys) {
+      if (y < inner.y0 - 1e-6 || y + h > inner.y1 + 1e-6) continue;
+      for (const x of xs) {
+        if (x < inner.x0 - 1e-6 || x + w > inner.x1 + 1e-6) continue;
+        const cand: RetAuto = { x0: x, y0: y, x1: x + w, y1: y + h };
+        if (ocupaSlot(cand, selo)) continue;
+        if (colocados.some((c) => ocupaSlot(cand, { x0: c.slot.x0 - GAP_AUTO_MM, y0: c.slot.y0 - GAP_AUTO_MM, x1: c.slot.x1 + GAP_AUTO_MM, y1: c.slot.y1 + GAP_AUTO_MM }))) continue;
+        const score = (inner.y1 - (y + h)) * 1000 + (x - inner.x0);
+        if (score < melhorScore) { melhorScore = score; melhor = { x, y }; }
+      }
+    }
+    if (!melhor) return null;
+    colocados.push({ item, idx, slot: { x0: melhor.x, y0: melhor.y, x1: melhor.x + w, y1: melhor.y + h } });
+  }
+  const minX = Math.min(...colocados.map((c) => c.slot.x0));
+  const maxX = Math.max(...colocados.map((c) => c.slot.x1));
+  const minY = Math.min(...colocados.map((c) => c.slot.y0));
+  const maxY = Math.max(...colocados.map((c) => c.slot.y1));
+  const centroX = (inner.x0 + inner.x1) / 2;
+  const centroY = (inner.y0 + inner.y1) / 2;
+  let dx = centroX - (minX + maxX) / 2;
+  let dy = centroY - (minY + maxY) / 2;
+  dx = Math.max(inner.x0 - minX, Math.min(inner.x1 - maxX, dx));
+  dy = Math.max(inner.y0 - minY, Math.min(inner.y1 - maxY, dy));
+  const bateSelo = (tx: number, ty: number): boolean => colocados.some((c) => ocupaSlot({ x0: c.slot.x0 + tx, y0: c.slot.y0 + ty, x1: c.slot.x1 + tx, y1: c.slot.y1 + ty }, selo));
+  if (bateSelo(dx, dy)) return null;
+  const saida = colocados.map((c): ColocacaoAuto => ({ item: c.item, at: { x: c.slot.x0 + dx, y: c.slot.y0 + dy + RESERVA_AUTO_MM } }));
+  saida.sort((a, b) => itens.indexOf(a.item) - itens.indexOf(b.item));
+  return saida;
+}
+
+function areaUtilDaFolha(p: Project, sheet: Sheet): number {
+  const inner = sheetInnerBox(sheet);
+  const s = stampBoxOf(p, sheet);
+  return (inner.x1 - inner.x0) * (inner.y1 - inner.y0) - s.w * s.h;
+}
+
+function ocupacaoAuto(p: Project, sheet: Sheet, itens: readonly ItemAuto[]): number {
+  return itens.reduce((soma, it) => soma + it.size.w * it.size.h, 0) / Math.max(1e-9, areaUtilDaFolha(p, sheet));
+}
+
+const TABELAS_AUTO: ReadonlySet<SheetViewSource['kind']> = new Set(['mepTable', 'loadSchedule', 'preventivoTable', 'preventivoNotes']);
+
 function folhasAutomaticasDoModelo(p: Project, lang: Lang, prefixo?: string): Sheet[] {
   const pvs = p.planViews ?? [];
   const pvElet = pvs.filter((v) => v.discipline === 'eletrico');
@@ -746,96 +1055,269 @@ function folhasAutomaticasDoModelo(p: Project, lang: Lang, prefixo?: string): Sh
   const pvPrev = pvs.filter((v) => v.discipline === 'preventivo');
   const circuitos = Object.keys(p.circuitosEletricos ?? {}).length;
   const quadros = Object.keys(p.quadrosEletricos ?? {});
+  const quantHidro = quantitativosHidraulicosDoProjeto(p);
+  const temRedeHidro = quantHidro.tubos.length > 0 || quantHidro.conexoes.length > 0;
   const temEletrico = pvElet.length > 0 || circuitos > 0 || quadros.length > 0;
-  const temHidro = pvHidro.length > 0 || Object.values(p.elements).some((e) => isComponent(e) && p.componentFamilies?.[e.familyId]?.disciplina === 'hidrossanitario');
+  const temHidro = pvHidro.length > 0 || temRedeHidro;
   const temPreventivo = pvPrev.length > 0 || Object.values(p.elements).some((e) => isComponent(e) && (e.familyId.startsWith('fam_inc_') || disciplineOfElement(e, p) === 'preventivo'));
   const criadas: Sheet[] = [];
   const today = new Date();
-  const nova = (name: string, size: Sheet['size'], defs: readonly DefVista[], discipline?: string): void => {
-    const base = newSheet({ ...p, sheets: [...projectSheets(p), ...criadas] }, today);
-    const sheet: Sheet = { ...base, name, size, orientation: 'landscape', ...(discipline !== undefined ? { discipline } : {}) };
-    criadas.push(preencherFolha(p, sheet, defs, lang));
-  };
   const nomeNivel = (levelId: Id): string => p.levels.find((l) => l.id === levelId)?.name ?? levelId;
   const nomeElet = nomeDaDisciplinaNaPlanta(p, 'eletrico');
   const nomeHidro = nomeDaDisciplinaNaPlanta(p, 'hidrossanitario');
   const nomePrev = t(lang, 'prevp_discipline');
-  if (temEletrico) {
-    for (const pv of pvElet) {
-      nova(`${nomeElet} — ${nomeNivel(pv.levelId)}`, 'A1', [{ view: { kind: 'plan', levelId: pv.levelId, planId: pv.id }, scale: 100 }]);
-    }
-    if (pvElet.length > 0 || circuitos > 0) {
-      nova(`${nomeElet} — ${t(lang, 'cvs_ins_group_legend')} / ${t(lang, 'cvs_ins_group_table')}`, 'A2', [
-        { view: { kind: 'mepLegend', part: 'electrical' }, scale: 100 },
-        { view: { kind: 'mepTable', table: 'eletrico' }, scale: 100 },
-      ]);
-    }
-    if (quadros.length > 0) {
-      nova(`${nomeElet} — ${t(lang, 'cvs_ins_load_name')}`, 'A3', quadros.map((quadroId) => ({ view: { kind: 'loadSchedule' as const, quadroId }, scale: 100 })));
-      quadros.forEach((quadroId, i) => {
-        nova(`${nomeElet} — ${t(lang, 'cvs_ins_load_name')} ${i + 1}`, 'A3', [{ view: { kind: 'unifilar', quadroId }, scale: 50 }]);
-      });
-      nova(`${nomeElet} — ${t(lang, 'cvs_ins_group_schedule')}`, 'A1', quadros.map((quadroId) => ({ view: { kind: 'esquemaQuadro' as const, quadroId }, scale: 3 })));
-    }
-  }
-  if (temHidro) {
-    for (const pv of pvHidro) {
-      nova(`${nomeHidro} — ${nomeNivel(pv.levelId)}`, 'A2', [{ view: { kind: 'plan', levelId: pv.levelId, planId: pv.id }, scale: 100 }]);
-    }
-    if (pvHidro.length > 0 || Object.values(p.elements).some((e) => isComponent(e) && p.componentFamilies?.[e.familyId]?.disciplina === 'hidrossanitario')) {
-      nova(`${nomeHidro} — ${t(lang, 'cvs_ins_group_legend')} / ${t(lang, 'cvs_ins_group_table')}`, 'A1', [
-        { view: { kind: 'mepLegend', levelId: pvHidro[0]?.levelId }, scale: 100 },
-        { view: { kind: 'mepTable', table: 'hidraulico' }, scale: 100 },
-        { view: { kind: 'tabelaDimensionamentoHidraulico' }, scale: 100 },
-        { view: { kind: '3d' }, scale: 50 },
-      ]);
-    }
-  }
-  if (temPreventivo) {
-    for (const pv of pvPrev) {
-      nova(`${nomePrev} — ${nomeNivel(pv.levelId)}`, 'A1', [
-        { view: { kind: 'plan', levelId: pv.levelId, planId: pv.id }, scale: 50 },
-        { view: { kind: 'areaTable', scope: 'levels', levelId: pv.levelId }, scale: 100 },
-      ], nomePrev);
-    }
-    if (pvPrev.length > 0) {
-      nova(`${t(lang, 'cvs_ins_group_legend')}`, 'A1', [
-        { view: { kind: 'mepLegend', part: 'fire' }, scale: 100 },
-        { view: { kind: 'areaTable', scope: 'levels' }, scale: 100 },
-      ], nomePrev);
-      const vistos = new Set<string>();
-      for (const e of Object.values(p.elements)) {
-        if (!isComponent(e) || !e.familyId.startsWith('fam_inc_')) continue;
-        const familia = p.componentFamilies?.[e.familyId];
-        if (!familia?.detalhes?.length) continue;
-        for (const detalhe of familia.detalhes) {
-          const chave = `${e.familyId}:${detalhe.id}`;
-          if (vistos.has(chave)) continue;
-          vistos.add(chave);
-          const view: SheetViewSource = { kind: 'familyDetail', componentId: e.id, detailId: detalhe.id };
-          nova(`${nomePrev} — ${t(lang, 'cvs_ins_group_table')}`, 'A1', [{ view, scale: naturalScaleOf(p, view) }], nomePrev);
+
+  const novaFolha = (name: string, size: Sheet['size'], discipline?: string, orientation: 'landscape' | 'portrait' = 'landscape'): Sheet => {
+    const base = newSheet({ ...p, sheets: [...projectSheets(p), ...criadas] }, today);
+    return { ...base, name, size, orientation, ...(discipline !== undefined ? { discipline } : {}) };
+  };
+  const tamanhoDeVista = (view: SheetViewSource, maxH?: number, escala?: number): Size => {
+    const m = mepSheetSizeMm(p, view, lang);
+    const s = escala ?? naturalScaleOf(p, view);
+    let size: Size;
+    if (m) size = m;
+    else if (view.kind === 'scheduleTable') size = scheduleTableSizeMm(p, view, lang);
+    else if (view.kind === 'sheetList') size = sheetListSizeMm(p, lang);
+    else if (view.kind === 'areaTable') size = view.scope === 'levels' ? areaTableLevelsSizeMm(p, view) : { ...AREA_TABLE_SIZE };
+    else if (view.kind === 'esquemaQuadro') {
+      const c = p.elements[view.quadroId];
+      size = c?.kind === 'component' ? tamanhoDoEsquemaDoQuadro(esquemaDeMontagemDoQuadro(p, c), s) : { w: 210, h: 316 };
+    } else if (view.kind === 'unifilar') size = tamanhoDoUnifilarMm(p, view, s);
+    else if (view.kind === 'tabelaDimensionamentoHidraulico') size = { ...TABELA_HIDRAULICA_SIZE };
+    else if (view.kind === 'planoEmergencia') size = contentSizeMm(p, view, s);
+    else if (view.kind === 'detalhePreventivo' || view.kind === 'familyDetail' || view.kind === 'armaduraDetail') size = contentSizeMm(p, view, s);
+    else size = { ...MODEL_3D_SIZE };
+    if (maxH !== undefined && maxH > 30 && size.h > maxH) size = { w: size.w, h: maxH };
+    return size;
+  };
+  const itemPlano = (view: SheetViewSource, scale: number): ItemAuto => {
+    const size = view.kind === 'plan' ? tamanhoDaPlantaAutomatica(p, view, scale) : contentSizeMm(p, view, scale);
+    return { view, scale, size };
+  };
+  const itemFixo = (view: SheetViewSource, scale: number, maxH?: number): ItemAuto => ({ view, scale, size: tamanhoDeVista(view, maxH, scale) });
+  const preencher = (sheet: Sheet, colocacoes: readonly ColocacaoAuto[], autoPlan: boolean): Sheet => {
+    sheet.viewports = colocacoes.map(({ item, at }) => {
+      const auto = autoPlan && item.view.kind === 'plan';
+      const vp: SheetViewport = { id: newViewportId(), view: item.view, at, size: item.size, scale: item.scale, ...(auto ? { showSectionMarks: false, frame: false } : {}) };
+      if (auto && item.view.kind === 'plan') {
+        const anchor = anchorDaPlantaAutomatica(p, item.view, at, item.size, item.scale);
+        if (anchor) vp.anchor = anchor;
+      }
+      return vp;
+    });
+    const issue = sheetIssue(sheet) ?? sheet.viewports.map((v) => viewportIssue(sheet, v) ?? viewSourceIssue(p, v.view)).find((x) => x !== null) ?? null;
+    if (issue) throw new Error(issue);
+    criadas.push(sheet);
+    return sheet;
+  };
+
+  const montarFolha = (
+    nome: string,
+    discipline: string | undefined,
+    planos: readonly { view: SheetViewSource }[],
+    fixos: readonly { view: SheetViewSource; scale: number }[],
+    opts: { exigirOcupacao: boolean; escalaFixa?: number; formatos?: readonly Sheet['size'][] },
+  ): { sheet: Sheet; escala: number } => {
+    const formatos = opts.formatos ?? FORMATOS_AUTO;
+    const orientacoes: readonly ('landscape' | 'portrait')[] = ['landscape', 'portrait'];
+    let fallback: { sheet: Sheet; colocacoes: ColocacaoAuto[]; escala: number; orientation: 'landscape' | 'portrait' } | null = null;
+    for (const formato of formatos) {
+      for (const orientation of orientacoes) {
+        const temp = novaFolha(nome, formato, discipline, orientation);
+        const inner = sheetInnerBox(temp);
+        const maxH = inner.y1 - inner.y0 - RESERVA_AUTO_MM;
+        const escalas = opts.escalaFixa !== undefined ? [opts.escalaFixa] : [...ESCALAS_NORMAIS];
+        for (const escala of escalas) {
+          const itens: ItemAuto[] = [
+            ...planos.map((d) => itemPlano(d.view, escala)),
+            ...fixos.map((d) => itemFixo(d.view, d.scale, TABELAS_AUTO.has(d.view.kind) ? maxH : undefined)),
+          ];
+          if (itens.length === 0) continue;
+          const colocacoes = empacotarVistasAuto(p, temp, itens);
+          if (!colocacoes) continue;
+          const occ = ocupacaoAuto(p, temp, itens);
+          if (!fallback) fallback = { sheet: temp, colocacoes, escala, orientation };
+          if (!opts.exigirOcupacao || occ >= OCUPACAO_MIN_AUTO - 1e-9) {
+            const sheet = novaFolha(nome, formato, discipline, orientation);
+            preencher(sheet, colocacoes, true);
+            return { sheet, escala };
+          }
         }
       }
-      for (const d of DETALHES_PREVENTIVO) {
-        const view: SheetViewSource = { kind: 'detalhePreventivo', detalhe: d.id };
-        nova(`${nomePrev} — ${t(lang, 'cvs_ins_group_table')}`, 'A1', [{ view, scale: escalaDoDetalhePreventivo(d.id) }], nomePrev);
+    }
+    if (fallback) {
+      const sheet = novaFolha(nome, fallback.sheet.size, discipline, fallback.orientation);
+      preencher(sheet, fallback.colocacoes, true);
+      return { sheet, escala: fallback.escala };
+    }
+    throw new Error(t(lang, 'cvs_view_does_not_fit', { n: 1, w: '—', h: '—', aw: '—', ah: '—' }));
+  };
+  const montarFolhaFixa = (
+    nome: string,
+    discipline: string | undefined,
+    fixos: readonly { view: SheetViewSource; scale: number }[],
+    opts: { exigirOcupacao: boolean; formatos?: readonly Sheet['size'][] },
+  ): Sheet => montarFolha(nome, discipline, [], fixos, opts).sheet;
+
+  // ---------------------------------------------------------------- elétrica
+  let escalaEletPlano = 100;
+  if (temEletrico) {
+    const legendaElet = vistaTemConteudo(p, { kind: 'mepLegend', part: 'electrical' }, lang)
+      ? [{ view: { kind: 'mepLegend' as const, part: 'electrical' as const }, scale: 100 }] : [];
+    const quantElet = vistaTemConteudo(p, { kind: 'mepTable', table: 'eletrico' }, lang)
+      ? [{ view: { kind: 'mepTable' as const, table: 'eletrico' as const }, scale: 100 }] : [];
+    if (pvElet.length > 0) {
+      for (const [i, pv] of pvElet.entries()) {
+        const planView: SheetViewSource = { kind: 'plan', levelId: pv.levelId, planId: pv.id };
+        const fixos = i === 0 ? quantElet : i === 1 ? legendaElet : [];
+        const r = montarFolha(`${nomeElet} — ${nomeNivel(pv.levelId)}`, nomeElet, [{ view: planView }], fixos, i === 0
+          ? { exigirOcupacao: true }
+          : { exigirOcupacao: true, escalaFixa: escalaEletPlano });
+        if (i === 0) escalaEletPlano = r.escala;
       }
-      for (const pv of pvPrev) {
-        nova(`${nomePrev} — ${nomeNivel(pv.levelId)}`, 'A1', [{ view: { kind: 'planoEmergencia', levelId: pv.levelId, planId: pv.id }, scale: 100 }]);
+    } else if (legendaElet.length > 0 || quantElet.length > 0) {
+      montarFolhaFixa(`${nomeElet} — ${tRender(lang, 'rn_sheet_legend_electrical')} / ${tRender(lang, 'rn_sheet_mep_table_electrical')}`, nomeElet, [...legendaElet, ...quantElet], { exigirOcupacao: false });
+    }
+    if (quadros.length > 0) {
+      const folhasQuadro: Array<{ nome: string; fixos: Array<{ view: SheetViewSource; scale: number }>; occ: number }> = [];
+      for (const quadroId of quadros) {
+        const elementoQuadro = p.elements[quadroId];
+        const marcaQuadro = isComponent(elementoQuadro) && typeof elementoQuadro.mark === 'string' && elementoQuadro.mark.trim() !== '' ? elementoQuadro.mark : undefined;
+        const nomeQuadro = p.quadrosEletricos?.[quadroId]?.nome ?? marcaQuadro ?? quadroId;
+        const defs: Array<{ view: SheetViewSource; scale: number }> = [];
+        if (vistaTemConteudo(p, { kind: 'loadSchedule', quadroId }, lang)) defs.push({ view: { kind: 'loadSchedule', quadroId }, scale: 100 });
+        if (vistaTemConteudo(p, { kind: 'unifilar', quadroId }, lang)) defs.push({ view: { kind: 'unifilar', quadroId }, scale: 50 });
+        if (p.elements[quadroId]?.kind === 'component') defs.push({ view: { kind: 'esquemaQuadro', quadroId }, scale: 3 });
+        if (defs.length === 0) continue;
+        const nome = `${nomeElet} — ${tRender(lang, 'rn_sheet_load_schedule')} / ${tRender(lang, 'rn_sheet_unifilar')} / ${tRender(lang, 'rn_sheet_panel_layout')} — ${nomeQuadro}`;
+        const temp = novaFolha(nome, 'A2', nomeElet);
+        const inner = sheetInnerBox(temp);
+        const maxH = inner.y1 - inner.y0 - RESERVA_AUTO_MM;
+        const itens = defs.map((d) => itemFixo(d.view, d.scale, TABELAS_AUTO.has(d.view.kind) ? maxH : undefined));
+        folhasQuadro.push({ nome, fixos: defs, occ: ocupacaoAuto(p, temp, itens) });
       }
-      const equipamentos = ['central', 'sirene', 'acionador', 'detector', 'cabo', 'luminaria'] as const;
-      nova(`${nomePrev} — ${t(lang, 'cvs_ins_group_table')}`, 'A1', [
-        ...equipamentos.map((equipamento) => ({ view: { kind: 'preventivoTable' as const, equipamento }, scale: 100 })),
-        { view: { kind: 'preventivoNotes' }, scale: 100 },
-        { view: { kind: 'mepTable', table: 'incendio' }, scale: 100 },
-        { view: { kind: 'mepTable', table: 'placas' }, scale: 100 },
-      ], nomePrev);
+      folhasQuadro.sort((a, b) => b.occ - a.occ);
+      for (const f of folhasQuadro) montarFolhaFixa(f.nome, nomeElet, f.fixos, { exigirOcupacao: false });
     }
   }
+
+  // ---------------------------------------------------------------- hidráulica
+  if (temHidro) {
+    const temTabelaHidro = vistaTemConteudo(p, { kind: 'mepTable', table: 'hidraulico' }, lang);
+    const temLegendaHidro = vistaTemConteudo(p, { kind: 'mepLegend', part: 'hydraulic' }, lang);
+    if (pvHidro.length > 0) {
+      let escalaHidroPlano = 100;
+      for (const [i, pv] of pvHidro.entries()) {
+        const planView: SheetViewSource = { kind: 'plan', levelId: pv.levelId, planId: pv.id };
+        const legenda = i === 0 && temLegendaHidro ? [{ view: { kind: 'mepLegend' as const, part: 'hydraulic' as const, levelId: pv.levelId, planId: pv.id }, scale: 100 }] : [];
+        const quant = i === 0 && temTabelaHidro ? [{ view: { kind: 'mepTable' as const, table: 'hidraulico' as const }, scale: 100 }] : [];
+        const r = montarFolha(`${nomeHidro} — ${nomeNivel(pv.levelId)}`, nomeHidro, [{ view: planView }], [...legenda, ...quant], i === 0
+          ? { exigirOcupacao: true }
+          : { exigirOcupacao: false, escalaFixa: escalaHidroPlano });
+        if (i === 0) escalaHidroPlano = r.escala;
+      }
+    } else if (temLegendaHidro || temTabelaHidro) {
+      const fixos: Array<{ view: SheetViewSource; scale: number }> = [];
+      if (temLegendaHidro) fixos.push({ view: { kind: 'mepLegend', part: 'hydraulic' }, scale: 100 });
+      if (temTabelaHidro) fixos.push({ view: { kind: 'mepTable', table: 'hidraulico' }, scale: 100 });
+      montarFolhaFixa(`${nomeHidro} — ${tRender(lang, 'rn_sheet_legend_hydraulic')} / ${tRender(lang, 'rn_sheet_mep_table_hydraulic')}`, nomeHidro, fixos, { exigirOcupacao: false });
+    }
+    const restantes: Array<{ view: SheetViewSource; scale: number }> = [];
+    if (vistaTemConteudo(p, { kind: 'tabelaDimensionamentoHidraulico' }, lang)) restantes.push({ view: { kind: 'tabelaDimensionamentoHidraulico' }, scale: 100 });
+    if (temRedeHidro) restantes.push({ view: { kind: '3d' }, scale: 50 });
+    if (restantes.length > 0) montarFolhaFixa(`${nomeHidro} — ${tRender(lang, 'rn_sheet_legend_hydraulic')} / ${tRender(lang, 'rn_sheet_mep_table_hydraulic')}`, nomeHidro, restantes, { exigirOcupacao: false });
+  }
+
+  // ---------------------------------------------------------------- preventivo
+  if (temPreventivo) {
+    const detalhesDefs: ItemPacote[] = [];
+    const vistos = new Set<string>();
+    for (const e of Object.values(p.elements)) {
+      if (!isComponent(e) || !e.familyId.startsWith('fam_inc_')) continue;
+      const familia = p.componentFamilies?.[e.familyId];
+      if (!familia?.detalhes?.length) continue;
+      for (const detalhe of familia.detalhes) {
+        const chave = `${e.familyId}:${detalhe.id}`;
+        if (vistos.has(chave)) continue;
+        vistos.add(chave);
+        const view: SheetViewSource = { kind: 'familyDetail', componentId: e.id, detailId: detalhe.id };
+        const scale = naturalScaleOf(p, view);
+        const base = contentSizeMm(p, view, scale);
+        detalhesDefs.push({ view, scale, size: { w: base.w + 4, h: base.h + 4 } });
+      }
+    }
+    for (const d of DETALHES_PREVENTIVO) {
+      const view: SheetViewSource = { kind: 'detalhePreventivo', detalhe: d.id };
+      const scale = escalaDoDetalhePreventivo(d.id);
+      const base = contentSizeMm(p, view, scale);
+      detalhesDefs.push({ view, scale, size: { w: base.w + 4, h: base.h + 4 } });
+    }
+    const criarPacoteDetalhes = (): void => {
+      const pacotes = agruparVistasEmFolhas(detalhesDefs);
+      pacotes.forEach((pacote, i) => {
+        const sufixo = pacotes.length > 1 ? ` ${i + 1}` : '';
+        const nome = `${nomePrev} — ${t(lang, 'prevp_details_sheet_name')}${sufixo}`;
+        const sheet = novaFolha(nome, pacote.size, nomePrev);
+        const colocacao = empacotarItensNoFormato(pacote.itens, pacote.size);
+        if (!colocacao) throw new Error(t(lang, 'cvs_view_does_not_fit', { n: 1, w: '—', h: '—', aw: '—', ah: '—' }));
+        sheet.viewports = colocacao.map(({ item, at }) => ({ id: newViewportId(), view: item.view, at, size: item.size, scale: item.scale }));
+        const issue = sheetIssue(sheet) ?? sheet.viewports.map((v) => viewportIssue(sheet, v) ?? viewSourceIssue(p, v.view)).find((x) => x !== null) ?? null;
+        if (issue) throw new Error(issue);
+        criadas.push(sheet);
+      });
+    };
+
+    if (pvPrev.length > 0) {
+      const vLegFire: SheetViewSource = { kind: 'mepLegend', part: 'fire' };
+      const legendaFire = vistaTemConteudo(p, vLegFire, lang) ? { view: vLegFire, scale: 100 } : null;
+      const areaViews: Array<{ view: SheetViewSource; scale: number }> = [];
+      const vAreaGlob: SheetViewSource = { kind: 'areaTable', scope: 'levels' };
+      if (vistaTemConteudo(p, vAreaGlob, lang)) areaViews.push({ view: vAreaGlob, scale: 100 });
+      for (const pv of pvPrev) {
+        const at: SheetViewSource = { kind: 'areaTable', scope: 'levels', levelId: pv.levelId };
+        if (vistaTemConteudo(p, at, lang)) areaViews.push({ view: at, scale: 100 });
+      }
+      const equipamentos = ['central', 'sirene', 'acionador', 'detector', 'cabo', 'luminaria'] as const;
+      const eqViews: Array<{ view: SheetViewSource; scale: number }> = [];
+      for (const equipamento of equipamentos) {
+        const v: SheetViewSource = { kind: 'preventivoTable', equipamento };
+        if (vistaTemConteudo(p, v, lang)) eqViews.push({ view: v, scale: 100 });
+      }
+      const notas = vistaTemConteudo(p, { kind: 'preventivoNotes' }, lang) ? [{ view: { kind: 'preventivoNotes' as const }, scale: 100 }] : [];
+      const incendio = vistaTemConteudo(p, { kind: 'mepTable', table: 'incendio' }, lang) ? [{ view: { kind: 'mepTable' as const, table: 'incendio' as const }, scale: 100 }] : [];
+      const placas = vistaTemConteudo(p, { kind: 'mepTable', table: 'placas' }, lang) ? [{ view: { kind: 'mepTable' as const, table: 'placas' as const }, scale: 100 }] : [];
+
+      const equipsPlano0 = eqViews.slice(0, 4);
+      const restantes = [...areaViews, ...eqViews.slice(4), ...notas, ...incendio, ...placas];
+      const fixosPlano0 = [...(legendaFire ? [legendaFire] : []), ...equipsPlano0];
+
+      const plano0 = pvPrev[0]!;
+      const r0 = montarFolha(`${nomePrev} — ${t(lang, 'prevp_equipment_plan_sheet_name', { level: nomeNivel(plano0.levelId) })}`, nomePrev,
+        [{ view: { kind: 'plan', levelId: plano0.levelId, planId: plano0.id } }], fixosPlano0, { exigirOcupacao: true });
+      const escalaPrev = r0.escala;
+
+      for (const pv of pvPrev.slice(1)) {
+        const fixos = legendaFire ? [legendaFire] : [];
+        montarFolha(`${nomePrev} — ${t(lang, 'prevp_equipment_plan_sheet_name', { level: nomeNivel(pv.levelId) })}`, nomePrev,
+          [{ view: { kind: 'plan', levelId: pv.levelId, planId: pv.id } }], fixos, { exigirOcupacao: true, escalaFixa: escalaPrev });
+      }
+
+      const emerg0 = pvPrev[0]!;
+      montarFolha(`${nomePrev} — ${t(lang, 'prevp_emergency_plan_sheet_name', { level: nomeNivel(emerg0.levelId) })}`, nomePrev,
+        [{ view: { kind: 'planoEmergencia', levelId: emerg0.levelId, planId: emerg0.id } }], restantes, { exigirOcupacao: true, escalaFixa: escalaPrev });
+      for (const pv of pvPrev.slice(1)) {
+        montarFolha(`${nomePrev} — ${t(lang, 'prevp_emergency_plan_sheet_name', { level: nomeNivel(pv.levelId) })}`, nomePrev,
+          [{ view: { kind: 'planoEmergencia', levelId: pv.levelId, planId: pv.id } }], [], { exigirOcupacao: true, escalaFixa: escalaPrev });
+      }
+      criarPacoteDetalhes();
+    } else {
+      if (detalhesDefs.length > 0) criarPacoteDetalhes();
+    }
+  }
+
   if (prefixo !== undefined) return criadas.filter((s) => s.number.startsWith(prefixo));
   return criadas;
 }
-
 
 /**
  * Refaz as pranchas de instalações/preventivo a partir do modelo, descartando posições e caixas gravadas: recalcula o

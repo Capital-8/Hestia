@@ -147,11 +147,15 @@ describe('D6: linha de chamada termina na borda do texto e não atravessa o ret�
     const fontMm = pp.fontMm!;
     const escala = pp.escala;
     const m = pp.desvio ? (pp.desvio.mm * escala) / 1000 : 0;
-    const centro = { x: l.at.x + (pp.desvio?.ux ?? 0) * m, y: l.at.y - (pp.desvio?.uy ?? 0) * m };
+    const base = { x: l.at.x + (pp.desvio?.ux ?? 0) * m, y: l.at.y - (pp.desvio?.uy ?? 0) * m };
     const hw = (l.text.length * fontMm * 0.6 * escala) / 2000;
     const hh = (fontMm * 1.2 * escala) / 2000;
     const t = ((l.rotation ?? 0) * Math.PI) / 180;
-    return { centro, hw, hh, cos: Math.cos(t), sin: Math.sin(t) };
+    const cos = Math.cos(t);
+    const sin = Math.sin(t);
+    // O texto é desenhado com a linha de base em `base`: a caixa visível sobe meia altura pela normal.
+    const centro = { x: base.x - sin * hh, y: base.y + cos * hh };
+    return { centro, hw, hh, cos, sin };
   }
 
   function pontoNaCaixa(l: LabelOp, p: { x: number; y: number }) {
@@ -232,8 +236,9 @@ describe('D4: balões afastados dos símbolos e anotação dentro do quadro da v
       id: 'bloco', kind: 'component', familyId: f.id, typeId: 'dn20', levelId: 'lv_0', order: 10,
       x: 6.8, y: 3, z: 0, rotation: 0, mirrored: false, mark: 'bloco',
     };
-    const vp = { id: 'vp', view: { kind: 'plan' as const, levelId: 'lv_0' }, at: { x: 20, y: 20 }, size: { w: 120, h: 90 }, scale: 50 };
-    const partes = planPartsOf(p, 'lv_0', vp, 'pt');
+    p.planViews = [{ id: 'pv_anot', levelId: 'lv_0', discipline: 'anotacao', name: 'Anotação' }];
+    const vp = { id: 'vp', view: { kind: 'plan' as const, levelId: 'lv_0', planId: 'pv_anot' }, at: { x: 20, y: 20 }, size: { w: 120, h: 90 }, scale: 50 };
+    const partes = planPartsOf(p, 'lv_0', vp, 'pt', 'pv_anot');
     const anotacao = partes.texts.find((t) => t.text.startsWith('NI:'))!;
     expect(anotacao).toBeDefined();
     const w = anotacao.text.length * anotacao.sizeMm * 0.62;

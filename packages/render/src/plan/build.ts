@@ -845,7 +845,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
       ...(input.placaCompleta === true ? { placaCompleta: true } : {}),
       ...(input.quadroDoPapel === undefined ? {} : { quadro: input.quadroDoPapel }),
       ...(segmentosArquitetura.length === 0 ? {} : { segmentosArquitetura }),
-    }, caixasRotulosAmbiente);
+    }, caixasRotulosAmbiente, strokes);
     // Tabela única de penas: o fio de 1 px dos símbolos dos componentes passa a ser a linha "em vista" dos componentes (papel).
     // Os tracejados (peças ocultas) levam a linha de tracejado; as demais, a linha "em vista" dos componentes.
     const linhaDeComponente = paint.component.pen?.['component.view'];
