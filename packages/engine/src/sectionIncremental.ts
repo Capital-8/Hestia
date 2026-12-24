@@ -65,7 +65,19 @@ export function chavesDoCorte(p: Project, line: SectionLine, estadoKernel: Estad
 }
 
 /** Corte de uma vista do projeto, com o estado incremental guardado por vista (no worker, vive com ele). */
+const TETO_POR_VISTA = 24;
 const porVista = new Map<Id, SecaoIncremental>();
+
+/** Limpa o estado incremental de todas as vistas de corte/elevação (usado ao trocar/fechar projeto). */
+export function limparSecoesIncrementais(): void {
+  porVista.clear();
+}
+
+/** Quantidade de vistas atualmente retidas no cache incremental (diagnóstico e testes). */
+export function tamanhoCacheSecoesIncrementais(): number {
+  return porVista.size;
+}
+
 export function calcularCorteDaVista(p: Project, viewId: Id): SectionResult | null {
   const view = p.views.find((v) => v.id === viewId);
   if (!view) {
@@ -73,6 +85,17 @@ export function calcularCorteDaVista(p: Project, viewId: Id): SectionResult | nu
     return null;
   }
   let inc = porVista.get(viewId);
-  if (!inc) porVista.set(viewId, (inc = new SecaoIncremental()));
+  if (inc) {
+    porVista.delete(viewId);
+    porVista.set(viewId, inc);
+  } else {
+    inc = new SecaoIncremental();
+    porVista.set(viewId, inc);
+    while (porVista.size > TETO_POR_VISTA) {
+      const first = porVista.keys().next().value;
+      if (first === undefined) break;
+      porVista.delete(first);
+    }
+  }
   return inc.calcular(p, sectionLineOf(p, view));
 }

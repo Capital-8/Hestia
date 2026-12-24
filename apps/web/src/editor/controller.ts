@@ -5,7 +5,7 @@ import { ofertarMudancaDeDisciplina } from './ofertaDisciplina.ts';
 import { useSyncExternalStore } from 'react';
 import { CorteProvisorio } from './sectionLevelOptimistic.ts';
 import type { Vec2 } from '@hestia/geom';
-import { aoMudarKernelPendente, kernelPendente, cotasAutomaticas, cotasAutomaticasSubstituidas, cotasSecaoAutomaticasSubstituidas, cotasVerticaisSecao, KernelPendente, LevelResolveCache, limparCacheCorteCorpos, limparCacheCsgCorpos, resolveRooms, servicoTerreno, subelementosDaCortina, temTerreno, type AutoCotaOptions, type AutoCotaSecaoOptions, type ResolvedLevel, type SectionResult } from '@hestia/engine';
+import { aoMudarKernelPendente, esvaziarCacheDeJuncao, kernelPendente, cotasAutomaticas, cotasAutomaticasSubstituidas, cotasSecaoAutomaticasSubstituidas, cotasVerticaisSecao, KernelPendente, LevelResolveCache, limparCacheCorteCorpos, limparCacheCsgCorpos, limparSecoesIncrementais, resolveRooms, servicoTerreno, subelementosDaCortina, temTerreno, type AutoCotaOptions, type AutoCotaSecaoOptions, type ResolvedLevel, type SectionResult } from '@hestia/engine';
 import {
   ProjectStore,
   copyLinkOf, syncWholeLinkCommand,
@@ -60,7 +60,7 @@ import { t, toolLabel, useI18n } from './i18n.ts';
 import { pedirConfirmacaoHostedLoss } from './hostedLossPrompt.ts';
 import { pedirConfirmacaoDegrauTelhado } from './roofStepPrompt.ts';
 import { pedirAlerta } from './alertaPrompt.ts';
-import { caixaDaSecaoHorizontalPilar, fitBox, levelFrameBox, limparCacheComponentes, linhasDoTerrenoNoCorte, panBy, referenceAt, roomTagLines, sectionBox, sectionItems, tagBoxModel, underlayIdOf, effectiveGridStep, zoomAt, type Viewport, pontoNaCaixaDoRotulo, pontoNaCaixaGirada, rotulosDosAmbientesNoNivel } from '@hestia/render';
+import { caixaDaSecaoHorizontalPilar, fitBox, levelFrameBox, limparCacheComponentes, limparCachePlanView, linhasDoTerrenoNoCorte, panBy, referenceAt, roomTagLines, sectionBox, sectionItems, tagBoxModel, underlayIdOf, effectiveGridStep, zoomAt, type Viewport, pontoNaCaixaDoRotulo, pontoNaCaixaGirada, rotulosDosAmbientesNoNivel } from '@hestia/render';
 import { encerrarVista3dWorker, limparCacheVista3dWorker } from '../ui/sheet/vista3dWorker.ts';
 import { viewKeyOf, type ViewKeyFields } from './viewKey.ts';
 import { normalizaPlanViewId, planKey, planViewIdDe, viewKey as identityKey } from './viewIdentity.ts';
@@ -255,6 +255,11 @@ export class Editor {
 
   private precalculoTimer: ReturnType<typeof setTimeout> | null = null;
   private precalculando = false;
+  private preparoEmCurso = false;
+  /** Sinalizado por `aberturaProjeto.ts` para evitar duplicar pré-cálculo de cortes durante a fase 2. */
+  definirPreparoEmCurso(ativo: boolean): void {
+    this.preparoEmCurso = ativo;
+  }
   /** Máximo de vistas calculadas em segundo plano por projeto (as primeiras da lista). */
   private static readonly MAX_PRECALCULO = 12;
   private static readonly MAX_PRECALCULO_GRANDE = 2;
@@ -264,7 +269,7 @@ export class Editor {
    * prontos para o projeto atual. Abrir a vista passa a ler o resultado do cache (o cálculo no projeto do dono leva 0,4 a 1,1 s e o pedido na hora de abrir esperava por ele).
    */
   private agendarPrecalculoDeVistas(atrasoMs = 1200): void {
-    if (typeof Worker === 'undefined') return;
+    if (typeof Worker === 'undefined' || this.preparoEmCurso) return;
     if (this.precalculoTimer) clearTimeout(this.precalculoTimer);
     this.precalculoTimer = setTimeout(() => {
       this.precalculoTimer = null;
@@ -1768,8 +1773,18 @@ export class Editor {
 
   /** `restaurado`: níveis já lidos do cache antes da carga; nascem prontos, então o nível ativo não é recalculado. */
   load(p: Project, name: string, restaurado?: RestauradoDoCache): void {
+    if (this.autosaveTimer) {
+      clearTimeout(this.autosaveTimer);
+      this.autosaveTimer = null;
+    }
+    if (this.precalculoTimer) {
+      clearTimeout(this.precalculoTimer);
+      this.precalculoTimer = null;
+    }
     // Vista de detalhamento salva cujo desenho mudou de tamanho: a caixa acompanha o desenho ao abrir/atualizar.
-    p = atualizarVistasDetalhadasSalvas(p, useI18n.getState().lang).project;
+    if ((p.sheets ?? []).some((s) => s.viewports.some((vp) => vp.view.kind === 'armaduraDetail'))) {
+      p = atualizarVistasDetalhadasSalvas(p, useI18n.getState().lang).project;
+    }
     // Projeto novo (ou aberto): o arraste de rótulo e a visibilidade temporária do projeto anterior não sobrevivem.
     this.limparArrasteRotulo();
     this.limparVisibilidadeBuffer();
@@ -1780,11 +1795,15 @@ export class Editor {
     this.localExterno = null;
     bibliotecaDoAmbiente()?.marcarProjetoAberto(null);
     this.perimetro.encerrar(); this.store.load(p);
-    // Todo projeto aberto fica no autosave desde o primeiro instante: é o que o F5 reabre quando ele não está numa pasta.
+    // Adia o autosave para depois do primeiro quadro (evita serializar projetos grandes na abertura).
     this.autosaveAvisado = false;
-    this.gravarAutosaveDoProjeto(p);
+    this.scheduleAutosave(1500);
     this.fileName = name;
-    this.levels.clear(); const iniciais = this.fluxo.abrir(p, this.store.version);
+    this.levels.clear();
+    esvaziarCacheDeJuncao();
+    limparSecoesIncrementais();
+    limparCachePlanView();
+    const iniciais = this.fluxo.abrir(p, this.store.version);
     if (restaurado) for (const [id, valor] of restaurado.semeados) this.fluxo.resolucao.semear(id, valor);
     // Aquece o nível ativo. Se o wasm ainda não chegou, o `KernelPendente` é esperado: a vista mostra "calculando…"
     // e resolve quando o kernel avisa; criar projeto logo ao abrir o app não pode estourar erro de runtime.
@@ -1971,9 +1990,12 @@ export class Editor {
     }
   }
 
-  private scheduleAutosave(): void {
+  private scheduleAutosave(atrasoMs = 800): void {
     if (this.autosaveTimer) clearTimeout(this.autosaveTimer);
-    this.autosaveTimer = setTimeout(() => this.gravarAutosaveDoProjeto(this.project), 800);
+    this.autosaveTimer = setTimeout(() => {
+      this.autosaveTimer = null;
+      this.gravarAutosaveDoProjeto(this.project);
+    }, atrasoMs);
   }
 
   /** Projeto grande não é serializado para o autosave (a cota do localStorage o recusaria): um aviso único e sem recuperação por F5. */

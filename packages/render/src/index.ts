@@ -172,7 +172,7 @@ export { sectionStyleOf, type SectionStyle } from './section/style.ts';
 export { contextoDaVista } from './plan/viewContext.ts';
 export { planViewVisivel } from './plan/planContext.ts';
 export { apresentacoesDaDisciplinaNoDesenho, tonsDaDisciplinaNoDesenho, type TonsDaDisciplinaNoDesenho } from './plan/disciplinaNoDesenho.ts';
-export { planViewOf, hiddenSelectionOps, type PlanView } from './plan/view.ts';
+export { planViewOf, hiddenSelectionOps, limparCachePlanView, type PlanView } from './plan/view.ts';
 export { revisionCloudOps, spotAnnotationOps } from './plan/extraAnnotations.ts';
 export { openingPlanWorldPaths, openingPlanDetail, openingDetailByZoom, type OpeningPlanWorldPath, type OpeningSymbolDetail, type OpeningSymbolOptions } from './plan/symbols.ts';
 // Gráficos da vista (decisão 0015): estilo resolvido por nível, com o zoom corrente, e o padrão de uma categoria.

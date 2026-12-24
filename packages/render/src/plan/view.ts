@@ -163,12 +163,19 @@ function computePlanView(p: Project, levelId: Id, partial: PartialStructure, hid
 /**
  * Guarda-corpo não entra na vista (corte, junção, contornos): um projeto que difere do anterior só em guarda-corpos reaproveita a vista dele.
  * Editar ou ligar o guarda-corpo não refaz a resolução do nível; os ocultos do guarda-corpo vêm de `ocultosDoGuardaCorpo` (build.ts), não da vista.
+ * Usa `WeakRef` para nunca reter na memória o último projeto fechado.
  */
-let projetoCanonico: Project | null = null;
+let projetoCanonico: WeakRef<Project> | null = null;
 function projetoDaVista(p: Project): Project {
-  if (projetoCanonico !== null && mesmoSemGuardaCorpo(projetoCanonico, p)) return projetoCanonico;
-  projetoCanonico = p;
+  const anterior = projetoCanonico?.deref();
+  if (anterior !== undefined && mesmoSemGuardaCorpo(anterior, p)) return anterior;
+  projetoCanonico = new WeakRef(p);
   return p;
+}
+
+/** Solta referências guardadas pela vista da planta (usado ao trocar/fechar projeto). */
+export function limparCachePlanView(): void {
+  projetoCanonico = null;
 }
 
 /**
