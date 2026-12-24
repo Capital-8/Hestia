@@ -22,7 +22,8 @@ import type { FillOp, LabelOp, PlanTheme, StrokeOp } from './types.ts';
 import { dadosPlacaDoComponente, ehFamiliaPlacaDePlanta, vaoDaPortaDaPlaca } from '@hestia/model';
 import { ehFamiliaPreventivoComChamada, numerosChamadaPreventivo } from '@hestia/model';
 import { desenhoPlacaEmPlanta, limiarZoomPlacaSimplificada } from './planPlacas.ts';
-import { colecaoDeBaloes, posicionarBaloesDasChamadas, registrarBalaoDePlaca, registrarBalaoPreventivo } from './planChamadasPreventivo.ts';
+import { colecaoDeBaloes, contornoDoSimboloDasOps, posicionarBaloesDasChamadas, registrarBalaoDePlaca, registrarBalaoPreventivo } from './planChamadasPreventivo.ts';
+import { ambientesDoNivel } from './resolucao.ts';
 import { aplicarPenaDasRedes, ehDeInstalacao, sistemaPorElemento, temaDasRedes } from './planComponentsRedes.ts';
 import { trechosSemRotuloDoPercurso } from './planTubosPercursos.ts';
 import { chamadaPreventivaEmCache } from './planComponentsChamadaCache.ts';
@@ -97,8 +98,7 @@ function desenharTamposERecortes(
     const ehRecorte = q.vazio || nomeado || (q.papel === 'generica' && !soRecortes);
     if (!ehRecorte) continue;
     if (tampos.length > 0 && q.origem[2] + q.extensao[2] < tampoZMin) continue;
-    const [ox, oy] = q.origem;
-    const [ex, ey] = q.extensao;
+    const [ox, oy] = q.origem, [ex, ey] = q.extensao;
     desenharRecorte(c, ox, oy, ox + ex, oy + ey, theme.inkSoft, strokes);
   }
 }
@@ -358,7 +358,7 @@ export function componentsPlanOps(
           });
           const iFills = fills.length, iStrokes = strokes.length, iLabels = labels.length;
           fills.push(...des.fills); strokes.push(...des.strokes); labels.push(...des.labels);
-          registrarBalaoDePlaca(baloes, des.desenho, simplificada, iFills, iStrokes, iLabels, e.chamadaPlaca !== undefined);
+          registrarBalaoDePlaca(baloes, des.desenho, simplificada, iFills, iStrokes, iLabels, e.chamadaPlaca !== undefined, { x: e.x, y: e.y });
           continue;
         }
       }
@@ -378,13 +378,14 @@ export function componentsPlanOps(
       if (daRede && tubo.penaRede) aplicarPenaDasRedes(strokes, inicioStrokes, tubo.penaRede);
       if (baloes.tem) {
         const caixaSimbolo = caixaDasOpsDoComponente(fills, strokes, inicioFills, inicioAereos, aereos, inicioStrokes);
-        if (caixaSimbolo) baloes.caixas.push(caixaSimbolo);
+        if (caixaSimbolo) (familia?.categoria === 'mobiliario' ? baloes.caixasMoveis : baloes.caixas).push(caixaSimbolo);
       }
       if (ehFamiliaPreventivoComChamada(e.familyId)) {
+        const simbolo = contornoDoSimboloDasOps(fills, strokes, inicioFills, inicioStrokes);
         const ops = chamadaPreventivaEmCache(p, e, lang, escala, numeros.get(e.id) ?? 1, theme);
         const inicioLabels = labels.length, iFills = fills.length, iStrokes = strokes.length;
         fills.push(...ops.fills); strokes.push(...ops.strokes); labels.push(...ops.labels);
-        registrarBalaoPreventivo(baloes, ops, iFills, iStrokes, inicioLabels, e.chamadaPlaca !== undefined);
+        registrarBalaoPreventivo(baloes, ops, iFills, iStrokes, inicioLabels, e.chamadaPlaca !== undefined, simbolo, { x: e.x, y: e.y });
       }
       if (medirPecas) {
         const caixa = caixaDasOpsDoComponente(fills, strokes, inicioFills, inicioAereos, aereos, inicioStrokes);
@@ -399,7 +400,10 @@ export function componentsPlanOps(
       desenharProjecaoDoComponente(p, e, zNivel, theme, strokes);
     }
   }
-  posicionarBaloesDasChamadas(fills, strokes, labels, baloes.pendentes, baloes.caixas, escala, tubo.quadro, tubo.segmentosArquitetura);
+  const ambientes = baloes.tem && baloes.pendentes.length > 0 ? ambientesDoNivel(p, levelId).flatMap((r) => (r.polygon ? [r.polygon] : [])) : [];
+  posicionarBaloesDasChamadas(fills, strokes, labels, baloes.pendentes, baloes.caixas, escala, tubo.quadro, tubo.segmentosArquitetura, {
+    caixasExternas: obstaculosExternos, caixasPlacas: baloes.caixasPlacas, caixasMoveis: baloes.caixasMoveis, ambientes,
+  });
   if (ligadas) {
     etq.push(...etiquetasDeCircuitos(p, levelId, hidden, tubo.escala!, tubo.etiquetas!, lang));
     if (tubo.etiquetas?.altura === true) etq.push(...etiquetasDeAltura(p, levelId, hidden, tubo.escala!, lang));

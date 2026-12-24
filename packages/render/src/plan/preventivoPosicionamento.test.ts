@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  conjuntoPadraoDoPrograma,
   createEmptyProject,
   familiaDaBiblioteca,
   makePlanView,
+  makeRoom,
   makeWall,
   meiaAlturaLetraMm,
   type Component,
@@ -15,6 +17,9 @@ import { posicionarBaloesDasChamadas, type PecasChamada } from './planChamadasPr
 import { LIGHT, type LabelOp, type StrokeOp } from './types.ts';
 import { planPartsOf } from '../sheet/viewports.ts';
 import { legendaPreventivoPartsOf, legendaPreventivoSizeMm } from '../sheet/preventivo/legendaPreventivo.ts';
+import { simbolosDePlanta } from './planComponentsSimbolos.ts';
+import { resolveRooms } from '@hestia/engine';
+import { pointInPolygon } from '@hestia/geom';
 
 const ESCALA = 100;
 const RAIO_MM = 2.5;
@@ -214,3 +219,189 @@ describe('anotação da luminária procura área livre também nas linhas da arq
     expect(cruzou).toBe(false);
   });
 });
+
+function caixasSeSobrepoem(a: { minX: number; minY: number; maxX: number; maxY: number }, b: { minX: number; minY: number; maxX: number; maxY: number }): boolean {
+  return a.minX < b.maxX && a.maxX > b.minX && a.minY < b.maxY && a.maxY > b.minY;
+}
+
+function distanciaAoSegmento(p: { x: number; y: number }, a: { x: number; y: number }, b: { x: number; y: number }): number {
+  const dx = b.x - a.x; const dy = b.y - a.y;
+  const l2 = dx * dx + dy * dy;
+  const t = l2 < 1e-12 ? 0 : Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
+  return Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
+}
+
+describe('balões do preventivo: acerto final da prancha A-109', () => {
+  it('acionador e avisador empilhados saem para lados opostos, sem cobrir o nome do ambiente nem cruzar as linhas', () => {
+    const p = criarProjeto(
+      ['fam_inc_acionador_manual', 'fam_inc_avisador_sonoro'],
+      [
+        { id: 'acion', familiaId: 'fam_inc_acionador_manual', typeId: null, x: 2, y: 2 },
+        { id: 'aviso', familiaId: 'fam_inc_avisador_sonoro', typeId: null, x: 2, y: 2 },
+      ],
+    );
+    const antes = JSON.stringify(p.elements);
+    const nomeAmbiente = { minX: 1.5, minY: 2.2, maxX: 4, maxY: 3 };
+    const r = componentsPlanOps(p, 'lv_0', LIGHT, undefined, false, 'medium', false, {
+      escala: 100,
+      conjuntoSimbolos: conjuntoPadraoDoPrograma(),
+    }, [nomeAmbiente]);
+    expect(JSON.stringify(p.elements)).toBe(antes);
+    const baloes = r.labels.filter((l) => /^\d+$/.test(l.text));
+    expect(baloes).toHaveLength(2);
+    const raio = 0.25;
+    const caixas = baloes.map((l) => ({ minX: l.at.x - raio, minY: l.at.y - raio, maxX: l.at.x + raio, maxY: l.at.y + raio }));
+    for (const c of caixas) expect(caixasSeSobrepoem(c, nomeAmbiente), 'balão não cobre o nome do ambiente').toBe(false);
+    const a = baloes[0]!.at; const b = baloes[1]!.at;
+    expect((a.x - 2) * (b.x - 2) + (a.y - 2) * (b.y - 2), 'balões em lados opostos do símbolo').toBeLessThan(0);
+    const linhas = r.strokes.filter((s) => !s.closed && s.pts.length === 2);
+    expect(linhas.length).toBeGreaterThanOrEqual(2);
+    for (let i = 0; i < linhas.length; i++) {
+      for (let j = i + 1; j < linhas.length; j++) {
+        const x = linhas[i]!; const y = linhas[j]!;
+        expect(segmentosSeCruzam(x.pts[0]!, x.pts[1]!, y.pts[0]!, y.pts[1]!), 'linhas de chamada não se cruzam').toBe(false);
+      }
+    }
+  });
+
+  it('balão livre de paredes, placas e móveis, nessa ordem, com a linha fora das placas', () => {
+    const centro = { x: 1, y: 0.6 };
+    const ancora = { x: 0, y: 0 };
+    const labels: LabelOp[] = [{ at: centro, text: '3', center: true, centroVertical: true, papel: { escala: 100, fontMm: 2.2 } }];
+    const strokes: StrokeOp[] = [
+      { pts: circulo(centro), closed: true, widthPx: 1, color: '#111', alpha: 1 },
+      { pts: [{ x: centro.x - 0.25, y: centro.y }, ancora], closed: false, widthPx: 1, color: '#111', alpha: 1 },
+    ];
+    const pecas: PecasChamada = { fills: [], strokes: [0, 1], labels: [0], centroLabel: 0, raioMm: RAIO_MM };
+    // Parede atravessando o balão padrão; placa no caminho da linha e também na posição candidata da esquerda;
+    // móvel na posição candidata da direita. Os outros lados ficam livres, e a parede/depois placa/móvel mandam.
+    const parede = { a: { x: 1, y: 0.2 }, b: { x: 1, y: 1 } };
+    const placaLinha = { minX: -0.55, minY: 0.1, maxX: -0.1, maxY: 0.35 };
+    const placaLado = { minX: -1.3, minY: 0.3, maxX: -0.7, maxY: 0.9 };
+    const movelLado = { minX: 0.7, minY: -0.9, maxX: 1.3, maxY: -0.3 };
+    posicionarBaloesDasChamadas([], strokes, labels, [{ pecas, fixa: false }], [], 100, undefined, [parede], {
+      caixasPlacas: [placaLinha, placaLado],
+      caixasMoveis: [movelLado],
+    });
+    const final = labels[0]!.at;
+    const caixaFinal = { minX: final.x - 0.25, minY: final.y - 0.25, maxX: final.x + 0.25, maxY: final.y + 0.25 };
+    const linha = strokes[1]!;
+    expect(segmentoCruza(parede.a, parede.b, caixaFinal), 'balão livre da parede').toBe(false);
+    expect(segmentoCruza(l(linha.pts[0]!), l(linha.pts[1]!), paredeBox(parede))).toBe(false);
+    expect(segmentoCruza(l(linha.pts[0]!), l(linha.pts[1]!), placaLinha)).toBe(false);
+    expect(segmentoCruza(l(linha.pts[0]!), l(linha.pts[1]!), placaLado)).toBe(false);
+    expect(caixasSeSobrepoem(caixaFinal, placaLado), 'balão evita placa').toBe(false);
+    expect(caixasSeSobrepoem(caixaFinal, movelLado), 'balão evita móvel').toBe(false);
+  });
+
+  it('linha de chamada de DF, DT, CO2 e PQS termina na borda do símbolo, sem atravessar as letras', () => {
+    const fams = [
+      'fam_inc_detector_fumaca', 'fam_inc_detector_temperatura', 'fam_inc_extintor_co2', 'fam_inc_extintor_pqs',
+    ];
+    const tipos: Record<string, string | null> = {
+      fam_inc_detector_fumaca: null, fam_inc_detector_temperatura: null,
+      fam_inc_extintor_co2: 'co2_6', fam_inc_extintor_pqs: 'pqs6',
+    };
+    const siglas = ['DF', 'DT', 'CO2', 'PQS'];
+    const p = criarProjeto(fams, fams.map((f, i) => ({ id: `c${i}`, familiaId: f, typeId: tipos[f] ?? null, x: 2 + i * 4, y: 2 })));
+    const conjunto = conjuntoPadraoDoPrograma();
+    const r = componentsPlanOps(p, 'lv_0', LIGHT, undefined, false, 'medium', false, { escala: 100, conjuntoSimbolos: conjunto });
+    const linhas = r.strokes.filter((s) => !s.closed && s.pts.length === 2);
+    for (let i = 0; i < fams.length; i++) {
+      const c = p.elements[`c${i}`] as Component;
+      const simb = simbolosDePlanta(p, c, LIGHT.ink, 'medium', LIGHT.bg, 100, conjunto);
+      const aneis = simb.fills.flatMap((f) => f.polygons.flat()).filter((ring) => ring.length >= 3);
+      const anel = aneis.sort((a, b) => b.length - a.length)[0]!;
+      const cx = (Math.min(...anel.map((q) => q.x)) + Math.max(...anel.map((q) => q.x))) / 2;
+      const cy = (Math.min(...anel.map((q) => q.y)) + Math.max(...anel.map((q) => q.y))) / 2;
+      const candidata = linhas
+        .map((s) => ({ s, d: Math.hypot(s.pts[1]!.x - cx, s.pts[1]!.y - cy) }))
+        .sort((a, b) => a.d - b.d)[0]!;
+      const fim = candidata.s.pts[1]!;
+      let menorDist = Infinity;
+      for (let k = 0; k < anel.length; k++) {
+        menorDist = Math.min(menorDist, distanciaAoSegmento(fim, anel[k]!, anel[(k + 1) % anel.length]!));
+      }
+      expect(menorDist, `${siglas[i]}: fim da linha na borda do símbolo`).toBeLessThan(1e-6);
+      const rotulo = simb.labels.find((l) => l.text === siglas[i])!;
+      const fnt = rotulo.papel!.fontMm!;
+      const w = (rotulo.text.length * fnt * 0.62 * 100) / 1000;
+      const h = (fnt * 1.2 * 100) / 1000;
+      const letras = { minX: rotulo.at.x - w / 2, minY: rotulo.at.y - h / 2, maxX: rotulo.at.x + w / 2, maxY: rotulo.at.y + h / 2 };
+      expect(segmentoCruza(l(candidata.s.pts[0]!), l(fim), letras), `${siglas[i]}: linha não atravessa as letras`).toBe(false);
+    }
+  });
+
+  it('anotação NI/P/H da luminária fica no lado do cômodo onde ela está, não do lado de fora', () => {
+    const p = createEmptyProject('anotacao-lado-comodo');
+    const f = structuredClone(familiaDaBiblioteca('fam_inc_bloco_emergencia')!);
+    p.componentFamilies = { [f.id]: f };
+    const anel = [{ x: 0, y: 0 }, { x: 6, y: 0 }, { x: 6, y: 4 }, { x: 0, y: 4 }];
+    anel.forEach((a, i) => {
+      const b = anel[(i + 1) % anel.length]!;
+      p.elements[`w${i}`] = { ...makeWall({ id: `w${i}`, typeId: 'wt_alv14', levelId: 'lv_0', a, b, locationLine: 'finishInterior' }), order: i + 1 } as never;
+    });
+    p.elements.sala = { ...makeRoom({ id: 'sala', levelId: 'lv_0', name: 'Sala', number: '1', point: { x: 3, y: 2 } }), order: 50 };
+    p.elements.bloco = {
+      id: 'bloco', kind: 'component', familyId: f.id, typeId: null, levelId: 'lv_0', order: 10,
+      x: 5.2, y: 2, z: 0, rotation: -Math.PI / 2, mirrored: false, mark: 'bloco',
+    };
+    const polys = resolveRooms(p, 'lv_0').flatMap((r) => (r.polygon ? [r.polygon] : []));
+    expect(polys.length).toBeGreaterThan(0);
+    const r = componentsPlanOps(p, 'lv_0', LIGHT, undefined, false, 'medium', false, {
+      escala: 50,
+      conjuntoSimbolos: conjuntoPadraoDoPrograma(),
+    });
+    const anot = r.labels.find((l) => l.text.startsWith('NI:'))!;
+    expect(anot).toBeDefined();
+    const fnt = anot.papel!.fontMm!;
+    const w = (anot.text.length * fnt * 0.62 * 50) / 1000;
+    const h = (fnt * 1.2 * 50) / 1000;
+    const cantos = [
+      { x: anot.at.x, y: anot.at.y }, { x: anot.at.x + w, y: anot.at.y },
+      { x: anot.at.x + w, y: anot.at.y + h }, { x: anot.at.x, y: anot.at.y + h },
+    ];
+    expect(cantos.every((q) => polys.some((poly) => pointInPolygon(q, poly))), 'anotação dentro do cômodo').toBe(true);
+  });
+
+  it('balão posicionado à mão não se move, mesmo com parede, placa e nome por perto', () => {
+    const p = criarProjeto(['fam_inc_bloco_emergencia'], [
+      { id: 'bloco', familiaId: 'fam_inc_bloco_emergencia', typeId: null, x: 3, y: 4, extra: { chamadaPlaca: { x: 5.25, y: 4.75 } } },
+    ]);
+    p.elements.sala = { ...makeRoom({ id: 'sala', levelId: 'lv_0', name: 'Sala', number: '1', point: { x: 5, y: 4 } }), order: 50 };
+    const r = componentsPlanOps(p, 'lv_0', LIGHT, undefined, false, 'medium', false, {
+      escala: 100,
+      conjuntoSimbolos: conjuntoPadraoDoPrograma(),
+      segmentosArquitetura: [{ a: { x: 5.7, y: 4.1 }, b: { x: 5.7, y: 4.7 } }],
+    }, [{ minX: 4.5, minY: 4.3, maxX: 6.5, maxY: 5.2 }]);
+    const numero = r.labels.find((l) => l.text === '1')!;
+    expect(numero).toBeDefined();
+    expect(numero.at).toEqual({ x: 5.25, y: 4.75 });
+    const anot = r.labels.find((l) => l.text.startsWith('NI:'))!;
+    expect(anot).toBeDefined();
+    expect(anot.at).toEqual({ x: 5.65, y: 4.35 });
+    const bloco = p.elements.bloco as Component;
+    expect(bloco.x).toBe(3);
+    expect(bloco.y).toBe(4);
+    expect(bloco.chamadaPlaca).toEqual({ x: 5.25, y: 4.75 });
+  });
+});
+
+function l(p: { x: number; y: number }): { x: number; y: number } { return { x: p.x, y: p.y }; }
+function paredeBox(s: { a: { x: number; y: number }; b: { x: number; y: number } }) {
+  return { minX: Math.min(s.a.x, s.b.x), minY: Math.min(s.a.y, s.b.y), maxX: Math.max(s.a.x, s.b.x), maxY: Math.max(s.a.y, s.b.y) };
+}
+function segmentoCruza(a: { x: number; y: number }, b: { x: number; y: number }, box: { minX: number; minY: number; maxX: number; maxY: number }): boolean {
+  let t0 = 0; let t1 = 1;
+  const dx = b.x - a.x; const dy = b.y - a.y;
+  const recorta = (p: number, q: number): boolean => {
+    if (Math.abs(p) < 1e-15) return q >= -1e-12;
+    const r = q / p;
+    if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+    else { if (r < t0) return false; if (r < t1) t1 = r; }
+    return true;
+  };
+  return recorta(-dx, a.x - box.minX) && recorta(dx, box.maxX - a.x)
+    && recorta(-dy, a.y - box.minY) && recorta(dy, box.maxY - a.y)
+    && t0 <= t1 + 1e-12;
+}

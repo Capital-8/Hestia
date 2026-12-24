@@ -1,5 +1,6 @@
 /* eslint-disable max-lines -- chamadas numeradas do preventivo: posicionamento com índice espacial no mesmo módulo. */
 import { RAIO_CHAMADA_MM, ehFamiliaPreventivoComChamada, ehFamiliaPlacaDePlanta, type DesenhoChamadaPreventivo, type DesenhoPlacaPlanta, type Id, type Project } from '@hestia/model';
+import { pointInPolygon, type Polygon } from '@hestia/geom';
 import type { FillOp, LabelOp, PlanTheme, StrokeOp } from './types.ts';
 import { caixasSobrepostas, mmNoModelo, type CaixaRotulo } from './roofsRotulos.ts';
 import { PASSOS_ETIQUETA_MM } from './planEtiquetasMep.ts';
@@ -151,12 +152,134 @@ export interface PecasChamada {
   centroLabel: number;
   /** Raio do círculo da chamada, em mm de papel. */
   raioMm: number;
+  /** Centro do símbolo desenhado (m), quando conhecido: a linha termina na borda do símbolo, não no centro. */
+  centroSimbolo?: { x: number; y: number };
+  /** Contorno externo do símbolo desenhado (m), em anel fechado, para o recorte da linha de chamada. */
+  contornoSimbolo?: readonly { x: number; y: number }[];
+  /** Ponto do elemento no modelo (m): o lado preferencial é o do cômodo onde ele está. */
+  pontoElemento?: { x: number; y: number };
+  /** Caixa do próprio símbolo (m), quando a chamada sai dele (placa): não conta como placa atravessada. */
+  caixaSimbolo?: CaixaRotulo;
 }
 
 /** Caixa quadrada do balão no modelo, na escala da vista, para o afastamento dos símbolos. */
 export function caixaDoBalao(centro: { x: number; y: number }, escala: number, raioMm: number): CaixaRotulo {
   const r = (raioMm * escala) / 1000;
   return { minX: centro.x - r, minY: centro.y - r, maxX: centro.x + r, maxY: centro.y + r };
+}
+
+/** Recorte de um raio a partir da origem contra o anel do símbolo: distância até a borda, ou null se não cruzar. */
+function raioAteContorno(
+  origem: { x: number; y: number },
+  dir: { x: number; y: number },
+  contorno: readonly { x: number; y: number }[],
+): number | null {
+  let melhor: number | null = null;
+  for (let i = 0; i < contorno.length; i++) {
+    const a = contorno[i]!;
+    const b = contorno[(i + 1) % contorno.length]!;
+    const ex = b.x - a.x;
+    const ey = b.y - a.y;
+    const denom = dir.x * ey - dir.y * ex;
+    if (Math.abs(denom) < 1e-14) continue;
+    const ax = a.x - origem.x;
+    const ay = a.y - origem.y;
+    const t = (ax * ey - ay * ex) / denom;
+    const u = (ax * dir.y - ay * dir.x) / denom;
+    if (t > 1e-12 && u >= -1e-9 && u <= 1 + 1e-9 && (melhor === null || t < melhor)) melhor = t;
+  }
+  return melhor;
+}
+
+/** Ponto de encosto da linha de chamada: na borda do símbolo quando ela é conhecida; senão a âncora de sempre. */
+function destinoDaChamada(
+  pecas: Pick<PecasChamada, 'centroSimbolo' | 'contornoSimbolo'>,
+  centroBalao: { x: number; y: number },
+  ancoraOriginal: { x: number; y: number } | null,
+): { x: number; y: number } | null {
+  const cs = pecas.centroSimbolo;
+  const contorno = pecas.contornoSimbolo;
+  if (cs && contorno && contorno.length >= 3) {
+    const dx = centroBalao.x - cs.x;
+    const dy = centroBalao.y - cs.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 1e-12) {
+      const dir = { x: dx / dist, y: dy / dist };
+      const t = raioAteContorno(cs, dir, contorno);
+      if (t !== null) return { x: cs.x + dir.x * t, y: cs.y + dir.y * t };
+    }
+  }
+  return ancoraOriginal;
+}
+
+/** Recalcula a linha de chamada (da borda do círculo até a borda do símbolo) sem mover o balão. */
+function atualizarLinhaDaChamada(
+  strokes: StrokeOp[],
+  pecas: PecasChamada,
+  centroBalao: { x: number; y: number },
+  escala: number,
+): void {
+  if (!pecas.centroSimbolo || !pecas.contornoSimbolo) return;
+  for (const i of pecas.strokes) {
+    const s = strokes[i];
+    if (!s || s.closed || s.pts.length !== 2) continue;
+    const destino = destinoDaChamada(pecas, centroBalao, s.pts[1]!);
+    if (!destino) continue;
+    const dx = destino.x - centroBalao.x;
+    const dy = destino.y - centroBalao.y;
+    const dist = Math.hypot(dx, dy);
+    const r = (pecas.raioMm * escala) / 1000;
+    const inicio = dist > r ? { x: centroBalao.x + (dx / dist) * r, y: centroBalao.y + (dy / dist) * r } : centroBalao;
+    strokes[i] = { ...s, pts: [inicio, destino] };
+  }
+}
+
+/** Centro e contorno externo do símbolo acabado de desenhar, para a chamada terminar na borda dele. */
+export function contornoDoSimboloDasOps(
+  fills: readonly FillOp[],
+  strokes: readonly StrokeOp[],
+  inicioFills: number,
+  inicioStrokes: number,
+): { centro: { x: number; y: number }; contorno: readonly { x: number; y: number }[] } | undefined {
+  let melhor: readonly { x: number; y: number }[] | null = null;
+  let melhorArea = -1;
+  const considerar = (pts: readonly { x: number; y: number }[]): void => {
+    if (pts.length < 3) return;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const q of pts) {
+      if (q.x < minX) minX = q.x;
+      if (q.x > maxX) maxX = q.x;
+      if (q.y < minY) minY = q.y;
+      if (q.y > maxY) maxY = q.y;
+    }
+    const area = (maxX - minX) * (maxY - minY);
+    if (area > melhorArea) {
+      melhor = pts;
+      melhorArea = area;
+    }
+  };
+  for (let i = inicioFills; i < fills.length; i++) {
+    for (const poly of fills[i]!.polygons) for (const ring of poly) considerar(ring);
+  }
+  if (!melhor) {
+    for (let i = inicioStrokes; i < strokes.length; i++) {
+      const s = strokes[i]!;
+      if (s.closed) considerar(s.pts);
+    }
+  }
+  const contorno = melhor as readonly { x: number; y: number }[] | null;
+  if (!contorno) return undefined;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const q of contorno) {
+    if (q.x < minX) minX = q.x;
+    if (q.x > maxX) maxX = q.x;
+    if (q.y < minY) minY = q.y;
+    if (q.y > maxY) maxY = q.y;
+  }
+  return {
+    centro: { x: (minX + maxX) / 2, y: (minY + maxY) / 2 },
+    contorno: contorno.map((q) => ({ x: q.x, y: q.y })),
+  };
 }
 
 /**
@@ -192,7 +315,8 @@ export function deslocarPecasDaChamada(
     const s = strokes[i];
     if (!s) continue;
     if (!s.closed && s.pts.length === 2) {
-      const ancora = s.pts[1]!;
+      const ancora = destinoDaChamada(pecas, centroNovo, s.pts[1]!);
+      if (!ancora) continue;
       const dx = ancora.x - centroNovo.x;
       const dy = ancora.y - centroNovo.y;
       const dist = Math.hypot(dx, dy);
@@ -217,13 +341,22 @@ export interface ResultadoChamadaRender {
 }
 
 /** Peças da chamada da prevenção dentro das listas globais recém-montadas. */
-export function pecasDaChamadaPreventiva(ops: ResultadoChamadaRender, iFills: number, iStrokes: number, iLabels: number): PecasChamada {
+export function pecasDaChamadaPreventiva(
+  ops: ResultadoChamadaRender,
+  iFills: number,
+  iStrokes: number,
+  iLabels: number,
+  simbolo?: { centro: { x: number; y: number }; contorno: readonly { x: number; y: number }[] },
+  pontoElemento?: { x: number; y: number },
+): PecasChamada {
   return {
     fills: ops.fills.map((_, k) => iFills + k),
     strokes: ops.strokes.map((_, k) => iStrokes + k),
     labels: ops.labels.map((_, k) => iLabels + k),
     centroLabel: iLabels,
     raioMm: RAIO_CHAMADA_MM,
+    ...(simbolo ? { centroSimbolo: simbolo.centro, contornoSimbolo: simbolo.contorno } : {}),
+    ...(pontoElemento ? { pontoElemento } : {}),
   };
 }
 
@@ -276,6 +409,8 @@ export function pecasDaChamadaDaPlaca(
 export interface ColecaoBaloes {
   tem: boolean;
   caixas: CaixaRotulo[];
+  caixasPlacas: CaixaRotulo[];
+  caixasMoveis: CaixaRotulo[];
   pendentes: ChamadaPendente[];
 }
 
@@ -290,7 +425,7 @@ export function colecaoDeBaloes(p: Project, levelId: Id, hidden: ReadonlySet<str
     (e) => e.kind === 'component' && e.levelId === levelId && !hidden?.has(e.id)
       && (ehFamiliaPreventivoComChamada(e.familyId) || ehFamiliaPlacaDePlanta(p.componentFamilies?.[e.familyId])),
   );
-  return { tem, caixas: [], pendentes: [] };
+  return { tem, caixas: [], caixasPlacas: [], caixasMoveis: [], pendentes: [] };
 }
 
 export function registrarBalaoDePlaca(
@@ -301,16 +436,33 @@ export function registrarBalaoDePlaca(
   iStrokes: number,
   iLabels: number,
   fixa: boolean,
+  pontoElemento?: { x: number; y: number },
 ): void {
   if (!colecao.tem) return;
-  colecao.caixas.push(caixaDoSimboloDaPlaca(desenho));
+  const caixaSimbolo = caixaDoSimboloDaPlaca(desenho);
+  colecao.caixasPlacas.push(caixaSimbolo);
   if (simplificada) return;
   const pecas = pecasDaChamadaDaPlaca(desenho, iFills, iStrokes, iLabels);
-  if (pecas) colecao.pendentes.push({ pecas, fixa });
+  if (pecas) {
+    if (pontoElemento) pecas.pontoElemento = pontoElemento;
+    pecas.caixaSimbolo = caixaSimbolo;
+    colecao.pendentes.push({ pecas, fixa });
+  }
 }
 
-export function registrarBalaoPreventivo(colecao: ColecaoBaloes, ops: ResultadoChamadaRender, iFills: number, iStrokes: number, iLabels: number, fixa: boolean): void {
-  if (colecao.tem) colecao.pendentes.push({ pecas: pecasDaChamadaPreventiva(ops, iFills, iStrokes, iLabels), fixa });
+export function registrarBalaoPreventivo(
+  colecao: ColecaoBaloes,
+  ops: ResultadoChamadaRender,
+  iFills: number,
+  iStrokes: number,
+  iLabels: number,
+  fixa: boolean,
+  simbolo?: { centro: { x: number; y: number }; contorno: readonly { x: number; y: number }[] },
+  pontoElemento?: { x: number; y: number },
+): void {
+  if (colecao.tem) {
+    colecao.pendentes.push({ pecas: pecasDaChamadaPreventiva(ops, iFills, iStrokes, iLabels, simbolo, pontoElemento), fixa });
+  }
 }
 
 /**
@@ -392,7 +544,12 @@ class IndiceCaixas {
     return false;
   }
 
-  cruzaSegmento(a: { x: number; y: number }, b: { x: number; y: number }, ancora: { x: number; y: number } | null): boolean {
+  cruzaSegmento(
+    a: { x: number; y: number },
+    b: { x: number; y: number },
+    ancora: { x: number; y: number } | null,
+    exceto?: CaixaRotulo,
+  ): boolean {
     const c = ++this.consulta;
     const minX = Math.min(a.x, b.x);
     const maxX = Math.max(a.x, b.x);
@@ -402,6 +559,7 @@ class IndiceCaixas {
       if (this.marcas[id] === c) continue;
       this.marcas[id] = c;
       const box = this.caixas[id]!;
+      if (exceto && box === exceto) continue;
       if (ancora && caixaContem(box, ancora)) continue;
       estatisticasBaloes.comparacoes += 1;
       if (segmentoCruzaCaixa(a, b, box)) return true;
@@ -418,6 +576,7 @@ class IndiceCaixas {
           if (this.marcas[id] === c) continue;
           this.marcas[id] = c;
           const box = this.caixas[id]!;
+          if (exceto && box === exceto) continue;
           if (ancora && caixaContem(box, ancora)) continue;
           estatisticasBaloes.comparacoes += 1;
           if (segmentoCruzaCaixa(a, b, box)) return true;
@@ -530,6 +689,75 @@ function inflarCaixa(caixa: CaixaRotulo, mm: number): CaixaRotulo {
   return { minX: caixa.minX - mm, minY: caixa.minY - mm, maxX: caixa.maxX + mm, maxY: caixa.maxY + mm };
 }
 
+export interface OpcoesPosicaoBaloes {
+  /** Caixas de nomes de ambiente e outras anotações externas (m do modelo). */
+  caixasExternas?: readonly CaixaRotulo[];
+  /** Caixas das placas de sinalização: preferidas livres antes dos móveis. */
+  caixasPlacas?: readonly CaixaRotulo[];
+  /** Caixas dos móveis: última prioridade entre os obstáculos de posição. */
+  caixasMoveis?: readonly CaixaRotulo[];
+  /** Polígonos dos ambientes do nível, para preferir o lado do cômodo onde a peça está. */
+  ambientes?: readonly Polygon[];
+}
+
+function distanciaAoSegmento(p: { x: number; y: number }, a: { x: number; y: number }, b: { x: number; y: number }): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const l2 = dx * dx + dy * dy;
+  const t = l2 < 1e-12 ? 0 : Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
+  return Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
+}
+
+/** Ambiente que contém o ponto ou cuja face está mais perto dele (a parede onde a peça está montada). */
+function poligonoPreferido(poligonos: readonly Polygon[], at: { x: number; y: number }): Polygon | undefined {
+  if (poligonos.length === 0) return undefined;
+  let melhor: { poligono: Polygon; dist: number } | null = null;
+  for (const poligono of poligonos) {
+    if (pointInPolygon(at, poligono)) return poligono;
+    for (const ring of poligono) {
+      for (let i = 0; i < ring.length; i++) {
+        const dist = distanciaAoSegmento(at, ring[i]!, ring[(i + 1) % ring.length]!);
+        if (!melhor || dist < melhor.dist) melhor = { poligono, dist };
+      }
+    }
+  }
+  return melhor && melhor.dist <= 0.45 ? melhor.poligono : undefined;
+}
+
+function caixaDentroDePoligono(box: CaixaRotulo, poligono: Polygon): boolean {
+  const cx = (box.minX + box.maxX) / 2;
+  const cy = (box.minY + box.maxY) / 2;
+  const pts = [
+    { x: box.minX, y: box.minY }, { x: box.maxX, y: box.minY },
+    { x: box.maxX, y: box.maxY }, { x: box.minX, y: box.maxY },
+    { x: cx, y: cy }, { x: cx, y: box.minY }, { x: cx, y: box.maxY },
+    { x: box.minX, y: cy }, { x: box.maxX, y: cy },
+  ];
+  return pts.every((q) => pointInPolygon(q, poligono));
+}
+
+interface Pontuacao {
+  linhas: number;
+  textoLinha: number;
+  lado: number;
+  paredes: number;
+  placas: number;
+  moveis: number;
+  ambiente: number;
+}
+
+const melhorPontuacao = (a: Pontuacao, b: Pontuacao): boolean =>
+  a.linhas !== b.linhas ? a.linhas < b.linhas
+    : a.textoLinha !== b.textoLinha ? a.textoLinha < b.textoLinha
+      : a.lado !== b.lado ? a.lado < b.lado
+        : a.paredes !== b.paredes ? a.paredes < b.paredes
+          : a.placas !== b.placas ? a.placas < b.placas
+            : a.moveis !== b.moveis ? a.moveis < b.moveis
+              : a.ambiente < b.ambiente;
+
+const pontuacaoZero = (p: Pontuacao): boolean =>
+  p.linhas === 0 && p.textoLinha === 0 && p.lado === 0 && p.paredes === 0 && p.placas === 0 && p.moveis === 0 && p.ambiente === 0;
+
 export function posicionarBaloesDasChamadas(
   fills: FillOp[],
   strokes: StrokeOp[],
@@ -539,12 +767,18 @@ export function posicionarBaloesDasChamadas(
   escala: number,
   quadro?: { minX: number; minY: number; maxX: number; maxY: number },
   segmentosArquitetura?: ReadonlyArray<{ a: { x: number; y: number }; b: { x: number; y: number } }>,
+  opcoes: OpcoesPosicaoBaloes = {},
 ): void {
   if (pendentes.length === 0) return;
+  const caixasExternas = opcoes.caixasExternas ?? [];
+  const caixasPlacas = opcoes.caixasPlacas ?? [];
+  const caixasMoveis = opcoes.caixasMoveis ?? [];
+  const ambientes = opcoes.ambientes ?? [];
   const baloesAceitos: CaixaRotulo[] = [];
   const ladoCelula = Math.max((5 * escala) / 1000, 1e-9);
   const margemQuadro = (0.4 * escala) / 1000;
   const folgaBaloes = (FOLGA_ENTRE_BALOES_MM * escala) / 1000;
+  const toleranciaEmpilhado = Math.max(mmNoModelo(0.5, escala), 0.015);
   const dentroDoQuadro = (box: CaixaRotulo): boolean =>
     quadro === undefined
     || (box.minX >= quadro.minX + margemQuadro && box.maxX <= quadro.maxX - margemQuadro
@@ -562,9 +796,14 @@ export function posicionarBaloesDasChamadas(
   for (const o of caixasDosSimbolos) indiceSimbolos.adicionar(o);
   const indiceTextos = new IndiceCaixas(ladoCelula);
   for (const o of caixasDeTextosDosSimbolos) indiceTextos.adicionar(o);
+  for (const o of caixasExternas) indiceTextos.adicionar(o);
+  const indicePlacas = new IndiceCaixas(ladoCelula);
+  for (const o of caixasPlacas) indicePlacas.adicionar(o);
+  const indiceMoveis = new IndiceCaixas(ladoCelula);
+  for (const o of caixasMoveis) indiceMoveis.adicionar(o);
   const indiceBaloes = new IndiceCaixas(ladoCelula);
-  const livre = (caixa: CaixaRotulo): boolean =>
-    !indiceSimbolos.colide(caixa) && !indiceTextos.colide(caixa) && !indiceBaloes.colide(inflarCaixa(caixa, folgaBaloes));
+  const indiceArquitetura = new IndiceSegmentos(ladoCelula);
+  if (segmentosArquitetura) for (const s of segmentosArquitetura) indiceArquitetura.adicionar(s.a, s.b);
   const deslocarCaixa = (caixa: CaixaRotulo, dxMm: number, dyMm: number): CaixaRotulo => {
     const ex = (dxMm * escala) / 1000;
     const ey = -(dyMm * escala) / 1000;
@@ -577,8 +816,9 @@ export function posicionarBaloesDasChamadas(
     }
     return null;
   };
-  /** Linha de chamada candidata: da borda do balão no centro candidato até a âncora original. */
-  const segmentoDoBalao = (centro: { x: number; y: number }, ancora: { x: number; y: number } | null, raioMm: number): [{ x: number; y: number }, { x: number; y: number }] | null => {
+  /** Linha de chamada candidata: da borda do balão no centro candidato até a borda do símbolo (ou a âncora de sempre). */
+  const segmentoDoBalao = (centro: { x: number; y: number }, pecas: PecasChamada, raioMm: number): [{ x: number; y: number }, { x: number; y: number }] | null => {
+    const ancora = destinoDaChamada(pecas, centro, aindaDe(pecas));
     if (!ancora) return null;
     const r = (raioMm * escala) / 1000;
     const dx = ancora.x - centro.x;
@@ -588,27 +828,75 @@ export function posicionarBaloesDasChamadas(
     return [inicio, ancora];
   };
   const indiceLinhas = new IndiceSegmentos(ladoCelula);
-  const linhaLivre = (centro: { x: number; y: number }, ancora: { x: number; y: number } | null, raioMm: number): boolean => {
-    const seg = segmentoDoBalao(centro, ancora, raioMm);
-    if (!seg) return true;
-    // O texto do próprio símbolo da chamada não conta como cruzamento (a linha termina nele).
-    return !indiceTextos.cruzaSegmento(seg[0], seg[1], ancora) && !indiceLinhas.cruzaOutroSegmento(seg[0], seg[1]);
+  const dirsColocados = new Map<number, { x: number; y: number }>();
+  let empilhados: number[][] = [];
+  const pontuar = (
+    c: { x: number; y: number },
+    caixa: CaixaRotulo,
+    pecas: PecasChamada,
+    ancoraReferencia: { x: number; y: number } | null,
+    ambientePreferido: Polygon | undefined,
+    indicePend: number,
+  ): Pontuacao => {
+    const seg = segmentoDoBalao(c, pecas, pecas.raioMm);
+    const ancoraLinha = pecas.centroSimbolo ?? ancoraReferencia;
+    let linhas = 0;
+    let textoLinha = 0;
+    let placas = caixasPlacas.length > 0 && indicePlacas.colide(caixa) ? 1 : 0;
+    if (seg) {
+      if (indiceLinhas.cruzaOutroSegmento(seg[0], seg[1])) linhas += 1;
+      if (indiceTextos.cruzaSegmento(seg[0], seg[1], ancoraLinha)) textoLinha += 1;
+      if (caixasPlacas.length > 0 && indicePlacas.cruzaSegmento(seg[0], seg[1], null, pecas.caixaSimbolo)) placas += 1;
+    }
+    let lado = 0;
+    if (ancoraReferencia) {
+      const dx = c.x - ancoraReferencia.x;
+      const dy = c.y - ancoraReferencia.y;
+      for (const j of empilhados[indicePend] ?? []) {
+        const outro = dirsColocados.get(j);
+        if (!outro) continue;
+        if (dx * outro.x + dy * outro.y > -1e-9) lado += 1;
+      }
+    }
+    const paredes = segmentosArquitetura !== undefined && indiceArquitetura.cruzaCaixa(caixa) ? 1 : 0;
+    const moveis = caixasMoveis.length > 0 && indiceMoveis.colide(caixa) ? 1 : 0;
+    const ambiente = ambientePreferido !== undefined && !caixaDentroDePoligono(caixa, ambientePreferido) ? 1 : 0;
+    return { linhas, textoLinha, lado, paredes, placas, moveis, ambiente };
   };
+  const centroDoBalao = (pecas: PecasChamada): { x: number; y: number } | null => labels[pecas.centroLabel]?.at ?? null;
+  const ancoraDaChamada = (pecas: PecasChamada): { x: number; y: number } | null => pecas.centroSimbolo ?? aindaDe(pecas);
+  // Agrupa os pendentes com a mesma âncora (peças empilhadas) uma única vez; a checagem de lado oposto só olha o grupo.
+  const ancorasDosPendentes = pendentes.map((pend) => ancoraDaChamada(pend.pecas));
+  empilhados = pendentes.map((_, i) => {
+    const ai = ancorasDosPendentes[i];
+    if (!ai) return [];
+    const out: number[] = [];
+    for (let j = 0; j < i; j++) {
+      const aj = ancorasDosPendentes[j];
+      if (aj && Math.hypot(ai.x - aj.x, ai.y - aj.y) <= toleranciaEmpilhado) out.push(j);
+    }
+    return out;
+  });
   // Balões posicionados à mão ficam onde estão; registra as caixas e as linhas deles antes de desviar os automáticos.
-  for (const pend of pendentes) {
+  for (let indicePend = 0; indicePend < pendentes.length; indicePend++) {
+    const pend = pendentes[indicePend]!;
     if (!pend.fixa) continue;
-    const centro = labels[pend.pecas.centroLabel]?.at;
+    const centro = centroDoBalao(pend.pecas);
     if (!centro) continue;
+    atualizarLinhaDaChamada(strokes, pend.pecas, centro, escala);
     const base = caixaDoBalao(centro, escala, pend.pecas.raioMm);
     baloesAceitos.push(base);
     indiceBaloes.adicionar(base);
-    const seg = segmentoDoBalao(centro, aindaDe(pend.pecas), pend.pecas.raioMm);
+    const ancora = ancoraDaChamada(pend.pecas);
+    if (ancora) dirsColocados.set(indicePend, { x: centro.x - ancora.x, y: centro.y - ancora.y });
+    const seg = segmentoDoBalao(centro, pend.pecas, pend.pecas.raioMm);
     if (seg) indiceLinhas.adicionar(seg[0], seg[1]);
   }
   const deslocarParaCentro = (pecas: PecasChamada, base: CaixaRotulo, centroBase: { x: number; y: number }, centroNovo: { x: number; y: number }): CaixaRotulo => {
     const dxMm = ((centroNovo.x - centroBase.x) * 1000) / escala;
     const dyMm = -((centroNovo.y - centroBase.y) * 1000) / escala;
     deslocarPecasDaChamada(fills, strokes, labels, pecas, dxMm, dyMm, escala);
+    atualizarLinhaDaChamada(strokes, pecas, centroNovo, escala);
     return deslocarCaixa(base, dxMm, dyMm);
   };
   /** Posição que traz a caixa inteira para dentro do quadro (menor deslocamento), se o quadro existe. */
@@ -622,60 +910,69 @@ export function posicionarBaloesDasChamadas(
     else if (base.maxY > quadro.maxY - margemQuadro) dy = quadro.maxY - margemQuadro - base.maxY;
     return { x: centroBase.x + dx, y: centroBase.y + dy };
   };
-  for (const pend of pendentes) {
+  for (let indicePend = 0; indicePend < pendentes.length; indicePend++) {
+    const pend = pendentes[indicePend]!;
     if (pend.fixa) continue;
-    const centro = labels[pend.pecas.centroLabel]?.at;
+    const centro = centroDoBalao(pend.pecas);
     if (!centro) continue;
-    const ancora = aindaDe(pend.pecas);
+    const ancora = ancoraDaChamada(pend.pecas);
+    const pontoAmbiente = pend.pecas.pontoElemento ?? pend.pecas.centroSimbolo;
+    const ambientePreferido = pontoAmbiente ? poligonoPreferido(ambientes, pontoAmbiente) : undefined;
     const base = caixaDoBalao(centro, escala, pend.pecas.raioMm);
-    const cabe = (caixa: CaixaRotulo, c: { x: number; y: number }): boolean =>
-      dentroDoQuadro(caixa) && livre(caixa) && linhaLivre(c, ancora, pend.pecas.raioMm);
-    if (cabe(base, centro)) {
-      baloesAceitos.push(base);
-      indiceBaloes.adicionar(base);
-      const seg = segmentoDoBalao(centro, ancora, pend.pecas.raioMm);
-      if (seg) indiceLinhas.adicionar(seg[0], seg[1]);
-      continue;
-    }
-    // Tenta os outros lados em torno da âncora (mesma distância) antes de deslocar o balão em passos.
-    const candidatos: Array<{ c: { x: number; y: number }; caixa: CaixaRotulo }> = [];
-    const vistos = new Set<string>();
-    const acrescentar = (c: { x: number; y: number }): void => {
-      const k = `${c.x.toFixed(9)},${c.y.toFixed(9)}`;
-      if (vistos.has(k)) return;
-      vistos.add(k);
-      candidatos.push({ c, caixa: caixaDoBalao(c, escala, pend.pecas.raioMm) });
-    };
-    if (ancora) {
-      const vx = centro.x - ancora.x;
-      const vy = centro.y - ancora.y;
-      const lados: Array<[number, number]> = [
-        [-vx, vy], [-vx, -vy], [vx, -vy],
-        [-vy, vx], [vy, -vx], [vy, vx], [-vy, -vx],
-      ];
-      for (const [ux, uy] of lados) acrescentar({ x: ancora.x + ux, y: ancora.y + uy });
-    }
-    for (const [dx, dy] of PASSOS_BUSCA_MM) {
-      acrescentar({ x: centro.x + (dx * escala) / 1000, y: centro.y - (dy * escala) / 1000 });
-    }
-    acrescentar(centroDentroDoQuadro(base, centro));
+    const valido = (caixa: CaixaRotulo): boolean =>
+      dentroDoQuadro(caixa)
+      && !indiceBaloes.colide(inflarCaixa(caixa, folgaBaloes))
+      && !indiceSimbolos.colide(caixa)
+      && !indiceTextos.colide(caixa);
     let escolhido: { c: { x: number; y: number }; caixa: CaixaRotulo } | null = null;
-    let reserva: { c: { x: number; y: number }; caixa: CaixaRotulo } | null = null;
-    for (const cand of candidatos) {
-      if (!dentroDoQuadro(cand.caixa)) continue;
-      if (!livre(cand.caixa)) continue;
-      if (linhaLivre(cand.c, ancora, pend.pecas.raioMm)) {
-        escolhido = cand;
-        break;
+    let melhor: Pontuacao | null = null;
+    const avaliar = (c: { x: number; y: number }, caixa: CaixaRotulo): void => {
+      if (!valido(caixa)) return;
+      const p = pontuar(c, caixa, pend.pecas, ancora, ambientePreferido, indicePend);
+      if (melhor === null || melhorPontuacao(p, melhor)) {
+        escolhido = { c, caixa };
+        melhor = p;
       }
-      if (reserva === null) reserva = cand;
+    };
+    avaliar(centro, base);
+    if (!escolhido || !melhor || !pontuacaoZero(melhor)) {
+      // Tenta os outros lados em torno da âncora (mesma distância) antes de deslocar o balão em passos.
+      const candidatos: Array<{ c: { x: number; y: number }; caixa: CaixaRotulo }> = [];
+      const vistos = new Set<string>();
+      const acrescentar = (c: { x: number; y: number }): void => {
+        const k = `${c.x.toFixed(9)},${c.y.toFixed(9)}`;
+        if (vistos.has(k)) return;
+        vistos.add(k);
+        candidatos.push({ c, caixa: caixaDoBalao(c, escala, pend.pecas.raioMm) });
+      };
+      if (ancora) {
+        const vx = centro.x - ancora.x;
+        const vy = centro.y - ancora.y;
+        const lados: Array<[number, number]> = [
+          [-vx, vy], [-vx, -vy], [vx, -vy],
+          [-vy, vx], [vy, -vx], [vy, vx], [-vy, -vx],
+        ];
+        for (const [ux, uy] of lados) acrescentar({ x: ancora.x + ux, y: ancora.y + uy });
+      }
+      for (const [dx, dy] of PASSOS_BUSCA_MM) {
+        acrescentar({ x: centro.x + (dx * escala) / 1000, y: centro.y - (dy * escala) / 1000 });
+      }
+      acrescentar(centroDentroDoQuadro(base, centro));
+      for (const cand of candidatos) {
+        avaliar(cand.c, cand.caixa);
+        if (melhor && pontuacaoZero(melhor)) break;
+      }
     }
-    if (escolhido === null) escolhido = reserva ?? { c: centroDentroDoQuadro(base, centro), caixa: caixaDoBalao(centroDentroDoQuadro(base, centro), escala, pend.pecas.raioMm) };
+    if (escolhido === null) {
+      const c = centroDentroDoQuadro(base, centro);
+      escolhido = { c, caixa: caixaDoBalao(c, escala, pend.pecas.raioMm) };
+    }
     const centroNovo = escolhido.c;
     const caixaFinal = deslocarParaCentro(pend.pecas, base, centro, centroNovo);
     baloesAceitos.push(caixaFinal);
     indiceBaloes.adicionar(caixaFinal);
-    const segFinal = segmentoDoBalao(centroNovo, ancora, pend.pecas.raioMm);
+    if (ancora) dirsColocados.set(indicePend, { x: centroNovo.x - ancora.x, y: centroNovo.y - ancora.y });
+    const segFinal = segmentoDoBalao(centroNovo, pend.pecas, pend.pecas.raioMm);
     if (segFinal) indiceLinhas.adicionar(segFinal[0], segFinal[1]);
   }
   // Anotação (NI/P/H ou da placa iluminada): depois dos balões, procura área livre dentro do quadro, sem cruzar símbolo,
@@ -690,9 +987,10 @@ export function posicionarBaloesDasChamadas(
   const indiceObstaculos = new IndiceCaixas(ladoCelula);
   for (const o of caixasDosSimbolos) indiceObstaculos.adicionar(o);
   for (const o of caixasDeTextosDosSimbolos) indiceObstaculos.adicionar(o);
+  for (const o of caixasExternas) indiceObstaculos.adicionar(o);
+  for (const o of caixasPlacas) indiceObstaculos.adicionar(o);
+  for (const o of caixasMoveis) indiceObstaculos.adicionar(o);
   for (const o of baloesAceitos) indiceObstaculos.adicionar(o);
-  const indiceArquitetura = new IndiceSegmentos(ladoCelula);
-  if (segmentosArquitetura) for (const s of segmentosArquitetura) indiceArquitetura.adicionar(s.a, s.b);
   const indiceAnotacoes = new IndiceCaixas(ladoCelula);
   const indiceSegmentos = new IndiceSegmentos(ladoCelula);
   for (const [a, b] of segmentosDeChamada) indiceSegmentos.adicionar(a, b);
@@ -703,15 +1001,25 @@ export function posicionarBaloesDasChamadas(
     && !indiceSegmentos.cruzaCaixa(box)
     && (segmentosArquitetura === undefined || !indiceArquitetura.cruzaCaixa(box));
   for (const pend of pendentes) {
+    const pontoAmbiente = pend.pecas.pontoElemento ?? pend.pecas.centroSimbolo ?? null;
+    const ambientePreferido = pontoAmbiente ? poligonoPreferido(ambientes, pontoAmbiente) : undefined;
     for (const idx of pend.pecas.labels) {
       if (idx === pend.pecas.centroLabel) continue;
       const original = labels[idx];
       if (!original) continue;
       const base = caixaDoTexto(original);
       if (!base) continue;
+      if (pend.fixa) {
+        indiceAnotacoes.adicionar(base);
+        continue;
+      }
+      const baseLivre = livreParaAnotacao(base);
+      const baseNoAmbiente = ambientePreferido === undefined || caixaDentroDePoligono(base, ambientePreferido);
       let escolhida = base;
       let escolhido = original;
-      if (!livreParaAnotacao(base)) {
+      if (!baseLivre || !baseNoAmbiente) {
+        let alternativa: { label: LabelOp; caixa: CaixaRotulo } | null = baseLivre ? { label: original, caixa: base } : null;
+        let achado: { label: LabelOp; caixa: CaixaRotulo } | null = null;
         for (const [dx, dy] of PASSOS_BUSCA_MM) {
           const at = {
             x: original.at.x + (dx * escala) / 1000,
@@ -719,11 +1027,19 @@ export function posicionarBaloesDasChamadas(
           };
           const candidato: LabelOp = { ...original, at };
           const caixa = caixaDoTexto(candidato);
-          if (caixa && livreParaAnotacao(caixa)) {
-            escolhido = candidato;
-            escolhida = caixa;
+          if (!caixa || !livreParaAnotacao(caixa)) continue;
+          if (ambientePreferido === undefined || caixaDentroDePoligono(caixa, ambientePreferido)) {
+            achado = { label: candidato, caixa };
             break;
           }
+          if (!alternativa) alternativa = { label: candidato, caixa };
+        }
+        if (achado) {
+          escolhido = achado.label;
+          escolhida = achado.caixa;
+        } else if (alternativa && (alternativa.label !== original || !baseLivre)) {
+          escolhido = alternativa.label;
+          escolhida = alternativa.caixa;
         }
       }
       if (escolhido !== original) labels[idx] = escolhido;
