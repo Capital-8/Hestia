@@ -3,10 +3,11 @@
  * viga ou nada), transversais por dentro delas, malha do patamar pelo contorno real e armadura superior opcional nos
  * apoios. Sem cálculo estrutural nem verificação.
  */
+import { armarNegativa, negativaDaEscada } from './escadaNegativa.ts';
 import { apoiarTransversais, type BarraNaFila } from './escadaApoioTransversal.ts';
 import type { Vec2 } from '@hestia/geom';
 import { comprimentoRetoGanchoM, type ArmaduraDef } from './armadura.ts';
-import { linhasDaPonta, pontaDaBarra, subidaNaViga, type DadosBarra, type PontoUZ } from './escadaBarras.ts';
+import { pontaDaBarra, subidaNaViga, type DadosBarra, type PontoUZ } from './escadaBarras.ts';
 import { alcanceComCobrimento, encontroDoLance, intervalosNoAnel, vigaNoCanto, vizinhosDaEscada, type Encontro } from './escadaEncontros.ts';
 import { contornoDoPatamar, espessuraPatamar, lancesDaEscada, linhaDosDegraus, rampaDoFundo, type LanceEscada } from './escadaGeometria.ts';
 import { stairBaseZ, stairTopZ } from './queries.ts';
@@ -21,7 +22,7 @@ export type EmitirBarraEscada = (
   papel: ArmaduraDef['papel'],
   face: Face,
   pontos: P3[],
-  opts: { espacamentoM?: number; lanceIndice?: number },
+  opts: { espacamentoM?: number; lanceIndice?: number; negativaApoio?: 'saida' | 'chegada' },
 ) => boolean;
 
 /** Comprimento padrão (m) da ancoragem quando o usuário não informou o "prolongamento no apoio". */
@@ -58,22 +59,6 @@ function comPernas(r: ArmaduraDef, a: P3, b: P3, dir: P3, cabe: number): P3[] {
   const gi = pernaDaTransversal(r, 'inicio', cabe);
   const gf = pernaDaTransversal(r, 'fim', cabe);
   return [...(gi > 1e-3 ? [ponta(a, gi)] : []), a, b, ...(gf > 1e-3 ? [ponta(b, gf)] : [])];
-}
-
-/** Corta a polilinha (u, z) no comprimento pedido. */
-function cortar(pts: readonly PontoUZ[], comp: number): PontoUZ[] {
-  const out = [pts[0]!];
-  let resta = comp;
-  for (let i = 1; i < pts.length && resta > 1e-9; i++) {
-    const a = pts[i - 1]!;
-    const b = pts[i]!;
-    const len = Math.hypot(b.u - a.u, b.z - a.z);
-    if (len <= 1e-9) continue;
-    const t = Math.min(1, resta / len);
-    out.push({ u: a.u + (b.u - a.u) * t, z: a.z + (b.z - a.z) * t });
-    resta -= len;
-  }
-  return out;
 }
 
 export function gerarArmaduraDaEscada(
@@ -113,11 +98,28 @@ export function gerarArmaduraDaEscada(
   for (let ci = 0; ci < stair.components.length; ci++) {
     const l = lances.find((x) => x.ci === ci);
     noPatamar = !l;
-    if (l) armarLance(stair, tipo, l, pontas.get(ci)!, regras, cobrimento, ancoragem, espMin, emitir);
+    if (l) armarLance(l, pontas.get(ci)!, regras, cobrimento, ancoragem, espMin, emitir);
     else if (stair.components[ci]!.kind === 'landing') armarPatamar(stair, tipo, ci, lances, z0, z1, regras, cobrimento, espMin, emitir);
   }
   apoiarTransversais(fila);
   for (const b of fila) if (!entregar(...b.args)) return;
+  // Depois de todas as outras: a numeração das barras de sempre não muda quando a opção é ligada.
+  // Perna vertical que as barras de baixo já têm na ponta: é o ponto de partida da perna da de cima.
+  const pernaDeBaixo = (l: LanceEscada, lado: 'ini' | 'fim'): number | null => {
+    let maior = 0;
+    for (const b of fila) {
+      const [, , , pts, opts] = b.args;
+      if (opts.lanceIndice !== l.indice) continue;
+      for (let i = 1; i < pts.length; i++) {
+        const [a, c] = [pts[i - 1]!, pts[i]!];
+        const s = (c[0] - l.origem.x) * l.eixo.x + (c[1] - l.origem.y) * l.eixo.y;
+        const nessaPonta = lado === 'ini' ? s < 0.05 : s > l.L - 0.05;
+        if (nessaPonta && Math.hypot(c[0] - a[0], c[1] - a[1]) < 1e-3) maior = Math.max(maior, Math.abs(c[2] - a[2]));
+      }
+    }
+    return maior > 0.1 ? maior : null;
+  };
+  armarNegativa(stair, negativaDaEscada(stair, tipo), lances, pontas, cobrimento, comprimentoDoGancho, entregar, pernaDeBaixo);
 }
 
 /** Ponto 3D de uma barra do lance: `u` medido para fora da ponta, na posição lateral `f`. */
@@ -127,8 +129,6 @@ const noEspaco = (l: LanceEscada, lado: 'ini' | 'fim', f: number, p: PontoUZ): P
 };
 
 function armarLance(
-  stair: Stair,
-  tipo: StairType,
   l: LanceEscada,
   pontas: { ini: Encontro; fim: Encontro },
   regras: readonly ArmaduraDef[],
@@ -137,7 +137,6 @@ function armarLance(
   espMin: number,
   emitir: EmitirBarraEscada,
 ): boolean {
-  if (!apoioSuperior(stair, tipo, l, pontas, cobrimento, emitir)) return false;
   for (const regra of regras) {
     const espM = regra.espacamentoCm ? regra.espacamentoCm / 100 : 0.15;
     const d = regra.bitolaMm / 1000;
@@ -221,47 +220,6 @@ function cotaDaTransversal(l: LanceEscada, pontas: { ini: Encontro; fim: Encontr
   const naViga = pontas.ini.tipo === 'viga' || (pontas.ini.tipo === 'laje' && !!vigaNoCanto(pontas.ini.naLinha(0.5)));
   if (Number.isFinite(pontas.ini.zFundo) && !naViga) z = Math.max(z, pontas.ini.zFundo + off);
   return z;
-}
-
-/** Armadura superior opcional nos apoios (bitola, espaçamento e comprimento do usuário). */
-function apoioSuperior(
-  stair: Stair,
-  tipo: StairType,
-  l: LanceEscada,
-  pontas: { ini: Encontro; fim: Encontro },
-  cobrimento: (r: ArmaduraDef) => number,
-  emitir: EmitirBarraEscada,
-): boolean {
-  const cfg = stair.armaduraApoioSuperior ?? tipo.armaduraApoioSuperior;
-  if (!cfg || !(cfg.bitolaMm > 0) || !(cfg.espacamentoCm > 0) || !(cfg.comprimentoM > 0)) return true;
-  const regra: ArmaduraDef = { papel: 'longitudinal', direcao: 'x', face: 'superior', bitolaMm: cfg.bitolaMm, espacamentoCm: cfg.espacamentoCm };
-  const cov = cobrimento(regra) + regra.bitolaMm / 2000;
-  const util = l.largura - 2 * cov;
-  if (!(util > 0.02)) return true;
-  const n = Math.max(2, Math.ceil(util / (cfg.espacamentoCm / 100)) + 1);
-  const opts = { espacamentoM: cfg.espacamentoCm / 100, lanceIndice: l.indice };
-  for (const e of [pontas.ini, pontas.fim]) {
-    for (let i = 0; i < n; i++) {
-      const f = cov / l.largura + ((util / l.largura) * i) / (n - 1);
-      const viga = e.naLinha(f).longe;
-      if (!viga) continue;
-      const lin = linhasDaPonta(l, e, { face: 'superior', cov, ancoragem: 0, gancho: 0 });
-      const far = viga.u1 - cov;
-      const caminho = (z: number, u: number, linha: (u: number) => number): PontoUZ[] => [
-        { u: far, z },
-        ...(u < far ? [{ u, z }] : [{ u: far, z: linha(far) }]),
-        { u: Math.min(u, far) - 50, z: linha(Math.min(u, far) - 50) },
-      ];
-      const barras = lin.reentrante
-        ? [caminho(lin.zOposta, lin.uPropria(lin.zOposta), lin.propria), caminho(lin.zPropria, lin.uOposta(lin.zPropria), lin.oposta)]
-        : [caminho(lin.zPropria, lin.uPropria(lin.zPropria), lin.propria)];
-      for (const b of barras) {
-        const pts = cortar(b, cfg.comprimentoM).map((p) => noEspaco(l, e.lado, f, p));
-        if (!emitir(regra, 'longitudinal', 'superior', pts, opts)) return false;
-      }
-    }
-  }
-  return true;
 }
 
 /**

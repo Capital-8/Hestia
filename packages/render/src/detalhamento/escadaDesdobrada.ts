@@ -179,7 +179,7 @@ export function desenharDesdobradas(p: Pincel, itens: readonly BarraDesdobrada[]
   for (const item of [...itens].sort((a, b) => media(b) - media(a))) {
     const dy = descida(item.caminho, tudo, p.m(RESPIRO_MM));
     const pts = item.caminho.map((q) => ({ x: q.x, y: q.y + dy }));
-    p.linha('barra-desdobrada', pts);
+    p.linha('barra-desdobrada', pts, item.barra.negativaApoio ? { cor: p.paleta.negativa } : {});
     const segs = segmentosDe(pts);
     const cms = comprimentos(item, lang);
     const tamanhos = segs.map(([a, b]) => Math.hypot(b.x - a.x, b.y - a.y));
@@ -199,18 +199,18 @@ export function desenharDesdobradas(p: Pincel, itens: readonly BarraDesdobrada[]
 }
 
 /** Linha de cota de `a` a `b` (paralela ao trecho onde as transversais se distribuem) com "n Nx c/e". */
-export function cotaDistribuicao(p: Pincel, a: Vec2, b: Vec2, texto: string): Segmento[] {
+export function cotaDistribuicao(p: Pincel, a: Vec2, b: Vec2, texto: string, maisMm = 0): Segmento[] {
   const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
   const n = { x: -(b.y - a.y) / len, y: (b.x - a.x) / len };
   const abaixo = n.y > 0 ? { x: -n.x, y: -n.y } : n;
   const em = (q: Vec2, mm: number): Vec2 => ({ x: q.x + abaixo.x * p.m(mm), y: q.y + abaixo.y * p.m(mm) });
   // Abaixo da cota de espessura, que fica encostada na laje.
-  const linha = [em(a, 16), em(b, 16)] as const;
+  const linha = [em(a, 16 + maisMm), em(b, 16 + maisMm)] as const;
   p.seg('cota', linha[0], linha[1]);
-  for (const q of [a, b]) p.seg('cota', em(q, 2.5), em(q, 17.5));
+  for (const q of [a, b]) p.seg('cota', em(q, 2.5 + maisMm), em(q, 17.5 + maisMm));
   for (const q of linha) p.tique(q);
   textoNoTrecho(p, linha[0], linha[1], texto, -1, E.texto.corpoMm);
-  return [[em(a, 21), em(b, 21)]];
+  return [[em(a, 21 + maisMm), em(b, 21 + maisMm)]];
 }
 
 /** Transversal desdobrada (forma real, pernas para cima) centrada em `x`, abaixo de `yTopo`. */
@@ -226,7 +226,7 @@ export function desenharTransversalDesdobrada(p: Pincel, posicao: PosicaoBarra, 
   const y = yTopo - p.m(6) - Math.max(antes, depois);
   const x0 = x - largura / 2;
   const x1 = x + largura / 2;
-  p.linha('barra-desdobrada', [...(antes ? [{ x: x0, y: y + antes }] : []), { x: x0, y }, { x: x1, y }, ...(depois ? [{ x: x1, y: y + depois }] : [])]);
+  p.linha('barra-desdobrada', [...(antes ? [{ x: x0, y: y + antes }] : []), { x: x0, y }, { x: x1, y }, ...(depois ? [{ x: x1, y: y + depois }] : [])], barra.negativaApoio ? { cor: p.paleta.negativa } : {});
   textoNoTrecho(p, { x: x0, y }, { x: x1, y }, escrito(meio), 1, E.texto.notaMm);
   if (antes) p.texto({ x: x0 - p.m(larguraTextoMm(escrito(0), E.texto.notaMm) + 1.5), y: y + p.m(0.5) }, escrito(0), { fontMm: E.texto.notaMm });
   if (depois) p.texto({ x: x1 + p.m(1.5), y: y + p.m(0.5) }, escrito(cms.length - 1), { fontMm: E.texto.notaMm });

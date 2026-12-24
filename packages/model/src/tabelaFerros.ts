@@ -623,7 +623,7 @@ const CHAVES_DE_BARRA = new WeakMap<object, string>();
 
 /** Chave estável de identidade da barra (bitola, aço, forma/dobras, comprimento desenvolvido). */
 export function chavePosicaoBarra(
-  barra: Pick<ArmaduraBarra, 'pontos' | 'comprimentoM' | 'comprimentoCorteM' | 'bitolaMm' | 'material' | 'papel' | 'ganchos'>,
+  barra: Pick<ArmaduraBarra, 'pontos' | 'comprimentoM' | 'comprimentoCorteM' | 'bitolaMm' | 'material' | 'papel' | 'ganchos' | 'negativaApoio'>,
   forma?: FormaBarra,
 ): string {
   const variavel = (barra as { variavel?: { chave: string } }).variavel;
@@ -634,7 +634,8 @@ export function chavePosicaoBarra(
   const f = forma ?? formaDaBarra(barra);
   const c = arredondarComprimentoChave(comprimentoDesenvolvidoM(barra));
   const material = typeof barra.material === 'string' ? barra.material.trim() : '';
-  const chave = `${fmtBitolaChave(barra.bitolaMm)}|${material}|${f.codigo}|${f.cotasMm.join('/')}|${c}`;
+  // A armadura superior da escada tem posição e cor próprias, mesmo quando a forma coincide com a de outra barra.
+  const chave = `${fmtBitolaChave(barra.bitolaMm)}|${material}|${f.codigo}|${f.cotasMm.join('/')}|${c}${barra.negativaApoio ? '|sup' : ''}`;
   if (!forma) CHAVES_DE_BARRA.set(barra, chave);
   return chave;
 }

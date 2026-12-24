@@ -80,6 +80,7 @@ export * from './stairTransform.ts';
 export * from './stairFit.ts';
 export * from './escadaGeometria.ts';
 export * from './escadaEncontros.ts';
+export { negativaRepetidaNaLaje, type ApoioDaEscada } from './escadaNegativa.ts';
 export * from './ramp.ts';
 export * from './rampTypes.ts';
 export * from './poolTypes.ts';

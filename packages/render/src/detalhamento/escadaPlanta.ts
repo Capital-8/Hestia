@@ -41,19 +41,21 @@ export function desenharPlantaEscada(
   opcoes: OpcoesDetalhe,
   lances: readonly LanceEscada[],
   viz: VizinhosEscada,
+  negativa = false,
 ): DesenhoDetalhe {
   const lang = opcoes.lang ?? project.lang ?? 'pt';
   // A planta sai na mesma escala dos cortes.
   const escala = opcoes.escalaPlanta ?? 25;
   const p = new Pincel(escala, opcoes.perfil ?? 'mono');
   const textoEscala = textoEscalaImpresso(lang, escala);
-  const nome = `${marca} ${tx(lang, 'planta')}`;
+  const id = negativa ? 'planta-negativa' : 'planta';
+  const nome = `${marca} ${tx(lang, negativa ? 'armacaoNegativaEscada' : 'planta')}`;
   const patamares = stair.components.flatMap((c, ci) => {
     const poly = c.kind === 'landing' ? contornoDoPatamar(c) : [];
     return poly.length >= 3 ? [{ ci, poly }] : [];
   });
   const escada = [...lances.map((l) => [l.ponto(0, 0), l.ponto(l.L, 0), l.ponto(l.L, 1), l.ponto(0, 1)]), ...patamares.map((q) => q.poly)];
-  if (escada.length === 0) return { id: 'planta', tipo: 'planta', titulo: nome, escala, textoEscala, lista: p.lista(), caixa: p.caixa() };
+  if (escada.length === 0) return { id, tipo: 'planta', titulo: nome, escala, textoEscala, lista: p.lista(), caixa: p.caixa() };
   const origem = { x: Math.min(...escada.flat().map((q) => q.x)), y: Math.min(...escada.flat().map((q) => q.y)) };
   const plano = (q: Vec2): Vec2 => ({ x: q.x - origem.x, y: q.y - origem.y });
 
@@ -67,7 +69,7 @@ export function desenharPlantaEscada(
   );
   // Primeiro todos os traços; os textos ao longo deles entram depois, para não caírem sobre nenhum.
   const distribuicoes: Segmento[] = [];
-  const rotulos = [...barras(p, project, stair, lances, plano, lang, distribuicoes), ...setas(p, lances, plano, lang)];
+  const rotulos = [...barras(p, project, stair, lances, plano, lang, distribuicoes, negativa), ...setas(p, lances, plano, lang)];
   const nivel = niveis(p, project, stair, lances, patamares, plano, lang, distribuicoes);
   marcasDeCorte(p, lances, plano, escada.flat().map(plano), viz.apoios.flatMap((a) => a.poly.map(plano)));
   const linhas = [...tracosDesenhados(p), ...degraus];
@@ -80,8 +82,8 @@ export function desenharPlantaEscada(
   for (const n of nivel) nivelEmLugarLivre(p, n.candidatos, n.texto, apoiosNoPlano);
 
   const cb = p.caixa();
-  p.titulo({ x: (cb.minX + cb.maxX) / 2, y: cb.minY - p.m(5) }, `${tx(lang, 'armacaoEscada')} ${marca}`, textoEscala, { center: true, elemento: true });
-  return { id: 'planta', tipo: 'planta', titulo: nome, escala, textoEscala, lista: p.lista(), caixa: p.caixa() };
+  p.titulo({ x: (cb.minX + cb.maxX) / 2, y: cb.minY - p.m(5) }, `${tx(lang, negativa ? 'armacaoNegativaEscada' : 'armacaoEscada')} ${marca}`, textoEscala, { center: true, elemento: true });
+  return { id, tipo: 'planta', titulo: nome, escala, textoEscala, lista: p.lista(), caixa: p.caixa() };
 }
 
 type NoPlano = (q: Vec2) => Vec2;
@@ -142,16 +144,17 @@ function apoios(p: Pincel, project: Project, stair: Stair, viz: VizinhosEscada, 
 }
 
 /** Uma barra de cada posição em cada lance, afastadas entre si, com a chamada ao longo dela. */
-function barras(p: Pincel, project: Project, stair: Stair, lances: readonly LanceEscada[], plano: NoPlano, lang: NonNullable<OpcoesDetalhe['lang']>, distribuicoes: Segmento[]): Rotulo[] {
+function barras(p: Pincel, project: Project, stair: Stair, lances: readonly LanceEscada[], plano: NoPlano, lang: NonNullable<OpcoesDetalhe['lang']>, distribuicoes: Segmento[], negativa: boolean): Rotulo[] {
   const rotulos: Rotulo[] = [];
-  const todas = barrasDoElemento(project, stair.id);
+  const todas = barrasDoElemento(project, stair.id).filter((b) => !!b.negativaApoio === negativa);
   const posicoes = posicoesComBarrasDoElemento(project, stair.id);
   // Contagem única: lances em linha não podem pôr duas barras compridas na mesma posição da largura.
   let longas = 0;
   for (const l of lances) {
     let atravessadas = 0;
-    for (const { posicao } of posicoes) {
-      const daqui = todas.filter((b) => b.lanceIndice === l.indice && chavePosicaoBarra(b) === posicao.chave);
+    // Na planta negativa, saída e chegada podem dividir a posição: cada apoio mostra a sua.
+    for (const [posicao, apoio] of posicoes.flatMap(({ posicao }) => (negativa ? (['saida', 'chegada'] as const) : [undefined]).map((a) => [posicao, a] as const))) {
+      const daqui = todas.filter((b) => b.lanceIndice === l.indice && b.negativaApoio === apoio && chavePosicaoBarra(b) === posicao.chave);
       if (daqui.length === 0) continue;
       const local = (b: ArmaduraBarra) => b.pontos.map((q) => ({ s: (q[0] - l.origem.x) * l.eixo.x + (q[1] - l.origem.y) * l.eixo.y, n: -(q[0] - l.origem.x) * l.eixo.y + (q[1] - l.origem.y) * l.eixo.x }));
       const pts = local(daqui[0]!);

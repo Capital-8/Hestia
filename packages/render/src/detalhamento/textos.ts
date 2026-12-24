@@ -69,6 +69,7 @@ const TEXTOS = {
   eixoViga: { pt: 'eixo da viga', en: 'beam axis', es: 'eje de la viga', de: 'Balkenachse', fr: 'axe de la poutre', it: 'asse della trave', pl: 'oś belki' },
   apoio: { pt: 'apoio', en: 'support', es: 'apoyo', de: 'Auflager', fr: 'appui', it: 'appoggio', pl: 'podpora' },
   armacaoEscada: { pt: 'Armação positiva da escada', en: 'Bottom reinforcement of stair', es: 'Armadura positiva de la escalera', de: 'Untere Bewehrung der Treppe', fr: "Armature inférieure de l'escalier", it: 'Armatura inferiore della scala', pl: 'Zbrojenie dolne schodów' },
+  armacaoNegativaEscada: { pt: 'Armação negativa da escada', en: 'Top reinforcement of stair', es: 'Armadura negativa de la escalera', de: 'Obere Bewehrung der Treppe', fr: "Armature supérieure de l'escalier", it: 'Armatura superiore della scala', pl: 'Zbrojenie górne schodów' },
   corteTitulo: { pt: 'Corte', en: 'Section', es: 'Corte', de: 'Schnitt', fr: 'Coupe', it: 'Sezione', pl: 'Przekrój' },
   lanceSigla: { pt: 'LE', en: 'ST', es: 'TE', de: 'TL', fr: 'VE', it: 'RS', pl: 'BS' },
   ate: { pt: 'a', en: 'to', es: 'a', de: 'bis', fr: 'à', it: 'a', pl: 'do' },

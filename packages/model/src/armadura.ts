@@ -646,6 +646,8 @@ export interface ArmaduraBarra {
   estacaIndice?: number;
   /** Lance da escada a que a barra pertence (índice 0.. dos componentes `run`). Aditivo. */
   lanceIndice?: number;
+  /** Barra da armadura superior opcional de um apoio da escada. Aditivo. */
+  negativaApoio?: 'saida' | 'chegada';
 }
 
 export interface ArmaduraResumo {
@@ -1763,7 +1765,7 @@ function pushBar(
   papel: ArmaduraPapel,
   face: ArmaduraFace | undefined,
   pontos: P3[],
-  opts: { ganchos?: ArmaduraGanchoAplicado[]; camada?: number; prefixo?: string; espacamentoM?: number; emenda?: string; lanceIndice?: number } = {},
+  opts: { ganchos?: ArmaduraGanchoAplicado[]; camada?: number; prefixo?: string; espacamentoM?: number; emenda?: string; lanceIndice?: number; negativaApoio?: 'saida' | 'chegada' } = {},
 ): boolean {
   if (sink.barras.length >= ARMADURA_LIMITS.maxBarrasPorRegra) {
     if (!sink.capAvisado) {
@@ -1819,6 +1821,7 @@ function pushBar(
     ...(opts.emenda !== undefined ? { emenda: opts.emenda } : {}),
     ...(opts.camada !== undefined ? { camada: opts.camada } : {}),
     ...(opts.lanceIndice !== undefined ? { lanceIndice: opts.lanceIndice } : {}),
+    ...(opts.negativaApoio !== undefined ? { negativaApoio: opts.negativaApoio } : {}),
     ...(opts.espacamentoM !== undefined && Number.isFinite(opts.espacamentoM) && opts.espacamentoM > 0
       ? { espacamentoM: opts.espacamentoM }
       : {}),

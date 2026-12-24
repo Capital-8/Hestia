@@ -9,6 +9,7 @@ import {
   escadaEmLequeOuCurva,
   posicoesComBarrasDoElemento,
   posicoesDoElemento,
+  negativaRepetidaNaLaje,
   stairBaseZ,
   stairTopZ,
   type ArmaduraBarra,
@@ -40,7 +41,8 @@ function tabelasDaEscada(
 ): DesenhoDetalhe[] {
   const l = lang ?? project.lang ?? 'pt';
   const pf = perfil ?? 'mono';
-  const tabela = desenhosDasTabelas(project, stairId, marca, l, pf, perdaPct, volume > 0 ? volume : undefined, true, undefined, undefined, escalaGanchos);
+  const negativas = new Set(barrasDoElemento(project, stairId).filter((b) => b.negativaApoio).map((b) => chavePosicaoBarra(b)));
+  const tabela = desenhosDasTabelas(project, stairId, marca, l, pf, perdaPct, volume > 0 ? volume : undefined, true, negativas, undefined, escalaGanchos);
   if (tabela.length >= 2) return tabela;
   const posicoes = posicoesDoElemento(project, stairId);
   if (posicoes.length === 0) return tabela;
@@ -53,6 +55,7 @@ function tabelasDaEscada(
     volumeM3: volume > 0 ? volume : null,
     areaFormaM2: null,
     barras,
+    negativas,
   };
   const out: DesenhoDetalhe[] = [desenharTabelaFerros(d, l, pf), desenharTabelaPesos(d, l, pf, perdaPct)];
   return out;
@@ -79,6 +82,10 @@ export function detalharEscada(project: Project, escadaId: string, opcoes: Opcoe
     const z1 = stairTopZ(project, stair);
     const lances = lancesDaEscada(stair, tipo, z0, z1);
     const planta = desenharPlantaEscada(project, stair, marca, opcoes, lances, vizinhos);
+    // A armadura superior opcional tem planta própria, só quando ligada e com onde se apoiar.
+    const comNegativa = barrasDoElemento(project, escadaId).some((b) => b.negativaApoio);
+    const negativa = comNegativa ? [desenharPlantaEscada(project, stair, marca, opcoes, lances, vizinhos, true)] : [];
+    const avisos = negativaRepetidaNaLaje(project, escadaId).length ? ['negativa-escada-repetida'] : [];
     const cortes = lances.map((l) => desenharCorteEscada(project, stair, tipo, marca, opcoes, l, lances, vizinhos));
     const volume = volumeConcretoEscada(stair, tipo, z0, z1);
     const resto: DesenhoDetalhe[] = [];
@@ -90,8 +97,8 @@ export function detalharEscada(project: Project, escadaId: string, opcoes: Opcoe
     const variaveis = posicoesComBarrasDoElemento(project, escadaId).filter((x) => x.posicao.variaveis);
     resto.push(...variaveis.map((x) => tabelaDeComprimentos(x.posicao, opcoes.lang ?? project.lang ?? 'pt', opcoes.perfil ?? 'mono')));
     resto.push(...tabelasDaEscada(project, escadaId, marca, opcoes.lang, opcoes.perfil, opcoes.perdaPct, volume, opcoes.escalaGanchos));
-    const linhas = [[blocoDe(planta), ...cortes.map(blocoDe)], ...comporBlocosQuebrando(resto.map(blocoDe), LARGURA_ALVO_MM)];
+    const linhas = [[blocoDe(planta), ...negativa.map(blocoDe), ...cortes.map(blocoDe)], ...comporBlocosQuebrando(resto.map(blocoDe), LARGURA_ALVO_MM)];
     const { desenhos, composicao } = comporBlocosEmLinhas(linhas);
-    return { elementoId: escadaId, marca, desenhos, composicao, avisos: [] };
+    return { elementoId: escadaId, marca, desenhos, composicao, avisos };
   });
 }

@@ -23,7 +23,7 @@ export interface DadosTabelaElemento {
   areaFormaM2: number | null;
   /** Barra representativa de cada posição (chave), de onde sai a forma desdobrada com os trechos. */
   barras?: ReadonlyMap<string, ArmaduraBarra>;
-  /** Posições (chave) que são armadura negativa (vigas). */
+  /** Posições (chave) que são armadura negativa (vigas e apoios da escada). */
   negativas?: ReadonlySet<string>;
   /** Elemento é um bloco sobre estacas: a malha é o tirante e aparece na cor dele, como na planta. */
   bloco?: boolean;

@@ -4,6 +4,7 @@ import { measureFreeStair, regenStairFree, resolveStairsOnLevel, stairQuantities
 import { levelAbove, levelElevation, unitsOf, validateProject, type Id, type Project, type Stair, type StairOpeningMode, type StairSpiralParams, type ValidationIssue } from '@hestia/model';
 import { regenSpiralComponents, regenStraightComponents, spiralInfo, spiralOfStair } from '@hestia/tools';
 import { editor, useProject } from '../editor/controller.ts';
+import { abrirDialogoDeTipo } from '../editor/dialogoDeTipo.ts';
 import { goToIssue } from '../editor/goToIssue.ts';
 import { fmtNum, t as translate, useT, type Lang } from '../editor/i18n.ts';
 import { effectiveMinRiser, readLevelKeep, riserBandNote } from '../editor/levelActions.ts';
@@ -18,7 +19,7 @@ import { LevelField } from './LevelField.tsx';
 import { TypeSelector } from './TypeSelector.tsx';
 import { stairOptions } from './typeOptions.ts';
 import { CamposPisoAntiderrapante } from './preventivo/CamposPisoAntiderrapante.tsx';
-
+import { IndicadorNegativaPropria } from './dialogs/ExcecaoNegativa.tsx';
 
 /** Um grau em radianos: os ângulos do caracol são guardados em rad e mostrados em graus. */
 const DEG = Math.PI / 180;
@@ -175,8 +176,9 @@ export function StairProperties({ stairs }: { stairs: Stair[] }): ReactElement {
         selectedId={typeId.mixed ? null : typeId.value}
         editDisabled={typeId.mixed}
         onSelect={(id) => patchHeight(ids, { typeId: id })}
-        onEdit={() => useUi.setState({ dialog: 'stairType', dialogArg: typeId.value })}
+        onEdit={() => abrirDialogoDeTipo('stairType', typeId.value, single?.id)}
       />
+      <IndicadorNegativaPropria elemento={single} />
       <Group title={t('prb_pgrp_constraints')}>
         {freePath && single ? (
           <Row label={t('ramp_levels_base')} htmlFor="p-sbaselevel">
