@@ -9,7 +9,7 @@ import { usePluginIssues } from '../plugins/pluginChecks.ts'; // SUPLEMENTOS: ve
 /** Botão de avisos da barra de status, com popover de lista agrupada por severidade. */
 export function IssuesButton(): ReactElement {
   const { t } = useT();
-  const coreIssues = useIssues();
+  const { issues: coreIssues, conferindo } = useIssues();
   const pluginIssues = usePluginIssues();
   const issues = useMemo(() => (pluginIssues.length ? [...coreIssues, ...pluginIssues] : coreIssues), [coreIssues, pluginIssues]);
   const [open, setOpen] = useState(false);
@@ -51,7 +51,7 @@ export function IssuesButton(): ReactElement {
     (first ?? pop.current)?.focus();
   }, [showPop]);
 
-  if (!summary) return <span className="issues-ok">{t('shc_issues_none')}</span>;
+  if (!summary) return <span className="issues-ok">{t(conferindo ? 'shc_issues_checking' : 'shc_issues_none')}</span>;
 
   const choose = (issue: ValidationIssue): void => {
     goToIssue(issue);

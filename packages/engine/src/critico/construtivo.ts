@@ -982,6 +982,7 @@ export function analisarConstrutivo(p: Project, cache: CacheConstrutivo = CACHE_
         if (pt.kind === 'internal') placas.push({ id: `${q.mark}:${pt.kind}`, top: pt.z1, mp: pt.poly });
     const TETO = new Set(['fam_luz_spot_embutir', 'fam_luz_plafon', 'fam_luz_pendente', 'fam_luz_painel_led']);
     const PAREDE = new Set(['fam_luz_arandela', 'fam_ducha_teto', 'fam_espelho_moldura', 'fam_painel_tv', 'fam_painel_ripado_rack']);
+    const REDE = new Set<string>(['tubulacao', 'conexao_tubo', 'eletroduto', 'duto']);
     for (const c of els.filter((e): e is Component => e.kind === 'component')) {
       n++;
       const nome = `${c.id} ${c.familyId.replace('fam_', '')}`;
@@ -993,7 +994,21 @@ export function analisarConstrutivo(p: Project, cache: CacheConstrutivo = CACHE_
       }
       const pg = compCache ? compCache.pg : pegadaDoComponente(p, c);
       const centro = { x: (cx.min[0] + cx.max[0]) / 2, y: (cx.min[1] + cx.max[1]) / 2 };
-      if (TETO.has(c.familyId)) {
+      // Peça de instalação (tem ligações): é fixada em parede/teto, embutida ou faz parte de uma rede; não se exige piso embaixo.
+      const fam = p.componentFamilies?.[c.familyId];
+      const instalacao = !!fam?.ligacoes?.length && !TETO.has(c.familyId) && !PAREDE.has(c.familyId);
+      if (instalacao && REDE.has(fam.categoria)) continue; // tubos, conexões e dutos: conferidos pelo diagnóstico de instalações
+      const meiaLargura = Math.max(cx.max[0] - cx.min[0], cx.max[1] - cx.min[1]) / 2 + 0.05;
+      const noTeto = () => faces.some((q) => pointInMulti(centro, q.mp) && cx.max[2] >= q.z - TOL_Z && cx.max[2] <= q.z + 0.12);
+      if (instalacao && fam.montagemTeto) {
+        // sem forro/laje acima ainda não há o que conferir; havendo, a peça tem de encostar
+        const acima = faces.filter((q) => pointInMulti(centro, q.mp) && q.z > cx.max[2]).sort((u, v) => u.z - v.z)[0];
+        if (!noTeto() && acima) prob.push(`${nome}: topo a ${cx.max[2]['toFixed'](2)} m não encosta no teto (${acima.id}, face de baixo a ${acima.z['toFixed'](2)} m)`);
+      } else if (instalacao && fam.hospedagem === 'parede') {
+        if (!pertoParede(centro.x, centro.y, meiaLargura)) prob.push(`${nome}: de parede, mas sem parede junto`);
+      } else if (instalacao && (noTeto() || cx.max[2] <= elev(c.levelId) + 0.05 || placas.some((q) => q.top >= cx.min[2] - TOL_Z && q.top <= cx.max[2] + TOL_Z && pointInMulti(centro, q.mp)))) {
+        continue; // no teto (detector, chuveiro automático), embutida no piso ou enterrada
+      } else if (TETO.has(c.familyId)) {
         // o topo da peça encosta na face de baixo do forro/laje que cobre o centro (embutida: até 5 mm acima da face)
         const f = faces.find((q) => pointInMulti(centro, q.mp) && cx.max[2] >= q.z - TOL_Z && cx.max[2] <= q.z + 0.12);
         if (!f) {
@@ -1001,7 +1016,7 @@ export function analisarConstrutivo(p: Project, cache: CacheConstrutivo = CACHE_
           prob.push(`${nome}: topo a ${cx.max[2]['toFixed'](2)} m não encosta no teto${acima ? ` (${acima.id}, face de baixo a ${acima.z['toFixed'](2)} m)` : ' (nada acima)'}`);
         }
       } else if (PAREDE.has(c.familyId)) {
-        if (!pertoParede(centro.x, centro.y, Math.max(cx.max[0] - cx.min[0], cx.max[1] - cx.min[1]) / 2 + 0.05)) prob.push(`${nome}: de parede, mas sem parede junto`);
+        if (!pertoParede(centro.x, centro.y, meiaLargura)) prob.push(`${nome}: de parede, mas sem parede junto`);
       } else {
         const z = cx.min[2];
         const pts = [centro, ...offsetMulti(pg, -0.03).flatMap((poly) => poly[0] ?? [])];

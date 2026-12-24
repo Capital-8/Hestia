@@ -3,9 +3,14 @@
 //! O app instalado gera a configuração do assistente com o caminho absoluto real desse executável, que fica ao
 //! lado do executável do app (`usr/bin/` no Linux, pasta do `.exe` no Windows, `Contents/MacOS/` no macOS).
 //! `HESTIA_MCP_BIN` serve só para testes/diagnóstico, como o override do renderizador.
+//!
+//! No AppImage o executável mora numa montagem temporária, que muda a cada abertura e some ao fechar o app.
+//! Ali a ponte é copiada para a pasta de dados do app, e a configuração do assistente aponta para essa cópia.
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
+
+use tauri::{AppHandle, Manager};
 
 const fn nome_binario(windows: bool) -> &'static str {
     if windows {
@@ -59,17 +64,84 @@ fn resolver_binario_em(
     Ok(caminho)
 }
 
-/// Devolve o caminho absoluto do executável único da ponte MCP (ao lado do executável do app).
-#[tauri::command]
-pub fn assistente_caminho_mcp() -> Result<String, String> {
+/// O app está rodando de dentro de um AppImage? (`APPDIR` é a montagem; herdada de outro programa não conta.)
+fn dentro_de_appimage(executavel: &Path, appdir: Option<&OsStr>) -> bool {
+    appdir.is_some_and(|d| !d.is_empty() && executavel.starts_with(d))
+}
+
+fn mesmo_conteudo(a: &Path, b: &Path) -> bool {
+    let tamanho = |p: &Path| std::fs::metadata(p).map(|m| m.len()).ok();
+    let resumo = |p: &Path| {
+        let mut hasher = blake3::Hasher::new();
+        let mut arquivo = std::fs::File::open(p).ok()?;
+        std::io::copy(&mut arquivo, &mut hasher).ok()?;
+        Some(hasher.finalize())
+    };
+    tamanho(a).is_some() && tamanho(a) == tamanho(b) && resumo(a) == resumo(b)
+}
+
+/// Copia a ponte para `<pasta_dados>/ponte/` se ainda não houver uma cópia igual. A troca é por renomeação,
+/// então funciona mesmo com um assistente usando a cópia anterior.
+fn copia_estavel(origem: &Path, pasta_dados: &Path) -> Result<PathBuf, String> {
+    let pasta = pasta_dados.join("ponte");
+    let destino = pasta.join(nome_binario(cfg!(windows)));
+    if mesmo_conteudo(origem, &destino) {
+        return Ok(destino);
+    }
+    let erro = |e: std::io::Error| {
+        format!(
+            "não foi possível preparar a ponte do assistente em {}: {e}",
+            destino.display()
+        )
+    };
+    std::fs::create_dir_all(&pasta).map_err(erro)?;
+    let parcial = pasta.join(format!(".parcial-{}", std::process::id()));
+    let copiada = std::fs::copy(origem, &parcial).and_then(|_| std::fs::rename(&parcial, &destino));
+    if let Err(e) = copiada {
+        let _ = std::fs::remove_file(&parcial);
+        return Err(erro(e));
+    }
+    Ok(destino)
+}
+
+fn caminho_para_o_assistente(pasta_dados: Option<PathBuf>) -> Result<PathBuf, String> {
     let executavel = std::env::current_exe()
         .map_err(|e| format!("não foi possível localizar o executável do app: {e}"))?;
-    let caminho = resolver_binario_em(
-        &executavel,
-        std::env::var_os("HESTIA_MCP_BIN").as_deref(),
-        cfg!(windows),
-    )?;
+    let override_teste = std::env::var_os("HESTIA_MCP_BIN");
+    let caminho = resolver_binario_em(&executavel, override_teste.as_deref(), cfg!(windows))?;
+    if override_teste.is_none()
+        && dentro_de_appimage(&executavel, std::env::var_os("APPDIR").as_deref())
+    {
+        let pasta = pasta_dados.ok_or("não foi possível localizar a pasta de dados do app")?;
+        return copia_estavel(&caminho, &pasta);
+    }
+    Ok(caminho)
+}
+
+/// Devolve o caminho absoluto do executável único da ponte MCP, válido para pôr na configuração do assistente.
+#[tauri::command]
+pub async fn assistente_caminho_mcp(app: AppHandle) -> Result<String, String> {
+    let pasta_dados = app.path().app_data_dir().ok();
+    let caminho =
+        tauri::async_runtime::spawn_blocking(move || caminho_para_o_assistente(pasta_dados))
+            .await
+            .map_err(|e| format!("não foi possível preparar a ponte do assistente: {e}"))??;
     Ok(caminho.to_string_lossy().into_owned())
+}
+
+/// Ao abrir o app, renova a cópia da ponte que já exista (app atualizado = ponte nova para o assistente).
+pub fn renovar_copia_da_ponte(app: &AppHandle) {
+    let Ok(pasta_dados) = app.path().app_data_dir() else {
+        return;
+    };
+    if !pasta_dados.join("ponte").is_dir() {
+        return;
+    }
+    std::thread::spawn(move || {
+        if let Err(e) = caminho_para_o_assistente(Some(pasta_dados)) {
+            eprintln!("{e}");
+        }
+    });
 }
 
 #[cfg(test)]
@@ -121,6 +193,38 @@ mod testes {
             mac_bin
         );
 
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn appimage_usa_copia_que_sobrevive_a_montagem() {
+        let base = pasta_temporaria("appimage");
+        let montagem = base.join(".mount_Hestia123").join("usr").join("bin");
+        std::fs::create_dir_all(&montagem).expect("montagem");
+        let ponte = montagem.join("hestia-mcp");
+        std::fs::write(&ponte, b"versao 1").expect("ponte");
+        let appdir = base.join(".mount_Hestia123");
+        assert!(dentro_de_appimage(
+            &montagem.join("hestia-desktop"),
+            Some(appdir.as_os_str())
+        ));
+        assert!(!dentro_de_appimage(
+            Path::new("/usr/bin/hestia-desktop"),
+            Some(appdir.as_os_str())
+        ));
+        assert!(!dentro_de_appimage(&ponte, None));
+
+        let dados = base.join("dados");
+        let copia = copia_estavel(&ponte, &dados).expect("copia");
+        assert!(copia.starts_with(&dados));
+        assert_eq!(std::fs::read(&copia).expect("ler"), b"versao 1");
+
+        std::fs::write(&ponte, b"versao 2").expect("app novo");
+        assert_eq!(copia_estavel(&ponte, &dados).expect("renova"), copia);
+        assert_eq!(std::fs::read(&copia).expect("ler"), b"versao 2");
+
+        std::fs::remove_dir_all(&appdir).expect("desmonta");
+        assert!(copia.is_file(), "a cópia continua valendo com o app fechado");
         let _ = std::fs::remove_dir_all(&base);
     }
 

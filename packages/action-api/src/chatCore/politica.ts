@@ -52,7 +52,7 @@ export class PoliticaDeGravacao {
           const timer = setTimeout(() => concluir(false), PROPOSTA_TIMEOUT_MS);
           this.pendentes.set(proposalId, { threadId, resolve: concluir, timer });
           signal.addEventListener('abort', aoAbortar, { once: true });
-          emit({ type: 'proposal', threadId, proposalId, title: proposta.title, summary: proposta.summary });
+          emit({ type: 'proposal', threadId, proposalId, title: proposta.title, summary: proposta.summary, ...(proposta.detalhe ? { detalhe: proposta.detalhe } : {}) });
         });
         return decisao;
       },

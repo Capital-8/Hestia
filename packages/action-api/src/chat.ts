@@ -156,6 +156,55 @@ export interface ChatCriticReport {
   readonly rodada?: number;
 }
 
+export type ChatOpPedido = 'criar' | 'alterar' | 'mover' | 'excluir';
+export const CHAT_TIPOS_PEDIDO = [
+  'parede', 'abertura', 'piso', 'laje', 'telhado', 'forro', 'ambiente', 'escada', 'rampa', 'piscina', 'guardacorpo',
+  'pilar', 'viga', 'fundacao', 'movel', 'peca', 'nivel', 'circuito', 'prancha', 'outro',
+  'tomada', 'interruptor', 'luz', 'aparelho', 'caixa', 'tubo', 'eletroduto', 'duto', 'eletrocalha', 'porta', 'janela',
+] as const;
+export type ChatTipoPedido = (typeof CHAT_TIPOS_PEDIDO)[number];
+export const CHAT_CAMPOS_MUDANCA = [
+  'tipo', 'espessura', 'altura', 'largura', 'peitoril', 'nome', 'marca', 'posicao', 'deslocamento', 'comprimento', 'rotacao', 'inclinacao', 'outras',
+] as const;
+/**
+ * Um campo que muda. Comprimentos em metros, ângulos em graus. Em `posicao` (vãos), `de` e `para` são a distância do centro
+ * ao `canto` da parede; em `deslocamento`, `leste` e `norte` dizem quanto e para que lado o elemento anda.
+ */
+export interface ChatMudanca {
+  readonly campo: (typeof CHAT_CAMPOS_MUDANCA)[number];
+  readonly de?: string | number;
+  readonly para?: string | number;
+  readonly canto?: 'norte' | 'sul' | 'leste' | 'oeste';
+  readonly leste?: number;
+  readonly norte?: number;
+}
+/** Elemento já existente que o pedido altera, move ou apaga. */
+export interface ChatAlvo {
+  readonly op: Exclude<ChatOpPedido, 'criar'>;
+  readonly tipo: ChatTipoPedido;
+  /** Componentes e móveis: o nome da família, no lugar da palavra genérica. */
+  readonly item?: string;
+  readonly nome?: string;
+  readonly lugar?: ChatLugarPedido;
+  readonly mudancas?: readonly ChatMudanca[];
+}
+export interface ChatLugarPedido {
+  readonly pavimento?: string;
+  readonly ambiente?: string;
+  readonly parede?: 'norte' | 'sul' | 'leste' | 'oeste';
+}
+/** Resumo do que um pedido faz, sem texto pronto: cada tela escreve no próprio idioma. */
+export interface ChatPedidoDetalhe {
+  readonly nome?: string;
+  readonly lugar?: ChatLugarPedido;
+  readonly itens: readonly { readonly op: ChatOpPedido; readonly tipo: ChatTipoPedido; readonly n: number }[];
+  /** Só quando são poucos; acima disso a contagem em `itens` basta. */
+  readonly alvos?: readonly ChatAlvo[];
+  /** Tamanho e posição de um vão a criar. */
+  readonly medidas?: readonly ChatMudanca[];
+}
+export type ChatResultadoPedido = 'aplicado' | 'recusado' | 'vencido' | 'falhou' | 'desfeito';
+
 export type ChatEvent =
   | { readonly type: 'delta'; readonly threadId: string; readonly text: string }
   | { readonly type: 'done'; readonly threadId: string }
@@ -175,6 +224,17 @@ export type ChatEvent =
       readonly proposalId: string;
       readonly title: string;
       readonly summary: string;
+      readonly detalhe?: ChatPedidoDetalhe;
+    }
+  /** Fim de um pedido do assistente externo: a tela registra o que aconteceu. */
+  | {
+      readonly type: 'proposalEnd';
+      readonly threadId: string;
+      readonly proposalId: string;
+      readonly resultado: ChatResultadoPedido;
+      readonly title: string;
+      readonly summary: string;
+      readonly detalhe?: ChatPedidoDetalhe;
     }
   /** Mais um lote do pedido foi gravado (`count` acumulado); habilita "Desfazer este pedido". */
   | { readonly type: 'applied'; readonly threadId: string; readonly count: number }

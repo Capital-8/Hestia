@@ -841,3 +841,45 @@ suite('painel lateral docado (E2)', () => {
     expect(loja.getState().thread?.messages.at(-1)?.role).toBe('user');
   });
 });
+
+suite('assistente externo no app instalado', () => {
+  it('o pedido dele vira cartão e a resposta volta pelo mesmo canal, sem trocar o transporte do chat', async () => {
+    const chat = createChatStore();
+    const nativo = new TransporteFalso();
+    const ponte = new TransporteFalso();
+    chat.getState().setTransport(nativo);
+    chat.getState().vincularAgenteExterno(ponte);
+    ponte.emitir({ type: 'proposal', threadId: 'mcp:ses_1', proposalId: 'p1', title: 'Criar parede', summary: '1 parede' } as ChatEvent);
+    expect(chat.getState().propostaExterna?.proposalId).toBe('p1');
+    expect(chat.getState().painelAberto).toBe(true);
+
+    await chat.getState().decidir(true);
+    expect(ponte.decisoes).toEqual([{ proposalId: 'p1', apply: true }]);
+    expect(nativo.decisoes).toEqual([]);
+    expect(chat.getState().propostaExterna).toBeNull();
+
+    chat.getState().definirConfirmar(false);
+    expect(ponte.politicas.at(-1)).toBe(false);
+
+    chat.getState().vincularAgenteExterno(null);
+    await chat.getState().refreshInfo();
+    expect(chat.getState().info?.configured).toBe(true);
+  });
+});
+
+suite('registro do assistente externo', () => {
+  it('o fim do pedido tira o cartão, fica registrado e o vencido vira aviso', () => {
+    const chat = createChatStore();
+    const ponte = new TransporteFalso();
+    chat.getState().vincularAgenteExterno(ponte);
+    const detalhe = { nome: 'Sala', itens: [{ op: 'criar', tipo: 'parede', n: 4 }] } as const;
+    ponte.emitir({ type: 'proposal', threadId: 'mcp:ses_1', proposalId: 'p1', title: 'x', summary: '', detalhe } as ChatEvent);
+    expect(chat.getState().propostaExterna?.detalhe).toEqual(detalhe);
+    ponte.emitir({ type: 'proposalEnd', threadId: 'mcp', proposalId: 'p1', resultado: 'vencido', title: 'x', summary: '', detalhe } as ChatEvent);
+    expect(chat.getState().propostaExterna).toBeNull();
+    expect(chat.getState().avisoVencido?.proposalId).toBe('p1');
+    expect(chat.getState().atividadeExterna.map((a) => a.resultado)).toEqual(['vencido']);
+    chat.getState().dispensarAvisoVencido();
+    expect(chat.getState().avisoVencido).toBeNull();
+  });
+});

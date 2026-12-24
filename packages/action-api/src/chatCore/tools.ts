@@ -4,6 +4,8 @@
  * Compartilhado entre o transporte nativo no app (E1) e o bridge MCP externo (`tools/hestia-mcp`).
  */
 
+import type { ChatPedidoDetalhe } from '../chat.ts';
+import { detalharPedido } from './pedido.ts';
 import { normalizeCapture, type CaptureBBox, type CaptureCamera, type CaptureKind, type CaptureRequest, type CaptureResult } from '../capture.ts';
 import type { ChatCriticReport } from '../chat.ts';
 import { ActionError, type DescribedAction, type JsonValue } from '../types.ts';
@@ -29,6 +31,7 @@ const DETAIL_MAX = 160;
 export interface ChatProposta {
   readonly title: string;
   readonly summary: string;
+  readonly detalhe?: ChatPedidoDetalhe;
   /** Exige confirmação mesmo com "Confirmar antes de aplicar" desligado (ex.: apagar muitos elementos). */
   readonly forcar?: boolean;
 }
@@ -286,7 +289,7 @@ async function executar(args: Args, portas: ChatToolPorts): Promise<ChatToolOutc
     } as unknown as JsonValue);
   }
   const contexto = portas.contexto;
-  if (contexto && !(await contexto.permitir({ title: id, summary: resumoDiff(diff), ...(exclusaoEmMassa(commands) ? { forcar: true } : {}) }))) {
+  if (contexto && !(await contexto.permitir({ title: id, summary: resumoDiff(diff), detalhe: await detalharPedido(portas.query, id, parametros(args), commands), ...(exclusaoEmMassa(commands) ? { forcar: true } : {}) }))) {
     return saida('descartado pelo usuário', {
       ...base,
       dryRun: false,

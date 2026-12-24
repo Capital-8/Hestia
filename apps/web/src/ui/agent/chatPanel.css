@@ -478,3 +478,25 @@
   border-radius: var(--r);
   background: #fff;
 }
+
+/* Acima de menus e janelas: um pedido de alteração pendente não pode ficar escondido. */
+.chat-flutuante {
+  position: fixed;
+  right: 12px;
+  bottom: 40px;
+  z-index: 9600;
+  width: min(340px, calc(100vw - 24px));
+  background: var(--sheet);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+}
+
+.chat-flutuante .chat-proposta {
+  margin: 0;
+}
+
+/* Assistente local ligado sem chave é o normal, não um problema. */
+.chat-aviso.chat-aviso-info {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--sheet));
+}

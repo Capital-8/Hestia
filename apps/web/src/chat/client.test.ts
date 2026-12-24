@@ -254,3 +254,13 @@ suite('gravação: eventos e RPC do cartão', () => {
     expect(agente.pedidos[1]?.params).toEqual({ proposalId: 'prop_1', apply: true });
   });
 });
+
+suite('cartão vencido', () => {
+  it('Aplicar num pedido que já venceu avisa que nada foi alterado', async () => {
+    const agente = agenteFalso();
+    agente.responder('chat.decide', { decided: false });
+    const t = createChatTransport(agente);
+    await expect(t.decide('prop_1', true)).rejects.toThrow(/nada foi alterado/);
+    await expect(t.decide('prop_1', false)).resolves.toBeUndefined();
+  });
+});

@@ -1,12 +1,12 @@
 /**
  * Guia do Arquiteto publicado pelo MCP (instructions, prompts e resources).
  *
- * O texto é o MESMO `CHAT_SYSTEM_PROMPT` do chat interno (fonte única em `@hestia/action-api`); aqui só entram a nota
+ * O texto é o MESMO guia do chat interno (`MCP_GUIA`: só os nomes dos parâmetros mudam), fonte única em `@hestia/action-api`; aqui só entram a nota
  * curta de nomes de ferramentas da superfície MCP e os invólucros do protocolo MCP. Nada de copiar o guia.
  */
 
 import {
-  CHAT_SYSTEM_PROMPT,
+  MCP_GUIA,
   MCP_ARQUITETO_PROMPT,
   MCP_ARQUITETO_RESOURCE_URI,
   MCP_SYSTEM_PROMPT,
@@ -34,7 +34,7 @@ export function getPrompt(params: unknown): Record<string, unknown> {
   if (nome !== MCP_ARQUITETO_PROMPT) throw new ActionError('not_found', `prompt desconhecido: "${String(nome ?? '').slice(0, 64)}"`);
   return {
     description: MCP_PROMPT_DESCRIPTION,
-    messages: [{ role: 'user', content: { type: 'text', text: CHAT_SYSTEM_PROMPT } }],
+    messages: [{ role: 'user', content: { type: 'text', text: MCP_GUIA } }],
   };
 }
 
@@ -55,6 +55,6 @@ export function readResource(params: unknown): Record<string, unknown> {
     : undefined;
   if (uri !== MCP_ARQUITETO_RESOURCE_URI) throw new ActionError('not_found', `recurso desconhecido: "${String(uri ?? '').slice(0, 120)}"`);
   return {
-    contents: [{ uri: MCP_ARQUITETO_RESOURCE_URI, mimeType: 'text/plain', text: CHAT_SYSTEM_PROMPT }],
+    contents: [{ uri: MCP_ARQUITETO_RESOURCE_URI, mimeType: 'text/plain', text: MCP_GUIA }],
   };
 }
