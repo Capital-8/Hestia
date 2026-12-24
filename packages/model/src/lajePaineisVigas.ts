@@ -113,7 +113,7 @@ function profundidadeDentro(poly: MultiPolygon, origem: Vec2, dir: Vec2): number
 
 export type ClasseViga = { tipo: 'cortar' } | { tipo: 'encostar'; lado: 'esq' | 'dir' } | { tipo: 'fora' };
 
-export function classificarViga(info: VigaInfo, poly: MultiPolygon): ClasseViga {
+export function classificarViga(info: VigaInfo, poly: MultiPolygon, tambem?: MultiPolygon): ClasseViga {
   if (info.comp < 1e-6) return { tipo: 'fora' };
   let cortar = 0;
   let esq = 0;
@@ -123,8 +123,13 @@ export function classificarViga(info: VigaInfo, poly: MultiPolygon): ClasseViga 
     const f = 0.1 + (0.8 * i) / (N - 1);
     const t = info.comp * f;
     const n = normalViga(info, t);
-    const dL = profundidadeDentro(poly, pontoViga(info, t, info.o2), n);
-    const dR = profundidadeDentro(poly, pontoViga(info, t, info.o1), { x: -n.x, y: -n.y });
+    const oL = pontoViga(info, t, info.o2);
+    const oR = pontoViga(info, t, info.o1);
+    const dL = Math.max(profundidadeDentro(poly, oL, n), tambem ? profundidadeDentro(tambem, oL, n) : 0);
+    const dR = Math.max(
+      profundidadeDentro(poly, oR, { x: -n.x, y: -n.y }),
+      tambem ? profundidadeDentro(tambem, oR, { x: -n.x, y: -n.y }) : 0,
+    );
     if (dL <= TOL_LADO && dR <= TOL_LADO) continue;
     const lim = info.halfWidth + 1e-6;
     if (dL > lim && dR > lim) {

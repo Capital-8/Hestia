@@ -3,8 +3,9 @@ import type { Command } from './commands.ts';
 import { t, type Lang } from './i18n.ts';
 import { newId } from './ids.ts';
 import { dividirLajePorVigas, type OpcoesPaineisLaje, type PainelLajeCalculado } from './lajePaineis.ts';
+import { PREFIXOS_MARCA_ESTRUTURAL } from './camposEstruturais.ts';
 import { makeSlab } from './slab.ts';
-import { isSlab, type Id, type Project, type Slab } from './types.ts';
+import { isBeam, isSlab, type ApoioBordaLaje, type Id, type Project, type Slab } from './types.ts';
 
 type ComandoDividirLaje = Extract<Command, { type: 'splitSlabByBeams' }>;
 
@@ -26,23 +27,174 @@ function montarLaje(
   id: Id,
   ordem: number,
   grupo: string,
+  marca: string,
+  mark: string,
+  marcaFixa?: boolean,
 ): Slab {
   const limpo: Omit<Slab, 'order'> = { ...base };
   delete limpo.grupoLancamento;
   delete limpo.apoiosBorda;
   delete limpo.balanco;
+  delete limpo.marca;
+  delete limpo.marcaFixa;
   return {
     ...limpo,
     id,
     kind: 'slab',
     boundary: copiarAnel(panel.boundary),
     holes: panel.holes.map(copiarAnel),
-    mark: panel.marca,
+    mark,
+    marca,
+    ...(marcaFixa === true ? { marcaFixa: true } : {}),
     grupoLancamento: grupo,
     apoiosBorda: panel.apoiosBorda.map((a) => ({ ...a })),
     ...(panel.balanco ? { balanco: true } : {}),
     order: ordem,
   };
+}
+
+/** Alocador da numeração estrutural de lajes (LJ1, LJ2…), levantando as marcas usadas uma única vez. */
+function alocadorMarcasLaje(p: Project, reservada?: string): () => string {
+  const prefixo = PREFIXOS_MARCA_ESTRUTURAL.slab;
+  const usadas = new Set<string>();
+  if (reservada !== undefined && reservada.trim() !== '') usadas.add(reservada.trim());
+  for (const e of Object.values(p.elements)) {
+    if (!e || e.kind !== 'slab') continue;
+    const m = typeof e.marca === 'string' ? e.marca.trim() : '';
+    if (m !== '') usadas.add(m);
+  }
+  return () => {
+    let n = 1;
+    let marca = `${prefixo}${n}`;
+    while (usadas.has(marca)) {
+      n += 1;
+      marca = `${prefixo}${n}`;
+    }
+    usadas.add(marca);
+    return marca;
+  };
+}
+
+/** Tira apoios que apontam para borda inexistente ou viga apagada/movida (vira borda livre). */
+export function sanitizarApoiosBordaLaje(
+  p: Project,
+  slab: Slab,
+  vigasAlteradas?: ReadonlySet<Id>,
+): Slab {
+  const apoios = slab.apoiosBorda;
+  if (!apoios) return slab;
+  const n = slab.boundary.length;
+  let mudou = false;
+  const saida: ApoioBordaLaje[] = [];
+  for (const a of apoios) {
+    if (!Number.isInteger(a.borda) || a.borda < 0 || a.borda >= n) {
+      mudou = true;
+      continue;
+    }
+    if (a.tipo === 'livre') {
+      if (a.vigaId !== undefined) {
+        mudou = true;
+        saida.push({ borda: a.borda, tipo: 'livre' });
+      } else {
+        saida.push(a);
+      }
+      continue;
+    }
+    const viga = a.vigaId ? p.elements[a.vigaId] : undefined;
+    if (!a.vigaId || !isBeam(viga) || vigasAlteradas?.has(a.vigaId)) {
+      mudou = true;
+      saida.push({ borda: a.borda, tipo: 'livre' });
+    } else {
+      saida.push(a);
+    }
+  }
+  return mudou ? { ...slab, apoiosBorda: saida } : slab;
+}
+
+/** Limpa, nas lajes existentes, os apoios que apontavam para vigas apagadas ou movidas. */
+export function limparApoiosDasVigas(p: Project, vigaIds: readonly Id[]): void {
+  if (vigaIds.length === 0) return;
+  const ids = new Set<Id>(vigaIds);
+  for (const e of Object.values(p.elements)) {
+    if (!isSlab(e) || !e.apoiosBorda) continue;
+    if (!e.apoiosBorda.some((a) => a.vigaId !== undefined && ids.has(a.vigaId))) continue;
+    const next = sanitizarApoiosBordaLaje(p, e, ids);
+    if (next !== e) p.elements[e.id] = next;
+  }
+}
+
+/** Marca estrutural dos painéis: o primeiro mantém a da laje original (se houver); os demais recebem as livres. */
+function marcarPaineis(
+  p: Project,
+  paineis: readonly PainelLajeCalculado[],
+  base: Omit<Slab, 'order'>,
+  ids: readonly Id[],
+  idIgnorado: Id | undefined,
+  montar: (panel: PainelLajeCalculado, id: Id, i: number, marca: string, mark: string, marcaFixa?: boolean) => void,
+): void {
+  const original = typeof base.marca === 'string' ? base.marca : '';
+  const temOriginal = original.trim() !== '';
+  const usadosMark = new Set<string>();
+  for (const e of Object.values(p.elements)) {
+    if (!isSlab(e) || e.id === idIgnorado) continue;
+    const m = typeof e.mark === 'string' ? e.mark.trim() : '';
+    if (m !== '') usadosMark.add(m);
+  }
+  const proximaMarca = alocadorMarcasLaje(p, temOriginal ? original : undefined);
+  paineis.forEach((panel, i) => {
+    const id = ids[i]!;
+    const mantem = i === 0 && temOriginal;
+    const marca = mantem ? original : proximaMarca();
+    let mark = panel.marca;
+    if (usadosMark.has(mark.trim())) {
+      let n = 1;
+      let livre = `L${n}`;
+      while (usadosMark.has(livre)) {
+        n += 1;
+        livre = `L${n}`;
+      }
+      mark = livre;
+    }
+    usadosMark.add(mark.trim());
+    montar(panel, id, i, marca, mark, mantem && base.marcaFixa === true);
+  });
+}
+
+/** Deslocamento (sentido horário do anel) que faz `b` coincidir com `a`; -1 se não coincide. */
+function deslocamentoAnel(a: readonly Vec2[], b: readonly Vec2[], tol = 1e-6): number {
+  const n = a.length;
+  if (b.length !== n) return -1;
+  for (let off = 0; off < n; off++) {
+    let ok = true;
+    for (let i = 0; i < n; i++) {
+      const p = a[i]!;
+      const q = b[(i + off) % n]!;
+      if (Math.abs(p.x - q.x) > tol || Math.abs(p.y - q.y) > tol) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) return off;
+  }
+  return -1;
+}
+
+/** O painel calculado já é exatamente a laje existente: repetir o comando não muda nada (sem entrada no desfazer). */
+function mesmoPainelDaFonte(fonte: Slab, panel: PainelLajeCalculado): boolean {
+  const off = deslocamentoAnel(panel.boundary, fonte.boundary);
+  if (off < 0) return false;
+  if (panel.holes.length !== fonte.holes.length) return false;
+  for (let i = 0; i < panel.holes.length; i++) {
+    if (deslocamentoAnel(panel.holes[i]!, fonte.holes[i]!) < 0) return false;
+  }
+  if ((fonte.apoiosBorda?.length ?? 0) !== panel.apoiosBorda.length) return false;
+  const n = panel.boundary.length;
+  for (let i = 0; i < panel.apoiosBorda.length; i++) {
+    const calc = panel.apoiosBorda[i]!;
+    const origem = fonte.apoiosBorda?.find((a) => a.borda === (i + off) % n);
+    if (!origem || origem.tipo !== calc.tipo || (origem.vigaId ?? '') !== (calc.vigaId ?? '')) return false;
+  }
+  return !!fonte.balanco === !!panel.balanco;
 }
 
 /** Aplica `splitSlabByBeams`: divide uma laje existente ou cria lajes a partir de um contorno livre, num só passo de desfazer. */
@@ -54,7 +206,7 @@ export function applyLajePaineisCommand(p: Project, c: ComandoDividirLaje, lang:
     if (!isSlab(fonte)) throw new Error(t(lang, 'md_cmd_element_missing_id', { id: existenteId }));
     const opcoes: OpcoesPaineisLaje = {
       ...(c.dividir !== undefined ? { dividir: c.dividir } : {}),
-      grupoLancamento: c.grupoLancamento ?? `gl_${fonte.id}`,
+      grupoLancamento: c.grupoLancamento ?? fonte.grupoLancamento ?? `gl_${fonte.id}`,
     };
     if (c.dividir === false) return true;
     const res = dividirLajePorVigas(p, {
@@ -67,6 +219,7 @@ export function applyLajePaineisCommand(p: Project, c: ComandoDividirLaje, lang:
     });
     const panels = res.paineis;
     if (panels.length === 0) return true;
+    if (c.ids === undefined && panels.length === 1 && mesmoPainelDaFonte(fonte, panels[0]!)) return true;
     const usados = new Set<Id>();
     const ids = panels.map((_, i) => {
       let id = c.ids?.[i];
@@ -86,11 +239,10 @@ export function applyLajePaineisCommand(p: Project, c: ComandoDividirLaje, lang:
     delete base.grupoLancamento;
     delete base.balanco;
     if (!ids.includes(fonte.id)) delete p.elements[fonte.id];
-    const grupo = opcoes.grupoLancamento ?? `gl_${fonte.id}`;
-    panels.forEach((panel, i) => {
-      const id = ids[i]!;
-      const ordem = id === fonte.id ? fonte.order : p.nextOrder++;
-      p.elements[id] = montarLaje(base, panel, id, ordem, grupo);
+    const grupo = c.grupoLancamento ?? fonte.grupoLancamento ?? `gl_${fonte.id}`;
+    const ordens = ids.map((id) => (id === fonte.id ? fonte.order : p.nextOrder++));
+    marcarPaineis(p, panels, base, ids, fonte.id, (panel, id, i, marca, mark, marcaFixa) => {
+      p.elements[id] = montarLaje(base, panel, id, ordens[i]!, grupo, marca, mark, marcaFixa);
     });
     return true;
   }
@@ -143,9 +295,9 @@ export function applyLajePaineisCommand(p: Project, c: ComandoDividirLaje, lang:
   delete limpo.grupoLancamento;
   delete limpo.apoiosBorda;
   delete limpo.balanco;
-  panels.forEach((panel, i) => {
-    const id = ids[i]!;
-    p.elements[id] = montarLaje(limpo, panel, id, p.nextOrder++, grupo);
+  const ordens = ids.map(() => p.nextOrder++);
+  marcarPaineis(p, panels, limpo, ids, baseId, (panel, id, i, marca, mark, marcaFixa) => {
+    p.elements[id] = montarLaje(limpo, panel, id, ordens[i]!, grupo, marca, mark, marcaFixa);
   });
   return true;
 }

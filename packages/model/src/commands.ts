@@ -65,7 +65,7 @@ import {
 } from './types.ts';
 import { wallTiltIssue, wallTiltOf } from './wallTilt.ts';
 import { splitWall } from './splitWall.ts';
-import { applyLajePaineisCommand } from './lajePaineisCommands.ts';
+import { applyLajePaineisCommand, limparApoiosDasVigas, sanitizarApoiosBordaLaje } from './lajePaineisCommands.ts';
 import { setOpeningHost } from './openingHost.ts';
 import { isOpeningPlane } from './openingPlane.ts';
 import { changesWallEnds, clampOffset, rehostOpenings, wallEndsPatchOf, type WallEndsPatch } from './hostedOffset.ts';
@@ -463,8 +463,10 @@ function removeIds(p: Project, ids: Id[]): void {
   for (const id of vegetacaoDependenteDe(p, doomed)) doomed.add(id);
   soltarVegetacaoDeHospedeiros(p, doomed);
   unlinkFootingsOfDeletedColumns(p, doomed);
-  soltarLajesDeVigas(p, doomed);
+  const vigasApagadas = [...doomed].filter((id) => isBeam(p.elements[id]));
+  if (vigasApagadas.length > 0) soltarLajesDeVigas(p, doomed);
   for (const id of doomed) delete p.elements[id];
+  if (vigasApagadas.length > 0) limparApoiosDasVigas(p, vigasApagadas);
   removerMembrosExcluidos(p, doomed);
   prunePluginElementData(p, doomed);
 }
@@ -501,6 +503,7 @@ function transformEach<E extends Element>(
 
 function applyTransformCmd(p: Project, c: Extract<Command, { type: 'transform' }>): void {
   const idMap = c.copy?.idMap;
+  const vigasMovidas = idMap ? [] : c.ids.filter((id) => isBeam(p.elements[id]));
   // A trepadeira mora numa face da parede: mover/girar/espelhar uma trepadeira sozinha leva a parede hospedeira junto
   // (como a cópia leva a parede do mesmo jeito); a face vira no espelho para continuar do mesmo lado físico.
   const ids = [...c.ids];
@@ -539,6 +542,7 @@ function applyTransformCmd(p: Project, c: Extract<Command, { type: 'transform' }
   transformEach(p, cmd, isCeiling, (f, t) => transformCeiling(f, t, !!idMap));
   transformEach(p, cmd, isColumn, transformColumn);
   transformEach(p, cmd, isBeam, transformBeam);
+  if (vigasMovidas.length > 0) limparApoiosDasVigas(p, vigasMovidas);
   transformEach(
     p,
     cmd,
@@ -954,6 +958,7 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
       const movesEnds = changesWallEnds(c.patch as Partial<Wall>);
       const colMoves = 'at' in c.patch || 'rotation' in c.patch;
       const prevCols = new Map<Id, { at: Vec2; rotation: number }>();
+      const vigasAlteradas: Id[] = [];
       for (const id of c.ids) {
         const e = p.elements[id];
         if (!e) continue;
@@ -965,9 +970,24 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
           p.elements[id] = next;
           continue;
         }
-        const next = { ...e, ...c.patch } as Element;
-        p.elements[id] = isSlab(e) && isSlab(next) && 'boundary' in c.patch && !('direcaoArmadura' in c.patch) ? acompanharBorda(e, next) : next;
+        if (isBeam(e) && ('a' in c.patch || 'b' in c.patch || 'sag' in c.patch || 'levelId' in c.patch)) vigasAlteradas.push(id);
+        let next = { ...e, ...c.patch } as Element;
+        if (isSlab(e) && isSlab(next)) {
+          if ('boundary' in c.patch) {
+            if (!('apoiosBorda' in c.patch)) {
+              const { apoiosBorda: _apoios, ...semApoios } = next;
+              next = semApoios as Slab;
+            } else {
+              next = sanitizarApoiosBordaLaje(p, next);
+            }
+            if (!('direcaoArmadura' in c.patch)) next = acompanharBorda(e, next);
+          } else {
+            next = sanitizarApoiosBordaLaje(p, next);
+          }
+        }
+        p.elements[id] = next;
       }
+      if (vigasAlteradas.length > 0) limparApoiosDasVigas(p, vigasAlteradas);
       syncLinkedFootingsOnColumnPatch(p, c.ids, prevCols);
       for (const id of c.ids) {
         const e = p.elements[id];

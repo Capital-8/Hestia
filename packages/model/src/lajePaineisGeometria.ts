@@ -188,7 +188,7 @@ export function simplificarAnelComApoios(
       const aPrev = apoios[(i - 1 + n) % n];
       const aAt = apoios[i];
       const mesmoApoio = aPrev && aAt && aPrev.tipo === aAt.tipo && aPrev.vigaId === aAt.vigaId;
-      if (cr < 1e-8 && dt > 0.999999 && mesmoApoio) {
+      if (cr < 1e-6 && dt > 0.999999 && mesmoApoio) {
         ring.splice(i, 1);
         apoios.splice(i, 1);
         mudou = true;
