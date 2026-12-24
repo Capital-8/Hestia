@@ -1,28 +1,37 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   barrasDoElemento,
+  beamElevationSpan,
   columnElevationSpan,
   createEmptyProject,
+  findBeamType,
   isBeam,
   isColumn,
+  isFooting,
+  isSlab,
   makeBeam,
   makeColumn,
   makeLevel,
   migrateProject,
   posicoesComBarrasDoElemento,
   ProjectStore,
+  projectSheets,
   sheetInnerBox,
   type Beam,
   type Column,
   type Element,
   type Project,
 } from '@hestia/model';
+import { desenhosDaVista } from './composicaoPrancha.ts';
 import { gruposDePecasIguais } from './iguais.ts';
 import { marcasDeExibicao as marcas } from './marcas.ts';
+import { larguraTextoMm } from './estilo.ts';
+import { scheduleTableContent } from '../sheet/scheduleTables.ts';
 import { detalharViga } from './viga.ts';
 import { montarContextoViga } from './vigaContexto.ts';
 import { apoiosDaViga } from './vigaDados.ts';
+import type { DesenhoDetalhe } from './tipos.ts';
 
 const bruto = JSON.parse(readFileSync(new URL('../../../../modelos/casa-vitrine-estrutural.hestia.json', import.meta.url), 'utf8')) as { project?: Project };
 const vitrine = migrateProject(bruto.project ?? bruto) as Project;
@@ -133,16 +142,20 @@ describe('folhas de vigas E-207 a E-218: itens 16 e 28 (agrupamento x pilares)',
 });
 
 describe('folhas de vigas E-207 a E-218: item 20 (apoios de todas as peças iguais)', () => {
-  it('V23=V24=V25 agrupa as três e escreve P14, P15 e P16 no apoio', () => {
+  it('V23=V25 agrupa as duas, V24 fica separada e o apoio mostra os nomes do grupo', () => {
     const g = gruposDePecasIguais(vitrine);
-    expect(g.porId.get(porMarca('V23').id)?.ids).toEqual([porMarca('V23').id, porMarca('V24').id, porMarca('V25').id]);
-    for (const m of ['V23', 'V24', 'V25']) {
+    expect(g.porId.get(porMarca('V23').id)?.ids).toEqual([porMarca('V23').id, porMarca('V25').id]);
+    expect(g.porId.get(porMarca('V24').id)?.ids).toEqual([porMarca('V24').id]);
+    for (const m of ['V23', 'V25']) {
       const b = porMarca(m);
       const c = montarContextoViga(vitrine, b.id, PT)!;
-      expect(c.apoios.some((a) => a.nome === 'P14, P15, P16'), m).toBe(true);
+      expect(c.apoios.some((a) => a.nome === 'P14, P16'), m).toBe(true);
       const elev = detalharViga(vitrine, b.id, PT).desenhos.find((d) => d.id === 'elevacao')!;
-      expect(textos(elev), m).toContain('P14, P15, P16');
+      expect(textos(elev), m).toContain('P14, P16');
     }
+    const v24 = montarContextoViga(vitrine, porMarca('V24').id, PT)!;
+    expect(v24.apoios.map((a) => a.nome)).toEqual(['P15']);
+    expect(textos(detalharViga(vitrine, porMarca('V24').id, PT).desenhos.find((d) => d.id === 'elevacao')!)).toContain('P15');
   });
 });
 
@@ -288,5 +301,317 @@ describe('folhas de vigas E-207 a E-218: itens 17, 22 e 27 (folhas alinhadas à 
     }
     expect(viewX('V34').x).toBeLessThan(100);
     expect(viewX('V42').x).toBeLessThan(100);
+  });
+});
+
+// ------------------------------------------------------------------------------------------------ correções das folhas de vigas
+interface CaixaTeste { x0: number; y0: number; x1: number; y1: number }
+const caixaDoLabel = (d: DesenhoDetalhe, l: DesenhoDetalhe['lista']['labels'][number]): CaixaTeste => {
+  const fontMm = l.papel?.fontMm ?? 2.5;
+  const escala = l.papel?.escala ?? d.escala ?? 50;
+  const k = escala / 1000;
+  const lw = larguraTextoMm(l.text, fontMm) * k;
+  const lh = fontMm * 0.8 * k * Math.max(1, l.text.split('\n').length);
+  if (Math.abs((l.rotation ?? 0) - 90) < 1e-6) return { x0: l.at.x - lh / 2, x1: l.at.x + lh / 2, y0: l.at.y - lw / 2, y1: l.at.y + lw / 2 };
+  const x0 = l.center ? l.at.x - lw / 2 : l.at.x;
+  return { x0, x1: x0 + lw, y0: l.at.y, y1: l.at.y + lh };
+};
+const cruzaCaixa = (a: CaixaTeste, b: CaixaTeste, folga = 0): boolean => a.x0 - folga < b.x1 && b.x0 - folga < a.x1 && a.y0 - folga < b.y1 && b.y0 - folga < a.y1;
+const segCruzaCaixa = (a: { x: number; y: number }, b: { x: number; y: number }, c: CaixaTeste, folga = 0): boolean => {
+  let t0 = 0;
+  let t1 = 1;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  for (const [pp, qq] of [[-dx, a.x - (c.x0 - folga)], [dx, c.x1 + folga - a.x], [-dy, a.y - (c.y0 - folga)], [dy, c.y1 + folga - a.y]] as const) {
+    if (Math.abs(pp) < 1e-12) {
+      if (qq < 0) return false;
+      continue;
+    }
+    const t = qq / pp;
+    if (pp < 0) t0 = Math.max(t0, t);
+    else t1 = Math.min(t1, t);
+    if (t0 > t1) return false;
+  }
+  return true;
+};
+
+const assinaturaPosicoes = (p: Project, id: string): string[] =>
+  posicoesComBarrasDoElemento(p, id)
+    .map(({ posicao, barra }) => JSON.stringify({
+      posicao: posicao.posicao,
+      papel: posicao.papel,
+      face: barra?.face ?? null,
+      bitola: posicao.bitolaMm,
+      quantidade: posicao.quantidade,
+      quantidadeTotal: posicao.quantidadeTotal,
+      comprimento: posicao.comprimentoUnitarioCm,
+      forma: posicao.forma.codigo,
+      trechos: posicao.forma.cotasMm,
+    }))
+    .sort();
+
+const assinaturaBarras = (p: Project, id: string): string[] =>
+  barrasDoElemento(p, id)
+    .map((b) => JSON.stringify([
+      b.papel,
+      b.face ?? null,
+      b.bitolaMm,
+      b.camada ?? 0,
+      Number(b.comprimentoM.toFixed(3)),
+      (b.ganchos ?? []).map((g) => [g.anguloGraus, Number(g.comprimentoRetoM.toFixed(3)), Number(g.raioDobraM.toFixed(3))]),
+    ]))
+    .sort();
+
+describe('correções das folhas de vigas: item 1 (peças iguais só com todas as barras iguais)', () => {
+  it('em todos os grupos de vigas, pilares, sapatas e lajes dos modelos de exemplo as barras geradas são iguais', () => {
+    const dir = new URL('../../../../modelos/', import.meta.url);
+    const arquivos = readdirSync(dir).filter((f) => f.endsWith('.hestia.json'));
+    expect(arquivos.length).toBeGreaterThanOrEqual(2);
+    for (const arquivo of arquivos) {
+      const p = migrateProject(JSON.parse(readFileSync(new URL(arquivo, dir), 'utf8'))) as Project;
+      const g = gruposDePecasIguais(p);
+      for (const grupo of g.lista) {
+        if (grupo.ids.length < 2) continue;
+        const membros = grupo.ids
+          .map((id) => p.elements[id])
+          .filter((e): e is Element => !!e && (isBeam(e) || isColumn(e) || isFooting(e) || isSlab(e)));
+        if (membros.length < 2) continue;
+        const base = membros[0]!;
+        const posBase = assinaturaPosicoes(p, base.id);
+        const barrasBase = assinaturaBarras(p, base.id);
+        for (const outro of membros.slice(1)) {
+          expect(assinaturaPosicoes(p, outro.id), `${arquivo} ${grupo.marcas.join('=')}`).toEqual(posBase);
+          expect(assinaturaBarras(p, outro.id), `${arquivo} ${grupo.marcas.join('=')} barras geradas`).toEqual(barrasBase);
+        }
+      }
+    }
+  });
+});
+
+describe('correções das folhas de vigas: item 2 (viga vizinha alinhada)', () => {
+  it('V23 e V25 desenham o trecho de V17/V19 com interrupção, nome, cota da entrada e barras/ganchos dentro do concreto com cobrimento', () => {
+    for (const [m, vizNome] of [['V23', 'V17'], ['V25', 'V19']] as const) {
+      const b = porMarca(m);
+      const c = montarContextoViga(vitrine, b.id, PT)!;
+      const viz = c.vizinhos.find((v) => v.nome === vizNome);
+      expect(viz, `${m} vizinho ${vizNome}`).toBeDefined();
+      expect(viz!.lado).toBe('inicio');
+      const minS = Math.min(...c.linhas.map((l) => l.sMin));
+      expect(minS, m).toBeLessThan(-0.5);
+      expect(viz!.deM, `${m} interrupção cobre a ponta`).toBeLessThanOrEqual(minS);
+      expect(viz!.ateM, `${m} trecho vizinho chega ao apoio`).toBeGreaterThanOrEqual(-1e-6);
+      const elev = detalharViga(vitrine, b.id, PT).desenhos.find((d) => d.id === 'elevacao')!;
+      expect(textos(elev), m).toContain(vizNome);
+      expect(textos(elev), `${m} cota da entrada`).toContain('45');
+      const corConcreto = elev.lista.fills[0]!.color;
+      const pontosFill = (f: DesenhoDetalhe['lista']['fills'][number]): { x: number; y: number }[] => f.polygons[0]?.[0] ?? [];
+      const temVizinho = elev.lista.fills.some((f) => {
+        if (f.color !== corConcreto) return false;
+        const pts = pontosFill(f);
+        if (pts.length !== 4) return false;
+        const xs = pts.map((q) => q.x);
+        const ys = pts.map((q) => q.y);
+        return Math.min(...xs) <= viz!.deM + 1e-6 && Math.max(...xs) >= viz!.ateM - 1e-6
+          && Math.abs(Math.min(...ys) - viz!.fundoM) < 1e-6 && Math.abs(Math.max(...ys) - (viz!.fundoM + viz!.alturaM)) < 1e-6;
+      });
+      expect(temVizinho, `${m} concreto da viga vizinha`).toBe(true);
+      const temInterrupcao = elev.lista.strokes.some((s) => {
+        if (s.role !== 'contorno-concreto' || s.pts.length !== 6) return false;
+        const xs = s.pts.map((q) => q.x);
+        const ys = s.pts.map((q) => q.y);
+        return Math.abs((Math.min(...xs) + Math.max(...xs)) / 2 - viz!.deM) < 0.01
+          && Math.min(...ys) <= viz!.fundoM + 1e-6 && Math.max(...ys) >= viz!.fundoM + viz!.alturaM - 1e-6;
+      });
+      expect(temInterrupcao, `${m} linha de interrupção`).toBe(true);
+      // Topo da viga vizinha igual ao desta, e a barra e o gancho que entram nela ficam dentro do concreto com cobrimento.
+      const vizBeam = porMarca(vizNome);
+      const spB = beamElevationSpan(vitrine, b, findBeamType(vitrine, b.typeId));
+      const spV = beamElevationSpan(vitrine, vizBeam, findBeamType(vitrine, vizBeam.typeId));
+      expect(spV.z1, `${m} topo do vizinho`).toBeCloseTo(spB.z1, 6);
+      const dx = b.b.x - b.a.x;
+      const dy = b.b.y - b.a.y;
+      const len = Math.hypot(dx, dy);
+      const ux = dx / len;
+      const uy = dy / len;
+      const dxv = vizBeam.b.x - vizBeam.a.x;
+      const dyv = vizBeam.b.y - vizBeam.a.y;
+      const lenv = Math.hypot(dxv, dyv);
+      const uxv = dxv / lenv;
+      const uyv = dyv / lenv;
+      let conferidos = 0;
+      for (const barra of barrasDoElemento(vitrine, b)) {
+        if (barra.papel === 'estribo' || barra.papel === 'estriboVertical') continue;
+        const cover = (barra.recobrimentoMm ?? 25) / 1000;
+        const rad = barra.raioM ?? barra.bitolaMm / 2000;
+        const sDe = (pt: readonly [number, number, number]): number => (pt[0] - b.a.x) * ux + (pt[1] - b.a.y) * uy;
+        const dentro = (pt: readonly [number, number, number]): void => {
+          const x = pt[0] - vizBeam.a.x;
+          const y = pt[1] - vizBeam.a.y;
+          const along = x * uxv + y * uyv;
+          const lateral = Math.abs(-x * uyv + y * uxv);
+          const meiaLargura = findBeamType(vitrine, vizBeam.typeId).width / 2;
+          expect(along, `${m} ${vizNome} comprimento`).toBeGreaterThanOrEqual(-1e-6);
+          expect(along, `${m} ${vizNome} comprimento`).toBeLessThanOrEqual(lenv + 1e-6);
+          expect(lateral, `${m} ${vizNome} cobrimento lateral`).toBeLessThanOrEqual(meiaLargura - cover - rad + 1e-6);
+          expect(pt[2], `${m} ${vizNome} cobrimento inferior`).toBeGreaterThanOrEqual(spV.z0 + cover + rad - 1e-6);
+          expect(pt[2], `${m} ${vizNome} cobrimento superior`).toBeLessThanOrEqual(spV.z1 - cover - rad + 1e-6);
+          conferidos++;
+        };
+        for (let i = 0; i + 1 < barra.pontos.length; i++) {
+          const a = barra.pontos[i]!;
+          const bb = barra.pontos[i + 1]!;
+          const sa = sDe(a);
+          const sb = sDe(bb);
+          if (sa <= 0 && sb <= 0) {
+            dentro(a);
+            dentro(bb);
+          } else if (sa <= 0 && sb > 0) {
+            dentro(a);
+            const t = -sa / (sb - sa);
+            dentro([a[0] + (bb[0] - a[0]) * t, a[1] + (bb[1] - a[1]) * t, a[2] + (bb[2] - a[2]) * t]);
+          } else if (sa > 0 && sb <= 0) {
+            const t = -sa / (sb - sa);
+            dentro([a[0] + (bb[0] - a[0]) * t, a[1] + (bb[1] - a[1]) * t, a[2] + (bb[2] - a[2]) * t]);
+            dentro(bb);
+          }
+        }
+      }
+      expect(conferidos, `${m} pontos no vizinho`).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('correções das folhas de vigas: item 3 (nome dos apoios sem cruzar marcas, cotas ou barras)', () => {
+  it('em todas as elevações os nomes dos apoios não cruzam texto nem traço de corte, cota ou barra', () => {
+    const vigas = Object.values(vitrine.elements).filter((e): e is Beam => !!e && isBeam(e));
+    for (const b of vigas) {
+      const c = montarContextoViga(vitrine, b.id, PT)!;
+      const nomes = new Set([...c.apoios, ...c.intermediarios].map((a) => a.nome).filter((n) => n.length > 0));
+      if (nomes.size === 0) continue;
+      const elev = detalharViga(vitrine, b.id, PT).desenhos.find((d) => d.id === 'elevacao')!;
+      const labels = elev.lista.labels.map((l) => ({ l, c: caixaDoLabel(elev, l) }));
+      for (const { l, c: box } of labels) {
+        if (!nomes.has(l.text)) continue;
+        for (const outro of labels) {
+          if (outro.l === l) continue;
+          expect(cruzaCaixa(box, outro.c), `${b.marca} ${l.text} × texto ${outro.l.text}`).toBe(false);
+        }
+        for (const s of elev.lista.strokes) {
+          if (s.pts.length < 2) continue;
+          const arestas = s.closed ? s.pts.length : s.pts.length - 1;
+          for (let i = 0; i < arestas; i++) {
+            expect(segCruzaCaixa(s.pts[i]!, s.pts[(i + 1) % s.pts.length]!, box), `${b.marca} ${l.text} × ${s.role}`).toBe(false);
+          }
+        }
+      }
+    }
+  });
+});
+
+describe('correções das folhas de vigas: item 4 (seção real da viga que apoia)', () => {
+  it('V21 e V26 desenham retângulo preenchido e contorno fino com largura e altura reais do apoio em viga', () => {
+    for (const m of ['V21', 'V26']) {
+      const b = porMarca(m);
+      const c = montarContextoViga(vitrine, b.id, PT)!;
+      const apoiosViga = [...c.apoios, ...c.intermediarios].filter((a) => (a.tipo ?? 'pilar') === 'viga');
+      expect(apoiosViga.length, m).toBeGreaterThan(0);
+      const elev = detalharViga(vitrine, b.id, PT).desenhos.find((d) => d.id === 'elevacao')!;
+      const corConcreto = elev.lista.fills[0]!.color;
+      const retangulos = elev.lista.strokes.filter((s) => s.closed && s.role === 'contorno-concreto' && s.pts.length === 4);
+      for (const a of apoiosViga) {
+        const x0 = a.s - a.larguraM / 2;
+        const x1 = a.s + a.larguraM / 2;
+        const y0 = a.fundoM ?? 0;
+        const y1 = y0 + (a.alturaM ?? c.q.altura);
+        const confere = (pts: readonly { x: number; y: number }[]): boolean => {
+          const xs = pts.map((q) => q.x);
+          const ys = pts.map((q) => q.y);
+          return Math.abs(Math.min(...xs) - x0) < 1e-6 && Math.abs(Math.max(...xs) - x1) < 1e-6
+            && Math.abs(Math.min(...ys) - y0) < 1e-6 && Math.abs(Math.max(...ys) - y1) < 1e-6;
+        };
+        const fill = elev.lista.fills.some((f) => f.color === corConcreto && f.polygons[0]?.[0]?.length === 4 && confere(f.polygons[0]![0]!));
+        expect(fill, `${m} ${a.nome} preenchimento`).toBe(true);
+        expect(retangulos.some((s) => confere(s.pts)), `${m} ${a.nome} contorno`).toBe(true);
+      }
+      expect(retangulos.length, `${m} retângulos de apoio`).toBe(apoiosViga.length);
+    }
+  });
+});
+
+describe('correções das folhas de vigas: item 5 (cortes só quando a seção muda)', () => {
+  it('V19, V23, V24 e V25 têm um corte A só; V17 mantém A, B, C em ordem no desenho e na folha', () => {
+    for (const m of ['V19', 'V23', 'V24', 'V25']) {
+      const b = porMarca(m);
+      const c = montarContextoViga(vitrine, b.id, PT)!;
+      expect(c.cortes.map((x) => x.id), m).toEqual(['A']);
+      expect(detalharViga(vitrine, b.id, PT).desenhos.filter((d) => /^corte-/.test(d.id)).map((d) => d.id), m).toEqual(['corte-A']);
+    }
+    const v17 = porMarca('V17');
+    const c17 = montarContextoViga(vitrine, v17.id, PT)!;
+    expect(c17.cortes.map((x) => x.id)).toEqual(['A', 'B', 'C']);
+    expect(detalharViga(vitrine, v17.id, PT).desenhos.filter((d) => /^corte-/.test(d.id)).map((d) => d.id)).toEqual(['corte-A', 'corte-B', 'corte-C']);
+    const sheet = projectSheets(vitrine).find((s) => s.viewports.some((v) => v.view.kind === 'armaduraDetail' && v.view.elementId === v17.id && v.view.desenho === 'corte-A'))!;
+    const cortes = sheet.viewports
+      .filter((v) => v.view.kind === 'armaduraDetail' && v.view.elementId === v17.id && /^corte-/.test(v.view.desenho ?? ''))
+      .sort((a, b) => a.at.x - b.at.x);
+    expect(cortes.map((v) => (v.view.kind === 'armaduraDetail' ? v.view.desenho : ''))).toEqual(['corte-A', 'corte-B', 'corte-C']);
+  });
+});
+
+describe('correções das folhas de vigas: item 6 (resumo de aço x tabelas das folhas)', () => {
+  const numero = (s: string): number => Number(s.replace(/\./g, '').replace(',', '.'));
+  it('em cada pavimento a soma das tabelas de ferros das vigas nas folhas bate com o resumo de aço, por bitola', () => {
+    const levels = [...new Set(Object.values(vitrine.elements).filter((e): e is Beam => !!e && isBeam(e)).map((b) => b.levelId))];
+    for (const levelId of levels) {
+      const vigas = Object.values(vitrine.elements).filter((e): e is Beam => !!e && isBeam(e) && e.levelId === levelId);
+      const ids = new Set(vigas.map((b) => b.id));
+      const resumo = projectSheets(vitrine)
+        .flatMap((s) => s.viewports)
+        .map((v) => v.view)
+        .find((v): v is Extract<typeof v, { kind: 'scheduleTable' }> => v.kind === 'scheduleTable' && v.table === 'resumoAco' && (v.elementoIds?.length ?? 0) > 0 && v.elementoIds!.every((id) => ids.has(id)));
+      expect(resumo, `resumo ${levelId}`).toBeDefined();
+      const content = scheduleTableContent(vitrine, resumo!, 'pt');
+      const doResumo = new Map<string, { m: number; kg: number }>();
+      for (const row of content.rows) {
+        const bitola = row.cells[1]?.replace('Ø', '').trim();
+        if (!bitola || !row.cells[2] || !row.cells[3] || row.strong) continue;
+        doResumo.set(bitola, { m: numero(row.cells[2]), kg: numero(row.cells[3]) });
+      }
+      expect(doResumo.size, `bitolas ${levelId}`).toBeGreaterThan(0);
+      const somas = new Map<string, { m: number; kg: number }>();
+      const vistas = new Set<string>();
+      for (const sheet of projectSheets(vitrine)) {
+        for (const vp of sheet.viewports) {
+          const view = vp.view;
+          if (view.kind !== 'armaduraDetail' || view.desenho !== 'tabela-ferros' || !view.elementId || !ids.has(view.elementId)) continue;
+          const chave = `${sheet.id}:${vp.id}`;
+          if (vistas.has(chave)) continue;
+          vistas.add(chave);
+          const ds = desenhosDaVista(vitrine, view, 'pt');
+          const tab = ds.find((d) => d.id === 'tabela-ferros');
+          expect(tab, `${levelId} ${view.elementId}`).toBeDefined();
+          const labels = tab!.lista.labels;
+          const ys = [...new Set(labels.filter((l) => /^TOTAL\s+ø/.test(l.text)).map((l) => +l.at.y.toFixed(4)))];
+          for (const y of ys) {
+            const linha = labels.filter((l) => Math.abs(l.at.y - y) < 1e-4).sort((a, b) => a.at.x - b.at.x);
+            const rot = linha.find((l) => /^TOTAL\s+ø/.test(l.text))!;
+            const bitola = rot.text.replace(/^TOTAL\s+/, '').replace('ø', '').trim();
+            const nums = linha.map((l) => l.text).filter((t) => /^\d+(?:[.,]\d+)?$/.test(t)).map(numero);
+            expect(nums.length, `${view.elementId} ${bitola}`).toBeGreaterThanOrEqual(2);
+            const atual = somas.get(bitola) ?? { m: 0, kg: 0 };
+            atual.m += nums[0]!;
+            atual.kg += nums[1]!;
+            somas.set(bitola, atual);
+          }
+        }
+      }
+      expect(vistas.size, `tabelas ${levelId}`).toBeGreaterThan(0);
+      expect([...somas.keys()].sort(), `bitolas ${levelId}`).toEqual([...doResumo.keys()].sort());
+      for (const [bitola, esperado] of doResumo) {
+        const soma = somas.get(bitola)!;
+        expect(Math.abs(soma.m - esperado.m), `${levelId} Ø${bitola} m`).toBeLessThanOrEqual(0.06);
+        expect(Math.abs(soma.kg - esperado.kg), `${levelId} Ø${bitola} kg`).toBeLessThanOrEqual(0.06);
+      }
+    }
   });
 });

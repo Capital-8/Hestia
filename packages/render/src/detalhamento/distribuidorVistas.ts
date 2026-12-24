@@ -567,7 +567,8 @@ function arranjosDoBloco(medidas: readonly Medida[], larguraTotal: number, altur
   const todos: Bloco[] = [];
   // Ordem de leitura e, para fechar os vazios, a vista principal seguida das demais da mais alta à mais baixa.
   const [principal, ...demais] = locais;
-  const ordens = [locais, [principal!, ...demais.sort((a, b) => b.h - a.h || b.w - a.w || a.idx - b.idx)]];
+  const cmpTamanho = (a: number, b: number): number => (Math.abs(a - b) > 1e-6 ? b - a : 0);
+  const ordens = [locais, [principal!, ...demais.sort((a, b) => cmpTamanho(a.h, b.h) || cmpTamanho(a.w, b.w) || a.idx - b.idx)]];
   for (let largura = Math.max(...locais.map((m) => m.w)); largura <= larguraTotal + EPS; largura += PASSO_BLOCO_MM) {
     for (const ordem of ordens) {
       const b = blocoNaLargura(ordem, largura, alturaTotal, folga);
@@ -623,7 +624,19 @@ function empacotarCompactos(unidades: readonly Unidade[], ocupados: readonly Ret
       let melhor: { postos: Colocado[]; base: number } | null = null;
       for (const bloco of opcoes) {
         const postos = empacotarPorContorno(bloco, ctx.inner, ocupadosAgora, ctx.folga, melhor?.base ?? -Infinity);
-        if (postos) melhor = { postos, base: Math.min(...postos.map((c) => c.y)) };
+        if (!postos) continue;
+        // Não deixa o bloco empurrado para o meio com vazio à esquerda: ou encosta na margem esquerda, ou tem
+        // uma vista encostada à sua esquerda (na mesma faixa vertical). Sem isso, a folha quebra e o bloco começa à esquerda.
+        const minX = Math.min(...postos.map((c) => c.x));
+        const y0 = Math.min(...postos.map((c) => c.y));
+        const y1 = Math.max(...postos.map((c) => c.y + c.h));
+        const naMargem = minX <= ctx.inner.x0 + 0.01;
+        const encostado = ocupadosAgora.some((o) => {
+          const ox1 = o.x + o.w;
+          return ox1 <= minX + 0.01 && ox1 >= minX - 16 && o.y < y1 - 0.01 && o.y + o.h > y0 + 0.01;
+        });
+        if (!naMargem && !encostado) continue;
+        melhor = { postos, base: Math.min(...postos.map((c) => c.y)) };
       }
       if (!melhor) break;
       out.push(...melhor.postos);

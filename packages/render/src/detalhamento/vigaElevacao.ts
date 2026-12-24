@@ -7,6 +7,7 @@ import type { Lang } from '../i18n.ts';
 import type { AlcaDetalhe, DesenhoDetalhe } from './tipos.ts';
 import type { ContextoViga, LinhaBarra } from './vigaContexto.ts';
 import { espacamentoNominalCm } from './vigaDados.ts';
+import { posicionarRotulos } from './vigaRotulos.ts';
 
 const E = ESTILO_DESENHO_DETALHAMENTO;
 
@@ -25,13 +26,24 @@ interface ApoioNaElevacao {
   /** Pilar ou viga de apoio: a viga de apoio é desenhada sem o prolongamento acima e abaixo. */
   tipo: 'pilar' | 'viga';
   ponta: boolean;
+  alturaM?: number;
+  fundoM?: number;
 }
 
 /** Todos os apoios do desenho, do ponto A ao B: pontas com pilar, apoios intermediários. */
 function apoiosDoDesenho(c: ContextoViga): ApoioNaElevacao[] {
   const out: ApoioNaElevacao[] = [];
-  for (const a of c.apoios) out.push({ s: a.s, w: a.larguraM, nome: a.nome, tipo: a.tipo ?? 'pilar', ponta: true });
-  for (const a of c.intermediarios) out.push({ s: a.s, w: a.larguraM, nome: a.nome, tipo: a.tipo ?? 'pilar', ponta: false });
+  const copiar = (a: ContextoViga['apoios'][number], ponta: boolean): ApoioNaElevacao => ({
+    s: a.s,
+    w: a.larguraM,
+    nome: a.nome,
+    tipo: a.tipo ?? 'pilar',
+    ponta,
+    ...(a.alturaM !== undefined ? { alturaM: a.alturaM } : {}),
+    ...(a.fundoM !== undefined ? { fundoM: a.fundoM } : {}),
+  });
+  for (const a of c.apoios) out.push(copiar(a, true));
+  for (const a of c.intermediarios) out.push(copiar(a, false));
   return out.sort((x, y) => x.s - y.s);
 }
 
@@ -46,42 +58,73 @@ function faceDoVao(c: ContextoViga, apoios: readonly ApoioNaElevacao[]): { a: nu
   return out;
 }
 
+function retangulo(x0: number, x1: number, y0: number, y1: number): Vec2[] {
+  return [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+}
+
 function corpoEPilares(p: Pincel, c: ContextoViga): void {
   const { q } = c;
   const H = q.altura;
   const ext = p.m(PROLONGAMENTO_PILAR_MM);
   const apoios = apoiosDoDesenho(c);
   const tinta = p.paleta.concreto;
-  p.preencher([{ x: 0, y: 0 }, { x: q.L, y: 0 }, { x: q.L, y: H }, { x: 0, y: H }], tinta);
+  p.preencher(retangulo(0, q.L, 0, H), tinta);
+  // Viga vizinha alinhada: o trecho que recebe a barra prolongada além da ponta.
+  for (const v of c.vizinhos) {
+    const x0 = Math.min(v.deM, v.ateM);
+    const x1 = Math.max(v.deM, v.ateM);
+    p.preencher(retangulo(x0, x1, v.fundoM, v.fundoM + v.alturaM), tinta);
+  }
+  for (const a of apoios) {
+    const w = a.w / 2;
+    const x0 = a.s - w;
+    const x1 = a.s + w;
+    if (a.tipo === 'pilar') p.preencher(retangulo(x0, x1, -ext, H + ext), tinta);
+    else p.preencher(retangulo(x0, x1, a.fundoM ?? 0, (a.fundoM ?? 0) + (a.alturaM ?? H)), tinta);
+  }
   for (const v of faceDoVao(c, apoios)) {
     p.seg('contorno-concreto', { x: v.a, y: H }, { x: v.b, y: H });
     p.seg('contorno-concreto', { x: v.a, y: 0 }, { x: v.b, y: 0 });
   }
+  // Contorno e linha de interrupção da viga vizinha (para no pilar, desenhado por cima).
+  for (const v of c.vizinhos) {
+    const x0 = Math.min(v.deM, v.ateM);
+    const x1 = Math.max(v.deM, v.ateM);
+    const y0 = v.fundoM;
+    const y1 = v.fundoM + v.alturaM;
+    const sAlvo = v.lado === 'inicio' ? 0 : q.L;
+    const sup = apoios.find((a) => Math.abs(a.s - sAlvo) < 0.02);
+    const face = sup ? (v.lado === 'inicio' ? sup.s - sup.w / 2 : sup.s + sup.w / 2) : sAlvo;
+    if (v.lado === 'inicio') {
+      const fim = Math.min(x1, face);
+      p.seg('contorno-concreto', { x: x0, y: y1 }, { x: fim, y: y1 });
+      p.seg('contorno-concreto', { x: x0, y: y0 }, { x: fim, y: y0 });
+      p.rupturaV(x0, y0, y1);
+    } else {
+      const ini = Math.max(x0, face);
+      p.seg('contorno-concreto', { x: ini, y: y1 }, { x: x1, y: y1 });
+      p.seg('contorno-concreto', { x: ini, y: y0 }, { x: x1, y: y0 });
+      p.rupturaV(x1, y0, y1);
+    }
+  }
   for (const a of apoios) {
     const w = a.w / 2;
-    const prolonga = a.tipo === 'pilar';
-    const up = prolonga ? ext : 0;
     const x0 = a.s - w;
     const x1 = a.s + w;
-    if (prolonga) {
-      p.preencher([{ x: x0, y: -up }, { x: x1, y: -up }, { x: x1, y: H + up }, { x: x0, y: H + up }], tinta);
+    if (a.tipo === 'pilar') {
       const lados: number[] = a.ponta ? (a.s === 0 ? [x0] : [x1]) : [x0, x1];
-      for (const xl of lados) p.seg('contorno-concreto', { x: xl, y: -up }, { x: xl, y: H + up });
+      for (const xl of lados) p.seg('contorno-concreto', { x: xl, y: -ext }, { x: xl, y: H + ext });
       for (const xl of a.ponta ? (a.s === 0 ? [x1] : [x0]) : []) {
-        p.seg('contorno-concreto', { x: xl, y: H }, { x: xl, y: H + up });
-        p.seg('contorno-concreto', { x: xl, y: 0 }, { x: xl, y: -up });
+        p.seg('contorno-concreto', { x: xl, y: H }, { x: xl, y: H + ext });
+        p.seg('contorno-concreto', { x: xl, y: 0 }, { x: xl, y: -ext });
       }
-      p.ruptura(x0, x1, H + up);
-      p.ruptura(x0, x1, -up);
+      p.ruptura(x0, x1, H + ext);
+      p.ruptura(x0, x1, -ext);
     } else {
-      // Viga de apoio: só o traço do contorno que cruza o corpo.
-      p.seg('contorno-concreto', { x: x0, y: 0 }, { x: x0, y: H });
-      p.seg('contorno-concreto', { x: x1, y: 0 }, { x: x1, y: H });
-    }
-    if (a.nome) {
-      const lw = p.m(larguraTextoMm(a.nome, E.texto.corpoMm));
-      const x = a.ponta ? (a.s === 0 ? a.s + w + p.m(1.2) : a.s - w - p.m(1.2) - lw) : a.s + w + p.m(1.2);
-      p.texto({ x, y: -p.m(4.6) }, a.nome);
+      // Apoio em viga: a seção real da viga que apoia, preenchida como o concreto e com contorno fino (não é pilar).
+      const y0 = a.fundoM ?? 0;
+      const y1 = y0 + (a.alturaM ?? H);
+      p.linha('contorno-concreto', retangulo(x0, x1, y0, y1), { closed: true });
     }
   }
   if (!apoios.some((x) => x.ponta && x.s === 0)) p.seg('contorno-concreto', { x: 0, y: 0 }, { x: 0, y: H });
@@ -251,6 +294,21 @@ export function desenharElevacao(c: ContextoViga): DesenhoDetalhe {
   const y1 = -ext - p.m(FOLGA_COTAS_MM);
   const apoios = apoiosDoDesenho(c);
   for (const a of apoios) if (a.nome && a.w > 0) p.cotaH(a.s - a.w / 2, a.s + a.w / 2, y1, textoCota(a.w));
+  // Cota de quanto a barra prolongada entra na viga vizinha, depois da face do pilar.
+  for (const v of c.vizinhos) {
+    const sAlvo = v.lado === 'inicio' ? 0 : q.L;
+    const apoio = apoios.find((a) => Math.abs(a.s - sAlvo) < 0.02);
+    if (!apoio) continue;
+    if (v.lado === 'inicio') {
+      const face = apoio.s - apoio.w / 2;
+      const ponta = Math.min(...c.linhas.map((l) => l.sMin));
+      if (face - ponta > 0.01) p.cotaH(ponta, face, y1, textoCota(face - ponta));
+    } else {
+      const face = apoio.s + apoio.w / 2;
+      const ponta = Math.max(...c.linhas.map((l) => l.sMax));
+      if (ponta - face > 0.01) p.cotaH(face, ponta, y1, textoCota(ponta - face));
+    }
+  }
   const vaosLivres = faceDoVao(c, apoios);
   vaosLivres.forEach((v, i) => {
     p.cotaH(v.a, v.b, y1, textoCota(v.b - v.a));
@@ -364,6 +422,7 @@ export function desenharElevacao(c: ContextoViga): DesenhoDetalhe {
     itens.push({ papel: 'estribo', nome: tx(c.lang, 'famEstribo') });
     p.legenda(cbL.minX, cbL.minY - p.m(3), itens);
   }
+  posicionarRotulos(p, c, apoios);
   const cb = p.caixa();
   p.titulo({ x: cb.minX, y: cb.maxY + p.m(3) + p.m(E.texto.tituloMm + 9) }, c.tituloMarca, textoEscalaImpresso(c.lang, c.escalaElevacao), { elemento: true });
   p.texto({ x: cb.minX, y: cb.minY - p.m(4) }, tx(c.lang, 'cotasCm'), { fontMm: E.texto.notaMm });

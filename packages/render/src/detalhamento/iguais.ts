@@ -60,7 +60,7 @@ export function marcaDeTitulo(project: Project, e: ElementoEstrutural | Stair): 
 const mm = (v: number): number => Math.round(v * 1000);
 
 /** Campos que distinguem uma peça da outra sem mudar o desenho (identidade e posição). */
-const FORA_DA_ASSINATURA = new Set(['id', 'mark', 'marca', 'order', 'comments', 'name', 'at', 'a', 'b', 'rotation', 'columnId', 'boundary', 'holes', 'ifcGuid', 'guid', 'inicioAlemApoioM', 'fimAlemApoioM']);
+const FORA_DA_ASSINATURA = new Set(['id', 'mark', 'marca', 'order', 'comments', 'name', 'at', 'a', 'b', 'rotation', 'columnId', 'boundary', 'holes', 'ifcGuid', 'guid']);
 
 const corpo = (e: ElementoEstrutural | Stair): string => JSON.stringify(e, (k, v: unknown) => (FORA_DA_ASSINATURA.has(k) ? undefined : v));
 
