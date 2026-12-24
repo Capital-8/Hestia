@@ -1,5 +1,5 @@
 import { areaTableAllRows, efeitosDoFiltro, filtroDaVista, levelAreaSummary, prepararKernelEmNode, resolveLevel } from '@hestia/engine';
-import { DEFAULT_DISCIPLINE, areaPlanOf, disciplineOfElement, hiddenElementIdsOf, isComponent, levelGraphicsOf, planAnnotationIds, planGraphicsOf, planHiddenOf, planOf, planOwnsAnnotations, planViewFor, sectionAnnotationsOf, sectionGraphicsOf, sectionLineOf, unitsOf, type Id, type Project, type SectionAnnotations, type SheetViewport, type SheetViewSource, type ViewHidden } from '@hestia/model';
+import { DEFAULT_DISCIPLINE, areaPlanOf, disciplineOfElement, ehCategoriaDeArquitetura, familiaDaBiblioteca, hiddenElementIdsOf, isComponent, levelGraphicsOf, planAnnotationIds, planGraphicsOf, planHiddenOf, planOf, planOwnsAnnotations, planViewFor, sectionAnnotationsOf, sectionGraphicsOf, sectionLineOf, unitsOf, type Id, type Project, type SectionAnnotations, type SheetViewport, type SheetViewSource, type ViewHidden } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import { buildPlanDrawListPapel, levelBox } from '../plan/build.ts';
 import { apresentacoesDaDisciplinaNoDesenho, tonsDaDisciplinaNoDesenho } from '../plan/disciplinaNoDesenho.ts';
@@ -144,11 +144,20 @@ export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: La
   // a rede elétrica comum (a de alarme e de iluminação de emergência fica).
   const ocultosDisciplina = new Set<Id>();
   if (plano.discipline === 'arquitetura' && emPranchaDeArquitetura(p, vp.id)) {
-    // A planta numa prancha de arquitetura não desenha itens de outras disciplinas (luminárias, pontos, louças e equipamentos).
+    // A planta numa prancha de arquitetura não desenha itens de outras disciplinas (luminárias, tubos, pontos...), mas a
+    // peça de arquitetura entra pela CATEGORIA da família (louças, aparelhos e metais aparentes). A decisão é tomada uma
+    // vez por família, não por peça; a disciplina das famílias não muda.
+    const visivelPorFamilia = new Map<string, boolean>();
     for (const e of Object.values(p.elements)) {
       if (!isComponent(e)) continue;
-      const d = disciplineOfElement(e, p);
-      if (d !== 'arquitetura' && d !== 'geral') ocultosDisciplina.add(e.id);
+      let visivel = visivelPorFamilia.get(e.familyId);
+      if (visivel === undefined) {
+        const familia = p.componentFamilies?.[e.familyId] ?? familiaDaBiblioteca(e.familyId);
+        const d = disciplineOfElement(e, p);
+        visivel = ehCategoriaDeArquitetura(familia?.categoria) || d === 'arquitetura' || d === 'geral';
+        visivelPorFamilia.set(e.familyId, visivel);
+      }
+      if (!visivel) ocultosDisciplina.add(e.id);
     }
   } else if (plano.discipline === 'eletrico') {
     for (const e of Object.values(p.elements)) {
