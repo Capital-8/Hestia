@@ -127,35 +127,34 @@ describe('laje dividida: apoios nas transformações, cópias, edição e nova d
     expect(JSON.stringify(s.project)).toBe(antesJson);
   });
 
-  it('1: só vira livre o apoio cuja viga se moveu sem a laje; laje movida sem viga também perde os apoios', () => {
-    // Só a viga do meio: some o apoio dela em cada painel; os outros ficam iguais.
+  it('1: mover viga refaz o grupo; mover painel sozinho detacha e perde os apoios; mover painel e viga junto mantém os apoios válidos', () => {
+    // Só a viga do meio: o grupo se divide no novo eixo e os apoios apontam para a viga na nova posição.
     const soViga = casaLaje();
-    const antesViga = apoiosDe(soViga.project);
     soViga.exec({ type: 'transform', ids: ['meio'], transform: { kind: 'translate', d: { x: 1, y: 0 } } });
-    for (const painel of paineisDe(soViga.project)) {
-      expect(painel.apoiosBorda).toEqual(
-        antesViga[painel.id]!.map((a) =>
-          a.vigaId === 'meio' ? { borda: a.borda, tipo: 'livre' } : a,
-        ),
-      );
+    const paineisSoViga = paineisDe(soViga.project);
+    expect(paineisSoViga).toHaveLength(2);
+    for (const painel of paineisSoViga) {
+      const apoioMeio = painel.apoiosBorda!.find((a) => a.vigaId === 'meio');
+      expect(apoioMeio).toEqual({ borda: apoioMeio!.borda, tipo: 'eixo', vigaId: 'meio' });
+      expect(meioBorda(painel, apoioMeio!.borda).x).toBeCloseTo(5, 6);
     }
 
-    // Só um painel: todos os apoios dele deixam de valer; o outro painel fica intacto.
+    // Só um painel: ele sai do acompanhamento e todos os apoios dele deixam de valer; o outro painel fica intacto.
     const soLaje = casaLaje();
     const antesLaje = apoiosDe(soLaje.project);
     soLaje.exec({ type: 'transform', ids: ['laje'], transform: { kind: 'translate', d: { x: 0, y: 2 } } });
     expect(soLaje.project.elements.laje_2 ? (soLaje.project.elements.laje_2 as Slab).apoiosBorda : undefined).toEqual(antesLaje.laje_2);
+    expect((soLaje.project.elements.laje as Slab).contornoEditado).toBe(true);
     for (const a of (soLaje.project.elements.laje as Slab).apoiosBorda!) {
       expect(a).toEqual({ borda: a.borda, tipo: 'livre' });
     }
 
-    // Laje + viga do meio juntas: o apoio na viga acompanha; os outros viram livres.
-    // No painel que NÃO andou, o apoio na viga que andou vira livre.
+    // Laje (os dois painéis) + viga do meio juntas: o apoio na viga acompanha; os outros viram livres.
     const junto = casaLaje();
     const antesJunto = apoiosDe(junto.project);
     junto.exec({
       type: 'transform',
-      ids: ['laje', 'meio'],
+      ids: ['laje', 'laje_2', 'meio'],
       transform: { kind: 'translate', d: { x: 0.5, y: 0 } },
     });
     const esq = junto.project.elements.laje as Slab;
@@ -167,7 +166,7 @@ describe('laje dividida: apoios nas transformações, cópias, edição e nova d
     );
     expect(dir.apoiosBorda).toEqual(
       antesJunto.laje_2!.map((a) =>
-        a.vigaId === 'meio' ? { borda: a.borda, tipo: 'livre' } : a,
+        a.vigaId === 'meio' ? a : { borda: a.borda, tipo: 'livre' },
       ),
     );
   });
@@ -306,12 +305,13 @@ describe('laje dividida: apoios nas transformações, cópias, edição e nova d
     const totalElementos = Object.keys(s.project.elements).length;
     expect(totalElementos).toBe(7);
     expect(estatisticasApoiosLaje()).toEqual({ varreduras: 1, elementos: totalElementos });
-    for (const painel of paineisDe(s.project)) {
-      expect(painel.apoiosBorda).toEqual(
-        antes[painel.id]!.map((a) =>
-          a.vigaId === 'meio' ? { borda: a.borda, tipo: 'livre' } : a,
-        ),
-      );
+    const paineisMovidos = paineisDe(s.project);
+    expect(paineisMovidos).toHaveLength(2);
+    expect(new Set(paineisMovidos.map((painel) => boxOf(painel.boundary).maxX > 5.0001 ? 'dir' : 'esq'))).toEqual(new Set(['esq', 'dir']));
+    for (const painel of paineisMovidos) {
+      const noMeio = painel.apoiosBorda!.filter((a) => a.vigaId === 'meio');
+      expect(noMeio.length).toBeGreaterThanOrEqual(1);
+      for (const a of noMeio) expect(a.tipo).toBe('eixo');
     }
 
     for (const patch of [{ sag: 0.5 }, { levelId: 'lv_1' }]) {
@@ -319,12 +319,21 @@ describe('laje dividida: apoios nas transformações, cópias, edição e nova d
       addNivel(c);
       const base = apoiosDe(c.project);
       c.exec({ type: 'updateElements', ids: ['meio'], patch });
-      for (const painel of paineisDe(c.project)) {
-        expect(painel.apoiosBorda).toEqual(
-          base[painel.id]!.map((a) =>
-            a.vigaId === 'meio' ? { borda: a.borda, tipo: 'livre' } : a,
-          ),
-        );
+      const depois = paineisDe(c.project);
+      if ('sag' in patch) {
+        expect(depois).toHaveLength(2);
+        for (const painel of depois) {
+          const noMeio = painel.apoiosBorda!.filter((a) => a.vigaId === 'meio');
+          expect(noMeio.length).toBeGreaterThanOrEqual(1);
+          for (const a of noMeio) expect(a.tipo).toBe('eixo');
+        }
+      } else {
+        // A viga saiu para outro nível: não divide mais e os dois painéis viram um só, com aviso.
+        expect(depois).toHaveLength(1);
+        expect(depois[0]!.apoiosBorda!.some((a) => a.vigaId === 'meio')).toBe(false);
+        expect(depois[0]!.apoiosBorda!.every((a) => a.tipo !== 'livre')).toBe(true);
+        expect(depois[0]!.avisoPainelUnido).toBe(true);
+        expect(depois[0]!.apoiosBorda).not.toEqual(base[depois[0]!.id]);
       }
     }
   });
@@ -353,16 +362,12 @@ describe('laje dividida: apoios nas transformações, cópias, edição e nova d
     }
   });
 
-  it('4: mover só a viga do meio e dividir de novo os dois painéis deixa a antiga divisa livre, sem dente nem sobreposição', () => {
+  it('4: mover só a viga do meio refaz a divisão sem dente nem sobreposição e a antiga divisa some', () => {
     const s = casaLaje();
+    const antesMover = JSON.stringify(s.project);
     s.exec({ type: 'transform', ids: ['meio'], transform: { kind: 'translate', d: { x: 1, y: 0 } } });
-    const antesRedivisao = apoiosDe(s.project);
-    s.transaction('Dividir de novo', () => {
-      s.exec({ type: 'splitSlabByBeams', id: 'laje' });
-      s.exec({ type: 'splitSlabByBeams', id: 'laje_2' });
-    });
     const paineis = paineisDe(s.project);
-    expect(paineis.map((p) => p.id)).toEqual(['laje', 'laje_2', 'laje_2_2']);
+    expect(paineis.map((p) => p.id)).toEqual(['laje', 'laje_2']);
     const total = paineis.reduce((sum, p) => sum + multiArea([[p.boundary, ...p.holes]]), 0);
     expect(total).toBeCloseTo(34.44, 6);
     const b = boxOf(paineis.flatMap((p) => p.boundary));
@@ -384,12 +389,11 @@ describe('laje dividida: apoios nas transformações, cópias, edição e nova d
         expect(multiArea(intersection([[p.boundary, ...p.holes]], [[q.boundary, ...q.holes]]))).toBeCloseTo(0, 6);
       }
     }
-    // A antiga divisa em x=4 ficou sem viga: livre nos dois painéis que se encostam nela.
-    const naDivisaAntiga = paineis.filter((p) =>
-      p.apoiosBorda!.some((a) => a.tipo === 'livre' && Math.abs(meioBorda(p, a.borda).x - 4) < 1e-6),
-    );
-    expect(naDivisaAntiga).toHaveLength(2);
-    // A viga do meio, agora em x=5, divide o painel da direita em dois apoios de eixo.
+    // A antiga divisa em x=4 sumiu: nenhum vértice fica em x=4.
+    for (const painel of paineis) {
+      expect(painel.boundary.every((q) => Math.abs(q.x - 4) > 1e-6)).toBe(true);
+    }
+    // A viga do meio, agora em x=5, divide os dois painéis no novo eixo.
     const apoiosMeio = paineis.flatMap((p) =>
       p.apoiosBorda!.filter((a) => a.vigaId === 'meio').map((a) => ({ painel: p.id, meio: meioBorda(p, a.borda) })),
     );
@@ -399,8 +403,7 @@ describe('laje dividida: apoios nas transformações, cópias, edição e nova d
 
     const depois = JSON.stringify(s.project);
     s.undo();
-    expect(paineisDe(s.project)).toHaveLength(2);
-    expect(apoiosDe(s.project)).toEqual(antesRedivisao);
+    expect(JSON.stringify(s.project)).toBe(antesMover);
     s.redo();
     expect(JSON.stringify(s.project)).toBe(depois);
   });
@@ -419,11 +422,15 @@ describe('laje dividida: apoios nas transformações, cópias, edição e nova d
     // Edição que move a viga do meio.
     const u = casaLaje();
     const baseU = apoiosDe(u.project);
+    const contornoBase = JSON.stringify((u.project.elements.laje as Slab).boundary);
     u.exec({ type: 'updateElements', ids: ['meio'], patch: { a: { x: 5, y: 0 }, b: { x: 5, y: 4 } } });
     const depoisU = apoiosDe(u.project);
-    expect(depoisU.laje).not.toEqual(baseU.laje);
+    expect(JSON.stringify((u.project.elements.laje as Slab).boundary)).not.toBe(contornoBase);
+    expect(boxOf((u.project.elements.laje as Slab).boundary).maxX).toBeCloseTo(5, 6);
+    expect(depoisU.laje!.some((a) => a.tipo === 'eixo' && a.vigaId === 'meio')).toBe(true);
     u.undo();
     expect(apoiosDe(u.project)).toEqual(baseU);
+    expect(JSON.stringify((u.project.elements.laje as Slab).boundary)).toBe(contornoBase);
     u.redo();
     expect(apoiosDe(u.project)).toEqual(depoisU);
   });
@@ -483,8 +490,9 @@ describe('laje dividida: apoios nas transformações, cópias, edição e nova d
     semVarredura(() => s.exec({ type: 'updateElements', ids: ['meio'], patch: { a: { x: 4, y: 0 }, b: { x: 4, y: 4 }, sag: 0, levelId: 'lv_0' } }));
     semVarredura(() => s.exec({ type: 'transform', ids: ['laje'], transform: { kind: 'translate', d: { x: 0.01, y: 0 } } }));
     umaVarredura(() => s.exec({ type: 'transform', ids: ['meio'], transform: { kind: 'translate', d: { x: 0, y: 0.01 } } }));
-    umaVarredura(() => s.exec({ type: 'updateElements', ids: ['borda_cima'], patch: { sag: 0.1 } }));
-    umaVarredura(() => s.exec({ type: 'deleteElements', ids: ['borda_cima'] }), total - 1);
+    const totalDepoisMover = Object.keys(s.project.elements).length;
+    umaVarredura(() => s.exec({ type: 'updateElements', ids: ['borda_cima'], patch: { sag: 0.1 } }), totalDepoisMover);
+    umaVarredura(() => s.exec({ type: 'deleteElements', ids: ['borda_cima'] }), totalDepoisMover - 1);
     const ms = performance.now() - t0;
     expect(ms).toBeLessThan(2000);
     console.log(`[fluidez] lajePaineis apoios: 8 comandos em ${total} elementos, 3 varreduras de ${total} (1 por comando com viga), ${ms.toFixed(1)} ms`);

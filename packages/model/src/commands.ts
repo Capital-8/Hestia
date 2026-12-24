@@ -74,6 +74,11 @@ import {
   revalidarApoiosDasVigas,
   sanitizarApoiosBordaLaje,
 } from './lajePaineisCommands.ts';
+import {
+  acompanharTransformacaoVigas,
+  acompanharVigasAlteradas,
+  semAcompanhamentoVigas,
+} from './lajePaineisAcompanhamento.ts';
 import { setOpeningHost } from './openingHost.ts';
 import { isOpeningPlane } from './openingPlane.ts';
 import { changesWallEnds, clampOffset, rehostOpenings, wallEndsPatchOf, type WallEndsPatch } from './hostedOffset.ts';
@@ -472,9 +477,11 @@ function removeIds(p: Project, ids: Id[]): void {
   soltarVegetacaoDeHospedeiros(p, doomed);
   unlinkFootingsOfDeletedColumns(p, doomed);
   const vigasApagadas = [...doomed].filter((id) => isBeam(p.elements[id]));
+  const vigasRemovidas = vigasApagadas.map((id) => p.elements[id]).filter(isBeam);
   if (vigasApagadas.length > 0) soltarLajesDeVigas(p, doomed);
   for (const id of doomed) delete p.elements[id];
   if (vigasApagadas.length > 0) limparApoiosDasVigas(p, vigasApagadas);
+  if (vigasRemovidas.length > 0) acompanharVigasAlteradas(p, vigasRemovidas);
   removerMembrosExcluidos(p, doomed);
   prunePluginElementData(p, doomed);
 }
@@ -527,6 +534,9 @@ function applyTransformCmd(p: Project, c: Extract<Command, { type: 'transform' }
   const cmd: Extract<Command, { type: 'transform' }> = ids.length === c.ids.length ? c : { ...c, ids };
   const lajesTransformadas = idMap ? undefined : new Set(cmd.ids.filter((id) => isSlab(p.elements[id])));
   const vigasTransformadas = idMap ? undefined : new Set(cmd.ids.filter((id) => isBeam(p.elements[id])));
+  const vigasAntesTransform = idMap
+    ? []
+    : cmd.ids.map((id) => p.elements[id]).filter(isBeam).map((b) => ({ ...b }));
   const vigasCopiadas = idMap ? new Set(cmd.ids.filter((id) => idMap[id] !== undefined && isBeam(p.elements[id]))) : undefined;
   const grupoDeCopia = idMap ? criadorDeGruposDeCopia(p) : undefined;
   if (!idMap) ajustarLinhasDeGrupos(p, cmd.ids, cmd.transform);
@@ -624,6 +634,7 @@ function applyTransformCmd(p: Project, c: Extract<Command, { type: 'transform' }
         p.elements[t.id] = { ...t, face: t.face === 'a' ? 'b' : 'a' };
       }
     }
+    acompanharTransformacaoVigas(p, cmd.ids, vigasAntesTransform);
     return;
   }
   // Cópia: leva as aberturas hospedadas junto, no mesmo deslocamento.
@@ -982,6 +993,8 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
       const colMoves = 'at' in c.patch || 'rotation' in c.patch;
       const prevCols = new Map<Id, { at: Vec2; rotation: number }>();
       const vigasAlteradas: Id[] = [];
+      const vigasAntes: Beam[] = [];
+      const vigasParaRecalcular: Id[] = [];
       for (const id of c.ids) {
         const e = p.elements[id];
         if (!e) continue;
@@ -1001,6 +1014,15 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
             ('sag' in c.patch && (pb.sag ?? 0) !== (e.sag ?? 0)) ||
             ('levelId' in c.patch && pb.levelId !== e.levelId);
           if (mudouViga) vigasAlteradas.push(id);
+          const mudouGeomViga =
+            mudouViga ||
+            ('typeId' in c.patch && pb.typeId !== undefined && pb.typeId !== e.typeId) ||
+            ('justify' in c.patch && pb.justify !== undefined && pb.justify !== e.justify) ||
+            ('zOffset' in c.patch && pb.zOffset !== undefined && pb.zOffset !== e.zOffset);
+          if (mudouGeomViga) {
+            vigasAntes.push({ ...e, a: { ...e.a }, b: { ...e.b } });
+            vigasParaRecalcular.push(id);
+          }
         }
         let next = { ...e, ...c.patch } as Element;
         if (isSlab(e) && isSlab(next)) {
@@ -1008,6 +1030,14 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
           const contornoMudou =
             'boundary' in c.patch &&
             (!ps.boundary || ps.boundary.length !== e.boundary.length || ps.boundary.some((q, i) => q.x !== e.boundary[i]!.x || q.y !== e.boundary[i]!.y));
+          const furosMudaram =
+            'holes' in c.patch &&
+            (!ps.holes ||
+              ps.holes.length !== e.holes.length ||
+              ps.holes.some((h, i) => {
+                const old = e.holes[i];
+                return !old || h.length !== old.length || h.some((q, j) => q.x !== old[j]!.x || q.y !== old[j]!.y);
+              }));
           const nivelMudou = 'levelId' in c.patch && ps.levelId !== e.levelId;
           if (contornoMudou) {
             if (!('apoiosBorda' in c.patch)) {
@@ -1021,10 +1051,17 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
           } else if (nivelMudou || 'apoiosBorda' in c.patch) {
             next = sanitizarApoiosBordaLaje(p, next);
           }
+          if ((contornoMudou || furosMudaram) && e.grupoLancamento !== undefined && e.contornoEditado !== true) {
+            next = { ...(next as Slab), contornoEditado: true };
+          }
         }
         p.elements[id] = next;
       }
       if (vigasAlteradas.length > 0) limparApoiosDasVigas(p, vigasAlteradas);
+      if (vigasAntes.length > 0 || vigasParaRecalcular.length > 0) {
+        const depois = vigasParaRecalcular.map((id) => p.elements[id]).filter(isBeam);
+        acompanharVigasAlteradas(p, [...vigasAntes, ...depois]);
+      }
       syncLinkedFootingsOnColumnPatch(p, c.ids, prevCols);
       for (const id of c.ids) {
         const e = p.elements[id];
@@ -1464,7 +1501,9 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
       applyViewCommand(p, c, lang);
       break;
     case 'batch':
-      for (const sub of c.commands) applyCommand(p, sub, lang);
+      semAcompanhamentoVigas(() => {
+        for (const sub of c.commands) applyCommand(p, sub, lang);
+      });
       break;
     case 'setOpeningHost':
       setOpeningHost(p, c, lang);
@@ -1480,6 +1519,10 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
         if (isSlab(e)) lajesNivel.push(id);
         else vigasNivel.push(id);
       }
+      const vigasAntes = vigasNivel
+        .map((id) => p.elements[id])
+        .filter(isBeam)
+        .map((b) => ({ ...b, a: { ...b.a }, b: { ...b.b } }));
       applyElementLevel(p, c, lang);
       for (const id of lajesNivel) {
         const s = p.elements[id];
@@ -1487,7 +1530,11 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
         const next = sanitizarApoiosBordaLaje(p, s);
         if (next !== s) p.elements[id] = next;
       }
-      if (vigasNivel.length > 0) revalidarApoiosDasVigas(p, vigasNivel);
+      if (vigasNivel.length > 0) {
+        revalidarApoiosDasVigas(p, vigasNivel);
+        const depois = vigasNivel.map((id) => p.elements[id]).filter(isBeam);
+        acompanharVigasAlteradas(p, [...vigasAntes, ...depois]);
+      }
       break;
     }
     default: {

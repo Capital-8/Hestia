@@ -135,6 +135,7 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
   };
   const apoiosDe = (s: Slab): ApoioBordaLaje[] =>
     s.apoiosBorda ?? s.boundary.map((_, borda) => ({ borda, tipo: 'livre' as const }));
+  const temAcompanhamento = slabs.some((s) => s.grupoLancamento !== undefined || s.contornoEditado === true || s.avisoPainelUnido === true);
 
   return (
     <>
@@ -180,6 +181,26 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
         })}
         {slabs.every((s) => !s.apoiosBorda) ? <div className="hint">{t('prd_msg_slab_no_supports')}</div> : null}
       </Group>
+      {temAcompanhamento ? (
+        <Group title={t('prd_pgrp_slab_tracking')}>
+          {slabs.map((s) => {
+            const nome = slabs.length > 1 ? `${s.marca?.trim() || s.mark?.trim() || s.id} · ` : '';
+            const valor = s.contornoEditado === true
+              ? t('prd_val_slab_out_of_tracking')
+              : s.grupoLancamento !== undefined
+                ? t('prd_val_slab_tracked')
+                : t('prd_val_slab_not_tracked');
+            return (
+              <div key={`track-${s.id}`}>
+                <Row label={`${nome}${t('prd_fld_slab_tracking')}`}>
+                  <span className="val">{valor}</span>
+                </Row>
+                {s.avisoPainelUnido === true ? <div className="hint">{t('prd_msg_slab_panels_merged')}</div> : null}
+              </div>
+            );
+          })}
+        </Group>
+      ) : null}
       <Group title={t('prd_pgrp_slope')}>
         <Row label={t('prd_fld_slope_percent')} htmlFor="p-slope">
           <NumField id="p-slope" value={(percent.value ?? 0) / 100} mixed={percent.mixed} disabled={!hasSlope} onCommit={(v) => setPercent(slabs, v * 100, t('prd_undo_change_slope'))} quantity="slope" />

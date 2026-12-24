@@ -786,6 +786,14 @@ export interface Slab {
   apoiosBorda?: ApoioBordaLaje[];
   /** Verdadeiro num painel em balanço criado pela divisão pelas vigas (opcional, aditivo). */
   balanco?: boolean;
+  /** Contorno original do grupo de lançamento, para refazer a divisão quando uma viga muda (opcional, aditivo). */
+  grupoContorno?: Vec2[];
+  /** Furos do contorno original do grupo de lançamento (opcional, aditivo). */
+  grupoFuros?: Vec2[][];
+  /** Verdadeiro no painel cujo contorno foi editado à mão: sai do acompanhamento das vigas (opcional, aditivo). */
+  contornoEditado?: boolean;
+  /** Verdadeiro no painel resultante da união de painéis: avisa que herdou os dados do maior (opcional, aditivo). */
+  avisoPainelUnido?: boolean;
 }
 
 /** Tipo de forro: camadas do topo para baixo (estrutura, placa, acabamento visível). Mesmo papel do tipo de piso. */

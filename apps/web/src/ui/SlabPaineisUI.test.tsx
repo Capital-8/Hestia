@@ -103,11 +103,40 @@ describe('painel de propriedades da laje dividida', () => {
     expect(s).toMatch(/Em balanço<\/label>[\s\S]*?Não/);
   });
 
+  it('3 e 2: contorno editado à mão aparece como fora do acompanhamento e painel unido avisa que manteve os dados do maior', () => {
+    const construir = (): ProjectStore => {
+      const s2 = new ProjectStore(createEmptyProject());
+      s2.exec({ type: 'addBeam', beam: makeBeam({ id: 'v', typeId: 'bt_conc_15x40', levelId: 'lv_0', a: { x: 4, y: 0 }, b: { x: 4, y: 4 }, marca: 'V1' }) });
+      s2.exec({ type: 'addSlab', slab: makeSlab({ id: 'laje', typeId: 'ls_mac12', levelId: 'lv_0', boundary: RET }) });
+      s2.exec({ type: 'addBeam', beam: makeBeam({ id: 'borda', typeId: 'bt_conc_15x40', levelId: 'lv_0', a: { x: 0, y: 0 }, b: { x: 0, y: 4 } }) });
+      s2.exec({ type: 'splitSlabByBeams', id: 'laje' });
+      return s2;
+    };
+    const editadoStore = construir();
+    editadoStore.exec({ type: 'updateElements', ids: ['laje'], patch: { boundary: [{ x: 0, y: 0 }, { x: 3, y: 0 }, { x: 3, y: 4 }, { x: 0, y: 4 }] } });
+    editor.load(editadoStore.project, 'laje-manual.hestia.json');
+    useUi.setState({ view: 'plan', planKind: 'floor', levelId: 'lv_0', selection: ['laje'], dialog: null, dialogArg: null });
+    const manual = html();
+    expect(manual).toContain('Fora do acompanhamento');
+    expect(manual).toContain('contorno editado à mão');
+
+    const unidoStore = construir();
+    unidoStore.exec({ type: 'deleteElements', ids: ['v'] });
+    editor.load(unidoStore.project, 'laje-unido.hestia.json');
+    const unidoId = Object.values(unidoStore.project.elements).find((e) => e.kind === 'slab')!.id;
+    useUi.setState({ view: 'plan', planKind: 'floor', levelId: 'lv_0', selection: [unidoId], dialog: null, dialogArg: null });
+    const unido = html();
+    expect(unido).toContain('painéis unidos');
+    expect(unido).toContain('dados do maior');
+  });
+
   it('todos os textos novos existem nos sete idiomas', () => {
     const chaves = [
       'pro_slab_split_beams', 'pro_slab_click_span', 'prd_pgrp_slab_beams', 'prd_btn_split_slab_beams',
       'prd_undo_split_slab_beams', 'prd_pgrp_slab_supports', 'prd_fld_slab_edge', 'prd_fld_slab_cantilever',
       'prd_slab_support_face', 'prd_slab_support_axis', 'prd_slab_support_free', 'prd_msg_slab_no_supports',
+      'prd_pgrp_slab_tracking', 'prd_fld_slab_tracking', 'prd_val_slab_tracked',
+      'prd_val_slab_out_of_tracking', 'prd_val_slab_not_tracked', 'prd_msg_slab_panels_merged',
     ] as const;
     for (const lang of ['pt', 'en', 'es', 'de', 'fr', 'it', 'pl'] as const) {
       const dict = I18N[lang] as unknown as Record<string, string | undefined>;
