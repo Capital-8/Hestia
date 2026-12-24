@@ -497,9 +497,13 @@ function rotuloDaLegenda(p: Project, item: { familiaId: string; rotulo: string; 
   return nome;
 }
 
+const RECUO_DA_LEGENDA_MM = 2;
+
 /** Legenda elétrica automática: uma linha por família/variante usada, com o símbolo em caixa e o rótulo. */
 function desenharLegenda(out: ViewportParts, p: Project, vp: SheetViewport, view: Extract<SheetViewSource, { kind: 'mepLegend' }>, lang: Lang): void {
-  const x0 = vp.at.x + PAD_MM;
+  // O conteúdo fica afastado da moldura: a caixa do símbolo e o título não encostam nela.
+  const borda = vp.at.x + PAD_MM;
+  const x0 = borda + RECUO_DA_LEGENDA_MM;
   const x1 = vp.at.x + vp.size.w - PAD_MM;
   const yTop = vp.at.y + vp.size.h - PAD_MM;
   const yBottom = vp.at.y + PAD_MM;
@@ -508,11 +512,11 @@ function desenharLegenda(out: ViewportParts, p: Project, vp: SheetViewport, view
   const { linhas } = conteudo;
   const conjunto = conjuntoSimbolosAtivo(p, { planId: view.planId });
   out.texts.push(texto({ x: x0, y: yTop - 2.5 }, t(lang, conteudo.tituloChave), TITLE_MM));
-  linha(out, x0, x1, yTop - TITLE_H_MM, INK);
+  linha(out, borda, x1, yTop - TITLE_H_MM, INK);
   const yInicio = yTop - TITLE_H_MM - LEGEND_FIRST_ROW_GAP_MM;
   if (linhas.length === 0) out.texts.push(texto({ x: x0, y: yInicio }, t(lang, 'rn_sheet_empty'), BODY_MM, GREY));
   for (let ci = 0; ci < colunas.length; ci++) {
-    const colX0 = vp.at.x + ci * LEGEND_COL_W_MM + PAD_MM;
+    const colX0 = x0 + ci * LEGEND_COL_W_MM;
     let y = yInicio;
     for (const linhaLegenda of colunas[ci]!) {
       if (y - LEGEND_BOTTOM_GAP_MM < yBottom) break;
@@ -544,7 +548,8 @@ function desenharLegenda(out: ViewportParts, p: Project, vp: SheetViewport, view
           if (simbolo) desenharSimboloNaCaixa(out, simbolo, { x: colX0, y: y - 4.2, w: boxW, h: 5.4 }, INK);
           else out.texts.push(texto({ x: colX0 + boxW / 2, y: y - 2.7 }, item.simbolo, BODY_MM, INK, true));
         }
-        out.texts.push(texto({ x: colX0 + boxW + 2, y: y - 1.3 }, rotuloDaLegenda(p, item, lang), BODY_MM, INK));
+        // Linha de base abaixo do meio da caixa: o texto fica na altura do símbolo.
+        out.texts.push(texto({ x: colX0 + boxW + 2, y: y - 2.4 }, rotuloDaLegenda(p, item, lang), BODY_MM, INK));
         y -= passo;
         continue;
       }

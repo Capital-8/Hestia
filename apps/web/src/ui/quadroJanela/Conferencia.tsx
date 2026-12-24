@@ -20,6 +20,9 @@ interface Props {
 
 type Traduzir = ReturnType<typeof useT>['t'];
 
+const TITULO_DO_GRUPO: Readonly<Record<string, keyof Dict>> = { sem_dr: 'qmj_grupo_sem_dr', molhado_sem_dr: 'qmj_grupo_molhado_sem_dr' };
+const NOMES_NUMA_LINHA = 3;
+
 /** Passo que resolve cada falta. */
 export const PASSO_DO_QUE_FALTA: Readonly<Record<string, Etapa>> = {
   sem_geral: 'protecoes', circuito_sem_disjuntor: 'circuitos', falta_fio: 'ligacoes', sem_alimentacao: 'ligacoes',
@@ -37,6 +40,11 @@ export function textoDaPendencia(t: Traduzir, item: ItemConferenciaQuadro, nomes
       .replace(/"([^"]+)"/g, (tudo, id: string) => (nomes.has(id) ? `"${nomes.get(id)!}"` : tudo));
   }
   const dados = { ...(item.dados ?? {}) };
+  // Qual barra, e não só o que ela conduz.
+  if (item.codigo === 'barra_sem_alimentacao' && item.pontoId) {
+    const barra = nomes.get(item.pontoId.replace(/^bus_(.*)_(entrada|t\d+)$/, '$1'));
+    if (barra) return t('qmj_conf_barra_sem_alimentacao', { papeis: barra });
+  }
   if (NOMEIAM_O_BORNE.has(item.codigo) && item.pontoId) dados.nome = nomes.get(item.pontoId) ?? '';
   if (dados.nome === '' && typeof dados.tipo === 'string' && dados.tipo !== '') dados.nome = t(`qx_tipo_${dados.tipo}` as keyof Dict);
   if (typeof dados.papeis === 'string') {
@@ -61,6 +69,20 @@ export function Conferencia({ itens, nomes, onMostrar, etapa }: Props): ReactEle
         <button type="button" className={`qmj-pendencia ${classe}`} data-codigo={item.codigo} title={t('qmj_mostrar_onde')} onClick={() => onMostrar(item)}>
           {textoDaPendencia(t, item, nomes)}
         </button>
+      </li>
+    );
+  };
+  /** Avisos que citam muitos circuitos: o título conta, e os nomes abrem embaixo. */
+  const comNomes = (item: ItemConferenciaQuadro, i: number): ReactElement => {
+    const titulo = TITULO_DO_GRUPO[item.codigo];
+    const lista = typeof item.dados?.nomes === 'string' ? item.dados.nomes.split(', ') : [];
+    if (!titulo || lista.length <= NOMES_NUMA_LINHA) return linha(item, i);
+    return (
+      <li key={item.codigo}>
+        <details className="qmj-grupo">
+          <summary className={`qmj-pendencia ${item.severidade}`} data-codigo={item.codigo}>{t(titulo, { n: lista.length })}</summary>
+          <ul>{lista.map((nome) => <li key={nome}><button type="button" className={`qmj-pendencia ${item.severidade}`} title={t('qmj_mostrar_onde')} onClick={() => onMostrar(item)}>{nome}</button></li>)}</ul>
+        </details>
       </li>
     );
   };
@@ -97,7 +119,7 @@ export function Conferencia({ itens, nomes, onMostrar, etapa }: Props): ReactEle
             {linhas(doPasso)}
             {linhas(erros)}
             {linhas(depois)}
-            {linhas(avisos)}
+            {avisos.map(comNomes)}
           </ul>
         </>
       )}

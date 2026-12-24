@@ -1,5 +1,6 @@
 import { memo, type ReactElement, type PointerEvent as ReactPointerEvent } from 'react';
-import { ehTampaCega, fasesDosPolosDoModulo, prefixoDoBarramento, rotuloDoModulo, type ChegadaQuadro, type ModuloQuadro, type Project } from '@hestia/model';
+import { nomeDaBarra } from './nomes.ts';
+import { ehTampaCega, fasesDosPolosDoModulo, rotuloDoModulo, type ChegadaQuadro, type ModuloQuadro, type Project } from '@hestia/model';
 import { useT, type Dict } from '../../editor/i18n.ts';
 import { LARGURA_POSICAO, type BarraEsquema, type Esquema, type ModuloEsquema } from './esquemaTipos.ts';
 import { decimais } from './numero.ts';
@@ -175,7 +176,7 @@ export const Rotulos = memo(function Rotulos({ esquema }: { esquema: Esquema }):
       ))}
       {esquema.barras.map((b) => (
         <text key={b.id} className="qmj-rotulo-faixa" x={b.x + b.w + 8} y={b.y + 13}>
-          {b.rotulo || (b.funcao === 'neutro' ? t('qmj_barra_neutro') : b.funcao === 'terra' ? t('qmj_barra_terra') : `${t('qmj_barra')} ${prefixoDoBarramento(b.funcao)}`)}{b.indice !== undefined ? ` ${b.indice}` : ''}
+          {nomeDaBarra(b, t)}
         </text>
       ))}
     </g>

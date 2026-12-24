@@ -20,6 +20,8 @@ type FuncaoDeFase = 'faseR' | 'faseS' | 'faseT';
 
 /** Maior seção do dente de um barramento pente e do fio que o alimenta. */
 const SECAO_MAXIMA_DO_PENTE = 25;
+/** Daqui para cima o cabo ocupa o borne inteiro. */
+const SECAO_GROSSA_MM2 = 10;
 
 const FASES: readonly FuncaoDeFase[] = ['faseR', 'faseS', 'faseT'];
 const TERMINAL_DE_BARRA = /^bus_(.+)_t(\d+)$/;
@@ -201,7 +203,10 @@ export function ligarOQueFaltaQuadro(p: ProjetoQuadro, original: Component): Res
     const origens = [saida, ...entradas.filter((x) => repassa(x) && alimentados.has(x.id))];
     for (const x of ordem) {
       const fio = modelo(x);
-      const origem = origens.find((o) => o.id !== x.id && cabe(o.id, x.id, fio.secaoMm2) && cabe(x.id, o.id, fio.secaoMm2));
+      // Cada borne recebe um só cabo grosso: sem outra saída livre, a fase passa por uma barra de distribuição.
+      const dobraria = (o: PontoLigacaoQuadro): boolean => fio.secaoMm2 >= SECAO_GROSSA_MM2
+        && feitas.some((l) => !l.pente && l.secaoMm2 >= SECAO_GROSSA_MM2 && (l.origem === o.id || (o.categoria === 'modulo_entrada' && l.destino === o.id)));
+      const origem = origens.find((o) => o.id !== x.id && !dobraria(o) && cabe(o.id, x.id, fio.secaoMm2) && cabe(x.id, o.id, fio.secaoMm2));
       if (origem && acrescentar(fio, origem.id, x.id)) {
         if (repassa(x)) origens.push(x);
         continue;

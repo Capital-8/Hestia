@@ -18,6 +18,7 @@ import {
   type ModuloQuadro,
   type Project,
 } from '@hestia/model';
+import { nomeDaBarra } from './nomes.ts';
 import type { Dict, useT } from '../../editor/i18n.ts';
 import { decimais } from './numero.ts';
 import { chaveDaChegada } from './UsoDoQuadro.tsx';
@@ -160,6 +161,10 @@ export function svgDasEtiquetas(p: Project, c: Component, t: Traduzir): string {
   return svg(largura, altura, 'mm', corpo);
 }
 
+const CIRCUITOS_POR_FILEIRA = 10;
+const LARGURA_DA_CAIXA_DR = 112;
+const ALTURA_DA_FILEIRA = 236;
+
 /** Diagrama unifilar do quadro: chegada, geral, DPS, cada DR com os seus circuitos e os demais circuitos. */
 export function svgDoDiagrama(p: Project, c: Component, t: Traduzir, dimensionamento: DimensionamentoDoQuadro): string {
   const modulos = pecasNoTrilho(p, c);
@@ -184,10 +189,14 @@ export function svgDoDiagrama(p: Project, c: Component, t: Traduzir, dimensionam
 
   const COLUNA = 116;
   const colunasDps = dps.length > 0 ? 1 : 0;
-  const colunas = Math.max(1, colunasDps + grupos.reduce((s, g) => s + Math.max(1, g.itens.length), 0));
-  const largura = Math.max(520, colunas * COLUNA + 40);
+  const total = colunasDps + grupos.reduce((s, g) => s + Math.max(1, g.itens.length), 0);
+  // Muitos circuitos numa linha só ficam ilegíveis: cada grupo se parte em fileiras, umas abaixo das outras.
+  const emFileiras = total > CIRCUITOS_POR_FILEIRA + 2;
+  const fileiras = emFileiras ? grupos.flatMap((g) => Array.from({ length: Math.ceil(Math.max(1, g.itens.length) / CIRCUITOS_POR_FILEIRA) }, (_, i) => ({ dr: g.dr, continua: i > 0, itens: g.itens.slice(i * CIRCUITOS_POR_FILEIRA, (i + 1) * CIRCUITOS_POR_FILEIRA) }))) : [];
+  const colunas = Math.max(1, emFileiras ? CIRCUITOS_POR_FILEIRA : total);
+  const largura = Math.max(520, colunas * COLUNA + (emFileiras ? 80 : 40));
   const yBarra = 176;
-  const altura = 470;
+  const altura = emFileiras ? 300 + fileiras.length * ALTURA_DA_FILEIRA : 470;
   const caixa = (x: number, y: number, linhas: string[], w = 96): string => {
     const h = 14 + linhas.length * 13;
     return `<rect x="${x - w / 2}" y="${y}" width="${w}" height="${h}" rx="4" fill="#fff" stroke="#1f2328"/>` +
@@ -199,6 +208,20 @@ export function svgDoDiagrama(p: Project, c: Component, t: Traduzir, dimensionam
     const ordem = ['R', 'S', 'T'];
     const i = Math.max(0, ordem.indexOf(m.fase ?? 'R'));
     return Array.from({ length: Math.min(polosOcupados(m), chegada.fases) }, (_, k) => nomeDaFase(ordem[(i + k) % Math.max(1, chegada.fases)]!)).join('+');
+  };
+  /** Disjuntor, número, nome, cabo e tensão de um circuito, pendurado em `topo`; `y` é o alto da caixa. */
+  const ramal = (m: ModuloQuadro, xi: number, topo: number, y: number): string => {
+    const circuito = m.circuitoId ? p.circuitosEletricos?.[m.circuitoId] : undefined;
+    const secao = m.circuitoId ? dimensionamento[m.circuitoId]?.secaoMm2 : null;
+    let out = linha(xi, topo, xi, y) + caixa(xi, y, [disjuntor(m), fasesDe(m)]) + linha(xi, y + 40, xi, y + 62);
+    const num = m.circuitoId ? numero.get(m.circuitoId) : undefined;
+    out += `<text x="${xi}" y="${y + 78}" font-size="13" font-weight="700" text-anchor="middle">${num ?? '—'}</text>`;
+    quebrarTexto(circuito?.nome ?? m.rotulo?.trim() ?? t('qmj_reserva'), 108, 11, 3).forEach((l, i) => {
+      out += `<text x="${xi}" y="${y + 94 + i * 13}" font-size="11" text-anchor="middle">${escapar(l)}</text>`;
+    });
+    if (secao) out += `<text x="${xi}" y="${y + 138}" font-size="11" text-anchor="middle">${decimais(secao, t)} mm²</text>`;
+    if (circuito) out += `<text x="${xi}" y="${y + 152}" font-size="10" fill="#555" text-anchor="middle">${circuito.tensao} V</text>`;
+    return out;
   };
 
   const meio = largura / 2;
@@ -214,7 +237,7 @@ export function svgDoDiagrama(p: Project, c: Component, t: Traduzir, dimensionam
   if (geral) corpo += caixa(meio, 80, [t('qmj_peca_geral'), disjuntor(geral)]) + linha(meio, 120, meio, yBarra);
   else corpo += linha(meio, 80, meio, yBarra);
 
-  let x = (largura - colunas * COLUNA) / 2 + COLUNA / 2;
+  let x = emFileiras ? meio - COLUNA * 2 : (largura - colunas * COLUNA) / 2 + COLUNA / 2;
   // O protetor contra surto sai de onde os fios mandam: antes ou depois do geral.
   const antes = dpsAntesDoGeral(p, c, geral, dps);
   const primeiro = dps.length > 0 && antes ? x + COLUNA : x;
@@ -226,6 +249,36 @@ export function svgDoDiagrama(p: Project, c: Component, t: Traduzir, dimensionam
     corpo += linha(x, 240, x, 262) + linha(x - 12, 262, x + 12, 262) + linha(x - 8, 267, x + 8, 267) + linha(x - 4, 272, x + 4, 272);
     x += COLUNA;
   }
+  if (emFileiras) {
+    // Um tronco à esquerda desce do barramento e alimenta cada diferencial e os circuitos sem diferencial.
+    const xTronco = 24;
+    const x0 = 40 + COLUNA / 2;
+    let base = 300;
+    let ultimaEntrada = yBarra;
+    let ultimaBarra = 0;
+    for (const f of fileiras) {
+      const x1 = x0 + (Math.max(1, f.itens.length) - 1) * COLUNA;
+      const yFileira = base + 14;
+      // A barra da fileira de cima avança até a descida, para o traço não ficar solto.
+      if (f.continua) corpo += linha(x0 - COLUNA / 2 + 6, ultimaBarra, x0, ultimaBarra) + linha(x0 - COLUNA / 2 + 6, ultimaBarra, x0 - COLUNA / 2 + 6, yFileira) + linha(x0 - COLUNA / 2 + 6, yFileira, x0, yFileira);
+      else if (f.dr) {
+        corpo += linha(xTronco, base - 36, x0, base - 36) + linha(x0, base - 36, x0, base - 32);
+        corpo += caixa(x0, base - 32, ['DR', `${f.dr.corrente} A · ${f.dr.polos}P · 30 mA`], LARGURA_DA_CAIXA_DR) + linha(x0, base + 8, x0, yFileira);
+        ultimaEntrada = base - 36;
+      } else {
+        corpo += linha(xTronco, yFileira, x0, yFileira);
+        ultimaEntrada = yFileira;
+      }
+      corpo += linha(x0, yFileira, x1, yFileira);
+      ultimaBarra = yFileira;
+      f.itens.forEach((m, k) => { corpo += ramal(m, x0 + k * COLUNA, yFileira, yFileira + 22); });
+      base += ALTURA_DA_FILEIRA;
+    }
+    corpo += linha(xTronco, yBarra, xTronco, ultimaEntrada) + linha(xTronco, yBarra, meio, yBarra);
+    if (dps.length > 0) corpo += linha(Math.min(primeiro, meio), yBarra, meio, yBarra);
+    corpo += `<text x="16" y="${altura - 14}" font-size="10" fill="#555">${escapar(t('qmj_valores_tipicos'))}</text>`;
+    return svg(largura, altura, '', corpo);
+  }
   for (const g of grupos) {
     const n = Math.max(1, g.itens.length);
     const x0 = x;
@@ -234,26 +287,14 @@ export function svgDoDiagrama(p: Project, c: Component, t: Traduzir, dimensionam
     ultimo = centro;
     let topo = yBarra;
     if (g.dr) {
-      corpo += linha(centro, yBarra, centro, 196) + caixa(centro, 196, ['DR', `${g.dr.corrente} A · ${g.dr.polos}P · 30 mA`]) + linha(centro, 236, centro, 256);
+      corpo += linha(centro, yBarra, centro, 196) + caixa(centro, 196, ['DR', `${g.dr.corrente} A · ${g.dr.polos}P · 30 mA`], LARGURA_DA_CAIXA_DR) + linha(centro, 236, centro, 256);
       corpo += linha(x0, 256, x1, 256);
       topo = 256;
     } else if (n > 1) {
       corpo += linha(centro, yBarra, centro, 256) + linha(x0, 256, x1, 256);
       topo = 256;
     }
-    g.itens.forEach((m, k) => {
-      const xi = x0 + k * COLUNA;
-      const circuito = m.circuitoId ? p.circuitosEletricos?.[m.circuitoId] : undefined;
-      const secao = m.circuitoId ? dimensionamento[m.circuitoId]?.secaoMm2 : null;
-      corpo += linha(xi, topo, xi, 278) + caixa(xi, 278, [disjuntor(m), fasesDe(m)]) + linha(xi, 318, xi, 340);
-      const num = m.circuitoId ? numero.get(m.circuitoId) : undefined;
-      corpo += `<text x="${xi}" y="356" font-size="13" font-weight="700" text-anchor="middle">${num ?? '—'}</text>`;
-      quebrarTexto(circuito?.nome ?? m.rotulo?.trim() ?? t('qmj_reserva'), 108, 11, 3).forEach((l, i) => {
-        corpo += `<text x="${xi}" y="${372 + i * 13}" font-size="11" text-anchor="middle">${escapar(l)}</text>`;
-      });
-      if (secao) corpo += `<text x="${xi}" y="416" font-size="11" text-anchor="middle">${decimais(secao, t)} mm²</text>`;
-      if (circuito) corpo += `<text x="${xi}" y="430" font-size="10" fill="#555" text-anchor="middle">${circuito.tensao} V</text>`;
-    });
+    g.itens.forEach((m, k) => { corpo += ramal(m, x0 + k * COLUNA, topo, 278); });
     x = x1 + COLUNA;
   }
   corpo += linha(Math.min(primeiro, meio), yBarra, Math.max(ultimo, meio), yBarra);
@@ -285,7 +326,7 @@ export function listaDeMaterial(p: Project, c: Component, t: Traduzir): ItemDeMa
 
   const barras = new Map<string, number>();
   for (const b of barramentosDoQuadro(c)) {
-    const nome = b.funcao === 'neutro' ? t('qmj_barra_neutro') : b.funcao === 'terra' ? t('qmj_barra_terra') : t('qmj_barra');
+    const nome = b.funcao === 'neutro' ? t('qmj_barra_neutro') : b.funcao === 'terra' ? t('qmj_barra_terra') : nomeDaBarra(b, t);
     somar(barras, `${nome} · ${t('qmj_n_terminais', { n: b.terminais })}`);
   }
   for (const [descricao, n] of barras) out.push({ descricao, quantidade: String(n) });

@@ -40,6 +40,7 @@ import {
   type ProjectStore,
 } from '@hestia/model';
 import { executar, quadroDe, type ResultadoAcaoInterior } from '../quadroInteriorComum.ts';
+import { ROTULO_DISTRIBUICAO } from './nomes.ts';
 import { adicionarBarramentoDoQuadro, atualizarBarramentoDoQuadro, ligarPontosDoQuadro, removerBarramentoDoQuadro } from '../quadroInteriorAcoes.ts';
 import { apagarModuloDoQuadro, inserirModuloDoCatalogo, inserirModuloNoPrimeiroLivre } from '../quadroMontagemAcoes.ts';
 
@@ -50,8 +51,6 @@ import { apagarModuloDoQuadro, inserirModuloDoCatalogo, inserirModuloNoPrimeiroL
 
 /** Fração do disjuntor que a corrente da carga pode ocupar quando ele é escolhido sozinho. */
 const FOLGA_DO_DISJUNTOR = 0.95;
-/** Rótulo das barras de fase que a própria janela cria para distribuir a alimentação. */
-const ROTULO_DISTRIBUICAO = 'Distribuição';
 const LADOS: readonly LadoBarramentoQuadro[] = ['base', 'topo', 'esquerda', 'direita'];
 
 /**

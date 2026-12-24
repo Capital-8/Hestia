@@ -37,7 +37,9 @@ export interface EsquemaVistaProps {
 }
 
 /** Abaixo disto o desenho inteiro vira um borrão. */
-const ESCALA_DE_CABER_TUDO = 0.46;
+const ESCALA_DE_CABER_TUDO = 0.3;
+/** Faixa de baixo onde ficam a legenda e os botões de zoom (px). */
+const FAIXA_DOS_BOTOES = 64;
 
 interface Visao { k: number; x: number; y: number }
 type Gesto =
@@ -76,10 +78,11 @@ export function EsquemaVista({
   const enquadrar = useCallback((): void => {
     const { w, h } = tamanho;
     if (w <= 0 || h <= 0) return;
-    const inteiro = Math.min(w / esquema.largura, h / esquema.altura, 1.6);
-    // Cabe tudo quando a escala ainda se lê; num quadro grande demais, abre pela largura e rola.
+    const livre = Math.max(h / 2, h - FAIXA_DOS_BOTOES);
+    const inteiro = Math.min(w / esquema.largura, livre / esquema.altura, 1.6);
+    // Cabe tudo quando a escala ainda se lê; num desenho grande demais, abre pela largura e rola.
     const k = inteiro >= ESCALA_DE_CABER_TUDO ? inteiro : Math.max(inteiro, Math.min(w / esquema.largura, ESCALA_LEGIVEL));
-    setVisao({ k, x: (w - esquema.largura * k) / 2, y: Math.max(8, (h - esquema.altura * k) / 2) });
+    setVisao({ k, x: (w - esquema.largura * k) / 2, y: Math.max(8, (livre - esquema.altura * k) / 2) });
     setManual(false);
   }, [tamanho, esquema.largura, esquema.altura]);
   const verTudo = (): void => {

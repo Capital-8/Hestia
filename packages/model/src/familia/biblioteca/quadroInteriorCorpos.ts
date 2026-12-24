@@ -297,10 +297,14 @@ export function corposDoInteriorQuadroConfiguravel(
     }
     // O terminal fica na ponta de um prisioneiro, na profundidade em que o condutor chega.
     const yTerminal = Math.max(4, P - 26);
-    saida.push(cilindro('qint_terra_carcaca_terminal', 'Terminal de aterramento da carcaça', 'comp_latao', xTerminal, yTerminal, yTerminal + 2, zTerminal, 4.5, base));
-    // Fenda em cruz: lê-se como parafuso.
-    saida.push(caixa('qint_terra_carcaca_fenda_h', 'Fenda do parafuso de terra', 'comp_aco_zincado_trilho', xTerminal - 3, xTerminal + 3, yTerminal - 0.4, yTerminal, zTerminal - 0.8, zTerminal + 0.8, 'generico', base));
-    saida.push(caixa('qint_terra_carcaca_fenda_v', 'Fenda do parafuso de terra', 'comp_aco_zincado_trilho', xTerminal - 0.8, xTerminal + 0.8, yTerminal - 0.4, yTerminal, zTerminal - 3, zTerminal + 3, 'generico', base));
+    // Chapa do terminal atrás da ponta do cabo e, à frente dela, a cabeça do parafuso que a aperta (fenda em cruz).
+    const zParafuso = zTerminal + 4;
+    saida.push(caixa('qint_terra_carcaca_sapata', 'Sapata do cabo de terra', 'comp_latao', xTerminal - 8, xTerminal + 8, yTerminal + 2, yTerminal + 4, zTerminal - 1, zTerminal + 13, 'generico', base));
+    saida.push(cilindro('qint_terra_carcaca_terminal', 'Terminal de aterramento da carcaça', 'comp_latao', xTerminal, yTerminal - 9, yTerminal - 6.5, zParafuso, 6.5, base));
+    saida.push(caixa('qint_terra_carcaca_fenda_h', 'Fenda do parafuso de terra', 'comp_aco_zincado_trilho', xTerminal - 4.5, xTerminal + 4.5, yTerminal - 9.4, yTerminal - 9, zParafuso - 1, zParafuso + 1, 'generico', base));
+    saida.push(caixa('qint_terra_carcaca_fenda_v', 'Fenda do parafuso de terra', 'comp_aco_zincado_trilho', xTerminal - 1, xTerminal + 1, yTerminal - 9.4, yTerminal - 9, zParafuso - 4.5, zParafuso + 4.5, 'generico', base));
+    // Aba que passa por cima do cabo e liga a cabeça à chapa dos dois lados.
+    for (const lado of [-1, 1]) saida.push(caixa(`qint_terra_carcaca_aba_${lado}`, 'Aba da sapata de terra', 'comp_latao', xTerminal + lado * 6.5 - 1.5, xTerminal + lado * 6.5 + 1.5, yTerminal - 6.5, yTerminal + 2, zTerminal - 1, zTerminal + 9, 'generico', base));
     saida.push(cilindro('qint_terra_carcaca_haste', 'Prisioneiro do aterramento da carcaça', 'comp_latao', xTerminal, yTerminal + 2, Math.max(yTerminal + 3, y), zTerminal, 2, base));
   }
 

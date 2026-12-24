@@ -28,6 +28,13 @@ export const PONTOS_FASE_CHEGADA = ['entrada_geral', 'entrada_geral_L2', 'entrad
 
 const GERAIS_COMERCIAIS_A = [40, 50, 63, 80, 100, 125] as const;
 
+/** Terra sugerido: igual à fase até 16 mm²; 16 até 35; acima disso, a bitola comercial da metade para cima. */
+export function secaoDoTerraDaChegada(secaoFaseMm2: number): number {
+  if (secaoFaseMm2 <= 16) return secaoFaseMm2;
+  if (secaoFaseMm2 <= 35) return 16;
+  return [25, 35, 50, 70, 95, 120].find((s) => s >= secaoFaseMm2 / 2) ?? 120;
+}
+
 /** Chegada sugerida pelos circuitos do quadro. */
 export function chegadaSugeridaDoQuadro(p: ProjetoChegada, c: Pick<Component, 'id' | 'ligacoesQuadro'>): ChegadaQuadro {
   const circuitos = Object.values(p.circuitosEletricos ?? {}).filter((x) => x.quadroId === c.id);
@@ -47,7 +54,7 @@ export function chegadaSugeridaDoQuadro(p: ProjetoChegada, c: Pick<Component, 'i
   const carga = circuitos.reduce((s, x) => s + totalDoCircuito(x), 0) / (tensaoFaseNeutro * fases);
   const geral = GERAIS_COMERCIAIS_A.find((a) => a >= carga) ?? GERAIS_COMERCIAIS_A[GERAIS_COMERCIAIS_A.length - 1]!;
   const secao = Math.max(10, secaoSugeridaPorCorrenteA(geral));
-  return { lado: 'cima', fases, tensaoFaseNeutro, secaoFaseMm2: secao, secaoNeutroMm2: secao, secaoTerraMm2: Math.max(10, secao > 16 ? 16 : secao) };
+  return { lado: 'cima', fases, tensaoFaseNeutro, secaoFaseMm2: secao, secaoNeutroMm2: secao, secaoTerraMm2: secaoDoTerraDaChegada(secao) };
 }
 
 /** Chegada gravada no quadro ou, sem ela, a sugerida. */

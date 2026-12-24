@@ -1,4 +1,4 @@
-import { useMemo, type ReactElement } from 'react';
+import { useMemo, useState, type ReactElement } from 'react';
 import type { Component, DimensionamentoDoQuadro, Project } from '@hestia/model';
 import { useT } from '../../editor/i18n.ts';
 import { Botao, Dica } from '../kit/index.ts';
@@ -19,6 +19,7 @@ const comoImagem = (svg: string): string => `data:image/svg+xml;charset=utf-8,${
 
 export function DocumentosQuadro({ tipo, projeto, componente, dimensionamento, onVoltar }: Props): ReactElement {
   const { t } = useT();
+  const [ampliado, setAmpliado] = useState(false);
   const arquivo = componente.mark.replace(/[^\w-]+/g, '_');
   const desenho = useMemo(
     () => (tipo === 'etiquetas' ? svgDasEtiquetas(projeto, componente, t) : svgDoDiagrama(projeto, componente, t, dimensionamento)),
@@ -35,13 +36,14 @@ export function DocumentosQuadro({ tipo, projeto, componente, dimensionamento, o
         ) : (
           <>
             <Botao variante="primary" onClick={() => baixarTexto(`diagrama-${arquivo}.svg`, desenho, 'image/svg+xml')}>{t('qmj_baixar_diagrama')}</Botao>
+            <Botao variante="small" ligado={ampliado} onClick={() => setAmpliado((v) => !v)}>{t(ampliado ? 'qmj_3d_reduzir' : 'qmj_3d_ampliar')}</Botao>
             <Botao variante="small" onClick={() => baixarTexto(`material-${arquivo}.csv`, csvDoMaterial(projeto, componente, t), 'text/csv;charset=utf-8')}>{t('qmj_baixar_material')}</Botao>
           </>
         )}
       </div>
       {tipo === 'etiquetas' && <Dica>{t('qmj_etiquetas_dica')}</Dica>}
       <div className="qmj-folha">
-        <img className={tipo === 'etiquetas' ? 'qmj-img-etiquetas' : 'qmj-img-diagrama'} src={comoImagem(desenho)} alt={t(tipo === 'etiquetas' ? 'qmj_etiquetas' : 'qmj_diagrama_material')} />
+        <img className={tipo === 'etiquetas' ? 'qmj-img-etiquetas' : ampliado ? 'qmj-img-diagrama ampliado' : 'qmj-img-diagrama'} src={comoImagem(desenho)} alt={t(tipo === 'etiquetas' ? 'qmj_etiquetas' : 'qmj_diagrama_material')} />
       </div>
       {tipo === 'documento' && (
         <>

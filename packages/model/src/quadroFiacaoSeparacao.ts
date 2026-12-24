@@ -21,6 +21,8 @@ const Y_MINIMO = 18;
 const Y_MAXIMO = 100;
 /** Face do fundo da caixa: passar daqui custa, e só se paga para não encostar em outra cor. */
 const FUNDO_DA_CAPA_MM = 95.5;
+/** A partir daqui (cabo de entrada) o condutor não sai para trás da caixa. */
+const DIAMETRO_GROSSO_MM = 9;
 const NIVEL_MM = 1;
 const NIVEIS = Math.floor((Y_MAXIMO - Y_MINIMO) / NIVEL_MM) + 1;
 const AMOSTRA_MM = 1.25;
@@ -29,7 +31,7 @@ const RAMPAS = [-1, 0, 1] as const;
 /** Teto de trabalho: um emaranhado sem solução não pode travar a edição. */
 const TETO_DE_CUSTOS = 60e6;
 /** Encontros por condutor acima dos quais o desenho é um emaranhado sem lugar para separar (um quadro lotado fica em ~900). */
-const ENCONTROS_POR_FIO = 3000;
+const ENCONTROS_POR_FIO = 9000;
 const FOLGA_MM = 0.5;
 const CELULA_MM = 8;
 const PASSADAS = 30;
@@ -176,6 +178,8 @@ export function separarNoEspaco(fios: readonly FioParaSeparar[], barras: readonl
       for (let l = 0; l < NIVEIS; l++) {
         const desvio = Math.abs(nivelY(l) - a.original[k]!);
         if (desvio > folga) continue;
+        // Cabo grosso de fase é rígido: não é empurrado para além do fundo da caixa (o terra pode correr rente ao fundo).
+        if (fios[i]!.diametro >= DIAMETRO_GROSSO_MM && !fios[i]!.grupo.endsWith('|terra') && nivelY(l) > Math.max(a.original[k]!, FUNDO_DA_CAPA_MM + 0.4 - fios[i]!.diametro / 2)) continue;
         // Cabo grosso é rígido: quem sai do lugar é o fino.
         const aqui = firmeza * local[l]! + 0.004 * desvio * (fios[i]!.diametro / 3.4) ** 3
           + 1 * Math.max(0, nivelY(l) + fios[i]!.diametro / 2 - FUNDO_DA_CAPA_MM);

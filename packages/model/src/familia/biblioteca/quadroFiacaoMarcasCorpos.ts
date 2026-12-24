@@ -52,8 +52,9 @@ function caixaEm(m: MalhaMm, x0: number, x1: number, y0: number, y1: number, z0:
   }
 }
 
-/** Largura do aro da caixa que fica na frente do interior aberto (mm). */
-const ARO_A_FRENTE_MM = 11.5;
+/** Placa de número do eletroduto sobre o aro da caixa: afastamento da borda de fora e altura (mm). */
+const FOLGA_DO_ARO_MM = 3.5;
+const ALTURA_DA_PLACA_MM = 10;
 
 /** Tocos, placas e anilhas da fiação já roteada. */
 export function malhasDasMarcasDaFiacao(res: ResultadoFiacaoQuadro, c: Component, rotulos: Readonly<Record<Id, string>> = {}): MalhaMm[] {
@@ -75,14 +76,12 @@ export function malhasDasMarcasDaFiacao(res: ResultadoFiacaoQuadro, c: Component
     caixaEm(malhas.malha(material, grupo, nome), x0, x1, frente, yBoca + MEIA_FUNDURA_DO_TOCO_MM, z0, z1);
     const numeros = t.circuitos.map((id) => nomes[id] ?? '').filter(Boolean);
     if (numeros.length === 0 || !vertical) continue;
-    // Placa com os circuitos na frente do próprio toco, na parte que o aro deixa à vista.
+    // Placa com os circuitos no aro da caixa, em frente ao toco: nenhum condutor passa ali para cobrir o número.
     const texto = numeros.join(' ');
     const largura = Math.max(8, Math.min(t.largura, texto.length * 3.6 + 3));
-    // Começa depois do aro (que taparia metade dos números) e avança um pouco sobre a chegada dos condutores.
-    const [p0, p1] = t.face === 'baixo' ? [ARO_A_FRENTE_MM, boca + 2.5] : [boca - 2.5, res.A - ARO_A_FRENTE_MM];
-    if (p1 - p0 < 2) continue;
-    caixaEm(malhas.malha(MATERIAL_PLACA, 'fiacao_placa', 'Placas dos circuitos'), t.x - largura / 2, t.x + largura / 2, frente - 0.6, frente, p0, p1);
-    textoNaFace(malhas.malha(MATERIAL_NUMERO, 'fiacao_numero', 'Números dos circuitos'), texto, t.x, frente - 0.75, (p0 + p1) / 2, largura - 2, p1 - p0 - 1.5);
+    const [p0, p1] = t.face === 'baixo' ? [FOLGA_DO_ARO_MM, FOLGA_DO_ARO_MM + ALTURA_DA_PLACA_MM] : [res.A - FOLGA_DO_ARO_MM - ALTURA_DA_PLACA_MM, res.A - FOLGA_DO_ARO_MM];
+    caixaEm(malhas.malha(MATERIAL_PLACA, 'fiacao_placa', 'Placas dos circuitos'), t.x - largura / 2, t.x + largura / 2, -2.2, -1.4, p0, p1);
+    textoNaFace(malhas.malha(MATERIAL_NUMERO, 'fiacao_numero', 'Números dos circuitos'), texto, t.x, -2.35, (p0 + p1) / 2, largura - 2, p1 - p0 - 1.5);
   }
   // Na frente de cada peça, o que o desenho mostra: número do circuito e curva com corrente; no diferencial a corrente e
   // a sensibilidade; no protetor contra surto a corrente de descarga.
