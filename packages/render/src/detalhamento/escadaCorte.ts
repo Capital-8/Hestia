@@ -146,6 +146,26 @@ export function desenharCorteEscada(
     if (!atual || longe(item) < longe(atual)) doPlano.set(item.b.variavel.chave, item);
   }
   const noPlano = proprias.filter((i) => !i.b.variavel || !longa(i) || doPlano.get(i.b.variavel.chave) === i);
+  // Borda em viés: a barra variável mais próxima ainda fica ao lado do plano; no corte a ponta vai até onde chega a barra
+  // que passa nele, com o mesmo recuo da face.
+  const lateral = l.ponto(0, 1);
+  const larguraN = paraLocal([lateral.x, lateral.y, 0]).n;
+  const noPlanoDoCorte = (b: ArmaduraBarra, pts: Local[]): Local[] => {
+    if (!b.variavel || !longa({ pts })) return pts;
+    const f = pts.reduce((s, q) => s + q.n, 0) / pts.length / larguraN;
+    let out = pts;
+    for (const [e, fora] of [[eIni, (q: Local) => -q.s], [eFim, (q: Local) => q.s - l.L]] as const) {
+      const aqui = e.naLinha(f);
+      const la = e.naLinha(0.5);
+      const face = (n: typeof aqui): number => (e.tipo === 'patamar' ? n.alcance : ((n.longe ?? n.perto)?.u1 ?? Infinity));
+      const ponta = Math.max(...out.map(fora));
+      const d = face(la) - face(aqui);
+      if (!Number.isFinite(d) || Math.abs(d) < 0.002 || ponta <= 0 || face(aqui) - ponta > 0.06) continue;
+      const sinal = e === eIni ? -1 : 1;
+      out = out.map((q) => (fora(q) > ponta - 1e-6 ? { ...q, s: q.s + sinal * d } : q));
+    }
+    return out;
+  };
   const alemDe = (lado: 'ini' | 'fim'): number =>
     Math.max(0, ...noPlano.flatMap(({ pts }) => pts.map((q) => (lado === 'ini' ? -q.s : q.s - l.L))));
   const ini = encontroNoCorte(eIni, alemDe('ini'));
@@ -233,11 +253,15 @@ export function desenharCorteEscada(
         transversais.push({ q, raio: Math.max(b.raioM ?? b.bitolaMm / 2000, p.m(E.simbolo.pontoMinMm)), cor, pontos, chave: posicao.chave, propria: b.lanceIndice === l.indice });
         continue;
       }
-      const caminho: Vec2[] = [];
-      for (const q of pts.map(noApoio)) {
-        const ult = caminho[caminho.length - 1];
-        if (!ult || Math.hypot(q.s - ult.x, q.z - ult.y) > 1e-9) caminho.push({ x: q.s, y: q.z });
-      }
+      const emCorte = (lista: readonly Local[]): Vec2[] => {
+        const out: Vec2[] = [];
+        for (const q of lista.map(noApoio)) {
+          const ult = out[out.length - 1];
+          if (!ult || Math.hypot(q.s - ult.x, q.z - ult.y) > 1e-9) out.push({ x: q.s, y: q.z });
+        }
+        return out;
+      };
+      const caminho = emCorte(noPlanoDoCorte(b, pts));
       if (caminho.length < 2) continue;
       const igual = (d: { face: string; caminho: Vec2[] }): boolean =>
         d.face === face && d.caminho.length === caminho.length && d.caminho.every((q, i) => Math.hypot(q.x - caminho[i]!.x, q.y - caminho[i]!.y) < 0.03);
@@ -334,11 +358,14 @@ function acompanhamento(
     const esp = posicao.espacamentoCm ? ` c/${posicao.espacamentoCm}` : '';
     // No lance, a cota acompanha a inclinação; nos patamares, fica na horizontal.
     const trechos = [pontos.filter((q) => q.x < -1e-6), pontos.filter((q) => q.x >= -1e-6 && q.x <= l.L + 1e-6), pontos.filter((q) => q.x > l.L + 1e-6)];
+    // Posição cotada num trecho só: a chamada traz o total dela no lance, mesmo que o plano não cruze todas.
+    const unico = trechos.filter((t) => t.length > 1).length === 1;
+    const total = todas.filter(({ b }) => b.lanceIndice === l.indice && chavePosicaoBarra(b) === chave).length;
     trechos.forEach((t, i) => {
       if (t.length < 2) return;
       const [a, b] = [t[0]!, t[t.length - 1]!];
       const naFace = (q: Vec2): Vec2 => ({ x: q.x, y: i === 1 ? Math.min(q.y, fundoDaLaje(l, q.x, z0)) : q.y });
-      obstaculos = [...obstaculos, ...cotaDistribuicao(p, naFace(a), naFace(b), `${t.length} N${posicao.numero}${esp}`)];
+      obstaculos = [...obstaculos, ...cotaDistribuicao(p, naFace(a), naFace(b), `${unico && total > 0 ? total : t.length} N${posicao.numero}${esp}`)];
     });
   }
   obstaculos = desenharDesdobradas(p, desdobradas, obstaculos, lang);

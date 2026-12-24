@@ -59,5 +59,19 @@ export function problemasDeTexto(d: DesenhoDetalhe): string[] {
     const cotas = segs(['cota']);
     for (const c of caixas) if (/^(LE\d+ h=|\d+ N\d+ )/.test(c.t.text) && cotas.some(([a, b]) => Math.hypot(b.x - a.x, b.y - a.y) > 0.5 && tocaSegmento(c.q, a, b))) out.push(`linha sobre "${c.t.text}"`);
   }
+  if (d.tipo === 'planta') {
+    // O círculo do patamar não é atravessado por linha de distribuição nem por barra.
+    for (const s of d.lista.strokes.filter((x) => x.pts.length > 30)) {
+      const c = { x: s.pts.reduce((a, q) => a + q.x, 0) / s.pts.length, y: s.pts.reduce((a, q) => a + q.y, 0) / s.pts.length };
+      const r = Math.hypot(s.pts[0]!.x - c.x, s.pts[0]!.y - c.y);
+      const corta = [...barras, ...segs(['cota'])].some(([a, b]) => {
+        const v = { x: b.x - a.x, y: b.y - a.y };
+        const t = Math.max(0, Math.min(1, ((c.x - a.x) * v.x + (c.y - a.y) * v.y) / (v.x * v.x + v.y * v.y || 1)));
+        // O traço do meio do próprio círculo não conta.
+        return Math.hypot(v.x, v.y) > 2 * r + 0.01 && Math.hypot(c.x - a.x - v.x * t, c.y - a.y - v.y * t) < r;
+      });
+      if (corta) out.push('linha sobre o círculo do patamar');
+    }
+  }
   return [...new Set(out)];
 }

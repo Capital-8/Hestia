@@ -68,10 +68,10 @@ export function desenharPlantaEscada(
   // Primeiro todos os traços; os textos ao longo deles entram depois, para não caírem sobre nenhum.
   const distribuicoes: Segmento[] = [];
   const rotulos = [...barras(p, project, stair, lances, plano, lang, distribuicoes), ...setas(p, lances, plano, lang)];
-  const nivel = niveis(p, project, stair, lances, patamares, plano, lang);
+  const nivel = niveis(p, project, stair, lances, patamares, plano, lang, distribuicoes);
   marcasDeCorte(p, lances, plano, escada.flat().map(plano), viz.apoios.flatMap((a) => a.poly.map(plano)));
   const linhas = [...tracosDesenhados(p), ...degraus];
-  const fortes = [...p.lista().strokes.filter((s) => s.role === 'barra' || s.role === 'barra-negativa').flatMap((s) => segmentosDe(s.pts, false)), ...distribuicoes];
+  const fortes = [...p.lista().strokes.filter((s) => s.role === 'barra' || s.role === 'barra-negativa').flatMap((s) => segmentosDe(s.pts, false)), ...distribuicoes, ...patamares.flatMap((q) => segmentosDe(q.poly.map(plano), true))];
   for (const r of rotulos) textoNoTrecho(p, r.a, r.b, r.texto, r.lado, r.fontMm, linhas, fortes);
   const textos = caixasOcupadas(p).map((c) => ({ x0: c.x0 - p.m(0.4), y0: c.y0 - p.m(0.4), x1: c.x1 + p.m(0.4), y1: c.y1 + p.m(0.4) }));
   for (const d of degraus) for (const [a, b] of foraDasCaixas(d, textos)) p.seg('cota', a, b);
@@ -239,13 +239,14 @@ function niveis(
   patamares: readonly { ci: number; poly: Vec2[] }[],
   plano: NoPlano,
   lang: NonNullable<OpcoesDetalhe['lang']>,
+  distribuicoes: readonly Segmento[],
 ): Nivel[] {
   const saida: Nivel[] = [];
   const espessura = project.stairTypes[stair.typeId]?.landingThickness || lances[0]?.esp || 0.15;
   for (const q of patamares) {
     const h = `h=${textoCotaDecimal(espessura, lang)}`;
     const r = p.m(Math.max(larguraTextoMm(h, E.texto.notaMm) / 2 + 1.2, 4.5));
-    const c = lugarLivre(p, q.poly.map(plano), r);
+    const c = lugarLivre(p, q.poly.map(plano), r, distribuicoes);
     p.linha('cota', p.pontosArco(c, r, 0, 360, 40));
     p.seg('cota', { x: c.x - r, y: c.y }, { x: c.x + r, y: c.y });
     p.texto({ x: c.x, y: c.y + p.m(1) }, `${tx(lang, 'lanceSigla')}${q.ci + 1}`, { center: true, fontMm: E.texto.notaMm });
@@ -290,13 +291,13 @@ function nivelEmLugarLivre(p: Pincel, candidatos: readonly Vec2[], texto: string
 }
 
 /** Ponto do patamar mais longe das barras já desenhadas, para o círculo não cair sobre elas. */
-function lugarLivre(p: Pincel, poly: readonly Vec2[], r: number): Vec2 {
+function lugarLivre(p: Pincel, poly: readonly Vec2[], r: number, distribuicoes: readonly Segmento[]): Vec2 {
   const meio = { x: poly.reduce((s, v) => s + v.x, 0) / poly.length, y: poly.reduce((s, v) => s + v.y, 0) / poly.length };
   const barras = p.lista().strokes.filter((s) => s.role === 'barra' || s.role === 'barra-negativa').flatMap((s) => s.pts.slice(1).map((b, i) => [s.pts[i]!, b] as const));
   const folga = (c: Vec2): number =>
     Math.min(
       Infinity,
-      ...barras.map(([a, b]) => {
+      ...[...barras, ...distribuicoes].map(([a, b]) => {
         const dx = b.x - a.x;
         const dy = b.y - a.y;
         const t = Math.max(0, Math.min(1, ((c.x - a.x) * dx + (c.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
@@ -308,7 +309,7 @@ function lugarLivre(p: Pincel, poly: readonly Vec2[], r: number): Vec2 {
     const w = poly[(i + 1) % poly.length]!;
     return [v, { x: (v.x + w.x) / 2, y: (v.y + w.y) / 2 }].map((q) => ({ x: meio.x + (q.x - meio.x) * t, y: meio.y + (q.y - meio.y) * t }));
   }))];
-  return candidatos.find((c) => folga(c) > r + p.m(4)) ?? candidatos.sort((a, b) => folga(b) - folga(a))[0]!;
+  return candidatos.find((c) => folga(c) > r + p.m(4)) ?? candidatos.find((c) => folga(c) > r + p.m(1)) ?? candidatos.sort((a, b) => folga(b) - folga(a))[0]!;
 }
 
 /** Letras dos cortes fora do desenho, nas duas pontas de cada lance, cada corte numa linha própria da largura. */

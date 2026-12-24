@@ -180,7 +180,21 @@ function conferir(projeto: Project, stairId: string): DesenhoDetalhe[] {
     expect(linhas.length).toBeGreaterThan(0);
     for (const s of linhas) {
       // 6 mm: num apoio em viés a ponta desenhada para na face cortada.
-      for (const q of s.pts) expect(Math.min(...modelo.map((m) => distancia(q, m.pts))), `${corte.id} barra solta`).toBeLessThan(0.006);
+      // Posição variável em borda em viés: a ponta vai até onde chega a barra que passa no plano, entre duas do modelo.
+      const desvio = (q: Vec2, m: (typeof modelo)[number]): number =>
+        m.b.variavel ? Math.min(...Array.from({ length: 121 }, (_, k) => distancia({ x: q.x + (k - 60) / 1000, y: q.y }, m.pts))) : distancia(q, m.pts);
+      for (const q of s.pts) expect(Math.min(...modelo.map((m) => desvio(q, m))), `${corte.id} barra solta`).toBeLessThan(0.006);
+    }
+    // Gancho que sobe na ponta de uma barra: fica junto da face, sem vão com um ponto entre os dois.
+    const faces = facesDoConcreto(corte, [...aneis, ...corte.lista.strokes.filter((x) => x.role === 'contorno-concreto' && x.closed).map((x) => x.pts as Vec2[])]).faces;
+    for (const s of linhas) {
+      for (const [ponta, canto, antes] of [s.pts.slice(0, 3), s.pts.slice(-3).reverse()] as Vec2[][]) {
+        if (!antes || Math.abs(ponta!.x - canto!.x) > 1e-6 || ponta!.y < canto!.y + 0.02 || Math.abs(antes.y - canto!.y) > 1e-6 || canto!.x < l.L) continue;
+        const fora = Math.sign(canto!.x - antes.x);
+        const vao = Math.min(...faces.map((f) => distancia({ x: canto!.x, y: (canto!.y + ponta!.y) / 2 }, f)).filter((_, k) => faces[k]!.every((v) => (v.x - canto!.x) * fora > 0)));
+        // Sem face adiante a peça continua além do desenho.
+        if (Number.isFinite(vao)) expect(vao, `${corte.id} gancho longe da face em x=${canto!.x.toFixed(3)}`).toBeLessThan(0.045);
+      }
     }
     for (const m of modelo) {
       if (m.b.variavel || m.b.lanceIndice !== l.indice || Math.max(...m.pts.map((q) => q.x)) - Math.min(...m.pts.map((q) => q.x)) < 0.2) continue;
