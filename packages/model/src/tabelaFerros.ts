@@ -4,11 +4,9 @@
  * medem o comprimento desenvolvido e a forma desdobrada (cotas em mm), montam a tabela por elemento/geral, o resumo de
  * aço por bitola e por aço e exportam CSV. Nada aqui dimensiona nem verifica norma: só organiza o que o usuário montou.
  */
-import { GradeDeCaixas, boxOf, intersection, multiArea, union, type Box, type MultiPolygon } from '@hestia/geom';
 import { grausDirecaoLaje } from './direcaoLaje.ts';
 import { ESTILO_DETALHAMENTO, separadorDecimalDetalhamento } from './estiloDetalhamento.ts';
 import { dependenciaDasEmendas } from './vigaEmendas.ts';
-import { faixaEstrutural } from './wallType.ts';
 import type { Lang } from './i18n.ts';
 import { comprimentoImpressoM } from './formaTrechos.ts';
 import {
@@ -19,9 +17,7 @@ import {
   isSlab,
   isStair,
   isWall,
-  type Beam,
   type BeamType,
-  type Column,
   type ColumnType,
   type Element,
   type FloorType,
@@ -32,13 +28,21 @@ import {
   type StairType,
   type WallType,
 } from './types.ts';
-import { beamElevationSpan, beamLength, beamPolygon, beamSectionArea } from './beam.ts';
-import { columnElevationSpan, columnPolygon, columnSectionArea, columnSectionPerimeter } from './column.ts';
+import { columnElevationSpan, columnSectionArea, columnSectionPerimeter } from './column.ts';
+import {
+  cotasDosNiveis,
+  criarContextoConcreto,
+  depsDaSuperficie,
+  depsDaViga,
+  geometriaDaSuperficie,
+  geometriaDaViga,
+  type ContextoConcreto,
+} from './concretoSobreposto.ts';
 import { findPileType, footingShapeDims, pileElevationSpan, type FootingType, type PileType } from './footing.ts';
 import { footingProperties } from './structuralProps.ts';
 import { floorArea } from './floor.ts';
 import { slabArea } from './slab.ts';
-import { levelElevation, wallHeight, wallLength } from './queries.ts';
+import { wallHeight, wallLength } from './queries.ts';
 import { wallThicknessOf } from './wallType.ts';
 import { armaduraEfetiva, comprimentoPolilinha3D, gerarArmaduraEstrutural, pesoAcoKgPorMetro, type ArmaduraBarra, type ArmaduraTipo } from './armadura.ts';
 import { atribuicoesDeMarcasEstruturais, isElementoEstrutural, type ElementoEstrutural, type MarcaEstruturalAtribuicao } from './camposEstruturais.ts';
@@ -717,342 +721,14 @@ function areaFormaFooting(t: FootingType): number {
   return lateralPrisma + facesX + facesY;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// Interseção de concreto entre elementos (viga × laje/piso, viga × pilar e laje/piso × pilar)
-// ---------------------------------------------------------------------------------------------------------------------
-
-const EPS_Z = 1e-9;
-const EPS_AREA = 1e-12;
-
-interface Sobreposicao {
-  poly: MultiPolygon;
-  z0: number;
-  z1: number;
-}
-
-interface CaixaViga {
-  element: Beam;
-  tipo: BeamType;
-  poly: MultiPolygon;
-  box: Box;
-  z0: number;
-  z1: number;
-}
-
-interface CaixaPilar {
-  element: Column;
-  tipo: ColumnType;
-  poly: MultiPolygon;
-  box: Box;
-  z0: number;
-  z1: number;
-}
-
-interface CaixaSuperficie {
-  element: Slab | Floor;
-  tipo: SlabType | FloorType;
-  poly: MultiPolygon;
-  box: Box;
-  z0: number;
-  z1: number;
-}
-
-interface IndiceGeometrico {
-  stamp: number;
-  contagem: number;
-  cotas: string;
-  beams: CaixaViga[];
-  columns: CaixaPilar[];
-  surfaces: CaixaSuperficie[];
-  gradeBeams: GradeDeCaixas;
-  gradeColumns: GradeDeCaixas;
-  gradeSurfaces: GradeDeCaixas;
-}
-
-const indicesGeometricos = new WeakMap<Project, IndiceGeometrico>();
-
-const cotasDosNiveis = (project: Project): string => project.levels.map((l) => `${l.id}:${l.elevation}`).join('|');
-
-function ordenarCaixas<T extends { element: { order: number; id: Id } }>(lista: T[]): T[] {
-  return lista.sort((a, b) => a.element.order - b.element.order || (a.element.id < b.element.id ? -1 : a.element.id > b.element.id ? 1 : 0));
-}
-
-function construirIndiceGeometrico(project: Project): IndiceGeometrico {
-  const beams: CaixaViga[] = [];
-  const columns: CaixaPilar[] = [];
-  const surfaces: CaixaSuperficie[] = [];
-  for (const e of Object.values(project.elements)) {
-    if (isBeam(e)) {
-      const tipo = project.beamTypes?.[e.typeId];
-      if (!tipo) continue;
-      const ring = beamPolygon(e, tipo);
-      const span = beamElevationSpan(project, e, tipo);
-      beams.push({ element: e, tipo, poly: [[ring]], box: boxOf(ring), z0: span.z0, z1: span.z1 });
-    } else if (isColumn(e)) {
-      const tipo = project.columnTypes?.[e.typeId];
-      if (!tipo) continue;
-      const ring = columnPolygon(e, tipo);
-      const span = columnElevationSpan(project, e);
-      columns.push({ element: e, tipo, poly: [[ring]], box: boxOf(ring), z0: span.z0, z1: span.z1 });
-    } else if (isSlab(e) || isFloor(e)) {
-      const tipo = e.kind === 'slab' ? project.slabTypes[e.typeId] : project.floorTypes[e.typeId];
-      if (!tipo) continue;
-      // Piso só entra como concreto estrutural quando o tipo é marcado como estrutural; a laje é sempre considerada.
-      if (e.kind === 'floor' && tipo.estrutural !== true) continue;
-      const faixa = faixaEstrutural(tipo);
-      if (!(faixa.espessura > 0)) continue;
-      const z1 = levelElevation(project, e.levelId) + e.heightOffset - faixa.recuo;
-      surfaces.push({
-        element: e,
-        tipo,
-        poly: [[e.boundary, ...(e.holes ?? [])]],
-        box: boxOf(e.boundary),
-        z0: z1 - faixa.espessura,
-        z1,
-      });
-    }
-  }
-  ordenarCaixas(beams);
-  ordenarCaixas(columns);
-  ordenarCaixas(surfaces);
-  return {
-    stamp: project.nextOrder,
-    contagem: Object.keys(project.elements).length,
-    cotas: cotasDosNiveis(project),
-    beams,
-    columns,
-    surfaces,
-    gradeBeams: new GradeDeCaixas(beams.map((c) => c.box)),
-    gradeColumns: new GradeDeCaixas(columns.map((c) => c.box)),
-    gradeSurfaces: new GradeDeCaixas(surfaces.map((c) => c.box)),
-  };
-}
-
-function obterIndiceGeometrico(project: Project): IndiceGeometrico {
-  const hit = indicesGeometricos.get(project);
-  if (
-    hit &&
-    hit.stamp === project.nextOrder &&
-    hit.contagem === Object.keys(project.elements).length &&
-    hit.cotas === cotasDosNiveis(project) &&
-    hit.beams.every((c) => project.elements[c.element.id] === c.element && project.beamTypes?.[c.element.typeId] === c.tipo) &&
-    hit.columns.every((c) => project.elements[c.element.id] === c.element && project.columnTypes?.[c.element.typeId] === c.tipo) &&
-    hit.surfaces.every((c) =>
-      project.elements[c.element.id] === c.element &&
-      (c.element.kind === 'slab' ? project.slabTypes[c.element.typeId] === c.tipo : project.floorTypes[c.element.typeId] === c.tipo),
-    )
-  ) {
-    return hit;
-  }
-  const novo = construirIndiceGeometrico(project);
-  indicesGeometricos.set(project, novo);
-  return novo;
-}
-
-const areaPositiva = (poly: MultiPolygon): number => {
-  const a = multiArea(poly);
-  return Number.isFinite(a) && a > EPS_AREA ? a : 0;
-};
-
-const unirPoligonos = (polys: readonly MultiPolygon[]): MultiPolygon =>
-  polys.length === 0 ? [] : polys.length === 1 ? polys[0]! : union(...polys);
-
-const areaDaUniao = (polys: readonly MultiPolygon[]): number => areaPositiva(unirPoligonos(polys));
-
-/** Integra `medir(polígonos ativos)` nas fatias de altura em que ao menos uma sobreposição existe. */
-function integrarPorFaixaDeAltura(itens: readonly Sobreposicao[], medir: (polys: MultiPolygon[]) => number): number {
-  if (itens.length === 0) return 0;
-  const cotas = new Set<number>();
-  for (const it of itens) {
-    cotas.add(it.z0);
-    cotas.add(it.z1);
-  }
-  const niveis = [...cotas].sort((a, b) => a - b);
-  let total = 0;
-  for (let i = 0; i < niveis.length - 1; i++) {
-    const za = niveis[i]!;
-    const zb = niveis[i + 1]!;
-    if (zb - za <= EPS_Z) continue;
-    const meio = (za + zb) / 2;
-    const ativas: MultiPolygon[] = [];
-    for (const it of itens) if (it.z0 < meio && it.z1 > meio) ativas.push(it.poly);
-    if (ativas.length === 0) continue;
-    total += medir(ativas) * (zb - za);
-  }
-  return total;
-}
-
-/** Comprimento, na direção da viga, da união em planta dos trechos em contato. */
-function comprimentoProjetado(poly: MultiPolygon, ux: number, uy: number): number {
-  let total = 0;
-  for (const p of poly) {
-    const anel = p[0];
-    if (!anel || anel.length === 0) continue;
-    let lo = Infinity;
-    let hi = -Infinity;
-    for (const q of anel) {
-      const t = q.x * ux + q.y * uy;
-      if (t < lo) lo = t;
-      if (t > hi) hi = t;
-    }
-    if (hi > lo) total += hi - lo;
-  }
-  return total;
-}
-
-function candidatosDaCaixa<T extends { box: Box; z0: number; z1: number }>(
-  entradas: readonly T[],
-  grade: GradeDeCaixas,
-  box: Box,
-  z0: number,
-  z1: number,
-): T[] {
-  const out: T[] = [];
-  for (const i of grade.consulta(box)) {
-    const c = entradas[i]!;
-    if (Math.min(z1, c.z1) - Math.max(z0, c.z0) <= EPS_Z) continue;
-    out.push(c);
-  }
-  return out;
-}
-
-function sobreposicoesDaSuperficie(
-  poly: MultiPolygon,
-  box: Box,
-  z0: number,
-  z1: number,
-  idx: IndiceGeometrico,
-): Sobreposicao[] {
-  const out: Sobreposicao[] = [];
-  const candidatos: Array<CaixaViga | CaixaPilar> = [
-    ...candidatosDaCaixa(idx.beams, idx.gradeBeams, box, z0, z1),
-    ...candidatosDaCaixa(idx.columns, idx.gradeColumns, box, z0, z1),
-  ];
-  for (const c of candidatos) {
-    const lo = Math.max(z0, c.z0);
-    const hi = Math.min(z1, c.z1);
-    if (hi - lo <= EPS_Z) continue;
-    const recorte = intersection(poly, c.poly);
-    if (areaPositiva(recorte) <= 0) continue;
-    out.push({ poly: recorte, z0: lo, z1: hi });
-  }
-  return out;
-}
-
-/**
- * Laje/piso estrutural × viga/pilar: a viga e o pilar contam inteiros; a laje/piso desconta a união em planta
- * (recortada pelo contorno/furos) multiplicada pela altura comum em cada faixa de altura, sem descontar duas vezes
- * uma área coberta por mais de uma viga ou pilar. A fôrma desconta essa mesma área em planta.
- */
-function geometriaDaSuperficie(
-  project: Project,
-  element: Slab | Floor,
-  tipo: SlabType | FloorType,
-  area: number,
-  idx: IndiceGeometrico,
-): { volume: number; forma: number } {
-  const faixa = faixaEstrutural(tipo);
-  const th = faixa.espessura;
-  const volumeCheio = area * th;
-  if (!(th > 0) || (element.kind === 'floor' && tipo.estrutural !== true)) return { volume: volumeCheio, forma: area };
-  const poly: MultiPolygon = [[element.boundary, ...(element.holes ?? [])]];
-  const box = boxOf(element.boundary);
-  const z1 = levelElevation(project, element.levelId) + element.heightOffset - faixa.recuo;
-  const z0 = z1 - th;
-  const sobreposicoes = sobreposicoesDaSuperficie(poly, box, z0, z1, idx);
-  if (sobreposicoes.length === 0) return { volume: volumeCheio, forma: area };
-  const volumeDescontado = integrarPorFaixaDeAltura(sobreposicoes, areaDaUniao);
-  const areaDescontada = areaDaUniao(sobreposicoes.map((s) => s.poly));
-  return {
-    volume: Math.max(0, volumeCheio - volumeDescontado),
-    forma: Math.max(0, area - areaDescontada),
-  };
-}
-
-/**
- * Viga × pilar: o pilar conta inteiro, então a viga desconta o volume comum (união em planta por faixa de altura).
- * Viga × laje: a viga também conta inteira; a laje desconta a viga. Só a forma da viga desconta, de cada lado
- * (2 lados), a altura em contato com a laje ao longo do trecho coberto em planta.
- */
-function geometriaDaViga(project: Project, element: Beam, tipo: BeamType, idx: IndiceGeometrico): { volume: number; forma: number } {
-  const len = beamLength(element);
-  const volumeCheio = beamSectionArea(tipo) * len;
-  const formaCheia = (tipo.width + 2 * tipo.depth) * len;
-  const ring = beamPolygon(element, tipo);
-  const poly: MultiPolygon = [[ring]];
-  const box = boxOf(ring);
-  const span = beamElevationSpan(project, element, tipo);
-
-  const sobreposicoesPilares: Sobreposicao[] = [];
-  for (const c of candidatosDaCaixa(idx.columns, idx.gradeColumns, box, span.z0, span.z1)) {
-    const lo = Math.max(span.z0, c.z0);
-    const hi = Math.min(span.z1, c.z1);
-    if (hi - lo <= EPS_Z) continue;
-    const recorte = intersection(poly, c.poly);
-    if (areaPositiva(recorte) <= 0) continue;
-    sobreposicoesPilares.push({ poly: recorte, z0: lo, z1: hi });
-  }
-  const volumeDescontado = integrarPorFaixaDeAltura(sobreposicoesPilares, areaDaUniao);
-
-  const contatosLaje: Sobreposicao[] = [];
-  for (const s of candidatosDaCaixa(idx.surfaces, idx.gradeSurfaces, box, span.z0, span.z1)) {
-    const lo = Math.max(span.z0, s.z0);
-    const hi = Math.min(span.z1, s.z1);
-    if (hi - lo <= EPS_Z) continue;
-    const recorte = intersection(poly, s.poly);
-    if (areaPositiva(recorte) <= 0) continue;
-    contatosLaje.push({ poly: recorte, z0: lo, z1: hi });
-  }
-  let alturaEncostada = 0;
-  if (contatosLaje.length > 0) {
-    const dx = element.b.x - element.a.x;
-    const dy = element.b.y - element.a.y;
-    const comp = Math.hypot(dx, dy);
-    if (comp > 0) {
-      const ux = dx / comp;
-      const uy = dy / comp;
-      alturaEncostada = integrarPorFaixaDeAltura(contatosLaje, (polys) =>
-        comprimentoProjetado(unirPoligonos(polys), ux, uy),
-      );
-    }
-  }
-  return {
-    volume: Math.max(0, volumeCheio - volumeDescontado),
-    forma: Math.max(0, formaCheia - 2 * alturaEncostada),
-  };
-}
-
-function depsDaSuperficie(project: Project, element: Slab | Floor, tipo: SlabType | FloorType, idx: IndiceGeometrico): unknown[] {
-  if (element.kind === 'floor' && tipo.estrutural !== true) return [];
-  const faixa = faixaEstrutural(tipo);
-  if (!(faixa.espessura > 0)) return [];
-  const box = boxOf(element.boundary);
-  const z1 = levelElevation(project, element.levelId) + element.heightOffset - faixa.recuo;
-  const z0 = z1 - faixa.espessura;
-  const deps: unknown[] = [];
-  for (const c of candidatosDaCaixa(idx.beams, idx.gradeBeams, box, z0, z1)) deps.push(c.element);
-  for (const c of candidatosDaCaixa(idx.columns, idx.gradeColumns, box, z0, z1)) deps.push(c.element);
-  return deps;
-}
-
-function depsDaViga(project: Project, element: Beam, tipo: BeamType, idx: IndiceGeometrico): unknown[] {
-  const ring = beamPolygon(element, tipo);
-  const box = boxOf(ring);
-  const span = beamElevationSpan(project, element, tipo);
-  const deps: unknown[] = [];
-  for (const c of candidatosDaCaixa(idx.columns, idx.gradeColumns, box, span.z0, span.z1)) deps.push(c.element);
-  for (const c of candidatosDaCaixa(idx.surfaces, idx.gradeSurfaces, box, span.z0, span.z1)) deps.push(c.element);
-  return deps;
-}
-
-function geometriaDoElemento(project: Project, element: EstruturalOuEscada, tipo: ArmaduraTipo | undefined): { volume: number; forma: number } {
+function geometriaDoElemento(project: Project, element: EstruturalOuEscada, tipo: ArmaduraTipo | undefined, ctx: ContextoConcreto): { volume: number; forma: number } {
   if (!tipo) return { volume: 0, forma: 0 };
   if (isColumn(element)) {
     const t = tipo as ColumnType;
     const span = columnElevationSpan(project, element);
     return { volume: columnSectionArea(t) * span.height, forma: columnSectionPerimeter(t) * span.height };
   }
-  if (isBeam(element)) return geometriaDaViga(project, element, tipo as BeamType, obterIndiceGeometrico(project));
+  if (isBeam(element)) return geometriaDaViga(project, element, tipo as BeamType, ctx);
   if (isFooting(element)) {
     const t = tipo as FootingType;
     const props = footingProperties(t);
@@ -1071,8 +747,8 @@ function geometriaDoElemento(project: Project, element: EstruturalOuEscada, tipo
     const th = wallThicknessOf(t);
     return { volume: len * h * th, forma: 2 * len * h };
   }
-  if (isFloor(element)) return geometriaDaSuperficie(project, element, tipo as FloorType, floorArea(element), obterIndiceGeometrico(project));
-  if (isSlab(element)) return geometriaDaSuperficie(project, element, tipo as SlabType, slabArea(element), obterIndiceGeometrico(project));
+  if (isFloor(element)) return geometriaDaSuperficie(project, element, tipo as FloorType, floorArea(element), ctx);
+  if (isSlab(element)) return geometriaDaSuperficie(project, element, tipo as SlabType, slabArea(element), ctx);
   if (isStair(element)) {
     const t = tipo as StairType;
     let area = 0;
@@ -1110,7 +786,7 @@ function elemComArmadura(element: EstruturalOuEscada, project: Project, tipo: Ar
   return (ft.piles ?? []).some((pl) => (findPileType(project, pl.pileTypeId).armadura?.length ?? 0) > 0);
 }
 
-function depsDoElemento(project: Project, element: EstruturalOuEscada, tipo: ArmaduraTipo | undefined): readonly unknown[] {
+function depsDoElemento(project: Project, element: EstruturalOuEscada, tipo: ArmaduraTipo | undefined, ctx: ContextoConcreto): readonly unknown[] {
   // Depende só do que a geração lê dos níveis (id + cota), não do array `levels` inteiro: acrescentar uma etiqueta ou
   // uma cota na vista cria um novo array de níveis e não pode invalidar o cache de armadura de todos os elementos.
   const deps: unknown[] = [element, tipo, cotasDosNiveis(project), project.columnTypes, project.beamTypes, project.footingTypes, project.pileTypes, project.stairTypes];
@@ -1119,9 +795,9 @@ function depsDoElemento(project: Project, element: EstruturalOuEscada, tipo: Arm
   if (element.kind === 'stair') deps.push(element.components, (element as Stair).freePath ?? null);
   if (element.kind === 'beam' && tipo) deps.push(dependenciaDasEmendas(project, element, armaduraEfetiva(element, tipo)));
   if ((element.kind === 'slab' || element.kind === 'floor') && tipo) {
-    deps.push(...depsDaSuperficie(project, element, tipo as SlabType | FloorType, obterIndiceGeometrico(project)));
+    deps.push(...depsDaSuperficie(project, element, tipo as SlabType | FloorType, ctx));
   } else if (element.kind === 'beam' && tipo) {
-    deps.push(...depsDaViga(project, element, tipo as BeamType, obterIndiceGeometrico(project)));
+    deps.push(...depsDaViga(project, element, tipo as BeamType, ctx));
   }
   return deps;
 }
@@ -1132,9 +808,9 @@ function mesmasDeps(a: readonly unknown[], b: readonly unknown[]): boolean {
   return true;
 }
 
-function calcularElemento(project: Project, element: EstruturalOuEscada): ResultadoElemento {
+function calcularElemento(project: Project, element: EstruturalOuEscada, ctx: ContextoConcreto): ResultadoElemento {
   const tipo = tipoDoElemento(project, element);
-  const deps = depsDoElemento(project, element, tipo);
+  const deps = depsDoElemento(project, element, tipo, ctx);
   const cache = cacheElementos.get(element);
   if (cache && mesmasDeps(cache.deps, deps)) {
     estatisticas.reusos += 1;
@@ -1174,7 +850,7 @@ function calcularElemento(project: Project, element: EstruturalOuEscada): Result
       barrasPorChave.set(chave, barra);
     }
   }
-  const geo = geometriaDoElemento(project, element, tipo);
+  const geo = geometriaDoElemento(project, element, tipo, ctx);
   const valor: ResultadoElemento = {
     itens: [...porChave.values()],
     barrasPorChave,
@@ -1282,7 +958,7 @@ const INICIO_DAS_SAPATAS = new WeakMap<Project, Map<string, number>>();
  * (o arranque da sapata aparece no desenho do pilar): a sapata/bloco começa depois da última posição do pilar; sapatas de
  * mesma marca começam no mesmo número. Sobrescritas manuais continuam valendo.
  */
-function inicioDaNumeracao(project: Project, element: EstruturalOuEscada): number {
+function inicioDaNumeracao(project: Project, element: EstruturalOuEscada, ctx: ContextoConcreto): number {
   if (element.kind !== 'footing') return 1;
   const marca = typeof element.marca === 'string' ? element.marca.trim() : '';
   const chave = marca !== '' ? `m|${marca}` : `e|${element.id}`;
@@ -1296,7 +972,7 @@ function inicioDaNumeracao(project: Project, element: EstruturalOuEscada): numbe
       if (!f || !isElementoEstrutural(f) || f.kind !== 'footing' || !f.columnId) continue;
       const pilar = project.elements[f.columnId];
       if (!pilar || !isElementoEstrutural(pilar)) continue;
-      const calc = calcularElemento(project, pilar);
+      const calc = calcularElemento(project, pilar, ctx);
       if (calc.itens.length === 0) continue;
       const posicoes = construirPosicoes(calc.itens.map((i) => ({ ...i, quantidadeTotal: i.quantidade })), pilar.armaduraPosicoes, 'pt');
       const depois = posicoes.reduce((m, p) => Math.max(m, p.numero), 0) + 1;
@@ -1315,11 +991,12 @@ function inicioDaNumeracao(project: Project, element: EstruturalOuEscada): numbe
 export function posicoesDoElemento(project: Project, elemento: EstruturalOuEscada | Id, overrides?: Record<string, number>): PosicaoBarra[] {
   const element = typeof elemento === 'string' ? project.elements[elemento] : elemento;
   if (!element || !ehComArmadura(element)) return [];
-  const calc = calcularElemento(project, element);
+  const ctx = criarContextoConcreto(project);
+  const calc = calcularElemento(project, element, ctx);
   if (calc.itens.length === 0) return [];
   const itens: ItemAgregado[] = calc.itens.map((i) => ({ ...i, quantidadeTotal: i.quantidade }));
   const over = overrides ?? (element as { armaduraPosicoes?: Record<string, number> }).armaduraPosicoes;
-  return construirPosicoes(itens, over, project.lang ?? 'pt', inicioDaNumeracao(project, element));
+  return construirPosicoes(itens, over, project.lang ?? 'pt', inicioDaNumeracao(project, element, ctx));
 }
 
 /** Posição da barra + uma barra representativa (para ancorar chamadas e desdobrar a forma no desenho). */
@@ -1335,11 +1012,12 @@ export interface PosicaoComBarra {
 export function posicoesComBarrasDoElemento(project: Project, elemento: EstruturalOuEscada | Id, overrides?: Record<string, number>): PosicaoComBarra[] {
   const element = typeof elemento === 'string' ? project.elements[elemento] : elemento;
   if (!element || !ehComArmadura(element)) return [];
-  const calc = calcularElemento(project, element);
+  const ctx = criarContextoConcreto(project);
+  const calc = calcularElemento(project, element, ctx);
   if (calc.itens.length === 0) return [];
   const itens: ItemAgregado[] = calc.itens.map((i) => ({ ...i, quantidadeTotal: i.quantidade }));
   const over = overrides ?? (element as { armaduraPosicoes?: Record<string, number> }).armaduraPosicoes;
-  const posicoes = construirPosicoes(itens, over, project.lang ?? 'pt', inicioDaNumeracao(project, element));
+  const posicoes = construirPosicoes(itens, over, project.lang ?? 'pt', inicioDaNumeracao(project, element, ctx));
   return posicoes.map((posicao) => ({ posicao, barra: calc.barrasPorChave.get(posicao.chave) }));
 }
 
@@ -1347,17 +1025,18 @@ export function posicoesComBarrasDoElemento(project: Project, elemento: Estrutur
 export function barrasDoElemento(project: Project, elemento: EstruturalOuEscada | Id): ArmaduraBarra[] {
   const element = typeof elemento === 'string' ? project.elements[elemento] : elemento;
   if (!element || !ehComArmadura(element)) return [];
-  return calcularElemento(project, element).barrasTodas;
+  return calcularElemento(project, element, criarContextoConcreto(project)).barrasTodas;
 }
 
 /** Posição (N) de uma chave de barra no elemento; `null` quando o elemento/chave não existe ou não tem armadura. */
 export function posicaoDaChaveDoElemento(project: Project, elemento: EstruturalOuEscada | Id, chave: string): PosicaoBarra | null {
   const element = typeof elemento === 'string' ? project.elements[elemento] : elemento;
   if (!element || !ehComArmadura(element)) return null;
-  const calc = calcularElemento(project, element);
+  const ctx = criarContextoConcreto(project);
+  const calc = calcularElemento(project, element, ctx);
   if (calc.itens.length === 0) return null;
   const itens: ItemAgregado[] = calc.itens.map((i) => ({ ...i, quantidadeTotal: i.quantidade }));
-  return construirPosicoes(itens, (element as { armaduraPosicoes?: Record<string, number> }).armaduraPosicoes, project.lang ?? 'pt', inicioDaNumeracao(project, element)).find((p) => p.chave === chave) ?? null;
+  return construirPosicoes(itens, (element as { armaduraPosicoes?: Record<string, number> }).armaduraPosicoes, project.lang ?? 'pt', inicioDaNumeracao(project, element, ctx)).find((p) => p.chave === chave) ?? null;
 }
 
 function ordenarElementos(a: EstruturalOuEscada, b: EstruturalOuEscada): number {
@@ -1420,9 +1099,10 @@ export function tabelaFerrosDoProjeto(project: Project, opts: OpcoesTabelaFerros
     volumeConcretoM3: number;
     areaFormaM2: number;
   }
+  const ctx = criarContextoConcreto(project);
   const gruposMap = new Map<string, AcumuladorGrupo>();
   for (const e of elementos) {
-    const calc = calcularElemento(project, e);
+    const calc = calcularElemento(project, e, ctx);
     if (calc.itens.length === 0) continue;
     const marca = marcaDeTabela(e);
     const chaveGrupo = `${e.kind}|${marca}`;
@@ -1474,7 +1154,7 @@ export function tabelaFerrosDoProjeto(project: Project, opts: OpcoesTabelaFerros
 
   for (const g of gruposMap.values()) {
     const primeiro = project.elements[g.elementoIds[0]!] as EstruturalOuEscada;
-    const posicoes = construirPosicoes([...g.itens.values()], g.temOverrides ? g.overrides : undefined, opts.lang ?? project.lang ?? 'pt', inicioDaNumeracao(project, primeiro));
+    const posicoes = construirPosicoes([...g.itens.values()], g.temOverrides ? g.overrides : undefined, opts.lang ?? project.lang ?? 'pt', inicioDaNumeracao(project, primeiro, ctx));
     const totaisMap = new Map<number, TotalBitolaGrupo>();
     for (const p of posicoes) {
       const t = totaisMap.get(p.bitolaMm) ?? { bitolaMm: p.bitolaMm, quantidadeTotal: 0, comprimentoTotalM: 0, pesoKg: 0 };
