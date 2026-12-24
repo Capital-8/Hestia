@@ -81,6 +81,48 @@ export function ladosNaFormaEstribo(f: FormaTrechos): LadosNaFormaEstribo | null
 /** Tamanhos mínimos no papel (mm) do raio e da ponta do gancho: abaixo disso o U vira dois tracinhos que se tocam. */
 export const GANCHO_MIN_MM = { raio: 2.2, ponta: 5 };
 
+/**
+ * Canto do gancho de um estribo retangular pelo próprio caminho: no canto do gancho o caminho passa duas vezes
+ * (os dois arcos do gancho), enquanto nos demais cantos passa uma só vez. Conta os pontos perto de cada canto da
+ * caixa envolvente e desempata pela proximidade; independe de as pontas livres cruzarem o meio da forma.
+ */
+export function cantoDoCaminhoEstribo(pts: readonly Vec2[]): 0 | 1 | 2 | 3 | null {
+  if (pts.length < 2) return null;
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const q of pts) {
+    minX = Math.min(minX, q.x);
+    maxX = Math.max(maxX, q.x);
+    minY = Math.min(minY, q.y);
+    maxY = Math.max(maxY, q.y);
+  }
+  const w = maxX - minX;
+  const h = maxY - minY;
+  if (!(w > 1e-9 && h > 1e-9)) return null;
+  const cantos: Vec2[] = [{ x: maxX, y: maxY }, { x: maxX, y: minY }, { x: minX, y: minY }, { x: minX, y: maxY }];
+  const raio = 0.7 * Math.min(w, h);
+  let melhor = 0;
+  let melhorContagem = -1;
+  let melhorProximidade = -Infinity;
+  cantos.forEach((c, i) => {
+    let contagem = 0;
+    let proximidade = 0;
+    for (const q of pts) {
+      const d = Math.hypot(q.x - c.x, q.y - c.y);
+      if (d <= raio) contagem += 1;
+      proximidade += 1 / (d + 1e-6);
+    }
+    if (contagem > melhorContagem || (contagem === melhorContagem && proximidade > melhorProximidade)) {
+      melhorContagem = contagem;
+      melhorProximidade = proximidade;
+      melhor = i;
+    }
+  });
+  return melhor as 0 | 1 | 2 | 3;
+}
+
 export interface FormaEsquematica {
   /** Caminho do eixo da barra, centrado em (0, 0). */
   pts: Vec2[];
@@ -200,11 +242,12 @@ export function desenharEstriboDesdobrado(p: Pincel, caminho: readonly Vec2[], c
   const escalaForma = [5, 10, 15, 20, 25, 50].find((x) => x >= p.escala / kMax - 1e-9 && x <= p.escala) ?? p.escala;
   const k = p.escala / escalaForma;
   let pts = caminho.map((q) => ({ x: cx + (q.x - (minX + maxX) / 2) * k, y: yTopo - (maxY - q.y) * k }));
-  if (d.anguloGancho > 0 && d.raioM !== undefined && d.retoM !== undefined && pts.length > 2) {
+  const canto = d.anguloGancho > 0 && d.raioM !== undefined && d.retoM !== undefined && pts.length > 2
+    ? cantoDoCaminhoEstribo(pts)
+    : null;
+  if (canto !== null) {
     const meio = { x: cx, y: yTopo - ((maxY - minY) / 2) * k };
-    const dir = pts[0]!.x >= meio.x;
-    const alto = pts[0]!.y >= meio.y;
-    const f = estriboEsquematico(((maxX - minX) / 2) * k, ((maxY - minY) / 2) * k, d.raioM * k, d.retoM * k, p.m(GANCHO_MIN_MM.raio), p.m(GANCHO_MIN_MM.ponta), dir ? (alto ? 0 : 1) : alto ? 3 : 2, d.anguloGancho);
+    const f = estriboEsquematico(((maxX - minX) / 2) * k, ((maxY - minY) / 2) * k, d.raioM! * k, d.retoM! * k, p.m(GANCHO_MIN_MM.raio), p.m(GANCHO_MIN_MM.ponta), canto, d.anguloGancho);
     pts = f.pts.map((q) => ({ x: meio.x + q.x, y: meio.y + q.y }));
     desenharBarraDoCanto(p, { x: meio.x + f.canto.c.x, y: meio.y + f.canto.c.y }, f.canto.r);
   }
@@ -214,7 +257,7 @@ export function desenharEstriboDesdobrado(p: Pincel, caminho: readonly Vec2[], c
   const by1 = yTopo - (maxY - minY) * k;
   const c = d.cotas;
   if (c) {
-    const ganchoNaDireita = (pts[0]?.x ?? cx) > cx;
+    const ganchoNaDireita = canto !== null ? canto === 0 || canto === 1 : (pts[0]?.x ?? cx) > cx;
     const lado = (v: number, direita: boolean): void => {
       if (direita) p.cotaV(by1, yTopo, bx1 + p.m(4), textoTrecho(v, d.lang));
       else p.cotaV(by1, yTopo, bx0 - p.m(4), textoTrecho(v, d.lang), { lado: 'esq' });
