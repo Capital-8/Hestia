@@ -4,6 +4,7 @@ import { nomesDeAmbiente } from './planFiacaoAmbientes.ts';
 import { letrasPorComando } from './planComandos.ts';
 import { chaveDosGrupos, desenharGrupos, gruposDosCondutores, TEXTO_FIO_MM, type GrupoDeFios } from './planFiacaoGrupos.ts';
 import { comprimentoDoPercurso, juntarRepetidos,  apareceNaPlanta, percursosDoNivel } from './planFiacaoPercursos.ts';
+import { separarPernas } from './planFiacaoPernas.ts';
 import { ehEletrico, pontosDoNivel, type PontoEletrico } from './planFiacaoPontos.ts';
 import { Ocupacao, type CaixaMm, type SegmentoMm } from './planFiacaoPosicao.ts';
 import { escadasDoNivel } from './resolucao.ts';
@@ -187,7 +188,8 @@ function calcular(p: Project, levelId: Id, hidden: ReadonlySet<Id> | undefined, 
     const e = p.elements[id];
     return e && isComponent(e) ? [e.x, e.y] : null;
   };
-  const itens = juntarRepetidos(comFios, posicaoDoNo);
+  const emMetros = out.simbolos.map((c) => ({ x0: c.x0 / k, y0: c.y0 / k, x1: c.x1 / k, y1: c.y1 / k }));
+  const itens = separarPernas(juntarRepetidos(comFios, posicaoDoNo), posicaoDoNo, emMetros);
   // Os mais largos e, entre eles, os de percurso curto escolhem primeiro: são os que têm menos lugar.
   itens.sort((a, b) => b.grupos.length - a.grupos.length || comprimentoDoPercurso(a.r) - comprimentoDoPercurso(b.r) || a.r.trechoIds[0]!.localeCompare(b.r.trechoIds[0]!));
   const numerados: { chamada: ChamadaDeFiacao; centro: [number, number] }[] = [];

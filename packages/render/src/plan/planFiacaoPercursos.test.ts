@@ -19,4 +19,11 @@ describe('uma chamada para o percurso que segue em linha', () => {
     const ramo = item('t3', [1, 0.1, 1, 1], ['cx'], 'b');
     expect(juntarRepetidos([antes, depois, ramo], caixa)).toHaveLength(3);
   });
+
+  it('um pedaço em comum não junta dois caminhos que se separam', () => {
+    const reto = item('t1', [0, 0, 3, 0], []);
+    const desvio = { chave: 'a', r: { ...item('t2', [0, 0, 1, 0], []).r, segmentos: [[0, 0, 1, 0], [1, 0, 1, 2]] as Percurso['segmentos'] } };
+    expect(juntarRepetidos([reto, desvio], caixa)).toHaveLength(2);
+    expect(juntarRepetidos([reto, item('t3', [0.5, 0, 2, 0], [])], caixa)).toHaveLength(1);
+  });
 });

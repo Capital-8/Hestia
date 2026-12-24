@@ -115,15 +115,26 @@ export function apareceNaPlanta(r: Percurso, k: number, simbolos: readonly { x0:
 /** Acima disto (m) um percurso juntado deixaria trecho longe demais da sua chamada. */
 const MAX_JUNTO_M = 9;
 
-/** Dois segmentos em planta correm um sobre o outro (mesma reta, com trecho comum). */
-function sobrepostos(a: Segmento, b: Segmento): boolean {
+/** Quanto (m) de `b` corre sobre `a` (mesma reta, a menos de um palmo). */
+function emComum(a: Segmento, b: Segmento): number {
   const [dx, dy] = [a[2] - a[0], a[3] - a[1]];
   const l = Math.hypot(dx, dy);
-  if (l < 1e-6 || Math.abs(dx * (b[3] - b[1]) - dy * (b[2] - b[0])) > 0.03 * l * Math.hypot(b[2] - b[0], b[3] - b[1])) return false;
+  if (l < 1e-6 || Math.abs(dx * (b[3] - b[1]) - dy * (b[2] - b[0])) > 0.03 * l * Math.hypot(b[2] - b[0], b[3] - b[1])) return 0;
   const fora = (x: number, y: number): number => Math.abs(dx * (y - a[1]) - dy * (x - a[0])) / l;
   const ao = (x: number, y: number): number => ((x - a[0]) * dx + (y - a[1]) * dy) / l;
   const [t0, t1] = [ao(b[0], b[1]), ao(b[2], b[3])].sort((x, y) => x - y) as [number, number];
-  return fora(b[0], b[1]) < 0.12 && Math.min(l, t1) - Math.max(0, t0) > 0.4;
+  return fora(b[0], b[1]) < 0.12 ? Math.max(0, Math.min(l, t1) - Math.max(0, t0)) : 0;
+}
+
+/** Fração do percurso mais curto que precisa estar sob o outro (metade ou mais) para os dois se lerem como um só. */
+const COBERTO = 0.5;
+
+/** O mais curto corre ao menos metade sobre o outro: um trecho comum no meio de dois caminhos diferentes não basta. */
+function sobrepostos(a: Percurso, b: Percurso): boolean {
+  const [curto, longo] = comprimentoDoPercurso(a) <= comprimentoDoPercurso(b) ? [a, b] : [b, a];
+  const total = comprimentoDoPercurso(curto);
+  const coberto = curto.segmentos.reduce((s, q) => s + Math.max(0, ...longo.segmentos.map((o) => emComum(o, q))), 0);
+  return total > 0.4 && coberto >= COBERTO * total;
 }
 
 /** Sentido em que o percurso sai da caixa em `(x, y)`, pelo segmento que chega a ela. */
@@ -152,7 +163,7 @@ export function juntarRepetidos<T extends { r: Percurso; chave: string }>(itens:
   for (const item of [...itens].sort((a, b) => a.r.trechoIds[0]!.localeCompare(b.r.trechoIds[0]!))) {
     const par = out.find((o) => {
       if (o.chave !== item.chave || comprimentoDoPercurso(o.r) + comprimentoDoPercurso(item.r) > MAX_JUNTO_M) return false;
-      if (o.r.segmentos.some((a) => item.r.segmentos.some((b) => sobrepostos(a, b)))) return true;
+      if (sobrepostos(o.r, item.r)) return true;
       return o.r.nos.some((id) => {
         const q = item.r.nos.includes(id) && grau.get(id) === 2 ? posicaoDoNo(id) : null;
         if (!q) return false;
