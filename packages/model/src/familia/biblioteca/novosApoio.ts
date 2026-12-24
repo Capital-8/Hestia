@@ -62,17 +62,36 @@ export function contornoElipse(w: string, h: string, n = 64): Peca['contorno'] {
   return { tipo: 'poligono', pontos };
 }
 
-/** Pista oval (retângulo com duas pontas semicirculares de raio `p / 2`), 33 pontos por ponta; exige `l` ≥ `p`. */
+/**
+ * Pista oval inscrita em `l` × `p` (retângulo com duas pontas semicirculares), 33 pontos por ponta. O raio das pontas é
+ * sempre `min(l, p) / 2` — nunca passa da metade do menor lado — e o eixo maior acompanha o maior dos dois lados; vale
+ * para qualquer proporção (ao contrário da versão antiga, que exigia `l ≥ p` e cruzava a curva quando `l < p`).
+ */
 export function contornoOval(l: string, p: string): Peca['contorno'] {
   const pontos: Array<[string, string]> = [];
+  const L = `(${l})`;
+  const P = `(${p})`;
+  const horiz = `${L} >= ${P}`;
+  const pick = (h: string, v: string): string => `${horiz} ? (${h}) : (${v})`;
   for (let k = 0; k <= 32; k++) {
     const a = -Math.PI / 2 + (Math.PI * k) / 32;
     const u = r6((1 - Math.cos(a)) / 2);
-    pontos.push([u === 0 ? l : `${l} - ${p} * ${u}`, termo(p, r6((1 + Math.sin(a)) / 2))]);
+    const v = r6((1 + Math.sin(a)) / 2);
+    const xh = u === 0 ? L : `${L} - ${P} * ${u}`;
+    const yh = termo(P, v);
+    const xv = termo(L, v);
+    const yv = u === 0 ? P : `${P} - ${L} * ${u}`;
+    pontos.push([pick(xh, xv), pick(yh, yv)]);
   }
   for (let k = 0; k <= 32; k++) {
     const a = Math.PI / 2 + (Math.PI * k) / 32;
-    pontos.push([termo(p, r6((1 + Math.cos(a)) / 2)), termo(p, r6((1 + Math.sin(a)) / 2))]);
+    const u = r6((1 + Math.cos(a)) / 2);
+    const v = r6((1 + Math.sin(a)) / 2);
+    const xh = termo(P, u);
+    const yh = termo(P, v);
+    const xv = termo(L, v);
+    const yv = termo(L, u);
+    pontos.push([pick(xh, xv), pick(yh, yv)]);
   }
   return { tipo: 'poligono', pontos };
 }

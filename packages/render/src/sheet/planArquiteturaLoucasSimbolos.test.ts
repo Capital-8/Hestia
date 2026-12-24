@@ -114,7 +114,7 @@ describe('louça com símbolo 2D na prancha de arquitetura', () => {
   // Pontos por traço dos símbolos de planta (literais: máscara/contornos dos três aparelhos).
   const TRACOS_ESPERADOS: Record<string, readonly number[]> = {
     fam_vaso_sanitario: [29, 4, 24, 36, 36],
-    fam_banheira_apoio: [66, 66],
+    fam_banheira_apoio: [66, 66, 36],
     fam_ducha_teto: [4, 4, 36],
   };
 

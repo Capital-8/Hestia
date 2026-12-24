@@ -6,13 +6,13 @@ import type { Primitivo2D, Simbolo2D } from '../tiposRepresentacao.ts';
  * avança em `-Y`; o centro horizontal fica em `L / 2`.
  */
 
-function mascaraCirculo(cx: string, cy: string, rExpr: string, borda: boolean): Primitivo2D {
+function mascaraCirculo(cx: string, cy: string, rxExpr: string, ryExpr: string, borda: boolean): Primitivo2D {
   const pts: [string, string][] = [];
   for (let i = 0; i < 16; i++) {
     const a = (2 * Math.PI * i) / 16;
     const c = Math.cos(a).toFixed(4); // units-ok: expressão geométrica paramétrica
     const s = Math.sin(a).toFixed(4); // units-ok: expressão geométrica paramétrica
-    pts.push([`(${cx}) + (${rExpr}) * ${c}`, `(${cy}) + (${rExpr}) * ${s}`]);
+    pts.push([`(${cx}) + (${rxExpr}) * ${c}`, `(${cy}) + (${ryExpr}) * ${s}`]);
   }
   return { tipo: 'mascara', pontos: pts, borda };
 }
@@ -28,32 +28,38 @@ function simboloEletricoPlanta(nome: string, primitivos: Primitivo2D[]): Simbolo
   };
 }
 
-/** Barra de encosto na parede (`y = P`) e haste entrando no ambiente até `y = P - haste`. */
+/** Barra de encosto na parede (`y = P`) e haste entrando no ambiente até `y = P - haste`, dentro da placa. */
 function encostoParede(cx: string, larguraBarra: number, haste: number): Primitivo2D[] {
-  const meia = Math.round(larguraBarra / 2);
+  const meia = `min(${larguraBarra} / 2, L * 0.35)`;
+  const h = `min(${haste}, P * 0.35)`;
   return [
-    { tipo: 'linha', de: [`${cx} - ${meia}`, 'P'], ate: [`${cx} + ${meia}`, 'P'] },
-    { tipo: 'linha', de: [cx, 'P'], ate: [cx, `P - ${haste}`] },
+    { tipo: 'linha', de: [`(${cx}) - (${meia})`, 'P'], ate: [`(${cx}) + (${meia})`, 'P'] },
+    { tipo: 'linha', de: [cx, 'P'], ate: [cx, `P - (${h})`] },
   ];
 }
 
-/** Triângulo esquemático de tomada na ponta da haste, opcionalmente hachurado por dentro (uso específico). */
-function trianguloTomada(cx: string, yBase: number, largura: number, altura: number, hachurado: boolean): Primitivo2D[] {
-  const meia = Math.round(largura / 2);
-  const yPonta = yBase - altura;
+/** Triângulo esquemático dentro da placa: base em `yBase`, ponta em `yPonta`, largura limitada a `larguraMax`. */
+function trianguloTomada(
+  cx: string,
+  yBase: string,
+  larguraMax: number,
+  yPonta: string,
+  hachurado: boolean,
+): Primitivo2D[] {
+  const w = `min(${larguraMax}, L * 0.8)`;
+  const hw = `(${w}) / 2`;
   const pts: [string, string][] = [
-    [`${cx} - ${meia}`, `P - ${Math.abs(yBase)}`],
-    [`${cx} + ${meia}`, `P - ${Math.abs(yBase)}`],
-    [cx, `P - ${Math.abs(yPonta)}`],
+    [`(${cx}) - (${hw})`, yBase],
+    [`(${cx}) + (${hw})`, yBase],
+    [cx, yPonta],
   ];
   const out: Primitivo2D[] = [{ tipo: 'mascara', pontos: pts, borda: true }];
   if (hachurado) {
     for (let k = 1; k <= 6; k++) {
       const t = k / 7;
-      const dy = Math.round(Math.abs(yBase) + altura * t);
-      const hw = Math.round(meia * (1 - t));
-      if (hw < 4) continue;
-      out.push({ tipo: 'linha', de: [`${cx} - ${hw}`, `P - ${dy}`], ate: [`${cx} + ${hw}`, `P - ${dy}`] });
+      const y = `(${yBase}) + ((${yPonta}) - (${yBase})) * ${t}`;
+      const half = `(${w}) / 2 * ${1 - t}`;
+      out.push({ tipo: 'linha', de: [`(${cx}) - (${half})`, y], ate: [`(${cx}) + (${half})`, y] });
     }
   }
   return out;
@@ -62,54 +68,63 @@ function trianguloTomada(cx: string, yBase: number, largura: number, altura: num
 /** Símbolo esquemático de tomada simples (triângulo aberto) ou de uso específico (triângulo hachurado). */
 export function simboloTomadaEsquematico(modo: 'simples' | 'especifica' = 'simples'): Simbolo2D {
   const nome = modo === 'especifica' ? 'Tomada de uso específico (planta)' : 'Tomada (planta)';
+  const cx = 'L / 2';
+  const yBase = 'P - min(45, P * 0.35)';
+  const yPonta = 'P * 0.06';
   return simboloEletricoPlanta(nome, [
-    ...encostoParede('L / 2', 70, 45),
-    ...trianguloTomada('L / 2', -45, 140, 125, modo === 'especifica'),
+    ...encostoParede(cx, 70, 45),
+    ...trianguloTomada(cx, yBase, 140, yPonta, modo === 'especifica'),
   ]);
 }
 
 /** Símbolo esquemático de tomada dupla: dois triângulos adjacentes ligados ao ponto na parede. */
 export function simboloTomadaDuplaEsquematico(): Simbolo2D {
+  const cx = 'L / 2';
+  const off = 'min(58, L * 0.22)';
+  const yBase = 'P - min(40, P * 0.35)';
+  const yPonta = 'P * 0.06';
   return simboloEletricoPlanta('Tomada dupla (planta)', [
-    { tipo: 'linha', de: ['L / 2 - 110', 'P'], ate: ['L / 2 + 110', 'P'] },
-    { tipo: 'linha', de: ['L / 2 - 58', 'P'], ate: ['L / 2 - 58', 'P - 40'] },
-    { tipo: 'linha', de: ['L / 2 + 58', 'P'], ate: ['L / 2 + 58', 'P - 40'] },
-    ...trianguloTomada('(L / 2 - 58)', -40, 100, 115, false),
-    ...trianguloTomada('(L / 2 + 58)', -40, 100, 115, false),
+    { tipo: 'linha', de: [`(${cx}) - min(110, L * 0.35)`, 'P'], ate: [`(${cx}) + min(110, L * 0.35)`, 'P'] },
+    { tipo: 'linha', de: [`(${cx}) - (${off})`, 'P'], ate: [`(${cx}) - (${off})`, yBase] },
+    { tipo: 'linha', de: [`(${cx}) + (${off})`, 'P'], ate: [`(${cx}) + (${off})`, yBase] },
+    ...trianguloTomada(`(${cx}) - (${off})`, yBase, 100, yPonta, false),
+    ...trianguloTomada(`(${cx}) + (${off})`, yBase, 100, yPonta, false),
   ]);
 }
 
 /** Símbolo esquemático de interruptor simples ou paralelo (meio-círculo hachurado + duplo traço na alavanca). */
 export function simboloInterruptorEsquematico(modo: 'simples' | 'paralelo' = 'simples'): Simbolo2D {
-  const cy = 'P - 90';
-  const r = 52;
+  const cx = 'L / 2';
+  const cy = 'P / 2';
+  const r = 'min(52, L * 0.32, P * 0.35)';
+  const meia = 'min(66 / 2, L * 0.28)';
   const primitivos: Primitivo2D[] = [
-    ...encostoParede('L / 2', 66, 38),
-    mascaraCirculo('L / 2', cy, String(r), false),
-    { tipo: 'circulo', centro: ['L / 2', cy], raio: String(r) },
+    { tipo: 'linha', de: [`(${cx}) - (${meia})`, 'P'], ate: [`(${cx}) + (${meia})`, 'P'] },
+    { tipo: 'linha', de: [cx, 'P'], ate: [cx, `(${cy}) + (${r})`] },
+    mascaraCirculo(cx, cy, r, r, false),
+    { tipo: 'circulo', centro: [cx, cy], raio: r },
   ];
   if (modo === 'paralelo') {
-    for (const dx of [-42, -32, -22, -12, -4]) {
-      const chord = Math.round(Math.sqrt(Math.max(0, r * r - dx * dx)) * 0.94);
+    for (const f of [-0.6, -0.35, -0.1, 0.15]) {
+      const chord = Math.sqrt(Math.max(0, 1 - f * f)).toFixed(4);
       primitivos.push({
         tipo: 'linha',
-        de: [`L / 2 + (${dx})`, `${cy} - ${chord}`],
-        ate: [`L / 2 + (${dx})`, `${cy} + ${chord}`],
+        de: [`(${cx}) + (${r}) * ${f}`, `(${cy}) - (${r}) * ${chord}`],
+        ate: [`(${cx}) + (${r}) * ${f}`, `(${cy}) + (${r}) * ${chord}`],
       });
     }
   }
-  // Haste diagonal de acionamento saindo a 45 graus para a sala com palheta na extremidade
-  const bx = Math.round(r * Math.SQRT1_2);
-  const tip = 104;
+  const d = `min((${r}) * 1.4, L * 0.35, P * 0.35)`;
+  const e = `min(20, L * 0.12, P * 0.12)`;
   primitivos.push(
-    { tipo: 'linha', de: [`L / 2 + ${bx}`, `${cy} - ${bx}`], ate: [`L / 2 + ${tip}`, `${cy} - ${tip}`] },
-    { tipo: 'linha', de: [`L / 2 + ${tip - 14}`, `${cy} - ${tip + 14}`], ate: [`L / 2 + ${tip + 14}`, `${cy} - ${tip - 14}`] },
+    { tipo: 'linha', de: [`(${cx}) + (${r}) * 0.7071`, `(${cy}) - (${r}) * 0.7071`], ate: [`(${cx}) + (${d})`, `(${cy}) - (${d})`] },
+    { tipo: 'linha', de: [`(${cx}) + (${d})`, `(${cy}) - (${d}) + (${e})`], ate: [`(${cx}) + (${d})`, `(${cy}) - (${d}) - (${e})`] },
   );
   if (modo === 'paralelo') {
     primitivos.push({
       tipo: 'linha',
-      de: [`L / 2 + ${tip - 30}`, `${cy} - ${tip - 2}`],
-      ate: [`L / 2 + ${tip - 2}`, `${cy} - ${tip - 30}`],
+      de: [`(${cx}) + (${d}) - (${e})`, `(${cy}) - (${d})`],
+      ate: [`(${cx}) + (${d}) + (${e})`, `(${cy}) - (${d})`],
     });
   }
   return simboloEletricoPlanta(modo === 'paralelo' ? 'Interruptor paralelo (planta)' : 'Interruptor simples (planta)', primitivos);
@@ -117,58 +132,72 @@ export function simboloInterruptorEsquematico(modo: 'simples' | 'paralelo' = 'si
 
 /** Pontos esquemáticos de TV, dados, telefone e sensor de presença na parede (grafismo puro, sem texto pequeno). */
 export function simboloPontoComunicacaoEsquematico(tipo: 'tv' | 'dados' | 'telefone' | 'sensor'): Simbolo2D {
+  const cx = 'L / 2';
   if (tipo === 'tv') {
+    const w = 'min(132, L * 0.8)';
+    const x0 = `(${cx}) - (${w}) / 2`;
+    const x1 = `(${cx}) + (${w}) / 2`;
+    const yTop = 'P * 0.78';
+    const yBot = 'P * 0.06';
     return simboloEletricoPlanta('Ponto de TV (planta)', [
-      ...encostoParede('L / 2', 70, 35),
+      ...encostoParede(cx, 70, 35),
+      { tipo: 'mascara', pontos: [[x0, yTop], [x1, yTop], [x1, yBot], [x0, yBot]], borda: true },
       {
-        tipo: 'mascara',
-        pontos: [['L / 2 - 66', 'P - 35'], ['L / 2 + 66', 'P - 35'], ['L / 2 + 66', 'P - 135'], ['L / 2 - 66', 'P - 135']],
-        borda: true,
+        tipo: 'polilinha',
+        pontos: [
+          [`(${x0}) + (${w}) * 0.18`, `(${yTop}) - (P * 0.14)`],
+          [`(${x1}) - (${w}) * 0.18`, `(${yTop}) - (P * 0.14)`],
+          [`(${x1}) - (${w}) * 0.18`, `(${yBot}) + (P * 0.14)`],
+          [`(${x0}) + (${w}) * 0.18`, `(${yBot}) + (P * 0.14)`],
+        ],
+        fechada: true,
       },
-      { tipo: 'polilinha', pontos: [['L / 2 - 44', 'P - 52'], ['L / 2 + 44', 'P - 52'], ['L / 2 + 44', 'P - 118'], ['L / 2 - 44', 'P - 118']], fechada: true },
-      { tipo: 'linha', de: ['L / 2 - 32', 'P - 135'], ate: ['L / 2 - 58', 'P - 175'] },
-      { tipo: 'linha', de: ['L / 2 + 32', 'P - 135'], ate: ['L / 2 + 58', 'P - 175'] },
+      { tipo: 'linha', de: [`(${x0}) + (${w}) * 0.15`, yBot], ate: [`(${x0}) + (${w}) * 0.05`, '0'] },
+      { tipo: 'linha', de: [`(${x1}) - (${w}) * 0.15`, yBot], ate: [`(${x1}) - (${w}) * 0.05`, '0'] },
     ]);
   }
   if (tipo === 'dados') {
-    const meiaBase = 68;
-    const alt = 122;
-    const hatch: Primitivo2D[] = [];
-    for (let k = 1; k <= 4; k++) {
-      const dx = Math.round((k / 5) * meiaBase);
-      const yLim = Math.round(40 + alt * (1 - k / 5));
-      hatch.push({ tipo: 'linha', de: [`L / 2 + ${dx}`, 'P - 40'], ate: [`L / 2 + ${dx}`, `P - ${yLim}`] });
-    }
+    const yBase = 'P * 0.74';
+    const yPonta = 'P * 0.06';
     return simboloEletricoPlanta('Ponto de dados (planta)', [
-      ...encostoParede('L / 2', 70, 40),
-      ...trianguloTomada('L / 2', -40, meiaBase * 2, alt, false),
-      { tipo: 'linha', de: ['L / 2', 'P - 40'], ate: ['L / 2', `P - ${40 + alt}`] },
-      ...hatch,
+      ...encostoParede(cx, 70, 40),
+      ...trianguloTomada(cx, yBase, 136, yPonta, false),
+      { tipo: 'linha', de: [cx, yBase], ate: [cx, yPonta] },
     ]);
   }
   if (tipo === 'telefone') {
+    const w = 'min(140, L * 0.8)';
+    const r = 'min(14, L * 0.15, P * 0.15)';
     return simboloEletricoPlanta('Ponto de telefone (planta)', [
-      ...encostoParede('L / 2', 70, 40),
+      ...encostoParede(cx, 70, 40),
       {
         tipo: 'mascara',
-        pontos: [['L / 2', 'P - 40'], ['L / 2 + 70', 'P - 160'], ['L / 2 - 70', 'P - 160']],
+        pontos: [[cx, 'P * 0.76'], [`(${cx}) + (${w}) / 2`, 'P * 0.06'], [`(${cx}) - (${w}) / 2`, 'P * 0.06']],
         borda: true,
       },
-      { tipo: 'linha', de: ['L / 2 - 48', 'P - 122'], ate: ['L / 2 + 48', 'P - 122'] },
-      { tipo: 'circulo', centro: ['L / 2', 'P - 94'], raio: '14' },
+      { tipo: 'linha', de: [`(${cx}) - (${w}) * 0.3`, 'P * 0.32'], ate: [`(${cx}) + (${w}) * 0.3`, 'P * 0.32'] },
+      { tipo: 'circulo', centro: [cx, 'P * 0.52'], raio: r },
     ]);
   }
   // Sensor de presença de parede: semicírculo com núcleo central e dois arcos concêntricos de detecção
+  const w = 'min(116, L * 0.8)';
+  const rCirc = 'min(14, L * 0.12, P * 0.15)';
   return simboloEletricoPlanta('Sensor de presença (planta)', [
-    ...encostoParede('L / 2', 90, 0),
+    ...encostoParede(cx, 90, 0),
     {
       tipo: 'mascara',
-      pontos: [['L / 2 - 58', 'P'], ['L / 2 + 58', 'P'], ['L / 2 + 48', 'P - 46'], ['L / 2', 'P - 66'], ['L / 2 - 48', 'P - 46']],
+      pontos: [
+        [`(${cx}) - (${w}) / 2`, 'P'],
+        [`(${cx}) + (${w}) / 2`, 'P'],
+        [`(${cx}) + (${w}) * 0.35`, 'P * 0.25'],
+        [cx, 'P * 0.1'],
+        [`(${cx}) - (${w}) * 0.35`, 'P * 0.25'],
+      ],
       borda: true,
     },
-    { tipo: 'circulo', centro: ['L / 2', 'P - 26'], raio: '14' },
-    { tipo: 'arco', centro: ['L / 2', 'P'], raio: '95', deGraus: '205', ateGraus: '335', tracejado: true },
-    { tipo: 'arco', centro: ['L / 2', 'P'], raio: '132', deGraus: '210', ateGraus: '330', tracejado: true },
+    { tipo: 'circulo', centro: [cx, 'P * 0.65'], raio: rCirc },
+    { tipo: 'arco', centro: [cx, 'P'], raio: 'min(95, L * 0.4, P * 0.75)', deGraus: '205', ateGraus: '335', tracejado: true },
+    { tipo: 'arco', centro: [cx, 'P'], raio: 'min(132, L * 0.48, P * 0.9)', deGraus: '210', ateGraus: '330', tracejado: true },
   ]);
 }
 
@@ -206,13 +235,13 @@ export function simboloCaixaEsquematico(tipo: '4x2' | '4x4' | 'octogonal' | 'pas
     const pts: [string, string][] = [];
     for (let k = 0; k < 8; k++) {
       const a = Math.PI / 8 + (k * Math.PI) / 4;
-      pts.push([`L / 2 + (L * 0.46) * ${Math.cos(a).toFixed(4)}`, `P / 2 + (L * 0.46) * ${Math.sin(a).toFixed(4)}`]); // units-ok: expressão geométrica paramétrica
+      pts.push([`L / 2 + (min(L, P) * 0.46) * ${Math.cos(a).toFixed(4)}`, `P / 2 + (min(L, P) * 0.46) * ${Math.sin(a).toFixed(4)}`]); // units-ok: expressão geométrica paramétrica
     }
     return simboloEletricoPlanta('Caixa octogonal (planta)', [
       { tipo: 'mascara', pontos: pts, borda: true },
-      { tipo: 'circulo', centro: ['L / 2', 'P / 2'], raio: 'L * 0.28' },
-      { tipo: 'linha', de: ['L / 2 - L * 0.28', 'P / 2 - L * 0.28'], ate: ['L / 2 + L * 0.28', 'P / 2 + L * 0.28'] },
-      { tipo: 'linha', de: ['L / 2 - L * 0.28', 'P / 2 + L * 0.28'], ate: ['L / 2 + L * 0.28', 'P / 2 - L * 0.28'] },
+      { tipo: 'circulo', centro: ['L / 2', 'P / 2'], raio: 'min(L, P) * 0.28' },
+      { tipo: 'linha', de: ['L / 2 - min(L, P) * 0.28', 'P / 2 - min(L, P) * 0.28'], ate: ['L / 2 + min(L, P) * 0.28', 'P / 2 + min(L, P) * 0.28'] },
+      { tipo: 'linha', de: ['L / 2 - min(L, P) * 0.28', 'P / 2 + min(L, P) * 0.28'], ate: ['L / 2 + min(L, P) * 0.28', 'P / 2 - min(L, P) * 0.28'] },
     ]);
   }
   return simboloEletricoPlanta('Caixa de passagem (planta)', [
@@ -231,7 +260,7 @@ export function simboloLuminariaTetoEsquematico(): Simbolo2D {
   const r = 'min(L, P) * 0.28';
   const d = 'min(L, P) * 0.20';
   const primitivos: Primitivo2D[] = [
-    mascaraCirculo(cx, cy, r, false),
+    mascaraCirculo(cx, cy, r, r, false),
     { tipo: 'circulo', centro: [cx, cy], raio: r },
     { tipo: 'linha', de: [`${cx} - ${d}`, `${cy} - ${d}`], ate: [`${cx} + ${d}`, `${cy} + ${d}`] },
     { tipo: 'linha', de: [`${cx} - ${d}`, `${cy} + ${d}`], ate: [`${cx} + ${d}`, `${cy} - ${d}`] },

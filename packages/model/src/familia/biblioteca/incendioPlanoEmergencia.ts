@@ -45,7 +45,7 @@ export const INC_VOCE_AQUI: Familia = {
   ligacoes: [],
   ifc: { classe: 'IFCBUILDINGELEMENTPROXY' },
   simbolos: [
-    simboloCircularComMascara('L / 2', 'P / 2', 'min(L, 300) / 2', 'min(L, 300) / 2', [{ tipo: 'texto', posicao: ['L / 2', 'P / 2'], texto: '"VA"', altura: 'min(L, 300) * 0.4' }]),
+    simboloCircularComMascara('L / 2', 'P / 2', 'L / 2', 'P / 2', [{ tipo: 'texto', posicao: ['L / 2', 'P / 2'], texto: '"VA"', altura: 'min(L, P) * 0.4' }]),
   ],
 };
 
@@ -78,8 +78,8 @@ export const INC_PONTO_ENCONTRO: Familia = {
   ifc: { classe: 'IFCBUILDINGELEMENTPROXY' },
   simbolos: [
     simboloComMascara(
-      [['0', '0'], ['L', '0'], ['L / 2', 'L * 0.87']],
-      [{ tipo: 'texto', posicao: ['L / 2', 'L * 0.3'], texto: '"PE"', altura: 'L * 0.28' }],
+      [['0', 'yPlaca'], ['L', 'yPlaca'], ['L', 'yPlaca + P'], ['0', 'yPlaca + P']],
+      [{ tipo: 'texto', posicao: ['L / 2', 'yPlaca + P / 2'], texto: '"PE"', altura: 'min(L, P) * 0.4' }],
     ),
   ],
 };
