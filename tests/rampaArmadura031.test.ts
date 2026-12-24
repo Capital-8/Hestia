@@ -26,8 +26,10 @@ import {
 } from '@hestia/model';
 import { rampBody, resolveRamps } from '../packages/engine/src/index.ts';
 import { detalharEscada } from '../packages/render/src/detalhamento/escada.ts';
+import { scheduleTableContent } from '../packages/render/src/sheet/scheduleTables.ts';
 import { coletarArmadurasDoProjeto } from '../packages/render/src/model3d/armaduraOverlay.ts';
 import { clickAt, makeEnv, tool } from '../packages/tools/src/testEnv.ts';
+import { CASOS } from './escada/basicos.ts';
 import { concretoDe, conferirCobrimento, distancia, TOL } from './escada/cobrimento.ts';
 import { salvarEReabrir } from './escada/projetos.ts';
 import { PALETAS, larguraTextoMm } from '../packages/render/src/detalhamento/estilo.ts';
@@ -145,6 +147,14 @@ describe('rampa reta no detalhamento estrutural', () => {
       }
     }
     expect(achados.join('\n')).toBe('');
+  });
+
+  it('o quadro de aço de uma folha só de rampas (ou só de escadas) diz de quem é a soma', () => {
+    for (const [criar, grupo] of [[CASOS_RAMPA[1]![1], 'Rampas'], [CASOS[1]![1], 'Escadas']] as const) {
+      const o = criar();
+      const titulo = scheduleTableContent(o.store.project, { kind: 'scheduleTable', table: 'resumoAco', elementoIds: [o.stairId] }, 'pt').title;
+      expect(titulo).toBe(`Resumo de aço - ${grupo}, Térreo (1 peça)`);
+    }
   });
 
   it('armadura superior desligada por padrão; ligar e desligar volta ao que era, e sem o campo nada é gravado', () => {
