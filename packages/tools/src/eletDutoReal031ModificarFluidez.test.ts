@@ -55,6 +55,11 @@ const ALVOS: ReadonlyArray<readonly [string, string, string]> = [
   ['eletroduto corrugado amarelo', 'fam_eletroduto_corrugado_amarelo_real', 'dn20'],
   ['conector de caixa', 'fam_eletroduto_conector_caixa', 'dn20'],
   ['eletrocalha perfurada', 'fam_eletrocalha_perfurada_reta', 'c100x50'],
+  ['eletrocalha curva 90 perfilada', 'fam_eletrocalha_perfurada_curva', 'c100x50'],
+  ['eletrocalha curva 45 perfilada', 'fam_eletrocalha_perfurada_curva45', 'c100x50'],
+  ['eletrocalha tê perfilada', 'fam_eletrocalha_perfurada_te', 'c100x50'],
+  ['eletrocalha cruzamento perfurada', 'fam_eletrocalha_perfurada_cruzamento', 'c100x50'],
+  ['leito de cabos curva 90', 'fam_leito_cabos_curva', 'c100x50'],
 ];
 
 type Ctx = ReturnType<typeof makeEnv>;

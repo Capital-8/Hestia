@@ -11,6 +11,7 @@ import {
   numeroParam,
   retangulo,
   simboloCaixa,
+  simboloCalhaCruz,
   simboloCalhaCurva,
   simboloCalhaTe,
   simboloPlanta,
@@ -102,7 +103,7 @@ export const FAMILIA_ELETROCALHA_RETA_REAL: Familia = familiaReal({
   ifc: IFC_RETA,
   tipos: tiposCalha(() => ({ L: 2000, e: 1.5 })),
   tipoPadrao: 'c100x50',
-  simbolos: [simboloCaixa('-P / 2', '-A / 2', 'P / 2', 'A / 2')],
+  simbolos: [simboloCaixa('0', '-P / 2', 'L', 'P / 2')],
 });
 
 /** Curva 90° de eletrocalha perfilada: revolução do perfil U (com aba) sobre arco de raio Rc = 2 P. */
@@ -165,7 +166,7 @@ export const FAMILIA_ELETROCALHA_CRUZAMENTO_REAL: Familia = familiaReal({
   ifc: IFC_CRUZ,
   tipos: tiposCalha((d) => ({ L: 4 * d.P, e: 1.5 })),
   tipoPadrao: 'c100x50',
-  simbolos: [simboloCaixa('0 - P', '-P', 'P', 'P')],
+  simbolos: [simboloCalhaCruz()],
 });
 
 /** Tampa de eletrocalha perfilada: chapa plana com abas rebaixadas e duas pontas de ligação. */
@@ -272,7 +273,7 @@ export const FAMILIA_LEITO_CABOS_RETA: Familia = familiaReal({
   ifc: IFC_RETA,
   tipos: tiposCalha(() => ({ L: 2000, e: 1.5 })),
   tipoPadrao: 'c100x50',
-  simbolos: [simboloCaixa('-P / 2', '-A / 2', 'P / 2', 'A / 2')],
+  simbolos: [simboloCaixa('0', '-P / 2', 'L', 'P / 2')],
 });
 
 /** Leito de cabos em curva de 90°: dois trilhos em C por revolução e travessas radiais regulares. */
