@@ -63,8 +63,9 @@ describe('folhas estruturais: recorte de desenhos desdobrados em projeto salvo',
         expect(Math.hypot(aa.x - bb.x, aa.y - bb.y), `${s.number} ${a.id} âncora`).toBeLessThan(1e-6);
       }
     }
-    // Exemplos citados: N5 grande da V1 (E-208) e N2 da escada (E-228) ficam inteiros.
-    for (const [folha, desenho] of [['E-208', 'V-B01:forma-N5'], ['E-228', 'ESC-01:forma-N2']] as const) {
+    // Exemplo citado: N5 grande da V1 (E-208) cresce e fica inteiro. A N2 da escada (E-228) do modelo antigo já não
+    // tem forma própria no detalhamento atual da escada (a janela mostra o aviso e não precisa crescer).
+    for (const [folha, desenho] of [['E-208', 'V-B01:forma-N5']] as const) {
       const s = antigo.sheets!.find((x) => x.number === folha)!;
       const vp = s.viewports.find((v) => v.view.kind === 'armaduraDetail' && `${v.view.elementId}:${v.view.desenho}` === desenho)!;
       const nv = r.project.sheets!.find((x) => x.id === s.id)!.viewports.find((v) => v.id === vp.id)!;
