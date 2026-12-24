@@ -2,6 +2,7 @@
 import type { Vec2 } from '@hestia/geom';
 import type { ArmaduraDef } from './armadura.ts';
 import { beamElevationSpan, findBeamType } from './beam.ts';
+import { cosSenDirecao, grausDirecaoLaje } from './direcaoLaje.ts';
 import { barraSoSobreViga, lajeComVaosEfetivos, vigasDeApoioDaLaje } from './lajeSobreViga.ts';
 import { levelElevation } from './queries.ts';
 import { slabRiseAt, slabsOnLevel } from './slab.ts';
@@ -479,6 +480,15 @@ function extensaoNoPainel(
   const pt = { x: origem.x + dir.x * cand, y: origem.y + dir.y * cand };
   if (pontoNaLajeComMargem(slab, pt, margem)) return cand;
   if (viga && cand <= viga.largura / 2 - margem + 1e-9) return cand;
+  // Estação a menos de um cobrimento ao lado de um vão: a ponta recua como a das barras que dão no vão.
+  let recuada = cand;
+  for (const lado of [margem, -margem]) {
+    const q = { x: origem.x - dir.y * lado, y: origem.y + dir.x * lado };
+    if (!pontoNaLaje(slab, { x: q.x + dir.x * 1e-3, y: q.y + dir.y * 1e-3 })) continue;
+    const borda = sairDaLaje(slab, q, dir);
+    if (borda !== null && borda - margem > 1e-6) recuada = Math.min(recuada, borda - margem);
+  }
+  if (recuada < cand && pontoNaLajeComMargem(slab, { x: origem.x + dir.x * recuada, y: origem.y + dir.y * recuada }, margem)) return recuada;
   return 0;
 }
 
@@ -509,9 +519,10 @@ function extensaoVizinho(
   const efetiva = lajeComVaosEfetivos(project, slab);
   if (efetiva !== slab) return extensaoVizinho(project, efetiva, origem, dir, desejado, margem, viga);
   const direto = extensaoNoPainel(slab, origem, dir, desejado, margem, viga);
-  if (!(desejado > 1e-6) || !pontoNaBordaDoAnel(slab, origem)) return direto;
-  const ahead = { x: origem.x + dir.x * 0.01, y: origem.y + dir.y * 0.01 };
-  if (!pontoNaBordaDoAnel(slab, ahead)) return direto;
+  // A estação pode cair a menos de um cobrimento da divisa (emenda de dois painéis sobre a viga do outro lado).
+  if (!(desejado > 1e-6) || !pontoNaBordaDoAnel(slab, origem, margem)) return direto;
+  const ahead = { x: origem.x + dir.x * 3 * margem, y: origem.y + dir.y * 3 * margem };
+  if (!pontoNaBordaDoAnel(slab, ahead, margem)) return direto;
   // Divisão entre dois painéis: precisa de concreto dos dois lados da linha (não é a borda externa de um só painel).
   const perp = { x: -dir.y, y: dir.x };
   const delta = margem + 1e-3;
@@ -711,6 +722,35 @@ function menorChave(a: [number, number, string], b: [number, number, string]): b
   return a[2] < b[2];
 }
 
+/** Barra reta na laje a partir da borda `p` (cobrimento e raio para dentro), com uma perna descendo para a viga. */
+function barraAteAFace(
+  project: Project,
+  slab: Slab,
+  p: Vec2,
+  geo: GeometriaApoioLaje,
+  item: ArmaduraApoioLaje,
+  viga: DadosViga | null,
+  cover: number,
+  rad: number,
+  espessura: number,
+): P3[] | null {
+  if (item.esquerdaM <= 1e-6) return null;
+  const margem = cover + rad;
+  const bend = { x: p.x + geo.nInt.x * margem, y: p.y + geo.nInt.y * margem };
+  const comprimento = Math.min(item.esquerdaM, limiteNoConcreto(slab, bend, geo.nInt, margem));
+  if (!(comprimento > 1e-6)) return null;
+  const fim = { x: bend.x + geo.nInt.x * comprimento, y: bend.y + geo.nInt.y * comprimento };
+  const zBend = copiaSlabTopo(project, slab, bend) - cover - rad;
+  const pontos: P3[] = [
+    [fim.x, fim.y, copiaSlabTopo(project, slab, fim) - cover - rad],
+    [bend.x, bend.y, zBend],
+  ];
+  const fundo = copiaSlabTopo(project, slab, bend) - espessura + cover + rad;
+  const perna = pernaLimitada(item.pernaM, zBend, viga, cover, rad, fundo);
+  if (perna > 1e-6) coalescePush(pontos, [bend.x, bend.y, zBend - perna]);
+  return pontos;
+}
+
 /**
  * Gera as barras adicionais da laje (armadura sobre vigas e balanço) já em coordenadas de mundo.
  * Nunca lança; devolve as barras e os avisos (mudança de nível/rebaixo, etc.).
@@ -794,24 +834,10 @@ function barrasDeApoioBrutas(
       const rebaixo = viz ? Math.abs(topoDaLajeEm(project, viz.slab, p) - topoDono) > 0.005 : false;
 
       if (apoio.tipo === 'face') {
-        if (item.esquerdaM <= 1e-6) continue;
         // Estação dentro da largura de uma viga paralela à barra não gera barra de laje.
-        if (estacaoEmVigaParalela(project, slab, p, geo.nInt)) continue;
-        const bend = { x: p.x + geo.nInt.x * margem, y: p.y + geo.nInt.y * margem };
-        const disponivel = limiteNoConcreto(slab, bend, geo.nInt, margem);
-        const comprimento = Math.min(item.esquerdaM, disponivel);
-        if (!(comprimento > 1e-6)) continue;
-        const fim = { x: bend.x + geo.nInt.x * comprimento, y: bend.y + geo.nInt.y * comprimento };
-        const zFim = copiaSlabTopo(project, slab, fim) - cover - rad;
-        const zBend = copiaSlabTopo(project, slab, bend) - cover - rad;
-        const pontos: P3[] = [
-          [fim.x, fim.y, zFim],
-          [bend.x, bend.y, zBend],
-        ];
-        const fundo = copiaSlabTopo(project, slab, bend) - espessura + cover + rad;
-        const perna = pernaLimitada(item.pernaM, zBend, viga, cover, rad, fundo);
-        if (perna > 1e-6) coalescePush(pontos, [bend.x, bend.y, zBend - perna]);
-        barras.push({ regra, face: 'superior', pontos });
+        if (item.esquerdaM <= 1e-6 || estacaoEmVigaParalela(project, slab, p, geo.nInt)) continue;
+        const barra = barraAteAFace(project, slab, p, geo, item, viga, cover, rad, espessura);
+        if (barra) barras.push({ regra, face: 'superior', pontos: barra });
         continue;
       }
 
@@ -914,6 +940,13 @@ function barrasDeApoioBrutas(
         continue;
       }
 
+      // Sem painel do outro lado e com a viga abaixo do topo da laje: a barra não desce em degraus atrás dela; segue reta
+      // até a borda do concreto da laje e dobra uma vez só para dentro da viga, como na borda apoiada pela face.
+      if (viga && viga.z1 - cover - rad < zDono - 1e-6) {
+        const barra = barraAteAFace(project, slab, p, geo, item, viga, cover, rad, espessura);
+        if (barra) barras.push({ regra, face: 'superior', pontos: barra });
+        continue;
+      }
       // Sem painel do outro lado: a barra do painel entra na viga e dobra junto à face oposta, como na viga externa.
       if (item.esquerdaM > 1e-6) {
         const comprimento = Math.min(item.esquerdaM, limiteNoConcreto(slab, p, geo.nInt, margem));
@@ -1081,7 +1114,9 @@ function barrasDeApoioBrutas(
       // Distribuição: barras paralelas à viga de apoio, entre a borda de apoio e a ponta livre.
       const radDist = b.distBitolaMm / 2000;
       const marginDist = cover + radDist;
-      if (maxDepth > 2 * marginDist && b.distEspacamentoCm > 0) {
+      // Distribuição padrão que a malha superior do tipo já cobre (mesma direção, aço por metro igual ou maior) não se repete.
+      const coberta = !slab.armaduraBalanco && malhaSuperiorCobre(project, slab, geo.u, b.distBitolaMm, b.distEspacamentoCm);
+      if (!coberta && maxDepth > 2 * marginDist && b.distEspacamentoCm > 0) {
         const regraDist = regraMalha(b.distBitolaMm, b.distEspacamentoCm, coverMm, `laje:balanco-dist:${apoio.vigaId ?? bordaBalanco}`);
         const dEst = faixasDeDistribuicaoLaje(project, slab, geo.a, geo.nInt, maxDepth, geo.u, marginDist)
           .flatMap(([lo, hi]) => estacoesPorEspacamento(lo, hi, b.distEspacamentoCm / 100));
@@ -1110,6 +1145,14 @@ function barrasDeApoioBrutas(
   }
 
   return barras;
+}
+
+function malhaSuperiorCobre(project: Project, slab: Slab, dirBarra: Vec2, bitolaMm: number, espacamentoCm: number): boolean {
+  const { cos, sen } = cosSenDirecao(grausDirecaoLaje(project, slab));
+  const direcao = Math.abs(dirBarra.x * cos + dirBarra.y * sen) >= Math.abs(dirBarra.y * cos - dirBarra.x * sen) ? 'x' : 'y';
+  return (project.slabTypes[slab.typeId]?.armadura ?? []).some((r) => r.papel === 'malha' && (r.face === 'superior' || r.face === 'ambas' || r.face === 'faces' || r.face === 'B')
+    && (r.direcao === 'y' || r.direcao === 'vertical' ? 'y' : 'x') === direcao
+    && r.bitolaMm ** 2 / (r.espacamentoCm ?? 20) >= bitolaMm ** 2 / espacamentoCm - 1e-9);
 }
 
 /** Barras de apoio e de balanço da laje, sem as que só teriam a tira em cima da viga onde ficar. */

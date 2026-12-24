@@ -28,12 +28,13 @@ import {
 } from '@hestia/geom';
 import { negativasComoRegras } from './vigaApoios.ts';
 import { dependenciasArmaduraApoioLaje, faixasDeDistribuicaoLaje, gerarBarrasDeApoioLaje, lajeTemArmaduraApoio } from './lajeArmaduraApoio.ts';
-import { barraSoSobreViga, vaosComBeirada, vigasDeApoioDaLaje } from './lajeSobreViga.ts';
+import { barraSoSobreViga, vaosComBeirada, vigasDeApoioDaLaje, LAJE_UTIL_MINIMA_M } from './lajeSobreViga.ts';
 import { faixaEstrutural } from './wallType.ts';
+import { BarrasLadoALado } from './lajeBarrasLadoALado.ts';
 import { comprimentoTranspasseM, pilarAcima } from './pilarContinuidade.ts';
 import { COMPRIMENTO_BARRA_PADRAO_MM, EMENDA_PADRAO_DIAMETROS, partirNoComprimentoMaximo, type ZonasDeEmenda } from './emendaBarras.ts';
 import { dependenciaDasEmendas, zonasDeEmendaDaViga } from './vigaEmendas.ts';
-import { beamArc, beamElevationSpan, beamJustifyOffsets, beamLength, beamPolygon, findBeamType, type Beam, type BeamType } from './beam.ts';
+import { beamArc, beamElevationSpan, beamJustifyOffsets, beamLength, type Beam, type BeamType } from './beam.ts';
 import { columnElevationSpan, type Column, type ColumnType } from './column.ts';
 import {
   findPileType,
@@ -4124,6 +4125,8 @@ function generateSurface(
     if (!sink.avisos.includes(texto)) sink.avisos.push(texto);
   };
 
+  const ladoALado = new BarrasLadoALado({ x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 });
+
   for (let ri = 0; ri < regras.length; ri++) {
     const regra = regras[ri]!;
     if (regra.papel === 'malha') {
@@ -4168,6 +4171,8 @@ function generateSurface(
           for (const [a0, b0] of segments) {
             const pA: Vec2 = dirX ? { x: a0, y: station } : { x: station, y: a0 };
             const pB: Vec2 = dirX ? { x: b0, y: station } : { x: station, y: b0 };
+            // Quina aguda da laje: trecho menor que o útil não é barra (não se corta nem se monta).
+            if (el.kind === 'slab' && b0 - a0 < LAJE_UTIL_MINIMA_M) continue;
             if (el.kind === 'slab' && barraSoSobreViga(el, vigas, mundo(pA), mundo(pB))) continue;
             const zA = face === 'inferior' ? topZAt(pA) - thickness + info.centerDepth : topZAt(pA) - info.centerDepth;
             const zB = face === 'inferior' ? topZAt(pB) - thickness + info.centerDepth : topZAt(pB) - info.centerDepth;
@@ -4188,6 +4193,7 @@ function generateSurface(
                 : topo - thickness + cover + rad;
             };
             const res = barraMalhaHorizontalComGanchos(pA, pB, zA, zB, face, regra, limitesZ, avisarMalha, el.id, alvoOpostoZ);
+            if (face === 'superior') ladoALado.registrar(res.pontos, rad);
             if (!pushBar(sink, regra, regra.papel, face, noMundo(res.pontos), { camada: info.camada, ganchos: res.ganchos })) return;
           }
         }
@@ -4219,7 +4225,9 @@ function generateSurface(
   }
   if (el.kind === 'slab') {
     for (const extra of gerarBarrasDeApoioLaje(project, el, sink.avisos)) {
-      if (!pushBar(sink, extra.regra, 'malha', extra.face, extra.pontos, extra.camada !== undefined ? { camada: extra.camada } : {})) return;
+      const noQuadro = extra.pontos.map(([x, y, z]): P3 => { const q = local({ x, y }); return [q.x, q.y, z]; });
+      const pontos = extra.face === 'superior' ? noMundo(ladoALado.acomodar(noQuadro, extra.regra.bitolaMm / 2000)) : extra.pontos;
+      if (!pushBar(sink, extra.regra, 'malha', extra.face, pontos, extra.camada !== undefined ? { camada: extra.camada } : {})) return;
     }
   }
 }

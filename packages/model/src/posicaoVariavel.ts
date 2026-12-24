@@ -31,10 +31,10 @@ export function direcaoDaBarra(barra: ArmaduraBarra): number {
   for (let i = 0; i + 1 < barra.pontos.length; i++) {
     const a = barra.pontos[i]!;
     const b = barra.pontos[i + 1]!;
-    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (len > maior) {
       maior = len;
-      graus = Math.round((Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI);
+      graus = Math.round((Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI);
     }
   }
   return ((graus % 180) + 180) % 180;
