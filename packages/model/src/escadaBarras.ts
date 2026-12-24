@@ -1,0 +1,154 @@
+/**
+ * Forma das barras longitudinais da escada em cada ponta do lance. Coordenadas do encontro: `u` é a distância para fora a
+ * partir da ponta e `z` a cota. No canto saliente a barra faz uma dobra só; no canto reentrante (decidido pela geometria e
+ * pela face) são duas barras que se cruzam e seguem retas até a face oposta. Sem cálculo nem verificação.
+ */
+import type { Encontro, NaLinha, VigaNaLinha } from './escadaEncontros.ts';
+import { linhaDosDegraus, type LanceEscada } from './escadaGeometria.ts';
+
+export interface PontoUZ {
+  u: number;
+  z: number;
+}
+
+export interface DadosBarra {
+  face: 'inferior' | 'superior';
+  /** Cobrimento até o eixo da barra. */
+  cov: number;
+  /** Comprimento de ancoragem e do gancho (m). */
+  ancoragem: number;
+  gancho: number;
+}
+
+export interface Ponta {
+  /** Continuação da barra do lance, do canto para fora (o primeiro ponto está sobre a linha do lance). */
+  cauda: PontoUZ[];
+  /** Segunda barra do canto reentrante: a da laje/patamar, que entra no lance. */
+  extra: PontoUZ[] | null;
+}
+
+/** Recuo (m) entre os ganchos de duas barras no mesmo apoio. */
+const FOLGA_M = 0.03;
+
+/** Linhas do lance junto de uma ponta, na face pedida e na oposta. */
+export function linhasDaPonta(l: LanceEscada, e: Encontro, d: DadosBarra) {
+  const m = e.lado === 'ini' ? -l.tan : l.tan;
+  const z0 = linhaDosDegraus(l, e.lado === 'ini' ? 0 : l.L);
+  const inf = d.face === 'inferior';
+  const vert = d.cov / l.cos;
+  const baixo = z0 - l.tv + vert;
+  const cima = z0 - vert;
+  return {
+    m,
+    propria: (u: number): number => (inf ? baixo : cima) + m * u,
+    oposta: (u: number): number => (inf ? cima : baixo) + m * u,
+    uPropria: (z: number): number => (z - (inf ? baixo : cima)) / m,
+    uOposta: (z: number): number => (z - (inf ? cima : baixo)) / m,
+    zPropria: inf ? e.zFundo + d.cov : e.zTopo - d.cov,
+    zOposta: inf ? e.zTopo - d.cov : e.zFundo + d.cov,
+    /** Sentido vertical que aponta da face da barra para dentro do concreto. */
+    dentro: inf ? 1 : -1,
+    reentrante: inf ? m > 0 : m < 0,
+  };
+}
+
+/** Acrescenta o gancho vertical ao último ponto, limitado ao concreto disponível naquele sentido. */
+function comGancho(pts: PontoUZ[], sentido: number, comp: number, e: Encontro, v: VigaNaLinha | null, cov: number): PontoUZ[] {
+  const fim = pts[pts.length - 1]!;
+  const naViga = !!v && fim.u >= v.u0 && fim.u <= v.u1;
+  const limite = sentido > 0 ? e.zTopo - cov : (naViga ? Math.min(v.z0, e.zFundo) : e.zFundo) + cov;
+  const livre = Math.min(comp, sentido * (limite - fim.z));
+  return livre > 0.015 ? [...pts, { u: fim.u, z: fim.z + sentido * livre }] : pts;
+}
+
+/** Ponta horizontal da laje/patamar: onde a barra acaba, partindo do canto em `u`. */
+function fimNaPlaca(e: Encontro, n: NaLinha, u: number, d: DadosBarra): { u: number; gancho: boolean; viga: VigaNaLinha | null } {
+  if (e.tipo === 'patamar') {
+    const viga = n.longe;
+    return { u: Math.max(n.alcance, viga?.u1 ?? 0) - d.cov, gancho: true, viga };
+  }
+  if (e.tipo === 'viga') return { u: n.longe!.u1 - d.cov, gancho: true, viga: n.longe };
+  const viga = n.perto && n.perto.u0 <= u + d.ancoragem ? n.perto : null;
+  if (viga) return { u: viga.u1 - d.cov, gancho: true, viga };
+  const alvo = u + d.ancoragem;
+  const max = n.alcance - d.cov;
+  return { u: Math.min(alvo, max), gancho: alvo > max, viga: null };
+}
+
+export function pontaDaBarra(l: LanceEscada, e: Encontro, n: NaLinha, d: DadosBarra): Ponta {
+  const lin = linhasDaPonta(l, e, d);
+  if (e.tipo === 'nada') {
+    const base = e.lado === 'ini' && Number.isFinite(e.zFundo);
+    const u = base ? Math.min(-d.cov, lin.uPropria(e.zFundo + d.cov)) : -d.cov;
+    return { cauda: [{ u, z: lin.propria(u) }], extra: null };
+  }
+  if (!lin.reentrante) {
+    const u = lin.uPropria(lin.zPropria);
+    const cont = e.continuo;
+    if (cont) return { cauda: caudaContinua(e, d, u), extra: null };
+    const fim = fimNaPlaca(e, n, Math.max(0, u), d);
+    const vf = fim.viga;
+    // Viga logo no canto do piso/laje: a barra segue inclinada para dentro dela e desce, sem um trecho curto deitado.
+    if (vf && e.tipo === 'laje' && fim.u - u < 0.15 && u >= vf.u0 && lin.propria(fim.u) > Math.min(vf.z0, e.zFundo) + d.cov + 0.015) {
+      const pts = [{ u: fim.u, z: lin.propria(fim.u) }];
+      return { cauda: comGancho(pts, -lin.dentro, Math.max(d.gancho, d.ancoragem), e, vf, d.cov), extra: null };
+    }
+    if (u < fim.u - 1e-6) {
+      const pts = [{ u, z: lin.zPropria }, { u: fim.u, z: lin.zPropria }];
+      return { cauda: fim.gancho ? comGancho(pts, lin.dentro, d.gancho, e, fim.viga, d.cov) : pts, extra: null };
+    }
+    // O concreto acaba antes da dobra: a barra termina inclinada, com o gancho no apoio.
+    const uF = fim.u;
+    const pts = [{ u: uF, z: lin.propria(uF) }];
+    return { cauda: comGancho(pts, -lin.dentro, d.gancho, e, fim.viga, d.cov), extra: null };
+  }
+  // Canto reentrante. Barra do lance: segue reta até a face oposta da laje/patamar e ancora.
+  const apoioA = n.perto;
+  const longeA = e.tipo === 'viga' ? apoioA!.u1 : Math.max(n.alcance, n.longe?.u1 ?? 0);
+  const uB = lin.uPropria(lin.zOposta);
+  const limiteA = apoioA && apoioA.u1 - d.cov < uB ? apoioA.u1 - d.cov : longeA - d.cov;
+  let cauda: PontoUZ[];
+  if (uB < limiteA - 1e-6) {
+    const u = Math.min(limiteA, uB + d.ancoragem);
+    const pts = [{ u: uB, z: lin.zOposta }, { u, z: lin.zOposta }];
+    const naViga = !!n.longe && u >= n.longe.u0;
+    cauda = u < uB + d.ancoragem - 1e-6 || naViga ? comGancho(pts, -lin.dentro, d.gancho, e, n.longe, d.cov) : pts;
+  } else {
+    const pts = [{ u: limiteA, z: lin.propria(limiteA) }];
+    cauda = comGancho(pts, lin.dentro, Math.max(d.gancho, d.ancoragem), e, apoioA, d.cov);
+  }
+  // Escada reta com patamar: a barra da laje do patamar é a própria barra do lance do outro lado.
+  if (e.tipo === 'viga' || e.continuo) return { cauda, extra: null };
+  const uC = lin.uOposta(lin.zPropria);
+  const fim = fimNaPlaca(e, n, Math.max(0, uC), d);
+  const uQuina = Math.min(uC, fim.u);
+  const uDentro = uQuina - d.ancoragem * l.cos;
+  const reta = [{ u: fim.u, z: lin.zPropria }, { u: uQuina, z: lin.zPropria }];
+  const desce = !!fim.viga && e.tipo === 'laje' && fim.u - uQuina < 0.15;
+  const comFim = fim.gancho ? comGancho(reta.slice(0, 1), desce ? -lin.dentro : lin.dentro, d.gancho, e, fim.viga, d.cov).slice(1).reverse() : [];
+  const dentro = { u: uDentro, z: lin.oposta(uDentro) };
+  // O apoio acaba antes de a barra chegar ao fundo da laje: ela entra inclinada na viga e termina com o gancho.
+  if (uC > fim.u - FOLGA_M) {
+    // Recuada do fundo do apoio, para não coincidir com o gancho da barra do lance.
+    const u = fim.u - FOLGA_M;
+    const entrada = [{ u, z: lin.oposta(u) }];
+    const gancho = comGancho(entrada, -lin.dentro, d.gancho, e, fim.viga, d.cov).slice(1);
+    return { cauda, extra: [...gancho, ...entrada, dentro] };
+  }
+  const extra = [...comFim, ...reta, dentro];
+  return { cauda, extra };
+}
+
+/** Escada reta com patamar: a barra do canto saliente atravessa o patamar e entra no lance do outro lado. */
+function caudaContinua(e: Encontro, d: DadosBarra, u: number): PontoUZ[] {
+  const { lance, vao } = e.continuo!;
+  const outro: Encontro = { ...e, lado: e.lado === 'ini' ? 'fim' : 'ini', continuo: null };
+  const lin = linhasDaPonta(lance, outro, d);
+  const uC = Math.min(lin.uOposta(lin.zPropria), vao - u);
+  const uDentro = uC - d.ancoragem * lance.cos;
+  return [
+    { u, z: lin.zPropria },
+    { u: vao - uC, z: lin.zPropria },
+    { u: vao - uDentro, z: lin.oposta(uDentro) },
+  ];
+}

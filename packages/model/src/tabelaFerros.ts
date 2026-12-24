@@ -36,6 +36,8 @@ import { findPileType, footingShapeDims, pileElevationSpan, type FootingType, ty
 import { footingProperties } from './structuralProps.ts';
 import { floorArea } from './floor.ts';
 import { slabArea } from './slab.ts';
+import { vizinhosDaEscada } from './escadaEncontros.ts';
+import { volumeConcretoEscada } from './escadaGeometria.ts';
 import { stairBaseZ, stairTopZ, wallHeight, wallLength } from './queries.ts';
 import { wallThicknessOf } from './wallType.ts';
 import { armaduraEfetiva, comprimentoPolilinha3D, gerarArmaduraEstrutural, pesoAcoKgPorMetro, type ArmaduraBarra, type ArmaduraTipo } from './armadura.ts';
@@ -759,39 +761,24 @@ function geometriaDoElemento(project: Project, element: EstruturalOuEscada, tipo
   }
   if (isStair(element)) {
     const t = tipo as StairType;
-    const thLance = t.structuralDepth > 0 ? t.structuralDepth : t.treadThickness > 0 ? t.treadThickness : 0.15;
-    const thPatamar = t.landingThickness > 0 ? t.landingThickness : thLance;
-    const totalRisers = Math.max(1, element.components.reduce((n, c) => n + (c.kind === 'run' ? c.risers.length : 0), 0));
-    const alturaTotal = Math.max(0, stairTopZ(project, element) - stairBaseZ(project, element));
-    let volume = 0;
     let areaPlanta = 0;
     for (const c of element.components) {
       if (c.kind === 'run') {
         if (c.boundaryLeft.length === 0 || c.boundaryRight.length === 0) continue;
-        // Comprimento real inclinado do lance (soma dos trechos do limite esquerdo) e largura entre as bordas.
         let horizontal = 0;
         for (const q of c.boundaryLeft) horizontal += Math.hypot(q.b.x - q.a.x, q.b.y - q.a.y);
         const width = Math.hypot(
           c.boundaryRight[0]!.a.x - c.boundaryLeft[0]!.a.x,
           c.boundaryRight[0]!.a.y - c.boundaryLeft[0]!.a.y,
         );
-        if (!(horizontal > 1e-9) || !(width > 1e-9)) continue;
-        const risers = Math.max(1, c.risers.length);
-        const alturaLance = (alturaTotal * risers) / totalRisers;
-        areaPlanta += horizontal * width;
-        // Laje inclinada pelo comprimento real + degraus (cunhas triangulares de piso × espelho).
-        const inclinado = Math.hypot(horizontal, alturaLance);
-        const degraus = (0.5 * horizontal * alturaLance) / risers;
-        volume += (inclinado * thLance + degraus) * width;
+        if (horizontal > 1e-9 && width > 1e-9) areaPlanta += horizontal * width;
       } else {
         const pts = c.boundary.flatMap((q) => [q.a, q.b]);
-        if (pts.length < 3) continue;
         // Contorno real do patamar (não a caixa envolvente).
-        const area = multiArea([[pts]]);
-        areaPlanta += Math.max(0, area);
-        volume += Math.max(0, area) * thPatamar;
+        if (pts.length >= 3) areaPlanta += Math.max(0, multiArea([[pts]]));
       }
     }
+    const volume = volumeConcretoEscada(element, t, stairBaseZ(project, element), stairTopZ(project, element));
     return { volume, forma: areaPlanta * 2 };
   }
   return { volume: 0, forma: 0 };
@@ -817,6 +804,8 @@ function depsDoElemento(project: Project, element: EstruturalOuEscada, tipo: Arm
   if (element.kind === 'footing' && element.columnId) deps.push(project.elements[element.columnId]);
   if (element.kind === 'slab') deps.push(grausDirecaoLaje(project, element));
   if (element.kind === 'stair') deps.push(element.components, (element as Stair).freePath ?? null);
+  // A ancoragem da escada depende das vigas, lajes e pisos vizinhos.
+  if (element.kind === 'stair') deps.push(...vizinhosDaEscada(project, element as Stair, stairBaseZ(project, element as Stair), stairTopZ(project, element as Stair)).deps);
   if (element.kind === 'beam' && tipo) deps.push(dependenciaDasEmendas(project, element, armaduraEfetiva(element, tipo)));
   return deps;
 }

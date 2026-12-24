@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { add, asMulti, mid, mul, multiArea, norm, pointInRing, sub, union, type Vec2 } from '@hestia/geom';
-import { DEFAULT_STAIR_TYPES, ProjectStore, createEmptyProject, makeStair, type StairCurve, type StairLanding, type StairRun, type StairType } from '@hestia/model';
+import { DEFAULT_STAIR_TYPES, ProjectStore, createEmptyProject, makeStair, volumeConcretoEscada, type StairCurve, type StairLanding, type StairRun, type StairType } from '@hestia/model';
 import {
   generateFanRun,
   generateLShape,
@@ -225,19 +225,45 @@ describe('monolítica reta de referência (w 1,20; p 0,28; h 0,175; N 16; profun
 
 describe('patamar e chegada com lances', () => {
   // Dois lances de 8 espelhos (7 degraus cada) e patamar: cota do patamar = 8h = 1,40 m. Tipo padrão (profundidade 0,20 m).
-  const SD = 0.2;
-  const T = tFor(SD);
   const TURN = { start: v(0, 0), dir: v(1, 0), width: W, risersFirst: 8, risersSecond: 8, tread: P, turn: 'left' as const };
   const L = resolveStair(fromSketch(generateLShape(TURN)));
   const U = resolveStair(fromSketch(generateUShape(TURN)));
 
-  it('L: patamar à cota 8h, espessura h + T (fundo plano), área 1,44 m²', () => {
-    const { pieces } = stairBody(L);
-    const landing = pieces.find((p) => p.kind === 'landing')!;
-    expect(landing.zTop).toBeCloseTo(8 * H, 9);
-    expect(landing.bottom).toEqual({ a: 0, b: 0, c: 8 * H - H - T });
-    expect(multiArea([[landing.polygon]])).toBeCloseTo(1.44, 9);
-    expect(pieceVolume(landing)).toBeCloseTo(1.44 * (H + T), 9);
+  // Fundo do patamar (liso): a espessura do próprio patamar (0,15 m) e, nas faixas dos lances, a continuação do fundo
+  // da rampa até uma única linha de dobra, sem dente.
+  const TP = 0.15;
+  const fundoContinuo = (st: typeof L, area: number): void => {
+    const landing = stairBody(st).pieces.filter((p) => p.kind === 'landing');
+    expect(landing.reduce((s, p) => s + multiArea([[p.polygon]]), 0)).toBeCloseTo(area, 9);
+    for (const p of landing) expect(p.zTop).toBeCloseTo(8 * H, 9);
+    const planos = landing.filter((p) => p.bottom.a === 0 && p.bottom.b === 0);
+    expect(planos.length).toBeGreaterThan(0);
+    for (const p of planos) expect(p.bottom.c).toBeCloseTo(8 * H - TP, 9);
+    // Subindo dentro da faixa de cada lance o fundo não tem degrau (as laterais da cunha, fora da faixa, são faces reais).
+    for (const ci of [0, 2]) {
+      const dir = ascent(st, ci);
+      const lado = { x: -dir.y, y: dir.x };
+      const dot = (p: Vec2, q: Vec2): number => p.x * q.x + p.y * q.y;
+      const faixa = stairBody(st).pieces.filter((p) => p.kind === 'tread' && p.componentIndex === ci).flatMap((p) => p.polygon.map((q) => dot(q, lado)));
+      const ao = landing.flatMap((p) => p.polygon.map((q) => dot(q, dir)));
+      for (const f of [0.1, 0.5, 0.9]) {
+        const w = Math.min(...faixa) + (Math.max(...faixa) - Math.min(...faixa)) * f;
+        let antes: number | null = null;
+        for (let u = Math.min(...ao) + 0.0025; u < Math.max(...ao); u += 0.005) {
+          const q = add(mul(dir, u), mul(lado, w));
+          const peca = landing.find((p) => pointInRing(q, p.polygon));
+          if (!peca) continue;
+          const z = pieceBottomZ(peca, q.x, q.y);
+          if (antes !== null) expect(Math.abs(z - antes)).toBeLessThanOrEqual((0.005 * H) / P + 1e-6);
+          antes = z;
+        }
+        expect(antes).not.toBeNull();
+      }
+    }
+  };
+
+  it('L: patamar à cota 8h, com a própria espessura, área 1,44 m² e fundo em dobra única', () => {
+    fundoContinuo(L, 1.44);
   });
 
   it('L: sem fresta entre o último degrau do 1º lance e o patamar, e entre o patamar e o 1º degrau do 2º lance', () => {
@@ -247,11 +273,9 @@ describe('patamar e chegada com lances', () => {
     expect(L.risers.find((r) => r.componentIndex === 2 && r.index === 1)!.z0).toBeCloseTo(8 * H, 9);
   });
 
-  it('U: patamar à cota 8h, espessura h + T, e sem fresta nas duas junções', () => {
+  it('U: patamar à cota 8h, fundo em dobra única e sem fresta nas duas junções', () => {
+    fundoContinuo(U, 3);
     const { pieces } = stairBody(U);
-    const landing = pieces.find((p) => p.kind === 'landing')!;
-    expect(landing.zTop).toBeCloseTo(8 * H, 9);
-    expect(landing.bottom).toEqual({ a: 0, b: 0, c: 8 * H - H - T });
     expectSealed(pieces, riserMid(U, 0, 8), ascent(U, 0));
     expectSealed(pieces, riserMid(U, 2, 1), ascent(U, 2));
   });
@@ -357,5 +381,24 @@ describe('escada com erro de croqui', () => {
     const st = resolveStair([]);
     expect(st.issues.some((i) => i.code === 'stair-empty' && i.severity === 'error')).toBe(true);
     expect(stairBody(st)).toEqual({ pieces: [] });
+  });
+});
+
+describe('escada com patamar: o 3D e o volume da tabela usam o mesmo concreto', () => {
+  const lance = (id: string, x: number, n: number): StairRun => ({
+    id,
+    kind: 'run',
+    boundaryLeft: [ln(x, 0.6, x + (n - 1) * P, 0.6)],
+    boundaryRight: [ln(x, -0.6, x + (n - 1) * P, -0.6)],
+    risers: Array.from({ length: n }, (_, k) => ln(x + k * P, 0.6, x + k * P, -0.6)),
+    path: [],
+  });
+
+  it.each([0.12, 0.15, 0.2])('laje de %s m', (esp) => {
+    const comps = [lance('r1', 0, 8), rect(7 * P, 7 * P + 1.2, 1.2), lance('r2', 7 * P + 1.2, 8)];
+    const resolved = resolveStair(comps, MONO, { structuralDepth: esp, landingThickness: esp, undersideStyle: 'smooth' });
+    const corpo = stairBody(resolved).pieces.filter((p) => p.kind !== 'arrival').reduce((s, p) => s + pieceVolume(p), 0);
+    const modelo = volumeConcretoEscada({ ...makeStair({ id: 'x', typeId: MONO, levelId: 'lv_0', components: comps }), order: 1 }, resolved.type, resolved.baseZ, resolved.topZ);
+    expect(corpo).toBeCloseTo(modelo, 3);
   });
 });

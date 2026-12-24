@@ -80,7 +80,7 @@ function projeto(
   } as never;
   p.beamTypes = {
     ...p.beamTypes,
-    bt_esc20: { ...p.beamTypes['bt_conc_15x40']!, id: 'bt_esc20', width: 0.2, depth: 0.4 },
+    bt_esc20: { ...p.beamTypes!['bt_conc_15x40']!, id: 'bt_esc20', width: 0.2, depth: 0.4 },
   };
   const id = 'st';
   const st = makeStair({
@@ -133,7 +133,7 @@ describe('escada estrutural: planta, corte e barras desdobradas', () => {
       const pts = b.pontos;
       const fim = pts[pts.length - 1]!;
       const ant = pts[pts.length - 2]!;
-      return Math.abs(fim[0] - ant[0]) < 1e-9 && ant[2] - fim[2] > 0.05;
+      return Math.abs(fim[0] - ant[0]) < 1e-9 && Math.abs(ant[2] - fim[2]) > 0.05;
     });
     expect(ancorada, 'barra com dobra vertical no apoio').toBeDefined();
     const localAnc = ancorada!.pontos.map((q) => localDaBarra(q, { x: 0, y: 0 }, 1, 0, 0));
@@ -146,13 +146,21 @@ describe('escada estrutural: planta, corte e barras desdobradas', () => {
     for (const st of strokes) {
       for (const q of st.pts) {
         if (q.x < -1e-6 || q.x > L + 1e-6) continue;
-        const topo = (3 * q.x) / L;
+        // 10 espelhos em 4 m: a linha dos cantos dos degraus sobe 0,675 por metro.
+        const topo = 0.675 * q.x;
         expect(Math.abs(q.y - topo)).toBeGreaterThan(0.02);
       }
     }
-    // Duas barras distintas cruzando o canto reentrante (inclinada prolongada e horizontal do patamar).
-    const temInclinada = pontosStrokes.some((st) => st.length === 2 && st.some((q) => q.x > 4.02) && st.some((q) => q.x < 3.9) && Math.abs(st[1]!.y - st[0]!.y) > 0.05);
-    const temHorizontal = pontosStrokes.some((st) => st.length >= 2 && Math.abs(st[0]!.y - st[1]!.y) < 1e-9 && Math.min(...st.map((q) => q.x)) < 3.9 && Math.max(...st.map((q) => q.x)) > 4.02);
+    // Duas barras distintas cruzando o canto reentrante: a do lance vai à face de cima e dobra; a do patamar corre no
+    // fundo dele e sobe para dentro do lance.
+    const horiz = (a: { x: number; y: number }, c: { x: number; y: number }) => Math.abs(a.y - c.y) < 1e-9 && Math.abs(a.x - c.x) > 0.02;
+    const sobe = (a: { x: number; y: number }, c: { x: number; y: number }) => Math.abs(c.x - a.x) > 0.02 && Math.abs(c.y - a.y) > 0.02;
+    const temInclinada = pontosStrokes.some((st) =>
+      st.some((q, i) => i > 0 && i + 1 < st.length && sobe(st[i - 1]!, q) && horiz(q, st[i + 1]!) && q.x > 4 && Math.abs(q.y - 2.971) < 1e-6),
+    );
+    const temHorizontal = pontosStrokes.some((st) =>
+      st.some((q, i) => i > 0 && i + 1 < st.length && horiz(st[i - 1]!, q) && sobe(q, st[i + 1]!) && Math.abs(q.y - 2.829) < 1e-6 && st[i + 1]!.x < 4),
+    );
     expect(temInclinada).toBe(true);
     expect(temHorizontal).toBe(true);
   });
@@ -190,7 +198,8 @@ describe('escada estrutural: planta, corte e barras desdobradas', () => {
     // Barras desdobradas (formas) além do corte longitudinal com as barras.
     expect(d.desenhos.some((x) => x.tipo === 'forma')).toBe(true);
     const barrasCorte = corte.lista.strokes.filter((s) => (s.role === 'barra' || s.role === 'barra-negativa') && s.pts.length >= 2);
-    expect(barrasCorte.length).toBeGreaterThanOrEqual(2);
+    // Sem piso, laje nem viga não há segundo apoio: todas as barras têm o mesmo caminho, desenhado uma vez.
+    expect(barrasCorte).toHaveLength(1);
   });
 
   it('item 5 no detalhe: armadura superior opcional aparece como barra negativa no corte e na planta', () => {
@@ -217,8 +226,9 @@ describe('escada estrutural: planta, corte e barras desdobradas', () => {
     expect(cortesL.map((x) => x.id)).toEqual(['corte-A', 'corte-B']);
     expect(cortesL[0]!.titulo).toContain('A-A');
     expect(cortesL[1]!.titulo).toContain('B-B');
+    // Um dente por piso: 10 espelhos no primeiro lance e 6 no segundo (o último espelho sobe para o piso de chegada).
+    expect(cortesL.map((c) => c.lista.fills.filter((f) => f.polygons[0]?.[0]?.length === 3 && f.color === '#a8a8a8').length)).toEqual([9, 5]);
     for (const c of cortesL) {
-      expect(c.lista.fills.filter((f) => f.polygons[0]?.[0]?.length === 3 && f.color === '#a8a8a8').length).toBeGreaterThanOrEqual(6);
       expect(c.lista.strokes.some((s) => s.role === 'barra')).toBe(true);
     }
     const planta = dl.desenhos.find((x) => x.id === 'planta')!;
@@ -236,7 +246,7 @@ describe('escada estrutural: planta, corte e barras desdobradas', () => {
     expect(cortesU[0]!.titulo).toContain('A-A');
     expect(cortesU[1]!.titulo).toContain('B-B');
     for (const c of cortesU) {
-      expect(c.lista.fills.filter((f) => f.polygons[0]?.[0]?.length === 3 && f.color === '#a8a8a8').length).toBeGreaterThanOrEqual(10);
+      expect(c.lista.fills.filter((f) => f.polygons[0]?.[0]?.length === 3 && f.color === '#a8a8a8').length).toBe(9);
       expect(c.lista.strokes.some((s) => s.role === 'barra')).toBe(true);
     }
   });

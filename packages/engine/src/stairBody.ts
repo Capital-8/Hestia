@@ -1,7 +1,7 @@
 import { add, asMulti, difference, dist, dot, intersection, mid, mul, perp, ringArea, sub, type Ring, type Vec2 } from '@hestia/geom';
 import { stairFinishOf, type StairType } from '@hestia/model';
 import type { ResolvedStair, ResolvedStairRiser, ResolvedStairStep } from './stairs.ts';
-import { clipByLevel, ringMoments, type BottomPlane } from './stairBodyGeom.ts';
+import { clipByLevel, landingFold, ringMoments, underLevel, type BottomPlane, type Tread } from './stairBodyGeom.ts';
 import { declararCopiaDeEscada, stairFinishModel } from './stairFinish.ts';
 
 /**
@@ -267,17 +267,6 @@ function postPieces(stair: ResolvedStair, type: StairType): StairBodyPiece[] {
   return pieces;
 }
 
-/** Degrau de escada monolítica antes do corte pelo piso base: fundo sem limite inferior, espessura T e nº do espelho de trás. */
-interface Tread {
-  ci: number;
-  polygon: Ring;
-  zTop: number;
-  T: number;
-  plane: BottomPlane;
-  /** Nº global do espelho de trás: o topo do degrau é num·h acima da base; o da frente é num + 1. */
-  num: number;
-}
-
 function monolithicPieces(stair: ResolvedStair, type: StairType & { undersideStyle?: 'smooth' | 'stepped' }, arrivalTop: number): StairBodyPiece[] {
   const h = stair.riserHeight;
   const sd = type.structuralDepth;
@@ -304,14 +293,30 @@ function monolithicPieces(stair: ResolvedStair, type: StairType & { undersideSty
   const tp = stairFinishOf(type).treadThickness;
   const planOf = (st: ResolvedStairStep): Ring[] => finish?.structure.get(st) ?? [st.polygon];
   const pieces: StairBodyPiece[] = [];
+  // Liso: o patamar tem a sua espessura e o fundo dele encontra o das rampas numa só linha de dobra (`landingFold`).
+  // Escalonado: segue o patamar com h + T, com o T da rampa anterior (sem rampa anterior, o da seguinte).
+  const thPatamar = type.landingThickness > 0 ? type.landingThickness : sd;
+  const nivel = new Map<number, number>();
+  if (!stepped) for (const st of stair.steps) if (st.kind === 'landing') nivel.set(st.componentIndex, st.z - thPatamar);
   stair.steps.forEach((st, i) => {
     if (st.kind === 'tread') {
       const t = built[i];
-      if (t) for (const ring of planOf(st)) pieces.push(...fit('tread', st.componentIndex, st.index, ring, t.zTop - tp, t.plane, baseZ));
+      if (!t) return;
+      const chegada = nivel.get(st.componentIndex + 1);
+      const piso = Math.max(baseZ, nivel.get(st.componentIndex - 1) ?? baseZ);
+      for (const ring of planOf(st)) {
+        for (const [parte, plane] of underLevel(ring, t.plane, chegada)) {
+          pieces.push(...fit('tread', st.componentIndex, st.index, parte, t.zTop - tp, plane, piso, baseZ));
+        }
+      }
       return;
     }
-    const plane = { a: 0, b: 0, c: st.z - h - rampT(st.componentIndex) };
-    for (const ring of planOf(st)) pieces.push(...fit('landing', st.componentIndex, st.index, ring, st.z - tp, plane, baseZ));
+    const level = nivel.get(st.componentIndex);
+    const parts =
+      level === undefined
+        ? planOf(st).map((ring): [Ring, BottomPlane] => [ring, { a: 0, b: 0, c: st.z - h - rampT(st.componentIndex) }])
+        : landingFold(planOf(st), level, treads, st.componentIndex);
+    for (const [ring, plane] of parts) pieces.push(...fit('landing', st.componentIndex, st.index, ring, st.z - tp, plane, baseZ));
   });
 
   // Chegada: faixa atrás do último espelho, sob o último degrau (mesmo plano). O topo é `arrivalTop` (decisão 0012 §2);
@@ -379,15 +384,18 @@ function fit(
   polygon: Ring,
   zTop: number,
   plane: BottomPlane,
-  baseZ: number,
+  floor: number,
+  baseZ: number = floor,
 ): StairBodyPiece[] {
   const piece = (poly: Ring, bottom: BottomPlane): StairBodyPiece => ({ kind, componentIndex, index, polygon: poly, zTop, bottom });
-  const flat = (): BottomPlane => ({ a: 0, b: 0, c: baseZ });
+  // `floor` é o nível abaixo do qual o fundo fica plano (piso base ou fundo do patamar de saída).
+  const nivel = Math.max(floor, baseZ);
+  const flat = (): BottomPlane => ({ a: 0, b: 0, c: nivel });
   const vals = polygon.map((p) => plane.a * p.x + plane.b * p.y + plane.c);
-  if (Math.min(...vals) >= baseZ - EPS) return [piece(polygon, plane)];
-  if (Math.max(...vals) <= baseZ + EPS) return [piece(polygon, flat())];
+  if (Math.min(...vals) >= nivel - EPS) return [piece(polygon, plane)];
+  if (Math.max(...vals) <= nivel + EPS) return [piece(polygon, flat())];
   return [
-    ...clipByLevel(polygon, plane, baseZ, 'below').map((r) => piece(r, flat())),
-    ...clipByLevel(polygon, plane, baseZ, 'above').map((r) => piece(r, plane)),
+    ...clipByLevel(polygon, plane, nivel, 'below').map((r) => piece(r, flat())),
+    ...clipByLevel(polygon, plane, nivel, 'above').map((r) => piece(r, plane)),
   ];
 }
