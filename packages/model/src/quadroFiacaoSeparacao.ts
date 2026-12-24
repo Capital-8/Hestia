@@ -4,6 +4,8 @@
  * de menor sobreposição (programação dinâmica ao longo dele), com rampas suaves. Só cálculo, puro e determinístico (mm).
  */
 
+import { tetoNasBarras, type BarraNoCaminho } from './quadroFiacaoBarras.ts';
+
 type P3 = [number, number, number];
 
 export interface FioParaSeparar {
@@ -71,9 +73,13 @@ function amostrarFio(pontos: ReadonlyArray<readonly [number, number, number]>): 
 
 const celula = (x: number, z: number): number => (Math.floor(x / CELULA_MM) + 4096) * 8192 + Math.floor(z / CELULA_MM) + 4096;
 
+/** Entrar numa barra alheia pesa mais que encostar em outro condutor, e mais quanto mais fundo. */
+const naBarra = (y: number, teto: number): number => (y > teto ? 6 + 0.5 * (y - teto) : 0);
+
 /** Devolve as linhas com a profundidade acertada; quem não encosta em ninguém sai como entrou (a mesma lista). */
-export function separarNoEspaco(fios: readonly FioParaSeparar[]): Array<ReadonlyArray<readonly [number, number, number]>> {
+export function separarNoEspaco(fios: readonly FioParaSeparar[], barras: readonly BarraNoCaminho[] = []): Array<ReadonlyArray<readonly [number, number, number]>> {
   const am = fios.map((f) => amostrarFio(f.pontos));
+  const tetos = fios.map((f, i) => tetoNasBarras(barras, f.terminais, am[i]!.x, am[i]!.z));
   // De frente nada muda: quem passa em cada célula é calculado uma vez.
   const grade = new Map<number, number[]>();
   am.forEach((a, i) => {
@@ -123,7 +129,7 @@ export function separarNoEspaco(fios: readonly FioParaSeparar[]): Array<Readonly
   if (encontros > teto) return fios.map((f) => f.pontos);
   const choqueEm = (i: number, k: number, y: number): number => {
     const v = vizinhas[i]![k]!;
-    let soma = 0;
+    let soma = naBarra(y, tetos[i]![k]!);
     for (let n = 0; n < v.length; n += 5) {
       const dy = am[v[n]!]!.y[v[n + 1]!]! - y;
       const d2 = v[n + 2]! + dy * dy;
@@ -153,6 +159,8 @@ export function separarNoEspaco(fios: readonly FioParaSeparar[]): Array<Readonly
     for (let k = 0; k < n; k++) {
       // Sobreposição em cada profundidade: cada vizinho só marca os níveis que alcança.
       local.fill(0);
+      const teto = tetos[i]![k]!;
+      if (teto < Y_MAXIMO) for (let l = 0; l < NIVEIS; l++) local[l] = naBarra(nivelY(l), teto);
       const v = vizinhas[i]![k]!;
       for (let q = 0; q < v.length; q += 5) {
         const yv = am[v[q]!]!.y[v[q + 1]!]!;

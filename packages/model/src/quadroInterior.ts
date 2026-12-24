@@ -468,7 +468,8 @@ export function sincronizarInteriorComTamanhoDoQuadro(
   if (Array.isArray(anterior.barramentosQuadro) && next.barramentosQuadro === anterior.barramentosQuadro) {
     // Padrão da caixa anterior: o de hoje ou o par na base que as versões anteriores criavam.
     const gravado = JSON.stringify(anterior.barramentosQuadro);
-    if ([antes, { L: antes.L, A: antes.A }].some((d) => gravado === JSON.stringify(barramentosPadraoNovosDoQuadro(d)))) {
+    const padroes = [barramentosPadraoNovosDoQuadro(antes), barramentosPadraoNovosDoQuadro(antes, true), barramentosPadraoNovosDoQuadro({ L: antes.L, A: antes.A })];
+    if (padroes.some((d) => gravado === JSON.stringify(d))) {
       next = { ...next, barramentosQuadro: barramentosPadraoNovosDoQuadro(depois) };
     }
   }

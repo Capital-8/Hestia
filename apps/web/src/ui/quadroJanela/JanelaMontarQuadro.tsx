@@ -345,7 +345,7 @@ function Montagem({ componente, onFechar, etapaInicial }: { componente: Componen
           ) : (
             <PainelEtapa store={store} projeto={projeto} componente={componente} etapa={etapa} esquema={esquema} selecao={selecao} onSelecionar={selecionar} onErro={erro} />
           )}
-          <Conferencia itens={itens} nomes={nomes} onMostrar={(i) => { setTela('montagem'); mostrar(i); }} />
+          <Conferencia itens={itens} nomes={nomes} etapa={etapa} onMostrar={(i) => { setTela('montagem'); mostrar(i); }} />
           </div>
           <div className="qmj-docs">
             <Botao variante="small" aria-pressed={tela === 'etiquetas'} onClick={() => setTela('etiquetas')}>{t('qmj_etiquetas')}</Botao>

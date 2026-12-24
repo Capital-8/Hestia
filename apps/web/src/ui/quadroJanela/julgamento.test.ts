@@ -21,7 +21,8 @@ import {
   type Familia,
   type LigacaoInternaQuadro,
   dimensoesBasicasDoQuadro,
-  
+  infoDoBarramento,
+  barramentosPadraoNovosDoQuadro,
   trilhosDistribuidosDoQuadro,
 } from '@hestia/model';
 import { resolverComponente } from '@hestia/engine';
@@ -439,6 +440,35 @@ describe('o 3D cabe na caixa', () => {
     expect(materiais.has('comp_fio_terra_verde_amarelo') && materiais.has('comp_barramento_terra_verde')).toBe(true);
     // A barra de terra é uma régua verde com terminais de latão, sem blocos amarelos por cima.
     expect(corpos.filter((k) => /_listra_/.test(k.id))).toEqual([]);
+  }, 30000);
+});
+
+describe('com as barras com que a janela começa', () => {
+  it('nenhum condutor entra numa barra em que não se liga: por cima dela, passa à frente da face', () => {
+    carregar(24, circuitosDe(2, 6));
+    editor.store.exec({ type: 'setBarramentosQuadro', quadroId: 'qd', barramentos: barramentosPadraoNovosDoQuadro(dimensoesBasicasDoQuadro(editor.store.project, quadro())) });
+    chegada(2, 'cima');
+    for (const peca of ['geral', 'dps-1p', 'dr-2p']) ok(colocarPeca(editor.store, 'qd', peca));
+    for (let i = 1; i <= 6; i += 1) ok(colocarCircuito(editor.store, 'qd', `c${i}`));
+    ok(ligarFaltantes(editor.store, 'qd'));
+    const c = quadro();
+    const v = vistaFrontalDaFiacao(editor.store.project, c);
+    const atravessam = new Set<string>();
+    for (const b of barramentosDoQuadro(c)) {
+      const info = infoDoBarramento(editor.store.project, c, b);
+      const { x, z, largura, altura } = info.retangulo;
+      // A profundidade cresce para o fundo da caixa: o eixo do condutor tem de ficar antes da face da barra.
+      const face = info.yCentroMm - info.profundidadeMm / 2;
+      for (const f of v.fios) {
+        if ([f.fio.de, f.fio.para].some((t) => t.startsWith(`bus_${b.id}_`))) continue;
+        const pts = f.rota.pontos;
+        for (let i = 1; i < pts.length; i++) for (let t = 0; t <= 1; t += 0.1) {
+          const q = [0, 1, 2].map((k) => pts[i - 1]![k]! + (pts[i]![k]! - pts[i - 1]![k]!) * t);
+          if (q[0]! >= x && q[0]! <= x + largura && q[2]! >= z && q[2]! <= z + altura && q[1]! > face) atravessam.add(`${f.fio.de}>${f.fio.para} em ${b.id}`);
+        }
+      }
+    }
+    expect([...atravessam]).toEqual([]);
   }, 30000);
 });
 

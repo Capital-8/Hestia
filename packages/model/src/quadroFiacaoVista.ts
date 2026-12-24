@@ -153,7 +153,7 @@ function montarContexto(p: Pick<Project, 'componentFamilies'>, c: Component): Co
   for (const b of barramentosDoQuadro(c)) {
     if (!b || typeof b !== 'object') continue;
     const info = infoDoBarramento(p, c, b, trilhos);
-    obstaculos.push({ ...info.retangulo, tipo: 'barramento' });
+    obstaculos.push({ ...info.retangulo, tipo: 'barramento', id: b.id, yFrente: info.yCentroMm - info.profundidadeMm / 2 });
   }
   // Lista gravada pela pessoa é o que ela montou; só a derivada das ligações troca fios por pentes.
   const todos = fiosEfetivosDoQuadro(p, c);

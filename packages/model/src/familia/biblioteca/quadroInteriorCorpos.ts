@@ -283,7 +283,7 @@ export function corposDoInteriorQuadroConfiguravel(
   // Símbolo e terminal de aterramento da carcaça/fundo metálico (sempre que houver condutores/barramentos configurados).
   if (interior.ligacoesQuadro !== undefined || interior.barramentosQuadro !== undefined) {
     // Junto do terminal da carcaça, por onde o fio chega, e inteiro dentro das paredes.
-    const x = 36;
+    const x = 50;
     const y = Math.max(4, P - 10) - 2;
     const terraEmCima = interior.barramentosQuadro?.find((b) => b.funcao === 'terra' && b.lado === 'topo');
     const zTerminal = terraEmCima ? A - (terraEmCima.distanciaMm ?? 38) - 18 : 12;
@@ -293,7 +293,10 @@ export function corposDoInteriorQuadroConfiguravel(
       const meia = 6 - k * 1.8;
       saida.push(caixa(`qint_terra_carcaca_barra_${k + 1}`, `Barra ${k + 1} do símbolo de terra`, 'comp_barramento_terra_verde', x - meia, x + meia, y, y + 1.2, z - 10 - k * 3, z - 9.2 - k * 3, 'generico', base));
     }
-    saida.push(cilindro('qint_terra_carcaca_terminal', 'Terminal de aterramento da carcaça', 'comp_latao', 20, y - 1.5, y, zTerminal + 1, 4, base));
+    // O terminal fica na ponta de um prisioneiro, na profundidade em que o condutor chega.
+    const yTerminal = Math.max(4, P - 26);
+    saida.push(cilindro('qint_terra_carcaca_terminal', 'Terminal de aterramento da carcaça', 'comp_latao', 34, yTerminal, yTerminal + 2, zTerminal + 1, 4, base));
+    saida.push(cilindro('qint_terra_carcaca_haste', 'Prisioneiro do aterramento da carcaça', 'comp_latao', 34, yTerminal + 2, Math.max(yTerminal + 3, y), zTerminal + 1, 2, base));
   }
 
   const mostrarFiacao = env.mostrarFiacao !== false && env.mostrarFiacao !== 'false' && env.mostrarFiacao !== 0;

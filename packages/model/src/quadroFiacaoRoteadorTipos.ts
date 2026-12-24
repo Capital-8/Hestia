@@ -11,6 +11,9 @@ export interface RetanguloObstaculoFiacao {
   largura: number;
   altura: number;
   tipo?: 'modulo' | 'barramento' | 'trilho' | string;
+  /** Só nas barras: identificação e profundidade da face da frente (os condutores alheios passam à frente dela). */
+  id?: string;
+  yFrente?: number;
 }
 
 export interface PontoRoteavelFiacao {

@@ -296,7 +296,8 @@ export function pontosDeConexaoDoQuadro(
   out.push({
     id: 'terra_carcaca', nome: 'Aterramento da carcaça', categoria: 'terra_carcaca', papel: 'terra',
     // Junto da ponta por onde o alimentador entra na barra de terra: em cima quando há barra de terra ali.
-    posicao: [20, Math.max(4, dim.P - 10), terraEmCima ? dim.A - (terraEmCima.distanciaMm ?? 38) - ALTURA_BARRAMENTO_PADRAO_MM - 6 : 12], direcao: [0, 0, 1], fuga: { dx: 0, dz: 10 },
+    // Parafuso num prisioneiro saliente, à frente da face das barras deitadas: o condutor chega sem mergulhar atrás delas.
+    posicao: [34, Math.max(4, dim.P - 26), terraEmCima ? dim.A - (terraEmCima.distanciaMm ?? 38) - ALTURA_BARRAMENTO_PADRAO_MM - 6 : 12], direcao: [0, 0, 1], fuga: { dx: 0, dz: 10 },
     rotulo: 'PE', funcao: 'terra', funcaoBorne: 'terra',
   });
   return out;

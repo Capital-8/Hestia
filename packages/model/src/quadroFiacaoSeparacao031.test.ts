@@ -70,6 +70,11 @@ function distancia(a: P3, b: P3, c: P3, d: P3): number {
 
 /** Quanto um condutor pode encostar no outro (mm): menos que a espessura de uma face do tubo desenhado. */
 const TOLERANCIA_MM = 0.2;
+/**
+ * Exceção só para neutro (azul) com terra: entre a barra de um e a do outro (vão de 6 mm, bornes a 8 mm) os dois têm de
+ * se cruzar em profundidade, já que nenhum passa mais por dentro da barra alheia. Ficam até 0,7 mm um dentro do outro.
+ */
+const TOLERANCIA_NEUTRO_TERRA_MM = 0.75;
 
 describe('condutores de cores diferentes não se misturam', () => {
   for (const din of [8, 12, 24, 54]) {
@@ -86,7 +91,8 @@ describe('condutores de cores diferentes não se misturam', () => {
         const a = fios[i]!;
         for (const b of fios.slice(i + 1)) {
           if (a.cor === b.cor) continue;
-          const lim = (a.d + b.d) / 2 - TOLERANCIA_MM;
+          const neutroTerra = [a.cor, b.cor].sort().join() === 'azul,verdeAmarelo';
+          const lim = (a.d + b.d) / 2 - (neutroTerra ? TOLERANCIA_NEUTRO_TERRA_MM : TOLERANCIA_MM);
           if (a.caixa.some(([min, max], e) => min - b.caixa[e]![1] >= lim || b.caixa[e]![0] - max >= lim)) continue;
           let menor = Infinity;
           for (let k = 1; k < a.pontos.length && menor >= lim; k++) {

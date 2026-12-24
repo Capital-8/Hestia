@@ -351,6 +351,8 @@ const FOLGA_LATERAL_DA_BARRA_MM = 16;
 const DISTANCIA_BARRA_DEITADA_MM = { neutro: 68, terra: 48 } as const;
 /** Três fileiras ou mais: o dobro de condutores em cada boca; as barras se afastam para os números se escalonarem. */
 const DISTANCIA_BARRA_DEITADA_CHEIA_MM = { neutro: 72, terra: 50 } as const;
+/** Distâncias que os quadros novos já usaram: a barra assim gravada ainda é a padrão e acompanha a caixa. */
+const DISTANCIAS_ANTERIORES = { neutro: 62, terra: 38, neutroCheia: 68, terraCheia: 44 } as const;
 
 export interface DimensoesParaBarramentos {
   L: number;
@@ -366,7 +368,7 @@ export interface DimensoesParaBarramentos {
  * saem todos os circuitos (os corredores laterais ficam livres para as alimentações). Três fileiras ou mais: um par
  * também em cima, para os circuitos da primeira fileira. Sem medida típica para decidir, um neutro e um terra na base.
  */
-export function barramentosPadraoNovosDoQuadro(dim: DimensoesParaBarramentos): BarramentoQuadro[] {
+export function barramentosPadraoNovosDoQuadro(dim: DimensoesParaBarramentos, anteriores = false): BarramentoQuadro[] {
   const base = [
     barramentoPadraoNoLado(dim, 'neutro', 'b1', 'base'),
     barramentoPadraoNoLado(dim, 'terra', 'b2', 'base'),
@@ -377,7 +379,9 @@ export function barramentosPadraoNovosDoQuadro(dim: DimensoesParaBarramentos): B
   // Barras da largura toda: o neutro e o terra de cada circuito saem do terminal que está em cima da boca dele.
   const n = Math.max(TERMINAIS_BARRAMENTO_MIN, Math.min(TERMINAIS_BARRAMENTO_MAX, Math.floor((dim.L - 2 * FOLGA_LATERAL_DA_BARRA_MM) / PASSO_TERMINAL_BARRAMENTO_MM)));
   const deitada = (funcao: 'neutro' | 'terra', id: string, lado: 'base' | 'topo'): BarramentoQuadro => {
-    const distanciaMm = (trilhos <= 2 ? DISTANCIA_BARRA_DEITADA_MM : DISTANCIA_BARRA_DEITADA_CHEIA_MM)[funcao];
+    const distanciaMm = anteriores
+      ? DISTANCIAS_ANTERIORES[trilhos <= 2 ? funcao : `${funcao}Cheia`]
+      : (trilhos <= 2 ? DISTANCIA_BARRA_DEITADA_MM : DISTANCIA_BARRA_DEITADA_CHEIA_MM)[funcao];
     return {
       ...barramentoPadraoNoLado(dim, funcao, id, lado, n),
       // Terra meio terminal ao lado: os fios do neutro passam entre os terminais do terra.

@@ -56,6 +56,11 @@
 .qmj-pendencia::before { content: ''; position: absolute; left: 6px; top: 10px; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); }
 .qmj-pendencia.erro::before { background: var(--danger); }
 .qmj-pendencia:hover { border-color: var(--accent); }
+.qmj-pendencia.fazer::before { background: var(--line); }
+.qmj-pendencia.fazer.atual { border-color: var(--accent); }
+.qmj-pendencia.fazer.atual::before { background: var(--accent); }
+.qmj-grupo > summary { display: block; list-style: none; }
+.qmj-grupo > ul { margin: 4px 0 0 10px; }
 .qmj-contagem, .qmj-vazio { margin: 0 0 6px; font-size: 11.5px; color: var(--fg-soft); }
 .qmj-tudo-certo { color: #2f9e44; font-weight: 600; }
 .qmj-acoes { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }

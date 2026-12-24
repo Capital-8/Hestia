@@ -262,8 +262,11 @@ function menorCaminho(a: Ponto, b: Ponto, obstaculos: readonly RetanguloQuadro[]
 
 /** Folga entre a ponta do condutor e o centro do próprio borne (dois fios no mesmo borne se abrem ao lado). */
 const FOLGA_NO_BORNE_MM = 7;
-/** Teto de condutores acima de 1,3 × o menor caminho (desvios para não correr um em cima do outro). */
-const TETO_DE_DESVIOS = { 8: 1, 12: 2, 24: 4, 54: 9 } as const;
+/**
+ * Teto de condutores acima de 1,3 × o menor caminho (desvios para não correr um em cima do outro). Inclui o salto curto
+ * do geral de trilho ao vizinho, que contorna a ponta da fileira: o menor caminho da medida não tem raio de curva.
+ */
+const TETO_DE_DESVIOS = { 8: 2, 12: 2, 24: 5, 54: 9 } as const;
 
 describe('quadro lotado: fio por fio', () => {
   for (const posicoes of [8, 12, 24, 54] as const) {

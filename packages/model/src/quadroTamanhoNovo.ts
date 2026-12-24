@@ -64,7 +64,7 @@ const canonico = (lista: readonly BarramentoQuadro[]): string =>
 function barramentosSaoPadraoAntigo(lista: readonly BarramentoQuadro[], anterior: Dim, fileiras: readonly number[]): boolean {
   const gravado = canonico(lista);
   const { L, A } = anterior;
-  return [barramentosPadraoNovosDoQuadro({ L, A }), ...fileiras.map((n) => barramentosPadraoLegado(anterior, n))]
+  return [barramentosPadraoNovosDoQuadro({ L, A }), barramentosPadraoNovosDoQuadro(anterior), barramentosPadraoNovosDoQuadro(anterior, true), ...fileiras.map((n) => barramentosPadraoLegado(anterior, n))]
     .some((padrao) => canonico(padrao) === gravado);
 }
 

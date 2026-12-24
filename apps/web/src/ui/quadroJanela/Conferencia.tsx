@@ -1,24 +1,41 @@
 import type { ReactElement } from 'react';
 import type { ItemConferenciaQuadro } from '@hestia/model';
 import { useT, type Dict } from '../../editor/i18n.ts';
+import type { Etapa } from './ColunaEsquerda.tsx';
 import { decimais } from './numero.ts';
 
-/* Lista de pendências da montagem. Cada item leva ao ponto do quadro onde está o problema. */
+/*
+ * Lista de pendências da montagem. Cada item leva ao ponto do quadro onde está o problema. O que só falta porque o
+ * passo ainda não foi feito aparece como "falta fazer" (o do passo atual em destaque); no passo de conferir, tudo é
+ * cobrança.
+ */
 
 interface Props {
   itens: readonly ItemConferenciaQuadro[];
   /** Nome de cada peça e circuito pelo identificador, para as mensagens não mostrarem código interno. */
   nomes: ReadonlyMap<string, string>;
   onMostrar: (item: ItemConferenciaQuadro) => void;
+  etapa: Etapa;
 }
 
 type Traduzir = ReturnType<typeof useT>['t'];
+
+/** Passo que resolve cada falta. */
+const PASSO_DO_QUE_FALTA: Readonly<Record<string, Etapa>> = {
+  sem_geral: 'protecoes', circuito_sem_disjuntor: 'circuitos', falta_fio: 'ligacoes', sem_alimentacao: 'ligacoes',
+  barra_sem_alimentacao: 'ligacoes', falta_terra_caixa: 'ligacoes',
+};
 
 /** Pendências que falam de um borne, não da peça inteira. */
 const NOMEIAM_O_BORNE: ReadonlySet<string> = new Set(['borne_com_fios_demais', 'soma_no_borne', 'pontes', 'neutro_misturado']);
 
 export function textoDaPendencia(t: Traduzir, item: ItemConferenciaQuadro, nomes: ReadonlyMap<string, string>): string {
-  if (item.mensagem) return item.mensagem.replace(/"([^"]+)"/g, (tudo, id: string) => (nomes.has(id) ? `"${nomes.get(id)!}"` : tudo));
+  if (item.mensagem) {
+    return item.mensagem
+      // Identificadores de borne, barra e condutor entre parênteses não dizem nada a quem lê.
+      .replace(/ \((?:(?:borne|bus|circuito)_[^)]*|f_?\w*\d(?:, f_?\w*\d)*)\)/g, '')
+      .replace(/"([^"]+)"/g, (tudo, id: string) => (nomes.has(id) ? `"${nomes.get(id)!}"` : tudo));
+  }
   const dados = { ...(item.dados ?? {}) };
   if (NOMEIAM_O_BORNE.has(item.codigo) && item.pontoId) dados.nome = nomes.get(item.pontoId) ?? '';
   if (dados.nome === '' && typeof dados.tipo === 'string' && dados.tipo !== '') dados.nome = t(`qx_tipo_${dados.tipo}` as keyof Dict);
@@ -29,9 +46,43 @@ export function textoDaPendencia(t: Traduzir, item: ItemConferenciaQuadro, nomes
   return t(`qmj_conf_${item.codigo}` as keyof Dict, dados);
 }
 
-export function Conferencia({ itens, nomes, onMostrar }: Props): ReactElement {
+export function Conferencia({ itens, nomes, onMostrar, etapa }: Props): ReactElement {
   const { t } = useT();
-  const erros = itens.filter((i) => i.severidade === 'erro').length;
+  const passoDe = (i: ItemConferenciaQuadro): Etapa | undefined => (etapa === 'conferir' || i.severidade !== 'erro' ? undefined : PASSO_DO_QUE_FALTA[i.codigo]);
+  const falta = itens.filter((i) => passoDe(i) !== undefined);
+  const erros = itens.filter((i) => i.severidade === 'erro' && passoDe(i) === undefined);
+  const avisos = itens.filter((i) => i.severidade !== 'erro');
+
+  const linha = (item: ItemConferenciaQuadro, i: number): ReactElement => {
+    const passo = passoDe(item);
+    const classe = passo === undefined ? item.severidade : passo === etapa ? 'fazer atual' : 'fazer';
+    return (
+      <li key={`${item.codigo}-${item.moduloId ?? item.pontoId ?? item.circuitoId ?? ''}-${i}`}>
+        <button type="button" className={`qmj-pendencia ${classe}`} data-codigo={item.codigo} title={t('qmj_mostrar_onde')} onClick={() => onMostrar(item)}>
+          {textoDaPendencia(t, item, nomes)}
+        </button>
+      </li>
+    );
+  };
+  /** Os circuitos sem disjuntor ocupam uma linha só, que abre a lista. */
+  const linhas = (lista: readonly ItemConferenciaQuadro[]): ReactElement[] => {
+    const semDisjuntor = lista.filter((i) => i.codigo === 'circuito_sem_disjuntor');
+    if (semDisjuntor.length < 2) return lista.map(linha);
+    const passo = passoDe(semDisjuntor[0]!);
+    const classe = passo === undefined ? 'erro' : passo === etapa ? 'fazer atual' : 'fazer';
+    const grupo = (
+      <li key="circuitos-sem-disjuntor">
+        <details className="qmj-grupo">
+          <summary className={`qmj-pendencia ${classe}`} data-codigo="circuitos_sem_disjuntor">{t('qmj_circuitos_sem_disjuntor', { n: semDisjuntor.length })}</summary>
+          <ul>{semDisjuntor.map(linha)}</ul>
+        </details>
+      </li>
+    );
+    return lista.flatMap((item, i) => (item === semDisjuntor[0] ? [grupo] : item.codigo === 'circuito_sem_disjuntor' ? [] : [linha(item, i)]));
+  };
+
+  const doPasso = falta.filter((i) => passoDe(i) === etapa);
+  const depois = falta.filter((i) => passoDe(i) !== etapa);
   return (
     <section className="qmj-bloco qmj-conferencia" data-conferencia={itens.length}>
       <h3>{t('qmj_conferencia')}</h3>
@@ -39,15 +90,14 @@ export function Conferencia({ itens, nomes, onMostrar }: Props): ReactElement {
         <p className="qmj-tudo-certo">{t('qmj_sem_pendencias')}</p>
       ) : (
         <>
-          <p className="qmj-contagem">{t('qmj_pendencias', { erros, avisos: itens.length - erros })}</p>
+          <p className="qmj-contagem">
+            {falta.length > 0 ? `${t('qmj_falta_fazer', { n: falta.length })} · ` : ''}{t('qmj_pendencias', { erros: erros.length, avisos: avisos.length })}
+          </p>
           <ul>
-            {itens.map((item, i) => (
-              <li key={`${item.codigo}-${item.moduloId ?? item.pontoId ?? item.circuitoId ?? ''}-${i}`}>
-                <button type="button" className={`qmj-pendencia ${item.severidade}`} data-codigo={item.codigo} title={t('qmj_mostrar_onde')} onClick={() => onMostrar(item)}>
-                  {textoDaPendencia(t, item, nomes)}
-                </button>
-              </li>
-            ))}
+            {linhas(doPasso)}
+            {linhas(erros)}
+            {linhas(depois)}
+            {linhas(avisos)}
           </ul>
         </>
       )}

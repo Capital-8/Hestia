@@ -1,4 +1,5 @@
 /* eslint-disable max-lines -- catálogo, posição de potência, validações e vista frontal do quadro em coesão (ficha elet-disjuntores-potencia). */
+import { nomeLegivelDoBarramento } from './quadroBarramentosNomes.ts';
 import { totalDoCircuito } from './circuitosEletricos.ts';
 import type { Component, Id, Project } from './types.ts';
 import { CATALOGO_MODULOS_QUADRO_POTENCIA } from './moduloDinPotenciaCatalogo.ts';
@@ -499,7 +500,7 @@ export function moduloInvadeBarramento(
     if (!b || typeof b !== 'object') continue;
     const rBar = infoDoBarramento(p, c, b).retangulo;
     if (rMod.x < rBar.x + rBar.largura - 1e-6 && rBar.x < rMod.x + rMod.largura - 1e-6 && rMod.z < rBar.z + rBar.altura - 1e-6 && rBar.z < rMod.z + rMod.altura - 1e-6) {
-      return `O módulo "${modulo.id}" (${modulo.polos} polos) invade o barramento "${b.rotulo?.trim() || b.id}" (faixa reservada).`;
+      return `O módulo "${modulo.id}" (${modulo.polos} polos) invade a faixa reservada de "${nomeLegivelDoBarramento(barras, b)}".`;
     }
   }
   return null;
