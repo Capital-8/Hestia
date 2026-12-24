@@ -42,7 +42,7 @@ interface BarraDoLance {
   deBaixo?: BarraDoLance;
 }
 
-const ehLongitudinal = (g: GrupoBarras): boolean => g.posicao.papel !== 'estribo' && g.posicao.papel !== 'estriboVertical';
+const ehLongitudinal = (g: GrupoBarras): boolean => g.posicao.papel !== 'estribo' && g.posicao.papel !== 'estriboVertical' && g.posicao.papel !== 'arranque';
 
 function barrasDoLance(c: ContextoPilar, zBaseLance: number): BarraDoLance[] {
   const out: BarraDoLance[] = [];
@@ -160,8 +160,14 @@ export function desenharLances(project: Project, pilha: readonly LancePilha[], r
     p.preencher(caixa, p.paleta.concreto);
     p.linha('contorno-concreto', caixa, { closed: true });
     if (fund.marca) p.texto({ x: x1 - m(larguraTextoMm(fund.marca, E.texto.notaMm) + 2), y: fund.z0 + m(1) }, fund.marca, { fontMm: E.texto.notaMm });
-    // Apoio real (estaca ou viga) sem barras de arranque geradas: avisa no próprio desenho, sem inventar armadura.
-    if (arranques.length === 0) p.texto({ x: m(2), y: fund.z0 - m(E.texto.notaMm + 1.2) }, tx(lang, 'semArranque'), { fontMm: E.texto.notaMm });
+    // Apoio real sem barras de arranque geradas: no pilar sobre viga a folha diz quantas entraram (inclusive zero);
+    // nos demais apoios sem espera, avisa no próprio desenho, sem inventar armadura.
+    const totalArranques = arranques.reduce((n, a) => n + a.barras.length, 0);
+    if (fund.tipo === 'viga' && totalArranques > 0) {
+      p.texto({ x: m(2), y: fund.z0 - m(E.texto.notaMm + 1.2) }, tx(lang, 'arranqueQtd').replace('{n}', String(totalArranques)), { fontMm: E.texto.notaMm });
+    } else if (arranques.length === 0) {
+      p.texto({ x: m(2), y: fund.z0 - m(E.texto.notaMm + 1.2) }, tx(lang, 'semArranque'), { fontMm: E.texto.notaMm });
+    }
   }
   // Barras: traço grosso, chamada vertical centrada no trecho e emenda cotada quando há sobreposição.
   barras.forEach((lista, i) => {

@@ -703,6 +703,85 @@ function empacotarCompactosEmLinhas(unidades: readonly Unidade[], ocupados: read
   return out;
 }
 
+/**
+ * Tabelas ancoradas ao próprio grupo: cada tabela de peça procura o lugar livre mais próximo do retângulo dos desenhos
+ * daquela peça (ao lado ou abaixo, inclusive nos vãos livres do próprio grupo), sem se soltar na folha.
+ */
+function empacotarTabelasJuntoDoGrupo(
+  tabelas: readonly Medida[],
+  colocadosDes: readonly Colocado[],
+  medidasPorIndice: ReadonlyMap<number, Medida>,
+  ocupadosBase: readonly RetanguloMm[],
+  ctx: ContextoFolha,
+): Colocado[] | null {
+  const { inner, folga } = ctx;
+  const grupos = new Map<string, RetanguloMm>();
+  for (const c of colocadosDes) {
+    const el = medidasPorIndice.get(c.idx)?.vista.elemento;
+    if (!el) continue;
+    const g = grupos.get(el);
+    if (!g) grupos.set(el, { x: c.x, y: c.y, w: c.w, h: c.h });
+    else {
+      const x1 = Math.max(g.x + g.w, c.x + c.w);
+      const y1 = Math.max(g.y + g.h, c.y + c.h);
+      g.x = Math.min(g.x, c.x);
+      g.y = Math.min(g.y, c.y);
+      g.w = x1 - g.x;
+      g.h = y1 - g.y;
+    }
+  }
+  const postos: RetanguloMm[] = [...ocupadosBase, ...colocadosDes.map((c) => ({ x: c.x, y: c.y, w: c.w, h: c.h }))];
+  const out: Colocado[] = [];
+  for (const m of [...tabelas].sort((a, b) => a.idx - b.idx)) {
+    const grupo = m.vista.elemento ? grupos.get(m.vista.elemento) : undefined;
+    if (!grupo) return null;
+    const xs = new Set<number>([
+      inner.x0,
+      inner.x1 - m.w,
+      grupo.x,
+      grupo.x + grupo.w - m.w,
+      grupo.x + grupo.w + folga,
+      grupo.x - m.w - folga,
+    ]);
+    const ys = new Set<number>([
+      inner.y0,
+      inner.y1 - m.h,
+      grupo.y,
+      grupo.y + grupo.h - m.h,
+      grupo.y - m.h - folga,
+      grupo.y + grupo.h + folga,
+    ]);
+    for (const o of postos) {
+      xs.add(o.x);
+      xs.add(o.x + o.w + folga);
+      xs.add(o.x - m.w - folga);
+      ys.add(o.y);
+      ys.add(o.y - m.h - folga);
+      ys.add(o.y + o.h + folga);
+    }
+    let melhor: { x: number; y: number; score: number } | null = null;
+    for (const y of ys) {
+      if (y < inner.y0 - EPS || y + m.h > inner.y1 + EPS) continue;
+      for (const x of xs) {
+        if (x < inner.x0 - EPS || x + m.w > inner.x1 + EPS) continue;
+        const r = { x, y, w: m.w, h: m.h };
+        if (postos.some((o) => colideCom(r, o, folga))) continue;
+        const dx = Math.max(0, r.x - (grupo.x + grupo.w), grupo.x - (r.x + r.w));
+        const dy = Math.max(0, r.y - (grupo.y + grupo.h), grupo.y - (r.y + r.h));
+        const acima = r.y >= grupo.y + grupo.h - EPS ? 1.5 : 0;
+        const score = Math.hypot(dx, dy) + acima;
+        if (!melhor || score < melhor.score - EPS || (Math.abs(score - melhor.score) <= EPS && (y > melhor.y + EPS || (Math.abs(y - melhor.y) <= EPS && x < melhor.x - EPS)))) {
+          melhor = { x, y, score };
+        }
+      }
+    }
+    if (!melhor) return null;
+    out.push({ idx: m.idx, x: melhor.x, y: melhor.y, w: m.w, h: m.h, escala: m.escala });
+    postos.push({ x: melhor.x, y: melhor.y, w: m.w, h: m.h });
+  }
+  return out;
+}
+
 /** Põe o bloco compacto de cada elemento na folha (encaixe por contorno; formato clássico). */
 function empacotarCompactos(unidades: readonly Unidade[], ocupados: readonly RetanguloMm[], ctx: ContextoFolha): Colocado[] | null {
   const total = unidades.reduce((n, u) => n + u.medidas.length, 0);
@@ -737,33 +816,6 @@ function empacotarCompactos(unidades: readonly Unidade[], ocupados: readonly Ret
     if (out.length === total) return out;
   }
   return null;
-}
-
-/** Tabelas nos espaços livres (à direita das linhas, abaixo delas ou no canto): primeiro o lugar mais alto, depois o mais à esquerda. */
-function empacotarTabelasEspacoLivre(tabelas: readonly Medida[], ocupados: readonly RetanguloMm[], ctx: ContextoFolha): Colocado[] | null {
-  const { inner, folga } = ctx;
-  const out: Colocado[] = [];
-  const postos: RetanguloMm[] = [...ocupados];
-  for (const m of tabelas) {
-    const ys = [...new Set([inner.y1 - m.h, ...postos.map((o) => o.y - folga - m.h)])]
-      .filter((y) => y >= inner.y0 - EPS && y + m.h <= inner.y1 + EPS)
-      .sort((a, b) => b - a);
-    const xs = [...new Set([inner.x0, ...postos.map((o) => o.x + o.w + folga)])]
-      .filter((x) => x >= inner.x0 - EPS && x + m.w <= inner.x1 + EPS)
-      .sort((a, b) => a - b);
-    let melhor: { x: number; y: number } | null = null;
-    for (const y of ys) {
-      for (const x of xs) {
-        const r = { x, y, w: m.w, h: m.h };
-        if (postos.some((o) => colideCom(r, o, folga))) continue;
-        if (!melhor || y > melhor.y + EPS || (Math.abs(y - melhor.y) <= EPS && x < melhor.x - EPS)) melhor = { x, y };
-      }
-    }
-    if (!melhor) return null;
-    out.push({ idx: m.idx, x: melhor.x, y: melhor.y, w: m.w, h: m.h, escala: m.escala });
-    postos.push({ x: melhor.x, y: melhor.y, w: m.w, h: m.h });
-  }
-  return out;
 }
 
 /**
@@ -930,11 +982,10 @@ function empacotarUmaFolha(
       const comResumo = [...obstaculos, ...daFolha.map((c) => ({ x: c.x, y: c.y, w: c.w, h: c.h }))];
       const colocadosDes = empacotarCompactosEmLinhas(montarUnidades(desenhos), comResumo, ctx);
       if (!colocadosDes) return null;
-      const ocupadosDes = [...comResumo, ...colocadosDes.map((c) => ({ x: c.x, y: c.y, w: c.w, h: c.h }))];
-      const dasPecas = empacotarTabelasEspacoLivre(tabelas.filter((t) => t.vista.elemento), ocupadosDes, ctx);
+      const porIndice = new Map(medidas.map((m) => [m.idx, m]));
+      const dasPecas = empacotarTabelasJuntoDoGrupo(tabelas.filter((t) => t.vista.elemento), colocadosDes, porIndice, comResumo, ctx);
       if (!dasPecas) return null;
-      const colocadosTabelas = [...daFolha, ...dasPecas];
-      const colocados = [...colocadosLegendas, ...colocadosTabelas, ...colocadosDes];
+      const colocados = [...colocadosLegendas, ...daFolha, ...dasPecas, ...colocadosDes];
       return validarLayout(colocados, medidas, ctx) ? { colocados } : null;
     }
     const colocadosTabelas = empacotarTabelasDireita(tabelas, ctx, obstaculos);

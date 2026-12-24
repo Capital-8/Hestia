@@ -44,6 +44,42 @@ function distanciaAoCaminho(q: Vec2, caminho: readonly Vec2[]): number {
 
 const raioDe = (b: BarraLocal): number => b.barra.raioM ?? b.barra.bitolaMm / 2000;
 
+type ModeloEstriboSecao = {
+  b: BarraLocal;
+  n: number;
+  zona: ReturnType<typeof estribosDoPilar>[number]['zonas'][number];
+  grupo: ReturnType<typeof estribosDoPilar>[number]['grupo'];
+};
+
+/** Estribo que a seção do pilar mostra (o mais próximo da meia altura, como no corte da viga). */
+function estriboDaSecaoPilar(c: ContextoPilar): ModeloEstriboSecao | null {
+  const zMeio = c.altura / 2;
+  let modelo: ModeloEstriboSecao | null = null;
+  let dMin = Infinity;
+  for (const e of estribosDoPilar(c)) {
+    for (const z of e.zonas) {
+      for (const bp of z.barras) {
+        const original = e.grupo.barras.find((x) => x.barra === bp.barra);
+        if (!original) continue;
+        const zm = original.pts.reduce((a, q) => a + q.z, 0) / original.pts.length;
+        if (Math.abs(zm - zMeio) < dMin) {
+          dMin = Math.abs(zm - zMeio);
+          modelo = { b: original, n: z.n, zona: z, grupo: e.grupo };
+        }
+      }
+    }
+  }
+  return modelo;
+}
+
+/** Posição do estribo cujo desdobramento já sai junto da seção do pilar; `null` quando a seção não desenha a forma. */
+export function numeroEstriboDesenhadoNaSecao(c: ContextoPilar): number | null {
+  const modelo = estriboDaSecaoPilar(c);
+  if (!modelo) return null;
+  const forma = modelo.grupo.posicao.forma;
+  return forma.codigo === 'estriboRetangular' || forma.codigo === 'estriboCircular' ? modelo.grupo.posicao.numero : null;
+}
+
 export interface OpcoesSecaoPilar {
   /** Título `SEÇÃO P1` + escala acima da seção (padrão). Falso nos blocos por lance, que não levam título. */
   titulo?: boolean;
@@ -64,23 +100,7 @@ export function desenharSecaoPilar(c: ContextoPilar, opts: OpcoesSecaoPilar = {}
   p.linha('contorno-concreto', c.anel, { closed: true });
 
   const zMeio = c.altura / 2;
-  const estribos = estribosDoPilar(c);
-  // Estribo mostrado: o mais próximo da meia altura (a seção passa por um estribo, como no corte da viga).
-  let modelo: { b: BarraLocal; n: number; zona: (typeof estribos)[number]['zonas'][number]; grupo: (typeof estribos)[number]['grupo'] } | null = null;
-  let dMin = Infinity;
-  for (const e of estribos) {
-    for (const z of e.zonas) {
-      for (const bp of z.barras) {
-        const original = e.grupo.barras.find((x) => x.barra === bp.barra);
-        if (!original) continue;
-        const zm = original.pts.reduce((a, q) => a + q.z, 0) / original.pts.length;
-        if (Math.abs(zm - zMeio) < dMin) {
-          dMin = Math.abs(zm - zMeio);
-          modelo = { b: original, n: z.n, zona: z, grupo: e.grupo };
-        }
-      }
-    }
-  }
+  const modelo = estriboDaSecaoPilar(c);
   if (modelo) p.linha('estribo-corte', modelo.b.pts.map((q) => ({ x: q.u, y: q.v })));
 
   const estriboPts = modelo ? modelo.b.pts.map((q) => ({ x: q.u, y: q.v })) : null;

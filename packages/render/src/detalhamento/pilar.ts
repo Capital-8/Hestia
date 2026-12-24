@@ -10,7 +10,7 @@ import { desenharElevacaoPilha } from './pilarElevacao.ts';
 import { desenharLances } from './pilarLances.ts';
 import { pilhaDoPilar } from './pilarPilha.ts';
 import { lancesDoRecorte } from './pilarRecorte.ts';
-import { desenharSecaoPilar } from './pilarSecao.ts';
+import { desenharSecaoPilar, numeroEstriboDesenhadoNaSecao } from './pilarSecao.ts';
 import { tx } from './textos.ts';
 import type { DesenhoDetalhe, DetalheElemento, OpcoesDetalhe } from './tipos.ts';
 import { opcoesComEscalasDaPeca } from './escalasDetalhamento.ts';
@@ -61,7 +61,10 @@ export function detalharPilar(project: Project, pilarId: string, opcoes: OpcoesD
     }
     // O quadro leva a mesma marca do título (a da pilha e o lance), não a marca interna do trecho de cima.
     const marcaQuadro = lances && rec.total > 1 ? `${marcaPilar} - ${tx(c.base.lang, 'lanceTitulo')} ${rec.numero}` : undefined;
-    const resto: DesenhoDetalhe[] = [...desenhosDeDobramento(project, pilarId, c.base.lang, c.base.perfil, undefined, opcoes.escalaForma), ...desenhosDasTabelas(project, pilarId, c.base.marca, c.base.lang, c.base.perfil, opcoes.perdaPct, undefined, true, undefined, marcaQuadro, opcoes.escalaGanchos)];
+    // O estribo que a seção já desdobra por completo não repete num detalhe solto; outro estribo sem seção continua.
+    const estriboSecao = numeroEstriboDesenhadoNaSecao(c);
+    const formas = desenhosDeDobramento(project, pilarId, c.base.lang, c.base.perfil, undefined, opcoes.escalaForma).filter((d) => estriboSecao === null || d.id !== `forma-N${estriboSecao}`);
+    const resto: DesenhoDetalhe[] = [...formas, ...desenhosDasTabelas(project, pilarId, c.base.marca, c.base.lang, c.base.perfil, opcoes.perdaPct, undefined, true, undefined, marcaQuadro, opcoes.escalaGanchos)];
     const linhas = [topo, ...comporBlocosQuebrando(resto.map(blocoDe), LARGURA_ALVO_MM)];
     const { desenhos, composicao } = comporBlocosEmLinhas(linhas);
     const baseZ = pilha[0]!.z0;

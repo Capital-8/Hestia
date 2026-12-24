@@ -70,8 +70,9 @@ export function desenharElevacaoPilha(
     p.linha('contorno-concreto', [{ x: a, y: yA }, { x: b, y: yA }, { x: b, y: yB }, { x: a, y: yB }], { closed: true });
     // Barras: cada linha distinta uma vez; o texto da chamada vai para a direita, com líder até a barra.
     c.base.grupos.forEach((g) => {
-      // A armadura própria do lance de cima não aparece: só o concreto dele e as barras que sobem do lance pedido.
-      if (ehEstribo(g) || i > alvo) return;
+      // A armadura própria do lance de cima não aparece: só o concreto dele e as barras que sobem do lance pedido; o
+      // arranque fica na elevação do lance, não nas vistas H/B.
+      if (ehEstribo(g) || g.posicao.papel === 'arranque' || i > alvo) return;
       // Do lance de baixo só interessa o que sobe para este lance (em cinza interrompido, só o número).
       const deBaixo = i < alvo;
       if (deBaixo && !g.barras.some((bl) => z0 + extensao(bl, 'z').max > pilha[alvo]!.z0 - zBase + 0.02)) return;
