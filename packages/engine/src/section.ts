@@ -1,5 +1,5 @@
 /* eslint-disable max-lines -- a seção reúne a montagem do corte de todos os elementos numa passada só (o cálculo de cada um já vive em `section*.ts`); dividir perderia a ordem de oclusão e o contrato único de origem. */
-import { difference, intersection, machineNumber, orientedRect, unionClipper, type MultiPolygon, type Polygon, type Vec2 } from '@hestia/geom';
+import { difference, intersection, machineNumber, orientedRect, unionClipper, unirGruposSecaoWasm, type MultiPolygon, type Polygon, type Vec2 } from '@hestia/geom';
 import { openingLineConvention, openingProfilesOf, openingType, openingsOfWall, materialEfetivoDoBatente, wallsOnLevel, type HatchKind, type Id, type OpeningGlassKind, type OpeningLineConvention, type Project } from '@hestia/model';
 import { bandTopAt } from './profile.ts';
 import { fuseBands } from './bandFuse.ts';
@@ -29,7 +29,7 @@ import { sectionOfPools } from './pool.ts';
 import { sectionOfBrise } from './sectionBrise.ts';
 import { sectionOfFurniture } from './sectionFurniture.ts';
 import { sectionOfGeneric } from './sectionGeneric.ts';
-import { OCCLUSION_RANK, visibleParts, type OcclusionItem } from './sectionOcclusion.ts';
+import { OCCLUSION_RANK, secaoOclusaoWasmAtivo, visibleParts, type OcclusionItem } from './sectionOcclusion.ts';
 import { uniqueOrigins, type SectionPart } from './sectionParts.ts';
 import { cutPieces, cutRegions, type CutPiece } from './sectionCut.ts';
 import { membraneCutsOf, type SectionMembrane } from './sectionMembrane.ts';
@@ -215,7 +215,29 @@ function groupBeyond(list: SectionBeyond[]): SectionBeyond[] {
     if (group) group.push(b);
     else byKey.set(key, [b]);
   });
-  return [...byKey.values()].map((g) => (g.length === 1 ? g[0]! : { ...g[0]!, polygons: unionClipper(...g.map((b) => b.polygons)) }));
+  const grupos = [...byKey.values()];
+  if (secaoOclusaoWasmAtivo()) {
+    const multiIdx: number[] = [];
+    const lotes: MultiPolygon[][] = [];
+    for (let i = 0; i < grupos.length; i++) {
+      if (grupos[i]!.length > 1) {
+        multiIdx.push(i);
+        lotes.push(grupos[i]!.map((b) => b.polygons));
+      }
+    }
+    if (lotes.length > 0) {
+      const unidos = unirGruposSecaoWasm(lotes);
+      if (unidos !== null) {
+        const out = grupos.map((g) => g[0]!);
+        for (let k = 0; k < multiIdx.length; k++) {
+          const i = multiIdx[k]!;
+          out[i] = { ...grupos[i]![0]!, polygons: unidos[k]! };
+        }
+        return out;
+      }
+    }
+  }
+  return grupos.map((g) => (g.length === 1 ? g[0]! : { ...g[0]!, polygons: unionClipper(...g.map((b) => b.polygons)) }));
 }
 
 /** Camada de laje entre as cotas de base (b0 em t0, b1 em t1) e de topo (u0 em t0, u1 em t1): trapézio se inclinada. */
@@ -594,7 +616,13 @@ function assembleSectionBase(p: Project, line: SectionLine, parts: readonly Sect
   // Telhado: as camadas projetam na mesma área (a face é inclinada), então a de cima (índice menor) desenha por último.
   beyondVisible.sort((x, y) => y.depth - x.depth || (x.roofId || y.roofId ? y.layerIndex - x.layerIndex : x.layerIndex - y.layerIndex));
   openingsVisible.sort((x, y) => y.depth - x.depth);
-  const silhouette = semFrestas(unionClipper(...cut.map((c) => c.polygons), ...beyondVisible.map((b) => b.polygons)));
+  const silOps: MultiPolygon[] = [...cut.map((c) => c.polygons), ...beyondVisible.map((b) => b.polygons)];
+  let silRaw: MultiPolygon | null = null;
+  if (secaoOclusaoWasmAtivo() && silOps.length > 0) {
+    const r = unirGruposSecaoWasm([silOps]);
+    if (r !== null) silRaw = r[0]!;
+  }
+  const silhouette = semFrestas(silRaw ?? unionClipper(...silOps));
   const levels = p.levels.map((l) => ({ levelId: l.id, name: l.name, z: l.elevation }));
   if (!isFinite(zMin)) return { ...empty, levels };
   const roofEdges = visibleRoofEdges(edgeCands, cut, beyondVisible, openingsVisible);
