@@ -563,7 +563,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
   // estilo da SUA categoria gráfica (adendo 2 do ADR 0060: sapata, viga e pilar não compartilham mais o estilo).
   if (!rp) {
     const formas = !areaPlan && planViewFor(p, input.levelId, input.planId)?.discipline === 'estrutura';
-    const est = structuralPlanParts(p, input.levelId, theme, input.dark, detail, hidden, paint.column, scale, formas);
+    const est = structuralPlanParts(p, input.levelId, theme, input.dark, detail, hidden, paint.column, scale, formas, paint.beam, paint.footing);
     // Estilo da categoria de cada parte, mas mantendo a ordem de desenho de sempre: todos os preenchimentos, depois
     // todos os traços e por fim os rótulos (sapata, viga, pilar).
     const partes = [paintOps(est.footings, paint.footing, fillBase), paintOps(est.beams, paint.beam, fillBase), paintOps(est.columns, paint.column, fillBase)];

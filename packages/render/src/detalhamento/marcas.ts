@@ -58,6 +58,14 @@ export function marcasDeExibicao(project: Project): ReadonlyMap<Id, string> {
     const explicita = typeof (e as unknown as { marca?: unknown }).marca === 'string' ? ((e as unknown as { marca: string }).marca).trim() : (typeof e.mark === 'string' ? e.mark.trim() : '');
     if (explicita) mapa.set(e.id, explicita);
   }
+  // Lances alinhados na mesma prumada compartilham a marca automática (o lance se distingue pelo nível).
+  const pilhaDaColuna = (c: { at: { x: number; y: number } }): string => `${Math.round(c.at.x * 1e4)}|${Math.round(c.at.y * 1e4)}`;
+  const marcaDaPilha = new Map<string, string>();
+  for (const e of elementos) {
+    if (e.kind !== 'column' || !mapa.has(e.id)) continue;
+    const k = pilhaDaColuna(e as { at: { x: number; y: number } });
+    if (!marcaDaPilha.has(k)) marcaDaPilha.set(k, mapa.get(e.id)!);
+  }
   for (const e of elementos) {
     if (mapa.has(e.id)) continue;
     const pref = prefixoDeExibicao(project, e);
@@ -65,6 +73,23 @@ export function marcasDeExibicao(project: Project): ReadonlyMap<Id, string> {
     const set = usados.get(cat) ?? new Set<string>();
     usados.set(cat, set);
     const k = chavePref(cat, pref);
+    if (e.kind === 'column') {
+      const pilha = pilhaDaColuna(e as { at: { x: number; y: number } });
+      let marca = marcaDaPilha.get(pilha);
+      if (!marca) {
+        let n = (maximos.get(k) ?? 0) + 1;
+        marca = `${pref}${n}`;
+        while (set.has(marca)) {
+          n += 1;
+          marca = `${pref}${n}`;
+        }
+        marcaDaPilha.set(pilha, marca);
+        maximos.set(k, n);
+      }
+      set.add(marca);
+      mapa.set(e.id, marca);
+      continue;
+    }
     let n = (maximos.get(k) ?? 0) + 1;
     let marca = `${pref}${n}`;
     while (set.has(marca)) {

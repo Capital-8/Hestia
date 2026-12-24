@@ -2,7 +2,7 @@ import { openingTypeById } from './openingNominal.ts';
 import { openingHeight, openingType, wallHeight, wallType } from './queries.ts';
 import { expandTagFormat, tagFamilyFor, type TagToken } from './tagFamily.ts';
 import { unitsOf } from './units.ts';
-import { wallThicknessOf } from './wallType.ts';
+import { faixaEstrutural, wallThicknessOf } from './wallType.ts';
 import { formatQuantity } from './unitsFormat.ts';
 import { posicaoDaChaveDoElemento } from './tabelaFerros.ts';
 import { SISTEMAS_PADRAO } from './sistemasPadrao.ts';
@@ -65,19 +65,21 @@ export function elementTagValues(p: Project, hostId: Id, withUnit = false): Part
     mark: 'mark' in e && typeof e.mark === 'string' && e.mark !== '' ? e.mark : 'marca' in e && typeof e.marca === 'string' ? e.marca : '',
     level: p.levels.find((l) => l.id === levelId)?.name ?? '',
     width: opening ? formatQuantity(units, 'length', openingType(p, e).width, { withUnit })
-      : e.kind === 'wall' ? formatQuantity(units, 'smallLength', wallThicknessOf(wallType(p, e)), { withUnit })
+      : e.kind === 'wall' ? formatQuantity(units, 'smallLength', wallThicknessOf(wallType(p, e)), { withUnit, trim: true })
       : e.kind === 'column' || e.kind === 'beam' || e.kind === 'footing'
-        ? (type && 'width' in type ? formatQuantity(units, 'smallLength', type.width, { withUnit }) : '')
+        ? (type && 'width' in type ? formatQuantity(units, 'smallLength', type.width, { withUnit, trim: true }) : '')
         : '',
     height: opening ? formatQuantity(units, 'length', openingHeight(openingType(p, e), e), { withUnit })
       : e.kind === 'wall' ? formatQuantity(units, 'length', wallHeight(p, e), { withUnit })
       : e.kind === 'room' ? formatQuantity(units, 'length', e.ceilingHeight ?? p.defaults.wallHeight, { withUnit })
       // seção da peça: a altura de viga e pilar é `depth`; a da sapata, a espessura
       : e.kind === 'beam' || e.kind === 'column'
-        ? (type && 'depth' in type ? formatQuantity(units, 'smallLength', type.depth, { withUnit }) : '')
+        ? (type && 'depth' in type ? formatQuantity(units, 'smallLength', type.depth, { withUnit, trim: true }) : '')
         : e.kind === 'footing'
-          ? (type && 'thickness' in type ? formatQuantity(units, 'smallLength', type.thickness, { withUnit }) : '')
-          : '',
+          ? (type && 'thickness' in type ? formatQuantity(units, 'smallLength', type.thickness, { withUnit, trim: true }) : '')
+          : e.kind === 'slab'
+            ? (type && 'layers' in type ? formatQuantity(units, 'smallLength', faixaEstrutural(type).espessura, { withUnit, decimals: 1 }) : '')
+            : '',
   };
 }
 

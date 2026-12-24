@@ -77,7 +77,7 @@ describe('viga: trecho parcial da barra longitudinal', () => {
 });
 
 describe('viga: pele distribuída entre as faces sem coincidir com topo/base', () => {
-  it('três níveis por lateral ficam no interior, simétricos e separados dos longitudinais', () => {
+  it('um nível por lateral fica no interior, separado dos longitudinais e dentro do espaçamento máximo', () => {
     const r = vigaArmada([
       { papel: 'longitudinal', face: 'superior', bitolaMm: 10, quantidade: 2 },
       { papel: 'longitudinal', face: 'inferior', bitolaMm: 10, quantidade: 2 },
@@ -87,9 +87,9 @@ describe('viga: pele distribuída entre as faces sem coincidir com topo/base', (
     expect(r.r.avisos).toEqual([]);
     const longs = r.r.barras.filter((b) => b.papel === 'longitudinal');
     const pele = r.r.barras.filter((b) => b.papel === 'pele');
-    expect(pele).toHaveLength(6);
-    expect(pele.filter((b) => b.face === 'lateralA')).toHaveLength(3);
-    expect(pele.filter((b) => b.face === 'lateralB')).toHaveLength(3);
+    expect(pele).toHaveLength(2);
+    expect(pele.filter((b) => b.face === 'lateralA')).toHaveLength(1);
+    expect(pele.filter((b) => b.face === 'lateralB')).toHaveLength(1);
     const zLongSup = Math.max(...longs.filter((b) => b.face === 'superior').map((b) => b.pontos[0]![2]));
     const zLongInf = Math.min(...longs.filter((b) => b.face === 'inferior').map((b) => b.pontos[0]![2]));
     // Longitudinais Ø10 com estribo Ø5: z = 3 − 0,025 − 0,005 − 0,005 = 2,965 (topo) e 2,635 (base).
@@ -100,16 +100,13 @@ describe('viga: pele distribuída entre as faces sem coincidir com topo/base', (
         .filter((b) => b.face === side)
         .map((b) => b.pontos[0]![2])
         .sort((a, b) => a - b);
-      expect(zs).toHaveLength(3);
-      // Faixa livre entre os longitudinais: 2,64515 .. 2,95485; níveis centrados em 2,722575 / 2,800 / 2,877425.
-      for (const z of zs) {
-        expect(z).toBeGreaterThan(2.64515);
-        expect(z).toBeLessThan(2.95485);
-      }
-      expect(zs[0]).toBeCloseTo(2.722575, 5);
-      expect(zs[1]).toBeCloseTo(2.8, 5);
-      expect(zs[2]).toBeCloseTo(2.877425, 5);
-      expect(zs[0]! + zs[2]!).toBeCloseTo(5.6, 5);
+      expect(zs).toHaveLength(1);
+      // Faixa livre entre os longitudinais: 2,64515 .. 2,95485; uma estação centrada em 2,800 (passos 16,5 cm).
+      expect(zs[0]).toBeGreaterThan(2.64515);
+      expect(zs[0]).toBeLessThan(2.95485);
+      expect(zs[0]).toBeCloseTo(2.8, 5);
+      expect(zs[0]! - zLongInf).toBeCloseTo(0.165, 5);
+      expect(zLongSup - zs[0]!).toBeCloseTo(0.165, 5);
     }
   });
 });

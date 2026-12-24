@@ -103,6 +103,11 @@ export interface OpcoesDistribuicao {
    * encaixe por cantos.
    */
   blocosCompactos?: boolean;
+  /**
+   * Alinha os blocos compactos em linhas a partir da margem esquerda (topo-alinhados na linha, sem escadinha),
+   * reservando as tabelas nos espaços livres. Ausente/falso mantém o encaixe compacto por contorno.
+   */
+  linhasAlinhadas?: boolean;
 }
 
 export interface VistaDistribuida {
@@ -181,6 +186,7 @@ interface ContextoFolha {
   larguraUnidade: number;
   porCantos: boolean;
   blocosCompactos: boolean;
+  linhasAlinhadas: boolean;
 }
 
 const EPS = 1e-6;
@@ -567,7 +573,8 @@ function arranjosDoBloco(medidas: readonly Medida[], larguraTotal: number, altur
   const todos: Bloco[] = [];
   // Ordem de leitura e, para fechar os vazios, a vista principal seguida das demais da mais alta à mais baixa.
   const [principal, ...demais] = locais;
-  const ordens = [locais, [principal!, ...demais.sort((a, b) => b.h - a.h || b.w - a.w || a.idx - b.idx)]];
+  const cmpTamanho = (a: number, b: number): number => (Math.abs(a - b) > 1e-6 ? b - a : 0);
+  const ordens = [locais, [principal!, ...demais.sort((a, b) => cmpTamanho(a.h, b.h) || cmpTamanho(a.w, b.w) || a.idx - b.idx)]];
   for (let largura = Math.max(...locais.map((m) => m.w)); largura <= larguraTotal + EPS; largura += PASSO_BLOCO_MM) {
     for (const ordem of ordens) {
       const b = blocoNaLargura(ordem, largura, alturaTotal, folga);
@@ -604,13 +611,101 @@ function formatosDoBloco(u: Unidade, ctx: ContextoFolha): Bloco[] {
   return arranjos.map((a) => ({ w: a.w, h: a.h, vistas: a.vistas.map((v) => ({ medida: u.medidas[v.i]!, x: v.x, y: v.y })) }));
 }
 
+/** Escolhe o formato do bloco de uma unidade que cabe em `maxW`/`maxH` (menor altura; no empate, menor largura). */
+function blocoQueCabe(opcoes: readonly Bloco[], maxW: number, maxH: number): Bloco | null {
+  let melhor: Bloco | null = null;
+  for (const b of opcoes) {
+    if (b.w > maxW + EPS || b.h > maxH + EPS) continue;
+    if (!melhor || b.h < melhor.h - EPS || (Math.abs(b.h - melhor.h) <= EPS && b.w < melhor.w - EPS)) melhor = b;
+  }
+  return melhor;
+}
+
+/** X mais à esquerda (a partir de `xStart`) livre de obstáculos para a caixa `w×h` em `y`, respeitando a margem. */
+function xLivreEmLinha(xStart: number, y: number, w: number, h: number, obstaculos: readonly RetanguloMm[], inner: Caixa, folga: number): number | null {
+  let x = Math.max(inner.x0, xStart);
+  for (let passo = 0; passo < obstaculos.length + 2; passo++) {
+    if (x + w > inner.x1 + EPS) return null;
+    const r = { x, y, w, h };
+    const bat = obstaculos.find((o) => colideCom(r, o, folga));
+    if (!bat) return x;
+    const proximo = bat.x + bat.w + folga;
+    if (proximo <= x + EPS) return null;
+    x = proximo;
+  }
+  return null;
+}
+
 /**
- * Põe o bloco compacto de cada elemento na folha. Tenta primeiro a ordem de leitura; se não couber, os blocos mais altos
- * antes. Em cada ordem, cada bloco toma o formato que fica mais alto na folha (no empate, o de menor área).
+ * Põe os blocos compactos dos elementos em LINHAS a partir da margem esquerda (sem escadinha): cada linha fica
+ * topo-alinhada e os blocos seguintes só entram à direita na mesma linha; quando não cabem, abrem a linha de baixo
+ * na margem. A altura da linha é a do bloco mais alto. Evita selo, legendas e vistas já existentes.
  */
+function empacotarCompactosEmLinhas(unidades: readonly Unidade[], ocupados: readonly RetanguloMm[], ctx: ContextoFolha): Colocado[] | null {
+  const total = unidades.reduce((n, u) => n + u.medidas.length, 0);
+  if (total === 0) return [];
+  const papel = unidades.reduce((s, u) => s + u.medidas.reduce((a, m) => a + m.w * m.h, 0), 0);
+  if (papel > (ctx.inner.x1 - ctx.inner.x0) * (ctx.inner.y1 - ctx.inner.y0)) return null;
+  const formatos = unidades.map((u) => formatosDoBloco(u, ctx));
+  if (formatos.some((f) => f.length === 0)) return null;
+  const { inner, folga } = ctx;
+  const out: Colocado[] = [];
+  const blocosPostos: RetanguloMm[] = [];
+  const todos = () => [...ocupados, ...blocosPostos];
+  let rowTop = inner.y1;
+  let rowHeight = 0;
+  let xCursor = inner.x0;
+  let rowUsed = false;
+  for (const opcoes of formatos) {
+    let escolhido: { bloco: Bloco; x: number; y: number } | null = null;
+    if (rowUsed) {
+      const bloco = blocoQueCabe(opcoes, inner.x1 - xCursor, rowTop - inner.y0);
+      if (bloco) {
+        const y = rowTop - bloco.h;
+        const x = xLivreEmLinha(xCursor, y, bloco.w, bloco.h, todos(), inner, folga);
+        if (x !== null && x + bloco.w <= inner.x1 + EPS) escolhido = { bloco, x, y };
+      }
+      if (!escolhido) {
+        rowTop = rowTop - rowHeight - folga;
+        rowHeight = 0;
+        xCursor = inner.x0;
+        rowUsed = false;
+      }
+    }
+    if (!escolhido) {
+      const fullW = inner.x1 - inner.x0;
+      const ys = [...new Set([rowTop, ...todos().map((o) => o.y - folga)])]
+        .filter((y) => y <= rowTop + EPS)
+        .sort((a, b) => b - a);
+      for (const yTop of ys) {
+        const bloco = blocoQueCabe(opcoes, fullW, yTop - inner.y0);
+        if (!bloco) continue;
+        const y = yTop - bloco.h;
+        if (y < inner.y0 - EPS) continue;
+        const x = xLivreEmLinha(inner.x0, y, bloco.w, bloco.h, todos(), inner, folga);
+        if (x !== null && x + bloco.w <= inner.x1 + EPS) {
+          escolhido = { bloco, x, y };
+          rowTop = yTop;
+          break;
+        }
+      }
+      if (!escolhido) return null;
+    }
+    const { bloco, x, y } = escolhido;
+    for (const v of bloco.vistas) {
+      out.push({ idx: v.medida.idx, x: x + v.x, y: y + v.y, w: v.medida.w, h: v.medida.h, escala: v.medida.escala });
+    }
+    blocosPostos.push({ x, y, w: bloco.w, h: bloco.h });
+    xCursor = x + bloco.w + folga;
+    rowHeight = Math.max(rowHeight, bloco.h);
+    rowUsed = true;
+  }
+  return out;
+}
+
+/** Põe o bloco compacto de cada elemento na folha (encaixe por contorno; formato clássico). */
 function empacotarCompactos(unidades: readonly Unidade[], ocupados: readonly RetanguloMm[], ctx: ContextoFolha): Colocado[] | null {
   const total = unidades.reduce((n, u) => n + u.medidas.length, 0);
-  // Mais papel em desenhos do que a folha tem: não há arranjo possível.
   const papel = unidades.reduce((s, u) => s + u.medidas.reduce((a, m) => a + m.w * m.h, 0), 0);
   if (papel > (ctx.inner.x1 - ctx.inner.x0) * (ctx.inner.y1 - ctx.inner.y0)) return null;
   const formatos = unidades.map((u) => formatosDoBloco(u, ctx));
@@ -623,7 +718,17 @@ function empacotarCompactos(unidades: readonly Unidade[], ocupados: readonly Ret
       let melhor: { postos: Colocado[]; base: number } | null = null;
       for (const bloco of opcoes) {
         const postos = empacotarPorContorno(bloco, ctx.inner, ocupadosAgora, ctx.folga, melhor?.base ?? -Infinity);
-        if (postos) melhor = { postos, base: Math.min(...postos.map((c) => c.y)) };
+        if (!postos) continue;
+        const minX = Math.min(...postos.map((c) => c.x));
+        const y0 = Math.min(...postos.map((c) => c.y));
+        const y1 = Math.max(...postos.map((c) => c.y + c.h));
+        const naMargem = minX <= ctx.inner.x0 + 0.01;
+        const encostado = ocupadosAgora.some((o) => {
+          const ox1 = o.x + o.w;
+          return ox1 <= minX + 0.01 && ox1 >= minX - 16 && o.y < y1 - 0.01 && o.y + o.h > y0 + 0.01;
+        });
+        if (!naMargem && !encostado) continue;
+        melhor = { postos, base: Math.min(...postos.map((c) => c.y)) };
       }
       if (!melhor) break;
       out.push(...melhor.postos);
@@ -634,6 +739,33 @@ function empacotarCompactos(unidades: readonly Unidade[], ocupados: readonly Ret
   return null;
 }
 
+/** Tabelas nos espaços livres (à direita das linhas, abaixo delas ou no canto): primeiro o lugar mais alto, depois o mais à esquerda. */
+function empacotarTabelasEspacoLivre(tabelas: readonly Medida[], ocupados: readonly RetanguloMm[], ctx: ContextoFolha): Colocado[] | null {
+  const { inner, folga } = ctx;
+  const out: Colocado[] = [];
+  const postos: RetanguloMm[] = [...ocupados];
+  for (const m of tabelas) {
+    const ys = [...new Set([inner.y1 - m.h, ...postos.map((o) => o.y - folga - m.h)])]
+      .filter((y) => y >= inner.y0 - EPS && y + m.h <= inner.y1 + EPS)
+      .sort((a, b) => b - a);
+    const xs = [...new Set([inner.x0, ...postos.map((o) => o.x + o.w + folga)])]
+      .filter((x) => x >= inner.x0 - EPS && x + m.w <= inner.x1 + EPS)
+      .sort((a, b) => a - b);
+    let melhor: { x: number; y: number } | null = null;
+    for (const y of ys) {
+      for (const x of xs) {
+        const r = { x, y, w: m.w, h: m.h };
+        if (postos.some((o) => colideCom(r, o, folga))) continue;
+        if (!melhor || y > melhor.y + EPS || (Math.abs(y - melhor.y) <= EPS && x < melhor.x - EPS)) melhor = { x, y };
+      }
+    }
+    if (!melhor) return null;
+    out.push({ idx: m.idx, x: melhor.x, y: melhor.y, w: m.w, h: m.h, escala: m.escala });
+    postos.push({ x: melhor.x, y: melhor.y, w: m.w, h: m.h });
+  }
+  return out;
+}
+
 /**
  * Coloca as vistas do bloco, sem mudar o arranjo entre elas, no lugar livre mais alto e mais à esquerda, desde que a
  * base fique acima de `baseMinima` (o melhor formato já achado).
@@ -642,8 +774,8 @@ function empacotarPorContorno(bloco: Bloco, regiao: Caixa, ocupados: readonly Re
   const xs = [...new Set([regiao.x0, ...ocupados.flatMap((o) => bloco.vistas.map((v) => o.x + o.w + folga - v.x))])]
     .filter((x) => x >= regiao.x0 - EPS && x + bloco.w <= regiao.x1 + EPS)
     .sort((a, b) => a - b);
-  let melhor: { x: number; y: number } | null = null;
-  let piso = Math.max(regiao.y0 - EPS, baseMinima + EPS);
+  const piso = Math.max(regiao.y0 - EPS, baseMinima + EPS);
+  const candidatos: { x: number; y: number }[] = [];
   for (const x of xs) {
     // Desce do topo da folha até livrar tudo o que já está posto.
     let y = regiao.y1 - bloco.h;
@@ -658,13 +790,16 @@ function empacotarPorContorno(bloco: Bloco, regiao: Caixa, ocupados: readonly Re
         }
       }
     }
-    if (y >= piso) {
-      melhor = { x, y };
-      piso = y + EPS;
-    }
+    if (y >= piso) candidatos.push({ x, y });
   }
-  if (!melhor) return null;
-  const { x, y } = melhor;
+  if (candidatos.length === 0) return null;
+  // Alinhamento à esquerda sem perder aproveitamento: entre os cantos livres, descarta os que ficam mais de
+  // `TOLERANCIA_ESQUERDA` abaixo do melhor topo e fica com o menor x (no empate, o mais alto).
+  const melhorY = Math.max(...candidatos.map((c) => c.y));
+  const tolerancia = Math.min(40, Math.max(12, bloco.h * 0.2));
+  const bons = candidatos.filter((c) => c.y >= melhorY - tolerancia - EPS);
+  bons.sort((a, b) => a.x - b.x || b.y - a.y);
+  const { x, y } = bons[0]!;
   return bloco.vistas.map((v) => ({ idx: v.medida.idx, x: x + v.x, y: y + v.y, w: v.medida.w, h: v.medida.h, escala: v.medida.escala }));
 }
 
@@ -787,6 +922,15 @@ function empacotarUmaFolha(
   const alturaTotal = inner.y1 - inner.y0;
 
   if (ctx.porCantos) {
+    if (ctx.blocosCompactos && ctx.linhasAlinhadas) {
+      const colocadosDes = empacotarCompactosEmLinhas(montarUnidades(desenhos), obstaculos, ctx);
+      if (!colocadosDes) return null;
+      const obstaculosTabelas = [...obstaculos, ...colocadosDes.map((c) => ({ x: c.x, y: c.y, w: c.w, h: c.h }))];
+      const colocadosTabelas = empacotarTabelasEspacoLivre(tabelas, obstaculosTabelas, ctx);
+      if (!colocadosTabelas) return null;
+      const colocados = [...colocadosLegendas, ...colocadosTabelas, ...colocadosDes];
+      return validarLayout(colocados, medidas, ctx) ? { colocados } : null;
+    }
     const colocadosTabelas = empacotarTabelasDireita(tabelas, ctx, obstaculos);
     if (!colocadosTabelas) return null;
     const ocupados = [...obstaculos, ...colocadosTabelas.map((c) => ({ x: c.x, y: c.y, w: c.w, h: c.h }))];
@@ -923,6 +1067,7 @@ export function distribuirVistas(
   const listaEscalas = escalas.length > 0 ? escalas : [...ESCALAS_PADRAO_DISTRIBUICAO];
   const larguraUnidade = opcoes.larguraUnidadeMm !== undefined && opcoes.larguraUnidadeMm > 0 ? opcoes.larguraUnidadeMm : Infinity;
   const blocosCompactos = opcoes.blocosCompactos === true;
+  const linhasAlinhadas = opcoes.linhasAlinhadas === true;
   const ctx: ContextoFolha = {
     inner,
     selo,
@@ -932,6 +1077,7 @@ export function distribuirVistas(
     larguraUnidade,
     porCantos: opcoes.porCantos === true || blocosCompactos,
     blocosCompactos,
+    linhasAlinhadas,
   };
   if (vistas.length === 0) {
     return { folhas: [], vistas: [], escala: listaEscalas[0]!, areaUtilMm2: ctx.areaLivre, ocupacao: 0 };

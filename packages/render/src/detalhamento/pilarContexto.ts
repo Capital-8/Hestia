@@ -4,6 +4,7 @@ import type { Vec2 } from '@hestia/geom';
 import { montarBase, quadroPlanta, type BarraLocal, type BaseElemento, type GrupoBarras } from './baseElemento.ts';
 import { ESTILO_DESENHO_DETALHAMENTO } from './estilo.ts';
 import type { OpcoesDetalhe } from './tipos.ts';
+import { tx } from './textos.ts';
 import { zonasDeEstribo, type BarraProjetada, type ZonaEstribo } from './vigaDados.ts';
 
 export interface ContextoPilar {
@@ -62,6 +63,13 @@ export function montarContextoPilar(project: Project, id: string, opcoes: Opcoes
   const us = anel.map((q) => q.x);
   const vs = anel.map((q) => q.y);
   const nivel = (lid: string | null | undefined): string | null => (lid ? (project.levels.find((l) => l.id === lid)?.name ?? null) : null);
+  const nivelBase = project.levels.find((l) => l.id === coluna.levelId);
+  const lang = opcoes.lang ?? project.lang ?? 'pt';
+  // A base do pilar abaixo da cota do pavimento (ex.: -0,60) fica no topo da fundação, não no nível "Térreo" (0,00).
+  // Base sobre viga/andar (diferença pequena para o nível) continua com o nome do nível.
+  const nomeBaseNivel = nivelBase && span.z0 < nivelBase.elevation - 0.1
+    ? tx(lang, 'topoFundacao')
+    : (nivelBase?.name ?? '');
   return {
     coluna,
     tipo,
@@ -73,7 +81,7 @@ export function montarContextoPilar(project: Project, id: string, opcoes: Opcoes
     larguraU: Math.max(...us) - Math.min(...us),
     larguraV: Math.max(...vs) - Math.min(...vs),
     tituloMarca: tituloDeIguais(marca, opcoes.marcasIguais),
-    nomeBase: nivel(coluna.levelId) ?? '',
+    nomeBase: nomeBaseNivel,
     nomeTopo: nivel(coluna.topLevelId),
     escalaSecao: opcoes.escalaCorte ?? escalaDaSecao(base.barras.filter((b) => b.barra.papel !== 'estribo' && b.barra.papel !== 'estriboVertical').map((b) => b.barra.raioM ?? b.barra.bitolaMm / 2000)),
     escalaVista: opcoes.escalaElevacao ?? 35,

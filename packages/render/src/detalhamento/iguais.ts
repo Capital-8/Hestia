@@ -8,6 +8,7 @@ import {
   columnElevationSpan,
   isBeam,
   isColumn,
+  footingTypeMap,
   isFooting,
   isPile,
   isSlab,
@@ -108,7 +109,7 @@ function assinatura(project: Project, e: ElementoEstrutural | Stair, apoios: Apo
     const comprimento = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y);
     partes.push(mm(comprimento));
     // A largura ao longo do eixo (pilar girado) muda cotas e zonas de emenda, nas pontas e no meio.
-    for (const a of apoiosDaViga(project, e, comprimento)) partes.push(`p${mm(a.s)}:${mm(a.larguraM)}`);
+    for (const a of apoiosDaViga(project, e, comprimento)) partes.push(`p${mm(a.s)}:${mm(a.larguraM)}:${a.tipo ?? 'pilar'}`);
     for (const a of apoiosIntermediariosDaViga(project, e)) partes.push(`i${mm(a.s)}:${mm(a.larguraM)}:${a.tipo}`);
     for (const ponta of [e.a, e.b]) partes.push(apoios.emTorno(ponta, e.levelId));
   } else if (isColumn(e)) {
@@ -117,8 +118,14 @@ function assinatura(project: Project, e: ElementoEstrutural | Stair, apoios: Apo
     for (const l of pilha) if (l.coluna.id !== e.id) partes.push(`${corpo(l.coluna)}:${mm(l.z1 - l.z0)}`);
   } else if (isFooting(e)) {
     const col = e.columnId ? project.elements[e.columnId] : undefined;
-    if (col && isColumn(col)) partes.push(corpo(col), mm(col.at.x - e.at.x), mm(col.at.y - e.at.y), mm(col.rotation - e.rotation));
-    else partes.push('sem-pilar');
+    // Na sapata o detalhe lê do pilar a seção e a posição relativa: o topo do lance não muda o desenho e não separa
+    // grupos iguais (S2=S5=S10=S11=S12). O bloco sobre estacas continua com a assinatura completa do pilar.
+    const bloco = footingTypeMap(project)[e.typeId]?.shape === 'blocoEstaca';
+    if (col && isColumn(col)) {
+      if (bloco) partes.push(corpo(col));
+      else partes.push(col.typeId);
+      partes.push(mm(col.at.x - e.at.x), mm(col.at.y - e.at.y), mm(col.rotation - e.rotation));
+    } else partes.push('sem-pilar');
   } else if (isSlab(e)) {
     // Negativas e continuidade dependem das lajes vizinhas: cada laje é um grupo próprio.
     partes.push(e.id);

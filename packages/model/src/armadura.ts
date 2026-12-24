@@ -222,6 +222,12 @@ export interface ArmaduraDef {
   inicioParcial?: number;
   fimParcial?: number;
   unidadeParcial?: 'fracao' | 'distancia';
+  /**
+   * Viga, longitudinal: comprimento (m) que a barra avança além do apoio inicial/final, para atravessar o pilar e entrar
+   * no vão vizinho (ex.: barra superior de balanço). Opcional e aditivo; ausente = barra termina no apoio.
+   */
+  inicioAlemApoioM?: number;
+  fimAlemApoioM?: number;
 }
 
 export const ARMADURA_LIMITS = {
@@ -505,6 +511,11 @@ export function validarArmadura(lista: unknown, contexto = 'armadura'): string[]
     }
     if (isNum(r.inicioParcial) && isNum(r.fimParcial) && r.fimParcial < r.inicioParcial) {
       issues.push(msg(contexto, `${p}: fimParcial não pode ser menor que inicioParcial.`));
+    }
+    for (const campo of ['inicioAlemApoioM', 'fimAlemApoioM'] as const) {
+      const valor = r[campo];
+      if (valor === undefined) continue;
+      if (!isNum(valor) || valor < 0 || valor > 1000) issues.push(msg(contexto, `${p}: ${campo} deve estar entre 0 e 1000 m.`));
     }
     if (r.arranqueIgualPilar !== undefined && typeof r.arranqueIgualPilar !== 'boolean') {
       issues.push(msg(contexto, `${p}: arranqueIgualPilar deve ser booleano.`));
@@ -845,7 +856,10 @@ function espacamentoLocalEstacoes(estacoes: readonly number[], i: number, def: A
 
 /**
  * Estações distribuídas no interior de `[inicio, fim]`, sem tocar as extremidades (evita coincidir com barras de
- * cima/baixo na pele). Mantém a contagem de `estacoesNaFaixa` (quantidade explícita ou `ceil(span/esp)+1`).
+ * cima/baixo na pele). Com espaçamento máximo, os pontos extremos da faixa já são as barras longitudinais: k estações
+ * internas geram k+1 intervalos, então k = ceil(span/esp)-1 mantém o espaçamento real dentro do máximo da regra (sem
+ * o excesso de barras que o `+1` de `estacoesNaFaixa` produzia ao excluir as pontas). Quantidade explícita continua
+ * valendo como digitada.
  */
 function estacoesCentradasNaFaixa(inicio: number, fim: number, def: ArmaduraDef, defaultSpacingCm: number): number[] {
   const span = fim - inicio;
@@ -856,7 +870,7 @@ function estacoesCentradasNaFaixa(inicio: number, fim: number, def: ArmaduraDef,
   } else {
     const spCm = def.espacamentoCm ?? defaultSpacingCm;
     const sp = Math.max(1e-4, spCm / 100);
-    k = Math.max(1, Math.ceil(span / sp) + 1);
+    k = Math.max(1, Math.ceil(span / sp - 1e-9) - 1);
   }
   if (k === 1) return [(inicio + fim) / 2];
   return Array.from({ length: k }, (_, i) => inicio + (span * (i + 1)) / (k + 1));
@@ -864,14 +878,16 @@ function estacoesCentradasNaFaixa(inicio: number, fim: number, def: ArmaduraDef,
 
 /** Trecho longitudinal parcial da viga resolvido em distâncias (m) a partir do apoio inicial. */
 function resolverTrechoParcial(regra: ArmaduraDef, L: number): { inicio: number; fim: number; parcial: boolean } {
-  if (regra.inicioParcial === undefined && regra.fimParcial === undefined) return { inicio: 0, fim: L, parcial: false };
+  const alemIni = regra.inicioAlemApoioM ?? 0;
+  const alemFim = regra.fimAlemApoioM ?? 0;
+  if (regra.inicioParcial === undefined && regra.fimParcial === undefined && alemIni <= 0 && alemFim <= 0) return { inicio: 0, fim: L, parcial: false };
   const unidade = regra.unidadeParcial === 'distancia' ? 'distancia' : 'fracao';
   const converter = (v: number | undefined, padrao: number): number => {
     if (v === undefined || !Number.isFinite(v)) return padrao;
     return unidade === 'fracao' ? v * L : v;
   };
-  const inicio = clamp(converter(regra.inicioParcial, 0), 0, L);
-  const fim = clamp(converter(regra.fimParcial, unidade === 'fracao' ? 1 * L : L), 0, L);
+  const inicio = clamp(converter(regra.inicioParcial, 0) - alemIni, -alemIni, L);
+  const fim = clamp(converter(regra.fimParcial, unidade === 'fracao' ? 1 * L : L) + alemFim, 0, L + alemFim);
   if (fim < inicio) return { inicio: fim, fim: inicio, parcial: true };
   return { inicio, fim, parcial: true };
 }
@@ -3124,8 +3140,8 @@ function generateBeam(project: Project, beam: Beam, type: BeamType, regras: Arma
       }
       const qtyEfetiva = qty ?? Math.max(1, Math.ceil(width / Math.max(1e-3, (regra.espacamentoCm ?? 15) / 100)));
       const trecho = resolverTrechoParcial(regra, L);
-      const baseInicio = Math.max(margemEixo, trecho.inicio);
-      const baseFim = Math.min(L - margemEixo, trecho.fim);
+      const baseInicio = trecho.inicio < 0 ? trecho.inicio : Math.max(margemEixo, trecho.inicio);
+      const baseFim = trecho.fim > L ? trecho.fim : Math.min(L - margemEixo, trecho.fim);
       if (!(baseFim > baseInicio + 1e-9)) {
         sink.avisos.push(`Elemento ${beam.id}: trecho parcial do longitudinal Ø${regra.bitolaMm}mm sem comprimento útil; regra ignorada.`);
         continue;

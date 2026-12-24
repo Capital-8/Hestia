@@ -6,9 +6,9 @@ import { avisoDetalhamento, ehElementoDetalhavel, estadoDetalhe, gerarDetalhe, m
 import { colocarDetalheNaPrancha, mostrarNoModelo } from '../../editor/detalhamentoAcoes.ts';
 import { definirEscalaDetalhamentoElemento } from '../../editor/detalhamentoEscalasAcoes.ts';
 import { gerarVirtual, lerVirtual, rotuloVirtual } from '../../editor/detalhamentoVirtual.ts';
-import { categoriaDePrancha, nomeDaPrancha } from '../../editor/pranchaComposicao.ts';
+import { categoriaDePrancha, nomeDaPrancha, sincronizarVistasDetalhadas } from '../../editor/pranchaComposicao.ts';
 import { criarPranchaDetalhamento } from '../../editor/pranchaDetalhamento.ts';
-import { layoutDetalheEmPapel, type AlcaNoPapel, type DesenhoNoPapel, type DetalheEmPapel } from '../../editor/detalheLayout.ts';
+import { caixaDeFocoDoDesenho, layoutDetalheEmPapel, type AlcaNoPapel, type DesenhoNoPapel, type DetalheEmPapel } from '../../editor/detalheLayout.ts';
 import { editarNegativaDoApoio } from '../../editor/vaosApoios.ts';
 import { VaosApoiosPanel } from './VaosApoiosPanel.tsx';
 import { useT, type Dict } from '../../editor/i18n.ts';
@@ -123,7 +123,7 @@ function ListaDePartes({ desenhos, aoIr, aoAjustar }: { desenhos: readonly Desen
             <ul>
               {ds.map((d) => (
                 <li key={d.id}>
-                  <button type="button" onClick={() => aoIr(d)} title={d.titulo}>{d.titulo}</button>
+                  <button type="button" data-desenho={d.id} onClick={() => aoIr(d)} title={d.titulo}>{d.titulo}</button>
                 </li>
               ))}
             </ul>
@@ -141,7 +141,7 @@ function DetalheStage({ elementId, marca, layout, aoEditarNegativa }: { elementI
   const papel = useMemo<SheetSize>(() => ({ w: layout.widthMm, h: layout.heightMm }), [layout]);
   const { view, camera, setCamera, fit, zoomTo } = useSheetCamera(`detalhe:${elementId}`, papel, boxRef, cameraDeLeitura);
   // Desenho e câmera têm y para cima (o viewBox é que inverte).
-  const irPara = (d: DesenhoNoPapel): void => zoomTo({ x: d.x - 3, y: d.y - 3, w: d.w + 6, h: d.h + 6 });
+  const irPara = (d: DesenhoNoPapel): void => zoomTo(caixaDeFocoDoDesenho(d));
   const arraste = useRef<{ x: number; y: number } | null>(null);
   // Alça em arraste: comprimento provisório (m) mostrado na hora; só grava ao soltar (um passo de desfazer).
   const [alcaAtiva, setAlcaAtiva] = useState<{ alca: AlcaNoPapel; comprimentoM: number } | null>(null);
@@ -306,6 +306,7 @@ export function DetalheView({ elementId }: { elementId: string }): ReactElement 
 
   const atualizar = (): void => {
     setErro(null);
+    sincronizarVistasDetalhadas(editor.store, lang);
     setRefresh((n) => n + 1);
   };
   const colocar = (): void => {

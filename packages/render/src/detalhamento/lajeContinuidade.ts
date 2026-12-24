@@ -2,7 +2,7 @@ import { faixaEstrutural, findBeamType, isBeam, isSlab, type Beam, type Project,
 import type { Vec2 } from '@hestia/geom';
 import { chamadaDaPosicao, corDaMalha } from './chamadas.ts';
 import { extensao, type GrupoBarras } from './baseElemento.ts';
-import { ESTILO_DESENHO_DETALHAMENTO, textoCota } from './estilo.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, textoCota, textoCotaMm } from './estilo.ts';
 import { Pincel } from './pincel.ts';
 import { direcaoDoGrupo, malhasPorDirecao } from './sapataContexto.ts';
 import { tx } from './textos.ts';
@@ -116,7 +116,8 @@ export function desenharContinuidade(project: Project, c: ContextoLaje): Desenho
   p.linha('contorno-concreto', fundo);
   p.linha('contorno-concreto', [{ x: far, y: T }, { x: outra, y: Tv }]);
   p.linha('contorno-concreto', [{ x: outra, y: 0 }, { x: outra, y: Tv }]);
-  if (ap.viga) p.tracoPonto({ x: 0, y: T - bd - p.m(6) }, { x: 0, y: T + p.m(10) });
+  // O eixo começa no fundo da viga: não cruza a cota da largura (posta abaixo dela).
+  if (ap.viga) p.tracoPonto({ x: 0, y: T - bd }, { x: 0, y: T + p.m(10) });
 
   // Barras que atravessam o apoio (negativas): linha grossa, com a perna do gancho para baixo no fim junto ao apoio.
   const alvos: { texto: string; ponto: Vec2 }[] = [];
@@ -161,11 +162,11 @@ export function desenharContinuidade(project: Project, c: ContextoLaje): Desenho
   p.texto({ x: far * 0.5, y: -p.m(E.texto.corpoMm + 2) }, nomeLaje, { center: true, fontMm: E.texto.notaMm });
   if (ap.vizinha) p.texto({ x: outra * 0.5, y: -p.m(E.texto.corpoMm + 2) }, `${tx(lang, 'laje')} ${ap.vizinha.marca}`, { center: true, fontMm: E.texto.notaMm });
   const xEsq = Math.min(far, outra);
-  p.cotaV(0, T, xEsq - p.m(5), textoCota(T), { lado: 'esq' });
+  // Espessura com o mesmo valor da planta e do corte (14,5 não arredonda para 15).
+  p.cotaV(0, T, xEsq - p.m(5), textoCotaMm(T * 1000, lang), { lado: 'esq' });
   if (ap.viga) {
     p.texto({ x: bw / 2 + p.m(2), y: T - bd + p.m(1) }, `${tx(lang, 'viga')} ${ap.viga.marca}`, { fontMm: E.texto.notaMm });
     p.cotaH(-bw / 2, bw / 2, T - bd - p.m(4), textoCota(bw), { abaixo: true });
-    p.texto({ x: p.m(1.5), y: T + p.m(2) }, tx(lang, 'eixoViga'), { fontMm: E.texto.notaMm });
   } else p.texto({ x: 0, y: -p.m(E.texto.corpoMm + 2) }, tx(lang, 'apoio'), { center: true, fontMm: E.texto.notaMm });
 
   // Planta baixa: a mesma faixa de laje vista de cima, com as barras que atravessam e as da outra direção.
@@ -182,17 +183,32 @@ export function desenharContinuidade(project: Project, c: ContextoLaje): Desenho
     const xs = g.barras.map((b) => X(b.pts[0]![ap.corte])).filter((x) => Math.abs(x) <= VISIVEL && x * lado >= 0);
     for (const x of xs) p.linha('estribo', [{ x, y: y0 }, { x, y: y0 + hP }]);
   }
+  const planMaxX = Math.max(xa, outra);
+  const planMaxY = y0 + hP;
+  // As chamadas da planta ficam fora do concreto e das barras: à direita da faixa, alinhadas à própria barra.
+  const xRot = planMaxX + p.m(4);
   atravessam.forEach((g, i) => {
     const e = extensao(noApoio(g)!, ap.corte);
     const yy = y0 + hP * ((i + 1) / (atravessam.length + 1));
     p.linha(corDaMalha(g), [{ x: Math.max(X(e.min), -VISIVEL), y: yy }, { x: Math.min(X(e.max), VISIVEL), y: yy }]);
-    p.texto({ x: lado === -1 ? -VISIVEL + p.m(2) : p.m(2), y: yy + p.m(1.2) }, chamadaDaPosicao(g.posicao, lang, g.barras.length));
+    p.linha('lider', [{ x: Math.min(X(e.max), VISIVEL), y: yy }, { x: planMaxX + p.m(2), y: yy }, { x: xRot - p.m(1), y: yy }]);
+    p.texto({ x: xRot, y: yy - p.m(E.texto.corpoMm * 0.37) }, chamadaDaPosicao(g.posicao, lang, g.barras.length));
   });
-  distribuicao.forEach((g, i) => p.texto({ x: xEsq, y: y0 + hP + p.m(3 + i * (E.texto.corpoMm + 1)) }, chamadaDaPosicao(g.posicao, lang, g.barras.length)));
+  distribuicao.forEach((g, i) => {
+    const y = planMaxY + p.m(4 + i * (E.texto.corpoMm + 1.5));
+    p.texto({ x: xRot, y }, chamadaDaPosicao(g.posicao, lang, g.barras.length));
+  });
+  // O nome do eixo fica acima de todas as chamadas da vista frontal (fora da laje, da viga e dos textos).
+  if (ap.viga) {
+    const topoChamadas = T + p.m(8) + Math.max(0, alvos.length - 1) * passo + p.m(E.texto.corpoMm * 0.8);
+    p.texto({ x: far, y: topoChamadas + p.m(5) }, tx(lang, 'eixoViga'), { fontMm: E.texto.notaMm });
+  }
   const nome = `${tx(lang, 'continuidadeNegativa')}`;
   const cb = p.caixa();
   p.titulo({ x: cb.minX, y: cb.maxY + p.m(E.texto.tituloMm + 6) }, nome, '');
   p.texto({ x: xEsq, y: y0 - p.m(E.texto.corpoMm + 6) }, tx(lang, 'planta'), { fontMm: E.texto.notaMm });
-  p.texto({ x: xEsq, y: -p.m(E.texto.corpoMm + 8) }, tx(lang, 'vistaFrontal'), { fontMm: E.texto.notaMm });
+  // A legenda da vista frontal fica abaixo do fundo da viga/laje, sem cruzar o nome da viga.
+  const yFundo = Math.min(0, T - bd);
+  p.texto({ x: xEsq, y: yFundo - p.m(E.texto.corpoMm + 8) }, tx(lang, 'vistaFrontal'), { fontMm: E.texto.notaMm });
   return { id: 'continuidade', tipo: 'corte', titulo: nome, escala, textoEscala: `${tx(lang, 'escala')} 1:${escala}`, lista: p.lista(), caixa: p.caixa() };
 }

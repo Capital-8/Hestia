@@ -1134,7 +1134,8 @@ export function tabelaFerrosDoProjeto(project: Project, opts: OpcoesTabelaFerros
     const calc = calcularElemento(project, e);
     if (calc.itens.length === 0) continue;
     const marca = marcaDeTabela(e);
-    const chaveGrupo = `${e.kind}|${marca}`;
+    // Colunas: mesmo com a marca única da prumada, o quantitativo separa os lances pelo nível.
+    const chaveGrupo = e.kind === 'column' ? `column|${marca}|${(e as { levelId?: string }).levelId ?? ''}` : `${e.kind}|${marca}`;
     let g = gruposMap.get(chaveGrupo);
     if (!g) {
       g = {

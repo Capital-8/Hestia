@@ -14,7 +14,8 @@ import {
 import { elementosDoDetalheArmadura, formatQuantity, formatarNumeroTabelaFerros, tabelaFerrosDoProjeto, unitsOf, type ArmaduraDetailKind, type Id, type Project, type Quantity, type SheetTableBlock, type SheetViewport, type SheetViewSource } from '@hestia/model';
 import { t, type Lang } from '../i18n.ts';
 import { tx } from '../detalhamento/textos.ts';
-import { paperTableHeightMm, paperTablePartsOf, type PaperTableContent, type PaperTableRow } from './paperTable.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm } from '../detalhamento/estilo.ts';
+import { larguraTextoMm as larguraTextoPapelMm, paperTableHeightMm, paperTablePartsOf, type PaperTableContent, type PaperTableRow } from './paperTable.ts';
 import { TABELA_BLOCO_ESPACO_MM } from './tabelaPaginacao.ts';
 import { emptyParts, type ViewportParts } from './types.ts';
 
@@ -24,13 +25,17 @@ const num = (p: Project, q: Quantity, v: number, decimals = 2): string =>
 
 type ScheduleView = Extract<SheetViewSource, { kind: 'scheduleTable' }>;
 
-/** Projeto restrito aos elementos escolhidos no quadro de ferros/resumo (ausente = projeto inteiro). */
-function projetoComEscopo(p: Project, view: ScheduleView): Project {
+/**
+ * Ids dos elementos escolhidos no quadro de ferros/resumo (ausente = projeto inteiro). A tabela lê o projeto COMPLETO
+ * com esse escopo: a geração da armadura das vigas depende dos apoios (pilares/vigas) fora do escopo e um projeto
+ * recortado mudaria os cortes e emendas, fazendo o resumo de aço não fechar com as tabelas das peças na folha.
+ */
+function idsComEscopo(p: Project, view: ScheduleView): readonly Id[] | undefined {
   const temEscopo =
     (Array.isArray(view.elementoIds) && view.elementoIds.length > 0) ||
     view.elementId !== undefined ||
     (typeof view.marca === 'string' && view.marca.trim() !== '');
-  if (!temEscopo) return p;
+  if (!temEscopo) return undefined;
   const ids = new Set<Id>();
   if (Array.isArray(view.elementoIds) && view.elementoIds.length > 0) {
     for (const id of view.elementoIds) ids.add(id);
@@ -41,12 +46,7 @@ function projetoComEscopo(p: Project, view: ScheduleView): Project {
       ids.add(e.id);
     }
   }
-  const elements: Project['elements'] = {};
-  for (const id of ids) {
-    const el = p.elements[id];
-    if (el) elements[id] = el;
-  }
-  return { ...p, elements };
+  return [...ids];
 }
 
 function conteudoDaTabela(p: Project, view: ScheduleView, lang: Lang): PaperTableContent {
@@ -296,7 +296,8 @@ function conteudoDaTabela(p: Project, view: ScheduleView, lang: Lang): PaperTabl
       };
     }
     case 'ferros': {
-      const tf = tabelaFerrosDoProjeto(projetoComEscopo(p, view), { lang });
+      const escopo = idsComEscopo(p, view);
+      const tf = tabelaFerrosDoProjeto(p, { lang, ...(escopo ? { elementoIds: escopo } : {}) });
       const fmt = (v: number, casas: number): string => formatarNumeroTabelaFerros(v, casas, lang);
       const rows: PaperTableRow[] = [];
       for (const g of tf.grupos) {
@@ -335,7 +336,8 @@ function conteudoDaTabela(p: Project, view: ScheduleView, lang: Lang): PaperTabl
     }
     case 'resumoAco':
     case 'tabelaPesos': {
-      const tf = tabelaFerrosDoProjeto(projetoComEscopo(p, view), { lang, ...(view.perdaPct !== undefined ? { perdaPct: view.perdaPct } : {}) });
+      const escopo = idsComEscopo(p, view);
+      const tf = tabelaFerrosDoProjeto(p, { lang, ...(escopo ? { elementoIds: escopo } : {}), ...(view.perdaPct !== undefined ? { perdaPct: view.perdaPct } : {}) });
       const fmt = (v: number, casas: number): string => formatarNumeroTabelaFerros(v, casas, lang);
       const fator = 1 + tf.perdaPct / 100;
       // Mesma tabela de pesos das peças: classe do aço, bitola, comprimento e peso com 2 casas.
@@ -367,9 +369,15 @@ function conteudoDaTabela(p: Project, view: ScheduleView, lang: Lang): PaperTabl
             `${tx(lang, 'areaForma')} = ${fmt(tf.resumo.areaFormaM2, 2)} m²`,
           ]
         : undefined;
+      const tituloTabela = tituloComEscopo(p, view, title(table === 'tabelaPesos' ? 'rn_sheet_schedule_tabela_pesos' : 'rn_sheet_schedule_resumo_aco'), lang);
+      // O título impresso em corpo próprio não pode passar da caixa do quadro (inclusive com o escopo da soma):
+      // usa a mesma largura de caracteres do desenho do quadro, com a estimativa do estilo como piso.
+      const fonteTitulo = ESTILO_DESENHO_DETALHAMENTO.texto.tituloMm * 0.8;
+      const larguraTituloTexto = Math.max(larguraTextoMm(tituloTabela, fonteTitulo), larguraTextoPapelMm(tituloTabela, fonteTitulo));
+      const larguraTitulo = 2 * 1.6 + 1.4 + larguraTituloTexto + 1.4;
       return {
-        title: tituloComEscopo(p, view, title(table === 'tabelaPesos' ? 'rn_sheet_schedule_tabela_pesos' : 'rn_sheet_schedule_resumo_aco'), lang),
-        widthMm: 175,
+        title: tituloTabela,
+        widthMm: Math.max(175, larguraTitulo),
         grade: true,
         columns: [
           { label: tx(lang, 'aco'), weight: 0.2 },
