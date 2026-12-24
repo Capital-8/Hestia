@@ -708,6 +708,8 @@ interface EntradaCache {
 
 const cacheElementos = new WeakMap<object, EntradaCache>();
 const estatisticas = { geracoes: 0, reusos: 0 };
+/** Elementos já conferidos em cada chamada (contexto). */
+const CONFERIDOS = new WeakMap<ContextoConcreto, WeakSet<object>>();
 
 /** Contadores do cálculo da tabela de ferros: gerações efetivas por elemento e reaproveitamentos por cache. */
 export function estatisticasTabelaFerros(): { geracoes: number; reusos: number } {
@@ -839,8 +841,13 @@ function mesmasDeps(a: readonly unknown[], b: readonly unknown[]): boolean {
 
 function calcularElemento(project: Project, element: EstruturalOuEscada, ctx: ContextoConcreto): ResultadoElemento {
   const cache = cacheElementos.get(element);
+  // Já conferido nesta mesma chamada (a numeração do pavimento volta às lajes): nem revalida nem conta de novo.
+  let conferidos = CONFERIDOS.get(ctx);
+  if (!conferidos) CONFERIDOS.set(ctx, (conferidos = new WeakSet()));
+  if (cache && conferidos.has(element)) return cache.valor;
   const tipo = tipoDoElemento(project, element);
   const deps = depsDoElemento(project, element, tipo, ctx);
+  conferidos.add(element);
   if (cache && mesmasDeps(cache.deps, deps)) {
     estatisticas.reusos += 1;
     return cache.valor;
@@ -1061,7 +1068,7 @@ function inicioDaNumeracao(project: Project, element: EstruturalOuEscada, ctx: C
 const NUMEROS_DAS_LAJES = new WeakMap<Project, Map<string, ReadonlyMap<string, number>>>();
 
 /** As lajes de um pavimento numeram juntas: barra igual (bitola, forma e comprimento) tem o mesmo N em qualquer painel. */
-function numerosDoPavimento(project: Project, element: EstruturalOuEscada): ReadonlyMap<string, number> | undefined {
+function numerosDoPavimento(project: Project, element: EstruturalOuEscada, ctx: ContextoConcreto): ReadonlyMap<string, number> | undefined {
   if (element.kind !== 'slab') return undefined;
   let porNivel = NUMEROS_DAS_LAJES.get(project);
   if (!porNivel) NUMEROS_DAS_LAJES.set(project, (porNivel = new Map()));
@@ -1070,7 +1077,6 @@ function numerosDoPavimento(project: Project, element: EstruturalOuEscada): Read
   const itens = new Map<string, ItemAgregado>();
   const manuais: Record<string, number> = {};
   const lajes = Object.values(project.elements).filter(ehComArmadura).filter((e) => e.kind === 'slab' && e.levelId === element.levelId).sort(ordenarElementos);
-  const ctx = criarContextoConcreto(project);
   for (const laje of lajes) {
     for (const item of calcularElemento(project, laje, ctx).itens) if (!itens.has(item.chave)) itens.set(item.chave, { ...item, quantidadeTotal: item.quantidade });
     for (const [k, v] of Object.entries((laje as { armaduraPosicoes?: Record<string, number> }).armaduraPosicoes ?? {})) manuais[k] ??= v;
@@ -1089,7 +1095,7 @@ export function posicoesDoElemento(project: Project, elemento: EstruturalOuEscad
   if (calc.itens.length === 0) return [];
   const itens: ItemAgregado[] = calc.itens.map((i) => ({ ...i, quantidadeTotal: i.quantidade }));
   const over = overrides ?? (element as { armaduraPosicoes?: Record<string, number> }).armaduraPosicoes;
-  return construirPosicoes(itens, over, project.lang ?? 'pt', inicioDaNumeracao(project, element, ctx), numerosDoPavimento(project, element));
+  return construirPosicoes(itens, over, project.lang ?? 'pt', inicioDaNumeracao(project, element, ctx), numerosDoPavimento(project, element, ctx));
 }
 
 /** Posição da barra + uma barra representativa (para ancorar chamadas e desdobrar a forma no desenho). */
@@ -1110,7 +1116,7 @@ export function posicoesComBarrasDoElemento(project: Project, elemento: Estrutur
   if (calc.itens.length === 0) return [];
   const itens: ItemAgregado[] = calc.itens.map((i) => ({ ...i, quantidadeTotal: i.quantidade }));
   const over = overrides ?? (element as { armaduraPosicoes?: Record<string, number> }).armaduraPosicoes;
-  const posicoes = construirPosicoes(itens, over, project.lang ?? 'pt', inicioDaNumeracao(project, element, ctx), numerosDoPavimento(project, element));
+  const posicoes = construirPosicoes(itens, over, project.lang ?? 'pt', inicioDaNumeracao(project, element, ctx), numerosDoPavimento(project, element, ctx));
   return posicoes.map((posicao) => ({ posicao, barra: calc.barrasPorChave.get(posicao.chave) }));
 }
 
@@ -1129,7 +1135,7 @@ export function posicaoDaChaveDoElemento(project: Project, elemento: EstruturalO
   const calc = calcularElemento(project, element, ctx);
   if (calc.itens.length === 0) return null;
   const itens: ItemAgregado[] = calc.itens.map((i) => ({ ...i, quantidadeTotal: i.quantidade }));
-  return construirPosicoes(itens, (element as { armaduraPosicoes?: Record<string, number> }).armaduraPosicoes, project.lang ?? 'pt', inicioDaNumeracao(project, element, ctx), numerosDoPavimento(project, element)).find((p) => p.chave === chave) ?? null;
+  return construirPosicoes(itens, (element as { armaduraPosicoes?: Record<string, number> }).armaduraPosicoes, project.lang ?? 'pt', inicioDaNumeracao(project, element, ctx), numerosDoPavimento(project, element, ctx)).find((p) => p.chave === chave) ?? null;
 }
 
 function ordenarElementos(a: EstruturalOuEscada, b: EstruturalOuEscada): number {
@@ -1248,7 +1254,7 @@ export function tabelaFerrosDoProjeto(project: Project, opts: OpcoesTabelaFerros
 
   for (const g of gruposMap.values()) {
     const primeiro = project.elements[g.elementoIds[0]!] as EstruturalOuEscada;
-    const posicoes = construirPosicoes([...g.itens.values()], g.temOverrides ? g.overrides : undefined, opts.lang ?? project.lang ?? 'pt', inicioDaNumeracao(project, primeiro, ctx), numerosDoPavimento(project, primeiro));
+    const posicoes = construirPosicoes([...g.itens.values()], g.temOverrides ? g.overrides : undefined, opts.lang ?? project.lang ?? 'pt', inicioDaNumeracao(project, primeiro, ctx), numerosDoPavimento(project, primeiro, ctx));
     const totaisMap = new Map<number, TotalBitolaGrupo>();
     for (const p of posicoes) {
       const t = totaisMap.get(p.bitolaMm) ?? { bitolaMm: p.bitolaMm, quantidadeTotal: 0, comprimentoTotalM: 0, pesoKg: 0 };
