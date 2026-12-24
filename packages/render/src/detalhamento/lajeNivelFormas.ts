@@ -1,6 +1,6 @@
 import { posicoesComBarrasDoElemento, type ArmaduraBarra, type PosicaoBarra, type Project, type Slab } from '@hestia/model';
 import type { Lang } from '../i18n.ts';
-import type { PerfilCor } from './estilo.ts';
+import { textoTrecho, type PerfilCor } from './estilo.ts';
 import { desenharDetalheDobramento } from './formaDetalhe.ts';
 import { formaDaPosicao } from './formaTrechos.ts';
 import type { DesenhoDetalhe } from './tipos.ts';
@@ -40,7 +40,11 @@ export function formasDoPavimento(project: Project, slabs: readonly Slab[], lang
     const completas = grupo.map((n) => ({ ...n.posicao, quantidade: n.quantidade }));
     const [primeiro] = grupo;
     const varios = primeiro!.passos.size > 1;
-    const d = desenharDetalheDobramento(completas[0]!, primeiro!.barra, lang, perfil, false, varios, false, undefined, completas.slice(1));
+    const outras = grupo.slice(1).map((n, i) => {
+      const trechos = formaDaPosicao(n.barra, n.posicao.comprimentoUnitarioCm)!.trechos;
+      return { posicao: completas[i + 1]!, soma: `C = ${trechos.map((t) => textoTrecho(t.cm, lang)).join(' + ')} = ${n.posicao.comprimentoUnitarioCm} cm` };
+    });
+    const d = desenharDetalheDobramento(completas[0]!, primeiro!.barra, lang, perfil, false, varios, false, undefined, outras);
     if (d) out.push({ ...d, id: `nivel-forma-${completas[0]!.numero}` });
   }
   return out;

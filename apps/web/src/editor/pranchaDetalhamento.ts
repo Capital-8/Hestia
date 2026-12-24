@@ -141,12 +141,17 @@ function vistasDaFolha(p: Project, f: Folha, lang: Lang): VistaDeComposicao[] {
     .filter((i) => !i.formaReta);
   if (f.categoria !== 'laje' || itens.length === 0) return itens;
   const ancora = f.representantes[0]!;
-  const planta = (detalharArmacaoDoNivel(p, f.levelId, { lang, perfil: 'cor' })?.desenhos ?? []).flatMap((d) => {
+  const ordem = (id: string): number => (id.startsWith('nivel-positiva') ? 0 : id.startsWith('nivel-negativa') || id.startsWith('nivel-forma') ? 1 : id.startsWith('nivel-corte') ? 2 : 3);
+  const desenhosDoNivel = [...(detalharArmacaoDoNivel(p, f.levelId, { lang, perfil: 'cor' })?.desenhos ?? [])].sort((a, b) => ordem(a.id) - ordem(b.id));
+  const planta = desenhosDoNivel.flatMap((d) => {
     const size = tamanhoDaVista(p, { elementId: ancora, desenho: d.id }, lang);
     if (!size) return [];
     const item = vistaDoBloco(ancora, d.id, size.w, size.h, d.escala);
     // As plantas do pavimento são um bloco próprio (não se juntam às tabelas da primeira laje).
-    return [{ ...item, vista: { ...item.vista, elemento: `nivel:${f.levelId}` } }];
+    // Cada planta começa o seu bloco (as duas no alto da folha); as formas dobradas, todas de barras superiores, vão com a
+    // negativa, e os cortes ficam à parte para não empurrar uma das plantas para baixo.
+    const bloco = d.id.startsWith('nivel-negativa') || d.id.startsWith('nivel-forma') ? ':neg' : d.id.startsWith('nivel-corte') ? ':corte' : '';
+    return [{ ...item, vista: { ...item.vista, elemento: `nivel:${f.levelId}${bloco}` } }];
   });
   // A folha automática da laje leva as plantas do pavimento, os cortes das situações especiais e a tabela do nível;
   // plantas, cortes comuns e tabelas de cada peça continuam na janela de detalhamento para o usuário colocar.

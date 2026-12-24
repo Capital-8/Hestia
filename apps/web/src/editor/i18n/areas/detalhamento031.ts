@@ -112,6 +112,7 @@ export const PT_DETALHAMENTO031 = {
   det031_escala_aplicar_todos: 'Aplicar a todos os desenhos do mesmo tipo',
   det031_escala_undo: 'Escala dos desenhos de detalhamento',
   det031_escala_projeto_titulo: 'Escalas dos desenhos de detalhamento',
+  det031_cortes_laje: 'Cortes na folha de lajes',
 } as const;
 
 export const EN_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string> = {
@@ -226,6 +227,7 @@ export const EN_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string>
   det031_escala_aplicar_todos: 'Apply to all drawings of the same type',
   det031_escala_undo: 'Detailing drawing scale',
   det031_escala_projeto_titulo: 'Detailing drawing scales',
+  det031_cortes_laje: 'Sections on slab sheets',
 };
 
 export const ES_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string> = {
@@ -340,6 +342,7 @@ export const ES_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string>
   det031_escala_aplicar_todos: 'Aplicar a todos los dibujos del mismo tipo',
   det031_escala_undo: 'Escala de los dibujos de detallado',
   det031_escala_projeto_titulo: 'Escalas de los dibujos de detallado',
+  det031_cortes_laje: 'Cortes en la lámina de losas',
 };
 
 export const DE_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string> = {
@@ -454,6 +457,7 @@ export const DE_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string>
   det031_escala_aplicar_todos: 'Auf alle Zeichnungen desselben Typs anwenden',
   det031_escala_undo: 'Maßstab der Detailzeichnungen',
   det031_escala_projeto_titulo: 'Maßstäbe der Detailzeichnungen',
+  det031_cortes_laje: 'Schnitte auf dem Deckenblatt',
 };
 
 export const FR_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string> = {
@@ -568,6 +572,7 @@ export const FR_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string>
   det031_escala_aplicar_todos: 'Appliquer à tous les dessins du même type',
   det031_escala_undo: 'Échelle des dessins de détail',
   det031_escala_projeto_titulo: 'Échelles des dessins de détail',
+  det031_cortes_laje: 'Coupes sur la planche des dalles',
 };
 
 export const IT_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string> = {
@@ -682,6 +687,7 @@ export const IT_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string>
   det031_escala_aplicar_todos: 'Applica a tutti i disegni dello stesso tipo',
   det031_escala_undo: 'Scala dei disegni di dettaglio',
   det031_escala_projeto_titulo: 'Scale dei disegni di dettaglio',
+  det031_cortes_laje: 'Sezioni nella tavola dei solai',
 };
 
 export const PL_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string> = {
@@ -796,4 +802,5 @@ export const PL_DETALHAMENTO031: Record<keyof typeof PT_DETALHAMENTO031, string>
   det031_escala_aplicar_todos: 'Zastosuj do wszystkich rysunków tego samego typu',
   det031_escala_undo: 'Skala rysunków szczegółowych',
   det031_escala_projeto_titulo: 'Skale rysunków szczegółowych',
+  det031_cortes_laje: 'Przekroje na arkuszu stropów',
 };

@@ -107,13 +107,15 @@ describe('apoios na planta de armação da laje', () => {
     }
   });
 
-  it('no modelo de exemplo a laje L-ACESSO está alinhada com V-B01 e os pilares, que saem nomeados com seção', () => {
+  it('no modelo de exemplo o passeio L-ACESSO fica como no arquitetônico e a planta não inventa apoio onde a viga não chega', () => {
     const bruto = JSON.parse(readFileSync(new URL('../../../../modelos/casa-vitrine-estrutural.hestia.json', import.meta.url), 'utf8')) as { project?: Project };
     const project = (bruto.project ?? bruto) as Project;
     const laje = project.elements['L-ACESSO'];
-    expect(laje && isSlab(laje) ? Math.max(...laje.boundary.map((q) => q.y)) : 0).toBe(6.2);
+    // A borda norte para em y = 5,9; a viga baldrame está no eixo y = 6,2 e não encosta no passeio.
+    expect(laje && isSlab(laje) ? Math.max(...laje.boundary.map((q) => q.y)) : 0).toBe(5.9);
     const textos = labels(detalharArmacaoDoNivel(project, 'lv_0', OPC));
-    expect(textos).toEqual(expect.arrayContaining(['V1 15x40', 'P1 30x30', 'P2 30x30', 'P3 20x40']));
+    expect(textos.length).toBeGreaterThan(0);
+    expect(textos.filter((t) => /^[VP]\d+ \d+x\d+$/.test(t))).toEqual([]);
   });
 });
 

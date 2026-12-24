@@ -4,6 +4,8 @@ import { extensao, type BarraLocal, type GrupoBarras } from './baseElemento.ts';
 import { larguraTextoMm } from './estilo.ts';
 import { marcaDaPeca } from './iguais.ts';
 import { direcaoDoGrupo } from './sapataContexto.ts';
+import type { ContextoLaje } from './laje.ts';
+import type { DesenhoDetalhe } from './tipos.ts';
 
 export interface Trecho {
   grupo: GrupoBarras;
@@ -14,15 +16,48 @@ export interface Trecho {
 export const cruzDe = (dir: 'u' | 'v'): 'u' | 'v' => (dir === 'u' ? 'v' : 'u');
 
 /** Divide as barras de um grupo em faixas contínuas: mesmo começo e fim ao longo da barra e sem vão maior que o espaçamento. */
+/**
+ * Comprimento variável: uma linha e uma chamada por região contínua (a distribuição nunca atravessa um trecho sem barra),
+ * desenhada pela barra de comprimento mediano.
+ */
+function trechosVariaveis(g: GrupoBarras, dir: 'u' | 'v'): Trecho[] {
+  const cruz = cruzDe(dir);
+  const passo = (g.posicao.espacamentoCm ?? 20) / 100;
+  // Regiões: barras cujos comprimentos se sobrepõem na própria direção; depois, sem vão maior que o passo entre elas.
+  const regioes: { ate: number; barras: BarraLocal[] }[] = [];
+  for (const b of [...g.barras].sort((a, c) => extensao(a, dir).min - extensao(c, dir).min)) {
+    const e = extensao(b, dir);
+    const atual = regioes[regioes.length - 1];
+    if (atual && e.min < atual.ate - 1e-6) {
+      atual.barras.push(b);
+      atual.ate = Math.max(atual.ate, e.max);
+    } else regioes.push({ ate: e.max, barras: [b] });
+  }
+  const out: Trecho[] = [];
+  const fechar = (barras: BarraLocal[]): void => {
+    const ord = [...barras].sort((a, b) => extensao(a, dir).max - extensao(a, dir).min - (extensao(b, dir).max - extensao(b, dir).min));
+    const [meio] = ord.splice(Math.floor(ord.length / 2), 1);
+    if (meio) out.push({ grupo: g, barras: [meio, ...ord], dir });
+  };
+  for (const regiao of regioes) {
+    let atual: BarraLocal[] = [];
+    for (const b of regiao.barras.sort((a, c) => extensao(a, cruz).min - extensao(c, cruz).min)) {
+      const ant = atual[atual.length - 1];
+      if (ant && extensao(b, cruz).min - extensao(ant, cruz).min > passo * 1.6) {
+        fechar(atual);
+        atual = [];
+      }
+      atual.push(b);
+    }
+    if (atual.length) fechar(atual);
+  }
+  return out;
+}
+
 export function faixasDoGrupo(g: GrupoBarras): Trecho[] {
   const dir = direcaoDoGrupo(g);
   const cruz = cruzDe(dir);
-  // Comprimento variável: uma linha e uma chamada só, desenhada pela barra de comprimento mediano.
-  if (g.posicao.faixaCm) {
-    const ord = [...g.barras].sort((a, b) => extensao(a, dir).max - extensao(a, dir).min - (extensao(b, dir).max - extensao(b, dir).min));
-    const [meio] = ord.splice(Math.floor(ord.length / 2), 1);
-    return meio ? [{ grupo: g, barras: [meio, ...ord], dir }] : [];
-  }
+  if (g.posicao.faixaCm) return trechosVariaveis(g, dir);
   const porExtensao = new Map<string, BarraLocal[]>();
   for (const b of g.barras) {
     const e = extensao(b, dir);
@@ -56,6 +91,8 @@ export interface Caixa {
   x1: number;
   y1: number;
   giro?: number;
+  /** Texto oblíquo: o retângulo justo (centro, ângulo e meias medidas) dentro da caixa alinhada aos eixos. */
+  justo?: { cx: number; cy: number; rad: number; meiaL: number; meiaA: number };
 }
 
 /** Leva um ponto do quadro girado para o projeto. */
@@ -165,11 +202,57 @@ export function caixaTextoAngulo(center: Vec2, angleGraus: number, texto: string
   const dy = s * (lw / 2) + c * (fontMm * 0.55 * k);
   const shift = fontMm * 0.175 * k;
   const at = { x: center.x + Math.sin(r) * shift, y: center.y - Math.cos(r) * shift };
-  return { x0: at.x - dx, y0: at.y - dy, x1: at.x + dx, y1: at.y + dy };
+  const justo = { cx: at.x, cy: at.y, rad: r, meiaL: lw / 2, meiaA: fontMm * 0.55 * k };
+  return { x0: at.x - dx, y0: at.y - dy, x1: at.x + dx, y1: at.y + dy, justo };
+}
+
+/**
+ * O segmento cruza o texto? Em texto oblíquo a conta é no retângulo justo: a caixa alinhada aos eixos de um texto a 30°
+ * cobre várias vezes a área das letras e recusaria o lugar encostado na própria barra.
+ */
+export function segmentoCruzaTexto(a: Vec2, b: Vec2, c: Caixa, folga = 0): boolean {
+  if (!segmentoCruzaCaixa(a, b, c, folga)) return false;
+  if (!c.justo) return true;
+  const { cx, cy, rad, meiaL, meiaA } = c.justo;
+  const cos = Math.cos(rad);
+  const sen = Math.sin(rad);
+  const local = (q: Vec2): Vec2 => ({ x: (q.x - cx) * cos + (q.y - cy) * sen, y: (q.y - cy) * cos - (q.x - cx) * sen });
+  return segmentoCruzaCaixa(local(a), local(b), { x0: -meiaL, y0: -meiaA, x1: meiaL, y1: meiaA }, folga);
 }
 
 export interface ResultadoFace {
-  desenho: DesenhoDetalhe;
-  /** Algum texto precisou sair da envolvente da planta: X e Y podem ser separados. */
-  separar?: boolean;
+  /** Fecha o desenho com o título `acima` metros sobre a planta (altura comum às plantas do pavimento). */
+  titular: (acima: number) => DesenhoDetalhe;
+  /** Quanto o desenho passa acima da planta (m). */
+  acima: number;
+  /** Planta densa: a armadura vai separada em X e Y. */
+  separar: boolean;
+}
+
+/**
+ * Lugar do círculo com o nome da laje: sempre dentro dela. Tenta livre no raio cheio e depois menor, primeiro nas
+ * posições preferidas e depois numa malha fina (beiral e lajes recortadas); sem lugar livre, o primeiro dentro.
+ */
+export function lugarDoCirculo(
+  caixa: { x0: number; x1: number; y0: number; y1: number },
+  raios: readonly number[],
+  dentro: (q: Vec2, r: number) => boolean,
+  livre: (q: Vec2, r: number, apertado: boolean) => boolean,
+): { q: Vec2; r: number } | null {
+  const { x0, x1, y0, y1 } = caixa;
+  const fracoes = [0.5, 0.3, 0.7, 0.2, 0.8, 0.12, 0.88, 0.4, 0.6];
+  const candidatos = (r: number): Vec2[] => {
+    const out = fracoes.flatMap((fy) => fracoes.map((fx) => ({ x: x0 + (x1 - x0) * fx, y: y0 + (y1 - y0) * fy })));
+    const passo = Math.max(r / 2, Math.max(x1 - x0, y1 - y0) / 160);
+    for (let y = y0 + r; y <= y1 - r; y += passo) for (let x = x0 + r; x <= x1 - r; x += passo) out.push({ x, y });
+    return out.filter((q) => dentro(q, r));
+  };
+  const porRaio = raios.map((r) => ({ r, qs: candidatos(r) }));
+  for (const apertado of [false, true]) {
+    for (const { r, qs } of porRaio) {
+      const q = qs.find((c) => livre(c, r, apertado));
+      if (q) return { q, r };
+    }
+  }
+  return null;
 }

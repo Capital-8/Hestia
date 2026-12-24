@@ -118,8 +118,10 @@ describe('planta de armação do pavimento', () => {
     for (const levelId of new Set(lajes.map((s) => s.levelId))) {
       const d = detalharArmacaoDoNivel(project, levelId, PT);
       const total = lajes.filter((s) => s.levelId === levelId).reduce((n, s) => n + barrasDoElemento(project, s).filter((b) => b.papel === 'malha').length, 0);
-      expect(somaChamadas(d.desenhos.flatMap(textos)), levelId).toBe(total);
-      expect(d.desenhos.every((x) => x.id === 'nivel-positiva' || x.id === 'nivel-negativa')).toBe(true);
+      // Só as plantas somam: as formas dobradas repetem a quantidade da posição, e a tabela também.
+      const plantas = d.desenhos.filter((x) => /^nivel-(positiva|negativa)(-[xy])?$/.test(x.id));
+      expect(somaChamadas(plantas.flatMap(textos)), levelId).toBe(total);
+      expect(d.desenhos.every((x) => /^nivel-(positiva|negativa|forma|tabela-ferros)(-\w+)?$/.test(x.id)), levelId).toBe(true);
     }
   });
 });
@@ -151,7 +153,7 @@ describe('planta de armação: textos fora das barras', () => {
 describe('lajes: cor por posição, malhas identificadas no corte e só as vigas que chegam', () => {
   const corDe = (d: DesenhoDetalhe): Set<string> => new Set(d.lista.strokes.filter((s) => s.role === 'barra' || s.role === 'barra-negativa').map((s) => s.role as string));
 
-  it('posição igual em cima e embaixo tem uma cor só na planta, no corte e no dobramento', () => {
+  it('posição igual em cima e embaixo: a barra tem a cor da face em cada planta, e o dobramento uma cor só', () => {
     const p = createEmptyProject();
     const tipo = p.slabTypes.ls_mac12!;
     const armadura: ArmaduraDef[] = [
@@ -162,8 +164,10 @@ describe('lajes: cor por posição, malhas identificadas no corte e só as vigas
     p.elements.l = { ...makeSlab({ id: 'l', typeId: 'ls_mac12', levelId: 'lv_0', boundary: [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 3 }, { x: 0, y: 3 }] }), order: 1, marca: 'L1' };
     const folha = detalharLaje(p, 'l', PT);
     const desenhos = [...folha.desenhos, ...detalharArmacaoDoNivel(p, 'lv_0', PT).desenhos].filter((d) => /^(planta-(positiva|negativa)|nivel-|forma-N|corte-[AB])/.test(d.id));
-    const cores = new Set(desenhos.flatMap((d) => [...corDe(d)]));
-    expect([...cores]).toEqual(['barra']);
+    // A numeração e a tabela são uma só; na planta a cor diz em que face a barra está.
+    for (const d of desenhos.filter((x) => !x.id.startsWith('corte-'))) {
+      expect([...corDe(d)], d.id).toEqual([/negativa/.test(d.id) ? 'barra-negativa' : 'barra']);
+    }
     const corte = textos(des(folha, 'corte-A')).filter((t) => /(^| )N\d+ /.test(t));
     expect(new Set(corte).size).toBe(corte.length);
     expect(corte.some((t) => t.endsWith('(sup. X)'))).toBe(true);

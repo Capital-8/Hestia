@@ -11,15 +11,16 @@ import {
   makeLevel,
   makeSlab,
   type Beam,
-  type Slab,
-} from '@hestia/model';
+  type Slab, posicoesDoElemento } from '@hestia/model';
 import { detalharLaje } from './laje.ts';
 import { detalharArmacaoDoNivel } from './lajeNivel.ts';
 import { larguraTextoMm } from './estilo.ts';
 import { tx } from './textos.ts';
-import type { DesenhoDetalhe } from './tipos.ts';
+import type { DesenhoDetalhe, DetalheElemento } from './tipos.ts';
 
 const OPC = { lang: 'pt' as const, perfil: 'cor' as const, escalaPlanta: 50 };
+/** Os cortes da folha são opção do projeto, desligada por padrão. */
+const COM_CORTES = { ...OPC, cortesDeLaje: true };
 const PT = { lang: 'pt' as const, perfil: 'cor' as const };
 
 interface P2 { x: number; y: number }
@@ -138,7 +139,7 @@ function cenarioUnico(): ProjectStore {
 }
 
 const labels = (d: DesenhoDetalhe): string[] => d.lista.labels.map((l) => l.text);
-const plantas = (d: DesenhoDetalhe): DesenhoDetalhe[] => d.desenhos.filter((x) => /^nivel-(positiva|negativa)/.test(x.id));
+const plantas = (d: DetalheElemento): DesenhoDetalhe[] => d.desenhos.filter((x) => /^nivel-(positiva|negativa)/.test(x.id));
 
 const dentroDoAnel = (q: P2, anel: readonly P2[]): boolean => {
   let dentro = false;
@@ -253,11 +254,12 @@ describe('armação de lajes por pavimento: conteúdo mínimo', () => {
 
   it('corte: um por situação (balanço); laje comum sem corte e detalharLaje mantém o que saiu da folha', () => {
     const p3 = cenarioTresPanos().project;
-    const d3 = detalharArmacaoDoNivel(p3, 'lv_0', OPC);
+    expect(detalharArmacaoDoNivel(p3, 'lv_0', OPC).desenhos.some((x) => x.id.startsWith('nivel-corte-'))).toBe(false);
+    const d3 = detalharArmacaoDoNivel(p3, 'lv_0', COM_CORTES);
     const cortes = d3.desenhos.filter((x) => x.id.startsWith('nivel-corte-'));
     expect(cortes).toHaveLength(1);
     const p1 = cenarioUnico().project;
-    const d1 = detalharArmacaoDoNivel(p1, 'lv_0', OPC);
+    const d1 = detalharArmacaoDoNivel(p1, 'lv_0', COM_CORTES);
     expect(d1.desenhos.some((x) => x.id.startsWith('nivel-corte-'))).toBe(false);
     const detalhe = detalharLaje(p1, 'L1', PT);
     const ids = detalhe.desenhos.map((x) => x.id);
@@ -274,7 +276,9 @@ describe('armação de lajes por pavimento: conteúdo mínimo', () => {
     expect(txt).toContain('Térreo x 3 peças');
     for (const m of ['L1', 'L2', 'L3']) expect(txt).toContain(m);
     // Chamada da negativa entre os dois panos sobre a viga central: uma só no desenho.
-    const chamadaApoio = d.desenhos.flatMap(labels).filter((t) => t === '15 N4 ø10,0 c/20 C=150');
+    // O número da posição é o do pavimento; a chamada longa pode sair em duas linhas seguidas.
+    const linhas = d.desenhos.flatMap(labels);
+    const chamadaApoio = linhas.map((t, i) => (linhas[i + 1]?.startsWith('c/') ? `${t} ${linhas[i + 1]}` : t)).filter((t) => /^15 N\d+ ø10,0 c\/20 C=150$/.test(t));
     expect(chamadaApoio).toHaveLength(1);
   });
 
@@ -282,9 +286,18 @@ describe('armação de lajes por pavimento: conteúdo mínimo', () => {
   it('corte: um por situação diferente (balanço + rebaixo), sem multiplicar por laje', () => {
     const s = cenarioTresPanos();
     s.exec({ type: 'updateElements', ids: ['L2'], patch: { heightOffset: -0.3 } });
-    const d = detalharArmacaoDoNivel(s.project, 'lv_0', OPC);
+    const d = detalharArmacaoDoNivel(s.project, 'lv_0', COM_CORTES);
     const cortes = d.desenhos.filter((x) => x.id.startsWith('nivel-corte-'));
     expect(cortes).toHaveLength(2);
+    // Ligada no projeto, saem os mesmos cortes; desligada, nenhum, e só a laje fora do nível predominante leva o nível.
+    s.exec({ type: 'setSettings', patch: { cortesDeLaje: true } });
+    const doProjeto = detalharArmacaoDoNivel(s.project, 'lv_0', OPC).desenhos.filter((x) => x.id.startsWith('nivel-corte-'));
+    expect(doProjeto.map((x) => x.lista)).toEqual(cortes.map((x) => x.lista));
+    s.exec({ type: 'setSettings', patch: { cortesDeLaje: undefined } });
+    const sem = detalharArmacaoDoNivel(s.project, 'lv_0', OPC);
+    expect(sem.desenhos.some((x) => x.id.startsWith('nivel-corte-'))).toBe(false);
+    const niveis = labels(plantas(sem).find((x) => x.id === 'nivel-positiva')!).filter((t) => /^[+±-]\d/.test(t));
+    expect(niveis).toEqual(['-0,30']);
   });
 
   it('achado (a): viga paralela ao corte não vira bloco de concreto cortado', () => {
@@ -336,7 +349,9 @@ describe('armação de lajes por pavimento: conteúdo mínimo', () => {
       patch: { armadurasApoio: [{ borda: 1, vigaId: 'v_mid', bitolaMm: 10, espacamentoCm: 25, esquerdaM: 0.75, direitaM: 0.5 }] },
     });
     const a = detalharLaje(s.project, 'L1', PT).desenhos.find((x) => x.id === 'corte-A')!;
-    expect(labels(a).some((t) => t.includes('N4 ø10,0 c/25'))).toBe(true);
+    const negativas = posicoesDoElemento(s.project, 'L1').filter((x) => x.bitolaMm === 10);
+    expect(negativas.length).toBeGreaterThan(0);
+    for (const n of negativas) expect(labels(a).some((t) => t.includes(`N${n.numero} ø10,0 c/25`)), `N${n.numero}`).toBe(true);
     const vizinha = a.lista.fills.filter((f) => {
       if (f.color !== '#a8a8a8' || (f.polygons[0]?.[0]?.length ?? 0) !== 4) return false;
       const xs = f.polygons[0]![0]!.map((q) => q.x);

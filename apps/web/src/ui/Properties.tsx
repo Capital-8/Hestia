@@ -622,6 +622,7 @@ function ViewProps(): ReactElement {
             </Row>
           );
         })}
+        <Row label={t('det031_cortes_laje')} htmlFor="v-cortes-laje"><Check id="v-cortes-laje" checked={p.settings.cortesDeLaje === true} onChange={(v) => editor.store.exec({ type: 'setSettings', patch: { cortesDeLaje: v || undefined } })} /></Row>
         <div className="prow"><span /><button className="chiplink" onClick={() => useUi.setState({ dialog: 'units' })}>{t('prc_btn_units')}</button><button className="chiplink" onClick={() => useUi.setState({ dialog: 'dimensions' })}>{t('prc_btn_dimensions')}</button></div>
       </Group>
       <div className="hint">{t('prc_hint_select_a')}<em>{t('prc_hint_type')}</em>{t('prc_hint_b')}<em>{t('prc_hint_instance')}</em>{t('prc_hint_c')}</div>

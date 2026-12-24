@@ -4,7 +4,7 @@ import { chaveOpcoes, comCache } from './cacheDetalhe.ts';
 import { corDaMalha } from './chamadas.ts';
 import { extensao } from './baseElemento.ts';
 import { blocoDe, comporBlocosEmLinhas } from './compor.ts';
-import { ESTILO_DESENHO_DETALHAMENTO, textoCota, textoCotaMm } from './estilo.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoCota, textoCotaMm } from './estilo.ts';
 import { cotasComPernas, formaDaPosicao } from './formaTrechos.ts';
 import { montarContextoLaje, type ContextoLaje } from './laje.ts';
 import { rotuloDoVao } from './lajePano.ts';
@@ -17,10 +17,14 @@ import { apoiosDasLajes, desenharPecasDeApoio, type ApoioLaje } from './lajeApoi
 import { dadosTabelaElemento, desenharTabelaFerros, type SecaoTabelaFerros } from './tabelaFerrosDesenho.ts';
 import { cortesDoPavimento } from './lajeNivelCortes.ts';
 import { formasDoPavimento } from './lajeNivelFormas.ts';
-import { centroDoAnel, cruza, cruzDe, doQuadro, ehSuperior, faixasDoGrupo, FOLGA_VIGAS_M, marcaDe, pontoNoAnel, segmentoCruzaCaixa, sobreposicao, type Caixa, type LajeDoNivel, type ResultadoFace } from './lajeNivelGeom.ts';
-import { desenharNotasDaFace, type FaixaPosta } from './lajeNivelNotas.ts';
+import { lugarForaDaPlanta, niveisForaDoPredominante } from './lajeNivelRotulo.ts';
+import { centroDoAnel, lugarDoCirculo, cruza, cruzDe, doQuadro, ehSuperior, faixasDoGrupo, FOLGA_VIGAS_M, marcaDe, pontoNoAnel, segmentoCruzaCaixa, segmentoCruzaTexto, sobreposicao, type Caixa, type LajeDoNivel, type ResultadoFace } from './lajeNivelGeom.ts';
+import { desenharNotasDaFace, type Aperto, type FaixaPosta } from './lajeNivelNotas.ts';
 
 const E = ESTILO_DESENHO_DETALHAMENTO;
+
+/** Planta densa: a maior parte dos textos não coube no lugar natural; separa a armadura por direção. */
+const plantaDensa = (comprimidos: number, faixas: number): boolean => comprimidos >= 12 && comprimidos > faixas * 0.6;
 
 /** Planta de uma face com todas as lajes do nível, círculos por pano, chamadas e tabela de faixas. */
 function desenharFace(
@@ -78,6 +82,8 @@ function desenharFace(
       addContorno(f);
       const local = furo.map((q) => l.c.local(q));
       const texto = rotuloDoVao(project, l.c, local, lang);
+      // No vão não entra texto nenhum além do nome dele.
+      areas.push({ x0: Math.min(...f.map((v) => v.x)), x1: Math.max(...f.map((v) => v.x)), y0: Math.min(...f.map((v) => v.y)), y1: Math.max(...f.map((v) => v.y)) });
       const q = centroDoAnel(f);
       const fTxt = E.texto.notaMm;
       const at = { x: q.x, y: q.y - p.m(fTxt * 0.4) };
@@ -100,10 +106,10 @@ function desenharFace(
   const ocupadas: Caixa[] = [...areas];
   const caixasPostas: Caixa[] = [];
   // 1 se algo ocupa a caixa (para no primeiro obstáculo: é a conta mais repetida da planta), 0 se está livre.
-  const colisoesDaCaixa = (caixa: Caixa, folga = p.m(0.35), apertado = false): number => {
+  const colisoesDaCaixa = (caixa: Caixa, folga = p.m(0.35), apertado: Aperto = false): number => {
     const naCaixa = (o: Caixa): boolean => cruza(caixa, o, folga);
-    const cortada = (s: { a: Vec2; b: Vec2 }): boolean => segmentoCruzaCaixa(s.a, s.b, caixa, folga);
-    const ocupado = (!apertado && (caixasPecas.some(naCaixa) || finas.some(cortada))) || caixasPostas.some(naCaixa) || ocupadas.some(naCaixa)
+    const cortada = (s: { a: Vec2; b: Vec2 }): boolean => segmentoCruzaTexto(s.a, s.b, caixa, folga);
+    const ocupado = (apertado !== true && caixasPecas.some(naCaixa)) || (!apertado && finas.some(cortada)) || caixasPostas.some(naCaixa) || ocupadas.some(naCaixa)
       || p.caixasDeTexto().some((o) => caixasSeCruzam(caixa, o, folga)) || segmentos.some(cortada);
     return ocupado ? 1 : 0;
   };
@@ -188,14 +194,15 @@ function desenharFace(
     }
   }
 
-  // Círculo com marca e espessura dentro de cada pano, antes dos textos de barra.
+  // Círculo com marca e espessura (e o nível, se difere do predominante) dentro de cada pano, antes dos textos de barra.
+  const niveis = niveisForaDoPredominante(project, lajes.map((l) => l.c.slab), lang);
   for (const l of lajes) {
     const contorno = l.c.slab.boundary.map(loc);
     const furos = (l.c.slab.holes ?? []).map((h) => h.map(loc));
     const xs = contorno.map((q) => q.x);
     const ys = contorno.map((q) => q.y);
     const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-    const rc = Math.min(p.m(8), Math.max(p.m(3), Math.min(x1 - x0, y1 - y0) * 0.28));
+    const raioCheio = Math.min(p.m(8), Math.max(p.m(3), Math.min(x1 - x0, y1 - y0) * 0.28));
     const dentro = (q: Vec2, r: number): boolean => {
       for (let i = 0; i < 16; i++) {
         const a = (2 * Math.PI * i) / 16;
@@ -204,33 +211,65 @@ function desenharFace(
       }
       return pontoNoAnel(q, contorno) && !furos.some((h) => pontoNoAnel(q, h));
     };
-    const cands: Vec2[] = [];
-    for (const fy of [0.5, 0.3, 0.7, 0.2, 0.8, 0.15, 0.85]) {
-      for (const fx of [0.5, 0.3, 0.7, 0.2, 0.8, 0.12, 0.88]) cands.push({ x: x0 + (x1 - x0) * fx, y: y0 + (y1 - y0) * fy });
+    const caixaDoCirculo = (q: Vec2, r: number): Caixa => ({ x0: q.x - r, x1: q.x + r, y0: q.y - r, y1: q.y + r });
+    // O menor círculo ainda contém o nome e a espessura.
+    const marcaTxt = marcaDe(project, l.c.slab);
+    const espTxt = `${tx(lang, 'espessura')}=${textoCotaMm(l.c.espessura * 1000, lang)}`;
+    const nivelTxt = niveis.get(l.c.slab.id);
+    const sobe = nivelTxt ? E.texto.notaMm * 0.6 : 0;
+    const raioDoTexto = p.m(Math.max(larguraTextoMm(marcaTxt, E.texto.notaMm), larguraTextoMm(espTxt, E.texto.notaMm)) / 2 + 0.8 + sobe / 2);
+    const lugar = lugarDoCirculo(
+      { x0, x1, y0, y1 }, [Math.max(raioCheio, raioDoTexto), raioDoTexto], dentro,
+      // Apertado, o círculo pode cruzar linha fina, mas nunca fica sobre viga ou pilar.
+      (q, r, apertado) => colisoesDaCaixa(caixaDoCirculo(q, r + p.m(0.4)), p.m(0.2), apertado) === 0 && !caixasPecas.some((c) => cruza(caixaDoCirculo(q, r), c)),
+    );
+    let rc = lugar?.r ?? p.m(8);
+    let escolhido = lugar?.q;
+    // Sem círculo livre que contenha o texto (faixa estreita), o de tamanho normal sai da planta, com linha de chamada.
+    const marcaNoCirculo = Math.min(E.texto.corpoMm, Math.max(p.mm(rc * 1.35), E.texto.notaMm));
+    const cabe = rc >= p.m(Math.hypot(larguraTextoMm(marcaTxt, marcaNoCirculo) / 2, marcaNoCirculo * 0.5) + 0.3);
+    if (!escolhido || !cabe) {
+      rc = p.m(8);
+      // A chamada toca a própria faixa (numa laje em L ou em anel, o centro cai fora dela) e não passa por outra laje.
+      const naLaje: Vec2[] = [];
+      for (let i = 1; i < 80; i++) for (let j = 1; j < 80; j++) {
+        const q = { x: x0 + ((x1 - x0) * i) / 80, y: y0 + ((y1 - y0) * j) / 80 };
+        if (dentro(q, p.m(0.8))) naLaje.push(q);
+      }
+      // A ponta fica à vista, fora de viga e pilar, sempre que a faixa tiver trecho à vista.
+      const aVista = naLaje.filter((q) => !caixasPecas.some((c) => cruza(caixaDoCirculo(q, p.m(2)), c)));
+      const outras = lajes.filter((o) => o !== l).map((o) => o.c.slab.boundary.map(loc));
+      const fora = lugarForaDaPlanta(
+        aVista.length > 0 ? aVista : naLaje.length > 0 ? naLaje : [contorno[0]!], { x0: minX, x1: maxX, y0: minY, y1: maxY }, rc,
+        (q, a) => colisoesDaCaixa(caixaDoCirculo(q, rc + p.m(0.4)), p.m(0.3)) === 0
+          && !Array.from({ length: 40 }, (_, i) => ({ x: a.x + ((q.x - a.x) * i) / 40, y: a.y + ((q.y - a.y) * i) / 40 }))
+            .some((pt) => !dentro(pt, 0) && outras.some((anel) => pontoNoAnel(pt, anel))),
+        (q, a) => caixasPecas.some((c) => segmentoCruzaCaixa(a, q, c, 0)),
+      );
+      const ancora = fora.ancora;
+      escolhido = fora.q;
+      const d = Math.hypot(escolhido.x - ancora.x, escolhido.y - ancora.y) || 1;
+      const borda = { x: escolhido.x + ((ancora.x - escolhido.x) / d) * rc, y: escolhido.y + ((ancora.y - escolhido.y) / d) * rc };
+      p.linha('lider', [ancora, borda]);
+      addSeg(ancora, borda);
     }
-    for (const fy of [0.6, 0.4, 0.8, 0.2]) for (const fx of [0.6, 0.4, 0.8, 0.2]) cands.push({ x: x0 + (x1 - x0) * fx, y: y0 + (y1 - y0) * fy });
-    const centro = centroDoAnel(contorno);
-    const escolhido = cands.find((q) => {
-      if (!dentro(q, rc)) return false;
-      const box = { x0: q.x - rc - p.m(2), x1: q.x + rc + p.m(2), y0: q.y - rc - p.m(2), y1: q.y + rc + p.m(2) };
-      return colisoesDaCaixa(box, p.m(0.5)) === 0;
-    }) ?? cands.find((q) => dentro(q, rc)) ?? (dentro(centro, rc) ? centro : { x: centro.x, y: centro.y });
     const circulo = p.pontosArco(escolhido, rc, 0, 360, 24);
     p.preencher(circulo, p.paleta.papel);
     p.linha('contorno-concreto', circulo, { closed: true });
     addContorno(circulo);
-    const marcaTxt = marcaDe(project, l.c.slab);
     const fMarca = Math.min(E.texto.corpoMm, Math.max(p.mm(rc * 1.35), E.texto.notaMm));
-    const atMarca = { x: escolhido.x, y: escolhido.y + p.m(0.2) };
+    const atMarca = { x: escolhido.x, y: escolhido.y + p.m(0.2 + sobe) };
     p.texto(atMarca, marcaTxt, { center: true, fontMm: fMarca });
     caixasExtras.push(caixaDoTexto(p, atMarca, marcaTxt, { center: true, fontMm: fMarca }));
-    const espTxt = `${tx(lang, 'espessura')}=${textoCotaMm(l.c.espessura * 1000, lang)}`;
-    const atEsp = { x: escolhido.x, y: escolhido.y - p.m(E.texto.corpoMm * 0.95) };
-    p.texto(atEsp, espTxt, { center: true, fontMm: E.texto.notaMm });
-    caixasExtras.push(caixaDoTexto(p, atEsp, espTxt, { center: true, fontMm: E.texto.notaMm }));
+    const atEsp = { x: escolhido.x, y: escolhido.y - p.m(E.texto.corpoMm * 0.95 - sobe) };
+    const linhas = [[atEsp, espTxt], ...(nivelTxt ? [[{ x: atEsp.x, y: atEsp.y - p.m(E.texto.notaMm * 1.25) }, nivelTxt] as const] : [])] as const;
+    for (const [at, texto] of linhas) {
+      p.texto(at, texto, { center: true, fontMm: E.texto.notaMm });
+      caixasExtras.push(caixaDoTexto(p, at, texto, { center: true, fontMm: E.texto.notaMm }));
+    }
   }
 
-  const foraDaEnvolvente = desenharNotasDaFace({
+  const comprimidos = desenharNotasDaFace({
     p,
     project,
     face,
@@ -256,12 +295,13 @@ function desenharFace(
   const sufixoDir = soDir ? ` ${tx(lang, soDir === 'u' ? 'direcaoX' : 'direcaoY')}` : '';
   const nome = `${nomeFace}${sufixoDir} - ${nomeNivel.toUpperCase()}`;
   const cb = p.caixa();
-  p.titulo({ x: cb.minX, y: cb.maxY + p.m(E.texto.tituloMm + 6) }, nome, textoEscalaImpresso(lang, escala), { elemento: true });
+  // O título entra depois, na altura comum às plantas do pavimento: assim todas começam na mesma altura da folha.
+  const titular = (acima: number): DesenhoDetalhe => {
+    p.titulo({ x: cb.minX, y: maxY + acima + p.m(E.texto.tituloMm + 6) }, nome, textoEscalaImpresso(lang, escala), { elemento: true });
   const id = `${face === 'inf' ? 'nivel-positiva' : 'nivel-negativa'}${soDir ? `-${soDir === 'u' ? 'x' : 'y'}` : ''}`;
-  return {
-    desenho: { id, tipo: 'elevacao', titulo: nome, escala, textoEscala: textoEscalaImpresso(lang, escala), lista: p.lista(), caixa: p.caixa() },
-    separar: foraDaEnvolvente >= 6,
+    return { id, tipo: 'elevacao', titulo: nome, escala, textoEscala: textoEscalaImpresso(lang, escala), lista: p.lista(), caixa: p.caixa() };
   };
+  return { titular, acima: cb.maxY - maxY, separar: plantaDensa(comprimidos, faixasPostas.length) };
 }
 
 /** Prefixo do id virtual da planta de armação de um nível. */
@@ -280,7 +320,7 @@ export function detalharArmacaoDoNivel(project: Project, levelId: string, opcoes
   const escala = opcoes.escalaPlanta ?? opcoes.escalaElevacao ?? 50;
   const vigas = Object.values(project.elements).filter((e): e is Beam => isBeam(e) && e.levelId === levelId);
   const pilares = Object.values(project.elements).filter((e) => isColumn(e) && e.levelId === levelId);
-  const deps: unknown[] = [...vigas, ...pilares, project.levels, project.slabTypes, project.beamTypes, project.columnTypes, ...slabs.flatMap((s) => [s, gerarArmaduraEstrutural(project, s)])];
+  const deps: unknown[] = [...vigas, ...pilares, project.settings.cortesDeLaje, project.levels, project.slabTypes, project.beamTypes, project.columnTypes, ...slabs.flatMap((s) => [s, gerarArmaduraEstrutural(project, s)])];
   return comCache(slabs[0]!, `nivel|${chaveOpcoes(opcoes, project)}`, deps, () => {
     const contextos = slabs.map((s) => montarContextoLaje(project, s.id, opcoes)!);
     const base = { x: Math.min(...slabs.flatMap((s) => s.boundary.map((q) => q.x))), y: Math.min(...slabs.flatMap((s) => s.boundary.map((q) => q.y))) };
@@ -291,20 +331,23 @@ export function detalharArmacaoDoNivel(project: Project, levelId: string, opcoes
     const { lang, perfil } = contextos[0]!.base;
     const apoios = apoiosDasLajes(project, slabs);
     const desenhos: DesenhoDetalhe[] = [];
+    const plantas: ResultadoFace[] = [];
     for (const face of ['inf', 'sup'] as const) {
       const combinado = desenharFace(project, lajes, apoios, face, nivel.name, base, lang, perfil, escala);
       if (!combinado) continue;
       if (!combinado.separar) {
-        desenhos.push(combinado.desenho);
+        plantas.push(combinado);
         continue;
       }
       for (const dir of ['u', 'v'] as const) {
         const parte = desenharFace(project, lajes, apoios, face, nivel.name, base, lang, perfil, escala, dir);
-        if (parte) desenhos.push(parte.desenho);
+        if (parte) plantas.push(parte);
       }
     }
-    // Cortes só das situações que a planta não mostra: balanço, rebaixo ou espessura diferente, um local por situação.
-    desenhos.push(...cortesDoPavimento(project, slabs, contextos));
+    const acima = Math.max(0, ...plantas.map((f) => f.acima));
+    desenhos.push(...plantas.map((f) => f.titular(acima)));
+    // A folha sai só com plantas; os cortes locais (balanço, rebaixo, espessura) são uma opção avançada do projeto.
+    if (opcoes.cortesDeLaje ?? project.settings.cortesDeLaje) desenhos.push(...cortesDoPavimento(project, slabs, contextos));
     desenhos.push(...formasDoPavimento(project, slabs, lang, perfil));
 
     // Tabela única do pavimento, agrupada por pano; a negativa entre panos está num só dono e conta uma vez.

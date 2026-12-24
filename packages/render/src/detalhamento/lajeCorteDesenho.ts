@@ -217,10 +217,11 @@ export function desenharCorte(c: ContextoLaje, eixo: EixoCorte = 'u', local?: Co
       const midLocal = plano.eixo === 'u' ? { x: plano.min + mid.x, y: plano.posicao } : { x: plano.posicao, y: plano.min + mid.x };
       const w = c.mundo(midLocal);
       const desn = s.slope ? slabRiseAt(s.slope, w) : 0;
-      const topo = levelElevation(project, s.levelId) + s.heightOffset + desn - c.zBase;
       const tipo = project.slabTypes[s.typeId];
-      const t = tipo ? faixaEstrutural(tipo).espessura : c.espessura;
-      const z0 = topo - t;
+      // Vizinha pelo topo estrutural, a mesma referência da própria laje: acabamento não vira degrau.
+      const faixa = tipo ? faixaEstrutural(tipo) : { recuo: 0, espessura: c.espessura };
+      const topo = levelElevation(project, s.levelId) + s.heightOffset + desn - faixa.recuo - c.zBase;
+      const z0 = topo - faixa.espessura;
       const z1 = topo;
       const p0d = layout.paraX(a);
       const p1d = layout.paraX(b);
@@ -397,7 +398,8 @@ export function desenharCorte(c: ContextoLaje, eixo: EixoCorte = 'u', local?: Co
   }
 
   // Cotas: espessura à esquerda (fora dos textos) e comprimento total verdadeiro abaixo de tudo.
-  p.cotaV(0, T, -p.m(6), textoCotaMm(T * 1000, lang), { lado: 'esq' });
+  // No corte local o apoio passa da borda da laje: a cota da espessura fica fora dele.
+  p.cotaV(0, T, (local ? Math.min(0, p.caixa().minX) : 0) - p.m(6), textoCotaMm(T * 1000, lang), { lado: 'esq' });
   const cbA = p.caixa();
   const yCota = Math.min(-p.m(6), cbA.minY - p.m(5));
   // A janela do corte local não é uma medida da laje.
