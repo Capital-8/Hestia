@@ -22,25 +22,25 @@ function projeto(sh: Sheet): Project {
 describe('título da vista dentro da moldura: espaço reservado ao posicionar', () => {
   it('reserva a altura do título/escala e o primeiro lugar livre começa acima dela', () => {
     const sh = sheet();
-    expect(titleReserveMm(sh)).toBeCloseTo(7, 9);
+    expect(titleReserveMm(sh)).toBeCloseTo(7.5, 9);
     const inner = sheetInnerBox(sh);
-    const spot = freeSpotFor(sh, [], { w: 100, h: inner.y1 - inner.y0 - 7 });
-    expect(spot).toEqual({ x: 10, y: 17 });
-    expect(spot!.y - 7).toBeGreaterThanOrEqual(inner.y0 - 1e-9);
+    const spot = freeSpotFor(sh, [], { w: 100, h: inner.y1 - inner.y0 - 7.5 });
+    expect(spot).toEqual({ x: 10, y: 17.5 });
+    expect(spot!.y - 7.5).toBeGreaterThanOrEqual(inner.y0 - 1e-9);
   });
 
   it('a escala maior configurada na prancha aumenta a reserva', () => {
     const sh = sheet({ scalePosition: 'below', nameSizeMm: 2.5, scaleSizeMm: 5, numberSizeMm: 2.5, showNumber: false, showScale: true, rule: true });
-    expect(titleReserveMm(sh)).toBeCloseTo(10, 9);
+    expect(titleReserveMm(sh)).toBeCloseTo(10.5, 9);
     const inner = sheetInnerBox(sh);
-    const spot = freeSpotFor(sh, [], { w: 100, h: inner.y1 - inner.y0 - 10 });
-    expect(spot).toEqual({ x: 10, y: 20 });
+    const spot = freeSpotFor(sh, [], { w: 100, h: inner.y1 - inner.y0 - 10.5 });
+    expect(spot).toEqual({ x: 10, y: 20.5 });
   });
 
   it('o nome e a escala desenhados ficam dentro da área de desenho', () => {
     const sh = sheet();
     const inner = sheetInnerBox(sh);
-    const size = { w: 100, h: inner.y1 - inner.y0 - 7 };
+    const size = { w: 100, h: inner.y1 - inner.y0 - 7.5 };
     const at = freeSpotFor(sh, [], size)!;
     const vp = { id: 'v1', view: { kind: 'plan' as const, levelId: 'lv_0' }, at, size, scale: 100 };
     const full = { ...sh, viewports: [vp] };
@@ -48,8 +48,8 @@ describe('título da vista dentro da moldura: espaço reservado ao posicionar', 
     const texts = list.groups.flatMap((g) => g.texts);
     const nome = texts.find((t) => t.text === 'Térreo')!;
     const escala = texts.find((t) => t.text === '1:100')!;
-    expect(nome.at.y).toBeCloseTo(13.5, 9);
-    expect(escala.at.y).toBeCloseTo(10, 9);
+    expect(nome.at.y).toBeCloseTo(14, 9);
+    expect(escala.at.y).toBeCloseTo(10.5, 9);
     expect(escala.at.y).toBeGreaterThanOrEqual(inner.y0 - 1e-9);
     // Moldura da vista também termina acima do título (não corta a legenda).
     expect(vp.at.y - 4.5).toBeGreaterThanOrEqual(inner.y0 - 1e-9);

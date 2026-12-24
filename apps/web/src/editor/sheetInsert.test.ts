@@ -170,7 +170,7 @@ describe('arrastar uma vista do navegador para a prancha', () => {
     const plan = dragPlacement(p, sh, { kind: 'plan', levelId: 'lv_0' }, { x: 0, y: 0 })!;
     expect(plan.at.x).toBe(10);
     // 7 mm do título abaixo da caixa da vista ficam dentro da área de desenho.
-    expect(plan.at.y).toBe(17);
+    expect(plan.at.y).toBe(17.5);
   });
 
   it('escala natural que não cabe desce para a maior que cabe', () => {

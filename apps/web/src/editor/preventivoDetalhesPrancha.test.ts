@@ -41,6 +41,6 @@ describe('A-112: detalhes do preventivo ocupam o vão livre antes de abrir outra
     const spot = freeSpotFor(comDuas, [], { w: 69.7, h: 40 });
     expect(spot).not.toBeNull();
     expect(spot!.x).toBeCloseTo(120.3, 9);
-    expect(spot!.y).toBe(17);
+    expect(spot!.y).toBe(17.5);
   });
 });

@@ -5,6 +5,8 @@ import type { Sheet } from '@hestia/model';
  * abaixo da moldura da vista (`packages/render/src/sheet/frame.ts`), então a posição precisa mantê-los na área de desenho.
  */
 const TITLE_RESERVE_MIN_MM = 4;
+/** Folga entre o texto mais baixo do título e a borda da área de desenho (a mesma `margem` de `frame.ts`). */
+const TITLE_EDGE_GAP_MM = 0.5;
 
 export function viewTitleReserveMm(sheet: Pick<Sheet, 'viewLabel'>): number {
   const cfg = sheet.viewLabel;
@@ -14,5 +16,5 @@ export function viewTitleReserveMm(sheet: Pick<Sheet, 'viewLabel'>): number {
   const rule = cfg?.rule !== false;
   const below = cfg?.scalePosition ?? 'below';
   const altura = 3.5 + (rule ? 1 : 0) + (showScale && below === 'below' ? 0.5 + scale : 0);
-  return Math.max(TITLE_RESERVE_MIN_MM, altura);
+  return Math.max(TITLE_RESERVE_MIN_MM, altura + TITLE_EDGE_GAP_MM);
 }
