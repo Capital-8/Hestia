@@ -128,7 +128,7 @@ function manterTextosNoQuadro(parts: ViewportParts, vp: SheetViewport): void {
  * (a prancha não quebra), com a ocultação do nível (`Level.hidden`). Nível inexistente: sem partes. `ocultosExtras` acrescenta
  * elementos a esconder só neste desenho (o plano de emergência troca os equipamentos por pictogramas).
  */
-export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: Lang = 'pt', planId?: Id, ocultosExtras?: ReadonlySet<Id>, resolved?: ResolvedLevel): ViewportParts {
+export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: Lang = 'pt', planId?: Id, ocultosExtras?: ReadonlySet<Id>, resolved?: ResolvedLevel, manterPreventivo = false): ViewportParts {
   prepararKernelEmNode();
   const level = p.levels.find((l) => l.id === levelId);
   if (!level) return emptyParts();
@@ -143,11 +143,12 @@ export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: La
   // plano de emergência) não mostra a rede elétrica.
   const ocultosDisciplina = new Set<Id>();
   if (plano.discipline === 'arquitetura') {
-    // A planta de arquitetura não desenha itens de outras disciplinas (luminárias, pontos, louças e equipamentos).
+    // A planta de arquitetura não desenha itens de outras disciplinas (luminárias, pontos, louças e equipamentos);
+    // em folhas preventivas com planta padrão do nível, preserva os equipamentos preventivos.
     for (const e of Object.values(p.elements)) {
       if (!isComponent(e)) continue;
       const d = disciplineOfElement(e, p);
-      if (d !== 'arquitetura' && d !== 'geral') ocultosDisciplina.add(e.id);
+      if (d !== 'arquitetura' && d !== 'geral' && !(manterPreventivo && (d === 'preventivo' || e.familyId.startsWith('fam_inc_')))) ocultosDisciplina.add(e.id);
     }
   } else if (plano.discipline === 'eletrico' || plano.discipline === 'preventivo') {
     for (const e of Object.values(p.elements)) {

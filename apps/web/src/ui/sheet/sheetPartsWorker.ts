@@ -3,16 +3,19 @@
  *
  * Mesmo padrão de `vista3dWorker.ts` e `resolveWorker.ts`:
  * - O worker recebe o projeto uma vez por versão, inicializa o kernel Wasm e calcula uma vista por vez (`plan` antes de `section`).
+ * - Níveis já resolvidos no editor são reaproveitados diretamente via `resolvedPorNivel`.
  * - Cada vista volta empacotada em `ArrayBuffer`s transferíveis (zero cópia) e semeia o `partsCache` na thread principal.
  * - O `buildSheetDrawList` (exportação PDF/DXF/captura) permanece 100% síncrono e inalterado.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { aguardarKernel, iniciarDespachoKernel } from '@hestia/engine';
+import { aguardarKernel, iniciarDespachoKernel, type ResolvedLevel, type SectionResult } from '@hestia/engine';
 import { baixarAssetDoWasm } from '@hestia/geom';
-import type { Project, Sheet, SheetViewport } from '@hestia/model';
+import { sectionLineOf, type Id, type Project, type Sheet, type SheetViewport } from '@hestia/model';
 import {
+  ehFolhaPreventiva,
   planPartsOf,
   sectionPartsOf,
+  semearSectionCache,
   semearViewportParts,
   temViewportPartsCached,
   viewportPartsKey,
@@ -26,15 +29,21 @@ const ehEscopoDeWorker = (): boolean => {
   return g.window === undefined && typeof g.WorkerGlobalScope === 'function' && (globalThis as unknown) instanceof g.WorkerGlobalScope;
 };
 
-interface PedidoSheetParts {
-  id: number;
-  versao: number;
-  lang: Lang;
-  projeto?: Project;
-  viewports: SheetViewport[];
-  urlWasm?: string;
-  kernelV2: { fatiaA: boolean; fatiaB: boolean; sombra: boolean };
-}
+type MensagemSheetParts =
+  | { tipo: 'aquecer'; urlWasm?: string; kernelV2: { fatiaA: boolean; fatiaB: boolean; sombra: boolean } }
+  | {
+      tipo?: 'calcular';
+      id: number;
+      versao: number;
+      lang: Lang;
+      projeto?: Project;
+      viewports: SheetViewport[];
+      folhaPreventiva?: boolean;
+      resolvedPorNivel?: Record<Id, ResolvedLevel>;
+      secoesPorId?: Record<Id, SectionResult>;
+      urlWasm?: string;
+      kernelV2: { fatiaA: boolean; fatiaB: boolean; sombra: boolean };
+    };
 
 type RespostaSheetParts =
   | { id: number; versao: number; tipo: 'vista'; vpId: string; packed: PackedViewportParts }
@@ -42,24 +51,33 @@ type RespostaSheetParts =
 
 function instalarServidorSheetParts(): void {
   const escopo = globalThis as unknown as {
-    onmessage: ((ev: MessageEvent<PedidoSheetParts>) => void) | null;
+    onmessage: ((ev: MessageEvent<MensagemSheetParts>) => void) | null;
     postMessage(msg: unknown, transfer?: Transferable[]): void;
   };
   let ultimoProjeto: Project | null = null;
   let ultimaVersao = -1;
-  let ultimoId = 0;
+  let ultimaVersaoPedido = -1;
+  let fila: Promise<void> = Promise.resolve();
 
-  const processar = async (pedido: PedidoSheetParts): Promise<void> => {
-    if (pedido.id < ultimoId) return;
+  const prepararKernel = async (
+    kernelV2: { fatiaA: boolean; fatiaB: boolean; sombra: boolean },
+    urlWasm: string | undefined,
+  ): Promise<void> => {
+    if (kernelV2?.fatiaA === true || kernelV2?.fatiaB === true) {
+      void iniciarDespachoKernel(
+        kernelV2,
+        urlWasm ? () => baixarAssetDoWasm(urlWasm) : undefined,
+      );
+      await aguardarKernel();
+    }
+  };
+
+  const processar = async (pedido: Extract<MensagemSheetParts, { id: number }>): Promise<void> => {
+    if (pedido.versao < ultimaVersaoPedido) {
+      escopo.postMessage({ id: pedido.id, versao: pedido.versao, tipo: 'fim', erro: null } satisfies RespostaSheetParts);
+      return;
+    }
     try {
-      if (pedido.kernelV2?.fatiaA === true || pedido.kernelV2?.fatiaB === true) {
-        void iniciarDespachoKernel(
-          pedido.kernelV2,
-          pedido.urlWasm ? () => baixarAssetDoWasm(pedido.urlWasm!) : undefined,
-        );
-        await aguardarKernel();
-      }
-      if (pedido.id < ultimoId) return;
       if (pedido.projeto) {
         ultimoProjeto = pedido.projeto;
         ultimaVersao = pedido.versao;
@@ -68,15 +86,29 @@ function instalarServidorSheetParts(): void {
         return;
       }
 
+      const manterPreventivo = pedido.folhaPreventiva === true;
+      const resolvidos = pedido.resolvedPorNivel;
+      const secoes = pedido.secoesPorId;
       // Plantas primeiro (resposta rápida), depois cortes/elevações.
       const ordenadas = [...pedido.viewports].sort((a, b) => (a.view.kind === 'plan' ? 0 : 1) - (b.view.kind === 'plan' ? 0 : 1));
       for (const vp of ordenadas) {
-        if (pedido.id < ultimoId) return;
-        const parts = vp.view.kind === 'plan'
-          ? planPartsOf(ultimoProjeto, vp.view.levelId, vp, pedido.lang, vp.view.planId)
-          : vp.view.kind === 'section'
-            ? sectionPartsOf(ultimoProjeto, vp.view.sectionId, vp, pedido.lang)
-            : null;
+        if (pedido.versao < ultimaVersaoPedido) break;
+        let parts = null;
+        if (vp.view.kind === 'plan') {
+          const rn = resolvidos?.[vp.view.levelId];
+          if (!rn) await prepararKernel(pedido.kernelV2, pedido.urlWasm);
+          parts = planPartsOf(ultimoProjeto, vp.view.levelId, vp, pedido.lang, vp.view.planId, undefined, rn, manterPreventivo);
+        } else if (vp.view.kind === 'section') {
+          const secId = vp.view.sectionId;
+          const secRes = secoes?.[secId];
+          const secView = secRes ? ultimoProjeto.views.find((x) => x.id === secId) : undefined;
+          if (secRes && secView) {
+            semearSectionCache(ultimoProjeto, sectionLineOf(ultimoProjeto, secView), secRes);
+          } else {
+            await prepararKernel(pedido.kernelV2, pedido.urlWasm);
+          }
+          parts = sectionPartsOf(ultimoProjeto, secId, vp, pedido.lang);
+        }
         if (!parts) continue;
         const { payload, transfer } = packViewportParts(parts);
         escopo.postMessage(
@@ -96,10 +128,11 @@ function instalarServidorSheetParts(): void {
   };
 
   escopo.onmessage = (ev) => {
-    const pedido = ev.data;
-    if (!pedido) return;
-    ultimoId = Math.max(ultimoId, pedido.id);
-    void processar(pedido);
+    const msg = ev.data;
+    if (!msg) return;
+    if (msg.tipo === 'aquecer') return;
+    if (msg.versao > ultimaVersaoPedido) ultimaVersaoPedido = msg.versao;
+    fila = fila.then(() => processar(msg));
   };
 }
 
@@ -170,6 +203,12 @@ function obterWorker(): Worker | null {
   }
 }
 
+/** Pré-aquece o worker (sobe a instância sem compilar Wasm nem clonar o projeto). */
+export function aquecerSheetPartsWorker(): void {
+  if (!obterWorker()) return;
+  cancelarTimerOcioso();
+}
+
 export function encerrarSheetPartsWorker(): void {
   cancelarTimerOcioso();
   if (workerCompartilhado) {
@@ -194,10 +233,15 @@ export function useSheetPartsAsync(
   versao: number,
   sheet: Sheet | null,
   lang: Lang,
+  obterNivelResolvido?: (levelId: Id) => ResolvedLevel | null,
+  obterSecaoPronta?: (sectionId: Id) => SectionResult | null,
+  sectionTick = 0,
 ): { workerAtivo: boolean; revisao: number; pendente: boolean } {
   const [revisao, setRevisao] = useState(0);
   const [retryTick, setRetryTick] = useState(0);
   const ativoRef = useRef(true);
+  const emVooRef = useRef<Set<string>>(new Set());
+  const contextoRef = useRef<{ versao: number; projeto: Project | null }>({ versao: -1, projeto: null });
   useEffect(() => {
     ativoRef.current = true;
     return () => {
@@ -205,36 +249,56 @@ export function useSheetPartsAsync(
     };
   }, []);
 
+  if (contextoRef.current.versao !== versao || contextoRef.current.projeto !== p) {
+    contextoRef.current = { versao, projeto: p };
+    emVooRef.current.clear();
+  }
+
+  const manterPreventivo = useMemo(() => (sheet ? ehFolhaPreventiva(sheet) : false), [sheet]);
+
   const pendentes = useMemo(() => {
-    if (!sheet || typeof Worker === 'undefined' || workerFalhou) return [];
+    if (revisao < 0 || !sheet || typeof Worker === 'undefined' || workerFalhou) return [];
     const out: SheetViewport[] = [];
     for (const vRaw of sheet.viewports) {
       if (vRaw.view.kind !== 'plan' && vRaw.view.kind !== 'section') continue;
       const v = vRaw.estiloDetalhamento === undefined && sheet.estiloDetalhamento !== undefined
         ? { ...vRaw, estiloDetalhamento: sheet.estiloDetalhamento }
         : vRaw;
-      if (!temViewportPartsCached(p, v, lang)) out.push(v);
+      if (!temViewportPartsCached(p, v, lang, undefined, manterPreventivo)) out.push(v);
     }
     return out;
-  }, [p, sheet, lang, revisao]);
+  }, [p, sheet, lang, manterPreventivo, revisao]);
 
   const chavePedido = useMemo(() => {
     if (!sheet) return '';
-    return `${versao}|${sheet.id}|${lang}|${retryTick}|${sheet.viewports
+    return `${versao}|${sheet.id}|${lang}|${manterPreventivo ? 1 : 0}|${retryTick}|${sectionTick}|${sheet.viewports
       .filter((v) => v.view.kind === 'plan' || v.view.kind === 'section')
       .map((v) => viewportPartsKey(v, lang))
       .join('||')}`;
-  }, [versao, sheet, lang, retryTick]);
+  }, [versao, sheet, lang, manterPreventivo, retryTick, sectionTick]);
 
   useEffect(() => {
-    if (!sheet || typeof Worker === 'undefined' || workerFalhou) return;
+    if (!chavePedido || !sheet || typeof Worker === 'undefined' || workerFalhou) return;
     const faltando: SheetViewport[] = [];
+    const chavesLote = new Map<string, string>();
+    const secoesPorId: Record<Id, SectionResult> = {};
+    let temSecao = false;
     for (const vRaw of sheet.viewports) {
       if (vRaw.view.kind !== 'plan' && vRaw.view.kind !== 'section') continue;
       const v = vRaw.estiloDetalhamento === undefined && sheet.estiloDetalhamento !== undefined
         ? { ...vRaw, estiloDetalhamento: sheet.estiloDetalhamento }
         : vRaw;
-      if (!temViewportPartsCached(p, v, lang)) faltando.push(v);
+      if (temViewportPartsCached(p, v, lang, undefined, manterPreventivo)) continue;
+      const chaveVp = `${versao}|${manterPreventivo ? 1 : 0}|${viewportPartsKey(v, lang)}`;
+      if (emVooRef.current.has(chaveVp)) continue;
+      if (v.view.kind === 'section' && obterSecaoPronta) {
+        const sec = obterSecaoPronta(v.view.sectionId);
+        if (!sec) continue;
+        secoesPorId[v.view.sectionId] = sec;
+        temSecao = true;
+      }
+      faltando.push(v);
+      chavesLote.set(v.id, chaveVp);
     }
     if (faltando.length === 0) return;
     const w = obterWorker();
@@ -242,11 +306,29 @@ export function useSheetPartsAsync(
     const id = proximoPedidoId++;
     const porId = new Map(faltando.map((v) => [v.id, v]));
     const precisaProjeto = versaoEnviada !== versao || projetoEnviado?.deref() !== p;
-    const pedido: PedidoSheetParts = {
+    const resolvedPorNivel: Record<Id, ResolvedLevel> = {};
+    let temResolvido = false;
+    if (obterNivelResolvido) {
+      for (const v of faltando) {
+        if (v.view.kind === 'plan') {
+          const rn = obterNivelResolvido(v.view.levelId);
+          if (rn) {
+            resolvedPorNivel[v.view.levelId] = rn;
+            temResolvido = true;
+          }
+        }
+      }
+    }
+    for (const chaveVp of chavesLote.values()) emVooRef.current.add(chaveVp);
+    const pedido: MensagemSheetParts = {
+      tipo: 'calcular',
       id,
       versao,
       lang,
+      folhaPreventiva: manterPreventivo,
       ...(precisaProjeto ? { projeto: p } : {}),
+      ...(temResolvido ? { resolvedPorNivel } : {}),
+      ...(temSecao ? { secoesPorId } : {}),
       viewports: faltando,
       urlWasm: urlDoWasm(),
       kernelV2: configDoDespacho(),
@@ -255,18 +337,21 @@ export function useSheetPartsAsync(
       versaoEnviada = versao;
       projetoEnviado = new WeakRef(p);
     }
-    let cancelado = false;
     esperaPorId.set(id, (resp) => {
-      if (cancelado) return;
       if (resp.tipo === 'vista') {
+        const chaveVp = chavesLote.get(resp.vpId);
+        if (chaveVp) emVooRef.current.delete(chaveVp);
+        if (contextoRef.current.versao !== resp.versao || contextoRef.current.projeto !== p) return;
         const vp = porId.get(resp.vpId);
         if (vp) {
           const parts = unpackViewportParts(resp.packed);
-          semearViewportParts(p, vp, lang, parts);
+          semearViewportParts(p, vp, lang, parts, undefined, manterPreventivo);
           if (ativoRef.current) setRevisao((r) => r + 1);
         }
         return;
       }
+      for (const chaveVp of chavesLote.values()) emVooRef.current.delete(chaveVp);
+      if (contextoRef.current.versao !== resp.versao || contextoRef.current.projeto !== p) return;
       if (resp.erro === 'projeto-ausente') {
         versaoEnviada = -1;
         projetoEnviado = null;
@@ -278,12 +363,7 @@ export function useSheetPartsAsync(
     });
     cancelarTimerOcioso();
     w.postMessage(pedido);
-    return () => {
-      cancelado = true;
-      esperaPorId.delete(id);
-      agendarEncerramentoOcioso();
-    };
-  }, [p, versao, lang, chavePedido]);
+  }, [p, versao, sheet, lang, manterPreventivo, chavePedido, obterNivelResolvido, obterSecaoPronta]);
 
   const workerAtivo = typeof Worker !== 'undefined' && !workerFalhou;
   return { workerAtivo, revisao, pendente: pendentes.length > 0 };

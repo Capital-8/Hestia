@@ -2,15 +2,15 @@
  * Cálculo das linhas ocultas da vista 3D vetorial na prancha fora da thread principal.
  *
  * Mesmo padrão de `editor/resolveWorker.ts` e `render/integracao/cenaWorker.ts`:
- * - Dentro do worker dedicado, mantém a última cena preparada (`CenaVetorial` + handle Rust/Wasm)
- *   para a mesma versão do projeto, evitando remontar o `ModelScene` ao mover ou redimensionar a vista.
+ * - Dentro do worker dedicado, inicializa o kernel Rust de níveis e o módulo de linhas ocultas 3D.
+ * - Mantém a última cena preparada (`CenaVetorial` + handle Rust/Wasm) para a mesma versão do projeto.
+ * - Reaproveita níveis já resolvidos no editor (`resolvedPorNivel`) evitando recalcular 12 pavimentos.
  * - Transfere de volta apenas o `Float32Array` de segmentos `[x0, y0, x1, y1, ...]` (zero cópia).
- * - Na thread principal, `useVista3dAsync` devolve as partes em cache (ou `null` enquanto o worker roda)
- *   e dispara uma nova renderização ao receber a resposta, sem congelar nenhum quadro.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { garantirVista3dWasmUrl } from '@hestia/geom';
-import type { Project, SheetViewport } from '@hestia/model';
+import { aguardarKernel, iniciarDespachoKernel, type ResolvedLevel } from '@hestia/engine';
+import { baixarAssetDoWasm, garantirVista3dWasmUrl, vista3dWasmCarregado } from '@hestia/geom';
+import type { Id, Project, SheetViewport } from '@hestia/model';
 import {
   construirVetoresVista3d,
   liberarCenaVetorial,
@@ -21,19 +21,25 @@ import {
   type ViewportParts,
 } from '@hestia/render';
 import * as THREE from 'three';
+import { configDoDespacho } from '../../editor/preferenciasKernel.ts';
 
 const ehEscopoDeWorker = (): boolean => {
   const g = globalThis as { WorkerGlobalScope?: new () => unknown; window?: unknown };
   return g.window === undefined && typeof g.WorkerGlobalScope === 'function' && (globalThis as unknown) instanceof g.WorkerGlobalScope;
 };
 
-interface PedidoVista3d {
-  id: number;
-  versao: number;
-  projeto?: Project;
-  viewports: SheetViewport[];
-  urlWasm?: string;
-}
+type MensagemVista3d =
+  | { tipo: 'aquecer'; urlWasm?: string; kernelV2: { fatiaA: boolean; fatiaB: boolean; sombra: boolean } }
+  | {
+      tipo?: 'calcular';
+      id: number;
+      versao: number;
+      projeto?: Project;
+      viewports: SheetViewport[];
+      resolvedPorNivel?: Record<Id, ResolvedLevel>;
+      urlWasm?: string;
+      kernelV2: { fatiaA: boolean; fatiaB: boolean; sombra: boolean };
+    };
 
 interface ItemRespostaVista3d {
   viewportId: string;
@@ -54,7 +60,7 @@ function chaveViewport3d(vp: SheetViewport): string {
 
 function instalarServidorVista3d(): void {
   const escopo = globalThis as unknown as {
-    onmessage: ((ev: MessageEvent<PedidoVista3d>) => void) | null;
+    onmessage: ((ev: MessageEvent<MensagemVista3d>) => void) | null;
     postMessage(msg: unknown, transfer?: Transferable[]): void;
   };
   let ultimoProjeto: Project | null = null;
@@ -62,12 +68,23 @@ function instalarServidorVista3d(): void {
   let cenaAtual: CenaVetorial | null = null;
   let ultimoId = 0;
 
-  const processar = async (pedido: PedidoVista3d): Promise<void> => {
+  const prepararWasm = async (
+    kernelV2: { fatiaA: boolean; fatiaB: boolean; sombra: boolean },
+    urlWasm: string | undefined,
+  ): Promise<void> => {
+    if (kernelV2?.fatiaA === true || kernelV2?.fatiaB === true) {
+      void iniciarDespachoKernel(kernelV2, urlWasm ? () => baixarAssetDoWasm(urlWasm) : undefined);
+      await aguardarKernel();
+    }
+    if (!vista3dWasmCarregado() && urlWasm) {
+      await garantirVista3dWasmUrl(urlWasm);
+    }
+  };
+
+  const processar = async (pedido: Extract<MensagemVista3d, { id: number }>): Promise<void> => {
     if (pedido.id < ultimoId) return;
     try {
-      if (pedido.urlWasm) {
-        await garantirVista3dWasmUrl(pedido.urlWasm);
-      }
+      await prepararWasm(pedido.kernelV2, pedido.urlWasm);
       if (pedido.id < ultimoId) return;
       if (pedido.projeto) {
         if (cenaAtual) {
@@ -81,7 +98,10 @@ function instalarServidorVista3d(): void {
         return;
       }
       if (!cenaAtual) {
-        const vetores = construirVetoresVista3d(ultimoProjeto) ?? {
+        const mapaResolvidos = pedido.resolvedPorNivel
+          ? new Map<Id, ResolvedLevel>(Object.entries(pedido.resolvedPorNivel))
+          : undefined;
+        const vetores = construirVetoresVista3d(ultimoProjeto, mapaResolvidos) ?? {
           trianglePositions: new Float32Array(0),
           triangleIndices: new Uint32Array(0),
           edges: new Float32Array(0),
@@ -117,10 +137,14 @@ function instalarServidorVista3d(): void {
   };
 
   escopo.onmessage = (ev) => {
-    const pedido = ev.data;
-    if (!pedido) return;
-    ultimoId = Math.max(ultimoId, pedido.id);
-    void processar(pedido);
+    const msg = ev.data;
+    if (!msg) return;
+    if (msg.tipo === 'aquecer') {
+      void prepararWasm(msg.kernelV2, msg.urlWasm);
+      return;
+    }
+    ultimoId = Math.max(ultimoId, msg.id);
+    void processar(msg);
   };
 }
 
@@ -129,7 +153,7 @@ if (ehEscopoDeWorker()) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Cliente singleton na thread principal (compartilhado entre pranchas; ocioso pode ser encerrado para poupar RAM).
+// Cliente singleton na thread principal
 
 let workerCompartilhado: Worker | null = null;
 let workerFalhou = false;
@@ -193,6 +217,14 @@ function obterWorker(): Worker | null {
   }
 }
 
+/** Pré-aquece o worker (carrega e compila os módulos Wasm sem clonar o projeto). */
+export function aquecerVista3dWorker(): void {
+  const w = obterWorker();
+  if (!w) return;
+  cancelarTimerOcioso();
+  w.postMessage({ tipo: 'aquecer', urlWasm: urlDoWasm(), kernelV2: configDoDespacho() } satisfies MensagemVista3d);
+}
+
 /** Encerra o worker de vista 3D e libera a memória do cache (útil ao trocar/fechar projeto ou poupar RAM no desktop). */
 export function encerrarVista3dWorker(): void {
   cancelarTimerOcioso();
@@ -231,6 +263,7 @@ export function useVista3dAsync(
   p: Project,
   versao: number,
   viewports: readonly SheetViewport[],
+  obterNivelResolvido?: (levelId: Id) => ResolvedLevel | null,
 ): { resolverVista3d: ((vp: SheetViewport) => ViewportParts | null) | undefined; pendente: boolean } {
   const [revisao, setRevisao] = useState(0);
   const viewports3d = useMemo(() => viewports.filter((v) => v.view.kind === '3d'), [viewports]);
@@ -247,7 +280,7 @@ export function useVista3dAsync(
   }, []);
 
   const faltando = useMemo(() => {
-    if (typeof Worker === 'undefined' || workerFalhou) return [];
+    if (revisao < 0 || typeof Worker === 'undefined' || workerFalhou) return [];
     return viewports3d.filter((v) => !cachePartes.has(`${versao}|${chaveViewport3d(v)}`));
   }, [versao, viewports3d, revisao]);
 
@@ -257,12 +290,26 @@ export function useVista3dAsync(
     if (!w) return;
     const id = proximoPedidoId++;
     const precisaProjeto = versaoEnviada !== versao || projetoEnviado?.deref() !== p;
-    const pedido: PedidoVista3d = {
+    const resolvedPorNivel: Record<Id, ResolvedLevel> = {};
+    let temResolvido = false;
+    if (precisaProjeto && obterNivelResolvido) {
+      for (const l of p.levels) {
+        const rn = obterNivelResolvido(l.id);
+        if (rn) {
+          resolvedPorNivel[l.id] = rn;
+          temResolvido = true;
+        }
+      }
+    }
+    const pedido: MensagemVista3d = {
+      tipo: 'calcular',
       id,
       versao,
       ...(precisaProjeto ? { projeto: p } : {}),
+      ...(temResolvido ? { resolvedPorNivel } : {}),
       viewports: faltando,
       urlWasm: urlDoWasm(),
+      kernelV2: configDoDespacho(),
     };
     if (precisaProjeto) {
       versaoEnviada = versao;
@@ -284,26 +331,26 @@ export function useVista3dAsync(
       }
     });
     cancelarTimerOcioso();
-    // Evita clonar o projeto inteiro no mesmo quadro que o worker de plantas/cortes da prancha.
-    let timerPost: ReturnType<typeof setTimeout> | null = null;
+    // Cede 1 quadro ao enviar o projeto inteiro para não clonar junto com o worker de plantas/cortes.
+    let rafPost = 0;
     if (precisaProjeto) {
-      timerPost = setTimeout(() => {
-        timerPost = null;
+      rafPost = requestAnimationFrame(() => {
+        rafPost = 0;
         if (!cancelado) w.postMessage(pedido);
-      }, 48);
+      });
     } else {
       w.postMessage(pedido);
     }
     return () => {
       cancelado = true;
-      if (timerPost !== null) clearTimeout(timerPost);
+      if (rafPost) cancelAnimationFrame(rafPost);
       esperaPorId.delete(id);
       agendarEncerramentoOcioso();
     };
-  }, [p, versao, chaveLista, faltando]);
+  }, [p, versao, chaveLista, faltando, obterNivelResolvido]);
 
   const resolverVista3d = useCallback(
-    (vp: SheetViewport) => cachePartes.get(`${versao}|${chaveViewport3d(vp)}`) ?? null,
+    (vp: SheetViewport) => (revisao < 0 ? null : cachePartes.get(`${versao}|${chaveViewport3d(vp)}`) ?? null),
     [versao, revisao],
   );
 

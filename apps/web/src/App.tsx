@@ -20,6 +20,8 @@ import { FileMenu } from './ui/FileMenu.tsx';
 import { IconDefs } from './ui/Icon.tsx';
 import { IfcImportOverlay } from './ui/IfcImportOverlay.tsx';
 import { RenderView } from './ui/render/RenderView.tsx';
+import { aquecerSheetPartsWorker } from './ui/sheet/sheetPartsWorker.ts';
+import { aquecerVista3dWorker } from './ui/sheet/vista3dWorker.ts';
 import { VisualizadorTelaCheiaHost } from './ui/render/galeria/visualizador/index.ts';
 import { fecharIntegracaoRenderViewSeExistir, agendarPreAquecimentoRender } from './render/integracao/sessaoView.ts';
 import { HomeScreen } from './ui/home/HomeScreen.tsx';
@@ -483,6 +485,20 @@ export function App(): ReactElement {
   useEffect(() => { autoPrepararBenchOrbita(); }, []);
   // SUPLEMENTOS: carrega os suplementos habilitados depois da primeira pintura (cada um com try/catch; falha não impede abrir o app).
   useEffect(() => { registrarLigadorDeRedePadrao(); startSupplements(); }, []);
+  // Pré-aquece os workers das pranchas em ociosidade quando o projeto aberto possui folhas.
+  const [temFolhas, setTemFolhas] = useState(() => Boolean(editor.project.sheets?.length));
+  useEffect(() => editor.store.subscribe(() => {
+    const agora = Boolean(editor.project.sheets?.length);
+    setTemFolhas((antes) => (antes === agora ? antes : agora));
+  }), []);
+  useEffect(() => {
+    if (tela !== 'editor' || !temFolhas) return;
+    const id = window.setTimeout(() => {
+      aquecerSheetPartsWorker();
+      aquecerVista3dWorker();
+    }, 150);
+    return () => window.clearTimeout(id);
+  }, [tela, temFolhas]);
   useCollabIntegration(vista, nivelAtivo, sectionId);
 
   // Retomada: só existe sessão quando a página foi recarregada (F5). Abrir a aba ou o programa de novo cai na tela de

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { computeSection, resolveLevel } from '@hestia/engine';
-import { createEmptyProject, emptyTitleBlock, makeSlab, makeView3DPoint, makeWall, sectionLineOf, view3dOf, type Project, type Sheet, type SheetViewport, type SheetView3DCamera } from '@hestia/model';
+import { createEmptyProject, emptyTitleBlock, makeSlab, makeTerrain, makeView3DPoint, makeWall, sectionLineOf, view3dOf, type Project, type Sheet, type SheetViewport, type SheetView3DCamera } from '@hestia/model';
 import { ModelScene } from '../model3d/scene3d.ts';
 import { buildSheetDrawList, buildSheetLayers } from './build.ts';
 import { sheetCacheStats, temSectionCached, temViewportPartsCached } from './partsCache.ts';
@@ -341,5 +341,35 @@ describe('vista 3D vetorial na prancha', () => {
     };
     expect(extremosDe(draw.groups[0]!.paths)).toEqual({ x0: minX, x1: maxX, y0: minY, y1: maxY });
     expect(extremosDe(layers.layers[0]!.parts.paths)).toEqual({ x0: minX, x1: maxX, y0: minY, y1: maxY });
+  });
+
+  it('boxEdificacao separa o enquadramento do prédio de um terreno vasto', () => {
+    const base = casa();
+    const vp3d = vp({ id: 'vp_3d', at: { x: 10, y: 10 }, size: { w: 200, h: 140 }, scale: 100 });
+    const pontos = [-60, -60, 0, 64, -60, 0, 64, 63, 0, -60, 63, 0];
+    const ter = makeTerrain({ id: 'ter_grande', levelId: 'lv_0', name: 'Terreno Grande', pontos });
+    const p: Project = {
+      ...base,
+      elements: { ...base.elements, [ter.id]: { ...ter, order: base.nextOrder } },
+      nextOrder: base.nextOrder + 1,
+    };
+    const cena = new ModelScene({ semVegetacao: true });
+    try {
+      const projetoDeLinhas: Project = { ...p, view3d: { ...view3dOf(p), style: 'hiddenLine', edges: true } };
+      cena.update(projetoDeLinhas, p.levels.map((l) => resolveLevel(p, l.id)), { dark: false, edges: true, shadows: false });
+      const vet = cena.exportarVetores();
+      expect(vet.boxEdificacao).toBeDefined();
+      const tamTotal = vet.box.getSize(new THREE.Vector3());
+      const tamEdif = vet.boxEdificacao!.getSize(new THREE.Vector3());
+      // A edificação (4x3 m) nunca é inflada pelo terreno (124x123 m).
+      expect(tamEdif.x).toBeLessThan(10);
+      expect(tamEdif.y).toBeLessThan(10);
+      expect(tamEdif.x).toBeLessThanOrEqual(tamTotal.x);
+      expect(tamEdif.y).toBeLessThanOrEqual(tamTotal.y);
+      const partes = vista3dParts(p, vp3d);
+      expect(partes.paths.length).toBeGreaterThan(0);
+    } finally {
+      cena.dispose();
+    }
   });
 });

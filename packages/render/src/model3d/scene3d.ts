@@ -71,6 +71,8 @@ export interface VetoresDaCena {
   edges: Float32Array;
   /** Caixa do modelo (sem datum, chão ou grade). */
   box: THREE.Box3;
+  /** Caixa da edificação sem o terreno (evita que um terreno vasto encolha o edifício no enquadramento 3D). */
+  boxEdificacao?: THREE.Box3;
 }
 
 function materialDaCena(mats: Project['materials'] | undefined, id: Id): Material | undefined {
@@ -1653,6 +1655,7 @@ export class ModelScene {
   exportarVetores(): VetoresDaCena {
     this.model.updateMatrixWorld(true);
     const box = new THREE.Box3();
+    const boxEdificacao = new THREE.Box3();
     const v = new THREE.Vector3();
     const m = new THREE.Matrix4();
     const combinada = new THREE.Matrix4();
@@ -1696,7 +1699,7 @@ export class ModelScene {
     const edges = new Float32Array(nPontosAresta * 3);
     let pTri = 0;
     let pEdge = 0;
-    const emitirMalha = (o: THREE.Mesh, pos: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, indice: THREE.BufferAttribute | THREE.InterleavedBufferAttribute | null, matriz: THREE.Matrix4): void => {
+    const emitirMalha = (o: THREE.Mesh, pos: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, indice: THREE.BufferAttribute | THREE.InterleavedBufferAttribute | null, matriz: THREE.Matrix4, doTerreno: boolean): void => {
       const dr = o.geometry.drawRange;
       const total = indice ? indice.count : pos.count;
       const inicio = Number.isFinite(dr.start) ? Math.max(0, dr.start) : 0;
@@ -1709,11 +1712,13 @@ export class ModelScene {
           trianglePositions[pTri++] = v.y;
           trianglePositions[pTri++] = v.z;
           box.expandByPoint(v);
+          if (!doTerreno) boxEdificacao.expandByPoint(v);
         }
       }
     };
     for (const o of objetos) {
       if (!this.visivelNaCena(o)) continue;
+      const doTerreno = this.pertenceATerreno(o);
       if (o instanceof THREE.LineSegments) {
         const pos = o.geometry.getAttribute('position');
         if (!pos) continue;
@@ -1724,6 +1729,7 @@ export class ModelScene {
           edges[pEdge++] = v.y;
           edges[pEdge++] = v.z;
           box.expandByPoint(v);
+          if (!doTerreno) boxEdificacao.expandByPoint(v);
         }
         continue;
       }
@@ -1735,13 +1741,27 @@ export class ModelScene {
         for (let i = 0; i < o.count; i++) {
           o.getMatrixAt(i, m);
           combinada.multiplyMatrices(o.matrixWorld, m);
-          emitirMalha(o, pos, indice, combinada);
+          emitirMalha(o, pos, indice, combinada, doTerreno);
         }
       } else {
-        emitirMalha(o, pos, indice, o.matrixWorld);
+        emitirMalha(o, pos, indice, o.matrixWorld, doTerreno);
       }
     }
-    return { trianglePositions, triangleIndices, edges, box };
+    return {
+      trianglePositions,
+      triangleIndices,
+      edges,
+      box,
+      ...(boxEdificacao.isEmpty() ? {} : { boxEdificacao }),
+    };
+  }
+
+  /** Objeto pertence a um grupo de terreno (`site`)? Usado para enquadrar a edificação sem encolhê-la. */
+  private pertenceATerreno(o: THREE.Object3D): boolean {
+    for (let atual: THREE.Object3D | null = o; atual && atual !== this.model; atual = atual.parent) {
+      if (this.terrenoNaCena.some((t) => t.grupo === atual)) return true;
+    }
+    return false;
   }
 
   /** O objeto e todos os seus ancestrais até o modelo estão visíveis? (o que a GPU desenharia) */

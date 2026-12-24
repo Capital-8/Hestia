@@ -1,8 +1,9 @@
-import { memo, useEffect, useState, type ReactElement } from 'react';
+import { memo, useEffect, useMemo, useState, type ReactElement } from 'react';
 import { hachuraSimplificada, type ViewportParts } from '@hestia/render';
 import type { SheetCamera, SheetSize } from './sheetCamera.ts';
 import type { PaperBox } from './sheetSelection.ts';
-import { criarConstrutorLayerStrings, GroupContent, n, temLayerStrings } from './SheetGroupContent.tsx';
+import { criarConstrutorLayerStrings, GroupContent, layerStrings, n, temLayerStrings } from './SheetGroupContent.tsx';
+import { fatiasDoGrupoSvg, FatiaSvgContent } from './sheetSvgSlices.tsx';
 
 /** Acima deste número de primitivos, `LayerStrings` é preparado em fatias de 8 ms antes de montar o `<svg>` completo. */
 const LIMITE_PROGRESSIVO_SVG = 500;
@@ -29,7 +30,7 @@ const MAX_PROMOTED_PX2 = 6e6;
 /**
  * Uma camada da folha (uma vista, ou a moldura e o carimbo): sempre `<svg>` vetorial fiel ao modelo (nitidez,
  * espessura e quantidade de linhas idênticas à exportação). Para vistas grandes, prepara `LayerStrings` em fatias de
- * até 8 ms/quadro antes de montar o `<svg>` completo, evitando travar a interface sem degradar o desenho final.
+ * até 8 ms/quadro e monta o `<svg>` em fatias empilhadas (1 por quadro), eliminando pausas longas sem degradar o desenho.
  */
 export function ViewportLayer({
   vpId,
@@ -65,7 +66,7 @@ export function ViewportLayer({
   const pxH = Math.max(1, box.h * base);
   const totalPrims = parts.fills.length + parts.paths.length;
   const precisaPreparar = totalPrims > LIMITE_PROGRESSIVO_SVG && !temLayerStrings(parts, H);
-  const [, setProntoRev] = useState(0);
+  const [prontoRev, setProntoRev] = useState(0);
 
   useEffect(() => {
     if (!precisaPreparar) return;
@@ -84,9 +85,39 @@ export function ViewportLayer({
     };
   }, [parts, H, precisaPreparar]);
 
-  const pronto = totalPrims <= LIMITE_PROGRESSIVO_SVG || temLayerStrings(parts, H);
+  const stringsProntas = totalPrims <= LIMITE_PROGRESSIVO_SVG || temLayerStrings(parts, H);
+  const fatias = useMemo(() => {
+    if (prontoRev < 0 || !stringsProntas || totalPrims <= LIMITE_PROGRESSIVO_SVG) return null;
+    const st = layerStrings(parts, H);
+    return fatiasDoGrupoSvg(st, parts, camera.zoom);
+  }, [prontoRev, stringsProntas, totalPrims, parts, H, camera.zoom]);
+
+  const usarEmpilhado = fatias !== null && fatias.length > 1;
+  const [montadasState, setMontadasState] = useState<{ parts: ViewportParts; h: number; n: number }>({ parts, h: H, n: 1 });
+  const montadas = montadasState.parts === parts && montadasState.h === H ? montadasState.n : 1;
+
+  useEffect(() => {
+    if (!usarEmpilhado || !fatias) return;
+    if (montadas >= fatias.length) return;
+    const raf = requestAnimationFrame(() => {
+      setMontadasState({ parts, h: H, n: montadas + 1 });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [usarEmpilhado, fatias, montadas, parts, H]);
+
+  const prontoFinal = stringsProntas && (!usarEmpilhado || (fatias !== null && montadas >= fatias.length));
   // Mesmo recorte de antes: a caixa da vista; o desenho está na coordenada do cache, então o viewBox absorve o deslocamento.
   const vb = `${n(box.x - shift.x - offset.x)} ${n(H - box.y - box.h + shift.y + offset.y)} ${n(box.w)} ${n(box.h)}`;
+  const estiloSvg = {
+    position: 'absolute' as const,
+    left: 0,
+    top: 0,
+    width: '100%',
+    height: '100%',
+    display: 'block',
+    overflow: clip ? 'hidden' : 'visible',
+  };
+
   return (
     <div
       style={{
@@ -101,13 +132,28 @@ export function ViewportLayer({
         pointerEvents: 'none',
       }}
     >
-      <svg viewBox={vb} width="100%" height="100%" style={{ display: 'block', overflow: clip ? 'hidden' : 'visible' }} preserveAspectRatio="none" pointerEvents="none">
-        {pronto ? (
-          <LayerBody vpId={vpId} g={parts} h={H} zoomPxPorMm={camera.zoom} />
-        ) : (
-          <g data-vp-layer={vpId} data-vp-ready="0" data-vp-paths={parts.paths.length} />
-        )}
-      </svg>
+      {usarEmpilhado && fatias ? (
+        <div
+          data-vp-layer={vpId}
+          data-vp-ready={prontoFinal ? '1' : '0'}
+          data-vp-paths={parts.paths.length}
+          style={{ position: 'relative', width: '100%', height: '100%', pointerEvents: 'none' }}
+        >
+          {fatias.slice(0, montadas).map((fatia, i) => (
+            <svg key={i} viewBox={vb} width="100%" height="100%" style={estiloSvg} preserveAspectRatio="none" pointerEvents="none">
+              <FatiaSvgContent fatia={fatia} h={H} />
+            </svg>
+          ))}
+        </div>
+      ) : (
+        <svg viewBox={vb} width="100%" height="100%" style={{ display: 'block', overflow: clip ? 'hidden' : 'visible' }} preserveAspectRatio="none" pointerEvents="none">
+          {stringsProntas ? (
+            <LayerBody vpId={vpId} g={parts} h={H} zoomPxPorMm={camera.zoom} />
+          ) : (
+            <g data-vp-layer={vpId} data-vp-ready="0" data-vp-paths={parts.paths.length} />
+          )}
+        </svg>
+      )}
     </div>
   );
 }

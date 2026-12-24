@@ -1,5 +1,5 @@
 import type { Id, Project, Sheet, SheetViewport, SheetViewSource } from '@hestia/model';
-import { sectionTitleOf, sheetInnerBox, areaPlanOf, planViewFor, view3DPointOf, viewportFrameVisible, resolveViewportLabel, viewportNumberText, tituloQuadroEspecificacao, tituloNotasGeraisPreventivo, kindDoSeletorDetalheArmadura, partesDoDetalheArmadura, estiloDetalhamentoDaPrancha, textoEscalaDetalhamento } from '@hestia/model';
+import { sectionTitleOf, sheetInnerBox, areaPlanOf, planViewFor, view3DPointOf, viewportFrameVisible, resolveViewportLabel, viewportNumberText, tituloQuadroEspecificacao, tituloNotasGeraisPreventivo, kindDoSeletorDetalheArmadura, partesDoDetalheArmadura, estiloDetalhamentoDaPrancha, textoEscalaDetalhamento, viewportsForaDoSelo } from '@hestia/model';
 import { nomeDaParteDetalheArmadura, nomeDoElementoDetalheArmadura } from './armaduraDetail.ts';
 import { emptyParts, type ViewportParts } from './types.ts';
 import { t as translate, type Lang } from '../i18n.ts';
@@ -143,7 +143,7 @@ export function furnitureParts(p: Project, s: Sheet, lang: Lang = 'pt'): Viewpor
   const out = emptyParts();
   const box = sheetInnerBox(s);
   out.paths.push({ pts: rectPts(box.x0, box.y0, box.x1, box.y1), closed: true, widthMm: FRAME_MM, color: paperInk });
-  for (const [viewIndex, v] of s.viewports.entries()) {
+  for (const [viewIndex, v] of viewportsForaDoSelo(p, s).entries()) {
     // Moldura e legenda são opcionais por vista (Revit: *Crop Region* e *View Title*).
     if (viewportFrameVisible(v)) {
       out.paths.push({ pts: rectPts(v.at.x, v.at.y, v.at.x + v.size.w, v.at.y + v.size.h), closed: true, widthMm: VIEW_MM, color: paperInk });

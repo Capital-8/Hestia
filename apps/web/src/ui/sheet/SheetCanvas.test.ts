@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { strokeRuns } from './SheetCanvas.tsx';
 import { criarConstrutorLayerStrings, fillRuns, layerStrings, temLayerStrings } from './SheetGroupContent.tsx';
+import { fatiasDoGrupoSvg } from './sheetSvgSlices.tsx';
 import { packViewportParts, unpackViewportParts } from './sheetPartsPack.ts';
 
 const path = (pts: [number, number][], color: string, widthMm: number, closed = false, dashMm?: [number, number]) => ({
@@ -132,6 +133,33 @@ describe('criarConstrutorLayerStrings: preparo incremental idêntico a layerStri
     expect(tudoD).toContain('M190 584 L190 464');
     expect(tudoD).toContain('M190 464 L10 464');
     expect(tudoD).toContain('M10 464 L10 584');
+  });
+
+  it('fatiasDoGrupoSvg preserva 100% dos preenchimentos, traços, segmentos e textos na ordem de pintura', () => {
+    const H = 594;
+    const fills = Array.from({ length: 120 }, (_, i) => ({
+      color: i % 2 === 0 ? '#dddddd' : '#cccccc',
+      polygons: [[[{ x: i * 3, y: 0 }, { x: i * 3 + 1, y: 0 }, { x: i * 3 + 1, y: 1 }]]],
+    }));
+    const paths = Array.from({ length: 900 }, (_, i) =>
+      path([[i * 0.2, 0], [i * 0.2 + 0.1, 1]], i % 2 === 0 ? '#111111' : '#222222', 0.18),
+    );
+    const texts = [{ at: { x: 5, y: 5 }, text: 'FIM', sizeMm: 2.5, rotation: 0, center: false, color: '#000000' }];
+    const g = { fills, paths, texts };
+    const st = layerStrings(g, H);
+    const fatias = fatiasDoGrupoSvg(st, g, 1, 200, 10_000);
+    expect(fatias.length).toBeGreaterThan(1);
+    const todos = fatias.flat();
+    expect(todos.filter((x) => x.tipo === 'fill')).toHaveLength(st.fillRunsBase.length);
+    const strokes = todos.filter((x) => x.tipo === 'stroke');
+    expect(strokes).toHaveLength(st.runs.length);
+    const segs = strokes.reduce((acc, x) => acc + (x.r.d.match(/M/g)?.length ?? 0), 0);
+    expect(segs).toBe(900);
+    expect(todos[todos.length - 1]).toMatchObject({ tipo: 'text', t: { text: 'FIM' } });
+    // Todos os fills vêm antes de todos os strokes, e os strokes antes do texto.
+    const ultFill = todos.map((x, i) => (x.tipo === 'fill' ? i : -1)).reduce((a, b) => Math.max(a, b), -1);
+    const primStroke = todos.findIndex((x) => x.tipo === 'stroke');
+    expect(ultFill).toBeLessThan(primStroke);
   });
 });
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { cameraDaVista3D, sheetView3DCameraIssue, view3dOf, type Project, type SheetViewport } from '@hestia/model';
-import { resolveLevel } from '@hestia/engine';
+import { cameraDaVista3D, sheetView3DCameraIssue, view3dOf, type Id, type Project, type SheetViewport } from '@hestia/model';
+import { resolveLevel, type ResolvedLevel } from '@hestia/engine';
 import {
   criarCenaVista3dWasm,
   destruirCenaVista3dWasm,
@@ -36,6 +36,8 @@ export interface CenaVetorial {
   triangleIndices: Uint32Array;
   edges: Float32Array;
   box: THREE.Box3;
+  /** Caixa usada para enquadramento da câmera (edificação sem terreno vasto). */
+  boxEnquadramento: THREE.Box3;
   bvh: TriBvh | null;
   wasmHandle: number;
 }
@@ -58,26 +60,12 @@ const liberarCena = new FinalizationRegistry<WeakRef<Project>>((ref) => {
 const estatisticas = { construcoes: 0, arestasEntrada: 0, arestasSaida: 0, triangulos: 0, bytesTriangulos: 0, bytesIndices: 0, bytesArestas: 0 };
 
 /** Diagnóstico da montagem da vista 3D (testes e medição): construções de cena, arestas antes/depois da deduplicação. */
-export function estatisticasVista3d(): {
-  construcoes: number;
-  arestasEntrada: number;
-  arestasSaida: number;
-  triangulos: number;
-  bytesTriangulos: number;
-  bytesIndices: number;
-  bytesArestas: number;
-} {
+export function estatisticasVista3d(): { construcoes: number; arestasEntrada: number; arestasSaida: number; triangulos: number; bytesTriangulos: number; bytesIndices: number; bytesArestas: number } {
   return { ...estatisticas };
 }
 
 export function zerarEstatisticasVista3d(): void {
-  estatisticas.construcoes = 0;
-  estatisticas.arestasEntrada = 0;
-  estatisticas.arestasSaida = 0;
-  estatisticas.triangulos = 0;
-  estatisticas.bytesTriangulos = 0;
-  estatisticas.bytesIndices = 0;
-  estatisticas.bytesArestas = 0;
+  Object.assign(estatisticas, { construcoes: 0, arestasEntrada: 0, arestasSaida: 0, triangulos: 0, bytesTriangulos: 0, bytesIndices: 0, bytesArestas: 0 });
 }
 
 /** Hash de coordenadas inteiras quantizadas (uint32), para a tabela aberta de arestas sem criar strings. */
@@ -110,6 +98,9 @@ export function segmentosParaParts(segs: Float32Array): ViewportParts {
 /** Prepara a cena vetorial (Wasm quando carregado; senão TS). `forcarTs` ignora o Wasm (usado pelos testes de paridade). */
 export function prepararCenaVetorial(vetores: VetoresDaCena, forcarTs = false): CenaVetorial | null {
   if (vetores.box.isEmpty() || vetores.triangleIndices.length === 0 || vetores.edges.length === 0) return null;
+  const boxEnquadramento = vetores.boxEdificacao && !vetores.boxEdificacao.isEmpty()
+    ? vetores.boxEdificacao.clone()
+    : vetores.box.clone();
 
   if (!forcarTs && vista3dWasmCarregado()) {
     const criado = criarCenaVista3dWasm(vetores.trianglePositions, vetores.triangleIndices, vetores.edges);
@@ -125,6 +116,7 @@ export function prepararCenaVetorial(vetores: VetoresDaCena, forcarTs = false): 
         triangleIndices: new Uint32Array(0),
         edges: new Float32Array(0),
         box: vetores.box.clone(),
+        boxEnquadramento,
         bvh: null,
         wasmHandle: criado.handle,
       };
@@ -181,7 +173,7 @@ export function prepararCenaVetorial(vetores: VetoresDaCena, forcarTs = false): 
   estatisticas.bytesIndices = vetores.triangleIndices.byteLength;
   estatisticas.bytesArestas = arestas.byteLength;
   const bvh = buildTriBvh(vetores.trianglePositions, vetores.triangleIndices);
-  return { trianglePositions: vetores.trianglePositions, triangleIndices: vetores.triangleIndices, edges: arestas, box: vetores.box, bvh, wasmHandle: 0 };
+  return { trianglePositions: vetores.trianglePositions, triangleIndices: vetores.triangleIndices, edges: arestas, box: vetores.box, boxEnquadramento, bvh, wasmHandle: 0 };
 }
 
 /** Libera imediatamente o handle Wasm associado a uma cena vetorial (quando descartada). */
@@ -193,12 +185,12 @@ export function liberarCenaVetorial(cena: CenaVetorial | null): void {
 }
 
 /** Monta uma cena própria (sem provedor) e devolve só a geometria vetorial. */
-export function construirVetoresVista3d(p: Project): VetoresDaCena | null {
+export function construirVetoresVista3d(p: Project, resolvidos?: ReadonlyMap<Id, ResolvedLevel>): VetoresDaCena | null {
   const vista = view3dOf(p);
   const projetoDeLinhas: Project = { ...p, view3d: { ...vista, style: 'hiddenLine', edges: true } };
   const cena = new ModelScene({ semVegetacao: true });
   try {
-    cena.update(projetoDeLinhas, p.levels.map((l) => resolveLevel(projetoDeLinhas, l.id)), { dark: false, edges: true, shadows: false });
+    cena.update(projetoDeLinhas, p.levels.map((l) => resolvidos?.get(l.id) ?? resolveLevel(p, l.id)), { dark: false, edges: true, shadows: false });
     return cena.exportarVetores();
   } finally {
     cena.dispose();
@@ -218,14 +210,14 @@ function cenaDe(p: Project): CenaVetorial | null {
   return out;
 }
 
-/** Câmera da vista: o retrato salvo (ponto de vista ou cópia embutida) ou o enquadramento padrão do modelo. */
-function cameraDe(p: Project, vp: SheetViewport, box: THREE.Box3): OrbitCamera {
+/** Câmera da vista: o retrato salvo (ponto de vista ou cópia embutida) ou o enquadramento padrão da edificação. */
+function cameraDe(p: Project, vp: SheetViewport, boxCena: THREE.Box3, boxEnquadramento: THREE.Box3 = boxCena): OrbitCamera {
   const orb = new OrbitCamera();
-  orb.sceneRadius = box.isEmpty() ? 0 : box.getSize(new THREE.Vector3()).length() / 2;
+  orb.sceneRadius = boxCena.isEmpty() ? 0 : boxCena.getSize(new THREE.Vector3()).length() / 2;
   const salva = vp.view.kind === '3d' ? cameraDaVista3D(p, vp.view) : null;
   if (salva && sheetView3DCameraIssue(salva) === null) aplicarCameraNaOrbita(orb, salva);
   else {
-    orb.fit(box);
+    orb.fit(boxEnquadramento);
     orb.setOrtho(false);
   }
   // A proporção do quadro recorta a vista: é o "crop region" da prancha. A orientação, o alvo e a distância não mudam.
@@ -275,10 +267,10 @@ function enquadrarNoQuadro(orb: OrbitCamera, box: THREE.Box3, folga = 0.92): voi
 }
 
 /** Calcula os parâmetros planos da câmera/viewport para o kernel Rust. */
-export function parametrosDaCameraVista3d(p: Project, vp: SheetViewport, box: THREE.Box3): ParamsVista3dWasm {
-  const orb = cameraDe(p, vp, box);
+export function parametrosDaCameraVista3d(p: Project, vp: SheetViewport, box: THREE.Box3, boxEnquadramento: THREE.Box3 = box): ParamsVista3dWasm {
+  const orb = cameraDe(p, vp, box, boxEnquadramento);
   // Mesmo enquadramento do caminho TS: sem isto o kernel recortaria a vista que o TS mostra inteira.
-  enquadrarNoQuadro(orb, box);
+  enquadrarNoQuadro(orb, boxEnquadramento);
   const camera = orb.camera;
   camera.updateMatrixWorld(true);
   camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
@@ -349,13 +341,13 @@ function recortaSegmento(
 /** Calcula os segmentos visíveis planos `[x0, y0, x1, y1, ...]` a partir de uma cena preparada (Wasm ou TS). */
 export function segmentosDeCenaVista3d(cena: CenaVetorial, p: Project, vp: SheetViewport): Float32Array {
   if (cena.wasmHandle !== 0) {
-    const res = linhasOcultasVista3dWasm(cena.wasmHandle, parametrosDaCameraVista3d(p, vp, cena.box));
+    const res = linhasOcultasVista3dWasm(cena.wasmHandle, parametrosDaCameraVista3d(p, vp, cena.box, cena.boxEnquadramento));
     if (res !== null) return res;
   }
   if (!cena.bvh) return new Float32Array(0);
   const bvh = cena.bvh;
-  const orb = cameraDe(p, vp, cena.box);
-  enquadrarNoQuadro(orb, cena.box);
+  const orb = cameraDe(p, vp, cena.box, cena.boxEnquadramento);
+  enquadrarNoQuadro(orb, cena.boxEnquadramento);
   const camera = orb.camera;
   camera.updateMatrixWorld(true);
   camera.matrixWorldInverse.copy(camera.matrixWorld).invert();

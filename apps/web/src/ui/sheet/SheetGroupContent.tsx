@@ -143,10 +143,11 @@ export function fillRuns(
   return out;
 }
 
-type Conteudo = Pick<SheetGroup, 'fills' | 'paths' | 'texts' | 'images'> & Pick<ViewportParts, 'hachuras'>;
+export type ConteudoGrupo = Pick<SheetGroup, 'fills' | 'paths' | 'texts' | 'images'> & Pick<ViewportParts, 'hachuras'>;
+type Conteudo = ConteudoGrupo;
 
 /** Textos de caminho (`d`) de um grupo, prontos para o React: guardados por objeto de partes para não serem refeitos. */
-interface LayerStrings {
+export interface LayerStrings {
   h: number;
   fills: string[];
   fillBoxes: FillBox[];
