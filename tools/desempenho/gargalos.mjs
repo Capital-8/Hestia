@@ -1,4 +1,4 @@
-/* global process, window, performance, requestAnimationFrame, console */
+/* global process, window, document, performance, requestAnimationFrame, console */
 // Roteiro repetivel de desempenho para os 5 gargalos do Hestia.
 // Uso: node tools/desempenho/gargalos.mjs --saida <dir> [--reps 5] [--cena media|muito-grande|projeto-0.3.0|todas]
 //      [--soak-min 30] [--capturar <sufixo>]
@@ -229,6 +229,21 @@ async function executarCena(browser, browserPid, url, nomeCena, caminhoCena, opt
     const rss3d = rssArvoreMB(browserPid);
     if (opts.capturar && nomeCena === 'media') {
       await page.screenshot({ path: join(SAIDA_DIR, `3d-${opts.capturar}.png`) });
+    }
+
+    // Evidencia explicita: A-201 Cortes apos mover 1 parede, desfazer e reabrir a prancha
+    if (opts.capturar && nomeCena === 'media' && info.shCortesId && info.paredeId) {
+      await page.evaluate((id) => {
+        const h = window.__hestia;
+        h.useUi.setState({ view: 'plan' });
+        h.editor.applyCommand({ type: 'transform', ids: [id], transform: { kind: 'translate', d: { x: 0.25, y: 0 } } });
+        h.editor.undo();
+      }, info.paredeId);
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+      await medirPrancha(page, info.shCortesId, info.shCortesVpIds);
+      const counts = await page.evaluate((ids) => ids.map((id) => Number(document.querySelector(`[data-vp-layer="${id}"]`)?.getAttribute('data-vp-paths') || '0')), info.shCortesVpIds);
+      if (counts.some((c) => c <= 0)) throw new Error(`A-201 com vista vazia apos editar/desfazer: ${JSON.stringify(counts)}`);
+      await page.screenshot({ path: join(SAIDA_DIR, 'prancha-apos-editar-desfazer.png') });
     }
 
     // 3. Prancha c/ 3D (1a vez e reabrir sem mudanca)
