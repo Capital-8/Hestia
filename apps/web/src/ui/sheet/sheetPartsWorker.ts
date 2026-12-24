@@ -7,21 +7,16 @@
  * - Cada vista volta empacotada em `ArrayBuffer`s transferíveis (zero cópia) e semeia o `partsCache` na thread principal.
  * - O `buildSheetDrawList` (exportação PDF/DXF/captura) permanece 100% síncrono e inalterado.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { aguardarKernel, iniciarDespachoKernel, type ResolvedLevel, type SectionResult } from '@hestia/engine';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  aguardarKernel, aoMudarKernelPendente, iniciarDespachoKernel, servicoCortina, servicoGuardaCorpo, servicoMassa, servicoTerreno,
+  type ResolvedLevel, type SectionResult,
+} from '@hestia/engine';
 import { baixarAssetDoWasm } from '@hestia/geom';
 import { sectionLineOf, type Id, type Project, type Sheet, type SheetViewport } from '@hestia/model';
 import {
-  assinaturaDoKernelDoDesenho,
-  ehFolhaPreventiva,
-  planPartsOf,
-  sectionPartsOf,
-  semearSectionCache,
-  semearViewportParts,
-  temViewportPartsCached,
-  viewportPartsKey,
-  type Lang,
-  type ViewportParts,
+  assinaturaDoKernelDoDesenho, ehFolhaPreventiva, planPartsOf, sectionPartsOf, semearSectionCache, semearViewportParts,
+  temViewportPartsCached, viewportPartsKey, type Lang, type ViewportParts,
 } from '@hestia/render';
 import { configDoDespacho } from '../../editor/preferenciasKernel.ts';
 import { packViewportParts, unpackViewportParts, type PackedViewportParts } from './sheetPartsPack.ts';
@@ -174,8 +169,17 @@ let versaoEnviada = -1;
 let projetoEnviado: WeakRef<Project> | null = null;
 let proximoPedidoId = 1;
 const esperaPorId = new Map<number, (resp: RespostaSheetParts) => void>();
+const ouvintesFalhaWorker = new Set<() => void>();
 const TEMPO_OCIOSO_WORKER_MS = 15_000;
 let timerOcioso: ReturnType<typeof setTimeout> | null = null;
+
+/** Desliga o worker de vez (erro real ou divergência permanente) e avisa os hooks montados para caírem no caminho da tela. */
+function falharWorker(): void {
+  if (workerFalhou) return;
+  workerFalhou = true;
+  encerrarSheetPartsWorker();
+  for (const f of [...ouvintesFalhaWorker]) f();
+}
 
 function cancelarTimerOcioso(): void {
   if (timerOcioso !== null) {
@@ -215,15 +219,14 @@ function obterWorker(): Worker | null {
       if (resp.tipo === 'fim') agendarEncerramentoOcioso();
     };
     w.onerror = () => {
-      workerFalhou = true;
-      encerrarSheetPartsWorker();
+      falharWorker();
     };
     workerCompartilhado = w;
     versaoEnviada = -1;
     projetoEnviado = null;
     return w;
   } catch {
-    workerFalhou = true;
+    falharWorker();
     return null;
   }
 }
@@ -251,6 +254,66 @@ export function encerrarSheetPartsWorker(): void {
   projetoEnviado = null;
 }
 
+/** A assinatura pronta das duas pontas é a de kernel carregado e terreno/massa/guarda-corpo/cortina prontos (tudo `1`). */
+const ASSINATURA_KERNEL_PRONTA = '111111';
+type MotivoRecusaSemear = Exclude<ReturnType<typeof semearViewportParts>, true>;
+
+const kernelDaTelaPronto = (assinatura: string): boolean => assinatura === ASSINATURA_KERNEL_PRONTA;
+
+/** Acompanha a assinatura do kernel/desenho na tela: qualquer mudança de prontidão reavalia os pedidos pendentes. */
+function assinarMudancaDaAssinatura(aoMudar: () => void): () => void {
+  const cancelar = [aoMudarKernelPendente(aoMudar), servicoTerreno().aoMudarPronto(aoMudar), servicoMassa().aoMudarPronto(aoMudar)];
+  cancelar.push(servicoCortina().aoMudarPronto(aoMudar), servicoGuardaCorpo().aoMudarPronto(aoMudar));
+  return () => { for (const c of cancelar) c(); };
+}
+
+const assinaturaKernelAtual = (): string => assinaturaDoKernelDoDesenho();
+
+/**
+ * Controle das tentativas de vistas no worker. Uma resposta recusada por assinatura não desliga o worker no primeiro
+ * desencontro: só descarta e espera a assinatura da tela mudar (ou o kernel terminar de carregar), com no máximo uma
+ * nova tentativa por assinatura. Com as duas pontas prontas e ainda divergentes, faz uma confirmação e só desliga após
+ * duas recusas seguidas; resultado vazio com o kernel ainda carregando/quebrado também só espera a assinatura mudar.
+ */
+export class ControleDoWorkerDePrancha {
+  private readonly ultimaTentativa = new Map<string, string>();
+  private readonly confirmacoes = new Set<string>();
+  private divergenciasSeguidas = 0;
+
+  limpar(): void { this.ultimaTentativa.clear(); this.confirmacoes.clear(); this.divergenciasSeguidas = 0; }
+
+  /** Pode pedir esta vista nesta assinatura? A confirmação pendente consome a única repetição permitida. */
+  podeTentar(chave: string, assinatura: string): boolean {
+    const ultima = this.ultimaTentativa.get(chave);
+    return ultima === undefined || ultima !== assinatura || this.confirmacoes.has(chave);
+  }
+
+  registrarTentativa(chave: string, assinatura: string): void { this.ultimaTentativa.set(chave, assinatura); this.confirmacoes.delete(chave); }
+
+  aoAceitar(chave: string): void { this.ultimaTentativa.delete(chave); this.confirmacoes.delete(chave); this.divergenciasSeguidas = 0; }
+
+  aoRecusar(
+    chave: string,
+    motivo: MotivoRecusaSemear,
+    opcoes: { assinaturaNoEnvio: string; assinaturaAgora: string; kernelPronto: boolean },
+  ): { desligarWorker: boolean } {
+    this.confirmacoes.delete(chave);
+    if (motivo !== 'assinatura') return { desligarWorker: false };
+    if (opcoes.assinaturaNoEnvio !== opcoes.assinaturaAgora || !opcoes.kernelPronto) {
+      // Tentativa antiga ou tela ainda carregando: espera a assinatura mudar em vez de contar divergência.
+      this.divergenciasSeguidas = 0;
+      return { desligarWorker: false };
+    }
+    // O worker só responde depois de aguardar o kernel; com a tela pronta, as duas pontas estão prontas.
+    if (++this.divergenciasSeguidas >= 2) {
+      this.divergenciasSeguidas = 0;
+      return { desligarWorker: true };
+    }
+    this.confirmacoes.add(chave);
+    return { desligarWorker: false };
+  }
+}
+
 /**
  * Hook para `SheetStage`: calcula vistas `plan` e `section` não cacheadas fora da thread principal,
  * semeando o `partsCache` à medida que cada vista chega empacotada (zero cópia).
@@ -269,16 +332,26 @@ export function useSheetPartsAsync(
   const ativoRef = useRef(true);
   const emVooRef = useRef<Set<string>>(new Set());
   const contextoRef = useRef<{ versao: number; projeto: Project | null }>({ versao: -1, projeto: null });
+  const controleRef = useRef<ControleDoWorkerDePrancha | null>(null);
+  if (controleRef.current === null) controleRef.current = new ControleDoWorkerDePrancha();
+  const controle = controleRef.current;
+  const assinaturaKernel = useSyncExternalStore(assinarMudancaDaAssinatura, assinaturaKernelAtual, assinaturaKernelAtual);
   useEffect(() => {
     ativoRef.current = true;
+    const aoFalhar = (): void => {
+      if (ativoRef.current) setRevisao((r) => r + 1);
+    };
+    ouvintesFalhaWorker.add(aoFalhar);
     return () => {
       ativoRef.current = false;
+      ouvintesFalhaWorker.delete(aoFalhar);
     };
   }, []);
 
   if (contextoRef.current.versao !== versao || contextoRef.current.projeto !== p) {
     contextoRef.current = { versao, projeto: p };
     emVooRef.current.clear();
+    controle.limpar();
   }
 
   const manterPreventivo = useMemo(() => (sheet ? ehFolhaPreventiva(sheet) : false), [sheet]);
@@ -298,11 +371,11 @@ export function useSheetPartsAsync(
 
   const chavePedido = useMemo(() => {
     if (!sheet) return '';
-    return `${versao}|${sheet.id}|${lang}|${manterPreventivo ? 1 : 0}|${retryTick}|${sectionTick}|${sheet.viewports
+    return `${assinaturaKernel}|${versao}|${sheet.id}|${lang}|${manterPreventivo ? 1 : 0}|${retryTick}|${sectionTick}|${sheet.viewports
       .filter((v) => v.view.kind === 'plan' || v.view.kind === 'section')
       .map((v) => viewportPartsKey(v, lang))
       .join('||')}`;
-  }, [versao, sheet, lang, manterPreventivo, retryTick, sectionTick]);
+  }, [assinaturaKernel, versao, sheet, lang, manterPreventivo, retryTick, sectionTick]);
 
   useEffect(() => {
     if (!chavePedido || !sheet || typeof Worker === 'undefined' || workerFalhou) return;
@@ -318,6 +391,7 @@ export function useSheetPartsAsync(
       if (temViewportPartsCached(p, v, lang, undefined, manterPreventivo)) continue;
       const chaveVp = `${versao}|${manterPreventivo ? 1 : 0}|${viewportPartsKey(v, lang)}`;
       if (emVooRef.current.has(chaveVp)) continue;
+      if (!controle.podeTentar(chaveVp, assinaturaKernel)) continue;
       if (v.view.kind === 'section' && obterSecaoPronta) {
         const sec = obterSecaoPronta(v.view.sectionId);
         if (!sec) continue;
@@ -346,7 +420,12 @@ export function useSheetPartsAsync(
         }
       }
     }
-    for (const chaveVp of chavesLote.values()) emVooRef.current.add(chaveVp);
+    for (const v of faltando) {
+      const chaveVp = chavesLote.get(v.id);
+      if (!chaveVp) continue;
+      emVooRef.current.add(chaveVp);
+      controle.registrarTentativa(chaveVp, assinaturaKernel);
+    }
     const pedido: MensagemSheetParts = {
       tipo: 'calcular',
       id,
@@ -370,10 +449,17 @@ export function useSheetPartsAsync(
         if (chaveVp) emVooRef.current.delete(chaveVp);
         if (contextoRef.current.versao !== resp.versao || contextoRef.current.projeto !== p) return;
         const vp = porId.get(resp.vpId);
-        if (vp) {
+        if (vp && chaveVp) {
           const parts = unpackViewportParts(resp.packed);
-          const semeou = semearViewportParts(p, vp, lang, parts, undefined, manterPreventivo, resp.kernelSig);
-          if (!semeou) workerFalhou = true;
+          const resultado = semearViewportParts(p, vp, lang, parts, undefined, manterPreventivo, resp.kernelSig);
+          if (resultado === true) controle.aoAceitar(chaveVp);
+          else {
+            const assinaturaAgora = assinaturaDoKernelDoDesenho();
+            const decisao = controle.aoRecusar(chaveVp, resultado, {
+              assinaturaNoEnvio: assinaturaKernel, assinaturaAgora, kernelPronto: kernelDaTelaPronto(assinaturaAgora),
+            });
+            if (decisao.desligarWorker) falharWorker();
+          }
           if (ativoRef.current) setRevisao((r) => r + 1);
         }
         return;
@@ -385,13 +471,13 @@ export function useSheetPartsAsync(
         projetoEnviado = null;
         if (ativoRef.current) setRetryTick((r) => r + 1);
       } else if (resp.erro !== null) {
-        workerFalhou = true;
+        falharWorker();
         if (ativoRef.current) setRevisao((r) => r + 1);
       }
     });
     cancelarTimerOcioso();
     w.postMessage(pedido);
-  }, [p, versao, sheet, lang, manterPreventivo, chavePedido, obterNivelResolvido, obterSecaoPronta]);
+  }, [p, versao, sheet, lang, manterPreventivo, chavePedido, assinaturaKernel, revisao, controle, obterNivelResolvido, obterSecaoPronta]);
 
   const workerAtivo = typeof Worker !== 'undefined' && !workerFalhou;
   return { workerAtivo, revisao, pendente: pendentes.length > 0 };

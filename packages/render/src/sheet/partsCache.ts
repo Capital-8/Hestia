@@ -182,7 +182,15 @@ export function temViewportPartsCached(p: Project, v: SheetViewport, lang: Lang,
   return partsCache.has(viewportPartsKey(v, lang), sigDaViewport(p, v, baseSig, manterPreventivo));
 }
 
-/** Alimenta o cache de partes de uma vista já calculada fora da thread principal. Recusa resultados gerados com outro estado do kernel (evita envenenar o cache sem terreno/massa/guarda-corpo/cortina). */
+/** Motivo pelo qual um resultado do worker não foi guardado no cache. */
+export type MotivoRecusaSemear = 'nao-guardavel' | 'assinatura' | 'vazio';
+
+/**
+ * Alimenta o cache de partes de uma vista já calculada fora da thread principal. Recusa resultados gerados com outro estado
+ * do kernel (evita envenenar o cache sem terreno/massa/guarda-corpo/cortina) e diz o motivo da recusa: `nao-guardavel`
+ * (vista fora do cache), `assinatura` (resultado de outro estado do kernel) ou `vazio` (nada desenhado com o kernel
+ * ainda não pronto, que pode ser só o kernel carregando).
+ */
 export function semearViewportParts(
   p: Project,
   v: SheetViewport,
@@ -191,11 +199,11 @@ export function semearViewportParts(
   baseSig: Sig = modelSig(p),
   manterPreventivo = false,
   kernelSigOrigem?: string,
-): boolean {
-  if (!cacheable(v.view)) return false;
-  if (kernelSigOrigem !== undefined && kernelSigOrigem !== assinaturaDoKernelDoDesenho()) return false;
+): true | MotivoRecusaSemear {
+  if (!cacheable(v.view)) return 'nao-guardavel';
+  if (kernelSigOrigem !== undefined && kernelSigOrigem !== assinaturaDoKernelDoDesenho()) return 'assinatura';
   const vazio = parts.fills.length === 0 && parts.paths.length === 0 && parts.texts.length === 0;
-  if (vazio && !kernelDoDesenhoPronto()) return false;
+  if (vazio && !kernelDoDesenhoPronto()) return 'vazio';
   partsCache.set(viewportPartsKey(v, lang), sigDaViewport(p, v, baseSig, manterPreventivo), { parts, at: { x: v.at.x, y: v.at.y } });
   return true;
 }
