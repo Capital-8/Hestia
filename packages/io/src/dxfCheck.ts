@@ -11,7 +11,7 @@ const SECTIONS = ['HEADER', 'CLASSES', 'TABLES', 'BLOCKS', 'ENTITIES', 'OBJECTS'
 const TABLES = ['VPORT', 'LTYPE', 'LAYER', 'STYLE', 'VIEW', 'UCS', 'APPID', 'DIMSTYLE', 'BLOCK_RECORD'];
 
 /** Entidades que o Hestia emite. */
-const ENTITIES = new Set(['POLYLINE', 'VERTEX', 'SEQEND', 'LINE', 'TEXT']);
+const ENTITIES = new Set(['POLYLINE', 'VERTEX', 'SEQEND', 'LINE', 'TEXT', 'HATCH']);
 
 /** Objetos do dicionário raiz que o escritor grava. */
 const OBJECTS = new Set(['DICTIONARY', 'ACDBDICTIONARYWDFLT', 'ACDBPLACEHOLDER']);
