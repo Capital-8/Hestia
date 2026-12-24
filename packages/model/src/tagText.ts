@@ -6,7 +6,7 @@ import { faixaEstrutural, wallThicknessOf } from './wallType.ts';
 import { formatQuantity } from './unitsFormat.ts';
 import { posicaoDaChaveDoElemento } from './tabelaFerros.ts';
 import { SISTEMAS_PADRAO } from './sistemasPadrao.ts';
-import type { ElementTag, Id, Project } from './types.ts';
+import { isSlab, type ElementTag, type Id, type Project } from './types.ts';
 
 const FAMILIAS_MEP_DE_REDE = new Set(['tubulacao', 'conexao_tubo', 'eletroduto', 'duto']);
 
@@ -78,7 +78,9 @@ export function elementTagValues(p: Project, hostId: Id, withUnit = false): Part
     type: curtoMep ?? componentFamily?.nome ?? ((type && 'code' in type ? type.code : '') || (type && 'name' in type ? type.name : '') || e.kind),
     name: curtoMep ?? (e.kind === 'room' ? e.name : componentFamily?.nome ?? (type && 'name' in type ? type.name : e.kind)),
     // Marca estrutural (`marca`) entra no token {mark}; portas, janelas e componentes continuam com `mark`.
-    mark: 'mark' in e && typeof e.mark === 'string' && e.mark !== '' ? e.mark : 'marca' in e && typeof e.marca === 'string' ? e.marca : '',
+    // Pano de laje dividida pelas vigas: vale a marca estrutural (LJ), a mesma do detalhe e da tabela.
+    mark: isSlab(e) && e.grupoLancamento !== undefined && e.marca ? e.marca
+      : 'mark' in e && typeof e.mark === 'string' && e.mark !== '' ? e.mark : 'marca' in e && typeof e.marca === 'string' ? e.marca : '',
     level: p.levels.find((l) => l.id === levelId)?.name ?? '',
     width: opening ? formatQuantity(units, 'length', openingType(p, e).width, { withUnit })
       : e.kind === 'wall' ? formatQuantity(units, 'smallLength', wallThicknessOf(wallType(p, e)), { withUnit, trim: true })

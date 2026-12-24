@@ -127,7 +127,7 @@ describe('folhas estruturais: restos de 24/12', () => {
     }
     const notas = notesDxfOf(vitrine, 'lv_2', 50, 'pv_est_cob');
     const tags = notas.texts.filter((t) => t.layer === 'ETIQUETAS');
-    expect(tags.map((t) => t.text)).toEqual(expect.arrayContaining(['LJ3 h=28,0', 'Cobertura']));
+    expect(tags.map((t) => t.text)).toEqual(expect.arrayContaining(['LJ14 h=28,0', 'Cobertura']));
     expect(tags.every((t) => !t.text.includes('\n'))).toBe(true);
 
     for (const lang of LANGS) {
