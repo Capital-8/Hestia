@@ -5,6 +5,7 @@
  */
 import type { Vec2 } from '@hestia/geom';
 import {
+  encontroDoLance,
   barrasDoElemento,
   chavePosicaoBarra,
   columnElevationSpan,
@@ -27,6 +28,7 @@ import { caixasOcupadas, cotaDeNivel, cruzaCaixa, foraDasCaixas, segmentosDe, te
 import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm } from './estilo.ts';
 import { marcasDeExibicao } from './marcas.ts';
 import { Pincel } from './pincel.ts';
+import { linhaDeInterrupcao, nivelDaPonta, recortarApoio } from './escadaRecorte.ts';
 import { marcaCorteGen } from './simbolos.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
 import type { DesenhoDetalhe, OpcoesDetalhe } from './tipos.ts';
@@ -59,7 +61,7 @@ export function desenharPlantaEscada(
   const origem = { x: Math.min(...escada.flat().map((q) => q.x)), y: Math.min(...escada.flat().map((q) => q.y)) };
   const plano = (q: Vec2): Vec2 => ({ x: q.x - origem.x, y: q.y - origem.y });
 
-  apoios(p, project, stair, viz, escada, plano);
+  const apoiosNoPlano = apoios(p, project, stair, viz, escada, plano);
   for (const poly of escada) p.linha('contorno-concreto', poly.map(plano), { closed: true });
   // Os degraus entram depois dos textos, interrompidos onde há texto.
   const degraus = lances.flatMap((l) =>
@@ -70,15 +72,14 @@ export function desenharPlantaEscada(
   // Primeiro todos os traços; os textos ao longo deles entram depois, para não caírem sobre nenhum.
   const distribuicoes: Segmento[] = [];
   const rotulos = [...barras(p, project, stair, lances, plano, lang, distribuicoes, negativa), ...setas(p, lances, plano, lang)];
-  const nivel = niveis(p, project, stair, lances, patamares, plano, lang, distribuicoes);
-  marcasDeCorte(p, lances, plano, escada.flat().map(plano), viz.apoios.flatMap((a) => a.poly.map(plano)));
+  const nivel = niveis(p, project, stair, lances, patamares, plano, lang, distribuicoes, viz);
+  marcasDeCorte(p, lances, plano, escada.flat().map(plano), apoiosNoPlano.flat());
   const linhas = [...tracosDesenhados(p), ...degraus];
   const fortes = [...p.lista().strokes.filter((s) => s.role === 'barra' || s.role === 'barra-negativa').flatMap((s) => segmentosDe(s.pts, false)), ...distribuicoes, ...patamares.flatMap((q) => segmentosDe(q.poly.map(plano), true))];
   for (const r of rotulos) textoNoTrecho(p, r.a, r.b, r.texto, r.lado, r.fontMm, linhas, fortes);
   const textos = caixasOcupadas(p).map((c) => ({ x0: c.x0 - p.m(0.4), y0: c.y0 - p.m(0.4), x1: c.x1 + p.m(0.4), y1: c.y1 + p.m(0.4) }));
   for (const d of degraus) for (const [a, b] of foraDasCaixas(d, textos)) p.seg('cota', a, b);
   // Os níveis por último: sobre nenhum traço, texto, viga ou barra.
-  const apoiosNoPlano = viz.apoios.map((a) => a.poly.map(plano));
   for (const n of nivel) nivelEmLugarLivre(p, n.candidatos, n.texto, apoiosNoPlano);
 
   const cb = p.caixa();
@@ -97,7 +98,7 @@ interface Rotulo {
 }
 
 /** Vigas e paredes de concreto em cinza, pilares hachurados, só os que encostam na escada, com nome e seção. */
-function apoios(p: Pincel, project: Project, stair: Stair, viz: VizinhosEscada, escada: readonly Vec2[][], plano: NoPlano): void {
+function apoios(p: Pincel, project: Project, stair: Stair, viz: VizinhosEscada, escada: readonly Vec2[][], plano: NoPlano): Vec2[][] {
   const marcas = marcasDeExibicao(project);
   const todos = escada.flat();
   const caixa = (pts: readonly Vec2[]) => ({ x0: Math.min(...pts.map((q) => q.x)), y0: Math.min(...pts.map((q) => q.y)), x1: Math.max(...pts.map((q) => q.x)), y1: Math.max(...pts.map((q) => q.y)) });
@@ -107,11 +108,15 @@ function apoios(p: Pincel, project: Project, stair: Stair, viz: VizinhosEscada, 
     return d.x1 >= c.x0 - 0.15 && d.x0 <= c.x1 + 0.15 && d.y1 >= c.y0 - 0.15 && d.y0 <= c.y1 + 0.15;
   };
   const centro = plano({ x: (c.x0 + c.x1) / 2, y: (c.y0 + c.y1) / 2 });
+  const desenhados: Vec2[][] = [];
   for (const a of viz.apoios) {
     if (!encosta(a.poly)) continue;
-    const poly = a.poly.map(plano);
+    const trecho = recortarApoio(a.poly, a.dir, todos);
+    const poly = trecho.poly.map(plano);
+    desenhados.push(poly);
     p.preencher(poly, CONCRETO_APOIO);
     p.linha('contorno-concreto', poly, { closed: true });
+    for (const [de, ate] of trecho.cortes) linhaDeInterrupcao(p, [plano(de), plano(ate)]);
     const meio = { x: poly.reduce((s, q) => s + q.x, 0) / poly.length, y: poly.reduce((s, q) => s + q.y, 0) / poly.length };
     let n = { x: -a.dir.y, y: a.dir.x };
     if ((meio.x - centro.x) * n.x + (meio.y - centro.y) * n.y < 0) n = { x: -n.x, y: -n.y };
@@ -141,6 +146,7 @@ function apoios(p: Pincel, project: Project, stair: Stair, viz: VizinhosEscada, 
     }
     p.texto({ x: (b.x0 + b.x1) / 2, y: b.y1 + p.m(1) }, `${marcas.get(e.id) ?? e.id} ${Math.round(t.width * 100)}x${Math.round(t.depth * 100)}`, { center: true, fontMm: E.texto.notaMm });
   }
+  return desenhados;
 }
 
 /** Uma barra de cada posição em cada lance, afastadas entre si, com a chamada ao longo dela. */
@@ -243,6 +249,7 @@ function niveis(
   plano: NoPlano,
   lang: NonNullable<OpcoesDetalhe['lang']>,
   distribuicoes: readonly Segmento[],
+  viz: VizinhosEscada,
 ): Nivel[] {
   const saida: Nivel[] = [];
   const espessura = project.stairTypes[stair.typeId]?.landingThickness || lances[0]?.esp || 0.15;
@@ -261,8 +268,10 @@ function niveis(
   }
   const primeiro = lances[0];
   const ultimo = lances[lances.length - 1];
-  for (const [l, s, sentido, z] of [[primeiro, 0, -1, primeiro?.za], [ultimo, ultimo?.L ?? 0, 1, ultimo?.zb]] as const) {
-    if (!l || z === undefined) continue;
+  const tipo = project.stairTypes[stair.typeId];
+  for (const [l, s, sentido, lado] of [[primeiro, 0, -1, 'ini'], [ultimo, ultimo?.L ?? 0, 1, 'fim']] as const) {
+    if (!l || !tipo) continue;
+    const z = nivelDaPonta(encontroDoLance(stair, tipo, lances, viz, l, lado), l);
     // Do lado de fora da ponta primeiro; depois para dentro do lance.
     const candidatos = [0.25, 0.4, 0.6, 0.85, -0.3, -0.55, -0.8].flatMap((d) => [0.3, 0.55, 0.8, 0.1, 0.95].map((f) => plano(l.ponto(s + sentido * d, f))));
     saida.push({ texto: textoCotaDecimal(z, lang), candidatos });

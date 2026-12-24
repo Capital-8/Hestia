@@ -1,6 +1,7 @@
 /** Concreto, cotas, níveis e nomes das vigas do corte da escada. */
 import type { Vec2 } from '@hestia/geom';
 import type { LanceEscada } from '@hestia/model';
+import { nivelDaPonta } from './escadaRecorte.ts';
 import { cruzaCaixa, textoCotaDecimal, tracosDesenhados, cotaDeNivel } from './escadaDesdobrada.ts';
 import type { ConcretoDoCorte, EncontroNoCorte } from './escadaConcreto.ts';
 import { ESTILO_DESENHO_DETALHAMENTO, textoCota, larguraTextoMm } from './estilo.ts';
@@ -80,7 +81,7 @@ export function niveis(p: Pincel, l: LanceEscada, encontros: readonly EncontroNo
     const ini = q.e.lado === 'ini';
     const ponta = ini ? 0 : l.L;
     const vao = temPlacaNaPonta(q) ? q.ext : 0.45;
-    const topo = temPlacaNaPonta(q) ? q.e.zTopo : ini ? l.za : l.zb;
+    const topo = nivelDaPonta(q.e, l);
     const x = ponta + (ini ? -1 : 1) * vao * 0.7 - (ini ? 0 : p.m(4));
     cotaDeNivel(p, x, topo - z0, textoCotaDecimal(topo, lang));
   }
