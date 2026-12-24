@@ -208,7 +208,7 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
             {type.layers.map((l, i) => (
               <div className="prow ro" key={i}>
                 <span className="lbl" title={fnLabels[l.function]}>{fnLabels[l.function]}</span>
-                <span className="val soft">{fmt('smallLength', l.thickness)}</span>
+                <span className="val soft" title={p.materials[l.materialId]?.name}>{fmt('smallLength', l.thickness)}</span>
               </div>
             ))}
           </>

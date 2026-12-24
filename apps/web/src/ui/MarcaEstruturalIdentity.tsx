@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from 'react';
-import type { ElementoEstrutural, Project } from '@hestia/model';
+import type { ElementoEstrutural, Id, Project, ProjectStore } from '@hestia/model';
 import { editor } from '../editor/controller.ts';
 import { useT } from '../editor/i18n.ts';
 import {
@@ -23,6 +23,27 @@ function marcaDeExibicao(e: ElementoEstrutural): string {
   const marca = typeof e.marca === 'string' ? e.marca : '';
   if (marca.trim() !== '') return marca;
   return typeof (e as { mark?: unknown }).mark === 'string' ? (e as { mark: string }).mark : '';
+}
+
+/**
+ * Grava a marca editada nas peças selecionadas num único passo de desfazer. Ao apagar, limpa também o `mark` antigo
+ * para o campo ficar vazio e a folha deixar de exibir o texto antigo; só as peças editadas são tocadas.
+ */
+export function aplicarMarcaEstrutural(
+  store: Pick<ProjectStore, 'exec'>,
+  ids: Id[],
+  valor: string,
+): void {
+  const alvo = valor.trim();
+  store.exec({
+    type: 'updateElements',
+    ids,
+    patch: {
+      marca: alvo,
+      marcaFixa: alvo !== '',
+      ...(alvo === '' ? { mark: '' } : {}),
+    },
+  });
 }
 
 /**
@@ -90,7 +111,7 @@ export function MarcaEstruturalIdentity({
       return;
     }
     setErro('');
-    editor.store.exec({ type: 'updateElements', ids: [...ignorar], patch: { marca: alvo, marcaFixa: alvo !== '' } });
+    aplicarMarcaEstrutural(editor.store, [...ignorar], alvo);
   };
 
   const alternarFixa = (v: boolean): void => {

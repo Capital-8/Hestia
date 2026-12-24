@@ -73,8 +73,14 @@ export function editarMarcaEstrutural(
   const e = project.elements[id];
   if (!isElementoEstrutural(e)) return { ok: false };
   const alvo = marca.trim();
-  if ((e.marca ?? '') === alvo && (alvo === '' ? e.marcaFixa !== true : e.marcaFixa === true)) return { ok: true };
-  editor.store.exec({ type: 'setMarcaEstrutural', id, marca: alvo, marcaFixa: alvo !== '' });
+  if (alvo === '') {
+    const mark = typeof (e as { mark?: unknown }).mark === 'string' ? (e as { mark: string }).mark : '';
+    if ((e.marca ?? '') === '' && e.marcaFixa !== true && mark === '') return { ok: true };
+    editor.store.exec({ type: 'updateElements', ids: [id], patch: { marca: '', marcaFixa: false, mark: '' } });
+    return { ok: true };
+  }
+  if ((e.marca ?? '') === alvo && e.marcaFixa === true) return { ok: true };
+  editor.store.exec({ type: 'setMarcaEstrutural', id, marca: alvo, marcaFixa: true });
   return { ok: true };
 }
 
