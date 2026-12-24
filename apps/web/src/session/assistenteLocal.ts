@@ -11,6 +11,11 @@ import { create } from 'zustand';
 import { AGENT_DEFAULT_PORT, normalizeAgentToken } from './wsClient.ts';
 import { agentClient, connectAgent, disconnectAgent, useAgentUi } from './store.ts';
 import { bindChatAgent } from '../chat/store.ts';
+import {
+  carregarHistoricoAssistente,
+  esquecerHistoricoAssistente,
+  registrarConexaoAssistente,
+} from './historicoAssistente.ts';
 
 export interface ConexaoAssistente {
   readonly port: number;
@@ -254,6 +259,7 @@ function vigiar(): void {
     if (!ativo() || estado.client === anterior.client) return;
     if (estado.client.status === 'ready') {
       limparTimer();
+      registrarConexaoAssistente();
       useAssistenteLocal.setState({ erro: null });
     } else if ((estado.client.status === 'closed' || estado.client.status === 'error') && !tentando) {
       agendar();
@@ -304,6 +310,8 @@ export function iniciarAssistenteLocal(porta: number = AGENT_DEFAULT_PORT): Cone
   const g = ++geracao;
   limparTimer();
   salvarConexaoAssistente(armazenamentoSessao(), conexao);
+  carregarHistoricoAssistente(armazenamentoSessao());
+  esquecerHistoricoAssistente();
   useAssistenteLocal.setState({ ativo: true, conexao, erro: null, copiado: false });
   vigiar();
   void tentarConectar(g);
@@ -314,6 +322,7 @@ export function iniciarAssistenteLocal(porta: number = AGENT_DEFAULT_PORT): Cone
 export function restaurarAssistenteLocal(): ConexaoAssistente | null {
   const conexao = lerConexaoAssistente(armazenamentoSessao());
   if (!conexao) return null;
+  carregarHistoricoAssistente(armazenamentoSessao());
   const atual = useAssistenteLocal.getState();
   const mesma = atual.ativo && atual.conexao?.port === conexao.port && atual.conexao?.token === conexao.token;
   const status = statusAtual();
@@ -341,6 +350,7 @@ export function desligarAssistenteLocal(): void {
   desinscrever?.();
   desinscrever = null;
   apagarConexaoAssistente(armazenamentoSessao());
+  esquecerHistoricoAssistente();
   useAssistenteLocal.setState({ ativo: false, conexao: null, erro: null, copiado: false });
   if (agentClient() || useAgentUi.getState().client.status === 'ready') {
     disconnectAgent('Assistente desconectado.');

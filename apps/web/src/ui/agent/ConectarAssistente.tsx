@@ -20,6 +20,8 @@ import {
 } from '../../session/assistenteLocal.ts';
 import { AGENT_DEFAULT_PORT } from '../../session/wsClient.ts';
 import { useAgentUi } from '../../session/store.ts';
+import { useHistoricoAssistente } from '../../session/historicoAssistente.ts';
+import { formatarData } from '../../chat/exportar.ts';
 import { Aviso, Botao, Dica } from '../kit/index.ts';
 
 export interface ConectarAssistenteProps {
@@ -43,6 +45,13 @@ export function ConectarAssistente({ porta = AGENT_DEFAULT_PORT }: ConectarAssis
   const [erroExecutavel, setErroExecutavel] = useState(false);
   const localPermitido = enderecoLocalAssistente();
   const conectado = ativo && client.status === 'ready';
+  const { conectou, ultimoPedido } = useHistoricoAssistente();
+  const textoEstado = (): string => {
+    if (conectado) return t('ia_assistente_conectado');
+    if (!conectou) return t('ia_assistente_aguardando');
+    if (ultimoPedido === null) return t('ia_assistente_caiu');
+    return t('ia_assistente_caiu_desde', { quando: formatarData(ultimoPedido) });
+  };
 
   useEffect(() => {
     if (localPermitido) restaurarAssistenteLocal();
@@ -119,7 +128,7 @@ export function ConectarAssistente({ porta = AGENT_DEFAULT_PORT }: ConectarAssis
           <div className="ia-assistente-estado" role="status" data-testid="ia-assistente-estado">
             <span className={`ia-opcoes-badge${conectado ? ' on' : ''}`}>{t('ia_assistente_estado')}</span>
             <span className="ia-opcoes-estado-texto">
-              {conectado ? t('ia_assistente_conectado') : t('ia_assistente_aguardando')}
+              {textoEstado()}
             </span>
           </div>
           <Dica>{t(falhaCopia ? 'ia_assistente_copia_falhou' : 'ia_assistente_codigo_oculto')}</Dica>

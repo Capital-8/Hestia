@@ -2,7 +2,7 @@ import type { ValidationIssue } from '@hestia/model';
 
 /**
  * Avisos normativos de porta (nunca bloqueiam). Os valores vêm de RESUMOS PÚBLICOS de busca, não da norma lida
- * (coleta em docs/estudo-esquadrias/coleta/16-publico-normas-resumos.md). Por isso toda mensagem pede conferir a norma vigente.
+ * (coleta em docs/estudo-esquadrias/coleta/16-publico-normas-resumos.md); a mensagem diz só a medida e o limite usado.
  */
 
 /** referência: vão livre mínimo de porta, com a folha aberta (m). */
@@ -13,11 +13,12 @@ export const PORTA_SOLEIRA_MAX_MM = 5;
 
 /** Tolerância numérica para comparar medidas em metros (1 µm). */
 const EPS_M = 1e-6;
-const SUFIXO_RESUMO = 'resumo público, conferir a norma vigente';
 
 /** Dados de uma porta, já resolvidos pelo chamador. Não depende do modelo do projeto. */
 export interface PortaNormaInput {
   id: string;
+  /** Nome da peça e ambiente, para a mensagem; sem ele vale o id. */
+  rotulo?: string;
   /** Vão livre com a folha aberta (m). */
   vaoLivreLarguraM: number;
   vaoLivreAlturaM: number;
@@ -34,6 +35,8 @@ export interface PortaNormaInput {
 // units-ok: valor de norma em m/mm; texto fixo em pt
 const fmt = (v: number): string => String(Math.round(v * 1000) / 1000).replace('.', ',');
 
+const nomeDe = (p: PortaNormaInput): string => p.rotulo ?? `Porta ${p.id}`;
+
 /** referência: porta com vão livre menor que 0,80 m x 2,10 m. */
 export function portaVaoLivreIssues(p: PortaNormaInput): ValidationIssue[] {
   const estreita = p.vaoLivreLarguraM < PORTA_VAO_LIVRE_MIN_LARGURA_M - EPS_M;
@@ -43,7 +46,7 @@ export function portaVaoLivreIssues(p: PortaNormaInput): ValidationIssue[] {
     severity: 'warning',
     code: 'porta-vao-livre-menor',
     elementId: p.id,
-    message: `Porta ${p.id}: vão livre de ${fmt(p.vaoLivreLarguraM)} x ${fmt(p.vaoLivreAlturaM)} m é menor que 0,80 x 2,10 m (${SUFIXO_RESUMO}).`,
+    message: `${nomeDe(p)}: vão livre de ${fmt(p.vaoLivreLarguraM)} x ${fmt(p.vaoLivreAlturaM)} m; o mínimo usado é ${fmt(PORTA_VAO_LIVRE_MIN_LARGURA_M)} x ${fmt(PORTA_VAO_LIVRE_MIN_ALTURA_M)} m.`,
   }];
 }
 
@@ -55,7 +58,7 @@ export function portaSoleiraIssues(p: PortaNormaInput): ValidationIssue[] {
     severity: 'warning',
     code: 'porta-soleira-acima-5mm',
     elementId: p.id,
-    message: `Porta ${p.id}: soleira de ${fmt(p.soleiraMm)} mm na rota acessível excede 5 mm (${SUFIXO_RESUMO}).`,
+    message: `${nomeDe(p)}: soleira de ${fmt(p.soleiraMm)} mm na rota acessível; o máximo usado é ${PORTA_SOLEIRA_MAX_MM} mm.`,
   }];
 }
 
@@ -66,7 +69,7 @@ export function portaVidroIssues(p: PortaNormaInput): ValidationIssue[] {
     severity: 'warning',
     code: 'porta-vidro-nao-seguro',
     elementId: p.id,
-    message: `Porta ${p.id}: painel de vidro não seguro (${SUFIXO_RESUMO}).`,
+    message: `${nomeDe(p)}: painel de vidro não seguro.`,
   }];
 }
 

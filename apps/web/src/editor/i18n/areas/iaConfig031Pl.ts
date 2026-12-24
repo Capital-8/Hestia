@@ -32,6 +32,8 @@ export const PL_IA_CONFIG_031: Record<Chave, string> = {
   ia_assistente_estado: 'Stan połączenia',
   ia_assistente_aguardando: 'Twój ruch: skopiuj konfigurację, wklej ją w programie asystenta i otwórz go ponownie.',
   ia_assistente_conectado: 'Asystent połączony. Poproś go o to, czego chcesz; zmiany pojawią się tutaj do potwierdzenia.',
+  ia_assistente_caiu: 'Asystent był połączony, ale teraz jest rozłączony. Otwórz program asystenta, aby wrócić.',
+  ia_assistente_caiu_desde: 'Asystent jest teraz rozłączony. Ostatnia prośba: {quando}. Otwórz program asystenta, aby wrócić.',
   ia_assistente_copiar: 'Kopiuj konfigurację',
   ia_assistente_copiado: 'Konfiguracja skopiowana',
   ia_assistente_desligar: 'Wyłącz',

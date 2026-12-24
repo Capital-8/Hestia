@@ -1,5 +1,6 @@
 import { isOpening, openingHeight, openingTypeById, type OpeningType, type Project, type ValidationIssue } from '@hestia/model';
 import { openingNormIssues, type PortaNormaInput } from './openingNormIssues.ts';
+import { criarRotulos } from './rotuloPeca.ts';
 
 /** Vidro classificado como seguro (laminado ou temperado); `undefined` quando o tipo não informa o vidro. */
 const vidroSeguroDe = (t: OpeningType): boolean | undefined => (t.glassKind === undefined ? undefined : t.glassKind === 'laminated' || t.glassKind === 'tempered');
@@ -32,4 +33,12 @@ export function portasParaNorma(p: Project): PortaNormaInput[] {
 }
 
 /** Avisos normativos de porta do projeto (nunca bloqueiam; valores de resumo público). Ligado ao fluxo de avisos do editor. */
-export const openingNormProjectIssues = (p: Project): ValidationIssue[] => openingNormIssues(portasParaNorma(p));
+export function openingNormProjectIssues(p: Project): ValidationIssue[] {
+  const portas = portasParaNorma(p);
+  const rotulos = criarRotulos(p);
+  // O nome só é montado para as portas que têm aviso.
+  return openingNormIssues(portas).map((aviso) => {
+    const porta = aviso.elementId;
+    return porta ? { ...aviso, message: aviso.message.replace(`Porta ${porta}`, () => rotulos.abertura(porta)) } : aviso;
+  });
+}

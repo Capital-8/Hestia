@@ -11,6 +11,7 @@ import { agentAudit, type AuditEntry } from './audit.ts';
 import { configureSessions, sessions } from './host.ts';
 import { createBridgeGuard, type BridgeGuard } from './bridgeGuard.ts';
 import { installRpcHandlers } from './rpcHandlers.ts';
+import { registrarPedidoAssistente } from './historicoAssistente.ts';
 import {
   agentUrl,
   createAgentClient,
@@ -116,7 +117,10 @@ export async function connectAgent(port: number, token: string): Promise<void> {
     token,
     port,
     url: agentUrl(port),
-    serve: (method, params) => minhaGuarda.serve(method, params),
+    serve: (method, params) => {
+      registrarPedidoAssistente();
+      return minhaGuarda.serve(method, params);
+    },
     onState: (client) => {
       useAgentUi.setState({ client });
       // Queda/erro/desconexão: as sessões abertas por esta conexão não sobrevivem a ela (sem sessão-fantasma).
