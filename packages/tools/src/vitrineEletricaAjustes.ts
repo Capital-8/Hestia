@@ -1,6 +1,9 @@
-import { avisosDeOcupacao, comandosDoPlano, fiacaoDoProjeto, planejarLigacaoDeTodos, planejarPontoNaParede } from '../../engine/src/index.ts';
+import {
+  avisosDeOcupacao, comandosDoPlano, diametroDoCabo, dimensionarProjeto, eixoDoTrecho, fiacaoDoProjeto, interruptoresDoComando, planejarLigacaoDeTodos,
+  planejarPontoNaParede, resolverComponente,
+} from '../../engine/src/index.ts';
 import { gravarLigacoes } from './ligarQuadro.ts';
-import { isComponent, type Id, type ProjectStore } from '../../model/src/index.ts';
+import { isComponent, type Id, type Project, type ProjectStore } from '../../model/src/index.ts';
 
 /* Acertos depois do traçado da vitrine: ponto que a ferramenta não alcançou e diâmetro dos eletrodutos. */
 
@@ -41,7 +44,7 @@ const DESLOCAMENTOS_M = [0.4, -0.4, 0.8] as const;
  * Ponto de parede que ficou sem eletroduto (a ferramenta recusou a rota por falta de altura para as duas curvas): é posto de novo
  * um pouco ao lado, no mesmo circuito, e a ferramenta traça só o que falta. Devolve quantos foram reposicionados.
  */
-export function religarSoltos(store: ProjectStore, levelId: Id): number {
+export function religarSoltos(store: ProjectStore, levelId: Id, grupos: ReadonlyMap<Id, string> = new Map()): number {
   let movidos = 0;
   for (const deslocamento of DESLOCAMENTOS_M) {
     const soltos = fiacaoDoProjeto(store.project).semCaminho;
@@ -61,7 +64,65 @@ export function religarSoltos(store: ProjectStore, levelId: Id): number {
       store.exec({ type: 'assignPontoCircuito', circuitoId, ponto: { componenteId: plano.dispositivoId, potenciaVA: ponto.potenciaVA } });
       movidos++;
     }
-    gravarLigacoes(store, levelId, planejarLigacaoDeTodos(store.project));
+    gravarLigacoes(store, levelId, planejarLigacaoDeTodos(store.project, { grupoDoCircuito: (id) => grupos.get(id) ?? '' }));
   }
   return movidos;
+}
+
+/**
+ * Área de cobre com capa (mm²) por grupo. Fica abaixo dos 385 mm² que o DN 32 admite porque a seção de alguns circuitos cresce
+ * depois que o traçado dá o comprimento real; a conferência no fim confirma o resultado.
+ */
+const AREA_DO_GRUPO_MM2 = 220;
+
+/**
+ * Divide os circuitos de cada quadro em grupos que cabem num eletroduto, contando o pior trecho de cada um: todos os fios do
+ * circuito juntos (fase, neutro, terra e um retorno por comando). Primeiro os maiores, cada um no primeiro grupo com lugar.
+ */
+export function agruparCircuitos(p: Project): Map<Id, string> {
+  const dim = dimensionarProjeto(p);
+  const comandos = Object.values(p.comandosEletricos ?? {});
+  const itens = Object.values(p.circuitosEletricos ?? {}).map((c) => {
+    const pontos = new Set(c.pontos.map((x) => x.componenteId));
+    const retornos = comandos.filter((k) => k.luminariaIds.some((l) => pontos.has(l))).reduce((s, k) => s + Math.max(1, 2 * (interruptoresDoComando(k).length - 1)), 0);
+    const secao = dim[c.id]?.final.secaoSugeridaMm2 ?? dim[c.id]?.final.secaoMinimaMm2 ?? 2.5;
+    const fios = (c.tensao >= 200 ? 4 : 3) + retornos;
+    return { id: c.id, quadro: c.quadroId ?? '', area: fios * Math.PI * (diametroDoCabo(secao) / 2) ** 2 };
+  }).sort((a, b) => b.area - a.area || a.id.localeCompare(b.id));
+  const grupos: { quadro: string; area: number }[] = [];
+  const out = new Map<Id, string>();
+  for (const item of itens) {
+    let i = grupos.findIndex((g) => g.quadro === item.quadro && g.area + item.area <= AREA_DO_GRUPO_MM2);
+    if (i < 0) i = grupos.push({ quadro: item.quadro, area: 0 }) - 1;
+    grupos[i]!.area += item.area;
+    out.set(item.id, `g${i + 1}`);
+  }
+  return out;
+}
+
+/** Distância mínima em planta entre dois símbolos de parede. */
+const MIN_ENTRE_SIMBOLOS_M = 0.35;
+
+/**
+ * O que não pode sair em folha: trecho acima da ocupação (com os circuitos dele), eletroduto com diâmetro que a biblioteca não
+ * tem (não desenharia, e o DN escrito não seria o do modelo) e ponto sem caminho.
+ */
+export function conferirVitrine(p: Project): string[] {
+  const fiacao = fiacaoDoProjeto(p);
+  const nome = (id: Id): string => p.circuitosEletricos?.[id]?.nome ?? id;
+  const out = avisosDeOcupacao(p).map((a) => `trecho ${a.elementId}: ${[...new Set(fiacao.trechos[a.elementId]!.condutores.map((c) => nome(c.circuitoId)))].join(' ')}, ocupação ${a.valor}%`);
+  for (const e of Object.values(p.elements)) {
+    if (!isComponent(e) || !/^fam_eletr(ica|oduto)_(tubo|curva)/.test(e.familyId)) continue;
+    const dn = e.values?.DN;
+    if (eixoDoTrecho(p, e) === null && resolverComponente(p, e).corpos.length === 0) out.push(`peça ${e.id}: DN ${String(dn)} fora da biblioteca`);
+  }
+  // Símbolo de parede sobre símbolo de parede (interruptor, tomada, TV, arandela) não se lê.
+  const deParede = Object.values(p.elements).filter(isComponent).filter((c) => /^fam_(interruptor|tomada|ponto_tv|luz_arandela)/.test(c.familyId));
+  for (const [i, a] of deParede.entries()) {
+    for (const b of deParede.slice(i + 1)) {
+      if (a.levelId === b.levelId && Math.hypot(a.x - b.x, a.y - b.y) < MIN_ENTRE_SIMBOLOS_M) out.push(`símbolos sobrepostos: ${a.familyId} ${a.id} e ${b.familyId} ${b.id}`);
+    }
+  }
+  for (const s of fiacao.semCaminho) out.push(`${nome(s.circuitoId)}: ${s.componenteId} sem caminho`);
+  return out;
 }

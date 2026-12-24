@@ -121,7 +121,7 @@ describe('M54: ligar todos compartilha o caminho', () => {
   });
 });
 
-describe('interruptor e limite de circuitos por eletroduto', () => {
+describe('interruptor das luminárias e eletrodutos paralelos', () => {
   const cx3 = comp('cx3', 'fam_caixa_4x4', 3, 2);
   const lamp = comp('luz', 'fam_tomada_2p_t', 5, 0, { caixaId: 'cx1' });
   const chave = comp('chave', 'fam_tomada_2p_t', 3, 2, { caixaId: 'cx3' });
@@ -134,12 +134,12 @@ describe('interruptor e limite de circuitos por eletroduto', () => {
     expect(plano.rotas.map((r) => r.de.componentId).sort()).toEqual(['cx1', 'cx3']);
   });
 
-  it('com o limite, o segundo circuito não passa pela caixa já cheia', () => {
+  it('circuito de outro grupo ganha a própria rede a partir do quadro, sem repetir porta', () => {
     const elementos = [qd, cx1, cx2, tom1, tom2];
-    const circuitos = [circuito('C1', ['tom1']), circuito('C2', ['tom2'])];
-    const destino = (max?: number): string | undefined =>
-      planejarLigacaoDeTodos(projeto(elementos, circuitos), max === undefined ? {} : { maxCircuitosPorTrecho: max })[1]!.rotas[0]?.para.componentId;
-    expect(destino()).toBe('cx1');
-    expect(destino(1)).toBe('qd');
+    const p = projeto(elementos, [circuito('C1', ['tom1']), circuito('C2', ['tom2'])]);
+    expect(planejarLigacaoDeTodos(p)[1]!.rotas[0]!.para.componentId).toBe('cx1');
+    const [a, b] = planejarLigacaoDeTodos(p, { grupoDoCircuito: (id) => id });
+    expect(b!.rotas[0]!.para.componentId).toBe('qd');
+    expect(b!.rotas[0]!.para.ligacaoId).not.toBe(a!.rotas[0]!.para.ligacaoId);
   });
 });

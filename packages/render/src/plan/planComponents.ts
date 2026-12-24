@@ -421,9 +421,9 @@ export function componentsPlanOps(
   const letraBasta = legivel && categoriasDoPonto(p).letra && p.dimensionamentoEletrico?.fiacao?.linhasDeComandoNaFolha !== true;
   if (!letraBasta) strokes.push(...linhasDeComandoNaPlanta(p, levelId, hidden, theme.inkSoft));
   // O eletroduto chega contínuo até a borda da luminária, sem atravessar o símbolo.
-  if (legivel && fiacao) apararEletrodutos(strokes, fiacao.bordas, fiacao.quadros);
+  const chamadas = legivel && fiacao ? apararEletrodutos(strokes, fiacao.bordas, fiacao.quadros, fiacao.strokes) : (fiacao?.strokes ?? []);
   // Fiação: chamadas fora do eletroduto, em mm de papel pela escala da vista.
-  if (fiacao) { strokes.push(...fiacao.strokes); labels.push(...fiacao.labels); }
+  if (fiacao) { strokes.push(...chamadas); labels.push(...fiacao.labels); }
   // O véu na cor do circuito cobre o símbolo: a planta elétrica identifica o circuito pelo número.
   const circuitos = legivel ? { fills: [], strokes: [] } : destaquesDeCircuitos(p, levelId, hidden);
   return { fills: [...aereos, ...fills, ...circuitos.fills], strokes: [...strokes, ...circuitos.strokes], labels, ...(legivel && fiacao ? { ambientes: fiacao.ambientes } : {}) };

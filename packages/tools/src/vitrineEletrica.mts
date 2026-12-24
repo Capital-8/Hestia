@@ -8,7 +8,7 @@ import {
 } from '../../model/src/index.ts';
 import * as E from '../../engine/src/index.ts';
 import { gravarLigacoes } from './ligarQuadro.ts';
-import { ajustarBitolas, religarSoltos } from './vitrineEletricaAjustes.ts';
+import { agruparCircuitos, ajustarBitolas, conferirVitrine, religarSoltos } from './vitrineEletricaAjustes.ts';
 
 const [entrada, saida] = process.argv.slice(2).filter((a) => a !== '--' && !a.endsWith('.mts'));
 if (!entrada || !saida) {
@@ -71,7 +71,7 @@ function semPontoPerto(levelId: Id, w: Wall, s: number): boolean {
   const x = w.a.x + ((w.b.x - w.a.x) * s) / L;
   const y = w.a.y + ((w.b.y - w.a.y) * s) / L;
   return !componentes().some((c) => {
-    if (c.levelId !== levelId || !/^(fam_interruptor|fam_tomada|fam_ponto_tv|fam_quadro)/.test(c.familyId)) return false;
+    if (c.levelId !== levelId || !/^(fam_interruptor|fam_tomada|fam_ponto_tv|fam_quadro|fam_luz_arandela)/.test(c.familyId)) return false;
     return Math.hypot(c.x - x, c.y - y) < (c.familyId.startsWith('fam_quadro') ? FOLGA_QUADRO_M : FOLGA_PONTO_M);
   });
 }
@@ -137,7 +137,6 @@ function novoCircuito(levelId: Id, tipo: 'iluminacao' | 'tomadas_uso_geral' | 't
 }
 
 const MAX_LUMINARIAS_DO_CIRCUITO = 12;
-const MAX_CIRCUITOS_POR_ELETRODUTO = 4;
 
 for (const levelId of niveis) {
   const salas = salasDoModelo.filter((r) => r.levelId === levelId);
@@ -203,8 +202,10 @@ for (const levelId of niveis) {
 }
 
 // Eletrodutos: a ferramenta do programa liga pontos e interruptores ao quadro.
-// No máximo quatro circuitos por eletroduto: é o que cabe no maior diâmetro que a biblioteca oferece.
-const planos = E.planejarLigacaoDeTodos(P(), { maxCircuitosPorTrecho: MAX_CIRCUITOS_POR_ELETRODUTO });
+// Os circuitos que não cabem juntos num eletroduto saem do quadro em eletrodutos paralelos.
+const grupos = agruparCircuitos(P());
+console.log('eletrodutos por grupo:', JSON.stringify([...grupos]));
+const planos = E.planejarLigacaoDeTodos(P(), { grupoDoCircuito: (id) => grupos.get(id) ?? '' });
 const gravacao = gravarLigacoes(store, niveis[0]!, planos);
 const gravar = (): void => writeFileSync(saida, JSON.stringify(P(), (_k, v) => (ArrayBuffer.isView(v) ? Array.from(v as unknown as ArrayLike<number>) : v)));
 // Grava antes do ajuste de bitolas: o traçado é a parte demorada.
@@ -215,7 +216,7 @@ for (const levelId of niveis) {
   for (const c of planta?.antes ?? []) exec(c);
   for (const plan of planta?.novas ?? []) exec({ type: 'addPlanView', plan });
 }
-const reposicionados = religarSoltos(store, niveis[0]!);
+const reposicionados = religarSoltos(store, niveis[0]!, grupos);
 const bitolas = ajustarBitolas(store);
 
 const fiacao = E.fiacaoDoProjeto(P());
@@ -233,3 +234,8 @@ console.log(JSON.stringify({
   avisos,
 }, null, 1));
 gravar();
+const problemas = conferirVitrine(P());
+if (problemas.length > 0) {
+  console.error('A vitrine não passou na conferência:\n' + problemas.join('\n'));
+  process.exit(1);
+}

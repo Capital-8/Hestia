@@ -137,6 +137,8 @@ function scaleBarParts(out: ViewportParts, x0: number, yBase: number): void {
   }
 }
 
+const FOLGA_LEGENDA_MM = 2;
+
 /**
  * Moldura, legenda de cada vista e carimbo, em mm de papel. Fica por cima das vistas (o carimbo tem fundo branco e
  * cobre o que estiver sob ele).
@@ -160,10 +162,12 @@ export function furnitureParts(p: Project, s: Sheet, lang: Lang = 'pt'): Viewpor
     // A legenda nunca fica abaixo da margem da folha (vista encostada no pé da moldura).
     const yMinLegenda = box.y0 + label.nameSizeMm + 0.5;
     const yBase = Math.max(v.at.y - 3.5, yMinLegenda);
-    let xName = v.at.x;
+    // Vista encostada na moldura: a legenda recua para dentro, sem ser cortada pelo traço.
+    const xBase = Math.max(v.at.x, box.x0 + FOLGA_LEGENDA_MM);
+    let xName = xBase;
     if (label.showNumber && label.number) {
-      out.texts.push({ at: { x: v.at.x, y: yBase }, text: label.number, sizeMm: label.numberSizeMm, rotation: 0, center: false, color: paperInk });
-      xName = v.at.x + label.number.length * label.numberSizeMm * CHAR_W + NUMBER_GAP_MM;
+      out.texts.push({ at: { x: xBase, y: yBase }, text: label.number, sizeMm: label.numberSizeMm, rotation: 0, center: false, color: paperInk });
+      xName = xBase + label.number.length * label.numberSizeMm * CHAR_W + NUMBER_GAP_MM;
     }
     out.texts.push({ at: { x: xName, y: yBase }, text: name, sizeMm: label.nameSizeMm, rotation: 0, center: false, color: paperInk });
     const yRule = yBase - RULE_DROP_MM;

@@ -2,6 +2,7 @@ import { ligacoesDoComponenteNoMundo, type ResolucaoFamilia } from '@hestia/engi
 import type { Component } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import type { StrokeOp } from './types.ts';
+import { faixasDosParalelos, moverLinha, PASSO_PARALELOS_MM } from './planEletrodutoParalelos.ts';
 
 /*
  * Eletroduto da planta elétrica: uma linha só, de cor própria, que vai de ligação a ligação de cada peça. Como as peças
@@ -199,10 +200,25 @@ export function semSobras(linhas: readonly StrokeOp[], bordas: readonly BordaDeS
   return linhas.filter((_, i) => !soltos.has(i));
 }
 
-/** Apara, na própria lista, os traços de eletroduto na borda dos símbolos e os leva até o quadro. */
-export function apararEletrodutos(strokes: StrokeOp[], bordas: readonly BordaDeSimbolo[], quadros: readonly CaixaDoQuadro[] = []): void {
+/** Separa no papel os eletrodutos paralelos; devolve as chamadas com a âncora ainda sobre a sua linha. */
+export function separarParalelos(strokes: StrokeOp[], chamadas: readonly StrokeOp[] = []): StrokeOp[] {
+  const dutos = strokes.filter((s) => s.role === PAPEL_ELETRODUTO);
+  const escala = dutos.find((s) => s.papel)?.papel?.escala;
+  if (escala === undefined) return [...chamadas];
+  const mover = faixasDosParalelos(dutos.map((s) => s.pts), (PASSO_PARALELOS_MM * escala) / 1000);
+  for (const s of dutos) s.pts = moverLinha(s.pts, mover);
+  // A chamada vem do leiaute guardado em cache: a âncora movida vai numa cópia.
+  return chamadas.map((c) => (c.role === 'chamada' ? { ...c, pts: [mover(c.pts[0]!), ...c.pts.slice(1)] } : c));
+}
+
+/**
+ * Apara, na própria lista, os traços de eletroduto na borda dos símbolos e os leva até o quadro. Devolve as chamadas
+ * ajustadas aos eletrodutos.
+ */
+export function apararEletrodutos(strokes: StrokeOp[], bordas: readonly BordaDeSimbolo[], quadros: readonly CaixaDoQuadro[] = [], chamadas: readonly StrokeOp[] = []): StrokeOp[] {
   alinharQuaseRetos(strokes, quadros);
-  if (bordas.length === 0 && quadros.length === 0) return;
+  const ajustadas = separarParalelos(strokes, chamadas);
+  if (bordas.length === 0 && quadros.length === 0) return ajustadas;
   const out: StrokeOp[] = [];
   const dutos: StrokeOp[] = [];
   // O eletroduto também para na borda do quadro, sem riscar o símbolo cheio dele.
@@ -220,4 +236,5 @@ export function apararEletrodutos(strokes: StrokeOp[], bordas: readonly BordaDeS
   }
   strokes.length = 0;
   for (const s of [...out, ...semSobras(dutos, todas)]) strokes.push(s);
+  return ajustadas;
 }
