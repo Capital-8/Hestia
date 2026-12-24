@@ -158,7 +158,8 @@ describe('item 3: geral calculado pela carga do próprio quadro', () => {
     (p.elements.qd as Component).modulos = [];
     const a = montarDiagramaUnifilar(p, 'qd').alimentacao;
     // 10 kVA em 127 V = 78,74 A na fase mais carregada; 21,6 kVA em 220 V (duas fases) = 98,18 A na outra; vale 98,18 A.
-    expect(a.disjuntorGeralA).toBe(63);
+    // A tabela do projeto para em 63 A: a lista segue até o primeiro valor que atende a carga.
+    expect(a.disjuntorGeralA).toBe(100);
     expect(a.disjuntorGeralSugerido).toBe(true);
   });
 

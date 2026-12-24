@@ -37,6 +37,21 @@ export function ajustarBitolas(store: ProjectStore): ResultadoBitolas {
   return { porDn, aindaAcima };
 }
 
+/** Peças de eletroduto por onde não passa fio nenhum: desenhadas, leriam como trecho sem indicação. */
+export function eletrodutosVazios(p: Project): Id[] {
+  const { trechos } = fiacaoDoProjeto(p);
+  return Object.values(p.elements)
+    .filter((e) => isComponent(e) && /^fam_eletr(ica|oduto)_(tubo|curva|luva|rigido)/.test(e.familyId) && !trechos[e.id]?.condutores.length)
+    .map((e) => e.id);
+}
+
+/** Apaga o traçado que sobrou sem fio e devolve quantas peças saíram. */
+export function removerEletrodutosVazios(store: ProjectStore): number {
+  const ids = eletrodutosVazios(store.project);
+  if (ids.length > 0) store.exec({ type: 'deleteElements', ids });
+  return ids.length;
+}
+
 /** Deslocamentos (m) ao longo da parede tentados para o ponto cujo traçado foi recusado. */
 const DESLOCAMENTOS_M = [0.4, -0.4, 0.8] as const;
 
@@ -123,6 +138,8 @@ export function conferirVitrine(p: Project): string[] {
       if (a.levelId === b.levelId && Math.hypot(a.x - b.x, a.y - b.y) < MIN_ENTRE_SIMBOLOS_M) out.push(`símbolos sobrepostos: ${a.familyId} ${a.id} e ${b.familyId} ${b.id}`);
     }
   }
+  const vazios = eletrodutosVazios(p);
+  if (vazios.length > 0) out.push(`${vazios.length} peças de eletroduto sem fio`);
   // Um comando só pode ter luminárias de um circuito.
   const circuitoDe = new Map(Object.values(p.circuitosEletricos ?? {}).flatMap((c) => c.pontos.map((x): [Id, Id] => [x.componenteId, c.id])));
   for (const k of Object.values(p.comandosEletricos ?? {})) {

@@ -161,6 +161,8 @@ function conteudoQuadroDeCargas(p: Project, view: Extract<SheetViewSource, { kin
     linhas.push({ celulas: [{ texto: rotulo }, { texto: valor }, { texto: '' }, { texto: '' }, { texto: '' }, { texto: '' }, { texto: '' }, { texto: '' }, { texto: '' }] });
   };
   linhaResumo('Geral', geral === null ? '—' : `${numero(p, geral, 0)} A`);
+  const { caboInsuficienteA } = diagrama.alimentacao;
+  if (caboInsuficienteA !== undefined) linhaResumo(t(lang, 'rn_quadro_cabo_insuficiente'), `${numero(p, caboInsuficienteA, 0)} A`);
   linhaResumo('Demanda', `${numero(p, quadro.totalVA, 0)} VA`);
   linhaResumo('Fases', fasesTexto);
   linhaResumo('Balanceamento', fases.length > 0 ? `R ${contagemFase.R} · S ${contagemFase.S} · T ${contagemFase.T}` : '—');

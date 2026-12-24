@@ -8,7 +8,7 @@ import {
 } from '../../model/src/index.ts';
 import * as E from '../../engine/src/index.ts';
 import { gravarLigacoes } from './ligarQuadro.ts';
-import { agruparCircuitos, ajustarBitolas, conferirVitrine, religarSoltos } from './vitrineEletricaAjustes.ts';
+import { agruparCircuitos, ajustarBitolas, conferirVitrine, religarSoltos, removerEletrodutosVazios } from './vitrineEletricaAjustes.ts';
 
 const [entrada, saida] = process.argv.slice(2).filter((a) => a !== '--' && !a.endsWith('.mts'));
 if (!entrada || !saida) {
@@ -227,6 +227,7 @@ for (const levelId of niveis) {
   for (const plan of planta?.novas ?? []) exec({ type: 'addPlanView', plan });
 }
 const reposicionados = religarSoltos(store, niveis[0]!, grupos);
+const pecasVaziasRemovidas = removerEletrodutosVazios(store);
 const bitolas = ajustarBitolas(store);
 
 const fiacao = E.fiacaoDoProjeto(P());
@@ -240,6 +241,7 @@ console.log(JSON.stringify({
   interruptoresSemLigacao: E.interruptoresSemLigacao(P()).map((a) => a.elementId),
   semCaminho: fiacao.semCaminho.length,
   reposicionados,
+  pecasVaziasRemovidas,
   bitolas,
   avisos,
 }, null, 1));
