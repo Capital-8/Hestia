@@ -305,7 +305,11 @@ describe('itens 4, 5, 6 e 8: folhas automáticas dos modelos reais', () => {
     const plan = folhas[0]!;
     expect(plan.viewports.map((v) => v.view.kind)).toEqual(['plan', 'mepLegend', 'mepTable']);
     const plano = plan.viewports[0]!;
-    for (const v of plan.viewports.slice(1)) expect(v.at.x).toBeGreaterThan(plano.at.x + plano.size.w);
+    for (const v of plan.viewports.slice(1)) {
+      const sobrepoe = v.at.x < plano.at.x + plano.size.w && plano.at.x < v.at.x + v.size.w && v.at.y < plano.at.y + plano.size.h && plano.at.y < v.at.y + v.size.h;
+      expect(sobrepoe).toBe(false);
+      expect(v.at.x >= plano.at.x + plano.size.w || v.at.y >= plano.at.y + plano.size.h || v.at.y + v.size.h <= plano.at.y).toBe(true);
+    }
     expect(plan.viewports[1]!.view.kind === 'mepLegend' && plan.viewports[1]!.view.part).toBe('hydraulic');
     const a102 = folhas[1]!;
     expect(a102.viewports.map((v) => v.view.kind)).toEqual(['tabelaDimensionamentoHidraulico', '3d']);
@@ -336,8 +340,8 @@ describe('itens 4, 5, 6 e 8: folhas automáticas dos modelos reais', () => {
     const planos = projectSheets(novo).flatMap((s) => s.viewports).filter((v) => v.view.kind === 'plan');
     expect(planos.length).toBeGreaterThanOrEqual(1);
     const el = planos.find((v) => v.view.kind === 'plan' && v.view.planId === 'pv_e')!;
-    expect(el.size.w).toBeCloseTo(4 * 10 + 20, 5);
-    expect(el.size.h).toBeCloseTo(3 * 10 + 20, 5);
+    expect(el.size.w).toBeCloseTo(4 * 20 + 20, 5);
+    expect(el.size.h).toBeCloseTo(3 * 20 + 20, 5);
     expect(el.showSectionMarks).toBe(false);
     expect(el.frame).toBe(false);
     expect(projectSheets(novo).flatMap((s) => s.viewports).some((v) => v.view.kind === '3d')).toBe(false);

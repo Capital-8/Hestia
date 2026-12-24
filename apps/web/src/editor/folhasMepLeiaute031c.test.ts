@@ -126,9 +126,11 @@ function conferirFolha(p: Project, sheet: Sheet): void {
       expect(cruza(caixas[i]!, caixas[j]!), `${caixas[i]!.rotulo} x ${caixas[j]!.rotulo} em ${sheet.number}`).toBe(false);
     }
   }
-  if (caixas.length > 0 && !sheet.viewports.every((v) => v.view.kind === 'detalhePreventivo')) {
-    expect(Math.min(...caixas.map((c) => c.x0))).toBeCloseTo(inner.x0, 6);
-    expect(Math.max(...caixas.map((c) => c.y1))).toBeCloseTo(inner.y1, 6);
+  if (caixas.length > 0) {
+    const xs = caixas.flatMap((c) => [c.x0, c.x1]);
+    const ys = caixas.flatMap((c) => [c.y0, c.y1]);
+    expect((Math.min(...xs) + Math.max(...xs)) / 2, `${sheet.number}: margens horizontais iguais`).toBeCloseTo((inner.x0 + inner.x1) / 2, 5);
+    expect((Math.min(...ys) + Math.max(...ys)) / 2, `${sheet.number}: margens verticais iguais`).toBeCloseTo((inner.y0 + inner.y1) / 2, 5);
   }
   expect(buildSheetDrawList(p, sheet.id, 'pt')).not.toBeNull();
 }
@@ -158,7 +160,7 @@ describe('item 6: prova do leiaute nos modelos reais, sem as folhas gravadas', (
     const base = migrateProject(JSON.parse(readFileSync(modeloElet, 'utf8'))) as Project;
     const p = regerarFolhasDeInstalacoes({ ...base, sheets: [] }, { prefixo: 'A-1', lang: 'pt' });
     const folhas = projectSheets(p);
-    expect(folhas.length).toBeGreaterThanOrEqual(10);
+    expect(folhas).toHaveLength(9);
     for (const s of folhas) conferirFolha(p, s);
     const detalhes = folhas.filter((s) => s.viewports.length > 0 && s.viewports.every((v) => v.view.kind === 'detalhePreventivo'));
     expect(detalhes.length).toBeLessThanOrEqual(2);
@@ -179,8 +181,9 @@ describe('item 6: prova do leiaute nos modelos reais, sem as folhas gravadas', (
     expect(vpU.size.h).toBeGreaterThan(110);
     expect(a106.viewports.some((v) => v.view.kind === 'loadSchedule' && v.view.quadroId === 'cm_b5f0c6115')).toBe(true);
     const d106 = buildSheetDrawList(p, a106.id, 'pt')!;
+    const idxUnif = a106.viewports.findIndex((v) => v.view.kind === 'unifilar');
     const ts = d106.groups.flatMap((g) => g.texts.map((x) => x.text));
-    expect(ts.filter((x) => /^DR\s/.test(x)).length).toBe(3);
+    expect(d106.groups[idxUnif]!.texts.map((x) => x.text).filter((x) => /^DR\s/.test(x)).length).toBe(3);
     expect(ts.every((x) => x !== '…')).toBe(true);
   }, 120_000);
 });

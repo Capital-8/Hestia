@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- planta completa: componentes, tubos e etiquetas MEP no mesmo módulo. */
 import type { MultiPolygon, Ring } from '@hestia/geom';
 import { caixaDoComponente, componenteAtravessaCota, nosSemPeca, pecaNaPlanta, pegadaDoComponente, resolverComponente, type DetalhePlanta, type PecaResolvida } from '@hestia/engine';
 import { algumaEtiquetaLigada, ehEletrodutoEletrico, levelElevation, type Component, type Lang, type Project } from '@hestia/model';
@@ -368,6 +369,7 @@ export function componentsPlanOps(
   aramado = false,
   tubo: OpcoesTubo = {},
   obstaculosExternos: readonly CaixaRotulo[] = [],
+  segmentosExternos: readonly Pick<StrokeOp, 'pts' | 'closed'>[] = [],
 ): { fills: FillOp[]; strokes: StrokeOp[]; labels: LabelOp[] } {
   const fills: FillOp[] = [];
   const aereos: FillOp[] = [];
@@ -468,7 +470,10 @@ export function componentsPlanOps(
       }
     }
     const lista = ajustarEtiquetasAoAmbiente(p, levelId, mesclarEtiquetasMep(etq));
-    const posicionadas = posicionarEtiquetasMep(lista, undefined, { obstaculos });
+    const posicionadas = posicionarEtiquetasMep(lista, undefined, {
+      obstaculos,
+      segmentos: segmentosExternos.length === 0 && strokes.length === 0 ? undefined : [...segmentosExternos, ...strokes],
+    });
     labels.push(...posicionadas.labels);
     // Linha de chamada das etiquetas que precisaram sair do lugar para não cobrir outra.
     for (const linha of posicionadas.leaders) {

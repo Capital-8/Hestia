@@ -205,7 +205,7 @@ export { familyDetailContentMm, type FamilyDetailSource } from './sheet/familyDe
 export { desenhoDoDetalhe, detalhePreventivoContentMm, detalhePreventivoPartsOf, escalaDoDetalhePreventivo, type DetalhePreventivoSource } from './sheet/preventivo/detalhes.ts';
 export { planoEmergenciaPartsOf, planoEmergenciaContentMm, LEGENDA_LARGURA as PLANO_EMERGENCIA_LEGENDA_MM } from './sheet/preventivo/planoEmergencia.ts';
 export { tp as textoPreventivo, nomeDoDetalhePreventivo, rotuloDoParametroPreventivo, type ChaveTextoPreventivo } from './sheet/preventivo/textos.ts';
-export { legendaSoDePlacas, mepSheetPartsOf, mepSheetSizeMm, type TabelaMep, type TamanhoTabelaMep } from './sheet/mepTables.ts';
+export { legendaSoDePlacas, mepSheetPartsOf, mepSheetSizeMm, mepSheetTemLinhas, type TabelaMep, type TamanhoTabelaMep } from './sheet/mepTables.ts';
 export { scheduleTableContent, scheduleTablePartsOf, scheduleTableSizeMm } from './sheet/scheduleTables.ts';
 export { paginarTabelaLinhas, TABELA_BLOCO_ESPACO_MM, type BlocoTabelaPaginado, type OpcoesPaginacaoTabela, type PaginaTabelaPaginada, type PaginacaoTabela } from './sheet/tabelaPaginacao.ts';
 export { armaduraDetailContentMm, armaduraDetailPartsOf, nomeDaParteDetalheArmadura, nomeDoElementoDetalheArmadura } from './sheet/armaduraDetail.ts';

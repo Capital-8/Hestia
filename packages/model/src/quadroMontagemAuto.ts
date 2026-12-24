@@ -6,7 +6,7 @@ import { capacidadesEfetivasDosTrilhos, dimensoesModuloQuadro, disporModulosQuad
 import { calcularEquilibrioFases, configuracaoDeMontagem, dimensoesMontagemDoQuadro, polosOcupados, polosPelaTensao } from './quadroMontagem.ts';
 import { correnteGeralDoQuadro } from './correnteQuadro.ts';
 import { compararNomeEmOrdemNumerica } from './ordemNatural.ts';
-import { CORRENTES_CAIXA_MOLDADA, capacidadeInterrupcaoPadraoKa } from './moduloDinPotenciaDados.ts';
+import { CORRENTES_CAIXA_MOLDADA, CORRENTES_DISJUNTOR_DIN, capacidadeInterrupcaoPadraoKa } from './moduloDinPotenciaDados.ts';
 import { posicaoLivreParaPotencia } from './moduloDinPotenciaMontagem.ts';
 import { tabelasDoProjeto } from './tabelasDimensionamentoPadrao.ts';
 import { capacidadeDaSecaoA } from './quadroLigacoes.ts';
@@ -53,13 +53,7 @@ function correnteDoCircuito(p: Project, cir: CircuitoEletrico, tabela: readonly 
 }
 
 
-const CHAVES_SECAO_ALIMENTACAO = [
-  'secaoAlimentador', 'secaoAlimentadorMm2', 'secaoAlimentacao', 'secaoAlimentacaoMm2', 'bitolaAlimentador', 'bitolaAlimentadorMm2',
-  'bitolaAlimentacao', 'bitolaAlimentacaoMm2', 'alimentadorSecao', 'alimentadorBitola', 'alimentacaoSecao', 'alimentacaoBitola',
-  'secaoMm2', 'bitolaMm2',
-] as const;
-
-/** Seção do condutor de alimentação do quadro (mm²): ligações/fios de entrada ou valores declarados; null sem dado. */
+/** Seção do condutor de alimentação do quadro (mm²): ligações/fios de entrada do próprio componente; null sem dado. */
 export function secaoAlimentacaoDoQuadro(_p: Project, componente: Component): number | null {
   let maior = 0;
   const considerar = (valor: unknown): void => {
@@ -73,17 +67,7 @@ export function secaoAlimentacaoDoQuadro(_p: Project, componente: Component): nu
     if (!/entrada_geral|alimentador|alimentacao/i.test(`${f.de} ${f.para}`)) continue;
     considerar(f.secaoMm2);
   }
-  if (maior > 0) return maior;
-  const valores = componente.values ?? {};
-  for (const chave of CHAVES_SECAO_ALIMENTACAO) {
-    const v = valores[chave];
-    if (typeof v === 'number' && Number.isFinite(v) && v > 0) return v;
-    if (typeof v === 'string' && v.trim() !== '') {
-      const n = Number(v.trim().replace(',', '.').replace(/[^0-9.+-]/g, ''));
-      if (Number.isFinite(n) && n > 0) return n;
-    }
-  }
-  return null;
+  return maior > 0 ? maior : null;
 }
 
 /** Capacidade (A) do condutor de alimentação pelas tabelas do projeto (ou tabela típica quando a seção não consta). */
@@ -197,15 +181,19 @@ export function gerarAutoMontagem(p: Project, quadroId: Id, opcoes: { usarCaixaM
     if (circuitoEhTomadaOuMolhado(cir)) circuitosElegiveisDr.push(cir);
   }
 
-  // DR agrupando tomadas/áreas molhadas em grupos de até 4 circuitos (2P até 2 circuitos, 4P acima).
+  // DR agrupando tomadas/áreas molhadas em grupos de até 4 circuitos (2P até 2 circuitos, 4P acima). A corrente
+  // nominal nunca fica abaixo do que os circuitos dele somam nem do disjuntor que o protege.
   const drs: ModuloQuadro[] = [];
+  const correntesDr = [...new Set([...tabela, ...CORRENTES_DISJUNTOR_DIN])].filter((x) => Number.isFinite(x) && x > 0).sort((a, b) => a - b);
   for (let i = 0; i < circuitosElegiveisDr.length; i += 4) {
     const grupo = circuitosElegiveisDr.slice(i, i + 4);
     const polosDr = grupo.length <= 2 ? 2 : 4;
-    const maxCorrente = Math.max(...grupo.map((c) => correnteDoCircuito(p, c, tabela)));
+    const somaCorrentes = grupo.reduce((soma, c) => soma + correnteDoCircuito(p, c, tabela), 0);
+    const maxCorrente = Math.max(somaCorrentes, ...grupo.map((c) => correnteDoCircuito(p, c, tabela)));
+    const correnteDr = correntesDr.find((x) => x >= maxCorrente - 1e-9) ?? maxCorrente;
     drs.push({
       id: novoId(), tipo: polosDr === 2 ? 'DR2P' : 'DR4P', polos: polosDr,
-      corrente: [...tabela].filter((x) => x > 0).sort((a, b) => a - b).find((x) => x >= maxCorrente - 1e-9) ?? maxCorrente,
+      corrente: correnteDr,
       curva: 'C', ligado: true, circuitoId: grupo[0]!.id, circuitosIds: grupo.map((c) => c.id),
       rotulo: grupo.map((c) => c.nome).join(' / '),
     });

@@ -15,11 +15,6 @@ const CHAVES_GERAL = ['disjuntorGeral', 'disjuntor_geral', 'geral'] as const;
 const CHAVES_TENSAO = ['tensao', 'tensaoV', 'tensao_v'] as const;
 const CHAVES_DR = ['dr', 'DR', 'dispositivoDiferencial'] as const;
 const CHAVES_DPS = ['dps', 'DPS', 'protetorSurto'] as const;
-const CHAVES_SECAO_ALIMENTACAO = [
-  'secaoAlimentador', 'secaoAlimentadorMm2', 'secaoAlimentacao', 'secaoAlimentacaoMm2', 'bitolaAlimentador', 'bitolaAlimentadorMm2',
-  'bitolaAlimentacao', 'bitolaAlimentacaoMm2', 'alimentadorSecao', 'alimentadorBitola', 'alimentacaoSecao', 'alimentacaoBitola',
-  'secaoMm2', 'bitolaMm2',
-] as const;
 const CHAVES_DR_CORRENTE = ['drCorrente', 'drCorrenteA', 'dr_corrente', 'correnteDr', 'correnteDR'] as const;
 const CHAVES_DR_SENSIBILIDADE = ['drSensibilidade', 'drSensibilidadeMa', 'drSensibilidade_mA', 'sensibilidadeDr', 'sensibilidadeMa', 'sensibilidade'] as const;
 const CHAVES_DPS_CORRENTE = ['dpsCorrente', 'dpsCorrenteA', 'dps_corrente', 'correnteDps', 'correnteDPS'] as const;
@@ -129,7 +124,7 @@ function numeroDoModulo(m: ModuloQuadro | undefined, chaves: readonly string[]):
   return null;
 }
 
-function secaoDaFiacaoDoQuadro(valores: Record<string, number | string | boolean>, quadroId: Id | null, p: Project): number | null {
+function secaoDaFiacaoDoQuadro(quadroId: Id | null, p: Project): number | null {
   if (quadroId === null) return null;
   const e = p.elements[quadroId];
   if (!isComponent(e)) return null;
@@ -145,8 +140,7 @@ function secaoDaFiacaoDoQuadro(valores: Record<string, number | string | boolean
     if (!/entrada_geral|alimentador|alimentacao/i.test(`${f.de} ${f.para}`)) continue;
     considerar(f.secaoMm2);
   }
-  if (maior > 0) return maior;
-  return numeroPositivoDeclarado(valores, CHAVES_SECAO_ALIMENTACAO);
+  return maior > 0 ? maior : null;
 }
 
 function declarado(valores: Record<string, number | string | boolean>, chaves: readonly string[]): boolean {
@@ -284,8 +278,7 @@ export function montarDiagramaUnifilar(p: Project, quadroId: Id | null): Diagram
     geralA ?? 0,
     ...modulos.map((m) => (typeof m.corrente === 'number' && Number.isFinite(m.corrente) && m.corrente > 0 ? m.corrente : 0)),
   );
-  const secaoDeclarada = numeroPositivoDeclarado(valores, CHAVES_SECAO_ALIMENTACAO);
-  const secaoMm2 = secaoDeclarada ?? secaoDaFiacaoDoQuadro(valores, quadroId, p) ?? (temDadosAlimentacao ? secaoSugeridaPorCorrenteA(correnteGeral) : null);
+  const secaoMm2 = secaoDaFiacaoDoQuadro(quadroId, p) ?? (temDadosAlimentacao ? secaoSugeridaPorCorrenteA(correnteGeral) : null);
   return {
     quadroId,
     nome: quadro.nome,

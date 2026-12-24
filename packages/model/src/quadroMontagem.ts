@@ -647,11 +647,10 @@ const ORDEM_TIPO: Readonly<Record<string, number>> = {
 export function materiaisDoQuadro(modulos: readonly ModuloQuadro[]): MaterialModuloQuadro[] {
   const mapa = new Map<string, MaterialModuloQuadro>();
   for (const m of modulos) {
-    const cap = typeof m.capacidadeInterrupcaoKa === 'number' && Number.isFinite(m.capacidadeInterrupcaoKa) && m.capacidadeInterrupcaoKa > 0 ? m.capacidadeInterrupcaoKa : undefined;
-    const chave = `${m.tipo}|${m.corrente}|${cap ?? ''}`;
+    const chave = `${m.tipo}|${m.corrente}`;
     const linha = mapa.get(chave);
     if (linha) linha.quantidade += 1;
-    else mapa.set(chave, { tipo: m.tipo, corrente: m.corrente, quantidade: 1, ...(cap === undefined ? {} : { capacidadeInterrupcaoKa: cap }) });
+    else mapa.set(chave, { tipo: m.tipo, corrente: m.corrente, quantidade: 1 });
   }
   return [...mapa.values()].sort((a, b) => (ORDEM_TIPO[a.tipo] ?? 99) - (ORDEM_TIPO[b.tipo] ?? 99) || a.corrente - b.corrente);
 }

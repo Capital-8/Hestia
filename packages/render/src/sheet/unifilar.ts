@@ -262,7 +262,7 @@ export function unifilarPartsOf(p: Project, vp: SheetViewport, lang: Lang = 'pt'
     const xEsq = xDps - larguraRotuloDps - 1.5;
     const xRotuloDps = xEsq >= x0 + 0.5 ? xEsq + larguraRotuloDps / 2 : Math.min(x1 - larguraRotuloDps / 2 - 0.5, xDps + larguraRotuloDps / 2 + 1.5);
     texto(out, xRotuloDps, yRotuloDps, rotulo, tamDps, GREY, true);
-    texto(out, xDps + em * 1.15, yTerra + tamDps * 0.15, t(lang, 'rn_unif_ground'), Math.max(TEXTO_MIN_MM, em * 0.62), LIGHT);
+    texto(out, xDps + em * 1.15, yTerra + tamDps * 0.15, t(lang, 'rn_unif_ground'), Math.max(TEXTO_MIN_MM, em * 0.62), LIGHT, true);
   }
 
   // Barramento horizontal de referência: recomeça na saída do geral e vai até o último ramal.
