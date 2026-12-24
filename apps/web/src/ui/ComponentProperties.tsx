@@ -310,7 +310,7 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
   return (
     <>
       <Group title={t('mov_grp_componente')}>
-        <Row label={t('mov_familia')} readOnly><span className="val">{nomeDaFamilia}</span></Row>
+        <Row label={t('mov_familia')} readOnly><span className="val" title={nomeDaFamilia} style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{nomeDaFamilia}</span></Row>
         {familia && CATEGORIAS_DE_MOVEIS.includes(familia.categoria) && (
           <div className="prow">
             <span />

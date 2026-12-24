@@ -44,6 +44,8 @@ export interface QuadroDeCargas {
   /** Id do quadro; `null` é o quadro virtual "Sem quadro". */
   quadroId: Id | null;
   nome: string;
+  /** Geral ou de distribuição, quando informado. */
+  uso?: 'geral' | 'distribuicao';
   /** Posições de disjuntor do quadro (parâmetro `posicoes`), ou `null` se não houver. */
   posicoes: number | null;
   linhas: LinhaQuadroDeCargas[];
@@ -131,6 +133,7 @@ export function montarQuadroDeCargas(p: Project, quadroId: Id | null): QuadroDeC
   return {
     quadroId,
     nome: alvo?.nome ?? NOME_SEM_QUADRO,
+    ...(quadroId !== null && p.quadrosEletricos?.[quadroId]?.uso ? { uso: p.quadrosEletricos[quadroId]!.uso! } : {}),
     posicoes: posicoes ?? null,
     linhas,
     totalVA: linhas.reduce((s, l) => s + l.potenciaVA, 0),

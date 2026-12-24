@@ -6,6 +6,7 @@ import { corDoFio } from './cores.ts';
 import { Barras, Chegada, ModuloDesenho, Rotulos, Saidas, Trilhos } from './EsquemaPecas.tsx';
 import { CamadaBornes, CamadaFios, CamadaPentes } from './EsquemaFios.tsx';
 import { LARGURA_POSICAO, type Esquema } from './esquemaTipos.ts';
+import { chaveDaChegada } from './UsoDoQuadro.tsx';
 
 /*
  * Vista grande da montagem: desenho com zoom (roda), arrasto do fundo e "enquadrar"; peças arrastáveis para outra
@@ -232,7 +233,7 @@ export function EsquemaVista({
           <rect className="qmj-fundo" x="0" y="0" width={esquema.largura} height={esquema.altura} rx="14" />
           <Trilhos esquema={esquema} />
           <Barras barras={esquema.barras} />
-          <Chegada esquema={esquema} chegada={chegadaDoQuadro(projeto, componente)} />
+          <Chegada esquema={esquema} chegada={chegadaDoQuadro(projeto, componente)} titulo={chaveDaChegada(projeto, componente.id)} />
           <Saidas esquema={esquema} projeto={projeto} numeros={numeros} />
           {esquema.modulos.map((item) => {
             const m = modulos.get(item.id);

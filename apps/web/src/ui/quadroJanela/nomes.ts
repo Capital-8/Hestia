@@ -1,6 +1,7 @@
 import type { Component, Project } from '@hestia/model';
 import type { Dict, useT } from '../../editor/i18n.ts';
 import type { Esquema } from './esquemaTipos.ts';
+import { chaveDaChegada } from './UsoDoQuadro.tsx';
 
 /* Nomes curtos dos bornes, como o eletricista fala: "Chuveiro · L1", "Barra Neutro · 4", "Chegada do medidor · N". */
 
@@ -20,7 +21,7 @@ export function nomearTerminais(e: Esquema, p: Project, c: Component, t: Traduzi
     let nome = b.nome;
     // Textos curtos desenhados junto do borne.
     const rotuloDesenhado = b.categoria === 'terra_carcaca' ? `⏚ ${t('qmj_borne_caixa')}` : b.semUso ? t('qmj_borne_sem_uso') : b.rotulo;
-    if (b.categoria === 'entrada_geral') nome = t('qmj_borne_nome', { dono: t('qmj_chegada_titulo'), borne: b.rotulo });
+    if (b.categoria === 'entrada_geral') nome = t('qmj_borne_nome', { dono: t(chaveDaChegada(p, c.id)), borne: b.rotulo });
     else if (b.categoria === 'terra_carcaca') nome = t('qmj_carcaca');
     else if (b.categoria === 'barramento' || b.categoria === 'barramento_entrada') {
       const barra = e.barras.find((x) => x.id === b.barramentoId);

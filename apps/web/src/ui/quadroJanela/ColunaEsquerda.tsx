@@ -4,6 +4,7 @@ import { useT, type Dict } from '../../editor/i18n.ts';
 import { Vazio } from '../kit/index.ts';
 import { TIPO_ARRASTO_CIRCUITO, TIPO_ARRASTO_PECA } from './EsquemaVista.tsx';
 import { decimais } from './numero.ts';
+import { chaveDaChegada } from './UsoDoQuadro.tsx';
 
 /* Coluna esquerda da janela: o passo a passo (guia, sem bloquear), os circuitos do projeto e as peças. */
 
@@ -57,7 +58,7 @@ export function ColunaEsquerda({ projeto, componente, etapa, situacao, dimension
           <li key={e}>
             <button type="button" className={`qmj-passo${etapa === e ? ' on' : ''}${situacao[e].feita ? ' feita' : ''}`} data-etapa={e} aria-current={etapa === e ? 'step' : undefined} onClick={() => onEtapa(e)}>
               <span className="qmj-passo-n">{situacao[e].feita ? '✓' : i + 1}</span>
-              <span className="qmj-passo-nome">{t(`qmj_etapa_${e}` as keyof Dict)}</span>
+              <span className="qmj-passo-nome">{t(e === 'chegada' ? chaveDaChegada(projeto, componente.id) : (`qmj_etapa_${e}` as keyof Dict))}</span>
               {situacao[e].contador && <span className="qmj-passo-conta">{situacao[e].contador}</span>}
             </button>
           </li>

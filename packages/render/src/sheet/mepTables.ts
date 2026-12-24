@@ -35,6 +35,7 @@ import { simboloAtivoParaLegenda } from '@hestia/engine';
 import { desenharSimboloNaCaixa } from './simboloNaLegenda.ts';
 import { larguraTexto } from './preventivo/desenho.ts';
 import { fmtNumLang as fmtNum, nomeSimboloEletrico, t, type Lang } from '../i18n.ts';
+import { usoLegivel } from './usoDoQuadro.ts';
 import { emptyParts, type SheetPoint, type SheetText, type ViewportParts } from './types.ts';
 
 /*
@@ -135,7 +136,7 @@ function conteudoQuadroDeCargas(p: Project, view: Extract<SheetViewSource, { kin
     ],
   });
   return {
-    titulo: `${tituloDe(view, lang)} — ${quadro.nome}`,
+    titulo: `${tituloDe(view, lang)} — ${quadro.nome}${usoLegivel(quadro.uso, lang)}`,
     colunas: [
       t(lang, 'rn_col_circuit'),
       t(lang, 'rn_col_description'),

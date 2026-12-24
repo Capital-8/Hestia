@@ -51,7 +51,7 @@ export function DocumentosQuadro({ tipo, projeto, componente, dimensionamento, o
             <tbody>{material.map((x) => <tr key={x.descricao}><td>{x.descricao}</td><td>{x.quantidade}</td></tr>)}</tbody>
           </table>
           <h3>{t('qmj_obra_titulo')}</h3>
-          <ul className="qmj-obra">{conferenciaDeObra(t).map((x) => <li key={x}>{x}</li>)}</ul>
+          <ul className="qmj-obra">{conferenciaDeObra(componente, t).map((x) => <li key={x}>{x}</li>)}</ul>
         </>
       )}
     </div>

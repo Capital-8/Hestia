@@ -182,7 +182,7 @@ export const Rotulos = memo(function Rotulos({ esquema }: { esquema: Esquema }):
   );
 });
 
-export function Chegada({ esquema, chegada }: { esquema: Esquema; chegada: ChegadaQuadro }): ReactElement {
+export function Chegada({ esquema, chegada, titulo }: { esquema: Esquema; chegada: ChegadaQuadro; titulo: keyof Dict }): ReactElement {
   const { t } = useT();
   const c = esquema.chegada;
   // Chegando pela direita, o nome fica do lado de dentro para não sair do desenho.
@@ -192,7 +192,7 @@ export function Chegada({ esquema, chegada }: { esquema: Esquema; chegada: Chega
   return (
     <g className="qmj-chegada" data-chegada={chegada.lado}>
       <rect className="qmj-caixa-chegada" x={c.x} y={c.y} width={c.w} height={c.h} rx="6" />
-      <text className="qmj-rotulo-faixa" x={nomeX} y={c.y + 20} textAnchor={ancora}>{t('qmj_chegada_titulo')}</text>
+      <text className="qmj-rotulo-faixa" x={nomeX} y={c.y + 20} textAnchor={ancora}>{t(titulo)}</text>
       <text className="qmj-sub" x={nomeX} y={c.y + 36} textAnchor={ancora}>{`${t(`qmj_lado_${chegada.lado}` as keyof Dict)} · ${chegada.fases}F+N+T · ${decimais(chegada.secaoFaseMm2, t)} mm²`}</text>
     </g>
   );

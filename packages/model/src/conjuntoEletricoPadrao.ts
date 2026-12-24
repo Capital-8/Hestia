@@ -372,6 +372,18 @@ const treeDrawings: Array<[string, DesenhoSimbolo]> = [
     preenchimento([pt(-4, 0), pt(4, 0), pt(4, 2.5), pt(-4, 2.5)]),
     ...retangulo(-4, 0, 4, 2.5),
   ], 'fundo-centro'),
+  // Quadro geral: o retângulo dividido pela diagonal, metade cheia, com a mesma marca de embutir.
+  desenho('fam_quadro_distribuicao_eletrico#geral', 'Quadro geral', [
+    preenchimento([pt(-4, 0), pt(4, 0), pt(4, 2.5)]),
+    ...retangulo(-4, 0, 4, 2.5),
+    linha(-4, 0, 4, 2.5),
+    linha(-4, -0.5, 4, -0.5),
+  ], 'fundo-centro'),
+  desenho('fam_quadro_distribuicao_eletrico#geral-sobrepor', 'Quadro geral de sobrepor', [
+    preenchimento([pt(-4, 0), pt(4, 0), pt(4, 2.5)]),
+    ...retangulo(-4, 0, 4, 2.5),
+    linha(-4, 0, 4, 2.5),
+  ], 'fundo-centro'),
   desenho('fam_luminaria_plafon_redondo', 'Plafon redondo', circulo(0, 0, 2.5), 'centro'),
   desenho('fam_luminaria_pendente', 'Pendente', circulo(0, 0, 2.5), 'centro'),
   desenho('fam_luminaria_spot_embutido', 'Spot embutido', [

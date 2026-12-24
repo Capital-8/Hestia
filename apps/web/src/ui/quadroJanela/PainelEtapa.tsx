@@ -26,6 +26,7 @@ import type { Etapa } from './ColunaEsquerda.tsx';
 import type { Esquema } from './esquemaTipos.ts';
 import type { SelecaoQuadro } from './EsquemaVista.tsx';
 import { decimais } from './numero.ts';
+import { chaveDaChegada, UsoDoQuadro } from './UsoDoQuadro.tsx';
 
 /* Controles da etapa escolhida no passo a passo. Nenhuma etapa bloqueia as outras. */
 
@@ -46,8 +47,8 @@ export function PainelEtapa(props: Props): ReactElement {
   const { t } = useT();
   return (
     <section className="qmj-bloco" data-painel-etapa={props.etapa}>
-      <h3>{t(`qmj_etapa_${props.etapa}` as keyof Dict)}</h3>
-      <Dica>{t(`qmj_dica_${props.etapa}` as keyof Dict)}</Dica>
+      <h3>{t(props.etapa === 'chegada' ? chaveDaChegada(props.projeto, props.componente.id) : (`qmj_etapa_${props.etapa}` as keyof Dict))}</h3>
+      <Dica>{t(props.etapa === 'chegada' && chaveDaChegada(props.projeto, props.componente.id) === 'qmj_chegada_outro' ? 'qmj_dica_chegada_outro' : (`qmj_dica_${props.etapa}` as keyof Dict))}</Dica>
       {props.etapa === 'caixa' && <EtapaCaixa {...props} />}
       {props.etapa === 'chegada' && <EtapaChegada {...props} />}
       {props.etapa === 'protecoes' && <EtapaProtecoes {...props} />}
@@ -73,6 +74,7 @@ function EtapaCaixa({ store, projeto, componente, selecao, onSelecionar, onErro 
       <LinhaCampo rotulo={t('qmj_capacidade')}>
         {(id) => <Lista id={id} value={String(q.modulosDIN)} opcoes={opcoesDin.map((n) => ({ valor: String(n), rotulo: t('qmj_n_modulos', { n }) }))} onChange={(v) => gravar('modulosDIN', Number(v))} />}
       </LinhaCampo>
+      <UsoDoQuadro store={store} projeto={projeto} componente={componente} onErro={onErro} />
       <LinhaCampo rotulo={t('qmj_montagem')}>
         {(id) => <Lista id={id} value={q.montagem} opcoes={[{ valor: 'embutir', rotulo: t('qmj_embutir') }, { valor: 'sobrepor', rotulo: t('qmj_sobrepor') }]} onChange={(v) => gravar('montagem', v)} />}
       </LinhaCampo>
@@ -159,7 +161,7 @@ function EtapaCircuitos({ store, projeto, componente, onSelecionar, onErro }: Pr
   });
   return (
     <>
-      <QuadroFluxoSecao projeto={projeto} componente={componente} />
+      <QuadroFluxoSecao projeto={projeto} componente={componente} recolhida />
       <Secao titulo={t('qx_auto_montagem')} recolhivel aberta={false} estadoId="quadro.janela.auto">
         <div className="qmj-acoes">
           <Botao variante="small" onClick={() => executar(() => setPrevia(preverAutoMontagem(store, componente.id)))}>{t('qx_auto_prever')}</Botao>

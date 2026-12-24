@@ -333,7 +333,7 @@ export function simbolosDePlanta(p: Project, c: Component, cor: string, detalhe:
   const lang = p.lang ?? 'pt';
   const chave = JSON.stringify([
     cor, detalhe, corFundo, escala ?? null, lang, idDoConjunto(conjunto),
-    c.x, c.y, c.z, c.rotation, c.mirrored ? 1 : 0, c.typeId ?? null, idDosValores(c.values), nomeDoQuadro(p, c),
+    c.x, c.y, c.z, c.rotation, c.mirrored ? 1 : 0, c.typeId ?? null, idDosValores(c.values), nomeDoQuadro(p, c), p.quadrosEletricos?.[c.id]?.uso ?? null,
   ]);
   const guardado = CACHE_SIMBOLOS_PLANTA.get(c);
   if (guardado && guardado.familias === familias) {
@@ -384,9 +384,9 @@ export function simbolosDePlanta(p: Project, c: Component, cor: string, detalhe:
   }
   const nome = nomeDoQuadro(p, c);
   if (nome !== null && doConjunto !== null && visiveis.length > 0) {
-    // Nome do quadro ao lado do símbolo, do lado do ambiente (a face da parede é y=0 da família).
-    const centro = pontoNoMundo(c, (valorDoEnv(res.env?.L) / 2), -(DISTANCIA_NOME_DO_QUADRO_MM * escalaPapel) / 1000);
-    labels.push(rotuloDeTexto(centro, nome, (ALTURA_NOME_DO_QUADRO_MM * escalaPapel) / 1000, corTexto, rotacaoGraus, escala, undefined, true));
+    // Nome do quadro centrado e além do símbolo, do mesmo lado da parede (o símbolo fica em v negativo). `L` vem em mm.
+    const centro = pontoNoMundo(c, valorDoEnv(res.env?.L) / 2000, -(DISTANCIA_NOME_DO_QUADRO_MM * escalaPapel) / 1000);
+    labels.push({ ...rotuloDeTexto(centro, nome, (ALTURA_NOME_DO_QUADRO_MM * escalaPapel) / 1000, corTexto, rotacaoGraus, escala, undefined, true), center: true });
   }
   const resultado = { fills, strokes, labels, substituiGeometria: visiveis.some((s) => s.substituiGeometria) };
   const porChave = guardado && guardado.familias === familias ? guardado.porChave : new Map<string, SimbolosDePlanta>();

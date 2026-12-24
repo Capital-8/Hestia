@@ -20,6 +20,7 @@ import {
 } from '@hestia/model';
 import type { Dict, useT } from '../../editor/i18n.ts';
 import { decimais } from './numero.ts';
+import { chaveDaChegada } from './UsoDoQuadro.tsx';
 
 /*
  * Documentos do quadro montado: etiquetas da porta em tamanho real, diagrama unifilar, lista de material e a conferência
@@ -39,6 +40,10 @@ const escapar = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&
 const nomeDoQuadro = (p: Project, c: Component): string => listarQuadros(p).find((q) => q.id === c.id)?.nome ?? c.mark;
 const tipoLegivel = (t: Traduzir, tipo: string): string => t(`qx_tipo_${ehTampaCega(tipo) ? 'CEGO' : tipo}` as keyof Dict);
 
+const usoDoTitulo = (p: Project, c: Component, t: Traduzir): string => {
+  const uso = p.quadrosEletricos?.[c.id]?.uso;
+  return uso ? ` · ${t(uso === 'geral' ? 'qmj_uso_geral' : 'qmj_uso_distribuicao')}` : '';
+};
 const nomeDaFase = (f: string): string => `L${'RST'.indexOf(f) + 1}`;
 
 /** Sequências viram intervalos: 1, 2, 3, 4, 5, 7 → "1–5, 7". */
@@ -197,8 +202,14 @@ export function svgDoDiagrama(p: Project, c: Component, t: Traduzir, dimensionam
   };
 
   const meio = largura / 2;
-  let corpo = `<text x="16" y="22" font-size="14" font-weight="700">${escapar(`${t('qmj_diagrama')} ${nomeDoQuadro(p, c)}`)}</text>`;
-  corpo += `<text x="${meio}" y="44" font-size="11" text-anchor="middle">${escapar(`${t('qmj_chegada_titulo')} · ${chegada.fases}F+N+T · ${decimais(chegada.secaoFaseMm2, t)} mm² · ${chegada.tensaoFaseNeutro === 220 ? '220/380 V' : '127/220 V'}`)}</text>`;
+  let corpo = `<text x="16" y="22" font-size="14" font-weight="700">${escapar(`${t('qmj_diagrama')} ${nomeDoQuadro(p, c)}${usoDoTitulo(p, c, t)}`)}</text>`;
+  corpo += `<text x="${meio}" y="44" font-size="11" text-anchor="middle">${escapar(`${t(chaveDaChegada(p, c.id))} · ${chegada.fases}F+N+T · ${decimais(chegada.secaoFaseMm2, t)} mm² · ${chegada.tensaoFaseNeutro === 220 ? '220/380 V' : '127/220 V'}`)}</text>`;
+  // Quadro sem peça nenhuma: nada de traço solto, só o aviso de que está vazio.
+  if (!geral && dps.length === 0 && grupos.length === 0) {
+    corpo += `<text x="${meio}" y="200" font-size="12" fill="#555" text-anchor="middle">${escapar(t('qmj_quadro_vazio'))}</text>`;
+    corpo += `<text x="16" y="${altura - 14}" font-size="10" fill="#555">${escapar(t('qmj_valores_tipicos'))}</text>`;
+    return svg(largura, altura, '', corpo);
+  }
   corpo += linha(meio, 52, meio, 80);
   if (geral) corpo += caixa(meio, 80, [t('qmj_peca_geral'), disjuntor(geral)]) + linha(meio, 120, meio, yBarra);
   else corpo += linha(meio, 80, meio, yBarra);
@@ -308,8 +319,17 @@ export function listaDeMaterial(p: Project, c: Component, t: Traduzir): ItemDeMa
 }
 
 /** Conferência final de obra: lembretes, sem promessa de cálculo. */
-export function conferenciaDeObra(t: Traduzir): string[] {
-  return (['qmj_obra_reapertar', 'qmj_obra_dr', 'qmj_obra_identificar', 'qmj_obra_tensao', 'qmj_obra_tampa'] as const).map((k) => t(k));
+export function conferenciaDeObra(c: Component, t: Traduzir): string[] {
+  // Só o que o quadro tem: sem diferencial não se testa botão, sem circuito não há o que etiquetar.
+  const modulos = c.modulos ?? [];
+  const itens = [
+    modulos.length > 0 && 'qmj_obra_reapertar',
+    modulos.some(ehDr) && 'qmj_obra_dr',
+    modulos.some((m) => m.circuitoId !== undefined) && 'qmj_obra_identificar',
+    'qmj_obra_tensao',
+    'qmj_obra_tampa',
+  ] as const;
+  return itens.flatMap((k) => (k ? [t(k)] : []));
 }
 
 export function csvDoMaterial(p: Project, c: Component, t: Traduzir): string {

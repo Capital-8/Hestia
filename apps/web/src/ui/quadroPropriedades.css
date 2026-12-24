@@ -117,3 +117,5 @@
 /* Painel lateral do quadro: campos e textos com o mesmo recuo dos botões, sem encostar na borda. */
 .qp-quadro .kit-linha, .qp-quadro .kit-dica { padding-inline: 8px; box-sizing: border-box; }
 .qtr-lista { max-height: none; overflow: visible; }
+/* Coluna estreita: os campos de escolha do trilho ocupam a linha toda, sem cortar o texto. */
+.qtr-campos .kit-linha:has(select) { grid-template-columns: minmax(0, 1fr); row-gap: 2px; }

@@ -292,6 +292,9 @@ export function simboloAtivoParaLegenda(
   return simboloDeLegendaDaFamilia(p, familiaId);
 }
 
+const varianteDoQuadro = (uso: string | undefined, sobrepor: boolean): string | undefined =>
+  uso === 'geral' ? (sobrepor ? 'geral-sobrepor' : 'geral') : sobrepor ? 'sobrepor' : undefined;
+
 /** Símbolos do componente já com o conjunto ativo aplicado (planta). `null` = usar `resolverComponente`. */
 export function simbolosDoComponenteNoConjunto(p: Project, c: Component, conjunto: ConjuntoSimbolos, escalaVista?: number): SimboloResolvido[] | null {
   let env: Record<string, Valor> | undefined;
@@ -310,7 +313,7 @@ export function simbolosDoComponenteNoConjunto(p: Project, c: Component, conjunt
   });
   const variante = varianteRegra
     ?? varianteAltura
-    ?? (c.familyId === ID_QUADRO_ELETRICO && pegarEnv().montagem === 'sobrepor' ? 'sobrepor' : undefined)
+    ?? (c.familyId === ID_QUADRO_ELETRICO ? varianteDoQuadro(p.quadrosEletricos?.[c.id]?.uso, pegarEnv().montagem === 'sobrepor') : undefined)
     ?? varianteDeTipo(c.familyId, c.typeId ?? p.componentFamilies?.[c.familyId]?.tipoPadrao);
   const d = desenhoDaFamilia(p, conjunto.id, c.familyId, variante);
   if (!d) return null;

@@ -19,6 +19,7 @@ import { renomearQuadro } from './circuitos/circuitosAcoes.ts';
 import { abrirMontagemDoQuadro } from './quadroJanela/abrir.ts';
 import { dimensionamentoDoQuadro } from './quadroJanela/acoes.ts';
 import './quadroPropriedades.css';
+import { UsoDoQuadro } from './quadroJanela/UsoDoQuadro.tsx';
 
 /*
  * Painel do quadro de distribuição: só o básico (nome, porta e o resumo das pendências). A montagem é feita na janela
@@ -68,6 +69,7 @@ export function ComponentePropriedadesQuadro({ familia, components }: Props): Re
           <LinhaCampo rotulo={t('qmj_nome')}>
             {(id) => <CampoTexto id={id} value={nome} onCommit={(v) => { if (v.trim() !== '' && v.trim() !== nome) executar(() => renomearQuadro(editor.store, unica.id, v.trim())); }} />}
           </LinhaCampo>
+          <UsoDoQuadro store={editor.store} projeto={p} componente={unica} onErro={(m) => { if (m) falhou(m); }} />
           {(unica.modulos ?? []).length === 0 ? (
             <Dica>{t('qmj_quadro_vazio')}</Dica>
           ) : (
