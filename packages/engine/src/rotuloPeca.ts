@@ -17,23 +17,33 @@ export function criarRotulos(p: Project) {
     return lista;
   };
 
-  /** Ambientes dos dois lados da parede, no ponto a `dist` metros do começo; sem ambiente, o nome do nível. */
-  const lugarNaParede = (w: Wall, dist: number): string => {
+  /** Ambientes dos dois lados da parede, no ponto a `dist` metros do começo. */
+  const salasAoLado = (w: Wall, dist: number): ResolvedRoom[] => {
     const dx = w.b.x - w.a.x;
     const dy = w.b.y - w.a.y;
     const n = Math.hypot(dx, dy) || 1;
-    const nomes = [1, -1].flatMap((lado) => {
+    return [1, -1].flatMap((lado) => {
       const ponto = {
         x: w.a.x + (dx * dist - dy * lado * AO_LADO_M) / n,
         y: w.a.y + (dy * dist + dx * lado * AO_LADO_M) / n,
       };
       const sala = salasDoNivel(w.levelId).find((r) => pointInPolygon(ponto, r.polygon!));
-      return sala ? [sala.name] : [];
+      return sala ? [sala] : [];
     });
-    return [...new Set(nomes)].join(' / ') || (p.levels.find((l) => l.id === w.levelId)?.name ?? '');
   };
 
+  /** Nomes dos ambientes dos dois lados; sem ambiente, o nome do nível. */
+  const lugarNaParede = (w: Wall, dist: number): string =>
+    [...new Set(salasAoLado(w, dist).map((s) => s.name))].join(' / ') || (p.levels.find((l) => l.id === w.levelId)?.name ?? '');
+
   return {
+    /** Ids dos ambientes que a porta ou janela liga. */
+    ambientesDoVao(id: string): string[] {
+      const o = p.elements[id];
+      if (!isOpening(o)) return [];
+      const host = p.elements[o.hostId];
+      return isWall(host) ? salasAoLado(host, o.offset).map((s) => s.roomId) : [];
+    },
     /** "Janela de correr 2 folhas 150 x 120 J1 (Sala)". */
     abertura(id: string): string {
       const o = p.elements[id];

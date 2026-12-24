@@ -21,6 +21,22 @@ describe('vão livre de porta (aviso)', () => {
   });
 });
 
+describe('banheiro residencial (mínimo de 0,70 m)', () => {
+  const porta = (over: Partial<PortaNormaInput> = {}): PortaNormaInput => base({ vaoLivreLarguraM: 0.7, banheiroResidencial: true, ...over });
+  it('0,70 m exatos, mesmo com erro de arredondamento: sem aviso', () => {
+    expect(portaVaoLivreIssues(porta())).toEqual([]);
+    expect(portaVaoLivreIssues(porta({ vaoLivreLarguraM: 0.7 - 1e-12 }))).toEqual([]);
+  });
+  it('0,65 m: aviso com o mínimo de 0,7 em PT e EN', () => {
+    const p = porta({ vaoLivreLarguraM: 0.65 });
+    expect(portaVaoLivreIssues(p)[0]!.message).toBe('Porta p1: vão livre de 0,65 x 2,2 m; o mínimo usado é 0,7 x 2,1 m.');
+    expect(portaVaoLivreIssues(p, 'en')[0]!.message).toBe('Porta p1: clear opening of 0.65 x 2.2 m; the minimum used is 0.7 x 2.1 m.');
+  });
+  it('em rota acessível, 0,70 m avisa com o mínimo de 0,8', () => {
+    expect(portaVaoLivreIssues(porta({ rotaAcessivel: true }))[0]!.message).toContain('o mínimo usado é 0,8 x 2,1 m');
+  });
+});
+
 describe('soleira em rota acessível (aviso)', () => {
   it('5 mm na rota acessível: sem aviso (limite é "acima de 5 mm")', () => {
     expect(portaSoleiraIssues(base({ rotaAcessivel: true, soleiraMm: 5 }))).toEqual([]);

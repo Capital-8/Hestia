@@ -98,6 +98,8 @@ const PT = {
   egb_issue_opening_conflict_slide: '{id}: a folha não tem espaço para correr ({elemento}); aumente a parede ou mude o lado de abertura.',
   egb_issue_opening_conflict_swing_column: '{id}: a folha aberta bate no pilar {elemento}; mude o sentido de abertura ou afaste a esquadria.',
   egb_peca_parede: 'parede {lugar}',
+  egb_issue_porta_vao: '{nome}: vão livre de {largura} x {altura} m; o mínimo usado é {larguraMin} x {alturaMin} m.',
+  egb_issue_porta_declare_uso: 'Se for residência, declare o uso do projeto.',
   egb_peca_pilar: 'pilar {lugar}',
   egb_issue_wall_roof_over:
     'Parede "{id}" passa {length} da face inferior do telhado; ative o topo ajustado ao telhado ou baixe a parede.',
@@ -396,6 +398,8 @@ const EN: Record<DictKey, string> = {
   egb_issue_opening_conflict_slide: '{id}: the leaf has no room to slide ({elemento}); lengthen the wall or change the opening side.',
   egb_issue_opening_conflict_swing_column: '{id}: the open leaf hits column {elemento}; change the opening side or move the opening away.',
   egb_peca_parede: 'wall {lugar}',
+  egb_issue_porta_vao: '{nome}: clear opening of {largura} x {altura} m; the minimum used is {larguraMin} x {alturaMin} m.',
+  egb_issue_porta_declare_uso: 'If this is a home, declare the project use.',
   egb_peca_pilar: 'column {lugar}',
   egb_issue_wall_roof_over:
     'Wall "{id}" extends {length} past the roof underside; enable the roof-adjusted top or lower the wall.',

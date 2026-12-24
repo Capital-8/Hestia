@@ -66,6 +66,8 @@ export const PT_PACKAGES_ENGINE = {
   egb_issue_opening_conflict_slide: '{id}: a folha não tem espaço para correr ({elemento}); aumente a parede ou mude o lado de abertura.',
   egb_issue_opening_conflict_swing_column: '{id}: a folha aberta bate no pilar {elemento}; mude o sentido de abertura ou afaste a esquadria.',
   egb_peca_parede: 'parede {lugar}',
+  egb_issue_porta_vao: '{nome}: vão livre de {largura} x {altura} m; o mínimo usado é {larguraMin} x {alturaMin} m.',
+  egb_issue_porta_declare_uso: 'Se for residência, declare o uso do projeto.',
   egb_peca_pilar: 'pilar {lugar}',
   egb_issue_wall_roof_over: 'Parede "{id}" passa {length} da face inferior do telhado; ative o topo ajustado ao telhado ou baixe a parede.',
   egb_issue_termino_camada_sem_funcao:
@@ -279,6 +281,8 @@ export const EN_PACKAGES_ENGINE: Record<keyof typeof PT_PACKAGES_ENGINE, string>
   egb_issue_opening_conflict_slide: '{id}: the leaf has no room to slide ({elemento}); lengthen the wall or change the opening side.',
   egb_issue_opening_conflict_swing_column: '{id}: the open leaf hits column {elemento}; change the opening side or move the opening away.',
   egb_peca_parede: 'wall {lugar}',
+  egb_issue_porta_vao: '{nome}: clear opening of {largura} x {altura} m; the minimum used is {larguraMin} x {alturaMin} m.',
+  egb_issue_porta_declare_uso: 'If this is a home, declare the project use.',
   egb_peca_pilar: 'column {lugar}',
   egb_issue_wall_roof_over: 'Wall "{id}" extends {length} past the roof underside; enable the roof-adjusted top or lower the wall.',
   egb_issue_termino_camada_sem_funcao:
@@ -492,6 +496,8 @@ export const ES_PACKAGES_ENGINE: Record<keyof typeof PT_PACKAGES_ENGINE, string>
   egb_issue_opening_conflict_slide: '{id}: la hoja no tiene espacio para correr ({elemento}); alargue el muro o cambie el lado de apertura.',
   egb_issue_opening_conflict_swing_column: '{id}: la hoja abierta golpea el pilar {elemento}; cambie el sentido de apertura o aleje la carpintería.',
   egb_peca_parede: 'muro {lugar}',
+  egb_issue_porta_vao: '{nome}: vano libre de {largura} x {altura} m; el mínimo usado es {larguraMin} x {alturaMin} m.',
+  egb_issue_porta_declare_uso: 'Si es una vivienda, declare el uso del proyecto.',
   egb_peca_pilar: 'pilar {lugar}',
   egb_issue_wall_roof_over: 'El muro "{id}" sobresale {length} de la cara inferior del tejado; active la parte superior ajustada al tejado o baje el muro.',
   egb_issue_termino_camada_sem_funcao:
@@ -705,6 +711,8 @@ export const DE_PACKAGES_ENGINE: Record<keyof typeof PT_PACKAGES_ENGINE, string>
   egb_issue_opening_conflict_slide: '{id}: Der Flügel hat keinen Platz zum Schieben ({elemento}); verlängern Sie die Wand oder ändern Sie die Öffnungsseite.',
   egb_issue_opening_conflict_swing_column: '{id}: der offene Flügel stößt an die Stütze {elemento}; ändern Sie die Öffnungsrichtung oder versetzen Sie die Öffnung.',
   egb_peca_parede: 'Wand {lugar}',
+  egb_issue_porta_vao: '{nome}: lichte Öffnung {largura} x {altura} m; verwendetes Mindestmaß {larguraMin} x {alturaMin} m.',
+  egb_issue_porta_declare_uso: 'Falls es ein Wohnhaus ist, geben Sie die Nutzung des Projekts an.',
   egb_peca_pilar: 'Stütze {lugar}',
   egb_issue_wall_roof_over: 'Wand "{id}" ragt {length} über die Dachunterseite hinaus; aktivieren Sie die dachangepasste Oberkante oder senken Sie die Wand.',
   egb_issue_termino_camada_sem_funcao:
@@ -918,6 +926,8 @@ export const FR_PACKAGES_ENGINE: Record<keyof typeof PT_PACKAGES_ENGINE, string>
   egb_issue_opening_conflict_slide: '{id} : le vantail n\'a pas la place de coulisser ({elemento}) ; allongez le mur ou changez le côté d\'ouverture.',
   egb_issue_opening_conflict_swing_column: '{id} : le vantail ouvert heurte le poteau {elemento} ; changez le sens d’ouverture ou éloignez la menuiserie.',
   egb_peca_parede: 'mur {lugar}',
+  egb_issue_porta_vao: '{nome} : passage libre de {largura} x {altura} m ; le minimum utilisé est {larguraMin} x {alturaMin} m.',
+  egb_issue_porta_declare_uso: 'S’il s’agit d’un logement, déclarez l’usage du projet.',
   egb_peca_pilar: 'poteau {lugar}',
   egb_issue_wall_roof_over: 'Le mur "{id}" dépasse de {length} sous la face inférieure du toit ; activez le sommet ajusté au toit ou abaissez le mur.',
   egb_issue_termino_camada_sem_funcao:
@@ -1131,6 +1141,8 @@ export const IT_PACKAGES_ENGINE: Record<keyof typeof PT_PACKAGES_ENGINE, string>
   egb_issue_opening_conflict_slide: '{id}: l\'anta non ha spazio per scorrere ({elemento}); allunga la parete o cambia il lato di apertura.',
   egb_issue_opening_conflict_swing_column: '{id}: l’anta aperta urta il pilastro {elemento}; cambia il verso di apertura o allontana il serramento.',
   egb_peca_parede: 'parete {lugar}',
+  egb_issue_porta_vao: '{nome}: luce netta di {largura} x {altura} m; il minimo usato è {larguraMin} x {alturaMin} m.',
+  egb_issue_porta_declare_uso: 'Se è un’abitazione, dichiara l’uso del progetto.',
   egb_peca_pilar: 'pilastro {lugar}',
   egb_issue_wall_roof_over: 'La parete "{id}" sporge di {length} sotto la faccia inferiore del tetto; attiva la sommità adattata al tetto o abbassa la parete.',
   egb_issue_termino_camada_sem_funcao:
@@ -1344,6 +1356,8 @@ export const PL_PACKAGES_ENGINE: Record<keyof typeof PT_PACKAGES_ENGINE, string>
   egb_issue_opening_conflict_slide: '{id}: skrzydło nie ma miejsca na przesuw ({elemento}); wydłuż ścianę lub zmień stronę otwierania.',
   egb_issue_opening_conflict_swing_column: '{id}: otwarte skrzydło uderza w słup {elemento}; zmień kierunek otwierania lub odsuń stolarkę.',
   egb_peca_parede: 'ściana {lugar}',
+  egb_issue_porta_vao: '{nome}: światło otworu {largura} x {altura} m; przyjęte minimum to {larguraMin} x {alturaMin} m.',
+  egb_issue_porta_declare_uso: 'Jeśli to budynek mieszkalny, określ przeznaczenie projektu.',
   egb_peca_pilar: 'słup {lugar}',
   egb_issue_wall_roof_over: 'Ściana "{id}" wystaje {length} poza spód dachu; włącz górę dopasowaną do dachu lub obniż ścianę.',
   egb_issue_termino_camada_sem_funcao:
