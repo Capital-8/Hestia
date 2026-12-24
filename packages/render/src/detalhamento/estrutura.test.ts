@@ -120,7 +120,8 @@ describe('bloco e estaca', () => {
     const d = detalharBloco(E.project, 'b1', EN);
     expect(ids(d)).toEqual(expect.arrayContaining(['planta', 'corte-A', 'corte-B', 'resumo']));
     expect(textos(des(d, 'planta'))).toContain('B1 2xø30');
-    expect(textos(des(d, 'planta'))).toContain('PLAN');
+    // O nome da camada faz parte do mesmo título ("PLANTA - ARRANQUE"), com um só sublinhado.
+    expect(textos(des(d, 'planta'))).toContain('PLAN - Stirrup');
     expect(todos(d).some((x) => /\(STIRRUPS\)$/.test(x))).toBe(true);
     expect(textos(des(d, 'resumo'))).toContain('TOTAL WEIGHT');
   });
