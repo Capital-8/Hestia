@@ -1,6 +1,6 @@
 import { useMemo, type ReactElement } from 'react';
 import { resolveFootingsOnLevel, type ResolvedFooting } from '@hestia/engine';
-import { footingShapeDims, footingTypeMap, isColumn, type Footing, type Id } from '@hestia/model';
+import { findFootingType, footingShapeDims, footingTypeMap, isColumn, type Footing, type Id } from '@hestia/model';
 import { editor, useProject } from '../editor/controller.ts';
 import { useT } from '../editor/i18n.ts';
 import { abrirDialogoDeTipo } from '../editor/dialogoDeTipo.ts';
@@ -10,6 +10,7 @@ import { LevelField } from './LevelField.tsx';
 import { TypeSelector } from './TypeSelector.tsx';
 import { IndicadorArmaduraPropria } from './SecaoArmaduraElemento.tsx';
 import { MarcaEstruturalIdentity } from './MarcaEstruturalIdentity.tsx';
+import { DadosPecaEstrutural } from './DadosPecaEstrutural.tsx';
 import { footingOptions } from './typeOptions.ts';
 import { useFormat } from './useUnits.ts';
 
@@ -36,10 +37,27 @@ export function FootingProperties({ items }: { items: Footing[] }): ReactElement
   const columnId = common(items, (f) => f.columnId ?? null);
   const comments = common(items, (f) => f.comments);
   const single = items.length === 1 ? items[0]! : null;
+  const tipo = typeId.mixed ? null : findFootingType(p, typeId.value);
   const blocos = items.length > 0 && items.every((f) => {
-    const tipo = footingTypeMap(p)[f.typeId];
-    return !!tipo && footingShapeDims(tipo).shape === 'blocoEstaca';
+    const tp = footingTypeMap(p)[f.typeId];
+    return !!tp && footingShapeDims(tp).shape === 'blocoEstaca';
   });
+  const ehBloco = tipo ? footingShapeDims(tipo).shape === 'blocoEstaca' : blocos;
+  const material = tipo ? (p.materials[tipo.materialId]?.name ?? tipo.materialId) : t('prd_opt_varied');
+  const dimensoes = tipo
+    ? [
+      { rotulo: t('prc_fld_width'), valor: fmt('length', tipo.width) },
+      { rotulo: t('prc_fld_length'), valor: fmt('length', tipo.length) },
+      { rotulo: ehBloco ? t('str_fld_block_height') : t('str_fld_foot_thick'), valor: fmt('length', tipo.thickness) },
+      ...(tipo.shape === 'piramidal'
+        ? [
+          { rotulo: t('str_fld_foot_top_width'), valor: fmt('length', tipo.topWidth ?? 0) },
+          { rotulo: t('str_fld_foot_top_length'), valor: fmt('length', tipo.topLength ?? 0) },
+          { rotulo: t('str_fld_foot_base_height'), valor: fmt('length', tipo.baseHeight ?? 0) },
+        ]
+        : []),
+    ]
+    : [];
 
   const columns = useMemo(() => {
     return Object.values(p.elements).filter(isColumn);
@@ -75,6 +93,14 @@ export function FootingProperties({ items }: { items: Footing[] }): ReactElement
         onEdit={() => abrirDialogoDeTipo('footingType', typeId.value, single?.id)}
       />
       <IndicadorArmaduraPropria elemento={single} />
+      <MarcaEstruturalIdentity items={items} fieldId="ft-mark" project={p} />
+      <DadosPecaEstrutural
+        idPrefix={blocos ? 'bloco' : 'footing'}
+        material={material}
+        dimensoes={dimensoes}
+        regrasTipo={tipo?.armadura?.length ?? 0}
+        regrasProprias={single?.armadura !== undefined ? single.armadura.length : null}
+      />
       <Group title={t('prd_pgrp_constraints')}>
         <LevelField ids={ids} label={t('egs_csv_col_nivel')} />
         <Row label={t('str_fld_height_offset')} htmlFor="ft-hoff">
@@ -150,7 +176,6 @@ export function FootingProperties({ items }: { items: Footing[] }): ReactElement
         )}
       </Group>
       <Group title={t('prd_pgrp_identity')} open={false}>
-        <MarcaEstruturalIdentity items={items} fieldId="ft-mark" project={p} />
         <Row label={t('prd_fld_comments')} htmlFor="ft-comm"><TextField id="ft-comm" value={comments.value} mixed={comments.mixed} onCommit={(v) => patch(ids, { comments: v })} /></Row>
       </Group>
     </>

@@ -126,7 +126,13 @@ export function tipoDetalhavelDoElemento(project: Project, elemento: ElementoEst
   if (isColumn(elemento)) return 'pilar';
   if (isFooting(elemento)) return footingTypeMap(project)[elemento.typeId]?.shape === 'blocoEstaca' ? 'bloco' : 'sapata';
   if (isPile(elemento)) return 'estaca';
-  if (isSlab(elemento)) return 'laje';
+  if (isSlab(elemento)) {
+    const tipo = project.slabTypes[elemento.typeId];
+    if (!tipo) return 'laje';
+    // Claraboia e demais lajes sem camada estrutural (ex.: só vidro/acabamento) não entram na lista de detalhamentos.
+    const estrutural = tipo.estrutural === true || tipo.layers.some((l) => l.function === 'structure');
+    return estrutural ? 'laje' : null;
+  }
   if (isStair(elemento)) return 'escada';
   return null;
 }

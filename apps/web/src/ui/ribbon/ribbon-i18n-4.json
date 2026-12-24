@@ -3254,5 +3254,13 @@
     "fr": "Ouvre le ferraillage de la pièce sélectionnée : élévation, coupes, barres façonnées et nomenclature.",
     "it": "Apre la scheda di armatura del pezzo selezionato: prospetto, sezioni, ferri sagomati e distinta.",
     "pl": "Otwiera zbrojenie wybranego elementu: widok, przekroje, kształty prętów i zestawienie."
+  },
+  {
+    "pt": "Tabela de blocos",
+    "es": "Tabla de cabezales",
+    "de": "Pfahlkopftabelle",
+    "fr": "Tableau des massifs",
+    "it": "Tabella dei plinti su pali",
+    "pl": "Zestawienie głowic palowych"
   }
 ]
