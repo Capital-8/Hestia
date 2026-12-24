@@ -20,11 +20,11 @@ import {
   type TipoDetalhamento,
 } from './detalhamentoEstrutural.ts';
 
-export type CategoriaDetalhamento = 'fundacao' | 'pilar' | 'viga' | 'laje';
-export const CATEGORIAS_DETALHAMENTO: readonly CategoriaDetalhamento[] = ['fundacao', 'pilar', 'viga', 'laje'];
+export type CategoriaDetalhamento = 'fundacao' | 'pilar' | 'viga' | 'laje' | 'escada';
+export const CATEGORIAS_DETALHAMENTO: readonly CategoriaDetalhamento[] = ['fundacao', 'pilar', 'viga', 'laje', 'escada'];
 
 export const categoriaDoTipo = (tipo: TipoDetalhamento): CategoriaDetalhamento =>
-  tipo === 'pilar' ? 'pilar' : tipo === 'viga' ? 'viga' : tipo === 'laje' ? 'laje' : 'fundacao';
+  tipo === 'pilar' ? 'pilar' : tipo === 'viga' ? 'viga' : tipo === 'laje' ? 'laje' : tipo === 'escada' ? 'escada' : 'fundacao';
 
 export interface LinhaDetalhamento {
   /** Peça que representa o grupo (a primeira na ordem natural das marcas). */
