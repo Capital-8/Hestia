@@ -315,3 +315,4 @@ export * from './familia/biblioteca/chamadaPreventivo.ts';
 export * from './notasProjetoPadrao.ts';
 export * from './preventivoEspecificacoes.ts';
 export * from './materialOpticaMigracao.ts';
+export * from './larguraDoTexto.ts';

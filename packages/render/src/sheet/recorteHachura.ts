@@ -3,6 +3,7 @@
  * paginação sairia por cima dos móveis e louças; aqui cada linha perde o trecho que passa sob o que é opaco e vem depois
  * do piso, e o que passa atrás de um texto (sem caixa desenhada).
  */
+import { textWidthMm } from '@hestia/model';
 import type { SheetPath, SheetPoint, SheetText } from './types.ts';
 
 /** Um polígono que esconde a paginação: anéis (par-ímpar) e a caixa envolvente. */
@@ -16,7 +17,6 @@ export const ALFA_QUE_ESCONDE = 0.75;
 
 /** Folga em mm de papel em torno do texto. */
 export const FOLGA_DO_TEXTO_MM = 0.3;
-const LARGURA_DA_LETRA = 0.62;
 
 export function oclusorDe(aneis: SheetPoint[][]): Oclusor {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -32,7 +32,7 @@ export function oclusorDe(aneis: SheetPoint[][]): Oclusor {
 /** Caixa do texto na folha (mm, y para cima; `at` é a linha de base), já girada, com a folga. */
 export function oclusorDoTexto(t: SheetText): Oclusor {
   const linhas = t.text.split('\n');
-  const w = Math.max(1, ...linhas.map((s) => s.length)) * t.sizeMm * LARGURA_DA_LETRA;
+  const w = Math.max(...linhas.map((s) => textWidthMm(s, t.sizeMm)));
   const esq = (t.center ? -w / 2 : 0) - FOLGA_DO_TEXTO_MM;
   const dir = (t.center ? w / 2 : w) + FOLGA_DO_TEXTO_MM;
   const topo = t.sizeMm * 0.75 + FOLGA_DO_TEXTO_MM;
