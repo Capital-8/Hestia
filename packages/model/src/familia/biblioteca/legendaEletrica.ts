@@ -14,7 +14,7 @@ import { classeDoComponenteEletroduto, ehEletrodutoEletrico } from '../../eletro
 
 export type VarianteTomadaLegenda = 'baixa' | 'media' | 'alta';
 export type VarianteTipoLegenda = 'duplo' | 'triplo' | 'intermediario';
-export type VarianteLegendaEletrica = VarianteTomadaLegenda | VarianteTipoLegenda;
+export type VarianteLegendaEletrica = VarianteTomadaLegenda | VarianteTipoLegenda | 'sobrepor';
 
 export interface ItemLegendaEletrica {
   familiaId: string;
@@ -68,6 +68,7 @@ const SUFIXO_VARIANTE: Readonly<Record<VarianteLegendaEletrica, string>> = {
   duplo: '2 teclas',
   triplo: '3 teclas',
   intermediario: 'intermediário',
+  sobrepor: 'de sobrepor',
 };
 
 /** Rótulos completos das variantes de tipo (os nomes traduzidos vêm do dicionário do render pela chave). */
@@ -76,7 +77,7 @@ const ROTULO_VARIANTE: Readonly<Record<string, Readonly<Partial<Record<VarianteT
   fam_interruptor_paralelo: { intermediario: 'Interruptor intermediário' },
 };
 
-const ORDEM_VARIANTES: readonly VarianteLegendaEletrica[] = ['baixa', 'media', 'alta', 'duplo', 'triplo', 'intermediario'];
+const ORDEM_VARIANTES: readonly VarianteLegendaEletrica[] = ['baixa', 'media', 'alta', 'duplo', 'triplo', 'intermediario', 'sobrepor'];
 
 function rotuloDaVariante(base: ItemLegendaEletrica, variante: VarianteLegendaEletrica): string {
   return ROTULO_VARIANTE[base.familiaId]?.[variante as VarianteTipoLegenda] ?? `${base.rotulo} ${SUFIXO_VARIANTE[variante]}`;
@@ -124,6 +125,13 @@ function alturaInstalacaoMm(p: Project, c: Component): number | undefined {
   const tipo = familia.tipos.find((t) => t.id === (c.typeId ?? familia.tipoPadrao));
   const bruto = c.values?.hInst ?? tipo?.valores?.hInst ?? familia.parametros.find((q) => q.id === 'hInst')?.padrao;
   return typeof bruto === 'number' && Number.isFinite(bruto) ? bruto : undefined;
+}
+
+/** O quadro de sobrepor tem desenho próprio (sem a linha de embutir) e linha própria na legenda. */
+function varianteDeMontagemLegenda(p: Project, c: Component): 'sobrepor' | undefined {
+  if (c.familyId !== 'fam_quadro_distribuicao_eletrico') return undefined;
+  const padrao = p.componentFamilies?.[c.familyId]?.parametros.find((q) => q.id === 'montagem')?.padrao;
+  return (c.values?.montagem ?? padrao) === 'sobrepor' ? 'sobrepor' : undefined;
 }
 
 const CATEGORIAS_DE_SIMBOLO: Readonly<Record<string, string>> = {
@@ -182,7 +190,7 @@ function itemComVariante(base: ItemLegendaEletrica, variante: VarianteLegendaEle
   return {
     ...base,
     rotulo,
-    descricao: `${rotulo} de instalação elétrica embutida`,
+    descricao: `${rotulo} de instalação elétrica ${variante === 'sobrepor' ? 'aparente' : 'embutida'}`,
     chave: `${base.familiaId}#${variante}`,
     variante,
     ...(alturas.length > 0 ? { alturaMm: alturas[0]!, alturasMm: alturas } : {}),
@@ -259,7 +267,7 @@ export function legendaDaVista(p: Project, levelId?: string, planId?: string): I
     }
     const hInst = alturaInstalacaoMm(p, e);
     const tipoId = e.typeId ?? familia?.tipoPadrao;
-    const variante = varianteDeAlturaLegenda(e.familyId, hInst) ?? varianteDeTipoLegenda(e.familyId, tipoId);
+    const variante = varianteDeAlturaLegenda(e.familyId, hInst) ?? varianteDeTipoLegenda(e.familyId, tipoId) ?? varianteDeMontagemLegenda(p, e);
     const chaveVariante = variante ?? '';
     let alturas = uso.variantes.get(chaveVariante);
     if (!alturas) {

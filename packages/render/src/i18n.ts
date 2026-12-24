@@ -1311,6 +1311,7 @@ const NOMES_SIMBOLOS_ELETRICOS: Record<string, Record<Lang, string>> = {
 
   'fam_interruptor_simples#duplo': { pt: 'Interruptor 2 teclas', en: '2-gang switch', es: 'Interruptor 2 teclas', de: 'Doppelschalter', fr: 'Interrupteur 2 boutons', it: 'Interruttore a 2 tasti', pl: 'Wyłącznik 2-klawiszowy' },
   'fam_interruptor_simples#triplo': { pt: 'Interruptor 3 teclas', en: '3-gang switch', es: 'Interruptor 3 teclas', de: 'Dreifachschalter', fr: 'Interrupteur 3 boutons', it: 'Interruttore a 3 tasti', pl: 'Wyłącznik 3-klawiszowy' },
+  'fam_quadro_distribuicao_eletrico#sobrepor': { pt: 'Quadro de distribuição de sobrepor', en: 'Surface-mounted distribution board', es: 'Cuadro de distribución de superficie', de: 'Aufputz-Verteiler', fr: 'Tableau de distribution en saillie', it: 'Quadro di distribuzione a parete', pl: 'Rozdzielnica natynkowa' },
   'fam_interruptor_paralelo#intermediario': { pt: 'Interruptor intermediário', en: 'Intermediate switch', es: 'Interruptor intermediario', de: 'Kreuzschalter', fr: 'Interrupteur intermédiaire', it: 'Interruttore intermedio', pl: 'Przełącznik pośredni' },
   fam_interruptor_tomada: { pt: 'Interruptor + tomada', en: 'Switch + outlet', es: 'Interruptor + toma', de: 'Schalter + Steckdose', fr: 'Interrupteur + prise', it: 'Interruttore + presa', pl: 'Wyłącznik + gniazdo' },
   fam_tomada_piso: { pt: 'Tomada de piso', en: 'Floor outlet', es: 'Toma de suelo', de: 'Bodensteckdose', fr: 'Prise de sol', it: 'Presa a pavimento', pl: 'Gniazdo podłogowe' },

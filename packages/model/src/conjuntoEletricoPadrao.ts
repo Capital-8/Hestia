@@ -367,6 +367,11 @@ const treeDrawings: Array<[string, DesenhoSimbolo]> = [
     ...retangulo(-4, 0, 4, 2.5),
     linha(-4, -0.5, 4, -0.5),
   ], 'fundo-centro'),
+  // De sobrepor: o mesmo retângulo, sem a linha paralela que marca o embutimento na parede.
+  desenho('fam_quadro_distribuicao_eletrico#sobrepor', 'Quadro de distribuição de sobrepor', [
+    preenchimento([pt(-4, 0), pt(4, 0), pt(4, 2.5), pt(-4, 2.5)]),
+    ...retangulo(-4, 0, 4, 2.5),
+  ], 'fundo-centro'),
   desenho('fam_luminaria_plafon_redondo', 'Plafon redondo', circulo(0, 0, 2.5), 'centro'),
   desenho('fam_luminaria_pendente', 'Pendente', circulo(0, 0, 2.5), 'centro'),
   desenho('fam_luminaria_spot_embutido', 'Spot embutido', [
