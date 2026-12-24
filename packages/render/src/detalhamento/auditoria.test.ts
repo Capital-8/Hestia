@@ -26,6 +26,16 @@ const somaChamadas = (ts: readonly string[], posicoes?: ReadonlySet<number>): nu
     return m && (!posicoes || posicoes.has(Number(m[2]))) ? s + Number(m[1]) : s;
   }, 0);
 
+/** Centro e raio quando o traço é um círculo (o do nome da laje); peça de concreto não é. */
+function circuloDe(pts: readonly { x: number; y: number }[]): { centro: { x: number; y: number }; raio: number } | null {
+  if (pts.length < 24) return null;
+  const meio = (v: number[]): number => (Math.min(...v) + Math.max(...v)) / 2;
+  const centro = { x: meio(pts.map((q) => q.x)), y: meio(pts.map((q) => q.y)) };
+  const raios = pts.map((q) => Math.hypot(q.x - centro.x, q.y - centro.y));
+  const raio = Math.max(...raios);
+  return raio - Math.min(...raios) < 1e-6 ? { centro, raio } : null;
+}
+
 describe('nada some do desenho', () => {
   it('viga: as chamadas da elevação somam todas as barras longitudinais e de pele', () => {
     for (const v of vigas) {
@@ -190,12 +200,25 @@ describe('lajes: cor por posição, malhas identificadas no corte e só as vigas
       const base = { x: Math.min(...cantos.map((q) => q.x)), y: Math.min(...cantos.map((q) => q.y)) };
       const largura = Math.max(...cantos.map((q) => q.x)) - base.x;
       const altura = Math.max(...cantos.map((q) => q.y)) - base.y;
+      const dentroDaPlanta = (q: { x: number; y: number }): boolean => q.x > -0.9 && q.x < largura + 0.9 && q.y > -0.9 && q.y < altura + 0.9;
       for (const d of detalharArmacaoDoNivel(project, levelId, PT).desenhos) {
-        for (const q of d.lista.strokes.filter((s) => s.role === 'contorno-concreto').flatMap((s) => s.pts)) {
-          expect(q.x, levelId).toBeGreaterThan(-0.9);
-          expect(q.x, levelId).toBeLessThan(largura + 0.9);
-          expect(q.y, levelId).toBeGreaterThan(-0.9);
-          expect(q.y, levelId).toBeLessThan(altura + 0.9);
+        for (const s of d.lista.strokes.filter((t) => t.role === 'contorno-concreto')) {
+          // O círculo do nome de uma faixa estreita sai da planta de propósito: vale só com a chamada até a laje.
+          const rotulo = circuloDe(s.pts);
+          if (rotulo) {
+            if (!dentroDaPlanta(rotulo.centro)) {
+              const chamada = d.lista.strokes.some((t) => t.role === 'lider' && t.pts.length === 2
+                && Math.abs(Math.hypot(t.pts[1]!.x - rotulo.centro.x, t.pts[1]!.y - rotulo.centro.y) - rotulo.raio) < 1e-6 && dentroDaPlanta(t.pts[0]!));
+              expect(chamada, `${levelId} rótulo sem chamada`).toBe(true);
+            }
+            continue;
+          }
+          for (const q of s.pts) {
+            expect(q.x, levelId).toBeGreaterThan(-0.9);
+            expect(q.x, levelId).toBeLessThan(largura + 0.9);
+            expect(q.y, levelId).toBeGreaterThan(-0.9);
+            expect(q.y, levelId).toBeLessThan(altura + 0.9);
+          }
         }
       }
     }
