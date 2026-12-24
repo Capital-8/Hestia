@@ -67,7 +67,7 @@ describe('guia do Arquiteto pelo MCP (fonte única)', () => {
     expect(texto).toBe(MCP_GUIA);
     expect(texto).toContain('fluxo.propor');
     expect(texto).toMatch(/Aprovar e construir/);
-    expect(texto).toMatch(/CONFERÊNCIA VISUAL/i);
+    expect(texto).toMatch(/capturas para conferência/i);
     expect(texto).toMatch(/crítico arquitetônico/i);
     const desconhecido = await bridge.handle({
       jsonrpc: '2.0',
