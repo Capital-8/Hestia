@@ -47,7 +47,7 @@ import { resolverZoom } from './zoomOps.ts';
 import { anotacoesSemOcultos, planContext,semAnotacoesOcultas, semElementosOcultos } from './planContext.ts';
 import { cadPlanOps } from './cad.ts';
 import { componentsPlanOps } from './planComponents.ts';
-import { caixaDaEtiqueta } from './planEtiquetasMep.ts';
+import { caixaDoNomeDeAmbiente } from './labelGeometry.ts';
 import type { CaixaRotulo } from './roofsRotulos.ts';
 import { destaquesDeFiltroSistemas } from './planFiltroSistemas.ts';
 import { areaPlanProfile, FLOOR_PLAN_PROFILE, type FillOp, type LabelOp, type PlanDrawList, type PlanOps, type PlanProfile, type PlanTheme, type StrokeOp } from './types.ts';
@@ -491,7 +491,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
       const roomPlan: AreaPlan = profile.referenceLines ? areaPlan : { ...areaPlan, graphics: { ...areaPlan.graphics, referenceLines: 'never' } };
       const room = areaPlanRoomOps(p, roomPlan, theme, input.dark, scale, hidden, paint.room, resolveRooms(p, input.levelId), new Set(input.selection));
       fills.push(...room.fills); strokes.push(...room.strokes); labels.push(...room.labels);
-      for (const l of room.labels) { const c = caixaDaEtiqueta(l); if (c) caixasRotulosAmbiente.push(c); }
+      for (const l of room.labels) { const c = caixaDoNomeDeAmbiente(l); if (c) caixasRotulosAmbiente.push(c); }
     } else {
       // Na planta elétrica os ambientes vêm em meio-tom (arquitetura é referência), mas o nome do ambiente continua
       // sendo informação de obra: o rótulo sai mesmo com o ambiente fora da geometria normal.
@@ -511,7 +511,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
       }
       const room = roomOps(p, input.levelId, theme, input.dark, detail, style.scale, hidden, paint.room, input.hideLabelRoomId, input.lang, rotularOcultos);
       addOps(room, paint.room, !rp);
-      for (const l of room.labels) { const c = caixaDaEtiqueta(l); if (c) caixasRotulosAmbiente.push(c); }
+      for (const l of room.labels) { const c = caixaDoNomeDeAmbiente(l); if (c) caixasRotulosAmbiente.push(c); }
     }
   }
   // Escadas do nível: depois dos pisos e lajes, antes das paredes (o degrau não cobre parede).

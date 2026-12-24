@@ -1,5 +1,5 @@
 import type { Vec2 } from '@hestia/geom';
-import type { PapelRotulo } from './types.ts';
+import type { LabelOp, PapelRotulo } from './types.ts';
 
 /** Retângulo alinhado aos eixos em coordenadas do modelo (m) ou do papel (mm). */
 export interface RetanguloRotulo {
@@ -117,4 +117,22 @@ export function retanguloGirado(centro: Vec2, largura: number, altura: number, r
     const p = girarPontoModelo(x, y, rotation);
     return { x: centro.x + p.x, y: centro.y + p.y };
   });
+}
+
+/**
+ * Caixa (m do modelo) de uma linha de nome de ambiente como ela é desenhada: ancorada à esquerda (ou centrada), centrada na
+ * vertical, já com o desvio da linha e o giro do rótulo. É o que os balões e as etiquetas precisam contornar.
+ */
+export function caixaDoNomeDeAmbiente(l: LabelOp): { minX: number; minY: number; maxX: number; maxY: number } | null {
+  const pp = l.papel;
+  if (!pp || pp.fontMm === undefined) return null;
+  const mPerMm = pp.escala / 1000;
+  const d = pp.desvio;
+  const at = { x: l.at.x + (d?.ux ?? 0) * (d?.mm ?? 0) * mPerMm, y: l.at.y - (d?.uy ?? 0) * (d?.mm ?? 0) * mPerMm };
+  const largura = l.text.length * pp.fontMm * 0.62;
+  const x = l.center ? -largura / 2 : 0;
+  const cantos = [[x, -pp.fontMm * 0.6], [x + largura, -pp.fontMm * 0.6], [x + largura, pp.fontMm * 0.6], [x, pp.fontMm * 0.6]].map(([px, py]) => girarPontoModelo(px! * mPerMm, py! * mPerMm, l.rotation ?? 0));
+  const xs = cantos.map((q) => at.x + q.x);
+  const ys = cantos.map((q) => at.y + q.y);
+  return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
 }
