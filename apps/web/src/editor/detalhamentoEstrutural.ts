@@ -301,8 +301,9 @@ export function gerarDetalhe(store: ProjectStore, elementoId: Id, opcoes: Opcoes
 }
 
 /** Texto legível de um código de aviso do gerador. */
-export function avisoDetalhamento(codigo: string, traduzir: (chave: 'det031_aviso_sem_armadura' | 'det031_aviso_nao_suportado' | 'det031_aviso_negativa_sem_apoio' | 'det031_aviso_negativa_apoio_movido') => string): string {
+export function avisoDetalhamento(codigo: string, traduzir: (chave: 'det031_aviso_sem_armadura' | 'det031_aviso_sem_arranque' | 'det031_aviso_nao_suportado' | 'det031_aviso_negativa_sem_apoio' | 'det031_aviso_negativa_apoio_movido') => string): string {
   if (codigo === 'sem-armadura') return traduzir('det031_aviso_sem_armadura');
+  if (codigo === 'sem-arranque') return traduzir('det031_aviso_sem_arranque');
   if (codigo === 'negativa-sem-apoio') return traduzir('det031_aviso_negativa_sem_apoio');
   if (codigo === 'negativa-apoio-movido') return traduzir('det031_aviso_negativa_apoio_movido');
   if (codigo.startsWith('nao-e-')) return traduzir('det031_aviso_nao_suportado');

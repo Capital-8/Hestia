@@ -91,6 +91,7 @@ import { FluxoEdicao } from './fluxoEdicao.ts';
 import { hiddenCreationWarning } from './profileWarning.ts';
 import { CacheGeometria } from './geometryCache.ts';
 import { abrirComCache, agendarGravacao, limparCacheDeGeometria, TETO_GEOMETRIA_BYTES, type PortasAbertura, type RestauradoDoCache } from './geometriaAbertura.ts';
+import { atualizarVistasDetalhadasSalvas } from './pranchaComposicao.ts';
 import { abrirLocalizacao, abrirLocalizacaoComNorte } from '../ui/dialogs/localizacaoAberta.ts';
 import { aceitaCaractereNumerico } from './entradaNumerica.ts';
 import { ligarMassa } from './massaLigacao.ts';
@@ -1750,6 +1751,8 @@ export class Editor {
 
   /** `restaurado`: níveis já lidos do cache antes da carga; nascem prontos, então o nível ativo não é recalculado. */
   load(p: Project, name: string, restaurado?: RestauradoDoCache): void {
+    // Vista de detalhamento salva cujo desenho mudou de tamanho: a caixa acompanha o desenho ao abrir/atualizar.
+    p = atualizarVistasDetalhadasSalvas(p, useI18n.getState().lang).project;
     // Projeto novo (ou aberto): o arraste de rótulo e a visibilidade temporária do projeto anterior não sobrevivem.
     this.limparArrasteRotulo();
     this.limparVisibilidadeBuffer();

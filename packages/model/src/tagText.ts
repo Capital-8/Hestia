@@ -2,7 +2,7 @@ import { openingTypeById } from './openingNominal.ts';
 import { openingHeight, openingType, wallHeight, wallType } from './queries.ts';
 import { expandTagFormat, tagFamilyFor, type TagToken } from './tagFamily.ts';
 import { unitsOf } from './units.ts';
-import { wallThicknessOf } from './wallType.ts';
+import { faixaEstrutural, wallThicknessOf } from './wallType.ts';
 import { formatQuantity } from './unitsFormat.ts';
 import { posicaoDaChaveDoElemento } from './tabelaFerros.ts';
 import { SISTEMAS_PADRAO } from './sistemasPadrao.ts';
@@ -93,7 +93,9 @@ export function elementTagValues(p: Project, hostId: Id, withUnit = false): Part
         ? (type && 'depth' in type ? formatQuantity(units, 'smallLength', type.depth, { withUnit }) : '')
         : e.kind === 'footing'
           ? (type && 'thickness' in type ? formatQuantity(units, 'smallLength', type.thickness, { withUnit }) : '')
-          : '',
+          : e.kind === 'slab'
+            ? (type && 'layers' in type ? formatQuantity(units, 'smallLength', faixaEstrutural(type).espessura, { withUnit, decimals: 1 }) : '')
+            : '',
   };
 }
 

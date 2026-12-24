@@ -47,7 +47,7 @@ const HEAD_H_MM = 6;
 export const PAPER_TABLE_ROW_MM = 4.6;
 
 /** Largura aproximada do texto em mm (médias do tipo sans-serif usado no papel), para alinhar à direita. */
-function larguraTextoMm(texto: string, sizeMm: number): number {
+export function larguraTextoMm(texto: string, sizeMm: number): number {
   let em = 0;
   for (const ch of texto) {
     if (ch === ' ' || ch === '.' || ch === ',') em += 0.28;

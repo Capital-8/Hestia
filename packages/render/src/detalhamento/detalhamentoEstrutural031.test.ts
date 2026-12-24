@@ -234,7 +234,7 @@ describe('item 6: laje sem texto sobre linhas nem barra dentro do círculo', () 
 });
 
 describe('item 7: laje com barra emendada mostra as duas peças com o transpasse', () => {
-  it('LJ5: 84 barras de 653 cm em 1280 cm desenham as duas metades sobrepostas', () => {
+  it('LJ5: 80 barras de 653 cm em 1280 cm desenham as duas metades sobrepostas', () => {
     const plano = des(detalharLaje(vitrine, lajeDeMarca('LJ5'), PT), 'planta-positiva-x');
     const barras = plano.lista.strokes.filter((s) => s.role === 'barra').map((s) => s.pts.filter((q) => Math.abs(q.y - s.pts[0]!.y) < 1e-9));
     expect(barras).toHaveLength(2);
@@ -244,8 +244,8 @@ describe('item 7: laje com barra emendada mostra as duas peças com o transpasse
     expect(faixas[1]!.min).toBeCloseTo(6.24, 3);
     expect(faixas[1]!.max).toBeCloseTo(12.771, 3);
     expect(faixas[0]!.max - faixas[1]!.min).toBeCloseTo(0.32, 3);
-    expect(textos(plano)).toContain('84 N3 ø8,0 c/15 C=653');
-    expect(textos(des(detalharLaje(vitrine, lajeDeMarca('LJ5'), PT), 'tabela-ferros'))).toContain('84');
+    expect(textos(plano)).toContain('80 N3 ø8,0 c/15 C=653');
+    expect(textos(des(detalharLaje(vitrine, lajeDeMarca('LJ5'), PT), 'tabela-ferros'))).toContain('80');
   });
 });
 

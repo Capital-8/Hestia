@@ -137,7 +137,9 @@ function semRepetidos(p: Project, itens: readonly VistaDeComposicao[], ancora: I
 
 /** Vistas de uma folha: nas lajes, a planta de armação do pavimento e depois as tabelas de cada laje. */
 function vistasDaFolha(p: Project, f: Folha, lang: Lang): VistaDeComposicao[] {
-  const itens = semRepetidos(p, f.representantes.flatMap((id) => vistasDaComposicao(p, id, lang)), f.representantes[0]!, lang);
+  // A forma de barra reta (só uma linha com o comprimento) repete a tabela de ferros: fica fora da folha automática.
+  const itens = semRepetidos(p, f.representantes.flatMap((id) => vistasDaComposicao(p, id, lang)), f.representantes[0]!, lang)
+    .filter((i) => !i.formaReta);
   if (f.categoria !== 'laje' || itens.length === 0) return itens;
   const ancora = f.representantes[0]!;
   const planta = (detalharArmacaoDoNivel(p, f.levelId, { lang, perfil: 'cor' })?.desenhos ?? []).flatMap((d) => {

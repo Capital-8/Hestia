@@ -6,7 +6,7 @@ import { avisoDetalhamento, ehElementoDetalhavel, estadoDetalhe, gerarDetalhe, m
 import { colocarDetalheNaPrancha, mostrarNoModelo } from '../../editor/detalhamentoAcoes.ts';
 import { definirEscalaDetalhamentoElemento } from '../../editor/detalhamentoEscalasAcoes.ts';
 import { gerarVirtual, lerVirtual, rotuloVirtual } from '../../editor/detalhamentoVirtual.ts';
-import { categoriaDePrancha, nomeDaPrancha } from '../../editor/pranchaComposicao.ts';
+import { categoriaDePrancha, nomeDaPrancha, sincronizarVistasDetalhadas } from '../../editor/pranchaComposicao.ts';
 import { criarPranchaDetalhamento } from '../../editor/pranchaDetalhamento.ts';
 import { caixaDeFocoDoDesenho, layoutDetalheEmPapel, type AlcaNoPapel, type DesenhoNoPapel, type DetalheEmPapel } from '../../editor/detalheLayout.ts';
 import { editarNegativaDoApoio } from '../../editor/vaosApoios.ts';
@@ -305,6 +305,7 @@ export function DetalheView({ elementId }: { elementId: string }): ReactElement 
 
   const atualizar = (): void => {
     setErro(null);
+    sincronizarVistasDetalhadas(editor.store, lang);
     setRefresh((n) => n + 1);
   };
   const colocar = (): void => {

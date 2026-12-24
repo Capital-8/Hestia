@@ -5,6 +5,7 @@ import { findColumnType, gerarArmaduraEstrutural, isColumn, type Project } from 
 import { blocoDe, comporBlocosEmLinhas, comporBlocosQuebrando, type Bloco } from './compor.ts';
 import { chaveOpcoes, comCache } from './cacheDetalhe.ts';
 import { montarContextoPilar } from './pilarContexto.ts';
+import { arranquesDoPilar, fundacaoDoPilar } from './pilarArranque.ts';
 import { desenharElevacaoPilha } from './pilarElevacao.ts';
 import { desenharLances } from './pilarLances.ts';
 import { pilhaDoPilar } from './pilarPilha.ts';
@@ -42,7 +43,8 @@ export function detalharPilar(project: Project, pilarId: string, opcoes: OpcoesD
     const base = pilha[0]!.coluna;
     const marcaPilar = base.marca ?? (base.mark || base.id);
     const marcaBase = tituloDeIguais(marcaPilar, opcoes.marcasIguais);
-    const sub = { alvo: rec.alvo, numero: rec.numero, total: rec.total, comFundacao: rec.lances[0] === pilha[0] && rec.alvo === 0, ...(rec.total > 1 ? { marcaBase } : {}) };
+    const comFundacao = rec.lances[0] === pilha[0] && rec.alvo === 0;
+    const sub = { alvo: rec.alvo, numero: rec.numero, total: rec.total, comFundacao, ...(rec.total > 1 ? { marcaBase } : {}) };
     const lances = desenharLances(project, rec.lances, sub, opcoes);
     const ctxs = rec.lances.map((l) => montarContextoPilar(project, l.coluna.id, opcoes)!);
     const topo: Bloco[] = [];
@@ -62,6 +64,9 @@ export function detalharPilar(project: Project, pilarId: string, opcoes: OpcoesD
     const resto: DesenhoDetalhe[] = [...desenhosDeDobramento(project, pilarId, c.base.lang, c.base.perfil, undefined, opcoes.escalaForma), ...desenhosDasTabelas(project, pilarId, c.base.marca, c.base.lang, c.base.perfil, opcoes.perdaPct, undefined, true, undefined, marcaQuadro, opcoes.escalaGanchos)];
     const linhas = [topo, ...comporBlocosQuebrando(resto.map(blocoDe), LARGURA_ALVO_MM)];
     const { desenhos, composicao } = comporBlocosEmLinhas(linhas);
-    return { elementoId: pilarId, marca: c.base.marca, desenhos, composicao, avisos: c.base.avisos };
+    const baseZ = pilha[0]!.z0;
+    const apoio = comFundacao ? fundacaoDoPilar(project, base, baseZ) : null;
+    const avisos = [...c.base.avisos, ...(apoio && comFundacao && arranquesDoPilar(project, base, baseZ).length === 0 ? ['sem-arranque'] : [])];
+    return { elementoId: pilarId, marca: c.base.marca, desenhos, composicao, avisos };
   });
 }

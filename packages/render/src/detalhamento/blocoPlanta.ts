@@ -118,7 +118,9 @@ export function desenharPlantaBloco(c: ContextoSapata, camada: CamadaBloco = 'to
     todas: null,
   };
   const nomeCamada = chaveCamada[camada] ? tx(lang, chaveCamada[camada]!) : '';
-  const nome = `${c.base.marca}${c.estacas.length > 0 ? ` ${c.estacas.length}xø${diam}` : ''} ${tx(lang, 'planta')}${nomeCamada ? ` — ${nomeCamada}` : ''}`;
+  const nomeBase = `${c.base.marca}${c.estacas.length > 0 ? ` ${c.estacas.length}xø${diam}` : ''} ${tx(lang, 'planta')}`;
+  // Na lista lateral o texto é cortado à direita: a camada (o que diferencia as três plantas) vem primeiro.
+  const nome = nomeCamada ? `${nomeCamada} — ${nomeBase}` : nomeBase;
   // Legenda das famílias de armadura que aparecem nesta planta.
   {
     const tem = (f: (g: (typeof grupos)[number]) => boolean): boolean => grupos.some(f);
@@ -131,12 +133,17 @@ export function desenharPlantaBloco(c: ContextoSapata, camada: CamadaBloco = 'to
   }
   const cb = p.caixa();
   const yVista = cb.maxY + p.m(E.texto.subtituloMm + 6);
-  p.titulo({ x: minU, y: yVista }, tx(lang, 'planta').toUpperCase(), textoEscalaImpresso(lang, c.escalaPlanta));
+  const tituloPlanta = tx(lang, 'planta').toUpperCase();
+  p.titulo({ x: minU, y: yVista }, tituloPlanta, textoEscalaImpresso(lang, c.escalaPlanta));
+  if (nomeCamada) {
+    // O nome da camada fica na mesma linha e no mesmo corpo do título ("PLANTA - ARRANQUE"), não como expoente.
+    const fonte = E.texto.subtituloMm;
+    const yBase = yVista - p.m(fonte * 0.8);
+    const xSeparador = minU + p.m(larguraTextoMm(tituloPlanta, fonte) + 1.2);
+    p.texto({ x: xSeparador, y: yBase }, '-', { fontMm: fonte, cor: p.paleta.titulo });
+    p.texto({ x: xSeparador + p.m(larguraTextoMm('-', fonte) + 1.2), y: yBase }, nomeCamada, { fontMm: fonte });
+  }
   const rotuloEstacas = c.estacas.length > 0 ? ` ${c.estacas.length}xø${diam}` : '';
   p.titulo({ x: minU, y: yVista + p.m(E.texto.subtituloMm + E.texto.corpoMm + 7) }, `${c.base.tituloMarca}${rotuloEstacas}`, '', { elemento: true });
-  if (nomeCamada) {
-    const tituloPlanta = tx(lang, 'planta').toUpperCase();
-    p.texto({ x: minU + p.m(larguraTextoMm(tituloPlanta, E.texto.subtituloMm) + 2), y: yVista }, nomeCamada, { fontMm: E.texto.notaMm });
-  }
   return { id, tipo: 'elevacao', titulo: nome, escala: c.escalaPlanta, textoEscala: textoEscalaImpresso(lang, c.escalaPlanta), lista: p.lista(), caixa: p.caixa() };
 }
