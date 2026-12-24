@@ -23,7 +23,7 @@ import {
   type VizinhosEscada,
 } from '@hestia/model';
 import { chamadaDaPosicao } from './chamadas.ts';
-import { cotaDeNivel, textoCotaDecimal, textoNoTrecho, tracosDesenhados } from './escadaDesdobrada.ts';
+import { cotaDeNivel, cruzaCaixa, textoCotaDecimal, textoNoTrecho, tracosDesenhados } from './escadaDesdobrada.ts';
 import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm } from './estilo.ts';
 import { marcasDeExibicao } from './marcas.ts';
 import { Pincel } from './pincel.ts';
@@ -67,9 +67,12 @@ export function desenharPlantaEscada(
   }
   // Primeiro todos os traços; os textos ao longo deles entram depois, para não caírem sobre nenhum.
   const rotulos = [...barras(p, project, stair, lances, plano, lang), ...setas(p, lances, plano, lang)];
-  niveis(p, project, stair, lances, patamares, plano, lang);
+  const nivel = niveis(p, project, stair, lances, patamares, plano, lang);
   const linhas = tracosDesenhados(p);
   for (const r of rotulos) textoNoTrecho(p, r.a, r.b, r.texto, r.lado, r.fontMm, linhas);
+  // Os níveis por último: sobre nenhum traço, texto, viga ou barra.
+  const apoiosNoPlano = viz.apoios.map((a) => a.poly.map(plano));
+  for (const n of nivel) nivelEmLugarLivre(p, n.candidatos, n.texto, apoiosNoPlano);
   marcasDeCorte(p, lances, plano);
 
   const cb = p.caixa();
@@ -166,10 +169,31 @@ function barras(p: Pincel, project: Project, stair: Stair, lances: readonly Lanc
       if (caminho.length < 2) continue;
       const { desenho, a, b: fim } = atravessada ? rebatida(b, plano, l.eixo) : { desenho: caminho, a: caminho[0]!, b: caminho[caminho.length - 1]! };
       p.linha(b.face === 'superior' ? 'barra-negativa' : 'barra', desenho);
+      if (posicao.variaveis) distribuicao(p, daqui.map((x) => x.pontos.map((q) => plano({ x: q[0], y: q[1] }))), a, fim);
       rotulos.push({ a, b: fim, texto: chamadaDaPosicao(posicao, lang, daqui.length), lado: 1, fontMm: E.texto.notaMm });
     }
   }
   return rotulos;
+}
+
+/** Linha de distribuição da primeira à última barra da posição, atravessando a representativa. */
+function distribuicao(p: Pincel, barras: readonly Vec2[][], a: Vec2, b: Vec2): void {
+  const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  const u = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
+  const n = { x: -u.y, y: u.x };
+  // Afastamento de cada barra, na normal da representativa, pelo trecho mais longo dela.
+  const afastamentos = barras.map((pts) => {
+    const segs = pts.slice(1).map((q, i) => [pts[i]!, q] as const);
+    const [c, d] = segs.sort((x, y) => Math.hypot(y[1].x - y[0].x, y[1].y - y[0].y) - Math.hypot(x[1].x - x[0].x, x[1].y - x[0].y))[0]!;
+    return ((c.x + d.x) / 2 - a.x) * n.x + ((c.y + d.y) / 2 - a.y) * n.y;
+  });
+  const meio = { x: a.x + u.x * len * 0.35, y: a.y + u.y * len * 0.35 };
+  const em = (d: number): Vec2 => ({ x: meio.x + n.x * d, y: meio.y + n.y * d });
+  const [de, ate] = [em(Math.min(...afastamentos)), em(Math.max(...afastamentos))];
+  if (Math.hypot(ate.x - de.x, ate.y - de.y) < 0.02) return;
+  p.seg('cota', de, ate);
+  p.tique(de);
+  p.tique(ate);
 }
 
 /** Transversal na planta com as pernas deitadas no sentido do lance, no comprimento delas, para a dobra aparecer. */
@@ -210,7 +234,8 @@ function niveis(
   patamares: readonly { ci: number; poly: Vec2[] }[],
   plano: NoPlano,
   lang: NonNullable<OpcoesDetalhe['lang']>,
-): void {
+): Nivel[] {
+  const saida: Nivel[] = [];
   const espessura = project.stairTypes[stair.typeId]?.landingThickness || lances[0]?.esp || 0.15;
   for (const q of patamares) {
     const h = `h=${textoCotaDecimal(espessura, lang)}`;
@@ -221,15 +246,42 @@ function niveis(
     p.texto({ x: c.x, y: c.y + p.m(1) }, `${tx(lang, 'lanceSigla')}${q.ci + 1}`, { center: true, fontMm: E.texto.notaMm });
     p.texto({ x: c.x, y: c.y - p.m(E.texto.notaMm * 0.8 + 0.6) }, h, { center: true, fontMm: E.texto.notaMm });
     const antes = lances.filter((l) => l.ci < q.ci).pop();
-    if (antes) cotaDeNivel(p, c.x, c.y + r + p.m(2), textoCotaDecimal(antes.zb, lang));
+    const anel = q.poly.map(plano);
+    const perto = [2, 6, 10].flatMap((d) => [0, -10, 10, -18, 18].flatMap((dx) => [{ x: c.x + p.m(dx), y: c.y + r + p.m(d) }, { x: c.x + p.m(dx), y: c.y - r - p.m(d + 4) }]));
+    if (antes) saida.push({ texto: textoCotaDecimal(antes.zb, lang), candidatos: [...perto.filter((v) => dentro(v, anel)), ...perto] });
   }
   const primeiro = lances[0];
   const ultimo = lances[lances.length - 1];
-  for (const [l, s, z] of [[primeiro, -0.12, primeiro?.za], [ultimo, (ultimo?.L ?? 0) + 0.12, ultimo?.zb]] as const) {
+  for (const [l, s, sentido, z] of [[primeiro, 0, -1, primeiro?.za], [ultimo, ultimo?.L ?? 0, 1, ultimo?.zb]] as const) {
     if (!l || z === undefined) continue;
-    const q = plano(l.ponto(s, 0.3));
-    cotaDeNivel(p, q.x, q.y, textoCotaDecimal(z, lang));
+    // Do lado de fora da ponta primeiro; depois para dentro do lance.
+    const candidatos = [0.25, 0.4, 0.6, 0.85, -0.3, -0.55, -0.8].flatMap((d) => [0.3, 0.55, 0.8, 0.1, 0.95].map((f) => plano(l.ponto(s + sentido * d, f))));
+    saida.push({ texto: textoCotaDecimal(z, lang), candidatos });
   }
+  return saida;
+}
+
+interface Nivel {
+  texto: string;
+  candidatos: Vec2[];
+}
+
+const dentro = (q: Vec2, anel: readonly Vec2[]): boolean =>
+  anel.reduce((n, a, i) => {
+    const b = anel[(i + 1) % anel.length]!;
+    return a.y > q.y !== b.y > q.y && q.x < a.x + ((q.y - a.y) * (b.x - a.x)) / (b.y - a.y) ? !n : n;
+  }, false);
+
+function nivelEmLugarLivre(p: Pincel, candidatos: readonly Vec2[], texto: string, apoios: readonly Vec2[][]): void {
+  const linhas = tracosDesenhados(p);
+  const largura = p.m(2.4 + larguraTextoMm(texto, E.texto.notaMm));
+  const altura = p.m(2.4 + E.texto.notaMm + 1);
+  const livre = (q: Vec2): boolean => {
+    const c = { x0: q.x - p.m(1.6), y0: q.y - p.m(0.3), x1: q.x + largura, y1: q.y + altura };
+    return !linhas.some((s) => cruzaCaixa(s, c)) && !p.colideTexto(c, p.m(0.3)) && !apoios.some((a) => dentro(q, a));
+  };
+  const q = candidatos.find(livre) ?? candidatos[0]!;
+  cotaDeNivel(p, q.x, q.y, texto);
 }
 
 /** Ponto do patamar mais longe das barras já desenhadas, para o círculo não cair sobre elas. */

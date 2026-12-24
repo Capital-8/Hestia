@@ -126,8 +126,25 @@ export function desenharCorteEscada(
   // Barras do lance e, de outros lances, o trecho que passa pela faixa deste corte.
   const lado = l.ponto(0, 1);
   const n1 = paraLocal([lado.x, lado.y, 0]).n;
+  const meioN = n1 / 2;
   const janela = todas.map(({ b, pts }) => {
     if (b.lanceIndice === undefined || b.lanceIndice === l.indice) return { b, pts };
+    // Barra que cruza o plano em viés (nem ao longo do lance, nem atravessada): só o ponto onde é cortada.
+    const inclinada = pts.slice(1).some((q, i) => {
+      const ds = Math.abs(q.s - pts[i]!.s);
+      const dn = Math.abs(q.n - pts[i]!.n);
+      return dn > 0.05 && ds > 0.05 && Math.min(ds, dn) > 0.1 * Math.max(ds, dn);
+    });
+    if (inclinada) {
+      const furo = pts.slice(1).flatMap((q, i) => {
+        const a = pts[i]!;
+        if ((a.n - meioN) * (q.n - meioN) > 0 || Math.abs(q.n - a.n) < 1e-9) return [];
+        const t = (meioN - a.n) / (q.n - a.n);
+        const s = a.s + (q.s - a.s) * t;
+        return s > c.minS + 0.02 && s < c.maxS - 0.02 ? [{ s, z: a.z + (q.z - a.z) * t }] : [];
+      })[0];
+      return { b, pts: furo ? [{ s: furo.s, n: meioN - 0.02, z: furo.z }, { s: furo.s, n: meioN + 0.02, z: furo.z }] : [] };
+    }
     const corte = recortarNaFaixa(pts, c.minS, c.maxS, Math.min(0, n1), Math.max(0, n1));
     const nasPontas = corte.every((q) => q.s <= 0.3 || q.s >= l.L - 0.3);
     const noNivel = corte.every((q) => q.z >= c.minZ - 1e-6 && q.z <= c.maxZ + 1e-6);

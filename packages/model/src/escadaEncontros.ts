@@ -177,6 +177,29 @@ export function vizinhosDaEscada(project: Project, stair: Stair, z0: number, z1:
   return out;
 }
 
+/**
+ * Até onde o concreto `alcance` (ao longo de `dir` desde `tip`) pode ser usado para a ponta da barra ficar com o
+ * cobrimento também de uma borda em viés ou de um canto. Borda de esquadro não muda nada.
+ */
+export function alcanceComCobrimento(poly: readonly Vec2[], tip: Vec2, dir: Vec2, alcance: number): number {
+  const folga = 0.029;
+  const perto = (s: number): number => {
+    const q = { x: tip.x + dir.x * s, y: tip.y + dir.y * s };
+    return Math.min(
+      ...poly.map((a, i) => {
+        const b = poly[(i + 1) % poly.length]!;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const t = Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+        return Math.hypot(q.x - a.x - dx * t, q.y - a.y - dy * t);
+      }),
+    );
+  };
+  let r = alcance;
+  while (r > folga + 0.005 && alcance - r < 0.2 && perto(r - folga) < 0.0255) r -= 0.002;
+  return r;
+}
+
 /** Concreto da placa (menos os furos) que começa junto da ponta: até onde vai, ou 0. */
 function alcanceDaPlaca(p: Placa, tip: Vec2, dir: Vec2): number {
   let faixas = intervalosNoAnel(p.poly, tip, dir);
@@ -242,7 +265,7 @@ export function encontroDoLance(
     const terminal = !stair.components[lado === 'ini' ? l.ci - 2 : l.ci + 2];
     const alcanceEm = (f: number): number => {
       const faixa = intervalosNoAnel(poly, l.ponto(sPonta, f), dir).find(([a, b]) => a <= 0.05 && b > 0);
-      return faixa ? faixa[1] : 0;
+      return faixa ? alcanceComCobrimento(poly, l.ponto(sPonta, f), dir, faixa[1]) : 0;
     };
     return {
       lado,

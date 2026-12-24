@@ -1,12 +1,13 @@
 import { barrasDoElemento, chavePosicaoBarra, formatarNumeroTabelaFerros, posicoesComBarrasDoElemento, posicoesDoElemento, tabelaFerrosDoProjeto, type ArmaduraBarra, type Id, type PosicaoBarra, type Project } from '@hestia/model';
 import { ehBloco, papelDaPosicao } from './chamadas.ts';
 import { alturaDaForma, desenharFormaNaCelula } from './formaCelula.ts';
-import { formaDaPosicao, type FormaTrechos } from './formaTrechos.ts';
+import { type FormaTrechos } from './formaTrechos.ts';
 import type { Lang } from '../i18n.ts';
 import { t } from '../i18n.ts';
 import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoBitola, type PapelTraco, type PerfilCor } from './estilo.ts';
 import { desenharGanchosDe } from './ganchos.ts';
 import { desenharGrade, type LinhaGrade } from './grade.ts';
+import { formaDaBarraDaPosicao } from './formaVariavel.ts';
 import { Pincel } from './pincel.ts';
 import { tx } from './textos.ts';
 import type { DesenhoDetalhe } from './tipos.ts';
@@ -142,7 +143,7 @@ export function desenharTabelaFerros(d: DadosTabelaElemento, lang: Lang, perfil:
     const dela = d.posicoes.filter((q) => classe(q) === tb.material && q.bitolaMm === tb.bitolaMm).sort((a, b) => a.numero - b.numero);
     for (const q of dela) {
       const barra = d.barras?.get(q.chave);
-      const forma: FormaTrechos | null = barra ? formaDaPosicao(barra, q.comprimentoUnitarioCm) : null;
+      const forma: FormaTrechos | null = barra ? formaDaBarraDaPosicao(barra, q, lang) : null;
       corpo.push({
         alturaMm: alturaDaForma(forma),
         celulas: [
@@ -165,7 +166,7 @@ export function desenharTabelaFerros(d: DadosTabelaElemento, lang: Lang, perfil:
           },
           { texto: fmt(q.bitolaMm, 1), col: 2, alinhar: 'dir' },
           { texto: String(q.quantidadeTotal), col: 3, alinhar: 'dir' },
-          { texto: String(q.comprimentoUnitarioCm), col: 4, alinhar: 'dir' },
+          { texto: q.variaveis ? 'VAR' : String(q.comprimentoUnitarioCm), col: 4, alinhar: 'dir' },
           { texto: fmt(q.comprimentoTotalM, 2), col: 5, alinhar: 'dir' },
           { texto: fmt(q.pesoTotalKg, 2), col: 6, alinhar: 'dir' },
           { texto: '', col: 7, desenho: (pp, caixa) => desenharFormaNaCelula(pp, forma, caixa, papelNaTabela(d, q, barra), lang) },

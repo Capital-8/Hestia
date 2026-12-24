@@ -307,7 +307,7 @@ function conteudoDaTabela(p: Project, view: ScheduleView, lang: Lang): PaperTabl
               pos.posicao,
               fmt(pos.bitolaMm, 1),
               String(pos.quantidade),
-              String(pos.comprimentoUnitarioCm),
+              pos.variaveis ? 'VAR' : String(pos.comprimentoUnitarioCm),
               fmt(pos.comprimentoTotalM, 3),
             ],
           });

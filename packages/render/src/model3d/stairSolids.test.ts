@@ -101,22 +101,24 @@ describe('sólidos de escada (3D, decisões 0011 §1 e 0012)', () => {
     expect(Math.abs(total(buildStairSolids([s])) - piecesVolume(s))).toBeLessThan(1e-9);
   });
 
-  it('L com patamar: a peça de patamar está presente, à cota do patamar, com fundo plano em zTop − (h + T)', () => {
+  it('L com patamar: a peça de patamar está presente, à cota do patamar, com fundo plano na espessura do patamar', () => {
     const s = lStair();
     const pieces = stairBody(s, { slabThickness: 0.15 }).pieces;
-    const landing = pieces.find((p) => p.kind === 'landing');
+    // O patamar tem a parte plana e as faixas em que o fundo dobra até a rampa dos lances vizinhos.
+    const landing = pieces.find((p) => p.kind === 'landing' && Math.abs(p.bottom!.a) < 1e-12 && Math.abs(p.bottom!.b) < 1e-12);
     expect(landing).toBeDefined();
     const landingStep = s.steps.find((st) => st.kind === 'landing')!;
     expect(landing!.zTop).toBeCloseTo(landingStep.z, 9);
-    const T = (s.type.structuralDepth * Math.hypot(P, s.riserHeight)) / P;
     expect(landing!.bottom.a).toBeCloseTo(0, 12);
     expect(landing!.bottom.b).toBeCloseTo(0, 12);
-    expect(landing!.bottom.c).toBeCloseTo(landing!.zTop - (s.riserHeight + T), 9);
+    // Patamar é a laje simples da escada: fundo na espessura dele, não na do degrau da rampa.
+    expect(landing!.bottom.c).toBeCloseTo(landing!.zTop - 0.15, 9);
   });
 
   it('L com patamar: volume da malha = Σ volumes das peças de stairBody', () => {
     const s = lStair();
-    expect(Math.abs(total(buildStairSolids([s])) - piecesVolume(s))).toBeLessThan(1e-9);
+    // Os recortes das dobras do patamar somam um arredondamento da ordem de 1e-9 m³.
+    expect(Math.abs(total(buildStairSolids([s])) - piecesVolume(s))).toBeLessThan(1e-8);
   });
 
   it('piso e espelho: volume = Σ degraus (área × espessura do piso) + espelhos (área × espessura do espelho × altura)', () => {

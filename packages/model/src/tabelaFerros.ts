@@ -11,6 +11,7 @@ import { dependenciaDasEmendas } from './vigaEmendas.ts';
 import { faixaEstrutural } from './wallType.ts';
 import type { Lang } from './i18n.ts';
 import { comprimentoImpressoM } from './formaTrechos.ts';
+import { marcarVariaveis } from './posicaoVariavel.ts';
 import {
   isBeam,
   isColumn,
@@ -82,6 +83,13 @@ export interface FormaBarra {
   cotasMm: number[];
 }
 
+/** Uma barra de uma posição de comprimento variável. */
+export interface BarraVariavel {
+  comprimentoCm: number;
+  /** Cota do trecho que varia. */
+  trechoCm: number;
+}
+
 /** Uma posição (N) da tabela de ferros, já agrupada por barras idênticas. */
 export interface PosicaoBarra {
   numero: number;
@@ -106,6 +114,8 @@ export interface PosicaoBarra {
   pesoTotalKg: number;
   forma: FormaBarra;
   chamada: string;
+  /** Presente quando o comprimento varia de barra para barra (`C=VAR`); `comprimentoUnitarioM` é só a média. */
+  variaveis?: BarraVariavel[];
   /** Sobrescrita manual aplicada (`armaduraPosicoes`). */
   manual: boolean;
 }
@@ -599,9 +609,10 @@ export function formatarChamadaBarra(d: DadosChamadaBarra): string {
   const lang = d.lang ?? 'pt';
   const prefixo = d.gruposSimetricos && d.gruposSimetricos > 1 ? `${d.gruposSimetricos}x` : '';
   const partes: string[] = [`${prefixo}${d.quantidade}`, `N${d.posicao}`, `ø${fmtBitola(d.bitolaMm, lang)}`];
-  if (d.espacamentoCm !== undefined && Number.isFinite(d.espacamentoCm) && d.espacamentoCm > 0) partes.push(`c/${fmtNum(d.espacamentoCm, 2, lang)}`);
+  // Barra única não tem distribuição.
+  if (d.quantidade !== 1 && d.espacamentoCm !== undefined && Number.isFinite(d.espacamentoCm) && d.espacamentoCm > 0) partes.push(`c/${fmtNum(d.espacamentoCm, 2, lang)}`);
   if (d.camada !== undefined && Number.isFinite(d.camada) && d.camada > 0) partes.push(`(${Math.round(d.camada)}c)`);
-  if (d.variavel) partes.push('VAR');
+  if (d.variavel) partes.push('C=VAR');
   else partes.push(`C=${Math.round(Math.max(0, d.comprimentoM) * 100)}`);
   return partes.join(' ');
 }
@@ -615,6 +626,8 @@ export function chavePosicaoBarra(
   barra: Pick<ArmaduraBarra, 'pontos' | 'comprimentoM' | 'comprimentoCorteM' | 'bitolaMm' | 'material' | 'papel' | 'ganchos'>,
   forma?: FormaBarra,
 ): string {
+  const variavel = (barra as { variavel?: { chave: string } }).variavel;
+  if (variavel) return variavel.chave;
   // Sem forma pronta a chave é memorizada por barra (as barras geradas são as mesmas enquanto o elemento não muda).
   const pronta = forma ? undefined : CHAVES_DE_BARRA.get(barra);
   if (pronta !== undefined) return pronta;
@@ -658,6 +671,7 @@ interface ItemElemento {
   comprimentoM: number;
   quantidade: number;
   espacamentoCm?: number;
+  variaveis?: BarraVariavel[];
 }
 
 interface ResultadoElemento {
@@ -830,15 +844,27 @@ function calcularElemento(project: Project, element: EstruturalOuEscada): Result
     const gerado = gerarArmaduraEstrutural(project, element, tipo);
     barras = gerado.barras;
   }
+  if (element.kind === 'stair') marcarVariaveis(barras);
   const porChave = new Map<string, ItemElemento>();
   const barrasPorChave = new Map<string, ArmaduraBarra>();
   for (const barra of barras) {
     const forma = formaDaBarra(barra);
     const chave = chavePosicaoBarra(barra, forma);
     // soma das cotas impressas (ver `formaTrechos.ts`): a tabela e o peso fecham com o desenho
-    const comprimentoM = comprimentoImpressoM(barra, comprimentoDesenvolvidoM(barra));
+    const impresso = comprimentoImpressoM(barra, comprimentoDesenvolvidoM(barra));
+    // Posição variável: soma os centímetros escritos na tabelinha, para os totais fecharem com ela.
+    const comprimentoM = barra.variavel ? Math.round(impresso * 100) / 100 : impresso;
     const existente = porChave.get(chave);
     if (existente) {
+      if (barra.variavel) {
+        // Comprimento variável: o item guarda cada barra; o total soma os comprimentos reais.
+        existente.variaveis!.push({ comprimentoCm: Math.round(comprimentoM * 100), trechoCm: barra.variavel.trechoCm });
+        if (barra.variavel.trechoCm > (barrasPorChave.get(chave)!.variavel?.trechoCm ?? 0)) {
+          barrasPorChave.set(chave, barra);
+          existente.forma = forma;
+        }
+        existente.comprimentoM += (comprimentoM - existente.comprimentoM) / (existente.quantidade + 1);
+      }
       existente.quantidade += 1;
       // A barra representativa dá a cor da posição: se ela está nas duas faces, vale a de baixo (negativa = só em cima).
       if (barra.papel === 'malha' && barra.face !== 'superior' && barrasPorChave.get(chave)?.face === 'superior') barrasPorChave.set(chave, barra);
@@ -851,6 +877,7 @@ function calcularElemento(project: Project, element: EstruturalOuEscada): Result
         forma,
         comprimentoM,
         quantidade: 1,
+        ...(barra.variavel ? { variaveis: [{ comprimentoCm: Math.round(comprimentoM * 100), trechoCm: barra.variavel.trechoCm }] } : {}),
         ...(typeof (barra as { espacamentoCm?: number }).espacamentoCm === 'number'
           ? { espacamentoCm: (barra as { espacamentoCm: number }).espacamentoCm }
           : {}),
@@ -943,6 +970,7 @@ function construirPosicoes(itens: readonly ItemAgregado[], overrides?: Record<st
       comprimentoTotalM: comprimentoUnitarioM * quantidadeTotal,
       pesoUnitarioKg,
       pesoTotalKg: pesoUnitarioKg * quantidadeTotal,
+      ...(item.variaveis ? { variaveis: item.variaveis } : {}),
       forma: item.forma,
       chamada: formatarChamadaBarra({
         quantidade,
@@ -950,6 +978,7 @@ function construirPosicoes(itens: readonly ItemAgregado[], overrides?: Record<st
         bitolaMm: item.bitolaMm,
         ...(espacamentoCm !== undefined ? { espacamentoCm } : {}),
         comprimentoM: comprimentoUnitarioM,
+        ...(item.variaveis ? { variavel: true } : {}),
         lang,
       }),
       manual: manual.has(item.chave),

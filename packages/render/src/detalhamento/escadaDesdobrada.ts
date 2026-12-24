@@ -4,9 +4,10 @@
  * lance, a transversal desdobrada e as cotas de nível.
  */
 import type { Vec2 } from '@hestia/geom';
-import { formaDaPosicao, type ArmaduraBarra, type PosicaoBarra } from '@hestia/model';
+import { type ArmaduraBarra, type PosicaoBarra } from '@hestia/model';
 import type { Lang } from '../i18n.ts';
 import { chamadaDaPosicao } from './chamadas.ts';
+import { formaDaBarraDaPosicao } from './formaVariavel.ts';
 import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, simboloDecimal, textoTrecho } from './estilo.ts';
 import { caixaDoTexto, caixasSeCruzam, type CaixaTextoMm, type Pincel } from './pincel.ts';
 
@@ -59,14 +60,15 @@ function descida(caminho: readonly Vec2[], obstaculos: readonly Segmento[], folg
 }
 
 /** Comprimento (cm) de cada trecho desenhado: o da tabela de ferros quando a forma tem os mesmos trechos. */
-function comprimentos(item: BarraDesdobrada): number[] {
+function comprimentos(item: BarraDesdobrada, lang: Lang): string[] {
+  const escrito = (t: { cm: number; texto?: string }): string => t.texto ?? textoTrecho(t.cm, lang);
   const geo = segmentosDe(item.caminho).map(([a, b]) => Math.hypot(b.x - a.x, b.y - a.y) * 100);
-  const f = formaDaPosicao(item.barra, item.posicao.comprimentoUnitarioCm);
-  if (!f || f.trechos.length !== geo.length) return geo.map((c) => Math.round(c));
+  const f = formaDaBarraDaPosicao(item.barra, item.posicao, lang);
+  if (!f || f.trechos.length !== geo.length) return geo.map((c) => textoTrecho(Math.round(c), lang));
   const erro = (l: readonly number[]): number => l.reduce((s, c, i) => s + Math.abs(c - geo[i]!), 0);
   const direto = f.trechos.map((t) => t.cm);
-  const inverso = [...direto].reverse();
-  return erro(direto) <= erro(inverso) ? direto : inverso;
+  const escritos = f.trechos.map(escrito);
+  return erro(direto) <= erro([...direto].reverse()) ? escritos : escritos.reverse();
 }
 
 /** Textos inclinados já escritos: a caixa envolvente guardada pelo pincel e os pedaços que o texto ocupa de fato. */
@@ -148,15 +150,16 @@ export function desenharDesdobradas(p: Pincel, itens: readonly BarraDesdobrada[]
     const pts = item.caminho.map((q) => ({ x: q.x, y: q.y + dy }));
     p.linha('barra-desdobrada', pts);
     const segs = segmentosDe(pts);
-    const cms = comprimentos(item);
-    const maior = cms.indexOf(Math.max(...cms));
+    const cms = comprimentos(item, lang);
+    const tamanhos = segs.map(([a, b]) => Math.hypot(b.x - a.x, b.y - a.y));
+    const maior = tamanhos.indexOf(Math.max(...tamanhos));
     const [u, v] = segs[maior]!;
     textoNoTrecho(p, u, v, chamadaDaPosicao(item.posicao, lang, item.posicao.quantidade), -1, E.texto.corpoMm);
     segs.forEach(([a, b], i) => {
       // Pernas na vertical: o valor vai para fora da barra.
       const vertical = Math.abs(b.x - a.x) < 1e-6;
       const paraFora = (a.x + b.x) / 2 < (pts[0]!.x + pts[pts.length - 1]!.x) / 2 ? 1 : -1;
-      textoNoTrecho(p, a, b, textoTrecho(cms[i]!, lang), vertical ? paraFora : 1, E.texto.notaMm);
+      textoNoTrecho(p, a, b, cms[i]!, vertical ? paraFora : 1, E.texto.notaMm);
     });
     tudo.push(...segs.map(([u, v]) => [{ x: u.x, y: u.y - p.m(7) }, { x: v.x, y: v.y - p.m(7) }] as const), ...segs);
   }
@@ -180,8 +183,9 @@ export function cotaDistribuicao(p: Pincel, a: Vec2, b: Vec2, texto: string): Se
 
 /** Transversal desdobrada (forma real, pernas para cima) centrada em `x`, abaixo de `yTopo`. */
 export function desenharTransversalDesdobrada(p: Pincel, posicao: PosicaoBarra, barra: ArmaduraBarra, quantas: number, x: number, yTopo: number, lang: Lang): number {
-  const f = formaDaPosicao(barra, posicao.comprimentoUnitarioCm);
+  const f = formaDaBarraDaPosicao(barra, posicao, lang);
   const cms = f?.trechos.map((t) => t.cm) ?? [posicao.comprimentoUnitarioCm];
+  const escrito = (i: number): string => f?.trechos[i]?.texto ?? textoTrecho(cms[i]!, lang);
   const meio = Math.floor(cms.length / 2);
   const largura = cms[meio]! / 100;
   const perna = (i: number): number => (cms[i] ?? 0) / 100;
@@ -191,9 +195,9 @@ export function desenharTransversalDesdobrada(p: Pincel, posicao: PosicaoBarra, 
   const x0 = x - largura / 2;
   const x1 = x + largura / 2;
   p.linha('barra-desdobrada', [...(antes ? [{ x: x0, y: y + antes }] : []), { x: x0, y }, { x: x1, y }, ...(depois ? [{ x: x1, y: y + depois }] : [])]);
-  textoNoTrecho(p, { x: x0, y }, { x: x1, y }, textoTrecho(cms[meio]!, lang), 1, E.texto.notaMm);
-  if (antes) p.texto({ x: x0 - p.m(larguraTextoMm(textoTrecho(cms[0]!, lang), E.texto.notaMm) + 1.5), y: y + p.m(0.5) }, textoTrecho(cms[0]!, lang), { fontMm: E.texto.notaMm });
-  if (depois) p.texto({ x: x1 + p.m(1.5), y: y + p.m(0.5) }, textoTrecho(cms[cms.length - 1]!, lang), { fontMm: E.texto.notaMm });
+  textoNoTrecho(p, { x: x0, y }, { x: x1, y }, escrito(meio), 1, E.texto.notaMm);
+  if (antes) p.texto({ x: x0 - p.m(larguraTextoMm(escrito(0), E.texto.notaMm) + 1.5), y: y + p.m(0.5) }, escrito(0), { fontMm: E.texto.notaMm });
+  if (depois) p.texto({ x: x1 + p.m(1.5), y: y + p.m(0.5) }, escrito(cms.length - 1), { fontMm: E.texto.notaMm });
   const texto = chamadaDaPosicao(posicao, lang, quantas, null);
   const at = { x, y: y - p.m(E.texto.corpoMm + 1.5) };
   p.texto(at, texto, { center: true });

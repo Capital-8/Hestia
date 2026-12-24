@@ -110,7 +110,7 @@ describe('Estilo de detalhamento: constantes únicas exportadas', () => {
     expect(ESTILO_DETALHAMENTO.simbolos.chamadaPernaHorizontal).toBe(true);
     expect(tituloDetalhamento('V1', 25)).toEqual({ nome: 'V1', escala: 'ESC 1:25', texto: 'V1 / ESC 1:25' });
     expect(formatarChamadaBarra({ quantidade: 4, posicao: 1, bitolaMm: 12.5, comprimentoM: 2.94, camada: 2 })).toBe('4 N1 ø12,5 (2c) C=294');
-    expect(formatarChamadaBarra({ quantidade: 10, posicao: 22, bitolaMm: 8, gruposSimetricos: 2, variavel: true, comprimentoM: 0 })).toBe('2x10 N22 ø8,0 VAR');
+    expect(formatarChamadaBarra({ quantidade: 10, posicao: 22, bitolaMm: 8, gruposSimetricos: 2, variavel: true, comprimentoM: 0 })).toBe('2x10 N22 ø8,0 C=VAR');
   });
 
   it('resolve o perfil ligado por padrão em vista de armadura, com desligamento e opção por prancha/vista', () => {

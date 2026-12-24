@@ -601,6 +601,8 @@ export interface ArmaduraGanchoAplicado {
 }
 
 export interface ArmaduraBarra {
+  /** Membro de uma posição de comprimento variável (posição única para barras em que só um trecho muda). */
+  variavel?: { chave: string; trechoCm: number };
   id: string;
   papel: ArmaduraPapel;
   face?: ArmaduraFace;

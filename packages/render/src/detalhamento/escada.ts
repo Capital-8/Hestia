@@ -17,6 +17,7 @@ import {
 import { chaveOpcoes, comCache } from './cacheDetalhe.ts';
 import { desenharCorteEscada } from './escadaCorte.ts';
 import { desenharPlantaEscada } from './escadaPlanta.ts';
+import { tabelaDeComprimentos } from './formaVariavel.ts';
 import { blocoDe, comporBlocosEmLinhas, comporBlocosQuebrando } from './compor.ts';
 import { desenhosDeDobramento } from './formaDetalhe.ts';
 import { desenhosDasTabelas, desenharTabelaFerros, desenharTabelaPesos, type DadosTabelaElemento } from './tabelaFerrosDesenho.ts';
@@ -86,6 +87,8 @@ export function detalharEscada(project: Project, escadaId: string, opcoes: Opcoe
     const formas = desenhosDeDobramento(project, escadaId, opcoes.lang ?? project.lang ?? 'pt', opcoes.perfil ?? 'mono', undefined, opcoes.escalaForma);
     const numeros = new Set(posicoesComBarrasDoElemento(project, escadaId).filter((x) => noCorte.has(x.posicao.chave)).map((x) => `forma-N${x.posicao.numero}`));
     resto.push(...formas.filter((d) => !numeros.has(d.id)));
+    const variaveis = posicoesComBarrasDoElemento(project, escadaId).filter((x) => x.posicao.variaveis);
+    resto.push(...variaveis.map((x) => tabelaDeComprimentos(x.posicao, opcoes.lang ?? project.lang ?? 'pt', opcoes.perfil ?? 'mono')));
     resto.push(...tabelasDaEscada(project, escadaId, marca, opcoes.lang, opcoes.perfil, opcoes.perdaPct, volume, opcoes.escalaGanchos));
     const linhas = [[blocoDe(planta), ...cortes.map(blocoDe)], ...comporBlocosQuebrando(resto.map(blocoDe), LARGURA_ALVO_MM)];
     const { desenhos, composicao } = comporBlocosEmLinhas(linhas);

@@ -6,7 +6,7 @@
 import type { Vec2 } from '@hestia/geom';
 import { comprimentoRetoGanchoM, type ArmaduraDef } from './armadura.ts';
 import { linhasDaPonta, pontaDaBarra, type DadosBarra, type PontoUZ } from './escadaBarras.ts';
-import { encontroDoLance, intervalosNoAnel, vigaNoCanto, vizinhosDaEscada, type Encontro } from './escadaEncontros.ts';
+import { alcanceComCobrimento, encontroDoLance, intervalosNoAnel, vigaNoCanto, vizinhosDaEscada, type Encontro } from './escadaEncontros.ts';
 import { contornoDoPatamar, espessuraPatamar, lancesDaEscada, linhaDosDegraus, rampaDoFundo, type LanceEscada } from './escadaGeometria.ts';
 import { stairBaseZ, stairTopZ } from './queries.ts';
 import type { Stair, StairType } from './stairTypes.ts';
@@ -93,6 +93,10 @@ export function gerarArmaduraDaEscada(
       fim: encontroDoLance(stair, tipo, lances, viz, l, 'fim'),
     });
   }
+  // Toco reto de menos de 40 cm não é barra que se monte: as vizinhas cobrem o canto.
+  const emitirTudo = emitir;
+  emitir = (regra, papel, face, pts, opts) =>
+    pts.length === 2 && Math.hypot(pts[1]![0] - pts[0]![0], pts[1]![1] - pts[0]![1], pts[1]![2] - pts[0]![2]) < 0.4 ? true : emitirTudo(regra, papel, face, pts, opts);
   // A perna da transversal é a mesma na escada toda: cabe na peça mais fina (uma posição só).
   const patamarFino = stair.components.some((c) => c.kind === 'landing') && tipo.landingThickness > 0 ? [tipo.landingThickness] : [];
   const espMin = Math.min(...lances.map((l) => l.esp), ...patamarFino);
@@ -300,7 +304,11 @@ function armarPatamar(
           return lado > Math.min(0, n1) - 1e-6 && lado < Math.max(0, n1) + 1e-6;
         });
         if (coberta) continue;
-        for (const [a, b] of intervalosNoAnel(poly, origem, dir)) {
+        for (let [a, b] of intervalosNoAnel(poly, origem, dir)) {
+          // Borda em viés: cada ponta recua até ter o cobrimento medido na perpendicular.
+          const em = (s: number): Vec2 => paraMundo({ x: origem.x + dir.x * s, y: origem.y + dir.y * s });
+          b = a + alcanceComCobrimento(mundo, em(a), d, b - a);
+          a = b - alcanceComCobrimento(mundo, em(b), { x: -d.x, y: -d.y }, b - a);
           if (!(b - a > 2 * cov + 0.01)) continue;
           const p1 = paraMundo({ x: origem.x + dir.x * (a + cov), y: origem.y + dir.y * (a + cov) });
           const p2 = paraMundo({ x: origem.x + dir.x * (b - cov), y: origem.y + dir.y * (b - cov) });

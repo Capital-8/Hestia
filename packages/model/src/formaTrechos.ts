@@ -21,6 +21,8 @@ export interface TrechoForma {
   mm: number;
   /** Cota impressa (cm inteiro) que fecha a conta com as demais. */
   cm: number;
+  /** Texto no lugar da cota (trecho de comprimento variável). */
+  texto?: string;
 }
 
 export interface DobraForma {

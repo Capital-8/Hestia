@@ -69,6 +69,7 @@ const TEXTOS = {
   armacaoEscada: { pt: 'Armação positiva da escada', en: 'Bottom reinforcement of stair', es: 'Armadura positiva de la escalera', de: 'Untere Bewehrung der Treppe', fr: "Armature inférieure de l'escalier", it: 'Armatura inferiore della scala', pl: 'Zbrojenie dolne schodów' },
   corteTitulo: { pt: 'Corte', en: 'Section', es: 'Corte', de: 'Schnitt', fr: 'Coupe', it: 'Sezione', pl: 'Przekrój' },
   lanceSigla: { pt: 'LE', en: 'ST', es: 'TE', de: 'TL', fr: 'VE', it: 'RS', pl: 'BS' },
+  ate: { pt: 'a', en: 'to', es: 'a', de: 'bis', fr: 'à', it: 'a', pl: 'do' },
   sobe: { pt: 'SOBE', en: 'UP', es: 'SUBE', de: 'AUF', fr: 'MONTE', it: 'SALE', pl: 'W GÓRĘ' },
   patamar: { pt: 'patamar', en: 'landing', es: 'descanso', de: 'Podest', fr: 'palier', it: 'pianerottolo', pl: 'podest' },
   barraSuperior: { pt: 'barra superior', en: 'top bar', es: 'barra superior', de: 'obere Bewehrung', fr: 'barre supérieure', it: 'barra superiore', pl: 'pręt górny' },
