@@ -61,10 +61,11 @@ export function cotas(p: Pincel, l: LanceEscada, c: ConcretoDoCorte, encontros: 
   const normal = { x: -l.tan * l.cos, y: l.cos };
   const a = { x: s, y: za + (s - l.s0) * l.tan - l.tv };
   const em = (d: number): Vec2 => ({ x: a.x + normal.x * d, y: a.y + normal.y * d });
-  p.linha('cota', [em(-p.m(8)), em(l.esp)]);
+  // A cota encosta nas duas faces da laje, medida na normal, sem trecho solto fora do concreto.
+  p.linha('cota', [a, em(l.esp)]);
   p.tique(a);
   p.tique(em(l.esp));
-  p.textoGirado(em(-p.m(11)), (Math.atan(l.tan) * 180) / Math.PI, textoCota(l.esp));
+  p.textoGirado(em(-p.m(3)), (Math.atan(l.tan) * 180) / Math.PI, textoCota(l.esp));
   for (const q of encontros) {
     if (q.e.tipo !== 'patamar') continue;
     const ponta = q.e.lado === 'ini' ? 0 : l.L;

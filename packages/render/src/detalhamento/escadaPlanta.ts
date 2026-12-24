@@ -26,7 +26,7 @@ import { chamadaDaPosicao } from './chamadas.ts';
 import { caixasOcupadas, cotaDeNivel, cruzaCaixa, foraDasCaixas, segmentosDe, textoCotaDecimal, textoNoTrecho, tracosDesenhados, type Segmento } from './escadaDesdobrada.ts';
 import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm } from './estilo.ts';
 import { marcasDeExibicao } from './marcas.ts';
-import { Pincel } from './pincel.ts';
+import { Pincel, caixaDoTexto } from './pincel.ts';
 import { marcaCorteGen } from './simbolos.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
 import type { DesenhoDetalhe, OpcoesDetalhe } from './tipos.ts';
@@ -123,21 +123,56 @@ function apoios(p: Pincel, project: Project, stair: Stair, viz: VizinhosEscada, 
   const tipos = columnTypeMap(project);
   const z0 = stairBaseZ(project, stair);
   const z1 = stairTopZ(project, stair);
+  // Pilares junto da escada: os que tocam o lance e os das extremidades da linha de apoio (P2 e P7 na vitrine).
+  const perto = (pts: readonly Vec2[]): boolean => {
+    const d = caixa(pts);
+    const folga = 1.0;
+    return d.x1 >= c.x0 - folga && d.x0 <= c.x1 + folga && d.y1 >= c.y0 - folga && d.y0 <= c.y1 + folga;
+  };
+  const vistos = new Set<string>();
   for (const e of Object.values(project.elements)) {
     if (!isColumn(e)) continue;
     const t = tipos[e.typeId];
     const faixa = columnElevationSpan(project, e);
     const mundo = columnPolygon(e, t);
-    if (!t || faixa.z1 < z0 - 0.5 || faixa.z0 > z1 + 0.5 || !encosta(mundo)) continue;
+    if (!t || faixa.z1 < z0 - 0.5 || faixa.z0 > z1 + 0.5 || !perto(mundo)) continue;
     const poly = mundo.map(plano);
+    const b = caixa(poly);
+    const marca = marcas.get(e.id) ?? e.id;
+    const chave = `${marca}|${((b.x0 + b.x1) / 2).toFixed(2)}|${((b.y0 + b.y1) / 2).toFixed(2)}`;
+    if (vistos.has(chave)) continue;
+    vistos.add(chave);
     p.linha('contorno-concreto', poly, { closed: true });
     const dir = { x: Math.SQRT1_2, y: Math.SQRT1_2 };
-    const b = caixa(poly);
     for (let d = b.x0 - b.y1; d < b.x1 - b.y0; d += p.m(1.5)) {
       const o = { x: d, y: 0 };
       for (const [u, v] of intervalosNoAnel(poly, o, dir)) p.seg('cota', { x: o.x + dir.x * u, y: o.y + dir.y * u }, { x: o.x + dir.x * v, y: o.y + dir.y * v });
     }
-    p.texto({ x: (b.x0 + b.x1) / 2, y: b.y1 + p.m(1) }, `${marcas.get(e.id) ?? e.id} ${Math.round(t.width * 100)}x${Math.round(t.depth * 100)}`, { center: true, fontMm: E.texto.notaMm });
+    const texto = `${marca} ${Math.round(t.width * 100)}x${Math.round(t.depth * 100)}`;
+    const larg = p.m(larguraTextoMm(texto, E.texto.notaMm));
+    const meioX = (b.x0 + b.x1) / 2;
+    const meioY = (b.y0 + b.y1) / 2;
+    const esq = b.x0 - p.m(1.5) - larg / 2;
+    const dirE = b.x1 + p.m(1.5) + larg / 2;
+    const topo = b.y1 + p.m(1);
+    const base = b.y0 - p.m(1.5) - p.m(E.texto.notaMm * 0.8);
+    const candidatos = [
+      { x: esq, y: topo },
+      { x: dirE, y: topo },
+      { x: meioX, y: topo },
+      { x: esq, y: meioY - p.m(E.texto.notaMm * 0.35) },
+      { x: dirE, y: meioY - p.m(E.texto.notaMm * 0.35) },
+      { x: meioX, y: base },
+      { x: esq, y: base },
+      { x: dirE, y: base },
+    ];
+    const linhas = tracosDesenhados(p);
+    const livre = candidatos.find((q) => {
+      const cx = caixaDoTexto(p, q, texto, { center: true, fontMm: E.texto.notaMm });
+      return !p.colideTexto(cx, p.m(0.3)) && !linhas.some((s) => cruzaCaixa(s, cx));
+    });
+    if (livre) p.texto(livre, texto, { center: true, fontMm: E.texto.notaMm });
+    else p.textoEmLugar(texto, candidatos, { center: true, fontMm: E.texto.notaMm }, p.m(0.3));
   }
 }
 
