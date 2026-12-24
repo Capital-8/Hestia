@@ -28,10 +28,14 @@ export interface CaixaChamadas { minX: number; minY: number; maxX: number; maxY:
 export function idsOcultosNaPlanta(p: Project, levelId: Id, planId?: Id): Set<Id> {
   const ocultos = new Set<Id>();
   for (const id of hiddenElementIdsOf(p, planHiddenOf(p, levelId, planId))) ocultos.add(id);
-  const sistemas = efeitosDoFiltro(p, filtroDaVista(p, { tipo: 'planta', nivelId: levelId, plantaId: planId ?? null }));
-  for (const id of sistemas.ocultos) ocultos.add(id);
   const plano = planId === undefined ? undefined : p.planViews?.find((x) => x.id === planId && x.levelId === levelId);
   const disciplina = plano?.discipline ?? p.levels.find((l) => l.id === levelId)?.discipline;
+  const sistemas = efeitosDoFiltro(
+    p,
+    filtroDaVista(p, { tipo: 'planta', nivelId: levelId, plantaId: planId ?? null }),
+    disciplina === 'preventivo' ? { plantaPreventivo: true } : undefined,
+  );
+  for (const id of sistemas.ocultos) ocultos.add(id);
   if (disciplina === 'preventivo') {
     for (const id of eletricosForaDoPreventivo(p)) ocultos.add(id);
   } else if (disciplina === 'eletrico') {
