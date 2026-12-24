@@ -10,7 +10,8 @@ import { calcularCorteDaVista, limparSecoesIncrementais, tamanhoCacheSecoesIncre
 
 function projetoComNivel(levelId: string, viewId: string): Project {
   const p = createEmptyProject('pt');
-  p.levels = [{ id: levelId, name: levelId, elevation: 0, height: 3 }];
+  const vr = p.levels[0]!.viewRange;
+  p.levels = [{ id: levelId, name: levelId, elevation: 0, viewRange: vr }];
   p.views = [
     {
       id: viewId,
