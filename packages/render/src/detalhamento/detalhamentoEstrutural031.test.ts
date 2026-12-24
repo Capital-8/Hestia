@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+  barrasDoElemento,
   footingShapeDims,
   footingTypeMap,
   isFooting,
@@ -13,6 +14,7 @@ import { detalharBloco, detalharEscada, detalharEstaca, detalharLaje, detalharPi
 import { projetoEstrutural } from './projetoEstrutura.helper.ts';
 import { projetoDeTeste } from './projetoTeste.helper.ts';
 import { larguraTextoMm } from './estilo.ts';
+import { comLajesInteiras } from './lajesInteirasTeste.ts';
 import type { DesenhoDetalhe, DetalheElemento } from './tipos.ts';
 
 const PT = { lang: 'pt' as const, perfil: 'cor' as const };
@@ -20,6 +22,8 @@ const EN = { lang: 'en' as const, perfil: 'cor' as const };
 const E = projetoEstrutural();
 const bruto = JSON.parse(readFileSync(new URL('../../../../modelos/casa-vitrine-estrutural.hestia.json', import.meta.url), 'utf8')) as { project?: Project };
 const vitrine = migrateProject(bruto) as Project;
+/** As lajes antes da divisão pelas vigas: é nelas que há barra mais comprida que a comprada. */
+const inteira = comLajesInteiras(vitrine);
 
 const textos = (d: DesenhoDetalhe): string[] => d.lista.labels.map((l) => l.text);
 const des = (d: DetalheElemento, id: string): DesenhoDetalhe => d.desenhos.find((x) => x.id === id)!;
@@ -53,7 +57,7 @@ const segCruzaCaixa = (a: { x: number; y: number }, b: { x: number; y: number },
   return true;
 };
 const lajeMarca = (s: unknown): string => String((s as { marca?: string; mark?: string }).marca ?? (s as { mark?: string }).mark ?? '');
-const lajeDeMarca = (marca: string): string => Object.values(vitrine.elements).filter(isSlab).find((s) => lajeMarca(s) === marca)!.id;
+const lajeDeMarca = (marca: string): string => Object.values(inteira.elements).filter(isSlab).find((s) => lajeMarca(s) === marca)!.id;
 
 describe('item 1: seta de vista da seção e largura da vista H/B', () => {
   it('pilar 20x40: a seta H (abaixo) e a vista H (largura 20) mostram a mesma face; B à direita com 40', () => {
@@ -189,7 +193,7 @@ describe('item 5: barras das seções com diâmetro real/mínimo legível e cont
 describe('item 6: laje sem texto sobre linhas nem barra dentro do círculo', () => {
   it('LJ1/LJ5: chamadas não cruzam linhas de corte; LJ2: viga fora das cotas e da marca B; LJ4/LJ5: círculo sem barra', () => {
     for (const marca of ['LJ1', 'LJ5']) {
-      const d = detalharLaje(vitrine, lajeDeMarca(marca), PT);
+      const d = detalharLaje(inteira, lajeDeMarca(marca), PT);
       for (const plano of d.desenhos.filter((x) => /^planta-(positiva|negativa)-/.test(x.id))) {
         const linhas = plano.lista.strokes.filter((s) => s.role === 'simbolo-corte');
         for (const l of plano.lista.labels.filter((x) => /^\d+ N\d+ /.test(x.text))) {
@@ -199,7 +203,7 @@ describe('item 6: laje sem texto sobre linhas nem barra dentro do círculo', () 
       }
     }
     {
-      const d = detalharLaje(vitrine, lajeDeMarca('LJ2'), PT);
+      const d = detalharLaje(inteira, lajeDeMarca('LJ2'), PT);
       for (const plano of d.desenhos.filter((x) => /^planta-(positiva|negativa)-/.test(x.id))) {
         const labels = plano.lista.labels;
         for (let i = 0; i < labels.length; i++) for (let j = i + 1; j < labels.length; j++) expect(cruza(caixaDoLabel(plano, labels[i]!), caixaDoLabel(plano, labels[j]!)), `${plano.id} ${labels[i]!.text} × ${labels[j]!.text}`).toBe(false);
@@ -210,7 +214,7 @@ describe('item 6: laje sem texto sobre linhas nem barra dentro do círculo', () 
       }
     }
     for (const marca of ['LJ4', 'LJ5']) {
-      const d = detalharLaje(vitrine, lajeDeMarca(marca), PT);
+      const d = detalharLaje(inteira, lajeDeMarca(marca), PT);
       for (const plano of d.desenhos.filter((x) => /^planta-(positiva|negativa)-/.test(x.id))) {
         const circ = plano.lista.strokes.find((s) => s.role === 'contorno-concreto' && s.closed && s.pts.length >= 20)!;
         const cx = circ.pts.reduce((s, q) => s + q.x, 0) / circ.pts.length;
@@ -234,8 +238,8 @@ describe('item 6: laje sem texto sobre linhas nem barra dentro do círculo', () 
 });
 
 describe('item 7: laje com barra emendada mostra as duas peças com o transpasse', () => {
-  it('LJ5: 84 barras de 653 cm em 1280 cm desenham as duas metades sobrepostas', () => {
-    const plano = des(detalharLaje(vitrine, lajeDeMarca('LJ5'), PT), 'planta-positiva-x');
+  it('LJ5: 80 barras de 653 cm em 1280 cm desenham as duas metades sobrepostas', () => {
+    const plano = des(detalharLaje(inteira, lajeDeMarca('LJ5'), PT), 'planta-positiva-x');
     const barras = plano.lista.strokes.filter((s) => s.role === 'barra').map((s) => s.pts.filter((q) => Math.abs(q.y - s.pts[0]!.y) < 1e-9));
     expect(barras).toHaveLength(2);
     const faixas = barras.map((pts) => ({ min: Math.min(...pts.map((q) => q.x)), max: Math.max(...pts.map((q) => q.x)) })).sort((a, b) => a.min - b.min);
@@ -244,8 +248,15 @@ describe('item 7: laje com barra emendada mostra as duas peças com o transpasse
     expect(faixas[1]!.min).toBeCloseTo(6.24, 3);
     expect(faixas[1]!.max).toBeCloseTo(12.771, 3);
     expect(faixas[0]!.max - faixas[1]!.min).toBeCloseTo(0.32, 3);
-    expect(textos(plano)).toContain('84 N3 ø8,0 c/15 C=653');
-    expect(textos(des(detalharLaje(vitrine, lajeDeMarca('LJ5'), PT), 'tabela-ferros'))).toContain('84');
+    expect(textos(plano)).toContain('80 N3 ø8,0 c/15 C=653');
+    // O 3D vem das mesmas barras: duas peças por linha, sobrepostas em 40 diâmetros.
+    const pecas = barrasDoElemento(inteira, lajeDeMarca('LJ5')).filter((b) => b.emenda !== undefined && Math.round(b.comprimentoM * 100) === 653);
+    expect(pecas).toHaveLength(80);
+    for (const emenda of new Set(pecas.map((b) => b.emenda))) {
+      const [a, b] = pecas.filter((q) => q.emenda === emenda).map((q) => [Math.min(...q.pontos.map((v) => v[0])), Math.max(...q.pontos.map((v) => v[0]))]).sort((x, y) => x[0]! - y[0]!);
+      expect(a![1]! - b![0]!).toBeCloseTo(0.32, 3);
+    }
+    expect(textos(des(detalharLaje(inteira, lajeDeMarca('LJ5'), PT), 'tabela-ferros'))).toContain('80');
   });
 });
 
