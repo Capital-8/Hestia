@@ -94,12 +94,12 @@ describe('eletroduto no piso e no teto na planta', () => {
     for (const s of fechados) expect(s.dash).toBeUndefined();
   });
 
-  it('prumada com etiquetas ligadas: um rótulo só, com DN e cota', () => {
+  it('descida no mesmo pavimento não leva rótulo, mesmo com etiquetas ligadas', () => {
     const p = projetoCom([ELETRICO]);
     peca(p, 'e', ELETRICO, { x: 1, y: 2, z: 0 }, { L: 2000, DN: 20 });
     const opc = { zoom: 100, escala: 50, etiquetas: { ...ETIQUETAS_MEP_PADRAO, tuboDn: true, tuboCota: true } };
     const textos = componentsPlanOps(p, p.levels[0]!.id, LIGHT, undefined, false, 'medium', false, opc).labels.map((l) => l.text);
-    expect(textos).toEqual(['Eletroduto · DN 20 · sobe a z 2,00 m']);
+    expect(textos).toEqual([]);
   });
 
   it('trecho misto: o tracejado vale por trecho (só o do piso)', () => {

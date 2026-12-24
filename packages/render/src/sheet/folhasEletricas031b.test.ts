@@ -80,16 +80,18 @@ describe('item 2: DN uma vez por percurso e legenda com o diâmetro padrão', ()
 
   it('dois trechos ligados do mesmo percurso recebem uma só anotação; trechos soltos mantêm a sua', () => {
     const p = base([TUBO]);
-    comp(p, 'a', TUBO, { ...H, x: 0, y: 0 }, { L: 1000, DN: 20 });
-    comp(p, 'b', TUBO, { ...H, x: 1, y: 0 }, { L: 1000, DN: 20 });
+    comp(p, 'pred', TUBO, { ...H, x: 0, y: 9 }, { L: 9000, DN: 20 });
+    comp(p, 'a', TUBO, { ...H, x: 0, y: 0 }, { L: 1000, DN: 25 });
+    comp(p, 'b', TUBO, { ...H, x: 1, y: 0 }, { L: 1000, DN: 25 });
     p.elements.a = { ...(p.elements.a as Component), ligacoes: { b: { componenteId: 'b', ligacaoId: 'a' } } } as Component;
     p.elements.b = { ...(p.elements.b as Component), ligacoes: { a: { componenteId: 'a', ligacaoId: 'b' } } } as Component;
-    expect(ops(p).labels.filter((l) => l.text === 'DN 20')).toHaveLength(1);
+    expect(ops(p).labels.filter((l) => l.text === 'DN 25')).toHaveLength(1);
 
     const solto = base([TUBO]);
-    comp(solto, 'a', TUBO, { ...H, x: 0, y: 0 }, { L: 1000, DN: 20 });
-    comp(solto, 'b', TUBO, { ...H, x: 5, y: 0 }, { L: 1000, DN: 20 });
-    expect(ops(solto).labels.filter((l) => l.text === 'DN 20')).toHaveLength(2);
+    comp(solto, 'pred', TUBO, { ...H, x: 0, y: 9 }, { L: 9000, DN: 20 });
+    comp(solto, 'a', TUBO, { ...H, x: 0, y: 0 }, { L: 1000, DN: 25 });
+    comp(solto, 'b', TUBO, { ...H, x: 5, y: 0 }, { L: 1000, DN: 25 });
+    expect(ops(solto).labels.filter((l) => l.text === 'DN 25')).toHaveLength(2);
   });
 
   it('legenda elétrica traz o diâmetro padrão do eletroduto e os condutores; não traz rede hidráulica', () => {
@@ -246,7 +248,7 @@ describe('fluidez nova: 400 eletrodutos em 40 percursos', () => {
     for (let g = 0; g < 40; g++) {
       for (let i = 0; i < 10; i++) {
         const id = `t${g}_${i}`;
-        comp(p, id, TUBO, { ...H, x: g * 3 + i, y: 2 + (g % 8), z: 0.3, order: g * 10 + i + 1 }, { L: 1000, DN: 20 });
+        comp(p, id, TUBO, { ...H, x: g * 3 + i, y: 2 + (g % 8), z: 0.3, order: g * 10 + i + 1 }, { L: 1000, DN: 25 });
         if (i > 0) {
           const ant = p.elements[`t${g}_${i - 1}`]! as Component;
           const cur = p.elements[id]! as Component;
@@ -255,11 +257,13 @@ describe('fluidez nova: 400 eletrodutos em 40 percursos', () => {
         }
       }
     }
+    // Trecho de 20 mm mais comprido que os outros somados: é o predominante, dito na legenda e não no trecho.
+    comp(p, 'pred', TUBO, { ...H, x: 0, y: 40, z: 0.3, order: 900 }, { L: 500_000, DN: 20 });
     const t0 = performance.now();
     const inicial = desenhar(p);
     const frio = performance.now() - t0;
-    expect(inicial.labels.filter((l) => l.text === 'DN 20')).toHaveLength(40);
-    expect(estatisticasTuboPlanta()).toEqual({ calculos: 400, acertos: 0 });
+    expect(inicial.labels.filter((l) => l.text === 'DN 25')).toHaveLength(40);
+    expect(estatisticasTuboPlanta()).toEqual({ calculos: 401, acertos: 0 });
 
     const storeMod = { ...p };
     // Mover um trecho: só ele recalcula; os outros 399 ficam em cache.
@@ -269,21 +273,21 @@ describe('fluidez nova: 400 eletrodutos em 40 percursos', () => {
     const t1 = performance.now();
     const movido = desenhar(storeMod);
     const msMove = performance.now() - t1;
-    expect(movido.labels.filter((l) => l.text === 'DN 20')).toHaveLength(40);
-    expect(estatisticasTuboPlanta()).toEqual({ calculos: 1, acertos: 399 });
+    expect(movido.labels.filter((l) => l.text === 'DN 25')).toHaveLength(40);
+    expect(estatisticasTuboPlanta()).toEqual({ calculos: 1, acertos: 400 });
 
     // Inserir um tubo solto recalcula só o novo.
     zerarEstatisticasTuboPlanta();
-    const comNovo: Project = { ...storeMod, elements: { ...storeMod.elements, novo: { id: 'novo', kind: 'component', familyId: TUBO, typeId: null, levelId: 'lv_0', order: 999, x: 100, y: 100, z: 0.3, rotation: 0, mirrored: false, mark: 'novo', ...H, values: { L: 1000, DN: 20 } } as Component } };
+    const comNovo: Project = { ...storeMod, elements: { ...storeMod.elements, novo: { id: 'novo', kind: 'component', familyId: TUBO, typeId: null, levelId: 'lv_0', order: 999, x: 100, y: 100, z: 0.3, rotation: 0, mirrored: false, mark: 'novo', ...H, values: { L: 1000, DN: 25 } } as Component } };
     const novo = desenhar(comNovo);
-    expect(novo.labels.filter((l) => l.text === 'DN 20')).toHaveLength(41);
-    expect(estatisticasTuboPlanta()).toEqual({ calculos: 1, acertos: 400 });
+    expect(novo.labels.filter((l) => l.text === 'DN 25')).toHaveLength(41);
+    expect(estatisticasTuboPlanta()).toEqual({ calculos: 1, acertos: 401 });
 
     // Excluir um tubo não recalcula os demais.
     zerarEstatisticasTuboPlanta();
     const semUm: Project = { ...storeMod, elements: Object.fromEntries(Object.entries(storeMod.elements).filter(([id]) => id !== 't7_9')) };
     desenhar(semUm);
-    expect(estatisticasTuboPlanta()).toEqual({ calculos: 0, acertos: 399 });
+    expect(estatisticasTuboPlanta()).toEqual({ calculos: 0, acertos: 400 });
 
     console.log(`[fluidez 031b] 400 eletrodutos em 40 percursos: frio ${frio.toFixed(1)} ms, mover ${msMove.toFixed(1)} ms`);
     expect(frio).toBeLessThan(8000);

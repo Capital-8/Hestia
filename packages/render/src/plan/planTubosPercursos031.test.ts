@@ -98,7 +98,7 @@ describe('item 2: anotação por trecho contínuo de mesmo diâmetro', () => {
     expect(sem.has('te')).toBe(true);
   });
 
-  it('eletroduto 20 → 25: os dois diâmetros aparecem uma vez cada', () => {
+  it('eletroduto 20 → 25: só o diâmetro diferente do predominante é anotado, uma vez', () => {
     const p = base([ELETRODUTO]);
     peca(p, 'e1', ELETRODUTO, { ...H, x: 0, y: 1 }, { L: 1000, DN: 20 });
     peca(p, 'e2', ELETRODUTO, { ...H, x: 1.2, y: 1 }, { L: 1000, DN: 20 });
@@ -106,7 +106,7 @@ describe('item 2: anotação por trecho contínuo de mesmo diâmetro', () => {
     ligar(p, 'e1', 'e2');
     ligar(p, 'e2', 'e3');
     const ts = textos(p);
-    expect(ts.filter((t) => t === 'DN 20')).toHaveLength(1);
+    expect(ts.filter((t) => t === 'DN 20')).toHaveLength(0);
     expect(ts.filter((t) => t === 'DN 25')).toHaveLength(1);
   });
 
