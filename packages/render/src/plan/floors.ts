@@ -1,9 +1,9 @@
 import { multiArea, pointInPolygon, polygonArea, type MultiPolygon, type Polygon, type Ring, type Vec2 } from '@hestia/geom';
 import { fillRegionOf, lineIntervals, type ElementJunction, type ResolvedFloor } from '@hestia/engine';
-import { formatQuantity, unitsOf, type DetailLevel, type Id, type Project, type ResolvedUnits } from '@hestia/model';
+import { formatQuantity, unitsOf, type DetailLevel, type Discipline, type Id, type Project, type ResolvedUnits } from '@hestia/model';
 import type { Viewport } from '../viewport.ts';
 import { mix } from './color.ts';
-import { corDaHachuraPrancha, papelDaHachura, corPadraoSuperficie, rotacaoDaTexturaCamada } from './materialPlan.ts';
+import { camadaDaSuperficie, corDaHachuraPrancha, papelDaHachura, corPadraoSuperficie, rotacaoDaTexturaCamada, zoomMinDaHachura } from './materialPlan.ts';
 import { holeMarkOps } from './holeMarks.ts';
 import { ALCA_PX, quadradoEm } from './marcadores.ts';
 import { juncaoDoNivel, pisosDoNivel } from './resolucao.ts';
@@ -79,12 +79,13 @@ export function floorFills(
   hidden?: ReadonlySet<Id>,
   paint: PlanPaint = defaultPaint('floor', v.zoom),
   scale = 100,
+  disciplina?: Discipline,
 ): FloorOps {
   const jl = juncaoDoNivel(p, levelId);
   return concatOps(
     pisosDoNivel(p, levelId)
       .filter((f) => !hidden?.has(f.floorId))
-      .map((f) => floorOpsOf(p, f, theme, dark, detail, v, paint, jl.elements.get(f.floorId), scale)),
+      .map((f) => floorOpsOf(p, f, theme, dark, detail, v, paint, jl.elements.get(f.floorId), scale, disciplina)),
   );
 }
 
@@ -96,7 +97,7 @@ export function floorFills(
 /** Tamanho da fonte das etiquetas de piso e laje em mm de papel (mesmo padrão dos ambientes). */
 export const SURFACE_TEXT_MM = 1.6;
 
-export function floorOpsOf(p: Project, f: ResolvedFloor, theme: PlanTheme, dark: boolean, detail: DetailLevel, _v: Viewport, paint: PlanPaint, el?: ElementJunction, scale = 100): FloorOps {
+export function floorOpsOf(p: Project, f: ResolvedFloor, theme: PlanTheme, dark: boolean, detail: DetailLevel, _v: Viewport, paint: PlanPaint, el?: ElementJunction, scale = 100, disciplina?: Discipline): FloorOps {
   const out = empty();
   // A cor do piso é a da camada de cima que não é membrana (a membrana não tem volume nem cor própria na planta).
   const top = f.layers.find((l) => !l.membrane);
@@ -106,11 +107,14 @@ export function floorOpsOf(p: Project, f: ResolvedFloor, theme: PlanTheme, dark:
   if (region.length === 0) return out;
   const fillBase = dark ? theme.bg : '#ffffff';
   const fine = detail === 'fine';
-  const m = top ? p.materials[top.materialId] : undefined;
-  const rot = top && typeof top.layerIndex === 'number' ? rotacaoDaTexturaCamada(p.floorTypes[f.typeId]?.layers[top.layerIndex]?.textura) : undefined;
+  const layer = camadaDaSuperficie(f.layers, p.floorTypes[f.typeId]?.layers, disciplina);
+  const m = layer ? p.materials[layer.materialId] : undefined;
+  const rot = layer ? rotacaoDaTexturaCamada(p.floorTypes[f.typeId]?.layers[layer.layerIndex]?.textura) : undefined;
   const cp = corPadraoSuperficie(m, { dark, detail, paint, ...(rot !== undefined ? { rotacaoCamada: rot } : {}) });
   const color = surfaceColor(cp.fundo, fillBase, dark ? 0.42 : 0.74, paint);
-  const hatch = cp.padrao ? { ...cp.padrao, color: corDaHachuraPrancha(cp.padrao.color, paint, theme.ink, fillBase), ...(papelDaHachura(paint) ? { papel: papelDaHachura(paint) } : {}), ...(fine ? {} : { zoomMin: 40 }) } : undefined;
+  const papel = papelDaHachura(paint);
+  const zoomMin = !fine && cp.padrao ? zoomMinDaHachura(cp.padrao, papel) : undefined;
+  const hatch = cp.padrao ? { ...cp.padrao, color: corDaHachuraPrancha(cp.padrao.color, paint, theme.ink, fillBase), ...(papel ? { papel } : {}), ...(zoomMin !== undefined ? { zoomMin } : {}) } : undefined;
   out.fills.push({ polygons: region, color, alpha: 1, hatch });
   out.strokes.push(...holeMarkOps(f.polygon, theme, paint, detail));
   if (detail !== 'coarse') {

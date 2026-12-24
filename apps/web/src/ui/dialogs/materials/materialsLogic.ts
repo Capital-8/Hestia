@@ -18,6 +18,7 @@ export type Editar = (bloco: BlocoMaterial, caminho: Caminho, valor: unknown, ag
 export const PADROES: readonly HatchKind[] = [
   'none', 'diagonal', 'cross', 'dots', 'solid', 'brick', 'concrete', 'timber', 'insulation', 'earth',
   'cmu', 'exposedBrick', 'rcConcrete', 'stone', 'gravel', 'sand', 'eps', 'woolZigzag', 'gypsum', 'timberEnd', 'steel', 'aluminum', 'water', 'glass',
+  'tileGrid', 'planks',
 ];
 
 /** Cor padrão quando o usuário escolhe "personalizada" e ainda não há cor gravada. */

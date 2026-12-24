@@ -60,7 +60,7 @@ describe('corPadraoCorte / corPadraoSuperficie', () => {
   it('superfície do material padrão sai com o padrão novo e o tamanho real; tipo não sobrescreve superfície', () => {
     const m = mat({ id: 'mat_madeira', hatch: 'timber' });
     const r = corPadraoSuperficie(m, { ...base, hachuraTipo: 'cross' });
-    expect(r.padrao?.kind).toBe('horizontal');
+    expect(r.padrao?.kind).toBe('planks');
     expect(r.padrao?.tamanho).toEqual({ larguraM: 0.15, alturaM: 1.2 });
     expect(r.padrao?.kind).not.toBe('timber');
   });
@@ -106,7 +106,7 @@ describe('planta fim a fim com graficos', () => {
     const s = new ProjectStore(p0);
     s.exec({ type: 'addFloor', floor: makeFloor({ id: 'f', typeId: 'ft_madeira', levelId: 'lv_0', boundary: RECT }) });
     const f = floorFills(s.project, 'lv_0', LIGHT, false, 'medium', VIEW, undefined, sombreado('floor')).fills[0]!;
-    expect(f.hatch?.kind).toBe('horizontal');
+    expect(f.hatch?.kind).toBe('planks');
     expect(f.hatch?.kind).not.toBe('timber');
   });
 });

@@ -7,4 +7,5 @@ export const PREVIA: Record<string, 'diagonal' | 'cross' | 'dots'> = {
   brick: 'diagonal', concrete: 'diagonal', timber: 'diagonal', insulation: 'diagonal', earth: 'dots',
   cmu: 'cross', exposedBrick: 'cross', rcConcrete: 'diagonal', stone: 'diagonal', gravel: 'dots', sand: 'dots',
   eps: 'dots', woolZigzag: 'diagonal', gypsum: 'diagonal', timberEnd: 'cross', steel: 'diagonal', aluminum: 'cross', water: 'dots',
+  tileGrid: 'cross', planks: 'diagonal',
 };

@@ -37,8 +37,8 @@ interface RegraSuperficie {
 }
 
 const LISA: RegraSuperficie = { familia: 'lisa', padrao: 'none' };
-const GRADE: RegraSuperficie = { familia: 'grade', padrao: 'cross', tamanho: { larguraM: 0.6, alturaM: 0.6 } };
-const REGUAS: RegraSuperficie = { familia: 'reguas', padrao: 'horizontal', tamanho: { larguraM: 0.15, alturaM: 1.2 } };
+const GRADE: RegraSuperficie = { familia: 'grade', padrao: 'tileGrid', tamanho: { larguraM: 0.6, alturaM: 0.6 } };
+const REGUAS: RegraSuperficie = { familia: 'reguas', padrao: 'planks', tamanho: { larguraM: 0.15, alturaM: 1.2 } };
 const FIADAS_TIJOLO: RegraSuperficie = { familia: 'fiadas', padrao: 'exposedBrick', tamanho: { larguraM: 0.24, alturaM: 0.065 } };
 const FIADAS_BLOCO: RegraSuperficie = { familia: 'fiadas', padrao: 'exposedBrick', tamanho: { larguraM: 0.39, alturaM: 0.19 } };
 const PEDRA: RegraSuperficie = { familia: 'pedra', padrao: 'stone', tamanho: { larguraM: 1, alturaM: 1 } };

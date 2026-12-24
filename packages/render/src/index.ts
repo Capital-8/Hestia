@@ -177,6 +177,7 @@ export { revisionCloudOps, spotAnnotationOps } from './plan/extraAnnotations.ts'
 export { openingPlanWorldPaths, openingPlanDetail, openingDetailByZoom, type OpeningPlanWorldPath, type OpeningSymbolDetail, type OpeningSymbolOptions } from './plan/symbols.ts';
 // Gráficos da vista (decisão 0015): estilo resolvido por nível, com o zoom corrente, e o padrão de uma categoria.
 export { defaultPaint, planStyleOf, type PlanPaint, type PlanStyle, type PlanVisual } from './plan/style.ts';
+export { camadaDaSuperficie, corPadraoSuperficie, padraoSuperficieDaCamada, rotacaoDaTexturaCamada } from './plan/materialPlan.ts';
 export { climbWalk, planFootprint, spiralByComponent, spiralPostRing, stairCut, type StairCut } from './plan/stairs.ts';
 export { rampFootprint } from './plan/ramps.ts';
 export { labelPoint } from './plan/floors.ts';

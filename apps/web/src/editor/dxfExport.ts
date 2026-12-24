@@ -1,6 +1,6 @@
 import { openingSymbolPaths, union, type MultiPolygon } from '@hestia/geom';
 import { buildOpeningModel, computeSection, roofDrawingsOf, semFrestas, junctionLevel, resolveCeilings, resolveLevel, idsDeContorno, simboloPlantaDoContorno, levelFrames, openingGeometry, resolveFloors, resolveRoofs, resolveRooms, resolveRampsOnLevel, resolveSlabs, resolveStairsOnLevel, type JunctionLevel, type SectionOrigin, type ViewClass } from '@hestia/engine';
-import { apresentacoesDaDisciplinaNoDesenho, openingPlanWorldPaths, ownerOf, planStyleOf, planViewVisivel, revisionCloudOps, roofFootprint, roomFullText, roomLabelAt, roomTagLines, silhuetasPlantaNoCorte, spotAnnotationOps, tonsDaDisciplinaNoDesenho, type PlanView, type StrokeOp, type LabelOp } from '@hestia/render';
+import { apresentacoesDaDisciplinaNoDesenho, camadaDaSuperficie, openingPlanWorldPaths, ownerOf, padraoSuperficieDaCamada, planStyleOf, planViewVisivel, revisionCloudOps, roofFootprint, roomFullText, roomLabelAt, roomTagLines, silhuetasPlantaNoCorte, spotAnnotationOps, tonsDaDisciplinaNoDesenho, type PlanView, type StrokeOp, type LabelOp } from '@hestia/render';
 import {
   dxfDocOf,
   dxfComponentEntities,
@@ -193,6 +193,16 @@ export function dxfGeometryOf(p: Project, levelId: Id, showRoofProjection = true
   // Massa (ficha X1): camada `MASSA` com as linhas de `massa_planta` na cota de corte da vista; sem kernel ou categoria oculta, nada sai.
   const masses = massaDxfDaPlanta(p, levelId, view.cutZ, hidden, shown('mass'));
   const antiSlip = antiSlipDxfOf(p, levelId, { escala: vg.scale }, hidden, shown, rooms);
+  const detail = planStyleOf(p, levelId, 100, undefined, planId).detail;
+  const disciplina = planOf(p, levelId, planId).discipline;
+  const surfaceHatch = (
+    tipoCamadas: readonly { textura?: { rotacao?: number }; function?: string }[] | undefined,
+    camadas: readonly { materialId: Id; layerIndex: number; membrane: boolean }[] | undefined,
+  ) => {
+    const layer = camadaDaSuperficie(camadas ?? [], tipoCamadas, disciplina);
+    const padrao = padraoSuperficieDaCamada(p, tipoCamadas, layer, detail);
+    return padrao ? { kind: padrao.kind, ...(padrao.tamanho ? { tamanho: padrao.tamanho } : {}), ...(padrao.angulo !== undefined ? { angulo: padrao.angulo } : {}) } : undefined;
+  };
   const geo: DxfLevelGeometry = {
     ...(curtains === undefined ? {} : { curtains }),
     ...(terreno.length === 0 ? {} : { terreno }),
@@ -217,22 +227,20 @@ export function dxfGeometryOf(p: Project, levelId: Id, showRoofProjection = true
     openings,
     wallOutlines: shown('wall') ? view.outlines.map((o) => ({ state: o.cls, polygons: o.shape })) : [],
     roofProjections: shown('roof') && showRoofProjection ? roofs.filter((r) => view.hidden.has(r.roofId)).flatMap((r) => roofFootprint(r)) : [],
-    floors: shown('floor')
-      ? resolveFloors(p, levelId)
-          .filter((f) => !hidden.has(f.floorId))
-          .flatMap((f) => resolvedRegion(jl, f.floorId, f.layers.find((l) => !l.membrane)?.polygon ?? f.polygon).map((poly) => ({ outline: poly[0] ?? [], holes: poly.slice(1), typeCode: p.floorTypes[f.typeId]?.code ?? '' })))
-      : [],
+    floors: shown('floor') ? resolveFloors(p, levelId).filter((f) => !hidden.has(f.floorId)).flatMap((f) => {
+      const top = f.layers.find((l) => !l.membrane), hatch = surfaceHatch(p.floorTypes[f.typeId]?.layers, f.layers);
+      return resolvedRegion(jl, f.floorId, top?.polygon ?? f.polygon).map((poly) => ({ outline: poly[0] ?? [], holes: poly.slice(1), typeCode: p.floorTypes[f.typeId]?.code ?? '', ...(hatch ? { hatch } : {}) }));
+    }) : [],
     // Forros: só na planta de forro (decisão 0021); na planta baixa ficam acima do topo e não saem.
     ceilings: shown('ceiling') && view.range.direction === 'up'
       ? resolveCeilings(p, levelId)
           .filter((c) => !hidden.has(c.ceilingId))
           .flatMap((c) => c.polygon.map((poly) => ({ outline: poly[0] ?? [], holes: poly.slice(1) })))
       : [],
-    slabs: shown('slab')
-      ? resolveSlabs(p, levelId)
-          .filter((s) => !hidden.has(s.slabId))
-          .flatMap((s) => resolvedRegion(jl, s.slabId, s.layers.find((l) => !l.membrane)?.polygon ?? s.polygon).map((poly) => ({ outline: poly[0] ?? [], holes: poly.slice(1), typeCode: p.slabTypes[s.typeId]?.code ?? '' })))
-      : [],
+    slabs: shown('slab') ? resolveSlabs(p, levelId).filter((s) => !hidden.has(s.slabId)).flatMap((s) => {
+      const top = s.layers.find((l) => !l.membrane), hatch = surfaceHatch(p.slabTypes[s.typeId]?.layers, s.layers);
+      return resolvedRegion(jl, s.slabId, top?.polygon ?? s.polygon).map((poly) => ({ outline: poly[0] ?? [], holes: poly.slice(1), typeCode: p.slabTypes[s.typeId]?.code ?? '', ...(hatch ? { hatch } : {}) }));
+    }) : [],
     // Escadas: degraus e patamares (contorno), espelhos, seta de subida e símbolo de corte, com a cota de corte da vista.
     stairs: shown('stair')
       ? resolveStairsOnLevel(p, levelId)
