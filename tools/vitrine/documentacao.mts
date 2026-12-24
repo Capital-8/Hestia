@@ -331,7 +331,7 @@ const carimbo: StampTemplate = {
     { id: 'faixa', kind: 'rect', x: 0, y: H - 30, w: W, h: 30, widthMm: 0, fill: '#e4e7eb' },
     ln('h0', 0, H - 30, W, H - 30, 0.35),
     tx('marca', 4, H - 14, W - 8, 10, 'HESTIA', 7, { dy: 2 }),
-    tx('marca2', 4, H - 26, W - 8, 8, 'projeto exemplo — 0.2.9', 2.6, { dy: 2 }),
+    tx('marca2', 4, H - 26, W - 8, 8, 'projeto exemplo — 0.3.0', 2.6, { dy: 2 }),
     // projeto, cliente, endereço
     tx('t-proj', 4, H - 38, W - 8, 5, 'PROJETO', 1.8),
     fd('proj', 'project', 4, H - 52, W - 8, 14, 3.4, { dy: 6 }),
@@ -549,14 +549,15 @@ corteNaPrancha(pf2, fachada('west'), 50, { x: X0 + 10, y: Y0 + 30 }, 'Fachada oe
 }
 // A-08 perspectivas
 const pq = nova('A-08', 'Perspectivas', 'Sem escala');
-vista3d(pq, { x: X0 + 10, y: Y0 + 30 }, { w: 360, h: 530 }, 'Vista aérea (sudeste)', { az: 300, el: 34, dist: 95, alvo: { x: 10, y: 18, z: 1 } });
-vista3d(pq, { x: 385, y: Y0 + 30 }, { w: 370, h: 530 }, 'Piscina e varanda gourmet (noroeste)', { az: 128, el: 14, dist: 62, alvo: { x: 11, y: 20, z: 2.5 } });
+// Empilhadas: os desenhos são mais largos que altos. A distância curta deixa o enquadramento encher o quadro.
+vista3d(pq, { x: 195, y: 305 }, { w: 390, h: 270 }, 'Vista aérea (sudeste)', { az: 300, el: 34, dist: 50, alvo: { x: 10, y: 18, z: 1 } });
+vista3d(pq, { x: 100, y: 30 }, { w: 580, h: 255 }, 'Piscina e varanda gourmet (noroeste)', { az: 128, el: 14, dist: 40, alvo: { x: 11, y: 20, z: 2.5 } });
 
 // lista de desenhos na capa (texto livre gerado da própria lista de pranchas)
 {
   const linhas = pranchas.map((p) => `${p.number}   ${p.name}`).join('\n');
   texto(capa, { x: 530, y: 140 }, { w: 225, h: 170 }, `LISTA DE DESENHOS\n\n${linhas}`, 4);
-  texto(capa, { x: X0 + 10, y: Y0 + 15 }, { w: 500, h: 110 }, 'CASA VITRINE\nResidência unifamiliar de alto padrão\n2 pavimentos · cerca de 467 m² de área útil · lote 20 × 40 m\nProjeto exemplo do Hestia 0.2.9', 8);
+  texto(capa, { x: X0 + 10, y: Y0 + 15 }, { w: 500, h: 110 }, 'CASA VITRINE\nResidência unifamiliar de alto padrão\n2 pavimentos · cerca de 467 m² de área útil · lote 20 × 40 m\nProjeto exemplo do Hestia 0.3.0', 8);
 }
 void X1;
 
