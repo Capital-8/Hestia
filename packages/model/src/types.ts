@@ -794,6 +794,8 @@ export interface Slab {
   contornoEditado?: boolean;
   /** Verdadeiro no painel resultante da união de painéis: avisa que herdou os dados do maior (opcional, aditivo). */
   avisoPainelUnido?: boolean;
+  /** Verdadeiro quando o acompanhamento não achou solução válida e manteve os painéis como estavam (opcional, aditivo). */
+  avisoAcompanhamento?: boolean;
 }
 
 /** Tipo de forro: camadas do topo para baixo (estrutura, placa, acabamento visível). Mesmo papel do tipo de piso. */

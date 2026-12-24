@@ -135,7 +135,7 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
   };
   const apoiosDe = (s: Slab): ApoioBordaLaje[] =>
     s.apoiosBorda ?? s.boundary.map((_, borda) => ({ borda, tipo: 'livre' as const }));
-  const temAcompanhamento = slabs.some((s) => s.grupoLancamento !== undefined || s.contornoEditado === true || s.avisoPainelUnido === true);
+  const temAcompanhamento = slabs.some((s) => s.grupoLancamento !== undefined || s.contornoEditado === true || s.avisoPainelUnido === true || s.avisoAcompanhamento === true);
 
   return (
     <>
@@ -195,7 +195,8 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
                 <Row label={`${nome}${t('prd_fld_slab_tracking')}`}>
                   <span className="val">{valor}</span>
                 </Row>
-                {s.avisoPainelUnido === true ? <div className="hint">{t('prd_msg_slab_panels_merged')}</div> : null}
+                {s.avisoAcompanhamento === true ? <div className="hint">{t('prd_msg_slab_tracking_stale')}</div> : null}
+                {s.avisoPainelUnido === true && s.avisoAcompanhamento !== true ? <div className="hint">{t('prd_msg_slab_panels_merged')}</div> : null}
               </div>
             );
           })}

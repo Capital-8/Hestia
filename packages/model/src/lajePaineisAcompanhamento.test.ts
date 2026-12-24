@@ -146,8 +146,8 @@ describe('laje dividida: acompanha a viga', () => {
     expect(novo).toBeDefined();
     expect(boxOf(novo.boundary).minX).toBeCloseTo(7, 6);
     expect(novo.typeId).toBe('ls_mac15');
-    expect(novo.mark).toBe('DIREITA');
-    expect(novo.marca).toBe('LJ-D');
+    expect(novo.mark).toBe('L2');
+    expect(novo.marca).toBe('LJ2');
     expect(novo.armadura).toEqual(aDir2);
     expect(novo.grupoLancamento).toBe('gl_laje');
 

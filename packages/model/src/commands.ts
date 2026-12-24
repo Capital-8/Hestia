@@ -77,7 +77,8 @@ import {
 import {
   acompanharTransformacaoVigas,
   acompanharVigasAlteradas,
-  semAcompanhamentoVigas,
+  executarLoteVigas,
+  marcarGrupoNoLoteAcompanhamento,
 } from './lajePaineisAcompanhamento.ts';
 import { setOpeningHost } from './openingHost.ts';
 import { isOpeningPlane } from './openingPlane.ts';
@@ -478,6 +479,10 @@ function removeIds(p: Project, ids: Id[]): void {
   unlinkFootingsOfDeletedColumns(p, doomed);
   const vigasApagadas = [...doomed].filter((id) => isBeam(p.elements[id]));
   const vigasRemovidas = vigasApagadas.map((id) => p.elements[id]).filter(isBeam);
+  for (const id of doomed) {
+    const e = p.elements[id];
+    if (isSlab(e) && e.grupoLancamento !== undefined) marcarGrupoNoLoteAcompanhamento(e.grupoLancamento);
+  }
   if (vigasApagadas.length > 0) soltarLajesDeVigas(p, doomed);
   for (const id of doomed) delete p.elements[id];
   if (vigasApagadas.length > 0) limparApoiosDasVigas(p, vigasApagadas);
@@ -563,6 +568,7 @@ function applyTransformCmd(p: Project, c: Extract<Command, { type: 'transform' }
             );
           }
           if (s.grupoLancamento !== undefined && grupoDeCopia) copia.grupoLancamento = grupoDeCopia(s.grupoLancamento, nid);
+          if (copia.grupoLancamento !== undefined) marcarGrupoNoLoteAcompanhamento(copia.grupoLancamento);
           return copia;
         }
       : undefined,
@@ -634,7 +640,7 @@ function applyTransformCmd(p: Project, c: Extract<Command, { type: 'transform' }
         p.elements[t.id] = { ...t, face: t.face === 'a' ? 'b' : 'a' };
       }
     }
-    acompanharTransformacaoVigas(p, cmd.ids, vigasAntesTransform);
+    acompanharTransformacaoVigas(p, cmd.ids, vigasAntesTransform, { espelhado: cmd.transform.kind === 'mirror' });
     return;
   }
   // Cópia: leva as aberturas hospedadas junto, no mesmo deslocamento.
@@ -842,6 +848,7 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
       if (c.slab.boundary.length < 3) throw new Error(t(lang, 'md_cmd_slab_min_points'));
       if (!p.slabTypes[c.slab.typeId]) throw new Error(t(lang, 'md_cmd_slab_type_missing'));
       p.elements[c.slab.id] = { ...c.slab, order: p.nextOrder++ };
+      if (c.slab.grupoLancamento !== undefined) marcarGrupoNoLoteAcompanhamento(c.slab.grupoLancamento);
       break;
     }
     case 'upsertSlabType': p.slabTypes[c.slabType.id] = comTerminoValido(c.slabType); break;
@@ -1053,6 +1060,11 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
           }
           if ((contornoMudou || furosMudaram) && e.grupoLancamento !== undefined && e.contornoEditado !== true) {
             next = { ...(next as Slab), contornoEditado: true };
+          }
+          if (contornoMudou || furosMudaram || ('grupoLancamento' in c.patch)) {
+            if (e.grupoLancamento !== undefined) marcarGrupoNoLoteAcompanhamento(e.grupoLancamento);
+            const grupoNovo = (next as Slab).grupoLancamento;
+            if (grupoNovo !== undefined) marcarGrupoNoLoteAcompanhamento(grupoNovo);
           }
         }
         p.elements[id] = next;
@@ -1501,7 +1513,7 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
       applyViewCommand(p, c, lang);
       break;
     case 'batch':
-      semAcompanhamentoVigas(() => {
+      executarLoteVigas(p, () => {
         for (const sub of c.commands) applyCommand(p, sub, lang);
       });
       break;
@@ -1518,6 +1530,10 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
         if (e.levelId === c.levelId) continue;
         if (isSlab(e)) lajesNivel.push(id);
         else vigasNivel.push(id);
+      }
+      for (const id of lajesNivel) {
+        const e = p.elements[id];
+        if (isSlab(e) && e.grupoLancamento !== undefined) marcarGrupoNoLoteAcompanhamento(e.grupoLancamento);
       }
       const vigasAntes = vigasNivel
         .map((id) => p.elements[id])

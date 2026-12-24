@@ -259,6 +259,36 @@ function encontrarCantosVigasBorda(vigas: ReadonlyArray<{ info: VigaInfo; lado: 
   return { preenchimentos, extensoes };
 }
 
+function recortarSegmentoCaixaLocal(a: Vec2, b: Vec2, caixa: { minX: number; minY: number; maxX: number; maxY: number }): { a: Vec2; b: Vec2 } | null {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const p = [-dx, dx, -dy, dy];
+  const q = [a.x - caixa.minX, caixa.maxX - a.x, a.y - caixa.minY, caixa.maxY - a.y];
+  let t0 = 0;
+  let t1 = 1;
+  for (let i = 0; i < 4; i++) {
+    const pi = p[i]!;
+    const qi = q[i]!;
+    if (Math.abs(pi) < 1e-12) {
+      if (qi < -1e-9) return null;
+      continue;
+    }
+    const r = qi / pi;
+    if (pi < 0) {
+      if (r > t1) return null;
+      if (r > t0) t0 = r;
+    } else {
+      if (r < t0) return null;
+      if (r < t1) t1 = r;
+    }
+  }
+  if (t1 - t0 < 1e-9) return null;
+  return {
+    a: { x: a.x + dx * t0, y: a.y + dy * t0 },
+    b: { x: a.x + dx * t1, y: a.y + dy * t1 },
+  };
+}
+
 function polilinhaSobreContorno(pts: readonly Vec2[], rings: readonly (readonly Vec2[])[], tol = 1e-4): boolean {
   if (pts.length < 2) return false;
   for (let i = 0; i + 1 < pts.length; i++) {
@@ -333,7 +363,7 @@ export function dividirLajePorVigas(p: Project, entrada: EntradaPaineisLaje): Re
       let solta = false;
       for (const pt of [pontoViga(info, 0, info.sMid), pontoViga(info, info.comp, info.sMid)]) {
         if (!pointInPolygon(pt, bruto)) continue;
-        if (estaPertoDeContorno(pt, ringsOriginais, 0.03)) continue;
+        if (estaPertoDeContorno(pt, ringsOriginais, Math.max(0.03, info.halfWidth + 0.03))) continue;
         let conectada = false;
         for (const outra of ativas) {
           if (outra === info) continue;
@@ -380,8 +410,11 @@ export function dividirLajePorVigas(p: Project, entrada: EntradaPaineisLaje): Re
     const cantos = encontrarCantosVigasBorda(encostar);
     extensoesFaces = cantos.extensoes;
     for (const pts of cantos.preenchimentos) tiras.push(anelParaMulti(pts));
+    const caixa = boxOf(entrada.boundary);
     for (const { info, lado } of encostar) {
-      const strip = beamStripPolygon(info.beam, info.o1, info.o2);
+      const recorte = info.beam.sag ? null : recortarSegmentoCaixaLocal(info.beam.a, info.beam.b, caixa);
+      const vigaFaixa = recorte ? { ...info.beam, a: recorte.a, b: recorte.b } : info.beam;
+      const strip = beamStripPolygon(vigaFaixa, info.o1, info.o2);
       tiras.push(anelParaMulti(strip));
       if (lado === 'esq') {
         const band = beamStripPolygon(info.beam, info.o2, info.o2 + info.halfWidth + 1e-5);
