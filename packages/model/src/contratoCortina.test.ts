@@ -49,6 +49,8 @@ const PONTOS_PERMITIDOS_LAYERS = new Set([
   'packages/model/src/wallType.ts',
   'packages/model/src/wallCurtain.ts',
   'packages/model/src/curtainCommands.ts',
+  // Falso positivo: lê as camadas de lajes e pisos vizinhos da escada (são de concreto?), nunca de tipo de parede.
+  'packages/model/src/escadaEncontros.ts',
   // Consumidores de parede que leem camadas (fase 1 revisa cada um para a cortina).
   'apps/web/src/editor/pastePreview.ts',
   'apps/web/src/editor/typeActions.ts',

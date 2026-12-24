@@ -4,11 +4,13 @@
  * medem o comprimento desenvolvido e a forma desdobrada (cotas em mm), montam a tabela por elemento/geral, o resumo de
  * aço por bitola e por aço e exportam CSV. Nada aqui dimensiona nem verifica norma: só organiza o que o usuário montou.
  */
+import { multiArea } from '@hestia/geom';
 import { grausDirecaoLaje } from './direcaoLaje.ts';
 import { ESTILO_DETALHAMENTO, separadorDecimalDetalhamento } from './estiloDetalhamento.ts';
 import { dependenciaDasEmendas } from './vigaEmendas.ts';
 import type { Lang } from './i18n.ts';
 import { comprimentoImpressoM } from './formaTrechos.ts';
+import { marcarVariaveis } from './posicaoVariavel.ts';
 import {
   isBeam,
   isColumn,
@@ -42,7 +44,9 @@ import { findPileType, footingShapeDims, pileElevationSpan, type FootingType, ty
 import { footingProperties } from './structuralProps.ts';
 import { floorArea } from './floor.ts';
 import { slabArea } from './slab.ts';
-import { wallHeight, wallLength } from './queries.ts';
+import { vizinhosDaEscada } from './escadaEncontros.ts';
+import { volumeConcretoEscada } from './escadaGeometria.ts';
+import { stairBaseZ, stairTopZ, wallHeight, wallLength } from './queries.ts';
 import { wallThicknessOf } from './wallType.ts';
 import { armaduraEfetiva, comprimentoPolilinha3D, gerarArmaduraEstrutural, pesoAcoKgPorMetro, type ArmaduraBarra, type ArmaduraTipo } from './armadura.ts';
 import { dependenciasArmaduraApoioLaje, lajeTemArmaduraApoio } from './lajeArmaduraApoio.ts';
@@ -87,6 +91,13 @@ export interface FormaBarra {
   cotasMm: number[];
 }
 
+/** Uma barra de uma posição de comprimento variável. */
+export interface BarraVariavel {
+  /** Soma dos trechos desta barra. */
+  comprimentoCm: number;
+  cms: number[];
+}
+
 /** Uma posição (N) da tabela de ferros, já agrupada por barras idênticas. */
 export interface PosicaoBarra {
   numero: number;
@@ -111,6 +122,8 @@ export interface PosicaoBarra {
   pesoTotalKg: number;
   forma: FormaBarra;
   chamada: string;
+  /** Presente quando o comprimento varia de barra para barra (`C=VAR`); `comprimentoUnitarioM` é só a média. */
+  variaveis?: BarraVariavel[];
   /** Sobrescrita manual aplicada (`armaduraPosicoes`). */
   manual: boolean;
 }
@@ -604,9 +617,10 @@ export function formatarChamadaBarra(d: DadosChamadaBarra): string {
   const lang = d.lang ?? 'pt';
   const prefixo = d.gruposSimetricos && d.gruposSimetricos > 1 ? `${d.gruposSimetricos}x` : '';
   const partes: string[] = [`${prefixo}${d.quantidade}`, `N${d.posicao}`, `ø${fmtBitola(d.bitolaMm, lang)}`];
-  if (d.espacamentoCm !== undefined && Number.isFinite(d.espacamentoCm) && d.espacamentoCm > 0) partes.push(`c/${fmtNum(d.espacamentoCm, 2, lang)}`);
+  // Barra única não tem distribuição.
+  if (d.quantidade !== 1 && d.espacamentoCm !== undefined && Number.isFinite(d.espacamentoCm) && d.espacamentoCm > 0) partes.push(`c/${fmtNum(d.espacamentoCm, 2, lang)}`);
   if (d.camada !== undefined && Number.isFinite(d.camada) && d.camada > 0) partes.push(`(${Math.round(d.camada)}c)`);
-  if (d.variavel) partes.push('VAR');
+  if (d.variavel) partes.push('C=VAR');
   else partes.push(`C=${Math.round(Math.max(0, d.comprimentoM) * 100)}`);
   return partes.join(' ');
 }
@@ -620,6 +634,8 @@ export function chavePosicaoBarra(
   barra: Pick<ArmaduraBarra, 'pontos' | 'comprimentoM' | 'comprimentoCorteM' | 'bitolaMm' | 'material' | 'papel' | 'ganchos'>,
   forma?: FormaBarra,
 ): string {
+  const variavel = (barra as { variavel?: { chave: string } }).variavel;
+  if (variavel) return variavel.chave;
   // Sem forma pronta a chave é memorizada por barra (as barras geradas são as mesmas enquanto o elemento não muda).
   const pronta = forma ? undefined : CHAVES_DE_BARRA.get(barra);
   if (pronta !== undefined) return pronta;
@@ -663,6 +679,7 @@ interface ItemElemento {
   comprimentoM: number;
   quantidade: number;
   espacamentoCm?: number;
+  variaveis?: BarraVariavel[];
 }
 
 interface ResultadoElemento {
@@ -752,25 +769,25 @@ function geometriaDoElemento(project: Project, element: EstruturalOuEscada, tipo
   if (isSlab(element)) return geometriaDaSuperficie(project, element, tipo as SlabType, slabArea(element), ctx);
   if (isStair(element)) {
     const t = tipo as StairType;
-    let area = 0;
+    let areaPlanta = 0;
     for (const c of element.components) {
       if (c.kind === 'run') {
-        const pts = c.boundaryLeft.flatMap((q) => [q.a, q.b]);
-        const ptsD = c.boundaryRight.flatMap((q) => [q.a, q.b]);
-        if (pts.length < 2 || ptsD.length < 2) continue;
-        const len = Math.hypot(c.boundaryLeft[0]!.b.x - c.boundaryLeft[0]!.a.x, c.boundaryLeft[0]!.b.y - c.boundaryLeft[0]!.a.y);
-        const width = Math.hypot(c.boundaryRight[0]!.a.x - c.boundaryLeft[0]!.a.x, c.boundaryRight[0]!.a.y - c.boundaryLeft[0]!.a.y);
-        area += Math.max(0, len) * Math.max(0, width);
+        if (c.boundaryLeft.length === 0 || c.boundaryRight.length === 0) continue;
+        let horizontal = 0;
+        for (const q of c.boundaryLeft) horizontal += Math.hypot(q.b.x - q.a.x, q.b.y - q.a.y);
+        const width = Math.hypot(
+          c.boundaryRight[0]!.a.x - c.boundaryLeft[0]!.a.x,
+          c.boundaryRight[0]!.a.y - c.boundaryLeft[0]!.a.y,
+        );
+        if (horizontal > 1e-9 && width > 1e-9) areaPlanta += horizontal * width;
       } else {
         const pts = c.boundary.flatMap((q) => [q.a, q.b]);
-        if (pts.length < 3) continue;
-        const xs = pts.map((q) => q.x);
-        const ys = pts.map((q) => q.y);
-        area += Math.max(0, Math.max(...xs) - Math.min(...xs)) * Math.max(0, Math.max(...ys) - Math.min(...ys));
+        // Contorno real do patamar (não a caixa envolvente).
+        if (pts.length >= 3) areaPlanta += Math.max(0, multiArea([[pts]]));
       }
     }
-    const th = t.structuralDepth > 0 ? t.structuralDepth : t.treadThickness > 0 ? t.treadThickness : 0.15;
-    return { volume: area * th, forma: area * 2 };
+    const volume = volumeConcretoEscada(element, t, stairBaseZ(project, element), stairTopZ(project, element));
+    return { volume, forma: areaPlanta * 2 };
   }
   return { volume: 0, forma: 0 };
 }
@@ -795,6 +812,8 @@ function depsDoElemento(project: Project, element: EstruturalOuEscada, tipo: Arm
   if (element.kind === 'footing' && element.columnId) deps.push(project.elements[element.columnId]);
   if (element.kind === 'slab') deps.push(grausDirecaoLaje(project, element), ...dependenciasArmaduraApoioLaje(project, element));
   if (element.kind === 'stair') deps.push(element.components, (element as Stair).freePath ?? null);
+  // A ancoragem da escada depende das vigas, lajes e pisos vizinhos.
+  if (element.kind === 'stair') deps.push(...vizinhosDaEscada(project, element as Stair, stairBaseZ(project, element as Stair), stairTopZ(project, element as Stair)).deps);
   if (element.kind === 'beam' && tipo) deps.push(dependenciaDasEmendas(project, element, armaduraEfetiva(element, tipo)));
   if ((element.kind === 'slab' || element.kind === 'floor') && tipo) {
     deps.push(...depsDaSuperficie(project, element, tipo as SlabType | FloorType, ctx));
@@ -824,15 +843,23 @@ function calcularElemento(project: Project, element: EstruturalOuEscada, ctx: Co
     const gerado = gerarArmaduraEstrutural(project, element, tipo);
     barras = gerado.barras;
   }
+  if (element.kind === 'stair') marcarVariaveis(barras);
   const porChave = new Map<string, ItemElemento>();
   const barrasPorChave = new Map<string, ArmaduraBarra>();
   for (const barra of barras) {
     const forma = formaDaBarra(barra);
     const chave = chavePosicaoBarra(barra, forma);
     // soma das cotas impressas (ver `formaTrechos.ts`): a tabela e o peso fecham com o desenho
-    const comprimentoM = comprimentoImpressoM(barra, comprimentoDesenvolvidoM(barra));
+    const impresso = comprimentoImpressoM(barra, comprimentoDesenvolvidoM(barra));
+    // Posição variável: o comprimento é a soma dos trechos da barra, para os totais fecharem com a tabelinha.
+    const comprimentoM = barra.variavel ? barra.variavel.cms.reduce((t, c) => t + c, 0) / 100 : impresso;
     const existente = porChave.get(chave);
     if (existente) {
+      if (barra.variavel) {
+        // Comprimento variável: o item guarda cada barra; o total soma os comprimentos reais.
+        existente.variaveis!.push({ comprimentoCm: Math.round(comprimentoM * 100), cms: barra.variavel.cms });
+        existente.comprimentoM += (comprimentoM - existente.comprimentoM) / (existente.quantidade + 1);
+      }
       existente.quantidade += 1;
       // A barra representativa dá a cor da posição: se ela está nas duas faces, vale a de baixo (negativa = só em cima).
       if (barra.papel === 'malha' && barra.face !== 'superior' && barrasPorChave.get(chave)?.face === 'superior') barrasPorChave.set(chave, barra);
@@ -845,6 +872,7 @@ function calcularElemento(project: Project, element: EstruturalOuEscada, ctx: Co
         forma,
         comprimentoM,
         quantidade: 1,
+        ...(barra.variavel ? { variaveis: [{ comprimentoCm: Math.round(comprimentoM * 100), cms: barra.variavel.cms }] } : {}),
         ...(typeof (barra as { espacamentoCm?: number }).espacamentoCm === 'number'
           ? { espacamentoCm: (barra as { espacamentoCm: number }).espacamentoCm }
           : {}),
@@ -937,6 +965,7 @@ function construirPosicoes(itens: readonly ItemAgregado[], overrides?: Record<st
       comprimentoTotalM: comprimentoUnitarioM * quantidadeTotal,
       pesoUnitarioKg,
       pesoTotalKg: pesoUnitarioKg * quantidadeTotal,
+      ...(item.variaveis ? { variaveis: item.variaveis } : {}),
       forma: item.forma,
       chamada: formatarChamadaBarra({
         quantidade,
@@ -944,6 +973,7 @@ function construirPosicoes(itens: readonly ItemAgregado[], overrides?: Record<st
         bitolaMm: item.bitolaMm,
         ...(espacamentoCm !== undefined ? { espacamentoCm } : {}),
         comprimentoM: comprimentoUnitarioM,
+        ...(item.variaveis ? { variavel: true } : {}),
         lang,
       }),
       manual: manual.has(item.chave),

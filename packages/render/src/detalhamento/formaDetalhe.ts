@@ -3,7 +3,7 @@ import { barrasDoElemento, chavePosicaoBarra, posicoesComBarrasDoElemento, type 
 import type { Lang } from '../i18n.ts';
 import { chamadaDaPosicao, ehBloco, papelDaPosicao, temVariosPassos } from './chamadas.ts';
 import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoTrecho, type PapelTraco, type PerfilCor } from './estilo.ts';
-import { arcoDeAngulo, caixaDoTexto, type CaixaTexto } from './formaBarra.ts';
+import { arcoDeAngulo, caixaDoTexto, caixasDoTraco, type CaixaTexto } from './formaBarra.ts';
 import { formaDaPosicao, type FormaTrechos } from './formaTrechos.ts';
 import { arredondar } from './geometriaBarra.ts';
 import { Pincel } from './pincel.ts';
@@ -94,7 +94,7 @@ export function desenharDetalheDobramento(posicao: PosicaoBarra, barra: Armadura
   const folga = p.m(1.6);
   // Cota de cada trecho junto a ele, do lado de fora do esquema; trechos verticais levam o texto na vertical.
   const textosFeitos: { x: number; y: number; t: string }[] = [];
-  const ocupado: CaixaTexto[] = [];
+  const ocupado: CaixaTexto[] = caixasDoTraco(p, pts);
   for (let k = 0; k < n; k++) {
     const a = pts[k]!;
     const b = pts[k + 1]!;

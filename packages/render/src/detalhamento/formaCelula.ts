@@ -92,7 +92,7 @@ export function desenharFormaNaCelula(p: Pincel, f: FormaTrechos | null, box: Ca
       nx = -nx;
       ny = -ny;
     }
-    const txt = textoTrecho(f.trechos[k]!.cm, lang);
+    const txt = f.trechos[k]!.texto ?? textoTrecho(f.trechos[k]!.cm, lang);
     const tw = larguraTextoMm(txt, fonte);
     // Texto fora do trecho: acima (y da caixa menor) quando a normal aponta para cima do papel; abaixo, senão.
     const off = 1 + (Math.abs(nx) > 0.5 ? tw / 2 : fonte * 0.45);

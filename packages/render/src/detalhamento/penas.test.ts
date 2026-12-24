@@ -14,7 +14,7 @@ describe('penas do detalhamento', () => {
   it('espessura mudada na tabela vale para todos os papéis da pena e só no que mudou; cor só no perfil colorido', () => {
     const t = defaultPenTable();
     t.rows['det.barra'] = { mm: 1.0, color: '#ff0000' };
-    expect(ajustesDePenas(t, 'mono')).toEqual({ barra: { mm: 1 }, 'barra-interna': { mm: 1 }, 'barra-pele': { mm: 1 }, 'barra-negativa': { mm: 1 }, 'barra-tirante': { mm: 1 } });
+    expect(ajustesDePenas(t, 'mono')).toEqual({ barra: { mm: 1 }, 'barra-interna': { mm: 1 }, 'barra-pele': { mm: 1 }, 'barra-negativa': { mm: 1 }, 'barra-tirante': { mm: 1 }, 'barra-desdobrada': { mm: 1 } });
     expect(ajustesDePenas(t, 'cor').barra).toEqual({ mm: 1, cor: '#ff0000' });
   });
 
