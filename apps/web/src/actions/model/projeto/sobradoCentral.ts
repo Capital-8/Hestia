@@ -198,7 +198,6 @@ function superiorCentral(f: Frente, fundos: readonly Item[], c: Central, recua: 
     if (!dono) return null;
     m.add('varanda_pe', 'Varanda da Frente', 'varanda', ret(xs, 0, xs + WS, antes));
     m.liga(dono.chave, 'varanda_pe', 'entrada');
-    m.liga('circulacao', 'varanda_pe', 'aberta');
     m.liga('varanda_pe', 'exterior', 'aberta');
   }
 

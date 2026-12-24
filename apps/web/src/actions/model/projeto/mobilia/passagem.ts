@@ -55,11 +55,11 @@ export function prepararPassagem(rets: readonly Ret[], paredes: readonly Ret[], 
   for (const p of paredes) fechar(p, MEIA_PASSAGEM - 0.02);
   const pontos = entradas;
   const celBase = pontos.map(acharCelula);
-  const grupos = agruparPassagem(livre, nx, ny, pontos.length, celBase);
+  const grupos = agruparPassagem(livre, nx, pontos.length, celBase);
   return { nx, ny, x0, y0, livre, celBase, grupos };
 }
 
-function agruparPassagem(livre: Uint8Array, nx: number, ny: number, total: number, celBase: readonly number[]): number[][] {
+function agruparPassagem(livre: Uint8Array, nx: number, total: number, celBase: readonly number[]): number[][] {
   const vistosBase = new Uint8Array(livre.length);
   const agrupado = new Array<boolean>(total).fill(false);
   const grupos: number[][] = [];
@@ -140,7 +140,7 @@ export function passagemLivre(base: BasePassagem, ocupado: readonly Ret[], ponto
       }
       return melhor;
     });
-    return agruparPassagem(base.livre, nx, ny, pontos.length, celBase);
+    return agruparPassagem(base.livre, nx, pontos.length, celBase);
   })();
   const marcas = new Uint32Array(livre.length);
   let geracao = 0;

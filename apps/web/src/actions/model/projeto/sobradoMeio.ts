@@ -5,6 +5,7 @@ import {
   AREA_MIN_QUARTO,
   PASSO_PORTA,
   PROF_GARAGEM,
+  PROF_LAVABO,
   PROF_PORCH,
   WS,
   comodoSimples,

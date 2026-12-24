@@ -68,7 +68,21 @@ export function mobiliarPlanta(planta: Planta, geometrias: readonly Pick<Geometr
         const opcoes = opcoesDeEstar(e, comJantar);
         const alvo = pontoDaMesa(e, pav.comodos);
         let reserva: (typeof opcoes)[number] | undefined;
-        let melhor: { total: number; moveis: Movel[] } | null = null;
+        let melhor: { total: number; lugares: number; moveis: Movel[] } | null = null;
+        const avaliar = (o: (typeof opcoes)[number]): { total: number; lugares: number; moveis: Movel[] } | null => {
+          if (!o.aplicar()) return null;
+          reserva ??= o;
+          e.zonas.push(o.cone);
+          const lugares = arranjarJantar(e, alvo);
+          e.zonas.pop();
+          const mesa = e.moveis.find((m) => MESAS.has(m.familia));
+          const total = mesa
+            ? o.pontos - Math.hypot(mesa.x - alvo.x, mesa.y - alvo.y) * 0.7 + lugares * 0.4 - (cruza(caixaDoMovel(mesa), crescer(o.cone, 0.5)) ? 2 : 0) - Math.max(0, e.maiorVazio() - VAZIO_ACEITO) * 0.35
+            : -99;
+          const r = mesa ? { total, lugares, moveis: [...e.moveis] } : null;
+          e.desfazer(0);
+          return r;
+        };
         for (const o of opcoes.slice(0, comJantar ? TENTATIVAS_DE_ESTAR : 40)) {
           if (melhor && o.pontos <= melhor.total) break;
           if (!o.aplicar()) continue;
@@ -82,8 +96,19 @@ export function mobiliarPlanta(planta: Planta, geometrias: readonly Pick<Geometr
           const total = mesa
             ? o.pontos - Math.hypot(mesa.x - alvo.x, mesa.y - alvo.y) * 0.7 + lugares * 0.4 - (cruza(caixaDoMovel(mesa), crescer(o.cone, 0.5)) ? 2 : 0) - Math.max(0, e.maiorVazio() - VAZIO_ACEITO) * 0.35
             : -99;
-          if (mesa && (!melhor || total > melhor.total)) melhor = { total, moveis: [...e.moveis] };
+          if (mesa && (!melhor || total > melhor.total)) melhor = { total, lugares, moveis: [...e.moveis] };
           e.desfazer(0);
+        }
+        // Quando o arranjo escolhido só comporta uma mesa de dois lugares, procura outro que deixe a mesa de quatro
+        // lugares sem bloquear a passagem; os demais cômodos mantêm exatamente a escolha anterior.
+        if (comJantar && melhor && melhor.lugares < 4) {
+          let melhor4: { total: number; moveis: Movel[] } | null = null;
+          for (const o of opcoes.slice(0, TENTATIVAS_DE_ESTAR)) {
+            if (melhor4 && o.pontos + 6 * 0.4 <= melhor4.total) break;
+            const r = avaliar(o);
+            if (r && r.lugares >= 4 && (!melhor4 || r.total > melhor4.total)) melhor4 = { total: r.total, moveis: r.moveis };
+          }
+          if (melhor4) melhor = { ...melhor4, lugares: Math.max(melhor.lugares, 4) };
         }
         const feito = !comJantar || melhor !== null;
         if (melhor) e.por(...melhor.moveis);
@@ -110,7 +135,8 @@ export function mobiliarPlanta(planta: Planta, geometrias: readonly Pick<Geometr
       } else if (c.uso === 'quarto') {
         const temCloset = pav.ligacoes.some((l) => l.a.startsWith('closet') && l.b === c.chave);
         const q = arranjarQuarto(e, { mestre, temCloset });
-        if (q.cama === 0) falta(`${c.nome}: cama de casal e armário`, 2);
+        if (q.cama === 0) falta(`${c.nome}: cama de casal e armário — ${q.motivo ?? 'não couberam sem bloquear porta, janela ou passagem'}`, 2);
+        else if (q.armario === 0 && !temCloset) falta(`${c.nome}: ${q.motivo ?? 'armário não coube sem bloquear porta, janela ou passagem'}`, 1.5);
         else if (mestre && q.cama < 1.55) falta(`${c.nome}: cama maior`, 0.5);
       } else if (c.uso === 'despensa') {
         arranjarDespensa(e);
