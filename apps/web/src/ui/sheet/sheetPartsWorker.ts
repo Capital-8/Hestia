@@ -21,7 +21,7 @@ import {
 import { configDoDespacho } from '../../editor/preferenciasKernel.ts';
 import { packViewportParts, unpackViewportParts, type PackedViewportParts } from './sheetPartsPack.ts';
 import {
-  ASSINATURA_KERNEL_PRONTA, ControleDoWorkerDePrancha, sinalDeFalhaDaTela,
+  agendarDespacho, ASSINATURA_KERNEL_PRONTA, ControleDoWorkerDePrancha, sinalDeFalhaDaTela,
 } from './sheetPartsWorkerControle.ts';
 
 export { ControleDoWorkerDePrancha, sinalDeFalhaDaTela, TEMPO_ESPERA_RECUSA_MS } from './sheetPartsWorkerControle.ts';
@@ -351,6 +351,7 @@ export function useSheetPartsAsync(
   useEffect(() => {
     if (!chavePedido || !sheet || typeof Worker === 'undefined' || workerFalhou) return;
     if (controle.deveMontarNaTela(assinaturaKernel)) return;
+    const emVoo = emVooRef.current;
     const faltando: SheetViewport[] = [];
     const chavesLote = new Map<string, string>();
     const secoesPorId: Record<Id, SectionResult> = {};
@@ -362,8 +363,7 @@ export function useSheetPartsAsync(
         : vRaw;
       if (temViewportPartsCached(p, v, lang, undefined, manterPreventivo, chaveCtx)) continue;
       const chaveVp = `${versao}|${viewportPartsKey(v, lang, chaveCtx)}`;
-      if (emVooRef.current.has(chaveVp)) continue;
-      if (!controle.podeTentar(chaveVp, assinaturaKernel)) continue;
+      if (emVoo.has(chaveVp) || !controle.podeTentar(chaveVp, assinaturaKernel)) continue;
       if (v.view.kind === 'section' && obterSecaoPronta) {
         const sec = obterSecaoPronta(v.view.sectionId);
         if (!sec) continue;
@@ -383,89 +383,60 @@ export function useSheetPartsAsync(
     let temResolvido = false;
     if (obterNivelResolvido) {
       for (const v of faltando) {
-        if (v.view.kind === 'plan') {
-          const rn = obterNivelResolvido(v.view.levelId);
-          if (rn) {
-            resolvedPorNivel[v.view.levelId] = rn;
-            temResolvido = true;
-          }
-        }
+        if (v.view.kind !== 'plan') continue;
+        const rn = obterNivelResolvido(v.view.levelId);
+        if (rn) { resolvedPorNivel[v.view.levelId] = rn; temResolvido = true; }
       }
     }
-    for (const v of faltando) {
-      const chaveVp = chavesLote.get(v.id);
-      if (!chaveVp) continue;
-      emVooRef.current.add(chaveVp);
-      controle.registrarTentativa(chaveVp, assinaturaKernel);
-    }
     const pedido: MensagemSheetParts = {
-      tipo: 'calcular',
-      id,
-      versao,
-      lang,
-      contexto,
+      tipo: 'calcular', id, versao, lang, contexto,
       ...(precisaProjeto ? { projeto: p } : {}),
       ...(temResolvido ? { resolvedPorNivel } : {}),
       ...(temSecao ? { secoesPorId } : {}),
-      viewports: faltando,
-      urlWasm: urlDoWasm(),
-      kernelV2: configDoDespacho(),
+      viewports: faltando, urlWasm: urlDoWasm(), kernelV2: configDoDespacho(),
     };
-    if (precisaProjeto) {
-      versaoEnviada = versao;
-      projetoEnviado = new WeakRef(p);
-    }
-    esperaPorId.set(id, (resp) => {
+    const aoResponder = (resp: RespostaSheetParts): void => {
       if (resp.tipo === 'vista') {
         const chaveVp = chavesLote.get(resp.vpId);
-        if (chaveVp) emVooRef.current.delete(chaveVp);
+        if (chaveVp) emVoo.delete(chaveVp);
         if (contextoRef.current.versao !== resp.versao || contextoRef.current.projeto !== p) return;
         const vp = porId.get(resp.vpId);
-        if (vp && chaveVp) {
-          const parts = unpackViewportParts(resp.packed);
-          const resultado = semearViewportParts(p, vp, lang, parts, undefined, manterPreventivo, resp.kernelSig, chaveCtx);
-          if (resultado === true) controle.aoAceitar(chaveVp);
-          else {
-            const assinaturaAgora = assinaturaDoKernelDoDesenho();
-            const decisao = controle.aoRecusar(chaveVp, resultado, {
-              assinaturaNoEnvio: assinaturaKernel,
-              assinaturaAgora,
-              kernelPronto: kernelDaTelaPronto(assinaturaAgora),
-              falhaDaTela: sinalDeFalhaDaTela(p, assinaturaAgora),
-            });
-            if (decisao.desligarWorker) falharWorker();
-          }
-          if (ativoRef.current) setRevisao((r) => r + 1);
+        if (!vp || !chaveVp) return;
+        const resultado = semearViewportParts(p, vp, lang, unpackViewportParts(resp.packed), undefined, manterPreventivo, resp.kernelSig, chaveCtx);
+        if (resultado === true) controle.aoAceitar(chaveVp);
+        else {
+          const assinaturaAgora = assinaturaDoKernelDoDesenho();
+          const decisao = controle.aoRecusar(chaveVp, resultado, {
+            assinaturaNoEnvio: assinaturaKernel, assinaturaAgora,
+            kernelPronto: kernelDaTelaPronto(assinaturaAgora), falhaDaTela: sinalDeFalhaDaTela(p, assinaturaAgora),
+          });
+          if (decisao.desligarWorker) falharWorker();
         }
+        if (ativoRef.current) setRevisao((r) => r + 1);
         return;
       }
-      for (const chaveVp of chavesLote.values()) emVooRef.current.delete(chaveVp);
+      for (const chaveVp of chavesLote.values()) emVoo.delete(chaveVp);
       if (contextoRef.current.versao !== resp.versao || contextoRef.current.projeto !== p) return;
       if (resp.erro === 'projeto-ausente') {
-        versaoEnviada = -1;
-        projetoEnviado = null;
+        versaoEnviada = -1; projetoEnviado = null;
         if (ativoRef.current) setRetryTick((r) => r + 1);
       } else if (resp.erro !== null) {
         falharWorker();
         if (ativoRef.current) setRevisao((r) => r + 1);
       }
-    });
-    cancelarTimerOcioso();
-    // Cede 1 quadro ao enviar o projeto inteiro para não clonar síncrono na abertura da prancha.
-    let cancelado = false;
-    let rafPost = 0;
-    if (precisaProjeto && typeof requestAnimationFrame === 'function') {
-      rafPost = requestAnimationFrame(() => {
-        rafPost = 0;
-        if (!cancelado) w.postMessage(pedido);
-      });
-    } else {
-      w.postMessage(pedido);
-    }
-    return () => {
-      cancelado = true;
-      if (rafPost) cancelAnimationFrame(rafPost);
     };
+    cancelarTimerOcioso();
+    return agendarDespacho(precisaProjeto, () => {
+      for (const v of faltando) {
+        const chaveVp = chavesLote.get(v.id);
+        if (!chaveVp) continue;
+        emVoo.add(chaveVp);
+        controle.registrarTentativa(chaveVp, assinaturaKernel);
+      }
+      if (precisaProjeto) { versaoEnviada = versao; projetoEnviado = new WeakRef(p); }
+      esperaPorId.set(id, aoResponder);
+      w.postMessage(pedido);
+    });
   }, [p, versao, sheet, lang, contexto, chaveCtx, manterPreventivo, chavePedido, assinaturaKernel, revisao, controle, obterNivelResolvido, obterSecaoPronta]);
 
   const workerAtivo = typeof Worker !== 'undefined' && !workerFalhou && !controle.deveMontarNaTela(assinaturaKernel);

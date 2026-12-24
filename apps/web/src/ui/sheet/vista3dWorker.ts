@@ -330,13 +330,9 @@ export function useVista3dAsync(
       urlWasm: urlDoWasm(),
       kernelV2: configDoDespacho(),
     };
-    if (precisaProjeto) {
-      versaoEnviada = versao;
-      sigEnviada = sigPrincipal;
-      projetoEnviado = new WeakRef(p);
-    }
     let cancelado = false;
-    esperaPorId.set(id, (resp) => {
+    let enviado = false;
+    const aoResponder = (resp: RespostaVista3d): void => {
       if (resp.erro === 'projeto-ausente' && !cancelado) {
         versaoEnviada = -1;
         sigEnviada = '';
@@ -352,17 +348,28 @@ export function useVista3dAsync(
         }
         if (ativoRef.current && !cancelado) setRevisao((r) => r + 1);
       }
-    });
+    };
     cancelarTimerOcioso();
     // Cede 1 quadro ao enviar o projeto inteiro para não clonar junto com o worker de plantas/cortes.
     let rafPost = 0;
-    if (precisaProjeto) {
+    const despachar = (): void => {
+      if (cancelado || enviado) return;
+      enviado = true;
+      if (precisaProjeto) {
+        versaoEnviada = versao;
+        sigEnviada = sigPrincipal;
+        projetoEnviado = new WeakRef(p);
+      }
+      esperaPorId.set(id, aoResponder);
+      w.postMessage(pedido);
+    };
+    if (precisaProjeto && typeof requestAnimationFrame === 'function') {
       rafPost = requestAnimationFrame(() => {
         rafPost = 0;
-        if (!cancelado) w.postMessage(pedido);
+        despachar();
       });
     } else {
-      w.postMessage(pedido);
+      despachar();
     }
     return () => {
       cancelado = true;

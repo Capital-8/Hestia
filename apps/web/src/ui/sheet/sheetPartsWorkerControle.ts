@@ -169,3 +169,27 @@ export class ControleDoWorkerDePrancha {
     this.esperas.delete(chave);
   }
 }
+
+/**
+ * Executa `fn` imediatamente ou após 1 `requestAnimationFrame` quando `adiar` é verdadeiro (evita clonar o projeto
+ * inteiro na mesma tarefa síncrona do 1º quadro). Devolve a função de cancelamento; se cancelado antes do quadro,
+ * `fn` nunca é chamada e nenhum estado precisa ser desfeito.
+ */
+export function agendarDespacho(adiar: boolean, fn: () => void): () => void {
+  if (!adiar || typeof requestAnimationFrame !== 'function') {
+    fn();
+    return () => undefined;
+  }
+  let ativo = true;
+  const raf = requestAnimationFrame(() => {
+    if (ativo) {
+      ativo = false;
+      fn();
+    }
+  });
+  return () => {
+    if (!ativo) return;
+    ativo = false;
+    cancelAnimationFrame(raf);
+  };
+}
