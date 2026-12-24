@@ -79,6 +79,7 @@ const TEXTOS = {
   grupoVigas: { pt: 'Vigas', en: 'Beams', es: 'Vigas', de: 'Balken', fr: 'Poutres', it: 'Travi', pl: 'Belki' },
   grupoLajes: { pt: 'Lajes', en: 'Slabs', es: 'Losas', de: 'Platten', fr: 'Dalles', it: 'Solai', pl: 'Płyty' },
   grupoEscadas: { pt: 'Escadas', en: 'Stairs', es: 'Escaleras', de: 'Treppen', fr: 'Escaliers', it: 'Scale', pl: 'Schody' },
+  vao: { pt: 'VÃO', en: 'OPENING', es: 'HUECO', de: 'AUSSPARUNG', fr: 'TRÉMIE', it: 'VANO', pl: 'OTWÓR' },
   somaDePecas: { pt: 'soma de {n} peças', en: 'total of {n} members', es: 'suma de {n} piezas', de: 'Summe aus {n} Bauteilen', fr: 'somme de {n} éléments', it: 'somma di {n} elementi', pl: 'suma {n} elementów' },
   umaPeca: { pt: '1 peça', en: '1 member', es: '1 pieza', de: '1 Bauteil', fr: '1 élément', it: '1 elemento', pl: '1 element' },
   abrevSup: { pt: 'sup.', en: 'top', es: 'sup.', de: 'oben', fr: 'sup.', it: 'sup.', pl: 'góra' },

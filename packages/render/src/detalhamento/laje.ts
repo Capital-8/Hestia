@@ -19,6 +19,7 @@ import { marcaDeTitulo } from './iguais.ts';
 import { apoiosDaLaje, desenharPecasDeApoio, rotularApoios } from './lajeApoios.ts';
 import { faceDe, giroDoDesenho, marcarLetrasDosCortes, marcarLinhasDosCortes, rotuloDirecaoDaLaje } from './lajeCorte.ts';
 import { desenharCorte } from './lajeCorteDesenho.ts';
+import { centroDaLaje, desenharFurosDaLaje, pontoDentroDaLaje } from './lajePano.ts';
 export { abreviacaoDirecaoDaLaje, giroDoDesenho, grausDaDirecaoNoDesenho, rotuloDirecaoDaLaje } from './lajeCorte.ts';
 
 const E = ESTILO_DESENHO_DETALHAMENTO;
@@ -56,6 +57,7 @@ const LARGURA_PLANTAS_MM = 640;
 const LARGURA_ALVO_MM = 420;
 
 export interface ContextoLaje {
+  project: Project;
   slab: Slab;
   /**
    * Giro do quadro do desenho (graus, de -45 a 45): a direção da armadura levada ao eixo mais próximo, para as barras saírem
@@ -64,8 +66,12 @@ export interface ContextoLaje {
   giro: number;
   /** Ponto do projeto no quadro local (mesma origem do contorno). */
   local: (q: Vec2) => Vec2;
+  /** Ponto do quadro local de volta ao projeto (mesma origem do contorno). */
+  mundo: (q: Vec2) => Vec2;
   base: BaseElemento;
   contorno: Vec2[];
+  /** Cota absoluta da face inferior da estrutura da laje (z local zero). */
+  zBase: number;
   espessura: number;
   larguraU: number;
   larguraV: number;
@@ -106,14 +112,21 @@ export function montarContextoLaje(project: Project, id: string, opcoes: OpcoesD
     grupos: b.grupos.map((g) => ({ ...g, barras: g.barras.map((x) => ({ ...x, pts: x.pts.map((q) => ({ ...q, z: altura(q) })) })) })),
   });
   return {
+    project,
     slab,
     giro,
     local: (q) => {
       const g = gira(q);
       return { x: g.x - minX, y: g.y - minY };
     },
+    mundo: (q) => {
+      const x = q.x + minX;
+      const y = q.y + minY;
+      return giro === 0 ? { x, y } : { x: x * cos - y * sen, y: x * sen + y * cos };
+    },
     base: desloca(base0),
     contorno: anel.map((q) => ({ x: q.x - minX, y: q.y - minY })),
+    zBase: z0,
     espessura: faixa.espessura,
     larguraU: Math.max(...xs) - minX,
     larguraV: Math.max(...ys) - minY,
@@ -123,6 +136,7 @@ export function montarContextoLaje(project: Project, id: string, opcoes: OpcoesD
     escalaContinuidade: opcoes.escalaCorte ?? 20,
   };
 }
+
 
 
 /**
@@ -137,6 +151,7 @@ function desenharPlanta(project: Project, c: ContextoLaje, face: 'sup' | 'inf', 
   const p = new Pincel(c.escalaPlanta, perfil);
   p.preencher(c.contorno, p.paleta.concreto);
   p.linha('contorno-concreto', c.contorno, { closed: true });
+  desenharFurosDaLaje(project, c, p, (q) => q, { preencher: true });
   const apoios = apoiosDaLaje(project, c.slab);
   const xsCont = c.contorno.map((q) => q.x);
   const ysCont = c.contorno.map((q) => q.y);
@@ -284,11 +299,12 @@ function desenharPlanta(project: Project, c: ContextoLaje, face: 'sup' | 'inf', 
       const wCh = larguraTextoMm(chamada, corpo);
       const wReto = larguraTextoMm(reto, pequeno);
       const baseX = caixaCall.x0 + p.m((wCh - wReto) / 2);
+      const vao = p.m(pequeno + 1.4);
       const candReto: Vec2[] = [
-        { x: baseX, y: caixaCall.y0 - p.m(pequeno + 0.6) },
-        { x: baseX, y: caixaCall.y1 + p.m(0.6) },
-        { x: caixaCall.x0, y: caixaCall.y0 - p.m(pequeno + 0.6) },
-        { x: caixaCall.x1 - p.m(wReto), y: caixaCall.y0 - p.m(pequeno + 0.6) },
+        { x: baseX, y: caixaCall.y0 - vao },
+        { x: baseX, y: caixaCall.y1 + vao },
+        { x: caixaCall.x0, y: caixaCall.y0 - vao },
+        { x: caixaCall.x1 - p.m(wReto), y: caixaCall.y0 - vao },
       ];
       textoLivre(candReto, reto, opts);
     }
@@ -318,21 +334,34 @@ function desenharPlanta(project: Project, c: ContextoLaje, face: 'sup' | 'inf', 
     });
     rotularApoios(p, apoiosDesenhados, { fontMm: pequeno, evitar });
   }
-  // Laje em círculo com a marca e a espessura, e a seta da direção da armadura, fora dos textos e das barras.
+  // Laje em círculo com a marca e a espessura, e a seta da direção da armadura, dentro do pano real (fora dos furos e
+  // do recorte da forma, não só da caixa envolvente) e fora dos textos e das barras.
   const rc = p.m(8);
   const meiaSeta = rc + p.m(15);
   const candidatos: [number, number][] = [];
   for (const fy of [0.25, 0.75, 0.15, 0.85, 0.5, 0.35, 0.65, 0.2, 0.4, 0.6, 0.8, 0.1, 0.9])
     for (const fx of [0.5, 0.25, 0.75, 0.12, 0.88, 0.35, 0.65, 0.2, 0.4, 0.6, 0.8, 0.1, 0.9]) candidatos.push([W * fx, H * fy]);
+  const centroPano = centroDaLaje(c);
+  candidatos.push([centroPano.x, centroPano.y]);
   const caixaDoCirculo = (x: number, y: number, soCirculo = false): Caixa => {
     const hx = soCirculo ? rc + p.m(2) : dir === 'u' ? meiaSeta : rc + p.m(2);
     const hy = soCirculo ? rc + p.m(2) : dir === 'u' ? rc + p.m(2) : meiaSeta;
     return { x0: x - hx, y0: y - hy, x1: x + hx, y1: y + hy };
   };
-  // Primeiro tenta o conjunto círculo + seta livre; se não houver, garante ao menos o círculo sem barras/linhas.
-  const escolhido = candidatos.find(([x, y]) => livre(caixaDoCirculo(x, y), p.m(1)))
-    ?? candidatos.find(([x, y]) => colisoesDaCaixa(caixaDoCirculo(x, y, true), p.m(1)) === 0)
-    ?? candidatos[0]!;
+  const circuloDentroDoPano = (x: number, y: number, r = rc): boolean => {
+    for (let i = 0; i < 16; i++) {
+      const a = (2 * Math.PI * i) / 16;
+      if (!pontoDentroDaLaje(c, { x: x + r * Math.cos(a), y: y + r * Math.sin(a) })) return false;
+    }
+    return pontoDentroDaLaje(c, { x, y });
+  };
+  // Primeiro tenta o conjunto círculo + seta livre; se não houver, garante ao menos o círculo dentro do pano e sem
+  // barras/linhas.
+  const escolhido =
+    candidatos.find(([x, y]) => circuloDentroDoPano(x, y) && livre(caixaDoCirculo(x, y), p.m(1))) ??
+    candidatos.find(([x, y]) => circuloDentroDoPano(x, y) && colisoesDaCaixa(caixaDoCirculo(x, y, true), p.m(1)) === 0) ??
+    candidatos.find(([x, y]) => circuloDentroDoPano(x, y)) ??
+    [centroPano.x, centroPano.y] as [number, number];
   const [cx, cy] = escolhido;
   p.preencher(p.pontosArco({ x: cx, y: cy }, rc, 0, 360, 24), p.paleta.papel);
   p.linha('contorno-concreto', p.pontosArco({ x: cx, y: cy }, rc, 0, 360, 24), { closed: true });
