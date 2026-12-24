@@ -68,6 +68,13 @@ export const PT_BIBLIOTECA = {
   bib_err_rename_extra: 'A pasta tem outros arquivos além do projeto; ela não foi renomeada.',
   bib_rename_failed: 'Projeto salvo, mas a pasta não pôde ser renomeada (talvez esteja aberta em outro programa). A pasta antiga continua valendo.',
   bib_saved_elsewhere: 'Projeto salvo em outro local: {name}. As próximas gravações vão para lá.',
+  bib_err_invalid_path: 'Nome de pasta inválido.',
+  bib_err_trash: 'Não foi possível mover o projeto para a lixeira.',
+  bib_err_trash_open: 'O projeto aberto não pode ir para a lixeira.',
+  bib_err_trash_not_project: 'A pasta não contém um projeto do Hestia.',
+  bib_err_trash_exists: 'Já existe um item com esse nome na lixeira.',
+  bib_err_restore: 'Não foi possível restaurar o projeto da lixeira.',
+  bib_view_3d: 'Vista 3D',
 } as const;
 
 export const EN_BIBLIOTECA: Record<keyof typeof PT_BIBLIOTECA, string> = {
@@ -136,6 +143,13 @@ export const EN_BIBLIOTECA: Record<keyof typeof PT_BIBLIOTECA, string> = {
   bib_err_rename_extra: 'The folder has other files besides the project, so it was not renamed.',
   bib_rename_failed: 'Project saved, but the folder could not be renamed (it may be open in another program). The old folder is still used.',
   bib_saved_elsewhere: 'Project saved to another location: {name}. Future saves will go there.',
+  bib_err_invalid_path: 'Invalid folder name.',
+  bib_err_trash: 'Could not move the project to the trash.',
+  bib_err_trash_open: 'The open project cannot be moved to the trash.',
+  bib_err_trash_not_project: 'The folder does not contain a Hestia project.',
+  bib_err_trash_exists: 'An item with that name already exists in the trash.',
+  bib_err_restore: 'Could not restore the project from the trash.',
+  bib_view_3d: '3D view',
 };
 
 export const ES_BIBLIOTECA: Record<keyof typeof PT_BIBLIOTECA, string> = {
@@ -204,6 +218,13 @@ export const ES_BIBLIOTECA: Record<keyof typeof PT_BIBLIOTECA, string> = {
   bib_err_rename_extra: 'La carpeta tiene otros archivos además del proyecto; no se renombró.',
   bib_rename_failed: 'Proyecto guardado, pero no se pudo renombrar la carpeta (quizá esté abierta en otro programa). Se sigue usando la carpeta anterior.',
   bib_saved_elsewhere: 'Proyecto guardado en otra ubicación: {name}. Los próximos guardados irán allí.',
+  bib_err_invalid_path: 'Nombre de carpeta no válido.',
+  bib_err_trash: 'No se pudo mover el proyecto a la papelera.',
+  bib_err_trash_open: 'El proyecto abierto no puede ir a la papelera.',
+  bib_err_trash_not_project: 'La carpeta no contiene un proyecto de Hestia.',
+  bib_err_trash_exists: 'Ya existe un elemento con ese nombre en la papelera.',
+  bib_err_restore: 'No se pudo restaurar el proyecto de la papelera.',
+  bib_view_3d: 'Vista 3D',
 };
 
 export const DE_BIBLIOTECA: Record<keyof typeof PT_BIBLIOTECA, string> = {
@@ -272,6 +293,13 @@ export const DE_BIBLIOTECA: Record<keyof typeof PT_BIBLIOTECA, string> = {
   bib_err_rename_extra: 'Der Ordner enthält weitere Dateien außer dem Projekt und wurde nicht umbenannt.',
   bib_rename_failed: 'Projekt gespeichert, aber der Ordner konnte nicht umbenannt werden (evtl. in einem anderen Programm geöffnet). Der alte Ordner bleibt in Gebrauch.',
   bib_saved_elsewhere: 'Projekt an einem anderen Ort gespeichert: {name}. Weitere Speicherungen gehen dorthin.',
+  bib_err_invalid_path: 'Ungültiger Ordnername.',
+  bib_err_trash: 'Das Projekt konnte nicht in den Papierkorb verschoben werden.',
+  bib_err_trash_open: 'Das geöffnete Projekt kann nicht in den Papierkorb verschoben werden.',
+  bib_err_trash_not_project: 'Der Ordner enthält kein Hestia-Projekt.',
+  bib_err_trash_exists: 'Ein Element mit diesem Namen ist bereits im Papierkorb.',
+  bib_err_restore: 'Das Projekt konnte nicht aus dem Papierkorb wiederhergestellt werden.',
+  bib_view_3d: '3D-Ansicht',
 };
 
 export const FR_BIBLIOTECA: Record<keyof typeof PT_BIBLIOTECA, string> = {
@@ -337,9 +365,16 @@ export const FR_BIBLIOTECA: Record<keyof typeof PT_BIBLIOTECA, string> = {
   bib_err_no_folder: 'Aucun dossier de projets choisi.',
   bib_err_rename: 'Impossible de renommer le dossier du projet.',
   bib_err_rename_exists: 'Un dossier portant le nouveau nom existe déjà.',
-  bib_err_rename_extra: "Le dossier contient d'autres fichiers que le projet ; il n'a pas été renommé.",
-  bib_rename_failed: "Projet enregistré, mais le dossier n'a pas pu être renommé (peut-être ouvert dans un autre programme). L'ancien dossier reste utilisé.",
+  bib_err_rename_extra: 'Le dossier contient d\'autres fichiers que le projet ; il n\'a pas été renommé.',
+  bib_rename_failed: 'Projet enregistré, mais le dossier n\'a pas pu être renommé (peut-être ouvert dans un autre programme). L\'ancien dossier reste utilisé.',
   bib_saved_elsewhere: 'Projet enregistré ailleurs : {name}. Les prochains enregistrements iront là.',
+  bib_err_invalid_path: 'Nom de dossier invalide.',
+  bib_err_trash: 'Impossible de déplacer le projet vers la corbeille.',
+  bib_err_trash_open: 'Le projet ouvert ne peut pas aller dans la corbeille.',
+  bib_err_trash_not_project: 'Le dossier ne contient pas de projet Hestia.',
+  bib_err_trash_exists: 'Un élément du même nom existe déjà dans la corbeille.',
+  bib_err_restore: 'Impossible de restaurer le projet depuis la corbeille.',
+  bib_view_3d: 'Vue 3D',
 };
 
 export const IT_BIBLIOTECA: Record<keyof typeof PT_BIBLIOTECA, string> = {
@@ -407,7 +442,14 @@ export const IT_BIBLIOTECA: Record<keyof typeof PT_BIBLIOTECA, string> = {
   bib_err_rename_exists: 'Esiste già una cartella con il nuovo nome.',
   bib_err_rename_extra: 'La cartella contiene altri file oltre al progetto; non è stata rinominata.',
   bib_rename_failed: 'Progetto salvato, ma la cartella non è stata rinominata (forse è aperta in un altro programma). Resta in uso la cartella precedente.',
-  bib_saved_elsewhere: "Progetto salvato in un'altra posizione: {name}. I prossimi salvataggi andranno lì.",
+  bib_saved_elsewhere: 'Progetto salvato in un\'altra posizione: {name}. I prossimi salvataggi andranno lì.',
+  bib_err_invalid_path: 'Nome di cartella non valido.',
+  bib_err_trash: 'Impossibile spostare il progetto nel cestino.',
+  bib_err_trash_open: 'Il progetto aperto non può essere spostato nel cestino.',
+  bib_err_trash_not_project: 'La cartella non contiene un progetto Hestia.',
+  bib_err_trash_exists: 'Esiste già un elemento con questo nome nel cestino.',
+  bib_err_restore: 'Impossibile ripristinare il progetto dal cestino.',
+  bib_view_3d: 'Vista 3D',
 };
 
 export const PL_BIBLIOTECA: Record<keyof typeof PT_BIBLIOTECA, string> = {
@@ -476,4 +518,11 @@ export const PL_BIBLIOTECA: Record<keyof typeof PT_BIBLIOTECA, string> = {
   bib_err_rename_extra: 'Folder zawiera inne pliki poza projektem, więc nie zmieniono jego nazwy.',
   bib_rename_failed: 'Projekt zapisany, ale nie udało się zmienić nazwy folderu (może być otwarty w innym programie). Nadal używany jest stary folder.',
   bib_saved_elsewhere: 'Projekt zapisany w innym miejscu: {name}. Kolejne zapisy trafią tam.',
+  bib_err_invalid_path: 'Nieprawidłowa nazwa folderu.',
+  bib_err_trash: 'Nie udało się przenieść projektu do kosza.',
+  bib_err_trash_open: 'Otwartego projektu nie można przenieść do kosza.',
+  bib_err_trash_not_project: 'Folder nie zawiera projektu Hestia.',
+  bib_err_trash_exists: 'Element o tej nazwie już istnieje w koszu.',
+  bib_err_restore: 'Nie udało się przywrócić projektu z kosza.',
+  bib_view_3d: 'Widok 3D',
 };

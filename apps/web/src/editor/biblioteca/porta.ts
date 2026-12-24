@@ -50,6 +50,21 @@ export interface PortaBiblioteca {
 
   /** Apaga a raiz lembrada (a pasta em si não é tocada). */
   esquecer(): Promise<void>;
+
+  /** Move a pasta do projeto para `.lixeira` dentro da raiz (nunca apaga de vez). Implementação por ambiente. */
+  moverParaLixeira?(raiz: PastaId, pasta: string, nomeLixeira: string): Promise<string | void>;
+
+  /** Restaura uma pasta da `.lixeira` para a raiz com o nome `para`. */
+  restaurarDaLixeira?(raiz: PastaId, nomeLixeira: string, para: string): Promise<string | void>;
+
+  /** Itens (pastas com projeto) que estão em `.lixeira`. */
+  listarLixeira?(raiz: PastaId): Promise<string[]>;
+
+  /** Mostra a pasta no gerenciador de arquivos (só o desktop tem isto). */
+  mostrarNaPasta?(raiz: PastaId, pasta: string): Promise<void>;
+
+  /** Confere se um arquivo/caminho externo ainda existe (para a lista de recentes). */
+  arquivoExiste?(caminho: string): Promise<boolean>;
 }
 
 /** Quais projetos da raiz existem, para a tela inicial. */

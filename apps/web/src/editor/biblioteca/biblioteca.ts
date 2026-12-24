@@ -1,8 +1,20 @@
-import { comProjeto, indiceVazio, lerIndice, mesclarDescobertos, semProjeto, serializarIndice } from './indice.ts';
-import { nomeDePastaUnico, nomeDoProjeto, novoNomeDePasta } from './nomes.ts';
+import { comProjeto, dadosDoDocumento, indiceVazio, lerIndice, mesclarDescobertos, semProjeto, serializarIndice } from './indice.ts';
+import { nomeDeCopia, nomeDePasta, nomeDePastaUnico, nomeDoProjeto, nomeNaLixeira, nomeOriginalDaLixeira, novoNomeDePasta, pastaValida } from './nomes.ts';
 import { criarPorta, type PortaBiblioteca } from './porta.ts';
+import {
+  CHAVE_RECENTES,
+  idRecenteExterno,
+  lerRecentes,
+  registrarRecente,
+  retirarRecente,
+  serializarRecentes,
+  sincronizarRecentes,
+  type ArmazenamentoRecentes,
+  type RecenteProjeto,
+} from './recentes.ts';
+import { safeGet, safeSet } from '../storage.ts';
 import type { IndiceBiblioteca, OrigemBiblioteca, PastaId, ProjetoDaBiblioteca, ProjetoGravado } from './tipos.ts';
-import { VERSAO_INDICE } from './tipos.ts';
+import { ErroBiblioteca, VERSAO_INDICE } from './tipos.ts';
 import { t, useI18n } from '../i18n.ts';
 
 /**
@@ -20,6 +32,8 @@ export interface EstadoBiblioteca {
   /** O navegador pede um clique para liberar a escrita de novo. */
   precisaPermissao: boolean;
   projetos: ProjetoDaBiblioteca[];
+  /** Lista local de recentes (projetos da pasta + arquivos externos), no máximo 20. */
+  recentes: RecenteProjeto[];
 }
 
 /** Documento que o editor manda gravar (o JSON do projeto + a miniatura para o índice). */
@@ -29,25 +43,66 @@ export interface DocumentoDoEditor {
   nome: string;
   conteudo: string;
   miniatura: string | null;
+  /** Última vista do editor no momento de salvar (guardada no índice, opcional). */
+  ultimaVista?: string;
+}
+
+/** Entrada de arquivo aberto fora da pasta da biblioteca (desktop: caminho; navegador: handle reabrível). */
+export interface EntradaRecenteExterno {
+  nome: string;
+  caminho: string;
+  modificadoEm?: string;
+  /** No navegador, só entra se for possível reabrir com permissão (handle guardado). */
+  reabrivel?: boolean;
+}
+
+function mensagem(key: Parameters<typeof t>[1]): string {
+  return t(useI18n.getState().lang, key);
+}
+
+function armazenamentoLocal(): ArmazenamentoRecentes {
+  return {
+    ler: () => safeGet(CHAVE_RECENTES),
+    gravar: (texto) => safeSet(CHAVE_RECENTES, texto),
+  };
 }
 
 export class Biblioteca {
   private raiz: PastaId | null = null;
   private precisaPermissao = false;
   private projetos: ProjetoDaBiblioteca[] = [];
+  private recentes: RecenteProjeto[] = [];
+  private projetoAberto: string | null = null;
+  private readonly armazenamentoRecentes: ArmazenamentoRecentes;
 
-  constructor(readonly porta: PortaBiblioteca) {}
-
-  get estado(): EstadoBiblioteca {
-    return { origem: this.porta.origem, raiz: this.raiz, precisaPermissao: this.precisaPermissao, projetos: this.projetos };
+  constructor(readonly porta: PortaBiblioteca, armazenamentoRecentes: ArmazenamentoRecentes = armazenamentoLocal()) {
+    this.armazenamentoRecentes = armazenamentoRecentes;
   }
 
-  /** Há uma pasta escolhida e liberada? */
+  get estado(): EstadoBiblioteca {
+    return {
+      origem: this.porta.origem,
+      raiz: this.raiz,
+      precisaPermissao: this.precisaPermissao,
+      projetos: this.projetos,
+      recentes: this.recentes,
+    };
+  }
+
   get pronta(): boolean {
     return this.raiz !== null && !this.precisaPermissao;
   }
 
-  /** Abre a biblioteca lembrada, sem gesto do usuário (a escrita pode ficar pendente de permissão). */
+  /** Marca qual pasta está aberta no editor (a lixeira recusa esse projeto). `null` limpa. */
+  marcarProjetoAberto(pasta: string | null): void {
+    this.projetoAberto = pasta;
+  }
+
+  /** Pasta marcada como aberta (usada pela salvaguarda da lixeira). */
+  get pastaAberta(): string | null {
+    return this.projetoAberto;
+  }
+
   async abrir(): Promise<EstadoBiblioteca> {
     const lembrada = await this.porta.raizLembrada();
     if (!lembrada) return this.estado;
@@ -57,7 +112,6 @@ export class Biblioteca {
     return this.estado;
   }
 
-  /** Usuário escolheu a pasta raiz agora. */
   async escolher(): Promise<EstadoBiblioteca> {
     const raiz = await this.porta.escolherRaiz();
     if (!raiz) return this.estado;
@@ -67,7 +121,6 @@ export class Biblioteca {
     return this.estado;
   }
 
-  /** Libera a permissão pendente (precisa ser chamado dentro de um clique). */
   async liberar(): Promise<EstadoBiblioteca> {
     if (!this.raiz) return this.estado;
     const ok = await this.porta.permitir(this.raiz);
@@ -76,53 +129,65 @@ export class Biblioteca {
     return this.estado;
   }
 
-  /** Relê a pasta (por exemplo, ao voltar para a tela inicial). */
   async atualizar(): Promise<EstadoBiblioteca> {
     if (this.pronta) await this.carregar();
     return this.estado;
   }
 
-  /** Texto do documento de um projeto e a entrada da biblioteca dele. */
   async abrirProjeto(pasta: string): Promise<{ texto: string; projeto: ProjetoDaBiblioteca | null }> {
     const raiz = this.raizNecessaria();
+    if (!pastaValida(pasta)) throw new ErroBiblioteca(mensagem('bib_err_invalid_path'), 'invalido');
     const texto = await this.porta.ler(raiz, pasta);
     return { texto, projeto: this.projetos.find((p) => p.pasta === pasta) ?? null };
   }
 
-  /**
-   * Grava o documento e atualiza a biblioteca. A pasta é criada quando `pasta` é `null` (nunca sobrescreve outro
-   * projeto por causa de nome repetido: a porta resolve com `(2)`, `(3)`…). O índice é cache: falhar nele não falha o
-   * salvamento.
-   *
-   * Quando o nome do projeto mudou, a pasta acompanha: grava PRIMEIRO na pasta atual e só depois a renomeia. Se o
-   * renomear falhar (pasta aberta em outro programa, destino existente…), o projeto já está salvo na pasta antiga, que
-   * continua valendo (`renomearFalhou` avisa o editor).
-   */
   async salvar(doc: DocumentoDoEditor): Promise<ProjetoGravado> {
     const raiz = this.raizNecessaria();
-    const gravado = await this.gravarAcompanhandoNome(raiz, doc, this.projetos.map((p) => p.pasta));
+    const ocupados = this.projetos.map((p) => p.pasta);
+    const anterior = doc.pasta ? this.projetos.find((p) => p.pasta === doc.pasta) : undefined;
+    const gravado = await this.gravarAcompanhandoNome(raiz, doc, ocupados);
     const base = gravado.renomeadoDe ? semProjeto(this.indice(), gravado.renomeadoDe) : this.indice();
-    this.projetos = comProjeto(base, gravado.projeto).projetos;
+    const projeto = this.comDadosDoDocumento(gravado.projeto, doc.conteudo, doc.ultimaVista, anterior);
+    const atualizado: ProjetoGravado = { ...gravado, projeto };
+    this.projetos = comProjeto(base, projeto).projetos;
     await this.gravarIndice();
-    return gravado;
+    await this.sincronizarERecentes();
+    this.portaRegistrarRecente(projeto);
+    await this.gravarRecentes();
+    return atualizado;
   }
 
-  /**
-   * Grava o projeto em OUTRA pasta escolhida pelo usuário (`destino`, de `porta.escolherDestino()`), numa subpasta com o
-   * nome do projeto. Modelo: o projeto fica ligado a esse local e a biblioteca não o indexa (a raiz continua listando só
-   * o que está nela; o que ficou na raiz é uma cópia que deixa de ser atualizada). Escolher a própria raiz equivale a
-   * gravar na biblioteca. Também acompanha o nome do projeto: passe `pasta` das gravações seguintes.
-   */
   async salvarEm(destino: PastaId, doc: DocumentoDoEditor): Promise<ProjetoGravado> {
     if (destino === this.raiz) return this.salvar(doc);
     const ocupados = (await this.porta.listarPastas(destino)).map((p) => p.pasta);
     return this.gravarAcompanhandoNome(destino, doc, ocupados);
   }
 
+  private comDadosDoDocumento(
+    projeto: ProjetoDaBiblioteca,
+    conteudo: string,
+    ultimaVista: string | undefined,
+    anterior: ProjetoDaBiblioteca | undefined,
+  ): ProjetoDaBiblioteca {
+    const dados = dadosDoDocumento(conteudo);
+    const cliente = dados.cliente ?? anterior?.cliente;
+    const pavimentos = dados.pavimentos ?? anterior?.pavimentos;
+    const pranchas = dados.pranchas ?? anterior?.pranchas;
+    const vista = ultimaVista ?? anterior?.ultimaVista;
+    return {
+      ...projeto,
+      ...(cliente === undefined ? {} : { cliente }),
+      ...(pavimentos === undefined ? {} : { pavimentos }),
+      ...(pranchas === undefined ? {} : { pranchas }),
+      ...(anterior?.fixado === undefined ? {} : { fixado: anterior.fixado }),
+      ...(vista === undefined ? {} : { ultimaVista: vista }),
+    };
+  }
+
   private async gravarAcompanhandoNome(raiz: PastaId, doc: DocumentoDoEditor, ocupados: readonly string[]): Promise<ProjetoGravado> {
-    // O nome da pasta é decidido aqui (uma vez, em TS): a porta só cria/grava com o nome que receber.
+    if (doc.pasta !== null && !pastaValida(doc.pasta)) throw new ErroBiblioteca(mensagem('bib_err_invalid_path'), 'invalido');
     const pasta = doc.pasta ?? nomeDePastaUnico(doc.nome, ocupados);
-    const gravado = await this.porta.gravar(raiz, { pasta, nome: doc.nome, conteudo: doc.conteudo, miniatura: doc.miniatura });
+    const gravado = await this.porta.gravar(raiz, { ...doc, pasta });
     if (doc.pasta === null) return gravado;
     const alvo = novoNomeDePasta(gravado.projeto.pasta, doc.nome, ocupados);
     if (!alvo) return gravado;
@@ -131,27 +196,230 @@ export class Biblioteca {
     } catch {
       return { ...gravado, renomearFalhou: true };
     }
-    // O `.bak` e o resto da pasta foram junto com ela.
     return { ...gravado, projeto: { ...gravado.projeto, pasta: alvo }, renomeadoDe: gravado.projeto.pasta };
   }
 
-  /** Esquece a pasta escolhida (a pasta e os projetos continuam no disco). */
   async esquecer(): Promise<EstadoBiblioteca> {
     await this.porta.esquecer();
     this.raiz = null;
     this.precisaPermissao = false;
     this.projetos = [];
+    await this.sincronizarERecentes();
+    await this.gravarRecentes();
     return this.estado;
   }
 
-  /** Tira um projeto da lista (pasta apagada fora do app). */
   async removerDaLista(pasta: string): Promise<EstadoBiblioteca> {
     this.projetos = semProjeto(this.indice(), pasta).projetos;
     await this.gravarIndice();
+    await this.sincronizarERecentes();
+    await this.gravarRecentes();
     return this.estado;
   }
 
-  /** Lê o índice e a varredura das pastas; reescreve o índice quando o disco está atrasado ou ausente. */
+  // ---------- operações da tela de projetos (valem nas duas portas) ----------
+
+  /** Renomeia o projeto: grava o novo nome no documento e acompanha a pasta (nunca sobrescreve outra). */
+  async renomearProjeto(pasta: string, novoNome: string): Promise<ProjetoGravado> {
+    const raiz = this.raizNecessaria();
+    if (!pastaValida(pasta)) throw new ErroBiblioteca(mensagem('bib_err_invalid_path'), 'invalido');
+    const nome = novoNome.trim() || mensagem('bib_untitled');
+    const texto = await this.porta.ler(raiz, pasta);
+    let doc: Record<string, unknown>;
+    try {
+      const bruto = JSON.parse(texto) as unknown;
+      if (!bruto || typeof bruto !== 'object' || Array.isArray(bruto)) throw new Error('documento inválido');
+      doc = bruto as Record<string, unknown>;
+    } catch {
+      throw new ErroBiblioteca(mensagem('bib_err_read_project'), 'io');
+    }
+    const anterior = this.projetos.find((p) => p.pasta === pasta);
+    const miniatura = anterior?.miniatura ?? (typeof doc.thumbnail === 'string' ? doc.thumbnail : null);
+    const conteudo = JSON.stringify({ ...doc, name: nome }, null, 1);
+    const ocupados = this.projetos.map((p) => p.pasta);
+    const gravado = await this.gravarAcompanhandoNome(raiz, { pasta, nome, conteudo, miniatura, ultimaVista: anterior?.ultimaVista }, ocupados);
+    const base = gravado.renomeadoDe ? semProjeto(this.indice(), gravado.renomeadoDe) : this.indice();
+    const projeto = this.comDadosDoDocumento({ ...gravado.projeto, nome }, conteudo, anterior?.ultimaVista, anterior);
+    this.projetos = comProjeto(base, projeto).projetos;
+    await this.gravarIndice();
+    await this.sincronizarERecentes();
+    await this.gravarRecentes();
+    return { ...gravado, projeto };
+  }
+
+  /** Duplica o projeto numa pasta nova com nome único (`Nome (cópia)`, `(2)`…), sem tocar no original. */
+  async duplicarProjeto(pasta: string): Promise<ProjetoGravado> {
+    const raiz = this.raizNecessaria();
+    if (!pastaValida(pasta)) throw new ErroBiblioteca(mensagem('bib_err_invalid_path'), 'invalido');
+    const original = this.projetos.find((p) => p.pasta === pasta);
+    const texto = await this.porta.ler(raiz, pasta);
+    let doc: Record<string, unknown>;
+    try {
+      const bruto = JSON.parse(texto) as unknown;
+      if (!bruto || typeof bruto !== 'object' || Array.isArray(bruto)) throw new Error('documento inválido');
+      doc = bruto as Record<string, unknown>;
+    } catch {
+      throw new ErroBiblioteca(mensagem('bib_err_read_project'), 'io');
+    }
+    const existentes = await this.porta.listarPastas(raiz);
+    const ocupados = [...new Set([...this.projetos.map((p) => p.pasta), ...existentes.map((p) => p.pasta)])];
+    const nomeBase = typeof doc.name === 'string' && doc.name.trim() ? doc.name.trim() : original?.nome ?? nomeDoProjeto(pasta);
+    const nomeCopia = nomeDeCopia(nomeBase, ocupados);
+    const pastaCopia = nomeDePastaUnico(nomeCopia, ocupados);
+    const conteudo = JSON.stringify({ ...doc, name: nomeCopia }, null, 1);
+    const miniatura = original?.miniatura ?? (typeof doc.thumbnail === 'string' ? doc.thumbnail : null);
+    const gravado = await this.porta.gravar(raiz, { pasta: pastaCopia, nome: nomeCopia, conteudo, miniatura });
+    const projeto: ProjetoDaBiblioteca = {
+      ...this.comDadosDoDocumento(gravado.projeto, conteudo, undefined, undefined),
+      pasta: pastaCopia,
+      nome: nomeCopia,
+    };
+    delete projeto.fixado;
+    this.projetos = comProjeto(this.indice(), projeto).projetos;
+    await this.gravarIndice();
+    await this.sincronizarERecentes();
+    await this.gravarRecentes();
+    return { ...gravado, projeto };
+  }
+
+  /** Fixa ou desafixa um projeto na lista (metadado do índice; não relê o documento). */
+  async fixarProjeto(pasta: string, fixado: boolean): Promise<EstadoBiblioteca> {
+    this.raizNecessaria();
+    if (!pastaValida(pasta)) throw new ErroBiblioteca(mensagem('bib_err_invalid_path'), 'invalido');
+    const atual = this.projetos.find((p) => p.pasta === pasta);
+    if (!atual) throw new ErroBiblioteca(mensagem('bib_err_file_gone'), 'nao-existe');
+    const projeto: ProjetoDaBiblioteca = { ...atual };
+    if (fixado) projeto.fixado = true;
+    else delete projeto.fixado;
+    this.projetos = comProjeto(this.indice(), projeto).projetos;
+    await this.gravarIndice();
+    await this.sincronizarERecentes();
+    await this.gravarRecentes();
+    return this.estado;
+  }
+
+  /** Mostra o projeto no gerenciador de arquivos: só o desktop (no navegador devolve false, sem erro). */
+  async mostrarNaPasta(pasta: string): Promise<boolean> {
+    const raiz = this.raizNecessaria();
+    if (!pastaValida(pasta)) throw new ErroBiblioteca(mensagem('bib_err_invalid_path'), 'invalido');
+    const mostrar = this.porta.mostrarNaPasta;
+    if (this.porta.origem !== 'desktop' || !mostrar) return false;
+    await mostrar.call(this.porta, raiz, pasta);
+    return true;
+  }
+
+  /** Move a pasta do projeto para `.lixeira` dentro da raiz (nunca apaga de vez). */
+  async moverParaLixeira(pasta: string): Promise<{ nomeLixeira: string }> {
+    const raiz = this.raizNecessaria();
+    if (!pastaValida(pasta) || pasta === '.lixeira') throw new ErroBiblioteca(mensagem('bib_err_invalid_path'), 'invalido');
+    if (this.projetoAberto === pasta) throw new ErroBiblioteca(mensagem('bib_err_trash_open'), 'aberto');
+    const mover = this.porta.moverParaLixeira;
+    if (!mover) throw new ErroBiblioteca(mensagem('bib_err_trash'), 'sem-suporte');
+    const naLixeira = (await this.porta.listarLixeira?.(raiz)) ?? [];
+    const nomeLixeira = nomeNaLixeira(pasta, naLixeira);
+    const devolvido = await mover.call(this.porta, raiz, pasta, nomeLixeira);
+    const final = typeof devolvido === 'string' && devolvido ? devolvido : nomeLixeira;
+    this.projetos = semProjeto(this.indice(), pasta).projetos;
+    await this.gravarIndice();
+    await this.sincronizarERecentes();
+    await this.gravarRecentes();
+    return { nomeLixeira: final };
+  }
+
+  /** Restaura um item da `.lixeira` para a raiz (nome original; se ocupado, ganha sufixo único). */
+  async restaurarDaLixeira(nomeLixeira: string, nomeOriginal?: string): Promise<{ pasta: string }> {
+    const raiz = this.raizNecessaria();
+    if (!pastaValida(nomeLixeira) || nomeLixeira === '.lixeira') throw new ErroBiblioteca(mensagem('bib_err_invalid_path'), 'invalido');
+    const restaurar = this.porta.restaurarDaLixeira;
+    if (!restaurar) throw new ErroBiblioteca(mensagem('bib_err_restore'), 'sem-suporte');
+    const existentes = await this.porta.listarPastas(raiz);
+    const ocupados = [...new Set([...this.projetos.map((p) => p.pasta), ...existentes.map((p) => p.pasta)])];
+    const base = nomeOriginal ? nomeDePasta(nomeOriginal) : nomeOriginalDaLixeira(nomeLixeira);
+    const pasta = nomeDePastaUnico(base, ocupados);
+    const devolvido = await restaurar.call(this.porta, raiz, nomeLixeira, pasta);
+    await this.carregar();
+    return { pasta: typeof devolvido === 'string' && devolvido ? devolvido : pasta };
+  }
+
+  /** Itens guardados na `.lixeira` (pastas com documento de projeto). */
+  async listarLixeira(): Promise<string[]> {
+    const raiz = this.raizNecessaria();
+    return (await this.porta.listarLixeira?.(raiz)) ?? [];
+  }
+
+  // ---------- recentes ----------
+
+  /** Registra um arquivo aberto fora da pasta (inclui na lista local; no navegador só se for reabrível). */
+  async registrarRecenteExterno(entrada: EntradaRecenteExterno): Promise<EstadoBiblioteca> {
+    if (this.porta.origem === 'navegador' && entrada.reabrivel !== true) return this.estado;
+    const caminho = entrada.caminho.trim();
+    if (!caminho) return this.estado;
+    const novo: RecenteProjeto = {
+      id: idRecenteExterno(caminho),
+      nome: entrada.nome.trim() || caminho.split(/[\\/]/).filter(Boolean).pop() || caminho,
+      origem: 'externo',
+      caminho,
+      estado: 'ok',
+      ...(entrada.modificadoEm ? { modificadoEm: entrada.modificadoEm } : {}),
+      ...(this.porta.origem === 'navegador' ? { reabrivel: true } : {}),
+    };
+    this.recentes = registrarRecente(this.recentes.filter((r) => !(this.raiz && r.origem === 'biblioteca' && r.raiz !== this.raiz)), novo);
+    await this.sincronizarERecentes();
+    await this.gravarRecentes();
+    return this.estado;
+  }
+
+  /** Tira um recente da lista (inclusive um arquivo que sumiu). */
+  async retirarRecente(id: string): Promise<EstadoBiblioteca> {
+    this.recentes = retirarRecente(this.recentes, id);
+    await this.gravarRecentes();
+    return this.estado;
+  }
+
+  private portaRegistrarRecente(projeto: ProjetoDaBiblioteca): void {
+    if (!this.raiz) return;
+    const id = `biblioteca:${this.raiz}:${projeto.pasta}`;
+    this.recentes = registrarRecente(
+      this.recentes,
+      {
+        id,
+        nome: projeto.nome,
+        origem: 'biblioteca',
+        pasta: projeto.pasta,
+        raiz: this.raiz,
+        modificadoEm: projeto.modificadoEm,
+        miniatura: projeto.miniatura,
+        estado: 'ok',
+      },
+    );
+  }
+
+  private async sincronizarERecentes(): Promise<void> {
+    if (!this.raiz && this.projetos.length === 0 && this.recentes.length === 0) return;
+    const base = sincronizarRecentes(this.recentes, this.raiz, this.projetos, this.porta.origem);
+    // Confere se arquivos externos de desktop ainda existem (sem abrir projeto algum).
+    const out: RecenteProjeto[] = [];
+    for (const r of base) {
+      if (r.origem === 'externo' && this.porta.origem === 'desktop' && r.caminho && this.porta.arquivoExiste) {
+        try {
+          const existe = await this.porta.arquivoExiste(r.caminho);
+          out.push({ ...r, estado: existe ? 'ok' : 'nao-encontrado' });
+        } catch {
+          out.push({ ...r, estado: 'nao-encontrado' });
+        }
+      } else out.push(r);
+    }
+    this.recentes = out.slice(0, 20);
+  }
+
+  private async gravarRecentes(): Promise<void> {
+    try {
+      this.armazenamentoRecentes.gravar(serializarRecentes(this.recentes));
+    } catch {
+      // Lista local é conveniência: falhar nela não derruba a biblioteca.
+    }
+  }
+
   private async carregar(): Promise<void> {
     const raiz = this.raizNecessaria();
     let textoIndice: string | null = null;
@@ -169,6 +437,9 @@ export class Biblioteca {
       miniatura: null,
     }));
     this.projetos = mesclarDescobertos(guardado, descobertos).projetos;
+    this.recentes = lerRecentes(this.armazenamentoRecentes.ler());
+    await this.sincronizarERecentes();
+    await this.gravarRecentes();
     const novo = serializarIndice(this.indice());
     if (novo !== textoIndice) {
       try {
