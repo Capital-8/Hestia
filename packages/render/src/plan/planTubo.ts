@@ -7,6 +7,7 @@ import { mix } from './color.ts';
 import { corDoPapel } from './planComponentsGeo.ts';
 import type { Espessura, FillOp, LabelOp, PlanTheme, StrokeOp } from './types.ts';
 import { algumaEtiquetaLigada, type EtiquetasMep } from '@hestia/model';
+import { TRECHO_DO_ROTULO } from './planEtiquetasTubo.ts';
 import { ancoraEtiquetaTubo, anguloLegivel, PRIORIDADE_ETIQUETA, textoEtiquetaTubo, type EtiquetaMep } from './planEtiquetasMep.ts';
 
 /*
@@ -42,6 +43,8 @@ export interface OpcoesTubo {
   escala?: number;
   /** Nome do sistema do tubo (árvore de sistemas), quando há. */
   sistema?: string;
+  /** Prumada: o rótulo dela já diz tudo do trecho vertical, que não leva outra etiqueta. */
+  prumadaRotulada?: boolean;
   /** Onde as etiquetas entram (a colisão é resolvida por quem junta a planta); ausente = saem em `labels`. */
   sink?: EtiquetaMep[];
   /** Conjunto de símbolos ativo desta vista; ausente = os símbolos das famílias. */
@@ -186,6 +189,7 @@ function etiquetasDoTubo(c: Component, partes: Parte[], opc: OpcoesTubo): LabelO
     if (p.corpo.papel !== 'tubo' || (p.forma.tipo !== 'reta' && p.forma.tipo !== 'vertical')) continue;
     const f = p.forma;
     const reta = f.tipo === 'reta';
+    if (!reta && opc.prumadaRotulada) continue;
     const comp = reta ? Math.hypot(f.b.x - f.a.x, f.b.y - f.a.y) : 0;
     const texto = textoEtiquetaTubo({
       dn: typeof dn === 'number' ? dn : undefined,
@@ -197,7 +201,9 @@ function etiquetasDoTubo(c: Component, partes: Parte[], opc: OpcoesTubo): LabelO
     }, opc.etiquetas!);
     if (!texto) continue;
     const ancora = reta ? ancoraEtiquetaTubo(f.a, f.b, p.raio, opc.escala!) : ancoraEtiquetaTubo(f.c, undefined, p.raio, opc.escala!);
-    out.push({ at: ancora.at, text: texto, tone: 'soft', center: true, rotation: ancora.rotation, papel: ancora.papel });
+    const label: LabelOp = { at: ancora.at, text: texto, tone: 'soft', center: true, rotation: ancora.rotation, papel: ancora.papel };
+    if (f.tipo === 'reta') TRECHO_DO_ROTULO.set(label, { a: f.a, b: f.b });
+    out.push(label);
   }
   return out;
 }
@@ -240,7 +246,7 @@ function chaveDoTubo(c: Component, theme: PlanTheme, detalhe: DetalhePlanta, som
   const [inc, giro] = c.inclinacao ?? [0, 0];
   return [
     theme.inkSoft, theme.bg, detalhe, sombreado ? 1 : 0, aramado ? 1 : 0,
-    opc.zoom ?? '', opc.rotulo === true ? 1 : 0, opc.escala ?? '', opc.sistema ?? '',
+    opc.zoom ?? '', opc.rotulo === true ? 1 : 0, opc.prumadaRotulada ? 1 : 0, opc.escala ?? '', opc.sistema ?? '',
     JSON.stringify(opc.etiquetas ?? null), eletrico ? 1 : 0, categoria, dominio,
     c.x, c.y, c.z, c.rotation, c.mirrored ? 1 : 0, inc, giro, c.typeId ?? '', idDosValoresDoTubo(c.values), idDosValoresDoTubo(c.ligacoes),
   ].join('|');

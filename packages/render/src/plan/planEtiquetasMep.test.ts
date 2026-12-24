@@ -32,7 +32,7 @@ function planta(p: Project, etiquetas?: EtiquetasMep, hidden?: ReadonlySet<strin
   return componentsPlanOps(p, p.levels[0]!.id, LIGHT, hidden, false, 'medium', false, opc);
 }
 const textos = (ls: LabelOp[]): string[] => ls.map((l) => l.text);
-/** Tubo vertical leva sempre o rótulo de prumada, depois das etiquetas. */
+/** Tubo vertical leva só o rótulo de prumada, depois das etiquetas dos demais. */
 const PRUMADA = 'Esgoto · DN 100 · sobe';
 
 describe('texto da etiqueta de tubo', () => {
@@ -65,7 +65,8 @@ describe('posição e rotação da etiqueta de tubo', () => {
     const ny = -d.uy!;
     expect(nx * 4 + ny * 0).toBeCloseTo(0, 9);
     expect(Math.hypot(nx, ny)).toBeCloseTo(1, 9);
-    expect(d.mm).toBeCloseTo(0.05 * (1000 / ESC) + 1.5, 9);
+    // Raio desenhado, folga e o respiro do texto de um trecho (a prumada, sem eixo em planta, não leva o respiro).
+    expect(d.mm).toBeCloseTo(0.05 * (1000 / ESC) + 1.5 + 0.7, 9);
   });
   it('a folga cresce com o raio (tubo maior, etiqueta mais longe)', () => {
     const pequeno = ancoraEtiquetaTubo({ x: 0, y: 0 }, { x: 1, y: 0 }, 0.02, ESC).papel!.desvio!.mm;
@@ -180,12 +181,19 @@ describe('planta com etiquetas', () => {
     expect(ls[0]!.rotation!).toBeGreaterThan(-90);
     expect(ls[0]!.rotation!).toBeLessThanOrEqual(90);
   });
-  it('prumada (tubo vertical): mostra DN e "sobe a z"', () => {
+  it('prumada (tubo vertical): um rótulo só, com DN e "sobe a z"', () => {
     const p = projetoCom([TUBO]);
     peca(p, 'v', TUBO, { x: 1, y: 1, z: 0 }, { L: 2000, DN: 100 });
     const ls = planta(p, { ...ETIQUETAS_MEP_PADRAO, tuboDn: true, tuboCota: true }).labels;
-    expect(textos(ls)).toEqual(['DN 100  sobe a z 2,00 m', PRUMADA]);
+    expect(textos(ls)).toEqual([`${PRUMADA} a z 2,00 m`]);
     expect(ls[0]!.rotation).toBe(0);
+  });
+  it('prumada: um rótulo só, sem cota quando a etiqueta de cota está desligada; iguais no mesmo ponto saem uma vez', () => {
+    const p = projetoCom([TUBO]);
+    peca(p, 'v', TUBO, { x: 1, y: 1, z: 0 }, { L: 2000, DN: 100 });
+    peca(p, 'w', TUBO, { x: 1, y: 1, z: 0 }, { L: 2000, DN: 100 });
+    expect(textos(planta(p, SO('tuboDn')).labels)).toEqual([PRUMADA]);
+    expect(textos(planta(p).labels)).toEqual([PRUMADA]);
   });
   it('conexão ligada: nome da família e DN', () => {
     const p = projetoCom([TE]);

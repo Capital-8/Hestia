@@ -1,18 +1,20 @@
-import { ligacoesDoComponenteNoMundo, resolverComponente, extensaoVerticalDoComponente, secoesDoComponenteNoZ, valorDaFamilia } from '@hestia/engine';
-import { levelElevation, matrizDoComponente, type Component, type Familia, type Project, wallThicknessOf } from '@hestia/model';
-import { ancoraEtiquetaTubo, posicionarEtiquetasMep, type EtiquetaMep } from './planEtiquetasMep.ts';
+import { categoriaDaFamilia, ligacoesDoComponenteNoMundo, resolverComponente, extensaoVerticalDoComponente, secoesDoComponenteNoZ, valorDaFamilia } from '@hestia/engine';
+import { ETIQUETAS_MEP_PADRAO, levelElevation, matrizDoComponente, type Component, type EtiquetasMep, type Familia, type Project } from '@hestia/model';
+import { ancoraEtiquetaTubo, caixaDaEtiqueta, posicionarEtiquetasMep, textoEtiquetaTubo, type EtiquetaMep, type EtiquetasPosicionadas, type LinhaDeChamada } from './planEtiquetasMep.ts';
 import type { CaixaRotulo } from './roofsRotulos.ts';
+import { caixasDeParedesETubos } from './planEtiquetasTubo.ts';
 import type { LabelOp, PlanTheme, StrokeOp } from './types.ts';
 
 /** Marcador de prumada (marcadores de água, esgoto, gás, incêndio...): aparece em todos os pavimentos que atravessa. */
 export const ehFamiliaPrumada = (familiaId: string): boolean => familiaId.startsWith('fam_prumada_');
 
 /**
- * Prumada em planta: o marcador de família (`fam_prumada_*`) e o trecho de tubo/eletroduto traçado na vertical
- * (ferramenta Tubo entre cotas diferentes), que também atravessa os pavimentos como prumada.
+ * Prumada em planta: o marcador de família (`fam_prumada_*`) e o trecho RETO de tubo/eletroduto traçado na vertical
+ * (ferramenta Tubo entre cotas diferentes), que também atravessa os pavimentos como prumada. Curva, tê e luva não são.
  */
 export function ehPrumadaDoComponente(p: Project, c: Component): boolean {
   if (ehFamiliaPrumada(c.familyId)) return true;
+  if (categoriaDaFamilia(c.familyId) !== null) return false;
   const fam = p.componentFamilies?.[c.familyId];
   if (!fam || (fam.categoria !== 'tubulacao' && fam.categoria !== 'eletroduto')) return false;
   const inc = c.inclinacao?.[0];
@@ -113,8 +115,42 @@ export function sentidoDaPrumada(p: Project, c: Component): 'sobe' | 'desce' {
   return ponto.posicaoMundo[2] >= rede.posicaoMundo[2] ? 'sobe' : 'desce';
 }
 
-/** Rótulo curto da prumada na planta: nome do sistema, DN e sentido (sobe/desce), ao lado do anel. */
-export function rotuloDaPrumada(p: Project, c: Component, familia: Familia | undefined, escala: number): LabelOp | null {
+/**
+ * Cotas de toda a subida: o trecho, as peças nas pontas (a curva leva a cota até o eixo do trecho deitado) e os trechos de pé
+ * seguintes no mesmo ponto. Para no primeiro trecho deitado ou aparelho.
+ */
+function cotasDaSubida(p: Project, c: Component): number[] {
+  const z: number[] = [];
+  const vistos = new Set<string>([c.id]);
+  const fila: Component[] = [c];
+  for (let i = 0; i < fila.length; i++) {
+    const e = fila[i]!;
+    for (const l of ligacoesDoComponenteNoMundo(resolverComponente(p, e), e)) z.push(l.posicaoMundo[2]);
+    for (const { componenteId } of Object.values(e.ligacoes ?? {})) {
+      const v = p.elements[componenteId];
+      if (v?.kind !== 'component' || vistos.has(v.id)) continue;
+      vistos.add(v.id);
+      const peca = categoriaDaFamilia(v.familyId) !== null;
+      if (peca || (ehPrumadaDoComponente(p, v) && Math.hypot(v.x - c.x, v.y - c.y) < 0.01)) fila.push(v);
+    }
+  }
+  return z;
+}
+
+/** "sobe a z 2,00 m": a cota é a do fim do caminho (a mais alta se sobe, a mais baixa se desce). */
+function sentidoComCota(p: Project, c: Component, sentido: 'sobe' | 'desce'): string {
+  const z = cotasDaSubida(p, c);
+  if (z.length < 2) return sentido;
+  const [baixo, alto] = [Math.min(...z), Math.max(...z)];
+  const [zInicio, zFim] = sentido === 'sobe' ? [baixo, alto] : [alto, baixo];
+  return textoEtiquetaTubo({ zInicio, zFim, vertical: true, declividade: 0 }, { ...ETIQUETAS_MEP_PADRAO, tuboCota: true });
+}
+
+/**
+ * Rótulo único da prumada na planta: nome do sistema, DN e sentido (sobe/desce), ao lado do anel. Com a etiqueta de cota ligada
+ * o sentido ganha a cota de chegada; com a de sistema, ganha o nome dado pelo usuário.
+ */
+export function rotuloDaPrumada(p: Project, c: Component, familia: Familia | undefined, escala: number, etiquetas?: EtiquetasMep, sistema?: string): LabelOp | null {
   const dominio = familia?.ligacoes?.find((l) => typeof l.dominio === 'string')?.dominio;
   const nome = NOME_PRUMADA[c.familyId] ?? (dominio ? NOME_DOMINIO[dominio] : undefined) ?? (c.mark?.trim() || familia?.nome?.trim() || 'Prumada');
   const dn = typeof c.values?.DN === 'number' && Number.isFinite(c.values.DN)
@@ -123,53 +159,39 @@ export function rotuloDaPrumada(p: Project, c: Component, familia: Familia | und
       ? valorDaFamilia(familia, c.typeId, 'DN', 0)
       : 0;
   const sentido = sentidoDaPrumada(p, c);
-  const partes = [nome, ...(dn > 0 ? [`DN ${Math.round(dn)}`] : []), sentido];
+  const partes = [nome, ...(dn > 0 ? [`DN ${Math.round(dn)}`] : []), etiquetas?.tuboCota ? sentidoComCota(p, c, sentido) : sentido];
+  if (etiquetas?.tuboSistema && sistema && sistema !== nome) partes.push(sistema);
   const ancora = ancoraEtiquetaTubo({ x: c.x, y: c.y }, undefined, Math.max(dn, 0) / 2000, escala);
   return { at: ancora.at, text: partes.join(' · '), rotation: ancora.rotation, tone: 'soft', center: true, papel: ancora.papel };
 }
 
-/** Passos (mm de papel) do rótulo de prumada: anéis cada vez maiores até achar lugar fora de peças e paredes. */
-const PASSOS_PRUMADA_MM: readonly (readonly [number, number])[] = [4, 8, 12, 17, 23, 30].flatMap((r) =>
+/** Passos (mm de papel) do rótulo de prumada: anéis cada vez maiores até achar lugar; os últimos valem para várias prumadas juntas. */
+const aneis = (raios: readonly number[]): (readonly [number, number])[] => raios.flatMap((r) =>
   ([[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]] as const).map(([x, y]) => [x * r, y * r] as const),
 );
+/** Ao lado, um pouco acima ou abaixo: a saída de uma pilha de rótulos sem a chamada atravessar o de baixo. */
+const AO_LADO_MM: (readonly [number, number])[] = [24, 30].flatMap((x) => [-7, 7, -13, 13].flatMap((y) => [[x, y], [-x, y]] as const));
+const PASSOS_PRUMADA_MM: readonly (readonly [number, number])[] = [...aneis([4, 8, 12, 17, 23]), ...AO_LADO_MM, ...aneis([30, 38, 47, 57, 68, 80])];
 
-/** Segmento `a`–`b` como caixas curtas de meia largura `meia` (trecho inclinado não vira um bloco do tamanho do ambiente). */
-function caixasAoLongo(a: readonly [number, number], b: readonly [number, number], meia: number, caixas: CaixaRotulo[]): void {
-  const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.3));
-  for (let i = 0; i < n; i++) {
-    const [x0, x1] = [a[0] + ((b[0] - a[0]) * i) / n, a[0] + ((b[0] - a[0]) * (i + 1)) / n];
-    const [y0, y1] = [a[1] + ((b[1] - a[1]) * i) / n, a[1] + ((b[1] - a[1]) * (i + 1)) / n];
-    caixas.push({ minX: Math.min(x0, x1) - meia, minY: Math.min(y0, y1) - meia, maxX: Math.max(x0, x1) + meia, maxY: Math.max(y0, y1) + meia });
-  }
-}
-
-/** O que o rótulo de prumada não pode cobrir além das peças: paredes e o eixo de cada tubo do nível. */
-function caixasDeParedesETubos(p: Project, levelId: string): CaixaRotulo[] {
-  const caixas: CaixaRotulo[] = [];
-  for (const e of Object.values(p.elements)) {
-    if ((e.kind !== 'wall' && e.kind !== 'component') || e.levelId !== levelId) continue;
-    if (e.kind === 'wall') {
-      const tipo = p.wallTypes[e.typeId];
-      caixasAoLongo([e.a.x, e.a.y], [e.b.x, e.b.y], (tipo ? wallThicknessOf(tipo) : 0.15) / 2, caixas);
-      continue;
-    }
-    const categoria = p.componentFamilies?.[e.familyId]?.categoria;
-    if (categoria !== 'tubulacao' && categoria !== 'eletroduto') continue;
-    const [a, b] = ligacoesDoComponenteNoMundo(resolverComponente(p, e), e);
-    if (!a || !b) continue;
-    const dn = typeof e.values?.DN === 'number' ? e.values.DN : 50;
-    caixasAoLongo([a.posicaoMundo[0], a.posicaoMundo[1]], [b.posicaoMundo[0], b.posicaoMundo[1]], dn / 2000, caixas);
-  }
-  return caixas;
-}
+const ULTIMO_POSTO = new WeakMap<Project, EtiquetasPosicionadas & { chave: string }>();
 
 /** Põe os rótulos de prumada nos primeiros lugares livres de peças, paredes, tubos e demais etiquetas, com a linha de chamada. */
-export function posicionarRotulosDePrumada(p: Project, levelId: string, escala: number, rotulos: EtiquetaMep[], obstaculos: readonly CaixaRotulo[], saida: { labels: LabelOp[]; strokes: StrokeOp[] }, cor: string): void {
+export function posicionarRotulosDePrumada(p: Project, levelId: string, escala: number, rotulos: EtiquetaMep[], obstaculos: readonly CaixaRotulo[], saida: { labels: LabelOp[]; strokes: StrokeOp[] }, cor: string, linhas: readonly LinhaDeChamada[] = []): void {
   if (rotulos.length === 0) return;
+  // Dois tubos no mesmo ponto não repetem o mesmo texto.
+  const unicos = [...new Map(rotulos.map((r) => [`${r.label.text}|${r.label.at.x.toFixed(2)}|${r.label.at.y.toFixed(2)}`, r])).values()];
   // Folga de 2 mm de papel: o texto não encosta no traço.
   const folga = (2 * escala) / 1000;
   const ocupado = [...obstaculos, ...caixasDeParedesETubos(p, levelId)].map((c) => ({ minX: c.minX - folga, minY: c.minY - folga, maxX: c.maxX + folga, maxY: c.maxY + folga }));
-  const { labels, leaders } = posicionarEtiquetasMep(rotulos, PASSOS_PRUMADA_MM, { obstaculos: ocupado });
+  const textos = saida.labels.map(caixaDaEtiqueta).filter((c): c is CaixaRotulo => c !== null);
+  // Quadro a quadro nada muda: a procura de lugar só se repete quando alguma entrada muda.
+  const chave = JSON.stringify([escala, unicos.map((r) => [r.label.text, r.label.at]), ocupado, textos, linhas]);
+  let posto = ULTIMO_POSTO.get(p);
+  if (posto?.chave !== chave) {
+    posto = { chave, ...posicionarEtiquetasMep(unicos.map((r) => ({ ...r, posicionamento: { semCruzar: true } })), PASSOS_PRUMADA_MM, { obstaculos: ocupado, textos, linhas }) };
+    ULTIMO_POSTO.set(p, posto);
+  }
+  const { labels, leaders } = posto;
   saida.labels.push(...labels);
   for (const linha of leaders) saida.strokes.push({ pts: [linha.from, linha.to], closed: false, widthPx: 1, color: cor, alpha: 0.75 });
 }
