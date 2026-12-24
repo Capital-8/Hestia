@@ -124,7 +124,11 @@ export function textoNoTrecho(p: Pincel, a: Vec2, b: Vec2, texto: string, lado: 
     y: a.y + (b.y - a.y) * t + normal.y * s * p.m(afastar + mais),
   });
   const fracoes = [0.5, 0.32, 0.68, 0.18, 0.82, ...(linhas.length ? [0.41, 0.59, 0.25, 0.75, 0.1, 0.9, 0.37, 0.63, 0.46, 0.54, 0.05, 0.95] : [])];
-  const candidatos = [0, 1.2, 3, 4.5].flatMap((mais) => [lado, -lado].flatMap((s) => fracoes.map((t) => em(t, s, mais))));
+  const dentro = [0, 1.2, 3, 4.5].flatMap((mais) => [lado, -lado].flatMap((s) => fracoes.map((t) => em(t, s, mais))));
+  // Sem lugar limpo ao lado do trecho, o texto segue a linha para além de uma das pontas.
+  const sobra = (largura / 2 + p.m(1.5)) / (Math.hypot(b.x - a.x, b.y - a.y) || 1);
+  const alem = linhas.length ? [0, 1.2, 3].flatMap((mais) => [-sobra, 1 + sobra].flatMap((t) => [lado, -lado].map((s) => em(t, s, mais)))) : [];
+  const candidatos = [...dentro, ...alem];
   const escolhido = candidatos.find((c) => semTexto(c) && semLinha(c)) ?? candidatos.find(semTexto) ?? em(0.5, lado, 0);
   p.textoGirado(escolhido, graus, texto, { fontMm });
   const caixas = p.caixasDeTexto();

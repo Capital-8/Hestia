@@ -5129,7 +5129,7 @@ function generateStandalonePileArmor(project: Project, e: Pile, pileType: PileTy
 /** Regras didáticas padrão da escada quando o tipo não traz `armadura` própria (malha nas duas direções). */
 const ESCADA_REGRAS_PADRAO: ArmaduraDef[] = [
   { papel: 'malha', direcao: 'x', face: 'inferior', bitolaMm: 8, espacamentoCm: 15 },
-  { papel: 'malha', direcao: 'y', face: 'inferior', bitolaMm: 6.3, espacamentoCm: 20 },
+  { papel: 'malha', direcao: 'y', face: 'inferior', bitolaMm: 6.3, espacamentoCm: 20, gancho: 90, dobraInicioModo: 'fixo', dobraInicioMm: 90, dobraFimModo: 'fixo', dobraFimMm: 90 },
 ];
 
 function generateStair(project: Project, e: Stair, type: StairType, regras: ArmaduraDef[], sink: Sink): void {

@@ -93,12 +93,15 @@ export function gerarArmaduraDaEscada(
       fim: encontroDoLance(stair, tipo, lances, viz, l, 'fim'),
     });
   }
+  // A perna da transversal é a mesma na escada toda: cabe na peça mais fina (uma posição só).
+  const patamarFino = stair.components.some((c) => c.kind === 'landing') && tipo.landingThickness > 0 ? [tipo.landingThickness] : [];
+  const espMin = Math.min(...lances.map((l) => l.esp), ...patamarFino);
   for (let ci = 0; ci < stair.components.length; ci++) {
     const l = lances.find((x) => x.ci === ci);
     if (l) {
-      if (!armarLance(stair, tipo, l, pontas.get(ci)!, regras, cobrimento, ancoragem, emitir)) return;
+      if (!armarLance(stair, tipo, l, pontas.get(ci)!, regras, cobrimento, ancoragem, espMin, emitir)) return;
     } else if (stair.components[ci]!.kind === 'landing') {
-      if (!armarPatamar(stair, tipo, ci, lances, z0, z1, regras, cobrimento, emitir)) return;
+      if (!armarPatamar(stair, tipo, ci, lances, z0, z1, regras, cobrimento, espMin, emitir)) return;
     }
   }
 }
@@ -117,6 +120,7 @@ function armarLance(
   regras: readonly ArmaduraDef[],
   cobrimento: (r: ArmaduraDef) => number,
   ancoragem: number,
+  espMin: number,
   emitir: EmitirBarraEscada,
 ): boolean {
   if (!apoioSuperior(stair, tipo, l, pontas, cobrimento, emitir)) return false;
@@ -149,7 +153,7 @@ function armarLance(
         const off = cov + bitolaLongitudinal(regras, face);
         for (let i = 0; i < n; i++) {
           const s = n === 1 ? l.L / 2 : de + ((ate - de) * i) / (n - 1);
-          if (!atravessada(s, cotaDaTransversal(l, pontas, face, s, off), face, cov, l.esp - off - cov)) return false;
+          if (!atravessada(s, cotaDaTransversal(l, pontas, face, s, off), face, cov, espMin - off - (cov - d / 2))) return false;
         }
       }
     } else if (ehMalha(regra)) {
@@ -250,6 +254,7 @@ function armarPatamar(
   z1: number,
   regras: readonly ArmaduraDef[],
   cobrimento: (r: ArmaduraDef) => number,
+  espMin: number,
   emitir: EmitirBarraEscada,
 ): boolean {
   const comp = stair.components[ci]!;
@@ -300,7 +305,7 @@ function armarPatamar(
           const p1 = paraMundo({ x: origem.x + dir.x * (a + cov), y: origem.y + dir.y * (a + cov) });
           const p2 = paraMundo({ x: origem.x + dir.x * (b - cov), y: origem.y + dir.y * (b - cov) });
           const retos: P3[] = [[p1.x, p1.y, z], [p2.x, p2.y, z]];
-          const pts = atravessada ? comPernas(regra, retos[0]!, retos[1]!, [0, 0, face === 'superior' ? -1 : 1], esp - off - cov) : retos;
+          const pts = atravessada ? comPernas(regra, retos[0]!, retos[1]!, [0, 0, face === 'superior' ? -1 : 1], espMin - off - (cov - regra.bitolaMm / 2000)) : retos;
           const ok = emitir(regra, regra.papel, face, pts, {
             espacamentoM: regra.espacamentoCm !== undefined ? espM : undefined,
             ...(ref ? { lanceIndice: ref.indice } : {}),
