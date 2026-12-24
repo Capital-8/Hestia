@@ -65152,7 +65152,7 @@
    }
   },
   {
-   "id": "sht_597c99001",
+   "id": "sht_794b72301",
    "number": "E-101",
    "name": "Fundação e baldrames",
    "size": "A1",
@@ -65173,7 +65173,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_9ff3e15d2",
+     "id": "vpt_a99e43242",
      "view": {
       "kind": "plan",
       "levelId": "lv_0",
@@ -65211,7 +65211,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_cc4794f33",
+   "id": "sht_7c9072ad3",
    "number": "E-102",
    "name": "Formas do pavimento superior",
    "size": "A1",
@@ -65232,7 +65232,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_17e1b0314",
+     "id": "vpt_3b1c48da4",
      "view": {
       "kind": "plan",
       "levelId": "lv_1",
@@ -65270,7 +65270,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_d279de2c5",
+   "id": "sht_0b2a9e805",
    "number": "E-103",
    "name": "Formas da cobertura",
    "size": "A1",
@@ -65291,7 +65291,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_98ee99a56",
+     "id": "vpt_3117e8b16",
      "view": {
       "kind": "plan",
       "levelId": "lv_2",
@@ -65329,7 +65329,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_f8b677538",
+   "id": "sht_da7fb3cd8",
    "number": "E-201",
    "name": "Fundação",
    "size": "A1",
@@ -65350,7 +65350,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_386a22069",
+     "id": "vpt_bd27eb0a9",
      "view": {
       "kind": "scheduleTable",
       "table": "resumoAco",
@@ -65395,7 +65395,7 @@
      }
     },
     {
-     "id": "vpt_314f6cefa",
+     "id": "vpt_9fc12105a",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C01",
@@ -65417,7 +65417,7 @@
      "frame": false
     },
     {
-     "id": "vpt_a3734054b",
+     "id": "vpt_ef07af23b",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C01",
@@ -65439,7 +65439,7 @@
      "frame": false
     },
     {
-     "id": "vpt_7c32d580c",
+     "id": "vpt_e21574eec",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C01",
@@ -65461,7 +65461,7 @@
      "frame": false
     },
     {
-     "id": "vpt_03c86d9dd",
+     "id": "vpt_5215f212d",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C01",
@@ -65483,7 +65483,7 @@
      "frame": false
     },
     {
-     "id": "vpt_01117ac6e",
+     "id": "vpt_f44e4af0e",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C01",
@@ -65505,7 +65505,7 @@
      "frame": false
     },
     {
-     "id": "vpt_2a3068a7f",
+     "id": "vpt_25afa4eaf",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C01",
@@ -65527,7 +65527,7 @@
      "frame": false
     },
     {
-     "id": "vpt_3dc39cdeg",
+     "id": "vpt_79538d0cg",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C01",
@@ -65549,7 +65549,7 @@
      "frame": false
     },
     {
-     "id": "vpt_7fb636b4h",
+     "id": "vpt_afd8cfeah",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C01",
@@ -65571,7 +65571,7 @@
      "frame": false
     },
     {
-     "id": "vpt_51bcaa56i",
+     "id": "vpt_3b8cd43fi",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C01",
@@ -65593,7 +65593,7 @@
      "frame": false
     },
     {
-     "id": "vpt_46ceaa9aj",
+     "id": "vpt_c6b00df5j",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C01",
@@ -65615,7 +65615,7 @@
      "frame": false
     },
     {
-     "id": "vpt_3ab69b3fk",
+     "id": "vpt_9ae4990ek",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C01",
@@ -65637,7 +65637,7 @@
      "frame": false
     },
     {
-     "id": "vpt_83093c5el",
+     "id": "vpt_0fb83783l",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C01",
@@ -65659,7 +65659,7 @@
      "frame": false
     },
     {
-     "id": "vpt_9dd7ee56m",
+     "id": "vpt_4f7a1053m",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C01",
@@ -65681,7 +65681,7 @@
      "frame": false
     },
     {
-     "id": "vpt_a18a7dean",
+     "id": "vpt_e6de78e6n",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C01",
@@ -65703,7 +65703,7 @@
      "frame": false
     },
     {
-     "id": "vpt_c091193fo",
+     "id": "vpt_9f3e5ac9o",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C01",
@@ -65725,7 +65725,7 @@
      "frame": false
     },
     {
-     "id": "vpt_d3e23ea3p",
+     "id": "vpt_9610a917p",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C01",
@@ -65747,7 +65747,7 @@
      "frame": false
     },
     {
-     "id": "vpt_1577d654q",
+     "id": "vpt_dfe0770bq",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C01",
@@ -65769,7 +65769,7 @@
      "frame": false
     },
     {
-     "id": "vpt_2bc983f6r",
+     "id": "vpt_44449859r",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "E-C17",
@@ -65791,7 +65791,7 @@
      "frame": false
     },
     {
-     "id": "vpt_4724acd3s",
+     "id": "vpt_b511e982s",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "E-C17",
@@ -65813,7 +65813,7 @@
      "frame": false
     },
     {
-     "id": "vpt_3fbf968ct",
+     "id": "vpt_192451b4t",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "E-C17",
@@ -65835,7 +65835,7 @@
      "frame": false
     },
     {
-     "id": "vpt_4ad54f58u",
+     "id": "vpt_ccc14123u",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "E-C17",
@@ -65857,7 +65857,7 @@
      "frame": false
     },
     {
-     "id": "vpt_609309dfv",
+     "id": "vpt_eb247adfv",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C03",
@@ -65879,7 +65879,7 @@
      "frame": false
     },
     {
-     "id": "vpt_0e2b56c3w",
+     "id": "vpt_707f2d7aw",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C03",
@@ -65901,7 +65901,7 @@
      "frame": false
     },
     {
-     "id": "vpt_213f38c0x",
+     "id": "vpt_0f4cd4b2x",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C03",
@@ -65923,7 +65923,7 @@
      "frame": false
     },
     {
-     "id": "vpt_8b229d6by",
+     "id": "vpt_d61e5d76y",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C03",
@@ -65945,7 +65945,7 @@
      "frame": false
     },
     {
-     "id": "vpt_1fb5ae65z",
+     "id": "vpt_08b853e0z",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C04",
@@ -65967,7 +65967,7 @@
      "frame": false
     },
     {
-     "id": "vpt_074a686e10",
+     "id": "vpt_98b85d6310",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C04",
@@ -65989,7 +65989,7 @@
      "frame": false
     },
     {
-     "id": "vpt_6f86023e11",
+     "id": "vpt_2e709ae511",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C04",
@@ -66011,7 +66011,7 @@
      "frame": false
     },
     {
-     "id": "vpt_3a08c80812",
+     "id": "vpt_33d3430a12",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C04",
@@ -66033,7 +66033,7 @@
      "frame": false
     },
     {
-     "id": "vpt_0cb4801e13",
+     "id": "vpt_337f9ce613",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C06",
@@ -66055,7 +66055,7 @@
      "frame": false
     },
     {
-     "id": "vpt_6c3b68e814",
+     "id": "vpt_38c2b54d14",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C06",
@@ -66077,7 +66077,7 @@
      "frame": false
     },
     {
-     "id": "vpt_826321a515",
+     "id": "vpt_57c6fbfe15",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C06",
@@ -66099,7 +66099,7 @@
      "frame": false
     },
     {
-     "id": "vpt_89e7837916",
+     "id": "vpt_896265a616",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C06",
@@ -66133,7 +66133,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_ce2ffa38dn",
+   "id": "sht_bc7c84a7dn",
    "number": "E-202",
    "name": "Fundação",
    "size": "A1",
@@ -66154,7 +66154,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_e4275b1317",
+     "id": "vpt_57c8537317",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C16",
@@ -66176,7 +66176,7 @@
      "frame": false
     },
     {
-     "id": "vpt_f96c4fe718",
+     "id": "vpt_c697054018",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C16",
@@ -66198,7 +66198,7 @@
      "frame": false
     },
     {
-     "id": "vpt_f10b197d19",
+     "id": "vpt_1639e34819",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C16",
@@ -66220,7 +66220,7 @@
      "frame": false
     },
     {
-     "id": "vpt_51317f391a",
+     "id": "vpt_5f795fb01a",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C16",
@@ -66242,7 +66242,7 @@
      "frame": false
     },
     {
-     "id": "vpt_6eca5e6e1b",
+     "id": "vpt_3b755bb31b",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C16",
@@ -66264,7 +66264,7 @@
      "frame": false
     },
     {
-     "id": "vpt_0a07a10a1c",
+     "id": "vpt_ff4b3d6e1c",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C16",
@@ -66286,7 +66286,7 @@
      "frame": false
     },
     {
-     "id": "vpt_8c357ca31d",
+     "id": "vpt_d465335e1d",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C16",
@@ -66308,7 +66308,7 @@
      "frame": false
     },
     {
-     "id": "vpt_c94f97241e",
+     "id": "vpt_7637d9b31e",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C16",
@@ -66330,7 +66330,7 @@
      "frame": false
     },
     {
-     "id": "vpt_3d1ea34d1f",
+     "id": "vpt_01708d6d1f",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C16",
@@ -66352,7 +66352,7 @@
      "frame": false
     },
     {
-     "id": "vpt_553dfacb1g",
+     "id": "vpt_12d0f7a61g",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C16",
@@ -66374,7 +66374,7 @@
      "frame": false
     },
     {
-     "id": "vpt_641254221h",
+     "id": "vpt_737de3eb1h",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C16",
@@ -66396,7 +66396,7 @@
      "frame": false
     },
     {
-     "id": "vpt_d6ced21d1i",
+     "id": "vpt_8c0452ab1i",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C16",
@@ -66418,7 +66418,7 @@
      "frame": false
     },
     {
-     "id": "vpt_88c39deb1j",
+     "id": "vpt_a272ae541j",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C16",
@@ -66440,7 +66440,7 @@
      "frame": false
     },
     {
-     "id": "vpt_04ab68fa1k",
+     "id": "vpt_1759905a1k",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C16",
@@ -66462,7 +66462,7 @@
      "frame": false
     },
     {
-     "id": "vpt_13977e8a1l",
+     "id": "vpt_b5a6b86f1l",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C16",
@@ -66484,7 +66484,7 @@
      "frame": false
     },
     {
-     "id": "vpt_4f83acf31m",
+     "id": "vpt_72653f9f1m",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C16",
@@ -66506,7 +66506,7 @@
      "frame": false
     },
     {
-     "id": "vpt_6c89b8471n",
+     "id": "vpt_ed33ae211n",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C19",
@@ -66528,7 +66528,7 @@
      "frame": false
     },
     {
-     "id": "vpt_80288d461o",
+     "id": "vpt_7478e8f11o",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C19",
@@ -66550,7 +66550,7 @@
      "frame": false
     },
     {
-     "id": "vpt_189edd011p",
+     "id": "vpt_ed76dc291p",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C19",
@@ -66572,7 +66572,7 @@
      "frame": false
     },
     {
-     "id": "vpt_152431b61q",
+     "id": "vpt_34eb26bf1q",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C19",
@@ -66594,7 +66594,7 @@
      "frame": false
     },
     {
-     "id": "vpt_8a3901711r",
+     "id": "vpt_984fa5921r",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C19",
@@ -66616,7 +66616,7 @@
      "frame": false
     },
     {
-     "id": "vpt_205d85b91s",
+     "id": "vpt_8873812a1s",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C19",
@@ -66638,7 +66638,7 @@
      "frame": false
     },
     {
-     "id": "vpt_8d48a4331t",
+     "id": "vpt_0cfee9751t",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C19",
@@ -66660,7 +66660,7 @@
      "frame": false
     },
     {
-     "id": "vpt_467f11021u",
+     "id": "vpt_354c46b51u",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C19",
@@ -66682,7 +66682,7 @@
      "frame": false
     },
     {
-     "id": "vpt_dc338c071v",
+     "id": "vpt_4c8f06981v",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C19",
@@ -66704,7 +66704,7 @@
      "frame": false
     },
     {
-     "id": "vpt_a3e1dbac1w",
+     "id": "vpt_b0a88a881w",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C19",
@@ -66726,7 +66726,7 @@
      "frame": false
     },
     {
-     "id": "vpt_111e1d5b1x",
+     "id": "vpt_e9c09e5f1x",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C19",
@@ -66748,7 +66748,7 @@
      "frame": false
     },
     {
-     "id": "vpt_d52fd7ee1y",
+     "id": "vpt_c45c8eb11y",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C19",
@@ -66770,7 +66770,7 @@
      "frame": false
     },
     {
-     "id": "vpt_5439fddb1z",
+     "id": "vpt_0adf4e8b1z",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C19",
@@ -66792,7 +66792,7 @@
      "frame": false
     },
     {
-     "id": "vpt_4360932220",
+     "id": "vpt_1cee295f20",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C19",
@@ -66814,7 +66814,7 @@
      "frame": false
     },
     {
-     "id": "vpt_7376f76b21",
+     "id": "vpt_342e5db221",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C19",
@@ -66836,7 +66836,7 @@
      "frame": false
     },
     {
-     "id": "vpt_348395c422",
+     "id": "vpt_8e845e5f22",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "F-C19",
@@ -66870,7 +66870,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_df04caee24",
+   "id": "sht_83ca51df24",
    "number": "E-203",
    "name": "Pilares – Térreo",
    "size": "A1",
@@ -66891,7 +66891,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_a281d18725",
+     "id": "vpt_63b3439a25",
      "view": {
       "kind": "scheduleTable",
       "table": "resumoAco",
@@ -66936,7 +66936,7 @@
      }
     },
     {
-     "id": "vpt_66f314ca26",
+     "id": "vpt_64812e7c26",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C01",
@@ -66958,7 +66958,7 @@
      "frame": false
     },
     {
-     "id": "vpt_c3c87eda27",
+     "id": "vpt_5eea3c4927",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C01",
@@ -66980,7 +66980,7 @@
      "frame": false
     },
     {
-     "id": "vpt_5d0e30cb28",
+     "id": "vpt_0b094ecc28",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C01",
@@ -67002,7 +67002,7 @@
      "frame": false
     },
     {
-     "id": "vpt_d2dd17bf29",
+     "id": "vpt_fa958de329",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C01",
@@ -67024,7 +67024,7 @@
      "frame": false
     },
     {
-     "id": "vpt_66634b7b2a",
+     "id": "vpt_34497d172a",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C01",
@@ -67046,7 +67046,7 @@
      "frame": false
     },
     {
-     "id": "vpt_9566f87c2b",
+     "id": "vpt_48f66e462b",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C01",
@@ -67068,14 +67068,14 @@
      "frame": false
     },
     {
-     "id": "vpt_a565d3172c",
+     "id": "vpt_7f93926f2c",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C01",
       "desenho": "tabela-ferros"
      },
      "at": {
-      "x": 662.256,
+      "x": 525.1945083799147,
       "y": 463.9
      },
      "size": {
@@ -67090,7 +67090,7 @@
      "frame": false
     },
     {
-     "id": "vpt_8236e8002d",
+     "id": "vpt_4e8464252d",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C03",
@@ -67112,7 +67112,7 @@
      "frame": false
     },
     {
-     "id": "vpt_97170ab92e",
+     "id": "vpt_4ef8ece02e",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C03",
@@ -67134,7 +67134,7 @@
      "frame": false
     },
     {
-     "id": "vpt_5102fde22f",
+     "id": "vpt_0cf073642f",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C03",
@@ -67156,7 +67156,7 @@
      "frame": false
     },
     {
-     "id": "vpt_1b3244762g",
+     "id": "vpt_fc35857f2g",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C03",
@@ -67178,7 +67178,7 @@
      "frame": false
     },
     {
-     "id": "vpt_42ae49ba2h",
+     "id": "vpt_e06c0dfd2h",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C03",
@@ -67200,14 +67200,14 @@
      "frame": false
     },
     {
-     "id": "vpt_3d75613c2i",
+     "id": "vpt_0f24543b2i",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C03",
       "desenho": "tabela-ferros"
      },
      "at": {
-      "x": 662.256,
+      "x": 583.6154666666666,
       "y": 393.4
      },
      "size": {
@@ -67222,7 +67222,7 @@
      "frame": false
     },
     {
-     "id": "vpt_fb6ca8932j",
+     "id": "vpt_4ea043a12j",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C04",
@@ -67244,7 +67244,7 @@
      "frame": false
     },
     {
-     "id": "vpt_304cc2d02k",
+     "id": "vpt_e17d532e2k",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C04",
@@ -67266,7 +67266,7 @@
      "frame": false
     },
     {
-     "id": "vpt_0c0058ad2l",
+     "id": "vpt_0ef5d7ab2l",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C04",
@@ -67288,7 +67288,7 @@
      "frame": false
     },
     {
-     "id": "vpt_36534cc32m",
+     "id": "vpt_0db464042m",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C04",
@@ -67310,7 +67310,7 @@
      "frame": false
     },
     {
-     "id": "vpt_d25889342n",
+     "id": "vpt_3932d2ed2n",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C04",
@@ -67332,14 +67332,14 @@
      "frame": false
     },
     {
-     "id": "vpt_0826139b2o",
+     "id": "vpt_cb7fd8652o",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C04",
       "desenho": "tabela-ferros"
      },
      "at": {
-      "x": 662.256,
+      "x": 583.6154666666666,
       "y": 322.9
      },
      "size": {
@@ -67366,7 +67366,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_7f282b4bdp",
+   "id": "sht_9d3e9407dp",
    "number": "E-204",
    "name": "Pilares – Térreo",
    "size": "A1",
@@ -67387,7 +67387,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_d2cd3cb22p",
+     "id": "vpt_e97f23d82p",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C12",
@@ -67409,7 +67409,7 @@
      "frame": false
     },
     {
-     "id": "vpt_8b2642b02q",
+     "id": "vpt_a15840e52q",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C12",
@@ -67431,7 +67431,7 @@
      "frame": false
     },
     {
-     "id": "vpt_2f7866722r",
+     "id": "vpt_6756eb552r",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C12",
@@ -67453,7 +67453,7 @@
      "frame": false
     },
     {
-     "id": "vpt_3732d9d72s",
+     "id": "vpt_4c2558652s",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C12",
@@ -67475,14 +67475,14 @@
      "frame": false
     },
     {
-     "id": "vpt_93299d492t",
+     "id": "vpt_b32b8b262t",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C12",
       "desenho": "tabela-ferros"
      },
      "at": {
-      "x": 662.256,
+      "x": 514.0948000000001,
       "y": 527.8
      },
      "size": {
@@ -67497,7 +67497,7 @@
      "frame": false
     },
     {
-     "id": "vpt_45f27e6c2u",
+     "id": "vpt_440d37b42u",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C16",
@@ -67519,7 +67519,7 @@
      "frame": false
     },
     {
-     "id": "vpt_727fb6182v",
+     "id": "vpt_5c7f25f72v",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C16",
@@ -67541,7 +67541,7 @@
      "frame": false
     },
     {
-     "id": "vpt_a1773d4e2w",
+     "id": "vpt_3fa0ae3e2w",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C16",
@@ -67563,7 +67563,7 @@
      "frame": false
     },
     {
-     "id": "vpt_4f0c9a572x",
+     "id": "vpt_1610182d2x",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C16",
@@ -67585,14 +67585,14 @@
      "frame": false
     },
     {
-     "id": "vpt_92ebdcac2y",
+     "id": "vpt_49377e612y",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C16",
       "desenho": "tabela-ferros"
      },
      "at": {
-      "x": 662.256,
+      "x": 514.0948000000001,
       "y": 463.59999999999997
      },
      "size": {
@@ -67619,7 +67619,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_411e8894dq",
+   "id": "sht_f8e23044dq",
    "number": "E-205",
    "name": "Pilares – Térreo",
    "size": "A1",
@@ -67640,7 +67640,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_37120fb42z",
+     "id": "vpt_6807f4d52z",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C17",
@@ -67662,7 +67662,7 @@
      "frame": false
     },
     {
-     "id": "vpt_0d895e8530",
+     "id": "vpt_0f96989c30",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C17",
@@ -67684,7 +67684,7 @@
      "frame": false
     },
     {
-     "id": "vpt_7dd3d48e31",
+     "id": "vpt_0df2822c31",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C17",
@@ -67706,7 +67706,7 @@
      "frame": false
     },
     {
-     "id": "vpt_d3a295f132",
+     "id": "vpt_6cddb98e32",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C17",
@@ -67728,14 +67728,14 @@
      "frame": false
     },
     {
-     "id": "vpt_d8c8e39d33",
+     "id": "vpt_b18506de33",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C17",
       "desenho": "tabela-ferros"
      },
      "at": {
-      "x": 662.256,
+      "x": 482.5108,
       "y": 533.3
      },
      "size": {
@@ -67750,7 +67750,7 @@
      "frame": false
     },
     {
-     "id": "vpt_916b872834",
+     "id": "vpt_4d41936834",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C19",
@@ -67772,7 +67772,7 @@
      "frame": false
     },
     {
-     "id": "vpt_b2d82c9735",
+     "id": "vpt_e9c0ed0a35",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C19",
@@ -67794,7 +67794,7 @@
      "frame": false
     },
     {
-     "id": "vpt_3e562f8136",
+     "id": "vpt_d7d5778336",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C19",
@@ -67816,7 +67816,7 @@
      "frame": false
     },
     {
-     "id": "vpt_c4aee47a37",
+     "id": "vpt_69ed437537",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C19",
@@ -67838,15 +67838,15 @@
      "frame": false
     },
     {
-     "id": "vpt_2075370e38",
+     "id": "vpt_408ef74d38",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C19",
       "desenho": "tabela-ferros"
      },
      "at": {
-      "x": 662.256,
-      "y": 469.09999999999997
+      "x": 659.2548,
+      "y": 527.8
      },
      "size": {
       "w": 168.74400000000003,
@@ -67872,7 +67872,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_f3b713233a",
+   "id": "sht_b7a9eead3a",
    "number": "E-206",
    "name": "Pilares – Pavimento superior",
    "size": "A1",
@@ -67893,7 +67893,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_88a3d9723b",
+     "id": "vpt_ab15d1903b",
      "view": {
       "kind": "scheduleTable",
       "table": "resumoAco",
@@ -67934,7 +67934,7 @@
      }
     },
     {
-     "id": "vpt_8a8d3d3d3c",
+     "id": "vpt_4d6024b93c",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C01-S",
@@ -67956,7 +67956,7 @@
      "frame": false
     },
     {
-     "id": "vpt_b81d60c83d",
+     "id": "vpt_dfc92c473d",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C01-S",
@@ -67978,7 +67978,7 @@
      "frame": false
     },
     {
-     "id": "vpt_9f8922e63e",
+     "id": "vpt_057c13eb3e",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C01-S",
@@ -68000,7 +68000,7 @@
      "frame": false
     },
     {
-     "id": "vpt_373d079c3f",
+     "id": "vpt_81d4894b3f",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C01-S",
@@ -68022,7 +68022,7 @@
      "frame": false
     },
     {
-     "id": "vpt_7d8566bc3g",
+     "id": "vpt_70a0c23d3g",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C01-S",
@@ -68044,14 +68044,14 @@
      "frame": false
     },
     {
-     "id": "vpt_3654878b3h",
+     "id": "vpt_5c797f393h",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C01-S",
       "desenho": "tabela-ferros"
      },
      "at": {
-      "x": 662.256,
+      "x": 490.31450837991486,
       "y": 470.2
      },
      "size": {
@@ -68066,7 +68066,7 @@
      "frame": false
     },
     {
-     "id": "vpt_e6b07fb13i",
+     "id": "vpt_862c4b4b3i",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C03-S",
@@ -68088,7 +68088,7 @@
      "frame": false
     },
     {
-     "id": "vpt_b1ec02ca3j",
+     "id": "vpt_bbc4c8fd3j",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C03-S",
@@ -68110,7 +68110,7 @@
      "frame": false
     },
     {
-     "id": "vpt_894806573k",
+     "id": "vpt_b5b9e8da3k",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C03-S",
@@ -68132,7 +68132,7 @@
      "frame": false
     },
     {
-     "id": "vpt_a95815643l",
+     "id": "vpt_6e7f172f3l",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C03-S",
@@ -68154,14 +68154,14 @@
      "frame": false
     },
     {
-     "id": "vpt_414f3af33m",
+     "id": "vpt_44b7f64c3m",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-C03-S",
       "desenho": "tabela-ferros"
      },
      "at": {
-      "x": 662.256,
+      "x": 490.31450837991486,
       "y": 406
      },
      "size": {
@@ -68174,50 +68174,17 @@
       "y": 0
      },
      "frame": false
-    }
-   ],
-   "viewLabel": {
-    "scalePosition": "below",
-    "nameSizeMm": 2.5,
-    "scaleSizeMm": 2,
-    "numberSizeMm": 2.5,
-    "showNumber": false,
-    "showScale": true,
-    "rule": true
-   },
-   "discipline": "Estrutura"
-  },
-  {
-   "id": "sht_5d329658ds",
-   "number": "E-207",
-   "name": "Pilares – Pavimento superior",
-   "size": "A3",
-   "orientation": "landscape",
-   "margin": 10,
-   "margins": {
-    "left": 25,
-    "right": 10,
-    "top": 10,
-    "bottom": 10
-   },
-   "titleBlock": {
-    "project": "Casa Vitrine — projeto estrutural",
-    "client": "",
-    "author": "",
-    "date": "21/12/2026",
-    "revision": "0"
-   },
-   "viewports": [
+    },
     {
-     "id": "vpt_e379b10c3n",
+     "id": "vpt_5f27369b3n",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-U01-S",
       "desenho": "lances"
      },
      "at": {
-      "x": 25,
-      "y": 152.71428571428575
+      "x": 468.9488,
+      "y": 220.00000000000009
      },
      "size": {
       "w": 156.208,
@@ -68231,15 +68198,15 @@
      "frame": false
     },
     {
-     "id": "vpt_cd7a50d23o",
+     "id": "vpt_eaa77fd13o",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-U01-S",
       "desenho": "vista-H"
      },
      "at": {
-      "x": 25,
-      "y": 14.238571428571504
+      "x": 468.9488,
+      "y": 85.52428571428584
      },
      "size": {
       "w": 109.18640000000002,
@@ -68253,15 +68220,15 @@
      "frame": false
     },
     {
-     "id": "vpt_a86b82ce3p",
+     "id": "vpt_18098c0d3p",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-U01-S",
       "desenho": "vista-B"
      },
      "at": {
-      "x": 142.18640000000002,
-      "y": 14.238571428571504
+      "x": 582.1352,
+      "y": 85.52428571428584
      },
      "size": {
       "w": 109.18639999999999,
@@ -68275,15 +68242,15 @@
      "frame": false
     },
     {
-     "id": "vpt_13d0bd213q",
+     "id": "vpt_8c54265b3q",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-U01-S",
       "desenho": "forma-N2"
      },
      "at": {
-      "x": 259.3728,
-      "y": 78.74428571428584
+      "x": 468.9488,
+      "y": 15.554285714285925
      },
      "size": {
       "w": 84.40000000000012,
@@ -68297,15 +68264,15 @@
      "frame": false
     },
     {
-     "id": "vpt_ac69b2ed3r",
+     "id": "vpt_42faa59b3r",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "P-U01-S",
       "desenho": "tabela-ferros"
      },
      "at": {
-      "x": 241.25599999999997,
-      "y": 230.8
+      "x": 288.51770837991484,
+      "y": 375.81
      },
      "size": {
       "w": 168.74400000000003,
@@ -68331,8 +68298,8 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_3b241da33t",
-   "number": "E-208",
+   "id": "sht_c03674dc3t",
+   "number": "E-207",
    "name": "Vigas – Térreo",
    "size": "A1",
    "orientation": "landscape",
@@ -68352,7 +68319,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_58884f703u",
+     "id": "vpt_94aefe553u",
      "view": {
       "kind": "scheduleTable",
       "table": "resumoAco",
@@ -68387,7 +68354,7 @@
      }
     },
     {
-     "id": "vpt_72a08aaf3v",
+     "id": "vpt_312819d83v",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B01",
@@ -68409,7 +68376,7 @@
      "frame": false
     },
     {
-     "id": "vpt_2d2603f53w",
+     "id": "vpt_70b400d83w",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B01",
@@ -68431,7 +68398,7 @@
      "frame": false
     },
     {
-     "id": "vpt_9d039b583x",
+     "id": "vpt_276fb1e53x",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B01",
@@ -68453,7 +68420,7 @@
      "frame": false
     },
     {
-     "id": "vpt_c2d83c123y",
+     "id": "vpt_76d91cb43y",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B01",
@@ -68475,7 +68442,7 @@
      "frame": false
     },
     {
-     "id": "vpt_42b40dc33z",
+     "id": "vpt_8c81d2de3z",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B01",
@@ -68497,7 +68464,7 @@
      "frame": false
     },
     {
-     "id": "vpt_6f0e73c740",
+     "id": "vpt_c56eaaa640",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B01",
@@ -68519,7 +68486,7 @@
      "frame": false
     },
     {
-     "id": "vpt_a7fe9e3941",
+     "id": "vpt_006dcf8341",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B01",
@@ -68541,7 +68508,7 @@
      "frame": false
     },
     {
-     "id": "vpt_fdadb4c142",
+     "id": "vpt_193d233d42",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B01",
@@ -68563,7 +68530,7 @@
      "frame": false
     },
     {
-     "id": "vpt_6a680c1943",
+     "id": "vpt_812a037543",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B01",
@@ -68585,7 +68552,7 @@
      "frame": false
     },
     {
-     "id": "vpt_1417297744",
+     "id": "vpt_33faca6f44",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B01",
@@ -68607,7 +68574,7 @@
      "frame": false
     },
     {
-     "id": "vpt_a7f7180545",
+     "id": "vpt_bc6180ba45",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B01",
@@ -68629,7 +68596,7 @@
      "frame": false
     },
     {
-     "id": "vpt_92159c6646",
+     "id": "vpt_c092167746",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B01",
@@ -68651,7 +68618,7 @@
      "frame": false
     },
     {
-     "id": "vpt_6b31c40547",
+     "id": "vpt_174c0f1647",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B02",
@@ -68673,7 +68640,7 @@
      "frame": false
     },
     {
-     "id": "vpt_9d215aa648",
+     "id": "vpt_70a72b8148",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B02",
@@ -68695,7 +68662,7 @@
      "frame": false
     },
     {
-     "id": "vpt_37ef3ec249",
+     "id": "vpt_c3d8e41849",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B02",
@@ -68717,7 +68684,7 @@
      "frame": false
     },
     {
-     "id": "vpt_1152cde14a",
+     "id": "vpt_0628a0744a",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B02",
@@ -68739,7 +68706,7 @@
      "frame": false
     },
     {
-     "id": "vpt_b7cd0cd24b",
+     "id": "vpt_c19d604c4b",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B02",
@@ -68761,7 +68728,7 @@
      "frame": false
     },
     {
-     "id": "vpt_e14bcbed4c",
+     "id": "vpt_5d547f7f4c",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B02",
@@ -68783,7 +68750,7 @@
      "frame": false
     },
     {
-     "id": "vpt_870934d54d",
+     "id": "vpt_4b47a6fc4d",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B02",
@@ -68805,7 +68772,7 @@
      "frame": false
     },
     {
-     "id": "vpt_da939da24e",
+     "id": "vpt_b0de2ba24e",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B02",
@@ -68827,7 +68794,7 @@
      "frame": false
     },
     {
-     "id": "vpt_c3d633ad4f",
+     "id": "vpt_28a9d4274f",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B02",
@@ -68849,7 +68816,7 @@
      "frame": false
     },
     {
-     "id": "vpt_e96f7c944g",
+     "id": "vpt_922babc14g",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B02",
@@ -68871,7 +68838,7 @@
      "frame": false
     },
     {
-     "id": "vpt_b1ca7d664h",
+     "id": "vpt_d96f67754h",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B03",
@@ -68893,7 +68860,7 @@
      "frame": false
     },
     {
-     "id": "vpt_e58522774i",
+     "id": "vpt_fdc0159a4i",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B03",
@@ -68915,7 +68882,7 @@
      "frame": false
     },
     {
-     "id": "vpt_c5ffdbbb4j",
+     "id": "vpt_2ee75af74j",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B03",
@@ -68937,7 +68904,7 @@
      "frame": false
     },
     {
-     "id": "vpt_3eedf2c14k",
+     "id": "vpt_fb151c8a4k",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B03",
@@ -68959,7 +68926,7 @@
      "frame": false
     },
     {
-     "id": "vpt_0bdc18cd4l",
+     "id": "vpt_888037554l",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B03",
@@ -68981,7 +68948,7 @@
      "frame": false
     },
     {
-     "id": "vpt_7b5329234m",
+     "id": "vpt_2a841da84m",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B03",
@@ -69003,7 +68970,7 @@
      "frame": false
     },
     {
-     "id": "vpt_15cf5d814n",
+     "id": "vpt_630e3dd74n",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B03",
@@ -69025,7 +68992,7 @@
      "frame": false
     },
     {
-     "id": "vpt_4b9652814o",
+     "id": "vpt_d09881fb4o",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B03",
@@ -69047,7 +69014,7 @@
      "frame": false
     },
     {
-     "id": "vpt_73fff7a64p",
+     "id": "vpt_28f0daa74p",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B03",
@@ -69069,7 +69036,7 @@
      "frame": false
     },
     {
-     "id": "vpt_2b987c504q",
+     "id": "vpt_3505e38b4q",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B03",
@@ -69103,8 +69070,8 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_10c9cc83du",
-   "number": "E-209",
+   "id": "sht_3e24ca1edt",
+   "number": "E-208",
    "name": "Vigas – Térreo",
    "size": "A1",
    "orientation": "landscape",
@@ -69124,7 +69091,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_2a3fb0924r",
+     "id": "vpt_70cd65b74r",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B04",
@@ -69146,7 +69113,7 @@
      "frame": false
     },
     {
-     "id": "vpt_a56d2cea4s",
+     "id": "vpt_835b46244s",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B04",
@@ -69168,7 +69135,7 @@
      "frame": false
     },
     {
-     "id": "vpt_8a9dcf9b4t",
+     "id": "vpt_d1fb6e444t",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B04",
@@ -69190,7 +69157,7 @@
      "frame": false
     },
     {
-     "id": "vpt_c30510554u",
+     "id": "vpt_e690081e4u",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B04",
@@ -69212,7 +69179,7 @@
      "frame": false
     },
     {
-     "id": "vpt_ff6cece14v",
+     "id": "vpt_ffde1db84v",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B04",
@@ -69234,7 +69201,7 @@
      "frame": false
     },
     {
-     "id": "vpt_5be650aa4w",
+     "id": "vpt_d11784f14w",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B04",
@@ -69256,7 +69223,7 @@
      "frame": false
     },
     {
-     "id": "vpt_95e873eb4x",
+     "id": "vpt_5d28cf274x",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B04",
@@ -69278,7 +69245,7 @@
      "frame": false
     },
     {
-     "id": "vpt_ff94693a4y",
+     "id": "vpt_5a5ed52e4y",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B04",
@@ -69300,7 +69267,7 @@
      "frame": false
     },
     {
-     "id": "vpt_b0a29d494z",
+     "id": "vpt_ddc1e8334z",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B04",
@@ -69322,7 +69289,7 @@
      "frame": false
     },
     {
-     "id": "vpt_0ecfe8fb50",
+     "id": "vpt_55a2f1f250",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B04",
@@ -69344,7 +69311,7 @@
      "frame": false
     },
     {
-     "id": "vpt_ca4ad73951",
+     "id": "vpt_631ae38a51",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B05",
@@ -69366,7 +69333,7 @@
      "frame": false
     },
     {
-     "id": "vpt_ca719bd952",
+     "id": "vpt_e355696852",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B05",
@@ -69388,7 +69355,7 @@
      "frame": false
     },
     {
-     "id": "vpt_7171029053",
+     "id": "vpt_d1e83a3c53",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B05",
@@ -69410,7 +69377,7 @@
      "frame": false
     },
     {
-     "id": "vpt_c12c90b954",
+     "id": "vpt_10109dea54",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B05",
@@ -69432,7 +69399,7 @@
      "frame": false
     },
     {
-     "id": "vpt_0cf8ce2f55",
+     "id": "vpt_83d6fb4f55",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B05",
@@ -69454,7 +69421,7 @@
      "frame": false
     },
     {
-     "id": "vpt_951bd8f656",
+     "id": "vpt_c347ec1b56",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B05",
@@ -69476,7 +69443,7 @@
      "frame": false
     },
     {
-     "id": "vpt_0a368c4b57",
+     "id": "vpt_f69653c557",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B05",
@@ -69498,7 +69465,7 @@
      "frame": false
     },
     {
-     "id": "vpt_30d03ee758",
+     "id": "vpt_8905455558",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B05",
@@ -69520,7 +69487,7 @@
      "frame": false
     },
     {
-     "id": "vpt_8536518959",
+     "id": "vpt_17a46d0c59",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B05",
@@ -69542,7 +69509,7 @@
      "frame": false
     },
     {
-     "id": "vpt_997179aa5a",
+     "id": "vpt_e522c5115a",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B05",
@@ -69564,7 +69531,7 @@
      "frame": false
     },
     {
-     "id": "vpt_0a10ad085b",
+     "id": "vpt_6426f1ea5b",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B06",
@@ -69586,7 +69553,7 @@
      "frame": false
     },
     {
-     "id": "vpt_b86bebb85c",
+     "id": "vpt_9bebb4375c",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B06",
@@ -69608,7 +69575,7 @@
      "frame": false
     },
     {
-     "id": "vpt_b73937fa5d",
+     "id": "vpt_1476e5975d",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B06",
@@ -69630,7 +69597,7 @@
      "frame": false
     },
     {
-     "id": "vpt_247893895e",
+     "id": "vpt_a4dd32455e",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B06",
@@ -69652,7 +69619,7 @@
      "frame": false
     },
     {
-     "id": "vpt_7dc9ada85f",
+     "id": "vpt_adc4462d5f",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B06",
@@ -69674,7 +69641,7 @@
      "frame": false
     },
     {
-     "id": "vpt_244a30e55g",
+     "id": "vpt_8bdffe115g",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B06",
@@ -69696,7 +69663,7 @@
      "frame": false
     },
     {
-     "id": "vpt_26270c5d5h",
+     "id": "vpt_6ba5f5d95h",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B06",
@@ -69718,7 +69685,7 @@
      "frame": false
     },
     {
-     "id": "vpt_7f4059555i",
+     "id": "vpt_90b7980b5i",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B06",
@@ -69740,7 +69707,7 @@
      "frame": false
     },
     {
-     "id": "vpt_5e965d6d5j",
+     "id": "vpt_85cc52305j",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B06",
@@ -69762,7 +69729,7 @@
      "frame": false
     },
     {
-     "id": "vpt_2f5ba0365k",
+     "id": "vpt_17facb9f5k",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B06",
@@ -69796,8 +69763,8 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_142c159bdv",
-   "number": "E-210",
+   "id": "sht_eb39faa1du",
+   "number": "E-209",
    "name": "Vigas – Térreo",
    "size": "A2",
    "orientation": "landscape",
@@ -69817,7 +69784,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_bbbe9fb85l",
+     "id": "vpt_61989a035l",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B07",
@@ -69839,7 +69806,7 @@
      "frame": false
     },
     {
-     "id": "vpt_ea6a67ba5m",
+     "id": "vpt_9410643c5m",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B07",
@@ -69861,7 +69828,7 @@
      "frame": false
     },
     {
-     "id": "vpt_8f87fbec5n",
+     "id": "vpt_e95780645n",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B07",
@@ -69883,7 +69850,7 @@
      "frame": false
     },
     {
-     "id": "vpt_07fb3b225o",
+     "id": "vpt_07823c3a5o",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B07",
@@ -69905,7 +69872,7 @@
      "frame": false
     },
     {
-     "id": "vpt_d60526a55p",
+     "id": "vpt_d6ab1f095p",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B07",
@@ -69927,7 +69894,7 @@
      "frame": false
     },
     {
-     "id": "vpt_309284cc5q",
+     "id": "vpt_48f3360d5q",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B07",
@@ -69949,7 +69916,7 @@
      "frame": false
     },
     {
-     "id": "vpt_6f27cde25r",
+     "id": "vpt_877320ce5r",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B08",
@@ -69971,7 +69938,7 @@
      "frame": false
     },
     {
-     "id": "vpt_6583c7ec5s",
+     "id": "vpt_20c6dfad5s",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B08",
@@ -69993,7 +69960,7 @@
      "frame": false
     },
     {
-     "id": "vpt_50ffef475t",
+     "id": "vpt_1c3e28085t",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B08",
@@ -70015,7 +69982,7 @@
      "frame": false
     },
     {
-     "id": "vpt_8e4970145u",
+     "id": "vpt_ab6075df5u",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B08",
@@ -70037,7 +70004,7 @@
      "frame": false
     },
     {
-     "id": "vpt_6e50c5ed5v",
+     "id": "vpt_18f3efae5v",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B08",
@@ -70059,7 +70026,7 @@
      "frame": false
     },
     {
-     "id": "vpt_7c49b2c45w",
+     "id": "vpt_6ff68e6e5w",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B08",
@@ -70081,7 +70048,7 @@
      "frame": false
     },
     {
-     "id": "vpt_300945455x",
+     "id": "vpt_6cd4dfad5x",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B09",
@@ -70103,7 +70070,7 @@
      "frame": false
     },
     {
-     "id": "vpt_893b4c2e5y",
+     "id": "vpt_3144fe695y",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B09",
@@ -70125,7 +70092,7 @@
      "frame": false
     },
     {
-     "id": "vpt_e0df166b5z",
+     "id": "vpt_d7fe87015z",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B09",
@@ -70147,7 +70114,7 @@
      "frame": false
     },
     {
-     "id": "vpt_d510b25060",
+     "id": "vpt_50bff05060",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B09",
@@ -70169,7 +70136,7 @@
      "frame": false
     },
     {
-     "id": "vpt_ed3e162f61",
+     "id": "vpt_72cbc0c361",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B09",
@@ -70191,7 +70158,7 @@
      "frame": false
     },
     {
-     "id": "vpt_ed4b4c4262",
+     "id": "vpt_9ffa4c3662",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-B09",
@@ -70225,8 +70192,8 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_f23f75ab64",
-   "number": "E-211",
+   "id": "sht_f336908864",
+   "number": "E-210",
    "name": "Vigas – Pavimento superior",
    "size": "A1",
    "orientation": "landscape",
@@ -70246,7 +70213,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_9b5e3b0e65",
+     "id": "vpt_d4fa57c265",
      "view": {
       "kind": "scheduleTable",
       "table": "resumoAco",
@@ -70291,7 +70258,7 @@
      }
     },
     {
-     "id": "vpt_15b6060466",
+     "id": "vpt_6def274c66",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S01",
@@ -70313,7 +70280,7 @@
      "frame": false
     },
     {
-     "id": "vpt_287c8b8367",
+     "id": "vpt_9959b49967",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S01",
@@ -70335,7 +70302,7 @@
      "frame": false
     },
     {
-     "id": "vpt_d1a2809268",
+     "id": "vpt_9f0333de68",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S01",
@@ -70357,7 +70324,7 @@
      "frame": false
     },
     {
-     "id": "vpt_7d67771769",
+     "id": "vpt_8487999869",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S01",
@@ -70379,7 +70346,7 @@
      "frame": false
     },
     {
-     "id": "vpt_eb9cdffa6a",
+     "id": "vpt_8979b3556a",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S01",
@@ -70401,7 +70368,7 @@
      "frame": false
     },
     {
-     "id": "vpt_ae7ae9fe6b",
+     "id": "vpt_93d46ad26b",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S01",
@@ -70423,7 +70390,7 @@
      "frame": false
     },
     {
-     "id": "vpt_91b320606c",
+     "id": "vpt_17d2002a6c",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S01",
@@ -70445,7 +70412,7 @@
      "frame": false
     },
     {
-     "id": "vpt_5696ad176d",
+     "id": "vpt_8105615f6d",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S01",
@@ -70467,7 +70434,7 @@
      "frame": false
     },
     {
-     "id": "vpt_c35de5ae6e",
+     "id": "vpt_0ac281c26e",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S01",
@@ -70489,7 +70456,7 @@
      "frame": false
     },
     {
-     "id": "vpt_de35d5ff6f",
+     "id": "vpt_74a507876f",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S01",
@@ -70511,7 +70478,7 @@
      "frame": false
     },
     {
-     "id": "vpt_ed5210de6g",
+     "id": "vpt_e1138aba6g",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S02",
@@ -70533,7 +70500,7 @@
      "frame": false
     },
     {
-     "id": "vpt_e872c0d86h",
+     "id": "vpt_18660da66h",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S02",
@@ -70555,7 +70522,7 @@
      "frame": false
     },
     {
-     "id": "vpt_b1d5b99f6i",
+     "id": "vpt_fdf51d596i",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S02",
@@ -70577,7 +70544,7 @@
      "frame": false
     },
     {
-     "id": "vpt_0991efe76j",
+     "id": "vpt_3d5abb276j",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S02",
@@ -70599,7 +70566,7 @@
      "frame": false
     },
     {
-     "id": "vpt_e3e657a36k",
+     "id": "vpt_086eb93c6k",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S02",
@@ -70621,7 +70588,7 @@
      "frame": false
     },
     {
-     "id": "vpt_ca3a98ef6l",
+     "id": "vpt_6cae5bed6l",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S03",
@@ -70643,7 +70610,7 @@
      "frame": false
     },
     {
-     "id": "vpt_d2bbc4b66m",
+     "id": "vpt_4f8adc956m",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S03",
@@ -70665,7 +70632,7 @@
      "frame": false
     },
     {
-     "id": "vpt_09a683286n",
+     "id": "vpt_0859adbe6n",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S03",
@@ -70687,7 +70654,7 @@
      "frame": false
     },
     {
-     "id": "vpt_994874336o",
+     "id": "vpt_82d9c2906o",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S03",
@@ -70709,7 +70676,7 @@
      "frame": false
     },
     {
-     "id": "vpt_4dfc07446p",
+     "id": "vpt_9294164b6p",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S03",
@@ -70731,7 +70698,7 @@
      "frame": false
     },
     {
-     "id": "vpt_d7514ed86q",
+     "id": "vpt_73c88b4e6q",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S04",
@@ -70753,7 +70720,7 @@
      "frame": false
     },
     {
-     "id": "vpt_bb6f3eb06r",
+     "id": "vpt_5171d9026r",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S04",
@@ -70775,7 +70742,7 @@
      "frame": false
     },
     {
-     "id": "vpt_c1596fe56s",
+     "id": "vpt_188eb67f6s",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S04",
@@ -70797,7 +70764,7 @@
      "frame": false
     },
     {
-     "id": "vpt_a62aa52c6t",
+     "id": "vpt_a7ee7c366t",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S04",
@@ -70819,7 +70786,7 @@
      "frame": false
     },
     {
-     "id": "vpt_8b026ac06u",
+     "id": "vpt_63c18e946u",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S04",
@@ -70841,7 +70808,7 @@
      "frame": false
     },
     {
-     "id": "vpt_d82235446v",
+     "id": "vpt_ea8c7a5e6v",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S05",
@@ -70863,7 +70830,7 @@
      "frame": false
     },
     {
-     "id": "vpt_8684aba76w",
+     "id": "vpt_2fbdca786w",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S05",
@@ -70885,7 +70852,7 @@
      "frame": false
     },
     {
-     "id": "vpt_98505bce6x",
+     "id": "vpt_48c1c7d86x",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S05",
@@ -70907,7 +70874,7 @@
      "frame": false
     },
     {
-     "id": "vpt_7cedbafc6y",
+     "id": "vpt_b053cb106y",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S05",
@@ -70929,7 +70896,7 @@
      "frame": false
     },
     {
-     "id": "vpt_9654925f6z",
+     "id": "vpt_e0a796d86z",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S05",
@@ -70963,8 +70930,8 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_2f512862dx",
-   "number": "E-212",
+   "id": "sht_e9680cc9dw",
+   "number": "E-211",
    "name": "Vigas – Pavimento superior",
    "size": "A1",
    "orientation": "landscape",
@@ -70984,7 +70951,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_85084da970",
+     "id": "vpt_30d41d4f70",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S06",
@@ -71006,7 +70973,7 @@
      "frame": false
     },
     {
-     "id": "vpt_586696c671",
+     "id": "vpt_58de101771",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S06",
@@ -71028,7 +70995,7 @@
      "frame": false
     },
     {
-     "id": "vpt_c90c750772",
+     "id": "vpt_50aa150b72",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S06",
@@ -71050,7 +71017,7 @@
      "frame": false
     },
     {
-     "id": "vpt_043ab7d173",
+     "id": "vpt_fc625e8673",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S06",
@@ -71072,7 +71039,7 @@
      "frame": false
     },
     {
-     "id": "vpt_4adf03d274",
+     "id": "vpt_97b9e83a74",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S06",
@@ -71094,7 +71061,7 @@
      "frame": false
     },
     {
-     "id": "vpt_b6b65d1375",
+     "id": "vpt_607acfdb75",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S07",
@@ -71116,7 +71083,7 @@
      "frame": false
     },
     {
-     "id": "vpt_a96bd31776",
+     "id": "vpt_f602a1aa76",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S07",
@@ -71138,7 +71105,7 @@
      "frame": false
     },
     {
-     "id": "vpt_e971f74377",
+     "id": "vpt_48b9550977",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S07",
@@ -71160,7 +71127,7 @@
      "frame": false
     },
     {
-     "id": "vpt_711ba59a78",
+     "id": "vpt_913d96be78",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S07",
@@ -71182,7 +71149,7 @@
      "frame": false
     },
     {
-     "id": "vpt_c07e96f679",
+     "id": "vpt_b395efe379",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S07",
@@ -71204,7 +71171,7 @@
      "frame": false
     },
     {
-     "id": "vpt_369c78777a",
+     "id": "vpt_5c0163a77a",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S08",
@@ -71226,7 +71193,7 @@
      "frame": false
     },
     {
-     "id": "vpt_9697e9fc7b",
+     "id": "vpt_ac23272d7b",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S08",
@@ -71248,7 +71215,7 @@
      "frame": false
     },
     {
-     "id": "vpt_49927b987c",
+     "id": "vpt_c616c6ed7c",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S08",
@@ -71270,7 +71237,7 @@
      "frame": false
     },
     {
-     "id": "vpt_2bdec5737d",
+     "id": "vpt_124d99207d",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S08",
@@ -71292,7 +71259,7 @@
      "frame": false
     },
     {
-     "id": "vpt_f91069b77e",
+     "id": "vpt_947476b87e",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S08",
@@ -71314,7 +71281,7 @@
      "frame": false
     },
     {
-     "id": "vpt_1eb0b33e7f",
+     "id": "vpt_1d2f4b037f",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S08",
@@ -71336,7 +71303,7 @@
      "frame": false
     },
     {
-     "id": "vpt_03ea78997g",
+     "id": "vpt_18b7ce487g",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S08",
@@ -71358,7 +71325,7 @@
      "frame": false
     },
     {
-     "id": "vpt_c50c25997h",
+     "id": "vpt_660a41877h",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S08",
@@ -71380,7 +71347,7 @@
      "frame": false
     },
     {
-     "id": "vpt_1aab1bed7i",
+     "id": "vpt_469fcbfb7i",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S08",
@@ -71402,7 +71369,7 @@
      "frame": false
     },
     {
-     "id": "vpt_90f617cb7j",
+     "id": "vpt_0472cbb97j",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S08",
@@ -71424,7 +71391,7 @@
      "frame": false
     },
     {
-     "id": "vpt_2c6c1b9c7k",
+     "id": "vpt_eea91f0f7k",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S09",
@@ -71446,7 +71413,7 @@
      "frame": false
     },
     {
-     "id": "vpt_d5bb90437l",
+     "id": "vpt_64c89ed07l",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S09",
@@ -71468,7 +71435,7 @@
      "frame": false
     },
     {
-     "id": "vpt_1774fb167m",
+     "id": "vpt_445801b97m",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S09",
@@ -71490,7 +71457,7 @@
      "frame": false
     },
     {
-     "id": "vpt_4bd34c057n",
+     "id": "vpt_51b4036f7n",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S09",
@@ -71512,7 +71479,7 @@
      "frame": false
     },
     {
-     "id": "vpt_c6247e9f7o",
+     "id": "vpt_db2138c67o",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S09",
@@ -71534,7 +71501,7 @@
      "frame": false
     },
     {
-     "id": "vpt_2ef2864a7p",
+     "id": "vpt_0a6605467p",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S10",
@@ -71556,7 +71523,7 @@
      "frame": false
     },
     {
-     "id": "vpt_866e69ae7q",
+     "id": "vpt_e800715f7q",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S10",
@@ -71578,7 +71545,7 @@
      "frame": false
     },
     {
-     "id": "vpt_635e39857r",
+     "id": "vpt_cd1693427r",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S10",
@@ -71600,7 +71567,7 @@
      "frame": false
     },
     {
-     "id": "vpt_e159cc977s",
+     "id": "vpt_5ca3eab77s",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S10",
@@ -71622,7 +71589,7 @@
      "frame": false
     },
     {
-     "id": "vpt_53480bf77t",
+     "id": "vpt_a501a59c7t",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S10",
@@ -71656,8 +71623,8 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_52aec657dy",
-   "number": "E-213",
+   "id": "sht_2baabaa1dx",
+   "number": "E-212",
    "name": "Vigas – Pavimento superior",
    "size": "A1",
    "orientation": "landscape",
@@ -71677,7 +71644,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_6a1baa937u",
+     "id": "vpt_805f52667u",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S11",
@@ -71699,7 +71666,7 @@
      "frame": false
     },
     {
-     "id": "vpt_090c91ca7v",
+     "id": "vpt_270293657v",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S11",
@@ -71721,7 +71688,7 @@
      "frame": false
     },
     {
-     "id": "vpt_a628d3a47w",
+     "id": "vpt_86f740507w",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S11",
@@ -71743,7 +71710,7 @@
      "frame": false
     },
     {
-     "id": "vpt_cee0137f7x",
+     "id": "vpt_07f33f807x",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S11",
@@ -71765,7 +71732,7 @@
      "frame": false
     },
     {
-     "id": "vpt_d7b070d67y",
+     "id": "vpt_f81a0fff7y",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S11",
@@ -71787,7 +71754,7 @@
      "frame": false
     },
     {
-     "id": "vpt_525cb7f37z",
+     "id": "vpt_73c5deb27z",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S12",
@@ -71809,7 +71776,7 @@
      "frame": false
     },
     {
-     "id": "vpt_3ef5ebc680",
+     "id": "vpt_1db816fd80",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S12",
@@ -71831,7 +71798,7 @@
      "frame": false
     },
     {
-     "id": "vpt_8ee8a8bd81",
+     "id": "vpt_f30ad2b481",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S12",
@@ -71853,7 +71820,7 @@
      "frame": false
     },
     {
-     "id": "vpt_d1dcac5c82",
+     "id": "vpt_0a9d964182",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S12",
@@ -71875,7 +71842,7 @@
      "frame": false
     },
     {
-     "id": "vpt_f0ef8a3c83",
+     "id": "vpt_842ff7ce83",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S12",
@@ -71897,7 +71864,7 @@
      "frame": false
     },
     {
-     "id": "vpt_64961c1984",
+     "id": "vpt_ca20515384",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S12",
@@ -71919,7 +71886,7 @@
      "frame": false
     },
     {
-     "id": "vpt_572afabd85",
+     "id": "vpt_df997dfd85",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S13",
@@ -71941,7 +71908,7 @@
      "frame": false
     },
     {
-     "id": "vpt_d0a28aaa86",
+     "id": "vpt_9b4f80b186",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S13",
@@ -71963,7 +71930,7 @@
      "frame": false
     },
     {
-     "id": "vpt_b3aea7c987",
+     "id": "vpt_654004d087",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S13",
@@ -71985,7 +71952,7 @@
      "frame": false
     },
     {
-     "id": "vpt_5adc84d788",
+     "id": "vpt_055f844a88",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S13",
@@ -72007,7 +71974,7 @@
      "frame": false
     },
     {
-     "id": "vpt_a51ce7cc89",
+     "id": "vpt_673825ea89",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S13",
@@ -72029,7 +71996,7 @@
      "frame": false
     },
     {
-     "id": "vpt_5b6167598a",
+     "id": "vpt_6f4a4b878a",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S14",
@@ -72051,7 +72018,7 @@
      "frame": false
     },
     {
-     "id": "vpt_f19337eb8b",
+     "id": "vpt_cfa26eb58b",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S14",
@@ -72073,7 +72040,7 @@
      "frame": false
     },
     {
-     "id": "vpt_5e9394938c",
+     "id": "vpt_fc1b7f1c8c",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S14",
@@ -72095,7 +72062,7 @@
      "frame": false
     },
     {
-     "id": "vpt_916816388d",
+     "id": "vpt_34d8302f8d",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S14",
@@ -72117,7 +72084,7 @@
      "frame": false
     },
     {
-     "id": "vpt_63ea735c8e",
+     "id": "vpt_f1a12f338e",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S14",
@@ -72139,7 +72106,7 @@
      "frame": false
     },
     {
-     "id": "vpt_8723d3028f",
+     "id": "vpt_a2c6f6168f",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S14",
@@ -72161,7 +72128,7 @@
      "frame": false
     },
     {
-     "id": "vpt_b0c088f98g",
+     "id": "vpt_f02fec178g",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S14",
@@ -72183,7 +72150,7 @@
      "frame": false
     },
     {
-     "id": "vpt_2182586a8h",
+     "id": "vpt_02d179068h",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S15",
@@ -72205,7 +72172,7 @@
      "frame": false
     },
     {
-     "id": "vpt_7e01634a8i",
+     "id": "vpt_d53aa40e8i",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S15",
@@ -72227,7 +72194,7 @@
      "frame": false
     },
     {
-     "id": "vpt_c3e204fe8j",
+     "id": "vpt_93ab64b18j",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S15",
@@ -72249,7 +72216,7 @@
      "frame": false
     },
     {
-     "id": "vpt_2944d4d58k",
+     "id": "vpt_649879828k",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S15",
@@ -72271,7 +72238,7 @@
      "frame": false
     },
     {
-     "id": "vpt_96bde20d8l",
+     "id": "vpt_2adfb9528l",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S15",
@@ -72293,7 +72260,7 @@
      "frame": false
     },
     {
-     "id": "vpt_2566797d8m",
+     "id": "vpt_a9ea40128m",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S15",
@@ -72315,7 +72282,7 @@
      "frame": false
     },
     {
-     "id": "vpt_c59ceeca8n",
+     "id": "vpt_2c97d2d08n",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S15",
@@ -72337,7 +72304,7 @@
      "frame": false
     },
     {
-     "id": "vpt_9e9048ab8o",
+     "id": "vpt_3e380f888o",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S17",
@@ -72359,7 +72326,7 @@
      "frame": false
     },
     {
-     "id": "vpt_85dfab138p",
+     "id": "vpt_bfd4ea6b8p",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S17",
@@ -72381,7 +72348,7 @@
      "frame": false
     },
     {
-     "id": "vpt_fab2cf688q",
+     "id": "vpt_b43553e28q",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S17",
@@ -72403,7 +72370,7 @@
      "frame": false
     },
     {
-     "id": "vpt_9274a5388r",
+     "id": "vpt_5df18f198r",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S17",
@@ -72425,7 +72392,7 @@
      "frame": false
     },
     {
-     "id": "vpt_01c655e78s",
+     "id": "vpt_6091fedb8s",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S17",
@@ -72459,8 +72426,8 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_a0408858dz",
-   "number": "E-214",
+   "id": "sht_ca627ca6dy",
+   "number": "E-213",
    "name": "Vigas – Pavimento superior",
    "size": "A2",
    "orientation": "landscape",
@@ -72480,7 +72447,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_0b1f85838t",
+     "id": "vpt_178355f58t",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S18",
@@ -72502,7 +72469,7 @@
      "frame": false
     },
     {
-     "id": "vpt_a991f8c38u",
+     "id": "vpt_1cd4d4758u",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S18",
@@ -72524,7 +72491,7 @@
      "frame": false
     },
     {
-     "id": "vpt_0b8914ca8v",
+     "id": "vpt_ebdd57ad8v",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S18",
@@ -72546,7 +72513,7 @@
      "frame": false
     },
     {
-     "id": "vpt_436ad2228w",
+     "id": "vpt_b3bf85c48w",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S18",
@@ -72568,7 +72535,7 @@
      "frame": false
     },
     {
-     "id": "vpt_be84bf0d8x",
+     "id": "vpt_8670e4b68x",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S18",
@@ -72590,7 +72557,7 @@
      "frame": false
     },
     {
-     "id": "vpt_d4c39b408y",
+     "id": "vpt_453578938y",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S18",
@@ -72612,7 +72579,7 @@
      "frame": false
     },
     {
-     "id": "vpt_dc570c8e8z",
+     "id": "vpt_a10e60e58z",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S18",
@@ -72634,7 +72601,7 @@
      "frame": false
     },
     {
-     "id": "vpt_f9820df190",
+     "id": "vpt_86ff61be90",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S18",
@@ -72656,7 +72623,7 @@
      "frame": false
     },
     {
-     "id": "vpt_2d36891c91",
+     "id": "vpt_7360344591",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S19",
@@ -72678,7 +72645,7 @@
      "frame": false
     },
     {
-     "id": "vpt_70ebe48692",
+     "id": "vpt_b1658b1092",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S19",
@@ -72700,7 +72667,7 @@
      "frame": false
     },
     {
-     "id": "vpt_3e59004d93",
+     "id": "vpt_8b98fa5a93",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S19",
@@ -72722,7 +72689,7 @@
      "frame": false
     },
     {
-     "id": "vpt_e6aba6c094",
+     "id": "vpt_2c702a7c94",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S19",
@@ -72744,7 +72711,7 @@
      "frame": false
     },
     {
-     "id": "vpt_407c88f195",
+     "id": "vpt_21126cc595",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S19",
@@ -72766,7 +72733,7 @@
      "frame": false
     },
     {
-     "id": "vpt_1d2d13c796",
+     "id": "vpt_a681ac5996",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-S19",
@@ -72800,8 +72767,8 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_c979953a98",
-   "number": "E-215",
+   "id": "sht_65df01fb98",
+   "number": "E-214",
    "name": "Vigas – Cobertura",
    "size": "A1",
    "orientation": "landscape",
@@ -72821,7 +72788,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_f9453fea99",
+     "id": "vpt_5cabb04299",
      "view": {
       "kind": "scheduleTable",
       "table": "resumoAco",
@@ -72862,7 +72829,7 @@
      }
     },
     {
-     "id": "vpt_97a941609a",
+     "id": "vpt_ade2fd589a",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R01",
@@ -72884,7 +72851,7 @@
      "frame": false
     },
     {
-     "id": "vpt_7a0080f69b",
+     "id": "vpt_7b8efeb49b",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R01",
@@ -72906,7 +72873,7 @@
      "frame": false
     },
     {
-     "id": "vpt_7c0e3f409c",
+     "id": "vpt_efecb0719c",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R01",
@@ -72928,7 +72895,7 @@
      "frame": false
     },
     {
-     "id": "vpt_4e96370f9d",
+     "id": "vpt_1df0fb849d",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R01",
@@ -72950,7 +72917,7 @@
      "frame": false
     },
     {
-     "id": "vpt_eb28c0919e",
+     "id": "vpt_cad329199e",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R01",
@@ -72972,7 +72939,7 @@
      "frame": false
     },
     {
-     "id": "vpt_b2015e7f9f",
+     "id": "vpt_5effab609f",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R01",
@@ -72994,7 +72961,7 @@
      "frame": false
     },
     {
-     "id": "vpt_407801339g",
+     "id": "vpt_eb2c6a749g",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R01",
@@ -73016,7 +72983,7 @@
      "frame": false
     },
     {
-     "id": "vpt_89c80c009h",
+     "id": "vpt_e3d1015c9h",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R02",
@@ -73038,7 +73005,7 @@
      "frame": false
     },
     {
-     "id": "vpt_1b15ac849i",
+     "id": "vpt_46dd135d9i",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R02",
@@ -73060,7 +73027,7 @@
      "frame": false
     },
     {
-     "id": "vpt_87c24ae59j",
+     "id": "vpt_2fe775429j",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R02",
@@ -73082,7 +73049,7 @@
      "frame": false
     },
     {
-     "id": "vpt_94dd01979k",
+     "id": "vpt_456b49d19k",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R02",
@@ -73104,7 +73071,7 @@
      "frame": false
     },
     {
-     "id": "vpt_98ba8eaa9l",
+     "id": "vpt_2370741f9l",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R02",
@@ -73126,7 +73093,7 @@
      "frame": false
     },
     {
-     "id": "vpt_fcddb0869m",
+     "id": "vpt_f992f7e19m",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R03",
@@ -73148,7 +73115,7 @@
      "frame": false
     },
     {
-     "id": "vpt_284b553b9n",
+     "id": "vpt_c45fa5c79n",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R03",
@@ -73170,7 +73137,7 @@
      "frame": false
     },
     {
-     "id": "vpt_5592ff2e9o",
+     "id": "vpt_37ab68c49o",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R03",
@@ -73192,7 +73159,7 @@
      "frame": false
     },
     {
-     "id": "vpt_843b42cf9p",
+     "id": "vpt_c98733039p",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R03",
@@ -73214,7 +73181,7 @@
      "frame": false
     },
     {
-     "id": "vpt_496b5a779q",
+     "id": "vpt_8fc3f5439q",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R03",
@@ -73236,7 +73203,7 @@
      "frame": false
     },
     {
-     "id": "vpt_473d97e39r",
+     "id": "vpt_6ebd58d09r",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R03",
@@ -73258,7 +73225,7 @@
      "frame": false
     },
     {
-     "id": "vpt_523109b09s",
+     "id": "vpt_fb1ddc8e9s",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R03",
@@ -73280,7 +73247,7 @@
      "frame": false
     },
     {
-     "id": "vpt_7c391f2c9t",
+     "id": "vpt_f73b3b3d9t",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R03",
@@ -73302,7 +73269,7 @@
      "frame": false
     },
     {
-     "id": "vpt_0f3349749u",
+     "id": "vpt_7f7f7f9c9u",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R03",
@@ -73324,7 +73291,7 @@
      "frame": false
     },
     {
-     "id": "vpt_c522cbbd9v",
+     "id": "vpt_3d604a619v",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R03",
@@ -73346,7 +73313,7 @@
      "frame": false
     },
     {
-     "id": "vpt_13f339089w",
+     "id": "vpt_67874cad9w",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R06",
@@ -73368,7 +73335,7 @@
      "frame": false
     },
     {
-     "id": "vpt_7d3497109x",
+     "id": "vpt_5f06e4109x",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R06",
@@ -73390,7 +73357,7 @@
      "frame": false
     },
     {
-     "id": "vpt_ff6db3d09y",
+     "id": "vpt_7cf178579y",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R06",
@@ -73412,7 +73379,7 @@
      "frame": false
     },
     {
-     "id": "vpt_32ee149b9z",
+     "id": "vpt_299214c79z",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R06",
@@ -73434,7 +73401,7 @@
      "frame": false
     },
     {
-     "id": "vpt_0de494d0a0",
+     "id": "vpt_7f0c95daa0",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R06",
@@ -73468,8 +73435,8 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_8a2269dde1",
-   "number": "E-216",
+   "id": "sht_7fe19faae0",
+   "number": "E-215",
    "name": "Vigas – Cobertura",
    "size": "A1",
    "orientation": "landscape",
@@ -73489,7 +73456,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_dff58a4aa1",
+     "id": "vpt_c218323aa1",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R04",
@@ -73511,7 +73478,7 @@
      "frame": false
     },
     {
-     "id": "vpt_eb089137a2",
+     "id": "vpt_f8eebf45a2",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R04",
@@ -73533,7 +73500,7 @@
      "frame": false
     },
     {
-     "id": "vpt_0a4bc601a3",
+     "id": "vpt_2735b886a3",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R04",
@@ -73555,7 +73522,7 @@
      "frame": false
     },
     {
-     "id": "vpt_592d97b1a4",
+     "id": "vpt_5863d694a4",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R04",
@@ -73577,7 +73544,7 @@
      "frame": false
     },
     {
-     "id": "vpt_16dcaeada5",
+     "id": "vpt_4f19705ca5",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R04",
@@ -73599,7 +73566,7 @@
      "frame": false
     },
     {
-     "id": "vpt_3807a255a6",
+     "id": "vpt_b24d7615a6",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R04",
@@ -73621,7 +73588,7 @@
      "frame": false
     },
     {
-     "id": "vpt_3db8dd2ea7",
+     "id": "vpt_c2abe665a7",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R04",
@@ -73643,7 +73610,7 @@
      "frame": false
     },
     {
-     "id": "vpt_abe62beaa8",
+     "id": "vpt_6af25b85a8",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R04",
@@ -73665,7 +73632,7 @@
      "frame": false
     },
     {
-     "id": "vpt_5ba6d64ea9",
+     "id": "vpt_108925bea9",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R04",
@@ -73687,7 +73654,7 @@
      "frame": false
     },
     {
-     "id": "vpt_6e3ee52eaa",
+     "id": "vpt_5a875265aa",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R04",
@@ -73709,7 +73676,7 @@
      "frame": false
     },
     {
-     "id": "vpt_d453464eab",
+     "id": "vpt_b02bd709ab",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R05",
@@ -73731,7 +73698,7 @@
      "frame": false
     },
     {
-     "id": "vpt_569187f2ac",
+     "id": "vpt_e739970fac",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R05",
@@ -73753,7 +73720,7 @@
      "frame": false
     },
     {
-     "id": "vpt_2189300dad",
+     "id": "vpt_4e35d251ad",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R05",
@@ -73775,7 +73742,7 @@
      "frame": false
     },
     {
-     "id": "vpt_c8385630ae",
+     "id": "vpt_adc98a50ae",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R05",
@@ -73797,7 +73764,7 @@
      "frame": false
     },
     {
-     "id": "vpt_6a3edf6baf",
+     "id": "vpt_c21601cfaf",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R05",
@@ -73819,7 +73786,7 @@
      "frame": false
     },
     {
-     "id": "vpt_34db3bc9ag",
+     "id": "vpt_171a910fag",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R05",
@@ -73841,7 +73808,7 @@
      "frame": false
     },
     {
-     "id": "vpt_86874906ah",
+     "id": "vpt_9e66245dah",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R05",
@@ -73863,7 +73830,7 @@
      "frame": false
     },
     {
-     "id": "vpt_db303be5ai",
+     "id": "vpt_46ccde18ai",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R05",
@@ -73885,7 +73852,7 @@
      "frame": false
     },
     {
-     "id": "vpt_84c2afb7aj",
+     "id": "vpt_ad7d78cbaj",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R05",
@@ -73907,7 +73874,7 @@
      "frame": false
     },
     {
-     "id": "vpt_f587bc3bak",
+     "id": "vpt_83bf0057ak",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R05",
@@ -73929,7 +73896,7 @@
      "frame": false
     },
     {
-     "id": "vpt_76c837f5al",
+     "id": "vpt_0c841854al",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R07",
@@ -73951,7 +73918,7 @@
      "frame": false
     },
     {
-     "id": "vpt_6c3d94a5am",
+     "id": "vpt_0f2c737eam",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R07",
@@ -73973,7 +73940,7 @@
      "frame": false
     },
     {
-     "id": "vpt_d63b863fan",
+     "id": "vpt_66081ffcan",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R07",
@@ -73995,7 +73962,7 @@
      "frame": false
     },
     {
-     "id": "vpt_2e8f35dfao",
+     "id": "vpt_4d3d370bao",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R07",
@@ -74017,7 +73984,7 @@
      "frame": false
     },
     {
-     "id": "vpt_ec5a607eap",
+     "id": "vpt_78c5b39eap",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R07",
@@ -74039,7 +74006,7 @@
      "frame": false
     },
     {
-     "id": "vpt_ae948e26aq",
+     "id": "vpt_8bbe1c27aq",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R08",
@@ -74061,7 +74028,7 @@
      "frame": false
     },
     {
-     "id": "vpt_1e93b6dfar",
+     "id": "vpt_b66e6328ar",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R08",
@@ -74083,7 +74050,7 @@
      "frame": false
     },
     {
-     "id": "vpt_1a221122as",
+     "id": "vpt_ec04dcb8as",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R08",
@@ -74105,7 +74072,7 @@
      "frame": false
     },
     {
-     "id": "vpt_4f976ab9at",
+     "id": "vpt_dd841c9fat",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R08",
@@ -74127,7 +74094,7 @@
      "frame": false
     },
     {
-     "id": "vpt_e32f07ebau",
+     "id": "vpt_91011ed6au",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R08",
@@ -74149,7 +74116,7 @@
      "frame": false
     },
     {
-     "id": "vpt_e11a761aav",
+     "id": "vpt_b203611bav",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R08",
@@ -74171,7 +74138,7 @@
      "frame": false
     },
     {
-     "id": "vpt_b7cc30c3aw",
+     "id": "vpt_eb1cbf17aw",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R08",
@@ -74205,8 +74172,8 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_b440db58e2",
-   "number": "E-217",
+   "id": "sht_45442c1ce1",
+   "number": "E-216",
    "name": "Vigas – Cobertura",
    "size": "A1",
    "orientation": "landscape",
@@ -74226,7 +74193,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_955b995cax",
+     "id": "vpt_f9201248ax",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R11",
@@ -74248,7 +74215,7 @@
      "frame": false
     },
     {
-     "id": "vpt_a678365bay",
+     "id": "vpt_f7e45835ay",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R11",
@@ -74270,7 +74237,7 @@
      "frame": false
     },
     {
-     "id": "vpt_049885adaz",
+     "id": "vpt_cb95f155az",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R11",
@@ -74292,7 +74259,7 @@
      "frame": false
     },
     {
-     "id": "vpt_eb530f4bb0",
+     "id": "vpt_5a0075acb0",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R11",
@@ -74314,7 +74281,7 @@
      "frame": false
     },
     {
-     "id": "vpt_ddd2fdeeb1",
+     "id": "vpt_d17c121eb1",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R11",
@@ -74336,7 +74303,7 @@
      "frame": false
     },
     {
-     "id": "vpt_f1e879e6b2",
+     "id": "vpt_4de79b03b2",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R12",
@@ -74358,7 +74325,7 @@
      "frame": false
     },
     {
-     "id": "vpt_afbe94ccb3",
+     "id": "vpt_d572058bb3",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R12",
@@ -74380,7 +74347,7 @@
      "frame": false
     },
     {
-     "id": "vpt_c18ed861b4",
+     "id": "vpt_e4afe6afb4",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R12",
@@ -74402,7 +74369,7 @@
      "frame": false
     },
     {
-     "id": "vpt_c5a0e80cb5",
+     "id": "vpt_2fb16501b5",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R12",
@@ -74424,7 +74391,7 @@
      "frame": false
     },
     {
-     "id": "vpt_14dab692b6",
+     "id": "vpt_72a2bc49b6",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R12",
@@ -74446,7 +74413,7 @@
      "frame": false
     },
     {
-     "id": "vpt_509eff88b7",
+     "id": "vpt_0a66335fb7",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R12",
@@ -74468,7 +74435,7 @@
      "frame": false
     },
     {
-     "id": "vpt_def5fbf8b8",
+     "id": "vpt_933014edb8",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R13",
@@ -74490,7 +74457,7 @@
      "frame": false
     },
     {
-     "id": "vpt_f6ee9b1bb9",
+     "id": "vpt_9e40ff93b9",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R13",
@@ -74512,7 +74479,7 @@
      "frame": false
     },
     {
-     "id": "vpt_fb8a2673ba",
+     "id": "vpt_757d5dfdba",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R13",
@@ -74534,7 +74501,7 @@
      "frame": false
     },
     {
-     "id": "vpt_24acf9e6bb",
+     "id": "vpt_929db247bb",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R13",
@@ -74556,7 +74523,7 @@
      "frame": false
     },
     {
-     "id": "vpt_9e61cd2dbc",
+     "id": "vpt_9cdf969cbc",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R13",
@@ -74578,7 +74545,7 @@
      "frame": false
     },
     {
-     "id": "vpt_c0328a53bd",
+     "id": "vpt_6edee6b0bd",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R13",
@@ -74600,7 +74567,7 @@
      "frame": false
     },
     {
-     "id": "vpt_ac17edc2be",
+     "id": "vpt_729ef4c7be",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R14",
@@ -74622,7 +74589,7 @@
      "frame": false
     },
     {
-     "id": "vpt_eb0f198cbf",
+     "id": "vpt_bdbd22d5bf",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R14",
@@ -74644,7 +74611,7 @@
      "frame": false
     },
     {
-     "id": "vpt_bfe1832bbg",
+     "id": "vpt_0416294ebg",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R14",
@@ -74666,7 +74633,7 @@
      "frame": false
     },
     {
-     "id": "vpt_8ee30c24bh",
+     "id": "vpt_3873a1b2bh",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R14",
@@ -74688,7 +74655,7 @@
      "frame": false
     },
     {
-     "id": "vpt_ce8894ffbi",
+     "id": "vpt_3a7a7bf5bi",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R14",
@@ -74710,7 +74677,7 @@
      "frame": false
     },
     {
-     "id": "vpt_5ab8a74fbj",
+     "id": "vpt_a589b653bj",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R15",
@@ -74732,7 +74699,7 @@
      "frame": false
     },
     {
-     "id": "vpt_7eac2725bk",
+     "id": "vpt_ad10a8e5bk",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R15",
@@ -74754,7 +74721,7 @@
      "frame": false
     },
     {
-     "id": "vpt_b346eb37bl",
+     "id": "vpt_fedf3d80bl",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R15",
@@ -74776,7 +74743,7 @@
      "frame": false
     },
     {
-     "id": "vpt_68ae4946bm",
+     "id": "vpt_3f9ad221bm",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R15",
@@ -74798,7 +74765,7 @@
      "frame": false
     },
     {
-     "id": "vpt_231cb7e1bn",
+     "id": "vpt_7ff78e3cbn",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-R15",
@@ -74832,8 +74799,8 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_19bdb9d6bp",
-   "number": "E-218",
+   "id": "sht_5b7d9548bp",
+   "number": "E-217",
    "name": "Vigas – Cobertura do estar",
    "size": "A1",
    "orientation": "landscape",
@@ -74853,7 +74820,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_c5bd368fbq",
+     "id": "vpt_f1abca10bq",
      "view": {
       "kind": "scheduleTable",
       "table": "resumoAco",
@@ -74883,7 +74850,7 @@
      }
     },
     {
-     "id": "vpt_9f324ad3br",
+     "id": "vpt_77a53f06br",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E01",
@@ -74905,7 +74872,7 @@
      "frame": false
     },
     {
-     "id": "vpt_aeb0b66cbs",
+     "id": "vpt_d03bc477bs",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E01",
@@ -74927,7 +74894,7 @@
      "frame": false
     },
     {
-     "id": "vpt_24292b84bt",
+     "id": "vpt_4f389d5ebt",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E01",
@@ -74949,7 +74916,7 @@
      "frame": false
     },
     {
-     "id": "vpt_22a176f9bu",
+     "id": "vpt_76c15e3bbu",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E01",
@@ -74971,7 +74938,7 @@
      "frame": false
     },
     {
-     "id": "vpt_cedb75ffbv",
+     "id": "vpt_9b4e5f72bv",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E01",
@@ -74993,7 +74960,7 @@
      "frame": false
     },
     {
-     "id": "vpt_3ea5e185bw",
+     "id": "vpt_b7bfd1fabw",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E01",
@@ -75015,7 +74982,7 @@
      "frame": false
     },
     {
-     "id": "vpt_bd0ef0c4bx",
+     "id": "vpt_54545f62bx",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E01",
@@ -75037,7 +75004,7 @@
      "frame": false
     },
     {
-     "id": "vpt_8d9a50a7by",
+     "id": "vpt_1692fb0aby",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E01",
@@ -75059,7 +75026,7 @@
      "frame": false
     },
     {
-     "id": "vpt_85e582dabz",
+     "id": "vpt_b8eaa168bz",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E01",
@@ -75081,7 +75048,7 @@
      "frame": false
     },
     {
-     "id": "vpt_6f7bf728c0",
+     "id": "vpt_383f39f0c0",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E01",
@@ -75103,7 +75070,7 @@
      "frame": false
     },
     {
-     "id": "vpt_f350e4a6c1",
+     "id": "vpt_7776bceac1",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E02",
@@ -75125,7 +75092,7 @@
      "frame": false
     },
     {
-     "id": "vpt_95f30675c2",
+     "id": "vpt_bd5ed451c2",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E02",
@@ -75147,7 +75114,7 @@
      "frame": false
     },
     {
-     "id": "vpt_e9f20f09c3",
+     "id": "vpt_76d37c41c3",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E02",
@@ -75169,7 +75136,7 @@
      "frame": false
     },
     {
-     "id": "vpt_ec0b03fec4",
+     "id": "vpt_bce232c8c4",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E02",
@@ -75191,7 +75158,7 @@
      "frame": false
     },
     {
-     "id": "vpt_35cab8ddc5",
+     "id": "vpt_e02e75ddc5",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E02",
@@ -75213,7 +75180,7 @@
      "frame": false
     },
     {
-     "id": "vpt_ca13b8bcc6",
+     "id": "vpt_2732eaabc6",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E03",
@@ -75235,7 +75202,7 @@
      "frame": false
     },
     {
-     "id": "vpt_ae165919c7",
+     "id": "vpt_b0360404c7",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E03",
@@ -75257,7 +75224,7 @@
      "frame": false
     },
     {
-     "id": "vpt_ea4f2ab2c8",
+     "id": "vpt_7d928aa3c8",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E03",
@@ -75279,7 +75246,7 @@
      "frame": false
     },
     {
-     "id": "vpt_0b1530f6c9",
+     "id": "vpt_5fc1bb0cc9",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E03",
@@ -75301,7 +75268,7 @@
      "frame": false
     },
     {
-     "id": "vpt_7f6f9fbdca",
+     "id": "vpt_22d1e54cca",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "V-E03",
@@ -75335,8 +75302,8 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_92b8c25ecc",
-   "number": "E-219",
+   "id": "sht_855d04f7cc",
+   "number": "E-218",
    "name": "Lajes – Térreo",
    "size": "A1",
    "orientation": "landscape",
@@ -75356,7 +75323,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_e5602782cd",
+     "id": "vpt_4fe8a8c1cd",
      "view": {
       "kind": "scheduleTable",
       "table": "resumoAco",
@@ -75383,7 +75350,7 @@
      }
     },
     {
-     "id": "vpt_293f7e53ce",
+     "id": "vpt_15f6b91fce",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-ACESSO",
@@ -75405,7 +75372,7 @@
      "frame": false
     },
     {
-     "id": "vpt_cf8fb804cf",
+     "id": "vpt_f24ff434cf",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-ACESSO",
@@ -75427,7 +75394,7 @@
      "frame": false
     },
     {
-     "id": "vpt_2a984e49cg",
+     "id": "vpt_f3d38512cg",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-ACESSO",
@@ -75449,7 +75416,7 @@
      "frame": false
     },
     {
-     "id": "vpt_a340b3ecch",
+     "id": "vpt_bc08b536ch",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-ACESSO",
@@ -75471,7 +75438,7 @@
      "frame": false
     },
     {
-     "id": "vpt_770f7c04ci",
+     "id": "vpt_b3d6d965ci",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-ACESSO",
@@ -75493,7 +75460,7 @@
      "frame": false
     },
     {
-     "id": "vpt_19357fe2cj",
+     "id": "vpt_b3c02c1acj",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-ACESSO",
@@ -75527,8 +75494,8 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_e9c0f55acl",
-   "number": "E-220",
+   "id": "sht_f12648a7cl",
+   "number": "E-219",
    "name": "Lajes – Pavimento superior",
    "size": "A1",
    "orientation": "landscape",
@@ -75548,7 +75515,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_79742d80cm",
+     "id": "vpt_3e18c010cm",
      "view": {
       "kind": "scheduleTable",
       "table": "resumoAco",
@@ -75576,7 +75543,7 @@
      }
     },
     {
-     "id": "vpt_2020d0c8cn",
+     "id": "vpt_e81d7dfecn",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-SUP",
@@ -75598,7 +75565,7 @@
      "frame": false
     },
     {
-     "id": "vpt_6ff2bd2eco",
+     "id": "vpt_eeecad1aco",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-SUP",
@@ -75632,8 +75599,8 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_e243899ae6",
-   "number": "E-221",
+   "id": "sht_a3845f50e5",
+   "number": "E-220",
    "name": "Lajes – Pavimento superior",
    "size": "A1",
    "orientation": "landscape",
@@ -75653,7 +75620,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_1de3d461cp",
+     "id": "vpt_ee0e73a8cp",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-SUP",
@@ -75687,8 +75654,8 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_2e819e80e7",
-   "number": "E-222",
+   "id": "sht_1ea195cbe6",
+   "number": "E-221",
    "name": "Lajes – Pavimento superior",
    "size": "A1",
    "orientation": "landscape",
@@ -75708,7 +75675,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_c4a3ed97cq",
+     "id": "vpt_34cd1b02cq",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-SUP",
@@ -75730,7 +75697,7 @@
      "frame": false
     },
     {
-     "id": "vpt_05f77e33cr",
+     "id": "vpt_7e2689c7cr",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-SUP",
@@ -75752,7 +75719,7 @@
      "frame": false
     },
     {
-     "id": "vpt_63cfadb8cs",
+     "id": "vpt_8927e0e9cs",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-SUP",
@@ -75774,7 +75741,7 @@
      "frame": false
     },
     {
-     "id": "vpt_3d4ef4b9ct",
+     "id": "vpt_3e67dd53ct",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-SACADA",
@@ -75796,7 +75763,7 @@
      "frame": false
     },
     {
-     "id": "vpt_967ec43acu",
+     "id": "vpt_a1afa992cu",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-SACADA",
@@ -75818,7 +75785,7 @@
      "frame": false
     },
     {
-     "id": "vpt_c9323101cv",
+     "id": "vpt_b92b6b2fcv",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-SACADA",
@@ -75852,8 +75819,8 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_46174b13cx",
-   "number": "E-223",
+   "id": "sht_6f16f54fcx",
+   "number": "E-222",
    "name": "Lajes – Cobertura",
    "size": "A1",
    "orientation": "landscape",
@@ -75873,7 +75840,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_98daf7f9cy",
+     "id": "vpt_d47c5c82cy",
      "view": {
       "kind": "scheduleTable",
       "table": "resumoAco",
@@ -75902,7 +75869,7 @@
      }
     },
     {
-     "id": "vpt_258b3860cz",
+     "id": "vpt_9a1bf5a6cz",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-CLAR1",
@@ -75924,7 +75891,7 @@
      "frame": false
     },
     {
-     "id": "vpt_fa4e3974d0",
+     "id": "vpt_f3ca04cbd0",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-CLAR1",
@@ -75958,8 +75925,8 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_66cf8212e9",
-   "number": "E-224",
+   "id": "sht_e1111921e8",
+   "number": "E-223",
    "name": "Lajes – Cobertura",
    "size": "A1",
    "orientation": "landscape",
@@ -75979,7 +75946,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_933cae21d1",
+     "id": "vpt_4b97c217d1",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-CLAR1",
@@ -76013,8 +75980,8 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_cffd9777ea",
-   "number": "E-225",
+   "id": "sht_9ae6b446e9",
+   "number": "E-224",
    "name": "Lajes – Cobertura",
    "size": "A1",
    "orientation": "landscape",
@@ -76034,7 +76001,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_4b65ffcbd2",
+     "id": "vpt_f9b282c2d2",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-COB",
@@ -76056,7 +76023,7 @@
      "frame": false
     },
     {
-     "id": "vpt_f236f3ded3",
+     "id": "vpt_87954655d3",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-COB",
@@ -76078,7 +76045,7 @@
      "frame": false
     },
     {
-     "id": "vpt_031ddec8d4",
+     "id": "vpt_e04d829cd4",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-COB",
@@ -76112,8 +76079,8 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_3f54a9b5d6",
-   "number": "E-226",
+   "id": "sht_ddbfe0cad6",
+   "number": "E-225",
    "name": "Lajes – Cobertura do estar",
    "size": "A1",
    "orientation": "landscape",
@@ -76133,7 +76100,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_48aa29f4d7",
+     "id": "vpt_51684082d7",
      "view": {
       "kind": "scheduleTable",
       "table": "resumoAco",
@@ -76160,7 +76127,7 @@
      }
     },
     {
-     "id": "vpt_2777f020d8",
+     "id": "vpt_c336d975d8",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-COB-ESTAR",
@@ -76182,7 +76149,7 @@
      "frame": false
     },
     {
-     "id": "vpt_da83b662d9",
+     "id": "vpt_d59c5d37d9",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-COB-ESTAR",
@@ -76204,7 +76171,7 @@
      "frame": false
     },
     {
-     "id": "vpt_0996172eda",
+     "id": "vpt_7ca9bd72da",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-COB-ESTAR",
@@ -76238,8 +76205,8 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_3a958a7cec",
-   "number": "E-227",
+   "id": "sht_410e62aeeb",
+   "number": "E-226",
    "name": "Lajes – Cobertura do estar",
    "size": "A1",
    "orientation": "landscape",
@@ -76259,7 +76226,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_05af06d5db",
+     "id": "vpt_65311786db",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-COB-ESTAR",
@@ -76281,7 +76248,7 @@
      "frame": false
     },
     {
-     "id": "vpt_553fd3aadc",
+     "id": "vpt_7164f062dc",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-COB-ESTAR",
@@ -76303,7 +76270,7 @@
      "frame": false
     },
     {
-     "id": "vpt_a10f11a8dd",
+     "id": "vpt_a3906624dd",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "L-COB-ESTAR",
@@ -76337,8 +76304,8 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_4314de8ddg",
-   "number": "E-228",
+   "id": "sht_9431a955dg",
+   "number": "E-227",
    "name": "Escadas – Térreo",
    "size": "A0",
    "orientation": "landscape",
@@ -76358,7 +76325,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_38b158f4dh",
+     "id": "vpt_da5cc870dh",
      "view": {
       "kind": "scheduleTable",
       "table": "resumoAco",
@@ -76385,7 +76352,7 @@
      }
     },
     {
-     "id": "vpt_64e4f1f6di",
+     "id": "vpt_2b1033dadi",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "ESC-01",
@@ -76407,7 +76374,7 @@
      "frame": false
     },
     {
-     "id": "vpt_6fc8523cdj",
+     "id": "vpt_3d65f165dj",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "ESC-01",
@@ -76429,7 +76396,7 @@
      "frame": false
     },
     {
-     "id": "vpt_3b010f56dk",
+     "id": "vpt_6a0811d5dk",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "ESC-01",
@@ -76451,7 +76418,7 @@
      "frame": false
     },
     {
-     "id": "vpt_5905f583dl",
+     "id": "vpt_3702dba3dl",
      "view": {
       "kind": "armaduraDetail",
       "elementId": "ESC-01",
@@ -76485,7 +76452,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_c59c71d8ee",
+   "id": "sht_c245dd98ed",
    "number": "E-301",
    "name": "Tabela de ferros do projeto",
    "size": "A1",
@@ -76506,7 +76473,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_41a10aeeef",
+     "id": "vpt_926bff11ee",
      "view": {
       "kind": "scheduleTable",
       "table": "ferros",
@@ -76556,7 +76523,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_9c70a860eg",
+   "id": "sht_ee86f8adef",
    "number": "E-302",
    "name": "Tabela de ferros do projeto",
    "size": "A1",
@@ -76577,7 +76544,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_de3e73b7eh",
+     "id": "vpt_25be41a3eg",
      "view": {
       "kind": "scheduleTable",
       "table": "ferros",
@@ -76623,7 +76590,7 @@
    "discipline": "Estrutura"
   },
   {
-   "id": "sht_be4d5dfcei",
+   "id": "sht_1550ea82eh",
    "number": "E-303",
    "name": "Resumo de aço e tabela de pesos",
    "size": "A3",
@@ -76644,7 +76611,7 @@
    },
    "viewports": [
     {
-     "id": "vpt_5548982cej",
+     "id": "vpt_974e34ceei",
      "view": {
       "kind": "scheduleTable",
       "table": "resumoAco"
@@ -76667,7 +76634,7 @@
      }
     },
     {
-     "id": "vpt_71ca8a82ek",
+     "id": "vpt_a14eee59ej",
      "view": {
       "kind": "scheduleTable",
       "table": "tabelaPesos"
