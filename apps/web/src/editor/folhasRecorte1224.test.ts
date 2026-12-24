@@ -26,7 +26,7 @@ function foraDaJanela(p: Project): string[] {
         else { const ax = t.center ? t.at.x - w / 2 : t.at.x; add(ax, t.at.y); add(ax + w, t.at.y + h); }
       }
       if (x0 < vp.at.x - 0.05 || x1 > vp.at.x + vp.size.w + 0.05 || y0 < vp.at.y - 0.05 || y1 > vp.at.y + vp.size.h + 0.05) {
-        out.push(`${s.number} ${vp.id} ${vp.view.kind === 'armaduraDetail' ? `${vp.view.elementId}:${vp.view.desenho}` : vp.view.kind}`);
+        out.push(`${s.number} ${vp.id} ${vp.view.elementId}:${vp.view.desenho}`);
       }
     }
   }
