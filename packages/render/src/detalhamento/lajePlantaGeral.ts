@@ -2,6 +2,7 @@ import { cosSenDirecao, faixaEstrutural, findBeamType, grausDirecaoLaje, isBeam,
 import { intersection, type Vec2 } from '@hestia/geom';
 import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoCota, textoCotaMm } from './estilo.ts';
 import type { ContextoLaje } from './laje.ts';
+import { centroDaLaje, desenharFurosDaLaje } from './lajePano.ts';
 import { Pincel } from './pincel.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
 import type { DesenhoDetalhe } from './tipos.ts';
@@ -36,17 +37,15 @@ export function desenharPlantaGeralLaje(project: Project, c: ContextoLaje): Dese
   const loc = (q: Vec2): Vec2 => ({ x: q.x - minX, y: q.y - minY });
   p.preencher(slab.boundary.map(loc), p.paleta.concreto);
   p.linha('contorno-concreto', slab.boundary.map(loc), { closed: true });
-  const rotulo = (s: Slab, h: number): void => {
-    const q = centro(s.boundary.map(loc));
-    p.texto({ x: q.x, y: q.y + p.m(1) }, marcaDaPeca(s, project), { center: true });
-    p.texto({ x: q.x, y: q.y - p.m(E.texto.corpoMm * 0.9) }, `${tx(lang, 'espessura')}=${textoCotaMm(h * 1000, lang)}`, { center: true, fontMm: E.texto.notaMm });
-  };
-  rotulo(slab, c.espessura);
+  desenharFurosDaLaje(project, c, p, (q) => loc(c.mundo(q)), { preencher: true });
+  const centroAlvo = loc(c.mundo(centroDaLaje(c)));
+  p.texto({ x: centroAlvo.x, y: centroAlvo.y + p.m(1) }, marcaDaPeca(slab, project), { center: true });
+  p.texto({ x: centroAlvo.x, y: centroAlvo.y - p.m(E.texto.corpoMm * 0.9) }, `${tx(lang, 'espessura')}=${textoCotaMm(c.espessura * 1000, lang)}`, { center: true, fontMm: E.texto.notaMm });
   // Direção principal da armadura, quando a laje tem uma definida: as outras vistas podem estar giradas em relação a esta.
   if (slab.direcaoArmadura) {
     const { cos, sen } = cosSenDirecao(grausDirecaoLaje(project, slab));
     const u = { x: cos, y: sen };
-    const q = centro(slab.boundary.map(loc));
+    const q = centroAlvo;
     const o = { x: q.x, y: q.y - p.m(E.texto.corpoMm * 0.9 + 6) };
     const meia = p.m(9);
     const a = { x: o.x - u.x * meia, y: o.y - u.y * meia };

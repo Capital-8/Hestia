@@ -74,7 +74,7 @@ interface Folha {
   representantes: Id[];
 }
 
-const ORDEM: readonly CategoriaDePrancha[] = ['fundacao', 'pilar', 'viga', 'laje'];
+const ORDEM: readonly CategoriaDePrancha[] = ['fundacao', 'pilar', 'viga', 'laje', 'escada'];
 
 const temFerro = (p: Project, e: ElementoEstrutural | Stair): boolean => isSlab(e) || isStair(e) || temArmaduraDefinida(p, e as ElementoEstrutural);
 

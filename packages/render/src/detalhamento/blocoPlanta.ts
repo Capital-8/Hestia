@@ -1,6 +1,6 @@
 import type { Vec2 } from '@hestia/geom';
 import { chamadaDaPosicao } from './chamadas.ts';
-import { ESTILO_DESENHO_DETALHAMENTO, textoCota } from './estilo.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoCota } from './estilo.ts';
 import { Pincel } from './pincel.ts';
 import { marcaCorteGen } from './simbolos.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
@@ -111,7 +111,14 @@ export function desenharPlantaBloco(c: ContextoSapata, camada: CamadaBloco = 'to
   });
 
   const diam = c.estacas.length > 0 ? Math.round(c.estacas[0]!.raio * 200) : 0;
-  const nome = `${c.base.marca}${c.estacas.length > 0 ? ` ${c.estacas.length}xø${diam}` : ''} ${tx(lang, 'planta')}`;
+  const chaveCamada: Record<CamadaBloco, 'famArranque' | 'famTirante' | 'famEstribo' | null> = {
+    arranque: 'famArranque',
+    tirante: 'famTirante',
+    estribo: 'famEstribo',
+    todas: null,
+  };
+  const nomeCamada = chaveCamada[camada] ? tx(lang, chaveCamada[camada]!) : '';
+  const nome = `${c.base.marca}${c.estacas.length > 0 ? ` ${c.estacas.length}xø${diam}` : ''} ${tx(lang, 'planta')}${nomeCamada ? ` — ${nomeCamada}` : ''}`;
   // Legenda das famílias de armadura que aparecem nesta planta.
   {
     const tem = (f: (g: (typeof grupos)[number]) => boolean): boolean => grupos.some(f);
@@ -127,5 +134,9 @@ export function desenharPlantaBloco(c: ContextoSapata, camada: CamadaBloco = 'to
   p.titulo({ x: minU, y: yVista }, tx(lang, 'planta').toUpperCase(), textoEscalaImpresso(lang, c.escalaPlanta));
   const rotuloEstacas = c.estacas.length > 0 ? ` ${c.estacas.length}xø${diam}` : '';
   p.titulo({ x: minU, y: yVista + p.m(E.texto.subtituloMm + E.texto.corpoMm + 7) }, `${c.base.tituloMarca}${rotuloEstacas}`, '', { elemento: true });
+  if (nomeCamada) {
+    const tituloPlanta = tx(lang, 'planta').toUpperCase();
+    p.texto({ x: minU + p.m(larguraTextoMm(tituloPlanta, E.texto.subtituloMm) + 2), y: yVista }, nomeCamada, { fontMm: E.texto.notaMm });
+  }
   return { id, tipo: 'elevacao', titulo: nome, escala: c.escalaPlanta, textoEscala: textoEscalaImpresso(lang, c.escalaPlanta), lista: p.lista(), caixa: p.caixa() };
 }

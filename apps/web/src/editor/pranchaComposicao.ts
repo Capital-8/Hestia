@@ -45,16 +45,16 @@ import {
   viewportDaVistaDistribuida,
 } from './distribuicaoVistasPrancha.ts';
 
-export type CategoriaDePrancha = 'fundacao' | 'pilar' | 'viga' | 'laje';
+export type CategoriaDePrancha = 'fundacao' | 'pilar' | 'viga' | 'laje' | 'escada';
 
 export const categoriaDePrancha = (e: ElementoEstrutural | Stair): CategoriaDePrancha =>
-  isColumn(e) ? 'pilar' : isBeam(e) ? 'viga' : isSlab(e) ? 'laje' : isStair(e) ? 'laje' : 'fundacao';
+  isColumn(e) ? 'pilar' : isBeam(e) ? 'viga' : isSlab(e) ? 'laje' : isStair(e) ? 'escada' : 'fundacao';
 
 /** Nome da folha da categoria: a fundação é uma só; as demais são uma por pavimento. */
 export function nomeDaPrancha(project: Project, categoria: CategoriaDePrancha, levelId: Id, lang: Lang): string {
   if (categoria === 'fundacao') return t(lang, 'det031_prancha_fundacao');
   const nivel = project.levels.find((n) => n.id === levelId)?.name ?? levelId;
-  const chave = categoria === 'pilar' ? 'det031_prancha_pilares' : categoria === 'viga' ? 'det031_prancha_vigas' : 'det031_prancha_lajes';
+  const chave = categoria === 'pilar' ? 'det031_prancha_pilares' : categoria === 'viga' ? 'det031_prancha_vigas' : categoria === 'escada' ? 'det031_prancha_escadas' : 'det031_prancha_lajes';
   return t(lang, chave, { nivel });
 }
 

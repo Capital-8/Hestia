@@ -155,17 +155,20 @@ export function desenharCorte(c: ContextoViga, corte: CorteViga): DesenhoDetalhe
   };
   for (const q of pts) {
     const c = { x: q.x, y: q.h };
-    let r = Math.max(q.raio, p.m(0.35));
+    const rMin = p.m(E.simbolo.barraSecaoMinMm);
+    let r = Math.max(q.raio, rMin);
     const folga = dentroDe(c, contorno) ? distArestas(c, contorno) : 0;
-    // O círculo pode encolher até caber dentro da envoltória, mas o centro NUNCA sai da posição real da barra.
-    if (folga > 0) r = Math.min(r, Math.max(p.m(0.12), folga * 0.88));
-    else r = Math.max(p.m(0.12), r * 0.5);
+    // O círculo pode encolher para caber na envoltória, mas nunca abaixo do diâmetro mínimo legível;
+    // o centro NUNCA sai da posição real da barra.
+    if (folga > 0) r = Math.max(rMin, Math.min(r, Math.max(p.m(0.12), folga * 0.88)));
+    else r = rMin;
     const circ: Vec2[] = [];
     for (let i = 0; i < 20; i++) {
       const a = (2 * Math.PI * i) / 20;
       circ.push({ x: c.x + r * Math.cos(a), y: c.y + r * Math.sin(a) });
     }
     p.preencher(circ, q.neg ? p.paleta.negativa : p.paleta.barra);
+    p.linha('barra', circ, { closed: true, mm: 0.18, cor: p.paleta.texto });
   }
 
   const xs = anel.map((q) => q.x);

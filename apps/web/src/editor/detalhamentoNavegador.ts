@@ -20,11 +20,11 @@ import {
   type TipoDetalhamento,
 } from './detalhamentoEstrutural.ts';
 
-export type CategoriaDetalhamento = 'fundacao' | 'pilar' | 'viga' | 'laje';
-export const CATEGORIAS_DETALHAMENTO: readonly CategoriaDetalhamento[] = ['fundacao', 'pilar', 'viga', 'laje'];
+export type CategoriaDetalhamento = 'fundacao' | 'pilar' | 'viga' | 'laje' | 'escada';
+export const CATEGORIAS_DETALHAMENTO: readonly CategoriaDetalhamento[] = ['fundacao', 'pilar', 'viga', 'laje', 'escada'];
 
 export const categoriaDoTipo = (tipo: TipoDetalhamento): CategoriaDetalhamento =>
-  tipo === 'pilar' ? 'pilar' : tipo === 'viga' ? 'viga' : tipo === 'laje' ? 'laje' : 'fundacao';
+  tipo === 'pilar' ? 'pilar' : tipo === 'viga' ? 'viga' : tipo === 'laje' ? 'laje' : tipo === 'escada' ? 'escada' : 'fundacao';
 
 export interface LinhaDetalhamento {
   /** Peça que representa o grupo (a primeira na ordem natural das marcas). */
@@ -69,8 +69,9 @@ export interface FiltroDetalhamento {
 const MARCAS_POR_EXTENSO = 3;
 
 export function rotuloDasMarcas(marcas: readonly string[]): string {
-  if (marcas.length <= MARCAS_POR_EXTENSO) return marcas.join('=');
-  return `${marcas[0]}=${marcas[1]}=…=${marcas[marcas.length - 1]}`;
+  const ord = [...new Set(marcas)].sort(compararMarcas);
+  if (ord.length <= MARCAS_POR_EXTENSO) return ord.join('=');
+  return `${ord[0]}=${ord[1]}=…=${ord[ord.length - 1]}`;
 }
 
 /** Elementos que já têm alguma vista de armadura numa prancha (por id ou por marca + tipo). */

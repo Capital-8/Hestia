@@ -283,22 +283,36 @@ function extremidadesDosCortes(c: ContextoLaje, p: Pincel): ExtremidadeCorte[] {
   return out;
 }
 
-export function marcarLinhasDosCortes(c: ContextoLaje, p: Pincel): void {
+export function marcarLinhasDosCortes(c: ContextoLaje, p: Pincel): { a: Vec2; b: Vec2 }[] {
+  const out: { a: Vec2; b: Vec2 }[] = [];
   const cortes = cortesDaLaaje(c);
   for (const plano of [cortes.A, cortes.B]) {
     const { eixo, posicao, min, max } = plano;
-    if (eixo === 'u') p.seg('simbolo-corte', { x: min, y: posicao }, { x: max, y: posicao }, { mm: 0.18 });
-    else p.seg('simbolo-corte', { x: posicao, y: min }, { x: posicao, y: max }, { mm: 0.18 });
+    const a = eixo === 'u' ? { x: min, y: posicao } : { x: posicao, y: min };
+    const b = eixo === 'u' ? { x: max, y: posicao } : { x: posicao, y: max };
+    p.seg('simbolo-corte', a, b, { mm: 0.18 });
+    out.push({ a, b });
   }
   for (const e of extremidadesDosCortes(c, p)) {
     const L = p.m(E.simbolo.marcaCorteMm);
     const topo = { x: e.base.x + e.fora.x * L, y: e.base.y + e.fora.y * L };
     p.seg('simbolo-corte', e.base, topo);
+    out.push({ a: e.base, b: topo });
     const ponta = { x: topo.x + e.seta.x * p.m(3.2), y: topo.y + e.seta.y * p.m(3.2) };
     p.seg('simbolo-corte', topo, ponta);
+    out.push({ a: topo, b: ponta });
     const tip = { x: topo.x + e.seta.x * p.m(4.6), y: topo.y + e.seta.y * p.m(4.6) };
     p.seta(tip, e.seta, 'simbolo-corte');
+    // Contorno da seta também é obstáculo para os textos.
+    const t = p.m(E.simbolo.setaMm);
+    const nx = -e.seta.y;
+    const ny = e.seta.x;
+    const base = { x: tip.x - e.seta.x * t, y: tip.y - e.seta.y * t };
+    const q1 = { x: base.x + nx * t * 0.28, y: base.y + ny * t * 0.28 };
+    const q2 = { x: base.x - nx * t * 0.28, y: base.y - ny * t * 0.28 };
+    out.push({ a: tip, b: q1 }, { a: q1, b: q2 }, { a: q2, b: tip });
   }
+  return out;
 }
 
 export function marcarLetrasDosCortes(c: ContextoLaje, p: Pincel): void {

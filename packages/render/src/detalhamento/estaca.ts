@@ -71,7 +71,9 @@ function desenharSecao(c: ContextoEstaca, escalaCorte?: number): DesenhoDetalhe 
     if (!q) continue;
     // Um símbolo por barra, no diâmetro real (com um mínimo legível).
     const rs = Math.max(raioDe(b), p.m(E.simbolo.barraSecaoMinMm));
-    p.preencher(p.pontosArco(q, rs, 0, 360, 16).slice(0, 16), p.paleta.barra);
+    const anelBarra = p.pontosArco(q, rs, 0, 360, 16).slice(0, 16);
+    p.preencher(anelBarra, p.paleta.barra);
+    p.linha('barra', anelBarra, { closed: true, mm: 0.18, cor: p.paleta.texto });
     const numero = c.base.grupos.find((g) => g.barras.some((o) => o.barra === b.barra))?.posicao.numero;
     pts.push({ x: q.x, y: q.y, bitolaMm: b.barra.bitolaMm, raio: rs, ...(numero !== undefined ? { numero } : {}) });
   }
@@ -158,10 +160,14 @@ function desenharVista(c: ContextoEstaca, escalaElevacao?: number): DesenhoDetal
     yT -= passo;
   }
   if (est) {
+    // No bloco, a posição reúne os estribos de TODAS as estacas do tipo: a vista usa a mesma quantidade total da tabela.
+    const porEstaca = est.barras.length;
+    const fator = porEstaca > 0 && est.posicao.quantidade >= porEstaca ? est.posicao.quantidade / porEstaca : 1;
     for (const z of zonas) {
       const z0 = yDe(z.sIni);
       const z1 = yDe(z.sFim);
-      p.cotaV(Math.min(z0, z1), Math.max(z0, z1, Math.min(z0, z1) + 0.05), xd + p.m(1), `${tx(lang, 'horizontais')}: ${chamadaDaPosicao(est.posicao, lang, z.n, espacamentoNominalCm(z, est.posicao.espacamentoCm))}`);
+      const qtd = Math.max(1, Math.round(z.n * fator));
+      p.cotaV(Math.min(z0, z1), Math.max(z0, z1, Math.min(z0, z1) + 0.05), xd + p.m(1), `${tx(lang, 'horizontais')}: ${chamadaDaPosicao(est.posicao, lang, qtd, espacamentoNominalCm(z, est.posicao.espacamentoCm))}`);
     }
   }
   const nome = `${c.base.tituloMarca} ${tx(lang, 'vista')}`;

@@ -66,6 +66,11 @@ function vazio(): ViewportParts {
   return { fills: [], paths: [], texts: [] };
 }
 
+/** Caixa de foco, com uma pequena margem, para enquadrar um desenho da lista lateral no palco. */
+export function caixaDeFocoDoDesenho(d: Pick<DesenhoNoPapel, 'x' | 'y' | 'w' | 'h'>): { x: number; y: number; w: number; h: number } {
+  return { x: d.x - 3, y: d.y - 3, w: d.w + 6, h: d.h + 6 };
+}
+
 /**
  * Organiza os desenhos do detalhamento em colunas e linhas de uma folha virtual em mm de papel: cada célula leva
  * título, escala e o desenho na escala própria (convertido pelo mesmo `partsOf` que alimenta a prancha). Função pura:

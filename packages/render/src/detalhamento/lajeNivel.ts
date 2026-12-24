@@ -7,6 +7,7 @@ import { blocoDe, comporBlocosEmLinhas } from './compor.ts';
 import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, textoCota, textoCotaMm, textoTrecho } from './estilo.ts';
 import { cotasComPernas, formaDaPosicao } from './formaTrechos.ts';
 import { montarContextoLaje, type ContextoLaje } from './laje.ts';
+import { pontoDentroDaLaje, rotuloDoVao, centroDaLaje } from './lajePano.ts';
 import { Pincel } from './pincel.ts';
 import { direcaoDoGrupo, malhasPorDirecao } from './sapataContexto.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
@@ -104,16 +105,6 @@ function sobreposicao(o: { a0: number; a1: number }, a0: number, a1: number): nu
   return s > 0.05 && s < 1.6 && (a0 > o.a0 + 1) === (a1 > o.a1 + 1) && Math.abs(a0 - o.a0) > 1 ? s : 0;
 }
 
-function pontoNoContorno(q: Vec2, anel: readonly Vec2[]): boolean {
-  let dentro = false;
-  for (let i = 0, j = anel.length - 1; i < anel.length; j = i++) {
-    const a = anel[i]!;
-    const b = anel[j]!;
-    if (a.y > q.y !== b.y > q.y && q.x < ((b.x - a.x) * (q.y - a.y)) / (b.y - a.y) + a.x) dentro = !dentro;
-  }
-  return dentro;
-}
-
 /** Quanto além das lajes uma viga ainda aparece na planta. */
 const FOLGA_VIGAS_M = 0.6;
 
@@ -133,7 +124,16 @@ function desenharFace(project: Project, lajes: readonly LajeDoNivel[], apoios: r
   const cantos = lajes.flatMap((l) => l.c.slab.boundary.map(loc));
   const janela: Caixa = { x0: Math.min(...cantos.map((q) => q.x)) - FOLGA_VIGAS_M, x1: Math.max(...cantos.map((q) => q.x)) + FOLGA_VIGAS_M, y0: Math.min(...cantos.map((q) => q.y)) - FOLGA_VIGAS_M, y1: Math.max(...cantos.map((q) => q.y)) + FOLGA_VIGAS_M };
   const pecasDesenhadas = desenharPecasDeApoio(p, apoios, loc, janela);
-  for (const l of lajes) p.linha('contorno-concreto', l.c.slab.boundary.map(loc), { closed: true });
+  for (const l of lajes) {
+    p.linha('contorno-concreto', l.c.slab.boundary.map(loc), { closed: true });
+    for (const furo of l.c.slab.holes ?? []) {
+      p.linha('contorno-concreto', furo.map(loc), { closed: true });
+      const local = furo.map((q) => l.c.local(q));
+      const texto = rotuloDoVao(project, l.c, local, lang);
+      const q = loc(furo.reduce((a, z) => ({ x: a.x + z.x / furo.length, y: a.y + z.y / furo.length }), { x: 0, y: 0 }));
+      p.texto({ x: q.x, y: q.y - p.m(E.texto.notaMm * 0.3) }, texto, { center: true, fontMm: E.texto.notaMm });
+    }
+  }
 
   const ocupadas: Caixa[] = [];
   const livre = (c: Caixa): boolean => !ocupadas.some((o) => cruza(c, o));
@@ -317,7 +317,7 @@ function desenharFace(project: Project, lajes: readonly LajeDoNivel[], apoios: r
     for (const fy of [0.82, 0.68, 0.3, 0.18, 0.55, 0.9, 0.42]) {
       for (const fx of [0.18, 0.32, 0.68, 0.82, 0.5, 0.08, 0.92]) {
         const q = { x: minX + (maxX - minX) * fx, y: minY + (maxY - minY) * fy };
-        if (!pontoNoContorno(q, l.c.slab.boundary)) continue;
+        if (!pontoDentroDaLaje(l.c, l.c.local(q))) continue;
         const caixa: Caixa = { x0: q.x - meiaL, x1: q.x + meiaL, y0: q.y - abaixo, y1: q.y + acima };
         const cortaBarra = postas.some((o) =>
           o.giro !== 0 ? cruza(caixa, linha(o.giro, o.dir, o.a0, o.a1, o.k)) : o.dir === 'u' ? o.k > caixa.y0 && o.k < caixa.y1 && o.a0 < caixa.x1 && o.a1 > caixa.x0 : o.k > caixa.x0 && o.k < caixa.x1 && o.a0 < caixa.y1 && o.a1 > caixa.y0,
@@ -329,9 +329,9 @@ function desenharFace(project: Project, lajes: readonly LajeDoNivel[], apoios: r
       }
       if (lugar) break;
     }
-    const q = loc(lugar ?? { x: minX + (maxX - minX) * 0.18, y: minY + (maxY - minY) * 0.82 });
-    p.texto(q, marcaDe(project, l.c.slab), { center: true });
-    p.texto({ x: q.x, y: q.y - p.m(E.texto.corpoMm * 1.2) }, `${tx(lang, 'espessura')}=${textoCotaMm(l.c.espessura * 1000, lang)}`, { center: true, fontMm: E.texto.notaMm });
+    const pos = lugar ?? loc(l.c.mundo(centroDaLaje(l.c)));
+    p.texto(pos, marcaDe(project, l.c.slab), { center: true });
+    p.texto({ x: pos.x, y: pos.y - p.m(E.texto.corpoMm * 1.2) }, `${tx(lang, 'espessura')}=${textoCotaMm(l.c.espessura * 1000, lang)}`, { center: true, fontMm: E.texto.notaMm });
   }
   if (pecasDesenhadas.length) rotularApoios(p, pecasDesenhadas, { fontMm: E.texto.notaMm, evitar: caixasDasVigas });
 

@@ -356,6 +356,23 @@ export class Pincel {
     return pts;
   }
 
+  /** Linha de ruptura vertical em zigue-zague entre `y0` e `y1` na posição `x` (mesmo símbolo da horizontal). */
+  rupturaV(x: number, y0: number, y1: number, papel: PapelTraco = 'contorno-concreto'): Vec2[] {
+    const h = this.m(E.simbolo.rupturaMm);
+    const ym = (y0 + y1) / 2;
+    const w = (y1 - y0) / 6;
+    const pts: Vec2[] = [
+      { x, y: y0 },
+      { x, y: ym - w },
+      { x: x + h, y: ym - w * 0.4 },
+      { x: x - h, y: ym + w * 0.4 },
+      { x, y: ym + w },
+      { x, y: y1 },
+    ];
+    this.linha(papel, pts);
+    return pts;
+  }
+
   /**
    * Título `NOME` com a escala logo abaixo, a partir do canto superior esquerdo em `at`. O título do ELEMENTO (`P1`, `V2`)
    * vai grande, em cor de título e sem sublinhado; o das vistas (`VISTA H`, `SEÇÃO A-A`) é menor e sublinhado.
