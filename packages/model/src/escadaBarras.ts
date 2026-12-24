@@ -79,6 +79,20 @@ function comVolta(pts: PontoUZ[], e: Encontro, v: VigaNaLinha | null, d: DadosBa
   return volta > 0.015 ? [...pts, { u: fim.u - volta, z: fim.z }] : pts;
 }
 
+/**
+ * Viga que começa na ponta do lance e passa acima do fundo dele: a barra de baixo sobe ainda no lance, cruza a face já
+ * dentro da viga. Devolve o começo e o fim dessa subida, ou null quando não precisa.
+ */
+export function subidaNaViga(l: LanceEscada, e: Encontro, n: NaLinha, cov: number): [PontoUZ, PontoUZ] | null {
+  const v = n.perto;
+  if (e.tipo !== 'viga' || e.lado !== 'fim' || !v || v.u0 <= -cov) return null;
+  const lin = linhasDaPonta(l, e, { face: 'inferior', cov, ancoragem: 0, gancho: 0 });
+  const z = v.z0 + cov;
+  if (!(lin.propria(0) < z - 1e-6)) return null;
+  const volta = Math.max(0.1, 3 * (z - lin.propria(0)));
+  return [{ u: -cov - volta, z: lin.propria(-cov - volta) }, { u: -cov, z }];
+}
+
 export function pontaDaBarra(l: LanceEscada, e: Encontro, n: NaLinha, d: DadosBarra): Ponta {
   const lin = linhasDaPonta(l, e, d);
   if (e.tipo === 'nada') {
@@ -119,9 +133,14 @@ export function pontaDaBarra(l: LanceEscada, e: Encontro, n: NaLinha, d: DadosBa
   } else {
     // Só a viga além da ponta (sem laje) e acima do fundo do lance: a barra sobe antes de sair do concreto.
     const porBaixo = e.tipo === 'viga' && !!apoioA && lin.dentro > 0 && lin.propria(0) < apoioA.z0 + d.cov - 1e-6;
-    const uA = porBaixo ? -d.cov : limiteA;
-    const pts = [{ u: uA, z: lin.propria(uA) }];
-    cauda = comGancho(pts, lin.dentro, Math.max(d.gancho, d.ancoragem), e, apoioA, d.cov);
+    const subida = subidaNaViga(l, e, n, d.cov);
+    if (subida) {
+      const pts = [...subida, { u: limiteA, z: subida[1]!.z }];
+      cauda = comGancho(pts, lin.dentro, Math.max(d.gancho, d.ancoragem), e, apoioA, d.cov);
+    } else {
+      const uA = porBaixo ? -d.cov : limiteA;
+      cauda = comGancho([{ u: uA, z: lin.propria(uA) }], lin.dentro, Math.max(d.gancho, d.ancoragem), e, apoioA, d.cov);
+    }
   }
   // Escada reta com patamar: a barra da laje do patamar é a própria barra do lance do outro lado.
   // Com viga na ponta o lance morre nela: a armadura da laje de cima é da laje, não sai uma barra dela para o lance.

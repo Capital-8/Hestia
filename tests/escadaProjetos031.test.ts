@@ -18,9 +18,11 @@ import { CASOS_05_A_11, CASOS_12_E_13, CASOS_14_E_15 } from './escada/casos.ts';
 import { apoios, escadaPelaFerramenta, retaComPatamar, salvarEReabrir, type Obra } from './escada/projetos.ts';
 
 const TOL = 0.001;
+/** Viga de 40: rasa para o lance, prova que nenhuma barra sai do concreto. */
+const rasa = { laje: true, viga: true, alturaViga: 0.4 };
 const CASOS_01_A_04: [string, () => Obra][] = [
   ['01-reta-laje', () => apoios(escadaPelaFerramenta('straight', [[0, 0], [6, 0]]), { laje: true }, { laje: true })],
-  ['02-reta-viga', () => apoios(escadaPelaFerramenta('straight', [[0, 0], [6, 0]]), { laje: true, viga: true }, { laje: true, viga: true })],
+  ['02-reta-viga', () => apoios(escadaPelaFerramenta('straight', [[0, 0], [6, 0]]), rasa, rasa)],
   ['03-reta-patamar-laje', () => apoios(retaComPatamar(), { laje: true }, { laje: true })],
   ['04-reta-patamar-viga', () => apoios(retaComPatamar(), { laje: true, viga: true }, { laje: true, viga: true })],
 ];
@@ -94,6 +96,36 @@ function conferirCobrimento(corte: DesenhoDetalhe, linhas: DesenhoDetalhe['lista
     const c = { x: pts.reduce((t, q) => t + q.x, 0) / pts.length, y: pts.reduce((t, q) => t + q.y, 0) / pts.length };
     expect(folga(c), `${corte.id} ponto sem cobrimento em ${c.x.toFixed(3)},${c.y.toFixed(3)}`).toBeGreaterThan(COBRIMENTO + 0.00315 - TOL);
   }
+}
+
+/**
+ * Com viga alinhada, o primeiro e o último piso têm a largura inteira: no modelo a viga não passa do espelho, e no corte
+ * desenhado a face dela fica em cima do primeiro ou do último espelho (ou além).
+ */
+function conferirPisosInteiros(projeto: Project, stairId: string, cortes: DesenhoDetalhe[]): void {
+  const stair = projeto.elements[stairId] as Stair;
+  const tipo = projeto.stairTypes[stair.typeId]!;
+  const z0 = stairBaseZ(projeto, stair);
+  const z1 = stairTopZ(projeto, stair);
+  const lances = lancesDaEscada(stair, tipo, z0, z1);
+  const viz = vizinhosDaEscada(projeto, stair, z0, z1);
+  lances.forEach((l, i) => {
+    for (const lado of ['ini', 'fim'] as const) {
+      const e = encontroDoLance(stair, tipo, lances, viz, l, lado);
+      for (const f of [0.02, 0.5, 0.98]) {
+        const v = vigaNoCanto(e.naLinha(f));
+        if (v) expect(v.u0, `viga sobre o piso, lance ${i + 1} ${lado}`).toBeGreaterThan(-0.001);
+      }
+    }
+    // Vigas em seção no corte: retângulos de concreto da largura da viga nas pontas do lance.
+    for (const s of cortes[i]!.lista.strokes.filter((x) => x.role === 'contorno-concreto' && x.closed && x.pts.length === 4)) {
+      const xs = s.pts.map((q) => q.x);
+      const [a, b] = [Math.min(...xs), Math.max(...xs)];
+      if (b - a > 0.21) continue;
+      if (Math.abs((a + b) / 2 - l.L) < 0.3) expect(a, `corte ${i + 1}: último piso cortado pela viga`).toBeGreaterThan(l.L - 0.001);
+      if (Math.abs((a + b) / 2) < 0.3) expect(b, `corte ${i + 1}: primeiro piso cortado pela viga`).toBeLessThan(0.001);
+    }
+  });
 }
 
 /** Confere cada corte do projeto contra o modelo; devolve os desenhos para comparações entre versões. */
@@ -203,6 +235,8 @@ describe('corte da escada igual ao modelo, em projetos criados pelas ferramentas
     const { texto, projeto } = salvarEReabrir(o.store.project);
     if (process.env.ESCADA_SAIDA) writeFileSync(`${process.env.ESCADA_SAIDA}/${nome}.hestia.json`, texto);
     const antes = conferir(projeto, o.stairId);
+    // A casa de exemplo tem a viga centrada no fim da escada: fica como foi modelada.
+    if (nome !== '15-casa-vitrine') conferirPisosInteiros(projeto, o.stairId, antes);
     // Só marcas de peça nos textos: nenhum id interno, na planta, nos cortes, nas formas ou nas tabelas.
     const textos = detalharEscada(projeto, o.stairId, { lang: 'pt' }).desenhos.flatMap((d) => [d.titulo, ...d.lista.labels.map((t) => t.text)]);
     expect(textos.filter((t) => /(st|bm|sl|fl|wl)_[0-9a-z]{4,}/i.test(t))).toEqual([]);
@@ -212,7 +246,7 @@ describe('corte da escada igual ao modelo, em projetos criados pelas ferramentas
     expect(no3d.map((b) => b.pontos)).toEqual(barrasDoElemento(projeto, o.stairId).map((b) => b.pontos));
 
     // Mudança por comando: outra altura do pavimento de cima. O corte acompanha e continua igual ao modelo.
-    o.store.exec({ type: 'updateElements', ids: [o.stairId], patch: { topOffset: -0.2 } });
+    o.store.exec({ type: 'updateElements', ids: [o.stairId], patch: { topOffset: nome === '02-reta-viga' ? -0.1 : -0.2 } });
     const depois = conferir(salvarEReabrir(o.store.project).projeto, o.stairId);
     expect(depois.map((d) => d.lista.fills)).not.toEqual(antes.map((d) => d.lista.fills));
 
@@ -258,7 +292,7 @@ describe('planta de armação da escada, projetos criados pelas ferramentas', ()
     expect(rotulos).toContain('Armação positiva da escada E1');
     expect(rotulos).toContain('LE1 h=20');
     expect(rotulos).toContain('SOBE');
-    for (const v of ['V1 15x40', 'V2 15x40']) expect(rotulos.includes(v)).toBe(nome.endsWith('viga'));
+    for (const v of ['V1', 'V2']) expect(rotulos.includes(`${v} 15x${nome === '02-reta-viga' ? 40 : 50}`)).toBe(nome.endsWith('viga'));
     if (nome.includes('patamar')) {
       expect(rotulos).toContain('LE2');
       expect(rotulos).toContain('h=15');

@@ -101,6 +101,28 @@ export function cruzaCaixa([a, b]: Segmento, c: CaixaTextoMm): boolean {
   return t0 < t1;
 }
 
+/** Os pedaços do segmento que ficam fora das caixas. */
+export function foraDasCaixas([a, b]: Segmento, caixas: readonly CaixaTextoMm[]): Segmento[] {
+  const em = (t: number): Vec2 => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+  let trechos: [number, number][] = [[0, 1]];
+  for (const c of caixas) {
+    let t0 = 0;
+    let t1 = 1;
+    for (const [ini, fim, min, max] of [[a.x, b.x, c.x0, c.x1], [a.y, b.y, c.y0, c.y1]] as const) {
+      const d = fim - ini;
+      if (Math.abs(d) < 1e-9) {
+        if (ini < min || ini > max) t1 = -1;
+      } else {
+        t0 = Math.max(t0, Math.min((min - ini) / d, (max - ini) / d));
+        t1 = Math.min(t1, Math.max((min - ini) / d, (max - ini) / d));
+      }
+    }
+    if (t0 >= t1) continue;
+    trechos = trechos.flatMap(([x, y]) => [[x, Math.min(y, t0)], [Math.max(x, t1), y]] as [number, number][]).filter(([x, y]) => y - x > 1e-6);
+  }
+  return trechos.map(([x, y]): Segmento => [em(x), em(y)]);
+}
+
 /** Todos os traços já desenhados, como segmentos. */
 export const tracosDesenhados = (p: Pincel): Segmento[] => p.lista().strokes.flatMap((s) => segmentosDe(s.pts, !!s.closed));
 
@@ -136,8 +158,10 @@ export function textoNoTrecho(p: Pincel, a: Vec2, b: Vec2, texto: string, lado: 
   const dentro = [0, 1.2, 3, 4.5].flatMap((mais) => [lado, -lado].flatMap((s) => fracoes.map((t) => em(t, s, mais))));
   // Sem lugar limpo ao lado do trecho, o texto segue a linha para além de uma das pontas.
   const sobra = (largura / 2 + p.m(1.5)) / (Math.hypot(b.x - a.x, b.y - a.y) || 1);
+  // Na prolongação, o texto fica alinhado com a barra.
+  const alinhados = linhas.length ? [-sobra, 1 + sobra, -sobra * 1.3, 1 + sobra * 1.3].map((t) => em(t, 0, -afastar)) : [];
   const alem = linhas.length ? [0, 1.2, 3].flatMap((mais) => [-sobra, 1 + sobra].flatMap((t) => [lado, -lado].map((s) => em(t, s, mais)))) : [];
-  const candidatos = [...dentro, ...alem];
+  const candidatos = [...dentro, ...alinhados, ...alem];
   const escolhido = candidatos.find((c) => semTexto(c) && semLinha(c)) ?? (fortes.length ? candidatos.find((c) => semTexto(c) && livreDe(fortes)(c)) : undefined) ?? candidatos.find(semTexto) ?? em(0.5, lado, 0);
   p.textoGirado(escolhido, graus, texto, { fontMm });
   const caixas = p.caixasDeTexto();

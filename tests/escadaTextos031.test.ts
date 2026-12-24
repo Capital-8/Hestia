@@ -6,9 +6,10 @@ import { apoios, escadaPelaFerramenta, retaComPatamar, salvarEReabrir, type Obra
 import { problemasDeTexto } from './escada/textos.ts';
 
 const ambas = { laje: true, viga: true };
+const rasa = { ...ambas, alturaViga: 0.4 };
 const CASOS: [string, () => Obra][] = [
   ['01-reta-laje', () => apoios(escadaPelaFerramenta('straight', [[0, 0], [6, 0]]), { laje: true }, { laje: true })],
-  ['02-reta-viga', () => apoios(escadaPelaFerramenta('straight', [[0, 0], [6, 0]]), ambas, ambas)],
+  ['02-reta-viga', () => apoios(escadaPelaFerramenta('straight', [[0, 0], [6, 0]]), rasa, rasa)],
   ['03-reta-patamar-laje', () => apoios(retaComPatamar(), { laje: true }, { laje: true })],
   ['04-reta-patamar-viga', () => apoios(retaComPatamar(), ambas, ambas)],
   ...CASOS_05_A_11,

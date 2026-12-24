@@ -56,7 +56,9 @@ export function concretoDoCorte(l: LanceEscada, ini: EncontroNoCorte, fim: Encon
   const vigaDaSaida = ini.e.tipo === 'laje' ? vigaNoCanto(ini.e.naLinha(0.5)) : null;
   const vigaDaChegada = vigaNoCanto(fim.e.naLinha(0.5));
   const vigaIni = vigaDaSaida ? -vigaDaSaida.u1 : -Infinity;
-  const vigaFim = vigaDaChegada ? l.L + vigaDaChegada.u1 : Infinity;
+  // A laje do outro lado é plana já a partir da face encostada no lance: não há cunha sob a viga.
+  const planaDe = vigaDaChegada ? l.L + Math.max(0, vigaDaChegada.u0) + 1e-6 : Infinity;
+  const planaAte = vigaDaSaida ? -Math.max(0, vigaDaSaida.u0) - 1e-6 : -Infinity;
   pecas.push([...perfilDoFundo(l, 0, l.L, nivelIni, nivelFim, Infinity, vigaIni), ...[...topo].reverse()].map(rel));
   const vigas: ConcretoDoCorte['vigas'] = [];
   const quebras: ConcretoDoCorte['quebras'] = [];
@@ -86,8 +88,8 @@ export function concretoDoCorte(l: LanceEscada, ini: EncontroNoCorte, fim: Encon
       const sFora = ponta + sinal * q.ext;
       const sA = Math.min(ponta, sFora);
       const sB = Math.max(ponta, sFora);
-      pecas.push([...perfilDoFundo(l, sA, sB, nivelIni, nivelFim, vigaFim, vigaIni), { x: sB, y: q.e.zTopo }, { x: sA, y: q.e.zTopo }].map(rel));
-      if (q.segue) quebras.push({ s: sFora, z0: fundoDoLance(l, sFora, nivelIni, nivelFim, vigaFim, vigaIni) - z0, z1: q.e.zTopo - z0 });
+      pecas.push([...perfilDoFundo(l, sA, sB, nivelIni, nivelFim, planaDe, planaAte), { x: sB, y: q.e.zTopo }, { x: sA, y: q.e.zTopo }].map(rel));
+      if (q.segue) quebras.push({ s: sFora, z0: fundoDoLance(l, sFora, nivelIni, nivelFim, planaDe, planaAte) - z0, z1: q.e.zTopo - z0 });
     }
     for (const v of q.vigas) {
       const a = ponta + sinal * v.u0;

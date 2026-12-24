@@ -70,6 +70,12 @@ function recortarNaFaixa(pts: readonly Local[], s0: number, s1: number, n0: numb
 
 const longa = (i: { pts: Local[] }): boolean => Math.max(...i.pts.map((q) => q.s)) - Math.min(...i.pts.map((q) => q.s)) > 0.04;
 
+/** Ponto em cima da perna vertical de um gancho sai para o lado em que está, para aparecer inteiro por dentro dele. */
+function aoLadoDoGancho(q: Vec2, distancia: number, trechos: readonly [Vec2, Vec2][]): Vec2 {
+  const perna = trechos.find(([a, b]) => Math.abs(b.x - a.x) < 1e-6 && Math.abs(q.x - a.x) < distancia && q.y > Math.min(a.y, b.y) - distancia && q.y < Math.max(a.y, b.y) + distancia);
+  return perna ? { x: perna[0].x + (q.x < perna[0].x ? -distancia : distancia), y: q.y } : q;
+}
+
 /** Centro do ponto transversal encostado por dentro na barra mais próxima, inteiro (sem ficar por baixo da linha). */
 function encostar(q: Vec2, distancia: number, trechos: readonly [Vec2, Vec2][]): Vec2 {
   let melhor: { d: number; pe: Vec2; a: Vec2; b: Vec2 } | null = null;
@@ -250,7 +256,7 @@ export function desenharCorteEscada(
     const iguais = juntos.filter((_, k) => transversais[k]!.chave === t.chave && Math.abs(transversais[k]!.q.y - t.q.y) < 0.002);
     const sobe = iguais.length > 1 ? iguais.map((q) => q.y - t.q.y).reduce((a, d) => (Math.abs(d) > Math.abs(a) ? d : a), 0) : 0;
     const junto = iguais.length > 1 ? { x: t.q.x, y: t.q.y + sobe } : juntos[i]!;
-    const c2 = c.aneis.some((anel) => pointInRing(junto, anel)) ? junto : t.q;
+    const c2 = aoLadoDoGancho(c.aneis.some((anel) => pointInRing(junto, anel)) ? junto : t.q, t.raio + p.m(E.linhaMm.barra) / 2, longitudinais);
     p.ponto(c2, t.raio, t.cor);
     t.pontos.push(c2);
   });

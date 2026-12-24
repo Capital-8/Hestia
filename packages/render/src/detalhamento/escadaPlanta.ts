@@ -23,7 +23,7 @@ import {
   type VizinhosEscada,
 } from '@hestia/model';
 import { chamadaDaPosicao } from './chamadas.ts';
-import { cotaDeNivel, cruzaCaixa, segmentosDe, textoCotaDecimal, textoNoTrecho, tracosDesenhados, type Segmento } from './escadaDesdobrada.ts';
+import { caixasOcupadas, cotaDeNivel, cruzaCaixa, foraDasCaixas, segmentosDe, textoCotaDecimal, textoNoTrecho, tracosDesenhados, type Segmento } from './escadaDesdobrada.ts';
 import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm } from './estilo.ts';
 import { marcasDeExibicao } from './marcas.ts';
 import { Pincel } from './pincel.ts';
@@ -59,20 +59,22 @@ export function desenharPlantaEscada(
 
   apoios(p, project, stair, viz, escada, plano);
   for (const poly of escada) p.linha('contorno-concreto', poly.map(plano), { closed: true });
-  for (const l of lances) {
-    for (let k = 0; k < l.n; k++) {
-      const s = l.s0 + k * l.passo;
-      if (s >= -1e-6 && s <= l.L + 1e-6) p.seg('cota', plano(l.ponto(s, 0)), plano(l.ponto(s, 1)));
-    }
-  }
+  // Os degraus entram depois dos textos, interrompidos onde há texto.
+  const degraus = lances.flatMap((l) =>
+    Array.from({ length: l.n }, (_, k) => l.s0 + k * l.passo)
+      .filter((s) => s >= -1e-6 && s <= l.L + 1e-6)
+      .map((s): Segmento => [plano(l.ponto(s, 0)), plano(l.ponto(s, 1))]),
+  );
   // Primeiro todos os traços; os textos ao longo deles entram depois, para não caírem sobre nenhum.
   const distribuicoes: Segmento[] = [];
   const rotulos = [...barras(p, project, stair, lances, plano, lang, distribuicoes), ...setas(p, lances, plano, lang)];
   const nivel = niveis(p, project, stair, lances, patamares, plano, lang);
   marcasDeCorte(p, lances, plano, escada.flat().map(plano), viz.apoios.flatMap((a) => a.poly.map(plano)));
-  const linhas = tracosDesenhados(p);
+  const linhas = [...tracosDesenhados(p), ...degraus];
   const fortes = [...p.lista().strokes.filter((s) => s.role === 'barra' || s.role === 'barra-negativa').flatMap((s) => segmentosDe(s.pts, false)), ...distribuicoes];
   for (const r of rotulos) textoNoTrecho(p, r.a, r.b, r.texto, r.lado, r.fontMm, linhas, fortes);
+  const textos = caixasOcupadas(p).map((c) => ({ x0: c.x0 - p.m(0.4), y0: c.y0 - p.m(0.4), x1: c.x1 + p.m(0.4), y1: c.y1 + p.m(0.4) }));
+  for (const d of degraus) for (const [a, b] of foraDasCaixas(d, textos)) p.seg('cota', a, b);
   // Os níveis por último: sobre nenhum traço, texto, viga ou barra.
   const apoiosNoPlano = viz.apoios.map((a) => a.poly.map(plano));
   for (const n of nivel) nivelEmLugarLivre(p, n.candidatos, n.texto, apoiosNoPlano);

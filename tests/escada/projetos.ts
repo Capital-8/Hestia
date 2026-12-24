@@ -28,21 +28,38 @@ export function escadaPelaFerramenta(forma: 'straight' | 'lshape' | 'ushape' | '
   return { store, stairId: escadaDe(store).id };
 }
 
-/** Ferramenta Viga no nível dado (topo da viga no nível). */
-export function viga(o: Obra, levelId: Id, a: Ponto, b: Ponto): void {
+/** O elemento que os comandos acabaram de criar. */
+const novoDe = (store: ProjectStore, antes: Set<Id>): Id => Object.keys(store.project.elements).find((id) => !antes.has(id))!;
+
+/** Viga de concreto 15x50; a de 15x40 é rasa para o lance de 20 e fica num caso só. */
+export const VIGA = { largura: 0.15, altura: 0.5 };
+
+/**
+ * Ferramenta Viga no nível dado (topo da viga no nível). O eixo é depois acertado por comando: o encaixe do cursor move
+ * o clique alguns centímetros e a face da viga precisa cair exatamente no espelho.
+ */
+export function viga(o: Obra, levelId: Id, a: Ponto, b: Ponto, altura = VIGA.altura): void {
+  const antes = new Set(Object.keys(o.store.project.elements));
   const ctx = makeEnv(o.store, { levelId });
   const t = tool('beam', ctx.env);
   clickAt(t, a[0], a[1]);
   clickAt(t, b[0], b[1]);
   t.cancel();
+  const id = novoDe(o.store, antes);
+  const base = o.store.project.beamTypes!['bt_conc_15x40']!;
+  const typeId = altura === 0.4 ? base.id : `bt_conc_15x${Math.round(altura * 100)}`;
+  if (typeId !== base.id) o.store.exec({ type: 'upsertBeamType', beamType: { ...base, id: typeId, name: `Viga 15x${Math.round(altura * 100)}`, width: VIGA.largura, depth: altura } });
+  o.store.exec({ type: 'updateElements', ids: [id], patch: { typeId, a: { x: a[0], y: a[1] }, b: { x: b[0], y: b[1] } } });
 }
 
 /** Ferramenta Laje: retângulo no nível dado. */
 export function lajePorCantos(o: Obra, levelId: Id, cantos: Ponto[]): void {
+  const antes = new Set(Object.keys(o.store.project.elements));
   const ctx = makeEnv(o.store, { levelId });
   const t = tool('slab', ctx.env);
   for (const [x, y] of [...cantos, cantos[0]!]) clickAt(t, x, y);
   t.confirm();
+  o.store.exec({ type: 'updateElements', ids: [novoDe(o.store, antes)], patch: { boundary: cantos.map(([x, y]) => ({ x, y })) } });
 }
 
 /** Salva como o programa salva e reabre pelo mesmo caminho da abertura de arquivo. */
@@ -86,12 +103,21 @@ export function retaComPatamar(opcoes: { piso?: number; n1?: number; n2?: number
   return { store, stairId: escadaDe(store).id };
 }
 
-/** Lajes e vigas nas duas pontas, pela posição real da escada criada. */
-export function apoios(o: Obra, saida: { laje?: boolean; viga?: boolean }, chegada: { laje?: boolean; viga?: boolean }): Obra {
+export interface Apoios {
+  laje?: boolean;
+  viga?: boolean;
+  alturaViga?: number;
+}
+
+/**
+ * Lajes e vigas nas duas pontas, pela posição real da escada criada: a face da viga coincide com o primeiro ou o último
+ * espelho, a viga fica toda do lado do piso e a laje encosta na outra face.
+ */
+export function apoios(o: Obra, saida: Apoios, chegada: Apoios): Obra {
   const p = o.store.project;
   const s = p.elements[o.stairId] as Stair;
   const lances = lancesDaEscada(s, p.stairTypes[s.typeId]!, stairBaseZ(p, s), stairTopZ(p, s));
-  const pontas: [LanceEscada, number, -1 | 1, Id, { laje?: boolean; viga?: boolean }][] = [
+  const pontas: [LanceEscada, number, -1 | 1, Id, Apoios][] = [
     [lances[0]!, 0, -1, 'lv_0', saida],
     [lances[lances.length - 1]!, lances[lances.length - 1]!.L, 1, 'lv_1', chegada],
   ];
@@ -100,8 +126,9 @@ export function apoios(o: Obra, saida: { laje?: boolean; viga?: boolean }, chega
       const q = l.ponto(s0 + sentido * ds, f);
       return [q.x, q.y];
     };
-    if (tem.viga) viga(o, nivel, em(0, -0.3), em(0, 1.3));
-    if (tem.laje) lajePorCantos(o, nivel, [em(0, -0.3), em(1.5, -0.3), em(1.5, 1.3), em(0, 1.3)]);
+    if (tem.viga) viga(o, nivel, em(VIGA.largura / 2, -0.3), em(VIGA.largura / 2, 1.3), tem.alturaViga);
+    const de = tem.viga ? VIGA.largura : 0;
+    if (tem.laje) lajePorCantos(o, nivel, [em(de, -0.3), em(1.5, -0.3), em(1.5, 1.3), em(de, 1.3)]);
   }
   return o;
 }

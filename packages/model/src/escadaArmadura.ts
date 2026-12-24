@@ -5,7 +5,7 @@
  */
 import type { Vec2 } from '@hestia/geom';
 import { comprimentoRetoGanchoM, type ArmaduraDef } from './armadura.ts';
-import { linhasDaPonta, pontaDaBarra, type DadosBarra, type PontoUZ } from './escadaBarras.ts';
+import { linhasDaPonta, pontaDaBarra, subidaNaViga, type DadosBarra, type PontoUZ } from './escadaBarras.ts';
 import { alcanceComCobrimento, encontroDoLance, intervalosNoAnel, vigaNoCanto, vizinhosDaEscada, type Encontro } from './escadaEncontros.ts';
 import { contornoDoPatamar, espessuraPatamar, lancesDaEscada, linhaDosDegraus, rampaDoFundo, type LanceEscada } from './escadaGeometria.ts';
 import { stairBaseZ, stairTopZ } from './queries.ts';
@@ -160,7 +160,16 @@ function armarLance(
         const off = cov + bitolaLongitudinal(regras, face);
         for (let i = 0; i < n; i++) {
           const s = n === 1 ? l.L / 2 : de + ((ate - de) * i) / (n - 1);
-          if (!atravessada(s, cotaDaTransversal(l, pontas, face, s, off), face, cov, espMin - off - (cov - d / 2))) return false;
+          const covL = cobrimento(regra) + bitolaLongitudinal(regras, face) / 2;
+          const subida = face === 'inferior' ? subidaNaViga(l, pontas.fim, pontas.fim.naLinha(0.5), covL) : null;
+          let z = cotaDaTransversal(l, pontas, face, s, off);
+          // Onde as longitudinais sobem para entrar na viga, a transversal sobe junto, apoiada nelas.
+          if (subida && s - l.L > subida[0].u) {
+            const [a, b] = subida;
+            const t = Math.min(1, (s - l.L - a.u) / (b.u - a.u));
+            z = Math.max(z, a.z + (b.z - a.z) * t + (off - covL) / l.cos);
+          }
+          if (!atravessada(s, z, face, cov, espMin - off - (cov - d / 2))) return false;
         }
       }
     } else if (ehMalha(regra)) {

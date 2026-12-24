@@ -16,7 +16,7 @@ function quad(t: Rotulo): Quad {
   const w = larguraTextoMm(t.text, fontMm) * m * 0.94;
   const h = fontMm * 0.68 * m;
   // Girado, o ponto fica a meio caminho entre o centro e a linha de base; deitado, na linha de base.
-  const sobe = t.rotation ? fontMm * 0.175 * m : fontMm * 0.36 * m;
+  const sobe = t.rotation !== undefined ? fontMm * 0.175 * m : fontMm * 0.36 * m;
   const c = { x: t.at.x + n.x * sobe, y: t.at.y + n.y * sobe };
   if (!t.center) {
     c.x += (u.x * w) / 2;
@@ -54,5 +54,10 @@ export function problemasDeTexto(d: DesenhoDetalhe): string[] {
       for (const o of chamadas.slice(k + 1)) if (o.pts.slice(1).some((q, j) => cruzam(a, b, o.pts[j]!, q))) out.push(`chamada ${k} cruza outra chamada`);
     }
   });
+  if (d.tipo === 'planta') {
+    // Os degraus (linhas de cota que vão de borda a borda do lance) não passam por dentro dos textos.
+    const cotas = segs(['cota']);
+    for (const c of caixas) if (/^(LE\d+ h=|\d+ N\d+ )/.test(c.t.text) && cotas.some(([a, b]) => Math.hypot(b.x - a.x, b.y - a.y) > 0.5 && tocaSegmento(c.q, a, b))) out.push(`linha sobre "${c.t.text}"`);
+  }
   return [...new Set(out)];
 }
