@@ -51,7 +51,7 @@ export function tabelaDimensionamentoHidraulicoPartsOf(p: Project, vp: SheetView
     const mark = isComponent(e) ? e.mark?.trim() : '';
     if (mark) return mark;
     if (/^cm_[a-z0-9]+$/i.test(tuboId)) return t(lang, 'rn_hidro_trecho', { n: indice });
-    return tuboId;
+    return String(indice);
   };
   const dec = unitsOf(p).decimalSymbol;
   const linha = (y: number, color = GREY): void => {
@@ -94,7 +94,7 @@ export function tabelaDimensionamentoHidraulicoPartsOf(p: Project, vp: SheetView
     linhas.slice(ci * porColuna, (ci + 1) * porColuna).forEach((l, i) => {
       const y = topoDasLinhas - rowH * (i + 0.7);
       const valores: Record<string, string> = {
-        trecho: nomeDoTrecho(l.tuboId, l.numero),
+        trecho: nomeDoTrecho(l.tuboId, ci * porColuna + i + 1),
         sistema: nomeDoDominio(l.dominio, lang),
         comp: fmtNum(l.comprimentoM, 2, dec),
         carga: fmtNum(l.acumulado, l.dominio === 'esgoto' ? 0 : 1, dec),

@@ -124,8 +124,9 @@ describe('item 6: vista 3D de tubos e aparelhos na prancha de instalações', ()
       elements: Object.fromEntries(Object.entries(comFolha.elements).filter(([id]) => id !== 'tubo1')),
     };
     const semTuboParts = vista3dParts(semTubo, vp);
-    expect(comTubo.paths.length).toBeGreaterThan(semTuboParts.paths.length);
-    // A parede não cobre a tubulação: o caminho da instalação aparece no desenho.
-    expect(comTubo.paths.some((q) => q.pts.length >= 2)).toBe(true);
+    // A parede não cobre a tubulação: o tubo sai no desenho como eixo colorido (traço grosso), que some junto com ele.
+    const eixos = (q: typeof comTubo): number => q.paths.filter((x) => x.widthMm === 0.5).length;
+    expect(eixos(comTubo)).toBe(1);
+    expect(eixos(semTuboParts)).toBe(0);
   });
 });
