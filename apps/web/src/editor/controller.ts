@@ -96,7 +96,7 @@ import { abrirLocalizacao, abrirLocalizacaoComNorte } from '../ui/dialogs/locali
 import { aceitaCaractereNumerico } from './entradaNumerica.ts';
 import { ligarMassa } from './massaLigacao.ts';
 import { collabManager, useCollab } from '../collab/session.ts';
-import { definirPreviaFerramenta, marcarPonteiro } from './interacaoAtiva.ts';
+import { definirPreviaFerramenta, emMovimento, marcarPonteiro } from './interacaoAtiva.ts';
 import './curtainLineGrip.ts'; // alças da linha de grade da cortina (registra no select)
 import { acharAlvoDirecaoArmadura, direcaoDoAlvoArmadura } from './direcaoArmaduraPick.ts';
 
@@ -263,13 +263,23 @@ export class Editor {
    * D5: depois que o projeto assenta (600 ms sem edição) e o navegador está ocioso, o worker calcula, uma vista por vez, os cortes e elevações que ainda não estão
    * prontos para o projeto atual. Abrir a vista passa a ler o resultado do cache (o cálculo no projeto do dono leva 0,4 a 1,1 s e o pedido na hora de abrir esperava por ele).
    */
-  private agendarPrecalculoDeVistas(): void {
+  private agendarPrecalculoDeVistas(atrasoMs = 1200): void {
     if (typeof Worker === 'undefined') return;
     if (this.precalculoTimer) clearTimeout(this.precalculoTimer);
     this.precalculoTimer = setTimeout(() => {
       this.precalculoTimer = null;
-      emOciosidade(() => this.precalcularProximaVista());
-    }, 600);
+      if (emMovimento()) {
+        this.agendarPrecalculoDeVistas(400);
+        return;
+      }
+      emOciosidade(() => {
+        if (emMovimento()) {
+          this.agendarPrecalculoDeVistas(400);
+          return;
+        }
+        this.precalcularProximaVista();
+      });
+    }, atrasoMs);
   }
 
   private pedidoEmAndamento(id: Id): boolean {
@@ -467,6 +477,11 @@ export class Editor {
   setViewport(v: Viewport, f?: ViewKeyFields): void {
     this.viewports.set(this.viewKey(f), v);
     useUi.setState((s) => ({ previewTick: s.previewTick + 1 }));
+  }
+
+  /** Atualiza a câmera 2D sem disparar `previewTick` global (a vista agenda o próprio rAF). */
+  setViewportDireto(v: Viewport, f?: ViewKeyFields): void {
+    this.viewports.set(this.viewKey(f), v);
   }
 
   /**
@@ -690,8 +705,10 @@ export class Editor {
   }
 
   zoomWheel(screen: { x: number; y: number }, deltaY: number): void { const v = this.viewport(); if (v) this.setViewport(zoomAt(v, screen, Math.exp(-deltaY * 0.0015))); }
+  zoomWheelDireto(screen: { x: number; y: number }, deltaY: number): boolean { const v = this.viewport(); if (!v) return false; this.setViewportDireto(zoomAt(v, screen, Math.exp(-deltaY * 0.0015))); return true; }
 
   pan(dx: number, dy: number): void { const v = this.viewport(); if (v) this.setViewport(panBy(v, dx, dy)); }
+  panDireto(dx: number, dy: number): boolean { const v = this.viewport(); if (!v) return false; this.setViewportDireto(panBy(v, dx, dy)); return true; }
 
   resolved(levelId: Id, exigirExato = true): ResolvedLevel { return this.fluxo.resolvido(levelId, () => this.levels.get(this.project, levelId), levelId === useUi.getState().levelId, exigirExato); }
 

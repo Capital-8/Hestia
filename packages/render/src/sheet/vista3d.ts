@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { view3dOf, type Project, type SheetViewport } from '@hestia/model';
-import { resolveLevel } from '@hestia/engine';
+import { view3dOf, type Id, type Project, type SheetViewport } from '@hestia/model';
+import { resolveLevel, type ResolvedLevel } from '@hestia/engine';
 import { criarCenaVista3dWasm, destruirCenaVista3dWasm, linhasOcultasVista3dWasm, vista3dWasmCarregado } from '@hestia/geom';
 import { buildTriBvh, raycastTriBvh, type TriBvh } from '../model3d/triBvh.ts';
 import { ModelScene, type EixoDeRede, type VetoresDaCena } from '../model3d/scene3d.ts';
@@ -29,6 +29,8 @@ export interface CenaVetorial {
   triangleIndices: Uint32Array;
   edges: Float32Array;
   box: THREE.Box3;
+  /** Caixa usada para enquadramento da câmera (edificação sem terreno vasto). */
+  boxEnquadramento: THREE.Box3;
   bvh: TriBvh | null;
   wasmHandle: number;
   /** Eixos das tubulações (isométrico das instalações): não passam pela remoção de linhas ocultas. */
@@ -53,26 +55,12 @@ const liberarCena = new FinalizationRegistry<WeakRef<Project>>((ref) => {
 const estatisticas = { construcoes: 0, arestasEntrada: 0, arestasSaida: 0, triangulos: 0, bytesTriangulos: 0, bytesIndices: 0, bytesArestas: 0 };
 
 /** Diagnóstico da montagem da vista 3D (testes e medição): construções de cena, arestas antes/depois da deduplicação. */
-export function estatisticasVista3d(): {
-  construcoes: number;
-  arestasEntrada: number;
-  arestasSaida: number;
-  triangulos: number;
-  bytesTriangulos: number;
-  bytesIndices: number;
-  bytesArestas: number;
-} {
+export function estatisticasVista3d(): { construcoes: number; arestasEntrada: number; arestasSaida: number; triangulos: number; bytesTriangulos: number; bytesIndices: number; bytesArestas: number } {
   return { ...estatisticas };
 }
 
 export function zerarEstatisticasVista3d(): void {
-  estatisticas.construcoes = 0;
-  estatisticas.arestasEntrada = 0;
-  estatisticas.arestasSaida = 0;
-  estatisticas.triangulos = 0;
-  estatisticas.bytesTriangulos = 0;
-  estatisticas.bytesIndices = 0;
-  estatisticas.bytesArestas = 0;
+  Object.assign(estatisticas, { construcoes: 0, arestasEntrada: 0, arestasSaida: 0, triangulos: 0, bytesTriangulos: 0, bytesIndices: 0, bytesArestas: 0 });
 }
 
 /** Hash de coordenadas inteiras quantizadas (uint32), para a tabela aberta de arestas sem criar strings. */
@@ -105,6 +93,9 @@ export function segmentosParaParts(segs: Float32Array): ViewportParts {
 /** Prepara a cena vetorial (Wasm quando carregado; senão TS). `forcarTs` ignora o Wasm (usado pelos testes de paridade). */
 function prepararCenaSemEixos(vetores: VetoresDaCena, forcarTs = false): CenaVetorial | null {
   if (vetores.box.isEmpty() || vetores.triangleIndices.length === 0 || vetores.edges.length === 0) return null;
+  const boxEnquadramento = vetores.boxEdificacao && !vetores.boxEdificacao.isEmpty()
+    ? vetores.boxEdificacao.clone()
+    : vetores.box.clone();
 
   if (!forcarTs && vista3dWasmCarregado()) {
     const criado = criarCenaVista3dWasm(vetores.trianglePositions, vetores.triangleIndices, vetores.edges);
@@ -120,6 +111,7 @@ function prepararCenaSemEixos(vetores: VetoresDaCena, forcarTs = false): CenaVet
         triangleIndices: new Uint32Array(0),
         edges: new Float32Array(0),
         box: vetores.box.clone(),
+        boxEnquadramento,
         bvh: null,
         wasmHandle: criado.handle,
       };
@@ -176,14 +168,14 @@ function prepararCenaSemEixos(vetores: VetoresDaCena, forcarTs = false): CenaVet
   estatisticas.bytesIndices = vetores.triangleIndices.byteLength;
   estatisticas.bytesArestas = arestas.byteLength;
   const bvh = buildTriBvh(vetores.trianglePositions, vetores.triangleIndices);
-  return { trianglePositions: vetores.trianglePositions, triangleIndices: vetores.triangleIndices, edges: arestas, box: vetores.box, bvh, wasmHandle: 0 };
+  return { trianglePositions: vetores.trianglePositions, triangleIndices: vetores.triangleIndices, edges: arestas, box: vetores.box, boxEnquadramento, bvh, wasmHandle: 0 };
 }
 
 export function prepararCenaVetorial(vetores: VetoresDaCena, forcarTs = false): CenaVetorial | null {
   const cena = prepararCenaSemEixos(vetores, forcarTs || vetores.eixos !== undefined);
   if (!vetores.eixos) return cena;
   // Isométrico só com tubos (nenhuma malha): a cena sem faces ainda desenha os eixos.
-  const base = cena ?? { trianglePositions: new Float32Array(0), triangleIndices: new Uint32Array(0), edges: new Float32Array(0), box: vetores.box, bvh: null, wasmHandle: 0 };
+  const base = cena ?? { trianglePositions: new Float32Array(0), triangleIndices: new Uint32Array(0), edges: new Float32Array(0), box: vetores.box, boxEnquadramento: vetores.box, bvh: null, wasmHandle: 0 };
   base.eixos = vetores.eixos;
   return base;
 }
@@ -197,7 +189,7 @@ export function liberarCenaVetorial(cena: CenaVetorial | null): void {
 }
 
 /** Monta uma cena própria (sem provedor) e devolve só a geometria vetorial. */
-export function construirVetoresVista3d(p: Project, isometrico = false): VetoresDaCena | null {
+export function construirVetoresVista3d(p: Project, isometrico = false, resolvidos?: ReadonlyMap<Id, ResolvedLevel>): VetoresDaCena | null {
   const vista = view3dOf(p);
   // Isométrico das instalações: numa prancha de instalações, com tubos/aparelhos no projeto, a vista mostra a rede em primeiro plano; o edifício
   // (paredes, pisos, lajes, esquadrias) sai da frente para não esconder a tubulação atrás das paredes.
@@ -211,13 +203,16 @@ export function construirVetoresVista3d(p: Project, isometrico = false): Vetores
   const projetoDeLinhas: Project = { ...p, elements: elementos, view3d: { ...vista, style: 'hiddenLine', edges: true, overrides } };
   const cena = new ModelScene({ semVegetacao: true });
   try {
-    cena.update(projetoDeLinhas, p.levels.map((l) => resolveLevel(projetoDeLinhas, l.id)), { dark: false, edges: true, shadows: false });
+    cena.update(projetoDeLinhas, p.levels.map((l) => resolvidos?.get(l.id) ?? resolveLevel(projetoDeLinhas, l.id)), { dark: false, edges: true, shadows: false });
     const vetores = cena.exportarVetores();
     if (vetores && unifilar) {
       vetores.eixos = eixosDasRedes(p);
       // Os tubos saíram da malha: o enquadramento precisa contar com eles.
       const q = new THREE.Vector3();
-      for (const e of vetores.eixos) vetores.box.expandByPoint(q.fromArray(e.a)).expandByPoint(q.fromArray(e.b));
+      for (const e of vetores.eixos) {
+        vetores.box.expandByPoint(q.fromArray(e.a)).expandByPoint(q.fromArray(e.b));
+        vetores.boxEdificacao?.expandByPoint(q.fromArray(e.a)).expandByPoint(q.fromArray(e.b));
+      }
     }
     return vetores;
   } finally {
@@ -241,7 +236,7 @@ function cenaDe(p: Project, isometrico: boolean): CenaVetorial | null {
 /** Calcula os segmentos visíveis planos `[x0, y0, x1, y1, ...]` a partir de uma cena preparada (Wasm ou TS). */
 export function segmentosDeCenaVista3d(cena: CenaVetorial, p: Project, vp: SheetViewport): Float32Array {
   if (cena.wasmHandle !== 0) {
-    const res = linhasOcultasVista3dWasm(cena.wasmHandle, parametrosDaCameraVista3d(p, vp, cena.box));
+    const res = linhasOcultasVista3dWasm(cena.wasmHandle, parametrosDaCameraVista3d(p, vp, cena.box, cena.boxEnquadramento));
     if (res !== null) return res;
   }
   if (!cena.bvh) return new Float32Array(0);

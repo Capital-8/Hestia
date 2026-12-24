@@ -45,6 +45,6 @@ export function PontoSelecionado({ terreno, tool }: { terreno: Terrain; tool: Fe
 
 /** O painel ligado à ferramenta ativa: relê a escolha a cada tick de interface (clique, arrasto de alça, edição, desfazer). */
 export function PontoSelecionadoAtivo({ terreno }: { terreno: Terrain }): ReactElement {
-  useUi((s) => s.previewTick);
+  useUi((s) => (s.tool === 'terrainEdit' ? s.previewTick : 0));
   return <PontoSelecionado terreno={terreno} tool={editorDeTerreno(editor)} />;
 }

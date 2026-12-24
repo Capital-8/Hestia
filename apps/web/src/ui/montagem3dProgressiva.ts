@@ -106,11 +106,16 @@ export function proximoLote(atual: number, duracaoMs: number, orcamentoMs: numbe
   return atual;
 }
 
-/** Agenda por tempo ocioso quando o navegador tem; senão por macrotarefa (o mesmo efeito de ceder a thread). */
+/** Agenda por tempo ocioso depois de ceder um quadro (`requestAnimationFrame`): sem `requestIdleCallback` (WebKitGTK), `setTimeout(0)` em laço sufocava a pintura do 1º quadro. */
 export function agendarPadrao(tarefa: () => void): void {
+  const raf = (globalThis as { requestAnimationFrame?: (f: () => void) => number }).requestAnimationFrame;
   const ric = (globalThis as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
-  if (typeof ric === 'function') ric(tarefa, { timeout: 100 });
-  else setTimeout(tarefa, 0);
+  const depois = (): void => {
+    if (typeof ric === 'function') ric(tarefa, { timeout: 100 });
+    else setTimeout(tarefa, 0);
+  };
+  if (typeof raf === 'function' && (typeof document === 'undefined' || !document.hidden)) raf(depois);
+  else depois();
 }
 
 /**
@@ -265,6 +270,15 @@ export class Montagem3dProgressiva {
     this.soFatias = this.todosProntos() !== null;
     if (this.soFatias) this.lote = 1;
     if (this.worker && !this.soFatias) this.worker.iniciar(p);
+    // Se houver gesto ativo de câmera no início (ex.: pré-aquecimento disparado com o usuário dando pan/zoom), adia a 1ª fatia.
+    if (this.emGesto()) {
+      this.agendar(() => this.esperarGesto(() => {
+        if (geracao !== this.geracao) return;
+        this.fatia(geracao);
+        if (this.worker && !this.soFatias && this.pendentes.length > 0) this.bombear(geracao);
+      }));
+      return;
+    }
     // Primeira fatia na hora: com worker, só o visível (o primeiro quadro mostra o pavimento ativo).
     this.fatia(geracao);
     if (this.worker && !this.soFatias && this.pendentes.length > 0) this.bombear(geracao);

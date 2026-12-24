@@ -71,6 +71,8 @@ export interface VetoresDaCena {
   edges: Float32Array;
   /** Caixa do modelo (sem datum, chão ou grade). */
   box: THREE.Box3;
+  /** Caixa da edificação sem o terreno (evita que um terreno vasto encolha o edifício no enquadramento 3D). */
+  boxEdificacao?: THREE.Box3;
   /** Eixos de tubos e conexões, desenhados por cima no isométrico das instalações. */
   eixos?: EixoDeRede[];
 }
@@ -366,6 +368,15 @@ export class ModelScene {
     this.vegetacao.texturas = p;
   }
   get texturas(): TexturasProvedor3D | null { return this.mats.texturas; }
+  set texturasProgressivas(v: boolean) { this.mats.texturasProgressivas = v; }
+  get texturasProgressivas(): boolean { return this.mats.texturasProgressivas; }
+  get temTexturasPendentes(): boolean { return this.mats.temTexturasPendentes; }
+  avancarTexturas(maxPorQuadro = 2, renderer?: { initTexture?: (tex: THREE.Texture) => void }): boolean {
+    return this.mats.avancarTexturas(maxPorQuadro, renderer);
+  }
+  acordarTexturas(): boolean {
+    return this.mats.acordarTexturas();
+  }
   /** Móveis importados: instâncias compartilhando geometria, versão leve em fatias (ver `furnitureCena.ts`). */
   readonly moveis = new MoveisDaCena(() => this.recarregarMoveis());
   /** Placas de sinalização: camada própria com geometria compartilhada por parâmetros (ver `placas3d.ts`). */
@@ -375,6 +386,8 @@ export class ModelScene {
   /** Última atualização (a cena se refaz sozinha quando uma versão leve de móvel fica pronta). */
   private ultimaAtualizacao: { p: Project; levels: ResolvedLevel[]; opt: Scene3DOptions } | null = null;
   /** Plano de LOD simples dos componentes por nível (câmera, repetição e seleção) e sua assinatura na chave do cache. */
+  /** Callback opcional da vista para adiar revisão de LOD enquanto a câmera se move. */
+  cameraEmMovimento: (() => boolean) | null = null;
   private lodPlanos = new Map<Id, PlanoLodNivel>();
   private lodAssinatura = '';
   private selecionadosLod: ReadonlySet<Id> = NADA;
@@ -467,7 +480,25 @@ export class ModelScene {
       faixasMax: opcoes.faixasMax,
     });
     // O zoom da órbita não atravessa as paredes do modelo (a cena fornece a primeira superfície sobre o eixo de visão).
-    this.orbit.obstacle = (origin, dir) => firstSurfaceDistance(this.model, origin, dir);
+    // Cache curto + corte pela distância à caixa do modelo evitam raycast completo em cada passo da roda do mouse.
+    let cacheObs: { t: number; ox: number; oy: number; oz: number; dx: number; dy: number; dz: number; d: number | null } | null = null;
+    this.orbit.obstacle = (origin, dir) => {
+      if (this.boxCache.isEmpty()) return null;
+      const distCaixa = this.boxCache.distanceToPoint(origin);
+      if (distCaixa > Math.max(4, this.orbit.distance * 0.5)) return null;
+      const agora = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (
+        cacheObs &&
+        agora - cacheObs.t < 250 &&
+        Math.hypot(origin.x - cacheObs.ox, origin.y - cacheObs.oy, origin.z - cacheObs.oz) < 0.5 &&
+        Math.hypot(dir.x - cacheObs.dx, dir.y - cacheObs.dy, dir.z - cacheObs.dz) < 0.05
+      ) {
+        return cacheObs.d;
+      }
+      const d = firstSurfaceDistance(this.model, origin, dir);
+      cacheObs = { t: agora, ox: origin.x, oy: origin.y, oz: origin.z, dx: dir.x, dy: dir.y, dz: dir.z, d };
+      return d;
+    };
     this.scene.add(this.model);
     this.lote3d.userData = { lotes: true };
     this.model.add(this.lote3d);
@@ -786,10 +817,14 @@ export class ModelScene {
   }
 
   /** Depois que a câmera para (zoom/órbita) ou a seleção muda, refaz os níveis só se o plano de LOD mudou de verdade. */
-  private agendarRevisaoLod(atrasoMs = 180): void {
+  private agendarRevisaoLod(atrasoMs = 400): void {
     if (this.lodTimer) clearTimeout(this.lodTimer);
     this.lodTimer = setTimeout(() => {
       this.lodTimer = null;
+      if (this.cameraEmMovimento?.()) {
+        this.agendarRevisaoLod(250);
+        return;
+      }
       const u = this.ultimaAtualizacao;
       if (!u) return;
       this.lodDistancia = this.orbit.distance;
@@ -902,8 +937,12 @@ export class ModelScene {
     this.atualizarLote3d(p, levels);
     this.atualizarMassa(p, opt, levels);
     if (!this.semVegetacao) {
-      this.vegetacao.atualizar(p, this.ocultos, view.overrides.vegetacao?.visible !== false, this.versaoTexturas());
-      this.model.add(this.vegetacao.grupo);
+      // No modo progressivo, adia a vegetação enquanto os primeiros níveis ainda estão sendo montados (1º quadro rápido).
+      const adiarVeg = this.mats.texturasProgressivas && levels.length < p.levels.length && this.vegetacao.instancias === 0;
+      if (!adiarVeg) {
+        this.vegetacao.atualizar(p, this.ocultos, view.overrides.vegetacao?.visible !== false, this.versaoTexturas());
+        this.model.add(this.vegetacao.grupo);
+      }
     }
     this.pisoAntiderrapante.atualizar(
       p,
@@ -1631,6 +1670,7 @@ export class ModelScene {
   exportarVetores(): VetoresDaCena {
     this.model.updateMatrixWorld(true);
     const box = new THREE.Box3();
+    const boxEdificacao = new THREE.Box3();
     const v = new THREE.Vector3();
     const m = new THREE.Matrix4();
     const combinada = new THREE.Matrix4();
@@ -1674,7 +1714,7 @@ export class ModelScene {
     const edges = new Float32Array(nPontosAresta * 3);
     let pTri = 0;
     let pEdge = 0;
-    const emitirMalha = (o: THREE.Mesh, pos: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, indice: THREE.BufferAttribute | THREE.InterleavedBufferAttribute | null, matriz: THREE.Matrix4): void => {
+    const emitirMalha = (o: THREE.Mesh, pos: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, indice: THREE.BufferAttribute | THREE.InterleavedBufferAttribute | null, matriz: THREE.Matrix4, doTerreno: boolean): void => {
       const dr = o.geometry.drawRange;
       const total = indice ? indice.count : pos.count;
       const inicio = Number.isFinite(dr.start) ? Math.max(0, dr.start) : 0;
@@ -1687,11 +1727,13 @@ export class ModelScene {
           trianglePositions[pTri++] = v.y;
           trianglePositions[pTri++] = v.z;
           box.expandByPoint(v);
+          if (!doTerreno) boxEdificacao.expandByPoint(v);
         }
       }
     };
     for (const o of objetos) {
       if (!this.visivelNaCena(o)) continue;
+      const doTerreno = this.pertenceATerreno(o);
       if (o instanceof THREE.LineSegments) {
         const pos = o.geometry.getAttribute('position');
         if (!pos) continue;
@@ -1702,6 +1744,7 @@ export class ModelScene {
           edges[pEdge++] = v.y;
           edges[pEdge++] = v.z;
           box.expandByPoint(v);
+          if (!doTerreno) boxEdificacao.expandByPoint(v);
         }
         continue;
       }
@@ -1713,13 +1756,27 @@ export class ModelScene {
         for (let i = 0; i < o.count; i++) {
           o.getMatrixAt(i, m);
           combinada.multiplyMatrices(o.matrixWorld, m);
-          emitirMalha(o, pos, indice, combinada);
+          emitirMalha(o, pos, indice, combinada, doTerreno);
         }
       } else {
-        emitirMalha(o, pos, indice, o.matrixWorld);
+        emitirMalha(o, pos, indice, o.matrixWorld, doTerreno);
       }
     }
-    return { trianglePositions, triangleIndices, edges, box };
+    return {
+      trianglePositions,
+      triangleIndices,
+      edges,
+      box,
+      ...(boxEdificacao.isEmpty() ? {} : { boxEdificacao }),
+    };
+  }
+
+  /** Objeto pertence a um grupo de terreno (`site`)? Usado para enquadrar a edificação sem encolhê-la. */
+  private pertenceATerreno(o: THREE.Object3D): boolean {
+    for (let atual: THREE.Object3D | null = o; atual && atual !== this.model; atual = atual.parent) {
+      if (this.terrenoNaCena.some((t) => t.grupo === atual)) return true;
+    }
+    return false;
   }
 
   /** O objeto e todos os seus ancestrais até o modelo estão visíveis? (o que a GPU desenharia) */
@@ -1750,9 +1807,9 @@ export class ModelScene {
     this.atualizarNevoa();
     this.eixosOrigem.atualizar(this.orbit.camera, renderer.getSize?.(this.tamanhoTela).y ?? 800);
     // Zoom mudou a escala o bastante para o LOD simples/detalhado mudar? Só revisa depois que a câmera para.
-    if (this.ultimaAtualizacao && Math.abs(this.orbit.distance - this.lodDistancia) > Math.max(0.05, this.lodDistancia * 0.12)) {
+    if (!this.cameraEmMovimento?.() && this.ultimaAtualizacao && Math.abs(this.orbit.distance - this.lodDistancia) > Math.max(0.05, this.lodDistancia * 0.12)) {
       const u = this.ultimaAtualizacao;
-      if (this.assinaturaDosPlanosLod(u.p, u.levels) !== this.lodAssinatura) this.agendarRevisaoLod(180);
+      if (this.assinaturaDosPlanosLod(u.p, u.levels) !== this.lodAssinatura) this.agendarRevisaoLod(400);
     }
     if (!this.frame.shadows) return;
     prepararSombraDoQuadro({

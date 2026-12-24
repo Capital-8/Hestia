@@ -48,14 +48,14 @@ export function silhuetas(posicoes: Float32Array, olho: THREE.Vector3, direcao: 
   return new Float32Array(out);
 }
 
-/** Câmera da vista: o retrato salvo (ponto de vista ou cópia embutida) ou o enquadramento padrão do modelo. */
-export function cameraDe(p: Project, vp: SheetViewport, box: THREE.Box3): OrbitCamera {
+/** Câmera da vista: o retrato salvo (ponto de vista ou cópia embutida) ou o enquadramento padrão da edificação. */
+export function cameraDe(p: Project, vp: SheetViewport, box: THREE.Box3, boxEnquadramento: THREE.Box3 = box): OrbitCamera {
   const orb = new OrbitCamera();
   orb.sceneRadius = box.isEmpty() ? 0 : box.getSize(new THREE.Vector3()).length() / 2;
   const salva = vp.view.kind === '3d' ? cameraDaVista3D(p, vp.view) : null;
   if (salva && sheetView3DCameraIssue(salva) === null) aplicarCameraNaOrbita(orb, salva);
   else {
-    orb.fit(box);
+    orb.fit(boxEnquadramento);
     orb.setOrtho(false);
   }
   // A proporção do quadro recorta a vista: é o "crop region" da prancha. A orientação, o alvo e a distância não mudam.
@@ -109,9 +109,9 @@ export function enquadrarNoQuadro(orb: OrbitCamera, box: THREE.Box3, folga = 0.9
  * pontos (tubos e peças) para o desenho ocupar o quadro; as demais vistas só se afastam até a caixa caber.
  */
 export function cameraDoQuadro(p: Project, vp: SheetViewport, cena: CenaVetorial): OrbitCamera {
-  const orb = cameraDe(p, vp, cena.box);
+  const orb = cameraDe(p, vp, cena.box, cena.boxEnquadramento);
   if (!cena.eixos || (vp.view.kind === '3d' && cameraDaVista3D(p, vp.view))) {
-    enquadrarNoQuadro(orb, cena.box);
+    enquadrarNoQuadro(orb, cena.boxEnquadramento);
     return orb;
   }
   orb.setOrtho(true);
@@ -148,10 +148,10 @@ export function cameraDoQuadro(p: Project, vp: SheetViewport, cena: CenaVetorial
 }
 
 /** Calcula os parâmetros planos da câmera/viewport para o kernel Rust. */
-export function parametrosDaCameraVista3d(p: Project, vp: SheetViewport, box: THREE.Box3): ParamsVista3dWasm {
-  const orb = cameraDe(p, vp, box);
+export function parametrosDaCameraVista3d(p: Project, vp: SheetViewport, box: THREE.Box3, boxEnquadramento: THREE.Box3 = box): ParamsVista3dWasm {
+  const orb = cameraDe(p, vp, box, boxEnquadramento);
   // Mesmo enquadramento do caminho TS: sem isto o kernel recortaria a vista que o TS mostra inteira.
-  enquadrarNoQuadro(orb, box);
+  enquadrarNoQuadro(orb, boxEnquadramento);
   const camera = orb.camera;
   camera.updateMatrixWorld(true);
   camera.matrixWorldInverse.copy(camera.matrixWorld).invert();

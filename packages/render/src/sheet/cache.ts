@@ -37,6 +37,11 @@ export class SigCache<V> {
     return this.items.size;
   }
 
+  has(key: string, sig: Sig): boolean {
+    const e = this.items.get(key);
+    return e !== undefined && sameSig(e.sig, sig);
+  }
+
   get(key: string, sig: Sig): V | undefined {
     const e = this.items.get(key);
     if (!e || !sameSig(e.sig, sig)) {

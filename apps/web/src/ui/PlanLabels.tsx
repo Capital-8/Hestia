@@ -107,9 +107,15 @@ export const PlanLabels = forwardRef<PlanLabelsHandle, { labels: LabelOp[]; v: V
   /** Última visibilidade aplicada por índice: evita escrever `display` a cada quadro. */
   const visiveis = useRef<boolean[]>([]);
   const masksVisiveis = useRef<boolean[]>([]);
-  const aplicar = (view: Viewport, atuais: readonly LabelOp[]): void => {
+  const baseFontZoom = useRef<number | null>(null);
+  const flushZoomTimer = useRef<number | null>(null);
+  const aplicar = (view: Viewport, atuais: readonly LabelOp[], deferirLayout = false): void => {
       ultimaVista.current = view;
       atuaisRef.current = atuais;
+      // Durante zoom ativo, evita reescrever `fontSize`/`width` (layout completo em centenas de spans) e usa escala composta.
+      const zBase = deferirLayout ? (baseFontZoom.current ?? (baseFontZoom.current = view.zoom)) : (baseFontZoom.current = view.zoom);
+      const escalaZoom = deferirLayout && zBase > 0 ? view.zoom / zBase : 1;
+      const temEscalaZoom = deferirLayout && Math.abs(escalaZoom - 1) > 1e-4;
       let mostrados = 0;
       atuais.forEach((label, i) => {
         if (label.maskBoundary) {
@@ -136,8 +142,7 @@ export const PlanLabels = forwardRef<PlanLabelsHandle, { labels: LabelOp[]; v: V
         mostrados++;
         const screen = worldToScreen(view, label.at);
         // `left`/`top` ficam em 0: a posição fracionária vai no `translate3d`, composta no mesmo passo da rotação.
-        // Corpo, largura e deslocamento dependem do zoom: entram aqui, não na árvore do React (que não refaz a cada quadro).
-        if (label.fontPx !== undefined) {
+        if (!deferirLayout && label.fontPx !== undefined) {
           const fonte = `${label.fontPx}px`;
           if (node.style.fontSize !== fonte) node.style.fontSize = fonte;
           if (label.widthPx !== undefined) {
@@ -145,18 +150,32 @@ export const PlanLabels = forwardRef<PlanLabelsHandle, { labels: LabelOp[]; v: V
             if (node.style.width !== largura) node.style.width = largura;
           }
         }
-        node.style.transform = transformDoRotulo(label, screen.x + (label.dx ?? 0), screen.y + (label.dy ?? 0));
+        const baseTf = transformDoRotulo(label, screen.x + (label.dx ?? 0), screen.y + (label.dy ?? 0));
+        node.style.transform = temEscalaZoom ? `${baseTf} scale(${escalaZoom})` : baseTf;
       });
+      if (deferirLayout) {
+        if (flushZoomTimer.current !== null) window.clearTimeout(flushZoomTimer.current);
+        flushZoomTimer.current = window.setTimeout(() => {
+          flushZoomTimer.current = null;
+          if (ultimaVista.current && atuaisRef.current) aplicarRef.current(ultimaVista.current, atuaisRef.current, false);
+        }, 160);
+      } else if (flushZoomTimer.current !== null) {
+        window.clearTimeout(flushZoomTimer.current);
+        flushZoomTimer.current = null;
+      }
   };
   const aplicarRef = useRef(aplicar);
   aplicarRef.current = aplicar;
   useImperativeHandle(ref, () => ({
-    syncView(view, atuais) { aplicarRef.current(view, atuais ?? labels); },
+    syncView(view, atuais) {
+      const mudouZoom = ultimaVista.current !== null && ultimaVista.current.zoom !== view.zoom;
+      aplicarRef.current(view, atuais ?? labels, mudouZoom);
+    },
   }), [labels]);
   // A árvore do React é refeita só quando rótulos ou tamanho mudam e nasce com a vista antiga: reposiciona na vista de agora.
   useLayoutEffect(() => {
     const vista = ultimaVista.current ?? v;
-    if (vista) aplicar(vista, atuaisRef.current && atuaisRef.current.length === labels.length ? atuaisRef.current : labels);
+    if (vista) aplicar(vista, atuaisRef.current && atuaisRef.current.length === labels.length ? atuaisRef.current : labels, false);
   });
   return (
     <div className="labels" aria-hidden="true">

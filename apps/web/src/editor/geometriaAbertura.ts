@@ -111,7 +111,7 @@ export async function limparCacheDeGeometria(portas: Pick<PortasAbertura, 'cache
   await portas.cache.limpar().catch(() => undefined);
 }
 
-/** Espera os níveis em falta ficarem prontos (sem pendência) e grava cada um. Para se o projeto mudar. */
+/** Espera os níveis em falta ficarem prontos (sem pendência) e grava um por vez (evita travar a UI com 12 níveis). */
 function gravarQuandoProntos(portas: PortasAbertura, p: Project, chaves: Map<Id, string>, faltam: Id[], restantes: number): void {
   const agendar = portas.agendar ?? ((tarefa: () => void, ms: number) => setTimeout(tarefa, ms));
   if (portas.atual() !== p) return;
@@ -119,8 +119,12 @@ function gravarQuandoProntos(portas: PortasAbertura, p: Project, chaves: Map<Id,
     if (restantes > 0) agendar(() => gravarQuandoProntos(portas, p, chaves, faltam, restantes - 1), INTERVALO_GRAVACAO_MS);
     return;
   }
-  for (const id of faltam) {
+  const gravarUm = (i: number): void => {
+    if (portas.atual() !== p || i >= faltam.length) return;
+    const id = faltam[i]!;
     const valor = portas.lerNivel(id);
     if (valor) void portas.cache.gravar(chaveDoNivel(chaves.get(id)!, id), valor).catch(() => false);
-  }
+    if (i + 1 < faltam.length) agendar(() => gravarUm(i + 1), 0);
+  };
+  gravarUm(0);
 }

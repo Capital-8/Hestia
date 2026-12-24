@@ -160,24 +160,15 @@ function sigDaArmadura(p: Project, elementos: readonly Element[], extra: readonl
   return deps;
 }
 
-/**
- * Partes da vista com o cache. `compute` calcula do zero (com a vista como está). `exact` = só aceita acerto com a
- * mesma posição (sem translação), para o PDF/DXF saírem bit a bit como o cálculo direto. Devolve o desenho e o
- * deslocamento a somar (zero quando a posição é a mesma do cache).
- */
-export function cachedViewportParts(
-  p: Project,
-  v: SheetViewport,
-  lang: Lang,
-  compute: () => ViewportParts,
-  sig: Sig = modelSig(p),
-  exact = false,
-  contexto = '',
-): { parts: ViewportParts; shift: SheetPoint } {
-  if (!cacheable(v.view)) return { parts: compute(), shift: { x: 0, y: 0 } };
-  // A mesma vista de planta desenha diferente numa prancha de arquitetura: não compartilha a entrada.
-  const key = viewportPartsKey(v, lang, contexto) + (v.view.kind === 'plan' && emPranchaDeArquitetura(p, v.id) ? '|arq' : '');
+/** Chave da entrada no cache: a mesma vista de planta desenha diferente numa prancha de arquitetura. */
+function chaveDaVista(p: Project, v: SheetViewport, lang: Lang, contexto: string): string {
+  return viewportPartsKey(v, lang, contexto) + (v.view.kind === 'plan' && emPranchaDeArquitetura(p, v.id) ? '|arq' : '');
+}
+
+/** Assinatura de validade da vista no cache: só inclui o que o desenho daquela vista realmente lê. */
+function sigDaViewport(p: Project, v: SheetViewport, baseSig: Sig, manterPreventivo = false): Sig {
   // Assinatura por vista: o que a vista lê do projeto, sem invalidar as demais tabelas/vistas irmãs.
+  let sig: Sig = baseSig;
   if (v.view.kind === 'detalhePreventivo') {
     // O detalhe construtivo do preventivo é desenho puro (valores da própria vista): editar o modelo não o invalida.
     sig = SEM_MODELO;
@@ -203,7 +194,64 @@ export function cachedViewportParts(
     }
   }
   // O desenho lê o kernel (corte, terreno, massa, guarda-corpo, cortina): a prontidão dele faz parte da assinatura.
-  sig = [...sig, '|kernel|', assinaturaDoKernelDoDesenho()];
+  const out = [...sig, '|kernel|', assinaturaDoKernelDoDesenho()];
+  // Planta em folha preventiva preserva equipamentos preventivos e não deve dividir cache com folha de arquitetura.
+  if (manterPreventivo && v.view.kind === 'plan') out.push('|prev|');
+  return out;
+}
+
+/** Indica se a vista já está em cache para a assinatura atual do modelo e do kernel (sem alterar LRU nem contadores). */
+export function temViewportPartsCached(p: Project, v: SheetViewport, lang: Lang, baseSig: Sig = modelSig(p), manterPreventivo = false, contexto = ''): boolean {
+  if (!cacheable(v.view)) return false;
+  return partsCache.has(chaveDaVista(p, v, lang, contexto), sigDaViewport(p, v, baseSig, manterPreventivo));
+}
+
+/** Motivo pelo qual um resultado do worker não foi guardado no cache. */
+export type MotivoRecusaSemear = 'nao-guardavel' | 'assinatura' | 'vazio';
+
+/**
+ * Alimenta o cache de partes de uma vista já calculada fora da thread principal. Recusa resultados gerados com outro estado
+ * do kernel (evita envenenar o cache sem terreno/massa/guarda-corpo/cortina) e diz o motivo da recusa: `nao-guardavel`
+ * (vista fora do cache), `assinatura` (resultado de outro estado do kernel) ou `vazio` (nada desenhado com o kernel
+ * ainda não pronto, que pode ser só o kernel carregando).
+ */
+export function semearViewportParts(
+  p: Project,
+  v: SheetViewport,
+  lang: Lang,
+  parts: ViewportParts,
+  baseSig: Sig = modelSig(p),
+  manterPreventivo = false,
+  kernelSigOrigem?: string,
+  contexto = '',
+): true | MotivoRecusaSemear {
+  if (!cacheable(v.view)) return 'nao-guardavel';
+  if (kernelSigOrigem !== undefined && kernelSigOrigem !== assinaturaDoKernelDoDesenho()) return 'assinatura';
+  const vazio = parts.fills.length === 0 && parts.paths.length === 0 && parts.texts.length === 0;
+  if (vazio && !kernelDoDesenhoPronto()) return 'vazio';
+  partsCache.set(chaveDaVista(p, v, lang, contexto), sigDaViewport(p, v, baseSig, manterPreventivo), { parts, at: { x: v.at.x, y: v.at.y } });
+  return true;
+}
+
+/**
+ * Partes da vista com o cache. `compute` calcula do zero (com a vista como está). `exact` = só aceita acerto com a
+ * mesma posição (sem translação), para o PDF/DXF saírem bit a bit como o cálculo direto. Devolve o desenho e o
+ * deslocamento a somar (zero quando a posição é a mesma do cache).
+ */
+export function cachedViewportParts(
+  p: Project,
+  v: SheetViewport,
+  lang: Lang,
+  compute: () => ViewportParts,
+  sig: Sig = modelSig(p),
+  exact = false,
+  contexto = '',
+  manterPreventivo = false,
+): { parts: ViewportParts; shift: SheetPoint } {
+  if (!cacheable(v.view)) return { parts: compute(), shift: { x: 0, y: 0 } };
+  const key = chaveDaVista(p, v, lang, contexto);
+  // Assinatura por vista: o que a vista lê do projeto, sem invalidar as demais tabelas/vistas irmãs; inclui prontidão do kernel.
+  sig = sigDaViewport(p, v, sig, manterPreventivo);
   const hit = partsCache.get(key, sig);
   if (hit) {
     const shift = { x: v.at.x - hit.at.x, y: v.at.y - hit.at.y };

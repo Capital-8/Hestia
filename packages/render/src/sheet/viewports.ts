@@ -1,4 +1,4 @@
-import { areaTableAllRows, efeitosDoFiltro, filtroDaVista, levelAreaSummary, prepararKernelEmNode, resolveLevel } from '@hestia/engine';
+import { areaTableAllRows, efeitosDoFiltro, filtroDaVista, levelAreaSummary, prepararKernelEmNode, resolveLevel, type ResolvedLevel } from '@hestia/engine';
 import { DEFAULT_DISCIPLINE, acharPlantaIncendio, areaPlanOf, disciplineOfElement, hiddenElementIdsOf, isComponent, levelGraphicsOf, planAnnotationIds, planGraphicsOf, planHiddenOf, planOf, planOwnsAnnotations, planViewFor, sectionAnnotationsOf, sectionGraphicsOf, sectionLineOf, unitsOf, type Id, type Project, type SectionAnnotations, type SheetViewport, type SheetViewSource, type ViewHidden } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import { buildPlanDrawListPapel, levelBox } from '../plan/build.ts';
@@ -137,6 +137,10 @@ export interface OpcoesPlantaPrancha {
   exibirNomesAmbientes?: boolean;
   /** Esconde só as linhas de corte. */
   semMarcasSecao?: boolean;
+  /** Nível já resolvido (evita resolver de novo). */
+  resolved?: ResolvedLevel;
+  /** Folha do preventivo: a planta de arquitetura mantém os equipamentos preventivos. */
+  manterPreventivo?: boolean;
 }
 
 export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: Lang = 'pt', planId?: Id, ocultosExtras?: ReadonlySet<Id>, opcoes?: OpcoesPlantaPrancha): ViewportParts {
@@ -161,7 +165,7 @@ export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: La
     for (const e of Object.values(p.elements)) {
       if (!isComponent(e)) continue;
       const d = disciplineOfElement(e, p);
-      if (d !== 'arquitetura' && d !== 'geral') ocultosDisciplina.add(e.id);
+      if (d !== 'arquitetura' && d !== 'geral' && !(opcoes?.manterPreventivo && (d === 'preventivo' || e.familyId.startsWith('fam_inc_')))) ocultosDisciplina.add(e.id);
     }
   } else if (plano.discipline === 'eletrico') {
     for (const e of Object.values(p.elements)) {
@@ -194,7 +198,7 @@ export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: La
     ...(oculto === undefined ? {} : { hidden: oculto }),
     ...(meioTom.size === 0 ? {} : { halftone: meioTom }),
     apresentacoes: tons.apresentacoes,
-    resolved: resolveLevel(p, levelId),
+    resolved: opcoes?.resolved ?? resolveLevel(p, levelId),
     below: null,
     viewport: { cx: m.cx, cy: m.cy, zoom: m.zoom, width: m.width, height: m.height },
     theme: LIGHT,

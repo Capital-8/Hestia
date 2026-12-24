@@ -73,10 +73,10 @@ export interface VistaDasCotas {
 export function Cotas3DOverlay({ vista, aoDigitar }: { vista: () => VistaDasCotas | null; aoDigitar: (cota: CotaTemp3D, valorM: number, plano: PlanoTrabalho3D) => void }): ReactElement | null {
   const { t } = useT();
   const { cotas, plano } = useCotas3d();
-  useUi((s) => s.previewTick); // a câmera e o cursor se movem: reprojeta
+  const desenhando = useDesenhandoNo3d();
+  useUi((s) => (desenhando && s.view === '3d' && cotas.length > 0 ? s.previewTick : 0)); // só reprojeta quando há cotas ativas no 3D
   const [aberta, setAberta] = useState<string | null>(null);
   const entrouEm = useRef<number | undefined>(undefined);
-  const desenhando = useDesenhandoNo3d();
   // Terminou a ferramenta/inserção: as cotas e o congelamento somem (não valem para a próxima).
   useEffect(() => { if (!desenhando) publicarCotas3d(null); }, [desenhando]);
   const v = vista();
