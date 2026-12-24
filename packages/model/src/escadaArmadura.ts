@@ -41,6 +41,9 @@ function comprimentoDoGancho(r: ArmaduraDef): number {
   return comprimentoRetoGanchoM(r.bitolaMm, 90);
 }
 
+/** A barra de canto passa por dentro dos ganchos que a cruzam: recua a bitola do gancho além do cobrimento. */
+const recuoDoCanto = (regras: readonly ArmaduraDef[]): number => Math.max(0, ...regras.filter(ehMalha).map((r) => r.bitolaMm / 1000));
+
 /** Perna da transversal numa ponta: a do gancho da regra (90° quando ela não diz), limitada ao concreto. */
 function pernaDaTransversal(r: ArmaduraDef, ponta: 'inicio' | 'fim', cabe: number): number {
   const gancho = (ponta === 'inicio' ? r.ganchoInicio : r.ganchoFim) ?? r.gancho;
@@ -166,7 +169,7 @@ function armarLance(
       for (const face of facesDe(regra)) {
         const dados: DadosBarra = { face, cov, ancoragem, gancho: comprimentoDoGancho(regra) };
         for (let i = 0; i < n; i++) {
-          const fMin = cov / l.largura;
+          const fMin = (cov + recuoDoCanto(regras)) / l.largura;
           const f = n === 1 ? 0.5 : fMin + ((1 - 2 * fMin) * i) / (n - 1);
           const a = pontaDaBarra(l, pontas.ini, pontas.ini.naLinha(f), dados);
           const b = pontaDaBarra(l, pontas.fim, pontas.fim.naLinha(f), dados);
@@ -292,7 +295,8 @@ function armarPatamar(
       const off = cov + (atravessada ? bitolaLongitudinal(regras, face) : 0);
       const z = face === 'superior' ? zTopo - off : zTopo - esp + off;
       for (let i = 0; i < n; i++) {
-        const t = n === 1 ? ini + cov + util / 2 : ini + cov + (util * i) / (n - 1);
+        const canto = i === 0 ? recuoDoCanto(regras) : i === n - 1 ? -recuoDoCanto(regras) : 0;
+        const t = n === 1 ? ini + cov + util / 2 : ini + cov + (util * i) / (n - 1) + canto;
         const origem = atravessada ? { x: t, y: min.y - 1 } : { x: min.x - 1, y: t };
         const d = paraMundo(dir);
         const o = paraMundo(origem);

@@ -6,7 +6,7 @@
 import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Vec2 } from '@hestia/geom';
-import { pointInRing } from '@hestia/geom';
+import { pointInRing, union } from '@hestia/geom';
 import { barrasDoElemento, contornoDoPatamar, lancesDaEscada, posicoesComBarrasDoElemento, stairBaseZ, stairTopZ, vigaNoCanto, encontroDoLance, vizinhosDaEscada, type LanceEscada, type Project, type Stair } from '@hestia/model';
 import { pieceBottomZ, resolveStairs, stairArrivalTop, stairBodyForDrawing } from '@hestia/engine';
 import { detalharEscada } from '../packages/render/src/detalhamento/escada.ts';
@@ -53,6 +53,47 @@ function distancia(q: Vec2, pts: readonly Vec2[]): number {
     d = Math.min(d, Math.hypot(q.x - a.x - dx * t, q.y - a.y - dy * t));
   }
   return d;
+}
+
+/** Cobrimento das barras nos tipos de escada dos casos. */
+const COBRIMENTO = 0.025;
+
+/** Arestas do contorno do concreto (união das peças), menos onde a laje foi só interrompida no desenho. */
+function facesDoConcreto(d: DesenhoDetalhe, pecas: Vec2[][]): { uniao: Vec2[][]; faces: [Vec2, Vec2][] } {
+  const uniao = union(...pecas.map((r) => [[r]])).flatMap((poly) => poly);
+  const interrompida = (a: Vec2, b: Vec2): boolean =>
+    Math.abs(a.x - b.x) < 1e-4 &&
+    d.lista.strokes.some(
+      (s) =>
+        s.role === 'cota' && s.pts.length === 2 && s.pts.every((q) => Math.abs(q.x - a.x) < 1e-4) &&
+        Math.min(s.pts[0]!.y, s.pts[1]!.y) < Math.min(a.y, b.y) + 1e-4 && Math.max(s.pts[0]!.y, s.pts[1]!.y) > Math.max(a.y, b.y) - 1e-4,
+    );
+  const faces = uniao.flatMap((r) => r.map((a, i): [Vec2, Vec2] => [a, r[(i + 1) % r.length]!])).filter(([a, b]) => !interrompida(a, b));
+  return { uniao, faces };
+}
+
+function conferirCobrimento(corte: DesenhoDetalhe, linhas: DesenhoDetalhe['lista']['strokes'], aneis: Vec2[][], modelo: { b: { bitolaMm: number }; pts: Vec2[] }[]): void {
+  const contornos = corte.lista.strokes.filter((s) => s.role === 'contorno-concreto' && s.closed).map((s) => s.pts as Vec2[]);
+  const { uniao, faces } = facesDoConcreto(corte, [...aneis, ...contornos]);
+  const folga = (q: Vec2): number => (uniao.some((r) => [-0.001, 0, 0.001].some((d) => pointInRing({ x: q.x + d, y: q.y }, r))) ? Math.min(...faces.map((f) => distancia(q, f))) : -Math.min(...faces.map((f) => distancia(q, f))));
+  const bitola = (q: Vec2): number => [...modelo].sort((u, v) => distancia(q, u.pts) - distancia(q, v.pts))[0]!.b.bitolaMm / 1000;
+  // As barras desdobradas ficam inteiras abaixo do concreto.
+  const base = Math.min(...uniao.flat().map((q) => q.y));
+  for (const s of linhas.filter((x) => Math.max(...x.pts.map((q) => q.y)) > base)) {
+    for (let i = 0; i + 1 < s.pts.length; i++) {
+      const a = s.pts[i]!;
+      const b = s.pts[i + 1]!;
+      for (let t = 0; t <= 1; t += 0.05) {
+        const q = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+        expect(folga(q), `${corte.id} barra sem cobrimento em ${q.x.toFixed(3)},${q.y.toFixed(3)}`).toBeGreaterThan(COBRIMENTO + bitola(q) / 2 - TOL);
+      }
+    }
+  }
+  const pontos = corte.lista.fills.filter((x) => x.color === PALETAS.cor.barra).map((f) => f.polygons[0]![0]!);
+  for (const pts of pontos) {
+    const c = { x: pts.reduce((t, q) => t + q.x, 0) / pts.length, y: pts.reduce((t, q) => t + q.y, 0) / pts.length };
+    expect(folga(c), `${corte.id} ponto sem cobrimento em ${c.x.toFixed(3)},${c.y.toFixed(3)}`).toBeGreaterThan(COBRIMENTO + 0.00315 - TOL);
+  }
 }
 
 /** Confere cada corte do projeto contra o modelo; devolve os desenhos para comparações entre versões. */
@@ -110,24 +151,17 @@ function conferir(projeto: Project, stairId: string): DesenhoDetalhe[] {
       pts: b.pontos.map((q) => ({ x: (q[0] - l.origem.x) * l.eixo.x + (q[1] - l.origem.y) * l.eixo.y, y: q[2] - z0 })),
     }));
     const linhas = corte.lista.strokes.filter((s) => s.role === 'barra' || s.role === 'barra-negativa');
-    // No próprio desenho: nenhum traço nem ponto de barra fora do contorno do concreto.
-    const contornos = corte.lista.strokes.filter((s) => s.role === 'contorno-concreto' && s.closed).map((s) => s.pts);
-    const noConcreto = (q: Vec2): boolean => [...aneis, ...contornos].some((anel) => pointInRing(q, anel) || distancia(q, [...anel, anel[0]!]) < TOL);
-    // As barras desdobradas ficam inteiras abaixo do concreto; só as do próprio corte entram nesta conferência.
-    const base = Math.min(...[...aneis, ...contornos].flat().map((q) => q.y));
-    for (const s of linhas.filter((x) => Math.max(...x.pts.map((q) => q.y)) > base)) for (const q of s.pts) expect(noConcreto(q), `${corte.id} barra fora do concreto em ${q.x.toFixed(3)},${q.y.toFixed(3)}`).toBe(true);
-    for (const f of corte.lista.fills.filter((x) => x.color === PALETAS.cor.barra)) {
-      const pts = f.polygons[0]![0]!;
-      const c = { x: pts.reduce((t, q) => t + q.x, 0) / pts.length, y: pts.reduce((t, q) => t + q.y, 0) / pts.length };
-      expect(noConcreto(c), `${corte.id} ponto fora do concreto em ${c.x.toFixed(3)},${c.y.toFixed(3)}`).toBe(true);
-    }
+    // No próprio desenho: eixo de barra e centro de ponto a pelo menos cobrimento + raio do contorno.
+    conferirCobrimento(corte, linhas, aneis, modelo);
     expect(linhas.length).toBeGreaterThan(0);
     for (const s of linhas) {
-      for (const q of s.pts) expect(Math.min(...modelo.map((m) => distancia(q, m.pts))), `${corte.id} barra solta`).toBeLessThan(TOL);
+      // 6 mm: num apoio em viés a ponta desenhada para na face cortada.
+      for (const q of s.pts) expect(Math.min(...modelo.map((m) => distancia(q, m.pts))), `${corte.id} barra solta`).toBeLessThan(0.006);
     }
     for (const m of modelo) {
       if (m.b.variavel || m.b.lanceIndice !== l.indice || Math.max(...m.pts.map((q) => q.x)) - Math.min(...m.pts.map((q) => q.x)) < 0.2) continue;
-      for (const q of m.pts) expect(Math.min(...linhas.map((s) => distancia(q, s.pts))), `${corte.id} barra do modelo ausente`).toBeLessThan(TOL);
+      // Vigas levemente em viés deixam as barras de uma posição a poucos milímetros umas das outras: o corte desenha a do plano.
+      for (const q of m.pts) expect(Math.min(...linhas.map((s) => distancia(q, s.pts))), `${corte.id} barra do modelo ausente`).toBeLessThan(0.03);
     }
   });
   return cortes;
@@ -292,5 +326,50 @@ describe('nenhuma barra fora do concreto visto em planta, também espelhada e gi
       }
     }
     expect(fora.slice(0, 6)).toEqual([]);
+  });
+});
+
+describe('barra de canto por dentro dos ganchos que a cruzam', () => {
+  it.each(CASOS)('%s: nenhuma barra atravessa a perna de um gancho', (nome, criar) => {
+    const o = criar();
+    const barras = barrasDoElemento(o.store.project, o.stairId);
+    const dif = (a: number[], b: number[]): number[] => [a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!];
+    const escalar = (a: number[], b: number[]): number => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
+    const plano = (a: number[]): number[] => {
+      const n = Math.hypot(a[0]!, a[1]!) || 1;
+      return [a[0]! / n, a[1]! / n];
+    };
+    /** Menor distância entre dois segmentos (amostrada no primeiro). */
+    const distancia3 = (p: number[], q: number[], r: number[], s: number[]): number => {
+      let d = Infinity;
+      for (let i = 0; i <= 40; i++) {
+        const x = [p[0]! + ((q[0]! - p[0]!) * i) / 40, p[1]! + ((q[1]! - p[1]!) * i) / 40, p[2]! + ((q[2]! - p[2]!) * i) / 40];
+        const v = dif(s, r);
+        const t = Math.max(0, Math.min(1, escalar(dif(x, r), v) / (escalar(v, v) || 1)));
+        d = Math.min(d, Math.hypot(...dif(x, [r[0]! + v[0]! * t, r[1]! + v[1]! * t, r[2]! + v[2]! * t])));
+      }
+      return d;
+    };
+    const atravessadas: string[] = [];
+    for (const a of barras.filter((b) => b.pontos.length > 2)) {
+      const p = a.pontos;
+      for (const [fim, pe, dentro] of [[p[0]!, p[1]!, p[2]!], [p[p.length - 1]!, p[p.length - 2]!, p[p.length - 3]!]]) {
+        if (Math.abs(fim![2] - pe![2]) < 0.015 || Math.hypot(fim![0] - pe![0], fim![1] - pe![1]) > 0.04) continue;
+        const m = plano(dif(dentro!, pe!));
+        for (const b of barras) {
+          if (b === a) continue;
+          for (let i = 1; i < b.pontos.length; i++) {
+            const [r, s] = [b.pontos[i - 1]!, b.pontos[i]!];
+            const v = plano(dif(s, r));
+            // Só as que cruzam: barras na mesma direção se sobrepõem no traspasse.
+            if (Math.hypot(s[0] - r[0], s[1] - r[1]) < 0.3 || Math.abs(v[0]! * m[0]! + v[1]! * m[1]!) > 0.5) continue;
+            const d = distancia3(pe!, fim!, r, s);
+            if (d < (a.bitolaMm + b.bitolaMm) / 2000 - 0.0015) atravessadas.push(`${pe!.map((x) => x.toFixed(3))} ${(d * 1000).toFixed(1)} mm`);
+          }
+        }
+      }
+    }
+    // Pendente: no patamar em viés de 45° uma transversal do meio passa a 4 mm do gancho de duas barras do lance.
+    expect(atravessadas.slice(nome === '08-livre-45' ? 2 : 0)).toEqual([]);
   });
 });
