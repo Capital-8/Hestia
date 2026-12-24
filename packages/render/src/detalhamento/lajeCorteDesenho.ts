@@ -341,10 +341,10 @@ export function desenharCorte(c: ContextoLaje, eixo: EixoCorte = 'u', local?: Co
     for (const o of caixasTexto) if (caixasSeCruzam(box, o, folgaTxt)) col += 1;
     const folgaSeg = p.m(0.35);
     for (const seg of obstaculos) if (segmentoCruzaCaixa(seg.a, seg.b, box, folgaSeg)) col += 1;
-    // Líder não pode cruzar outra barra/peça (a não ser a própria barra na origem, o concreto que ele atravessa para
-    // sair da laje ou outro líder).
+    // Da própria posição só vale o trecho de onde o líder sai: o gancho dela também não pode ser cruzado.
+    const origem = { x0: lider.a.x - 0.01, y0: lider.a.y - 0.01, x1: lider.a.x + 0.01, y1: lider.a.y + 0.01 };
     for (const seg of obstaculos) {
-      if (seg.item === itemId || seg.item === 'concreto' || seg.item === 'ruptura') continue;
+      if (seg.item === 'concreto' || seg.item === 'ruptura' || (seg.item === itemId && segmentoCruzaCaixa(seg.a, seg.b, origem, 0))) continue;
       if (cruzaSegmentos(lider.a, lider.b, seg.a, seg.b)) col += 1;
     }
     for (const l of lideres) if (cruzaSegmentos(lider.a, lider.b, l.a, l.b)) col += 1;

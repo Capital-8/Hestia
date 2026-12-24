@@ -12,13 +12,15 @@ import {
   type Slab,
 } from '@hestia/model';
 import { detalharLaje } from './laje.ts';
+import { comLajesInteiras } from './lajesInteirasTeste.ts';
 import { tx } from './textos.ts';
 import { larguraTextoMm } from './estilo.ts';
 import type { DesenhoDetalhe } from './tipos.ts';
 
 const PT = { lang: 'pt' as const, perfil: 'cor' as const };
 const bruto = JSON.parse(readFileSync(new URL('../../../../modelos/casa-vitrine-estrutural.hestia.json', import.meta.url), 'utf8')) as { project?: Project };
-const vitrine = migrateProject(bruto) as Project;
+const dividida = migrateProject(bruto) as Project;
+const vitrine = comLajesInteiras(dividida);
 
 interface P2 { x: number; y: number }
 interface Caixa { x0: number; y0: number; x1: number; y1: number }
@@ -90,6 +92,49 @@ const segmentoCruzaCaixa = (a: P2, b: P2, c: Caixa): boolean => {
   return true;
 };
 
+/** Barra encostada na origem do líder (camadas a 1 cm, mais o arredondamento da conta). */
+const ENCOSTADA_M = 0.01 + 1e-6;
+
+function conferirChamadasDoCorte(marca: string, desenhos: DesenhoDetalhe[]): void {
+  for (const id of ['corte-A', 'corte-B']) {
+    const c = desenhos.find((d) => d.id === id)!;
+    const leaders = c.lista.strokes.filter((s) => s.role === 'lider');
+    const calls = chamadas(c);
+    expect(leaders.length, `${marca} ${id}`).toBe(calls.length);
+    const inicios = leaders.map((s) => `${s.pts[0]!.x.toFixed(5)}|${s.pts[0]!.y.toFixed(5)}`);
+    expect(new Set(inicios).size, `${marca} ${id}`).toBe(leaders.length);
+    const barras = c.lista.strokes.filter((s) => (s.role === 'barra' || s.role === 'barra-negativa') && s.pts.length >= 2);
+    const pontos = c.lista.fills
+      .filter((f) => (f.color === '#e0b800' || f.color === '#0f8f8a') && f.polygons[0]?.[0]?.length === 14)
+      .map((f) => {
+        const pts = f.polygons[0]![0]!;
+        return { x: pts.reduce((s, q) => s + q.x, 0) / pts.length, y: pts.reduce((s, q) => s + q.y, 0) / pts.length };
+      });
+    for (const l of leaders) {
+      const a = l.pts[0]!;
+      const b = l.pts[l.pts.length - 1]!;
+      const comprimento = Math.hypot(b.x - a.x, b.y - a.y);
+      expect(comprimento, `${marca} ${id}`).toBeLessThan(0.6);
+      expect(comprimento).toBeGreaterThan(0);
+      const naBarra = barras.some((bar) => {
+        for (let i = 0; i + 1 < bar.pts.length; i++) if (distanciaPontoSegmento(a, bar.pts[i]!, bar.pts[i + 1]!) < 0.002) return true;
+        return false;
+      });
+      const noPonto = pontos.some((q) => Math.hypot(q.x - a.x, q.y - a.y) < 0.002);
+      expect(naBarra || noPonto, `${marca} ${id} âncora ${a.x.toFixed(3)},${a.y.toFixed(3)}`).toBe(true);
+      for (const bar of barras) {
+        for (let i = 0; i + 1 < bar.pts.length; i++) {
+          const p0 = bar.pts[i]!;
+          const p1 = bar.pts[i + 1]!;
+          if (cruzaPropriamente(a, b, p0, p1) && distanciaPontoSegmento(a, p0, p1) > ENCOSTADA_M && distanciaPontoSegmento(b, p0, p1) > 0.01) {
+            throw new Error(`${marca} ${id}: líder cruza barra em (${a.x.toFixed(3)},${a.y.toFixed(3)})`);
+          }
+        }
+      }
+    }
+  }
+}
+
 describe('corte 031: longos com ruptura, emenda, chamadas e espessura', () => {
   it('LJ1 em 1:10 quebra em trechos com ruptura, mantém apoios, pontas e a cota real 1720; LJ5 B curto fica inteiro', () => {
     const a = corteDe('LJ1', 'corte-A');
@@ -109,12 +154,12 @@ describe('corte 031: longos com ruptura, emenda, chamadas e espessura', () => {
     const b = corteDe('LJ5', 'corte-B');
     expect(b.lista.strokes.filter((s) => s.role === 'contorno-concreto' && !s.closed && s.pts.length === 6)).toHaveLength(0);
     const textosB = b.lista.labels.map((l) => l.text);
-    expect(textosB).toContain('620');
+    expect(textosB).toContain('590');
     const xsB = b.lista.strokes
       .filter((s) => (s.role === 'barra' || s.role === 'barra-negativa') && segmentoHorizontal(s))
       .flatMap((s) => s.pts.map((q) => q.x));
-    expect(Math.max(...xsB) - Math.min(...xsB)).toBeGreaterThan(6.1);
-    expect(Math.max(...xsB) - Math.min(...xsB)).toBeLessThan(6.2);
+    expect(Math.max(...xsB) - Math.min(...xsB)).toBeGreaterThan(5.8);
+    expect(Math.max(...xsB) - Math.min(...xsB)).toBeLessThan(5.9);
   });
 
   it('LJ1 corte A: a barra inferior tem as duas peças emendadas com traspasse e cobre até a ponta (não para em 873)', () => {
@@ -140,46 +185,22 @@ describe('corte 031: longos com ruptura, emenda, chamadas e espessura', () => {
   });
 
   it('chamadas do corte ficam perto da própria barra, sem cruzar outra barra, e cada uma sai de ponto distinto', () => {
-    for (const marca of ['LJ1', 'LJ2', 'LJ3', 'LJ4', 'LJ5']) {
-      for (const id of ['corte-A', 'corte-B']) {
-        const c = corteDe(marca, id);
-        const leaders = c.lista.strokes.filter((s) => s.role === 'lider');
-        const calls = chamadas(c);
-        expect(leaders.length, `${marca} ${id}`).toBe(calls.length);
-        const inicios = leaders.map((s) => `${s.pts[0]!.x.toFixed(5)}|${s.pts[0]!.y.toFixed(5)}`);
-        expect(new Set(inicios).size, `${marca} ${id}`).toBe(leaders.length);
-        const barras = c.lista.strokes.filter((s) => (s.role === 'barra' || s.role === 'barra-negativa') && s.pts.length >= 2);
-        const pontos = c.lista.fills
-          .filter((f) => (f.color === '#e0b800' || f.color === '#0f8f8a') && f.polygons[0]?.[0]?.length === 14)
-          .map((f) => {
-            const pts = f.polygons[0]![0]!;
-            return { x: pts.reduce((s, q) => s + q.x, 0) / pts.length, y: pts.reduce((s, q) => s + q.y, 0) / pts.length };
-          });
-        for (const l of leaders) {
-          const a = l.pts[0]!;
-          const b = l.pts[l.pts.length - 1]!;
-          const comprimento = Math.hypot(b.x - a.x, b.y - a.y);
-          expect(comprimento, `${marca} ${id}`).toBeLessThan(0.6);
-          expect(comprimento).toBeGreaterThan(0);
-          const naBarra = barras.some((bar) => {
-            for (let i = 0; i + 1 < bar.pts.length; i++) if (distanciaPontoSegmento(a, bar.pts[i]!, bar.pts[i + 1]!) < 0.002) return true;
-            return false;
-          });
-          const noPonto = pontos.some((q) => Math.hypot(q.x - a.x, q.y - a.y) < 0.002);
-          expect(naBarra || noPonto, `${marca} ${id} âncora ${a.x.toFixed(3)},${a.y.toFixed(3)}`).toBe(true);
-          for (const bar of barras) {
-            for (let i = 0; i + 1 < bar.pts.length; i++) {
-              const p0 = bar.pts[i]!;
-              const p1 = bar.pts[i + 1]!;
-              if (cruzaPropriamente(a, b, p0, p1) && distanciaPontoSegmento(a, p0, p1) > 0.01 && distanciaPontoSegmento(b, p0, p1) > 0.01) {
-                throw new Error(`${marca} ${id}: líder cruza barra em (${a.x.toFixed(3)},${a.y.toFixed(3)})`);
-              }
-            }
-          }
-        }
+    for (const marca of ['LJ1', 'LJ2', 'LJ3', 'LJ4', 'LJ5']) conferirChamadasDoCorte(marca, detalharMarca(marca));
+  });
+
+  it('o mesmo nos cortes opcionais de todos os painéis das lajes divididas', () => {
+    const paineis = Object.values(dividida.elements).filter((e): e is Slab => (e as { kind?: string }).kind === 'slab' && !!(e as Slab).marca);
+    expect(paineis.length).toBeGreaterThan(20);
+    const erros: string[] = [];
+    for (const laje of paineis) {
+      try {
+        conferirChamadasDoCorte(laje.marca!, detalharLaje(dividida, laje.id, PT).desenhos);
+      } catch (e) {
+        erros.push(`${laje.marca}: ${(e as Error).message.split('\n')[0]}`);
       }
     }
-  });
+    expect(erros).toEqual([]);
+  }, 120_000);
 
   it('espessura 13,5 fica igual em planta e corte, sem arredondar o valor guardado do modelo', () => {
     const p = createEmptyProject('Laje 13,5');
@@ -247,19 +268,20 @@ describe('corte 031: laje de dois trechos de armação chama só as barras do tr
     const starts = leaders.map((s) => `${s.pts[0]!.x.toFixed(4)}|${s.pts[0]!.y.toFixed(4)}`);
     expect(new Set(starts).size).toBe(3);
 
-    // A LJ1 corte B (linha no trecho esquerdo do vão) não chama as posições do trecho direito (N3/N9).
+    // A LJ1 corte B (linha no trecho esquerdo do vão) não chama as posições do trecho direito (N3/N10).
     const lj1b = corteDe('LJ1', 'corte-B');
+    // A numeração vale para o pavimento inteiro: a sacada ocupa o N9, e as malhas de ø8 passam a N11..N13.
     expect(chamadas(lj1b).slice().sort()).toEqual([
-      'N10 ø8,0 c/15 (inf. X)',
       'N11 ø8,0 c/15 (inf. X)',
       'N12 ø8,0 c/15 (inf. X)',
+      'N13 ø8,0 c/15 (inf. X)',
       'N4 ø6,3 c/20 (inf. Y)',
       'N4 ø6,3 c/20 (sup. X)',
       'N4 ø6,3 c/20 (sup. Y)',
       'N5 ø6,3 c/20 (sup. X)',
       'N6 ø6,3 c/20 (sup. X)',
     ]);
-    expect(chamadas(lj1b).some((t) => t.startsWith('N3 ') || t.startsWith('N9 '))).toBe(false);
+    expect(chamadas(lj1b).some((t) => t.startsWith('N3 ') || t.startsWith('N10 '))).toBe(false);
   });
 });
 
@@ -297,11 +319,12 @@ describe('corte 031: planta com vão da escada, círculo dentro do pano real e c
         Math.abs(Math.min(...ys) - bboxFuro.y0) < 1e-6 && Math.abs(Math.max(...ys) - bboxFuro.y1) < 1e-6;
     })).toBe(true);
 
-    // A barra 35 N9 C=654 começa depois do furo da escada (o vão explica o recuo, não é barra curta).
-    const pos9 = posicoesComBarrasDoElemento(vitrine, slab.id).find((p) => p.posicao.numero === 9)!;
-    expect(pos9.posicao.comprimentoUnitarioCm).toBe(654);
-    const inicioN9 = Math.min(...pos9.barra!.pontos.map((q) => q[0]));
-    expect(inicioN9).toBeCloseTo(12.03, 2);
+    // A barra 35 N10 C=654 começa depois do furo da escada (o vão explica o recuo, não é barra curta).
+    const pos10 = posicoesComBarrasDoElemento(vitrine, slab.id).find((p) => p.posicao.numero === 10)!;
+    expect(pos10.posicao.quantidadeTotal).toBe(35);
+    expect(pos10.posicao.comprimentoUnitarioCm).toBe(654);
+    const inicioN10 = Math.min(...pos10.barra!.pontos.map((q) => q[0]));
+    expect(inicioN10).toBeCloseTo(12.03, 2);
     expect(Math.max(...slab.holes![0]!.map((q) => q.x))).toBeCloseTo(12, 6);
 
     // A planta geral também desenha o furo e põe a marca dentro do pano.
@@ -324,11 +347,11 @@ describe('corte 031: planta com vão da escada, círculo dentro do pano real e c
     expect(tx('pl', 'vao')).toBe('OTWÓR');
   });
 
-  it('LJ5: comprimento 653 e chamada 84 N3 não se encostam e nenhum rótulo se sobrepõe', () => {
+  it('LJ5: comprimento 653 e chamada 80 N3 não se encostam e nenhum rótulo se sobrepõe', () => {
     for (const plant of detalharMarca('LJ5').filter((x) => /^planta-(positiva|negativa)-/.test(x.id))) {
       const labels = plant.lista.labels;
       if (plant.id === 'planta-positiva-x') {
-        const call = labels.find((l) => l.text.includes('84 N3') && l.text.includes('C=653'));
+        const call = labels.find((l) => l.text.includes('80 N3') && l.text.includes('C=653'));
         expect(call, plant.id).toBeDefined();
         expect(labels.find((l) => l.text === '653'), plant.id).toBeDefined();
       }
