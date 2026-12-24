@@ -65,16 +65,26 @@ function commonArea(a: MultiPolygon, boxA: Box, b: MultiPolygon, boxB: Box): num
 }
 
 /** Lajes do mesmo nível com área em comum acima de 1 cm quadrado (warning). Só lajes com contorno válido. */
-function slabOverlaps(slabs: Slab[], units: ReturnType<typeof unitsOf>): ValidationIssue[] {
+function slabOverlaps(p: Project, slabs: Slab[], units: ReturnType<typeof unitsOf>): ValidationIssue[] {
   const shapes = slabs
     .filter((s) => s.boundary.length >= 3 && !selfIntersects(s.boundary))
     .map((s) => ({ s, poly: [slabPolygon(s)], box: boxOf(slabPolygon(s).flat()) }));
+  const verticalRange = (s: Slab): [number, number] | null => {
+    if (s.slope) return null;
+    const t = p.slabTypes[s.typeId];
+    if (!t) return null;
+    const top = s.heightOffset;
+    return [top - slabTypeThickness(t), top];
+  };
   const out: ValidationIssue[] = [];
   for (let i = 0; i < shapes.length; i++) {
     for (let j = i + 1; j < shapes.length; j++) {
       const a = shapes[i]!;
       const b = shapes[j]!;
       if (a.s.levelId !== b.s.levelId) continue;
+      const ra = verticalRange(a.s);
+      const rb = verticalRange(b.s);
+      if (ra && rb && (ra[1] <= rb[0] + 1e-6 || rb[1] <= ra[0] + 1e-6)) continue;
       const common = commonArea(a.poly, a.box, b.poly, b.box);
       if (common <= OVERLAP_MIN) continue;
       out.push({
@@ -196,7 +206,7 @@ export function slabIssues(p: Project): ValidationIssue[] {
   const floors = elements.filter(isFloor);
   return [
     ...slabs.flatMap((s) => slabIssuesOf(p, s)),
-    ...slabOverlaps(slabs, unitsOf(p)),
+    ...slabOverlaps(p, slabs, unitsOf(p)),
     ...slabFloorOverlaps(p, slabs, floors),
     ...floorStructureOverSlab(p, slabs, floors),
   ];

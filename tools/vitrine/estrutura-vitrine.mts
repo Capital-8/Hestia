@@ -50,6 +50,7 @@ import { colocarTabelaFerrosNaPrancha } from '../../apps/web/src/editor/tabelaFe
 import { levelBox, pilhaDoPilar } from '@hestia/render';
 import { newSheet } from '../../apps/web/src/editor/sheetActions.ts';
 import { insertViewsWithMode } from '../../apps/web/src/editor/sheetInsertPreview.ts';
+import { gerarFolhasArquitetura } from './folhas-arquitetura.mts';
 
 export const T = 'lv_0';
 export const S = 'lv_1';
@@ -484,6 +485,11 @@ export function gerarPranchas(base: Project): { project: Project; pranchas: Pran
     store.exec({ type: 'addSheet', sheet: sh });
     return sh.id;
   };
+
+  // Folhas de arquitetura A-00 a A-08 regeradas pela mesma função do modelo só de arquitetura (substitui as antigas).
+  tenta('folhas de arquitetura A-00 a A-08', () => {
+    gerarFolhasArquitetura(store, { estrutura: true });
+  });
 
   // plantas de formas: fundação, superior e cobertura
   const plantas: Array<[string, string, string, string]> = [

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { cameraDaVista3D, sheetView3DCameraIssue, view3dOf, type Project, type SheetViewport } from '@hestia/model';
+import { cameraDaVista3D, hiddenElementIdsOf, sheetView3DCameraIssue, view3dOf, type Project, type SheetViewport } from '@hestia/model';
 import { resolveLevel } from '@hestia/engine';
 import {
   criarCenaVista3dWasm,
@@ -248,30 +248,51 @@ function enquadrarNoQuadro(orb: OrbitCamera, box: THREE.Box3, folga = 0.92): voi
   ] as const;
   const q = new THREE.Vector3();
   const ndc = new THREE.Vector3();
-  for (let iter = 0; iter < 8; iter++) {
+  /** Maior |NDC| das esquinas, ou Infinity se alguma fica atrás da câmera. */
+  const medir = (): number => {
     orb.apply();
     const cam = orb.camera;
     cam.updateMatrixWorld(true);
     cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
     let maior = 0;
-    let atras = false;
     for (const c of cantos) {
       q.set(c[0], c[1], c[2]).applyMatrix4(cam.matrixWorldInverse);
-      if (q.z >= -1e-6) {
-        atras = true;
-        break;
-      }
+      if (q.z >= -1e-6) return Infinity;
       ndc.set(c[0], c[1], c[2]).project(cam);
       maior = Math.max(maior, Math.abs(ndc.x), Math.abs(ndc.y));
     }
-    if (!atras && maior <= folga + 1e-6) return;
-    const fator = atras ? 1.5 : Math.max(1.02, maior / folga);
-    orb.distance = Math.min(600, orb.distance * fator);
-    if (orb.distance >= 600) {
-      orb.apply();
-      return;
-    }
+    return maior;
+  };
+  // Ajusta a distância para o desenho preencher o quadro (nem recortado, nem minúsculo): busca binária no intervalo.
+  let lo = 0.5;
+  let hi = 600;
+  const d0 = orb.distance;
+  if (medir() <= folga) {
+    hi = d0;
+    lo = 0.5;
+  } else {
+    lo = d0;
+    hi = 600;
   }
+  if (medir() > folga) {
+    for (let i = 0; i < 22; i++) {
+      const mid = (lo + hi) / 2;
+      orb.distance = mid;
+      if (medir() <= folga) hi = mid;
+      else lo = mid;
+    }
+    orb.distance = hi;
+  } else {
+    // Cabe com folga: aproxima até a maior distância que ainda cabe.
+    for (let i = 0; i < 22; i++) {
+      const mid = (lo + hi) / 2;
+      orb.distance = mid;
+      if (medir() <= folga) hi = mid;
+      else lo = mid;
+    }
+    orb.distance = hi;
+  }
+  orb.apply();
 }
 
 /** Calcula os parâmetros planos da câmera/viewport para o kernel Rust. */
@@ -484,9 +505,32 @@ export function vista3dPartsDeVetores(vetores: VetoresDaCena, p: Project, vp: Sh
  * Partes da vista 3D para a prancha: caminhos vetoriais em mm de papel, já recortados ao quadro. Sem modelo, devolve
  * vazio (a moldura e a legenda continuam sendo do compositor da prancha).
  */
+const projetosFiltrados = new WeakMap<Project, Map<string, Project>>();
+
+/** Projeto da vista 3D com a ocultação permanente da própria vista (sem tocar no padrão do projeto). */
+function projetoDaVista3d(p: Project, vp: SheetViewport): Project {
+  if (vp.view.kind !== '3d' || !vp.view.hidden) return p;
+  const chave = JSON.stringify([vp.view.hidden.categories ? [...vp.view.hidden.categories].sort() : null, vp.view.hidden.elements ? [...vp.view.hidden.elements].sort() : null]);
+  let porChave = projetosFiltrados.get(p);
+  if (!porChave) {
+    porChave = new Map();
+    projetosFiltrados.set(p, porChave);
+  }
+  const guardado = porChave.get(chave);
+  if (guardado) return guardado;
+  const ocultos = new Set(hiddenElementIdsOf(p, vp.view.hidden));
+  if (ocultos.size === 0) return p;
+  const elements: Project['elements'] = {};
+  for (const [id, e] of Object.entries(p.elements)) if (!ocultos.has(id)) elements[id] = e;
+  const q: Project = { ...p, elements };
+  porChave.set(chave, q);
+  return q;
+}
+
 export function vista3dParts(p: Project, vp: SheetViewport): ViewportParts {
   if (vp.view.kind !== '3d') return emptyParts();
-  const cena = cenaDe(p);
+  const q = projetoDaVista3d(p, vp);
+  const cena = cenaDe(q);
   if (!cena) return emptyParts();
-  return segmentosParaParts(segmentosDeCenaVista3d(cena, p, vp));
+  return segmentosParaParts(segmentosDeCenaVista3d(cena, q, vp));
 }

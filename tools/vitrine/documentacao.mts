@@ -39,6 +39,7 @@ import { sectionLineOf } from '@hestia/model';
 import { pdfSheetOf } from '../../apps/web/src/editor/sheetImages.ts';
 import { docsActions } from '../../apps/web/src/actions/docs/index.ts';
 import { elevationSpecs } from '../../apps/web/src/editor/elevations.ts';
+import { gerarFolhasArquitetura } from './folhas-arquitetura.mts';
 
 const PASTA = `${process.env.HOME}/Área de trabalho/casa-vitrine-029`;
 const args = process.argv.slice(2).filter((a) => a !== '--');
@@ -74,6 +75,8 @@ async function acao(id: string, params: Record<string, unknown>): Promise<Record
 const T = 'lv_0';
 const S = 'lv_1';
 const C = 'lv_2';
+// Cobertura do estar na mesma planta da cobertura geral, na cota +7,25 (mesma geometria, agora visível na A-04).
+exec({ type: 'updateElements', ids: ['L-COB-ESTAR'], patch: { levelId: C, heightOffset: 0.9 } } as Command, 'cobertura do estar');
 
 // ================================================================== 1. códigos de tipo de esquadria (P1…, J1…)
 // Os tipos vieram do catálogo com códigos repetidos (três tipos "J-71", dois "P-97"): para a etiqueta e o quadro, cada
@@ -163,7 +166,7 @@ for (const lv of [T, S, C]) exec({ type: 'setViewHidden', target: { kind: 'plan'
 
 // ================================================================== 4. implantação (planta adicional do térreo)
 const PV_IMPL = 'pv_implantacao';
-exec({ type: 'addPlanView', plan: { id: PV_IMPL, levelId: T, discipline: 'arquitetura', name: 'Implantação e locação', hidden: { categories: ['component', 'room', 'stair'] } } }, 'implantação');
+exec({ type: 'addPlanView', plan: { id: PV_IMPL, levelId: T, discipline: 'arquitetura', name: 'Implantação e locação', hidden: { categories: ['component', 'room'] } } }, 'implantação');
 {
   // lote 20 × 40 e recuos (frente 5,0; laterais 1,5; fundo 3,0) cotados do alinhamento às faces da casa
   // faces externas das paredes do térreo (a casa, sem o muro e a área externa)
@@ -357,185 +360,14 @@ const TPL_ID = 'shtpl_casa_vitrine_a1';
 const modelo: SheetTemplate = { id: TPL_ID, name: 'Casa Vitrine — A1 paisagem', size: 'A1', orientation: 'landscape', margin: 10, margins: { left: 25, right: 10, top: 10, bottom: 10 }, stampId: STAMP_ID, anchor: 'bottom-right' };
 exec({ type: 'upsertSheetTemplate', template: modelo }, 'modelo de prancha');
 
-// ================================================================== 8. pranchas
-const DATA = '15/12/2026';
-const titulo = (scaleNote: string): TitleBlock => ({
-  project: 'Casa Vitrine — residência unifamiliar',
-  client: 'Cliente exemplo',
-  address: 'Rua Exemplo, 100 — Lote 12, Quadra B — Cidade exemplo',
-  author: 'Hestia — projeto exemplo',
-  responsible: 'Hestia',
-  responsibleRegistration: 'Registro profissional de exemplo',
-  officeName: 'Hestia — projeto exemplo',
-  status: 'Estudo',
-  date: DATA,
-  revision: 'R00',
-  scaleNote,
-  free: 'Documento de exemplo, sem valor legal',
-});
-
-/** Prancha nova pelo modelo de prancha (como "Nova prancha do modelo"), com número, nome e carimbo preenchido. */
-function prancha(number: string, name: string, scaleNote: string): Id {
-  const id = newId('sht');
-  const s: Sheet = {
-    id,
-    number,
-    name,
-    size: modelo.size,
-    orientation: modelo.orientation,
-    margin: modelo.margin,
-    margins: modelo.margins,
-    titleBlock: titulo(scaleNote),
-    viewports: [],
-    discipline: 'Arquitetura',
-    viewLabel: { scalePosition: 'below', nameSizeMm: 4, scaleSizeMm: 3, numberSizeMm: 4, showNumber: false, showScale: true, rule: true },
-    stamp: { templateId: STAMP_ID, anchor: 'bottom-right' },
-    revisions: [{ tag: 'R00', date: DATA, description: 'Emissão inicial (exemplo)', by: 'Hestia' }],
-  };
-  exec({ type: 'addSheet', sheet: s }, `prancha ${number}`);
-  return id;
-}
-
-/** Centro do desenho que o programa usa para cada fonte (a âncora da vista recebe esse centro). */
-function centroDaFonte(view: SheetViewSource): { x: number; y: number } {
-  if (view.kind === 'plan') {
-    const b = levelBox(pj(), view.levelId)!;
-    return { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 };
-  }
-  if (view.kind === 'section') {
-    const sv = pj().views.find((v) => v.id === view.sectionId)!;
-    const b = sectionBox(computeSectionCached(pj(), sectionLineOf(pj(), sv)))!;
-    return { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 };
-  }
-  return { x: 0, y: 0 };
-}
-
-/** Caixa do conteúdo (m) de uma fonte de corte: para recortar a vista justa. */
-function caixaDoCorte(sectionId: Id): { minX: number; minY: number; maxX: number; maxY: number } {
-  const sv = pj().views.find((v) => v.id === sectionId)!;
-  return sectionBox(computeSectionCached(pj(), sectionLineOf(pj(), sv)))!;
-}
-
-/**
- * Coloca uma vista: `mundo` é o retângulo do modelo (m) que deve aparecer; `papel` é o canto inferior esquerdo da caixa
- * (mm). A âncora faz o ponto `mundo.min` cair em `papel` + folga.
- */
-function vista(sheetId: Id, view: SheetViewSource, scale: number, papel: { x: number; y: number }, mundo: { x0: number; y0: number; x1: number; y1: number }, title: string, folga = 6, extra: Partial<SheetViewport> = {}): Id {
-  const k = 1000 / scale;
-  const c = centroDaFonte(view);
-  const size = { w: (mundo.x1 - mundo.x0) * k + 2 * folga, h: (mundo.y1 - mundo.y0) * k + 2 * folga };
-  const anchor = { x: papel.x + folga + (c.x - mundo.x0) * k, y: papel.y + folga + (c.y - mundo.y0) * k };
-  const id = newId('vpt');
-  exec({ type: 'addViewport', sheetId, viewport: { id, view, at: papel, size, scale, title, anchor, frame: false, ...extra } }, `vista ${title}`);
-  return id;
-}
-
-function texto(sheetId: Id, at: { x: number; y: number }, size: { w: number; h: number }, text: string, sizeMm: number, align: 'left' | 'center' | 'right' = 'left'): void {
-  exec({ type: 'addViewport', sheetId, viewport: { id: newId('vpt'), view: { kind: 'freeText', text, sizeMm, align }, at, size, scale: 1, frame: false, label: { show: false } } }, 'texto livre');
-}
-
-function vista3d(sheetId: Id, at: { x: number; y: number }, size: { w: number; h: number }, title: string, cam: { az: number; el: number; dist: number; alvo: { x: number; y: number; z: number }; ortho?: boolean }, label = true): void {
-  const rad = Math.PI / 180;
-  exec({
-    type: 'addViewport',
-    sheetId,
-    viewport: {
-      id: newId('vpt'), at, size, scale: 100, title, frame: false,
-      view: { kind: '3d', camera: { azimuth: cam.az * rad, elevation: cam.el * rad, distance: cam.dist, target: cam.alvo, ortho: cam.ortho ?? false } },
-      label: label ? { showScale: false } : { show: false },
-    },
-  }, `3d ${title}`);
-}
-
-// caixa útil: x 10…759 (o carimbo ocupa 759…831), y 10…584
-const X0 = 10;
-const X1 = 755;
-const Y0 = 10;
-const Y1 = 584;
-
-const pranchas: Array<{ id: Id; number: string; name: string }> = [];
-const nova = (number: string, name: string, scaleNote: string): Id => {
-  const id = prancha(number, name, scaleNote);
-  pranchas.push({ id, number, name });
-  return id;
-};
-// A-00 capa (a lista de desenhos é preenchida no fim, quando todas as pranchas existem)
-const capa = nova('A-00', 'Capa e lista de desenhos', 'Sem escala');
-vista3d(capa, { x: X0 + 25, y: 140 }, { w: 500, h: 440 }, 'Perspectiva da rua (sudoeste)', { az: 238, el: 20, dist: 44, alvo: { x: 10, y: 16, z: 3 } });
-vista3d(capa, { x: 540, y: 330 }, { w: 215, h: 250 }, 'Perspectiva dos fundos (nordeste)', { az: 60, el: 18, dist: 48, alvo: { x: 10, y: 20, z: 2.5 } });
-
-// A-01 implantação e locação 1:100 + corte CC (piscina e terreno) 1:50
-const impl = nova('A-01', 'Implantação, corte CC e quadro de áreas', 'Indicadas');
-vista(impl, { kind: 'plan', levelId: T, planId: PV_IMPL }, 100, { x: X0 + 25, y: Y0 + 25 }, { x0: -4.528, y0: -4.99, x1: 24.728, y1: 42.1 }, 'Implantação e locação');
-corteNaPrancha(impl, 'V-AA', 75, { x: 350, y: 300 }, 'Corte CC — piscina e terreno', { t0: 3, t1: 18 }, { x0: -0.05, y0: -1.55, x1: 24.95, y1: 7.35 });
-for (const lv of pj().levels) exec({ type: 'setSectionLevelExtent', sectionId: 'V-AA', levelId: lv.id, extent: { a: -0.2, b: 21.9 } }, 'nível V-AA');
-
-// A-02 térreo, A-03 superior, A-04 cobertura (1:50), todas com a mesma janela do modelo (vistas alinhadas entre pranchas)
-const CAIXA = { x0: -1.6, y0: 1.4, x1: 21.6, y1: 28.4 };
-const CAIXA_TERREO = { x0: -1.075, y0: -1.85, x1: 21.675, y1: 31.65 };
-const pt = nova('A-02', 'Planta baixa — térreo', '1:50');
-vista(pt, { kind: 'plan', levelId: T }, 75, { x: X0 + 224, y: Y0 + 25 }, CAIXA_TERREO, 'Planta baixa — térreo', 6, { showSectionMarks: false });
-const ps = nova('A-03', 'Planta baixa — pavimento superior', '1:50');
-vista(ps, { kind: 'plan', levelId: S }, 50, { x: X0 + 160, y: Y0 + 14 }, { x0: -1.025, y0: 1.1, x1: 20.9, y1: 27.925 }, 'Planta baixa — pavimento superior', 6, { showSectionMarks: false });
-const pc = nova('A-04', 'Planta de cobertura', '1:50');
-vista(pc, { kind: 'plan', levelId: C }, 50, { x: X0 + 159, y: Y0 + 25 }, { x0: -0.825, y0: 2.6, x1: 20.9, y1: 27.725 }, 'Planta de cobertura', 6, { showSectionMarks: false });
-
-// Linhas de nível de cortes e fachadas encurtadas na obra (ferramenta "extensão da linha de nível" da vista), para a
-// vista poder ser recortada justa sem cortar a cabeça do nível.
-function faixaDaObra(id: Id): { t0: number; t1: number; L: number } {
-  const sv = pj().views.find((v) => v.id === id)!;
-  const box = extensaoDaObra(pj())!;
-  const L = Math.hypot(sv.b.x - sv.a.x, sv.b.y - sv.a.y);
-  const d = { x: (sv.b.x - sv.a.x) / L, y: (sv.b.y - sv.a.y) / L };
-  const ts = [[box.minX, box.minY], [box.maxX, box.minY], [box.maxX, box.maxY], [box.minX, box.maxY]].map(([x, y]) => (x! - sv.a.x) * d.x + (y! - sv.a.y) * d.y);
-  return { t0: Math.max(0, Math.min(...ts)), t1: Math.min(L, Math.max(...ts)), L };
-}
-function encurtarNiveis(id: Id, t0: number, t1: number): void {
-  for (const lv of pj().levels) exec({ type: 'setSectionLevelExtent', sectionId: id, levelId: lv.id, extent: { a: t0, b: t1 } }, `nível ${id}`);
-}
-/** Corte/fachada na prancha: janela de t0−1,5 m até t1 + 1 m + cabeça do nível; altura pela caixa do desenho. */
-function corteNaPrancha(sheet: Id, id: Id, scale: number, at: { x: number; y: number }, nome: string, faixa?: { t0: number; t1: number }, janela?: { x0: number; y0: number; x1: number; y1: number }): void {
-  const f = faixa ?? faixaDaObra(id);
-  encurtarNiveis(id, f.t0 - 1, f.t1 + 1);
-  const b = caixaDoCorte(id);
-  console.log('corte', nome, 'caixa', b.minX.toFixed(2), b.maxX.toFixed(2), b.minY.toFixed(2), b.maxY.toFixed(2), 'faixa', f.t0.toFixed(2), f.t1.toFixed(2));
-  vista(sheet, { kind: 'section', sectionId: id }, scale, at, janela ?? { x0: f.t0 - 1.2, y0: b.minY - 0.3, x1: f.t1 + 3.2, y1: b.maxY + 0.3 }, nome);
-}
-
-// A-05 cortes AA e BB (1:50); o AA é recortado na casa (o trecho da piscina está no corte CC)
-const pcortes = nova('A-05', 'Cortes AA e BB', '1:50');
-corteNaPrancha(pcortes, V_A, 50, { x: X0 + 20, y: 320 }, 'Corte AA — escada e pé-direito duplo', { t0: 0.6, t1: 25.2 }, { x0: -0.2, y0: -1.9, x1: 35.2, y1: 7.5 });
-corteNaPrancha(pcortes, V_B, 50, { x: X0 + 25, y: Y0 + 110 }, 'Corte BB — transversal pelo estar', undefined, { x0: 1, y0: -0.9, x1: 26.45, y1: 7.5 });
-
-// A-06 fachadas sul e norte, A-07 leste e oeste (1:50)
-const pf1 = nova('A-06', 'Fachadas sul e norte', '1:50');
-corteNaPrancha(pf1, fachada('south'), 50, { x: X0 + 25, y: 330 }, 'Fachada sul (rua)', undefined, { x0: -0.2, y0: -0.9, x1: 26.1, y1: 7.5 });
-corteNaPrancha(pf1, fachada('north'), 50, { x: X0 + 25, y: Y0 + 30 }, 'Fachada norte (piscina)', undefined, { x0: 2.9, y0: -0.9, x1: 28.5, y1: 7.5 });
-const pf2 = nova('A-07', 'Fachadas leste e oeste', '1:50');
-corteNaPrancha(pf2, fachada('east'), 50, { x: X0 + 20, y: 320 }, 'Fachada leste');
-corteNaPrancha(pf2, fachada('west'), 50, { x: X0 + 20, y: Y0 + 30 }, 'Fachada oeste');
-
-// quadro de áreas na prancha da implantação, sob o corte CC
-{
-  const n = areaTableAllRows(pj(), 'pt').length;
-  const h = (n + 1) * 4.6 + 20;
-  exec({ type: 'addViewport', sheetId: impl, viewport: { id: newId('vpt'), view: { kind: 'areaTable' }, at: { x: 350, y: Y0 + 30 }, size: { w: 185, h }, scale: 100, title: 'Quadro de áreas', frame: false, label: { showScale: false } } }, 'quadro de áreas');
-  const q = buildOpeningSchedule(pj(), 'pt');
-  const hq = (q.rows.length + 3) * 4.6 + 12;
-  exec({ type: 'addViewport', sheetId: impl, viewport: { id: newId('vpt'), view: { kind: 'scheduleTable', table: 'openings' }, at: { x: 545, y: Y0 + 30 }, size: { w: 210, h: hq }, scale: 100, title: 'Quadro de esquadrias', frame: false, label: { showScale: false } } }, 'quadro de esquadrias');
-}
-// A-08 perspectivas
-const pq = nova('A-08', 'Perspectivas', 'Sem escala');
-vista3d(pq, { x: X0 + 25, y: 340 }, { w: 355, h: 235 }, 'Vista aérea (sudeste)', { az: 300, el: 34, dist: 44, alvo: { x: 10, y: 18, z: 1 } });
-vista3d(pq, { x: 385, y: 390 }, { w: 365, h: 185 }, 'Piscina e varanda gourmet (noroeste)', { az: 128, el: 14, dist: 32, alvo: { x: 11, y: 20, z: 2.5 } });
-
-// lista de desenhos na capa (texto livre gerado da própria lista de pranchas)
-{
-  const linhas = pranchas.map((p) => `${p.number}   ${p.name}`).join('\n');
-  texto(capa, { x: 540, y: 140 }, { w: 215, h: 170 }, `LISTA DE DESENHOS\n\n${linhas}`, 4);
-  texto(capa, { x: X0 + 25, y: Y0 + 15 }, { w: 500, h: 110 }, 'CASA VITRINE\nResidência unifamiliar de alto padrão\n2 pavimentos · cerca de 467 m² de área útil · lote 20 × 40 m\nProjeto exemplo do Hestia', 8);
-}
-void X1;
+// ================================================================== 8. pranchas (a mesma função para o modelo de arquitetura e o estrutural)
+gerarFolhasArquitetura(store);
+void resolveRooms;
+void buildOpeningSchedule;
+void openingScheduleToCsv;
+void unitsOf;
+void areaTableAllRows;
+void openingTagPoint;
 
 // ================================================================== 9. saída
 const p = pj();

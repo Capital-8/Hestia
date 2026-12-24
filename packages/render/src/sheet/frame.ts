@@ -112,10 +112,12 @@ function sourceName(p: Project, view: SheetViewSource, lang: Lang): string {
 }
 
 /** Escalas usadas na prancha, sem repetição, em ordem: "1:50 · 1:100". Só vistas com escala (o 3D não entra). */
-function scalesLine(s: Sheet, lang: Lang): string {
+export function scalesLine(s: Sheet, lang: Lang): string {
   const comEscala = (v: SheetViewport): boolean => v.view.kind !== 'freeText' && v.view.kind !== 'freeImage' && v.view.kind !== '3d' && v.view.kind !== 'mepLegend' && v.view.kind !== 'loadSchedule' && v.view.kind !== 'mepTable' && v.view.kind !== 'preventivoTable' && v.view.kind !== 'preventivoNotes' && v.view.kind !== 'tabelaDimensionamentoHidraulico' && v.view.kind !== 'scheduleTable' && v.view.kind !== 'sheetList' && v.view.kind !== 'unifilar' && v.view.kind !== 'esquemaQuadro';
-  const set = [...new Set(s.viewports.filter(comEscala).map((v) => v.scale))];
-  return set.length ? set.map((k) => `1:${k}`).join(' · ') : translate(lang, 'rn_sheet_no_scale');
+  const set = [...new Set(s.viewports.filter(comEscala).map((v) => v.scale))].sort((a, b) => a - b);
+  if (set.length === 0) return translate(lang, 'rn_sheet_no_scale');
+  if (set.length === 1) return `1:${set[0]}`;
+  return translate(lang, 'rn_sheet_scales_varied');
 }
 
 /** Altura total do carimbo, já contando a tabela de revisões (uma linha por revisão, acima do bloco). */

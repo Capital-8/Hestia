@@ -86,10 +86,12 @@ describe('laje na planta (D1)', () => {
     }
   });
 
-  it('grosseiro: só o preenchimento chapado, sem contorno nem seta', () => {
+  it('grosseiro: preenchimento chapado, contorno e X do furo, sem hachura nem seta', () => {
     const ops = slabOps(slabProject({ holes: [HOLE], slope: { origin: { x: 0, y: 0 }, dir: { x: 1, y: 0 }, percent: 5 } }), 'coarse');
-    expect(ops.fills).toHaveLength(1);
-    expect(ops.strokes).toHaveLength(0);
+    expect(ops.fills).toHaveLength(2);
+    expect(ops.fills[0]!.hatch).toBeUndefined();
+    expect(ops.fills[1]!.contour).toBe(true);
+    expect(ops.strokes).toHaveLength(2);
     expect(ops.labels).toHaveLength(0);
   });
 

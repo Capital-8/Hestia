@@ -33,6 +33,7 @@ const PT = {
 
   // ---- carimbo de prancha --------------------------------------------------------------------------------
   rn_sheet_no_scale: 'Sem escala',
+  rn_sheet_scales_varied: 'Indicadas',
   rn_cotas_em_cm: 'COTAS EM CM',
   rn_sheet_view_missing: 'Vista inexistente',
   rn_sheet_view_removed: 'Vista removida',
@@ -210,6 +211,7 @@ const EN: Record<DictKey, string> = {
   rn_stair_up: 'UP',
 
   rn_sheet_no_scale: 'Not to Scale',
+  rn_sheet_scales_varied: 'Scales indicated',
   rn_cotas_em_cm: 'DIMENSIONS IN CM',
   rn_sheet_view_missing: 'View not found',
   rn_sheet_view_removed: 'View removed',
@@ -397,6 +399,7 @@ const ES: Record<DictKey, string> = {
   rn_stair_up: 'SUBE',
 
   rn_sheet_no_scale: 'Sin escala',
+  rn_sheet_scales_varied: 'Escalas indicadas',
   rn_cotas_em_cm: 'COTAS EN CM',
   rn_sheet_view_missing: 'Vista inexistente',
   rn_sheet_view_removed: 'Vista eliminada',
@@ -569,6 +572,7 @@ const DE: Record<DictKey, string> = {
   rn_stair_up: 'AUF',
 
   rn_sheet_no_scale: 'Ohne Maßstab',
+  rn_sheet_scales_varied: 'Wie angegeben',
   rn_cotas_em_cm: 'MASSE IN CM',
   rn_sheet_view_missing: 'Ansicht nicht vorhanden',
   rn_sheet_view_removed: 'Ansicht entfernt',
@@ -741,6 +745,7 @@ const FR: Record<DictKey, string> = {
   rn_stair_up: 'MONTER',
 
   rn_sheet_no_scale: 'Sans échelle',
+  rn_sheet_scales_varied: 'Comme indiqué',
   rn_cotas_em_cm: 'COTES EN CM',
   rn_sheet_view_missing: 'Vue introuvable',
   rn_sheet_view_removed: 'Vue supprimée',
@@ -913,6 +918,7 @@ const IT: Record<DictKey, string> = {
   rn_stair_up: 'SALI',
 
   rn_sheet_no_scale: 'Senza scala',
+  rn_sheet_scales_varied: 'Come indicato',
   rn_cotas_em_cm: 'QUOTE IN CM',
   rn_sheet_view_missing: 'Vista inesistente',
   rn_sheet_view_removed: 'Vista rimossa',
@@ -1085,6 +1091,7 @@ const PL: Record<DictKey, string> = {
   rn_stair_up: 'W GÓRĘ',
 
   rn_sheet_no_scale: 'Bez skali',
+  rn_sheet_scales_varied: 'Jak wskazano',
   rn_cotas_em_cm: 'WYMIARY W CM',
   rn_sheet_view_missing: 'Widok nie istnieje',
   rn_sheet_view_removed: 'Widok usunięty',

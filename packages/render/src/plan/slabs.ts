@@ -111,10 +111,11 @@ export function slabOpsOf(p: Project, s: ResolvedSlab, theme: PlanTheme, dark: b
   const color = surfaceColor(cp.fundo, fillBase, dark ? 0.38 : 0.6, paint);
   const hatch = cp.padrao ? { ...cp.padrao, color: corDaHachuraPrancha(cp.padrao.color, paint, theme.ink, fillBase), ...(papelDaHachura(paint) ? { papel: papelDaHachura(paint) } : {}), ...(fine ? {} : { zoomMin: 40 }) } : undefined;
   out.fills.push({ polygons: region, color, alpha: 1, hatch });
-  out.strokes.push(...holeMarkOps(s.polygon, theme, paint, detail));
+  // O detalhe grosseiro tira a hachura/pontilhado, nunca a borda da laje nem o X das aberturas.
+  out.strokes.push(...holeMarkOps(s.polygon, theme, paint, detail === 'coarse' ? 'medium' : detail));
   const at = labelPoint(s.polygon);
+  out.fills.push({ polygons: region, color: mix(theme.ink, fillBase, 0.35), alpha: 1, contour: true, faixa: espessuraDeCorte(paint) });
   if (detail !== 'coarse') {
-    out.fills.push({ polygons: region, color: mix(theme.ink, fillBase, 0.35), alpha: 1, contour: true, faixa: espessuraDeCorte(paint) });
     // Linha de membrana na face da própria camada (P8): ela pode ir ao núcleo da parede.
     for (const l of s.layers) if (l.membrane) out.strokes.push(...membraneLineOps(l.polygon, theme, paint.pen?.hidden));
     if (s.slope && at) {
