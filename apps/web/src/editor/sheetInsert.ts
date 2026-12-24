@@ -35,7 +35,7 @@ import {
   type SheetViewSource,
   esquemaDeMontagemDoQuadro,
 } from '@hestia/model';
-import { areaTableLevelsSizeMm, armaduraDetailContentMm, caixaDaSecaoHorizontalPilar, computeSectionCached, detalhePreventivoContentMm, escalaDoDetalhePreventivo, familyDetailContentMm, legendaPreventivoSizeMm, mepSheetSizeMm, obraFrameBox, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, tamanhoDoEsquemaDoQuadro, viewportModelPoint, viewportModelPointOfView, STAMP_H, STAMP_W, tamanhoDoUnifilarMm, extensaoDaObra, levelBox, mepSheetTemLinhas, t as tRender } from '@hestia/render';
+import { areaTableLevelsSizeMm, armaduraDetailContentMm, caixaDaSecaoHorizontalPilar, caixaDasChamadasDaPlanta, computeSectionCached, detalhePreventivoContentMm, escalaDoDetalhePreventivo, familyDetailContentMm, legendaPreventivoSizeMm, mepSheetSizeMm, obraFrameBox, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, tamanhoDoEsquemaDoQuadro, viewportModelPoint, viewportModelPointOfView, STAMP_H, STAMP_W, tamanhoDoUnifilarMm, extensaoDaObra, levelBox, mepSheetTemLinhas, t as tRender } from '@hestia/render';
 import { dimensionamentoHidraulicoDoProjeto, quantitativosHidraulicosDoProjeto } from '@hestia/engine';
 import { t, useI18n } from './i18n.ts';
 import { addSheetAction, defaultViewSize, newSheet, SCALE_OPTIONS } from './sheetActions.ts';
@@ -86,6 +86,21 @@ export function contentSizeMm(p: Project, view: SheetViewSource, scale: number):
     const frame = levelId ? obraFrameBox(p, levelId) : null;
     const box = frame ? { minX: frame.minX + 0.5, minY: frame.minY + 0.5, maxX: frame.maxX - 0.5, maxY: frame.maxY - 0.5 } : null;
     if (!box) return fallbackSize(view);
+    // A caixa da planta do preventivo inclui os círculos das chamadas (não podem sair cortados na borda da vista).
+    const chamadas = view.kind === 'plan' ? caixaDasChamadasDaPlanta(p, view.levelId, view.planId, scale, p.lang ?? 'pt') : null;
+    if (chamadas) {
+      const centro = viewportModelPointOfView(p, view, scale);
+      const minX = Math.min(box.minX, chamadas.minX);
+      const maxX = Math.max(box.maxX, chamadas.maxX);
+      const minY = Math.min(box.minY, chamadas.minY);
+      const maxY = Math.max(box.maxY, chamadas.maxY);
+      const meiaLargura = Math.max(centro.x - minX, maxX - centro.x);
+      const meiaAltura = Math.max(centro.y - minY, maxY - centro.y);
+      return {
+        w: Math.max(0, 2 * meiaLargura) * mmPerM + CONTENT_PADDING_MM,
+        h: Math.max(0, 2 * meiaAltura) * mmPerM + CONTENT_PADDING_MM,
+      };
+    }
     return {
       w: Math.max(0, box.maxX - box.minX) * mmPerM + CONTENT_PADDING_MM,
       h: Math.max(0, box.maxY - box.minY) * mmPerM + CONTENT_PADDING_MM,
@@ -699,7 +714,7 @@ function ajustarVistaParaFolha(p: Project, sheet: Sheet, view: SheetViewSource, 
 
 
 /** Centro (m) da caixa da planta automática: obra + pontos da disciplina do nível (sem lote/terreno). */
-function caixaDaPlantaAutomatica(p: Project, view: Extract<SheetViewSource, { kind: 'plan' }>): { minX: number; minY: number; maxX: number; maxY: number } | null {
+function caixaDaPlantaAutomatica(p: Project, view: Extract<SheetViewSource, { kind: 'plan' }>, scale: number, lang: Lang): { minX: number; minY: number; maxX: number; maxY: number } | null {
   const plano = p.planViews?.find((x) => x.id === view.planId);
   const disciplina = plano?.discipline;
   // A edificação (paredes, lajes, esquadrias...) mais os pontos da disciplina desta planta; lote, terreno e as
@@ -711,19 +726,27 @@ function caixaDaPlantaAutomatica(p: Project, view: Extract<SheetViewSource, { ki
     return d === disciplina || p.componentFamilies?.[e.familyId]?.disciplina === disciplina;
   }));
   const raw = extensaoDaObra({ ...p, elements: elementos }, view.levelId);
-  if (!raw) return null;
-  return { minX: raw.minX, minY: raw.minY, maxX: raw.maxX, maxY: raw.maxY };
+  const chamadas = caixaDasChamadasDaPlanta(p, view.levelId, view.planId, scale, lang);
+  if (!raw && !chamadas) return null;
+  if (!raw) return { ...chamadas! };
+  if (!chamadas) return { minX: raw.minX, minY: raw.minY, maxX: raw.maxX, maxY: raw.maxY };
+  return {
+    minX: Math.min(raw.minX, chamadas.minX),
+    minY: Math.min(raw.minY, chamadas.minY),
+    maxX: Math.max(raw.maxX, chamadas.maxX),
+    maxY: Math.max(raw.maxY, chamadas.maxY),
+  };
 }
 
-function tamanhoDaPlantaAutomatica(p: Project, view: Extract<SheetViewSource, { kind: 'plan' }>, scale: number): { w: number; h: number } {
-  const box = caixaDaPlantaAutomatica(p, view);
+function tamanhoDaPlantaAutomatica(p: Project, view: Extract<SheetViewSource, { kind: 'plan' }>, scale: number, lang: Lang): { w: number; h: number } {
+  const box = caixaDaPlantaAutomatica(p, view, scale, lang);
   if (!box) return contentSizeMm(p, view, scale);
   const mmPerM = 1000 / scale;
   return { w: Math.max(1, (box.maxX - box.minX) * mmPerM + 20), h: Math.max(1, (box.maxY - box.minY) * mmPerM + 20) };
 }
 
-function anchorDaPlantaAutomatica(p: Project, view: Extract<SheetViewSource, { kind: 'plan' }>, at: { x: number; y: number }, size: Size, scale: number): { x: number; y: number } | undefined {
-  const box = caixaDaPlantaAutomatica(p, view);
+function anchorDaPlantaAutomatica(p: Project, view: Extract<SheetViewSource, { kind: 'plan' }>, at: { x: number; y: number }, size: Size, scale: number, lang: Lang): { x: number; y: number } | undefined {
+  const box = caixaDaPlantaAutomatica(p, view, scale, lang);
   const level = levelBox(p, view.levelId);
   if (!box || !level) return undefined;
   const centroDesejado = { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 };
@@ -773,16 +796,16 @@ function preencherFolha(p: Project, sheet: Sheet, defs: readonly DefVista[], lan
       const planView = def.view;
       const util = { w: innerSize.w, h: innerSize.h - 14 };
       scale = def.scale;
-      size = tamanhoDaPlantaAutomatica(p, planView, scale);
+      size = tamanhoDaPlantaAutomatica(p, planView, scale, lang);
       if (size.w > util.w + 1e-6 || size.h > util.h + 1e-6) {
         const escalas = [...SCALE_OPTIONS].sort((a, b) => a - b);
         const achada = escalas.find((k) => {
-          const c = tamanhoDaPlantaAutomatica(p, planView, k);
+          const c = tamanhoDaPlantaAutomatica(p, planView, k, lang);
           return c.w <= util.w + 1e-6 && c.h <= util.h + 1e-6;
         });
         if (achada !== undefined) {
           scale = achada;
-          size = tamanhoDaPlantaAutomatica(p, planView, scale);
+          size = tamanhoDaPlantaAutomatica(p, planView, scale, lang);
         }
       }
     } else {
@@ -821,7 +844,7 @@ function preencherFolha(p: Project, sheet: Sheet, defs: readonly DefVista[], lan
       ...(autoPlan ? { showSectionMarks: false, frame: false } : {}),
     };
     if (autoPlan && def.view.kind === 'plan') {
-      const anchor = anchorDaPlantaAutomatica(p, def.view, spot, size, scale);
+      const anchor = anchorDaPlantaAutomatica(p, def.view, spot, size, scale, lang);
       if (anchor) vp.anchor = anchor;
     }
     planned.push(vp);
@@ -1091,7 +1114,7 @@ function folhasAutomaticasDoModelo(p: Project, lang: Lang, prefixo?: string): Sh
     return size;
   };
   const itemPlano = (view: SheetViewSource, scale: number): ItemAuto => {
-    const size = view.kind === 'plan' ? tamanhoDaPlantaAutomatica(p, view, scale) : contentSizeMm(p, view, scale);
+    const size = view.kind === 'plan' ? tamanhoDaPlantaAutomatica(p, view, scale, lang) : contentSizeMm(p, view, scale);
     return { view, scale, size };
   };
   const itemFixo = (view: SheetViewSource, scale: number, maxH?: number): ItemAuto => ({ view, scale, size: tamanhoDeVista(view, maxH, scale) });
@@ -1100,7 +1123,7 @@ function folhasAutomaticasDoModelo(p: Project, lang: Lang, prefixo?: string): Sh
       const auto = autoPlan && item.view.kind === 'plan';
       const vp: SheetViewport = { id: newViewportId(), view: item.view, at, size: item.size, scale: item.scale, ...(auto ? { showSectionMarks: false, frame: false } : {}) };
       if (auto && item.view.kind === 'plan') {
-        const anchor = anchorDaPlantaAutomatica(p, item.view, at, item.size, item.scale);
+        const anchor = anchorDaPlantaAutomatica(p, item.view, at, item.size, item.scale, lang);
         if (anchor) vp.anchor = anchor;
       }
       return vp;
@@ -1268,8 +1291,10 @@ function folhasAutomaticasDoModelo(p: Project, lang: Lang, prefixo?: string): Sh
     };
 
     if (pvPrev.length > 0) {
-      const vLegFire: SheetViewSource = { kind: 'mepLegend', part: 'fire' };
-      const legendaFire = vistaTemConteudo(p, vLegFire, lang) ? { view: vLegFire, scale: 100 } : null;
+      const legendaDoPlano = (pv: (typeof pvPrev)[number]): { view: SheetViewSource; scale: number } | null => {
+        const view: SheetViewSource = { kind: 'mepLegend', part: 'fire', levelId: pv.levelId, planId: pv.id };
+        return vistaTemConteudo(p, view, lang) ? { view, scale: 100 } : null;
+      };
       const areaViews: Array<{ view: SheetViewSource; scale: number }> = [];
       const vAreaGlob: SheetViewSource = { kind: 'areaTable', scope: 'levels' };
       if (vistaTemConteudo(p, vAreaGlob, lang)) areaViews.push({ view: vAreaGlob, scale: 100 });
@@ -1289,15 +1314,17 @@ function folhasAutomaticasDoModelo(p: Project, lang: Lang, prefixo?: string): Sh
 
       const equipsPlano0 = eqViews.slice(0, 4);
       const restantes = [...areaViews, ...eqViews.slice(4), ...notas, ...incendio, ...placas];
-      const fixosPlano0 = [...(legendaFire ? [legendaFire] : []), ...equipsPlano0];
 
       const plano0 = pvPrev[0]!;
+      const legendaPlano0 = legendaDoPlano(plano0);
+      const fixosPlano0 = [...(legendaPlano0 ? [legendaPlano0] : []), ...equipsPlano0];
       const r0 = montarFolha(`${nomePrev} — ${t(lang, 'prevp_equipment_plan_sheet_name', { level: nomeNivel(plano0.levelId) })}`, nomePrev,
         [{ view: { kind: 'plan', levelId: plano0.levelId, planId: plano0.id } }], fixosPlano0, { exigirOcupacao: true });
       const escalaPrev = r0.escala;
 
       for (const pv of pvPrev.slice(1)) {
-        const fixos = legendaFire ? [legendaFire] : [];
+        const legenda = legendaDoPlano(pv);
+        const fixos = legenda ? [legenda] : [];
         montarFolha(`${nomePrev} — ${t(lang, 'prevp_equipment_plan_sheet_name', { level: nomeNivel(pv.levelId) })}`, nomePrev,
           [{ view: { kind: 'plan', levelId: pv.levelId, planId: pv.id } }], fixos, { exigirOcupacao: true, escalaFixa: escalaPrev });
       }
