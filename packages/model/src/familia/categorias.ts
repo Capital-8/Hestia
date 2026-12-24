@@ -87,6 +87,14 @@ export function ehCategoriaDeArquitetura(categoria: CategoriaFamilia | undefined
   return categoria !== undefined && CATEGORIAS_DE_PECA_DE_ARQUITETURA.includes(categoria);
 }
 
+/**
+ * A família tem símbolo 2D de planta (`vistas` com `planta` no plano XY)? Peças de arquitetura com símbolo saem na
+ * pena de mobiliário mesmo quando a família é de instalações (louças); as sem símbolo seguem o tom da disciplina.
+ */
+export function familiaComSimboloDePlanta(familia: Pick<Familia, 'simbolos'> | undefined): boolean {
+  return familia?.simbolos?.some((s) => s.vistas.includes('planta') && s.plano === 'xy') === true;
+}
+
 /** `true` para marcenaria/mobiliário: a família é um móvel. */
 export function ehCategoriaDeMovel(categoria: CategoriaFamilia): boolean {
   return CATEGORIAS_DE_MOVEL.includes(categoria);
