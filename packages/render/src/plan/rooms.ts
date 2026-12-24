@@ -8,11 +8,18 @@ import { ambientesDoNivel, escadasDoNivel } from './resolucao.ts';
 import { planViewOf } from './view.ts';
 import { penOuMm } from './penas.ts';
 import { surfaceColor, type PlanPaint } from './style.ts';
-import type { PlanTheme } from './types.ts';
+import type { LabelOp, PlanTheme } from './types.ts';
 import { numeroLegendaPisoAntiderrapante, simboloPisoAntiderrapanteOps } from './pisoAntiderrapante.ts';
 import { fmtNumLang, t, type Lang } from '../i18n.ts';
 import { planFootprint } from './stairs.ts';
 import { labelHitsObstacles, labelObstaclesOf, type LabelObstacle } from './labelAvoidance.ts';
+import {
+  caixaDasLinhasDoRotulo,
+  caixaDasLinhasDoRotuloEmModelo,
+  desvioVerticalGirado,
+  type LinhaCaixaRotulo,
+  type RetanguloRotulo,
+} from './labelGeometry.ts';
 
 /** Cor padrão do ambiente (sem cor própria): cinza-azulado claro, mais escuro no tema escuro. */
 const ROOM_DEFAULT = '#b8c4d4';
@@ -99,35 +106,15 @@ function segmentosDeParede(p: Project, levelId: Id): SegmentoParede[] {
   return out;
 }
 
-interface RetanguloModelo { x0: number; y0: number; x1: number; y1: number }
+type RetanguloModelo = RetanguloRotulo;
+type LinhaRotuloMm = LinhaCaixaRotulo;
 
-/** Uma linha do rótulo em mm de papel: largura/altura e deslocamento vertical a partir do ponto do rótulo. */
-interface LinhaRotuloMm { larguraMm: number; alturaMm: number; dyMm: number }
-
-/** Caixa de todas as linhas do rótulo em mm de papel, em relação ao ponto de âncora (texto alinhado à esquerda). */
 function caixaDoRotulo(linhas: readonly LinhaRotuloMm[], rot: number): RetanguloModelo {
-  const r = ((rot % 360) + 360) % 360;
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const l of linhas) {
-    let bx0: number, bx1: number, by0: number, by1: number;
-    if (r === 90) {
-      bx0 = -l.alturaMm; bx1 = 0; by0 = l.dyMm; by1 = l.dyMm + l.larguraMm;
-    } else if (r === 180) {
-      bx0 = -l.larguraMm; bx1 = 0; by0 = l.dyMm - l.alturaMm; by1 = l.dyMm;
-    } else if (r === 270) {
-      bx0 = 0; bx1 = l.alturaMm; by0 = l.dyMm; by1 = l.dyMm + l.larguraMm;
-    } else {
-      bx0 = 0; bx1 = l.larguraMm; by0 = l.dyMm; by1 = l.dyMm + l.alturaMm;
-    }
-    x0 = Math.min(x0, bx0); x1 = Math.max(x1, bx1);
-    y0 = Math.min(y0, by0); y1 = Math.max(y1, by1);
-  }
-  return { x0, y0, x1, y1 };
+  return caixaDasLinhasDoRotulo(linhas, rot);
 }
 
 function caixaDoRotuloEmModelo(at: Vec2, linhas: readonly LinhaRotuloMm[], rot: number, mPerMm: number): RetanguloModelo {
-  const c = caixaDoRotulo(linhas, rot);
-  return { x0: at.x + c.x0 * mPerMm, y0: at.y + c.y0 * mPerMm, x1: at.x + c.x1 * mPerMm, y1: at.y + c.y1 * mPerMm };
+  return caixaDasLinhasDoRotuloEmModelo(at, linhas, rot, mPerMm);
 }
 
 function segmentoCruzaCaixa(s: SegmentoParede, box: RetanguloModelo): boolean {
@@ -234,6 +221,136 @@ function posicionarRotuloAmbiente(
   return { at: ref, rot: rotacaoExplicita ?? 0 };
 }
 
+/** Rótulo calculado de um ambiente: ponto comum, ângulo, caixa reservada (modelo, m) e as linhas já prontas para desenhar. */
+export interface RotuloAmbienteNoNivel {
+  at: Vec2;
+  rotation: number;
+  caixa: RetanguloRotulo;
+  linhas: string[];
+  labels: LabelOp[];
+}
+
+interface EstadoPosicaoRotulos {
+  mPerMm: number;
+  polygon: ResolvedRoom['polygon'];
+  obstaculos: readonly LabelObstacle[];
+  paredes: readonly SegmentoParede[];
+  colocados: RetanguloModelo[];
+}
+
+/**
+ * Calcula o rótulo de um ambiente com a mesma regra da planta de piso: linha principal (nome/categoria/personalizado)
+ * acima e secundária abaixo, ou as duas giradas juntas em torno do ponto comum quando o ambiente é estreito ou o
+ * usuário escolheu `labelRotation`. A caixa reservada usa exatamente a geometria que tela, captura e folha desenham.
+ */
+function calcularRotuloAmbiente(
+  p: Project,
+  r: ResolvedRoom,
+  room: Project['elements'][Id] | undefined,
+  at: Vec2,
+  scale: number,
+  lang: Lang,
+  estado: EstadoPosicaoRotulos,
+): RotuloAmbienteNoNivel | null {
+  const fields = room?.kind === 'room' ? room.labelFields ?? DEFAULT_LABEL_FIELDS : DEFAULT_LABEL_FIELDS;
+  const lines = room?.kind === 'room' ? roomTagLines(p, room, r, { fields, custom: '' }) : [];
+  if (fields.length === 1 && fields[0] === 'name' && lines.length === 0) lines.push(roomNameText(r, lang));
+  if (lines.length === 0) return null;
+  const family = roomLabelFamilyFor(p.settings, room?.kind === 'room' ? room.labelFamilyId : undefined);
+  const sizes = roomLabelSizesFor(family, scale);
+  const style = {
+    ...(family.font ? { fontFamily: family.font } : {}),
+    ...(family.bold ? { bold: true } : {}),
+    ...(family.italic ? { italic: true } : {}),
+    ...(family.color ? { color: family.color } : {}),
+  };
+  const duas = lines.length > 1;
+  const manual = room?.kind === 'room' && room.labelPosition !== undefined && room.labelPosition !== null;
+  const grausExplicitos = room?.kind === 'room' && room.labelRotation ? room.labelRotation : undefined;
+  const linhas = lines.slice(0, 2);
+  const linhasMm: LinhaRotuloMm[] = linhas.map((line, i) => ({
+    larguraMm: Math.max(0.01, line.length * (i === 0 ? sizes.nameMm : sizes.infoMm) * 0.62),
+    alturaMm: i === 0 ? sizes.nameMm : sizes.infoMm,
+    dyMm: !duas ? 0 : i === 0 ? (sizes.nameMm + ROOM_LINE_GAP_MM) / 2 : -(sizes.infoMm + ROOM_LINE_GAP_MM) / 2,
+  }));
+  let labelAt = at;
+  let graus = grausExplicitos ?? 0;
+  if (!manual) {
+    const pos = posicionarRotuloAmbiente(at, linhasMm, estado.mPerMm, r.polygon, estado.obstaculos, estado.paredes, estado.colocados, grausExplicitos);
+    labelAt = pos.at;
+    graus = pos.rot;
+    estado.colocados.push(caixaDoRotuloEmModelo(labelAt, linhasMm, graus, estado.mPerMm));
+  }
+  const caixa = caixaDoRotuloEmModelo(labelAt, linhasMm, graus, estado.mPerMm);
+  const rotation = graus ? { rotation: graus } : {};
+  const labels: LabelOp[] = [];
+  const desvio0 = !duas ? undefined : desvioVerticalGirado(Math.abs(linhasMm[0]!.dyMm), -1, graus);
+  const desvio1 = !duas ? undefined : desvioVerticalGirado(Math.abs(linhasMm[1]!.dyMm), 1, graus);
+  labels.push({
+    at: labelAt,
+    text: lines[0]!,
+    ...rotation,
+    ...style,
+    ...(desvio0 ? { papel: { escala: scale, fontMm: sizes.nameMm, desvio: desvio0 } } : { papel: { escala: scale, fontMm: sizes.nameMm } }),
+    tone: 'info',
+  });
+  if (lines[1]) {
+    labels.push({ at: labelAt, text: lines[1], ...rotation, ...style, papel: { escala: scale, fontMm: sizes.infoMm, desvio: desvio1! }, tone: 'info' });
+  }
+  return { at: labelAt, rotation: graus, caixa, linhas: linhas.slice(), labels };
+}
+
+const ROTULOS_CACHE = new WeakMap<Project, Map<string, Map<Id, RotuloAmbienteNoNivel>>>();
+
+/** Rótulos de todos os ambientes visíveis do nível, com a caixa girada que o cálculo reservou (modelo, m). */
+export function rotulosDosAmbientesNoNivel(
+  p: Project,
+  levelId: Id,
+  scale: number,
+  lang: Lang = 'pt',
+  hidden?: ReadonlySet<Id>,
+  rotularOcultos?: ReadonlySet<Id>,
+  hideLabelRoomId?: Id,
+): Map<Id, RotuloAmbienteNoNivel> {
+  const cacheavel = !(hidden?.size) && !(rotularOcultos?.size) && hideLabelRoomId === undefined;
+  const chave = `${levelId}|${scale}|${lang}`;
+  if (cacheavel) {
+    const hit = ROTULOS_CACHE.get(p)?.get(chave);
+    if (hit) return new Map(hit);
+  }
+  const out = new Map<Id, RotuloAmbienteNoNivel>();
+  const escadas = escadasDoNivel(p, levelId).filter((s) => !hidden?.has(s.id));
+  const estado: EstadoPosicaoRotulos = {
+    mPerMm: scale / 1000,
+    polygon: null,
+    obstaculos: escadas.length > 0 ? labelObstaclesOf(escadas.map((s) => planFootprint(s))) : [],
+    paredes: segmentosDeParede(p, levelId),
+    colocados: [],
+  };
+  for (const r of ambientesDoNivel(p, levelId)) {
+    if (!r.polygon) continue;
+    const oculto = hidden?.has(r.roomId) === true;
+    if (oculto && !rotularOcultos?.has(r.roomId)) continue;
+    if (r.roomId === hideLabelRoomId) continue;
+    const room = p.elements[r.roomId];
+    const at = room?.kind === 'room' && room.labelPosition ? room.labelPosition : roomLabelAt(r);
+    if (!at) continue;
+    estado.polygon = r.polygon;
+    const rotulo = calcularRotuloAmbiente(p, r, room, at, scale, lang, estado);
+    if (rotulo) out.set(r.roomId, rotulo);
+  }
+  if (cacheavel) {
+    let porChave = ROTULOS_CACHE.get(p);
+    if (!porChave) {
+      porChave = new Map();
+      ROTULOS_CACHE.set(p, porChave);
+    }
+    porChave.set(chave, out);
+    return new Map(out);
+  }
+  return out;
+}
+
 /**
  * Ambientes do nível na planta (D1, E3): preenchimento leve com a cor do ambiente (ou o padrão do tema) e rótulo no
  * centro com os campos configurados do ambiente (`Room.labelFields`, decisão 0037 ampliada: ausente = só o nome).
@@ -262,8 +379,7 @@ export function roomOps(
   // Pegadas das escadas visíveis: o rótulo automático do ambiente desvia delas; o posicionado à mão fica onde está.
   const escadas = escadasDoNivel(p, levelId).filter((s) => !hidden?.has(s.id));
   const obstaculos = escadas.length > 0 ? labelObstaclesOf(escadas.map((s) => planFootprint(s))) : [];
-  const paredes = segmentosDeParede(p, levelId);
-  const colocados: RetanguloModelo[] = [];
+  const estado: EstadoPosicaoRotulos = { mPerMm: scale / 1000, polygon: null, obstaculos, paredes: segmentosDeParede(p, levelId), colocados: [] };
   for (const r of ambientesDoNivel(p, levelId)) {
     if (!r.polygon) continue;
     const oculto = hidden?.has(r.roomId) === true;
@@ -276,43 +392,9 @@ export function roomOps(
     const room = p.elements[r.roomId];
     const at = room?.kind === 'room' && room.labelPosition ? room.labelPosition : roomLabelAt(r);
     if (at) {
-      const fields = room?.kind === 'room' ? room.labelFields ?? DEFAULT_LABEL_FIELDS : DEFAULT_LABEL_FIELDS;
-      const lines = room?.kind === 'room' ? roomTagLines(p, room, r, { fields, custom: '' }) : [];
-      // Sem nome e só o campo nome: o padrão "Ambiente N" da planta de piso (sem `labelFields`, a saída é a de hoje).
-      if (fields.length === 1 && fields[0] === 'name' && lines.length === 0) lines.push(roomNameText(r, lang));
-      if (lines.length > 0) {
-        const family = roomLabelFamilyFor(p.settings, room?.kind === 'room' ? room.labelFamilyId : undefined);
-        const sizes = roomLabelSizesFor(family, scale);
-        const style = {
-          ...(family.font ? { fontFamily: family.font } : {}),
-          ...(family.bold ? { bold: true } : {}),
-          ...(family.italic ? { italic: true } : {}),
-          ...(family.color ? { color: family.color } : {}),
-        };
-        const duas = lines.length > 1;
-        const firstDy = duas ? -((sizes.nameMm + ROOM_LINE_GAP_MM) / 2) : 0;
-        const secondDy = duas ? (sizes.infoMm + ROOM_LINE_GAP_MM) / 2 : 0;
-        const manual = room?.kind === 'room' && room.labelPosition !== undefined && room.labelPosition !== null;
-        const grausExplicitos = room?.kind === 'room' && room.labelRotation ? room.labelRotation : undefined;
-        const mPerMm = scale / 1000;
-        const linhas = lines.slice(0, 2);
-        const linhasMm: LinhaRotuloMm[] = linhas.map((line, i) => ({
-          larguraMm: Math.max(0.01, line.length * (i === 0 ? sizes.nameMm : sizes.infoMm) * 0.62),
-          alturaMm: i === 0 ? sizes.nameMm : sizes.infoMm,
-          dyMm: !duas ? 0 : i === 0 ? (sizes.nameMm + ROOM_LINE_GAP_MM) / 2 : -(sizes.infoMm + ROOM_LINE_GAP_MM) / 2,
-        }));
-        let labelAt = at;
-        let graus = grausExplicitos ?? 0;
-        if (!manual) {
-          const pos = posicionarRotuloAmbiente(at, linhasMm, mPerMm, r.polygon, obstaculos, paredes, colocados, grausExplicitos);
-          labelAt = pos.at;
-          graus = pos.rot;
-          colocados.push(caixaDoRotuloEmModelo(labelAt, linhasMm, graus, mPerMm));
-        }
-        const rotation = graus ? { rotation: graus } : {};
-        out.labels.push({ at: labelAt, text: lines[0]!, ...rotation, ...style, papel: { escala: scale, fontMm: sizes.nameMm, ...(duas ? { desvio: { mm: Math.abs(firstDy), uy: Math.sign(firstDy) || -1 } } : {}) }, tone: 'info' });
-        if (lines[1]) out.labels.push({ at: labelAt, text: lines[1], ...rotation, ...style, papel: { escala: scale, fontMm: sizes.infoMm, desvio: { mm: secondDy, uy: 1 } }, tone: 'info' });
-      }
+      estado.polygon = r.polygon;
+      const rotulo = calcularRotuloAmbiente(p, r, room, at, scale, lang, estado);
+      if (rotulo) out.labels.push(...rotulo.labels);
     }
     if (!oculto && room?.kind === 'room') {
       const classe = classePisoAntiderrapanteDe(room);

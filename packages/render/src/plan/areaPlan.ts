@@ -7,6 +7,7 @@ import { fmtArea, type FloorOps } from './floors.ts';
 import { escadasDoNivel } from './resolucao.ts';
 import { planFootprint } from './stairs.ts';
 import { freeLabelPoint, labelHitsObstacles, labelObstaclesOf, type LabelObstacle } from './labelAvoidance.ts';
+import { desvioVerticalGirado, retanguloGirado } from './labelGeometry.ts';
 import type { PlanPaint } from './style.ts';
 import type { PlanTheme } from './types.ts';
 import { t, type Lang } from '../i18n.ts';
@@ -90,15 +91,6 @@ export function tagBoxModel(lines: readonly string[], scale: number): { w: numbe
   const wMm = Math.max(8, ...lines.map((l, i) => l.length * (i === 0 ? NAME_MM : INFO_MM) * 0.6)) + 2 * TAG_PAD_MM;
   const hMm = (lines.length > 1 ? NAME_MM + TAG_GAP_MM + INFO_MM : NAME_MM) + 2 * TAG_PAD_MM;
   return { w: mm(wMm, scale), h: mm(hMm, scale) };
-}
-
-/** Retângulo do halo (coordenadas de modelo, eixo-alinhado). */
-function tagMaskRect(at: Vec2, box: { w: number; h: number }): Vec2[] {
-  const x0 = at.x - box.w / 2;
-  const x1 = at.x + box.w / 2;
-  const y0 = at.y - box.h / 2;
-  const y1 = at.y + box.h / 2;
-  return [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
 }
 
 /** Retângulo eixo-alinhado, no modelo (colisão entre rótulos). */
@@ -322,8 +314,8 @@ export function areaPlanTagOps(p: Project, plan: AreaPlan, scale: number, hidden
     const gap = lines.length > 1 ? (NAME_MM + TAG_GAP_MM) / 2 : 0;
     const firstDy = lines.length > 1 ? -gap : 0;
     const secondDy = lines.length > 1 ? (INFO_MM + TAG_GAP_MM) / 2 : 0;
-    out.labels.push({ at, text: lines[0]!, center: true, rotation, bold: true, color: ink, papel: { escala: scale, fontMm: NAME_MM, desvio: { mm: Math.abs(firstDy), uy: Math.sign(firstDy) || -1 } } });
-    if (lines[1]) out.labels.push({ at, text: lines[1], center: true, rotation, color: ink, papel: { escala: scale, fontMm: INFO_MM, desvio: { mm: secondDy, uy: 1 } } });
+    out.labels.push({ at, text: lines[0]!, center: true, rotation, bold: true, color: ink, papel: { escala: scale, fontMm: NAME_MM, desvio: desvioVerticalGirado(Math.abs(firstDy), -1, rotation) } });
+    if (lines[1]) out.labels.push({ at, text: lines[1], center: true, rotation, color: ink, papel: { escala: scale, fontMm: INFO_MM, desvio: desvioVerticalGirado(secondDy, 1, rotation) } });
   }
   return out;
 }
@@ -332,7 +324,7 @@ export function areaPlanTagOps(p: Project, plan: AreaPlan, scale: number, hidden
  * Fantasma do rótulo em arraste (planta de piso ou de área): desenha o bloco na posição do cursor, com
  * caixa tracejada e chamada. É uma camada leve, refeita a cada quadro sem refazer a geometria do nível.
  */
-export function labelGhostOps(p: Project, levelId: Id, ghost: { roomId: Id; at: Vec2 }, scale: number, fields?: readonly RoomTag['fields'][number][], dark = false): FloorOps {
+export function labelGhostOps(p: Project, levelId: Id, ghost: { roomId: Id; at: Vec2; rotation?: number }, scale: number, fields?: readonly RoomTag['fields'][number][], dark = false): FloorOps {
   const out = empty();
   const ink = dark ? '#f3f4f6' : '#111827';
   const accent = dark ? '#93c5fd' : '#1d4ed8';
@@ -357,13 +349,13 @@ export function labelGhostOps(p: Project, levelId: Id, ghost: { roomId: Id; at: 
   for (const pts of leaderLines(at, referenceAt(room, r), box, inside ? 'none' : 'crossed', scale)) {
     out.strokes.push({ pts, closed: false, widthPx: 1, papel: { mm: LEADER_MM, escala: scale }, color: accent, alpha: 0.9, dash: [4, 2] });
   }
-  out.strokes.push({ pts: tagMaskRect(at, box), closed: true, widthPx: 1, papel: { mm: 0.1, escala: scale }, color: accent, alpha: 0.9, dash: [3, 2] });
   const gap = lines.length > 1 ? (NAME_MM + TAG_GAP_MM) / 2 : 0;
   const firstDy = lines.length > 1 ? -gap : 0;
   const secondDy = lines.length > 1 ? (INFO_MM + TAG_GAP_MM) / 2 : 0;
-  const rotation = room.labelRotation ?? 0;
-  out.labels.push({ at, text: lines[0]!, center: true, rotation, bold: true, color: ink, papel: { escala: scale, fontMm: NAME_MM, desvio: { mm: Math.abs(firstDy), uy: Math.sign(firstDy) || -1 } } });
-  if (lines[1]) out.labels.push({ at, text: lines[1], center: true, rotation, color: ink, papel: { escala: scale, fontMm: INFO_MM, desvio: { mm: secondDy, uy: 1 } } });
+  const rotation = ghost.rotation ?? room.labelRotation ?? 0;
+  out.strokes.push({ pts: retanguloGirado(at, box.w, box.h, rotation), closed: true, widthPx: 1, papel: { mm: 0.1, escala: scale }, color: accent, alpha: 0.9, dash: [3, 2] });
+  out.labels.push({ at, text: lines[0]!, center: true, rotation, bold: true, color: ink, papel: { escala: scale, fontMm: NAME_MM, desvio: desvioVerticalGirado(Math.abs(firstDy), -1, rotation) } });
+  if (lines[1]) out.labels.push({ at, text: lines[1], center: true, rotation, color: ink, papel: { escala: scale, fontMm: INFO_MM, desvio: desvioVerticalGirado(secondDy, 1, rotation) } });
   return out;
 }
 

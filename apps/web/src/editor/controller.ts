@@ -60,7 +60,7 @@ import { t, toolLabel, useI18n } from './i18n.ts';
 import { pedirConfirmacaoHostedLoss } from './hostedLossPrompt.ts';
 import { pedirConfirmacaoDegrauTelhado } from './roofStepPrompt.ts';
 import { pedirAlerta } from './alertaPrompt.ts';
-import { caixaDaSecaoHorizontalPilar, fitBox, levelFrameBox, limparCacheComponentes, linhasDoTerrenoNoCorte, panBy, referenceAt, roomTagLines, sectionBox, sectionItems, tagBoxModel, underlayIdOf, effectiveGridStep, zoomAt, type Viewport } from '@hestia/render';
+import { caixaDaSecaoHorizontalPilar, fitBox, levelFrameBox, limparCacheComponentes, linhasDoTerrenoNoCorte, panBy, referenceAt, roomTagLines, sectionBox, sectionItems, tagBoxModel, underlayIdOf, effectiveGridStep, zoomAt, type Viewport, pontoNaCaixaDoRotulo, pontoNaCaixaGirada, rotulosDosAmbientesNoNivel } from '@hestia/render';
 import { encerrarVista3dWorker, limparCacheVista3dWorker } from '../ui/sheet/vista3dWorker.ts';
 import { viewKeyOf, type ViewKeyFields } from './viewKey.ts';
 import { normalizaPlanViewId, planKey, planViewIdDe, viewKey as identityKey } from './viewIdentity.ts';
@@ -129,8 +129,14 @@ const activeSectionId = (): Id | null => {
   return st.view === 'section' ? st.sectionId : null;
 };
 
-/** Ambiente cujo rótulo está sob um ponto (mundo), com tolerância de 0,10 m além da caixa do texto. */
-function labelHit(p: Project, levelId: Id, scale: number, planId: Id | null, at: Vec2): { roomId: Id; at: Vec2 } | null {
+/** Ambiente cujo rótulo está sob um ponto (mundo), com tolerância de 0,10 m além da caixa — girada quando o rótulo gira. */
+function labelHit(p: Project, levelId: Id, scale: number, planId: Id | null, at: Vec2, area: boolean): { roomId: Id; at: Vec2; rotation: number; commitRotation?: number } | null {
+  if (!area) {
+    // Planta de piso: a caixa é exatamente a reservada pelo desenho do ambiente (com o giro de 90° em cômodo estreito).
+    const rotulos = rotulosDosAmbientesNoNivel(p, levelId, scale, useI18n.getState().lang);
+    for (const [roomId, r] of rotulos) if (pontoNaCaixaDoRotulo(r.caixa, at, 0.1)) return { roomId, at: r.at, rotation: r.rotation, commitRotation: r.rotation };
+    return null;
+  }
   const plan = planId ? areaPlanOf(p, planId) : areaPlansOfLevel(p, levelId)[0];
   const graphics = plan?.graphics ?? DEFAULT_AREA_GRAPHICS;
   const resolved = resolveRooms(p, levelId);
@@ -150,7 +156,8 @@ function labelHit(p: Project, levelId: Id, scale: number, planId: Id | null, at:
       visible: true,
     };
     const box = tagBoxModel(roomTagLines(p, room, r, draft), scale);
-    if (Math.abs(at.x - labelAt.x) <= box.w / 2 + 0.1 && Math.abs(at.y - labelAt.y) <= box.h / 2 + 0.1) return { roomId: room.id, at: labelAt };
+    const rotation = room.labelRotation ?? (tag?.orientation === 'vertical' ? 90 : 0);
+    if (pontoNaCaixaGirada(labelAt, box.w, box.h, rotation, at, 0.1)) return { roomId: room.id, at: labelAt, rotation, ...(room.labelRotation !== undefined ? { commitRotation: rotation } : {}) };
   }
   return null;
 }
@@ -176,7 +183,7 @@ const SECTION_TOOLS = new Set<ToolId>(['select', 'measure', 'level', 'dimension'
 export class Editor {
   readonly store = new ProjectStore(createEmptyProject(useI18n.getState().lang));
   /** Arraste de rótulo de ambiente em andamento (mundo); vale na planta de piso e na de área. */
-  private tagDrag: { planId: Id | null; roomId: Id; offset: Vec2; at: Vec2; moved: boolean } | null = null;
+  private tagDrag: { planId: Id | null; roomId: Id; offset: Vec2; at: Vec2; rotation: number; commitRotation?: number; moved: boolean } | null = null;
   private suppressNextClick = false;
   /** Buffer próprio dos atalhos de visibilidade no 3D/corte (não depende do perfil configurado). */
   private visBuf = '';
@@ -935,7 +942,7 @@ export class Editor {
     if (ui.tool === 'select' && ui.view === 'plan' && (ui.planKind === 'area' || ui.planKind === 'floor')) {
       const levelPlan = ui.planKind === 'area' ? (ui.areaPlanId ? areaPlanOf(this.project, ui.areaPlanId) : undefined) : areaPlansOfLevel(this.project, ui.levelId)[0];
       const planId = levelPlan?.id ?? null;
-      const scale = levelPlan?.scale ?? 50;
+      const scale = ui.planKind === 'area' ? (levelPlan?.scale ?? 50) : this.viewScale();
       if (kind === 'down') {
         // A anotação da vista fica por cima do rótulo do ambiente: com uma cota/texto sob o cursor, o clique é dela.
         // Planta de disciplina: a anotação sob o cursor é a dela (nunca a da planta de área do nível, nem a do nível).
@@ -944,10 +951,10 @@ export class Editor {
         const etiqueta = ui.planKind === 'area' && planId ? roomTagAt(this.project, info.raw, this.env.metersPerPixel(), planId) : null;
         // A seleção por clique que o próprio controlador faz (sem passar pela ferramenta) obedece à tabela da §4.1:
         // meio-tom e oculto não selecionam, então o rótulo de uma disciplina que não é a da planta não pega o clique.
-        const sobCursor = anotacao || etiqueta ? null : labelHit(this.project, ui.levelId, scale, planId, info.raw);
+        const sobCursor = anotacao || etiqueta ? null : labelHit(this.project, ui.levelId, scale, planId, info.raw, ui.planKind === 'area');
         const hit = sobCursor && podeSelecionar(this.env, sobCursor.roomId, 'clique') ? sobCursor : null;
         if (hit) {
-          this.tagDrag = { planId, roomId: hit.roomId, offset: { x: hit.at.x - info.raw.x, y: hit.at.y - info.raw.y }, at: hit.at, moved: false };
+          this.tagDrag = { planId, roomId: hit.roomId, offset: { x: hit.at.x - info.raw.x, y: hit.at.y - info.raw.y }, at: hit.at, rotation: hit.rotation, ...(hit.commitRotation !== undefined ? { commitRotation: hit.commitRotation } : {}), moved: false };
           useUi.setState({ status: { key: 'eds_msg_room_tag_drag_hint' } });
           return;
         }
@@ -955,14 +962,14 @@ export class Editor {
       if (kind === 'drag' && this.tagDrag) {
         this.tagDrag.at = { x: info.raw.x + this.tagDrag.offset.x, y: info.raw.y + this.tagDrag.offset.y };
         this.tagDrag.moved = true;
-        useUi.setState({ tagDrag: { planId: this.tagDrag.planId ?? '', roomId: this.tagDrag.roomId, at: this.tagDrag.at } });
+        useUi.setState({ tagDrag: { planId: this.tagDrag.planId ?? '', roomId: this.tagDrag.roomId, at: this.tagDrag.at, ...(this.tagDrag.rotation ? { rotation: this.tagDrag.rotation } : {}) } });
         return;
       }
       if (kind === 'up' && this.tagDrag) {
         const d = this.tagDrag;
         this.tagDrag = null;
         if (d.moved) {
-          this.store.exec({ type: 'setRoomLabel', id: d.roomId, position: d.at }, 'eds_undo_move_tag');
+          this.store.exec({ type: 'setRoomLabel', id: d.roomId, position: d.at, ...(d.commitRotation ? { rotation: d.commitRotation } : {}) }, 'eds_undo_move_tag');
           this.suppressNextClick = true;
           useUi.setState({ tagDrag: null, status: { key: 'eds_msg_room_tag_moved' } });
         } else {

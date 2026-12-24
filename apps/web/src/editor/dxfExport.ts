@@ -1,6 +1,6 @@
 import { openingSymbolPaths, union, type MultiPolygon } from '@hestia/geom';
 import { buildOpeningModel, computeSection, roofDrawingsOf, semFrestas, junctionLevel, resolveCeilings, resolveLevel, idsDeContorno, simboloPlantaDoContorno, levelFrames, openingGeometry, resolveFloors, resolveRoofs, resolveRooms, resolveRampsOnLevel, resolveSlabs, resolveStairsOnLevel, type JunctionLevel, type SectionOrigin, type ViewClass } from '@hestia/engine';
-import { apresentacoesDaDisciplinaNoDesenho, camadaDaSuperficie, openingPlanWorldPaths, ownerOf, padraoSuperficieDaCamada, planStyleOf, planViewVisivel, revisionCloudOps, roofFootprint, roomFullText, roomLabelAt, roomTagLines, silhuetasPlantaNoCorte, spotAnnotationOps, tonsDaDisciplinaNoDesenho, type PlanView, type StrokeOp, type LabelOp } from '@hestia/render';
+import { apresentacoesDaDisciplinaNoDesenho, camadaDaSuperficie, openingPlanWorldPaths, ownerOf, padraoSuperficieDaCamada, planStyleOf, planViewVisivel, revisionCloudOps, roofFootprint, roomFullText, roomLabelAt, roomTagLines, silhuetasPlantaNoCorte, spotAnnotationOps, tonsDaDisciplinaNoDesenho, type PlanView, type StrokeOp, type LabelOp, rotulosDosAmbientesNoNivel, type RotuloAmbienteNoNivel } from '@hestia/render';
 import {
   dxfDocOf,
   dxfComponentEntities,
@@ -188,6 +188,8 @@ export function dxfGeometryOf(p: Project, levelId: Id, showRoofProjection = true
   const jl = junctionLevel(p, levelId);
   // Ambientes (decisão 0018, 0037): contorno em AMBIENTES e rótulo completo (nome, número, área) em AMBIENTES_TEXTO; sem circuito, nada sai.
   const rooms = shown('room') ? resolveRooms(p, levelId).filter((r) => r.polygon && !hidden.has(r.roomId)) : [];
+  // Mesmo ponto de apoio e mesmo ângulo da tela/prancha: o DXF do ambiente usa a colocação calculada pelo desenho.
+  const rotulosAmbiente = rooms.length > 0 ? rotulosDosAmbientesNoNivel(p, levelId, vg.scale, 'pt', hidden) : new Map<Id, RotuloAmbienteNoNivel>();
   const curtains = curtainDxfOf(p, levelId, view.cutZ, hidden, shown('wall'));
   const terreno = terrenoPlantaDxfOf(p, levelId, { site: shown('site'), lot: shown('lot') }, hidden);
   // Massa (ficha X1): camada `MASSA` com as linhas de `massa_planta` na cota de corte da vista; sem kernel ou categoria oculta, nada sai.
@@ -211,7 +213,10 @@ export function dxfGeometryOf(p: Project, levelId: Id, showRoofProjection = true
     structuralHidden: [...hidden],
     rooms: rooms.map((r) => ({ outline: r.polygon![0] ?? [], holes: r.polygon!.slice(1) })),
     roomTexts: rooms.flatMap((r) => {
-      const room = p.elements[r.roomId]; const at = room?.kind === 'room' && room.labelPosition ? room.labelPosition : roomLabelAt(r);
+      const room = p.elements[r.roomId];
+      const colocacao = rotulosAmbiente.get(r.roomId);
+      const at = colocacao?.at ?? (room?.kind === 'room' && room.labelPosition ? room.labelPosition : roomLabelAt(r));
+      const rotation = colocacao?.rotation ?? (room?.kind === 'room' && room.labelRotation ? room.labelRotation : 0);
       // A posição gravada no rótulo (quando existe) vence o centro do ambiente, como na planta; a altura sai da família
       // do rótulo (ou do padrão legível pela escala) e não de um valor fixo.
       if (!at) return [];
@@ -221,7 +226,7 @@ export function dxfGeometryOf(p: Project, levelId: Id, showRoofProjection = true
         ? roomTagLines(p, room, r, { fields: room.labelFields, custom: '' }).join(' · ')
         : roomFullText(r, unitsOf(p));
       const family = roomLabelFamilyFor(p.settings, room?.kind === 'room' ? room.labelFamilyId : undefined), height = roomLabelSizesFor(family, vg.scale).nameMm * vg.scale / 1000;
-      return text ? [{ at, text, height, rotation: 0, layer: DXF_LAYER_ROOM_TEXT }] : [];
+      return text ? [{ at, text, height, rotation, layer: DXF_LAYER_ROOM_TEXT }] : [];
     }),
     clusters: shown('wall') ? clustersSemDivisaFina(p, vg.scale, view.geo.clusters.filter((c) => !(c.wallIds.length > 0 && c.wallIds.every((w) => ocultosPlanta.has(w))))) : [],
     openings,

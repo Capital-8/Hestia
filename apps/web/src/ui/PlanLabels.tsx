@@ -38,7 +38,31 @@ function caixaDoRotulo(l: LabelOp, v: Viewport): { x0: number; y0: number; x1: n
     // Texto com quebra de linha ocupa mais de uma linha na caixa do culling.
     const linhas = l.text.split('\n').length;
     const h = l.fontPx * 1.5 * linhas;
-    return l.center ? { x0: x - w / 2, y0: y - h / 2, x1: x + w / 2, y1: y + h / 2 } : { x0: x, y0: y - h / 2, x1: x + w, y1: y + h / 2 };
+    const x0 = l.center || l.align === 'center' ? x - w / 2 : l.align === 'right' ? x - w : x;
+    const x1 = x0 + w;
+    const y0 = y - h / 2;
+    const y1 = y + h / 2;
+    const rot = l.rotation ?? 0;
+    if (!rot) return { x0, y0, x1, y1 };
+    // Mesmo sentido visual da tela (CSS gira -rotation em y para baixo): o culling usa a caixa girada em torno da âncora.
+    const t = (rot * Math.PI) / 180;
+    const c = Math.cos(t);
+    const sn = Math.sin(t);
+    let bx0 = Infinity;
+    let by0 = Infinity;
+    let bx1 = -Infinity;
+    let by1 = -Infinity;
+    for (const [px, py] of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] as const) {
+      const ox = px - x;
+      const oy = py - y;
+      const qx = x + ox * c + oy * sn;
+      const qy = y - ox * sn + oy * c;
+      if (qx < bx0) bx0 = qx;
+      if (qx > bx1) bx1 = qx;
+      if (qy < by0) by0 = qy;
+      if (qy > by1) by1 = qy;
+    }
+    return { x0: bx0, y0: by0, x1: bx1, y1: by1 };
   }
   const w = Math.max(8, l.text.length * 7.2);
   return { x0: x, y0: y - 8, x1: x + w, y1: y + 8 };
@@ -50,9 +74,18 @@ function caixaDoRotulo(l: LabelOp, v: Viewport): { x0: number; y0: number; x1: n
  */
 export function transformDoRotulo(l: LabelOp, x: number, y: number): string {
   const pos = `translate3d(${x}px, ${y}px, 0)`;
-  if (l.fontPx !== undefined && l.center) return `${pos} translate(-50%, -50%) rotate(${-(l.rotation ?? 0)}deg)`;
-  if (l.fontPx !== undefined) return `${pos} translate(${l.align === 'right' ? '-100%' : l.align === 'center' ? '-50%' : '0'}, -50%)`;
-  return `${pos} translate(0, -100%)`;
+  const giro = l.rotation ? ` rotate(${-l.rotation}deg)` : '';
+  if (l.fontPx !== undefined && l.center) return `${pos} translate(-50%, -50%)${giro}`;
+  if (l.fontPx !== undefined) return `${pos} translate(${l.align === 'right' ? '-100%' : l.align === 'center' ? '-50%' : '0'}, -50%)${giro}`;
+  return `${pos} translate(0, -100%)${giro}`;
+}
+
+/** Classe com o `transform-origin` na âncora do texto (o giro acontece em volta dela, não do centro da caixa). */
+export function classeDaAncoraDoRotulo(l: LabelOp): string {
+  if (l.fontPx === undefined) return 'rotulo-ancora-baixo-esquerda';
+  if (l.center || l.align === 'center') return 'rotulo-ancora-centro';
+  if (l.align === 'right') return 'rotulo-ancora-direita';
+  return 'rotulo-ancora-esquerda';
 }
 
 /**
@@ -142,7 +175,7 @@ export const PlanLabels = forwardRef<PlanLabelsHandle, { labels: LabelOp[]; v: V
                 <span
                   key={i}
                   ref={(node) => { nodes.current[i] = node; }}
-                  className={`plan-note${l.appearance === 'dimension-preview' ? ' plan-note--dimension-preview' : ''}${l.badge ? ` plan-note--badge plan-note--${l.badge.shape}${l.badge.fill ? ' plan-note--fill' : ''}` : ''}${l.selected ? ' plan-note--selected' : ''}`}
+                  className={`plan-note ${classeDaAncoraDoRotulo(l)}${l.appearance === 'dimension-preview' ? ' plan-note--dimension-preview' : ''}${l.badge ? ` plan-note--badge plan-note--${l.badge.shape}${l.badge.fill ? ' plan-note--fill' : ''}` : ''}${l.selected ? ' plan-note--selected' : ''}`}
                   style={{
                     left: 0,
                     top: 0,
@@ -166,12 +199,12 @@ export const PlanLabels = forwardRef<PlanLabelsHandle, { labels: LabelOp[]; v: V
             // sem centralizar em X, só em Y (para o ponto de ancoragem ficar no centro vertical do texto).
             if (l.fontPx !== undefined)
               return (
-                <span key={i} ref={(node) => { nodes.current[i] = node; }} className="plan-note" style={{ left: 0, top: 0, fontSize: l.fontPx, textAlign: l.align, color: l.color, transform: transformDoRotulo(l, sp.x + (l.dx ?? 0), sp.y + (l.dy ?? 0)) }}>
+                <span key={i} ref={(node) => { nodes.current[i] = node; }} className={`plan-note ${classeDaAncoraDoRotulo(l)}`} style={{ left: 0, top: 0, fontSize: l.fontPx, textAlign: l.align, color: l.color, transform: transformDoRotulo(l, sp.x + (l.dx ?? 0), sp.y + (l.dy ?? 0)) }}>
                   {l.text}
                 </span>
               );
             return (
-              <span key={i} ref={(node) => { nodes.current[i] = node; }} className={l.tone === 'soft' ? 'dim-label dim-label--soft' : 'dim-label'} style={{ left: 0, top: 0, color: l.color, transform: transformDoRotulo(l, sp.x + (l.dx ?? 0), sp.y + (l.dy ?? 0)) }}>
+              <span key={i} ref={(node) => { nodes.current[i] = node; }} className={`dim-label ${classeDaAncoraDoRotulo(l)}${l.tone === 'soft' ? ' dim-label--soft' : ''}`} style={{ left: 0, top: 0, color: l.color, transform: transformDoRotulo(l, sp.x + (l.dx ?? 0), sp.y + (l.dy ?? 0)) }}>
                 {l.text}
               </span>
             );

@@ -385,6 +385,10 @@ select option, select optgroup { line-height: 1.4; }
 .dim-label--soft { color: var(--fg-soft); opacity: 0.8; }
 /* Cota e texto de anotação (decisão 0019): sem caixa, na cor da tinta da planta. */
 .plan-note { position: absolute; z-index: 2; font-family: var(--font-ui); color: var(--fg); white-space: nowrap; line-height: 1.15; pointer-events: none; }
+.rotulo-ancora-esquerda { transform-origin: 0 50%; }
+.rotulo-ancora-direita { transform-origin: 100% 50%; }
+.rotulo-ancora-centro { transform-origin: 50% 50%; }
+.rotulo-ancora-baixo-esquerda { transform-origin: 0 100%; }
 .plan-note--dimension-preview { font-family: var(--font-mono); color: var(--accent); text-shadow: 0 0 2px var(--panel), 0 0 3px var(--panel); }
 .dim-label { z-index: 2; }
 /* Etiqueta de família (Revit: Tag Type): contorno em círculo, hexágono ou retângulo ao redor do rótulo. */
