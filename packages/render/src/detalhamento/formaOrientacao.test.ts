@@ -273,7 +273,8 @@ describe('orientação da forma: mesma posição do projeto', () => {
         }
       }
     }
-    expect(posicoes).toBe(349);
+    // 41 posições de laje com as lajes inteiras; 153 com as lajes divididas pelas vigas. O resto (308) não muda.
+    expect(posicoes).toBe(461);
     expect(problemas).toEqual([]);
   });
 });

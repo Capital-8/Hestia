@@ -29343,10 +29343,6 @@
     },
     {
      "x": 10.8,
-     "y": 16.5
-    },
-    {
-     "x": 10.8,
      "y": 22.1
     },
     {
@@ -29367,20 +29363,15 @@
     {
      "borda": 1,
      "tipo": "face",
-     "vigaId": "V-S09"
+     "vigaId": "V-S10"
     },
     {
      "borda": 2,
      "tipo": "face",
-     "vigaId": "V-S10"
-    },
-    {
-     "borda": 3,
-     "tipo": "face",
      "vigaId": "V-S13"
     },
     {
-     "borda": 4,
+     "borda": 3,
      "tipo": "eixo",
      "vigaId": "V-S12"
     }
@@ -29697,7 +29688,7 @@
     {
      "borda": 3,
      "tipo": "face",
-     "vigaId": "V-S09"
+     "vigaId": "V-S10"
     },
     {
      "borda": 4,
@@ -65800,8 +65791,8 @@
       "id": "tag_pv_est_sup_L-SUP_2",
       "hostId": "L-SUP_2",
       "at": {
-       "x": 8.350000000000001,
-       "y": 18.64999999999999
+       "x": 7.750000000000003,
+       "y": 19.24999999999999
       },
       "property": "mark",
       "familyId": "tagfam_est_laje",

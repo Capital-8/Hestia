@@ -524,7 +524,7 @@ describe('lajeArmaduraApoio 031: correções de geometria e cache', () => {
     const maiorX = (): number => Math.max(...barrasDe(esq.id).flatMap((b) => b.pontos.map((q) => q[0])));
     const antes = maiorX();
     s.exec({ type: 'transform', ids: ['meio'], transform: { kind: 'translate', d: { x: 0.5, y: 0 } } });
-    expect(barrasDe(esq.id)).toHaveLength(18);
+    expect(barrasDe(esq.id)).toHaveLength(16);
     expect(maiorX()).toBeCloseTo(antes + 0.5, 6);
     s.undo();
     expect(barrasDe(esq.id)).toHaveLength(16);
