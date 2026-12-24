@@ -758,6 +758,8 @@ export interface ArmaduraApoioLaje {
   espacamentoCm: number;
   esquerdaM: number;
   direitaM: number;
+  /** Comprimento da perna que desce dentro da viga (m); ausente = perna curta de 10 cm limitada pela viga. */
+  pernaM?: number;
   camada?: number;
 }
 
@@ -771,6 +773,8 @@ export interface ArmaduraBalancoLaje {
   dobraPontaM: number;
   distBitolaMm: number;
   distEspacamentoCm: number;
+  /** Comprimento da perna que desce dentro da viga no apoio rebaixado/terminado (m); ausente = 10 cm limitada pela viga. */
+  pernaM?: number;
 }
 
 /**

@@ -18,6 +18,9 @@ import {
 
 export type LadoApoioLaje = 'eixo' | 'face';
 
+/** Comprimento padrão da perna dentro da viga quando o campo opcional não é informado (m). */
+export const PERNA_APOIO_LAJE_M = 0.1;
+
 /** Ponto de partida editável da armadura superior sobre uma borda de laje apoiada em viga. */
 export const ARMADURA_APOIO_LAJE_INICIAL = {
   bitolaMm: 8,
@@ -62,6 +65,7 @@ export function validarArmadurasApoioLaje(v: unknown): string | null {
       return 'armadurasApoio: bitola e espaçamento fora da faixa.';
     }
     if (item.esquerdaM! < 0 || item.direitaM! < 0) return 'armadurasApoio: comprimentos não podem ser negativos.';
+    if (item.pernaM !== undefined && (!finito(item.pernaM) || item.pernaM < 0)) return 'armadurasApoio: perna inválida.';
     if (item.camada !== undefined && (!Number.isInteger(item.camada) || item.camada < 0)) return 'armadurasApoio: camada inválida.';
     if (item.borda !== undefined && (!Number.isInteger(item.borda) || item.borda < 0)) return 'armadurasApoio: borda inválida.';
     if (item.vigaId !== undefined && typeof item.vigaId !== 'string') return 'armadurasApoio: viga inválida.';
@@ -84,6 +88,7 @@ export function validarArmaduraBalancoLaje(v: unknown): string | null {
     return 'armaduraBalanco: espaçamento fora da faixa.';
   }
   if (b.dentroPainelM! < 0 || b.dobraPontaM! < 0) return 'armaduraBalanco: comprimentos não podem ser negativos.';
+  if (b.pernaM !== undefined && (!finito(b.pernaM) || b.pernaM < 0)) return 'armaduraBalanco: perna inválida.';
   return null;
 }
 
@@ -172,15 +177,30 @@ export interface ApoioIndexadoLaje {
   apoio: ApoioBordaLaje;
 }
 
-const INDICE_APOIOS = new WeakMap<object, Map<Id, ApoioIndexadoLaje[]>>();
+interface IndiceApoiosCache {
+  indice: Map<Id, ApoioIndexadoLaje[]>;
+  total: number;
+  slabs: Array<{ id: Id; slab: Slab }>;
+}
+
+const INDICE_APOIOS = new WeakMap<object, IndiceApoiosCache>();
 
 function indiceDeApoios(project: Project): Map<Id, ApoioIndexadoLaje[]> {
   const chave = project.elements as object;
-  let indice = INDICE_APOIOS.get(chave);
-  if (indice) return indice;
-  indice = new Map();
+  const salvo = INDICE_APOIOS.get(chave);
+  const total = Object.keys(project.elements).length;
+  if (
+    salvo &&
+    salvo.total === total &&
+    salvo.slabs.every(({ id, slab }) => project.elements[id] === slab)
+  ) {
+    return salvo.indice;
+  }
+  const indice = new Map<Id, ApoioIndexadoLaje[]>();
+  const slabs: Array<{ id: Id; slab: Slab }> = [];
   for (const e of Object.values(project.elements)) {
     if (!e || e.kind !== 'slab') continue;
+    slabs.push({ id: e.id, slab: e });
     for (const apoio of e.apoiosBorda ?? []) {
       if (apoio.tipo === 'livre' || !apoio.vigaId) continue;
       const l = indice.get(apoio.vigaId) ?? [];
@@ -188,7 +208,7 @@ function indiceDeApoios(project: Project): Map<Id, ApoioIndexadoLaje[]> {
       indice.set(apoio.vigaId, l);
     }
   }
-  INDICE_APOIOS.set(chave, indice);
+  INDICE_APOIOS.set(chave, { indice, total, slabs });
   return indice;
 }
 
@@ -224,6 +244,19 @@ export function geometriaDaBorda(slab: Slab, borda: number): GeometriaApoioLaje 
 
 function projecao(q: Vec2, origem: Vec2, dir: Vec2): number {
   return (q.x - origem.x) * dir.x + (q.y - origem.y) * dir.y;
+}
+
+/** Borda de apoio mais longa do painel em balanço (a viga do apoio do painel), ou `null`. */
+export function bordaBalancoLaje(slab: Pick<Slab, 'balanco' | 'apoiosBorda' | 'boundary'>): number | null {
+  if (slab.balanco !== true) return null;
+  let melhor: { borda: number; comprimento: number } | null = null;
+  for (const a of slab.apoiosBorda ?? []) {
+    if (a.tipo === 'livre') continue;
+    const g = geometriaDaBorda(slab as Slab, a.borda);
+    if (!g) continue;
+    if (!melhor || g.comprimento > melhor.comprimento) melhor = { borda: a.borda, comprimento: g.comprimento };
+  }
+  return melhor?.borda ?? null;
 }
 
 export interface VizinhoApoioLaje {
@@ -345,6 +378,45 @@ function pontoNaLaje(slab: Slab, pt: Vec2): boolean {
   return !(slab.holes ?? []).some((h) => pontoDentroAnel(pt, h));
 }
 
+function distPontoSegmentoXY(p: Vec2, a: Vec2, b: Vec2): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const l2 = dx * dx + dy * dy;
+  const t = l2 < 1e-18 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
+  return Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
+}
+
+function pontoNaLajeComMargem(slab: Slab, pt: Vec2, margem: number): boolean {
+  if (!pontoNaLaje(slab, pt)) return false;
+  for (const ring of [slab.boundary, ...(slab.holes ?? [])]) {
+    for (let i = 0; i < ring.length; i++) {
+      if (distPontoSegmentoXY(pt, ring[i]!, ring[(i + 1) % ring.length]!) < margem - 1e-6) return false;
+    }
+  }
+  return true;
+}
+
+/** Maior extensão de uma barra entrando no painel (sentido `dir`) que termina dentro do concreto menos `margem`. */
+function extensaoNoPainel(
+  slab: Slab,
+  origem: Vec2,
+  dir: Vec2,
+  desejado: number,
+  margem: number,
+  viga: DadosViga | null,
+): number {
+  const des = Math.max(0, desejado);
+  if (!(des > 1e-6)) return 0;
+  const saida = sairDaLaje(slab, origem, dir);
+  const max = saida === null ? des : Math.max(0, saida - margem);
+  const cand = Math.min(des, max);
+  if (!(cand > 1e-6)) return 0;
+  const pt = { x: origem.x + dir.x * cand, y: origem.y + dir.y * cand };
+  if (pontoNaLajeComMargem(slab, pt, margem)) return cand;
+  if (viga && cand <= viga.largura / 2 - margem + 1e-9) return cand;
+  return 0;
+}
+
 function intersecaoRaioSegmento(o: Vec2, dir: Vec2, a: Vec2, b: Vec2): { t: number; u: number } | null {
   const rx = dir.x;
   const ry = dir.y;
@@ -402,6 +474,65 @@ function espessuraEstruturalDaLaje(tipo: SlabType | undefined): number {
   if (!tipo) return 0.12;
   const faixa = faixaEstrutural(tipo);
   return faixa.espessura > 0 ? faixa.espessura : 0.12;
+}
+
+/** Distância máxima ao longo de `dir` a partir de `origem` que ainda fica no concreto do painel menos `margem`. */
+function limiteNoConcreto(slab: Slab, origem: Vec2, dir: Vec2, margem: number): number {
+  const saida = sairDaLaje(slab, origem, dir);
+  if (saida === null) return Number.POSITIVE_INFINITY;
+  return Math.max(0, saida - margem);
+}
+
+/** Mantém o Z da barra dentro do concreto do painel com o cobrimento e o raio informados. */
+function limitarZNoPainel(
+  project: Project,
+  slab: Slab,
+  pt: Vec2,
+  cover: number,
+  rad: number,
+  zAlvo: number,
+): number {
+  const tipo = project.slabTypes[slab.typeId] as SlabType | undefined;
+  const topo = topoDaLajeEm(project, slab, pt);
+  const espessura = espessuraEstruturalDaLaje(tipo);
+  const zMin = topo - espessura + cover + rad;
+  const zMax = topo - cover - rad;
+  if (zMin > zMax) return zAlvo;
+  return Math.min(Math.max(zAlvo, zMin), zMax);
+}
+
+/** Encaixa o Z alvo na interseção dos cobrimentos dos painéis que a barra ocupa. */
+function ajustarZEntrePaineis(
+  project: Project,
+  pt: Vec2,
+  zAlvo: number,
+  paineis: ReadonlyArray<{ slab: Slab; cover: number; rad: number }>,
+): number {
+  let lo = Number.NEGATIVE_INFINITY;
+  let hi = Number.POSITIVE_INFINITY;
+  for (const { slab, cover, rad } of paineis) {
+    const tipo = project.slabTypes[slab.typeId] as SlabType | undefined;
+    const topo = topoDaLajeEm(project, slab, pt);
+    const espessura = espessuraEstruturalDaLaje(tipo);
+    lo = Math.max(lo, topo - espessura + cover + rad);
+    hi = Math.min(hi, topo - cover - rad);
+  }
+  return lo <= hi ? Math.min(Math.max(zAlvo, lo), hi) : zAlvo;
+}
+
+/** Perna dentro da viga: pedida (ou 10 cm padrão), limitada pela altura útil da viga menos cobrimentos. */
+function pernaLimitada(
+  pedida: number | undefined,
+  zTopo: number,
+  viga: DadosViga | null,
+  cover: number,
+  rad: number,
+  fallbackFundo: number,
+): number {
+  const fundo = viga ? viga.z0 + cover + rad : fallbackFundo;
+  const max = Math.max(0, zTopo - fundo);
+  const desejada = pedida === undefined ? PERNA_APOIO_LAJE_M : Math.max(0, pedida);
+  return Math.min(desejada, max);
 }
 
 function regraMalha(bitolaMm: number, espacamentoCm: number, recobrimentoMm: number, observacao: string): ArmaduraDef {
@@ -465,19 +596,7 @@ export function gerarBarrasDeApoioLaje(
   }
 
   // Balanço: escolhe a borda de apoio mais longa (normalmente a viga do apoio do painel).
-  const bordaBalanco: number | null =
-    slab.balanco === true
-      ? (() => {
-          let melhor: { borda: number; comprimento: number } | null = null;
-          for (const a of slab.apoiosBorda ?? []) {
-            if (a.tipo === 'livre') continue;
-            const g = geometriaDaBorda(slab, a.borda);
-            if (!g) continue;
-            if (!melhor || g.comprimento > melhor.comprimento) melhor = { borda: a.borda, comprimento: g.comprimento };
-          }
-          return melhor?.borda ?? null;
-        })()
-      : null;
+  const bordaBalanco: number | null = bordaBalancoLaje(slab);
 
   for (const { apoio, item, explicito } of itens) {
     const geo = geoPorApoio.get(apoio.borda);
@@ -486,21 +605,34 @@ export function gerarBarrasDeApoioLaje(
     if (slab.balanco === true && bordaBalanco === apoio.borda) continue;
     const rad = item.bitolaMm / 2000;
     const margem = cover + rad;
-    const estacoes = estacoesPorEspacamento(margem, geo.comprimento - margem, item.espacamentoCm / 100);
+    const vizinhos = apoio.tipo === 'eixo' ? vizinhosDoApoioLaje(project, slab, apoio) : [];
+    let margemNaBorda = margem;
+    for (const v of vizinhos) {
+      const coverViz = coberturaDaLaje(v.slab, project.slabTypes[v.slab.typeId] as SlabType | undefined);
+      margemNaBorda = Math.max(margemNaBorda, coverViz + rad);
+    }
+    const estacoes = estacoesPorEspacamento(margemNaBorda, geo.comprimento - margemNaBorda, item.espacamentoCm / 100);
     if (estacoes.length === 0) continue;
     const viga = dadosDaViga(project, apoio.vigaId);
     const obs = `laje:apoio:${apoio.vigaId ?? apoio.borda}`;
     const regra = regraMalha(item.bitolaMm, item.espacamentoCm, coverMm, obs);
-    const vizinhos = apoio.tipo === 'eixo' ? vizinhosDoApoioLaje(project, slab, apoio) : [];
     const meu = chavePrioridade(slab, explicito);
     let avisouRebaixo = false;
 
     for (const t of estacoes) {
       const p = { x: geo.a.x + geo.u.x * t, y: geo.a.y + geo.u.y * t };
-      const viz = vizinhos.find((v) => t >= v.de - 1e-6 && t <= v.ate + 1e-6) ?? null;
+      const dirOutro = { x: -geo.nInt.x, y: -geo.nInt.y };
+      let viz = vizinhos.find((v) => t >= v.de - 1e-6 && t <= v.ate + 1e-6) ?? null;
       if (viz) {
         // Se o painel vizinho é o balanço, a armadura do balanço já cobre essa ligação.
         if (viz.slab.balanco === true) continue;
+        const tipoViz = project.slabTypes[viz.slab.typeId] as SlabType | undefined;
+        const coverViz = coberturaDaLaje(viz.slab, tipoViz);
+        const margemViz = coverViz + rad;
+        const sonda = Math.max(Math.max(0, item.direitaM), 0.5);
+        if (extensaoNoPainel(viz.slab, p, dirOutro, sonda, margemViz, viga) <= 1e-6) viz = null;
+      }
+      if (viz) {
         const itemViz = armadurasEfetivasApoioLaje(viz.slab).find((x) => x.apoio.vigaId === apoio.vigaId);
         if (itemViz) {
           const chaveViz = chavePrioridade(viz.slab, itemViz.explicito);
@@ -512,25 +644,27 @@ export function gerarBarrasDeApoioLaje(
       const rebaixo = viz ? Math.abs(topoDaLajeEm(project, viz.slab, p) - topoDono) > 0.005 : false;
 
       if (apoio.tipo === 'face') {
-        const bend = { x: p.x + geo.nInt.x * margem, y: p.y + geo.nInt.y * margem };
-        const fim = { x: bend.x + geo.nInt.x * item.esquerdaM, y: bend.y + geo.nInt.y * item.esquerdaM };
         if (item.esquerdaM <= 1e-6) continue;
+        const bend = { x: p.x + geo.nInt.x * margem, y: p.y + geo.nInt.y * margem };
+        const disponivel = limiteNoConcreto(slab, bend, geo.nInt, margem);
+        const comprimento = Math.min(item.esquerdaM, disponivel);
+        if (!(comprimento > 1e-6)) continue;
+        const fim = { x: bend.x + geo.nInt.x * comprimento, y: bend.y + geo.nInt.y * comprimento };
         const zFim = copiaSlabTopo(project, slab, fim) - cover - rad;
         const zBend = copiaSlabTopo(project, slab, bend) - cover - rad;
         const pontos: P3[] = [
           [fim.x, fim.y, zFim],
           [bend.x, bend.y, zBend],
         ];
-        if (viga) {
-          const zFundo = viga.z0 + cover + rad;
-          if (zBend > zFundo + 1e-6) coalescePush(pontos, [bend.x, bend.y, zFundo]);
-        }
+        const fundo = copiaSlabTopo(project, slab, bend) - espessura + cover + rad;
+        const perna = pernaLimitada(item.pernaM, zBend, viga, cover, rad, fundo);
+        if (perna > 1e-6) coalescePush(pontos, [bend.x, bend.y, zBend - perna]);
         barras.push({ regra, face: 'superior', pontos });
         continue;
       }
 
-      // Borda em viga interna (eixo): atravessa para o outro painel ou, em rebaixo, termina na viga de cada lado.
-      if (rebaixo && viz) {
+      // Borda em viga interna (eixo): atravessa para o painel vizinho ou termina dobrada dentro da viga.
+      if (viz && rebaixo) {
         if (!avisouRebaixo) {
           avisouRebaixo = true;
           const nomeViga = apoio.vigaId ?? '';
@@ -538,46 +672,128 @@ export function gerarBarrasDeApoioLaje(
             `Elemento ${slab.id}: mudança de nível (rebaixo) no apoio da viga ${nomeViga}; a armadura superior não atravessa e termina na viga em cada lado.`,
           );
         }
-        const zFundo = (viga ? viga.z0 : topoDono - espessura) + cover + rad;
-        if (item.esquerdaM > 1e-6) {
-          const fim = { x: p.x + geo.nInt.x * item.esquerdaM, y: p.y + geo.nInt.y * item.esquerdaM };
-          const pontos: P3[] = [
-            [fim.x, fim.y, copiaSlabTopo(project, slab, fim) - cover - rad],
-            [p.x, p.y, zDono],
-          ];
-          if (zDono > zFundo + 1e-6) coalescePush(pontos, [p.x, p.y, zFundo]);
-          barras.push({ regra, face: 'superior', pontos });
-        }
+        const tipoViz = project.slabTypes[viz.slab.typeId] as SlabType | undefined;
+        const coverViz = coberturaDaLaje(viz.slab, tipoViz);
         const radViz = item.bitolaMm / 2000;
-        const coverViz = coberturaDaLaje(
-          viz.slab,
-          project.slabTypes[viz.slab.typeId] as SlabType | undefined,
-        );
-        const zViz = copiaSlabTopo(project, viz.slab, p) - coverViz - radViz;
+        const margemViz = coverViz + radViz;
+        const topoViz = copiaSlabTopo(project, viz.slab, p);
+        const zViz = topoViz - coverViz - radViz;
+        const meiaLargura = viga ? viga.largura / 2 : 0;
+        if (item.esquerdaM > 1e-6) {
+          const comprimento = Math.min(item.esquerdaM, limiteNoConcreto(slab, p, geo.nInt, margem));
+          if (comprimento > 1e-6) {
+            const fim = { x: p.x + geo.nInt.x * comprimento, y: p.y + geo.nInt.y * comprimento };
+            const pontos: P3[] = [
+              [fim.x, fim.y, copiaSlabTopo(project, slab, fim) - cover - rad],
+              [p.x, p.y, zDono],
+            ];
+            const distOposta = Math.max(0, meiaLargura - margem);
+            const bend = { x: p.x - geo.nInt.x * distOposta, y: p.y - geo.nInt.y * distOposta };
+            if (distOposta > 1e-6) coalescePush(pontos, [bend.x, bend.y, zDono]);
+            const bx = distOposta > 1e-6 ? bend.x : p.x;
+            const by = distOposta > 1e-6 ? bend.y : p.y;
+            const perna = pernaLimitada(
+              item.pernaM,
+              zDono,
+              viga,
+              cover,
+              rad,
+              topoDono - espessura + cover + rad,
+            );
+            if (perna > 1e-6) coalescePush(pontos, [bx, by, zDono - perna]);
+            if (pontos.length >= 2) barras.push({ regra, face: 'superior', pontos });
+          }
+        }
         if (item.direitaM > 1e-6) {
-          const fimViz = { x: p.x - geo.nInt.x * item.direitaM, y: p.y - geo.nInt.y * item.direitaM };
-          const vigaViz = dadosDaViga(project, apoio.vigaId) ?? viga;
-          const zFundoViz = (vigaViz ? vigaViz.z0 : zViz - espessura) + coverViz + radViz;
-          const pontosViz: P3[] = [
-            [fimViz.x, fimViz.y, copiaSlabTopo(project, viz.slab, fimViz) - coverViz - radViz],
-            [p.x, p.y, zViz],
-          ];
-          if (zViz > zFundoViz + 1e-6) coalescePush(pontosViz, [p.x, p.y, zFundoViz]);
-          const regraViz = regraMalha(item.bitolaMm, item.espacamentoCm, Math.round(coverViz * 1000), obs);
-          barras.push({ regra: regraViz, face: 'superior', pontos: pontosViz });
+          const comprimento = extensaoNoPainel(viz.slab, p, dirOutro, item.direitaM, margemViz, viga);
+          if (comprimento > 1e-6) {
+            const fimViz = { x: p.x + dirOutro.x * comprimento, y: p.y + dirOutro.y * comprimento };
+            const pontosViz: P3[] = [
+              [fimViz.x, fimViz.y, copiaSlabTopo(project, viz.slab, fimViz) - coverViz - radViz],
+              [p.x, p.y, zViz],
+            ];
+            const distOposta = Math.max(0, meiaLargura - margemViz);
+            const bendViz = { x: p.x + geo.nInt.x * distOposta, y: p.y + geo.nInt.y * distOposta };
+            if (distOposta > 1e-6) coalescePush(pontosViz, [bendViz.x, bendViz.y, zViz]);
+            const bx = distOposta > 1e-6 ? bendViz.x : p.x;
+            const by = distOposta > 1e-6 ? bendViz.y : p.y;
+            const pernaViz = pernaLimitada(
+              item.pernaM,
+              zViz,
+              viga,
+              coverViz,
+              radViz,
+              topoViz - espessuraEstruturalDaLaje(tipoViz) + coverViz + radViz,
+            );
+            if (pernaViz > 1e-6) coalescePush(pontosViz, [bx, by, zViz - pernaViz]);
+            if (pontosViz.length >= 2) {
+              const regraViz = regraMalha(item.bitolaMm, item.espacamentoCm, Math.round(coverViz * 1000), obs);
+              barras.push({ regra: regraViz, face: 'superior', pontos: pontosViz });
+            }
+          }
         }
         continue;
       }
 
-      const fim = { x: p.x + geo.nInt.x * item.esquerdaM, y: p.y + geo.nInt.y * item.esquerdaM };
-      const outro = { x: p.x - geo.nInt.x * item.direitaM, y: p.y - geo.nInt.y * item.direitaM };
-      if (item.esquerdaM + item.direitaM <= 1e-6) continue;
-      const z = zDono;
-      const pontos: P3[] = [];
-      if (item.esquerdaM > 1e-6) coalescePush(pontos, [fim.x, fim.y, z]);
-      coalescePush(pontos, [p.x, p.y, z]);
-      if (item.direitaM > 1e-6) coalescePush(pontos, [outro.x, outro.y, z]);
-      if (pontos.length >= 2) barras.push({ regra, face: 'superior', pontos });
+      if (viz) {
+        // Mesmo nível: conjunto compartilhado pelos dois painéis, limitado ao concreto de cada um menos o cobrimento.
+        const tipoViz = project.slabTypes[viz.slab.typeId] as SlabType | undefined;
+        const coverViz = coberturaDaLaje(viz.slab, tipoViz);
+        const radViz = item.bitolaMm / 2000;
+        const margemViz = coverViz + radViz;
+        const comprimentoDono = Math.min(Math.max(0, item.esquerdaM), limiteNoConcreto(slab, p, geo.nInt, margem));
+        const comprimentoViz = extensaoNoPainel(viz.slab, p, dirOutro, item.direitaM, margemViz, viga);
+        if (comprimentoDono <= 1e-6 && comprimentoViz <= 1e-6) continue;
+        const z = ajustarZEntrePaineis(project, p, zDono, [
+          { slab, cover, rad },
+          { slab: viz.slab, cover: coverViz, rad: radViz },
+        ]);
+        const pontos: P3[] = [];
+        if (comprimentoDono > 1e-6) {
+          const fim = { x: p.x + geo.nInt.x * comprimentoDono, y: p.y + geo.nInt.y * comprimentoDono };
+          coalescePush(pontos, [fim.x, fim.y, z]);
+        }
+        coalescePush(pontos, [p.x, p.y, z]);
+        if (comprimentoViz > 1e-6) {
+          const outro = { x: p.x + dirOutro.x * comprimentoViz, y: p.y + dirOutro.y * comprimentoViz };
+          coalescePush(pontos, [outro.x, outro.y, z]);
+        }
+        if (pontos.length >= 2) barras.push({ regra, face: 'superior', pontos });
+        continue;
+      }
+
+      // Sem painel do outro lado: a barra do painel entra na viga e dobra junto à face oposta, como na viga externa.
+      if (item.esquerdaM > 1e-6) {
+        const comprimento = Math.min(item.esquerdaM, limiteNoConcreto(slab, p, geo.nInt, margem));
+        if (!(comprimento > 1e-6)) continue;
+        const fim = { x: p.x + geo.nInt.x * comprimento, y: p.y + geo.nInt.y * comprimento };
+        const pontos: P3[] = [
+          [fim.x, fim.y, copiaSlabTopo(project, slab, fim) - cover - rad],
+          [p.x, p.y, zDono],
+        ];
+        const distOposta = viga ? Math.max(0, viga.largura / 2 - margem) : 0;
+        const bend = { x: p.x - geo.nInt.x * distOposta, y: p.y - geo.nInt.y * distOposta };
+        let zBend = zDono;
+        if (viga) {
+          const zMin = viga.z0 + cover + rad;
+          const zMax = viga.z1 - cover - rad;
+          if (zMin <= zMax) zBend = Math.min(Math.max(zDono, zMin), zMax);
+        }
+        if (Math.abs(zBend - zDono) > 1e-6) coalescePush(pontos, [p.x, p.y, zBend]);
+        if (distOposta > 1e-6) coalescePush(pontos, [bend.x, bend.y, zBend]);
+        const bx = distOposta > 1e-6 ? bend.x : p.x;
+        const by = distOposta > 1e-6 ? bend.y : p.y;
+        const perna = pernaLimitada(
+          item.pernaM,
+          zBend,
+          viga,
+          cover,
+          rad,
+          topoDono - espessura + cover + rad,
+        );
+        if (perna > 1e-6) coalescePush(pontos, [bx, by, zBend - perna]);
+        if (pontos.length >= 2) barras.push({ regra, face: 'superior', pontos });
+      }
     }
   }
 
@@ -602,32 +818,99 @@ export function gerarBarrasDeApoioLaje(
       const viga = dadosDaViga(project, apoio.vigaId);
       const maxDobra = Math.max(0, espessura - 2 * marginMain);
       const dobra = Math.min(Math.max(0, b.dobraPontaM), maxDobra);
-      for (const { base, profundidade } of profundidades) {
+      const dirFora = { x: -geo.nInt.x, y: -geo.nInt.y };
+      for (const { t, base, profundidade } of profundidades) {
         const tip = { x: base.x + geo.nInt.x * profundidade, y: base.y + geo.nInt.y * profundidade };
         const zTip = copiaSlabTopo(project, slab, tip) - cover - radMain;
         const topoBase = copiaSlabTopo(project, slab, base);
-        const rebaixoBalanco = vizinhos.some(
-          (v) => Math.abs(topoDaLajeEm(project, v.slab, base) - topoBase) > 0.005,
-        );
+        let viz = vizinhos.find((v) => t >= v.de - 1e-6 && t <= v.ate + 1e-6) ?? null;
+        let coverViz = cover;
+        let margemViz = marginMain;
+        if (viz) {
+          const tipoViz = project.slabTypes[viz.slab.typeId] as SlabType | undefined;
+          coverViz = coberturaDaLaje(viz.slab, tipoViz);
+          margemViz = coverViz + radMain;
+          const sonda = Math.max(Math.max(0, b.dentroPainelM), 0.5);
+          if (extensaoNoPainel(viz.slab, base, dirFora, sonda, margemViz, viga) <= 1e-6) viz = null;
+        }
+        const rebaixoBalanco = viz
+          ? Math.abs(topoDaLajeEm(project, viz.slab, base) - topoBase) > 0.005
+          : false;
         const pontos: P3[] = [];
         if (dobra > 1e-6) coalescePush(pontos, [tip.x, tip.y, zTip - dobra]);
         coalescePush(pontos, [tip.x, tip.y, zTip]);
-        if (rebaixoBalanco) {
+        const zBase = topoBase - cover - radMain;
+        if (rebaixoBalanco && viz) {
           if (!avisouRebaixoBalanco) {
             avisouRebaixoBalanco = true;
             avisos.push(
               `Elemento ${slab.id}: mudança de nível (rebaixo) no apoio do balanço; a armadura superior termina na viga.`,
             );
           }
-          coalescePush(pontos, [base.x, base.y, zTip]);
-          if (viga) {
-            const zFundo = viga.z0 + cover + radMain;
-            if (zTip > zFundo + 1e-6) coalescePush(pontos, [base.x, base.y, zFundo]);
-          }
+          coalescePush(pontos, [base.x, base.y, zBase]);
+          const distOposta = viga ? Math.max(0, viga.largura / 2 - marginMain) : 0;
+          const bend = { x: base.x + dirFora.x * distOposta, y: base.y + dirFora.y * distOposta };
+          if (distOposta > 1e-6) coalescePush(pontos, [bend.x, bend.y, zBase]);
+          const bx = distOposta > 1e-6 ? bend.x : base.x;
+          const by = distOposta > 1e-6 ? bend.y : base.y;
+          const perna = pernaLimitada(
+            b.pernaM,
+            zBase,
+            viga,
+            cover,
+            radMain,
+            topoBase - espessura + cover + radMain,
+          );
+          if (perna > 1e-6) coalescePush(pontos, [bx, by, zBase - perna]);
         } else {
-          const fim = { x: base.x - geo.nInt.x * b.dentroPainelM, y: base.y - geo.nInt.y * b.dentroPainelM };
-          const zFim = copiaSlabTopo(project, slab, fim) - cover - radMain;
-          coalescePush(pontos, [fim.x, fim.y, zFim]);
+          const dentro = Math.max(0, b.dentroPainelM);
+          let colocado = false;
+          if (viz && dentro > 1e-6) {
+            const comprimento = extensaoNoPainel(viz.slab, base, dirFora, dentro, margemViz, viga);
+            if (comprimento > 1e-6) {
+              const fim = { x: base.x + dirFora.x * comprimento, y: base.y + dirFora.y * comprimento };
+              const zFimDono = copiaSlabTopo(project, slab, fim) - cover - radMain;
+              const zBaseSeguro = limitarZNoPainel(project, viz.slab, base, coverViz, radMain, zBase);
+              const zFimSeguro = limitarZNoPainel(project, viz.slab, fim, coverViz, radMain, zFimDono);
+              if (Math.abs(zBaseSeguro - zBase) <= 1e-6 && Math.abs(zFimSeguro - zFimDono) <= 1e-6) {
+                coalescePush(pontos, [fim.x, fim.y, zFimSeguro]);
+              } else {
+                coalescePush(pontos, [base.x, base.y, zBase]);
+                if (Math.abs(zBaseSeguro - zBase) > 1e-6) coalescePush(pontos, [base.x, base.y, zBaseSeguro]);
+                coalescePush(pontos, [fim.x, fim.y, zFimSeguro]);
+              }
+              colocado = true;
+            }
+          }
+          if (!colocado) {
+            if (dentro > 1e-6) {
+              // Sem painel (ou sem concreto) do outro lado: dobra dentro da viga como na viga externa.
+              coalescePush(pontos, [base.x, base.y, zBase]);
+              const distOposta = viga ? Math.max(0, viga.largura / 2 - marginMain) : 0;
+              const bend = { x: base.x + dirFora.x * distOposta, y: base.y + dirFora.y * distOposta };
+              let zBend = zBase;
+              if (viga) {
+                const zMin = viga.z0 + cover + radMain;
+                const zMax = viga.z1 - cover - radMain;
+                if (zMin <= zMax) zBend = Math.min(Math.max(zBase, zMin), zMax);
+              }
+              if (Math.abs(zBend - zBase) > 1e-6) coalescePush(pontos, [base.x, base.y, zBend]);
+              if (distOposta > 1e-6) coalescePush(pontos, [bend.x, bend.y, zBend]);
+              const bx = distOposta > 1e-6 ? bend.x : base.x;
+              const by = distOposta > 1e-6 ? bend.y : base.y;
+              const perna = pernaLimitada(
+                b.pernaM,
+                zBend,
+                viga,
+                cover,
+                radMain,
+                topoBase - espessura + cover + radMain,
+              );
+              if (perna > 1e-6) coalescePush(pontos, [bx, by, zBend - perna]);
+            } else {
+              coalescePush(pontos, [base.x, base.y, zBase]);
+            }
+          }
         }
         if (pontos.length >= 2) barras.push({ regra: regraMain, face: 'superior', pontos });
       }

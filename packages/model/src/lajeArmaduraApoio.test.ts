@@ -164,14 +164,14 @@ describe('laje dividida: armadura sobre viga e do balanço', () => {
     const r = gerarArmaduraEstrutural(s.project, slab2);
     const barras = barrasSup(r.barras, 10);
     expect(barras).toHaveLength(16);
-    for (const b of barras) expect(b.comprimentoM).toBeCloseTo(1.25, 9);
+    for (const b of barras) expect(b.comprimentoM).toBeCloseTo(0.9, 9);
     const rep = barras[0]!;
     const xs = rep.pontos.map((q) => q[0]);
     const zs = rep.pontos.map((q) => q[2]);
-    // Face externa em x=4,1; viga 20x50 de x=3,9 a 4,1 e z=-0,5 a 0; cobrimento 20 mm + raio 5 mm.
+    // Face externa em x=4,1; viga 20x50 de x=3,9 a 4,1 e z=-0,5 a 0; cobrimento 20 mm + raio 5 mm; perna padrão 0,10 m.
     expect(Math.max(...xs)).toBeCloseTo(4.075, 6);
     expect(Math.min(...xs)).toBeCloseTo(3.275, 6);
-    expect(Math.min(...zs)).toBeCloseTo(-0.475, 6);
+    expect(Math.min(...zs)).toBeCloseTo(-0.125, 6);
     expect(Math.max(...zs)).toBeCloseTo(-0.025, 6);
     expect(4.1 - Math.max(...xs)).toBeGreaterThanOrEqual(0.02 + 0.005 - 1e-9);
     expect(Math.min(...zs) - -0.5).toBeGreaterThanOrEqual(0.02 + 0.005 - 1e-9);
@@ -193,18 +193,30 @@ describe('laje dividida: armadura sobre viga e do balanço', () => {
     expect(r.avisos.some((a) => a.includes('rebaixo'))).toBe(true);
     const barras = barrasSup(r.barras, 10);
     expect(barras).toHaveLength(36);
-    const ladoEsq = barras.filter((b) => Math.max(...b.pontos.map((q) => q[0])) <= 4 + 1e-6);
-    const ladoDir = barras.filter((b) => Math.min(...b.pontos.map((q) => q[0])) >= 4 - 1e-6);
+    const xsDe = (b: (typeof barras)[number]): number[] => b.pontos.map((q) => q[0]);
+    const zsDe = (b: (typeof barras)[number]): number[] => b.pontos.map((q) => q[2]);
+    const ladoEsq = barras.filter((b) => Math.max(...xsDe(b)) <= 4.5);
+    const ladoDir = barras.filter((b) => Math.max(...xsDe(b)) > 4.5);
     expect(ladoEsq).toHaveLength(18);
     expect(ladoDir).toHaveLength(18);
     for (const b of ladoEsq) {
-      expect(b.comprimentoM).toBeCloseTo(1.2, 9);
-      expect(Math.min(...b.pontos.map((q) => q[0]))).toBeCloseTo(3.25, 6);
+      expect(b.comprimentoM).toBeCloseTo(0.925, 9);
+      expect(Math.min(...xsDe(b))).toBeCloseTo(3.25, 6);
+      expect(Math.max(...xsDe(b))).toBeCloseTo(4.075, 6);
+      expect(Math.max(...zsDe(b))).toBeCloseTo(-0.025, 6);
+      expect(Math.min(...zsDe(b))).toBeCloseTo(-0.125, 6);
     }
     for (const b of ladoDir) {
-      expect(b.comprimentoM).toBeCloseTo(0.9, 9);
-      expect(Math.max(...b.pontos.map((q) => q[0]))).toBeCloseTo(4.75, 6);
+      expect(b.comprimentoM).toBeCloseTo(0.925, 9);
+      expect(Math.min(...xsDe(b))).toBeCloseTo(3.925, 6);
+      expect(Math.max(...xsDe(b))).toBeCloseTo(4.75, 6);
+      expect(Math.max(...zsDe(b))).toBeCloseTo(-0.325, 6);
+      expect(Math.min(...zsDe(b))).toBeCloseTo(-0.425, 6);
     }
+    // As pernas dos dois lados ficam em faces opostas (x=4,075 e x=3,925), sem ocupar o mesmo lugar.
+    const xFundoEsq = Math.max(...ladoEsq.map((b) => xsDe(b).reduce((m, x, i) => (zsDe(b)[i] === Math.min(...zsDe(b)) ? x : m), 0)));
+    const xFundoDir = Math.max(...ladoDir.map((b) => xsDe(b).reduce((m, x, i) => (zsDe(b)[i] === Math.min(...zsDe(b)) ? x : m), 0)));
+    expect(Math.abs(xFundoEsq - xFundoDir)).toBeCloseTo(0.15, 6);
   });
 
   it('6: valores iniciais são constantes editáveis, rotulados como ponto de partida, sem cálculo de quantidade', () => {

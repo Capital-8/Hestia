@@ -1,6 +1,6 @@
 import { useMemo, type ReactElement } from 'react';
 import { quantifySlabs, slabRiseAt } from '@hestia/engine';
-import { functionLabels, grausDirecaoLaje, isBeam, normalizarGrausDirecao, slabArea, slabTypeThickness, type ApoioBordaLaje, type Id, type Project, type Slab } from '@hestia/model';
+import { PERNA_APOIO_LAJE_M, bordaBalancoLaje, functionLabels, grausDirecaoLaje, isBeam, normalizarGrausDirecao, slabArea, slabTypeThickness, vizinhosDoApoioLaje, type ApoioBordaLaje, type Id, type Project, type Slab } from '@hestia/model';
 import { ringPerimeter, temVigasNoNivel } from '@hestia/tools';
 import { editor, useProject } from '../editor/controller.ts';
 import { useUi } from '../editor/state.ts';
@@ -119,6 +119,7 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
       for (const s of alvos) editor.store.exec({ type: 'splitSlabByBeams', id: s.id });
     });
   };
+  const nomeDaLaje = (s: Slab): string => s.marca?.trim() || s.mark?.trim() || s.id;
   const nomeDaViga = (vigaId: Id | undefined): string => {
     const b = vigaId ? p.elements[vigaId] : undefined;
     if (b && isBeam(b)) {
@@ -140,6 +141,19 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
   const balancoArmadura = single?.balanco ? armaduraBalancoDoPainel(single) : null;
   const rotuloUndoApoio = t('prd_undo_slab_support_rebar');
   const rotuloUndoBalanco = t('prd_undo_slab_cantilever_rebar');
+  const nomesVizinhos = (apoio: ApoioBordaLaje): string[] =>
+    single && apoio.tipo !== 'livre' && apoio.vigaId
+      ? [...new Set(vizinhosDoApoioLaje(p, single, apoio).map((v) => nomeDaLaje(v.slab)))]
+      : [];
+  const rotuloBalancoDentro = ((): string => {
+    if (!single) return t('prd_fld_slab_balanco_inside');
+    const borda = bordaBalancoLaje(single);
+    const apoio = borda === null ? undefined : single.apoiosBorda?.find((a) => a.borda === borda);
+    const nomes = apoio ? nomesVizinhos(apoio) : [];
+    return nomes.length > 0
+      ? t('prd_fld_slab_balanco_inside_named', { name: nomes.join(' / ') })
+      : t('prd_fld_slab_rebar_len_no_panel');
+  })();
 
   return (
     <>
@@ -194,6 +208,11 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
               const baseId = `p-slab-ap-${apoio.borda}`;
               const face = apoio.tipo === 'face';
               const apoioRef = { borda: apoio.borda, tipo: apoio.tipo, ...(apoio.vigaId !== undefined ? { vigaId: apoio.vigaId } : {}) };
+              const nomes = face ? [] : nomesVizinhos(apoio);
+              const rotuloDono = t('prd_fld_slab_rebar_len_side', { name: nomeDaLaje(single) });
+              const rotuloOutro = nomes.length > 0
+                ? t('prd_fld_slab_rebar_len_side', { name: nomes.join(' / ') })
+                : t('prd_fld_slab_rebar_len_no_panel');
               return (
                 <div key={`${apoio.borda}-${apoio.vigaId ?? ''}`}>
                   <Row label={t('prd_fld_slab_edge', { n: apoio.borda + 1 })}>
@@ -205,14 +224,17 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
                   <Row label={t('prd_fld_slab_rebar_spacing')} htmlFor={`${baseId}-esp`}>
                     <NumField id={`${baseId}-esp`} value={item.espacamentoCm} unit="cm" decimals={1} min={5} max={50} onCommit={(v) => editarArmaduraApoioLaje(editor.store, single.id, apoioRef, { espacamentoCm: v }, rotuloUndoApoio)} />
                   </Row>
-                  <Row label={t('prd_fld_slab_rebar_len_panel')} htmlFor={`${baseId}-esq`}>
+                  <Row label={rotuloDono} htmlFor={`${baseId}-esq`}>
                     <NumField id={`${baseId}-esq`} value={item.esquerdaM} quantity="length" min={0} onCommit={(v) => editarArmaduraApoioLaje(editor.store, single.id, apoioRef, { esquerdaM: v }, rotuloUndoApoio)} />
                   </Row>
                   {!face ? (
-                    <Row label={t('prd_fld_slab_rebar_len_other')} htmlFor={`${baseId}-dir`}>
+                    <Row label={rotuloOutro} htmlFor={`${baseId}-dir`}>
                       <NumField id={`${baseId}-dir`} value={item.direitaM} quantity="length" min={0} onCommit={(v) => editarArmaduraApoioLaje(editor.store, single.id, apoioRef, { direitaM: v }, rotuloUndoApoio)} />
                     </Row>
                   ) : null}
+                  <Row label={t('prd_fld_slab_rebar_leg')} htmlFor={`${baseId}-perna`}>
+                    <NumField id={`${baseId}-perna`} value={item.pernaM ?? PERNA_APOIO_LAJE_M} quantity="length" min={0} onCommit={(v) => editarArmaduraApoioLaje(editor.store, single.id, apoioRef, { pernaM: v }, rotuloUndoApoio)} />
+                  </Row>
                 </div>
               );
             })}
@@ -230,11 +252,14 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
           <Row label={t('prd_fld_slab_rebar_spacing')} htmlFor="p-slab-bal-esp">
             <NumField id="p-slab-bal-esp" value={balancoArmadura.espacamentoCm} unit="cm" decimals={1} min={5} max={50} onCommit={(v) => editarArmaduraBalancoLaje(editor.store, single.id, { espacamentoCm: v }, rotuloUndoBalanco)} />
           </Row>
-          <Row label={t('prd_fld_slab_balanco_inside')} htmlFor="p-slab-bal-dentro">
+          <Row label={rotuloBalancoDentro} htmlFor="p-slab-bal-dentro">
             <NumField id="p-slab-bal-dentro" value={balancoArmadura.dentroPainelM} quantity="length" min={0} onCommit={(v) => editarArmaduraBalancoLaje(editor.store, single.id, { dentroPainelM: v }, rotuloUndoBalanco)} />
           </Row>
           <Row label={t('prd_fld_slab_balanco_bend')} htmlFor="p-slab-bal-dobra">
             <NumField id="p-slab-bal-dobra" value={balancoArmadura.dobraPontaM} quantity="length" min={0} onCommit={(v) => editarArmaduraBalancoLaje(editor.store, single.id, { dobraPontaM: v }, rotuloUndoBalanco)} />
+          </Row>
+          <Row label={t('prd_fld_slab_rebar_leg')} htmlFor="p-slab-bal-perna">
+            <NumField id="p-slab-bal-perna" value={balancoArmadura.pernaM ?? PERNA_APOIO_LAJE_M} quantity="length" min={0} onCommit={(v) => editarArmaduraBalancoLaje(editor.store, single.id, { pernaM: v }, rotuloUndoBalanco)} />
           </Row>
           <Row label={t('prd_fld_slab_balanco_dist_diameter')} htmlFor="p-slab-bal-dist-bitola">
             <NumField id="p-slab-bal-dist-bitola" value={balancoArmadura.distBitolaMm} unit="mm" decimals={1} min={4} max={40} onCommit={(v) => editarArmaduraBalancoLaje(editor.store, single.id, { distBitolaMm: v }, rotuloUndoBalanco)} />
