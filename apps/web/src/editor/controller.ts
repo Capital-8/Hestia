@@ -16,6 +16,8 @@ import {
   planViewsOf,
   sectionGraphicsOf,
   buildTemplate, comTabelaDePenas,
+  criarProjetoComDados,
+  type DadosNovoProjeto,
   createEmptyProject,
   migrateProject,
   serializeProject,
@@ -82,6 +84,7 @@ import type { PastaProjeto } from '../render/captura/pasta.ts';
 import type { PastaId } from './biblioteca/tipos.ts';
 import { publicarBiblioteca } from './biblioteca/aoVivo.ts';
 import { capturarMiniatura3d } from './miniatura.ts';
+import { abrirCopiaCasaExemplo } from './casaExemplo.ts';
 import { safeFilename } from './nomeArquivo.ts';
 import { avisarTamanhoDoProjeto } from './furniture/saveWarning.ts';
 import { FluxoEdicao } from './fluxoEdicao.ts';
@@ -1720,9 +1723,16 @@ export class Editor {
   }
 
   // ---------- arquivo ----------
-  newProject(id: TemplateId): void {
+  newProject(id: TemplateId, dados?: DadosNovoProjeto): void {
     // Projeto novo já nasce com a tabela única de penas (janela de penas); os abertos de arquivo seguem como estavam.
-    this.load(comTabelaDePenas(buildTemplate(id, useI18n.getState().lang)), 'projeto.hestia.json');
+    const lang = useI18n.getState().lang;
+    const p = id === 'blank' && dados ? criarProjetoComDados(dados, lang) : buildTemplate(id, lang);
+    this.load(comTabelaDePenas(p), 'projeto.hestia.json');
+  }
+
+  /** Abre a casa-exemplo como cópia independente (carrega só ao pedir; nunca grava sobre o original). */
+  async abrirCasaExemplo(): Promise<void> {
+    this.load(await abrirCopiaCasaExemplo(), 'casa-exemplo.hestia.json');
   }
 
   /** Apaga o cache persistente de geometria (níveis resolvidos). Falha silenciosa. */
@@ -1740,6 +1750,7 @@ export class Editor {
     // Projeto avulso ou recém-carregado: o vínculo com uma pasta da biblioteca só volta quando ele é aberto/salvo lá.
     this.pastaDaBiblioteca = null;
     this.localExterno = null;
+    bibliotecaDoAmbiente()?.marcarProjetoAberto(null);
     this.perimetro.encerrar(); this.store.load(p);
     // Todo projeto aberto fica no autosave desde o primeiro instante: é o que o F5 reabre quando ele não está numa pasta.
     this.autosaveAvisado = false;
@@ -1877,11 +1888,20 @@ export class Editor {
       safeSet(AUTOSAVE_KEY, texto);
       safeSet(AUTOSAVE_SALVO_KEY, texto);
       this.pastaDaBiblioteca = pasta;
+      bibliotecaDoAmbiente()?.marcarProjetoAberto(pasta);
       this.avisarIdentidade();
       return { ok: true };
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : t(useI18n.getState().lang, 'bib_open_error') };
     }
+  }
+
+  /** Rótulo da última vista ativa, gravado no índice ao salvar (vazio quando não há vista conhecida). */
+  private ultimaVistaAtual(): string {
+    const st = useUi.getState();
+    if (st.view === '3d') return t(useI18n.getState().lang, 'bib_view_3d');
+    if (st.view === 'section' && st.sectionId) return this.project.views.find((v) => v.id === st.sectionId)?.name ?? '';
+    return this.project.levels.find((l) => l.id === st.levelId)?.name ?? '';
   }
 
   /**
@@ -1898,9 +1918,10 @@ export class Editor {
     const conteudo = serializeProject(documento, 1);
     safeSet(AUTOSAVE_KEY, conteudo);
     try {
-      const doc = { pasta, nome: this.project.name.trim() || t(lang, 'bib_untitled'), conteudo, miniatura };
+      const doc = { pasta, nome: this.project.name.trim() || t(lang, 'bib_untitled'), conteudo, miniatura, ultimaVista: this.ultimaVistaAtual() };
       const { projeto, renomearFalhou } = destino ? await biblioteca.salvarEm(destino, doc) : await biblioteca.salvar(doc);
       this.pastaDaBiblioteca = projeto.pasta;
+      biblioteca.marcarProjetoAberto(projeto.pasta);
       this.avisarIdentidade();
       // Escolher a própria raiz no "Salvar como" é gravar na biblioteca.
       this.localExterno = destino && destino !== biblioteca.estado.raiz ? destino : null;

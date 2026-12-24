@@ -136,4 +136,30 @@ export class PortaTauri implements PortaBiblioteca {
   async esquecer(): Promise<void> {
     await this.invoke()('biblioteca_esquecer');
   }
+
+  async moverParaLixeira(raiz: PastaId, pasta: string, nomeLixeira: string): Promise<string> {
+    const resposta = await this.invoke()('biblioteca_mover_lixeira', { raiz, pasta, nomeLixeira });
+    if (typeof resposta !== 'string' || !resposta) throw new ErroBiblioteca(msg('bib_err_trash'), 'io');
+    return resposta;
+  }
+
+  async restaurarDaLixeira(raiz: PastaId, nomeLixeira: string, para: string): Promise<string> {
+    const resposta = await this.invoke()('biblioteca_restaurar_lixeira', { raiz, nomeLixeira, pasta: para });
+    if (typeof resposta !== 'string' || !resposta) throw new ErroBiblioteca(msg('bib_err_restore'), 'io');
+    return resposta;
+  }
+
+  async listarLixeira(raiz: PastaId): Promise<string[]> {
+    const resposta = await this.invoke()('biblioteca_listar_lixeira', { raiz });
+    if (!Array.isArray(resposta)) return [];
+    return resposta.filter((x): x is string => typeof x === 'string' && x.length > 0);
+  }
+
+  async mostrarNaPasta(raiz: PastaId, pasta: string): Promise<void> {
+    await this.invoke()('biblioteca_mostrar_na_pasta', { raiz, pasta });
+  }
+
+  async arquivoExiste(caminho: string): Promise<boolean> {
+    return (await this.invoke()('biblioteca_arquivo_existe', { caminho })) === true;
+  }
 }

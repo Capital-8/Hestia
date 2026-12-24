@@ -59,6 +59,7 @@ export * from './origemCentro.ts';
 export * from './migrarIdsCatalogo.ts';
 export * from './meshArrays.ts';
 export * from './templates.ts';
+export * from './novoProjeto.ts';
 export * from './wall.ts';
 export * from './wallTilt.ts';
 export * from './openingPlane.ts';

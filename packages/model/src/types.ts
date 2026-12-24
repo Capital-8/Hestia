@@ -1469,6 +1469,8 @@ export type ViewHiddenTarget =
 export interface Project {
   schemaVersion: number;
   name: string;
+  /** Nome do cliente informado ao criar o projeto (opcional e aditivo; ausente em arquivos antigos). */
+  client?: string;
   /** Idioma do projeto (textos padrão das famílias e das placas); ausente em arquivo antigo = português. */
   lang?: Lang;
   levels: Level[];

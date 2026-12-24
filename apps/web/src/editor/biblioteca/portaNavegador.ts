@@ -297,4 +297,104 @@ export class PortaNavegador implements PortaBiblioteca {
       return false;
     }
   }
+
+  /** Copia todos os arquivos (recursivamente) de um handle de pasta para outro, conferindo o texto. */
+  private async copiarConteudo(origem: PastaHandle, destino: PastaHandle): Promise<void> {
+    const iterador = origem.entries?.() ?? origem[Symbol.asyncIterator]?.();
+    if (!iterador) throw new ErroBiblioteca(msg('bib_err_no_listing'), 'sem-suporte');
+    for await (const [nome, entrada] of iterador) {
+      if (entrada.kind === 'directory') {
+        const sub = await destino.getDirectoryHandle(nome, { create: true });
+        await this.copiarConteudo(entrada as PastaHandle, sub);
+      } else {
+        const conteudo = await (await (entrada as ArquivoHandle).getFile()).text();
+        const alvo = await destino.getFileHandle(nome, { create: true });
+        await this.escrever(alvo, conteudo);
+        if ((await (await alvo.getFile()).text()) !== conteudo) throw new Error('cópia diferente da origem');
+      }
+    }
+  }
+
+  /** Confere que a pasta tem o documento do projeto (o que define uma pasta de projeto válida). */
+  private async temDocumento(pasta: PastaHandle): Promise<boolean> {
+    try {
+      await pasta.getFileHandle(ARQUIVO_PROJETO);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async moverParaLixeira(raiz: PastaId, pasta: string, nomeLixeira: string): Promise<void> {
+    const dir = this.handle(raiz);
+    if (typeof dir.removeEntry !== 'function') throw new ErroBiblioteca(msg('bib_err_no_listing'), 'sem-suporte');
+    let origem: PastaHandle;
+    try {
+      origem = await dir.getDirectoryHandle(pasta);
+    } catch {
+      throw new ErroBiblioteca(msg('bib_err_file_gone'), 'nao-existe');
+    }
+    if (!(await this.temDocumento(origem))) throw new ErroBiblioteca(msg('bib_err_trash_not_project'), 'io');
+    const lixeira = await dir.getDirectoryHandle('.lixeira', { create: true });
+    if (await this.existePasta(lixeira, nomeLixeira)) throw new ErroBiblioteca(msg('bib_err_trash_exists'), 'io');
+    let criada = false;
+    try {
+      const alvo = await lixeira.getDirectoryHandle(nomeLixeira, { create: true });
+      criada = true;
+      await this.copiarConteudo(origem, alvo);
+      await dir.removeEntry(pasta, { recursive: true });
+    } catch (e) {
+      if (criada) await lixeira.removeEntry?.(nomeLixeira, { recursive: true }).catch(() => undefined);
+      if (e instanceof ErroBiblioteca) throw e;
+      throw new ErroBiblioteca(msg('bib_err_trash'), 'io');
+    }
+  }
+
+  async restaurarDaLixeira(raiz: PastaId, nomeLixeira: string, para: string): Promise<void> {
+    const dir = this.handle(raiz);
+    if (typeof dir.removeEntry !== 'function') throw new ErroBiblioteca(msg('bib_err_no_listing'), 'sem-suporte');
+    let lixeira: PastaHandle;
+    try {
+      lixeira = await dir.getDirectoryHandle('.lixeira');
+    } catch {
+      throw new ErroBiblioteca(msg('bib_err_restore'), 'nao-existe');
+    }
+    let origem: PastaHandle;
+    try {
+      origem = await lixeira.getDirectoryHandle(nomeLixeira);
+    } catch {
+      throw new ErroBiblioteca(msg('bib_err_restore'), 'nao-existe');
+    }
+    if (!(await this.temDocumento(origem))) throw new ErroBiblioteca(msg('bib_err_trash_not_project'), 'io');
+    if (await this.existePasta(dir, para)) throw new ErroBiblioteca(msg('bib_err_rename_exists'), 'io');
+    let criada = false;
+    try {
+      const alvo = await dir.getDirectoryHandle(para, { create: true });
+      criada = true;
+      await this.copiarConteudo(origem, alvo);
+      if (typeof lixeira.removeEntry !== 'function') throw new ErroBiblioteca(msg('bib_err_restore'), 'sem-suporte');
+      await lixeira.removeEntry(nomeLixeira, { recursive: true });
+    } catch (e) {
+      if (criada) await dir.removeEntry(para, { recursive: true }).catch(() => undefined);
+      if (e instanceof ErroBiblioteca) throw e;
+      throw new ErroBiblioteca(msg('bib_err_restore'), 'io');
+    }
+  }
+
+  async listarLixeira(raiz: PastaId): Promise<string[]> {
+    const dir = this.handle(raiz);
+    let lixeira: PastaHandle;
+    try {
+      lixeira = await dir.getDirectoryHandle('.lixeira');
+    } catch {
+      return [];
+    }
+    const iterador = lixeira.entries?.() ?? lixeira[Symbol.asyncIterator]?.();
+    if (!iterador) return [];
+    const out: string[] = [];
+    for await (const [nome, entrada] of iterador) {
+      if (entrada.kind === 'directory' && (await this.temDocumento(entrada as PastaHandle))) out.push(nome);
+    }
+    return out;
+  }
 }

@@ -38,6 +38,16 @@ export interface ProjetoDaBiblioteca {
   miniatura: string | null;
   /** Tamanho do documento em bytes, quando conhecido (mostra projetos pesados na tela inicial). */
   bytes?: number;
+  /** Cliente informado no documento, quando houver (ausente em projetos/índices antigos). */
+  cliente?: string;
+  /** Quantidade de níveis do documento, gravada ao salvar (nunca inventada na leitura do índice). */
+  pavimentos?: number;
+  /** Quantidade de pranchas do documento, gravada ao salvar. */
+  pranchas?: number;
+  /** Projeto fixado na lista (metadado do índice, preservado ao salvar/reler). */
+  fixado?: boolean;
+  /** Última vista do editor no momento do salvamento. */
+  ultimaVista?: string;
 }
 
 /** Conteúdo de `biblioteca.json`. */
@@ -64,6 +74,8 @@ export interface DocumentoParaGravar {
   conteudo: string;
   /** Miniatura `data:` URL, repetida no índice para a tela inicial. `null` mantém a anterior. */
   miniatura: string | null;
+  /** Última vista do editor no momento de salvar (opcional; ausente mantém a anterior quando conhecida). */
+  ultimaVista?: string;
 }
 
 /** Resultado de gravar: a entrada da biblioteca já atualizada. */
@@ -82,7 +94,7 @@ export class ErroBiblioteca extends Error {
   constructor(
     message: string,
     /** `sem-permissao`: o usuário não liberou a pasta (a tela inicial oferece reabrir). */
-    readonly motivo: 'sem-permissao' | 'nao-existe' | 'sem-suporte' | 'io',
+    readonly motivo: 'sem-permissao' | 'nao-existe' | 'sem-suporte' | 'io' | 'aberto' | 'invalido',
   ) {
     super(message);
     this.name = 'ErroBiblioteca';
