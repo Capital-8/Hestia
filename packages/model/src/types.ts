@@ -1450,6 +1450,8 @@ export interface SectionView {
    * acima ou abaixo da linha. Ausente = cabeça na ponta, sem quebra, como antes (sem versão nova de esquema: é aditivo).
    */
   levelHeads?: Record<Id, { dx: number; dy: number }>;
+  /** Deslocamento vertical do texto do nível nesta vista (mm de papel); ausente = 0. Campo aditivo, opcional. */
+  levelLabelLiftMm?: Partial<Record<Id, number>>;
   /** Perfil "Estilo de detalhamento" desta vista (aditivo, opcional; ligado por padrão em vista de armadura). */
   estiloDetalhamento?: EstiloDetalhamentoConfig;
 }

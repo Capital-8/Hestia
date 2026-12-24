@@ -31,8 +31,9 @@ import {
   type StampTemplate,
   type TitleBlock,
 } from '@hestia/model';
-import { areaTableAllRows, computeSection, openingTagPoint, resolveRooms, buildOpeningSchedule, openingScheduleToCsv } from '@hestia/engine';
-import { buildSheetDrawList, computeSectionCached, extensaoDaObra, levelBox, sectionBox } from '@hestia/render';
+import { areaTableAllRows, computeSection, openingTagPoint, prepararKernelEmNode, resolveRooms, buildOpeningSchedule, openingScheduleToCsv } from '@hestia/engine';
+import { buildSectionDrawList, buildSheetDrawList, computeSectionCached, extensaoDaObra, levelBox, sectionBox } from '@hestia/render';
+import { LIGHT } from '../../packages/render/src/plan/types.ts';
 import { exportSheetsPdf } from '@hestia/io';
 import { pointInPolygon, pointInMulti, type MultiPolygon } from '@hestia/geom';
 import { sectionLineOf } from '@hestia/model';
@@ -206,7 +207,7 @@ exec({ type: 'addSymbol', levelId: T, item: { id: newId('sym'), kind: 'northArro
 exec({ type: 'updateView', id: 'V-AA', patch: { number: 'C', title: 'Corte CC — piscina e terreno', name: 'Corte CC — piscina e terreno' } }, 'corte piscina');
 const rA = await acao('secao.criar', { name: 'Corte AA — escada e pé-direito duplo', kind: 'section', a: { x: 11.35, y: 2 }, b: { x: 14.5, y: 40.5 }, depth: 7, number: 'A', title: 'Corte AA — escada e pé-direito duplo', levelId: T });
 const V_A = rA.id as Id;
-exec({ type: 'updateView', id: V_A, patch: { a: { x: 11.35, y: 2 }, vertices: [{ x: 11.35, y: 13.2 }, { x: 14.5, y: 13.2 }], b: { x: 14.5, y: 40.5 } } }, 'corte A segmentado');
+exec({ type: 'updateView', id: V_A, patch: { a: { x: 11.35, y: 2 }, vertices: [{ x: 11.35, y: 13.2 }, { x: 14.5, y: 13.2 }], b: { x: 14.5, y: 40.5 }, levelLabelLiftMm: { lv_0: 2.5 } } }, 'corte A segmentado');
 const rB = await acao('secao.criar', { name: 'Corte BB — transversal pelo estar', kind: 'section', a: { x: -1.5, y: 18.6 }, b: { x: 21.5, y: 18.6 }, depth: 9, number: 'B', title: 'Corte BB — transversal pelo estar', levelId: T });
 const V_B = rB.id as Id;
 for (const id of ['V-AA', V_A, V_B]) exec({ type: 'setViewHidden', target: { kind: 'section', viewId: id }, hidden: { categories: ['component', 'plumbingFixture', 'electricalFixture', 'mechanicalEquipment', 'lot'] } }, `ocultar símbolos ${id}`);
@@ -256,30 +257,41 @@ function nomesNaSecao(viewId: Id, levelId: Id): void {
     }
     acc += L;
   }
+  prepararKernelEmNode();
   const secao = computeSection(pj(), sectionLineOf(pj(), view));
-  const obstaculos: MultiPolygon = [];
-  for (const c of secao.cut) for (const part of c.parts ?? []) obstaculos.push(...part.polygons);
-  for (const b of secao.beyond) obstaculos.push(...b.polygons);
-  for (const o of secao.openings) obstaculos.push(...o.polygons);
-  const solido = (x0: number, y0: number, x1: number, y1: number, poly: MultiPolygon): boolean => {
-    for (const p of poly) for (const ring of p) {
-      for (let i = 0; i < ring.length; i++) {
-        const a = ring[i]!, b = ring[(i + 1) % ring.length]!;
-        let t0 = 0, t1 = 1;
-        const dx = b.x - a.x, dy = b.y - a.y;
-        const clip = (p0: number, q0: number): boolean => {
-          if (Math.abs(p0) < 1e-12) return q0 >= 0;
-          const r = q0 / p0;
-          if (p0 < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
-          else { if (r < t0) return false; if (r < t1) t1 = r; }
-          return true;
-        };
-        if (clip(-dx, a.x - x0) && clip(dx, x1 - a.x) && clip(-dy, a.y - y0) && clip(dy, y1 - a.y) && t0 <= t1) return true;
-      }
-      for (const q of [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }]) if (pointInMulti(q, [p])) return true;
+  // Obstáculos: os traços que o desenho realmente mostra na vista (paredes cortadas, vãos, símbolos e além),
+  // sem as linhas tracejadas de nível; o texto do ambiente fica em área livre do próprio ambiente.
+  const desenho = buildSectionDrawList({
+    project: pj(), section: secao,
+    viewport: { cx: 0, cy: 0, zoom: 100, width: 1e6, height: 1e6 },
+    theme: LIGHT, dark: false, showGrid: false, view,
+  });
+  const segmentos: Array<[{ x: number; y: number }, { x: number; y: number }]> = [];
+  for (const st of desenho.strokes) {
+    if (st.dash && st.pts[0]?.y === st.pts[st.pts.length - 1]?.y && st.pts.length === 2) continue;
+    for (let k = 0; k + 1 < st.pts.length; k++) segmentos.push([st.pts[k]!, st.pts[k + 1]!]);
+  }
+  // Vãos cortados/em elevação também entram como obstáculo (o nome não cai sobre a porta/janela).
+  for (const o of secao.openings) {
+    for (const poly of o.polygons) for (const ring of poly) {
+      for (let k = 0; k < ring.length; k++) segmentos.push([ring[k]!, ring[(k + 1) % ring.length]!]);
     }
-    return false;
+  }
+  const cruzaCaixa = (a: { x: number; y: number }, b: { x: number; y: number }, x0: number, y0: number, x1: number, y1: number): boolean => {
+    let t0 = 0, t1 = 1;
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const clip = (p0: number, q0: number): boolean => {
+      if (Math.abs(p0) < 1e-12) return q0 >= 0;
+      const r = q0 / p0;
+      if (p0 < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+      else { if (r < t0) return false; if (r < t1) t1 = r; }
+      return true;
+    };
+    if (!(clip(-dx, a.x - x0) && clip(dx, x1 - a.x) && clip(-dy, a.y - y0) && clip(dy, y1 - a.y) && t0 <= t1)) return false;
+    return true;
   };
+  const solido = (x0: number, y0: number, x1: number, y1: number): boolean =>
+    segmentos.some(([a, b]) => cruzaCaixa(a, b, x0, y0, x1, y1));
   const ocupados: Array<{ x0: number; y0: number; x1: number; y1: number }> = [];
   const piso = pj().levels.find((l) => l.id === levelId)?.elevation ?? 0;
   const escala = 50;
@@ -294,30 +306,22 @@ function nomesNaSecao(viewId: Id, levelId: Id): void {
     const margemT = 0.08;
     if (t1 - t0 < largura + 2 * margemT) continue; // não cabe horizontalmente; mantém o centro antigo
     const tMeio = (t0 + t1) / 2;
+    const baseZ = Math.min(zMax - altura / 2, Math.max(zMin + altura / 2, zPrefer));
+    const tMin = t0 + margemT + largura / 2, tMax = t1 - margemT - largura / 2;
+    const zLo = Math.max(piso + 0.05 + altura / 2, zMin), zHi = Math.min(piso + room.ceilingHeight - 0.05 - altura / 2, zMax);
     const passo = 0.1;
-    const ts: number[] = [tMeio];
-    for (let d = passo; d <= (t1 - t0) / 2 + 1e-9; d += passo) {
-      if (tMeio - d >= t0 + margemT + largura / 2) ts.push(tMeio - d);
-      if (tMeio + d <= t1 - margemT - largura / 2) ts.push(tMeio + d);
-    }
-    const zs: number[] = [Math.min(zMax - altura / 2, Math.max(zMin + altura / 2, zPrefer))];
-    for (let d = passo; d <= (zMax - zMin); d += passo) {
-      const z = zs[0]! + d;
-      if (z <= zMax - altura / 2) zs.push(z);
-      const z2 = zs[0]! - d;
-      if (z2 >= zMin + altura / 2) zs.push(z2);
-    }
+    const candidatos: Array<{ t: number; z: number; d: number }> = [];
+    for (let z = baseZ; z <= zHi + 1e-9; z += passo) for (let t = tMin; t <= tMax + 1e-9; t += passo) candidatos.push({ t, z, d: Math.hypot((t - tMeio) * 0.6, z - baseZ) });
+    for (let z = baseZ - passo; z >= zLo - 1e-9; z -= passo) for (let t = tMin; t <= tMax + 1e-9; t += passo) candidatos.push({ t, z, d: Math.hypot((t - tMeio) * 0.6, z - baseZ) });
+    candidatos.sort((a, b) => a.d - b.d);
     let escolha: { t: number; z: number } | null = null;
-    for (const z of zs) {
-      for (const t of ts) {
-        const x0 = t - largura / 2, x1 = t + largura / 2, y0 = z - altura / 2, y1 = z + altura / 2;
-        if (x0 < t0 + 0.02 || x1 > t1 - 0.02 || y0 < piso + 0.05 || y1 > piso + room.ceilingHeight - 0.05) continue;
-        if (solido(x0, y0, x1, y1, obstaculos)) continue;
-        if (ocupados.some((b) => x0 < b.x1 + 0.05 && b.x0 < x1 + 0.05 && y0 < b.y1 + 0.05 && b.y0 < y1 + 0.05)) continue;
-        escolha = { t, z };
-        break;
-      }
-      if (escolha) break;
+    for (const c of candidatos) {
+      const x0 = c.t - largura / 2, x1 = c.t + largura / 2, y0 = c.z - altura / 2, y1 = c.z + altura / 2;
+      if (x0 < t0 + 0.02 || x1 > t1 - 0.02 || y0 < piso + 0.05 || y1 > piso + room.ceilingHeight - 0.05) continue;
+      if (solido(x0, y0, x1, y1)) continue;
+      if (ocupados.some((b) => x0 < b.x1 + 0.05 && b.x0 < x1 + 0.05 && y0 < b.y1 + 0.05 && b.y0 < y1 + 0.05)) continue;
+      escolha = { t: c.t, z: c.z };
+      break;
     }
     if (!escolha) {
       escolha = { t: tMeio, z: zPrefer };
@@ -330,6 +334,15 @@ function nomesNaSecao(viewId: Id, levelId: Id): void {
 // cotas verticais e nomes dos ambientes nos cortes da A-05
 for (const id of [V_A, V_B]) {
   await acao('cotas.secao', { sectionId: id, levelId: T, escala: 50, lado: 'direita', offsetMm: 8, espacamentoMm: 6 });
+  if (id === V_A) {
+    // Os dois trechos curtos do corte AA (0,10 e 0,65) ficam afastados um do outro, à esquerda da linha de cota,
+    // com os valores dentro dos respectivos trechos e sem se encostarem.
+    for (const d of pj().views.find((v) => v.id === V_A)!.annotations?.dimensions ?? []) {
+      const h = Math.abs(d.b.y - d.a.y);
+      const alvo = Math.abs(h - 0.1) < 1e-6 ? 5.31 : Math.abs(h - 0.65) < 1e-6 ? 6.1 : null;
+      if (alvo !== null) exec({ type: 'updateDimension', levelId: T, sectionId: V_A, id: d.id, patch: { textAt: { x: 33.12, y: alvo }, leader: false } } as Command, `afastar cota ${h}`);
+    }
+  }
   nomesNaSecao(id, T);
 }
 

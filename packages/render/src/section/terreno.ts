@@ -376,9 +376,19 @@ export function faixasDoSoloNoCorte(p: Project, s: SectionResult, scale: number)
 /** Caixa das faces externas das paredes (fachada): as elevações usam essa linha para medir o terreno junto à casa. */
 function caixaDasParedes(p: Project): { minX: number; minY: number; maxX: number; maxY: number } | null {
   let ok = false;
+  // A linha do terreno encostado na fachada é medida no pavimento térreo (paredes do nível mais baixo), não no
+  // balanço do pavimento superior que avança sobre a rua.
+  let nivelChao: number | null = null;
+  for (const e of Object.values(p.elements)) {
+    if (e.kind !== 'wall') continue;
+    const elev = p.levels.find((l) => l.id === e.levelId)?.elevation ?? 0;
+    if (nivelChao === null || elev < nivelChao) nivelChao = elev;
+  }
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const e of Object.values(p.elements)) {
     if (e.kind !== 'wall') continue;
+    const elev = p.levels.find((l) => l.id === e.levelId)?.elevation ?? 0;
+    if (nivelChao !== null && elev > nivelChao + 1e-6) continue;
     const half = (wallThicknessOf(p.wallTypes[e.typeId]) || 0) / 2;
     for (const q of [e.a, e.b]) {
       minX = Math.min(minX, q.x - half);
@@ -457,9 +467,9 @@ export function terrenoElevacaoOps(
     const terreno = terrenos[i];
     if (ocultos && terreno && ocultos.has(terreno.id)) continue;
     out.topos.push(topo);
-    for (const trecho of recortarPolilinha(topo, s.silhouette)) {
-      if (trecho.length >= 2) out.strokes.push({ pts: trecho, closed: false, ...paint.proj, color: cor, alpha: 1 });
-    }
+    // A linha do terreno junto à fachada acompanha o perfil inteiro, inclusive os rebaixos de deck/degrau; fica na
+    // frente do desenho (é desenhada depois do recorte) e não é escondida pela silhueta do edifício.
+    if (topo.length >= 2) out.strokes.push({ pts: topo, closed: false, ...paint.proj, color: cor, alpha: 1 });
   }
   return out;
 }
@@ -534,7 +544,7 @@ function polilinhaAcima(pts: readonly Pt[], closed: boolean, topos: readonly Pt[
       if (t1 - t0 <= 1e-12) continue;
       const tm = (t0 + t1) / 2;
       const xm = a.x + dx * tm, zm = a.y + dy * tm;
-      if (zm < alturaDosPerfis(topos, xm) - 1e-9) {
+      if (zm <= alturaDosPerfis(topos, xm) + 1e-9) {
         fechar();
         continue;
       }
@@ -575,6 +585,39 @@ function mascaraAbaixo(topos: readonly Pt[][]): MultiPolygon {
     out.push([ring]);
   }
   return out;
+}
+
+/** Recorta polígonos à região acima do perfil do terreno (mesma máscara do recorte da vista). */
+export function recortarPoligonosAcimaDoPerfil(poly: MultiPolygon, topos: readonly Pt[][]): MultiPolygon {
+  if (topos.length === 0 || poly.length === 0) return poly;
+  return difference(poly, mascaraAbaixo(topos));
+}
+
+/**
+ * No corte, o que fica além do plano também é cortado pelo perfil do terreno: peças enterradas/lance de obra
+ * rebaixado que passariam abaixo da linha do solo não aparecem por cima do solo (a elevação já recorta tudo abaixo).
+ */
+export function recortarSecaoAcimaDoTerreno(
+  p: Project,
+  s: SectionResult,
+  view: SectionView | undefined,
+  hidden: ReadonlySet<Id> | undefined,
+): SectionResult {
+  if (view?.kind === 'elevation' || s.beyond.length === 0) return s;
+  const topos = linhasDoTerrenoNoCorte(p, s, hidden)
+    .filter((l) => l.papel === 'cortado' && l.pontos.length >= 4)
+    .map((l) => l.pontos.slice(0, l.pontos.length - 2).map((q) => ({ x: q.s, y: q.z })))
+    .filter((t) => t.length >= 2);
+  if (topos.length === 0) return s;
+  let changed = false;
+  const beyond = s.beyond
+    .map((b) => {
+      const polygons = recortarPoligonosAcimaDoPerfil(b.polygons, topos);
+      if (polygons !== b.polygons) changed = true;
+      return polygons.length > 0 ? { ...b, polygons } : null;
+    })
+    .filter((b): b is SectionResult['beyond'][number] => b !== null);
+  return changed ? { ...s, beyond } : s;
 }
 
 /**

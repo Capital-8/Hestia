@@ -151,6 +151,75 @@ export function solidosDoTerreno(
   return [...lotes.values()].filter((b) => b.indices.length > 0);
 }
 
+
+/**
+ * Arestas de desenho do terreno 3D: só contorno (borda de cada parte/região), talude (mudança entre face quase
+ * horizontal e face inclinada) e encontro (entre partes ou regiões). As diagonais internas da triangulação não saem:
+ * era o que aparecia como tracinhos soltos na prancha.
+ */
+export function arestasDoTerreno(malha: MalhaTerreno): Float32Array | null {
+  const vertices = new Map<string, number>();
+  const coords: number[] = [];
+  const faces: Array<{ part: number; papel: string; reg: Id | null; nx: number; ny: number; nz: number }> = [];
+  const edges = new Map<string, { ids: [number, number]; faces: number[] }>();
+  const idDe = (x: number, y: number, z: number): number => {
+    const k = `${Math.round(x * 1e4)},${Math.round(y * 1e4)},${Math.round(z * 1e4)}`;
+    let id = vertices.get(k);
+    if (id === undefined) {
+      id = coords.length / 3;
+      coords.push(x, y, z);
+      vertices.set(k, id);
+    }
+    return id;
+  };
+  for (let pi = 0; pi < malha.partes.length; pi++) {
+    const parte = malha.partes[pi]!;
+    const pos = parte.positions;
+    const ind = parte.indices;
+    const idsNaOrdem = new Int32Array(pos.length / 3);
+    for (let v = 0; v < idsNaOrdem.length; v++) idsNaOrdem[v] = idDe(pos[3 * v]!, pos[3 * v + 1]!, pos[3 * v + 2]!);
+    for (let t = 0; t + 2 < ind.length; t += 3) {
+      const ia = ind[t]!, ib = ind[t + 1]!, ic = ind[t + 2]!;
+      const ax = pos[3 * ia]!, ay = pos[3 * ia + 1]!, az = pos[3 * ia + 2]!;
+      const bx = pos[3 * ib]!, by = pos[3 * ib + 1]!, bz = pos[3 * ib + 2]!;
+      const cx = pos[3 * ic]!, cy = pos[3 * ic + 1]!, cz = pos[3 * ic + 2]!;
+      const ux = bx - ax, uy = by - ay, uz = bz - az;
+      const vx = cx - ax, vy = cy - ay, vz = cz - az;
+      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const l = Math.hypot(nx, ny, nz);
+      if (l < 1e-12) continue;
+      nx /= l; ny /= l; nz /= l;
+      const fi = faces.length;
+      faces.push({ part: pi, papel: parte.papel, reg: parte.regiaoId, nx, ny, nz });
+      const tri = [idsNaOrdem[ia]!, idsNaOrdem[ib]!, idsNaOrdem[ic]!];
+      for (let j = 0; j < 3; j++) {
+        const a = tri[j]!, b = tri[(j + 1) % 3]!;
+        if (a === b) continue;
+        const lo = a < b ? a : b, hi = a < b ? b : a;
+        const k = `${lo}_${hi}`;
+        let e = edges.get(k);
+        if (!e) { e = { ids: [lo, hi], faces: [] }; edges.set(k, e); }
+        e.faces.push(fi);
+      }
+    }
+  }
+  if (faces.length === 0) return null;
+  const out: number[] = [];
+  const empilhar = (a: number, b: number): void => {
+    out.push(coords[3 * a]!, coords[3 * a + 1]!, coords[3 * a + 2]!, coords[3 * b]!, coords[3 * b + 1]!, coords[3 * b + 2]!);
+  };
+  const quaseHorizontal = (f: { nz: number }): boolean => Math.abs(f.nz) > 0.94;
+  const inclinada = (f: { nz: number }): boolean => Math.abs(f.nz) < 0.72;
+  for (const e of edges.values()) {
+    if (e.faces.length === 1) { empilhar(e.ids[0], e.ids[1]); continue; }
+    if (e.faces.length !== 2) continue;
+    const fa = faces[e.faces[0]!]!, fb = faces[e.faces[1]!]!;
+    if (fa.part !== fb.part || fa.reg !== fb.reg || fa.papel !== fb.papel) { empilhar(e.ids[0], e.ids[1]); continue; }
+    if ((quaseHorizontal(fa) && inclinada(fb)) || (inclinada(fa) && quaseHorizontal(fb))) empilhar(e.ids[0], e.ids[1]);
+  }
+  return out.length > 0 ? Float32Array.from(out) : null;
+}
+
 const memoTexto = new WeakMap<object, string>();
 
 /** Texto de um elemento memorizado pela identidade do objeto (o armazém só troca o objeto que muda). */

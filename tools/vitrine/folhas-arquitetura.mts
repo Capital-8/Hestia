@@ -66,9 +66,9 @@ function projetoDeMedida(p: Project): Project {
   return { ...p, elements: elementos };
 }
 
-function ocultar(store: ProjectStore, target: { kind: string; levelId?: Id; planId?: Id; viewId?: Id }, categories: readonly GraphicsCategory[]): void {
+function ocultar(store: ProjectStore, target: { kind: string; levelId?: Id; planId?: Id; viewId?: Id }, categories: readonly GraphicsCategory[], elements: readonly Id[] = []): void {
   try {
-    store.exec({ type: 'setViewHidden', target, hidden: { categories: [...categories] } } as Command);
+    store.exec({ type: 'setViewHidden', target, hidden: { categories: [...categories], ...(elements.length ? { elements: [...elements] } : {}) } } as Command);
   } catch {
     // Vista opcional ausente: não quebra a geração.
   }
@@ -85,11 +85,16 @@ export function aplicarOcultacaoArquitetura(store: ProjectStore): void {
     ocultar(store, { kind: 'planView', planId: PV_IMPL }, ['component', 'room', 'footing', 'beam']);
   }
   for (const levelId of [T, S, C]) ocultar(store, { kind: 'plan', levelId }, ['lot', 'site', 'footing', 'beam']);
+  // Na elevação só a fachada e a linha do terreno na frente aparecem: as camadas dos pisos/decks (e a rampa de
+  // acesso em laje) são peças internas/enterradas e não podem sair como traços soltos abaixo do térreo.
+  const acessos = Object.values(p.elements)
+    .filter((e) => (e.kind === 'slab' && e.levelId === T) || e.kind === 'floor')
+    .map((e) => e.id);
   for (const v of p.views) {
     if (v.kind !== 'elevation') continue;
     const cats: GraphicsCategory[] = ['component', 'plumbingFixture', 'electricalFixture', 'mechanicalEquipment', 'lot', 'footing', 'beam'];
     if (v.role === 'east' || v.role === 'west') cats.push('railing');
-    ocultar(store, { kind: 'section', viewId: v.id }, cats);
+    ocultar(store, { kind: 'section', viewId: v.id }, cats, acessos);
   }
   // Cortes: a fundação pode ficar (só os símbolos e o lote ficam fora).
   for (const v of p.views) {
@@ -174,7 +179,7 @@ function prancha(store: ProjectStore, number: string, name: string): Id {
     titleBlock: titulo(),
     viewports: [],
     discipline: 'Arquitetura',
-    viewLabel: { scalePosition: 'below', nameSizeMm: 4, scaleSizeMm: 3, numberSizeMm: 4, showNumber: false, showScale: true, rule: true },
+    viewLabel: { scalePosition: 'below', nameSizeMm: 4, scaleSizeMm: 3, numberSizeMm: 4, showNumber: false, showScale: true, rule: true, ruleSlackMm: 5 },
     stamp: { templateId: STAMP_ID, anchor: 'bottom-right' },
     revisions: [{ tag: 'R00', date: DATA, description: 'Emissão inicial (exemplo)', by: 'Hestia' }],
   };
@@ -288,16 +293,20 @@ export function atualizarListaDesenhos(store: ProjectStore): void {
   blocos.push(bloco);
   const larguraTotal = 220;
   const larguraCol = blocos.length > 1 ? (larguraTotal - (blocos.length - 1) * 4) / blocos.length : larguraTotal;
-  store.exec({ type: 'updateViewport', sheetId: capa.id, id: vp.id, patch: { size: { w: larguraCol, h: alturaMm }, view: { ...vp.view, text: blocos[0]!.join('\n') } } }, 'lista de desenhos');
+  const alturaBloco = (linhasNoBloco: number): number => Math.max(sizeMm * 3, 1 + sizeMm + Math.max(0, linhasNoBloco - 1) * sizeMm * 1.25 + 2);
+  const h0 = alturaBloco(blocos[0]!.length);
+  const topo = vp.at.y + vp.size.h;
+  store.exec({ type: 'updateViewport', sheetId: capa.id, id: vp.id, patch: { at: { x: vp.at.x, y: topo - h0 }, size: { w: larguraCol, h: h0 }, view: { ...vp.view, text: blocos[0]!.join('\n') } } }, 'lista de desenhos');
   for (const extra of [...capa.viewports].filter((v) => v.view.kind === 'freeText' && v.title === 'lista de desenhos')) {
     if (extra.id === vp.id) continue;
     store.exec({ type: 'removeViewport', sheetId: capa.id, id: extra.id }, 'lista de desenhos');
   }
   for (let i = 1; i < blocos.length; i++) {
+    const hi = alturaBloco(blocos[i]!.length);
     addViewport(store, capa.id, {
       view: { kind: 'freeText', text: blocos[i]!.join('\n'), sizeMm, align: 'left' },
-      at: { x: 520 + i * (larguraCol + 4), y: 26 },
-      size: { w: larguraCol, h: alturaMm },
+      at: { x: 520 + i * (larguraCol + 4), y: topo - hi },
+      size: { w: larguraCol, h: hi },
       scale: 1,
       title: 'lista de desenhos',
       frame: false,
@@ -322,33 +331,40 @@ export function gerarFolhasArquitetura(store: ProjectStore, opts: { estrutura?: 
 
   // A-00 — capa
   const capa = prancha(store, 'A-00', 'Capa e lista de desenhos');
-  const camA = vista3dBase(238, 20, 44, { x: 10, y: 16, z: 3 });
-  const camB = vista3dBase(60, 26, 48, { x: 10, y: 18, z: 2.5 });
+  const camA = vista3dBase(238, 44, 44, { x: 10, y: 16, z: 3 });
+  const camB = vista3dBase(60, 44, 48, { x: 10, y: 18, z: 2.5 });
   const aspA = aspecto3d(pRef(), camA);
   const aspB = aspecto3d(pRef(), camB);
-  const capaArea: Box = { x0: AREA.x0, y0: 252, x1: AREA.x1, y1: AREA.y1 };
-  const hCapa = Math.min(capaArea.y1 - capaArea.y0, (capaArea.x1 - capaArea.x0) / (aspA + aspB));
+  const capaX0 = 35, capaX1 = 740, capaW = capaX1 - capaX0;
+  const hCapa = Math.min(390, capaW / (aspA + aspB));
   const wA = aspA * hCapa;
   const wB = aspB * hCapa;
-  const xBase = capaArea.x0 + (capaArea.x1 - capaArea.x0 - (wA + wB)) / 2;
-  const yCapa = capaArea.y1 - hCapa - 4;
+  const xBase = capaX0 + (capaW - (wA + wB)) / 2;
+  const yCapa = AREA.y1 - hCapa;
   vista3d(store, capa, camA, { x: xBase, y: yCapa }, { w: wA, h: hCapa }, 'Perspectiva da rua (sudoeste)');
   vista3d(store, capa, camB, { x: xBase + wA, y: yCapa }, { w: wB, h: hCapa }, 'Perspectiva dos fundos (nordeste)');
-  texto(store, capa, { x: 35, y: 26 }, { w: 470, h: 140 }, 'CASA VITRINE\nResidência unifamiliar de alto padrão\n2 pavimentos · cerca de 467 m² de área útil · lote 20 × 40 m\nProjeto exemplo do Hestia', 8);
+  const topoTexto = yCapa - 10;
+  const hTitulo = 1 + 8 + 3 * 8 * 1.25 + 2;
+  const hLista = 1 + 4 + 10 * 4 * 1.25 + 2;
+  texto(store, capa, { x: capaX0, y: topoTexto - hTitulo }, { w: 470, h: hTitulo }, 'CASA VITRINE\nResidência unifamiliar de alto padrão\n2 pavimentos · cerca de 467 m² de área útil · lote 20 × 40 m\nProjeto exemplo do Hestia', 8);
   // O texto da lista é preenchido no fim, lido das pranchas que existirem no modelo.
-  texto(store, capa, { x: 520, y: 26 }, { w: 220, h: 210 }, 'LISTA DE DESENHOS', 4);
+  texto(store, capa, { x: capaX1 - 220, y: topoTexto - hLista }, { w: 220, h: hLista }, 'LISTA DE DESENHOS', 4);
 
   // A-01 — implantação, corte CC e quadros
   const impl = prancha(store, 'A-01', 'Implantação, corte CC e quadro de áreas');
   cortarNiveis(store, 'V-AA', -0.2, 21.9);
   vistaMedida(store, pRef(), impl, { kind: 'plan', levelId: T, planId: PV_IMPL }, 100, { x0: 32, y0: 22, x1: 340, y1: 578 }, 'Implantação e locação', {}, 6);
-  vistaMedida(store, pRef(), impl, { kind: 'section', sectionId: 'V-AA' }, 75, { x0: 350, y0: 240, x1: 750, y1: 578 }, 'Corte CC — piscina e terreno', {}, 5);
-  const n = 24; // placeholder only for dimensions of tables (same as original)
-  void n;
+  const hQuadroAreas = 167.2, hQuadroEsq = 104, hCorte = 140.7;
+  // Distribui o corte e os quadros na coluna direita com três vãos iguais (topo, meio e base).
+  const vao = ((AREA.y1 - AREA.y0) - (hCorte + hQuadroAreas)) / 3;
+  const baseY = AREA.y0 + vao;
+  const topoQuadros = baseY + hQuadroAreas;
+  const yCorte = topoQuadros + vao;
+  vistaMedida(store, pRef(), impl, { kind: 'section', sectionId: 'V-AA' }, 75, { x0: 350, y0: yCorte, x1: 750, y1: yCorte + hCorte }, 'Corte CC — piscina e terreno', {}, 5);
   addViewport(store, impl, {
     view: { kind: 'areaTable' },
-    at: { x: 350, y: 34 },
-    size: { w: 185, h: 167.2 },
+    at: { x: 350, y: baseY },
+    size: { w: 185, h: hQuadroAreas },
     scale: 100,
     title: 'Quadro de áreas',
     anchorModel: { x: 0, y: 0 },
@@ -357,8 +373,8 @@ export function gerarFolhasArquitetura(store: ProjectStore, opts: { estrutura?: 
   });
   addViewport(store, impl, {
     view: { kind: 'scheduleTable', table: 'openings' },
-    at: { x: 545, y: 34 },
-    size: { w: 210, h: 104 },
+    at: { x: 545, y: topoQuadros - hQuadroEsq },
+    size: { w: 210, h: hQuadroEsq },
     scale: 100,
     title: 'Quadro de esquadrias',
     anchorModel: { x: 0, y: 0 },
@@ -429,8 +445,8 @@ export function gerarFolhasArquitetura(store: ProjectStore, opts: { estrutura?: 
 
   // A-08 — perspectivas (duas janelas empilhadas, alinhadas, preenchendo a folha)
   const pq = prancha(store, 'A-08', 'Perspectivas');
-  const cam1 = vista3dBase(300, 34, 44, { x: 10, y: 18, z: 1 });
-  const cam2 = vista3dBase(128, 14, 32, { x: 11, y: 20, z: 2.5 });
+  const cam1 = vista3dBase(300, 16, 44, { x: 10, y: 18, z: 1 });
+  const cam2 = vista3dBase(128, 8, 32, { x: 11, y: 20, z: 2.5 });
   const asp1 = aspecto3d(pRef(), cam1);
   const asp2 = aspecto3d(pRef(), cam2);
   const gap = 12;
