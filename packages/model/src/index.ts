@@ -321,3 +321,4 @@ export * from './notasProjetoPadrao.ts';
 export * from './preventivoEspecificacoes.ts';
 export * from './materialOpticaMigracao.ts';
 export * from './larguraDoTexto.ts';
+export { elementoDoDetalhe, ehEscadaDeRampa, projetoComRampas, rampaReta, MENSAGEM_RAMPA_NAO_RETA, type EscadaDeRampa } from './rampaEscada.ts';

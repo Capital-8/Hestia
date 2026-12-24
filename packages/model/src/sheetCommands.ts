@@ -56,7 +56,7 @@ export function viewSourceBaseIssue(p: SourceProject, view: SheetViewSource, lan
     // Composição do detalhamento: basta o elemento estrutural (inclusive laje e escada) existir.
     const e = view.elementId !== undefined ? p.elements?.[view.elementId] : undefined;
     if (typeof view.desenho !== 'string' || view.desenho === '' || view.elementId === undefined) return translate(lang, 'md_cmd_armadura_detail_missing');
-    if (p.elements !== undefined && (!e || !['column', 'beam', 'footing', 'pile', 'slab', 'stair'].includes(e.kind))) return translate(lang, 'md_cmd_armadura_detail_missing');
+    if (p.elements !== undefined && (!e || !['column', 'beam', 'footing', 'pile', 'slab', 'stair', 'ramp'].includes(e.kind))) return translate(lang, 'md_cmd_armadura_detail_missing');
   } else if (view.kind === 'armaduraDetail') {
     if (view.part !== undefined && !ehArmaduraDetailPart(view.part)) return translate(lang, 'md_cmd_armadura_detail_missing');
     if (view.elementKind !== undefined && !ehArmaduraDetailKind(view.elementKind)) return translate(lang, 'md_cmd_armadura_detail_missing');

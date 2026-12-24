@@ -77,7 +77,7 @@ function aoLadoDoGancho(q: Vec2, distancia: number, trechos: readonly [Vec2, Vec
 }
 
 /** Centro do ponto transversal encostado por dentro na barra mais próxima, inteiro (sem ficar por baixo da linha). */
-function encostar(q: Vec2, distancia: number, trechos: readonly [Vec2, Vec2][]): Vec2 {
+function encostar(q: Vec2, distancia: number, trechos: readonly [Vec2, Vec2][], porBaixo = false): Vec2 {
   let melhor: { d: number; pe: Vec2; a: Vec2; b: Vec2 } | null = null;
   for (const [a, b] of trechos) {
     if (Math.abs(b.x - a.x) < 1e-6) continue;
@@ -93,7 +93,7 @@ function encostar(q: Vec2, distancia: number, trechos: readonly [Vec2, Vec2][]):
   let n = { x: -(melhor.b.y - melhor.a.y), y: melhor.b.x - melhor.a.x };
   const len = Math.hypot(n.x, n.y) || 1;
   const lado = (q.x - melhor.pe.x) * n.x + (q.y - melhor.pe.y) * n.y;
-  const sinal = Math.abs(lado) > 1e-9 ? Math.sign(lado) : Math.sign(n.y) || 1;
+  const sinal = porBaixo ? -Math.sign(n.y) || -1 : Math.abs(lado) > 1e-9 ? Math.sign(lado) : Math.sign(n.y) || 1;
   n = { x: (n.x / len) * sinal, y: (n.y / len) * sinal };
   return { x: melhor.pe.x + n.x * distancia, y: melhor.pe.y + n.y * distancia };
 }
@@ -222,6 +222,7 @@ export function desenharCorteEscada(
   // Os pontos só entram depois de todas as linhas, para saber em qual barra cada um encosta.
   const transversais: { q: Vec2; raio: number; cor: string; pontos: Vec2[]; chave: string; grupo: string; negativa: boolean; propria: boolean }[] = [];
   const longitudinais: [Vec2, Vec2][] = [];
+  const deBaixo: [Vec2, Vec2][] = [];
   const posicoes = posicoesComBarrasDoElemento(project, stair.id);
   const emOrdem = [...posicoes].sort((a, b) => Number(!porChave.get(a.posicao.chave)?.some(longa)) - Number(!porChave.get(b.posicao.chave)?.some(longa)));
   const escritas = new Map<string, { pontos: Vec2[]; trechos: [Vec2, Vec2][] }>();
@@ -269,20 +270,36 @@ export function desenharCorteEscada(
       desenhadas.push({ face, caminho });
       p.linha(ehEstribo ? 'estribo-corte' : face === 'superior' ? 'barra-negativa' : 'barra', caminho);
       for (let i = 0; i + 1 < caminho.length; i++) trechos.push([caminho[i]!, caminho[i + 1]!]);
+      if (!b.negativaApoio) for (let i = 0; i + 1 < caminho.length; i++) deBaixo.push([caminho[i]!, caminho[i + 1]!]);
       if (b.lanceIndice === l.indice && !desdobradas.some((d) => d.posicao.chave === posicao.chave)) desdobradas.push({ posicao, barra: b, caminho });
     }
     longitudinais.push(...trechos);
     escritas.set(posicao.chave, { pontos, trechos });
   }
-  const juntos = transversais.map((t) => encostar(t.q, t.raio + p.m(E.linhaMm.barra) / 2, longitudinais));
-  transversais.forEach((t, i) => {
+  // Na rampa as barras de cima e de baixo passam perto: cada transversal encosta só nas suas, e a de cima por baixo.
+  const juntos = transversais.map((t) => encostar(t.q, t.raio + p.m(E.linhaMm.barra) / 2, l.liso && !t.negativa ? deBaixo : longitudinais, !!l.liso && t.negativa));
+  const postos = transversais.map((t, i) => {
     // Mesma posição na mesma cota: todos sobem o mesmo tanto e nenhum sai do lugar em planta.
     const iguais = juntos.filter((_, k) => transversais[k]!.chave === t.chave && Math.abs(transversais[k]!.q.y - t.q.y) < 0.002);
     const sobe = iguais.length > 1 ? iguais.map((q) => q.y - t.q.y).reduce((a, d) => (Math.abs(d) > Math.abs(a) ? d : a), 0) : 0;
     const junto = iguais.length > 1 ? { x: t.q.x, y: t.q.y + sobe } : juntos[i]!;
     const c2 = aoLadoDoGancho(c.aneis.some((anel) => pointInRing(junto, anel)) ? junto : t.q, t.raio + p.m(E.linhaMm.barra) / 2, longitudinais);
-    p.ponto(c2, t.raio, t.cor);
-    t.pontos.push(c2);
+    return { ...c2 };
+  });
+  // Na rampa as duas camadas passam perto: o ponto de cima que tocaria um de baixo sai para o lado.
+  if (l.liso) {
+    transversais.forEach((t, i) => {
+      if (!t.negativa) return;
+      transversais.forEach((u, k) => {
+        const [a, b] = [postos[i]!, postos[k]!];
+        const min = t.raio + u.raio + 0.004;
+        if (!u.negativa && Math.hypot(a.x - b.x, a.y - b.y) < min) a.x = b.x + (a.x < b.x ? -1 : 1) * Math.sqrt(min ** 2 - (a.y - b.y) ** 2);
+      });
+    });
+  }
+  transversais.forEach((t, i) => {
+    p.ponto(postos[i]!, t.raio, t.cor);
+    t.pontos.push(postos[i]!);
   });
   for (const { posicao } of posicoes) {
     const item = escritas.get(posicao.chave);
@@ -319,7 +336,7 @@ export function desenharCorteEscada(
   const nome = `${marca} ${tx(lang, 'corte')} ${letra}-${letra}`;
   // Título embaixo do desenho, como na prancha de obra.
   const cb = p.caixa();
-  const titulo = `${tx(lang, 'corteTitulo')} ${letra}-${letra} (${tx(lang, 'lanceSigla')}${l.ci + 1})`;
+  const titulo = `${tx(lang, 'corteTitulo')} ${letra}-${letra} (${tx(lang, l.liso ? 'lanceSiglaRampa' : 'lanceSigla')}${l.ci + 1})`;
   p.titulo({ x: (cb.minX + cb.maxX) / 2, y: cb.minY - p.m(5) }, titulo, textoEscalaImpresso(lang, escala), { center: true, elemento: true });
   return {
     id: `corte-${letra}`,

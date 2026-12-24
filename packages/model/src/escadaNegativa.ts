@@ -4,6 +4,7 @@
  * cruzam; na chegada direto na laje acompanha o canto.
  * Coordenadas do encontro: `u` para fora a partir da ponta do lance, `z` a cota.
  */
+import { projetoComRampas } from './rampaEscada.ts';
 import { barrasNoVao } from './escadaEspacamento.ts';
 import type { ArmaduraDef } from './armadura.ts';
 import { linhasDaPonta, type PontoUZ } from './escadaBarras.ts';
@@ -48,14 +49,16 @@ export function caminhoDaNegativa(l: LanceEscada, e: Encontro, f: number, cfg: N
   const inclinada = (u: number): number => lin.propria(u) - desce;
   const noLance: PontoUZ = { u: -a, z: inclinada(-a) };
   const perna = (z: number, v: { z0: number }): number => Math.min(cfg.pernaM ?? pernaDeBaixo ?? gancho, z - (v.z0 + cov));
-  // Chegada com viga, haja ou não laje do outro lado: sobe reta junto à face de cima, entra na viga sem mudar de
-  // inclinação e desce perto da face oposta, recuada da perna da barra de baixo. Nada entra na laje.
+  // Chegada com viga, haja ou não laje do outro lado: sobe junto à face de cima, atravessa a viga até perto da face
+  // oposta (deitada no nível do piso quando a inclinada chega a ele antes) e desce ali, por dentro da perna da barra de
+  // baixo. Nada entra na laje.
   if (!lin.reentrante && viga) {
-    const u = Math.min(viga.u1 - cov - (2 * cfg.bitolaMm) / 1000, canto);
-    const z = lin.propria(u);
+    const u = viga.u1 - cov - (2 * cfg.bitolaMm) / 1000;
+    const deita = canto < u - 0.005;
+    const z = deita ? zPiso : lin.propria(u);
+    const ate = [noLance, ...(deita ? [{ u: canto, z: zPiso }] : []), { u, z }];
     const desceNaViga = perna(z, viga);
-    const barra = [noLance, { u, z }, ...(desceNaViga > 0.015 ? [{ u, z: z - desceNaViga }] : [])];
-    return { dobra: u, barras: [barra], apoio: [noLance, { u, z }] };
+    return { dobra: u, barras: [[...ate, ...(desceNaViga > 0.015 ? [{ u, z: z - desceNaViga }] : [])]], apoio: ate };
   }
   const fim = temLaje ? Math.min(face + cfg.entraLajeM, n.alcance - cov) : face - cov - cfg.bitolaMm / 1000;
   /** Ponta do lado do apoio: reta na laje; sem laje, dobrada para baixo dentro da viga. */
@@ -140,9 +143,12 @@ export function armarNegativa(
     const lateral = (cobrimento(fina) + d.bitolaMm / 2000) / l.largura;
     if (!(lateral < 0.45)) continue;
     const optsD = { espacamentoM: d.espacamentoCm / 100, lanceIndice: l.indice, negativaApoio: apoio };
-    for (const p of aoLongoDe(caminho.apoio, d.espacamentoCm / 100, (cfg.bitolaMm + d.bitolaMm) / 2000)) {
+    const descida = (cfg.bitolaMm + d.bitolaMm) / 2000;
+    const piso = caminho.apoio[caminho.apoio.length - 1]!.z;
+    for (const p of aoLongoDe(caminho.apoio, d.espacamentoCm / 100, descida)) {
       const u = caminho.dobra === null ? p.u : Math.min(p.u, caminho.dobra - (cfg.bitolaMm + d.bitolaMm) / 2000 - 0.002);
-      const q = { u, z: p.z };
+      // Onde a inclinada cruza a barra do piso, a de distribuição passa por baixo das duas.
+      const q = { u, z: Math.abs(p.z - piso) < descida ? piso - descida : p.z };
       if (!emitir(fina, 'malha', 'superior', [mundo(lateral, q), mundo(1 - lateral, q)], optsD)) return;
     }
   }
@@ -150,6 +156,7 @@ export function armarNegativa(
 
 /** Apoios ligados em que a laje vizinha já traz barras superiores na mesma borda (para avisar, sem somar em silêncio). */
 export function negativaRepetidaNaLaje(project: Project, stairId: string): ApoioDaEscada[] {
+  project = projetoComRampas(project);
   const stair = project.elements[stairId];
   if (!stair || !isStair(stair)) return [];
   const tipo = project.stairTypes[stair.typeId];
@@ -194,6 +201,7 @@ export function negativaRepetidaNaLaje(project: Project, stairId: string): Apoio
 export type UsoDaNegativa = Record<ApoioDaEscada, { entraNaLaje: boolean; pernaNaViga: boolean }>;
 
 export function usoDaNegativa(project: Project, stairId: string): UsoDaNegativa {
+  project = projetoComRampas(project);
   const nenhum = { entraNaLaje: false, pernaNaViga: false };
   const uso: UsoDaNegativa = { saida: nenhum, chegada: nenhum };
   const stair = project.elements[stairId];

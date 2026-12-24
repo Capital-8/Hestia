@@ -13,6 +13,8 @@ import {
   type LanceEscada,
   type Project,
   posicoesComBarrasDoElemento,
+  isBeam,
+  projetoComRampas,
   type ArmaduraApoioSuperiorEscada,
   type ArmaduraBarra,
   type NegativaNoApoio,
@@ -22,6 +24,7 @@ import { detalharEscada } from '../packages/render/src/detalhamento/escada.ts';
 import { coletarArmadurasDoProjeto } from '../packages/render/src/model3d/armaduraOverlay.ts';
 import { concretoDe, conferirCobrimento } from './escada/cobrimento.ts';
 import { CASOS } from './escada/basicos.ts';
+import { CASOS_RAMPA } from './escada/rampas.ts';
 import { apoios, escadaPelaFerramenta, salvarEReabrir, type Obra } from './escada/projetos.ts';
 
 const NEG: NegativaNoApoio = { bitolaMm: 8, espacamentoCm: 15, avancoLanceM: 1, entraLajeM: 0.5, distribuicao: { bitolaMm: 6.3, espacamentoCm: 20 } };
@@ -120,10 +123,13 @@ describe('armadura superior no apoio', () => {
     const principais = barras.filter((b) => b.negativaApoio && b.papel === 'longitudinal');
     expect(principais.length).toBeGreaterThan(0);
     for (const b of principais) {
-      expect(b.pontos).toHaveLength(3);
-      const [a, dobra, fim] = b.pontos as unknown as [number[], number[], number[]];
-      // Trecho reto na inclinação do lance, depois a perna vertical para baixo, antes da face oposta da viga (15 cm).
-      expect((dobra[2]! - a[2]!) / (u(dobra) - u(a))).toBeCloseTo(l.tan, 6);
+      expect([3, 4]).toContain(b.pontos.length);
+      const pts = b.pontos as unknown as number[][];
+      const [a, b1] = [pts[0]!, pts[1]!];
+      const [dobra, fim] = [pts[pts.length - 2]!, pts[pts.length - 1]!];
+      // Trecho na inclinação do lance (deitado no topo se chegar nele antes), depois a perna para baixo junto da face oposta.
+      expect((b1[2]! - a[2]!) / (u(b1) - u(a))).toBeCloseTo(l.tan, 6);
+      if (pts.length === 4) expect(dobra[2]!).toBeCloseTo(b1[2]!, 6);
       expect(u(fim)).toBeCloseTo(u(dobra), 6);
       expect(fim[2]!).toBeLessThan(dobra[2]! - 0.05);
       expect(u(dobra)).toBeGreaterThan(0);
@@ -135,6 +141,30 @@ describe('armadura superior no apoio', () => {
     for (const n of principais.flatMap(verticais)) {
       for (const v of barras.filter((x) => !x.negativaApoio).flatMap(verticais)) {
         if (Math.min(...n.z) < Math.max(...v.z) && Math.max(...n.z) > Math.min(...v.z)) expect(Math.abs(n.u - v.u)).toBeGreaterThan(0.008);
+      }
+    }
+  });
+
+  it.each([0.12, 0.15, 0.2])('viga de chegada de %s m: a barra superior vai até um cobrimento da face oposta, na escada e na rampa', (largura) => {
+    for (const criar of [APOIOS[0]![1], CASOS_RAMPA[1]![1]]) {
+      const o = criar();
+      const chegada = Object.values(o.store.project.elements).filter(isBeam).find((v) => v.levelId === 'lv_1')!;
+      const tipo = o.store.project.beamTypes![chegada.typeId]!;
+      o.store.exec({ type: 'upsertBeamType', beamType: { ...tipo, id: 'bt_larg', width: largura } });
+      // O eixo se afasta junto, para a face de entrada ficar onde estava.
+      const l = eixoDoLance(projetoComRampas(o.store.project), o.stairId, 0);
+      const d = (largura - 0.15) / 2;
+      o.store.exec({ type: 'updateElements', ids: [chegada.id], patch: { typeId: 'bt_larg', a: { x: chegada.a.x + l.eixo.x * d, y: chegada.a.y + l.eixo.y * d }, b: { x: chegada.b.x + l.eixo.x * d, y: chegada.b.y + l.eixo.y * d } } });
+      ligar(o, { chegada: NEG });
+      if (o.store.project.elements[o.stairId]!.kind === 'ramp') expect(barrasDoElemento(o.store.project, o.stairId).some((b) => b.negativaApoio)).toBe(true);
+      const u = (q: readonly number[]): number => (q[0]! - l.origem.x) * l.eixo.x + (q[1]! - l.origem.y) * l.eixo.y - l.L;
+      const principais = barrasDoElemento(o.store.project, o.stairId).filter((b) => b.negativaApoio && b.papel === 'longitudinal');
+      expect(principais.length).toBeGreaterThan(0);
+      for (const b of principais) {
+        const ponta = largura - Math.max(...b.pontos.map(u));
+        // Cobrimento de 25 mm até o eixo, mais a perna de baixo por fora (até três bitolas).
+        expect(ponta).toBeGreaterThan(0.025);
+        expect(ponta).toBeLessThan(0.025 + 3 * 0.008);
       }
     }
   });

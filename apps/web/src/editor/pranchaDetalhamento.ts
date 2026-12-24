@@ -18,6 +18,7 @@ import {
   type ProjectStore,
   type SheetViewSource,
   type Stair,
+  projetoComRampas,
 } from '@hestia/model';
 import {
   compararMarcas,
@@ -75,12 +76,13 @@ interface Folha {
   representantes: Id[];
 }
 
-const ORDEM: readonly CategoriaDePrancha[] = ['fundacao', 'pilar', 'viga', 'laje', 'escada'];
+const ORDEM: readonly CategoriaDePrancha[] = ['fundacao', 'pilar', 'viga', 'laje', 'escada', 'rampa'];
 
 const temFerro = (p: Project, e: ElementoEstrutural | Stair): boolean => isSlab(e) || isStair(e) || temArmaduraDefinida(p, e as ElementoEstrutural);
 
 /** Peças escolhidas separadas por folha, na ordem do projeto executivo: fundação e depois cada pavimento. */
 function folhasDoPedido(p: Project, ids: readonly Id[], colocados: ReadonlySet<Id>): Folha[] {
+  p = projetoComRampas(p);
   const iguais = gruposDePecasIguais(p);
   const folhas = new Map<string, Folha>();
   for (const id of new Set(ids)) {
@@ -165,7 +167,7 @@ function semLegendaNoResumo(store: ProjectStore, r: { sheetIds: readonly Id[]; v
 /** Cria as pranchas de detalhamento (um passo de desfazer). Lança Error no idioma ativo se não houver elemento ou lugar. */
 export function criarPranchaDetalhamento(store: ProjectStore, opts: OpcoesPranchaDetalhamento = {}): ResultadoPranchaDetalhamento {
   const lang = useI18n.getState().lang;
-  const p = store.project;
+  const p = projetoComRampas(store.project);
   const ids = opts.ids ?? Object.values(p.elements).filter((e) => isElementoEstrutural(e) || isStair(e)).map((e) => e.id);
   const colocadas = vistasColocadas(p);
   const colocados = elementosComVistasColocadas(colocadas);

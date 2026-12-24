@@ -19,6 +19,8 @@ export interface LanceEscada {
   passo: number;
   espelho: number;
   n: number;
+  /** Lance liso, sem degraus (rampa): `n`, `passo` e `espelho` valem zero. */
+  liso?: true;
   za: number;
   zb: number;
   /** Espessura perpendicular, cos e tangente da inclinação e a espessura medida na vertical. */
@@ -65,9 +67,19 @@ export function escadaEmLequeOuCurva(stair: Stair): boolean {
   });
 }
 
+/** Distância em planta da primeira à última linha do lance liso (início e fim da rampa). */
+function comprimentoEntreLinhas(run: StairRun): number {
+  const meios = run.risers.map((r) => ({ x: (r.a.x + r.b.x) / 2, y: (r.a.y + r.b.y) / 2 }));
+  const a = meios[0];
+  return a ? Math.max(...meios.map((q) => Math.hypot(q.x - a.x, q.y - a.y))) : 0;
+}
+
 /** Lances da escada com as cotas entre `z0` e `z1`. Lance sem contorno válido fica de fora (os índices são mantidos). */
 export function lancesDaEscada(stair: Stair, tipo: StairType, z0: number, z1: number): LanceEscada[] {
-  const total = Math.max(1, stair.components.reduce((n, c) => n + (c.kind === 'run' ? c.risers.length : 0), 0));
+  // Na escada a altura se reparte pelos espelhos; na rampa (escada virtual), pelo comprimento dos lances.
+  const liso = (stair as { rampa?: boolean }).rampa === true;
+  const peso = (c: Stair['components'][number]): number => (c.kind !== 'run' ? 0 : liso ? comprimentoEntreLinhas(c) : c.risers.length);
+  const total = stair.components.reduce((n, c) => n + peso(c), 0) || 1;
   const H = z1 - z0;
   const esp = espessuraLance(tipo);
   const out: LanceEscada[] = [];
@@ -79,8 +91,8 @@ export function lancesDaEscada(stair: Stair, tipo: StairType, z0: number, z1: nu
     const run = comp as StairRun;
     const n = Math.max(1, run.risers.length);
     const za = z0 + (antes / total) * H;
-    const zb = z0 + ((antes + n) / total) * H;
-    antes += n;
+    const zb = z0 + ((antes + peso(comp)) / total) * H;
+    antes += peso(comp);
     let a0 = run.boundaryLeft[0]?.a;
     const fimE = run.boundaryLeft[run.boundaryLeft.length - 1];
     let b0 = run.boundaryRight[0]?.a;
@@ -111,8 +123,13 @@ export function lancesDaEscada(stair: Stair, tipo: StairType, z0: number, z1: nu
         L *= t1 - t0;
       }
     }
-    const espelho = (zb - za) / n;
-    const tan = espelho / passo;
+    if (liso) {
+      // O lance vai de uma linha à outra, sem degraus.
+      s0 = 0;
+      passo = 0;
+    }
+    const espelho = liso ? 0 : (zb - za) / n;
+    const tan = liso ? (zb - za) / L : espelho / passo;
     const cos = 1 / Math.hypot(1, tan);
     const [e0, e1, d0, d1] = [a0, a1, b0, b1];
     const ponto = (s: number, f: number): Vec2 => {
@@ -123,7 +140,7 @@ export function lancesDaEscada(stair: Stair, tipo: StairType, z0: number, z1: nu
       const ry = d0.y + (d1.y - d0.y) * t;
       return { x: lx + (rx - lx) * f, y: ly + (ry - ly) * f };
     };
-    out.push({ ci, indice, origem: a0, eixo, largura, L, s0, passo, espelho, n, za, zb, esp, cos, tan, tv: esp / cos, ponto });
+    out.push({ ci, indice, origem: a0, eixo, largura, L, s0, passo, espelho, n: liso ? 0 : n, ...(liso ? { liso } : {}), za, zb, esp, cos, tan, tv: esp / cos, ponto });
   });
   return out;
 }
@@ -175,6 +192,7 @@ export function perfilDoFundo(l: LanceEscada, sA: number, sB: number, nivelIni: 
 
 /** Topo do lance (degraus) entre `s = 0` e `s = L`: quinas em escada. */
 export function perfilDosDegraus(l: LanceEscada): Vec2[] {
+  if (l.liso) return [{ x: 0, y: l.za }, { x: l.L, y: l.zb }];
   const out: Vec2[] = [{ x: Math.min(0, l.s0), y: l.za }];
   let z = l.za;
   for (let k = 0; k < l.n; k++) {

@@ -13,6 +13,7 @@ import {
   type FootingType,
   type Project,
 } from '@hestia/model';
+import { projetoComRampas } from '@hestia/model';
 import { gerarArmaduraComCache } from '../armaduras/cache.ts';
 import {
   CATEGORIAS_COR_ARMADURA,
@@ -185,6 +186,7 @@ export function coletarArmadurasDoProjeto(project: Project, opts: { maxBarras?: 
       ? Math.floor(opts.maxBarras)
       : MAX_BARRAS_ARMADURA;
   const dados = zeroDados();
+  project = projetoComRampas(project);
   const elementos = Object.values(project.elements).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   for (const element of elementos) {
     if (dados.truncado) break;

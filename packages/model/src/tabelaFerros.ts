@@ -4,6 +4,7 @@
  * medem o comprimento desenvolvido e a forma desdobrada (cotas em mm), montam a tabela por elemento/geral, o resumo de
  * aço por bitola e por aço e exportam CSV. Nada aqui dimensiona nem verifica norma: só organiza o que o usuário montou.
  */
+import { elementoDoDetalhe, projetoComRampas } from './rampaEscada.ts';
 import { multiArea } from '@hestia/geom';
 import { grausDirecaoLaje } from './direcaoLaje.ts';
 import { ESTILO_DETALHAMENTO, separadorDecimalDetalhamento } from './estiloDetalhamento.ts';
@@ -1022,7 +1023,8 @@ function inicioDaNumeracao(project: Project, element: EstruturalOuEscada, ctx: C
 
 /** Posições (N1..) de um elemento com marca, na ordem natural, respeitando `armaduraPosicoes`. */
 export function posicoesDoElemento(project: Project, elemento: EstruturalOuEscada | Id, overrides?: Record<string, number>): PosicaoBarra[] {
-  const element = typeof elemento === 'string' ? project.elements[elemento] : elemento;
+  const { project: visto, element } = elementoDoDetalhe<EstruturalOuEscada>(project, elemento);
+  project = visto;
   if (!element || !ehComArmadura(element)) return [];
   const ctx = criarContextoConcreto(project);
   const calc = calcularElemento(project, element, ctx);
@@ -1043,7 +1045,8 @@ export interface PosicaoComBarra {
  * ferros: consultar chamadas no desenho não força geração extra de armadura.
  */
 export function posicoesComBarrasDoElemento(project: Project, elemento: EstruturalOuEscada | Id, overrides?: Record<string, number>): PosicaoComBarra[] {
-  const element = typeof elemento === 'string' ? project.elements[elemento] : elemento;
+  const { project: visto, element } = elementoDoDetalhe<EstruturalOuEscada>(project, elemento);
+  project = visto;
   if (!element || !ehComArmadura(element)) return [];
   const ctx = criarContextoConcreto(project);
   const calc = calcularElemento(project, element, ctx);
@@ -1056,14 +1059,16 @@ export function posicoesComBarrasDoElemento(project: Project, elemento: Estrutur
 
 /** Todas as barras geradas do elemento, pelo mesmo cache da tabela (sem regenerar em cada desenho). */
 export function barrasDoElemento(project: Project, elemento: EstruturalOuEscada | Id): ArmaduraBarra[] {
-  const element = typeof elemento === 'string' ? project.elements[elemento] : elemento;
+  const { project: visto, element } = elementoDoDetalhe<EstruturalOuEscada>(project, elemento);
+  project = visto;
   if (!element || !ehComArmadura(element)) return [];
   return calcularElemento(project, element, criarContextoConcreto(project)).barrasTodas;
 }
 
 /** Posição (N) de uma chave de barra no elemento; `null` quando o elemento/chave não existe ou não tem armadura. */
 export function posicaoDaChaveDoElemento(project: Project, elemento: EstruturalOuEscada | Id, chave: string): PosicaoBarra | null {
-  const element = typeof elemento === 'string' ? project.elements[elemento] : elemento;
+  const { project: visto, element } = elementoDoDetalhe<EstruturalOuEscada>(project, elemento);
+  project = visto;
   if (!element || !ehComArmadura(element)) return null;
   const ctx = criarContextoConcreto(project);
   const calc = calcularElemento(project, element, ctx);
@@ -1084,6 +1089,7 @@ function ordenarElementos(a: EstruturalOuEscada, b: EstruturalOuEscada): number 
  * natural). Mover/editar outro elemento não altera esta lista nem gera armadura dos demais.
  */
 export function elementosEstruturaisComArmadura(project: Project): ElementoEstrutural[] {
+  project = projetoComRampas(project);
   return (Object.values(project.elements)
     .filter(ehComArmadura)
     .filter((e) => elemComArmadura(e, project, tipoDoElemento(project, e)))
@@ -1102,6 +1108,7 @@ export function atribuicoesDeMarcasTabelaFerros(project: Project): MarcaEstrutur
 
 /** Indica se o projeto tem algum elemento estrutural com marca e regras (para oferecer a tabela de ferros na prancha). */
 export function temTabelaFerros(project: Project): boolean {
+  project = projetoComRampas(project);
   for (const e of Object.values(project.elements)) {
     if (!ehComArmadura(e)) continue;
     if (marcaDeTabela(e) === '') continue;
@@ -1113,6 +1120,7 @@ export function temTabelaFerros(project: Project): boolean {
 
 /** Tabela de ferros do projeto: grupos por elemento/marca, linhas gerais, resumo de aço e volume/fôrma. */
 export function tabelaFerrosDoProjeto(project: Project, opts: OpcoesTabelaFerros = {}): TabelaFerros {
+  project = projetoComRampas(project);
   const perdaPct = typeof opts.perdaPct === 'number' && Number.isFinite(opts.perdaPct) && opts.perdaPct > 0 ? opts.perdaPct : 0;
   const escopo = Array.isArray(opts.elementoIds) ? new Set(opts.elementoIds) : null;
   const elementos = Object.values(project.elements)

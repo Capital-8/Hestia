@@ -1,6 +1,7 @@
 import {
   isElementoEstrutural,
   isStair,
+  projetoComRampas,
   prefixoMarcaEstrutural,
   type ElementoEstrutural,
   type Id,
@@ -29,6 +30,8 @@ const numeroDaMarca = (marca: string, prefixo: string): number | null => {
  * Uma varredura por versão do projeto, em cache.
  */
 export function marcasDeExibicao(project: Project): ReadonlyMap<Id, string> {
+  // As rampas retas entram como escadas, com a marca delas.
+  project = projetoComRampas(project);
   const salvo = CACHE.get(project.elements);
   if (salvo) return salvo;
   const elementos = Object.values(project.elements)

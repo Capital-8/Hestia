@@ -4,7 +4,7 @@ import type { Project, SheetViewport } from '@hestia/model';
 const chaveDaEscada = (project: Project, vp: SheetViewport): string | null => {
   const v = vp.view;
   if (v.kind !== 'armaduraDetail' || v.elementId === undefined || !/^(planta|corte-)/.test(v.desenho ?? '')) return null;
-  return project.elements[v.elementId]?.kind === 'stair' ? v.elementId : null;
+  return ['stair', 'ramp'].includes(project.elements[v.elementId]?.kind ?? '') ? v.elementId : null;
 };
 
 const colide = (a: SheetViewport, b: SheetViewport): boolean =>

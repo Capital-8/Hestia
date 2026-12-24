@@ -2,7 +2,7 @@
  * O detalhamento na prancha é a MESMA composição da aba de detalhamento (formas por posição em verdadeira grandeza,
  * cores por família, penas do projeto): cada vista da prancha mostra um bloco da composição, em tamanho de papel fixo.
  */
-import { footingShapeDims, footingTypeMap, isBeam, isColumn, isFooting, isPile, isSlab, isStair, penTableOf, resumoArmaduraProjeto, type Id, type Project } from '@hestia/model';
+import { footingShapeDims, footingTypeMap, isBeam, isColumn, isFooting, isPile, isRamp, isSlab, isStair, penTableOf, resumoArmaduraProjeto, type Id, type Project } from '@hestia/model';
 import type { Lang } from '../i18n.ts';
 import { LIGHT } from '../plan/types.ts';
 import { partsOf } from '../sheet/convert.ts';
@@ -35,7 +35,7 @@ export function detalharElemento(project: Project, id: Id, opcoes: OpcoesDetalhe
   }
   if (isPile(e)) return detalharEstaca(project, id, opcoes);
   if (isSlab(e)) return detalharLaje(project, id, opcoes);
-  if (isStair(e)) return detalharEscada(project, id, opcoes);
+  if (isStair(e) || isRamp(e)) return detalharEscada(project, id, opcoes);
   return null;
 }
 

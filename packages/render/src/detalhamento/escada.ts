@@ -1,6 +1,7 @@
 import {
   barrasDoElemento,
   chavePosicaoBarra,
+  elementoDoDetalhe,
   gerarArmaduraEstrutural,
   lancesDaEscada,
   vizinhosDaEscada,
@@ -66,6 +67,10 @@ function tabelasDaEscada(
  * posições N, formas desdobradas e tabelas de ferros e pesos. Função pura com cache por elemento/opções.
  */
 export function detalharEscada(project: Project, escadaId: string, opcoes: OpcoesDetalhe = {}): DetalheElemento {
+  // A rampa reta é detalhada como a escada sem degraus; as demais rampas só têm a mensagem.
+  const visto = elementoDoDetalhe(project, escadaId);
+  if (!visto.element && project.elements[escadaId]) return { elementoId: escadaId, marca: marcasDeExibicao(project).get(escadaId) ?? escadaId, desenhos: [], avisos: ['rampa-nao-reta'] };
+  project = visto.project;
   const stair = project.elements[escadaId];
   if (!stair || !isStair(stair)) return { elementoId: escadaId, marca: escadaId, desenhos: [], avisos: ['nao-e-escada'] };
   // Leque e caracol: só a mensagem, sem armadura nem folha.

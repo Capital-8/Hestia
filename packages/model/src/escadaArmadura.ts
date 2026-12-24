@@ -100,7 +100,7 @@ export function gerarArmaduraDaEscada(
     const l = lances.find((x) => x.ci === ci);
     noPatamar = !l;
     if (l) armarLance(l, pontas.get(ci)!, regras, cobrimento, ancoragem, espMin, emitir);
-    else if (stair.components[ci]!.kind === 'landing') armarPatamar(stair, tipo, ci, lances, z0, z1, regras, cobrimento, espMin, emitir);
+    else if (stair.components[ci]!.kind === 'landing') armarPatamar(stair, tipo, ci, lances, z0, regras, cobrimento, espMin, emitir);
   }
   apoiarTransversais(fila);
   for (const b of fila) if (!entregar(...b.args)) return;
@@ -164,7 +164,9 @@ function armarLance(
       // Numa ponta sem concreto além, a perna inclinada não pode passar da face.
       const margem = (e: Encontro): number =>
         e.tipo === 'patamar' ? Math.max(cov, espM - cov) : e.tipo === 'nada' ? cov + comprimentoDoGancho(regra) * l.tan * l.cos : cov;
-      const de = margem(pontas.ini);
+      // Rampa que nasce no piso sem apoio começa em cunha: só há concreto para a transversal depois dela.
+      const cunha = l.liso && pontas.ini.tipo === 'nada' ? l.tv / l.tan : 0;
+      const de = cunha + margem(pontas.ini);
       const ate = l.L - margem(pontas.fim);
       for (const face of facesDe(regra)) {
         if (!(l.largura > 2 * cov + 0.01)) continue;
@@ -238,7 +240,6 @@ function armarPatamar(
   ci: number,
   lances: readonly LanceEscada[],
   z0: number,
-  z1: number,
   regras: readonly ArmaduraDef[],
   cobrimento: (r: ArmaduraDef) => number,
   espMin: number,
@@ -256,9 +257,8 @@ function armarPatamar(
   const poly = mundo.map(paraLocal);
   const min = { x: Math.min(...poly.map((q) => q.x)), y: Math.min(...poly.map((q) => q.y)) };
   const max = { x: Math.max(...poly.map((q) => q.x)), y: Math.max(...poly.map((q) => q.y)) };
-  const total = Math.max(1, stair.components.reduce((n, c) => n + (c.kind === 'run' ? c.risers.length : 0), 0));
-  const antes = stair.components.slice(0, ci).reduce((n, c) => n + (c.kind === 'run' ? c.risers.length : 0), 0);
-  const zTopo = z0 + (antes / total) * (z1 - z0);
+  // O patamar está no nível em que o lance de baixo chega.
+  const zTopo = lances.filter((l) => l.ci < ci).pop()?.zb ?? z0;
   const esp = espessuraPatamar(tipo);
   for (const regra of regras) {
     if (!ehMalha(regra)) continue;

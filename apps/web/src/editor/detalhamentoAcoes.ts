@@ -1,4 +1,4 @@
-import { isBeam, isColumn, isFooting, isPile, isSlab, type Id, type Project, type ProjectStore } from '@hestia/model';
+import { isBeam, isColumn, isFooting, isPile, isSlab, type Id, type Project, type ProjectStore, projetoComRampas } from '@hestia/model';
 import { gruposDePecasIguais } from '@hestia/render';
 import { t, useI18n } from './i18n.ts';
 import { editor } from './controller.ts';
@@ -42,6 +42,7 @@ export function abrirDetalheEstrutural(elementoId: Id): void {
 
 /** Primeiro elemento da lista que tem detalhamento (viga, pilar, sapata, bloco, estaca ou laje). */
 export function elementoDetalhavelDe(project: Project, ids: readonly Id[]): Id | null {
+  project = projetoComRampas(project);
   return ids.find((id) => {
     const e = project.elements[id];
     return ehElementoDetalhavel(e) && tipoDetalhavelDoElemento(project, e) !== null;
@@ -106,7 +107,7 @@ export function mostrarNoModelo(ids: readonly Id[]): boolean {
  */
 export function colocarDetalheNaPrancha(store: ProjectStore, elementoId: Id, opts: OpcoesColocarDetalhe = {}): ResultadoColocarDetalhe {
   const lang = useI18n.getState().lang;
-  const project = store.project;
+  const project = projetoComRampas(store.project);
   const elemento = project.elements[elementoId];
   if (!elemento || !ehElementoDetalhavel(elemento)) {
     throw new Error(t(lang, 'det031_erro_missing'));

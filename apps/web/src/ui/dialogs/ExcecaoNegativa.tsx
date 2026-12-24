@@ -3,21 +3,24 @@
  * tipo" ou a própria, gravada no elemento. No painel de propriedades só aparece o estado, no vínculo com a armadura.
  */
 import type { ReactElement } from 'react';
-import { escadaEmLequeOuCurva, isStair, usoDaNegativa, type ArmaduraApoioSuperiorEscada, type Id, type Stair } from '@hestia/model';
+import { escadaEmLequeOuCurva, isRamp, isStair, rampaReta, usoDaNegativa, type ArmaduraApoioSuperiorEscada, type Id, type Ramp, type Stair } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
 import { useT } from '../../editor/i18n.ts';
+import { patchRamps } from '../../editor/rampActions.ts';
 import { patchStairs } from '../../editor/stairActions.ts';
 import { Segmentado } from '../kit/index.ts';
 import { CamposNegativa } from './CamposNegativa.tsx';
 import { FamilyHint, FamilyRow, FamilySection } from './familia/index.ts';
 
-const gravar = (stair: Stair, valor: ArmaduraApoioSuperiorEscada | undefined): void => patchStairs(editor.store, [stair.id], { armaduraApoioSuperior: valor });
+const gravar = (el: Stair | Ramp, armaduraApoioSuperior: ArmaduraApoioSuperiorEscada | undefined): void =>
+  isRamp(el) ? patchRamps(editor.store, [el.id], { armaduraApoioSuperior }) : patchStairs(editor.store, [el.id], { armaduraApoioSuperior });
 
 export function ExcecaoNegativaDoElemento({ elementoId, typeId }: { elementoId?: Id | null; typeId: string }): ReactElement | null {
   const { t } = useT();
   const p = useProject();
   const el = elementoId ? p.elements[elementoId] : undefined;
-  if (!el || !isStair(el) || el.typeId !== typeId || escadaEmLequeOuCurva(el)) return null;
+  if (!el || !(isStair(el) || isRamp(el)) || el.typeId !== typeId) return null;
+  if (isStair(el) ? escadaEmLequeOuCurva(el) : !rampaReta(el)) return null;
   const propria = el.armaduraApoioSuperior !== undefined;
   return (
     <FamilySection id="neg-excecao" title={t('arm_elem_excecao_titulo')} defaultOpen={propria}>
@@ -29,7 +32,7 @@ export function ExcecaoNegativaDoElemento({ elementoId, typeId }: { elementoId?:
             { valor: 'tipo', rotulo: t('arm_elem_usar_tipo_curto'), titulo: t('arm_elem_usar_tipo') },
             { valor: 'propria', rotulo: t('arm_elem_propria_curta'), titulo: t('arm_elem_propria') },
           ]}
-          onChange={(v) => gravar(el, v === 'tipo' ? undefined : structuredClone(p.stairTypes[el.typeId]?.armaduraApoioSuperior ?? {}))}
+          onChange={(v) => gravar(el, v === 'tipo' ? undefined : structuredClone((isRamp(el) ? p.rampTypes : p.stairTypes)[el.typeId]?.armaduraApoioSuperior ?? {}))}
         />
       </FamilyRow>
       {propria ? <CamposNegativa idPrefix="neg-el" value={el.armaduraApoioSuperior} onChange={(v) => gravar(el, v)} usos={usoDaNegativa(p, el.id)} /> : null}

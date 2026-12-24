@@ -15,6 +15,7 @@
  * - conectores de parede e arranques de sapata com dobras/ganchos.
  * Ver `docs/plugins/19-estrutura-armaduras.md`.
  */
+import { elementoDoDetalhe, MENSAGEM_RAMPA_NAO_RETA, projetoComRampas } from './rampaEscada.ts';
 import {
   arcPointAt,
   arcSample,
@@ -5552,6 +5553,12 @@ export function gerarArmaduraEstrutural(
   if (!element || typeof element !== 'object' || typeof (element as { id?: unknown }).id !== 'string') {
     return gerarArmaduraEstruturalDireto(project, element, tipo, opts);
   }
+  if (element.kind === 'ramp') {
+    // Rampa reta: gerada como a escada virtual dela (o tipo de rampa passado não serve).
+    const r = elementoDoDetalhe(project, element);
+    if (!r.element) return { barras: [], resumo: ZERO_RESUMO(), avisos: [MENSAGEM_RAMPA_NAO_RETA] };
+    return gerarArmaduraEstrutural(r.project, r.element as Element, null, opts);
+  }
   const resolved = tipo ?? resolveTipo(project, element);
   if (!resolved) return gerarArmaduraEstruturalDireto(project, element, tipo, opts);
   const rawRules = armaduraEfetiva(element as ArmaduraElemento, resolved);
@@ -5598,6 +5605,7 @@ export function gerarArmaduraEstrutural(
 
 /** Agrega o peso de aço de todos os elementos estruturais do projeto (ignora elementos sem regras de armadura). */
 export function resumoArmaduraProjeto(project: Project): ArmaduraResumo {
+  project = projetoComRampas(project);
   const elements = Object.values(project.elements).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const todas: ArmaduraBarra[] = [];
   for (const e of elements) {

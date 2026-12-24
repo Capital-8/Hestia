@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
-import { penTableOf, projectSheets, ESCALAS_DETALHAMENTO_OPCOES, type EscalaDetalhamentoPeca, type TipoEscalaDetalhamento } from '@hestia/model';
+import { penTableOf, projectSheets, ESCALAS_DETALHAMENTO_OPCOES, type EscalaDetalhamentoPeca, type TipoEscalaDetalhamento, projetoComRampas } from '@hestia/model';
 import { ajustesDePenas, aplicarPenas, configuracaoEscalasDaPeca, escalasDetalhamentoDaPeca, gruposDePecasIguais, marcasIguaisDoElemento, tituloDeIguais } from '@hestia/render';
 import { editor, useProject } from '../../editor/controller.ts';
 import { avisoDetalhamento, ehElementoDetalhavel, estadoDetalhe, gerarDetalhe, marcaDoElementoDetalhavel, notificarDetalhamento, tipoDetalhavelDoElemento, type EstadoDetalhe } from '../../editor/detalhamentoEstrutural.ts';
@@ -28,6 +28,7 @@ const TIPO_CHAVE: Record<string, keyof Dict> = {
   estaca: 'det031_tipo_estaca',
   laje: 'det031_tipo_laje',
   escada: 'det031_tipo_escada',
+  rampa: 'det031_tipo_rampa',
 };
 
 const ESTADO_CHAVE: Record<EstadoDetalhe, keyof Dict> = {
@@ -259,10 +260,12 @@ export function DetalheView({ elementId }: { elementId: string }): ReactElement 
   const [destino, setDestino] = useState<string>('auto');
 
   const virtual = lerVirtual(elementId);
-  const el = project.elements[elementId];
+  // A rampa reta é detalhada como escada: a aba lê a mesma vista do projeto.
+  const visto = projetoComRampas(project);
+  const el = visto.elements[elementId];
   const detalhavel = !virtual && ehElementoDetalhavel(el) ? el : null;
-  const tipo = detalhavel ? tipoDetalhavelDoElemento(project, detalhavel) : null;
-  const marca = virtual ? (rotuloVirtual(project, elementId, lang) ?? elementId) : detalhavel ? marcaDoElementoDetalhavel(detalhavel, project) : elementId;
+  const tipo = detalhavel ? tipoDetalhavelDoElemento(visto, detalhavel) : null;
+  const marca = virtual ? (rotuloVirtual(project, elementId, lang) ?? elementId) : detalhavel ? marcaDoElementoDetalhavel(detalhavel, visto) : elementId;
   const iguais = detalhavel ? gruposDePecasIguais(project).porId.get(elementId) : undefined;
   const configEscalas = detalhavel ? configuracaoEscalasDaPeca(project, elementId) : undefined;
   const chaveEscalas = detalhavel

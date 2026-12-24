@@ -1,6 +1,6 @@
 /** Concreto, cotas, níveis e nomes das vigas do corte da escada. */
 import type { Vec2 } from '@hestia/geom';
-import type { LanceEscada } from '@hestia/model';
+import { formatRampPercent, type LanceEscada } from '@hestia/model';
 import { nivelDaPonta } from './escadaRecorte.ts';
 import { cruzaCaixa, textoCotaDecimal, tracosDesenhados, cotaDeNivel } from './escadaDesdobrada.ts';
 import type { ConcretoDoCorte, EncontroNoCorte } from './escadaConcreto.ts';
@@ -58,7 +58,7 @@ export function cotas(p: Pincel, l: LanceEscada, c: ConcretoDoCorte, encontros: 
     p.cotaV(zA, zB, sA - p.m(5), textoCotaDecimal(l.espelho, lang), { lado: 'esq', xRef: sA });
   }
   // Espessura: cota alinhada com a normal da laje, com o texto fora do concreto.
-  const s = l.s0 + l.passo * Math.max(1, Math.round(l.n * 0.3)) + l.passo * 0.5;
+  const s = l.liso ? l.L * 0.3 : l.s0 + l.passo * Math.max(1, Math.round(l.n * 0.3)) + l.passo * 0.5;
   const normal = { x: -l.tan * l.cos, y: l.cos };
   const a = { x: s, y: za + (s - l.s0) * l.tan - l.tv };
   const em = (d: number): Vec2 => ({ x: a.x + normal.x * d, y: a.y + normal.y * d });
@@ -67,6 +67,11 @@ export function cotas(p: Pincel, l: LanceEscada, c: ConcretoDoCorte, encontros: 
   p.tique(a);
   p.tique(em(l.esp));
   p.textoGirado(em(-p.m(3)), (Math.atan(l.tan) * 180) / Math.PI, textoCota(l.esp));
+  // Na rampa, a inclinação sobre a face de cima, no lugar do piso e do espelho.
+  if (l.liso) {
+    const m = l.L * 0.55;
+    p.textoGirado({ x: m - l.tan * l.cos * p.m(3), y: za + m * l.tan + l.cos * p.m(3) }, (Math.atan(l.tan) * 180) / Math.PI, `i = ${formatRampPercent(l.tan, lang)}`);
+  }
   for (const q of encontros) {
     if (q.e.tipo !== 'patamar') continue;
     const ponta = q.e.lado === 'ini' ? 0 : l.L;

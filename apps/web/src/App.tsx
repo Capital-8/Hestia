@@ -227,7 +227,7 @@ function Dialogs(): ReactElement | null {
     case 'stairSchedule':
       return <StairScheduleDialog />;
     case 'rampType':
-      return arg ? <RampTypeDialog typeId={arg} /> : null;
+      return arg ? <RampTypeDialog {...decodificarDialogoDeTipo(arg)} /> : null;
     case 'guardaCorpoType':
       return arg ? <GuardaCorpoTypeDialog typeId={arg} /> : null;
     case 'massSecoes':

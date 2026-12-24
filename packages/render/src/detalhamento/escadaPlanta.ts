@@ -25,11 +25,12 @@ import {
   type VizinhosEscada,
 } from '@hestia/model';
 import { chamadaDaPosicao } from './chamadas.ts';
-import { caixasOcupadas, cotaDeNivel, cruzaCaixa, foraDasCaixas, segmentosDe, textoCotaDecimal, textoNoTrecho, tracosDesenhados, type Segmento } from './escadaDesdobrada.ts';
+import { nivelEmLugarLivre, niveis } from './escadaPlantaNiveis.ts';
+import { caixasOcupadas, cruzaCaixa, foraDasCaixas, segmentosDe, textoCotaDecimal, textoNoTrecho, tracosDesenhados, type Segmento } from './escadaDesdobrada.ts';
 import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm } from './estilo.ts';
 import { marcasDeExibicao } from './marcas.ts';
 import { Pincel, caixaDoTexto } from './pincel.ts';
-import { encostarNaFace, linhaDeInterrupcao, nivelDaPonta, recortarApoio, semSobrepostos, ladoPara } from './escadaRecorte.ts';
+import { encostarNaFace, linhaDeInterrupcao, recortarApoio, semSobrepostos, ladoPara } from './escadaRecorte.ts';
 import { marcaCorteGen } from './simbolos.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
 import type { DesenhoDetalhe, OpcoesDetalhe } from './tipos.ts';
@@ -86,14 +87,14 @@ export function desenharPlantaEscada(
     return segmentosDe([{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }], true);
   });
   // A chamada fica junto da sua barra, mesmo sobre um degrau (a linha dele é interrompida), antes de ir além da ponta.
-  for (const r of rotulos) textoNoTrecho(p, r.a, r.b, r.texto, r.lado, r.fontMm, [...linhas, ...nomes], [...fortes, ...nomes], [...tracos, ...fortes, ...nomes]);
+  for (const r of rotulos) textoNoTrecho(p, r.a, r.b, r.texto, r.lado, r.fontMm, [...linhas, ...nomes], [...fortes, ...nomes], [...tracos, ...fortes, ...nomes], lances[0]?.liso ? 4 : undefined);
   const textos = caixasOcupadas(p).map((c) => ({ x0: c.x0 - p.m(0.4), y0: c.y0 - p.m(0.4), x1: c.x1 + p.m(0.4), y1: c.y1 + p.m(0.4) }));
   for (const d of degraus) for (const [a, b] of foraDasCaixas(d, textos)) p.seg('cota', a, b);
   // Os níveis por último: sobre nenhum traço, texto, viga ou barra.
   for (const n of nivel) nivelEmLugarLivre(p, n.candidatos, n.texto, apoiosNoPlano);
 
   const cb = p.caixa();
-  p.titulo({ x: (cb.minX + cb.maxX) / 2, y: cb.minY - p.m(5) }, `${tx(lang, negativa ? 'armacaoNegativaEscada' : 'armacaoEscada')} ${marca}`, textoEscala, { center: true, elemento: true });
+  p.titulo({ x: (cb.minX + cb.maxX) / 2, y: cb.minY - p.m(5) }, `${tx(lang, lances[0]?.liso ? (negativa ? 'armacaoNegativaRampa' : 'armacaoRampa') : negativa ? 'armacaoNegativaEscada' : 'armacaoEscada')} ${marca}`, textoEscala, { center: true, elemento: true });
   return { id, tipo: 'planta', titulo: nome, escala, textoEscala, lista: p.lista(), caixa: p.caixa() };
 }
 
@@ -230,7 +231,7 @@ function barras(p: Pincel, project: Project, stair: Stair, lances: readonly Lanc
   for (const l of lances) {
     let atravessadas = 0;
     // Na planta negativa, saída e chegada podem dividir a posição: cada apoio mostra a sua.
-    for (const [posicao, apoio] of posicoes.flatMap(({ posicao }) => (negativa ? (['saida', 'chegada'] as const) : [undefined]).map((a) => [posicao, a] as const))) {
+    for (const [posicao, apoio] of (l.liso ? maisCompridas(posicoes) : posicoes).flatMap(({ posicao }) => (negativa ? (['saida', 'chegada'] as const) : [undefined]).map((a) => [posicao, a] as const))) {
       const daqui = todas.filter((b) => b.lanceIndice === l.indice && b.negativaApoio === apoio && chavePosicaoBarra(b) === posicao.chave);
       if (daqui.length === 0) continue;
       const local = (b: ArmaduraBarra) => b.pontos.map((q) => ({ s: (q[0] - l.origem.x) * l.eixo.x + (q[1] - l.origem.y) * l.eixo.y, n: -(q[0] - l.origem.x) * l.eixo.y + (q[1] - l.origem.y) * l.eixo.x }));
@@ -242,7 +243,7 @@ function barras(p: Pincel, project: Project, stair: Stair, lances: readonly Lanc
       };
       const ordem = [...daqui].sort((a, b) => meio(a) - meio(b));
       // Longitudinais espalhadas pela largura; transversais perto do início do lance.
-      const fracao = atravessada ? 0.3 + 0.25 * atravessadas++ : 0.16 + 0.24 * (longas++ % 2);
+      const fracao = atravessada ? 0.3 + 0.25 * atravessadas++ : l.liso ? linhaLivre(ordem, l, plano, rotulos) : 0.16 + 0.24 * (longas++ % 2);
       // No apoio, a transversal chamada é a mais para dentro do lance, com o texto do lado dele: fora da viga.
       const dentro = negativa && atravessada ? (apoio === 'saida' ? 1 : -1) : 0;
       const b = dentro ? ordem[dentro > 0 ? ordem.length - 1 : 0]! : ordem[Math.min(ordem.length - 1, Math.floor(ordem.length * (fracao % 1)))]!;
@@ -301,100 +302,37 @@ function rebatida(barra: ArmaduraBarra, plano: NoPlano, eixo: Vec2): { desenho: 
 /** Seta de subida no meio de cada lance, com o nome e a espessura do lance acima e o sentido abaixo. */
 function setas(p: Pincel, lances: readonly LanceEscada[], plano: NoPlano, lang: NonNullable<OpcoesDetalhe['lang']>): Rotulo[] {
   return lances.flatMap((l): Rotulo[] => {
-    const a = plano(l.ponto(l.L * 0.45, 0.72));
-    const b = plano(l.ponto(l.L * 0.92, 0.72));
+    // Na rampa as barras chamadas ficam na parte de baixo da largura: a seta e o nome vão para a de cima.
+    const f = l.liso ? 0.3 : 0.72;
+    const a = plano(l.ponto(l.L * 0.45, f));
+    const b = plano(l.ponto(l.L * 0.92, f));
     p.seg('cota', a, b);
     p.seta(b, l.eixo);
     return [
-      { a, b, texto: `${tx(lang, 'lanceSigla')}${l.ci + 1} h=${textoCotaDecimal(l.esp, lang)}`, lado: 1, fontMm: E.texto.corpoMm },
+      { a, b, texto: `${tx(lang, l.liso ? 'lanceSiglaRampa' : 'lanceSigla')}${l.ci + 1} h=${textoCotaDecimal(l.esp, lang)}`, lado: 1, fontMm: E.texto.corpoMm },
       { a, b, texto: tx(lang, 'sobe'), lado: -1, fontMm: E.texto.notaMm },
     ];
   });
 }
 
-/** Patamar com o círculo dividido (nome e espessura) e o nível dele; os níveis de saída e de chegada. */
-function niveis(
-  p: Pincel,
-  project: Project,
-  stair: Stair,
-  lances: readonly LanceEscada[],
-  patamares: readonly { ci: number; poly: Vec2[] }[],
-  plano: NoPlano,
-  lang: NonNullable<OpcoesDetalhe['lang']>,
-  distribuicoes: readonly Segmento[],
-  viz: VizinhosEscada,
-): Nivel[] {
-  const saida: Nivel[] = [];
-  const espessura = project.stairTypes[stair.typeId]?.landingThickness || lances[0]?.esp || 0.15;
-  for (const q of patamares) {
-    const h = `h=${textoCotaDecimal(espessura, lang)}`;
-    const r = p.m(Math.max(larguraTextoMm(h, E.texto.notaMm) / 2 + 1.2, 4.5));
-    const c = lugarLivre(p, q.poly.map(plano), r, distribuicoes);
-    p.linha('cota', p.pontosArco(c, r, 0, 360, 40));
-    p.seg('cota', { x: c.x - r, y: c.y }, { x: c.x + r, y: c.y });
-    p.texto({ x: c.x, y: c.y + p.m(1) }, `${tx(lang, 'lanceSigla')}${q.ci + 1}`, { center: true, fontMm: E.texto.notaMm });
-    p.texto({ x: c.x, y: c.y - p.m(E.texto.notaMm * 0.8 + 0.6) }, h, { center: true, fontMm: E.texto.notaMm });
-    const antes = lances.filter((l) => l.ci < q.ci).pop();
-    const anel = q.poly.map(plano);
-    const perto = [2, 6, 10].flatMap((d) => [0, -10, 10, -18, 18].flatMap((dx) => [{ x: c.x + p.m(dx), y: c.y + r + p.m(d) }, { x: c.x + p.m(dx), y: c.y - r - p.m(d + 4) }]));
-    if (antes) saida.push({ texto: textoCotaDecimal(antes.zb, lang), candidatos: [...perto.filter((v) => dentro(v, anel)), ...perto] });
-  }
-  const primeiro = lances[0];
-  const ultimo = lances[lances.length - 1];
-  const tipo = project.stairTypes[stair.typeId];
-  for (const [l, s, sentido, lado] of [[primeiro, 0, -1, 'ini'], [ultimo, ultimo?.L ?? 0, 1, 'fim']] as const) {
-    if (!l || !tipo) continue;
-    const z = nivelDaPonta(encontroDoLance(stair, tipo, lances, viz, l, lado), l);
-    // Do lado de fora da ponta primeiro; depois para dentro do lance.
-    const candidatos = [0.25, 0.4, 0.6, 0.85, -0.3, -0.55, -0.8].flatMap((d) => [0.3, 0.55, 0.8, 0.1, 0.95].map((f) => plano(l.ponto(s + sentido * d, f))));
-    saida.push({ texto: textoCotaDecimal(z, lang), candidatos });
-  }
-  return saida;
-}
+/** Na rampa a barra mais comprida escolhe a linha primeiro: fica junto da borda e sobra largura para as chamadas. */
+const maisCompridas = <T extends { posicao: { comprimentoUnitarioM: number } }>(posicoes: readonly T[]): T[] =>
+  [...posicoes].sort((a, b) => b.posicao.comprimentoUnitarioM - a.posicao.comprimentoUnitarioM);
 
-interface Nivel {
-  texto: string;
-  candidatos: Vec2[];
-}
-
-const dentro = (q: Vec2, anel: readonly Vec2[]): boolean =>
-  anel.reduce((n, a, i) => {
-    const b = anel[(i + 1) % anel.length]!;
-    return a.y > q.y !== b.y > q.y && q.x < a.x + ((q.y - a.y) * (b.x - a.x)) / (b.y - a.y) ? !n : n;
-  }, false);
-
-function nivelEmLugarLivre(p: Pincel, candidatos: readonly Vec2[], texto: string, apoios: readonly Vec2[][]): void {
-  const linhas = tracosDesenhados(p);
-  const largura = p.m(2.4 + larguraTextoMm(texto, E.texto.notaMm));
-  const altura = p.m(2.4 + E.texto.notaMm + 1);
-  const livre = (q: Vec2): boolean => {
-    const c = { x0: q.x - p.m(1.6), y0: q.y - p.m(0.3), x1: q.x + largura, y1: q.y + altura };
-    return !linhas.some((s) => cruzaCaixa(s, c)) && !p.colideTexto(c, p.m(0.3)) && !apoios.some((a) => dentro(q, a));
+/**
+ * Na rampa não há degraus entre os lances: duas barras compridas na mesma linha parecem uma só. Devolve a primeira
+ * posição na largura em que a barra chamada não emenda nem encosta em outra já desenhada.
+ */
+function linhaLivre(ordem: readonly ArmaduraBarra[], l: LanceEscada, plano: NoPlano, desenhadas: readonly Rotulo[]): number {
+  const o = plano(l.origem);
+  const s = (q: Vec2): number => (q.x - o.x) * l.eixo.x + (q.y - o.y) * l.eixo.y;
+  const n = (q: Vec2): number => -(q.x - o.x) * l.eixo.y + (q.y - o.y) * l.eixo.x;
+  const choca = (f: number): boolean => {
+    const pts = ordem[Math.floor(ordem.length * f)]!.pontos.map((q) => plano({ x: q[0], y: q[1] }));
+    const [s0, s1] = [Math.min(...pts.map(s)), Math.max(...pts.map(s))];
+    return desenhadas.some((r) => Math.abs(n(r.a) - n(pts[0]!)) < 0.2 && Math.min(s(r.a), s(r.b)) < s1 + 0.5 && Math.max(s(r.a), s(r.b)) > s0 - 0.5);
   };
-  const q = candidatos.find(livre) ?? candidatos[0]!;
-  cotaDeNivel(p, q.x, q.y, texto);
-}
-
-/** Ponto do patamar mais longe das barras já desenhadas, para o círculo não cair sobre elas. */
-function lugarLivre(p: Pincel, poly: readonly Vec2[], r: number, distribuicoes: readonly Segmento[]): Vec2 {
-  const meio = { x: poly.reduce((s, v) => s + v.x, 0) / poly.length, y: poly.reduce((s, v) => s + v.y, 0) / poly.length };
-  const barras = p.lista().strokes.filter((s) => s.role === 'barra' || s.role === 'barra-negativa').flatMap((s) => s.pts.slice(1).map((b, i) => [s.pts[i]!, b] as const));
-  const folga = (c: Vec2): number =>
-    Math.min(
-      Infinity,
-      ...[...barras, ...distribuicoes].map(([a, b]) => {
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        const t = Math.max(0, Math.min(1, ((c.x - a.x) * dx + (c.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
-        return Math.hypot(c.x - a.x - dx * t, c.y - a.y - dy * t);
-      }),
-    );
-  // Do meio para os cantos, em passos, só dentro do patamar.
-  const candidatos = [meio, ...[0.5, 0.3, 0.7, 0.85].flatMap((t) => poly.flatMap((v, i) => {
-    const w = poly[(i + 1) % poly.length]!;
-    return [v, { x: (v.x + w.x) / 2, y: (v.y + w.y) / 2 }].map((q) => ({ x: meio.x + (q.x - meio.x) * t, y: meio.y + (q.y - meio.y) * t }));
-  }))];
-  return candidatos.find((c) => folga(c) > r + p.m(4)) ?? candidatos.find((c) => folga(c) > r + p.m(1)) ?? candidatos.sort((a, b) => folga(b) - folga(a))[0]!;
+  return [0.1, 0.25, 0.6].find((f) => !choca(f)) ?? 0.85;
 }
 
 /** Letras dos cortes fora do desenho, nas duas pontas de cada lance, cada corte numa linha própria da largura. */
@@ -407,7 +345,11 @@ function marcasDeCorte(p: Pincel, lances: readonly LanceEscada[], plano: NoPlano
     const f = 0.25 + 0.5 * (l.indice % 2);
     const meio = plano(l.ponto(l.L / 2, f));
     // Uma barra que sai da escada na linha da letra também conta: a letra fica além da ponta dela.
-    const naLinha = p.lista().strokes.filter((s) => s.role === 'barra' || s.role === 'barra-negativa').flatMap((s) => s.pts).filter((q) => Math.abs((q.x - meio.x) * -l.eixo.y + (q.y - meio.y) * l.eixo.x) < p.m(5));
+    const naLinha = p.lista().strokes.filter((s) => s.role === 'barra' || s.role === 'barra-negativa').flatMap((s) => s.pts).filter((q) => {
+      // A letra fica acima da linha (lado da seta); na rampa, a barra que passa nessa faixa também a empurra.
+      const d = (q.x - meio.x) * -l.eixo.y + (q.y - meio.y) * l.eixo.x;
+      return d > -p.m(5) && d < p.m(l.liso ? 11 : 5);
+    });
     const projecoes = [...cantos, ...naLinha].map((q) => (q.x - meio.x) * l.eixo.x + (q.y - meio.y) * l.eixo.y);
     const seta = { x: -l.eixo.y, y: l.eixo.x };
     for (const [d, sinal] of [[Math.min(...projecoes), -1], [Math.max(...projecoes), 1]] as const) {
