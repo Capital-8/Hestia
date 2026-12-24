@@ -45,6 +45,8 @@ export interface OpcoesTexto {
   /** Alinhamento horizontal: 'c' centro, 'e' esquerda (padrão), 'd' direita. */
   alinhar?: 'c' | 'e' | 'd';
   rotacao?: number;
+  /** Fundo retangular atrás do texto (cor; nas chamadas fica só no papel, sem contorno). */
+  fundo?: string;
 }
 
 /** Largura estimada de um texto Helvetica (mm de papel): maiúsculas e dígitos mais largos que minúsculas. */
@@ -206,12 +208,26 @@ export class Desenho {
     const ty = y + dyPapel / this.k;
     this.linha(x, y, tx, ty, { w: TRACO_FINO });
     this.ponto(x, y);
-    const tamanho = o.tamanho ?? TEXTO;
-    const aEsq = dxPapel < 0;
+    const { fundo, ...opcoes } = o;
+    const tamanho = opcoes.tamanho ?? TEXTO;
+    const alinhar = opcoes.alinhar ?? (dxPapel < 0 ? 'd' : 'e');
+    const desvio = (alinhar === 'd' ? -0.8 : alinhar === 'e' ? 0.8 : 0) / this.k;
     const linhas = txt.split('\n');
-    const baseY = ty - (tamanho * 0.35) / this.k + ((linhas.length - 1) * tamanho * 1.35) / (2 * this.k);
+    const passo = (tamanho * 1.35) / this.k;
+    const baseY = ty - (tamanho * 0.35) / this.k + ((linhas.length - 1) * passo) / 2;
     linhas.forEach((l, i) => {
-      this.texto(tx + (aEsq ? -0.8 : 0.8) / this.k, baseY - (i * tamanho * 1.35) / this.k, l, { ...o, alinhar: aEsq ? 'd' : 'e' });
+      const by = baseY - i * passo;
+      if (fundo !== undefined) {
+        const w = larguraTexto(l, tamanho) / this.k;
+        const padX = 0.35 / this.k;
+        const padY = 0.3 / this.k;
+        const x0 = alinhar === 'd' ? tx + desvio - w - padX : alinhar === 'c' ? tx - w / 2 - padX : tx + desvio - padX;
+        const x1 = x0 + w + 2 * padX;
+        const y0 = by - (tamanho * 0.25) / this.k - padY;
+        const y1 = by + tamanho / this.k + padY;
+        this.area([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], fundo, false);
+      }
+      this.texto(tx + desvio, by, l, { ...opcoes, alinhar });
     });
   }
 

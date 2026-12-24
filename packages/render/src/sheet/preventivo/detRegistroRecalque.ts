@@ -84,13 +84,13 @@ export function desenharRegistroRecalque(v: Record<string, number>, lang: Lang, 
   d.cotaV(yBase, yFundo, xe + 230, { lado: 1, xObj0: xe, xObj1: xe });
   d.cotaV(-calcada, 0, -meia - 160, { xObj0: -meia, xObj1: -meia });
   // chamadas: esquerda para o que está à esquerda, direita para o que está à direita
-  d.chamada(xReg - 66, yEixo + 100, -34, 12, tp(lang, 'dr_registro'), { alinhar: 'd' });
+  d.chamada(xReg - 66, yEixo + 100, -34, 24, tp(lang, 'dr_registro'), { alinhar: 'd', fundo: PAPEL });
   d.chamada(-xe - 100, yEixo, -22, -9, tp(lang, 'dr_entrada'), { alinhar: 'd' });
   d.chamada(-xe, -calcada - hi * 0.35, -26, 9, tp(lang, 'dr_alvenaria'), { alinhar: 'd' });
   d.chamada(-xi + 40, yBase + cm * 0.5, -30, -10, tp(lang, 'dr_magro', { v: Math.round(cm / 10) }), { alinhar: 'd' });
   d.chamada(xRis + h, yEixo + 110, 52, -8, tp(lang, 'dr_curva'));
-  d.chamada(xRis + 48, yTopo - 36, 36, 4, tp(lang, 'dr_niple'));
-  d.chamada(xRis + 64, yTopo + 20, 28, 9.5, tp(lang, 'dr_adaptador'));
+  d.chamada(xRis + 48, yTopo - 36, 65.9, 32.5, tp(lang, 'dr_niple'), { fundo: PAPEL });
+  d.chamada(xRis + 64, yTopo + 20, 64.3, 16.5, tp(lang, 'dr_adaptador'), { fundo: PAPEL });
   d.chamada(tw / 2, -20, 28, 22, tp(lang, 'dr_tampa', { l: Math.round(tw / 10), p: Math.round(tpf / 10) }));
   d.chamada(meia - 120, -calcada / 2, 6, 12, tp(lang, 'dr_calcada'));
   d.chamada(xi - 90, yFundo + brita / 2, 34, -12, tp(lang, 'dr_brita', { v: Math.round(brita / 10) }));

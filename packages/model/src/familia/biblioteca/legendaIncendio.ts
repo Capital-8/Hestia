@@ -81,16 +81,30 @@ interface EntradaLegendaCache {
   itens: ItemLegendaPreventivo[];
   porComponente: Map<Id, number>;
 }
-interface EntradaQuantitativoCache {
-  familias: unknown;
-  linhas: LinhaQuantitativoPreventivo[];
+
+interface QuantitativoCache { familias: unknown; linhas: LinhaQuantitativoPreventivo[]; }
+
+interface ComponenteDoCatalogo { id: Id; levelId: Id | undefined; }
+
+interface ItemCatalogoPreventivo {
+  numero: number;
+  chave: string;
+  familiaId: string;
+  rotulo: string;
+  simbolo?: string;
+  tipoId?: string;
+  componentes: ComponenteDoCatalogo[];
+  placa?: CombinacaoPlaca;
 }
+
+interface CatalogoPreventivo { itens: ItemCatalogoPreventivo[]; }
 
 /** Cache por versão do projeto (referência imutável de `elements`) e opções: redesenhar/mover a vista não renumera. */
 const CACHE_LEGENDA_PREVENTIVO = new WeakMap<object, Map<string, EntradaLegendaCache>>();
-const CACHE_QUANTITATIVO_PREVENTIVO = new WeakMap<object, Map<string, EntradaQuantitativoCache>>();
+const CACHE_QUANTITATIVO_PREVENTIVO = new WeakMap<object, Map<string, QuantitativoCache>>();
 const CACHE_LEGENDA_CONTEUDO = new Map<string, { fontes: readonly unknown[]; entrada: EntradaLegendaCache }>();
-const CACHE_QUANTITATIVO_CONTEUDO = new Map<string, { fontes: readonly unknown[]; entrada: EntradaQuantitativoCache }>();
+const CACHE_QUANTITATIVO_CONTEUDO = new Map<string, { fontes: readonly unknown[]; entrada: QuantitativoCache }>();
+const CACHE_CATALOGO_PREVENTIVO = new Map<string, { fontes: readonly unknown[]; catalogo: CatalogoPreventivo }>();
 
 function mesmasFontesPreventivo(a: readonly unknown[], b: readonly unknown[]): boolean {
   if (a.length !== b.length) return false;
@@ -100,8 +114,9 @@ function mesmasFontesPreventivo(a: readonly unknown[], b: readonly unknown[]): b
 
 /**
  * Fontes das legendas e do quantitativo do preventivo: os campos do projeto que não são elementos e os componentes e
- * elementos de piso marcado do escopo pedido. Editar parede, móvel de marcenaria ou outro elemento não ligado ao
- * preventivo não muda essas referências; a legenda e o quantitativo anteriores são reaproveitados.
+ * elementos de piso marcado do escopo pedido. A numeração é única no projeto inteiro; sem `levelId`, entram todos os
+ * elementos relevantes (catálogo global). Editar parede, móvel de marcenaria ou outro elemento não ligado ao preventivo
+ * não muda essas referências; a legenda e o quantitativo anteriores são reaproveitados.
  */
 function fontesPreventivo(p: Project, levelId?: Id): readonly unknown[] {
   const fontes: unknown[] = [];
@@ -135,6 +150,93 @@ export function zerarEstatisticasLegendaPreventivo(): void {
   estatisticasPreventivo.acertosQuantitativo = 0;
 }
 
+/**
+ * Catálogo numerado do projeto inteiro (1..N): a fonte única dos números das plantas, da legenda, do quantitativo e do
+ * IFC. Depende só do conteúdo do projeto (não do pavimento) e fica em cache por idioma e assinatura de conteúdo.
+ */
+function catalogoPreventivo(p: Project, lang: Lang, fontes = fontesPreventivo(p)): CatalogoPreventivo {
+  const chaveCatalogo = `${lang}|${p.lang ?? ''}`;
+  const guardado = CACHE_CATALOGO_PREVENTIVO.get(chaveCatalogo);
+  if (guardado && mesmasFontesPreventivo(guardado.fontes, fontes)) return guardado.catalogo;
+
+  const componentes = componentesOrdenados(p);
+  const porFamilia = new Map<string, Array<{ id: Id; levelId: Id | undefined; tipoId: string }>>();
+  for (const c of componentes) {
+    const lista = porFamilia.get(c.familyId);
+    const entrada = { id: c.id, levelId: c.levelId, tipoId: tipoDaInstancia(p, c) };
+    if (lista) lista.push(entrada);
+    else porFamilia.set(c.familyId, [entrada]);
+  }
+  const itens: ItemCatalogoPreventivo[] = [];
+  let numero = 0;
+  for (const item of LEGENDA_INCENDIO) {
+    if (item.familiaId.startsWith(PREFIXO_PLACA)) continue;
+    const entradas = porFamilia.get(item.familiaId) ?? [];
+    if (entradas.length === 0) continue;
+    const porTipo = new Map<string, ComponenteDoCatalogo[]>();
+    for (const e of entradas) {
+      const lista = porTipo.get(e.tipoId);
+      if (lista) lista.push({ id: e.id, levelId: e.levelId });
+      else porTipo.set(e.tipoId, [{ id: e.id, levelId: e.levelId }]);
+    }
+    const tipos = [...porTipo.keys()].sort(compararTipoNatural);
+    for (const tipoId of tipos) {
+      const ids = porTipo.get(tipoId)!;
+      const rotulo = tipos.length === 1 ? item.rotulo : `${item.rotulo} · ${nomeDoTipoPreventivo(p, item.familiaId, tipoId, lang)}`;
+      itens.push({
+        numero: ++numero,
+        chave: `familia:${item.familiaId}${tipos.length === 1 ? '' : `:${tipoId}`}`,
+        familiaId: item.familiaId,
+        rotulo,
+        simbolo: item.simbolo,
+        tipoId,
+        componentes: ids,
+      });
+    }
+  }
+  const elementosPiso = elementosPisoAntiderrapante(p);
+  if (elementosPiso.length > 0) {
+    const porClasse = new Map<string, ComponenteDoCatalogo[]>();
+    for (const el of elementosPiso) {
+      const classe = classePisoAntiderrapanteDe(el) ?? '';
+      const lista = porClasse.get(classe);
+      if (lista) lista.push({ id: el.id, levelId: el.levelId });
+      else porClasse.set(classe, [{ id: el.id, levelId: el.levelId }]);
+    }
+    const classes = [...porClasse.keys()].sort(compararTipoNatural);
+    const base = rotuloPisoAntiderrapante(lang);
+    for (const classe of classes) {
+      const ids = porClasse.get(classe)!;
+      itens.push({
+        numero: ++numero,
+        chave: `piso:${FAMILIA_PISO_ANTIDERRAPANTE}${classes.length === 1 ? '' : `:${classe}`}`,
+        familiaId: FAMILIA_PISO_ANTIDERRAPANTE,
+        rotulo: classes.length === 1 ? base : `${base} · ${classe}`,
+        simbolo: ITEM_LEGENDA_PISO_ANTIDERRAPANTE.simbolo,
+        tipoId: classe,
+        componentes: ids,
+      });
+    }
+  }
+  for (const comb of combinacoesPlaca(p)) {
+    const ids: ComponenteDoCatalogo[] = comb.componentes.map((id) => ({
+      id,
+      levelId: (p.elements[id] as { levelId?: Id } | undefined)?.levelId,
+    }));
+    itens.push({
+      numero: ++numero,
+      chave: `placa:${comb.chave}`,
+      familiaId: comb.dados.familiaId,
+      rotulo: rotuloLegendaPlaca(comb, lang),
+      componentes: ids,
+      placa: comb,
+    });
+  }
+  const catalogo = { itens };
+  CACHE_CATALOGO_PREVENTIVO.set(chaveCatalogo, { fontes, catalogo });
+  return catalogo;
+}
+
 function entradaLegendaPreventivo(p: Project, opcoes: OpcoesLegendaPreventivo): EntradaLegendaCache {
   const lang = opcoes.lang ?? p.lang ?? 'pt';
   const chave = `${opcoes.levelId ?? ''}|${opcoes.planId ?? ''}|${lang}|${p.lang ?? ''}`;
@@ -148,7 +250,7 @@ function entradaLegendaPreventivo(p: Project, opcoes: OpcoesLegendaPreventivo): 
     estatisticasPreventivo.acertos += 1;
     return guardada;
   }
-  const fontes = fontesPreventivo(p, opcoes.levelId);
+  const fontes = fontesPreventivo(p);
   const hitConteudo = CACHE_LEGENDA_CONTEUDO.get(chave);
   if (hitConteudo && mesmasFontesPreventivo(hitConteudo.fontes, fontes)) {
     estatisticasPreventivo.acertos += 1;
@@ -156,81 +258,28 @@ function entradaLegendaPreventivo(p: Project, opcoes: OpcoesLegendaPreventivo): 
     return hitConteudo.entrada;
   }
   estatisticasPreventivo.calculos += 1;
-  const componentes = componentesOrdenados(p, opcoes.levelId);
-  const porFamilia = new Map<string, Array<{ id: Id; tipoId: string }>>();
-  for (const c of componentes) {
-    const lista = porFamilia.get(c.familyId);
-    const entrada = { id: c.id, tipoId: tipoDaInstancia(p, c) };
-    if (lista) lista.push(entrada);
-    else porFamilia.set(c.familyId, [entrada]);
-  }
+  const catalogo = catalogoPreventivo(p, lang, fontes);
+  const levelId = opcoes.levelId;
   const linhas: ItemLegendaPreventivo[] = [];
-  let numero = 0;
-  for (const item of LEGENDA_INCENDIO) {
-    if (item.familiaId.startsWith(PREFIXO_PLACA)) continue;
-    const entradas = porFamilia.get(item.familiaId) ?? [];
-    if (entradas.length === 0) continue;
-    const porTipo = new Map<string, Id[]>();
-    for (const e of entradas) {
-      const lista = porTipo.get(e.tipoId);
-      if (lista) lista.push(e.id);
-      else porTipo.set(e.tipoId, [e.id]);
+  for (const item of catalogo.itens) {
+    const todos = item.componentes;
+    const presentes = levelId === undefined ? todos : todos.filter((x) => x.levelId === levelId);
+    if (levelId !== undefined && presentes.length === 0) continue;
+    const ids = presentes.map((x) => x.id);
+    const linha: ItemLegendaPreventivo = {
+      numero: item.numero,
+      chave: item.chave,
+      familiaId: item.familiaId,
+      rotulo: item.rotulo,
+      ...(item.simbolo === undefined ? {} : { simbolo: item.simbolo }),
+      quantidade: ids.length,
+      componentes: ids,
+      ...(item.tipoId === undefined ? {} : { tipoId: item.tipoId }),
+    };
+    if (item.placa !== undefined) {
+      linha.placa = { ...item.placa, numero: item.numero, quantidade: ids.length, componentes: ids };
     }
-    const tipos = [...porTipo.keys()].sort(compararTipoNatural);
-    for (const tipoId of tipos) {
-      const ids = porTipo.get(tipoId)!;
-      const rotulo = tipos.length === 1 ? item.rotulo : `${item.rotulo} · ${nomeDoTipoPreventivo(p, item.familiaId, tipoId, lang)}`;
-      linhas.push({
-        numero: ++numero,
-        chave: `familia:${item.familiaId}${tipos.length === 1 ? '' : `:${tipoId}`}`,
-        familiaId: item.familiaId,
-        rotulo,
-        simbolo: item.simbolo,
-        quantidade: ids.length,
-        componentes: ids,
-        tipoId,
-      });
-    }
-  }
-  const elementosPiso = elementosPisoAntiderrapante(p, opcoes.levelId);
-  if (elementosPiso.length > 0) {
-    const porClasse = new Map<string, Id[]>();
-    for (const el of elementosPiso) {
-      const classe = classePisoAntiderrapanteDe(el) ?? '';
-      const lista = porClasse.get(classe);
-      if (lista) lista.push(el.id);
-      else porClasse.set(classe, [el.id]);
-    }
-    const classes = [...porClasse.keys()].sort(compararTipoNatural);
-    const base = rotuloPisoAntiderrapante(lang);
-    for (const classe of classes) {
-      const ids = porClasse.get(classe)!;
-      linhas.push({
-        numero: ++numero,
-        chave: `piso:${FAMILIA_PISO_ANTIDERRAPANTE}${classes.length === 1 ? '' : `:${classe}`}`,
-        familiaId: FAMILIA_PISO_ANTIDERRAPANTE,
-        rotulo: classes.length === 1 ? base : `${base} · ${classe}`,
-        simbolo: ITEM_LEGENDA_PISO_ANTIDERRAPANTE.simbolo,
-        quantidade: ids.length,
-        componentes: ids,
-        tipoId: classe,
-      });
-    }
-  }
-  const opcoesPlaca: { levelId?: Id; planId?: Id } = {
-    ...(opcoes.levelId === undefined ? {} : { levelId: opcoes.levelId }),
-    ...(opcoes.planId === undefined ? {} : { planId: opcoes.planId }),
-  };
-  for (const comb of combinacoesPlaca(p, opcoesPlaca)) {
-    linhas.push({
-      numero: ++numero,
-      chave: `placa:${comb.chave}`,
-      familiaId: comb.dados.familiaId,
-      rotulo: rotuloLegendaPlaca(comb, lang),
-      quantidade: comb.quantidade,
-      componentes: comb.componentes,
-      placa: { ...comb, numero },
-    });
+    linhas.push(linha);
   }
   const porComponente = new Map<Id, number>();
   for (const item of linhas) for (const id of item.componentes) porComponente.set(id, item.numero);
@@ -246,6 +295,15 @@ function entradaLegendaPreventivo(p: Project, opcoes: OpcoesLegendaPreventivo): 
  */
 export function itensLegendaPreventivo(p: Project, opcoes: OpcoesLegendaPreventivo = {}): ItemLegendaPreventivo[] {
   return entradaLegendaPreventivo(p, opcoes).itens;
+}
+
+/** Número único da chamada de uma placa no projeto inteiro (o mesmo da legenda e do quantitativo). */
+export function numeroChamadaPlaca(p: Project, componenteId: Id, opcoes: OpcoesLegendaPreventivo = {}): number | null {
+  const itens = itensLegendaPreventivo(p, { ...opcoes, lang: opcoes.lang ?? p.lang ?? 'pt' });
+  for (const item of itens) {
+    if (item.placa !== undefined && item.componentes.includes(componenteId)) return item.numero;
+  }
+  return null;
 }
 
 /** Mapa id do componente (ou elemento com piso) → número único da chamada, em cache por versão do projeto. */
@@ -327,7 +385,7 @@ export function linhasQuantitativoPreventivo(p: Project, lang: Lang = 'pt', opco
     estatisticasPreventivo.acertosQuantitativo += 1;
     return guardado.linhas;
   }
-  const fontes = fontesPreventivo(p, opcoes.levelId);
+  const fontes = fontesPreventivo(p);
   const hitConteudo = CACHE_QUANTITATIVO_CONTEUDO.get(chaveCache);
   if (hitConteudo && mesmasFontesPreventivo(hitConteudo.fontes, fontes)) {
     estatisticasPreventivo.acertosQuantitativo += 1;
@@ -416,7 +474,7 @@ export function linhasQuantitativoPreventivo(p: Project, lang: Lang = 'pt', opco
     }));
 
   const linhas = [...itens, ...placas, ...tubos];
-  const entrada: EntradaQuantitativoCache = { familias: p.componentFamilies, linhas };
+  const entrada: QuantitativoCache = { familias: p.componentFamilies, linhas };
   porChave.set(chaveCache, entrada);
   CACHE_QUANTITATIVO_CONTEUDO.set(chaveCache, { fontes, entrada });
   return linhas;

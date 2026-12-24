@@ -367,7 +367,7 @@ export function componentsPlanOps(
   sombreado = false,
   detalhe: DetalhePlanta = 'medium',
   aramado = false,
-  tubo: OpcoesTubo = {},
+  tubo: OpcoesTubo & { segmentosArquitetura?: ReadonlyArray<{ a: { x: number; y: number }; b: { x: number; y: number } }> } = {},
   obstaculosExternos: readonly CaixaRotulo[] = [],
 ): { fills: FillOp[]; strokes: StrokeOp[]; labels: LabelOp[] } {
   const fills: FillOp[] = [];
@@ -456,7 +456,7 @@ export function componentsPlanOps(
       desenharProjecaoDoComponente(p, e, zNivel, theme, strokes);
     }
   }
-  posicionarBaloesDasChamadas(fills, strokes, labels, baloes.pendentes, baloes.caixas, escala, tubo.quadro);
+  posicionarBaloesDasChamadas(fills, strokes, labels, baloes.pendentes, baloes.caixas, escala, tubo.quadro, tubo.segmentosArquitetura);
   if (ligadas) {
     etq.push(...etiquetasDeCircuitos(p, levelId, hidden, tubo.escala!, tubo.etiquetas!, lang));
     if (tubo.etiquetas?.altura === true) etq.push(...etiquetasDeAltura(p, levelId, hidden, tubo.escala!, lang));

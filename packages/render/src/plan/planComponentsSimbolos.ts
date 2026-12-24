@@ -270,7 +270,7 @@ export function rotuloDeTexto(
   const centro = papelDaEscala
     ? naturalMm < ALTURA_MINIMA_TEXTO_SIMBOLO_MM || alvoMm > tetoMm
     : Math.abs(fontMm - naturalMm) > 1e-9;
-  return { at, text: texto, color: cor, rotation: rotacaoGraus, ...(centro ? { center: true } : {}), papel: { escala, fontMm } };
+  return { at, text: texto, color: cor, rotation: rotacaoGraus, ...(centro ? { center: true, centroVertical: true } : {}), papel: { escala, fontMm } };
 }
 
 /** Símbolos da planta de um componente: máscaras, traços e textos já no mundo, e se algum deles substitui a geometria automática. */
