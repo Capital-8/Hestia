@@ -9,6 +9,7 @@ import {
 } from '@hestia/engine';
 import {
   ACABAMENTOS_MOVEIS,
+  aparenciaDoCatalogoUnico,
   familiaDoComponente,
   idComMapeamento,
   idComVeio,
@@ -90,6 +91,17 @@ interface LodDoLayout {
   min: [number, number, number];
   max: [number, number, number];
   materialPrincipal: Id | null;
+  materialDifusor: Id | null;
+}
+
+export interface GeometriaProxy {
+  positions: number[];
+  normals: number[];
+  base: BaseDeArestasLote;
+}
+
+export interface GrupoProxy extends GeometriaProxy {
+  materialId: Id;
 }
 
 export interface Layout {
@@ -513,7 +525,10 @@ export interface DadosLocaisDoComponente {
   max: [number, number, number];
   materialPrincipal: Id | null;
   formaProxy: 'caixa' | 'cilindro';
-  proxy?: { positions: number[]; normals: number[]; base: BaseDeArestasLote };
+  /** Luminária (`familia.luz`): material-base do difusor e direção local da luz para dividir o proxy. */
+  luminaria?: { materialDifusor: Id; eixo: 0 | 1 | 2; sinal: 1 | -1 };
+  proxy?: GeometriaProxy;
+  proxyLuminaria?: { corpo: GeometriaProxy; difusor: GeometriaProxy };
 }
 
 /** Famílias redondas (luminárias/detectores): símbolo com círculo e seção de dois lados iguais; a versão simples vira cilindro. */
@@ -529,12 +544,32 @@ function escolherFormaProxy(familia: Familia | undefined, min: readonly number[]
   return 'caixa';
 }
 
-function calcularLod(base: MalhasBase, layout: Layout): LodDoLayout {
+function grupoTemPapelVisor(base: MalhasBase, res: ResolucaoFamilia, pieceTris: Uint32Array, bodyTris: Uint32Array): boolean {
+  for (let q = 0; q < pieceTris.length; q++) {
+    const indicePeca = base.pecaPeca[pieceTris[q]!]!;
+    if ((res.pecas[indicePeca] as { papel: string } | undefined)?.papel === 'visor') return true;
+  }
+  for (let q = 0; q < bodyTris.length; q++) {
+    const indiceCorpo = base.corpoPeca?.[bodyTris[q]!];
+    if (indiceCorpo !== undefined && res.corpos?.[indiceCorpo]?.papel === 'visor') return true;
+  }
+  return false;
+}
+
+/** Material de difusor/lente pelo catálogo único (emissivo ou vidro) sem lista de ids de família. */
+function materialPareceDifusor(materialId: Id): boolean {
+  const ap = aparenciaDoCatalogoUnico(materialId);
+  if (ap?.tipo === 'emissivo' || ap?.emissivo !== undefined) return true;
+  return /difusor|lente|vidro|leitoso|transluc/i.test(materialId);
+}
+
+function calcularLod(base: MalhasBase, layout: Layout, res: ResolucaoFamilia): LodDoLayout {
   const min: [number, number, number] = [Infinity, Infinity, Infinity];
   const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
   let triangulos = 0;
   let materialPrincipal: Id | null = null;
   let maior = -1;
+  const gruposInfo: Array<{ materialId: Id; total: number; visor: boolean }> = [];
   const visitar = (pos: VetorPreciso, idx: Uint32Array, tris: Uint32Array): void => {
     triangulos += tris.length;
     for (let q = 0; q < tris.length; q++) {
@@ -557,12 +592,33 @@ function calcularLod(base: MalhasBase, layout: Layout): LodDoLayout {
     if (grupo.pieceTris.length > 0) visitar(base.pecaPos, base.pecaIdx, grupo.pieceTris);
     if (grupo.bodyTris.length > 0) visitar(base.corpoPos!, base.corpoIdx!, grupo.bodyTris);
     const total = grupo.pieceTris.length + grupo.bodyTris.length;
+    gruposInfo.push({
+      materialId: grupo.materialId,
+      total,
+      visor: grupoTemPapelVisor(base, res, grupo.pieceTris, grupo.bodyTris),
+    });
     if (total > maior) {
       maior = total;
       materialPrincipal = grupo.materialId;
     }
   }
-  return { triangulos, min, max, materialPrincipal };
+  const porVisor = gruposInfo.find((g) => g.visor && g.materialId !== materialPrincipal) ?? gruposInfo.find((g) => g.visor);
+  const porMaterial =
+    gruposInfo.find((g) => g.materialId !== materialPrincipal && materialPareceDifusor(g.materialId)) ??
+    gruposInfo.find((g) => materialPareceDifusor(g.materialId));
+  const outroMaior = gruposInfo.filter((g) => g.materialId !== materialPrincipal).sort((a, b) => b.total - a.total)[0];
+  const materialDifusor = porVisor?.materialId ?? porMaterial?.materialId ?? outroMaior?.materialId ?? materialPrincipal;
+  return { triangulos, min, max, materialPrincipal, materialDifusor };
+}
+
+function eixoDoDifusor(familia: Familia | undefined): { eixo: 0 | 1 | 2; sinal: 1 | -1 } {
+  const d = familia?.luz?.direcaoLocal ?? { x: 0, y: 0, z: -1 };
+  const ax = Math.abs(d.x);
+  const ay = Math.abs(d.y);
+  const az = Math.abs(d.z);
+  const eixo: 0 | 1 | 2 = ax >= ay && ax >= az ? 0 : ay >= az ? 1 : 2;
+  const comp = eixo === 0 ? d.x : eixo === 1 ? d.y : d.z;
+  return { eixo, sinal: comp > 0 ? 1 : -1 };
 }
 
 export function dadosLocais(p: Project, c: Component, res: ResolucaoFamilia): DadosLocaisDoComponente {
@@ -574,8 +630,10 @@ export function dadosLocais(p: Project, c: Component, res: ResolucaoFamilia): Da
     const layout = obterLayout(base, res, p, c);
     const familia = p.componentFamilies?.[c.familyId];
     if (layout.dados && layout.dados.familia === familia) return layout.dados.dados;
-    const lod = layout.lod ?? (layout.lod = calcularLod(base, layout));
+    const lod = layout.lod ?? (layout.lod = calcularLod(base, layout, res));
     const grupos: GrupoBaseLocal[] = layout.grupos.map((g) => ({ materialId: g.materialId, base: baseDeArestasDoGrupo(base, g) }));
+    const materialDifusor = lod.materialDifusor ?? lod.materialPrincipal;
+    const luz = familia?.luz;
     const dados: DadosLocaisDoComponente = {
       grupos,
       triangulos: lod.triangulos,
@@ -583,6 +641,9 @@ export function dadosLocais(p: Project, c: Component, res: ResolucaoFamilia): Da
       max: [lod.max[0], lod.max[1], lod.max[2]],
       materialPrincipal: lod.materialPrincipal,
       formaProxy: escolherFormaProxy(familia, lod.min, lod.max),
+      ...(luz !== undefined && materialDifusor !== null
+        ? { luminaria: { materialDifusor, ...eixoDoDifusor(familia) } }
+        : {}),
     };
     layout.dados = { familia, dados };
     return dados;
@@ -591,84 +652,138 @@ export function dadosLocais(p: Project, c: Component, res: ResolucaoFamilia): Da
   }
 }
 
-/** Caixa ou cilindro simples no lugar da peça detalhada (mesma caixa envolvente e cor principal), para a versão de LOD. */
-export function proxyLocal(dados: DadosLocaisDoComponente): { positions: number[]; normals: number[]; base: BaseDeArestasLote } | null {
-  if (dados.proxy) return dados.proxy;
-  if (dados.materialPrincipal === null || dados.triangulos === 0) return null;
-  const [x0, y0, z0] = dados.min;
-  const [x1, y1, z1] = dados.max;
+function novaBaseArestas(positions: number[]): BaseDeArestasLote {
+  return { posicoes: positions, cache: new Map() };
+}
+
+function criarCaixaProxy(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): GeometriaProxy {
   const positions: number[] = [];
   const normals: number[] = [];
   const tri = (a: number[], b: number[], c: number[], n: number[]): void => {
     positions.push(a[0]!, a[1]!, a[2]!, b[0]!, b[1]!, b[2]!, c[0]!, c[1]!, c[2]!);
     for (let k = 0; k < 3; k++) normals.push(n[0]!, n[1]!, n[2]!);
   };
-  if (dados.formaProxy === 'cilindro') {
-    const d = [x1 - x0, y1 - y0, z1 - z0];
-    const eixo = d.indexOf(Math.min(...d));
-    const a0 = eixo === 0 ? y0 : x0;
-    const a1 = eixo === 0 ? y1 : x1;
-    const b0 = eixo === 2 ? y0 : z0;
-    const b1 = eixo === 2 ? y1 : z1;
-    const ca = (a0 + a1) / 2;
-    const cb = (b0 + b1) / 2;
-    const ra = (a1 - a0) / 2;
-    const rb = (b1 - b0) / 2;
-    const c0 = eixo === 0 ? x0 : eixo === 1 ? y0 : z0;
-    const c1 = eixo === 0 ? x1 : eixo === 1 ? y1 : z1;
-    const ponto = (a: number, b: number, c: number): number[] => (eixo === 0 ? [c, a, b] : eixo === 1 ? [a, c, b] : [a, b, c]);
-    const normal = (na: number, nb: number, nc: number): number[] => (eixo === 0 ? [nc, na, nb] : eixo === 1 ? [na, nc, nb] : [na, nb, nc]);
-    const SEG = 8;
-    const anel = (c: number): Array<{ p: number[]; n: number[] }> => {
-      const out: Array<{ p: number[]; n: number[] }> = [];
-      for (let k = 0; k < SEG; k++) {
-        const t = (2 * Math.PI * k) / SEG;
-        const a = ca + ra * Math.cos(t);
-        const b = cb + rb * Math.sin(t);
-        out.push({ p: ponto(a, b, c), n: normal(Math.cos(t), Math.sin(t), 0) });
-      }
-      return out;
-    };
-    const r0 = anel(c0);
-    const r1 = anel(c1);
-    const normalDoAro = (pontoDoAro: { n: number[] }): number[] => (
-      eixo === 0 ? [0, pontoDoAro.n[1]!, pontoDoAro.n[2]!] : eixo === 1 ? [pontoDoAro.n[0]!, 0, pontoDoAro.n[2]!] : [pontoDoAro.n[0]!, pontoDoAro.n[1]!, 0]
-    );
-    for (let k = 0; k < SEG; k++) {
-      const j = (k + 1) % SEG;
-      const A = r0[k]!, B = r0[j]!, C = r1[j]!, D = r1[k]!;
-      positions.push(A.p[0]!, A.p[1]!, A.p[2]!, B.p[0]!, B.p[1]!, B.p[2]!, C.p[0]!, C.p[1]!, C.p[2]!);
-      normals.push(...normalDoAro(A), ...normalDoAro(B), ...normalDoAro(C));
-      positions.push(A.p[0]!, A.p[1]!, A.p[2]!, C.p[0]!, C.p[1]!, C.p[2]!, D.p[0]!, D.p[1]!, D.p[2]!);
-      normals.push(...normalDoAro(A), ...normalDoAro(C), ...normalDoAro(D));
-    }
-    const centro0 = ponto(ca, cb, c0);
-    const centro1 = ponto(ca, cb, c1);
-    const n0 = normal(0, 0, -1);
-    const n1 = normal(0, 0, 1);
-    for (let k = 0; k < SEG; k++) {
-      const j = (k + 1) % SEG;
-      tri(centro0, r0[j]!.p, r0[k]!.p, n0);
-      tri(centro1, r1[k]!.p, r1[j]!.p, n1);
-    }
-  } else {
-    const c = (x: number, y: number, z: number): number[] => [x, y, z];
-    const faces: Array<[number[], number[], number[], number[], number[]]> = [
-      [c(x0, y0, z0), c(x1, y0, z0), c(x1, y1, z0), c(x0, y1, z0), [0, 0, -1]],
-      [c(x0, y1, z1), c(x1, y1, z1), c(x1, y0, z1), c(x0, y0, z1), [0, 0, 1]],
-      [c(x0, y0, z1), c(x1, y0, z1), c(x1, y0, z0), c(x0, y0, z0), [0, -1, 0]],
-      [c(x1, y1, z1), c(x0, y1, z1), c(x0, y1, z0), c(x1, y1, z0), [0, 1, 0]],
-      [c(x0, y1, z1), c(x0, y0, z1), c(x0, y0, z0), c(x0, y1, z0), [-1, 0, 0]],
-      [c(x1, y0, z1), c(x1, y1, z1), c(x1, y1, z0), c(x1, y0, z0), [1, 0, 0]],
-    ];
-    for (const [a, b, d, e, n] of faces) {
-      tri(a!, b!, d!, n!);
-      tri(a!, d!, e!, n!);
-    }
+  const c = (x: number, y: number, z: number): number[] => [x, y, z];
+  const faces: Array<[number[], number[], number[], number[], number[]]> = [
+    [c(x0, y0, z0), c(x1, y0, z0), c(x1, y1, z0), c(x0, y1, z0), [0, 0, -1]],
+    [c(x0, y1, z1), c(x1, y1, z1), c(x1, y0, z1), c(x0, y0, z1), [0, 0, 1]],
+    [c(x0, y0, z1), c(x1, y0, z1), c(x1, y0, z0), c(x0, y0, z0), [0, -1, 0]],
+    [c(x1, y1, z1), c(x0, y1, z1), c(x0, y1, z0), c(x1, y1, z0), [0, 1, 0]],
+    [c(x0, y1, z1), c(x0, y0, z1), c(x0, y0, z0), c(x0, y1, z0), [-1, 0, 0]],
+    [c(x1, y0, z1), c(x1, y1, z1), c(x1, y1, z0), c(x1, y0, z0), [1, 0, 0]],
+  ];
+  for (const [a, b, d, e, n] of faces) {
+    tri(a!, b!, d!, n!);
+    tri(a!, d!, e!, n!);
   }
-  const base: BaseDeArestasLote = { posicoes: positions, normais: normals, cache: new Map() };
-  dados.proxy = { positions, normals, base };
-  return dados.proxy;
+  return { positions, normals, base: novaBaseArestas(positions, normals) };
+}
+
+function criarCilindroProxy(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): GeometriaProxy {
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const tri = (a: number[], b: number[], c: number[], n: number[]): void => {
+    positions.push(a[0]!, a[1]!, a[2]!, b[0]!, b[1]!, b[2]!, c[0]!, c[1]!, c[2]!);
+    for (let k = 0; k < 3; k++) normals.push(n[0]!, n[1]!, n[2]!);
+  };
+  const d = [x1 - x0, y1 - y0, z1 - z0];
+  const eixo = d.indexOf(Math.min(...d));
+  const a0 = eixo === 0 ? y0 : x0;
+  const a1 = eixo === 0 ? y1 : x1;
+  const b0 = eixo === 2 ? y0 : z0;
+  const b1 = eixo === 2 ? y1 : z1;
+  const ca = (a0 + a1) / 2;
+  const cb = (b0 + b1) / 2;
+  const ra = (a1 - a0) / 2;
+  const rb = (b1 - b0) / 2;
+  const c0 = eixo === 0 ? x0 : eixo === 1 ? y0 : z0;
+  const c1 = eixo === 0 ? x1 : eixo === 1 ? y1 : z1;
+  const ponto = (a: number, b: number, c: number): number[] => (eixo === 0 ? [c, a, b] : eixo === 1 ? [a, c, b] : [a, b, c]);
+  const normal = (na: number, nb: number, nc: number): number[] => (eixo === 0 ? [nc, na, nb] : eixo === 1 ? [na, nc, nb] : [na, nb, nc]);
+  const SEG = 8;
+  const anel = (c: number): Array<{ p: number[]; n: number[] }> => {
+    const out: Array<{ p: number[]; n: number[] }> = [];
+    for (let k = 0; k < SEG; k++) {
+      const t = (2 * Math.PI * k) / SEG;
+      const a = ca + ra * Math.cos(t);
+      const b = cb + rb * Math.sin(t);
+      out.push({ p: ponto(a, b, c), n: normal(Math.cos(t), Math.sin(t), 0) });
+    }
+    return out;
+  };
+  const r0 = anel(c0);
+  const r1 = anel(c1);
+  const normalDoAro = (pontoDoAro: { n: number[] }): number[] => (
+    eixo === 0 ? [0, pontoDoAro.n[1]!, pontoDoAro.n[2]!] : eixo === 1 ? [pontoDoAro.n[0]!, 0, pontoDoAro.n[2]!] : [pontoDoAro.n[0]!, pontoDoAro.n[1]!, 0]
+  );
+  for (let k = 0; k < SEG; k++) {
+    const j = (k + 1) % SEG;
+    const A = r0[k]!, B = r0[j]!, C = r1[j]!, D = r1[k]!;
+    positions.push(A.p[0]!, A.p[1]!, A.p[2]!, B.p[0]!, B.p[1]!, B.p[2]!, C.p[0]!, C.p[1]!, C.p[2]!);
+    normals.push(...normalDoAro(A), ...normalDoAro(B), ...normalDoAro(C));
+    positions.push(A.p[0]!, A.p[1]!, A.p[2]!, C.p[0]!, C.p[1]!, C.p[2]!, D.p[0]!, D.p[1]!, D.p[2]!);
+    normals.push(...normalDoAro(A), ...normalDoAro(C), ...normalDoAro(D));
+  }
+  const centro0 = ponto(ca, cb, c0);
+  const centro1 = ponto(ca, cb, c1);
+  const n0 = normal(0, 0, -1);
+  const n1 = normal(0, 0, 1);
+  for (let k = 0; k < SEG; k++) {
+    const j = (k + 1) % SEG;
+    tri(centro0, r0[j]!.p, r0[k]!.p, n0);
+    tri(centro1, r1[k]!.p, r1[j]!.p, n1);
+  }
+  return { positions, normals, base: novaBaseArestas(positions, normals) };
+}
+
+/**
+ * Versão simples (LOD) do componente no espaço local: para luminária (`familia.luz`) são DOIS grupos — corpo com o material
+ * principal e difusor com o material do difusor da malha detalhada, no máximo 24 triângulos (duas caixas de 12); para as
+ * demais famílias continua a caixa/cilindro de um grupo.
+ */
+export function proxyLocal(dados: DadosLocaisDoComponente): { grupos: GrupoProxy[] } | null {
+  if (dados.materialPrincipal === null || dados.triangulos === 0) return null;
+  const [x0, y0, z0] = dados.min;
+  const [x1, y1, z1] = dados.max;
+  if (dados.luminaria) {
+    if (!dados.proxyLuminaria) {
+      const min = [x0, y0, z0];
+      const max = [x1, y1, z1];
+      const { eixo, sinal } = dados.luminaria;
+      const comprimento = max[eixo]! - min[eixo]!;
+      const espessura = comprimento > 0 ? Math.min(comprimento * 0.2, Math.max(1e-3, comprimento * 0.1)) : 0;
+      const corpoMin = [...min];
+      const corpoMax = [...max];
+      const difusorMin = [...min];
+      const difusorMax = [...max];
+      if (espessura > 0) {
+        if (sinal < 0) {
+          difusorMax[eixo] = min[eixo]! + espessura;
+          corpoMin[eixo] = min[eixo]! + espessura;
+        } else {
+          difusorMin[eixo] = max[eixo]! - espessura;
+          corpoMax[eixo] = max[eixo]! - espessura;
+        }
+      }
+      dados.proxyLuminaria = {
+        corpo: criarCaixaProxy(corpoMin[0]!, corpoMin[1]!, corpoMin[2]!, corpoMax[0]!, corpoMax[1]!, corpoMax[2]!),
+        difusor: criarCaixaProxy(difusorMin[0]!, difusorMin[1]!, difusorMin[2]!, difusorMax[0]!, difusorMax[1]!, difusorMax[2]!),
+      };
+    }
+    const geos = dados.proxyLuminaria;
+    return {
+      grupos: [
+        { materialId: dados.materialPrincipal, ...geos.corpo },
+        { materialId: dados.luminaria.materialDifusor, ...geos.difusor },
+      ],
+    };
+  }
+  if (!dados.proxy) {
+    dados.proxy = dados.formaProxy === 'cilindro'
+      ? criarCilindroProxy(x0, y0, z0, x1, y1, z1)
+      : criarCaixaProxy(x0, y0, z0, x1, y1, z1);
+  }
+  return { grupos: [{ materialId: dados.materialPrincipal, ...dados.proxy }] };
 }
 
 export function empilharLocalTransformado(batch: SolidBatch, posicoes: ArrayLike<number>, normais: ArrayLike<number>, matriz: ArrayLike<number>): void {

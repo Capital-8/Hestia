@@ -393,6 +393,7 @@ export class ModelScene {
   private selecionadosLod: ReadonlySet<Id> = NADA;
   private lodTimer: ReturnType<typeof setTimeout> | null = null;
   private lodDistancia = 14;
+  private lodCameraAtiva = false;
   /** Níveis que a cena mostra agora, e o cache de malhas por nível (ver `update`). */
   private cenaNiveis: EntradaNivel[] = [];
   /** Malhas montadas com resolução provisória: levam a chave do projeto atual, mas não valem para ela. */
@@ -786,8 +787,13 @@ export class ModelScene {
     return this.conjuntoDaSelecao.ids.has(id);
   }
 
-  /** Câmera da decisão de LOD (posição no mundo, campo de visão vertical e altura da tela em px). */
+  /**
+   * Câmera da decisão de LOD (posição no mundo, campo de visão vertical e altura da tela em px). Sem uma câmera de
+   * verdade configurada (cena headless/exportação), é `null` e o LOD simples fica desligado — a câmera orbital padrão
+   * não pode transformar uma luminária pequena de exportação em proxy.
+   */
   private cameraLod() {
+    if (!this.orbit.configurada) return null;
     const cam = this.orbit.camera as THREE.PerspectiveCamera;
     const fov = typeof cam.fov === 'number' && cam.fov > 0 ? cam.fov : 38;
     const p = cam.position;
@@ -797,10 +803,13 @@ export class ModelScene {
   /** Recalcula os planos de LOD de todos os níveis dados e a assinatura que entra na chave do cache. */
   private recalcularPlanosLod(p: Project, levels: readonly ResolvedLevel[]): void {
     const camera = this.cameraLod();
+    this.lodCameraAtiva = camera !== null;
     const planos = new Map<Id, PlanoLodNivel>();
     const assinaturas: string[] = [];
     for (const lv of levels) {
-      const plano = planejarLodDoNivel(p, lv.levelId, { camera, selecionados: this.selecionadosLod, ocultos: this.ocultos });
+      const plano = camera
+        ? planejarLodDoNivel(p, lv.levelId, { camera, selecionados: this.selecionadosLod, ocultos: this.ocultos })
+        : planejarLodDoNivel(p, lv.levelId);
       planos.set(lv.levelId, plano);
       assinaturas.push(`${lv.levelId}=${plano.assinatura}`);
     }
@@ -812,7 +821,12 @@ export class ModelScene {
   private assinaturaDosPlanosLod(p: Project, levels: readonly ResolvedLevel[]): string {
     const camera = this.cameraLod();
     return levels
-      .map((lv) => `${lv.levelId}=${planejarLodDoNivel(p, lv.levelId, { camera, selecionados: this.selecionadosLod, ocultos: this.ocultos }).assinatura}`)
+      .map((lv) => {
+        const plano = camera
+          ? planejarLodDoNivel(p, lv.levelId, { camera, selecionados: this.selecionadosLod, ocultos: this.ocultos })
+          : planejarLodDoNivel(p, lv.levelId);
+        return `${lv.levelId}=${plano.assinatura}`;
+      })
       .join('|');
   }
 
@@ -1806,9 +1820,13 @@ export class ModelScene {
     this.layoutNiveis();
     this.atualizarNevoa();
     this.eixosOrigem.atualizar(this.orbit.camera, renderer.getSize?.(this.tamanhoTela).y ?? 800);
-    // Zoom mudou a escala o bastante para o LOD simples/detalhado mudar? Só revisa depois que a câmera para.
-    if (!this.cameraEmMovimento?.() && this.ultimaAtualizacao && Math.abs(this.orbit.distance - this.lodDistancia) > Math.max(0.05, this.lodDistancia * 0.12)) {
-      const u = this.ultimaAtualizacao;
+    // A viewport configurou a câmera depois da última montagem (headless nasceu detalhado): refaz o LOD uma vez.
+    const u = this.ultimaAtualizacao;
+    if (u && this.orbit.configurada && !this.lodCameraAtiva) {
+      this.lodCameraAtiva = true;
+      if (this.assinaturaDosPlanosLod(u.p, u.levels) !== this.lodAssinatura) this.agendarRevisaoLod(0);
+    } else if (!this.cameraEmMovimento?.() && u && Math.abs(this.orbit.distance - this.lodDistancia) > Math.max(0.05, this.lodDistancia * 0.12)) {
+      // Zoom mudou a escala o bastante para o LOD simples/detalhado mudar? Só revisa depois que a câmera para.
       if (this.assinaturaDosPlanosLod(u.p, u.levels) !== this.lodAssinatura) this.agendarRevisaoLod(400);
     }
     if (!this.frame.shadows) return;
@@ -1939,7 +1957,9 @@ export class ModelScene {
   private atualizarPlacas(p: Project, levels: readonly ResolvedLevel[], opt: Scene3DOptions): void {
     const view = this.frame.view;
     const chaveFrame = JSON.stringify([opt.dark, this.frame.edges, this.frame.shadows, view.style, view.overrides]);
-    const materialBaseOf = (id: Id): Material | undefined => materialDaCena(p.materials, id) ?? MATERIAIS_DE_COMPONENTE[id] ?? materialDoCatalogoUnico(id);
+    const materialBaseOf = (id: Id): Material | undefined => {
+      return materialDaCena(p.materials, id) ?? MATERIAIS_DE_COMPONENTE[id] ?? materialDoCatalogoUnico(id);
+    };
     const materialOf = (id: Id): Material | undefined => {
       const mapa = lerMapeamento(id);
       if (mapa !== null) {
@@ -2087,7 +2107,9 @@ export class ModelScene {
       const revComponentes = buildComponentSolids(semComponentesPlaca(this.soRevelados ?? p), lv.levelId).filter((b) => shown(b.category));
       if (revComponentes.length) arestasDe(revComponentes);
     }
-    const materialBaseOf = (id: Id): Material | undefined => materialDaCena(p.materials, id) ?? eave.materials[id] ?? MATERIAIS_DE_COMPONENTE[id] ?? materialDoCatalogoUnico(id);
+    const materialBaseOf = (id: Id): Material | undefined => {
+      return materialDaCena(p.materials, id) ?? eave.materials[id] ?? MATERIAIS_DE_COMPONENTE[id] ?? materialDoCatalogoUnico(id);
+    };
     const materialOf = (id: Id): Material | undefined => {
       const mapa = lerMapeamento(id);
       if (mapa !== null) {
@@ -2333,6 +2355,10 @@ export class ModelScene {
   }
 
   dispose(): void {
+    if (this.lodTimer) {
+      clearTimeout(this.lodTimer);
+      this.lodTimer = null;
+    }
     this.moveis.dispose();
     this.ultimaAtualizacao = null;
     this.placas.dispose();
