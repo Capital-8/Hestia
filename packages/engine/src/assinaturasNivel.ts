@@ -1,4 +1,4 @@
-import type { Id, Project } from '@hestia/model';
+import { view3dOf, type Id, type Project } from '@hestia/model';
 
 /**
  * Assinaturas de conteúdo do projeto por nível (hash do JSON dos elementos). Servem de chave de cache para quem só
@@ -131,8 +131,21 @@ function calcularAssinaturasDoProjeto(p: Project): AssinaturasProjeto {
     name: _name,
     thumbnail: _thumbnail,
     furniture,
+    view3d: _view3d,
+    settings,
     ...resto
   } = p;
+  // Normaliza view3d para incluir apenas o que muda geometria (independe de style/shadows/sun/background/ausencia).
+  const v3 = view3dOf(p);
+  const view3dGeo = {
+    overrides: v3.overrides,
+    edges: v3.edges,
+    openOpenings: v3.openOpenings,
+    partialStructure: v3.partialStructure,
+  };
+  const settingsGeo = settings
+    ? { ...settings, disciplineProfile: undefined, penSets: undefined }
+    : settings;
   // Móveis importados: os arrays vivem no projeto como base64 (dezenas de MB). Não entram no JSON da assinatura; basta o hash do
   // conteúdo de cada asset e os materiais (cor, opacidade, textura) que mudam o desenho.
   const moveis = Object.values(furniture?.assets ?? {}).map((a) => `${a.id}|${a.contentHash}|${JSON.stringify(a.materials)}`).join('\n');
@@ -183,7 +196,7 @@ function calcularAssinaturasDoProjeto(p: Project): AssinaturasProjeto {
     .map((l) => l.id);
   return {
     horizontais: hashTexto(horizontais.join('\n')),
-    global: hashTexto(`${JSON.stringify(resto)}\u0002${globais.join('\n')}\u0002${moveis}`),
+    global: hashTexto(`${JSON.stringify({ ...resto, view3d: view3dGeo, settings: settingsGeo })}\u0002${globais.join('\n')}\u0002${moveis}`),
     nivel,
     nivelSemGuardaCorpo,
     guardaCorpo,

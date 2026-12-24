@@ -14,6 +14,7 @@ import { arestasDaSilhuetaDeCaixas } from './silhuetaCaixas3d.ts';
 import { arestasDosLotes, genericosAcimaDoOrcamento, geometriaDoLote, juntarLotes, loteDeGeometria } from './lotesMalha3d.ts';
 import { SombrasDaCena, SOMBRA_MAX_TRIANGULOS, prepararSombraDoQuadro, SOMBRA_INTENSIDADE, SOMBRA_OPACIDADE_CHAO, type FaixaDeSombra } from './sombras3d.ts';
 import { LotesPorFaixa, type Faixa3D } from './faixas3d.ts';
+import { assinaturaOcultasDeAparencia, estiloExigeReconstrucao3d } from './aparenciaRapida3d.ts';
 import { BITS_PROFUNDIDADE, diagnosticarOrigem, diagnosticarProfundidade, type DiagnosticoOrigem, type DiagnosticoProfundidade } from './precisao3d.ts';
 import { buildEaveSolids } from './eaveSolids.ts';
 import { buildStairSolids } from './stairSolids.ts';
@@ -887,17 +888,14 @@ export class ModelScene {
     const chaves = chavesDeNivel(
       p,
       JSON.stringify([
-        opt.dark,
         this.frame.edges,
-        this.frame.shadows,
-        view.style,
+        estiloExigeReconstrucao3d(view.style),
         // Decisão do projeto sobre as arestas dos genéricos: mudá-la refaz todos os níveis (senão um nível cacheado manteria as arestas).
         genericosAcimaDoOrcamento(p.elements),
         // Com `instanciar: true`, `LotesPorFaixa` reaplica materiais em todo `update()` via `aplicarMaterial`, sem reconstruir geometria ao chegarem texturas.
         this.instanciar ? 0 : (this.texturas?.versaoArquitetura ?? this.versaoTexturas()),
-        // O tom e a apresentação por categoria mudam material e picking: entram na chave para o nível não reusar a malha antiga.
-        JSON.stringify(opt.toneCategories ?? {}),
-        JSON.stringify(opt.apresentacoes ?? {}),
+        // Só categorias efetivamente ocultas (`hidden`) mudam a geometria; meio-tom/opacidade/clareamento atualizam materiais in-place.
+        assinaturaOcultasDeAparencia(opt.toneCategories, opt.apresentacoes),
       ]),
       // A visibilidade entra só na chave do nível que contém o elemento (e na dos vizinhos): ocultar uma parede não remonta o resto.
       { ocultos: this.ocultos, revelados: this.revelados },
