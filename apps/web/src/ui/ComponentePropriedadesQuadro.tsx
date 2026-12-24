@@ -16,6 +16,7 @@ import { Alternar, Aviso, Botao, CampoTexto, Deslizante, Dica, LinhaCampo, Lista
 import { Group, Row } from './fields.tsx';
 import { aplicarValorDeParametro, alternarPortaDoQuadro } from './componentPropAcoes.ts';
 import { verLigacoesDoQuadro } from './quadroVerLigacoes.ts';
+import { aumentarQuadroParaProximoDoQuadro } from './quadroInteriorAcoes.ts';
 import { renomearQuadro } from './circuitos/circuitosAcoes.ts';
 import { abrirMontagemDoQuadro } from './quadroJanela/abrir.ts';
 import { dimensionamentoDoQuadro } from './quadroJanela/acoes.ts';
@@ -80,6 +81,9 @@ export function ComponentePropriedadesQuadro({ familia, components }: Props): Re
           )}
           <div className="qp-acoes">
             <Botao variante="primary" onClick={() => abrirMontagemDoQuadro(unica.id)}>{t('qmj_montar')}</Botao>
+            <Botao variante="secondary" onClick={() => { const r = aumentarQuadroParaProximoDoQuadro(editor.store, unica.id); if (!r.ok) falhou(r.erro); }}>
+              {t('qtr_aumentar_quadro')}
+            </Botao>
           </div>
         </>
       )}

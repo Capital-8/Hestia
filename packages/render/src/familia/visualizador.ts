@@ -747,7 +747,7 @@ export class VisualizadorFamilia {
   /** Vistas rápidas: 'iso' (3/4 frontal), 'frente', 'lateral', 'planta'. Enquadra a esfera das peças. */
   vista(nome: 'iso' | 'frente' | 'lateral' | 'planta'): void {
     if (this.destruido) return;
-    if (this.ajustada !== null) {
+    if (this.ajustada) {
       this.vistaAjustada(this.ajustada);
       return;
     }
