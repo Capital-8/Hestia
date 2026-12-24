@@ -1,5 +1,5 @@
 import type { Vec2 } from '@hestia/geom';
-import { hatchMinPitch } from '@hestia/model';
+import { hatchMinPitch, meiaAlturaLetraMm } from '@hestia/model';
 import { mix } from '../plan/color.ts';
 import type { LabelOp, PlanDrawList, PlanTheme } from '../plan/types.ts';
 import { coberturaMediaHachura, HATCH_PITCH_MM, hatchPartsOf } from './hatch.ts';
@@ -205,6 +205,12 @@ export function partsOf(list: PlanDrawList, to: (q: Vec2) => SheetPoint, theme: 
     const sizeMm = papel?.fontMm !== undefined ? papel.fontMm : l.fontPx !== undefined ? l.fontPx / SHEET_PX_PER_MM : LABEL_MM;
     // Anti-horário, como na tela (PlanLabels gira -rotation em CSS, que é horário) e no PDF.
     const rotation = l.rotation ?? 0;
+    if (l.centroVertical === true) {
+      // Centraliza pela altura real da letra: a linha de base desce meia altura da maiúscula (gira junto com o texto).
+      const d = meiaAlturaLetraMm(sizeMm);
+      const rad = (rotation * Math.PI) / 180;
+      at = { x: at.x + d * Math.sin(rad), y: at.y - d * Math.cos(rad) };
+    }
     const color = l.color ?? (l.tone === 'soft' ? mix(theme.ink, theme.bg, 0.45) : theme.ink);
     const badge = badgeOf(l, at, sizeMm, color, rotation);
     if (badge?.fill) badgeFills.push(badge.fill);

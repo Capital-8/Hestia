@@ -3,6 +3,7 @@ import {
   conjuntoSimbolosAtivo,
   desenharPlacaPlanta,
   itensLegendaPreventivo,
+  meiaAlturaLetraMm,
   rotuloLegendaPlaca,
   type Component,
   type Familia,
@@ -31,7 +32,9 @@ const BORDER_MM = 0.25;
 const PAD_MM = 4;
 const TITLE_H_MM = 12;
 const ROW_H_MM = 6;
-const TITLE_ROW_H_MM = 7;
+const TITLE_ROW_H_MM = ROW_H_MM * 2;
+/** Linha de base do subtítulo: deixa uma linha inteira de espaço depois do item anterior. */
+const TITLE_BASELINE_MM = ROW_H_MM + 2.2;
 const MAX_LEGENDA_H_MM = 250;
 const COL_W_MM = 130;
 const SYMBOL_W_MM = 18;
@@ -119,7 +122,7 @@ function numero(out: ViewportParts, at: SheetPoint, numeroTexto: number): void {
     return { x: at.x + r * Math.cos(a), y: at.y + r * Math.sin(a) };
   });
   out.paths.push({ pts, closed: true, widthMm: LINE_MM, color: INK });
-  out.texts.push({ at: { x: at.x, y: at.y - 0.75 }, text: String(numeroTexto), sizeMm: 1.8, rotation: 0, center: true, color: INK });
+  out.texts.push({ at: { x: at.x, y: at.y - meiaAlturaLetraMm(1.8) }, text: String(numeroTexto), sizeMm: 1.8, rotation: 0, center: true, color: INK });
 }
 
 /** Símbolo real do item (o mesmo desenho da planta) dentro da caixa. */
@@ -132,7 +135,7 @@ function simboloDoItem(out: ViewportParts, p: Project, item: ItemLegendaPreventi
       return { x: cx + Math.cos(a) * 2.2, y: cy + Math.sin(a) * 2.2 };
     });
     out.paths.push({ pts, closed: true, widthMm: LINE_MM, color: '#1f7a3a' });
-    out.texts.push({ at: { x: cx, y: cy - 0.7 }, text: 'PAI', sizeMm: 1.7, rotation: 0, center: true, color: '#1f7a3a' });
+    out.texts.push({ at: { x: cx, y: cy - meiaAlturaLetraMm(1.7) }, text: 'PAI', sizeMm: 1.7, rotation: 0, center: true, color: '#1f7a3a' });
     return;
   }
   const conjunto = conjuntoSimbolosAtivo(p);
@@ -215,7 +218,7 @@ export function legendaPreventivoPartsOf(p: Project, vp: SheetViewport, view: Ex
     let y = yTop - TITLE_H_MM - 4.5;
     for (const linha of colunas[col]!) {
       if ('titulo' in linha) {
-        out.texts.push({ at: { x: colX0, y: y - 2.2 }, text: t(lang, 'rn_sheet_legend_plates'), sizeMm: 2.5, rotation: 0, center: false, color: GREY });
+        out.texts.push({ at: { x: colX0, y: y - TITLE_BASELINE_MM }, text: t(lang, 'rn_sheet_legend_plates'), sizeMm: 2.5, rotation: 0, center: false, color: GREY });
         y -= TITLE_ROW_H_MM;
         continue;
       }

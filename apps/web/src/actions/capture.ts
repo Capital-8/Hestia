@@ -19,7 +19,7 @@ import {
   type CaptureBBox, type CaptureCamera, type CaptureKind, type CapturePort,
   type CaptureRequest, type CaptureResult, type NormalizedCapture,
 } from '@hestia/action-api';
-import { DEFAULT_DISCIPLINE, hiddenElementIdsOf, planHiddenOf, sectionAnnotationsOf, sectionLineOf, sheetOf, type Id, type Project, type SectionAnnotations, type Sheet } from '@hestia/model';
+import { ALTURA_LETRA_EM, DEFAULT_DISCIPLINE, hiddenElementIdsOf, planHiddenOf, sectionAnnotationsOf, sectionLineOf, sheetOf, type Id, type Project, type SectionAnnotations, type Sheet } from '@hestia/model';
 import {
   LIGHT, PlanFrame, SectionFrame, apresentacoesDaDisciplinaNoDesenho, buildSheetDrawList,
   drawPlanCpu, extensaoDoModelo, fitBox, planFrameUpdateOf, sectionBox, worldToScreen,
@@ -87,7 +87,6 @@ function desenharRotulos(
   v: Viewport,
 ): void {
   ctx.save();
-  ctx.textBaseline = 'middle';
   for (const label of labels) {
     if (!label.text) continue;
     const p = worldToScreen(v, label.at);
@@ -99,7 +98,9 @@ function desenharRotulos(
     ctx.save();
     ctx.translate(p.x + (label.dx ?? 0), p.y + (label.dy ?? 0));
     if (label.rotation) ctx.rotate((label.rotation * Math.PI) / 180);
-    ctx.fillText(label.text, 0, 0);
+    // Mesma altura de letra da prancha/PDF: a linha de base desce meia altura da maiúscula.
+    ctx.textBaseline = label.centroVertical === true ? 'alphabetic' : 'middle';
+    ctx.fillText(label.text, 0, label.centroVertical === true ? (fontPx * ALTURA_LETRA_EM) / 2 : 0);
     ctx.restore();
   }
   ctx.restore();

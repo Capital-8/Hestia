@@ -811,6 +811,15 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
     const etiquetasDaVista = disciplinaDaPlanta === 'eletrico'
       ? { ...etiquetasMepDe(p.settings), circuito: true, letraComando: true, tuboDn: true }
       : etiquetasMepDe(p.settings);
+    // Linhas da arquitetura já montadas (paredes, aberturas, guarda-corpo, ambientes): os textos das chamadas procuram
+    // posição livre também em relação a elas, sem tocar no desenho delas.
+    const segmentosArquitetura: Array<{ a: { x: number; y: number }; b: { x: number; y: number } }> = [];
+    for (const s of strokes) {
+      if (s.zoomMin !== undefined && v.zoom < s.zoomMin) continue;
+      const pts = s.pts;
+      for (let k = 0; k + 1 < pts.length; k++) segmentosArquitetura.push({ a: pts[k]!, b: pts[k + 1]! });
+      if (s.closed && pts.length > 2) segmentosArquitetura.push({ a: pts[pts.length - 1]!, b: pts[0]! });
+    }
     const comp = componentsPlanOps(p, input.levelId, theme, hiddenComponentes, style.visual === 'shaded', detail, wire, {
       zoom: v.zoom,
       limiar: (z) => limiares.registrar(z),
@@ -823,6 +832,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
       ...(input.lang === undefined ? {} : { lang: input.lang }),
       ...(input.placaCompleta === true ? { placaCompleta: true } : {}),
       ...(input.quadroDoPapel === undefined ? {} : { quadro: input.quadroDoPapel }),
+      ...(segmentosArquitetura.length === 0 ? {} : { segmentosArquitetura }),
     }, caixasRotulosAmbiente);
     // Tabela única de penas: o fio de 1 px dos símbolos dos componentes passa a ser a linha "em vista" dos componentes (papel).
     // Os tracejados (peças ocultas) levam a linha de tracejado; as demais, a linha "em vista" dos componentes.

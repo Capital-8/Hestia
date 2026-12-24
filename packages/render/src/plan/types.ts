@@ -117,6 +117,8 @@ export interface LabelOp {
   fontPx?: number;
   rotation?: number;
   center?: boolean;
+  /** Texto centrado em `at` na horizontal E vertical (linha de base recuada pela meia altura real da letra). */
+  centroVertical?: boolean;
   widthPx?: number;
   /** Família da fonte do texto de anotação (estilo de cotas); ausente usa a do CSS. */
   fontFamily?: string;
