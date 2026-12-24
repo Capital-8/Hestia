@@ -6,6 +6,7 @@ import {
   vizinhosDaEscada,
   volumeConcretoEscada,
   isStair,
+  escadaEmLequeOuCurva,
   posicoesComBarrasDoElemento,
   posicoesDoElemento,
   stairBaseZ,
@@ -63,6 +64,8 @@ function tabelasDaEscada(
 export function detalharEscada(project: Project, escadaId: string, opcoes: OpcoesDetalhe = {}): DetalheElemento {
   const stair = project.elements[escadaId];
   if (!stair || !isStair(stair)) return { elementoId: escadaId, marca: escadaId, desenhos: [], avisos: ['nao-e-escada'] };
+  // Leque e caracol: só a mensagem, sem armadura nem folha.
+  if (escadaEmLequeOuCurva(stair)) return { elementoId: escadaId, marca: marcasDeExibicao(project).get(stair.id) ?? stair.id, desenhos: [], avisos: ['escada-leque-caracol'] };
   opcoes = opcoesComEscalasDaPeca(project, escadaId, opcoes);
   const tipo = project.stairTypes[stair.typeId];
   const armadura = gerarArmaduraEstrutural(project, stair);

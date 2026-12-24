@@ -27,6 +27,7 @@ import {
   type Vec2,
 } from '@hestia/geom';
 import { gerarArmaduraDaEscada } from './escadaArmadura.ts';
+import { escadaEmLequeOuCurva } from './escadaGeometria.ts';
 import { vizinhosDaEscada } from './escadaEncontros.ts';
 import { negativasComoRegras } from './vigaApoios.ts';
 import { faixaEstrutural } from './wallType.ts';
@@ -5182,6 +5183,7 @@ function gerarArmaduraEstruturalDireto(
   const resolved = tipo ?? resolveTipo(project, element);
   if (!resolved) return vazio([`Tipo do elemento ${id} não encontrado.`]);
   // Caminho único: campos próprios da instância substituem os do tipo quando presentes.
+  if (element.kind === 'stair' && escadaEmLequeOuCurva(element as Stair)) return vazio(['Detalhamento estrutural ainda não disponível para escada em leque ou caracol.']);
   const armaStair = element.kind === 'stair'
     ? ((element as { armadura?: unknown }).armadura ?? (resolved as { armadura?: unknown }).armadura)
     : undefined;

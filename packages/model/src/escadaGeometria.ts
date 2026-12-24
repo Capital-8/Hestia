@@ -50,6 +50,21 @@ export function contornoDoPatamar(land: StairLanding): Vec2[] {
   return out;
 }
 
+/**
+ * Escada em leque, em caracol ou com trecho curvo: fora do detalhamento estrutural por enquanto (não há armadura nem
+ * folha). Vale o gerador da ferramenta e também o croqui: contorno em arco ou espelhos que não são paralelos.
+ */
+export function escadaEmLequeOuCurva(stair: Stair): boolean {
+  return stair.components.some((c) => {
+    if (c.kind !== 'run') return false;
+    if (c.generatedBy === 'winder' || c.generatedBy === 'spiral') return true;
+    if ([...c.boundaryLeft, ...c.boundaryRight].some((q) => Math.abs(q.sag) > 1e-6)) return true;
+    const dirs = c.risers.map((r) => ({ x: r.b.x - r.a.x, y: r.b.y - r.a.y, n: Math.hypot(r.b.x - r.a.x, r.b.y - r.a.y) || 1 }));
+    const d0 = dirs[0];
+    return !!d0 && dirs.some((d) => Math.abs(d0.x * d.y - d0.y * d.x) / (d0.n * d.n) > 0.03);
+  });
+}
+
 /** Lances da escada com as cotas entre `z0` e `z1`. Lance sem contorno válido fica de fora (os índices são mantidos). */
 export function lancesDaEscada(stair: Stair, tipo: StairType, z0: number, z1: number): LanceEscada[] {
   const total = Math.max(1, stair.components.reduce((n, c) => n + (c.kind === 'run' ? c.risers.length : 0), 0));

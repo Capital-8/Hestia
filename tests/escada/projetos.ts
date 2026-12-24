@@ -17,7 +17,7 @@ const novo = (): ProjectStore => new ProjectStore(createEmptyProject());
 const escadaDe = (store: ProjectStore): Stair => Object.values(store.project.elements).find((e) => e.kind === 'stair') as Stair;
 
 /** Ferramenta Escada (reta, L, U ou livre): cliques do trajeto, como na tela. */
-export function escadaPelaFerramenta(forma: 'straight' | 'lshape' | 'ushape' | 'free' | 'winder', cliques: Ponto[], opcoes: { largura?: number; giro?: 'left' | 'right'; store?: ProjectStore } = {}): Obra {
+export function escadaPelaFerramenta(forma: 'straight' | 'lshape' | 'ushape' | 'free' | 'winder' | 'spiral', cliques: Ponto[], opcoes: { largura?: number; giro?: 'left' | 'right'; store?: ProjectStore } = {}): Obra {
   const store = opcoes.store ?? novo();
   const ctx = makeEnv(store);
   ctx.options.stairRun = { shape: forma, width: opcoes.largura ?? 1.2, turn: opcoes.giro ?? 'left' };

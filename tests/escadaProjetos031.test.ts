@@ -7,14 +7,14 @@ import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Vec2 } from '@hestia/geom';
 import { pointInRing } from '@hestia/geom';
-import { barrasDoElemento, lancesDaEscada, posicoesComBarrasDoElemento, stairBaseZ, stairTopZ, vigaNoCanto, encontroDoLance, vizinhosDaEscada, type LanceEscada, type Project, type Stair } from '@hestia/model';
+import { barrasDoElemento, contornoDoPatamar, lancesDaEscada, posicoesComBarrasDoElemento, stairBaseZ, stairTopZ, vigaNoCanto, encontroDoLance, vizinhosDaEscada, type LanceEscada, type Project, type Stair } from '@hestia/model';
 import { pieceBottomZ, resolveStairs, stairArrivalTop, stairBodyForDrawing } from '@hestia/engine';
 import { detalharEscada } from '../packages/render/src/detalhamento/escada.ts';
 import { coletarArmadurasDoProjeto } from '../packages/render/src/model3d/armaduraOverlay.ts';
 import { textoCotaDecimal } from '../packages/render/src/detalhamento/escadaDesdobrada.ts';
 import { PALETAS, textoCota } from '../packages/render/src/detalhamento/estilo.ts';
 import type { DesenhoDetalhe } from '../packages/render/src/detalhamento/tipos.ts';
-import { CASOS_05_A_11, CASOS_14_E_15 } from './escada/casos.ts';
+import { CASOS_05_A_11, CASOS_12_E_13, CASOS_14_E_15 } from './escada/casos.ts';
 import { apoios, escadaPelaFerramenta, retaComPatamar, salvarEReabrir, type Obra } from './escada/projetos.ts';
 
 const TOL = 0.001;
@@ -227,5 +227,59 @@ describe('planta de armação da escada, projetos criados pelas ferramentas', ()
     for (const a of planta.lista.labels.filter((x) => x.text === 'A' || x.text === 'B')) {
       expect(a.at.x < Math.min(...xs) || a.at.x > Math.max(...xs) - 0.05, `${a.text} dentro do desenho`).toBe(true);
     }
+  });
+});
+
+describe('escada em leque ou caracol: sem detalhamento estrutural nesta versão', () => {
+  it.each(CASOS_12_E_13)('%s: só a mensagem; nenhuma barra, desenho ou tabela; a escada continua modelada', (nome, criar) => {
+    const o = criar();
+    const { texto, projeto } = salvarEReabrir(o.store.project);
+    if (process.env.ESCADA_SAIDA) writeFileSync(`${process.env.ESCADA_SAIDA}/${nome}.hestia.json`, texto);
+    const folha = detalharEscada(projeto, o.stairId, { lang: 'pt' });
+    expect(folha.desenhos).toEqual([]);
+    expect(folha.avisos).toEqual(['escada-leque-caracol']);
+    expect(barrasDoElemento(projeto, o.stairId)).toEqual([]);
+    expect(coletarArmadurasDoProjeto(projeto).barras.filter((b) => b.elementoKind === 'stair')).toEqual([]);
+    expect(resolveStairs(projeto).find((r) => r.id === o.stairId)!.issues.filter((i) => i.severity === 'error')).toEqual([]);
+  });
+});
+
+describe('nenhuma barra fora do concreto visto em planta, também espelhada e girada', () => {
+  const borda = (q: Vec2, poly: readonly Vec2[]): number =>
+    Math.min(
+      ...poly.map((a, i) => {
+        const b = poly[(i + 1) % poly.length]!;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const t = Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+        return Math.hypot(q.x - a.x - dx * t, q.y - a.y - dy * t);
+      }),
+    );
+  it.each(CASOS)('%s', (_nome, criar) => {
+    const o = criar();
+    const { projeto } = salvarEReabrir(o.store.project);
+    const stair = projeto.elements[o.stairId] as Stair;
+    const z0 = stairBaseZ(projeto, stair);
+    const z1 = stairTopZ(projeto, stair);
+    const lances = lancesDaEscada(stair, projeto.stairTypes[stair.typeId]!, z0, z1);
+    const concreto: Vec2[][] = [
+      ...lances.map((l) => [l.ponto(0, 0), l.ponto(l.L, 0), l.ponto(l.L, 1), l.ponto(0, 1)]),
+      ...stair.components.flatMap((c) => (c.kind === 'landing' ? [contornoDoPatamar(c)] : [])),
+      ...vizinhosDaEscada(projeto, stair, z0, z1).apoios.map((a) => a.poly),
+      ...Object.values(projeto.elements).flatMap((e) => (e.kind === 'slab' ? [e.boundary as Vec2[]] : [])),
+    ];
+    const barras = barrasDoElemento(projeto, o.stairId);
+    expect(barras.length).toBeGreaterThan(0);
+    const fora: string[] = [];
+    for (const b of barras) {
+      for (let i = 1; i < b.pontos.length; i++) {
+        const [a, c] = [b.pontos[i - 1]!, b.pontos[i]!];
+        for (let k = 0; k <= 20; k++) {
+          const q = { x: a[0] + ((c[0] - a[0]) * k) / 20, y: a[1] + ((c[1] - a[1]) * k) / 20 };
+          if (!concreto.some((p) => pointInRing(q, p) || borda(q, p) < TOL)) fora.push(`${q.x.toFixed(3)},${q.y.toFixed(3)}`);
+        }
+      }
+    }
+    expect(fora.slice(0, 6)).toEqual([]);
   });
 });

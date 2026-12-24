@@ -234,7 +234,7 @@ export function desenharCorteEscada(
   const sen = l.tan * l.cos;
   for (const a of alvos.sort((u, v) => u.ponto.x - v.ponto.x)) {
     const dir = a.inclinado ? { x: sen, y: -l.cos } : { x: 0.35, y: -0.94 };
-    const cands: Vec2[] = [13, 19, 26, 33, 41, 50].flatMap((d) =>
+    const cands: Vec2[] = [13, 19, 26, 33, 41, 50, 58, 66, 74, 82, 90, 98].flatMap((d) =>
       [0, 14, -14, 28, -28].map((dx) => ({ x: a.ponto.x + dir.x * p.m(d) + p.m(dx), y: a.ponto.y + dir.y * p.m(d) })),
     );
     // Folga entre as chamadas e fora das vigas em seção e dos nomes delas.
