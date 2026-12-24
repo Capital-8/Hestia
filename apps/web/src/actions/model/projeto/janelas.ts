@@ -64,8 +64,11 @@ export function comporJanelas(pav: PavimentoPlano, g: Pick<GeometriaPavimento, '
       const cortes: [number, number][] = [
         ...g.portas.filter((p) => p.trecho === t).map((p): [number, number] => [p.posicao - p.largura / 2 - junto, p.posicao + p.largura / 2 + junto]),
         ...cegos.filter(({ r }) => cruza(r, faixa)).map(({ r }): [number, number] => (h ? [r.x0 - origem - 0.04, r.x1 - origem + 0.04] : [r.y0 - origem - 0.04, r.y1 - origem + 0.04])),
-        // Escada encostada na parede: os degraus cruzariam o vão.
-        ...(vaoEscada && cruza(vaoEscada, faixa, 0.02) ? [(h ? [vaoEscada.x0 - origem - 0.1, vaoEscada.x1 - origem + 0.1] : [vaoEscada.y0 - origem - 0.1, vaoEscada.y1 - origem + 0.1]) as [number, number]] : []),
+        // Escada encostada na parede: os degraus cruzariam o vão; a parede da circulação para a varanda ainda
+        // recebe janela, que é a luz do hall sobre a escada.
+        ...(vaoEscada && cruza(vaoEscada, faixa, 0.02) && !(c.uso === 'circulacao' && fora === 1)
+          ? [(h ? [vaoEscada.x0 - origem - 0.1, vaoEscada.x1 - origem + 0.1] : [vaoEscada.y0 - origem - 0.1, vaoEscada.y1 - origem + 0.1]) as [number, number]]
+          : []),
       ].sort((a, b) => a[0] - b[0]);
       const livres: [number, number][] = [];
       let cursor = canto;

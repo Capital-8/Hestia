@@ -13,6 +13,8 @@ const LIVRE_ESCRIVANINHA_CAMA = 1.25;
 export interface QuartoPronto {
   readonly cama: number;
   readonly armario: number;
+  /** Quando falta cama ou armário, o motivo vai para o aviso do gerador. */
+  readonly motivo?: string;
 }
 
 /** Cama no meio de uma parede cega, criados dos lados, armário na parede de passagem; `mestre` ganha a cama maior. */
@@ -24,73 +26,95 @@ export function arranjarQuarto(e: Espaco, o: { mestre: boolean; temCloset: boole
     armario: Movel | null;
   }
   let melhor = null as Opcao | null;
+  let camaSemArmario = null as Opcao | null;
   const antes = e.marca();
-  for (const apertado of [false, true]) {
-    for (const Lc of o.mestre ? [1.8, 1.6, 1.4] : [1.6, 1.4]) {
-      for (const f of e.faces) {
-        const min = f.de + Lc / 2 + LADO + 0.1;
-        const max = f.ate - Lc / 2 - LADO - 0.1;
-        if (max < min - 1e-6) continue;
-        const n = Math.max(1, Math.round((max - min) / 0.2));
-        const centros = new Set([(min + max) / 2, ...Array.from({ length: n + 1 }, (_, k) => min + ((max - min) * k) / n)]);
-        for (const s of centros) {
-          const caixa = naFace(f, s, Lc, COMPRIMENTO_CAMA, 0.02);
-          if (!e.cabe(caixa)) continue;
-          // Passagem dos dois lados e no pé.
-          const lados = [-1, 1].map((d) => naFace(f, s + d * (Lc / 2 + LADO / 2), LADO - 0.02, COMPRIMENTO_CAMA, 0.02));
-          const pe = naFace(f, s, Lc, LADO, COMPRIMENTO_CAMA + 0.02);
-          if (![...lados, pe].every((r) => e.cabe(r, { zonas: false }))) continue;
-          const cama = movel(e.chave, 'fam_cama', caixa, f.n, { cega: true });
-          const criados = [-1, 1].map((d) => movel(e.chave, 'fam_criado_mudo', naFace(f, s + d * (Lc / 2 + 0.27), 0.45, 0.4, 0.02), f.n));
-          const semCriado = criados.filter((c) => !e.cabe(caixaDoMovel(c))).length;
-          const base =
-            10 +
-            (Lc - 1.4) * 5 +
-            (f.externa ? (f.daRua ? -3 : -1) : 1.5) -
-            Math.abs(s - (f.de + f.ate) / 2) * 0.8 -
-            semCriado * (o.mestre ? 3 : 1.5);
-          if (o.temCloset) {
-            if (melhor && base <= melhor.pontos) continue;
-            e.por(cama, ...criados.filter((c) => e.cabe(caixaDoMovel(c))));
-            if (e.passa() && e.temOndeAbrir(1.2)) melhor = { pontos: base, cama, criados, armario: null };
-            e.desfazer(antes);
-            continue;
-          }
-          // Criados já no lugar: o armário precisa de passagem também diante deles; sem vaga assim, cede um criado.
-          e.por(cama, ...(apertado ? [] : criados.filter((c) => e.cabe(caixaDoMovel(c)))));
-          for (const La of [2.7, 2.4, 1.8, 1.6, 1.4]) {
-            if (melhor && base + La * 2 + 1 <= melhor.pontos) break;
-            for (const [g, P] of e.faces.flatMap((q) => [[q, 0.6], [q, 0.52]] as const)) {
-              for (const [a, b] of e.livres(g, P + 0.02, La + 0.02)) {
-                for (const q of [a + La / 2 + 0.01, b - La / 2 - 0.01]) {
-                  const pontos = base + La * 2 + (g.externa ? -0.8 : 0.4) + (g.daRua ? -1.5 : 0) + (g === f ? -0.6 : 0) + (P - 0.6) * 4;
-                  if (melhor && pontos <= melhor.pontos) continue;
-                  const armario = movel(e.chave, 'fam_guarda_roupa_conjunto', naFace(g, q, La, P, 0.01), g.n, { cega: true, valores: modulos(La) });
-                  const m = e.marca();
-                  e.por(armario);
-                  if (frenteLivre(e, armario, LADO) && e.passa() && e.temOndeAbrir(1.2)) melhor = { pontos, cama, criados, armario };
-                  e.desfazer(m);
+  // Primeiro a mesma busca de sempre; só quando ela não acha arranjo é que cabem cama e armário menores.
+  const fases: { camas: readonly number[]; armarios: readonly number[] }[] = [
+    { camas: o.mestre ? [1.8, 1.6, 1.4] : [1.6, 1.4], armarios: [2.7, 2.4, 1.8, 1.6, 1.4] },
+    { camas: o.mestre ? [1.2, 1.0] : [1.2, 1.0, 0.9], armarios: [1.2, 1.0, 0.9] },
+  ];
+  for (const fase of fases) {
+    for (const apertado of [false, true]) {
+      for (const Lc of fase.camas) {
+        for (const f of e.faces) {
+          const min = f.de + Lc / 2 + LADO + 0.1;
+          const max = f.ate - Lc / 2 - LADO - 0.1;
+          if (max < min - 1e-6) continue;
+          const n = Math.max(1, Math.round((max - min) / 0.2));
+          const centros = new Set([(min + max) / 2, ...Array.from({ length: n + 1 }, (_, k) => min + ((max - min) * k) / n)]);
+          for (const s of centros) {
+            const caixa = naFace(f, s, Lc, COMPRIMENTO_CAMA, 0.02);
+            if (!e.cabe(caixa)) continue;
+            // Passagem dos dois lados e no pé.
+            const lados = [-1, 1].map((d) => naFace(f, s + d * (Lc / 2 + LADO / 2), LADO - 0.02, COMPRIMENTO_CAMA, 0.02));
+            const pe = naFace(f, s, Lc, LADO, COMPRIMENTO_CAMA + 0.02);
+            if (![...lados, pe].every((r) => e.cabe(r, { zonas: false }))) continue;
+            const cama = movel(e.chave, 'fam_cama', caixa, f.n, { cega: true });
+            const criados = [-1, 1].map((d) => movel(e.chave, 'fam_criado_mudo', naFace(f, s + d * (Lc / 2 + 0.27), 0.45, 0.4, 0.02), f.n));
+            const semCriado = criados.filter((c) => !e.cabe(caixaDoMovel(c))).length;
+            const base =
+              10 +
+              (Lc - 1.4) * 5 +
+              (f.externa ? (f.daRua ? -3 : -1) : 1.5) -
+              Math.abs(s - (f.de + f.ate) / 2) * 0.8 -
+              semCriado * (o.mestre ? 3 : 1.5);
+            if (o.temCloset) {
+              if (melhor && base <= melhor.pontos) continue;
+              e.por(cama, ...criados.filter((c) => e.cabe(caixaDoMovel(c))));
+              if (e.passa() && e.temOndeAbrir(1.2)) melhor = { pontos: base, cama, criados, armario: null };
+              e.desfazer(antes);
+              continue;
+            }
+            // Criados já no lugar: o armário precisa de passagem também diante deles; sem vaga assim, cede um criado.
+            const criadosPostos = apertado ? [] : criados.filter((c) => e.cabe(caixaDoMovel(c)));
+            e.por(cama, ...criadosPostos);
+            // A cama sozinha ainda fica quando nenhum armário couber: o quarto nunca fica sem cama.
+            if (!melhor && (!camaSemArmario || base > camaSemArmario.pontos) && e.passa() && e.temOndeAbrir(1.2)) {
+              camaSemArmario = { pontos: base, cama, criados: criadosPostos, armario: null };
+            }
+            for (const La of fase.armarios) {
+              if (melhor && base + La * 2 + 1 <= melhor.pontos) break;
+              for (const [g, P] of e.faces.flatMap((q) => [[q, 0.6], [q, 0.52]] as const)) {
+                for (const [a, b] of e.livres(g, P + 0.02, La + 0.02)) {
+                  for (const q of [a + La / 2 + 0.01, b - La / 2 - 0.01]) {
+                    const pontos = base + La * 2 + (g.externa ? -0.8 : 0.4) + (g.daRua ? -1.5 : 0) + (g === f ? -0.6 : 0) + (P - 0.6) * 4;
+                    if (melhor && pontos <= melhor.pontos) continue;
+                    const armario = movel(e.chave, 'fam_guarda_roupa_conjunto', naFace(g, q, La, P, 0.01), g.n, { cega: true, valores: modulos(La) });
+                    const m = e.marca();
+                    e.por(armario);
+                    if (frenteLivre(e, armario, LADO) && e.passa() && e.temOndeAbrir(1.2)) melhor = { pontos, cama, criados, armario };
+                    e.desfazer(m);
+                  }
                 }
               }
             }
+            e.desfazer(antes);
           }
-          e.desfazer(antes);
         }
+        if (melhor && Lc <= melhor.cama.L) break;
       }
-      if (melhor && Lc <= melhor.cama.L) break;
+      if (melhor) break;
     }
     if (melhor) break;
   }
-  if (!melhor) return { cama: 0, armario: 0 };
-  e.por(melhor.cama);
-  if (melhor.armario) {
-    e.por(melhor.armario);
-    // A porta do armário precisa abrir: nada mais entra diante dele.
-    e.zonas.push(dianteDaPeca(melhor.armario, LADO));
+  const escolhido = melhor ?? camaSemArmario;
+  if (!escolhido) {
+    return { cama: 0, armario: 0, motivo: 'cama não coube sem bloquear porta, janela ou passagem' };
   }
-  for (const c of melhor.criados) e.tentar(c);
-  completarQuarto(e, melhor.cama);
-  return { cama: melhor.cama.L, armario: melhor.armario?.L ?? 0 };
+  e.por(escolhido.cama);
+  if (escolhido.armario) {
+    e.por(escolhido.armario);
+    // A porta do armário precisa abrir: nada mais entra diante dele.
+    e.zonas.push(dianteDaPeca(escolhido.armario, LADO));
+  }
+  for (const c of escolhido.criados) e.tentar(c);
+  completarQuarto(e, escolhido.cama);
+  const semArmario = !escolhido.armario && !o.temCloset;
+  return {
+    cama: escolhido.cama.L,
+    armario: escolhido.armario?.L ?? 0,
+    ...(semArmario ? { motivo: 'armário não coube sem bloquear porta, janela ou passagem' } : {}),
+  };
 }
 
 const modulos = (L: number): Record<string, number> => {
