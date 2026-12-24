@@ -1,0 +1,31 @@
+/** Selos completos, dados da obra no projeto e margens por lado. */
+export declare const PT_SELO031: {
+    selo_stamp_corner: string;
+    selo_stamp_side: string;
+    selo_stamp_strip: string;
+    selo_sheet_corner: string;
+    selo_sheet_strip: string;
+    selo_sheet_side: string;
+    selo_data_title: string;
+    selo_data_open: string;
+    selo_group_work: string;
+    selo_group_people: string;
+    selo_group_office: string;
+    selo_f_office: string;
+    selo_f_office_contact: string;
+    selo_f_built_area: string;
+    selo_inherit_hint: string;
+    selo_override_hint: string;
+    selo_margin_left: string;
+    selo_margin_right: string;
+    selo_margin_top: string;
+    selo_margin_bottom: string;
+    selo_logo: string;
+    selo_undo_data: string;
+};
+export declare const EN_SELO031: Record<keyof typeof PT_SELO031, string>;
+export declare const ES_SELO031: Record<keyof typeof PT_SELO031, string>;
+export declare const DE_SELO031: Record<keyof typeof PT_SELO031, string>;
+export declare const FR_SELO031: Record<keyof typeof PT_SELO031, string>;
+export declare const IT_SELO031: Record<keyof typeof PT_SELO031, string>;
+export declare const PL_SELO031: Record<keyof typeof PT_SELO031, string>;

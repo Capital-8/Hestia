@@ -1,5 +1,5 @@
 import { SHEET_BINDING_MARGINS, esquemaDeMontagemDoQuadro, newSheetId, newViewportId, areaPlanOf, planViewFor, projectSheets, sectionLineOf, sheetInnerBox, sheetIssue, sheetOf, stampBoxOf, viewportAnchor, viewportIssue, type Command, type Id, type Project, type ProjectStore, type Sheet, type SheetViewport, type SheetViewSource } from '@hestia/model';
-import { areaTableLevelsSizeMm, armaduraDetailContentMm, caixaDaSecaoHorizontalPilar, computeSectionCached, buildSheetDrawList, detalhePreventivoContentMm, familyDetailContentMm, levelBox, mepSheetSizeMm, obraFrameBox, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, tamanhoDoEsquemaDoQuadro, viewportModelPoint, viewportModelPointOfView, STAMP_W, stampHeightOf, type SheetDrawList } from '@hestia/render';
+import { areaTableLevelsSizeMm, armaduraDetailContentMm, caixaDaSecaoHorizontalPilar, computeSectionCached, buildSheetDrawList, detalhePreventivoContentMm, familyDetailContentMm, levelBox, mepSheetSizeMm, obraFrameBox, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, tamanhoDoEsquemaDoQuadro, viewportModelPoint, viewportModelPointOfView, STAMP_W, stampHeightOf, type SheetDrawList, tamanhoDoUnifilarMm } from '@hestia/render';
 import { exportSheetsPdf } from '@hestia/io';
 import { pdfSheetOf } from './sheetImages.ts';
 import { fmtDate, t, useI18n, type Lang } from './i18n.ts';
@@ -165,10 +165,7 @@ export function addViewAction(store: ProjectStore, sheetId: Id, view: SheetViewS
       const c = store.project.elements[view.quadroId];
       if (c?.kind === 'component') return tamanhoDoEsquemaDoQuadro(esquemaDeMontagemDoQuadro(store.project, c), vpScale);
     }
-    if (view.kind === 'unifilar') {
-      const k = 50 / vpScale;
-      return { w: 160 * k, h: 110 * k };
-    }
+    if (view.kind === 'unifilar') return tamanhoDoUnifilarMm(store.project, view, vpScale);
     if (view.kind === 'areaTable') return { w: 120, h: 120 };
     return defaultViewSize(s, view);
   };

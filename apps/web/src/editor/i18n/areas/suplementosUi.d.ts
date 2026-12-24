@@ -1,0 +1,25 @@
+export declare const PT_SUPUI: {
+    tool_plugin: string;
+    supui_tool_failed: string;
+    supui_tool_nothing_to_pick: string;
+    supui_tool_no_write: string;
+    supui_tool_applied: string;
+    supui_tool_rejected: string;
+    supui_tool_busy: string;
+    supui_field_invalid: string;
+    supui_field_min: string;
+    supui_field_max: string;
+    supui_field_text_long: string;
+    supui_field_option: string;
+    supui_dialog_fix: string;
+    supui_panels: string;
+    supui_panels_close: string;
+    supui_panel_no_selection: string;
+    supui_panel_no_value: string;
+};
+export declare const EN_SUPUI: Record<keyof typeof PT_SUPUI, string>;
+export declare const ES_SUPUI: Record<keyof typeof PT_SUPUI, string>;
+export declare const DE_SUPUI: Record<keyof typeof PT_SUPUI, string>;
+export declare const FR_SUPUI: Record<keyof typeof PT_SUPUI, string>;
+export declare const IT_SUPUI: Record<keyof typeof PT_SUPUI, string>;
+export declare const PL_SUPUI: Record<keyof typeof PT_SUPUI, string>;

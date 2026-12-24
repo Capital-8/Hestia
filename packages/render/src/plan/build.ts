@@ -809,9 +809,20 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
       }
       if (mudou) hiddenComponentes = copia;
     }
-    const etiquetasDaVista = disciplinaDaPlanta === 'eletrico'
-      ? { ...etiquetasMepDe(p.settings), circuito: true, letraComando: true, tuboDn: true }
-      : etiquetasMepDe(p.settings);
+    const etiquetasDaVista = (() => {
+      const base = etiquetasMepDe(p.settings);
+      const explicitas = p.settings?.etiquetasMep;
+      if (disciplinaDaPlanta === 'eletrico') {
+        for (const chave of ['circuito', 'letraComando', 'tuboDn'] as const) {
+          const valor = explicitas?.[chave];
+          base[chave] = typeof valor === 'boolean' ? valor : true;
+        }
+      } else if (disciplinaDaPlanta === 'hidrossanitario') {
+        const valor = explicitas?.tuboDn;
+        base.tuboDn = typeof valor === 'boolean' ? valor : true;
+      }
+      return base;
+    })();
     // Linhas da arquitetura já montadas (paredes, aberturas, guarda-corpo, ambientes): os textos das chamadas procuram
     // posição livre também em relação a elas, sem tocar no desenho delas.
     const segmentosArquitetura: Array<{ a: { x: number; y: number }; b: { x: number; y: number } }> = [];

@@ -5,11 +5,12 @@ import { useUi } from '../../editor/state.ts';
 import { useT, type TextLike } from '../../editor/i18n.ts';
 import { alignViewportsAction, distributeViewportsAction, type AlignMode } from '../../editor/sheetAlign.ts';
 import { fitViewportAction, moveViewportContentAction, resizeViewportAction, setViewportScaleAction, setViewportView3DPointAction, toggleViewportLockAction } from '../../editor/sheetActions.ts';
+import { SheetAvisosCaixa } from './SheetAvisosCaixa.tsx';
 import { SheetCanvas } from './SheetCanvas.tsx';
 import { SheetControlBar } from './SheetControlBar.tsx';
 import { panBy } from './sheetCamera.ts';
 import { commitMove, commitNudge, commitRemove } from './sheetCommit.ts';
-import { cursorForHandle, hitBox, hitHandle, type HandleId, type PaperBox } from './sheetSelection.ts';
+import { cursorDaPrancha, hitBox, hitHandle, type HandleId, type PaperBox } from './sheetSelection.ts';
 import { movedBoxes, resolveGesture, type GestureContext, type SheetGesture } from './sheetGestures.ts';
 import { gestoDoBotaoNaPrancha } from './sheetGestoBotao.ts';
 import { useSheetAlign } from './useSheetAlign.ts';
@@ -326,24 +327,11 @@ export function SheetStage({ sheetId }: { sheetId: string }): ReactElement {
     say(err ?? { key: 'cvs_distributed' });
   };
 
-  const cursor = align.on || move.on
-    ? 'crosshair'
-    : gesture?.kind === 'pan'
-      ? 'grabbing'
-      : hoverHandle
-        ? cursorForHandle(hoverHandle)
-        : gesture?.kind === 'resize'
-          ? cursorForHandle(gesture.handle)
-          : gesture?.kind === 'move'
-            ? 'move'
-            : gesture?.kind === 'content'
-              ? 'grabbing'
-              : hover
-                ? 'move'
-                : 'default';
+  const cursor = cursorDaPrancha({ align: align.on, move: move.on, gesture: gesture?.kind ?? null, resizeHandle: gesture?.kind === 'resize' ? gesture.handle : null, hoverHandle, hover: hover !== null });
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0, height: '100%' }}>
+      <SheetAvisosCaixa p={p} sheet={sheet} />
       <div
         ref={boxRef}
         className="sheet-stage"

@@ -198,7 +198,7 @@ export { hatchSegments, HATCH_MIN_PITCH_PX, HATCH_MIN_PITCH_MM, estatisticasSegm
 export * from './sheet/build.ts';
 export { areaPlanPartsOf, areaTableLevelsSizeMm, areaTablePartsOf, planPartsOf, removedViewParts, sectionPartsOf } from './sheet/viewports.ts';
 export { tabelaDimensionamentoHidraulicoPartsOf } from './sheet/dimensionamentoHidraulico.ts';
-export { unifilarPartsOf } from './sheet/unifilar.ts';
+export { unifilarPartsOf, tamanhoDoUnifilarMm } from './sheet/unifilar.ts';
 export { esquemaQuadroPartsOf, tamanhoDoEsquemaDoQuadro } from './sheet/esquemaQuadro.ts';
 export { LABEL_MM, SHEET_PX_PER_MM, partsOf, toPaper, viewMappingOf } from './sheet/convert.ts';
 export { defaultViewportModelPoint, viewportModelPoint, viewportModelPointOfView } from './sheet/anchor.ts';

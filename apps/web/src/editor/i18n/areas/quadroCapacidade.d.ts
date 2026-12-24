@@ -1,0 +1,23 @@
+export declare const PT_QUADRO_CAPACIDADE: {
+    readonly qcap_titulo: "Capacidade do quadro";
+    readonly qcap_resumo: "Capacidade física: {capacidade} posição(ões) DIN · {fileiras} fileira(s) de {posicoes} posição(ões)";
+    readonly qcap_L: "Largura L (mm)";
+    readonly qcap_A: "Altura A (mm)";
+    readonly qcap_trilhos: "Número de fileiras (trilhos)";
+    readonly qcap_posicoes: "Posições por trilho";
+    readonly qcap_geometria_aviso: "Este quadro não comporta {fileiras} fileiras de {posicoes} posições com {L} × {A} mm; sugestão: L >= {Lmin}, A >= {Amin}.";
+    readonly qcap_aplicar_sugestao: "Aplicar sugestão de tamanho";
+    readonly qcap_reacomodar: "Reacomodar automaticamente";
+    readonly qcap_dica: "Edite L, A, fileiras e posições dentro dos limites calculados. Módulos que não couberem ficam sinalizados e não são apagados.";
+    readonly qcap_reacomodar_ok: "Módulos reacomodados nos trilhos atuais.";
+    readonly qcap_reacomodar_parcial: "{n} módulo(s) ainda não cabem na geometria atual; aumente o quadro ou reduza a ocupação.";
+    readonly qcap_modulo_nao_cabe: "O trilho tem {livres} posição(ões) livre(s); o módulo de {polos} polos não cabe.";
+};
+type D = Record<keyof typeof PT_QUADRO_CAPACIDADE, string>;
+export declare const EN_QUADRO_CAPACIDADE: D;
+export declare const ES_QUADRO_CAPACIDADE: D;
+export declare const DE_QUADRO_CAPACIDADE: D;
+export declare const FR_QUADRO_CAPACIDADE: D;
+export declare const IT_QUADRO_CAPACIDADE: D;
+export declare const PL_QUADRO_CAPACIDADE: D;
+export {};

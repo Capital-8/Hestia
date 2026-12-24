@@ -14,6 +14,7 @@ import {
 } from '@hestia/model';
 import { trechoDeTubo } from '@hestia/engine';
 import { construirVetoresVista3d, vista3dParts } from './vista3d.ts';
+import { emPranchaDeInstalacoes } from './vista3dRedes.ts';
 
 /*
  * Item 6 (vista 3D da folha com tubos e aparelhos): reproduz o defeito do modelo hidrossanitário — a vista 3D da
@@ -101,5 +102,30 @@ describe('item 6: vista 3D de tubos e aparelhos na prancha de instalações', ()
     const arquitetura = naPrancha(p, 'Arquitetura');
     const vp = vp3d();
     expect(vista3dParts(arquitetura, vp).paths.length).toBeGreaterThan(0);
+  });
+
+  it('folha A-102 com legenda, tabela e 3D sem planta/disciplina reconhece instalações e mostra os tubos', () => {
+    const p = cenario();
+    const vp = vp3d();
+    const folha: Sheet = {
+      id: 's102', number: 'A-102', name: 'Instalações — legenda, tabelas e perspectiva', size: 'A1', orientation: 'landscape', margin: 10,
+      titleBlock: { project: '', client: '', author: '', date: '', revision: '' },
+      viewports: [
+        { id: 'vleg', view: { kind: 'mepLegend' }, at: { x: 10, y: 300 }, size: { w: 130, h: 60 }, scale: 100 },
+        { id: 'vtab', view: { kind: 'mepTable', table: 'hidraulico' }, at: { x: 150, y: 300 }, size: { w: 200, h: 80 }, scale: 100 },
+        vp,
+      ],
+    };
+    const comFolha: Project = { ...p, sheets: [folha] };
+    expect(emPranchaDeInstalacoes(comFolha, vp.id)).toBe(true);
+    const comTubo = vista3dParts(comFolha, vp);
+    const semTubo: Project = {
+      ...comFolha,
+      elements: Object.fromEntries(Object.entries(comFolha.elements).filter(([id]) => id !== 'tubo1')),
+    };
+    const semTuboParts = vista3dParts(semTubo, vp);
+    expect(comTubo.paths.length).toBeGreaterThan(semTuboParts.paths.length);
+    // A parede não cobre a tubulação: o caminho da instalação aparece no desenho.
+    expect(comTubo.paths.some((q) => q.pts.length >= 2)).toBe(true);
   });
 });

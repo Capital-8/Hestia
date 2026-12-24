@@ -184,6 +184,7 @@ export const PT_CANVAS_SHEET = {
   cvs_ins_insert: 'Inserir',
   cvs_ins_tip_shift: 'Dica: segure Shift ao soltar uma vista do Navegador para abrir esta janela.',
   cvs_ins_dialog_error: 'Não foi possível inserir as vistas.',
+  cvs_content_needs_larger_box: 'O conteúdo de {n} vista(s) pede caixa maior ({w} × {h} mm). Regenere as folhas ou redimensione a vista.',
 } as const;
 
 export const EN_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
@@ -360,6 +361,7 @@ export const EN_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
   cvs_ins_insert: 'Insert',
   cvs_ins_tip_shift: 'Tip: hold Shift when dropping a view from the Browser to open this window.',
   cvs_ins_dialog_error: 'Could not insert the views.',
+  cvs_content_needs_larger_box: 'The content of {n} view(s) needs a larger box ({w} × {h} mm). Regenerate the sheets or resize the view.',
 };
 
 export const ES_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
@@ -536,6 +538,7 @@ export const ES_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
   cvs_ins_insert: 'Insertar',
   cvs_ins_tip_shift: 'Consejo: mantenga Shift al soltar una vista del Navegador para abrir esta ventana.',
   cvs_ins_dialog_error: 'No se pudieron insertar las vistas.',
+  cvs_content_needs_larger_box: 'El contenido de {n} vista(s) pide un cuadro mayor ({w} × {h} mm). Regenere las láminas o redimensione la vista.',
 };
 
 export const DE_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
@@ -712,6 +715,7 @@ export const DE_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
   cvs_ins_insert: 'Einfügen',
   cvs_ins_tip_shift: 'Tipp: Shift beim Ablegen einer Ansicht aus dem Browser halten, um dieses Fenster zu öffnen.',
   cvs_ins_dialog_error: 'Die Ansichten konnten nicht eingefügt werden.',
+  cvs_content_needs_larger_box: 'Der Inhalt von {n} Ansicht(en) braucht einen größeren Rahmen ({w} × {h} mm). Blätter neu erzeugen oder die Ansicht vergrößern.',
 };
 
 export const FR_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
@@ -888,6 +892,7 @@ export const FR_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
   cvs_ins_insert: 'Insérer',
   cvs_ins_tip_shift: 'Astuce : maintenez Maj en déposant une vue depuis le Navigateur pour ouvrir cette fenêtre.',
   cvs_ins_dialog_error: 'Impossible d\'insérer les vues.',
+  cvs_content_needs_larger_box: 'Le contenu de {n} vue(s) demande un cadre plus grand ({w} × {h} mm). Régénérez les feuilles ou redimensionnez la vue.',
 };
 
 export const IT_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
@@ -1064,6 +1069,7 @@ export const IT_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
   cvs_ins_insert: 'Inserisci',
   cvs_ins_tip_shift: 'Suggerimento: tieni premuto Shift rilasciando una vista dal Browser per aprire questa finestra.',
   cvs_ins_dialog_error: 'Impossibile inserire le viste.',
+  cvs_content_needs_larger_box: 'Il contenuto di {n} vista/e richiede un riquadro più grande ({w} × {h} mm). Rigenera i fogli o ridimensiona la vista.',
 };
 
 export const PL_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
@@ -1240,4 +1246,5 @@ export const PL_CANVAS_SHEET: Record<keyof typeof PT_CANVAS_SHEET, string> = {
   cvs_ins_insert: 'Wstaw',
   cvs_ins_tip_shift: 'Wskazówka: przytrzymaj Shift, upuszczając widok z Nawigatora, aby otworzyć to okno.',
   cvs_ins_dialog_error: 'Nie można wstawić widoków.',
+  cvs_content_needs_larger_box: 'Zawartość {n} widoku/widoków wymaga większej ramki ({w} × {h} mm). Wygeneruj arkusze ponownie lub powiększ widok.',
 };

@@ -82,8 +82,20 @@ export function quantitativosHidraulicosDoProjeto(p: Project): QuantitativosHidr
     }
     const cat = categoriaDaFamilia(e.familyId);
     if (!cat || p.componentFamilies?.[e.familyId]?.categoria !== 'conexao_tubo') continue;
-    const bitola = numero(env, 'DN', 'bitola');
-    const bitola2 = cat.categoria === 'reducao' ? numero(env, 'DN2', 'DNb', 'DNmenor', 'dn2') : null;
+    let bitola = numero(env, 'DN', 'bitola');
+    let bitola2 = cat.categoria === 'reducao' ? numero(env, 'DN2', 'DNb', 'DNmenor', 'dn2') : null;
+    if (cat.categoria === 'reducao' && (bitola === null || bitola2 === null)) {
+      const fam = p.componentFamilies?.[e.familyId];
+      const cod = typeof env.COD === 'number' ? env.COD : e.values?.COD;
+      const tipo = (e.typeId ?? fam?.tipoPadrao) !== undefined
+        ? fam?.tipos.find((t) => t.id === (e.typeId ?? fam.tipoPadrao)) ?? fam?.tipos.find((t) => t.valores.COD === cod)
+        : fam?.tipos.find((t) => t.valores.COD === cod);
+      const par = /DN\s*(\d+)\s*[x×]\s*(\d+)/i.exec(tipo?.nome ?? '');
+      if (par) {
+        bitola = bitola ?? Number(par[1]);
+        bitola2 = bitola2 ?? Number(par[2]);
+      }
+    }
     const chave = `${e.familyId}|${bitola ?? ''}|${bitola2 ?? ''}`;
     const l = conexoes.get(chave) ?? { familiaId: e.familyId, nome: p.componentFamilies?.[e.familyId]?.nome ?? e.familyId, categoria: cat.categoria, bitola, bitola2, quantidade: 0 };
     l.quantidade += 1;

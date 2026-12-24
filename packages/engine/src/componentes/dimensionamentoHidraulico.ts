@@ -19,6 +19,8 @@ export type StatusLinhaHidraulica = 'ok' | 'dn_menor' | 'velocidade' | 'sem_dn';
 
 export interface LinhaDimensionamentoHidraulico {
   tuboId: Id;
+  /** Número legível do trecho (1..N), o mesmo em todas as tabelas. */
+  numero: number;
   /** Nome curto da família do tubo, para a tabela. */
   familia: string;
   dominio: DominioHidraulico;
@@ -109,6 +111,7 @@ function linhaDe(p: Project, tuboId: Id, carga: CargaDoTubo): LinhaDimensionamen
         : 'ok';
   return {
     tuboId,
+    numero: 0,
     familia: '',
     dominio: carga.dominio,
     comprimentoM: carga.comprimentoM,
@@ -145,5 +148,6 @@ export function dimensionamentoHidraulicoDoProjeto(p: Project): ResultadoDimensi
     linhas.push(linha);
   }
   linhas.sort(ordemDasLinhas);
+  linhas.forEach((l, i) => { l.numero = i + 1; });
   return { linhas, subdimensionados: linhas.filter((l) => l.subdimensionado).length };
 }

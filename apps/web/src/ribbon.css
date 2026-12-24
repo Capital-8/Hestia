@@ -191,6 +191,8 @@
 .lbl-split { position: absolute; top: 0; left: calc(var(--lbl, 46%) - 3px); width: 6px; cursor: col-resize; touch-action: none; }
 .lbl-split:hover { background: color-mix(in srgb, var(--accent) 40%, transparent); }
 /* ---- editor de layout da prancha: palco, vazio e barra ---- */
+.sheet-avisos { padding: 4px 8px; background: var(--sheet); border-bottom: 1px solid var(--line); }
+.sheet-avisos .kit-aviso { margin: 0; }
 .sheet-stage { user-select: none; background: #e6e9ee; background-image: radial-gradient(circle at 1px 1px, rgba(0, 0, 0, 0.10) 1px, transparent 0); background-size: 12px 12px; }
 .sheet-stage svg { outline: none; }
 .sheet-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; pointer-events: none; }

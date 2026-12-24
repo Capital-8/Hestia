@@ -57,42 +57,60 @@ export function tabelaDimensionamentoHidraulicoPartsOf(p: Project, vp: SheetView
   const linha = (y: number, color = GREY): void => {
     out.paths.push({ pts: [{ x: x0, y }, { x: x1, y }], closed: false, widthMm: 0.15, color });
   };
-  out.paths.push({ pts: [{ x: x0, y: yBottom }, { x: x1, y: yBottom }, { x: x1, y: yTop + 5 }, { x: x0, y: yTop + 5 }], closed: true, widthMm: 0.25, color: INK });
   out.texts.push({ at: { x: x0 + 1.5, y: yTop + 1.2 }, text: t(lang, 'rn_sheet_hidro_table'), sizeMm: 2.7, rotation: 0, center: false, color: INK });
   const conferirY = yBottom + 1.2;
   out.texts.push({ at: { x: x0 + 1.5, y: conferirY }, text: t(lang, 'rn_hidro_conferir'), sizeMm: 1.8, rotation: 0, center: false, color: GREY });
   if (linhas.length === 0) {
+    out.paths.push({ pts: [{ x: x0, y: yBottom }, { x: x1, y: yBottom }, { x: x1, y: yTop + 5 }, { x: x0, y: yTop + 5 }], closed: true, widthMm: 0.25, color: INK });
     out.texts.push({ at: { x: x0 + 1.5, y: yTop - 2.5 }, text: t(lang, 'rn_hidro_vazio'), sizeMm: 2.2, rotation: 0, center: false, color: GREY });
     return out;
   }
   const headerY = yTop - 3.8;
-  for (const c of COLUNAS) {
-    const x = x0 + largura * COLUNAS.slice(0, COLUNAS.findIndex((x) => x.chave === c.chave)).reduce((s, q) => s + q.fracao, 0);
-    out.texts.push({ at: { x: x + 0.8, y: headerY }, text: t(lang, c.rotulo), sizeMm: 1.6, rotation: 0, center: false, color: GREY });
-  }
   linha(headerY - 1.8);
   const topoDasLinhas = headerY - 1.8;
-  const alturaDisponivel = topoDasLinhas - conferirY - 2;
-  const rowH = Math.max(2.4, Math.min(4.2, alturaDisponivel / Math.max(1, linhas.length)));
-  const maxLinhas = Math.max(1, Math.floor(alturaDisponivel / rowH));
-  linhas.slice(0, maxLinhas).forEach((l, i) => {
-    const y = topoDasLinhas - rowH * (i + 0.7);
-    const valores: Record<string, string> = {
-      trecho: nomeDoTrecho(l.tuboId, i + 1),
-      sistema: nomeDoDominio(l.dominio, lang),
-      comp: fmtNum(l.comprimentoM, 2, dec),
-      carga: fmtNum(l.acumulado, l.dominio === 'esgoto' ? 0 : 1, dec),
-      vazao: fmtNum(l.vazaoLps, 2, dec),
-      vel: fmtNum(l.velocidadeMs, 2, dec),
-      dncalc: l.dnCalculado === null ? '' : String(l.dnCalculado),
-      dnatual: l.dnAtual === null ? '' : String(l.dnAtual),
-      decl: l.declividadeAtual === null ? '' : fmtNum(l.declividadeAtual, 2, dec),
-    };
-    for (const c of COLUNAS) {
-      const x = x0 + largura * COLUNAS.slice(0, COLUNAS.findIndex((x) => x.chave === c.chave)).reduce((s, q) => s + q.fracao, 0);
-      out.texts.push({ at: { x: x + 0.8, y }, text: valores[c.chave] ?? '', sizeMm: 1.9, rotation: 0, center: false, color: INK });
-    }
-    if (l.subdimensionado) linha(y - rowH * 0.55, INK);
-  });
+  const alturaDisponivel = Math.max(1, topoDasLinhas - conferirY - 2);
+  const n = linhas.length;
+  const maxLinhasEm = (h: number): number => Math.max(1, Math.floor(alturaDisponivel / Math.max(0.1, h)));
+  const rowHMin = 2.4;
+  let rowH = Math.max(rowHMin, Math.min(4.2, alturaDisponivel / Math.max(1, n)));
+  let colunas = 1;
+  if (n > maxLinhasEm(rowHMin)) {
+    const cap = maxLinhasEm(3);
+    colunas = Math.max(2, Math.ceil(n / cap));
+    rowH = Math.max(1.8, Math.min(4.2, alturaDisponivel / cap));
+  }
+  const gapCol = 3;
+  const larguraCol = (largura - gapCol * (colunas - 1)) / colunas;
+  const porColuna = Math.ceil(n / colunas);
+  const xsDe = (bx0: number, larguraPainel: number): number[] => COLUNAS.map((c) => bx0 + larguraPainel * COLUNAS.slice(0, COLUNAS.findIndex((x) => x.chave === c.chave)).reduce((s, q) => s + q.fracao, 0));
+  for (let ci = 0; ci < colunas; ci++) {
+    const bx0 = x0 + ci * (larguraCol + gapCol);
+    const bx1 = ci === colunas - 1 ? x1 : bx0 + larguraCol;
+    const xs = xsDe(bx0, larguraCol);
+    out.paths.push({ pts: [{ x: bx0, y: yBottom }, { x: bx1, y: yBottom }, { x: bx1, y: yTop + 5 }, { x: bx0, y: yTop + 5 }], closed: true, widthMm: 0.25, color: INK });
+    COLUNAS.forEach((c, i) => {
+      out.texts.push({ at: { x: xs[i]! + 0.8, y: headerY }, text: t(lang, c.rotulo), sizeMm: 1.6, rotation: 0, center: false, color: GREY });
+    });
+    linhas.slice(ci * porColuna, (ci + 1) * porColuna).forEach((l, i) => {
+      const y = topoDasLinhas - rowH * (i + 0.7);
+      const valores: Record<string, string> = {
+        trecho: nomeDoTrecho(l.tuboId, l.numero),
+        sistema: nomeDoDominio(l.dominio, lang),
+        comp: fmtNum(l.comprimentoM, 2, dec),
+        carga: fmtNum(l.acumulado, l.dominio === 'esgoto' ? 0 : 1, dec),
+        vazao: fmtNum(l.vazaoLps, 2, dec),
+        vel: fmtNum(l.velocidadeMs, 2, dec),
+        dncalc: l.dnCalculado === null ? '' : String(l.dnCalculado),
+        dnatual: l.dnAtual === null ? '' : String(l.dnAtual),
+        decl: l.declividadeAtual === null ? '' : fmtNum(l.declividadeAtual, 2, dec),
+      };
+      COLUNAS.forEach((c, k) => {
+        out.texts.push({ at: { x: xs[k]! + 0.8, y }, text: valores[c.chave] ?? '', sizeMm: 1.9, rotation: 0, center: false, color: INK });
+      });
+      if (l.subdimensionado) {
+        out.paths.push({ pts: [{ x: bx0, y: y - rowH * 0.55 }, { x: bx1, y: y - rowH * 0.55 }], closed: false, widthMm: 0.15, color: INK });
+      }
+    });
+  }
   return out;
 }

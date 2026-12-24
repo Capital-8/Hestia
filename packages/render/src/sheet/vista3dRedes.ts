@@ -26,12 +26,20 @@ export function temInstalacoes(p: Project): boolean {
   });
 }
 
-/** A vista 3D está numa prancha de instalações (pela disciplina da prancha ou por uma planta MEP nela)? */
+/** Vistas de papel/diagrama que identificam uma prancha de instalações mesmo sem disciplina gravada. */
+function vistaDeInstalacoes(view: { kind: string }): boolean {
+  return view.kind === 'mepLegend' || view.kind === 'loadSchedule' || view.kind === 'mepTable'
+    || view.kind === 'tabelaDimensionamentoHidraulico' || view.kind === 'unifilar' || view.kind === 'esquemaQuadro'
+    || view.kind === 'preventivoTable' || view.kind === 'preventivoNotes';
+}
+
+/** A vista 3D está numa prancha de instalações (pela disciplina, por planta MEP ou por legenda/tabela/diagrama nela)? */
 export function emPranchaDeInstalacoes(p: Project, viewportId: Id): boolean {
   const s = projectSheets(p).find((x) => x.viewports.some((v) => v.id === viewportId));
   if (!s) return false;
   if (/hidr|sanit|plumb|fontan|eletr|electr|prevent|inc[êe]nd|fire|mep|instal|hvac|clima|g[áa]s/i.test(s.discipline ?? '')) return true;
   return s.viewports.some((v) => {
+    if (vistaDeInstalacoes(v.view)) return true;
     if (v.view.kind !== 'plan') return false;
     const d = planOf(p, v.view.levelId, v.view.planId).discipline;
     return d !== 'arquitetura' && d !== 'estrutura';
