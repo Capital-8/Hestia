@@ -301,7 +301,8 @@ function conteudoDaTabela(p: Project, view: ScheduleView, lang: Lang): PaperTabl
       const fmt = (v: number, casas: number): string => formatarNumeroTabelaFerros(v, casas, lang);
       const rows: PaperTableRow[] = [];
       for (const g of tf.grupos) {
-        rows.push({ strong: true, cells: [g.pecas > 1 ? `${g.marca} x ${g.pecas} ${t(lang, 'rn_rebar_pieces')}` : g.marca, '', '', '', ''] });
+        const rotulo = g.rotulo ?? g.marca;
+        rows.push({ strong: true, cells: [g.pecas > 1 ? `${rotulo} x ${g.pecas} ${t(lang, 'rn_rebar_pieces')}` : rotulo, '', '', '', ''] });
         for (const pos of g.posicoes) {
           rows.push({
             cells: [

@@ -61,6 +61,24 @@ const marcaDeTabela = (e: EstruturalOuEscada): string => {
   return isStair(e) && typeof e.mark === 'string' ? e.mark.trim() : '';
 };
 
+/** Nome do nível do elemento no projeto (vazio quando o elemento não tem nível conhecido). */
+function nivelDoElemento(project: Project, element: EstruturalOuEscada): string {
+  const levelId = (element as { levelId?: unknown }).levelId;
+  if (typeof levelId !== 'string' || levelId === '') return '';
+  const nome = project.levels.find((l) => l.id === levelId)?.name;
+  return typeof nome === 'string' ? nome.trim() : '';
+}
+
+/**
+ * Rótulo único de marca/grupo da tabela de ferros: a marca pura quando ela não se repete e "Marca · Nível" quando a
+ * mesma marca aparece em mais de um grupo da tabela. Sem nome de nível mantém a marca; marca e nível repetidos também
+ * mantêm a marca, sem inventar sufixo (os grupos continuam separados por sua identidade).
+ */
+export function rotuloMarcaTabelaFerros(marca: string, nivel: string | undefined, repetida: boolean): string {
+  const nomeNivel = typeof nivel === 'string' ? nivel.trim() : '';
+  return repetida && nomeNivel !== '' ? `${marca} · ${nomeNivel}` : marca;
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Tipos públicos
 // ---------------------------------------------------------------------------------------------------------------------
@@ -140,6 +158,10 @@ export interface TotalBitolaGrupo {
 /** Grupo da tabela de ferros: um elemento com marca (peças repetidas com a mesma marca contam uma vez). */
 export interface GrupoTabelaFerros {
   marca: string;
+  /** Nome do nível do elemento no grupo, quando conhecido. */
+  nivel?: string;
+  /** Rótulo exibido no cabeçalho do grupo (a marca, com o nível quando a marca se repete em mais de um grupo). */
+  rotulo?: string;
   kind: ElementoEstrutural['kind'] | 'stair';
   /** Número de peças (elementos) com essa marca. */
   pecas: number;
@@ -153,6 +175,10 @@ export interface GrupoTabelaFerros {
 /** Linha achatada (por elemento/marca e posição) da tabela de ferros. */
 export interface LinhaTabelaFerros {
   marca: string;
+  /** Nome do nível do elemento no grupo, quando conhecido. */
+  nivel?: string;
+  /** Rótulo exibido da marca/grupo (o mesmo do cabeçalho do grupo). */
+  rotulo?: string;
   kind: ElementoEstrutural['kind'] | 'stair';
   pecas: number;
   numero: number;
@@ -1131,6 +1157,7 @@ export function tabelaFerrosDoProjeto(project: Project, opts: OpcoesTabelaFerros
 
   interface AcumuladorGrupo {
     marca: string;
+    nivel?: string;
     kind: ElementoEstrutural['kind'] | 'stair';
     pecas: number;
     elementoIds: Id[];
@@ -1150,8 +1177,10 @@ export function tabelaFerrosDoProjeto(project: Project, opts: OpcoesTabelaFerros
     const chaveGrupo = e.kind === 'column' ? `column|${marca}|${(e as { levelId?: string }).levelId ?? ''}` : `${e.kind}|${marca}`;
     let g = gruposMap.get(chaveGrupo);
     if (!g) {
+      const nivel = nivelDoElemento(project, e);
       g = {
         marca,
+        ...(nivel !== '' ? { nivel } : {}),
         kind: e.kind,
         pecas: 0,
         elementoIds: [],
@@ -1194,9 +1223,14 @@ export function tabelaFerrosDoProjeto(project: Project, opts: OpcoesTabelaFerros
   let volumeConcretoM3 = 0;
   let areaFormaM2 = 0;
 
+  const contagemMarcas = new Map<string, number>();
+  for (const g of gruposMap.values()) contagemMarcas.set(g.marca, (contagemMarcas.get(g.marca) ?? 0) + 1);
+
   for (const g of gruposMap.values()) {
     const primeiro = project.elements[g.elementoIds[0]!] as EstruturalOuEscada;
     const posicoes = construirPosicoes([...g.itens.values()], g.temOverrides ? g.overrides : undefined, opts.lang ?? project.lang ?? 'pt', inicioDaNumeracao(project, primeiro, ctx));
+    const rotulo = rotuloMarcaTabelaFerros(g.marca, g.nivel, (contagemMarcas.get(g.marca) ?? 0) > 1);
+    const camposRotulo = { ...(g.nivel !== undefined ? { nivel: g.nivel } : {}), rotulo };
     const totaisMap = new Map<number, TotalBitolaGrupo>();
     for (const p of posicoes) {
       const t = totaisMap.get(p.bitolaMm) ?? { bitolaMm: p.bitolaMm, quantidadeTotal: 0, comprimentoTotalM: 0, pesoKg: 0 };
@@ -1207,6 +1241,7 @@ export function tabelaFerrosDoProjeto(project: Project, opts: OpcoesTabelaFerros
 
       linhas.push({
         marca: g.marca,
+        ...camposRotulo,
         kind: g.kind,
         pecas: g.pecas,
         numero: p.numero,
@@ -1241,6 +1276,7 @@ export function tabelaFerrosDoProjeto(project: Project, opts: OpcoesTabelaFerros
     areaFormaM2 += g.areaFormaM2;
     grupos.push({
       marca: g.marca,
+      ...camposRotulo,
       kind: g.kind,
       pecas: g.pecas,
       elementoIds: g.elementoIds,
@@ -1320,7 +1356,7 @@ export function csvTabelaFerros(project: Project, opts: OpcoesCsvTabelaFerros = 
       String(l.comprimentoUnitarioCm),
       numeroCsv(l.comprimentoTotalM, 3, lang),
       numeroCsv(l.pesoTotalKg, 3, lang),
-      l.marca,
+      l.rotulo ?? l.marca,
       String(l.pecas),
     ];
     if (opts.incluirForma) cols.push(l.forma.codigo, l.forma.cotasMm.join('/'));

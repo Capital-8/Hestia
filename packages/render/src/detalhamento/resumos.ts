@@ -33,7 +33,7 @@ function tabelaGeral(project: Project, opcoes: OpcoesDetalhe): DesenhoDetalhe[] 
   return marcados(project).grupos.map((g, i) => {
     const barras = new Map<string, ArmaduraBarra>();
     for (const { posicao, barra } of posicoesComBarrasDoElemento(project, g.elementoIds[0]!)) if (barra) barras.set(posicao.chave, barra);
-    const d: DadosTabelaElemento = { marca: g.marca, pecas: g.pecas, posicoes: g.posicoes, volumeM3: null, areaFormaM2: null, barras, ...(ehBloco(project, g.elementoIds[0]!) ? { bloco: true } : {}) };
+    const d: DadosTabelaElemento = { marca: g.rotulo ?? g.marca, pecas: g.pecas, posicoes: g.posicoes, volumeM3: null, areaFormaM2: null, barras, ...(ehBloco(project, g.elementoIds[0]!) ? { bloco: true } : {}) };
     return { ...desenharTabelaFerros(d, lang, perfil), id: `tabela-${i}-${g.marca}` };
   });
 }
