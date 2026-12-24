@@ -3,6 +3,7 @@ import { distanciaALinhaGC, guardaCorposNaCaixa, type LinhaVistaGC } from './gua
 import { ESTILO_CORTE_MASSA } from './kernelMassa.ts';
 import { servicoMassa, type LinhaCorteMassaProjeto } from './massaServico.ts';
 import { planoDaSecao, type SectionResult } from './section.ts';
+import { emSegmentosDoCorte, recortarPolilinhaX } from './sectionSegmented.ts';
 
 /**
  * Massa no corte e na elevação (ficha V3; A.4 regra 9). Mesmo molde de `guardaCorpoVista.ts`: as linhas vêm do kernel (consulta 143,
@@ -23,12 +24,30 @@ export function temMassaNaVista(p: Project): boolean {
   return v;
 }
 
+function recortarMassaAoLance(l: LinhaCorteMassaProjeto, length: number): LinhaCorteMassaProjeto[] {
+  if (!(length > 1e-9) || l.pontos.length < 2) return [];
+  let dentro = true;
+  for (const q of l.pontos) if (q.s < -1e-9 || q.s > length + 1e-9) { dentro = false; break; }
+  if (dentro) return [l];
+  const first = l.pontos[0]!, last = l.pontos[l.pontos.length - 1]!;
+  const repetido = Math.abs(first.s - last.s) < 1e-9 && Math.abs(first.z - last.z) < 1e-9;
+  const closed = l.estilo !== ESTILO_CORTE_MASSA.feicao && !repetido;
+  return recortarPolilinhaX(l.pontos.map((q) => ({ x: q.s, y: q.z })), closed, 0, length)
+    .filter((p) => p.pts.length >= 2)
+    .map((p) => ({ ...l, pontos: p.pts.map((q) => ({ s: q.x, z: q.y })) }));
+}
+
 /** Linhas da massa no plano da seção (consulta 143, todos os níveis). `null` sem massa, sem plano, sem kernel pronto ou com erro dele. */
 export function linhasCorteDaMassa(p: Project, s: SectionResult): LinhaCorteMassaProjeto[] | null {
   if (!temMassaNaVista(p)) return null;
   const plano = planoDaSecao(s);
   if (!plano) return null;
-  return servicoMassa().corte(p, null, plano.a.x, plano.a.y, plano.b.x - plano.a.x, plano.b.y - plano.a.y, plano.depth);
+  return emSegmentosDoCorte(
+    plano,
+    (seg) => servicoMassa().corte(p, null, seg.a.x, seg.a.y, seg.b.x - seg.a.x, seg.b.y - seg.a.y, seg.depth),
+    (l, offset) => ({ ...l, pontos: l.pontos.map((q) => ({ s: q.s + offset, z: q.z })) }),
+    recortarMassaAoLance,
+  );
 }
 
 /** Tira o que está oculto na vista (Hide in View, isolamento ou categoria desligada, já expandidos em ids). */

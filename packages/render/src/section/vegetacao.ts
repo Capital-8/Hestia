@@ -1,5 +1,5 @@
 import type { Vec2 } from '@hestia/geom';
-import { plantasAssentadas, planoDaSecao, type SectionResult } from '@hestia/engine';
+import { plantasAssentadas, planoDaSecao, segmentosDoCorte, type SectionResult } from '@hestia/engine';
 import type { Id, Project } from '@hestia/model';
 import { obterEspecieVegetacao, type SimboloPlanta2d } from '../vegetacao/catalogo.ts';
 
@@ -112,29 +112,31 @@ export function silhuetaPlantaGeom(simbolo: SimboloPlanta2d, t: number, base: nu
 export function silhuetasPlantaNoCorte(p: Project, s: SectionResult, hidden?: ReadonlySet<Id>): SilhuetaPlantaCorte[] {
   const plano = planoDaSecao(s);
   if (!plano) return [];
-  const dx = plano.b.x - plano.a.x;
-  const dy = plano.b.y - plano.a.y;
-  const len = Math.hypot(dx, dy);
-  if (len < 1e-9) return [];
-  const d = { x: dx / len, y: dy / len };
-  const n = { x: -d.y, y: d.x };
   const ocultos = hidden ?? new Set<Id>();
   const out: SilhuetaPlantaCorte[] = [];
-  for (const q of plantasAssentadas(p, ocultos)) {
-    const donoId = q.origem === 'espalhamento' ? q.id.split('#')[0]! : q.id;
-    if (ocultos.has(q.id) || ocultos.has(donoId)) continue;
-    const rx = Math.max(0.02, q.copa / 2);
-    const relX = q.at.x - plano.a.x;
-    const relY = q.at.y - plano.a.y;
-    const t = relX * d.x + relY * d.y;
-    const depth = relX * n.x + relY * n.y;
-    if (t < -rx || t > len + rx) continue;
-    if (depth < -rx || depth > plano.depth + rx) continue;
-    const sp = obterEspecieVegetacao(q.especieId);
-    const g = silhuetaPlantaGeom(sp.simbolo2d, t, q.z, q.altura, q.copa);
-    out.push({ id: q.id, donoId, origem: q.origem, especieId: q.especieId, cor: sp.corSimbolo2d, altura: q.altura, copa: q.copa, base: q.z, t, depth, ...g });
+  for (const seg of segmentosDoCorte(plano)) {
+    const dx = seg.line.b.x - seg.line.a.x;
+    const dy = seg.line.b.y - seg.line.a.y;
+    const len = Math.hypot(dx, dy);
+    if (len < 1e-9) continue;
+    const d = { x: dx / len, y: dy / len };
+    const n = { x: -d.y, y: d.x };
+    for (const q of plantasAssentadas(p, ocultos)) {
+      const donoId = q.origem === 'espalhamento' ? q.id.split('#')[0]! : q.id;
+      if (ocultos.has(q.id) || ocultos.has(donoId)) continue;
+      const rx = Math.max(0.02, q.copa / 2);
+      const relX = q.at.x - seg.line.a.x;
+      const relY = q.at.y - seg.line.a.y;
+      const t = relX * d.x + relY * d.y;
+      const depth = relX * n.x + relY * n.y;
+      if (t < -rx || t > len + rx) continue;
+      if (depth < -rx || depth > seg.line.depth + rx) continue;
+      const sp = obterEspecieVegetacao(q.especieId);
+      const g = silhuetaPlantaGeom(sp.simbolo2d, seg.offset + t, q.z, q.altura, q.copa);
+      out.push({ id: q.id, donoId, origem: q.origem, especieId: q.especieId, cor: sp.corSimbolo2d, altura: q.altura, copa: q.copa, base: q.z, t: seg.offset + t, depth, ...g });
+    }
   }
   // Do mais longe ao mais perto, para o que está na frente ficar por cima.
-  out.sort((a, b) => b.depth - a.depth || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  out.sort((a, b) => b.depth - a.depth || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) || a.t - b.t);
   return out;
 }

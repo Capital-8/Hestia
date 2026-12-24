@@ -1,4 +1,4 @@
-import { ESTILO_CORTE_MASSA, linhasCorteDaMassa, planoDaSecao, servicoGuardaCorpo, ServicoGuardaCorpo, type LinhaCorteMassaProjeto, type LinhaVistaGC, type SectionResult } from '@hestia/engine';
+import { comprimentoDaLinhaDeCorte, emSegmentosDoCorte, ESTILO_CORTE_MASSA, linhasCorteDaMassa, planoDaSecao, recortarPolilinhaX, servicoGuardaCorpo, ServicoGuardaCorpo, type LinhaCorteMassaProjeto, type LinhaVistaGC, type SectionResult } from '@hestia/engine';
 import type { Project } from '@hestia/model';
 import { buildSnapIndexFromLines, mergeSectionSnapIndex, sectionSnapIndex, type SectionSnapIndex, type SectionSnapLine } from './sectionSnapIndex.ts';
 
@@ -29,11 +29,46 @@ function temGuardaCorpo(p: Project): boolean {
 }
 
 /** Linhas do guarda-corpo na vista (as mesmas desenhadas), ou null sem guarda-corpo, sem plano ou sem kernel pronto. */
+function recortarAoLance(corte: CorteGC, comprimento: number): CorteGC {
+  let mudou = false;
+  const linhas: LinhaVistaGC[] = [];
+  for (const l of corte.linhas) {
+    const pedacos = recortarPolilinhaX(l.pontos, l.papel !== 255, 0, comprimento);
+    if (pedacos.length === 1 && pedacos[0]!.pts.length === l.pontos.length && pedacos[0]!.closed === (l.papel !== 255)) linhas.push(l);
+    else { mudou = true; for (const pedaco of pedacos) linhas.push({ ...l, pontos: pedaco.pts }); }
+  }
+  return mudou ? { linhas, poligonos: corte.poligonos } : corte;
+}
+
 export function corteGuardaCorpoDaSecao(project: Project, section: SectionResult): CorteGC | null {
   if (!temGuardaCorpo(project)) return null;
   const plano = planoDaSecao(section);
   if (!plano) return null;
-  return servicoGuardaCorpo().corte(project, null, plano.a.x, plano.a.y, plano.b.x - plano.a.x, plano.b.y - plano.a.y, plano.depth);
+  const comprimento = comprimentoDaLinhaDeCorte(plano);
+  if (!plano.vertices || plano.vertices.length === 0) {
+    const r = servicoGuardaCorpo().corte(project, null, plano.a.x, plano.a.y, plano.b.x - plano.a.x, plano.b.y - plano.a.y, plano.depth);
+    return r ? recortarAoLance(r, comprimento) : null;
+  }
+  const itens = emSegmentosDoCorte(
+    plano,
+    (seg) => {
+      const c = servicoGuardaCorpo().corte(project, null, seg.a.x, seg.a.y, seg.b.x - seg.a.x, seg.b.y - seg.a.y, seg.depth);
+      return c ? [c] : null;
+    },
+    (c, offset) => ({ linhas: c.linhas.map((l) => ({ ...l, pontos: l.pontos.map((q) => ({ x: q.x + offset, y: q.y })) })), poligonos: c.poligonos }),
+    (c, length) => {
+      const cc = recortarAoLance(c, length);
+      return cc.linhas.length > 0 ? [cc] : [];
+    },
+  );
+  if (!itens) return null;
+  const linhas: LinhaVistaGC[] = [];
+  const poligonos: number[] = [];
+  for (const it of itens) {
+    linhas.push(...it.linhas);
+    poligonos.push(...it.poligonos);
+  }
+  return recortarAoLance({ linhas, poligonos }, comprimento);
 }
 
 /** Contornos de peça (papel 0 a 7) são fechados; o eixo (255) é polilinha aberta. */

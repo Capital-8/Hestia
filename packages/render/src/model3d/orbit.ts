@@ -164,6 +164,15 @@ export class OrbitCamera {
     this.updateFrustum();
   }
 
+  /** Proporção e altura da tela atuais (usadas para enquadrar em proporção canônica e depois restaurar). */
+  get aspectAtual(): number {
+    return this.aspect;
+  }
+
+  get alturaVistaPx(): number {
+    return this.viewHeightPx;
+  }
+
   /** Posição da câmera (do alvo, a `distance`, na elevação e azimute atuais). */
   private eye(): THREE.Vector3 {
     const ce = Math.cos(this.elevation);

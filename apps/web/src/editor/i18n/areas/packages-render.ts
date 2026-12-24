@@ -26,6 +26,7 @@ export const PT_PACKAGES_RENDER = {
 
   // ---- carimbo de prancha --------------------------------------------------------------------------------
   rn_sheet_no_scale: 'Sem escala',
+  rn_sheet_scales_varied: 'Indicadas',
   rn_sheet_view_missing: 'Vista inexistente',
   rn_sheet_view_removed: 'Vista removida',
   rn_sheet_area_table: 'Quadro geral de áreas',
@@ -86,6 +87,7 @@ export const EN_PACKAGES_RENDER: Record<keyof typeof PT_PACKAGES_RENDER, string>
   rn_stair_up: 'UP',
 
   rn_sheet_no_scale: 'Not to Scale',
+  rn_sheet_scales_varied: 'Scales indicated',
   rn_sheet_view_missing: 'View not found',
   rn_sheet_view_removed: 'View removed',
   rn_sheet_area_table: 'Area Summary',
@@ -143,6 +145,7 @@ export const ES_PACKAGES_RENDER: Record<keyof typeof PT_PACKAGES_RENDER, string>
   rn_stair_up: 'SUBE',
 
   rn_sheet_no_scale: 'Sin escala',
+  rn_sheet_scales_varied: 'Escalas indicadas',
   rn_sheet_view_missing: 'Vista inexistente',
   rn_sheet_view_removed: 'Vista eliminada',
   rn_sheet_area_table: 'Cuadro general de áreas',
@@ -200,6 +203,7 @@ export const DE_PACKAGES_RENDER: Record<keyof typeof PT_PACKAGES_RENDER, string>
   rn_stair_up: 'AUFWÄRTS',
 
   rn_sheet_no_scale: 'Ohne Maßstab',
+  rn_sheet_scales_varied: 'Wie angegeben',
   rn_sheet_view_missing: 'Ansicht nicht vorhanden',
   rn_sheet_view_removed: 'Ansicht entfernt',
   rn_sheet_area_table: 'Flächenübersicht',
@@ -257,6 +261,7 @@ export const FR_PACKAGES_RENDER: Record<keyof typeof PT_PACKAGES_RENDER, string>
   rn_stair_up: 'MONTE',
 
   rn_sheet_no_scale: 'Sans échelle',
+  rn_sheet_scales_varied: 'Comme indiqué',
   rn_sheet_view_missing: 'Vue inexistante',
   rn_sheet_view_removed: 'Vue supprimée',
   rn_sheet_area_table: 'Tableau général des surfaces',
@@ -314,6 +319,7 @@ export const IT_PACKAGES_RENDER: Record<keyof typeof PT_PACKAGES_RENDER, string>
   rn_stair_up: 'SALI',
 
   rn_sheet_no_scale: 'Senza scala',
+  rn_sheet_scales_varied: 'Come indicato',
   rn_sheet_view_missing: 'Vista inesistente',
   rn_sheet_view_removed: 'Vista rimossa',
   rn_sheet_area_table: 'Prospetto generale delle aree',
@@ -371,6 +377,7 @@ export const PL_PACKAGES_RENDER: Record<keyof typeof PT_PACKAGES_RENDER, string>
   rn_stair_up: 'W GÓRĘ',
 
   rn_sheet_no_scale: 'Bez skali',
+  rn_sheet_scales_varied: 'Jak wskazano',
   rn_sheet_view_missing: 'Widok nie istnieje',
   rn_sheet_view_removed: 'Widok usunięty',
   rn_sheet_area_table: 'Zestawienie ogólne powierzchni',

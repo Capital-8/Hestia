@@ -1,4 +1,4 @@
-import { barrasDoElemento, cosSenDirecao, gerarArmaduraEstrutural, isBeam, isColumn, isSlab, type Beam, type Project, type Slab } from '@hestia/model';
+import { barrasDoElemento, cosSenDirecao, gerarArmaduraEstrutural, isBeam, isColumn, isSlab, levelElevation, type Beam, type Project, type Slab } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import { chaveOpcoes, comCache } from './cacheDetalhe.ts';
 import { chamadaDaPosicao, corDaMalha } from './chamadas.ts';
@@ -368,17 +368,25 @@ export const PREFIXO_ARMACAO_NIVEL = 'nivel:';
  * Planta de armação do pavimento: todas as lajes do nível numa planta só, uma para a armadura positiva e outra para a
  * negativa, cada posição cotada por trecho (chamada, comprimentos e faixa coberta). Os detalhes por laje continuam à parte.
  */
+/** Nível a que a laje pertence de fato: o do topo estrutural (cota do nível + `heightOffset`), quando coincide com um nível. */
+export function nivelEfetivoDaLaje(project: Project, slab: Slab): string {
+  const cota = levelElevation(project, slab.levelId) + (slab.heightOffset ?? 0);
+  const nivel = project.levels.find((l) => Math.abs(l.elevation - cota) < 1e-4);
+  return nivel?.id ?? slab.levelId;
+}
+
 export function detalharArmacaoDoNivel(project: Project, levelId: string, opcoes: OpcoesDetalhe = {}): DetalheElemento {
   const id = `${PREFIXO_ARMACAO_NIVEL}${levelId}`;
   const nivel = project.levels.find((l) => l.id === levelId);
-  const slabs = Object.values(project.elements).filter((e): e is Slab => isSlab(e) && e.levelId === levelId && barrasDoElemento(project, e).length > 0);
+  const usarEfetivo = opcoes.nivelEfetivo === true;
+  const slabs = Object.values(project.elements).filter((e): e is Slab => isSlab(e) && (usarEfetivo ? nivelEfetivoDaLaje(project, e) === levelId : e.levelId === levelId) && barrasDoElemento(project, e).length > 0);
   if (!nivel || slabs.length === 0) return { elementoId: id, marca: nivel?.name ?? levelId, desenhos: [], avisos: ['sem-armadura'] };
   opcoes = opcoesComEscalasDoProjeto(project, opcoes);
   const escala = opcoes.escalaPlanta ?? opcoes.escalaElevacao ?? 50;
   const vigas = Object.values(project.elements).filter((e): e is Beam => isBeam(e) && e.levelId === levelId);
   const pilares = Object.values(project.elements).filter((e) => isColumn(e) && e.levelId === levelId);
   const deps: unknown[] = [...vigas, ...pilares, project.levels, project.slabTypes, project.beamTypes, project.columnTypes, ...slabs.flatMap((s) => [s, gerarArmaduraEstrutural(project, s)])];
-  return comCache(slabs[0]!, `nivel|${chaveOpcoes(opcoes, project)}`, deps, () => {
+  return comCache(slabs[0]!, `nivel|${usarEfetivo ? 'ef' : 'br'}|${chaveOpcoes(opcoes, project)}`, deps, () => {
     const contextos = slabs.map((s) => montarContextoLaje(project, s.id, opcoes)!);
     const base = { x: Math.min(...slabs.flatMap((s) => s.boundary.map((q) => q.x))), y: Math.min(...slabs.flatMap((s) => s.boundary.map((q) => q.y))) };
     const lajes: LajeDoNivel[] = contextos.map((c) => {

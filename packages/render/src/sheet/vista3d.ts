@@ -7,6 +7,7 @@ import { ModelScene, type EixoDeRede, type VetoresDaCena } from '../model3d/scen
 import { emptyParts, type ViewportParts } from './types.ts';
 import { silhuetas, cameraDoQuadro, paraPapel, recortaSegmento, parametrosDaCameraVista3d } from './vista3dCamera.ts';
 import { CATEGORIAS_DO_EDIFICIO, TINTA, acrescentarRedes, eixosDasRedes, ehDeRede, emPranchaDeInstalacoes, redesDaCenaVista3d, temInstalacoes } from './vista3dRedes.ts';
+import { enquadrarPartsNaJanela, projetoDaVista3d } from './vista3dProjeto.ts';
 
 /**
  * Vista 3D vetorial na prancha (decisão 0040). Usa a MESMA montagem da aba 3D (`ModelScene`) e a MESMA câmera
@@ -392,7 +393,10 @@ export { acrescentarRedes, emPranchaDeInstalacoes, redesDaCenaVista3d, type Rede
  */
 export function vista3dParts(p: Project, vp: SheetViewport): ViewportParts {
   if (vp.view.kind !== '3d') return emptyParts();
-  const cena = cenaDe(p, emPranchaDeInstalacoes(p, vp.id));
+  const q = projetoDaVista3d(p, vp);
+  const cena = cenaDe(q, emPranchaDeInstalacoes(p, vp.id));
   if (!cena) return emptyParts();
-  return acrescentarRedes(segmentosParaParts(segmentosDeCenaVista3d(cena, p, vp)), redesDaCenaVista3d(cena, p, vp), vp);
+  const partes = acrescentarRedes(segmentosParaParts(segmentosDeCenaVista3d(cena, q, vp)), redesDaCenaVista3d(cena, q, vp), vp);
+  // O isométrico das redes já enquadra os próprios pontos e leva textos presos a eles: não é reescalado.
+  return cena.eixos ? partes : enquadrarPartsNaJanela(partes, vp);
 }

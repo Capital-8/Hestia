@@ -1,4 +1,4 @@
-import { areaEdificavel, planoDaSecao, servicoTerreno, type SectionResult, type ServicoTerreno } from '@hestia/engine';
+import { areaEdificavel, emSegmentosDoCorte, planoDaSecao, recortarLinhaTerrenoAoLance, servicoTerreno, type SectionResult, type ServicoTerreno } from '@hestia/engine';
 import { faixasDoSoloNoCorte } from '@hestia/render';
 import {
   dxfHatchPatterns,
@@ -76,7 +76,12 @@ export function terrenoCorteDxfOf(p: Project, s: SectionResult, visivel: boolean
   if (!visivel) return undefined;
   const plano = planoDaSecao(s);
   if (!plano) return undefined;
-  const linhas = servico.corte(p, { x: plano.a.x, y: plano.a.y }, { x: plano.b.x - plano.a.x, y: plano.b.y - plano.a.y }, plano.depth, null);
+  const linhas = emSegmentosDoCorte(
+    plano,
+    (seg) => servico.corte(p, { x: seg.a.x, y: seg.a.y }, { x: seg.b.x - seg.a.x, y: seg.b.y - seg.a.y }, seg.depth, null),
+    (l, offset) => ({ ...l, pontos: l.pontos.map((q) => ({ s: q.s + offset, z: q.z })) }),
+    recortarLinhaTerrenoAoLance,
+  );
   if (!linhas) return undefined;
   const out = linhas
     .filter((l) => l.pontos.length >= 2 && !hidden.has(l.terrenoId))

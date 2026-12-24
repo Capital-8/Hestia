@@ -87,4 +87,6 @@ export interface OpcoesDetalhe {
   perdaPct?: number;
   /** Cores efetivas das penas do projeto, quando já conhecidas na geração (legenda usa a cor real). */
   coresTraco?: Readonly<Partial<Record<PapelTraco, string>>>;
+  /** Seleciona as lajes pelo nível efetivo (cota do topo, com `heightOffset`) em vez do `levelId` cru. */
+  nivelEfetivo?: boolean;
 }

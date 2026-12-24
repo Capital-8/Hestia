@@ -1,5 +1,5 @@
 /**
- * Casa vitrine 0.2.9: residência de alto padrão em 2 pavimentos, montada por comandos do modelo (ProjectStore), sem
+ * Casa vitrine 0.3.0: residência de alto padrão em 2 pavimentos, montada por comandos do modelo (ProjectStore), sem
  * passar pela interface. Reproduzível: o mesmo script gera sempre o mesmo projeto.
  *
  *   npx vite-node tools/vitrine/casa-vitrine.mts -- [saida.hestia.json]
@@ -333,7 +333,7 @@ const LAN_Y1 = 16.5;
 const rasgoEscada = rect(10.85, 7.4, 11.95, 11.9);
 const rasgoBanho3 = rect(8.8, 10.3, 10.2, 11.7);
 lajes.push({ type: 'addSlab', slab: makeSlab({ id: 'L-COB', typeId: 'ls_v_cobertura', levelId: C, boundary: [P(0.6, 3.9), P(19.4, 3.9), P(19.4, LAN_Y1), P(10.8, LAN_Y1), P(10.8, 26.6), P(0.6, 26.6)], holes: [rasgoEscada, rasgoBanho3] }) });
-lajes.push({ type: 'addSlab', slab: makeSlab({ id: 'L-COB-ESTAR', typeId: 'ls_v_cobertura', levelId: CE, boundary: rect(10.6, 16.3, 19.6, 23.6) }) });
+lajes.push({ type: 'addSlab', slab: makeSlab({ id: 'L-COB-ESTAR', typeId: 'ls_v_cobertura', levelId: C, heightOffset: LANTERNIM, boundary: rect(10.6, 16.3, 19.6, 23.6) }) });
 lajes.push({ type: 'addSlab', slab: makeSlab({ id: 'L-CLAR1', typeId: 'ls_v_claraboia', levelId: C, heightOffset: 0.03, boundary: rasgoEscada }) });
 lajes.push({ type: 'addSlab', slab: makeSlab({ id: 'L-CLAR2', typeId: 'ls_v_claraboia', levelId: C, heightOffset: 0.03, boundary: rasgoBanho3 }) });
 // Marquise de entrada: face inferior na linha das vergas (2,60), avança 2,9 m sobre a calçada.

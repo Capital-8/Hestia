@@ -21,7 +21,7 @@ import { buildGuardaCorpoSolids } from './guardaCorpo3d.ts';
 import { grupoSoEixos, montarGrupoCortina } from './cortinaGrupo3d.ts';
 import { RealceSubelementoCortina } from './cortinaSub3d.ts';
 import { buildGenericSolids } from './genericSolids.ts';
-import { bordaTracejadaDeReserva, chaveDoTerreno, fonteDoServicoTerreno, materialDeCorTN, regioesPorTerreno, solidosDoTerreno, terrenosDoProjeto, type FonteTerreno } from './terreno3d.ts';
+import { arestasDoTerreno, bordaTracejadaDeReserva, chaveDoTerreno, fonteDoServicoTerreno, materialDeCorTN, regioesPorTerreno, solidosDoTerreno, terrenosDoProjeto, type FonteTerreno } from './terreno3d.ts';
 import { COR_LINHA_LOTE_3D, linhasDosLotes3d } from './lote3d.ts';
 import { buildComponentSolids, MATERIAIS_DE_COMPONENTE, planejarLodDoNivel, type PlanoLodNivel } from './componentSolids.ts';
 import { PlacasDaCena } from './placas3d.ts';
@@ -1467,7 +1467,15 @@ export class ModelScene {
       this.picks = picks;
       this.mats.noNivel = mats;
       const indices = lotes.reduce((s, b) => s + b.indices.length, 0);
-      this.desenharLotes(grupo, lotes, this.frame.edges && indices <= ARESTAS_TERRENO_MAX_INDICES, (id) => p.materials[id] ?? materialDeCorTN(id) ?? materialDoCatalogoUnico(id));
+      this.desenharLotes(grupo, lotes, false, (id) => p.materials[id] ?? materialDeCorTN(id) ?? materialDoCatalogoUnico(id));
+      if (this.frame.edges && indices <= ARESTAS_TERRENO_MAX_INDICES) {
+        const linhas = arestasDoTerreno(malha);
+        if (linhas && linhas.length > 0) {
+          const g = new THREE.BufferGeometry();
+          g.setAttribute('position', new THREE.Float32BufferAttribute(linhas, 3));
+          grupo.add(new THREE.LineSegments(g, this.mats.edge()));
+        }
+      }
       this.picks = picksAnt;
       this.mats.noNivel = matsAnt;
     } else if (semKernel) {
