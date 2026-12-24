@@ -12,7 +12,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { garantirVista3dWasmUrl } from '@hestia/geom';
 import type { Project, SheetViewport } from '@hestia/model';
 import {
+  acrescentarRedes,
   construirVetoresVista3d,
+  redesDaCenaVista3d,
+  type RedeNoPapel,
+  emPranchaHidrossanitaria,
   liberarCenaVetorial,
   prepararCenaVetorial,
   segmentosDeCenaVista3d,
@@ -39,6 +43,7 @@ interface ItemRespostaVista3d {
   viewportId: string;
   chave: string;
   segs: Float32Array;
+  redes: RedeNoPapel[];
 }
 
 interface RespostaVista3d {
@@ -60,6 +65,21 @@ function instalarServidorVista3d(): void {
   let ultimoProjeto: Project | null = null;
   let ultimaVersao = -1;
   let cenaAtual: CenaVetorial | null = null;
+  let cenaIsometrica = false;
+  /** Cena da vista pedida: a de prancha hidrossanitária (isométrico das instalações) difere da comum; guarda só uma. */
+  const cenaPara = (projeto: Project, isometrico: boolean): CenaVetorial | null => {
+    if (cenaAtual && cenaIsometrica === isometrico) return cenaAtual;
+    if (cenaAtual) liberarCenaVetorial(cenaAtual);
+    const vetores = construirVetoresVista3d(projeto, isometrico) ?? {
+      trianglePositions: new Float32Array(0),
+      triangleIndices: new Uint32Array(0),
+      edges: new Float32Array(0),
+      box: new THREE.Box3(),
+    };
+    cenaAtual = prepararCenaVetorial(vetores);
+    cenaIsometrica = isometrico;
+    return cenaAtual;
+  };
   let ultimoId = 0;
 
   const processar = async (pedido: PedidoVista3d): Promise<void> => {
@@ -80,30 +100,15 @@ function instalarServidorVista3d(): void {
         escopo.postMessage({ id: pedido.id, versao: pedido.versao, itens: [], erro: 'projeto-ausente' } satisfies RespostaVista3d);
         return;
       }
-      if (!cenaAtual) {
-        const vetores = construirVetoresVista3d(ultimoProjeto) ?? {
-          trianglePositions: new Float32Array(0),
-          triangleIndices: new Uint32Array(0),
-          edges: new Float32Array(0),
-          box: new THREE.Box3(),
-        };
-        cenaAtual = prepararCenaVetorial(vetores);
-      }
       const itens: ItemRespostaVista3d[] = [];
       const transfer: Transferable[] = [];
-      if (cenaAtual) {
-        for (const vp of pedido.viewports) {
-          if (pedido.id < ultimoId) return;
-          const segs = segmentosDeCenaVista3d(cenaAtual, ultimoProjeto, vp);
-          itens.push({ viewportId: vp.id, chave: chaveViewport3d(vp), segs });
-          transfer.push(segs.buffer);
-        }
-      } else {
-        for (const vp of pedido.viewports) {
-          const segs = new Float32Array(0);
-          itens.push({ viewportId: vp.id, chave: chaveViewport3d(vp), segs });
-          transfer.push(segs.buffer);
-        }
+      for (const vp of pedido.viewports) {
+        if (pedido.id < ultimoId) return;
+        const cena = cenaPara(ultimoProjeto, emPranchaHidrossanitaria(ultimoProjeto, vp.id));
+        const segs = cena ? segmentosDeCenaVista3d(cena, ultimoProjeto, vp) : new Float32Array(0);
+        const redes = cena ? redesDaCenaVista3d(cena, ultimoProjeto, vp) : [];
+        itens.push({ viewportId: vp.id, chave: chaveViewport3d(vp), segs, redes });
+        transfer.push(segs.buffer);
       }
       escopo.postMessage({ id: pedido.id, versao: pedido.versao, itens, erro: null } satisfies RespostaVista3d, transfer);
     } catch (e) {
@@ -278,7 +283,9 @@ export function useVista3dAsync(
       }
       if (resp.erro === null) {
         for (const it of resp.itens) {
-          guardarNoCache(`${resp.versao}|${it.chave}`, segmentosParaParts(it.segs));
+          const vp = faltando.find((v) => v.id === it.viewportId);
+          const partes = segmentosParaParts(it.segs);
+          guardarNoCache(`${resp.versao}|${it.chave}`, vp ? acrescentarRedes(partes, it.redes, vp) : partes);
         }
         if (ativoRef.current) setRevisao((r) => r + 1);
       }

@@ -177,7 +177,7 @@ export const estatisticasArestasBase = { calculos: 0 };
 function arestasDaBase(base: BaseDeArestasLote, limiar: number): number[] {
   let a = base.cache.get(limiar);
   if (!a) {
-    a = arestasPorAngulo(base.posicoes, base.indices ?? null, limiar);
+    a = arestasPorAngulo(base.posicoes, base.indices ?? null, limiar, base.normais);
     base.cache.set(limiar, a);
     estatisticasArestasBase.calculos++;
   }

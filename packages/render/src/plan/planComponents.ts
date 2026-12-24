@@ -8,8 +8,9 @@ import { simboloLuminariaEmPlanta } from './planLuminaria.ts';
 import { destaquesDeCircuitos, etiquetasDeCircuitos } from './planCircuitos.ts';
 import { etiquetasDeComando, linhasDeComandoNaPlanta } from './planComandos.ts';
 import { marcasDeCondutoresNaPlanta } from './planFiacao.ts';
-import { etiquetaConexaoFaltante, etiquetasDeAltura, mesclarEtiquetasMep, posicionarEtiquetasMep, PRIORIDADE_ETIQUETA, type EtiquetaMep } from './planEtiquetasMep.ts';
-import { desenharProjecaoDoComponente, ehFamiliaPrumada, prumadaAtravessaNivel, rotuloDaPrumada } from './planPrumada.ts';
+import { etiquetaConexaoFaltante, etiquetasDeAltura, mesclarEtiquetasMep, posicionarEtiquetasMep, caixaDaEtiqueta, PRIORIDADE_ETIQUETA, type EtiquetaMep, type LinhaDeChamada } from './planEtiquetasMep.ts';
+import { comoEtiquetasDeTubo } from './planEtiquetasTubo.ts';
+import { desenharProjecaoDoComponente, ehPrumadaDoComponente, posicionarRotulosDePrumada, prumadaAtravessaNivel, rotuloDaPrumada } from './planPrumada.ts';
 import { ajustarEtiquetasAoAmbiente, caixaDasOpsDoComponente } from './planEtiquetasAmbiente.ts';
 import type { CaixaRotulo } from './roofsRotulos.ts';
 import { simbolosDePlanta } from './planComponentsSimbolos.ts';
@@ -384,11 +385,15 @@ export function componentsPlanOps(
   const numeros = numerosChamadaPreventivo(p, { levelId, ...(tubo.planId === undefined ? {} : { planId: tubo.planId }), lang });
   // Base das chamadas numeradas e caixas dos símbolos: os balões são afastados dos símbolos depois de desenhar todos.
   const baloes = colecaoDeBaloes(p, levelId, hidden);
+  // Rótulos de prumada: posicionados no fim, fora das peças, das paredes e das demais etiquetas.
+  const rotulosDePrumada: EtiquetaMep[] = [], chamadas: LinhaDeChamada[] = [];
+  // Sem etiquetas ligadas as peças só precisam de caixa quando há prumada a rotular.
+  const medirPecas = ligadas || Object.values(p.elements).some((e) => e.kind === 'component' && e.levelId === levelId && ehPrumadaDoComponente(p, e));
   for (const e of Object.values(p.elements)) {
     if (e.kind !== 'component' || hidden?.has(e.id)) continue;
     const familia = p.componentFamilies?.[e.familyId];
     const noNivel = e.levelId === levelId;
-    const prumada = ehFamiliaPrumada(e.familyId);
+    const prumada = ehPrumadaDoComponente(p, e);
     const prumadaForaDoNivel = !noNivel && prumada && prumadaAtravessaNivel(p, e, zNivel);
     if (noNivel || prumadaForaDoNivel) {
       if (noNivel && ehFamiliaPlacaDePlanta(familia)) {
@@ -415,7 +420,7 @@ export function componentsPlanOps(
       }
       const dominioEl = dominioDoComponente(p, e);
       const sistemaEl = sistemas?.get(e.id) ?? (dominioEl ? SIGLA_DO_DOMINIO[dominioEl] ?? dominioEl : undefined);
-      const opc = ligadas ? { ...tubo, sink: etq, sistema: sistemaEl } : tubo;
+      const opc = ligadas ? { ...tubo, sink: etq, sistema: sistemaEl, prumadaRotulada: prumada } : tubo;
       const inicioFills = fills.length;
       const inicioAereos = aereos.length;
       const inicioStrokes = strokes.length;
@@ -433,14 +438,12 @@ export function componentsPlanOps(
         fills.push(...ops.fills); strokes.push(...ops.strokes); labels.push(...ops.labels);
         registrarBalaoPreventivo(baloes, ops, iFills, iStrokes, inicioLabels, e.chamadaPlaca !== undefined);
       }
-      if (ligadas) {
+      if (medirPecas) {
         const caixa = caixaDasOpsDoComponente(fills, strokes, inicioFills, inicioAereos, aereos, inicioStrokes);
         if (caixa) obstaculos.push(caixa);
       }
-      if (prumada) {
-        const rotulo = rotuloDaPrumada(e, familia, escala);
-        if (rotulo) labels.push(rotulo);
-      }
+      const rotulo = prumada ? rotuloDaPrumada(p, e, familia, escala, ligadas ? tubo.etiquetas : undefined, sistemas?.get(e.id)) : null;
+      if (rotulo) rotulosDePrumada.push({ label: rotulo, prioridade: 0 });
     } else if (familia?.aberturaVertical !== undefined && componenteAtravessaCota(p, e, zNivel)) {
       desenharProjecaoDoComponente(p, e, zNivel, theme, strokes);
     }
@@ -460,14 +463,17 @@ export function componentsPlanOps(
         if (visivel) etq.push(etiquetaConexaoFaltante(no, tubo.escala!));
       }
     }
-    const lista = ajustarEtiquetasAoAmbiente(p, levelId, mesclarEtiquetasMep(etq));
+    const lista = comoEtiquetasDeTubo(p, levelId, escala, ajustarEtiquetasAoAmbiente(p, levelId, mesclarEtiquetasMep(etq)));
     const posicionadas = posicionarEtiquetasMep(lista, undefined, { obstaculos });
     labels.push(...posicionadas.labels);
+    for (const l of posicionadas.labels) { const c = caixaDaEtiqueta(l); if (c) obstaculos.push(c); }
     // Linha de chamada das etiquetas que precisaram sair do lugar para não cobrir outra.
     for (const linha of posicionadas.leaders) {
+      chamadas.push(linha);
       strokes.push({ pts: [linha.from, linha.to], closed: false, widthPx: 1, color: theme.inkSoft, alpha: 0.75 });
     }
   }
+  posicionarRotulosDePrumada(p, levelId, escala, rotulosDePrumada, obstaculos, { labels, strokes }, theme.inkSoft, chamadas);
   // Comandos de iluminação (ficha M56): a linha interruptor → luminária é camada fixa da planta, na cor do circuito da
   // luminária. `hidden` já traz a disciplina, o Hide in View e o filtro de sistemas, então a linha segue a mesma visibilidade.
   strokes.push(...linhasDeComandoNaPlanta(p, levelId, hidden, theme.inkSoft));

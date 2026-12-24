@@ -71,6 +71,17 @@ export interface VetoresDaCena {
   edges: Float32Array;
   /** Caixa do modelo (sem datum, chão ou grade). */
   box: THREE.Box3;
+  /** Eixos de tubos e conexões, desenhados por cima no isométrico das instalações. */
+  eixos?: EixoDeRede[];
+}
+
+/** Um segmento unifilar de rede: pontos na cena, cor do sistema e, nos tubos, o diâmetro nominal. */
+export interface EixoDeRede {
+  elementId: Id;
+  cor: string;
+  dn: number | null;
+  a: [number, number, number];
+  b: [number, number, number];
 }
 
 function materialDaCena(mats: Project['materials'] | undefined, id: Id): Material | undefined {

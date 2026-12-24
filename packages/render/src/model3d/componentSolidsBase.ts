@@ -442,8 +442,8 @@ export function primeiroTemUv(base: MalhasBase, grupo: GrupoLayout): boolean {
  */
 export function baseDeArestasDoGrupo(base: MalhasBase, grupo: GrupoLayout): BaseDeArestasLote {
   if (grupo.arestaBase) return grupo.arestaBase;
-  let materializada: { posicoes: ArrayLike<number>; indices: ArrayLike<number> | null } | null = null;
-  const materializar = (): { posicoes: ArrayLike<number>; indices: ArrayLike<number> | null } => {
+  let materializada: { posicoes: ArrayLike<number>; indices: ArrayLike<number> | null; normais: ArrayLike<number> } | null = null;
+  const materializar = (): { posicoes: ArrayLike<number>; indices: ArrayLike<number> | null; normais: ArrayLike<number> } => {
     if (materializada) return materializada;
     const { pieceTris, bodyTris } = grupo;
     if (bodyTris.length === 0) {
@@ -454,7 +454,7 @@ export function baseDeArestasDoGrupo(base: MalhasBase, grupo: GrupoLayout): Base
         indices[q * 3 + 1] = base.pecaIdx[t * 3 + 1]!;
         indices[q * 3 + 2] = base.pecaIdx[t * 3 + 2]!;
       }
-      materializada = { posicoes: base.pecaPos, indices };
+      materializada = { posicoes: base.pecaPos, indices, normais: base.pecaNor };
     } else if (pieceTris.length === 0) {
       const indices = new Uint32Array(bodyTris.length * 3);
       for (let q = 0; q < bodyTris.length; q++) {
@@ -463,14 +463,15 @@ export function baseDeArestasDoGrupo(base: MalhasBase, grupo: GrupoLayout): Base
         indices[q * 3 + 1] = base.corpoIdx![t * 3 + 1]!;
         indices[q * 3 + 2] = base.corpoIdx![t * 3 + 2]!;
       }
-      materializada = { posicoes: base.corpoPos!, indices };
+      materializada = { posicoes: base.corpoPos!, indices, normais: base.corpoNor! };
     } else {
       const nTri = pieceTris.length + bodyTris.length;
       const posicoes = new Float32Array(nTri * 9);
+      const normais = new Float32Array(nTri * 9);
       const indices = new Uint32Array(nTri * 3);
       let nv = 0;
       let ni = 0;
-      const copiar = (pos: VetorPreciso, idx: Uint32Array, tris: Uint32Array): void => {
+      const copiar = (pos: VetorPreciso, nor: VetorPreciso, idx: Uint32Array, tris: Uint32Array): void => {
         for (let q = 0; q < tris.length; q++) {
           const t = tris[q]!;
           for (let k = 0; k < 3; k++) {
@@ -478,19 +479,21 @@ export function baseDeArestasDoGrupo(base: MalhasBase, grupo: GrupoLayout): Base
             posicoes[nv * 3] = pos[i * 3]!;
             posicoes[nv * 3 + 1] = pos[i * 3 + 1]!;
             posicoes[nv * 3 + 2] = pos[i * 3 + 2]!;
+            normais.set([nor[i * 3]!, nor[i * 3 + 1]!, nor[i * 3 + 2]!], nv * 3);
             indices[ni++] = nv++;
           }
         }
       };
-      copiar(base.pecaPos, base.pecaIdx, pieceTris);
-      copiar(base.corpoPos!, base.corpoIdx!, bodyTris);
-      materializada = { posicoes, indices };
+      copiar(base.pecaPos, base.pecaNor, base.pecaIdx, pieceTris);
+      copiar(base.corpoPos!, base.corpoNor!, base.corpoIdx!, bodyTris);
+      materializada = { posicoes, indices, normais };
     }
     return materializada;
   };
   const arestaBase: BaseDeArestasLote = {
     get posicoes() { return materializar().posicoes; },
     get indices() { return materializar().indices; },
+    get normais() { return materializar().normais; },
     cache: new Map(),
   };
   grupo.arestaBase = arestaBase;
@@ -663,7 +666,7 @@ export function proxyLocal(dados: DadosLocaisDoComponente): { positions: number[
       tri(a!, d!, e!, n!);
     }
   }
-  const base: BaseDeArestasLote = { posicoes: positions, cache: new Map() };
+  const base: BaseDeArestasLote = { posicoes: positions, normais: normals, cache: new Map() };
   dados.proxy = { positions, normals, base };
   return dados.proxy;
 }

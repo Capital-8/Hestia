@@ -73,6 +73,8 @@ export interface ToolEnv {
   section?(): SectionToolContext | null;
   /** A vista ativa é um corte/elevação, mesmo que o cálculo (worker) ainda não tenha terminado. Escolhe a ferramenta certa. */
   isSectionView?(): boolean;
+  /** A vista ativa é o 3D (para a ajuda da ferramenta ser a do 3D, não a da planta). Ausente = planta. */
+  is3dView?(): boolean;
   levelId(): Id;
   selection(): Id[];
   setSelection(ids: Id[]): void;

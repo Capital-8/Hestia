@@ -87,6 +87,7 @@ export * from './quantitativosHidraulicos.ts';
 export * from './filtroSistemas.ts';
 export * from './trocaPeca.ts';
 export {
+  deslocamentoDoEncaixeNaPorta,
   planejarEncaixeDoTuboNaPorta,
   planejarTrocaDeDnDaPeca,
   planejarTrocaDeDnDaPorta,

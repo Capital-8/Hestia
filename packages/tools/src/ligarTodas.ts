@@ -1,4 +1,4 @@
-import { dominioDaFamiliaDeTubo, ligacoesDoComponenteNoMundo, resolverComponente } from '@hestia/engine';
+import { aparelhoDaFamilia, dominioDaFamiliaDeTubo, ligacoesDoComponenteNoMundo, normalizarNomeHidraulico, resolverComponente } from '@hestia/engine';
 import { isComponent, ProjectStore, type Command, type Component, type Familia, type Id, type Project } from '@hestia/model';
 import { planejarLigacao, type AlternativaLigacao, type DestinoLigacao } from './ligarRota.ts';
 import { langOf } from './i18n.ts';
@@ -25,9 +25,7 @@ export interface ItemResumoLigarTodas {
   ligacaoId: string;
   dominio: string;
   estado: EstadoPortaLote;
-  destino?: string;
-  motivo?: string;
-  sugestao?: string;
+  destino?: string; motivo?: string; sugestao?: string;
 }
 
 export interface OpcoesLigarTodas {
@@ -48,11 +46,8 @@ export interface ResultadoLigarTodas {
 
 // CONFERIR: valor típico de mercado (conferir)
 const DN_PADRAO_MERCADO: Readonly<Record<string, number>> = {
-  esgoto: 100,
-  agua_fria: 25,
-  agua_quente: 25,
-  eletroduto: 20,
-  incendio: 25,
+  esgoto: 100, agua_fria: 25, agua_quente: 25,
+  eletroduto: 20, incendio: 25,
 };
 
 /** Lê DN padrão de `p.notasProjeto` (quando editado no projeto) com fallback documentado. */
@@ -77,15 +72,66 @@ function ambienteGravador(store: ProjectStore, base: ToolEnv, comandos: Command[
   };
 }
 
-const ehConexaoOuTubo = (p: Project, comp: Component): boolean => {
-  const cat = p.componentFamilies?.[comp.familyId]?.categoria;
-  return cat === 'tubulacao' || cat === 'eletroduto' || cat === 'conexao_tubo';
-};
+const ehConexaoOuTubo = (p: Project, comp: Component): boolean => ['tubulacao', 'eletroduto', 'conexao_tubo'].includes(p.componentFamilies?.[comp.familyId]?.categoria ?? '');
 
-const ehTuboReal = (p: Project, comp: Component): boolean => {
-  const cat = p.componentFamilies?.[comp.familyId]?.categoria;
-  return cat === 'tubulacao' || cat === 'eletroduto';
-};
+const ehTuboReal = (p: Project, comp: Component): boolean => ['tubulacao', 'eletroduto'].includes(p.componentFamilies?.[comp.familyId]?.categoria ?? '');
+
+/** Nome da família (ou o id, na falta dela) reduzido para casar aparelhos, inclusive famílias do usuário. */
+function aparelhoDe(p: Project, c: Component): { id: string | null; nome: string } {
+  const nome = p.componentFamilies?.[c.familyId]?.nome ?? c.familyId;
+  return { id: aparelhoDaFamilia(c.familyId, nome)?.id ?? null, nome: normalizarNomeHidraulico(`${c.familyId} ${nome}`) };
+}
+
+/** Famílias em que o vaso sanitário nunca pode descarregar (ralos e caixas sifonadas são coletores de águas servidas, não de fezes). */
+function destinoProibidoParaVaso(p: Project, componentId: Id): boolean {
+  const c = p.elements[componentId];
+  if (!isComponent(c) || ehConexaoOuTubo(p, c)) return false;
+  const a = aparelhoDe(p, c);
+  return a.id === 'ralo' || /ralo\b|caixa[ _]sifonada/.test(a.nome);
+}
+
+function ehVaso(p: Project, c: Component): boolean {
+  const a = aparelhoDe(p, c);
+  return a.id === 'vaso' || /bacia sanitaria/.test(a.nome);
+}
+
+/** Verdadeiro quando, pela rede já ligada, o esgoto da peça chega a uma ENTRADA de ralo ou caixa sifonada. */
+function descarregaEmRalo(p: Project, origemId: Id): boolean {
+  const fila: Id[] = [origemId];
+  const vistos = new Set<Id>(fila);
+  for (let i = 0; i < fila.length; i++) {
+    const de = fila[i] as Id;
+    const c = p.elements[de];
+    if (!isComponent(c)) continue;
+    for (const { componenteId } of Object.values(c.ligacoes ?? {})) {
+      const viz = p.elements[componenteId];
+      if (!isComponent(viz)) continue;
+      if (destinoProibidoParaVaso(p, componenteId)) {
+        const porEntrada = Object.entries(viz.ligacoes ?? {}).some(([porta, l]) => l.componenteId === de && porta.startsWith('entrada'));
+        if (porEntrada) return true;
+        continue;
+      }
+      if (vistos.has(componenteId) || !ehConexaoOuTubo(p, viz)) continue;
+      vistos.add(componenteId);
+      fila.push(componenteId);
+    }
+  }
+  return false;
+}
+
+/** Esgoto é por gravidade: nenhum ponto da rota pode ficar acima da cota da origem. */
+function rotaSobe(alt: { fantasmas: ReadonlyArray<{ a: readonly number[]; b: readonly number[] }> }, zOrigem: number): boolean {
+  return alt.fantasmas.some((f) => (f.b[2] ?? 0) > zOrigem + 1e-5 || (f.a[2] ?? 0) > zOrigem + 1e-5);
+}
+
+const MESMO_Z = 1e-4;
+
+/** Marcador de prumada: a ligação chega ao topo/base mesmo vindo de cota abaixo (o marcador representa o tubo vertical inteiro). */
+function destinoEhPrumada(p: Project, dest: DestinoLigacao): boolean {
+  if (dest.tipo !== 'porta') return false;
+  const c = p.elements[dest.alvo.componentId];
+  return isComponent(c) && /^fam_prumada_/.test(c.familyId);
+}
 
 /** Portas abertas de um componente (resolve só ele; não obriga a varrer o projeto inteiro). */
 function portasAbertasDoComponente(p: Project, c: Component): LigacaoAberta[] {
@@ -208,15 +254,25 @@ function destinosParaPorta(
   opc: OpcoesLigarTodas,
   levelId: Id,
   aparelhoIds: ReadonlySet<Id>,
+  recusas: string[] = [],
 ): DestinoLigacao[] {
   const out: DestinoLigacao[] = [];
   const origPos = orig.lig.posicaoMundo;
+  const origComp = p.elements[orig.componentId];
+  const vaso = isComponent(origComp) && ehVaso(p, origComp);
+  const esgoto = orig.lig.dominio === 'esgoto';
+  const recusaRalo = 'Vaso sanitário não pode descarregar em ralo sifonado ou caixa sifonada.';
+  const recusaSobe = 'Esgoto por gravidade não pode subir até o destino.';
   const aceitos = orig.lig.aceita.filter((d) => DOMINIOS_DE_TUBO.has(d));
 
   // 1) Destino explícito ("Ligar à rede"): ponta aberta ou meio do tubo indicado.
   if (opc.redeDestinoId && opc.redeDestinoId !== orig.componentId) {
     const compD = p.elements[opc.redeDestinoId];
     if (isComponent(compD) && compD.levelId === levelId) {
+      if (vaso && esgoto && destinoProibidoParaVaso(p, compD.id)) {
+        recusas.push(recusaRalo);
+        return out;
+      }
       const meio = extremosDoTubo(p, compD)
         ? meioDeTubo(p, compD.familyId, { x: origPos[0], y: origPos[1] }, origPos[2], 30, 0.15, 30, orig.componentId)
         : null;
@@ -248,8 +304,12 @@ function destinosParaPorta(
           const xyz: [number, number, number] = [ext.a[0] + t * dx, ext.a[1] + t * dy, ext.a[2] + t * dz];
           const dPlano = Math.hypot(xyz[0] - origPos[0], xyz[1] - origPos[1]);
           if (dPlano <= raio && Math.abs(xyz[2] - origPos[2]) <= raio) {
-            const meio: MeioDeTubo = { c: e, ext, xyz };
-            cands.push({ d: dPlano, dz: Math.abs(xyz[2] - origPos[2]), dest: { tipo: 'meio', meio } });
+            if (esgoto && xyz[2] > origPos[2] + MESMO_Z) {
+              if (!recusas.includes(recusaSobe)) recusas.push(recusaSobe);
+            } else {
+              const meio: MeioDeTubo = { c: e, ext, xyz };
+              cands.push({ d: dPlano, dz: Math.abs(xyz[2] - origPos[2]), dest: { tipo: 'meio', meio } });
+            }
           }
         }
       }
@@ -264,6 +324,10 @@ function destinosParaPorta(
             const cat = p.componentFamilies?.[e.familyId]?.categoria;
             if (cat === 'loucas' || cat === 'equipamento') continue;
           }
+          if (esgoto && l.lig.posicaoMundo[2] > origPos[2] + MESMO_Z) {
+            if (!recusas.includes(recusaSobe)) recusas.push(recusaSobe);
+            continue;
+          }
           cands.push({ d: dist2d(origPos, l.lig.posicaoMundo), dz: 0, dest: { tipo: 'porta', alvo: l } });
         }
       }
@@ -276,6 +340,10 @@ function destinosParaPorta(
     if (ehTuboReal(p, e)) continue; // pontas de tubo já entraram pelo índice acima
     const fam = p.componentFamilies?.[e.familyId];
     if (!fam?.ligacoes?.length) continue;
+    if (vaso && esgoto && destinoProibidoParaVaso(p, e.id)) {
+      if (!recusas.includes(recusaRalo)) recusas.push(recusaRalo);
+      continue;
+    }
     const temDominioAceito = fam.ligacoes.some((l) => l.quando !== undefined || aceitos.includes(l.dominio));
     if (!temDominioAceito) continue;
     for (const l of portasAbertasDoComponente(p, e)) {
@@ -286,6 +354,10 @@ function destinosParaPorta(
         if (cat === 'loucas' || cat === 'equipamento') continue;
       }
       const ehPrumada = /prumada/i.test(e.familyId) || /prumada/i.test(e.mark);
+      if (esgoto && l.lig.posicaoMundo[2] > origPos[2] + MESMO_Z && !/^fam_prumada_/.test(e.familyId)) {
+        if (!recusas.includes(recusaSobe)) recusas.push(recusaSobe);
+        continue;
+      }
       const d = dist2d(origPos, l.lig.posicaoMundo) - (ehPrumada ? 0.5 : 0);
       // Prumada no mesmo ponto em planta (base e topo): desempata pela cota, para a origem acima pegar o topo e a origem abaixo, a base.
       cands.push({ d, dz: ehPrumada ? Math.abs(l.lig.posicaoMundo[2] - origPos[2]) : 0, dest: { tipo: 'porta', alvo: l } });
@@ -331,17 +403,22 @@ export function ligarTodasAsPortas(env: ToolEnv, opc: OpcoesLigarTodas = {}): Re
       continue;
     }
 
-    const candidatos = destinosParaPorta(store.project, atualOrig, opc, levelId, aparelhoIds);
+    const recusas: string[] = [];
+    const candidatos = destinosParaPorta(store.project, atualOrig, opc, levelId, aparelhoIds, recusas);
     if (candidatos.length === 0) {
       const dnSug = dnPadraoDoProjeto(store.project, atualOrig.lig.dominio);
+      const motivo = recusas[0] ?? `Nenhuma rede ou prumada compatível (${atualOrig.lig.dominio}, DN ${dnSug} mm) encontrada no pavimento.`;
+      const sugestao = recusas.length > 0
+        ? 'Sugestão: leve a ligação a um ramal, coletor ou caixa de inspeção em cota adequada.'
+        : 'Desenhe um trecho principal ou prumada próxima com o mesmo domínio.';
       itens.push({
         componentId: atualOrig.componentId,
         nomePeca,
         ligacaoId: atualOrig.lig.id,
         dominio: atualOrig.lig.dominio,
         estado: 'pendente',
-        motivo: `Nenhuma rede ou prumada compatível (${atualOrig.lig.dominio}, DN ${dnSug} mm) encontrada no pavimento.`,
-        sugestao: 'Desenhe um trecho principal ou prumada próxima com o mesmo domínio.',
+        motivo,
+        sugestao,
       });
       pendentes++;
       continue;
@@ -369,6 +446,10 @@ export function ligarTodasAsPortas(env: ToolEnv, opc: OpcoesLigarTodas = {}): Re
       }
       let cruzou = false;
       for (const alt of semBloq) {
+        if (atualOrig.lig.dominio === 'esgoto' && !destinoEhPrumada(store.project, dest) && rotaSobe(alt, atualOrig.lig.posicaoMundo[2])) {
+          registrarMotivo('Esgoto por gravidade não pode subir até o destino.', 'Sugestão: escolha um ramal ou coletor em cota igual ou mais baixa.');
+          continue;
+        }
         if (cruzaTuboNoMesmoNivel(store.project, alt, atualOrig.lig.dominio)) {
           cruzou = true;
           continue;
@@ -395,6 +476,19 @@ export function ligarTodasAsPortas(env: ToolEnv, opc: OpcoesLigarTodas = {}): Re
         if (problemasNovos(antesDaPorta, store.project).length > 0) {
           store = new ProjectStore(antesDaPorta);
           registrarMotivo('A ligação geraria erro geométrico na rede.');
+          continue;
+        }
+        const origemComp = store.project.elements[atualOrig.componentId];
+        if (atualOrig.lig.dominio === 'esgoto' && isComponent(origemComp) && ehVaso(store.project, origemComp)
+          && descarregaEmRalo(store.project, atualOrig.componentId)) {
+          store = new ProjectStore(antesDaPorta);
+          registrarMotivo('Vaso sanitário não pode descarregar em ralo sifonado ou caixa sifonada.', 'Sugestão: leve a ligação a um ramal, coletor ou caixa de inspeção em cota adequada.');
+          continue;
+        }
+        const depoisOrig = store.project.elements[atualOrig.componentId];
+        if (!isComponent(depoisOrig) || depoisOrig.ligacoes?.[atualOrig.lig.id] === undefined) {
+          store = new ProjectStore(antesDaPorta);
+          registrarMotivo('A rota criada não fechou a ligação: a porta ficaria aberta.', 'Sugestão: ajuste a bitola ou desenhe o ramal até a porta.');
           continue;
         }
         gravados.push(...tmpCmds);

@@ -1,9 +1,13 @@
 import { act, mais, panel, soonS, stack, t, tool, type RibbonPanel } from '../model.ts';
+import type { FiltroPaleta } from '../../paletaMoveis.ts';
+
+const acaoHidro = (label: ReturnType<typeof t>, icon: string, filtro?: FiltroPaleta) =>
+  act('familiasHidro', 'small', label, { icon, ...(filtro ? { arg: filtro } : {}) });
 
 /**
  * Painel Hidráulica da aba Sistemas (decisão do dono, 12/12: faixa por disciplina). Cada ferramenta grande tem três
  * pequenas empilhadas ao lado; o que é raro fica no "Mais ▾" do próprio grupo. Os itens de família abrem a Biblioteca
- * hidráulica, onde a família correspondente já está (nada de ferramenta nova inventada).
+ * hidráulica já filtrada pela família pedida (ralo, caixa d'água, prumada...), cada um com ícone próprio.
  */
 export function painelHidraulica(): RibbonPanel {
   return panel('sis-hidraulica', t('Hidráulica', 'Plumbing'),
@@ -11,22 +15,23 @@ export function painelHidraulica(): RibbonPanel {
     stack(
       act('pecasDoTipo', 'small', t('Conexão', 'Fitting')),
       tool('pecaLinha', 'small', { label: t('Registro', 'Valve'), icon: 'mepPecaLinha' }),
-      act('familiasHidro', 'small', t('Prumada', 'Riser')),
+      acaoHidro(t('Prumada', 'Riser'), 'mepPrumada', 'prumada'),
     ),
     act('aparelhoSanitario', 'large'),
     stack(
-      act('familiasHidro', 'small', t('Ralo', 'Drain')),
-      act('familiasHidro', 'small', t("Caixa d'água", 'Water tank')),
-      act('familiasHidro', 'small', t('Caixa de inspeção', 'Inspection box')),
+      acaoHidro(t('Ralo', 'Drain'), 'mepRalo', 'ralo'),
+      acaoHidro(t("Caixa d'água", 'Water tank'), 'mepCaixaDagua', 'caixa_dagua'),
+      acaoHidro(t('Caixa de inspeção', 'Inspection box'), 'mepCaixaInspecao', 'caixa_inspecao'),
     ),
     mais(t('Mais', 'More'),
-      act('familiasHidro', 'small', t('Caixa de gordura', 'Grease trap')),
-      act('familiasHidro', 'small', t('Sifão', 'Trap')),
+      acaoHidro(t('Caixa de gordura', 'Grease trap'), 'mepCaixaGordura', 'caixa_gordura'),
+      acaoHidro(t('Sifão', 'Trap'), 'mepSifao', 'sifao'),
       soonS(t('Tubo flexível', 'Flex duct'), 'mepTuboFlexivel'),
-      act('familiasHidro', 'small', t('Acessórios', 'Accessories')),
-      act('familiasHidro', 'small', t('Barrilete', 'Manifold')),
+      acaoHidro(t('Acessórios', 'Accessories'), 'mepAcessorios', 'acessorios'),
+      // sem família própria de barrilete: abre o grupo hidráulico inteiro (tubos, tês e registros)
+      acaoHidro(t('Barrilete', 'Manifold'), 'mepBarrilete'),
       act('catalogoMep', 'small', t('Catálogo de tubos', 'Pipe catalog')),
-      act('familiasHidro', 'small', t('Famílias hidráulicas', 'Plumbing families')),
+      acaoHidro(t('Famílias hidráulicas', 'Plumbing families'), 'mepTubosConexoes'),
       act('plantaHidro', 'small'),
     ),
   );

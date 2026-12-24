@@ -67,7 +67,7 @@ export type RibbonItem =
   /** Ferramenta do editor: o clique chama `editor.setTool`; mostra o atalho no tooltip. */
   | { kind: 'tool'; tool: ToolId; size: Size; label?: Txt; icon?: string }
   /** Ação pontual (diálogo, alternador, comando). */
-  | { kind: 'action'; action: ActionId; size: Size; label?: Txt }
+  | { kind: 'action'; action: ActionId; size: Size; label?: Txt; icon?: string; arg?: string }
   /** Alternador de opção da ferramenta (modo de desenho): aparece pressionado quando `test` vale. */
   | { kind: 'option'; label: Txt; icon: string; size: Size; test: (o: ToolOptions) => boolean; patch: Partial<ToolOptions>; restart?: ToolId }
   /** SUPLEMENTOS: botão contribuído por um suplemento (só na aba Suplementos). `command` é o id qualificado `<pluginId>:<id>`. */
@@ -97,7 +97,7 @@ export const t = (pt: string, en: string): Txt => ({ pt, en });
 
 /** Construtores: mantêm as listas de abas curtas e legíveis. */
 export const tool = (id: ToolId, size: Size = 'large', o: { label?: Txt; icon?: string } = {}): RibbonItem => ({ kind: 'tool', tool: id, size, ...o });
-export const act = (action: ActionId, size: Size = 'large', label?: Txt): RibbonItem => ({ kind: 'action', action, size, ...(label ? { label } : {}) });
+export const act = (action: ActionId, size: Size = 'large', label?: Txt, extra?: { icon?: string; arg?: string }): RibbonItem => ({ kind: 'action', action, size, ...(label ? { label } : {}), ...(extra ?? {}) });
 export const soon = (label: Txt, icon?: string, size: Size = 'large'): RibbonItem => ({ kind: 'soon', label, size, ...(icon ? { icon } : {}) });
 export const soonS = (label: Txt, icon?: string): RibbonItem => soon(label, icon, 'small');
 export const split = (main: RibbonItem, menu: RibbonItem[], label?: Txt): RibbonItem => ({ kind: 'split', main, menu, size: main.kind === 'stack' ? 'large' : main.size, ...(label ? { label } : {}) });

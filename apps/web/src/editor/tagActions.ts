@@ -1,4 +1,4 @@
-import { areaPlanOf, beamMidPoint, caixaChamadaMm, defaultTagFamilyIdOf, duplicateMarks, elementTagText, isBeam, isColumn, isElementoEstrutural, isFooting, isOpening, isWall, markAssignments, mepTagCategoryOf, newId, planAnnotationsOf, posicionarChamadasArmadura, sectionAnnotationsOf, TAG_FAMILY_PADRAO, tagFamiliesOf, type Element, type ElementTag, type Id, type Project } from '@hestia/model';
+import { areaPlanOf, beamMidPoint, caixaChamadaMm, defaultTagFamilyIdOf, duplicateMarks, elementTagText, etiquetaAutomaticaInforma, isBeam, isColumn, isElementoEstrutural, isFooting, isOpening, isWall, markAssignments, mepTagCategoryOf, newId, planAnnotationsOf, posicionarChamadasArmadura, sectionAnnotationsOf, TAG_FAMILY_PADRAO, tagFamiliesOf, type Element, type ElementTag, type Id, type Project } from '@hestia/model';
 import { levelFrames, openingTagPoint, pointAt } from '@hestia/engine';
 import { editor } from './controller.ts';
 import { useUi } from './state.ts';
@@ -84,7 +84,7 @@ export function untaggedCountsByCategory(): Record<string, number> {
   for (const e of Object.values(p.elements)) {
     if (e.kind === 'room' || levelOf(p, e) !== levelId || existing.has(e.id)) continue;
     const key = e.kind === 'component' ? categoriaMepDe(p, e) : e.kind;
-    if (!key) continue;
+    if (!key || (e.kind === 'component' && !etiquetaAutomaticaInforma(p, e))) continue;
     counts[key] = (counts[key] ?? 0) + 1;
   }
   return counts;
@@ -105,6 +105,7 @@ export function tagAllNotTagged(opts?: TagAllOptions): number {
   const alvos = Object.values(p.elements)
     .filter((e) => {
       if (e.kind === 'room' || levelOf(p, e) !== levelId || existing.has(e.id)) return false;
+      if (e.kind === 'component' && !etiquetaAutomaticaInforma(p, e)) return false;
       const key = e.kind === 'component' ? categoriaMepDe(p, e) : e.kind;
       return key !== null && (!opts?.categories || opts.categories.has(key));
     });

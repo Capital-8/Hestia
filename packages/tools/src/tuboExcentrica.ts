@@ -1,6 +1,6 @@
-import { avaliarEncontro, posicionarConexao, resolverFamilia, type RegrasConexao, type TrechoEncontro } from '@hestia/engine';
+import { avaliarEncontro, deslocamentoDoEncaixeNaPorta, posicionarConexao, resolverFamilia, type RegrasConexao, type TrechoEncontro } from '@hestia/engine';
 import { familiaDaBiblioteca, isComponent, type Familia, type Project } from '@hestia/model';
-import { extremosDoTubo, type ExtremosTubo, type PontoTubo } from './tuboGeometria.ts';
+import { extremosDoTubo, tuboSob, type ExtremosTubo, type PontoTubo } from './tuboGeometria.ts';
 
 /*
  * Redução EXCÊNTRICA no traçado (ficha B6b). O eixo do trecho MENOR de uma redução excêntrica fica deslocado em relação ao do maior
@@ -47,13 +47,39 @@ export function deslocamentoDoNo(p: Project, regras: RegrasConexao, fams: Record
   return d ? menos(d[1] ?? ZERO, d[0] ?? ZERO) : [...ZERO];
 }
 
+/** O deslocamento pedido para a derivacao cai sobre o mesmo tubo (ao longo dele, dentro do vao)? */
+function derivacaoPodeDeslizar(p: Project, familiaId: string, pt: PontoTubo, deslocamento: readonly number[]): boolean {
+  if (nulo(deslocamento)) return true;
+  const sob = tuboSob(p, familiaId, pt.xyz, 1e-4, 1e-4);
+  if (!sob) return false;
+  const { a, b } = sob.ext;
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const dz = b[2] - a[2];
+  const L2 = dx * dx + dy * dy + dz * dz;
+  if (L2 < 1e-12) return false;
+  const q = mais(pt.xyz, deslocamento);
+  const t = ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy + (q[2] - a[2]) * dz) / L2;
+  if (t < 0 || t > 1) return false;
+  const px = a[0] + t * dx;
+  const py = a[1] + t * dy;
+  const pz = a[2] + t * dz;
+  return Math.hypot(q[0] - px, q[1] - py, q[2] - pz) <= 1e-4;
+}
+
 /** Nó da ponta de uma cadeia: o deslocamento exigido (relativo ao ponto clicado), ou `null` se a ponta é livre. */
 function ancora(p: Project, regras: RegrasConexao, fams: Record<string, Familia>, familiaId: string, pt: PontoTubo, trecho: TrechoEncontro, ponta: 'a' | 'b'): V3 | null {
   if (pt.derivacao) return [...ZERO];
   if (!pt.alvo) return null;
   const outro = p.elements[pt.alvo.componentId];
   const ext: ExtremosTubo | null = isComponent(outro) && outro.familyId === familiaId ? extremosDoTubo(p, outro) : null;
-  if (!ext) return [...ZERO];
+  if (!ext) {
+    if (!isComponent(outro)) return [...ZERO];
+    const famOutro = p.componentFamilies?.[outro.familyId];
+    if (famOutro && (famOutro.categoria === 'tubulacao' || famOutro.categoria === 'eletroduto')) return [...ZERO];
+    // Porta de aparelho/caixa com DN diferente: a redução/ampliação na porta desloca o eixo do tubo (inclusive a excentricidade).
+    return deslocamentoDoEncaixeNaPorta(p, { componenteId: pt.alvo.componentId, ligacaoId: pt.alvo.ligacaoId }, familiaId, trecho.dominio ?? '', trecho.dn) ?? [...ZERO];
+  }
   const lado = pt.alvo.ligacaoId === ext.idA ? 'a' : 'b';
   const portaReal = lado === 'a' ? ext.a : ext.b;
   // Eixo real do tubo existente (continuação de um trecho já deslocado) mais o deslocamento do nó.
@@ -119,6 +145,15 @@ export function trechosComExcentrica(p: Project, regras: RegrasConexao | null, f
   if (sh.every(nulo) && (sb === null || nulo(sb))) return crus();
   // Diferença que as duas pontas fixas não fecham.
   const m: V3 = sa !== null && sb !== null ? menos(sb, sh[n - 1] as V3) : [...ZERO];
+  // Ponta que é derivação no meio de um tubo existente pode deslizar ao longo dele, se o deslocamento couber no vão.
+  if (!nulo(m)) {
+    if (pts[n]?.derivacao && derivacaoPodeDeslizar(p, familiaId, pts[n] as PontoTubo, sh[n - 1] as V3)) {
+      m.fill(0);
+    } else if (pts[0]?.derivacao && derivacaoPodeDeslizar(p, familiaId, pts[0] as PontoTubo, mais(sh[0] as V3, m))) {
+      for (let k = 0; k < n; k++) sh[k] = mais(sh[k] as V3, m);
+      m.fill(0);
+    }
+  }
   const fixo = new Map<number, V3>();
   let inclina = false;
   if (!nulo(m)) {

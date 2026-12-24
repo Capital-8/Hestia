@@ -28,9 +28,11 @@ const CATEGORIAS_MEP = new Set([
 ]);
 const DISCIPLINAS_MEP = new Set(['eletrico', 'hidrossanitario', 'hvac', 'preventivo']);
 
-/** Família MEP (elétrica, hidrossanitária, HVAC, preventivo ou quadro); arquitetura/marcenaria/mobiliário retornam false. */
-export function familiaElegivelLod(familia: Pick<Familia, 'categoria' | 'disciplina'> | undefined, familyId: string): boolean {
+/** Família MEP (elétrica, hidrossanitária, HVAC, preventivo ou quadro); arquitetura/marcenaria/mobiliário retornam false.
+ *  Curvas e joelhos de eletroduto/eletrocalha nunca viram caixa no LOD: o proxy de caixa destruiria a forma curva. */
+export function familiaElegivelLod(familia: Pick<Familia, 'categoria' | 'disciplina' | 'nome'> | undefined, familyId: string): boolean {
   if (familyId.startsWith('fam_inc_') || familyId.startsWith('fam_quadro')) return true;
+  if (/curva|joelho/i.test(familyId) || (familia?.nome !== undefined && /curva|joelho/i.test(familia.nome))) return false;
   if (!familia) return false;
   return (familia.disciplina !== undefined && DISCIPLINAS_MEP.has(familia.disciplina)) || CATEGORIAS_MEP.has(familia.categoria);
 }

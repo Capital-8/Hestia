@@ -299,6 +299,10 @@ function chaveTituloLegenda(p: Project, view: Extract<SheetViewSource, { kind: '
     if (temPlacas) return 'rn_sheet_legend_plates';
     return 'rn_sheet_legend_fire';
   }
+  const itens = legendaDaVista(p, view.levelId, view.planId);
+  // Legendas só com sistemas hidrossanitários (linha na cor do sistema) não são "elétricas".
+  const soHidro = itens.length > 0 && itens.every((i) => i.cor !== undefined || i.familiaId.startsWith('sistema:'));
+  if (soHidro) return 'rn_sheet_legend_hydraulic';
   return legendaSoDePlacas(p, view.levelId, view.planId) ? 'rn_sheet_legend_plates' : 'rn_sheet_legend_electrical';
 }
 

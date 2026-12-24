@@ -19,6 +19,7 @@ import {
   type MalhasBase,
   type RegistroComponente,
 } from './componentSolidsBase.ts';
+import { familiaElegivelLod } from './lodComponentes3d.ts';
 
 export {
   MATERIAIS_DE_COMPONENTE,
@@ -115,7 +116,8 @@ export function buildComponentSolids(p: Project, levelId: Id, opcoes?: OpcoesCom
       const cat = categoriaDoElemento(c, p);
       if (!cat) continue;
       const res = resolverComponente(p, c);
-      if (comLod?.has(c.id)) {
+      const elegivelLod = familiaElegivelLod(p.componentFamilies?.[c.familyId], c.familyId);
+      if (comLod?.has(c.id) && elegivelLod) {
         const dados = dadosLocais(p, c, res);
         const proxy = proxyLocal(dados);
         if (proxy && dados.materialPrincipal !== null) {
