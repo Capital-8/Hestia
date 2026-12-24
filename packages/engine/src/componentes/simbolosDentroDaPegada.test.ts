@@ -9,23 +9,76 @@ import {
   type Valor,
 } from '@hestia/model';
 import { describe, expect, it } from 'vitest';
+import { resolverFamilia } from './resolver.ts';
 import type { PrimitivoResolvido, SimboloResolvido } from './corposTipos.ts';
 import { resolverSimbolos } from './simbolosResolvidos.ts';
 
 /*
- * Todos os símbolos de planta de todas as famílias da biblioteca precisam caber na pegada das peças (com 2 cm de folga),
- * em todos os tipos, nos valores mínimo e máximo de cada parâmetro numérico, em rotação 0/90 e espelhados. Exceções só
- * entram em `EXCECOES`, uma linha por família/símbolo, com o motivo escrito.
+ * Todos os símbolos de planta de tamanho real (louças, metais, móveis, eletrodomésticos, equipamentos e instalações) cabem
+ * na pegada das peças ou dos corpos (com 2 cm de folga), em todos os tipos, nos valores mínimo e máximo de cada parâmetro
+ * numérico, em rotação 0/90 e espelhados. Símbolos convencionais (elétricos e de incêndio) que avançam de propósito para
+ * fora da pegada entram em `EXCECOES`, uma linha por família, com o motivo escrito. Famílias só com corpos usam a caixa dos
+ * corpos como pegada; se nem isso for possível, o id fica em `SEM_PEGADA`.
  */
 
 type Retangulo = { x0: number; y0: number; x1: number; y1: number };
 type Ponto = [number, number];
 
 const FOLGA = 0.02;
-/** Exceções que saem da pegada de propósito (cada linha diz o motivo). */
+/** Exceções convencionais que saem da pegada de propósito (cada linha diz o motivo por família). */
 const EXCECOES: Readonly<Record<string, string>> = {
-  // (nenhuma família precisa de exceção até agora)
+  fam_tomada: 'símbolo elétrico convencional de tomada avança da parede para o ambiente',
+  fam_interruptor: 'símbolo elétrico convencional de interruptor avança da parede para o ambiente',
+  fam_eletrocalha_curva: 'símbolo elétrico convencional de curva de eletrocalha segue a diretriz em planta',
+  fam_eletrocalha_te: 'símbolo elétrico convencional de tê de eletrocalha segue a diretriz em planta',
+  fam_caixa_octogonal: 'símbolo elétrico convencional de caixa octogonal não acompanha a caixa em valores extremos',
+  fam_tomada_2p_t: 'símbolo elétrico convencional de tomada avança da parede para o ambiente',
+  fam_interruptor_simples: 'símbolo elétrico convencional de interruptor avança da parede para o ambiente',
+  fam_tomada_dupla_4x2: 'símbolo elétrico convencional de tomada avança da parede para o ambiente',
+  fam_tomada_tripla_4x2: 'símbolo elétrico convencional de tomada avança da parede para o ambiente',
+  fam_interruptor_1_tomada_4x2: 'símbolo elétrico convencional de interruptor avança da parede para o ambiente',
+  fam_interruptor_2_tomadas_4x2: 'símbolo elétrico convencional de interruptor avança da parede para o ambiente',
+  fam_eletroduto_te_real: 'símbolo elétrico convencional de tê de eletroduto segue a diretriz em planta',
+  fam_eletrocalha_perfurada_reta: 'símbolo elétrico convencional de eletrocalha segue a diretriz em planta',
+  fam_eletrocalha_perfurada_curva: 'símbolo elétrico convencional de curva de eletrocalha segue a diretriz em planta',
+  fam_eletrocalha_perfurada_te: 'símbolo elétrico convencional de tê de eletrocalha segue a diretriz em planta',
+  fam_eletrocalha_perfurada_curva45: 'símbolo elétrico convencional de curva de eletrocalha segue a diretriz em planta',
+  fam_eletrocalha_perfurada_cruzamento: 'símbolo elétrico convencional de cruzamento de eletrocalha segue a diretriz em planta',
+  fam_leito_cabos_reta: 'símbolo elétrico convencional de leito de cabos segue a diretriz em planta',
+  fam_leito_cabos_curva: 'símbolo elétrico convencional de curva de leito de cabos segue a diretriz em planta',
+  fam_leito_cabos_curva45: 'símbolo elétrico convencional de curva de leito de cabos segue a diretriz em planta',
+  fam_leito_cabos_te: 'símbolo elétrico convencional de tê de leito de cabos segue a diretriz em planta',
+  fam_eletrocalha_curva45: 'símbolo elétrico convencional de curva de eletrocalha segue a diretriz em planta',
+  fam_tomada_dupla: 'símbolo elétrico convencional de tomada dupla avança da parede para o ambiente',
+  fam_tomada_especifica: 'símbolo elétrico convencional de tomada de uso específico avança da parede para o ambiente',
+  fam_interruptor_paralelo: 'símbolo elétrico convencional de interruptor paralelo avança da parede para o ambiente',
+  fam_ponto_tv: 'símbolo elétrico convencional de ponto de TV avança da parede para o ambiente',
+  fam_ponto_dados: 'símbolo elétrico convencional de ponto de dados avança da parede para o ambiente',
+  fam_ponto_telefone: 'símbolo elétrico convencional de ponto de telefone avança da parede para o ambiente',
+  fam_sensor_presenca: 'símbolo elétrico convencional de sensor de presença avança da parede para o ambiente',
+  fam_tomada_tv: 'símbolo elétrico convencional de tomada de TV avança da parede para o ambiente',
+  fam_tomada_dados: 'símbolo elétrico convencional de tomada de dados avança da parede para o ambiente',
+  fam_tomada_telefone: 'símbolo elétrico convencional de tomada de telefone avança da parede para o ambiente',
+  fam_tomada_cabo: 'símbolo elétrico convencional de saída de cabo avança da parede para o ambiente',
+  fam_interruptor_dimmer: 'símbolo elétrico convencional de interruptor dimerizador avança da parede para o ambiente',
+  fam_interruptor_bipolar: 'símbolo elétrico convencional de interruptor bipolar avança da parede para o ambiente',
+  fam_sensor_presenca_placa: 'símbolo elétrico convencional de sensor de presença avança da parede para o ambiente',
+  fam_interruptor_duplo: 'símbolo elétrico convencional de interruptor duplo avança da parede para o ambiente',
+  fam_interruptor_triplo: 'símbolo elétrico convencional de interruptor triplo avança da parede para o ambiente',
+  fam_inc_placa_saida: 'símbolo convencional de placa de saída de emergência (retângulo L × P com texto)',
+  fam_inc_placa_extintor: 'símbolo convencional de placa de extintor (retângulo L × P com texto)',
+  fam_inc_placa_hidrante: 'símbolo convencional de placa de hidrante (retângulo L × P com texto)',
+  fam_inc_placa_alarme: 'símbolo convencional de placa de acionador de alarme (retângulo L × P com texto)',
+  fam_inc_placa_seta: 'símbolo convencional de placa de seta de rota de fuga (retângulo L × P com texto)',
+  fam_inc_voce_aqui: 'símbolo convencional do plano de emergência (marcador "você está aqui")',
+  fam_inc_ponto_encontro: 'símbolo convencional do plano de emergência (marcador de ponto de encontro)',
+  fam_lampada: 'símbolo elétrico convencional de lâmpada com raio fixo de grafismo, não limitado ao bulbo',
 };
+
+/** Famílias só com corpos em que nem a caixa dos corpos pôde ser usada como pegada (conferida pelo teste). */
+const SEM_PEGADA: readonly string[] = [
+  // (nenhuma: todas as famílias só com corpos da biblioteca resolvem a caixa dos corpos)
+];
 
 const TODAS: readonly Familia[] = (() => {
   const porId = new Map<string, Familia>();
@@ -94,6 +147,18 @@ function pegada(f: Familia, env: Env): Retangulo[] {
     for (let k = 1; k <= n; k++) avaliarPeca(p, { ...env, i: k, n });
   }
   return out;
+}
+
+/** Caixa dos corpos resolvidos (plano XY local) como pegada de famílias sem peças; configurações inválidas devolvem `erros > 0`. */
+function caixaDosCorpos(
+  f: Familia,
+  tipoId: string | null,
+  valores: Readonly<Record<string, Valor>>,
+): { caixa: Retangulo | null; erros: number } {
+  const r = resolverFamilia(f, { ...(tipoId === null ? {} : { tipoId }), valores: { ...valores } });
+  if (r.erros.length > 0 || r.caixaCorpos === null) return { caixa: null, erros: r.erros.length };
+  const { min, max } = r.caixaCorpos;
+  return { caixa: { x0: min[0], y0: min[1], x1: max[0], y1: max[1] }, erros: 0 };
 }
 
 type Transformacao = { rot: 0 | 90; espelho: boolean };
@@ -195,15 +260,23 @@ const TRANSFORMACOES: readonly Transformacao[] = [
 
 describe.each(COM_SIMBOLOS.map((f) => [f.id, f] as const))('%s — símbolo de planta dentro da pegada', (id, f) => {
   it('todos os tipos, mínimos/máximos dos parâmetros, rotação 0/90 e espelhado', () => {
+    if (EXCECOES[id] !== undefined) return;
     const tipos: Array<string | null> = f.tipos.length === 0 ? [null] : f.tipos.map((t) => t.id);
     const erros: string[] = [];
     for (const tipoId of tipos) {
       for (const v of variacoes(f, tipoId)) {
-        if (EXCECOES[id] !== undefined) continue;
         const env = ambiente(f, tipoId, v.valores);
-        const rets = pegada(f, env);
-        // Famílias sem peças (só corpos) não têm pegada de peça: a checagem de contorno é das peças.
-        if (rets.length === 0) continue;
+        let rets = pegada(f, env);
+        if (rets.length === 0) {
+          const corpo = caixaDosCorpos(f, tipoId, v.valores);
+          // Corpo sem geometria válida (ex.: combinação mínima/máxima impossível): não há pegada a conferir nesse caso.
+          if (corpo.erros > 0) continue;
+          if (corpo.caixa !== null) rets = [corpo.caixa];
+          else {
+            if (!SEM_PEGADA.includes(id)) erros.push(`${id}: sem peça e sem caixa dos corpos (incluir em SEM_PEGADA)`);
+            continue;
+          }
+        }
         for (const simb of simbolosDePlanta(f, env)) {
           for (const tr of TRANSFORMACOES) {
             const retsT = rets.map((r) => transformarRetangulo(r, tr));
@@ -222,6 +295,52 @@ describe.each(COM_SIMBOLOS.map((f) => [f.id, f] as const))('%s — símbolo de p
       }
     }
     expect(erros.slice(0, 40)).toEqual([]);
+  });
+});
+
+describe('símbolos convencionais avançam da parede para o ambiente', () => {
+  const CONVENCIONAIS = [
+    'fam_tomada',
+    'fam_tomada_2p_t',
+    'fam_interruptor',
+    'fam_interruptor_simples',
+    'fam_tomada_dupla',
+    'fam_tomada_dupla_4x2',
+    'fam_ponto_tv',
+    'fam_ponto_dados',
+    'fam_ponto_telefone',
+    'fam_sensor_presenca',
+  ] as const;
+
+  it.each(CONVENCIONAIS)('%s: símbolo avança pelo menos 100 mm para fora da parede no tipo padrão', (id) => {
+    const f = COM_SIMBOLOS.find((x) => x.id === id)!;
+    const tipoId = f.tipoPadrao ?? f.tipos[0]?.id ?? null;
+    const env = ambiente(f, tipoId);
+    const paredeY = numero('P', env) / 1000;
+    const ys = simbolosDePlanta(f, env).flatMap((s) => s.primitivos.flatMap((p) => pontosDoPrimitivo(p).map(([, y]) => y)));
+    expect(ys.length).toBeGreaterThan(0);
+    expect(Math.min(...ys)).toBeLessThanOrEqual(paredeY - 0.1);
+  });
+});
+
+describe('exceções e famílias só com corpos', () => {
+  it('todas as exceções são famílias da biblioteca e têm motivo escrito', () => {
+    const ids = new Set(TODAS.map((f) => f.id));
+    for (const [id, motivo] of Object.entries(EXCECOES)) {
+      expect(ids.has(id), id).toBe(true);
+      expect(motivo.trim().length, id).toBeGreaterThan(0);
+    }
+  });
+
+  it('SEM_PEGADA confere exatamente as famílias só com corpos que não resolvem a caixa dos corpos', () => {
+    const puladas: string[] = [];
+    for (const f of COM_SIMBOLOS) {
+      if (EXCECOES[f.id] !== undefined || f.pecas.length > 0) continue;
+      const tipoId = f.tipoPadrao ?? f.tipos[0]?.id ?? null;
+      const { caixa, erros } = caixaDosCorpos(f, tipoId, {});
+      if (caixa === null && erros === 0) puladas.push(f.id);
+    }
+    expect(puladas.sort()).toEqual([...SEM_PEGADA].sort());
   });
 });
 

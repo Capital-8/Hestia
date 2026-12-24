@@ -58,7 +58,7 @@ export const FAMILIA_DUTO_REDUCAO_RETANGULAR: Familia = familiaHvac({
     ligacaoAr('b', 'Saída', 'ar_insuflamento', 'ambos', ['0', 'P / 2', '0'], ['0', '1', '0'], 'L2', 'A2'),
   ],
   verificacoes: [{ id: 'saidaMenor', severidade: 'erro', condicao: 'L2 >= L || A2 >= A', mensagem: 'Redução retangular: a saída (L2 × A2) deve ser menor que a entrada (L × A).' }],
-  simbolos: [{ id: 'planta', nome: 'Planta da redução de duto retangular', vistas: ['planta'], plano: 'xy', primitivos: [retanguloPlanta('0', '0', 'L', 'P')] }],
+  simbolos: [{ id: 'planta', nome: 'Planta da redução de duto retangular', vistas: ['planta'], plano: 'xy', primitivos: [retanguloPlanta('0 - L / 2', '0 - P / 2', 'L / 2', 'P / 2')] }],
   tipos: [
     { id: 'r600x300_400x250', nome: 'Redução 600 × 300 → 400 × 250 (400)', valores: { L: 600, A: 300, L2: 400, A2: 250, P: 400, e: 1 } },
     { id: 'r400x250_300x200', nome: 'Redução 400 × 250 → 300 × 200 (400)', valores: { L: 400, A: 250, L2: 300, A2: 200, P: 400, e: 1 } },

@@ -59,8 +59,8 @@ function retangulo(x0: string, y0: string, x1: string, y1: string): Primitivo2D 
 /** Símbolo da placa: retângulo L × P com o texto no centro. */
 function simboloPlaca(texto: string): Simbolo2D {
   return simboloPlanta([
-    retangulo('0', '0', 'L', 'Eface'),
-    { tipo: 'texto', posicao: ['L / 2', 'Eface / 2'], texto: `"${texto}"`, altura: 'min(9, A * 0.06)' },
+    retangulo('0', '0', 'L', 'P'),
+    { tipo: 'texto', posicao: ['L / 2', 'P / 2'], texto: `"${texto}"`, altura: 'min(9, A * 0.06)' },
   ]);
 }
 

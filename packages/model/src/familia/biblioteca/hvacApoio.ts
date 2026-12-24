@@ -67,9 +67,9 @@ export function simboloCurvaDutoPlanta(graus: 45 | 90): Simbolo2D {
   return { id: 'planta', nome: `Planta da curva ${graus}° de duto`, vistas: ['planta'], plano: 'xy', primitivos };
 }
 
-/** Símbolo em planta de tê de duto: principal ao longo de Y (largura L) e ramal em +X (largura A ou L no redondo). */
+/** Símbolo em planta de tê de duto: principal ao longo de Y (largura L) e ramal em +X (largura L; no redondo A = L). */
 export function simboloTeDutoPlanta(redondo: boolean): Simbolo2D {
-  const br = redondo ? 'L' : 'A';
+  const br = 'L';
   const pts: [string, string][] = [
     ['0 - L / 2', '0 - P / 2'], ['L / 2', '0 - P / 2'], ['L / 2', `0 - ${br} / 2`],
     ['P / 2', `0 - ${br} / 2`], ['P / 2', `${br} / 2`], ['L / 2', `${br} / 2`],

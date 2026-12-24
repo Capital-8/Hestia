@@ -184,7 +184,7 @@ describe('sinalização de emergência (ficha M93): peça e símbolo', () => {
   });
 
   for (const f of INCENDIO_SINALIZACAO) {
-    it(`${f.id}: símbolo de planta é o retângulo L × Eface com o texto ${TEXTO[f.id]}`, () => {
+    it(`${f.id}: símbolo de planta é o retângulo L × P com o texto ${TEXTO[f.id]}`, () => {
       const env = ambiente(f, f.tipoPadrao ?? '');
       const simbolo = f.simbolos?.[0];
       if (!simbolo) throw new Error(`${f.id} sem símbolo`);
@@ -193,7 +193,7 @@ describe('sinalização de emergência (ficha M93): peça e símbolo', () => {
       expect(simbolo.plano).toBe('xy');
 
       const l = numero('L', env);
-      const p = numero('Eface', env);
+      const p = numero('P', env);
       const retangulo = simbolo.primitivos.find((x) => x.tipo === 'polilinha');
       if (!retangulo || retangulo.tipo !== 'polilinha') throw new Error(`${f.id} sem retângulo`);
       expect(retangulo.fechada).toBe(true);
