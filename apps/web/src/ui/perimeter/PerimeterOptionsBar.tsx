@@ -6,6 +6,9 @@ import { useProject } from '../../editor/controller.ts';
 import { type Dict, useT } from '../../editor/i18n.ts';
 import { ListaSuspensa } from '../kit/index.ts';
 import { Check, NumField } from '../fields.tsx';
+import { Alternar, Aviso } from '../kit/index.ts';
+import { temVigasNoNivel } from '@hestia/tools';
+import { useUi } from '../../editor/state.ts';
 import { perimeterTool } from './PerimeterStatus.ts';
 
 /** Opções do modo de perímetro. Cada alvo usa só as que se aplicam. */
@@ -26,6 +29,10 @@ export interface PerimeterOptions {
   regionTypeId?: Id;
   /** Região preenchida: na frente (padrão) ou atrás do modelo. */
   regionPosition?: DetailRegionPosition;
+  /** Só laje: dividir o contorno pelas vigas do nível (ausente = ligado quando há vigas no nível). */
+  dividirPelasVigas?: boolean;
+  /** Só laje: modo "Clicar no vão" (ausente = desligado). */
+  clicarNoVao?: boolean;
 }
 
 export interface PerimeterOptionsBarProps {
@@ -33,6 +40,10 @@ export interface PerimeterOptionsBarProps {
   options: PerimeterOptions;
   /** Comando de Modificar ativo sobre o esboço: o nome aparece ao lado do título. */
   modify?: PerimeterModifyKind | null;
+  /** Laje: existem vigas no nível (padrão da opção "Dividir pelas vigas"). */
+  slabHasBeams?: boolean;
+  /** Laje: avisos das vigas ignoradas na prévia. */
+  warnings?: readonly string[];
   onChange: (patch: Partial<PerimeterOptions>) => void;
 }
 
@@ -51,11 +62,15 @@ const MODIFY_KEY: Record<PerimeterModifyKind, keyof Dict> = {
 };
 
 /** Barra de opções (`.optbar`) do modo de perímetro, com as mesmas classes das outras barras. */
-export function PerimeterOptionsBar({ target, options: o, modify, onChange }: PerimeterOptionsBarProps): ReactElement {
+export function PerimeterOptionsBar({ target, options: o, modify, slabHasBeams, warnings, onChange }: PerimeterOptionsBarProps): ReactElement {
   const { t, lang } = useT();
   const roof = target === 'roof';
   const tool = perimeterTool(target, lang);
   const p = useProject();
+  const levelId = useUi((s) => s.levelId);
+  const hasBeams = slabHasBeams ?? (target === 'slab' ? temVigasNoNivel(p, levelId) : false);
+  const dividir = target === 'slab' && hasBeams && o.dividirPelasVigas !== false;
+  const clicarNoVao = dividir && o.clicarNoVao === true;
   if (target === 'filledRegion') {
     const tipos = filledRegionTypesOf(p, lang).map((x) => ({ valor: x.id, rotulo: x.name }));
     return (
@@ -116,6 +131,29 @@ export function PerimeterOptionsBar({ target, options: o, modify, onChange }: Pe
           {t('pro_pm_default_edge_slope')}
           <NumField id="opt-pm-slope" value={o.slopePct / 100} onCommit={(v) => onChange({ slopePct: v * 100 })} quantity="slope" min={0.001} max={2} />
         </label>
+      )}
+      {target === 'slab' && (
+        <>
+          <Alternar
+            id="opt-pm-split-beams"
+            checked={dividir}
+            disabled={!hasBeams}
+            onChange={(v) => onChange({ dividirPelasVigas: v, ...(v ? {} : { clicarNoVao: false }) })}
+          >
+            {t('pro_slab_split_beams')}
+          </Alternar>
+          <Alternar
+            id="opt-pm-click-span"
+            checked={clicarNoVao}
+            disabled={!dividir}
+            onChange={(v) => onChange({ clicarNoVao: v })}
+          >
+            {t('pro_slab_click_span')}
+          </Alternar>
+          {warnings && warnings.length > 0 ? (
+            <Aviso nivel="aviso">{warnings.join(' · ')}</Aviso>
+          ) : null}
+        </>
       )}
     </div>
   );

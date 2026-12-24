@@ -66,6 +66,8 @@ export interface DonoContorno3d {
   beiral(): number;
   /** Grava o esboço fechado num só passo de desfazer. */
   gravar(draft: SketchDraft, nivelId: Id): { ok: boolean; message: string; id?: Id };
+  /** Prévia extra dos painéis da laje no contorno fechado (opcional; só a ferramenta Laje usa). */
+  paineisPrevia?(ring: readonly Vec2[], zAbs: number, fechado: boolean, nivelId: Id): SegmentoPrevia3D[];
 }
 
 type V3 = [number, number, number];
@@ -309,8 +311,10 @@ export class TracoContorno3d {
     const rotulo = ultimo
       ? [r.rotulo, this.rotuloDoTrecho(ultimo, { x: cursor[0], y: cursor[1] })].filter((t) => t.length > 0).join(' · ')
       : r.rotulo;
+    const paineis = ring.length >= 3 ? (this.dono.paineisPrevia?.(ring, cursor[2], fechado, this.nivel ?? plano.nivelId) ?? []) : [];
     this.segs = [
       ...(ring.length ? this.anelPrevia(this.contornoDaPrevia(ring, fechado), cursor[2], fechado) : []),
+      ...paineis,
       ...this.cotas(plano, cursor),
       { a: cursor, b: cursor, point: cursor, ...(rotulo ? { label: rotulo } : {}) },
     ];

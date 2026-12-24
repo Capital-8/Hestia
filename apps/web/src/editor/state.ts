@@ -81,7 +81,7 @@ export interface UiState {
    */
   liberarEdicao: boolean;
   /** Rótulo em arraste (fantasma), compartilhado por qualquer planta. */
-  tagDrag: { planId: Id; roomId: Id; at: Vec2 } | null;
+  tagDrag: { planId: Id; roomId: Id; at: Vec2; rotation?: number } | null;
   /** Ferramenta Alinhar ativa na prancha (sessão; decisão 0039). */
   sheetAlign: boolean;
   /** Ferramenta Mover ativa na prancha (sessão; decisão 0039). */

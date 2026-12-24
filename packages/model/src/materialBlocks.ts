@@ -204,7 +204,7 @@ export function materialEfetivo(m: Material): MaterialEfetivo {
   };
 }
 
-const HATCHES: ReadonlySet<string> = new Set(['solid', 'diagonal', 'cross', 'dots', 'gesso', 'none', 'brick', 'concrete', 'timber', 'insulation', 'earth', 'cmu', 'exposedBrick', 'rcConcrete', 'stone', 'gravel', 'sand', 'eps', 'woolZigzag', 'gypsum', 'timberEnd', 'steel', 'horizontal', 'vertical', 'fill', 'grass', 'glass', 'aluminum', 'water']);
+const HATCHES: ReadonlySet<string> = new Set(['solid', 'diagonal', 'cross', 'dots', 'gesso', 'none', 'brick', 'concrete', 'timber', 'insulation', 'earth', 'cmu', 'exposedBrick', 'rcConcrete', 'stone', 'gravel', 'sand', 'eps', 'woolZigzag', 'gypsum', 'timberEnd', 'steel', 'horizontal', 'vertical', 'fill', 'grass', 'glass', 'aluminum', 'water', 'tileGrid', 'planks']);
 
 /** Tamanho real (m) de uma peça do padrão: largura e altura positivas e finitas; inválido é descartado. */
 function limpaTamanho(raw: unknown): TamanhoPeca | undefined {

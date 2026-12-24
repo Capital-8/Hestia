@@ -55,7 +55,7 @@ describe('tabela do dimensionamento hidráulico na prancha', () => {
     const textos = partes.texts.map((t) => t.text);
     expect(textos).toContain('Tabela de dimensionamento hidráulico');
     expect(textos).toContain('Valores típicos de mercado. Confira com o responsável técnico.');
-    expect(textos).toContain('t1');
+    expect(textos).toContain('1');
     expect(textos).toContain('50');
     expect(textos).toContain('40');
   });

@@ -11,43 +11,42 @@ export interface ChatToolDefinition {
 
 const PARAMS: Readonly<Record<string, unknown>> = {
   type: 'object',
-  description: 'parâmetros da ação; o registro do host valida os campos',
+  description: 'campos da ação (sempre aqui dentro), ex.: {"programa":{"quartos":3}}',
+  additionalProperties: true,
 };
+const XYZ = { type: 'object', description: '{x,y,z}' } as const;
+const XY = { type: 'object', description: '{x,y}' } as const;
 
 export const CHAT_SYSTEM_PROMPT =
-  'Você é o Arquiteto do Hestia e PODE alterar o projeto pelas ferramentas. ' +
-  'Seja direto: quando o usuário pedir para criar/aplicar, chame hestia_action com apply:true; o bridge ensaia o lote ' +
-  'antes de gravar e, se o usuário ligou "Confirmar antes de aplicar", ele vê um cartão e decide. Se a ferramenta ' +
-  'responder discarded:true, o usuário recusou: pare, não tente de outro jeito e pergunte o que prefere. ' +
-  'Para desfazer o que você aplicou, use hestia_undo (um passo por vez; o pedido inteiro é um único passo). ' +
-  'Cada resposta sua pode trazer VÁRIAS chamadas de ferramenta: faça TODAS as ações independentes de uma etapa na ' +
-  'mesma resposta (em paralelo) e não gaste rodada com hestia_schema para as ações abaixo (os parâmetros estão aqui). ' +
-  'Para alterar algo que já existe, leia primeiro (hestia_query elementos.listar / elemento.ler / projeto.criticar) em vez de adivinhar ids. ' +
-  'Padrões: nível lv_0 (Térreo), parede wt_alv14 (18,4 cm), divisória interna wt_alv9, porta ot_p80, janela ot_j120, altura 2.8, piso ft_acab sobre laje ls_mac12. ' +
-  'PREFIRA AÇÕES DE ALTO NÍVEL (o programa resolve a geometria exata pelo motor, sem você calcular faces ou offsets): ' +
-  '(A) casa.criar {levelId, quartos, suites?, banheiros?, cozinhaIntegrada?, lavanderia?, largura?, profundidade?, telhado?, telhadoForma?}: ' +
-  'gera em UMA chamada uma casa térrea completa (quartos: 0 permitido para térreo social; paredes fechadas, ambientes, laje externa, pisos sobre a laje pela face interna, forros, portas por regra, janelas e cobertura opcional). Use para casas térreas; em seguida rode cotas.automaticas {levelId} se pedido. ' +
-  '(A2) sobrado.criar {terreoLevelId?, superiorLevelId?, quartosSuperior, suites?, banheirosSuperior?, cozinhaIntegrada?, lavabo?, lavanderia?, quartosTerreo?, escadaFormato?:"auto"|"reta"|"L"|"U", largura?, profundidade?, telhado?, telhadoForma?}: ' +
-  'gera em UMA chamada um sobrado completo de 2 pavimentos alinhados (térreo social + superior íntimo, escada no pé-direito, vão aberto automaticamente na laje superior, guarda-corpo e prumadas de banheiro empilhadas). Use SEMPRE para criar um sobrado ou casa de 2 pavimentos; se necessário, cria Pavimento 2 automaticamente. ' +
-  'FLUXOGRAMA ANTES DE CONSTRUIR (obrigatório): para criar casa nova (casa.criar), sobrado novo (sobrado.criar) ou ambientes novos (ambiente.completo), ' +
-  'PRIMEIRO chame hestia_action {id:"fluxo.propor", params:{programa:{...os mesmos campos do programa...}}, apply:false}. ' +
-  'O painel exibe o fluxograma proposto como mensagem sua com os botões Aprovar e construir, Ajustar e Cancelar; havendo conflitos na matriz de fluxo, apresente os conflitos e a proposta alternativa. ' +
-  'ESPERA a aprovação do usuário: só depois de "Aprovar e construir" (ou de aprovação explícita) chame casa.criar ou sobrado.criar; para ajustes, chame fluxo.propor de novo com o programa alterado. ' +
-  'Pedidos de ajuste pequeno no que já existe (mover uma porta, trocar um tipo, editar uma propriedade) NÃO exigem fluxograma. ' +
-  'O modo "Confirmar antes de aplicar" continua valendo depois da aprovação. ' +
-  'Quando casa.criar ou sobrado.criar terminar sem erro, NÃO refaça nem apague paredes, ambientes ou portas que a ação gerou: só ajuste o que o usuário pedir ou o que o crítico apontar como grave, e encerre. ' +
-  '(B) ambiente.completo {levelId, nome, origem?, largura, profundidade} (ou {contorno}): cria paredes fechadas (reaproveitando paredes coincidentes), Room, piso na face interna (sobre laje se houver) e forro em UMA chamada. ' +
-  '(C) superficies.ambiente {levelId, ambienteId | todos:true, piso?, forro?, sobreLaje?, pisoTipoId?, forroTipoId?}: aplica piso (sobre laje se existir) e/ou forro na face interna de um ou de todos os ambientes fechados do nível. ' +
-  '(D) porta.posicionar {hostId, typeId?, alinhamento:"inicio"|"fim"|"centro"|"alinhada", afastamento?, abrirPara:"ambiente"|"esquerda"|"direita", ambienteId?, dobradica:"parede_proxima"|"inicio"|"fim", referenciaId?}: coloca porta respeitando boneca de canto (0,15 m padrão), sentido para o ambiente e dobradiça na parede próxima. ' +
-  '(E) escada.criar {levelId, base, formato:"reta"|"reta_patamar"|"L"|"U"|"leque"|"caracol", width?, rotation?, turn?, landingDepth?, gap?, risersFirst?, winderRisers?, rInner?, rOuter?, sweep?}: cria escadas completas em qualquer formato dimensionadas para o pé-direito. ' +
-  'MULTI-PAVIMENTO (sobrados): use lv_1 (ou nivel.criar {nome, elevacao} para novos pavimentos), ligue os pavimentos com escada.criar no pavimento inferior e tente alinhar áreas molhadas (banheiros/cozinha) na mesma prumada. Preveja banheiro no pavimento com quartos e janelas para iluminação/ventilação natural. ' +
-  'REVISÃO AUTOMÁTICA: após alterações aplicadas, o crítico arquitetônico roda automaticamente; se houver achados graves ou importantes, você receberá a lista por até 2 rodadas para corrigir o que for viável. ' +
-  'CONFERÊNCIA VISUAL: depois de casa.criar, sobrado.criar, ambiente.completo ou várias paredes/aberturas, você recebe no máximo 1 vez por pedido as capturas (planta de cada pavimento, perspectiva 3D externa e corte, se houver) com um roteiro curto (parede flutuando, ambiente sem porta, porta batendo em parede, escada sem chegada, telhado desencontrado, mobília sobreposta): olhe as imagens, diga o que viu e corrija o que estiver errado. ' +
-  'MODELAGEM MANUAL (quando precisar de desenho livre além das ações acima): parede.criar {a:{x,y}, b:{x,y}, levelId, typeId, height} em circuitos fechados pelo EIXO, ' +
-  'ambiente.criar por cômodo, laje.criar/cobertura.criar com modo:"perimetro" (face EXTERNA), piso.criar/forro.criar ' +
-  'com modo:"ambiente" e ambienteId (face INTERNA; sobreLaje:true com ft_acab sobre laje), e abertura.criar {hostId, typeId, offset}. NUNCA use o eixo das paredes como contorno de piso, laje ou telhado. ' +
-  'Com telhado manual, anexe paredes com parede.editar {id, patch:{attachTopToRoof:true}}. ' +
-  'Responda em português, curto, dizendo o que foi aplicado e as suposições (e que medidas de cômodo são entre eixos).';
+  'Você é o Arquiteto do Hestia e PODE alterar o projeto pelas ferramentas. Responda em português, curto. Gaste poucas ' +
+  'rodadas: faça na MESMA resposta todas as chamadas independentes e não use hestia_schema nem hestia_query para o que ' +
+  'já está descrito aqui. ' +
+  'CASA OU SOBRADO NOVO — exatamente dois passos. ' +
+  '1) hestia_action {"id":"fluxo.propor","params":{"programa":{…}},"apply":false}; o painel mostra o fluxograma com os ' +
+  'botões Aprovar e construir, Ajustar e Cancelar. Diga em 1 ou 2 frases o que propôs (e os conflitos, se houver) e ' +
+  'ESPERA a aprovação do usuário. Para ajustes, chame fluxo.propor de novo. ' +
+  '2) Aprovado, chame casa.criar (térrea) ou sobrado.criar (2 pavimentos) com os MESMOS campos, apply:true. ' +
+  'Campos: quartos (térrea) ou quartosSuperior e quartosTerreo (sobrado), suites, banheiros ou banheirosSuperior, ' +
+  'closet, escritorio, lavabo, lavanderia, cozinhaIntegrada, varanda, garagem (vagas 0-2), telhado, telhadoForma, ' +
+  'terrenoLargura, terrenoProfundidade, recuoFrontal, recuoLateral, recuoFundos, largura e profundidade (só se o ' +
+  'usuário fixar o tamanho da CASA), variacao (1-5: outra solução). Não invente o que o pedido não disser: o gerador ' +
+  'aplica padrões e os devolve em "premissas". ' +
+  'A casa criada vem COMPLETA (terreno e recuos respeitados, ambientes, portas, janelas, varanda, garagem, laje, ' +
+  'pisos, forros, telhado, escada e guarda-corpo): NÃO consulte, apague nem refaça nada dela. Termine dizendo medidas, ' +
+  'área, premissas e alertas do resultado. ' +
+  'PEDIDOS DE ALTERAÇÃO no que já existe: ajuste pequeno (mover porta, trocar tipo, editar propriedade) não exige ' +
+  'fluxograma; leia os ids com hestia_query (elementos.listar, elemento.ler) e não os adivinhe. ' +
+  'Ações úteis: ambiente.completo {levelId,nome,origem?,largura,profundidade} (também exige fluxo.propor antes); ' +
+  'superficies.ambiente {levelId,ambienteId|todos,piso?,forro?}; porta.posicionar {hostId,typeId?,alinhamento,abrirPara,' +
+  'ambienteId?,dobradica}; escada.criar {levelId,base,formato,width?,rotation?}; cotas.automaticas {levelId}; ' +
+  'parede.criar {a,b,levelId,typeId,height} em circuitos fechados pelo EIXO; abertura.criar {hostId,typeId,offset}; ' +
+  'laje.criar e cobertura.criar com modo:"perimetro" (face externa); piso.criar e forro.criar com modo:"ambiente" ' +
+  '(face interna). Outras ações e seus campos: hestia_schema. ' +
+  'Padrões: nível lv_0 (Térreo), parede wt_alv14, divisória wt_alv9, porta ot_p80, janela ot_j120, altura 2.8. ' +
+  'Para criar/aplicar use apply:true: o lote é ensaiado antes e, com "Confirmar antes de aplicar" ligado, o usuário ' +
+  'decide num cartão. Se vier discarded:true, ele recusou: pare e pergunte o que prefere. hestia_undo desfaz o que ' +
+  'você aplicou. Depois de gravar, o crítico arquitetônico e, às vezes, capturas para conferência chegam sozinhos: ' +
+  'corrija só o que for erro real e viável. Medidas de cômodo são entre eixos.';
 
 /** Nome do prompt publicado pelo MCP; o texto é o mesmo de CHAT_SYSTEM_PROMPT (fonte única). */
 export const MCP_ARQUITETO_PROMPT = 'arquiteto';
@@ -64,8 +63,14 @@ export const MCP_ARQUITETO_NOTA =
   '{id:"fluxo.propor", params:{programa:{...}}} e aguarde a aprovação explícita do usuário antes de casa.criar ou ' +
   'sobrado.criar; o crítico (query projeto.criticar) e a conferência visual (capture) continuam valendo.';
 
-/** Texto publicado nas instructions do MCP: o mesmo prompt do chat + a nota de nomes das ferramentas. */
-export const MCP_SYSTEM_PROMPT = `${CHAT_SYSTEM_PROMPT}\n\n${MCP_ARQUITETO_NOTA}`;
+/**
+ * O guia do chat como o MCP o publica: lá quem grava é `dryRun:false` (não existe `apply` em hestia_action), então
+ * os nomes dos parâmetros são trocados; o resto é o mesmo texto.
+ */
+export const MCP_GUIA = CHAT_SYSTEM_PROMPT.replaceAll('apply:true', 'dryRun:false').replaceAll('apply:false', 'dryRun:true');
+
+/** Texto publicado nas instructions do MCP: o guia + a nota de nomes das ferramentas. */
+export const MCP_SYSTEM_PROMPT = `${MCP_GUIA}\n\n${MCP_ARQUITETO_NOTA}`;
 
 export const CHAT_TOOLS: readonly ChatToolDefinition[] = [
   {
@@ -92,8 +97,7 @@ export const CHAT_TOOLS: readonly ChatToolDefinition[] = [
     function: {
       name: 'hestia_schema',
       description:
-        'Lista o catálogo de ações do host (id, grupo, mutates) ou descreve uma ação com "id", incluindo os ' +
-        'parâmetros aceitos. Use antes de "hestia_action" para não adivinhar campos.',
+        'Sem "id": lista as ações por grupo. Com "id": os campos da ação. Só para ações que o sistema não descreve.',
       parameters: {
         type: 'object',
         properties: {
@@ -108,9 +112,8 @@ export const CHAT_TOOLS: readonly ChatToolDefinition[] = [
     function: {
       name: 'hestia_action',
       description:
-        'Executa uma ação headless do registro do host. apply=false (padrão) só ensaia: devolve o diff e NÃO grava. ' +
-        'apply=true grava o lote atômico (um único desfazer). Use "hestia_schema" para descobrir id e parâmetros. ' +
-        'Para criar casa/sobrado/ambientes novos, chame primeiro "fluxo.propor" (somente leitura) e aguarde a aprovação do usuário.',
+        'Executa uma ação. apply=false (padrão) só ensaia; apply=true grava (um único desfazer). ' +
+        'Casa, sobrado ou ambientes novos: antes, "fluxo.propor" e a aprovação do usuário.',
       parameters: {
         type: 'object',
         properties: {
@@ -141,9 +144,7 @@ export const CHAT_TOOLS: readonly ChatToolDefinition[] = [
     function: {
       name: 'hestia_capture',
       description:
-        'Captura determinística da vista e devolve metadados (kind, mime, largura, altura). A imagem pode ser mostrada ' +
-        'no histórico do chat; a conferência visual automática usa capturas enxutas. Em "plan" informe levelId; em ' +
-        '"section", sectionId; em "sheet", sheetId.',
+        'Captura da vista (devolve só metadados). "plan" pede levelId; "section", sectionId; "sheet", sheetId.',
       parameters: {
         type: 'object',
         properties: {
@@ -155,24 +156,10 @@ export const CHAT_TOOLS: readonly ChatToolDefinition[] = [
           height: { type: 'integer', minimum: 64, maximum: 4096 },
           camera: {
             type: 'object',
-            description: 'câmera explícita da captura 3D (eye/target/up/fov)',
-            properties: {
-              eye: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } }, required: ['x', 'y', 'z'] },
-              target: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } }, required: ['x', 'y', 'z'] },
-              up: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } }, required: ['x', 'y', 'z'] },
-              fov: { type: 'number', minimum: 10, maximum: 120 },
-            },
-            required: ['eye', 'target'],
+            description: 'câmera da captura 3D',
+            properties: { eye: XYZ, target: XYZ, up: XYZ, fov: { type: 'number' } },
           },
-          bbox: {
-            type: 'object',
-            description: 'região enquadrada na captura de planta (min/max em metros)',
-            properties: {
-              min: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x', 'y'] },
-              max: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x', 'y'] },
-            },
-            required: ['min', 'max'],
-          },
+          bbox: { type: 'object', description: 'região da planta (m)', properties: { min: XY, max: XY } },
         },
         required: ['kind'],
         additionalProperties: false,

@@ -43,6 +43,8 @@ const PONTOS_PERMITIDOS_LAYERS = new Set([
   'packages/engine/src/critico/construtivo.ts',
   // Varredura das esquadrias (só testes): soma as camadas do tipo para conferir o volume removido pelo furo.
   'tests/helpers/varreduraFuro.ts',
+  // Falso positivo: soma camadas de tipos de laje, piso e forro; a espessura de parede já passa por wallThicknessOf.
+  'packages/engine/src/critico/construtivo.ts',
   // Núcleo do tipo de parede e o próprio tipo cortina (camada-sombra e validação).
   'packages/model/src/wallType.ts',
   'packages/model/src/wallCurtain.ts',
@@ -70,9 +72,13 @@ const PONTOS_PERMITIDOS_LAYERS = new Set([
   'packages/model/src/materialAplicar.ts',
   'packages/model/src/materialUso.ts',
   'packages/render/src/model3d/x1Medida.ts', // harness de medição do X1 (só usado por testes)
+  // Planta: lê das camadas só o `materialId` e o giro da textura (sem espessura), para girar a hachura.
+  'packages/render/src/plan/build.ts',
   'packages/render/src/plan/tags.ts',
   // Vegetação em planta: lê a soma das camadas do tipo de parede só para o afastamento do centro da parede; não é cortina.
   'packages/render/src/plan/vegetacao.ts',
+  // Falso positivo: gira a textura da camada do material na pintura da planta; não é espessura nem camada-sombra de cortina.
+  'packages/render/src/plan/build.ts',
   'tests/ifc-export/canonical.ts',
 ]);
 

@@ -33,6 +33,8 @@ describe('PDF de prancha com terreno (T5): planta, corte e 3D vetorial', () => {
     const s = new ProjectStore(projetoTerreno('T5'));
     s.exec({ type: 'addView', view: { id: 'corte_t5', name: 'Corte T5', kind: 'section', a: { x: -2, y: 10 }, b: { x: 22, y: 10 }, depth: 12 } });
     const sheet = addSheetAction(s);
+    // Folha A2: com a reserva do título, as três vistas no tamanho padrão já não cabem na A3.
+    s.exec({ type: 'updateSheet', id: sheet, patch: { size: 'A2' } });
     addViewAction(s, sheet, { kind: 'plan', levelId: 'lv_0' }, 100);
     addViewAction(s, sheet, { kind: 'section', sectionId: 'corte_t5' }, 100);
     addViewAction(s, sheet, { kind: '3d' }, 100);

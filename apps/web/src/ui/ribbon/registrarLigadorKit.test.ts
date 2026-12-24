@@ -29,7 +29,8 @@ function lojaComRede() {
   const pts = [{ x: 0, y: 0 }, { x: 0, y: 2.4 }, { x: 2.2, y: 2.4 }, { x: 2.2, y: 0 }];
   pts.forEach((a, i) => s.exec({ type: 'addWall', wall: makeWall({ id: `w${i}`, typeId: 'wt_alv14', levelId: lv, a, b: pts[(i + 1) % 4]!, locationLine: 'finishInterior' }) }));
   s.exec({ type: 'addRoom', room: makeRoom({ id: 'r1', levelId: lv, name: 'Banho', number: '1', point: { x: 1.1, y: 1.2 } }) });
-  s.exec({ type: 'addComponent', component: trechoDeTubo([0.2, 0.2, 0.2], [2.0, 0.2, 0.2], fEsg, 100, { id: 'rede_esg', levelId: lv })! });
+  // O coletor de esgoto corre sob o piso: por gravidade, o aparelho nunca sobe até a rede.
+  s.exec({ type: 'addComponent', component: trechoDeTubo([0.2, 0.2, -0.35], [2.0, 0.2, -0.35], fEsg, 100, { id: 'rede_esg', levelId: lv })! });
   s.exec({ type: 'addComponent', component: trechoDeTubo([0.2, 0.2, 0.6], [2.0, 0.2, 0.6], fAf, 25, { id: 'rede_af', levelId: lv })! });
   return s;
 }

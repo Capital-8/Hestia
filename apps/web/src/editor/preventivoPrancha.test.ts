@@ -3,6 +3,7 @@ import {
   ProjectStore,
   STAMP_PREVENTIVO_ID,
   createEmptyProject,
+  emptyTitleBlock,
   familiaDaBiblioteca,
   makeRoom,
   makeWall,
@@ -11,6 +12,8 @@ import {
   sheetOf,
   viewportIssue,
   type Component,
+  type Project,
+  type Sheet,
 } from '@hestia/model';
 import { buildSheetDrawList, buildSheetLayers, sheetCacheStats } from '@hestia/render';
 import { addViewAction, moveViewportAction } from './sheetActions.ts';
@@ -164,6 +167,35 @@ describe('conjunto assistido de pranchas do preventivo', () => {
       for (const text of Object.values(shard)) expect(text.trim().length).toBeGreaterThan(0);
     }
     expect(new Set(shards.map((shard) => shard.prevp_new_sheet_set)).size).toBe(7);
+  });
+});
+
+function projetoDe60ItensDeLegenda(): Project {
+  const p = createEmptyProject('legenda-60');
+  for (let i = 0; i < 60; i++) {
+    p.elements[`r${i}`] = {
+      ...makeRoom({ id: `r${i}`, levelId: 'lv_0', name: `Sala ${i}`, number: String(i + 1), point: { x: i, y: 0 } }),
+      order: i + 1,
+      pisoAntiderrapante: `Classe ${i}`,
+    };
+  }
+  return p;
+}
+
+describe('legenda do preventivo em 60 itens', () => {
+  it('o tamanho de contentSizeMm cabe todos os 60 itens na vista', () => {
+    const p = projetoDe60ItensDeLegenda();
+    const view = { kind: 'mepLegend' as const, part: 'fire' as const };
+    const tamanho = contentSizeMm(p, view, 100);
+    expect(tamanho).toEqual({ w: 260, h: 250 });
+    const sheet: Sheet = {
+      id: 'sh_leg', number: 'A-110', name: 'Legenda', size: 'A1', orientation: 'landscape', margin: 10,
+      titleBlock: emptyTitleBlock(),
+      viewports: [{ id: 'vp_leg', view, at: { x: 20, y: 20 }, size: tamanho, scale: 100 }],
+    };
+    const g = buildSheetDrawList({ ...p, sheets: [sheet] }, sheet.id, 'pt')!.groups[0]!;
+    expect(g.texts.filter((x) => x.text.startsWith('Piso antiderrapante · Classe ')).length).toBe(60);
+    expect(g.texts.some((x) => x.text.includes('Faltam'))).toBe(false);
   });
 });
 

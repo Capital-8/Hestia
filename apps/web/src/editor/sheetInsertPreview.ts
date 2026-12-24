@@ -1,6 +1,6 @@
 import { sheetInnerBox, sheetOf, stampBoxOf, type Id, type Project, type ProjectStore, type Sheet, type SheetViewSource } from '@hestia/model';
 import { t, useI18n } from './i18n.ts';
-import { addViewportAtAction, addViewsAction, autoScaleForView, centredSpotFor, contentSizeMm, expandirRequisicoesArmadura, freeSpotFor, naturalScaleOf } from './sheetInsert.ts';
+import { addViewportAtAction, addViewsAction, autoScaleForView, centredSpotFor, contentSizeMm, expandirRequisicoesArmadura, freeSpotFor, naturalScaleOf, titleReserveMm } from './sheetInsert.ts';
 import { tamanhoComMarcadores } from './sheetMarcadores.ts';
 
 /**
@@ -59,9 +59,10 @@ export function previewInsert(p: Project, sheet: Sheet, view: SheetViewSource, s
   const fitsSheet = overflow.w <= EPS && overflow.h <= EPS;
   if (!fitsSheet) return { scale, size, fitsSheet, overflow, at: null, overlapsOthers: false };
   if (centre) {
+    const reserva = titleReserveMm(sheet);
     const at = {
       x: Math.min(Math.max(centre.x - size.w / 2, inner.x0), inner.x1 - size.w),
-      y: Math.min(Math.max(centre.y - size.h / 2, inner.y0), inner.y1 - size.h),
+      y: Math.min(Math.max(centre.y - size.h / 2, inner.y0 + reserva), inner.y1 - size.h),
     };
     const rect = { x: at.x, y: at.y, w: size.w, h: size.h };
     const hit = sheet.viewports.some((v) => at.x < v.at.x + v.size.w && v.at.x < at.x + rect.w && at.y < v.at.y + v.size.h && v.at.y < at.y + rect.h);

@@ -1,9 +1,10 @@
 import { portasDoNivel, rotasDoNivel, pontosDaRotaEmMetros } from '@hestia/engine';
-import type { Component, Id, Project, SheetViewport, SheetViewSource } from '@hestia/model';
+import { disciplineOfElement, type Component, type Id, type Project, type SheetViewport, type SheetViewSource } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import type { Lang } from '../../i18n.ts';
 import { levelBox } from '../../plan/molduraDoNivel.ts';
 import { toPaper, viewMappingOf } from '../convert.ts';
+import { viewportModelPoint } from '../anchor.ts';
 import { emptyParts, type SheetPoint, type ViewportParts } from '../types.ts';
 import { planPartsOf } from '../viewports.ts';
 import { CINZA, larguraTexto, PAPEL, TEXTO_PEQUENO, TINTA, TRACO, TRACO_FINO, VERDE, VERMELHO } from './desenho.ts';
@@ -74,7 +75,10 @@ function coletar(p: Project, levelId: Id, aquiId: Id | undefined): Coleta {
   const marcadores: Marcador[] = [];
   const ocultar = new Set<Id>();
   for (const e of Object.values(p.elements)) {
-    if (e.kind !== 'component' || e.levelId !== levelId || !e.familyId.startsWith('fam_inc_')) continue;
+    if (e.kind !== 'component' || e.levelId !== levelId) continue;
+    // O plano de emergência é a planta de fuga: nenhuma rede elétrica, nem a de alarme ou de emergência.
+    if (disciplineOfElement(e, p) === 'eletrico') ocultar.add(e.id);
+    if (!e.familyId.startsWith('fam_inc_')) continue;
     const c = e as Component;
     ocultar.add(c.id);
     const tipo = tipoDaFamilia(c.familyId);
@@ -226,11 +230,12 @@ export function planoEmergenciaPartsOf(p: Project, vp: SheetViewport, lang: Lang
   };
   const coleta = coletar(p, levelId, aquiId);
   const out = emptyParts();
-  const planta = planPartsOf(p, levelId, vpPlano, lang, planId, coleta.ocultar);
+  const planta = planPartsOf(p, levelId, vpPlano, lang, planId, coleta.ocultar, { semLoteEMarcas: true, exibirNomesAmbientes: true, semMarcasSecao: true });
 
-  const caixa = levelBox(p, levelId);
-  const centro: Vec2 = caixa ? { x: (caixa.minX + caixa.maxX) / 2, y: (caixa.minY + caixa.maxY) / 2 } : { x: 0, y: 0 };
-  const paraPapel = toPaper(vpPlano, viewMappingOf(vpPlano, centro));
+  const paraPapel = toPaper(vpPlano, viewMappingOf(vpPlano, viewportModelPoint(p, vpPlano, () => {
+    const caixa = levelBox(p, levelId);
+    return caixa ? { x: (caixa.minX + caixa.maxX) / 2, y: (caixa.minY + caixa.maxY) / 2 } : { x: 0, y: 0 };
+  })));
   // nomes de ambiente da planta saem por baixo dos marcadores que caem em cima deles
   afastarTextosDosMarcadores(planta.texts, coleta.marcadores.map((m) => ({ at: paraPapel(m.pos), meia: meiaDoMarcador(m.tipo) })));
   anexar(out, planta);

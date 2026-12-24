@@ -122,6 +122,15 @@ function projetoComEstruturais(): Cenario {
   s.exec({ type: 'addWall', wall: makeWall({ id: 'w1', typeId: wt, levelId: 'lv_0', a: { x: 0, y: 3 }, b: { x: 3, y: 3 }, marca: 'PA1' }) });
   s.exec({ type: 'addFloor', floor: makeFloor({ id: 'fl1', typeId: fl, levelId: 'lv_0', boundary, marca: 'PI1' }) });
   s.exec({ type: 'addSlab', slab: makeSlab({ id: 'sl1', typeId: sl, levelId: 'lv_0', boundary, marca: 'LJ1' }) });
+  // Um segundo elemento de cada tipo, com marca: a lista de origem só oferece o mesmo tipo e fica não vazia.
+  const boundary2 = boundary.map((p) => ({ x: p.x + 4, y: p.y }));
+  s.exec({ type: 'addColumn', column: makeColumn({ id: 'c2', typeId: ct, levelId: 'lv_0', at: { x: 4, y: 0 }, marca: 'P2' }) });
+  s.exec({ type: 'addBeam', beam: makeBeam({ id: 'b2', typeId: bt, levelId: 'lv_0', a: { x: 4, y: 1 }, b: { x: 7, y: 1 }, marca: 'V2' }) });
+  s.exec({ type: 'addFooting', footing: makeFooting({ id: 'f2', typeId: ft, levelId: 'lv_0', at: { x: 4, y: 2 }, marca: 'S2' }) });
+  s.exec({ type: 'addPile', pile: makePile({ id: 'pe2', typeId: pt, levelId: 'lv_0', at: { x: 5, y: 2 }, marca: 'E2' }) });
+  s.exec({ type: 'addWall', wall: makeWall({ id: 'w2', typeId: wt, levelId: 'lv_0', a: { x: 4, y: 3 }, b: { x: 7, y: 3 }, marca: 'PA2' }) });
+  s.exec({ type: 'addFloor', floor: makeFloor({ id: 'fl2', typeId: fl, levelId: 'lv_0', boundary: boundary2, marca: 'PI2' }) });
+  s.exec({ type: 'addSlab', slab: makeSlab({ id: 'sl2', typeId: sl, levelId: 'lv_0', boundary: boundary2, marca: 'LJ2' }) });
   return {
     s,
     ids: { column: 'c1', beam: 'b1', footing: 'f1', pile: 'pe1', wall: 'w1', floor: 'fl1', slab: 'sl1' },

@@ -3,6 +3,7 @@ import { floorPolygon, floorTypeThickness } from './floor.ts';
 import { levelElevation } from './queries.ts';
 import { slabArea, slabPolygon, slabRiseAt, slabTypeThickness } from './slab.ts';
 import { issueDirecaoArmadura } from './direcaoLaje.ts';
+import { validarCamposArmaduraApoioLaje } from './lajeArmaduraApoio.ts';
 import { isBeam, isFloor, isSlab, type Floor, type Project, type Slab } from './types.ts';
 import type { ValidationIssue } from './validate.ts';
 import { OVERLAP_MIN, ZERO_AREA, fmtArea, holeOutside, selfIntersects } from './validateFloors.ts';
@@ -45,6 +46,8 @@ function slabIssuesOf(p: Project, s: Slab): ValidationIssue[] {
   } else if (s.direcaoArmadura?.modo === 'viga' && s.direcaoArmadura.vigaId && !isBeam(p.elements[s.direcaoArmadura.vigaId])) {
     push('slab-armadura-direcao-invalid', `Direção da armadura da laje ${name} inválida: a viga "${s.direcaoArmadura.vigaId}" não existe.`);
   }
+  const apoioMotivo = validarCamposArmaduraApoioLaje(s as { armadurasApoio?: unknown; armaduraBalanco?: unknown });
+  if (apoioMotivo) push('slab-armadura-apoio-invalid', `Armadura sobre vigas/balanço da laje ${name} inválida: ${apoioMotivo}`);
   if (s.boundary.length < 3) return out;
 
   if (selfIntersects(s.boundary)) push('slab-self-intersect', `O contorno da laje ${name} se cruza consigo mesmo.`);

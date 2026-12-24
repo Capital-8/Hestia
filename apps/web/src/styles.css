@@ -385,6 +385,10 @@ select option, select optgroup { line-height: 1.4; }
 .dim-label--soft { color: var(--fg-soft); opacity: 0.8; }
 /* Cota e texto de anotação (decisão 0019): sem caixa, na cor da tinta da planta. */
 .plan-note { position: absolute; z-index: 2; font-family: var(--font-ui); color: var(--fg); white-space: nowrap; line-height: 1.15; pointer-events: none; }
+.rotulo-ancora-esquerda { transform-origin: 0 50%; }
+.rotulo-ancora-direita { transform-origin: 100% 50%; }
+.rotulo-ancora-centro { transform-origin: 50% 50%; }
+.rotulo-ancora-baixo-esquerda { transform-origin: 0 100%; }
 .plan-note--dimension-preview { font-family: var(--font-mono); color: var(--accent); text-shadow: 0 0 2px var(--panel), 0 0 3px var(--panel); }
 .dim-label { z-index: 2; }
 /* Etiqueta de família (Revit: Tag Type): contorno em círculo, hexágono ou retângulo ao redor do rótulo. */
@@ -510,6 +514,9 @@ select option, select optgroup { line-height: 1.4; }
 .fam-form { --fam-l: 140px; --fam-l2: 140px; --fam-c: 104px; --fam-gap: 8px; --fam-rowh: 24px; }
 .fam-form .field-row { grid-template-columns: var(--fam-l) minmax(0, 1fr); column-gap: var(--fam-gap); min-height: var(--fam-rowh); margin-bottom: 5px; }
 .fam-form .field-row > label { line-height: 1.25; }
+/* O editor de componentes usa a mesma classe `.fam-row` (grade 46%/1fr, rótulo em reticências): aqui ela não vale. */
+.fam-form .fam-row { display: block; padding: 0; min-height: 0; }
+.fam-form .fam-row label { white-space: normal; overflow: visible; }
 .fam-ctl { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .fam-ctl > .select, .fam-ctl > .input.wide { flex: 1 1 0; width: auto; min-width: 0; }
 .fam-ctl > .numwrap { flex: none; }
@@ -1208,3 +1215,5 @@ select option, select optgroup { line-height: 1.4; }
 .cota3d { position: absolute; left: var(--x); top: var(--y); transform: translate(-50%, -50%); pointer-events: auto; font-family: var(--font-mono); font-size: 11px; background: var(--sheet); border: 1px solid var(--accent); color: var(--accent); padding: 1px 5px; border-radius: 3px; white-space: nowrap; cursor: text; }
 .cota3d:hover { background: var(--accent); color: var(--sheet); }
 .cota3d-edita { padding: 0; border: 0; background: transparent; }
+/* Nome de ambiente e cota sobre piso paginado: halo na cor do papel (interrompe a paginação sem caixa). */
+.plan-note:not(.plan-note--badge) { text-shadow: 0 0 2px var(--sheet, #fff), 0 0 2px var(--sheet, #fff), 0 0 3px var(--sheet, #fff); }

@@ -20,6 +20,10 @@ export interface PerimeterBarOptions {
   regionTypeId?: Id;
   /** Só região preenchida: na frente (padrão) ou atrás do modelo. */
   regionPosition?: DetailRegionPosition;
+  /** Só laje: dividir o contorno criado em painéis pelas vigas do nível (ausente = desligado). */
+  dividirPelasVigas?: boolean;
+  /** Só laje: modo "Clicar no vão" (ausente = desligado). */
+  clicarNoVao?: boolean;
 }
 
 /** Opções de `commitPerimeter`. Ausente = o elemento guarda o seu valor (ao editar) ou o padrão do tipo (ao criar). */
@@ -55,6 +59,8 @@ export interface CommitPerimeterOptions {
   sectionId?: Id;
   /** Só região preenchida: na frente (padrão) ou atrás do modelo. */
   position?: DetailRegionPosition;
+  /** Só laje: divide o contorno criado pelos vigas do nível (dividirLajePorVigas). */
+  splitByBeams?: boolean;
   mark?: string;
   comments?: string;
 }

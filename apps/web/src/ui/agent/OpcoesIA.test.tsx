@@ -38,6 +38,7 @@ const CHAVES_IA = [
   'ia_opcoes_estado',
   'ia_opcoes_conectado',
   'ia_opcoes_desconectado',
+  'ia_opcoes_sem_chave',
   'ia_opcoes_provedor',
   'ia_opcoes_modelo',
   'ia_opcoes_testar',

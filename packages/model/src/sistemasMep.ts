@@ -56,6 +56,9 @@ const TOLERANCIA_DN_MM = 0.5;
 
 const ehFamiliaDeTubo = (f: Familia | undefined): boolean => f !== undefined && (f.categoria === 'tubulacao' || f.categoria === 'eletroduto');
 
+/** Redução (DN e DN2): cada ponta tem o seu diâmetro, então o nominal não serve para conferir a porta ligada. */
+const temDoisDiametros = (f: Familia): boolean => f.parametros.some((q) => q.id === 'DN2');
+
 /** DN nominal (mm) da instância: valor próprio, depois o tipo (padrão quando não há tipo), depois o padrão do parâmetro. */
 function dnNominal(p: Project, c: Pick<Component, 'familyId' | 'typeId' | 'values'>): number | null {
   const proprio = c.values?.DN;
@@ -80,18 +83,14 @@ function dnDoTipoSelecionado(p: Project, c: Pick<Component, 'familyId' | 'typeId
 /** DN (mm) da porta ligada: tubo pelo DN da instância; aparelho/caixa/terminal pelo próprio DN ou pelo diâmetro literal da porta. */
 function dnDaPortaConectada(p: Project, outro: Pick<Component, 'familyId' | 'typeId' | 'values'>, ligacaoId: string): number | null {
   const familia = p.componentFamilies?.[outro.familyId];
-  if (!familia) return null;
+  if (!familia || temDoisDiametros(familia)) return null;
   if (ehFamiliaDeTubo(familia)) return dnNominal(p, outro);
   // Peça de conexão pode ter DN e DN2 (redução); comparar nominal ali daria falso positivo.
   if (familia.categoria === 'conexao_tubo') return null;
-  const dn = dnNominal(p, outro);
-  if (dn !== null) return dn;
-  const ligacao = familia.ligacoes?.find((l) => l.id === ligacaoId);
-  if (!ligacao) return null;
-  const texto = ligacao.diametro?.trim();
-  if (!texto) return null;
-  const literal = Number(texto);
-  return Number.isFinite(literal) ? literal : null;
+  // Porta com diâmetro literal (entrada de ralo ou caixa): vale a medida da porta, não o DN da instância.
+  const texto = familia.ligacoes?.find((l) => l.id === ligacaoId)?.diametro?.trim();
+  const literal = texto ? Number(texto) : NaN;
+  return Number.isFinite(literal) ? literal : dnNominal(p, outro);
 }
 
 const nomeDoComponente = (c: { id: Id; mark?: string }): string => (c.mark ? `"${c.mark}" (${c.id})` : `"${c.id}"`);
@@ -119,7 +118,7 @@ export function problemasDeConexoes(p: Project): { elementId: Id; mensagem: stri
       });
     }
     const dnTubo = dnNominal(p, e);
-    if (dnTubo === null) continue;
+    if (dnTubo === null || temDoisDiametros(familia!)) continue;
     for (const [ligacaoId, cx] of Object.entries(e.ligacoes ?? {})) {
       const outro = p.elements[cx.componenteId];
       if (outro?.kind !== 'component') continue;

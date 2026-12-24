@@ -3,6 +3,7 @@ import {
   dimensionarProjeto,
   linhasQuantitativoPreventivoCompleto,
   listarOpcoesQuadroDeCargas,
+  montarDiagramaUnifilar,
   montarQuadroDeCargas,
   quantitativosEletricosDoProjeto,
   quantitativosHidraulicosDoProjeto,
@@ -11,12 +12,14 @@ import {
 } from '@hestia/engine';
 import {
   CAMPOS_ESPECIFICACAO,
+  correnteGeralDoQuadro,
   FONTE_CHAMADA_MM,
   RAIO_CHAMADA_MM,
   FAMILIA_PISO_ANTIDERRAPANTE,
   conjuntoSimbolosAtivo,
   especificacaoDoEquipamento,
   legendaDaVista,
+  dnPredominanteDoEletroduto,
   itensLegendaPreventivo,
   nomeDoTipoPreventivo,
   notasGeraisPreventivo,
@@ -126,6 +129,14 @@ function conteudoQuadroDeCargas(p: Project, view: Extract<SheetViewSource, { kin
       ],
     };
   });
+  const diagrama = montarDiagramaUnifilar(p, quadroId);
+  const geral = diagrama.alimentacao.disjuntorGeralA;
+  const correnteA = correnteGeralDoQuadro(quadro.linhas.map((l) => ({ tensao: l.tensao, potenciaVA: l.potenciaVA })));
+  const moduloQuadro = quadroId === null ? undefined : p.elements[quadroId];
+  const fases = moduloQuadro?.kind === 'component' ? (moduloQuadro.modulos ?? []).filter((m) => m.fase !== undefined) : [];
+  const contagemFase = { R: 0, S: 0, T: 0 } as Record<string, number>;
+  for (const m of fases) if (m.fase !== undefined) contagemFase[m.fase] = (contagemFase[m.fase] ?? 0) + 1;
+  const fasesTexto = fases.length > 0 ? `R ${contagemFase.R} · S ${contagemFase.S} · T ${contagemFase.T}` : (diagrama.alimentacao.tensoesV.join(' / ') || '—');
   linhas.push({
     forte: true,
     celulas: [
@@ -140,6 +151,14 @@ function conteudoQuadroDeCargas(p: Project, view: Extract<SheetViewSource, { kin
       { texto: '' },
     ],
   });
+  const linhaResumo = (rotulo: string, valor: string): void => {
+    linhas.push({ celulas: [{ texto: rotulo }, { texto: valor }, { texto: '' }, { texto: '' }, { texto: '' }, { texto: '' }, { texto: '' }, { texto: '' }, { texto: '' }] });
+  };
+  linhaResumo('Geral', geral === null ? '—' : `${numero(p, geral, 0)} A`);
+  linhaResumo('Demanda', `${numero(p, quadro.totalVA, 0)} VA`);
+  linhaResumo('Fases', fasesTexto);
+  linhaResumo('Balanceamento', fases.length > 0 ? `R ${contagemFase.R} · S ${contagemFase.S} · T ${contagemFase.T}` : '—');
+  linhaResumo('Corrente', correnteA === null ? '—' : `${numero(p, correnteA, 1)} A`);
   return {
     titulo: `${tituloDe(view, lang)} — ${quadro.nome}`,
     colunas: [
@@ -153,7 +172,7 @@ function conteudoQuadroDeCargas(p: Project, view: Extract<SheetViewSource, { kin
       t(lang, 'rn_col_breaker'),
       t(lang, 'rn_col_drop'),
     ],
-    larguras: [16, 58, 16, 14, 26, 26, 28, 26, 20],
+    larguras: [22, 54, 16, 12, 26, 24, 26, 26, 24],
     linhas,
     larguraMm: 230,
   };
@@ -187,15 +206,41 @@ function linhasQuantitativoEletrico(q: QuantitativosEletricos, p: Project, lang:
     const pontos = c.pontos.tomadas + c.pontos.interruptores + c.pontos.luminarias + c.pontos.outros;
     add(c.nome, 'Potência', `${c.rotuloTipo}, ${pontos} ponto(s)`, pontos, c.totalVA, 'VA');
   }
+  for (const c of q.cabos ?? []) {
+    // units-ok: seção do condutor em mm² e comprimento em metros (grandezas do projeto)
+    add('Projeto', 'Cabo', `${numero(p, c.secaoMm2, c.secaoMm2 % 1 === 0 ? 0 : 1)} mm² ${c.corNome}`, c.condutores, c.comprimentoComSobraM, 'm');
+  }
+  for (const qm of q.materiaisQuadros ?? []) {
+    for (const m of qm.itens) {
+      const diferencial = m.tipo === 'DR2P' || m.tipo === 'DR4P' || m.tipo === 'DPS';
+      add(qm.quadroNome, diferencial ? 'Diferencial' : 'Disjuntor', `${m.tipo} ${numero(p, m.corrente, 0)} A`, m.quantidade, null, null);
+    }
+  }
   return linhas.filter((l) => l.celulas[3]?.texto !== '0');
 }
 
-function linhasQuantitativoHidraulico(q: QuantitativosHidraulicos, p: Project): LinhaTabela[] {
+const GRUPO_HIDRO: Readonly<Record<string, ChaveTextoRender>> = {
+  tubo: 'rn_hidro_grupo_tubo', barra: 'rn_hidro_grupo_barra', total: 'rn_hidro_grupo_total',
+  curva90: 'rn_hidro_grupo_curva90', curva45: 'rn_hidro_grupo_curva45', te: 'rn_hidro_grupo_te',
+  juncao45: 'rn_hidro_grupo_juncao45', luva: 'rn_hidro_grupo_luva', reducao: 'rn_hidro_grupo_reducao', tampao: 'rn_hidro_grupo_tampao',
+};
+
+function rotuloGrupoHidro(grupo: string, lang: Lang): string {
+  const chave = GRUPO_HIDRO[grupo];
+  return chave === undefined ? grupo : t(lang, chave);
+}
+
+function linhasQuantitativoHidraulico(q: QuantitativosHidraulicos, p: Project, lang: Lang): LinhaTabela[] {
   const linhas: LinhaTabela[] = [];
-  const dn = (b: number | null): string => (b === null ? '-' : `DN ${Math.round(b)}`);
-  for (const l of q.tubos) linhas.push({ celulas: [{ texto: 'Tubo' }, { texto: `${l.nome}, ${dn(l.bitola)}` }, { texto: String(l.trechos), direita: true }, { texto: numero(p, l.comprimentoM, 2), direita: true }, { texto: '' }] });
-  for (const l of q.conexoes) linhas.push({ celulas: [{ texto: l.categoria }, { texto: `${l.nome}, ${dn(l.bitola)}${l.bitola2 !== null ? ` x ${dn(l.bitola2)}` : ''}` }, { texto: String(l.quantidade), direita: true }, { texto: '', }, { texto: '' }] });
-  if (q.totalBarras > 0) linhas.push({ forte: true, celulas: [{ texto: 'Total' }, { texto: 'Barras compradas e sobra' }, { texto: String(q.totalBarras), direita: true }, { texto: numero(p, q.totalTubosM, 2), direita: true }, { texto: numero(p, q.totalSobraM, 2), direita: true }] });
+  const dn = (b: number | null): string => (b === null ? '—' : `DN ${Math.round(b)}`);
+  const par = (l: { bitola: number | null; bitola2: number | null }): string => {
+    if (l.bitola === null && l.bitola2 === null) return '—';
+    if (l.bitola2 !== null) return l.bitola === null ? `DN — x ${Math.round(l.bitola2)}` : `DN ${Math.round(l.bitola)} x ${Math.round(l.bitola2)}`;
+    return dn(l.bitola);
+  };
+  for (const l of q.tubos) linhas.push({ celulas: [{ texto: rotuloGrupoHidro('tubo', lang) }, { texto: `${l.nome}, ${dn(l.bitola)}` }, { texto: String(l.trechos), direita: true }, { texto: numero(p, l.comprimentoM, 2), direita: true }, { texto: '' }] });
+  for (const l of q.conexoes) linhas.push({ celulas: [{ texto: rotuloGrupoHidro(l.categoria, lang) }, { texto: `${l.nome}, ${par(l)}` }, { texto: String(l.quantidade), direita: true }, { texto: '' }, { texto: '' }] });
+  if (q.totalBarras > 0) linhas.push({ forte: true, celulas: [{ texto: rotuloGrupoHidro('total', lang) }, { texto: t(lang, 'rn_hidro_barras_sobra') }, { texto: String(q.totalBarras), direita: true }, { texto: numero(p, q.totalTubosM, 2), direita: true }, { texto: numero(p, q.totalSobraM, 2), direita: true }] });
   return linhas;
 }
 
@@ -231,7 +276,7 @@ function conteudoMepTable(p: Project, view: Extract<SheetViewSource, { kind: 'me
         celulas: [
           { texto: l.numero === undefined ? '' : String(l.numero) },
           { texto: l.rotulo },
-          { texto: l.unidade === 'm' ? 'm' : l.tipoId === 'combinacao' ? '' : nomeDoTipoPreventivo(p, l.familiaId, l.tipoId, lang) },
+          { texto: l.unidade === 'm' || l.tipoId === 'combinacao' || /^dn\d+$/i.test(l.tipoId) ? '' : nomeDoTipoPreventivo(p, l.familiaId, l.tipoId, lang) },
           {
             texto: l.unidade === 'm'
               ? `${numero(p, l.quantidade, 1)} m`
@@ -249,7 +294,7 @@ function conteudoMepTable(p: Project, view: Extract<SheetViewSource, { kind: 'me
     titulo: tituloDe(view, lang),
     colunas: [t(lang, 'rn_col_group'), t(lang, 'rn_col_item'), t(lang, 'rn_col_quantity'), t(lang, 'rn_col_length'), t(lang, 'rn_col_remainder')],
     larguras: [34, 84, 22, 28, 24],
-    linhas: linhasQuantitativoHidraulico(quantitativosHidraulicosDoProjeto(p), p),
+    linhas: linhasQuantitativoHidraulico(quantitativosHidraulicosDoProjeto(p), p, lang),
     larguraMm: 200,
   };
 }
@@ -270,6 +315,7 @@ type ItemLegendaEletricaRender = ReturnType<typeof legendaDaVista>[number];
 type ItemLegendaIncendioRender = ReturnType<typeof itensLegendaIncendioDaVista>[number];
 type LinhaLegenda =
   | { tipo: 'eletrico'; item: ItemLegendaEletricaRender }
+  | { tipo: 'nota'; texto: string }
   | { tipo: 'titulo-incendio' }
   | { tipo: 'incendio'; item: ItemLegendaIncendioRender }
   | { tipo: 'titulo-placas' }
@@ -299,7 +345,13 @@ function chaveTituloLegenda(p: Project, view: Extract<SheetViewSource, { kind: '
     if (temPlacas) return 'rn_sheet_legend_plates';
     return 'rn_sheet_legend_fire';
   }
-  return legendaSoDePlacas(p, view.levelId, view.planId) ? 'rn_sheet_legend_plates' : 'rn_sheet_legend_electrical';
+  if (legendaSoDePlacas(p, view.levelId, view.planId)) return 'rn_sheet_legend_plates';
+  const itens = legendaDaVista(p, view.levelId, view.planId);
+  // Legendas só com sistemas hidrossanitários (linha na cor do sistema) não são "elétricas".
+  const soCores = itens.length > 0 && itens.every((i) => i.cor !== undefined || i.familiaId.startsWith('sistema:'));
+  const temEletrico = itens.some((i) => !i.familiaId.startsWith('sistema:') && !i.familiaId.startsWith('fam_inc_'));
+  const temHidro = itens.some((i) => i.familiaId.startsWith('sistema:'));
+  return soCores || (!temEletrico && temHidro) ? 'rn_sheet_legend_hydraulic' : 'rn_sheet_legend_electrical';
 }
 
 function conteudoLegenda(p: Project, view: Extract<SheetViewSource, { kind: 'mepLegend' }>, lang: Lang): ConteudoLegenda {
@@ -307,11 +359,16 @@ function conteudoLegenda(p: Project, view: Extract<SheetViewSource, { kind: 'mep
   const incendioTodos = itensLegendaIncendioDaVista(p, view.levelId, lang);
   const mostrarEletrica = view.part !== 'fire';
   const mostrarIncendio = view.part !== 'electrical';
-  const itens = mostrarEletrica ? todosEletricos : [];
+  const soEletrica = view.part === 'electrical'
+    ? todosEletricos.filter((i) => !i.familiaId.startsWith('sistema:') && !i.familiaId.startsWith('fam_inc_'))
+    : todosEletricos;
+  const itens = mostrarEletrica ? soEletrica : [];
   const incendio = mostrarIncendio ? incendioTodos.filter((i) => i.placa === undefined) : [];
   const placas = mostrarIncendio ? incendioTodos.filter((i) => i.placa !== undefined) : [];
   const linhas: LinhaLegenda[] = [];
   for (const item of itens) linhas.push({ tipo: 'eletrico', item });
+  const dn = itens.some((i) => i.familiaId.startsWith('eletroduto_dn:')) ? dnPredominanteDoEletroduto(p) : null;
+  if (dn !== null) linhas.push({ tipo: 'nota', texto: t(lang, 'rn_legend_conduit_default', { dn }) });
   if (incendio.length > 0) {
     linhas.push({ tipo: 'titulo-incendio' });
     for (const item of incendio) linhas.push({ tipo: 'incendio', item });
@@ -365,7 +422,8 @@ function layoutLegenda(
 
 /** Altura natural da legenda em uma coluna (fórmula histórica), usada quando tudo cabe em uma só coluna. */
 function alturaNaturalLegenda(conteudo: ConteudoLegenda): number {
-  const linhas = conteudo.itens.length + conteudo.incendio.length + conteudo.placas.length + (conteudo.incendio.length + conteudo.placas.length > 0 ? 2 : 0);
+  const notas = conteudo.linhas.filter((l) => l.tipo === 'nota').length;
+  const linhas = notas + conteudo.itens.length + conteudo.incendio.length + conteudo.placas.length + (conteudo.incendio.length + conteudo.placas.length > 0 ? 2 : 0);
   return TITLE_H_MM + HEAD_H_MM + Math.max(1, linhas) * 6 + PAD_MM * 2 + 2;
 }
 
@@ -463,37 +521,64 @@ function desenharTabela(out: ViewportParts, vp: SheetViewport, conteudo: Conteud
   const yTop = vp.at.y + vp.size.h - PAD_MM;
   const yBottom = vp.at.y + PAD_MM;
   out.texts.push(texto({ x: x0, y: yTop - 3.2 }, conteudo.titulo, TITLE_MM));
-  const total = conteudo.larguras.reduce((s, w) => s + w, 0);
-  const escala = (x1 - x0) / Math.max(1, total);
-  let cx = x0;
-  const xs: number[] = [];
-  for (const w of conteudo.larguras) {
-    xs.push(cx);
-    cx += w * escala;
-  }
   const headY = yTop - TITLE_H_MM - 2;
-  conteudo.colunas.forEach((col, i) => textoDaCelula(out, xs[i]!, xs[i + 1] ?? x1, headY, col, HEAD_MM, GREY, false));
-  linha(out, x0, x1, headY - 2, INK);
-  let y = headY - HEAD_H_MM;
-  for (const l of conteudo.linhas) {
-    if (y - ROW_H_MM < yBottom + NOTE_H_MM) {
-      out.texts.push(texto({ x: x0, y: yBottom + NOTE_H_MM - 2 }, '…', BODY_MM, GREY));
-      break;
+  const bodyTop = headY - HEAD_H_MM;
+  const bodyBottom = yBottom + NOTE_H_MM;
+  const disponivel = Math.max(0, bodyTop - bodyBottom);
+  const n = Math.max(1, conteudo.linhas.length);
+  const maxLinhasEm = (h: number): number => Math.max(1, Math.floor(disponivel / Math.max(0.1, h)));
+  const rowHMin = 3.6;
+  let rowH = ROW_H_MM;
+  let colunas = 1;
+  if (n > maxLinhasEm(ROW_H_MM)) {
+    const ajuste = disponivel / n;
+    if (ajuste >= rowHMin) {
+      rowH = ajuste;
+    } else {
+      const capacidade = maxLinhasEm(rowHMin);
+      colunas = Math.max(2, Math.ceil(n / capacidade));
+      rowH = Math.max(1.4, Math.min(ROW_H_MM, disponivel / capacidade));
     }
-    l.celulas.forEach((c, i) => {
-      const x = xs[i] ?? x0;
-      textoDaCelula(out, x, xs[i + 1] ?? x1, y - 1.6, c.texto, BODY_MM, INK, c.direita === true);
-    });
-    // Linha acima da linha de total: nunca cruza o texto da própria linha.
-    if (l.forte) linha(out, x0, x1, y + 1.3, INK);
-    y -= ROW_H_MM;
   }
-  out.paths.push({ pts: [{ x: x0, y: yBottom }, { x: x1, y: yBottom }, { x: x1, y: yTop + 2 }, { x: x0, y: yTop + 2 }], closed: true, widthMm: BORDER_MM, color: INK });
+  const gapCol = 3;
+  const larguraCol = (x1 - x0 - gapCol * (colunas - 1)) / colunas;
+  const porColuna = Math.ceil(conteudo.linhas.length / colunas);
+  for (let ci = 0; ci < colunas; ci++) {
+    const bx0 = x0 + ci * (larguraCol + gapCol);
+    const bx1 = ci === colunas - 1 ? x1 : bx0 + larguraCol;
+    const linhas = conteudo.linhas.slice(ci * porColuna, (ci + 1) * porColuna);
+    const total = conteudo.larguras.reduce((s, w) => s + w, 0);
+    const escala = (bx1 - bx0) / Math.max(1, total);
+    let cx = bx0;
+    const xs: number[] = [];
+    for (const w of conteudo.larguras) {
+      xs.push(cx);
+      cx += w * escala;
+    }
+    conteudo.colunas.forEach((col, i) => textoDaCelula(out, xs[i]!, xs[i + 1] ?? bx1, headY, col, HEAD_MM, GREY, false));
+    linha(out, bx0, bx1, headY - 2, INK);
+    let y = headY - HEAD_H_MM;
+    for (const l of linhas) {
+      l.celulas.forEach((c, i) => {
+        const x = xs[i] ?? bx0;
+        textoDaCelula(out, x, xs[i + 1] ?? bx1, y - 1.6, c.texto, BODY_MM, INK, c.direita === true);
+      });
+      // Linha acima da linha de total: nunca cruza o texto da própria linha.
+      if (l.forte) linha(out, bx0, bx1, y + 1.3, INK);
+      y -= rowH;
+    }
+    out.paths.push({ pts: [{ x: bx0, y: yBottom }, { x: bx1, y: yBottom }, { x: bx1, y: yTop + 2 }, { x: bx0, y: yTop + 2 }], closed: true, widthMm: BORDER_MM, color: INK });
+  }
   out.texts.push(texto({ x: x0, y: yBottom + 2 }, t(lang, 'rn_sheet_mep_check'), NOTE_MM, GREY));
 }
 
 /** Rótulo da linha da legenda no idioma pedido, com o nome traduzido do desenho e a altura das variantes usadas. */
-function rotuloDaLegenda(p: Project, item: { familiaId: string; rotulo: string; chave?: string; variante?: string; alturaMm?: number; alturasMm?: number[] }, lang: Lang): string {
+function rotuloDaLegenda(p: Project, item: { familiaId: string; rotulo: string; chave?: string; variante?: string; alturaMm?: number; alturasMm?: number[]; dnMm?: number }, lang: Lang): string {
+  if (item.dnMm !== undefined) return t(lang, 'rn_sheet_conduit_dn', { dn: String(item.dnMm) });
+  if (item.chave === 'condutor_fase') return t(lang, 'rn_sheet_cond_phase');
+  if (item.chave === 'condutor_neutro') return t(lang, 'rn_sheet_cond_neutral');
+  if (item.chave === 'condutor_terra') return t(lang, 'rn_sheet_cond_ground');
+  if (item.chave === 'condutor_retorno') return t(lang, 'rn_sheet_cond_return');
   const nome = nomeSimboloEletrico(lang, item.chave ?? item.familiaId, item.rotulo);
   const alturas = item.alturasMm ?? (item.alturaMm === undefined ? [] : [item.alturaMm]);
   if (item.variante !== undefined && alturas.length > 0) {
@@ -533,18 +618,51 @@ function desenharLegenda(out: ViewportParts, p: Project, vp: SheetViewport, view
         y -= passo;
         continue;
       }
+      if (linhaLegenda.tipo === 'nota') {
+        out.texts.push(texto({ x: colX0, y: y - 2.2 }, linhaLegenda.texto, BODY_MM, INK));
+        y -= passo;
+        continue;
+      }
       if (linhaLegenda.tipo === 'eletrico') {
         const item = linhaLegenda.item;
         const boxW = 18;
         out.paths.push({ pts: [{ x: colX0, y: y - 4.2 }, { x: colX0 + boxW, y: y - 4.2 }, { x: colX0 + boxW, y: y + 1.2 }, { x: colX0, y: y + 1.2 }], closed: true, widthMm: LINE_MM, color: GREY });
         if (item.linha !== undefined || item.cor !== undefined) {
-          out.paths.push({
-            pts: [{ x: colX0 + 2, y: y - 1.5 }, { x: colX0 + boxW - 2, y: y - 1.5 }],
-            closed: false,
-            widthMm: LINE_MM,
-            color: item.cor ?? INK,
-            ...(item.linha === 'tracejada' ? { dashMm: [2, 1] as [number, number] } : {}),
-          });
+          const yc = y - 1.5;
+          const xL = colX0 + 2;
+          const xR = colX0 + boxW - 2;
+          const cor = item.cor ?? INK;
+          const xc = (xL + xR) / 2;
+          const condutor = item.chave === 'condutor_fase' || item.chave === 'condutor_neutro' || item.chave === 'condutor_terra' || item.chave === 'condutor_retorno';
+          if (condutor) {
+            // Marca do condutor igual ao que a planta desenha: traço oblíquo e o sinal próprio de cada papel.
+            out.paths.push({ pts: [{ x: xL, y: yc }, { x: xR, y: yc }], closed: false, widthMm: 0.2, color: cor });
+            out.paths.push({ pts: [{ x: xc - 1.0, y: yc - 1.0 }, { x: xc + 1.0, y: yc + 1.0 }], closed: false, widthMm: 0.3, color: cor });
+            if (item.chave === 'condutor_neutro') {
+              out.paths.push({ pts: [{ x: xc + 1.0, y: yc + 1.0 }, { x: xc + 1.6, y: yc + 0.2 }], closed: false, widthMm: 0.3, color: cor });
+            } else if (item.chave === 'condutor_terra') {
+              out.paths.push({ pts: [{ x: xc, y: yc - 0.9 }, { x: xc, y: yc + 0.9 }], closed: false, widthMm: 0.3, color: cor });
+            } else if (item.chave === 'condutor_retorno') {
+              const pts = Array.from({ length: 10 }, (_, i) => {
+                const a = (i / 10) * Math.PI * 2;
+                return { x: xc + 0.8 + 0.45 * Math.cos(a), y: yc + 0.5 + 0.45 * Math.sin(a) };
+              });
+              out.paths.push({ pts, closed: true, widthMm: 0.3, color: cor });
+            }
+          } else if (item.dnMm !== undefined) {
+            // Eletroduto com diâmetro: linha contínua com as marcas de medida nas pontas (a planta indica o DN no trecho).
+            out.paths.push({ pts: [{ x: xL + 2, y: yc }, { x: xR - 2, y: yc }], closed: false, widthMm: LINE_MM, color: cor });
+            out.paths.push({ pts: [{ x: xL + 2, y: yc - 0.9 }, { x: xL + 2, y: yc + 0.9 }], closed: false, widthMm: LINE_MM, color: cor });
+            out.paths.push({ pts: [{ x: xR - 2, y: yc - 0.9 }, { x: xR - 2, y: yc + 0.9 }], closed: false, widthMm: LINE_MM, color: cor });
+          } else {
+            out.paths.push({
+              pts: [{ x: xL, y: yc }, { x: xR, y: yc }],
+              closed: false,
+              widthMm: LINE_MM,
+              color: cor,
+              ...(item.linha === 'tracejada' ? { dashMm: [2, 1] as [number, number] } : {}),
+            });
+          }
         } else {
           const simbolo = simboloAtivoParaLegenda(p, item.familiaId, conjunto, item.variante);
           if (simbolo) desenharSimboloNaCaixa(out, simbolo, { x: colX0, y: y - 4.2, w: boxW, h: 5.4 }, INK);

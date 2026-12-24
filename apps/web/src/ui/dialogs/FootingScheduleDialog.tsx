@@ -6,7 +6,7 @@ import {
   sumFootingRows,
   type FootingScheduleRow,
 } from '@hestia/engine';
-import { formatQuantity, type Quantity, type ResolvedUnits } from '@hestia/model';
+import { footingTypeMap, formatQuantity, type Quantity, type ResolvedUnits } from '@hestia/model';
 import { useProject } from '../../editor/controller.ts';
 import {
   cmpTexto,
@@ -86,6 +86,10 @@ export function FootingScheduleDialog(): ReactElement {
   }, [schedule, levelId, typeId, sort, lang]);
 
   const totals = useMemo(() => sumFootingRows(visible), [visible]);
+  const tipos = footingTypeMap(p);
+  const algumBloco = schedule.rows.some((r) => tipos[r.typeId]?.shape === 'blocoEstaca');
+  const todosBlocos = schedule.rows.length > 0 && schedule.rows.every((r) => tipos[r.typeId]?.shape === 'blocoEstaca');
+  const titulo = todosBlocos ? t.sched_title_bloco : algumBloco ? t.sched_title_bloco_sapata : t.sched_title_footing;
 
   const toggleSort = (key: keyof FootingScheduleRow): void =>
     setSort((s) => (s && s.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: 1 }));
@@ -101,7 +105,7 @@ export function FootingScheduleDialog(): ReactElement {
 
   return (
     <Dialog
-      title={t.sched_title_footing}
+      title={titulo}
       sub={translate(lang, schedule.rows.length === 1 ? 'scx_sub_footing_one' : 'scx_sub_footing_many', { shown: visible.length, total: schedule.rows.length })}
       onClose={close}
       footer={

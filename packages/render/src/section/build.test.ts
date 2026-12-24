@@ -63,7 +63,7 @@ describe('desenho do corte com escada', () => {
 
   it('a elevação mostra a estrutura da escada como um contorno único além do plano, sem hachura de concreto e sem linha entre degraus', () => {
     const draw = buildSectionDrawList(input({ a: v(-1, -3), b: v(6, -3), depth: 6 }));
-    // Superfície vista (além do plano) usa a decisão de superfície do material: concreto não tem padrão de superfície.
+    // Superfície vista (além do plano) não recebe o padrão de concreto: o desenho do concreto fica só no corte.
     const hatched = draw.fills.filter((f) => f.hatch);
     expect(hatched).toHaveLength(0);
     expect(draw.fills.length).toBeGreaterThan(0);

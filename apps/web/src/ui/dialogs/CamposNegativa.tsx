@@ -3,7 +3,7 @@
  * ligar um apoio são só um ponto de partida; o programa representa, não calcula.
  */
 import type { ReactElement } from 'react';
-import type { ArmaduraApoioSuperiorEscada, NegativaNoApoio } from '@hestia/model';
+import type { ArmaduraApoioSuperiorEscada, NegativaNoApoio, UsoDaNegativa } from '@hestia/model';
 import { useT } from '../../editor/i18n.ts';
 import { NumField } from '../fields.tsx';
 import { FamilyCheck, FamilyHint, FamilyPair, FamilyRow } from './familia/index.ts';
@@ -25,9 +25,11 @@ interface Props {
   idPrefix: string;
   value: ArmaduraApoioSuperiorEscada | undefined;
   onChange: (v: ArmaduraApoioSuperiorEscada) => void;
+  /** Na exceção de um elemento: o que cada apoio usa de fato. No tipo, sem elemento, tudo fica ligado. */
+  usos?: UsoDaNegativa;
 }
 
-export function CamposNegativa({ idPrefix, value, onChange }: Props): ReactElement {
+export function CamposNegativa({ idPrefix, value, onChange, usos }: Props): ReactElement {
   const { t } = useT();
   return (
     <>
@@ -37,14 +39,20 @@ export function CamposNegativa({ idPrefix, value, onChange }: Props): ReactEleme
         const gravar = (novo: NegativaNoApoio | null): void => onChange(comApoio(value, apoio, novo));
         const mudar = (patch: Partial<NegativaNoApoio>): void => { if (cfg) gravar({ ...cfg, ...patch }); };
         const dist = cfg?.distribuicao;
+        const uso = usos?.[apoio];
+        const semEntrada = uso !== undefined && !uso.entraNaLaje;
+        const semPerna = uso !== undefined && !uso.pernaNaViga;
+        const rotuloEntra = apoio === 'chegada' ? t('det031_neg_entra_sem_viga') : t('det031_neg_entra');
+        // Sem entrar na laje: ou há viga no apoio (a barra termina nela) ou não há laje ali.
+        const porqueSemEntrada = uso?.pernaNaViga && apoio === 'chegada' ? t('det031_neg_so_sem_viga') : t('det031_neg_so_com_laje');
         const numero = (sufixo: string, rotulo: string, valor: number, gravarValor: (v: number) => void, unidade: { unit: string; min: number; max: number }) => (
           <FamilyRow label={rotulo} htmlFor={`${id}-${sufixo}`}>
             <NumField id={`${id}-${sufixo}`} value={valor} decimals={1} {...unidade} onCommit={gravarValor} />
           </FamilyRow>
         );
-        const comprimento = (sufixo: string, rotulo: string, valor: number, gravarValor: (v: number) => void, min: number) => (
-          <FamilyRow label={rotulo} htmlFor={`${id}-${sufixo}`}>
-            <NumField id={`${id}-${sufixo}`} value={valor} quantity="smallLength" min={min} max={10} onCommit={gravarValor} />
+        const comprimento = (sufixo: string, rotulo: string, valor: number, gravarValor: (v: number) => void, min: number, desligado?: string) => (
+          <FamilyRow label={rotulo} htmlFor={`${id}-${sufixo}`} dim={desligado !== undefined}>
+            <NumField id={`${id}-${sufixo}`} value={valor} quantity="smallLength" min={min} max={10} disabled={desligado !== undefined} title={desligado} onCommit={gravarValor} />
           </FamilyRow>
         );
         return (
@@ -60,11 +68,13 @@ export function CamposNegativa({ idPrefix, value, onChange }: Props): ReactEleme
                 </FamilyPair>
                 <FamilyPair>
                   {comprimento('ava', t('det031_neg_avanco'), cfg.avancoLanceM, (v) => mudar({ avancoLanceM: v }), 0.1)}
-                  {comprimento('ent', t('det031_neg_entra'), cfg.entraLajeM, (v) => mudar({ entraLajeM: v }), 0)}
+                  {comprimento('ent', rotuloEntra, cfg.entraLajeM, (v) => mudar({ entraLajeM: v }), 0, semEntrada ? porqueSemEntrada : undefined)}
                 </FamilyPair>
-                <FamilyRow label={t('det031_neg_perna')} htmlFor={`${id}-per`}>
-                  <NumField id={`${id}-per`} value={cfg.pernaM ?? null} quantity="smallLength" min={0.02} max={3} placeholder="auto" onCommit={(v) => mudar({ pernaM: v })} onClear={() => mudar({ pernaM: undefined })} />
+                {semEntrada && <FamilyHint tone="faint">{`${t('det031_neg_entra')}: ${porqueSemEntrada}`}</FamilyHint>}
+                <FamilyRow label={t('det031_neg_perna')} htmlFor={`${id}-per`} dim={semPerna}>
+                  <NumField id={`${id}-per`} value={cfg.pernaM ?? null} quantity="smallLength" min={0.02} max={3} placeholder="auto" disabled={semPerna} title={semPerna ? t('det031_neg_so_com_viga') : undefined} onCommit={(v) => mudar({ pernaM: v })} onClear={() => mudar({ pernaM: undefined })} />
                 </FamilyRow>
+                {semPerna && <FamilyHint tone="faint">{`${t('det031_neg_perna')}: ${t('det031_neg_so_com_viga')}`}</FamilyHint>}
                 <FamilyCheck id={`${id}-dist`} checked={dist !== undefined} onChange={(v) => mudar({ distribuicao: v ? { ...DISTRIBUICAO_INICIAL } : undefined })}>
                   {t('det031_neg_distribuicao')}
                 </FamilyCheck>

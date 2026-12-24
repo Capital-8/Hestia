@@ -158,29 +158,55 @@ export function simboloRedondo(nome: string, raio = 'De / 2', extra: Primitivo2D
   ]);
 }
 
-/** Símbolo em planta de curva de eletrocalha/leito: faixa em arco de raio Rc e largura P. */
+/**
+ * Símbolo em planta de curva de eletrocalha/leito: faixa em arco de raio Rc e largura P, no MESMO plano da peça
+ * instalada. O corpo local vive no plano XZ (largura em X, altura em Y; as curvas saem de A em (0,0,0) para +X/+Y depois
+ * de `posicionarConexao`); o renderer de planta usa o giro da instância, então o símbolo projeta (z, x) nos eixos (u, v):
+ * centro do arco em (0, Rc), do ângulo −90° até −90° + graus.
+ */
 export function simboloCalhaCurva(graus: 45 | 90): Simbolo2D {
-  const g = String(graus);
   const cosG = graus === 90 ? '0' : 'cos(45)';
   const sinG = graus === 90 ? '1' : 'sin(45)';
   const externo = 'Rc + P / 2';
   const interno = 'max(0, Rc - P / 2)';
+  const fim = graus === 90 ? '0' : '-45';
   return simboloPlanta(`Planta da curva ${graus}° de eletrocalha`, [
-    { tipo: 'arco', centro: ['0', '0'], raio: externo, deGraus: '0', ateGraus: g },
-    { tipo: 'arco', centro: ['0', '0'], raio: interno, deGraus: '0', ateGraus: g },
-    { tipo: 'linha', de: [`(${interno})`, '0'], ate: [`(${externo})`, '0'] },
-    { tipo: 'linha', de: [`(${externo}) * ${cosG}`, `(${externo}) * ${sinG}`], ate: [`(${interno}) * ${cosG}`, `(${interno}) * ${sinG}`] },
+    { tipo: 'arco', centro: ['0', 'Rc'], raio: externo, deGraus: '-90', ateGraus: fim },
+    { tipo: 'arco', centro: ['0', 'Rc'], raio: interno, deGraus: '-90', ateGraus: fim },
+    { tipo: 'linha', de: ['0', `Rc - (${externo})`], ate: ['0', `Rc - (${interno})`] },
+    { tipo: 'linha', de: [`(${externo}) * ${sinG}`, `Rc - (${externo}) * ${cosG}`], ate: [`(${interno}) * ${sinG}`, `Rc - (${interno}) * ${cosG}`] },
   ]);
 }
 
-/** Símbolo em planta de tê de eletrocalha/leito: principal em Y (±Ce) e ramal em +X até Ce, largura P. */
+/** Símbolo em planta de tê de eletrocalha/leito: principal ao longo do eixo X do símbolo (±Ce, que é Z local) e ramal em +Y (X local), largura P. */
 export function simboloCalhaTe(): Simbolo2D {
   const pts: [string, string][] = [
-    ['0 - P / 2', '0 - Ce'], ['P / 2', '0 - Ce'], ['P / 2', '0 - P / 2'],
-    ['Ce', '0 - P / 2'], ['Ce', 'P / 2'], ['P / 2', 'P / 2'],
-    ['P / 2', 'Ce'], ['0 - P / 2', 'Ce'],
+    ['0 - Ce', '0 - P / 2'], ['Ce', '0 - P / 2'], ['Ce', 'P / 2'],
+    ['P / 2', 'P / 2'], ['P / 2', 'Ce'], ['0 - P / 2', 'Ce'],
+    ['0 - P / 2', 'P / 2'], ['0 - Ce', 'P / 2'],
   ];
   return simboloPlanta('Planta do tê de eletrocalha', [{ tipo: 'polilinha', pontos: pts, fechada: true }]);
+}
+
+/** Símbolo em planta do cruzamento de eletrocalha: duas travessas de largura P até ±Ce nos dois eixos do plano local. */
+export function simboloCalhaCruz(): Simbolo2D {
+  const pts: [string, string][] = [
+    ['0 - P / 2', '0 - Ce'], ['P / 2', '0 - Ce'], ['P / 2', '0 - P / 2'], ['Ce', '0 - P / 2'],
+    ['Ce', 'P / 2'], ['P / 2', 'P / 2'], ['P / 2', 'Ce'], ['0 - P / 2', 'Ce'],
+    ['0 - P / 2', 'P / 2'], ['0 - Ce', 'P / 2'], ['0 - Ce', '0 - P / 2'], ['0 - P / 2', '0 - P / 2'],
+  ];
+  return simboloPlanta('Planta do cruzamento de eletrocalha', [{ tipo: 'polilinha', pontos: pts, fechada: true }]);
+}
+
+/** Símbolo em planta do tê de eletroduto: corrida em X do símbolo (±Lc/2, que é Z local) e ramal em +Y (X local), largura De. */
+export function simboloTeEletroduto(): Simbolo2D {
+  const lc2 = 'Lc / 2';
+  const pts: [string, string][] = [
+    [`0 - ${lc2}`, '0 - De / 2'], [`${lc2}`, '0 - De / 2'], [`${lc2}`, 'De / 2'],
+    ['De / 2', 'De / 2'], ['De / 2', 'Ramal'], ['0 - De / 2', 'Ramal'],
+    ['0 - De / 2', 'De / 2'], [`0 - ${lc2}`, 'De / 2'],
+  ];
+  return simboloPlanta('Planta do tê de eletroduto', [{ tipo: 'polilinha', pontos: pts, fechada: true }]);
 }
 
 export interface DadosReais {

@@ -6,7 +6,7 @@ import { useUi } from './state.ts';
 import type { MenuEntry, MenuLang } from './contextMenu.ts';
 import type { PlanBox } from './elevations.ts';
 import { activateView } from './viewTabActions.ts';
-import { ehElementoDetalhavel } from './detalhamentoEstrutural.ts';
+import { ehElementoDetalhavel, tipoDetalhavelDoElemento } from './detalhamentoEstrutural.ts';
 import {
   aplicarColocacao,
   categoriaDePrancha,
@@ -42,7 +42,10 @@ export function abrirDetalheEstrutural(elementoId: Id): void {
 
 /** Primeiro elemento da lista que tem detalhamento (viga, pilar, sapata, bloco, estaca ou laje). */
 export function elementoDetalhavelDe(project: Project, ids: readonly Id[]): Id | null {
-  return ids.find((id) => ehElementoDetalhavel(project.elements[id])) ?? null;
+  return ids.find((id) => {
+    const e = project.elements[id];
+    return ehElementoDetalhavel(e) && tipoDetalhavelDoElemento(project, e) !== null;
+  }) ?? null;
 }
 
 /** "Abrir detalhamento" da seleção: a aba é a do grupo de peças iguais (um desenho vale para todas). */

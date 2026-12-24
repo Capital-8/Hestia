@@ -144,9 +144,10 @@ describe('quadro potência: posição de potência e bornes', () => {
 describe('quadro potência: auto-montagem, validações, materiais e persistência', () => {
   it('acima de 125 A usa caixa moldada como geral, 4P no trifásico, e a regra é desativável', () => {
     const circuitos = {
-      c1: circ('c1', 'C1 Força A', 380, 20000, { tipo: 'tomadas_uso_especifico' }),
-      c2: circ('c2', 'C2 Força B', 380, 20000, { tipo: 'tomadas_uso_especifico' }),
-      c3: circ('c3', 'C3 Força C', 380, 20000, { tipo: 'tomadas_uso_especifico' }),
+      // Três circuitos trifásicos de 30 kVA em 380 V: 30000 / (√3 × 380) = 45,58 A por fase; três = 136,74 A > 125 A.
+      c1: circ('c1', 'C1 Força A', 380, 30000, { tipo: 'tomadas_uso_especifico' }),
+      c2: circ('c2', 'C2 Força B', 380, 30000, { tipo: 'tomadas_uso_especifico' }),
+      c3: circ('c3', 'C3 Força C', 380, 30000, { tipo: 'tomadas_uso_especifico' }),
     };
     const p = projetoCom([], { modulosDIN: 24, L: 600, A: 500 }, circuitos);
     const r = gerarAutoMontagem(p, 'qd');

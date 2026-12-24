@@ -1,7 +1,7 @@
 import { useMemo, type ReactElement } from 'react';
 import { quantifySlabs, slabRiseAt } from '@hestia/engine';
-import { functionLabels, grausDirecaoLaje, normalizarGrausDirecao, slabArea, slabTypeThickness, type Id, type Project, type Slab } from '@hestia/model';
-import { ringPerimeter } from '@hestia/tools';
+import { functionLabels, grausDirecaoLaje, isBeam, normalizarGrausDirecao, slabArea, slabTypeThickness, type ApoioBordaLaje, type Id, type Project, type Slab } from '@hestia/model';
+import { ringPerimeter, temVigasNoNivel } from '@hestia/tools';
 import { editor, useProject } from '../editor/controller.ts';
 import { useUi } from '../editor/state.ts';
 import { toolLabel, useT } from '../editor/i18n.ts';
@@ -14,6 +14,7 @@ import { OutlineGroup } from './OutlineGroup.tsx';
 import { TypeSelector } from './TypeSelector.tsx';
 import { IndicadorArmaduraPropria } from './SecaoArmaduraElemento.tsx';
 import { MarcaEstruturalIdentity } from './MarcaEstruturalIdentity.tsx';
+import { DadosPecaEstrutural } from './DadosPecaEstrutural.tsx';
 import { slabOptions } from './typeOptions.ts';
 import { registrarTipoLajeEstruturalEscolhido } from '../editor/lajeEstrutural.ts';
 
@@ -75,6 +76,11 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
   const single = slabs.length === 1 ? slabs[0]! : null;
   const dirPickActive = useUi((s) => single !== null && s.direcaoPick === single.id);
   const type = typeId.mixed ? null : p.slabTypes[typeId.value];
+  const camadaPrincipal = type ? (type.layers.find((l) => l.function === 'structure') ?? type.layers[0]) : undefined;
+  const material = camadaPrincipal
+    ? (p.materials[camadaPrincipal.materialId]?.name ?? camadaPrincipal.materialId)
+    : (type ? t('str_fld_none') : t('prd_opt_varied'));
+  const dimensoes = type ? [{ rotulo: t('prd_fld_total_thickness'), valor: fmt('smallLength', slabTypeThickness(type)) }] : [];
   const dirModeOf = (s: Slab): 'projeto' | 'automatica' | 'alinhada' | 'angulo' =>
     !s.direcaoArmadura ? 'projeto' : s.direcaoArmadura.modo === 'borda' || s.direcaoArmadura.modo === 'viga' ? 'alinhada' : s.direcaoArmadura.modo;
   const dirMode = common(slabs, dirModeOf);
@@ -111,6 +117,31 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
   const planArea = slabs.reduce((s, x) => s + planOf(x), 0);
   const trueArea = slabs.reduce((s, x) => s + realArea(x, planOf(x)), 0);
   const perimeter = slabs.reduce((s, x) => s + ringPerimeter(x.boundary), 0);
+  const dividirPelasVigas = (): void => {
+    const alvos = slabs.filter((s) => temVigasNoNivel(p, s.levelId));
+    if (alvos.length === 0) return;
+    editor.store.transaction(t('prd_undo_split_slab_beams'), () => {
+      for (const s of alvos) editor.store.exec({ type: 'splitSlabByBeams', id: s.id });
+    });
+  };
+  const nomeDaViga = (vigaId: Id | undefined): string => {
+    const b = vigaId ? p.elements[vigaId] : undefined;
+    if (b && isBeam(b)) {
+      const marca = typeof (b as { marca?: string }).marca === 'string' ? (b as { marca?: string }).marca!.trim() : '';
+      if (marca) return marca;
+      const mark = typeof b.mark === 'string' ? b.mark.trim() : '';
+      if (mark) return mark;
+    }
+    return vigaId ?? '';
+  };
+  const apoioTexto = (a: ApoioBordaLaje): string => {
+    if (a.tipo === 'livre') return t('prd_slab_support_free');
+    const nome = nomeDaViga(a.vigaId);
+    return a.tipo === 'face' ? t('prd_slab_support_face', { name: nome }) : t('prd_slab_support_axis', { name: nome });
+  };
+  const apoiosDe = (s: Slab): ApoioBordaLaje[] =>
+    s.apoiosBorda ?? s.boundary.map((_, borda) => ({ borda, tipo: 'livre' as const }));
+  const temAcompanhamento = slabs.some((s) => s.grupoLancamento !== undefined || s.contornoEditado === true || s.avisoPainelUnido === true || s.avisoAcompanhamento === true);
 
   return (
     <>
@@ -125,12 +156,63 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
         onEdit={() => abrirDialogoDeTipo('slabType', typeId.value, single?.id)}
       />
       <IndicadorArmaduraPropria elemento={single} />
+      <MarcaEstruturalIdentity items={slabs} fieldId="p-smark" project={p} />
+      <OutlineGroup elements={slabs} />
+      <DadosPecaEstrutural
+        idPrefix="slab"
+        material={material}
+        dimensoes={dimensoes}
+        regrasTipo={type?.armadura?.length ?? 0}
+        regrasProprias={single?.armadura !== undefined ? single.armadura.length : null}
+      />
       <Group title={t('prd_pgrp_constraints')}>
         <LevelField ids={ids} />
         <Row label={t('prd_fld_top_offset')} htmlFor="p-soff">
           <NumField id="p-soff" value={offset.value} mixed={offset.mixed} onCommit={(v) => patch(ids, { heightOffset: v })} quantity="length" />
         </Row>
       </Group>
+      {slabs.some((s) => s.apoiosBorda !== undefined) ? (
+        <Group title={t('prd_pgrp_slab_supports')} stateKey="slab-supports" open={false}>
+          {slabs.filter((s) => s.apoiosBorda !== undefined).map((s) => {
+            const apoios = apoiosDe(s);
+            const nome = slabs.length > 1 ? `${s.marca?.trim() || s.mark?.trim() || s.id} · ` : '';
+            return (
+              <div key={s.id}>
+                {slabs.length > 1 ? <Row label={nome}><span /></Row> : null}
+                {apoios.map((a) => (
+                  <Row key={a.borda} label={`${nome}${t('prd_fld_slab_edge', { n: a.borda + 1 })}`}>
+                    <span className="val">{apoioTexto(a)}</span>
+                  </Row>
+                ))}
+                <Row label={`${nome}${t('prd_fld_slab_cantilever')}`}>
+                  <span className="val">{t(s.balanco ? 'prc_val_yes' : 'prc_val_no')}</span>
+                </Row>
+              </div>
+            );
+          })}
+        </Group>
+      ) : null}
+      {temAcompanhamento ? (
+        <Group title={t('prd_pgrp_slab_tracking')}>
+          {slabs.map((s) => {
+            const nome = slabs.length > 1 ? `${s.marca?.trim() || s.mark?.trim() || s.id} · ` : '';
+            const valor = s.contornoEditado === true
+              ? t('prd_val_slab_out_of_tracking')
+              : s.grupoLancamento !== undefined
+                ? t('prd_val_slab_tracked')
+                : t('prd_val_slab_not_tracked');
+            return (
+              <div key={`track-${s.id}`}>
+                <Row label={`${nome}${t('prd_fld_slab_tracking')}`}>
+                  <span className="val">{valor}</span>
+                </Row>
+                {s.avisoAcompanhamento === true ? <div className="hint">{t('prd_msg_slab_tracking_stale')}</div> : null}
+                {s.avisoPainelUnido === true && s.avisoAcompanhamento !== true ? <div className="hint">{t('prd_msg_slab_panels_merged')}</div> : null}
+              </div>
+            );
+          })}
+        </Group>
+      ) : null}
       <Group title={t('prd_pgrp_slope')}>
         <Row label={t('prd_fld_slope_percent')} htmlFor="p-slope">
           <NumField id="p-slope" value={(percent.value ?? 0) / 100} mixed={percent.mixed} disabled={!hasSlope} onCommit={(v) => setPercent(slabs, v * 100, t('prd_undo_change_slope'))} quantity="slope" />
@@ -147,6 +229,9 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
         )}
       </Group>
       <Group title={t('prd_pgrp_slab_reinforcement')} stateKey="slab-armadura-direcao">
+        <div className="row">
+          <Botao id="p-split-slab-beams" variante="small" onClick={dividirPelasVigas}>{t('prd_btn_split_slab_beams')}</Botao>
+        </div>
         <Row label={t('prd_fld_slab_reinforcement_direction')} htmlFor="p-slab-dir">
           <Lista
             id="p-slab-dir"
@@ -187,11 +272,9 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
           </>
         ) : null}
       </Group>
-      <OutlineGroup elements={slabs} />
       <Group title={t('prd_pgrp_construction')} open={false}>
         {type ? (
           <>
-            <Row label={t('prd_fld_total_thickness')} readOnly fromType><span className="val">{fmt('smallLength', slabTypeThickness(type))}</span></Row>
             {type.layers.map((l, i) => (
               <div className="prow ro" key={i}>
                 <span className="lbl" title={fnLabels[l.function]}>{fnLabels[l.function]}</span>
@@ -220,7 +303,6 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
         )}
       </Group>
       <Group title={t('prd_pgrp_identity')} open={false}>
-        <MarcaEstruturalIdentity items={slabs} fieldId="p-smark" project={p} />
         <Row label={t('prd_fld_comments')} htmlFor="p-scomm"><TextField id="p-scomm" value={comments.value} mixed={comments.mixed} onCommit={(v) => patch(ids, { comments: v })} /></Row>
       </Group>
     </>

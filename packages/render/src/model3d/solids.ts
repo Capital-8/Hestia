@@ -26,6 +26,8 @@ export interface BaseDeArestasLote {
   posicoes: ArrayLike<number>;
   /** Sem índices, cada três vértices seguidos formam um triângulo (posições já expandidas por triângulo). */
   indices?: ArrayLike<number> | null;
+  /** Normais por vértice (mesma ordem das posições): com elas, superfície curva sombreada lisa não gera aresta entre as facetas. */
+  normais?: ArrayLike<number>;
   cache: Map<number, number[]>;
 }
 

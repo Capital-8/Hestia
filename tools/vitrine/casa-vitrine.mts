@@ -421,9 +421,14 @@ const piscinas: Command[] = [
 
 // ------------------------------------------------------------------ terreno (declive de 1,8 m da rua para o fundo) e plataforma da casa
 for (const id of ['mat_grama', 'mat_terra', 'mat_brita']) exec({ type: 'upsertMaterial', material: materialDoCatalogoUnico(id, 'pt')! } as Command, id);
+const TIPO_TERRENO_VITRINE = {
+  id: 'tntype_vitrine', name: 'Terreno natural — grama sobre terra', superficieMaterialId: 'mat_grama', soloMaterialId: 'mat_terra',
+  intervaloCurvas: 0.5, mestraCada: 2, curvaCor: '#8a6a3a', curvaPeso: 1, mestraPeso: 1.6, rotularCurvas: false, rotularCada: 1,
+};
 const terreno: Command[] = [
+  { type: 'upsertTerrainType', tipo: TIPO_TERRENO_VITRINE } as unknown as Command,
   { type: 'addLot', lot: makeLot({ id: 'LOTE-01', levelId: T, name: 'Lote 20 × 40', contorno: rect(0, 0, 20, 40), lados: [{ papel: 'frente', recuo: 5 }, { papel: 'lateral', recuo: 1.5 }, { papel: 'fundo', recuo: 3 }, { papel: 'lateral', recuo: 1.5 }] }) } as unknown as Command,
-  { type: 'addTerrain', terrain: makeTerrain({ id: 'TER-01', levelId: T, name: 'Terreno natural', pontos: [-2, -2, 0.45, 22, -2, 0.45, 22, 42, -1.4, -2, 42, -1.4, 10, 20, -0.5], intervaloCurvas: 0.5, mestraCada: 2, espessuraBase: 0.6, materialId: 'mat_grama' }) } as unknown as Command,
+  { type: 'addTerrain', terrain: makeTerrain({ id: 'TER-01', levelId: T, name: 'Terreno natural', tipoId: 'tntype_vitrine', pontos: [-2, -2, 0.45, 22, -2, 0.45, 22, 42, -1.4, -2, 42, -1.4, 10, 20, -0.5], intervaloCurvas: 0.5, mestraCada: 2, espessuraBase: 0.6, materialId: 'mat_grama' }) } as unknown as Command,
   { type: 'addTerrainRegion', regiao: makeTerrainRegion({ id: 'TER-PLAT', levelId: T, terrenoId: 'TER-01', name: 'Plataforma da casa', papel: 'plataforma', materialId: 'mat_grama', contorno: rect(0.5, 5.6, 19.5, 31.8), cota: -0.15, taludeCorte: 1, taludeAterro: 2 }) } as unknown as Command,
   // Recuo frontal: plano inclinado que acompanha a rampa (sobe 7,6 % até a rua), para o acesso não afundar no terreno
   { type: 'addTerrainRegion', regiao: makeTerrainRegion({ id: 'TER-FRENTE', levelId: T, terrenoId: 'TER-01', name: 'Recuo frontal', papel: 'plataforma', materialId: 'mat_grama', contorno: rect(0.5, 0.0, 19.5, 5.55), cota: 0.19, inclinacao: 0.076, direcao: -Math.PI / 2, taludeCorte: 1, taludeAterro: 2 }) } as unknown as Command,

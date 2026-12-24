@@ -7,3 +7,10 @@
 export const RAIO_CHAMADA_MM = 2.5;
 /** Corpo do número da chamada numerada, em mm de papel. */
 export const FONTE_CHAMADA_MM = 2.2;
+
+/** Altura real da letra maiúscula/dígito em relação ao corpo (Helvetica/Arial), em em. */
+export const ALTURA_LETRA_EM = 0.718;
+/** Meia altura real da letra em mm de papel: recuo da linha de base para centrar o texto em torno do ponto. */
+export function meiaAlturaLetraMm(fontMm: number): number {
+  return (fontMm * ALTURA_LETRA_EM) / 2;
+}

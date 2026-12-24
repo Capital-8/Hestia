@@ -59,6 +59,8 @@ export async function createGpu(newCanvas: () => HTMLCanvasElement, prefer: Pref
         continue;
       }
       const r = new THREE.WebGLRenderer({ canvas, context: contexto, antialias: true, alpha: false, powerPreference: 'high-performance' });
+      // Desliga a checagem síncrona de logs de shader (`getProgramInfoLog`/`getShaderInfoLog`) para não travar o 1º quadro da vista 3D.
+      if (r.debug) r.debug.checkShaderErrors = false;
       registrar(true, null);
       return concluir(wrap(r, 'webgl2', lang), canvas);
     } catch (e) {

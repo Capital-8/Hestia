@@ -1,7 +1,7 @@
 /* eslint-disable max-lines */
 import { pointInMulti, ringArea, union, type MultiPolygon, type Ring, type Vec2 } from '@hestia/geom';
 import { buildOpeningModel, cutLevelByJunction, esquadriasDaCortina, frameOfWall, modeloDaEsquadriaCortina, openingGeometry, viewClassOf, type OpeningGeometry, type OpeningModel, type ResolvedFloor, type ResolvedLevel, type ResolvedRoof, type ResolvedRoom, type ResolvedSlab, type ViewClass } from '@hestia/engine';
-import { classePisoAntiderrapanteDe, conjuntoSimbolosAtivo, etiquetasMepDe, levelElevation, wallBaseElevation, divisaCabeNoPapel, materiaisDeEstrutura, openingTypeById, dimensionStyleOf, isGeneric, isRamp, isRoom, isStair, levelDimensions, levelRoomSeparators, openingAngle2d, openingDetail2d, openingLeafPlan, openingPlanDisplay, openingShowSwing, openingSwingStyle, planAnnotationIds, planAnnotationsOf, planGraphicsOf, planViewFor, projectGrids, wallsCrossingCut, type Apresentacao, type AreaPlan, type DetailLevel, type GraphicsCategory, type HatchKind, type Id, type Opening, type Project, type Ramp, type Room, type Stair, type TamanhoPeca } from '@hestia/model';
+import { classePisoAntiderrapanteDe, conjuntoSimbolosAtivo, etiquetasMepDe, levelElevation, wallBaseElevation, divisaCabeNoPapel, materiaisDeEstrutura, openingTypeById, dimensionStyleOf, isGeneric, isRamp, isRoom, isStair, levelDimensions, levelRoomSeparators, openingAngle2d, openingDetail2d, openingLeafPlan, openingPlanDisplay, openingShowSwing, openingSwingStyle, planAnnotationIds, planAnnotationsOf, planGraphicsOf, planOf, planViewFor, projectGrids, wallsCrossingCut, type Apresentacao, type AreaPlan, type DetailLevel, type GraphicsCategory, type HatchKind, type Id, type Opening, type Project, type Ramp, type Room, type Stair, type TamanhoPeca } from '@hestia/model';
 import { resolveRooms } from '@hestia/engine';
 import { areaPlanLegendOps, areaPlanRoomOps, areaPlanTableOps, areaPlanTagOps } from './areaPlan.ts';
 import { aberturasDaParede, ambientesDoNivel, escadasDoNivel, juncaoDoNivel, paredesDoNivel, rampasDoNivel, telhadosDoNivel } from './resolucao.ts';
@@ -47,7 +47,7 @@ import { resolverZoom } from './zoomOps.ts';
 import { anotacoesSemOcultos, planContext,semAnotacoesOcultas, semElementosOcultos } from './planContext.ts';
 import { cadPlanOps } from './cad.ts';
 import { componentsPlanOps } from './planComponents.ts';
-import { caixaDaEtiqueta } from './planEtiquetasMep.ts';
+import { caixaDoNomeDeAmbiente } from './labelGeometry.ts';
 import type { CaixaRotulo } from './roofsRotulos.ts';
 import { destaquesDeFiltroSistemas } from './planFiltroSistemas.ts';
 import { areaPlanProfile, FLOOR_PLAN_PROFILE, type FillOp, type LabelOp, type PlanDrawList, type PlanOps, type PlanProfile, type PlanTheme, type StrokeOp } from './types.ts';
@@ -119,7 +119,7 @@ export interface PlanInput {
   /** Massas (plano de massa, A.4 regra 10) têm camada própria na planta (`buildPlanMassa`, em massaCamada.ts); `'sem'` tira-as da geometria do nível. */
   massa?: 'sem';
   /** Rótulo em arraste (fantasma) da planta de área: segue o cursor em tempo real. */
-  tagGhost?: { roomId: Id; at: Vec2 };
+  tagGhost?: { roomId: Id; at: Vec2; rotation?: number };
   /** Ambiente cujo rótulo está sendo arrastado: a geometria não o desenha (o fantasma desenha). */
   hideLabelRoomId?: Id;
   /**
@@ -165,6 +165,10 @@ export interface PlanInput {
   modelOnly?: boolean;
   /** `'off'` desliga as projeções da própria planta; a planta de origem de uma projeção não encadeia as dela. */
   projections?: 'off';
+  /** Plantas de energia/preventivo/emergência não desenham o lote (contorno e textos dos lados). */
+  semLote?: boolean;
+  /** Mostra o nome dos ambientes mesmo quando a disciplina os põe em meio-tom/oculto (plantas de preventivo e emergência). */
+  exibirNomesAmbientes?: boolean;
   /**
    * Armaduras na planta (`off`/ausente = desenho de sempre). `sobrepor` acrescenta as barras ao desenho normal; `isolar`
    * esconde o desenho normal e deixa só as armaduras. Respeita `hidden`/categorias ocultas, escala e o plano de corte.
@@ -347,8 +351,9 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
 
   // Contexto do nível e da vista (o mesmo que a sobreposição usa): estilo, vista, geometria e ocultos.
   const { style, rp, view, up, geo, hidden, roofOff, roofHidden, stairs, ramps } = planContext(input);
-  // Disciplina da planta pedida (modelo): a planta elétrica imprime circuito, comando e DN por padrão e mantém o nome dos ambientes.
-  const disciplinaDaPlanta = input.planId === undefined ? undefined : planViewFor(p, input.levelId, input.planId)?.discipline;
+  // Disciplina da planta pedida (modelo, pelo mesmo caminho de `planOf`): a planta elétrica imprime circuito, comando
+  // e DN por padrão e mantém o nome dos ambientes; nas demais disciplinas o piso fica na camada estrutural.
+  const disciplinaDaPlanta = areaPlan ? undefined : planOf(p, input.levelId, input.planId).discipline;
   // As anotações e as marcas de corte leem o nível: o projeto sem as ocultas é o que elas desenham (Hide in View).
   const pNotas = semAnotacoesOcultas(p, input.levelId, hidden);
   const { detail, paint } = style;
@@ -472,7 +477,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
   // Terreno do nível (ficha V2): regiões, curvas, borda, rótulos e cotas, na categoria `site`; vai atrás de tudo o que é do edifício.
   if (!areaPlan) addOps(terrenoOpsDaPlanta(input, paint.site, scale), paint.site, !rp);
   // Lajes e pisos pela cota da face superior (decisão 0023 §3): o mais alto desenha por último; pisos antes das paredes.
-  if (profile.floors) for (const sf of floorAndSlabOps(p, input.levelId, theme, input.dark, detail, v, hidden, paint, scale)) addOps(sf.ops, sf.paint, !rp);
+  if (profile.floors) for (const sf of floorAndSlabOps(p, input.levelId, theme, input.dark, detail, v, hidden, paint, scale, disciplinaDaPlanta)) addOps(sf.ops, sf.paint, !rp);
   // Piscinas do nível (decisão do dono, 13/12): borda, água e linha d'água, sobre os pisos/lajes e sob as paredes.
   if (profile.floors && !areaPlan) addOps(poolOps(p, input.levelId, hidden, theme, input.dark, paint.pool, scale), paint.pool, !rp);
   // Brises / painéis de ripas do nível: corte das ripas no plano de corte, no estilo da categoria própria.
@@ -486,12 +491,18 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
       const roomPlan: AreaPlan = profile.referenceLines ? areaPlan : { ...areaPlan, graphics: { ...areaPlan.graphics, referenceLines: 'never' } };
       const room = areaPlanRoomOps(p, roomPlan, theme, input.dark, scale, hidden, paint.room, resolveRooms(p, input.levelId), new Set(input.selection));
       fills.push(...room.fills); strokes.push(...room.strokes); labels.push(...room.labels);
-      for (const l of room.labels) { const c = caixaDaEtiqueta(l); if (c) caixasRotulosAmbiente.push(c); }
+      for (const l of room.labels) { const c = caixaDoNomeDeAmbiente(l); if (c) caixasRotulosAmbiente.push(c); }
     } else {
       // Na planta elétrica os ambientes vêm em meio-tom (arquitetura é referência), mas o nome do ambiente continua
       // sendo informação de obra: o rótulo sai mesmo com o ambiente fora da geometria normal.
       const rotularOcultos = new Set<Id>();
-      if (disciplinaDaPlanta === 'eletrico') {
+      if (input.exibirNomesAmbientes === true) {
+        for (const [id, e] of Object.entries(p.elements)) {
+          if (e.kind !== 'room' || e.levelId !== input.levelId) continue;
+          if (view?.hidden.has(id) === true || input.hidden?.has(id) || input.revealed?.has(id)) continue;
+          rotularOcultos.add(id);
+        }
+      } else if (disciplinaDaPlanta === 'eletrico' || disciplinaDaPlanta === 'preventivo') {
         for (const id of input.halftone ?? []) {
           const e = p.elements[id];
           if (e?.kind !== 'room' || view?.hidden.has(id) === true || input.hidden?.has(id) || input.revealed?.has(id)) continue;
@@ -500,7 +511,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
       }
       const room = roomOps(p, input.levelId, theme, input.dark, detail, style.scale, hidden, paint.room, input.hideLabelRoomId, input.lang, rotularOcultos);
       addOps(room, paint.room, !rp);
-      for (const l of room.labels) { const c = caixaDaEtiqueta(l); if (c) caixasRotulosAmbiente.push(c); }
+      for (const l of room.labels) { const c = caixaDoNomeDeAmbiente(l); if (c) caixasRotulosAmbiente.push(c); }
     }
   }
   // Escadas do nível: depois dos pisos e lajes, antes das paredes (o degrau não cobre parede).
@@ -558,11 +569,11 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
   // Guarda-corpos (decisao 0055): linhas do kernel Rust, no estilo da categoria de escadas.
   if (profile.stairs && input.guardaCorpo !== 'sem') addOps(guardaCorpoOps(p, input.levelId, ocultosDoGuardaCorpo(p, input.levelId, hidden, input.revealed, paint.railing.visible), theme, input.dark, paint.stair, view?.cutZ), paint.stair, !rp);
   // Lotes do nível (ficha P2): contorno, área edificável e texto dos lados, no estilo da categoria `lot`; só de planta (não entram em corte nem 3D).
-  if (!areaPlan) addOps(loteOpsDaPlanta(input, paint.lot, scale), paint.lot, !rp);
+  if (!areaPlan && input.semLote !== true) addOps(loteOpsDaPlanta(input, paint.lot, scale), paint.lot, !rp);
   // Elementos estruturais do nível (sapatas, vigas, pilares): sapatas antes das paredes, pilares em corte. Cada um no
   // estilo da SUA categoria gráfica (adendo 2 do ADR 0060: sapata, viga e pilar não compartilham mais o estilo).
   if (!rp) {
-    const formas = !areaPlan && planViewFor(p, input.levelId, input.planId)?.discipline === 'estrutura';
+    const formas = disciplinaDaPlanta === 'estrutura';
     const est = structuralPlanParts(p, input.levelId, theme, input.dark, detail, hidden, paint.column, scale, formas, paint.beam, paint.footing);
     // Estilo da categoria de cada parte, mas mantendo a ordem de desenho de sempre: todos os preenchimentos, depois
     // todos os traços e por fim os rótulos (sapata, viga, pilar).
@@ -798,9 +809,29 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
       }
       if (mudou) hiddenComponentes = copia;
     }
-    const etiquetasDaVista = disciplinaDaPlanta === 'eletrico'
-      ? { ...etiquetasMepDe(p.settings), circuito: true, letraComando: true, tuboDn: true }
-      : etiquetasMepDe(p.settings);
+    const etiquetasDaVista = (() => {
+      const base = etiquetasMepDe(p.settings);
+      const explicitas = p.settings?.etiquetasMep;
+      if (disciplinaDaPlanta === 'eletrico') {
+        for (const chave of ['circuito', 'letraComando', 'tuboDn'] as const) {
+          const valor = explicitas?.[chave];
+          base[chave] = typeof valor === 'boolean' ? valor : true;
+        }
+      } else if (disciplinaDaPlanta === 'hidrossanitario') {
+        const valor = explicitas?.tuboDn;
+        base.tuboDn = typeof valor === 'boolean' ? valor : true;
+      }
+      return base;
+    })();
+    // Linhas da arquitetura já montadas (paredes, aberturas, guarda-corpo, ambientes): os textos das chamadas procuram
+    // posição livre também em relação a elas, sem tocar no desenho delas.
+    const segmentosArquitetura: Array<{ a: { x: number; y: number }; b: { x: number; y: number } }> = [];
+    for (const s of strokes) {
+      if (s.zoomMin !== undefined && v.zoom < s.zoomMin) continue;
+      const pts = s.pts;
+      for (let k = 0; k + 1 < pts.length; k++) segmentosArquitetura.push({ a: pts[k]!, b: pts[k + 1]! });
+      if (s.closed && pts.length > 2) segmentosArquitetura.push({ a: pts[pts.length - 1]!, b: pts[0]! });
+    }
     const comp = componentsPlanOps(p, input.levelId, theme, hiddenComponentes, style.visual === 'shaded', detail, wire, {
       zoom: v.zoom,
       limiar: (z) => limiares.registrar(z),
@@ -813,6 +844,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
       ...(input.lang === undefined ? {} : { lang: input.lang }),
       ...(input.placaCompleta === true ? { placaCompleta: true } : {}),
       ...(input.quadroDoPapel === undefined ? {} : { quadro: input.quadroDoPapel }),
+      ...(segmentosArquitetura.length === 0 ? {} : { segmentosArquitetura }),
     }, caixasRotulosAmbiente);
     // Tabela única de penas: o fio de 1 px dos símbolos dos componentes passa a ser a linha "em vista" dos componentes (papel).
     // Os tracejados (peças ocultas) levam a linha de tracejado; as demais, a linha "em vista" dos componentes.

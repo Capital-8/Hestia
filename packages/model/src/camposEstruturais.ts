@@ -15,6 +15,7 @@ import {
   type Wall,
 } from './types.ts';
 import { ARMADURA_LIMITS, validarArmadura, type ArmaduraDef } from './armadura.ts';
+import { validarCamposArmaduraApoioLaje } from './lajeArmaduraApoio.ts';
 import { type Column } from './column.ts';
 import { type Beam } from './beam.ts';
 import { footingTypeMap, type Footing, type Pile } from './footing.ts';
@@ -207,6 +208,12 @@ export function aplicarMarcaEArmaduraDeCopia(p: Project, pares: ReadonlyArray<{ 
     // Negativas da viga copiada: o apoio da cópia é achado pela posição (o id do pilar de origem não vale para ela).
     const negativas = (copia as { negativasApoio?: unknown }).negativasApoio;
     if (Array.isArray(negativas)) patch.negativasApoio = negativas.map((n) => { const { apoioId: _a, ...resto } = n as Record<string, unknown>; return resto; });
+    const apoiosArmadura = (copia as { armadurasApoio?: unknown }).armadurasApoio;
+    if (Array.isArray(apoiosArmadura)) {
+      patch.armadurasApoio = apoiosArmadura.map((a) => ({ ...(a as Record<string, unknown>) }));
+    }
+    const balancoArmadura = (copia as { armaduraBalanco?: unknown }).armaduraBalanco;
+    if (balancoArmadura && typeof balancoArmadura === 'object') patch.armaduraBalanco = { ...(balancoArmadura as Record<string, unknown>) };
     const marcaOriginal = isElementoEstrutural(original) && typeof original.marca === 'string' ? original.marca.trim() : '';
     if (marcaOriginal !== '') {
       const cat = chaveCategoriaMarca(copia, p);
@@ -328,4 +335,6 @@ export function checkStructuralFields(o: Record<string, unknown>, what: string):
     const issue = issueArmaduraPosicoes(o.armaduraPosicoes, what, 'pt');
     if (issue) throw new Error(issue);
   }
+  const issueApoio = validarCamposArmaduraApoioLaje(o as { armadurasApoio?: unknown; armaduraBalanco?: unknown });
+  if (issueApoio) throw new Error(issueApoio);
 }

@@ -106,6 +106,9 @@ export function dnNominalDaPonta(p: Project, l: LigacaoAberta): number {
     const res = resolverComponente(p, c);
     const daPorta = dnNominalDaPorta(res, l.lig);
     if (typeof daPorta === 'number') return daPorta;
+    // Porta com diâmetro próprio (entrada de ralo/caixa, por exemplo): vale a medida da própria porta, não o DN da instância.
+    const medida = Math.round(l.lig.diametro * 1000);
+    if (medida > 0) return medida;
     const dn = res.env.DN;
     if (typeof dn === 'number' && Number.isFinite(dn) && dn > 0) return dn;
   }

@@ -76,7 +76,7 @@ export const FAMILIA_BOMBA_CENTRIFUGA: Familia = comMep(
       ligacaoPonto('succao', 'Entrada de sucção', 'agua_fria', 'Água fria', 'entrada', ['0', 'P / 2', '30 + (A - 30) * 0.35'], ['-1', '0', '0'], 'DNs'),
       ligacaoPonto('recalque', 'Saída de recalque', 'agua_fria', 'Água fria', 'saida', ['L * 0.2', 'P / 2', '30 + (A - 30) * 0.7'], ['0', '0', '1'], 'DNr'),
     ],
-    simbolos: [simboloPlanta([retangulo('0', '0', 'L', 'P'), { tipo: 'circulo', centro: ['L * 0.2', 'P / 2'], raio: 'P * 0.3' }])],
+    simbolos: [simboloPlanta([retangulo('0', '0', 'L', 'P'), { tipo: 'circulo', centro: ['L * 0.2', 'P / 2'], raio: 'min(L * 0.2, P * 0.3)' }])],
     ifc: 'IFCPUMP',
   },
 );

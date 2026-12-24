@@ -19,6 +19,7 @@ import {
   construcaoVisualGrande,
   consumirLinhasSse,
   criarGuardaFluxograma,
+  encurtarResultadosAntigos,
   executarFerramenta,
   executeChatTool,
   fitChatHistory,
@@ -27,6 +28,7 @@ import {
   modeloTemVisao,
   randomHex,
   registrarConstrucaoVisual,
+  saidaDoGerador,
   type ChatToolContext,
   type ChatToolOutcome,
   type ChatToolPorts,
@@ -172,7 +174,7 @@ export function criarTransporteNativo(opcoes: TransporteNativoOpcoes = {}): Chat
   ): Promise<RodadaTurno> {
     const corpo = (comParalelo: boolean): WireBody => ({
       model,
-      messages: mensagens,
+      messages: encurtarResultadosAntigos(mensagens),
       stream: true,
       tools: CHAT_TOOLS,
       tool_choice: 'auto',
@@ -214,7 +216,12 @@ export function criarTransporteNativo(opcoes: TransporteNativoOpcoes = {}): Chat
       res = await tentar(false);
     }
     if (res.rodada) return res.rodada;
-    const dica = comImagem ? ' (o provedor pode não aceitar imagens neste modelo)' : '';
+    const dica =
+      res.status === 401 || res.status === 403
+        ? ' — confira a chave em Arquivo ▸ Opções ▸ Inteligência artificial'
+        : comImagem
+          ? ' (o provedor pode não aceitar imagens neste modelo)'
+          : '';
     return {
       tipo: 'erro',
       mensagem: `o provedor recusou (HTTP ${res.status ?? 400}): ${res.message ?? 'erro desconhecido'}${dica}`,
@@ -250,6 +257,7 @@ export function criarTransporteNativo(opcoes: TransporteNativoOpcoes = {}): Chat
     const contexto: ChatToolContext = politica.contexto(threadId, emitir, controller.signal);
     const comImagem = montado.messages.some((m) => typeof m.content !== 'string');
     let aplicouDesdeCritico = false;
+    let soDoGerador = false;
     let rodadaCritico = 0;
     let podeConstruir = guardaFluxograma.iniciarTurno(threadId);
     let rodadaVisual = 0;
@@ -264,7 +272,10 @@ export function criarTransporteNativo(opcoes: TransporteNativoOpcoes = {}): Chat
       }
       memoria.registrar(threadId, nome, saida);
       estadoConstrucao = registrarConstrucaoVisual(estadoConstrucao, nome, saida);
-      if (aplicacaoEfetiva(nome, saida)) aplicouDesdeCritico = true;
+      if (aplicacaoEfetiva(nome, saida)) {
+        aplicouDesdeCritico = true;
+        soDoGerador = saidaDoGerador(saida);
+      }
       return saida;
     };
 
@@ -290,6 +301,7 @@ export function criarTransporteNativo(opcoes: TransporteNativoOpcoes = {}): Chat
             stopped: parado,
             emitCritic: (report) => emitir({ type: 'critic', threadId, report }),
             assistantText: resposta.texto,
+            somenteGraves: soDoGerador,
           });
           if (fiscal.acao === 'parado') return;
           if (fiscal.acao === 'corrigir' && rodada < NATIVO_MAX_TOOL_ROUNDS - 1) {

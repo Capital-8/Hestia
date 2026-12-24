@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactElement } from 'react';
 import type { Vec2 } from '@hestia/geom';
 import { measureFreeStair, regenStairFree, resolveStairsOnLevel, stairQuantities, stairValidationIssues } from '@hestia/engine';
-import { levelAbove, levelElevation, unitsOf, validateProject, type Id, type Project, type Stair, type StairOpeningMode, type StairSpiralParams, type ValidationIssue } from '@hestia/model';
+import { escadaEmLequeOuCurva, levelAbove, levelElevation, unitsOf, validateProject, type Id, type Project, type Stair, type StairOpeningMode, type StairSpiralParams, type ValidationIssue } from '@hestia/model';
 import { regenSpiralComponents, regenStraightComponents, spiralInfo, spiralOfStair } from '@hestia/tools';
 import { editor, useProject } from '../editor/controller.ts';
 import { abrirDialogoDeTipo } from '../editor/dialogoDeTipo.ts';
@@ -19,7 +19,13 @@ import { LevelField } from './LevelField.tsx';
 import { TypeSelector } from './TypeSelector.tsx';
 import { stairOptions } from './typeOptions.ts';
 import { CamposPisoAntiderrapante } from './preventivo/CamposPisoAntiderrapante.tsx';
-import { IndicadorNegativaPropria } from './dialogs/ExcecaoNegativa.tsx';
+import { DadosPecaEstrutural } from './DadosPecaEstrutural.tsx';
+
+/** Toda escada reta, em L, em U ou em ângulo é armada; em leque ou curva ainda não. */
+function vinculoDaArmadura(stairs: readonly Stair[], t: (k: 'arm_elem_usar_tipo_curto' | 'arm_elem_propria_curta' | 'str_fld_none' | 'prb_opt_varied') => string): string {
+  const estados = stairs.map((s) => (escadaEmLequeOuCurva(s) ? 'str_fld_none' : s.armaduraApoioSuperior === undefined ? 'arm_elem_usar_tipo_curto' : 'arm_elem_propria_curta'));
+  return t(estados.every((e) => e === estados[0]) ? estados[0]! : 'prb_opt_varied');
+}
 
 /** Um grau em radianos: os ângulos do caracol são guardados em rad e mostrados em graus. */
 const DEG = Math.PI / 180;
@@ -77,6 +83,14 @@ export function StairProperties({ stairs }: { stairs: Stair[] }): ReactElement {
   const antislip = commonOf(stairs, (s) => s.pisoAntiderrapante ?? '');
   const single = stairs.length === 1 ? stairs[0]! : null;
   const type = typeId.mixed ? null : p.stairTypes[typeId.value];
+  const material = type ? (p.materials[type.materialId]?.name ?? type.materialId) : t('prb_opt_varied');
+  const dimensoes = type
+    ? [
+      { rotulo: t('thb_info_riser'), valor: fmt('length', type.maxRiser) },
+      { rotulo: t('thb_info_tread'), valor: fmt('length', type.minTread) },
+      { rotulo: t('thb_info_width_min'), valor: fmt('length', type.minRunWidth) },
+    ]
+    : [];
   const noLevelAbove = single ? levelAbove(p, single.levelId) === null : false;
   const noOpening = !openingMode.mixed && openingMode.value === 'none';
   const headroomOff = !openingMode.mixed && openingMode.value !== 'headroom';
@@ -178,7 +192,14 @@ export function StairProperties({ stairs }: { stairs: Stair[] }): ReactElement {
         onSelect={(id) => patchHeight(ids, { typeId: id })}
         onEdit={() => abrirDialogoDeTipo('stairType', typeId.value, single?.id)}
       />
-      <IndicadorNegativaPropria elemento={single} />
+      <Row label={t('prb_fld_mark')} htmlFor="p-smk"><TextField id="p-smk" value={mark.value} mixed={mark.mixed} onCommit={(v) => patch(ids, { mark: v })} /></Row>
+      <DadosPecaEstrutural
+        idPrefix="stair"
+        material={material}
+        dimensoes={dimensoes}
+        regrasTipo={type?.armadura?.length ?? 0}
+        vinculo={vinculoDaArmadura(stairs, t)}
+      />
       <Group title={t('prb_pgrp_constraints')}>
         {freePath && single ? (
           <Row label={t('ramp_levels_base')} htmlFor="p-sbaselevel">
@@ -329,7 +350,6 @@ export function StairProperties({ stairs }: { stairs: Stair[] }): ReactElement {
         )}
       </Group>
       <Group title={t('prb_pgrp_identity')} open={false}>
-        <Row label={t('prb_fld_mark')} htmlFor="p-smk"><TextField id="p-smk" value={mark.value} mixed={mark.mixed} onCommit={(v) => patch(ids, { mark: v })} /></Row>
         <Row label={t('prb_fld_comments')} htmlFor="p-scm"><TextField id="p-scm" value={comments.value} mixed={comments.mixed} onCommit={(v) => patch(ids, { comments: v })} /></Row>
       </Group>
       {type && (

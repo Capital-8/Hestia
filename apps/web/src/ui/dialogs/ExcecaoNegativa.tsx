@@ -1,14 +1,13 @@
 /**
  * Armadura superior própria de uma escada (ou rampa), no topo de "Editar tipo" aberto a partir do elemento: "usar a do
- * tipo" ou a própria, gravada no elemento. No painel de propriedades só aparece o indicador.
+ * tipo" ou a própria, gravada no elemento. No painel de propriedades só aparece o estado, no vínculo com a armadura.
  */
 import type { ReactElement } from 'react';
-import { escadaEmLequeOuCurva, isStair, type ArmaduraApoioSuperiorEscada, type Id, type Stair } from '@hestia/model';
+import { escadaEmLequeOuCurva, isStair, usoDaNegativa, type ArmaduraApoioSuperiorEscada, type Id, type Stair } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
-import { abrirDialogoDeTipo } from '../../editor/dialogoDeTipo.ts';
 import { useT } from '../../editor/i18n.ts';
 import { patchStairs } from '../../editor/stairActions.ts';
-import { Botao, Segmentado } from '../kit/index.ts';
+import { Segmentado } from '../kit/index.ts';
 import { CamposNegativa } from './CamposNegativa.tsx';
 import { FamilyHint, FamilyRow, FamilySection } from './familia/index.ts';
 
@@ -33,21 +32,8 @@ export function ExcecaoNegativaDoElemento({ elementoId, typeId }: { elementoId?:
           onChange={(v) => gravar(el, v === 'tipo' ? undefined : structuredClone(p.stairTypes[el.typeId]?.armaduraApoioSuperior ?? {}))}
         />
       </FamilyRow>
-      {propria ? <CamposNegativa idPrefix="neg-el" value={el.armaduraApoioSuperior} onChange={(v) => gravar(el, v)} /> : null}
+      {propria ? <CamposNegativa idPrefix="neg-el" value={el.armaduraApoioSuperior} onChange={(v) => gravar(el, v)} usos={usoDaNegativa(p, el.id)} /> : null}
       <FamilyHint tone="faint">{t(propria ? 'arm_elem_dica_propria' : 'arm_elem_dica_tipo')}</FamilyHint>
     </FamilySection>
-  );
-}
-
-/** Indicador de uma linha no painel, o mesmo dos elementos com armadura própria. */
-export function IndicadorNegativaPropria({ elemento }: { elemento: Stair | null }): ReactElement | null {
-  const { t } = useT();
-  if (!elemento || elemento.armaduraApoioSuperior === undefined) return null;
-  return (
-    <div className="prop-arm-propria">
-      <Botao variante="small" onClick={() => abrirDialogoDeTipo('stairType', elemento.typeId, elemento.id)}>
-        {t('arm_elem_indicador')}
-      </Botao>
-    </div>
   );
 }

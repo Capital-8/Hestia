@@ -4,11 +4,12 @@ import { chavesDeNivel, type Scene3DOptions } from '@hestia/render';
 import { interacaoAtiva, quandoLivre } from '../editor/interacaoAtiva.ts';
 import { edicaoSoDeEsquadrias } from './edicaoDeEsquadrias.ts';
 import { fracaoProgresso3d, type PreparoSelecao } from './progresso3d.ts';
+import { agendarPadrao, ordemDeMontagem, proximoLote } from './montagem3dOrdem.ts';
+
+export { LOTE_MAXIMO, agendarPadrao, ordemDeMontagem, proximoLote } from './montagem3dOrdem.ts';
 
 /** Lote da primeira fatia: o nível visível e os dois vizinhos mais próximos, na mesma montagem síncrona. */
 export const LOTE_INICIAL = 3;
-/** Teto do lote: fatias grandes demais voltam a travar a tela mesmo com o orçamento. */
-export const LOTE_MAXIMO = 8;
 /** Com worker, níveis recebidos por atualização de cena: evita um `ModelScene.update` O(projeto) por nível. */
 export const NIVEIS_POR_APLICACAO = 3;
 /** Orçamento (ms) de uma fatia quando não se informa outro. */
@@ -88,29 +89,6 @@ export interface OpcoesMontagem {
    * falso (a edição entra no mesmo turno, como sempre). A vista 3D do app liga.
    */
   adiarRevalidacao?: boolean;
-}
-
-/** Níveis na ordem de montagem: o visível primeiro, depois os mais perto dele. Empate: a ordem do projeto. */
-export function ordemDeMontagem(ids: readonly Id[], visivel: Id | null): Id[] {
-  const origem = Math.max(0, visivel ? ids.indexOf(visivel) : 0);
-  return ids
-    .map((id, i) => ({ id, i }))
-    .sort((a, b) => Math.abs(a.i - origem) - Math.abs(b.i - origem) || a.i - b.i)
-    .map((x) => x.id);
-}
-
-/** Tamanho do próximo lote: dobra quando a fatia coube com folga, divide quando estourou o orçamento (mínimo 1). */
-export function proximoLote(atual: number, duracaoMs: number, orcamentoMs: number): number {
-  if (duracaoMs > orcamentoMs) return Math.max(1, Math.floor(atual / 2));
-  if (duracaoMs < orcamentoMs / 2) return Math.min(LOTE_MAXIMO, atual * 2);
-  return atual;
-}
-
-/** Agenda por tempo ocioso quando o navegador tem; senão por macrotarefa (o mesmo efeito de ceder a thread). */
-export function agendarPadrao(tarefa: () => void): void {
-  const ric = (globalThis as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
-  if (typeof ric === 'function') ric(tarefa, { timeout: 100 });
-  else setTimeout(tarefa, 0);
 }
 
 /**
@@ -265,6 +243,15 @@ export class Montagem3dProgressiva {
     this.soFatias = this.todosProntos() !== null;
     if (this.soFatias) this.lote = 1;
     if (this.worker && !this.soFatias) this.worker.iniciar(p);
+    // Se houver gesto ativo de câmera no início (ex.: pré-aquecimento disparado com o usuário dando pan/zoom), adia a 1ª fatia.
+    if (this.emGesto()) {
+      this.agendar(() => this.esperarGesto(() => {
+        if (geracao !== this.geracao) return;
+        this.fatia(geracao);
+        if (this.worker && !this.soFatias && this.pendentes.length > 0) this.bombear(geracao);
+      }));
+      return;
+    }
     // Primeira fatia na hora: com worker, só o visível (o primeiro quadro mostra o pavimento ativo).
     this.fatia(geracao);
     if (this.worker && !this.soFatias && this.pendentes.length > 0) this.bombear(geracao);

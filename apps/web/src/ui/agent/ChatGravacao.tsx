@@ -1,6 +1,9 @@
 import type { ReactElement } from 'react';
 import { useChatI18n } from '../../chat/i18n.ts';
 import { useChat } from '../../chat/store.ts';
+import type { CartaoPendente } from '../../chat/storeTypes.ts';
+import { useT } from '../../editor/i18n.ts';
+import { useLinhasDoPedido } from './textoPedido.ts';
 import { Alternar, Botao } from '../kit/index.ts';
 
 /*
@@ -10,16 +13,23 @@ import { Alternar, Botao } from '../kit/index.ts';
  *  - "Desfazer este pedido": o pedido inteiro é UM passo de Desfazer no projeto.
  */
 
+/** Cartão do chat com chave, dentro do painel. O do assistente externo flutua (ver `PedidoExterno`). */
 export function CartaoProposta(): ReactElement | null {
-  const s = useChatI18n();
   const proposta = useChat((st) => st.proposta);
-  if (!proposta) return null;
+  return proposta ? <Cartao pedido={proposta} /> : null;
+}
+
+export function Cartao({ pedido, externo = false }: { readonly pedido: CartaoPendente; readonly externo?: boolean }): ReactElement {
+  const s = useChatI18n();
+  const { t } = useT();
+  const linhas = useLinhasDoPedido(pedido);
   return (
     <div role="alertdialog" aria-label={s.proposalAria} className="chat-proposta">
-      <div className="chat-proposta-tit">{s.proposalTitle}</div>
+      <div className="chat-proposta-tit">{externo ? t('ia_pedido_titulo_externo') : s.proposalTitle}</div>
       <div className="chat-proposta-res">
-        {proposta.title}
-        {proposta.summary ? ` — ${proposta.summary}` : ''}
+        {linhas.map((linha) => (
+          <div key={linha}>{linha}</div>
+        ))}
       </div>
       <div className="chat-proposta-dica">{s.proposalHint}</div>
       <div className="chat-row">

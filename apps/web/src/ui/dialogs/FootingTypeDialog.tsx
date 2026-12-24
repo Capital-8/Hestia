@@ -248,7 +248,7 @@ export function FootingTypeDialog({ typeId: propTypeId, elementoId: propElemento
 
   return (
     <FamilyTypeDialog
-      title={t('str_dlg_footing_type')}
+      title={t(shape === 'blocoEstaca' ? 'str_dlg_bloco_type' : 'str_dlg_footing_type')}
       sub={t(usage === 1 ? 'scx_sub_footing_one' : 'scx_sub_footing_many', { n: usage, shown: usage, total: usage })}
       onClose={close}
       size="wide"

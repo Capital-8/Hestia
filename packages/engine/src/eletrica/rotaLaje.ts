@@ -252,9 +252,11 @@ export function calcularCaminhoPelaLaje(
   }
   const caixas = caixasAberturasDoNivel(p, levelId);
   const planoPts = caminhoHorizontalSemAberturas(entDe.plano[0], entDe.plano[1], entPara.plano[0], entPara.plano[1], caixas);
+  // As portas chegam no mundo local do pavimento (`matrizDoComponente` não soma a cota do nível); a cota da laje é absoluta.
+  const cotaLocal = cotaM - levelElevation(p, levelId);
   const caminho: V3[] = [
     ...entDe.pts,
-    ...planoPts.map(([x, y]): V3 => [x, y, cotaM]),
+    ...planoPts.map(([x, y]): V3 => [x, y, cotaLocal]),
     ...entPara.pts,
   ];
   return limparColineares(caminho);

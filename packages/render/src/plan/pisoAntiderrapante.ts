@@ -127,7 +127,7 @@ export function simboloPisoAntiderrapanteOps(
     role: 'piso-antiderrapante',
   }];
   const labels: LabelOp[] = [
-    { at: centro, text: 'PAI', color: COR_PISO_ANTIDERRAPANTE, center: true, papel: { escala: scale, fontMm: 1.5 } },
+    { at: centro, text: 'PAI', color: COR_PISO_ANTIDERRAPANTE, center: true, centroVertical: true, papel: { escala: scale, fontMm: 1.5 } },
     {
       at: { x: centro.x, y: centro.y - (RAIO_MM + 2.0) * mPorMm },
       text: texto,

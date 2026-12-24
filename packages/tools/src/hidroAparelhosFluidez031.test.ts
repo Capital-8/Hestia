@@ -133,7 +133,11 @@ describe('fluidez: aparelhos sanitários e ramal novo em cena de 300 elementos',
 
     const novos = Object.keys(ctx.store.project.elements).filter((id) => id !== 'vs1' && id !== 'alvo' && !ids.includes(id) && isComponent(ctx.store.project.elements[id]));
     const teNovo = novos.find((id) => comp(ctx, id).familyId === 'fam_pvc_esgoto_te');
-    const trechoNovo = novos.find((id) => comp(ctx, id).familyId === ESGOTO);
+    // O ramal sai do aparelho em trechos verticais; o Modificar é medido num trecho deitado ao longo de x.
+    const trechoNovo = novos.find((id) => {
+      const c = comp(ctx, id);
+      return c.familyId === ESGOTO && Math.abs(Math.sin(c.inclinacao?.[0] ?? 0)) > 0.99 && Math.abs(Math.sin(c.rotation)) < 0.01;
+    });
     expect(teNovo, JSON.stringify(novos)).toBeDefined();
     expect(trechoNovo).toBeDefined();
 

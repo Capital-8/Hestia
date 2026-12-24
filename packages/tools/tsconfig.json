@@ -12,7 +12,7 @@
     "tsBuildInfoFile": "../../node_modules/.cache/tsc/tools.tsbuildinfo"
   },
   "include": ["src", "src/**/*.json"],
-  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx"],
+  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx", "src/**/*.mts"],
   "references": [
     { "path": "../geom" },
     { "path": "../model" },

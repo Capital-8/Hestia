@@ -37,6 +37,7 @@ import {
   type ResultadoDistribuicao,
   type TipoVistaDistribuida,
   type VistaDistribuivel,
+  viewportModelPoint,
 } from '@hestia/render';
 import { t } from './i18n.ts';
 import { newSheet } from './sheetActions.ts';
@@ -193,12 +194,12 @@ function reduzirFolha(
   for (const formato of FOLHAS_REDUZIDAS) {
     for (const largura of LARGURAS_DA_PECA_MM) {
       const d = tentarDistribuir(project, { ...molde, ...formato }, vistas, largura, alinhar);
-      if (d?.folhas.length === 1) return { ...formato, viewports: viewportsDe(d.folhas[0]!, fontes) };
+      if (d?.folhas.length === 1) return { ...formato, viewports: viewportsDe(project, d.folhas[0]!, fontes) };
     }
     // Folha de uma peça só (com ou sem a planta do pavimento): os desenhos dela podem ocupar qualquer canto livre, sem o bloco em linhas.
     if (new Set(vistas.flatMap((v) => (v.elemento && !v.elemento.startsWith('nivel:') ? [v.elemento] : []))).size === 1) {
       const d = tentarDistribuir(project, { ...molde, ...formato }, vistas.map(({ elemento: _peca, ...v }) => v), LARGURAS_DA_PECA_MM[0], alinhar);
-      if (d?.folhas.length === 1) return { ...formato, viewports: viewportsDe(d.folhas[0]!, fontes) };
+      if (d?.folhas.length === 1) return { ...formato, viewports: viewportsDe(project, d.folhas[0]!, fontes) };
     }
   }
   return null;
@@ -237,7 +238,7 @@ function folhasNovas(
     if (!cheia) return null;
     const ids = new Set(cheia.vistas.map((v) => v.id));
     const reduzida = reduzir ? reduzirFolha(project, molde, faltam.filter((v) => ids.has(v.id)), fontes, alinhar) : null;
-    folhas.push(reduzida ?? { size: molde.size, orientation: molde.orientation, viewports: viewportsDe(cheia, fontes) });
+    folhas.push(reduzida ?? { size: molde.size, orientation: molde.orientation, viewports: viewportsDe(project, cheia, fontes) });
     faltam = faltam.filter((v) => !ids.has(v.id));
   }
   return folhas;
@@ -276,12 +277,13 @@ export type PlanoDeColocacao =
   | { tipo: 'existente'; sheetId: Id; viewports: SheetViewport[] }
   | { tipo: 'novas'; molde: Sheet; folhas: FolhaPlanejada[]; today?: Date };
 
-const viewportsDe = (folha: FolhaDistribuida, fontes: ReadonlyMap<string, SheetViewSource>): SheetViewport[] =>
+const viewportsDe = (project: Project, folha: FolhaDistribuida, fontes: ReadonlyMap<string, SheetViewSource>): SheetViewport[] =>
   folha.vistas.map((vd) => {
     const view = fontes.get(vd.id)!;
     const vp = viewportDaVistaDistribuida(vd, view, newViewportId());
+    const comAncora: SheetViewport = { ...vp, anchorModel: viewportModelPoint(project, vp) };
     const semMoldura = view.kind === 'armaduraDetail' || (view.kind === 'scheduleTable' && (view.table === 'resumoAco' || view.table === 'tabelaPesos' || view.table === 'ferros'));
-    return semMoldura ? { ...vp, frame: false } : vp;
+    return semMoldura ? { ...comAncora, frame: false } : comAncora;
   });
 
 /**
@@ -302,7 +304,7 @@ export function planejarColocacao(project: Project, itens: readonly VistaDeCompo
     // Sem lugar livre na folha existente: segue para uma folha nova.
     for (const largura of LARGURAS_DA_PECA_MM) {
       const d = tentarDistribuir(project, existente, vistas, largura, alinhar);
-      if (d?.folhas.length === 1) return { tipo: 'existente', sheetId: existente.id, viewports: viewportsDe(d.folhas[0]!, fontes) };
+      if (d?.folhas.length === 1) return { tipo: 'existente', sheetId: existente.id, viewports: viewportsDe(project, d.folhas[0]!, fontes) };
     }
   }
 

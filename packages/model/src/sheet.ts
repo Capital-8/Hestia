@@ -264,6 +264,11 @@ export interface SheetViewport {
    * Revit — e mover a vista desloca a âncora junto.
    */
   anchor?: Vec2;
+  /**
+   * Ponto do modelo (m) preso à âncora do papel: é ele que cai em `viewportAnchor`. Gravado ao criar/mover/reenquadrar
+   * a vista; ausente (arquivo antigo) = o centro do conteúdo recalculado a cada desenho, como antes.
+   */
+  anchorModel?: Vec2;
   /** Perfil "Estilo de detalhamento" desta vista na prancha (aditivo, opcional; vence o da prancha). */
   estiloDetalhamento?: EstiloDetalhamentoConfig;
 }
@@ -370,6 +375,7 @@ export function viewportIssue(s: Pick<Sheet, 'size' | 'orientation' | 'margin'> 
   if (!(Number.isFinite(v.scale) && v.scale > 0)) return translate(lang, 'md_cmd_viewport_scale');
   if (v.offset !== undefined && !finite(v.offset)) return translate(lang, 'md_cmd_viewport_offset');
   if (v.anchor !== undefined && !finite(v.anchor)) return translate(lang, 'md_cmd_viewport_anchor');
+  if (v.anchorModel !== undefined && !finite(v.anchorModel)) return translate(lang, 'md_cmd_viewport_anchor');
   if (
     !validLabelSize(v.label?.sizeMm) ||
     !validLabelSize(v.label?.nameSizeMm) ||

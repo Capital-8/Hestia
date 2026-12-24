@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { migrateProject, PERFIL_PADRAO, type Component, type GuardaCorpo, type HospedeiroManual, type Opening, type Project, type Wall } from '@hestia/model';
+import { familiaDaBiblioteca, migrateProject, PERFIL_PADRAO, type Component, type GuardaCorpo, type HospedeiroManual, type Opening, type Project, type Wall } from '@hestia/model';
 import { analisarProjetoResolvido, criarCacheConstrutivo, type OpcoesCritico } from './index.ts';
 
 const vitrine = (): Project => migrateProject(JSON.parse(readFileSync(new URL('../../../modelos/casa-vitrine.hestia.json', import.meta.url), 'utf8')));
@@ -61,6 +61,23 @@ describe('regras construtivas integradas ao crítico', () => {
     const comp = p.elements['MV-1'] as Component;
     comp.x += 100;
     expect(temGrave(p, 'constr.apoio_componentes')).toBe(true);
+  });
+
+  it('tomada na parede e caixa de teto não são "flutuando"; tomada solta no meio do nada é', () => {
+    const p = vitrine();
+    const w = p.elements['T-N1'] as Wall;
+    const meio = { x: (w.a.x + w.b.x) / 2, y: (w.a.y + w.b.y) / 2 };
+    const peca = (id: string, familyId: string, x: number, y: number, z: number): void => {
+      p.componentFamilies = { ...p.componentFamilies, [familyId]: familiaDaBiblioteca(familyId)! };
+      p.elements[id] = { id, kind: 'component', familyId, typeId: null, levelId: 'lv_0', order: 9000, x, y, z, rotation: 0, mirrored: false, mark: id };
+    };
+    const acusados = (): string => JSON.stringify(construtivos(p).filter((x) => x.regraId === 'constr.apoio_componentes'));
+    peca('CM-TOMADA', 'fam_tomada_2p_t', meio.x, meio.y, 1.04);
+    peca('CM-CAIXA', 'fam_caixa_octogonal', meio.x + 100, meio.y, 2.95);
+    expect(acusados()).not.toContain('CM-TOMADA');
+    expect(acusados()).not.toContain('CM-CAIXA');
+    peca('CM-SOLTA', 'fam_tomada_2p_t', meio.x + 100, meio.y, 1.04);
+    expect(acusados()).toContain('CM-SOLTA');
   });
 
   it('a segunda análise do mesmo projeto usa o cache por assinatura sem recalcular níveis', () => {

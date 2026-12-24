@@ -24,6 +24,7 @@ import {
   type SheetViewport,
   type TitleBlock,
 } from '@hestia/model';
+import { viewportModelPoint } from '@hestia/render';
 import {
   escolha,
   hojeIso,
@@ -262,6 +263,7 @@ export const pranchaActions: readonly ActionDef[] = [
         at,
         size,
         scale,
+        anchorModel: viewportModelPoint(p, { view, scale }),
         ...(params.title === undefined ? {} : { title: texto(params.title, 'title') }),
       };
       const issue = viewportIssue(sheet, viewport) ?? viewSourceIssue(p, viewport.view);

@@ -175,9 +175,14 @@ export class TuboTool extends ToolBase {
     return this.cfg.dica3d ?? 'tl_3d_pipe_hint';
   }
 
+  /** Ajuda certa por vista: no 3D a dica de eixo/cota; na planta/corte, a dica de dois cliques. */
+  private dicaDaVista(): string {
+    return this.env.is3dView?.() ? `${this.cfg.nome}: ${this.t(this.dica3d)}` : this.cfg.hint;
+  }
+
   override start(): void {
     this.reset();
-    this.env.say(this.t(this.dica3d));
+    this.env.say(this.dicaDaVista());
   }
 
   preview3d(): SegmentoPrevia3D[] {
@@ -554,7 +559,7 @@ export class TuboTool extends ToolBase {
       this.face3d = face ? faceDaSuperficie(this.env.project(), face) : null;
       this.ultimoClique = { xyz: [...pt.xyz], t: agora };
       const sobreFace = this.face3d ? ` ${this.t('tl_3d_on_face_hint')}` : '';
-      this.env.say(`${this.cfg.nome}: ${this.t(this.dica3d)}${sobreFace}`);
+      this.env.say(`${this.dicaDaVista()}${sobreFace}`);
       return;
     }
     const criou = this.criar(ctx, this.inicio, pt);

@@ -7,6 +7,8 @@ describe('preparo 3D em segundo plano (ficha h-busca)', () => {
 
   it('só prepara antes do primeiro 3D, fora da aba 3D e com elementos', () => {
     expect(podePreaquecer3d(false, 'plan', 10)).toBe(true);
+    expect(podePreaquecer3d(false, 'plan', 500)).toBe(true);
+    expect(podePreaquecer3d(false, 'plan', 2500)).toBe(false);
     expect(podePreaquecer3d(true, 'plan', 10)).toBe(false);
     expect(podePreaquecer3d(false, '3d', 10)).toBe(false);
     expect(podePreaquecer3d(false, 'plan', 0)).toBe(false);

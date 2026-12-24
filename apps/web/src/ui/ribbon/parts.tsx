@@ -5,6 +5,7 @@ import { useAtalhos } from '../../editor/shortcutConfig.ts';
 import { t, toolLabel, type Lang } from '../../editor/i18n.ts';
 import { useUi, type ViewKind } from '../../editor/state.ts';
 import { useArmadurasVisiveis } from '../../editor/armadurasVisiveis.ts';
+import { useNegativaApoio } from '../../editor/negativaApoio.ts';
 import { runPluginCommand } from '../../plugins/registry.ts';
 import { Icon } from '../Icon.tsx';
 import { ACTIONS, type ActionDef, type RibbonCtx } from './actions.ts';
@@ -45,6 +46,7 @@ function useFace(entry: RibbonItem, ctx: RibbonCtx, lang: Lang): Face {
   const view = useUi((s) => s.view);
   // Alternadores nativos (ex.: armaduras) também atualizam o botão da faixa sem depender de outro estado do `useUi`.
   useArmadurasVisiveis((s) => s.modo);
+  useNegativaApoio((s) => s.ativo);
   const face = faceBase(item, ctx, lang, view, active, sc);
   const noEsboco = estadoNoEsboco(item, ctx);
   if (!noEsboco) return face;
@@ -104,7 +106,7 @@ function faceBase(item: RibbonItem, ctx: RibbonCtx, lang: Lang, view: ViewKind, 
       const why = def.disabled?.(ctx) || false;
       const hint = def.hint ? `\n${txt(def.hint, lang)}` : '';
       const atalho = def.shortcut ? sc : def.keys;
-      return { icon: def.icon, label, title: `${label}${atalho ? ` (${atalho})` : ''}${hint}${why ? `\n— ${txt(why, lang)}` : ''}`, on, soon: def.emBreve?.() ?? false, disabled: why !== false, onClick: def.run };
+      return { icon: item.icon ?? def.icon, label, title: `${label}${atalho ? ` (${atalho})` : ''}${hint}${why ? `\n— ${txt(why, lang)}` : ''}`, on, soon: def.emBreve?.() ?? false, disabled: why !== false, onClick: () => def.run(item.arg) };
     }
     case 'option': {
       const label = txt(item.label, lang);

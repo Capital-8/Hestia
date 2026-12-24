@@ -1,5 +1,6 @@
 import {
   BIBLIOTECA_MEP,
+  ETIQUETAS_MEP_PADRAO,
   ProjectStore,
   createEmptyProject,
   estatisticasLegendaEletrica,
@@ -89,8 +90,16 @@ describe('eletroduto no piso e no teto na planta', () => {
     const p = projetoCom([ELETRICO]);
     peca(p, 'e', ELETRICO, { x: 1, y: 2, z: 0 }, { L: 2000 });
     const fechados = ops(p).strokes.filter((s) => s.closed);
-    expect(fechados).toHaveLength(2);
+    expect(fechados).toHaveLength(4); // anéis do eletroduto e do símbolo de prumada
     for (const s of fechados) expect(s.dash).toBeUndefined();
+  });
+
+  it('descida no mesmo pavimento não leva rótulo, mesmo com etiquetas ligadas', () => {
+    const p = projetoCom([ELETRICO]);
+    peca(p, 'e', ELETRICO, { x: 1, y: 2, z: 0 }, { L: 2000, DN: 20 });
+    const opc = { zoom: 100, escala: 50, etiquetas: { ...ETIQUETAS_MEP_PADRAO, tuboDn: true, tuboCota: true } };
+    const textos = componentsPlanOps(p, p.levels[0]!.id, LIGHT, undefined, false, 'medium', false, opc).labels.map((l) => l.text);
+    expect(textos).toEqual([]);
   });
 
   it('trecho misto: o tracejado vale por trecho (só o do piso)', () => {
@@ -135,8 +144,8 @@ describe('legenda elétrica dos eletrodutos', () => {
     peca(p, 'piso', ELETRICO, { ...H, y: 1, z: 0 }, { L: 2000 });
     peca(p, 'teto', ELETRICO, { ...H, y: 3, z: 2.8 }, { L: 2000 });
     const itens = legendaDaVista(p, 'lv_0');
-    expect(itens.map((i) => i.rotulo)).toEqual(['Eletroduto no teto ou parede', 'Eletroduto no piso']);
-    expect(itens.map((i) => i.linha)).toEqual(['continua', 'tracejada']);
+    expect(itens.map((i) => i.rotulo)).toEqual(['Eletroduto no teto ou parede', 'Eletroduto no piso', 'Eletroduto DN 20']);
+    expect(itens.map((i) => i.linha)).toEqual(['continua', 'tracejada', 'continua']);
   });
 
   it('tubo de água no piso não ganha as linhas do eletroduto', () => {
@@ -192,7 +201,7 @@ describe('fluidez do eletroduto no piso: 500 trechos', () => {
     // Legenda: um cálculo para 500 trechos; 60 quadros em cache.
     zerarEstatisticasLegendaEletrica();
     const itens = legendaDaVista(s.project, 'lv_0');
-    expect(itens.map((i) => i.rotulo)).toEqual(['Eletroduto no teto ou parede', 'Eletroduto no piso']);
+    expect(itens.map((i) => i.rotulo)).toEqual(['Eletroduto no teto ou parede', 'Eletroduto no piso', 'Eletroduto DN 20']);
     expect(estatisticasLegendaEletrica()).toEqual({ calculos: 1, acertos: 0 });
     const tLeg = performance.now();
     for (let i = 0; i < 60; i++) expect(legendaDaVista(s.project, 'lv_0')).toBe(itens);

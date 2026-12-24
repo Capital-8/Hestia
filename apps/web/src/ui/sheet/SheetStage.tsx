@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
 import { projectView3DPoints, sheetDimsMm, sheetInnerBox, sheetOf, viewportBox, type SheetViewport } from '@hestia/model';
-import { buildSheetLayers, lazyDrawListOfLayers } from '@hestia/render';
 import { editor, useProject } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { useT, type TextLike } from '../../editor/i18n.ts';
 import { alignViewportsAction, distributeViewportsAction, type AlignMode } from '../../editor/sheetAlign.ts';
 import { fitViewportAction, moveViewportContentAction, resizeViewportAction, setViewportScaleAction, setViewportView3DPointAction, toggleViewportLockAction } from '../../editor/sheetActions.ts';
+import { SheetAvisosCaixa } from './SheetAvisosCaixa.tsx';
 import { SheetCanvas } from './SheetCanvas.tsx';
 import { SheetControlBar } from './SheetControlBar.tsx';
 import { panBy } from './sheetCamera.ts';
 import { commitMove, commitNudge, commitRemove } from './sheetCommit.ts';
-import { cursorForHandle, hitBox, hitHandle, type HandleId, type PaperBox } from './sheetSelection.ts';
+import { cursorDaPrancha, hitBox, hitHandle, type HandleId, type PaperBox } from './sheetSelection.ts';
 import { movedBoxes, resolveGesture, type GestureContext, type SheetGesture } from './sheetGestures.ts';
 import { gestoDoBotaoNaPrancha } from './sheetGestoBotao.ts';
 import { useSheetAlign } from './useSheetAlign.ts';
@@ -20,7 +20,7 @@ import { useSheetKeys } from './useSheetKeys.ts';
 import { useSheetMove } from './useSheetMove.ts';
 import { useSheetPrefetch } from './useSheetPrefetch.ts';
 import { useSheetSnapLines } from './useSheetSnapLines.ts';
-import { useVista3dAsync } from './vista3dWorker.ts';
+import { useSheetStageLayers } from './useSheetStageLayers.ts';
 
 const say = (status: TextLike): void => useUi.setState({ status });
 const refused = (e: unknown): TextLike => (e instanceof Error ? e.message : { key: 'cvs_refused' });
@@ -34,7 +34,8 @@ const refused = (e: unknown): TextLike => (e instanceof Error ? e.message : { ke
 export function SheetStage({ sheetId }: { sheetId: string }): ReactElement {
   const p = useProject();
   const { t, lang } = useT();
-  const sheet = sheetOf(p, sheetId);
+  const sheetBase = sheetOf(p, sheetId);
+  const { sheetEfetiva: sheet, layers, list } = useSheetStageLayers(p, sheetId, sheetBase, lang);
   const boxRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const space = useRef(false);
@@ -52,21 +53,6 @@ export function SheetStage({ sheetId }: { sheetId: string }): ReactElement {
   const [snap, setSnap] = useState(true);
   const [fitScale, setFitScale] = useState(true);
   const [aplicarTodosEscala, setAplicarTodosEscala] = useState(false);
-
-  // Camadas por vista com cache (desenho de cada vista só é refeito quando o modelo ou a vista mudam); vistas 3D e cortes em 2º plano via worker/Rust.
-  const { resolverVista3d } = useVista3dAsync(p, editor.store.version, sheet?.viewports ?? []);
-  const temSecaoNaPrancha = Boolean(sheet?.viewports.some((v) => v.view.kind === 'section'));
-  const sectionTick = useUi((s) => (temSecaoNaPrancha ? s.previewTick : 0));
-  const resolverSecao = useCallback((sectionId: string) => {
-    if (editor.sectionFresh(sectionId)) return editor.sectionOf(sectionId);
-    editor.sectionOf(sectionId);
-    return null;
-  }, []);
-  const layers = useMemo(
-    () => buildSheetLayers(p, sheetId, lang, { ...(resolverVista3d ? { resolverVista3d } : {}), resolverSecao }),
-    [p, sheetId, lang, resolverVista3d, resolverSecao, sectionTick],
-  );
-  const list = useMemo(() => (layers ? lazyDrawListOfLayers(layers) : null), [layers]);
   const paper = useMemo(() => (sheet ? sheetDimsMm(sheet) : { w: 420, h: 297 }), [sheet]);
   const { view, camera, setCamera, fit, zoomStep, actualSize, zoomTo, paperAt } = useSheetCamera(sheetId, paper, boxRef);
 
@@ -341,24 +327,11 @@ export function SheetStage({ sheetId }: { sheetId: string }): ReactElement {
     say(err ?? { key: 'cvs_distributed' });
   };
 
-  const cursor = align.on || move.on
-    ? 'crosshair'
-    : gesture?.kind === 'pan'
-      ? 'grabbing'
-      : hoverHandle
-        ? cursorForHandle(hoverHandle)
-        : gesture?.kind === 'resize'
-          ? cursorForHandle(gesture.handle)
-          : gesture?.kind === 'move'
-            ? 'move'
-            : gesture?.kind === 'content'
-              ? 'grabbing'
-              : hover
-                ? 'move'
-                : 'default';
+  const cursor = cursorDaPrancha({ align: align.on, move: move.on, gesture: gesture?.kind ?? null, resizeHandle: gesture?.kind === 'resize' ? gesture.handle : null, hoverHandle, hover: hover !== null });
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0, height: '100%' }}>
+      <SheetAvisosCaixa p={p} sheet={sheet} />
       <div
         ref={boxRef}
         className="sheet-stage"

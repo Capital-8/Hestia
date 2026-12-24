@@ -440,7 +440,8 @@ export function detalharLaje(project: Project, lajeId: string, opcoes: OpcoesDet
   return comCache(slab, chaveOpcoes(opcoes, project), [slab, tipo, armadura, project.levels, ...apoiosPossiveis(project, slab), project.slabTypes, project.beamTypes, project.columnTypes], () => {
     const c = montarContextoLaje(project, lajeId, opcoes);
     if (!c) return { elementoId: lajeId, marca: '', desenhos: [], avisos: ['nao-e-laje'] };
-    if (c.base.avisos.includes('sem-armadura')) return { elementoId: lajeId, marca: c.base.marca, desenhos: [], avisos: c.base.avisos };
+    const avisos = [...new Set([...c.base.avisos, ...armadura.avisos])];
+    if (c.base.avisos.includes('sem-armadura')) return { elementoId: lajeId, marca: c.base.marca, desenhos: [], avisos };
     const principais: DesenhoDetalhe[] = [];
     for (const face of ['inf', 'sup'] as const) for (const dir of ['u', 'v'] as const) {
       const d = desenharPlanta(project, c, face, dir);
@@ -457,6 +458,6 @@ export function detalharLaje(project: Project, lajeId: string, opcoes: OpcoesDet
     // Composição contínua: plantas das faces, depois cortes e planta geral, depois uma forma por posição e as tabelas.
     const linhas = [...comporBlocosQuebrando(principais.map(blocoDe), LARGURA_PLANTAS_MM), ...comporBlocosQuebrando(apoio.map(blocoDe), LARGURA_PLANTAS_MM), ...comporBlocosQuebrando(resto.map(blocoDe), LARGURA_ALVO_MM)];
     const { desenhos, composicao } = comporBlocosEmLinhas(linhas);
-    return { elementoId: lajeId, marca: c.base.marca, desenhos, composicao, avisos: c.base.avisos };
+    return { elementoId: lajeId, marca: c.base.marca, desenhos, composicao, avisos };
   });
 }

@@ -82,7 +82,7 @@ export function desenharPecasEmPlanta(
       const cor = sombreado ? corDoPapel(c, q.papel, q.material ?? undefined) : undefined;
       const neutra = q.papel === 'tampo' ? mix(theme.bg, '#8c6a4a', 0.14) : mix(theme.bg, theme.inkSoft, 0.07);
       const color = cor ?? (vidro[i] ? mix(theme.bg, theme.inkSoft, 0.3) : neutra);
-      const alpha = vidro[i] ? ALPHA_VIDRO : cor ? 1 : 0.85;
+      const alpha = vidro[i] ? ALPHA_VIDRO : 1;
       fills.push({ polygons: [[ring]], color, alpha });
     }
 

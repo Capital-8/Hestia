@@ -174,7 +174,7 @@ export function DimensionamentoHidraulico(): ReactElement {
               <tbody>
                 {resultado.linhas.map((l) => (
                   <tr key={l.tuboId} data-tubo={l.tuboId} className={l.subdimensionado ? 'cdim-menor' : undefined}>
-                    <td title={l.tuboId}>{l.tuboId}</td>
+                    <td title={String(l.numero)}>{l.numero}</td>
                     <td>{dom(l.dominio, t)}</td>
                     <td className="num">{numero(l.comprimentoM, lang)}</td>
                     <td className="num">{l.dominio === 'esgoto' ? String(Math.round(l.acumulado)) : numero(l.acumulado, lang, 1)}</td>

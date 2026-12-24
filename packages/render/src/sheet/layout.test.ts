@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createEmptyProject, emptyTitleBlock, makeWall, type Project, type Sheet, type SheetViewport, type Wall } from '@hestia/model';
+import { createEmptyProject, emptyTitleBlock, makeWall, sheetInnerBox, stampBoxOf, viewportsForaDoSelo, type Project, type Sheet, type SheetViewport, type Wall } from '@hestia/model';
 import { buildSheetDrawList } from './build.ts';
 import { STAMP_H, STAMP_ROW, stampHeightOf } from './frame.ts';
 
@@ -170,5 +170,45 @@ describe('carimbo com disciplina e revisões', () => {
     const white = f.fills[0]!;
     const ys = white.polygons.flatMap((poly) => poly.flatMap((ring) => ring.map((q) => q.y)));
     expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(STAMP_H + 2 * STAMP_ROW, 9);
+  });
+
+  it('viewportsForaDoSelo tira o corte de cima do selo na folha A-401 (A1) sem tocar folhas livres', () => {
+    const p = projectWithWall();
+    const livre = sheet([planVp()]);
+    expect(viewportsForaDoSelo(p, livre)).toBe(livre.viewports);
+
+    const a401: Sheet = {
+      id: 'sh_4',
+      number: 'A-401',
+      name: 'Vista 3D e Síntese',
+      size: 'A1',
+      orientation: 'landscape',
+      margin: 10,
+      titleBlock: emptyTitleBlock(),
+      viewports: [
+        { id: 'vp_12', view: { kind: 'plan', levelId: 'lv_0' }, at: { x: 20, y: 20 }, size: { w: 380, h: 260 }, scale: 125 },
+        { id: 'vp_13', view: { kind: 'plan', levelId: 'lv_0' }, at: { x: 420, y: 20 }, size: { w: 380, h: 260 }, scale: 150 },
+        { id: 'vp_14', view: { kind: 'plan', levelId: 'lv_0' }, at: { x: 20, y: 300 }, size: { w: 380, h: 260 }, scale: 150 },
+        { id: 'vp_15', view: { kind: '3d' }, at: { x: 420, y: 300 }, size: { w: 380, h: 260 }, scale: 300 },
+      ],
+    };
+    p.sheets = [a401];
+    const selo = stampBoxOf(p, a401);
+    const inner = sheetInnerBox(a401);
+    const ajustados = viewportsForaDoSelo(p, a401);
+    const vp13 = ajustados.find((v) => v.id === 'vp_13')!;
+    const vp15 = ajustados.find((v) => v.id === 'vp_15')!;
+    // Corte elevado acima do selo (com espaço para legenda) e sem sobrepor a vista 3D acima.
+    expect(vp13.at.y).toBeGreaterThanOrEqual(selo.y + selo.h + 10);
+    expect(vp15.at.y - (vp13.at.y + vp13.size.h)).toBeGreaterThanOrEqual(12);
+    for (const v of ajustados) {
+      expect(v.at.x).toBeGreaterThanOrEqual(inner.x0);
+      expect(v.at.y).toBeGreaterThanOrEqual(inner.y0);
+      expect(v.at.x + v.size.w).toBeLessThanOrEqual(inner.x1);
+      expect(v.at.y + v.size.h).toBeLessThanOrEqual(inner.y1);
+    }
+    // buildSheetDrawList usa exatamente a caixa ajustada no clip.
+    const draw = buildSheetDrawList(p, 'sh_4')!;
+    expect(draw.groups[1]!.clip!.y).toBe(vp13.at.y);
   });
 });

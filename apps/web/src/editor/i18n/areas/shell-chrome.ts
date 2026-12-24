@@ -146,6 +146,7 @@ export const PT_SHELL_CHROME = {
 
   // Avisos de validação
   shc_issues_none: '✓ Modelo sem avisos',
+  shc_issues_checking: 'Conferindo…',
   shc_issues_tip: 'Ver avisos de validação do modelo',
   shc_issues_title: 'Avisos de validação',
   shc_issues_goto_aria: 'Ir para o elemento: {msg}',
@@ -391,6 +392,7 @@ export const EN_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
 
   // Validation warnings
   shc_issues_none: '✓ Model has no warnings',
+  shc_issues_checking: 'Checking…',
   shc_issues_tip: 'View model validation warnings',
   shc_issues_title: 'Validation warnings',
   shc_issues_goto_aria: 'Go to element: {msg}',
@@ -625,6 +627,7 @@ export const ES_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
   shc_disjoin_hint: 'El muro se suelta de los muros unidos a sus extremos en lugar de estirarlos',
 
   shc_issues_none: '✓ Modelo sin avisos',
+  shc_issues_checking: 'Comprobando…',
   shc_issues_tip: 'Ver avisos de validación del modelo',
   shc_issues_title: 'Avisos de validación',
   shc_issues_goto_aria: 'Ir al elemento: {msg}',
@@ -854,6 +857,7 @@ export const DE_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
   shc_disjoin_hint: 'Die Wand löst sich von den Wänden an ihren Enden, statt sie zu dehnen',
 
   shc_issues_none: '✓ Modell ohne Warnungen',
+  shc_issues_checking: 'Prüfung läuft…',
   shc_issues_tip: 'Modellvalidierungswarnungen anzeigen',
   shc_issues_title: 'Validierungswarnungen',
   shc_issues_goto_aria: 'Zum Element gehen: {msg}',
@@ -1083,6 +1087,7 @@ export const FR_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
   shc_disjoin_hint: 'Le mur se détache des murs à ses extrémités au lieu de les étirer',
 
   shc_issues_none: '✓ Modèle sans avertissement',
+  shc_issues_checking: 'Vérification…',
   shc_issues_tip: 'Voir les avertissements de validation du modèle',
   shc_issues_title: 'Avertissements de validation',
   shc_issues_goto_aria: 'Aller à l\'élément : {msg}',
@@ -1312,6 +1317,7 @@ export const IT_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
   shc_disjoin_hint: 'La parete si stacca dalle pareti alle sue estremità invece di allungarle',
 
   shc_issues_none: '✓ Modello senza avvisi',
+  shc_issues_checking: 'Verifica in corso…',
   shc_issues_tip: 'Visualizza gli avvisi di validazione del modello',
   shc_issues_title: 'Avvisi di validazione',
   shc_issues_goto_aria: 'Vai all\'elemento: {msg}',
@@ -1541,6 +1547,7 @@ export const PL_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
   shc_disjoin_hint: 'Ściana odłącza się od ścian na swoich końcach zamiast je rozciągać',
 
   shc_issues_none: '✓ Model bez ostrzeżeń',
+  shc_issues_checking: 'Sprawdzanie…',
   shc_issues_tip: 'Pokaż ostrzeżenia walidacji modelu',
   shc_issues_title: 'Ostrzeżenia walidacji',
   shc_issues_goto_aria: 'Przejdź do elementu: {msg}',

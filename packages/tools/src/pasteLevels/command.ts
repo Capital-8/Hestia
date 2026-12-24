@@ -1,6 +1,6 @@
 /* eslint-disable max-lines */
 import {
-  applyCommand, copiarTerreno, idCatalogoNeutro, isWall, newId, pileTypeMap, tiposBriseOf, type Beam, type Brise, type Column, type Command, type Element, type Floor, type Footing,
+  applyCommand, copiarTerreno, criadorDeGruposDeCopia, idCatalogoNeutro, isWall, newId, pileTypeMap, remapearApoiosDeCopia, tiposBriseOf, type Beam, type Brise, type Column, type Command, type Element, type Floor, type Footing,
   type Pile, type Id, type Mass, type Opening, type Project, type Room, type Roof, type Slab, type Wall,
 } from '@hestia/model';
 import { rampTypeId } from '../rampCommands.ts';
@@ -52,6 +52,9 @@ function buildLevel(
   const wallMap = new Map<Id, Id>();
   const roomMap = new Map<Id, Id>();
   const roofMap = new Map<Id, Id>();
+  const beamMap = new Map<Id, Id>();
+  const grupoDeCopia = criadorDeGruposDeCopia(p);
+  const pendingSlabs: Array<{ comando: Extract<Command, { type: 'addSlab' }>; origem: Slab }> = [];
   const warn = (kind: PasteWarningKind, count = 1): void => addWarning(warnings, levelId, kind, count);
   const destOf = createDestResolver(p, levelId, srcLevelId, multiLevel, warn);
 
@@ -174,7 +177,9 @@ function buildLevel(
       typeId,
       ...(dest.extraZ ? { heightOffset: s.heightOffset + dest.extraZ } : {}),
     };
-    commands.push({ type: 'addSlab', slab });
+    const comando: Extract<Command, { type: 'addSlab' }> = { type: 'addSlab', slab };
+    commands.push(comando);
+    pendingSlabs.push({ comando, origem: s });
     recordFresh(dest.levelId, { ...slab, order: 0 });
   }
 
@@ -378,6 +383,7 @@ function buildLevel(
     ids.beams.push(id);
     sources.beams.push(bm.id);
     hostMap.set(bm.id, id);
+    beamMap.set(bm.id, id);
     const { order: _order, ...rest } = bm;
     const bmTypes = p.beamTypes ?? {};
     const typeId = bmTypes[bm.typeId] ? bm.typeId : (Object.keys(bmTypes)[0] ?? bm.typeId);
@@ -390,6 +396,30 @@ function buildLevel(
     };
     commands.push({ type: 'addBeam', beam });
     recordFresh(dest.levelId, { ...beam, order: 0 });
+  }
+
+  // Apoios das lajes copiadas: seguem a viga copiada junto; sem a viga no buffer viram borda livre.
+  // O grupo de lançamento da cópia é sempre novo, nunca o da origem.
+  for (const { comando, origem } of pendingSlabs) {
+    let slab = comando.slab;
+    if (origem.apoiosBorda) {
+      slab = { ...slab, apoiosBorda: remapearApoiosDeCopia(origem.apoiosBorda, (vigaId) => beamMap.get(vigaId)) };
+    }
+    if (origem.grupoLancamento !== undefined) {
+      slab = { ...slab, grupoLancamento: grupoDeCopia(origem.grupoLancamento, slab.id) ?? slab.grupoLancamento };
+    }
+    if (origem.armadurasApoio) {
+      const remapeadas = origem.armadurasApoio
+        .map((a) => {
+          if (a.vigaId === undefined) return { ...a };
+          const novaViga = beamMap.get(a.vigaId);
+          return novaViga ? { ...a, vigaId: novaViga } : null;
+        })
+        .filter((a): a is NonNullable<typeof a> => a !== null);
+      slab = { ...slab, armadurasApoio: remapeadas };
+    }
+    if (origem.armaduraBalanco) slab = { ...slab, armaduraBalanco: { ...origem.armaduraBalanco } };
+    comando.slab = slab;
   }
 
   for (const ft of clip.footings ?? []) {

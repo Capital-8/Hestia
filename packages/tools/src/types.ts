@@ -31,7 +31,7 @@ export interface Inference {
 }
 
 /** Tom da prévia: os da escada, o de erro (abertura sem espaço, em vermelho) e os da cobertura do preventivo (M94: verde alcançado, vermelho não alcançado). */
-export type PreviewTone = StairTone | 'invalid' | 'covered' | 'uncovered' | 'suggested' | 'reached';
+export type PreviewTone = StairTone | 'invalid' | 'covered' | 'uncovered' | 'suggested' | 'reached' | 'balanco';
 
 /** O que a ferramenta mostra antes do clique (docs/03 §5: pré-visualização sempre). */
 export type PreviewItem =
@@ -73,6 +73,8 @@ export interface ToolEnv {
   section?(): SectionToolContext | null;
   /** A vista ativa é um corte/elevação, mesmo que o cálculo (worker) ainda não tenha terminado. Escolhe a ferramenta certa. */
   isSectionView?(): boolean;
+  /** A vista ativa é o 3D (para a ajuda da ferramenta ser a do 3D, não a da planta). Ausente = planta. */
+  is3dView?(): boolean;
   levelId(): Id;
   selection(): Id[];
   setSelection(ids: Id[]): void;
@@ -423,6 +425,10 @@ export interface ToolOptions {
   railingTypeId?: Id;
   /** Brise: tipo usado pela ferramenta ao criar. Ausente = o padrão do projeto. */
   briseTypeId?: Id;
+  /** Ferramenta Laje: dividir o contorno pelas vigas do nível (ausente = ligado quando houver vigas no nível). */
+  slabSplitByBeams?: boolean;
+  /** Ferramenta Laje: modo "Clicar no vão" (ausente = desligado). */
+  slabClickSpan?: boolean;
   orthoLock: boolean;
   /** Grupo Orto/Polar; ausente usa `orthoLock` para compatibilidade. */
   angleMode?: AngleMode;

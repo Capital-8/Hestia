@@ -189,3 +189,29 @@ export function negativaRepetidaNaLaje(project: Project, stairId: string): Apoio
   }
   return saida;
 }
+
+/** Quais comprimentos mudam o desenho em cada apoio da escada: o que não muda aparece desligado na janela. */
+export type UsoDaNegativa = Record<ApoioDaEscada, { entraNaLaje: boolean; pernaNaViga: boolean }>;
+
+export function usoDaNegativa(project: Project, stairId: string): UsoDaNegativa {
+  const nenhum = { entraNaLaje: false, pernaNaViga: false };
+  const uso: UsoDaNegativa = { saida: nenhum, chegada: nenhum };
+  const stair = project.elements[stairId];
+  const tipo = stair && isStair(stair) ? project.stairTypes[stair.typeId] : undefined;
+  if (!stair || !isStair(stair) || !tipo) return uso;
+  const z0 = stairBaseZ(project, stair);
+  const z1 = stairTopZ(project, stair);
+  const lances = lancesDaEscada(stair, tipo, z0, z1);
+  const viz = vizinhosDaEscada(project, stair, z0, z1);
+  const primeiro = lances.find((l) => l.ci === 0);
+  const ultimo = lances.find((l) => l.ci === stair.components.length - 1);
+  const base: NegativaNoApoio = { bitolaMm: 8, espacamentoCm: 15, avancoLanceM: 1, entraLajeM: 0.5, pernaM: 0.05 };
+  for (const [apoio, l, lado] of [['saida', primeiro, 'ini'], ['chegada', ultimo, 'fim']] as const) {
+    if (!l) continue;
+    const e = encontroDoLance(stair, tipo, lances, viz, l, lado);
+    // Pergunta ao próprio traçado da barra: o campo vale quando mudar o valor muda o caminho.
+    const com = (p: Partial<NegativaNoApoio>): string => JSON.stringify(caminhoDaNegativa(l, e, 0.5, { ...base, ...p }, 0.03, 0.1)?.barras ?? null);
+    uso[apoio] = { entraNaLaje: com({}) !== com({ entraLajeM: 0.3 }), pernaNaViga: com({}) !== com({ pernaM: 0.08 }) };
+  }
+  return uso;
+}

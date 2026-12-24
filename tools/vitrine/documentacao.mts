@@ -32,7 +32,7 @@ import {
   type TitleBlock,
   type Wall,
 } from '@hestia/model';
-import { areaTableAllRows, cotasAutomaticas, openingTagPoint, resolveRooms, buildOpeningSchedule, openingScheduleToCsv } from '@hestia/engine';
+import { areaTableAllRows, cotasAutomaticas, lineIntervals, openingTagPoint, resolveRooms, segmentosDoCorte, buildOpeningSchedule, openingScheduleToCsv } from '@hestia/engine';
 import { buildSheetDrawList, computeSectionCached, extensaoDaObra, levelBox, sectionBox } from '@hestia/render';
 import { exportSheetsPdf } from '@hestia/io';
 import { sectionLineOf } from '@hestia/model';
@@ -107,6 +107,9 @@ exec({ type: 'setDimensionStyle', patch: { showUnit: false, textHeight: 2 } }, '
 // família de etiqueta de esquadria: código do tipo em círculo, 2,2 mm, com fundo (não some sobre a hachura)
 const TAG_ESQ = 'tagfam_vitrine_tipo';
 exec({ type: 'upsertTagFamily', family: { id: TAG_ESQ, name: 'Tipo de esquadria', format: '{type}', shape: 'circle', textMm: 2.2, fill: true } }, 'família de etiqueta');
+// nome dos ambientes nos cortes: etiqueta associativa ao ambiente, com fundo para ler sobre a hachura
+const TAG_AMB = 'tagfam_vitrine_ambiente';
+exec({ type: 'upsertTagFamily', family: { id: TAG_AMB, name: 'Nome de ambiente', format: '{name}', shape: 'none', textMm: 2.4, fill: true } }, 'família de etiqueta de ambiente');
 // hachura de piso em meio-tom nas plantas (Visibilidade/Gráficos da vista), para as paredes e cotas lerem primeiro
 for (const lv of ['lv_0', 'lv_1']) exec({ type: 'setLevelGraphics', levelId: lv, patch: { overrides: { floor: { halftone: true }, ceiling: { visible: false } } } }, `gráficos ${lv}`);
 
@@ -265,6 +268,45 @@ for (const id of ['V-AA', V_A, V_B]) exec({ type: 'setViewHidden', target: { kin
   }
 }
 const fachada = (role: string): Id => pj().views.find((v) => v.kind === 'elevation' && v.role === role)!.id;
+
+// Cotas verticais das vistas (as ferramentas de cota do programa): cortes AA/BB e fachadas sul/norte, na escala das pranchas.
+await acao('cotas.secao', { sectionId: V_A, levelId: T, escala: 50, lado: 'esquerda' });
+await acao('cotas.secao', { sectionId: V_B, levelId: T, escala: 50, lado: 'direita' });
+for (const role of ['south', 'north']) await acao('cotas.secao', { sectionId: fachada(role), levelId: T, escala: 50, lado: 'direita' });
+
+/** Nome de cada ambiente atravessado pelo corte, no trecho visível da linha (eixo da vista em `(t, z)`). */
+function nomesDosAmbientesNoCorte(viewId: Id): void {
+  const p = pj();
+  const view = p.views.find((v) => v.id === viewId);
+  if (!view) return;
+  const segs = segmentosDoCorte(sectionLineOf(p, view));
+  for (const lv of p.levels) {
+    for (const room of resolveRooms(p, lv.id)) {
+      if (room.problem || !room.polygon) continue;
+      let melhor: { comprimento: number; t: number } | null = null;
+      for (const seg of segs) {
+        if (seg.length < 1e-9) continue;
+        const d = { x: (seg.line.b.x - seg.line.a.x) / seg.length, y: (seg.line.b.y - seg.line.a.y) / seg.length };
+        const n = { x: -d.y, y: d.x };
+        for (const [lo, hi] of lineIntervals(room.polygon, seg.line.a, d, n)) {
+          const a = Math.max(0, lo);
+          const b = Math.min(seg.length, hi);
+          if (b - a < 1 || (melhor && b - a <= melhor.comprimento)) continue;
+          melhor = { comprimento: b - a, t: seg.offset + (a + b) / 2 };
+        }
+      }
+      if (!melhor) continue;
+      const z = lv.elevation + Math.min(1.35, Math.max(0.9, room.ceilingHeight * 0.45));
+      exec({
+        type: 'addTag',
+        levelId: lv.id,
+        sectionId: viewId,
+        item: { id: newId('tag'), hostId: room.roomId, at: { x: melhor.t, y: z }, property: 'name', familyId: TAG_AMB, orientation: 'horizontal', leader: false },
+      }, `ambiente ${room.name} em ${viewId}`);
+    }
+  }
+}
+for (const id of [V_A, V_B]) nomesDosAmbientesNoCorte(id);
 
 // ================================================================== 6. plantas de área (quadro de áreas)
 for (const lv of [T, S]) await acao('plantaarea.criar', { levelId: lv, name: `Áreas — ${pj().levels.find((l) => l.id === lv)!.name}` });
@@ -478,17 +520,17 @@ function encurtarNiveis(id: Id, t0: number, t1: number): void {
   for (const lv of pj().levels) exec({ type: 'setSectionLevelExtent', sectionId: id, levelId: lv.id, extent: { a: t0, b: t1 } }, `nível ${id}`);
 }
 /** Corte/fachada na prancha: janela de t0−1,5 m até t1 + 1 m + cabeça do nível; altura pela caixa do desenho. */
-function corteNaPrancha(sheet: Id, id: Id, scale: number, at: { x: number; y: number }, nome: string, faixa?: { t0: number; t1: number }): void {
+function corteNaPrancha(sheet: Id, id: Id, scale: number, at: { x: number; y: number }, nome: string, faixa?: { t0: number; t1: number }, margemEsq = 1.2): void {
   const f = faixa ?? faixaDaObra(id);
   encurtarNiveis(id, f.t0 - 1, f.t1 + 1);
   const b = caixaDoCorte(id);
   console.log('corte', nome, 'caixa', b.minX.toFixed(2), b.maxX.toFixed(2), b.minY.toFixed(2), b.maxY.toFixed(2), 'faixa', f.t0.toFixed(2), f.t1.toFixed(2));
-  vista(sheet, { kind: 'section', sectionId: id }, scale, at, { x0: f.t0 - 1.2, y0: b.minY - 0.3, x1: f.t1 + 3.2, y1: b.maxY + 0.3 }, nome);
+  vista(sheet, { kind: 'section', sectionId: id }, scale, at, { x0: f.t0 - margemEsq, y0: b.minY - 0.3, x1: f.t1 + 3.2, y1: b.maxY + 0.3 }, nome);
 }
 
 // A-05 cortes AA e BB (1:50); o AA é recortado na casa (o trecho da piscina está no corte CC)
 const pcortes = nova('A-05', 'Cortes AA e BB', '1:50');
-corteNaPrancha(pcortes, V_A, 50, { x: X0 + 10, y: 320 }, 'Corte AA — escada e pé-direito duplo', { t0: 0.6, t1: 25.2 });
+corteNaPrancha(pcortes, V_A, 50, { x: X0 + 10, y: 320 }, 'Corte AA — escada e pé-direito duplo', { t0: 0.6, t1: 25.2 }, 2.2);
 corteNaPrancha(pcortes, V_B, 50, { x: X0 + 10, y: Y0 + 30 }, 'Corte BB — transversal pelo estar');
 
 // A-06 fachadas sul e norte, A-07 leste e oeste (1:50)
