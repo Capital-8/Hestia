@@ -9,8 +9,8 @@
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
-  aguardarKernel, aoMudarKernelPendente, iniciarDespachoKernel, servicoCortina, servicoGuardaCorpo, servicoMassa, servicoTerreno,
-  type ResolvedLevel, type SectionResult,
+  aguardarKernel, aoMudarKernelPendente, iniciarDespachoKernel, servicoCortina, servicoGuardaCorpo, servicoMassa,
+  servicoTerreno, type ResolvedLevel, type SectionResult,
 } from '@hestia/engine';
 import { baixarAssetDoWasm } from '@hestia/geom';
 import { sectionLineOf, type Id, type Project, type Sheet, type SheetViewport } from '@hestia/model';
@@ -20,6 +20,12 @@ import {
 } from '@hestia/render';
 import { configDoDespacho } from '../../editor/preferenciasKernel.ts';
 import { packViewportParts, unpackViewportParts, type PackedViewportParts } from './sheetPartsPack.ts';
+import {
+  ASSINATURA_KERNEL_PRONTA, ControleDoWorkerDePrancha, sinalDeFalhaDaTela,
+} from './sheetPartsWorkerControle.ts';
+
+export { ControleDoWorkerDePrancha, sinalDeFalhaDaTela, TEMPO_ESPERA_RECUSA_MS } from './sheetPartsWorkerControle.ts';
+export type { OpcoesControlePrancha } from './sheetPartsWorkerControle.ts';
 
 const ehEscopoDeWorker = (): boolean => {
   const g = globalThis as { WorkerGlobalScope?: new () => unknown; window?: unknown };
@@ -254,10 +260,6 @@ export function encerrarSheetPartsWorker(): void {
   projetoEnviado = null;
 }
 
-/** A assinatura pronta das duas pontas é a de kernel carregado e terreno/massa/guarda-corpo/cortina prontos (tudo `1`). */
-const ASSINATURA_KERNEL_PRONTA = '111111';
-type MotivoRecusaSemear = Exclude<ReturnType<typeof semearViewportParts>, true>;
-
 const kernelDaTelaPronto = (assinatura: string): boolean => assinatura === ASSINATURA_KERNEL_PRONTA;
 
 /** Acompanha a assinatura do kernel/desenho na tela: qualquer mudança de prontidão reavalia os pedidos pendentes. */
@@ -268,51 +270,6 @@ function assinarMudancaDaAssinatura(aoMudar: () => void): () => void {
 }
 
 const assinaturaKernelAtual = (): string => assinaturaDoKernelDoDesenho();
-
-/**
- * Controle das tentativas de vistas no worker. Uma resposta recusada por assinatura não desliga o worker no primeiro
- * desencontro: só descarta e espera a assinatura da tela mudar (ou o kernel terminar de carregar), com no máximo uma
- * nova tentativa por assinatura. Com as duas pontas prontas e ainda divergentes, faz uma confirmação e só desliga após
- * duas recusas seguidas; resultado vazio com o kernel ainda carregando/quebrado também só espera a assinatura mudar.
- */
-export class ControleDoWorkerDePrancha {
-  private readonly ultimaTentativa = new Map<string, string>();
-  private readonly confirmacoes = new Set<string>();
-  private divergenciasSeguidas = 0;
-
-  limpar(): void { this.ultimaTentativa.clear(); this.confirmacoes.clear(); this.divergenciasSeguidas = 0; }
-
-  /** Pode pedir esta vista nesta assinatura? A confirmação pendente consome a única repetição permitida. */
-  podeTentar(chave: string, assinatura: string): boolean {
-    const ultima = this.ultimaTentativa.get(chave);
-    return ultima === undefined || ultima !== assinatura || this.confirmacoes.has(chave);
-  }
-
-  registrarTentativa(chave: string, assinatura: string): void { this.ultimaTentativa.set(chave, assinatura); this.confirmacoes.delete(chave); }
-
-  aoAceitar(chave: string): void { this.ultimaTentativa.delete(chave); this.confirmacoes.delete(chave); this.divergenciasSeguidas = 0; }
-
-  aoRecusar(
-    chave: string,
-    motivo: MotivoRecusaSemear,
-    opcoes: { assinaturaNoEnvio: string; assinaturaAgora: string; kernelPronto: boolean },
-  ): { desligarWorker: boolean } {
-    this.confirmacoes.delete(chave);
-    if (motivo !== 'assinatura') return { desligarWorker: false };
-    if (opcoes.assinaturaNoEnvio !== opcoes.assinaturaAgora || !opcoes.kernelPronto) {
-      // Tentativa antiga ou tela ainda carregando: espera a assinatura mudar em vez de contar divergência.
-      this.divergenciasSeguidas = 0;
-      return { desligarWorker: false };
-    }
-    // O worker só responde depois de aguardar o kernel; com a tela pronta, as duas pontas estão prontas.
-    if (++this.divergenciasSeguidas >= 2) {
-      this.divergenciasSeguidas = 0;
-      return { desligarWorker: true };
-    }
-    this.confirmacoes.add(chave);
-    return { desligarWorker: false };
-  }
-}
 
 /**
  * Hook para `SheetStage`: calcula vistas `plan` e `section` não cacheadas fora da thread principal,
@@ -331,9 +288,17 @@ export function useSheetPartsAsync(
   const [retryTick, setRetryTick] = useState(0);
   const ativoRef = useRef(true);
   const emVooRef = useRef<Set<string>>(new Set());
-  const contextoRef = useRef<{ versao: number; projeto: Project | null }>({ versao: -1, projeto: null });
+  const contextoRef = useRef<{ versao: number; projeto: Project | null; folhaId: string | null; lang: Lang }>({
+    versao: -1, projeto: null, folhaId: null, lang,
+  });
   const controleRef = useRef<ControleDoWorkerDePrancha | null>(null);
-  if (controleRef.current === null) controleRef.current = new ControleDoWorkerDePrancha();
+  if (controleRef.current === null) {
+    controleRef.current = new ControleDoWorkerDePrancha({
+      aoEsgotarEspera: () => {
+        if (ativoRef.current) setRevisao((r) => r + 1);
+      },
+    });
+  }
   const controle = controleRef.current;
   const assinaturaKernel = useSyncExternalStore(assinarMudancaDaAssinatura, assinaturaKernelAtual, assinaturaKernelAtual);
   useEffect(() => {
@@ -347,9 +312,14 @@ export function useSheetPartsAsync(
       ouvintesFalhaWorker.delete(aoFalhar);
     };
   }, []);
+  useEffect(() => () => { controle.limpar(); }, [controle]);
 
-  if (contextoRef.current.versao !== versao || contextoRef.current.projeto !== p) {
-    contextoRef.current = { versao, projeto: p };
+  const folhaId = sheet?.id ?? null;
+  if (
+    contextoRef.current.versao !== versao || contextoRef.current.projeto !== p
+    || contextoRef.current.folhaId !== folhaId || contextoRef.current.lang !== lang
+  ) {
+    contextoRef.current = { versao, projeto: p, folhaId, lang };
     emVooRef.current.clear();
     controle.limpar();
   }
@@ -379,6 +349,7 @@ export function useSheetPartsAsync(
 
   useEffect(() => {
     if (!chavePedido || !sheet || typeof Worker === 'undefined' || workerFalhou) return;
+    if (controle.deveMontarNaTela(assinaturaKernel)) return;
     const faltando: SheetViewport[] = [];
     const chavesLote = new Map<string, string>();
     const secoesPorId: Record<Id, SectionResult> = {};
@@ -456,7 +427,10 @@ export function useSheetPartsAsync(
           else {
             const assinaturaAgora = assinaturaDoKernelDoDesenho();
             const decisao = controle.aoRecusar(chaveVp, resultado, {
-              assinaturaNoEnvio: assinaturaKernel, assinaturaAgora, kernelPronto: kernelDaTelaPronto(assinaturaAgora),
+              assinaturaNoEnvio: assinaturaKernel,
+              assinaturaAgora,
+              kernelPronto: kernelDaTelaPronto(assinaturaAgora),
+              falhaDaTela: sinalDeFalhaDaTela(p, assinaturaAgora),
             });
             if (decisao.desligarWorker) falharWorker();
           }
@@ -479,6 +453,6 @@ export function useSheetPartsAsync(
     w.postMessage(pedido);
   }, [p, versao, sheet, lang, manterPreventivo, chavePedido, assinaturaKernel, revisao, controle, obterNivelResolvido, obterSecaoPronta]);
 
-  const workerAtivo = typeof Worker !== 'undefined' && !workerFalhou;
-  return { workerAtivo, revisao, pendente: pendentes.length > 0 };
+  const workerAtivo = typeof Worker !== 'undefined' && !workerFalhou && !controle.deveMontarNaTela(assinaturaKernel);
+  return { workerAtivo, revisao, pendente: workerAtivo && pendentes.length > 0 };
 }
