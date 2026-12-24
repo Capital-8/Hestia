@@ -154,7 +154,7 @@ export class Materiais3D {
         opacity,
         side: THREE.FrontSide,
         ...(cat === 'generic' ? { flatShading: true } : {}),
-        ...(opacidade < 1 || m?.id?.startsWith('comp_vidro_') ? { depthWrite: false } : {}),
+        ...(opacidade < 1 || (m?.id?.startsWith('comp_vidro_') && !(emissivo && emissivo.forca > 0)) ? { depthWrite: false } : {}),
       };
       if (style === 'realistic') {
         if (usarMapa && tex) {

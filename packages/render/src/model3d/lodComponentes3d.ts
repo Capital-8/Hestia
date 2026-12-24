@@ -1,4 +1,10 @@
-import type { Familia } from '@hestia/model';
+import {
+  dimmerDaLuzDaInstancia,
+  luzDaInstancia,
+  luzDaInstanciaAcesa,
+  type Component,
+  type Familia,
+} from '@hestia/model';
 
 /*
  * LOD das famílias elétricas, de preventivo e de quadro (perf 3D): cada família com mais de ~400 triângulos por instância
@@ -20,13 +26,13 @@ const CATEGORIAS_ELETRICAS = new Set(['dispositivo_eletrico', 'luminaria', 'elet
 
 /**
  * Família elétrica, de preventivo de incêndio ou de quadro (a lista de ids `fam_inc_`/`fam_quadro` cobre as antigas).
- * Luminárias com fonte de luz (`familia.luz`) ficam de fora: a versão simples tem um só material e perde o difusor
- * emissivo (e a textura dele) do contrato de cena. A malha detalhada continua valendo para elas.
+ * Qualquer família com fonte de luz (`familia.luz`) também é elegível: a versão simples dela preserva o difusor
+ * emissivo num grupo próprio, sem lista de ids de família.
  */
 export function familiaElegivelLod(familia: Pick<Familia, 'categoria' | 'disciplina' | 'luz'> | undefined, familyId: string): boolean {
   if (familyId.startsWith('fam_inc_') || familyId.startsWith('fam_quadro')) return true;
-  if (familia?.luz !== undefined || familyId.startsWith('fam_luz_') || familyId.startsWith('fam_luminaria_')) return false;
   if (!familia) return false;
+  if (familia.luz !== undefined) return true;
   return familia.disciplina === 'eletrico' || CATEGORIAS_ELETRICAS.has(familia.categoria);
 }
 
@@ -74,4 +80,40 @@ export function assinaturaLod(simples: ReadonlySet<string>): string {
     h = Math.imul(h, 0x01000193) >>> 0;
   }
   return `${ids.length}:${h.toString(36)}`;
+}
+
+const MATERIAL_EMISSIVO_LUM = /^(.*)~lum_([0-9a-fA-F]{6})_([0-9]+(?:\.[0-9]+)?)$/;
+
+/** Id canônico do material emissivo do difusor no LOD simples (mesma convenção da exportação de cena). */
+export function idMaterialEmissivoLuminaria(materialBase: string, cor: string, intensidade: number): string {
+  const hex = /^#[0-9a-fA-F]{6}$/.test(cor) ? cor.slice(1).toLowerCase() : 'ffffff';
+  return `${materialBase}~lum_${hex}_${intensidade.toFixed(2)}`;
+}
+
+/** Decodifica o id `...~lum_<cor>_<intensidade>` do difusor emissivo simples. */
+export function lerMaterialEmissivoLuminaria(id: string): { materialBase: string; cor: string; intensidade: number } | null {
+  const m = MATERIAL_EMISSIVO_LUM.exec(id);
+  if (!m) return null;
+  const intensidade = Number(m[3]);
+  if (!Number.isFinite(intensidade)) return null;
+  return { materialBase: m[1]!, cor: `#${m[2]!.toLowerCase()}`, intensidade };
+}
+
+/**
+ * Material do difusor da luminária no LOD simples: variante emissiva da família (cor do difusor e intensidade do brilho
+ * visível) quando a instância está acesa; senão o material base do difusor. Vale para qualquer família com `luz`.
+ */
+export function materialDoDifusorLod(
+  familia: Pick<Familia, 'luz'> | undefined,
+  componente: Component,
+  materialBase: string,
+): string {
+  if (!familia?.luz || !luzDaInstanciaAcesa(componente)) return materialBase;
+  const luz = luzDaInstancia(componente, familia);
+  if (!luz) return materialBase;
+  const dimmer = dimmerDaLuzDaInstancia(componente);
+  if (!(dimmer > 0)) return materialBase;
+  const cor = luz.diffuserColor ?? luz.color ?? '#ffffff';
+  const intensidade = Math.round(18 * dimmer * 100) / 100;
+  return idMaterialEmissivoLuminaria(materialBase, cor, intensidade);
 }
