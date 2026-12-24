@@ -106,13 +106,21 @@ export function alvosAplicarMesmoTipo(project: Project, primeiro: ElementoArmadu
     .map((e) => e.id);
 }
 
-/** Outros elementos estruturais com marca preenchida (para "Copiar de outro elemento (por marca)"). */
+/** Outros elementos estruturais do mesmo tipo (kind) com marca preenchida (para "Copiar de outro elemento (por marca)"). */
 export function opcoesOrigemArmadura(project: Project, idsSelecionados: readonly Id[]): OpcaoOrigemArmadura[] {
   const selecionados = new Set(idsSelecionados);
+  const tipos = new Set<ElementoArmadura['kind']>();
+  for (const id of selecionados) {
+    const e = project.elements[id];
+    if (!e) continue;
+    if (isColumn(e) || isBeam(e) || isFooting(e) || isPile(e) || isWall(e) || isFloor(e) || isSlab(e)) tipos.add(e.kind);
+  }
+  if (tipos.size === 0) return [];
   const out: OpcaoOrigemArmadura[] = [];
   for (const e of Object.values(project.elements)) {
     if (!e || selecionados.has(e.id)) continue;
     if (!(isColumn(e) || isBeam(e) || isFooting(e) || isPile(e) || isWall(e) || isFloor(e) || isSlab(e))) continue;
+    if (!tipos.has(e.kind)) continue;
     const marca = typeof e.marca === 'string' ? e.marca.trim() : '';
     if (!marca) continue;
     out.push({ valor: e.id, rotulo: marca, origem: e });
@@ -570,12 +578,23 @@ export function SecaoExcecaoElemento({ elemento, projeto, idPrefix }: SecaoExcec
           <LinhaCampo rotulo={t('arm_elem_origem')} id={`${baseId}-origem`}>
             {(id) =>
               opcoes.length === 0 ? (
-                <span className="arm-el-vazio">{t('arm_elem_sem_outro')}</span>
+                <>
+                  <Lista
+                    id={id}
+                    value=""
+                    opcoes={[]}
+                    disabled
+                    ariaLabel={t('arm_elem_origem')}
+                    onChange={() => {}}
+                  />
+                  <span className="arm-el-vazio">{t('arm_elem_sem_outro')}</span>
+                </>
               ) : (
                 <Lista
                   id={id}
                   value={origemAtual}
                   opcoes={opcoes.map((o) => ({ valor: o.valor, rotulo: o.rotulo }))}
+                  ariaLabel={t('arm_elem_origem')}
                   onChange={setOrigemSel}
                 />
               )
