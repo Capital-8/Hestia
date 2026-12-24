@@ -12,6 +12,8 @@ export interface Percurso {
   segmentos: [number, number, number, number][];
   /** Ponto de referência quando o percurso é só vertical (m). */
   ponto: [number, number];
+  /** Caixas, quadros e pontos nas pontas do percurso. */
+  nos: Id[];
 }
 
 export function percursosDoNivel(p: Project, levelId: Id, hidden: ReadonlySet<Id> | undefined, fiacao: FiacaoDoProjeto): Percurso[] {
@@ -64,7 +66,9 @@ export function percursosDoNivel(p: Project, levelId: Id, hidden: ReadonlySet<Id
         pilha.push(v);
       }
     }
-    out.push({ trechoIds, segmentos, ponto: ponto ?? [0, 0] });
+    const dentro = new Set(trechoIds);
+    const nos = trechoIds.flatMap((id) => Object.values(pecas.get(id)!.ligacoes ?? {}).map((l) => l.componenteId)).filter((id) => !dentro.has(id) && !pecas.has(id));
+    out.push({ trechoIds, segmentos, ponto: ponto ?? [0, 0], nos: [...new Set(nos)] });
   }
   return out;
 }
@@ -81,4 +85,83 @@ export function pontoNoPercurso(r: Percurso, t: number): [number, number] {
     resto -= l;
   }
   return r.ponto;
+}
+
+type Segmento = Percurso['segmentos'][number];
+
+/** Quanto do percurso precisa aparecer fora dos símbolos (mm de papel) para merecer chamada ou diâmetro. */
+const MIN_A_MOSTRA_MM = 2;
+const PASSO_MM = 0.5;
+
+/**
+ * O percurso se vê na planta? Subidas, descidas e desvios que ficam todos sob uma caixa, um ponto ou o quadro não têm linha
+ * desenhada, e uma chamada apontando para eles cairia no vazio. `k` leva metros a mm de papel.
+ */
+export function apareceNaPlanta(r: Percurso, k: number, simbolos: readonly { x0: number; y0: number; x1: number; y1: number }[]): boolean {
+  let mm = 0;
+  for (const [ax, ay, bx, by] of r.segmentos) {
+    const n = Math.ceil((Math.hypot(bx - ax, by - ay) * k) / PASSO_MM);
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n;
+      const [x, y] = [(ax + (bx - ax) * t) * k, (ay + (by - ay) * t) * k];
+      if (simbolos.some((s) => x >= s.x0 && x <= s.x1 && y >= s.y0 && y <= s.y1)) continue;
+      mm += (Math.hypot(bx - ax, by - ay) * k) / n;
+      if (mm >= MIN_A_MOSTRA_MM) return true;
+    }
+  }
+  return false;
+}
+
+/** Acima disto (m) um percurso juntado deixaria trecho longe demais da sua chamada. */
+const MAX_JUNTO_M = 9;
+
+/** Dois segmentos em planta correm um sobre o outro (mesma reta, com trecho comum). */
+function sobrepostos(a: Segmento, b: Segmento): boolean {
+  const [dx, dy] = [a[2] - a[0], a[3] - a[1]];
+  const l = Math.hypot(dx, dy);
+  if (l < 1e-6 || Math.abs(dx * (b[3] - b[1]) - dy * (b[2] - b[0])) > 0.03 * l * Math.hypot(b[2] - b[0], b[3] - b[1])) return false;
+  const fora = (x: number, y: number): number => Math.abs(dx * (y - a[1]) - dy * (x - a[0])) / l;
+  const ao = (x: number, y: number): number => ((x - a[0]) * dx + (y - a[1]) * dy) / l;
+  const [t0, t1] = [ao(b[0], b[1]), ao(b[2], b[3])].sort((x, y) => x - y) as [number, number];
+  return fora(b[0], b[1]) < 0.12 && Math.min(l, t1) - Math.max(0, t0) > 0.4;
+}
+
+/** Sentido em que o percurso sai da caixa em `(x, y)`, pelo segmento que chega a ela. */
+function saida(r: Percurso, x: number, y: number): [number, number] | null {
+  let melhor: [number, number] | null = null;
+  let perto = 0.25;
+  for (const [ax, ay, bx, by] of r.segmentos) {
+    for (const [px, py, qx, qy] of [[ax, ay, bx, by], [bx, by, ax, ay]] as const) {
+      const d = Math.hypot(px - x, py - y);
+      const l = Math.hypot(qx - px, qy - py);
+      if (d < perto && l > 1e-6) [perto, melhor] = [d, [(qx - px) / l, (qy - py) / l]];
+    }
+  }
+  return melhor;
+}
+
+/**
+ * Junta o que na planta se lê como um percurso só: eletrodutos de mesmo conteúdo que correm um sobre o outro, ou que
+ * seguem em linha reta através de uma caixa. Assim a mesma chamada não aparece duas vezes lado a lado.
+ */
+export function juntarRepetidos<T extends { r: Percurso; chave: string }>(itens: readonly T[], posicaoDoNo: (id: Id) => [number, number] | null): T[] {
+  const out: T[] = [];
+  for (const item of [...itens].sort((a, b) => a.r.trechoIds[0]!.localeCompare(b.r.trechoIds[0]!))) {
+    const par = out.find((o) => {
+      if (o.chave !== item.chave || comprimentoDoPercurso(o.r) + comprimentoDoPercurso(item.r) > MAX_JUNTO_M) return false;
+      if (o.r.segmentos.some((a) => item.r.segmentos.some((b) => sobrepostos(a, b)))) return true;
+      return o.r.nos.some((id) => {
+        const q = item.r.nos.includes(id) ? posicaoDoNo(id) : null;
+        if (!q) return false;
+        const [a, b] = [saida(o.r, ...q), saida(item.r, ...q)];
+        return a !== null && b !== null && a[0] * b[0] + a[1] * b[1] < -0.97;
+      });
+    });
+    if (!par) {
+      out.push({ ...item });
+      continue;
+    }
+    par.r = { ...par.r, trechoIds: [...par.r.trechoIds, ...item.r.trechoIds], segmentos: [...par.r.segmentos, ...item.r.segmentos], nos: [...new Set([...par.r.nos, ...item.r.nos])] };
+  }
+  return out;
 }

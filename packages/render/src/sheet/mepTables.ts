@@ -1,4 +1,5 @@
 /* eslint-disable max-lines -- legenda e tabelas MEP no mesmo módulo; cresceu com as linhas de eletroduto da legenda. */
+import { COR_ELETRODUTO } from '../plan/planEletrodutoUnifilar.ts';
 import {
   configDaFiacao,
   dimensionarProjeto,
@@ -59,6 +60,8 @@ const LINE_MM = 0.15;
 const BORDER_MM = 0.25;
 const PAD_MM = 4;
 const TITLE_H_MM = 12;
+/** Folga entre a moldura e o título ou a primeira coluna: o texto não encosta no traço. */
+const FOLGA_MOLDURA_MM = 2;
 const HEAD_H_MM = 7.5;
 const ROW_H_MM = 6.4;
 const NOTE_H_MM = 10;
@@ -550,7 +553,7 @@ function desenharTabela(out: ViewportParts, vp: SheetViewport, conteudo: Conteud
   const x1 = vp.at.x + vp.size.w - PAD_MM;
   const yTop = vp.at.y + vp.size.h - PAD_MM;
   const yBottom = vp.at.y + PAD_MM;
-  out.texts.push(texto({ x: x0, y: yTop - 3.2 }, conteudo.titulo, TITLE_MM));
+  out.texts.push(texto({ x: x0 + FOLGA_MOLDURA_MM, y: yTop - 3.2 }, conteudo.titulo, TITLE_MM));
   const headY = yTop - TITLE_H_MM - 2;
   const bodyTop = headY - HEAD_H_MM;
   const bodyBottom = yBottom + NOTE_H_MM;
@@ -628,12 +631,12 @@ function desenharLegenda(out: ViewportParts, p: Project, vp: SheetViewport, view
   const { conteudo, colunas } = layoutLegenda(p, view, lang, vp.size.h, maxCols);
   const { linhas } = conteudo;
   const conjunto = conjuntoSimbolosAtivo(p, { planId: view.planId });
-  out.texts.push(texto({ x: x0, y: yTop - 3.2 }, t(lang, conteudo.tituloChave), TITLE_MM));
+  out.texts.push(texto({ x: x0 + FOLGA_MOLDURA_MM, y: yTop - 3.2 }, t(lang, conteudo.tituloChave), TITLE_MM));
   linha(out, x0, x1, yTop - TITLE_H_MM, INK);
   const yInicio = yTop - TITLE_H_MM - LEGEND_FIRST_ROW_GAP_MM;
   if (linhas.length === 0) out.texts.push(texto({ x: x0, y: yInicio }, t(lang, 'rn_sheet_empty'), BODY_MM, GREY));
   for (let ci = 0; ci < colunas.length; ci++) {
-    const colX0 = vp.at.x + ci * LEGEND_COL_W_MM + PAD_MM;
+    const colX0 = vp.at.x + ci * LEGEND_COL_W_MM + PAD_MM + FOLGA_MOLDURA_MM;
     let y = yInicio;
     for (const linhaLegenda of colunas[ci]!) {
       if (y - LEGEND_BOTTOM_GAP_MM < yBottom) break;
@@ -652,7 +655,7 @@ function desenharLegenda(out: ViewportParts, p: Project, vp: SheetViewport, view
         const cx = colX0 + 9;
         const cy = y - 1.5;
         out.paths.push({ pts: Array.from({ length: 20 }, (_, i) => ({ x: cx + 2.4 * Math.cos((2 * Math.PI * i) / 20), y: cy + 2.4 * Math.sin((2 * Math.PI * i) / 20) })), closed: true, widthMm: LINE_MM, color: INK });
-        out.texts.push(texto({ x: cx, y: cy - 0.8 }, '7', 2.2, INK, true));
+        out.texts.push(texto({ x: cx, y: cy - 0.8 }, 'n', 2.2, INK, true));
         out.texts.push(texto({ x: colX0 + 20, y: y - 2.3 }, t(lang, 'rn_sheet_wiring_number'), BODY_MM, INK));
         y -= passo;
         continue;
@@ -665,7 +668,8 @@ function desenharLegenda(out: ViewportParts, p: Project, vp: SheetViewport, view
           const yc = y - 1.5;
           const xL = colX0 + 2;
           const xR = colX0 + boxW - 2;
-          const cor = item.cor ?? INK;
+          // Eletroduto na mesma cor da planta.
+          const cor = item.cor ?? (item.chave?.startsWith('eletroduto') || item.dnMm !== undefined ? COR_ELETRODUTO : INK);
           const xc = (xL + xR) / 2;
           const condutor = item.chave === 'condutor_fase' || item.chave === 'condutor_neutro' || item.chave === 'condutor_terra' || item.chave === 'condutor_retorno';
           if (condutor) {

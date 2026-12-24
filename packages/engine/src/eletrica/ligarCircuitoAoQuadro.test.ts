@@ -1,5 +1,6 @@
 import { createEmptyProject, familiaDaBiblioteca, makeLevel, type CircuitoEletrico, type Component, type Familia, type Project } from '@hestia/model';
 import { describe, expect, it } from 'vitest';
+import { interruptoresSemLigacao } from './comandos.ts';
 import { planejarLigacaoDeTodos, planejarLigacaoDoCircuito, resumoDaLigacao } from './ligarCircuitoAoQuadro.ts';
 
 /*
@@ -117,5 +118,28 @@ describe('M54: ligar todos compartilha o caminho', () => {
     const p = projeto([qd, cx1, cx3, tom1, tom3], [circuito('C1', ['tom1']), circuito('C2', ['tom3'])]);
     const usadas = planejarLigacaoDeTodos(p).flatMap((x) => x.rotas.map((r) => `${r.para.componentId}.${r.para.ligacaoId}`));
     expect(new Set(usadas).size).toBe(usadas.length);
+  });
+});
+
+describe('interruptor e limite de circuitos por eletroduto', () => {
+  const cx3 = comp('cx3', 'fam_caixa_4x4', 3, 2);
+  const lamp = comp('luz', 'fam_tomada_2p_t', 5, 0, { caixaId: 'cx1' });
+  const chave = comp('chave', 'fam_tomada_2p_t', 3, 2, { caixaId: 'cx3' });
+  const comando = { k1: { id: 'k1', interruptorId: 'chave', luminariaIds: ['luz'], tipo: 'simples' as const } };
+
+  it('o interruptor das luminárias do circuito ganha trecho e, antes dele, é apontado como solto', () => {
+    const p = projeto([qd, cx1, cx3, lamp, chave], [circuito('C1', ['luz'])], { comandosEletricos: comando });
+    expect(interruptoresSemLigacao(p)).toEqual([{ codigo: 'interruptor_sem_eletroduto', elementId: 'chave' }]);
+    const plano = planejarLigacaoDoCircuito(p, 'C1');
+    expect(plano.rotas.map((r) => r.de.componentId).sort()).toEqual(['cx1', 'cx3']);
+  });
+
+  it('com o limite, o segundo circuito não passa pela caixa já cheia', () => {
+    const elementos = [qd, cx1, cx2, tom1, tom2];
+    const circuitos = [circuito('C1', ['tom1']), circuito('C2', ['tom2'])];
+    const destino = (max?: number): string | undefined =>
+      planejarLigacaoDeTodos(projeto(elementos, circuitos), max === undefined ? {} : { maxCircuitosPorTrecho: max })[1]!.rotas[0]?.para.componentId;
+    expect(destino()).toBe('cx1');
+    expect(destino(1)).toBe('qd');
   });
 });

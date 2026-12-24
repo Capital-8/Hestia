@@ -56,7 +56,7 @@ import { projectionStrokes } from './projections.ts';
 import { contornoDoGenerico } from './genericoContorno.ts';
 import { ehFamiliaPreventivoComChamada, ehFamiliaPlacaDePlanta } from '@hestia/model';
 
-import { buildPlanHalftone, esmaecerFundo } from './halftone.ts';
+import { buildPlanHalftone, esmaecerFundo, firmarParedes } from './halftone.ts';
 import { numeroLegendaPisoAntiderrapante, simboloPisoAntiderrapanteOps } from './pisoAntiderrapante.ts';
 import { buildPlanOverlay } from './planOverlay.ts';
 import type { Lang } from '../i18n.ts';
@@ -601,7 +601,9 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
       // Paredes fora do corte: a área também mostra a projeção (decisão 0013 §4).
       if (view) wallOps.strokes.push(...wallOutlineOps(view, theme, espessuraDeProjecao(paint.wall)));
       if (coberturaAcima.length > 0) wallOps.strokes = wallOps.strokes.filter((s) => !sobCobertura(meioDoTraco(s)));
+      const antes = strokes.length;
       addOps(wallOps, paint.wall, true);
+      if (disciplinaDaPlanta === 'eletrico') firmarParedes(strokes, antes, theme, scale);
     } else {
       const estruturaDaParede = paint.wall.pen ? materiaisDeEstrutura(p) : new Set<Id>();
       for (const c of geo.clusters) {
@@ -641,7 +643,9 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
       }
       // Paredes sob um telhado acima do corte: o telhado cobre as linhas e os símbolos; o contorno esmaecido entra no fim.
       if (coberturaAcima.length > 0) wallOps.strokes = wallOps.strokes.filter((s) => !sobCobertura(meioDoTraco(s)));
+      const antes = strokes.length;
       addOps(wallOps, paint.wall, true);
+      if (disciplinaDaPlanta === 'eletrico') firmarParedes(strokes, antes, theme, scale);
     }
   }
 

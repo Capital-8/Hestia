@@ -73,12 +73,15 @@ export class Ocupacao {
   private readonly linhas = new Grade<SegmentoMm>();
   private readonly lideres = new Grade<SegmentoMm>();
   private readonly paredes = new Grade<SegmentoMm>();
+  private readonly areas = new Grade<CaixaMm>();
 
   texto(c: CaixaMm): void { this.textos.inserir(c, c); }
   simbolo(c: CaixaMm): void { this.simbolos.inserir(c, c); }
   linha(s: SegmentoMm): void { this.linhas.inserir(caixaDoSegmento(s), s); }
   lider(s: SegmentoMm): void { this.lideres.inserir(caixaDoSegmento(s), s); }
   parede(s: SegmentoMm): void { this.paredes.inserir(caixaDoSegmento(s), s); }
+  /** Área que os textos devem evitar, sem proibir (escada). */
+  area(c: CaixaMm): void { this.areas.inserir(c, c); }
 
   /** Quanto a caixa de um texto invade o que não pode cobrir (0 = livre). */
   invasaoDaCaixa(c: CaixaMm): number {
@@ -90,14 +93,19 @@ export class Ocupacao {
     return v;
   }
 
-  /** Quanto uma linha de chamada atrapalha: cortar texto ou outra chamada é proibido; símbolo pesa. */
+  /** Quanto uma linha de chamada atrapalha: cortar texto, outra chamada ou o símbolo de outro ponto é proibido. */
   invasaoDoLider(s: SegmentoMm): { proibido: number; peso: number } {
     const c = caixaDoSegmento(s);
     let proibido = 0;
     let peso = 0;
     for (const t of this.textos.perto(c)) if (segmentoCruzaCaixa(s, t)) proibido += 1;
     for (const l of this.lideres.perto(c)) if (segmentosSeCruzam(s, l)) proibido += 1;
-    for (const q of this.simbolos.perto(c)) if (segmentoCruzaCaixa(s, q)) peso += 4;
+    for (const q of this.simbolos.perto(c)) {
+      if (!segmentoCruzaCaixa(s, q)) continue;
+      // Sair do símbolo em que a linha começa é inevitável; atravessar o de outro ponto, não.
+      if (s[0] > q.x0 && s[0] < q.x1 && s[1] > q.y0 && s[1] < q.y1) peso += 4;
+      else proibido += 1;
+    }
     for (const l of this.linhas.perto(c)) if (segmentosSeCruzam(s, l)) peso += 0.6;
     return { proibido, peso };
   }
@@ -105,6 +113,7 @@ export class Ocupacao {
   paredesSob(c: CaixaMm): number {
     let n = 0;
     for (const s of this.paredes.perto(c)) if (segmentoCruzaCaixa(s, c)) n += 1;
+    for (const a of this.areas.perto(c)) if (caixasSeCobrem(a, c)) n += 2;
     return n;
   }
 
