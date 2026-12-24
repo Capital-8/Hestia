@@ -10,7 +10,7 @@
  */
 import { boxOf, multiArea, type MultiPolygon, type Vec2 } from '@hestia/geom';
 import type { Beam } from './beam.ts';
-import { cantos, contornoNasBordas, trechosDeBorda } from './lajePaineisBordas.ts';
+import { abasDeFora, cantos, contornoNasBordas, trechosDeBorda } from './lajePaineisBordas.ts';
 import {
   classificarApoio,
   copiarAnel,
@@ -206,7 +206,9 @@ export function dividirLajePorVigas(p: Project, entrada: EntradaPaineisLaje): Re
   const Pmulti = contornoNasBordas(P0, holes, bordas, vizMulti);
   const contornoRings: Vec2[][] = Pmulti.flatMap((pl) => pl);
   const linhas = [...linhasDasVigas(vigas, contornoRings), ...linhasDeVao(vigas, Pmulti)];
-  const { grupos, usadas, apoios } = gruposDePainel(Pmulti, contornoRings, linhas, vigas, cantos(bordas), holes.flat());
+  const { grupos, usadas, apoios } = gruposDePainel(Pmulti, contornoRings, linhas, vigas, [...cantos(bordas), ...abasDeFora(bordas)], holes.flat());
+  // A viga de borda apoia o trecho em que é borda, mesmo que a malha descarte o eixo dela (ponta que não fecha canto).
+  for (const { info } of bordas) apoios.push({ vigaId: info.beam.id, pts: info.eixo, meia: info.halfWidth });
 
   for (const info of vigas) {
     if (usadas.has(info.beam.id) || bordas.some((b) => b.info.beam.id === info.beam.id)) continue;

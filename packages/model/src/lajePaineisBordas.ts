@@ -110,6 +110,20 @@ export function cantos(bordas: readonly TrechoBorda[]): Vec2[][] {
   return preenchimentos;
 }
 
+/**
+ * Metade de fora de cada trecho de borda, alongada uma largura nas pontas: a sobra na quina de uma viga inclinada que não
+ * encontra outra no canto continua cabendo na viga (e vai para o painel vizinho).
+ */
+export function abasDeFora(bordas: readonly TrechoBorda[]): Vec2[][] {
+  return bordas
+    .filter((v) => !v.info.beam.sag)
+    .map(({ info, lado }) => {
+      const beam = { ...info.beam, a: pontoViga(info, -info.width, 0), b: pontoViga(info, info.comp + info.width, 0) };
+      const [s0, s1] = lado === 'esq' ? [info.sMid, info.o2] : [info.o1, info.sMid];
+      return beamStripPolygon(beam, s0, s1);
+    });
+}
+
 /** Contorno ajustado às vigas de borda. Os furos originais nunca são preenchidos. */
 export function contornoNasBordas(
   original: MultiPolygon,
