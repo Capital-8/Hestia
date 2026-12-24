@@ -113,7 +113,26 @@ function calcularAssinaturasDoProjeto(p: Project): AssinaturasProjeto {
   // qualquer elemento (o `nextOrder` sobe) mudava a chave de TODOS os pavimentos e remontava o prédio inteiro (~6 s).
   // Os ajustes da vista 3D (`view3d`), `settings`, `defaults`, tipos e materiais continuam dentro. A `thumbnail` também
   // fica fora: é a imagem da tela inicial, refeita a cada salvamento, e não pode mudar a chave de nenhum nível.
-  const { elements, views: _views, areaPlans: _areaPlans, roomCategories: _roomCategories, colorSchemes: _colorSchemes, nextOrder: _nextOrder, name: _name, thumbnail: _thumbnail, furniture, ...resto } = p;
+  const {
+    elements,
+    views: _views,
+    areaPlans: _areaPlans,
+    planViews: _planViews,
+    sheets: _sheets,
+    titleData: _titleData,
+    stampTemplates: _stampTemplates,
+    sheetTemplates: _sheetTemplates,
+    sheetViewLabel: _sheetViewLabel,
+    dxfLayers: _dxfLayers,
+    detalhamentoEscalasPorElemento: _detEsc,
+    roomCategories: _roomCategories,
+    colorSchemes: _colorSchemes,
+    nextOrder: _nextOrder,
+    name: _name,
+    thumbnail: _thumbnail,
+    furniture,
+    ...resto
+  } = p;
   // Móveis importados: os arrays vivem no projeto como base64 (dezenas de MB). Não entram no JSON da assinatura; basta o hash do
   // conteúdo de cada asset e os materiais (cor, opacidade, textura) que mudam o desenho.
   const moveis = Object.values(furniture?.assets ?? {}).map((a) => `${a.id}|${a.contentHash}|${JSON.stringify(a.materials)}`).join('\n');

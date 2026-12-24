@@ -60,7 +60,7 @@ import { t, toolLabel, useI18n } from './i18n.ts';
 import { pedirConfirmacaoHostedLoss } from './hostedLossPrompt.ts';
 import { pedirConfirmacaoDegrauTelhado } from './roofStepPrompt.ts';
 import { pedirAlerta } from './alertaPrompt.ts';
-import { caixaDaSecaoHorizontalPilar, fitBox, levelFrameBox, limparCacheComponentes, limparCachePlanView, linhasDoTerrenoNoCorte, panBy, referenceAt, roomTagLines, sectionBox, sectionItems, tagBoxModel, underlayIdOf, effectiveGridStep, zoomAt, type Viewport, pontoNaCaixaDoRotulo, pontoNaCaixaGirada, rotulosDosAmbientesNoNivel } from '@hestia/render';
+import { caixaDaSecaoHorizontalPilar, fitBox, levelFrameBox, liberarCenaVetorial, limparCacheComponentes, limparCachePlanView, limparCacheVista3d, linhasDoTerrenoNoCorte, panBy, referenceAt, roomTagLines, sectionBox, sectionItems, tagBoxModel, underlayIdOf, effectiveGridStep, zoomAt, type Viewport, pontoNaCaixaDoRotulo, pontoNaCaixaGirada, rotulosDosAmbientesNoNivel } from '@hestia/render';
 import { encerrarVista3dWorker, limparCacheVista3dWorker } from '../ui/sheet/vista3dWorker.ts';
 import { viewKeyOf, type ViewKeyFields } from './viewKey.ts';
 import { normalizaPlanViewId, planKey, planViewIdDe, viewKey as identityKey } from './viewIdentity.ts';
@@ -1803,6 +1803,7 @@ export class Editor {
     esvaziarCacheDeJuncao();
     limparSecoesIncrementais();
     limparCachePlanView();
+    limparCacheVista3d(liberarCenaVetorial);
     const iniciais = this.fluxo.abrir(p, this.store.version);
     if (restaurado) for (const [id, valor] of restaurado.semeados) this.fluxo.resolucao.semear(id, valor);
     // Aquece o nível ativo. Se o wasm ainda não chegou, o `KernelPendente` é esperado: a vista mostra "calculando…"

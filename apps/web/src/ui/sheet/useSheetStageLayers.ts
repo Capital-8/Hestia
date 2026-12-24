@@ -71,10 +71,7 @@ export function useSheetStageLayers(
 
   const resolverVista3dEscalonada = useCallback((v: SheetViewport) => {
     if (!resolverVista3d) return null;
-    const pronta = resolverVista3d(v);
-    if (!pronta) return null;
-    if (v3dLiberadasRef.current.has(v.id)) return pronta;
-    return null;
+    return resolverVista3d(v);
   }, [resolverVista3d]);
 
   const layers = useMemo(() => {

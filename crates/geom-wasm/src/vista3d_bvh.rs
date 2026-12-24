@@ -12,6 +12,7 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use crate::vista3d_zbuf::ZBufConservador;
 
 const LEAF: usize = 8;
 const PASSO_MM: f64 = 0.35;
@@ -135,12 +136,36 @@ fn construir_no(
     let sy = c_max_y - c_min_y;
     let sz = c_max_z - c_min_z;
     let axis = if sx >= sy && sx >= sz { 0 } else if sy >= sz { 1 } else { 2 };
-    let mid = (start + end) >> 1;
-    let local_mid = mid - start;
-    let slice = &mut bvh.order[start..end];
-    slice.select_nth_unstable_by(local_mid, |&a, &b| {
-        centroids[a as usize * 3 + axis].total_cmp(&centroids[b as usize * 3 + axis])
-    });
+    let mid_val = if axis == 0 {
+        0.5 * (c_min_x + c_max_x)
+    } else if axis == 1 {
+        0.5 * (c_min_y + c_max_y)
+    } else {
+        0.5 * (c_min_z + c_max_z)
+    };
+    let mut mid = {
+        let slice = &mut bvh.order[start..end];
+        let mut i = 0usize;
+        let mut j = slice.len();
+        while i < j {
+            let c = centroids[slice[i] as usize * 3 + axis];
+            if c < mid_val {
+                i += 1;
+            } else {
+                j -= 1;
+                slice.swap(i, j);
+            }
+        }
+        start + i
+    };
+    if mid == start || mid == end {
+        mid = (start + end) >> 1;
+        let local_mid = mid - start;
+        let slice = &mut bvh.order[start..end];
+        slice.select_nth_unstable_by(local_mid, |&a, &b| {
+            centroids[a as usize * 3 + axis].total_cmp(&centroids[b as usize * 3 + axis])
+        });
+    }
 
     let l = construir_no(bvh, centroids, tri_bounds, start, mid);
     let r = construir_no(bvh, centroids, tri_bounds, mid, end);
@@ -201,46 +226,58 @@ pub fn construir_bvh(positions: Vec<f32>, indices: Vec<u32>) -> TriBvh {
 }
 
 #[inline(always)]
-fn hit_box(
+fn hit_box_inv(
     bounds: &[f32],
     node: usize,
     ox: f64,
     oy: f64,
     oz: f64,
-    dx: f64,
-    dy: f64,
-    dz: f64,
+    inv_dx: f64,
+    inv_dy: f64,
+    inv_dz: f64,
+    zero_x: bool,
+    zero_y: bool,
+    zero_z: bool,
     max_dist: f64,
 ) -> f64 {
     let b = node * 6;
     let mut tmin = 0.0f64;
     let mut tmax = max_dist;
-    let o = [ox, oy, oz];
-    let d = [dx, dy, dz];
-    for axis in 0..3 {
-        let lo = bounds[b + axis] as f64;
-        let hi = bounds[b + 3 + axis] as f64;
-        if d[axis] == 0.0 {
-            if o[axis] < lo || o[axis] > hi {
-                return f64::INFINITY;
-            }
-            continue;
-        }
-        let inv = 1.0 / d[axis];
-        let mut t1 = (lo - o[axis]) * inv;
-        let mut t2 = (hi - o[axis]) * inv;
-        if t1 > t2 {
-            std::mem::swap(&mut t1, &mut t2);
-        }
-        if t1 > tmin {
-            tmin = t1;
-        }
-        if t2 < tmax {
-            tmax = t2;
-        }
-        if tmin > tmax {
+    if zero_x {
+        if ox < bounds[b] as f64 || ox > bounds[b + 3] as f64 {
             return f64::INFINITY;
         }
+    } else {
+        let mut t1 = (bounds[b] as f64 - ox) * inv_dx;
+        let mut t2 = (bounds[b + 3] as f64 - ox) * inv_dx;
+        if t1 > t2 { std::mem::swap(&mut t1, &mut t2); }
+        if t1 > tmin { tmin = t1; }
+        if t2 < tmax { tmax = t2; }
+        if tmin > tmax { return f64::INFINITY; }
+    }
+    if zero_y {
+        if oy < bounds[b + 1] as f64 || oy > bounds[b + 4] as f64 {
+            return f64::INFINITY;
+        }
+    } else {
+        let mut t1 = (bounds[b + 1] as f64 - oy) * inv_dy;
+        let mut t2 = (bounds[b + 4] as f64 - oy) * inv_dy;
+        if t1 > t2 { std::mem::swap(&mut t1, &mut t2); }
+        if t1 > tmin { tmin = t1; }
+        if t2 < tmax { tmax = t2; }
+        if tmin > tmax { return f64::INFINITY; }
+    }
+    if zero_z {
+        if oz < bounds[b + 2] as f64 || oz > bounds[b + 5] as f64 {
+            return f64::INFINITY;
+        }
+    } else {
+        let mut t1 = (bounds[b + 2] as f64 - oz) * inv_dz;
+        let mut t2 = (bounds[b + 5] as f64 - oz) * inv_dz;
+        if t1 > t2 { std::mem::swap(&mut t1, &mut t2); }
+        if t1 > tmin { tmin = t1; }
+        if t2 < tmax { tmax = t2; }
+        if tmin > tmax { return f64::INFINITY; }
     }
     tmin
 }
@@ -314,7 +351,13 @@ pub fn raycast_any_hit(
     if bvh.left.is_empty() || max_dist < 0.0 {
         return false;
     }
-    if hit_box(&bvh.bounds, 0, ox, oy, oz, dx, dy, dz, max_dist).is_infinite() {
+    let zero_x = dx == 0.0;
+    let zero_y = dy == 0.0;
+    let zero_z = dz == 0.0;
+    let inv_dx = if zero_x { 0.0 } else { 1.0 / dx };
+    let inv_dy = if zero_y { 0.0 } else { 1.0 / dy };
+    let inv_dz = if zero_z { 0.0 } else { 1.0 / dz };
+    if hit_box_inv(&bvh.bounds, 0, ox, oy, oz, inv_dx, inv_dy, inv_dz, zero_x, zero_y, zero_z, max_dist).is_infinite() {
         return false;
     }
     let mut stack = [0i32; 64];
@@ -335,8 +378,8 @@ pub fn raycast_any_hit(
             continue;
         }
         let r = bvh.right[node];
-        let dl = hit_box(&bvh.bounds, l as usize, ox, oy, oz, dx, dy, dz, max_dist);
-        let dr = hit_box(&bvh.bounds, r as usize, ox, oy, oz, dx, dy, dz, max_dist);
+        let dl = hit_box_inv(&bvh.bounds, l as usize, ox, oy, oz, inv_dx, inv_dy, inv_dz, zero_x, zero_y, zero_z, max_dist);
+        let dr = hit_box_inv(&bvh.bounds, r as usize, ox, oy, oz, inv_dx, inv_dy, inv_dz, zero_x, zero_y, zero_z, max_dist);
         if dl < dr {
             if dr.is_finite() && sp < 64 {
                 stack[sp] = r;
@@ -376,7 +419,13 @@ pub fn raycast_closest(
     }
     let mut best_t = max_dist;
     let mut best_face = -1i32;
-    if hit_box(&bvh.bounds, 0, ox, oy, oz, dx, dy, dz, best_t).is_infinite() {
+    let zero_x = dx == 0.0;
+    let zero_y = dy == 0.0;
+    let zero_z = dz == 0.0;
+    let inv_dx = if zero_x { 0.0 } else { 1.0 / dx };
+    let inv_dy = if zero_y { 0.0 } else { 1.0 / dy };
+    let inv_dz = if zero_z { 0.0 } else { 1.0 / dz };
+    if hit_box_inv(&bvh.bounds, 0, ox, oy, oz, inv_dx, inv_dy, inv_dz, zero_x, zero_y, zero_z, best_t).is_infinite() {
         return None;
     }
     let mut stack = [0i32; 64];
@@ -384,7 +433,7 @@ pub fn raycast_closest(
     while sp > 0 {
         sp -= 1;
         let node = stack[sp] as usize;
-        if hit_box(&bvh.bounds, node, ox, oy, oz, dx, dy, dz, best_t) >= best_t && best_face >= 0 {
+        if hit_box_inv(&bvh.bounds, node, ox, oy, oz, inv_dx, inv_dy, inv_dz, zero_x, zero_y, zero_z, best_t) >= best_t && best_face >= 0 {
             continue;
         }
         let l = bvh.left[node];
@@ -403,8 +452,8 @@ pub fn raycast_closest(
             continue;
         }
         let r = bvh.right[node];
-        let dl = hit_box(&bvh.bounds, l as usize, ox, oy, oz, dx, dy, dz, best_t);
-        let dr = hit_box(&bvh.bounds, r as usize, ox, oy, oz, dx, dy, dz, best_t);
+        let dl = hit_box_inv(&bvh.bounds, l as usize, ox, oy, oz, inv_dx, inv_dy, inv_dz, zero_x, zero_y, zero_z, best_t);
+        let dr = hit_box_inv(&bvh.bounds, r as usize, ox, oy, oz, inv_dx, inv_dy, inv_dz, zero_x, zero_y, zero_z, best_t);
         if dl < dr {
             if dr <= best_t && sp < 64 {
                 stack[sp] = r;
@@ -567,7 +616,12 @@ fn recorta_segmento(
 }
 
 #[inline(always)]
-fn ponto_visivel(bvh: &TriBvh, p: [f64; 3], params: &ParamsVista3d) -> bool {
+fn ponto_visivel(bvh: &TriBvh, p: [f64; 3], params: &ParamsVista3d, zbuf: Option<&ZBufConservador>) -> bool {
+    if let Some(zb) = zbuf {
+        if zb.definitivamente_ocluido(p, params) {
+            return false;
+        }
+    }
     if params.perspectiva {
         let vx = params.cam_pos[0] - p[0];
         let vy = params.cam_pos[1] - p[1];
@@ -601,7 +655,13 @@ fn lerp3(a: [f64; 3], b: [f64; 3], t: f64) -> [f64; 3] {
     [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
 }
 
-fn processar_faixa_arestas(cena: &CenaVista3d, edges_slice: &[f32], params: &ParamsVista3d, saida: &mut Vec<f32>) {
+fn processar_faixa_arestas(
+    cena: &CenaVista3d,
+    edges_slice: &[f32],
+    params: &ParamsVista3d,
+    zbuf: Option<&ZBufConservador>,
+    saida: &mut Vec<f32>,
+) {
     let mut vis_buf: Vec<bool> = Vec::new();
     let n_segs = edges_slice.len() / 6;
     for s in 0..n_segs {
@@ -636,7 +696,7 @@ fn processar_faixa_arestas(cena: &CenaVista3d, edges_slice: &[f32], params: &Par
         let mut todas = true;
         let mut nenhuma = true;
         for k in 0..=passos {
-            let v = ponto_visivel(&cena.bvh, lerp3(a, b, k as f64 / passos as f64), params);
+            let v = ponto_visivel(&cena.bvh, lerp3(a, b, k as f64 / passos as f64), params, zbuf);
             if v {
                 nenhuma = false;
             } else {
@@ -660,7 +720,7 @@ fn processar_faixa_arestas(cena: &CenaVista3d, edges_slice: &[f32], params: &Par
         vis_buf.clear();
         vis_buf.reserve(n + 1);
         for k in 0..=n {
-            vis_buf.push(ponto_visivel(&cena.bvh, lerp3(a, b, k as f64 / n as f64), params));
+            vis_buf.push(ponto_visivel(&cena.bvh, lerp3(a, b, k as f64 / n as f64), params, zbuf));
         }
         let mut k = 0usize;
         while k <= n {
@@ -696,7 +756,12 @@ fn processar_faixa_arestas(cena: &CenaVista3d, edges_slice: &[f32], params: &Par
 /// Calcula todos os segmentos visíveis em mm de papel `[x0, y0, x1, y1, ...]`.
 pub fn linhas_ocultas_de_cena(cena: &CenaVista3d, params: &ParamsVista3d) -> Vec<f32> {
     let mut saida = Vec::with_capacity(cena.arestas_saida * 4);
-    processar_faixa_arestas(cena, &cena.edges, params, &mut saida);
+    let zbuf = if cena.triangulos >= 128 {
+        ZBufConservador::construir(&cena.bvh, params)
+    } else {
+        None
+    };
+    processar_faixa_arestas(cena, &cena.edges, params, zbuf.as_ref(), &mut saida);
     saida
 }
 
@@ -708,13 +773,19 @@ pub fn linhas_ocultas_de_cena_paralelo(cena: &CenaVista3d, params: &ParamsVista3
     if threads <= 1 || n_segs < 256 {
         return linhas_ocultas_de_cena(cena, params);
     }
+    let zbuf = if cena.triangulos >= 128 {
+        ZBufConservador::construir(&cena.bvh, params)
+    } else {
+        None
+    };
+    let zbuf_ref = zbuf.as_ref();
     let por_thread = (n_segs + threads - 1) / threads;
     let partes: Vec<Vec<f32>> = std::thread::scope(|s| {
         let mut handles = Vec::with_capacity(threads);
         for chunk in cena.edges.chunks(por_thread * 6) {
             handles.push(s.spawn(move || {
                 let mut local = Vec::with_capacity(chunk.len() / 6 * 4);
-                processar_faixa_arestas(cena, chunk, params, &mut local);
+                processar_faixa_arestas(cena, chunk, params, zbuf_ref, &mut local);
                 local
             }));
         }
