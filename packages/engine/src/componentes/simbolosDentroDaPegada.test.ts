@@ -157,7 +157,7 @@ function caixaDosCorpos(
 ): { caixa: Retangulo | null; erros: number } {
   const r = resolverFamilia(f, { ...(tipoId === null ? {} : { tipoId }), valores: { ...valores } });
   if (r.erros.length > 0 || r.caixaCorpos === null) return { caixa: null, erros: r.erros.length };
-  const { min, max } = r.caixaCorpos;
+  const { min, max } = r.caixaCorpos!;
   return { caixa: { x0: min[0], y0: min[1], x1: max[0], y1: max[1] }, erros: 0 };
 }
 
