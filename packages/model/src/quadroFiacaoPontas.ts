@@ -4,7 +4,7 @@
  * boca, na posição do eletroduto ligado no modelo quando há um. Só cálculo plano (mm), puro e determinístico.
  */
 import { espalhar } from './quadroFiacaoCurvas.ts';
-import { diametroExternoDoFio, type FioQuadro } from './quadroFiacao.ts';
+import type { FioQuadro } from './quadroFiacao.ts';
 
 /** Parede da caixa e recuo da boca, iguais aos do corpo 3D. */
 const PAREDE_DA_CAIXA_MM = 13;
@@ -120,7 +120,13 @@ export function ordemDasSaidas(
  * Resolve as duas pontas de cada fio. `portas` diz por qual entrada (id do ponto, `eletroduto_…`) sai cada circuito com
  * eletroduto ligado no modelo; os demais se distribuem pelas entradas de baixo, na ordem dos módulos.
  */
-export function pontasFisicasDaFiacao(e: EntradaDasPontas, c: Component, portas: Readonly<Record<Id, string>> = {}): PontasDaFiacao {
+export function pontasFisicasDaFiacao(
+  e: EntradaDasPontas,
+  c: Component,
+  portas: Readonly<Record<Id, string>>,
+  /** Vem de fora: importar a tabela de cabos daqui fecharia um ciclo entre os módulos. */
+  diametroDoFio: (secaoMm2: number) => number,
+): PontasDaFiacao {
   const { L, A } = e;
   const pontos = new Map<string, PontoRoteavelFiacao>();
   const todasAsPortas = new Map<string, Porta>();
@@ -263,7 +269,7 @@ export function pontasFisicasDaFiacao(e: EntradaDasPontas, c: Component, portas:
     });
     for (const [v, x] of xAlimentador) {
       // O corpo do condutor (eixo e raio) fica inteiro dentro da caixa, afastado da parede.
-      const margem = Math.max(18, PAREDE_DA_CAIXA_MM + diametroExternoDoFio(v.fio.secaoMm2) / 2 + 0.5);
+      const margem = Math.max(18, PAREDE_DA_CAIXA_MM + diametroDoFio(v.fio.secaoMm2) / 2 + 0.5);
       xAlimentador.set(v, Math.min(L - margem, Math.max(margem, x)));
     }
   }

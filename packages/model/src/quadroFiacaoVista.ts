@@ -185,7 +185,7 @@ export function resultadoFiacaoDoQuadro(p: Pick<Project, 'componentFamilies'>, c
   }
   diagnosticoFiacaoQuadro.calculos += 1;
   const base = montarContexto(p, c);
-  const fisicas = pontasFisicasDaFiacao(base, c, portas);
+  const fisicas = pontasFisicasDaFiacao(base, c, portas, diametroExternoDoFio);
   const fileiras = new Map<number, { indice: number; zMin: number; zMax: number }>();
   for (const d of base.layout) {
     if (!(d.trilho >= 1)) continue;
