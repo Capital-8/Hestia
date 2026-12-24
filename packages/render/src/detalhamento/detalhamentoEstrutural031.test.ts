@@ -288,7 +288,7 @@ describe('item 9: escada ESC-01', () => {
     expect(pontos).toHaveLength(25);
     const ts = textos(c);
     // Piso, espelho e espessura da laje; sem patamar, nenhuma cota de patamar.
-    for (const v of ['29', '17', '20']) expect(ts).toContain(v);
+    for (const v of ['29', '17,2', '20', '-5', '305']) expect(ts).toContain(v);
     const labels = c.lista.labels;
     const boxes = labels.map((l) => ({ l, c: caixaDoLabel(c, l) }));
     for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) expect(cruza(boxes[i]!.c, boxes[j]!.c), `${labels[i]!.text} × ${labels[j]!.text}`).toBe(false);

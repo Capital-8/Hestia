@@ -1,6 +1,17 @@
 import type { Vec2 } from '@hestia/geom';
 import { marcasDeExibicao } from './marcas.ts';
 import {
+  cotaDeNivel,
+  cotaDistribuicao,
+  desenharDesdobradas,
+  desenharTransversalDesdobrada,
+  segmentosDe,
+  textoCotaDecimal,
+  type BarraDesdobrada,
+  type Segmento,
+} from './escadaDesdobrada.ts';
+import type { Lang } from '../i18n.ts';
+import {
   barrasDoElemento,
   chavePosicaoBarra,
   encontroDoLance,
@@ -138,11 +149,12 @@ export function desenharCorteEscada(
   const vistas = new Set<string>();
   const usados: number[] = [];
   // Os pontos só entram depois de todas as linhas, para saber em qual barra cada um encosta.
-  const transversais: { q: Vec2; raio: number; cor: string; pontos: Vec2[] }[] = [];
+  const transversais: { q: Vec2; raio: number; cor: string; pontos: Vec2[]; chave: string; propria: boolean }[] = [];
   const longitudinais: [Vec2, Vec2][] = [];
   const posicoes = posicoesComBarrasDoElemento(project, stair.id);
   const emOrdem = [...posicoes].sort((a, b) => Number(!porChave.get(a.posicao.chave)?.some(longa)) - Number(!porChave.get(b.posicao.chave)?.some(longa)));
   const escritas = new Map<string, { pontos: Vec2[]; trechos: [Vec2, Vec2][] }>();
+  const desdobradas: BarraDesdobrada[] = [];
   for (const { posicao } of emOrdem) {
     const lista = porChave.get(posicao.chave) ?? [];
     if (lista.length === 0) continue;
@@ -158,7 +170,7 @@ export function desenharCorteEscada(
       const dn = Math.max(...ns) - Math.min(...ns);
       if (dn > 0.03 && ds <= Math.max(dn * 0.5, 0.04)) {
         const q = { x: (Math.max(...ss) + Math.min(...ss)) / 2, y: pts.reduce((a, v) => a + v.z, 0) / pts.length };
-        transversais.push({ q, raio: Math.max(b.raioM ?? b.bitolaMm / 2000, p.m(E.simbolo.pontoMinMm)), cor, pontos });
+        transversais.push({ q, raio: Math.max(b.raioM ?? b.bitolaMm / 2000, p.m(E.simbolo.pontoMinMm)), cor, pontos, chave: posicao.chave, propria: b.lanceIndice === l.indice });
         continue;
       }
       const caminho: Vec2[] = [];
@@ -172,6 +184,7 @@ export function desenharCorteEscada(
       vistas.add(chave);
       p.linha(ehEstribo ? 'estribo-corte' : face === 'superior' ? 'barra-negativa' : 'barra', caminho);
       for (let i = 0; i + 1 < caminho.length; i++) trechos.push([caminho[i]!, caminho[i + 1]!]);
+      if (b.lanceIndice === l.indice && !desdobradas.some((d) => d.posicao.chave === posicao.chave)) desdobradas.push({ posicao, barra: b, caminho });
     }
     longitudinais.push(...trechos);
     escritas.set(posicao.chave, { pontos, trechos });
@@ -183,7 +196,8 @@ export function desenharCorteEscada(
   }
   for (const { posicao } of posicoes) {
     const item = escritas.get(posicao.chave);
-    if (!item) continue;
+    // Desdobrada ou cotada aqui embaixo dispensa a chamada sobre o concreto.
+    if (!item || desdobradas.some((d) => d.posicao.chave === posicao.chave) || transversais.some((t) => t.chave === posicao.chave && t.propria)) continue;
     const { pontos, trechos } = item;
     // Chamada no maior trecho (ou num ponto), em posições do lance ainda livres.
     const inclinados = trechos.filter(([a, b]) => Math.abs(b.y - a.y) > 0.05 && Math.abs(b.x - a.x) > 0.3);
@@ -206,7 +220,9 @@ export function desenharCorteEscada(
     alvos.push({ texto: chamadaDaPosicao(posicao, lang, posicao.quantidade), ponto, inclinado });
   }
 
-  cotas(p, l, c, [ini, fim], z0);
+  const fundo = acompanhamento(p, l, c, transversais, desdobradas, posicoes, todas, z0, lang);
+  cotas(p, l, c, [ini, fim], z0, fundo, lang);
+  niveis(p, l, [ini, fim], z0, lang);
   // Chamadas abaixo da laje: o líder sai perpendicular ao lance (ou para baixo, no trecho horizontal).
   const sen = l.tan * l.cos;
   for (const a of alvos.sort((u, v) => u.ponto.x - v.ponto.x)) {
@@ -259,8 +275,8 @@ function desenharConcreto(p: Pincel, l: LanceEscada, c: ConcretoDoCorte, z0: num
 }
 
 /** Cotas gerais, dos patamares, de um piso e um espelho e da espessura medida perpendicular à laje. */
-function cotas(p: Pincel, l: LanceEscada, c: ConcretoDoCorte, encontros: readonly EncontroNoCorte[], z0: number): void {
-  p.cotaH(c.minS, c.maxS, c.minZ - p.m(14), textoCota(c.maxS - c.minS), { abaixo: true });
+function cotas(p: Pincel, l: LanceEscada, c: ConcretoDoCorte, encontros: readonly EncontroNoCorte[], z0: number, fundo: number, lang: Lang): void {
+  p.cotaH(c.minS, c.maxS, Math.min(c.minZ - p.m(14), fundo - p.m(8)), textoCota(c.maxS - c.minS), { abaixo: true });
   // Altura do lance mostrado, não a da escada inteira.
   p.cotaV(l.za - z0, l.zb - z0, c.minS - p.m(9), textoCota(l.zb - l.za), { lado: 'esq' });
   const za = l.za - z0;
@@ -270,7 +286,7 @@ function cotas(p: Pincel, l: LanceEscada, c: ConcretoDoCorte, encontros: readonl
     const zA = za + l.espelho;
     const zB = zA + l.espelho;
     p.cotaH(sA, sA + l.passo, zB + p.m(5), textoCota(l.passo), { yRef: zB });
-    p.cotaV(zA, zB, sA - p.m(5), textoCota(l.espelho), { lado: 'esq', xRef: sA });
+    p.cotaV(zA, zB, sA - p.m(5), textoCotaDecimal(l.espelho, lang), { lado: 'esq', xRef: sA });
   }
   // Espessura: cota alinhada com a normal da laje, com o texto fora do concreto.
   const s = l.s0 + l.passo * Math.max(1, Math.round(l.n * 0.3)) + l.passo * 0.5;
@@ -289,3 +305,63 @@ function cotas(p: Pincel, l: LanceEscada, c: ConcretoDoCorte, encontros: readonl
     p.cotaH(Math.min(ponta, fora), Math.max(ponta, fora), zt + p.m(9), textoCota(q.ext), { yRef: zt });
   }
 }
+
+interface PontoTransversal {
+  q: Vec2;
+  chave: string;
+  propria: boolean;
+}
+
+/** Abaixo do corte: a distribuição das transversais, as barras desdobradas e a transversal. Devolve a cota mais baixa. */
+function acompanhamento(
+  p: Pincel,
+  l: LanceEscada,
+  c: ConcretoDoCorte,
+  transversais: readonly PontoTransversal[],
+  desdobradas: readonly BarraDesdobrada[],
+  posicoes: ReturnType<typeof posicoesComBarrasDoElemento>,
+  todas: readonly { b: ArmaduraBarra }[],
+  z0: number,
+  lang: Lang,
+): number {
+  let obstaculos: Segmento[] = [...c.aneis.flatMap((a) => segmentosDe(a, true)), ...c.vigas.flatMap((v) => segmentosDe([{ x: v.s0, y: v.z0 }, { x: v.s1, y: v.z0 }], false))];
+  const chaves = [...new Set(transversais.filter((t) => t.propria).map((t) => t.chave))];
+  for (const chave of chaves) {
+    const posicao = posicoes.find((x) => x.posicao.chave === chave)!.posicao;
+    const pontos = transversais.filter((t) => t.chave === chave && t.propria).map((t) => t.q).sort((a, b) => a.x - b.x);
+    const esp = posicao.espacamentoCm ? ` c/${posicao.espacamentoCm}` : '';
+    // No lance, a cota acompanha a inclinação; nos patamares, fica na horizontal.
+    const trechos = [pontos.filter((q) => q.x < -1e-6), pontos.filter((q) => q.x >= -1e-6 && q.x <= l.L + 1e-6), pontos.filter((q) => q.x > l.L + 1e-6)];
+    trechos.forEach((t, i) => {
+      if (t.length < 2) return;
+      const [a, b] = [t[0]!, t[t.length - 1]!];
+      const naFace = (q: Vec2): Vec2 => ({ x: q.x, y: i === 1 ? Math.min(q.y, fundoDaLaje(l, q.x, z0)) : q.y });
+      obstaculos = [...obstaculos, ...cotaDistribuicao(p, naFace(a), naFace(b), `${t.length} N${posicao.numero}${esp}`)];
+    });
+  }
+  obstaculos = desenharDesdobradas(p, desdobradas, obstaculos, lang);
+  let fundo = Math.min(c.minZ, ...obstaculos.flatMap(([a, b]) => [a.y, b.y]));
+  for (const chave of chaves) {
+    const item = posicoes.find((x) => x.posicao.chave === chave)!;
+    const quantas = todas.filter(({ b }) => b.lanceIndice === l.indice && chavePosicaoBarra(b) === chave).length;
+    if (item.barra) fundo = desenharTransversalDesdobrada(p, item.posicao, item.barra, quantas, c.minS + (c.maxS - c.minS) * 0.72, fundo, lang);
+  }
+  return fundo;
+}
+
+/** Face de baixo da laje inclinada na posição `s`. */
+const fundoDaLaje = (l: LanceEscada, s: number, z0: number): number => l.za - z0 + (s - l.s0) * l.tan - l.tv;
+
+/** Cota de nível no piso de saída, nos patamares e na chegada. */
+function niveis(p: Pincel, l: LanceEscada, encontros: readonly EncontroNoCorte[], z0: number, lang: Lang): void {
+  for (const q of encontros) {
+    const ini = q.e.lado === 'ini';
+    const ponta = ini ? 0 : l.L;
+    const vao = temPlacaNaPonta(q) ? q.ext : 0.45;
+    const topo = temPlacaNaPonta(q) ? q.e.zTopo : ini ? l.za : l.zb;
+    const x = ponta + (ini ? -1 : 1) * vao * 0.7 - (ini ? 0 : p.m(4));
+    cotaDeNivel(p, x, topo - z0, textoCotaDecimal(topo, lang));
+  }
+}
+
+const temPlacaNaPonta = (q: EncontroNoCorte): boolean => q.e.tipo === 'patamar' || q.e.tipo === 'laje';

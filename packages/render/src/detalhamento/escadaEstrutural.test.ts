@@ -195,8 +195,9 @@ describe('escada estrutural: planta, corte e barras desdobradas', () => {
     // Transversais em pontos no corte (círculos cheios de 14 vértices): 20 posições ao longo de 4 m a c/20.
     const pontos = corte.lista.fills.filter((f) => f.polygons[0]?.[0]?.length === 14 && f.color === '#e0b800');
     expect(pontos).toHaveLength(20);
-    // Barras desdobradas (formas) além do corte longitudinal com as barras.
-    expect(d.desenhos.some((x) => x.tipo === 'forma')).toBe(true);
+    // Barras desdobradas junto do corte, sem repetir em desenhos avulsos.
+    expect(corte.lista.strokes.some((s) => s.role === 'barra-desdobrada')).toBe(true);
+    expect(d.desenhos.some((x) => x.tipo === 'forma')).toBe(false);
     const barrasCorte = corte.lista.strokes.filter((s) => (s.role === 'barra' || s.role === 'barra-negativa') && s.pts.length >= 2);
     // Sem piso, laje nem viga não há segundo apoio: todas as barras têm o mesmo caminho, desenhado uma vez.
     expect(barrasCorte).toHaveLength(1);

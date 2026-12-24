@@ -216,7 +216,11 @@ export function detalharEscada(project: Project, escadaId: string, opcoes: Opcoe
     const cortes = lances.map((l) => desenharCorteEscada(project, stair, tipo, marca, opcoes, l, lances, vizinhos));
     const volume = volumeConcretoEscada(stair, tipo, z0, z1);
     const resto: DesenhoDetalhe[] = [];
-    resto.push(...desenhosDeDobramento(project, escadaId, opcoes.lang ?? project.lang ?? 'pt', opcoes.perfil ?? 'mono', undefined, opcoes.escalaForma));
+    // As barras dos lances já saem desdobradas junto do corte: aqui só o que não estiver lá.
+    const noCorte = new Set(barrasDoElemento(project, escadaId).filter((b) => b.lanceIndice !== undefined).map((b) => chavePosicaoBarra(b)));
+    const formas = desenhosDeDobramento(project, escadaId, opcoes.lang ?? project.lang ?? 'pt', opcoes.perfil ?? 'mono', undefined, opcoes.escalaForma);
+    const numeros = new Set(posicoesComBarrasDoElemento(project, escadaId).filter((x) => noCorte.has(x.posicao.chave)).map((x) => `forma-N${x.posicao.numero}`));
+    resto.push(...formas.filter((d) => !numeros.has(d.id)));
     resto.push(...tabelasDaEscada(project, escadaId, marca, opcoes.lang, opcoes.perfil, opcoes.perdaPct, volume, opcoes.escalaGanchos));
     const linhas = [[blocoDe(planta), ...cortes.map(blocoDe)], ...comporBlocosQuebrando(resto.map(blocoDe), LARGURA_ALVO_MM)];
     const { desenhos, composicao } = comporBlocosEmLinhas(linhas);

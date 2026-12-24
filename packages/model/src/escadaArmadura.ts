@@ -118,12 +118,16 @@ function armarLance(
       return emitir(regra, regra.papel, face, [[a.x, a.y, z], [b.x, b.y, z]], opts);
     };
     if (ehMalha(regra) && transversal(regra)) {
-      const n = quantas(l.L - 2 * cov);
+      // Junto de um patamar a última barra é a dele: a do lance começa um espaçamento adiante, sem duas coladas.
+      const margem = (e: Encontro): number => (e.tipo === 'patamar' ? Math.max(cov, espM - cov) : cov);
+      const de = margem(pontas.ini);
+      const ate = l.L - margem(pontas.fim);
+      const n = quantas(ate - de);
       for (const face of facesDe(regra)) {
         if (!(l.largura > 2 * cov + 0.01)) continue;
         const off = cov + bitolaLongitudinal(regras, face);
         for (let i = 0; i < n; i++) {
-          const s = n === 1 ? l.L / 2 : cov + ((l.L - 2 * cov) * i) / (n - 1);
+          const s = n === 1 ? l.L / 2 : de + ((ate - de) * i) / (n - 1);
           if (!atravessada(s, cotaDaTransversal(l, pontas, face, s, off), face, cov)) return false;
         }
       }

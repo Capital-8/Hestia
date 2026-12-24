@@ -1,0 +1,185 @@
+/**
+ * O que acompanha o corte da escada, como no desenho de obra: as barras desdobradas logo abaixo dele (mesma escala e
+ * mesma inclinação, deslocadas só na vertical), a distribuição das transversais sobre uma linha de cota paralela ao
+ * lance, a transversal desdobrada e as cotas de nível.
+ */
+import type { Vec2 } from '@hestia/geom';
+import { formaDaPosicao, type ArmaduraBarra, type PosicaoBarra } from '@hestia/model';
+import type { Lang } from '../i18n.ts';
+import { chamadaDaPosicao } from './chamadas.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, larguraTextoMm, simboloDecimal, textoTrecho } from './estilo.ts';
+import { caixaDoTexto, caixasSeCruzam, type CaixaTextoMm, type Pincel } from './pincel.ts';
+
+const E = ESTILO_DESENHO_DETALHAMENTO;
+/** Respiro entre o que está em cima e a barra desdobrada (mm de papel): cabem os textos dos trechos. */
+const RESPIRO_MM = 11;
+
+/** Metros para cm, com uma casa só quando o valor não é inteiro (espelho 17,6; nível 152,9). */
+export function textoCotaDecimal(m: number, lang?: Lang): string {
+  const cm = Math.round(m * 1000) / 10;
+  return String(Object.is(cm, -0) ? 0 : cm).replace('.', simboloDecimal(lang));
+}
+
+export interface BarraDesdobrada {
+  posicao: PosicaoBarra;
+  barra: ArmaduraBarra;
+  /** A barra como aparece no corte (s, z). */
+  caminho: Vec2[];
+}
+
+export type Segmento = readonly [Vec2, Vec2];
+
+export const segmentosDe = (pts: readonly Vec2[], fechado = false): Segmento[] =>
+  pts.slice(0, fechado ? pts.length : -1).map((a, i) => [a, pts[(i + 1) % pts.length]!] as const);
+
+/** Cota mais baixa dos obstáculos na vertical `x`; Infinity quando nada passa ali. */
+function fundoEm(obstaculos: readonly Segmento[], x: number): number {
+  let y = Infinity;
+  for (const [a, b] of obstaculos) {
+    if (x < Math.min(a.x, b.x) - 1e-9 || x > Math.max(a.x, b.x) + 1e-9) continue;
+    const dx = b.x - a.x;
+    y = Math.min(y, Math.abs(dx) < 1e-9 ? Math.min(a.y, b.y) : a.y + ((b.y - a.y) * (x - a.x)) / dx);
+  }
+  return y;
+}
+
+/** Deslocamento vertical que põe o caminho inteiro `folga` abaixo dos obstáculos. */
+function descida(caminho: readonly Vec2[], obstaculos: readonly Segmento[], folga: number): number {
+  let dy = Infinity;
+  for (const [a, b] of segmentosDe(caminho)) {
+    const n = Math.max(1, Math.ceil(Math.abs(b.x - a.x) / 0.02));
+    for (let i = 0; i <= n; i++) {
+      const x = a.x + ((b.x - a.x) * i) / n;
+      const y = Math.abs(b.x - a.x) < 1e-9 ? Math.max(a.y, b.y) : a.y + ((b.y - a.y) * i) / n;
+      const f = fundoEm(obstaculos, x);
+      if (Number.isFinite(f)) dy = Math.min(dy, f - folga - y);
+    }
+  }
+  return Number.isFinite(dy) ? dy : -folga;
+}
+
+/** Comprimento (cm) de cada trecho desenhado: o da tabela de ferros quando a forma tem os mesmos trechos. */
+function comprimentos(item: BarraDesdobrada): number[] {
+  const geo = segmentosDe(item.caminho).map(([a, b]) => Math.hypot(b.x - a.x, b.y - a.y) * 100);
+  const f = formaDaPosicao(item.barra, item.posicao.comprimentoUnitarioCm);
+  if (!f || f.trechos.length !== geo.length) return geo.map((c) => Math.round(c));
+  const erro = (l: readonly number[]): number => l.reduce((s, c, i) => s + Math.abs(c - geo[i]!), 0);
+  const direto = f.trechos.map((t) => t.cm);
+  const inverso = [...direto].reverse();
+  return erro(direto) <= erro(inverso) ? direto : inverso;
+}
+
+/** Textos inclinados já escritos: a caixa envolvente guardada pelo pincel e os pedaços que o texto ocupa de fato. */
+const INCLINADOS = new WeakMap<Pincel, { envolventes: Set<CaixaTextoMm>; pedacos: CaixaTextoMm[] }>();
+
+function pedacosDoTexto(p: Pincel, c: Vec2, r: number, largura: number, fontMm: number): CaixaTextoMm[] {
+  const h = p.m(fontMm * 0.8);
+  const n = Math.max(1, Math.ceil(largura / h));
+  return Array.from({ length: n }, (_, i) => {
+    const d = ((i + 0.5) / n - 0.5) * largura;
+    const x = c.x + Math.cos(r) * d;
+    const y = c.y + Math.sin(r) * d;
+    return { x0: x - h / 2, y0: y - h / 2, x1: x + h / 2, y1: y + h / 2 };
+  });
+}
+
+/** Texto ao longo do trecho `a`–`b`, do lado `lado` (+1 acima), no primeiro lugar livre ao longo dele. */
+function textoNoTrecho(p: Pincel, a: Vec2, b: Vec2, texto: string, lado: 1 | -1, fontMm: number): void {
+  let graus = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+  if (graus > 90 + 1e-6) graus -= 180;
+  if (graus < -90 + 1e-6) graus += 180;
+  const r = (graus * Math.PI) / 180;
+  const normal = { x: -Math.sin(r), y: Math.cos(r) };
+  const largura = p.m(larguraTextoMm(texto, fontMm));
+  const ja = INCLINADOS.get(p) ?? { envolventes: new Set<CaixaTextoMm>(), pedacos: [] };
+  INCLINADOS.set(p, ja);
+  const ocupado = [...p.caixasDeTexto().filter((c) => !ja.envolventes.has(c)), ...ja.pedacos];
+  const livre = (c: Vec2): boolean => pedacosDoTexto(p, c, r, largura, fontMm).every((q) => !ocupado.some((o) => caixasSeCruzam(q, o, p.m(0.3))));
+  const afastar = fontMm / 2 + 1;
+  const em = (t: number, s: number, mais: number): Vec2 => ({
+    x: a.x + (b.x - a.x) * t + normal.x * s * p.m(afastar + mais),
+    y: a.y + (b.y - a.y) * t + normal.y * s * p.m(afastar + mais),
+  });
+  const candidatos = [0, 3].flatMap((mais) => [lado, -lado].flatMap((s) => [0.5, 0.32, 0.68, 0.18, 0.82].map((t) => em(t, s, mais))));
+  const escolhido = candidatos.find(livre) ?? em(0.5, lado, 0);
+  p.textoGirado(escolhido, graus, texto, { fontMm });
+  const caixas = p.caixasDeTexto();
+  ja.envolventes.add(caixas[caixas.length - 1]!);
+  ja.pedacos.push(...pedacosDoTexto(p, escolhido, r, largura, fontMm));
+}
+
+/**
+ * Desenha as barras desdobradas abaixo dos obstáculos, das mais altas para as mais baixas. Cada trecho leva o seu
+ * comprimento e o maior leva também a chamada completa. Devolve os obstáculos acrescidos das barras.
+ */
+export function desenharDesdobradas(p: Pincel, itens: readonly BarraDesdobrada[], obstaculos: readonly Segmento[], lang: Lang): Segmento[] {
+  const tudo = [...obstaculos];
+  const media = (i: BarraDesdobrada): number => i.caminho.reduce((s, q) => s + q.y, 0) / i.caminho.length;
+  for (const item of [...itens].sort((a, b) => media(b) - media(a))) {
+    const dy = descida(item.caminho, tudo, p.m(RESPIRO_MM));
+    const pts = item.caminho.map((q) => ({ x: q.x, y: q.y + dy }));
+    p.linha('barra-desdobrada', pts);
+    const segs = segmentosDe(pts);
+    const cms = comprimentos(item);
+    const maior = cms.indexOf(Math.max(...cms));
+    const [u, v] = segs[maior]!;
+    textoNoTrecho(p, u, v, chamadaDaPosicao(item.posicao, lang, item.posicao.quantidade), -1, E.texto.corpoMm);
+    segs.forEach(([a, b], i) => {
+      // Pernas na vertical: o valor vai para fora da barra.
+      const vertical = Math.abs(b.x - a.x) < 1e-6;
+      const paraFora = (a.x + b.x) / 2 < (pts[0]!.x + pts[pts.length - 1]!.x) / 2 ? 1 : -1;
+      textoNoTrecho(p, a, b, textoTrecho(cms[i]!, lang), vertical ? paraFora : 1, E.texto.notaMm);
+    });
+    tudo.push(...segs.map(([u, v]) => [{ x: u.x, y: u.y - p.m(7) }, { x: v.x, y: v.y - p.m(7) }] as const), ...segs);
+  }
+  return tudo;
+}
+
+/** Linha de cota de `a` a `b` (paralela ao trecho onde as transversais se distribuem) com "n Nx c/e". */
+export function cotaDistribuicao(p: Pincel, a: Vec2, b: Vec2, texto: string): Segmento[] {
+  const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  const n = { x: -(b.y - a.y) / len, y: (b.x - a.x) / len };
+  const abaixo = n.y > 0 ? { x: -n.x, y: -n.y } : n;
+  const em = (q: Vec2, mm: number): Vec2 => ({ x: q.x + abaixo.x * p.m(mm), y: q.y + abaixo.y * p.m(mm) });
+  // Abaixo da cota de espessura, que fica encostada na laje.
+  const linha = [em(a, 16), em(b, 16)] as const;
+  p.seg('cota', linha[0], linha[1]);
+  for (const q of [a, b]) p.seg('cota', em(q, 2.5), em(q, 17.5));
+  for (const q of linha) p.tique(q);
+  textoNoTrecho(p, linha[0], linha[1], texto, -1, E.texto.corpoMm);
+  return [[em(a, 21), em(b, 21)]];
+}
+
+/** Transversal desdobrada (forma real, pernas para cima) centrada em `x`, abaixo de `yTopo`. */
+export function desenharTransversalDesdobrada(p: Pincel, posicao: PosicaoBarra, barra: ArmaduraBarra, quantas: number, x: number, yTopo: number, lang: Lang): number {
+  const f = formaDaPosicao(barra, posicao.comprimentoUnitarioCm);
+  const cms = f?.trechos.map((t) => t.cm) ?? [posicao.comprimentoUnitarioCm];
+  const meio = Math.floor(cms.length / 2);
+  const largura = cms[meio]! / 100;
+  const perna = (i: number): number => (cms[i] ?? 0) / 100;
+  const antes = cms.length > 1 ? perna(0) : 0;
+  const depois = cms.length > 2 ? perna(cms.length - 1) : 0;
+  const y = yTopo - p.m(6) - Math.max(antes, depois);
+  const x0 = x - largura / 2;
+  const x1 = x + largura / 2;
+  p.linha('barra-desdobrada', [...(antes ? [{ x: x0, y: y + antes }] : []), { x: x0, y }, { x: x1, y }, ...(depois ? [{ x: x1, y: y + depois }] : [])]);
+  textoNoTrecho(p, { x: x0, y }, { x: x1, y }, textoTrecho(cms[meio]!, lang), 1, E.texto.notaMm);
+  if (antes) p.texto({ x: x0 - p.m(larguraTextoMm(textoTrecho(cms[0]!, lang), E.texto.notaMm) + 1.5), y: y + p.m(0.5) }, textoTrecho(cms[0]!, lang), { fontMm: E.texto.notaMm });
+  if (depois) p.texto({ x: x1 + p.m(1.5), y: y + p.m(0.5) }, textoTrecho(cms[cms.length - 1]!, lang), { fontMm: E.texto.notaMm });
+  const texto = chamadaDaPosicao(posicao, lang, quantas, null);
+  const at = { x, y: y - p.m(E.texto.corpoMm + 1.5) };
+  p.texto(at, texto, { center: true });
+  return caixaDoTexto(p, at, texto, { center: true }).y0;
+}
+
+/** Cota de nível: triângulo meio cheio apoiado na face superior e o valor acima da linha. */
+export function cotaDeNivel(p: Pincel, x: number, y: number, texto: string): void {
+  const t = p.m(2.4);
+  const esq = { x: x - t * 0.6, y: y + t };
+  const dir = { x: x + t * 0.6, y: y + t };
+  p.linha('cota', [{ x, y }, esq, dir], { closed: true });
+  p.preencher([{ x, y }, esq, { x, y: y + t }], p.paleta.texto);
+  const w = p.m(larguraTextoMm(texto, E.texto.notaMm));
+  p.seg('cota', { x, y: y + t }, { x: x + t + w, y: y + t });
+  p.texto({ x: x + t * 0.8, y: y + t + p.m(0.6) }, texto, { fontMm: E.texto.notaMm });
+}

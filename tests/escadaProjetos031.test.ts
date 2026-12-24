@@ -7,10 +7,11 @@ import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Vec2 } from '@hestia/geom';
 import { pointInRing } from '@hestia/geom';
-import { barrasDoElemento, lancesDaEscada, stairBaseZ, stairTopZ, vigaNoCanto, encontroDoLance, vizinhosDaEscada, type LanceEscada, type Project, type Stair } from '@hestia/model';
+import { barrasDoElemento, lancesDaEscada, posicoesComBarrasDoElemento, stairBaseZ, stairTopZ, vigaNoCanto, encontroDoLance, vizinhosDaEscada, type LanceEscada, type Project, type Stair } from '@hestia/model';
 import { pieceBottomZ, resolveStairs, stairArrivalTop, stairBodyForDrawing } from '@hestia/engine';
 import { detalharEscada } from '../packages/render/src/detalhamento/escada.ts';
 import { coletarArmadurasDoProjeto } from '../packages/render/src/model3d/armaduraOverlay.ts';
+import { textoCotaDecimal } from '../packages/render/src/detalhamento/escadaDesdobrada.ts';
 import { PALETAS, textoCota } from '../packages/render/src/detalhamento/estilo.ts';
 import type { DesenhoDetalhe } from '../packages/render/src/detalhamento/tipos.ts';
 import { apoios, escadaPelaFerramenta, retaComPatamar, salvarEReabrir, type Obra } from './escada/projetos.ts';
@@ -96,7 +97,10 @@ function conferir(projeto: Project, stairId: string): DesenhoDetalhe[] {
       expect(Math.abs(r[2]!.x - r[0]!.x - l.passo)).toBeLessThan(TOL);
     }
     const rotulos = corte.lista.labels.map((x) => x.text);
-    for (const m of [l.passo, l.espelho, l.esp, l.zb - l.za]) expect(rotulos).toContain(textoCota(m));
+    for (const m of [l.passo, l.esp, l.zb - l.za]) expect(rotulos).toContain(textoCota(m));
+    // Espelho com uma casa quando não é inteiro (17 degraus em 300 dão 17,6).
+    expect(rotulos).toContain(textoCotaDecimal(l.espelho, 'pt'));
+    conferirAcompanhamento(projeto, stairId, corte);
 
     // Barras: cada ponto desenhado está sobre uma barra do modelo, e cada barra longitudinal do lance aparece no corte.
     const modelo = barrasDoElemento(projeto, stairId).map((b) => ({
@@ -114,6 +118,33 @@ function conferir(projeto: Project, stairId: string): DesenhoDetalhe[] {
     }
   });
   return cortes;
+}
+
+/** Barras desdobradas paralelas às do corte e somando o C= da tabela; distribuição das transversais e níveis. */
+function conferirAcompanhamento(projeto: Project, stairId: string, corte: DesenhoDetalhe): void {
+  const angulos = (pts: readonly Vec2[]): number[] => pts.slice(1).map((q, i) => Math.atan2(q.y - pts[i]!.y, q.x - pts[i]!.x));
+  const desdobradas = corte.lista.strokes.filter((s) => s.role === 'barra-desdobrada');
+  const noCorte = corte.lista.strokes.filter((s) => s.role === 'barra' || s.role === 'barra-negativa');
+  expect(desdobradas.length).toBeGreaterThan(0);
+  const concreto = corte.lista.strokes.filter((s) => s.role === 'contorno-concreto').flatMap((s) => s.pts.map((q) => q.y));
+  const rotulos = corte.lista.labels.map((x) => x.text);
+  const posicoes = posicoesComBarrasDoElemento(projeto, stairId);
+  for (const d of desdobradas.filter((s) => s.pts.length > 2 || Math.abs(angulos(s.pts)[0]!) > 1e-6)) {
+    // Mesma forma da barra do corte, só descida na vertical.
+    const par = noCorte.find((s) => s.pts.length === d.pts.length && s.pts.every((q, i) => Math.abs(q.x - d.pts[i]!.x) < TOL && Math.abs(q.y - d.pts[i]!.y - (s.pts[0]!.y - d.pts[0]!.y)) < TOL));
+    expect(par, `${corte.id} desdobrada sem barra igual no corte`).toBeDefined();
+    expect(Math.max(...d.pts.map((q) => q.y))).toBeLessThan(Math.max(...concreto));
+  }
+  let chamadas = 0;
+  for (const { posicao } of posicoes) {
+    if (!rotulos.some((r) => r.includes(`N${posicao.numero} `) && r.endsWith(`C=${posicao.comprimentoUnitarioCm}`))) continue;
+    chamadas += 1;
+  }
+  expect(chamadas).toBeGreaterThanOrEqual(2);
+  expect(rotulos.some((r) => /^\d+ N\d+ c\/\d+$/.test(r)), `${corte.id} distribuição das transversais`).toBe(true);
+  // Um triângulo de nível em cada ponta do lance.
+  const triangulos = corte.lista.fills.filter((f) => f.color === PALETAS.mono.texto && f.polygons[0]?.[0]?.length === 3);
+  expect(triangulos).toHaveLength(2);
 }
 
 describe('corte da escada igual ao modelo, em projetos criados pelas ferramentas', () => {
