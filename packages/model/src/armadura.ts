@@ -28,6 +28,7 @@ import {
 } from '@hestia/geom';
 import { negativasComoRegras } from './vigaApoios.ts';
 import { dependenciasArmaduraApoioLaje, faixasDeDistribuicaoLaje, gerarBarrasDeApoioLaje, lajeTemArmaduraApoio } from './lajeArmaduraApoio.ts';
+import { barraSoSobreViga, vaosComBeirada, vigasDeApoioDaLaje } from './lajeSobreViga.ts';
 import { faixaEstrutural } from './wallType.ts';
 import { comprimentoTranspasseM, pilarAcima } from './pilarContinuidade.ts';
 import { COMPRIMENTO_BARRA_PADRAO_MM, EMENDA_PADRAO_DIAMETROS, partirNoComprimentoMaximo, type ZonasDeEmenda } from './emendaBarras.ts';
@@ -4088,36 +4089,6 @@ function surfaceFaces(face: ArmaduraFace | undefined): Array<'inferior' | 'super
   return ['inferior'];
 }
 
-interface VigaDaSuperficie {
-  viga: Beam;
-  tipo: BeamType;
-  poligono: Vec2[];
-}
-
-/** Vigas de apoio declaradas nos apoios da laje (as que podem cortar ou apoiar a malha). */
-function vigasDaSuperficie(project: Project, el: Slab | Floor): VigaDaSuperficie[] {
-  if (el.kind !== 'slab') return [];
-  const out: VigaDaSuperficie[] = [];
-  const vistas = new Set<string>();
-  for (const apoio of el.apoiosBorda ?? []) {
-    if (apoio.tipo === 'livre' || !apoio.vigaId || vistas.has(apoio.vigaId)) continue;
-    vistas.add(apoio.vigaId);
-    const viga = project.elements[apoio.vigaId];
-    if (!viga || !isBeam(viga) || viga.levelId !== el.levelId) continue;
-    const tipo = findBeamType(project, viga.typeId);
-    out.push({ viga, tipo, poligono: beamPolygon(viga, tipo) });
-  }
-  return out;
-}
-
-function segmentoDentroDeViga(vigas: readonly VigaDaSuperficie[], a: Vec2, b: Vec2): boolean {
-  const meio = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-  for (const { poligono } of vigas) {
-    if (pointInRing(a, poligono) && pointInRing(b, poligono) && pointInRing(meio, poligono)) return true;
-  }
-  return false;
-}
-
 function generateSurface(
   project: Project,
   el: Slab | Floor,
@@ -4142,8 +4113,8 @@ function generateSurface(
     sink.avisos.push(`Elemento ${el.id}: contorno inválido para geração de armadura.`);
     return;
   }
-  const holes = (el.holes ?? []).map(cleanRing).filter((h) => h.length >= 3).map((h) => h.map(local));
-  const vigas = vigasDaSuperficie(project, el);
+  const vigas = el.kind === 'slab' ? vigasDeApoioDaLaje(project, el) : [];
+  const holes = vaosComBeirada((el.holes ?? []).map(cleanRing).filter((h) => h.length >= 3), vigas).map((h) => h.map(local));
   const topBase = levelElevation(project, el.levelId) + el.heightOffset - recuo;
   const slope = el.kind === 'slab' ? el.slope : null;
   const topZAt = (pt: Vec2): number => topBase + slabRiseAt(slope, mundo(pt));
@@ -4197,7 +4168,7 @@ function generateSurface(
           for (const [a0, b0] of segments) {
             const pA: Vec2 = dirX ? { x: a0, y: station } : { x: station, y: a0 };
             const pB: Vec2 = dirX ? { x: b0, y: station } : { x: station, y: b0 };
-            if (segmentoDentroDeViga(vigas, mundo(pA), mundo(pB))) continue;
+            if (el.kind === 'slab' && barraSoSobreViga(el, vigas, mundo(pA), mundo(pB))) continue;
             const zA = face === 'inferior' ? topZAt(pA) - thickness + info.centerDepth : topZAt(pA) - info.centerDepth;
             const zB = face === 'inferior' ? topZAt(pB) - thickness + info.centerDepth : topZAt(pB) - info.centerDepth;
             const limitesZ = (pt: Vec2): [number, number] => {

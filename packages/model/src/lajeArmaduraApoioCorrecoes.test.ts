@@ -436,13 +436,13 @@ describe('lajeArmaduraApoio 031: correções de geometria e cache', () => {
     });
     s.exec({ type: 'updateElements', ids: [dir.id], patch: { heightOffset: -0.3 } });
     const barras = sup10(gerarArmaduraEstrutural(s.project, s.project.elements[esq.id] as Slab).barras);
-    expect(barras).toHaveLength(36);
+    expect(barras).toHaveLength(32);
     const xFundo = barras.map((b) => {
       const zMin = Math.min(...b.pontos.map((q) => q[2]));
       return b.pontos.find((q) => Math.abs(q[2] - zMin) < 1e-9)![0];
     });
-    expect(xFundo.filter((x) => Math.abs(x - 4.075) < 1e-6)).toHaveLength(18);
-    expect(xFundo.filter((x) => Math.abs(x - 3.925) < 1e-6)).toHaveLength(18);
+    expect(xFundo.filter((x) => Math.abs(x - 4.075) < 1e-6)).toHaveLength(16);
+    expect(xFundo.filter((x) => Math.abs(x - 3.925) < 1e-6)).toHaveLength(16);
     // Perna de 5 m limitada pelo fundo da viga menos cobrimento+raio: -0,475 nos dois lados.
     for (const b of barras) expect(Math.min(...b.pontos.map((q) => q[2]))).toBeCloseTo(-0.475, 6);
     expect(new Set(xFundo.map((x) => x.toFixed(3))).size).toBe(2);
@@ -517,37 +517,37 @@ describe('lajeArmaduraApoio 031: correções de geometria e cache', () => {
     });
     const barrasDe = (id: string): ArmaduraBarra[] =>
       sup10(gerarArmaduraEstrutural(s.project, s.project.elements[id] as Slab).barras);
-    expect(barrasDe(esq.id)).toHaveLength(18);
+    expect(barrasDe(esq.id)).toHaveLength(16);
     expect(barrasDe(esq.id).every((b) => Math.abs(b.comprimentoM - 1.25) < 1e-9)).toBe(true);
 
     // Mover a viga sozinha libera os apoios: nada velho continua.
     s.exec({ type: 'transform', ids: ['meio'], transform: { kind: 'translate', d: { x: 0.5, y: 0 } } });
     expect(barrasDe(esq.id)).toHaveLength(0);
     s.undo();
-    expect(barrasDe(esq.id)).toHaveLength(18);
+    expect(barrasDe(esq.id)).toHaveLength(16);
     expect(barrasDe(esq.id).every((b) => Math.abs(b.comprimentoM - 1.25) < 1e-9)).toBe(true);
 
     // Mudar o vizinho (rebaixo): passa a ter um bar em cada face.
     s.exec({ type: 'updateElements', ids: [dir.id], patch: { heightOffset: -0.3 } });
     const barrasReb = barrasDe(esq.id);
-    expect(barrasReb).toHaveLength(36);
+    expect(barrasReb).toHaveLength(32);
     expect(barrasReb.filter((b) => Math.max(...b.pontos.map((q) => q[0])) <= 4.1).every((b) => Math.abs(b.comprimentoM - 0.925) < 1e-9)).toBe(true);
     expect(barrasReb.filter((b) => Math.max(...b.pontos.map((q) => q[0])) > 4.1).every((b) => Math.abs(b.comprimentoM - 0.675) < 1e-9)).toBe(true);
     // Apagar o vizinho: só o lado do dono, dobrado na viga.
     s.exec({ type: 'deleteElements', ids: [dir.id] });
-    expect(barrasDe(esq.id)).toHaveLength(18);
+    expect(barrasDe(esq.id)).toHaveLength(16);
     expect(barrasDe(esq.id).every((b) => Math.abs(b.comprimentoM - 0.925) < 1e-9)).toBe(true);
     // Desfazer apagar e desfazer rebaixo: volta o conjunto único de 1,25 m.
     s.undo();
-    expect(barrasDe(esq.id)).toHaveLength(36);
+    expect(barrasDe(esq.id)).toHaveLength(32);
     s.undo();
     const final = barrasDe(esq.id);
-    expect(final).toHaveLength(18);
+    expect(final).toHaveLength(16);
     expect(final.every((b) => Math.abs(b.comprimentoM - 1.25) < 1e-9)).toBe(true);
     // Tabela usa o mesmo cache corrigido.
     const tabela = tabelaFerrosDoProjeto(s.project);
     const pos = tabela.grupos.flatMap((g) => g.posicoes).filter((p) => p.bitolaMm === 10 && Math.abs(p.comprimentoUnitarioM - 1.25) < 1e-9);
-    expect(pos.reduce((t, p) => t + p.quantidadeTotal, 0)).toBe(18);
+    expect(pos.reduce((t, p) => t + p.quantidadeTotal, 0)).toBe(16);
   });
 
   it('validação aceita perna opcional válida e recusa negativa/NaN', () => {

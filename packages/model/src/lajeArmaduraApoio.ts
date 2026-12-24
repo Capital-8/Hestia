@@ -2,6 +2,7 @@
 import type { Vec2 } from '@hestia/geom';
 import type { ArmaduraDef } from './armadura.ts';
 import { beamElevationSpan, findBeamType } from './beam.ts';
+import { barraSoSobreViga, lajeComVaosEfetivos, vigasDeApoioDaLaje } from './lajeSobreViga.ts';
 import { levelElevation } from './queries.ts';
 import { slabRiseAt, slabsOnLevel } from './slab.ts';
 import { faixaEstrutural } from './wallType.ts';
@@ -504,6 +505,9 @@ function extensaoVizinho(
   margem: number,
   viga: DadosViga | null,
 ): number {
+  // A beirada ao lado de um vão é da viga: a barra do vizinho não entra nela.
+  const efetiva = lajeComVaosEfetivos(project, slab);
+  if (efetiva !== slab) return extensaoVizinho(project, efetiva, origem, dir, desejado, margem, viga);
   const direto = extensaoNoPainel(slab, origem, dir, desejado, margem, viga);
   if (!(desejado > 1e-6) || !pontoNaBordaDoAnel(slab, origem)) return direto;
   const ahead = { x: origem.x + dir.x * 0.01, y: origem.y + dir.y * 0.01 };
@@ -711,11 +715,12 @@ function menorChave(a: [number, number, string], b: [number, number, string]): b
  * Gera as barras adicionais da laje (armadura sobre vigas e balanço) já em coordenadas de mundo.
  * Nunca lança; devolve as barras e os avisos (mudança de nível/rebaixo, etc.).
  */
-export function gerarBarrasDeApoioLaje(
+function barrasDeApoioBrutas(
   project: Project,
-  slab: Slab,
+  original: Slab,
   avisos: string[] = [],
 ): BarraAdicionalLaje[] {
+  const slab = lajeComVaosEfetivos(project, original);
   const tipo = project.slabTypes[slab.typeId] as SlabType | undefined;
   const cover = coberturaDaLaje(slab, tipo);
   const espessura = espessuraEstruturalDaLaje(tipo);
@@ -1105,4 +1110,16 @@ export function gerarBarrasDeApoioLaje(
   }
 
   return barras;
+}
+
+/** Barras de apoio e de balanço da laje, sem as que só teriam a tira em cima da viga onde ficar. */
+export function gerarBarrasDeApoioLaje(project: Project, slab: Slab, avisos: string[] = []): BarraAdicionalLaje[] {
+  const vigas = vigasDeApoioDaLaje(project, slab);
+  return barrasDeApoioBrutas(project, slab, avisos).filter(({ pontos }) => {
+    // Extremos em planta: as pernas descem na vertical e não contam.
+    const a = { x: pontos[0]![0], y: pontos[0]![1] };
+    let b = a;
+    for (const [x, y] of pontos) if (Math.hypot(x - a.x, y - a.y) > Math.hypot(b.x - a.x, b.y - a.y)) b = { x, y };
+    return !barraSoSobreViga(slab, vigas, a, b);
+  });
 }

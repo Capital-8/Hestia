@@ -185,7 +185,7 @@ export function gruposDePainel(
         if (Math.abs(cross(sub(p, a), d)) / l > 2e-4 || Math.abs(cross(sub(q, a), d)) / l > 2e-4) continue;
         const t0 = dot(sub(p, a), d) / l;
         const t1 = dot(sub(q, a), d) / l;
-        if (Math.max(t0, t1) < 1e-3 - folga || Math.min(t0, t1) > l + folga - 1e-3) continue;
+        if (Math.min(t0, t1) < -folga - 1e-3 || Math.max(t0, t1) > l + folga + 1e-3) continue;
         ts.push(t0, t1);
       }
     }
