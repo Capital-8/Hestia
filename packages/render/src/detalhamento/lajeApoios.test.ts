@@ -94,7 +94,11 @@ describe('apoios na planta de armação da laje', () => {
     const textos = labels(nivel);
     expect(textos).toContain('V-B01 15x40');
     // A janela da folha é a laje com 0,6 m de margem: nada do apoio passa disso.
-    for (const d of nivel.desenhos) {
+    // A tabela de ferros do pavimento é um desenho à parte, sem concreto: a janela vale para todas as plantas.
+    const plantas = nivel.desenhos.filter((d) => !d.id.startsWith('nivel-tabela-ferros'));
+    expect(plantas.length).toBeGreaterThan(0);
+    for (const d of nivel.desenhos) if (!plantas.includes(d)) expect(d.lista.strokes.filter((x) => x.role === 'contorno-concreto')).toEqual([]);
+    for (const d of plantas) {
       for (const s of d.lista.strokes.filter((x) => x.role === 'contorno-concreto')) {
         for (const q of s.pts) {
           expect(q.x).toBeGreaterThanOrEqual(-0.65);
