@@ -37,6 +37,7 @@ import { dimensionFormatStyle, dimensionGeometry, dimensionStyleFor, dimensionTe
 import { dimLeaderPath, nivelVizinho, precisaAvisoNoTresD, cotaComSnapNoCorte, pickSectionHeightGrip, sectionHeightCommand, sectionHeightGrips, sectionMarkGripAt, sectionMarkLineAt, type CotaTemp3D, type PlanoTrabalho3D, type PointerInfo, type SectionHeightGrip, type SectionMarkMenuTarget, type SegmentoPrevia3D, type ToolId } from '@hestia/tools';
 import { sectionDimensionPoints, type SectionDimensionGrip } from '@hestia/render';
 import { clickSelect3d, selectLevel, useUi } from '../editor/state.ts';
+import { useNegativaApoio, vigaElegivelNegativa } from '../editor/negativaApoio.ts';
 import { idsDoDestaqueDeFluxo } from '../editor/destaqueFluxo.ts';
 import { usePanes } from '../editor/paneStore.ts';
 import { estiloDoPainelAgora } from './paneEstilo.ts';
@@ -1539,6 +1540,12 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         }
         return;
       }
+      if (useNegativaApoio.getState().ativo) {
+        const id = elementoSelecionavel3d(at)?.id ?? null;
+        const alvo = id && vigaElegivelNegativa(editor.project, id) ? id : null;
+        if (stNow.hover !== alvo) useUi.setState({ hover: alvo });
+        return;
+      }
       // Selecionar: a alça "+" da peça selecionada cresce e ganha destaque sob o cursor (alvo generoso do clique).
       if (editor.activeTool.id === 'select' && stNow.selection.length === 1) {
         const r = host.current?.getBoundingClientRect();
@@ -2523,6 +2530,14 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     // Sem essa ferramenta (seleção): seleciona o elemento sob o cursor; Shift/Ctrl acrescenta ou alterna (decisão 0016 §3).
     // Clique no vazio deseleciona.
     if (!d.moved && d.pick && paneState().view === '3d') {
+      if (useNegativaApoio.getState().ativo) {
+        const hitNegativa = pick3dAt(s);
+        const elNegativa = elementoSelecionavel3d(s);
+        editor.pointer('click', { raw: hitNegativa ?? { x: 0, y: 0 }, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey, hit3d: elNegativa?.id ?? null, hitZ: elNegativa?.point.z });
+        drag.current = { mode: 'none', start: s, last: s, moved: false, pick: false };
+        useUi.setState((st) => ({ previewTick: st.previewTick + 1 }));
+        return;
+      }
       const direcaoPick = useUi.getState().direcaoPick;
       if (direcaoPick) {
         const hitDirecao = pick3dAt(s);

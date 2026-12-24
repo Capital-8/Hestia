@@ -3262,5 +3262,21 @@
     "fr": "Tableau des massifs",
     "it": "Tabella dei plinti su pali",
     "pl": "Zestawienie głowic palowych"
+  },
+  {
+    "pt": "Armadura negativa",
+    "es": "Armadura negativa",
+    "de": "Negativbewehrung",
+    "fr": "Armature négative",
+    "it": "Armatura negativa",
+    "pl": "Zbrojenie negatywne"
+  },
+  {
+    "pt": "Lança a armadura negativa sobre a viga entre lajes ou na borda engastada do balanço, gravando nos mesmos campos do painel.",
+    "es": "Lanza la armadura negativa sobre la viga entre losas o en el borde empotrado del voladizo, grabando en los mismos campos del panel.",
+    "de": "Bearbeitet die Negativbewehrung über dem Träger zwischen Decken oder am eingespannten Kragrand und schreibt in dieselben Felder des Panels.",
+    "fr": "Modifie l’armature négative sur la poutre entre dalles ou sur le bord encastré du porte-à-faux, dans les mêmes champs du panneau.",
+    "it": "Modifica l’armatura negativa sulla trave tra solai o sul bordo incastrato dello sbalzo, negli stessi campi del pannello.",
+    "pl": "Edytuje zbrojenie negatywne na belce między płytami lub na zabetonowanej krawędzi wspornika, w tych samych polach panelu."
   }
 ]
