@@ -21,7 +21,6 @@ import {
 import { detalharEscada } from './escada.ts';
 import { PALETAS } from './estilo.ts';
 
-const h = 3 / 17;
 const ln = (ax: number, ay: number, bx: number, by: number): StairCurve => ({ a: { x: ax, y: ay }, b: { x: bx, y: by }, sag: 0 });
 
 function lance(id: string, x: number, y: number, ux: number, uy: number, n: number, passo: number): StairRun {
@@ -75,9 +74,8 @@ function projeto(forma: Forma, comViga: boolean, passo: number, esp: number): Pr
   por(makeFloor({ id: 'piso', typeId: 'ft_t', levelId: 'lv_0', boundary: ret(-1.5, -1, 0.6, 1.6) }));
   por(makeSlab({ id: 'laje', typeId: 'ls_t', levelId: 'lv_1', boundary: chegada }));
   if (comViga) {
-    const vigas: [string, number, number][] = [['V1', 0, -0.04], ['V2', l1, 9 * h]];
-    if (forma === 'reta') vigas.push(['V3', x2, 9 * h], ['V4', fim, 2.96]);
-    else vigas.push(['V3', x2, 9 * h]);
+    // Viga só na saída e na chegada (na reta); o patamar é a laje simples da escada.
+    const vigas: [string, number, number][] = forma === 'reta' ? [['V1', 0, -0.04], ['V4', fim, 2.96]] : [['V1', 0, -0.04]];
     for (const [id, x, topo] of vigas) {
       por({ ...makeBeam({ id, typeId: 'bt_v', levelId: 'lv_0', a: { x, y: -0.4 }, b: { x, y: forma === 'U' ? 2.9 : 1.6 } }), zOffset: topo });
     }

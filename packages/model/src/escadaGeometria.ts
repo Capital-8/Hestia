@@ -66,35 +66,46 @@ export function lancesDaEscada(stair: Stair, tipo: StairType, z0: number, z1: nu
     const za = z0 + (antes / total) * H;
     const zb = z0 + ((antes + n) / total) * H;
     antes += n;
-    const a0 = run.boundaryLeft[0]?.a;
+    let a0 = run.boundaryLeft[0]?.a;
     const fimE = run.boundaryLeft[run.boundaryLeft.length - 1];
-    const b0 = run.boundaryRight[0]?.a;
+    let b0 = run.boundaryRight[0]?.a;
     const fimD = run.boundaryRight[run.boundaryRight.length - 1];
     if (!a0 || !fimE || !b0 || !fimD) return;
-    const a1 = fimE.b ?? fimE.a;
-    const b1 = fimD.b ?? fimD.a;
-    const L = Math.hypot(a1.x - a0.x, a1.y - a0.y);
+    let a1 = fimE.b ?? fimE.a;
+    let b1 = fimD.b ?? fimD.a;
+    let L = Math.hypot(a1.x - a0.x, a1.y - a0.y);
     const largura = Math.min(Math.hypot(b0.x - a0.x, b0.y - a0.y), Math.hypot(b1.x - a1.x, b1.y - a1.y));
     if (!(L > 1e-6) || !(largura > 1e-6)) return;
     const eixo = { x: (a1.x - a0.x) / L, y: (a1.y - a0.y) / L };
     const ss = run.risers
-      .map((r) => ((r.a.x + r.b.x) / 2 - (a0.x + b0.x) / 2) * eixo.x + ((r.a.y + r.b.y) / 2 - (a0.y + b0.y) / 2) * eixo.y)
+      .map((r) => ((r.a.x + r.b.x) / 2 - (a0!.x + b0!.x) / 2) * eixo.x + ((r.a.y + r.b.y) / 2 - (a0!.y + b0!.y) / 2) * eixo.y)
       .sort((x, y) => x - y);
     let s0 = 0;
     let passo = L / n;
     if (ss.length >= 2 && ss[ss.length - 1]! - ss[0]! > 1e-6) {
       s0 = ss[0]!;
       passo = (ss[ss.length - 1]! - s0) / (ss.length - 1);
+      // O lance vai do primeiro ao último espelho: linha de limite desenhada além deles não vira concreto.
+      const t0 = Math.max(0, s0 / L);
+      const t1 = Math.min(1, ss[ss.length - 1]! / L);
+      if (t0 > 1e-4 || t1 < 1 - 1e-4) {
+        const entre = (p: Vec2, q: Vec2, t: number): Vec2 => ({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t });
+        [a0, a1] = [entre(a0, a1, t0), entre(a0, a1, t1)];
+        [b0, b1] = [entre(b0, b1, t0), entre(b0, b1, t1)];
+        s0 -= t0 * L;
+        L *= t1 - t0;
+      }
     }
     const espelho = (zb - za) / n;
     const tan = espelho / passo;
     const cos = 1 / Math.hypot(1, tan);
+    const [e0, e1, d0, d1] = [a0, a1, b0, b1];
     const ponto = (s: number, f: number): Vec2 => {
       const t = s / L;
-      const lx = a0.x + (a1.x - a0.x) * t;
-      const ly = a0.y + (a1.y - a0.y) * t;
-      const rx = b0.x + (b1.x - b0.x) * t;
-      const ry = b0.y + (b1.y - b0.y) * t;
+      const lx = e0.x + (e1.x - e0.x) * t;
+      const ly = e0.y + (e1.y - e0.y) * t;
+      const rx = d0.x + (d1.x - d0.x) * t;
+      const ry = d0.y + (d1.y - d0.y) * t;
       return { x: lx + (rx - lx) * f, y: ly + (ry - ly) * f };
     };
     out.push({ ci, indice, origem: a0, eixo, largura, L, s0, passo, espelho, n, za, zb, esp, cos, tan, tv: esp / cos, ponto });
@@ -110,9 +121,11 @@ export const rampaDoFundo = (l: LanceEscada, s: number): number => linhaDosDegra
 
 /**
  * Face de baixo com os encontros: `nivelIni` é o fundo da laje/patamar de saída e `nivelFim` o da chegada (null = sem).
- * As duas faces se encontram na interseção, sem degrau.
+ * As duas faces se encontram na interseção, sem degrau. Com viga na chegada, o lance morre nela: depois da face de fora
+ * (`vigaFim`) a laje segue plana.
  */
-export function fundoDoLance(l: LanceEscada, s: number, nivelIni: number | null, nivelFim: number | null): number {
+export function fundoDoLance(l: LanceEscada, s: number, nivelIni: number | null, nivelFim: number | null, vigaFim = Infinity): number {
+  if (nivelFim !== null && s > vigaFim) return nivelFim;
   let z = rampaDoFundo(l, s);
   if (nivelFim !== null) z = Math.min(z, nivelFim);
   if (nivelIni !== null) z = Math.max(z, nivelIni);
@@ -131,14 +144,15 @@ export function niveisDoCorpo(stair: Stair, tipo: StairType, l: LanceEscada, z0:
 }
 
 /** Perfil (s, z) da face de baixo entre `sA` e `sB`, com os pontos de dobra. */
-export function perfilDoFundo(l: LanceEscada, sA: number, sB: number, nivelIni: number | null, nivelFim: number | null): Vec2[] {
+export function perfilDoFundo(l: LanceEscada, sA: number, sB: number, nivelIni: number | null, nivelFim: number | null, vigaFim = Infinity): Vec2[] {
   const cortes = [sA, sB];
+  if (nivelFim !== null && vigaFim > sA && vigaFim < sB) cortes.push(vigaFim, vigaFim + 1e-7);
   for (const nivel of [nivelIni, nivelFim]) {
     if (nivel === null) continue;
     const s = l.s0 + (nivel + l.tv - l.za) / l.tan;
     if (s > sA + 1e-9 && s < sB - 1e-9) cortes.push(s);
   }
-  return cortes.sort((a, b) => a - b).map((s) => ({ x: s, y: fundoDoLance(l, s, nivelIni, nivelFim) }));
+  return cortes.sort((a, b) => a - b).map((s) => ({ x: s, y: fundoDoLance(l, s, nivelIni, nivelFim, vigaFim) }));
 }
 
 /** Topo do lance (degraus) entre `s = 0` e `s = L`: quinas em escada. */

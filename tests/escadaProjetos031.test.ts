@@ -1,0 +1,159 @@
+/**
+ * O corte da escada sai da escada do projeto. Cada caso é um projeto criado pelas ferramentas, salvo e reaberto; o
+ * concreto do corte é comparado com o corpo 3D no mesmo plano e cada barra do corte com a barra do modelo (1 mm).
+ * Com `ESCADA_SAIDA=<pasta>` os projetos também são gravados em disco.
+ */
+import { writeFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import type { Vec2 } from '@hestia/geom';
+import { pointInRing } from '@hestia/geom';
+import { barrasDoElemento, lancesDaEscada, stairBaseZ, stairTopZ, vigaNoCanto, encontroDoLance, vizinhosDaEscada, type LanceEscada, type Project, type Stair } from '@hestia/model';
+import { pieceBottomZ, resolveStairs, stairArrivalTop, stairBodyForDrawing } from '@hestia/engine';
+import { detalharEscada } from '../packages/render/src/detalhamento/escada.ts';
+import { PALETAS, textoCota } from '../packages/render/src/detalhamento/estilo.ts';
+import type { DesenhoDetalhe } from '../packages/render/src/detalhamento/tipos.ts';
+import { apoios, escadaPelaFerramenta, retaComPatamar, salvarEReabrir, type Obra } from './escada/projetos.ts';
+
+const TOL = 0.001;
+export const CASOS: [string, () => Obra][] = [
+  ['01-reta-laje', () => apoios(escadaPelaFerramenta('straight', [[0, 0], [6, 0]]), { laje: true }, { laje: true })],
+  ['02-reta-viga', () => apoios(escadaPelaFerramenta('straight', [[0, 0], [6, 0]]), { laje: true, viga: true }, { laje: true, viga: true })],
+  ['03-reta-patamar-laje', () => apoios(retaComPatamar(), { laje: true }, { laje: true })],
+  ['04-reta-patamar-viga', () => apoios(retaComPatamar(), { laje: true, viga: true }, { laje: true, viga: true })],
+];
+
+/** Cotas em que a vertical `x` cruza o contorno da união desenhada (o primeiro fundo e o último topo). */
+function faixaDesenhada(aneis: Vec2[][], x: number): [number, number] | null {
+  const ys: number[] = [];
+  for (const r of aneis) {
+    for (let i = 0; i < r.length; i++) {
+      const a = r[i]!;
+      const b = r[(i + 1) % r.length]!;
+      if ((a.x - x) * (b.x - x) < 0) ys.push(a.y + ((b.y - a.y) * (x - a.x)) / (b.x - a.x));
+    }
+  }
+  return ys.length ? [Math.min(...ys), Math.max(...ys)] : null;
+}
+
+const concretoDe = (d: DesenhoDetalhe): Vec2[][] =>
+  d.lista.fills.filter((f) => f.color === PALETAS.cor.concreto).flatMap((f) => f.polygons.map((r) => r[0]!)).filter((r) => r.length > 2);
+
+function distancia(q: Vec2, pts: readonly Vec2[]): number {
+  let d = Infinity;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1]!;
+    const b = pts[i]!;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const t = Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+    d = Math.min(d, Math.hypot(q.x - a.x - dx * t, q.y - a.y - dy * t));
+  }
+  return d;
+}
+
+/** Confere cada corte do projeto contra o modelo; devolve os desenhos para comparações entre versões. */
+function conferir(projeto: Project, stairId: string): DesenhoDetalhe[] {
+  const stair = projeto.elements[stairId] as Stair;
+  const tipo = projeto.stairTypes[stair.typeId]!;
+  const z0 = stairBaseZ(projeto, stair);
+  const lances = lancesDaEscada(stair, tipo, z0, stairTopZ(projeto, stair));
+  const viz = vizinhosDaEscada(projeto, stair, z0, stairTopZ(projeto, stair));
+  const rs = resolveStairs(projeto).find((r) => r.id === stairId)!;
+  const corpo = stairBodyForDrawing(rs, { arrivalTopZ: stairArrivalTop(projeto, rs).top }).pieces;
+  const cortes = detalharEscada(projeto, stairId, { lang: 'pt', perfil: 'cor' }).desenhos.filter((d) => d.tipo === 'corte');
+  expect(cortes).toHaveLength(lances.length);
+  cortes.forEach((corte, i) => {
+    const l: LanceEscada = lances[i]!;
+    const aneis = concretoDe(corte);
+    const canto = (lado: 'ini' | 'fim') => vigaNoCanto(encontroDoLance(stair, tipo, lances, viz, l, lado).naLinha(0.5));
+    const vIni = canto('ini');
+    const vFim = canto('fim');
+    // Concreto: mesma face de baixo e de cima do corpo 3D, amostra a amostra, fora das vigas e das quinas dos espelhos.
+    let amostras = 0;
+    for (let s = 0.0061; s < l.L - 0.004; s += 0.0137) {
+      if ((vIni && s < -vIni.u0 + 0.002) || (vFim && s > l.L + vFim.u0 - 0.002)) continue;
+      const passos = (s - l.s0) / l.passo;
+      if (Math.abs(passos - Math.round(passos)) * l.passo < 0.003) continue;
+      const q = l.ponto(s, 0.5);
+      const pecas = corpo.filter((p) => p.kind === 'tread' && p.componentIndex === l.ci && pointInRing(q, p.polygon));
+      if (pecas.length === 0) continue;
+      const fundo = Math.min(...pecas.map((p) => pieceBottomZ(p, q.x, q.y))) - z0;
+      const topo = Math.max(...pecas.map((p) => p.zTop)) - z0;
+      const d = faixaDesenhada(aneis, s)!;
+      amostras++;
+      expect(Math.abs(d[1] - topo), `${corte.id} topo em s=${s.toFixed(3)}`).toBeLessThan(TOL);
+      // Na saída o corpo 3D para no piso base; abaixo dele o corte mostra a laje de saída, que é outro elemento.
+      expect(Math.abs(Math.max(d[0], 0) - fundo), `${corte.id} fundo em s=${s.toFixed(3)}`).toBeLessThan(TOL);
+    }
+    expect(amostras).toBeGreaterThan(50);
+    // Dentes: um por piso, com o passo e o espelho da escada.
+    const dentes = corte.lista.fills.filter((f) => f.color === PALETAS.cor.concreto && f.polygons[0]![0]!.length === 3);
+    expect(dentes).toHaveLength(l.n - 1);
+    for (const f of dentes) {
+      const r = f.polygons[0]![0]!;
+      expect(Math.abs(r[1]!.y - r[0]!.y - l.espelho)).toBeLessThan(TOL);
+      expect(Math.abs(r[2]!.x - r[0]!.x - l.passo)).toBeLessThan(TOL);
+    }
+    const rotulos = corte.lista.labels.map((x) => x.text);
+    for (const m of [l.passo, l.espelho, l.esp, l.zb - l.za]) expect(rotulos).toContain(textoCota(m));
+
+    // Barras: cada ponto desenhado está sobre uma barra do modelo, e cada barra longitudinal do lance aparece no corte.
+    const modelo = barrasDoElemento(projeto, stairId).map((b) => ({
+      b,
+      pts: b.pontos.map((q) => ({ x: (q[0] - l.origem.x) * l.eixo.x + (q[1] - l.origem.y) * l.eixo.y, y: q[2] - z0 })),
+    }));
+    const linhas = corte.lista.strokes.filter((s) => s.role === 'barra' || s.role === 'barra-negativa');
+    expect(linhas.length).toBeGreaterThan(0);
+    for (const s of linhas) {
+      for (const q of s.pts) expect(Math.min(...modelo.map((m) => distancia(q, m.pts))), `${corte.id} barra solta`).toBeLessThan(TOL);
+    }
+    for (const m of modelo) {
+      if (m.b.lanceIndice !== l.indice || Math.max(...m.pts.map((q) => q.x)) - Math.min(...m.pts.map((q) => q.x)) < 0.2) continue;
+      for (const q of m.pts) expect(Math.min(...linhas.map((s) => distancia(q, s.pts))), `${corte.id} barra do modelo ausente`).toBeLessThan(TOL);
+    }
+  });
+  return cortes;
+}
+
+describe('corte da escada igual ao modelo, em projetos criados pelas ferramentas', () => {
+  it.each(CASOS)('%s', (nome, criar) => {
+    const o = criar();
+    const { texto, projeto } = salvarEReabrir(o.store.project);
+    if (process.env.ESCADA_SAIDA) writeFileSync(`${process.env.ESCADA_SAIDA}/${nome}.hestia.json`, texto);
+    const antes = conferir(projeto, o.stairId);
+
+    // Mudança por comando: outra altura do pavimento de cima. O corte acompanha e continua igual ao modelo.
+    o.store.exec({ type: 'updateElements', ids: [o.stairId], patch: { topOffset: -0.2 } });
+    const depois = conferir(salvarEReabrir(o.store.project).projeto, o.stairId);
+    expect(depois.map((d) => d.lista.fills)).not.toEqual(antes.map((d) => d.lista.fills));
+
+    // Largura e número de degraus: o mesmo croqui mais estreito e com um degrau a menos no último lance.
+    const atual = o.store.project.elements[o.stairId] as Stair;
+    const ultimo = atual.components.length - 1;
+    const components = atual.components.map((c, ci) => {
+      if (c.kind !== 'run') return c;
+      const e = c.boundaryLeft[0]!.a;
+      const d = c.boundaryRight[0]!.a;
+      const largura = Math.hypot(d.x - e.x, d.y - e.y);
+      const desvio = { x: ((e.x - d.x) * (largura - 1)) / largura, y: ((e.y - d.y) * (largura - 1)) / largura };
+      const mais = (q: Vec2): Vec2 => ({ x: q.x + desvio.x, y: q.y + desvio.y });
+      const risers = (ci === ultimo ? c.risers.slice(0, -1) : c.risers).map((r) =>
+        Math.hypot(r.a.x - e.x, r.a.y - e.y) > Math.hypot(r.b.x - e.x, r.b.y - e.y) ? { ...r, a: mais(r.a) } : { ...r, b: mais(r.b) },
+      );
+      const passo = risers.length;
+      const fim = (linha: typeof c.boundaryLeft) => {
+        if (ci !== ultimo) return linha;
+        const { a, b } = linha[0]!;
+        const t = (passo - 1) / passo;
+        return [{ ...linha[0]!, a, b: { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t } }];
+      };
+      return { ...c, risers, boundaryLeft: fim(c.boundaryLeft), boundaryRight: fim(c.boundaryRight).map((q) => ({ ...q, a: mais(q.a), b: mais(q.b) })) };
+    });
+    o.store.exec({ type: 'updateElements', ids: [o.stairId], patch: { components } });
+    const estreita = salvarEReabrir(o.store.project).projeto;
+    const lances = lancesDaEscada(estreita.elements[o.stairId] as Stair, estreita.stairTypes[atual.typeId]!, 0, 2.8);
+    for (const l of lances) expect(l.largura).toBeCloseTo(1, 6);
+    const terceiro = conferir(estreita, o.stairId);
+    expect(terceiro.map((d) => d.lista.fills)).not.toEqual(depois.map((d) => d.lista.fills));
+  });
+});

@@ -166,9 +166,11 @@ describe('escada estrutural: barras, patamares, volume e apoio', () => {
     const comUsuario = projeto([runReto('r1', { x: 0, y: 0 }, { x: 1, y: 0 }, 1.2, 4, 10), patamarRet('p1', 4, 0, 6, 1.2)], {
       tipo: { extensaoApoioM: 0.9 },
     });
-    const doLance = barrasDa(comUsuario.p).find((b) => b.bitolaMm === 8 && b.pontos.length === 3 && b.pontos[0]![0] < 1 && Math.abs(b.pontos[2]![2] - 2.971) < 1e-6)!;
+    const doLance = barrasDa(comUsuario.p).find((b) => b.bitolaMm === 8 && b.pontos.length === 4 && b.pontos[0]![0] < 1 && Math.abs(b.pontos[2]![2] - 2.971) < 1e-6)!;
     expect(Math.abs(doLance.pontos[1]![2] - 2.971)).toBeLessThan(1e-6);
     expect(doLance.pontos[2]![0] - doLance.pontos[1]![0]).toBeCloseTo(0.9, 3);
+    // Ponta com a dobra de 8 cm para dentro do patamar.
+    expect(doLance.pontos[2]![2] - doLance.pontos[3]![2]).toBeCloseTo(0.08, 3);
 
     // Escada em L com patamar só no encontro: a ponta externa do 1º lance não tem patamar nem apoio.
     const emL = projeto([

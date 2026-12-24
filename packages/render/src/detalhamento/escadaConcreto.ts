@@ -1,6 +1,6 @@
 /** Concreto do corte longitudinal de um lance: lance, lajes/patamares dos encontros e vigas reais, num contorno só. */
 import { union, type Vec2 } from '@hestia/geom';
-import { fundoDoLance, perfilDoFundo, perfilDosDegraus, type Encontro, type LanceEscada, type VigaNaLinha } from '@hestia/model';
+import { fundoDoLance, perfilDoFundo, perfilDosDegraus, vigaNoCanto, type Encontro, type LanceEscada, type VigaNaLinha } from '@hestia/model';
 
 export interface EncontroNoCorte {
   e: Encontro;
@@ -53,6 +53,9 @@ export function concretoDoCorte(l: LanceEscada, ini: EncontroNoCorte, fim: Encon
   const pecas: Vec2[][] = [];
   const topo = perfilDosDegraus(l).filter((p) => p.x >= -1e-9);
   pecas.push([...perfilDoFundo(l, 0, l.L, nivelIni, nivelFim), ...[...topo].reverse()].map(rel));
+  // Com viga na chegada o lance morre nela e a laje segue plana do outro lado.
+  const vigaDaChegada = vigaNoCanto(fim.e.naLinha(0.5));
+  const vigaFim = vigaDaChegada ? l.L + vigaDaChegada.u1 : Infinity;
   const vigas: ConcretoDoCorte['vigas'] = [];
   const quebras: ConcretoDoCorte['quebras'] = [];
   // Escada reta: o começo do lance do outro lado do patamar aparece, porque a barra da laje entra nele.
@@ -81,8 +84,8 @@ export function concretoDoCorte(l: LanceEscada, ini: EncontroNoCorte, fim: Encon
       const sFora = ponta + sinal * q.ext;
       const sA = Math.min(ponta, sFora);
       const sB = Math.max(ponta, sFora);
-      pecas.push([...perfilDoFundo(l, sA, sB, nivelIni, nivelFim), { x: sB, y: q.e.zTopo }, { x: sA, y: q.e.zTopo }].map(rel));
-      if (q.segue) quebras.push({ s: sFora, z0: fundoDoLance(l, sFora, nivelIni, nivelFim) - z0, z1: q.e.zTopo - z0 });
+      pecas.push([...perfilDoFundo(l, sA, sB, nivelIni, nivelFim, vigaFim), { x: sB, y: q.e.zTopo }, { x: sA, y: q.e.zTopo }].map(rel));
+      if (q.segue) quebras.push({ s: sFora, z0: fundoDoLance(l, sFora, nivelIni, nivelFim, vigaFim) - z0, z1: q.e.zTopo - z0 });
     }
     for (const v of q.vigas) {
       const a = ponta + sinal * v.u0;

@@ -77,7 +77,6 @@ function montar(c: Caso) {
   const vigas = c.vigas ?? 'nenhuma';
   const eixos: [string, number, number][] = [];
   if (vigas === 'todas' || vigas === 'saida') eixos.push(['V1', 0, -ACAB]);
-  if (vigas === 'todas') eixos.push(['V2', l1, zPat], ['V3', x2, zPat]);
   if (vigas === 'todas' || vigas === 'chegada') eixos.push(['V4', fim, H - ACAB]);
   for (const [id, x, topo] of eixos) {
     por({ ...makeBeam({ id, typeId: 'bt_v', levelId: 'lv_0', a: rot(x, -0.4), b: rot(x, 1.6) }), zOffset: topo });
@@ -133,10 +132,6 @@ function concreto(o: Obra, c: Caso, s: number): [number, number][] {
   const vigas = c.vigas ?? 'nenhuma';
   const viga = (x: number, topo: number) => dentro(x - 0.075, x + 0.075) && out.push([topo - 0.4, topo]);
   if (vigas === 'todas' || vigas === 'saida') viga(0, -ACAB);
-  if (vigas === 'todas') {
-    viga(o.l1, zPat);
-    viga(o.x2, zPat);
-  }
   if (vigas === 'todas' || vigas === 'chegada') viga(o.fim, H - ACAB);
   return out;
 }
@@ -182,11 +177,12 @@ describe.each(VARIANTES)('ancoragem sem viga, direto no concreto do piso e da la
     const zFundo = -ACAB - PLACA;
     const bs = o.barras().filter((b) => b.some((q) => perto(q[1], zFundo + BEIRA) && q[0] < 0.3));
     expect(bs).toHaveLength(1);
-    const [a, b] = segmentos(bs[0]!);
+    const [g, a, b] = segmentos(bs[0]!);
+    // Gancho na ponta, depois o trecho horizontal e a inclinada: uma dobra só no canto.
+    expect(vertical(g!)).toBe(true);
+    expect(g![0][1]).toBeGreaterThan(g![1][1]);
     expect(horizontal(a!)).toBe(true);
     expect(inclinado(o)(b!)).toBe(true);
-    // Uma dobra só: nenhum trecho vertical junto do canto.
-    expect(segmentos(bs[0]!).slice(0, 2).some(vertical)).toBe(false);
     expect(a![1][0] - a![0][0]).toBeGreaterThanOrEqual(0.39);
   });
 
@@ -222,13 +218,12 @@ describe.each(VARIANTES.map((v): Caso => ({ ...v, vigas: 'todas' })))('ancoragem
   /** Barra que termina dentro da seção da viga com um trecho vertical (gancho ou subida na viga). */
   const comGanchoNa = (o: Obra, x: number, topo: number) =>
     o.barras().filter((b) =>
-      [segmentos(b)[0]!, segmentos(b).at(-1)!].some((s) => vertical(s) && Math.abs(s[0][0] - x) <= 0.075 && s.every((q) => q[1] <= topo - 0.02 && q[1] >= topo - 0.4)),
+      [segmentos(b)[0]!, segmentos(b)[1]!, segmentos(b).at(-2)!, segmentos(b).at(-1)!].some((s) => vertical(s) && Math.abs(s[0][0] - x) <= 0.075 && s.every((q) => q[1] <= topo - 0.02 && q[1] >= topo - 0.4)),
     );
 
-  it('saída, patamar interno e chegada terminam com gancho dentro da viga', () => {
+  it('saída e chegada terminam com gancho dentro da viga; o patamar é a laje simples da escada', () => {
     const o = montar(c);
     expect(comGanchoNa(o, 0, -ACAB).length).toBeGreaterThan(0);
-    expect(comGanchoNa(o, o.l1, zPat).length).toBeGreaterThan(0);
     expect(comGanchoNa(o, o.fim, H - ACAB).length).toBeGreaterThan(0);
   });
 
@@ -263,7 +258,8 @@ describe('um lado com viga e o outro com laje; nenhum apoio', () => {
     const viga = o.p.elements.V4 as Element & { zOffset: number };
     const movida: Project = { ...o.p, elements: { ...o.p.elements, V4: { ...viga, zOffset: viga.zOffset - 1.5 } as Element } };
     expect(barrasDoElemento(movida, 'st').map((b) => b.pontos)).not.toEqual(antes.map((b) => b.pontos));
-    const semLaje: Project = { ...o.p, slabTypes: { ...o.p.slabTypes, ls_t: { ...o.p.slabTypes.ls_t!, layers: o.p.slabTypes.ls_t!.layers.map((x) => (x.function === 'structure' ? { ...x, thickness: 0.2 } : x)) } } };
-    expect(barrasDoElemento(semLaje, 'st').map((b) => b.pontos)).not.toEqual(antes.map((b) => b.pontos));
+    const semViga = montar({ passo: 0.28, esp: 0.15, ang: 0 });
+    const semLaje: Project = { ...semViga.p, slabTypes: { ...semViga.p.slabTypes, ls_t: { ...semViga.p.slabTypes.ls_t!, layers: semViga.p.slabTypes.ls_t!.layers.map((x) => (x.function === 'structure' ? { ...x, thickness: 0.2 } : x)) } } };
+    expect(barrasDoElemento(semLaje, 'st').map((b) => b.pontos)).not.toEqual(barrasDoElemento(semViga.p, 'st').map((b) => b.pontos));
   });
 });

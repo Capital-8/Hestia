@@ -4,8 +4,8 @@
  */
 import { pointInRing, type Vec2 } from '@hestia/geom';
 import { beamElevationSpan, beamPolygon } from './beam.ts';
-import { contornoDoPatamar, espessuraPatamar, type LanceEscada } from './escadaGeometria.ts';
-import { levelElevation, wallBaseElevation, wallHeight } from './queries.ts';
+import { contornoDoPatamar, espessuraPatamar, lancesDaEscada, type LanceEscada } from './escadaGeometria.ts';
+import { levelElevation, stairBaseZ, stairTopZ, wallBaseElevation, wallHeight } from './queries.ts';
 import { slabRiseAt } from './slab.ts';
 import type { Stair, StairType } from './stairTypes.ts';
 import { isBeam, isFloor, isSlab, isWall, type Element, type Floor, type Project, type Slab, type Wall } from './types.ts';
@@ -239,6 +239,7 @@ export function encontroDoLance(
   const comp = stair.components[lado === 'ini' ? l.ci - 1 : l.ci + 1];
   if (comp?.kind === 'landing') {
     const poly = contornoDoPatamar(comp);
+    const terminal = !stair.components[lado === 'ini' ? l.ci - 2 : l.ci + 2];
     const alcanceEm = (f: number): number => {
       const faixa = intervalosNoAnel(poly, l.ponto(sPonta, f), dir).find(([a, b]) => a <= 0.05 && b > 0);
       return faixa ? faixa[1] : 0;
@@ -249,9 +250,11 @@ export function encontroDoLance(
       zTopo: zPonta,
       zFundo: zPonta - espessuraPatamar(tipo),
       continuo: alinhado(stair, lances, l, lado),
+      // Patamar entre lances é a laje simples da própria escada, sem viga; só o da saída ou da chegada pode ter.
       naLinha: (f) => {
         const alcance = alcanceEm(f);
-        return { alcance, ...vigasNaLinha(viz.apoios, l.ponto(sPonta, f), dir, zPonta, alcance + 0.05) };
+        const vigas = terminal ? vigasNaLinha(viz.apoios, l.ponto(sPonta, f), dir, zPonta, alcance + 0.05) : { perto: null, longe: null };
+        return { alcance, ...vigas };
       },
     };
   }
@@ -275,4 +278,35 @@ export function encontroDoLance(
   const v = naLinha(0.5).longe;
   if (v) return { lado, tipo: 'viga', zTopo: v.z1, zFundo: v.z0, continuo: null, naLinha };
   return { lado, tipo: 'nada', zTopo: zPonta, zFundo: lado === 'ini' && l.ci === 0 ? zPonta : -Infinity, continuo: null, naLinha };
+}
+
+/** Viga (ou parede de concreto) em que o lance morre, junto do canto da ponta. */
+export const vigaNoCanto = (n: NaLinha): VigaNaLinha | null => (n.perto && n.perto.u0 <= 0.2 ? n.perto : null);
+
+const apoiosPorProjeto = new WeakMap<Project['elements'], Element[]>();
+
+/**
+ * O último lance morre numa viga (ou parede de concreto)? Decide, no corpo 3D, se existe a faixa de concreto atrás do
+ * último espelho. Filtro barato primeiro: só olha a escada a fundo quando há viga perto da chegada.
+ */
+export function vigaNaChegada(project: Project, stair: Stair, tipo: StairType): boolean {
+  if (stair.components[stair.components.length - 1]?.kind !== 'run') return false;
+  let apoios = apoiosPorProjeto.get(project.elements);
+  if (!apoios) apoiosPorProjeto.set(project.elements, (apoios = Object.values(project.elements).filter((e) => isBeam(e) || isWall(e))));
+  if (apoios.length === 0) return false;
+  const z0 = stairBaseZ(project, stair);
+  const z1 = stairTopZ(project, stair);
+  const lances = lancesDaEscada(stair, tipo, z0, z1);
+  const l = lances.find((x) => x.ci === stair.components.length - 1);
+  if (!l) return false;
+  const p = l.ponto(l.L, 0.5);
+  const perto = apoios.some((e) => {
+    const { a, b } = e as { a: Vec2; b: Vec2 };
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(p.x - a.x - dx * t, p.y - a.y - dy * t) < l.largura / 2 + 0.6;
+  });
+  if (!perto) return false;
+  return vigaNoCanto(encontroDoLance(stair, tipo, lances, vizinhosDaEscada(project, stair, z0, z1), l, 'fim').naLinha(0.5)) !== null;
 }

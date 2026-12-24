@@ -5,7 +5,6 @@ import {
   encontroDoLance,
   posicoesComBarrasDoElemento,
   stairBaseZ,
-  stairTopZ,
   type ArmaduraBarra,
   type LanceEscada,
   type Project,
@@ -57,6 +56,29 @@ function recortarNaFaixa(pts: readonly Local[], s0: number, s1: number, n0: numb
   return out;
 }
 
+const longa = (i: { pts: Local[] }): boolean => Math.max(...i.pts.map((q) => q.s)) - Math.min(...i.pts.map((q) => q.s)) > 0.04;
+
+/** Centro do ponto transversal encostado por dentro na barra mais próxima, inteiro (sem ficar por baixo da linha). */
+function encostar(q: Vec2, distancia: number, trechos: readonly [Vec2, Vec2][]): Vec2 {
+  let melhor: { d: number; pe: Vec2; a: Vec2; b: Vec2 } | null = null;
+  for (const [a, b] of trechos) {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const t = Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+    const pe = { x: a.x + dx * t, y: a.y + dy * t };
+    const d = Math.hypot(q.x - pe.x, q.y - pe.y);
+    if (!melhor || d < melhor.d) melhor = { d, pe, a, b };
+  }
+  if (!melhor || melhor.d > 0.03) return q;
+  // Normal da barra, do lado em que a transversal está.
+  let n = { x: -(melhor.b.y - melhor.a.y), y: melhor.b.x - melhor.a.x };
+  const len = Math.hypot(n.x, n.y) || 1;
+  const lado = (q.x - melhor.pe.x) * n.x + (q.y - melhor.pe.y) * n.y;
+  const sinal = Math.abs(lado) > 1e-9 ? Math.sign(lado) : Math.sign(n.y) || 1;
+  n = { x: (n.x / len) * sinal, y: (n.y / len) * sinal };
+  return { x: melhor.pe.x + n.x * distancia, y: melhor.pe.y + n.y * distancia };
+}
+
 export function desenharCorteEscada(
   project: Project,
   stair: Stair,
@@ -71,7 +93,6 @@ export function desenharCorteEscada(
   const perfil = opcoes.perfil ?? 'mono';
   const escala = opcoes.escalaCorte ?? 25;
   const z0 = stairBaseZ(project, stair);
-  const H = stairTopZ(project, stair) - z0;
   const letra = String.fromCharCode(65 + (l.indice % 26));
   const p = new Pincel(escala, perfil);
   const paraLocal = (q: readonly [number, number, number]): Local => {
@@ -115,7 +136,13 @@ export function desenharCorteEscada(
   const alvos: Alvo[] = [];
   const vistas = new Set<string>();
   const usados: number[] = [];
-  for (const { posicao } of posicoesComBarrasDoElemento(project, stair.id)) {
+  // Os pontos só entram depois de todas as linhas, para saber em qual barra cada um encosta.
+  const transversais: { q: Vec2; raio: number; cor: string; pontos: Vec2[] }[] = [];
+  const longitudinais: [Vec2, Vec2][] = [];
+  const posicoes = posicoesComBarrasDoElemento(project, stair.id);
+  const emOrdem = [...posicoes].sort((a, b) => Number(!porChave.get(a.posicao.chave)?.some(longa)) - Number(!porChave.get(b.posicao.chave)?.some(longa)));
+  const escritas = new Map<string, { pontos: Vec2[]; trechos: [Vec2, Vec2][] }>();
+  for (const { posicao } of emOrdem) {
     const lista = porChave.get(posicao.chave) ?? [];
     if (lista.length === 0) continue;
     const ehEstribo = posicao.papel === 'estribo' || posicao.papel === 'estriboVertical';
@@ -130,8 +157,7 @@ export function desenharCorteEscada(
       const dn = Math.max(...ns) - Math.min(...ns);
       if (dn > 0.03 && ds <= Math.max(dn * 0.5, 0.04)) {
         const q = { x: (Math.max(...ss) + Math.min(...ss)) / 2, y: pts.reduce((a, v) => a + v.z, 0) / pts.length };
-        p.ponto(q, Math.max(b.raioM ?? b.bitolaMm / 2000, p.m(0.6)), cor);
-        pontos.push(q);
+        transversais.push({ q, raio: Math.max(b.raioM ?? b.bitolaMm / 2000, p.m(E.simbolo.pontoMinMm)), cor, pontos });
         continue;
       }
       const caminho: Vec2[] = [];
@@ -146,6 +172,18 @@ export function desenharCorteEscada(
       p.linha(ehEstribo ? 'estribo-corte' : face === 'superior' ? 'barra-negativa' : 'barra', caminho);
       for (let i = 0; i + 1 < caminho.length; i++) trechos.push([caminho[i]!, caminho[i + 1]!]);
     }
+    longitudinais.push(...trechos);
+    escritas.set(posicao.chave, { pontos, trechos });
+  }
+  for (const t of transversais) {
+    const c2 = encostar(t.q, t.raio + p.m(E.linhaMm.barra) / 2, longitudinais);
+    p.ponto(c2, t.raio, t.cor);
+    t.pontos.push(c2);
+  }
+  for (const { posicao } of posicoes) {
+    const item = escritas.get(posicao.chave);
+    if (!item) continue;
+    const { pontos, trechos } = item;
     // Chamada no maior trecho (ou num ponto), em posições do lance ainda livres.
     const inclinados = trechos.filter(([a, b]) => Math.abs(b.y - a.y) > 0.05 && Math.abs(b.x - a.x) > 0.3);
     const escolha = (inclinados.length ? inclinados : trechos).sort((u, v) => Math.hypot(v[1].x - v[0].x, v[1].y - v[0].y) - Math.hypot(u[1].x - u[0].x, u[1].y - u[0].y))[0];
@@ -167,7 +205,7 @@ export function desenharCorteEscada(
     alvos.push({ texto: chamadaDaPosicao(posicao, lang, posicao.quantidade), ponto, inclinado });
   }
 
-  cotas(p, l, c, [ini, fim], H, z0);
+  cotas(p, l, c, [ini, fim], z0);
   // Chamadas abaixo da laje: o líder sai perpendicular ao lance (ou para baixo, no trecho horizontal).
   const sen = l.tan * l.cos;
   for (const a of alvos.sort((u, v) => u.ponto.x - v.ponto.x)) {
@@ -217,9 +255,10 @@ function desenharConcreto(p: Pincel, l: LanceEscada, c: ConcretoDoCorte, z0: num
 }
 
 /** Cotas gerais, dos patamares, de um piso e um espelho e da espessura medida perpendicular à laje. */
-function cotas(p: Pincel, l: LanceEscada, c: ConcretoDoCorte, encontros: readonly EncontroNoCorte[], H: number, z0: number): void {
+function cotas(p: Pincel, l: LanceEscada, c: ConcretoDoCorte, encontros: readonly EncontroNoCorte[], z0: number): void {
   p.cotaH(c.minS, c.maxS, c.minZ - p.m(14), textoCota(c.maxS - c.minS), { abaixo: true });
-  p.cotaV(0, H, c.minS - p.m(9), textoCota(H), { lado: 'esq' });
+  // Altura do lance mostrado, não a da escada inteira.
+  p.cotaV(l.za - z0, l.zb - z0, c.minS - p.m(9), textoCota(l.zb - l.za), { lado: 'esq' });
   const za = l.za - z0;
   // Um piso e um espelho junto do primeiro degrau, no vão livre acima dele.
   if (l.n > 2) {

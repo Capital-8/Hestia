@@ -324,7 +324,7 @@ function monolithicPieces(stair: ResolvedStair, type: StairType & { undersideSty
   const lastStep = stair.steps[stair.steps.length - 1]!;
   const lastTread = lastStep.kind === 'tread' ? built[stair.steps.length - 1] : null;
   const frame = stairArrivalFrame(stair);
-  if (lastTread && frame && arrivalTop > baseZ + EPS) {
+  if (lastTread && frame && !stair.vigaNaChegada && arrivalTop > baseZ + EPS) {
     const { a, b, u, length } = frame;
     // O acabamento do último espelho ocupa a faixa logo atrás dele (a própria faixa do modelo, medida na normal da face):
     // a chegada é o que sobra dela, sem vão nem sobreposição em espelho oblíquo ou radial.
