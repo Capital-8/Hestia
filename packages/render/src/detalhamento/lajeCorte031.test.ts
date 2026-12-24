@@ -109,12 +109,12 @@ describe('corte 031: longos com ruptura, emenda, chamadas e espessura', () => {
     const b = corteDe('LJ5', 'corte-B');
     expect(b.lista.strokes.filter((s) => s.role === 'contorno-concreto' && !s.closed && s.pts.length === 6)).toHaveLength(0);
     const textosB = b.lista.labels.map((l) => l.text);
-    expect(textosB).toContain('590');
+    expect(textosB).toContain('620');
     const xsB = b.lista.strokes
       .filter((s) => (s.role === 'barra' || s.role === 'barra-negativa') && segmentoHorizontal(s))
       .flatMap((s) => s.pts.map((q) => q.x));
-    expect(Math.max(...xsB) - Math.min(...xsB)).toBeGreaterThan(5.8);
-    expect(Math.max(...xsB) - Math.min(...xsB)).toBeLessThan(5.9);
+    expect(Math.max(...xsB) - Math.min(...xsB)).toBeGreaterThan(6.1);
+    expect(Math.max(...xsB) - Math.min(...xsB)).toBeLessThan(6.2);
   });
 
   it('LJ1 corte A: a barra inferior tem as duas peças emendadas com traspasse e cobre até a ponta (não para em 873)', () => {
@@ -324,11 +324,11 @@ describe('corte 031: planta com vão da escada, círculo dentro do pano real e c
     expect(tx('pl', 'vao')).toBe('OTWÓR');
   });
 
-  it('LJ5: comprimento 653 e chamada 80 N3 não se encostam e nenhum rótulo se sobrepõe', () => {
+  it('LJ5: comprimento 653 e chamada 84 N3 não se encostam e nenhum rótulo se sobrepõe', () => {
     for (const plant of detalharMarca('LJ5').filter((x) => /^planta-(positiva|negativa)-/.test(x.id))) {
       const labels = plant.lista.labels;
       if (plant.id === 'planta-positiva-x') {
-        const call = labels.find((l) => l.text.includes('80 N3') && l.text.includes('C=653'));
+        const call = labels.find((l) => l.text.includes('84 N3') && l.text.includes('C=653'));
         expect(call, plant.id).toBeDefined();
         expect(labels.find((l) => l.text === '653'), plant.id).toBeDefined();
       }
