@@ -451,7 +451,21 @@ export function useSheetPartsAsync(
       }
     });
     cancelarTimerOcioso();
-    w.postMessage(pedido);
+    // Cede 1 quadro ao enviar o projeto inteiro para não clonar síncrono na abertura da prancha.
+    let cancelado = false;
+    let rafPost = 0;
+    if (precisaProjeto && typeof requestAnimationFrame === 'function') {
+      rafPost = requestAnimationFrame(() => {
+        rafPost = 0;
+        if (!cancelado) w.postMessage(pedido);
+      });
+    } else {
+      w.postMessage(pedido);
+    }
+    return () => {
+      cancelado = true;
+      if (rafPost) cancelAnimationFrame(rafPost);
+    };
   }, [p, versao, sheet, lang, contexto, chaveCtx, manterPreventivo, chavePedido, assinaturaKernel, revisao, controle, obterNivelResolvido, obterSecaoPronta]);
 
   const workerAtivo = typeof Worker !== 'undefined' && !workerFalhou && !controle.deveMontarNaTela(assinaturaKernel);

@@ -15,6 +15,8 @@ export function useSheetStageLayers(
   sheetId: string,
   sheet: Sheet | undefined,
   lang: Lang,
+  ativo = true,
+  versao = editor.store.version,
 ): { sheetEfetiva: Sheet | null; layers: SheetLayers | null; list: SheetDrawList | null } {
   const sheetEfetiva = useMemo(() => {
     if (!sheet) return null;
@@ -27,9 +29,9 @@ export function useSheetStageLayers(
   const viewportsEfetivos = useMemo(() => sheetEfetiva?.viewports ?? [], [sheetEfetiva]);
   const temSecaoNaPrancha = Boolean(sheetEfetiva?.viewports.some((v) => v.view.kind === 'section'));
   const temPlantaNaPrancha = Boolean(sheetEfetiva?.viewports.some((v) => v.view.kind === 'plan'));
-  const sectionTick = useUi((s) => (temSecaoNaPrancha || temPlantaNaPrancha ? s.previewTick : 0));
-  const { resolverVista3d } = useVista3dAsync(p, editor.store.version, viewportsEfetivos, obterNivelResolvido);
-  const { workerAtivo: sheetWorkerAtivo, revisao: sheetPartsRev } = useSheetPartsAsync(p, editor.store.version, sheetEfetiva, lang, obterNivelResolvido, obterSecaoPronta, sectionTick);
+  const sectionTick = useUi((s) => (ativo && (temSecaoNaPrancha || temPlantaNaPrancha) ? s.previewTick : 0));
+  const { resolverVista3d } = useVista3dAsync(p, versao, viewportsEfetivos, obterNivelResolvido);
+  const { workerAtivo: sheetWorkerAtivo, revisao: sheetPartsRev } = useSheetPartsAsync(p, versao, sheetEfetiva, lang, obterNivelResolvido, obterSecaoPronta, sectionTick);
 
   const [liberarVistas, setLiberarVistas] = useState(0);
   const v3dLiberadasRef = useRef<Set<string>>(new Set());
@@ -52,7 +54,7 @@ export function useSheetStageLayers(
 
   // Dispara a resolução de cortes/elevações no worker do editor (sem duplicar no worker de pranchas) e pré-aquece níveis se sem worker dedicado.
   useEffect(() => {
-    if (!sheetEfetiva) return;
+    if (!ativo || !sheetEfetiva) return;
     if (!sheetWorkerAtivo) {
       const niveisPendentes = [...new Set(
         sheetEfetiva.viewports
@@ -67,7 +69,7 @@ export function useSheetStageLayers(
         editor.sectionOf(v.view.sectionId);
       }
     }
-  }, [sheetWorkerAtivo, sheetEfetiva, p]);
+  }, [ativo, sheetWorkerAtivo, sheetEfetiva, p]);
 
   const resolverVista3dEscalonada = useCallback((v: SheetViewport) => {
     if (!resolverVista3d) return null;
@@ -86,7 +88,7 @@ export function useSheetStageLayers(
 
   // Libera no máximo 1 vista não cacheada (ou 3D recém-chegada) por quadro: quadro 0 desenha moldura/carimbo imediatamente.
   useEffect(() => {
-    if (!sheetEfetiva || !layers) return;
+    if (!ativo || !sheetEfetiva || !layers) return;
     const v3dPronta = sheetEfetiva.viewports.find((vp) => vp.view.kind === '3d' && resolverVista3d?.(vp) !== null && !v3dLiberadasRef.current.has(vp.id));
     const outraPronta = layers.layers.some((ly, idx) => {
       const vp = sheetEfetiva.viewports[idx];
@@ -104,7 +106,7 @@ export function useSheetStageLayers(
       setLiberarVistas((n) => n + 1);
     });
     return () => cancelAnimationFrame(id);
-  }, [sheetEfetiva, sheetWorkerAtivo, layers, liberarVistas, resolverVista3d, sectionTick, sheetPartsRev]);
+  }, [ativo, sheetEfetiva, sheetWorkerAtivo, layers, liberarVistas, resolverVista3d, sectionTick, sheetPartsRev]);
 
   const list = useMemo(() => (layers ? lazyDrawListOfLayers(layers) : null), [layers]);
   return { sheetEfetiva, layers, list };

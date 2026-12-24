@@ -14,7 +14,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use crate::vista3d_zbuf::ZBufConservador;
 
-const LEAF: usize = 8;
+const LEAF: usize = 12;
 const PASSO_MM: f64 = 0.35;
 
 /// BVH plano de triângulos indexados (caixas em `f32` para menor pegada de memória e melhor cache).
@@ -208,16 +208,16 @@ pub fn construir_bvh(positions: Vec<f32>, indices: Vec<u32>) -> TriBvh {
         tri_bounds[bo + 5] = az.max(bz).max(cz);
     }
     let validos = order.len();
-    let max_nodes = (validos * 2).max(1);
+    let est_nodes = (validos / 4).max(16);
     let mut bvh = TriBvh {
         positions,
         indices,
         order,
-        bounds: Vec::with_capacity(max_nodes * 6),
-        left: Vec::with_capacity(max_nodes),
-        right: Vec::with_capacity(max_nodes),
-        first: Vec::with_capacity(max_nodes),
-        count: Vec::with_capacity(max_nodes),
+        bounds: Vec::with_capacity(est_nodes * 6),
+        left: Vec::with_capacity(est_nodes),
+        right: Vec::with_capacity(est_nodes),
+        first: Vec::with_capacity(est_nodes),
+        count: Vec::with_capacity(est_nodes),
     };
     if validos > 0 {
         construir_no(&mut bvh, &centroids, &tri_bounds, 0, validos);

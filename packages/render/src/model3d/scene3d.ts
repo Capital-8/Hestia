@@ -434,6 +434,8 @@ export class ModelScene {
   private readonly reduzirJuncao: boolean;
   /** Pula montagem da vegetação instanciada (ex.: vista vetorial de linhas ocultas em prancha). */
   private readonly semVegetacao: boolean;
+  /** Modo headless para exportação vetorial: pula pickLayer, datum de níveis, faixas de sombra e boxCache completo. */
+  private readonly somenteVetores: boolean;
 
   /**
    * `tetoMalhasBytes`: teto do cache de malhas por nível (padrão `TETO_MALHAS_BYTES`). `reduzirJuncao` (padrão verdadeiro):
@@ -448,6 +450,7 @@ export class ModelScene {
       reduzirJuncao?: boolean;
       instanciar?: boolean;
       semVegetacao?: boolean;
+      somenteVetores?: boolean;
       niveisPorFaixa?: number;
       faixasMax?: number;
       sombraMaxTriangulos?: number;
@@ -460,6 +463,7 @@ export class ModelScene {
     this.reduzirJuncao = opcoes.reduzirJuncao ?? true;
     this.instanciar = opcoes.instanciar ?? true;
     this.semVegetacao = opcoes.semVegetacao ?? false;
+    this.somenteVetores = opcoes.somenteVetores ?? false;
     this.sombraMaxTriangulos = opcoes.sombraMaxTriangulos ?? SOMBRA_MAX_TRIANGULOS;
     this.lotes = new LotesPorFaixa({
       caixaUnitaria: this.caixaUnitaria,
@@ -989,35 +993,41 @@ export class ModelScene {
           delete e.arestasSolidas;
         }
       }
-      this.faixasDeSombra = res.faixas.map((f) => ({
-        caixa: f.caixa.isEmpty() ? null : f.caixa.clone(),
-        triangulos: f.triangulos,
-        alvos: [...f.solidas, ...f.instanciadas],
-      }));
+      if (!this.somenteVetores) {
+        this.faixasDeSombra = res.faixas.map((f) => ({
+          caixa: f.caixa.isEmpty() ? null : f.caixa.clone(),
+          triangulos: f.triangulos,
+          alvos: [...f.solidas, ...f.instanciadas],
+        }));
+      }
     }
-    this.buildPickLayer();
-    // Datum dos níveis: uma vez para o projeto (não por nível), fora dos grupos de nível. O nível selecionado é o
-    // guardado, então a remontagem do projeto mantém a seleção. Só refaz quando algo que ele desenha mudou (assinatura).
-    this.atualizarNiveis(p);
+    if (!this.somenteVetores) {
+      this.buildPickLayer();
+      // Datum dos níveis: uma vez para o projeto (não por nível), fora dos grupos de nível. O nível selecionado é o
+      // guardado, então a remontagem do projeto mantém a seleção. Só refaz quando algo que ele desenha mudou (assinatura).
+      this.atualizarNiveis(p);
+    }
     // Níveis que saíram da cena e não estão mais no cache: liberados (os que ficaram no cache seguem para o reuso).
     const saiu = new Set([...antes, ...sobras, ...expulsas]);
     for (const e of atuais) saiu.delete(e);
     for (const e of saiu) if (!this.cache.contem(e)) disposeNivel(e);
-    this.boxCache = new THREE.Box3().setFromObject(this.model);
-    this.orbit.sceneRadius = this.boxCache.isEmpty() ? 0 : this.boxCache.getSize(new THREE.Vector3()).length() / 2;
-    // "Enquadrar": o modelo mais o datum dos níveis, com folga em X para a bolha e o texto não ficarem fora da vista.
-    this.caixaEnquadramento.copy(this.boxCache);
-    if (view.showLevels !== false && p.levels.length) {
-      const b = levelProjectBox(p, LEVEL_LINE_OFFSET);
-      const cotas = p.levels.map((l) => l.elevation);
-      this.caixaEnquadramento.union(
-        new THREE.Box3(
-          new THREE.Vector3(b.minX - MARGEM_ENQUADRAMENTO_NIVEIS, b.minY - MARGEM_ENQUADRAMENTO_NIVEIS, Math.min(...cotas)),
-          new THREE.Vector3(b.maxX + MARGEM_ENQUADRAMENTO_NIVEIS, b.maxY + MARGEM_ENQUADRAMENTO_NIVEIS, Math.max(...cotas)),
-        ),
-      );
+    if (!this.somenteVetores) {
+      this.boxCache = new THREE.Box3().setFromObject(this.model);
+      this.orbit.sceneRadius = this.boxCache.isEmpty() ? 0 : this.boxCache.getSize(new THREE.Vector3()).length() / 2;
+      // "Enquadrar": o modelo mais o datum dos níveis, com folga em X para a bolha e o texto não ficarem fora da vista.
+      this.caixaEnquadramento.copy(this.boxCache);
+      if (view.showLevels !== false && p.levels.length) {
+        const b = levelProjectBox(p, LEVEL_LINE_OFFSET);
+        const cotas = p.levels.map((l) => l.elevation);
+        this.caixaEnquadramento.union(
+          new THREE.Box3(
+            new THREE.Vector3(b.minX - MARGEM_ENQUADRAMENTO_NIVEIS, b.minY - MARGEM_ENQUADRAMENTO_NIVEIS, Math.min(...cotas)),
+            new THREE.Vector3(b.maxX + MARGEM_ENQUADRAMENTO_NIVEIS, b.maxY + MARGEM_ENQUADRAMENTO_NIVEIS, Math.max(...cotas)),
+          ),
+        );
+      }
+      this.orbit.reaplicar();
     }
-    this.orbit.reaplicar();
     const bg = new THREE.Color(view.background ?? (opt.dark ? BACKGROUND.dark : BACKGROUND.light));
     this.ground.visible = view.style !== 'wireframe';
     this.ground.receiveShadow = this.frame.shadows;
@@ -1687,8 +1697,17 @@ export class ModelScene {
     const m = new THREE.Matrix4();
     const combinada = new THREE.Matrix4();
     const objetos: Array<THREE.LineSegments | THREE.Mesh> = [];
-    let nTri = 0;
+    let nVerts = 0;
+    let nIndices = 0;
     let nPontosAresta = 0;
+    const faixaDe = (o: THREE.Mesh, pos: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, indice: THREE.BufferAttribute | THREE.InterleavedBufferAttribute | null) => {
+      const dr = o.geometry.drawRange;
+      const total = indice ? indice.count : pos.count;
+      const inicio = Number.isFinite(dr.start) ? Math.max(0, dr.start) : 0;
+      const contar = Number.isFinite(dr.count) ? Math.min(total, inicio + dr.count) : total;
+      const qtdTri = contar - inicio >= 3 ? Math.floor((contar - inicio) / 3) : 0;
+      return { inicio, fim: inicio + qtdTri * 3, qtdIdx: qtdTri * 3 };
+    };
     const arestasDesenhadas = (o: THREE.LineSegments, pos: THREE.BufferAttribute | THREE.InterleavedBufferAttribute): { inicio: number; fim: number } => {
       // O lote de linhas da GPU guarda capacidade sobrando depois de uma troca: só vale o `drawRange`.
       const dr = o.geometry.drawRange;
@@ -1712,32 +1731,48 @@ export class ModelScene {
       const pos = o.geometry.getAttribute('position');
       if (!pos || pos.count === 0) return;
       const indice = o.geometry.index;
-      const dr = o.geometry.drawRange;
-      const total = indice ? indice.count : pos.count;
-      const inicio = Number.isFinite(dr.start) ? Math.max(0, dr.start) : 0;
-      const contar = Number.isFinite(dr.count) ? Math.min(total, inicio + dr.count) : total;
-      const tris = contar - inicio >= 3 ? Math.floor((contar - inicio) / 3) : 0;
-      if (tris > 0) nTri += tris * (o instanceof THREE.InstancedMesh ? o.count : 1);
+      const { qtdIdx } = faixaDe(o, pos, indice);
+      if (qtdIdx > 0) {
+        const reps = o instanceof THREE.InstancedMesh ? o.count : 1;
+        nIndices += qtdIdx * reps;
+        nVerts += (indice ? pos.count : qtdIdx) * reps;
+      }
       objetos.push(o);
     });
-    const trianglePositions = new Float32Array(nTri * 9);
-    const triangleIndices = new Uint32Array(nTri * 3);
-    for (let i = 0; i < triangleIndices.length; i++) triangleIndices[i] = i;
+    const trianglePositions = new Float32Array(nVerts * 3);
+    const triangleIndices = new Uint32Array(nIndices);
     const edges = new Float32Array(nPontosAresta * 3);
-    let pTri = 0;
+    let pVert = 0;
+    let pIdx = 0;
     let pEdge = 0;
     const emitirMalha = (o: THREE.Mesh, pos: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, indice: THREE.BufferAttribute | THREE.InterleavedBufferAttribute | null, matriz: THREE.Matrix4, doTerreno: boolean): void => {
-      const dr = o.geometry.drawRange;
-      const total = indice ? indice.count : pos.count;
-      const inicio = Number.isFinite(dr.start) ? Math.max(0, dr.start) : 0;
-      const contar = Number.isFinite(dr.count) ? Math.min(total, inicio + dr.count) : total;
-      for (let i = inicio; i + 2 < contar; i += 3) {
-        for (let k = 0; k < 3; k++) {
-          const n = indice ? indice.getX(i + k) : i + k;
-          v.fromBufferAttribute(pos, n).applyMatrix4(matriz);
-          trianglePositions[pTri++] = v.x;
-          trianglePositions[pTri++] = v.y;
-          trianglePositions[pTri++] = v.z;
+      const { inicio, fim, qtdIdx } = faixaDe(o, pos, indice);
+      if (qtdIdx === 0) return;
+      const base = pVert;
+      if (indice) {
+        const qtdV = pos.count;
+        for (let i = 0; i < qtdV; i++) {
+          v.fromBufferAttribute(pos, i).applyMatrix4(matriz);
+          const off = pVert * 3;
+          trianglePositions[off] = v.x;
+          trianglePositions[off + 1] = v.y;
+          trianglePositions[off + 2] = v.z;
+          pVert++;
+          box.expandByPoint(v);
+          if (!doTerreno) boxEdificacao.expandByPoint(v);
+        }
+        for (let i = inicio; i < fim; i++) {
+          triangleIndices[pIdx++] = base + indice.getX(i);
+        }
+      } else {
+        for (let i = inicio; i < fim; i++) {
+          v.fromBufferAttribute(pos, i).applyMatrix4(matriz);
+          const off = pVert * 3;
+          trianglePositions[off] = v.x;
+          trianglePositions[off + 1] = v.y;
+          trianglePositions[off + 2] = v.z;
+          triangleIndices[pIdx++] = pVert;
+          pVert++;
           box.expandByPoint(v);
           if (!doTerreno) boxEdificacao.expandByPoint(v);
         }

@@ -14,7 +14,7 @@ import { CATEGORIAS_DO_EDIFICIO, eixosDasRedes, ehDeRede, temInstalacoes } from 
  * preservam a mesma assinatura e reaproveitam a cena e os caminhos já calculados.
  */
 
-const TETO_CENAS = 2;
+const TETO_CENAS = 1;
 const TETO_PARTES = 24;
 
 export interface StatsCacheVista3d {
@@ -204,7 +204,7 @@ export function construirVetoresPorNivel(
   }
   if (!cenaPersistente || cenaPersistente.isometrico !== isometrico) {
     cenaPersistente?.cena.dispose();
-    cenaPersistente = { isometrico, cena: new ModelScene({ semVegetacao: true }) };
+    cenaPersistente = { isometrico, cena: new ModelScene({ semVegetacao: true, somenteVetores: true }) };
     chavesUltimas.clear();
   }
   const levels = p.levels.map((l) => resolvidos?.get(l.id) ?? resolveLevel(projetoDeLinhas, l.id));
