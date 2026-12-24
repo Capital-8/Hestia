@@ -1,7 +1,7 @@
 import type { Component, Id, Project } from './types.ts';
 import type { ModuloQuadro } from './quadroModulos.ts';
 import type { BarramentoQuadro, CorCondutorQuadro, LigacaoInternaQuadro, TrilhoQuadro } from './quadroTipos.ts';
-import { ALTURA_TRILHO_POR_TIPO_MM, type TipoTrilhoQuadro } from './quadroTipos.ts';
+import { ALTURA_TRILHO_POR_TIPO_MM, ROTULO_DISTRIBUICAO, type TipoTrilhoQuadro } from './quadroTipos.ts';
 import { dimensoesBasicasDoQuadro, trilhosDoQuadro } from './quadroTrilhos.ts';
 import {
   layoutDosModulosDoQuadro,
@@ -153,7 +153,7 @@ function montarContexto(p: Pick<Project, 'componentFamilies'>, c: Component): Co
   for (const b of barramentosDoQuadro(c)) {
     if (!b || typeof b !== 'object') continue;
     const info = infoDoBarramento(p, c, b, trilhos);
-    obstaculos.push({ ...info.retangulo, tipo: 'barramento', id: b.id, yFrente: info.yCentroMm - info.profundidadeMm / 2 });
+    obstaculos.push({ ...info.retangulo, tipo: 'barramento', id: b.id, yFrente: info.yCentroMm - info.profundidadeMm / 2, noVao: b.rotulo === ROTULO_DISTRIBUICAO });
   }
   // Lista gravada pela pessoa é o que ela montou; só a derivada das ligações troca fios por pentes.
   const todos = fiosEfetivosDoQuadro(p, c);

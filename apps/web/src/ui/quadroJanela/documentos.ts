@@ -352,9 +352,10 @@ export function listaDeMaterial(p: Project, c: Component, t: Traduzir): ItemDeMa
     condutores.set(chave, { metros: atual.metros + l.comprimentoAproximadoM + SOBRA_POR_FIO_M, n: atual.n + 1 });
   }
   for (const [chave, { metros, n }] of [...condutores].sort((a, b) => Number(a[0].split('|')[0]) - Number(b[0].split('|')[0]))) {
-    const [secao, funcao] = chave.split('|') as [string, string];
+    const [secao, funcao, cor] = chave.split('|') as [string, string, string];
+    const nomeDaCor = t(`qfi_cor_${cor === 'verdeAmarelo' ? 'verde_amarelo' : cor}` as keyof Dict).toLowerCase();
     const papel = funcao === 'neutro' || funcao === 'terra' ? t(`qmj_papel_${funcao}` as keyof Dict) : `${t('qmj_papel_fase')} ${nomeDaFase(funcao.replace('fase', ''))}`;
-    out.push({ descricao: `${t('qmj_condutor')} ${decimais(secao, t)} mm² · ${papel}`, quantidade: t(n === 1 ? 'qmj_pedaco_um' : 'qmj_pedacos', { m: decimais(Math.ceil(metros * 2) / 2, t), n }) });
+    out.push({ descricao: `${t('qmj_condutor')} ${decimais(secao, t)} mm² · ${papel} · ${nomeDaCor}`, quantidade: t(n === 1 ? 'qmj_pedaco_um' : 'qmj_pedacos', { m: decimais(Math.ceil(metros * 2) / 2, t), n }) });
   }
   return out;
 }

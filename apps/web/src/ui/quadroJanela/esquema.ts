@@ -1,5 +1,6 @@
 import {
   barramentosDoQuadro,
+  infoDoBarramento,
   chegadaDoQuadro,
   ehEloDePente,
   numeracaoDosFios,
@@ -327,11 +328,19 @@ export function montarEsquema(p: Project, c: Component, opcoes: OpcoesDoEsquema 
   const ehDeFase = (b: BarramentoQuadro): boolean => b.funcao !== 'neutro' && b.funcao !== 'terra';
   const geralDoQuadro = modulos.find((m) => m.tipo === 'GERAL' || m.tipo === 'SECCIONADOR');
   const fileiraDaFonte = (b: BarramentoQuadro): number => Math.min(trilhos.length, Math.max(1, ocupacao.get(b.origemDrId ?? geralDoQuadro?.id ?? '')?.trilho ?? 1));
+  // A barra gravada num vão entre fileiras é desenhada nesse vão, na mesma ordem do 3D.
+  const alturaNaCaixa = (b: BarramentoQuadro): number => infoDoBarramento(p, c, b, trilhos).zCentroMm;
+  const fileiraDaBarra = (b: BarramentoQuadro): number => {
+    const z = alturaNaCaixa(b);
+    const acima = trilhos.filter((t) => t.z > z).length;
+    return acima > 0 && acima < trilhos.length ? acima : fileiraDaFonte(b);
+  };
   for (const b of barras.filter((x) => x.lado === 'topo' && !ehDeFase(x))) faixas.push(faixaBarra(b, 'baixo'));
   if (foraDoTrilho.length > 0) faixas.push(faixaForaDoTrilho());
   for (let n = 1; n <= trilhos.length; n += 1) {
     faixas.push(faixaTrilho(n));
-    for (const b of barras.filter((x) => ehDeFase(x) && fileiraDaFonte(x) === n)) faixas.push(faixaBarra(b, 'cima'));
+    const daFileira = barras.filter((x) => ehDeFase(x) && fileiraDaBarra(x) === n);
+    for (const b of daFileira.sort((a, b) => alturaNaCaixa(b) - alturaNaCaixa(a) || (a.xMm ?? 0) - (b.xMm ?? 0))) faixas.push(faixaBarra(b, 'cima'));
   }
   for (const b of barras.filter((x) => x.lado !== 'topo' && !ehDeFase(x))) faixas.push(faixaBarra(b, 'cima'));
   for (const linha of linhas) faixas.push(faixaSaidas(linha));

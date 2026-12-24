@@ -1,3 +1,4 @@
+import { ROTULO_DISTRIBUICAO } from '@hestia/model';
 import type { Component, Project } from '@hestia/model';
 import type { Dict, useT } from '../../editor/i18n.ts';
 import type { Esquema } from './esquemaTipos.ts';
@@ -8,7 +9,7 @@ import { chaveDaChegada } from './UsoDoQuadro.tsx';
 type Traduzir = ReturnType<typeof useT>['t'];
 
 /** Rótulo gravado nas barras de fase que a janela cria sozinha. */
-export const ROTULO_DISTRIBUICAO = 'Distribuição';
+export { ROTULO_DISTRIBUICAO };
 const FASE_DA_BARRA: Readonly<Record<string, string>> = { faseR: 'L1', faseS: 'L2', faseT: 'L3' };
 
 /** Nome da barra como se lê: o da pessoa; senão de onde ela é alimentada e a fase ("Geral L1", "DR L2"), numerada se repetir. */

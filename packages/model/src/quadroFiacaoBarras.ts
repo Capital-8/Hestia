@@ -11,6 +11,8 @@ export interface BarraNoCaminho {
   z1: number;
   /** Profundidade da face da frente da barra. */
   yFrente: number;
+  /** Barra de distribuição no vão entre as fileiras, no caminho de quem passa de uma à outra. */
+  noVao?: boolean;
 }
 
 /** Folga de frente em torno da barra e recuo do eixo do condutor à frente da face. */

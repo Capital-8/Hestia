@@ -267,6 +267,7 @@ export * from './quadroTrilhos.ts';
 export * from './quadroTrilhosPosicoes.ts';
 export * from './quadroBarramentos.ts';
 export * from './quadroBarramentosResumo.ts';
+export * from './quadroBarrasDistribuicao.ts';
 export * from './quadroLigacoes.ts';
 export * from './quadroChegada.ts';
 export * from './quadroMontarLigacao.ts';

@@ -7,6 +7,7 @@ import {
   MARGEM_PADRAO_BARRAMENTO_MM,
   PASSO_TERMINAL_BARRAMENTO_MM,
   PROFUNDIDADE_BARRAMENTO_PADRAO_MM,
+  ROTULO_DISTRIBUICAO,
   TERMINAIS_BARRAMENTO_MAX,
   TERMINAIS_BARRAMENTO_MIN,
   type BarramentoQuadro,
@@ -104,7 +105,7 @@ export function nomeDoBarramentoQuadro(b: Pick<BarramentoQuadro, 'rotulo' | 'nom
 }
 
 /** Material do catálogo único para o corpo da barra (automático pelo tipo; genérico/ponte aceita cor editável válida). */
-export function materialDoBarramento(b: Pick<BarramentoQuadro, 'funcao' | 'corMaterial' | 'cor'>): string {
+export function materialDoBarramento(b: Pick<BarramentoQuadro, 'funcao' | 'corMaterial' | 'cor' | 'rotulo'>): string {
   const aceito = (v: unknown): v is string =>
     typeof v === 'string' && (definicaoMaterialUnico(v) !== undefined || v in MATERIAL_BARRAMENTO_POR_COR || (CORES_BARRAMENTO_QUADRO as readonly string[]).includes(v));
   const porCor = (v: string): string => (definicaoMaterialUnico(v) ? v : MATERIAL_BARRAMENTO_POR_COR[v as CorBarramentoQuadro] ?? MATERIAL_BARRAMENTO_POR_TIPO.outro);
@@ -114,6 +115,8 @@ export function materialDoBarramento(b: Pick<BarramentoQuadro, 'funcao' | 'corMa
     return MATERIAL_BARRAMENTO_POR_TIPO[b.funcao] ?? MATERIAL_BARRAMENTO_POR_TIPO.outro;
   }
   if (typeof b.corMaterial === 'string' && definicaoMaterialUnico(b.corMaterial)) return b.corMaterial;
+  // A barra de distribuição é de cobre, como na janela: não se confunde com um condutor de fase nem com o neutro.
+  if (b.rotulo === ROTULO_DISTRIBUICAO && ehBarramentoDeFase(b.funcao)) return 'comp_cobre_barramento_pente';
   return MATERIAL_BARRAMENTO_POR_TIPO[b.funcao] ?? MATERIAL_BARRAMENTO_POR_TIPO.outro;
 }
 

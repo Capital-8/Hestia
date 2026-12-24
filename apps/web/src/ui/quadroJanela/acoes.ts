@@ -41,6 +41,7 @@ import {
 } from '@hestia/model';
 import { executar, quadroDe, type ResultadoAcaoInterior } from '../quadroInteriorComum.ts';
 import { ROTULO_DISTRIBUICAO } from './nomes.ts';
+import { assentarNoVao } from './assentarBarra.ts';
 import { adicionarBarramentoDoQuadro, atualizarBarramentoDoQuadro, ligarPontosDoQuadro, removerBarramentoDoQuadro } from '../quadroInteriorAcoes.ts';
 import { apagarModuloDoQuadro, inserirModuloDoCatalogo, inserirModuloNoPrimeiroLivre } from '../quadroMontagemAcoes.ts';
 
@@ -144,6 +145,8 @@ function criarBarra(store: ProjectStore, quadroId: Id, funcao: Parameters<typeof
     if (!r.ok) continue;
     if (dados.origemDrId !== undefined || dados.rotulo !== undefined) atualizarBarramentoDoQuadro(store, quadroId, r.valor.id, dados);
     crescerBarra(store, quadroId, r.valor.id, terminais);
+    // Depois de crescer: o lugar tem de caber a barra no comprimento final.
+    if (dados.rotulo === ROTULO_DISTRIBUICAO) assentarNoVao(store, quadroId, r.valor.id);
     return r.valor.id;
   }
   return null;

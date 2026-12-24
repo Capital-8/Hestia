@@ -48,7 +48,7 @@ export function rotearFiosNoPlano(opcoes: OpcoesRoteamentoFiacao): ResultadoRote
     if (tipo === 'modulo') modulos.push(ret(margemObstaculo));
     else if (tipo === 'barramento') barras.push(ret(0.5));
     if (tipo === 'barramento' && 'yFrente' in o && o.id !== undefined && o.yFrente !== undefined) {
-      barrasNoCaminho.push({ id: o.id, x0: o.x, x1: o.x + o.largura, z0: o.z, z1: o.z + o.altura, yFrente: o.yFrente });
+      barrasNoCaminho.push({ id: o.id, x0: o.x, x1: o.x + o.largura, z0: o.z, z1: o.z + o.altura, yFrente: o.yFrente, noVao: 'noVao' in o && o.noVao === true });
     }
   }
 

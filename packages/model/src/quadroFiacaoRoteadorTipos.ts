@@ -14,6 +14,8 @@ export interface RetanguloObstaculoFiacao {
   /** Só nas barras: identificação e profundidade da face da frente (os condutores alheios passam à frente dela). */
   id?: string;
   yFrente?: number;
+  /** Barra de distribuição montada no vão entre as fileiras. */
+  noVao?: boolean;
 }
 
 export interface PontoRoteavelFiacao {

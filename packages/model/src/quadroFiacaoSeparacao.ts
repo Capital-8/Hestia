@@ -36,6 +36,8 @@ const FOLGA_MM = 0.5;
 const CELULA_MM = 8;
 const PASSADAS = 30;
 const ALISAMENTOS = 2;
+/** Quanto a profundidade muda por milímetro ao desviar da frente de uma barra (uns 30°). */
+const INCLINACAO_NA_BARRA = 0.6;
 /** Junto do terminal comum os condutores têm de se encontrar. */
 const JUNTO_DO_TERMINAL_MM = 8;
 
@@ -218,12 +220,30 @@ export function separarNoEspaco(fios: readonly FioParaSeparar[], barras: readonl
     a.y = a.original.map((v, k) => v + mudanca[k]!);
     mexidos.add(i);
   };
+  // Com barras no vão entre as fileiras (quadro montado pela janela) há encontros sem solução: ver o fim de cada passada.
+  const barrasNoVao = barras.some((b) => b.noVao);
+  const historico: number[] = [];
   for (let passada = 0; passada < PASSADAS && trabalho < TETO_DE_CUSTOS; passada++) {
     const fila = fios.map((_, i) => [i, choqueDoFio(i)] as const).filter((q) => q[1] > 0).sort((a, b) => b[1] - a[1] || a[0] - b[0]);
     if (fila.length === 0) break;
+    // Quatro passadas sem melhorar um décimo: o que sobrou não tem lugar para separar, e insistir só trava a edição.
+    const resta = fila.reduce((soma, q) => soma + q[1], 0);
+    historico.push(resta);
+    if (barrasNoVao && passada >= 4 && resta > 0.9 * historico[passada - 4]!) break;
     // A cada passada o choque pesa mais que o resto: quem não saiu do lugar acaba saindo.
     for (const [i] of fila) if (trabalho < TETO_DE_CUSTOS && choqueDoFio(i) > 0) refazer(i, 1 + passada);
   }
+  // Palavra final da barra alheia: quem ainda entraria nela passa à frente, numa rampa suave (as pontas não saem do lugar).
+  if (barrasNoVao) am.forEach((a, i) => {
+    const limite = tetos[i]!;
+    const n = a.y.length;
+    if (!a.y.some((v, k) => v > limite[k]! && k > 0 && k < n - 1)) return;
+    const rampa = Float64Array.from(limite);
+    for (let k = 1; k < n; k++) rampa[k] = Math.min(rampa[k]!, rampa[k - 1]! + INCLINACAO_NA_BARRA * (a.s[k]! - a.s[k - 1]!));
+    for (let k = n - 2; k >= 0; k--) rampa[k] = Math.min(rampa[k]!, rampa[k + 1]! + INCLINACAO_NA_BARRA * (a.s[k + 1]! - a.s[k]!));
+    for (let k = 1; k < n - 1; k++) a.y[k] = Math.min(a.y[k]!, Math.max(Y_MINIMO, rampa[k]!));
+    mexidos.add(i);
+  });
   return fios.map((f, i) => {
     if (!mexidos.has(i)) return f.pontos;
     const a = am[i]!;

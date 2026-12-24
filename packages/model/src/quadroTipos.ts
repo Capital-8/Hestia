@@ -63,6 +63,8 @@ export const TERMINAIS_BARRAMENTO_MAX = 36;
 export const PASSO_TERMINAL_BARRAMENTO_MM = 12;
 /** Altura e profundidade padrão da barra, em mm (CONFERIR: valores típicos de mercado). */
 export const ALTURA_BARRAMENTO_PADRAO_MM = 14;
+/** Rótulo gravado nas barras de fase que a janela cria sozinha. */
+export const ROTULO_DISTRIBUICAO = 'Distribuição';
 export const PROFUNDIDADE_BARRAMENTO_PADRAO_MM = 10;
 /** Orientação da barra; nas laterais/topo/base é automática pelo lado. */
 export const ORIENTACOES_BARRAMENTO_QUADRO = ['horizontal', 'vertical'] as const;
