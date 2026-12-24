@@ -4,6 +4,7 @@
  * cruzam; na chegada direto na laje acompanha o canto.
  * Coordenadas do encontro: `u` para fora a partir da ponta do lance, `z` a cota.
  */
+import { barrasNoVao } from './escadaEspacamento.ts';
 import type { ArmaduraDef } from './armadura.ts';
 import { linhasDaPonta, type PontoUZ } from './escadaBarras.ts';
 import { encontroDoLance, vigaNoCanto, vizinhosDaEscada, type Encontro } from './escadaEncontros.ts';
@@ -80,7 +81,7 @@ function aoLongoDe(apoio: readonly PontoUZ[], espacamento: number, descida: numb
   const recuo = 0.02;
   const util = total - 2 * recuo;
   if (!(util > 0)) return [];
-  const n = Math.max(2, Math.floor(util / espacamento) + 1);
+  const n = barrasNoVao(util, espacamento);
   return Array.from({ length: n }, (_, i) => {
     let s = recuo + (util * i) / (n - 1);
     for (const t of trechos) {
@@ -125,7 +126,7 @@ export function armarNegativa(
       const q = l.ponto(lado === 'ini' ? -p.u : l.L + p.u, f);
       return [q.x, q.y, p.z];
     };
-    const n = Math.max(2, Math.ceil(util / (cfg.espacamentoCm / 100) - 1e-9) + 1);
+    const n = barrasNoVao(util, cfg.espacamentoCm / 100);
     for (let i = 0; i < n; i++) {
       const f = (cov + (util * i) / (n - 1)) / l.largura;
       const caminho = caminhoDaNegativa(l, e, f, cfg, cov, gancho(regra), pernaDeBaixo(l, lado));

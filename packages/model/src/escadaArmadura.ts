@@ -12,6 +12,7 @@ import { alcanceComCobrimento, encontroDoLance, intervalosNoAnel, vigaNoCanto, v
 import { contornoDoPatamar, espessuraPatamar, lancesDaEscada, linhaDosDegraus, rampaDoFundo, type LanceEscada } from './escadaGeometria.ts';
 import { stairBaseZ, stairTopZ } from './queries.ts';
 import type { Stair, StairType } from './stairTypes.ts';
+import { barrasNoVao, medidaDoLance, repartir } from './escadaEspacamento.ts';
 import type { Project } from './types.ts';
 
 type P3 = [number, number, number];
@@ -142,8 +143,13 @@ function armarLance(
     const d = regra.bitolaMm / 1000;
     const cov = cobrimento(regra) + d / 2;
     const opts = { espacamentoM: regra.espacamentoCm !== undefined ? espM : undefined, lanceIndice: l.indice };
-    const quantas = (vao: number): number =>
-      regra.quantidade !== undefined ? Math.max(1, Math.round(regra.quantidade)) : Math.max(2, Math.floor(Math.max(0, vao) / espM) + 1);
+    const fixas = regra.quantidade !== undefined ? Math.max(1, Math.round(regra.quantidade)) : null;
+    /** Posições em `s` das barras atravessadas do lance, espaçadas ao longo dele (inclinado). */
+    const aoLongo = (de: number, ate: number, z: (s: number) => number): number[] => {
+      if (fixas !== null) return Array.from({ length: fixas }, (_, i) => (fixas === 1 ? l.L / 2 : de + ((ate - de) * i) / (fixas - 1)));
+      const m = medidaDoLance(l.L, l.cos, z);
+      return repartir(m.total, espM, m.em(de), m.em(ate)).map(m.s);
+    };
     const atravessada = (s: number, z: number, face: Face, folga: number, cabe = 0): boolean => {
       const a = l.ponto(s, folga / l.largura);
       const b = l.ponto(s, 1 - folga / l.largura);
@@ -160,14 +166,12 @@ function armarLance(
         e.tipo === 'patamar' ? Math.max(cov, espM - cov) : e.tipo === 'nada' ? cov + comprimentoDoGancho(regra) * l.tan * l.cos : cov;
       const de = margem(pontas.ini);
       const ate = l.L - margem(pontas.fim);
-      const n = quantas(ate - de);
       for (const face of facesDe(regra)) {
         if (!(l.largura > 2 * cov + 0.01)) continue;
         const off = cov + bitolaLongitudinal(regras, face);
-        for (let i = 0; i < n; i++) {
-          const s = n === 1 ? l.L / 2 : de + ((ate - de) * i) / (n - 1);
-          const covL = cobrimento(regra) + bitolaLongitudinal(regras, face) / 2;
-          const subida = face === 'inferior' ? subidaNaViga(l, pontas.fim, pontas.fim.naLinha(0.5), covL) : null;
+        const covL = cobrimento(regra) + bitolaLongitudinal(regras, face) / 2;
+        const subida = face === 'inferior' ? subidaNaViga(l, pontas.fim, pontas.fim.naLinha(0.5), covL) : null;
+        const cota = (s: number): number => {
           let z = cotaDaTransversal(l, pontas, face, s, off);
           // Onde as longitudinais sobem para entrar na viga, a transversal sobe junto, apoiada nelas.
           if (subida && s - l.L > subida[0].u) {
@@ -175,16 +179,19 @@ function armarLance(
             const t = Math.min(1, (s - l.L - a.u) / (b.u - a.u));
             z = Math.max(z, a.z + (b.z - a.z) * t + (off - covL) / l.cos);
           }
-          if (!atravessada(s, z, face, cov, espMin - off - (cov - d / 2))) return false;
+          return z;
+        };
+        for (const s of aoLongo(de, ate, cota)) {
+          if (!atravessada(s, cota(s), face, cov, espMin - off - (cov - d / 2))) return false;
         }
       }
     } else if (ehMalha(regra)) {
       if (!(l.largura > 2 * cov + 0.01)) continue;
-      const n = quantas(l.largura - 2 * cov);
+      const fMin = (cov + recuoDoCanto(regras)) / l.largura;
+      const n = fixas ?? barrasNoVao(l.largura * (1 - 2 * fMin), espM);
       for (const face of facesDe(regra)) {
         const dados: DadosBarra = { face, cov, ancoragem, gancho: comprimentoDoGancho(regra) };
         for (let i = 0; i < n; i++) {
-          const fMin = (cov + recuoDoCanto(regras)) / l.largura;
           const f = n === 1 ? 0.5 : fMin + ((1 - 2 * fMin) * i) / (n - 1);
           const a = pontaDaBarra(l, pontas.ini, pontas.ini.naLinha(f), dados);
           const b = pontaDaBarra(l, pontas.fim, pontas.fim.naLinha(f), dados);
@@ -196,11 +203,10 @@ function armarLance(
         }
       }
     } else if (regra.papel === 'estribo' || regra.papel === 'estriboVertical') {
-      const n = regra.quantidade !== undefined ? Math.max(1, Math.round(regra.quantidade)) : Math.max(2, Math.floor(l.L / espM) + 1);
       const face: Face = regra.face === 'superior' ? 'superior' : 'inferior';
-      for (let i = 0; i < n; i++) {
-        const s = n === 1 ? l.L / 2 : (l.L * i) / (n - 1);
-        if (!atravessada(s, cotaDaTransversal(l, pontas, face, s, cov), face, 0)) return false;
+      const cota = (s: number): number => cotaDaTransversal(l, pontas, face, s, cov);
+      for (const s of aoLongo(0, l.L, cota)) {
+        if (!atravessada(s, cota(s), face, 0)) return false;
       }
     }
   }
@@ -263,7 +269,7 @@ function armarPatamar(
     const ini = atravessada ? min.x : min.y;
     const util = (atravessada ? max.x - min.x : max.y - min.y) - 2 * cov;
     if (!(util > 0)) continue;
-    const n = regra.quantidade !== undefined ? Math.max(1, Math.round(regra.quantidade)) : Math.max(2, Math.floor(util / espM) + 1);
+    const n = regra.quantidade !== undefined ? Math.max(1, Math.round(regra.quantidade)) : barrasNoVao(util, espM);
     for (const face of facesDe(regra)) {
       const temLong = bitolaLongitudinal(regras, face) > 0;
       const off = cov + (atravessada ? bitolaLongitudinal(regras, face) : 0);

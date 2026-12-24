@@ -194,9 +194,10 @@ describe('escada estrutural: planta, corte e barras desdobradas', () => {
       expect(outra.titulo, lang).toContain(nomes[lang]);
     }
     const corte = des(p, 'corte-A');
-    // Transversais em pontos no corte (círculos cheios de 14 vértices): 20 posições ao longo de 4 m a c/20.
+    // Transversais em pontos no corte (círculos cheios de 14 vértices). Contam pelo comprimento inclinado: 4 m em planta,
+    // 10 espelhos de 30 cm e piso de 4/9 m dão 4,825 m inclinado; teto(4,825 / 0,20) = 25 barras.
     const pontos = corte.lista.fills.filter((f) => f.polygons[0]?.[0]?.length === 14 && f.color === '#e0b800');
-    expect(pontos).toHaveLength(20);
+    expect(pontos).toHaveLength(25);
     // Barras desdobradas junto do corte, sem repetir em desenhos avulsos.
     expect(corte.lista.strokes.some((s) => s.role === 'barra-desdobrada')).toBe(true);
     expect(d.desenhos.some((x) => x.tipo === 'forma')).toBe(false);
