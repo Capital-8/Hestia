@@ -83,6 +83,14 @@ function pathsCruzamCaixa(grupo: SheetDrawGroup, caixa: { x0: number; y0: number
   return n;
 }
 
+/** Chamada da própria etiqueta: traço fino de dois pontos que sai de fora e termina na borda das letras (até 0,2 mm para dentro). */
+function ehChamadaDoTexto(path: SheetDrawGroup['paths'][number], c: { x0: number; y0: number; x1: number; y1: number }): boolean {
+  if (path.pts.length !== 2 || path.widthMm > 0.2) return false;
+  const dentro = (q: { x: number; y: number }): number => Math.min(q.x - c.x0, c.x1 - q.x, q.y - c.y0, c.y1 - q.y);
+  const [a, b] = [dentro(path.pts[0]!), dentro(path.pts[1]!)];
+  return Math.min(a, b) < 0 && Math.max(a, b) >= 0 && Math.max(a, b) <= 0.2;
+}
+
 function conferirOcupacaoECentro(p: Project): void {
   const folhas = projectSheets(p);
   expect(folhas.length).toBeGreaterThan(0);
@@ -293,11 +301,14 @@ describe('item 4: texto fora das linhas na planta hidráulica e no unifilar', ()
     const p = gerar(MODELO_HIDRO);
     const folha = projectSheets(p)[0]!;
     const g = buildSheetDrawList(p, folha.id, 'pt')!.groups[0]!;
-    const rotulos = g.texts.filter((x) => /^DN \d+$/.test(x.text));
-    expect(rotulos.some((x) => x.text === 'DN 20')).toBe(true);
-    expect(rotulos.some((x) => x.text === 'DN 25')).toBe(true);
+    // O diâmetro sai sozinho no trecho ou dentro do rótulo da subida ("Água fria · DN 20 · desce").
+    const rotulos = g.texts.filter((x) => /(^|· )DN \d+($| ·)/.test(x.text));
+    expect(rotulos.some((x) => /\bDN 20\b/.test(x.text))).toBe(true);
+    expect(rotulos.some((x) => /\bDN 25\b/.test(x.text))).toBe(true);
     for (const tx of rotulos) {
-      expect(pathsCruzamCaixa(g, caixaDoTexto(tx)), `${tx.text} em ${tx.at.x.toFixed(1)},${tx.at.y.toFixed(1)}`).toBe(0);
+      const caixa = caixaDoTexto(tx);
+      const tracos = { ...g, paths: g.paths.filter((q) => !ehChamadaDoTexto(q, caixa)) };
+      expect(pathsCruzamCaixa(tracos, caixa), `${tx.text} em ${tx.at.x.toFixed(1)},${tx.at.y.toFixed(1)}`).toBe(0);
     }
   }, 120_000);
 
