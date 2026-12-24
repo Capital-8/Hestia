@@ -5,6 +5,9 @@
  */
 import { espalhar } from './quadroFiacaoCurvas.ts';
 import type { FioQuadro } from './quadroFiacao.ts';
+
+/** Parede da caixa e recuo da boca, iguais aos do corpo 3D. */
+const PAREDE_DA_CAIXA_MM = 13;
 import type { Component, Id } from './types.ts';
 import type { PontoLigacaoQuadro } from './quadroLigacoes.ts';
 import type { PontoRoteavelFiacao } from './quadroFiacaoRoteadorTipos.ts';
@@ -117,7 +120,13 @@ export function ordemDasSaidas(
  * Resolve as duas pontas de cada fio. `portas` diz por qual entrada (id do ponto, `eletroduto_…`) sai cada circuito com
  * eletroduto ligado no modelo; os demais se distribuem pelas entradas de baixo, na ordem dos módulos.
  */
-export function pontasFisicasDaFiacao(e: EntradaDasPontas, c: Component, portas: Readonly<Record<Id, string>> = {}): PontasDaFiacao {
+export function pontasFisicasDaFiacao(
+  e: EntradaDasPontas,
+  c: Component,
+  portas: Readonly<Record<Id, string>>,
+  /** Vem de fora: importar a tabela de cabos daqui fecharia um ciclo entre os módulos. */
+  diametroDoFio: (secaoMm2: number) => number,
+): PontasDaFiacao {
   const { L, A } = e;
   const pontos = new Map<string, PontoRoteavelFiacao>();
   const todasAsPortas = new Map<string, Porta>();
@@ -241,13 +250,28 @@ export function pontasFisicasDaFiacao(e: EntradaDasPontas, c: Component, portas:
     const diretos = [...xAlimentador.values()];
     const esquerda = diretos.length > 0 ? Math.min(...diretos) : L / 2;
     const direita = diretos.length > 0 ? Math.max(...diretos) : L / 2 - 7;
+    // Faixa horizontal ocupada pelas peças: quem vai direto a uma barra desce por fora dela.
+    const nasPecas = [...e.pontos.values()].filter((q) => q.categoria === 'modulo_entrada' || q.categoria === 'modulo_saida').map((q) => q.posicao[0]);
+    const [antesDasPecas, depoisDasPecas] = [Math.min(...nasPecas) - 16, Math.max(...nasPecas) + 16];
+    let porFora = 0;
     soltas.forEach((v, i) => {
+      const alvo = alvoDoAlimentador(v);
+      if (alvo && nasPecas.length > 0 && (alvo.categoria === 'barramento' || alvo.categoria === 'barramento_entrada')) {
+        const x = antesDasPecas - porFora * 6 >= 18 ? antesDasPecas - porFora * 6 : depoisDasPecas + porFora * 6;
+        porFora += 1;
+        xAlimentador.set(v, x);
+        return;
+      }
       // Alterna os lados conforme o destino, para não cruzar os condutores que descem retos.
       const paraEsquerda = v.outroX < (esquerda + direita) / 2;
       const n = soltas.slice(0, i).filter((u) => (u.outroX < (esquerda + direita) / 2) === paraEsquerda).length;
       xAlimentador.set(v, paraEsquerda ? esquerda - 10 - n * 6 : direita + 10 + n * 6);
     });
-    for (const [v, x] of xAlimentador) xAlimentador.set(v, Math.min(L - 18, Math.max(18, x)));
+    for (const [v, x] of xAlimentador) {
+      // O corpo do condutor (eixo e raio) fica inteiro dentro da caixa, afastado da parede.
+      const margem = Math.max(18, PAREDE_DA_CAIXA_MM + diametroDoFio(v.fio.secaoMm2) / 2 + 0.5);
+      xAlimentador.set(v, Math.min(L - margem, Math.max(margem, x)));
+    }
   }
   const reservado = xAlimentador.size > 0 ? [Math.min(...xAlimentador.values()) - 6, Math.max(...xAlimentador.values()) + 6] as const : null;
 

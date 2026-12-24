@@ -1293,6 +1293,8 @@ export interface Component {
   pentesQuadro?: PenteQuadro[];
   /** Cores dos condutores por função (fase/neutro/terra); ausente = padrões. Aditivo. */
   coresLigacoesQuadro?: CoresLigacoesQuadro;
+  /** Chegada do medidor no quadro (lado, fases e bitolas); ausente = deduzida dos circuitos. Aditivo. */
+  chegadaQuadro?: import('./quadroChegada.ts').ChegadaQuadro;
   /**
    * Peça hospedada numa parede, laje ou forro (0.2.9, campo aditivo, sem bump de esquema): a posição vem do hospedeiro e a
    * peça acompanha quando ele é movido, engrossado/afinado, dividido ou aparado. Ausente = peça solta.

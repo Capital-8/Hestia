@@ -2,6 +2,7 @@ import { montarDiagramaUnifilar, type CircuitoDoDiagramaUnifilar, type DiagramaU
 import { unitsOf, type Project, type SheetViewport, type TipoCircuito } from '@hestia/model';
 import { emptyParts, type ViewportParts } from './types.ts';
 import { fmtNumLang as fmtNum, t, type DictKey, type Lang } from '../i18n.ts';
+import { usoLegivel } from './usoDoQuadro.ts';
 
 /*
  * Vista de prancha do diagrama unifilar: monta o diagrama a partir do quadro de cargas (motor puro) e desenha os
@@ -187,7 +188,7 @@ export function unifilarPartsOf(p: Project, vp: SheetViewport, lang: Lang = 'pt'
   const em = clamp(Math.min(largura / 44, altura / 28), 1.35, 3.4);
   const dec = unitsOf(p).decimalSymbol;
 
-  const titulo = diagrama.quadroId === null ? t(lang, 'rn_unif_no_panel') : diagrama.nome;
+  const titulo = diagrama.quadroId === null ? t(lang, 'rn_unif_no_panel') : `${diagrama.nome}${usoLegivel(diagrama.uso, lang)}`;
   const tamTitulo = Math.max(TEXTO_MIN_MM, em * 1.25);
   texto(out, x0, y1 - tamTitulo * 1.08, trunc(titulo, Math.floor(largura / (0.56 * tamTitulo))), tamTitulo);
   const subtitulo = [

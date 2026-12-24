@@ -3,7 +3,7 @@ import { totalDoCircuito } from './circuitosEletricos.ts';
 import type { Id, Project } from './types.ts';
 import type { CurvaDisjuntor, FaseModulo, ModuloQuadro, TipoModuloQuadro } from './quadroModulos.ts';
 import { capacidadesEfetivasDosTrilhos, dimensoesModuloQuadro, disporModulosQuadro } from './quadroModulos.ts';
-import { calcularEquilibrioFases, configuracaoDeMontagem, dimensoesMontagemDoQuadro, polosOcupados, polosPelaTensao } from './quadroMontagem.ts';
+import { calcularEquilibrioFases, configuracaoDeMontagem, dimensoesMontagemDoQuadro, faixasDosBarramentosDoQuadro, polosOcupados, polosPelaTensao } from './quadroMontagem.ts';
 import { correnteGeralDoQuadro } from './correnteQuadro.ts';
 import { compararNomeEmOrdemNumerica } from './ordemNatural.ts';
 import { CORRENTES_CAIXA_MOLDADA, capacidadeInterrupcaoPadraoKa } from './moduloDinPotenciaDados.ts';
@@ -207,7 +207,7 @@ export function gerarAutoMontagem(p: Project, quadroId: Id, opcoes: { usarCaixaM
     const semPotencia = posicionados.filter((x) => x.tipo !== 'CAIXA_MOLDADA');
     const dispostos = disporModulosQuadro(semPotencia, d);
     const ocupados = dispostos.map((x) => ({ x: x.xInicioMm, z: x.zCentroMm - x.alturaMm / 2, largura: x.larguraMm, altura: x.alturaMm }));
-    const pos = posicaoLivreParaPotencia(d, dim.larguraMm, dim.alturaMm, ocupados);
+    const pos = posicaoLivreParaPotencia(d, dim.larguraMm, dim.alturaMm, [...ocupados, ...faixasDosBarramentosDoQuadro(p, componente)]);
     if (!pos.ok) {
       avisos.push(`O disjuntor de caixa moldada como geral não coube na placa de montagem (${dim.larguraMm} × ${dim.alturaMm} mm); escolha uma posição de potência ou aumente o quadro.`);
       continue;

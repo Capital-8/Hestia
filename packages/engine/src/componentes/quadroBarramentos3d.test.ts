@@ -15,7 +15,7 @@ import { malhaDosCorpos } from './corposMalha.ts';
 
 /*
  * Barramentos e trilhos configuráveis no 3D (ficha elet-quadro-trilhos2): geometria própria em
- * quadroBarramentosCorpos.ts, materiais do catálogo único por tipo, isoladores, terminais, listras do terra, posição
+ * quadroBarramentosCorpos.ts, materiais do catálogo único por tipo, isoladores, terminais, posição
  * por lado e cache de resolução incluindo a lista de barramentos e as alturas dos trilhos.
  */
 
@@ -72,7 +72,7 @@ function projetoCom(extra: Partial<Component> = {}): { p: Project; c: Component 
 }
 
 describe('quadro 3D: barramentos por lado, cores do catálogo único e trilhos distribuídos', () => {
-  it('resolve os barramentos com material automático por tipo, listras do terra, terminais, isoladores e posição do lado', () => {
+  it('resolve os barramentos com material automático por tipo, terminais, isoladores e posição do lado', () => {
     const { p, c } = projetoCom();
     const r = resolverComponente(p, c);
     expect(r.erros).toEqual([]);
@@ -80,8 +80,8 @@ describe('quadro 3D: barramentos por lado, cores do catálogo único e trilhos d
     const porId = (id: string) => corpos.find((q) => q.id === id);
     expect(porId('qint_barra_b1')?.material).toBe('comp_barramento_neutro_azul_claro');
     expect(porId('qint_barra_b2')?.material).toBe('comp_barramento_terra_verde');
-    expect(corpos.filter((q) => q.id.startsWith('qint_barra_b2_listra_')).length).toBeGreaterThanOrEqual(2);
-    expect(corpos.filter((q) => q.id.startsWith('qint_barra_b2_listra_')).every((q) => q.material === 'comp_barramento_terra_faixa_amarela')).toBe(true);
+    // A barra de terra real é lisa: sem blocos amarelos sobre ela.
+    expect(corpos.filter((q) => q.id.startsWith('qint_barra_b2_listra_'))).toEqual([]);
     expect(porId('qint_barra_b3')?.material).toBe('comp_terminal_fase_vermelho');
     expect(porId('qint_barra_b4')?.material).toBe('comp_terminal_fase_azul');
     expect(porId('qint_barra_b5')?.material).toBe('comp_cobre_barramento_pente');

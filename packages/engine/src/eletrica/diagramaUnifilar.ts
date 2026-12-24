@@ -85,6 +85,7 @@ export interface DiagramaUnifilar {
   /** Quadro do diagrama; `null` é o quadro virtual "Sem quadro". */
   quadroId: Id | null;
   nome: string;
+  uso?: 'geral' | 'distribuicao';
   /** Posições de disjuntor do quadro, ou `null` quando não há. */
   posicoes: number | null;
   alimentacao: AlimentacaoDoDiagramaUnifilar;
@@ -284,6 +285,7 @@ export function montarDiagramaUnifilar(p: Project, quadroId: Id | null): Diagram
   return {
     quadroId,
     nome: quadro.nome,
+    ...(quadro.uso ? { uso: quadro.uso } : {}),
     posicoes: quadro.posicoes,
     alimentacao: {
       tensoesV,

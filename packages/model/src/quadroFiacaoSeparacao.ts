@@ -4,6 +4,8 @@
  * de menor sobreposição (programação dinâmica ao longo dele), com rampas suaves. Só cálculo, puro e determinístico (mm).
  */
 
+import { tetoNasBarras, type BarraNoCaminho } from './quadroFiacaoBarras.ts';
+
 type P3 = [number, number, number];
 
 export interface FioParaSeparar {
@@ -17,18 +19,24 @@ export interface FioParaSeparar {
 
 const Y_MINIMO = 18;
 const Y_MAXIMO = 100;
+/** Face do fundo da caixa: passar daqui custa, e só se paga para não encostar em outra cor. */
+const FUNDO_DA_CAPA_MM = 95.5;
+/** A partir daqui (cabo de entrada) o condutor não sai para trás da caixa. */
+const DIAMETRO_GROSSO_MM = 9;
 const NIVEL_MM = 1;
-const AMOSTRA_MM = 1.5;
+const AMOSTRA_MM = 1.25;
 /** Um nível por amostra, mudando de um em um: rampa de uns 30°, sem quina. */
 const RAMPAS = [-1, 0, 1] as const;
 /** Teto de trabalho: um emaranhado sem solução não pode travar a edição. */
 const TETO_DE_CUSTOS = 60e6;
 /** Encontros por condutor acima dos quais o desenho é um emaranhado sem lugar para separar (um quadro lotado fica em ~900). */
-const ENCONTROS_POR_FIO = 3000;
+const ENCONTROS_POR_FIO = 9000;
 const FOLGA_MM = 0.5;
 const CELULA_MM = 8;
 const PASSADAS = 30;
 const ALISAMENTOS = 2;
+/** Quanto a profundidade muda por milímetro ao desviar da frente de uma barra (uns 30°). */
+const INCLINACAO_NA_BARRA = 0.6;
 /** Junto do terminal comum os condutores têm de se encontrar. */
 const JUNTO_DO_TERMINAL_MM = 8;
 
@@ -68,11 +76,15 @@ function amostrarFio(pontos: ReadonlyArray<readonly [number, number, number]>): 
 
 const celula = (x: number, z: number): number => (Math.floor(x / CELULA_MM) + 4096) * 8192 + Math.floor(z / CELULA_MM) + 4096;
 
+/** Entrar numa barra alheia pesa mais que encostar em outro condutor, e mais quanto mais fundo. */
+const naBarra = (y: number, teto: number): number => (y > teto ? 12 + 0.8 * (y - teto) : 0);
+
 /** Devolve as linhas com a profundidade acertada; quem não encosta em ninguém sai como entrou (a mesma lista). */
-export function separarNoEspaco(fios: readonly FioParaSeparar[], yMaximo = Y_MAXIMO): Array<ReadonlyArray<readonly [number, number, number]>> {
+export function separarNoEspaco(fios: readonly FioParaSeparar[], barras: readonly BarraNoCaminho[] = [], yMaximo = Y_MAXIMO): Array<ReadonlyArray<readonly [number, number, number]>> {
   const yMax = Math.max(Y_MINIMO, Math.min(Y_MAXIMO, yMaximo));
   const NIVEIS = Math.floor((yMax - Y_MINIMO) / NIVEL_MM) + 1;
   const am = fios.map((f) => amostrarFio(f.pontos));
+  const tetos = fios.map((f, i) => tetoNasBarras(barras, f.terminais, am[i]!.x, am[i]!.z));
   // De frente nada muda: quem passa em cada célula é calculado uma vez.
   const grade = new Map<number, number[]>();
   am.forEach((a, i) => {
@@ -111,7 +123,7 @@ export function separarNoEspaco(fios: readonly FioParaSeparar[], yMaximo = Y_MAX
               const comumNoFim = total - a.s[k]! < JUNTO_DO_TERMINAL_MM && g.terminais.includes(f.terminais[1]);
               if (comumNoInicio || comumNoFim) continue;
             }
-            out.push(j, o, h2, vao, f.grupo === g.grupo ? 1 : 12);
+            out.push(j, o, h2, vao, f.grupo === g.grupo ? 1 : 30);
           }
         }
       }
@@ -122,7 +134,7 @@ export function separarNoEspaco(fios: readonly FioParaSeparar[], yMaximo = Y_MAX
   if (encontros > teto) return fios.map((f) => f.pontos);
   const choqueEm = (i: number, k: number, y: number): number => {
     const v = vizinhas[i]![k]!;
-    let soma = 0;
+    let soma = naBarra(y, tetos[i]![k]!);
     for (let n = 0; n < v.length; n += 5) {
       const dy = am[v[n]!]!.y[v[n + 1]!]! - y;
       const d2 = v[n + 2]! + dy * dy;
@@ -152,6 +164,8 @@ export function separarNoEspaco(fios: readonly FioParaSeparar[], yMaximo = Y_MAX
     for (let k = 0; k < n; k++) {
       // Sobreposição em cada profundidade: cada vizinho só marca os níveis que alcança.
       local.fill(0);
+      const teto = tetos[i]![k]!;
+      if (teto < Y_MAXIMO) for (let l = 0; l < NIVEIS; l++) local[l] = naBarra(nivelY(l), teto);
       const v = vizinhas[i]![k]!;
       for (let q = 0; q < v.length; q += 5) {
         const yv = am[v[q]!]!.y[v[q + 1]!]!;
@@ -167,8 +181,11 @@ export function separarNoEspaco(fios: readonly FioParaSeparar[], yMaximo = Y_MAX
       for (let l = 0; l < NIVEIS; l++) {
         const desvio = Math.abs(nivelY(l) - a.original[k]!);
         if (desvio > folga) continue;
+        // Cabo grosso de fase é rígido: não é empurrado para além do fundo da caixa (o terra pode correr rente ao fundo).
+        if (fios[i]!.diametro >= DIAMETRO_GROSSO_MM && !fios[i]!.grupo.endsWith('|terra') && nivelY(l) > Math.max(a.original[k]!, FUNDO_DA_CAPA_MM + 0.4 - fios[i]!.diametro / 2)) continue;
         // Cabo grosso é rígido: quem sai do lugar é o fino.
-        const aqui = firmeza * local[l]! + 0.004 * desvio * (fios[i]!.diametro / 3.4) ** 3;
+        const aqui = firmeza * local[l]! + 0.004 * desvio * (fios[i]!.diametro / 3.4) ** 3
+          + 1 * Math.max(0, nivelY(l) + fios[i]!.diametro / 2 - FUNDO_DA_CAPA_MM);
         for (let r = 0; r < R; r++) {
           const estado = (k * NIVEIS + l) * R + r;
           if (k === 0) { custo[estado] = aqui; continue; }
@@ -204,12 +221,30 @@ export function separarNoEspaco(fios: readonly FioParaSeparar[], yMaximo = Y_MAX
     a.y = a.original.map((v, k) => v + mudanca[k]!);
     mexidos.add(i);
   };
+  // Com barras no vão entre as fileiras (quadro montado pela janela) há encontros sem solução: ver o fim de cada passada.
+  const barrasNoVao = barras.some((b) => b.noVao);
+  const historico: number[] = [];
   for (let passada = 0; passada < PASSADAS && trabalho < TETO_DE_CUSTOS; passada++) {
     const fila = fios.map((_, i) => [i, choqueDoFio(i)] as const).filter((q) => q[1] > 0).sort((a, b) => b[1] - a[1] || a[0] - b[0]);
     if (fila.length === 0) break;
+    // Quatro passadas sem melhorar um décimo: o que sobrou não tem lugar para separar, e insistir só trava a edição.
+    const resta = fila.reduce((soma, q) => soma + q[1], 0);
+    historico.push(resta);
+    if (barrasNoVao && passada >= 4 && resta > 0.9 * historico[passada - 4]!) break;
     // A cada passada o choque pesa mais que o resto: quem não saiu do lugar acaba saindo.
     for (const [i] of fila) if (trabalho < TETO_DE_CUSTOS && choqueDoFio(i) > 0) refazer(i, 1 + passada);
   }
+  // Palavra final da barra alheia: quem ainda entraria nela passa à frente, numa rampa suave (as pontas não saem do lugar).
+  if (barrasNoVao) am.forEach((a, i) => {
+    const limite = tetos[i]!;
+    const n = a.y.length;
+    if (!a.y.some((v, k) => v > limite[k]! && k > 0 && k < n - 1)) return;
+    const rampa = Float64Array.from(limite);
+    for (let k = 1; k < n; k++) rampa[k] = Math.min(rampa[k]!, rampa[k - 1]! + INCLINACAO_NA_BARRA * (a.s[k]! - a.s[k - 1]!));
+    for (let k = n - 2; k >= 0; k--) rampa[k] = Math.min(rampa[k]!, rampa[k + 1]! + INCLINACAO_NA_BARRA * (a.s[k + 1]! - a.s[k]!));
+    for (let k = 1; k < n - 1; k++) a.y[k] = Math.min(a.y[k]!, Math.max(Y_MINIMO, rampa[k]!));
+    mexidos.add(i);
+  });
   return fios.map((f, i) => {
     if (!mexidos.has(i)) return f.pontos;
     const a = am[i]!;

@@ -1,4 +1,4 @@
-import { caixaLocalDaPlaca, ehFamiliaPlacaParametrica, isComponent, levelAbove, levelElevation, matrizDoComponente, PARAM_ORIENTACAO_CAIXA, portasDosCircuitosDoQuadro, valoresComModoDaPlaca, valoresComTipicosDoQuadro, type Component, type Familia, type Project, type Valor } from '@hestia/model';
+import { caixaLocalDaPlaca, ehFamiliaPlacaParametrica, isComponent, levelAbove, levelElevation, matrizDoComponente, PARAM_ORIENTACAO_CAIXA, portasDosCircuitosDoQuadro, valoresComModoDaPlaca, valoresComTipicosDoQuadro, type Component, type Familia, type Project, type Valor, numeracaoDosCircuitos } from '@hestia/model';
 import { convexHull, ringArea, union, v2, type MultiPolygon, type Vec2 } from '@hestia/geom';
 import type { Malha, MalhasDasPecas } from './malha.ts';
 import { malhaDasPecas } from './malha.ts';
@@ -61,12 +61,9 @@ function chaveDoInterior(c: Component): string {
 function marcasDaFiacao(p: Project, c: Component, valores: Component['values']): { portasCircuitos?: Record<string, string>; rotulosCircuitos?: Record<string, string> } {
   const aberto = valores?.mostrarInterior === true || Number(valores?.anguloPorta ?? 0) > 0;
   if (!aberto || !(c.modulos ?? []).some((m) => m.circuitoId !== undefined)) return {};
-  const nomes: Record<string, string> = {};
-  for (const m of c.modulos ?? []) {
-    const nome = m.circuitoId === undefined ? undefined : p.circuitosEletricos?.[m.circuitoId]?.nome;
-    if (nome !== undefined) nomes[m.circuitoId!] = nome;
-  }
-  return { portasCircuitos: portasDosCircuitosDoQuadro(p, c), rotulosCircuitos: nomes };
+  // O mesmo número das etiquetas, do desenho e do diagrama: a posição do disjuntor no trilho.
+  const numeros = Object.fromEntries([...numeracaoDosCircuitos(p, c)].map(([id, n]) => [id, String(n)]));
+  return { portasCircuitos: portasDosCircuitosDoQuadro(p, c), rotulosCircuitos: numeros };
 }
 
 function interiorDaInstancia(c: Component) {

@@ -16,7 +16,7 @@ import { SISTEMAS_PADRAO } from '../../sistemasPadrao.ts';
 
 export type VarianteTomadaLegenda = 'baixa' | 'media' | 'alta';
 export type VarianteTipoLegenda = 'duplo' | 'triplo' | 'intermediario';
-export type VarianteLegendaEletrica = VarianteTomadaLegenda | VarianteTipoLegenda;
+export type VarianteLegendaEletrica = VarianteTomadaLegenda | VarianteTipoLegenda | 'sobrepor' | 'geral' | 'geral-sobrepor';
 
 export interface ItemLegendaEletrica {
   familiaId: string;
@@ -74,6 +74,9 @@ const SUFIXO_VARIANTE: Readonly<Record<VarianteLegendaEletrica, string>> = {
   duplo: '2 teclas',
   triplo: '3 teclas',
   intermediario: 'intermediário',
+  sobrepor: 'de sobrepor',
+  geral: 'geral',
+  'geral-sobrepor': 'geral de sobrepor',
 };
 
 /** Rótulos completos das variantes de tipo (os nomes traduzidos vêm do dicionário do render pela chave). */
@@ -82,9 +85,11 @@ const ROTULO_VARIANTE: Readonly<Record<string, Readonly<Partial<Record<VarianteT
   fam_interruptor_paralelo: { intermediario: 'Interruptor intermediário' },
 };
 
-const ORDEM_VARIANTES: readonly VarianteLegendaEletrica[] = ['baixa', 'media', 'alta', 'duplo', 'triplo', 'intermediario'];
+const ORDEM_VARIANTES: readonly VarianteLegendaEletrica[] = ['baixa', 'media', 'alta', 'duplo', 'triplo', 'intermediario', 'sobrepor', 'geral', 'geral-sobrepor'];
 
 function rotuloDaVariante(base: ItemLegendaEletrica, variante: VarianteLegendaEletrica): string {
+  if (variante === 'geral') return 'Quadro geral';
+  if (variante === 'geral-sobrepor') return 'Quadro geral de sobrepor';
   return ROTULO_VARIANTE[base.familiaId]?.[variante as VarianteTipoLegenda] ?? `${base.rotulo} ${SUFIXO_VARIANTE[variante]}`;
 }
 
@@ -162,6 +167,15 @@ function alturaInstalacaoMm(p: Project, c: Component): number | undefined {
   return typeof bruto === 'number' && Number.isFinite(bruto) ? bruto : undefined;
 }
 
+/** O quadro de sobrepor tem desenho próprio (sem a linha de embutir) e linha própria na legenda. */
+function varianteDeMontagemLegenda(p: Project, c: Component): 'sobrepor' | 'geral' | 'geral-sobrepor' | undefined {
+  if (c.familyId !== 'fam_quadro_distribuicao_eletrico') return undefined;
+  const padrao = p.componentFamilies?.[c.familyId]?.parametros.find((q) => q.id === 'montagem')?.padrao;
+  const sobrepor = (c.values?.montagem ?? padrao) === 'sobrepor';
+  if (p.quadrosEletricos?.[c.id]?.uso === 'geral') return sobrepor ? 'geral-sobrepor' : 'geral';
+  return sobrepor ? 'sobrepor' : undefined;
+}
+
 const CATEGORIAS_DE_SIMBOLO: Readonly<Record<string, string>> = {
   luminaria: 'LUM',
   iluminacao: 'LUM',
@@ -218,7 +232,8 @@ function itemComVariante(base: ItemLegendaEletrica, variante: VarianteLegendaEle
   return {
     ...base,
     rotulo,
-    descricao: `${rotulo} de instalação elétrica embutida`,
+    ...(variante === 'geral' || variante === 'geral-sobrepor' ? { simbolo: 'QG' } : {}),
+    descricao: `${rotulo} de instalação elétrica ${variante === 'sobrepor' ? 'aparente' : 'embutida'}`,
     chave: `${base.familiaId}#${variante}`,
     variante,
     ...(alturas.length > 0 ? { alturaMm: alturas[0]!, alturasMm: alturas } : {}),
@@ -260,7 +275,9 @@ function itensDaFamilia(base: ItemLegendaEletrica, uso: UsoDeFamilia, prefixo?: 
 
 export function legendaDaVista(p: Project, levelId?: string, planId?: string): ItemLegendaEletrica[] {
   void planId;
-  const chave = `${levelId ?? '*'}|${planId ?? ''}`;
+  // O uso do quadro mora fora de `p.elements`, a chave do cache: entra aqui.
+  const gerais = Object.values(p.quadrosEletricos ?? {}).filter((q) => q.uso === 'geral').map((q) => q.id).join(',');
+  const chave = `${levelId ?? '*'}|${planId ?? ''}|${gerais}`;
   let porChave = CACHE_LEGENDA_ELETRICA.get(p.elements);
   if (!porChave) {
     porChave = new Map();
@@ -314,7 +331,7 @@ export function legendaDaVista(p: Project, levelId?: string, planId?: string): I
     }
     const hInst = alturaInstalacaoMm(p, e);
     const tipoId = e.typeId ?? familia?.tipoPadrao;
-    const variante = varianteDeAlturaLegenda(e.familyId, hInst) ?? varianteDeTipoLegenda(e.familyId, tipoId);
+    const variante = varianteDeAlturaLegenda(e.familyId, hInst) ?? varianteDeTipoLegenda(e.familyId, tipoId) ?? varianteDeMontagemLegenda(p, e);
     const chaveVariante = variante ?? '';
     let alturas = uso.variantes.get(chaveVariante);
     if (!alturas) {

@@ -3,6 +3,7 @@ import {
   dimensoesModuloQuadro,
   dimensoesMontagemDoQuadro,
   disporModulosQuadro,
+  faixasDosBarramentosDoQuadro,
   ehModuloDePotencia,
   gerarAutoMontagem,
   isComponent,
@@ -49,6 +50,7 @@ function posicaoPotenciaLivreParaItem(
   d: ReturnType<typeof dimensoesMontagemDoQuadro>,
   item: (typeof CATALOGO_MODULOS_QUADRO)[number],
   extra: ExtraModulo,
+  barras: readonly { x: number; z: number; largura: number; altura: number }[],
 ): { x: number; z: number; ok: boolean } {
   const polos = polosDoCatalogo(item, extra.polos);
   const corrente = extra.corrente ?? item.correntePadrao;
@@ -61,8 +63,11 @@ function posicaoPotenciaLivreParaItem(
   });
   const disp = disporModulosQuadro(atuais, d);
   const ocupados = disp.map((x) => ({ x: x.xInicioMm, z: x.zCentroMm - x.alturaMm / 2, largura: x.larguraMm, altura: x.alturaMm }));
-  return posicaoLivreParaPotencia(d, dim.larguraMm, dim.alturaMm, ocupados);
+  return posicaoLivreParaPotencia(d, dim.larguraMm, dim.alturaMm, [...ocupados, ...barras]);
 }
+
+/** Peça de placa que não cabe não é gravada: ficaria fora da caixa, sem aparecer. */
+const SEM_LUGAR_NA_PLACA = 'Não há lugar livre na placa do quadro para esta peça (ela não vai no trilho); use uma caixa maior.';
 
 function posicaoPotenciaLivreParaModulo(
   atuais: readonly ModuloQuadro[],
@@ -94,11 +99,10 @@ export function inserirModuloDoCatalogo(
     const ehPot = ehModuloDePotencia(item.tipo);
     const polos = polosDoCatalogo(item, extra.polos);
     const extraFinal: ExtraModulo = { ...extra };
-    let posAutoForaDoEspelho = false;
     if (ehPot && !extraFinal.posicaoPotenciaMm) {
-      const pos = posicaoPotenciaLivreParaItem(atuais, d, item, extraFinal);
+      const pos = posicaoPotenciaLivreParaItem(atuais, d, item, extraFinal, faixasDosBarramentosDoQuadro(store.project, c));
+      if (!pos.ok) return falha('quadro-potencia-fora-espelho', SEM_LUGAR_NA_PLACA);
       extraFinal.posicaoPotenciaMm = { x: pos.x, z: pos.z };
-      posAutoForaDoEspelho = !pos.ok;
     }
     const corrente = extraFinal.corrente ?? item.correntePadrao;
     const fusivel = extraFinal.fusivel ?? item.fusivelPadrao;
@@ -117,7 +121,7 @@ export function inserirModuloDoCatalogo(
       },
       d,
     );
-    if (!check.ok && !(ehPot && posAutoForaDoEspelho)) return falha(check.codigo, check.mensagem);
+    if (!check.ok) return falha(check.codigo, check.mensagem);
     if (!ehPot) {
       const invasao = moduloInvadeBarramento(store.project, c, { id: '__novo__', tipo: item.tipo, polos }, trilho, slot);
       if (invasao) return falha('quadro-modulo-invade-barramento', invasao);
@@ -148,9 +152,7 @@ export function inserirModuloNoPrimeiroLivre(
     const atuais = c.modulos ?? [];
     const d = dimensoesMontagemDoQuadro(store.project, c);
     if (ehModuloDePotencia(item.tipo)) {
-      if (extra.posicaoPotenciaMm) return inserirModuloDoCatalogo(store, quadroId, catalogoId, 1, 0, extra);
-      const pos = posicaoPotenciaLivreParaItem(atuais, d, item, extra);
-      return inserirModuloDoCatalogo(store, quadroId, catalogoId, 1, 0, pos.ok ? { ...extra, posicaoPotenciaMm: { x: pos.x, z: pos.z } } : extra);
+      return inserirModuloDoCatalogo(store, quadroId, catalogoId, 1, 0, extra);
     }
     const livre = primeiroSlotLivre(atuais, item.tipo, item.polos, d);
     if (!livre) return falha('quadro-cheio', 'Não há posição livre no quadro para este módulo.');

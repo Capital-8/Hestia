@@ -119,7 +119,15 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
   // Tubo criado sem tipo (pelo Ligar ou pela ferramenta Tubo) mostra no campo "Tipo" o DN ATUAL, não "Padrão da família".
   const tipoExibido = familia ? tipoQueMostraODn(p, familia, components) : null;
   const valorDoTipo = tipoComum.misto ? VALOR_MISTO : tipoExibido ?? tipoComum.valor;
-  const parametros = familia ? parametrosDeInstancia(familia).filter((p) => !ehFamiliaBlocoEmergencia(familia) || !PARAMETROS_ANOTACAO_EMERGENCIA.includes(p.id)) : [];
+  // No quadro de distribuição o painel fica no básico; o resto da montagem vive na janela "Montar quadro".
+  const parametros = familia ? parametrosDeInstancia(familia).filter((p) => (!ehFamiliaBlocoEmergencia(familia) || !PARAMETROS_ANOTACAO_EMERGENCIA.includes(p.id))
+    && (familia.id !== ID_QUADRO_ELETRICO || p.id === 'montagem' || p.id === 'modulosDIN')) : [];
+  const rotuloDoTipoDeQuadro = (tipo: { nome: string; valores: Record<string, unknown> }): string => {
+    const valores = components[0]?.values ?? {};
+    const modulos = valores.modulosDIN ?? familia?.parametros.find((x) => x.id === 'modulosDIN')?.padrao;
+    const instalacao = valores.montagem === 'sobrepor' ? t('qmj_sobrepor') : t('qmj_embutir');
+    return `${t('qmj_n_modulos', { n: Number(modulos) })}, ${instalacao} · DN ${String(tipo.valores.DN)}`;
+  };
   const placaParametrica = familia !== undefined && ehFamiliaPlaca(familia);
 
   const alterar = (patch: PatchComponente, rotulo: string): void => {
@@ -310,7 +318,7 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
   return (
     <>
       <Group title={t('mov_grp_componente')}>
-        <Row label={t('mov_familia')} readOnly><span className="val">{nomeDaFamilia}</span></Row>
+        <Row label={t('mov_familia')} readOnly><span className="val" title={nomeDaFamilia} style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{nomeDaFamilia}</span></Row>
         {familia && CATEGORIAS_DE_MOVEIS.includes(familia.categoria) && (
           <div className="prow">
             <span />
@@ -341,7 +349,8 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
               opcoes={[
                 ...(tipoComum.misto ? [{ valor: VALOR_MISTO, rotulo: tm('mov_variados'), desabilitada: true }] : []),
                 { valor: '', rotulo: t('mov_padrao_familia') },
-                ...familia.tipos.map((x) => ({ valor: x.id, rotulo: x.nome })),
+                // No quadro o tipo só muda a entrada: o rótulo diz a caixa escolhida (tamanho e instalação) e o DN dela.
+                ...familia.tipos.map((x) => ({ valor: x.id, rotulo: familia.id === ID_QUADRO_ELETRICO ? rotuloDoTipoDeQuadro(x) : x.nome })),
               ]}
               onChange={(v) => {
                 if (v === VALOR_MISTO) return;
@@ -354,6 +363,8 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
         )}
         {familia && tipoDaFamiliaDeTubo(familia.id) ? <ReaplicarTipoBotao elementoId={components[0]?.id} /> : null}
       </Group>
+      {/* No quadro, o resumo e o botão "Montar quadro" vêm logo no alto do painel. */}
+      {familia?.id === ID_QUADRO_ELETRICO && <ComponentePropriedadesQuadro familia={familia} components={components} />}
       {familia && !placaParametrica && (
         <Group title={t('mov_grp_parametros')}>
           {parametros.length === 0 ? (
@@ -386,7 +397,6 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
         </Group>
       )}
       {familia && <ComponentePropriedadesMep familia={familia} components={components} />}
-      {familia?.id === ID_QUADRO_ELETRICO && <ComponentePropriedadesQuadro familia={familia} components={components} />}
       <ComponenteCondutores components={components} />
       {/* Auditoria P2-1: com famílias mistas (vaso + lavatório + chuveiro) o painel MEP não aparece; o lote continua acessível. */}
       {!familia && selecaoTemPortasMep(p, components) ? (

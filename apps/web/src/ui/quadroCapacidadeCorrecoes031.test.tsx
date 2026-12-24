@@ -18,7 +18,7 @@ import {
 import { editor } from '../editor/controller.ts';
 import { I18N, t, useI18n } from '../editor/i18n.ts';
 import { useUi } from '../editor/state.ts';
-import { ComponentePropriedadesQuadro } from './ComponentePropriedadesQuadro.tsx';
+import { JanelaMontarQuadro } from './quadroJanela/JanelaMontarQuadro.tsx';
 import { aplicarValorDeParametro } from './componentPropAcoes.ts';
 import { inserirModuloNoPrimeiroLivre } from './quadroMontagemAcoes.ts';
 import {
@@ -50,7 +50,7 @@ function quadroInserido(): { store: ProjectStore; familia: Familia } {
 
 describe('painel do quadro: seletor de tamanho acompanha caixa, trilhos e capacidade', () => {
   it('24 DIN no painel mostra 24 posições em 2 fileiras de 12 e reserva 12 módulos completos (antes 1×12)', () => {
-    const { store, familia } = quadroInserido();
+    const { store } = quadroInserido();
     expect(aplicarValorDeParametro(store, ['qd'], 'modulosDIN', 24)).toEqual({ ok: true });
     const c = store.project.elements.qd as Component;
     expect(c.values).toMatchObject({ modulosDIN: 24, L: 346, A: 436, P: 108, posicoes: 24 });
@@ -62,10 +62,10 @@ describe('painel do quadro: seletor de tamanho acompanha caixa, trilhos e capaci
 
     editor.load(store.project, 'quadro-capacidade.hestia.json');
     useI18n.setState({ lang: 'pt' });
-    const html = renderToStaticMarkup(createElement(ComponentePropriedadesQuadro, { familia, components: [c] }));
-    expect(html).toContain('Capacidade física: 24 posição(ões) DIN · 2 fileira(s) de 12 posição(ões)');
+    const html = renderToStaticMarkup(createElement(JanelaMontarQuadro, { quadroId: c.id, onFechar: () => undefined }));
+    expect(html).toContain('Capacidade física (posições DIN): 24 · fileiras: 2 · posições por fileira: 12');
     expect(html).not.toContain('trilho 1 não cabe');
-    expect(html).not.toContain('Capacidade física: 15 posição(ões)');
+    expect(html).not.toContain('Capacidade física (posições DIN): 15');
   });
 
   it('os 12 módulos pedidos entram no quadro de 24 DIN (antes só 5 entravam)', () => {

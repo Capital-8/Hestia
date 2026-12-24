@@ -1,37 +1,30 @@
-import { useMemo, useState, type ReactElement } from 'react';
+import { useMemo, type ReactElement } from 'react';
 import {
   ANGULO_PORTA_QUADRO_MAX,
   ID_QUADRO_ELETRICO,
-  MODULOS_DIN,
-  TIPOS_MODULO_QUADRO_TODOS,
   colisaoDaPortaDoQuadro,
-  correntesDoTipoModulo,
-  correntePadraoDoTipo,
-  parametrosDeMontagemDoQuadro,
-  polosPadraoDoTipo,
-  posicoesPorTrilhoDe,
-  problemasDosModulosQuadro,
-  trilhosPorModulosDin,
+  conferirQuadro,
+  listarQuadros,
   valoresDaPortaDoQuadro,
   type Component,
   type Familia,
-  type ModuloQuadro,
-  type TipoModuloQuadro,
 } from '@hestia/model';
 import { editor, useProject } from '../editor/controller.ts';
-import { useT, type Dict } from '../editor/i18n.ts';
+import { useT } from '../editor/i18n.ts';
 import { useUi } from '../editor/state.ts';
-import { Alternar, Aviso, Botao, CampoNumero, CampoTexto, Deslizante, Dica, Lista, Vazio } from './kit/index.ts';
+import { Alternar, Aviso, Botao, CampoTexto, Deslizante, Dica, LinhaCampo, Lista, Secao } from './kit/index.ts';
 import { Group, Row } from './fields.tsx';
 import { aplicarValorDeParametro, alternarPortaDoQuadro } from './componentPropAcoes.ts';
 import { verLigacoesDoQuadro } from './quadroVerLigacoes.ts';
-import { QuadroMontagemSecao } from './QuadroMontagemSecao.tsx';
+import { renomearQuadro } from './circuitos/circuitosAcoes.ts';
+import { abrirMontagemDoQuadro } from './quadroJanela/abrir.ts';
+import { dimensionamentoDoQuadro } from './quadroJanela/acoes.ts';
 import './quadroPropriedades.css';
+import { UsoDoQuadro } from './quadroJanela/UsoDoQuadro.tsx';
 
 /*
- * Painel "Montagem" do quadro de distribuição: vista frontal 2D com arrastar do catálogo, edição com desfazer,
- * auto-montagem com resumo antes de aplicar, validações, lista de materiais e o painel interno anterior (lista de
- * módulos e porta). Só controles do kit e textos dos sete idiomas.
+ * Painel do quadro de distribuição: só o básico (nome, porta e o resumo das pendências). A montagem é feita na janela
+ * "Montar quadro".
  */
 
 interface Props {
@@ -39,121 +32,68 @@ interface Props {
   components: readonly Component[];
 }
 
-const TIPOS: readonly TipoModuloQuadro[] = TIPOS_MODULO_QUADRO_TODOS;
 const SESSAO_PORTA = { chave: 'quadro-porta-angulo' } as const;
-
-function proximoId(modulos: readonly ModuloQuadro[]): string {
-  const usados = new Set(modulos.map((m) => m.id));
-  let n = 1;
-  while (usados.has(`m${n}`)) n += 1;
-  return `m${n}`;
-}
 
 export function ComponentePropriedadesQuadro({ familia, components }: Props): ReactElement | null {
   const p = useProject();
   const { t } = useT();
-  const [tipo, setTipo] = useState<TipoModuloQuadro>('1P');
-  const [polos, setPolos] = useState(1);
-  const [corrente, setCorrente] = useState(16);
-  const [circuito, setCircuito] = useState('');
-  const [erro, setErro] = useState<string | null>(null);
-  const [selecionadoId, setSelecionadoId] = useState<string | null>(null);
   const unica = components.length === 1 ? components[0] : undefined;
-  const montagem = useMemo(() => {
-    const base = unica ?? components[0];
-    const q = base ? parametrosDeMontagemDoQuadro(p, base) : { modulosDIN: 12, montagem: 'embutir' as const };
-    return { ...q, trilhos: trilhosPorModulosDin(q.modulosDIN), porTrilho: posicoesPorTrilhoDe(q.modulosDIN) };
-  }, [p, unica, components]);
-  const modulos = unica?.modulos ?? [];
-  const correntes = correntesDoTipoModulo(tipo, corrente);
+  const pendencias = useMemo(() => (unica ? conferirQuadro(p, unica, dimensionamentoDoQuadro(p)) : []), [p, unica]);
 
   if (familia.id !== ID_QUADRO_ELETRICO) return null;
   const porta = unica ? valoresDaPortaDoQuadro(p, unica) : null;
   const colisao = unica ? colisaoDaPortaDoQuadro(p, unica) : null;
+  const erros = pendencias.filter((x) => x.severidade === 'erro').length;
+  const nome = unica ? listarQuadros(p).find((q) => q.id === unica.id)?.nome ?? '' : '';
 
+  const falhou = (msg: string): void => useUi.setState({ status: msg });
   const executar = (acao: () => void): void => {
     try {
       acao();
-      setErro(null);
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      setErro(msg);
-      useUi.setState({ status: msg });
+      falhou(e instanceof Error ? e.message : String(e));
     }
   };
-
-  const mostrarErro = (msg: string): void => {
-    setErro(msg);
-    useUi.setState({ status: msg });
-  };
-
-  const adicionar = (): void => {
-    if (!unica) return;
-    const id = proximoId(modulos);
-    const novo: ModuloQuadro = {
-      id,
-      tipo,
-      polos,
-      corrente,
-      ...(circuito.trim() !== '' ? { circuitoId: circuito.trim() } : {}),
-    };
-    const problema = problemasDosModulosQuadro([...modulos, novo])[0];
-    if (problema) {
-      mostrarErro(problema.mensagem);
-      return;
-    }
-    executar(() => editor.store.exec({ type: 'addModuloQuadro', quadroId: unica.id, modulo: novo }));
-    setCircuito('');
-  };
-
-  const remover = (moduloId: string): void => {
-    if (!unica) return;
-    executar(() => editor.store.exec({ type: 'removeModuloQuadro', quadroId: unica.id, moduloId }));
-    if (selecionadoId === moduloId) setSelecionadoId(null);
-  };
-
-  const mover = (moduloId: string, indice: number): void => {
-    if (!unica || indice < 0 || indice >= modulos.length) return;
-    executar(() => editor.store.exec({ type: 'moveModuloQuadro', quadroId: unica.id, moduloId, indice }));
-  };
-
-  const rotuloTipo = (m: TipoModuloQuadro): string => t(`qx_tipo_${m}` as keyof Dict);
-
   const gravarParametro = (paramId: string, valor: string | number | boolean, sessao?: object): void => {
     if (!unica) return;
     const r = aplicarValorDeParametro(editor.store, [unica.id], paramId, valor, sessao);
-    if (!r.ok) mostrarErro(r.erro);
-    else setErro(null);
-  };
-
-  const alternarPorta = (): void => {
-    if (!unica) return;
-    executar(() => alternarPortaDoQuadro(editor.store, [unica.id]));
-  };
-
-  const verLigacoes = (): void => {
-    if (!unica) return;
-    executar(() => verLigacoesDoQuadro(editor.store, unica.id));
+    if (!r.ok) falhou(r.erro);
   };
 
   return (
-    <>
-    <QuadroMontagemSecao
-      projeto={p}
-      componente={unica}
-      mostrarInterior={!!porta?.mostrarInterior || (porta?.anguloPorta ?? 0) > 0}
-      onAlternarInterior={() => gravarParametro('mostrarInterior', !(porta?.mostrarInterior ?? false))}
-    />
+    <div className="qp-quadro">
+    <Secao titulo={t('qx_grp_montagem')} recolhivel aberta estadoId="quadro.montagem">
+      {!unica ? (
+        <Dica>{t('qx_uma_instancia')}</Dica>
+      ) : (
+        <>
+          <LinhaCampo rotulo={t('qmj_nome')}>
+            {(id) => <CampoTexto id={id} value={nome} onCommit={(v) => { if (v.trim() !== '' && v.trim() !== nome) executar(() => renomearQuadro(editor.store, unica.id, v.trim())); }} />}
+          </LinhaCampo>
+          <UsoDoQuadro store={editor.store} projeto={p} componente={unica} onErro={(m) => { if (m) falhou(m); }} />
+          {(unica.modulos ?? []).length === 0 ? (
+            <Dica>{t('qmj_quadro_vazio')}</Dica>
+          ) : (
+            <Aviso nivel={erros > 0 ? 'erro' : pendencias.length > 0 ? 'aviso' : 'info'}>
+              {pendencias.length === 0 ? t('qmj_sem_pendencias') : t('qmj_pendencias', { erros, avisos: pendencias.length - erros })}
+            </Aviso>
+          )}
+          <div className="qp-acoes">
+            <Botao variante="primary" onClick={() => abrirMontagemDoQuadro(unica.id)}>{t('qmj_montar')}</Botao>
+          </div>
+        </>
+      )}
+    </Secao>
     <Group title={t('qx_grp_porta')} stateKey="quadro.porta">
       {!unica || !porta ? (
         <Dica>{t('qx_uma_instancia')}</Dica>
       ) : (
         <>
           <div className="qp-acoes">
-            <Botao variante="secondary" ligado={porta.anguloPorta > 0 || porta.mostrarInterior} onClick={alternarPorta}>
+            <Botao variante="secondary" ligado={porta.anguloPorta > 0 || porta.mostrarInterior} onClick={() => executar(() => alternarPortaDoQuadro(editor.store, [unica.id]))}>
               {porta.anguloPorta > 0 || porta.mostrarInterior ? t('qx_fechar_porta') : t('qx_abrir_porta')}
             </Botao>
-            <Botao variante="secondary" onClick={verLigacoes}>
+            <Botao variante="secondary" onClick={() => executar(() => verLigacoesDoQuadro(editor.store, unica.id))}>
               {t('qx_ver_ligacoes')}
             </Botao>
           </div>
@@ -168,6 +108,7 @@ export function ComponentePropriedadesQuadro({ familia, components }: Props): Re
               ariaLabel={t('qx_angulo_porta')}
               onChange={(v) => gravarParametro('anguloPorta', v, SESSAO_PORTA)}
             />
+            <span className="unit">{`${Math.round(porta.anguloPorta)}°`}</span>
           </Row>
           <Row label={t('qx_lado_dobradica')} htmlFor="p-quadro-lado-dobradica">
             <Lista
@@ -187,70 +128,6 @@ export function ComponentePropriedadesQuadro({ familia, components }: Props): Re
         </>
       )}
     </Group>
-    <Group title={t('qx_grp_montagem')} stateKey="quadro.montagem-interna" open={false}>
-      {!unica ? (
-        <Dica>{t('qx_uma_instancia')}</Dica>
-      ) : (
-        <>
-          <div className="qp-resumo">{t('qx_resumo', { n: modulos.length, t: montagem.trilhos, p: MODULOS_DIN.includes(montagem.modulosDIN as (typeof MODULOS_DIN)[number]) ? montagem.modulosDIN : montagem.porTrilho * montagem.trilhos })}</div>
-          {modulos.length === 0 ? (
-            <Vazio>{t('qx_vazio')}</Vazio>
-          ) : (
-            <ul className="qp-lista">
-              {modulos.map((m, i) => (
-                <li className="qp-item" key={m.id}>
-                  <div className="qp-item-txt">
-                    <span className="qp-item-nome">{t('qx_modulo', { n: i + 1 })} · {rotuloTipo(m.tipo)}</span>
-                    <span className="qp-item-meta">
-                      {t('qx_polos')}: {m.polos} · {t('qx_corrente')}: {m.corrente} A · {m.circuitoId ? m.circuitoId : t('qx_circuito_nenhum')}
-                    </span>
-                  </div>
-                  <div className="qp-item-acoes">
-                    <Botao variante="small" disabled={i === 0} onClick={() => mover(m.id, i - 1)}>{t('qx_subir')}</Botao>
-                    <Botao variante="small" disabled={i === modulos.length - 1} onClick={() => mover(m.id, i + 1)}>{t('qx_descer')}</Botao>
-                    <Botao variante="small" onClick={() => remover(m.id)}>{t('qx_remover')}</Botao>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-          <div className="qp-form">
-            <Row label={t('qx_tipo')} htmlFor="p-quadro-modulo-tipo">
-              <Lista
-                id="p-quadro-modulo-tipo"
-                value={tipo}
-                opcoes={TIPOS.map((tipoOpcao) => ({ valor: tipoOpcao, rotulo: rotuloTipo(tipoOpcao) }))}
-                onChange={(v) => {
-                  const escolhido = TIPOS.find((x) => x === v) ?? '1P';
-                  setTipo(escolhido);
-                  setPolos(polosPadraoDoTipo(escolhido));
-                  setCorrente(correntePadraoDoTipo(escolhido));
-                }}
-              />
-            </Row>
-            <Row label={t('qx_polos')} htmlFor="p-quadro-modulo-polos">
-              <CampoNumero id="p-quadro-modulo-polos" value={polos} decimals={0} min={1} max={4} onCommit={setPolos} />
-            </Row>
-            <Row label={t('qx_corrente')} htmlFor="p-quadro-modulo-corrente">
-              <Lista
-                id="p-quadro-modulo-corrente"
-                value={String(corrente)}
-                opcoes={correntes.map((a) => ({ valor: String(a), rotulo: `${a} A` }))}
-                onChange={(v) => setCorrente(Number(v))}
-              />
-            </Row>
-            <Row label={t('qx_circuito')} htmlFor="p-quadro-modulo-circuito">
-              <CampoTexto id="p-quadro-modulo-circuito" value={circuito} onCommit={setCircuito} placeholder={t('qx_circuito_nenhum')} />
-            </Row>
-            <div className="qp-form-acoes">
-              <Botao variante="primary" onClick={adicionar}>{t('qx_adicionar')}</Botao>
-            </div>
-          </div>
-          <Dica>{t('qx_dica')}</Dica>
-          {erro && <Aviso nivel="erro">{erro}</Aviso>}
-        </>
-      )}
-    </Group>
-    </>
+    </div>
   );
 }

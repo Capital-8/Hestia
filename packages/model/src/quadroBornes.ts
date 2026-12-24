@@ -91,7 +91,9 @@ function papelDaFase(fase: FaseBorneQuadro): PapelBorneQuadro {
 }
 
 /** Fases dos polos de entrada/saída da carga, na ordem real esquerda → direita. */
-export function fasesDosPolosDoModulo(m: Pick<ModuloQuadro, 'tipo' | 'polos' | 'fase'>): FaseBorneQuadro[] {
+export function fasesDosPolosDoModulo(m: Pick<ModuloQuadro, 'tipo' | 'polos' | 'fase' | 'poloNeutro'>): FaseBorneQuadro[] {
+  // Protetor contra surto com polo de neutro: as fases e, por último, o neutro.
+  if (m.poloNeutro && m.polos > 1 && normalizarTipo(m.tipo) === 'DPS') return [...fasesDosPolosDoModulo({ tipo: m.tipo, polos: m.polos - 1, ...(m.fase !== undefined ? { fase: m.fase } : {}) }), 'N'];
   const tipo = normalizarTipo(m.tipo);
   const polos = Math.max(1, Math.round(Number.isFinite(m.polos) ? m.polos : 1));
   if (tipo === '1P') return [faseDoModulo(m)];

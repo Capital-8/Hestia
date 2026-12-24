@@ -1258,6 +1258,7 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
     case 'removePontoCircuito':
     case 'moveCircuitoEletrico':
     case 'renameQuadroEletrico':
+    case 'setUsoQuadroEletrico':
       applyCircuitoCommand(p, c);
       break;
     case 'setTipoTubulacaoEdicao':

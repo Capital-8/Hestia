@@ -25,6 +25,7 @@ import {
   terminaisValidosDoBarramento,
   type InfoBarramentoQuadro,
 } from './quadroBarramentosPosicao.ts';
+import { nomeLegivelDoBarramento } from './quadroBarramentosNomes.ts';
 import {
   layoutDosModulosDoQuadro,
   pontosDasEntradasDeEletroduto,
@@ -233,7 +234,7 @@ export function validarBarramentosQuadro(
   }
   const paraColisao: Array<{ b: BarramentoQuadro; info: InfoBarramentoQuadro; nome: string }> = [];
   barramentos.forEach((b, idx) => {
-    const nome = b?.rotulo?.trim() || b?.id || `barramento ${idx + 1}`;
+    const nome = b ? nomeLegivelDoBarramento(barramentos, b) : `Barra ${idx + 1}`;
     if (!b || typeof b !== 'object') {
       out.push({ codigo: 'quadro-barramento-invalido', severidade: 'erro', mensagem: `Barramento ${idx + 1} inválido.` });
       return;
@@ -363,7 +364,7 @@ export function validarBarramentosQuadro(
         out.push({
           codigo: 'quadro-barramento-colisao',
           severidade: 'erro',
-          mensagem: `${b.nome} colide com o barramento "${a.nome}".`,
+          mensagem: `${b.nome} colide com a ${a.nome.toLowerCase()}.`,
           barramentoId: b.b.id,
         });
       }
@@ -388,15 +389,23 @@ export function validarBarramentosQuadro(
     return false;
   };
   const terras = barramentos.filter((b) => b && typeof b === 'object' && b.funcao === 'terra');
+  // Barra ligada por ponte a outra que já tem carcaça também está aterrada.
+  const pontosDasTerras = new Map(terras.map((b) => [b.id, pontosComAlias(b)] as const));
+  const aterradas = new Set(terras.filter((b) => ligadoATerraCarcaca(pontosDasTerras.get(b.id)!)).map((b) => b.id));
+  const tocaAterrada = (pontos: ReadonlySet<string>): boolean => [...pontos].some((id) => (ligacoesPorPonto.get(id) ?? [])
+    .some((e) => [...aterradas].some((a) => pontosDasTerras.get(a)!.has(e.outro))));
+  for (let n = -1; n !== aterradas.size;) {
+    n = aterradas.size;
+    for (const b of terras) if (!aterradas.has(b.id) && tocaAterrada(pontosDasTerras.get(b.id)!)) aterradas.add(b.id);
+  }
   for (const b of terras) {
-    const ligado = ligadoATerraCarcaca(pontosComAlias(b));
-    if (!ligado && temLigacoesConfiguradas) {
-      out.push({ codigo: 'quadro-terra-sem-carcaca', severidade: 'aviso', mensagem: `Barramento de terra "${b.rotulo?.trim() || b.id}" sem ligação à carcaça (ponto de aterramento da caixa).`, barramentoId: b.id });
+    if (!aterradas.has(b.id) && temLigacoesConfiguradas) {
+      out.push({ codigo: 'quadro-terra-sem-carcaca', severidade: 'aviso', mensagem: `"${nomeLegivelDoBarramento(barramentos, b)}" sem ligação à carcaça (ponto de aterramento da caixa).`, barramentoId: b.id });
     }
   }
   for (const b of barramentos.filter((x) => x && typeof x === 'object' && x.funcao === 'neutro')) {
     if (ligadoATerraCarcaca(pontosComAlias(b))) {
-      out.push({ codigo: 'quadro-neutro-na-carcaca', severidade: 'erro', mensagem: `Barramento de neutro "${b.rotulo?.trim() || b.id}" está ligado à carcaça: o neutro deve ficar isolado da caixa.`, barramentoId: b.id });
+      out.push({ codigo: 'quadro-neutro-na-carcaca', severidade: 'erro', mensagem: `"${nomeLegivelDoBarramento(barramentos, b)}" está ligado à carcaça: o neutro deve ficar isolado da caixa.`, barramentoId: b.id });
     }
   }
   // Ponte/equipotencial deve ligar dois barramentos (aviso quando há fiação configurada e menos de dois destinos).
@@ -414,7 +423,7 @@ export function validarBarramentosQuadro(
         }
       }
       if (destinos.size < 2) {
-        out.push({ codigo: 'quadro-ponte-sem-ligacao', severidade: 'aviso', mensagem: `Barramento de ponte "${b.rotulo?.trim() || b.id}" precisa ligar dois barramentos.`, barramentoId: b.id });
+        out.push({ codigo: 'quadro-ponte-sem-ligacao', severidade: 'aviso', mensagem: `"${nomeLegivelDoBarramento(barramentos, b)}" precisa ligar dois barramentos.`, barramentoId: b.id });
       }
     }
   }

@@ -1,7 +1,7 @@
 import type { Component } from './types.ts';
 import { LARGURA_MODULO_DIN_MM } from './quadroCapacidade.ts';
 import { DIMENSOES_TIPICAS_ANTERIORES_QUADRO, dimensoesTipicasQuadro } from './quadroModulos.ts';
-import { barramentosPadraoLegado, barramentosPadraoNovosDoQuadro, modulosDoBarramentoNoTrilho, normalizarBarramentoParaLeitura } from './quadroBarramentosPosicao.ts';
+import { barramentosPadraoLegado, barramentosPadraoNovosDoQuadro, barramentosQueJaForamPadrao, modulosDoBarramentoNoTrilho, normalizarBarramentoParaLeitura } from './quadroBarramentosPosicao.ts';
 import { layoutDosModulosDoQuadro } from './quadroGeometria.ts';
 import { polosOcupadosDoModulo, type dimensoesBasicasDoQuadro } from './quadroTrilhos.ts';
 import { trilhosDistribuidosDoQuadro, trilhosSaoLayoutLegado } from './quadroTrilhosDistribuicao.ts';
@@ -64,7 +64,7 @@ const canonico = (lista: readonly BarramentoQuadro[]): string =>
 function barramentosSaoPadraoAntigo(lista: readonly BarramentoQuadro[], anterior: Dim, fileiras: readonly number[]): boolean {
   const gravado = canonico(lista);
   const { L, A } = anterior;
-  return [barramentosPadraoNovosDoQuadro({ L, A }), ...fileiras.map((n) => barramentosPadraoLegado(anterior, n))]
+  return [barramentosPadraoNovosDoQuadro({ L, A }), ...barramentosQueJaForamPadrao(anterior), ...fileiras.map((n) => barramentosPadraoLegado(anterior, n))]
     .some((padrao) => canonico(padrao) === gravado);
 }
 
