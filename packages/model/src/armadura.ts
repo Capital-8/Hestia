@@ -5262,7 +5262,7 @@ function quadroDaFormaDosBarras(project: Project, element: Element, barras: read
     const st = element as unknown as { components?: readonly { kind: string; boundaryLeft?: readonly { a: Vec2; b?: Vec2 }[] }[] };
     let axis: [number, number, number] = [1, 0, 0];
     for (const c of st.components ?? []) {
-      if (c.kind !== 'run' || !c.boundaryLeft || c.boundaryLeft.length < 2) continue;
+      if (c.kind !== 'run' || !c.boundaryLeft || c.boundaryLeft.length < 1) continue;
       const a = c.boundaryLeft[0]!.a;
       const last = c.boundaryLeft[c.boundaryLeft.length - 1]!;
       const b = last.b ?? last.a;

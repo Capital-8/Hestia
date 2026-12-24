@@ -134,9 +134,10 @@ export function caixasOcupadas(p: Pincel): CaixaTextoMm[] {
 
 /**
  * Texto ao longo do trecho `a`–`b`, do lado `lado` (+1 acima), no primeiro lugar livre ao longo dele: sem cair sobre
- * outro texto nem sobre as `linhas` dadas (se não houver, ao menos fora das `fortes`: barras e distribuição).
+ * outro texto nem sobre as `linhas` dadas (se não houver, ao menos fora das `fortes`: barras e distribuição). Com
+ * `aoLado` (as linhas que não se podem interromper), o texto fica junto do trecho antes de ir para além das pontas.
  */
-export function textoNoTrecho(p: Pincel, a: Vec2, b: Vec2, texto: string, lado: 1 | -1, fontMm: number, linhas: readonly Segmento[] = [], fortes: readonly Segmento[] = []): void {
+export function textoNoTrecho(p: Pincel, a: Vec2, b: Vec2, texto: string, lado: 1 | -1, fontMm: number, linhas: readonly Segmento[] = [], fortes: readonly Segmento[] = [], aoLado?: readonly Segmento[]): void {
   let graus = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
   if (graus > 90 + 1e-6) graus -= 180;
   if (graus < -90 + 1e-6) graus += 180;
@@ -162,7 +163,8 @@ export function textoNoTrecho(p: Pincel, a: Vec2, b: Vec2, texto: string, lado: 
   const alinhados = linhas.length ? [-sobra, 1 + sobra, -sobra * 1.3, 1 + sobra * 1.3].map((t) => em(t, 0, -afastar)) : [];
   const alem = linhas.length ? [0, 1.2, 3].flatMap((mais) => [-sobra, 1 + sobra].flatMap((t) => [lado, -lado].map((s) => em(t, s, mais)))) : [];
   const candidatos = [...dentro, ...alinhados, ...alem];
-  const escolhido = candidatos.find((c) => semTexto(c) && semLinha(c)) ?? (fortes.length ? candidatos.find((c) => semTexto(c) && livreDe(fortes)(c)) : undefined) ?? candidatos.find(semTexto) ?? em(0.5, lado, 0);
+  const junto = aoLado && (dentro.find((c) => semTexto(c) && semLinha(c)) ?? dentro.find((c) => semTexto(c) && livreDe(aoLado)(c)));
+  const escolhido = junto ?? candidatos.find((c) => semTexto(c) && semLinha(c)) ?? (fortes.length ? candidatos.find((c) => semTexto(c) && livreDe(fortes)(c)) : undefined) ?? candidatos.find(semTexto) ?? em(0.5, lado, 0);
   p.textoGirado(escolhido, graus, texto, { fontMm });
   const caixas = p.caixasDeTexto();
   ja.envolventes.add(caixas[caixas.length - 1]!);

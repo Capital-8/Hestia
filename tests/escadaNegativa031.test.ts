@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   barrasDoElemento,
+  formaDaPosicao,
   lancesDaEscada,
   negativaRepetidaNaLaje,
   stairBaseZ,
@@ -158,5 +159,17 @@ describe('armadura superior no apoio', () => {
     ligar(o, AMBOS);
     expect(negativaRepetidaNaLaje(o.store.project, o.stairId)).toEqual([]);
     expect(detalharEscada(o.store.project, o.stairId, { lang: 'pt' }).avisos).toEqual([]);
+  });
+});
+
+describe('forma na tabela', () => {
+  it('lance em qualquer direção sai na tabela subindo para a direita, como no corte', () => {
+    for (const fim of [[6, 0], [-6, 0], [0, 6], [0, -6]] as const) {
+      const o = apoios(escadaPelaFerramenta('straight', [[0, 0], [...fim]]), viga, viga);
+      const longa = barrasDoElemento(o.store.project, o.stairId).find((b) => b.papel !== 'estribo' && b.face !== 'superior' && b.pontos.length > 3)!;
+      const v = formaDaPosicao(longa, 100)!.vertices;
+      expect(v[v.length - 1]!.x, `${fim}`).toBeGreaterThan(v[0]!.x + 4);
+      expect(v[v.length - 1]!.y, `${fim}`).toBeGreaterThan(v[0]!.y + 2);
+    }
   });
 });

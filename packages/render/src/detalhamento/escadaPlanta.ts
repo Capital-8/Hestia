@@ -77,14 +77,16 @@ export function desenharPlantaEscada(
   nomear();
   const nivel = niveis(p, project, stair, lances, patamares, plano, lang, distribuicoes, viz);
   marcasDeCorte(p, lances, plano, escada.flat().map(plano), viz.apoios.flatMap((a) => a.poly.map(plano)));
-  const linhas = [...tracosDesenhados(p), ...degraus];
+  const tracos = tracosDesenhados(p);
+  const linhas = [...tracos, ...degraus];
   const fortes = [...p.lista().strokes.filter((s) => s.role === 'barra' || s.role === 'barra-negativa').flatMap((s) => segmentosDe(s.pts, false)), ...distribuicoes, ...patamares.flatMap((q) => segmentosDe(q.poly.map(plano), true))];
   // Folga em volta dos nomes já escritos: a chamada não encosta neles.
   const nomes = caixasOcupadas(p).flatMap((c) => {
     const [x0, y0, x1, y1] = [c.x0 - p.m(1.5), c.y0 - p.m(1.5), c.x1 + p.m(1.5), c.y1 + p.m(1.5)];
     return segmentosDe([{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }], true);
   });
-  for (const r of rotulos) textoNoTrecho(p, r.a, r.b, r.texto, r.lado, r.fontMm, [...linhas, ...nomes], [...fortes, ...nomes]);
+  // A chamada fica junto da sua barra, mesmo sobre um degrau (a linha dele é interrompida), antes de ir além da ponta.
+  for (const r of rotulos) textoNoTrecho(p, r.a, r.b, r.texto, r.lado, r.fontMm, [...linhas, ...nomes], [...fortes, ...nomes], [...tracos, ...fortes, ...nomes]);
   const textos = caixasOcupadas(p).map((c) => ({ x0: c.x0 - p.m(0.4), y0: c.y0 - p.m(0.4), x1: c.x1 + p.m(0.4), y1: c.y1 + p.m(0.4) }));
   for (const d of degraus) for (const [a, b] of foraDasCaixas(d, textos)) p.seg('cota', a, b);
   // Os níveis por último: sobre nenhum traço, texto, viga ou barra.

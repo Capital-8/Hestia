@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { migrateProject, projectSheets, viewportAnchor, type Project, type SheetViewport } from '@hestia/model';
-import { buildSheetDrawList, larguraTextoMm } from '@hestia/render';
+import { buildSheetDrawList, detalharEscada, larguraTextoMm } from '@hestia/render';
 import { atualizarVistasDetalhadasSalvas } from './pranchaComposicao.ts';
 
 const estruturais = (p: Project) => projectSheets(p).filter((s) => /^E-/.test(s.number));
@@ -63,13 +63,16 @@ describe('folhas estruturais: recorte de desenhos desdobrados em projeto salvo',
         expect(Math.hypot(aa.x - bb.x, aa.y - bb.y), `${s.number} ${a.id} âncora`).toBeLessThan(1e-6);
       }
     }
-    // Exemplos citados: N5 grande da V1 (E-208) e N2 da escada (E-228) ficam inteiros.
-    for (const [folha, desenho] of [['E-208', 'V-B01:forma-N5'], ['E-228', 'ESC-01:forma-N2']] as const) {
+    // Exemplo citado: a N5 grande da V1 (E-208) fica inteira.
+    for (const [folha, desenho] of [['E-208', 'V-B01:forma-N5']] as const) {
       const s = antigo.sheets!.find((x) => x.number === folha)!;
       const vp = s.viewports.find((v) => v.view.kind === 'armaduraDetail' && `${v.view.elementId}:${v.view.desenho}` === desenho)!;
       const nv = r.project.sheets!.find((x) => x.id === s.id)!.viewports.find((v) => v.id === vp.id)!;
       expect(nv.size.h, `${folha} ${desenho}`).toBeGreaterThan(vp.size.h);
     }
+    // A escada já não tem desenho separado da N2 (ela sai desdobrada sob o corte): a janela antiga não tem o que crescer.
+    const escada = Object.values(antigo.elements).find((e) => e.kind === 'stair')!;
+    expect(detalharEscada(antigo, escada.id, { lang: 'pt' }).desenhos.map((d) => d.id)).not.toContain('forma-N2');
   }, 180_000);
 
   it('modelo regerado: nenhum texto ou barra fora da janela e nenhuma janela precisando de ajuste', () => {

@@ -273,7 +273,7 @@ describe('orientação da forma: mesma posição do projeto', () => {
         }
       }
     }
-    expect(posicoes).toBe(349);
+    expect(posicoes).toBe(352);
     expect(problemas).toEqual([]);
   });
 });

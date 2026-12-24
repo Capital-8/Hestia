@@ -21,6 +21,11 @@ export function alturaDaForma(f: FormaTrechos | null): number {
   if (f?.anelRaioM) return 11.5;
   if (!f || f.trechos.length <= 1) return 5.2;
   if (f.trechos.length >= 5) return 17;
+  // Trecho principal inclinado (barra de lance): a linha precisa de altura para a inclinação aparecer.
+  const k = f.trechos.reduce((m, tr, i) => (tr.mm > f.trechos[m]!.mm ? i : m), 0);
+  const [a, b] = [f.vertices[k]!, f.vertices[k + 1]!];
+  const inclinacao = (Math.atan2(Math.abs(b.y - a.y), Math.abs(b.x - a.x)) * 180) / Math.PI;
+  if (inclinacao > 10 && inclinacao < 80) return 17;
   return f.trechos.length > 2 || f.dobras.some((d) => !d.desvio) ? 11.5 : 8;
 }
 
