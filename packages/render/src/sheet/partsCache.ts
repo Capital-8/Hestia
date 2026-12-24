@@ -182,12 +182,22 @@ export function temViewportPartsCached(p: Project, v: SheetViewport, lang: Lang,
   return partsCache.has(viewportPartsKey(v, lang), sigDaViewport(p, v, baseSig, manterPreventivo));
 }
 
-/** Alimenta o cache de partes de uma vista já calculada fora da thread principal. */
-export function semearViewportParts(p: Project, v: SheetViewport, lang: Lang, parts: ViewportParts, baseSig: Sig = modelSig(p), manterPreventivo = false): void {
-  if (!cacheable(v.view)) return;
+/** Alimenta o cache de partes de uma vista já calculada fora da thread principal. Recusa resultados gerados com outro estado do kernel (evita envenenar o cache sem terreno/massa/guarda-corpo/cortina). */
+export function semearViewportParts(
+  p: Project,
+  v: SheetViewport,
+  lang: Lang,
+  parts: ViewportParts,
+  baseSig: Sig = modelSig(p),
+  manterPreventivo = false,
+  kernelSigOrigem?: string,
+): boolean {
+  if (!cacheable(v.view)) return false;
+  if (kernelSigOrigem !== undefined && kernelSigOrigem !== assinaturaDoKernelDoDesenho()) return false;
   const vazio = parts.fills.length === 0 && parts.paths.length === 0 && parts.texts.length === 0;
-  if (vazio && !kernelDoDesenhoPronto()) return;
+  if (vazio && !kernelDoDesenhoPronto()) return false;
   partsCache.set(viewportPartsKey(v, lang), sigDaViewport(p, v, baseSig, manterPreventivo), { parts, at: { x: v.at.x, y: v.at.y } });
+  return true;
 }
 
 /**

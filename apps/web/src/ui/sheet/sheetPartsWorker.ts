@@ -12,6 +12,7 @@ import { aguardarKernel, iniciarDespachoKernel, type ResolvedLevel, type Section
 import { baixarAssetDoWasm } from '@hestia/geom';
 import { sectionLineOf, type Id, type Project, type Sheet, type SheetViewport } from '@hestia/model';
 import {
+  assinaturaDoKernelDoDesenho,
   ehFolhaPreventiva,
   planPartsOf,
   sectionPartsOf,
@@ -20,6 +21,7 @@ import {
   temViewportPartsCached,
   viewportPartsKey,
   type Lang,
+  type ViewportParts,
 } from '@hestia/render';
 import { configDoDespacho } from '../../editor/preferenciasKernel.ts';
 import { packViewportParts, unpackViewportParts, type PackedViewportParts } from './sheetPartsPack.ts';
@@ -46,8 +48,35 @@ type MensagemSheetParts =
     };
 
 type RespostaSheetParts =
-  | { id: number; versao: number; tipo: 'vista'; vpId: string; packed: PackedViewportParts }
+  | { id: number; versao: number; tipo: 'vista'; vpId: string; kernelSig: string; packed: PackedViewportParts }
   | { id: number; versao: number; tipo: 'fim'; erro: string | null };
+
+/** Calcula uma vista `plan` ou `section` no worker, reaproveitando nível/corte já resolvidos e carimbando o estado do kernel. */
+export function calcularViewportNoWorker(
+  projeto: Project,
+  vp: SheetViewport,
+  lang: Lang,
+  opcoes: {
+    manterPreventivo?: boolean;
+    resolvedPorNivel?: Record<Id, ResolvedLevel>;
+    secoesPorId?: Record<Id, SectionResult>;
+  } = {},
+): { parts: ViewportParts; kernelSig: string } | null {
+  let parts: ViewportParts | null = null;
+  if (vp.view.kind === 'plan') {
+    const rn = opcoes.resolvedPorNivel?.[vp.view.levelId];
+    parts = planPartsOf(projeto, vp.view.levelId, vp, lang, vp.view.planId, undefined, rn, opcoes.manterPreventivo === true);
+  } else if (vp.view.kind === 'section') {
+    const secId = vp.view.sectionId;
+    const secRes = opcoes.secoesPorId?.[secId];
+    const secView = secRes ? projeto.views.find((x) => x.id === secId) : undefined;
+    if (secRes && secView) {
+      semearSectionCache(projeto, sectionLineOf(projeto, secView), secRes);
+    }
+    parts = sectionPartsOf(projeto, secId, vp, lang);
+  }
+  return parts ? { parts, kernelSig: assinaturaDoKernelDoDesenho() } : null;
+}
 
 function instalarServidorSheetParts(): void {
   const escopo = globalThis as unknown as {
@@ -86,33 +115,26 @@ function instalarServidorSheetParts(): void {
         return;
       }
 
+      // Garante o kernel Wasm pronto no worker antes de desenhar: terreno, massa, guarda-corpo e cortina o leem diretamente.
+      await prepararKernel(pedido.kernelV2, pedido.urlWasm);
+      if (pedido.versao < ultimaVersaoPedido) {
+        escopo.postMessage({ id: pedido.id, versao: pedido.versao, tipo: 'fim', erro: null } satisfies RespostaSheetParts);
+        return;
+      }
       const manterPreventivo = pedido.folhaPreventiva === true;
-      const resolvidos = pedido.resolvedPorNivel;
-      const secoes = pedido.secoesPorId;
       // Plantas primeiro (resposta rápida), depois cortes/elevações.
       const ordenadas = [...pedido.viewports].sort((a, b) => (a.view.kind === 'plan' ? 0 : 1) - (b.view.kind === 'plan' ? 0 : 1));
       for (const vp of ordenadas) {
         if (pedido.versao < ultimaVersaoPedido) break;
-        let parts = null;
-        if (vp.view.kind === 'plan') {
-          const rn = resolvidos?.[vp.view.levelId];
-          if (!rn) await prepararKernel(pedido.kernelV2, pedido.urlWasm);
-          parts = planPartsOf(ultimoProjeto, vp.view.levelId, vp, pedido.lang, vp.view.planId, undefined, rn, manterPreventivo);
-        } else if (vp.view.kind === 'section') {
-          const secId = vp.view.sectionId;
-          const secRes = secoes?.[secId];
-          const secView = secRes ? ultimoProjeto.views.find((x) => x.id === secId) : undefined;
-          if (secRes && secView) {
-            semearSectionCache(ultimoProjeto, sectionLineOf(ultimoProjeto, secView), secRes);
-          } else {
-            await prepararKernel(pedido.kernelV2, pedido.urlWasm);
-          }
-          parts = sectionPartsOf(ultimoProjeto, secId, vp, pedido.lang);
-        }
-        if (!parts) continue;
-        const { payload, transfer } = packViewportParts(parts);
+        const calculado = calcularViewportNoWorker(ultimoProjeto, vp, pedido.lang, {
+          manterPreventivo,
+          resolvedPorNivel: pedido.resolvedPorNivel,
+          secoesPorId: pedido.secoesPorId,
+        });
+        if (!calculado) continue;
+        const { payload, transfer } = packViewportParts(calculado.parts);
         escopo.postMessage(
-          { id: pedido.id, versao: pedido.versao, tipo: 'vista', vpId: vp.id, packed: payload } satisfies RespostaSheetParts,
+          { id: pedido.id, versao: pedido.versao, tipo: 'vista', vpId: vp.id, kernelSig: calculado.kernelSig, packed: payload } satisfies RespostaSheetParts,
           transfer,
         );
       }
@@ -130,7 +152,10 @@ function instalarServidorSheetParts(): void {
   escopo.onmessage = (ev) => {
     const msg = ev.data;
     if (!msg) return;
-    if (msg.tipo === 'aquecer') return;
+    if (msg.tipo === 'aquecer') {
+      void prepararKernel(msg.kernelV2, msg.urlWasm);
+      return;
+    }
     if (msg.versao > ultimaVersaoPedido) ultimaVersaoPedido = msg.versao;
     fila = fila.then(() => processar(msg));
   };
@@ -203,10 +228,12 @@ function obterWorker(): Worker | null {
   }
 }
 
-/** Pré-aquece o worker (sobe a instância sem compilar Wasm nem clonar o projeto). */
+/** Pré-aquece o worker e o kernel Wasm (sem clonar o projeto), garantindo terreno/massa/guarda-corpo/cortina prontos. */
 export function aquecerSheetPartsWorker(): void {
-  if (!obterWorker()) return;
+  const w = obterWorker();
+  if (!w) return;
   cancelarTimerOcioso();
+  w.postMessage({ tipo: 'aquecer', urlWasm: urlDoWasm(), kernelV2: configDoDespacho() } satisfies MensagemSheetParts);
 }
 
 export function encerrarSheetPartsWorker(): void {
@@ -345,7 +372,8 @@ export function useSheetPartsAsync(
         const vp = porId.get(resp.vpId);
         if (vp) {
           const parts = unpackViewportParts(resp.packed);
-          semearViewportParts(p, vp, lang, parts, undefined, manterPreventivo);
+          const semeou = semearViewportParts(p, vp, lang, parts, undefined, manterPreventivo, resp.kernelSig);
+          if (!semeou) workerFalhou = true;
           if (ativoRef.current) setRevisao((r) => r + 1);
         }
         return;
