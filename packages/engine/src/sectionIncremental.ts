@@ -21,13 +21,30 @@ export const estadoDoKernelCorte = (): EstadoKernelCorte =>
  * vizinhos por cota (como a chave de nível da 3D) e, com parede anexada ao telhado, dos telhados. O resultado final é
  * igual ao de `computeSection`: as partes não mudam, só a união e a oclusão (`assembleSection`) rodam de novo.
  */
+let totalMontagensSecao = 0;
+
+/** Quantas montagens completas (`assembleSection`) ocorreram desde o último reset (diagnóstico e testes). */
+export function estatisticasSecaoIncremental(): { montagens: number } {
+  return { montagens: totalMontagensSecao };
+}
+
+export function zerarEstatisticasSecaoIncremental(): void {
+  totalMontagensSecao = 0;
+}
+
 export class SecaoIncremental {
   private readonly partes = new Map<Id, { chave: string; parte: SectionLevelPart }>();
+  private ultimoResultado: { chaveTotal: string; resultado: SectionResult } | null = null;
   /** Quantos pavimentos foram recalculados na última chamada (diagnóstico e testes). */
   recalculados = 0;
 
   calcular(p: Project, line: SectionLine, levelIds: Id[] = p.levels.map((l) => l.id), estadoKernel: EstadoKernelCorte = estadoDoKernelCorte()): SectionResult {
     const chaves = chavesDoCorte(p, line, estadoKernel);
+    const chaveTotal = hashTexto(levelIds.map((id) => `${id}:${chaves.get(id) ?? '-'}`).join('|'));
+    if (this.ultimoResultado && this.ultimoResultado.chaveTotal === chaveTotal) {
+      this.recalculados = 0;
+      return this.ultimoResultado.resultado;
+    }
     const partes: SectionLevelPart[] = [];
     this.recalculados = 0;
     for (const id of levelIds) {
@@ -43,7 +60,10 @@ export class SecaoIncremental {
       partes.push(parte);
     }
     for (const id of [...this.partes.keys()]) if (!levelIds.includes(id)) this.partes.delete(id);
-    return assembleSection(p, line, partes);
+    totalMontagensSecao++;
+    const resultado = assembleSection(p, line, partes);
+    this.ultimoResultado = { chaveTotal, resultado };
+    return resultado;
   }
 }
 

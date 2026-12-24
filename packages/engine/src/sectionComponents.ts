@@ -1,8 +1,19 @@
 import { intersection, ringArea, type Polygon, type Ring, type Vec2 } from '@hestia/geom';
-import { caixaLocalDaPlaca, ehFamiliaPlacaParametrica, isComponent, levelElevation, resolverMaterialVisualPeca, type Component, type Id, type Project } from '@hestia/model';
+import { caixaLocalDaPlaca, ehFamiliaPlacaParametrica, levelElevation, resolverMaterialVisualPeca, type Component, type Id, type Project } from '@hestia/model';
 import { resolverComponente } from './componentes/instancia.ts';
 import type { PecaResolvida } from './componentes/pecas.ts';
 import type { SectionBeyond, SectionOrigin } from './section.ts';
+import {
+  chaveDaLinhaDeCorte,
+  classificarAnelNaFaixa,
+  gravarCacheComponenteSecao,
+  lerCacheComponenteSecao,
+  obterIndiceSecaoDoNivel,
+  registrarComponenteCache,
+  registrarIntersecaoEvitada,
+  registrarRejeicaoFora,
+  type ResComponenteSecao,
+} from './sectionCacheElemento.ts';
 import { EPS_T, lineIntervals, rect, sectionFrame, type SectionLine } from './sectionGeom.ts';
 
 /** Corte e projeção dos componentes (móveis) de um nível na vista de corte ou elevação. */
@@ -42,6 +53,70 @@ function anelDaPeca(c: Component, peca: PecaResolvida): Ring | null {
   return ring;
 }
 
+function processarAnelComponente(
+  ring: Ring,
+  z0: number,
+  z1: number,
+  materialId: Id,
+  componentId: Id,
+  line: SectionLine,
+  length: number,
+  d: Vec2,
+  n: Vec2,
+  slab: ReturnType<typeof sectionFrame>['slab'],
+  along: (v: Vec2) => number,
+  dist: (v: Vec2) => number,
+  out: ResComponenteSecao,
+): void {
+  const cls = classificarAnelNaFaixa(ring, line.a, d, n, length, line.depth);
+  if (cls.classe === 'fora') {
+    registrarRejeicaoFora();
+    return;
+  }
+  if (cls.classe === 'dentro') {
+    registrarIntersecaoEvitada();
+    const tMin = Math.max(0, cls.tMin);
+    const tMax = Math.min(length, cls.tMax);
+    if (tMax - tMin < EPS_T) return;
+    out.beyond.push({
+      componentId,
+      materialId,
+      layerIndex: 0,
+      depth: Math.max(0, cls.wMin),
+      polygons: [[rect(tMin, tMax, z0, z1)]],
+    });
+    out.zMin = Math.min(out.zMin, z0);
+    out.zMax = Math.max(out.zMax, z1);
+    return;
+  }
+  const origin: SectionOrigin = { componentId };
+  for (const [t0, t1] of lineIntervals([ring], line.a, d, n)) {
+    const lo = Math.max(0, t0);
+    const hi = Math.min(length, t1);
+    if (hi - lo < EPS_T) continue;
+    out.cut.push({ materialId, polygon: [rect(lo, hi, z0, z1)], origin });
+    out.zMin = Math.min(out.zMin, z0);
+    out.zMax = Math.max(out.zMax, z1);
+  }
+  for (const sp of intersection([[ring]], slab)) {
+    const outer = sp[0];
+    if (!outer || outer.length < 3) continue;
+    const ts = outer.map(along);
+    const tMin = Math.max(0, Math.min(...ts));
+    const tMax = Math.min(length, Math.max(...ts));
+    if (tMax - tMin < EPS_T) continue;
+    out.beyond.push({
+      componentId,
+      materialId,
+      layerIndex: 0,
+      depth: Math.max(0, Math.min(...outer.map(dist))),
+      polygons: [[rect(tMin, tMax, z0, z1)]],
+    });
+    out.zMin = Math.min(out.zMin, z0);
+    out.zMax = Math.max(out.zMax, z1);
+  }
+}
+
 /**
  * Resolve cada componente paramétrico do nível e projeta suas peças sólidas em (t, z) no plano de corte (`cut`) e na
  * faixa de visão além do corte (`beyond`), preservando `componentId` para oclusão, seleção e visibilidade.
@@ -53,97 +128,60 @@ export function sectionOfComponents(p: Project, levelId: Id, line: SectionLine):
 
   const along = (v: Vec2): number => (v.x - line.a.x) * d.x + (v.y - line.a.y) * d.y;
   const dist = (v: Vec2): number => (v.x - line.a.x) * n.x + (v.y - line.a.y) * n.y;
-  const grow = (z0: number, z1: number): void => {
-    out.zMin = Math.min(out.zMin, z0);
-    out.zMax = Math.max(out.zMax, z1);
-  };
-
-  const componentes = Object.values(p.elements)
-    .filter((e): e is Component => isComponent(e) && e.levelId === levelId)
-    .sort((a, b) => a.order - b.order);
+  const planoKey = chaveDaLinhaDeCorte(line);
+  const elevNivel = levelElevation(p, levelId);
+  const componentes = obterIndiceSecaoDoNivel(p, levelId).components;
 
   for (const c of componentes) {
     const familia = p.componentFamilies?.[c.familyId];
-    if (ehFamiliaPlacaParametrica(familia)) {
-      const caixa = caixaLocalDaPlaca(familia!, c);
-      if (!caixa) continue;
-      const ring: Ring = [
-        pontoNoMundo(c, caixa.min[0], caixa.min[1]),
-        pontoNoMundo(c, caixa.max[0], caixa.min[1]),
-        pontoNoMundo(c, caixa.max[0], caixa.max[1]),
-        pontoNoMundo(c, caixa.min[0], caixa.max[1]),
-      ];
-      if (ringArea(ring) < 0) ring.reverse();
-      const baseZ = levelElevation(p, c.levelId) + c.z;
-      const z0 = baseZ + caixa.min[2];
-      const z1 = baseZ + caixa.max[2];
-      if (z1 - z0 <= 1e-9) continue;
-      const origin: SectionOrigin = { componentId: c.id };
-      const materialId = resolverMaterialVisualPeca(c, 'bloco', 'mat_preto');
-      for (const [t0, t1] of lineIntervals([ring], line.a, d, n)) {
-        const lo = Math.max(0, t0);
-        const hi = Math.min(length, t1);
-        if (hi - lo < EPS_T) continue;
-        out.cut.push({ materialId, polygon: [rect(lo, hi, z0, z1)], origin });
-        grow(z0, z1);
-      }
-      for (const sp of intersection([[ring]], slab)) {
-        const outer = sp[0];
-        if (!outer || outer.length < 3) continue;
-        const ts = outer.map(along);
-        const tMin = Math.max(0, Math.min(...ts));
-        const tMax = Math.min(length, Math.max(...ts));
-        if (tMax - tMin < EPS_T) continue;
-        out.beyond.push({
-          componentId: c.id,
-          materialId,
-          layerIndex: 0,
-          depth: Math.max(0, Math.min(...outer.map(dist))),
-          polygons: [[rect(tMin, tMax, z0, z1)]],
-        });
-        grow(z0, z1);
-      }
+    const baseZ = elevNivel + c.z;
+    const hit = lerCacheComponenteSecao(c, planoKey, familia, p.materials, baseZ);
+    if (hit) {
+      registrarComponenteCache(true);
+      for (let i = 0; i < hit.cut.length; i++) out.cut.push(hit.cut[i]!);
+      for (let i = 0; i < hit.beyond.length; i++) out.beyond.push(hit.beyond[i]!);
+      if (hit.zMin < out.zMin) out.zMin = hit.zMin;
+      if (hit.zMax > out.zMax) out.zMax = hit.zMax;
       continue;
     }
-    const res = resolverComponente(p, c);
-    if (res.pecas.length === 0) continue;
-    const baseZ = levelElevation(p, c.levelId) + c.z;
-    const origin: SectionOrigin = { componentId: c.id };
 
-    for (const peca of res.pecas) {
-      if (peca.vazio) continue;
-      const ring = anelDaPeca(c, peca);
-      if (!ring) continue;
-      const z0 = baseZ + peca.origem[2];
-      const z1 = z0 + peca.extensao[2];
-      if (z1 - z0 <= 1e-9) continue;
-      const materialId = resolverMaterialVisualPeca(c, peca.papel, peca.material ?? undefined);
-
-      for (const [t0, t1] of lineIntervals([ring], line.a, d, n)) {
-        const lo = Math.max(0, t0);
-        const hi = Math.min(length, t1);
-        if (hi - lo < EPS_T) continue;
-        out.cut.push({ materialId, polygon: [rect(lo, hi, z0, z1)], origin });
-        grow(z0, z1);
+    registrarComponenteCache(false);
+    const itemOut: ResComponenteSecao = { cut: [], beyond: [], zMin: Infinity, zMax: -Infinity };
+    if (ehFamiliaPlacaParametrica(familia)) {
+      const caixa = caixaLocalDaPlaca(familia!, c);
+      if (caixa) {
+        const ring: Ring = [
+          pontoNoMundo(c, caixa.min[0], caixa.min[1]),
+          pontoNoMundo(c, caixa.max[0], caixa.min[1]),
+          pontoNoMundo(c, caixa.max[0], caixa.max[1]),
+          pontoNoMundo(c, caixa.min[0], caixa.max[1]),
+        ];
+        if (ringArea(ring) < 0) ring.reverse();
+        const z0 = baseZ + caixa.min[2];
+        const z1 = baseZ + caixa.max[2];
+        if (z1 - z0 > 1e-9) {
+          const materialId = resolverMaterialVisualPeca(c, 'bloco', 'mat_preto');
+          processarAnelComponente(ring, z0, z1, materialId, c.id, line, length, d, n, slab, along, dist, itemOut);
+        }
       }
-
-      for (const sp of intersection([[ring]], slab)) {
-        const outer = sp[0];
-        if (!outer || outer.length < 3) continue;
-        const ts = outer.map(along);
-        const tMin = Math.max(0, Math.min(...ts));
-        const tMax = Math.min(length, Math.max(...ts));
-        if (tMax - tMin < EPS_T) continue;
-        out.beyond.push({
-          componentId: c.id,
-          materialId,
-          layerIndex: 0,
-          depth: Math.max(0, Math.min(...outer.map(dist))),
-          polygons: [[rect(tMin, tMax, z0, z1)]],
-        });
-        grow(z0, z1);
+    } else {
+      const res = resolverComponente(p, c);
+      for (const peca of res.pecas) {
+        if (peca.vazio) continue;
+        const ring = anelDaPeca(c, peca);
+        if (!ring) continue;
+        const z0 = baseZ + peca.origem[2];
+        const z1 = z0 + peca.extensao[2];
+        if (z1 - z0 <= 1e-9) continue;
+        const materialId = resolverMaterialVisualPeca(c, peca.papel, peca.material ?? undefined);
+        processarAnelComponente(ring, z0, z1, materialId, c.id, line, length, d, n, slab, along, dist, itemOut);
       }
     }
+    gravarCacheComponenteSecao(c, planoKey, familia, p.materials, baseZ, itemOut);
+    for (let i = 0; i < itemOut.cut.length; i++) out.cut.push(itemOut.cut[i]!);
+    for (let i = 0; i < itemOut.beyond.length; i++) out.beyond.push(itemOut.beyond[i]!);
+    if (itemOut.zMin < out.zMin) out.zMin = itemOut.zMin;
+    if (itemOut.zMax > out.zMax) out.zMax = itemOut.zMax;
   }
   return out;
 }

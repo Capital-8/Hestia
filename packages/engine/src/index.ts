@@ -16,6 +16,7 @@ export * from './schedule.ts';
 export * from './wrap.ts';
 export * from './section.ts';
 export * from './sectionComponents.ts';
+export * from './sectionCacheElemento.ts';
 export * from './sectionGeneric.ts';
 export * from './sectionMembrane.ts';
 export * from './sectionStairs.ts';
