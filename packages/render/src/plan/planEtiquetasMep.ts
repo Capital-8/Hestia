@@ -89,8 +89,9 @@ export function etiquetaConexaoFaltante(no: NoSemPeca, escala: number): Etiqueta
 /** Ângulo do texto em graus, normalizado para (-90, 90]: o texto fica sempre para cima, em qualquer rotação. */
 export function anguloLegivel(dxModelo: number, dyModelo: number): number {
   let ang = (Math.atan2(dyModelo, dxModelo) * 180) / Math.PI;
-  if (ang > 90) ang -= 180;
-  if (ang <= -90) ang += 180;
+  // Folga de arredondamento: um trecho vertical com desvio ínfimo em x não pode virar o texto de cabeça para baixo.
+  if (ang > 90 + 1e-6) ang -= 180;
+  if (ang <= -90 + 1e-6) ang += 180;
   return ang;
 }
 
@@ -226,7 +227,7 @@ export function ancoraEtiquetaTubo(a: Vec2, b: Vec2 | undefined, raioM: number, 
   const ny = dx / len;
   return {
     at: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
-    rotation: -anguloLegivel(dx, dy),
+    rotation: anguloLegivel(dx, dy),
     papel: { escala, fontMm: FONTE_ETIQUETA_MM, desvio: { mm: desvioMm, ux: nx, uy: -ny } },
   };
 }

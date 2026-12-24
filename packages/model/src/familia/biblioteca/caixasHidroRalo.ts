@@ -99,6 +99,10 @@ export const FAMILIA_RALO_SIFONADO: Familia = familiaCaixa({
       { tipo: 'circulo', centro: ['0', '0'], raio: 'L / 2 - e' },
       { tipo: 'linha', de: ['-L * 0.3', '0'], ate: ['L * 0.3', '0'] },
       { tipo: 'linha', de: ['0', '-L * 0.3'], ate: ['0', 'L * 0.3'] },
+      // Contorno da saída do sifão até a boca: é onde o tubo encosta na planta.
+      { tipo: 'linha', de: ['L / 2', '0 - De / 2'], ate: ['Lc', '0 - De / 2'] },
+      { tipo: 'linha', de: ['L / 2', 'De / 2'], ate: ['Lc', 'De / 2'] },
+      { tipo: 'linha', de: ['Lc', '0 - De / 2'], ate: ['Lc', 'De / 2'] },
     ]),
   ],
   verificacoes: [

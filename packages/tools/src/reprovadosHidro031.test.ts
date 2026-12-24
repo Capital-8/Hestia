@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { trechoDeTubo } from '@hestia/engine';
-import { createEmptyProject, familiaDaBiblioteca, isComponent, ProjectStore, type Component, type Familia, type Id, type Project } from '@hestia/model';
+import { createEmptyProject, familiaDaBiblioteca, isComponent, ProjectStore, validateProject, type Component, type Familia, type Id, type Project } from '@hestia/model';
 import { ligarTodasAsPortas } from './ligarTodas.ts';
 import { extremosDoTubo } from './tuboGeometria.ts';
 import type { ToolEnv } from './types.ts';
@@ -157,6 +157,8 @@ describe('reprovados hidro 031: ligar todas as portas', () => {
     }
     const entradas = ligacoesDe(store.project, 'ralo1').filter((id) => id.startsWith('entrada'));
     expect(entradas).toHaveLength(2);
+    // Entrada DN 40 do ralo DN 50 ligada com tubo DN 40 não é erro de DN.
+    expect(validateProject(store.project).filter((i) => i.severity === 'error')).toEqual([]);
     // Chuveiro não tem porta de esgoto: não conta como pendente nem como ligada.
     const semChuveiro = ligarTodasAsPortas(ambiente(store, lv), { ids: ['chu1'] });
     expect(semChuveiro.itens.filter((i) => i.dominio === 'esgoto')).toEqual([]);

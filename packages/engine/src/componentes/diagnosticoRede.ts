@@ -107,6 +107,9 @@ const ehTubo = (c: Component, p: Project): boolean => {
   return categoria === 'tubulacao' || categoria === 'eletroduto';
 };
 
+/** Redução (DN e DN2): cada ponta tem o seu diâmetro, então o nominal não serve para conferir a porta ligada. */
+const temDoisDiametros = (c: Component, p: Project): boolean => p.componentFamilies?.[c.familyId]?.parametros.some((q) => q.id === 'DN2') === true;
+
 /** DN (mm) que o tipo selecionado da instância declara; `null` sem tipo ou sem `DN` no tipo. */
 function dnDoTipoSelecionado(p: Project, c: Component): number | null {
   const familia = p.componentFamilies?.[c.familyId];
@@ -121,11 +124,15 @@ function dnDoTipoSelecionado(p: Project, c: Component): number | null {
  * DN e DN2), então fica de fora; para aparelho/caixa/terminal vale o diâmetro resolvido da porta.
  */
 function dnDaPortaConectada(p: Project, outro: Component, ligacao: LigacaoNoMundo): number | null {
+  if (temDoisDiametros(outro, p)) return null;
   if (ehTubo(outro, p)) return dnDaInstancia(p, outro);
   // Peça de conexão pode ter DN e DN2 (redução); comparar um único nominal daria falso positivo.
   if (p.componentFamilies?.[outro.familyId]?.categoria === 'conexao_tubo' || categoriaDaFamilia(outro.familyId) !== null) return null;
-  const dn = dnDaInstancia(p, outro);
-  return dn ?? Math.round(ligacao.diametro * 1000);
+  // Porta com diâmetro literal (entrada de ralo ou caixa): vale a medida da porta, não o DN da instância.
+  const texto = p.componentFamilies?.[outro.familyId]?.ligacoes?.find((l) => l.id === ligacao.id)?.diametro?.trim();
+  const literal = texto ? Number(texto) : NaN;
+  if (Number.isFinite(literal) && literal > 0) return literal;
+  return dnDaInstancia(p, outro) ?? Math.round(ligacao.diametro * 1000);
 }
 
 /** Diagnóstico de DN incoerente: tipo selecionado x valor próprio da instância, e tubo x porta ligada. */
@@ -137,7 +144,7 @@ function diagnosticarDnIncoerente(p: Project, c: Component, noMundo: Map<Id, Lig
     out.push({ codigo: 'dn_incoerente', elementId: c.id, valor: proprio, limite: tipo });
   }
   const dnTubo = dnDaInstancia(p, c);
-  if (dnTubo === null) return;
+  if (dnTubo === null || temDoisDiametros(c, p)) return;
   for (const lig of noMundo.get(c.id) ?? []) {
     const cx = c.ligacoes?.[lig.id];
     if (!cx) continue;

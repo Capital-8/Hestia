@@ -62,7 +62,7 @@ export function desenharSimboloPrumada(p: Project, c: Component, theme: PlanThem
   strokes.push({ pts: interno, closed: true, widthPx: 1, color: cor, alpha: 1 });
   // Cruz do símbolo + seta (para cima = sobe; para baixo = desce).
   strokes.push({ pts: [{ x: c.x - r, y: c.y }, { x: c.x + r, y: c.y }], closed: false, widthPx: 1, color: cor, alpha: 0.9 });
-  const sobe = sentidoDaPrumada(c) === 'sobe';
+  const sobe = sentidoDaPrumada(p, c) === 'sobe';
   const base = sobe ? c.y - r : c.y + r;
   const ponta = sobe ? c.y + r : c.y - r;
   strokes.push({ pts: [{ x: c.x, y: base }, { x: c.x, y: ponta }], closed: false, widthPx: 1, color: cor, alpha: 0.9 });

@@ -93,10 +93,11 @@ describe('planta do tubo reto (D1, Q1)', () => {
     const p = projetoCom([TUBO]);
     peca(p, 't', TUBO, { x: 3, y: 3 }, { L: 1000 });
     const f = ops(p).strokes.filter((s) => s.closed);
-    expect(f).toHaveLength(2);
+    expect(f).toHaveLength(4); // parede e furo do tubo, mais os dois anéis do símbolo de prumada
     const r = (s: StrokeOp): number => dist(s.pts[0]!, { x: 3, y: 3 });
-    expect(Math.max(r(f[0]!), r(f[1]!))).toBeCloseTo(De / 2, 3);
-    expect(Math.min(r(f[0]!), r(f[1]!))).toBeLessThan(De / 2);
+    const raios = f.map(r);
+    expect(raios.some((v) => Math.abs(v - De / 2) < 5e-4)).toBe(true);
+    expect(Math.min(...raios)).toBeLessThan(De / 2);
   });
   it('rótulo com declividade: tubo a 2% sai com "2,0%" e não ganha % se for horizontal', () => {
     const p = projetoCom([TUBO]);

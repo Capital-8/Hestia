@@ -89,7 +89,7 @@ describe('eletroduto no piso e no teto na planta', () => {
     const p = projetoCom([ELETRICO]);
     peca(p, 'e', ELETRICO, { x: 1, y: 2, z: 0 }, { L: 2000 });
     const fechados = ops(p).strokes.filter((s) => s.closed);
-    expect(fechados).toHaveLength(2);
+    expect(fechados).toHaveLength(4); // anéis do eletroduto e do símbolo de prumada
     for (const s of fechados) expect(s.dash).toBeUndefined();
   });
 

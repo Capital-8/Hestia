@@ -7,7 +7,7 @@ import { mix } from './color.ts';
 import { corDoPapel } from './planComponentsGeo.ts';
 import type { Espessura, FillOp, LabelOp, PlanTheme, StrokeOp } from './types.ts';
 import { algumaEtiquetaLigada, type EtiquetasMep } from '@hestia/model';
-import { ancoraEtiquetaTubo, PRIORIDADE_ETIQUETA, textoEtiquetaTubo, type EtiquetaMep } from './planEtiquetasMep.ts';
+import { ancoraEtiquetaTubo, anguloLegivel, PRIORIDADE_ETIQUETA, textoEtiquetaTubo, type EtiquetaMep } from './planEtiquetasMep.ts';
 
 /*
  * Tubos e conexões MEP na planta (ficha D1, Q1 a Q3). A representação sai dos CORPOS reais da família (extrusão e varredura de
@@ -175,10 +175,7 @@ function rotuloDoTubo(c: Component, partes: Parte[]): LabelOp | null {
   const decl = Math.abs(dz) / Math.hypot(b.x - a.x, b.y - a.y);
   if (decl > 1e-4) partesTxt.push(`${(decl * 100).toFixed(1).replace('.', ',')}%`); // units-ok: declividade em porcentagem, não é medida de projeto
   if (partesTxt.length === 0) return null;
-  let ang = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
-  if (ang > 90) ang -= 180;
-  if (ang < -90) ang += 180;
-  return { at: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, text: partesTxt.join('  '), tone: 'soft', fontPx: 10, rotation: -ang, center: true };
+  return { at: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, text: partesTxt.join('  '), tone: 'soft', fontPx: 10, rotation: anguloLegivel(b.x - a.x, b.y - a.y), center: true };
 }
 
 /** Etiquetas (ficha F8) de cada trecho reto ou prumada do tubo; o texto vem de `textoEtiquetaTubo`, vazio = sem etiqueta. */

@@ -32,6 +32,8 @@ function planta(p: Project, etiquetas?: EtiquetasMep, hidden?: ReadonlySet<strin
   return componentsPlanOps(p, p.levels[0]!.id, LIGHT, hidden, false, 'medium', false, opc);
 }
 const textos = (ls: LabelOp[]): string[] => ls.map((l) => l.text);
+/** Tubo vertical leva sempre o rótulo de prumada, depois das etiquetas. */
+const PRUMADA = 'Esgoto · DN 100 · sobe';
 
 describe('texto da etiqueta de tubo', () => {
   const base = { zInicio: 0.3, zFim: 0.3, vertical: false, declividade: 0 };
@@ -182,7 +184,7 @@ describe('planta com etiquetas', () => {
     const p = projetoCom([TUBO]);
     peca(p, 'v', TUBO, { x: 1, y: 1, z: 0 }, { L: 2000, DN: 100 });
     const ls = planta(p, { ...ETIQUETAS_MEP_PADRAO, tuboDn: true, tuboCota: true }).labels;
-    expect(textos(ls)).toEqual(['DN 100  sobe a z 2,00 m']);
+    expect(textos(ls)).toEqual(['DN 100  sobe a z 2,00 m', PRUMADA]);
     expect(ls[0]!.rotation).toBe(0);
   });
   it('conexão ligada: nome da família e DN', () => {
@@ -204,7 +206,7 @@ describe('planta com etiquetas', () => {
     peca(p, 'l2', TUBO, { x: 5, y: 1 });
     p.circuitosEletricos = { c1: { id: 'c1', nome: 'C1', tipo: 'iluminacao', tensao: 127, pontos: [{ componenteId: 'l1', potenciaVA: 100 }, { componenteId: 'l2', potenciaVA: 100 }], cor: '#d9480f' } };
     const ls = planta(p, SO('circuito')).labels;
-    expect(textos(ls)).toEqual(['C1', 'C1']);
+    expect(textos(ls)).toEqual(['C1', 'C1', PRUMADA, PRUMADA]);
     expect(ls[0]!.color).toBe('#d9480f');
     expect(ls[1]!.at.x).toBe(5);
   });
@@ -236,7 +238,7 @@ describe('planta com etiquetas', () => {
     p.circuitosEletricos = { c1: { id: 'c1', nome: 'C1', tipo: 'iluminacao', tensao: 127, pontos: [{ componenteId: 'l1', potenciaVA: 100 }], cor: '#d9480f' } };
     const ls = planta(p, { ...SO('tuboDn'), circuito: true }).labels;
     // premissa atualizada: liberado pelo dono 11/12 — a de menor prioridade é deslocada (com linha de chamada), não removida.
-    expect(textos(ls)).toEqual(['DN 100', 'C1']);
+    expect(textos(ls)).toEqual(['DN 100', 'C1', PRUMADA]);
   });
   it('rótulo antigo (D1) continua valendo quando nenhuma etiqueta nova está ligada', () => {
     const p = projetoCom([TUBO]);
