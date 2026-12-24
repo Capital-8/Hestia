@@ -344,10 +344,13 @@ export function barramentoPadraoNoLado(
 
 /** Folga dos lados da barra deitada: o corpo começa 10 mm para dentro da tampa. */
 const FOLGA_LATERAL_DA_BARRA_MM = 16;
-/** Distância das barras deitadas até a borda (de cima ou de baixo): o terra junto da boca, o neutro logo depois. */
-const DISTANCIA_BARRA_DEITADA_MM = { neutro: 62, terra: 38 } as const;
+/**
+ * Distância das barras deitadas até a borda (de cima ou de baixo): o terra depois de um vão livre junto da boca, por
+ * onde os condutores chegam às saídas sem se embolar, e o neutro logo depois.
+ */
+const DISTANCIA_BARRA_DEITADA_MM = { neutro: 68, terra: 48 } as const;
 /** Três fileiras ou mais: o dobro de condutores em cada boca; as barras se afastam para os números se escalonarem. */
-const DISTANCIA_BARRA_DEITADA_CHEIA_MM = { neutro: 68, terra: 44 } as const;
+const DISTANCIA_BARRA_DEITADA_CHEIA_MM = { neutro: 72, terra: 50 } as const;
 
 export interface DimensoesParaBarramentos {
   L: number;

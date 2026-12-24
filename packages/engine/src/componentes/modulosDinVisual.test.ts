@@ -110,12 +110,12 @@ const MODULOS: ModuloQuadro[] = [
 const VALORES_BASE: Component['values'] = { mostrarInterior: true, modulosDIN: 18, montagem: 'embutir', L: 380, A: 320, P: 95, alavancaCor: 'vermelho' };
 
 describe('módulos DIN: dimensões, alavanca, bornes e cores', () => {
-  it('cada corpo principal mede 18 mm por polo, 83/90/100 mm de altura e 70 mm de profundidade, e o módulo inteiro fica dentro de ±5%', () => {
+  it('cada corpo principal mede 18 mm por polo, 83/90 mm de altura e 70 mm de profundidade, e o módulo inteiro fica dentro de ±5%', () => {
     const r = resolver(MODULOS, VALORES_BASE);
     expect(r.erros).toEqual([]);
     const refs: Record<string, [number, number, number]> = {
       m1: [18, 83, 70], m2: [36, 83, 70], m3: [54, 83, 70],
-      dr2: [36, 90, 70], dr4: [72, 90, 70], dps: [36, 90, 70], g: [54, 100, 70],
+      dr2: [36, 90, 70], dr4: [72, 90, 70], dps: [36, 90, 70], g: [54, 83, 70],
     };
     for (const m of MODULOS) {
       const [W, H, D] = refs[m.id]!;
@@ -231,18 +231,16 @@ describe('módulos DIN: dimensões, alavanca, bornes e cores', () => {
     expect(corpoOk.some((q) => q.id.includes('alavanca'))).toBe(false);
   });
 
-  it('geral em caixa moldada é grafite fosco, alavanca preta larga central e bornes grandes de latão em cima e embaixo', () => {
+  it('o geral é um disjuntor de trilho: mesma cor, uma alavanca por polo acoplada e bornes grandes de latão em cima e embaixo', () => {
     const r = resolver(MODULOS, VALORES_BASE);
     const corpos = r.corpos ?? [];
     const principal = corpos.find((q) => q.id === 'modulo_g')!;
-    expect(corDoMaterial(principal.material)).toBe(CORES.geralCorpo);
-    const alavanca = corpos.find((q) => q.id === 'din_g_alavanca')!;
-    expect(corDoMaterial(alavanca.material)).toBe(CORES.alavancaPreta);
-    expect(alavanca.nome).toContain('preta larga');
-    expect(corpos.find((q) => q.id === 'din_g_marcaPosicao')?.nome).toContain('posição');
+    expect(corDoMaterial(principal.material)).toBe(CORES.disjuntorCorpo);
+    for (const polo of [1, 2, 3]) expect(corpos.some((q) => q.id === `din_g_alavanca${polo}`)).toBe(true);
+    expect(corpos.some((q) => q.id === 'din_g_barraAcoplamento')).toBe(true);
     const b = bboxMm([principal]);
     expect(b.max[0] - b.min[0]).toBeCloseTo(54, 2);
-    expect(b.max[2] - b.min[2]).toBeCloseTo(100, 2);
+    expect(b.max[2] - b.min[2]).toBeCloseTo(83, 2);
     for (const lado of ['Sup', 'Inf'] as const) {
       const bornes = corpos.filter((q) => q.id.startsWith(`din_g_borne${lado}`));
       expect(bornes).toHaveLength(3 * 3);

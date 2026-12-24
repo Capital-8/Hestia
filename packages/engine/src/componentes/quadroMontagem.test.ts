@@ -63,7 +63,7 @@ describe('quadro montagem: interior 3D profissional', () => {
     expect(porId('modulo_m1').material).toBe('comp_disjuntor_branco_acizentado');
     expect(porId('modulo_dr').material).toBe('comp_dr_cinza_claro');
     expect(porId('modulo_dps').material).toBe('comp_dps_cinza_claro');
-    expect(porId('modulo_g').material).toBe('comp_geral_grafite_fosco');
+    expect(porId('modulo_g').material).toBe('comp_disjuntor_branco_acizentado');
     // Detalhes: alavanca preta (padrão de mercado da família), etiqueta, botão do DR, janela do DPS, bornes.
     expect(porId('din_m1_alavanca1').material).toBe('comp_alavanca_preta');
     expect(porId('din_m2_alavanca1').material).toBe('comp_alavanca_preta');

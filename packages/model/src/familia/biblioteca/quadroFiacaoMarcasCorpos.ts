@@ -3,6 +3,7 @@
  * com os circuitos de cada toco e anilha com o número do circuito nas duas pontas de cada condutor. Os números são
  * desenhados em sete segmentos (malha), virados para a frente. Malhas em mm no sistema local da família.
  */
+import { textoNaFace } from './quadroFiacaoTexto.ts';
 import type { Component, Id } from '../../types.ts';
 import type { ResultadoFiacaoQuadro } from '../../quadroFiacaoVista.ts';
 import { rotulosDosCircuitosDoQuadro } from '../../quadroFiacaoRotulos.ts';
@@ -23,12 +24,6 @@ const MATERIAL_NUMERO = 'comp_placa_preto';
 /** Espessura mínima da caixa antes do interior visível de frente. */
 const PAREDE_MM = 9;
 const MEIA_FUNDURA_DO_TOCO_MM = 9;
-
-/** Segmentos acesos de cada dígito: topo, sup. direito, inf. direito, base, inf. esquerdo, sup. esquerdo, meio. */
-const SEGMENTOS: Readonly<Record<string, string>> = {
-  '0': 'abcdef', '1': 'bc', '2': 'abdeg', '3': 'abcdg', '4': 'bcfg', '5': 'acdfg', '6': 'acdefg', '7': 'abc',
-  '8': 'abcdefg', '9': 'abcdfg', '-': 'g', A: 'abcefg', B: 'cdefg', C: 'adef', D: 'bcdeg',
-};
 
 class Malhas {
   private readonly mapa = new Map<string, MalhaMm>();
@@ -60,36 +55,6 @@ function caixaEm(m: MalhaMm, x0: number, x1: number, y0: number, y1: number, z0:
 /** Largura do aro da caixa que fica na frente do interior aberto (mm). */
 const ARO_A_FRENTE_MM = 11.5;
 
-/** Um dígito de largura `w` e altura `h`, centrado em (x, z), na face `y`. */
-function digitoEm(m: MalhaMm, digito: string, x: number, y: number, z: number, w: number, h: number): void {
-  const e = Math.max(0.12, w * 0.2);
-  const barra = (x0: number, x1: number, z0: number, z1: number): void => caixaEm(m, x + x0, x + x1, y - 0.15, y, z + z0, z + z1);
-  const meiaL = w / 2;
-  const meiaA = h / 2;
-  for (const s of SEGMENTOS[digito] ?? '') {
-    if (s === 'a') barra(-meiaL, meiaL, meiaA - e, meiaA);
-    else if (s === 'd') barra(-meiaL, meiaL, -meiaA, -meiaA + e);
-    else if (s === 'g') barra(-meiaL, meiaL, -e / 2, e / 2);
-    else if (s === 'b') barra(meiaL - e, meiaL, 0, meiaA);
-    else if (s === 'c') barra(meiaL - e, meiaL, -meiaA, 0);
-    else if (s === 'f') barra(-meiaL, -meiaL + e, 0, meiaA);
-    else if (s === 'e') barra(-meiaL, -meiaL + e, -meiaA, 0);
-  }
-}
-
-/** Texto de dígitos centrado, numa linha, encolhendo para caber em `largura`. Devolve a largura usada. */
-function textoEm(m: MalhaMm, texto: string, x: number, y: number, z: number, largura: number, altura: number): number {
-  const n = texto.length;
-  if (n === 0) return 0;
-  const w = Math.min(altura * 0.55, largura / (n * 1.4 - 0.4));
-  const h = Math.min(altura, w / 0.55);
-  const total = w * (n * 1.4 - 0.4);
-  [...texto].forEach((d, i) => {
-    if (d !== ' ') digitoEm(m, d, x - total / 2 + w / 2 + i * w * 1.4, y, z, w, h);
-  });
-  return total;
-}
-
 /** Tocos, placas e anilhas da fiação já roteada. */
 export function malhasDasMarcasDaFiacao(res: ResultadoFiacaoQuadro, c: Component, rotulos: Readonly<Record<Id, string>> = {}): MalhaMm[] {
   const malhas = new Malhas();
@@ -117,21 +82,30 @@ export function malhasDasMarcasDaFiacao(res: ResultadoFiacaoQuadro, c: Component
     const [p0, p1] = t.face === 'baixo' ? [ARO_A_FRENTE_MM, boca + 2.5] : [boca - 2.5, res.A - ARO_A_FRENTE_MM];
     if (p1 - p0 < 2) continue;
     caixaEm(malhas.malha(MATERIAL_PLACA, 'fiacao_placa', 'Placas dos circuitos'), t.x - largura / 2, t.x + largura / 2, frente - 0.6, frente, p0, p1);
-    textoEm(malhas.malha(MATERIAL_NUMERO, 'fiacao_numero', 'Números dos circuitos'), texto, t.x, frente - 0.6, (p0 + p1) / 2, largura - 2, p1 - p0 - 1);
+    textoNaFace(malhas.malha(MATERIAL_NUMERO, 'fiacao_numero', 'Números dos circuitos'), texto, t.x, frente - 0.75, (p0 + p1) / 2, largura - 2, p1 - p0 - 1.5);
   }
-  // Na frente de cada disjuntor, o número do circuito em cima e a curva com a corrente embaixo, como no desenho.
+  // Na frente de cada peça, o que o desenho mostra: número do circuito e curva com corrente; no diferencial a corrente e
+  // a sensibilidade; no protetor contra surto a corrente de descarga.
   for (const m of res.layout) {
-    if (m.tipo === 'DPS' || !(m.corrente > 0)) continue;
+    if (!(m.corrente > 0)) continue;
     const y = m.yFrontalMm - 1;
     const largura = Math.min(m.larguraMm - 3, 30);
     const placa = (texto: string, z: number, altura: number): void => {
       if (texto === '') return;
-      caixaEm(malhas.malha(MATERIAL_PLACA, 'fiacao_placa', 'Placas dos circuitos'), m.xCentroMm - largura / 2, m.xCentroMm + largura / 2, y, y + 0.6, z - altura / 2 - 0.8, z + altura / 2 + 0.8);
-      textoEm(malhas.malha(MATERIAL_NUMERO, 'fiacao_numero', 'Números dos circuitos'), texto, m.xCentroMm, y, z, largura - 1.5, altura);
+      // O protetor tem o bloco da frente saliente: a placa vai à frente dele.
+      const face = m.tipo === 'DPS' ? y - 2 : y;
+      caixaEm(malhas.malha(MATERIAL_PLACA, 'fiacao_placa', 'Placas dos circuitos'), m.xCentroMm - largura / 2, m.xCentroMm + largura / 2, face, face + 0.6, z - altura / 2 - 1, z + altura / 2 + 1);
+      textoNaFace(malhas.malha(MATERIAL_NUMERO, 'fiacao_numero', 'Números dos circuitos'), texto, m.xCentroMm, face - 0.15, z, largura - 2, altura);
     };
     const diferencial = m.tipo === 'DR2P' || m.tipo === 'DR4P';
-    placa(diferencial || m.circuitoId === undefined ? '' : nomes[m.circuitoId] ?? '', m.zCentroMm + 23, 8);
-    placa(diferencial ? `${m.corrente}A` : `${m.curva ?? 'C'}${m.corrente}`, m.zCentroMm - 24, 6);
+    if (m.tipo === 'DPS') placa(`${m.corrente} kA`, m.zCentroMm + 14, 7);
+    else if (diferencial) {
+      placa('30 mA', m.zCentroMm + 23, 7);
+      placa(`${m.corrente} A`, m.zCentroMm - 24, 7);
+    } else {
+      placa(m.circuitoId === undefined ? '' : nomes[m.circuitoId] ?? '', m.zCentroMm + 23, 8);
+      placa(`${m.curva ?? 'C'}${m.corrente}`, m.zCentroMm - 24, 6.5);
+    }
   }
   // Anilhas: luva branca logo depois da ponteira, com o número ao longo do condutor.
   for (const a of anilhasDaFiacao(res, c, nomes)) {
@@ -142,8 +116,8 @@ export function malhasDasMarcasDaFiacao(res: ResultadoFiacaoQuadro, c: Component
     const tinta = malhas.malha(MATERIAL_NUMERO, 'fiacao_numero', 'Números dos circuitos');
     if (a.emPe) {
       const passo = a.meia * 2.6;
-      [...a.texto].forEach((d, i) => digitoEm(tinta, d, a.x, y, a.z + ((a.texto.length - 1) / 2 - i) * passo, a.meia * 1.35, passo * 0.8));
-    } else textoEm(tinta, a.texto, a.x, y, a.z, a.comprimento - 1, a.meia * 1.7);
+      [...a.texto].forEach((d, i) => textoNaFace(tinta, d, a.x, y - 0.15, a.z + ((a.texto.length - 1) / 2 - i) * passo, a.meia * 1.35, passo * 0.8));
+    } else textoNaFace(tinta, a.texto, a.x, y - 0.15, a.z, a.comprimento - 1, a.meia * 1.7);
   }
   return malhas.lista();
 }

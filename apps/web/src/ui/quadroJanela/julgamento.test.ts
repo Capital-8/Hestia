@@ -21,6 +21,8 @@ import {
   type Familia,
   type LigacaoInternaQuadro,
   dimensoesBasicasDoQuadro,
+  infoDoBarramento,
+  barramentosPadraoNovosDoQuadro,
   trilhosDistribuidosDoQuadro,
 } from '@hestia/model';
 import { resolverComponente } from '@hestia/engine';
@@ -435,7 +437,39 @@ describe('o 3D cabe na caixa', () => {
       for (let i = 2; i < posicoes.length; i += 3) expect(posicoes[i]!, k.id).toBeLessThanOrEqual(teto - 0.003);
     }
     const materiais = new Set(corpos.map((k) => (k as { material?: string }).material));
-    expect(materiais.has('comp_fio_terra_verde_amarelo') && materiais.has('comp_barramento_terra_faixa_amarela')).toBe(true);
+    expect(materiais.has('comp_fio_terra_verde_amarelo') && materiais.has('comp_barramento_terra_verde')).toBe(true);
+    // A barra de terra é uma régua verde com terminais de latão, sem blocos amarelos por cima.
+    expect(corpos.filter((k) => /_listra_/.test(k.id))).toEqual([]);
+  }, 30000);
+});
+
+describe('com as barras com que a janela começa', () => {
+  // Defeito conhecido, ainda não resolvido: condutores de terra atravessam a barra de neutro do diferencial, que
+  // fica junto da boca, e um neutro passa pela barra geral. `it.fails` deixa de passar quando for corrigido.
+  it.fails('nenhum condutor passa pelo meio de uma barra em que não se liga', () => {
+    carregar(24, circuitosDe(2, 6));
+    editor.store.exec({ type: 'setBarramentosQuadro', quadroId: 'qd', barramentos: barramentosPadraoNovosDoQuadro(dimensoesBasicasDoQuadro(editor.store.project, quadro())) });
+    chegada(2, 'cima');
+    for (const peca of ['geral', 'dps-1p', 'dr-2p']) ok(colocarPeca(editor.store, 'qd', peca));
+    for (let i = 1; i <= 6; i += 1) ok(colocarCircuito(editor.store, 'qd', `c${i}`));
+    ok(ligarFaltantes(editor.store, 'qd'));
+    const c = quadro();
+    const v = vistaFrontalDaFiacao(editor.store.project, c);
+    const atravessam = new Set<string>();
+    for (const b of barramentosDoQuadro(c)) {
+      const info = infoDoBarramento(editor.store.project, c, b);
+      const { x, z, largura, altura } = info.retangulo;
+      for (const f of v.fios) {
+        if ([f.fio.de, f.fio.para].some((t) => t.startsWith(`bus_${b.id}_`))) continue;
+        const pts = f.rota.pontos;
+        for (let i = 1; i < pts.length; i++) for (let t = 0; t <= 1; t += 0.1) {
+          const q = [0, 1, 2].map((k) => pts[i - 1]![k]! + (pts[i]![k]! - pts[i - 1]![k]!) * t);
+          // Rente à frente da barra (encostando nos parafusos) passa; além do meio dela seria atravessar a peça.
+          if (q[0]! >= x && q[0]! <= x + largura && q[2]! >= z && q[2]! <= z + altura && q[1]! > info.yCentroMm) atravessam.add(`${f.fio.de}>${f.fio.para} em ${b.id}`);
+        }
+      }
+    }
+    expect([...atravessam]).toEqual([]);
   }, 30000);
 });
 

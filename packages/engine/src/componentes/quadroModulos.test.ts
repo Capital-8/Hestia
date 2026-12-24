@@ -183,7 +183,7 @@ describe('quadro: medidas do modelo dentro de ±5% da referência escolhida', ()
     }
   });
 
-  it('o disjuntor resolvido mede 18 mm por polo, 83/90/100 mm de altura e 70 mm de profundidade', () => {
+  it('o disjuntor resolvido mede 18 mm por polo, 83/90 mm de altura e 70 mm de profundidade', () => {
     const modulos: ModuloQuadro[] = [
       { id: 'm1', tipo: '1P', polos: 1, corrente: 16 },
       { id: 'm2', tipo: '2P', polos: 2, corrente: 20 },
@@ -197,7 +197,7 @@ describe('quadro: medidas do modelo dentro de ±5% da referência escolhida', ()
     const r = resolverComponente(p, c);
     expect(r.erros).toEqual([]);
     const refs: Record<string, [number, number, number]> = {
-      m1: [18, 83, 70], m2: [36, 83, 70], m3: [54, 83, 70], dr2: [36, 90, 70], dr4: [72, 90, 70], dps: [36, 90, 70], g: [54, 100, 70],
+      m1: [18, 83, 70], m2: [36, 83, 70], m3: [54, 83, 70], dr2: [36, 90, 70], dr4: [72, 90, 70], dps: [36, 90, 70], g: [54, 83, 70],
     };
     for (const m of modulos) {
       const corpo = (r.corpos ?? []).filter((q) => q.id === `modulo_${m.id}`);

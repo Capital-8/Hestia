@@ -713,11 +713,13 @@ export function ligarAutomaticamenteQuadro(p: Pick<Project, 'componentFamilies' 
     // A barra do diferencial é uma a mais: procura lugar que não fique por cima das outras.
     if (origemDrId !== undefined) {
       const quadro = { ...c, barramentosQuadro: barramentos };
-      const xs = [base.xMm ?? dim.L / 2, dim.L / 2, dim.L - (base.xMm ?? dim.L / 2)];
+      // Primeiro um pouco afastada da lateral: por ali desce o fio que aterra a caixa.
+      const xs = [(base.xMm ?? dim.L / 2) + 24, base.xMm ?? dim.L / 2, dim.L / 2, dim.L - (base.xMm ?? dim.L / 2)];
       // Até dois trilhos, a barra fica acima das gerais (os neutros sobem aos circuitos sem cruzar os terras); com
       // vários, junto à borda de baixo, onde os condutores das outras fileiras não passam por cima dela.
-      const alturas = trilhos.length > 2 ? [0, 1, 2, 3, 4] : [3, 4, 2, 1, 0];
-      const lugares = alturas.flatMap((k) => xs.map((xMm): BarramentoQuadro => ({ ...novo, xMm, zMm: (base.zMm ?? 0) + k * 16, distanciaMm: (base.distanciaMm ?? 0) + k * 16 })));
+      // Sem lugar acima, fica sob o terra deixando o vão das saídas (10 mm acima da borda padrão).
+      const alturas = trilhos.length > 2 ? [10, 0, 16, 32, 48, 64] : [48, 64, 32, 16, 10, 0];
+      const lugares = alturas.flatMap((k) => xs.map((xMm): BarramentoQuadro => ({ ...novo, xMm, zMm: (base.zMm ?? 0) + k, distanciaMm: (base.distanciaMm ?? 0) + k })));
       novo = lugares.find((q) => podePosicionarBarramento(p, quadro, q, trilhos).ok) ?? novo;
     }
     barramentos.push(novo);
