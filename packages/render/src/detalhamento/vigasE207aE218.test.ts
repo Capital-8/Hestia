@@ -292,7 +292,7 @@ describe('folhas de vigas E-207 a E-218: itens 17, 22 e 27 (folhas alinhadas à 
       expect(vp.at.x <= inner.x0 + 0.01 || encostado, m).toBe(true);
     }
     // E-209 (Térreo), E-213 (Superior) e a última folha da Cobertura não ficam com metade vazia.
-    for (const n of ['E-209', 'E-213', 'E-215', 'E-216', 'E-217']) {
+    for (const n of ['E-208', 'E-212', 'E-214', 'E-215', 'E-216']) {
       const s = (vitrine.sheets ?? []).find((x) => x.number === n);
       if (!s) continue;
       const inner = sheetInnerBox(s);
@@ -393,15 +393,16 @@ describe('correções das folhas de vigas: item 2 (viga vizinha alinhada)', () =
     for (const [m, vizNome] of [['V23', 'V17'], ['V25', 'V19']] as const) {
       const b = porMarca(m);
       const c = montarContextoViga(vitrine, b.id, PT)!;
-      const viz = c.vizinhos.find((v) => v.nome === vizNome);
+      const viz = c.vizinhos.find((v) => v.lado === 'inicio');
       expect(viz, `${m} vizinho ${vizNome}`).toBeDefined();
+      expect(viz!.nome, `${m} vizinho`).toBe('V17, V19');
       expect(viz!.lado).toBe('inicio');
       const minS = Math.min(...c.linhas.map((l) => l.sMin));
       expect(minS, m).toBeLessThan(-0.5);
       expect(viz!.deM, `${m} interrupção cobre a ponta`).toBeLessThanOrEqual(minS);
       expect(viz!.ateM, `${m} trecho vizinho chega ao apoio`).toBeGreaterThanOrEqual(-1e-6);
       const elev = detalharViga(vitrine, b.id, PT).desenhos.find((d) => d.id === 'elevacao')!;
-      expect(textos(elev), m).toContain(vizNome);
+      expect(textos(elev), m).toContain('V17, V19');
       expect(textos(elev), `${m} cota da entrada`).toContain('45');
       const corConcreto = elev.lista.fills[0]!.color;
       const pontosFill = (f: DesenhoDetalhe['lista']['fills'][number]): { x: number; y: number }[] => f.polygons[0]?.[0] ?? [];

@@ -104,7 +104,8 @@ export function desenharLances(project: Project, pilha: readonly LancePilha[], r
   // Barras de cada lance e atribuição de colunas (a continuação do lance de baixo usa a mesma coluna).
   const barras: BarraDoLance[][] = ctxs.map((c, i) => barrasDoLance(c, faixas[i]!.z0));
   // Arranques que saem da fundação sob o lance mais baixo (com a perna da dobra abaixo da base e a cota de ancoragem).
-  for (const a of rec.comFundacao ? arranquesDoPilar(project, pilha[0]!.coluna, zBase) : []) {
+  const arranques = rec.comFundacao ? arranquesDoPilar(project, pilha[0]!.coluna, zBase) : [];
+  for (const a of arranques) {
     const pts = a.barras[0]!;
     const alto = pts.reduce((mx, q) => (q.z > mx.z ? q : mx), pts[0]!);
     barras[0]!.push({ posicao: a.posicao, marcaOrigem: a.marcaOrigem, trajeto: pts, z0: a.z0, z1: a.z1, topoUV: [{ x: alto.u, y: alto.v }], coluna: -1 });
@@ -159,6 +160,8 @@ export function desenharLances(project: Project, pilha: readonly LancePilha[], r
     p.preencher(caixa, p.paleta.concreto);
     p.linha('contorno-concreto', caixa, { closed: true });
     if (fund.marca) p.texto({ x: x1 - m(larguraTextoMm(fund.marca, E.texto.notaMm) + 2), y: fund.z0 + m(1) }, fund.marca, { fontMm: E.texto.notaMm });
+    // Apoio real (estaca ou viga) sem barras de arranque geradas: avisa no próprio desenho, sem inventar armadura.
+    if (arranques.length === 0) p.texto({ x: m(2), y: fund.z0 - m(E.texto.notaMm + 1.2) }, tx(lang, 'semArranque'), { fontMm: E.texto.notaMm });
   }
   // Barras: traço grosso, chamada vertical centrada no trecho e emenda cotada quando há sobreposição.
   barras.forEach((lista, i) => {
@@ -209,7 +212,7 @@ export function desenharLances(project: Project, pilha: readonly LancePilha[], r
       const lim = { z0: Math.max(pe, zLo), z1: Math.min(faixas[i]!.z1, zHi) };
       if (lim.z1 <= lim.z0) continue;
       const centro = Math.min(Math.max((Math.max(b.z0, zLo) + Math.min(b.z1, zHi)) / 2, lim.z0 + meia), Math.max(lim.z0 + meia, lim.z1 - meia));
-      p.textoVertical(x + m(3.4), centro, txt, { cor: b.trajeto ? p.paleta.arranque : undefined });
+      p.textoVertical(x + m(4.8), centro, txt, { cor: b.trajeto ? p.paleta.arranque : undefined });
       if (b.deBaixo && b.deBaixo.z1 < zHi && b.z0 > zLo) p.seg('lider', { x, y: b.deBaixo.z1 }, { x, y: b.z0 }, { cor: p.paleta.continuacao });
     }
   });

@@ -83,7 +83,7 @@ export interface RotuloApoio {
 
 export function posicionarRotulos(p: Pincel, c: ContextoViga, apoios: readonly RotuloApoio[]): void {
   const naipes = caixasDosTracos(p);
-  const folga = p.m(0.25);
+  const folga = p.m(1.2);
   // Nomes das vigas vizinhas: acima (ou abaixo) do trecho desenhado, sem cruzar nada.
   for (const v of c.vizinhos) {
     const lw = p.m(larguraTextoMm(v.nome, E.texto.corpoMm));

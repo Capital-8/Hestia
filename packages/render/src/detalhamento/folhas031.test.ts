@@ -294,11 +294,14 @@ describe('folhas estruturais 031: bloco, continuidade e folhas do modelo', () =>
         const des = desenho(d, id);
         const nome = nomes[lang]![camada]!;
         expect(des.titulo, `${lang} ${id}`).toContain(nome);
-        const tit = des.lista.labels.find((l) => l.text === tx(lang, 'planta').toUpperCase())!;
-        const cam = des.lista.labels.find((l) => l.text === nome && Math.abs((l.at.y) - tit.at.y) < 1e-9)!;
-        expect(cam, `${lang} ${id}`).toBeDefined();
-        expect(cam.papel?.fontMm).toBe(ESTILO_DESENHO_DETALHAMENTO.texto.subtituloMm);
-        expect(tit.papel?.fontMm).toBe(cam.papel?.fontMm);
+        const titulo = `${tx(lang, 'planta').toUpperCase()} - ${nome}`;
+        const tit = des.lista.labels.find((l) => l.text === titulo)!;
+        expect(tit, `${lang} ${id}`).toBeDefined();
+        expect(tit.papel?.fontMm).toBe(ESTILO_DESENHO_DETALHAMENTO.texto.subtituloMm);
+        const sublinhado = des.lista.strokes.find((x) => x.role === 'titulo')!;
+        expect(sublinhado, `${lang} ${id}`).toBeDefined();
+        const larguraLinha = (sublinhado.pts[1]!.x - sublinhado.pts[0]!.x) * (1000 / des.escala);
+        expect(larguraLinha, `${lang} ${id}`).toBeCloseTo(larguraTextoMm(titulo, ESTILO_DESENHO_DETALHAMENTO.texto.subtituloMm), 5);
       }
     }
   });
