@@ -471,7 +471,7 @@ export function componentsPlanOps(
         if (visivel) etq.push(etiquetaConexaoFaltante(no, tubo.escala!));
       }
     }
-    const lista = comoEtiquetasDeTubo(p, levelId, escala, ajustarEtiquetasAoAmbiente(p, levelId, mesclarEtiquetasMep(etq)));
+    const lista = comoEtiquetasDeTubo(p, levelId, escala, ajustarEtiquetasAoAmbiente(p, levelId, mesclarEtiquetasMep(etq)), !etiquetasEscolhidas);
     const posicionadas = posicionarEtiquetasMep(lista, undefined, { obstaculos });
     labels.push(...posicionadas.labels);
     for (const l of posicionadas.labels) { const c = caixaDaEtiqueta(l); if (c) obstaculos.push(c); }

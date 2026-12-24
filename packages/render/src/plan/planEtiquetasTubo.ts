@@ -92,11 +92,11 @@ const PASSOS_TUBO_MM: readonly (readonly [number, number])[] = [1.5, 3, 4.5, 6, 
   ([[0, -1], [0, 1], [1, 0], [-1, 0], [1, -1], [-1, -1], [1, 1], [-1, 1]] as const).map(([x, y]) => [x * r, y * r] as const),
 );
 
-/** Une os trechos repetidos e diz o que a etiqueta de tubo não pode cobrir nem cruzar. */
-export function comoEtiquetasDeTubo(p: Project, levelId: string, escala: number, itens: readonly EtiquetaMep[]): EtiquetaMep[] {
+/** Une os trechos repetidos (`unir`: falso quando o usuário escolheu as etiquetas, que então saem em todos os trechos) e diz o que a etiqueta de tubo não pode cobrir nem cruzar. */
+export function comoEtiquetasDeTubo(p: Project, levelId: string, escala: number, itens: readonly EtiquetaMep[], unir = true): EtiquetaMep[] {
   if (!itens.some((it) => TRECHO_DO_ROTULO.has(it.label))) return [...itens];
   // Folga de 0,4 mm de papel em volta do traço.
   const folga = (0.4 * escala) / 1000;
   const obstaculos = caixasDeParedesETubos(p, levelId).map((c) => ({ minX: c.minX - folga, minY: c.minY - folga, maxX: c.maxX + folga, maxY: c.maxY + folga }));
-  return unirTrechosIguais(itens).map((it) => (TRECHO_DO_ROTULO.has(it.label) ? { ...it, posicionamento: { passos: PASSOS_TUBO_MM, obstaculos, semCruzar: true } } : it));
+  return (unir ? unirTrechosIguais(itens) : [...itens]).map((it) => (TRECHO_DO_ROTULO.has(it.label) ? { ...it, posicionamento: { passos: PASSOS_TUBO_MM, obstaculos, semCruzar: true } } : it));
 }
