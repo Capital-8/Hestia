@@ -14,7 +14,7 @@ export const TAB_ESTRUTURA: RibbonTab = {
       // tipo estrutural. "Piso estrutural" segue como espaço reservado (piso é outro elemento) e o "Laje" desativado de
       // Fundação fica como está (outra função futura).
       act('lajeEstrutural', 'large', t('Laje estrutural', 'Structural slab')),
-      act('armaduraNegativa', 'large', t('Armadura negativa', 'Negative reinforcement')),
+      act('armaduraNegativa', 'large', t('Armadura negativa da laje', 'Slab negative reinforcement')),
       soon(t('Piso estrutural', 'Structural Floor'), 'slab'),
       soon(t('Treliça', 'Truss'), 'truss'),
       soon(t('Contraventamento', 'Brace'), 'brace'),

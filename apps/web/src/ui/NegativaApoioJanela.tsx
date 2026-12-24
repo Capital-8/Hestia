@@ -173,6 +173,21 @@ export function NegativaApoioJanela(): ReactElement | null {
 
   if (!ativo || !beamId || !beam || beam.kind !== 'beam') return null;
 
+  const subtitulo = ((): string => {
+    const viga = nomeVigaNegativa(beam);
+    if (trechos.length > 1) return t('neg_sub_varias_sobre_viga', { viga });
+    const unico = trechos[0];
+    if (!unico) return viga;
+    if (unico.tipo === 'balanco') {
+      const laje = unico.lados.balanco?.nome;
+      return laje ? t('neg_sub_laje_sobre_viga', { laje, viga }) : viga;
+    }
+    const nomes = [...new Set([unico.lados.a?.nome, unico.lados.b?.nome].filter((x): x is string => !!x))];
+    if (nomes.length >= 2) return t('neg_sub_lajes_sobre_viga', { lajes: `${nomes[0]}${t('neg_conj_e')}${nomes[1]}`, viga });
+    if (nomes.length === 1) return t('neg_sub_laje_sobre_viga', { laje: nomes[0]!, viga });
+    return viga;
+  })();
+
   const fechar = (): void => desativarNegativaApoio();
   const dividir = (): void => {
     const ids = lajesNaoDivididas.length > 0 ? lajesNaoDivididas : lajesNaoDivididasParaViga(project, beamId);
@@ -336,6 +351,9 @@ export function NegativaApoioJanela(): ReactElement | null {
               {t('neg_opt_manter_ajustadas')}
             </Alternar>
             <Dica>{t('neg_msg_manter_contagem', { n: mantidasNoPavimento })}</Dica>
+            {trechos.length > 0 && alvos.trechos.length === 0 && alvos.vigasMantidas.length > 0 ? (
+              <Dica>{t('neg_msg_todas_ajustadas')}</Dica>
+            ) : null}
           </>
         ) : null}
       </div>
@@ -374,7 +392,7 @@ export function NegativaApoioJanela(): ReactElement | null {
     <Janela
       id="negativa-apoio"
       titulo={t('neg_titulo')}
-      sub={nomeVigaNegativa(beam)}
+      sub={subtitulo}
       tamanho="P"
       onFechar={fechar}
       trapFocus={false}
@@ -390,6 +408,7 @@ export function NegativaApoioJanela(): ReactElement | null {
         />
       }
     >
+      <Dica>{t('neg_msg_barras_topo')}</Dica>
       {corpo}
     </Janela>
   );

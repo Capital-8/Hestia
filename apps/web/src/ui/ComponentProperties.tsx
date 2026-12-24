@@ -168,6 +168,7 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
       motivo === 'fora' && limites !== null ? tm('mov_fora_faixa', { faixa: limites.faixa }) : tm('mov_valor_invalido');
     const recusar = (motivo: 'invalido' | 'fora'): void => definirMensagem(param.id, aviso(motivo));
     const aceitar = (): void => definirMensagem(param.id, null);
+    const descricaoFaixa = limites === null ? undefined : `${id}-faixa`;
     let entrada: ReactElement;
     switch (param.tipo) {
       case 'comprimento':
@@ -181,6 +182,7 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
             max={limites?.max === undefined ? undefined : limites.max / 1000}
             strictRange={limites !== null}
             title={limites?.rotulo}
+            describedBy={descricaoFaixa}
             onInvalid={(_, motivo) => recusar(motivo)}
             onValid={aceitar}
             onCommit={(v) => gravarParametro(param, metrosParaMilimetros(v))}
@@ -198,6 +200,7 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
             max={limites?.max}
             strictRange={limites !== null}
             title={limites?.rotulo}
+            describedBy={descricaoFaixa}
             onInvalid={(_, motivo) => recusar(motivo)}
             onValid={aceitar}
             onCommit={(v) => gravarParametro(param, Math.round(v))}
@@ -215,6 +218,7 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
             max={limites?.max}
             strictRange={limites !== null}
             title={limites?.rotulo}
+            describedBy={descricaoFaixa}
             onInvalid={(_, motivo) => recusar(motivo)}
             onValid={aceitar}
             onCommit={(v) => gravarParametro(param, v)}
@@ -248,30 +252,34 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
         );
         break;
       default:
-        entrada = <TextField id={id} value={String(efetivo.valor ?? '')} mixed={efetivo.misto} onCommit={(v) => gravarParametro(param, v)} />;
+        entrada = <TextField id={id} value={String(efetivo.valor ?? '')} mixed={efetivo.misto} describedBy={descricaoFaixa} onCommit={(v) => gravarParametro(param, v)} />;
         break;
     }
+    const restaurar = temSobreposicao(param.id) ? (
+      <button
+        type="button"
+        className="chiplink mov-param-restaurar"
+        title={tm('mov_voltar_tipo')}
+        aria-label={tm('mov_remover_valor', { nome: param.nome })}
+        onClick={() => gravarParametro(param, null)}
+      >
+        ↺
+      </button>
+    ) : null;
     return (
       <div key={param.id}>
         <Row label={param.id === 'orientacao' ? tm('elet_orientacao_nome') : param.nome} htmlFor={id}>
-          {entrada}
-          {limites !== null && <span className="hint" title={tm('mov_faixa_aceita', { faixa: limites.faixa })}> {limites.rotulo}</span>}
+          {restaurar !== null ? (
+            <span className="mov-param-linha">
+              {entrada}
+              {restaurar}
+            </span>
+          ) : (
+            entrada
+          )}
+          {limites !== null ? <span id={descricaoFaixa} className="sr-only">{limites.rotulo}</span> : null}
         </Row>
         {erro && <div className="hint erro" role="alert">{erro}</div>}
-        {temSobreposicao(param.id) && (
-          <div className="prow">
-            <span />
-            <button
-              type="button"
-              className="chiplink"
-              title={tm('mov_voltar_tipo')}
-              aria-label={tm('mov_remover_valor', { nome: param.nome })}
-              onClick={() => gravarParametro(param, null)}
-            >
-              ↺
-            </button>
-          </div>
-        )}
       </div>
     );
   };
@@ -357,7 +365,7 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
       )}
       {familia && placaParametrica && <ComponentePropriedadesPlaca familia={familia} components={components} />}
       {familia && ehFamiliaBlocoEmergencia(familia) && <ComponentePropriedadesEmergencia familia={familia} components={components} />}
-      {familia && <ComponentPropEscolhas familia={familia} components={components} />}
+      {familia && <ComponentPropEscolhas familia={familia} components={components} excluirParametros={parametros.map((param) => param.id)} />}
       {familia && <ComponentFotometria familia={familia} components={components} />}
       {noPiso.length > 0 && (
         <Group title={t('mov_luz_no_piso')}>
@@ -390,7 +398,7 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
         <Row label={t('mov_alinhamento')}>
           <button
             type="button"
-            className="btn small"
+            className="btn small mov-align-btn"
             title={t('mov_alinhar_frente_dica')}
             onClick={() => {
               const n = aplicarAlinhamentoFrente(editor.store, components.map((c) => c.id));

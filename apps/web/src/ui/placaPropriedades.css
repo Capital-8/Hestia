@@ -7,3 +7,9 @@
 .placa-mini-txt { font-size: 10px; line-height: 1.1; text-align: center; overflow-wrap: anywhere; }
 .placa-linha { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .placa-aviso-msg { margin: 4px 0 0; }
+
+/* Campos da placa nas linhas padrão do painel, sem estourar a largura de 290 px. */
+.prow > div > .placa-grade { width: 100%; margin: 2px 0; }
+.prow > div > .placa-linha { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; min-width: 0; }
+.prow > div > .segmented, .prow > div > .kit-seg, .prow > div > .kit-linha-ctl > .select { max-width: 100%; min-width: 0; }
+.prow > div > .mov-param-linha { min-width: 0; }

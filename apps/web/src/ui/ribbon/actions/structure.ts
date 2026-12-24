@@ -101,11 +101,11 @@ export const structureActions = {
   // Ferramentas interativas: o clique arma a colocação (pilar, viga, sapata). As ações `pilar.criar`,
   // `viga.criar` e `sapata.criar` são do agente e recebem a geometria pronta; não substituem o clique.
   armaduraNegativa: {
-    label: t('Armadura negativa', 'Negative reinforcement'),
+    label: t('Armadura negativa da laje', 'Slab negative reinforcement'),
     icon: 'rebar',
     hint: t(
-      'Lança a armadura negativa sobre a viga entre lajes ou na borda engastada do balanço, gravando nos mesmos campos do painel.',
-      'Edits the negative reinforcement over the beam between slabs or on the fixed cantilever edge, using the same panel fields.',
+      'Ajusta a armadura negativa da laje sobre a viga entre lajes ou na borda engastada do balanço: barras de cima que cruzam a viga; não altera a armadura da viga.',
+      'Adjusts the slab negative reinforcement over the beam between slabs or on the fixed cantilever edge: top bars crossing the beam; does not change the beam reinforcement.',
     ),
     run: () => {
       if (useNegativaApoio.getState().ativo) {

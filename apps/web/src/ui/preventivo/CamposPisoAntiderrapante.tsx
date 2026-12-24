@@ -1,7 +1,8 @@
 import type { ReactElement } from 'react';
 import { CLASSE_PISO_ANTIDERRAPANTE_PADRAO, classePisoAntiderrapanteDe } from '@hestia/model';
 import { useT } from '../../editor/i18n.ts';
-import { Alternar, CampoTexto, LinhaCampo } from '../kit/index.ts';
+import { Row } from '../fields.tsx';
+import { Alternar, CampoTexto } from '../kit/index.ts';
 
 /*
  * Campos do piso antiderrapante nas propriedades de ambiente, rampa e escada: marca/desmarca e edita a classe como
@@ -20,34 +21,32 @@ export function CamposPisoAntiderrapante({
 }): ReactElement {
   const { t } = useT();
   const marcado = classePisoAntiderrapanteDe({ pisoAntiderrapante: value }) !== undefined;
+  const campoCheck = `${idPrefix}-antislip`;
+  const campoClasse = `${idPrefix}-classe`;
   return (
     <>
-      <LinhaCampo rotulo={t('prv_piso_marcar')} id={`${idPrefix}-antislip`}>
-        {(id) => (
-          <Alternar
-            id={id}
-            checked={marcado}
-            mixed={mixed}
-            ariaLabel={t('prv_piso_marcar')}
-            onChange={(v) => {
-              if (!v) onChange(undefined);
-              else onChange(marcado && value ? value : CLASSE_PISO_ANTIDERRAPANTE_PADRAO);
-            }}
-          />
-        )}
-      </LinhaCampo>
+      <Row label={t('prv_piso_marcar')} htmlFor={campoCheck}>
+        <Alternar
+          id={campoCheck}
+          checked={marcado}
+          mixed={mixed}
+          ariaLabel={t('prv_piso_marcar')}
+          onChange={(v) => {
+            if (!v) onChange(undefined);
+            else onChange(marcado && value ? value : CLASSE_PISO_ANTIDERRAPANTE_PADRAO);
+          }}
+        />
+      </Row>
       {marcado && !mixed ? (
-        <LinhaCampo rotulo={t('prv_piso_classe')} id={`${idPrefix}-classe`} dica={t('prv_piso_dica')}>
-          {(id) => (
-            <CampoTexto
-              id={id}
-              value={value ?? ''}
-              placeholder={t('prv_piso_classe_ph')}
-              ariaLabel={t('prv_piso_classe')}
-              onCommit={(v) => onChange(v.trim() === '' ? undefined : v)}
-            />
-          )}
-        </LinhaCampo>
+        <Row label={t('prv_piso_classe')} htmlFor={campoClasse}>
+          <CampoTexto
+            id={campoClasse}
+            value={value ?? ''}
+            placeholder={t('prv_piso_classe_ph')}
+            ariaLabel={t('prv_piso_classe')}
+            onCommit={(v) => onChange(v.trim() === '' ? undefined : v)}
+          />
+        </Row>
       ) : null}
     </>
   );

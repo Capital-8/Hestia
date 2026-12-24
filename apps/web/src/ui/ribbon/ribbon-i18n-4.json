@@ -3264,19 +3264,19 @@
     "pl": "Zestawienie głowic palowych"
   },
   {
-    "pt": "Armadura negativa",
-    "es": "Armadura negativa",
-    "de": "Negativbewehrung",
-    "fr": "Armature négative",
-    "it": "Armatura negativa",
-    "pl": "Zbrojenie negatywne"
+    "pt": "Armadura negativa da laje",
+    "es": "Armadura negativa de la losa",
+    "de": "Negativbewehrung der Decke",
+    "fr": "Armature négative de la dalle",
+    "it": "Armatura negativa del solaio",
+    "pl": "Zbrojenie negatywne płyty"
   },
   {
-    "pt": "Lança a armadura negativa sobre a viga entre lajes ou na borda engastada do balanço, gravando nos mesmos campos do painel.",
-    "es": "Lanza la armadura negativa sobre la viga entre losas o en el borde empotrado del voladizo, grabando en los mismos campos del panel.",
-    "de": "Bearbeitet die Negativbewehrung über dem Träger zwischen Decken oder am eingespannten Kragrand und schreibt in dieselben Felder des Panels.",
-    "fr": "Modifie l’armature négative sur la poutre entre dalles ou sur le bord encastré du porte-à-faux, dans les mêmes champs du panneau.",
-    "it": "Modifica l’armatura negativa sulla trave tra solai o sul bordo incastrato dello sbalzo, negli stessi campi del pannello.",
-    "pl": "Edytuje zbrojenie negatywne na belce między płytami lub na zabetonowanej krawędzi wspornika, w tych samych polach panelu."
+    "pt": "Ajusta a armadura negativa da laje sobre a viga entre lajes ou na borda engastada do balanço: barras de cima que cruzam a viga; não altera a armadura da viga.",
+    "es": "Ajusta la armadura negativa de la losa sobre la viga entre losas o en el borde empotrado del voladizo: barras superiores que cruzan la viga; no altera la armadura de la viga.",
+    "de": "Passt die Negativbewehrung der Decke über dem Träger zwischen Decken oder am eingespannten Kragrand an: obere Stäbe, die den Träger kreuzen; ändert die Trägerbewehrung nicht.",
+    "fr": "Ajuste l’armature négative de la dalle sur la poutre entre dalles ou sur le bord encastré du porte-à-faux : barres supérieures qui traversent la poutre ; ne modifie pas l’armature de la poutre.",
+    "it": "Regola l’armatura negativa del solaio sulla trave tra solai o sul bordo incastrato dello sbalzo: barre superiori che attraversano la trave; non modifica l’armatura della trave.",
+    "pl": "Dostosowuje zbrojenie negatywne płyty nad belką między płytami lub nad zabetonowaną krawędzią wspornika: górne pręty przecinające belkę; nie zmienia zbrojenia belki."
   }
 ]

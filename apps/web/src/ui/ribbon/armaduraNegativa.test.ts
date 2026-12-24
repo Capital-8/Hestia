@@ -29,13 +29,13 @@ describe('aba Estrutura: botão Armadura negativa junto dos comandos de laje', (
     expect(def.icon).toBe('rebar');
     expect(def.hint).toBeTruthy();
     const rotulos: Record<string, string> = {
-      pt: 'Armadura negativa',
-      en: 'Negative reinforcement',
-      es: 'Armadura negativa',
-      de: 'Negativbewehrung',
-      fr: 'Armature négative',
-      it: 'Armatura negativa',
-      pl: 'Zbrojenie negatywne',
+      pt: 'Armadura negativa da laje',
+      en: 'Slab negative reinforcement',
+      es: 'Armadura negativa de la losa',
+      de: 'Negativbewehrung der Decke',
+      fr: 'Armature négative de la dalle',
+      it: 'Armatura negativa del solaio',
+      pl: 'Zbrojenie negatywne płyty',
     };
     for (const [lang, rotulo] of Object.entries(rotulos)) {
       expect(txt(def.label, lang as 'pt'), lang).toBe(rotulo);

@@ -22,8 +22,8 @@ import {
 import { editor, useProject } from '../editor/controller.ts';
 import { useT, type Dict } from '../editor/i18n.ts';
 import { useUi } from '../editor/state.ts';
-import { Group } from './fields.tsx';
-import { Aviso, Botao, CampoNumero, CampoTexto, Dica, LinhaCampo, Lista, Segmentado } from './kit/index.ts';
+import { Group, Row } from './fields.tsx';
+import { Aviso, Botao, CampoNumero, CampoTexto, Dica, Lista, Segmentado } from './kit/index.ts';
 import { aplicarTextoPlacaTodasIguais, aplicarTamanhoPlaca, completarConteudosDaPlaca, ehFamiliaPlaca, reposicionarPlacaMontagem, tamanhoPresetDe } from './placaPropriedades.ts';
 import { aplicarValorDeParametro, comumDe, metrosParaMilimetros, milimetrosParaMetros } from './componentPropAcoes.ts';
 import './placaPropriedades.css';
@@ -130,73 +130,95 @@ export function ComponentePropriedadesPlaca({ familia, components }: Props): Rea
   if (!ehFamiliaPlaca(familia)) return null;
 
   return (
-    <Group title={t('placa_grp_placa')} stateKey="placa-sinalizacao">
-      <LinhaCampo rotulo={t('placa_conteudo')}>
-        <div className="placa-grade" role="group" aria-label={t('placa_conteudo')}>
-          {miniaturas.map((m) => (
-            <button
-              key={m.conteudo}
-              type="button"
-              className={`placa-mini${!conteudo.misto && conteudo.valor === m.conteudo ? ' on' : ''}`}
-              aria-pressed={!conteudo.misto && conteudo.valor === m.conteudo}
-              aria-label={m.rotulo}
-              title={m.rotulo}
-              onClick={() => gravar('conteudo', m.conteudo)}
-            >
-              <img src={m.url} alt="" />
-              <span className="placa-mini-txt">{m.rotulo}</span>
-            </button>
-          ))}
-        </div>
-      </LinhaCampo>
-      <LinhaCampo rotulo={t('placa_modo')}>
-        <Segmentado
-          ariaLabel={t('placa_modo')}
-          value={modo.misto ? 'figura' : modo.valor}
-          opcoes={MODOS_FACE.map((x) => ({ valor: x, rotulo: t(x === 'figura' ? 'placa_modo_figura' : x === 'texto' ? 'placa_modo_texto' : 'placa_modo_figura_texto') }))}
-          onChange={(v) => gravar('modo', v)}
-        />
-      </LinhaCampo>
-      <LinhaCampo rotulo={t('placa_tecnologia')}>
-        <Segmentado
-          ariaLabel={t('placa_tecnologia')}
-          value={tecnologia.misto ? 'fotoluminescente' : tecnologia.valor}
-          opcoes={TECNOLOGIAS_FACE.map((x) => ({ valor: x, rotulo: t(x === 'iluminada' ? 'placa_tec_ilum' : 'placa_tec_foto') }))}
-          onChange={(v) => gravar('tecnologia', v)}
-        />
-      </LinhaCampo>
-      <LinhaCampo rotulo={t('placa_face')}>
-        <Segmentado
-          ariaLabel={t('placa_face')}
-          value={face.misto ? 'simples' : face.valor}
-          opcoes={FACES_PLACA.map((x) => ({ valor: x, rotulo: t(x === 'dupla' ? 'placa_face_dupla' : 'placa_face_simples') }))}
-          onChange={(v) => gravar('face', v)}
-        />
-      </LinhaCampo>
-      <LinhaCampo rotulo={t('placa_montagem')}>
-        <Lista
-          ariaLabel={t('placa_montagem')}
-          value={montagem.misto ? 'parede' : montagem.valor}
-          opcoes={MONTAGENS_PLACA.map((x) => ({
-            valor: x,
-            rotulo: t(x === 'sobre_porta' ? 'placa_mont_sobre_porta' : x === 'bandeira' ? 'placa_mont_bandeira' : x === 'suspensa' ? 'placa_mont_suspensa' : 'placa_mont_parede'),
-          }))}
-          onChange={(v) => gravar('montagem', v)}
-        />
-      </LinhaCampo>
-      <LinhaCampo rotulo={t('placa_tamanho')}>
-        <Lista
-          ariaLabel={t('placa_tamanho')}
-          value={preset}
-          opcoes={opcoesTamanho}
-          onChange={trocarPreset}
-          ajustar
-        />
-      </LinhaCampo>
-      <LinhaCampo rotulo={t('placa_largura')}>
-        {(idCampo) => (
+    <>
+      <Group title={t('placa_grp_placa')} stateKey="placa-sinalizacao">
+        <Row label={t('placa_conteudo')}>
+          <div className="placa-grade" role="group" aria-label={t('placa_conteudo')}>
+            {miniaturas.map((m) => (
+              <button
+                key={m.conteudo}
+                type="button"
+                className={`placa-mini${!conteudo.misto && conteudo.valor === m.conteudo ? ' on' : ''}`}
+                aria-pressed={!conteudo.misto && conteudo.valor === m.conteudo}
+                aria-label={m.rotulo}
+                title={m.rotulo}
+                onClick={() => gravar('conteudo', m.conteudo)}
+              >
+                <img src={m.url} alt="" />
+                <span className="placa-mini-txt">{m.rotulo}</span>
+              </button>
+            ))}
+          </div>
+        </Row>
+        <Row label={t('placa_modo')}>
+          <Segmentado
+            ariaLabel={t('placa_modo')}
+            value={modo.misto ? 'figura' : modo.valor}
+            opcoes={MODOS_FACE.map((x) => ({ valor: x, rotulo: t(x === 'figura' ? 'placa_modo_figura' : x === 'texto' ? 'placa_modo_texto' : 'placa_modo_figura_texto') }))}
+            onChange={(v) => gravar('modo', v)}
+          />
+        </Row>
+        <Row label={t('placa_montagem')} htmlFor="p-placa-montagem">
+          <Lista
+            id="p-placa-montagem"
+            ariaLabel={t('placa_montagem')}
+            value={montagem.misto ? 'parede' : montagem.valor}
+            opcoes={MONTAGENS_PLACA.map((x) => ({
+              valor: x,
+              rotulo: t(x === 'sobre_porta' ? 'placa_mont_sobre_porta' : x === 'bandeira' ? 'placa_mont_bandeira' : x === 'suspensa' ? 'placa_mont_suspensa' : 'placa_mont_parede'),
+            }))}
+            onChange={(v) => gravar('montagem', v)}
+          />
+        </Row>
+        <Row label={t('placa_tamanho')} htmlFor="p-placa-tamanho">
+          <Lista
+            id="p-placa-tamanho"
+            ariaLabel={t('placa_tamanho')}
+            value={preset}
+            opcoes={opcoesTamanho}
+            onChange={trocarPreset}
+            ajustar
+          />
+        </Row>
+        <Row label={t('placa_texto')} htmlFor="p-placa-texto">
+          <CampoTexto
+            id="p-placa-texto"
+            value={texto.misto ? '' : texto.valor}
+            mixed={texto.misto}
+            onCommit={(v) => gravar('texto', v)}
+          />
+        </Row>
+        <Row label={t('placa_texto2')} htmlFor="p-placa-texto2">
+          <CampoTexto
+            id="p-placa-texto2"
+            value={texto2.misto ? '' : texto2.valor}
+            mixed={texto2.misto}
+            onCommit={(v) => gravar('texto2', v)}
+          />
+        </Row>
+        {!montagem.misto && montagem.valor === 'suspensa' && <Aviso nivel="aviso">{t('placa_pos_suspensa')}</Aviso>}
+        {avisoIdioma && <Aviso nivel="aviso">{t('placa_aviso_idioma')}</Aviso>}
+      </Group>
+      <Group title={t('m31_mais_opcoes')} stateKey="placa-mais-opcoes" open={false}>
+        <Row label={t('placa_tecnologia')}>
+          <Segmentado
+            ariaLabel={t('placa_tecnologia')}
+            value={tecnologia.misto ? 'fotoluminescente' : tecnologia.valor}
+            opcoes={TECNOLOGIAS_FACE.map((x) => ({ valor: x, rotulo: t(x === 'iluminada' ? 'placa_tec_ilum' : 'placa_tec_foto') }))}
+            onChange={(v) => gravar('tecnologia', v)}
+          />
+        </Row>
+        <Row label={t('placa_face')}>
+          <Segmentado
+            ariaLabel={t('placa_face')}
+            value={face.misto ? 'simples' : face.valor}
+            opcoes={FACES_PLACA.map((x) => ({ valor: x, rotulo: t(x === 'dupla' ? 'placa_face_dupla' : 'placa_face_simples') }))}
+            onChange={(v) => gravar('face', v)}
+          />
+        </Row>
+        <Row label={t('placa_largura')} htmlFor="p-placa-largura">
           <CampoNumero
-            id={idCampo}
+            id="p-placa-largura"
             quantity="length"
             min={0.001}
             max={6}
@@ -204,12 +226,10 @@ export function ComponentePropriedadesPlaca({ familia, components }: Props): Rea
             mixed={largura.misto}
             onCommit={(v) => gravar('L', metrosParaMilimetros(v))}
           />
-        )}
-      </LinhaCampo>
-      <LinhaCampo rotulo={t('placa_altura')}>
-        {(idCampo) => (
+        </Row>
+        <Row label={t('placa_altura')} htmlFor="p-placa-altura">
           <CampoNumero
-            id={idCampo}
+            id="p-placa-altura"
             quantity="length"
             min={0.001}
             max={6}
@@ -217,12 +237,10 @@ export function ComponentePropriedadesPlaca({ familia, components }: Props): Rea
             mixed={altura.misto}
             onCommit={(v) => gravar('A', metrosParaMilimetros(v))}
           />
-        )}
-      </LinhaCampo>
-      <LinhaCampo rotulo={t('placa_h_inst')}>
-        {(idCampo) => (
+        </Row>
+        <Row label={t('placa_h_inst')} htmlFor="p-placa-hinst">
           <CampoNumero
-            id={idCampo}
+            id="p-placa-hinst"
             quantity="length"
             min={0}
             max={3}
@@ -230,38 +248,32 @@ export function ComponentePropriedadesPlaca({ familia, components }: Props): Rea
             mixed={hInst.misto}
             onCommit={(v) => gravar('hInst', metrosParaMilimetros(v))}
           />
-        )}
-      </LinhaCampo>
-      {(tecnologia.misto || tecnologia.valor === 'iluminada') && (
-        <>
-          <LinhaCampo rotulo={t('placa_fluxo')}>
-            {(idCampo) => (
+        </Row>
+        {(tecnologia.misto || tecnologia.valor === 'iluminada') && (
+          <>
+            <Row label={t('placa_fluxo')} htmlFor="p-placa-fluxo">
               <CampoNumero
-                id={idCampo}
+                id="p-placa-fluxo"
                 min={0}
                 max={5000}
                 value={fluxo.misto ? null : fluxo.valor}
                 mixed={fluxo.misto}
                 onCommit={(v) => gravar('fluxo', v)}
               />
-            )}
-          </LinhaCampo>
-          <LinhaCampo rotulo={t('placa_potencia')}>
-            {(idCampo) => (
+            </Row>
+            <Row label={t('placa_potencia')} htmlFor="p-placa-potencia">
               <CampoNumero
-                id={idCampo}
+                id="p-placa-potencia"
                 min={0}
                 max={500}
                 value={potencia.misto ? null : potencia.valor}
                 mixed={potencia.misto}
                 onCommit={(v) => gravar('potencia', v)}
               />
-            )}
-          </LinhaCampo>
-          <LinhaCampo rotulo={t('placa_altura_anot')}>
-            {(idCampo) => (
+            </Row>
+            <Row label={t('placa_altura_anot')} htmlFor="p-placa-altura-anot">
               <CampoNumero
-                id={idCampo}
+                id="p-placa-altura-anot"
                 quantity="length"
                 min={0}
                 max={20}
@@ -269,49 +281,27 @@ export function ComponentePropriedadesPlaca({ familia, components }: Props): Rea
                 mixed={alturaAnot.misto}
                 onCommit={(v) => gravar('alturaAnot', v)}
               />
-            )}
-          </LinhaCampo>
-        </>
-      )}
-      <LinhaCampo rotulo={t('placa_texto')}>
-        {(idCampo) => (
-          <CampoTexto
-            id={idCampo}
-            value={texto.misto ? '' : texto.valor}
-            mixed={texto.misto}
-            onCommit={(v) => gravar('texto', v)}
-          />
+            </Row>
+          </>
         )}
-      </LinhaCampo>
-      <LinhaCampo rotulo={t('placa_texto2')}>
-        {(idCampo) => (
-          <CampoTexto
-            id={idCampo}
-            value={texto2.misto ? '' : texto2.valor}
-            mixed={texto2.misto}
-            onCommit={(v) => gravar('texto2', v)}
-          />
-        )}
-      </LinhaCampo>
-      {!montagem.misto && montagem.valor === 'suspensa' && <Aviso nivel="aviso">{t('placa_pos_suspensa')}</Aviso>}
-      {avisoIdioma && <Aviso nivel="aviso">{t('placa_aviso_idioma')}</Aviso>}
-      {erro && <Aviso nivel="erro">{erro}</Aviso>}
-      <Dica>{t('placa_aplicar_texto_dica')}</Dica>
-      <div className="placa-linha">
-        <Botao
-          variante="small"
-          title={t('placa_aplicar_texto_dica')}
-          onClick={() => {
-            executar(() => {
-              const n = aplicarTextoPlacaTodasIguais(editor.store, ids);
-              setAvisoAplicar(t('placa_aplicar_texto_status', { n }));
-            });
-          }}
-        >
-          {t('placa_aplicar_texto')}
-        </Botao>
-      </div>
-      {avisoAplicar && <Dica>{avisoAplicar}</Dica>}
-    </Group>
+        {erro && <Aviso nivel="erro">{erro}</Aviso>}
+        <Dica>{t('placa_aplicar_texto_dica')}</Dica>
+        <div className="placa-linha">
+          <Botao
+            variante="small"
+            title={t('placa_aplicar_texto_dica')}
+            onClick={() => {
+              executar(() => {
+                const n = aplicarTextoPlacaTodasIguais(editor.store, ids);
+                setAvisoAplicar(t('placa_aplicar_texto_status', { n }));
+              });
+            }}
+          >
+            {t('placa_aplicar_texto')}
+          </Botao>
+        </div>
+        {avisoAplicar && <Dica>{avisoAplicar}</Dica>}
+      </Group>
+    </>
   );
 }

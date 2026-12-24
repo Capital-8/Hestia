@@ -72,7 +72,7 @@ describe('janela pequena da armadura negativa (kit)', () => {
     useNegativaApoio.setState({ beamId: 'v', selecionadas: ['v'], escopo: 'viga' });
     const h = html();
     expect(h).toContain('kit-janela');
-    expect(h).toContain('Armadura negativa');
+    expect(h).toContain('Armadura negativa da laje');
     expect(h).toContain('ponto de partida');
     expect(h).toContain('não calcula nem recomenda quantidade');
     expect(h).not.toContain('não está dividida');
@@ -81,9 +81,9 @@ describe('janela pequena da armadura negativa (kit)', () => {
     expect(h).toContain('Bitola');
     expect(h).toContain('Espaçamento');
     expect(h).toContain('Dobra');
-    expect(h).toContain('Só nesta viga');
-    expect(h).toContain('Vigas selecionadas (1)');
-    expect(h).toContain('Todas do pavimento');
+    expect(h).toContain('Só sobre esta viga');
+    expect(h).toContain('Sobre as vigas selecionadas (1)');
+    expect(h).toContain('Todo o pavimento');
     expect(h).toContain('Remover');
     expect(h).toContain('Aplicar');
     expect(h).toContain('id="neg-bitola"');
@@ -142,7 +142,7 @@ describe('janela pequena da armadura negativa (kit)', () => {
     ativarNegativaApoio();
     useNegativaApoio.setState({ beamId: 'v1', selecionadas: ['v1', 'v2'], escopo: 'selecionadas' });
     const h = html();
-    expect(h).toContain('Vigas selecionadas (2)');
+    expect(h).toContain('Sobre as vigas selecionadas (2)');
     expect(h).toContain('Vigas selecionadas: 2.');
     expect(h).toContain('placeholder="Vários"');
   });
@@ -166,7 +166,7 @@ describe('janela pequena da armadura negativa (kit)', () => {
     ativarNegativaApoio();
     useNegativaApoio.setState({ beamId: 'v1', selecionadas: ['v1'], escopo: 'pavimento', manterAjustadas: true });
     const h = html();
-    expect(h).toContain('Todas do pavimento');
+    expect(h).toContain('Todo o pavimento');
     expect(h).toContain('Manter as que já foram ajustadas');
     expect(h).toMatch(/<input[^>]*type="checkbox"[^>]*checked/);
     expect(h).toContain('Serão mantidas: 1.');
