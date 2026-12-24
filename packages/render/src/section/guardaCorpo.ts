@@ -1,10 +1,61 @@
-import { guardaCorpoNoPonto, guardaCorposNaCaixa, linhasVisiveisGC, planoDaSecao, servicoGuardaCorpo, ServicoGuardaCorpo, type SectionResult } from '@hestia/engine';
+import { comprimentoDaLinhaDeCorte, emSegmentosDoCorte, guardaCorpoNoPonto, guardaCorposNaCaixa, linhasVisiveisGC, planoDaSecao, recortarPolilinhaX, servicoGuardaCorpo, ServicoGuardaCorpo, type LinhaVistaGC, type SectionLine, type SectionResult } from '@hestia/engine';
 import type { Id, Project } from '@hestia/model';
 import { mix } from '../plan/color.ts';
 import type { PlanPaint } from '../plan/style.ts';
 import type { FillOp, PlanTheme, StrokeOp } from '../plan/types.ts';
 
 type Pt = { x: number; y: number };
+
+type CorteGC = { linhas: LinhaVistaGC[]; poligonos: number[] };
+
+/** Recorta as linhas do guarda-corpo ao comprimento da vista: fora do corte/elevação não há peça. */
+function recortarCorteAoLance(corte: CorteGC, comprimento: number): CorteGC {
+  let mudou = false;
+  const linhas: LinhaVistaGC[] = [];
+  for (const l of corte.linhas) {
+    const pedacos = recortarPolilinhaX(l.pontos, l.papel !== 255, 0, comprimento);
+    if (pedacos.length === 1 && pedacos[0]!.pts.length === l.pontos.length && pedacos[0]!.closed === (l.papel !== 255)) {
+      linhas.push(l);
+    } else {
+      mudou = true;
+      for (const pedaco of pedacos) linhas.push({ ...l, pontos: pedaco.pts });
+    }
+  }
+  return mudou ? { linhas, poligonos: corte.poligonos } : corte;
+}
+
+/** Corte do guarda-corpo pelo plano (reto ou segmentado), no mesmo eixo `s` do edifício, dentro do comprimento da vista. */
+function corteGuardaCorpoNoPlano(p: Project, plano: SectionLine): CorteGC | null {
+  const comprimento = comprimentoDaLinhaDeCorte(plano);
+  if (plano.vertices && plano.vertices.length > 0) {
+    const linhas: LinhaVistaGC[] = [];
+    const poligonos: number[] = [];
+    const r = emSegmentosDoCorte(
+      plano,
+      (seg) => {
+        const c = servicoGuardaCorpo().corte(p, null, seg.a.x, seg.a.y, seg.b.x - seg.a.x, seg.b.y - seg.a.y, seg.depth);
+        return c ? [{ linhas: c.linhas, poligonos: c.poligonos }] : null;
+      },
+      (item, offset) => ({
+        linhas: item.linhas.map((l) => ({ ...l, pontos: l.pontos.map((q) => ({ x: q.x + offset, y: q.y })) })),
+        poligonos: item.poligonos,
+      }),
+      (item, length) => {
+        const c = recortarCorteAoLance(item, length);
+        return c.linhas.length > 0 ? [c] : [];
+      },
+    );
+    if (!r) return null;
+    for (const item of r) {
+      linhas.push(...item.linhas);
+      poligonos.push(...item.poligonos);
+    }
+    return recortarCorteAoLance({ linhas, poligonos }, comprimento);
+  }
+  const r = servicoGuardaCorpo().corte(p, null, plano.a.x, plano.a.y, plano.b.x - plano.a.x, plano.b.y - plano.a.y, plano.depth);
+  return r ? recortarCorteAoLance(r, comprimento) : null;
+}
+
 
 /**
  * Guarda-corpos no corte e na elevacao (decisao 0055): as linhas vem do kernel (`guarda_corte`) em coordenadas (s, z) do plano da vista, as mesmas do
@@ -26,9 +77,7 @@ export function guardaCorpoCorteOps(
   if (!paint.visible || !ServicoGuardaCorpo.temGuardaCorpo(p)) return;
   const plano = planoDaSecao(s);
   if (!plano) return;
-  const dx = plano.b.x - plano.a.x;
-  const dy = plano.b.y - plano.a.y;
-  const r = servicoGuardaCorpo().corte(p, null, plano.a.x, plano.a.y, dx, dy, plano.depth);
+  const r = corteGuardaCorpoNoPlano(p, plano);
   if (!r) return;
   const base = dark ? theme.bg : '#ffffff';
   const cor = paint.color ?? theme.ink;
@@ -66,7 +115,7 @@ export function guardaCorposVisiveisNoCorte(p: Project, s: SectionResult, hidden
   if (!ServicoGuardaCorpo.temGuardaCorpo(p)) return [];
   const plano = planoDaSecao(s);
   if (!plano) return [];
-  const r = servicoGuardaCorpo().corte(p, null, plano.a.x, plano.a.y, plano.b.x - plano.a.x, plano.b.y - plano.a.y, plano.depth);
+  const r = corteGuardaCorpoNoPlano(p, plano);
   return r ? [...new Set(linhasVisiveisGC(r.linhas, hidden ?? new Set<Id>()).map((l) => l.guardaId))] : [];
 }
 
@@ -75,7 +124,7 @@ export function guardaCorpoNaCaixaDoCorte(p: Project, s: SectionResult, hidden: 
   if (!ServicoGuardaCorpo.temGuardaCorpo(p)) return [];
   const plano = planoDaSecao(s);
   if (!plano) return [];
-  const r = servicoGuardaCorpo().corte(p, null, plano.a.x, plano.a.y, plano.b.x - plano.a.x, plano.b.y - plano.a.y, plano.depth);
+  const r = corteGuardaCorpoNoPlano(p, plano);
   return r ? guardaCorposNaCaixa(r.linhas, hidden ?? new Set<Id>(), a, b) : [];
 }
 
@@ -87,6 +136,6 @@ export function pickGuardaCorpoNoCorte(p: Project, s: SectionResult, hidden: Rea
   if (!ServicoGuardaCorpo.temGuardaCorpo(p)) return null;
   const plano = planoDaSecao(s);
   if (!plano) return null;
-  const r = servicoGuardaCorpo().corte(p, null, plano.a.x, plano.a.y, plano.b.x - plano.a.x, plano.b.y - plano.a.y, plano.depth);
+  const r = corteGuardaCorpoNoPlano(p, plano);
   return r ? guardaCorpoNoPonto(r.linhas, hidden ?? new Set<Id>(), point, tolerance) : null;
 }

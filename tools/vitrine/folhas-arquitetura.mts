@@ -202,7 +202,10 @@ function vistaMedida(
 ): Id {
   const m = medirCaixaMundo(pRef, view, scale, extra);
   const sv = pRef.views.find((v) => view.kind === 'section' && v.id === view.sectionId);
-  if (view.kind === 'section') m.y0 = Math.min(m.y0, sv?.kind === 'section' ? -1.75 : -1.55); // solo/deck abaixo da obra
+  // Solo/deck abaixo da obra; no corte a faixa de solo (8 mm de papel) e a folga do título entram no limite inferior.
+  if (view.kind === 'section') {
+    m.y0 = Math.min(m.y0, sv?.kind === 'section' ? -1.75 - (8 * scale) / 1000 : -1.55);
+  }
   const k = 1000 / scale;
   const w = (m.x1 - m.x0) * k + 2 * pad;
   const h = (m.y1 - m.y0) * k + 2 * pad;
@@ -314,7 +317,7 @@ export function gerarFolhasArquitetura(store: ProjectStore, opts: { estrutura?: 
   const vista3dBase = (az: number, el: number, dist: number, alvo: Pt & { z: number }): SheetViewSource => ({
     kind: '3d',
     camera: { azimuth: az * (Math.PI / 180), elevation: el * (Math.PI / 180), distance: dist, target: { ...alvo }, ortho: false },
-    hidden: { categories: ['footing'] },
+    hidden: { categories: ['footing', 'column', 'beam'] },
   });
 
   // A-00 — capa
@@ -444,38 +447,6 @@ export function gerarFolhasArquitetura(store: ProjectStore, opts: { estrutura?: 
   const ids = [...NUMEROS_FOLHAS_A.map((num) => todas.find((s) => s.number === num)?.id).filter((x): x is Id => !!x), ...todas.filter((s) => !(NUMEROS_FOLHAS_A as readonly string[]).includes(s.number)).map((s) => s.id)];
   store.exec({ type: 'setSheetOrder', ids });
 
-  // Linhas de interrupção nos cortes do modelo estrutural (a estaca longa não passa do limite desenhado).
-  if (opts.estrutura) {
-    for (const sheet of projectSheets(store.project).filter((s) => /^A-0[15]$/.test(s.number))) {
-      for (const vp of sheet.viewports) {
-        const view = vp.view;
-        if (view.kind !== 'section') continue;
-        const sectionId = view.sectionId;
-        const sv = store.project.views.find((v) => v.id === sectionId);
-        if (!sv || sv.kind !== 'section') continue;
-        const box = { x: vp.at.x, y: vp.at.y, w: vp.size.w, h: vp.size.h };
-        const yBreak = box.y + 5;
-        const x0 = box.x + 4;
-        const x1 = box.x + box.w - 4;
-        const step = (x1 - x0) / 8;
-        const pts = [x0, x0 + step, x0 + step * 2, x0 + step * 3, x0 + step * 4, x0 + step * 5, x0 + step * 6, x0 + step * 7, x1];
-        // anotações do corte estão em (t,z), não em papel; usa z no modelo correspondente à margem inferior da vista
-        const am = vp.anchorModel;
-        if (!am) continue;
-        const k = 1000 / vp.scale;
-        const t0 = am.x + (box.x - vp.anchor!.x) / k;
-        const t1 = am.x + (box.x + box.w - vp.anchor!.x) / k;
-        const zBreak = am.y + (yBreak - vp.anchor!.y) / k;
-        const linhas = [];
-        for (let i = 0; i + 1 < pts.length; i += 2) {
-          linhas.push({ id: newId('dl'), a: { x: t0 + ((t1 - t0) * i) / 8, y: zBreak + (i % 4 === 2 ? 0.12 : 0) }, b: { x: t0 + ((t1 - t0) * (i + 2)) / 8, y: zBreak - (i % 4 === 0 ? 0.12 : -0.12) } });
-        }
-        for (const l of linhas) {
-          try { store.exec({ type: 'addDetailLine', levelId: T, sectionId: sv.id, item: l }); } catch { /* opcional */ }
-        }
-      }
-    }
-  }
   atualizarListaDesenhos(store);
   void levelBox;
   void sectionLineOf;

@@ -1,5 +1,5 @@
 /**
- * Casa vitrine 0.2.9: residência de alto padrão em 2 pavimentos, montada por comandos do modelo (ProjectStore), sem
+ * Casa vitrine 0.3.0: residência de alto padrão em 2 pavimentos, montada por comandos do modelo (ProjectStore), sem
  * passar pela interface. Reproduzível: o mesmo script gera sempre o mesmo projeto.
  *
  *   npx vite-node tools/vitrine/casa-vitrine.mts -- [saida.hestia.json]

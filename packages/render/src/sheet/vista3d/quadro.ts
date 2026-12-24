@@ -26,6 +26,11 @@ export function cameraDe(p: Project, vp: SheetViewport, box: THREE.Box3): OrbitC
  */
 export function enquadrarNoQuadro(orb: OrbitCamera, box: THREE.Box3, folga = 0.92): void {
   if (box.isEmpty()) return;
+  // O enquadramento é medido em proporção canônica (1:1): a mudança de proporção do quadro recalcula a projeção
+  // horizontal sem mudar o tamanho em mm do desenho, então o mesmo modelo tem sempre a mesma forma projetada.
+  const aspect = orb.aspectAtual;
+  const alturaPx = orb.alturaVistaPx;
+  orb.setAspect(alturaPx, alturaPx);
   const { min, max } = box;
   const cantos = [
     [min.x, min.y, min.z], [max.x, min.y, min.z], [min.x, max.y, min.z], [max.x, max.y, min.z],
@@ -77,6 +82,7 @@ export function enquadrarNoQuadro(orb: OrbitCamera, box: THREE.Box3, folga = 0.9
     }
     orb.distance = hi;
   }
+  orb.setAspect(aspect * alturaPx, alturaPx);
   orb.apply();
 }
 

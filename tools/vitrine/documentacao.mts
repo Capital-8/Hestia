@@ -1,5 +1,5 @@
 /**
- * Documentação da casa vitrine 0.2.9, montada por código com as ferramentas do próprio programa (comandos do modelo,
+ * Documentação da casa vitrine 0.3.0, montada por código com as ferramentas do próprio programa (comandos do modelo,
  * ações de documentação da IA, cotas automáticas, elevações automáticas, etiquetas, carimbo e modelo de prancha).
  *
  *   npx vite-node tools/vitrine/documentacao.mts -- [entrada.hestia.json] [saida.hestia.json] [saida.pdf]
@@ -31,10 +31,10 @@ import {
   type StampTemplate,
   type TitleBlock,
 } from '@hestia/model';
-import { areaTableAllRows, openingTagPoint, resolveRooms, buildOpeningSchedule, openingScheduleToCsv } from '@hestia/engine';
+import { areaTableAllRows, computeSection, openingTagPoint, resolveRooms, buildOpeningSchedule, openingScheduleToCsv } from '@hestia/engine';
 import { buildSheetDrawList, computeSectionCached, extensaoDaObra, levelBox, sectionBox } from '@hestia/render';
 import { exportSheetsPdf } from '@hestia/io';
-import { pointInPolygon } from '@hestia/geom';
+import { pointInPolygon, pointInMulti, type MultiPolygon } from '@hestia/geom';
 import { sectionLineOf } from '@hestia/model';
 import { pdfSheetOf } from '../../apps/web/src/editor/sheetImages.ts';
 import { docsActions } from '../../apps/web/src/actions/docs/index.ts';
@@ -224,7 +224,7 @@ for (const role of ['east', 'west']) {
 }
 const fachada = (role: string): Id => pj().views.find((v) => v.kind === 'elevation' && v.role === role)!.id;
 
-/** Nomes dos ambientes cortados pela linha do corte/elevação (no plano (t,z), corpo 2,4 mm). */
+/** Nomes dos ambientes cortados pela linha do corte/elevação (no plano (t,z), corpo 2,4 mm), em área livre do ambiente. */
 function nomesNaSecao(viewId: Id, levelId: Id): void {
   const view = pj().views.find((v) => v.id === viewId)!;
   const pts = [view.a, ...(view.vertices ?? []), view.b];
@@ -256,12 +256,77 @@ function nomesNaSecao(viewId: Id, levelId: Id): void {
     }
     acc += L;
   }
+  const secao = computeSection(pj(), sectionLineOf(pj(), view));
+  const obstaculos: MultiPolygon = [];
+  for (const c of secao.cut) for (const part of c.parts ?? []) obstaculos.push(...part.polygons);
+  for (const b of secao.beyond) obstaculos.push(...b.polygons);
+  for (const o of secao.openings) obstaculos.push(...o.polygons);
+  const solido = (x0: number, y0: number, x1: number, y1: number, poly: MultiPolygon): boolean => {
+    for (const p of poly) for (const ring of p) {
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[i]!, b = ring[(i + 1) % ring.length]!;
+        let t0 = 0, t1 = 1;
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const clip = (p0: number, q0: number): boolean => {
+          if (Math.abs(p0) < 1e-12) return q0 >= 0;
+          const r = q0 / p0;
+          if (p0 < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+          else { if (r < t0) return false; if (r < t1) t1 = r; }
+          return true;
+        };
+        if (clip(-dx, a.x - x0) && clip(dx, x1 - a.x) && clip(-dy, a.y - y0) && clip(dy, y1 - a.y) && t0 <= t1) return true;
+      }
+      for (const q of [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }]) if (pointInMulti(q, [p])) return true;
+    }
+    return false;
+  };
+  const ocupados: Array<{ x0: number; y0: number; x1: number; y1: number }> = [];
+  const piso = pj().levels.find((l) => l.id === levelId)?.elevation ?? 0;
+  const escala = 50;
+  const mPorMm = escala / 1000;
+  const alturaMm = 2.4;
   for (const { room, t0, t1 } of spans.values()) {
     if (t1 - t0 < 1.2) continue;
-    const z = Math.min(1.6, Math.max(0.9, room.ceilingHeight - 0.6));
-    exec({ type: 'addText', levelId, sectionId: viewId, text: { id: newId('txt'), at: { x: (t0 + t1) / 2, y: z }, text: room.name, height: 2.4, rotation: 0 } }, `nome ${room.name} ${viewId}`);
+    const altura = alturaMm * mPorMm;
+    const largura = Math.max(1, room.name.length) * alturaMm * 0.62 * mPorMm;
+    const zPrefer = piso + Math.min(1.6, Math.max(0.9, room.ceilingHeight - 0.6));
+    const zMin = piso + 0.35, zMax = piso + Math.max(0.8, room.ceilingHeight - 0.3);
+    const margemT = 0.08;
+    if (t1 - t0 < largura + 2 * margemT) continue; // não cabe horizontalmente; mantém o centro antigo
+    const tMeio = (t0 + t1) / 2;
+    const passo = 0.1;
+    const ts: number[] = [tMeio];
+    for (let d = passo; d <= (t1 - t0) / 2 + 1e-9; d += passo) {
+      if (tMeio - d >= t0 + margemT + largura / 2) ts.push(tMeio - d);
+      if (tMeio + d <= t1 - margemT - largura / 2) ts.push(tMeio + d);
+    }
+    const zs: number[] = [Math.min(zMax - altura / 2, Math.max(zMin + altura / 2, zPrefer))];
+    for (let d = passo; d <= (zMax - zMin); d += passo) {
+      const z = zs[0]! + d;
+      if (z <= zMax - altura / 2) zs.push(z);
+      const z2 = zs[0]! - d;
+      if (z2 >= zMin + altura / 2) zs.push(z2);
+    }
+    let escolha: { t: number; z: number } | null = null;
+    for (const z of zs) {
+      for (const t of ts) {
+        const x0 = t - largura / 2, x1 = t + largura / 2, y0 = z - altura / 2, y1 = z + altura / 2;
+        if (x0 < t0 + 0.02 || x1 > t1 - 0.02 || y0 < piso + 0.05 || y1 > piso + room.ceilingHeight - 0.05) continue;
+        if (solido(x0, y0, x1, y1, obstaculos)) continue;
+        if (ocupados.some((b) => x0 < b.x1 + 0.05 && b.x0 < x1 + 0.05 && y0 < b.y1 + 0.05 && b.y0 < y1 + 0.05)) continue;
+        escolha = { t, z };
+        break;
+      }
+      if (escolha) break;
+    }
+    if (!escolha) {
+      escolha = { t: tMeio, z: zPrefer };
+    }
+    ocupados.push({ x0: escolha.t - largura / 2, y0: escolha.z - altura / 2, x1: escolha.t + largura / 2, y1: escolha.z + altura / 2 });
+    exec({ type: 'addText', levelId, sectionId: viewId, text: { id: newId('txt'), at: { x: escolha.t, y: escolha.z }, text: room.name, height: 2.4, rotation: 0 } }, `nome ${room.name} ${viewId}`);
   }
 }
+
 // cotas verticais e nomes dos ambientes nos cortes da A-05
 for (const id of [V_A, V_B]) {
   await acao('cotas.secao', { sectionId: id, levelId: T, escala: 50, lado: 'direita', offsetMm: 8, espacamentoMm: 6 });
@@ -291,7 +356,7 @@ const carimbo: StampTemplate = {
     // cabeçalho (logotipo + marca)
     { id: 'faixa', kind: 'rect', x: 0, y: H - 24, w: W, h: 24, widthMm: 0, fill: '#e4e7eb' },
     ln('h0', 0, H - 24, W, H - 24, 0.35),
-    { id: 'logo', kind: 'logo', x: 3, y: H - 21, w: 22, h: 17, fallback: true },
+    { id: 'logo', kind: 'logo', x: 3, y: H - 21, w: 22, h: 17, fallback: false },
     tx('marca', 28, H - 12, W - 31, 8, 'HESTIA', 5.5, { dy: 2 }),
     tx('marca2', 28, H - 21, W - 31, 6, 'projeto exemplo', 2.2, { dy: 1.5 }),
     ln('v-marca', 25, H - 24, 25, H, 0.25),
@@ -322,7 +387,7 @@ const carimbo: StampTemplate = {
     ln('sig-resp', 5, H - 162, W - 5, H - 162, 0.18),
     ln('h6', 0, H - 165, W, H - 165),
     // notas gerais
-    tx('t-notas', 4, 330, W - 8, 5, 'NOTAS', 2.2, { textKey: 'free' }),
+    tx('t-notas', 4, 330, W - 8, 5, 'NOTAS', 2.2),
     tx('n1', 4, 321, W - 8, 5, 'Cotas em metros; níveis em metros.', 2.1),
     tx('n2', 4, 314, W - 8, 5, 'Conferir medidas na obra.', 2.1),
     tx('n3', 4, 307, W - 8, 5, 'Modelo e pranchas gerados no Hestia.', 2.1),
@@ -338,11 +403,9 @@ const carimbo: StampTemplate = {
     fd('data', 'date', 38, 214, 30, 18, 3, { dy: 3 }),
     ln('v-ed', 36, 235, 36, 210),
     ln('h9', 0, 206, W, 206),
-    // revisão e número
-    tx('t-rev', 4, 197, 30, 5, 'REVISÃO', 2.1, { textKey: 'revision' }),
-    fd('rev', 'revision', 4, 176, 30, 18, 3, { dy: 3 }),
-    tx('t-prancha', 38, 197, 30, 5, 'PRANCHA', 2.1, { textKey: 'sheetNumber' }),
-    fd('num', 'sheetNumber', 38, 176, 30, 18, 4.5, { dy: 3, align: 'center' }),
+    // revisão (o número da prancha sai uma vez só, no bloco grande da folha)
+    tx('t-rev', 4, 197, W - 8, 5, 'REVISÃO', 2.1, { textKey: 'revision' }),
+    fd('rev', 'revision', 4, 176, W - 8, 18, 3, { dy: 3 }),
     ln('h10', 0, 170, W, 170),
     // número grande da folha e "n/N"
     tx('t-num', 4, 162, W - 8, 5, 'FOLHA', 2.2, { textKey: 'sheetOf' }),

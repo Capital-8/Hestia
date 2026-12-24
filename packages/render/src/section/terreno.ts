@@ -1,7 +1,7 @@
 /* eslint-disable max-lines -- desenho do terreno no corte com a geometria/cache da faixa de solo no mesmo módulo (ficha solo-corte). */
 import { difference, differenceClipper, intersection, offsetMulti, pointInMulti, unionClipper, type MultiPolygon, type Ring } from '@hestia/geom';
-import { guardaCorpoNoPonto, mapaCorteAterroLigado, guardaCorposNaCaixa, linhasVisiveisGC, planoDaSecao, servicoTerreno, ServicoTerreno, type LinhaCorteTN, type LinhaVistaGC, type SectionResult } from '@hestia/engine';
-import { materialDeSolo, materialDoCatalogoUnico, soloDoTerreno, type HatchKind, type Id, type Material, type Project, type Terrain } from '@hestia/model';
+import { emSegmentosDoCorte, guardaCorpoNoPonto, mapaCorteAterroLigado, guardaCorposNaCaixa, linhasVisiveisGC, planoDaSecao, recortarLinhaTerrenoAoLance, servicoTerreno, ServicoTerreno, type LinhaCorteTN, type LinhaVistaGC, type SectionLine, type SectionResult } from '@hestia/engine';
+import { materialDeSolo, materialDoCatalogoUnico, soloDoTerreno, wallThicknessOf, type HatchKind, type Id, type Material, type Project, type SectionView, type Terrain } from '@hestia/model';
 import { mix } from '../plan/color.ts';
 import { ALFA_MAPA, COR_ATERRO, COR_CORTE } from '../plan/terrenoMapa.ts';
 import type { PlanPaint } from '../plan/style.ts';
@@ -59,11 +59,26 @@ const ORDEM_PAPEL = { silhuetaExistente: 0, silhueta: 1, perfilExistente: 2, cor
  * Linhas do terreno visíveis no plano da vista: vazias sem terreno no projeto, sem plano, sem kernel pronto ou com o terreno oculto. O corte não
  * depende do nível: todo terreno do projeto aparece. Ordenadas do mais longe ao mais perto (silhueta, perfil existente, cortado).
  */
+const deslocarLinhaTerreno = (l: LinhaCorteTN, offset: number): LinhaCorteTN => ({
+  ...l,
+  pontos: offset === 0 ? l.pontos : l.pontos.map((q) => ({ s: q.s + offset, z: q.z })),
+});
+
+/** Corte do terreno pelo plano (reto ou segmentado), já no eixo `s` acumulado do edifício. */
+function corteTerrenoNoPlano(p: Project, plano: SectionLine): LinhaCorteTN[] | null {
+  return emSegmentosDoCorte(
+    plano,
+    (seg) => servicoTerreno().corte(p, { x: seg.a.x, y: seg.a.y }, { x: seg.b.x - seg.a.x, y: seg.b.y - seg.a.y }, seg.depth, null),
+    deslocarLinhaTerreno,
+    recortarLinhaTerrenoAoLance,
+  );
+}
+
 export function linhasDoTerrenoNoCorte(p: Project, s: SectionResult, hidden: ReadonlySet<Id> | undefined): LinhaCorteTN[] {
   if (!ServicoTerreno.temTerreno(p)) return [];
   const plano = planoDaSecao(s);
   if (!plano) return [];
-  const r = servicoTerreno().corte(p, { x: plano.a.x, y: plano.a.y }, { x: plano.b.x - plano.a.x, y: plano.b.y - plano.a.y }, plano.depth, null);
+  const r = corteTerrenoNoPlano(p, plano);
   if (!r) return [];
   return r.filter((l) => l.pontos.length >= 2 && !hidden?.has(l.terrenoId)).sort((a, b) => ORDEM_PAPEL[a.papel] - ORDEM_PAPEL[b.papel]);
 }
@@ -75,7 +90,7 @@ function linhasBrutasDoTerreno(p: Project, s: SectionResult): LinhaCorteTN[] | n
   if (!ServicoTerreno.temTerreno(p)) return null;
   const plano = planoDaSecao(s);
   if (!plano) return null;
-  return servicoTerreno().corte(p, { x: plano.a.x, y: plano.a.y }, { x: plano.b.x - plano.a.x, y: plano.b.y - plano.a.y }, plano.depth, null);
+  return corteTerrenoNoPlano(p, plano);
 }
 
 type OrigemGeometrica = { footingId?: Id; pileId?: Id; beamId?: Id; poolId?: Id; wallId?: Id };
@@ -356,6 +371,240 @@ export function faixasDoSoloNoCorte(p: Project, s: SectionResult, scale: number)
     out.push({ terrenoId: l.terrenoId, hatch: ap.hatch, color: ap.base, faixa });
   }
   return out;
+}
+
+/** Caixa das faces externas das paredes (fachada): as elevações usam essa linha para medir o terreno junto à casa. */
+function caixaDasParedes(p: Project): { minX: number; minY: number; maxX: number; maxY: number } | null {
+  let ok = false;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const e of Object.values(p.elements)) {
+    if (e.kind !== 'wall') continue;
+    const half = (wallThicknessOf(p.wallTypes[e.typeId]) || 0) / 2;
+    for (const q of [e.a, e.b]) {
+      minX = Math.min(minX, q.x - half);
+      maxX = Math.max(maxX, q.x + half);
+      minY = Math.min(minY, q.y - half);
+      maxY = Math.max(maxY, q.y + half);
+      ok = true;
+    }
+  }
+  return ok ? { minX, minY, maxX, maxY } : null;
+}
+
+/**
+ * Perfil do terreno junto à fachada (na face externa das paredes), no mesmo `s` da elevação. A elevação não mostra o
+ * terreno distante projetado nem o solo cortado: só a linha do terreno que encosta na casa.
+ */
+function perfisDoTerrenoNaFachada(p: Project, view: SectionView, plano: SectionLine): Pt[][] | null {
+  if (view.kind !== 'elevation' || !view.role) return null;
+  const caixa = caixaDasParedes(p);
+  if (!caixa) return null;
+  const alvo =
+    view.role === 'south' ? { eixo: 'y' as const, valor: caixa.minY } :
+    view.role === 'north' ? { eixo: 'y' as const, valor: caixa.maxY } :
+    view.role === 'east' ? { eixo: 'x' as const, valor: caixa.maxX } :
+    { eixo: 'x' as const, valor: caixa.minX };
+  const a = alvo.eixo === 'y' ? { x: plano.a.x, y: alvo.valor } : { x: alvo.valor, y: plano.a.y };
+  const b = alvo.eixo === 'y' ? { x: plano.b.x, y: alvo.valor } : { x: alvo.valor, y: plano.b.y };
+  const linha: SectionLine = { a, b, depth: 0.01 };
+  const brutas = corteTerrenoNoPlano(p, linha);
+  if (!brutas) return null;
+  const topos: Pt[][] = [];
+  for (const l of brutas) {
+    if (l.papel !== 'cortado' || l.pontos.length < 4) continue;
+    const topo = l.pontos.slice(0, l.pontos.length - 2).map((q) => ({ x: q.s, y: q.z }));
+    if (topo.length >= 2) topos.push(topo);
+  }
+  return topos;
+}
+
+export interface OpsTerrenoElevacao {
+  strokes: StrokeOp[];
+  /** Perfis (s, z) do terreno na fachada: usados para esconder o que fica abaixo do solo na elevação. */
+  topos: Pt[][];
+}
+
+/**
+ * Terreno na elevação (fachada): uma única linha, o terreno junto à fachada, recortada pelo contorno da casa; nada de
+ * solo cortado, faixa de terra ou terreno distante por trás do edifício.
+ */
+export function terrenoElevacaoOps(
+  p: Project,
+  s: SectionResult,
+  view: SectionView | undefined,
+  theme: PlanTheme,
+  dark: boolean,
+  hidden: ReadonlySet<Id> | undefined,
+  paint: PlanPaint,
+  opcoes: Pick<OpcoesTerrenoCorte, 'noFill' | 'hatchFor' | 'halftone' | 'fillColor' | 'hatchColor' | 'cutLineColor' | 'escala'>,
+): OpsTerrenoElevacao {
+  const out: OpsTerrenoElevacao = { strokes: [], topos: [] };
+  if (!paint.visible || !view || view.kind !== 'elevation' || !ServicoTerreno.temTerreno(p)) return out;
+  if (hidden && Object.keys(p.elements).some((id) => p.elements[id]?.kind === 'terrain' && hidden.has(id) && ServicoTerreno.temTerreno(p))) {
+    // Ocultar um terreno específico não impede a linha dos demais; o filtro fica abaixo por id.
+  }
+  const plano = planoDaSecao(s);
+  if (!plano) return out;
+  const topos = perfisDoTerrenoNaFachada(p, view, plano);
+  if (!topos || topos.length === 0) return out;
+  const papel = dark ? theme.bg : '#ffffff';
+  const { halftone } = opcoes;
+  const cor = halftone(mix(paint.color ?? theme.ink, papel, 0.2), paint);
+  const ocultos = hidden;
+  const terrenos = Object.values(p.elements).filter((e): e is Terrain => e.kind === 'terrain');
+  for (let i = 0; i < topos.length; i++) {
+    const topo = topos[i]!;
+    const terreno = terrenos[i];
+    if (ocultos && terreno && ocultos.has(terreno.id)) continue;
+    out.topos.push(topo);
+    for (const trecho of recortarPolilinha(topo, s.silhouette)) {
+      if (trecho.length >= 2) out.strokes.push({ pts: trecho, closed: false, ...paint.proj, color: cor, alpha: 1 });
+    }
+  }
+  return out;
+}
+
+/** Valor z do perfil no x dado (interpolação linear; degraus verticais valem pelo lado direito). */
+function alturaNoPerfil(topo: readonly Pt[], x: number): number {
+  if (topo.length === 0) return -Infinity;
+  if (x <= topo[0]!.x) return topo[0]!.y;
+  for (let i = 0; i + 1 < topo.length; i++) {
+    const a = topo[i]!, b = topo[i + 1]!;
+    if (x < a.x || x > b.x) {
+      if (Math.abs(b.x - a.x) > 1e-12 && x >= Math.min(a.x, b.x) && x <= Math.max(a.x, b.x)) {
+        return a.y + ((b.y - a.y) * (x - a.x)) / (b.x - a.x);
+      }
+      continue;
+    }
+    if (Math.abs(b.x - a.x) < 1e-12) return Math.max(a.y, b.y);
+    return a.y + ((b.y - a.y) * (x - a.x)) / (b.x - a.x);
+  }
+  return topo[topo.length - 1]!.y;
+}
+
+function alturaDosPerfis(topos: readonly Pt[][], x: number): number {
+  let z = -Infinity;
+  for (const t of topos) z = Math.max(z, alturaNoPerfil(t, x));
+  return z;
+}
+
+/** Parâmetros t em (0,1) em que o segmento a→b cruza algum segmento dos perfis. */
+function cruzamentosComPerfis(a: Pt, b: Pt, topos: readonly Pt[][]): number[] {
+  const ts: number[] = [0, 1];
+  const rx = b.x - a.x, ry = b.y - a.y;
+  const minX = Math.min(a.x, b.x), maxX = Math.max(a.x, b.x);
+  const minY = Math.min(a.y, b.y), maxY = Math.max(a.y, b.y);
+  for (const topo of topos) {
+    for (let i = 0; i + 1 < topo.length; i++) {
+      const c = topo[i]!, d = topo[i + 1]!;
+      if (Math.max(c.x, d.x) < minX - 1e-12 || Math.min(c.x, d.x) > maxX + 1e-12) continue;
+      if (Math.max(c.y, d.y) < minY - 1e-12 || Math.min(c.y, d.y) > maxY + 1e-12) continue;
+      const sx = d.x - c.x, sy = d.y - c.y;
+      const den = rx * sy - ry * sx;
+      if (Math.abs(den) < 1e-15) continue;
+      const qx = c.x - a.x, qy = c.y - a.y;
+      const t = (qx * sy - qy * sx) / den;
+      const u = (qx * ry - qy * rx) / den;
+      if (t > 1e-12 && t < 1 - 1e-12 && u >= -1e-9 && u <= 1 + 1e-9) ts.push(t);
+    }
+  }
+  ts.sort((x, y) => x - y);
+  const out: number[] = [];
+  for (const t of ts) if (out.length === 0 || Math.abs(t - out[out.length - 1]!) > 1e-10) out.push(t);
+  return out;
+}
+
+/** Recorta uma polilinha à região acima dos perfis: devolve trechos (fechados só quando a polilinha inteira fica acima). */
+function polilinhaAcima(pts: readonly Pt[], closed: boolean, topos: readonly Pt[][]): Array<{ pts: Pt[]; closed: boolean }> {
+  if (pts.length < 2) return [];
+  const segs: Array<[Pt, Pt]> = [];
+  for (let i = 0; i + 1 < pts.length; i++) segs.push([pts[i]!, pts[i + 1]!]);
+  if (closed && pts.length >= 3) segs.push([pts[pts.length - 1]!, pts[0]!]);
+  const out: Array<{ pts: Pt[]; closed: boolean }> = [];
+  let atual: Pt[] | null = null;
+  const fechar = (): void => {
+    if (atual && atual.length >= 2) out.push({ pts: atual, closed: false });
+    atual = null;
+  };
+  for (const [a, b] of segs) {
+    const ts = cruzamentosComPerfis(a, b, topos);
+    const dx = b.x - a.x, dy = b.y - a.y;
+    for (let k = 0; k + 1 < ts.length; k++) {
+      const t0 = ts[k]!, t1 = ts[k + 1]!;
+      if (t1 - t0 <= 1e-12) continue;
+      const tm = (t0 + t1) / 2;
+      const xm = a.x + dx * tm, zm = a.y + dy * tm;
+      if (zm < alturaDosPerfis(topos, xm) - 1e-9) {
+        fechar();
+        continue;
+      }
+      const p0 = { x: a.x + dx * t0, y: a.y + dy * t0 };
+      const p1 = { x: a.x + dx * t1, y: a.y + dy * t1 };
+      if (!atual) atual = [p0, p1];
+      else {
+        const ult = atual[atual.length - 1]!;
+        if (Math.abs(ult.x - p0.x) < 1e-9 && Math.abs(ult.y - p0.y) < 1e-9) atual.push(p1);
+        else {
+          out.push({ pts: atual, closed: false });
+          atual = [p0, p1];
+        }
+      }
+    }
+  }
+  if (atual) out.push({ pts: atual, closed: false });
+  if (closed && out.length === 1 && out[0]!.pts.length === pts.length + 1) {
+    const first = out[0]!.pts[0]!;
+    const last = out[0]!.pts[out[0]!.pts.length - 1]!;
+    if (Math.abs(first.x - last.x) < 1e-9 && Math.abs(first.y - last.y) < 1e-9) {
+      out[0]!.pts.pop();
+      out[0]!.closed = true;
+    }
+  }
+  return out;
+}
+
+function mascaraAbaixo(topos: readonly Pt[][]): MultiPolygon {
+  const out: MultiPolygon = [];
+  for (const topo of topos) {
+    if (topo.length < 2) continue;
+    const base = -1e6;
+    const ring: Ring = [];
+    for (const q of topo) ring.push({ x: q.x, y: q.y });
+    ring.push({ x: topo[topo.length - 1]!.x, y: base });
+    ring.push({ x: topo[0]!.x, y: base });
+    out.push([ring]);
+  }
+  return out;
+}
+
+/**
+ * Esconde tudo o que fica abaixo do perfil do terreno (ou da linha de limite da vista): preenchimentos são
+ * recortados pela região acima e traços são cortados nos cruzamentos com o perfil.
+ */
+export function recortarAbaixoDoPerfil(fills: FillOp[], strokes: StrokeOp[], topos: readonly Pt[][]): void {
+  if (topos.length === 0) return;
+  const mask = mascaraAbaixo(topos);
+  for (let i = fills.length - 1; i >= 0; i--) {
+    const f = fills[i]!;
+    const recortado = difference(f.polygons, mask);
+    if (recortado.length === 0) {
+      fills.splice(i, 1);
+      continue;
+    }
+    if (recortado !== f.polygons) fills[i] = { ...f, polygons: recortado };
+  }
+  const novos: StrokeOp[] = [];
+  for (const st of strokes) {
+    const partes = polilinhaAcima(st.pts, st.closed === true, topos);
+    if (partes.length === 0) continue;
+    if (partes.length === 1 && partes[0]!.pts.length === st.pts.length && partes[0]!.closed === st.closed) {
+      novos.push(st);
+      continue;
+    }
+    for (const p of partes) novos.push({ ...st, pts: p.pts, closed: p.closed });
+  }
+  strokes.length = 0;
+  strokes.push(...novos);
 }
 
 /** Aparência do solo cortado: o solo do tipo vence; sem ele, material próprio do terreno só vale se for de solo; senão terra/padrão. */

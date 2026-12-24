@@ -1,5 +1,5 @@
 import { dot, type MultiPolygon, type Vec2 } from '@hestia/geom';
-import { frameOfWall, planoDaSecao, ServicoTerreno, servicoTerreno, type LinhaCorteTN, type SectionResult } from '@hestia/engine';
+import { emSegmentosDoCorte, frameOfWall, planoDaSecao, recortarLinhaTerrenoAoLance, ServicoTerreno, servicoTerreno, type LinhaCorteTN, type SectionResult } from '@hestia/engine';
 import { hospedeiroDoGuardaCorpo, isGuardaCorpo, isOpening, isTerrain, isTerrainRegion, isWall, type Id, type Opening, type Project } from '@hestia/model';
 import { massaCortePieces } from './massCortePecas.ts';
 import type { Piece } from './sectionEditTools.ts';
@@ -73,7 +73,12 @@ export function linhasDoTerrenoParaFantasma(p: Project, result: SectionResult): 
   if (!ServicoTerreno.temTerreno(p)) return [];
   const plano = planoDaSecao(result);
   if (!plano) return [];
-  return servicoTerreno().corte(p, { x: plano.a.x, y: plano.a.y }, { x: plano.b.x - plano.a.x, y: plano.b.y - plano.a.y }, plano.depth, null) ?? [];
+  return emSegmentosDoCorte(
+    plano,
+    (seg) => servicoTerreno().corte(p, { x: seg.a.x, y: seg.a.y }, { x: seg.b.x - seg.a.x, y: seg.b.y - seg.a.y }, seg.depth, null),
+    (l, offset) => ({ ...l, pontos: l.pontos.map((q) => ({ s: q.s + offset, z: q.z })) }),
+    recortarLinhaTerrenoAoLance,
+  ) ?? [];
 }
 
 const aneis = (polys: MultiPolygon): Vec2[][] => polys.flatMap((poly) => poly.filter((ring) => ring.length >= 2));

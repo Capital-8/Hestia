@@ -39,7 +39,7 @@ import { projecaoDoVaoNaVista, recortarPorVaos, secaoDoVaoNaVista, vaoAfetaCamad
 import { corposNoCorte, type CorposNoCorte } from './componentes/cortarCorpos.ts';
 
 export { lineIntervals, limpaAneis, sectionFrame, semFrestas, type SectionLine } from './sectionGeom.ts';
-export { anexarParteDeslocada, comprimentoDaLinhaDeCorte, parteDeCorteVazia, pontosDaLinhaDeCorte, segmentosDoCorte, type SegmentoDoCorte } from './sectionSegmented.ts';
+export { anexarParteDeslocada, comprimentoDaLinhaDeCorte, emSegmentosDoCorte, parteDeCorteVazia, pontosDaLinhaDeCorte, recortarPolilinhaX, segmentosDoCorte, type SegmentoDoCorte } from './sectionSegmented.ts';
 export { getRoofLinesMode, roofDrawingsOf, setRoofLinesMode, type RoofDrawing, type RoofFill, type RoofLinesMode } from './sectionRoofDraw.ts';
 export { type SectionPart } from './sectionParts.ts';
 

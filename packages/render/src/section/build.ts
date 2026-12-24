@@ -1,14 +1,14 @@
-import { union, type MultiPolygon, type Ring, type Vec2 } from '@hestia/geom';
+import { union, type MultiPolygon, type Vec2 } from '@hestia/geom';
 import { guardaCorpoCorteOps } from './guardaCorpo.ts';
-import { recorteDasPiscinasNoCorte, terrenoCorteOps, terrenoCorteRealce } from './terreno.ts';
+import { recorteDasPiscinasNoCorte, terrenoCorteOps, terrenoCorteRealce, terrenoElevacaoOps } from './terreno.ts';
+import { recortarVistaDoCorte } from './recorteVista.ts';
 import { loteCorteOps } from './lote.ts';
 import { massaCorteOps } from './massa.ts';
 import { CLOSED, corposNoCorte, openingLinePaths, roofDrawingsOf, semFrestas, type ProjectedRing, type SectionBeyond, type SectionOpening, type SectionOrigin, type SectionResult } from '@hestia/engine';
-import { categoriaDoElemento, conjuntoSimbolosAtivo, cotaExibida, dimensionStyleOf, formatQuantity, GRAPHICS_CATEGORIES, MAPA_ACABAMENTOS, materialDoAcabamento, materialDoCatalogoUnico, SECTION_TEXT_MM, unitsOf, wallLayerTexturaOf, type Apresentacao, type GraphicsCategory, type HatchKind, type Id, type Material, type OpeningGlassKind, type Project, type ResolvedUnits, type SectionView, type TamanhoPeca, type Tone } from '@hestia/model';
-import { MATERIAIS_DE_COMPONENTE } from '../model3d/componentSolids.ts';
+import { categoriaDoElemento, conjuntoSimbolosAtivo, cotaExibida, dimensionStyleOf, GRAPHICS_CATEGORIES, SECTION_TEXT_MM, unitsOf, type Apresentacao, type GraphicsCategory, type HatchKind, type Id, type OpeningGlassKind, type Project, type SectionView, type TamanhoPeca, type Tone } from '@hestia/model';
 import { APARENCIA_VIDRO, materialDoVidro, materialNoProjeto } from '../model3d/glassAppearance.ts';
 import { mix } from '../plan/color.ts';
-import { corDaHachuraPrancha, corPadraoCorte, corPadraoSuperficie, papelDaHachura, divisasDeCamada, rotacaoDaTexturaCamada } from '../plan/materialPlan.ts';
+import { corDaHachuraPrancha, corPadraoCorte, corPadraoSuperficie, papelDaHachura, divisasDeCamada } from '../plan/materialPlan.ts';
 import { thinHatches, thinStrokes } from '../plan/thin.ts';
 import type { PlanPaint, PlanVisual } from '../plan/style.ts';
 import type { Lang } from '../i18n.ts';
@@ -31,6 +31,7 @@ import type { SectionArmadurasOptions } from './armaduras.ts';
 import { aplicarArmadurasNaSecao } from './armadurasAplicar.ts';
 import { detectorDeArmadura, hatchDeCorte } from './hachuraArmada.ts';
 import { buildColumnSectionDrawList } from './columnSection.ts';
+import { fmt, HATCH_ZOOM_EPS, materialComponente, ringsOf, rotacaoDaCamadaDaOrigem } from './sectionHelpers.ts';
 export { HACHURA_ARMADA_ALPHA, HACHURA_ARMADA_CLAREAR, HACHURA_ARMADA_LINHA_FATOR, HACHURA_ARMADA_PITCH_FATOR } from './hachuraArmada.ts';
 export { buildColumnSectionDrawList } from './columnSection.ts';
 
@@ -87,30 +88,10 @@ const REVEAL_COLOR = '#2563eb', REVEAL_WIDTH = 2;
 export const SECTION_HATCH_ZOOM_MIN = 40;
 
 /**
- * Folga do limiar da hachura (px/m). O `zoomMin` vai por vértice e a GPU interpola em float32: no zoom exato do limiar a
- * interpolação pode cair um fio acima de 40 e esconder o padrão. Um milésimo de px/m abaixo elimina o caso sem mudar o
- * desenho em nenhum zoom observável.
- */
-const HATCH_ZOOM_EPS = 1e-3;
-
-/** Giro da textura da camada de origem (parede, piso, laje, forro ou telhado) no corte/elevação. */
-function rotacaoDaCamadaDaOrigem(p: Project, b: SectionBeyond): number | undefined {
-  if (b.wallId !== undefined) return rotacaoDaTexturaCamada(wallLayerTexturaOf(p, b.wallId, b.layerIndex));
-  const e = [b.floorId, b.slabId, b.ceilingId, b.roofId].map((id) => (id === undefined ? undefined : p.elements[id])).find((x) => x !== undefined);
-  return e && rotacaoDaTexturaCamada((e.kind === 'floor' ? p.floorTypes[e.typeId]?.layers : e.kind === 'slab' ? p.slabTypes[e.typeId]?.layers : e.kind === 'ceiling' ? p.ceilingTypes[e.typeId]?.layers : e.kind === 'roof' ? p.roofTypes[e.typeId]?.layers : undefined)?.[b.layerIndex]?.textura);
-}
-
-const ringsOf = (m: MultiPolygon): Ring[] => m.flatMap((p) => p);
-
-const fmt = (u: ResolvedUnits, z: number): string => `${z >= 0 ? '+' : '−'}${formatQuantity(u, 'length', Math.abs(z), { withUnit: false })}`;
-
-/**
  * Categoria gráfica de uma origem do motor. Vem de `ownerOf` → `categoriaDoElemento` (a regra única do modelo): pilar,
  * viga, sapata, forro, rampa e componente têm categoria própria também no corte (adendo 2 do ADR 0060).
  */
 const categoryOf = (o: SectionOrigin, p: Project): GraphicsCategory => ownerOf(o, p)?.kind ?? 'wall';
-
-const materialComponente = (id: Id): Material | undefined => MATERIAIS_DE_COMPONENTE[id] ?? (MAPA_ACABAMENTOS[id] ? materialDoAcabamento(MAPA_ACABAMENTOS[id]!) : undefined) ?? materialDoCatalogoUnico(id);
 
 /**
  * Lista de desenho do corte/elevação: x = distância ao longo da linha, y = cota. Os polígonos já são a parte visível
@@ -190,7 +171,14 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
 
   // Terreno (ficha V3): do kernel, ANTES do edifício (fica atrás); a categoria `site` desligada ou o terreno oculto não saem.
   // O solo cortado não ocupa o que está dentro dele: a caixa da piscina cortada (e a água e os internos dentro dela) recorta o solo.
-  const terreno = terrenoCorteOps(p, s, theme, input.dark, hidden, paint.site, { noFill, hatchFor, halftone, fillColor, hatchColor, cutLineColor, recorte: recorteDasPiscinasNoCorte(s), escala: style.scale }, revealed);
+  // Na elevação (fachada) só sai a linha do terreno junto à fachada, recortada pelo contorno da casa; nada de solo cortado.
+  const elevacao = input.view?.kind === 'elevation';
+  const terrenoElevacao = elevacao
+    ? terrenoElevacaoOps(p, s, input.view, theme, input.dark, hidden, paint.site, { noFill, hatchFor, halftone, fillColor, hatchColor, cutLineColor, escala: style.scale })
+    : null;
+  const terreno = elevacao
+    ? { fills: [] as FillOp[], strokes: [] as StrokeOp[], reveal: [] as StrokeOp[] }
+    : terrenoCorteOps(p, s, theme, input.dark, hidden, paint.site, { noFill, hatchFor, halftone, fillColor, hatchColor, cutLineColor, recorte: recorteDasPiscinasNoCorte(s), escala: style.scale }, revealed);
   fills.push(...terreno.fills); strokes.push(...terreno.strokes); revealStrokes.push(...terreno.reveal);
 
   // Solo e níveis: linhas finas tracejadas ao longo de todo o comprimento. O nome/cota do nível sai como texto de papel
@@ -558,6 +546,8 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   }
 
   aplicarArmadurasNaSecao({ project: p, section: s, view: input.view, armaduras: input.armaduras ? { ...input.armaduras, ...(input.armaduras.haloColor === undefined ? { haloColor: paper } : {}) } : input.armaduras, hidden: input.hidden, paint, hasCategoryHidden, scale: style.scale, zoom: v.zoom, theme, fills, strokes, labels });
+
+  recortarVistaDoCorte({ elevacao, terrenoElevacao, section: s, view: input.view, viewport: v, fills, strokes, theme, pesoTraco: strokeWidth(cutWidth('wall')) });
 
   return { background: theme.bg, fills, strokes, labels };
 }
