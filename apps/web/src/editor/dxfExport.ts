@@ -52,7 +52,7 @@ export { lineWeightsOf, sectionLineWeightsOf } from './dxfPenas.ts';
 import { AREA_LAYER_NAMES, areaLayerStyleOf, areaPlanDxf as areaPlanDxfOf } from './dxfAreaPlan.ts';
 import { cadDxfOf } from './dxfCad.ts';
 import { DXF_COR_VEGETACAO, DXF_LAYER_VEGETACAO, dxfVegetacaoEntidades } from './dxfVegetacao.ts';
-import { terrenoCorteDxfOf, terrenoPlantaDxfOf } from './dxfTerreno.ts';
+import { terrenoCorteDxfHatchesOf, terrenoCorteDxfOf, terrenoPlantaDxfOf } from './dxfTerreno.ts';
 import { massaDoCorte, massaDxfDaPlanta } from './dxfExportMassa.ts';
 import { rampDxf, stairDxf } from './dxfEscadas.ts';
 import { curtainDxfOf } from './dxfCortina.ts';
@@ -496,14 +496,15 @@ export function sectionDxfGeometryOf(p: Project, sectionId: Id, units?: DxfUnit,
   const allShown = GRAPHICS_CATEGORIES.every(shown);
   // Anotações da vista (cotas, textos, detalhes e etiquetas) nas camadas da planta: a categoria oculta não sai, como na tela.
   const notes = shown('annotation') ? sectionNotesDxfOf(p, sectionId, vg.scale) : undefined;
-  const terrain = terrenoCorteDxfOf(p, section, shown('site'));
+  const terrain = terrenoCorteDxfOf(p, section, shown('site'), hidden);
+  const terrainHatches = terrenoCorteDxfHatchesOf(p, section, vg.scale, shown('site'), hidden);
   // Vegetação no corte/elevação: a mesma silhueta da tela (altura e copa reais), na categoria própria; fica fora da
   // união que desenha o contorno externo do edifício.
   const vegetacaoCorte: DxfSectionItem[] = shown('vegetacao')
     ? silhuetasPlantaNoCorte(p, section, hidden).flatMap((v) => (v.aneis.length > 0 ? [{ category: 'vegetacao' as const, polygons: v.aneis.map((ring) => [ring]) }] : []))
     : [];
   const beyondComVegetacao = [...beyond, ...vegetacaoCorte];
-  const geo: DxfSectionGeometry = { cut, beyond: beyondComVegetacao, ...(lines.length > 0 ? { lines } : {}), openings, ...(allShown ? { silhouette: semFrestas(union(...section.cut.map((r) => r.polygons), ...beyond.map((b) => b.polygons))) } : {}), ...(notes === undefined ? {} : { notes }), ...(terrain === undefined ? {} : { terrain }) };
+  const geo: DxfSectionGeometry = { cut, beyond: beyondComVegetacao, ...(lines.length > 0 ? { lines } : {}), openings, ...(allShown ? { silhouette: semFrestas(union(...section.cut.map((r) => r.polygons), ...beyond.map((b) => b.polygons))) } : {}), ...(notes === undefined ? {} : { notes }), ...(terrain === undefined ? {} : { terrain }), ...(terrainHatches === undefined ? {} : { terrainHatches }) };
   const lineWeights = sectionLineWeightsOf(p, geo);
   const layerStyles = Object.fromEntries(dxfSectionLayersOf(geo).map((layer): [string, DxfLayerStyle] => [layer, p.dxfLayers?.[layer] ?? dxfSectionLayerStyleOf(layer, lineWeights[layer] ?? DXF_LINE_WEIGHT_DEFAULT)]));
   return { ...geo, lineWeights, layerStyles, ...(units === undefined ? {} : { units }) };
