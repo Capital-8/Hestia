@@ -14,15 +14,17 @@ import { coletarArmadurasDoProjeto } from '../packages/render/src/model3d/armadu
 import { textoCotaDecimal } from '../packages/render/src/detalhamento/escadaDesdobrada.ts';
 import { PALETAS, textoCota } from '../packages/render/src/detalhamento/estilo.ts';
 import type { DesenhoDetalhe } from '../packages/render/src/detalhamento/tipos.ts';
+import { CASOS_05_A_11, CASOS_14_E_15 } from './escada/casos.ts';
 import { apoios, escadaPelaFerramenta, retaComPatamar, salvarEReabrir, type Obra } from './escada/projetos.ts';
 
 const TOL = 0.001;
-export const CASOS: [string, () => Obra][] = [
+const CASOS_01_A_04: [string, () => Obra][] = [
   ['01-reta-laje', () => apoios(escadaPelaFerramenta('straight', [[0, 0], [6, 0]]), { laje: true }, { laje: true })],
   ['02-reta-viga', () => apoios(escadaPelaFerramenta('straight', [[0, 0], [6, 0]]), { laje: true, viga: true }, { laje: true, viga: true })],
   ['03-reta-patamar-laje', () => apoios(retaComPatamar(), { laje: true }, { laje: true })],
   ['04-reta-patamar-viga', () => apoios(retaComPatamar(), { laje: true, viga: true }, { laje: true, viga: true })],
 ];
+const CASOS = [...CASOS_01_A_04, ...CASOS_05_A_11, ...CASOS_14_E_15];
 
 /** Cotas em que a vertical `x` cruza o contorno da união desenhada (o primeiro fundo e o último topo). */
 function faixaDesenhada(aneis: Vec2[][], x: number): [number, number] | null {
@@ -159,7 +161,7 @@ describe('corte da escada igual ao modelo, em projetos criados pelas ferramentas
     // Só marcas de peça nos textos: nenhum id interno, na planta, nos cortes, nas formas ou nas tabelas.
     const textos = detalharEscada(projeto, o.stairId, { lang: 'pt' }).desenhos.flatMap((d) => [d.titulo, ...d.lista.labels.map((t) => t.text)]);
     expect(textos.filter((t) => /(st|bm|sl|fl|wl)_[0-9a-z]{4,}/i.test(t))).toEqual([]);
-    expect(textos).toContain('E1 CORTE A-A');
+    expect(textos).toContain(`${(projeto.elements[o.stairId] as Stair).mark || 'E1'} CORTE A-A`);
     // As mesmas barras aparecem no 3D de armaduras do projeto, mesmo sem regras no tipo da escada.
     const no3d = coletarArmadurasDoProjeto(projeto).barras.filter((b) => b.elementoKind === 'stair');
     expect(no3d.map((b) => b.pontos)).toEqual(barrasDoElemento(projeto, o.stairId).map((b) => b.pontos));
@@ -170,6 +172,7 @@ describe('corte da escada igual ao modelo, em projetos criados pelas ferramentas
     expect(depois.map((d) => d.lista.fills)).not.toEqual(antes.map((d) => d.lista.fills));
 
     // Largura e número de degraus: o mesmo croqui mais estreito e com um degrau a menos no último lance.
+    if (!CASOS_01_A_04.some((c) => c[0] === nome)) return;
     const atual = o.store.project.elements[o.stairId] as Stair;
     const ultimo = atual.components.length - 1;
     const components = atual.components.map((c, ci) => {
@@ -201,7 +204,7 @@ describe('corte da escada igual ao modelo, em projetos criados pelas ferramentas
 });
 
 describe('planta de armação da escada, projetos criados pelas ferramentas', () => {
-  it.each(CASOS)('%s: apoios do modelo, lances nomeados, uma barra por posição e cortes fora do desenho', (nome, criar) => {
+  it.each(CASOS_01_A_04)('%s: apoios do modelo, lances nomeados, uma barra por posição e cortes fora do desenho', (nome, criar) => {
     const o = criar();
     const { projeto } = salvarEReabrir(o.store.project);
     const planta = detalharEscada(projeto, o.stairId, { lang: 'pt' }).desenhos.find((d) => d.id === 'planta')!;
