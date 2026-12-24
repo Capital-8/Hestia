@@ -86,6 +86,7 @@ function tipoDaVista(desenho: string): TipoVistaDistribuida {
   if (id === 'elevacao' || id === 'lances') return 'elevacao';
   if (id.startsWith('nivel-tabela') || id.startsWith('nivel-peso') || id.startsWith('nivel-resumo')) return 'tabela';
   if (id.startsWith('nivel-corte') || id.startsWith('nivel-secao')) return 'corte';
+  if (id.startsWith('nivel-forma')) return 'forma';
   if (id.startsWith('planta') || id.startsWith('vista') || id.startsWith('nivel-')) return 'planta';
   if (id.startsWith('corte') || id.startsWith('secao')) return 'corte';
   if (id.startsWith('forma')) return 'forma';

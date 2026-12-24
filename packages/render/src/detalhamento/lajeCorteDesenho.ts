@@ -5,11 +5,12 @@ import { Pincel, caixasSeCruzam, type CaixaTextoMm } from './pincel.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
 import type { DesenhoDetalhe } from './tipos.ts';
 import type { ContextoLaje } from './laje.ts';
-import { abreviacaoDirecaoDaLaje, cortesDaLaaje, type EixoCorte } from './lajeCorte.ts';
+import { abreviacaoDirecaoDaLaje, cortesDaLaaje, type EixoCorte, type PlanoCorte } from './lajeCorte.ts';
 import {
   type ApoioCorte,
   type Intervalo,
   type ItemNoCorte,
+  type LayoutCorte,
   apoiosNoCorte,
   chamadaNoCorte,
   cruzaSegmentos,
@@ -23,12 +24,22 @@ import {
 
 const E = ESTILO_DESENHO_DETALHAMENTO;
 
+/** Corte local: só o trecho em volta de um apoio; `cortado` diz que lado da janela interrompe a laje. */
+export interface CorteLocal {
+  plano: PlanoCorte;
+  cortado: readonly [boolean, boolean];
+}
+
+/** Corte local: escala, quanto do pilar aparece antes da interrupção e a sobra além da borda da laje. */
+const ESCALA_CORTE_LOCAL = 25, PILAR_APARENTE_M = 0.3, SOBRA_LOCAL_M = 0.3;
+
 /** Corte da laje pela linha definida em planta: concreto nos trechos da linha, apoios, barras que cruzam/coincidem e chamadas. */
-export function desenharCorte(c: ContextoLaje, eixo: EixoCorte = 'u'): DesenhoDetalhe {
+export function desenharCorte(c: ContextoLaje, eixo: EixoCorte = 'u', local?: CorteLocal): DesenhoDetalhe {
   const { lang, perfil } = c.base;
-  const p = new Pincel(c.escalaCorte, perfil);
+  const escala = local ? Math.max(c.escalaCorte, ESCALA_CORTE_LOCAL) : c.escalaCorte;
+  const p = new Pincel(escala, perfil);
   const letra = eixo === 'u' ? 'A' : 'B';
-  const plano = cortesDaLaaje(c)[letra];
+  const plano = local?.plano ?? cortesDaLaaje(c)[letra];
   const T = c.espessura;
   const W = plano.max - plano.min;
   const { itens, emendas } = extrairBarrasNoCorte(c, plano);
@@ -50,8 +61,8 @@ export function desenharCorte(c: ContextoLaje, eixo: EixoCorte = 'u'): DesenhoDe
   }
   for (const e of emendas) eventos.push({ a: e.a - 0.04, b: e.b + 0.04 });
 
-  let layout = planejarLayoutCorte(W, c.escalaCorte, eventos);
-  for (let iter = 0; iter < Math.min(12, itens.length + 1); iter++) {
+  let layout = local ? layoutDaJanela(W, local.cortado) : planejarLayoutCorte(W, escala, eventos);
+  for (let iter = 0; !local && iter < Math.min(12, itens.length + 1); iter++) {
     let faltou: number | null = null;
     for (const item of itens) {
       const visivel = item.barras.some((b) => {
@@ -75,7 +86,7 @@ export function desenharCorte(c: ContextoLaje, eixo: EixoCorte = 'u'): DesenhoDe
     }
     if (faltou === null) break;
     eventos.push({ a: faltou - 0.05, b: faltou + 0.05 });
-    layout = planejarLayoutCorte(W, c.escalaCorte, eventos);
+    layout = planejarLayoutCorte(W, escala, eventos);
   }
 
   // Apoios primeiro (o concreto da laje cobre o topo da viga).
@@ -86,9 +97,14 @@ export function desenharCorte(c: ContextoLaje, eixo: EixoCorte = 'u'): DesenhoDe
     return [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
   };
   for (const s of apoios) {
-    const rect = rectApoio(s, Math.min(s.z0, 0), Math.max(s.z1, T));
+    // No corte local o pilar aparece só num toco, com interrupção.
+    const interrompido = local !== undefined && s.z0 < -PILAR_APARENTE_M;
+    const rect = rectApoio(s, interrompido ? -PILAR_APARENTE_M : Math.min(s.z0, 0), Math.max(s.z1, T));
     p.preencher(rect, p.paleta.concreto);
-    p.linha('contorno-concreto', rect, { closed: true });
+    if (interrompido) {
+      p.linha('contorno-concreto', [rect[0]!, rect[3]!, rect[2]!, rect[1]!]);
+      p.ruptura(rect[0]!.x, rect[1]!.x, -PILAR_APARENTE_M);
+    } else p.linha('contorno-concreto', rect, { closed: true });
     for (let i = 0; i < rect.length; i++) obstaculos.push({ a: rect[i]!, b: rect[(i + 1) % rect.length]!, item: 'apoio' });
   }
 
@@ -117,8 +133,8 @@ export function desenharCorte(c: ContextoLaje, eixo: EixoCorte = 'u'): DesenhoDe
         p.seg('contorno-concreto', { x: x0, y: 0 }, { x: x1, y: 0 });
         p.seg('contorno-concreto', { x: x0, y: T }, { x: x1, y: T });
         obstaculos.push({ a: { x: x0, y: 0 }, b: { x: x1, y: 0 }, item: 'concreto' }, { a: { x: x0, y: T }, b: { x: x1, y: T }, item: 'concreto' });
-        const bordaRealEsq = Math.abs(lo - ca) <= 1e-6;
-        const bordaRealDir = Math.abs(hi - cb) <= 1e-6;
+        const bordaRealEsq = Math.abs(lo - ca) <= 1e-6 && !(local?.cortado[0] && ca <= 1e-6);
+        const bordaRealDir = Math.abs(hi - cb) <= 1e-6 && !(local?.cortado[1] && cb >= W - 1e-6);
         if (bordaRealEsq) {
           p.seg('contorno-concreto', { x: x0, y: 0 }, { x: x0, y: T });
           obstaculos.push({ a: { x: x0, y: 0 }, b: { x: x0, y: T }, item: 'concreto' });
@@ -148,6 +164,7 @@ export function desenharCorte(c: ContextoLaje, eixo: EixoCorte = 'u'): DesenhoDe
       }
     }
   }
+  if (local) [barMin, barMax] = [Math.max(barMin, -0.2), Math.min(barMax, W + 0.2)];
   const Wplano = plano.max - plano.min;
   const lateral = (poly: readonly Vec2[], eixo: 'u' | 'v', pos: number): [number, number] | null => {
     const vals: number[] = [];
@@ -256,7 +273,7 @@ export function desenharCorte(c: ContextoLaje, eixo: EixoCorte = 'u'): DesenhoDe
   for (const s of apoios) {
     const x0 = layout.paraX(s.s0);
     const x1 = layout.paraX(s.s1);
-    const z0 = Math.min(s.z0, 0);
+    const z0 = Math.max(Math.min(s.z0, 0), local ? -PILAR_APARENTE_M : -Infinity);
     const yBase = z0 - p.m(1.2);
     const w = p.m(larguraTextoMm(s.marca, E.texto.notaMm));
     const h = p.m(E.texto.notaMm * 0.8);
@@ -383,11 +400,19 @@ export function desenharCorte(c: ContextoLaje, eixo: EixoCorte = 'u'): DesenhoDe
   p.cotaV(0, T, -p.m(6), textoCotaMm(T * 1000, lang), { lado: 'esq' });
   const cbA = p.caixa();
   const yCota = Math.min(-p.m(6), cbA.minY - p.m(5));
-  p.cotaH(0, layout.larguraM, yCota, textoCota(W), { abaixo: true });
+  // A janela do corte local não é uma medida da laje.
+  if (!local) p.cotaH(0, layout.larguraM, yCota, textoCota(W), { abaixo: true });
 
   const faces = new Set(desenhados.map((d) => d.item.face));
   const nome = `${c.base.marca} ${tx(lang, 'corte')} ${letra}${faces.size > 1 ? ` (${tx(lang, 'positivaENegativa')})` : ''}`;
   const cb = p.caixa();
-  p.titulo({ x: 0, y: cb.maxY + p.m(E.texto.tituloMm + 6) }, nome, textoEscalaImpresso(lang, c.escalaCorte));
-  return { id: `corte-${letra}`, tipo: 'corte', titulo: nome, escala: c.escalaCorte, textoEscala: textoEscalaImpresso(lang, c.escalaCorte), lista: p.lista(), caixa: p.caixa() };
+  p.titulo({ x: 0, y: cb.maxY + p.m(E.texto.tituloMm + 6) }, nome, textoEscalaImpresso(lang, escala));
+  return { id: `corte-${letra}`, tipo: 'corte', titulo: nome, escala, textoEscala: textoEscalaImpresso(lang, escala), lista: p.lista(), caixa: p.caixa() };
+}
+
+/** Janela de um corte local: nada é comprimido; o que passa do lado interrompido é recortado. */
+function layoutDaJanela(W: number, cortado: readonly [boolean, boolean]): LayoutCorte {
+  const a = cortado[0] ? 0 : -SOBRA_LOCAL_M;
+  const b = cortado[1] ? W : W + SOBRA_LOCAL_M;
+  return { quebrado: true, trechos: [{ a, b, x: a }], gapM: 0, larguraM: W, contem: (s) => s >= a - 1e-9 && s <= b + 1e-9, paraX: (s) => s };
 }

@@ -399,7 +399,7 @@ export function pontoDoCorte(p: Pincel, centro: Vec2, raio: number, cor: string)
 
 /** `N3 ø8 c/15`: a chamada da posição sem a quantidade e sem o comprimento. */
 export function chamadaNoCorte(posicao: Parameters<typeof chamadaDaPosicao>[0], lang: Parameters<typeof chamadaDaPosicao>[1]): string {
-  return chamadaDaPosicao(posicao, lang, posicao.quantidade).replace(/^\S+ /, '').replace(/ (C=\d+|VAR)$/, '');
+  return chamadaDaPosicao(posicao, lang, posicao.quantidade).replace(/^\S+ /, '').replace(/ (C=\d+(-\d+)?|VAR)$/, '');
 }
 
 export function cruzaSegmentos(a: Vec2, b: Vec2, c: Vec2, d: Vec2): boolean {

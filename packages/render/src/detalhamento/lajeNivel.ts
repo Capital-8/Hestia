@@ -1,4 +1,4 @@
-import { barrasDoElemento, faixaEstrutural, gerarArmaduraEstrutural, isBeam, isColumn, isSlab, type ArmaduraBarra, type Beam, type PosicaoBarra, type Project, type Slab } from '@hestia/model';
+import { barrasDoElemento, gerarArmaduraEstrutural, isBeam, isColumn, isSlab, type ArmaduraBarra, type Beam, type PosicaoBarra, type Project, type Slab } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import { chaveOpcoes, comCache } from './cacheDetalhe.ts';
 import { corDaMalha } from './chamadas.ts';
@@ -15,7 +15,8 @@ import type { DesenhoDetalhe, DetalheElemento, OpcoesDetalhe } from './tipos.ts'
 import { opcoesComEscalasDoProjeto } from './escalasDetalhamento.ts';
 import { apoiosDasLajes, desenharPecasDeApoio, type ApoioLaje } from './lajeApoios.ts';
 import { dadosTabelaElemento, desenharTabelaFerros, type SecaoTabelaFerros } from './tabelaFerrosDesenho.ts';
-import { desenharCorte } from './lajeCorteDesenho.ts';
+import { cortesDoPavimento } from './lajeNivelCortes.ts';
+import { formasDoPavimento } from './lajeNivelFormas.ts';
 import { centroDoAnel, cruza, cruzDe, doQuadro, ehSuperior, faixasDoGrupo, FOLGA_VIGAS_M, marcaDe, pontoNoAnel, segmentoCruzaCaixa, sobreposicao, type Caixa, type LajeDoNivel, type ResultadoFace } from './lajeNivelGeom.ts';
 import { desenharNotasDaFace, type FaixaPosta } from './lajeNivelNotas.ts';
 
@@ -55,24 +56,22 @@ function desenharFace(
 
   // Acumuladores de obstáculos: tudo que um texto novo não pode cruzar.
   const segmentos: Array<{ a: Vec2; b: Vec2 }> = [];
-  const areas: Caixa[] = pecasDesenhadas.map((d) => d.caixa);
+  const areas: Caixa[] = [];
+  const caixasPecas: Caixa[] = pecasDesenhadas.map((d) => d.caixa);
   const caixasExtras: Caixa[] = [];
+  // Linhas finas (distribuição, cotas e contorno sobre a viga) cedem lugar a um texto quando não há espaço livre; barras não.
+  const finas: Array<{ a: Vec2; b: Vec2 }> = [];
   const addSeg = (a: Vec2, b: Vec2): void => { if (Math.hypot(a.x - b.x, a.y - b.y) > 1e-9) segmentos.push({ a, b }); };
+  const addFina = (a: Vec2, b: Vec2): void => { finas.push({ a, b }); };
   const addContorno = (pts: readonly Vec2[], closed = true): void => {
     for (let i = 0; i + 1 < pts.length; i++) addSeg(pts[i]!, pts[i + 1]!);
     if (closed && pts.length > 1) addSeg(pts[pts.length - 1]!, pts[0]!);
   };
-  for (const d of pecasDesenhadas) {
-    const c = d.caixa;
-    areas.push(c);
-    addContorno([{ x: c.x0, y: c.y0 }, { x: c.x1, y: c.y0 }, { x: c.x1, y: c.y1 }, { x: c.x0, y: c.y1 }]);
-  }
-
   // Contornos das lajes e furos, e o nome do vão no meio de cada furo.
   for (const l of lajes) {
     const contorno = l.c.slab.boundary.map(loc);
     p.linha('contorno-concreto', contorno, { closed: true });
-    addContorno(contorno);
+    contorno.forEach((q, i) => addFina(q, contorno[(i + 1) % contorno.length]!));
     for (const furo of l.c.slab.holes ?? []) {
       const f = furo.map(loc);
       p.linha('contorno-concreto', f, { closed: true });
@@ -100,12 +99,13 @@ function desenharFace(
 
   const ocupadas: Caixa[] = [...areas];
   const caixasPostas: Caixa[] = [];
-  const colisoesDaCaixa = (caixa: Caixa, folga = p.m(0.35)): number => {
-    let n = p.caixasDeTexto().filter((o) => caixasSeCruzam(caixa, o, folga)).length;
-    n += caixasPostas.filter((o) => cruza(caixa, o, folga)).length;
-    n += ocupadas.filter((o) => cruza(caixa, o, folga)).length;
-    n += segmentos.filter((s) => segmentoCruzaCaixa(s.a, s.b, caixa, folga)).length;
-    return n;
+  // 1 se algo ocupa a caixa (para no primeiro obstáculo: é a conta mais repetida da planta), 0 se está livre.
+  const colisoesDaCaixa = (caixa: Caixa, folga = p.m(0.35), apertado = false): number => {
+    const naCaixa = (o: Caixa): boolean => cruza(caixa, o, folga);
+    const cortada = (s: { a: Vec2; b: Vec2 }): boolean => segmentoCruzaCaixa(s.a, s.b, caixa, folga);
+    const ocupado = (!apertado && (caixasPecas.some(naCaixa) || finas.some(cortada))) || caixasPostas.some(naCaixa) || ocupadas.some(naCaixa)
+      || p.caixasDeTexto().some((o) => caixasSeCruzam(caixa, o, folga)) || segmentos.some(cortada);
+    return ocupado ? 1 : 0;
   };
 
   const P = (giro: number, dir: 'u' | 'v', ao: number, cr: number): Vec2 => loc(doQuadro(giro, dir === 'u' ? { x: ao, y: cr } : { x: cr, y: ao }));
@@ -165,12 +165,12 @@ function desenharFace(
         const s0 = P(giro, t.dir, de, alto);
         const s1 = P(giro, t.dir, ate, alto);
         p.linha('cota', [s0, s1]);
-        addSeg(s0, s1);
+        addFina(s0, s1);
         for (const x of [de, ate]) {
           const v0 = P(giro, t.dir, x, Math.min(k, emendada.k) - p.m(0.8));
           const v1 = P(giro, t.dir, x, alto + p.m(0.8));
           p.linha('cota', [v0, v1]);
-          addSeg(v0, v1);
+          addFina(v0, v1);
         }
       }
       postas.push({ giro, dir: t.dir, a0, a1, k, k0, k1, bitola, laje: l.c.slab });
@@ -179,7 +179,7 @@ function desenharFace(
         const b0 = P(giro, t.dir, ao, k0);
         const b1 = P(giro, t.dir, ao, k1);
         p.linha('cota', [b0, b1]);
-        addSeg(b0, b1);
+        addFina(b0, b1);
         p.tique(b0);
         p.tique(b1);
         p.ponto(P(giro, t.dir, ao, k), 0, p.paleta.cota);
@@ -249,7 +249,6 @@ function desenharFace(
     loc,
   });
 
-
   // Cotas totais e título.
   p.cotaH(minX, maxX, yCotaH, textoCota(maxX - minX), { abaixo: true });
   p.cotaV(minY, maxY, xCotaV, textoCota(maxY - minY), { lado: 'esq' });
@@ -304,75 +303,9 @@ export function detalharArmacaoDoNivel(project: Project, levelId: string, opcoes
         if (parte) desenhos.push(parte.desenho);
       }
     }
-    // Cortes só das situações que a planta não mostra: balanço, rebaixo ou espessura diferente, um por situação.
-    const cortesPorSituacao: Array<{ chave: string; slab: Slab }> = [];
-    const porChave = new Map<string, Slab>();
-    const maisComum = <T,>(vals: readonly T[]): T | undefined => {
-      const cont = new Map<string, { v: T; n: number }>();
-      for (const v of vals) {
-        const k = String(v);
-        const e = cont.get(k);
-        if (e) e.n += 1; else cont.set(k, { v, n: 1 });
-      }
-      return [...cont.values()].sort((a, b) => b.n - a.n)[0]?.v;
-    };
-    const bal = slabs.find((s) => s.balanco === true);
-    if (bal) porChave.set('balanco', bal);
-    const distPtSeg = (q: Vec2, a: Vec2, b: Vec2): number => {
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
-      const l2 = dx * dx + dy * dy;
-      const t = l2 < 1e-18 ? 0 : Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / l2));
-      return Math.hypot(q.x - (a.x + dx * t), q.y - (a.y + dy * t));
-    };
-    const dentroDe = (q: Vec2, s: Slab): boolean =>
-      pontoNoAnel(q, s.boundary) && !(s.holes ?? []).some((h) => pontoNoAnel(q, h));
-    const tocam = (a: Slab, b: Slab): boolean => {
-      if (a.boundary.some((q) => dentroDe(q, b) || b.boundary.some((p2) => dentroDe(p2, a)))) return true;
-      let d = Infinity;
-      for (let i = 0; i < a.boundary.length; i++) {
-        const pa = a.boundary[i]!;
-        const qa = a.boundary[(i + 1) % a.boundary.length]!;
-        for (let j = 0; j < b.boundary.length; j++) {
-          const pb = b.boundary[j]!;
-          const qb = b.boundary[(j + 1) % b.boundary.length]!;
-          d = Math.min(d, distPtSeg(pa, pb, qb), distPtSeg(qa, pb, qb), distPtSeg(pb, pa, qa), distPtSeg(qb, pa, qa));
-        }
-      }
-      return d <= 0.05;
-    };
-    const offsets = slabs.map((s) => s.heightOffset ?? 0);
-    const offsetComum = maisComum(offsets) ?? 0;
-    for (const s of slabs) {
-      if (Math.abs((s.heightOffset ?? 0) - offsetComum) <= 1e-6) continue;
-      if (slabs.some((o) => o.id !== s.id && Math.abs((o.heightOffset ?? 0) - (s.heightOffset ?? 0)) > 1e-6 && tocam(s, o))) {
-        porChave.set('rebaixo', s);
-        break;
-      }
-    }
-    const espDe = (s: Slab): number => {
-      const tipo = project.slabTypes[s.typeId];
-      return tipo ? faixaEstrutural(tipo).espessura : 0;
-    };
-    const espessuras = slabs.map(espDe);
-    const espComum = maisComum(espessuras) ?? 0;
-    for (const s of slabs) {
-      if (Math.abs(espDe(s) - espComum) <= 1e-6) continue;
-      if (slabs.some((o) => o.id !== s.id && Math.abs(espDe(o) - espDe(s)) > 1e-6 && tocam(s, o))) {
-        porChave.set('espessura', s);
-        break;
-      }
-    }
-    for (const [chave, slab] of porChave) cortesPorSituacao.push({ chave, slab });
-    cortesPorSituacao.sort((a, b) => a.chave.localeCompare(b.chave));
-    let nCut = 0;
-    for (const { slab } of cortesPorSituacao) {
-      const ctx = contextos.find((c) => c.slab.id === slab.id);
-      if (!ctx) continue;
-      nCut += 1;
-      const corte = desenharCorte(ctx, 'u');
-      desenhos.push({ ...corte, id: `nivel-corte-${nCut}` });
-    }
+    // Cortes só das situações que a planta não mostra: balanço, rebaixo ou espessura diferente, um local por situação.
+    desenhos.push(...cortesDoPavimento(project, slabs, contextos));
+    desenhos.push(...formasDoPavimento(project, slabs, lang, perfil));
 
     // Tabela única do pavimento, agrupada por pano; a negativa entre panos está num só dono e conta uma vez.
     const secoes: SecaoTabelaFerros[] = [];

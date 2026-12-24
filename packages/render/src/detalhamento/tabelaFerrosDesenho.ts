@@ -211,7 +211,7 @@ export function desenharTabelaFerros(d: DadosTabelaElemento, lang: Lang, perfil:
         },
         { texto: fmt(q.bitolaMm, 1), col: 2, alinhar: 'dir' },
         { texto: String(q.quantidadeTotal), col: 3, alinhar: 'dir' },
-        { texto: String(q.comprimentoUnitarioCm), col: 4, alinhar: 'dir' },
+        { texto: q.faixaCm ? `${q.faixaCm[0]}-${q.faixaCm[1]}` : String(q.comprimentoUnitarioCm), col: 4, alinhar: 'dir' },
         { texto: fmt(q.comprimentoTotalM, 2), col: 5, alinhar: 'dir' },
         { texto: fmt(q.pesoTotalKg, 2), col: 6, alinhar: 'dir' },
         { texto: '', col: 7, desenho: (pp, caixa) => desenharFormaNaCelula(pp, forma, caixa, papel, lang) },

@@ -12,6 +12,7 @@ export function chamadaDaPosicao(posicao: PosicaoBarra, lang: Lang, quantidade: 
     posicao: posicao.numero,
     bitolaMm: posicao.bitolaMm,
     comprimentoM: posicao.comprimentoUnitarioM,
+    ...(posicao.faixaCm ? { faixaCm: posicao.faixaCm } : {}),
     lang,
     ...(espacamentoCm !== undefined && espacamentoCm !== null ? { espacamentoCm } : {}),
   };

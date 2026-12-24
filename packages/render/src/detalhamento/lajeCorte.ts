@@ -123,7 +123,7 @@ function centroDoPano(c: ContextoLaje): Vec2 {
   return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
 }
 
-function intervalosDaLinha(c: ContextoLaje, eixo: EixoCorte, pos: number): Array<[number, number]> {
+export function intervalosDaLinha(c: ContextoLaje, eixo: EixoCorte, pos: number): Array<[number, number]> {
   const aneis = aneisLocais(c);
   const cruz = outroEixo(eixo);
   const vals: number[] = [];
@@ -157,7 +157,7 @@ function intervalosDaLinha(c: ContextoLaje, eixo: EixoCorte, pos: number): Array
 }
 
 /** O plano do corte coincide com o eixo de uma viga paralela a ele? */
-function posicaoEmVigaParalela(c: ContextoLaje, eixo: EixoCorte, s: number, intervalos: readonly [number, number][]): boolean {
+export function posicaoEmVigaParalela(c: ContextoLaje, eixo: EixoCorte, s: number, intervalos: readonly [number, number][]): boolean {
   const alongMin = Math.min(...intervalos.map(([a]) => a));
   const alongMax = Math.max(...intervalos.map(([, b]) => b));
   for (const e of Object.values(c.project.elements)) {

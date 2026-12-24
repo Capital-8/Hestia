@@ -38,13 +38,20 @@ export interface ContextoNotas {
   pecasDesenhadas: readonly ApoioDesenhado[];
   caixasPostas: Caixa[];
   faixasPostas: readonly FaixaPosta[];
-  colisoesDaCaixa: (caixa: Caixa, folga?: number) => number;
+  /** Obstáculos da caixa; `apertado` deixa o texto ficar sobre viga, pilar ou linha fina (só sem lugar livre perto). */
+  colisoesDaCaixa: (caixa: Caixa, folga?: number, apertado?: boolean) => number;
   addSeg: (a: Vec2, b: Vec2) => void;
   P: (giro: number, dir: 'u' | 'v', ao: number, cr: number) => Vec2;
   loc: (q: Vec2) => Vec2;
 }
 
-/** Rótulos das vigas e pilares, chamadas e trechos retos das barras, medidas das dobras, cotas e larguras das faixas. */
+/**
+ * Prioridade do texto: a chamada nunca se perde (sai da planta com líder se preciso), a medida obrigatória fica junto do
+ * que mede (sobre a viga se preciso) e o texto opcional só entra se houver lugar livre perto.
+ */
+type Prioridade = 'chamada' | 'medida' | 'opcional';
+
+/** Rótulos das vigas, chamadas e trechos retos das barras, medidas das dobras e cotas até a face da viga. */
 export function desenharNotasDaFace(ctx: ContextoNotas): number {
   const { p, project, face, lang, escala, minX, maxX, minY, maxY, pecasDesenhadas, caixasPostas, faixasPostas, colisoesDaCaixa, addSeg, P, loc } = ctx;
   // Coloca um texto com ângulo em torno de `center`, com caixa própria para obstáculos.
@@ -77,26 +84,39 @@ export function desenharNotasDaFace(ctx: ContextoNotas): number {
   };
 
   let foraDaEnvolvente = 0;
-  /** Escolhe candidato livre próximo; se nenhum servir, procura lugar fora da planta com chamada. */
-  const colocarJunto = (
-    ancora: Vec2,
-    candidatosCentro: readonly Vec2[],
-    angle: number,
-    texto: string,
-    fontMm: number,
-    opts: { ignorar?: Caixa[] } = {},
-  ): void => {
-    const livreLocal = (c: Caixa): boolean => {
-      if (opts.ignorar?.some((o) => cruza(c, o, p.m(0.25)))) return false;
-      return colisoesDaCaixa(c, p.m(0.3)) === 0;
-    };
-    for (const center of candidatosCentro) {
-      const c = caixaCandidata(center, angle, texto, fontMm);
-      if (livreLocal(c)) {
-        const desenhada = desenharTextoAngulo(center, angle, texto, fontMm);
-        caixasPostas.push(desenhada);
+  /** Barra curta: "quantidade N ø" numa linha e "espaçamento C=" na de baixo ocupam metade do comprimento. */
+  const emDuasLinhas = (candidatos: readonly Vec2[], angle: number, texto: string, fontMm: number): boolean => {
+    const corte = texto.indexOf(' c/');
+    if (corte < 0) return false;
+    const linhas = [texto.slice(0, corte), texto.slice(corte + 1)];
+    const rad = (angle * Math.PI) / 180;
+    const passo = p.m(fontMm * 0.65);
+    const abaixo = { x: Math.sin(rad) * passo, y: -Math.cos(rad) * passo };
+    for (const apertado of [false, true]) {
+      for (const c of candidatos) {
+        const centros = [{ x: c.x - abaixo.x, y: c.y - abaixo.y }, { x: c.x + abaixo.x, y: c.y + abaixo.y }];
+        if (centros.some((q, i) => colisoesDaCaixa(caixaCandidata(q, angle, linhas[i]!, fontMm), p.m(0.2), apertado) !== 0)) continue;
+        centros.forEach((q, i) => caixasPostas.push(desenharTextoAngulo(q, angle, linhas[i]!, fontMm)));
+        return true;
+      }
+    }
+    return false;
+  };
+
+  /** Escolhe o candidato livre próximo; o que fazer sem lugar livre depende da prioridade do texto. */
+  const colocarJunto = (ancora: Vec2, candidatosCentro: readonly Vec2[], angle: number, texto: string, fontMm: number, prioridade: Prioridade): void => {
+    for (const apertado of [false, true]) {
+      if (apertado && prioridade === 'opcional') return;
+      for (const center of candidatosCentro) {
+        if (colisoesDaCaixa(caixaCandidata(center, angle, texto, fontMm), p.m(0.3), apertado) !== 0) continue;
+        caixasPostas.push(desenharTextoAngulo(center, angle, texto, fontMm));
         return;
       }
+    }
+    if (prioridade === 'chamada' && emDuasLinhas(candidatosCentro, angle, texto, fontMm)) return;
+    if (prioridade === 'medida') {
+      caixasPostas.push(desenharTextoAngulo(candidatosCentro[0]!, angle, texto, fontMm));
+      return;
     }
     // Fora da planta: grade determinística ao redor da envolvente, com líder curto.
     foraDaEnvolvente += 1;
@@ -125,6 +145,10 @@ export function desenharNotasDaFace(ctx: ContextoNotas): number {
         slots.push({ x: esqX - ring * p.m(3), y });
       }
     }
+    // Também dentro da planta, ao redor da barra: um líder curto vale mais que a margem.
+    for (let i = -8; i <= 8; i++) for (let j = -10; j <= 10; j++) slots.push({ x: ancora.x + (i * stepX) / 4, y: ancora.y + j * stepY });
+    // O lugar livre mais perto da barra: o líder fica o mais curto possível.
+    slots.sort((a, b) => Math.hypot(a.x - ancora.x, a.y - ancora.y) - Math.hypot(b.x - ancora.x, b.y - ancora.y));
     for (const center of slots) {
       const c = caixaCandidata(center, angle, texto, fontMm);
       if (colisoesDaCaixa(c, p.m(0.4)) !== 0) continue;
@@ -151,8 +175,10 @@ export function desenharNotasDaFace(ctx: ContextoNotas): number {
     caixasPostas.push(c);
   };
 
-  // Rótulos das vigas e pilares, fora das peças, das barras, dos círculos e das cotas.
+  // Nome de cada viga junto dela, quando há lugar; os pilares aparecem hachurados, sem rótulo (como na prancha de obra).
+  const rotularVigas = (): void => {
   for (const d of pecasDesenhadas) {
+    if (d.apoio.tipo !== 'viga') continue;
     const { x0, y0, x1, y1 } = d.caixa;
     const w = p.m(larguraTextoMm(d.apoio.rotulo, E.texto.notaMm));
     const h = p.m(E.texto.notaMm * 0.8);
@@ -168,11 +194,14 @@ export function desenharNotasDaFace(ctx: ContextoNotas): number {
         cands.push({ x: x0 - gap * k - w / 2, y: cy });
       }
     }
-    colocarJunto({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, cands, 0, d.apoio.rotulo, E.texto.notaMm);
+    colocarJunto({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, cands, 0, d.apoio.rotulo, E.texto.notaMm, 'opcional');
   }
+  };
 
   // Chamada e trecho reto de cada faixa, com as medidas das dobras e da faixa.
-  for (const { l, t, ks, a0, a1, k, k0, k1, cotas, inicioEmA0, fimEmA0 } of faixasPostas) {
+  // Chamadas primeiro, das barras mais curtas (menos lugar possível) para as mais longas; depois as medidas.
+  const curtasPrimeiro = [...faixasPostas].sort((a, b) => a.a1 - a.a0 - (b.a1 - b.a0));
+  for (const fase of ['chamadas', 'medidas'] as const) for (const { l, t, a0, a1, k, cotas, inicioEmA0, fimEmA0 } of fase === 'chamadas' ? curtasPrimeiro : faixasPostas) {
     const giro = l.c.giro;
     const angle = anguloBarra(t, giro);
     const Pgiro = (ao: number, cr: number): Vec2 => P(giro, t.dir, ao, cr);
@@ -183,12 +212,9 @@ export function desenharNotasDaFace(ctx: ContextoNotas): number {
     const uBar = { x: dirBar.x / compBar, y: dirBar.y / compBar };
     const nBar = { x: -uBar.y, y: uBar.x };
     const meioPonto = { x: (q0.x + q1.x) / 2, y: (q0.y + q1.y) / 2 };
-    const espBarra = t.grupo.posicao.espacamentoCm ?? t.grupo.representante?.espacamentoCm ?? t.grupo.barras[0]?.barra.espacamentoCm;
-    const usaEsp = espBarra !== undefined;
-    const txt = usaEsp || t.grupo.posicao.espacamentoCm !== undefined
-      ? chamadaDaPosicao(t.grupo.posicao, lang, t.barras.length)
-      : chamadaDaPosicao(t.grupo.posicao, lang, t.barras.length);
-    const retoTxt = cotas ? textoTrecho(cotas.principal, lang) : '';
+    const txt = chamadaDaPosicao(t.grupo.posicao, lang, t.barras.length);
+    // Barra reta já diz o comprimento na chamada; o trecho reto sob a linha só existe quando há dobra.
+    const retoTxt = cotas && (cotas.inicio !== undefined || cotas.fim !== undefined) ? textoTrecho(cotas.principal, lang) : '';
     const fontCall = E.texto.corpoMm;
     const fontNota = E.texto.notaMm;
     const halfLenCall = p.m(larguraTextoMm(txt, fontCall)) / 2;
@@ -197,7 +223,7 @@ export function desenharNotasDaFace(ctx: ContextoNotas): number {
     const retoCands: Vec2[] = [];
     const halfCall = p.m(fontCall * 0.42);
     const halfReto = p.m(fontNota * 0.42);
-    const desviosMm = [1.5, 2, 2.5, 3, 3.5, 4, 5, 6, 8, 10, 13, 17, 22, 28];
+    const desviosMm = [1.5, 2, 2.5, 3, 3.5, 4, 5, 6, 8, 10];
     const fracs = [0.5, 0.42, 0.58, 0.35, 0.65, 0.25, 0.75, 0.15, 0.85, 0.08, 0.92];
     for (const f of fracs) {
       const basePt = { x: q0.x + dirBar.x * f, y: q0.y + dirBar.y * f };
@@ -205,6 +231,13 @@ export function desenharNotasDaFace(ctx: ContextoNotas): number {
         const d = p.m(mm) + halfCall;
         callCands.push({ x: basePt.x + nBar.x * d, y: basePt.y + nBar.y * d });
         callCands.push({ x: basePt.x - nBar.x * d, y: basePt.y - nBar.y * d });
+      }
+    }
+    // Barra curta: a chamada pode correr ao longo do eixo, meia ou uma largura para cada lado, ainda encostada nela.
+    for (const mm of desviosMm) {
+      const d = p.m(mm) + halfCall;
+      for (const ao of [0.5, -0.5, 1, -1].map((x) => x * halfLenCall)) {
+        for (const lado of [d, -d]) callCands.push({ x: meioPonto.x + uBar.x * ao + nBar.x * lado, y: meioPonto.y + uBar.y * ao + nBar.y * lado });
       }
     }
     for (const mm of desviosMm) {
@@ -215,7 +248,10 @@ export function desenharNotasDaFace(ctx: ContextoNotas): number {
       callCands.push({ x: q0.x - uBar.x * (halfLenCall + p.m(1.5)) - nBar.x * d, y: q0.y - uBar.y * (halfLenCall + p.m(1.5)) - nBar.y * d });
     }
     // Chamada em cima da barra (preferência centralizada); em barra vertical, ao lado, na vertical.
-    colocarJunto(meioPonto, callCands, angle, txt, fontCall);
+    if (fase === 'chamadas') {
+    colocarJunto(meioPonto, callCands, angle, txt, fontCall, 'chamada');
+    continue;
+    }
     if (retoTxt) {
       for (const f of fracs) {
         const basePt = { x: q0.x + dirBar.x * f, y: q0.y + dirBar.y * f };
@@ -232,7 +268,7 @@ export function desenharNotasDaFace(ctx: ContextoNotas): number {
         retoCands.push({ x: q1.x + uBar.x * (halfLenReto + p.m(1.5)) + nBar.x * d, y: q1.y + uBar.y * (halfLenReto + p.m(1.5)) + nBar.y * d });
         retoCands.push({ x: q0.x - uBar.x * (halfLenReto + p.m(1.5)) + nBar.x * d, y: q0.y - uBar.y * (halfLenReto + p.m(1.5)) + nBar.y * d });
       }
-      colocarJunto(meioPonto, retoCands, angle, retoTxt, fontNota);
+      colocarJunto(meioPonto, retoCands, angle, retoTxt, fontNota, 'medida');
     }
     // Medida de cada dobra, ao lado da perna (uma ou duas, conforme a forma real da barra).
     const medirPerna = (ao: number, valor: number): void => {
@@ -249,12 +285,12 @@ export function desenharNotasDaFace(ctx: ContextoNotas): number {
           cands.push({ x: midLeg.x + nLeg.x * p.m(2) * f + uBar.x * p.m(2) * along, y: midLeg.y + nLeg.y * p.m(2) * f + uBar.y * p.m(2) * along });
         }
       }
-      colocarJunto(midLeg, cands, angle, txtLeg, fontNota);
+      colocarJunto(midLeg, cands, angle, txtLeg, fontNota, 'medida');
     };
     if (cotas?.inicio !== undefined) medirPerna(inicioEmA0 ? a0 : a1, cotas.inicio);
     if (cotas?.fim !== undefined) medirPerna(fimEmA0 ? a0 : a1, cotas.fim);
     // Barra negativa sobre viga interna: cota da ponta até a face da viga, uma se iguais, duas se diferentes.
-    if (face === 'sup' && q1.x !== q0.x || q1.y !== q0.y) {
+    if (face === 'sup') {
       const segLen = Math.hypot(q1.x - q0.x, q1.y - q0.y);
       if (segLen > 1e-6) {
         const uu = { x: (q1.x - q0.x) / segLen, y: (q1.y - q0.y) / segLen };
@@ -305,30 +341,14 @@ export function desenharNotasDaFace(ctx: ContextoNotas): number {
                 cands.push({ x: pt.x + nBar.x * p.m(off) * sgn - uBar.x * p.m(3), y: pt.y + nBar.y * p.m(off) * sgn - uBar.y * p.m(3) });
               }
             }
-            colocarJunto(pt, cands, angle, txt, fontNota);
+            colocarJunto(pt, cands, angle, txt, fontNota, 'medida');
           };
           cotar(0, iv[0], dIni);
           if (!iguais) cotar(iv[1], 1, dFim);
         }
       }
     }
-    // Largura da faixa coberta, ao lado da linha dela.
-    if (ks.length > 1) {
-      const ao = a0 + (a1 - a0) * (t.dir === 'u' ? 0.14 : 0.86);
-      const qf = Pgiro(ao, k);
-      const largura = textoCota(k1 - k0);
-      const cands: Vec2[] = [];
-      const meioLarg = p.m(larguraTextoMm(largura, fontNota)) / 2 + p.m(1.2);
-      for (const f of [0.5, 0.28, 0.72, 0.12, 0.88, 0.2, 0.8, 0.4, 0.6]) {
-        const c = k0 + (k1 - k0) * f;
-        const pc = Pgiro(ao, c);
-        for (const lado of [1, -1]) {
-          cands.push({ x: pc.x + uBar.x * meioLarg * lado, y: pc.y + uBar.y * meioLarg * lado });
-          cands.push({ x: pc.x + uBar.x * (meioLarg + p.m(3)) * lado, y: pc.y + uBar.y * (meioLarg + p.m(3)) * lado });
-        }
-      }
-      colocarJunto(qf, cands, angle, largura, fontNota);
-    }
   }
+  rotularVigas();
   return foraDaEnvolvente;
 }

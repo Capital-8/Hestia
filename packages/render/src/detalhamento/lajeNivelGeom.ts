@@ -17,6 +17,12 @@ export const cruzDe = (dir: 'u' | 'v'): 'u' | 'v' => (dir === 'u' ? 'v' : 'u');
 export function faixasDoGrupo(g: GrupoBarras): Trecho[] {
   const dir = direcaoDoGrupo(g);
   const cruz = cruzDe(dir);
+  // Comprimento variável: uma linha e uma chamada só, desenhada pela barra de comprimento mediano.
+  if (g.posicao.faixaCm) {
+    const ord = [...g.barras].sort((a, b) => extensao(a, dir).max - extensao(a, dir).min - (extensao(b, dir).max - extensao(b, dir).min));
+    const [meio] = ord.splice(Math.floor(ord.length / 2), 1);
+    return meio ? [{ grupo: g, barras: [meio, ...ord], dir }] : [];
+  }
   const porExtensao = new Map<string, BarraLocal[]>();
   for (const b of g.barras) {
     const e = extensao(b, dir);
@@ -85,6 +91,8 @@ export function segmentoCruzaCaixa(a: Vec2, b: Vec2, c: { x0: number; y0: number
   const y0 = c.y0 - folga;
   const x1 = c.x1 + folga;
   const y1 = c.y1 + folga;
+  // Rejeição barata (quase todos os segmentos ficam longe): a busca de lugar para os textos chama isto milhões de vezes.
+  if ((a.x < x0 && b.x < x0) || (a.x > x1 && b.x > x1) || (a.y < y0 && b.y < y0) || (a.y > y1 && b.y > y1)) return false;
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   for (const [pp, qq] of [[-dx, a.x - x0], [dx, x1 - a.x], [-dy, a.y - y0], [dy, y1 - a.y]] as const) {

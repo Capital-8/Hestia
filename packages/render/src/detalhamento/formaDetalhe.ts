@@ -30,7 +30,7 @@ const numeroBr = (v: number, lang: Lang, casas = 1): string => {
  * dos trechos que fecha com o comprimento total. Em escala própria quando os trechos curtos ainda ficam legíveis; senão
  * os comprimentos são comprimidos (SEM ESCALA) e só os ângulos são reais.
  */
-export function desenharDetalheDobramento(posicao: PosicaoBarra, barra: ArmaduraBarra, lang: Lang, perfil: PerfilCor, negativa = false, variosPassos = false, tirante = false, escalaForcada?: number): DesenhoDetalhe | null {
+export function desenharDetalheDobramento(posicao: PosicaoBarra, barra: ArmaduraBarra, lang: Lang, perfil: PerfilCor, negativa = false, variosPassos = false, tirante = false, escalaForcada?: number, mesmaForma: readonly PosicaoBarra[] = []): DesenhoDetalhe | null {
   const f = formaDaPosicao(barra, posicao.comprimentoUnitarioCm);
   if (!f) return null;
   if (f.anelRaioM) return desenharAnel(posicao, barra, f, { raioM: f.anelRaioM }, lang, perfil, escalaForcada);
@@ -163,9 +163,15 @@ export function desenharDetalheDobramento(posicao: PosicaoBarra, barra: Armadura
   p.texto({ x: xc, y: y - p.m(fonte * 0.75) }, chamadaDaPosicao(posicao, lang, posicao.quantidade, variosPassos ? null : posicao.espacamentoCm), { center: true });
   y -= p.m(fonte + 1.4);
   p.texto({ x: xc, y: y - p.m(E.texto.notaMm * 0.75) }, soma + raioTxt, { center: true, fontMm: E.texto.notaMm });
+  // Outras posições com a mesma forma (muda o trecho longo): só a chamada de cada uma.
+  for (const outra of mesmaForma) {
+    y -= p.m(fonte + 1.4);
+    p.texto({ x: xc, y: y - p.m(fonte * 0.75) }, chamadaDaPosicao(outra, lang, outra.quantidade, null), { center: true });
+  }
   const escTxt = textoEscalaImpresso(lang, escala);
   const cb2 = p.caixa();
-  p.titulo({ x: xc, y: cb2.maxY + p.m(2) + p.m(E.texto.tituloMm + 5) }, nome, escTxt, { center: true });
+  const titulo = [nome, ...mesmaForma.map((q) => `N${q.numero}`)].join(' ');
+  p.titulo({ x: xc, y: cb2.maxY + p.m(2) + p.m(E.texto.tituloMm + 5) }, titulo, escTxt, { center: true });
   const reta = n === 1 && f.dobras.length === 0;
   return { id: `forma-${nome}`, tipo: 'forma', titulo: nome, escala, textoEscala: escTxt, lista: p.lista(), caixa: p.caixa(), ...(reta ? { formaReta: true } : {}) };
 }

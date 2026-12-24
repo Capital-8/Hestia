@@ -152,7 +152,8 @@ function vistasDaFolha(p: Project, f: Folha, lang: Lang): VistaDeComposicao[] {
   // plantas, cortes comuns e tabelas de cada peça continuam na janela de detalhamento para o usuário colocar.
   const uteis = itens.filter((i) => {
     const desenho = i.vista.id.slice(i.vista.id.indexOf(':') + 1);
-    if (desenho.startsWith('planta') || desenho.startsWith('corte') || desenho.startsWith('secao')) return false;
+    // As formas dobradas vêm do pavimento (uma por forma), não de cada laje.
+    if (desenho.startsWith('planta') || desenho.startsWith('corte') || desenho.startsWith('secao') || desenho.startsWith('forma')) return false;
     if (desenho.startsWith('tabela') || desenho.startsWith('resumo')) return false;
     if (desenho.includes('continuidade')) return false;
     return i.vista.tipo !== 'planta';
