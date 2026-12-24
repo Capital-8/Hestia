@@ -28,18 +28,11 @@ import { marcaCorteGen } from './simbolos.ts';
 import { desenhosDasTabelas, desenharTabelaFerros, desenharTabelaPesos, type DadosTabelaElemento } from './tabelaFerrosDesenho.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
 import type { DesenhoDetalhe, DetalheElemento, OpcoesDetalhe } from './tipos.ts';
+import { marcasDeExibicao } from './marcas.ts';
 import { opcoesComEscalasDaPeca } from './escalasDetalhamento.ts';
 
 const E = ESTILO_DESENHO_DETALHAMENTO;
 const LARGURA_ALVO_MM = 420;
-
-/** Marca exibida da escada: `marca` do elemento (se houver), `mark`, senão o id. */
-function marcaDaEscada(stair: Stair): string {
-  const marca = (stair as { marca?: string }).marca;
-  if (typeof marca === 'string' && marca.trim() !== '') return marca.trim();
-  if (typeof stair.mark === 'string' && stair.mark.trim() !== '') return stair.mark.trim();
-  return stair.id;
-}
 
 function desenharPlantaEscada(
   project: Project,
@@ -211,7 +204,7 @@ export function detalharEscada(project: Project, escadaId: string, opcoes: Opcoe
   opcoes = opcoesComEscalasDaPeca(project, escadaId, opcoes);
   const tipo = project.stairTypes[stair.typeId];
   const armadura = gerarArmaduraEstrutural(project, stair);
-  const marca = marcaDaEscada(stair);
+  const marca = marcasDeExibicao(project).get(stair.id) ?? stair.id;
   // O corte mostra as vigas, lajes e pisos reais: mexer neles refaz a folha.
   const vizinhos = tipo ? vizinhosDaEscada(project, stair, stairBaseZ(project, stair), stairTopZ(project, stair)) : null;
   return comCache(stair, chaveOpcoes(opcoes, project), [stair, tipo, armadura, project.levels, project.stairTypes, ...(vizinhos?.deps ?? [])], () => {

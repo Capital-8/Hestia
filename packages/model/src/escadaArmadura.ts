@@ -6,7 +6,7 @@
 import type { Vec2 } from '@hestia/geom';
 import { comprimentoRetoGanchoM, type ArmaduraDef } from './armadura.ts';
 import { linhasDaPonta, pontaDaBarra, type DadosBarra, type PontoUZ } from './escadaBarras.ts';
-import { encontroDoLance, intervalosNoAnel, vizinhosDaEscada, type Encontro } from './escadaEncontros.ts';
+import { encontroDoLance, intervalosNoAnel, vigaNoCanto, vizinhosDaEscada, type Encontro } from './escadaEncontros.ts';
 import { contornoDoPatamar, espessuraPatamar, lancesDaEscada, linhaDosDegraus, rampaDoFundo, type LanceEscada } from './escadaGeometria.ts';
 import { stairBaseZ, stairTopZ } from './queries.ts';
 import type { Stair, StairType } from './stairTypes.ts';
@@ -165,7 +165,9 @@ function cotaDaTransversal(l: LanceEscada, pontas: { ini: Encontro; fim: Encontr
   }
   let z = rampaDoFundo(l, s) + off / l.cos;
   if (emPlaca(pontas.fim)) z = Math.min(z, pontas.fim.zFundo + off);
-  if (Number.isFinite(pontas.ini.zFundo) && pontas.ini.tipo !== 'viga') z = Math.max(z, pontas.ini.zFundo + off);
+  // Com viga na saída as longitudinais descem retas para dentro dela: as transversais acompanham.
+  const naViga = pontas.ini.tipo === 'viga' || (pontas.ini.tipo === 'laje' && !!vigaNoCanto(pontas.ini.naLinha(0.5)));
+  if (Number.isFinite(pontas.ini.zFundo) && !naViga) z = Math.max(z, pontas.ini.zFundo + off);
   return z;
 }
 

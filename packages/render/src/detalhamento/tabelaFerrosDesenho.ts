@@ -69,7 +69,8 @@ export function dadosTabelaElemento(project: Project, elementoId: Id, marca: str
   const g = tf.grupos[0];
   const barras = new Map<string, ArmaduraBarra>();
   for (const { posicao, barra } of posicoesComBarrasDoElemento(project, elementoId)) if (barra) barras.set(posicao.chave, barra);
-  if (g) return { marca: g.marca, pecas: g.pecas, posicoes: g.posicoes, volumeM3: g.volumeConcretoM3 > 0 ? g.volumeConcretoM3 : null, areaFormaM2: g.areaFormaM2 > 0 ? g.areaFormaM2 : null, barras };
+  // Peça sem marca própria: vale a marca exibida (nunca o id interno).
+  if (g) return { marca: g.marca && g.marca !== elementoId ? g.marca : marca, pecas: g.pecas, posicoes: g.posicoes, volumeM3: g.volumeConcretoM3 > 0 ? g.volumeConcretoM3 : null, areaFormaM2: g.areaFormaM2 > 0 ? g.areaFormaM2 : null, barras };
   return { marca, pecas: 1, posicoes: posicoesDoElemento(project, elementoId), volumeM3: null, areaFormaM2: null, barras };
 }
 

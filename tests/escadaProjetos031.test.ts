@@ -10,6 +10,7 @@ import { pointInRing } from '@hestia/geom';
 import { barrasDoElemento, lancesDaEscada, stairBaseZ, stairTopZ, vigaNoCanto, encontroDoLance, vizinhosDaEscada, type LanceEscada, type Project, type Stair } from '@hestia/model';
 import { pieceBottomZ, resolveStairs, stairArrivalTop, stairBodyForDrawing } from '@hestia/engine';
 import { detalharEscada } from '../packages/render/src/detalhamento/escada.ts';
+import { coletarArmadurasDoProjeto } from '../packages/render/src/model3d/armaduraOverlay.ts';
 import { PALETAS, textoCota } from '../packages/render/src/detalhamento/estilo.ts';
 import type { DesenhoDetalhe } from '../packages/render/src/detalhamento/tipos.ts';
 import { apoios, escadaPelaFerramenta, retaComPatamar, salvarEReabrir, type Obra } from './escada/projetos.ts';
@@ -121,6 +122,13 @@ describe('corte da escada igual ao modelo, em projetos criados pelas ferramentas
     const { texto, projeto } = salvarEReabrir(o.store.project);
     if (process.env.ESCADA_SAIDA) writeFileSync(`${process.env.ESCADA_SAIDA}/${nome}.hestia.json`, texto);
     const antes = conferir(projeto, o.stairId);
+    // Só marcas de peça nos textos: nenhum id interno, na planta, nos cortes, nas formas ou nas tabelas.
+    const textos = detalharEscada(projeto, o.stairId, { lang: 'pt' }).desenhos.flatMap((d) => [d.titulo, ...d.lista.labels.map((t) => t.text)]);
+    expect(textos.filter((t) => /(st|bm|sl|fl|wl)_[0-9a-z]{4,}/i.test(t))).toEqual([]);
+    expect(textos).toContain('E1 CORTE A-A');
+    // As mesmas barras aparecem no 3D de armaduras do projeto, mesmo sem regras no tipo da escada.
+    const no3d = coletarArmadurasDoProjeto(projeto).barras.filter((b) => b.elementoKind === 'stair');
+    expect(no3d.map((b) => b.pontos)).toEqual(barrasDoElemento(projeto, o.stairId).map((b) => b.pontos));
 
     // Mudança por comando: outra altura do pavimento de cima. O corte acompanha e continua igual ao modelo.
     o.store.exec({ type: 'updateElements', ids: [o.stairId], patch: { topOffset: -0.2 } });

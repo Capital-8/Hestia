@@ -93,7 +93,8 @@ export function pontaDaBarra(l: LanceEscada, e: Encontro, n: NaLinha, d: DadosBa
     const fim = fimNaPlaca(e, n, Math.max(0, u), d);
     const vf = fim.viga;
     // Viga logo no canto do piso/laje: a barra segue inclinada para dentro dela e desce, sem um trecho curto deitado.
-    if (vf && e.tipo === 'laje' && fim.u - u < 0.15 && u >= vf.u0 && lin.propria(fim.u) > Math.min(vf.z0, e.zFundo) + d.cov + 0.015) {
+    const naSaida = e.lado === 'ini' && d.face === 'inferior' && vf === vigaNoCanto(n);
+    if (vf && e.tipo === 'laje' && (naSaida || (fim.u - u < 0.15 && u >= vf.u0)) && lin.propria(fim.u) > Math.min(vf.z0, e.zFundo) + d.cov + 0.015) {
       const pts = [{ u: fim.u, z: lin.propria(fim.u) }];
       return { cauda: comVolta(comGancho(pts, -lin.dentro, Math.max(d.gancho, d.ancoragem), e, vf, d.cov), e, vf, d), extra: null };
     }

@@ -122,13 +122,15 @@ export const rampaDoFundo = (l: LanceEscada, s: number): number => linhaDosDegra
 /**
  * Face de baixo com os encontros: `nivelIni` é o fundo da laje/patamar de saída e `nivelFim` o da chegada (null = sem).
  * As duas faces se encontram na interseção, sem degrau. Com viga na chegada, o lance morre nela: depois da face de fora
- * (`vigaFim`) a laje segue plana.
+ * (`vigaFim`) a laje segue plana. Com viga na saída vale o mesmo: a rampa entra na viga e só depois da face de fora
+ * (`vigaIni`) a laje é plana.
  */
-export function fundoDoLance(l: LanceEscada, s: number, nivelIni: number | null, nivelFim: number | null, vigaFim = Infinity): number {
+export function fundoDoLance(l: LanceEscada, s: number, nivelIni: number | null, nivelFim: number | null, vigaFim = Infinity, vigaIni = -Infinity): number {
   if (nivelFim !== null && s > vigaFim) return nivelFim;
+  if (nivelIni !== null && s < vigaIni) return nivelIni;
   let z = rampaDoFundo(l, s);
   if (nivelFim !== null) z = Math.min(z, nivelFim);
-  if (nivelIni !== null) z = Math.max(z, nivelIni);
+  if (nivelIni !== null && vigaIni === -Infinity) z = Math.max(z, nivelIni);
   return z;
 }
 
@@ -144,15 +146,16 @@ export function niveisDoCorpo(stair: Stair, tipo: StairType, l: LanceEscada, z0:
 }
 
 /** Perfil (s, z) da face de baixo entre `sA` e `sB`, com os pontos de dobra. */
-export function perfilDoFundo(l: LanceEscada, sA: number, sB: number, nivelIni: number | null, nivelFim: number | null, vigaFim = Infinity): Vec2[] {
+export function perfilDoFundo(l: LanceEscada, sA: number, sB: number, nivelIni: number | null, nivelFim: number | null, vigaFim = Infinity, vigaIni = -Infinity): Vec2[] {
   const cortes = [sA, sB];
   if (nivelFim !== null && vigaFim > sA && vigaFim < sB) cortes.push(vigaFim, vigaFim + 1e-7);
+  if (nivelIni !== null && vigaIni > sA && vigaIni < sB) cortes.push(vigaIni - 1e-7, vigaIni);
   for (const nivel of [nivelIni, nivelFim]) {
     if (nivel === null) continue;
     const s = l.s0 + (nivel + l.tv - l.za) / l.tan;
     if (s > sA + 1e-9 && s < sB - 1e-9) cortes.push(s);
   }
-  return cortes.sort((a, b) => a - b).map((s) => ({ x: s, y: fundoDoLance(l, s, nivelIni, nivelFim, vigaFim) }));
+  return cortes.sort((a, b) => a - b).map((s) => ({ x: s, y: fundoDoLance(l, s, nivelIni, nivelFim, vigaFim, vigaIni) }));
 }
 
 /** Topo do lance (degraus) entre `s = 0` e `s = L`: quinas em escada. */

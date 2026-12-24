@@ -1,4 +1,5 @@
 import type { Vec2 } from '@hestia/geom';
+import { marcasDeExibicao } from './marcas.ts';
 import {
   barrasDoElemento,
   chavePosicaoBarra,
@@ -13,7 +14,7 @@ import {
   type VizinhosEscada,
 } from '@hestia/model';
 import { chamadaDaPosicao } from './chamadas.ts';
-import { ESTILO_DESENHO_DETALHAMENTO, textoCota } from './estilo.ts';
+import { ESTILO_DESENHO_DETALHAMENTO, textoCota, larguraTextoMm } from './estilo.ts';
 import { concretoDoCorte, encontroNoCorte, type ConcretoDoCorte, type EncontroNoCorte } from './escadaConcreto.ts';
 import { caixaDoTexto, caixasSeCruzam, Pincel } from './pincel.ts';
 import { textoEscalaImpresso, tx } from './textos.ts';
@@ -106,7 +107,7 @@ export function desenharCorteEscada(
     Math.max(0, ...proprias.flatMap(({ pts }) => pts.map((q) => (lado === 'ini' ? -q.s : q.s - l.L))));
   const ini = encontroNoCorte(encontroDoLance(stair, tipo, lances, viz, l, 'ini'), alemDe('ini'));
   const fim = encontroNoCorte(encontroDoLance(stair, tipo, lances, viz, l, 'fim'), alemDe('fim'));
-  const c = concretoDoCorte(l, ini, fim, z0);
+  const c = concretoDoCorte(l, ini, fim, z0, marcasDeExibicao(project));
   desenharConcreto(p, l, c, z0);
 
   // Barras do lance e, de outros lances, o trecho que passa pela faixa deste corte.
@@ -248,8 +249,11 @@ function desenharConcreto(p: Pincel, l: LanceEscada, c: ConcretoDoCorte, z0: num
   for (const anel of c.aneis) p.linha('contorno-concreto', anel, { closed: true });
   for (const v of c.vigas) {
     p.linha('contorno-concreto', [{ x: v.s0, y: v.z0 }, { x: v.s1, y: v.z0 }, { x: v.s1, y: v.z1 }, { x: v.s0, y: v.z1 }], { closed: true });
-    const meio = (v.s0 + v.s1) / 2;
-    p.textoEmLugar(`${v.nome} ${v.secao}`, [5, 8, 12].map((d) => ({ x: meio, y: v.z0 - p.m(d) })), { fontMm: E.texto.notaMm, center: true });
+    // Nome abaixo da viga, crescendo para fora da escada: nunca sobre o lance, a laje ou a barra.
+    const texto = `${v.nome} ${v.secao}`;
+    const meia = p.m(larguraTextoMm(texto, E.texto.notaMm)) / 2;
+    const x = (v.s0 + v.s1) / 2 > l.L / 2 ? v.s0 + meia : v.s1 - meia;
+    p.textoEmLugar(texto, [5, 8, 12].map((d) => ({ x, y: v.z0 - p.m(d) })), { fontMm: E.texto.notaMm, center: true });
   }
   for (const q of c.quebras) p.linha('cota', [{ x: q.s, y: q.z0 - p.m(2) }, { x: q.s, y: q.z1 + p.m(2) }]);
 }
