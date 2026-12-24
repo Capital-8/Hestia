@@ -429,15 +429,34 @@ function faixaDoBloco(bloco: SheetTableBlock, total: number): { inicio: number; 
   return { inicio, fim };
 }
 
+/** Faixas dos blocos nas linhas do conteúdo (índices limitados ao total de linhas). */
+function faixasDosBlocos(blocos: readonly SheetTableBlock[], total: number): { inicio: number; fim: number }[] {
+  return blocos.map((b) => faixaDoBloco(b, total));
+}
+
+const ehLinhaDeGrupo = (r: PaperTableRow | undefined): boolean =>
+  !!r && r.strong === true && (r.cells[0] ?? '') !== '' && r.cells.slice(1).every((c) => c === '');
+
+/** Linha repetida no topo do bloco que começa no meio do grupo de uma peça: "MARCA (continuação)". */
+function continuacaoDoBloco(rows: readonly PaperTableRow[], inicio: number, lang: Lang): PaperTableRow | null {
+  if (inicio <= 0 || inicio >= rows.length || ehLinhaDeGrupo(rows[inicio])) return null;
+  for (let i = inicio - 1; i >= 0; i--) {
+    if (ehLinhaDeGrupo(rows[i])) {
+      return { strong: true, cells: [`${rows[i]!.cells[0] ?? ''} (${t(lang, 'rn_rebar_continuation')})`, '', '', '', ''] };
+    }
+  }
+  return null;
+}
+
 /** Tamanho (mm de papel) do quadro, contando as linhas: o mesmo usado na inserção e no desenho. */
 export function scheduleTableSizeMm(p: Project, view: ScheduleView, lang: Lang = 'pt'): { w: number; h: number } {
   const content = conteudoDaTabela(p, view, lang);
   if (Array.isArray(view.blocos) && view.blocos.length > 0) {
-    const total = content.rows.length;
-    const alturas = view.blocos.map((b, i) => {
-      const { inicio, fim } = faixaDoBloco(b, total);
-      const notas = i === view.blocos!.length - 1 ? (content.notes?.length ?? 0) : 0;
-      return paperTableHeightMm(fim - inicio, notas);
+    const faixas = faixasDosBlocos(view.blocos, content.rows.length);
+    const alturas = faixas.map(({ inicio, fim }, i) => {
+      const extra = fim > inicio && continuacaoDoBloco(content.rows, inicio, lang) ? 1 : 0;
+      const notas = i === faixas.length - 1 ? (content.notes?.length ?? 0) : 0;
+      return paperTableHeightMm(fim - inicio + extra, notas);
     });
     const w = view.blocos.length * content.widthMm + Math.max(0, view.blocos.length - 1) * TABELA_BLOCO_ESPACO_MM;
     return { w, h: Math.max(0, ...alturas) };
@@ -450,13 +469,14 @@ export function scheduleTablePartsOf(p: Project, vp: SheetViewport, view: Schedu
   const content = conteudoDaTabela(p, view, lang);
   if (!Array.isArray(view.blocos) || view.blocos.length === 0) return paperTablePartsOf(vp, content, lang);
   const out = emptyParts();
-  const total = content.rows.length;
-  for (const [i, bloco] of view.blocos.entries()) {
-    const { inicio, fim } = faixaDoBloco(bloco, total);
+  const faixas = faixasDosBlocos(view.blocos, content.rows.length);
+  for (const [i, { inicio, fim }] of faixas.entries()) {
     const rows = content.rows.slice(inicio, fim);
-    const ultimo = i === view.blocos.length - 1;
-    const blocoContent: PaperTableContent = { ...content, rows, ...(ultimo ? {} : { notes: undefined }) };
-    const h = paperTableHeightMm(rows.length, ultimo ? (content.notes?.length ?? 0) : 0);
+    const cont = rows.length > 0 ? continuacaoDoBloco(content.rows, inicio, lang) : null;
+    const rowsDoBloco = cont ? [cont, ...rows] : rows;
+    const ultimo = i === faixas.length - 1;
+    const blocoContent: PaperTableContent = { ...content, rows: rowsDoBloco, ...(ultimo ? {} : { notes: undefined }) };
+    const h = paperTableHeightMm(rowsDoBloco.length, ultimo ? (content.notes?.length ?? 0) : 0);
     const x = vp.at.x + i * (content.widthMm + TABELA_BLOCO_ESPACO_MM);
     const y = vp.at.y + Math.max(0, vp.size.h - h);
     const partes = paperTablePartsOf({ at: { x, y }, size: { w: content.widthMm, h } }, blocoContent, lang);
